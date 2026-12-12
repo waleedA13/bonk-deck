@@ -1,0 +1,28 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$(cygpath -u \"$CLAUDE_PROJECT_DIR\" 2>/dev/null || printf '%s' \"$CLAUDE_PROJECT_DIR\")/tools/agent/check-obsidian.sh\"",
+            "timeout": 15,
+            "statusMessage": "Checking Obsidian is open"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$(cygpath -u \"$CLAUDE_PROJECT_DIR\" 2>/dev/null || printf '%s' \"$CLAUDE_PROJECT_DIR\")/tools/agent/check-obsidian.sh\"",
+            "timeout": 15,
+            "statusMessage": "Checking Obsidian is open"
+          }
+        ]
+      }
+    ]
+  }
+}

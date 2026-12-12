@@ -1,0 +1,39 @@
+# Roblox place files (built from source; the map lives in Team Create)
+*.rbxl
+*.rbxlx
+*.rbxl.lock
+*.rbxlx.lock
+
+# Package manager output (reinstall with `wally install`)
+/Packages/
+/ServerPackages/
+/DevPackages/
+
+# Generated tooling files
+sourcemap.json
+roblox.yml
+
+# Editors / OS
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.DS_Store
+Thumbs.db
+
+# Secrets: never commit API keys or cookies (copy .env.example to .env)
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+
+# Build and test output
+/build/
+/.jest-roblox/
+/coverage/
+globalTypes.d.luau
+game-output.log
+jest-output.log
+
+# LihFolk plugin output (quality ledger and recipes; #152)
+/.lihfolk/

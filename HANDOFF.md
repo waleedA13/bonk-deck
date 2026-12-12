@@ -1,0 +1,129 @@
+# HANDOFF: read this before starting any work
+
+This is the shared source of truth for **everyone and everything working on this repo**: teammates and any tools or agents acting for them. Read it at the start of every session, follow it, and update it in the same PR as your change.
+
+**Game:** BONK DECK, a 6-player card shooter (store title `BONK DECK [Card Shooter]`). Plan: vault `Ideas/Bonk Deck Merged Plan.md`.
+**Last updated:** 2026-12-12 · **Current phase:** Week 0 (repo setup) → launch week (Mon 14 to Sun 20 Dec 2026)
+
+---
+
+## 1. Hard rules (never break these)
+
+1. **Never push to `main`.** Every change goes through a branch and a pull request. (The first scaffold commit was the only exception.)
+2. **Never merge** a PR until **CI is green** (once CI exists) and **one of the other two teammates has approved it**. Merge with a regular merge commit.
+3. **Claim before you start** (§4). Don't start work that someone else has claimed.
+4. **One task = one branch = one PR.** Keep PRs small (under ~400 changed lines).
+5. **Stay inside your role's files** (§2). If you need to change a file in someone else's area, ask in Discord first, or keep that change in its own small PR that they review.
+6. **Edit scripts in VS Code only.** Rojo overwrites any script edited in Studio.
+7. **Never commit secrets** (API keys, cookies, `.env`). Local keys go in `.env`, which is ignored.
+8. **Original or licensed assets only.** No copyrighted songs or clips, no real people's faces or names, no brand logos, no existing meme characters. Licensed third-party material lives in `third_party/` with its source and terms listed.
+9. **The server validates everything the client sends.** Never trust RemoteEvent arguments: hits, card picks and purchases are all checked on the server.
+10. **No AI visible to players.** Tool names are fine in the repo, docs and settings. Nothing a player can see mentions AI (title, description, store page, thumbnails, in-game text, credits, badge and pass names, announcer lines, watermarks or generator artifacts in art). Check on the day 5 freeze and before every update goes live.
+11. **Never ship with save bugs.** A known data loss or duplication bug blocks any publish.
+12. **Don't change project-wide config** (`default.project.json`, `rokit.toml`, `wally.toml`, `selene.toml`, `stylua.toml`, `.github/`, `.claude/`) without saying so in the PR title, for example `[I-<n>] chore(config): add Jest`.
+13. **Pull both repos before you start and before you push.** In this repo, branch from an up-to-date `main` (`git pull --ff-only`), and before every push merge the branch your PR targets (`git fetch origin`, then `git merge origin/main`). Merge, never rebase or force-push. In the vault, `git pull --rebase` its `main`.
+
+---
+
+## 2. Who owns what
+
+| Area | Owner / lead | Notes |
+|---|---|---|
+| GitHub repo, settings, secrets | **waleedA13** (owner, Admin) | Everyone else has Write |
+| Roblox Group **Risotto Games**, `BONK DECK Test` / `BONK DECK Live` experiences (to create) | **waleedA13** | Developers edit Test only. Only the owner publishes to Live. |
+| Discord, socials, ads, payouts | **waleedA13** | |
+| Code: `src/` | Split by role (below), claimed per task (§4) | |
+| Team notes: Obsidian vault [waleedA13/rmp-vault](https://github.com/waleedA13/rmp-vault) | Everyone | Bonk Deck notes live in `Ideas/` for now. Official state stays in this repo. |
+
+### Roles
+
+| | **Programmer: hatimthegoat-ui** (`role: programmer`) | **Feel / front end: shakoifish-dotcom** (`role: feel`) | **World / art: waleedA13** (`role: world & art`) |
+|---|---|---|---|
+| **Owns** | Server and shared gameplay scripts: weapons and hit validation, card engine and modifier stack, rounds, draft, Leader and Curses, bots, data saving (ProfileStore), the shared remotes module, shop backend and receipts (week 2), anti-cheat stats, analytics, bug fixing | UI (HUD, draft screen, spectator camera, settings, Meme Mode toggle, awards screen, shop in week 2), VFX, animations, hit feedback (hit-stop, squash, sounds), mobile layout and aim-assist tuning, first-match warm-up | Cafeteria Clash map and its interactive props, character skins, weapon models, card art icons, cosmetic shop items, store icon, thumbnails, trailer, music and ambience |
+| **Code** | `src/server/`, server-side logic in `src/shared/` (Types, Remotes, card engine) | `src/client/` UI, VFX and animation modules, UI style config in `src/shared/` | Card config entries in `src/shared/Cards/` (day 2), CollectionService tags in the map |
+| **Why together** | Bugs are mostly in code, so the person who wrote the code fixes them | A hit needs an animation, an effect and a UI pop to land together | Models go straight into the map, and one person keeps the art style consistent |
+| **Main tools** | Claude Ultra: Claude Code with the Studio MCP, Jest tests | Claude Code with the house UI kit, `folk-stud-ui`, `lihfolk-vfx` | Claude Max: Claude Code with `roblox-map-builder` and `lihfolk-stud-voxel`; ChatGPT image generation for style board, card art, icon and thumbnails (cleaned up by hand) |
+| **Reviews** | Reviewed by shakoifish-dotcom or waleedA13 | Reviewed by hatimthegoat-ui or waleedA13 | Reviewed by hatimthegoat-ui or shakoifish-dotcom |
+
+**Contracts between roles**
+- **Programmer and feel:** the programmer owns the server and the shared modules; feel owns client scripts for UI, VFX and animation. They meet at the shared remotes module and `src/shared/Types.luau`: the server fires an event ("hit landed", "card picked", "round ended"), the client decides how it looks and sounds. Changes to the remotes module go through a reviewed PR.
+- **Feel and world / art:** one shared style sheet (colors, outline thickness, font, rarity colors Mid gray to Brainrot rainbow). Card frames come from feel, card art from world / art.
+- **World / art and programmer:** the map follows a spawn and cover checklist (6 spawns, bot navigation paths, storm center points, kill floor). World / art tags parts with CollectionService tags that the programmer's scripts read, so nobody edits the other's files.
+- **The programmer is the bottleneck.** Cards and weapons are config, so feel and world / art add cards, stats and cosmetics by editing data, not code. If day 3 slips, bots move to week 2 first.
+
+---
+
+## 3. Current state
+
+### Done
+- [x] Research and plan (vault): `Ideas/Card Shooter Brainrot Research.md`, `Ideas/Bonk Deck GDD.md`, `Ideas/Bonk Deck Merged Plan.md` (reviewed by shakoifish-dotcom, fixes applied 2026-12-12).
+- [x] Name chosen: BONK DECK (2026-12-12), store title `BONK DECK [Card Shooter]`, bracket update tags in front for each update.
+- [x] Repo scaffold: `CLAUDE.md` (`@AGENTS.md`), `AGENTS.md` with the full Ragdoll Meme Party skill, plugin and MCP list, this file, the Obsidian hook (`tools/agent/check-obsidian.sh`, `.claude/settings.json`), `.gitignore`.
+
+### Up next (launch week, see the plan's day table)
+- [ ] **Day 1 (Mon 14 Dec), owner:** create `BONK DECK Test` and `BONK DECK Live` in the Risotto Games group, add hatimthegoat-ui and shakoifish-dotcom with Write, create the role labels.
+- [ ] **Day 1, programmer:** copy the ragdoll-meme-party toolchain (Rojo, Rokit, Wally, Jest, StyLua, Selene, CI), Server Authority decision by lunch, shared remotes module, Chicken Blaster with server-validated hits, card data format and modifier stack.
+- [ ] **Day 1, feel:** HUD shell, style sheet, placeholder fire and hit VFX.
+- [ ] **Day 1, world / art:** graybox Cafeteria with 6 spawns and cover, art style board, Chicken Blaster model.
+- [ ] Copy ragdoll-meme-party's `docs/ONBOARDING.md`, `docs/ISSUES.md` and `docs/PERSONAS.md` here and adapt them (personas from the research note's audience).
+
+### Known issues
+- None yet.
+
+---
+
+## 4. How to claim work
+
+1. Pull both repos (rule 13) and check `gh pr list`.
+2. Pick an open issue with your role label and no `status: blocked`.
+3. Read the vault for the issue's topic and follow its `[[links]]` one level out.
+4. Create a branch (`<role>/<short-name>`, for example `programmer/draft-engine`) and open a **draft PR** right away to claim it, titled `[I-<n>] <type>: <summary>`.
+5. Write the failing test first, then the code. Run the checks (AGENTS.md).
+6. Update this file's §3 and §7, mark the PR ready, request a review from one of the other two.
+7. After merge: fix the issue's labels and remove `status: blocked` from issues whose dependencies are now closed. Add what you learned to the vault.
+
+---
+
+## 5. Code map and where new things go
+
+Planned layout (created on day 1 with the toolchain):
+
+| Path | What goes there | Owner |
+|---|---|---|
+| `src/server/` | Services: rounds, draft, combat validation, bots, data, shop | Programmer |
+| `src/client/` | Controllers and UI, VFX, animation modules (one file each) | Feel |
+| `src/shared/Types.luau` | Shared types | Programmer (others review) |
+| `src/shared/Remotes.luau` | The one validated remotes module | Programmer (others review) |
+| `src/shared/Cards/` | One config entry per card (id, rarity, type, target, effects) | Programmer owns the format; world / art and feel add entries |
+| `src/shared/Weapons/` | Weapon config (damage, fire rate, projectile speed) | Programmer |
+| `src/shared/Config.luau` | Round timing, storm, draft rules, Meme Mode flags | Programmer |
+| `tests/` | Jest specs: modifier math, draft weighting, round state | Whoever owns the code |
+| `third_party/` | Licensed third-party code and art with `LICENSES.md` | Owner approves |
+
+---
+
+## 6. Studio and Team Create rules
+
+- Scripts come from `src/` through Rojo; never edit scripts in Studio.
+- The map is built in `BONK DECK Test` (Team Create). World / art owns the map; others ask before moving parts.
+- Gameplay hooks in the map are CollectionService tags (spawns, bot paths, storm points, interactives), not scripts inside parts.
+- Close other places while an agent drives the Studio MCP.
+
+---
+
+## 7. Decisions log
+
+| Date | Decision |
+|---|---|
+| 2026-12-12 | Game is BONK DECK, a 6-player FFA card shooter with bots, 60 s rounds, first to 3 wins, private draft offers (4 for the bottom 3, last place picks 2), Curses auto-target the Leader. Full plan in the vault. |
+| 2026-12-12 | Roles: hatimthegoat-ui programmer, shakoifish-dotcom feel / front end, waleedA13 world / art. Any one of the other two can approve a PR. |
+| 2026-12-12 | Launch week is Mon 14 to Sun 20 Dec 2026: 15 cards, 2 weapons, 3 skins, 1 map, no money code. Shop, Gadgets and receipts in week 2. |
+| 2026-12-12 | Toolchain copied from ragdoll-meme-party (Rojo, Rokit, Wally, Jest, CI) with one shared remotes module, no Zap. |
+| 2026-12-12 | Same skills, plugins and MCP servers as Ragdoll Meme Party (AGENTS.md). Tool names allowed in the repo; nothing AI-related visible to players. |
+| 2026-12-12 | Brainrot is a cosmetic layer with a Meme Mode toggle; original characters only. |
+
+---
+
+## 8. Updating this file
+
+Update §3 (state) and §7 (decisions) in the same PR as your change. Change §1 or §2 only with the owner's approval, in a PR titled `chore(handoff): ...`.
