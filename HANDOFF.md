@@ -64,6 +64,7 @@ This is the shared source of truth for **everyone and everything working on this
 
 ### Up next (launch week, see the plan's day table and the milestone)
 - [ ] **Day 1 (Mon 14 Dec), owner:** create `BONK DECK Test` and `BONK DECK Live` in the Risotto Games group, add hatimthegoat-ui and shakoifish-dotcom with Write, create the role labels.
+- [ ] **Sun 13 Dec, programmer (if possible):** land #2 (toolchain plus stubbed `Remotes.luau` and `Types.luau` event names) so nobody is idle Monday morning.
 - [ ] **Day 1, programmer:** copy the ragdoll-meme-party toolchain (Rojo, Rokit, Wally, Jest, StyLua, Selene, CI), Server Authority decision by lunch, shared remotes module, Chicken Blaster with server-validated hits, card data format and modifier stack.
 - [ ] **Day 1, feel:** HUD shell, style sheet, placeholder fire and hit VFX.
 - [ ] **Day 1, world / art:** graybox Cafeteria with 6 spawns and cover, art style board, Chicken Blaster model.
@@ -124,6 +125,11 @@ Planned layout (created on day 1 with the toolchain):
 | 2026-12-12 | Same skills, plugins and MCP servers as Ragdoll Meme Party (AGENTS.md). Tool names allowed in the repo; nothing AI-related visible to players. |
 | 2026-12-12 | Docs-only edits (HANDOFF, AGENTS, CLAUDE, README, `docs/`) may be pushed straight to `main`; code, config and Studio changes still need a PR (owner decision). |
 | 2026-12-12 | Character skins (#9) and audio (#11) move from world / art to feel / front end. If feel falls behind, 1 skin ships at launch and the other 2 in week 2. |
+| 2026-12-12 | Launch review applied: cards that do more than change a stat use effect kinds with one server handler each (#5); Bouncy Bullets and Big Head Mode move to week 2, replaced by Fast Hands and Rocket Noodles; no headshots at launch. |
+| 2026-12-12 | Round rules (#13): a round where everyone is knocked out at once, or the timer runs out with 2+ alive, has no winner; a tie after round 7 goes to the most recent round winner; the kill floor is a knockout. Last-place tie-break falls back to fewest kills, then random (#16). |
+| 2026-12-12 | No XP or Brain Cells unless 2 or more humans finish the match (#21), so bot lobbies and private servers can't farm rewards. |
+| 2026-12-12 | 1 character skin at launch (Sir Yapsalot), 2 in week 2. Skin picker is #30. Food-fight launchers cut to week 2. |
+| 2026-12-12 | Branch protection needs GitHub Pro on a private repo, so "PR and 1 approval for code" stays a team rule, not a setting. |
 | 2026-12-12 | Brainrot is a cosmetic layer with a Meme Mode toggle; original characters only. |
 
 ---
