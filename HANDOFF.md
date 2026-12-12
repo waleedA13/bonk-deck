@@ -63,6 +63,7 @@ This is the shared source of truth for **everyone and everything working on this
 - [x] Launch-week issues #1 to #29 created in the milestone "Launch week (14 to 20 Dec)", same label scheme as ragdoll-meme-party plus `role: programmer`, `role: feel`, `role: world & art`, and `Order 7`. Start with the Order 1 issues: #1, #2, #3.
 
 ### Up next (launch week, see the plan's day table and the milestone)
+- [ ] **#3 art style board (world / art, in review):** draft style sheet in the vault, `Design/Bonk Deck Art Direction.md`, with three options and option A (Lunchbox Toy: stud voxel, thick ink outline, FredokaOne, SmoothPlastic plus one stud texture) proposed. Waiting for shakoifish-dotcom to pick; #9 and #7 should follow it once agreed.
 - [ ] **Day 1 (Mon 14 Dec), owner:** create `BONK DECK Test` and `BONK DECK Live` in the Risotto Games group, add hatimthegoat-ui and shakoifish-dotcom with Write, create the role labels.
 - [ ] **Sun 13 Dec, programmer (if possible):** land #2 (toolchain plus stubbed `Remotes.luau` and `Types.luau` event names) so nobody is idle Monday morning.
 - [ ] **Day 1, programmer:** copy the ragdoll-meme-party toolchain (Rojo, Rokit, Wally, Jest, StyLua, Selene, CI), Server Authority decision by lunch, shared remotes module, Chicken Blaster with server-validated hits, card data format and modifier stack.
@@ -71,7 +72,7 @@ This is the shared source of truth for **everyone and everything working on this
 - [ ] Copy ragdoll-meme-party's `docs/ONBOARDING.md`, `docs/ISSUES.md` and `docs/PERSONAS.md` here and adapt them (personas from the research note's audience).
 
 ### Known issues
-- None yet.
+- Style sheet (#3) is still a proposal: palette, outline, font and rarity colours can change until shakoifish-dotcom signs off.
 
 ---
 
