@@ -39,10 +39,10 @@ This is the shared source of truth for **everyone and everything working on this
 
 | | **Programmer: hatimthegoat-ui** (`role: programmer`) | **Feel / front end: shakoifish-dotcom** (`role: feel`) | **World / art: waleedA13** (`role: world & art`) |
 |---|---|---|---|
-| **Owns** | Server and shared gameplay scripts: weapons and hit validation, card engine and modifier stack, rounds, draft, Leader and Curses, bots, data saving (ProfileStore), the shared remotes module, shop backend and receipts (week 2), anti-cheat stats, analytics, bug fixing | UI (HUD, draft screen, spectator camera, settings, Meme Mode toggle, awards screen, shop in week 2), VFX, animations, hit feedback (hit-stop, squash, sounds), mobile layout and aim-assist tuning, first-match warm-up | Cafeteria Clash map and its interactive props, character skins, weapon models, card art icons, cosmetic shop items, store icon, thumbnails, trailer, music and ambience |
+| **Owns** | Server and shared gameplay scripts: weapons and hit validation, card engine and modifier stack, rounds, draft, Leader and Curses, bots, data saving (ProfileStore), the shared remotes module, shop backend and receipts (week 2), anti-cheat stats, analytics, bug fixing | UI (HUD, draft screen, spectator camera, settings, Meme Mode toggle, awards screen, shop in week 2), VFX, animations, hit feedback (hit-stop, squash, sounds), mobile layout and aim-assist tuning, first-match warm-up, the 3 character skins, announcer lines, music and ambience | Cafeteria Clash map and its interactive props, weapon models, card art icons, cosmetic shop items, store icon, thumbnails, trailer |
 | **Code** | `src/server/`, server-side logic in `src/shared/` (Types, Remotes, card engine) | `src/client/` UI, VFX and animation modules, UI style config in `src/shared/` | Card config entries in `src/shared/Cards/` (day 2), CollectionService tags in the map |
 | **Why together** | Bugs are mostly in code, so the person who wrote the code fixes them | A hit needs an animation, an effect and a UI pop to land together | Models go straight into the map, and one person keeps the art style consistent |
-| **Main tools** | Claude Ultra: Claude Code with the Studio MCP, Jest tests | Claude Code with the house UI kit, `folk-stud-ui`, `lihfolk-vfx` | Claude Max: Claude Code with `roblox-map-builder` and `lihfolk-stud-voxel`; ChatGPT image generation for style board, card art, icon and thumbnails (cleaned up by hand) |
+| **Main tools** | Claude Ultra: Claude Code with the Studio MCP, Jest tests | Claude Code with the house UI kit, `folk-stud-ui`, `lihfolk-vfx`, `lihfolk-stud-voxel` for skins, `lihfolk-sfx` for audio | Claude Max: Claude Code with `roblox-map-builder` and `lihfolk-stud-voxel` (weapons, props); ChatGPT image generation for style board, card art, icon and thumbnails (cleaned up by hand) |
 | **Reviews** | Reviewed by shakoifish-dotcom or waleedA13 | Reviewed by hatimthegoat-ui or waleedA13 | Reviewed by hatimthegoat-ui or shakoifish-dotcom |
 
 **Contracts between roles**
@@ -60,7 +60,9 @@ This is the shared source of truth for **everyone and everything working on this
 - [x] Name chosen: BONK DECK (2026-12-12), store title `BONK DECK [Card Shooter]`, bracket update tags in front for each update.
 - [x] Repo scaffold: `CLAUDE.md` (`@AGENTS.md`), `AGENTS.md` with the full Ragdoll Meme Party skill, plugin and MCP list, this file, the Obsidian hook (`tools/agent/check-obsidian.sh`, `.claude/settings.json`), `.gitignore`.
 
-### Up next (launch week, see the plan's day table)
+- [x] Launch-week issues #1 to #29 created in the milestone "Launch week (14 to 20 Dec)", same label scheme as ragdoll-meme-party plus `role: programmer`, `role: feel`, `role: world & art`, and `Order 7`. Start with the Order 1 issues: #1, #2, #3.
+
+### Up next (launch week, see the plan's day table and the milestone)
 - [ ] **Day 1 (Mon 14 Dec), owner:** create `BONK DECK Test` and `BONK DECK Live` in the Risotto Games group, add hatimthegoat-ui and shakoifish-dotcom with Write, create the role labels.
 - [ ] **Day 1, programmer:** copy the ragdoll-meme-party toolchain (Rojo, Rokit, Wally, Jest, StyLua, Selene, CI), Server Authority decision by lunch, shared remotes module, Chicken Blaster with server-validated hits, card data format and modifier stack.
 - [ ] **Day 1, feel:** HUD shell, style sheet, placeholder fire and hit VFX.
@@ -120,6 +122,7 @@ Planned layout (created on day 1 with the toolchain):
 | 2026-12-12 | Launch week is Mon 14 to Sun 20 Dec 2026: 15 cards, 2 weapons, 3 skins, 1 map, no money code. Shop, Gadgets and receipts in week 2. |
 | 2026-12-12 | Toolchain copied from ragdoll-meme-party (Rojo, Rokit, Wally, Jest, CI) with one shared remotes module, no Zap. |
 | 2026-12-12 | Same skills, plugins and MCP servers as Ragdoll Meme Party (AGENTS.md). Tool names allowed in the repo; nothing AI-related visible to players. |
+| 2026-12-12 | Character skins (#9) and audio (#11) move from world / art to feel / front end. If feel falls behind, 1 skin ships at launch and the other 2 in week 2. |
 | 2026-12-12 | Brainrot is a cosmetic layer with a Meme Mode toggle; original characters only. |
 
 ---
