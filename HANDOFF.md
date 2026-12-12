@@ -9,7 +9,7 @@ This is the shared source of truth for **everyone and everything working on this
 
 ## 1. Hard rules (never break these)
 
-1. **Never push to `main`.** Every change goes through a branch and a pull request. (The first scaffold commit was the only exception.)
+1. **Never push code or config to `main`.** Every change to `src/`, `tests/`, `tools/`, config files (rule 12) or Studio assets goes through a branch and a pull request. **Docs-only edits may go straight to `main`:** `HANDOFF.md`, `AGENTS.md`, `CLAUDE.md`, `README.md` and `docs/`, when the commit touches nothing else. Pull first (`git pull --ff-only`), keep the commit small, title it `docs: ...` (or `[I-<n>] docs: ...` if it belongs to an issue), and say what changed in Discord if it affects how others work. Changes to §1 or §2 still need the owner's OK (§8).
 2. **Never merge** a PR until **CI is green** (once CI exists) and **one of the other two teammates has approved it**. Merge with a regular merge commit.
 3. **Claim before you start** (§4). Don't start work that someone else has claimed.
 4. **One task = one branch = one PR.** Keep PRs small (under ~400 changed lines).
@@ -122,6 +122,7 @@ Planned layout (created on day 1 with the toolchain):
 | 2026-12-12 | Launch week is Mon 14 to Sun 20 Dec 2026: 15 cards, 2 weapons, 3 skins, 1 map, no money code. Shop, Gadgets and receipts in week 2. |
 | 2026-12-12 | Toolchain copied from ragdoll-meme-party (Rojo, Rokit, Wally, Jest, CI) with one shared remotes module, no Zap. |
 | 2026-12-12 | Same skills, plugins and MCP servers as Ragdoll Meme Party (AGENTS.md). Tool names allowed in the repo; nothing AI-related visible to players. |
+| 2026-12-12 | Docs-only edits (HANDOFF, AGENTS, CLAUDE, README, `docs/`) may be pushed straight to `main`; code, config and Studio changes still need a PR (owner decision). |
 | 2026-12-12 | Character skins (#9) and audio (#11) move from world / art to feel / front end. If feel falls behind, 1 skin ships at launch and the other 2 in week 2. |
 | 2026-12-12 | Brainrot is a cosmetic layer with a Meme Mode toggle; original characters only. |
 
