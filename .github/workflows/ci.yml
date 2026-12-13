@@ -127,8 +127,10 @@ jobs:
     timeout-minutes: 15
     # No shared concurrency group: GitHub keeps only one pending job per group and cancels the rest.
     # PRs test in parallel. jest-roblox waits out Roblox's 429 (5 task starts per minute per API key).
+    # The key itself is only given to the step that runs the tests (below), not to every step in this job
+    # (third-party setup actions, wally install). The gate only learns whether it is set.
     env:
-      ROBLOX_OPEN_CLOUD_API_KEY: ${{ secrets.ROBLOX_OPEN_CLOUD_API_KEY }}
+      HAS_OPEN_CLOUD_KEY: ${{ secrets.ROBLOX_OPEN_CLOUD_API_KEY != '' }}
       ROBLOX_UNIVERSE_ID: ${{ vars.ROBLOX_CI_UNIVERSE_ID }}
       ROBLOX_PLACE_ID: ${{ vars.ROBLOX_CI_PLACE_ID }}
     steps:
@@ -143,7 +145,7 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
-          if [ -z "$ROBLOX_OPEN_CLOUD_API_KEY" ] || [ -z "$ROBLOX_UNIVERSE_ID" ] || [ -z "$ROBLOX_PLACE_ID" ]; then
+          if [ "$HAS_OPEN_CLOUD_KEY" != "true" ] || [ -z "$ROBLOX_UNIVERSE_ID" ] || [ -z "$ROBLOX_PLACE_ID" ]; then
             echo "::warning title=Tests skipped::Open Cloud is not set up yet. See docs/CI.md, 'Owner setup'."
             echo "run=false" >> "$GITHUB_OUTPUT"
             exit 0
@@ -181,4 +183,6 @@ jobs:
 
       - name: Run tests in Roblox (Open Cloud)
         if: ${{ steps.gate.outputs.run == 'true' }}
+        env:
+          ROBLOX_OPEN_CLOUD_API_KEY: ${{ secrets.ROBLOX_OPEN_CLOUD_API_KEY }}
         run: jest-roblox --backend open-cloud --formatters default --formatters github-actions
