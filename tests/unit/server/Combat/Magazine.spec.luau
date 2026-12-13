@@ -1,0 +1,67 @@
+--!strict
+-- Ammo and reload, counted only on the server (#4). There is no reload button at launch (the plan's controls are
+-- fire, jump and dodge), so an empty magazine reloads by itself.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
+
+local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local Magazine = require(ServerScriptService.Server.Combat.Magazine)
+
+local describe = JestGlobals.describe
+local it = JestGlobals.it
+local expect = JestGlobals.expect
+
+local MAG = 3
+local RELOAD = 1.5
+
+describe("Magazine", function()
+	it("starts full", function()
+		local mag = Magazine.new(MAG)
+		expect(mag.ammo).toBe(MAG)
+		expect(mag.reloadEndsAt).toBe(nil)
+	end)
+
+	it("spends one round per shot and starts reloading when the last one goes", function()
+		local mag = Magazine.new(MAG)
+		expect(Magazine.tryUse(mag, 10, MAG, RELOAD)).toBe(true)
+		expect(Magazine.tryUse(mag, 10.1, MAG, RELOAD)).toBe(true)
+		expect(mag.reloadEndsAt).toBe(nil)
+		expect(Magazine.tryUse(mag, 10.2, MAG, RELOAD)).toBe(true)
+		expect(mag.ammo).toBe(0)
+		expect(mag.reloadEndsAt).toBe(10.2 + RELOAD)
+	end)
+
+	it("rejects shots during the reload", function()
+		local mag = Magazine.new(1)
+		expect(Magazine.tryUse(mag, 10, 1, RELOAD)).toBe(true)
+		local ok, reason = Magazine.tryUse(mag, 10 + RELOAD - 0.01, 1, RELOAD)
+		expect(ok).toBe(false)
+		expect(reason).toBe("Reloading")
+	end)
+
+	it("is full again once the reload is over", function()
+		local mag = Magazine.new(1)
+		Magazine.tryUse(mag, 10, MAG, RELOAD)
+		Magazine.refresh(mag, 10 + RELOAD, MAG)
+		expect(mag.ammo).toBe(MAG)
+		expect(mag.reloadEndsAt).toBe(nil)
+	end)
+
+	it("finishes the reload by itself when the next shot comes after it", function()
+		local mag = Magazine.new(1)
+		Magazine.tryUse(mag, 10, MAG, RELOAD)
+		expect(Magazine.tryUse(mag, 10 + RELOAD, MAG, RELOAD)).toBe(true)
+		expect(mag.ammo).toBe(MAG - 1)
+	end)
+
+	it("never fires from an empty magazine that isn't reloading", function()
+		local mag = Magazine.new(MAG)
+		mag.ammo = 0
+		local ok, reason = Magazine.tryUse(mag, 10, MAG, RELOAD)
+		expect(ok).toBe(false)
+		expect(reason).toBe("Reloading")
+		expect(mag.reloadEndsAt).toBe(10 + RELOAD)
+	end)
+end)
+
+return nil
