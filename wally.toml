@@ -11,7 +11,8 @@ private = true
 # Example: Promise = "evaera/promise@4.0.0"
 
 [server-dependencies]
-# Server-only packages. They install to ServerPackages/ (ServerScriptService.ServerPackages) and never reach clients.
+# Server-only packages. They install to ServerPackages/, which default.project.json maps to ServerStorage.ServerPackages
+# (Scripts never run there), so they never reach clients.
 # ProfileStore: session-locked player data (#21). Upstream: github.com/MadStudioRoblox/ProfileStore (Apache-2.0).
 ProfileStore = "lm-loleris/profilestore@1.0.3"
 
