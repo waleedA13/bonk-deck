@@ -1,9 +1,11 @@
 """Rubber Chicken Blaster (Bonk Deck issue #8). Origin = grip point, barrel along -Y, up +Z.
 
-Built from a numbered spec (vault: Design/Bonk Deck Weapon Models.md, "Version 3"): every part's size and
-place is a share of a 3.0 stud length (the built model is 3.2: the bellows and tail sit 0.1 further back
-to clear the body, and the top tail feather overhangs). Spec X runs 0 (beak tip) to 100 (tail tip); here
-y = (X - 72) * 0.03, so the grip (X = 72) is the origin.
+Version 6: the chicken is one sculpted rubber shell (head, neck, body, squeaker folds and tail root in a
+single loft), so no part reads as a ball stuck on a box. Three levels of detail:
+- primary: big raised head, open duckbill beak, plump body, fanned tail, small blue toy handle underneath;
+- secondary: thick wing feathers, three comb lobes, drooping eyelid, bevelled collar, squeaker folds;
+- tertiary: nostrils, cheek blush, egg charm, saddle studs and egg badge, grip panel.
+About 3.2 studs long. The spec is in the vault note Design/Bonk Deck Weapon Models.md.
 """
 import math
 
@@ -12,87 +14,68 @@ from mathutils import Matrix
 import weapon_lib as wl
 
 NAME = "ChickenBlaster"
-HEAD_Z = 1.29
-BEAK_Z = 1.23
-MUZZLE = (0.0, -2.16, BEAK_Z)   # centre of the open beak, Blender axes, studs from the grip point
-
-
-def rivet(b, x, y, z, r=0.075):
-    """Six-sided steel stud pointing out along X."""
-    m = Matrix.Translation((x, y, z)) @ Matrix.Rotation(math.pi / 2, 4, "Z")
-    b.ellipsoid((0, 0, 0), (r, 0.05, r), 6, 2, "steel", mat=m)
-
-
-def comb_outline(y_front, y_back, z_base, bumps, n):
-    pts = [(y_back, z_base)]
-    for i in range(n + 1):
-        y = y_back - (y_back - y_front) * i / n
-        z = max([z_base + 0.04] + [z0 + math.sqrt(r * r - (y - c) ** 2) for c, z0, r in bumps if abs(y - c) < r])
-        pts.append((y, z))
-    pts.append((y_front, z_base))
-    return pts
+MUZZLE = (0.0, -2.16, 1.22)    # inside the open beak, Blender axes, studs from the grip point
+ROOT = (0.48, 1.20)            # where the tail feathers leave the body (y, z)
 
 
 def build():
     b = wl.Builder()
-    seg = 12
-    # beak: flared oval cup with a dark bore (17% long, 29% tall, 25% wide)
-    cup = [((0, -1.90, BEAK_Z), 0, 0), ((0, -1.90, BEAK_Z), 0.24, 0.29), ((0, -2.16, BEAK_Z), 0.37, 0.44),
-           ((0, -2.16, BEAK_Z), 0.45, 0.52), ((0, -1.66, BEAK_Z), 0.24, 0.27), ((0, -1.60, BEAK_Z), 0, 0)]
-    b.loft(cup, 10, lambda i, k, m: "ink" if i < 2 else "beak", tangent=(0, 1, 0))
-    # head (27 x 34 x 28), eyes, pupils, comb with 3 bumps, 2 wattles
-    b.ellipsoid((0, -1.47, HEAD_Z), (0.42, 0.405, 0.51), seg, 6, "rubber")
+    seg = 14
+    belly = wl.underside("rubber", "rubber_dark", -0.25)
+
+    def shell_col(i, k, mid):
+        if i >= 9:                       # squeaker folds and tail root: orange, alternating so the ribs read
+            return "beak_dark" if i % 2 else "beak"
+        if i >= 5:
+            return belly(i, k, mid)
+        return "rubber"
+
+    # one shell: head (raised 0.35 above the body), neck, egg body widest at the back, one soft squeaker fold
+    st = [((0, -1.92, 1.42), 0, 0), ((0, -1.85, 1.42), 0.25, 0.28), ((0, -1.66, 1.44), 0.44, 0.48),
+          ((0, -1.43, 1.45), 0.49, 0.54), ((0, -1.20, 1.41), 0.45, 0.48), ((0, -1.04, 1.30), 0.31, 0.33),
+          ((0, -0.90, 1.18), 0.38, 0.40), ((0, -0.62, 1.10), 0.52, 0.51), ((0, -0.28, 1.08), 0.57, 0.55),
+          ((0, 0.04, 1.10), 0.50, 0.48), ((0, 0.16, 1.12), 0.36, 0.35), ((0, 0.27, 1.15), 0.41, 0.40),
+          ((0, 0.38, 1.18), 0.30, 0.29), ((0, 0.49, 1.21), 0.22, 0.22),
+          ((0, 0.58, 1.24), 0, 0)]
+    b.loft(st, seg, shell_col, tangent=(0, 1, 0))
+    # duckbill, open: fat upper beak hooked down at the tip, lower beak dropped, ink mouth showing between
+    b.loft([((0, -1.64, 1.44), 0, 0), ((0, -1.78, 1.44), 0.33, 0.15), ((0, -2.08, 1.42), 0.29, 0.11),
+            ((0, -2.30, 1.37), 0.18, 0.06), ((0, -2.38, 1.33), 0, 0)], 8, "beak", tangent=(0, 1, 0))
+    b.loft([((0, -1.64, 1.18), 0, 0), ((0, -1.78, 1.12), 0.28, 0.11), ((0, -2.04, 0.99), 0.22, 0.08),
+            ((0, -2.20, 0.91), 0, 0)], 6, "beak_dark", tangent=(0, 1, 0))
+    b.ellipsoid((0, -1.88, 1.26), (0.24, 0.18, 0.14), 6, 3, "ink")
     for sx in (-1, 1):
-        b.ellipsoid((sx * 0.31, -1.66, 1.59), (0.105, 0.12, 0.15), 8, 4, "white")
-        b.ellipsoid((sx * 0.385, -1.75, 1.60), (0.065, 0.07, 0.095), 5, 2, "ink")
-        b.ellipsoid((sx * 0.07, -1.72, 0.84), (0.07, 0.10, 0.18), 6, 3, "danger")
-    bumps = [(-1.69, 1.84, 0.12), (-1.46, 1.84, 0.15), (-1.23, 1.84, 0.12)]
-    b.prism(comb_outline(-1.81, -1.11, 1.48, bumps, 14), 0.14, 0.03, "danger")
-    # neck and body as one shell (body 39 x 33 x 34), darker belly
-    belly = wl.underside("rubber", "rubber_dark", 0.05)
-    st = [((0, -1.34, 1.18), 0, 0), ((0, -1.30, 1.18), 0.28, 0.30), ((0, -1.05, 1.13), 0.33, 0.33),
-          ((0, -0.85, 1.10), 0.45, 0.44), ((0, -0.55, 1.08), 0.51, 0.50), ((0, -0.30, 1.08), 0.51, 0.50),
-          ((0, -0.05, 1.06), 0.44, 0.44), ((0, 0.12, 1.04), 0.30, 0.32), ((0, 0.18, 1.04), 0, 0)]
-    b.loft(st, seg, belly, tangent=(0, 1, 0))
-    # collar: ink band round the neck with 4 steel studs
-    cm = Matrix.Translation((0, 0, 1.13))
-    b.lathe([(-1.12, 0.0), (-1.12, 0.44), (-0.92, 0.44), (-0.92, 0.0)], seg, "ink", mat=cm)
+        b.ellipsoid((sx * 0.10, -2.02, 1.53), (0.03, 0.04, 0.02), 4, 2, "ink")          # nostrils
+        wl.lens(b, sx * 0.455, -1.58, 1.28, 0.09, 0.07, 0.03, "berry", n=6)             # cheek blush
+        b.ellipsoid((sx * 0.29, -1.76, 1.67), (0.20, 0.14, 0.22), 8, 4, "white")        # eyes
+        b.ellipsoid((sx * 0.35, -1.89, 1.65), (0.125, 0.06, 0.14), 6, 2, "ink")
+    # one drooping eyelid, so the face is a little lopsided
+    b.ellipsoid((-0.29, -1.75, 1.78), (0.21, 0.15, 0.13), 8, 3, "rubber_dark")
+    # comb: one thick scalloped crest of 3 lobes, the middle one tallest. One wattle under the chin.
+    for y, z, ry, rz in ((-1.68, 1.98, 0.16, 0.24), (-1.43, 2.07, 0.17, 0.31), (-1.18, 1.94, 0.16, 0.23)):
+        wl.lens(b, 0, y, z, ry, rz, 0.16, "danger", n=10, rings=3)
+    wl.lens(b, 0, -1.60, 0.94, 0.11, 0.14, 0.10, "danger", rings=3)
+    # pet collar: a bevelled band that hugs the neck, with an egg charm
+    b.lathe([(-1.19, 0.0), (-1.19, 0.32), (-1.15, 0.36), (-0.97, 0.36), (-0.93, 0.32), (-0.93, 0.0)], 10,
+            "sky_deep", mat=Matrix.Translation((0, 0, 1.30)))
+    b.ellipsoid((0, -1.07, 0.89), (0.07, 0.06, 0.10), 6, 3, "hud")
+    # wings: a thick main feather and a smaller one tucked under it, hugging the body
     for sx in (-1, 1):
-        for dz in (-0.2, 0.2):
-            rivet(b, sx * 0.41, -1.02, 1.13 + dz)
-    # wings: flat pads with 3 feather lobes at the back
-    wing = [(-0.78, 1.18), (-0.68, 1.36), (-0.42, 1.42), (-0.16, 1.35), (-0.04, 1.26), (-0.14, 1.17),
-            (-0.02, 1.08), (-0.14, 1.00), (-0.06, 0.92), (-0.50, 0.88)]
-    for sx in (-1, 1):
-        b.prism(wing, 0.06, 0.02, "rubber_dark", x_centre=sx * 0.52)
-    # bellows: 4 ribs between two ink caps. Orange, because red is a reserved hue for small accents only.
-    bm = Matrix.Translation((0, 0, 1.02))
-    prof = [(0.13, 0.0), (0.13, 0.24)]
-    for i in range(4):
-        y0 = 0.17 + i * 0.095
-        prof += [(y0 + 0.02, 0.33), (y0 + 0.07, 0.24)]
-    prof += [(0.55, 0.24), (0.55, 0.0)]
-    last = len(prof) - 2
-    b.lathe(prof, 8, lambda i, k, m: "ink" if i in (0, last) else "beak", mat=bm)
-    # tail: 3 rounded feathers fanned at 20, 45 and 70 degrees
-    for deg in (20, 45, 70):
+        wl.lens(b, sx * 0.50, -0.40, 1.24, 0.33, 0.20, 0.19, "beak", deg=10, n=10, rings=3)
+        wl.lens(b, sx * 0.51, -0.20, 1.09, 0.24, 0.12, 0.16, "beak_dark", deg=-4, rings=3)
+    # tail: 3 fat feathers fanned wide from the tail root
+    for deg, half, col in ((14, 0.25, "beak_dark"), (48, 0.31, "beak"), (82, 0.25, "beak_dark")):
         a = math.radians(deg)
-        m = (Matrix.Translation((0, 0.50 + 0.28 * math.cos(a), 1.08 + 0.28 * math.sin(a)))
-             @ Matrix.Rotation(a, 4, "X"))
-        b.ellipsoid((0, 0, 0), (0.20, 0.32, 0.11), 6, 4, "rubber", mat=m)
-    # frame: ink cradle under the body, grip with 3 pads, guard, oversized trigger
-    cradle = [(-1.14, 0.48), (-1.06, 0.38), (0.40, 0.38), (0.48, 0.48), (0.48, 0.70), (0.34, 0.70), (0.26, 0.62),
-              (-0.92, 0.62), (-1.00, 0.70), (-1.14, 0.70)]
-    b.prism(cradle, 0.22, 0.05, "ink")
-    grip = [(-0.49, 0.46), (-0.22, -0.38), (-0.15, -0.46), (0.35, -0.46), (0.43, -0.36), (0.35, -0.16),
-            (0.41, -0.10), (0.28, 0.09), (0.34, 0.16), (0.21, 0.34), (0.25, 0.46)]
-    b.prism(grip, 0.17, 0.05, "ink")
-    guard = [(-0.36, 0.32), (-0.36, -0.12), (-1.00, -0.12), (-1.14, 0.00), (-1.14, 0.45), (-0.98, 0.45),
-             (-0.98, 0.06), (-0.94, 0.02), (-0.52, 0.02), (-0.52, 0.32)]
-    b.prism(guard, 0.12, 0.04, "ink")
-    b.prism([(-0.62, 0.40), (-0.84, 0.40), (-0.82, 0.16), (-0.72, 0.05), (-0.61, 0.10)], 0.09, 0.025, "hud")
+        wl.lens(b, 0, ROOT[0] + half * math.cos(a), ROOT[1] + half * math.sin(a), half, 0.14, 0.18, col, deg=deg,
+                n=10, rings=3)
+    # toy frame: a blue saddle the belly sits in, the shared handle, white studs and an egg badge
+    b.prism([(-0.96, 0.84), (-1.04, 0.70), (-0.88, 0.50), (0.18, 0.50), (0.34, 0.62), (0.30, 0.82)], 0.50, 0.09,
+            "sky_deep")
+    wl.toy_grip(b, "sky_dark", "sky_dark")
     for sx in (-1, 1):
-        for y in (-0.98, 0.32):
-            rivet(b, sx * 0.22, y, 0.52)
+        for y in (-0.70, 0.10):
+            wl.stud(b, sx * 0.50, y, 0.66, 0.06, "white")
+        m = Matrix.Translation((sx * 0.50, -0.30, 0.66)) @ Matrix.Rotation(math.radians(90), 4, "X")
+        b.ellipsoid((0, 0, 0), (0.04, 0.07, 0.10), 6, 2, "white", mat=m)
     ob = b.to_object(NAME)
     return ob, {"muzzle_blender": MUZZLE, "class_budget": 1500}

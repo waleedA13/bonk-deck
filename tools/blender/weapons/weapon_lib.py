@@ -24,6 +24,7 @@ PALETTE = {
     "rubber": "#FFF1B5",      # Chicken Blaster body, fixed by the style sheet
     "rubber_dark": "#DDB95C",  # darker underside and wings, two tones under the body
     "beak": "#FF9A2E",        # orange, not a reserved hue
+    "beak_dark": "#E97824",   # darker orange: lower beak, lower feathers, fold shadows
     "danger": "#FF5532",      # reserved: small accents only (comb, wattle)
     "hud": "#FFDC5A",         # reserved: small accents only (trigger)
     "ink": "#1A1A2E",
@@ -455,17 +456,31 @@ def add_floor(size=400, color_key="floor"):
 
 
 # ---------------------------------------------------------------- shared weapon parts
-def add_grip(b, with_guard=True):
-    """Ink pistol grip centred on the origin, trigger guard and a small HUD-yellow trigger."""
-    s = -0.05
-    grip = [(-0.30, 0.48), (-0.14, -0.55), (-0.08, -0.62), (0.38, -0.62), (0.44, -0.50), (0.22, 0.48)]
-    b.prism([(y + s, z) for y, z in grip], 0.20, 0.06, "ink")
-    if with_guard:
-        guard = [(-0.20, 0.00), (-0.20, -0.20), (-0.92, -0.20), (-1.04, -0.08), (-1.04, 0.50), (-0.84, 0.50),
-                 (-0.84, 0.04), (-0.80, 0.00)]
-        b.prism(guard, 0.12, 0.04, "ink")
-        trigger = [(-0.38, 0.46), (-0.66, 0.46), (-0.66, 0.16), (-0.56, 0.06), (-0.44, 0.12)]
-        b.prism(trigger, 0.10, 0.025, "hud")
+def stud(b, x, y, z, r, color, n=5, depth=0.04):
+    """Low dome pointing out along X: fasteners, bubbles and other small moulded dots."""
+    m = Matrix.Translation((x, y, z)) @ Matrix.Rotation(math.pi / 2, 4, "Z")
+    b.ellipsoid((0, 0, 0), (r, depth, r), n, 2, color, mat=m)
+
+
+def lens(b, x, y, z, half_len, half_h, thick, color, deg=0.0, n=8, rings=2):
+    """A rounded leaf seen from the side: feathers, comb lobes, blush. Its thin axis is X."""
+    m = (Matrix.Translation((x, y, z)) @ Matrix.Rotation(math.radians(deg), 4, "X")
+         @ Matrix.Rotation(math.pi / 2, 4, "Z"))
+    b.ellipsoid((0, 0, 0), (half_len, thick, half_h), n, rings, color, mat=m)
+
+
+def toy_grip(b, handle, guard):
+    """The handle both weapons share, centred on the origin: one broad plastic handle with an ink foot,
+    a raised oval panel on each side, a chunky trigger guard and an oversized yellow trigger."""
+    b.prism([(-0.48, 0.50), (-0.24, -0.32), (-0.17, -0.39), (0.31, -0.39), (0.37, -0.32), (0.24, 0.50)], 0.22, 0.06,
+            handle)
+    b.prism([(-0.23, -0.36), (-0.18, -0.48), (0.34, -0.48), (0.40, -0.36)], 0.25, 0.05, "ink")
+    for sx in (-1, 1):
+        m = Matrix.Translation((sx * 0.22, 0.00, 0.06)) @ Matrix.Rotation(math.radians(-14), 4, "X")
+        b.ellipsoid((0, 0, 0), (0.035, 0.12, 0.20), 6, 2, guard, mat=m)
+    b.prism([(-0.30, 0.04), (-0.30, -0.12), (-0.88, -0.12), (-1.00, 0.00), (-0.94, 0.64), (-0.78, 0.64),
+             (-0.84, 0.08), (-0.80, 0.04)], 0.15, 0.04, guard)
+    b.prism([(-0.52, 0.46), (-0.72, 0.46), (-0.71, 0.22), (-0.63, 0.13), (-0.53, 0.17)], 0.08, 0.025, "hud")
 
 
 def scale_mesh(ob, s):
