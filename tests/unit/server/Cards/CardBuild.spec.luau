@@ -57,7 +57,7 @@ describe("stat handler", function()
 	end)
 
 	it("ignores Curse cards: those hit the Leader, not the player who picked them", function()
-		local curse = {
+		local curse: any = {
 			id = "Butter",
 			name = "Butter",
 			rarity = "Based",

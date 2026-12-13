@@ -93,9 +93,9 @@ end
 
 -- onDodge: what one dodge leaves behind (world code spawns it).
 function CardBuild.dodgeDrops(build: Build): { DodgeDrop }
-	local drops = {}
+	local drops: { DodgeDrop } = {}
 	for drop, spinSeconds in build.drops do
-		table.insert(drops, { drop = drop, spinSeconds = spinSeconds })
+		table.insert(drops, { drop = drop :: CardTypes.DodgeDrop, spinSeconds = spinSeconds })
 	end
 	return drops
 end

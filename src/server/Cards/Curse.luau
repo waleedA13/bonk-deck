@@ -59,7 +59,7 @@ end
 
 -- The marks of every running curse, for clients to draw (one each, in order).
 function Curse.marks(curses: { ActiveCurse }, now: number): { CardTypes.CurseMark }
-	local marks = {}
+	local marks: { CardTypes.CurseMark } = {}
 	for _, curse in curses do
 		local mark = curse.effect.mark
 		if mark and Curse.isActive(curse, now) and not table.find(marks, mark) then
