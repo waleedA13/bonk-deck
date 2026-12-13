@@ -3,7 +3,7 @@
 Read **[HANDOFF.md](HANDOFF.md)** first, then follow it. It's the single source of truth for rules, ownership, current state, the code map and how to claim work. The game plan is the vault note `Ideas/Bonk Deck Merged Plan.md` (with `Ideas/Bonk Deck GDD.md` and `Ideas/Card Shooter Brainrot Research.md` behind it). Machine and agent setup (tools, plugins, skills, MCP servers, Obsidian vault) is the same as Ragdoll Meme Party: follow [ragdoll-meme-party docs/ONBOARDING.md](https://github.com/waleedA13/ragdoll-meme-party/blob/main/docs/ONBOARDING.md) until this repo has its own copy.
 
 The most important points:
-- Never push code or config to `main`. Use a branch and a pull request, and don't merge until CI is green and the change is approved. Docs-only edits (`HANDOFF.md`, `AGENTS.md`, `CLAUDE.md`, `README.md`, `docs/`) may go straight to `main` when the commit touches nothing else (HANDOFF §1 rule 1).
+- Never push code or config to `main`. Use a branch and a pull request, and don't merge until CI is green and your own agent review is clean. Docs-only edits (`HANDOFF.md`, `AGENTS.md`, `CLAUDE.md`, `README.md`, `docs/`) may go straight to `main` when the commit touches nothing else (HANDOFF §1 rule 1).
 - Keep the Obsidian app open (with the `rmp-vault` vault) whenever you work. Its Obsidian Git plugin pulls and pushes the vault only while it runs. The repo's agent hook (`tools/agent/check-obsidian.sh`) checks this on every prompt and opens Obsidian if it's closed; if your agent has no hooks, check it yourself, and if Obsidian is closed, ask the person to open it.
 - Before starting an issue, read the team's Obsidian vault ([waleedA13/rmp-vault](https://github.com/waleedA13/rmp-vault), cloned next to this repo): `git pull --rebase` it, search for the issue's topic, read every matching note and follow their `[[links]]` one level out. Say in the PR which notes you read. When done, add what you learned to the vault (`author: agent` on agent-written notes).
 - Work from GitHub issues. Pick from your role label, follow the issue's **Agent prompt**, and never start an issue labeled `status: blocked`.
@@ -15,7 +15,25 @@ The most important points:
 - Write the failing test first, then the code.
 - Run `stylua src tests tools jest.config.luau`, `selene src tests tools`, `rojo build -o build.rbxl` and `jest-roblox` before pushing (once the toolchain from ragdoll-meme-party is copied in on day 1).
 - **No AI visible to players.** Tool names are fine in this repo, its docs and settings. Nothing a player can see may mention AI: game title, description, store page, thumbnails, in-game text, credits, badge and pass names, announcer lines, and no watermarks or generator artifacts in art. Check before every publish.
-- Update HANDOFF.md §3 and §7 in the same PR as your change. Request a review from one of the other two teammates (one approval is enough), and don't merge until it's approved. PRs merge with a regular merge commit.
+- Update HANDOFF.md §3 and §7 in the same PR as your change. **Review your own PR with agents, not a teammate** (HANDOFF §1 rule 2, and "Reviewing your own PR" below), then merge it with a regular merge commit. Agents merge only when their person tells them to.
+
+## Reviewing your own PR
+
+Nobody waits for a teammate's approval. Before merging, the author (or their agent) runs these on the PR diff:
+
+1. `code-review` (or `superpowers:requesting-code-review`) in a **fresh agent or subagent** that didn't write the change, so it reads the diff cold. At least `high` effort for code; `medium` is fine for docs-only PRs.
+2. Every specialist review that fits the change:
+   - Luau: `/lihfolk:audit` and `roblox-skills:roblox-code-review`.
+   - Remotes, hits, card picks, combat, economy or purchases: `lihfolk:roblox-anti-exploit-review` and `roblox-skills:roblox-security`.
+   - Saves (ProfileStore): `lihfolk:roblox-datastore-safety`.
+   - Anything that could cost frames on a low-end phone (VFX, UI, models, many parts): `lihfolk:roblox-performance-audit`.
+   - Models, maps, UI, VFX, animation: `lihfolk:quality-score`, checked against the issue's Personas field and the vault style sheet.
+   - Secrets, web calls, config: `security-audit`.
+3. Fix every real finding and re-run until it's clean. Push back on a finding only with a reason you can state.
+4. Post one PR comment: which reviews ran, what they found, what you fixed, what you skipped and why, and what you checked by hand in Studio (PC and phone emulator for anything visible).
+5. Merge once CI is green.
+
+If you change a file in another role's area, or the shared remotes and types modules, tell its owner in Discord before you merge.
 
 ## Skills: use them whenever the task fits
 
@@ -32,7 +50,7 @@ Every teammate has these installed (ragdoll-meme-party docs/ONBOARDING.md §5.3)
 | Lag, low fps, memory, phone budgets | `roblox-performance-audit` |
 | Bugs, errors, desync, physics ownership | `roblox-debugging` (with `superpowers:systematic-debugging`) |
 | A new gameplay system (round, draft, cards, combat, bots, progression) | `roblox-system-builder`, writing our own code in `src/` |
-| Before asking for review on Luau changes | `/lihfolk:audit` (reads and reports only), `roblox-skills:roblox-code-review` |
+| Before merging Luau changes (your own agent review) | `/lihfolk:audit` (reads and reports only), `roblox-skills:roblox-code-review` |
 | Game feel, pacing, playtest critique, hit feedback | `game-superpowers` |
 | Props, materials, skies, animations, VFX textures | `/lihfolk:assets` first: reuse a pack piece if it fits the art direction and the phone budgets, and otherwise still use pack pieces as examples and samples (shape, scale, palette, poly budget, rig, timing) for what you build |
 | Importing FBX, GLB or OBJ | `roblox-asset-import` |

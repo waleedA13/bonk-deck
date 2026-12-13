@@ -3,17 +3,17 @@
 This is the shared source of truth for **everyone and everything working on this repo**: teammates and any tools or agents acting for them. Read it at the start of every session, follow it, and update it in the same PR as your change.
 
 **Game:** BONK DECK, a 6-player card shooter (store title `BONK DECK [Card Shooter]`). Plan: vault `Ideas/Bonk Deck Merged Plan.md`.
-**Last updated:** 2026-12-12 · **Current phase:** Week 0 (repo setup) → launch week (Mon 14 to Sun 20 Dec 2026)
+**Last updated:** 2026-12-13 · **Current phase:** Week 0 (repo setup) → launch week (Mon 14 to Sun 20 Dec 2026)
 
 ---
 
 ## 1. Hard rules (never break these)
 
 1. **Never push code or config to `main`.** Every change to `src/`, `tests/`, `tools/`, config files (rule 12) or Studio assets goes through a branch and a pull request. **Docs-only edits may go straight to `main`:** `HANDOFF.md`, `AGENTS.md`, `CLAUDE.md`, `README.md` and `docs/`, when the commit touches nothing else. Pull first (`git pull --ff-only`), keep the commit small, title it `docs: ...` (or `[I-<n>] docs: ...` if it belongs to an issue), and say what changed in Discord if it affects how others work. Changes to §1 or §2 still need the owner's OK (§8).
-2. **Never merge** a PR until **CI is green** (once CI exists) and **one of the other two teammates has approved it**. Merge with a regular merge commit.
+2. **Review your own PR with agents, then merge it yourself.** Nobody waits for a teammate's approval. Before merging: run `code-review` on the PR diff in a fresh agent or subagent (one that didn't write the change), plus every specialist review that fits (AGENTS.md, "Reviewing your own PR"). Fix every real finding and re-run until it's clean, then post a PR comment with what the reviews found, what you fixed, what you skipped and why, and what you checked by hand in Studio. Merge once that's done and **CI is green** (once CI exists), with a regular merge commit. Agents merge only when their person tells them to.
 3. **Claim before you start** (§4). Don't start work that someone else has claimed.
 4. **One task = one branch = one PR.** Keep PRs small (under ~400 changed lines).
-5. **Stay inside your role's files** (§2). If you need to change a file in someone else's area, ask in Discord first, or keep that change in its own small PR that they review.
+5. **Stay inside your role's files** (§2). If you need to change a file in someone else's area, ask in Discord first, or keep that change in its own small PR and tell them in Discord before you merge it.
 6. **Edit scripts in VS Code only.** Rojo overwrites any script edited in Studio.
 7. **Never commit secrets** (API keys, cookies, `.env`). Local keys go in `.env`, which is ignored.
 8. **Original or licensed assets only.** No copyrighted songs or clips, no real people's faces or names, no brand logos, no existing meme characters. Licensed third-party material lives in `third_party/` with its source and terms listed.
@@ -48,10 +48,10 @@ This is the shared source of truth for **everyone and everything working on this
 | **Code** | `src/server/`, server-side logic in `src/shared/` (Types, Remotes, card engine) | `src/client/` UI, VFX and animation modules, UI style config in `src/shared/` | Card config entries in `src/shared/Cards/` (day 2), CollectionService tags in the map |
 | **Why together** | Bugs are mostly in code, so the person who wrote the code fixes them | A hit needs an animation, an effect and a UI pop to land together | Models go straight into the map, and one person keeps the art style consistent |
 | **Main tools** | Claude Ultra: Claude Code with the Studio MCP, Jest tests | Claude Code with the house UI kit, `folk-stud-ui`, `lihfolk-vfx`, `lihfolk-stud-voxel` for skins, `lihfolk-sfx` for audio | Claude Max: Claude Code with `roblox-map-builder` and `lihfolk-stud-voxel` (weapons, props); ChatGPT image generation for style board, card art, icon and thumbnails (cleaned up by hand) |
-| **Reviews** | Reviewed by shakoifish-dotcom or waleedA13 | Reviewed by hatimthegoat-ui or waleedA13 | Reviewed by hatimthegoat-ui or shakoifish-dotcom |
+| **Reviews** | Own PRs, reviewed with agents (rule 2) | Own PRs, reviewed with agents (rule 2) | Own PRs, reviewed with agents (rule 2) |
 
 **Contracts between roles**
-- **Programmer and feel:** the programmer owns the server and the shared modules; feel owns client scripts for UI, VFX and animation. They meet at the shared remotes module and `src/shared/Types.luau`: the server fires an event ("hit landed", "card picked", "round ended"), the client decides how it looks and sounds. Changes to the remotes module go through a reviewed PR.
+- **Programmer and feel:** the programmer owns the server and the shared modules; feel owns client scripts for UI, VFX and animation. They meet at the shared remotes module and `src/shared/Types.luau`: the server fires an event ("hit landed", "card picked", "round ended"), the client decides how it looks and sounds. Changes to the remotes module go through their own PR, and the programmer posts the change in Discord before merging so feel can adapt.
 - **Feel and world / art:** one shared style sheet (colors, outline thickness, font, rarity colors Mid gray to Brainrot rainbow). Card frames come from feel, card art from world / art.
 - **World / art and programmer:** the map follows a spawn and cover checklist (6 spawns, bot navigation paths, storm center points, kill floor). World / art tags parts with CollectionService tags that the programmer's scripts read, so nobody edits the other's files.
 - **The programmer is the bottleneck.** Cards and weapons are config, so feel and world / art add cards, stats and cosmetics by editing data, not code. If day 3 slips, bots move to week 2 first.
@@ -68,6 +68,7 @@ This is the shared source of truth for **everyone and everything working on this
 - [x] Launch-week issues #1 to #29 created in the milestone "Launch week (14 to 20 Dec)", same label scheme as ragdoll-meme-party plus `role: programmer`, `role: feel`, `role: world & art`, and `Order 7`. Start with the Order 1 issues: #1, #2, #3.
 - [x] Test and Live experiences (#1, 2026-12-12): both private, owned by Risotto Games, ids in §2. hatimthegoat-ui (Roblox `hatim7676`) and shakoifish-dotcom (`Lazerthenazzer`) are in the group's **Developer** role, which has Edit on Test only. Live is R15 Only (Avatar Settings), genre Shooter / Deathmatch Shooter (locked until 11 Jan 2027), and has a placeholder description that #27 replaces. Live's content questionnaire is sent: Roblox rating **Mild**, descriptor Violence (Repeated/Mild), so Kids & Select stay open; IARC ratings pending (preview: ESRB E10+, PEGI 7, USK 6+).
 - [x] Art style sheet (#3, agreed by shakoifish-dotcom 2026-12-13 on PR #31): vault `Design/Bonk Deck Art Direction.md`, section "Chosen". A mix: option C's comic look for characters, weapons and props (flat colours, outline shells on characters only) with option A's card and HUD layout and palette. #6, #7, #8, #9, #17 and #20 follow it.
+- [x] Agent self-review (#33, 2026-12-13): each person reviews their own PRs with agents and merges them; no teammate approval. Rule in §1 rule 2 and AGENTS.md "Reviewing your own PR"; every open issue's Agent prompt follows it.
 
 ### Up next (launch week, see the plan's day table and the milestone)
 - [ ] **Sun 13 Dec, programmer (if possible):** land #2 (toolchain plus stubbed `Remotes.luau` and `Types.luau` event names) so nobody is idle Monday morning.
@@ -94,7 +95,7 @@ This is the shared source of truth for **everyone and everything working on this
 3. Read the vault for the issue's topic and follow its `[[links]]` one level out.
 4. Create a branch (`<role>/<short-name>`, for example `programmer/draft-engine`) and open a **draft PR** right away to claim it, titled `[I-<n>] <type>: <summary>`.
 5. Write the failing test first, then the code. Run the checks (AGENTS.md).
-6. Update this file's §3 and §7, mark the PR ready, request a review from one of the other two.
+6. Update this file's §3 and §7. Review the PR yourself with agents (rule 2), post the review comment, mark it ready and merge it once CI is green.
 7. After merge: fix the issue's labels and remove `status: blocked` from issues whose dependencies are now closed. Add what you learned to the vault.
 
 ---
@@ -107,8 +108,8 @@ Planned layout (created on day 1 with the toolchain):
 |---|---|---|
 | `src/server/` | Services: rounds, draft, combat validation, bots, data, shop | Programmer |
 | `src/client/` | Controllers and UI, VFX, animation modules (one file each) | Feel |
-| `src/shared/Types.luau` | Shared types | Programmer (others review) |
-| `src/shared/Remotes.luau` | The one validated remotes module | Programmer (others review) |
+| `src/shared/Types.luau` | Shared types | Programmer (posts changes in Discord) |
+| `src/shared/Remotes.luau` | The one validated remotes module | Programmer (posts changes in Discord) |
 | `src/shared/Cards/` | One config entry per card (id, rarity, type, target, effects) | Programmer owns the format; world / art and feel add entries |
 | `src/shared/Weapons/` | Weapon config (damage, fire rate, projectile speed) | Programmer |
 | `src/shared/Config.luau` | Round timing, storm, draft rules, Meme Mode flags | Programmer |
@@ -144,6 +145,7 @@ Planned layout (created on day 1 with the toolchain):
 | 2026-12-12 | 1 character skin at launch (Sir Yapsalot), 2 in week 2. Skin picker is #30. Food-fight launchers cut to week 2. |
 | 2026-12-12 | Branch protection needs GitHub Pro on a private repo, so "PR and 1 approval for code" stays a team rule, not a setting. |
 | 2026-12-12 | Brainrot is a cosmetic layer with a Meme Mode toggle; original characters only. |
+| 2026-12-13 | Each person reviews their own PRs with agents (`code-review` in a fresh agent plus the specialist reviews that fit) and merges them once CI is green. No teammate approval needed; this replaces the "one of the other two approves" rule (owner decision, #33). Design agreements an issue asks for, like a style sheet both roles sign off, still need that person. |
 
 ---
 
