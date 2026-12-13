@@ -23,6 +23,7 @@ local function setup()
 	local calls: { Call } = {}
 	local left: { [Player]: boolean } = {}
 	local failing = { on = false }
+	local warnings: { string } = {}
 	local function record(kind: string)
 		return function(player: Player, a: any, b: any, c: any)
 			if failing.on then
@@ -38,8 +39,11 @@ local function setup()
 		isInGame = function(player: Player)
 			return not left[player]
 		end,
+		warn = function(message: string)
+			table.insert(warnings, message)
+		end,
 	})
-	return analytics, calls, left, failing
+	return analytics, calls, left, failing, warnings
 end
 
 local function stepsOf(calls: { Call }, player: Player): { number }
@@ -205,7 +209,32 @@ describe("Analytics matches per session", function()
 	end)
 end)
 
+describe("Analytics warnings", function()
+	it("warns once per kind of logging that fails, so one failing kind doesn't hide another", function()
+		local analytics, _, _, failing, warnings = setup()
+		local a, b = fakePlayer("A"), fakePlayer("B")
+		failing.on = true
+		analytics:playerAdded(a, true)
+		analytics:playerAdded(b, true)
+		expect(#warnings).toBe(1) -- two funnel failures, one warning
+		analytics:brainCellsEarned(a, 10, 10)
+		analytics:brainCellsEarned(b, 10, 10)
+		expect(#warnings).toBe(2)
+		analytics:playerRemoving(a)
+		analytics:playerRemoving(b)
+		expect(#warnings).toBe(3)
+	end)
+end)
+
 describe("Analytics Brain Cells", function()
+	it("logs nothing when no Brain Cells were earned", function()
+		local analytics, calls = setup()
+		local player = fakePlayer("A")
+		analytics:playerAdded(player, false)
+		analytics:brainCellsEarned(player, 0, 100)
+		expect(#calls).toBe(0)
+	end)
+
 	it("logs Brain Cells earned as an economy source with the new balance", function()
 		local analytics, calls = setup()
 		local player = fakePlayer("A")
