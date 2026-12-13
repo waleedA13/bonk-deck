@@ -1,0 +1,225 @@
+--!strict
+-- Checks card configs against the format in CardTypes and returns every problem it finds, each naming the card id
+-- and the field, so a broken card fails loudly when the catalog loads (and in the specs) instead of in a match.
+-- Spec: tests/unit/shared/Cards/CardValidator.spec.luau
+
+local Config = require(script.Parent.Parent.Config)
+local CardTypes = require(script.Parent.CardTypes)
+
+type Check = (value: any) -> string? -- a problem, or nil when the value is fine
+type FieldRule = { required: boolean, check: Check }
+
+local function isFiniteNumber(value: any): boolean
+	return type(value) == "number" and value == value and math.abs(value) ~= math.huge
+end
+
+local function positive(value: any): string?
+	return if isFiniteNumber(value) and value > 0 then nil else "must be a number above 0"
+end
+
+local function nonZero(value: any): string?
+	return if isFiniteNumber(value) and value ~= 0 then nil else "must be a number other than 0"
+end
+
+local function fraction(value: any): string?
+	return if isFiniteNumber(value) and value > 0 and value <= 1 then nil else "must be above 0 and at most 1"
+end
+
+local function wholeNumber(value: any): string?
+	return if isFiniteNumber(value) and value >= 1 and value % 1 == 0 then nil else "must be a whole number, 1 or more"
+end
+
+local function oneOf(list: { string }): Check
+	return function(value: any): string?
+		return if table.find(list, value) then nil else `must be one of {table.concat(list, ", ")}`
+	end
+end
+
+local function required(check: Check): FieldRule
+	return { required = true, check = check }
+end
+
+local function optional(check: Check): FieldRule
+	return { required = false, check = check }
+end
+
+local STAT = oneOf(CardTypes.Stats)
+
+-- The fields of each effect kind, besides `kind`.
+local EFFECT_FIELDS: { [string]: { [string]: FieldRule } } = {
+	stat = { stat = required(STAT), add = optional(nonZero), mul = optional(positive) },
+	onHit = { healFraction = required(fraction) },
+	onDodge = { drop = required(oneOf(CardTypes.DodgeDrops)), spinSeconds = required(positive) },
+	jump = { airJumps = required(wholeNumber) },
+	shield = { amount = required(positive) },
+	streak = { everySeconds = required(positive), bonus = required(positive), maxBonus = required(positive) },
+	curse = {
+		stat = optional(STAT),
+		add = optional(nonZero),
+		mul = optional(positive),
+		mark = optional(oneOf(CardTypes.CurseMarks)),
+		seconds = optional(positive),
+		uses = optional(wholeNumber),
+	},
+}
+
+-- Rules that look at more than one field. Each returns problems as { field or "", message }.
+local function exactlyOne(effect: any, a: string, b: string): boolean
+	return (effect[a] ~= nil) ~= (effect[b] ~= nil)
+end
+
+local CROSS_CHECKS: { [string]: (effect: any) -> { { string } } } = {
+	stat = function(effect)
+		return if exactlyOne(effect, "add", "mul") then {} else { { "", "needs exactly one of add and mul" } }
+	end,
+	streak = function(effect)
+		local ok = type(effect.maxBonus) ~= "number" or type(effect.bonus) ~= "number" or effect.maxBonus >= effect.bonus
+		return if ok then {} else { { ".maxBonus", "must be at least bonus" } }
+	end,
+	curse = function(effect)
+		local problems = {}
+		if effect.stat == nil and effect.mark == nil then
+			table.insert(problems, { "", "needs a stat or a mark" })
+		end
+		if effect.stat ~= nil and not exactlyOne(effect, "add", "mul") then
+			table.insert(problems, { "", "a curse stat needs exactly one of add and mul" })
+		elseif effect.stat == nil and (effect.add ~= nil or effect.mul ~= nil) then
+			table.insert(problems, { "", "add and mul need a stat" })
+		end
+		if not exactlyOne(effect, "seconds", "uses") then
+			table.insert(problems, { "", "needs exactly one of seconds and uses" })
+		end
+		if effect.uses ~= nil and effect.stat == nil then
+			table.insert(problems, { ".uses", "needs a stat to count uses of" })
+		end
+		if type(effect.seconds) == "number" and effect.seconds > Config.Round.RoundSeconds then
+			table.insert(problems, { ".seconds", `must be at most {Config.Round.RoundSeconds} (one round)` })
+		end
+		return problems
+	end,
+}
+
+local CARD_FIELDS = { "id", "name", "rarity", "type", "target", "text", "effects" }
+
+local function isNonEmptyString(value: any, maxLength: number): boolean
+	return type(value) == "string" and #value > 0 and (utf8.len(value) or #value) <= maxLength
+end
+
+local function isArray(value: any): boolean
+	if type(value) ~= "table" then
+		return false
+	end
+	local count = 0
+	for _ in value do
+		count += 1
+	end
+	return count == #value
+end
+
+local function validateEffect(problems: { string }, prefix: string, cardType: any, effect: any)
+	if type(effect) ~= "table" then
+		table.insert(problems, `{prefix} must be a table`)
+		return
+	end
+	local fields = EFFECT_FIELDS[effect.kind]
+	local allowed = if cardType == "Curse" then effect.kind == "curse" else effect.kind ~= "curse"
+	if not fields or not allowed then
+		local kinds = if cardType == "Curse" then "curse" else "stat, onHit, onDodge, jump, shield, streak"
+		table.insert(problems, `{prefix}.kind must be one of {kinds} on a {cardType} card`)
+		return
+	end
+	for field, rule in fields do
+		local value = effect[field]
+		if value == nil then
+			if rule.required then
+				table.insert(problems, `{prefix}.{field} is missing`)
+			end
+		else
+			local problem = rule.check(value)
+			if problem then
+				table.insert(problems, `{prefix}.{field} {problem}`)
+			end
+		end
+	end
+	for field in effect do
+		if field ~= "kind" and fields[field] == nil then
+			table.insert(problems, `{prefix}: unknown field {field}`)
+		end
+	end
+	local cross = CROSS_CHECKS[effect.kind]
+	if cross then
+		for _, problem in cross(effect) do
+			table.insert(problems, `{prefix}{problem[1]} {problem[2]}`)
+		end
+	end
+end
+
+local CardValidator = {}
+
+-- Every problem with one card config, or an empty list when it's valid.
+function CardValidator.validate(card: unknown): { string }
+	local problems: { string } = {}
+	if type(card) ~= "table" then
+		return { "a card must be a table (each card file returns one)" }
+	end
+	local c = card :: any
+	local validId = type(c.id) == "string" and string.match(c.id, "^%u%w*$") ~= nil
+	local label = if validId then c.id else "<card with a bad id>"
+	if not validId then
+		table.insert(problems, `{label}: id must be a PascalCase word like ExtraCrispy`)
+	end
+	if not isNonEmptyString(c.name, CardTypes.NameMaxLength) then
+		table.insert(problems, `{label}: name must be text of 1 to {CardTypes.NameMaxLength} characters`)
+	end
+	if not table.find(CardTypes.Rarities, c.rarity) then
+		table.insert(problems, `{label}: rarity must be one of {table.concat(CardTypes.Rarities, ", ")}`)
+	end
+	local expectedTarget = CardTypes.TargetOf[c.type]
+	if not expectedTarget then
+		table.insert(problems, `{label}: type must be one of {table.concat(CardTypes.CardTypes, ", ")}`)
+	elseif c.target ~= expectedTarget then
+		table.insert(problems, `{label}: target must be {expectedTarget} on a {c.type} card`)
+	end
+	if not isNonEmptyString(c.text, CardTypes.TextMaxLength) then
+		table.insert(problems, `{label}: text must be one line of 1 to {CardTypes.TextMaxLength} characters`)
+	end
+	if not isArray(c.effects) or #c.effects == 0 then
+		table.insert(problems, `{label}: effects must be a list with at least one effect`)
+	else
+		for index, effect in c.effects do
+			validateEffect(problems, `{label}: effects[{index}]`, c.type, effect)
+		end
+	end
+	for field in c do
+		if not table.find(CARD_FIELDS, field) then
+			table.insert(problems, `{label}: unknown field {field}`)
+		end
+	end
+	return problems
+end
+
+export type Entry = { fileName: string, card: unknown }
+
+-- Every problem across all card files: each card's own, a file name that isn't its card's id, and repeated ids.
+function CardValidator.validateAll(entries: { Entry }): { string }
+	local problems: { string } = {}
+	local seen: { [string]: boolean } = {}
+	for _, entry in entries do
+		for _, problem in CardValidator.validate(entry.card) do
+			table.insert(problems, problem)
+		end
+		local id = if type(entry.card) == "table" then (entry.card :: any).id else nil
+		if type(id) == "string" then
+			if id ~= entry.fileName then
+				table.insert(problems, `{entry.fileName}: the file name must match the card's id ({id})`)
+			end
+			if seen[id] then
+				table.insert(problems, `{id}: two cards use this id`)
+			end
+			seen[id] = true
+		end
+	end
+	return problems
+end
+
+return table.freeze(CardValidator)
