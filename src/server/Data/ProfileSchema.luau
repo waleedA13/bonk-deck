@@ -26,6 +26,10 @@ export type PlayerData = {
 -- One migration step: changes `data` in place from schema N to N + 1. Must not yield.
 export type Migration = ({ [string]: any }) -> ()
 
+-- Why a profile was refused: saved by a newer version of the game (a later server can load it), or invalid (only a
+-- bug or a hand edit causes that, and it needs a repair by hand).
+export type RefusalKind = "newer" | "invalid"
+
 local ProfileSchema = {}
 
 -- Step N migrates schema N to N + 1. Empty: schema 1 is the first version that ships.
@@ -60,6 +64,9 @@ local function deepCopy<T>(value: T): T
 	end
 	return copy :: any
 end
+
+-- A deep copy of plain data (nested tables copied, other values as they are).
+ProfileSchema.copy = deepCopy
 
 local function isWholeNumber(value: any, min: number): boolean
 	return type(value) == "number"
@@ -113,19 +120,22 @@ local function validate(data: { [string]: any }): string?
 end
 
 -- Runs `migrations` on a copy of `raw` from its saved schema (1 when missing) up to #migrations + 1.
--- Returns true and the migrated copy, or false and why. Never changes `raw`.
-function ProfileSchema.migrate(raw: unknown, migrations: { Migration }): (boolean, { [string]: any } | string)
+-- Returns true and the migrated copy, or false, why and the RefusalKind. Never changes `raw`.
+function ProfileSchema.migrate(
+	raw: unknown,
+	migrations: { Migration }
+): (boolean, { [string]: any } | string, RefusalKind?)
 	if type(raw) ~= "table" then
-		return false, "profile data is not a table"
+		return false, "profile data is not a table", "invalid"
 	end
 	local current = #migrations + 1
 	local data = deepCopy(raw :: { [string]: any })
 	local schema = if data.schema == nil then 1 else data.schema
 	if not isWholeNumber(schema, 1) then
-		return false, "schema is not a whole number of 1 or more"
+		return false, "schema is not a whole number of 1 or more", "invalid"
 	end
 	if schema > current then
-		return false, `profile schema {schema} is newer than this server's {current}`
+		return false, `profile schema {schema} is newer than this server's {current}`, "newer"
 	end
 	for step = schema, current - 1 do
 		local migration = migrations[step]
@@ -134,7 +144,7 @@ function ProfileSchema.migrate(raw: unknown, migrations: { Migration }): (boolea
 			return nil
 		end)
 		if not ok then
-			return false, `migration {step} to {step + 1} failed: {err}`
+			return false, `migration {step} to {step + 1} failed: {err}`, "invalid"
 		end
 	end
 	data.schema = current
@@ -142,17 +152,17 @@ function ProfileSchema.migrate(raw: unknown, migrations: { Migration }): (boolea
 end
 
 -- Turns what ProfileStore loaded into a PlayerData: migrate, fill in new fields, validate. Returns true and a new
--- table, or false and why the profile must not be used. Never changes `raw`.
-function ProfileSchema.prepare(raw: unknown): (boolean, PlayerData | string)
-	local ok, result = ProfileSchema.migrate(raw, MIGRATIONS)
+-- table, or false, why the profile must not be used and the RefusalKind. Never changes `raw`.
+function ProfileSchema.prepare(raw: unknown): (boolean, PlayerData | string, RefusalKind?)
+	local ok, result, kind = ProfileSchema.migrate(raw, MIGRATIONS)
 	if not ok then
-		return false, result :: string
+		return false, result :: string, kind
 	end
 	local data = result :: { [string]: any }
 	reconcile(data, newTemplate() :: any)
 	local problem = validate(data)
 	if problem then
-		return false, problem
+		return false, problem, "invalid"
 	end
 	return true, (data :: any) :: PlayerData
 end
