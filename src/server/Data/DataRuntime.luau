@@ -1,12 +1,18 @@
 --!strict
 -- Starts player data and analytics (#21) and is the one place other server systems call into them:
---   matchStarted(players)       the match loop (#13), when a match starts, with the humans in it
---   roundFinished(players)      the match loop, when a round ends, with the humans who were in it
---   matchFinished(result)       the match loop, when a match ends: grants rewards, returns what each player got (#25)
---   shotAccepted(player)        combat (#4), for each shot the server accepted
---   markWarmupSeen(player)      the warm-up (#24); get(player) returns a copy of the saved data (seenWarmup, ...)
--- Every hook is server to server: nothing here reads a client's claim. Before `start` (or in specs that don't call
--- `use`) the hooks do nothing and grant nothing.
+--   matchStarted(players)         the match loop (#13), when a match starts, with the humans in it
+--   roundFinished(players)        the match loop, when a round ends, with the humans who were in it
+--   matchFinished(result)         the match loop, when a match ends (DataService.MatchResult: a fresh matchId, the
+--                                 finishers, the winner as a Player or nil): grants rewards once per matchId and
+--                                 returns each player's grant with their new totals (#25)
+--   shotAccepted(player)          combat (#4), for each shot the server accepted
+--   damageDealt(player, amount)   combat (#4), for damage the server applied from the player's attack
+--   whenLoaded(player, callback)  the warm-up (#24): callback(true) once the profile is loaded, callback(false) if it
+--                                 never loads (then skip the warm-up)
+--   markWarmupSeen(player)        the warm-up (#24); get(player) returns a copy of the saved data (seenWarmup, ...)
+-- Every hook is server to server: nothing here reads a client's claim. Shots and damage only count toward rewards
+-- through these hooks (MatchActivity). Before `start` (or in specs that don't call `use`) the hooks do nothing and
+-- grant nothing.
 -- ProfileStore lives in ServerStorage.ServerPackages, not ServerScriptService: Scripts never run in ServerStorage, so
 -- no server package can start code on its own. (ProfileStore's package also holds a test Script that writes to
 -- DataStores; its project file leaves it out of the build today, and ServerStorage keeps it harmless if that changes.)
@@ -18,20 +24,30 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local Analytics = require(script.Parent.Analytics)
 local DataService = require(script.Parent.DataService)
+local MatchActivity = require(script.Parent.MatchActivity)
 local ProfileSchema = require(script.Parent.ProfileSchema)
 local RewardConfig = require(script.Parent.RewardConfig)
-local Rewards = require(script.Parent.Rewards)
 
 -- The DataStore holding every player's profile. Never rename it after launch: a new name starts everyone at zero.
 local STORE_NAME = "PlayerData"
 
 local DataRuntime = {}
 
-local current: { service: DataService.DataService, analytics: Analytics.Analytics }? = nil
+type Wired = {
+	service: DataService.DataService,
+	analytics: Analytics.Analytics,
+	activity: MatchActivity.MatchActivity,
+}
 
--- Wires an already built service and analytics (specs). `start` uses it with the real ones.
-function DataRuntime.use(service: DataService.DataService, analytics: Analytics.Analytics)
-	current = { service = service, analytics = analytics }
+local current: Wired? = nil
+
+-- Wires an already built service, analytics and activity counter (specs). `start` uses it with the real ones.
+function DataRuntime.use(
+	service: DataService.DataService,
+	analytics: Analytics.Analytics,
+	activity: MatchActivity.MatchActivity
+)
+	current = { service = service, analytics = analytics, activity = activity }
 end
 
 -- Forgets the wired service (specs).
@@ -48,7 +64,12 @@ function DataRuntime.start()
 	if current then
 		return
 	end
-	local ProfileStore = require(ServerStorage:WaitForChild("ServerPackages"):WaitForChild("ProfileStore")) :: any
+	local packages = ServerStorage:FindFirstChild("ServerPackages")
+	local module = packages and packages:FindFirstChild("ProfileStore")
+	if not (module and module:IsA("ModuleScript")) then
+		error("[DataRuntime] ServerStorage.ServerPackages.ProfileStore is missing: run `wally install` and rebuild")
+	end
+	local ProfileStore = require(module) :: any
 	local store = ProfileStore.New(STORE_NAME, ProfileSchema.template())
 
 	local analytics = Analytics.new({
@@ -72,6 +93,8 @@ function DataRuntime.start()
 		isInGame = isInGame,
 	})
 
+	local activity = MatchActivity.new()
+
 	local service = DataService.new({
 		store = store,
 		rules = RewardConfig,
@@ -79,6 +102,9 @@ function DataRuntime.start()
 			player:Kick(message)
 		end,
 		isInGame = isInGame,
+		activityOf = function(player: Player)
+			return activity:get(player)
+		end,
 		onLoaded = function(player: Player, isNew: boolean)
 			analytics:playerAdded(player, isNew)
 		end,
@@ -86,7 +112,7 @@ function DataRuntime.start()
 			analytics:brainCellsEarned(player, amount, balance)
 		end,
 	})
-	DataRuntime.use(service, analytics)
+	DataRuntime.use(service, analytics, activity)
 
 	local function added(player: Player)
 		service:playerAdded(player)
@@ -94,6 +120,7 @@ function DataRuntime.start()
 	Players.PlayerAdded:Connect(added)
 	Players.PlayerRemoving:Connect(function(player: Player)
 		analytics:playerRemoving(player)
+		activity:playerRemoving(player)
 		service:playerRemoving(player)
 	end)
 	for _, player in Players:GetPlayers() do
@@ -103,6 +130,7 @@ end
 
 function DataRuntime.matchStarted(players: { Player })
 	if current then
+		current.activity:matchStarted(players)
 		current.analytics:matchStarted(players)
 	end
 end
@@ -115,19 +143,41 @@ end
 
 function DataRuntime.shotAccepted(player: Player)
 	if current then
+		current.activity:shotAccepted(player)
 		current.analytics:shotAccepted(player)
 	end
 end
 
--- Grants the match rewards (nothing unless 2 or more humans finished) and logs the match for analytics. Returns
--- what each player was granted, for the awards screen (#25).
-function DataRuntime.matchFinished(result: DataService.MatchResult): { [Player]: Rewards.Reward }
+-- Damage the server applied from `player`'s attack. Only positive finite amounts count.
+function DataRuntime.damageDealt(player: Player, amount: number)
+	if current then
+		current.activity:damageDealt(player, amount)
+	end
+end
+
+-- Grants the match rewards once per matchId (nothing unless 2 or more humans who took part finished) and logs the
+-- match for analytics. Returns what each player was granted, with their new totals, for the awards screen (#25). A
+-- repeated matchId grants nothing and isn't logged again.
+function DataRuntime.matchFinished(result: DataService.MatchResult): { [Player]: DataService.Grant }
 	if not current then
 		return {}
 	end
-	local granted = current.service:awardMatch(result)
-	current.analytics:matchFinished(result.finishers)
+	local granted, accepted = current.service:awardMatch(result)
+	if accepted then
+		current.activity:clear(result.finishers)
+		current.analytics:matchFinished(result.finishers)
+	end
 	return granted
+end
+
+-- Calls `callback(true)` once the player's profile is loaded, or `callback(false)` if it never loads (load failed,
+-- refused, the player left, or data isn't started). For the warm-up (#24): on false, skip the warm-up.
+function DataRuntime.whenLoaded(player: Player, callback: (loaded: boolean) -> ())
+	if current then
+		current.service:whenLoaded(player, callback)
+	else
+		callback(false)
+	end
 end
 
 function DataRuntime.markWarmupSeen(player: Player): boolean
