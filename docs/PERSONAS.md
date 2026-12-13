@@ -1,6 +1,6 @@
 # Player personas
 
-Seven players to design for. Check every issue and PR against them (see [How to use](#how-to-use) below). They're based on the launch plan (vault `Ideas/Bonk Deck Merged Plan.md`, 2026-12-12), not on a played build, so update them after the first playtests and whenever the loop changes.
+Seven players to design for. Check every issue and PR against them (see [How to use](#how-to-use) and [Before calling work done](#before-calling-work-done) below). They're based on the launch plan (vault `Ideas/Bonk Deck Merged Plan.md`, 2026-12-12), not on a played build, so update them after the first playtests and whenever the loop changes. The vault note `Design/Bonk Deck Player Personas.md` records why there are seven and who was left out.
 
 Two numbers from the plan (they go in `src/shared/Config.luau`) shape most of the friction below:
 
@@ -59,25 +59,25 @@ Two numbers from the plan (they go in `src/shared/Config.luau`) shape most of th
 - **Discovery and sharing:** Roblox YouTubers, groups, "Up and coming". Invites friends to beat them. Clips his wins.
 - **Chat:** `ez 3-0 who wants a rematch`
 
-## 6. `lucas_br2014`: the player who doesn't read English
+## 6. `lucas_br2014`: the kid who plays in Portuguese
 
-- **Player profile:** Age 12, Brazil, speaks Portuguese. A mid-range Android (4 GB RAM) on home Wi-Fi, far from the nearest server, so his ping is often 120 to 200 ms. Sessions of 20 to 40 minutes. Mostly F2P, with a small Robux top-up now and then.
-- **Play context:** Afternoons, with two school friends in a WhatsApp call. His Roblox is set to Portuguese, so text in labels gets translated automatically, but text inside images and the spoken announcer do not (the announcer has auto-translate off, HANDOFF §7).
-- **What hooks him:** A card he understands from its icon and one number, like a shoe with "+50%". A Curse he can see on the Leader (the Sauce Trail) without being told. Hits that feel fair at his ping.
-- **Quit triggers:** A 12 s draft where the effect is an English slang sentence. Card and tier names that mean nothing once translated (Mewing Streak, Goated) with no icon or number beside them. A cue that exists only as an announcer line. Words painted into card art, thumbnails or map signs. Translated text that is about a third longer and spills out of buttons and cards. A warm-up that teaches with paragraphs.
-- **Spending and progression:** Levels and free skins first. If he spends, it's on a skin his friends recognise. Prices must be plain numbers.
-- **Discovery and sharing:** Brazilian Roblox YouTubers and what his friends play. Shares the link in a group chat. A game that works in Portuguese spreads through the whole class.
-- **Chat:** `alguem br?`
+- **Player profile:** Under 13 (age 12). Lives in Brazil and plays in Portuguese. A mid-range phone, touch. He plays far from the server, so 150 ms of ping is a normal match for him.
+- **Play context:** Roblox translates the text in labels into Portuguese for him. It leaves words inside images alone, and the announcer speaks English only (text to speech with auto-translate off). Slang card and tier names like Mewing Streak or Goated mean nothing once translated.
+- **What hooks him:** A card he can pick from its icon and number inside the 12 s draft: a speed icon and +20% tell him what Zoomies does. Weapons he can tell apart by shape and colour. A skin picker and settings he works by tapping portraits and icons. A warm-up that teaches by doing.
+- **Quit triggers:** English words inside card art, map signs or thumbnails, which stay English. Translated text that runs about a third longer than the English and gets cut off in its label. An announcer call, a Curse or a round rule (the storm, a round with no winner, the tie rule) with no icon or number behind it. Hits that feel unfair at his ping. Award names that are slang jokes with no icon or stat beside them.
+- **Spending and progression:** A level number and cosmetics he can see. In the week 2 shop, a fixed price next to a picture of the item tells him what he gets.
+- **Discovery and sharing:** Picks a game by its icon and thumbnails, so those have to work without English. He reads the description in translation, so it stays plain text.
+- **Chat:** `alguem fala portugues?`
 
-## 7. `vee_stacks`: the build crafter
+## 7. `vee_stacks`: the drafter who reads every card
 
-- **Player profile:** Older teen (17 to 19). PC, mouse and keyboard. Sessions of 1 to 2 hours, several evenings a week. Moderate spender on things that show mastery, never on power.
-- **Play context:** Has played other card shooters and deck games, and came for the draft more than the shooting. Plays with one or two friends, reads update notes, and is the loudest voice in the Discord about balance.
-- **What hooks them:** Planning a build over several rounds (Fast Hands, then Rocket Noodles). Reading enemy card icons and drafting the counter. Coming back from last place with 2 picks. Exact numbers to argue about.
-- **Quit triggers:** Card text that hides the numbers ("reloads faster"). Rules the game never shows, like stat cards giving half value after the 2nd copy. One build that wins every match. Offers that feel random, so there is nothing to plan. Bots that draft nonsense, so enemy builds aren't worth reading. A 15-card pool solved in two evenings with nothing new the week after. Meme names and announcer slang with no Meme Mode toggle.
-- **Spending and progression:** Card backs, animated card art and mastery borders later on. Saved stats per card or build. **Cards are never sold:** a paid card would end the game for this player on the spot.
-- **Discovery and sharing:** YouTube and Discord, searching "card shooter". Writes long, specific feedback, brings friends for a private server, and tells everyone when a patch fixes or breaks a card.
-- **Chat:** `2nd fast hands is half value, take rocket noodles`
+- **Player profile:** Older teen (17 to 19). PC. Came for the draft and finds the memes cringe.
+- **Play context:** Searched for a card shooter and found the genre in the store title. Plays to stack a build over a match and to counter the builds on other players. When knocked out, watches the winning build through the spectator camera.
+- **What hooks them:** Exact values on every card (Mewing Streak: +5% damage per 3 s, max 30%, lost when hit). Enemy card icons that stay distinct at small size, so they can read a build and draft against it. Draft rules that are the same every match: 3 offers, 4 for the three knocked out first, 2 picks for last place. An equal start with the whole card pool open to everyone. Plain tier names with Meme Mode off.
+- **Quit triggers:** A rule the card doesn't show: stat cards drop to half value after the 2nd copy, and the last noodle in the Pool Noodle Sniper's magazine does 2x. Offers that feel random, or three cards with one obvious pick. One build that wins every match. Bots that draft at random, so reading an enemy build tells them nothing. Card text that differs from what the card does. Balance changes nobody writes down. A warm-up they can't skip. A card for sale.
+- **Spending and progression:** Levels and stats that save. Cosmetics only: once a card is sold, the equal start they came for is gone.
+- **Discovery and sharing:** Roblox search for "card shooter". They stay if the description says the game has a draft and that cards are never sold.
+- **Chat:** `does a 3rd zoomies still give +20% or is it halved`
 
 ---
 
@@ -90,10 +90,10 @@ Two numbers from the plan (they go in `src/shared/Config.luau`) shape most of th
 | xX_Kai_Xx | Low-end Android | Shooting within seconds | Queue wait, frame drops, lifeless bots | Fast bot fill, a mobile performance budget for projectiles and VFX, aim assist |
 | MegsPlaysWithMaya | Laptop + phone | Safe shared laughs with her kid | Toxic chat, slang she dislikes, unclear prices | Private servers, Meme Mode toggle, fixed-price cosmetics |
 | BigCheese_Bloxian | PC + phone | Status, wins, rare cosmetics | Over-punished Leader, bot lobbies, exploited hits | Server-side hit and pick checks, saved progress, the win-spread check |
-| lucas_br2014 | Mid-range Android, Portuguese, high ping | Playing with friends in his own language | English-only cards, cues and art; text that overflows when translated | Icon and number on every card, text in labels (never in images), a visual cue for every announcer call |
-| vee_stacks | PC | Builds, counters and exact numbers | Vague card text, hidden rules, one dominant build, a stale card pool | Exact numbers and caps on cards, visible enemy cards, balance notes, new cards each week |
+| lucas_br2014 | Mid-range phone, touch, high ping | Playing without reading English | English inside images, cut-off translated text, English-only announcer calls | Icon and number first on every card and cue, labels with room for longer text, hits that hold up at 150 ms |
+| vee_stacks | PC | The draft: building a stack and countering others | Hidden rules, offers with no real choice, random bot drafts | Exact values on every card, distinct enemy card icons, written balance changes, Meme Mode off |
 
-Three changes help all seven: cut dead time (spectator camera for knocked-out players, fast bot fill, no long screens between rounds), make every card readable at a glance (icon plus one line, visible on enemies), and check every hit and card pick on the server before it counts.
+Three changes help all seven: cut dead time (spectator camera for knocked-out players, fast bot fill, no long screens between rounds), make every card readable at a glance (icon, number and one line, visible on enemies), and check every hit and card pick on the server before it counts.
 
 ---
 
@@ -103,14 +103,20 @@ Three changes help all seven: cut dead time (spectator camera for knocked-out pl
 
 **Opening a PR:** fill in the **Personas** section of the PR template the same way, based on what the PR actually does.
 
-**Before calling work done, check:**
+**Before calling work done:** run the seven checks in the next section and put the evidence in the PR.
 
-- **Kai:** does it still run on a low-end phone? Count parts, projectiles, effects and remotes per second.
-- **Zoey:** can you understand it with the sound off and no reading? Do touch controls stay clear of the HUD?
-- **Dead time:** does it add waiting, or remove it?
-- **Meg:** can a stranger use it to grief, or does it expose kids to chat?
-- **BigCheese:** can a client fake it? Does it sell an advantage?
-- **Lucas:** does it work without reading English? Text sits in labels (not inside images) with room for strings about a third longer, and every cue has an icon, a number or an effect, not only a spoken or written English line.
-- **Vee:** does the card or rule say exactly what it does (numbers, caps, limits), and does it leave a real choice to make?
+---
 
-If a change helps one persona at another's cost, say so in the issue or PR instead of picking one quietly.
+## Before calling work done
+
+One pass per persona. Answer each question for the thing under review, with a capture or a number as evidence. "Not affected" is an answer when you say why.
+
+- **Zoey:** can she understand it with no sound and no reading? Attach a muted phone-emulator capture with the touch controls clear of the HUD.
+- **TTV:** does it look clean and funny in a 10 second clip? Attach a 10 s PC recording, from the spectator camera too if the change touches hits.
+- **Kai:** does it run on a low-end phone, and is he shooting within seconds? Give the count of parts, projectiles, effects and remotes per second, and the seconds of waiting it adds or removes.
+- **Meg:** is it safe, and are prices clear? Show that a stranger can't use it to grief or to reach a kid through chat, and attach a capture of any price.
+- **BigCheese:** can a client fake it, and does it sell power? Name the server check and the test that covers it, and list what Robux buys.
+- **Lucas:** does it work without reading English? Attach a capture where icons and numbers carry the meaning, with no words inside images and room for text a third longer. For hits, give the result at 150 ms of ping.
+- **Vee:** does it say exactly what it does, and is there a real choice? Quote the card or rule text next to its value in the config.
+
+If a change helps one persona at another's cost, say so out loud in the issue or PR instead of picking one quietly.
