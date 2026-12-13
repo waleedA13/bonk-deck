@@ -69,13 +69,13 @@ This is the shared source of truth for **everyone and everything working on this
 - [x] Test and Live experiences (#1, 2026-12-12): both private, owned by Risotto Games, ids in §2. hatimthegoat-ui (Roblox `hatim7676`) and shakoifish-dotcom (`Lazerthenazzer`) are in the group's **Developer** role, which has Edit on Test only. Live is R15 Only (Avatar Settings), genre Shooter / Deathmatch Shooter (locked until 11 Jan 2027), and has a placeholder description that #27 replaces. Live's content questionnaire is sent: Roblox rating **Mild**, descriptor Violence (Repeated/Mild), so Kids & Select stay open; IARC ratings pending (preview: ESRB E10+, PEGI 7, USK 6+).
 - [x] Art style sheet (#3, agreed by shakoifish-dotcom 2026-12-13 on PR #31): vault `Design/Bonk Deck Art Direction.md`, section "Chosen". A mix: option C's comic look for characters, weapons and props (flat colours, outline shells on characters only) with option A's card and HUD layout and palette. #6, #7, #8, #9, #17 and #20 follow it.
 - [x] Agent self-review (#33, 2026-12-13): each person reviews their own PRs with agents and merges them; no teammate approval. Rule in §1 rule 2 and AGENTS.md "Reviewing your own PR"; every open issue's Agent prompt follows it.
+- [x] Cafeteria Clash graybox built (#6, 2026-12-12; the 2-player walk is still open, see Known issues): in `BONK DECK Test` (place version 9) at `Workspace.CafeteriaClash`, 144 x 112 studs, kitchen behind a full-height serving counter, open middle framed by 4 pillars with one salad bar as full-height cover beside the main storm point, lunch tables (low cover) and full-height cover on both halves. Tags in §6. Checked in Studio: no spawn sees another, no straight sightline over 100 studs (the corner-to-corner diagonals across the middle are 131 to 141, in mirrored pairs), no gap under 4 studs between cover, 1-player walk clean, Galaxy A06 and iPhone 17 Pro captures read clearly. Notes and captures: vault `Design/Bonk Deck Cafeteria Clash Graybox.md`. Unblocks #13 (storm, kill floor), #22 (bot nodes) and #20 (final art).
 
 ### Up next (launch week, see the plan's day table and the milestone)
 - [ ] **Sun 13 Dec, programmer (if possible):** land #2 (toolchain plus stubbed `Remotes.luau` and `Types.luau` event names) so nobody is idle Monday morning.
 - [ ] **Day 1, programmer:** copy the ragdoll-meme-party toolchain (Rojo, Rokit, Wally, Jest, StyLua, Selene, CI), Server Authority decision by lunch, shared remotes module, Chicken Blaster with server-validated hits, card data format and modifier stack.
 - [ ] **Day 1, feel:** HUD shell, style sheet, placeholder fire and hit VFX.
-- [ ] **Day 1, world / art:** graybox Cafeteria with 6 spawns and cover, art style board, Chicken Blaster model.
-- [ ] **In progress, world / art (#6, waleedA13):** graybox Cafeteria Clash in `BONK DECK Test` (`Workspace.CafeteriaClash`) with 6 spawns, cover and gameplay tags.
+- [ ] **Day 1, world / art:** Chicken Blaster model (#8).
 - [ ] **Before Mon 14 Dec, programmer:** hatim7676 opens `BONK DECK Test` in Studio once and confirms on #1 (Lazerthenazzer confirmed 2026-12-12). Accept the GitHub repo invite too.
 - [ ] **Before Sun 20 Dec, owner (#29):** decide how hatim and shakoi see Live's analytics and error reports for launch-day monitoring and hotfixes: a Live view role for Developer, or the owner relays them. Write the answer in §2.
 - [ ] **Before day 4, owner (#28):** pick the role or setting outside playtesters use on Test (the Developer role is edit access, not play-only) and note it in §2.
@@ -83,6 +83,7 @@ This is the shared source of truth for **everyone and everything working on this
 - [ ] Copy ragdoll-meme-party's `docs/ONBOARDING.md`, `docs/ISSUES.md` and `docs/PERSONAS.md` here and adapt them (personas from the research note's audience).
 
 ### Known issues
+- Cafeteria Clash (#6) still needs a 2-player walk (the Studio MCP drives one client). Watch the 131 to 141-stud corner diagonals and the kitchen (2 doors behind a tall counter, a possible camping spot) in the first 6-player playtest. East and west halves mirror each other; #20 should tell them apart.
 - Live's questionnaire was answered for the launch build: no purchases, no crude humor, fantastical setting, no blood. **Re-submit it** (Creator Hub, Live, Content rating) when the week 2 shop ships, and if any burp or fart sound, red hit particles or a realistic setting gets added. New experiences start in the 16+ trial until enough engaged 16+ players play (vault `Research/Marketing/Kids and Select Evaluation.md`).
 - Live still shows the name `BONK DECK Live`; set the store title `BONK DECK [Card Shooter]` with #27 before launch.
 - Comic look not yet proven in game: the comic mock-up (first shelled Sir Yapsalot, flat Chicken Blaster, one table, one restyled card) and its PC and phone emulator captures are due Wed 16 Dec. The outline shells' cost on a real low-end phone is not measured until the day 4 phone check; if too high, characters fall back to a thin `Highlight` and shells move to week 2.
@@ -126,6 +127,20 @@ Planned layout (created on day 1 with the toolchain):
 - Gameplay hooks in the map are CollectionService tags (spawns, bot paths, storm points, interactives), not scripts inside parts.
 - Close other places while an agent drives the Studio MCP.
 
+### Map tags (Cafeteria Clash, #6)
+
+The map is `Workspace.CafeteriaClash`: `01_Shell` (floor, walls, kitchen walls), `02_Cover` (every part or model has `CoverType` = `Full`, at least 7.5 studs tall, or `Low`, at most 3.5), `03_Hooks` (the tagged parts below). Scripts find hooks by tag, never by path. Floor top is y = 0.
+
+| Tag | Count | What it is | Attributes | Read by |
+|---|---|---|---|---|
+| `Spawn` | 6 | `SpawnLocation` pads, Neutral, `Duration = 0`; LookVector faces out of the alcove | `SpawnIndex` 1..6 | #13 (round spawns; until then the engine spawns on them) |
+| `BotNode` | 45 | Invisible 1-stud parts at y = 2.5; `CanCollide`, `CanQuery` and `CanTouch` off, so they never block shots | `NodeId`, `Links` (comma list of NodeIds with a clear 2.4-stud corridor within 30 studs; symmetric, one connected graph) | #22 |
+| `StormCenter` | 3 | Invisible points on open floor; `CanCollide`, `CanQuery` and `CanTouch` off | `Primary` (true on `StormCenter_Main`, beside the salad bar in the middle) | #13 |
+| `Interactive` | 2 | Food-fight launcher stand-ins by the serving counter | `Kind = "FoodLauncher"`, `ScriptedFrom = "week 2"` | nothing at launch (week 2) |
+| `KillFloor` | 1 | 600 x 2 x 600 slab at y = -40, invisible, `CanCollide` and `CanQuery` off, `CanTouch` on. The hall is walled with a full floor, so it only catches flung or out-of-bounds players: no ring-out edge at launch | none | #13 (instant knockout) |
+
+The template `Baseplate` and stock `SpawnLocation` are parked in `ServerStorage._TemplateStarter`.
+
 ---
 
 ## 7. Decisions log
@@ -146,6 +161,7 @@ Planned layout (created on day 1 with the toolchain):
 | 2026-12-12 | 1 character skin at launch (Sir Yapsalot), 2 in week 2. Skin picker is #30. Food-fight launchers cut to week 2. |
 | 2026-12-12 | Branch protection needs GitHub Pro on a private repo, so "PR and 1 approval for code" stays a team rule, not a setting (since 2026-12-13: PR, CI green and own agent review). |
 | 2026-12-12 | Brainrot is a cosmetic layer with a Meme Mode toggle; original characters only. |
+| 2026-12-12 | Map spawns (#6) are `SpawnLocation`s tagged `Spawn` (Neutral, no ForceField), so players spawn in the map before the round loop exists; #13 may move players itself and switch them off. Full cover is at least 7.5 studs and low cover at most 3.5, marked with a `CoverType` attribute. The middle stays open apart from one salad bar (full-height guard on a low base) so the storm's last circle has cover (owner OK after the agent review). |
 | 2026-12-13 | Each person reviews their own PRs with agents (`code-review` in a fresh agent plus the specialist reviews that fit) and merges them once CI is green. No teammate approval needed; this replaces the "one of the other two approves" rule (owner decision, #33). Design agreements an issue asks for, like a style sheet both roles sign off, still need that person. |
 
 ---
