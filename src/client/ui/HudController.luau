@@ -37,6 +37,9 @@ type State = {
 	stormCentre: Vector3?,
 	stormRadius: number?,
 	stormShown: number?, -- the whole seconds the storm chip shows, so it is rewritten only on change
+	clockShown: number?, -- the whole seconds the timer shows, so the text is built only when it changes
+	lastRound: number?, -- the round of the last RoundState, to spot a new match
+	rootPart: BasePart?, -- the local character's root, cached per character (no per-frame lookup)
 	connections: { RBXScriptConnection },
 }
 
@@ -55,15 +58,16 @@ function HudController.onRoundState(payload: Types.RoundStatePayload)
 	s.endsAt = payload.endsAt
 	if typeof(payload.round) == "number" then
 		Hud.setRound(s.hud, payload.round)
+		if HudModel.clearsHand(s.lastRound, payload.round) then
+			Hud.clearCards(s.hud) -- a new match: the old hand is gone
+			Hud.setWins(s.hud, 0)
+		end
+		s.lastRound = payload.round
 	end
 	if payload.phase ~= "Round" then
 		StormWall.hide(s.wall)
 		s.stormCentre, s.stormRadius = nil, nil
 		Hud.setStormWarning(s.hud, false, nil, nil)
-	end
-	if payload.phase == "Intermission" and payload.round == 1 then
-		Hud.clearCards(s.hud) -- a new match: the old hand is gone
-		Hud.setWins(s.hud, 0)
 	end
 end
 
@@ -81,8 +85,7 @@ end
 
 function HudController.onCardPicked(payload: Types.CardPickedPayload)
 	local s = current()
-	local me = Players.LocalPlayer
-	if typeof(payload) ~= "table" or typeof(payload.cardId) ~= "string" or payload.playerId ~= me.UserId then
+	if not HudModel.ownPick(payload, Players.LocalPlayer.UserId) then
 		return -- other players' picks show over their heads (#16), not in this HUD
 	end
 	local info = HudModel.cardStandIn(payload.cardId)
@@ -111,7 +114,12 @@ local function render(dt: number)
 		return
 	end
 	local now = Workspace:GetServerTimeNow()
-	Hud.setClock(s.hud, s.endsAt - now)
+	local left = s.endsAt - now
+	local clockSeconds = if left > 0 then math.ceil(left) else 0
+	if s.clockShown ~= clockSeconds then
+		s.clockShown = clockSeconds
+		Hud.setClock(s.hud, clockSeconds)
+	end
 	local storm = HudModel.stormCountdown(s.phase, s.endsAt, now)
 	local stormText = if storm == nil then nil elseif storm > 0 then math.ceil(storm) else 0
 	if s.stormShown ~= stormText then
@@ -124,10 +132,9 @@ local function render(dt: number)
 
 	-- Off-screen warning: the local player stands outside the safe circle.
 	local centre, radius = s.stormCentre, s.wall.radius
-	local character = Players.LocalPlayer.Character
-	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local root = s.rootPart
 	local camera = Workspace.CurrentCamera
-	if centre and radius and root and root:IsA("BasePart") and camera then
+	if centre and radius and root and root.Parent and camera then
 		if StormMath.outside(centre, radius, root.Position) then
 			local point = camera:WorldToViewportPoint(Vector3.new(centre.X, root.Position.Y, centre.Z))
 			local at, angle = StormMath.edgeArrow(point, camera.ViewportSize, EDGE_MARGIN)
@@ -137,6 +144,14 @@ local function render(dt: number)
 	end
 	if s.hud.warning.Visible then
 		Hud.setStormWarning(s.hud, false, nil, nil)
+	end
+end
+
+local function watchCharacter(s: State, character: Model)
+	s.rootPart = nil
+	local root = character:WaitForChild("HumanoidRootPart", 10)
+	if root and root:IsA("BasePart") then
+		s.rootPart = root
 	end
 end
 
@@ -172,6 +187,9 @@ function HudController.start()
 		stormCentre = nil,
 		stormRadius = nil,
 		stormShown = -1,
+		clockShown = nil,
+		lastRound = nil,
+		rootPart = nil,
 		connections = {},
 	}
 	state = s
@@ -188,11 +206,21 @@ function HudController.start()
 
 	if player.Character then
 		task.spawn(watchHealth, s, player.Character)
+		task.spawn(watchCharacter, s, player.Character)
 	end
 	table.insert(
 		s.connections,
 		player.CharacterAdded:Connect(function(character)
+			task.spawn(watchCharacter, s, character)
 			watchHealth(s, character)
+		end)
+	)
+
+	-- Reduced Motion can change mid-match (Roblox settings menu).
+	table.insert(
+		s.connections,
+		GuiService:GetPropertyChangedSignal("ReducedMotionEnabled"):Connect(function()
+			Hud.setReducedMotion(hud, GuiService.ReducedMotionEnabled)
 		end)
 	)
 

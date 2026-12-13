@@ -32,6 +32,11 @@ local function run()
 	local me = Players.LocalPlayer.UserId
 	local round = 1
 	while HudPreview.enabled() do
+		if round == 1 then
+			-- A new match, as #13 will send it: the fan empties, so the loop never piles up cards.
+			HudController.onRoundState({ phase = "Intermission", round = 1, endsAt = Workspace:GetServerTimeNow() + 2 })
+			task.wait(2)
+		end
 		local start = Workspace:GetServerTimeNow()
 		HudController.onRoundState({ phase = "Round", round = round, endsAt = start + Config.Round.RoundSeconds })
 		HudController.setAmmo(12, 12)
