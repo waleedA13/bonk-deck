@@ -86,21 +86,22 @@ tests/integration/<Feature>.spec.luau          ← systems working together
 
 1. **Red:** write or extend a spec for the behavior you're about to build. Run it and watch it fail:
    ```bash
-   jest-roblox tests/unit/shared/Audio/AudioConfig.spec.luau
+   jest-roblox --testPathPattern "shared/Audio/AudioConfig"
    ```
+   `--testPathPattern` takes a part of the spec's path under `tests/unit/`. Passing the spec file itself (`jest-roblox tests/unit/...spec.luau`) fails in jest-roblox 0.4.12 with "No project contains the requested file(s)".
 2. **Green:** write the smallest code that makes it pass. Run the same command.
 3. **Refactor:** clean up, then run every test with `jest-roblox`.
 4. Push. CI runs the full suite in Roblox (once the owner setup below is done).
 
 Useful filters:
 - `jest-roblox -t "draft"` runs only tests whose name matches.
-- `jest-roblox --changed main` runs only the tests affected by your changes.
+- `jest-roblox --testPathPattern "shared/Config"` runs only the spec files whose path matches.
 
 **In PRs:** commit the failing spec first (`test: …`), then the code (`feat: …` or `fix: …`). Don't merge while tests are red. Your own agent review (AGENTS.md, "Reviewing your own PR") checks that every new service, card effect handler or weapon has a spec.
 
 ## Owner setup (once, before the `test` job can run)
 
-**Not done yet for bonk-deck.** None of the steps below have been done for this repo: there is no CI place, no key, and no secret or variables in GitHub. Only the owner (waleedA13) can do them.
+**Not done yet for bonk-deck.** None of the steps below have been done for this repo: there is no CI place, no key, and no secret or variables in GitHub. Only the owner (waleedA13) can do them. Tracked in #40.
 
 Until these are set, the `test` job passes with a "Tests skipped" warning.
 
@@ -118,7 +119,7 @@ Until these are set, the `test` job passes with a "Tests skipped" warning.
 
 **`LoadStringEnabled`:** Jest loads spec files with `loadstring`, so `test.project.json` turns on `ServerScriptService.LoadStringEnabled`. Never add it to `default.project.json`: the game must not run code from strings.
 
-**Why the key is scoped this narrowly:** anyone with Write access could change the workflow in their own branch and print the secret. A free private repo can't require an approval before secrets are used. With this scope, a leaked key can only touch the empty CI place.
+**Why the key is scoped this narrowly:** anyone with Write access could change the workflow in their own branch and print the secret. A free private repo can't require an approval before secrets are used. With this scope, a leaked key can only touch the empty CI place. The workflow also gives the key only to the step that runs the tests, not to the setup steps before it (a difference from ragdoll-meme-party's workflow).
 
 ## Packages and supply chain
 
