@@ -4,15 +4,16 @@
 --
 -- Load outcomes, kept apart:
 --   loaded   the session started and ProfileSchema.prepare accepted the data: the player plays and progress saves.
---   failed   the session didn't start (StartSessionAsync returned nil or threw): kick, keep nothing. No profile
---            means no save path, so defaults can never be written over real data.
+--   failed   the session didn't start within LOAD_TIMEOUT_SECONDS (StartSessionAsync returned nil or threw, or a
+--            DataStore outage kept it retrying): kick, keep nothing. No profile means no save path, so defaults can
+--            never be written over real data.
 --   refused  the session started but the data is from a newer version of the game or invalid: end the session
 --            without touching the data (ProfileStore writes back exactly what it loaded) and kick.
 -- Sessions end on leave (EndSession saves and releases the lock) and, on shutdown, through ProfileStore's own
 -- BindToClose, which saves every active profile in parallel. If another server takes the session, the player is
 -- kicked here so two servers never both change their progress.
--- Grants (awardMatch) only change a profile whose session is still active, and save it right away.
--- No purchases here: the shop and receipts are week 2 (HANDOFF §7).
+-- Grants (awardMatch) are paid once per match id, only to a profile whose session is still active, and saved right
+-- away. No purchases here: the shop and receipts are week 2 (HANDOFF §7).
 -- Profiles are keyed `Player_<UserId>` with the UserId linked, so erasure requests can find them.
 -- Spec: tests/unit/server/Data/DataService.spec.luau
 
@@ -28,6 +29,8 @@ export type Profile = {
 	AddUserId: (self: any, userId: number) -> (),
 	Save: (self: any) -> (),
 	OnSessionEnd: { Connect: (self: any, listener: () -> ()) -> any },
+	-- Fires right before the last save, with "Manual" (EndSession), "External" or "Shutdown".
+	OnLastSave: { Connect: (self: any, listener: (reason: string) -> ()) -> any },
 }
 
 -- The part of a ProfileStore this service uses.
@@ -35,60 +38,107 @@ export type Store = {
 	StartSessionAsync: (self: any, key: string, params: { Cancel: () -> boolean }) -> Profile?,
 }
 
+-- What the server counted for a player in the current match (MatchActivity).
+export type Activity = { shots: number, damage: number }
+
 export type Deps = {
 	store: Store,
 	rules: Rewards.Rules,
 	kick: (player: Player, message: string) -> (),
 	isInGame: (player: Player) -> boolean,
+	activityOf: (player: Player) -> Activity, -- this match's accepted shots and damage dealt, from server state
+	clock: (() -> number)?, -- seconds, for the load deadline; defaults to os.clock
 	onLoaded: ((player: Player, isNew: boolean) -> ())?, -- after a profile loads; `isNew`: its first session
 	onBrainCellsEarned: ((player: Player, amount: number, balance: number) -> ())?,
 }
 
--- What the match loop (#13) reports when a match ends. `finishers`: the humans still in the match at the end (bots
--- are never Players, so they can't be in it). `winnerId`: the match winner's CombatantId, a bot's id or nil.
+-- What the match loop (#13) reports when a match ends.
+--   matchId    made once per match by the match loop (for example HttpService:GenerateGUID(false)), 1 to 100
+--              characters. A match id is paid once: calling again with the same id grants nothing.
+--   finishers  the humans still in the match at the end. Bots are never Players, so they can't be in it.
+--   winner     the human who won the match, or nil when a bot or nobody won. A Player, not an id, so a bot's id can
+--              never be mistaken for a human's UserId.
 export type MatchResult = {
+	matchId: string,
 	finishers: { Player },
-	winnerId: number?,
+	winner: Player?,
 }
 
--- Player-facing kick messages. Keep them plain: nothing a player sees mentions tools (HANDOFF rule 10).
-local KICK_LOAD_FAILED = "Your progress couldn't be loaded. Please rejoin."
-local KICK_REFUSED = "Your progress couldn't be loaded on this server. Please rejoin in a moment."
-local KICK_SESSION_TAKEN = "Your progress was opened on another server. Please rejoin."
+-- What one player got from one match, with their totals after it (for the awards screen, #25).
+export type Grant = {
+	xp: number,
+	brainCells: number,
+	won: boolean,
+	levelsGained: number,
+	level: number, -- level after the match
+	levelXp: number, -- XP into that level
+	brainCellsTotal: number, -- Brain Cells after the match
+}
 
 local DataService = {}
 DataService.__index = DataService
+
+-- A load that hasn't started a session after this long is given up and the player kicked. ProfileStore retries
+-- forever while a Cancel function is passed, so without this an outage leaves a player who never saves. Longer than
+-- ProfileStore's 40 s session steal, so a session moving between servers still loads.
+DataService.LOAD_TIMEOUT_SECONDS = 90
+
+-- How many paid match ids each server remembers. A match loop repeats a match id within seconds, not 100 matches
+-- later.
+DataService.PAID_MATCH_MEMORY = 100
+
+local MAX_MATCH_ID_LENGTH = 100
+
+-- Player-facing kick messages. Keep them plain: nothing a player sees mentions tools (HANDOFF rule 10).
+DataService.Messages = table.freeze({
+	LoadFailed = "Your progress couldn't be loaded. Please rejoin.",
+	NewerVersion = "This server is running an older version of the game. Please rejoin in a moment.",
+	NeedsRepair = "Your progress couldn't be loaded and needs a fix from the team. Please report this to us.",
+	SessionTaken = "Your progress was opened on another server. Please rejoin.",
+	Shutdown = "This server is shutting down. Your progress is being saved. Please rejoin in a moment.",
+})
 
 export type DataService = typeof(setmetatable(
 	{} :: {
 		_deps: Deps,
 		_profiles: { [Player]: Profile },
 		_loading: { [Player]: boolean },
+		_waiting: { [Player]: { (loaded: boolean) -> () } },
+		_paid: { [string]: boolean },
+		_paidOrder: { string },
 	},
 	DataService
 ))
 
 function DataService.new(deps: Deps): DataService
-	return setmetatable({ _deps = deps, _profiles = {}, _loading = {} }, DataService)
+	return setmetatable({
+		_deps = deps,
+		_profiles = {},
+		_loading = {},
+		_waiting = {},
+		_paid = {},
+		_paidOrder = {},
+	}, DataService)
 end
 
 function DataService.keyFor(userId: number): string
 	return `Player_{userId}`
 end
 
-local function deepCopy<T>(value: T): T
-	if type(value) ~= "table" then
-		return value
-	end
-	local copy = {}
-	for k, v in value :: any do
-		copy[k] = deepCopy(v)
-	end
-	return copy :: any
-end
-
 local function warnLoad(player: Player, message: string)
 	warn(`[DataService] {player.UserId}: {message}`)
+end
+
+-- Calls everyone waiting on this player's load with the outcome, once.
+local function settle(self: DataService, player: Player, loaded: boolean)
+	local waiting = self._waiting[player]
+	if not waiting then
+		return
+	end
+	self._waiting[player] = nil
+	for _, callback in waiting do
+		task.spawn(callback, loaded)
+	end
 end
 
 -- Players.PlayerAdded. Yields while the session starts. A player already loading or loaded is ignored.
@@ -98,11 +148,13 @@ function DataService.playerAdded(self: DataService, player: Player)
 	end
 	self._loading[player] = true
 	local deps = self._deps
+	local clock = deps.clock or os.clock
+	local startedAt = clock()
 
 	local ok, result = pcall(function()
 		return deps.store:StartSessionAsync(DataService.keyFor(player.UserId), {
 			Cancel = function()
-				return not deps.isInGame(player)
+				return not deps.isInGame(player) or clock() - startedAt > DataService.LOAD_TIMEOUT_SECONDS
 			end,
 		})
 	end)
@@ -110,37 +162,45 @@ function DataService.playerAdded(self: DataService, player: Player)
 
 	local profile: Profile? = if ok then result else nil
 	if not profile then
-		if not ok then
-			warnLoad(player, `starting the session failed: {result}`)
-		end
+		warnLoad(player, if ok then "the session didn't start" else `starting the session failed: {result}`)
 		if deps.isInGame(player) then
-			deps.kick(player, KICK_LOAD_FAILED)
+			deps.kick(player, DataService.Messages.LoadFailed)
 		end
+		settle(self, player, false)
 		return
 	end
 
 	if not deps.isInGame(player) then
 		profile:EndSession() -- left while loading
+		settle(self, player, false)
 		return
 	end
 
-	local prepared, dataOrReason = ProfileSchema.prepare(profile.Data)
+	local prepared, dataOrReason, kind = ProfileSchema.prepare(profile.Data)
 	if not prepared then
-		warnLoad(player, `profile refused: {dataOrReason}`)
+		warnLoad(player, `profile refused ({kind}): {dataOrReason}`)
 		profile:EndSession() -- Data is untouched: prepare never changes it
-		deps.kick(player, KICK_REFUSED)
+		deps.kick(player, if kind == "newer" then DataService.Messages.NewerVersion else DataService.Messages.NeedsRepair)
+		settle(self, player, false)
 		return
 	end
 
 	profile.Data = dataOrReason
 	profile:AddUserId(player.UserId)
+	local lastSaveReason: string? = nil
+	profile.OnLastSave:Connect(function(reason: string)
+		lastSaveReason = reason
+	end)
 	profile.OnSessionEnd:Connect(function()
 		if self._profiles[player] ~= profile then
 			return -- ended by playerRemoving, which already dropped it
 		end
 		self._profiles[player] = nil
 		if deps.isInGame(player) then
-			deps.kick(player, KICK_SESSION_TAKEN)
+			deps.kick(
+				player,
+				if lastSaveReason == "Shutdown" then DataService.Messages.Shutdown else DataService.Messages.SessionTaken
+			)
 		end
 	end)
 	self._profiles[player] = profile
@@ -148,6 +208,7 @@ function DataService.playerAdded(self: DataService, player: Player)
 	if deps.onLoaded then
 		deps.onLoaded(player, profile.SessionLoadCount == 1)
 	end
+	settle(self, player, true)
 end
 
 -- Players.PlayerRemoving: ends the session, which saves and releases the lock.
@@ -157,16 +218,38 @@ function DataService.playerRemoving(self: DataService, player: Player)
 		self._profiles[player] = nil
 		profile:EndSession()
 	end
+	if not self._loading[player] then
+		settle(self, player, false)
+	end
 end
 
 function DataService.isLoaded(self: DataService, player: Player): boolean
 	return self._profiles[player] ~= nil
 end
 
+-- Calls `callback(true)` once the player's profile is loaded (right away if it already is), or `callback(false)`
+-- if it fails, is refused or the player leaves first. For the warm-up (#24): on false, skip the warm-up.
+function DataService.whenLoaded(self: DataService, player: Player, callback: (loaded: boolean) -> ())
+	if self._profiles[player] then
+		task.spawn(callback, true)
+		return
+	end
+	if not self._deps.isInGame(player) then
+		task.spawn(callback, false)
+		return
+	end
+	local waiting = self._waiting[player]
+	if not waiting then
+		waiting = {}
+		self._waiting[player] = waiting
+	end
+	table.insert(waiting, callback)
+end
+
 -- A copy of the player's data, or nil if it isn't loaded. Changes to the copy are not saved.
 function DataService.get(self: DataService, player: Player): ProfileSchema.PlayerData?
 	local profile = self._profiles[player]
-	return if profile then deepCopy(profile.Data :: ProfileSchema.PlayerData) else nil
+	return if profile then ProfileSchema.copy(profile.Data :: ProfileSchema.PlayerData) else nil
 end
 
 -- The profile, only while its session is active (changes to it are then guaranteed to save).
@@ -178,31 +261,68 @@ local function activeProfile(self: DataService, player: Player): Profile?
 	return nil
 end
 
--- Grants the match rewards (RewardConfig): nothing unless enough humans finished; then the winner's reward to the
--- winner and the loser's share to everyone else. Returns what each player was actually granted: a finisher with no
--- active profile counts toward the minimum but gets nothing. Each granted profile is saved right away.
-function DataService.awardMatch(self: DataService, result: MatchResult): { [Player]: Rewards.Reward }
+-- Remembers a paid match id, forgetting the oldest past PAID_MATCH_MEMORY. False if it was already paid.
+local function claimMatch(self: DataService, matchId: string): boolean
+	if self._paid[matchId] then
+		return false
+	end
+	self._paid[matchId] = true
+	table.insert(self._paidOrder, matchId)
+	if #self._paidOrder > DataService.PAID_MATCH_MEMORY then
+		self._paid[table.remove(self._paidOrder, 1) :: string] = nil
+	end
+	return true
+end
+
+-- Grants the match rewards (RewardConfig) once per match id: nothing unless enough humans who took part finished;
+-- then the winner's reward to the winner and the loser's share to the others who took part. Returns what each
+-- player was granted and whether this call was accepted (false for a repeated or invalid match id; then nothing is
+-- granted). A finisher with no active profile counts toward the minimum but gets nothing. Each granted profile is
+-- saved right away. Never yields.
+function DataService.awardMatch(self: DataService, result: MatchResult): ({ [Player]: Grant }, boolean)
+	local granted: { [Player]: Grant } = {}
+	local matchId = result.matchId
+	if type(matchId) ~= "string" or #matchId == 0 or #matchId > MAX_MATCH_ID_LENGTH then
+		warn(`[DataService] awardMatch ignored: invalid matchId {matchId}`)
+		return granted, false
+	end
+	if not claimMatch(self, matchId) then
+		return granted, false
+	end
+
 	local deps = self._deps
-	local ids: { number } = {}
+	local finishers: { Rewards.Finisher } = {}
 	local byId: { [number]: Player } = {}
 	for _, player in result.finishers do
 		if deps.isInGame(player) then
-			table.insert(ids, player.UserId)
+			local activity = deps.activityOf(player)
+			table.insert(finishers, { id = player.UserId, shots = activity.shots, damage = activity.damage })
 			byId[player.UserId] = player
 		end
 	end
+	local winnerId = if result.winner and byId[result.winner.UserId] == result.winner
+		then result.winner.UserId
+		else nil
 
-	local granted: { [Player]: Rewards.Reward } = {}
-	for id, reward in Rewards.forMatch(ids, result.winnerId, deps.rules) do
+	for id, reward in Rewards.forMatch(finishers, winnerId, deps.rules) do
 		local player = byId[id]
 		local profile = activeProfile(self, player)
 		if not profile then
 			continue
 		end
 		local data = profile.Data :: ProfileSchema.PlayerData
-		data.level, data.xp = Rewards.addXp(data.level, data.xp, reward.xp, deps.rules)
+		local levelsGained
+		data.level, data.xp, levelsGained = Rewards.addXp(data.level, data.xp, reward.xp, deps.rules)
 		data.brainCells += reward.brainCells
-		granted[player] = reward
+		granted[player] = {
+			xp = reward.xp,
+			brainCells = reward.brainCells,
+			won = reward.won,
+			levelsGained = levelsGained,
+			level = data.level,
+			levelXp = data.xp,
+			brainCellsTotal = data.brainCells,
+		}
 		task.spawn(function()
 			profile:Save()
 		end)
@@ -210,7 +330,7 @@ function DataService.awardMatch(self: DataService, result: MatchResult): { [Play
 			deps.onBrainCellsEarned(player, reward.brainCells, data.brainCells)
 		end
 	end
-	return granted
+	return granted, true
 end
 
 -- Saves that the player has seen the first-match warm-up (#24). False if their profile isn't loaded.
@@ -230,6 +350,11 @@ function DataService.loadedCount(self: DataService): number
 		n += 1
 	end
 	return n
+end
+
+-- How many paid match ids are remembered, for specs.
+function DataService.paidMatchCount(self: DataService): number
+	return #self._paidOrder
 end
 
 return DataService
