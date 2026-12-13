@@ -1,0 +1,25 @@
+--!strict
+-- Match rewards and the XP curve (#21). Server only: clients never see or send these numbers.
+-- The rules (losers get 70%, 2 or more humans must finish) come from the plan (vault Ideas/Bonk Deck Merged Plan.md,
+-- "Progression and money at launch") and HANDOFF §7.
+-- PLACEHOLDER amounts: the plan and the vault give no numbers for XP, Brain Cells or the level curve. The values
+-- marked PLACEHOLDER are guesses to tune from playtest data (HANDOFF §3, Known issues), not decisions.
+-- Spec: tests/unit/server/Data/Rewards.spec.luau
+
+local RewardConfig = table.freeze({
+	-- No XP or Brain Cells for anyone unless at least this many humans finish the match (bots never count), so bot
+	-- lobbies and solo private servers can't farm rewards (HANDOFF §7).
+	MinHumanFinishers = 2,
+
+	-- Everyone who finishes but didn't win the match gets this share of the winner's reward, rounded down (plan).
+	LoserShare = 0.7,
+
+	WinXp = 100, -- PLACEHOLDER: XP for winning a match
+	WinBrainCells = 50, -- PLACEHOLDER: Brain Cells for winning a match
+
+	-- XP needed to go from level L to L + 1 is XpLevelBase + XpLevelStep * (L - 1).
+	XpLevelBase = 200, -- PLACEHOLDER
+	XpLevelStep = 100, -- PLACEHOLDER
+})
+
+return RewardConfig
