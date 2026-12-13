@@ -67,12 +67,14 @@ local Rarity: { [string]: Rarity } = table.freeze({
 	Mythic = rarity("Mythic", "Brainrot", hex("#FFFFFF"), 5, ColorSequence.new(rainbowKeys)),
 })
 
+local RarityOrder: { Tier } = { "Common", "Rare", "Epic", "Legendary", "Mythic" }
+
 local UiStyle = {
 	Colors = Colors,
 	World = World,
 	Outline = Outline,
 	Rarity = Rarity,
-	RarityOrder = table.freeze({ "Common", "Rare", "Epic", "Legendary", "Mythic" }) :: { Tier },
+	RarityOrder = table.freeze(RarityOrder),
 	Font = Font.fromEnum(Enum.Font.FredokaOne), -- one family for all UI text
 	MinTouch = 44, -- px, smallest tap target
 	MinText = 14, -- px, smallest drawn text on a phone

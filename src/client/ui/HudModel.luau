@@ -18,14 +18,15 @@ HudModel.FAN_MAX_TILT = 12 -- degrees, the outermost card in the owned-card fan
 HudModel.POP_SECONDS = 1 -- the card pop stays about a second (style sheet)
 
 -- Design text sizes. The spec checks each one still draws at UiStyle.MinText at MIN_SCALE.
-HudModel.TextSizes = table.freeze({
+local TextSizes: { [string]: number } = {
 	Round = 20,
 	Clock = 34,
 	Storm = 20,
 	Hp = 30,
 	Ammo = 30,
 	Warning = 22,
-})
+}
+HudModel.TextSizes = table.freeze(TextSizes)
 
 -- Design sizes (px at scale 1).
 HudModel.Sizes = table.freeze({
@@ -75,7 +76,7 @@ end
 HudModel.CARD_NAME_MAX = 24
 
 -- A picked card shown by its id at the lowest tier, until the card config (#5) can name it and give its tier.
-function HudModel.cardStandIn(cardId: string): { name: string, tier: string }
+function HudModel.cardStandIn(cardId: string): { name: string, tier: string, effect: string? }
 	local name = if cardId == "" then "?" else string.sub(cardId, 1, HudModel.CARD_NAME_MAX)
 	return { name = name, tier = "Common" }
 end

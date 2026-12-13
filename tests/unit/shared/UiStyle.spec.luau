@@ -47,7 +47,7 @@ describe("UiStyle", function()
 	end)
 
 	it("has five rarity tiers from Mid gray to Brainrot rainbow, with names and pips", function()
-		local expected = {
+		local expected: { { any } } = {
 			{ "Common", "Mid", "#9AA3AD", 1 },
 			{ "Rare", "Based", "#3B8CFF", 2 },
 			{ "Epic", "Goated", "#A24CFF", 3 },

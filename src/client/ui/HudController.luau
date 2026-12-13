@@ -101,7 +101,7 @@ function HudController.setWins(wins: number)
 end
 
 -- For #17's Curse hit (the same pop as a draft pick, style sheet).
-function HudController.popCard(info: { name: string, tier: string })
+function HudController.popCard(info: { name: string, tier: string, effect: string? })
 	Hud.popCard(current().hud, info)
 end
 

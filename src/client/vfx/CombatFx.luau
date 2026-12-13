@@ -68,7 +68,7 @@ local function confetti(name: string, color: Color3, count: number): Burst
 	}
 end
 
-CombatFx.Recipes = {
+local Recipes: { [string]: Recipe } = {
 	Muzzle = {
 		life = 0.3,
 		pool = 6,
@@ -127,6 +127,7 @@ CombatFx.Recipes = {
 		},
 	} :: Recipe,
 }
+CombatFx.Recipes = Recipes
 
 local pools: { [string]: VfxPool.Pool } = {}
 local last: { [string]: VfxPool.Rig } = {}

@@ -122,7 +122,9 @@ describe("UiKit pieces", function()
 	end)
 
 	it("keeps read-only pieces from catching touches meant for the thumbstick or camera", function()
-		for _, piece in { UiKit.panel("P", root), UiKit.label("L", root, 20), UiKit.number("N", root, 20) } do
+		local pieces: { GuiObject } =
+			{ UiKit.panel("P", root), UiKit.label("L", root, 20), UiKit.number("N", root, 20) }
+		for _, piece in pieces do
 			expect(piece.Active).toBe(false)
 			expect(piece.Interactable).toBe(false)
 		end
