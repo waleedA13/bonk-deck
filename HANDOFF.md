@@ -146,6 +146,7 @@ Planned layout (created on day 1 with the toolchain):
 | 2026-12-12 | Branch protection needs GitHub Pro on a private repo, so "PR and 1 approval for code" stays a team rule, not a setting (since 2026-12-13: PR, CI green and own agent review). |
 | 2026-12-12 | Brainrot is a cosmetic layer with a Meme Mode toggle; original characters only. |
 | 2026-12-13 | Each person reviews their own PRs with agents (`code-review` in a fresh agent plus the specialist reviews that fit) and merges them once CI is green. No teammate approval needed; this replaces the "one of the other two approves" rule (owner decision, #33). Design agreements an issue asks for, like a style sheet both roles sign off, still need that person. |
+| 2026-12-13 | Skins replace the player's avatar with our own R15 rig; they are not applied over it with a HumanoidDescription (#9, decided by shakoifish-dotcom). Every skin uses the 15 standard R15 part names, joints and part sizes, so all players share one hitbox and the default R15 animations play with no extra tracks (the skin adds none toward Server Authority's 8-track limit). The look, with its outline shells, is built into the model, which lives in the place's `Skins` folder: no avatar-item upload. Players don't see their own avatar or accessories in a match. #30 swaps the character on spawn. |
 
 ---
 
