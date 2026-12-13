@@ -1,7 +1,7 @@
 --!strict
 -- DataRuntime (#21): the hooks other server systems call (the match loop #13, combat #4, the warm-up #24). `start`
 -- wires the real ProfileStore, Players and AnalyticsService and is checked by hand in Studio; these specs wire a
--- DataService on a fake store and an Analytics with fake loggers through `use`.
+-- DataService on a fake store, an Analytics with fake loggers and a MatchActivity through `use`.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
@@ -9,6 +9,7 @@ local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local Analytics = require(ServerScriptService.Server.Data.Analytics)
 local DataRuntime = require(ServerScriptService.Server.Data.DataRuntime)
 local DataService = require(ServerScriptService.Server.Data.DataService)
+local MatchActivity = require(ServerScriptService.Server.Data.MatchActivity)
 local ProfileSchema = require(ServerScriptService.Server.Data.ProfileSchema)
 
 local describe = JestGlobals.describe
@@ -21,6 +22,13 @@ local function fakePlayer(userId: number): Player
 end
 
 local function fakeProfile(): any
+	local function signal()
+		return {
+			Connect = function()
+				return {}
+			end,
+		}
+	end
 	return {
 		Data = ProfileSchema.template(),
 		SessionLoadCount = 1,
@@ -30,26 +38,28 @@ local function fakeProfile(): any
 		EndSession = function() end,
 		AddUserId = function() end,
 		Save = function() end,
-		OnSessionEnd = {
-			Connect = function()
-				return {}
-			end,
-		},
+		OnSessionEnd = signal(),
+		OnLastSave = signal(),
 	}
 end
 
+type Logged = { player: Player, kind: string, a: any, b: any }
+
 local function setup()
-	local steps: { { player: Player, step: number } } = {}
+	local logged: { Logged } = {}
 	local analytics = Analytics.new({
 		logStep = function(player: Player, step: number)
-			table.insert(steps, { player = player, step = step })
+			table.insert(logged, { player = player, kind = "step", a = step })
 		end,
-		logCustom = function() end,
+		logCustom = function(player: Player, name: string, value: number)
+			table.insert(logged, { player = player, kind = "custom", a = name, b = value })
+		end,
 		logEconomy = function() end,
 		isInGame = function()
 			return true
 		end,
 	})
+	local activity = MatchActivity.new()
 	local service = DataService.new({
 		store = {
 			StartSessionAsync = function()
@@ -63,27 +73,38 @@ local function setup()
 			WinBrainCells = 50,
 			XpLevelBase = 200,
 			XpLevelStep = 100,
+			MinActiveShots = 3,
+			MinActiveDamage = 1,
 		},
 		kick = function() end,
 		isInGame = function()
 			return true
 		end,
+		activityOf = function(player: Player)
+			return activity:get(player)
+		end,
 		onLoaded = function(player: Player, isNew: boolean)
 			analytics:playerAdded(player, isNew)
 		end,
 	})
-	DataRuntime.use(service, analytics)
-	return service, steps
+	DataRuntime.use(service, analytics, activity)
+	return service, logged, analytics, activity
 end
 
-local function stepsOf(steps: { { player: Player, step: number } }, player: Player): { number }
+local function stepsOf(logged: { Logged }, player: Player): { number }
 	local out = {}
-	for _, entry in steps do
-		if entry.player == player then
-			table.insert(out, entry.step)
+	for _, entry in logged do
+		if entry.player == player and entry.kind == "step" then
+			table.insert(out, entry.a)
 		end
 	end
 	return out
+end
+
+local function shoot(player: Player, times: number)
+	for _ = 1, times do
+		DataRuntime.shotAccepted(player)
+	end
 end
 
 describe("DataRuntime", function()
@@ -96,27 +117,100 @@ describe("DataRuntime", function()
 		expect(function()
 			DataRuntime.matchStarted({ player })
 			DataRuntime.shotAccepted(player)
+			DataRuntime.damageDealt(player, 10)
 			DataRuntime.roundFinished({ player })
 		end).never.toThrow()
-		expect((next(DataRuntime.matchFinished({ finishers = { player }, winnerId = 1 })))).toBe(nil)
+		expect((next(DataRuntime.matchFinished({ matchId = "m1", finishers = { player }, winner = player })))).toBe(nil)
 		expect(DataRuntime.markWarmupSeen(player)).toBe(false)
 		expect(DataRuntime.get(player)).toBe(nil)
+		local results = {}
+		DataRuntime.whenLoaded(player, function(loaded)
+			table.insert(results, loaded)
+		end)
+		expect(results).toEqual({ false })
 	end)
 
 	it("grants match rewards and walks the funnel through a full first match", function()
-		local service, steps = setup()
+		local service, logged = setup()
 		local a, b = fakePlayer(1), fakePlayer(2)
 		service:playerAdded(a)
 		service:playerAdded(b)
 		DataRuntime.matchStarted({ a, b })
-		DataRuntime.shotAccepted(a)
+		shoot(a, 3)
+		DataRuntime.damageDealt(b, 20) -- b never fired an accepted shot but dealt damage, so b took part
 		DataRuntime.roundFinished({ a, b })
-		local granted = DataRuntime.matchFinished({ finishers = { a, b }, winnerId = 1 })
-		expect(granted[a]).toEqual({ xp = 100, brainCells = 50, won = true })
-		expect(granted[b]).toEqual({ xp = 70, brainCells = 35, won = false })
-		expect(stepsOf(steps, a)).toEqual({ 1, 2, 3, 4, 5 })
-		expect(stepsOf(steps, b)).toEqual({ 1, 2 }) -- never fired, so steps 4 and 5 wait for step 3
+		local granted = DataRuntime.matchFinished({ matchId = "m1", finishers = { a, b }, winner = a })
+		expect(granted[a].brainCells).toBe(50)
+		expect(granted[a].won).toBe(true)
+		expect(granted[b].brainCells).toBe(35)
+		expect(stepsOf(logged, a)).toEqual({ 1, 2, 3, 4, 5 })
+		expect(stepsOf(logged, b)).toEqual({ 1, 2 }) -- never fired, so steps 4 and 5 wait for step 3
 		expect((DataRuntime.get(a) :: ProfileSchema.PlayerData).brainCells).toBe(50)
+	end)
+
+	it("pays only players with activity counted from the server hooks", function()
+		local service = setup()
+		local a, b, idle = fakePlayer(1), fakePlayer(2), fakePlayer(3)
+		for _, p in { a, b, idle } do
+			service:playerAdded(p)
+		end
+		DataRuntime.matchStarted({ a, b, idle })
+		shoot(a, 3)
+		shoot(b, 3)
+		shoot(idle, 2)
+		local granted = DataRuntime.matchFinished({ matchId = "m1", finishers = { a, b, idle } })
+		expect(granted[a]).never.toBe(nil)
+		expect(granted[b]).never.toBe(nil)
+		expect(granted[idle]).toBe(nil)
+	end)
+
+	it("counts each match's activity on its own: a new match starts from zero", function()
+		local service = setup()
+		local a, b = fakePlayer(1), fakePlayer(2)
+		service:playerAdded(a)
+		service:playerAdded(b)
+		DataRuntime.matchStarted({ a, b })
+		shoot(a, 3)
+		shoot(b, 3)
+		DataRuntime.matchFinished({ matchId = "m1", finishers = { a, b } })
+		DataRuntime.matchStarted({ a, b })
+		shoot(a, 3)
+		local second = DataRuntime.matchFinished({ matchId = "m2", finishers = { a, b } })
+		expect((next(second))).toBe(nil) -- b was idle in match 2, so only 1 human took part
+	end)
+
+	it("pays and counts a repeated match once", function()
+		local service, logged, analytics = setup()
+		local a, b = fakePlayer(1), fakePlayer(2)
+		service:playerAdded(a)
+		service:playerAdded(b)
+		DataRuntime.matchStarted({ a, b })
+		shoot(a, 3)
+		shoot(b, 3)
+		DataRuntime.matchFinished({ matchId = "m1", finishers = { a, b }, winner = a })
+		local again = DataRuntime.matchFinished({ matchId = "m1", finishers = { a, b }, winner = a })
+		expect((next(again))).toBe(nil)
+		expect((DataRuntime.get(a) :: ProfileSchema.PlayerData).brainCells).toBe(50)
+		analytics:playerRemoving(a)
+		local custom = {}
+		for _, entry in logged do
+			if entry.kind == "custom" then
+				table.insert(custom, entry)
+			end
+		end
+		expect(#custom).toBe(1)
+		expect(custom[1].b).toBe(1) -- MatchesPerSession counts the match once
+	end)
+
+	it("tells the warm-up when the profile has loaded", function()
+		local service = setup()
+		local player = fakePlayer(1)
+		local results = {}
+		DataRuntime.whenLoaded(player, function(loaded)
+			table.insert(results, loaded)
+		end)
+		service:playerAdded(player)
+		expect(results).toEqual({ true })
 	end)
 
 	it("saves the warm-up flag", function()
