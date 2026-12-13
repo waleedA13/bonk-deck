@@ -1,60 +1,80 @@
 --!strict
--- The curse handler (#5): what a Curse card does to the Leader. #16 picks the Leader, calls Curse.start when the
--- curse lands and drops the list at round end (curses last one round at most). Combat asks Curse.modify for a
--- cursed stat (a reload, say) and the client is told which marks to draw (Curse.marks).
--- A curse runs for `seconds` from `now` (server time), or for the next `uses` times its stat is used.
--- Pure: no services, no clock of its own. Spec: tests/unit/server/Cards/Curse.spec.luau
+-- The curse handler (#5): what Curse cards do to the Leader. #16 keeps one list per Leader and calls Curse.apply when
+-- a curse lands. Combat reads a cursed stat with Curse.value (read-only, call it as often as you like) and calls
+-- Curse.spend once per real use (each finished reload for ReloadTime). Clients draw Curse.marks.
+-- A curse runs for `seconds`, or for its `uses`, and never past `roundEndsAt` (one round at most).
+-- The same Curse card again refreshes its timer and uses; its strength stays one copy (person's decision).
+-- Different curses on one stat combine like the stat stack: (value + sum(add)) * product(mul).
+-- Pure apart from the list it is given: no services, no clock of its own. Spec: tests/unit/server/Cards/Curse.spec.luau
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CardTypes = require(ReplicatedStorage.Shared.Cards.CardTypes)
+local ModifierStack = require(script.Parent.ModifierStack)
 
 export type ActiveCurse = {
 	cardId: string,
+	effectIndex: number,
 	effect: CardTypes.CurseEffect,
-	endsAt: number?, -- server time; set for `seconds` curses
+	endsAt: number, -- server time: the earlier of its own end and the round's end
 	usesLeft: number?, -- set for `uses` curses
 }
 
 local Curse = {}
 
-function Curse.start(card: CardTypes.Card, now: number): { ActiveCurse }
+function Curse.isActive(curse: ActiveCurse, now: number): boolean
+	return now < curse.endsAt and (curse.usesLeft == nil or curse.usesLeft > 0) -- false for a NaN `now`
+end
+
+-- Puts every effect of `card` on the Leader's `curses` list, or refreshes it if that card is already there.
+function Curse.apply(curses: { ActiveCurse }, card: CardTypes.Card, now: number, roundEndsAt: number)
 	assert(card.type == "Curse", `{card.id} is not a Curse card`)
-	local curses = {}
-	for _, effect in card.effects do
+	assert(roundEndsAt == roundEndsAt and roundEndsAt < math.huge, "roundEndsAt must be a finite server time")
+	for index, effect in card.effects do
 		assert(effect.kind == "curse", `{card.id}: a Curse card only has curse effects`)
 		local curseEffect = effect :: CardTypes.CurseEffect
-		table.insert(curses, {
-			cardId = card.id,
-			effect = curseEffect,
-			endsAt = if curseEffect.seconds then now + curseEffect.seconds else nil,
-			usesLeft = curseEffect.uses,
-		})
+		local endsAt = if curseEffect.seconds then math.min(now + curseEffect.seconds, roundEndsAt) else roundEndsAt
+		local existing: ActiveCurse? = nil
+		for _, curse in curses do
+			if curse.cardId == card.id and curse.effectIndex == index then
+				existing = curse
+				break
+			end
+		end
+		if existing then
+			existing.endsAt = endsAt
+			existing.usesLeft = curseEffect.uses
+		else
+			table.insert(curses, {
+				cardId = card.id,
+				effectIndex = index,
+				effect = curseEffect,
+				endsAt = endsAt,
+				usesLeft = curseEffect.uses,
+			})
+		end
 	end
-	return curses
 end
 
-function Curse.isActive(curse: ActiveCurse, now: number): boolean
-	if curse.endsAt then
-		return now < curse.endsAt -- false for NaN
-	end
-	return (curse.usesLeft or 0) > 0
-end
-
--- `value` of `stat` after every running curse on it. Spends one use of each `uses` curse it applies.
-function Curse.modify(curses: { ActiveCurse }, stat: CardTypes.StatName, value: number, now: number): number
-	local result = value
+-- `value` of `stat` with every running curse on it. Read-only: spends nothing.
+function Curse.value(curses: { ActiveCurse }, stat: CardTypes.StatName, value: number, now: number): number
+	local modifiers: { ModifierStack.Modifier } = {}
 	for _, curse in curses do
-		local effect = curse.effect
-		if effect.stat ~= stat or not Curse.isActive(curse, now) then
-			continue
-		end
-		result = (result + (effect.add or 0)) * (effect.mul or 1)
-		if curse.usesLeft then
-			curse.usesLeft -= 1
+		if curse.effect.stat == stat and Curse.isActive(curse, now) then
+			table.insert(modifiers, { add = curse.effect.add, mul = curse.effect.mul, copy = 1 })
 		end
 	end
-	return math.max(0, result)
+	return ModifierStack.resolve(value, modifiers)
+end
+
+-- One real use of `stat` happened (a finished reload): spends one use of each running `uses` curse on it.
+function Curse.spend(curses: { ActiveCurse }, stat: CardTypes.StatName, now: number)
+	for _, curse in curses do
+		local usesLeft = curse.usesLeft
+		if usesLeft and curse.effect.stat == stat and Curse.isActive(curse, now) then
+			curse.usesLeft = usesLeft - 1
+		end
+	end
 end
 
 -- The marks of every running curse, for clients to draw (one each, in order).
