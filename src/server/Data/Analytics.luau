@@ -55,8 +55,13 @@ local function safely(self: Analytics, kind: Kind, fn: () -> ())
 	end)
 	if not ok and not self._warned[kind] then
 		self._warned[kind] = true
-		local report = self._deps.warn or warn
-		report(`[Analytics] {kind} logging failed (further {kind} failures are not shown): {err}`)
+		local message = `[Analytics] {kind} logging failed (further {kind} failures are not shown): {err}`
+		local report = self._deps.warn
+		if report then
+			report(message)
+		else
+			warn(message)
+		end
 	end
 end
 

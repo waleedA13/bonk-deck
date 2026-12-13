@@ -287,7 +287,7 @@ describe("DataService loading", function()
 			expect(profile.ended).toBe(1)
 			expect(profile.Data).toEqual({ schema = 1, brainCells = -3 })
 			expect(s.kicked[player]).toBe(DataService.Messages.NeedsRepair)
-			expect(string.find(string.lower(DataService.Messages.NeedsRepair), "rejoin", 1, true)).toBe(nil)
+			expect((string.find(string.lower(DataService.Messages.NeedsRepair), "rejoin", 1, true))).toBe(nil)
 		end
 	)
 
@@ -327,7 +327,11 @@ describe("DataService.whenLoaded", function()
 	end)
 
 	it("waits for a load in progress, then calls back once with the outcome", function()
-		for _, case in { { saved = nil, expected = true }, { saved = "nil", expected = false } } do
+		local cases: { { saved: string?, expected: boolean } } = {
+			{ saved = nil, expected = true },
+			{ saved = "nil", expected = false },
+		}
+		for _, case in cases do
 			local s = setup()
 			local player = fakePlayer(1)
 			s.saved.Player_1 = case.saved
@@ -376,11 +380,11 @@ describe("DataService sessions", function()
 	end)
 
 	it("kicks the player and drops the profile when another server takes the session", function()
-		for _, reason in { "External", false } do
+		for _, reason in { "External", "none" } do
 			local s = setup()
 			local player = fakePlayer(12)
 			s.service:playerAdded(player)
-			s.profiles.Player_12:finish(if reason then reason else nil)
+			s.profiles.Player_12:finish(if reason == "none" then nil else reason)
 			expect(s.kicked[player]).toBe(DataService.Messages.SessionTaken)
 			expect(s.service:isLoaded(player)).toBe(false)
 			expect(s.service:loadedCount()).toBe(0)
@@ -489,8 +493,10 @@ describe("DataService.awardMatch", function()
 		local s = setup()
 		local a, b = fakePlayer(1), fakePlayer(2)
 		loadAll(s, { a, b })
-		for _, bad in { "", string.rep("x", 101), 5, nil } do
-			local granted, accepted = s.service:awardMatch({ matchId = bad :: any, finishers = { a, b }, winner = a })
+		local bads: { any } = { "", string.rep("x", 101), 5, false }
+		for i = 1, #bads + 1 do
+			local bad = bads[i] -- the last one is nil
+			local granted, accepted = s.service:awardMatch({ matchId = bad, finishers = { a, b }, winner = a })
 			expect(accepted).toBe(false)
 			expect((next(granted))).toBe(nil)
 		end

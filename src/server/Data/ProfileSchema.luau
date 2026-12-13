@@ -126,16 +126,16 @@ function ProfileSchema.migrate(
 	migrations: { Migration }
 ): (boolean, { [string]: any } | string, RefusalKind?)
 	if type(raw) ~= "table" then
-		return false, "profile data is not a table", "invalid"
+		return false, "profile data is not a table", "invalid" :: RefusalKind
 	end
 	local current = #migrations + 1
 	local data = deepCopy(raw :: { [string]: any })
 	local schema = if data.schema == nil then 1 else data.schema
 	if not isWholeNumber(schema, 1) then
-		return false, "schema is not a whole number of 1 or more", "invalid"
+		return false, "schema is not a whole number of 1 or more", "invalid" :: RefusalKind
 	end
 	if schema > current then
-		return false, `profile schema {schema} is newer than this server's {current}`, "newer"
+		return false, `profile schema {schema} is newer than this server's {current}`, "newer" :: RefusalKind
 	end
 	for step = schema, current - 1 do
 		local migration = migrations[step]
@@ -144,7 +144,7 @@ function ProfileSchema.migrate(
 			return nil
 		end)
 		if not ok then
-			return false, `migration {step} to {step + 1} failed: {err}`, "invalid"
+			return false, `migration {step} to {step + 1} failed: {err}`, "invalid" :: RefusalKind
 		end
 	end
 	data.schema = current
@@ -156,13 +156,13 @@ end
 function ProfileSchema.prepare(raw: unknown): (boolean, PlayerData | string, RefusalKind?)
 	local ok, result, kind = ProfileSchema.migrate(raw, MIGRATIONS)
 	if not ok then
-		return false, result :: string, kind
+		return false, result :: string, (kind :: any) :: RefusalKind?
 	end
 	local data = result :: { [string]: any }
 	reconcile(data, newTemplate() :: any)
 	local problem = validate(data)
 	if problem then
-		return false, problem, "invalid"
+		return false, problem, "invalid" :: RefusalKind
 	end
 	return true, (data :: any) :: PlayerData
 end
