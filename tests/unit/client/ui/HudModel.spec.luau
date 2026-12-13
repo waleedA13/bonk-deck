@@ -194,7 +194,7 @@ describe("HudModel.cardInfo", function()
 	end)
 
 	it("maps every card rarity onto a style-sheet tier", function()
-		local expected =
+		local expected: { [string]: string } =
 			{ Mid = "Common", Based = "Rare", Goated = "Epic", AuraFarmer = "Legendary", Brainrot = "Mythic" }
 		local zoomies = assert(Cards.get("Zoomies"))
 		for rarity, tier in expected do
