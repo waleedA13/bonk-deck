@@ -1,0 +1,269 @@
+{
+  "units": "1 Blender unit = 1 stud",
+  "axes": "origin = grip point; barrel -Y Blender = -Z Roblox; up +Z Blender = +Y Roblox",
+  "assets": {
+    "ChickenBlaster": {
+      "name": "ChickenBlaster",
+      "tris": 1364,
+      "verts": 722,
+      "shells": 20,
+      "non_manifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "inward_shells": 0,
+      "inconsistent_normal_edges": 0,
+      "transforms_applied": true,
+      "bbox_min_blender": [
+        -0.694,
+        -1.84,
+        -0.62
+      ],
+      "bbox_max_blender": [
+        0.694,
+        1.22,
+        2.3
+      ],
+      "size_blender_xyz": [
+        1.387,
+        3.06,
+        2.92
+      ],
+      "size_studs_roblox_xyz": [
+        1.387,
+        2.92,
+        3.06
+      ],
+      "bbox_centre_blender": [
+        0.0,
+        -0.31,
+        0.84
+      ],
+      "colour_area_share": {
+        "rubber": 0.339,
+        "ink": 0.309,
+        "rubber_dark": 0.19,
+        "beak": 0.048,
+        "danger": 0.048,
+        "steel": 0.028,
+        "white": 0.023,
+        "hud": 0.016
+      },
+      "budget_tris": 1500,
+      "within_budget": true,
+      "origin": "grip point (middle of the handle)",
+      "muzzle_from_grip_roblox": [
+        -0.0,
+        1.46,
+        -1.84
+      ],
+      "grip_from_part_centre_roblox": [
+        0.0,
+        -0.84,
+        0.31
+      ],
+      "muzzle_from_part_centre_roblox": [
+        -0.0,
+        0.62,
+        -1.53
+      ],
+      "clean": true,
+      "export": {
+        "ChickenBlaster.glb": 51828,
+        "ChickenBlaster_parts.glb": 47216
+      },
+      "parts_mesh_count": 8,
+      "mesh_count": 1
+    },
+    "NoodleSniper": {
+      "name": "NoodleSniper",
+      "tris": 916,
+      "verts": 482,
+      "shells": 12,
+      "non_manifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "inward_shells": 0,
+      "inconsistent_normal_edges": 0,
+      "transforms_applied": true,
+      "bbox_min_blender": [
+        -0.56,
+        -4.3,
+        -0.62
+      ],
+      "bbox_max_blender": [
+        0.56,
+        1.8,
+        2.38
+      ],
+      "size_blender_xyz": [
+        1.12,
+        6.1,
+        3.0
+      ],
+      "size_studs_roblox_xyz": [
+        1.12,
+        3.0,
+        6.1
+      ],
+      "bbox_centre_blender": [
+        0.0,
+        -1.25,
+        0.88
+      ],
+      "colour_area_share": {
+        "sky": 0.296,
+        "berry": 0.247,
+        "sky_dark": 0.158,
+        "berry_dark": 0.12,
+        "steel": 0.088,
+        "ink": 0.083,
+        "hud": 0.008
+      },
+      "budget_tris": 1500,
+      "within_budget": true,
+      "origin": "grip point (middle of the handle)",
+      "muzzle_from_grip_roblox": [
+        -0.0,
+        0.95,
+        -4.3
+      ],
+      "grip_from_part_centre_roblox": [
+        0.0,
+        -0.88,
+        1.25
+      ],
+      "muzzle_from_part_centre_roblox": [
+        -0.0,
+        0.07,
+        -3.05
+      ],
+      "clean": true,
+      "export": {
+        "NoodleSniper.glb": 44368,
+        "NoodleSniper_parts.glb": 40144
+      },
+      "parts_mesh_count": 7,
+      "mesh_count": 1
+    },
+    "ProjectileChicken": {
+      "name": "ProjectileChicken",
+      "tris": 264,
+      "verts": 147,
+      "shells": 8,
+      "non_manifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "inward_shells": 0,
+      "inconsistent_normal_edges": 0,
+      "transforms_applied": true,
+      "bbox_min_blender": [
+        -0.46,
+        -1.186,
+        -0.861
+      ],
+      "bbox_max_blender": [
+        0.46,
+        1.529,
+        0.706
+      ],
+      "size_blender_xyz": [
+        0.92,
+        2.714,
+        1.567
+      ],
+      "size_studs_roblox_xyz": [
+        0.92,
+        1.567,
+        2.714
+      ],
+      "bbox_centre_blender": [
+        0.0,
+        0.172,
+        -0.078
+      ],
+      "colour_area_share": {
+        "rubber": 0.476,
+        "rubber_dark": 0.225,
+        "beak": 0.225,
+        "danger": 0.048,
+        "ink": 0.025
+      },
+      "budget_tris": 300,
+      "within_budget": true,
+      "origin": "centre; flies along -Y Blender = -Z Roblox",
+      "origin_from_part_centre_roblox": [
+        0.0,
+        0.078,
+        -0.172
+      ],
+      "clean": true,
+      "export": {
+        "ProjectileChicken.glb": 11052,
+        "ProjectileChicken_parts.glb": 12456
+      },
+      "parts_mesh_count": 5,
+      "mesh_count": 1
+    },
+    "ProjectileNoodle": {
+      "name": "ProjectileNoodle",
+      "tris": 128,
+      "verts": 66,
+      "shells": 1,
+      "non_manifold_edges": 0,
+      "loose_verts": 0,
+      "loose_edges": 0,
+      "degenerate_faces": 0,
+      "inward_shells": 0,
+      "inconsistent_normal_edges": 0,
+      "transforms_applied": true,
+      "bbox_min_blender": [
+        -0.34,
+        -0.95,
+        -0.51
+      ],
+      "bbox_max_blender": [
+        0.34,
+        0.95,
+        0.472
+      ],
+      "size_blender_xyz": [
+        0.68,
+        1.9,
+        0.982
+      ],
+      "size_studs_roblox_xyz": [
+        0.68,
+        0.982,
+        1.9
+      ],
+      "bbox_centre_blender": [
+        0.0,
+        0.0,
+        -0.019
+      ],
+      "colour_area_share": {
+        "berry": 0.832,
+        "berry_dark": 0.135,
+        "ink": 0.034
+      },
+      "budget_tris": 300,
+      "within_budget": true,
+      "origin": "centre; flies along -Y Blender = -Z Roblox",
+      "origin_from_part_centre_roblox": [
+        0.0,
+        0.019,
+        -0.0
+      ],
+      "clean": true,
+      "export": {
+        "ProjectileNoodle.glb": 5620,
+        "ProjectileNoodle_parts.glb": 6400
+      },
+      "parts_mesh_count": 3,
+      "mesh_count": 1
+    }
+  }
+}
