@@ -222,6 +222,19 @@ describe("HudModel hand rules", function()
 		expect(HudModel.ownPick("nope", 1001)).toBe(false)
 	end)
 
+	it("keeps the hand when the server repeats a round-1 state (draft 1, a resend for a joiner)", function()
+		expect(HudModel.clearsHand(1, 1)).toBe(false)
+	end)
+
+	it("keeps Curse picks out of your own hand: a Curse goes on the Leader, it is not yours", function()
+		local zoomies = assert(Cards.get("Zoomies"))
+		local curse = table.clone(zoomies) :: any
+		curse.type = "Curse"
+		expect(HudModel.joinsHand(zoomies)).toBe(true)
+		expect(HudModel.joinsHand(curse)).toBe(false)
+		expect(HudModel.joinsHand(nil)).toBe(true) -- an unknown id still shows, as itself
+	end)
+
 	it("clears the hand when a match starts: round 1 in any phase, or the round number going down", function()
 		expect(HudModel.clearsHand(nil, 1)).toBe(true)
 		expect(HudModel.clearsHand(4, 1)).toBe(true)

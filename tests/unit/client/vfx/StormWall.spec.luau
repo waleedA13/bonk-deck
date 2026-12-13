@@ -69,6 +69,24 @@ describe("StormWall", function()
 		expect(StormWall.settled(wall)).toBe(true)
 	end)
 
+	it("still eases when the centre only jitters by a float error", function()
+		StormWall.set(wall, Vector3.new(10, 0, 10), 80)
+		StormWall.set(wall, Vector3.new(10.05, 0, 9.96), 40)
+		StormWall.step(wall, 0.05)
+		local r = flatDistance(wall.panels[1].Position, Vector3.new(10.05, 0, 9.96))
+		expect(r < 80 and r > 40).toBe(true)
+	end)
+
+	it(
+		"is see-through enough to stand inside on a phone (vault VFX budget: 0.75 or more on the camera line)",
+		function()
+			StormWall.set(wall, Vector3.zero, 50)
+			for _, panel in wall.panels do
+				expect(panel.Transparency >= 0.75).toBe(true)
+			end
+		end
+	)
+
 	it("ignores a broken update and hides on demand without destroying the panels", function()
 		StormWall.set(wall, Vector3.zero, 50)
 		StormWall.set(wall, Vector3.zero, 0 / 0)

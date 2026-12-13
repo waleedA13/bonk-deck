@@ -151,6 +151,28 @@ describe("CombatFx recipes", function()
 		expect(worst <= VfxBudget.TOUCH_MAX_LIVE).toBe(true)
 	end)
 
+	it("draws foam and puffs with a soft built-in sprite, not the default sparkle", function()
+		local soft = 0
+		for _, recipe in CombatFx.Recipes do
+			for _, burst in recipe.bursts do
+				if burst.name == "Foam" or burst.name == "Puff" then
+					expect(burst.props.Texture).toBe(CombatFx.SOFT_SPRITE)
+					soft += 1
+				end
+			end
+		end
+		expect(soft).toBe(2)
+		expect(string.sub(CombatFx.SOFT_SPRITE, 1, 9)).toBe("rbxasset:") -- ships with the engine: no upload, no licence
+	end)
+
+	it("puts enough dark flecks in a hit to read on the cream floor, even at touch quality", function()
+		for _, burst in CombatFx.Recipes.Hit.bursts do
+			if burst.name == "Ink" then
+				expect(VfxBudget.count(burst.count, VfxBudget.TOUCH_QUALITY) >= 2).toBe(true)
+			end
+		end
+	end)
+
 	it("is short: placeholders flash and clear inside half a second", function()
 		for _, recipe in CombatFx.Recipes do
 			expect(recipe.life <= 0.6).toBe(true)

@@ -63,6 +63,23 @@ describe("VfxPool", function()
 		expect(VfxPool.acquire(pool, 10.3, 0.5, true)).toBe(first)
 	end)
 
+	it("clears the live particles of a rig it takes from a running effect, so the cap stays true", function()
+		local cleared = 0
+		local fake = { Enabled = true, LockedToPart = true }
+		function fake.Clear(_self)
+			cleared += 1
+		end
+		local pool = VfxPool.new("Hit", 1, function()
+			return { Foam = fake :: any }
+		end, folder)
+		VfxPool.acquire(pool, 10, 0.5, false)
+		expect(cleared).toBe(0) -- a free rig has nothing live to clear
+		VfxPool.acquire(pool, 10.1, 0.5, true)
+		expect(cleared).toBe(1) -- taken mid-effect: its old burst goes
+		VfxPool.acquire(pool, 11, 0.5, false)
+		expect(cleared).toBe(1) -- free again: nothing to clear
+	end)
+
 	it("frees a rig once its effect's life is over", function()
 		local pool = VfxPool.new("Test", 1, build, folder)
 		VfxPool.acquire(pool, 10, 0.5, false)
