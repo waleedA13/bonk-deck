@@ -1,0 +1,111 @@
+--!strict
+-- The shared remotes module (#2): every combat, round and draft event exists once, as a RemoteEvent.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local Remotes = require(ReplicatedStorage.Shared.Remotes)
+
+local describe = JestGlobals.describe
+local it = JestGlobals.it
+local expect = JestGlobals.expect
+
+-- The issue's event list, plus PickCard (client to server draft pick).
+local EXPECTED = {
+	"Fire",
+	"HitLanded",
+	"Knockout",
+	"RoundState",
+	"StormUpdate",
+	"LeaderChanged",
+	"DraftOffers",
+	"CardPicked",
+	"PickCard",
+}
+
+-- The folder Remotes creates. Fails the test with a clear message if it is missing.
+local function remotesFolder(): Folder
+	local folder = ReplicatedStorage:FindFirstChild("Remotes")
+	assert(folder and folder:IsA("Folder"), "ReplicatedStorage.Remotes is missing")
+	return folder
+end
+
+local function sorted(list: { string }): { string }
+	local copy = table.clone(list)
+	table.sort(copy)
+	return copy
+end
+
+describe("Remotes", function()
+	it("creates every expected remote once, as a RemoteEvent in ReplicatedStorage.Remotes", function()
+		local folder = remotesFolder()
+
+		for _, name in EXPECTED do
+			local remote = (Remotes :: any)[name]
+			expect(`{name}: {if remote then remote.ClassName else "missing"}`).toBe(`{name}: RemoteEvent`)
+			expect(remote.Parent).toBe(folder)
+
+			local count = 0
+			for _, child in folder:GetChildren() do
+				if child.Name == name then
+					count += 1
+				end
+			end
+			expect(`{name} x{count}`).toBe(`{name} x1`)
+		end
+	end)
+
+	it("has no remotes beyond the expected list, in the module or in the folder", function()
+		local moduleNames = {}
+		for name in Remotes :: any do
+			table.insert(moduleNames, name)
+		end
+		expect(sorted(moduleNames)).toEqual(sorted(EXPECTED))
+
+		local folderNames = {}
+		for _, child in remotesFolder():GetChildren() do
+			table.insert(folderNames, child.Name)
+		end
+		expect(sorted(folderNames)).toEqual(sorted(EXPECTED))
+	end)
+
+	it("is frozen, so no code can swap a remote out", function()
+		expect(table.isfrozen(Remotes :: any)).toBe(true)
+	end)
+
+	it("errors clearly when something that isn't a RemoteEvent has a remote's name", function()
+		local folder = remotesFolder()
+		local real = folder:FindFirstChild("Fire")
+		assert(real, "Remotes.Fire is missing")
+		real.Name = "FireSaved"
+		local impostor = Instance.new("Folder")
+		impostor.Name = "Fire"
+		impostor.Parent = folder
+		-- A clone is a fresh module, so it looks the remotes up again.
+		local fresh = (ReplicatedStorage.Shared :: any).Remotes:Clone()
+
+		local ok, err = pcall(require, fresh)
+
+		impostor:Destroy()
+		real.Name = "Fire"
+		expect(ok).toBe(false)
+		expect(tostring(err)).toMatch("Fire is a Folder, not a RemoteEvent")
+	end)
+
+	it("errors clearly when something that isn't a Folder is called ReplicatedStorage.Remotes", function()
+		local real = remotesFolder()
+		real.Name = "RemotesSaved"
+		local impostor = Instance.new("Configuration")
+		impostor.Name = "Remotes"
+		impostor.Parent = ReplicatedStorage
+		local fresh = (ReplicatedStorage.Shared :: any).Remotes:Clone()
+
+		local ok, err = pcall(require, fresh)
+
+		impostor:Destroy()
+		real.Name = "Remotes"
+		expect(ok).toBe(false)
+		expect(tostring(err)).toMatch("ReplicatedStorage.Remotes is a Configuration, not a Folder")
+	end)
+end)
+
+return nil
