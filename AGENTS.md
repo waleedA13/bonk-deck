@@ -15,7 +15,7 @@ The most important points:
 - Write the failing test first, then the code.
 - Run `stylua src tests tools jest.config.luau`, `selene src tests tools`, `rojo build -o build.rbxl` and `jest-roblox` before pushing (once the toolchain from ragdoll-meme-party is copied in on day 1).
 - **No AI visible to players.** Tool names are fine in this repo, its docs and settings. Nothing a player can see may mention AI: game title, description, store page, thumbnails, in-game text, credits, badge and pass names, announcer lines, and no watermarks or generator artifacts in art. Check before every publish.
-- Update HANDOFF.md §3 and §7 in the same PR as your change. **Review your own PR with agents, not a teammate** (HANDOFF §1 rule 2, and "Reviewing your own PR" below), then merge it with a regular merge commit. Agents merge only when their person tells them to.
+- Update HANDOFF.md §3 and §7 in the same PR as your change. **Review your own PR with agents, not a teammate** (HANDOFF §1 rule 2, and "Reviewing your own PR" below), then merge it with a regular merge commit. Agents merge only after their person says to merge that PR.
 
 ## Reviewing your own PR
 
@@ -31,9 +31,9 @@ Nobody waits for a teammate's approval. Before merging, the author (or their age
    - Secrets, web calls, config: `security-audit`.
 3. Fix every real finding and re-run until it's clean. Push back on a finding only with a reason you can state.
 4. Post one PR comment: which reviews ran, what they found, what you fixed, what you skipped and why, and what you checked by hand in Studio (PC and phone emulator for anything visible).
-5. Merge once CI is green.
+5. Merge once CI is green (until CI exists: once the review is clean and the local checks pass), and for agents only after their person says to merge that PR. Docs-only commits pushed straight to `main` skip this.
 
-If you change a file in another role's area, or the shared remotes and types modules, tell its owner in Discord before you merge.
+If you change a file in another role's area, or the shared remotes and types modules, tell its owner in Discord before you merge (no need to wait for a reply).
 
 ## Skills: use them whenever the task fits
 

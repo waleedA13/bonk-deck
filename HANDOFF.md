@@ -10,10 +10,10 @@ This is the shared source of truth for **everyone and everything working on this
 ## 1. Hard rules (never break these)
 
 1. **Never push code or config to `main`.** Every change to `src/`, `tests/`, `tools/`, config files (rule 12) or Studio assets goes through a branch and a pull request. **Docs-only edits may go straight to `main`:** `HANDOFF.md`, `AGENTS.md`, `CLAUDE.md`, `README.md` and `docs/`, when the commit touches nothing else. Pull first (`git pull --ff-only`), keep the commit small, title it `docs: ...` (or `[I-<n>] docs: ...` if it belongs to an issue), and say what changed in Discord if it affects how others work. Changes to §1 or §2 still need the owner's OK (§8).
-2. **Review your own PR with agents, then merge it yourself.** Nobody waits for a teammate's approval. Before merging: run `code-review` on the PR diff in a fresh agent or subagent (one that didn't write the change), plus every specialist review that fits (AGENTS.md, "Reviewing your own PR"). Fix every real finding and re-run until it's clean, then post a PR comment with what the reviews found, what you fixed, what you skipped and why, and what you checked by hand in Studio. Merge once that's done and **CI is green** (once CI exists), with a regular merge commit. Agents merge only when their person tells them to.
+2. **Review your own PR with agents, then merge it yourself.** Nobody waits for a teammate's approval. Before merging: run `code-review` on the PR diff in a fresh agent or subagent (one that didn't write the change), plus every specialist review that fits (AGENTS.md, "Reviewing your own PR"). Fix every real finding and re-run until it's clean, then post a PR comment with what the reviews found, what you fixed, what you skipped and why, and what you checked by hand in Studio. Merge once that's done and **CI is green**, with a regular merge commit. Until CI exists, the clean agent review plus the local checks (AGENTS.md) are the gate. Agents merge only after their person says to merge that PR. Docs-only commits pushed straight to `main` (rule 1) have no PR and skip this. One exception stays: changes to §1 or §2 also need the owner's OK (§8).
 3. **Claim before you start** (§4). Don't start work that someone else has claimed.
 4. **One task = one branch = one PR.** Keep PRs small (under ~400 changed lines).
-5. **Stay inside your role's files** (§2). If you need to change a file in someone else's area, ask in Discord first, or keep that change in its own small PR and tell them in Discord before you merge it.
+5. **Stay inside your role's files** (§2). If you need to change a file in someone else's area, ask in Discord first, or keep that change in its own small PR and tell them in Discord before you merge it (no need to wait for a reply).
 6. **Edit scripts in VS Code only.** Rojo overwrites any script edited in Studio.
 7. **Never commit secrets** (API keys, cookies, `.env`). Local keys go in `.env`, which is ignored.
 8. **Original or licensed assets only.** No copyrighted songs or clips, no real people's faces or names, no brand logos, no existing meme characters. Licensed third-party material lives in `third_party/` with its source and terms listed.
@@ -133,7 +133,7 @@ Planned layout (created on day 1 with the toolchain):
 |---|---|
 | 2026-12-12 | Game is BONK DECK, a 6-player FFA card shooter with bots, 60 s rounds, first to 3 wins, private draft offers (4 for the bottom 3, last place picks 2), Curses auto-target the Leader. Full plan in the vault. |
 | 2026-12-12 | Experiences (#1): Test and Live are group-owned and private; Developer role gets Edit on Test only and nothing on Live; Live is R15 Only with Team Create off; genre Shooter / Deathmatch Shooter. Content rating answered for the launch build (Mild). |
-| 2026-12-12 | Roles: hatimthegoat-ui programmer, shakoifish-dotcom feel / front end, waleedA13 world / art. Any one of the other two can approve a PR. |
+| 2026-12-12 | Roles: hatimthegoat-ui programmer, shakoifish-dotcom feel / front end, waleedA13 world / art. Any one of the other two can approve a PR (superseded 2026-12-13: own agent review, see below). |
 | 2026-12-12 | Launch week is Mon 14 to Sun 20 Dec 2026: 15 cards, 2 weapons, 3 skins, 1 map, no money code. Shop, Gadgets and receipts in week 2. |
 | 2026-12-12 | Toolchain copied from ragdoll-meme-party (Rojo, Rokit, Wally, Jest, CI) with one shared remotes module, no Zap. |
 | 2026-12-12 | Same skills, plugins and MCP servers as Ragdoll Meme Party (AGENTS.md). Tool names allowed in the repo; nothing AI-related visible to players. |
@@ -143,7 +143,7 @@ Planned layout (created on day 1 with the toolchain):
 | 2026-12-12 | Round rules (#13): a round where everyone is knocked out at once, or the timer runs out with 2+ alive, has no winner; a tie after round 7 goes to the most recent round winner; the kill floor is a knockout. Last-place tie-break falls back to fewest kills, then random (#16). |
 | 2026-12-12 | No XP or Brain Cells unless 2 or more humans finish the match (#21), so bot lobbies and private servers can't farm rewards. |
 | 2026-12-12 | 1 character skin at launch (Sir Yapsalot), 2 in week 2. Skin picker is #30. Food-fight launchers cut to week 2. |
-| 2026-12-12 | Branch protection needs GitHub Pro on a private repo, so "PR and 1 approval for code" stays a team rule, not a setting. |
+| 2026-12-12 | Branch protection needs GitHub Pro on a private repo, so "PR and 1 approval for code" stays a team rule, not a setting (since 2026-12-13: PR, CI green and own agent review). |
 | 2026-12-12 | Brainrot is a cosmetic layer with a Meme Mode toggle; original characters only. |
 | 2026-12-13 | Each person reviews their own PRs with agents (`code-review` in a fresh agent plus the specialist reviews that fit) and merges them once CI is green. No teammate approval needed; this replaces the "one of the other two approves" rule (owner decision, #33). Design agreements an issue asks for, like a style sheet both roles sign off, still need that person. |
 
