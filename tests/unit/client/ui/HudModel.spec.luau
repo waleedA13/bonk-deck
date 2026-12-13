@@ -1,0 +1,148 @@
+--!strict
+-- The HUD's numbers and layout math (#7): pure, so the HUD itself only draws what these return.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
+
+local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local Config = require(ReplicatedStorage.Shared.Config)
+local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local HudModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.HudModel)
+
+local describe = JestGlobals.describe
+local it = JestGlobals.it
+local expect = JestGlobals.expect
+
+describe("HudModel.clock", function()
+	it("counts down as m:ss, rounding up so 0:00 means the phase is over", function()
+		expect(HudModel.clock(59.2)).toBe("1:00")
+		expect(HudModel.clock(45)).toBe("0:45")
+		expect(HudModel.clock(9.01)).toBe("0:10")
+		expect(HudModel.clock(0.4)).toBe("0:01")
+		expect(HudModel.clock(0)).toBe("0:00")
+	end)
+
+	it("never shows a negative or broken time", function()
+		expect(HudModel.clock(-3)).toBe("0:00")
+		expect(HudModel.clock(0 / 0)).toBe("0:00")
+		expect(HudModel.clock(math.huge)).toBe("0:00")
+	end)
+end)
+
+describe("HudModel.roundText", function()
+	it("shows the round out of the match's most rounds", function()
+		expect(HudModel.roundText(2)).toBe(`ROUND 2/{Config.Match.MaxRounds}`)
+	end)
+
+	it("clamps a bad round number into 1..MaxRounds", function()
+		expect(HudModel.roundText(0)).toBe(`ROUND 1/{Config.Match.MaxRounds}`)
+		expect(HudModel.roundText(99)).toBe(`ROUND {Config.Match.MaxRounds}/{Config.Match.MaxRounds}`)
+		expect(HudModel.roundText(0 / 0)).toBe(`ROUND 1/{Config.Match.MaxRounds}`)
+	end)
+end)
+
+describe("HudModel.stormIn", function()
+	it("counts down to the storm from the round's end time", function()
+		-- The round ends at 100, so it started at 100 - RoundSeconds and the storm starts StormStartSeconds later.
+		local endsAt = 100
+		local start = endsAt - Config.Round.RoundSeconds
+		expect(HudModel.stormIn(endsAt, start)).toBe(Config.Round.StormStartSeconds)
+		expect(HudModel.stormIn(endsAt, start + 30)).toBe(Config.Round.StormStartSeconds - 30)
+	end)
+
+	it("is zero or less once the storm is shrinking", function()
+		local endsAt = 100
+		local stormAt = endsAt - Config.Round.RoundSeconds + Config.Round.StormStartSeconds
+		expect(HudModel.stormIn(endsAt, stormAt) <= 0).toBe(true)
+		expect(HudModel.stormIn(endsAt, stormAt + 5) <= 0).toBe(true)
+	end)
+end)
+
+describe("HudModel.health", function()
+	it("returns the fill share and whether it's low", function()
+		local share, low = HudModel.health(100, 100)
+		expect(share).toBe(1)
+		expect(low).toBe(false)
+		share, low = HudModel.health(25, 100)
+		expect(share).toBe(0.25)
+		expect(low).toBe(true)
+	end)
+
+	it("clamps over-heal, negatives and broken numbers", function()
+		expect((HudModel.health(150, 100))).toBe(1)
+		expect((HudModel.health(-5, 100))).toBe(0)
+		expect((HudModel.health(0 / 0, 100))).toBe(0)
+		expect((HudModel.health(50, 0))).toBe(0)
+	end)
+
+	it("writes HP as a whole number, rounding up so a sliver of health never shows 0", function()
+		expect(HudModel.hpText(99.2)).toBe("100")
+		expect(HudModel.hpText(0.3)).toBe("1")
+		expect(HudModel.hpText(0)).toBe("0")
+		expect(HudModel.hpText(-4)).toBe("0")
+	end)
+end)
+
+describe("HudModel.ammoText", function()
+	it("shows ammo out of the magazine, or a placeholder until a weapon reports it", function()
+		expect(HudModel.ammoText(12, 12)).toBe("12/12")
+		expect(HudModel.ammoText(0, 6)).toBe("0/6")
+		expect(HudModel.ammoText(nil, nil)).toBe("--")
+		expect(HudModel.ammoText(0 / 0, 6)).toBe("--")
+	end)
+end)
+
+describe("HudModel.wins", function()
+	it("fills one pip per round win, up to the wins needed", function()
+		expect(HudModel.wins(0)).toEqual({ false, false, false })
+		expect(HudModel.wins(2)).toEqual({ true, true, false })
+		expect(HudModel.wins(9)).toEqual({ true, true, true })
+		expect(#HudModel.wins(1)).toBe(Config.Match.WinsNeeded)
+	end)
+end)
+
+describe("HudModel.scale", function()
+	it("scales the HUD by the safe area's short side, clamped", function()
+		expect(HudModel.scale(Vector2.new(1920, 1080))).toBe(HudModel.MAX_SCALE)
+		expect(HudModel.scale(Vector2.new(667, 375))).toBe(HudModel.MIN_SCALE)
+		expect(HudModel.scale(Vector2.new(1280, 720))).toBe(1)
+		expect(HudModel.scale(Vector2.new(0, 0))).toBe(HudModel.MIN_SCALE)
+	end)
+
+	it("keeps every HUD text at least the phone minimum after the smallest scale", function()
+		for name, size in HudModel.TextSizes do
+			if size * HudModel.MIN_SCALE < UiStyle.MinText then
+				error(`{name} draws at {size * HudModel.MIN_SCALE} px on the smallest phone`)
+			end
+		end
+	end)
+
+	it("fits the vitals between a phone's thumbstick and jump button (the middle half of the screen)", function()
+		local phone = Vector2.new(667, 375)
+		local drawn = HudModel.Sizes.Vitals.X * HudModel.scale(phone)
+		expect(drawn <= phone.X / 2).toBe(true)
+	end)
+end)
+
+describe("HudModel.fan", function()
+	it("places nothing for no cards", function()
+		expect(#HudModel.fan(0)).toBe(0)
+	end)
+
+	it("spreads the cards evenly and tilts them like a hand, centre upright", function()
+		local slots = HudModel.fan(3)
+		expect(#slots).toBe(3)
+		expect(slots[1].rotation < 0).toBe(true)
+		expect(slots[2].rotation).toBe(0)
+		expect(slots[3].rotation > 0).toBe(true)
+		expect(slots[1].x < slots[2].x and slots[2].x < slots[3].x).toBe(true)
+	end)
+
+	it("overlaps more as cards pile up, so the fan never grows past its width", function()
+		for count = 1, 20 do
+			local slots = HudModel.fan(count)
+			local last = slots[count]
+			expect(last.x + HudModel.Sizes.FanCard.X <= HudModel.Sizes.Fan.X + 0.001).toBe(true)
+			expect(math.abs(last.rotation) <= HudModel.FAN_MAX_TILT).toBe(true)
+		end
+	end)
+end)
