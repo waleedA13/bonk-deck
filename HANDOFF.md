@@ -30,10 +30,15 @@ This is the shared source of truth for **everyone and everything working on this
 | Area | Owner / lead | Notes |
 |---|---|---|
 | GitHub repo, settings, secrets | **waleedA13** (owner, Admin) | Everyone else has Write |
-| Roblox Group **Risotto Games**, `BONK DECK Test` / `BONK DECK Live` experiences (to create) | **waleedA13** | Developers edit Test only. Only the owner publishes to Live. |
+| Roblox Group **Risotto Games** (ID `237084865`), `BONK DECK Test` / `BONK DECK Live` experiences (ids below) | **waleedA13** | Developers edit Test only. Only the owner publishes to Live. |
 | Discord, socials, ads, payouts | **waleedA13** | |
 | Code: `src/` | Split by role (below), claimed per task (§4) | |
 | Team notes: Obsidian vault [waleedA13/rmp-vault](https://github.com/waleedA13/rmp-vault) | Everyone | Bonk Deck notes live in `Ideas/` for now. Official state stays in this repo. |
+
+| Experience | Universe ID | Start place ID | Team Create | Developer role |
+|---|---|---|---|---|
+| `BONK DECK Test` | `10786303950` | `101870048148986` | On | Edit experience (Playtest and Manage webhooks come with it) |
+| `BONK DECK Live` | `10786307630` | `73151685891485` | Off | No permissions |
 
 ### Roles
 
@@ -61,17 +66,22 @@ This is the shared source of truth for **everyone and everything working on this
 - [x] Repo scaffold: `CLAUDE.md` (`@AGENTS.md`), `AGENTS.md` with the full Ragdoll Meme Party skill, plugin and MCP list, this file, the Obsidian hook (`tools/agent/check-obsidian.sh`, `.claude/settings.json`), `.gitignore`.
 
 - [x] Launch-week issues #1 to #29 created in the milestone "Launch week (14 to 20 Dec)", same label scheme as ragdoll-meme-party plus `role: programmer`, `role: feel`, `role: world & art`, and `Order 7`. Start with the Order 1 issues: #1, #2, #3.
+- [x] Test and Live experiences (#1, 2026-12-12): both private, owned by Risotto Games, ids in §2. hatimthegoat-ui (Roblox `hatim7676`) and shakoifish-dotcom (`Lazerthenazzer`) are in the group's **Developer** role, which has Edit on Test only. Live is R15 Only (Avatar Settings), genre Shooter / Deathmatch Shooter (locked until 11 Jan 2027), and has a placeholder description that #27 replaces. Live's content questionnaire is sent: Roblox rating **Mild**, descriptor Violence (Repeated/Mild), so Kids & Select stay open; IARC ratings pending (preview: ESRB E10+, PEGI 7, USK 6+).
 
 ### Up next (launch week, see the plan's day table and the milestone)
-- [ ] **Day 1 (Mon 14 Dec), owner:** create `BONK DECK Test` and `BONK DECK Live` in the Risotto Games group, add hatimthegoat-ui and shakoifish-dotcom with Write, create the role labels.
 - [ ] **Sun 13 Dec, programmer (if possible):** land #2 (toolchain plus stubbed `Remotes.luau` and `Types.luau` event names) so nobody is idle Monday morning.
 - [ ] **Day 1, programmer:** copy the ragdoll-meme-party toolchain (Rojo, Rokit, Wally, Jest, StyLua, Selene, CI), Server Authority decision by lunch, shared remotes module, Chicken Blaster with server-validated hits, card data format and modifier stack.
 - [ ] **Day 1, feel:** HUD shell, style sheet, placeholder fire and hit VFX.
 - [ ] **Day 1, world / art:** graybox Cafeteria with 6 spawns and cover, art style board, Chicken Blaster model.
+- [ ] **Before Mon 14 Dec, programmer:** hatim7676 opens `BONK DECK Test` in Studio once and confirms on #1 (Lazerthenazzer confirmed 2026-12-12). Accept the GitHub repo invite too.
+- [ ] **Before Sun 20 Dec, owner (#29):** decide how hatim and shakoi see Live's analytics and error reports for launch-day monitoring and hotfixes: a Live view role for Developer, or the owner relays them. Write the answer in §2.
+- [ ] **Before day 4, owner (#28):** pick the role or setting outside playtesters use on Test (the Developer role is edit access, not play-only) and note it in §2.
+- [ ] **Owner (#29):** add a line on the 16+ trial to #29. If Live still has a 16+ audience on Sunday, the ad test and the D1 gate won't reach younger players. Check against current Creator Hub docs first.
 - [ ] Copy ragdoll-meme-party's `docs/ONBOARDING.md`, `docs/ISSUES.md` and `docs/PERSONAS.md` here and adapt them (personas from the research note's audience).
 
 ### Known issues
-- None yet.
+- Live's questionnaire was answered for the launch build: no purchases, no crude humor, fantastical setting, no blood. **Re-submit it** (Creator Hub, Live, Content rating) when the week 2 shop ships, and if any burp or fart sound, red hit particles or a realistic setting gets added. New experiences start in the 16+ trial until enough engaged 16+ players play (vault `Research/Marketing/Kids and Select Evaluation.md`).
+- Live still shows the name `BONK DECK Live`; set the store title `BONK DECK [Card Shooter]` with #27 before launch.
 
 ---
 
@@ -119,6 +129,7 @@ Planned layout (created on day 1 with the toolchain):
 | Date | Decision |
 |---|---|
 | 2026-12-12 | Game is BONK DECK, a 6-player FFA card shooter with bots, 60 s rounds, first to 3 wins, private draft offers (4 for the bottom 3, last place picks 2), Curses auto-target the Leader. Full plan in the vault. |
+| 2026-12-12 | Experiences (#1): Test and Live are group-owned and private; Developer role gets Edit on Test only and nothing on Live; Live is R15 Only with Team Create off; genre Shooter / Deathmatch Shooter. Content rating answered for the launch build (Mild). |
 | 2026-12-12 | Roles: hatimthegoat-ui programmer, shakoifish-dotcom feel / front end, waleedA13 world / art. Any one of the other two can approve a PR. |
 | 2026-12-12 | Launch week is Mon 14 to Sun 20 Dec 2026: 15 cards, 2 weapons, 3 skins, 1 map, no money code. Shop, Gadgets and receipts in week 2. |
 | 2026-12-12 | Toolchain copied from ragdoll-meme-party (Rojo, Rokit, Wally, Jest, CI) with one shared remotes module, no Zap. |
