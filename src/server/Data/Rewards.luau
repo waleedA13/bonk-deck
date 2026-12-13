@@ -10,6 +10,16 @@ export type Rules = {
 	WinBrainCells: number,
 	XpLevelBase: number,
 	XpLevelStep: number,
+	MinActiveShots: number,
+	MinActiveDamage: number,
+}
+
+-- A human still in the match when it ended, with what the server counted for them in that match: shots it
+-- accepted (#4) and damage it applied. Never a client's claim.
+export type Finisher = {
+	id: number, -- UserId
+	shots: number,
+	damage: number,
 }
 
 -- What one player earned from one match.
@@ -25,28 +35,49 @@ local function isPositiveInteger(n: number): boolean
 	return n > 0 and n < math.huge and n == math.floor(n)
 end
 
--- The reward for each human who finished the match, by UserId. `finisherIds` are the UserIds of the humans still in
--- the match when it ended (bots are never in it); a repeated id counts once. `winnerId` is the match winner's
--- CombatantId: a bot's id or nil (nobody) means every human gets the loser's share. Fewer than
--- `rules.MinHumanFinishers` distinct humans: nobody gets anything.
-function Rewards.forMatch(finisherIds: { number }, winnerId: number?, rules: Rules): { [number]: Reward }
-	local unique: { [number]: boolean } = {}
-	local humans = 0
-	for _, id in finisherIds do
-		if not unique[id] then
-			unique[id] = true
-			humans += 1
+-- A finite amount of 0 or more, else 0 (NaN, infinities and negatives count as no activity).
+local function amount(n: number): number
+	return if n == n and n >= 0 and n < math.huge then n else 0
+end
+
+local function tookPart(finisher: Finisher, rules: Rules): boolean
+	return finisher.shots >= rules.MinActiveShots or finisher.damage >= rules.MinActiveDamage
+end
+
+-- The reward for each human who finished the match and took part in it, by UserId. Bots are never finishers.
+-- Taking part: at least `rules.MinActiveShots` accepted shots or `rules.MinActiveDamage` damage dealt in this match.
+-- Humans who didn't take part get nothing and don't count toward `rules.MinHumanFinishers`, so an idle second
+-- account can't unlock rewards for the first. Fewer than that many active humans: nobody gets anything.
+-- A repeated id counts once, with its highest activity. `winnerId`: the UserId of the human who won the match, or
+-- nil when a bot or nobody won; then every active human gets the loser's share. An idle winner gets nothing.
+function Rewards.forMatch(finishers: { Finisher }, winnerId: number?, rules: Rules): { [number]: Reward }
+	local merged: { [number]: Finisher } = {}
+	for _, finisher in finishers do
+		local seen = merged[finisher.id]
+		local shots, damage = amount(finisher.shots), amount(finisher.damage)
+		if seen then
+			seen.shots = math.max(seen.shots, shots)
+			seen.damage = math.max(seen.damage, damage)
+		else
+			merged[finisher.id] = { id = finisher.id, shots = shots, damage = damage }
+		end
+	end
+
+	local active: { number } = {}
+	for id, finisher in merged do
+		if tookPart(finisher, rules) then
+			table.insert(active, id)
 		end
 	end
 
 	local rewards: { [number]: Reward } = {}
-	if humans < rules.MinHumanFinishers then
+	if #active < rules.MinHumanFinishers then
 		return rewards
 	end
 
 	local loserXp = math.floor(rules.WinXp * rules.LoserShare)
 	local loserBrainCells = math.floor(rules.WinBrainCells * rules.LoserShare)
-	for id in unique do
+	for _, id in active do
 		if id == winnerId then
 			rewards[id] = { xp = rules.WinXp, brainCells = rules.WinBrainCells, won = true }
 		else

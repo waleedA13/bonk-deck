@@ -11,6 +11,12 @@ local RewardConfig = table.freeze({
 	-- lobbies and solo private servers can't farm rewards (HANDOFF §7).
 	MinHumanFinishers = 2,
 
+	-- Only humans who took part in the match are paid or counted toward MinHumanFinishers (person's decision,
+	-- 2026-12-13): at least MinActiveShots shots the server accepted, or at least MinActiveDamage damage dealt, in
+	-- that match. Counted from server state only (#4 calls DataRuntime.shotAccepted and damageDealt).
+	MinActiveShots = 3, -- PLACEHOLDER
+	MinActiveDamage = 1, -- PLACEHOLDER: any damage at all
+
 	-- Everyone who finishes but didn't win the match gets this share of the winner's reward, rounded down (plan).
 	LoserShare = 0.7,
 
