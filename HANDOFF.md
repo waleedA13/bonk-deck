@@ -77,10 +77,11 @@ This is the shared source of truth for **everyone and everything working on this
 
 - [x] Seven personas in the issues (2026-12-12): the Personas field and Agent prompt of every open issue (#4 to #30) name Lucas and Vee and check all seven. The PR template checklist now points at all seven (#45); the Task form placeholder only names two as an example and needs no change.
 
+- [x] Weapon and projectile models (#8, 2026-12-13): `ReplicatedStorage.Weapons` in `BONK DECK Test` holds four Models, each with one MeshPart named `Mesh` (group-owned mesh, flat vertex colours, white `Color`, SmoothPlastic, `CanCollide` off, `Massless`). `ChickenBlaster` (1,364 triangles, 1.39 x 2.92 x 3.06 studs) and `NoodleSniper` (916, 1.12 x 3.00 x 6.10) have `Kind = "Weapon"`, the Model pivot at the grip, and `Grip` and `Muzzle` attachments on `Mesh`; the barrel points along the part's -Z. `ProjectileChicken` (264) and `ProjectileNoodle` (128) have `Kind = "Projectile"` and fly along -Z. Built by `tools/blender/weapons/build_all.py` (Blender headless); exports in `tools/blender/weapons/export/`. Checked in hand on an R15 rig, PC and Galaxy A06 emulator captures in the vault (`Design/Bonk Deck Weapon Models.md`). Unblocks #4 and #12 (models to weld) and the Wed 16 Dec comic mock-up.
+
 ### Up next (launch week, see the plan's day table and the milestone)
 - [ ] **Day 1, programmer:** Server Authority decision by lunch, Chicken Blaster with server-validated hits and the server handlers for `Fire` (#4), card data format and modifier stack (#5).
 - [ ] **Day 1, feel:** HUD shell, style sheet, placeholder fire and hit VFX.
-- [ ] **Day 1, world / art:** Chicken Blaster model (#8). Claimed 2026-12-12 on branch `art/weapon-models`, together with the Noodle Sniper and both projectiles.
 - [ ] **Before Mon 14 Dec, programmer:** hatim7676 opens `BONK DECK Test` in Studio once and confirms on #1 (Lazerthenazzer confirmed 2026-12-12). Accept the GitHub repo invite too.
 - [ ] **Before Sun 20 Dec, owner (#29):** decide how hatim and shakoi see Live's analytics and error reports for launch-day monitoring and hotfixes: a Live view role for Developer, or the owner relays them. Write the answer in §2.
 - [ ] **Before day 4, owner (#28):** pick the role or setting outside playtesters use on Test (the Developer role is edit access, not play-only) and note it in §2.
@@ -128,6 +129,7 @@ Layout (created by #2 with the toolchain):
 | `src/shared/Weapons/` | Weapon config (damage, fire rate, projectile speed) | Programmer |
 | `src/shared/Config.luau` | Round timing, storm, draft rules, Meme Mode flags | Programmer |
 | `src/shared/Audio/AudioConfig.luau` | Announcer lines, music and ambience ids with their `source` lines | Feel |
+| `tools/blender/weapons/` | Blender headless scripts that build the weapon and projectile models, and their GLB exports (Git LFS, lockable: `git lfs lock` before rebuilding) | World / art |
 | `tests/` | Jest specs: modifier math, draft weighting, round state. A module's spec sits at the same path under `tests/unit/` (`src/shared/Config.luau` → `tests/unit/shared/Config.spec.luau`) | Whoever owns the code |
 | `third_party/` | Licensed third-party code and art with `LICENSES.md` | Owner approves |
 
@@ -179,6 +181,7 @@ The template `Baseplate` and stock `SpawnLocation` are parked in `ServerStorage.
 | 2026-12-13 | Each person reviews their own PRs with agents (`code-review` in a fresh agent plus the specialist reviews that fit) and merges them once CI is green. No teammate approval needed; this replaces the "one of the other two approves" rule (owner decision, #33). Design agreements an issue asks for, like a style sheet both roles sign off, still need that person. |
 | 2026-12-13 | Remotes (#2): one `RemoteEvent` per event in `src/shared/Remotes.luau`, each carrying one table typed in `Types.luau` that names players by UserId, not by Player or character (clients may not have them streamed in). `PickCard` (client to server) was added to the issue's list so the draft screen has something to send; `CardPicked` stays server to all clients because enemy cards are visible. `DraftOffers` goes only to its own player. |
 | 2026-12-12 | Personas go from five to seven: `lucas_br2014` (a player who doesn't read English) and `vee_stacks` (a card strategist). Every issue and PR is checked against all seven (`docs/PERSONAS.md`, owner decision). |
+| 2026-12-13 | Weapon models (#8): one mesh per model with flat colours as vertex colours (one draw call each, no textures). The GLB carries sRGB values, because Studio's importer shows vertex colours as stored and linear values came in dark. Imported with File, Import (creator Risotto Games, Scale Unit Stud, pivot at scene origin). Grip and muzzle are `Attachment`s on the mesh, so weapon code reads them and never hard-codes offsets. Provisional budget: 1,500 triangles per weapon, 300 per projectile. |
 
 ---
 

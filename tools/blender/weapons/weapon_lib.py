@@ -310,8 +310,31 @@ def _select_only(obs):
     bpy.context.view_layer.objects.active = obs[0]
 
 
-def export_glb(obs, path):
+def linear_to_srgb(c):
+    return c * 12.92 if c <= 0.0031308 else 1.055 * c ** (1 / 2.4) - 0.055
+
+
+def _vertex_colours_to_srgb(obs):
+    """Rewrite each mesh's "Col" attribute from linear to sRGB values, in place.
+
+    glTF says COLOR_0 is linear, and Blender renders it that way. Studio's importer shows the stored
+    numbers as they are (checked in BONK DECK Test, 2026-12-13: linear values came in dark and
+    oversaturated), so the file for Roblox has to carry sRGB values. Call this only right before
+    the export: the scene is thrown away afterwards.
+    """
+    for ob in obs:
+        col = ob.data.color_attributes.get("Col")
+        if col is None:
+            continue
+        for d in col.data:
+            r, g, b, a = d.color
+            d.color = (linear_to_srgb(r), linear_to_srgb(g), linear_to_srgb(b), a)
+
+
+def export_glb(obs, path, srgb_vertex_colours=False):
     os.makedirs(os.path.dirname(path), exist_ok=True)
+    if srgb_vertex_colours:
+        _vertex_colours_to_srgb(obs)
     _select_only(obs)
     bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_apply=True,
                               export_yup=True, export_normals=True, export_texcoords=False,

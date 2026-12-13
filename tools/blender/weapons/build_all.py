@@ -114,7 +114,7 @@ def main():
                         and rep["degenerate_faces"] == 0 and rep["inward_shells"] == 0
                         and rep["inconsistent_normal_edges"] == 0 and rep["transforms_applied"])
         if DO_EXPORT:
-            p = wl.export_glb([ob], os.path.join(EXPORT, f"{mod.NAME}.glb"))
+            p = wl.export_glb([ob], os.path.join(EXPORT, f"{mod.NAME}.glb"), srgb_vertex_colours=True)
             parts = wl.split_by_colour(ob)
             p2 = wl.export_glb(parts, os.path.join(EXPORT, f"{mod.NAME}_parts.glb"))
             rep["export"] = {os.path.basename(p): os.path.getsize(p), os.path.basename(p2): os.path.getsize(p2)}
