@@ -70,6 +70,7 @@ This is the shared source of truth for **everyone and everything working on this
 - [x] Art style sheet (#3, agreed by shakoifish-dotcom 2026-12-13 on PR #31): vault `Design/Bonk Deck Art Direction.md`, section "Chosen". A mix: option C's comic look for characters, weapons and props (flat colours, outline shells on characters only) with option A's card and HUD layout and palette. #6, #7, #8, #9, #17 and #20 follow it.
 - [x] Agent self-review (#33, 2026-12-13): each person reviews their own PRs with agents and merges them; no teammate approval. Rule in §1 rule 2 and AGENTS.md "Reviewing your own PR"; every open issue's Agent prompt follows it.
 - [x] Cafeteria Clash graybox built (#6, 2026-12-12; the 2-player walk is still open, see Known issues): in `BONK DECK Test` (place version 9) at `Workspace.CafeteriaClash`, 144 x 112 studs, kitchen behind a full-height serving counter, open middle framed by 4 pillars with one salad bar as full-height cover beside the main storm point, lunch tables (low cover) and full-height cover on both halves. Tags in §6. Checked in Studio: no spawn sees another, no straight sightline over 100 studs (the corner-to-corner diagonals across the middle are 131 to 141, in mirrored pairs), no gap under 4 studs between cover, 1-player walk clean, Galaxy A06 and iPhone 17 Pro captures read clearly. Notes and captures: vault `Design/Bonk Deck Cafeteria Clash Graybox.md`. Unblocks #13 (storm, kill floor), #22 (bot nodes) and #20 (final art).
+- [x] Announcer lines, music and ambience (#11, 2026-12-12): 14 original lines (vault `Design/Bonk Deck Audio.md`) spoken by the engine's `AudioTextToSpeech` (VoiceId 11, Host voice), so no voice assets are uploaded. Music loop Blu Can Swing 60 (APM Music, `1839940665`) and cafeteria ambience Spago Bar Area 1 (Pro Sound Effects, `9112875348`), both Roblox-licensed Creator Store audio. Ids, lines and `source` lines are in `src/shared/Audio/AudioConfig.luau`, which #23 hooks up.
 
 ### Up next (launch week, see the plan's day table and the milestone)
 - [ ] **Sun 13 Dec, programmer (if possible):** land #2 (toolchain plus stubbed `Remotes.luau` and `Types.luau` event names) so nobody is idle Monday morning.
@@ -87,6 +88,8 @@ This is the shared source of truth for **everyone and everything working on this
 - Live's questionnaire was answered for the launch build: no purchases, no crude humor, fantastical setting, no blood. **Re-submit it** (Creator Hub, Live, Content rating) when the week 2 shop ships, and if any burp or fart sound, red hit particles or a realistic setting gets added. New experiences start in the 16+ trial until enough engaged 16+ players play (vault `Research/Marketing/Kids and Select Evaluation.md`).
 - Live still shows the name `BONK DECK Live`; set the store title `BONK DECK [Card Shooter]` with #27 before launch.
 - Comic look not yet proven in game: the comic mock-up (first shelled Sir Yapsalot, flat Chicken Blaster, one table, one restyled card) and its PC and phone emulator captures are due Wed 16 Dec. The outline shells' cost on a real low-end phone is not measured until the day 4 phone check; if too high, characters fall back to a thin `Highlight` and shells move to week 2.
+- Audio (#11) is picked from descriptions and load checks, not from a playtest: nobody has heard voice 11 or the two loops in a match yet. In #23's playtest, listen for clear words in the ambience crowd (rating Mild), check the loop seam of both tracks (the music is a 60 s library edit and may stop and restart audibly), and change `voiceId` if the Host voice doesn't fit. The `AudioConfig` spec has not run under Jest because the toolchain (#2) isn't in yet; its check was run by hand in Studio.
+- Text to speech has a request limit of 1 + 6 per player each minute for the whole experience. #23 must load announcer lines on first use, not all 14 on every client at join. Generating once on the server is cheaper but unverified: check that server-made speech reaches clients first.
 
 ---
 
@@ -115,6 +118,7 @@ Planned layout (created on day 1 with the toolchain):
 | `src/shared/Cards/` | One config entry per card (id, rarity, type, target, effects) | Programmer owns the format; world / art and feel add entries |
 | `src/shared/Weapons/` | Weapon config (damage, fire rate, projectile speed) | Programmer |
 | `src/shared/Config.luau` | Round timing, storm, draft rules, Meme Mode flags | Programmer |
+| `src/shared/Audio/AudioConfig.luau` | Announcer lines, music and ambience ids with their `source` lines | Feel |
 | `tests/` | Jest specs: modifier math, draft weighting, round state | Whoever owns the code |
 | `third_party/` | Licensed third-party code and art with `LICENSES.md` | Owner approves |
 
@@ -162,6 +166,7 @@ The template `Baseplate` and stock `SpawnLocation` are parked in `ServerStorage.
 | 2026-12-12 | Branch protection needs GitHub Pro on a private repo, so "PR and 1 approval for code" stays a team rule, not a setting (since 2026-12-13: PR, CI green and own agent review). |
 | 2026-12-12 | Brainrot is a cosmetic layer with a Meme Mode toggle; original characters only. |
 | 2026-12-12 | Map spawns (#6) are `SpawnLocation`s tagged `Spawn` (Neutral, no ForceField), so players spawn in the map before the round loop exists; #13 may move players itself and switch them off. Full cover is at least 7.5 studs and low cover at most 3.5, marked with a `CoverType` attribute. The middle stays open apart from one salad bar (full-height guard on a low base) so the storm's last circle has cover (owner OK after the agent review). |
+| 2026-12-12 | Audio (#11): the announcer uses the engine's text to speech (VoiceId 11) with auto-translate off, instead of recorded or uploaded voice lines; music and ambience are Roblox-licensed Creator Store audio, so nothing is uploaded to the group (shakoifish-dotcom). |
 | 2026-12-13 | Each person reviews their own PRs with agents (`code-review` in a fresh agent plus the specialist reviews that fit) and merges them once CI is green. No teammate approval needed; this replaces the "one of the other two approves" rule (owner decision, #33). Design agreements an issue asks for, like a style sheet both roles sign off, still need that person. |
 
 ---
