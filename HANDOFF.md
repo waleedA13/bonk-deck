@@ -95,7 +95,7 @@ This is the shared source of truth for **everyone and everything working on this
 
 ## 4. How to claim work
 
-1. Pull both repos (rule 13) and check `gh pr list`.
+1. Open Obsidian with the `rmp-vault` vault (commands at the top of CLAUDE.md) and keep it open. Pull both repos (rule 13) and check `gh pr list`.
 2. Pick an open issue with your role label and no `status: blocked`.
 3. Read the vault for the issue's topic and follow its `[[links]]` one level out.
 4. Create a branch (`<role>/<short-name>`, for example `programmer/draft-engine`) and open a **draft PR** right away to claim it, titled `[I-<n>] <type>: <summary>`.
