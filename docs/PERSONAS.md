@@ -1,6 +1,6 @@
 # Player personas
 
-Five players to design for. Check every issue and PR against them (see [How to use](#how-to-use) below). They're based on the launch plan (vault `Ideas/Bonk Deck Merged Plan.md`, 2026-12-12), not on a played build, so update them after the first playtests and whenever the loop changes.
+Seven players to design for. Check every issue and PR against them (see [How to use](#how-to-use) below). They're based on the launch plan (vault `Ideas/Bonk Deck Merged Plan.md`, 2026-12-12), not on a played build, so update them after the first playtests and whenever the loop changes.
 
 Two numbers from the plan (they go in `src/shared/Config.luau`) shape most of the friction below:
 
@@ -35,7 +35,7 @@ Two numbers from the plan (they go in `src/shared/Config.luau`) shape most of th
 - **Play context:** On the bus and in short breaks. Solo. Decides whether a game is worth it in the first 90 seconds.
 - **What hooks him:** Shooting something within seconds of joining, because bots fill the lobby. Aim assist that makes a phone feel fair against PC players. A match short enough to finish before his stop.
 - **Quit triggers:** Sitting in a queue for the full 30 s before bots fill it. Frame drops when 6 players' projectiles, card effects and confetti go off together, then a crash to the home page. Bots that stand still or all move the same way, so the server feels empty. A warm-up he can't skip.
-- **Spending and progression:** Won't spend. XP, Brain Cells and a visible level might bring him back. He still matters: he fills lobbies with humans, and a human lobby is what keeps the other four.
+- **Spending and progression:** Won't spend. XP, Brain Cells and a visible level might bring him back. He still matters: he fills lobbies with humans, and a human lobby is what keeps the other six.
 - **Discovery and sharing:** "Popular" and "Up and coming", picked by thumbnail and player count. Doesn't share.
 - **Chat:** `dead game` (right before leaving)
 
@@ -55,9 +55,29 @@ Two numbers from the plan (they go in `src/shared/Config.luau`) shape most of th
 - **Play context:** After homework, in public servers. Wants to be the best player in the room and own the rarest cosmetic.
 - **What hooks him:** Winning a full lobby 3 rounds to 0 and taking the MVP award. Reading enemy card icons and drafting the counter. A skin or knockout effect that free players don't have yet.
 - **Quit triggers:** Winning that feels like a penalty: two Curses on the Leader plus extra picks for the bottom 3, every round. Lobbies that are mostly bots, so a win counts for nothing. Exploiters landing hits they never made, or picking cards they weren't offered. Wins and levels that don't save. No ranked mode to climb (not planned until about 5K average CCU).
-- **Spending and progression:** Weapon skins, knockout effects and card backs from the week 2 shop, later a season pass with visible tiers. **Never sell power:** no paid cards, stats or early characters. He'd buy them, but the other four personas would leave and his lobbies would empty.
+- **Spending and progression:** Weapon skins, knockout effects and card backs from the week 2 shop, later a season pass with visible tiers. **Never sell power:** no paid cards, stats or early characters. He'd buy them, but the other six personas would leave and his lobbies would empty.
 - **Discovery and sharing:** Roblox YouTubers, groups, "Up and coming". Invites friends to beat them. Clips his wins.
 - **Chat:** `ez 3-0 who wants a rematch`
+
+## 6. `lucas_br2014`: the player who doesn't read English
+
+- **Player profile:** Age 12, Brazil, speaks Portuguese. A mid-range Android (4 GB RAM) on home Wi-Fi, far from the nearest server, so his ping is often 120 to 200 ms. Sessions of 20 to 40 minutes. Mostly F2P, with a small Robux top-up now and then.
+- **Play context:** Afternoons, with two school friends in a WhatsApp call. His Roblox is set to Portuguese, so text in labels gets translated automatically, but text inside images and the spoken announcer do not (the announcer has auto-translate off, HANDOFF §7).
+- **What hooks him:** A card he understands from its icon and one number, like a shoe with "+50%". A Curse he can see on the Leader (the Sauce Trail) without being told. Hits that feel fair at his ping.
+- **Quit triggers:** A 12 s draft where the effect is an English slang sentence. Card and tier names that mean nothing once translated (Mewing Streak, Goated) with no icon or number beside them. A cue that exists only as an announcer line. Words painted into card art, thumbnails or map signs. Translated text that is about a third longer and spills out of buttons and cards. A warm-up that teaches with paragraphs.
+- **Spending and progression:** Levels and free skins first. If he spends, it's on a skin his friends recognise. Prices must be plain numbers.
+- **Discovery and sharing:** Brazilian Roblox YouTubers and what his friends play. Shares the link in a group chat. A game that works in Portuguese spreads through the whole class.
+- **Chat:** `alguem br?`
+
+## 7. `vee_stacks`: the build crafter
+
+- **Player profile:** Older teen (17 to 19). PC, mouse and keyboard. Sessions of 1 to 2 hours, several evenings a week. Moderate spender on things that show mastery, never on power.
+- **Play context:** Has played other card shooters and deck games, and came for the draft more than the shooting. Plays with one or two friends, reads update notes, and is the loudest voice in the Discord about balance.
+- **What hooks them:** Planning a build over several rounds (Fast Hands, then Rocket Noodles). Reading enemy card icons and drafting the counter. Coming back from last place with 2 picks. Exact numbers to argue about.
+- **Quit triggers:** Card text that hides the numbers ("reloads faster"). Rules the game never shows, like stat cards giving half value after the 2nd copy. One build that wins every match. Offers that feel random, so there is nothing to plan. Bots that draft nonsense, so enemy builds aren't worth reading. A 15-card pool solved in two evenings with nothing new the week after. Meme names and announcer slang with no Meme Mode toggle.
+- **Spending and progression:** Card backs, animated card art and mastery borders later on. Saved stats per card or build. **Cards are never sold:** a paid card would end the game for this player on the spot.
+- **Discovery and sharing:** YouTube and Discord, searching "card shooter". Writes long, specific feedback, brings friends for a private server, and tells everyone when a patch fixes or breaks a card.
+- **Chat:** `2nd fast hands is half value, take rocket noodles`
 
 ---
 
@@ -70,8 +90,10 @@ Two numbers from the plan (they go in `src/shared/Config.luau`) shape most of th
 | xX_Kai_Xx | Low-end Android | Shooting within seconds | Queue wait, frame drops, lifeless bots | Fast bot fill, a mobile performance budget for projectiles and VFX, aim assist |
 | MegsPlaysWithMaya | Laptop + phone | Safe shared laughs with her kid | Toxic chat, slang she dislikes, unclear prices | Private servers, Meme Mode toggle, fixed-price cosmetics |
 | BigCheese_Bloxian | PC + phone | Status, wins, rare cosmetics | Over-punished Leader, bot lobbies, exploited hits | Server-side hit and pick checks, saved progress, the win-spread check |
+| lucas_br2014 | Mid-range Android, Portuguese, high ping | Playing with friends in his own language | English-only cards, cues and art; text that overflows when translated | Icon and number on every card, text in labels (never in images), a visual cue for every announcer call |
+| vee_stacks | PC | Builds, counters and exact numbers | Vague card text, hidden rules, one dominant build, a stale card pool | Exact numbers and caps on cards, visible enemy cards, balance notes, new cards each week |
 
-Three changes help all five: cut dead time (spectator camera for knocked-out players, fast bot fill, no long screens between rounds), make every card readable at a glance (icon plus one line, visible on enemies), and check every hit and card pick on the server before it counts.
+Three changes help all seven: cut dead time (spectator camera for knocked-out players, fast bot fill, no long screens between rounds), make every card readable at a glance (icon plus one line, visible on enemies), and check every hit and card pick on the server before it counts.
 
 ---
 
@@ -88,5 +110,7 @@ Three changes help all five: cut dead time (spectator camera for knocked-out pla
 - **Dead time:** does it add waiting, or remove it?
 - **Meg:** can a stranger use it to grief, or does it expose kids to chat?
 - **BigCheese:** can a client fake it? Does it sell an advantage?
+- **Lucas:** does it work without reading English? Text sits in labels (not inside images) with room for strings about a third longer, and every cue has an icon, a number or an effect, not only a spoken or written English line.
+- **Vee:** does the card or rule say exactly what it does (numbers, caps, limits), and does it leave a real choice to make?
 
 If a change helps one persona at another's cost, say so in the issue or PR instead of picking one quietly.
