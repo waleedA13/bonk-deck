@@ -1,0 +1,94 @@
+--!strict
+-- Every RemoteEvent in the game, defined in one place. The server creates them; clients wait for them.
+-- Each entry says who fires it and what it carries; the payload types are in Types.luau.
+-- The server validates everything a client sends: type, size and finiteness of every field, then the game rules.
+-- Changes here go through their own PR and are posted in Discord before merging (HANDOFF §2).
+-- Spec: tests/unit/shared/Remotes.spec.luau
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local FOLDER_NAME = "Remotes"
+local IS_SERVER = RunService:IsServer()
+
+local function assertFolder(instance: Instance): Folder
+	assert(instance:IsA("Folder"), `Remotes: ReplicatedStorage.{FOLDER_NAME} is a {instance.ClassName}, not a Folder`)
+	return instance
+end
+
+local folder: Folder
+if IS_SERVER then
+	local existing = ReplicatedStorage:FindFirstChild(FOLDER_NAME)
+	if existing then
+		folder = assertFolder(existing)
+	else
+		folder = Instance.new("Folder")
+		folder.Name = FOLDER_NAME
+		folder.Parent = ReplicatedStorage
+	end
+else
+	folder = assertFolder(ReplicatedStorage:WaitForChild(FOLDER_NAME))
+end
+
+local function remoteEvent(name: string): RemoteEvent
+	if IS_SERVER then
+		local existing = folder:FindFirstChild(name)
+		if existing then
+			assert(existing:IsA("RemoteEvent"), `Remotes: {name} is a {existing.ClassName}, not a RemoteEvent`)
+			return existing
+		end
+		local remote = Instance.new("RemoteEvent")
+		remote.Name = name
+		remote.Parent = folder
+		return remote
+	end
+	return folder:WaitForChild(name) :: RemoteEvent
+end
+
+return table.freeze({
+	-- Combat (#4) ------------------------------------------------------------------------------------------------
+
+	-- Client to server: (Types.FirePayload). "I fired": shot id, origin, direction, time. The server rate limits it,
+	-- checks every field is the right type and finite, then fire rate, ammo and the origin against its own
+	-- buffered position before it records the shot. Hits never come from this event alone. `shotId` and `firedAt`
+	-- are the client's own claims and untrusted (see Types.FirePayload).
+	Fire = remoteEvent("Fire"),
+
+	-- Server to all clients: (Types.HitLandedPayload). A shot the server accepted hit someone, so play the hit
+	-- feedback. Clients never fire it.
+	HitLanded = remoteEvent("HitLanded"),
+
+	-- Server to all clients: (Types.KnockoutPayload). Someone is out of the round: victim, attacker (nil for the
+	-- storm or kill floor) and weaponId. Clients never fire it.
+	Knockout = remoteEvent("Knockout"),
+
+	-- Rounds (#13) -----------------------------------------------------------------------------------------------
+
+	-- Server to all clients: (Types.RoundStatePayload). The phase changed (intermission, round, draft, match end),
+	-- with the round number and the server time it ends. Clients never fire it.
+	RoundState = remoteEvent("RoundState"),
+
+	-- Server to all clients: (Types.StormUpdatePayload). The storm's safe circle: centre and radius. Clients never
+	-- fire it.
+	StormUpdate = remoteEvent("StormUpdate"),
+
+	-- Server to all clients: (Types.LeaderChangedPayload). Who the Leader is now, nil for nobody. Clients never
+	-- fire it.
+	LeaderChanged = remoteEvent("LeaderChanged"),
+
+	-- Draft (#16) ------------------------------------------------------------------------------------------------
+
+	-- Server to ONE client: (Types.DraftOffersPayload). That player's private offers, how many they may pick and
+	-- when the draft closes. Never fired to all clients: offers are private. Clients never fire it.
+	DraftOffers = remoteEvent("DraftOffers"),
+
+	-- Client to server: (Types.PickCardPayload). "I pick this card." The server rate limits it and checks the
+	-- card id is a string, the draft is open, the card is one of this player's own offers and they have picks
+	-- left. Not in the issue's list: added so the draft screen has an event to send (#2).
+	PickCard = remoteEvent("PickCard"),
+
+	-- Server to all clients: (Types.CardPickedPayload). A player took a card, so every client can show it over
+	-- them (enemy cards are visible). When it fires is #16's call: sending each pick during the draft would let
+	-- players counter-pick, so it may wait until the draft closes. Clients never fire it.
+	CardPicked = remoteEvent("CardPicked"),
+})
