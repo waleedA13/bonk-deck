@@ -18,6 +18,7 @@ local RunService = game:GetService("RunService")
 local StarterGui = game:GetService("StarterGui")
 local Workspace = game:GetService("Workspace")
 
+local Cards = require(ReplicatedStorage.Shared.Cards)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Hud = require(script.Parent.Hud)
 local HudModel = require(script.Parent.HudModel)
@@ -39,6 +40,7 @@ type State = {
 	stormShown: number?, -- the whole seconds the storm chip shows, so it is rewritten only on change
 	clockShown: number?, -- the whole seconds the timer shows, so the text is built only when it changes
 	lastRound: number?, -- the round of the last RoundState, to spot a new match
+	copies: { [string]: number }, -- how many of each card the local player holds this match (for the effect line)
 	rootPart: BasePart?, -- the local character's root, cached per character (no per-frame lookup)
 	connections: { RBXScriptConnection },
 }
@@ -60,6 +62,7 @@ function HudController.onRoundState(payload: Types.RoundStatePayload)
 		Hud.setRound(s.hud, payload.round)
 		if HudModel.clearsHand(s.lastRound, payload.round) then
 			Hud.clearCards(s.hud) -- a new match: the old hand is gone
+			table.clear(s.copies)
 			Hud.setWins(s.hud, 0)
 		end
 		s.lastRound = payload.round
@@ -88,7 +91,9 @@ function HudController.onCardPicked(payload: Types.CardPickedPayload)
 	if not HudModel.ownPick(payload, Players.LocalPlayer.UserId) then
 		return -- other players' picks show over their heads (#16), not in this HUD
 	end
-	local info = HudModel.cardStandIn(payload.cardId)
+	local copy = (s.copies[payload.cardId] or 0) + 1
+	s.copies[payload.cardId] = copy
+	local info = HudModel.cardInfo(payload.cardId, Cards.get(payload.cardId), copy)
 	Hud.addCard(s.hud, info)
 	Hud.popCard(s.hud, info)
 end
@@ -189,6 +194,7 @@ function HudController.start()
 		stormShown = -1,
 		clockShown = nil,
 		lastRound = nil,
+		copies = {},
 		rootPart = nil,
 		connections = {},
 	}

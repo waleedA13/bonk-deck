@@ -6,6 +6,8 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local Config = require(ReplicatedStorage.Shared.Config)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local Cards = require(ReplicatedStorage.Shared.Cards)
+local CardText = require(ReplicatedStorage.Shared.Cards.CardText)
 local HudModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.HudModel)
 
 local describe = JestGlobals.describe
@@ -174,6 +176,40 @@ describe("HudModel.cardStandIn", function()
 	it("never shows an empty or huge name", function()
 		expect(HudModel.cardStandIn("").name).toBe("?")
 		expect(#HudModel.cardStandIn(string.rep("x", 200)).name <= HudModel.CARD_NAME_MAX).toBe(true)
+	end)
+end)
+
+describe("HudModel.cardInfo", function()
+	it("names a known card from the card config, with its tier and its effect line", function()
+		local zoomies = assert(Cards.get("Zoomies"))
+		local info = HudModel.cardInfo("Zoomies", zoomies, 1)
+		expect(info.name).toBe("Zoomies")
+		expect(info.tier).toBe("Common")
+		expect(info.effect).toBe(CardText.effectLine(zoomies, 1))
+	end)
+
+	it("shows the line for the copy just picked (half value from the 3rd)", function()
+		local zoomies = assert(Cards.get("Zoomies"))
+		expect(HudModel.cardInfo("Zoomies", zoomies, 3).effect).toBe(CardText.effectLine(zoomies, 3))
+	end)
+
+	it("maps every card rarity onto a style-sheet tier", function()
+		local expected =
+			{ Mid = "Common", Based = "Rare", Goated = "Epic", AuraFarmer = "Legendary", Brainrot = "Mythic" }
+		local zoomies = assert(Cards.get("Zoomies"))
+		for rarity, tier in expected do
+			local card = table.clone(zoomies) :: any
+			card.rarity = rarity
+			expect(HudModel.cardInfo("Zoomies", card, 1).tier).toBe(tier)
+			expect(UiStyle.Rarity[tier]).toBeDefined()
+		end
+	end)
+
+	it("falls back to the stand-in for an id the config does not know", function()
+		local info = HudModel.cardInfo("NotACard", nil, 1)
+		expect(info.name).toBe("NotACard")
+		expect(info.tier).toBe("Common")
+		expect(info.effect).toBeNil()
 	end)
 end)
 

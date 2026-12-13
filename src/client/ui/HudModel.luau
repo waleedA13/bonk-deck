@@ -6,6 +6,8 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local CardText = require(ReplicatedStorage.Shared.Cards.CardText)
+local CardTypes = require(ReplicatedStorage.Shared.Cards.CardTypes)
 local Config = require(ReplicatedStorage.Shared.Config)
 
 local HudModel = {}
@@ -77,10 +79,37 @@ end
 
 HudModel.CARD_NAME_MAX = 24
 
--- A picked card shown by its id at the lowest tier, until the card config (#5) can name it and give its tier.
+-- A picked card the card config does not know, shown by its id at the lowest tier (never an empty or huge name).
 function HudModel.cardStandIn(cardId: string): { name: string, tier: string, effect: string? }
 	local name = if cardId == "" then "?" else string.sub(cardId, 1, HudModel.CARD_NAME_MAX)
 	return { name = name, tier = "Common" }
+end
+
+-- The card config's rarity (#5) as the style sheet's tier.
+local TIER_OF_RARITY: { [CardTypes.Rarity]: string } = table.freeze({
+	Mid = "Common",
+	Based = "Rare",
+	Goated = "Epic",
+	AuraFarmer = "Legendary",
+	Brainrot = "Mythic",
+})
+
+-- What the fan and the pop show for a picked card: its name, tier and the effect line of the copy just picked
+-- (`copy` = how many of this card the player now holds, so the 3rd copy shows its half value). `card` is
+-- Cards.get(cardId); nil falls back to the stand-in.
+function HudModel.cardInfo(
+	cardId: string,
+	card: CardTypes.Card?,
+	copy: number
+): { name: string, tier: string, effect: string? }
+	if card == nil then
+		return HudModel.cardStandIn(cardId)
+	end
+	return {
+		name = string.sub(card.name, 1, HudModel.CARD_NAME_MAX),
+		tier = TIER_OF_RARITY[card.rarity] or "Common",
+		effect = CardText.effectLine(card, copy),
+	}
 end
 
 -- Whether a CardPicked payload is the local player's own pick (only those join this HUD's fan; other players'

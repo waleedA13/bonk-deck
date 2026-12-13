@@ -72,7 +72,8 @@ local function run()
 
 		-- Draft: two picks join the fan and pop; a Brainrot one shows the rainbow.
 		HudController.onRoundState({ phase = "Draft", round = round, endsAt = Workspace:GetServerTimeNow() + 6 })
-		HudController.onCardPicked({ playerId = me, cardId = `PreviewCard{round}` })
+		-- Real cards from the config (#5), so the pop shows a real effect line; the 3rd Zoomies shows half value.
+		HudController.onCardPicked({ playerId = me, cardId = if round % 2 == 1 then "Zoomies" else "ExtraCrispy" })
 		task.wait(2)
 		HudController.popCard({ name = "Brainrot Preview", tier = "Mythic" })
 		task.wait(3)
