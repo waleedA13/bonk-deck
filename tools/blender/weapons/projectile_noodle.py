@@ -15,14 +15,14 @@ def build():
     b.warp = lambda co: Vector((co.x, co.y, co.z + SAG * (1 - (co.y / HALF) ** 2) - SAG / 2))
 
     def col(i, k, mid):
-        if i in (0, 8):
+        if i in (0, 11):
             return "ink"
-        if i in (1, 7):
+        if i in (1, 10):
             return "berry_dark"
         return "berry"
 
     h = HALF
-    mid = [(h * t, R) for t in (-1.0, -1 / 3, 1 / 3, 1.0)]   # extra rings so the bend shows
+    mid = [(h * (k - 3) / 3, R) for k in range(7)]   # seven rings, so the bend is a curve and not a kink
     b.lathe([(-h + 0.30, 0.0), (-h + 0.30, 0.18), (-h, 0.19)] + mid + [(h, 0.19), (h - 0.30, 0.18), (h - 0.30, 0.0)],
             8, col)
     ob = b.to_object(NAME)

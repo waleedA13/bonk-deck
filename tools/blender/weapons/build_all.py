@@ -3,10 +3,12 @@
     /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup \
         --python tools/blender/weapons/build_all.py -- [--renders <dir>] [--no-export] [--only <Name>]
 
+Exits 1 when a mesh fails a check, is over budget, or the script raises. --only builds one asset and never
+exports, so the GLBs and report.json always come from one full run.
+
 Idempotent: every asset starts from an empty scene and overwrites its outputs.
 Outputs:
     tools/blender/weapons/export/<Name>.glb          one mesh, flat colours as vertex colours
-    tools/blender/weapons/export/<Name>_parts.glb    same geometry, one mesh per colour (fallback)
     tools/blender/weapons/export/report.json         triangles, sizes, grip and muzzle points, checks
     <renders dir>/<Name>_*.png                       QA renders (default: a temp folder, never the repo)
 """
@@ -16,25 +18,32 @@ import math
 import os
 import sys
 import tempfile
+import traceback
 
 import bpy
 from mathutils import Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+sys.dont_write_bytecode = True   # no __pycache__ next to the scripts
 import weapon_lib as wl  # noqa: E402
 
 ARGV = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 
 
 def arg(key, default=None):
-    return ARGV[ARGV.index(key) + 1] if key in ARGV else default
+    if key not in ARGV:
+        return default
+    i = ARGV.index(key) + 1
+    if i >= len(ARGV):
+        sys.exit(f"{key} needs a value")
+    return ARGV[i]
 
 
 RENDERS = os.path.abspath(arg("--renders", os.path.join(tempfile.gettempdir(), "bonk_deck_weapon_renders")))
 EXPORT = os.path.join(HERE, "export")
 ONLY = arg("--only")
-DO_EXPORT = "--no-export" not in ARGV
+DO_EXPORT = "--no-export" not in ARGV and not ONLY
 ASSETS = ["chicken_blaster", "noodle_sniper", "projectile_chicken", "projectile_noodle"]
 HAND = Vector((-1.5, -1.75, 3.5))   # right hand centre of the stand-in character (it faces -Y, its right is -X)
 
@@ -113,16 +122,15 @@ def main():
         rep["clean"] = (rep["non_manifold_edges"] == 0 and rep["loose_verts"] == 0 and rep["loose_edges"] == 0
                         and rep["degenerate_faces"] == 0 and rep["inward_shells"] == 0
                         and rep["inconsistent_normal_edges"] == 0 and rep["transforms_applied"])
-        if DO_EXPORT:
+        if DO_EXPORT and rep["clean"] and rep["within_budget"]:   # a failing mesh never overwrites a good export
             p = wl.export_glb([ob], os.path.join(EXPORT, f"{mod.NAME}.glb"), srgb_vertex_colours=True)
-            parts = wl.split_by_colour(ob)
-            p2 = wl.export_glb(parts, os.path.join(EXPORT, f"{mod.NAME}_parts.glb"))
-            rep["export"] = {os.path.basename(p): os.path.getsize(p), os.path.basename(p2): os.path.getsize(p2)}
-            rep["parts_mesh_count"] = len(parts)
+            rep["export"] = {os.path.basename(p): os.path.getsize(p)}
         rep["mesh_count"] = 1
         report["assets"][mod.NAME] = rep
         print("ASSET", json.dumps(rep))
-    if DO_EXPORT and not ONLY:
+    if not report["assets"]:
+        sys.exit(f"--only {ONLY}: no such asset")
+    if DO_EXPORT:
         with open(os.path.join(EXPORT, "report.json"), "w") as f:
             json.dump(report, f, indent=2)
             f.write("\n")
@@ -132,4 +140,8 @@ def main():
         sys.exit(1)
 
 
-main()
+try:
+    main()
+except Exception:   # Blender exits 0 after an uncaught error in a --python script
+    traceback.print_exc()
+    sys.exit(1)

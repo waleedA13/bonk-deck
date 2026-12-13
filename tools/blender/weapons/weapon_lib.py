@@ -31,8 +31,9 @@ PALETTE = {
     "white": "#FFFFFF",
     "berry": "#FF7EB6",       # Noodle Sniper foam
     "berry_dark": "#C94C86",  # darker underside of the foam
-    "sky": "#5BC0F8",         # Noodle Sniper plastic body and scope lens
-    "sky_dark": "#2E86C9",    # darker underside, clamp and scope mounts
+    "sky": "#5BC0F8",         # scope lens only: it is the map's table colour, so never a body colour
+    "sky_dark": "#2E86C9",    # Noodle Sniper plastic body, two tones under the tables
+    "sky_deep": "#1F5F96",    # darker underside, clamp and scope mounts
 }
 
 
@@ -215,6 +216,7 @@ class Builder:
         attr.layer_name = "Col"
         nt.links.new(attr.outputs["Color"], bsdf.inputs["Base Color"])
         bsdf.inputs["Roughness"].default_value = 0.8
+        mat.use_backface_culling = True   # closed shells: export single-sided, so Studio does not draw back faces
         me.materials.append(mat)
         ob["palette_keys"] = ",".join(self.keys)
         return ob
@@ -299,7 +301,7 @@ def mesh_report(ob):
 
 def to_roblox(v):
     """Blender point or offset -> Roblox axes (X right, Y up, -Z forward)."""
-    return [round(-v[0], 3), round(v[2], 3), round(v[1], 3)]
+    return [round(-v[0], 3) + 0.0, round(v[2], 3) + 0.0, round(v[1], 3) + 0.0]   # + 0.0 turns -0.0 into 0.0
 
 
 # ---------------------------------------------------------------- export
@@ -320,12 +322,13 @@ def _vertex_colours_to_srgb(obs):
     glTF says COLOR_0 is linear, and Blender renders it that way. Studio's importer shows the stored
     numbers as they are (checked in BONK DECK Test, 2026-12-13: linear values came in dark and
     oversaturated), so the file for Roblox has to carry sRGB values. Call this only right before
-    the export: the scene is thrown away afterwards.
+    the export. A mesh is converted once: a second call leaves it alone.
     """
     for ob in obs:
         col = ob.data.color_attributes.get("Col")
-        if col is None:
+        if col is None or ob.get("col_is_srgb"):
             continue
+        ob["col_is_srgb"] = True
         for d in col.data:
             r, g, b, a = d.color
             d.color = (linear_to_srgb(r), linear_to_srgb(g), linear_to_srgb(b), a)
@@ -342,35 +345,6 @@ def export_glb(obs, path, srgb_vertex_colours=False):
                               export_all_vertex_colors=False, export_active_vertex_color_when_no_material=True,
                               export_draco_mesh_compression_enable=False, export_animations=False)
     return path
-
-
-def split_by_colour(ob):
-    """One object per palette key, each with one plain material in that colour. Returns the new objects."""
-    keys = ob["palette_keys"].split(",")
-    out = []
-    for i, k in enumerate(keys):
-        bm = bmesh.new()
-        bm.from_mesh(ob.data)
-        key = bm.faces.layers.int.get("pal")
-        bmesh.ops.delete(bm, geom=[f for f in bm.faces if f[key] != i], context="FACES")
-        if not bm.faces:
-            bm.free()
-            continue
-        me = bpy.data.meshes.new(f"{ob.name}_{k}")
-        bm.to_mesh(me)
-        bm.free()
-        while me.color_attributes:
-            me.color_attributes.remove(me.color_attributes[0])
-        mat = bpy.data.materials.new(f"{ob.name}_{k}")
-        mat.use_nodes = True
-        bsdf = next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
-        bsdf.inputs["Base Color"].default_value = hex_linear(PALETTE[k])
-        bsdf.inputs["Roughness"].default_value = 0.8
-        me.materials.append(mat)
-        o = bpy.data.objects.new(f"{ob.name}_{k}", me)
-        bpy.context.scene.collection.objects.link(o)
-        out.append(o)
-    return out
 
 
 # ---------------------------------------------------------------- QA renders
@@ -492,6 +466,12 @@ def add_grip(b, with_guard=True):
         b.prism(guard, 0.12, 0.04, "ink")
         trigger = [(-0.38, 0.46), (-0.66, 0.46), (-0.66, 0.16), (-0.56, 0.06), (-0.44, 0.12)]
         b.prism(trigger, 0.10, 0.025, "hud")
+
+
+def scale_mesh(ob, s):
+    """Uniform scale about the origin (the grip point), baked into the mesh so transforms stay applied."""
+    ob.data.transform(Matrix.Scale(s, 4))
+    ob.data.update()
 
 
 def underside(top, bottom, limit=-0.45):
