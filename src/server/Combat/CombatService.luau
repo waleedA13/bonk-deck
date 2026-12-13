@@ -72,7 +72,7 @@ worldParams.IgnoreWater = true
 
 -- Characters are checked by the rewound hitbox maths, never by the world cast.
 local function refreshFilter()
-	local exclude = {}
+	local exclude: { Instance } = {}
 	for _, combatant in combatants do
 		table.insert(exclude, combatant.model)
 	end
@@ -129,13 +129,14 @@ end
 
 -- The magazine for the weapon the player holds now (a new full one if the weapon changed).
 local function magazineFor(state: PlayerState, weaponId: string, magSize: number): Magazine.Magazine
-	local mag = state.magazine
-	if not mag or state.magazineWeapon ~= weaponId then
-		mag = Magazine.new(magSize)
-		state.magazine = mag
-		state.magazineWeapon = weaponId
+	local current = state.magazine
+	if current and state.magazineWeapon == weaponId then
+		return current
 	end
-	return mag
+	local fresh = Magazine.new(magSize)
+	state.magazine = fresh
+	state.magazineWeapon = weaponId
+	return fresh
 end
 
 -- Handles one Fire request. Returns true when the shot was accepted, or false and the reason it was dropped.
@@ -153,7 +154,7 @@ function CombatService.request(player: Shooter, payload: unknown, now: number?):
 	end
 	local fire, bad = ShotRules.parseFire(payload)
 	if not fire then
-		return reject(bad or "BadPayload")
+		return reject((bad or "BadPayload") :: ShotRules.Reject)
 	end
 
 	local id = player.UserId

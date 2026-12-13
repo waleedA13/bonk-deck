@@ -235,7 +235,7 @@ describe("CombatService.step", function()
 		local shooter = combatant("Shooter", Vector3.zero, t)
 		local _, target = combatant("Target", Vector3.new(0, 0, -30), t)
 
-		expect(CombatService.request(shooter, fire(1, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), t), t)).toBe(true)
+		expect((CombatService.request(shooter, fire(1, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), t), t))).toBe(true)
 		local results = CombatService.step(t + 1)
 
 		expect(#results).toBe(1)

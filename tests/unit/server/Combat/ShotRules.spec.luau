@@ -22,7 +22,8 @@ local function payload(overrides: { [string]: any }?): { [string]: any }
 		direction = Vector3.new(0, 0, -1),
 		firedAt = 100,
 	}
-	for key, value in overrides or {} do
+	local extra: { [string]: any } = overrides or {}
+	for key, value in extra do
 		p[key] = value
 	end
 	return p
