@@ -9,7 +9,7 @@
 -- playerRemoving on leave; the match loop (#13) calls matchStarted, roundFinished and matchFinished through
 -- DataRuntime; combat (#4) calls shotAccepted for a shot the server accepted; DataService reports Brain Cells.
 -- Logging goes through injected functions (AnalyticsService in the game, which only logs in published places).
--- A logging error is warned about once and never reaches gameplay. Nothing runs per frame.
+-- A logging error is warned about once per kind (funnel, custom, economy) and never reaches gameplay. Nothing runs per frame.
 -- Spec: tests/unit/server/Data/Analytics.spec.luau
 
 local FunnelSteps = require(script.Parent.FunnelSteps)
@@ -19,7 +19,11 @@ export type Deps = {
 	logCustom: (player: Player, eventName: string, value: number) -> (),
 	logEconomy: (player: Player, amount: number, balance: number) -> (),
 	isInGame: (player: Player) -> boolean,
+	warn: ((message: string) -> ())?, -- defaults to the global warn (specs pass a recorder)
 }
+
+-- The kinds of logging, each warned about once when it fails.
+type Kind = "funnel" | "custom" | "economy"
 
 type PlayerState = {
 	isNew: boolean, -- only new players walk the onboarding funnel
@@ -35,23 +39,24 @@ export type Analytics = typeof(setmetatable(
 	{} :: {
 		_deps: Deps,
 		_states: { [Player]: PlayerState },
-		_warned: boolean,
+		_warned: { [Kind]: boolean },
 	},
 	Analytics
 ))
 
 function Analytics.new(deps: Deps): Analytics
-	return setmetatable({ _deps = deps, _states = {}, _warned = false }, Analytics)
+	return setmetatable({ _deps = deps, _states = {}, _warned = {} }, Analytics)
 end
 
-local function safely(self: Analytics, fn: () -> ())
+local function safely(self: Analytics, kind: Kind, fn: () -> ())
 	local ok, err = pcall(function(): nil
 		fn()
 		return nil
 	end)
-	if not ok and not self._warned then
-		self._warned = true
-		warn(`[Analytics] logging failed (further failures are not shown): {err}`)
+	if not ok and not self._warned[kind] then
+		self._warned[kind] = true
+		local report = self._deps.warn or warn
+		report(`[Analytics] {kind} logging failed (further {kind} failures are not shown): {err}`)
 	end
 end
 
@@ -64,7 +69,7 @@ local function reach(self: Analytics, player: Player, id: FunnelSteps.StepId)
 		if not self._deps.isInGame(player) then
 			return
 		end
-		safely(self, function()
+		safely(self, "funnel", function()
 			self._deps.logStep(player, entry.step, entry.name)
 		end)
 	end
@@ -86,7 +91,7 @@ function Analytics.playerRemoving(self: Analytics, player: Player)
 		return
 	end
 	self._states[player] = nil
-	safely(self, function()
+	safely(self, "custom", function()
 		self._deps.logCustom(player, "MatchesPerSession", state.matchesFinished)
 	end)
 end
@@ -125,12 +130,12 @@ function Analytics.matchFinished(self: Analytics, players: { Player })
 	end
 end
 
--- The player earned `amount` Brain Cells and now has `balance`.
+-- The player earned `amount` Brain Cells and now has `balance`. Nothing is logged for 0.
 function Analytics.brainCellsEarned(self: Analytics, player: Player, amount: number, balance: number)
-	if not self._deps.isInGame(player) then
+	if amount <= 0 or not self._deps.isInGame(player) then
 		return
 	end
-	safely(self, function()
+	safely(self, "economy", function()
 		self._deps.logEconomy(player, amount, balance)
 	end)
 end
