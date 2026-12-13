@@ -57,7 +57,7 @@ gh issue edit <n> --remove-label "status: blocked"
 
 ## Writing a new issue
 
-Use the **Task** issue form. Fill in every field, including **Personas** (who the work helps or could hurt, from [PERSONAS.md](PERSONAS.md)), add one Order label, one priority label, one role label, the type and area labels and the milestone. Paste one of the prompt templates below into the "Agent prompt" field and fill in the `<...>` parts.
+Use the **Task** issue form. Fill in every field, including **Personas** (who the work helps or could hurt, out of the seven players in [PERSONAS.md](PERSONAS.md)), add one Order label, one priority label, one role label, the type and area labels and the milestone. Paste one of the prompt templates below into the "Agent prompt" field and fill in the `<...>` parts.
 
 **A new screen or effect that shows game state needs two issues** (HANDOFF §2, "Contracts between roles"): a `role: programmer` issue for the server logic and the event it fires through the shared remotes module, and a `role: feel` issue for how it looks, moves and sounds on the client. Write both up front, and make the feel issue depend on the programmer one (or on event names already agreed in `src/shared/Remotes.luau` and `src/shared/Types.luau`), so neither role waits to find out it's needed.
 
@@ -79,7 +79,7 @@ Design research (feel and world & art work: art, models, animations, VFX, sound,
    - Studio or Blender (rule from ragdoll-meme-party #132): pick by the object's complexity. Simple objects made from basic shapes (blocks, platforms, walls, ramps, crates, lunch tables, map layout, filler) use Studio MCP. Complex ones (weapon models, characters, skins, faces, curved shapes, moving parts, anything needing UVs or a rig, close-up hero props) use the headless Blender skills (`roblox-map-builder`, `lihfolk-stud-voxel`, `roblox-blender-modeling` with `blender -b`). If it can be built cleanly from basic parts, use Studio. Write which tool you used for each object and why in the PR.
    - Blender MCP (world & art only, layers from ragdoll-meme-party #132) only with every layer on: (1) safe mode, `BLENDER_MCP_SAFE_MODE=1` in its server config (it blocks shell, network and direct file access, but not Blender's own save, open, import and export, and it checks only `execute_blender_code`); (2) a fresh reviewer subagent that sees only the script and the request checks what it does; (3) show the person the script and the review and run it only after their yes, with `execute_blender_code` left on "ask" in permissions, never "always allow"; (4) no Poly Haven, Sketchfab or Hyper3D integrations and no web browsing or outside files in that session; (5) telemetry off with `DISABLE_TELEMETRY=true` in its server config (the default still sends an anonymous usage record), "Allow Remote Connections" off, a pinned commit of `ahujasid/mcp-for-blender` (renamed from `blender-mcp`), Blender closed when not in use, and a separate user account on the computer (macOS or Windows) with no access to the repos, `.env` or the Open Cloud key. While Blender runs, its add-on port has no password, so any program on the machine can skip layers 1 to 3; the separate account is what limits that. Batch steps into fewer, larger scripts so each approval gets read.
    - Never download plugins, skill packs, vaults or asset packs from Discord, Google Drive or link-in-bio pages.
-5. Prove it with captures. Before merging, add before and after screenshots or a short recording of the result in Studio (phone emulator and PC) to the PR, and check it against the personas: readable with sound off (Zoey), cheap on low-end mobile (Kai), clean in clips (TTV).
+5. Prove it with captures. Before merging, add before and after screenshots or a short recording of the result in Studio (phone emulator and PC) to the PR, and check it against the Personas field: readable with sound off (Zoey), cheap on low-end mobile (Kai), clean in clips (TTV), understandable without reading English (Lucas), exact about what it does (Vee).
 6. Write what you learned back to the vault: the references, the tool used, what worked and what didn't.
 ```
 
@@ -110,7 +110,7 @@ Rules:
 
 Before merging:
 1. Run `git fetch origin` and merge `origin/main`. Then run `stylua src tests tools jest.config.luau`, `selene src tests tools`, `rojo build -o build.rbxl` and `jest-roblox`. All must pass.
-2. Check the change against the Personas field of this issue and fill in the PR's Personas section. Say in the PR which vault notes you read and which skills you used.
+2. Check the change against the Personas field of this issue and the seven players in docs/PERSONAS.md (its "Before calling work done" list), and fill in the PR's Personas section. Say in the PR which vault notes you read and which skills you used.
 3. Update HANDOFF.md in the same PR: §3, §7 if you made a decision, §5 if folders changed.
 4. Show the commit message to the person you're working for and wait for their OK before committing.
 5. Add what you learned to the vault (author: agent), commit and push. Link the note in the PR.
@@ -127,7 +127,7 @@ Done when:
 You are the agent helping the owner (waleedA13) with issue #<issue number> in waleedA13/bonk-deck.
 The owner does every step that needs their account, money, ID, a password or a one-time code. You guide, check and record.
 
-1. Read HANDOFF.md and AGENTS.md first and follow them. Keep the players in docs/PERSONAS.md in mind for any choice that affects them.
+1. Read HANDOFF.md and AGENTS.md first and follow them. Keep the seven players in docs/PERSONAS.md in mind for any choice that affects them.
 2. Read the team's Obsidian vault (waleedA13/rmp-vault, cloned next to this repo): `git pull --rebase` it, search it for this issue's topic, read every matching note and follow their [[links]] one level out. Tell the owner which notes you read and what they change.
 3. Check that the issues this depends on are closed: <#numbers, or none>. If any are open, stop and say which.
 4. Walk the owner through the steps below one at a time (in the browser if you have one). Never type passwords, codes, payment or ID details, never buy anything, and never accept terms or consent screens for them. Stop and let them do those parts.
