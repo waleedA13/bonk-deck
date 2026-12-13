@@ -7,8 +7,9 @@
 --   markWarmupSeen(player)      the warm-up (#24); get(player) returns a copy of the saved data (seenWarmup, ...)
 -- Every hook is server to server: nothing here reads a client's claim. Before `start` (or in specs that don't call
 -- `use`) the hooks do nothing and grant nothing.
--- ProfileStore lives in ServerStorage.ServerPackages, not ServerScriptService, because its package ships a test
--- Script (ProfileStoreTest.server.luau) that must never run in the game.
+-- ProfileStore lives in ServerStorage.ServerPackages, not ServerScriptService: Scripts never run in ServerStorage, so
+-- no server package can start code on its own. (ProfileStore's package also holds a test Script that writes to
+-- DataStores; its project file leaves it out of the build today, and ServerStorage keeps it harmless if that changes.)
 -- Spec: tests/unit/server/Data/DataRuntime.spec.luau
 
 local AnalyticsService = game:GetService("AnalyticsService")
