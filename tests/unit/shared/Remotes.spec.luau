@@ -9,9 +9,10 @@ local describe = JestGlobals.describe
 local it = JestGlobals.it
 local expect = JestGlobals.expect
 
--- The issue's event list, plus PickCard (client to server draft pick).
+-- The issue's event list, plus PickCard (client to server draft pick) and ShotFired (#4: other clients draw shots).
 local EXPECTED = {
 	"Fire",
+	"ShotFired",
 	"HitLanded",
 	"Knockout",
 	"RoundState",

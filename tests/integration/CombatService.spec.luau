@@ -1,0 +1,295 @@
+--!strict
+-- CombatService (#4) end to end on the server: a Fire request goes through every check, becomes a simulated shot,
+-- and a hit takes health off the target. Test runs have no real players, so shooters are stand-ins with the few
+-- things the service reads from a Player (UserId, Character, GetNetworkPing, attributes). Targets are rigs placed
+-- far from the other specs' parts. Time is passed in, so nothing waits. How the shot looks between two lagging
+-- players is checked by playtesting.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
+
+local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
+local CombatConfig = require(ServerScriptService.Server.Combat.CombatConfig)
+local CombatService = require(ServerScriptService.Server.Combat.CombatService)
+
+local describe = JestGlobals.describe
+local it = JestGlobals.it
+local expect = JestGlobals.expect
+local afterEach = JestGlobals.afterEach
+
+local BLASTER = WeaponConfig.Weapons.ChickenBlaster
+local BASE = Vector3.new(3000, 50, 0)
+
+local models: { Instance } = {}
+local players: { any } = {}
+local nextUserId = 900000
+
+-- A rig standing at BASE + offset, its root at that point.
+local function rig(name: string, offset: Vector3): Model
+	local model = Instance.new("Model")
+	model.Name = name
+	local root = Instance.new("Part")
+	root.Name = "HumanoidRootPart"
+	root.Anchored = true
+	root.CanCollide = false
+	root.Size = Vector3.new(2, 2, 1)
+	root.Position = BASE + offset
+	root.Parent = model
+	Instance.new("Humanoid").Parent = model
+	model.PrimaryPart = root
+	model.Parent = workspace
+	table.insert(models, model)
+	return model
+end
+
+-- An anchored wall across the -Z lane at BASE + offset.
+local function wall(offset: Vector3)
+	local part = Instance.new("Part")
+	part.Name = "TestWall"
+	part.Anchored = true
+	part.Size = Vector3.new(20, 20, 1)
+	part.Position = BASE + offset
+	part.Parent = workspace
+	table.insert(models, part)
+end
+
+-- Stands in for a Player.
+local function fakePlayer(character: Model?, ping: number?): any
+	nextUserId += 1
+	local attributes = {}
+	local player = {
+		UserId = nextUserId,
+		Character = character,
+		GetNetworkPing = function(_self)
+			return ping or 0
+		end,
+		SetAttribute = function(_self, key: string, value: any)
+			(attributes :: any)[key] = value
+		end,
+		GetAttribute = function(_self, key: string)
+			return (attributes :: any)[key]
+		end,
+	}
+	table.insert(players, player)
+	return player
+end
+
+-- A combatant: a rig, its stand-in player, tracked with a position history sampled at `now`.
+local function combatant(name: string, offset: Vector3, now: number, ping: number?): (any, Model)
+	local model = rig(name, offset)
+	local player = fakePlayer(model, ping)
+	CombatService.track(player.UserId, model)
+	CombatService.sample(now)
+	return player, model
+end
+
+local function fire(shotId: number, from: Vector3, direction: Vector3, firedAt: number): { [string]: any }
+	return { shotId = shotId, origin = BASE + from, direction = direction, firedAt = firedAt }
+end
+
+local function humanoidOf(model: Model): Humanoid
+	local humanoid = model:FindFirstChildOfClass("Humanoid")
+	assert(humanoid, `{model.Name} has no Humanoid`)
+	return humanoid
+end
+
+local function healthOf(model: Model): number
+	return humanoidOf(model).Health
+end
+
+local clock = 50000
+
+-- A fresh time far from the last test's, so no state carries over.
+local function freshTime(): number
+	clock += 1000
+	return clock
+end
+
+afterEach(function()
+	for _, player in players do
+		CombatService.forget(player)
+	end
+	table.clear(players)
+	for _, model in models do
+		model:Destroy()
+	end
+	table.clear(models)
+end)
+
+describe("CombatService.request", function()
+	it("accepts an honest shot and starts simulating it", function()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+
+		local accepted, reason = CombatService.request(shooter, fire(1, Vector3.new(0, 1, -2), Vector3.new(0, 0, -1), t), t)
+
+		expect(reason).toBe(nil)
+		expect(accepted).toBe(true)
+		expect(CombatService.liveShotCount(shooter.UserId)).toBe(1)
+		expect(shooter:GetAttribute("Ammo")).toBe(BLASTER.magSize - 1)
+	end)
+
+	it("rejects a malformed payload before anything else", function()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local accepted, reason = CombatService.request(shooter, { shotId = 1 }, t)
+		expect(accepted).toBe(false)
+		expect(reason).toBe("BadPayload")
+	end)
+
+	it("rejects a shooter with no living character", function()
+		local t = freshTime()
+		local shooter, model = combatant("Shooter", Vector3.zero, t)
+		humanoidOf(model).Health = 0
+		local _, reason = CombatService.request(shooter, fire(1, Vector3.zero, Vector3.new(0, 0, -1), t), t)
+		expect(reason).toBe("NotAlive")
+	end)
+
+	it("rejects a repeated shot id", function()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		CombatService.request(shooter, fire(5, Vector3.zero, Vector3.new(0, 0, -1), t), t)
+		local _, reason = CombatService.request(shooter, fire(5, Vector3.zero, Vector3.new(0, 0, -1), t + 1), t + 1)
+		expect(reason).toBe("ShotIdNotNewer")
+	end)
+
+	it("rejects shots faster than the weapon's fire rate", function()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		CombatService.request(shooter, fire(1, Vector3.zero, Vector3.new(0, 0, -1), t), t)
+		local early = t + BLASTER.fireInterval / 4
+		local _, reason = CombatService.request(shooter, fire(2, Vector3.zero, Vector3.new(0, 0, -1), early), early)
+		expect(reason).toBe("TooFast")
+	end)
+
+	it("rejects shots while the magazine reloads, and allows them after", function()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local now = t
+		for id = 1, BLASTER.magSize do
+			now += BLASTER.fireInterval
+			CombatService.sample(now)
+			local ok = CombatService.request(shooter, fire(id, Vector3.zero, Vector3.new(0, 0, -1), now), now)
+			expect(`shot {id} ok={ok}`).toBe(`shot {id} ok=true`)
+		end
+		now += BLASTER.fireInterval
+		CombatService.sample(now)
+		local _, reason = CombatService.request(shooter, fire(100, Vector3.zero, Vector3.new(0, 0, -1), now), now)
+		expect(reason).toBe("Reloading")
+		expect(shooter:GetAttribute("Ammo")).toBe(0)
+		expect(shooter:GetAttribute("ReloadEndsAt") > now).toBe(true)
+
+		now += BLASTER.reloadSeconds
+		CombatService.sample(now)
+		CombatService.step(now)
+		expect(shooter:GetAttribute("Ammo")).toBe(BLASTER.magSize)
+		local ok = CombatService.request(shooter, fire(101, Vector3.zero, Vector3.new(0, 0, -1), now), now)
+		expect(ok).toBe(true)
+	end)
+
+	it("rejects an origin far from where the server had the shooter", function()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local far = Vector3.new(0, 0, -(CombatConfig.MaxOriginOffset + 5))
+		local _, reason = CombatService.request(shooter, fire(1, far, Vector3.new(0, 0, -1), t), t)
+		expect(reason).toBe("OriginFar")
+	end)
+
+	it("rejects a muzzle pushed through a wall", function()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		wall(Vector3.new(0, 0, -2))
+		local _, reason = CombatService.request(shooter, fire(1, Vector3.new(0, 1, -4), Vector3.new(0, 0, -1), t), t)
+		expect(reason).toBe("OriginBlocked")
+	end)
+
+	it("drops a flood of requests past the per-second limit", function()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local limited = 0
+		for id = 1, CombatConfig.MaxRequestsPerSecond + 5 do
+			local _, reason = CombatService.request(shooter, fire(id, Vector3.zero, Vector3.new(0, 0, -1), t), t)
+			if reason == "RateLimited" then
+				limited += 1
+			end
+		end
+		expect(limited).toBe(5)
+	end)
+
+	it("counts every reject reason in the player's stats", function()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		CombatService.request(shooter, "nonsense", t)
+		CombatService.request(shooter, fire(1, Vector3.new(0, 0, -50), Vector3.new(0, 0, -1), t), t)
+		local summary = CombatService.statsFor(shooter.UserId)
+		assert(summary, "expected stats")
+		expect(summary.rejects.BadPayload).toBe(1)
+		expect(summary.rejects.OriginFar).toBe(1)
+	end)
+end)
+
+describe("CombatService.step", function()
+	it("lands a hit on a target in the lane: damage, a hit stat, and the shot is done", function()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local _, target = combatant("Target", Vector3.new(0, 0, -30), t)
+
+		expect(CombatService.request(shooter, fire(1, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), t), t)).toBe(true)
+		local results = CombatService.step(t + 1)
+
+		expect(#results).toBe(1)
+		expect(results[1].kind).toBe("Target")
+		expect(healthOf(target)).toBe(100 - BLASTER.damage)
+		expect(CombatService.liveShotCount(shooter.UserId)).toBe(0)
+		local summary = CombatService.statsFor(shooter.UserId)
+		assert(summary, "expected stats")
+		expect(summary.hits).toBe(1)
+		expect(summary.hitRate).toBe(1)
+	end)
+
+	it("doesn't hurt a target behind a wall", function()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local _, target = combatant("Target", Vector3.new(0, 0, -30), t)
+		wall(Vector3.new(0, 0, -15))
+
+		CombatService.request(shooter, fire(1, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), t), t)
+		local results = CombatService.step(t + 1)
+
+		expect(results[1].kind).toBe("Wall")
+		expect(healthOf(target)).toBe(100)
+	end)
+
+	it("doesn't hurt a target out of range", function()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local _, target = combatant("Target", Vector3.new(0, 0, -(BLASTER.maxRange + 20)), t)
+
+		CombatService.request(shooter, fire(1, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), t), t)
+		CombatService.step(t + 5)
+
+		expect(healthOf(target)).toBe(100)
+		expect(CombatService.liveShotCount(shooter.UserId)).toBe(0)
+	end)
+
+	it("knocks a target out once, and ignores it after that", function()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local _, target = combatant("Target", Vector3.new(0, 0, -30), t)
+		humanoidOf(target).Health = BLASTER.damage
+
+		CombatService.request(shooter, fire(1, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), t), t)
+		local first = CombatService.step(t + 1)
+		expect(first[1].knockout).toBe(true)
+		expect(healthOf(target)).toBe(0)
+
+		local later = t + 1 + BLASTER.fireInterval
+		CombatService.sample(later)
+		CombatService.request(shooter, fire(2, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), later), later)
+		local second = CombatService.step(later + 2)
+		-- The knocked-out target is no longer a target, so the shot flies on until its range runs out.
+		expect(second[1].kind).toBe("Expired")
+	end)
+end)
+
+return nil
