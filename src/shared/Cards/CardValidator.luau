@@ -4,6 +4,7 @@
 -- Spec: tests/unit/shared/Cards/CardValidator.spec.luau
 
 local Config = require(script.Parent.Parent.Config)
+local CardText = require(script.Parent.CardText)
 local CardTypes = require(script.Parent.CardTypes)
 
 type Check = (value: any) -> string? -- a problem, or nil when the value is fine
@@ -15,6 +16,11 @@ end
 
 local function positive(value: any): string?
 	return if isFiniteNumber(value) and value > 0 then nil else "must be a number above 0"
+end
+
+-- A multiplier: above 0 and not 1 (x1 would do nothing).
+local function multiplier(value: any): string?
+	return if isFiniteNumber(value) and value > 0 and value ~= 1 then nil else "must be a number above 0 other than 1"
 end
 
 local function nonZero(value: any): string?
@@ -47,7 +53,7 @@ local STAT = oneOf(CardTypes.Stats)
 
 -- The fields of each effect kind, besides `kind`.
 local EFFECT_FIELDS: { [string]: { [string]: FieldRule } } = {
-	stat = { stat = required(STAT), add = optional(nonZero), mul = optional(positive) },
+	stat = { stat = required(STAT), add = optional(nonZero), mul = optional(multiplier) },
 	onHit = { healFraction = required(fraction) },
 	onDodge = { drop = required(oneOf(CardTypes.DodgeDrops)), spinSeconds = required(positive) },
 	jump = { airJumps = required(wholeNumber) },
@@ -56,7 +62,7 @@ local EFFECT_FIELDS: { [string]: { [string]: FieldRule } } = {
 	curse = {
 		stat = optional(STAT),
 		add = optional(nonZero),
-		mul = optional(positive),
+		mul = optional(multiplier),
 		mark = optional(oneOf(CardTypes.CurseMarks)),
 		seconds = optional(positive),
 		uses = optional(wholeNumber),
@@ -91,8 +97,9 @@ local CROSS_CHECKS: { [string]: (effect: any) -> { { string } } } = {
 		if not exactlyOne(effect, "seconds", "uses") then
 			table.insert(problems, { "", "needs exactly one of seconds and uses" })
 		end
-		if effect.uses ~= nil and effect.stat == nil then
-			table.insert(problems, { ".uses", "needs a stat to count uses of" })
+		if effect.uses ~= nil and not table.find(CardTypes.CountedStats, effect.stat) then
+			local counted = table.concat(CardTypes.CountedStats, ", ")
+			table.insert(problems, { ".uses", `needs stat {counted}: combat only counts uses of that` })
 		end
 		if type(effect.seconds) == "number" and effect.seconds > Config.Round.RoundSeconds then
 			table.insert(problems, { ".seconds", `must be at most {Config.Round.RoundSeconds} (one round)` })
@@ -101,10 +108,13 @@ local CROSS_CHECKS: { [string]: (effect: any) -> { { string } } } = {
 	end,
 }
 
-local CARD_FIELDS = { "id", "name", "rarity", "type", "target", "text", "effects" }
+local CARD_FIELDS = { "id", "name", "rarity", "type", "target", "flavour", "effects" }
 
 local function isNonEmptyString(value: any, maxLength: number): boolean
-	return type(value) == "string" and #value > 0 and (utf8.len(value) or #value) <= maxLength
+	return type(value) == "string"
+		and #value > 0
+		and (utf8.len(value) or #value) <= maxLength
+		and not string.find(value, "[\r\n]")
 end
 
 local function isArray(value: any): boolean
@@ -171,7 +181,7 @@ function CardValidator.validate(card: unknown): { string }
 		table.insert(problems, `{label}: id must be a PascalCase word like ExtraCrispy`)
 	end
 	if not isNonEmptyString(c.name, CardTypes.NameMaxLength) then
-		table.insert(problems, `{label}: name must be text of 1 to {CardTypes.NameMaxLength} characters`)
+		table.insert(problems, `{label}: name must be one line of 1 to {CardTypes.NameMaxLength} characters`)
 	end
 	if not table.find(CardTypes.Rarities, c.rarity) then
 		table.insert(problems, `{label}: rarity must be one of {table.concat(CardTypes.Rarities, ", ")}`)
@@ -182,8 +192,8 @@ function CardValidator.validate(card: unknown): { string }
 	elseif c.target ~= expectedTarget then
 		table.insert(problems, `{label}: target must be {expectedTarget} on a {c.type} card`)
 	end
-	if not isNonEmptyString(c.text, CardTypes.TextMaxLength) then
-		table.insert(problems, `{label}: text must be one line of 1 to {CardTypes.TextMaxLength} characters`)
+	if c.flavour ~= nil and not isNonEmptyString(c.flavour, CardTypes.TextMaxLength) then
+		table.insert(problems, `{label}: flavour must be one line of 1 to {CardTypes.TextMaxLength} characters`)
 	end
 	if not isArray(c.effects) or #c.effects == 0 then
 		table.insert(problems, `{label}: effects must be a list with at least one effect`)
@@ -195,6 +205,13 @@ function CardValidator.validate(card: unknown): { string }
 	for field in c do
 		if not table.find(CARD_FIELDS, field) then
 			table.insert(problems, `{label}: unknown field {field}`)
+		end
+	end
+	-- Only a card that passed everything above can be put into words.
+	if #problems == 0 then
+		local line = CardText.effectLine(c)
+		if (utf8.len(line) or #line) > CardTypes.TextMaxLength then
+			table.insert(problems, `{label}: effect line is over {CardTypes.TextMaxLength} characters: "{line}"`)
 		end
 	end
 	return problems

@@ -1,5 +1,5 @@
 --!strict
--- Example card: a plain stat Upgrade (plan card 3). Copy this file to add a card; see ../README.md.
+-- Example card: a plain stat Upgrade with a flavour line (plan card 3). Copy this file to add a card; see ../README.md.
 local CardTypes = require(script.Parent.Parent.CardTypes)
 
 local card: CardTypes.Card = {
@@ -8,7 +8,7 @@ local card: CardTypes.Card = {
 	rarity = "Mid",
 	type = "Upgrade",
 	target = "Self",
-	text = "+15% damage",
+	flavour = "Fresh out of the fryer.", -- optional: one hand-written line; the effect line is generated
 	effects = {
 		{ kind = "stat", stat = "Damage", mul = 1.15 },
 	},

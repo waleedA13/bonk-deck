@@ -42,7 +42,8 @@ export type ShieldEffect = { kind: "shield", amount: number }
 -- +`bonus` damage (0.05 = 5%) for every `everySeconds` without taking damage, up to `maxBonus`; lost when hit.
 export type StreakEffect = { kind: "streak", everySeconds: number, bonus: number, maxBonus: number }
 -- On the Leader: a stat change (`stat` with `add` or `mul`) and/or a `mark`, for `seconds` or for the next
--- `uses` times the stat is used (a reload, for ReloadTime). Exactly one of `seconds` and `uses`.
+-- `uses` reloads (`uses` needs stat ReloadTime, the one stat combat counts uses of). Exactly one of `seconds` and
+-- `uses`. The same curse again refreshes it rather than stacking.
 export type CurseEffect = {
 	kind: "curse",
 	stat: StatName?,
@@ -61,7 +62,9 @@ export type Card = {
 	rarity: Rarity,
 	type: CardType,
 	target: Target,
-	text: string, -- the one line a player reads, at most TextMaxLength characters
+	-- Optional hand-written flavour line, one line of at most TextMaxLength characters. The effect line players read
+	-- ("+20% move speed") is generated from `effects` by CardText, so it always matches the numbers.
+	flavour: string?,
 	effects: { Effect },
 }
 
@@ -81,6 +84,7 @@ return table.freeze({
 	}),
 	DodgeDrops = table.freeze({ "BananaPeel" }),
 	CurseMarks = table.freeze({ "SauceTrail" }),
+	CountedStats = table.freeze({ "ReloadTime" }), -- stats a `uses` curse can count
 	NameMaxLength = 28,
-	TextMaxLength = 80,
+	TextMaxLength = 80, -- flavour line and generated effect line
 })

@@ -8,7 +8,6 @@ local card: CardTypes.Card = {
 	rarity = "Mid",
 	type = "Upgrade",
 	target = "Self",
-	text = "+20% move speed",
 	effects = {
 		{ kind = "stat", stat = "MoveSpeed", mul = 1.2 },
 	},
