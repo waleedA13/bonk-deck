@@ -69,28 +69,39 @@ This is the shared source of truth for **everyone and everything working on this
 - [x] Test and Live experiences (#1, 2026-12-12): both private, owned by Risotto Games, ids in §2. hatimthegoat-ui (Roblox `hatim7676`) and shakoifish-dotcom (`Lazerthenazzer`) are in the group's **Developer** role, which has Edit on Test only. Live is R15 Only (Avatar Settings), genre Shooter / Deathmatch Shooter (locked until 11 Jan 2027), and has a placeholder description that #27 replaces. Live's content questionnaire is sent: Roblox rating **Mild**, descriptor Violence (Repeated/Mild), so Kids & Select stay open; IARC ratings pending (preview: ESRB E10+, PEGI 7, USK 6+).
 - [x] Art style sheet (#3, agreed by shakoifish-dotcom 2026-12-13 on PR #31): vault `Design/Bonk Deck Art Direction.md`, section "Chosen". A mix: option C's comic look for characters, weapons and props (flat colours, outline shells on characters only) with option A's card and HUD layout and palette. #6, #7, #8, #9, #17 and #20 follow it.
 - [x] Agent self-review (#33, 2026-12-13): each person reviews their own PRs with agents and merges them; no teammate approval. Rule in §1 rule 2 and AGENTS.md "Reviewing your own PR"; every open issue's Agent prompt follows it.
+- [x] Toolchain, CI and remotes stubs (#2, 2026-12-13): Rojo, Rokit, Wally, Jest (jest-roblox), StyLua, Selene, luau-lsp, Gitleaks and the backdoor scan copied from ragdoll-meme-party; CI (`static`, `security`, `test`), the Task issue form with the BONK DECK role labels and the PR template. `src/` skeleton from §5 with `Remotes.luau` (Fire, HitLanded, Knockout, RoundState, StormUpdate, LeaderChanged, DraftOffers, PickCard, CardPicked), stub payload types in `Types.luau` and the plan's round and draft numbers in `Config.luau`, all with specs. Feel can mock the events now; #4, #13 and #16 firm up the payloads.
+- [x] Docs copied from ragdoll-meme-party and adapted (#2, 2026-12-13): `docs/ONBOARDING.md`, `docs/ISSUES.md`, `docs/CI.md` and `docs/PERSONAS.md` (the same five players, rewritten for the card shooter). Links to setup files that only exist in ragdoll-meme-party (`docs/AGENT-SETUP.md`, `tools/agent/check-onboarding.sh`, `/onboard`) point at that repo.
+- [x] Cafeteria Clash graybox built (#6, 2026-12-12; a real 2-client session is still open, see Known issues): in `BONK DECK Test` (place version 9) at `Workspace.CafeteriaClash`, 144 x 112 studs, kitchen behind a full-height serving counter, open middle framed by 4 pillars with one salad bar as full-height cover beside the main storm point, lunch tables (low cover) and full-height cover on both halves. Tags in §6. Checked in Studio: no spawn sees another, no straight sightline over 100 studs (the corner-to-corner diagonals across the middle are 131 to 141, in mirrored pairs), no gap under 4 studs between cover, 1-player walk clean, Galaxy A06 and iPhone 17 Pro captures read clearly. Notes and captures: vault `Design/Bonk Deck Cafeteria Clash Graybox.md`. Unblocks #13 (storm, kill floor), #22 (bot nodes) and #20 (final art).
+- [x] Announcer lines, music and ambience (#11, 2026-12-12): 14 original lines (vault `Design/Bonk Deck Audio.md`) spoken by the engine's `AudioTextToSpeech` (VoiceId 11, Host voice), so no voice assets are uploaded. Music loop Blu Can Swing 60 (APM Music, `1839940665`) and cafeteria ambience Spago Bar Area 1 (Pro Sound Effects, `9112875348`), both Roblox-licensed Creator Store audio. Ids, lines and `source` lines are in `src/shared/Audio/AudioConfig.luau`, which #23 hooks up.
 
 ### Up next (launch week, see the plan's day table and the milestone)
-- [ ] **Sun 13 Dec, programmer (if possible):** land #2 (toolchain plus stubbed `Remotes.luau` and `Types.luau` event names) so nobody is idle Monday morning.
-- [ ] **Day 1, programmer:** copy the ragdoll-meme-party toolchain (Rojo, Rokit, Wally, Jest, StyLua, Selene, CI), Server Authority decision by lunch, shared remotes module, Chicken Blaster with server-validated hits, card data format and modifier stack.
+- [ ] **Day 1, programmer:** Server Authority decision by lunch, Chicken Blaster with server-validated hits and the server handlers for `Fire` (#4), card data format and modifier stack (#5).
 - [ ] **Day 1, feel:** HUD shell, style sheet, placeholder fire and hit VFX.
-- [ ] **Day 1, world / art:** graybox Cafeteria with 6 spawns and cover, art style board, Chicken Blaster model.
+- [ ] **Day 1, world / art:** Chicken Blaster model (#8).
 - [ ] **Before Mon 14 Dec, programmer:** hatim7676 opens `BONK DECK Test` in Studio once and confirms on #1 (Lazerthenazzer confirmed 2026-12-12). Accept the GitHub repo invite too.
 - [ ] **Before Sun 20 Dec, owner (#29):** decide how hatim and shakoi see Live's analytics and error reports for launch-day monitoring and hotfixes: a Live view role for Developer, or the owner relays them. Write the answer in §2.
 - [ ] **Before day 4, owner (#28):** pick the role or setting outside playtesters use on Test (the Developer role is edit access, not play-only) and note it in §2.
 - [ ] **Owner (#29):** add a line on the 16+ trial to #29. If Live still has a 16+ audience on Sunday, the ad test and the D1 gate won't reach younger players. Check against current Creator Hub docs first.
-- [ ] Copy ragdoll-meme-party's `docs/ONBOARDING.md`, `docs/ISSUES.md` and `docs/PERSONAS.md` here and adapt them (personas from the research note's audience).
 
 ### Known issues
+- Cafeteria Clash (#6): a two-character test (second character spawned on the server) passed every cover and spawn case, but a real 2-client session (networking, shooting) is still to do, best once #4's Chicken Blaster is in. The engine picks spawn pads at random, so two players can share a pad until #13 assigns them. Watch the 131 to 141-stud corner diagonals and the kitchen (2 doors behind a tall counter, a possible camping spot) in the first 6-player playtest. East and west halves mirror each other; #20 should tell them apart.
 - Live's questionnaire was answered for the launch build: no purchases, no crude humor, fantastical setting, no blood. **Re-submit it** (Creator Hub, Live, Content rating) when the week 2 shop ships, and if any burp or fart sound, red hit particles or a realistic setting gets added. New experiences start in the 16+ trial until enough engaged 16+ players play (vault `Research/Marketing/Kids and Select Evaluation.md`).
 - Live still shows the name `BONK DECK Live`; set the store title `BONK DECK [Card Shooter]` with #27 before launch.
 - Comic look not yet proven in game: the comic mock-up (first shelled Sir Yapsalot, flat Chicken Blaster, one table, one restyled card) and its PC and phone emulator captures are due Wed 16 Dec. The outline shells' cost on a real low-end phone is not measured until the day 4 phone check; if too high, characters fall back to a thin `Highlight` and shells move to week 2.
+- Audio (#11) is picked from descriptions and load checks, not from a playtest: nobody has heard voice 11 or the two loops in a match yet. In #23's playtest, listen for clear words in the ambience crowd (rating Mild), check the loop seam of both tracks (the music is a 60 s library edit and may stop and restart audibly), and change `voiceId` if the Host voice doesn't fit. The `AudioConfig` spec now runs under Jest (#2) and passes.
+- **CI doesn't run the tests yet.** The repo has no Open Cloud secret or CI variables, so the `test` job passes with a "Tests skipped" warning; only `static` and `security` really check a PR. Owner (#40): create a separate CI place and key and add `ROBLOX_OPEN_CLOUD_API_KEY`, `ROBLOX_CI_UNIVERSE_ID` and `ROBLOX_CI_PLACE_ID` (docs/CI.md, "Owner setup"). Until then, run `jest-roblox` locally (hidden Studio, signed in) before every push and paste the result in the PR.
+- `jest-roblox <spec file>` fails with "No project contains the requested file(s)" (jest-roblox 0.4.12, same as ragdoll-meme-party). Use `jest-roblox --testPathPattern "shared/Config"` to run one spec, or run the whole suite.
+- The remotes have no server handlers yet: `Fire` (#4) and `PickCard` (#16) are only declared, and Roblox queues client events until a handler connects. Each handler must rate limit and check every field before it trusts anything (rule 9).
+- Open in the `Types.luau` stubs: whether other clients learn about a shot (a server-to-clients projectile event) is #4's call, and bots need ids that can't clash with a UserId (`CombatantId`), decided by the bots issue. `Fire`'s `shotId` and `firedAt` come from the client: #4 treats them as untrusted (see the comments in `Types.luau`).
+- `RoundState`, `StormUpdate` and `LeaderChanged` are one-shot events: a player who joins or rejoins mid-match sees nothing until the next change. #13 and #16 must send the current state to each joining player (`FireClient` on join, or attributes).
+- When `CardPicked` fires is open for #16: broadcasting each pick during the 12 s draft would let players counter-pick, so it may need to wait until the draft closes.
+- Text to speech has a request limit of 1 + 6 per player each minute for the whole experience. #23 must load announcer lines on first use, not all 14 on every client at join. Generating once on the server is cheaper but unverified: check that server-made speech reaches clients first.
 
 ---
 
 ## 4. How to claim work
 
-1. Pull both repos (rule 13) and check `gh pr list`.
+1. Open Obsidian with the `rmp-vault` vault (commands at the top of CLAUDE.md) and keep it open. Pull both repos (rule 13) and check `gh pr list`.
 2. Pick an open issue with your role label and no `status: blocked`.
 3. Read the vault for the issue's topic and follow its `[[links]]` one level out.
 4. Create a branch (`<role>/<short-name>`, for example `programmer/draft-engine`) and open a **draft PR** right away to claim it, titled `[I-<n>] <type>: <summary>`.
@@ -102,18 +113,19 @@ This is the shared source of truth for **everyone and everything working on this
 
 ## 5. Code map and where new things go
 
-Planned layout (created on day 1 with the toolchain):
+Layout (created by #2 with the toolchain):
 
 | Path | What goes there | Owner |
 |---|---|---|
-| `src/server/` | Services: rounds, draft, combat validation, bots, data, shop | Programmer |
-| `src/client/` | Controllers and UI, VFX, animation modules (one file each) | Feel |
+| `src/server/` | Services: rounds, draft, combat validation, bots, data, shop. Entry point `init.server.luau` starts them | Programmer |
+| `src/client/` | Controllers and UI (`ui/`), VFX (`vfx/`), sound (`sfx/`) and animation modules, one file each. Entry point `init.client.luau` starts them | Feel |
 | `src/shared/Types.luau` | Shared types | Programmer (posts changes in Discord) |
 | `src/shared/Remotes.luau` | The one validated remotes module | Programmer (posts changes in Discord) |
 | `src/shared/Cards/` | One config entry per card (id, rarity, type, target, effects) | Programmer owns the format; world / art and feel add entries |
 | `src/shared/Weapons/` | Weapon config (damage, fire rate, projectile speed) | Programmer |
 | `src/shared/Config.luau` | Round timing, storm, draft rules, Meme Mode flags | Programmer |
-| `tests/` | Jest specs: modifier math, draft weighting, round state | Whoever owns the code |
+| `src/shared/Audio/AudioConfig.luau` | Announcer lines, music and ambience ids with their `source` lines | Feel |
+| `tests/` | Jest specs: modifier math, draft weighting, round state. A module's spec sits at the same path under `tests/unit/` (`src/shared/Config.luau` → `tests/unit/shared/Config.spec.luau`) | Whoever owns the code |
 | `third_party/` | Licensed third-party code and art with `LICENSES.md` | Owner approves |
 
 ---
@@ -124,6 +136,20 @@ Planned layout (created on day 1 with the toolchain):
 - The map is built in `BONK DECK Test` (Team Create). World / art owns the map; others ask before moving parts.
 - Gameplay hooks in the map are CollectionService tags (spawns, bot paths, storm points, interactives), not scripts inside parts.
 - Close other places while an agent drives the Studio MCP.
+
+### Map tags (Cafeteria Clash, #6)
+
+The map is `Workspace.CafeteriaClash`: `01_Shell` (floor, walls, kitchen walls), `02_Cover` (every part or model has `CoverType` = `Full`, at least 7.5 studs tall, or `Low`, at most 3.5), `03_Hooks` (the tagged parts below). Scripts find hooks by tag, never by path. Floor top is y = 0.
+
+| Tag | Count | What it is | Attributes | Read by |
+|---|---|---|---|---|
+| `Spawn` | 6 | `SpawnLocation` pads, Neutral, `Duration = 0`; LookVector faces out of the alcove | `SpawnIndex` 1..6 | #13 (round spawns; until then the engine spawns on them) |
+| `BotNode` | 45 | Invisible 1-stud parts at y = 2.5; `CanCollide`, `CanQuery` and `CanTouch` off, so they never block shots | `NodeId`, `Links` (comma list of NodeIds with a clear 2.4-stud corridor within 30 studs; symmetric, one connected graph) | #22 |
+| `StormCenter` | 3 | Invisible points on open floor; `CanCollide`, `CanQuery` and `CanTouch` off | `Primary` (true on `StormCenter_Main`, beside the salad bar in the middle) | #13 |
+| `Interactive` | 2 | Food-fight launcher stand-ins by the serving counter | `Kind = "FoodLauncher"`, `ScriptedFrom = "week 2"` | nothing at launch (week 2) |
+| `KillFloor` | 1 | 600 x 2 x 600 slab at y = -40, invisible, `CanCollide` and `CanQuery` off, `CanTouch` on. The hall is walled with a full floor, so it only catches flung or out-of-bounds players: no ring-out edge at launch | none | #13 (instant knockout) |
+
+The template `Baseplate` and stock `SpawnLocation` are parked in `ServerStorage._TemplateStarter`.
 
 ---
 
@@ -145,8 +171,11 @@ Planned layout (created on day 1 with the toolchain):
 | 2026-12-12 | 1 character skin at launch (Sir Yapsalot), 2 in week 2. Skin picker is #30. Food-fight launchers cut to week 2. |
 | 2026-12-12 | Branch protection needs GitHub Pro on a private repo, so "PR and 1 approval for code" stays a team rule, not a setting (since 2026-12-13: PR, CI green and own agent review). |
 | 2026-12-12 | Brainrot is a cosmetic layer with a Meme Mode toggle; original characters only. |
+| 2026-12-12 | Map spawns (#6) are `SpawnLocation`s tagged `Spawn` (Neutral, no ForceField), so players spawn in the map before the round loop exists; #13 may move players itself and switch them off. Full cover is at least 7.5 studs and low cover at most 3.5, marked with a `CoverType` attribute. The middle stays open apart from one salad bar (full-height guard on a low base) so the storm's last circle has cover (owner OK after the agent review). |
+| 2026-12-12 | Audio (#11): the announcer uses the engine's text to speech (VoiceId 11) with auto-translate off, instead of recorded or uploaded voice lines; music and ambience are Roblox-licensed Creator Store audio, so nothing is uploaded to the group (shakoifish-dotcom). |
 | 2026-12-13 | Each person reviews their own PRs with agents (`code-review` in a fresh agent plus the specialist reviews that fit) and merges them once CI is green. No teammate approval needed; this replaces the "one of the other two approves" rule (owner decision, #33). Design agreements an issue asks for, like a style sheet both roles sign off, still need that person. |
-| 2026-12-13 | Skins replace the player's avatar with our own R15 rig; they are not applied over it with a HumanoidDescription (#9, decided by shakoifish-dotcom). Every skin uses the 15 standard R15 part names, joints and part sizes, so all players share one hitbox and the default R15 animations play with no extra tracks (the skin adds none toward Server Authority's 8-track limit). The look, with its outline shells, is built into the model, which lives in the place's `Skins` folder: no avatar-item upload. Players don't see their own avatar or accessories in a match. #30 swaps the character on spawn. |
+| 2026-12-13 | Skins replace the player's avatar with our own classic **R6** rig; they are not applied over it with a HumanoidDescription (#9, decided by shakoifish-dotcom, who first chose R15 and changed it to R6 on 2026-12-12 for the square classic look). Every skin uses the six R6 part names (Head, Torso, Left Arm, Right Arm, Left Leg, Right Leg) at one shared hitbox, so all players have the same hitbox: Head 1.65 x 1.7 x 1.4, Torso 2.0 x 1.65 x 1.0, each arm 1.1 x 2.1 x 1.1, each leg 1.08 x 2.5 x 1.3 studs (source: `HITBOX` in `tools/art/skins/sir_yapsalot.py`). The look, with its outline shells, is built into the model, which lives in the place's `Skins` folder: no avatar-item upload. Players don't see their own avatar or accessories in a match. Open for the team: Live is set to R15 Only (#1) and #30 swaps the character on spawn, so both must expect an R6 rig and R6 animations. A skin's cape and plume may hang outside the hit parts as cosmetic overhang; waleedA13 has not agreed to that exception yet. |
+| 2026-12-13 | Remotes (#2): one `RemoteEvent` per event in `src/shared/Remotes.luau`, each carrying one table typed in `Types.luau` that names players by UserId, not by Player or character (clients may not have them streamed in). `PickCard` (client to server) was added to the issue's list so the draft screen has something to send; `CardPicked` stays server to all clients because enemy cards are visible. `DraftOffers` goes only to its own player. |
 
 ---
 

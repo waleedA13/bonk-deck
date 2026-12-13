@@ -1,0 +1,16 @@
+[package]
+name = "bonk-deck/game"
+version = "0.0.1"
+registry = "https://github.com/UpliftGames/wally-index"
+realm = "shared"
+private = true
+
+[dependencies]
+# Add shared packages here, then run `wally install`.
+# Pin exact versions (no ranges) and commit wally.lock. Review lockfile changes in every PR.
+# Example: Promise = "evaera/promise@4.0.0"
+
+[dev-dependencies]
+# Test-only packages. They install to DevPackages/ and only exist in test.project.json, never in the live game.
+Jest = "roblox/jest@3.21.0"
+JestGlobals = "roblox/jest-globals@3.21.0"
