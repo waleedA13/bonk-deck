@@ -16,6 +16,8 @@ HudModel.MAX_SCALE = 1.3 -- big monitors: stop growing so the HUD stays out of t
 HudModel.LOW_HEALTH = 0.3 -- at or below this share of max HP, HP turns the danger colour
 HudModel.FAN_MAX_TILT = 12 -- degrees, the outermost card in the owned-card fan
 HudModel.POP_SECONDS = 1 -- the card pop stays about a second (style sheet)
+-- The most cards one match can deal a player: a draft after every round but the last, at last place's picks.
+HudModel.FAN_MAX_CARDS = (Config.Match.MaxRounds - 1) * Config.Draft.LastPlacePicks
 
 -- Design text sizes. The spec checks each one still draws at UiStyle.MinText at MIN_SCALE.
 local TextSizes: { [string]: number } = {
@@ -79,6 +81,21 @@ HudModel.CARD_NAME_MAX = 24
 function HudModel.cardStandIn(cardId: string): { name: string, tier: string, effect: string? }
 	local name = if cardId == "" then "?" else string.sub(cardId, 1, HudModel.CARD_NAME_MAX)
 	return { name = name, tier = "Common" }
+end
+
+-- Whether a CardPicked payload is the local player's own pick (only those join this HUD's fan; other players'
+-- picks show over their heads, #16).
+function HudModel.ownPick(payload: any, localUserId: number): boolean
+	return typeof(payload) == "table" and payload.playerId == localUserId and typeof(payload.cardId) == "string"
+end
+
+-- Whether a RoundState starts a new match, so the hand empties: round 1 in any phase (no draft has dealt a card
+-- before round 1 ends), or the round number going down. #13 confirms which RoundState sequence opens a match.
+function HudModel.clearsHand(lastRound: number?, round: number): boolean
+	if round == 1 then
+		return true
+	end
+	return lastRound ~= nil and round < lastRound
 end
 
 -- The HP bar's fill share (0..1) and whether HP is low.

@@ -196,7 +196,6 @@ describe("HudModel hand rules", function()
 	end)
 
 	it("caps the fan at the most cards a match can deal", function()
-		local Config = require(ReplicatedStorage.Shared.Config)
 		expect(HudModel.FAN_MAX_CARDS).toBe((Config.Match.MaxRounds - 1) * Config.Draft.LastPlacePicks)
 		local slots = HudModel.fan(HudModel.FAN_MAX_CARDS)
 		for i = 2, #slots do

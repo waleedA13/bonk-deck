@@ -28,6 +28,7 @@ export type Options = {
 export type Hud = {
 	gui: ScreenGui,
 	edgeGui: ScreenGui,
+	root: Frame, -- counter-sized by 1/scale so it stays exactly the safe area (Hud.applyScale)
 	scale: UIScale,
 	pill: Frame,
 	round: TextLabel,
@@ -47,13 +48,15 @@ export type Hud = {
 	warningArrow: TextLabel,
 	options: Options,
 	popSpin: Tween?, -- the pop's Brainrot rainbow spin, cancelled with the pop
+	popTween: Tween?, -- the pop's scale tween in or out
 }
 
 local Colors = UiStyle.Colors
 local Sizes = HudModel.Sizes
 local Text = HudModel.TextSizes
 local POP_IN = TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
-local POP_OUT = TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+Hud.POP_OUT_SECONDS = 0.12
+local POP_OUT = TweenInfo.new(Hud.POP_OUT_SECONDS, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 local SPIN = TweenInfo.new(UiStyle.BrainrotSpinSeconds, Enum.EasingStyle.Linear, Enum.EasingDirection.In, -1)
 
 local function screenGui(name: string, insets: Enum.ScreenInsets, order: number, parent: Instance): ScreenGui
@@ -151,7 +154,7 @@ local function buildVitals(root: Frame): (Frame, TextLabel, Frame, TextLabel)
 	hp.TextXAlignment = Enum.TextXAlignment.Right
 	hp.Text = "100"
 
-	-- The bar: a white track outline with a white fill, danger red-orange when low. No new colour.
+	-- The bar: a white fill on an ink track with an ink outline, danger red-orange when low. No new colour.
 	local track = empty("HpTrack", vitals)
 	track.AnchorPoint = Vector2.new(0, 0.5)
 	track.Position = UDim2.new(0, 82, 0.5, 0)
@@ -185,7 +188,11 @@ end
 
 function Hud.new(parent: Instance, options: Options): Hud
 	local gui = screenGui("Hud", Enum.ScreenInsets.CoreUISafeInsets, 10, parent)
+	-- A UIScale scales the object it sits on too, from that object's anchor, so the root is counter-sized
+	-- (1 / scale) in applyScale: drawn, it stays exactly the safe area while everything inside scales.
 	local root = empty("Root", gui)
+	root.AnchorPoint = Vector2.zero
+	root.Position = UDim2.fromScale(0, 0)
 	root.Size = UDim2.fromScale(1, 1)
 	local scale = Instance.new("UIScale")
 	scale.Parent = root
@@ -214,6 +221,7 @@ function Hud.new(parent: Instance, options: Options): Hud
 	warning.Visible = false
 	local edge = Instance.new("UIStroke")
 	edge.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	edge.BorderStrokePosition = Enum.BorderStrokePosition.Inner -- the whole band on screen, not half off the edge
 	edge.Color = Colors.Danger
 	edge.Thickness = 10
 	edge.Transparency = 0.35
@@ -227,6 +235,7 @@ function Hud.new(parent: Instance, options: Options): Hud
 	return {
 		gui = gui,
 		edgeGui = edgeGui,
+		root = root,
 		scale = scale,
 		pill = pill,
 		round = round,
@@ -246,11 +255,14 @@ function Hud.new(parent: Instance, options: Options): Hud
 		warningArrow = arrow,
 		options = options,
 		popSpin = nil,
+		popTween = nil,
 	}
 end
 
 function Hud.applyScale(hud: Hud, safeArea: Vector2)
-	hud.scale.Scale = HudModel.scale(safeArea)
+	local s = HudModel.scale(safeArea)
+	hud.scale.Scale = s
+	hud.root.Size = UDim2.fromScale(1 / s, 1 / s)
 end
 
 function Hud.setRound(hud: Hud, round: number)
@@ -319,8 +331,12 @@ local function layoutFan(hud: Hud)
 	end
 end
 
--- A card the local player now owns joins the fan. Fan icons don't spin (cost); the pop does.
+-- A card the local player now owns joins the fan. Fan icons don't spin (cost); the pop does. The fan holds at
+-- most the cards one match can deal; past that (a missed new-match signal) the oldest goes.
 function Hud.addCard(hud: Hud, info: UiKit.CardInfo)
+	while #hud.fanCards >= HudModel.FAN_MAX_CARDS do
+		table.remove(hud.fanCards, 1):Destroy()
+	end
 	local card = UiKit.card(`Card{#hud.fanCards + 1}`, hud.fan, info, { compact = true })
 	card.Size = UDim2.fromOffset(Sizes.FanCard.X, Sizes.FanCard.Y)
 	table.insert(hud.fanCards, card)
@@ -334,14 +350,23 @@ function Hud.clearCards(hud: Hud)
 	table.clear(hud.fanCards)
 end
 
-function Hud.hidePop(hud: Hud)
-	hud.popToken += 1
-	hud.pop.Visible = false
+local function stopPopMotion(hud: Hud)
 	local spinning = hud.popSpin
 	if spinning then
 		spinning:Cancel()
 		hud.popSpin = nil
 	end
+	local scaling = hud.popTween
+	if scaling then
+		scaling:Cancel()
+		hud.popTween = nil
+	end
+end
+
+function Hud.hidePop(hud: Hud)
+	hud.popToken += 1
+	hud.pop.Visible = false
+	stopPopMotion(hud)
 	for _, child in hud.pop:GetChildren() do
 		if child:IsA("Frame") then
 			child:Destroy()
@@ -349,7 +374,8 @@ function Hud.hidePop(hud: Hud)
 	end
 end
 
--- One big card beside the crosshair for about a second. A new pop replaces the one showing.
+-- One big card beside the crosshair for about a second. A new pop replaces the one showing. The hide is timed,
+-- not tied to the shrink tween finishing, so it always happens.
 function Hud.popCard(hud: Hud, info: UiKit.CardInfo)
 	Hud.hidePop(hud)
 	local token = hud.popToken
@@ -361,7 +387,9 @@ function Hud.popCard(hud: Hud, info: UiKit.CardInfo)
 		hud.popScale.Scale = 1
 	else
 		hud.popScale.Scale = 0.6
-		TweenService:Create(hud.popScale, POP_IN, { Scale = 1 }):Play()
+		local grow = TweenService:Create(hud.popScale, POP_IN, { Scale = 1 })
+		hud.popTween = grow
+		grow:Play()
 	end
 	task.delay(HudModel.POP_SECONDS, function()
 		if hud.popToken ~= token or hud.pop.Parent == nil then
@@ -371,14 +399,24 @@ function Hud.popCard(hud: Hud, info: UiKit.CardInfo)
 			Hud.hidePop(hud)
 			return
 		end
-		local out = TweenService:Create(hud.popScale, POP_OUT, { Scale = 0 })
-		out.Completed:Connect(function(state: Enum.PlaybackState)
-			if state == Enum.PlaybackState.Completed and hud.popToken == token then
+		local shrink = TweenService:Create(hud.popScale, POP_OUT, { Scale = 0 })
+		hud.popTween = shrink
+		shrink:Play()
+		task.delay(Hud.POP_OUT_SECONDS, function()
+			if hud.popToken == token then
 				Hud.hidePop(hud)
 			end
 		end)
-		out:Play()
 	end)
+end
+
+-- Reduced Motion changed (GuiService setting): stop the pop's spin and scaling now, and skip them from here on.
+function Hud.setReducedMotion(hud: Hud, reduced: boolean)
+	hud.options.reducedMotion = reduced
+	if reduced then
+		stopPopMotion(hud)
+		hud.popScale.Scale = 1
+	end
 end
 
 -- The off-screen storm warning. `at` is in viewport pixels, `angle` in degrees (0 = right).

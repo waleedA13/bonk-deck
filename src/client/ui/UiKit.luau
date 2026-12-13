@@ -3,6 +3,10 @@
 -- Ported from ragdoll-meme-party's reviewed UiKit (src/client/ui/UiKit.luau, #140; vault Design/UI Kit.md) and
 -- restyled to BONK DECK's style sheet (src/shared/UiStyle.luau): ink #1A1A2E, 3 px outlines on buttons and panels,
 -- 2.5 px bevelled text strokes, FredokaOne. Drawn in code (UICorner, UIStroke), so phones load no textures.
+-- Provenance, kept from the RMP kit's header: its buttons follow the slab construction of the licensed rmp-kit UI
+-- ("Ink and Candy", ragdoll-meme-party third_party/rmp-kit/code/ui, licensed there, see its third_party/LICENSES.md)
+-- and the folk-stud-ui skill: a lit face on a darker lip with a solid ink outline, flat when it can't be pressed.
+-- No pack code is copied here; whether bonk-deck needs its own licence entry is an open question (HANDOFF).
 -- Kept from the RMP kit: label, panel, slab button, setEnabled, closeButton. New here: number (fixed-size digits
 -- for the timer, HP and ammo) and card (the comic card frame). Left in RMP until a screen needs them: tabs, price
 -- tags, badges, icon and action buttons, menu blur. No button sounds yet: none is in AudioConfig with a source
@@ -253,8 +257,8 @@ function UiKit.card(name: string, parent: Instance, info: CardInfo, options: Car
 	art.Name = "ArtWindow"
 	art.BackgroundColor3 = Color3.new(1, 1, 1)
 	art.AnchorPoint = Vector2.new(0.5, 0)
-	art.Position = UDim2.fromScale(0.5, if compact then 0.1 else 0.2)
-	art.Size = UDim2.fromScale(0.8, if compact then 0.62 else 0.5)
+	art.Position = UDim2.fromScale(0.5, if compact then 0.1 else 0.19)
+	art.Size = UDim2.fromScale(0.8, if compact then 0.62 else 0.45)
 	passive(art)
 	rounded(art, UDim.new(0, 4))
 	stroke(art, UiStyle.Outline.ArtWindow, true)
@@ -277,13 +281,15 @@ function UiKit.card(name: string, parent: Instance, info: CardInfo, options: Car
 		banner.Text = info.name
 		local effect = UiKit.label("Effect", card, 18)
 		effect.AnchorPoint = Vector2.new(0.5, 0)
-		effect.Position = UDim2.fromScale(0.5, 0.71)
+		effect.Position = UDim2.fromScale(0.5, 0.655)
 		effect.Size = UDim2.fromScale(0.92, 0.1)
 		effect.Text = info.effect or ""
 		local tier = UiKit.label("Tier", card, 18)
+		-- Every text box is at least a tenth of the card: 21 design px on the 210 px pop, 15.75 px drawn at the
+		-- smallest scale, so MinText (14) fits (Hud spec).
 		tier.AnchorPoint = Vector2.new(0.5, 1)
-		tier.Position = UDim2.fromScale(0.5, 0.9)
-		tier.Size = UDim2.fromScale(0.92, 0.08)
+		tier.Position = UDim2.fromScale(0.5, 0.88)
+		tier.Size = UDim2.fromScale(0.92, 0.1)
 		tier.Text = UiStyle.tierName(rarity.tier, options.memeMode ~= false)
 		pips(card, rarity.pips, UDim2.fromScale(0.9, 0.08), UDim2.fromScale(0.5, 0.98))
 	end
