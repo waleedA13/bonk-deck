@@ -176,8 +176,10 @@ local function pool(name: string): VfxPool.Pool
 	return pools[name]
 end
 
+-- What the player is using now (not what the device could use): TouchEnabled plus KeyboardEnabled misreads a
+-- phone with a keyboard attached, and the emulator reports a keyboard. Read per effect, so switching input applies.
 local function touch(): boolean
-	return UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+	return UserInputService.PreferredInput == Enum.PreferredInput.Touch
 end
 
 local function finiteVector(v: any): boolean
@@ -208,7 +210,6 @@ local function play(name: string, cframe: CFrame, important: boolean, cameraPosi
 	for _, burst in recipe.bursts do
 		local n = VfxBudget.count(burst.count, detail)
 		rig.emitters[burst.name]:Emit(n)
-		rig.particles += n
 	end
 	last[name] = rig
 	return true

@@ -8,6 +8,8 @@ local VfxBudget = {}
 
 VfxBudget.QUALITY = 1
 VfxBudget.TOUCH_QUALITY = 0.6
+-- Live-particle caps. Not counted at run time: the effects stay under them by construction (pool sizes x burst
+-- counts, checked by the CombatFx spec; worst case 236 at full quality, about 154 at touch quality).
 VfxBudget.MAX_LIVE = 900
 VfxBudget.TOUCH_MAX_LIVE = 360
 VfxBudget.CULL_DISTANCE = 220 -- studs from the camera
@@ -15,10 +17,6 @@ VfxBudget.LOW_DETAIL_DISTANCE = 160
 
 function VfxBudget.quality(touch: boolean): number
 	return if touch then VfxBudget.TOUCH_QUALITY else VfxBudget.QUALITY
-end
-
-function VfxBudget.maxLive(touch: boolean): number
-	return if touch then VfxBudget.TOUCH_MAX_LIVE else VfxBudget.MAX_LIVE
 end
 
 -- Whether an effect plays, and the detail factor for its burst counts. `distance` is studs from the camera

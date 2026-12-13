@@ -13,8 +13,8 @@ local expect = JestGlobals.expect
 describe("VfxBudget", function()
 	it("starts phones at a lower quality and a lower live-particle cap", function()
 		expect(VfxBudget.quality(true) < VfxBudget.quality(false)).toBe(true)
-		expect(VfxBudget.maxLive(true) < VfxBudget.maxLive(false)).toBe(true)
-		expect(VfxBudget.maxLive(true) <= 360).toBe(true)
+		expect(VfxBudget.TOUCH_MAX_LIVE < VfxBudget.MAX_LIVE).toBe(true)
+		expect(VfxBudget.TOUCH_MAX_LIVE <= 360).toBe(true)
 	end)
 
 	it("plays a nearby effect at the given quality", function()

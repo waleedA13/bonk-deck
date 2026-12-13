@@ -13,7 +13,6 @@ export type Rig = {
 	emitters: { [string]: ParticleEmitter },
 	startedAt: number,
 	busyUntil: number,
-	particles: number, -- emitted by the current effect, for the live-particle count
 }
 
 export type Pool = {
@@ -46,7 +45,6 @@ local function newRig(name: string, build: (Attachment) -> { [string]: ParticleE
 		emitters = emitters,
 		startedAt = -math.huge,
 		busyUntil = -math.huge,
-		particles = 0,
 	}
 end
 
@@ -84,20 +82,8 @@ function VfxPool.acquire(pool: Pool, now: number, life: number, important: boole
 	if rig then
 		rig.startedAt = now
 		rig.busyUntil = now + life
-		rig.particles = 0
 	end
 	return rig
-end
-
--- Particles emitted by rigs still busy at `now` (over-counts until the effect ends, which is the safe side).
-function VfxPool.live(pool: Pool, now: number): number
-	local total = 0
-	for _, rig in pool.rigs do
-		if rig.busyUntil > now then
-			total += rig.particles
-		end
-	end
-	return total
 end
 
 function VfxPool.destroy(pool: Pool)

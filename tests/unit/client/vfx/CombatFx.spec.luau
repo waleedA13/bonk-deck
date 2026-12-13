@@ -148,7 +148,7 @@ describe("CombatFx recipes", function()
 			end
 			worst += per * recipe.pool
 		end
-		expect(worst <= VfxBudget.maxLive(true)).toBe(true)
+		expect(worst <= VfxBudget.TOUCH_MAX_LIVE).toBe(true)
 	end)
 
 	it("is short: placeholders flash and clear inside half a second", function()

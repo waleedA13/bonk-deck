@@ -78,12 +78,4 @@ describe("VfxPool", function()
 		end
 		expect(#folder:GetDescendants()).toBe(before)
 	end)
-
-	it("counts live particles only for rigs still busy", function()
-		local pool = VfxPool.new("Test", 2, build, folder)
-		local rig = VfxPool.acquire(pool, 10, 1, false) :: VfxPool.Rig
-		rig.particles = 12
-		expect(VfxPool.live(pool, 10.5)).toBe(12)
-		expect(VfxPool.live(pool, 11.5)).toBe(0)
-	end)
 end)
