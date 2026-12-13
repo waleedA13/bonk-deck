@@ -62,7 +62,11 @@ local function deepCopy<T>(value: T): T
 end
 
 local function isWholeNumber(value: any, min: number): boolean
-	return type(value) == "number" and value == value and value >= min and value < math.huge and value == math.floor(value)
+	return type(value) == "number"
+		and value == value
+		and value >= min
+		and value < math.huge
+		and value == math.floor(value)
 end
 
 -- Fills in missing string-keyed fields from `template`, nested tables too. Never overwrites a saved value.
