@@ -1,0 +1,224 @@
+--!strict
+-- The card config validator (#5): every mistake in a card file fails loudly with the card id and the field.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local CardValidator = require(ReplicatedStorage.Shared.Cards.CardValidator)
+
+local describe = JestGlobals.describe
+local it = JestGlobals.it
+local expect = JestGlobals.expect
+
+-- A valid Upgrade with the given effects (or one stat effect).
+local function upgrade(effects: { any }?): { [string]: any }
+	return {
+		id = "TestCard",
+		name = "Test Card",
+		rarity = "Mid",
+		type = "Upgrade",
+		target = "Self",
+		text = "+20% move speed",
+		effects = effects or { { kind = "stat", stat = "MoveSpeed", mul = 1.2 } },
+	}
+end
+
+local function curse(effect: { [string]: any }): { [string]: any }
+	local card = upgrade({ effect })
+	card.type = "Curse"
+	card.target = "Leader"
+	return card
+end
+
+-- Fails the test unless some problem contains `fragment`.
+local function expectProblem(card: any, fragment: string)
+	local problems = CardValidator.validate(card)
+	for _, problem in problems do
+		if string.find(problem, fragment, 1, true) then
+			return
+		end
+	end
+	expect(`no problem mentions "{fragment}", got: {table.concat(problems, " | ")}`).toBe("")
+end
+
+describe("CardValidator.validate accepts", function()
+	it("a stat card", function()
+		expect(CardValidator.validate(upgrade())).toEqual({})
+	end)
+
+	it("one valid effect of every kind", function()
+		local examples: { [string]: { [string]: any } } = {
+			stat = upgrade({ { kind = "stat", stat = "MaxHealth", add = 25 } }),
+			onHit = upgrade({ { kind = "onHit", healFraction = 0.2 } }),
+			onDodge = upgrade({ { kind = "onDodge", drop = "BananaPeel", spinSeconds = 1 } }),
+			jump = upgrade({ { kind = "jump", airJumps = 1 } }),
+			shield = upgrade({ { kind = "shield", amount = 30 } }),
+			streak = upgrade({ { kind = "streak", everySeconds = 3, bonus = 0.05, maxBonus = 0.3 } }),
+			curseUses = curse({ kind = "curse", stat = "ReloadTime", mul = 1.5, uses = 2 }),
+			curseSeconds = curse({ kind = "curse", mark = "SauceTrail", seconds = 10 }),
+		}
+		for name, card in examples do
+			expect(`{name}: {table.concat(CardValidator.validate(card), " | ")}`).toBe(`{name}: `)
+		end
+	end)
+
+	it("a card with two stat effects (an upside and a drawback)", function()
+		local card = upgrade({
+			{ kind = "stat", stat = "FireRate", mul = 1.25 },
+			{ kind = "stat", stat = "Damage", mul = 0.9 },
+		})
+		expect(CardValidator.validate(card)).toEqual({})
+	end)
+end)
+
+describe("CardValidator.validate rejects", function()
+	it("something that isn't a table", function()
+		expectProblem("Zoomies", "must be a table")
+	end)
+
+	it("a missing or badly formed id", function()
+		local card = upgrade()
+		card.id = nil
+		expectProblem(card, "id")
+		card.id = "Extra Crispy"
+		expectProblem(card, "id")
+	end)
+
+	it("a missing name or one too long for the card frame", function()
+		local card = upgrade()
+		card.name = ""
+		expectProblem(card, "TestCard: name")
+		card.name = string.rep("x", 29)
+		expectProblem(card, "TestCard: name")
+	end)
+
+	it("an unknown rarity", function()
+		local card = upgrade()
+		card.rarity = "Legendary"
+		expectProblem(card, "TestCard: rarity")
+	end)
+
+	it("an unknown type (Gadgets come in week 2)", function()
+		local card = upgrade()
+		card.type = "Gadget"
+		expectProblem(card, "TestCard: type")
+	end)
+
+	it("a target that doesn't match the type", function()
+		local card = upgrade()
+		card.target = "Leader"
+		expectProblem(card, "TestCard: target")
+		local cursed = curse({ kind = "curse", mark = "SauceTrail", seconds = 10 })
+		cursed.target = "Self"
+		expectProblem(cursed, "TestCard: target")
+	end)
+
+	it("missing text or text longer than one line", function()
+		local card = upgrade()
+		card.text = nil
+		expectProblem(card, "TestCard: text")
+		card.text = string.rep("x", 81)
+		expectProblem(card, "TestCard: text")
+	end)
+
+	it("a field the format doesn't have (a typo)", function()
+		local card = upgrade()
+		card.rarety = "Mid"
+		expectProblem(card, "TestCard: unknown field rarety")
+		expectProblem(upgrade({ { kind = "stat", stat = "Damage", mull = 1.15 } }), "effects[1]: unknown field mull")
+	end)
+
+	it("no effects", function()
+		expectProblem(upgrade({}), "TestCard: effects")
+	end)
+
+	it("an unknown effect kind", function()
+		expectProblem(upgrade({ { kind = "bounce" } }), "effects[1].kind")
+	end)
+
+	it("a stat that doesn't exist", function()
+		expectProblem(upgrade({ { kind = "stat", stat = "Speed", mul = 1.2 } }), "effects[1].stat")
+	end)
+
+	it("a stat effect without exactly one of add and mul", function()
+		expectProblem(upgrade({ { kind = "stat", stat = "Damage" } }), "effects[1]")
+		expectProblem(upgrade({ { kind = "stat", stat = "Damage", add = 5, mul = 1.1 } }), "effects[1]")
+	end)
+
+	it("numbers that are zero, negative, NaN or infinite where they can't be", function()
+		expectProblem(upgrade({ { kind = "stat", stat = "Damage", mul = 0 } }), "effects[1].mul")
+		expectProblem(upgrade({ { kind = "stat", stat = "Damage", mul = 0 / 0 } }), "effects[1].mul")
+		expectProblem(upgrade({ { kind = "stat", stat = "MaxHealth", add = math.huge } }), "effects[1].add")
+		expectProblem(upgrade({ { kind = "stat", stat = "MaxHealth", add = 0 } }), "effects[1].add")
+		expectProblem(upgrade({ { kind = "shield", amount = -30 } }), "effects[1].amount")
+		expectProblem(upgrade({ { kind = "onHit", healFraction = 1.5 } }), "effects[1].healFraction")
+	end)
+
+	it("a fractional or zero air jump count", function()
+		expectProblem(upgrade({ { kind = "jump", airJumps = 0.5 } }), "effects[1].airJumps")
+		expectProblem(upgrade({ { kind = "jump", airJumps = 0 } }), "effects[1].airJumps")
+	end)
+
+	it("an unknown dodge drop", function()
+		expectProblem(upgrade({ { kind = "onDodge", drop = "Lego", spinSeconds = 1 } }), "effects[1].drop")
+	end)
+
+	it("a streak whose max is below one step", function()
+		local effect = { kind = "streak", everySeconds = 3, bonus = 0.05, maxBonus = 0.01 }
+		expectProblem(upgrade({ effect }), "effects[1].maxBonus")
+	end)
+
+	it("a curse effect on an Upgrade, and an Upgrade effect on a Curse", function()
+		expectProblem(upgrade({ { kind = "curse", mark = "SauceTrail", seconds = 10 } }), "effects[1].kind")
+		expectProblem(curse({ kind = "stat", stat = "Damage", mul = 0.9 }), "effects[1].kind")
+	end)
+
+	it("a curse that does nothing, or has an unknown mark", function()
+		expectProblem(curse({ kind = "curse", seconds = 10 }), "effects[1]")
+		expectProblem(curse({ kind = "curse", mark = "Glitter", seconds = 10 }), "effects[1].mark")
+	end)
+
+	it("a curse without exactly one of seconds and uses", function()
+		expectProblem(curse({ kind = "curse", mark = "SauceTrail" }), "effects[1]")
+		local both = { kind = "curse", stat = "ReloadTime", mul = 1.5, uses = 2, seconds = 10 }
+		expectProblem(curse(both), "effects[1]")
+	end)
+
+	it("a curse that outlasts a round, or counts uses with nothing to use", function()
+		expectProblem(curse({ kind = "curse", mark = "SauceTrail", seconds = 61 }), "effects[1].seconds")
+		expectProblem(curse({ kind = "curse", mark = "SauceTrail", uses = 2 }), "effects[1].uses")
+	end)
+end)
+
+describe("CardValidator.validateAll", function()
+	it("passes a list of valid cards whose file names match their ids", function()
+		expect(CardValidator.validateAll({ { fileName = "TestCard", card = upgrade() } })).toEqual({})
+	end)
+
+	it("rejects a file whose name isn't the card's id", function()
+		local problems = CardValidator.validateAll({ { fileName = "Zoomies", card = upgrade() } })
+		expect(#problems).toBe(1)
+		expect(string.find(problems[1], "Zoomies", 1, true) ~= nil).toBe(true)
+	end)
+
+	it("rejects two cards with the same id", function()
+		local entries = { { fileName = "TestCard", card = upgrade() }, { fileName = "TestCard", card = upgrade() } }
+		local problems = CardValidator.validateAll(entries)
+		expect(#problems).toBe(1)
+		expect(string.find(problems[1], "TestCard", 1, true) ~= nil).toBe(true)
+	end)
+
+	it("reports the problems of every card, not just the first", function()
+		local bad = upgrade()
+		bad.rarity = "Legendary"
+		local worse = upgrade()
+		worse.id = "OtherCard"
+		worse.type = "Gadget"
+		local problems = CardValidator.validateAll({
+			{ fileName = "TestCard", card = bad },
+			{ fileName = "OtherCard", card = worse },
+		})
+		expect(#problems >= 2).toBe(true)
+	end)
+end)
+
+return nil
