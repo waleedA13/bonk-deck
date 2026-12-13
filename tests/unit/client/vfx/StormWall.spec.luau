@@ -32,18 +32,21 @@ local function flatDistance(a: Vector3, b: Vector3): number
 end
 
 describe("StormWall", function()
-	it("builds its panels once: anchored, see-through, danger colour, out of collisions, queries and touches", function()
-		expect(#wall.panels).toBe(StormWall.SEGMENTS)
-		for _, panel in wall.panels do
-			expect(panel.Anchored).toBe(true)
-			expect(panel.CanCollide).toBe(false)
-			expect(panel.CanQuery).toBe(false)
-			expect(panel.CanTouch).toBe(false)
-			expect(panel.CastShadow).toBe(false)
-			expect(panel.Color).toEqual(UiStyle.Colors.Danger)
-			expect(panel.Transparency > 0.3 and panel.Transparency < 1).toBe(true)
+	it(
+		"builds its panels once: anchored, see-through, danger colour, out of collisions, queries and touches",
+		function()
+			expect(#wall.panels).toBe(StormWall.SEGMENTS)
+			for _, panel in wall.panels do
+				expect(panel.Anchored).toBe(true)
+				expect(panel.CanCollide).toBe(false)
+				expect(panel.CanQuery).toBe(false)
+				expect(panel.CanTouch).toBe(false)
+				expect(panel.CastShadow).toBe(false)
+				expect(panel.Color).toEqual(UiStyle.Colors.Danger)
+				expect(panel.Transparency > 0.3 and panel.Transparency < 1).toBe(true)
+			end
 		end
-	end)
+	)
 
 	it("stays hidden until the first storm update", function()
 		expect(wall.model.Parent).toBeNil()
