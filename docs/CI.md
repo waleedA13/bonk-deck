@@ -1,0 +1,130 @@
+# CI and testing
+
+## The pipeline
+
+Every pull request and every push to `main` runs [.github/workflows/ci.yml](../.github/workflows/ci.yml). It also runs on `main` every Monday at 06:17 UTC, and anyone can start it by hand (Actions → CI → **Run workflow**):
+
+```
+static   ─┐ Format (StyLua) · Lint (Selene) · Types (luau-lsp, strict) · Build (Rojo)   ~30 s
+security ─┘ Secret scan (Gitleaks, all commits) · Backdoor scan                          ~15 s
+   │ (both run at the same time)
+   ▼
+test       Unit + integration tests inside Roblox (Jest, via Open Cloud)                 ~1 to 2 min
+           waits for `static`; PRs test in parallel; skipped for docs-only PRs
+```
+
+- Every check in a job runs even if an earlier one fails, so one run shows every problem.
+- A new push to a PR cancels that PR's older run. Every push to `main` gets its own run, so merges close together never drop one.
+- `test` jobs of different PRs run at the same time. Roblox allows 5 Luau task starts per minute per API key. When that's used up, Roblox answers 429 and jest-roblox waits (up to 90 s for the rate limit, about 7 min for place capacity) and retries. Each run's tasks are pinned to the place version that run uploaded, so parallel runs can share the one CI place. There's no shared concurrency group: GitHub keeps only one waiting job per group and cancels the others.
+- **Not set up yet for bonk-deck:** the Open Cloud secret and variables aren't in this repo's GitHub settings, so `test` passes with a "Tests skipped" warning until the owner (waleedA13) adds them ([Owner setup](#owner-setup-once-before-the-test-job-can-run)). Until then, run `jest-roblox` on your machine before you merge.
+- StyLua and Selene check `tools/` as well as `src` and `tests`. Types aren't checked there: scripts in `tools/` aren't in a Rojo project, so luau-lsp has no sourcemap for them.
+- **Weekly run:** it tests `main` with nothing changed, so a failure means the Open Cloud key expired or was revoked, or a Roblox engine update broke a spec. GitHub emails the person who last edited the schedule when a scheduled run fails. It also counts as key use, so the 60-day "unused" expiry never triggers.
+- `static` saves the built game place (`game-place`) as a download on the run page for 7 days.
+- **End-to-end (E2E)** isn't automated: Playwright can't drive the Roblox client. Use the PR template's manual checklist, plus a Studio smoke playtest for risky networking changes (weapons, hits, card picks).
+
+## Tools
+
+All tools are pinned in [rokit.toml](../rokit.toml). `rokit install` installs the exact same versions CI uses.
+
+| Tool | Used for |
+|---|---|
+| StyLua | Formatting (`stylua.toml`, `.styluaignore`) |
+| Selene | Linting (`selene.toml`) |
+| luau-lsp | Type checking in strict mode (`.luaurc`) |
+| Rojo | Building places (`default.project.json` for the game, `test.project.json` for tests) |
+| Wally | Packages (`wally.toml`, `wally.lock`). Jest is a dev dependency in `DevPackages/`. |
+| jest-roblox | Runs Jest specs inside Roblox (`jest.config.luau`) |
+| Gitleaks | Secret scanning |
+
+## Run the checks on your machine
+
+**Windows (PowerShell) or Mac (Terminal)**, from the repo root:
+
+```bash
+rokit install
+```
+```bash
+wally install
+```
+```bash
+stylua src tests tools jest.config.luau
+```
+```bash
+selene src tests tools
+```
+```bash
+rojo build -o build.rbxl
+```
+```bash
+jest-roblox
+```
+
+**Mac setup (once):** install [Rokit](https://github.com/rojo-rbx/rokit) with its install script, then restart the terminal:
+
+```bash
+curl -sSf https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.sh | bash
+```
+
+On Windows, follow [docs/ONBOARDING.md](ONBOARDING.md), part 2.
+
+**Git version:** `git switch` (used in the agent prompts in [docs/ISSUES.md](ISSUES.md)) needs Git 2.23 or newer. Check with `git --version`. Older Macs ship an old Git; install a current one with Homebrew (`brew install git`).
+
+## Where tests go
+
+```
+src/shared/Audio/AudioConfig.luau              ← code
+tests/unit/shared/Audio/AudioConfig.spec.luau  ← its unit test (same path under tests/unit/)
+tests/integration/<Feature>.spec.luau          ← systems working together
+```
+
+- **Unit tests** cover one module. Keep game logic (modifier math, draft weighting, round state, Leader and last-place tie-breaks) in pure modules with no `game:GetService` calls, so they're easy to test.
+- **Integration tests** cover services working together (for example the round loop, the draft and the remotes module). Services should take what they depend on (clock, players, random source) as arguments, so tests can pass fakes.
+- Test files end in `.spec.luau`. They're only built into the test place (`test.project.json`), so they never ship in the game.
+- Inside Roblox's Open Cloud test runs, **physics doesn't simulate and server scripts don't start by themselves**. Tests build what they need themselves. Projectile travel, hit feel and bot movement are checked by playtesting.
+
+## Test-first workflow (red, green, refactor)
+
+1. **Red:** write or extend a spec for the behavior you're about to build. Run it and watch it fail:
+   ```bash
+   jest-roblox tests/unit/shared/Audio/AudioConfig.spec.luau
+   ```
+2. **Green:** write the smallest code that makes it pass. Run the same command.
+3. **Refactor:** clean up, then run every test with `jest-roblox`.
+4. Push. CI runs the full suite in Roblox (once the owner setup below is done).
+
+Useful filters:
+- `jest-roblox -t "draft"` runs only tests whose name matches.
+- `jest-roblox --changed main` runs only the tests affected by your changes.
+
+**In PRs:** commit the failing spec first (`test: …`), then the code (`feat: …` or `fix: …`). Don't merge while tests are red. Your own agent review (AGENTS.md, "Reviewing your own PR") checks that every new service, card effect handler or weapon has a spec.
+
+## Owner setup (once, before the `test` job can run)
+
+**Not done yet for bonk-deck.** None of the steps below have been done for this repo: there is no CI place, no key, and no secret or variables in GitHub. Only the owner (waleedA13) can do them.
+
+Until these are set, the `test` job passes with a "Tests skipped" warning.
+
+1. **Create a separate place for CI** under the Group (for example `BONK DECK CI`). **Never use `BONK DECK Test` or `BONK DECK Live`:** each test run uploads a place that has only scripts, which would replace the map.
+2. **Create an Open Cloud API key** at [Creator Hub → API Keys](https://create.roblox.com/dashboard/credentials?activeTab=ApiKeysTab), with your own account selected (a **User** key, not a Group key):
+   - Add the `universe-places` and `luau-execution-sessions` API systems. Turn on the experience restriction for each, add **only** the CI experience, and pick **Write**. That gives `universe-places:write` and `universe.place.luau-execution-session:write`.
+   - Leave IP restriction off: GitHub runners use changing IPs.
+   - Expiry: 90 days. The key also stops working after 60 days unused.
+   - **Rotating:** before it expires, create a new key the same way, paste it over the old value of the same GitHub secret, then delete the old key.
+   - **Checking a key without a CI run:** Open Cloud's `POST https://apis.roblox.com/api-keys/v1/introspect` (JSON body `{"apiKey": "<key>"}`) returns the key's scopes, experience restriction and expiry. Only the owner runs it, on their own machine.
+3. **Add it to GitHub** (repo → Settings → Secrets and variables → Actions):
+   - Secret `ROBLOX_OPEN_CLOUD_API_KEY`: the key.
+   - Variable `ROBLOX_CI_UNIVERSE_ID`: the CI experience's universe ID.
+   - Variable `ROBLOX_CI_PLACE_ID`: the CI place ID.
+
+**`LoadStringEnabled`:** Jest loads spec files with `loadstring`, so `test.project.json` turns on `ServerScriptService.LoadStringEnabled`. Never add it to `default.project.json`: the game must not run code from strings.
+
+**Why the key is scoped this narrowly:** anyone with Write access could change the workflow in their own branch and print the secret. A free private repo can't require an approval before secrets are used. With this scope, a leaked key can only touch the empty CI place.
+
+## Packages and supply chain
+
+- No audit tool covers Wally packages (npm audit, OSV-Scanner and Dependabot don't support it). Instead:
+  - Pin exact versions in `wally.toml` and commit `wally.lock`.
+  - Review every `wally.lock` change in the PR.
+  - Only add packages from well-known authors.
+- Dependabot updates the GitHub Actions used in CI weekly. Every action is pinned to an exact commit.
+- `scripts/check-backdoors.sh` blocks `require(<asset id>)`, `loadstring`, `getfenv` and `setfenv`, which are how malicious free models load hidden code.
