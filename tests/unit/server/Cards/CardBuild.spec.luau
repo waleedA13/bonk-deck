@@ -1,0 +1,195 @@
+--!strict
+-- A player's card build (#5): one server handler per Upgrade effect kind. Copies after the 2nd of a card count half.
+-- #14 and #15 add one spec per card on top, through these handlers.
+local ServerScriptService = game:GetService("ServerScriptService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local CardBuild = require(ServerScriptService.Server.Cards.CardBuild)
+local Cards = require(ReplicatedStorage.Shared.Cards)
+
+local describe = JestGlobals.describe
+local it = JestGlobals.it
+local expect = JestGlobals.expect
+
+-- An Upgrade card with these effects (test only; real cards come from the catalog).
+local function upgrade(id: string, effects: { any }): any
+	return { id = id, name = id, rarity = "Mid", type = "Upgrade", target = "Self", text = id, effects = effects }
+end
+
+local function copies(card: any, count: number): { any }
+	return table.create(count, card)
+end
+
+local FANGS = upgrade("Fangs", { { kind = "onHit", healFraction = 0.2 } })
+local PEEL = upgrade("Peel", { { kind = "onDodge", drop = "BananaPeel", spinSeconds = 1 } })
+local JUMP = upgrade("Jump", { { kind = "jump", airJumps = 1 } })
+local WRAP = upgrade("Wrap", { { kind = "shield", amount = 30 } })
+local STREAK = upgrade("Streak", { { kind = "streak", everySeconds = 3, bonus = 0.05, maxBonus = 0.3 } })
+
+describe("stat handler", function()
+	it("returns the base stat with no cards", function()
+		expect(CardBuild.stat(CardBuild.new({}), "MoveSpeed", 16)).toBe(16)
+	end)
+
+	it("runs the catalog's Zoomies and Extra Crispy through the modifier stack", function()
+		local build = CardBuild.new({ Cards.get("Zoomies"), Cards.get("ExtraCrispy"), Cards.get("ExtraCrispy") } :: any)
+		expect(CardBuild.stat(build, "MoveSpeed", 16)).toBeCloseTo(16 * 1.2, 6)
+		expect(CardBuild.stat(build, "Damage", 20)).toBeCloseTo(20 * 1.15 * 1.15, 6)
+		expect(CardBuild.stat(build, "MaxHealth", 100)).toBe(100)
+	end)
+
+	it("counts copies per card, so the 3rd copy of one card is half and other cards stay full", function()
+		local hp = upgrade("Hp", { { kind = "stat", stat = "MaxHealth", add = 25 } })
+		local otherHp = upgrade("OtherHp", { { kind = "stat", stat = "MaxHealth", add = 10 } })
+		local build = CardBuild.new({ hp, otherHp, hp, hp, otherHp })
+		expect(CardBuild.stat(build, "MaxHealth", 100)).toBe(100 + 25 + 25 + 12.5 + 10 + 10)
+	end)
+
+	it("applies every stat effect of a card (upside and drawback)", function()
+		local spam = upgrade("Spam", {
+			{ kind = "stat", stat = "FireRate", mul = 1.25 },
+			{ kind = "stat", stat = "Damage", mul = 0.9 },
+		})
+		local build = CardBuild.new({ spam })
+		expect(CardBuild.stat(build, "FireRate", 4)).toBeCloseTo(5, 6)
+		expect(CardBuild.stat(build, "Damage", 20)).toBeCloseTo(18, 6)
+	end)
+
+	it("ignores Curse cards: those hit the Leader, not the player who picked them", function()
+		local curse: any = {
+			id = "Butter",
+			name = "Butter",
+			rarity = "Based",
+			type = "Curse",
+			target = "Leader",
+			text = "x",
+			effects = { { kind = "curse", stat = "ReloadTime", mul = 1.5, uses = 2 } },
+		}
+		expect(CardBuild.stat(CardBuild.new({ curse }), "ReloadTime", 2)).toBe(2)
+	end)
+end)
+
+describe("onHit handler", function()
+	it("heals a fraction of the damage dealt", function()
+		expect(CardBuild.healOnHit(CardBuild.new({ FANGS }), 50)).toBeCloseTo(10, 6)
+		expect(CardBuild.healOnHit(CardBuild.new({}), 50)).toBe(0)
+	end)
+
+	it("stacks copies with the soft cap", function()
+		expect(CardBuild.healOnHit(CardBuild.new(copies(FANGS, 3)), 100)).toBeCloseTo(50, 6)
+	end)
+
+	it("never heals more than the damage, and ignores bad damage numbers", function()
+		expect(CardBuild.healOnHit(CardBuild.new(copies(FANGS, 9)), 10)).toBeCloseTo(10, 6)
+		expect(CardBuild.healOnHit(CardBuild.new({ FANGS }), -50)).toBe(0)
+		expect(CardBuild.healOnHit(CardBuild.new({ FANGS }), 0 / 0)).toBe(0)
+	end)
+end)
+
+describe("onDodge handler", function()
+	it("drops nothing with no card", function()
+		expect(CardBuild.dodgeDrops(CardBuild.new({}))).toEqual({})
+	end)
+
+	it("drops one peel per dodge that spins an enemy for the card's time", function()
+		expect(CardBuild.dodgeDrops(CardBuild.new({ PEEL }))).toEqual({ { drop = "BananaPeel", spinSeconds = 1 } })
+	end)
+
+	it("doesn't make the spin longer with more copies (no stacking control loss)", function()
+		expect(CardBuild.dodgeDrops(CardBuild.new(copies(PEEL, 3)))).toEqual({
+			{ drop = "BananaPeel", spinSeconds = 1 },
+		})
+	end)
+end)
+
+describe("jump handler", function()
+	it("adds air jumps, whole numbers only, soft cap rounded down", function()
+		expect(CardBuild.airJumps(CardBuild.new({}))).toBe(0)
+		expect(CardBuild.airJumps(CardBuild.new({ JUMP }))).toBe(1)
+		expect(CardBuild.airJumps(CardBuild.new(copies(JUMP, 2)))).toBe(2)
+		expect(CardBuild.airJumps(CardBuild.new(copies(JUMP, 3)))).toBe(2)
+		expect(CardBuild.airJumps(CardBuild.new(copies(JUMP, 4)))).toBe(3)
+	end)
+end)
+
+describe("shield handler", function()
+	it("gives the card's shield at round start, stacking with the soft cap", function()
+		expect(CardBuild.roundStartShield(CardBuild.new({}))).toBe(0)
+		expect(CardBuild.roundStartShield(CardBuild.new({ WRAP }))).toBe(30)
+		expect(CardBuild.roundStartShield(CardBuild.new(copies(WRAP, 3)))).toBe(75)
+	end)
+
+	it("takes damage before health", function()
+		local toHealth, shieldLeft = CardBuild.absorb(30, 20)
+		expect(toHealth).toBe(0)
+		expect(shieldLeft).toBe(10)
+		toHealth, shieldLeft = CardBuild.absorb(10, 25)
+		expect(toHealth).toBe(15)
+		expect(shieldLeft).toBe(0)
+		toHealth, shieldLeft = CardBuild.absorb(0, 25)
+		expect(toHealth).toBe(25)
+		expect(shieldLeft).toBe(0)
+	end)
+
+	it("ignores bad damage numbers", function()
+		local toHealth, shieldLeft = CardBuild.absorb(30, -5)
+		expect(toHealth).toBe(0)
+		expect(shieldLeft).toBe(30)
+		toHealth, shieldLeft = CardBuild.absorb(30, 0 / 0)
+		expect(toHealth).toBe(0)
+		expect(shieldLeft).toBe(30)
+	end)
+end)
+
+describe("a hit into a shield is still a hit (person's decision, for #4 and #12)", function()
+	it("returns the damage dealt, shield part included, for Vampire Fangs", function()
+		local toHealth, shieldLeft, dealt = CardBuild.absorb(30, 20)
+		expect(toHealth).toBe(0)
+		expect(shieldLeft).toBe(10)
+		expect(dealt).toBe(20)
+		expect(CardBuild.healOnHit(CardBuild.new({ FANGS }), dealt)).toBeCloseTo(4, 6)
+		local _, _, splitDealt = CardBuild.absorb(10, 25)
+		expect(splitDealt).toBe(25)
+	end)
+
+	it("restarts Mewing Streak on any hit: the time since the last hit is 0 right after it", function()
+		local build = CardBuild.new({ STREAK })
+		expect(CardBuild.streakMultiplier(build, 30)).toBeCloseTo(1.3, 6)
+		local _, _, dealt = CardBuild.absorb(30, 5)
+		expect(dealt > 0).toBe(true)
+		expect(CardBuild.streakMultiplier(build, 0)).toBe(1)
+	end)
+
+	it("deals nothing for a bad damage number, so nothing heals and the streak keeps going", function()
+		local _, _, dealt = CardBuild.absorb(30, 0 / 0)
+		expect(dealt).toBe(0)
+	end)
+end)
+
+describe("streak handler", function()
+	it("is x1 with no card or before the first step", function()
+		expect(CardBuild.streakMultiplier(CardBuild.new({}), 60)).toBe(1)
+		expect(CardBuild.streakMultiplier(CardBuild.new({ STREAK }), 0)).toBe(1)
+		expect(CardBuild.streakMultiplier(CardBuild.new({ STREAK }), 2.9)).toBe(1)
+	end)
+
+	it("adds the bonus for every full step without damage, up to the max", function()
+		local build = CardBuild.new({ STREAK })
+		expect(CardBuild.streakMultiplier(build, 3)).toBeCloseTo(1.05, 6)
+		expect(CardBuild.streakMultiplier(build, 9.5)).toBeCloseTo(1.15, 6)
+		expect(CardBuild.streakMultiplier(build, 18)).toBeCloseTo(1.3, 6)
+		expect(CardBuild.streakMultiplier(build, 600)).toBeCloseTo(1.3, 6)
+	end)
+
+	it("stacks copies with the soft cap", function()
+		expect(CardBuild.streakMultiplier(CardBuild.new(copies(STREAK, 3)), 600)).toBeCloseTo(1.75, 6)
+	end)
+
+	it("treats bad times as no streak", function()
+		expect(CardBuild.streakMultiplier(CardBuild.new({ STREAK }), -9)).toBe(1)
+		expect(CardBuild.streakMultiplier(CardBuild.new({ STREAK }), 0 / 0)).toBe(1)
+	end)
+end)
+
+return nil
