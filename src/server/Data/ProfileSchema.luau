@@ -128,7 +128,11 @@ function ProfileSchema.migrate(raw: unknown, migrations: { Migration }): (boolea
 		return false, `profile schema {schema} is newer than this server's {current}`
 	end
 	for step = schema, current - 1 do
-		local ok, err = pcall(migrations[step], data)
+		local migration = migrations[step]
+		local ok, err = pcall(function(): nil
+			migration(data)
+			return nil
+		end)
 		if not ok then
 			return false, `migration {step} to {step + 1} failed: {err}`
 		end

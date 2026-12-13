@@ -45,7 +45,10 @@ function Analytics.new(deps: Deps): Analytics
 end
 
 local function safely(self: Analytics, fn: () -> ())
-	local ok, err = pcall(fn)
+	local ok, err = pcall(function(): nil
+		fn()
+		return nil
+	end)
 	if not ok and not self._warned then
 		self._warned = true
 		warn(`[Analytics] logging failed (further failures are not shown): {err}`)

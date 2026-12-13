@@ -112,7 +112,7 @@ local function setup(): Setup
 		onStart = {},
 	} :: Setup
 	local store = {
-		StartSessionAsync = function(_self: any, key: string, params: { Cancel: () -> boolean })
+		StartSessionAsync = function(_self: any, key: string, params: { Cancel: () -> boolean }): FakeProfile?
 			table.insert(s.requests, { key = key, cancel = params.Cancel })
 			if s.onStart.fn then
 				s.onStart.fn(key)
@@ -307,7 +307,7 @@ describe("DataService.awardMatch", function()
 		local a = fakePlayer(1)
 		loadAll(s, { a })
 		local granted = s.service:awardMatch({ finishers = { a }, winnerId = 1 })
-		expect(next(granted)).toBe(nil)
+		expect((next(granted))).toBe(nil)
 		expect((s.service:get(a) :: ProfileSchema.PlayerData).brainCells).toBe(0)
 		expect(s.profiles.Player_1.saves).toBe(0)
 		expect(#s.earned).toBe(0)
@@ -319,7 +319,7 @@ describe("DataService.awardMatch", function()
 		loadAll(s, { a, b })
 		s.left[b] = true
 		local granted = s.service:awardMatch({ finishers = { a, b }, winnerId = 1 })
-		expect(next(granted)).toBe(nil)
+		expect((next(granted))).toBe(nil)
 	end)
 
 	it("counts a human whose profile isn't loaded toward the 2, but grants them nothing", function()
