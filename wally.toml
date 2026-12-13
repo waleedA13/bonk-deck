@@ -10,6 +10,11 @@ private = true
 # Pin exact versions (no ranges) and commit wally.lock. Review lockfile changes in every PR.
 # Example: Promise = "evaera/promise@4.0.0"
 
+[server-dependencies]
+# Server-only packages. They install to ServerPackages/ (ServerScriptService.ServerPackages) and never reach clients.
+# ProfileStore: session-locked player data (#21). Upstream: github.com/MadStudioRoblox/ProfileStore (Apache-2.0).
+ProfileStore = "lm-loleris/profilestore@1.0.3"
+
 [dev-dependencies]
 # Test-only packages. They install to DevPackages/ and only exist in test.project.json, never in the live game.
 Jest = "roblox/jest@3.21.0"
