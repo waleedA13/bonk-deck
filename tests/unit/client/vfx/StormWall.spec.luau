@@ -7,6 +7,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local StormWall = require(StarterPlayer.StarterPlayerScripts.Client.vfx.StormWall)
+local Workspace = game:GetService("Workspace")
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -19,6 +20,8 @@ local wall: StormWall.Wall
 
 beforeEach(function()
 	holder = Instance.new("Folder")
+	holder.Name = "StormWallSpec"
+	holder.Parent = Workspace -- the wall moves its panels with Workspace:BulkMoveTo
 	wall = StormWall.new(holder)
 end)
 
@@ -75,5 +78,17 @@ describe("StormWall", function()
 		expect(#wall.model:GetChildren()).toBe(StormWall.SEGMENTS)
 		StormWall.set(wall, Vector3.zero, 30) -- after hiding, the next update snaps again
 		expect(math.abs(flatDistance(wall.panels[1].Position, Vector3.zero) - 30) < 0.01).toBe(true)
+	end)
+
+	it("keeps each Neon edge strip at the foot of its panel as the wall eases", function()
+		StormWall.set(wall, Vector3.new(10, 2, -5), 70)
+		StormWall.set(wall, Vector3.new(10, 2, -5), 35)
+		StormWall.step(wall, 0.05)
+		for i, panel in wall.panels do
+			local edge = wall.edges[i]
+			expect(edge.Size.X).toBeCloseTo(panel.Size.X, 3)
+			expect(edge.Position.Y).toBeCloseTo(2 + StormWall.EDGE_HEIGHT / 2, 3)
+			expect(flatDistance(edge.Position, panel.Position) < 0.01).toBe(true)
+		end
 	end)
 end)

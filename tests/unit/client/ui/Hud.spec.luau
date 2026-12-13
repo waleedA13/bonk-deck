@@ -84,6 +84,22 @@ describe("Hud layout", function()
 		end
 	end)
 
+	it("scales the HUD's contents but keeps its root exactly the safe area on every screen", function()
+		-- A UIScale also scales the object it sits on, from that object's anchor: the root is counter-sized so
+		-- root size x scale stays the whole safe area (otherwise the HUD only lines up at a 720 px short side).
+		for _, screen in { Vector2.new(667, 375), Vector2.new(1280, 720), Vector2.new(1920, 1080) } do
+			Hud.applyScale(hud, screen)
+			local s = hud.scale.Scale
+			expect(hud.scale.Parent).toBe(hud.root)
+			expect(hud.root.AnchorPoint).toEqual(Vector2.zero)
+			expect(hud.root.Position).toEqual(UDim2.fromScale(0, 0))
+			expect(hud.root.Size.X.Scale * s).toBeCloseTo(1, 4)
+			expect(hud.root.Size.Y.Scale * s).toBeCloseTo(1, 4)
+			expect(hud.root.Size.X.Offset).toBe(0)
+			expect(hud.root.Size.Y.Offset).toBe(0)
+		end
+	end)
+
 	it("scales the whole HUD for the screen through one UIScale", function()
 		Hud.applyScale(hud, Vector2.new(667, 375))
 		expect(hud.scale.Scale).toBeCloseTo(HudModel.MIN_SCALE, 4) -- UIScale stores 32-bit floats
@@ -176,5 +192,79 @@ describe("Hud setters", function()
 		expect(hud.warningArrow.Rotation).toBe(180)
 		Hud.setStormWarning(hud, false, nil, nil)
 		expect(hud.warning.Visible).toBe(false)
+	end)
+
+	it("draws the storm warning band inside the screen edge, not half off it", function()
+		local band = hud.warning:FindFirstChildOfClass("UIStroke")
+		assert(band, "warning has no UIStroke")
+		expect(band.BorderStrokePosition).toBe(Enum.BorderStrokePosition.Inner)
+		expect(band.Color).toEqual(UiStyle.Colors.Danger)
+	end)
+
+	it("never holds more cards in the fan than a match can deal", function()
+		for i = 1, HudModel.FAN_MAX_CARDS + 5 do
+			Hud.addCard(hud, { name = `C{i}`, tier = "Common" })
+		end
+		expect(#hud.fanCards).toBe(HudModel.FAN_MAX_CARDS)
+		expect(count(hud.fan, "Frame")).toBe(HudModel.FAN_MAX_CARDS)
+	end)
+
+	it("keeps every word on the popped card at least the phone minimum after the smallest scale", function()
+		Hud.popCard(hud, { name = "Moon Shoes", tier = "Epic", effect = "Jump higher" })
+		local card = hud.pop:FindFirstChildOfClass("Frame")
+		assert(card, "no popped card")
+		local checked = 0
+		for _, d in card:GetDescendants() do
+			if d:IsA("TextLabel") then
+				-- The card fills the pop box, so a label's design height is its Y scale x the pop height.
+				local drawn = d.Size.Y.Scale * HudModel.Sizes.Pop.Y * HudModel.MIN_SCALE
+				if drawn < UiStyle.MinText then
+					error(`{d.Name} is {drawn} px tall on the smallest phone`)
+				end
+				checked += 1
+			end
+		end
+		expect(checked >= 3).toBe(true)
+	end)
+end)
+
+describe("Hud motion (Reduced Motion off)", function()
+	local moving: Hud.Hud
+	local movingHolder: Folder
+
+	beforeEach(function()
+		movingHolder = Instance.new("Folder")
+		moving = Hud.new(movingHolder, { memeMode = true, reducedMotion = false })
+	end)
+
+	afterEach(function()
+		Hud.destroy(moving)
+		movingHolder:Destroy()
+	end)
+
+	it("pops the card in from smaller, spins a Brainrot rainbow, then hides it after about a second", function()
+		Hud.popCard(moving, { name = "Brainrot", tier = "Mythic" })
+		expect(moving.pop.Visible).toBe(true)
+		expect(moving.popScale.Scale < 1).toBe(true) -- starts small and tweens up
+		expect(moving.popSpin).never.toBeNil()
+		task.wait(HudModel.POP_SECONDS + Hud.POP_OUT_SECONDS + 0.3)
+		expect(moving.pop.Visible).toBe(false)
+		expect(moving.popSpin).toBeNil()
+	end)
+
+	it("keeps a newer pop when an older one times out", function()
+		Hud.popCard(moving, { name = "First", tier = "Common" })
+		task.wait(HudModel.POP_SECONDS * 0.6)
+		Hud.popCard(moving, { name = "Second", tier = "Common" })
+		task.wait(HudModel.POP_SECONDS * 0.6)
+		expect(moving.pop.Visible).toBe(true) -- the first pop's timer must not hide the second
+	end)
+
+	it("stops the rainbow and the pop scaling when Reduced Motion is switched on mid-match", function()
+		Hud.popCard(moving, { name = "Brainrot", tier = "Mythic" })
+		Hud.setReducedMotion(moving, true)
+		expect(moving.popSpin).toBeNil()
+		expect(moving.popScale.Scale).toBe(1)
+		expect(moving.options.reducedMotion).toBe(true)
 	end)
 end)

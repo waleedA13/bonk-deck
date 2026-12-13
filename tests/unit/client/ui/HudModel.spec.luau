@@ -176,3 +176,31 @@ describe("HudModel.cardStandIn", function()
 		expect(#HudModel.cardStandIn(string.rep("x", 200)).name <= HudModel.CARD_NAME_MAX).toBe(true)
 	end)
 end)
+
+describe("HudModel hand rules", function()
+	it("lets only the local player's own picks into the fan", function()
+		expect(HudModel.ownPick({ playerId = 1001, cardId = "A" }, 1001)).toBe(true)
+		expect(HudModel.ownPick({ playerId = 2002, cardId = "A" }, 1001)).toBe(false)
+		expect(HudModel.ownPick({ playerId = 1001 }, 1001)).toBe(false)
+		expect(HudModel.ownPick({ playerId = 1001, cardId = 5 }, 1001)).toBe(false)
+		expect(HudModel.ownPick("nope", 1001)).toBe(false)
+	end)
+
+	it("clears the hand when a match starts: round 1 in any phase, or the round number going down", function()
+		expect(HudModel.clearsHand(nil, 1)).toBe(true)
+		expect(HudModel.clearsHand(4, 1)).toBe(true)
+		expect(HudModel.clearsHand(5, 2)).toBe(true)
+		expect(HudModel.clearsHand(2, 2)).toBe(false)
+		expect(HudModel.clearsHand(2, 3)).toBe(false)
+		expect(HudModel.clearsHand(nil, 3)).toBe(false) -- joined mid-match: keep what the server sends
+	end)
+
+	it("caps the fan at the most cards a match can deal", function()
+		local Config = require(ReplicatedStorage.Shared.Config)
+		expect(HudModel.FAN_MAX_CARDS).toBe((Config.Match.MaxRounds - 1) * Config.Draft.LastPlacePicks)
+		local slots = HudModel.fan(HudModel.FAN_MAX_CARDS)
+		for i = 2, #slots do
+			expect(slots[i].x > slots[i - 1].x).toBe(true) -- still readable as separate cards
+		end
+	end)
+end)
