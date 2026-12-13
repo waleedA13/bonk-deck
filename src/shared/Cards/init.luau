@@ -1,7 +1,7 @@
 --!strict
 -- The card catalog (#5). Loads every card file in Definitions/, checks them all with CardValidator and stops with
 -- the full list of problems if any card is broken, so a bad config never reaches a match. Read-only after load.
--- Server and client both use it: the server for rules, the client for names, text and rarity.
+-- Server and client both use it: the server for rules, the client for names, rarity and the effect line (CardText).
 -- How to add a card: README.md in this folder. Spec: tests/unit/shared/Cards/Cards.spec.luau
 
 local CardTypes = require(script.CardTypes)
@@ -54,6 +54,8 @@ function Cards.get(id: string): Card?
 	return byId[id]
 end
 
+-- Only says the card exists. It does NOT validate a draft pick: #16 accepts a `PickCard` id only if it is in that
+-- player's own server-stored offers, while the draft is open, within the player's pick count.
 function Cards.has(id: string): boolean
 	return byId[id] ~= nil
 end
