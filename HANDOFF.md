@@ -76,6 +76,8 @@ This is the shared source of truth for **everyone and everything working on this
 - [x] Announcer lines, music and ambience (#11, 2026-12-12): 14 original lines (vault `Design/Bonk Deck Audio.md`) spoken by the engine's `AudioTextToSpeech` (VoiceId 11, Host voice), so no voice assets are uploaded. Music loop Blu Can Swing 60 (APM Music, `1839940665`) and cafeteria ambience Spago Bar Area 1 (Pro Sound Effects, `9112875348`), both Roblox-licensed Creator Store audio. Ids, lines and `source` lines are in `src/shared/Audio/AudioConfig.luau`, which #23 hooks up.
 - [x] Card icon prep (#10, 2026-12-13; prep only, #10 stays open for the art): vault `Design/Bonk Deck Card Icons.md` has the research (8 new refs in `Assets/refs/bonk-deck/`, a 64 and 32 px read test), shared rules for all 15 icons (one subject, thick ink outline, flat fills, no text, Curse green only on the 2 Curses, Curses on a dark splat badge, 256 px PNG uploads from 1024 masters), one brief per card and one ready-to-paste ChatGPT prompt per card. Nothing is generated, uploaded or wired yet: the art needs waleedA13's own image generation and the group upload, and the ids wait for the card format (#5, PR #41) and the card configs (#14, plus #15 and #16 for cards 12 to 15).
 
+- [x] Seven personas in the issues (2026-12-12): the Personas field and Agent prompt of every open issue (#4 to #30) name Lucas and Vee and check all seven. Still to do: the Task form placeholder and the PR template checklist in `.github/` (config, needs its own PR).
+
 ### Up next (launch week, see the plan's day table and the milestone)
 - [ ] **Day 1, programmer:** Server Authority decision by lunch, Chicken Blaster with server-validated hits and the server handlers for `Fire` (#4), card data format and modifier stack (#5).
 - [ ] **Day 1, feel:** HUD shell, style sheet, placeholder fire and hit VFX.
@@ -178,6 +180,7 @@ The template `Baseplate` and stock `SpawnLocation` are parked in `ServerStorage.
 | 2026-12-12 | Audio (#11): the announcer uses the engine's text to speech (VoiceId 11) with auto-translate off, instead of recorded or uploaded voice lines; music and ambience are Roblox-licensed Creator Store audio, so nothing is uploaded to the group (shakoifish-dotcom). |
 | 2026-12-13 | Each person reviews their own PRs with agents (`code-review` in a fresh agent plus the specialist reviews that fit) and merges them once CI is green. No teammate approval needed; this replaces the "one of the other two approves" rule (owner decision, #33). Design agreements an issue asks for, like a style sheet both roles sign off, still need that person. |
 | 2026-12-13 | Remotes (#2): one `RemoteEvent` per event in `src/shared/Remotes.luau`, each carrying one table typed in `Types.luau` that names players by UserId, not by Player or character (clients may not have them streamed in). `PickCard` (client to server) was added to the issue's list so the draft screen has something to send; `CardPicked` stays server to all clients because enemy cards are visible. `DraftOffers` goes only to its own player. |
+| 2026-12-12 | Personas go from five to seven: `lucas_br2014` (a player who doesn't read English) and `vee_stacks` (a card strategist). Every issue and PR is checked against all seven (`docs/PERSONAS.md`, owner decision). |
 
 ---
 

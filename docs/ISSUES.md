@@ -57,7 +57,7 @@ gh issue edit <n> --remove-label "status: blocked"
 
 ## Writing a new issue
 
-Use the **Task** issue form. Fill in every field, including **Personas** (who the work helps or could hurt, from [PERSONAS.md](PERSONAS.md)), add one Order label, one priority label, one role label, the type and area labels and the milestone. Paste one of the prompt templates below into the "Agent prompt" field and fill in the `<...>` parts.
+Use the **Task** issue form. Fill in every field, including **Personas** (who the work helps or could hurt, out of the seven players in [PERSONAS.md](PERSONAS.md)), add one Order label, one priority label, one role label, the type and area labels and the milestone. Paste one of the prompt templates below into the "Agent prompt" field and fill in the `<...>` parts.
 
 **A new screen or effect that shows game state needs two issues** (HANDOFF §2, "Contracts between roles"): a `role: programmer` issue for the server logic and the event it fires through the shared remotes module, and a `role: feel` issue for how it looks, moves and sounds on the client. Write both up front, and make the feel issue depend on the programmer one (or on event names already agreed in `src/shared/Remotes.luau` and `src/shared/Types.luau`), so neither role waits to find out it's needed.
 
@@ -127,7 +127,7 @@ Done when:
 You are the agent helping the owner (waleedA13) with issue #<issue number> in waleedA13/bonk-deck.
 The owner does every step that needs their account, money, ID, a password or a one-time code. You guide, check and record.
 
-1. Read HANDOFF.md and AGENTS.md first and follow them. Keep the players in docs/PERSONAS.md in mind for any choice that affects them.
+1. Read HANDOFF.md and AGENTS.md first and follow them. Keep the seven players in docs/PERSONAS.md in mind for any choice that affects them.
 2. Read the team's Obsidian vault (waleedA13/rmp-vault, cloned next to this repo): `git pull --rebase` it, search it for this issue's topic, read every matching note and follow their [[links]] one level out. Tell the owner which notes you read and what they change.
 3. Check that the issues this depends on are closed: <#numbers, or none>. If any are open, stop and say which.
 4. Walk the owner through the steps below one at a time (in the browser if you have one). Never type passwords, codes, payment or ID details, never buy anything, and never accept terms or consent screens for them. Stop and let them do those parts.
