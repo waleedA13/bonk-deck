@@ -1,7 +1,7 @@
 """Turns a skinned character GLB into a Roblox R15 skinned body (issue #9).
 
 Run headless (Blender 5.x), from the repo root:
-    blender -b --factory-startup --python tools/art/skins/skinned_to_r15.py -- <lihfolk scripts dir> <source.glb> <out dir> <Name> [turn]
+    blender -b --factory-startup --python-exit-code 1 --python tools/art/skins/skinned_to_r15.py -- <lihfolk scripts dir> <source.glb> <out dir> <Name> [turn]
 
 The source is one skinned mesh on a humanoid skeleton (Hips, Chest, Head, Thigh/Shin/Foot, Upper arm/Forearm/Hand,
 .L and .R). This reduces it to the character triangle ceiling, rebuilds the skeleton with the R15 names and
@@ -89,7 +89,7 @@ def main():
     bpy.ops.object.mode_set(mode="OBJECT")
 
     # 3. Point the mesh at the new skeleton.
-    for g in ob.vertex_groups:
+    for g in list(ob.vertex_groups):  # a copy: groups are removed inside the loop
         if g.name in R15 or g.name in EXTRA:
             g.name = new_name(g.name)
         else:
@@ -151,6 +151,12 @@ def main():
     if report["max_influences"] > 4:
         report["fails"].append(f"{report['max_influences']} bone influences on a vertex, Roblox allows 4")
 
+    with open(os.path.join(OUT, NAME + "_report.json"), "w") as f:
+        json.dump(report, f, indent=1)
+    print("R15_REPORT", json.dumps(report))
+    if report["fails"]:
+        sys.exit(1)
+
     bpy.ops.object.select_all(action="DESELECT")
     rig.select_set(True)
     for o in pieces.values():
@@ -177,11 +183,6 @@ def main():
     bpy.context.scene.display.shading.color_type = "TEXTURE"
     lf.render_review(whole, os.path.join(OUT, "review"), size=768)
 
-    with open(os.path.join(OUT, NAME + "_report.json"), "w") as f:
-        json.dump(report, f, indent=1)
-    print("R15_REPORT", json.dumps(report))
-    if report["fails"]:
-        sys.exit(1)
 
 
 main()
