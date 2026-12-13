@@ -116,6 +116,8 @@ def main():
                     score[p] = score.get(p, 0.0) + ge.weight
         assert score, f"face {poly.index} has no weights"
         face_part.append(max(score, key=score.get))
+    # Keep the whole body's shading normals, or every cut between two parts shows as a hard seam.
+    normals = [[tuple(ob.data.corner_normals[li].vector) for li in poly.loop_indices] for poly in ob.data.polygons]
     pieces = {}
     for part in sorted(set(R15.values())):
         piece = ob.copy()
@@ -129,6 +131,9 @@ def main():
         bm.to_mesh(piece.data)
         bm.free()
         assert piece.data.polygons, f"{part} got no faces"
+        kept = [n for i, face in enumerate(normals) if face_part[i] == part for n in face]
+        assert len(kept) == len(piece.data.loops), f"{part}: normals do not match the kept faces"
+        piece.data.normals_split_custom_set(kept)
         pieces[part] = piece
     bpy.data.objects.remove(ob, do_unlink=True)
 
