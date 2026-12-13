@@ -1,0 +1,279 @@
+--!strict
+-- Placeholder fire and hit effects (#7), client only. They stand in until the weapon (#4), its model (#8) and the
+-- real hit feedback (#23) land, and they key off the combat payloads, not the weapon:
+--   playShot(Types.FirePayload): a foam puff at the shot's origin, facing the shot.
+--   playHit(Types.HitLandedPayload): a white foam flash with confetti flecks where the server says the hit landed.
+-- All ages (HANDOFF Known issues): foam and confetti only, never red; the spec checks every colour.
+-- Cheap by construction: two fixed pools (VfxPool), bursts only, short lives, the phone budget (VfxBudget), and
+-- the worst case (every rig busy at full quality) is under the phone's live-particle cap (spec).
+-- Particles use the engine's default sprite; a soft foam or square confetti texture is a later upload.
+-- Spec: tests/unit/client/vfx/CombatFx.spec.luau
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+
+local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local VfxBudget = require(script.Parent.VfxBudget)
+local VfxPool = require(script.Parent.VfxPool)
+
+local CombatFx = {}
+
+CombatFx.FOLDER_NAME = "BonkFx"
+
+export type Burst = {
+	name: string,
+	count: number, -- particles at full quality
+	lifetime: NumberRange,
+	colors: { Color3 }, -- one colour, or a start and end colour over the particle's life
+	props: { [string]: any }, -- other ParticleEmitter properties
+}
+
+export type Recipe = {
+	life: number, -- seconds a rig stays busy; every burst's lifetime fits inside it
+	pool: number, -- rigs: at most this many of the effect at once
+	bursts: { Burst },
+}
+
+local WHITE = UiStyle.Colors.Text
+local W = UiStyle.World
+
+local function ns(a: number, b: number): NumberSequence
+	return NumberSequence.new(a, b)
+end
+
+local FADE = NumberSequence.new({
+	NumberSequenceKeypoint.new(0, 0),
+	NumberSequenceKeypoint.new(0.7, 0.1),
+	NumberSequenceKeypoint.new(1, 1),
+})
+
+local function confetti(name: string, color: Color3, count: number): Burst
+	return {
+		name = name,
+		count = count,
+		lifetime = NumberRange.new(0.35, 0.5),
+		colors = { color },
+		props = {
+			Speed = NumberRange.new(10, 18),
+			SpreadAngle = Vector2.new(180, 180),
+			Acceleration = Vector3.new(0, -35, 0),
+			Drag = 3,
+			Size = ns(0.35, 0.25),
+			Squash = ns(0.6, -0.4), -- flat flecks that flutter
+			Rotation = NumberRange.new(0, 360),
+			RotSpeed = NumberRange.new(-400, 400),
+			Transparency = FADE,
+		},
+	}
+end
+
+-- A soft round puff that ships with the engine (no upload, no licence), so foam reads as foam, not the default
+-- sparkle. A custom foam and confetti texture replaces it later.
+CombatFx.SOFT_SPRITE = "rbxasset://textures/particles/smoke_main.dds"
+
+local Recipes: { [string]: Recipe } = {
+	Muzzle = {
+		life = 0.3,
+		pool = 6,
+		bursts = {
+			{
+				name = "Flash",
+				count = 1,
+				lifetime = NumberRange.new(0.05, 0.08),
+				colors = { WHITE },
+				props = { Speed = NumberRange.new(0), Size = ns(1.4, 1.9), LightEmission = 0.6, ZOffset = 1 },
+			},
+			{
+				name = "Puff",
+				count = 5,
+				lifetime = NumberRange.new(0.15, 0.28),
+				colors = { WHITE, W.RubberYellow }, -- the Chicken Blaster's own pale yellow (signature colour)
+				props = {
+					EmissionDirection = Enum.NormalId.Front,
+					Speed = NumberRange.new(6, 12),
+					SpreadAngle = Vector2.new(25, 25),
+					Drag = 8,
+					Size = ns(0.7, 0.1),
+					Texture = CombatFx.SOFT_SPRITE,
+					Transparency = FADE,
+				},
+			},
+		},
+	} :: Recipe,
+	Hit = {
+		life = 0.5,
+		pool = 10,
+		bursts = {
+			{
+				name = "Flash",
+				count = 1,
+				lifetime = NumberRange.new(0.06, 0.08),
+				colors = { WHITE },
+				props = { Speed = NumberRange.new(0), Size = ns(2.2, 2.8), LightEmission = 0.6, ZOffset = 1 },
+			},
+			{
+				name = "Foam",
+				count = 8,
+				lifetime = NumberRange.new(0.2, 0.35),
+				colors = { WHITE, W.CreamFloor },
+				props = {
+					Speed = NumberRange.new(8, 16),
+					SpreadAngle = Vector2.new(180, 180),
+					Drag = 6,
+					Size = ns(0.6, 0.05),
+					Texture = CombatFx.SOFT_SPRITE,
+					Transparency = FADE,
+				},
+			},
+			confetti("Sky", W.SkyTable, 3),
+			confetti("Berry", W.BerryMilk, 3),
+			confetti("Butter", W.ButterWall, 3),
+			confetti("Ink", UiStyle.Colors.Ink, 4), -- dark flecks so the burst still reads on the cream floor (2 on touch)
+		},
+	} :: Recipe,
+}
+CombatFx.Recipes = Recipes
+
+local pools: { [string]: VfxPool.Pool } = {}
+local last: { [string]: VfxPool.Rig } = {}
+local folder: Folder? = nil
+
+local function sequence(colors: { Color3 }): ColorSequence
+	if #colors >= 2 then
+		return ColorSequence.new(colors[1], colors[2])
+	end
+	return ColorSequence.new(colors[1])
+end
+
+local function buildPool(name: string, recipe: Recipe, parent: Folder): VfxPool.Pool
+	return VfxPool.new(name, recipe.pool, function(attachment: Attachment)
+		local emitters: { [string]: ParticleEmitter } = {}
+		for _, burst in recipe.bursts do
+			local emitter = Instance.new("ParticleEmitter")
+			emitter.Name = burst.name
+			emitter.Rate = 0
+			emitter.Lifetime = burst.lifetime
+			emitter.Color = sequence(burst.colors)
+			emitter.LightInfluence = 0
+			for key, value in burst.props do
+				(emitter :: any)[key] = value
+			end
+			emitter.Parent = attachment
+			emitters[burst.name] = emitter
+		end
+		return emitters
+	end, parent)
+end
+
+-- Every pool is made at once on the first effect, so the instance count is fixed from then on.
+local function pool(name: string): VfxPool.Pool
+	local f = folder
+	if f == nil or f.Parent == nil then
+		CombatFx.reset()
+		local created = Instance.new("Folder")
+		created.Name = CombatFx.FOLDER_NAME
+		for recipeName, recipe in CombatFx.Recipes do
+			pools[recipeName] = buildPool(recipeName, recipe, created)
+		end
+		created.Parent = Workspace
+		folder = created
+	end
+	return pools[name]
+end
+
+-- What the player is using now (not what the device could use): TouchEnabled plus KeyboardEnabled misreads a
+-- phone with a keyboard attached, and the emulator reports a keyboard. Read per effect, so switching input applies.
+local function touch(): boolean
+	return UserInputService.PreferredInput == Enum.PreferredInput.Touch
+end
+
+local function finiteVector(v: any): boolean
+	if typeof(v) ~= "Vector3" then
+		return false
+	end
+	for _, n in { v.X, v.Y, v.Z } do
+		if n ~= n or n == math.huge or n == -math.huge then
+			return false
+		end
+	end
+	return true
+end
+
+-- Plays `name` at `cframe` if the budget lets it. Returns whether it played.
+local function play(name: string, cframe: CFrame, important: boolean, cameraPosition: Vector3?): boolean
+	local distance = if cameraPosition then (cameraPosition - cframe.Position).Magnitude else nil
+	local ok, detail = VfxBudget.decide(distance, important, VfxBudget.quality(touch()))
+	if not ok then
+		return false
+	end
+	local recipe = CombatFx.Recipes[name]
+	local rig = VfxPool.acquire(pool(name), os.clock(), recipe.life, important)
+	if rig == nil then
+		return false
+	end
+	rig.part.CFrame = cframe
+	for _, burst in recipe.bursts do
+		local n = VfxBudget.count(burst.count, detail)
+		rig.emitters[burst.name]:Emit(n)
+	end
+	last[name] = rig
+	return true
+end
+
+-- HitLanded comes from the server, but a client still checks the shape before it draws anything.
+function CombatFx.validHit(payload: any): boolean
+	return typeof(payload) == "table"
+		and typeof(payload.attacker) == "number"
+		and typeof(payload.victim) == "number"
+		and finiteVector(payload.position)
+end
+
+function CombatFx.validShot(payload: any): boolean
+	return typeof(payload) == "table"
+		and finiteVector(payload.origin)
+		and finiteVector(payload.direction)
+		and payload.direction.Magnitude > 1e-3
+end
+
+-- Your own hits, landed or taken, are never skipped by the budget.
+function CombatFx.hitImportant(payload: any, localUserId: number): boolean
+	return payload.attacker == localUserId or payload.victim == localUserId
+end
+
+function CombatFx.playHit(payload: any, localUserId: number, cameraPosition: Vector3?): boolean
+	if not CombatFx.validHit(payload) then
+		return false
+	end
+	return play("Hit", CFrame.new(payload.position), CombatFx.hitImportant(payload, localUserId), cameraPosition)
+end
+
+-- `mine`: the local player's own shot (never skipped).
+function CombatFx.playShot(payload: any, mine: boolean, cameraPosition: Vector3?): boolean
+	if not CombatFx.validShot(payload) then
+		return false
+	end
+	local origin: Vector3 = payload.origin
+	return play("Muzzle", CFrame.lookAt(origin, origin + payload.direction.Unit), mine, cameraPosition)
+end
+
+-- The rig the last `name` effect used (specs and the Studio preview).
+function CombatFx.lastRig(name: string): VfxPool.Rig?
+	return last[name]
+end
+
+-- Removes every rig and the folder (specs, or a full teardown).
+function CombatFx.reset()
+	for _, p in pools do
+		VfxPool.destroy(p)
+	end
+	table.clear(pools)
+	table.clear(last)
+	local f = folder
+	if f then
+		f:Destroy()
+		folder = nil
+	end
+end
+
+return CombatFx
