@@ -90,6 +90,22 @@ describe("Remotes", function()
 		expect(ok).toBe(false)
 		expect(tostring(err)).toMatch("Fire is a Folder, not a RemoteEvent")
 	end)
+
+	it("errors clearly when something that isn't a Folder is called ReplicatedStorage.Remotes", function()
+		local real = remotesFolder()
+		real.Name = "RemotesSaved"
+		local impostor = Instance.new("Configuration")
+		impostor.Name = "Remotes"
+		impostor.Parent = ReplicatedStorage
+		local fresh = (ReplicatedStorage.Shared :: any).Remotes:Clone()
+
+		local ok, err = pcall(require, fresh)
+
+		impostor:Destroy()
+		real.Name = "Remotes"
+		expect(ok).toBe(false)
+		expect(tostring(err)).toMatch("ReplicatedStorage.Remotes is a Configuration, not a Folder")
+	end)
 end)
 
 return nil
