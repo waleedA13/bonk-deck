@@ -67,6 +67,7 @@ This is the shared source of truth for **everyone and everything working on this
 
 - [x] Launch-week issues #1 to #29 created in the milestone "Launch week (14 to 20 Dec)", same label scheme as ragdoll-meme-party plus `role: programmer`, `role: feel`, `role: world & art`, and `Order 7`. Start with the Order 1 issues: #1, #2, #3.
 - [x] Test and Live experiences (#1, 2026-12-12): both private, owned by Risotto Games, ids in §2. hatimthegoat-ui (Roblox `hatim7676`) and shakoifish-dotcom (`Lazerthenazzer`) are in the group's **Developer** role, which has Edit on Test only. Live is R15 Only (Avatar Settings), genre Shooter / Deathmatch Shooter (locked until 11 Jan 2027), and has a placeholder description that #27 replaces. Live's content questionnaire is sent: Roblox rating **Mild**, descriptor Violence (Repeated/Mild), so Kids & Select stay open; IARC ratings pending (preview: ESRB E10+, PEGI 7, USK 6+).
+- [x] Art style sheet (#3, agreed by shakoifish-dotcom 2026-12-13 on PR #31): vault `Design/Bonk Deck Art Direction.md`, section "Chosen". A mix: option C's comic look for characters, weapons and props (flat colours, outline shells on characters only) with option A's card and HUD layout and palette. #6, #7, #8, #9, #17 and #20 follow it.
 
 ### Up next (launch week, see the plan's day table and the milestone)
 - [ ] **Sun 13 Dec, programmer (if possible):** land #2 (toolchain plus stubbed `Remotes.luau` and `Types.luau` event names) so nobody is idle Monday morning.
@@ -82,6 +83,7 @@ This is the shared source of truth for **everyone and everything working on this
 ### Known issues
 - Live's questionnaire was answered for the launch build: no purchases, no crude humor, fantastical setting, no blood. **Re-submit it** (Creator Hub, Live, Content rating) when the week 2 shop ships, and if any burp or fart sound, red hit particles or a realistic setting gets added. New experiences start in the 16+ trial until enough engaged 16+ players play (vault `Research/Marketing/Kids and Select Evaluation.md`).
 - Live still shows the name `BONK DECK Live`; set the store title `BONK DECK [Card Shooter]` with #27 before launch.
+- Comic look not yet proven in game: the comic mock-up (first shelled Sir Yapsalot, flat Chicken Blaster, one table, one restyled card) and its PC and phone emulator captures are due Wed 16 Dec. The outline shells' cost on a real low-end phone is not measured until the day 4 phone check; if too high, characters fall back to a thin `Highlight` and shells move to week 2.
 
 ---
 
