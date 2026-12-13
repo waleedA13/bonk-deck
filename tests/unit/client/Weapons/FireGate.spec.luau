@@ -5,7 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
-local FireGate = require((StarterPlayer :: any).StarterPlayerScripts.Client.Weapons.FireGate)
+local FireGate = require(StarterPlayer.StarterPlayerScripts.Client.Weapons.FireGate)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
