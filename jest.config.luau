@@ -1,0 +1,9 @@
+-- Config for jest-roblox (https://github.com/christopher-buss/jest-roblox-cli).
+-- Keep this file to plain values only, so it loads without extra tools.
+return {
+	rojoProject = "test.project.json",
+	placeFile = "build/test.rbxl",
+	jestPath = "ReplicatedStorage/DevPackages/Jest",
+	-- One Open Cloud task runs every test. Roblox stops a task after 5 minutes.
+	timeout = 240000,
+}

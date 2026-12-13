@@ -1,0 +1,184 @@
+name: CI
+
+# Layout (see docs/CI.md):
+#   static   ─┐  format, lint, types, build   (parallel, seconds, no secrets)
+#   security ─┘  secret scan, backdoor scan   (parallel, seconds, no secrets)
+#   test        unit + integration tests in Roblox via Open Cloud (after static)
+# A weekly run on main catches an expired Open Cloud key or a Roblox engine change before a PR hits it.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 6 * * 1" # Mondays 06:17 UTC, on main. Off the hour: GitHub delays or drops scheduled runs at :00, its busiest time.
+  workflow_dispatch: # run it by hand from the Actions tab
+
+permissions:
+  contents: read
+
+concurrency:
+  # One group per PR: a new push cancels that PR's older run.
+  # One group per commit on main: GitHub keeps only one waiting run per group, so a shared main group would drop runs.
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Keep in sync with luau-lsp in rokit.toml. The type definitions file is pinned to that release's commit.
+  LUAU_LSP_VERSION: "1.70.1"
+  LUAU_LSP_COMMIT: "0382dc76ca9b73df3c8e7c9cd85a8dd493cbd0ae"
+  ROKIT_VERSION: "v1.2.0"
+
+jobs:
+  static:
+    name: Format, lint, types, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install tools (Rokit)
+        uses: CompeyDev/setup-rokit@1d9390883f7ebce19d48f5b8d006e11d387c92ab # v0.2.1
+        with:
+          version: ${{ env.ROKIT_VERSION }}
+          cache: "true"
+
+      - name: Cache Wally packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            Packages
+            ServerPackages
+            DevPackages
+          key: wally-${{ runner.os }}-${{ hashFiles('wally.lock') }}
+
+      - name: Install packages (Wally)
+        id: packages
+        run: wally install
+
+      # Every check below runs even if an earlier one failed, so one run shows every problem.
+      - name: Format check (StyLua)
+        if: ${{ !cancelled() }}
+        run: stylua --check src tests tools jest.config.luau
+
+      - name: Lint (Selene)
+        if: ${{ !cancelled() }}
+        run: selene src tests tools
+
+      - name: Type check (luau-lsp)
+        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+        run: |
+          rojo sourcemap test.project.json --output sourcemap.json
+          wally-package-types --sourcemap sourcemap.json DevPackages/
+          if [ -d Packages ]; then wally-package-types --sourcemap sourcemap.json Packages/; fi
+          curl -fsSL -o globalTypes.d.luau \
+            "https://raw.githubusercontent.com/JohnnyMorganz/luau-lsp/${LUAU_LSP_COMMIT}/scripts/globalTypes.d.luau"
+          luau-lsp analyze \
+            --definitions:@roblox=globalTypes.d.luau \
+            --sourcemap=sourcemap.json \
+            --base-luaurc=.luaurc \
+            --ignore="Packages/**" --ignore="ServerPackages/**" --ignore="DevPackages/**" \
+            src tests
+
+      - name: Build game place (Rojo)
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p build
+          rojo build default.project.json --output build/game.rbxl
+
+      - name: Save game place
+        if: ${{ success() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: game-place
+          path: build/game.rbxl
+          retention-days: 7
+
+  security:
+    name: Secret and backdoor scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # Gitleaks scans every commit, not just the latest files
+          persist-credentials: false
+
+      - name: Install tools (Rokit)
+        uses: CompeyDev/setup-rokit@1d9390883f7ebce19d48f5b8d006e11d387c92ab # v0.2.1
+        with:
+          version: ${{ env.ROKIT_VERSION }}
+          cache: "true"
+
+      - name: Secret scan (Gitleaks)
+        if: ${{ !cancelled() }}
+        run: gitleaks git --redact --verbose --exit-code 1 .
+
+      - name: Backdoor scan
+        if: ${{ !cancelled() }}
+        run: bash scripts/check-backdoors.sh
+
+  test:
+    name: Unit + integration tests (Roblox)
+    needs: static
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # No shared concurrency group: GitHub keeps only one pending job per group and cancels the rest.
+    # PRs test in parallel. jest-roblox waits out Roblox's 429 (5 task starts per minute per API key).
+    env:
+      ROBLOX_OPEN_CLOUD_API_KEY: ${{ secrets.ROBLOX_OPEN_CLOUD_API_KEY }}
+      ROBLOX_UNIVERSE_ID: ${{ vars.ROBLOX_CI_UNIVERSE_ID }}
+      ROBLOX_PLACE_ID: ${{ vars.ROBLOX_CI_PLACE_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Decide whether to run tests
+        id: gate
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ -z "$ROBLOX_OPEN_CLOUD_API_KEY" ] || [ -z "$ROBLOX_UNIVERSE_ID" ] || [ -z "$ROBLOX_PLACE_ID" ]; then
+            echo "::warning title=Tests skipped::Open Cloud is not set up yet. See docs/CI.md, 'Owner setup'."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            code_changes=$(git diff --name-only "origin/${BASE_REF}...HEAD" | grep -vE '(\.md$|^docs/)' || true)
+            if [ -z "$code_changes" ]; then
+              echo "::notice title=Tests skipped::This PR only changes docs."
+              echo "run=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          echo "run=true" >> "$GITHUB_OUTPUT"
+
+      - name: Install tools (Rokit)
+        if: ${{ steps.gate.outputs.run == 'true' }}
+        uses: CompeyDev/setup-rokit@1d9390883f7ebce19d48f5b8d006e11d387c92ab # v0.2.1
+        with:
+          version: ${{ env.ROKIT_VERSION }}
+          cache: "true"
+
+      - name: Cache Wally packages
+        if: ${{ steps.gate.outputs.run == 'true' }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            Packages
+            ServerPackages
+            DevPackages
+          key: wally-${{ runner.os }}-${{ hashFiles('wally.lock') }}
+
+      - name: Install packages (Wally)
+        if: ${{ steps.gate.outputs.run == 'true' }}
+        run: wally install
+
+      - name: Run tests in Roblox (Open Cloud)
+        if: ${{ steps.gate.outputs.run == 'true' }}
+        run: jest-roblox --backend open-cloud --formatters default --formatters github-actions
