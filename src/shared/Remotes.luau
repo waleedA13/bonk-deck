@@ -11,13 +11,23 @@ local RunService = game:GetService("RunService")
 local FOLDER_NAME = "Remotes"
 local IS_SERVER = RunService:IsServer()
 
-local folder: Instance
+local function assertFolder(instance: Instance): Folder
+	assert(instance:IsA("Folder"), `Remotes: ReplicatedStorage.{FOLDER_NAME} is a {instance.ClassName}, not a Folder`)
+	return instance
+end
+
+local folder: Folder
 if IS_SERVER then
-	folder = ReplicatedStorage:FindFirstChild(FOLDER_NAME) or Instance.new("Folder")
-	folder.Name = FOLDER_NAME
-	folder.Parent = ReplicatedStorage
+	local existing = ReplicatedStorage:FindFirstChild(FOLDER_NAME)
+	if existing then
+		folder = assertFolder(existing)
+	else
+		folder = Instance.new("Folder")
+		folder.Name = FOLDER_NAME
+		folder.Parent = ReplicatedStorage
+	end
 else
-	folder = ReplicatedStorage:WaitForChild(FOLDER_NAME)
+	folder = assertFolder(ReplicatedStorage:WaitForChild(FOLDER_NAME))
 end
 
 local function remoteEvent(name: string): RemoteEvent
@@ -40,7 +50,8 @@ return table.freeze({
 
 	-- Client to server: (Types.FirePayload). "I fired": shot id, origin, direction, time. The server rate limits it,
 	-- checks every field is the right type and finite, then fire rate, ammo and the origin against its own
-	-- buffered position before it records the shot. Hits never come from this event alone.
+	-- buffered position before it records the shot. Hits never come from this event alone. `shotId` and `firedAt`
+	-- are the client's own claims and untrusted (see Types.FirePayload).
 	Fire = remoteEvent("Fire"),
 
 	-- Server to all clients: (Types.HitLandedPayload). A shot the server accepted hit someone, so play the hit
@@ -77,6 +88,7 @@ return table.freeze({
 	PickCard = remoteEvent("PickCard"),
 
 	-- Server to all clients: (Types.CardPickedPayload). A player took a card, so every client can show it over
-	-- them (enemy cards are visible). Clients never fire it.
+	-- them (enemy cards are visible). When it fires is #16's call: sending each pick during the draft would let
+	-- players counter-pick, so it may wait until the draft closes. Clients never fire it.
 	CardPicked = remoteEvent("CardPicked"),
 })

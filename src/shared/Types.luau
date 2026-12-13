@@ -19,11 +19,16 @@ export type CardId = string
 -- Fire, client to server: "I fired a projectile." The server records each shot (id, origin, direction, time) and
 -- validates it (fire rate, ammo, origin against its own buffered position) before it counts. #4 decides whether
 -- the server simulates projectiles or checks client hit claims, and adds what that needs.
+-- Every field comes from the client and is untrusted, `shotId` and `firedAt` included.
 export type FirePayload = {
-	shotId: number, -- the client's counter for its own shots, so a later hit can name the shot
+	-- The client's counter for its own shots, so a later hit can name the shot. Untrusted: #4 requires it to be a
+	-- bounded integer that increases per player, and drops repeats.
+	shotId: number,
 	origin: Vector3,
 	direction: Vector3,
-	firedAt: number, -- workspace:GetServerTimeNow() on the client when it fired
+	-- workspace:GetServerTimeNow() on the client when it fired. Untrusted: a client can backdate it to widen its
+	-- own rewind window, so #4 clamps it to the server's receive time minus a small rewind sized from ping.
+	firedAt: number,
 }
 
 -- HitLanded, server to all clients: a shot the server accepted hit someone. Clients play hit feedback.
@@ -76,9 +81,10 @@ export type PickCardPayload = {
 	cardId: CardId,
 }
 
--- CardPicked, server to all clients: a player took a card (enemy cards are visible to everyone).
+-- CardPicked, server to all clients: a player took a card (enemy cards are visible to everyone). #16 decides
+-- when it fires: on each pick, or only when the draft closes so nobody can counter-pick during the 12 s.
 export type CardPickedPayload = {
-	player: CombatantId,
+	playerId: CombatantId,
 	cardId: CardId,
 }
 
