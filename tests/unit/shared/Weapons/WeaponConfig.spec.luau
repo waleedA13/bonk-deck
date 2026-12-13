@@ -2,6 +2,7 @@
 -- Weapon config (#4): one frozen entry per weapon, every stat a positive finite number.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local CardTypes = require(ReplicatedStorage.Shared.Cards.CardTypes)
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 
@@ -10,13 +11,13 @@ local it = JestGlobals.it
 local expect = JestGlobals.expect
 
 local NUMBER_FIELDS = {
-	"damage",
-	"fireInterval",
-	"projectileSpeed",
+	"Damage",
+	"FireRate",
+	"ProjectileSpeed",
+	"MagSize",
+	"ReloadTime",
 	"projectileRadius",
 	"maxRange",
-	"magSize",
-	"reloadSeconds",
 }
 
 describe("WeaponConfig", function()
@@ -33,9 +34,30 @@ describe("WeaponConfig", function()
 				local ok = typeof(value) == "number" and value == value and value > 0 and value < math.huge
 				expect(`{id}.{field} ok={ok}`).toBe(`{id}.{field} ok=true`)
 			end
-			expect(stats.magSize).toBe(math.floor(stats.magSize))
+			expect(stats.MagSize).toBe(math.floor(stats.MagSize))
 			expect(stats.projectileGravity >= 0).toBe(true)
 		end
+	end)
+
+	it("names its card stats exactly as the card engine does, so the modifier stack resolves them by name", function()
+		local known = {}
+		for _, name in CardTypes.Stats do
+			known[name] = true
+		end
+		expect(#WeaponConfig.CardStats > 0).toBe(true)
+		for _, name in WeaponConfig.CardStats do
+			expect(`{name} is a card stat={known[name] == true}`).toBe(`{name} is a card stat=true`)
+			for id, stats in WeaponConfig.Weapons do
+				expect(`{id}.{name} type={typeof((stats :: any)[name])}`).toBe(`{id}.{name} type=number`)
+			end
+		end
+		for _, name in { "Damage", "FireRate", "MagSize", "ReloadTime", "ProjectileSpeed" } do
+			expect(table.find(WeaponConfig.CardStats, name) ~= nil).toBe(true)
+		end
+	end)
+
+	it("keeps FireRate in shots per second, as cards count it", function()
+		expect(WeaponConfig.Weapons.ChickenBlaster.FireRate).toBe(4)
 	end)
 
 	it("marks numbers the plan doesn't give as placeholders for the balance pass (#26)", function()

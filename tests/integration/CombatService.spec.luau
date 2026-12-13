@@ -18,6 +18,7 @@ local expect = JestGlobals.expect
 local afterEach = JestGlobals.afterEach
 
 local BLASTER = WeaponConfig.Weapons.ChickenBlaster
+local INTERVAL = 1 / BLASTER.FireRate
 local BASE = Vector3.new(3000, 50, 0)
 
 local models: { Instance } = {}
@@ -48,6 +49,17 @@ local function wall(offset: Vector3)
 	part.Name = "TestWall"
 	part.Anchored = true
 	part.Size = Vector3.new(20, 20, 1)
+	part.Position = BASE + offset
+	part.Parent = workspace
+	table.insert(models, part)
+end
+
+-- An anchored block of `size` centred at BASE + offset (cover, walls with edges).
+local function block(offset: Vector3, size: Vector3)
+	local part = Instance.new("Part")
+	part.Name = "TestBlock"
+	part.Anchored = true
+	part.Size = size
 	part.Position = BASE + offset
 	part.Parent = workspace
 	table.insert(models, part)
@@ -127,7 +139,7 @@ describe("CombatService.request", function()
 		expect(reason).toBe(nil)
 		expect(accepted).toBe(true)
 		expect(CombatService.liveShotCount(shooter.UserId)).toBe(1)
-		expect(shooter:GetAttribute("Ammo")).toBe(BLASTER.magSize - 1)
+		expect(shooter:GetAttribute("Ammo")).toBe(BLASTER.MagSize - 1)
 	end)
 
 	it("rejects a malformed payload before anything else", function()
@@ -158,7 +170,7 @@ describe("CombatService.request", function()
 		local t = freshTime()
 		local shooter = combatant("Shooter", Vector3.zero, t)
 		CombatService.request(shooter, fire(1, Vector3.zero, Vector3.new(0, 0, -1), t), t)
-		local early = t + BLASTER.fireInterval / 4
+		local early = t + INTERVAL / 4
 		local _, reason = CombatService.request(shooter, fire(2, Vector3.zero, Vector3.new(0, 0, -1), early), early)
 		expect(reason).toBe("TooFast")
 	end)
@@ -167,23 +179,23 @@ describe("CombatService.request", function()
 		local t = freshTime()
 		local shooter = combatant("Shooter", Vector3.zero, t)
 		local now = t
-		for id = 1, BLASTER.magSize do
-			now += BLASTER.fireInterval
+		for id = 1, BLASTER.MagSize do
+			now += INTERVAL
 			CombatService.sample(now)
 			local ok = CombatService.request(shooter, fire(id, Vector3.zero, Vector3.new(0, 0, -1), now), now)
 			expect(`shot {id} ok={ok}`).toBe(`shot {id} ok=true`)
 		end
-		now += BLASTER.fireInterval
+		now += INTERVAL
 		CombatService.sample(now)
 		local _, reason = CombatService.request(shooter, fire(100, Vector3.zero, Vector3.new(0, 0, -1), now), now)
 		expect(reason).toBe("Reloading")
 		expect(shooter:GetAttribute("Ammo")).toBe(0)
 		expect(shooter:GetAttribute("ReloadEndsAt") > now).toBe(true)
 
-		now += BLASTER.reloadSeconds
+		now += BLASTER.ReloadTime
 		CombatService.sample(now)
 		CombatService.step(now)
-		expect(shooter:GetAttribute("Ammo")).toBe(BLASTER.magSize)
+		expect(shooter:GetAttribute("Ammo")).toBe(BLASTER.MagSize)
 		local ok = CombatService.request(shooter, fire(101, Vector3.zero, Vector3.new(0, 0, -1), now), now)
 		expect(ok).toBe(true)
 	end)
@@ -200,8 +212,91 @@ describe("CombatService.request", function()
 		local t = freshTime()
 		local shooter = combatant("Shooter", Vector3.zero, t)
 		wall(Vector3.new(0, 0, -2))
-		local _, reason = CombatService.request(shooter, fire(1, Vector3.new(0, 1, -4), Vector3.new(0, 0, -1), t), t)
+		local _, reason =
+			CombatService.request(shooter, fire(1, Vector3.new(0, 1.5, -3.5), Vector3.new(0, 0, -1), t), t)
 		expect(reason).toBe("OriginBlocked")
+	end)
+
+	it("rejects a shooter whose chest is inside a wall (a character moved into a part)", function()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		block(Vector3.new(0, 1.5, 0), Vector3.new(6, 6, 6))
+		local _, reason = CombatService.request(shooter, fire(1, Vector3.new(0, 1.5, -2), Vector3.new(0, 0, -1), t), t)
+		expect(reason).toBe("OriginBlocked")
+	end)
+
+	it("rejects a muzzle held up over full cover (periscope), measured from the chest", function()
+		local t = freshTime()
+		-- Floor 3 below the root, 7.5-stud full cover 4 studs in front (top at root + 4.5).
+		block(Vector3.new(0, 0.75, -4), Vector3.new(20, 7.5, 1))
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local _, target = combatant("Target", Vector3.new(0, 0, -30), t)
+		local origin = Vector3.new(0, 6, 0)
+		local direction = (Vector3.new(0, 0, -30) - origin).Unit
+		local accepted, reason = CombatService.request(shooter, fire(1, origin, direction, t), t)
+		CombatService.step(t + 1)
+		expect(accepted).toBe(false)
+		expect(reason).toBe("OriginFar")
+		expect(healthOf(target)).toBe(100)
+	end)
+
+	it(
+		"fires from the server's own muzzle, so a raised muzzle inside the bound still can't shoot over cover",
+		function()
+			local t = freshTime()
+			block(Vector3.new(0, 0.75, -4), Vector3.new(20, 7.5, 1))
+			local shooter = combatant("Shooter", Vector3.zero, t)
+			local _, target = combatant("Target", Vector3.new(0, 0, -30), t)
+			local origin = Vector3.new(0, 3.5, 0)
+			local direction = (Vector3.new(0, 0, -30) - origin).Unit
+			CombatService.request(shooter, fire(1, origin, direction, t), t)
+			local results = CombatService.step(t + 1)
+			expect(results[1].kind).toBe("Wall")
+			expect(healthOf(target)).toBe(100)
+		end
+	)
+
+	it(
+		"fires from the server's own muzzle, so a muzzle moved sideways past a cover edge can't shoot round it",
+		function()
+			local t = freshTime()
+			-- Cover in front of the shooter that ends at x = 1.5; the target stands in the open at x = 3.
+			block(Vector3.new(-4.25, 0.75, -4), Vector3.new(11.5, 7.5, 1))
+			local shooter = combatant("Shooter", Vector3.zero, t)
+			local _, target = combatant("Target", Vector3.new(3, 0, -30), t)
+			local origin = Vector3.new(3, 1.5, -1)
+			local direction = (Vector3.new(3, 0, -30) - origin).Unit
+			CombatService.request(shooter, fire(1, origin, direction, t), t)
+			local results = CombatService.step(t + 1)
+			expect(results[1].kind).toBe("Wall")
+			expect(healthOf(target)).toBe(100)
+		end
+	)
+
+	it("logs how late a shot arrived past half the ping, and that its fire time was clamped", function()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		CombatService.request(shooter, fire(1, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), t - 0.3), t)
+		local summary = CombatService.statsFor(shooter.UserId)
+		assert(summary, "expected stats")
+		expect(summary.timing.count).toBe(1)
+		expect(summary.timing.meanLateSeconds).toBeCloseTo(0.3, 3)
+		expect(summary.timing.clamped).toBe(1)
+	end)
+
+	it("gives a full magazine on respawn", function()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local now = t
+		for id = 1, 3 do
+			now += INTERVAL
+			CombatService.request(shooter, fire(id, Vector3.zero, Vector3.new(0, 0, -1), now), now)
+		end
+		expect(shooter:GetAttribute("Ammo")).toBe(BLASTER.MagSize - 3)
+		local respawned = rig("Shooter2", Vector3.new(0, 0, 10))
+		shooter.Character = respawned
+		CombatService.track(shooter.UserId, respawned)
+		expect(shooter:GetAttribute("Ammo")).toBe(BLASTER.MagSize)
 	end)
 
 	it("drops a flood of requests past the per-second limit", function()
@@ -240,7 +335,7 @@ describe("CombatService.step", function()
 
 		expect(#results).toBe(1)
 		expect(results[1].kind).toBe("Target")
-		expect(healthOf(target)).toBe(100 - BLASTER.damage)
+		expect(healthOf(target)).toBe(100 - BLASTER.Damage)
 		expect(CombatService.liveShotCount(shooter.UserId)).toBe(0)
 		local summary = CombatService.statsFor(shooter.UserId)
 		assert(summary, "expected stats")
@@ -277,19 +372,63 @@ describe("CombatService.step", function()
 		local t = freshTime()
 		local shooter = combatant("Shooter", Vector3.zero, t)
 		local _, target = combatant("Target", Vector3.new(0, 0, -30), t)
-		humanoidOf(target).Health = BLASTER.damage
+		humanoidOf(target).Health = BLASTER.Damage
 
 		CombatService.request(shooter, fire(1, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), t), t)
 		local first = CombatService.step(t + 1)
 		expect(first[1].knockout).toBe(true)
 		expect(healthOf(target)).toBe(0)
 
-		local later = t + 1 + BLASTER.fireInterval
+		local later = t + 1 + INTERVAL
 		CombatService.sample(later)
 		CombatService.request(shooter, fire(2, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), later), later)
 		local second = CombatService.step(later + 2)
 		-- The knocked-out target is no longer a target, so the shot flies on until its range runs out.
 		expect(second[1].kind).toBe("Expired")
+	end)
+
+	it("knocks out once per life even if health comes back (regen or a heal) before a respawn", function()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local _, target = combatant("Target", Vector3.new(0, 0, -30), t)
+		humanoidOf(target).Health = BLASTER.Damage
+
+		CombatService.request(shooter, fire(1, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), t), t)
+		expect(CombatService.step(t + 1)[1].knockout).toBe(true)
+		humanoidOf(target).Health = 50
+
+		local later = t + 1 + INTERVAL
+		CombatService.sample(later)
+		CombatService.request(shooter, fire(2, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), later), later)
+		local second = CombatService.step(later + 2)
+		expect(second[1].kind).toBe("Expired")
+		expect(second[1].knockout).toBe(false)
+		expect(healthOf(target)).toBe(50)
+	end)
+
+	it("doesn't let a knocked-out player shoot, even with health back", function()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local victim, target = combatant("Target", Vector3.new(0, 0, -30), t)
+		humanoidOf(target).Health = BLASTER.Damage
+		CombatService.request(shooter, fire(1, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), t), t)
+		CombatService.step(t + 1)
+		humanoidOf(target).Health = 100
+		local _, reason =
+			CombatService.request(victim, fire(1, Vector3.new(0, 0, -32), Vector3.new(0, 0, 1), t + 1), t + 1)
+		expect(reason).toBe("NotAlive")
+	end)
+
+	it("doesn't hit a body hidden behind a wall edge the chicken would have to pass through", function()
+		local t = freshTime()
+		-- A wall covering x >= 0.1 at z = -15; the target's body spans x 0.6 to 2.6, behind it.
+		block(Vector3.new(5.05, 0, -15), Vector3.new(9.9, 20, 1))
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local _, target = combatant("Target", Vector3.new(1.6, 0, -30), t)
+		CombatService.request(shooter, fire(1, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), t), t)
+		local results = CombatService.step(t + 1)
+		expect(results[1].kind).toBe("Wall")
+		expect(healthOf(target)).toBe(100)
 	end)
 end)
 

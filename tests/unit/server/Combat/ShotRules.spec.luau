@@ -126,6 +126,26 @@ describe("ShotRules.rewindSeconds", function()
 	end)
 end)
 
+describe("ShotRules.targetRewind", function()
+	it("is the usual rewind when the fire time wasn't backdated", function()
+		expect(ShotRules.targetRewind(0.1, 50, 50)).toBeCloseTo(ShotRules.rewindSeconds(0.1), 5)
+	end)
+
+	it("caps the TOTAL look-back (fire time backdate plus target rewind) at MaxRewindSeconds", function()
+		local cap = CombatConfig.MaxRewindSeconds
+		-- A huge ping lets the fire time go back the full cap, so targets get no extra rewind on top.
+		expect(ShotRules.targetRewind(10, 50, 50 - cap)).toBeCloseTo(0, 5)
+		-- Half the cap used by the backdate leaves at most the other half for targets.
+		local rewind = ShotRules.targetRewind(10, 50, 50 - cap / 2)
+		expect(rewind).toBeCloseTo(cap / 2, 5)
+		expect((50 - (50 - cap / 2)) + rewind <= cap + 1e-9).toBe(true)
+	end)
+
+	it("never goes negative", function()
+		expect(ShotRules.targetRewind(0, 50, 49)).toBe(0)
+	end)
+end)
+
 describe("ShotRules.clampFiredAt", function()
 	it("keeps an honest time inside the window", function()
 		-- 150 ms round trip: the shot left the client about 75 ms before it arrived.

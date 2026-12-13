@@ -20,6 +20,14 @@ describe("WeaponStats", function()
 		expect(WeaponStats.get(123, "ChickenBlaster")).toBe(WeaponConfig.Weapons.ChickenBlaster)
 	end)
 
+	it("hands back every card stat under its card engine name (the names #12 wraps with CardBuild.stat)", function()
+		local stats = WeaponStats.get(123, "ChickenBlaster")
+		assert(stats, "expected stats")
+		for _, name in WeaponConfig.CardStats do
+			expect(typeof((stats :: any)[name])).toBe("number")
+		end
+	end)
+
 	it("returns nil for a weapon that doesn't exist", function()
 		expect(WeaponStats.get(123, "NoSuchWeapon")).toBe(nil)
 	end)

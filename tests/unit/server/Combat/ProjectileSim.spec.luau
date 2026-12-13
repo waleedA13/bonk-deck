@@ -33,13 +33,14 @@ local function shot(rewind: number?): ProjectileSim.Shot
 	})
 end
 
-local function noWalls(_from: Vector3, _displacement: Vector3): Vector3?
+-- World casts take the projectile's radius (a spherecast in the game), so a fat chicken can't slip past an edge.
+local function noWalls(_from: Vector3, _displacement: Vector3, _radius: number): Vector3?
 	return nil
 end
 
 -- A wall across the path at z = wallZ.
 local function wallAt(wallZ: number)
-	return function(from: Vector3, displacement: Vector3): Vector3?
+	return function(from: Vector3, displacement: Vector3, _radius: number): Vector3?
 		local to = from + displacement
 		if from.Z > wallZ and to.Z <= wallZ then
 			local fraction = (from.Z - wallZ) / (from.Z - to.Z)
@@ -86,6 +87,20 @@ describe("ProjectileSim.step", function()
 		local result = ProjectileSim.step(s, 10.5, wallAt(-10), { standing(2, Vector3.new(0, 0, -20)) })
 		assert(result and result.kind == "Wall", "expected a wall hit")
 		expect(math.abs(result.position.Z + 10) < 1e-3).toBe(true)
+	end)
+
+	it("casts walls with the projectile's own radius", function()
+		local s = shot()
+		local radii = {}
+		local function spy(_from: Vector3, _displacement: Vector3, radius: number): Vector3?
+			table.insert(radii, radius)
+			return nil
+		end
+		ProjectileSim.step(s, 10.05, spy, {})
+		expect(#radii > 0).toBe(true)
+		for _, radius in radii do
+			expect(radius).toBe(0.5)
+		end
 	end)
 
 	it("hits the target in front of a wall", function()

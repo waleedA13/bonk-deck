@@ -64,4 +64,23 @@ describe("Magazine", function()
 	end)
 end)
 
+describe("Magazine.pick", function()
+	it("keeps one magazine per weapon, so swapping weapons never refills one", function()
+		local store = {}
+		local blaster = Magazine.pick(store, "ChickenBlaster", MAG)
+		Magazine.tryUse(blaster, 10, MAG, RELOAD)
+		Magazine.tryUse(blaster, 10.3, MAG, RELOAD)
+		local other = Magazine.pick(store, "NoodleSniper", 5)
+		expect(other.ammo).toBe(5)
+		local back = Magazine.pick(store, "ChickenBlaster", MAG)
+		expect(back).toBe(blaster)
+		expect(back.ammo).toBe(MAG - 2)
+	end)
+
+	it("starts a full magazine the first time a weapon is used", function()
+		local store = {}
+		expect(Magazine.pick(store, "ChickenBlaster", MAG).ammo).toBe(MAG)
+	end)
+end)
+
 return nil

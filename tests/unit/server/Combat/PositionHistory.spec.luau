@@ -64,4 +64,31 @@ describe("PositionHistory.minDistance", function()
 	end)
 end)
 
+describe("PositionHistory.sampleDue", function()
+	local function samplesIn(seconds: number, dt: number, hz: number): number
+		local since, count = math.huge, 0
+		for _ = 1, math.floor(seconds / dt + 0.5) do
+			local due
+			due, since = PositionHistory.sampleDue(since, dt, 1 / hz)
+			if due then
+				count += 1
+			end
+		end
+		return count
+	end
+
+	it("keeps the sampling rate at a frame rate that doesn't divide it (no drift)", function()
+		expect(samplesIn(1, 1 / 50, 30)).toBe(30)
+		expect(samplesIn(1, 1 / 60, 30)).toBe(30)
+		expect(samplesIn(1, 1 / 45, 30)).toBe(30)
+	end)
+
+	it("takes one sample, not a burst, after a long hitch", function()
+		local due, since = PositionHistory.sampleDue(0, 2, 1 / 30)
+		expect(due).toBe(true)
+		local again = PositionHistory.sampleDue(since, 0, 1 / 30)
+		expect(again).toBe(false)
+	end)
+end)
+
 return nil

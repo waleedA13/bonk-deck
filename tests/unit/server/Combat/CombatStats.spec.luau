@@ -70,4 +70,41 @@ describe("CombatStats", function()
 	end)
 end)
 
+describe("CombatStats timing (evidence for the fairness check, never a punishment)", function()
+	it(
+		"reports how late shots arrive past half the ping, the 95th percentile and how often the fire time was clamped",
+		function()
+			local stats = CombatStats.new()
+			for i = 1, 20 do
+				CombatStats.recordTiming(stats, i / 100, i > 18, 0.2)
+			end
+			local timing = CombatStats.summary(stats).timing
+			expect(timing.count).toBe(20)
+			expect(timing.meanLateSeconds).toBeCloseTo(0.105, 5)
+			expect(timing.p95LateSeconds).toBeCloseTo(0.19, 5)
+			expect(timing.clamped).toBe(2)
+			expect(timing.meanRewindSeconds).toBeCloseTo(0.2, 5)
+		end
+	)
+
+	it("keeps a bounded window of samples however long the player stays", function()
+		local stats = CombatStats.new()
+		for i = 1, 5000 do
+			CombatStats.recordTiming(stats, if i > 4000 then 1 else 0, false, 0.1)
+		end
+		local timing = CombatStats.summary(stats).timing
+		expect(timing.count).toBe(5000)
+		expect(#stats.lateWindow <= 256).toBe(true)
+		-- The percentile reads the recent window: the last 1000 samples were all 1 s late.
+		expect(timing.p95LateSeconds).toBe(1)
+	end)
+
+	it("reports zeros before any shot", function()
+		local timing = CombatStats.summary(CombatStats.new()).timing
+		expect(timing.count).toBe(0)
+		expect(timing.meanLateSeconds).toBe(0)
+		expect(timing.p95LateSeconds).toBe(0)
+	end)
+end)
+
 return nil

@@ -12,6 +12,7 @@ local it = JestGlobals.it
 local expect = JestGlobals.expect
 
 local STATS = { fireInterval = 0.25, magSize = 3, reloadSeconds = 1.5 }
+local QUIET = FireGate.SyncQuietSeconds
 
 describe("FireGate", function()
 	it("numbers shots 1, 2, 3 and spaces them by the fire interval", function()
@@ -46,6 +47,42 @@ describe("FireGate", function()
 		FireGate.syncReload(gate, 20)
 		expect(FireGate.canFire(gate, 19.9, STATS)).toBe(false)
 		expect(FireGate.canFire(gate, 20, STATS)).toBe(true)
+	end)
+
+	it("takes the server's ammo once no shot is in flight, so rejected shots don't cost rounds", function()
+		local gate = FireGate.new()
+		FireGate.take(gate, 10, STATS)
+		FireGate.take(gate, 10.25, STATS) -- the server rejected both
+		expect(FireGate.ammo(gate, 10.3, STATS)).toBe(1)
+		FireGate.syncAmmo(gate, STATS.magSize, 0, 10.25 + QUIET)
+		expect(FireGate.ammo(gate, 10.25 + QUIET, STATS)).toBe(STATS.magSize)
+	end)
+
+	it("ignores the server's ammo while its own shots may still be in flight", function()
+		local gate = FireGate.new()
+		FireGate.take(gate, 10, STATS)
+		FireGate.syncAmmo(gate, STATS.magSize, 0, 10 + QUIET / 2)
+		expect(FireGate.ammo(gate, 10 + QUIET / 2, STATS)).toBe(STATS.magSize - 1)
+	end)
+
+	it("cancels a local reload the server never started", function()
+		local gate = FireGate.new()
+		local t = 10
+		for _ = 1, STATS.magSize do
+			FireGate.take(gate, t, STATS)
+			t += STATS.fireInterval
+		end
+		expect(FireGate.canFire(gate, t + QUIET, STATS)).toBe(false)
+		FireGate.syncAmmo(gate, 2, 0, t + QUIET)
+		expect(FireGate.canFire(gate, t + QUIET, STATS)).toBe(true)
+		expect(FireGate.ammo(gate, t + QUIET, STATS)).toBe(2)
+	end)
+
+	it("follows a reload the server is running", function()
+		local gate = FireGate.new()
+		FireGate.syncAmmo(gate, 0, 30, 20)
+		expect(FireGate.canFire(gate, 29.9, STATS)).toBe(false)
+		expect(FireGate.canFire(gate, 30, STATS)).toBe(true)
 	end)
 end)
 
