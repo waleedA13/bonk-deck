@@ -17,7 +17,6 @@ local function upgrade(effects: { any }?): { [string]: any }
 		rarity = "Mid",
 		type = "Upgrade",
 		target = "Self",
-		text = "+20% move speed",
 		effects = effects or { { kind = "stat", stat = "MoveSpeed", mul = 1.2 } },
 	}
 end
@@ -61,6 +60,12 @@ describe("CardValidator.validate accepts", function()
 		end
 	end)
 
+	it("a card with a flavour line", function()
+		local card = upgrade()
+		card.flavour = "Fresh out of the fryer."
+		expect(CardValidator.validate(card)).toEqual({})
+	end)
+
 	it("a card with two stat effects (an upside and a drawback)", function()
 		local card = upgrade({
 			{ kind = "stat", stat = "FireRate", mul = 1.25 },
@@ -89,6 +94,8 @@ describe("CardValidator.validate rejects", function()
 		expectProblem(card, "TestCard: name")
 		card.name = string.rep("x", 29)
 		expectProblem(card, "TestCard: name")
+		card.name = "Two\nLines"
+		expectProblem(card, "TestCard: name")
 	end)
 
 	it("an unknown rarity", function()
@@ -112,12 +119,33 @@ describe("CardValidator.validate rejects", function()
 		expectProblem(cursed, "TestCard: target")
 	end)
 
-	it("missing text or text longer than one line", function()
+	it("a flavour line that's empty, too long, or more than one line", function()
 		local card = upgrade()
-		card.text = nil
-		expectProblem(card, "TestCard: text")
-		card.text = string.rep("x", 81)
-		expectProblem(card, "TestCard: text")
+		card.flavour = ""
+		expectProblem(card, "TestCard: flavour")
+		card.flavour = string.rep("x", 81)
+		expectProblem(card, "TestCard: flavour")
+		card.flavour = "Crunchy.\nVery crunchy."
+		expectProblem(card, "TestCard: flavour")
+		card.flavour = "Crunchy.\r"
+		expectProblem(card, "TestCard: flavour")
+	end)
+
+	it("a hand-written text field: the effect line is generated now", function()
+		local card = upgrade()
+		card.text = "+20% move speed"
+		expectProblem(card, "TestCard: unknown field text")
+	end)
+
+	it("a card whose generated effect line is too long for one line", function()
+		local card = upgrade({
+			{ kind = "stat", stat = "MoveSpeed", mul = 1.2 },
+			{ kind = "stat", stat = "JumpHeight", mul = 1.2 },
+			{ kind = "stat", stat = "ProjectileSpeed", mul = 1.2 },
+			{ kind = "stat", stat = "FireRate", mul = 1.2 },
+			{ kind = "stat", stat = "ReloadTime", mul = 0.8 },
+		})
+		expectProblem(card, "TestCard: effect line")
 	end)
 
 	it("a field the format doesn't have (a typo)", function()
@@ -146,6 +174,7 @@ describe("CardValidator.validate rejects", function()
 
 	it("numbers that are zero, negative, NaN or infinite where they can't be", function()
 		expectProblem(upgrade({ { kind = "stat", stat = "Damage", mul = 0 } }), "effects[1].mul")
+		expectProblem(upgrade({ { kind = "stat", stat = "Damage", mul = 1 } }), "effects[1].mul")
 		expectProblem(upgrade({ { kind = "stat", stat = "Damage", mul = 0 / 0 } }), "effects[1].mul")
 		expectProblem(upgrade({ { kind = "stat", stat = "MaxHealth", add = math.huge } }), "effects[1].add")
 		expectProblem(upgrade({ { kind = "stat", stat = "MaxHealth", add = 0 } }), "effects[1].add")
@@ -186,6 +215,7 @@ describe("CardValidator.validate rejects", function()
 	it("a curse that outlasts a round, or counts uses with nothing to use", function()
 		expectProblem(curse({ kind = "curse", mark = "SauceTrail", seconds = 61 }), "effects[1].seconds")
 		expectProblem(curse({ kind = "curse", mark = "SauceTrail", uses = 2 }), "effects[1].uses")
+		expectProblem(curse({ kind = "curse", stat = "MoveSpeed", mul = 0.5, uses = 2 }), "effects[1].uses")
 	end)
 end)
 
