@@ -1,0 +1,162 @@
+--!strict
+-- The generated effect line (#5): built from the card's data, number first, so it always matches what the card does
+-- and Roblox can translate it. The 15 launch cards are the plan's table (vault Ideas/Bonk Deck Merged Plan.md).
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local CardText = require(ReplicatedStorage.Shared.Cards.CardText)
+local CardValidator = require(ReplicatedStorage.Shared.Cards.CardValidator)
+
+local describe = JestGlobals.describe
+local it = JestGlobals.it
+local expect = JestGlobals.expect
+
+local function card(id: string, rarity: string, type: string, effects: { any }): any
+	local target = if type == "Curse" then "Leader" else "Self"
+	return { id = id, name = id, rarity = rarity, type = type, target = target, effects = effects }
+end
+
+-- The plan's 15 launch cards as config, with the line each one must show.
+local LAUNCH: { { card: any, line: string } } = {
+	{
+		card = card("Zoomies", "Mid", "Upgrade", { { kind = "stat", stat = "MoveSpeed", mul = 1.2 } }),
+		line = "+20% move speed",
+	},
+	{
+		card = card("MoonShoes", "Mid", "Upgrade", { { kind = "stat", stat = "JumpHeight", mul = 1.4 } }),
+		line = "+40% jump height",
+	},
+	{
+		card = card("ExtraCrispy", "Mid", "Upgrade", { { kind = "stat", stat = "Damage", mul = 1.15 } }),
+		line = "+15% damage",
+	},
+	{
+		card = card("ThiccSkin", "Mid", "Upgrade", { { kind = "stat", stat = "MaxHealth", add = 25 } }),
+		line = "+25 max HP",
+	},
+	{
+		card = card("SpamClicker", "Mid", "Upgrade", {
+			{ kind = "stat", stat = "FireRate", mul = 1.25 },
+			{ kind = "stat", stat = "Damage", mul = 0.9 },
+		}),
+		line = "+25% fire rate, -10% damage",
+	},
+	{
+		card = card("BiggerMag", "Mid", "Upgrade", {
+			{ kind = "stat", stat = "MagSize", mul = 1.5 },
+			{ kind = "stat", stat = "ReloadTime", mul = 1.1 },
+		}),
+		line = "+50% ammo, +10% reload time",
+	},
+	{
+		card = card("BananaDrop", "Mid", "Upgrade", { { kind = "onDodge", drop = "BananaPeel", spinSeconds = 1 } }),
+		line = "1 s spin for enemies who step on your dodge's banana peel",
+	},
+	{
+		card = card("TripleJump", "Based", "Upgrade", { { kind = "jump", airJumps = 1 } }),
+		line = "+1 air jump",
+	},
+	{
+		card = card("FastHands", "Based", "Upgrade", { { kind = "stat", stat = "ReloadTime", mul = 0.6 } }),
+		line = "-40% reload time",
+	},
+	{
+		card = card("VampireFangs", "Based", "Upgrade", { { kind = "onHit", healFraction = 0.2 } }),
+		line = "20% of the damage you deal heals you",
+	},
+	{
+		card = card("RocketNoodles", "Based", "Upgrade", { { kind = "stat", stat = "ProjectileSpeed", mul = 1.5 } }),
+		line = "+50% projectile speed",
+	},
+	{
+		card = card("BubbleWrapArmor", "Goated", "Upgrade", { { kind = "shield", amount = 30 } }),
+		line = "+30 shield HP at round start",
+	},
+	{
+		card = card("MewingStreak", "Goated", "Upgrade", {
+			{ kind = "streak", everySeconds = 3, bonus = 0.05, maxBonus = 0.3 },
+		}),
+		line = "+5% damage per 3 s without being hit, max +30%",
+	},
+	{
+		card = card("SauceTrail", "Based", "Curse", { { kind = "curse", mark = "SauceTrail", seconds = 10 } }),
+		line = "10 s: the Leader leaves a sauce trail",
+	},
+	{
+		card = card("ButterFingers", "Based", "Curse", {
+			{ kind = "curse", stat = "ReloadTime", mul = 1.5, uses = 2 },
+		}),
+		line = "+50% reload time on the Leader's next 2 reloads",
+	},
+}
+
+local function launchCard(id: string): any
+	for _, entry in LAUNCH do
+		if entry.card.id == id then
+			return entry.card
+		end
+	end
+	error(`no launch card {id}`)
+end
+
+describe("CardText.effectLine for the 15 launch cards", function()
+	it("has all 15, and each one is a valid card", function()
+		expect(#LAUNCH).toBe(15)
+		for _, entry in LAUNCH do
+			expect(`{entry.card.id}: {table.concat(CardValidator.validate(entry.card), " | ")}`).toBe(
+				`{entry.card.id}: `
+			)
+		end
+	end)
+
+	for _, entry in LAUNCH do
+		it(`writes {entry.card.id} as "{entry.line}"`, function()
+			expect(CardText.effectLine(entry.card)).toBe(entry.line)
+		end)
+	end
+end)
+
+describe("CardText soft-cap wording (copies after the 2nd)", function()
+	it("shows full value for the 2nd copy and half for the 3rd", function()
+		local zoomies = launchCard("Zoomies")
+		expect(CardText.effectLine(zoomies, 2)).toBe("+20% move speed")
+		expect(CardText.effectLine(zoomies, 3)).toBe("+10% move speed")
+		expect(CardText.isHalfValue(zoomies, 2)).toBe(false)
+		expect(CardText.isHalfValue(zoomies, 3)).toBe(true)
+	end)
+
+	it("halves adds, drawbacks, heals, shields and streaks", function()
+		expect(CardText.effectLine(launchCard("ThiccSkin"), 3)).toBe("+12.5 max HP")
+		expect(CardText.effectLine(launchCard("SpamClicker"), 3)).toBe("+12.5% fire rate, -5% damage")
+		expect(CardText.effectLine(launchCard("VampireFangs"), 3)).toBe("10% of the damage you deal heals you")
+		expect(CardText.effectLine(launchCard("BubbleWrapArmor"), 4)).toBe("+15 shield HP at round start")
+		expect(CardText.effectLine(launchCard("MewingStreak"), 3)).toBe(
+			"+2.5% damage per 3 s without being hit, max +15%"
+		)
+	end)
+
+	it("shows what a later air jump or dodge drop really adds", function()
+		local tripleJump = launchCard("TripleJump")
+		expect(CardText.effectLine(tripleJump, 3)).toBe("No extra effect from another copy")
+		expect(CardText.effectLine(tripleJump, 4)).toBe("+1 air jump")
+		expect(CardText.isHalfValue(tripleJump, 4)).toBe(false)
+		expect(CardText.effectLine(launchCard("BananaDrop"), 2)).toBe("No extra effect from another copy")
+	end)
+
+	it("never halves a Curse: a repeat refreshes it at full strength", function()
+		local butter = launchCard("ButterFingers")
+		expect(CardText.effectLine(butter, 3)).toBe("+50% reload time on the Leader's next 2 reloads")
+		expect(CardText.isHalfValue(butter, 3)).toBe(false)
+	end)
+end)
+
+describe("CardText other curse shapes", function()
+	it("writes a timed stat curse and a single use", function()
+		local heavy = card("Heavy", "Based", "Curse", { { kind = "curse", stat = "MoveSpeed", add = -4, seconds = 5 } })
+		expect(CardText.effectLine(heavy)).toBe("-4 move speed on the Leader for 5 s")
+		local once = card("Once", "Based", "Curse", { { kind = "curse", stat = "ReloadTime", mul = 2, uses = 1 } })
+		expect(CardText.effectLine(once)).toBe("+100% reload time on the Leader's next reload")
+	end)
+end)
+
+return nil

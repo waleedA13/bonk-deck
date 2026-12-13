@@ -1,0 +1,95 @@
+--!strict
+-- What each copy of a card adds (#5), and which picks would add nothing (the draft, #16, never offers those).
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local Stacking = require(ReplicatedStorage.Shared.Cards.Stacking)
+
+local describe = JestGlobals.describe
+local it = JestGlobals.it
+local expect = JestGlobals.expect
+
+local function upgrade(effects: { any }): any
+	return { id = "Test", name = "Test", rarity = "Mid", type = "Upgrade", target = "Self", effects = effects }
+end
+
+local ZOOMIES = upgrade({ { kind = "stat", stat = "MoveSpeed", mul = 1.2 } })
+local BANANA = upgrade({ { kind = "onDodge", drop = "BananaPeel", spinSeconds = 1 } })
+local TRIPLE_JUMP = upgrade({ { kind = "jump", airJumps = 1 } })
+local FANGS = upgrade({ { kind = "onHit", healFraction = 0.2 } })
+
+describe("Stacking.copyWeight", function()
+	it("is 1 for the first two copies and 0.5 after", function()
+		expect(Stacking.copyWeight(1)).toBe(1)
+		expect(Stacking.copyWeight(2)).toBe(1)
+		expect(Stacking.copyWeight(3)).toBe(0.5)
+	end)
+end)
+
+describe("Stacking.gain", function()
+	it("gives a stat's change, halved from the 3rd copy", function()
+		expect(Stacking.gain(ZOOMIES.effects[1], 2)).toBeCloseTo(0.2, 6)
+		expect(Stacking.gain(ZOOMIES.effects[1], 3)).toBeCloseTo(0.1, 6)
+		expect(Stacking.gain({ kind = "stat", stat = "MaxHealth", add = 25 } :: any, 3)).toBe(12.5)
+	end)
+
+	it("gives whole air jumps only: the 3rd Triple Jump adds 0, the 4th adds 1", function()
+		local effect = TRIPLE_JUMP.effects[1]
+		expect(Stacking.gain(effect, 1)).toBe(1)
+		expect(Stacking.gain(effect, 2)).toBe(1)
+		expect(Stacking.gain(effect, 3)).toBe(0)
+		expect(Stacking.gain(effect, 4)).toBe(1)
+	end)
+
+	it("gives a dodge drop only once", function()
+		expect(Stacking.gain(BANANA.effects[1], 1)).toBe(1)
+		expect(Stacking.gain(BANANA.effects[1], 2)).toBe(0)
+	end)
+
+	it("stops healing gains at 100% of damage", function()
+		local full = { kind = "onHit", healFraction = 1 } :: any
+		expect(Stacking.gain(full, 1)).toBe(1)
+		expect(Stacking.gain(full, 2)).toBe(0)
+		expect(Stacking.gain(FANGS.effects[1], 3)).toBeCloseTo(0.1, 6)
+	end)
+end)
+
+describe("Stacking.wouldAddNothing", function()
+	it("is false for a first copy and for stat cards at any count", function()
+		expect(Stacking.wouldAddNothing(BANANA, 0)).toBe(false)
+		expect(Stacking.wouldAddNothing(ZOOMIES, 0)).toBe(false)
+		expect(Stacking.wouldAddNothing(ZOOMIES, 6)).toBe(false)
+	end)
+
+	it("is true for a 2nd Banana Drop", function()
+		expect(Stacking.wouldAddNothing(BANANA, 1)).toBe(true)
+	end)
+
+	it("is true for a 3rd Triple Jump and false for the 2nd and 4th", function()
+		expect(Stacking.wouldAddNothing(TRIPLE_JUMP, 1)).toBe(false)
+		expect(Stacking.wouldAddNothing(TRIPLE_JUMP, 2)).toBe(true)
+		expect(Stacking.wouldAddNothing(TRIPLE_JUMP, 3)).toBe(false)
+	end)
+
+	it("is false when any one effect of the card still adds something", function()
+		local mixed = upgrade({
+			{ kind = "onDodge", drop = "BananaPeel", spinSeconds = 1 },
+			{ kind = "stat", stat = "MoveSpeed", mul = 1.1 },
+		})
+		expect(Stacking.wouldAddNothing(mixed, 1)).toBe(false)
+	end)
+
+	it("is false for a Curse card: it lands on the Leader, not on the picker", function()
+		local curse = {
+			id = "Trail",
+			name = "Trail",
+			rarity = "Based",
+			type = "Curse",
+			target = "Leader",
+			effects = { { kind = "curse", mark = "SauceTrail", seconds = 10 } },
+		}
+		expect(Stacking.wouldAddNothing(curse :: any, 3)).toBe(false)
+	end)
+end)
+
+return nil
