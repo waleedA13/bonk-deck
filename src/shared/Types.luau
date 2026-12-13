@@ -1,0 +1,85 @@
+--!strict
+-- Types shared by server and client: the payload of every remote in Remotes.luau. Keep edits small: both the
+-- programmer and feel use this file, and changes are posted in Discord before merging (HANDOFF §2).
+--
+-- STUBS (#2): these are the event names and the smallest payloads feel needs to mock events on day 1. #4 (combat),
+-- #13 (rounds and storm) and #16 (draft and Leader) firm them up; change them there, not by guessing here.
+-- Payloads name players by id, not by Player or character, because a client may not have that model streamed in
+-- (an Instance it can't see arrives as nil).
+
+-- A player's UserId. Bots (a later issue) need ids that never clash with a UserId; that issue decides how.
+export type CombatantId = number
+
+-- A key in the weapon config (src/shared/Weapons/), for example the Rubber Chicken Blaster's id.
+export type WeaponId = string
+
+-- A key in the card config (src/shared/Cards/).
+export type CardId = string
+
+-- Fire, client to server: "I fired a projectile." The server records each shot (id, origin, direction, time) and
+-- validates it (fire rate, ammo, origin against its own buffered position) before it counts. #4 decides whether
+-- the server simulates projectiles or checks client hit claims, and adds what that needs.
+export type FirePayload = {
+	shotId: number, -- the client's counter for its own shots, so a later hit can name the shot
+	origin: Vector3,
+	direction: Vector3,
+	firedAt: number, -- workspace:GetServerTimeNow() on the client when it fired
+}
+
+-- HitLanded, server to all clients: a shot the server accepted hit someone. Clients play hit feedback.
+export type HitLandedPayload = {
+	shotId: number,
+	attacker: CombatantId,
+	victim: CombatantId,
+	weaponId: WeaponId,
+	position: Vector3, -- where the hit landed, for effects
+}
+
+-- Knockout, server to all clients: a player is out of the round (the issue fixes these three fields).
+export type KnockoutPayload = {
+	victim: CombatantId,
+	attacker: CombatantId?, -- nil when nobody did it (storm, kill floor)
+	weaponId: WeaponId?, -- nil when no weapon did it
+}
+
+-- The round loop's phases (#13).
+export type RoundPhase = "Intermission" | "Round" | "Draft" | "MatchEnd"
+
+-- RoundState, server to all clients: the phase changed. Clients count down to `endsAt` themselves.
+export type RoundStatePayload = {
+	phase: RoundPhase,
+	round: number, -- 1 for the first round of the match
+	endsAt: number, -- workspace:GetServerTimeNow() when this phase ends
+}
+
+-- StormUpdate, server to all clients: the storm's safe circle (the issue fixes these two fields). #7 draws the wall.
+export type StormUpdatePayload = {
+	centre: Vector3,
+	radius: number, -- studs
+}
+
+-- LeaderChanged, server to all clients: who the Leader is now (#17 shows the marker). nil: no Leader yet.
+export type LeaderChangedPayload = {
+	leader: CombatantId?,
+}
+
+-- DraftOffers, server to ONE client only: that player's private offers for this draft.
+export type DraftOffersPayload = {
+	offers: { CardId },
+	picks: number, -- how many of the offers this player may pick
+	endsAt: number, -- workspace:GetServerTimeNow() when the draft closes (unpicked slots are auto-picked)
+}
+
+-- PickCard, client to server: "I pick this card." The server checks the draft is open, the card is one of this
+-- player's own offers and they have picks left. Anything else is dropped.
+export type PickCardPayload = {
+	cardId: CardId,
+}
+
+-- CardPicked, server to all clients: a player took a card (enemy cards are visible to everyone).
+export type CardPickedPayload = {
+	player: CombatantId,
+	cardId: CardId,
+}
+
+return nil
