@@ -33,29 +33,33 @@ local function sane(value: number): number
 end
 
 -- One handler per Upgrade effect kind: adds one effect of the `copy`th copy of its card to the build.
-local HANDLERS: { [string]: (build: Build, effect: any, copy: number) -> () } = {
+-- Each casts the effect to its own kind's type, so strict mode checks the fields it reads.
+local HANDLERS: { [string]: (build: Build, effect: CardTypes.Effect, copy: number) -> () } = {
 	stat = function(build, effect, copy)
-		local list = build.stats[effect.stat] or {}
-		table.insert(list, { add = effect.add, mul = effect.mul, copy = copy })
-		build.stats[effect.stat] = list
+		local stat = effect :: CardTypes.StatEffect
+		local list = build.stats[stat.stat] or {}
+		table.insert(list, { add = stat.add, mul = stat.mul, copy = copy })
+		build.stats[stat.stat] = list
 	end,
 	onHit = function(build, effect, copy)
-		build.healFraction += effect.healFraction * ModifierStack.copyWeight(copy)
+		build.healFraction += (effect :: CardTypes.OnHitEffect).healFraction * ModifierStack.copyWeight(copy)
 	end,
 	onDodge = function(build, effect, _copy)
-		build.drops[effect.drop] = math.max(build.drops[effect.drop] or 0, effect.spinSeconds)
+		local dodge = effect :: CardTypes.OnDodgeEffect
+		build.drops[dodge.drop] = math.max(build.drops[dodge.drop] or 0, dodge.spinSeconds)
 	end,
 	jump = function(build, effect, copy)
-		build.airJumps += effect.airJumps * ModifierStack.copyWeight(copy)
+		build.airJumps += (effect :: CardTypes.JumpEffect).airJumps * ModifierStack.copyWeight(copy)
 	end,
 	shield = function(build, effect, copy)
-		build.shield += effect.amount * ModifierStack.copyWeight(copy)
+		build.shield += (effect :: CardTypes.ShieldEffect).amount * ModifierStack.copyWeight(copy)
 	end,
 	streak = function(build, effect, copy)
+		local streak = effect :: CardTypes.StreakEffect
 		table.insert(build.streaks, {
-			everySeconds = effect.everySeconds,
-			bonus = effect.bonus,
-			maxBonus = effect.maxBonus,
+			everySeconds = streak.everySeconds,
+			bonus = streak.bonus,
+			maxBonus = streak.maxBonus,
 			weight = ModifierStack.copyWeight(copy),
 		})
 	end,
@@ -86,7 +90,8 @@ function CardBuild.stat(build: Build, stat: CardTypes.StatName, base: number): n
 	return ModifierStack.resolve(base, build.stats[stat] or {})
 end
 
--- onHit: health to give back after dealing `damage`. Never more than the damage.
+-- onHit: health to give back after dealing `damage`: the `dealt` from `absorb`, so damage into a shield counts.
+-- Never more than the damage.
 function CardBuild.healOnHit(build: Build, damage: number): number
 	return sane(damage) * math.min(build.healFraction, 1)
 end
@@ -110,17 +115,19 @@ function CardBuild.roundStartShield(build: Build): number
 	return build.shield
 end
 
--- shield: splits incoming damage between the shield and health. Returns (damage to health, shield left).
-function CardBuild.absorb(shield: number, damage: number): (number, number)
+-- shield: splits incoming damage between the shield and health. Returns (damage to health, shield left, damage
+-- dealt). A hit the shield takes, in part or whole, is still a hit (person's decision): the attacker's
+-- `healOnHit` gets `dealt`, shield part included, and any hit with `dealt > 0` restarts the victim's streak.
+function CardBuild.absorb(shield: number, damage: number): (number, number, number)
 	local hit = sane(damage)
 	local blocked = math.min(sane(shield), hit)
-	return hit - blocked, sane(shield) - blocked
+	return hit - blocked, sane(shield) - blocked, hit
 end
 
--- streak: the damage multiplier after `secondsWithoutDamage` (since the last hit taken, or round start).
--- Combat multiplies it onto the Damage stat.
-function CardBuild.streakMultiplier(build: Build, secondsWithoutDamage: number): number
-	local seconds = sane(secondsWithoutDamage)
+-- streak: the damage multiplier after `secondsSinceHit` (since the last hit taken, a fully shielded one included,
+-- or round start). Combat multiplies it onto the Damage stat.
+function CardBuild.streakMultiplier(build: Build, secondsSinceHit: number): number
+	local seconds = sane(secondsSinceHit)
 	local bonus = 0
 	for _, streak in build.streaks do
 		local steps = math.floor(seconds / streak.everySeconds)
