@@ -236,16 +236,19 @@ describe("DataService loading", function()
 		end
 	end)
 
-	it("gives up after the load deadline during an outage and kicks, instead of a silent player who never saves", function()
-		local s = setup()
-		local player = fakePlayer(5)
-		s.saved.Player_5 = "hang"
-		s.service:playerAdded(player)
-		expect(s.clock.now >= DataService.LOAD_TIMEOUT_SECONDS).toBe(true)
-		expect(s.clock.now <= DataService.LOAD_TIMEOUT_SECONDS + 10).toBe(true)
-		expect(s.kicked[player]).toBe(DataService.Messages.LoadFailed)
-		expect(s.service:isLoaded(player)).toBe(false)
-	end)
+	it(
+		"gives up after the load deadline during an outage and kicks, instead of a silent player who never saves",
+		function()
+			local s = setup()
+			local player = fakePlayer(5)
+			s.saved.Player_5 = "hang"
+			s.service:playerAdded(player)
+			expect(s.clock.now >= DataService.LOAD_TIMEOUT_SECONDS).toBe(true)
+			expect(s.clock.now <= DataService.LOAD_TIMEOUT_SECONDS + 10).toBe(true)
+			expect(s.kicked[player]).toBe(DataService.Messages.LoadFailed)
+			expect(s.service:isLoaded(player)).toBe(false)
+		end
+	)
 
 	it("doesn't cancel a load before the deadline for a player still in the game", function()
 		local s = setup()
@@ -272,18 +275,21 @@ describe("DataService loading", function()
 		expect(s.service:isLoaded(player)).toBe(false)
 	end)
 
-	it("ends the session unchanged and kicks with a message that doesn't promise a rejoin helps on invalid data", function()
-		local s = setup()
-		local player = fakePlayer(9)
-		local saved = { schema = 1, brainCells = -3 }
-		s.saved.Player_9 = saved
-		s.service:playerAdded(player)
-		local profile = s.profiles.Player_9
-		expect(profile.ended).toBe(1)
-		expect(profile.Data).toEqual({ schema = 1, brainCells = -3 })
-		expect(s.kicked[player]).toBe(DataService.Messages.NeedsRepair)
-		expect(string.find(string.lower(DataService.Messages.NeedsRepair), "rejoin", 1, true)).toBe(nil)
-	end)
+	it(
+		"ends the session unchanged and kicks with a message that doesn't promise a rejoin helps on invalid data",
+		function()
+			local s = setup()
+			local player = fakePlayer(9)
+			local saved = { schema = 1, brainCells = -3 }
+			s.saved.Player_9 = saved
+			s.service:playerAdded(player)
+			local profile = s.profiles.Player_9
+			expect(profile.ended).toBe(1)
+			expect(profile.Data).toEqual({ schema = 1, brainCells = -3 })
+			expect(s.kicked[player]).toBe(DataService.Messages.NeedsRepair)
+			expect(string.find(string.lower(DataService.Messages.NeedsRepair), "rejoin", 1, true)).toBe(nil)
+		end
+	)
 
 	it("cancels the load for a player who left, and ends a session that loaded after they left", function()
 		local s = setup()

@@ -180,7 +180,10 @@ function DataService.playerAdded(self: DataService, player: Player)
 	if not prepared then
 		warnLoad(player, `profile refused ({kind}): {dataOrReason}`)
 		profile:EndSession() -- Data is untouched: prepare never changes it
-		deps.kick(player, if kind == "newer" then DataService.Messages.NewerVersion else DataService.Messages.NeedsRepair)
+		deps.kick(
+			player,
+			if kind == "newer" then DataService.Messages.NewerVersion else DataService.Messages.NeedsRepair
+		)
 		settle(self, player, false)
 		return
 	end
@@ -199,7 +202,9 @@ function DataService.playerAdded(self: DataService, player: Player)
 		if deps.isInGame(player) then
 			deps.kick(
 				player,
-				if lastSaveReason == "Shutdown" then DataService.Messages.Shutdown else DataService.Messages.SessionTaken
+				if lastSaveReason == "Shutdown"
+					then DataService.Messages.Shutdown
+					else DataService.Messages.SessionTaken
 			)
 		end
 	end)
@@ -300,9 +305,7 @@ function DataService.awardMatch(self: DataService, result: MatchResult): ({ [Pla
 			byId[player.UserId] = player
 		end
 	end
-	local winnerId = if result.winner and byId[result.winner.UserId] == result.winner
-		then result.winner.UserId
-		else nil
+	local winnerId = if result.winner and byId[result.winner.UserId] == result.winner then result.winner.UserId else nil
 
 	for id, reward in Rewards.forMatch(finishers, winnerId, deps.rules) do
 		local player = byId[id]
