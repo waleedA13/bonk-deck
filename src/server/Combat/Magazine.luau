@@ -1,0 +1,42 @@
+--!strict
+-- Ammo and reload, counted only on the server (#4). The plan's controls have no reload button (fire, jump, dodge),
+-- so the last round starts the reload by itself. Callers pass the time and the weapon's current stats, so card
+-- effects on magazine size and reload time (#5) apply without changes here.
+-- Spec: tests/unit/server/Combat/Magazine.spec.luau
+
+local Magazine = {}
+
+export type Magazine = { ammo: number, reloadEndsAt: number? }
+
+function Magazine.new(magSize: number): Magazine
+	return { ammo = magSize, reloadEndsAt = nil }
+end
+
+-- Finishes a reload whose time is up.
+function Magazine.refresh(mag: Magazine, now: number, magSize: number)
+	local endsAt = mag.reloadEndsAt
+	if endsAt and now >= endsAt then
+		mag.ammo = magSize
+		mag.reloadEndsAt = nil
+	end
+end
+
+-- Spends one round. Returns false and "Reloading" while a reload runs (an empty magazine that somehow isn't
+-- reloading starts one). The round that empties the magazine starts the reload.
+function Magazine.tryUse(mag: Magazine, now: number, magSize: number, reloadSeconds: number): (boolean, "Reloading"?)
+	Magazine.refresh(mag, now, magSize)
+	if mag.reloadEndsAt then
+		return false, "Reloading"
+	end
+	if mag.ammo <= 0 then
+		mag.reloadEndsAt = now + reloadSeconds
+		return false, "Reloading"
+	end
+	mag.ammo -= 1
+	if mag.ammo <= 0 then
+		mag.reloadEndsAt = now + reloadSeconds
+	end
+	return true, nil
+end
+
+return Magazine
