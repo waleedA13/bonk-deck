@@ -118,13 +118,20 @@ function HudModel.ownPick(payload: any, localUserId: number): boolean
 	return typeof(payload) == "table" and payload.playerId == localUserId and typeof(payload.cardId) == "string"
 end
 
--- Whether a RoundState starts a new match, so the hand empties: round 1 in any phase (no draft has dealt a card
--- before round 1 ends), or the round number going down. #13 confirms which RoundState sequence opens a match.
+-- Whether a RoundState starts a new match, so the hand empties: a change into round 1 (the first state seen, or
+-- from a later round), or the round number going down. A repeated round-1 state (draft 1 after round 1, or the
+-- server resending for a joiner) keeps the hand. #13 confirms which RoundState sequence opens a match.
 function HudModel.clearsHand(lastRound: number?, round: number): boolean
-	if round == 1 then
-		return true
+	if lastRound == nil then
+		return round == 1
 	end
-	return lastRound ~= nil and round < lastRound
+	return round < lastRound
+end
+
+-- Whether a picked card joins your own hand (the fan and the copy count). A Curse goes on the Leader, so it pops
+-- but is not yours; an id the config does not know still shows, as itself.
+function HudModel.joinsHand(card: CardTypes.Card?): boolean
+	return card == nil or card.type ~= "Curse"
 end
 
 -- The HP bar's fill share (0..1) and whether HP is low.

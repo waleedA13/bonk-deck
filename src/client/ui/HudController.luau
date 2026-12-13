@@ -37,11 +37,13 @@ type State = {
 	endsAt: number,
 	stormCentre: Vector3?,
 	stormRadius: number?,
+	pendingStorm: Types.StormUpdatePayload?, -- a StormUpdate sent outside a round, drawn when the round starts
 	stormShown: number?, -- the whole seconds the storm chip shows, so it is rewritten only on change
 	clockShown: number?, -- the whole seconds the timer shows, so the text is built only when it changes
 	lastRound: number?, -- the round of the last RoundState, to spot a new match
 	copies: { [string]: number }, -- how many of each card the local player holds this match (for the effect line)
 	rootPart: BasePart?, -- the local character's root, cached per character (no per-frame lookup)
+	healthConnections: { RBXScriptConnection }, -- the current character's Humanoid, dropped on respawn and stop
 	connections: { RBXScriptConnection },
 }
 
@@ -69,8 +71,12 @@ function HudController.onRoundState(payload: Types.RoundStatePayload)
 	end
 	if payload.phase ~= "Round" then
 		StormWall.hide(s.wall)
-		s.stormCentre, s.stormRadius = nil, nil
+		s.stormCentre, s.stormRadius, s.pendingStorm = nil, nil, nil
 		Hud.setStormWarning(s.hud, false, nil, nil)
+	elseif s.pendingStorm then
+		local pending = s.pendingStorm
+		s.pendingStorm = nil
+		HudController.onStormUpdate(pending)
 	end
 end
 
@@ -82,6 +88,10 @@ function HudController.onStormUpdate(payload: Types.StormUpdatePayload)
 	if not StormMath.valid(payload.centre, payload.radius) then
 		return
 	end
+	if s.phase ~= "Round" then
+		s.pendingStorm = payload -- the next circle, sent early: the wall belongs to the round, so draw it then
+		return
+	end
 	s.stormCentre, s.stormRadius = payload.centre, payload.radius
 	StormWall.set(s.wall, payload.centre, payload.radius)
 end
@@ -91,9 +101,14 @@ function HudController.onCardPicked(payload: Types.CardPickedPayload)
 	if not HudModel.ownPick(payload, Players.LocalPlayer.UserId) then
 		return -- other players' picks show over their heads (#16), not in this HUD
 	end
+	local card = Cards.get(payload.cardId)
+	if not HudModel.joinsHand(card) then
+		Hud.popCard(s.hud, HudModel.cardInfo(payload.cardId, card, 1)) -- a Curse: seen, but it goes on the Leader
+		return
+	end
 	local copy = (s.copies[payload.cardId] or 0) + 1
 	s.copies[payload.cardId] = copy
-	local info = HudModel.cardInfo(payload.cardId, Cards.get(payload.cardId), copy)
+	local info = HudModel.cardInfo(payload.cardId, card, copy)
 	Hud.addCard(s.hud, info)
 	Hud.popCard(s.hud, info)
 end
@@ -142,8 +157,12 @@ local function render(dt: number)
 	if centre and radius and root and root.Parent and camera then
 		if StormMath.outside(centre, radius, root.Position) then
 			local point = camera:WorldToViewportPoint(Vector3.new(centre.X, root.Position.Y, centre.Z))
-			local at, angle = StormMath.edgeArrow(point, camera.ViewportSize, EDGE_MARGIN)
-			Hud.setStormWarning(s.hud, true, at, angle)
+			local at, angle, onScreen = StormMath.edgeArrow(point, camera.ViewportSize, EDGE_MARGIN)
+			if onScreen then
+				Hud.setStormWarning(s.hud, true, nil, nil) -- the safe zone is in view: band only, no arrow
+			else
+				Hud.setStormWarning(s.hud, true, at, angle)
+			end
 			return
 		end
 	end
@@ -155,23 +174,32 @@ end
 local function watchCharacter(s: State, character: Model)
 	s.rootPart = nil
 	local root = character:WaitForChild("HumanoidRootPart", 10)
-	if root and root:IsA("BasePart") then
+	-- Only if it is still the current character: a slow old one must not win over a respawn.
+	if root and root:IsA("BasePart") and character == Players.LocalPlayer.Character and state == s then
 		s.rootPart = root
 	end
 end
 
+local function dropHealthWatch(s: State)
+	for _, connection in s.healthConnections do
+		connection:Disconnect()
+	end
+	table.clear(s.healthConnections)
+end
+
 local function watchHealth(s: State, character: Model)
+	dropHealthWatch(s)
 	local humanoid = character:WaitForChild("Humanoid", 10)
-	if not (humanoid and humanoid:IsA("Humanoid")) then
+	if not (humanoid and humanoid:IsA("Humanoid")) or character ~= Players.LocalPlayer.Character or state ~= s then
 		return
 	end
 	local function update()
 		Hud.setHealth(s.hud, humanoid.Health, humanoid.MaxHealth)
 	end
 	update()
-	-- These die with the Humanoid, so a respawn doesn't pile them up.
-	humanoid.HealthChanged:Connect(update)
-	humanoid:GetPropertyChangedSignal("MaxHealth"):Connect(update)
+	-- Tracked, not left to the Humanoid: an old character may only be unparented on respawn, not destroyed.
+	table.insert(s.healthConnections, humanoid.HealthChanged:Connect(update))
+	table.insert(s.healthConnections, humanoid:GetPropertyChangedSignal("MaxHealth"):Connect(update))
 end
 
 function HudController.start()
@@ -191,6 +219,8 @@ function HudController.start()
 		endsAt = 0,
 		stormCentre = nil,
 		stormRadius = nil,
+		pendingStorm = nil,
+		healthConnections = {},
 		stormShown = -1,
 		clockShown = nil,
 		lastRound = nil,
@@ -218,7 +248,7 @@ function HudController.start()
 		s.connections,
 		player.CharacterAdded:Connect(function(character)
 			task.spawn(watchCharacter, s, character)
-			watchHealth(s, character)
+			task.spawn(watchHealth, s, character)
 		end)
 	)
 
@@ -248,6 +278,10 @@ function HudController.stop()
 	for _, connection in s.connections do
 		connection:Disconnect()
 	end
+	dropHealthWatch(s)
+	pcall(function()
+		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Health, true) -- the default bar comes back with the HUD gone
+	end)
 	Hud.destroy(s.hud)
 	StormWall.destroy(s.wall)
 	state = nil

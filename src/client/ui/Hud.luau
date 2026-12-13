@@ -425,6 +425,8 @@ end
 -- The off-screen storm warning. `at` is in viewport pixels, `angle` in degrees (0 = right).
 function Hud.setStormWarning(hud: Hud, visible: boolean, at: Vector2?, angle: number?)
 	hud.warning.Visible = visible
+	-- No point: the safe zone is on screen, so the band stays and the arrow goes (it would point nowhere).
+	hud.warningArrow.Visible = at ~= nil and angle ~= nil
 	if visible and at and angle then
 		hud.warningArrow.Position = UDim2.fromOffset(at.X, at.Y)
 		hud.warningArrow.Rotation = angle

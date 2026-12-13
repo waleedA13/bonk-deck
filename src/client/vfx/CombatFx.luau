@@ -68,6 +68,10 @@ local function confetti(name: string, color: Color3, count: number): Burst
 	}
 end
 
+-- A soft round puff that ships with the engine (no upload, no licence), so foam reads as foam, not the default
+-- sparkle. A custom foam and confetti texture replaces it later.
+CombatFx.SOFT_SPRITE = "rbxasset://textures/particles/smoke_main.dds"
+
 local Recipes: { [string]: Recipe } = {
 	Muzzle = {
 		life = 0.3,
@@ -91,6 +95,7 @@ local Recipes: { [string]: Recipe } = {
 					SpreadAngle = Vector2.new(25, 25),
 					Drag = 8,
 					Size = ns(0.7, 0.1),
+					Texture = CombatFx.SOFT_SPRITE,
 					Transparency = FADE,
 				},
 			},
@@ -117,13 +122,14 @@ local Recipes: { [string]: Recipe } = {
 					SpreadAngle = Vector2.new(180, 180),
 					Drag = 6,
 					Size = ns(0.6, 0.05),
+					Texture = CombatFx.SOFT_SPRITE,
 					Transparency = FADE,
 				},
 			},
 			confetti("Sky", W.SkyTable, 3),
 			confetti("Berry", W.BerryMilk, 3),
 			confetti("Butter", W.ButterWall, 3),
-			confetti("Ink", UiStyle.Colors.Ink, 2), -- dark flecks so the burst still reads on the cream floor
+			confetti("Ink", UiStyle.Colors.Ink, 4), -- dark flecks so the burst still reads on the cream floor (2 on touch)
 		},
 	} :: Recipe,
 }

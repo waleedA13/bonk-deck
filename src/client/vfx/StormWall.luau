@@ -17,7 +17,8 @@ local StormMath = require(script.Parent.StormMath)
 local StormWall = {}
 
 StormWall.SEGMENTS = 32
-StormWall.TRANSPARENCY = 0.6
+StormWall.TRANSPARENCY = 0.75 -- vault VFX budget: 0.75 or more for pieces on the camera line (you stand inside it)
+StormWall.CENTRE_SNAP = 0.1 -- studs: a centre that moves further than this snaps the ring there
 StormWall.EDGE_HEIGHT = 0.6 -- studs, the Neon strip along the wall's foot
 
 export type Wall = {
@@ -116,7 +117,8 @@ function StormWall.set(wall: Wall, centre: Vector3, radius: number)
 	if not StormMath.valid(centre, radius) then
 		return
 	end
-	local moved = (centre - wall.centre).Magnitude > 1e-3
+	-- A real move snaps; float jitter from the server's maths (under 0.1 studs) still eases.
+	local moved = (centre - wall.centre).Magnitude > StormWall.CENTRE_SNAP
 	wall.centre = centre
 	wall.target = radius
 	wall.model.Parent = wall.parent -- in the world before BulkMoveTo moves its parts

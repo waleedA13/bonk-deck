@@ -62,7 +62,8 @@ function VfxPool.new(
 end
 
 -- A free rig, marked busy for `life` seconds from `now`. With none free, an important effect takes the rig that
--- started first; anything else is skipped (nil), which is how the pool size caps an effect.
+-- started first and clears its live particles (they live in world space, so they would otherwise stack past the
+-- recipe's count and break the cap); anything else is skipped (nil), which is how the pool size caps an effect.
 function VfxPool.acquire(pool: Pool, now: number, life: number, important: boolean): Rig?
 	local chosen: Rig? = nil
 	local oldest: Rig? = nil
@@ -75,8 +76,11 @@ function VfxPool.acquire(pool: Pool, now: number, life: number, important: boole
 			oldest = rig
 		end
 	end
-	if chosen == nil and important then
+	if chosen == nil and important and oldest then
 		chosen = oldest
+		for _, emitter in oldest.emitters do
+			emitter:Clear()
+		end
 	end
 	local rig = chosen
 	if rig then
