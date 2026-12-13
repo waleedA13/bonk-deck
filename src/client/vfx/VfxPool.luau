@@ -31,7 +31,7 @@ local function newRig(name: string, build: (Attachment) -> { [string]: ParticleE
 	part.CastShadow = false
 	part.Transparency = 1
 	part.Size = Vector3.new(0.2, 0.2, 0.2)
-	part.CFrame = CFrame.new(0, -500, 0)
+	part.CFrame = CFrame.new(0, 10000, 0) -- parked far above the map, not below FallenPartsDestroyHeight
 	local attachment = Instance.new("Attachment")
 	attachment.Parent = part
 	local emitters = build(attachment)
