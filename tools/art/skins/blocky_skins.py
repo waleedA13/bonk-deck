@@ -1,7 +1,7 @@
 """Builds five skins (Lil Rizzler, NPC 47, Grandma Sigma, Toast Malone, Gooberino) on Sir Yapsalot's body.
 
 Run headless (Blender 5.x), from the repo root:
-    blender -b --factory-startup --python-exit-code 1 --python tools/art/skins/blocky_skins.py -- tools/art/skins/source/Sir_Yapsalot.glb <out dir> [Name ...]
+    blender -b --factory-startup --python-exit-code 1 --python tools/art/skins/blocky_skins.py -- tools/art/skins/source/Sir_Yapsalot.glb <out dir> [key ...]   (keys: lil_rizzler npc_47 grandma_sigma toast_malone gooberino)
 
 Each skin is the Sir Yapsalot source model with the helmet, plume, cape and emblem removed, the rest recoloured,
 and a new head and chest details added. The body keeps his skeleton and skin weights, so it moves exactly like
@@ -115,10 +115,10 @@ class Kit:
         return ob
 
 
-def shades(k, colour, y, z, half=0.4, lens=(0.72, 0.1, 0.42)):
+def shades(k, colour, y, z, half=0.4, lens=(0.72, 0.1, 0.42), arm=0.95):
     for sx in (1, -1):
         k.box("Head", colour, (half * sx, y, z), lens, 0.05)
-        k.box("Head", colour, ((half + lens[0] / 2 + 0.08) * sx, y + 0.45, z + 0.1), (0.06, 0.95, 0.1), 0.02)
+        k.box("Head", colour, ((half + lens[0] / 2 + 0.08) * sx, y + arm / 2 - 0.025, z + 0.1), (0.06, arm, 0.1), 0.02)
     k.box("Head", colour, (0, y, z + 0.1), (0.3, 0.08, 0.1), 0.02)
 
 
@@ -197,7 +197,7 @@ def toast_malone():
         k.box("Chest", "gold", (0.14 * sx, -0.35, 2.9), (0.05, 0.04, 0.5), 0.01, ("Y", -14 * sx))  # lapel
     k.box("Head", "crumb", (0, -0.34, 3.7), (1.32, 0.08, 1.22), 0.12)      # front of the slice
     k.box("Head", "crumb", (0, 0.34, 3.7), (1.32, 0.08, 1.22), 0.12)       # back
-    shades(k, "black", -0.42, 3.9, half=0.36, lens=(0.6, 0.08, 0.36))
+    shades(k, "black", -0.42, 3.9, half=0.36, lens=(0.6, 0.08, 0.36), arm=0.6)  # the slice is thin: full arms poke out the back
     k.box("Head", "mouth", (0, -0.39, 3.36), (0.46, 0.05, 0.12), 0.04)     # grin
     return k
 
@@ -382,4 +382,5 @@ def build(make):
 
 
 for wanted in ARGS[2:] or list(SKINS):
+    assert wanted in SKINS, f"unknown skin {wanted!r}, use one of: {' '.join(SKINS)}"
     build(SKINS[wanted])
