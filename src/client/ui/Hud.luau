@@ -335,7 +335,10 @@ end
 -- most the cards one match can deal; past that (a missed new-match signal) the oldest goes.
 function Hud.addCard(hud: Hud, info: UiKit.CardInfo)
 	while #hud.fanCards >= HudModel.FAN_MAX_CARDS do
-		table.remove(hud.fanCards, 1):Destroy()
+		local oldest = table.remove(hud.fanCards, 1)
+		if oldest then
+			oldest:Destroy()
+		end
 	end
 	local card = UiKit.card(`Card{#hud.fanCards + 1}`, hud.fan, info, { compact = true })
 	card.Size = UDim2.fromOffset(Sizes.FanCard.X, Sizes.FanCard.Y)
