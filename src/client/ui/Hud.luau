@@ -128,10 +128,12 @@ local function buildPill(root: Frame): (Frame, TextLabel, TextLabel, TextLabel, 
 		table.insert(pips, pip)
 	end
 
-	local storm = UiKit.number("Storm", pill, Text.Storm)
+	-- A word plus a countdown: scaled (down to the phone minimum) so a translation about a third longer still
+	-- fits beside the win pips (persona Lucas).
+	local storm = UiKit.label("Storm", pill, Text.Storm)
 	storm.AnchorPoint = Vector2.new(1, 1)
 	storm.Position = UDim2.new(1, -8, 1, -4)
-	storm.Size = UDim2.fromOffset(120, Text.Storm + 2)
+	storm.Size = UDim2.fromOffset(Sizes.Pill.X - 90, Text.Storm + 2)
 	storm.TextXAlignment = Enum.TextXAlignment.Right
 	storm.Visible = false
 	return pill, round, clock, storm, pips
