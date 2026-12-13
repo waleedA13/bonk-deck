@@ -31,8 +31,11 @@ export type Track = {
 -- The announcer speaks through the engine's AudioTextToSpeech, so there are no voice assets to upload.
 -- Notes for #23:
 -- - Request limit: 1 + 6 per player each minute for the whole experience, and 4 a second per client. Six
---   clients loading all 14 lines at join is 84 requests against a budget of 37, so load a line on first use
---   or generate once on the server, never all lines on every client at join.
+--   clients loading all 14 lines at join is 84 requests against a budget of 37, so load a line on first use,
+--   never all lines on every client at join. Generating once on the server would cost less, but nobody has
+--   checked that server-made speech reaches clients: confirm that before choosing it.
+-- - When Meme Mode is off, skip lines marked `meme`. `check` keeps one plain line in every event for that.
+-- - Measured in Studio with voice 11: the knockout lines run 0.8 to 1.6 s, the others up to 3.4 s.
 -- - One announcer voice at a time, 2D, on its own volume slider (#18). No pitch jitter: lines are learned cues.
 -- - Every line needs a visual twin (kill feed, round banner, curse icon): nothing may depend on sound.
 AudioConfig.Announcer = {
@@ -48,7 +51,7 @@ AudioConfig.Announcer = {
 			{ text = "Order up!" },
 		},
 		DoubleKnockout = { { text = "Two for one special!" } }, -- one player, 2 knockouts within 3 s
-		LeaderDown = { { text = "Leader down! Grab a mop." } },
+		LeaderDown = { { text = "Leader down! Clean-up on aisle one." } },
 		RoundStart = {
 			{ text = "Trays up. Bonk!" },
 			{ text = "Lunch rush! Go, go, go!" },
@@ -71,15 +74,17 @@ AudioConfig.Announcer = {
 
 AudioConfig.Tracks = {
 	Music = {
-		id = AudioConfig.PLACEHOLDER,
-		search = "upbeat quirky comedy loop",
+		id = "rbxassetid://1839940665",
+		search = "quirky comedy",
+		source = "Creator Store, Roblox-licensed (APM Music, uploaded by APMOfficial), Blu Can Swing 60, album QUIRKY COMEDY (Juice Music), 61.3 s; picked by shakoifish-dotcom, 2026-12-12",
 		bus = "Music",
 		volume = 0.5,
 		looped = true,
 	},
 	CafeteriaAmbience = {
-		id = AudioConfig.PLACEHOLDER,
-		search = "cafeteria crowd walla",
+		id = "rbxassetid://9112875348",
+		search = "restaurant walla",
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects), Spago Bar Area 1 (SFX), Ambience - Walla category, 36.0 s loop; picked by shakoifish-dotcom, 2026-12-12",
 		bus = "Ambience",
 		volume = 0.4,
 		looped = true,
@@ -97,20 +102,30 @@ function AudioConfig.check(events: { [string]: { Line } }, tracks: { [string]: T
 		if #lines == 0 then
 			table.insert(problems, `{name}: no lines`)
 		end
+		local plain = false
 		for i, line in lines do
+			plain = plain or not line.meme
 			if line.text == "" then
 				table.insert(problems, `{name} line {i}: empty text`)
 			elseif #line.text > AudioConfig.MAX_LINE_CHARS then
 				table.insert(problems, `{name} line {i}: over {AudioConfig.MAX_LINE_CHARS} characters`)
 			end
 		end
+		if #lines > 0 and not plain then
+			table.insert(problems, `{name}: every line is meme, Meme Mode off would leave it silent`)
+		end
 	end
 	for name, track in tracks do
 		if track.bus ~= "Music" and track.bus ~= "Ambience" then
 			table.insert(problems, `{name}: unknown bus {track.bus}`)
 		end
-		if AudioConfig.isRealId(track.id) and (track.source == nil or track.source == "") then
-			table.insert(problems, `{name}: real id with no source`)
+		if AudioConfig.isRealId(track.id) then
+			if string.match(track.id, "^rbxassetid://%d+$") == nil then
+				table.insert(problems, `{name}: id is not rbxassetid://<number>`)
+			end
+			if track.source == nil or track.source == "" then
+				table.insert(problems, `{name}: real id with no source`)
+			end
 		end
 	end
 	table.sort(problems)

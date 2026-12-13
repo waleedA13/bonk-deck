@@ -30,27 +30,43 @@ describe("AudioConfig", function()
 		end
 	end)
 
+	it("ships the music loop and the cafeteria ambience with real, sourced ids", function()
+		for _, name in { "Music", "CafeteriaAmbience" } do
+			local track = AudioConfig.Tracks[name]
+			expect(`{name} real={AudioConfig.isRealId(track.id)}`).toBe(`{name} real=true`)
+			expect(track.source).toEqual(expect.any("string"))
+			expect(track.looped).toBe(true)
+		end
+	end)
+
 	it("treats placeholders and empty strings as not real", function()
 		expect(AudioConfig.isRealId(AudioConfig.PLACEHOLDER)).toBe(false)
 		expect(AudioConfig.isRealId("")).toBe(false)
 		expect(AudioConfig.isRealId("rbxassetid://123")).toBe(true)
 	end)
 
-	it("reports a real id with no source, a wrong bus, an empty event and bad text", function()
-		local problems = AudioConfig.check({
-			Empty = {},
-			Blank = { { text = "" } },
-			Long = { { text = string.rep("a", AudioConfig.MAX_LINE_CHARS + 1) } },
-		}, {
-			NoSource = { id = "rbxassetid://123", search = "x", bus = "Music", volume = 1, looped = true },
-			WrongBus = { id = AudioConfig.PLACEHOLDER, search = "x", bus = "SFX", volume = 1, looped = true },
-		})
-		expect(problems).toEqual({
-			"Blank line 1: empty text",
-			"Empty: no lines",
-			"Long line 1: over 300 characters",
-			"NoSource: real id with no source",
-			"WrongBus: unknown bus SFX",
-		})
-	end)
+	it(
+		"reports a real id with no source or a wrong shape, a wrong bus, an empty or all-meme event and bad text",
+		function()
+			local problems = AudioConfig.check({
+				Empty = {},
+				Blank = { { text = "" } },
+				Long = { { text = string.rep("a", AudioConfig.MAX_LINE_CHARS + 1) } },
+				AllMeme = { { text = "Aura!", meme = true } },
+			}, {
+				NoSource = { id = "rbxassetid://123", search = "x", bus = "Music", volume = 1, looped = true },
+				BareNumber = { id = "123", search = "x", source = "s", bus = "Music", volume = 1, looped = true },
+				WrongBus = { id = AudioConfig.PLACEHOLDER, search = "x", bus = "SFX", volume = 1, looped = true },
+			})
+			expect(problems).toEqual({
+				"AllMeme: every line is meme, Meme Mode off would leave it silent",
+				"BareNumber: id is not rbxassetid://<number>",
+				"Blank line 1: empty text",
+				"Empty: no lines",
+				"Long line 1: over 300 characters",
+				"NoSource: real id with no source",
+				"WrongBus: unknown bus SFX",
+			})
+		end
+	)
 end)
