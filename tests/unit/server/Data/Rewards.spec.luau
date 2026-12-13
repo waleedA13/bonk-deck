@@ -1,6 +1,6 @@
 --!strict
 -- Match reward maths (#21): the winner's full reward, 70% for everyone else (plan), nothing at all unless 2 or more
--- humans finish (HANDOFF §7), and XP carrying over into levels. Amounts come from injected rules, so these specs
+-- humans who took part finish (HANDOFF §7), and XP carrying over into levels. Amounts come from injected rules, so these specs
 -- don't change when the placeholder numbers in RewardConfig are tuned.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
@@ -20,7 +20,23 @@ local RULES: Rewards.Rules = {
 	WinBrainCells = 50,
 	XpLevelBase = 200,
 	XpLevelStep = 100,
+	MinActiveShots = 3,
+	MinActiveDamage = 1,
 }
+
+-- A finisher who took part (enough accepted shots), unless shots and damage say otherwise.
+local function f(id: number, shots: number?, damage: number?): Rewards.Finisher
+	return { id = id, shots = shots or 10, damage = damage or 0 }
+end
+
+-- Finishers who all took part.
+local function all(ids: { number }): { Rewards.Finisher }
+	local out = {}
+	for _, id in ids do
+		table.insert(out, f(id))
+	end
+	return out
+end
 
 local function count(t: { [any]: any }): number
 	local n = 0
@@ -32,7 +48,7 @@ end
 
 describe("Rewards.forMatch", function()
 	it("gives the winner the full reward and every other finisher 70%", function()
-		local rewards = Rewards.forMatch({ 1, 2, 3 }, 2, RULES)
+		local rewards = Rewards.forMatch(all({ 1, 2, 3 }), 2, RULES)
 		expect(rewards[2]).toEqual({ xp = 100, brainCells = 50, won = true })
 		expect(rewards[1]).toEqual({ xp = 70, brainCells = 35, won = false })
 		expect(rewards[3]).toEqual({ xp = 70, brainCells = 35, won = false })
@@ -43,35 +59,70 @@ describe("Rewards.forMatch", function()
 		local rules = table.clone(RULES)
 		rules.WinXp = 15
 		rules.WinBrainCells = 9
-		local rewards = Rewards.forMatch({ 1, 2 }, 1, rules)
+		local rewards = Rewards.forMatch(all({ 1, 2 }), 1, rules)
 		expect(rewards[2]).toEqual({ xp = 10, brainCells = 6, won = false }) -- 10.5 and 6.3
 	end)
 
 	it("pays nothing when fewer than 2 humans finish (a bot lobby or a solo private server)", function()
-		expect(count(Rewards.forMatch({ 1 }, 1, RULES))).toBe(0)
+		expect(count(Rewards.forMatch(all({ 1 }), 1, RULES))).toBe(0)
 		expect(count(Rewards.forMatch({}, nil, RULES))).toBe(0)
 	end)
 
 	it("counts a human once even if the match loop lists them twice", function()
-		expect(count(Rewards.forMatch({ 7, 7 }, 7, RULES))).toBe(0)
-		local rewards = Rewards.forMatch({ 7, 7, 8 }, 7, RULES)
+		expect(count(Rewards.forMatch(all({ 7, 7 }), 7, RULES))).toBe(0)
+		local rewards = Rewards.forMatch(all({ 7, 7, 8 }), 7, RULES)
 		expect(count(rewards)).toBe(2)
 		expect(rewards[7].won).toBe(true)
 	end)
 
-	it("pays every human the loser's share when a bot or nobody wins", function()
-		local botWon = Rewards.forMatch({ 1, 2 }, -5, RULES)
-		expect(botWon[1]).toEqual({ xp = 70, brainCells = 35, won = false })
-		expect(botWon[2]).toEqual({ xp = 70, brainCells = 35, won = false })
-		local noWinner = Rewards.forMatch({ 1, 2 }, nil, RULES)
-		expect(noWinner[1].won).toBe(false)
+	it("pays every human the loser's share when a bot or nobody wins, or the winner isn't a finisher", function()
+		local noHumanWinner = Rewards.forMatch(all({ 1, 2 }), nil, RULES)
+		expect(noHumanWinner[1]).toEqual({ xp = 70, brainCells = 35, won = false })
+		expect(noHumanWinner[2]).toEqual({ xp = 70, brainCells = 35, won = false })
+		local winnerLeft = Rewards.forMatch(all({ 1, 2 }), 3, RULES)
+		expect(winnerLeft[1].won).toBe(false)
+		expect(winnerLeft[2].won).toBe(false)
+	end)
+
+	it("pays only finishers who took part: enough accepted shots, or enough damage", function()
+		local rewards = Rewards.forMatch({ f(1, 3, 0), f(2, 0, 1), f(3, 2, 0), f(4, 0, 0) }, 1, RULES)
+		expect(rewards[1]).toEqual({ xp = 100, brainCells = 50, won = true })
+		expect(rewards[2]).toEqual({ xp = 70, brainCells = 35, won = false })
+		expect(rewards[3]).toBe(nil) -- 2 shots, no damage
+		expect(rewards[4]).toBe(nil) -- idle
+		expect(count(rewards)).toBe(2)
+	end)
+
+	it("doesn't count an idle human toward the minimum, so an idle alt can't unlock rewards", function()
+		expect(count(Rewards.forMatch({ f(1), f(2, 0, 0) }, 1, RULES))).toBe(0)
+		expect(count(Rewards.forMatch({ f(1), f(2, 0, 0), f(3) }, 1, RULES))).toBe(2)
+	end)
+
+	it("doesn't pay an idle winner, and the others still get the loser's share", function()
+		local rewards = Rewards.forMatch({ f(1, 0, 0), f(2), f(3) }, 1, RULES)
+		expect(rewards[1]).toBe(nil)
+		expect(rewards[2]).toEqual({ xp = 70, brainCells = 35, won = false })
+	end)
+
+	it("treats bad activity numbers as no activity", function()
+		local rewards = Rewards.forMatch({ f(1), f(2, 0 / 0, 0 / 0), f(3, -5, -5), f(4, math.huge, 0) }, 1, RULES)
+		expect(rewards[2]).toBe(nil)
+		expect(rewards[3]).toBe(nil)
+		expect(rewards[4]).toBe(nil)
+		expect(count(rewards)).toBe(0)
+	end)
+
+	it("merges a repeated finisher, keeping their highest activity", function()
+		local rewards = Rewards.forMatch({ f(1, 0, 0), f(1, 5, 0), f(2) }, 1, RULES)
+		expect(rewards[1].won).toBe(true)
+		expect(count(rewards)).toBe(2)
 	end)
 
 	it("uses the minimum from the rules", function()
 		local rules = table.clone(RULES)
 		rules.MinHumanFinishers = 3
-		expect(count(Rewards.forMatch({ 1, 2 }, 1, rules))).toBe(0)
-		expect(count(Rewards.forMatch({ 1, 2, 3 }, 1, rules))).toBe(3)
+		expect(count(Rewards.forMatch(all({ 1, 2 }), 1, rules))).toBe(0)
+		expect(count(Rewards.forMatch(all({ 1, 2, 3 }), 1, rules))).toBe(3)
 	end)
 end)
 
@@ -112,8 +163,8 @@ describe("RewardConfig", function()
 		expect(RewardConfig.MinHumanFinishers).toBe(2)
 	end)
 
-	it("has positive whole-number placeholder amounts", function()
-		for _, key in { "WinXp", "WinBrainCells", "XpLevelBase", "XpLevelStep" } do
+	it("has positive whole-number placeholder amounts and activity thresholds", function()
+		for _, key in { "WinXp", "WinBrainCells", "XpLevelBase", "XpLevelStep", "MinActiveShots", "MinActiveDamage" } do
 			local value = (RewardConfig :: any)[key]
 			expect(typeof(value)).toBe("number")
 			expect(value > 0 and value == math.floor(value)).toBe(true)
