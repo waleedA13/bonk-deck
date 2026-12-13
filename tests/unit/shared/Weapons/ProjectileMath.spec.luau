@@ -36,7 +36,8 @@ describe("ProjectileMath.segmentCapsule", function()
 	end)
 
 	it("hits when the segment only grazes the radius", function()
-		local fraction = ProjectileMath.segmentCapsule(Vector3.new(0.9, 0, 0), Vector3.new(0.9, 0, -20), axisA, axisB, 1)
+		local fraction =
+			ProjectileMath.segmentCapsule(Vector3.new(0.9, 0, 0), Vector3.new(0.9, 0, -20), axisA, axisB, 1)
 		expect(fraction).never.toBe(nil)
 	end)
 

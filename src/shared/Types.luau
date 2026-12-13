@@ -17,21 +17,34 @@ export type WeaponId = string
 export type CardId = string
 
 -- Fire, client to server: "I fired a projectile." The server records each shot (id, origin, direction, time) and
--- validates it (fire rate, ammo, origin against its own buffered position) before it counts. #4 decides whether
--- the server simulates projectiles or checks client hit claims, and adds what that needs.
+-- validates it (fire rate, ammo, origin against its own buffered position) before it counts. Then the server
+-- simulates the projectile itself (#4): no client ever says what a shot hit.
 -- Every field comes from the client and is untrusted, `shotId` and `firedAt` included.
 export type FirePayload = {
-	-- The client's counter for its own shots, so a later hit can name the shot. Untrusted: #4 requires it to be a
-	-- bounded integer that increases per player, and drops repeats.
+	-- The client's counter for its own shots (1, 2, 3...), echoed in ShotFired and HitLanded. Untrusted: it must
+	-- be a bounded integer that increases per player; repeats are dropped.
 	shotId: number,
-	origin: Vector3,
-	direction: Vector3,
+	origin: Vector3, -- the muzzle; must be within a few studs of where the server has the shooter
+	direction: Vector3, -- unit vector
 	-- workspace:GetServerTimeNow() on the client when it fired. Untrusted: a client can backdate it to widen its
-	-- own rewind window, so #4 clamps it to the server's receive time minus a small rewind sized from ping.
+	-- own rewind window, so the server clamps it to its receive time minus a small window sized from ping.
 	firedAt: number,
 }
 
--- HitLanded, server to all clients: a shot the server accepted hit someone. Clients play hit feedback.
+-- ShotFired, server to all clients: a shot the server accepted, so every client can draw the projectile. The path
+-- is closed form (shared/Weapons/ProjectileMath): position at time t is positionAt(origin, direction * speed,
+-- gravity, t - startedAt), with gravity from the weapon config. Clients fast-forward to their current time.
+export type ShotFiredPayload = {
+	shotId: number,
+	attacker: CombatantId,
+	weaponId: WeaponId,
+	origin: Vector3,
+	direction: Vector3, -- unit vector
+	speed: number, -- studs per second, after card modifiers
+	startedAt: number, -- server time the shot left the muzzle (the clamped firedAt)
+}
+
+-- HitLanded, server to all clients: a shot the server simulated hit someone. Clients play hit feedback.
 export type HitLandedPayload = {
 	shotId: number,
 	attacker: CombatantId,

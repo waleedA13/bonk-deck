@@ -10,3 +10,6 @@ print(`[Server] {Config.GameName} starting`)
 -- Creates ReplicatedStorage.Remotes now. Clients wait for it, so without this the client would hang until some
 -- server code first happened to require it.
 require(ReplicatedStorage.Shared.Remotes)
+
+-- Combat (#4): Fire handler, server projectile simulation and hits.
+require(script.Combat.CombatService).start()

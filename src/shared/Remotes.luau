@@ -50,9 +50,14 @@ return table.freeze({
 
 	-- Client to server: (Types.FirePayload). "I fired": shot id, origin, direction, time. The server rate limits it,
 	-- checks every field is the right type and finite, then fire rate, ammo and the origin against its own
-	-- buffered position before it records the shot. Hits never come from this event alone. `shotId` and `firedAt`
-	-- are the client's own claims and untrusted (see Types.FirePayload).
+	-- buffered position before it records the shot. Hits never come from the client: the server simulates every
+	-- accepted shot itself (server/Combat). `shotId` and `firedAt` are the client's own claims and untrusted (see
+	-- Types.FirePayload).
 	Fire = remoteEvent("Fire"),
+
+	-- Server to all clients: (Types.ShotFiredPayload). The server accepted a shot, so every client can draw it
+	-- (the shooter's own client already drew it and skips its own). Clients never fire it.
+	ShotFired = remoteEvent("ShotFired"),
 
 	-- Server to all clients: (Types.HitLandedPayload). A shot the server accepted hit someone, so play the hit
 	-- feedback. Clients never fire it.

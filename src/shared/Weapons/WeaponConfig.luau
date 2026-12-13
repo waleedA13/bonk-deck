@@ -44,5 +44,5 @@ return table.freeze({
 			magSize = 12, -- PLACEHOLDER
 			reloadSeconds = 1.6, -- PLACEHOLDER
 		}),
-	}),
+	}) :: { [WeaponId]: Stats },
 })

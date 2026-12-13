@@ -121,7 +121,8 @@ describe("CombatService.request", function()
 		local t = freshTime()
 		local shooter = combatant("Shooter", Vector3.zero, t)
 
-		local accepted, reason = CombatService.request(shooter, fire(1, Vector3.new(0, 1, -2), Vector3.new(0, 0, -1), t), t)
+		local accepted, reason =
+			CombatService.request(shooter, fire(1, Vector3.new(0, 1, -2), Vector3.new(0, 0, -1), t), t)
 
 		expect(reason).toBe(nil)
 		expect(accepted).toBe(true)

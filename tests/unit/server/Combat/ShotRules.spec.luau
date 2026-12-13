@@ -62,25 +62,29 @@ describe("ShotRules.parseFire", function()
 	end)
 
 	it("rejects an origin that isn't a finite Vector3 inside the world bounds", function()
-		for _, origin in {
-			Vector3.new(NAN, 0, 0),
-			Vector3.new(0, INF, 0),
-			Vector3.new(0, 0, CombatConfig.MaxCoordinate + 1),
-			{ X = 0, Y = 0, Z = 0 },
-			"origin",
-		} :: { any } do
+		for _, origin in
+			{
+				Vector3.new(NAN, 0, 0),
+				Vector3.new(0, INF, 0),
+				Vector3.new(0, 0, CombatConfig.MaxCoordinate + 1),
+				{ X = 0, Y = 0, Z = 0 },
+				"origin",
+			} :: { any }
+		do
 			expect(select(2, ShotRules.parseFire(payload({ origin = origin })))).toBe("BadOrigin")
 		end
 	end)
 
 	it("rejects a direction that isn't a finite unit vector", function()
-		for _, direction in {
-			Vector3.zero,
-			Vector3.new(0, 0, -2),
-			Vector3.new(NAN, 0, 0),
-			Vector3.new(0, INF, 0),
-			CFrame.new(),
-		} :: { any } do
+		for _, direction in
+			{
+				Vector3.zero,
+				Vector3.new(0, 0, -2),
+				Vector3.new(NAN, 0, 0),
+				Vector3.new(0, INF, 0),
+				CFrame.new(),
+			} :: { any }
+		do
 			expect(select(2, ShotRules.parseFire(payload({ direction = direction })))).toBe("BadDirection")
 		end
 	end)

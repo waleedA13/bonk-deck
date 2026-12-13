@@ -61,7 +61,13 @@ local function positionAt(shot: Shot, t: number): Vector3
 end
 
 -- The nearest target the segment pa-pb meets at time `seenAt`, as (fraction along the segment, target id).
-local function nearestTarget(shot: Shot, pa: Vector3, pb: Vector3, seenAt: number, targets: { Target }): (number?, number?)
+local function nearestTarget(
+	shot: Shot,
+	pa: Vector3,
+	pb: Vector3,
+	seenAt: number,
+	targets: { Target }
+): (number?, number?)
 	local reach = CombatConfig.HitboxRadius + shot.radius
 	local bottom = Vector3.new(0, CombatConfig.HitboxAxisBottom, 0)
 	local top = Vector3.new(0, CombatConfig.HitboxAxisTop, 0)
