@@ -1,0 +1,90 @@
+--!strict
+-- The card format (#5): the types every card file uses, and the lists the validator checks them against.
+-- How to add a card: src/shared/Cards/README.md. Changing a list here changes what every card may say, so it goes
+-- through the programmer (HANDOFF §5).
+
+-- Tier ids. The words players see (and Meme Mode's plain names) belong to the UI, not to the card.
+export type Rarity = "Mid" | "Based" | "Goated" | "AuraFarmer" | "Brainrot"
+
+-- Upgrades are passive and stay for the match. Curses hit the Leader for one round at most. Gadgets: week 2.
+export type CardType = "Upgrade" | "Curse"
+
+-- Who a card affects. Fixed by its type: Upgrade -> Self, Curse -> Leader.
+export type Target = "Self" | "Leader"
+
+-- The stats a `stat` effect can change. Combat (#4, #12) reads each one through the modifier stack.
+export type StatName =
+	"MoveSpeed" -- walk speed
+	| "JumpHeight"
+	| "Damage" -- per hit
+	| "MaxHealth"
+	| "FireRate" -- shots per second
+	| "MagSize" -- shots per magazine (combat rounds down)
+	| "ReloadTime" -- seconds, so a mul below 1 is a faster reload
+	| "ProjectileSpeed"
+
+-- What an `onDodge` effect leaves behind. A new drop needs world code first.
+export type DodgeDrop = "BananaPeel"
+
+-- A visible status a curse puts on the Leader. Clients draw it (feel). A new mark needs a visual first.
+export type CurseMark = "SauceTrail"
+
+-- One effect kind each, with one server handler each (src/server/Cards/). Exactly one of `add` and `mul`.
+export type StatEffect = { kind: "stat", stat: StatName, add: number?, mul: number? }
+-- Heal this fraction of the damage you deal (0 to 1).
+export type OnHitEffect = { kind: "onHit", healFraction: number }
+-- Each dodge leaves `drop`; an enemy who steps on it spins for `spinSeconds`.
+export type OnDodgeEffect = { kind: "onDodge", drop: DodgeDrop, spinSeconds: number }
+-- Extra jumps in the air (whole number).
+export type JumpEffect = { kind: "jump", airJumps: number }
+-- A shield of `amount` HP at round start, taken before health.
+export type ShieldEffect = { kind: "shield", amount: number }
+-- +`bonus` damage (0.05 = 5%) for every `everySeconds` without taking damage, up to `maxBonus`; lost when hit.
+export type StreakEffect = { kind: "streak", everySeconds: number, bonus: number, maxBonus: number }
+-- On the Leader: a stat change (`stat` with `add` or `mul`) and/or a `mark`, for `seconds` or for the next
+-- `uses` reloads (`uses` needs stat ReloadTime, the one stat combat counts uses of). Exactly one of `seconds` and
+-- `uses`. The same curse again refreshes it rather than stacking.
+export type CurseEffect = {
+	kind: "curse",
+	stat: StatName?,
+	add: number?,
+	mul: number?,
+	mark: CurseMark?,
+	seconds: number?,
+	uses: number?,
+}
+
+export type Effect = StatEffect | OnHitEffect | OnDodgeEffect | JumpEffect | ShieldEffect | StreakEffect | CurseEffect
+
+export type Card = {
+	id: string, -- PascalCase, the same as the file name; this is the CardId everywhere else
+	name: string, -- shown on the card, at most NameMaxLength characters
+	rarity: Rarity,
+	type: CardType,
+	target: Target,
+	-- Optional hand-written flavour line, one line of at most TextMaxLength characters. The effect line players read
+	-- ("+20% move speed") is generated from `effects` by CardText, so it always matches the numbers.
+	flavour: string?,
+	effects: { Effect },
+}
+
+return table.freeze({
+	Rarities = table.freeze({ "Mid", "Based", "Goated", "AuraFarmer", "Brainrot" }),
+	CardTypes = table.freeze({ "Upgrade", "Curse" }),
+	TargetOf = table.freeze({ Upgrade = "Self", Curse = "Leader" }),
+	Stats = table.freeze({
+		"MoveSpeed",
+		"JumpHeight",
+		"Damage",
+		"MaxHealth",
+		"FireRate",
+		"MagSize",
+		"ReloadTime",
+		"ProjectileSpeed",
+	}),
+	DodgeDrops = table.freeze({ "BananaPeel" }),
+	CurseMarks = table.freeze({ "SauceTrail" }),
+	CountedStats = table.freeze({ "ReloadTime" }), -- stats a `uses` curse can count
+	NameMaxLength = 28,
+	TextMaxLength = 80, -- flavour line and generated effect line
+})
