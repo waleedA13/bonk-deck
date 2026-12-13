@@ -97,7 +97,9 @@ describe("onDodge handler", function()
 	end)
 
 	it("doesn't make the spin longer with more copies (no stacking control loss)", function()
-		expect(CardBuild.dodgeDrops(CardBuild.new(copies(PEEL, 3)))).toEqual({ { drop = "BananaPeel", spinSeconds = 1 } })
+		expect(CardBuild.dodgeDrops(CardBuild.new(copies(PEEL, 3)))).toEqual({
+			{ drop = "BananaPeel", spinSeconds = 1 },
+		})
 	end)
 end)
 

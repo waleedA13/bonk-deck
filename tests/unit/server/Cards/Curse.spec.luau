@@ -76,7 +76,8 @@ describe("Curse (seconds)", function()
 	end)
 
 	it("changes a stat while it runs, without spending anything", function()
-		local curses = Curse.start(curseCard("Heavy", { { kind = "curse", stat = "MoveSpeed", add = -4, seconds = 5 } }), 0)
+		local curses =
+			Curse.start(curseCard("Heavy", { { kind = "curse", stat = "MoveSpeed", add = -4, seconds = 5 } }), 0)
 		expect(Curse.modify(curses, "MoveSpeed", 16, 1)).toBe(12)
 		expect(Curse.modify(curses, "MoveSpeed", 16, 4)).toBe(12)
 		expect(Curse.modify(curses, "MoveSpeed", 16, 5)).toBe(16)

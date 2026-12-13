@@ -73,7 +73,9 @@ local CROSS_CHECKS: { [string]: (effect: any) -> { { string } } } = {
 		return if exactlyOne(effect, "add", "mul") then {} else { { "", "needs exactly one of add and mul" } }
 	end,
 	streak = function(effect)
-		local ok = type(effect.maxBonus) ~= "number" or type(effect.bonus) ~= "number" or effect.maxBonus >= effect.bonus
+		local ok = type(effect.maxBonus) ~= "number"
+			or type(effect.bonus) ~= "number"
+			or effect.maxBonus >= effect.bonus
 		return if ok then {} else { { ".maxBonus", "must be at least bonus" } }
 	end,
 	curse = function(effect)
