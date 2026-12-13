@@ -73,6 +73,10 @@ This is the shared source of truth for **everyone and everything working on this
 - [ ] **Day 1, programmer:** copy the ragdoll-meme-party toolchain (Rojo, Rokit, Wally, Jest, StyLua, Selene, CI), Server Authority decision by lunch, shared remotes module, Chicken Blaster with server-validated hits, card data format and modifier stack.
 - [ ] **Day 1, feel:** HUD shell, style sheet, placeholder fire and hit VFX.
 - [ ] **Day 1, world / art:** graybox Cafeteria with 6 spawns and cover, art style board, Chicken Blaster model.
+- [ ] **Before Mon 14 Dec, programmer:** hatim7676 opens `BONK DECK Test` in Studio once and confirms on #1 (Lazerthenazzer confirmed 2026-12-12). Accept the GitHub repo invite too.
+- [ ] **Before Sun 20 Dec, owner (#29):** decide how hatim and shakoi see Live's analytics and error reports for launch-day monitoring and hotfixes: a Live view role for Developer, or the owner relays them. Write the answer in §2.
+- [ ] **Before day 4, owner (#28):** pick the role or setting outside playtesters use on Test (the Developer role is edit access, not play-only) and note it in §2.
+- [ ] **Owner (#29):** add a line on the 16+ trial to #29. If Live still has a 16+ audience on Sunday, the ad test and the D1 gate won't reach younger players. Check against current Creator Hub docs first.
 - [ ] Copy ragdoll-meme-party's `docs/ONBOARDING.md`, `docs/ISSUES.md` and `docs/PERSONAS.md` here and adapt them (personas from the research note's audience).
 
 ### Known issues
