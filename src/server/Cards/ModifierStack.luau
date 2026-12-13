@@ -4,21 +4,20 @@
 -- half the change: +25 becomes +12.5, x1.2 becomes x1.1, x0.9 becomes x0.95.
 -- Pure: no services, no state. Spec: tests/unit/server/Cards/ModifierStack.spec.luau
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Stacking = require(ReplicatedStorage.Shared.Cards.Stacking)
+
 export type Modifier = {
 	add: number?,
 	mul: number?,
 	copy: number, -- which copy of its card this is (1 for the first)
 }
 
-local FULL_COPIES = 2
-local LATER_COPY_WEIGHT = 0.5
-
 local ModifierStack = {}
 
--- How much a card's numbers count for its nth copy.
-function ModifierStack.copyWeight(copy: number): number
-	return if copy <= FULL_COPIES then 1 else LATER_COPY_WEIGHT
-end
+-- How much a card's numbers count for its nth copy (the rule lives in Shared/Cards/Stacking).
+ModifierStack.copyWeight = Stacking.copyWeight
 
 function ModifierStack.resolve(base: number, modifiers: { Modifier }): number
 	local added = 0
