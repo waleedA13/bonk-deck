@@ -75,9 +75,10 @@ describe("ProfileSchema.migrate", function()
 
 	it("refuses a profile saved by a newer version of the game", function()
 		local raw = { schema = 4, brainCells = 9, futureField = true }
-		local ok, reason = ProfileSchema.migrate(raw, MIGRATIONS)
+		local ok, reason, kind = ProfileSchema.migrate(raw, MIGRATIONS)
 		expect(ok).toBe(false)
 		expect(reason).toMatch("newer")
+		expect(kind).toBe("newer")
 		expect(raw).toEqual({ schema = 4, brainCells = 9, futureField = true })
 	end)
 
@@ -91,6 +92,7 @@ describe("ProfileSchema.migrate", function()
 		})
 		expect(ok).toBe(false)
 		expect(reason).toMatch("broken step")
+		expect(select(3, ProfileSchema.migrate({ schema = 1 }, { error :: any }))).toBe("invalid")
 		expect(raw).toEqual({ schema = 1, coins = 40 })
 	end)
 
@@ -149,16 +151,29 @@ describe("ProfileSchema.prepare", function()
 		}
 		for _, raw in bad do
 			local before = table.clone(raw)
-			local ok, reason = ProfileSchema.prepare(raw)
+			local ok, reason, kind = ProfileSchema.prepare(raw)
 			expect(ok).toBe(false)
 			expect(typeof(reason)).toBe("string")
+			expect(kind).toBe("invalid")
 			expect(raw).toEqual(before)
 		end
 	end)
 
 	it("refuses a profile from a newer version of the game", function()
-		local ok, reason = ProfileSchema.prepare({ schema = ProfileSchema.CURRENT + 1 })
+		local ok, reason, kind = ProfileSchema.prepare({ schema = ProfileSchema.CURRENT + 1 })
 		expect(ok).toBe(false)
 		expect(reason).toMatch("newer")
+		expect(kind).toBe("newer")
+	end)
+end)
+
+describe("ProfileSchema.copy", function()
+	it("copies nested tables, so changing the copy never changes the original", function()
+		local original = { a = 1, nested = { b = { c = 2 } } }
+		local copy = ProfileSchema.copy(original)
+		expect(copy).toEqual(original)
+		copy.nested.b.c = 3
+		expect(original.nested.b.c).toBe(2)
+		expect(ProfileSchema.copy(5)).toBe(5)
 	end)
 end)
