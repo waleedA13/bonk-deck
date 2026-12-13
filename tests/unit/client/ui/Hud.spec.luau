@@ -86,9 +86,9 @@ describe("Hud layout", function()
 
 	it("scales the whole HUD for the screen through one UIScale", function()
 		Hud.applyScale(hud, Vector2.new(667, 375))
-		expect(hud.scale.Scale).toBe(HudModel.MIN_SCALE)
+		expect(hud.scale.Scale).toBeCloseTo(HudModel.MIN_SCALE, 4) -- UIScale stores 32-bit floats
 		Hud.applyScale(hud, Vector2.new(1920, 1080))
-		expect(hud.scale.Scale).toBe(HudModel.MAX_SCALE)
+		expect(hud.scale.Scale).toBeCloseTo(HudModel.MAX_SCALE, 4)
 	end)
 end)
 
@@ -130,7 +130,7 @@ describe("Hud setters", function()
 		expect(hud.hpFill.BackgroundColor3).toEqual(UiStyle.Colors.Text)
 		Hud.setHealth(hud, 20, 100)
 		expect(hud.hp.Text).toBe("20")
-		expect(hud.hpFill.Size.X.Scale).toBe(0.2)
+		expect(hud.hpFill.Size.X.Scale).toBeCloseTo(0.2, 4)
 		expect(hud.hpFill.BackgroundColor3).toEqual(UiStyle.Colors.Danger)
 	end)
 

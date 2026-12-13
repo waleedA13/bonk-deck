@@ -64,7 +64,9 @@ describe("UiKit pieces", function()
 	end)
 
 	it("outlines buttons with a solid 3 px ink border, like a sticker", function()
-		for _, piece in { UiKit.button("Play", root, "Play", "Primary", function() end), UiKit.closeButton(root, function() end) } do
+		for _, piece in
+			{ UiKit.button("Play", root, "Play", "Primary", function() end), UiKit.closeButton(root, function() end) }
+		do
 			local stroke = border(piece)
 			expect(stroke.ApplyStrokeMode).toBe(Enum.ApplyStrokeMode.Border)
 			expect(stroke.Color).toEqual(UiStyle.Colors.Ink)
@@ -149,8 +151,8 @@ describe("UiKit.card", function()
 			local card = UiKit.card("Card", root, { name = "X", tier = tier }, { compact = true })
 			local pips = child(card, "Pips")
 			local count = 0
-			for _, child in pips:GetChildren() do
-				if child:IsA("Frame") then
+			for _, pip in pips:GetChildren() do
+				if pip:IsA("Frame") then
 					count += 1
 				end
 			end

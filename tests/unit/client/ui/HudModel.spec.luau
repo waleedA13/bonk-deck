@@ -146,3 +146,33 @@ describe("HudModel.fan", function()
 		end
 	end)
 end)
+
+describe("HudModel.stormCountdown", function()
+	it("counts down to the storm only during a round", function()
+		local endsAt = 1000
+		local now = endsAt - 60 -- the round just started
+		local expected = HudModel.stormIn(endsAt, now)
+		expect(HudModel.stormCountdown("Round", endsAt, now)).toBe(expected)
+		expect(HudModel.stormCountdown("Draft", endsAt, now)).toBeNil()
+		expect(HudModel.stormCountdown("Intermission", endsAt, now)).toBeNil()
+		expect(HudModel.stormCountdown("MatchEnd", endsAt, now)).toBeNil()
+	end)
+
+	it("hides the countdown when the end time is broken", function()
+		expect(HudModel.stormCountdown("Round", 0 / 0, 5)).toBeNil()
+		expect(HudModel.stormCountdown("Round", math.huge, 5)).toBeNil()
+	end)
+end)
+
+describe("HudModel.cardStandIn", function()
+	it("shows a picked card by its id at Mid until the card config (#5) gives names and tiers", function()
+		local info = HudModel.cardStandIn("MoonShoes")
+		expect(info.name).toBe("MoonShoes")
+		expect(info.tier).toBe("Common")
+	end)
+
+	it("never shows an empty or huge name", function()
+		expect(HudModel.cardStandIn("").name).toBe("?")
+		expect(#HudModel.cardStandIn(string.rep("x", 200)).name <= HudModel.CARD_NAME_MAX).toBe(true)
+	end)
+end)
