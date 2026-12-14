@@ -1,0 +1,230 @@
+--!strict
+-- The main menu's data and layout numbers (#52): the mode list and where things sit, in design px. Pure, so
+-- MainMenu.luau only draws what these return. Design px are what HudModel.scale fits to the screen (720 px
+-- short side = scale 1, never under 0.75), so a size here times 0.75 is its smallest drawn size.
+-- Spec: tests/unit/client/ui/MainMenu/MenuModel.spec.luau
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+
+local MenuModel = {}
+
+export type Mode = {
+	id: string, -- what the play hook receives
+	name: string,
+	detail: string, -- one exact line: what the mode is (Vee)
+	art: string, -- big placeholder text in the art window until mode icons are uploaded
+	color: string, -- a UiStyle.World colour name: not a rarity colour, so a mode never reads as a card tier
+	enabled: boolean, -- false shows the card locked ("SOON")
+}
+
+-- Launch has one playlist (plan: one 6-player FFA). Warm-up unlocks when #24 lands.
+MenuModel.MODES = table.freeze({
+	table.freeze({
+		id = "CafeteriaClash",
+		name = "CAFETERIA CLASH",
+		detail = `{Config.Match.MaxPlayers} PLAYERS · FIRST TO {Config.Match.WinsNeeded}`,
+		art = `{Config.Match.MaxPlayers}`,
+		color = "SkyTable",
+		enabled = true,
+	}),
+	table.freeze({
+		id = "WarmUp",
+		name = "WARM-UP",
+		detail = "YOU VS 1 BOT",
+		art = "1V1",
+		color = "BerryMilk",
+		enabled = false,
+	}),
+}) :: { Mode }
+
+-- The card the picker opens on: the first one that can be played.
+function MenuModel.defaultMode(modes: { Mode }): number
+	for i, mode in modes do
+		if mode.enabled then
+			return i
+		end
+	end
+	return 1
+end
+
+export type Skin = {
+	id: string,
+	name: string,
+	color: string, -- a UiStyle.World key
+	enabled: boolean, -- false hides it behind SOON even when its model is in the game
+	portrait: boolean, -- true when the tile shows an image (the player's own headshot)
+	blurb: string, -- one short line for the card beside the character
+}
+
+-- A skin with no model in ReplicatedStorage.Skins (named by its id) is drawn locked, so listing one early is safe.
+MenuModel.SKINS = {
+	{
+		id = "Avatar",
+		name = "YOUR AVATAR",
+		color = "SkyTable",
+		enabled = true,
+		portrait = true,
+		blurb = "Your own Roblox look.",
+	},
+	{
+		id = "SirYapsalot",
+		name = "SIR YAPSALOT",
+		color = "BerryMilk",
+		enabled = true,
+		portrait = false,
+		blurb = "Never stops talking. Never.",
+	},
+	{
+		id = "CapyBaraBa",
+		name = "CAPY BARA-BA",
+		color = "RubberYellow",
+		enabled = true,
+		portrait = false,
+		blurb = "Too chill to lose.",
+	},
+	{
+		id = "Gilt",
+		name = "GILT",
+		color = "ButterWall",
+		enabled = true,
+		portrait = false,
+		blurb = "All gold, no guilt.",
+	},
+	{
+		id = "Rook",
+		name = "ROOK",
+		color = "Steel",
+		enabled = true,
+		portrait = false,
+		blurb = "Top hat. Straight face.",
+	},
+	{
+		id = "Iris",
+		name = "IRIS",
+		color = "BerryMilk",
+		enabled = true,
+		portrait = false,
+		blurb = "Sweet until the draft.",
+	},
+	{ id = "Forge", name = "FORGE", color = "SkyTable", enabled = true, portrait = false, blurb = "Runs hot. Always." },
+} :: { Skin }
+
+export type Shelf = { id: string, name: string, art: string, color: string }
+
+-- What the cosmetic shop opens with (plan: week 2, fixed prices, no random items).
+MenuModel.SHELVES = {
+	{ id = "Skins", name = "CHARACTER SKINS", art = "S", color = "BerryMilk" },
+	{ id = "Weapons", name = "WEAPON SKINS", art = "W", color = "SkyTable" },
+	{ id = "Knockouts", name = "KNOCKOUT FX", art = "K", color = "RubberYellow" },
+	{ id = "CardBacks", name = "CARD BACKS", art = "C", color = "Steel" },
+} :: { Shelf }
+
+MenuModel.COMPACT_BELOW = 500 -- drawn px of safe-area height: under this the phone layout is used
+MenuModel.FOCUS_SCALE = 1.12 -- the focused mode card
+MenuModel.REST_SCALE = 0.92 -- the other mode cards
+
+function MenuModel.compact(safeArea: Vector2): boolean
+	return safeArea.Y < MenuModel.COMPACT_BELOW
+end
+
+export type Rect = { position: Vector2, size: Vector2 }
+
+export type Layout = {
+	logo: Rect,
+	buttons: { Play: Rect, Skins: Rect, Settings: Rect, Store: Rect },
+	hero: Vector2, -- size of the character window
+	heroX: number, -- its centre, as a share of the width
+	badge: Vector2, -- the player badge, top-right
+	news: Vector2, -- the "What's new" panel, bottom-right; zero on the phone, where PLAY owns that corner
+	heroCard: Vector2, -- the card beside the character
+	title: Rect, -- "PICK A MODE": x is ignored, it is centred
+	back: Rect, -- position is the margin from the bottom-left corner
+	card: Vector2, -- a mode card
+	body: Vector2, -- the content box of a side page (Characters, Settings, Store), centred under the title
+	bodyTop: number,
+	cardTop: number, -- where the focused card's top edge sits
+	cardGap: number, -- between card centres
+}
+
+local function rect(x: number, y: number, w: number, h: number): Rect
+	return { position = Vector2.new(x, y), size = Vector2.new(w, h) }
+end
+
+local WIDE: Layout = {
+	logo = rect(0, 10, 560, 244),
+	-- The home screen is one centred column: a button's x is its offset from the screen's middle.
+	buttons = {
+		Play = rect(0, 262, 360, 60),
+		Skins = rect(0, 334, 360, 60),
+		Settings = rect(0, 406, 360, 60),
+		Store = rect(0, 478, 360, 60),
+	},
+	-- The title screen shows no character, held card or news panel: a zero size switches each off.
+	hero = Vector2.zero,
+	heroX = 0.2,
+	badge = Vector2.new(330, 84),
+	news = Vector2.zero,
+	heroCard = Vector2.zero,
+	title = rect(0, 36, 520, 60),
+	back = rect(40, 28, 190, 62),
+	card = Vector2.new(230, 330),
+	body = Vector2.new(980, 420),
+	bodyTop = 150,
+	cardTop = 110,
+	cardGap = 292,
+}
+
+-- Phone: the logo on top and the four words as two rows of two, so the logo keeps half the screen.
+local COMPACT: Layout = {
+	logo = rect(-60, 4, 330, 188), -- x is an offset from the middle: left of it, clear of the player badge
+	buttons = {
+		Play = rect(-140, 204, 250, 60),
+		Skins = rect(140, 204, 250, 60),
+		Settings = rect(-140, 276, 250, 60),
+		Store = rect(140, 276, 250, 60),
+	},
+	hero = Vector2.zero,
+	heroX = 0.18,
+	badge = Vector2.new(310, 72),
+	news = Vector2.zero,
+	heroCard = Vector2.zero,
+	title = rect(0, 16, 420, 50),
+	back = rect(20, 16, 130, 60),
+	card = Vector2.new(190, 262),
+	body = Vector2.new(720, 216),
+	bodyTop = 72,
+	cardTop = 78,
+	cardGap = 238,
+}
+
+function MenuModel.layout(compact: boolean): Layout
+	return if compact then COMPACT else WIDE
+end
+
+MenuModel.MAX_STAGGER = 0.4 -- s: the longest any staggered entrance may take to start its last item
+
+-- Start delays for `count` items popping in one after another, squeezed so the last starts by MAX_STAGGER.
+function MenuModel.stagger(count: number, step: number): { number }
+	local delays = {}
+	if count > 1 then
+		step = math.min(step, MenuModel.MAX_STAGGER / (count - 1))
+	end
+	for i = 1, count do
+		delays[i] = (i - 1) * step
+	end
+	return delays
+end
+
+-- 1250 -> "1,250": a currency count with thousands separators.
+function MenuModel.count(n: number): string
+	if n ~= n or n < 0 or n == math.huge then
+		return "0"
+	end
+	local digits = string.format("%d", math.floor(n))
+	local out = string.reverse((string.gsub(string.reverse(digits), "(%d%d%d)", "%1,")))
+	return (string.gsub(out, "^,", ""))
+end
+
+return MenuModel

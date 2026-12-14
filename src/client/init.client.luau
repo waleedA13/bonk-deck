@@ -11,3 +11,6 @@ print(`[Client] {Config.GameName} loaded`)
 require(script.ui.HudController).start()
 require(script.vfx.FxController).start()
 require(script.ui.HudPreview).start()
+
+-- Main menu and mode picker (#52), on top of the HUD until PLAY is pressed.
+require(script.ui.MainMenu.MenuController).start()
