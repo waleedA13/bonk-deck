@@ -8,6 +8,7 @@ local CardIconsModel = {}
 CardIconsModel.MAX_ICONS = 5 -- past this, the last slot becomes a "+n" chip
 CardIconsModel.ICON = Vector2.new(30, 42) -- px, fixed so icons read the same at any distance (phone check)
 CardIconsModel.GAP = 3 -- px between icons
+CardIconsModel.FADE = 0.75 -- how far the round timer fades while icons are behind it
 CardIconsModel.MAX_DISTANCE = 120 -- studs; past this the billboard hides (clutter and cost)
 
 export type Icon = { cardId: string, count: number }
@@ -65,6 +66,23 @@ end
 
 function CardIconsModel.winPips(wins: number, needed: number): number
 	return math.clamp(math.floor(wins), 0, needed)
+end
+
+export type Rect = { position: Vector2, size: Vector2 }
+
+-- Whether an icon row (screen position and size, px) overlaps `rect`; touching edges and empty rows don't count.
+function CardIconsModel.overlaps(rect: Rect, position: Vector2, size: Vector2): boolean
+	if size.X <= 0 or size.Y <= 0 then
+		return false
+	end
+	local a, b = rect.position, rect.position + rect.size
+	local c, d = position, position + size
+	return c.X < b.X and d.X > a.X and c.Y < b.Y and d.Y > a.Y
+end
+
+-- A transparency faded by `amount` (0 to 1) of FADE toward invisible.
+function CardIconsModel.faded(original: number, amount: number): number
+	return original + (1 - original) * CardIconsModel.FADE * amount
 end
 
 return table.freeze(CardIconsModel)

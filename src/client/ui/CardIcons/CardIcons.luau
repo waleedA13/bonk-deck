@@ -45,6 +45,9 @@ type State = {
 	folder: Folder,
 	arrow: Frame,
 	arrowGui: ScreenGui,
+	pill: GuiObject?, -- the HUD's round timer, faded while icons are behind it
+	pillLooks: { [Instance]: { [string]: number } }, -- its parts' own transparencies, to fade from
+	pillFade: number, -- 0 shown to 1 faded, eased each frame
 	connections: { RBXScriptConnection },
 }
 
@@ -344,10 +347,85 @@ local function buildArrow(parent: Instance): (ScreenGui, Frame)
 	return gui, arrow
 end
 
-local function updateArrow()
+local FADE_SPEED = 8 -- per second, so the timer eases out in about a tenth of a second
+local LOOKS = table.freeze({
+	Frame = { "BackgroundTransparency" },
+	TextLabel = { "BackgroundTransparency", "TextTransparency" },
+	ImageLabel = { "BackgroundTransparency", "ImageTransparency" },
+	UIStroke = { "Transparency" },
+})
+
+-- The HUD's round timer (Hud.luau names it RoundPill), found once and again only if the HUD is rebuilt.
+local function findPill(s: State): GuiObject?
+	if s.pill and s.pill.Parent then
+		return s.pill
+	end
+	local hud = Players.LocalPlayer:FindFirstChild("PlayerGui")
+	local pill = hud and hud:FindFirstChild("RoundPill", true)
+	if pill == nil or not pill:IsA("GuiObject") then
+		return nil
+	end
+	s.pill = pill
+	table.clear(s.pillLooks)
+	for _, part in { pill :: Instance, table.unpack(pill:GetDescendants()) } do
+		local props = LOOKS[part.ClassName]
+		if props then
+			local looks = {}
+			for _, prop in props do
+				looks[prop] = (part :: any)[prop]
+			end
+			s.pillLooks[part] = looks
+		end
+	end
+	return pill
+end
+
+-- Fade the round timer while any player's icon row is behind it (it always draws over billboards).
+local function updatePill(s: State, camera: Camera, dt: number)
+	local pill = findPill(s)
+	if pill == nil then
+		return
+	end
+	local root = pill:FindFirstAncestorWhichIsA("ScreenGui")
+	local offset = if root then root.AbsolutePosition else Vector2.zero
+	local rect = { position = pill.AbsolutePosition + offset, size = pill.AbsoluteSize }
+	local hidden = false
+	for _, entry in s.entries do
+		local head = entry.gui.Adornee
+		if entry.gui.Enabled and head and head:IsA("BasePart") then
+			local point, onScreen = camera:WorldToScreenPoint(head.Position + HEAD_OFFSET) -- screen space, under the top bar like the GUI
+			local distance = (camera.CFrame.Position - head.Position).Magnitude
+			if onScreen and distance <= CardIconsModel.MAX_DISTANCE then
+				local size = entry.gui.AbsoluteSize
+				local topLeft = Vector2.new(point.X, point.Y) - size / 2
+				if CardIconsModel.overlaps(rect, topLeft, size) then
+					hidden = true
+					break
+				end
+			end
+		end
+	end
+	local target = if hidden then 1 else 0
+	if s.pillFade == target then
+		return
+	end
+	local step = dt * FADE_SPEED
+	s.pillFade = if hidden then math.min(1, s.pillFade + step) else math.max(0, s.pillFade - step)
+	for part, looks in s.pillLooks do
+		for prop, original in looks do
+			(part :: any)[prop] = CardIconsModel.faded(original, s.pillFade)
+		end
+	end
+end
+
+local function updateArrow(dt: number)
 	local s = state
 	if s == nil then
 		return
+	end
+	local view = Workspace.CurrentCamera
+	if view then
+		updatePill(s, view, dt)
 	end
 	local entry = if s.leader and s.leader ~= Players.LocalPlayer.UserId then s.entries[s.leader] else nil
 	local head = entry and entry.gui.Adornee
@@ -356,12 +434,14 @@ local function updateArrow()
 		s.arrow.Visible = false
 		return
 	end
-	local point = camera:WorldToViewportPoint(head.Position + HEAD_OFFSET)
+	-- screen space, under the top bar like the GUI
+	local point, onScreen = camera:WorldToScreenPoint(head.Position + HEAD_OFFSET)
 	local inset = s.arrowGui.AbsolutePosition
-	local edge, angle, inside =
+	-- The margin only places the arrow; it shows only when the Leader is really off screen, not just near an edge.
+	local edge, angle =
 		StormMath.edgeArrow(point - Vector3.new(inset.X, inset.Y, 0), s.arrowGui.AbsoluteSize, ARROW_MARGIN)
-	s.arrow.Visible = not inside
-	if not inside then
+	s.arrow.Visible = not onScreen
+	if not onScreen then
 		s.arrow.Position = UDim2.fromOffset(edge.X, edge.Y)
 		local tip = s.arrow:FindFirstChild("Tip")
 		if tip and tip:IsA("Frame") then
@@ -390,6 +470,9 @@ function CardIcons.start()
 		folder = folder,
 		arrow = arrow,
 		arrowGui = arrowGui,
+		pill = nil,
+		pillLooks = {},
+		pillFade = 0,
 		connections = {},
 	}
 	state = s

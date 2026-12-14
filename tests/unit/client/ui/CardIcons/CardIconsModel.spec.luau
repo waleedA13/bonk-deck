@@ -85,3 +85,33 @@ describe("CardIconsModel.leader", function()
 		expect(CardIconsModel.winPips(-1, 3)).toBe(0)
 	end)
 end)
+
+-- Enemy icons straight ahead sit right under the HUD's round timer, which always draws on top of them: the timer
+-- fades while any player's icons overlap it (shakoifish-dotcom, 2026-12-13).
+describe("CardIconsModel.overlaps", function()
+	local pill = { position = Vector2.new(300, 10), size = Vector2.new(200, 80) }
+
+	it("is true when an icon row touches the timer", function()
+		expect(CardIconsModel.overlaps(pill, Vector2.new(450, 60), Vector2.new(100, 50))).toBe(true)
+		expect(CardIconsModel.overlaps(pill, Vector2.new(250, 0), Vector2.new(400, 200))).toBe(true)
+	end)
+
+	it("is false when the row is clear of it, edges only touching included", function()
+		expect(CardIconsModel.overlaps(pill, Vector2.new(500, 10), Vector2.new(50, 50))).toBe(false)
+		expect(CardIconsModel.overlaps(pill, Vector2.new(300, 90), Vector2.new(50, 50))).toBe(false)
+		expect(CardIconsModel.overlaps(pill, Vector2.new(0, 0), Vector2.new(100, 100))).toBe(false)
+	end)
+
+	it("ignores an empty row", function()
+		expect(CardIconsModel.overlaps(pill, Vector2.new(350, 30), Vector2.zero)).toBe(false)
+	end)
+end)
+
+describe("CardIconsModel.faded", function()
+	it("fades toward invisible by FADE, keeping what was already see-through", function()
+		expect(CardIconsModel.faded(0, 0)).toBe(0)
+		expect(CardIconsModel.faded(0, 1)).toBe(CardIconsModel.FADE)
+		expect(CardIconsModel.faded(1, 1)).toBe(1)
+		expect(CardIconsModel.faded(0.5, 1)).toBeCloseTo(0.5 + 0.5 * CardIconsModel.FADE)
+	end)
+end)
