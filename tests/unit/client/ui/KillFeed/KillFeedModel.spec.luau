@@ -87,7 +87,7 @@ describe("KillFeedModel.name", function()
 	it("cuts by characters, never through one, so non-Latin names stay whole", function()
 		local long = string.rep("ж", 20) -- 2 bytes each
 		local cut = KillFeedModel.name(long)
-		expect(utf8.len(cut)).toBe(KillFeedModel.NAME_MAX)
+		expect((utf8.len(cut))).toBe(KillFeedModel.NAME_MAX) -- parentheses keep only the first return value
 		expect(KillFeedModel.name("João")).toBe("João")
 	end)
 end)

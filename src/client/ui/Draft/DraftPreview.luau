@@ -9,6 +9,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(game:GetService("ReplicatedStorage").Shared.Config)
+local Types = require(game:GetService("ReplicatedStorage").Shared.Types)
 local DraftController = require(script.Parent.DraftController)
 local CardIcons = require(script.Parent.Parent.CardIcons.CardIcons)
 local KillFeed = require(script.Parent.Parent.KillFeed.KillFeed)
@@ -144,7 +145,7 @@ local function run()
 	CardIcons.onLeaderChanged({ leader = 101 })
 	CardIcons.setWins(101, 2)
 	-- Knockouts keep coming (one every 1.5 s) so the feed always has its four lines to look at.
-	local knockouts = {
+	local knockouts: { Types.KnockoutPayload } = {
 		{ victim = 104, attacker = 103, weaponId = "NoodleSniper" },
 		{ victim = 105, attacker = nil, weaponId = nil },
 		{ victim = 102, attacker = me, weaponId = "ChickenBlaster" },

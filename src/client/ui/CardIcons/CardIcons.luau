@@ -535,8 +535,11 @@ function CardIcons.start()
 			s.entries[player.UserId] = nil
 			s.builds[player.UserId] = nil
 			s.wins[player.UserId] = nil
-			for _, connection in s.watchers[player.UserId] or {} do
-				connection:Disconnect()
+			local watchers = s.watchers[player.UserId]
+			if watchers then
+				for _, connection in watchers do
+					connection:Disconnect()
+				end
 			end
 			s.watchers[player.UserId] = nil
 		end)
