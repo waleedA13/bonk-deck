@@ -1,0 +1,70 @@
+--!strict
+-- The card icons over each player and the Leader marker (#17). Pure: every rule has a spec, CardIcons only draws.
+-- Enemy icons match the owned-card fan (style sheet): the compact UiKit card, one icon per card with a copy count.
+-- Spec: tests/unit/client/ui/CardIcons/CardIconsModel.spec.luau
+
+local CardIconsModel = {}
+
+CardIconsModel.MAX_ICONS = 5 -- past this, the last slot becomes a "+n" chip
+CardIconsModel.ICON = Vector2.new(30, 42) -- px, fixed so icons read the same at any distance (phone check)
+CardIconsModel.GAP = 3 -- px between icons
+CardIconsModel.MAX_DISTANCE = 120 -- studs; past this the billboard hides (clutter and cost)
+
+export type Icon = { cardId: string, count: number }
+export type Build = { order: { string }, counts: { [string]: number } }
+
+function CardIconsModel.newBuild(): Build
+	return { order = {}, counts = {} }
+end
+
+-- Add a picked card; false (and nothing added) for a Curse, which lands on the Leader, not the picker.
+function CardIconsModel.add(build: Build, cardId: string, cardType: string?): boolean
+	if cardType == "Curse" then
+		return false
+	end
+	if build.counts[cardId] == nil then
+		table.insert(build.order, cardId)
+	end
+	build.counts[cardId] = (build.counts[cardId] or 0) + 1
+	return true
+end
+
+-- The icons to draw, in pick order, and how many more cards hide behind the "+n" chip.
+function CardIconsModel.icons(build: Build): ({ Icon }, number)
+	local all = build.order
+	local shown = if #all > CardIconsModel.MAX_ICONS then CardIconsModel.MAX_ICONS - 1 else #all
+	local icons: { Icon } = {}
+	local hidden = 0
+	for i, id in all do
+		if i <= shown then
+			table.insert(icons, { cardId = id, count = build.counts[id] })
+		else
+			hidden += build.counts[id]
+		end
+	end
+	return icons, hidden
+end
+
+function CardIconsModel.countText(count: number): string?
+	return if count > 1 then `x{count}` else nil
+end
+
+-- The billboard's width in px for `icons` icons plus the overflow chip when `overflow` > 0.
+function CardIconsModel.width(icons: number, overflow: number): number
+	local slots = icons + (if overflow > 0 then 1 else 0)
+	return if slots == 0 then 0 else slots * CardIconsModel.ICON.X + (slots - 1) * CardIconsModel.GAP
+end
+
+-- The Leader's id from a LeaderChanged payload; nil for nobody or a payload that isn't one.
+function CardIconsModel.leader(payload: any): number?
+	if type(payload) ~= "table" or type(payload.leader) ~= "number" then
+		return nil
+	end
+	return payload.leader
+end
+
+function CardIconsModel.winPips(wins: number, needed: number): number
+	return math.clamp(math.floor(wins), 0, needed)
+end
+
+return table.freeze(CardIconsModel)
