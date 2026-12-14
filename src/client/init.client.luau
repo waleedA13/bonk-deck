@@ -11,3 +11,9 @@ print(`[Client] {Config.GameName} loaded`)
 require(script.ui.HudController).start()
 require(script.vfx.FxController).start()
 require(script.ui.HudPreview).start()
+
+-- Draft screen, card icons with the Leader crown, and kill feed (#17). DraftPreview only runs in Studio when asked to.
+require(script.ui.Draft.DraftController).start()
+require(script.ui.CardIcons.CardIcons).start()
+require(script.ui.KillFeed.KillFeed).start()
+require(script.ui.Draft.DraftPreview).start()
