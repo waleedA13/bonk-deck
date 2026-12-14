@@ -240,7 +240,8 @@ end
 local function wireSlot(screen: Screen, slot: Slot, index: number)
 	local button = slot.button
 	local function rest()
-		if screen.draft and DraftModel.isPicked(screen.draft, index) then
+		-- picked cards keep their pop, and once picks are done the others stay dimmed and small
+		if screen.draft and (DraftModel.isPicked(screen.draft, index) or DraftModel.done(screen.draft)) then
 			return
 		end
 		tween(slot.scale, HOVER, { Scale = 1 })
@@ -256,7 +257,8 @@ local function wireSlot(screen: Screen, slot: Slot, index: number)
 	button.SelectionLost:Connect(rest)
 	button.InputBegan:Connect(function(input: InputObject)
 		local t = input.UserInputType
-		if t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Touch then
+		local open = screen.draft and not DraftModel.done(screen.draft)
+		if open and (t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Touch) then
 			tween(slot.scale, PRESS, { Scale = PRESS_SCALE })
 		end
 	end)
@@ -303,14 +305,18 @@ function DraftScreen.show(screen: Screen, draft: DraftModel.Draft, owned: { [str
 		stamp.TextColor3 = Colors.Action
 		stamp.ZIndex = 6
 		stamp.Visible = false
+		local ink = stamp:FindFirstChildOfClass("UIStroke")
+		if ink then
+			ink.Thickness = UiStyle.Outline.CardFrame -- yellow on the white art window needs a heavy ink edge
+		end
 		local slot: Slot =
 			{ button = button, scale = scale, card = card, stamp = stamp, shade = shade, home = UDim2.new() }
 		table.insert(screen.slots, slot)
 		wireSlot(screen, slot, i)
 	end
+	screen.gui.Enabled = true -- before layout, which reads the screen's size
 	DraftScreen.layout(screen)
 	setChip(screen)
-	screen.gui.Enabled = true
 	for i, slot in screen.slots do
 		if not screen.reducedMotion then
 			slot.button.Position = slot.home + UDim2.fromOffset(0, screen.gui.AbsoluteSize.Y)
@@ -374,10 +380,10 @@ end
 function DraftScreen.hide(screen: Screen)
 	screen.gui.Enabled = false
 	screen.draft = nil
-	clearSlots(screen)
 	if GuiService.SelectedObject and GuiService.SelectedObject:IsDescendantOf(screen.gui) then
-		GuiService.SelectedObject = nil
+		GuiService.SelectedObject = nil -- before clearSlots destroys the selected button
 	end
+	clearSlots(screen)
 end
 
 function DraftScreen.destroy(screen: Screen)

@@ -63,7 +63,12 @@ function KillFeedModel.prune(feed: Feed, now: number): boolean
 end
 
 function KillFeedModel.name(name: string): string
-	return if name == "" then "?" else string.sub(name, 1, KillFeedModel.NAME_MAX)
+	if name == "" then
+		return "?"
+	end
+	-- utf8.offset finds where the character after NAME_MAX starts, so the cut never splits a character.
+	local stop = utf8.offset(name, KillFeedModel.NAME_MAX + 1)
+	return if stop then string.sub(name, 1, stop - 1) else name
 end
 
 return table.freeze(KillFeedModel)

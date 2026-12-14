@@ -32,7 +32,7 @@ local PIP = 9 -- px
 local ARROW_MARGIN = 40 -- px from the safe area's edge
 local HEAD_OFFSET = Vector3.new(0, 2.6, 0)
 
-type Entry = { gui: BillboardGui, row: Frame, crown: Frame }
+type Entry = { gui: BillboardGui, row: Frame, crown: Frame? } -- crown built only while this player leads
 export type Resolver = (userId: number) -> Model?
 
 type State = {
@@ -48,6 +48,8 @@ type State = {
 	pill: GuiObject?, -- the HUD's round timer, faded while icons are behind it
 	pillLooks: { [Instance]: { [string]: number } }, -- its parts' own transparencies, to fade from
 	pillFade: number, -- 0 shown to 1 faded, eased each frame
+	pillSearch: number, -- os.clock() of the last search for a missing timer
+	watchers: { [number]: { RBXScriptConnection } }, -- per player, dropped on PlayerRemoving
 	connections: { RBXScriptConnection },
 }
 
@@ -162,6 +164,10 @@ local function setPips(crown: Frame, wins: number)
 end
 
 local function entryFor(s: State, userId: number): Entry?
+	-- Your own cards are in the HUD fan, and in first person (#60) a row over your head would sit above the camera.
+	if userId == Players.LocalPlayer.UserId then
+		return nil
+	end
 	local existing = s.entries[userId]
 	local model = s.resolve(userId)
 	local head = model and model:FindFirstChild("Head")
@@ -195,9 +201,8 @@ local function entryFor(s: State, userId: number): Entry?
 	list.Padding = UDim.new(0, CardIconsModel.GAP)
 	list.SortOrder = Enum.SortOrder.LayoutOrder
 	list.Parent = row
-	local crown = buildCrown(gui)
 	gui.Parent = s.folder
-	local entry: Entry = { gui = gui, row = row, crown = crown }
+	local entry: Entry = { gui = gui, row = row, crown = nil }
 	s.entries[userId] = entry
 	return entry
 end
@@ -242,8 +247,15 @@ local function redraw(s: State, userId: number)
 	end
 	local width = math.max(CardIconsModel.width(#icons, overflow), CROWN.X + 20)
 	local isLeader = s.leader == userId
-	entry.crown.Visible = isLeader
-	setPips(entry.crown, s.wins[userId] or 0)
+	if isLeader then
+		local crown = entry.crown or buildCrown(entry.gui)
+		entry.crown = crown
+		setPips(crown, s.wins[userId] or 0)
+		crown.Visible = true
+	elseif entry.crown then
+		entry.crown:Destroy()
+		entry.crown = nil
+	end
 	local crownHeight = if isLeader then CROWN.Y + PIP + 8 else 0
 	entry.gui.Size = UDim2.fromOffset(width + 8, CardIconsModel.ICON.Y + crownHeight + 6)
 	entry.gui.Enabled = #icons > 0 or isLeader
@@ -280,8 +292,9 @@ function CardIcons.onRoundState(payload: Types.RoundStatePayload)
 		return
 	end
 	if HudModel.clearsHand(s.lastRound, payload.round) then
+		-- every billboard that shows something: builds, win pips and the crown
 		local ids = {}
-		for id in s.builds do
+		for id in s.entries do
 			table.insert(ids, id)
 		end
 		table.clear(s.builds)
@@ -360,6 +373,10 @@ local function findPill(s: State): GuiObject?
 	if s.pill and s.pill.Parent then
 		return s.pill
 	end
+	if os.clock() - s.pillSearch < 0.5 then
+		return nil
+	end
+	s.pillSearch = os.clock()
 	local hud = Players.LocalPlayer:FindFirstChild("PlayerGui")
 	local pill = hud and hud:FindFirstChild("RoundPill", true)
 	if pill == nil or not pill:IsA("GuiObject") then
@@ -386,13 +403,11 @@ local function updatePill(s: State, camera: Camera, dt: number)
 	if pill == nil then
 		return
 	end
-	local root = pill:FindFirstAncestorWhichIsA("ScreenGui")
-	local offset = if root then root.AbsolutePosition else Vector2.zero
-	local rect = { position = pill.AbsolutePosition + offset, size = pill.AbsoluteSize }
+	local rect = { position = pill.AbsolutePosition, size = pill.AbsoluteSize } -- already includes its gui's safe inset
 	local hidden = false
 	for _, entry in s.entries do
 		local head = entry.gui.Adornee
-		if entry.gui.Enabled and head and head:IsA("BasePart") then
+		if entry.gui.Enabled and head and head:IsA("BasePart") and head.Parent then
 			local point, onScreen = camera:WorldToScreenPoint(head.Position + HEAD_OFFSET) -- screen space, under the top bar like the GUI
 			local distance = (camera.CFrame.Position - head.Position).Magnitude
 			if onScreen and distance <= CardIconsModel.MAX_DISTANCE then
@@ -430,7 +445,7 @@ local function updateArrow(dt: number)
 	local entry = if s.leader and s.leader ~= Players.LocalPlayer.UserId then s.entries[s.leader] else nil
 	local head = entry and entry.gui.Adornee
 	local camera = Workspace.CurrentCamera
-	if head == nil or not head:IsA("BasePart") or camera == nil then
+	if head == nil or not head:IsA("BasePart") or head.Parent == nil or camera == nil then
 		s.arrow.Visible = false
 		return
 	end
@@ -473,18 +488,38 @@ function CardIcons.start()
 		pill = nil,
 		pillLooks = {},
 		pillFade = 0,
+		pillSearch = -math.huge,
+		watchers = {},
 		connections = {},
 	}
 	state = s
 	table.insert(s.connections, RunService.RenderStepped:Connect(updateArrow))
-	-- A respawned character gets its billboard back.
+	-- A respawned character gets its billboard back, and so does a Head that streams back in.
+	local function watchCharacter(player: Player, character: Model)
+		local userId = player.UserId
+		local watchers = s.watchers[userId]
+		if watchers[2] then
+			watchers[2]:Disconnect() -- the last character's; slot 1 is CharacterAdded
+		end
+		watchers[2] = character.ChildAdded:Connect(function(child)
+			if child.Name == "Head" and state == s then
+				redraw(s, userId)
+			end
+		end)
+		task.defer(redraw, s, userId)
+	end
 	local function watch(player: Player)
-		table.insert(
-			s.connections,
-			player.CharacterAdded:Connect(function()
-				task.defer(redraw, s, player.UserId)
-			end)
-		)
+		if player == Players.LocalPlayer then
+			return
+		end
+		s.watchers[player.UserId] = {
+			player.CharacterAdded:Connect(function(character)
+				watchCharacter(player, character)
+			end),
+		}
+		if player.Character then
+			watchCharacter(player, player.Character)
+		end
 	end
 	for _, player in Players:GetPlayers() do
 		watch(player)
@@ -499,6 +534,11 @@ function CardIcons.start()
 			end
 			s.entries[player.UserId] = nil
 			s.builds[player.UserId] = nil
+			s.wins[player.UserId] = nil
+			for _, connection in s.watchers[player.UserId] or {} do
+				connection:Disconnect()
+			end
+			s.watchers[player.UserId] = nil
 		end)
 	)
 	task.spawn(function()

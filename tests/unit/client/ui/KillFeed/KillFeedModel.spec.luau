@@ -83,4 +83,11 @@ describe("KillFeedModel.name", function()
 		expect(#KillFeedModel.name(string.rep("a", 40))).toBe(KillFeedModel.NAME_MAX)
 		expect(KillFeedModel.name("")).toBe("?")
 	end)
+
+	it("cuts by characters, never through one, so non-Latin names stay whole", function()
+		local long = string.rep("ж", 20) -- 2 bytes each
+		local cut = KillFeedModel.name(long)
+		expect(utf8.len(cut)).toBe(KillFeedModel.NAME_MAX)
+		expect(KillFeedModel.name("João")).toBe("João")
+	end)
 end)

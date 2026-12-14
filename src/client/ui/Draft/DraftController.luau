@@ -13,6 +13,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Types = require(ReplicatedStorage.Shared.Types)
+local Cards = require(ReplicatedStorage.Shared.Cards)
 local HudModel = require(script.Parent.Parent.HudModel)
 local DraftModel = require(script.Parent.DraftModel)
 local DraftScreen = require(script.Parent.DraftScreen)
@@ -61,7 +62,8 @@ end
 
 function DraftController.onCardPicked(payload: Types.CardPickedPayload)
 	local s = current()
-	if HudModel.ownPick(payload, Players.LocalPlayer.UserId) then
+	-- A Curse you pick goes on the Leader, not into your hand, so it must not count as a copy you own.
+	if HudModel.ownPick(payload, Players.LocalPlayer.UserId) and HudModel.joinsHand(Cards.get(payload.cardId)) then
 		s.owned[payload.cardId] = (s.owned[payload.cardId] or 0) + 1
 	end
 end
