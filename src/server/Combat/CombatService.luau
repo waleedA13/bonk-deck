@@ -1,7 +1,7 @@
 --!strict
 -- Combat on the server (#4). A client sends Remotes.Fire ("I fired"); this service checks it in this order:
 -- request limit, payload shape and values, shooter alive (and not knocked out this life), shot id newer, live
--- shot cap, the client's muzzle near the server's buffered chest of the shooter, chest not moved into geometry, the
+-- shot cap, the client's muzzle near the server's buffered chest of the shooter, chest in open space, the
 -- client's muzzle not through a wall, reload, fire rate. An accepted shot is fired from the SERVER's muzzle (its
 -- own chest of the shooter plus the aim, pulled back from a wall), broadcast (Remotes.ShotFired) and simulated
 -- here from its clamped fire time (ProjectileSim): walls by a sphere cast the projectile's size, players where the
@@ -59,10 +59,6 @@ type Combatant = {
 	-- Set by the hit that took the last HP (or the Humanoid dying), cleared only by a new character, so regen or
 	-- a heal before the respawn can't bring a knocked-out player back into the fight.
 	knockedOut: boolean,
-	-- The last chest position the server saw it reach without passing through geometry. A ray from here to the
-	-- chest meets the face of anything the character was moved into (any shape, terrain included) for as long as
-	-- it stays inside. Nil until the first sample, and after a server move (CombatService.teleported).
-	lastClear: Vector3?,
 	target: ProjectileSim.Target,
 	died: RBXScriptConnection?,
 }
@@ -100,6 +96,12 @@ worldParams.FilterType = Enum.RaycastFilterType.Exclude
 worldParams.RespectCanCollide = true -- decoration that players walk through doesn't stop a chicken either
 worldParams.IgnoreWater = true
 
+-- The same filter for the open-space point test (openAt).
+local overlapParams = OverlapParams.new()
+overlapParams.FilterType = Enum.RaycastFilterType.Exclude
+overlapParams.RespectCanCollide = true
+overlapParams.MaxParts = 1
+
 -- Characters are checked by the rewound hitbox maths, never by the world cast. Also rebuilds the target list.
 local function refreshCombatants()
 	local exclude: { Instance } = {}
@@ -109,6 +111,7 @@ local function refreshCombatants()
 		table.insert(targets, combatant.target)
 	end
 	worldParams.FilterDescendantsInstances = exclude
+	overlapParams.FilterDescendantsInstances = exclude
 end
 
 -- Casts the world (no characters) from `from` along `displacement`, as a sphere of `radius` (a ray when 0).
@@ -130,6 +133,39 @@ local function castWorld(from: Vector3, displacement: Vector3, radius: number): 
 		return from + displacement * (sphere.Distance / length)
 	end
 	return if ray then ray.Position else nil
+end
+
+-- A small ball used only as the shape of a point test. Never parented: GetPartsInPart takes a part anywhere.
+local pointProbe = Instance.new("Part")
+pointProbe.Name = "CombatPointProbe"
+pointProbe.Shape = Enum.PartType.Ball
+pointProbe.Size = Vector3.new(0.2, 0.2, 0.2)
+pointProbe.Anchored = true
+pointProbe.CanCollide = false
+pointProbe.CanQuery = false
+pointProbe.CanTouch = false
+
+local VOXEL = 4 -- terrain's voxel size
+
+-- True when `point` is in open space: inside no collidable part's real shape (blocks, cylinders, wedges, meshes,
+-- unions, trusses, overlapping parts) and not in a solid terrain voxel (the 4-stud voxel holding it is at least
+-- half full of a material other than air or water). Exact for parts; terrain is read at voxel size. Runs once per
+-- shot that passed the cheaper checks, never per frame. It checks where the chest IS, not how it got there, so a
+-- lag spike round cover or a server move through a wall can't lock an honest player out.
+local function openAt(point: Vector3): boolean
+	pointProbe.CFrame = CFrame.new(point)
+	if #workspace:GetPartsInPart(pointProbe, overlapParams) > 0 then
+		return false
+	end
+	local corner = Vector3.new(
+		math.floor(point.X / VOXEL) * VOXEL,
+		math.floor(point.Y / VOXEL) * VOXEL,
+		math.floor(point.Z / VOXEL) * VOXEL
+	)
+	local materials, occupancies =
+		workspace.Terrain:ReadVoxels(Region3.new(corner, corner + Vector3.one * VOXEL), VOXEL)
+	local material = materials[1][1][1]
+	return material == Enum.Material.Air or material == Enum.Material.Water or occupancies[1][1][1] < 0.5
 end
 
 -- The server's muzzle: MuzzleForward along the aim from the shooter's chest, pulled back to just short of a wall
@@ -261,11 +297,7 @@ function CombatService.request(player: Shooter, payload: unknown, now: number?):
 	if not ShotRules.originOk(distance) then
 		return reject("OriginFar")
 	end
-	local lastClear = combatant.lastClear
-	if
-		(lastClear and (chest - lastClear).Magnitude > 0.01 and castWorld(lastClear, chest - lastClear, 0))
-		or castWorld(chest, fire.origin - chest, 0)
-	then
+	if not openAt(chest) or castWorld(chest, fire.origin - chest, 0) then
 		return reject("OriginBlocked")
 	end
 
@@ -423,14 +455,6 @@ function CombatService.sample(now: number?)
 		local root = rootOf(combatant.model)
 		if root then
 			PositionHistory.push(combatant.history, t, root.Position)
-			local chest = root.Position + CHEST_OFFSET
-			local lastClear = combatant.lastClear
-			if
-				not lastClear
-				or (chest - lastClear).Magnitude > 0.01 and not castWorld(lastClear, chest - lastClear, 0)
-			then
-				combatant.lastClear = chest
-			end
 		end
 	end
 end
@@ -457,7 +481,6 @@ function CombatService.track(id: number, model: Model)
 		humanoid = model:FindFirstChildOfClass("Humanoid"),
 		history = history,
 		knockedOut = false,
-		lastClear = nil,
 		target = {
 			id = id,
 			positionAt = function(at: number): Vector3?
@@ -477,15 +500,6 @@ function CombatService.track(id: number, model: Model)
 	local state = states[id]
 	if state then
 		refillMagazines(state)
-	end
-end
-
--- Call after the SERVER moves a combatant (a round start, a spawn pad, a knockback through a gap): the move may
--- pass through walls, which would otherwise read as a character pushed into geometry and drop its shots.
-function CombatService.teleported(id: number)
-	local combatant = combatants[id]
-	if combatant then
-		combatant.lastClear = nil
 	end
 end
 

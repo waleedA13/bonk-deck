@@ -29,8 +29,8 @@ return table.freeze({
 	-- automatic scaling (PlayerModule BaseCamera, R15_HEAD_OFFSET), so the shot leaves from the player's eye line.
 	-- The client's claimed muzzle is only a sanity check: it must be within MaxOriginOffset of where the server had
 	-- the chest around the shot (an honest muzzle is MuzzleForward out; the history window already covers
-	-- movement). A chest moved into geometry (a character pushed into a wall, which Automatic mode allows) drops
-	-- the shot.
+	-- movement). A chest inside geometry (a character pushed into a wall, which Automatic mode allows) drops the
+	-- shot.
 	ChestHeight = 1.5,
 	MuzzleForward = 2,
 	MaxOriginOffset = 4,
