@@ -7,7 +7,7 @@
 --   CardPicked    -> that player's build (a Curse is skipped: it lands on the Leader, not the picker)
 --   LeaderChanged -> move the crown
 --   RoundState    -> a new match clears every build
--- Not fed by any event yet: the Leader's win count for the pips (no field in the stubs, see the PR).
+--   RoundWins     -> player attribute: the Leader's win pips
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -43,7 +43,7 @@ type State = {
 	wins: { [number]: number },
 	lastRound: number?,
 	resolve: Resolver,
-	folder: Folder,
+	playerGui: Instance,
 	arrow: Frame,
 	arrowGui: ScreenGui,
 	pill: GuiObject?, -- the HUD's round timer, faded while icons are behind it
@@ -202,7 +202,7 @@ local function entryFor(s: State, userId: number): Entry?
 	list.Padding = UDim.new(0, CardIconsModel.GAP)
 	list.SortOrder = Enum.SortOrder.LayoutOrder
 	list.Parent = row
-	gui.Parent = s.folder
+	gui.Parent = s.playerGui -- not in a Folder: a respawn clears PlayerGui's Folders, ResetOnSpawn or not
 	local entry: Entry = { gui = gui, row = row, crown = nil }
 	s.entries[userId] = entry
 	return entry
@@ -257,6 +257,10 @@ local function redraw(s: State, userId: number)
 		entry.crown = crown
 		setPips(crown, s.wins[userId] or 0)
 		crown.Visible = true
+		local mark = s.arrow:FindFirstChild("Crown")
+		if mark and mark:IsA("Frame") then
+			setPips(mark, s.wins[userId] or 0) -- the edge arrow shows the same crown
+		end
 	elseif entry.crown then
 		entry.crown:Destroy()
 		entry.crown = nil
@@ -297,13 +301,12 @@ function CardIcons.onRoundState(payload: Types.RoundStatePayload)
 		return
 	end
 	if HudModel.clearsHand(s.lastRound, payload.round) then
-		-- every billboard that shows something: builds, win pips and the crown
+		-- every billboard that shows something. Wins stay: the server resets RoundWins itself
 		local ids = {}
 		for id in s.entries do
 			table.insert(ids, id)
 		end
 		table.clear(s.builds)
-		table.clear(s.wins)
 		for _, id in ids do
 			redraw(s, id)
 		end
@@ -475,9 +478,6 @@ function CardIcons.start()
 		return
 	end
 	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
-	local folder = Instance.new("Folder")
-	folder.Name = "CardIcons"
-	folder.Parent = playerGui
 	local arrowGui, arrow = buildArrow(playerGui)
 	local s: State = {
 		builds = {},
@@ -486,7 +486,7 @@ function CardIcons.start()
 		wins = {},
 		lastRound = nil,
 		resolve = defaultResolve,
-		folder = folder,
+		playerGui = playerGui,
 		arrow = arrow,
 		arrowGui = arrowGui,
 		pill = nil,

@@ -265,7 +265,8 @@ local function wireSlot(screen: Screen, slot: Slot, index: number)
 	button.SelectionLost:Connect(rest)
 	button.InputBegan:Connect(function(input: InputObject)
 		local t = input.UserInputType
-		local open = screen.draft and not DraftModel.done(screen.draft)
+		local draft = screen.draft
+		local open = draft and not DraftModel.done(draft) and not DraftModel.isPicked(draft, index)
 		if open and (t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Touch) then
 			tween(slot.scale, PRESS, { Scale = PRESS_SCALE })
 		end
