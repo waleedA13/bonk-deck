@@ -12,6 +12,9 @@
 -- reloading) for the HUD. Each weapon has its own magazine; a respawn refills them. Per-player stats (hit rate,
 -- snap speed, rejects, shot timing) are logged when the player leaves; they are evidence for a person to review,
 -- never an automatic punishment.
+-- Each accepted shot and the health each hit took are reported to #21's activity hooks (DataRuntime.shotAccepted,
+-- damageDealt), so match rewards only pay players who took part. Card shields and heals (#12) change what a hit
+-- deals; #12 then reports `dealt` from CardBuild.absorb instead.
 -- First person (#60): nothing here depends on the camera. The muzzle height matches the first-person eye line
 -- (CombatConfig.ChestHeight).
 -- Spec: tests/integration/CombatService.spec.luau (rules: tests/unit/server/Combat/)
@@ -22,6 +25,7 @@ local RunService = game:GetService("RunService")
 
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
+local DataRuntime = require(script.Parent.Parent.Data.DataRuntime)
 local CombatConfig = require(script.Parent.CombatConfig)
 local CombatStats = require(script.Parent.CombatStats)
 local Magazine = require(script.Parent.Magazine)
@@ -306,6 +310,7 @@ function CombatService.request(player: Shooter, payload: unknown, now: number?):
 	table.insert(liveShots, { shot = shot, damage = stats.Damage })
 	state.liveShots += 1
 	CombatStats.recordShot(state.stats, fire.direction, startedAt)
+	DataRuntime.shotAccepted(player :: any)
 	CombatStats.recordTiming(state.stats, t - fire.firedAt - ping / 2, startedAt > fire.firedAt, rewind)
 
 	local broadcast: Types.ShotFiredPayload = {
@@ -330,10 +335,12 @@ local function applyHit(live: LiveShot, targetId: number, position: Vector3): bo
 		return false -- knocked out by an earlier shot this frame, or gone
 	end
 	local attackerState = states[shot.attacker]
+	local before = humanoid.Health
+	humanoid:TakeDamage(live.damage)
 	if attackerState then
 		CombatStats.recordHit(attackerState.stats)
+		DataRuntime.damageDealt(attackerState.player :: any, before - math.max(humanoid.Health, 0)) -- health can go below 0
 	end
-	humanoid:TakeDamage(live.damage)
 
 	local hit: Types.HitLandedPayload = {
 		shotId = shot.shotId,
