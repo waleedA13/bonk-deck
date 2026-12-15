@@ -400,6 +400,7 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 	badge.AnchorPoint = Vector2.new(1, 0)
 	badge.Position = UDim2.new(1, -16, 0, 12)
 	badge.BackgroundTransparency = 0
+	badge.BackgroundColor3 = CREAM -- the menu's cream block, with ink words
 	inkStroke(badge, UiStyle.Outline.Ui)
 	local face = Instance.new("ImageLabel")
 	face.Name = "Face"
@@ -414,6 +415,7 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 	face.Parent = badge
 	local playerName = UiKit.label("Name", badge, 26)
 	playerName.TextXAlignment = Enum.TextXAlignment.Right
+	playerName.TextColor3 = Colors.Ink
 	playerName.Position = UDim2.fromScale(0.04, 0.08)
 	playerName.Size = UDim2.fromScale(0.64, 0.42)
 	local pill = empty("BrainCells", badge)
@@ -425,8 +427,16 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 	pillName.Size = UDim2.fromScale(0.64, 1)
 	pillName.TextWrapped = false
 	pillName.Text = "BRAIN CELLS"
+	pillName.TextColor3 = Colors.Ink
 	local pillText = UiKit.label("Count", pill, 28)
-	pillText.TextColor3 = Colors.Action -- yellow means rewards
+	pillText.TextColor3 = Colors.Ink -- gold would vanish on cream
+	for _, word in { playerName, pillName, pillText } do
+		-- No ink outline on ink pixel letters: it fills the gaps and smears them into blobs.
+		local line = word:FindFirstChildOfClass("UIStroke")
+		if line then
+			line.Enabled = false
+		end
+	end
 	pillText.TextXAlignment = Enum.TextXAlignment.Right
 	pillText.Position = UDim2.fromScale(0.66, 0)
 	pillText.Size = UDim2.fromScale(0.34, 1)
