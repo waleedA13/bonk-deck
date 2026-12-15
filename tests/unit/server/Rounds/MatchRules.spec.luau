@@ -19,7 +19,7 @@ local A, B, C, D = 101, 102, 103, 104
 local function played(winners: { number | false }): MatchRules.Match
 	local match = MatchRules.newMatch()
 	for _, w in winners do
-		MatchRules.recordRound(match, if w == false then nil else w)
+		MatchRules.recordRound(match, if typeof(w) == "number" then w else nil)
 	end
 	return match
 end

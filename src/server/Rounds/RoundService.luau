@@ -354,11 +354,11 @@ local function finishRound(winner: number?, t: number)
 	DataRuntime.roundFinished(humans(inRound))
 	publishLeader()
 	local over, matchWinner = MatchRules.matchOver(match)
-	local next = RoundFlow.after("Round", { players = count(), matchOver = over })
-	if next == "MatchEnd" then
+	local nextPhase: Types.RoundPhase = RoundFlow.after("Round", { players = count(), matchOver = over })
+	if nextPhase == "MatchEnd" then
 		lastWinner = if over then matchWinner else nil -- a match cut short by leavers has no winner
 	end
-	enter(next, t)
+	enter(nextPhase, t)
 end
 
 local function finishMatch()
@@ -464,11 +464,11 @@ function RoundService.step(at: number?)
 			finishRound(winner, t)
 		end
 	elseif t >= phaseEndsAt then
-		local next = RoundFlow.after(phase, { players = count(), matchOver = false })
-		if phase == "Draft" and next == "MatchEnd" then
+		local nextPhase: Types.RoundPhase = RoundFlow.after(phase, { players = count(), matchOver = false })
+		if phase == "Draft" and nextPhase == "MatchEnd" then
 			lastWinner = nil -- too few left after the draft: no winner
 		end
-		enter(next, t)
+		enter(nextPhase, t)
 	end
 end
 
@@ -509,7 +509,7 @@ local function playerRespawn(player: Player): Respawn
 		if player.Parent == nil then
 			return nil
 		end
-		player:LoadCharacter()
+		player:LoadCharacterAsync()
 		local character = player.Character
 		if character then
 			character:PivotTo(at)
