@@ -84,8 +84,11 @@ type Combatant = {
 	lastHitAt: number, -- server time of the last hit taken (or the character's start), for Mewing Streak
 	dodgedAt: number?, -- the last accepted dodge, until its movement is logged (CombatStats.recordDodge)
 	jumpWatch: RBXScriptConnection?, -- counts jumps into the player's MovementEvidence (#66)
-	spinFrom: number?, -- a banana peel spin (#66): walk speed and jump height 0 from here...
-	spinEndsAt: number?, -- ...until here (server time); also the model's `SpinEndsAt` attribute for clients
+	spinEndsAt: number?, -- a banana peel spin (#66): walk speed and jump height 0 until here (server time); also
+	-- the model's `SpinEndsAt` attribute for clients
+	spinStart: Vector3?, -- where the root was when it slipped, for the drift evidence
+	spinDodged: boolean, -- a dodge was accepted during the spin, so the drift is the dash, not evidence
+	slipImmuneUntil: number, -- no new slip before this (BananaPeels.Config.SlipGraceSeconds after a spin)
 }
 
 type PlayerState = {
@@ -119,6 +122,8 @@ local states: { [number]: PlayerState } = {}
 local liveShots: { LiveShot } = {}
 -- Every combatant's hitbox lookup, rebuilt only when one is tracked or untracked (never per step).
 local targets: { ProjectileSim.Target } = {}
+-- Character model to CombatantId, rebuilt with the targets (the peel check maps parts back to combatants).
+local idOfModel: { [Instance]: number } = {}
 
 local worldParams = RaycastParams.new()
 worldParams.FilterType = Enum.RaycastFilterType.Exclude
@@ -139,9 +144,11 @@ overlapParams.MaxParts = 1
 local function refreshCombatants()
 	local exclude: { Instance } = {}
 	table.clear(targets)
-	for _, combatant in combatants do
+	table.clear(idOfModel)
+	for id, combatant in combatants do
 		table.insert(exclude, combatant.model)
 		table.insert(targets, combatant.target)
+		idOfModel[combatant.model] = id
 	end
 	worldParams.FilterDescendantsInstances = exclude
 	overlapParams.FilterDescendantsInstances = exclude
@@ -529,6 +536,9 @@ function CombatService.dodge(player: Shooter, payload: unknown, now: number?): (
 	end
 	publishDodge(state, combatant.dodge)
 	combatant.dodgedAt = t
+	if combatant.spinEndsAt then
+		combatant.spinDodged = true -- dodging out of a spin is allowed (#66); its dash isn't drift evidence
+	end
 	dropPeels(player.UserId, combatant, t)
 	local dodged: Types.DodgedPayload = { combatantId = player.UserId, direction = parsed.direction, startedAt = t }
 	Remotes.Dodged:FireAllClients(dodged)
@@ -671,12 +681,22 @@ local function rechargeDodges(t: number)
 	end
 end
 
--- The combatant id behind a character part if it can slip on a peel now: fighting and not already spinning.
+-- The combatant id behind a character part if it can slip on a peel at `peelTime`: fighting, not spinning and past
+-- the grace after its last spin. Walks up from the part (accessories and welded models sit inside the character).
+local peelTime = 0
 local function slipperOf(part: BasePart): number?
-	for id, combatant in combatants do
-		if part:IsDescendantOf(combatant.model) then
-			return if not combatant.spinEndsAt and fighter(combatant) then id else nil
+	local node: Instance? = part.Parent
+	while node and node ~= workspace do
+		local id = idOfModel[node]
+		if id then
+			local combatant = combatants[id]
+			local can = combatant
+				and not combatant.spinEndsAt
+				and peelTime >= combatant.slipImmuneUntil
+				and fighter(combatant)
+			return if can then id else nil
 		end
+		node = node.Parent
 	end
 	return nil
 end
@@ -689,24 +709,32 @@ local function stepPeels(t: number)
 		local endsAt = combatant.spinEndsAt
 		if endsAt and t >= endsAt then
 			combatant.spinEndsAt = nil
+			combatant.slipImmuneUntil = endsAt + BananaPeels.Config.SlipGraceSeconds
 			local humanoid = fighter(combatant)
 			if humanoid then
 				CharacterMovement.apply(humanoid, WeaponStats.buildOf(id))
 			end
 			local state = states[id]
-			local p0 = combatant.spinFrom and PositionHistory.at(combatant.history, combatant.spinFrom)
-			local p1 = PositionHistory.at(combatant.history, endsAt)
-			if state then
-				local moved = if p0 and p1 then Vector3.new(p1.X - p0.X, 0, p1.Z - p0.Z).Magnitude else 0
-				MovementEvidence.spun(state.movement, moved)
+			local root = rootOf(combatant.model)
+			local from = combatant.spinStart
+			if state and root and from and not combatant.spinDodged then
+				MovementEvidence.spun(
+					state.movement,
+					Vector3.new(root.Position.X - from.X, 0, root.Position.Z - from.Z).Magnitude
+				)
+			elseif state then
+				MovementEvidence.spun(state.movement, 0) -- dodged out, or no position: counted, never flagged
 			end
 		end
 	end
+	peelTime = t
 	for _, slip in BananaPeels.step(t, peelParams, slipperOf) do
 		local combatant = combatants[slip.victim]
 		local humanoid = combatant and fighter(combatant)
+		local root = combatant and rootOf(combatant.model)
 		if combatant and humanoid then
-			combatant.spinFrom = t
+			combatant.spinStart = if root then root.Position else nil
+			combatant.spinDodged = false
 			combatant.spinEndsAt = t + slip.spinSeconds
 			CharacterMovement.apply(humanoid, WeaponStats.buildOf(slip.victim), true)
 			combatant.model:SetAttribute("SpinEndsAt", t + slip.spinSeconds)
@@ -828,6 +856,8 @@ function CombatService.track(id: number, model: Model, player: Shooter?, now: nu
 		shield = CardBuild.roundStartShield(WeaponStats.buildOf(id)),
 		lastHitAt = t,
 		dodgedAt = nil,
+		spinDodged = false,
+		slipImmuneUntil = -math.huge,
 	}
 	local humanoid = combatant.humanoid
 	if humanoid then
@@ -868,6 +898,12 @@ end
 function CombatService.liveShotCount(id: number): number
 	local state = states[id]
 	return if state then state.liveShots else 0
+end
+
+-- A player's movement evidence (#66): jumps against the allowance and spins, for review and specs.
+function CombatService.movementFor(id: number): MovementEvidence.Evidence?
+	local state = states[id]
+	return if state then state.movement else nil
 end
 
 function CombatService.statsFor(id: number): CombatStats.Summary?

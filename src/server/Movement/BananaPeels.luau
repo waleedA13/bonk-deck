@@ -20,7 +20,10 @@ BananaPeels.Config = table.freeze({
 	Size = Vector3.new(1.6, 0.3, 1.6),
 	Color = Color3.fromHex("#FFD23F"), -- PLACEHOLDER banana yellow until art replaces the part
 	TriggerSize = Vector3.new(2.5, 2, 2.5), -- the box a foot must reach: the peel's footprint, ankle high
-	MaxPartsPerQuery = 16,
+	-- Room for every part of several characters (a ragdolled body on a peel shouldn't hide a live one).
+	MaxPartsPerQuery = 64,
+	-- After a spin, no new slip for this long, so overlapping peels can't chain into a stunlock (CombatService).
+	SlipGraceSeconds = 0.5,
 })
 
 export type Peel = { owner: number, spinSeconds: number, expiresAt: number, part: BasePart }
