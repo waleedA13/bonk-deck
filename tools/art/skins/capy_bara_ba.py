@@ -228,8 +228,11 @@ def skin(ob):
             t = smooth((2.95 - co.z) / 0.4) * max(smooth((abs(co.x) - 0.8) / 0.2), smooth((2.75 - co.z) / 0.3))
         else:
             limb = ["Thigh" + side, "Shin" + side, "Foot" + side]
-            # only the crotch stays with the hips; below it the whole leg moves, inner side and toes too
-            t = smooth((1.45 - co.z) / 0.5) * max(smooth((abs(co.x) - 0.05) / 0.25), smooth((1.15 - co.z) / 0.3))
+            # only the crotch stays with the hips; below it the whole leg moves, inner side and toes too.
+            # By distance to the leg, not by x: the belly's bottom is far from both legs and stays on the hips,
+            # where splitting it by the sign of x tore it when the legs swung apart.
+            leg_d = min(seg_dist(co, *segs[n][:2]) for n in limb)
+            t = smooth((1.45 - co.z) / 0.5) * smooth((0.5 - leg_d) / 0.12)
         near = sorted((max(0.05, seg_dist(co, *segs[n][:2])), n) for n in limb)[:2]
         w = [1 / d ** 4 for d, _ in near]
         out = {name: wi * (1 - t) for name, wi in out.items()}
