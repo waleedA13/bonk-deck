@@ -9,14 +9,25 @@ local describe, it, expect = JestGlobals.describe, JestGlobals.it, JestGlobals.e
 
 local Cards = require(ReplicatedStorage.Shared.Cards)
 local CardArt = require(StarterPlayer.StarterPlayerScripts.Client.ui.CardIcons.CardArt)
+local UiKit = require(StarterPlayer.StarterPlayerScripts.Client.ui.UiKit)
 
 describe("CardArt.rect", function()
-	it("has a picture for every card in the catalog that is not a Curse", function()
-		for _, card in Cards.all() do
-			if card.type ~= "Curse" then
-				expect(`{card.id}: {CardArt.rect(card.id) ~= nil}`).toBe(`{card.id}: true`) -- names the card on failure
-			end
-		end
+	-- The sheet's real picture order. A new card needs a new picture in the sheet first: adding only its id to ORDER
+	-- would point at an empty cell. Until then it keeps the plain window.
+	it("matches the pictures in the sheet", function()
+		expect(CardArt.ORDER).toEqual({
+			"Zoomies",
+			"ExtraCrispy",
+			"BiggerMag",
+			"FastHands",
+			"MoonShoes",
+			"RocketNoodles",
+			"SpamClicker",
+			"ThiccSkin",
+			"TripleJump",
+			"VampireFangs",
+			"BananaDrop",
+		})
 	end)
 
 	it("gives each card its own cell inside the sheet", function()
@@ -41,5 +52,51 @@ describe("CardArt.rect", function()
 		for _, id in CardArt.ORDER do
 			expect(`{id}: {Cards.has(id)}`).toBe(`{id}: true`)
 		end
+	end)
+end)
+
+describe("CardArt.apply", function()
+	local function artWindow(): Frame
+		local card = UiKit.card(
+			"Card",
+			Instance.new("Frame"),
+			{ name = "Zoomies", tier = "Common" },
+			{ compact = true }
+		)
+		return card:FindFirstChild("ArtWindow") :: Frame
+	end
+
+	local function pictures(window: Frame): { ImageLabel }
+		local found = {}
+		for _, child in window:GetChildren() do
+			if child:IsA("ImageLabel") then
+				table.insert(found, child)
+			end
+		end
+		return found
+	end
+
+	-- Runs first: the module remembers that the sheet has loaded, and loading always takes at least a moment.
+	it("keeps the plain window until the sheet has loaded", function()
+		local window = artWindow()
+		CardArt.apply(window, "Zoomies")
+		expect(window.BackgroundTransparency).toBe(0)
+	end)
+
+	it("uses the card's own image label, also when applied twice", function()
+		local window = artWindow()
+		expect(CardArt.apply(window, "Zoomies")).toBe(true)
+		expect(CardArt.apply(window, "FastHands")).toBe(true)
+		local found = pictures(window)
+		expect(#found).toBe(1)
+		expect(found[1].Image).toBe(CardArt.SHEET)
+		expect(found[1].ImageRectOffset).toBe(CardArt.rect("FastHands"))
+	end)
+
+	it("leaves the window alone for a card with no picture", function()
+		local window = artWindow()
+		expect(CardArt.apply(window, "NotACard")).toBe(false)
+		expect(window.BackgroundTransparency).toBe(0)
+		expect(pictures(window)[1].Image).toBe("")
 	end)
 end)

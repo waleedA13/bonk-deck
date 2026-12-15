@@ -3,6 +3,8 @@
 -- Blender, packed into one sheet so the whole set is a single texture. Cell order is left to right, top to bottom.
 -- Sources (the .blend, GLBs and build script) are not in the repo yet; see HANDOFF §3.
 
+local ContentProvider = game:GetService("ContentProvider")
+
 local CardArt = {}
 
 -- Group-owned Image (Risotto Games); its Decal is 111527096132539. Left empty, cards keep their plain art window.
@@ -35,31 +37,42 @@ function CardArt.rect(cardId: string): Vector2?
 	return Vector2.new(i % COLUMNS, i // COLUMNS) * CardArt.CELL
 end
 
--- Put the card's picture in `window` (a UiKit card's ArtWindow), filling it, and hide the window's white fill and
--- outline so the picture sits straight on the tier colour. Returns false, and leaves the window as it was, when
--- there is no sheet or no picture for this card.
-function CardArt.apply(window: GuiObject, cardId: string): boolean
-	local offset = CardArt.rect(cardId)
-	if offset == nil or CardArt.SHEET == "" then
-		return false
-	end
-	local image = Instance.new("ImageLabel")
-	image.Name = "Art"
-	image.BackgroundTransparency = 1
-	image.Image = CardArt.SHEET
-	image.ImageRectOffset = offset
-	image.ImageRectSize = Vector2.new(CardArt.CELL, CardArt.CELL)
-	image.ScaleType = Enum.ScaleType.Fit
-	image.AnchorPoint = Vector2.new(0.5, 0.5)
-	image.Position = UDim2.fromScale(0.5, 0.5)
-	image.Size = UDim2.fromScale(1, 1)
-	image.ZIndex = window.ZIndex + 1
-	image.Parent = window
+local sheetReady = false
+
+local function hideWindow(window: GuiObject)
 	window.BackgroundTransparency = 1
 	for _, edge in window:GetChildren() do
 		if edge:IsA("UIStroke") then
 			edge.Enabled = false
 		end
+	end
+end
+
+-- Show the card's picture in `window` (a UiKit card's ArtWindow), on the "Art" label UiKit already puts there. The
+-- window's white fill and outline go away once the picture has loaded, so a slow or failed load still shows the plain
+-- window. Returns false, and leaves the window as it was, when there is no sheet or no picture for this card.
+function CardArt.apply(window: GuiObject, cardId: string): boolean
+	local offset = CardArt.rect(cardId)
+	local image = window:FindFirstChild("Art")
+	if offset == nil or CardArt.SHEET == "" or image == nil or not image:IsA("ImageLabel") then
+		return false
+	end
+	image.ImageRectOffset = offset
+	image.ImageRectSize = Vector2.new(CardArt.CELL, CardArt.CELL)
+	image.Image = CardArt.SHEET
+
+	if sheetReady then
+		hideWindow(window)
+	else
+		task.spawn(function()
+			-- Pass the label, not the id: preloading the bare id reports Failure for this image (seen in Studio)
+			ContentProvider:PreloadAsync({ image }, function(_, status)
+				sheetReady = sheetReady or status == Enum.AssetFetchStatus.Success
+			end)
+			if sheetReady then
+				hideWindow(window)
+			end
+		end)
 	end
 	return true
 end
