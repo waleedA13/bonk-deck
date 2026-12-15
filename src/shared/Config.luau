@@ -19,7 +19,7 @@ local Config = table.freeze({
 	-- The Brainrot Storm (#13). The safe circle stays full size until Round.StormStartSeconds, then shrinks
 	-- steadily to EndRadius as the round ends. All PLACEHOLDERS for the first playtest (#26).
 	Storm = table.freeze({
-		StartRadius = 100, -- studs: covers all of Cafeteria Clash (its corners are 91.2 studs from the middle)
+		StartRadius = 140, -- studs: covers all of Cafeteria Clash from any storm point (the farthest corner is 131.6 away)
 		EndRadius = 10, -- studs: the last circle, about the 9-stud ring the map's last cover was checked on (#6)
 		DamagePerSecond = 10, -- HP a second outside the circle: 10 s outside knocks out a full-health player
 		TickSeconds = 0.5, -- how often the server damages players outside and sends the circle to clients
