@@ -6,6 +6,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local CardBuild = require(ServerScriptService.Server.Cards.CardBuild)
 local Cards = require(ReplicatedStorage.Shared.Cards)
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local LeaderCurses = require(ServerScriptService.Server.Cards.LeaderCurses)
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 local WeaponStats = require(ServerScriptService.Server.Combat.WeaponStats)
 
@@ -18,6 +19,7 @@ local ID = 123
 
 afterEach(function()
 	WeaponStats.forget(ID)
+	LeaderCurses.reset()
 end)
 
 describe("WeaponStats", function()
@@ -75,6 +77,30 @@ describe("WeaponStats", function()
 		local build = WeaponStats.buildOf(ID)
 		expect(CardBuild.roundStartShield(build)).toBe(0)
 		expect(CardBuild.healOnHit(build, 50)).toBe(0)
+	end)
+
+	it(
+		"puts the Leader's curses on top of their cards: the cursed ReloadTime is 1.5x, nobody else's changes",
+		function()
+			WeaponStats.setBuild(ID, CardBuild.new({ Cards.get("FastHands") } :: any))
+			LeaderCurses.set(ID, { Cards.get("ButterFingers") } :: any, 100, 160)
+			local base = WeaponConfig.Weapons.ChickenBlaster
+			local cursed = WeaponStats.get(ID, "ChickenBlaster", 101)
+			assert(cursed, "expected stats")
+			expect(cursed.ReloadTime).toBeCloseTo(base.ReloadTime * 0.6 * 1.5, 6)
+			expect(cursed.Damage).toBe(base.Damage)
+			expect(WeaponStats.get(ID + 1, "ChickenBlaster", 101)).toBe(base)
+			local after = WeaponStats.get(ID, "ChickenBlaster", 160)
+			assert(after, "expected stats")
+			expect(after.ReloadTime).toBeCloseTo(base.ReloadTime * 0.6, 6)
+		end
+	)
+
+	it("curses a Leader with no cards too", function()
+		LeaderCurses.set(ID, { Cards.get("ButterFingers") } :: any, 100, 160)
+		local cursed = WeaponStats.get(ID, "NoodleSniper", 101)
+		assert(cursed, "expected stats")
+		expect(cursed.ReloadTime).toBeCloseTo(WeaponConfig.Weapons.NoodleSniper.ReloadTime * 1.5, 6)
 	end)
 
 	it("returns nil for a weapon that doesn't exist", function()
