@@ -138,8 +138,8 @@ end
 afterEach(function()
 	DataRuntime.reset()
 	if #terrainBlocks > 0 then
-		for _, block in terrainBlocks do
-			workspace.Terrain:FillBlock(block.cframe, block.size + Vector3.new(8, 8, 8), Enum.Material.Air)
+		for _, filled in terrainBlocks do
+			workspace.Terrain:FillBlock(filled.cframe, filled.size + Vector3.new(8, 8, 8), Enum.Material.Air)
 		end
 		table.clear(terrainBlocks)
 		task.wait() -- the next test's casts must see the terrain gone
