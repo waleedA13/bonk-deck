@@ -179,6 +179,26 @@ describe("DataRuntime", function()
 		expect((next(second))).toBe(nil) -- b was idle in match 2, so only 1 human took part
 	end)
 
+	it("gives a finisher who wasn't in matchStarted no activity from an earlier match", function()
+		local service = setup()
+		local a, b, late = fakePlayer(1), fakePlayer(2), fakePlayer(3)
+		for _, p in { a, b, late } do
+			service:playerAdded(p)
+		end
+		DataRuntime.matchStarted({ a, b, late })
+		shoot(a, 3)
+		shoot(b, 3)
+		shoot(late, 3)
+		-- `late` drops out of match A without leaving the server, so A pays only a and b and `late`'s count stays.
+		DataRuntime.matchFinished({ matchId = "A", finishers = { a, b } })
+		DataRuntime.matchStarted({ a, b })
+		shoot(a, 3)
+		-- `late` turns up in B's finishers without being in B's start roster.
+		local granted = DataRuntime.matchFinished({ matchId = "B", finishers = { a, b, late } })
+		expect(granted[late]).toBe(nil)
+		expect((next(granted))).toBe(nil) -- only a took part in B, so fewer than 2
+	end)
+
 	it("pays and counts a repeated match once", function()
 		local service, logged, analytics = setup()
 		local a, b = fakePlayer(1), fakePlayer(2)

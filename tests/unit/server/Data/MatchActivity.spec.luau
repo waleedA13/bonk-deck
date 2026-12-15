@@ -41,14 +41,15 @@ describe("MatchActivity", function()
 		expect(activity:get(a)).toEqual({ shots = 0, damage = 0 })
 	end)
 
-	it("starts the counts again for the players in a new match", function()
+	it("starts every count again when a new match starts, so no activity carries over from an earlier match", function()
 		local activity = MatchActivity.new()
 		local a, b = fakePlayer("A"), fakePlayer("B")
 		activity:shotAccepted(a)
 		activity:shotAccepted(b)
 		activity:matchStarted({ a })
 		expect(activity:get(a)).toEqual({ shots = 0, damage = 0 })
-		expect(activity:get(b)).toEqual({ shots = 1, damage = 0 })
+		expect(activity:get(b)).toEqual({ shots = 0, damage = 0 }) -- not in the new match: nothing carries over
+		expect(activity:trackedCount()).toBe(0)
 	end)
 
 	it("clears the players a finished match paid out, and forgets players who leave", function()
