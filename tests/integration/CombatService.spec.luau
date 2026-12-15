@@ -1255,6 +1255,50 @@ describe("CombatService.onKnockout (#16 counts kills for the last-place tie-brea
 		expect(#calls).toBe(0)
 	end)
 
+	it("lets a listener change combat (forget a player with a shot in the air) without breaking the step", function()
+		local t = freshTime()
+		local other = combatant("Other", Vector3.new(20, 0, 0), t)
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local _, target = combatant("Target", Vector3.new(0, 0, -30), t)
+		humanoidOf(target).Health = BLASTER.Damage
+		-- Other's shot is still flying when Shooter's knocks Target out in the same step.
+		CombatService.request(other, fire(1, Vector3.new(20, 0, -2), Vector3.new(0, 0, -1), t), t)
+		CombatService.request(shooter, fire(1, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), t), t)
+		local called = 0
+		local disconnect = CombatService.onKnockout(function()
+			called += 1
+			CombatService.forget(other)
+		end)
+		local ok, results = pcall(CombatService.step, t + 1)
+		disconnect()
+
+		expect(ok).toBe(true)
+		expect(called).toBe(1) -- still inside the step, before anything deferred (the round loop's Died handler)
+		expect(results[1].knockout).toBe(true)
+		expect(CombatService.liveShotCount(other.UserId)).toBe(0)
+	end)
+
+	it("doesn't call a listener that an earlier listener disconnected during the same knockout", function()
+		local order: { string } = {}
+		local disconnectB: () -> ()
+		local disconnectA = CombatService.onKnockout(function()
+			table.insert(order, "A")
+			disconnectB()
+		end)
+		disconnectB = CombatService.onKnockout(function()
+			table.insert(order, "B")
+		end)
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local _, target = combatant("Target", Vector3.new(0, 0, -30), t)
+		humanoidOf(target).Health = BLASTER.Damage
+		CombatService.request(shooter, fire(1, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), t), t)
+		CombatService.step(t + 1)
+		disconnectA()
+
+		expect(order).toEqual({ "A" })
+	end)
+
 	it("keeps combat and the other listeners going when one listener errors", function()
 		local disconnectBad = CombatService.onKnockout(function()
 			error("listener bug (expected in this spec)")
