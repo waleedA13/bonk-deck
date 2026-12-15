@@ -145,6 +145,7 @@ end
 
 afterEach(function()
 	DataRuntime.reset()
+	CombatService.setPicksOpen(true)
 	if #terrainBlocks > 0 then
 		for _, filled in terrainBlocks do
 			workspace.Terrain:FillBlock(filled.cframe, filled.size + Vector3.new(8, 8, 8), Enum.Material.Air)
@@ -338,6 +339,33 @@ describe("CombatService.request", function()
 			expect(healthOf(target)).toBe(100)
 		end
 	)
+
+	-- Known limit of the any-fill rule (#12 review N3): a casts puts a low-fill voxel's face at the voxel centre,
+	-- but the chest test counts the whole voxel solid, so an honest chest up to about 2 studs in front of that face
+	-- is refused. Documents today's behaviour; fix before any terrain map (HANDOFF Known issues).
+	local function chestBesideTerrain(fillStartX: number, gap: number): (string?, number)
+		local t = freshTime()
+		terrainBlock(Vector3.new(fillStartX + 6, 0, 0), Vector3.new(12, 24, 24))
+		local face = workspace:Raycast(BASE + Vector3.new(-8, 0, 0), Vector3.new(20, 0, 0))
+		assert(face, "expected the terrain face")
+		local faceX = face.Position.X - BASE.X
+		local chest = Vector3.new(faceX - gap, 0, 0)
+		local shooter = combatant("Shooter", chest - Vector3.new(0, 1.5, 0), t)
+		local direction = Vector3.new(-1, 0, 0)
+		local _, reason = CombatService.request(shooter, fire(1, chest + direction * 0.5, direction, t), t)
+		return reason, faceX
+	end
+
+	it("refuses an honest chest 1.5 studs in front of a terrain wall whose voxel is 1/8 full (known limit)", function()
+		local reason, faceX = chestBesideTerrain(3.5, 1.5)
+		expect(faceX).toBeCloseTo(2, 1) -- the cast face sits at the voxel centre, 1.5 studs before the fill
+		expect(reason).toBe("OriginBlocked")
+	end)
+
+	it("accepts the same chest beside a wall whose voxel is mostly full (the face is where the fill is)", function()
+		local reason = chestBesideTerrain(0.5, 1.5)
+		expect(reason).toBe(nil)
+	end)
 
 	-- A cylinder part of `size` (axis along X) centred at BASE + offset.
 	local function cylinderAt(offset: Vector3, size: Vector3)
@@ -817,6 +845,36 @@ describe("CombatService: the Noodle Sniper and weapon picks (#12)", function()
 		expect(reason).toBe("TooFast")
 	end)
 
+	it("refuses picks while #13 has them closed, keeps the weapon, and takes them again once open", function()
+		local t = freshTime()
+		local player = combatant("Picker", Vector3.zero, t)
+		CombatService.setPicksOpen(false)
+		expect(workspace:GetAttribute("WeaponPicksOpen")).toBe(false)
+		local ok, reason = pick(player, "NoodleSniper", t)
+		expect(ok).toBe(false)
+		expect(reason).toBe("PicksClosed")
+		expect(player:GetAttribute("Weapon")).toBe("ChickenBlaster")
+		expect(WeaponStats.equipped(player.UserId)).toBe("ChickenBlaster")
+
+		CombatService.setPicksOpen(true)
+		expect(workspace:GetAttribute("WeaponPicksOpen")).toBe(true)
+		expect((pick(player, "NoodleSniper", t + 1))).toBe(true)
+		expect(player:GetAttribute("Weapon")).toBe("NoodleSniper")
+	end)
+
+	it("republishes pacing stats and trims magazines when cards change mid-life (#16)", function()
+		local t = freshTime()
+		local player = combatant("Carded", Vector3.zero, t)
+		expect(player:GetAttribute("FireRate")).toBe(BLASTER.FireRate)
+		local half = upgrade("HalfMag", { { kind = "stat", stat = "MagSize", mul = 0.5 } })
+		CombatService.setBuild(player.UserId, CardBuild.new({ Cards.get("SpamClicker"), half } :: any))
+		local stats = WeaponStats.get(player.UserId, "ChickenBlaster")
+		assert(stats, "expected stats")
+		expect(player:GetAttribute("FireRate")).toBe(stats.FireRate)
+		expect(player:GetAttribute("MagSize")).toBe(math.floor(stats.MagSize))
+		expect(player:GetAttribute("Ammo")).toBe(math.floor(stats.MagSize))
+	end)
+
 	it("makes the last noodle in the magazine do 2x, and marks that shot boosted", function()
 		local t = freshTime()
 		local shooter = combatant("Shooter", Vector3.zero, t)
@@ -971,6 +1029,37 @@ describe("CombatService: dodge charges and i-frames (#12)", function()
 			end
 		end
 		expect(limited > 0).toBe(true)
+	end)
+
+	it("keeps dodge 1's window when dodge 2 arrives before a backdated shot inside window 1 is processed", function()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t, 0.6)
+		local victim, target = combatant("Target", Vector3.new(0, 0, -15), t)
+		expect((dodge(victim, t))).toBe(true)
+		expect((dodge(victim, t + 0.32))).toBe(true)
+		CombatService.sample(t + 0.35)
+		CombatService.request(shooter, fire(1, Vector3.new(0, 1, -2), Vector3.new(0, 0, -1), t + 0.1), t + 0.35)
+		local results = CombatService.step(t + 1)
+		expect(results[1].kind).toBe("Dodged")
+		expect(healthOf(target)).toBe(100)
+	end)
+
+	it("logs an accepted dodge with no movement after it, as evidence only", function()
+		local t = freshTime()
+		local still = combatant("Still", Vector3.zero, t)
+		local mover, moverModel = combatant("Mover", Vector3.new(20, 0, 0), t)
+		expect((dodge(still, t))).toBe(true)
+		expect((dodge(mover, t))).toBe(true)
+		moveTo(moverModel, Vector3.new(32, 0, 0), t + DODGE.IFrameSeconds)
+		CombatService.step(t + DODGE.IFrameSeconds + 0.05)
+		local stillStats = CombatService.statsFor(still.UserId)
+		local moverStats = CombatService.statsFor(mover.UserId)
+		assert(stillStats and moverStats, "expected stats")
+		expect(stillStats.dodges).toBe(1)
+		expect(stillStats.stillDodges).toBe(1)
+		expect(moverStats.dodges).toBe(1)
+		expect(moverStats.stillDodges).toBe(0)
+		expect(healthOf(moverModel)).toBe(100) -- nothing is done to either
 	end)
 
 	it("refills dodge charges on a new character", function()

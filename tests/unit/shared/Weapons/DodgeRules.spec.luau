@@ -72,6 +72,36 @@ describe("DodgeRules charges", function()
 		end
 	)
 
+	it("keeps the previous dodge's window when a new one opens (a backdated hit inside it is still dodged)", function()
+		local state = DodgeRules.new()
+		DodgeRules.tryUse(state, 10)
+		DodgeRules.tryUse(state, 10 + C.GapSeconds)
+		expect(DodgeRules.invulnerableAt(state, 10 + 0.1)).toBe(true)
+		expect(DodgeRules.invulnerableAt(state, 10 + C.GapSeconds + 0.1)).toBe(true)
+		expect(DodgeRules.invulnerableAt(state, 10 + C.IFrameSeconds + 0.05)).toBe(false) -- the hole between them
+	end)
+
+	it("lets two dodges chain into at most 2 x IFrameSeconds of cover, within the 2-charge budget", function()
+		local state = DodgeRules.new()
+		DodgeRules.tryUse(state, 0, C.GapGraceSeconds)
+		expect((DodgeRules.tryUse(state, C.GapSeconds - C.GapGraceSeconds + 1e-6, C.GapGraceSeconds))).toBe(true)
+		expect(DodgeRules.invulnerableAt(state, C.IFrameSeconds)).toBe(true)
+		expect(DodgeRules.invulnerableAt(state, C.IFrameSeconds + 1e-5)).toBe(true)
+		expect(DodgeRules.invulnerableAt(state, 2 * C.IFrameSeconds + 0.01)).toBe(false)
+		expect((DodgeRules.tryUse(state, 1, C.GapGraceSeconds))).toBe(false) -- no third charge
+	end)
+
+	it("predicts the client's charges as the server's minus dodges sent and not yet answered, never below 0", function()
+		local state = DodgeRules.new()
+		DodgeRules.sync(state, 1, 50, 2)
+		expect(state.charges).toBe(0)
+		expect(state.rechargeAt).toBe(50)
+		DodgeRules.sync(state, 2, 0, 1)
+		expect(state.charges).toBe(1)
+		DodgeRules.sync(state, 2, 0, 0)
+		expect(state.charges).toBe(2)
+	end)
+
 	it("recharges one charge per RechargeSeconds, counted from the first dodge, never past the max", function()
 		local state = DodgeRules.new()
 		DodgeRules.tryUse(state, 10)
