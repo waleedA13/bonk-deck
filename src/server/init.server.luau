@@ -20,3 +20,6 @@ DataRuntime.start()
 
 -- Combat (#4): Fire handler, server projectile simulation and hits.
 require(script.Combat.CombatService).start()
+
+-- Rounds and matches (#13): the phase loop, the storm, the kill floor, spawns and respawns, the Leader.
+require(script.Rounds.RoundService).start()

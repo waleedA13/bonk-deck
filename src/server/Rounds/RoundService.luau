@@ -1,0 +1,555 @@
+--!strict
+-- The round and match loop on the server (#13). Owns the phase (RoundFlow), the match score and the Leader
+-- (MatchRules), the Brainrot Storm and the kill floor (StormRules), who spawns where, and when anyone respawns.
+--   Intermission: everyone runs around the map and can pick a weapon (CombatService picks open). It waits for
+--     Config.Match.MinPlayers, then counts down. A knockout here respawns after Round.IntermissionRespawnSeconds.
+--   Round: everyone in the match respawns on their own `Spawn` pad (shuffled each round). A knocked-out player stays
+--     out until the next round. Last standing wins; see MatchRules for no-winner rounds. The storm circle stays
+--     full until StormStartSeconds, then shrinks round a `StormCenter` point picked for the round; outside it hurts.
+--   Draft: the draft (#16) runs between rounds. MatchEnd: the awards screen (#25), then a new Intermission.
+-- Anyone reaching the `KillFloor` is knocked out in every phase. A storm or kill-floor knockout fires `Knockout`
+-- with no attacker (combat fires the ones a weapon causes).
+-- Clients get `RoundState`, `StormUpdate` and `LeaderChanged`, and each joining player gets the current ones. Also
+-- published as attributes: on workspace `RoundPhase`, `Round`, `PhaseEndsAt`, `Leader` (0 for nobody); on each
+-- Player `RoundWins` and `InRound` (still standing in this round, for the spectator camera, #19).
+-- The server spawns every character itself (Players.CharacterAutoLoads off), so nobody spawns mid-round.
+-- Participants are CombatantIds. Players join on their own; bots (#22) and Studio checks join with `addParticipant`
+-- and their own respawn function. Other systems listen with `onPhase` (the draft, #16; bots, #22) and read
+-- `snapshot` (wins, the Leader, who was knocked out first this round, for #16's offers and last place).
+-- #21: matchStarted when round 1 starts, roundFinished after each round, matchFinished at MatchEnd.
+-- #12: weapon picks open in the Intermission and close when round 1 starts (CombatService.setPicksOpen).
+-- Rules: MatchRules, StormRules, RoundFlow (specs in tests/unit/server/Rounds/). The wiring is checked in Studio.
+
+local CollectionService = game:GetService("CollectionService")
+local HttpService = game:GetService("HttpService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Types = require(ReplicatedStorage.Shared.Types)
+local CombatService = require(script.Parent.Parent.Combat.CombatService)
+local DataRuntime = require(script.Parent.Parent.Data.DataRuntime)
+local MatchRules = require(script.Parent.MatchRules)
+local RoundFlow = require(script.Parent.RoundFlow)
+local StormRules = require(script.Parent.StormRules)
+
+-- How a participant comes back to life: spawn at `at` and return the new character (nil if it couldn't).
+-- May yield.
+export type Respawn = (at: CFrame) -> Model?
+
+type Participant = {
+	id: number,
+	player: Player?,
+	respawn: Respawn,
+	character: Model?,
+	died: RBXScriptConnection?,
+	respawning: boolean,
+}
+
+export type Snapshot = {
+	phase: Types.RoundPhase,
+	round: number,
+	wins: { [number]: number },
+	leader: number?,
+	knockoutOrder: { number }, -- this round's knockouts, first first
+	participants: { number },
+}
+
+export type PhaseListener = (phase: Types.RoundPhase, snapshot: Snapshot) -> ()
+
+local ROOT_ABOVE_PAD = 3 -- studs from a pad's top to a standing character's root
+
+local RoundService = {}
+
+local participants: { [number]: Participant } = {}
+local phase: Types.RoundPhase = "Intermission"
+local phaseEndsAt = 0
+local waiting = true
+local match = MatchRules.newMatch()
+local matchId: string? = nil
+local roundStartedAt = 0
+local alive: { [number]: boolean } = {}
+local knockoutOrder: { number } = {}
+local stormCentre = Vector3.zero
+local nextStormTick = 0
+local lastWinner: number? = nil
+local leader: number? = nil
+local listeners: { PhaseListener } = {}
+local rng = Random.new()
+local started = false
+
+local function now(): number
+	return workspace:GetServerTimeNow()
+end
+
+local function count(): number
+	local n = 0
+	for _ in participants do
+		n += 1
+	end
+	return n
+end
+
+local function ids(): { number }
+	local list = {}
+	for id in participants do
+		table.insert(list, id)
+	end
+	table.sort(list)
+	return list
+end
+
+local function aliveIds(): { number }
+	local list = {}
+	for id in alive do
+		table.insert(list, id)
+	end
+	table.sort(list)
+	return list
+end
+
+-- The humans in the match (DataRuntime takes Players).
+local function humans(only: { [number]: boolean }?): { Player }
+	local list = {}
+	for id, p in participants do
+		if p.player and (only == nil or only[id]) then
+			table.insert(list, p.player)
+		end
+	end
+	return list
+end
+
+function RoundService.snapshot(): Snapshot
+	return {
+		phase = phase,
+		round = match.round,
+		wins = table.clone(match.wins),
+		leader = leader,
+		knockoutOrder = table.clone(knockoutOrder),
+		participants = ids(),
+	}
+end
+
+-- `callback(phase, snapshot)` runs each time a phase starts (the draft, #16, on "Draft"). Returns a function that
+-- stops it.
+function RoundService.onPhase(callback: PhaseListener): () -> ()
+	table.insert(listeners, callback)
+	return function()
+		local i = table.find(listeners, callback)
+		if i then
+			table.remove(listeners, i)
+		end
+	end
+end
+
+local function roundStatePayload(): Types.RoundStatePayload
+	local round = if phase == "Intermission" then 1 elseif phase == "Round" then match.round + 1 else match.round
+	return {
+		phase = phase,
+		round = math.max(round, 1),
+		endsAt = if waiting then 0 else phaseEndsAt,
+		waiting = if phase == "Intermission" then waiting else nil,
+		winner = if phase == "Draft" or phase == "MatchEnd" then lastWinner else nil,
+	}
+end
+
+local function stormPayload(): Types.StormUpdatePayload
+	return { centre = stormCentre, radius = StormRules.radiusAt(now() - roundStartedAt) }
+end
+
+local function publishRoundState()
+	local payload = roundStatePayload()
+	workspace:SetAttribute("RoundPhase", payload.phase)
+	workspace:SetAttribute("Round", payload.round)
+	workspace:SetAttribute("PhaseEndsAt", payload.endsAt)
+	Remotes.RoundState:FireAllClients(payload)
+end
+
+local function publishLeader()
+	local current = MatchRules.leader(match)
+	for id, p in participants do
+		if p.player then
+			p.player:SetAttribute("RoundWins", MatchRules.winsOf(match, id))
+		end
+	end
+	if current ~= leader then
+		leader = current
+		workspace:SetAttribute("Leader", current or 0)
+		local payload: Types.LeaderChangedPayload = { leader = current }
+		Remotes.LeaderChanged:FireAllClients(payload)
+	end
+end
+
+local function setInRound(id: number, value: boolean)
+	local p = participants[id]
+	if p and p.player then
+		p.player:SetAttribute("InRound", value)
+	end
+end
+
+-- The map's spawn pads, in SpawnIndex order (#6: six `Spawn` SpawnLocations).
+local function spawnPads(): { BasePart }
+	local pads: { BasePart } = {}
+	for _, pad in CollectionService:GetTagged("Spawn") do
+		if pad:IsA("BasePart") and pad:IsDescendantOf(workspace) then
+			table.insert(pads, pad)
+		end
+	end
+	table.sort(pads, function(a, b)
+		return (tonumber(a:GetAttribute("SpawnIndex")) or 0) < (tonumber(b:GetAttribute("SpawnIndex")) or 0)
+	end)
+	return pads
+end
+
+local function padCFrame(pad: BasePart): CFrame
+	return pad.CFrame * CFrame.new(0, pad.Size.Y / 2 + ROOT_ABOVE_PAD, 0)
+end
+
+-- A random pad for a respawn outside a round.
+local function anySpawn(): CFrame
+	local pads = spawnPads()
+	if #pads == 0 then
+		return CFrame.new(0, ROOT_ABOVE_PAD + 5, 0)
+	end
+	return padCFrame(pads[rng:NextInteger(1, #pads)])
+end
+
+local function stormCentres(): { Vector3 }
+	local points = {}
+	for _, part in CollectionService:GetTagged("StormCenter") do
+		if part:IsA("BasePart") and part:IsDescendantOf(workspace) then
+			table.insert(points, part.Position)
+		end
+	end
+	return points
+end
+
+-- The top of the map's kill floor, or nil.
+local function killFloorTop(): number?
+	local top: number? = nil
+	for _, part in CollectionService:GetTagged("KillFloor") do
+		if part:IsA("BasePart") and part:IsDescendantOf(workspace) then
+			local y = part.Position.Y + part.Size.Y / 2
+			if top == nil or y > top then
+				top = y
+			end
+		end
+	end
+	return top
+end
+
+local function humanoidOf(p: Participant): Humanoid?
+	local character = p.character
+	if character and character.Parent then
+		local humanoid = character:FindFirstChildOfClass("Humanoid")
+		if humanoid and humanoid.Health > 0 then
+			return humanoid
+		end
+	end
+	return nil
+end
+
+local scheduleRespawn: (p: Participant) -> ()
+
+-- Someone in the match is down. In a round they stay out until the next one; outside a round they come back.
+local function knockedOut(p: Participant)
+	if phase == "Round" and alive[p.id] then
+		alive[p.id] = nil
+		table.insert(knockoutOrder, p.id)
+		setInRound(p.id, false)
+	elseif phase == "Intermission" then
+		scheduleRespawn(p)
+	end
+end
+
+-- Spawns `p` at `at` and watches the new character.
+local function spawnAt(p: Participant, at: CFrame)
+	if p.respawning then
+		return
+	end
+	p.respawning = true
+	local ok, character = pcall(p.respawn, at)
+	p.respawning = false
+	if participants[p.id] ~= p then
+		return -- left while spawning
+	end
+	if not ok or character == nil then
+		warn(`[Rounds] couldn't spawn {p.id}: {if ok then "no character" else character}`)
+		knockedOut(p)
+		return
+	end
+	if p.died then
+		p.died:Disconnect()
+	end
+	p.character = character
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		p.died = humanoid.Died:Connect(function()
+			if p.character == character then
+				knockedOut(p)
+			end
+		end)
+	end
+end
+
+scheduleRespawn = function(p: Participant)
+	task.delay(Config.Round.IntermissionRespawnSeconds, function()
+		if participants[p.id] == p and phase == "Intermission" and humanoidOf(p) == nil then
+			spawnAt(p, anySpawn())
+		end
+	end)
+end
+
+-- Knocks out `p` from a storm or kill floor: no attacker, so combat fires no Knockout for it.
+local function knockOutByMap(p: Participant, humanoid: Humanoid)
+	humanoid.Health = 0
+	local payload: Types.KnockoutPayload = { victim = p.id, attacker = nil, weaponId = nil }
+	Remotes.Knockout:FireAllClients(payload)
+end
+
+local function notify()
+	local snap = RoundService.snapshot()
+	for _, listener in table.clone(listeners) do
+		task.spawn(listener, phase, snap)
+	end
+end
+
+local enter: (next: Types.RoundPhase, t: number) -> ()
+
+local function startRound(t: number)
+	if match.round == 0 then
+		matchId = HttpService:GenerateGUID(false)
+		CombatService.setPicksOpen(false)
+		DataRuntime.matchStarted(humans())
+	end
+	table.clear(alive)
+	table.clear(knockoutOrder)
+	roundStartedAt = t
+	nextStormTick = t
+	stormCentre = StormRules.pickCentre(stormCentres(), rng)
+	local pads = spawnPads()
+	-- shuffle the pads so nobody keeps the same corner
+	for i = #pads, 2, -1 do
+		local j = rng:NextInteger(1, i)
+		pads[i], pads[j] = pads[j], pads[i]
+	end
+	for i, id in ids() do
+		local p = participants[id]
+		alive[id] = true
+		setInRound(id, true)
+		local at = if #pads > 0 then padCFrame(pads[(i - 1) % #pads + 1]) else anySpawn()
+		task.spawn(spawnAt, p, at)
+	end
+end
+
+local function finishRound(winner: number?, t: number)
+	MatchRules.recordRound(match, winner)
+	lastWinner = winner
+	local inRound: { [number]: boolean } = {}
+	for id in participants do
+		inRound[id] = true
+	end
+	DataRuntime.roundFinished(humans(inRound))
+	publishLeader()
+	local over, matchWinner = MatchRules.matchOver(match)
+	local next = RoundFlow.after("Round", { players = count(), matchOver = over })
+	if next == "MatchEnd" then
+		lastWinner = if over then matchWinner else nil -- a match cut short by leavers has no winner
+	end
+	enter(next, t)
+end
+
+local function finishMatch()
+	if matchId then
+		local winnerPlayer = if lastWinner and participants[lastWinner] then participants[lastWinner].player else nil
+		DataRuntime.matchFinished({ matchId = matchId, finishers = humans(), winner = winnerPlayer })
+		matchId = nil
+	end
+end
+
+enter = function(next: Types.RoundPhase, t: number)
+	phase = next
+	phaseEndsAt = t + RoundFlow.duration(next)
+	if next == "Intermission" then
+		match = MatchRules.newMatch()
+		lastWinner = nil
+		table.clear(alive)
+		table.clear(knockoutOrder)
+		publishLeader()
+		CombatService.setPicksOpen(true)
+		waiting = count() < Config.Match.MinPlayers
+		for _, p in participants do
+			setInRound(p.id, false)
+			task.spawn(spawnAt, p, anySpawn()) -- everyone fresh for the new match
+		end
+	elseif next == "Round" then
+		waiting = false
+		startRound(t)
+	elseif next == "Draft" then
+		for id in alive do
+			setInRound(id, false)
+		end
+	elseif next == "MatchEnd" then
+		for id in alive do
+			setInRound(id, false)
+		end
+		table.clear(alive)
+		finishMatch()
+	end
+	publishRoundState()
+	if next == "Round" then
+		Remotes.StormUpdate:FireAllClients(stormPayload())
+	end
+	notify()
+end
+
+-- Storm damage and the shrinking circle, every Storm.TickSeconds of a round.
+local function stormTick(t: number)
+	if t < nextStormTick then
+		return
+	end
+	local tick = Config.Storm.TickSeconds
+	nextStormTick = t + tick
+	local payload = stormPayload()
+	if t - roundStartedAt > Config.Round.StormStartSeconds then
+		Remotes.StormUpdate:FireAllClients(payload)
+	end
+	for id in alive do
+		local p = participants[id]
+		local humanoid = if p then humanoidOf(p) else nil
+		local root = if p and p.character then p.character.PrimaryPart else nil
+		if humanoid and root and StormRules.outside(root.Position, payload.centre, payload.radius) then
+			humanoid:TakeDamage(StormRules.damage(tick))
+			if humanoid.Health <= 0 then
+				knockOutByMap(p, humanoid)
+			end
+		end
+	end
+end
+
+local function killFloorCheck()
+	local top = killFloorTop()
+	if top == nil then
+		return
+	end
+	for _, p in participants do
+		local humanoid = humanoidOf(p)
+		local root = if p.character then p.character.PrimaryPart else nil
+		if humanoid and root and StormRules.belowKillFloor(root.Position.Y, top) then
+			knockOutByMap(p, humanoid)
+		end
+	end
+end
+
+-- One step of the loop (every Heartbeat). `t` defaults to the server clock.
+function RoundService.step(at: number?)
+	local t = at or now()
+	killFloorCheck()
+	if phase == "Intermission" then
+		local short = count() < Config.Match.MinPlayers
+		if short ~= waiting then
+			waiting = short
+			phaseEndsAt = t + RoundFlow.duration("Intermission")
+			publishRoundState()
+		end
+		if not waiting and t >= phaseEndsAt then
+			enter(RoundFlow.after("Intermission", { players = count(), matchOver = false }), t)
+		end
+	elseif phase == "Round" then
+		stormTick(t)
+		local over, winner = MatchRules.roundOver(aliveIds(), t >= phaseEndsAt)
+		if over then
+			finishRound(winner, t)
+		end
+	elseif t >= phaseEndsAt then
+		local next = RoundFlow.after(phase, { players = count(), matchOver = false })
+		if phase == "Draft" and next == "MatchEnd" then
+			lastWinner = nil -- too few left after the draft: no winner
+		end
+		enter(next, t)
+	end
+end
+
+-- Adds a participant: it plays from the next round (or now, in the Intermission). Bots (#22) pass their own
+-- respawn; players are added on join.
+function RoundService.addParticipant(id: number, respawn: Respawn, player: Player?)
+	if participants[id] then
+		return
+	end
+	local p: Participant = { id = id, player = player, respawn = respawn, respawning = false }
+	participants[id] = p
+	if player then
+		player:SetAttribute("RoundWins", 0)
+		player:SetAttribute("InRound", false)
+	end
+	if phase == "Intermission" then
+		task.spawn(spawnAt, p, anySpawn())
+	end
+end
+
+-- Removes a participant (a player left; #22 may hand the slot to a bot first). Their round wins go with them.
+function RoundService.removeParticipant(id: number)
+	local p = participants[id]
+	if not p then
+		return
+	end
+	participants[id] = nil
+	if p.died then
+		p.died:Disconnect()
+	end
+	alive[id] = nil
+	MatchRules.remove(match, id)
+	publishLeader()
+end
+
+local function playerRespawn(player: Player): Respawn
+	return function(at: CFrame): Model?
+		if player.Parent == nil then
+			return nil
+		end
+		player:LoadCharacter()
+		local character = player.Character
+		if character then
+			character:PivotTo(at)
+		end
+		return character
+	end
+end
+
+-- Sends the current phase, circle and Leader to one player who just joined.
+local function catchUp(player: Player)
+	Remotes.RoundState:FireClient(player, roundStatePayload())
+	if phase == "Round" then
+		Remotes.StormUpdate:FireClient(player, stormPayload())
+	end
+	local payload: Types.LeaderChangedPayload = { leader = leader }
+	Remotes.LeaderChanged:FireClient(player, payload)
+end
+
+local function join(player: Player)
+	RoundService.addParticipant(player.UserId, playerRespawn(player), player)
+	catchUp(player)
+end
+
+function RoundService.start()
+	if started then
+		return
+	end
+	started = true
+	Players.CharacterAutoLoads = false
+	enter("Intermission", now())
+	Players.PlayerAdded:Connect(join)
+	for _, player in Players:GetPlayers() do
+		join(player)
+	end
+	Players.PlayerRemoving:Connect(function(player: Player)
+		RoundService.removeParticipant(player.UserId)
+	end)
+	RunService.Heartbeat:Connect(function()
+		RoundService.step()
+	end)
+end
+
+return RoundService
