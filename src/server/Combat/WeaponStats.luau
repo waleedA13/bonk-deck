@@ -64,7 +64,7 @@ function WeaponStats.get(combatantId: number, weaponId: WeaponConfig.WeaponId, n
 	local t = now or workspace:GetServerTimeNow()
 	local stats: any = nil
 	for _, name in WeaponConfig.CardStats do
-		local stat = name :: CardTypes.StatName
+		local stat: CardTypes.StatName = name :: any
 		local value = (base :: any)[name]
 		local changed =
 			LeaderCurses.value(combatantId, stat, if build then CardBuild.stat(build, stat, value) else value, t)

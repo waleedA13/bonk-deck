@@ -104,9 +104,9 @@ describe("LeaderCurses.clear and onChanged", function()
 	end)
 
 	it("tells listeners the previous target on set, clear and a spend that changes uses", function()
-		local calls: { number | string } = {}
+		local calls: { string } = {}
 		local disconnect = LeaderCurses.onChanged(function(previous: number?)
-			table.insert(calls, previous or "none")
+			table.insert(calls, tostring(previous))
 		end)
 		LeaderCurses.set(LEADER, { BUTTER }, START, ROUND_END)
 		LeaderCurses.spend(OTHER, "ReloadTime", START + 1)
@@ -115,7 +115,7 @@ describe("LeaderCurses.clear and onChanged", function()
 		LeaderCurses.clear()
 		disconnect()
 		LeaderCurses.set(LEADER, { BUTTER }, START, ROUND_END)
-		expect(calls).toEqual({ "none", LEADER, LEADER })
+		expect(calls).toEqual({ "nil", tostring(LEADER), tostring(LEADER) })
 	end)
 
 	it("keeps calling other listeners when one errors", function()
