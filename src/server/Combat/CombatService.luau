@@ -420,7 +420,8 @@ end
 -- A player's cards changed (#16 calls this instead of WeaponStats.setBuild, at any time): the server uses the new
 -- build at once, the client's pacing attributes follow, and a magazine above the new size is trimmed. Max health and
 -- the round-start shield still wait for the next character. A running reload keeps its end time and refills to the
--- new size when it ends. `now` defaults to the server clock (specs pass their own).
+-- new size when it ends. `now` is server time (`workspace:GetServerTimeNow()`, the default; specs pass their own),
+-- never `os.clock()`: it is compared with reload end times in server time.
 function CombatService.setBuild(id: number, build: CardBuild.Build, now: number?)
 	WeaponStats.setBuild(id, build)
 	local state = states[id]
@@ -502,22 +503,40 @@ function CombatService.dodge(player: Shooter, payload: unknown, now: number?): (
 end
 
 type KnockoutListener = (victim: number, attacker: number) -> ()
-local knockoutListeners: { KnockoutListener } = {}
+type KnockoutConnection = { callback: KnockoutListener, connected: boolean }
+local knockoutListeners: { KnockoutConnection } = {}
 
--- Calls `callback(victim, attacker)` (CombatantIds) once per life for each weapon knockout, when Knockout fires.
--- A knockout with no attacker (storm, kill floor: Humanoid.Died) is not reported. Each call runs in its own thread,
--- so a listener that errors or yields can't stop combat or the other listeners. Returns a function that stops it.
+-- Calls `callback(victim, attacker)` (CombatantIds) once per life for each weapon knockout, at the end of the combat
+-- step that fired its Knockout: after every shot of that step is done, so a listener may call back into combat
+-- (forget a player, setBuild), and before anything deferred (the round loop's Died handler). A knockout with no
+-- attacker (storm, kill floor: Humanoid.Died) is not reported. Each call runs in its own thread, so a listener that
+-- errors or yields can't stop combat or the other listeners. Returns a function that stops it, at once: a listener
+-- disconnected while others are being called isn't called later in that same round.
 function CombatService.onKnockout(callback: KnockoutListener): () -> ()
-	table.insert(knockoutListeners, callback)
-	local connected = true
+	local connection: KnockoutConnection = { callback = callback, connected = true }
+	table.insert(knockoutListeners, connection)
 	return function()
-		if not connected then
-			return -- a second call must not remove another connection of the same function
+		if connection.connected then
+			connection.connected = false
+			local index = table.find(knockoutListeners, connection)
+			if index then
+				table.remove(knockoutListeners, index)
+			end
 		end
-		connected = false
-		local index = table.find(knockoutListeners, callback)
-		if index then
-			table.remove(knockoutListeners, index)
+	end
+end
+
+-- Tells the onKnockout listeners about the knockouts in one step's results.
+local function reportKnockouts(finished: { StepResult })
+	for _, result in finished do
+		local victim = result.targetId
+		if result.knockout and victim then
+			-- A copy, so a listener that disconnects while being called doesn't make the loop skip the next one.
+			for _, connection in table.clone(knockoutListeners) do
+				if connection.connected then
+					task.spawn(connection.callback, victim, result.attacker)
+				end
+			end
 		end
 	end
 end
@@ -588,10 +607,6 @@ local function applyHit(live: LiveShot, targetId: number, position: Vector3, at:
 		local knockout: Types.KnockoutPayload =
 			{ victim = targetId, attacker = shot.attacker, weaponId = shot.weaponId }
 		Remotes.Knockout:FireAllClients(knockout)
-		-- A copy, so a listener that disconnects while being called doesn't make the loop skip the next one.
-		for _, listener in table.clone(knockoutListeners) do
-			task.spawn(listener, targetId, shot.attacker)
-		end
 		return "Knockout"
 	end
 	return nil
@@ -681,6 +696,7 @@ function CombatService.step(now: number?): { StepResult }
 		end
 	end
 	debug.profileend()
+	reportKnockouts(finished)
 	return finished
 end
 
