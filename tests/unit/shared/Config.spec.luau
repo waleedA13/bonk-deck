@@ -3,6 +3,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local CardTypes = require(ReplicatedStorage.Shared.Cards.CardTypes)
 local Config = require(ReplicatedStorage.Shared.Config)
 
 local describe = JestGlobals.describe
@@ -29,6 +30,20 @@ describe("Config", function()
 		expect(Config.Draft.FirstKnockedOutCount).toBe(3)
 		expect(Config.Draft.FirstKnockedOutOffers).toBe(4)
 		expect(Config.Draft.LastPlacePicks).toBe(2)
+	end)
+
+	it("has a positive finite draw weight for every rarity, and the draft limits (#16, placeholders for #26)", function()
+		for _, rarity in CardTypes.Rarities do
+			local weight = (Config.Draft.RarityWeights :: any)[rarity]
+			local ok = type(weight) == "number" and weight > 0 and weight < math.huge
+			expect(`{rarity} ok={ok}`).toBe(`{rarity} ok=true`)
+		end
+		expect(Config.Draft.RarityWeights.Mid).toBe(60)
+		expect(Config.Draft.RarityWeights.Based).toBe(25)
+		expect(Config.Draft.RarityWeights.Goated).toBe(11)
+		expect(table.isfrozen(Config.Draft.RarityWeights :: any)).toBe(true)
+		expect(Config.Draft.MaxCursesPerOffer).toBe(1)
+		expect(Config.Draft.PickRequestsPerSecond).toBe(4)
 	end)
 
 	it("is frozen all the way down, so no code changes the rules at runtime", function()
