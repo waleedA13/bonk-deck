@@ -4,6 +4,8 @@
 -- gravity still apply) and sends Remotes.Dodge with the direction. The server owns the charges and the i-frames
 -- and publishes them as the Player attributes `DodgeCharges` and `DodgeRechargeAt`; this controller only predicts
 -- them so the dash starts at once, and takes the server's numbers whenever they change.
+-- Typing: while a TextBox (chat included) has focus the Input Action System doesn't fire `Dodge` (checked in Studio:
+-- the keys reach UserInputService as game-processed and no action fires), so no extra guard is needed.
 -- First person (#60): the dash goes where the player is moving, or straight ahead (the camera's facing) when
 -- standing still, so nothing here assumes a camera mode.
 -- Feel (#18) owns the dodge animation (Remotes.Dodged for everyone, including this player) and the charge pips on
@@ -19,8 +21,9 @@ local CombatInput = require(script.Parent.CombatInput)
 
 -- How hard the dash may push (newtons-like engine units); enough for an R15 character, low enough not to fling it.
 local DASH_MAX_FORCE = 40000
--- After a dodge, re-read the server's charges this long later (longer than a round trip on a slow phone).
-local RESYNC_SECONDS = 0.6
+-- A dodge sent and not answered (no `Dodged` echo) for this long was refused; stop counting it. Longer than any
+-- round trip a playable connection has.
+local PENDING_TIMEOUT = 2
 
 local DodgeController = {}
 
@@ -55,16 +58,31 @@ function DodgeController.start()
 	local player = Players.LocalPlayer
 	local predicted = DodgeRules.new()
 
+	-- Send times of dodges the server hasn't answered yet. The prediction is the server's charges minus these, so a
+	-- late answer to dodge 1 never hands back the charge dodge 2 spent (no local dash without a server charge).
+	local pending: { number } = {}
 	local function syncFromServer()
+		local now = workspace:GetServerTimeNow()
+		while pending[1] and now - pending[1] > PENDING_TIMEOUT do
+			table.remove(pending, 1)
+		end
 		local charges = player:GetAttribute("DodgeCharges")
 		local rechargeAt = player:GetAttribute("DodgeRechargeAt")
 		if typeof(charges) == "number" and typeof(rechargeAt) == "number" then
-			predicted.charges = charges
-			predicted.rechargeAt = rechargeAt
+			DodgeRules.sync(predicted, charges, rechargeAt, #pending)
 		end
 	end
 	player:GetAttributeChangedSignal("DodgeCharges"):Connect(syncFromServer)
 	player:GetAttributeChangedSignal("DodgeRechargeAt"):Connect(syncFromServer)
+	Remotes.Dodged.OnClientEvent:Connect(function(dodged: Types.DodgedPayload)
+		if dodged.combatantId == player.UserId then
+			table.remove(pending, 1)
+			syncFromServer()
+		end
+	end)
+	player.CharacterAdded:Connect(function()
+		table.clear(pending) -- a new life starts full on the server
+	end)
 	syncFromServer()
 
 	CombatInput.get().Dodge.Pressed:Connect(function()
@@ -84,9 +102,10 @@ function DodgeController.start()
 			or Vector3.new(0, 0, -1)
 		local payload: Types.DodgePayload = { direction = direction }
 		Remotes.Dodge:FireServer(payload)
+		table.insert(pending, workspace:GetServerTimeNow())
 		dash(root, direction)
-		-- A refused dodge changes no attribute, so take the server's numbers again once it has answered.
-		task.delay(RESYNC_SECONDS, syncFromServer)
+		-- A refused dodge gets no echo and changes no attribute: drop it from `pending` once it times out.
+		task.delay(PENDING_TIMEOUT + 0.05, syncFromServer)
 	end)
 end
 

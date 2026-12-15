@@ -98,19 +98,27 @@ function BlasterController.start()
 		return currentPace
 	end
 
-	-- Scope zoom (Noodle Sniper): the camera's field of view while Scope is held, back to normal otherwise.
+	-- Scope zoom (Noodle Sniper): the camera's field of view while Scope is held and alive, back to normal
+	-- otherwise. Mouse turning slows by the same ratio while zoomed, so aim feels the same on screen.
 	local normalFov: number? = nil
+	local normalSensitivity = 1
 	local function setScoped(on: boolean)
 		local camera = workspace.CurrentCamera
 		if not camera then
 			return
 		end
 		local fov = heldStats().scopeFieldOfView
-		if on and fov then
-			normalFov = normalFov or camera.FieldOfView
+		local character = player.Character
+		if on and fov and character and isAlive(character) then
+			if not normalFov then
+				normalFov = camera.FieldOfView
+				normalSensitivity = UserInputService.MouseDeltaSensitivity
+			end
 			camera.FieldOfView = fov
+			UserInputService.MouseDeltaSensitivity = normalSensitivity * fov / (normalFov or fov)
 		elseif normalFov then
 			camera.FieldOfView = normalFov
+			UserInputService.MouseDeltaSensitivity = normalSensitivity
 			normalFov = nil
 		end
 	end
@@ -120,16 +128,27 @@ function BlasterController.start()
 	input.Scope.Released:Connect(function()
 		setScoped(false)
 	end)
-	player.CharacterAdded:Connect(function()
+	local function watchCharacter(character: Model)
 		setScoped(false)
-	end)
+		local humanoid = character:WaitForChild("Humanoid", 10)
+		if humanoid and humanoid:IsA("Humanoid") then
+			humanoid.Died:Connect(function()
+				setScoped(false) -- knocked out: back to the normal view
+			end)
+		end
+	end
+	player.CharacterAdded:Connect(watchCharacter)
+	if player.Character then
+		task.spawn(watchCharacter, player.Character)
+	end
 
 	-- Weapon picks: ask the server, hold fire until its `Weapon` attribute answers (or PICK_TIMEOUT passes, if it
 	-- refused), then follow it. The new weapon's magazine is the server's at once, and the next shot waits out the
 	-- swap time like the server's.
+	-- While #13 has picks closed (workspace `WeaponPicksOpen` false) the keys do nothing and fire isn't held.
 	local pickPendingUntil = -math.huge
 	local function pick(weaponId: string)
-		if weaponId ~= heldId() then
+		if weaponId ~= heldId() and workspace:GetAttribute("WeaponPicksOpen") ~= false then
 			local payload: Types.PickWeaponPayload = { weaponId = weaponId }
 			Remotes.PickWeapon:FireServer(payload)
 			pickPendingUntil = workspace:GetServerTimeNow() + PICK_TIMEOUT

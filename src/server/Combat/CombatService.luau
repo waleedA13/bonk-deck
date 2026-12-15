@@ -77,6 +77,7 @@ type Combatant = {
 	dodge: DodgeRules.State, -- charges and i-frames, full again on a new character
 	shield: number, -- card shield HP left this life (Bubble Wrap Armor)
 	lastHitAt: number, -- server time of the last hit taken (or the character's start), for Mewing Streak
+	dodgedAt: number?, -- the last accepted dodge, until its movement is logged (CombatStats.recordDodge)
 }
 
 type PlayerState = {
@@ -403,6 +404,35 @@ function CombatService.request(player: Shooter, payload: unknown, now: number?):
 	return true, nil
 end
 
+-- Weapon picks are open until #13 closes them (GDD: "pick 1 per match"). Mirrored on workspace's `WeaponPicksOpen`
+-- attribute so clients don't ask while they're closed.
+local picksOpen = true
+
+-- #13 calls this: true when its pre-match or draft phase opens picks, false when the match's rounds start. Picks
+-- made while open stick; a closed PickWeapon is refused and the weapon stays.
+function CombatService.setPicksOpen(open: boolean)
+	picksOpen = open
+	workspace:SetAttribute("WeaponPicksOpen", open)
+end
+
+-- A player's cards changed (#16 calls this instead of WeaponStats.setBuild, at any time): the server uses the new
+-- build at once, the client's pacing attributes follow, and a magazine above the new size is trimmed. Max health and
+-- the round-start shield still wait for the next character.
+function CombatService.setBuild(id: number, build: CardBuild.Build)
+	WeaponStats.setBuild(id, build)
+	local state = states[id]
+	if not state then
+		return
+	end
+	for weaponId, mag in state.magazines do
+		local stats = WeaponStats.get(id, weaponId)
+		if stats then
+			mag.ammo = math.min(mag.ammo, magSizeOf(stats))
+		end
+	end
+	publishHeld(state, workspace:GetServerTimeNow())
+end
+
 -- Handles one PickWeapon request (#12). The pick holds the player's next shot for WeaponConfig.SwapSeconds and
 -- shows that weapon's own magazine: a swap never refills one, and a reload keeps running while the weapon is put
 -- away. Allowed alive or not (a pick between lives applies to the next character). Picking the held weapon is a
@@ -424,6 +454,9 @@ function CombatService.pickWeapon(player: Shooter, payload: unknown, now: number
 	local id = player.UserId
 	if WeaponStats.equipped(id) == weaponId then
 		return true, nil
+	end
+	if not picksOpen then
+		return reject("PicksClosed")
 	end
 	WeaponStats.choose(id, weaponId)
 	-- Plus the fire-rate grace allowShot gives, so the hold really is SwapSeconds.
@@ -459,6 +492,7 @@ function CombatService.dodge(player: Shooter, payload: unknown, now: number?): (
 		return reject((why or "TooSoon") :: ShotRules.Reject)
 	end
 	publishDodge(state, combatant.dodge)
+	combatant.dodgedAt = t
 	local dodged: Types.DodgedPayload = { combatantId = player.UserId, direction = parsed.direction, startedAt = t }
 	Remotes.Dodged:FireAllClients(dodged)
 	return true, nil
@@ -535,13 +569,25 @@ local function applyHit(live: LiveShot, targetId: number, position: Vector3, at:
 	return nil
 end
 
--- Gives back dodge charges whose time is up and tells their HUDs.
+-- Gives back dodge charges whose time is up and tells their HUDs. Once a dodge's i-frames are over, logs how far its
+-- character moved sideways meanwhile (evidence only: a client can claim a dodge without dashing).
 local function rechargeDodges(t: number)
 	for id, combatant in combatants do
+		local dodgedAt = combatant.dodgedAt
+		local endsAt = dodgedAt and dodgedAt + DodgeRules.Config.IFrameSeconds
+		local state = states[id]
+		if dodgedAt and endsAt and t >= endsAt then
+			combatant.dodgedAt = nil
+			local p0 = PositionHistory.at(combatant.history, dodgedAt)
+			local p1 = PositionHistory.at(combatant.history, endsAt)
+			if state then
+				local moved = if p0 and p1 then Vector3.new(p1.X - p0.X, 0, p1.Z - p0.Z).Magnitude else math.huge
+				CombatStats.recordDodge(state.stats, moved)
+			end
+		end
 		local dodge = combatant.dodge
 		if dodge.rechargeAt > 0 and t >= dodge.rechargeAt then
 			DodgeRules.refresh(dodge, t)
-			local state = states[id]
 			if state then
 				publishDodge(state, dodge)
 			end
@@ -656,6 +702,7 @@ function CombatService.track(id: number, model: Model, player: Shooter?, now: nu
 		dodge = DodgeRules.new(),
 		shield = CardBuild.roundStartShield(WeaponStats.buildOf(id)),
 		lastHitAt = t,
+		dodgedAt = nil,
 	}
 	local humanoid = combatant.humanoid
 	if humanoid then
@@ -705,7 +752,7 @@ local function logSummary(id: number, summary: CombatStats.Summary)
 	print(
 		string.format(
 			"[Combat] stats %d shots=%d hits=%d hitRate=%.2f maxSnap=%.0f deg/s meanSnap=%.0f deg/s rejects={%s} "
-				.. "late(mean=%.3f p95=%.3f s clamped=%d) meanRewind=%.3f s",
+				.. "late(mean=%.3f p95=%.3f s clamped=%d) meanRewind=%.3f s dodges=%d still=%d",
 			id,
 			summary.shots,
 			summary.hits,
@@ -716,7 +763,9 @@ local function logSummary(id: number, summary: CombatStats.Summary)
 			summary.timing.meanLateSeconds,
 			summary.timing.p95LateSeconds,
 			summary.timing.clamped,
-			summary.timing.meanRewindSeconds
+			summary.timing.meanRewindSeconds,
+			summary.dodges,
+			summary.stillDodges
 		)
 	)
 end
@@ -740,11 +789,19 @@ end
 
 local function watchCharacters(player: Player)
 	local function onCharacter(character: Model)
-		-- No health regeneration (GDD): drop the default regen script the engine puts in every character.
-		local regen = character:FindFirstChild("Health")
-		if regen and regen:IsA("Script") then
-			regen:Destroy()
+		-- No health regeneration (GDD): drop the default regen script the engine puts in every character, whether
+		-- it is there already or arrives later (kept here rather than an empty StarterCharacterScripts.Health, which
+		-- would add a Rojo mapping into a service the Team Create place also edits).
+		local function dropRegen(child: Instance)
+			if child.Name == "Health" and child:IsA("Script") then
+				child:Destroy()
+			end
 		end
+		local regen = character:FindFirstChild("Health")
+		if regen then
+			dropRegen(regen)
+		end
+		character.ChildAdded:Connect(dropRegen)
 		CombatService.track(player.UserId, character, player :: any)
 	end
 	player.CharacterAdded:Connect(onCharacter)
@@ -760,6 +817,7 @@ local function watchCharacters(player: Player)
 end
 
 function CombatService.start()
+	workspace:SetAttribute("WeaponPicksOpen", picksOpen)
 	Remotes.Fire.OnServerEvent:Connect(function(player: Player, payload: unknown)
 		if player.Parent == nil then
 			return -- arrived after the player left (forget already ran); keep no state for them

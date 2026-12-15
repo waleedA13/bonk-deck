@@ -7,7 +7,9 @@
 --
 -- I-frame window: a dodge the server accepts at time T makes its combatant ignore every hit whose projectile reaches
 -- it at a server simulation time in [T, T + IFrameSeconds], ends included. T is the server's receive time, not a
--- client claim, so a lagging client can't stretch its window back over shots already applied.
+-- client claim, so a lagging client can't stretch its window back over shots already applied. A new dodge keeps the
+-- previous window too, so a backdated shot that reached the dodger inside window 1 but is processed after dodge 2
+-- arrives is still dodged.
 -- Recharge: one charge comes back RechargeSeconds after the first charge spent, then the next one RechargeSeconds
 -- later, never past MaxCharges.
 -- PLACEHOLDER NUMBERS: the plan gives only the 2 charges. Every other number is a starting guess for #26.
@@ -19,13 +21,14 @@ DodgeRules.Config = table.freeze({
 	placeholder = true, -- all but MaxCharges wait for the balance pass (#26)
 	MaxCharges = 2, -- the plan
 	RechargeSeconds = 3, -- PLACEHOLDER: per charge
-	GapSeconds = 0.4, -- PLACEHOLDER: shortest time between two dodges, so two charges can't stack their i-frames
+	GapSeconds = 0.4, -- PLACEHOLDER: shortest time between two dodges (the client's spacing)
 	-- The server takes a dodge this much early: the client spaces presses by GapSeconds, but the network can bunch
-	-- two requests together. At most GapSeconds - IFrameSeconds, so two windows still never touch.
+	-- two requests together. At most GapSeconds - IFrameSeconds, so two windows never overlap, but they can butt
+	-- together: two dodges chain into up to 2 x IFrameSeconds (0.6 s) of cover, inside the 2-charge budget.
 	GapGraceSeconds = 0.1,
 	IFrameSeconds = 0.3, -- PLACEHOLDER: hits in this window after the server accepts the dodge do nothing
 	DashSeconds = 0.2, -- PLACEHOLDER: how long the client pushes its character
-	DashSpeed = 60, -- PLACEHOLDER: studs per second sideways during the dash (12 studs)
+	DashSpeed = 60, -- PLACEHOLDER: studs per second during the dash (12 studs of push; about 16 measured with momentum)
 	RequestsPerSecond = 6, -- server request limit for Dodge, well above 1 / GapSeconds
 })
 
@@ -35,6 +38,8 @@ export type State = {
 	nextAt: number, -- the earliest next dodge
 	invulnerableFrom: number,
 	invulnerableUntil: number,
+	previousFrom: number, -- the dodge before it, kept for backdated hits
+	previousUntil: number,
 }
 
 function DodgeRules.new(): State
@@ -44,6 +49,8 @@ function DodgeRules.new(): State
 		nextAt = -math.huge,
 		invulnerableFrom = math.huge,
 		invulnerableUntil = -math.huge,
+		previousFrom = math.huge,
+		previousUntil = -math.huge,
 	}
 end
 
@@ -75,14 +82,24 @@ function DodgeRules.tryUse(state: State, now: number, grace: number?): (boolean,
 		state.rechargeAt = now + c.RechargeSeconds
 	end
 	state.nextAt = now + c.GapSeconds
+	state.previousFrom = state.invulnerableFrom
+	state.previousUntil = state.invulnerableUntil
 	state.invulnerableFrom = now
 	state.invulnerableUntil = now + c.IFrameSeconds
 	return true, nil
 end
 
--- True when a hit at server time `t` falls inside the last dodge's i-frame window.
+-- True when a hit at server time `t` falls inside the last two dodges' i-frame windows.
 function DodgeRules.invulnerableAt(state: State, t: number): boolean
-	return t >= state.invulnerableFrom and t <= state.invulnerableUntil
+	return (t >= state.invulnerableFrom and t <= state.invulnerableUntil)
+		or (t >= state.previousFrom and t <= state.previousUntil)
+end
+
+-- Client prediction: takes the server's published charges and recharge time, minus `pending` dodges sent and not
+-- yet answered, so a late answer to dodge 1 can't hand back the charge dodge 2 already spent.
+function DodgeRules.sync(state: State, serverCharges: number, serverRechargeAt: number, pending: number)
+	state.charges = math.max(serverCharges - pending, 0)
+	state.rechargeAt = serverRechargeAt
 end
 
 return DodgeRules

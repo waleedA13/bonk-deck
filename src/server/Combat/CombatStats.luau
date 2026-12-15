@@ -30,6 +30,10 @@ export type Stats = {
 	clamped: number,
 	lateWindow: { number },
 	lateNext: number,
+	-- Dodges (#12 review N6): accepted ones, and those whose character barely moved during the i-frames. A client
+	-- can claim a dodge without dashing; this is evidence for review, never a punishment on its own.
+	dodges: number,
+	stillDodges: number,
 }
 
 -- Evidence for tuning `FiredAtSlackSeconds` and `InterpDelaySeconds` in a real session: a remote waits for the
@@ -51,6 +55,8 @@ export type Summary = {
 	meanSnapDegPerSecond: number,
 	rejects: { [string]: number },
 	timing: Timing,
+	dodges: number,
+	stillDodges: number,
 }
 
 function CombatStats.new(): Stats
@@ -69,6 +75,8 @@ function CombatStats.new(): Stats
 		clamped = 0,
 		lateWindow = {},
 		lateNext = 1,
+		dodges = 0,
+		stillDodges = 0,
 	}
 end
 
@@ -112,6 +120,18 @@ function CombatStats.recordShot(stats: Stats, direction: Vector3, time: number)
 	stats.lastTime = time
 end
 
+-- Under this many studs of movement during a dodge's i-frames counts as a dodge with no dash (an honest dash moves
+-- about 16).
+local STILL_DODGE_STUDS = 3
+
+-- One accepted dodge and how far (studs, sideways) its character moved during the i-frames.
+function CombatStats.recordDodge(stats: Stats, movedStuds: number)
+	stats.dodges += 1
+	if movedStuds < STILL_DODGE_STUDS then
+		stats.stillDodges += 1
+	end
+end
+
 function CombatStats.recordHit(stats: Stats)
 	stats.hits += 1
 end
@@ -136,6 +156,8 @@ function CombatStats.summary(stats: Stats): Summary
 			clamped = stats.clamped,
 			meanRewindSeconds = if stats.timingCount > 0 then stats.rewindSum / stats.timingCount else 0,
 		},
+		dodges = stats.dodges,
+		stillDodges = stats.stillDodges,
 	}
 end
 

@@ -9,6 +9,10 @@
 -- Touch (#18): add an InputBinding with its UIButton to Combat.Fire and Combat.Dodge (the plan's fire and dodge
 -- buttons). Scope and weapon picks have no touch button at launch: #18 decides (a scope toggle, a pick in the
 -- lobby or draft screen). Nothing else needs to change.
+-- Typing in chat or any focused TextBox fires none of these (checked in Studio, #12): the keys arrive as
+-- game-processed and the Input Action System skips them.
+-- Keys 1 and 2 are also the default Backpack hotbar keys: harmless with no Tools; if the weapon becomes a Tool,
+-- disable the Backpack CoreGui or use a view model (#12 review N8).
 
 local Players = game:GetService("Players")
 

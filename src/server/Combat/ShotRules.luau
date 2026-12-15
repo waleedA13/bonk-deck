@@ -28,6 +28,7 @@ export type Reject =
 	| "BadWeapon"
 	| "NoCharges"
 	| "TooSoon"
+	| "PicksClosed"
 
 -- A Fire payload after its shape and values were checked.
 export type Fire = { shotId: number, origin: Vector3, direction: Vector3, firedAt: number }
