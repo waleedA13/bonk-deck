@@ -81,7 +81,8 @@ function AirJumpRules.leaveGround(state: State, rootY: number)
 end
 
 -- The upward speed for an air jump from root height `currentY`: the normal speed for `jumpHeight`, but no more
--- than the speed that peaks at `takeoffY + maxRise` under `gravity`. Nil (refused) with under MinHeadroom left.
+-- than the speed that peaks at `takeoffY + maxRise` under `gravity`. Nil (refused) when the jump would rise less
+-- than MinHeadroom: too close to the cap, or no jump height (JumpHeight 0 during a spin).
 function AirJumpRules.velocityFor(
 	currentY: number,
 	takeoffY: number,
@@ -89,15 +90,16 @@ function AirJumpRules.velocityFor(
 	gravity: number,
 	maxRise: number
 ): number?
-	local headroom = takeoffY + maxRise - currentY
-	if headroom < AirJumpRules.Config.MinHeadroom then
+	local rise = math.min(math.max(jumpHeight, 0), takeoffY + maxRise - currentY)
+	if not (rise >= AirJumpRules.Config.MinHeadroom) then
 		return nil
 	end
-	return math.sqrt(2 * gravity * math.min(math.max(jumpHeight, 0), headroom))
+	return math.sqrt(2 * gravity * rise)
 end
 
 -- One air jump press: spends an air jump and returns its upward speed, or nil (nothing spent) when it can't jump:
--- on the ground, spinning, none left, or too close to the cap. No takeoff seen yet: the flight starts here.
+-- on the ground, spinning, none left, or too close to the cap. No takeoff seen yet: the flight starts here, and
+-- later air jumps in it keep that takeoff.
 function AirJumpRules.airJump(
 	state: State,
 	airborne: boolean,
@@ -109,9 +111,12 @@ function AirJumpRules.airJump(
 	if not airborne or spinning or state.left < 1 then
 		return nil
 	end
+	if state.takeoffY == nil then
+		state.takeoffY = currentY
+	end
 	local v = AirJumpRules.velocityFor(
 		currentY,
-		state.takeoffY or currentY,
+		state.takeoffY :: number,
 		jumpHeight,
 		gravity,
 		AirJumpRules.Config.MaxJumpRise
