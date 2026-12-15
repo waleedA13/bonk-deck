@@ -33,7 +33,7 @@ Anything the format can't say (a new stat, a new kind of drop, a new curse mark,
 | `type` | `"Upgrade"` (passive, all match) or `"Curse"` (hits the Leader, one round at most). |
 | `target` | `"Self"` on an Upgrade, `"Leader"` on a Curse. |
 | `flavour` | Optional. One hand-written line of up to 80 characters, no line breaks: `"Fresh out of the fryer."`. Leave it out if the effect line says enough. |
-| `image` | Optional. The card's picture, an Image uploaded to the group, written as `"rbxassetid://<id>"` (the Image id, not the Decal id): `"rbxassetid://86616885794762"`. Leave it out until the picture is uploaded. |
+| `image` | Optional. The card's picture, an Image uploaded to the group, written as `"rbxassetid://<id>"` (the Image id, not the Decal id): `"rbxassetid://123456789"`. The validator checks the shape only: a Decal id, or the id of #17's whole sheet (`CardArt.SHEET`), passes but draws blank or wrong, so check the picture in Studio. Leave it out until the picture is uploaded. |
 | `effects` | A list of one or more effects. |
 
 ## Effect kinds

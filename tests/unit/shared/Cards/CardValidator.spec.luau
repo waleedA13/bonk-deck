@@ -68,7 +68,7 @@ describe("CardValidator.validate accepts", function()
 
 	it("a card with an image (#10)", function()
 		local card = upgrade()
-		card.image = "rbxassetid://86616885794762"
+		card.image = "rbxassetid://123456789"
 		expect(CardValidator.validate(card)).toEqual({})
 	end)
 
@@ -144,8 +144,15 @@ describe("CardValidator.validate rejects", function()
 			86616885794762,
 			"rbxassetid://",
 			"rbxassetid://0",
+			"rbxassetid://0123",
 			"rbxassetid://12ab",
 			"rbxassetid://123 ",
+			" rbxassetid://123",
+			"rbxassetid://123\n",
+			"RBXASSETID://123",
+			"rbxassetid://" .. string.rep("1", 20), -- asset ids are int64: 19 digits at most
+			"rbxasset://textures/x.png",
+			"rbxthumb://type=Asset&id=123&w=150&h=150",
 			"https://www.roblox.com/asset/?id=86616885794762",
 		}
 		for _, image in bad do

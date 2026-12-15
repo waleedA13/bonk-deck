@@ -110,9 +110,10 @@ local CROSS_CHECKS: { [string]: (effect: any) -> { { string } } } = {
 
 local CARD_FIELDS = { "id", "name", "rarity", "type", "target", "flavour", "image", "effects" }
 
--- "rbxassetid://" and an asset id: digits only, not starting with 0.
+-- "rbxassetid://" and an asset id: digits only, not starting with 0, at most 19 (asset ids are int64).
 local function isAssetId(value: any): boolean
-	return type(value) == "string" and string.match(value, "^rbxassetid://[1-9]%d*$") ~= nil
+	local digits = if type(value) == "string" then string.match(value, "^rbxassetid://([1-9]%d*)$") else nil
+	return digits ~= nil and #digits <= 19
 end
 
 local function isNonEmptyString(value: any, maxLength: number): boolean
