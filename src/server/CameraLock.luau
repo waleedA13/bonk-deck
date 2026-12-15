@@ -40,13 +40,23 @@ function CameraLock.start()
 	local settings = CameraPolicy.settings(allowed)
 	CameraLock.apply(StarterPlayer, settings)
 
+	local respawns: { [Player]: RBXScriptConnection } = {}
 	local function watch(player: Player)
 		CameraLock.apply(player, settings)
-		player.CharacterAdded:Connect(function()
-			CameraLock.apply(player, settings)
-		end)
+		if respawns[player] == nil then
+			respawns[player] = player.CharacterAdded:Connect(function()
+				CameraLock.apply(player, settings)
+			end)
+		end
 	end
 	Players.PlayerAdded:Connect(watch)
+	Players.PlayerRemoving:Connect(function(player)
+		local connection = respawns[player]
+		if connection then
+			connection:Disconnect()
+			respawns[player] = nil
+		end
+	end)
 	for _, player in Players:GetPlayers() do
 		watch(player)
 	end
