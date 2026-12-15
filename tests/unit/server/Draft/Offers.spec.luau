@@ -188,6 +188,40 @@ describe("Offers.generate", function()
 		expect(math.abs(share(params, 1, isA, 60000) - 0.6) < 0.01).toBe(true)
 		expect(math.abs(share(params, 2, isA, 60000) - 0.3) < 0.01).toBe(true)
 	end)
+
+	it("recounts a tier after each draw, so its remaining cards share its whole weight", function()
+		-- M1, M2 (Mid) and B1 (Based) at 1, 1. A Mid first leaves M vs B at 1 : 1; a Based first leaves only Mid.
+		-- Second is Mid 1/2 x 1/2 + 1/2 = 0.75 (0.667 if the drawn card stayed in its tier's count).
+		local params = {
+			pool = { card("M1", "Mid"), card("M2", "Mid"), card("B1", "Based") },
+			owned = {},
+			count = 2,
+			allowCurses = true,
+			weights = { Mid = 1, Based = 1 },
+			maxCurses = 1,
+		}
+		local function isMid(id: string): boolean
+			return string.sub(id, 1, 1) == "M"
+		end
+		expect(math.abs(share(params, 2, isMid, 60000) - 0.75) < 0.01).toBe(true)
+	end)
+
+	it("recounts a tier when the leftover Curses leave the pool", function()
+		-- M1 (Mid) against B1 and two Curses (Based) at 1, 1, cap 1. After a Curse, B1 is Based's only card, so M1 is
+		-- second 1/6 x 1/2 + 1/3 x 1/2 = 0.25 (more if the removed Curse still counted in Based).
+		local params = {
+			pool = { card("M1", "Mid"), card("B1", "Based"), SLOW, TRAIL },
+			owned = {},
+			count = 2,
+			allowCurses = true,
+			weights = { Mid = 1, Based = 1 },
+			maxCurses = 1,
+		}
+		local function isM1(id: string): boolean
+			return id == "M1"
+		end
+		expect(math.abs(share(params, 2, isM1, 60000) - 0.25) < 0.01).toBe(true)
+	end)
 end)
 
 return nil
