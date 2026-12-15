@@ -1209,4 +1209,69 @@ describe("CombatService: damage, shields, heals and knockouts (#12)", function()
 	end)
 end)
 
+describe("CombatService.onKnockout (#16 counts kills for the last-place tie-break)", function()
+	local function listen(): ({ { number } }, () -> ())
+		local calls: { { number } } = {}
+		local disconnect = CombatService.onKnockout(function(victim: number, attacker: number)
+			table.insert(calls, { victim, attacker })
+		end)
+		return calls, disconnect
+	end
+
+	it("tells listeners the victim and attacker of each weapon knockout, once per life", function()
+		local calls, disconnect = listen()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local victim, target = combatant("Target", Vector3.new(0, 0, -30), t)
+		humanoidOf(target).Health = BLASTER.Damage
+
+		CombatService.request(shooter, fire(1, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), t), t)
+		CombatService.step(t + 1)
+		humanoidOf(target).Health = BLASTER.Damage -- a heal before the respawn doesn't make a second knockout
+		local later = t + 1 + INTERVAL
+		CombatService.sample(later)
+		CombatService.request(shooter, fire(2, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), later), later)
+		CombatService.step(later + 2)
+		disconnect()
+
+		expect(calls).toEqual({ { victim.UserId, shooter.UserId } })
+	end)
+
+	it("reports no knockout without an attacker (storm, kill floor), and nothing once disconnected", function()
+		local calls, disconnect = listen()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local _, target = combatant("Target", Vector3.new(0, 0, -30), t)
+		local _, stormed = combatant("Stormed", Vector3.new(30, 0, 0), t)
+		humanoidOf(stormed).Health = 0
+		task.wait() -- Died may be deferred
+		expect(#calls).toBe(0)
+
+		disconnect()
+		disconnect() -- a second call does nothing
+		humanoidOf(target).Health = BLASTER.Damage
+		CombatService.request(shooter, fire(1, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), t), t)
+		expect(CombatService.step(t + 1)[1].knockout).toBe(true)
+		expect(#calls).toBe(0)
+	end)
+
+	it("keeps combat and the other listeners going when one listener errors", function()
+		local disconnectBad = CombatService.onKnockout(function()
+			error("listener bug (expected in this spec)")
+		end)
+		local calls, disconnect = listen()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local _, target = combatant("Target", Vector3.new(0, 0, -30), t)
+		humanoidOf(target).Health = BLASTER.Damage
+		CombatService.request(shooter, fire(1, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), t), t)
+		local results = CombatService.step(t + 1)
+		disconnectBad()
+		disconnect()
+
+		expect(results[1].knockout).toBe(true)
+		expect(#calls).toBe(1)
+	end)
+end)
+
 return nil
