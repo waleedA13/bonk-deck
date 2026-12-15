@@ -1,0 +1,139 @@
+--!strict
+-- Mewing Streak's glow (#15): a purple glow under the feet that grows with the stack, and the exact number on screen.
+local StarterPlayer = game:GetService("StarterPlayer")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local StreakGlowFx = require(StarterPlayer.StarterPlayerScripts.Client.vfx.StreakGlowFx)
+
+local describe = JestGlobals.describe
+local it = JestGlobals.it
+local expect = JestGlobals.expect
+local afterEach = JestGlobals.afterEach
+
+local made: { Instance } = {}
+
+local function fakeCharacter(): Model
+	local character = Instance.new("Model")
+	local root = Instance.new("Part")
+	root.Name = "HumanoidRootPart"
+	root.Size = Vector3.new(2, 2, 1)
+	root.Anchored = true
+	root.Parent = character
+	character.PrimaryPart = root
+	Instance.new("Humanoid").Parent = character
+	character.Parent = workspace
+	table.insert(made, character)
+	return character
+end
+
+local function chipParent(): Folder
+	local folder = Instance.new("Folder")
+	table.insert(made, folder)
+	return folder
+end
+
+afterEach(function()
+	for _, thing in made do
+		if thing:IsA("Model") then
+			StreakGlowFx.clear(thing)
+		end
+		thing:Destroy()
+	end
+	table.clear(made)
+end)
+
+describe("StreakGlowFx numbers", function()
+	it("counts 6 steps to the max, also with 3 copies", function()
+		expect(StreakGlowFx.stepsFor(0, 0.3)).toBe(0)
+		expect(StreakGlowFx.stepsFor(0.05, 0.3)).toBe(1)
+		expect(StreakGlowFx.stepsFor(0.15, 0.3)).toBe(3)
+		expect(StreakGlowFx.stepsFor(0.3, 0.3)).toBe(6)
+		expect(StreakGlowFx.stepsFor(0.125, 0.75)).toBe(1)
+		expect(StreakGlowFx.stepsFor(0.75, 0.75)).toBe(6)
+		expect(StreakGlowFx.stepsFor(0.4, 0.3)).toBe(6)
+		expect(StreakGlowFx.stepsFor(0.1, 0)).toBe(0)
+	end)
+
+	it("writes the exact bonus, with no float noise", function()
+		expect(StreakGlowFx.labelFor(0)).toBe("+0%")
+		expect(StreakGlowFx.labelFor(0.05)).toBe("+5%")
+		expect(StreakGlowFx.labelFor(0.05 * 3)).toBe("+15%")
+		expect(StreakGlowFx.labelFor(0.125)).toBe("+12.5%")
+		expect(StreakGlowFx.labelFor(0.3)).toBe("+30%")
+		expect(StreakGlowFx.labelFor(0.75)).toBe("+75%")
+	end)
+
+	it("adds a glow ring every 2 steps", function()
+		expect(StreakGlowFx.ringsFor(0)).toBe(0)
+		expect(StreakGlowFx.ringsFor(1)).toBe(1)
+		expect(StreakGlowFx.ringsFor(2)).toBe(1)
+		expect(StreakGlowFx.ringsFor(3)).toBe(2)
+		expect(StreakGlowFx.ringsFor(6)).toBe(3)
+	end)
+
+	it("makes a gain stronger in tiers, with the max on its own", function()
+		expect(StreakGlowFx.tierFor(0)).toBe(0)
+		expect(StreakGlowFx.tierFor(2)).toBe(1)
+		expect(StreakGlowFx.tierFor(4)).toBe(2)
+		expect(StreakGlowFx.tierFor(5)).toBe(3)
+		expect(StreakGlowFx.tierFor(6)).toBe(4)
+	end)
+end)
+
+describe("StreakGlowFx on a character", function()
+	it("grows the glow with the stack and lights the max only at max", function()
+		local character = fakeCharacter()
+		StreakGlowFx.set(character, 0.05, 0.3)
+		expect(StreakGlowFx.state(character)).toEqual({ steps = 1, rings = 1, atMax = false, label = "+5%" })
+		StreakGlowFx.set(character, 0.3, 0.3)
+		expect(StreakGlowFx.state(character)).toEqual({ steps = 6, rings = 3, atMax = true, label = "+30%" })
+	end)
+
+	it("drops back to nothing on a hit", function()
+		local character = fakeCharacter()
+		StreakGlowFx.set(character, 0.3, 0.3)
+		StreakGlowFx.set(character, 0, 0.3)
+		expect(StreakGlowFx.state(character)).toEqual({ steps = 0, rings = 0, atMax = false, label = "+0%" })
+	end)
+
+	it("shows the chip only where it is asked for, with the number and filled pips", function()
+		local character = fakeCharacter()
+		local parent = chipParent()
+		StreakGlowFx.set(character, 0.15, 0.3, parent)
+		local chip = parent:FindFirstChild("StreakChip", true)
+		expect(chip).never.toBeNil()
+		task.wait(0.7) -- the number counts up and the pips light one by one
+		expect(StreakGlowFx.chipText(parent)).toBe("+15%")
+		expect(StreakGlowFx.chipPips(parent)).toBe(3)
+		StreakGlowFx.set(character, 0, 0.3, parent)
+		task.wait(0.5)
+		expect(StreakGlowFx.chipText(parent)).toBe("+0%")
+		expect(StreakGlowFx.chipPips(parent)).toBe(0)
+	end)
+
+	it("leaves nothing behind after a gain and a loss have played out", function()
+		local character = fakeCharacter()
+		StreakGlowFx.set(character, 0.3, 0.3)
+		StreakGlowFx.set(character, 0, 0.3)
+		task.wait(1.4)
+		local root = character.PrimaryPart :: BasePart
+		expect(root:FindFirstChild("StreakWisp")).toBe(nil)
+		expect(root:FindFirstChild("Wave", true)).toBe(nil)
+		local state = StreakGlowFx.state(character)
+		assert(state, "no state")
+		expect(state.steps).toBe(0)
+	end)
+
+	it("clear removes the glow and the chip", function()
+		local character = fakeCharacter()
+		local parent = chipParent()
+		StreakGlowFx.set(character, 0.3, 0.3, parent)
+		StreakGlowFx.clear(character)
+		expect(StreakGlowFx.state(character)).toBeNil()
+		expect(parent:FindFirstChild("StreakChip", true)).toBeNil()
+		expect(character.HumanoidRootPart:FindFirstChild("StreakGlowFx")).toBeNil()
+	end)
+end)
+
+return nil
