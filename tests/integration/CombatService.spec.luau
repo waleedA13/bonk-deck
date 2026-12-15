@@ -130,7 +130,8 @@ end
 
 -- Moves a tracked rig (its root is anchored) and records the move in the server's history, as a frame would.
 local function moveTo(model: Model, offset: Vector3, now: number)
-	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart
+	local root = model:FindFirstChild("HumanoidRootPart")
+	assert(root and root:IsA("BasePart"), `{model.Name} has no HumanoidRootPart`)
 	root.Position = BASE + offset
 	CombatService.sample(now)
 end
@@ -296,14 +297,104 @@ describe("CombatService.request", function()
 		expect(reason).toBe("OriginBlocked")
 	end)
 
-	it("lets a player shoot again after the server itself moved them past a wall (spawns, round starts)", function()
+	-- A cylinder part of `size` (axis along X) centred at BASE + offset.
+	local function cylinderAt(offset: Vector3, size: Vector3)
+		local cylinder = Instance.new("Part")
+		cylinder.Name = "TestCylinder"
+		cylinder.Shape = Enum.PartType.Cylinder
+		cylinder.Anchored = true
+		cylinder.Size = size
+		cylinder.Position = BASE + offset
+		cylinder.Parent = workspace
+		table.insert(models, cylinder)
+	end
+
+	it("lets a player shoot in the open after the server moved them through a wall, with no call needed", function()
 		local t = freshTime()
 		local shooter, model = combatant("Shooter", Vector3.zero, t)
 		wall(Vector3.new(0, 0, -6))
 		moveTo(model, Vector3.new(0, 0, -12), t + 0.05)
-		CombatService.teleported(shooter.UserId)
+		for i = 1, 5 do
+			CombatService.sample(t + 0.05 + i / 30)
+		end
+		local now = t + 0.3
 		local accepted, reason =
-			CombatService.request(shooter, fire(1, Vector3.new(0, 1.5, -14), Vector3.new(0, 0, -1), t + 0.05), t + 0.05)
+			CombatService.request(shooter, fire(1, Vector3.new(0, 1.5, -14), Vector3.new(0, 0, -1), now), now)
+		expect(reason).toBe(nil)
+		expect(accepted).toBe(true)
+	end)
+
+	it("lets a player shoot after a lag spike showed them jumping past a pillar into the open", function()
+		local t = freshTime()
+		-- A 4-stud pillar on the straight line between where the server last saw them and where they turn up.
+		block(Vector3.new(3, 0, -6), Vector3.new(4, 20, 4))
+		local shooter, model = combatant("Shooter", Vector3.zero, t)
+		moveTo(model, Vector3.new(6, 0, -12), t + 0.4)
+		for i = 1, 60 do
+			CombatService.sample(t + 0.4 + i / 30)
+		end
+		local now = t + 2.5
+		local accepted, reason =
+			CombatService.request(shooter, fire(1, Vector3.new(6, 1.5, -14), Vector3.new(0, 0, -1), now), now)
+		expect(reason).toBe(nil)
+		expect(accepted).toBe(true)
+	end)
+
+	it(
+		"rejects a shooter whose first sample is already inside a wall (a spawn or a teleport raced into one)",
+		function()
+			local t = freshTime()
+			block(Vector3.new(0, 1.5, 0), Vector3.new(6, 6, 6))
+			local shooter = combatant("Shooter", Vector3.zero, t)
+			local _, reason =
+				CombatService.request(shooter, fire(1, Vector3.new(0, 1.5, -2), Vector3.new(0, 0, -1), t), t)
+			expect(reason).toBe("OriginBlocked")
+		end
+	)
+
+	it("rejects a shooter whose chest is where two walls overlap", function()
+		local t = freshTime()
+		local shooter, model = combatant("Shooter", Vector3.zero, t)
+		block(Vector3.new(-1, 1.5, -8), Vector3.new(6, 6, 6))
+		block(Vector3.new(1, 1.5, -8), Vector3.new(6, 6, 6))
+		moveTo(model, Vector3.new(0, 0, -8), t + 0.05)
+		local _, reason =
+			CombatService.request(shooter, fire(1, Vector3.new(0, 1.5, -10), Vector3.new(0, 0, -1), t + 0.05), t + 0.05)
+		expect(reason).toBe("OriginBlocked")
+	end)
+
+	it("rejects a shooter who crept into a wall in steps too small to notice", function()
+		local t = freshTime()
+		-- A 10-stud wall whose face is 0.55 studs in front of the root.
+		block(Vector3.new(0, 0, -5.55), Vector3.new(20, 20, 10))
+		local shooter, model = combatant("Shooter", Vector3.zero, t)
+		local now = t
+		for i = 1, 200 do
+			now = t + i / 30
+			moveTo(model, Vector3.new(0, 0, -0.009 * i), now)
+		end
+		local _, reason =
+			CombatService.request(shooter, fire(1, Vector3.new(0, 1.5, -3.8), Vector3.new(0, 0, -1), now), now)
+		expect(reason).toBe("OriginBlocked")
+	end)
+
+	it("rejects a shooter a solid moved onto while they stood still (a closing door)", function()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		block(Vector3.new(0, 1.5, 0), Vector3.new(4, 6, 4))
+		CombatService.sample(t + 0.05)
+		local _, reason =
+			CombatService.request(shooter, fire(1, Vector3.new(0, 1.5, -2), Vector3.new(0, 0, -1), t + 0.05), t + 0.05)
+		expect(reason).toBe("OriginBlocked")
+	end)
+
+	it("accepts a chest inside a cylinder's bounding box but outside its round shape", function()
+		local t = freshTime()
+		-- The chest sits 2.6 studs from the axis on two sides: inside the 6-stud box, outside the 3-stud radius.
+		cylinderAt(Vector3.new(0, 4.1, 2.6), Vector3.new(6, 6, 6))
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local accepted, reason =
+			CombatService.request(shooter, fire(1, Vector3.new(0, 1.5, -2), Vector3.new(0, 0, -1), t), t)
 		expect(reason).toBe(nil)
 		expect(accepted).toBe(true)
 	end)
