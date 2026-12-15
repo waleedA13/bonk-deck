@@ -37,6 +37,7 @@ local RunService = game:GetService("RunService")
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
 local CardBuild = require(script.Parent.Parent.Cards.CardBuild)
+local LeaderCurses = require(script.Parent.Parent.Cards.LeaderCurses)
 local DataRuntime = require(script.Parent.Parent.Data.DataRuntime)
 local CombatConfig = require(script.Parent.CombatConfig)
 local CombatStats = require(script.Parent.CombatStats)
@@ -266,7 +267,7 @@ local function publishHeld(state: PlayerState, t: number)
 	local id = state.player.UserId
 	local weaponId = WeaponStats.equipped(id)
 	state.player:SetAttribute("Weapon", weaponId)
-	local stats = WeaponStats.get(id, weaponId)
+	local stats = WeaponStats.get(id, weaponId, t)
 	if stats then
 		-- With cards, for the client's pacing and its own shot's speed (the server still checks every shot).
 		state.player:SetAttribute("FireRate", stats.FireRate)
@@ -327,7 +328,7 @@ function CombatService.request(player: Shooter, payload: unknown, now: number?):
 	end
 
 	local weaponId = WeaponStats.equipped(id)
-	local stats = WeaponStats.get(id, weaponId)
+	local stats = WeaponStats.get(id, weaponId, t)
 	assert(stats, `CombatService: no stats for equipped weapon {weaponId}`)
 
 	local ping = pingOf(player)
@@ -358,7 +359,13 @@ function CombatService.request(player: Shooter, payload: unknown, now: number?):
 	if not ShotRules.allowShot(state.gate, t, fireIntervalOf(stats)) then
 		return reject("TooFast")
 	end
-	if not Magazine.tryUse(mag, t, magSize, stats.ReloadTime) then
+	local used = Magazine.tryUse(mag, t, magSize, stats.ReloadTime)
+	-- A reload that starts here took the (cursed) ReloadTime read above, so it spends a Butter Fingers use now, once
+	-- per reload (HANDOFF §7). The client's pacing follows the uses left.
+	if mag.reloadEndsAt and LeaderCurses.spend(id, "ReloadTime", t) then
+		publishHeld(state, t)
+	end
+	if not used then
 		publishAmmo(state, mag, magSize)
 		return reject("Reloading")
 	end
@@ -404,6 +411,15 @@ function CombatService.request(player: Shooter, payload: unknown, now: number?):
 	}
 	Remotes.ShotFired:FireAllClients(broadcast)
 	return true, nil
+end
+
+-- Republishes a player's held weapon (pacing attributes and ammo) after something outside combat changed its stats:
+-- #16 calls it for the old and new Leader when the curses change. Does nothing for an id with no player state.
+function CombatService.refreshHeld(id: number, now: number?)
+	local state = states[id]
+	if state then
+		publishHeld(state, now or workspace:GetServerTimeNow())
+	end
 end
 
 -- Weapon picks are open until #13 closes them (GDD: "pick 1 per match"). Mirrored on workspace's `WeaponPicksOpen`
@@ -646,7 +662,7 @@ local function finishReloads(t: number)
 		for weaponId, mag in state.magazines do
 			local endsAt = mag.reloadEndsAt
 			if endsAt and t >= endsAt then
-				local stats = WeaponStats.get(id, weaponId)
+				local stats = WeaponStats.get(id, weaponId, t)
 				if stats then
 					local magSize = magSizeOf(stats)
 					Magazine.refresh(mag, t, magSize)
