@@ -29,19 +29,24 @@ describe("StormRules.radiusAt", function()
 		expect(StormRules.radiusAt(ROUND + 30)).toBe(S.EndRadius)
 	end)
 
-	it("covers the whole Cafeteria from every storm point at the start, and leaves a small circle at the end", function()
-		-- The hall is 144 x 112 round the origin; #6's storm points are (0, 8), (-24, 34) and (16, -26). Whichever
-		-- one a round picks, no corner (so no spawn pad) may start outside the circle.
-		local far = 0
-		for _, c in { Vector2.new(0, 8), Vector2.new(-24, 34), Vector2.new(16, -26) } do
-			for _, corner in { Vector2.new(72, 56), Vector2.new(-72, 56), Vector2.new(72, -56), Vector2.new(-72, -56) } do
-				far = math.max(far, (corner - c).Magnitude)
+	it(
+		"covers the whole Cafeteria from every storm point at the start, and leaves a small circle at the end",
+		function()
+			-- The hall is 144 x 112 round the origin; #6's storm points are (0, 8), (-24, 34) and (16, -26). Whichever
+			-- one a round picks, no corner (so no spawn pad) may start outside the circle.
+			local far = 0
+			for _, c in { Vector2.new(0, 8), Vector2.new(-24, 34), Vector2.new(16, -26) } do
+				for _, corner in
+					{ Vector2.new(72, 56), Vector2.new(-72, 56), Vector2.new(72, -56), Vector2.new(-72, -56) }
+				do
+					far = math.max(far, (corner - c).Magnitude)
+				end
 			end
+			expect(far > 131 and far < 132).toBe(true)
+			expect(S.StartRadius >= far).toBe(true)
+			expect(S.EndRadius > 0 and S.EndRadius <= 12).toBe(true)
 		end
-		expect(far > 131 and far < 132).toBe(true)
-		expect(S.StartRadius >= far).toBe(true)
-		expect(S.EndRadius > 0 and S.EndRadius <= 12).toBe(true)
-	end)
+	)
 
 	it("treats a broken time as the start", function()
 		expect(StormRules.radiusAt(0 / 0)).toBe(S.StartRadius)

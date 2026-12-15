@@ -1,0 +1,101 @@
+--!strict
+-- RoundService (#13) driven by time with stand-in participants: no real players, every respawn builds a rig, and
+-- `step(t)` is called with made-up times, so nothing waits. Covers the phase order, what listeners see, and that
+-- listeners run before anyone spawns (#16 applies cards picked at the draft close before combat reads max health
+-- and the shield from a new character, even for a bot whose respawn doesn't yield).
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
+
+local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local Config = require(ReplicatedStorage.Shared.Config)
+local RoundService = require(ServerScriptService.Server.Rounds.RoundService)
+
+local describe = JestGlobals.describe
+local it = JestGlobals.it
+local expect = JestGlobals.expect
+local afterAll = JestGlobals.afterAll
+
+local models: { Model } = {}
+local events: { string } = {}
+
+local function rig(id: number, at: CFrame): Model
+	local model = Instance.new("Model")
+	model.Name = `RoundStandIn{id}`
+	local root = Instance.new("Part")
+	root.Name = "HumanoidRootPart"
+	root.Anchored = true
+	root.Size = Vector3.new(2, 2, 1)
+	root.Parent = model
+	Instance.new("Humanoid").Parent = model
+	model.PrimaryPart = root
+	model:PivotTo(at)
+	model.Parent = workspace
+	table.insert(models, model)
+	return model
+end
+
+-- A participant whose respawn never yields (a bot's might not).
+local function join(id: number)
+	RoundService.addParticipant(id, function(at: CFrame): Model?
+		table.insert(events, `spawn {id}`)
+		return rig(id, at)
+	end)
+end
+
+afterAll(function()
+	for _, m in models do
+		m:Destroy()
+	end
+end)
+
+describe("RoundService", function()
+	local snaps: { [string]: RoundService.Snapshot } = {}
+	local stop = RoundService.onPhase(function(phase, snap)
+		table.insert(events, `phase {phase}`)
+		snaps[phase] = snap
+	end)
+
+	it("waits in the Intermission until 2 players are in, then counts down to round 1", function()
+		local t = 1000
+		join(-901)
+		RoundService.step(t)
+		expect(RoundService.snapshot().phase).toBe("Intermission")
+		join(-902)
+		RoundService.step(t + 1)
+		local snap = RoundService.snapshot()
+		expect(snap.phase).toBe("Intermission")
+		expect(snap.endsAt).toBe(t + 1 + Config.Round.IntermissionSeconds)
+
+		table.clear(events)
+		RoundService.step(snap.endsAt)
+		expect(RoundService.snapshot().phase).toBe("Round")
+	end)
+
+	it("runs the phase listeners before anyone spawns for the round", function()
+		expect(events[1]).toBe("phase Round")
+		expect(table.find(events, "spawn -901") ~= nil).toBe(true)
+		expect(table.find(events, "spawn -901") > 1).toBe(true)
+		expect(table.find(events, "spawn -902") > 1).toBe(true)
+	end)
+
+	it("gives a time-up round with 2 standing no winner, and tells the draft so", function()
+		local snap = RoundService.snapshot()
+		RoundService.step(snap.endsAt)
+		local draft = RoundService.snapshot()
+		expect(draft.phase).toBe("Draft")
+		expect(draft.round).toBe(1)
+		expect(draft.winner).toBeNil()
+		expect(snaps.Draft.winner).toBeNil()
+		expect(draft.endsAt).toBe(snap.endsAt + Config.Draft.Seconds)
+	end)
+
+	it("ends the match with no winner when a player leaves and only one is left", function()
+		RoundService.removeParticipant(-902)
+		RoundService.step(RoundService.snapshot().endsAt)
+		local over = RoundService.snapshot()
+		expect(over.phase).toBe("MatchEnd")
+		expect(over.winner).toBeNil()
+		RoundService.removeParticipant(-901)
+		stop()
+	end)
+end)
