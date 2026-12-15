@@ -21,6 +21,10 @@ DataRuntime.start()
 -- Combat (#4): Fire handler, server projectile simulation and hits.
 require(script.Combat.CombatService).start()
 
+-- The draft between rounds (#16): listens to the round loop, so it starts first and sees the first Intermission.
+-- It also loads the card catalog, so a broken card file fails at server start.
+require(script.Draft.DraftService).start()
+
 -- Rounds and matches (#13): the phase loop, the storm, the kill floor, spawns and respawns, the Leader.
 local RoundService = require(script.Rounds.RoundService)
 RoundService.start()
