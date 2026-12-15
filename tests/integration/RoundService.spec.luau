@@ -4,6 +4,7 @@
 -- listeners run before anyone spawns (#16 applies cards picked at the draft close before combat reads max health
 -- and the shield from a new character, even for a bot whose respawn doesn't yield).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local CollectionService = game:GetService("CollectionService")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
@@ -96,6 +97,37 @@ describe("RoundService", function()
 		expect(over.phase).toBe("MatchEnd")
 		expect(over.winner).toBeNil()
 		RoundService.removeParticipant(-901)
+	end)
+
+	it("knocks out anyone who reaches the kill floor, and the last one standing wins the round", function()
+		local floor = Instance.new("Part")
+		floor.Name = "RoundSpecKillFloor"
+		floor.Anchored = true
+		floor.CanCollide = false
+		floor.Size = Vector3.new(50, 2, 50)
+		floor.Position = Vector3.new(5000, -40, 0)
+		CollectionService:AddTag(floor, "KillFloor")
+		floor.Parent = workspace
+		table.insert(models, floor :: any)
+
+		RoundService.step(RoundService.snapshot().endsAt) -- MatchEnd -> Intermission
+		join(-903)
+		join(-904)
+		RoundService.step(RoundService.snapshot().endsAt) -- waiting ends: the countdown starts
+		RoundService.step(RoundService.snapshot().endsAt) -- round 1
+		expect(RoundService.snapshot().phase).toBe("Round")
+
+		local fallen = models[#models] :: Model -- the last rig spawned
+		local fallenId = if fallen.Name == "RoundStandIn-903" then -903 else -904
+		fallen:PivotTo(CFrame.new(5000, -45, 0))
+		local t = RoundService.snapshot().endsAt - 30
+		RoundService.step(t) -- the kill floor takes its health
+		RoundService.step(t + 0.1) -- counted out (and the round over)
+		local draft = RoundService.snapshot()
+		expect(draft.phase).toBe("Draft")
+		expect(draft.winner).toBe(if fallenId == -903 then -904 else -903)
+		RoundService.removeParticipant(-903)
+		RoundService.removeParticipant(-904)
 		stop()
 	end)
 end)
