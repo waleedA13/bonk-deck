@@ -4,9 +4,13 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local DataRuntime = require(script.Data.DataRuntime)
 
 print(`[Server] {Config.GameName} starting`)
 
 -- Creates ReplicatedStorage.Remotes now. Clients wait for it, so without this the client would hang until some
 -- server code first happened to require it.
 require(ReplicatedStorage.Shared.Remotes)
+
+-- Player data (ProfileStore sessions, match rewards) and analytics (#21).
+DataRuntime.start()
