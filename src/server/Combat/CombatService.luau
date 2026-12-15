@@ -417,8 +417,9 @@ end
 
 -- A player's cards changed (#16 calls this instead of WeaponStats.setBuild, at any time): the server uses the new
 -- build at once, the client's pacing attributes follow, and a magazine above the new size is trimmed. Max health and
--- the round-start shield still wait for the next character.
-function CombatService.setBuild(id: number, build: CardBuild.Build)
+-- the round-start shield still wait for the next character. A running reload keeps its end time and refills to the
+-- new size when it ends. `now` defaults to the server clock (specs pass their own).
+function CombatService.setBuild(id: number, build: CardBuild.Build, now: number?)
 	WeaponStats.setBuild(id, build)
 	local state = states[id]
 	if not state then
@@ -430,7 +431,7 @@ function CombatService.setBuild(id: number, build: CardBuild.Build)
 			mag.ammo = math.min(mag.ammo, magSizeOf(stats))
 		end
 	end
-	publishHeld(state, workspace:GetServerTimeNow())
+	publishHeld(state, now or workspace:GetServerTimeNow())
 end
 
 -- Handles one PickWeapon request (#12). The pick holds the player's next shot for WeaponConfig.SwapSeconds and
