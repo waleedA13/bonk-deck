@@ -45,10 +45,13 @@ function DodgeLean.pose(t: number): (number, number)
 end
 
 -- The Root joint (AnimationConstraint on upgraded R15 avatars, Motor6D on older rigs): both have a Transform.
-local function rootJoint(character: Model): (AnimationConstraint | Motor6D)?
+-- shortcut: typed by that one property because the pinned type definitions don't list AnimationConstraint.Transform
+-- yet (the engine docs do); drop the cast when luau-lsp is bumped.
+type Joint = { Transform: CFrame }
+local function rootJoint(character: Model): Joint?
 	local torso = character:FindFirstChild("LowerTorso")
 	local joint = torso and torso:FindFirstChild("Root")
-	return if joint and (joint:IsA("AnimationConstraint") or joint:IsA("Motor6D")) then joint else nil
+	return if joint and (joint:IsA("AnimationConstraint") or joint:IsA("Motor6D")) then (joint :: any) :: Joint else nil
 end
 
 -- The lean playing on each character; a dodge during it restarts it (two charges can come 0.3 s apart).
