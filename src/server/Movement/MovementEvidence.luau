@@ -9,6 +9,10 @@
 -- Height: each flight's peak root sample over its takeoff, against the flight cap (AirJumpRules.Config.MaxJumpRise,
 -- which also caps the server's JumpHeight) plus RiseSlack. The takeoff comes from the same replicated states, so a client
 -- that hides them hides this too; one that ignores the cap and keeps its states shows up as highFlights.
+-- Spins: the server sets walk speed and jump height to 0 for the spin, which a modified client can ignore, so it logs
+-- how far each spinner moved sideways meanwhile, less the reach of each dodge it made (dodging out is allowed).
+-- A spin that starts in the air keeps the momentum it had (a fall off a ledge, an air jump), so an honest spinner can
+-- count as moved: read movedSpins with whether the slip was near a ledge or mid-jump.
 -- Logged once when the player leaves, with the combat stats (a flight still open then is scored first).
 -- Spec: tests/unit/server/Movement/MovementEvidence.spec.luau
 
@@ -28,10 +32,15 @@ export type Evidence = {
 	peakY: number, -- the highest root sample this flight
 	maxRise: number, -- the highest any flight rose over its takeoff
 	highFlights: number, -- flights that rose past AirJumpRules.Config.MaxJumpRise + RiseSlack
+	spins: number, -- banana peel spins
+	movedSpins: number, -- spins the spinner moved more than SpinMoveStuds sideways in (walk speed was 0)
 }
 
 -- Studs over the flight cap (MaxJumpRise) before a flight counts as high: sampling, a slope under the takeoff.
 MovementEvidence.RiseSlack = 3
+
+-- An honest spinner has walk speed 0 and drifts a little at most; a dash or a modified client goes further.
+MovementEvidence.SpinMoveStuds = 3
 
 function MovementEvidence.new(): Evidence
 	return {
@@ -44,6 +53,8 @@ function MovementEvidence.new(): Evidence
 		peakY = 0,
 		maxRise = 0,
 		highFlights = 0,
+		spins = 0,
+		movedSpins = 0,
 	}
 end
 
@@ -88,6 +99,14 @@ function MovementEvidence.landed(evidence: Evidence)
 	end
 end
 
+-- A spin ended; the character moved `moved` studs sideways during it (server position history).
+function MovementEvidence.spun(evidence: Evidence, moved: number)
+	evidence.spins += 1
+	if moved > MovementEvidence.SpinMoveStuds then
+		evidence.movedSpins += 1
+	end
+end
+
 local GROUNDED: { [Enum.HumanoidStateType]: boolean } = {
 	[Enum.HumanoidStateType.Landed] = true,
 	[Enum.HumanoidStateType.Running] = true,
@@ -116,7 +135,7 @@ function MovementEvidence.line(id: number, evidence: Evidence): string
 	return `[Movement] stats {id} jumps={evidence.jumps} overAllowance={evidence.overAllowance} maxAirJumps={evidence.maxAirJumps} highFlights={evidence.highFlights} maxRise={string.format(
 		"%.1f",
 		evidence.maxRise
-	)}`
+	)} spins={evidence.spins} movedSpins={evidence.movedSpins}`
 end
 
 return table.freeze(MovementEvidence)

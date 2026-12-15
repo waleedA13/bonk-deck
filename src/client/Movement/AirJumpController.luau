@@ -20,6 +20,7 @@ local RunService = game:GetService("RunService")
 
 local AirJumpRules = require(ReplicatedStorage.Shared.Movement.AirJumpRules)
 local CappedJump = require(script.Parent.CappedJump)
+local SpinRules = require(ReplicatedStorage.Shared.Movement.SpinRules)
 local TouchControls = require(script.Parent.Parent.Input.TouchControls)
 local CombatInput = require(script.Parent.Parent.Weapons.CombatInput)
 
@@ -126,10 +127,12 @@ function AirJumpController.start()
 		if not humanoid or humanoid.Health <= 0 or not root or not root:IsA("BasePart") then
 			return
 		end
+		local spinning =
+			SpinRules.isSpinning((character :: Model):GetAttribute("SpinEndsAt"), workspace:GetServerTimeNow())
 		local speed = AirJumpRules.airJump(
 			state,
 			airborne(humanoid),
-			false,
+			spinning,
 			root.Position.Y,
 			CappedJump.serverHeight(humanoid),
 			workspace.Gravity
