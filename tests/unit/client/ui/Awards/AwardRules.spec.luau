@@ -135,6 +135,16 @@ describe("AwardRules awards", function()
 		expect(slippery and slippery.player.id).toBe(4)
 	end)
 
+	it("breaks a full tie for a human over a bot, whatever the ids", function()
+		local r = AwardRules.compute(summary({
+			line(-2, { isBot = true, dodges = 3, roundWins = 1 }),
+			line(7, { dodges = 3, roundWins = 1 }),
+		}, nil))
+		local slippery = awardOf(r, "Slippery")
+		expect(slippery and slippery.player.id).toBe(7)
+		expect(r.mvp and r.mvp.id).toBe(7)
+	end)
+
 	it("never gives an award to a player who left", function()
 		local r =
 			AwardRules.compute(summary({ line(1, { knockedOut = 9, left = true }), line(2, { knockedOut = 1 }) }, nil))

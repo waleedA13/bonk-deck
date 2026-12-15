@@ -1,7 +1,7 @@
 --!strict
 -- The match-end awards (#25): who gets MVP and each funny award, from the server's match summary. Pure: the screen
 -- only draws what this returns, and every client works out the same result from the same summary.
--- Spec: tests/unit/client/ui/AwardRules.spec.luau
+-- Spec: tests/unit/client/ui/Awards/AwardRules.spec.luau
 
 -- shortcut: these mirror the MatchSummary payload requested from the programmer on #25; move them to
 -- shared/Types.luau when the server event lands.
@@ -100,7 +100,7 @@ local AWARDS: { Def } = {
 
 local AwardRules = {}
 
--- Ranks `a` before `b`: higher stat, then more round wins, then the lower id.
+-- Ranks `a` before `b`: higher stat, then more round wins, then a human over a bot, then the lower id.
 local function before(stat: (StatLine) -> number): (StatLine, StatLine) -> boolean
 	return function(a, b)
 		local sa, sb = stat(a), stat(b)
@@ -110,6 +110,9 @@ local function before(stat: (StatLine) -> number): (StatLine, StatLine) -> boole
 		local wa, wb = count(a.roundWins), count(b.roundWins)
 		if wa ~= wb then
 			return wa > wb
+		end
+		if a.isBot ~= b.isBot then
+			return b.isBot
 		end
 		return a.id < b.id
 	end
@@ -122,7 +125,7 @@ local function mvpOf(summary: Summary, present: { StatLine }): StatLine?
 		end
 	end
 	local ranked = table.clone(present)
-	-- Most round wins, then most knockouts, then the lower id.
+	-- Most round wins, then most knockouts, then a human over a bot, then the lower id.
 	table.sort(ranked, function(a, b)
 		local wa, wb = count(a.roundWins), count(b.roundWins)
 		if wa ~= wb then

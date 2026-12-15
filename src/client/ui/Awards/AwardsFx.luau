@@ -35,7 +35,7 @@ type Step = (t: number) -> ()
 
 export type AwardsFx = typeof(setmetatable(
 	{} :: {
-		_reduced: boolean,
+		reduced: boolean, -- the screen sets it on every show, so a live Reduce Motion change is followed
 		_steps: { Step },
 		_connection: RBXScriptConnection?,
 		_random: Random,
@@ -45,7 +45,7 @@ export type AwardsFx = typeof(setmetatable(
 
 function AwardsFx.new(reducedMotion: boolean): AwardsFx
 	return setmetatable({
-		_reduced = reducedMotion,
+		reduced = reducedMotion,
 		_steps = {},
 		_connection = nil :: RBXScriptConnection?,
 		_random = Random.new(),
@@ -109,7 +109,7 @@ end
 
 -- Small four-point glints that swell and vanish in turn, each time somewhere new.
 function AwardsFx.sparkles(self: AwardsFx, parent: Instance, color: Color3, count: number)
-	if self._reduced then
+	if self.reduced then
 		return
 	end
 	for i = 1, count do
@@ -117,6 +117,7 @@ function AwardsFx.sparkles(self: AwardsFx, parent: Instance, color: Color3, coun
 		glint.Name = "Sparkle"
 		glint.BackgroundTransparency = 1
 		glint.AnchorPoint = CENTRE
+		glint.Size = UDim2.fromOffset(0, 0)
 		for _, rotation in { 0, 90 } do
 			local arm = Instance.new("Frame")
 			arm.AnchorPoint = CENTRE
@@ -166,7 +167,7 @@ end
 
 -- A white band that runs across `object` every few seconds, following its rounded corners.
 function AwardsFx.shine(self: AwardsFx, object: GuiObject, delaySeconds: number)
-	if self._reduced then
+	if self.reduced then
 		return
 	end
 	local glass = Instance.new("Frame")
@@ -186,10 +187,17 @@ function AwardsFx.shine(self: AwardsFx, object: GuiObject, delaySeconds: number)
 		NumberSequenceKeypoint.new(1, 1),
 	})
 	band.Parent = glass
+	glass.Visible = false -- hidden between passes, so the idle layer costs nothing to draw
 	glass.Parent = object
 	table.insert(self._steps, function(t)
 		local since = (t - 1.8 - delaySeconds) % SHINE_EVERY
-		band.Offset = Vector2.new(if t > 1.8 and since < SHINE_SECONDS then since / SHINE_SECONDS * 2 - 1 else -1, 0)
+		local moving = t > 1.8 and since < SHINE_SECONDS
+		if moving then
+			band.Offset = Vector2.new(since / SHINE_SECONDS * 2 - 1, 0)
+		end
+		if glass.Visible ~= moving then
+			glass.Visible = moving
+		end
 	end)
 end
 
@@ -212,7 +220,7 @@ end
 
 -- One ring that grows out of `object` and fades as it pops in.
 function AwardsFx.ring(self: AwardsFx, object: GuiObject, color: Color3)
-	if self._reduced then
+	if self.reduced then
 		return
 	end
 	local ring = Instance.new("Frame")
@@ -251,18 +259,21 @@ function AwardsFx.backdrop(self: AwardsFx, parent: Instance)
 	gradient.Rotation = 60
 	gradient.Parent = sky
 	sky.Parent = parent
-	self:rays(sky, UDim2.fromScale(0.5, 0.5), 1.7, UiStyle.World.SkyTable, 0.6, 12)
-	if self._reduced then
+	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+	-- Phones get half the backdrop bars: they are the biggest blended area on the screen.
+	self:rays(sky, UDim2.fromScale(0.5, 0.5), 1.7, UiStyle.World.SkyTable, 0.6, if touch then 6 else 12)
+	if self.reduced then
 		return
 	end
 
-	local pieces = if UserInputService.PreferredInput == Enum.PreferredInput.Touch then CONFETTI_TOUCH else CONFETTI_PC
+	local pieces = if touch then CONFETTI_TOUCH else CONFETTI_PC
 	for i = 1, pieces do
 		local piece = Instance.new("Frame")
 		piece.Name = "Confetti"
 		piece.AnchorPoint = CENTRE
 		piece.BorderSizePixel = 0
 		piece.BackgroundColor3 = CONFETTI_COLORS[i % #CONFETTI_COLORS + 1]
+		piece.Size = UDim2.fromOffset(0, 0)
 		rounded(piece, UDim.new(if i % 3 == 0 then 0.5 else 0.15, 0))
 		piece.Parent = sky
 		local x = self._random:NextNumber()
@@ -280,16 +291,20 @@ function AwardsFx.backdrop(self: AwardsFx, parent: Instance)
 end
 
 function AwardsFx.start(self: AwardsFx)
-	if self._reduced or self._connection then
+	if self.reduced or self._connection then
 		return
 	end
 	local began = os.clock()
-	self._connection = RunService.Heartbeat:Connect(function()
+	local function run()
+		debug.profilebegin("AwardsFx")
 		local t = os.clock() - began
 		for _, step in self._steps do
 			step(t)
 		end
-	end)
+		debug.profileend()
+	end
+	run() -- place every piece before the first frame draws
+	self._connection = RunService.Heartbeat:Connect(run)
 end
 
 -- Stops moving everything and forgets it; the screen rebuilds its pieces on the next show.

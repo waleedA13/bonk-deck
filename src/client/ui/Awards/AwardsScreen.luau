@@ -5,8 +5,10 @@
 -- sparkles, confetti), all in code, so phones load no textures for it.
 -- Spec for the rules: tests/unit/client/ui/Awards/AwardRules.spec.luau
 
+local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
@@ -25,7 +27,7 @@ local AWARD_LOOK: { [AwardRules.AwardId]: Look } = {
 	MostBonked = { name = "Most Bonked", icon = "💫", color = Colors.Danger },
 	CardGoblin = { name = "Card Goblin", icon = "🃏", color = VIOLET },
 	BonkMachine = { name = "Bonk Machine", icon = "🔨", color = GOLD },
-	StormSnack = { name = "Storm Snack", icon = "🌪", color = UiStyle.World.SkyTable },
+	StormSnack = { name = "Storm Snack", icon = "🌪️", color = UiStyle.World.SkyTable },
 	SprayAndPray = { name = "Spray and Pray", icon = "🎯", color = UiStyle.World.BerryMilk },
 	Slippery = { name = "Slippery", icon = "💨", color = BLUE },
 }
@@ -193,6 +195,12 @@ function AwardsScreen.new(parent: Instance, reducedMotion: boolean): AwardsScree
 	return self
 end
 
+-- Long names stay on one line and end in "..." instead of wrapping over the stat below.
+local function oneLine(label: TextLabel)
+	label.TextWrapped = false
+	label.TextTruncate = Enum.TextTruncate.AtEnd
+end
+
 local function clear(frame: Instance)
 	for _, child in frame:GetChildren() do
 		if child:IsA("GuiObject") then
@@ -266,6 +274,7 @@ local function fillMvp(frame: Frame, mvp: AwardRules.StatLine?, localId: number,
 	ribbon(frame, fx)
 
 	local name = UiKit.label("Name", frame, 40)
+	oneLine(name)
 	place(name, 0.05, 0.735, 0.9, 0.13)
 	local stat = UiKit.label("Stat", frame, 22)
 	stat.TextColor3 = Colors.Action
@@ -325,6 +334,7 @@ local function awardTile(
 	place(title, 0.04, 0.43, 0.92, 0.18)
 	title.Text = look.name
 	local who = UiKit.label("Player", tile, 22)
+	oneLine(who)
 	who.TextColor3 = Colors.Action
 	place(who, 0.04, 0.61, 0.92, 0.15)
 	who.Text = nameOf(award.player, localId)
@@ -338,7 +348,7 @@ local function awardTile(
 	pill.Parent = tile
 	local stat = UiKit.label("Stat", pill, 20)
 	place(stat, 0.03, 0.04, 0.94, 0.92)
-	stat.Text = AwardRules.statText(award.id, award.value, winner ~= nil and award.player.id == winner)
+	stat.Text = AwardRules.statText(award.id, award.value, winner == nil or award.player.id == winner)
 	return tile
 end
 
@@ -406,6 +416,7 @@ function AwardsScreen.show(self: AwardsScreen, summary: AwardRules.Summary, loca
 
 	local fx = self._fx
 	fx:stop()
+	fx.reduced = self.reducedMotion
 	clear(self._backdrop)
 	fx:backdrop(self._backdrop)
 	fillMvp(self._mvp, result.mvp, localId, fx)
@@ -420,7 +431,13 @@ function AwardsScreen.show(self: AwardsScreen, summary: AwardRules.Summary, loca
 		else 0
 	self._backdrop.Enabled = true
 	self.gui.Enabled = true
+	if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
+		GuiService.SelectedObject = self._continue
+	end
 	task.spawn(countdown, self, shown)
+	if self._shown ~= shown then
+		return -- the countdown had already run out and closed the screen
+	end
 
 	if self.reducedMotion then
 		if fill then
@@ -459,6 +476,9 @@ end
 function AwardsScreen.hide(self: AwardsScreen)
 	self._shown += 1
 	self._fx:stop()
+	if GuiService.SelectedObject == self._continue then
+		GuiService.SelectedObject = nil
+	end
 	self.gui.Enabled = false
 	self._backdrop.Enabled = false
 end

@@ -45,7 +45,7 @@ local REWARD: AwardRules.Reward = {
 	brainCellsTotal = 410,
 }
 
--- `me`: the local player's id, so one row is "(you)".
+-- `me`: the local player's id, so one row shows as "YOU".
 function AwardsPreview.summary(scenario: string, me: number, myName: string): AwardRules.Summary
 	local players = {
 		line(1, "NoodleKing", { roundWins = 3, knockouts = 6, knockedOut = 1, shots = 40, hits = 22, cards = 3 }),
