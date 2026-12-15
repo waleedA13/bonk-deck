@@ -91,6 +91,12 @@ describe("CappedJump.apply", function()
 		expect(humanoid.JumpHeight).toBeCloseTo(3, 3)
 		step()
 		expect(humanoid.JumpHeight).toBe(server)
+		-- A full-height press right after a capped one jumps at the server's value.
+		CappedJump.apply(humanoid, cappedHeight(3), jump, defer)
+		CappedJump.apply(humanoid, 10.08, jump, defer)
+		expect(humanoid.JumpHeight).toBe(server)
+		step()
+		expect(humanoid.JumpHeight).toBe(server)
 		humanoid:Destroy()
 	end)
 
