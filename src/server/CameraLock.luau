@@ -43,7 +43,7 @@ function CameraLock.start()
 	local respawns: { [Player]: RBXScriptConnection } = {}
 	local function watch(player: Player)
 		CameraLock.apply(player, settings)
-		if respawns[player] == nil then
+		if not respawns[player] then
 			respawns[player] = player.CharacterAdded:Connect(function()
 				CameraLock.apply(player, settings)
 			end)
