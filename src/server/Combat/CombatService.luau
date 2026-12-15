@@ -976,6 +976,9 @@ function CombatService.forget(player: Shooter)
 	end
 	BananaPeels.clearOwner(id)
 	local movement = if state then state.movement else nil
+	if movement then
+		MovementEvidence.landed(movement) -- score a flight still open at leave (#66, evidence)
+	end
 	if movement and (movement.jumps + movement.spins + movement.highFlights > 0 or movement.maxRise > 0) then
 		print(MovementEvidence.line(id, movement))
 	end

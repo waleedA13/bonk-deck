@@ -53,15 +53,6 @@ function AirJumpRules.setAllowance(state: State, value: unknown)
 	state.left = math.min(state.left, state.allowance)
 end
 
--- Spends one air jump. Only in the air (the normal jump works from the ground) and never while spinning.
-function AirJumpRules.tryAirJump(state: State, airborne: boolean, spinning: boolean): boolean
-	if not airborne or spinning or state.left < 1 then
-		return false
-	end
-	state.left -= 1
-	return true
-end
-
 -- A landing on a floor whose up-normal is `floorNormalY` (nil: no floor found). Refills when it is real floor.
 function AirJumpRules.land(state: State, floorNormalY: number?): boolean
 	if not floorNormalY or floorNormalY < AirJumpRules.Config.MinFloorNormalY then

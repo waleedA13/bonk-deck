@@ -11,7 +11,7 @@
 -- that hides them hides this too; one that ignores the cap and keeps its states shows up as highFlights.
 -- Spins: the server sets walk speed and jump height to 0 for the spin, which a modified client can ignore, so it logs
 -- how far each spinner moved sideways meanwhile, less the reach of each dodge it made (dodging out is allowed).
--- Logged once when the player leaves, with the combat stats.
+-- Logged once when the player leaves, with the combat stats (a flight still open then is scored first).
 -- Spec: tests/unit/server/Movement/MovementEvidence.spec.luau
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -34,7 +34,7 @@ export type Evidence = {
 	movedSpins: number, -- spins the spinner moved more than SpinMoveStuds sideways in (walk speed was 0)
 }
 
--- Studs over the client's flight cap before a flight counts as high: sampling, a slope under the takeoff.
+-- Studs over the flight cap (MaxJumpRise) before a flight counts as high: sampling, a slope under the takeoff.
 MovementEvidence.RiseSlack = 3
 
 -- An honest spinner has walk speed 0 and drifts a little at most; a dash or a modified client goes further.
