@@ -137,4 +137,19 @@ export type CardPickedPayload = {
 	cardId: CardId,
 }
 
+-- CurseState, server to all clients (#16): the whole curse state each time, so a client never merges. Sent when
+-- the curse list or its target changes (a round starts, a Butter Fingers use is spent, a draft clears it) and to
+-- each joining player. `target` is the cursed Leader (nil for nobody). One entry per running curse effect; feel
+-- (#23) reads the card's effects (`Cards.get(cardId)`) for its mark, such as Sauce Trail's trail.
+export type CurseStatePayload = {
+	target: CombatantId?,
+	curses: {
+		{
+			cardId: CardId,
+			endsAt: number, -- workspace:GetServerTimeNow() when it ends (its own seconds, or the round's end)
+			usesLeft: number?, -- set for curses counted in reloads (Butter Fingers)
+		}
+	},
+}
+
 return nil
