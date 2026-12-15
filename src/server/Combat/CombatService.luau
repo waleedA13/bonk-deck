@@ -804,6 +804,7 @@ function CombatService.track(id: number, model: Model, player: Shooter?, now: nu
 		publishDodge(state, combatant.dodge)
 		state.player:SetAttribute("Shield", combatant.shield)
 		state.player:SetAttribute("AirJumps", CharacterMovement.airJumps(WeaponStats.buildOf(id)))
+		MovementEvidence.landed(state.movement) -- a new life starts on the ground (a death mid-air ends that flight)
 		if humanoid then
 			combatant.jumpWatch = MovementEvidence.watch(humanoid, state.movement, function()
 				return CharacterMovement.airJumps(WeaponStats.buildOf(id))
@@ -823,6 +824,12 @@ end
 function CombatService.liveShotCount(id: number): number
 	local state = states[id]
 	return if state then state.liveShots else 0
+end
+
+-- A player's movement evidence (#66): jumps against the allowance, for review and specs.
+function CombatService.movementFor(id: number): MovementEvidence.Evidence?
+	local state = states[id]
+	return if state then state.movement else nil
 end
 
 function CombatService.statsFor(id: number): CombatStats.Summary?

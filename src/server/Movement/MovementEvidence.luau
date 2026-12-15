@@ -1,10 +1,11 @@
 --!strict
 -- What the server can see of a player's movement (#66), as evidence for a person to review. Never a punishment:
 -- Server Authority is off (HANDOFF §7), so the client owns its character and the server only watches.
--- Jumps: the owner's Humanoid state replicates to the server (checked in Studio: every Jumping, ground or air, and
--- every Landed arrive), so each flight's jumps are counted against the `AirJumps` allowance. The first jump of a
--- flight is the ground jump; a flight that starts by walking off a ledge counts its first air jump as that, which
--- errs toward the player. A modified client can hide its states, so a clean log proves nothing.
+-- Jumps: the owner's Humanoid state replicates to the server (seen in one local Studio session: every Jumping,
+-- ground or air, and every Landed arrived; under real latency a lost Landed could merge two flights), so each
+-- flight's jumps are counted against the `AirJumps` allowance. The first jump of a flight is the ground jump; a
+-- flight that starts by walking off a ledge counts its first air jump as that, which errs toward the player. A
+-- modified client can hide its states, so a clean log proves nothing.
 -- Logged once when the player leaves, with the combat stats.
 -- Spec: tests/unit/server/Movement/MovementEvidence.spec.luau
 
