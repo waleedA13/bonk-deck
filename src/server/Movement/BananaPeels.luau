@@ -26,7 +26,8 @@ BananaPeels.Config = table.freeze({
 	SlipGraceSeconds = 0.5,
 })
 
-export type Peel = { owner: number, spinSeconds: number, expiresAt: number, part: BasePart }
+-- `box`: the trigger box's centre (ankle high over the floor point), kept so a step builds no CFrame.
+export type Peel = { owner: number, spinSeconds: number, expiresAt: number, part: BasePart, box: CFrame }
 export type Slip = { victim: number, owner: number, spinSeconds: number, position: Vector3 }
 
 local peels: { Peel } = {} -- oldest first
@@ -84,7 +85,13 @@ function BananaPeels.drop(owner: number, at: Vector3, spinSeconds: number, now: 
 	part.CFrame = CFrame.new(at + Vector3.new(0, c.Size.Y / 2, 0))
 	part:SetAttribute("Owner", owner)
 	part.Parent = container()
-	local peel: Peel = { owner = owner, spinSeconds = spinSeconds, expiresAt = now + c.LifetimeSeconds, part = part }
+	local peel: Peel = {
+		owner = owner,
+		spinSeconds = spinSeconds,
+		expiresAt = now + c.LifetimeSeconds,
+		part = part,
+		box = CFrame.new(at + Vector3.new(0, c.TriggerSize.Y / 2, 0)),
+	}
 	table.insert(peels, peel)
 	return peel
 end
@@ -97,31 +104,34 @@ function BananaPeels.step(now: number, params: OverlapParams, slipper: (BasePart
 		return NO_SLIPS -- a quiet step allocates nothing
 	end
 	local c = BananaPeels.Config
-	local slips: { Slip } = {}
+	-- Built on the first slip only: a step with peels but no slip allocates nothing but the query results.
+	local slips: { Slip }? = nil
+	local slipped: { [number]: boolean }? = nil
 	params.MaxParts = c.MaxPartsPerQuery
-	local slipped: { [number]: boolean } = {}
 	for i = #peels, 1, -1 do
 		local peel = peels[i]
 		if now >= peel.expiresAt then
 			removeAt(i)
 			continue
 		end
-		local floor = peel.part.Position - Vector3.new(0, c.Size.Y / 2, 0)
-		local box = CFrame.new(floor + Vector3.new(0, c.TriggerSize.Y / 2, 0))
-		for _, part in workspace:GetPartBoundsInBox(box, c.TriggerSize, params) do
+		for _, part in workspace:GetPartBoundsInBox(peel.box, c.TriggerSize, params) do
 			local victim = slipper(part)
-			if victim and victim ~= peel.owner and not slipped[victim] then
-				slipped[victim] = true
-				table.insert(
-					slips,
-					{ victim = victim, owner = peel.owner, spinSeconds = peel.spinSeconds, position = floor }
-				)
+			if victim and victim ~= peel.owner and not (slipped and slipped[victim]) then
+				local list, seen = slips or {}, slipped or {}
+				slips, slipped = list, seen
+				seen[victim] = true
+				table.insert(list, {
+					victim = victim,
+					owner = peel.owner,
+					spinSeconds = peel.spinSeconds,
+					position = peel.box.Position - Vector3.new(0, c.TriggerSize.Y / 2, 0),
+				})
 				removeAt(i)
 				break
 			end
 		end
 	end
-	return slips
+	return slips or NO_SLIPS
 end
 
 function BananaPeels.clearOwner(owner: number)

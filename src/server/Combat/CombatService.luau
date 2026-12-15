@@ -90,7 +90,7 @@ type Combatant = {
 	spinEndsAt: number?, -- a banana peel spin (#66): walk speed and jump height 0 until here (server time); also
 	-- the model's `SpinEndsAt` attribute for clients
 	spinStart: Vector3?, -- where the root was when it slipped, for the drift evidence
-	spinDodged: boolean, -- a dodge was accepted during the spin, so the drift is the dash, not evidence
+	spinDodges: number, -- dodges accepted during the spin: each dash's reach comes off the drift evidence
 	slipImmuneUntil: number, -- no new slip before this (BananaPeels.Config.SlipGraceSeconds after a spin)
 }
 
@@ -559,7 +559,7 @@ function CombatService.dodge(player: Shooter, payload: unknown, now: number?): (
 	publishDodge(state, combatant.dodge)
 	combatant.dodgedAt = t
 	if combatant.spinEndsAt then
-		combatant.spinDodged = true -- dodging out of a spin is allowed (#66); its dash isn't drift evidence
+		combatant.spinDodges += 1 -- dodging out of a spin is allowed (#66); its dash isn't drift evidence
 	end
 	dropPeels(player.UserId, combatant, t)
 	local dodged: Types.DodgedPayload = { combatantId = player.UserId, direction = parsed.direction, startedAt = t }
@@ -703,6 +703,10 @@ local function rechargeDodges(t: number)
 	end
 end
 
+-- The most one dodge moves a character on the server's samples: the dash's push plus momentum (12 studs of push,
+-- about 16 measured, #12), with slack. A spin's drift past this per accepted dodge is evidence.
+local DASH_REACH = DodgeRules.Config.DashSpeed * DodgeRules.Config.DashSeconds * 1.5
+
 -- The combatant id behind a character part if it can slip on a peel at `peelTime`: fighting, not spinning and past
 -- the grace after its last spin. Walks up from the part (accessories and welded models sit inside the character).
 local peelTime = 0
@@ -739,13 +743,11 @@ local function stepPeels(t: number)
 			local state = states[id]
 			local root = rootOf(combatant.model)
 			local from = combatant.spinStart
-			if state and root and from and not combatant.spinDodged then
-				MovementEvidence.spun(
-					state.movement,
-					Vector3.new(root.Position.X - from.X, 0, root.Position.Z - from.Z).Magnitude
-				)
+			if state and root and from and not combatant.knockedOut then
+				local drift = Vector3.new(root.Position.X - from.X, 0, root.Position.Z - from.Z).Magnitude
+				MovementEvidence.spun(state.movement, math.max(drift - combatant.spinDodges * DASH_REACH, 0))
 			elseif state then
-				MovementEvidence.spun(state.movement, 0) -- dodged out, or no position: counted, never flagged
+				MovementEvidence.spun(state.movement, 0) -- knocked out (the ragdoll slides) or no position: never flagged
 			end
 		end
 	end
@@ -756,7 +758,7 @@ local function stepPeels(t: number)
 		local root = combatant and rootOf(combatant.model)
 		if combatant and humanoid then
 			combatant.spinStart = if root then root.Position else nil
-			combatant.spinDodged = false
+			combatant.spinDodges = 0
 			combatant.spinEndsAt = t + slip.spinSeconds
 			CharacterMovement.apply(humanoid, WeaponStats.buildOf(slip.victim), true)
 			combatant.model:SetAttribute("SpinEndsAt", t + slip.spinSeconds)
@@ -878,7 +880,7 @@ function CombatService.track(id: number, model: Model, player: Shooter?, now: nu
 		shield = CardBuild.roundStartShield(WeaponStats.buildOf(id)),
 		lastHitAt = t,
 		dodgedAt = nil,
-		spinDodged = false,
+		spinDodges = 0,
 		slipImmuneUntil = -math.huge,
 	}
 	local humanoid = combatant.humanoid

@@ -7,7 +7,7 @@
 -- flight that starts by walking off a ledge counts its first air jump as that, which errs toward the player. A
 -- modified client can hide its states, so a clean log proves nothing.
 -- Spins: the server sets walk speed and jump height to 0 for the spin, which a modified client can ignore, so it logs
--- how far each spinner moved sideways meanwhile (a dodge out of a spin also counts as moved).
+-- how far each spinner moved sideways meanwhile, less the reach of each dodge it made (dodging out is allowed).
 -- Logged once when the player leaves, with the combat stats.
 -- Spec: tests/unit/server/Movement/MovementEvidence.spec.luau
 
