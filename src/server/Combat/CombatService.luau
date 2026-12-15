@@ -24,6 +24,8 @@
 -- State for the HUD is Player attributes: `Weapon`, `Ammo`, `MagSize`, `ReloadEndsAt`, `DodgeCharges`,
 -- `DodgeRechargeAt` (server time, 0 when full) and `Shield`; `FireRate`, `ProjectileSpeed` and `ReloadTime` (the held
 -- weapon's, with cards) are for the client's pacing.
+-- For the draft (#16): `setBuild` takes a player's new cards at any time, and `onKnockout` tells listeners the victim
+-- and attacker of each weapon knockout (kill counts for the last-place tie-break).
 -- First person (#60): nothing here depends on the camera. The muzzle height matches the first-person eye line
 -- (CombatConfig.ChestHeight).
 -- Spec: tests/integration/CombatService.spec.luau (rules: tests/unit/server/Combat/)
@@ -417,8 +419,10 @@ end
 
 -- A player's cards changed (#16 calls this instead of WeaponStats.setBuild, at any time): the server uses the new
 -- build at once, the client's pacing attributes follow, and a magazine above the new size is trimmed. Max health and
--- the round-start shield still wait for the next character.
-function CombatService.setBuild(id: number, build: CardBuild.Build)
+-- the round-start shield still wait for the next character. A running reload keeps its end time and refills to the
+-- new size when it ends. `now` is server time (`workspace:GetServerTimeNow()`, the default; specs pass their own),
+-- never `os.clock()`: it is compared with reload end times in server time.
+function CombatService.setBuild(id: number, build: CardBuild.Build, now: number?)
 	WeaponStats.setBuild(id, build)
 	local state = states[id]
 	if not state then
@@ -430,7 +434,7 @@ function CombatService.setBuild(id: number, build: CardBuild.Build)
 			mag.ammo = math.min(mag.ammo, magSizeOf(stats))
 		end
 	end
-	publishHeld(state, workspace:GetServerTimeNow())
+	publishHeld(state, now or workspace:GetServerTimeNow())
 end
 
 -- Handles one PickWeapon request (#12). The pick holds the player's next shot for WeaponConfig.SwapSeconds and
@@ -496,6 +500,45 @@ function CombatService.dodge(player: Shooter, payload: unknown, now: number?): (
 	local dodged: Types.DodgedPayload = { combatantId = player.UserId, direction = parsed.direction, startedAt = t }
 	Remotes.Dodged:FireAllClients(dodged)
 	return true, nil
+end
+
+type KnockoutListener = (victim: number, attacker: number) -> ()
+type KnockoutConnection = { callback: KnockoutListener, connected: boolean }
+local knockoutListeners: { KnockoutConnection } = {}
+
+-- Calls `callback(victim, attacker)` (CombatantIds) once per life for each weapon knockout, at the end of the combat
+-- step that fired its Knockout: after every shot of that step is done, so a listener may call back into combat
+-- (forget a player, setBuild), and before anything deferred (the round loop's Died handler). A knockout with no
+-- attacker (storm, kill floor: Humanoid.Died) is not reported. Each call runs in its own thread, so a listener that
+-- errors or yields can't stop combat or the other listeners. Returns a function that stops it, at once: a listener
+-- disconnected while others are being called isn't called later in that same round.
+function CombatService.onKnockout(callback: KnockoutListener): () -> ()
+	local connection: KnockoutConnection = { callback = callback, connected = true }
+	table.insert(knockoutListeners, connection)
+	return function()
+		if connection.connected then
+			connection.connected = false
+			local index = table.find(knockoutListeners, connection)
+			if index then
+				table.remove(knockoutListeners, index)
+			end
+		end
+	end
+end
+
+-- Tells the onKnockout listeners about the knockouts in one step's results.
+local function reportKnockouts(finished: { StepResult })
+	for _, result in finished do
+		local victim = result.targetId
+		if result.knockout and victim then
+			-- A copy, so a listener that disconnects while being called doesn't make the loop skip the next one.
+			for _, connection in table.clone(knockoutListeners) do
+				if connection.connected then
+					task.spawn(connection.callback, victim, result.attacker)
+				end
+			end
+		end
+	end
 end
 
 -- Applies a server-confirmed hit that reached the target at server time `at`. Returns "Knockout" if it knocked
@@ -653,6 +696,7 @@ function CombatService.step(now: number?): { StepResult }
 		end
 	end
 	debug.profileend()
+	reportKnockouts(finished)
 	return finished
 end
 
