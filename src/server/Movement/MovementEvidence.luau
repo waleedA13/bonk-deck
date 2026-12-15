@@ -6,8 +6,8 @@
 -- flight's jumps are counted against the `AirJumps` allowance. The first jump of a flight is the ground jump; a
 -- flight that starts by walking off a ledge counts its first air jump as that, which errs toward the player. A
 -- modified client can hide its states, so a clean log proves nothing.
--- Height: each flight's peak root sample over its takeoff, against the client's flight cap
--- (AirJumpRules.Config.MaxJumpRise) plus RiseSlack. The takeoff comes from the same replicated states, so a client
+-- Height: each flight's peak root sample over its takeoff, against the flight cap (AirJumpRules.Config.MaxJumpRise,
+-- which also caps the server's JumpHeight) plus RiseSlack. The takeoff comes from the same replicated states, so a client
 -- that hides them hides this too; one that ignores the cap and keeps its states shows up as highFlights.
 -- Spins: the server sets walk speed and jump height to 0 for the spin, which a modified client can ignore, so it logs
 -- how far each spinner moved sideways meanwhile, less the reach of each dodge it made (dodging out is allowed).
