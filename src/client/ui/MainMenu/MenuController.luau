@@ -58,7 +58,8 @@ local function setHudVisible(visible: boolean)
 	end
 end
 
--- While the menu is open the camera stands where the player is and looks ahead over the map, so the map is
+-- While the menu is open the camera shows the map: from its fixed backdrop spot when the map is in the world,
+-- else from where the player stands, looking ahead, so the map is
 -- the backdrop and the player's own character (shown in the menu instead) is behind the lens.
 local function aimBackdrop(open: boolean)
 	local camera = Workspace.CurrentCamera
@@ -67,7 +68,10 @@ local function aimBackdrop(open: boolean)
 	end
 	local character = Players.LocalPlayer.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
-	if open and root and root:IsA("BasePart") then
+	if open and Workspace:FindFirstChild(MenuModel.MAP_NAME) then
+		camera.CameraType = Enum.CameraType.Scriptable
+		camera.CFrame = CFrame.lookAt(MenuModel.BACKDROP_EYE, MenuModel.BACKDROP_TARGET)
+	elseif open and root and root:IsA("BasePart") then
 		camera.CameraType = Enum.CameraType.Scriptable
 		camera.CFrame = root.CFrame * CFrame.new(0, 4, -2) * CFrame.Angles(math.rad(-10), 0, 0)
 	elseif not open then

@@ -121,6 +121,14 @@ MenuModel.SHELVES = {
 	{ id = "CardBacks", name = "CARD BACKS", art = "C", color = "Steel" },
 } :: { Shelf }
 
+-- The menu backdrop (#52): when this map folder is in the world, the camera stands at EYE, past the salad bar,
+-- and looks north at the menu board over the serving counter; the drawn sky is left out and an ink dim pushes
+-- the map back, further on the inner pages, whose small labels sit over the wall pictures.
+MenuModel.MAP_NAME = "CafeteriaClash"
+MenuModel.BACKDROP_EYE = Vector3.new(0, 10, -8)
+MenuModel.BACKDROP_TARGET = Vector3.new(0, 12.5, -55)
+MenuModel.DIM_HOME = 0.78
+MenuModel.DIM_PAGE = 0.45
 MenuModel.COMPACT_BELOW = 500 -- drawn px of safe-area height: under this the phone layout is used
 MenuModel.FOCUS_SCALE = 1.12 -- the focused mode card
 MenuModel.REST_SCALE = 0.92 -- the other mode cards

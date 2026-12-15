@@ -49,6 +49,28 @@ describe("MainMenu", function()
 		expect(menu.gui.ResetOnSpawn).toBe(false)
 	end)
 
+	it("draws its own sky only when the map is not in the world to be the backdrop", function()
+		expect(menu.edgeGui:FindFirstChild("Sky")).never.toBeNil()
+		local map = Instance.new("Folder")
+		map.Name = MenuModel.MAP_NAME
+		map.Parent = workspace
+		local other = MainMenu.new(
+			parent,
+			MenuModel.MODES,
+			{ play = function() end, skins = function() end, settings = function() end }
+		)
+		local sky = other.edgeGui:FindFirstChild("Sky")
+		local dim = other.edgeGui:FindFirstChild("Dim") :: Frame
+		local homeDim = dim.BackgroundTransparency
+		MainMenu.showPage(other, "Settings")
+		local pageDim = dim.BackgroundTransparency
+		MainMenu.destroy(other)
+		map:Destroy()
+		expect(sky).toBeNil()
+		expect(homeDim).toBeCloseTo(MenuModel.DIM_HOME)
+		expect(pageDim).toBeCloseTo(MenuModel.DIM_PAGE)
+	end)
+
 	it("opens on home and moves between home and the mode picker", function()
 		expect(menu.page).toBe("Home")
 		expect(menu.modes.Visible).toBe(false)

@@ -9,6 +9,7 @@
 -- so colour is never the only cue. Spec: tests/unit/client/ui/MainMenu/MainMenu.spec.luau
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
 
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local HudModel = require(script.Parent.Parent.HudModel)
@@ -359,10 +360,13 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 	edgeGui.IgnoreGuiInset = true
 	edgeGui.DisplayOrder = 20
 	edgeGui.Parent = parent
-	local clouds = MenuTitle.backdrop(edgeGui)
+	local onMap = Workspace:FindFirstChild(MenuModel.MAP_NAME) ~= nil
+	local clouds = if onMap then {} else MenuTitle.backdrop(edgeGui)
 	local dim = Instance.new("Frame")
 	dim.Name = "Dim"
-	dim.BackgroundTransparency = 1
+	dim.BackgroundColor3 = Colors.Ink
+	dim.BorderSizePixel = 0
+	dim.BackgroundTransparency = if onMap then MenuModel.DIM_HOME else 1
 	dim.Size = UDim2.fromScale(1, 1)
 	dim.Active = true -- taps on the menu's empty space never reach the world behind it
 	dim.Parent = edgeGui
@@ -973,6 +977,11 @@ function MainMenu.showPage(menu: Menu, name: PageName)
 	new.Visible = true
 	menu.skinStage.idle(name == "Skins" and not MenuMotion.reduced)
 	menu.tabs.Visible = name ~= "Home"
+	local dim = menu.edgeGui:FindFirstChild("Dim") :: Frame
+	if dim.BackgroundTransparency < 1 then -- the map is the backdrop
+		local goal = if name == "Home" then MenuModel.DIM_HOME else MenuModel.DIM_PAGE
+		MenuMotion.to(dim, "SlideIn", { BackgroundTransparency = goal })
+	end
 	for page, face in menu.tabFaces do
 		face.BackgroundColor3 = if page == name then Colors.Action else Colors.Text
 		face.Size = if page == name then UDim2.fromScale(1.12, 1.12) else UDim2.fromScale(1, 1)
