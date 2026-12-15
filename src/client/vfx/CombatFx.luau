@@ -20,6 +20,10 @@ local VfxPool = require(script.Parent.VfxPool)
 local CombatFx = {}
 
 CombatFx.FOLDER_NAME = "BonkFx"
+-- First person (#60): an effect closer than this to the camera fills the screen. Your own muzzle puff moves out to
+-- where a held gun would be; a hit burst this close (you were hit) is skipped, the HUD shows that hit instead.
+CombatFx.MIN_CAMERA_DISTANCE = 3 -- studs
+CombatFx.GUN_SIDE = Vector3.new(0.9, -0.7, 0) -- studs right and down from the crosshair, in camera space
 
 export type Burst = {
 	name: string,
@@ -241,8 +245,12 @@ function CombatFx.hitImportant(payload: any, localUserId: number): boolean
 	return payload.attacker == localUserId or payload.victim == localUserId
 end
 
+local function tooClose(position: Vector3, cameraPosition: Vector3?): boolean
+	return cameraPosition ~= nil and (position - cameraPosition).Magnitude < CombatFx.MIN_CAMERA_DISTANCE
+end
+
 function CombatFx.playHit(payload: any, localUserId: number, cameraPosition: Vector3?): boolean
-	if not CombatFx.validHit(payload) then
+	if not CombatFx.validHit(payload) or tooClose(payload.position, cameraPosition) then
 		return false
 	end
 	return play("Hit", CFrame.new(payload.position), CombatFx.hitImportant(payload, localUserId), cameraPosition)
@@ -253,8 +261,15 @@ function CombatFx.playShot(payload: any, mine: boolean, cameraPosition: Vector3?
 	if not CombatFx.validShot(payload) then
 		return false
 	end
+	local direction: Vector3 = payload.direction.Unit
 	local origin: Vector3 = payload.origin
-	return play("Muzzle", CFrame.lookAt(origin, origin + payload.direction.Unit), mine, cameraPosition)
+	if cameraPosition and tooClose(origin, cameraPosition) then
+		-- A shot from the eye (first person): put the puff low and right of the crosshair, MIN_CAMERA_DISTANCE out.
+		local view = CFrame.lookAt(cameraPosition, cameraPosition + direction)
+		local side = view:VectorToWorldSpace(CombatFx.GUN_SIDE)
+		origin = cameraPosition + (direction * CombatFx.MIN_CAMERA_DISTANCE + side).Unit * CombatFx.MIN_CAMERA_DISTANCE
+	end
+	return play("Muzzle", CFrame.lookAt(origin, origin + direction), mine, cameraPosition)
 end
 
 -- The rig the last `name` effect used (specs and the Studio preview).
