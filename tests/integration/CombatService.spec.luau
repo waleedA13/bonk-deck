@@ -875,6 +875,30 @@ describe("CombatService: the Noodle Sniper and weapon picks (#12)", function()
 		expect(player:GetAttribute("Ammo")).toBe(math.floor(stats.MagSize))
 	end)
 
+	it("keeps a running reload's end time when cards change mid-reload, then refills to the new size (#16)", function()
+		local t = freshTime()
+		local player = combatant("Reloader", Vector3.zero, t)
+		local now = t
+		for id = 1, BLASTER.MagSize do
+			now += INTERVAL
+			CombatService.sample(now)
+			local ok = CombatService.request(player, fire(id, Vector3.zero, Vector3.new(0, 0, -1), now), now)
+			expect(`shot {id} ok={ok}`).toBe(`shot {id} ok=true`)
+		end
+		local reloadEnd = player:GetAttribute("ReloadEndsAt")
+		expect(reloadEnd).toBe(now + BLASTER.ReloadTime)
+
+		local half = upgrade("HalfMag", { { kind = "stat", stat = "MagSize", mul = 0.5 } })
+		CombatService.setBuild(player.UserId, CardBuild.new({ half } :: any), now + 0.5)
+		expect(player:GetAttribute("Ammo")).toBe(0)
+		expect(player:GetAttribute("MagSize")).toBe(BLASTER.MagSize / 2)
+		expect(player:GetAttribute("ReloadEndsAt")).toBe(reloadEnd)
+
+		CombatService.step(reloadEnd)
+		expect(player:GetAttribute("Ammo")).toBe(BLASTER.MagSize / 2)
+		expect(player:GetAttribute("ReloadEndsAt")).toBe(0)
+	end)
+
 	it("makes the last noodle in the magazine do 2x, and marks that shot boosted", function()
 		local t = freshTime()
 		local shooter = combatant("Shooter", Vector3.zero, t)
