@@ -44,6 +44,7 @@ type State = {
 	pendingStorm: Types.StormUpdatePayload?, -- a StormUpdate sent outside a round, drawn when the round starts
 	stormShown: number?, -- the whole seconds the storm chip shows, so it is rewritten only on change
 	clockShown: number?, -- the whole seconds the timer shows, so the text is built only when it changes
+	waiting: boolean, -- the intermission is waiting for enough players: no countdown, show the count instead
 	lastRound: number?, -- the round of the last RoundState, to spot a new match
 	copies: { [string]: number }, -- how many of each card the local player holds this match (for the effect line)
 	rootPart: BasePart?, -- the local character's root, cached per character (no per-frame lookup)
@@ -61,8 +62,14 @@ local function current(): State
 	return assert(state, "HudController.start() has not run")
 end
 
+-- shortcut: counts Players only, so bots (#22) don't count yet; add them when the client can see bots.
+local function refreshWaiting(s: State)
+	Hud.setWaiting(s.hud, if s.waiting then HudModel.waitingText(#Players:GetPlayers()) else nil)
+end
+
 -- The players-left row: everyone seen in the round so far, and who is still in it.
 local function refreshRoster(s: State)
+	refreshWaiting(s) -- the same player joins and leaves move the waiting count
 	if s.phase ~= "Round" then
 		Hud.setRoster(s.hud, {})
 		return
@@ -103,6 +110,8 @@ function HudController.onRoundState(payload: Types.RoundStatePayload)
 		table.clear(s.roundOrder)
 	end
 	s.phase = payload.phase
+	s.waiting = payload.waiting == true
+	s.clockShown = nil -- redraw the countdown after a wait
 	refreshRoster(s)
 	s.endsAt = payload.endsAt
 	if typeof(payload.round) == "number" then
@@ -181,7 +190,7 @@ local function render(dt: number)
 	local now = Workspace:GetServerTimeNow()
 	local left = s.endsAt - now
 	local clockSeconds = if left > 0 then math.ceil(left) else 0
-	if s.clockShown ~= clockSeconds then
+	if not s.waiting and s.clockShown ~= clockSeconds then
 		s.clockShown = clockSeconds
 		Hud.setClock(s.hud, clockSeconds)
 	end
@@ -268,6 +277,7 @@ function HudController.start()
 		healthConnections = {},
 		stormShown = -1,
 		clockShown = nil,
+		waiting = false,
 		lastRound = nil,
 		copies = {},
 		rootPart = nil,

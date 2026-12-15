@@ -279,3 +279,16 @@ describe("HudModel hand rules", function()
 		end
 	end)
 end)
+
+describe("HudModel.waitingText", function()
+	local need = Config.Match.MinPlayers
+
+	it("shows the players here out of the players needed", function()
+		expect(HudModel.waitingText(1)).toBe(`1/{need}`)
+	end)
+
+	it("never shows more than needed, or less than nobody", function()
+		expect(HudModel.waitingText(need + 3)).toBe(`{need}/{need}`)
+		expect(HudModel.waitingText(-1)).toBe(`0/{need}`)
+	end)
+end)

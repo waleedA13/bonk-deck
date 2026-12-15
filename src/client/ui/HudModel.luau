@@ -58,6 +58,12 @@ function HudModel.clock(seconds: number): string
 	return string.format("%d:%02d", whole // 60, whole % 60)
 end
 
+-- "1/2": players in the server out of Config.Match.MinPlayers, while the intermission waits for enough.
+function HudModel.waitingText(players: number): string
+	local need = Config.Match.MinPlayers
+	return `{math.clamp(players, 0, need)}/{need}`
+end
+
 function HudModel.roundText(round: number): string
 	local max = Config.Match.MaxRounds
 	local n = if finite(round) then math.clamp(math.floor(round), 1, max) else 1

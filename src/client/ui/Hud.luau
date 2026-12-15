@@ -33,6 +33,8 @@ export type Hud = {
 	scale: UIScale,
 	pill: Frame,
 	round: TextLabel,
+	roundNumber: number, -- the last round set, shown again once the wait for players ends
+	waiting: boolean,
 	clock: TextLabel,
 	storm: TextLabel,
 	winPips: { TextLabel },
@@ -295,6 +297,8 @@ function Hud.new(parent: Instance, options: Options): Hud
 		scale = scale,
 		pill = pill,
 		round = round,
+		roundNumber = 1,
+		waiting = false,
 		clock = clock,
 		storm = storm,
 		winPips = winPips,
@@ -323,7 +327,22 @@ function Hud.applyScale(hud: Hud, safeArea: Vector2)
 end
 
 function Hud.setRound(hud: Hud, round: number)
-	hud.round.Text = HudModel.roundText(round)
+	hud.roundNumber = round
+	if not hud.waiting then
+		hud.round.Text = HudModel.roundText(round)
+	end
+end
+
+-- While the server waits for enough players (no countdown yet), the sticker says WAITING with the player count
+-- (HudModel.waitingText) instead of a 0:00 that looks frozen. nil: back to the round and the countdown.
+function Hud.setWaiting(hud: Hud, players: string?)
+	hud.waiting = players ~= nil
+	if players then
+		hud.round.Text = "WAITING"
+		hud.clock.Text = players
+	else
+		hud.round.Text = HudModel.roundText(hud.roundNumber)
+	end
 end
 
 function Hud.setClock(hud: Hud, seconds: number)

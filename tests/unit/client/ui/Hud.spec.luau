@@ -148,6 +148,17 @@ describe("Hud setters", function()
 		end
 	end)
 
+	it("says WAITING with the player count instead of a frozen 0:00, then goes back to the round", function()
+		Hud.setRound(hud, 3)
+		Hud.setWaiting(hud, "1/2")
+		expect(hud.round.Text).toBe("WAITING")
+		expect(hud.clock.Text).toBe("1/2")
+		Hud.setWaiting(hud, nil)
+		expect(hud.round.Text).toBe(HudModel.roundText(3))
+		Hud.setClock(hud, 75)
+		expect(hud.clock.Text).toBe("1:15")
+	end)
+
 	it("fills one star per round win in HUD yellow", function()
 		Hud.setWins(hud, 2)
 		local filled = 0
