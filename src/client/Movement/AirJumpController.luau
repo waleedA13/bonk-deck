@@ -72,8 +72,15 @@ end
 function AirJumpController.start()
 	local player = Players.LocalPlayer
 	local state = AirJumpRules.new()
+	-- A new allowance applies at once when standing on real floor (a pick between jumps), else at the next landing.
 	local function syncAllowance()
 		AirJumpRules.setAllowance(state, player:GetAttribute("AirJumps"))
+		local character = player.Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		if character and humanoid and root and root:IsA("BasePart") and not airborne(humanoid) then
+			AirJumpRules.land(state, floorNormalY(character, root, humanoid))
+		end
 	end
 	player:GetAttributeChangedSignal("AirJumps"):Connect(syncAllowance)
 	syncAllowance()

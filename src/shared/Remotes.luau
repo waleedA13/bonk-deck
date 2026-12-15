@@ -106,8 +106,14 @@ return table.freeze({
 	-- left. Not in the issue's list: added so the draft screen has an event to send (#2).
 	PickCard = remoteEvent("PickCard"),
 
-	-- Server to all clients: (Types.CardPickedPayload). A player took a card, so every client can show it over
-	-- them (enemy cards are visible). When it fires is #16's call: sending each pick during the draft would let
-	-- players counter-pick, so it may wait until the draft closes. Clients never fire it.
+	-- Server to clients: (Types.CardPickedPayload). A player took a card, so clients can show it over them (enemy
+	-- cards are visible). The picker hears at once; at the draft's close, everyone who hasn't had it yet, so nobody
+	-- counter-picks inside the 12 s. A joining player gets one per card that is already public, never a pick still
+	-- hidden in an open draft (that one comes at the close). Each client hears each pick once. Clients never fire it.
 	CardPicked = remoteEvent("CardPicked"),
+
+	-- Server to all clients: (Types.CurseStatePayload). The cursed Leader and their running curses, sent whole when
+	-- they change (round start, a Butter Fingers use spent, cleared) and to each joining player. Feel (#23) draws
+	-- Sauce Trail's trail and the slow-reload icon from it. No client names a target. Clients never fire it.
+	CurseState = remoteEvent("CurseState"),
 })
