@@ -26,3 +26,8 @@ require(script.Camera.Spectate).start()
 require(script.Weapons.BlasterController).start()
 -- Dodge input and the local dash (#12).
 require(script.Weapons.DodgeController).start()
+-- Settings, touch buttons, aim on touch and gamepad, and the dodge animation (#18). After combat input exists.
+require(script.ui.Settings.SettingsController).start()
+require(script.Input.TouchControls).start()
+require(script.Input.AimController).start()
+require(script.vfx.DodgeLean).start(require(ReplicatedStorage.Shared.Remotes).Dodged)

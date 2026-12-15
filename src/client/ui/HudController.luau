@@ -254,7 +254,7 @@ function HudController.start()
 	local player = Players.LocalPlayer
 	local playerGui = player:WaitForChild("PlayerGui")
 	local hud = Hud.new(playerGui, {
-		memeMode = true, -- #18 adds the Settings toggle
+		memeMode = player:GetAttribute("SettingMemeMode") ~= 0, -- the Meme Mode setting (#18); on until it's set
 		reducedMotion = GuiService.ReducedMotionEnabled,
 	})
 	local s: State = {
@@ -333,6 +333,12 @@ function HudController.start()
 
 	-- Remotes waits for the server's folder, so require it only once the HUD is up.
 	local Remotes = require(ReplicatedStorage.Shared.Remotes)
+	table.insert(
+		s.connections,
+		player:GetAttributeChangedSignal("SettingMemeMode"):Connect(function()
+			hud.options.memeMode = player:GetAttribute("SettingMemeMode") ~= 0 -- the next card popup uses it
+		end)
+	)
 	table.insert(s.connections, Remotes.RoundState.OnClientEvent:Connect(HudController.onRoundState))
 	table.insert(s.connections, Remotes.StormUpdate.OnClientEvent:Connect(HudController.onStormUpdate))
 	table.insert(s.connections, Remotes.CardPicked.OnClientEvent:Connect(HudController.onCardPicked))

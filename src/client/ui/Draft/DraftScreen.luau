@@ -8,6 +8,7 @@
 -- card pops. Reduced Motion skips the slide and the pop.
 
 local GuiService = game:GetService("GuiService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
@@ -178,7 +179,7 @@ local function draftCard(
 		name = info.name,
 		tier = info.tier,
 		effect = DraftModel.cardText(info),
-	}, { memeMode = true })
+	}, { memeMode = Players.LocalPlayer:GetAttribute("SettingMemeMode") ~= 0 }) -- the Meme Mode setting (#18)
 	card.Size = UDim2.fromScale(1, 1)
 	local art = assert(card:FindFirstChild("ArtWindow"), "UiKit.card builds ArtWindow") :: Frame
 	art.Position = UDim2.fromScale(0.5, 0.18)
