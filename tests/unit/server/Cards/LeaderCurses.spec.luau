@@ -95,7 +95,7 @@ describe("LeaderCurses.value and spend", function()
 	end)
 end)
 
-describe("LeaderCurses.forget (the target leaves or a bot takes the slot)", function()
+describe("LeaderCurses.forget (the target leaves and nobody takes the slot)", function()
 	it("ends the curses when the target is forgotten, and tells listeners", function()
 		local heard: { string } = {}
 		LeaderCurses.onChanged(function(previous: number?)
@@ -117,6 +117,28 @@ describe("LeaderCurses.forget (the target leaves or a bot takes the slot)", func
 		LeaderCurses.forget(OTHER)
 		expect(LeaderCurses.state(START).target).toBe(LEADER)
 		expect(calls).toBe(0)
+	end)
+end)
+
+describe("LeaderCurses.handOver (a bot takes the slot, #22)", function()
+	it("moves the target and its running curses to the bot, and tells listeners", function()
+		LeaderCurses.set(LEADER, { SAUCE, BUTTER }, START, ROUND_END)
+		local heard: { number? } = {}
+		LeaderCurses.onChanged(function(previous: number?)
+			table.insert(heard, previous)
+		end)
+		LeaderCurses.handOver(LEADER, OTHER)
+		task.wait()
+		expect(LeaderCurses.state(START).target).toBe(OTHER)
+		expect(LeaderCurses.value(OTHER, "ReloadTime", 1.6, START) > 1.6).toBe(true)
+		expect(LeaderCurses.value(LEADER, "ReloadTime", 1.6, START)).toBe(1.6)
+		expect(heard).toEqual({ LEADER })
+	end)
+
+	it("does nothing when the leaver isn't the target", function()
+		LeaderCurses.set(LEADER, { BUTTER }, START, ROUND_END)
+		LeaderCurses.handOver(OTHER, -77)
+		expect(LeaderCurses.state(START).target).toBe(LEADER)
 	end)
 end)
 
