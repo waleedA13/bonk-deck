@@ -235,4 +235,53 @@ describe("ShotRules.originOk", function()
 	end)
 end)
 
+describe("ShotRules.allowRequest with its own limit (#12: dodge and weapon picks)", function()
+	it("caps a remote at the limit it is given instead of the Fire limit", function()
+		local limit = ShotRules.newLimit()
+		for _ = 1, 3 do
+			expect(ShotRules.allowRequest(limit, 5, 3)).toBe(true)
+		end
+		expect(ShotRules.allowRequest(limit, 5.5, 3)).toBe(false)
+		expect(ShotRules.allowRequest(limit, 6, 3)).toBe(true)
+	end)
+end)
+
+describe("ShotRules.parseDodge (#12)", function()
+	it("accepts a direction and returns it flat (no up or down) and unit length", function()
+		local dodge, reason = ShotRules.parseDodge({ direction = Vector3.new(3, 4, 0) })
+		expect(reason).toBe(nil)
+		assert(dodge, "expected a dodge")
+		expect(dodge.direction.Y).toBe(0)
+		expect(dodge.direction.X).toBeCloseTo(1, 6)
+	end)
+
+	it("rejects anything but a table with exactly the direction key", function()
+		expect(select(2, ShotRules.parseDodge(nil))).toBe("BadPayload")
+		expect(select(2, ShotRules.parseDodge("left"))).toBe("BadPayload")
+		expect(select(2, ShotRules.parseDodge({}))).toBe("BadPayload")
+		expect(select(2, ShotRules.parseDodge({ direction = Vector3.xAxis, extra = 1 }))).toBe("BadPayload")
+	end)
+
+	it("rejects a direction that isn't a finite Vector3 with some sideways length", function()
+		for _, bad in { "x", 5, Vector3.new(NAN, 0, 1), Vector3.new(INF, 0, 0), Vector3.yAxis, Vector3.zero } do
+			expect(`{bad}: {select(2, ShotRules.parseDodge({ direction = bad }))}`).toBe(`{bad}: BadDirection`)
+		end
+	end)
+end)
+
+describe("ShotRules.parsePickWeapon (#12)", function()
+	it("accepts a weapon id from the config", function()
+		expect(ShotRules.parsePickWeapon({ weaponId = "NoodleSniper" })).toBe("NoodleSniper")
+	end)
+
+	it("rejects a bad shape, a non-string, a long string or an id the config doesn't have", function()
+		expect(select(2, ShotRules.parsePickWeapon(nil))).toBe("BadPayload")
+		expect(select(2, ShotRules.parsePickWeapon({ weaponId = "NoodleSniper", x = 1 }))).toBe("BadPayload")
+		expect(select(2, ShotRules.parsePickWeapon({ weaponId = 2 }))).toBe("BadWeapon")
+		expect(select(2, ShotRules.parsePickWeapon({ weaponId = string.rep("a", 1000) }))).toBe("BadWeapon")
+		expect(select(2, ShotRules.parsePickWeapon({ weaponId = "GoldenBazooka" }))).toBe("BadWeapon")
+		expect(select(2, ShotRules.parsePickWeapon({ weaponId = "__index" }))).toBe("BadWeapon")
+	end)
+end)
+
 return nil

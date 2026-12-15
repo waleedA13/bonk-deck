@@ -18,6 +18,7 @@ local NUMBER_FIELDS = {
 	"ReloadTime",
 	"projectileRadius",
 	"maxRange",
+	"lastShotMultiplier",
 }
 
 describe("WeaponConfig", function()
@@ -62,6 +63,43 @@ describe("WeaponConfig", function()
 
 	it("marks numbers the plan doesn't give as placeholders for the balance pass (#26)", function()
 		expect(WeaponConfig.Weapons.ChickenBlaster.placeholder).toBe(true)
+		expect(WeaponConfig.Weapons.NoodleSniper.placeholder).toBe(true)
+	end)
+
+	it("has the Pool Noodle Sniper (#12): slow, hard-hitting noodles, longer range than the Blaster", function()
+		local sniper = WeaponConfig.Weapons.NoodleSniper
+		local blaster = WeaponConfig.Weapons.ChickenBlaster
+		expect(sniper.displayName).toBe("Pool Noodle Sniper")
+		expect(sniper.Damage > blaster.Damage).toBe(true)
+		expect(sniper.FireRate < blaster.FireRate).toBe(true)
+		expect(sniper.ProjectileSpeed < blaster.ProjectileSpeed).toBe(true) -- "slow noodle" (plan)
+		expect(sniper.maxRange > blaster.maxRange).toBe(true)
+		expect(sniper.MagSize >= 2).toBe(true) -- the last noodle must be a different shot from the first
+	end)
+
+	it(
+		"makes the last noodle in the Sniper's magazine do 2x (plan), and the Blaster's last shot nothing extra",
+		function()
+			expect(WeaponConfig.Weapons.NoodleSniper.lastShotMultiplier).toBe(2)
+			expect(WeaponConfig.Weapons.ChickenBlaster.lastShotMultiplier).toBe(1)
+		end
+	)
+
+	it("gives the Sniper a scope zoom (a narrower camera field of view, client only) and the Blaster none", function()
+		local fov = WeaponConfig.Weapons.NoodleSniper.scopeFieldOfView
+		expect(typeof(fov)).toBe("number")
+		expect((fov :: number) > 10 and (fov :: number) < 70).toBe(true)
+		expect(WeaponConfig.Weapons.ChickenBlaster.scopeFieldOfView).toBe(nil)
+	end)
+
+	it("lists the weapons a player can pick, in pick order, each one in the config", function()
+		expect(#WeaponConfig.PickOrder).toBe(2)
+		expect(WeaponConfig.PickOrder[1]).toBe("ChickenBlaster")
+		expect(WeaponConfig.PickOrder[2]).toBe("NoodleSniper")
+		for _, id in WeaponConfig.PickOrder do
+			expect(`{id} known={WeaponConfig.Weapons[id] ~= nil}`).toBe(`{id} known=true`)
+		end
+		expect(WeaponConfig.SwapSeconds > 0).toBe(true)
 	end)
 
 	it("is frozen all the way down, so no code changes weapon stats at runtime", function()

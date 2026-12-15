@@ -12,6 +12,10 @@ local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 local CombatConfig = require(ServerScriptService.Server.Combat.CombatConfig)
 local CombatService = require(ServerScriptService.Server.Combat.CombatService)
 local DataRuntime = require(ServerScriptService.Server.Data.DataRuntime)
+local CardBuild = require(ServerScriptService.Server.Cards.CardBuild)
+local Cards = require(ReplicatedStorage.Shared.Cards)
+local DodgeRules = require(ReplicatedStorage.Shared.Weapons.DodgeRules)
+local WeaponStats = require(ServerScriptService.Server.Combat.WeaponStats)
 local MatchActivity = require(ServerScriptService.Server.Data.MatchActivity)
 
 local describe = JestGlobals.describe
@@ -21,6 +25,9 @@ local afterEach = JestGlobals.afterEach
 
 local BLASTER = WeaponConfig.Weapons.ChickenBlaster
 local INTERVAL = 1 / BLASTER.FireRate
+local SNIPER = WeaponConfig.Weapons.NoodleSniper
+local SNIPER_INTERVAL = 1 / SNIPER.FireRate
+local DODGE = DodgeRules.Config
 local BASE = Vector3.new(3000, 50, 0)
 
 local models: { Instance } = {}
@@ -296,6 +303,41 @@ describe("CombatService.request", function()
 			CombatService.request(shooter, fire(1, Vector3.new(0, 1.5, -10), Vector3.new(0, 0, -1), t + 0.05), t + 0.05)
 		expect(reason).toBe("OriginBlocked")
 	end)
+
+	it(
+		"rejects a chest 3.5 studs inside a 12-stud terrain wall whose voxels are only a quarter full (C4-1, T2)",
+		function()
+			local t = freshTime()
+			-- A 24 x 24 x 12 wall of Concrete at occupancy 0.25, on the 4-stud voxel grid, from z -12 to -24.
+			local low = BASE + Vector3.new(-12, -10, -24)
+			local high = BASE + Vector3.new(12, 14, -12)
+			local region = Region3.new(low, high)
+			local nx, ny, nz = 6, 6, 3
+			local materials, occupancies = {}, {}
+			for x = 1, nx do
+				materials[x], occupancies[x] = {}, {}
+				for y = 1, ny do
+					materials[x][y], occupancies[x][y] = {}, {}
+					for z = 1, nz do
+						materials[x][y][z] = Enum.Material.Concrete
+						occupancies[x][y][z] = 0.25
+					end
+				end
+			end
+			workspace.Terrain:WriteVoxels(region, 4, materials, occupancies)
+			table.insert(terrainBlocks, { cframe = CFrame.new((low + high) / 2), size = high - low })
+			task.wait()
+			local shooter = combatant("Shooter", Vector3.new(0, 0, -15.5), t)
+			local _, target = combatant("Target", Vector3.new(0, 0, -40), t)
+
+			local _, reason =
+				CombatService.request(shooter, fire(1, Vector3.new(0, 1.5, -17.5), Vector3.new(0, 0, -1), t), t)
+			CombatService.step(t + 1)
+
+			expect(reason).toBe("OriginBlocked")
+			expect(healthOf(target)).toBe(100)
+		end
+	)
 
 	-- A cylinder part of `size` (axis along X) centred at BASE + offset.
 	local function cylinderAt(offset: Vector3, size: Vector3)
@@ -695,6 +737,316 @@ describe("CombatService and the #21 activity hooks", function()
 		CombatService.step(t + 1)
 
 		expect(activity:get(shooter).damage).toBe(5)
+	end)
+end)
+
+-- #12 -----------------------------------------------------------------------------------------------------------
+
+-- A tracked combatant whose card build is `cards` (set before tracking, as #16 will between rounds).
+local function carded(name: string, offset: Vector3, now: number, cards: { any }): (any, Model)
+	local model = rig(name, offset)
+	local player = fakePlayer(model)
+	WeaponStats.setBuild(player.UserId, CardBuild.new(cards :: any))
+	CombatService.track(player.UserId, model)
+	CombatService.sample(now)
+	return player, model
+end
+
+-- An Upgrade card with these effects (test only, like the card engine's own spec).
+local function upgrade(id: string, effects: { any }): any
+	return { id = id, name = id, rarity = "Mid", type = "Upgrade", target = "Self", text = id, effects = effects }
+end
+local WRAP = upgrade("Wrap", { { kind = "shield", amount = 30 } })
+local STREAK = upgrade("Streak", { { kind = "streak", everySeconds = 3, bonus = 0.05, maxBonus = 0.3 } })
+
+local function pick(player: any, weaponId: string, now: number): (boolean, string?)
+	return CombatService.pickWeapon(player, { weaponId = weaponId }, now)
+end
+
+local function dodge(player: any, now: number): (boolean, string?)
+	return CombatService.dodge(player, { direction = Vector3.new(1, 0, 0) }, now)
+end
+
+describe("CombatService: the Noodle Sniper and weapon picks (#12)", function()
+	it("fires the Noodle Sniper once picked, with its own damage and magazine", function()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local _, target = combatant("Target", Vector3.new(0, 0, -30), t)
+
+		expect((pick(shooter, "NoodleSniper", t))).toBe(true)
+		expect(shooter:GetAttribute("Weapon")).toBe("NoodleSniper")
+		local now = t + WeaponConfig.SwapSeconds
+		CombatService.sample(now)
+		local ok, reason =
+			CombatService.request(shooter, fire(1, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), now), now)
+		expect(reason).toBe(nil)
+		expect(ok).toBe(true)
+		expect(shooter:GetAttribute("Ammo")).toBe(SNIPER.MagSize - 1)
+		CombatService.step(now + 1)
+		expect(healthOf(target)).toBe(100 - SNIPER.Damage)
+	end)
+
+	it("makes the last noodle in the magazine do 2x, and marks that shot boosted", function()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local _, target = combatant("Target", Vector3.new(0, 0, -30), t)
+		humanoidOf(target).MaxHealth = 1000
+		humanoidOf(target).Health = 1000
+		pick(shooter, "NoodleSniper", t)
+
+		local now = t + WeaponConfig.SwapSeconds
+		for id = 1, SNIPER.MagSize do
+			now += SNIPER_INTERVAL
+			CombatService.sample(now)
+			local before = healthOf(target)
+			local ok = CombatService.request(shooter, fire(id, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), now), now)
+			expect(`shot {id} ok={ok}`).toBe(`shot {id} ok=true`)
+			local results = CombatService.step(now + 1)
+			local last = id == SNIPER.MagSize
+			local expected = if last then SNIPER.Damage * SNIPER.lastShotMultiplier else SNIPER.Damage
+			expect(`shot {id} took {before - healthOf(target)}`).toBe(`shot {id} took {expected}`)
+			expect(`shot {id} boosted={results[1].boosted}`).toBe(`shot {id} boosted={last}`)
+		end
+	end)
+
+	it("never refills a magazine on a swap, and holds the next shot for the swap time", function()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local now = t
+		for id = 1, 2 do
+			now += INTERVAL
+			CombatService.request(shooter, fire(id, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), now), now)
+		end
+		expect(shooter:GetAttribute("Ammo")).toBe(BLASTER.MagSize - 2)
+
+		now += INTERVAL
+		pick(shooter, "NoodleSniper", now)
+		expect(shooter:GetAttribute("Ammo")).toBe(SNIPER.MagSize)
+		local _, early = CombatService.request(shooter, fire(3, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), now), now)
+		expect(early).toBe("TooFast")
+
+		now += WeaponConfig.SwapSeconds
+		pick(shooter, "ChickenBlaster", now)
+		expect(shooter:GetAttribute("Weapon")).toBe("ChickenBlaster")
+		expect(shooter:GetAttribute("Ammo")).toBe(BLASTER.MagSize - 2)
+	end)
+
+	it("ignores a pick of the weapon already held (no swap delay)", function()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		expect((pick(shooter, "ChickenBlaster", t))).toBe(true)
+		local ok = CombatService.request(shooter, fire(1, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), t), t)
+		expect(ok).toBe(true)
+	end)
+
+	it("rejects a weapon the config doesn't have, and drops a flood of picks", function()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local _, reason = pick(shooter, "GoldenBazooka", t)
+		expect(reason).toBe("BadWeapon")
+		local limited = 0
+		for _ = 1, 20 do
+			local _, r = pick(shooter, "NoodleSniper", t)
+			if r == "RateLimited" then
+				limited += 1
+			end
+		end
+		expect(limited > 0).toBe(true)
+	end)
+end)
+
+describe("CombatService: dodge charges and i-frames (#12)", function()
+	it("spends a charge per dodge, publishes the charges, and refuses one with none left", function()
+		local t = freshTime()
+		local player = combatant("Dodger", Vector3.zero, t)
+		expect(player:GetAttribute("DodgeCharges")).toBe(DODGE.MaxCharges)
+		expect((dodge(player, t))).toBe(true)
+		expect(player:GetAttribute("DodgeCharges")).toBe(DODGE.MaxCharges - 1)
+		expect(player:GetAttribute("DodgeRechargeAt")).toBe(t + DODGE.RechargeSeconds)
+		expect((dodge(player, t + DODGE.GapSeconds))).toBe(true)
+		local _, reason = dodge(player, t + 2 * DODGE.GapSeconds)
+		expect(reason).toBe("NoCharges")
+	end)
+
+	it("gives a charge back after the recharge time and tells the HUD", function()
+		local t = freshTime()
+		local player = combatant("Dodger", Vector3.zero, t)
+		dodge(player, t)
+		CombatService.step(t + DODGE.RechargeSeconds)
+		expect(player:GetAttribute("DodgeCharges")).toBe(DODGE.MaxCharges)
+		expect(player:GetAttribute("DodgeRechargeAt")).toBe(0)
+	end)
+
+	it("does nothing to a target hit inside its i-frames: no damage, no hit, no #21 damage", function()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local victim, target = combatant("Target", Vector3.new(0, 0, -30), t)
+		CombatService.request(shooter, fire(1, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), t), t)
+		-- The chicken reaches the target about 0.2 s after t; the dodge opens its window just before.
+		expect((dodge(victim, t + 0.05))).toBe(true)
+		local results = CombatService.step(t + 1)
+		expect(results[1].kind).toBe("Dodged")
+		expect(healthOf(target)).toBe(100)
+		local summary = CombatService.statsFor(shooter.UserId)
+		assert(summary, "expected stats")
+		expect(summary.hits).toBe(0)
+	end)
+
+	it("lands a hit that arrives after the i-frames end", function()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local victim, target = combatant("Target", Vector3.new(0, 0, -30), t)
+		dodge(victim, t)
+		local later = t + DODGE.IFrameSeconds
+		CombatService.sample(later)
+		CombatService.request(shooter, fire(1, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), later), later)
+		local results = CombatService.step(later + 1)
+		expect(results[1].kind).toBe("Target")
+		expect(healthOf(target)).toBe(100 - BLASTER.Damage)
+	end)
+
+	it("lands a hit from a shot that reached the target before the dodge (a backdated shot)", function()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t, 0.6)
+		local victim, target = combatant("Target", Vector3.new(0, 0, -30), t)
+		dodge(victim, t + 0.3)
+		-- Fired at t, received at t + 0.3 with a 0.6 s ping: simulated from t, it reached the target (about t + 0.2)
+		-- before the dodge.
+		CombatService.sample(t + 0.3)
+		CombatService.request(shooter, fire(1, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), t), t + 0.3)
+		CombatService.step(t + 1)
+		expect(healthOf(target)).toBe(100 - BLASTER.Damage)
+		expect(victim:GetAttribute("DodgeCharges")).toBe(DODGE.MaxCharges - 1)
+	end)
+
+	it("doesn't let a knocked-out player dodge, and refuses a bad payload", function()
+		local t = freshTime()
+		local player, model = combatant("Dodger", Vector3.zero, t)
+		local _, bad = CombatService.dodge(player, { direction = Vector3.yAxis }, t)
+		expect(bad).toBe("BadDirection")
+		humanoidOf(model).Health = 0
+		local _, reason = dodge(player, t)
+		expect(reason).toBe("NotAlive")
+	end)
+
+	it("drops a flood of dodge requests past their own limit", function()
+		local t = freshTime()
+		local player = combatant("Dodger", Vector3.zero, t)
+		local limited = 0
+		for _ = 1, 20 do
+			local _, r = dodge(player, t)
+			if r == "RateLimited" then
+				limited += 1
+			end
+		end
+		expect(limited > 0).toBe(true)
+	end)
+
+	it("refills dodge charges on a new character", function()
+		local t = freshTime()
+		local player = combatant("Dodger", Vector3.zero, t)
+		dodge(player, t)
+		local respawned = rig("Dodger2", Vector3.new(0, 0, 10))
+		player.Character = respawned
+		CombatService.track(player.UserId, respawned)
+		expect(player:GetAttribute("DodgeCharges")).toBe(DODGE.MaxCharges)
+	end)
+end)
+
+describe("CombatService: damage, shields, heals and knockouts (#12)", function()
+	it("gives a new character 100 HP, or more with Thicc Skin", function()
+		local t = freshTime()
+		local _, plain = combatant("Plain", Vector3.zero, t)
+		expect(humanoidOf(plain).MaxHealth).toBe(100)
+		expect(healthOf(plain)).toBe(100)
+		local _, thicc = carded("Thicc", Vector3.new(10, 0, 0), t, { Cards.get("ThiccSkin") })
+		expect(humanoidOf(thicc).MaxHealth).toBe(125)
+		expect(healthOf(thicc)).toBe(125)
+	end)
+
+	it("lets a card shield take a hit first; the hit still counts, and #21 sees only the health taken", function()
+		local activity = MatchActivity.new()
+		DataRuntime.use({} :: any, { shotAccepted = function(_self, _player) end } :: any, activity)
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local victim, target = carded("Target", Vector3.new(0, 0, -30), t, { WRAP })
+		expect(victim:GetAttribute("Shield")).toBe(30)
+
+		CombatService.request(shooter, fire(1, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), t), t)
+		local first = CombatService.step(t + 1)
+		expect(first[1].kind).toBe("Target")
+		expect(healthOf(target)).toBe(100)
+		expect(victim:GetAttribute("Shield")).toBe(30 - BLASTER.Damage)
+		expect(activity:get(shooter).damage).toBe(0)
+		local summary = CombatService.statsFor(shooter.UserId)
+		assert(summary, "expected stats")
+		expect(summary.hits).toBe(1)
+
+		local later = t + 1 + INTERVAL
+		CombatService.sample(later)
+		CombatService.request(shooter, fire(2, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), later), later)
+		CombatService.step(later + 1)
+		local spill = BLASTER.Damage - (30 - BLASTER.Damage)
+		expect(healthOf(target)).toBe(100 - spill)
+		expect(victim:GetAttribute("Shield")).toBe(0)
+		expect(activity:get(shooter).damage).toBe(spill)
+	end)
+
+	it("heals a Vampire Fangs attacker from damage dealt, shield part included, never from overkill", function()
+		local t = freshTime()
+		local shooter, shooterModel = carded("Shooter", Vector3.zero, t, { Cards.get("VampireFangs") })
+		humanoidOf(shooterModel).Health = 50
+		local _, target = carded("Target", Vector3.new(0, 0, -30), t, { WRAP })
+		humanoidOf(target).Health = 5 -- 30 shield + 5 health: a 20 damage hit is all dealt, no overkill yet
+
+		CombatService.request(shooter, fire(1, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), t), t)
+		CombatService.step(t + 1)
+		expect(healthOf(shooterModel)).toBeCloseTo(50 + 0.2 * BLASTER.Damage, 6)
+
+		-- 10 shield + 5 health left: the next 20 damage hit only had 15 to take.
+		local later = t + 1 + INTERVAL
+		CombatService.sample(later)
+		CombatService.request(shooter, fire(2, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), later), later)
+		CombatService.step(later + 1)
+		expect(healthOf(target) <= 0).toBe(true)
+		expect(healthOf(shooterModel)).toBeCloseTo(50 + 0.2 * BLASTER.Damage + 0.2 * 15, 6)
+	end)
+
+	it("restarts the victim's Mewing Streak on any hit, even one a shield takes whole", function()
+		local t = freshTime()
+		local streaker, streakerModel = carded("Streaker", Vector3.zero, t, { STREAK, WRAP })
+		local other = combatant("Other", Vector3.new(0, 0, -30), t)
+		local _, dummy = combatant("Dummy", Vector3.new(30, 0, 0), t)
+
+		-- 6 s unhit: +10% damage.
+		local now = t + 6
+		CombatService.sample(now)
+		CombatService.request(streaker, fire(1, Vector3.new(2, 0, 0), Vector3.new(1, 0, 0), now), now)
+		CombatService.step(now + 1)
+		expect(healthOf(dummy)).toBeCloseTo(100 - BLASTER.Damage * 1.1, 6)
+
+		-- Hit (the shield takes it all), then fire straight away: back to x1.
+		now += 1
+		CombatService.sample(now)
+		CombatService.request(other, fire(1, Vector3.new(0, 0, -28), Vector3.new(0, 0, 1), now), now)
+		CombatService.step(now + 1)
+		expect(healthOf(streakerModel)).toBe(100)
+		now += 1
+		CombatService.sample(now)
+		local before = healthOf(dummy)
+		CombatService.request(streaker, fire(2, Vector3.new(2, 0, 0), Vector3.new(1, 0, 0), now), now)
+		CombatService.step(now + 1)
+		expect(before - healthOf(dummy)).toBeCloseTo(BLASTER.Damage, 6)
+	end)
+
+	it("ragdolls a knocked-out target (then feel plays the confetti on Knockout)", function()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local _, target = combatant("Target", Vector3.new(0, 0, -30), t)
+		humanoidOf(target).Health = BLASTER.Damage
+		CombatService.request(shooter, fire(1, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), t), t)
+		expect(CombatService.step(t + 1)[1].knockout).toBe(true)
+		expect(target:GetAttribute("Ragdolled")).toBe(true)
 	end)
 end)
 
