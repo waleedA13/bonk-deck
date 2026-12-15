@@ -83,7 +83,8 @@ local function snap(phase: any, fields: { [string]: any }?): any
 		knockoutOrder = {},
 		participants = { BOT, 1, 2, 3 },
 	}
-	for key, value in fields or {} do
+	local given: { [string]: any } = fields or {}
+	for key, value in given do
 		s[key] = value
 	end
 	return s
@@ -149,42 +150,56 @@ describe("DraftService.open", function()
 		expect(offers[1].offers).toEqual({})
 	end)
 
-	it("gives the first knocked out 4 offers and last place 2 picks, counting only players who were in the round", function()
-		use(Cards.all())
-		DraftService.phase("Round", snap("Round", { participants = { 1, 2, 3 } }))
-		-- 4 joined mid-round: 0 wins and no knockout, yet not last place
-		DraftService.phase(
-			"Draft",
-			snap("Draft", { participants = { 1, 2, 3, 4 }, wins = { [1] = 1 }, knockoutOrder = { 3 } })
-		)
-		expect(#offers[3].offers).toBe(Config.Draft.FirstKnockedOutOffers)
-		expect(offers[3].picks).toBe(Config.Draft.LastPlacePicks)
-		expect(#offers[2].offers).toBe(Config.Draft.Offers)
-		expect(offers[2].picks).toBe(Config.Draft.Picks)
-		expect(offers[4].picks).toBe(Config.Draft.Picks)
-	end)
+	it(
+		"gives the first knocked out 4 offers and last place 2 picks, counting only players who were in the round",
+		function()
+			use(Cards.all())
+			humans = { 1, 2, 3, 4 }
+			DraftService.phase("Round", snap("Round", { participants = { 1, 2, 3 } }))
+			-- 4 joined mid-round: 0 wins and no knockout, yet not last place
+			DraftService.phase(
+				"Draft",
+				snap("Draft", { participants = { 1, 2, 3, 4 }, wins = { [1] = 1 }, knockoutOrder = { 3 } })
+			)
+			expect(#offers[3].offers).toBe(Config.Draft.FirstKnockedOutOffers)
+			expect(offers[3].picks).toBe(Config.Draft.LastPlacePicks)
+			expect(#offers[2].offers).toBe(Config.Draft.Offers)
+			expect(offers[2].picks).toBe(Config.Draft.Picks)
+			expect(offers[4].picks).toBe(Config.Draft.Picks)
+		end
+	)
 
 	it("never deals to someone who joins mid-draft", function()
 		draft()
+		humans = { 1, 2, 3, 4 }
+		DraftService.join(4)
+		expect(#(DraftService.offersFor(1) :: { string })).toBe(Config.Draft.Offers) -- the draft is open and dealt
+		expect(offers[4]).toBeNil()
 		expect(DraftService.offersFor(4)).toBeNil()
-		expect(DraftService.pick(4, "ThiccSkin")).toBe(false)
+		expect((DraftService.pick(4, "ThiccSkin"))).toBe(false)
 	end)
 end)
 
 describe("DraftService.pick", function()
-	it("applies an Upgrade at once and tells only the picker", function()
-		use({ THICC })
-		draft()
-		expect(DraftService.pick(1, "ThiccSkin")).toBe(true)
-		expect(maxHealth(1)).toBe(125)
-		expect(#picked).toBe(1)
-		expect(picked[1]).toEqual({ to = 1, id = 1, cardId = "ThiccSkin" })
-	end)
+	it(
+		"tells only the picker at once and builds the Upgrade at the close, so nothing replicated shows it early",
+		function()
+			use({ THICC })
+			draft()
+			expect((DraftService.pick(1, "ThiccSkin"))).toBe(true)
+			expect(#picked).toBe(1)
+			expect(picked[1]).toEqual({ to = 1, id = 1, cardId = "ThiccSkin" })
+			-- combat publishes weapon stats as Player attributes every client can read, so no build during the draft
+			expect(builds[1]).toBeNil()
+			DraftService.phase("Round", snap("Round"))
+			expect(maxHealth(1)).toBe(125)
+		end
+	)
 
 	it("keeps a Curse out of the build", function()
 		use({ BUTTER })
 		draft({ leader = 3 })
-		expect(DraftService.pick(1, "ButterFingers")).toBe(true)
+		expect((DraftService.pick(1, "ButterFingers"))).toBe(true)
 		expect(builds[1]).toBeNil()
 		expect(#DraftService.cardsOf(1)).toBe(1)
 	end)
@@ -208,7 +223,7 @@ describe("DraftService.pick", function()
 		expect(select(2, DraftService.pickCard(player, { cardId = "ThiccSkin" }))).toBe("RateLimited")
 		expect(#picked).toBe(0)
 		clock += 1
-		expect(DraftService.pickCard(player, { cardId = "ThiccSkin" })).toBe(true)
+		expect((DraftService.pickCard(player, { cardId = "ThiccSkin" }))).toBe(true)
 		expect(#picked).toBe(1)
 	end)
 end)
@@ -262,6 +277,29 @@ describe("DraftService close", function()
 		expect(table.find(logs, "[Draft] curse round=2 target=none cards=ButterFingers,ButterFingers,ButterFingers")).never.toBeNil()
 	end)
 
+	it(
+		"lets the Curses fizzle when the Leader changed during the draft, so nobody is cursed by their own pick",
+		function()
+			use({ BUTTER })
+			draft({ leader = 3 })
+			DraftService.pick(2, "ButterFingers")
+			-- 3 left mid-draft and 2, who picked a Curse against 3, leads now
+			DraftService.phase("Round", snap("Round", { leader = 2, participants = { BOT, 1, 2 } }))
+			expect(LeaderCurses.state(150).target).toBeNil()
+		end
+	)
+
+	it("shows and builds nothing more when the match ends during a draft", function()
+		use({ THICC })
+		draft()
+		DraftService.pick(1, "ThiccSkin")
+		table.clear(picked)
+		DraftService.phase("MatchEnd", snap("MatchEnd"))
+		expect(#picked).toBe(0) -- no auto-picks, no reveal: the cards are cleared in the Intermission anyway
+		expect(builds[1]).toBeNil()
+		expect(builds[2]).toBeNil()
+	end)
+
 	it("refuses a pick after the close, and sets no curse at the match end", function()
 		use({ BUTTER, THICC })
 		draft({ leader = 3 })
@@ -308,14 +346,41 @@ describe("DraftService match lifecycle", function()
 		expect(#DraftService.cardsOf(1)).toBe(1)
 	end)
 
-	it("moves a leaver's cards to the bot that takes the slot, and rebuilds", function()
+	it("moves a leaver's cards to the bot that takes the slot, rebuilds, and shows them under the bot", function()
 		use({ THICC })
 		draft()
 		DraftService.phase("Round", snap("Round"))
+		table.clear(picked)
+		humans = { 2, 3 }
 		DraftService.adopt(1, -2)
 		expect(#DraftService.cardsOf(1)).toBe(0)
 		expect(#DraftService.cardsOf(-2)).toBe(1)
 		expect(maxHealth(-2)).toBe(125)
+		expect(sentTo(2)).toEqual({ { to = 2, id = -2, cardId = "ThiccSkin" } })
+		expect(sentTo(3)).toEqual({ { to = 3, id = -2, cardId = "ThiccSkin" } })
+	end)
+
+	it("never sends a joiner the cards of someone who already left", function()
+		use({ THICC })
+		draft()
+		DraftService.phase("Round", snap("Round"))
+		DraftService.forget(1)
+		table.clear(picked)
+		DraftService.join(9)
+		expect(#sentTo(9)).toBe(3)
+		for _, p in sentTo(9) do
+			expect(p.id).never.toBe(1)
+		end
+	end)
+
+	it("counts kills for the tie-break only during a round", function()
+		DraftService.knockout(9, 1) -- in the Intermission (beforeEach)
+		DraftService.knockout(9, 1)
+		DraftService.phase("Round", snap("Round"))
+		DraftService.knockout(3, 2)
+		DraftService.phase("Draft", snap("Draft", { participants = { 1, 2 }, wins = {} }))
+		expect(offers[1].picks).toBe(Config.Draft.LastPlacePicks) -- 0 round kills against 1
+		expect(offers[2].picks).toBe(Config.Draft.Picks)
 	end)
 
 	it("sends a joiner every public card and the curse state, never a pick still hidden in an open draft", function()
