@@ -551,7 +551,8 @@ end
 
 -- `callback(id)` runs when a player leaves, before the round loop removes them, so #22 can hand the slot to a bot:
 -- `DraftService.adopt` first (the cards), then `handOver`, so the bot's first life already has the leaver's build.
--- It must not yield. Returns a function that stops it.
+-- It must not yield (one that does gets a warning, and the slot is removed without waiting). Returns a function
+-- that stops it.
 function RoundService.onLeaving(callback: LeavingListener): () -> ()
 	table.insert(leavingListeners, callback)
 	return function()
@@ -634,9 +635,14 @@ end
 -- A player is leaving: the leaving listeners may hand the slot over (#22); whoever is still in the match is removed.
 function RoundService.playerLeaving(id: number)
 	for _, listener in table.clone(leavingListeners) do
-		local ok, err = pcall(listener :: (number) -> any, id)
+		-- its own thread: an error is caught, and a yield can't hold up the removal below (the rest of a yielding
+		-- listener runs later, against a slot that is already gone, so it gets a warning)
+		local thread = coroutine.create(listener)
+		local ok, err = coroutine.resume(thread, id)
 		if not ok then
 			warn(`[Rounds] a leaving listener failed: {err}`)
+		elseif coroutine.status(thread) ~= "dead" then
+			warn("[Rounds] a leaving listener yielded; listeners must not yield")
 		end
 	end
 	RoundService.removeParticipant(id)
