@@ -1,0 +1,230 @@
+--!strict
+-- Placeholder fire and hit effects (#7): which event plays what, the all-ages colours and the phone budget.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
+local Workspace = game:GetService("Workspace")
+
+local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local CombatFx = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CombatFx)
+local VfxBudget = require(StarterPlayer.StarterPlayerScripts.Client.vfx.VfxBudget)
+
+local describe = JestGlobals.describe
+local it = JestGlobals.it
+local expect = JestGlobals.expect
+local afterAll = JestGlobals.afterAll
+
+local ME = 1001
+local OTHER = 2002
+
+local function hit(attacker: number, victim: number, position: Vector3): any
+	return { shotId = 1, attacker = attacker, victim = victim, weaponId = "ChickenBlaster", position = position }
+end
+
+local function shot(origin: Vector3, direction: Vector3): any
+	return { shotId = 1, origin = origin, direction = direction, firedAt = 0 }
+end
+
+afterAll(function()
+	CombatFx.reset()
+end)
+
+describe("CombatFx payload checks", function()
+	it("accepts a well-formed HitLanded payload and rejects broken ones", function()
+		expect(CombatFx.validHit(hit(OTHER, ME, Vector3.zero))).toBe(true)
+		expect(CombatFx.validHit(nil)).toBe(false)
+		expect(CombatFx.validHit({ attacker = OTHER, victim = ME })).toBe(false)
+		expect(CombatFx.validHit(hit(OTHER, ME, Vector3.new(0 / 0, 0, 0)))).toBe(false)
+		expect(CombatFx.validHit({ attacker = "x", victim = ME, position = Vector3.zero })).toBe(false)
+	end)
+
+	it("accepts a well-formed Fire payload and rejects a zero or broken direction", function()
+		expect(CombatFx.validShot(shot(Vector3.zero, Vector3.new(0, 0, -1)))).toBe(true)
+		expect(CombatFx.validShot(shot(Vector3.zero, Vector3.zero))).toBe(false)
+		expect(CombatFx.validShot(shot(Vector3.new(math.huge, 0, 0), Vector3.xAxis))).toBe(false)
+		expect(CombatFx.validShot({ origin = Vector3.zero })).toBe(false)
+	end)
+end)
+
+describe("CombatFx event to effect", function()
+	it("marks a hit important when you landed it or took it, so the budget never skips it", function()
+		expect(CombatFx.hitImportant(hit(ME, OTHER, Vector3.zero), ME)).toBe(true)
+		expect(CombatFx.hitImportant(hit(OTHER, ME, Vector3.zero), ME)).toBe(true)
+		expect(CombatFx.hitImportant(hit(OTHER, 3003, Vector3.zero), ME)).toBe(false)
+	end)
+
+	it("plays a hit burst at the hit position from the pool", function()
+		CombatFx.reset()
+		local position = Vector3.new(5, 3, 7)
+		expect(CombatFx.playHit(hit(OTHER, ME, position), ME, nil)).toBe(true)
+		local rig = CombatFx.lastRig("Hit") :: any
+		expect((rig.part.Position - position).Magnitude < 0.5).toBe(true)
+	end)
+
+	it("skips someone else's hit far from the camera, but never yours", function()
+		CombatFx.reset()
+		local far = Vector3.new(VfxBudget.CULL_DISTANCE * 2, 0, 0)
+		expect(CombatFx.playHit(hit(OTHER, 3003, far), ME, Vector3.zero)).toBe(false)
+		expect(CombatFx.playHit(hit(ME, 3003, far), ME, Vector3.zero)).toBe(true)
+	end)
+
+	it("plays the muzzle puff at the shot's origin, facing the shot", function()
+		CombatFx.reset()
+		local origin = Vector3.new(0, 4, 0)
+		expect(CombatFx.playShot(shot(origin, Vector3.new(1, 0, 0)), true, nil)).toBe(true)
+		local rig = CombatFx.lastRig("Muzzle") :: any
+		expect((rig.part.Position - origin).Magnitude < 1.5).toBe(true)
+		expect(rig.part.CFrame.LookVector:Dot(Vector3.xAxis) > 0.99).toBe(true)
+	end)
+
+	it("moves your own first-person puff out of the camera to the gun side (#60: it whited out the screen)", function()
+		CombatFx.reset()
+		local camera = Vector3.new(0, 5, 0)
+		local forward = Vector3.new(0, 0, -1)
+		-- In first person the shot starts at the eye: the puff would sit 0.4 studs in front of the lens.
+		expect(CombatFx.playShot(shot(camera + forward * 0.4, forward), true, camera)).toBe(true)
+		local rig = CombatFx.lastRig("Muzzle") :: any
+		local offset = rig.part.Position - camera
+		expect(offset.Magnitude >= CombatFx.MIN_CAMERA_DISTANCE - 0.01).toBe(true)
+		expect(offset:Dot(forward) > 0).toBe(true) -- still in front
+		expect(offset.X > 0 and offset.Y < 0).toBe(true) -- low and to the right, where a held gun is, off the crosshair
+		expect(rig.part.CFrame.LookVector:Dot(forward) > 0.99).toBe(true) -- still along the shot
+	end)
+
+	it("leaves someone else's puff where their shot started, even right by your camera", function()
+		CombatFx.reset()
+		local camera = Vector3.new(0, 5, 0)
+		local origin = camera + Vector3.new(0, 0, -1)
+		expect(CombatFx.playShot(shot(origin, Vector3.new(0, 0, -1)), false, camera)).toBe(true)
+		local rig = CombatFx.lastRig("Muzzle") :: any
+		expect((rig.part.Position - origin).Magnitude < 0.01).toBe(true)
+	end)
+
+	it("leaves a puff that is already away from the camera where the shot started", function()
+		CombatFx.reset()
+		local origin = Vector3.new(0, 4, -20)
+		expect(CombatFx.playShot(shot(origin, Vector3.new(1, 0, 0)), true, Vector3.new(0, 5, 0))).toBe(true)
+		local rig = CombatFx.lastRig("Muzzle") :: any
+		expect((rig.part.Position - origin).Magnitude < 0.01).toBe(true)
+	end)
+
+	it("skips a hit burst that would play inside the camera (you were hit, first person)", function()
+		CombatFx.reset()
+		local camera = Vector3.new(0, 5, 0)
+		expect(CombatFx.playHit(hit(OTHER, ME, camera + Vector3.new(0, -1.5, 0)), ME, camera)).toBe(false)
+		expect(CombatFx.playHit(hit(ME, OTHER, camera + Vector3.new(0, 0, -6)), ME, camera)).toBe(true)
+	end)
+
+	it("still shows a hit you land up close, pushed out to the edge of the camera's space", function()
+		CombatFx.reset()
+		local camera = Vector3.new(0, 5, 0)
+		local position = camera + Vector3.new(0, 0, -2)
+		expect(CombatFx.playHit(hit(ME, OTHER, position), ME, camera)).toBe(true)
+		local rig = CombatFx.lastRig("Hit") :: any
+		local offset = rig.part.Position - camera
+		expect(math.abs(offset.Magnitude - CombatFx.MIN_CAMERA_DISTANCE) < 0.01).toBe(true)
+		expect(offset.Unit:Dot(Vector3.new(0, 0, -1)) > 0.99).toBe(true) -- same direction as the real hit
+	end)
+
+	it("ignores broken payloads without erroring", function()
+		expect(CombatFx.playHit({ attacker = 1 } :: any, ME, nil)).toBe(false)
+		expect(CombatFx.playShot({} :: any, true, nil)).toBe(false)
+	end)
+
+	it("keeps its rigs in one folder under Workspace and never adds instances per effect", function()
+		CombatFx.reset()
+		CombatFx.playHit(hit(ME, OTHER, Vector3.zero), ME, nil)
+		-- lihfolk-ignore: findfirstchild-chain (a missing folder should fail the spec)
+		local folder = Workspace:FindFirstChild(CombatFx.FOLDER_NAME) :: Folder
+		expect(folder).never.toBeNil()
+		local before = #folder:GetDescendants()
+		for i = 1, 40 do
+			CombatFx.playHit(hit(ME, OTHER, Vector3.new(i, 0, 0)), ME, nil)
+			CombatFx.playShot(shot(Vector3.new(i, 0, 0), Vector3.zAxis), true, nil)
+		end
+		expect(#folder:GetDescendants()).toBe(before)
+	end)
+end)
+
+describe("CombatFx recipes", function()
+	local allowed = {
+		UiStyle.Colors.Text,
+		UiStyle.Colors.Ink,
+		UiStyle.World.SkyTable,
+		UiStyle.World.BerryMilk,
+		UiStyle.World.ButterWall,
+		UiStyle.World.RubberYellow,
+		UiStyle.World.CreamFloor,
+	}
+
+	local function isAllowed(color: Color3): boolean
+		for _, ok in allowed do
+			if ok == color then
+				return true
+			end
+		end
+		return false
+	end
+
+	it("uses only style-sheet foam and confetti colours: no red, no reserved danger, curse or reward hues", function()
+		for name, recipe in CombatFx.Recipes do
+			for _, burst in recipe.bursts do
+				for _, color in burst.colors do
+					if not isAllowed(color) then
+						error(`{name}.{burst.name} uses {color:ToHex()}, which isn't a foam or confetti colour`)
+					end
+				end
+			end
+		end
+	end)
+
+	it("keeps every particle's life inside its effect's life, so a reused rig never cuts one short", function()
+		for name, recipe in CombatFx.Recipes do
+			for _, burst in recipe.bursts do
+				if burst.lifetime.Max > recipe.life then
+					error(`{name}.{burst.name} lives {burst.lifetime.Max} s, longer than the effect's {recipe.life} s`)
+				end
+			end
+		end
+	end)
+
+	it("can't pass the phone's live-particle cap even with every pooled rig busy at full quality", function()
+		local worst = 0
+		for _, recipe in CombatFx.Recipes do
+			local per = 0
+			for _, burst in recipe.bursts do
+				per += burst.count
+			end
+			worst += per * recipe.pool
+		end
+		expect(worst <= VfxBudget.TOUCH_MAX_LIVE).toBe(true)
+	end)
+
+	it("draws foam and puffs with a soft built-in sprite, not the default sparkle", function()
+		local soft = 0
+		for _, recipe in CombatFx.Recipes do
+			for _, burst in recipe.bursts do
+				if burst.name == "Foam" or burst.name == "Puff" then
+					expect(burst.props.Texture).toBe(CombatFx.SOFT_SPRITE)
+					soft += 1
+				end
+			end
+		end
+		expect(soft).toBe(2)
+		expect(string.sub(CombatFx.SOFT_SPRITE, 1, 9)).toBe("rbxasset:") -- ships with the engine: no upload, no licence
+	end)
+
+	it("puts enough dark flecks in a hit to read on the cream floor, even at touch quality", function()
+		for _, burst in CombatFx.Recipes.Hit.bursts do
+			if burst.name == "Ink" then
+				expect(VfxBudget.count(burst.count, VfxBudget.TOUCH_QUALITY) >= 2).toBe(true)
+			end
+		end
+	end)
+
+	it("is short: placeholders flash and clear inside half a second", function()
+		for _, recipe in CombatFx.Recipes do
+			expect(recipe.life <= 0.6).toBe(true)
+		end
+	end)
+end)

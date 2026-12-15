@@ -17,27 +17,49 @@ export type WeaponId = string
 export type CardId = string
 
 -- Fire, client to server: "I fired a projectile." The server records each shot (id, origin, direction, time) and
--- validates it (fire rate, ammo, origin against its own buffered position) before it counts. #4 decides whether
--- the server simulates projectiles or checks client hit claims, and adds what that needs.
+-- validates it (fire rate, ammo, origin against its own buffered position) before it counts. Then the server
+-- simulates the projectile itself (#4): no client ever says what a shot hit.
 -- Every field comes from the client and is untrusted, `shotId` and `firedAt` included.
 export type FirePayload = {
-	-- The client's counter for its own shots, so a later hit can name the shot. Untrusted: #4 requires it to be a
-	-- bounded integer that increases per player, and drops repeats.
+	-- The client's counter for its own shots (1, 2, 3...), echoed in ShotFired and HitLanded. Untrusted: it must
+	-- be a bounded integer that increases per player; repeats are dropped.
 	shotId: number,
+	-- The client's muzzle. A sanity check only: it must be within a few studs of where the server has the shooter's
+	-- chest, and the server fires the shot from its own muzzle (ShotFired carries that one).
 	origin: Vector3,
-	direction: Vector3,
+	direction: Vector3, -- unit vector
 	-- workspace:GetServerTimeNow() on the client when it fired. Untrusted: a client can backdate it to widen its
-	-- own rewind window, so #4 clamps it to the server's receive time minus a small rewind sized from ping.
+	-- own rewind window, so the server clamps it to its receive time minus a small window sized from ping.
 	firedAt: number,
 }
 
--- HitLanded, server to all clients: a shot the server accepted hit someone. Clients play hit feedback.
+-- ShotFired, server to all clients: a shot the server accepted, so every client can draw the projectile. The path
+-- is closed form (shared/Weapons/ProjectileMath): position at time t is positionAt(origin, direction * speed,
+-- gravity, t - startedAt), with gravity from the weapon config. Clients fast-forward to their current time.
+export type ShotFiredPayload = {
+	shotId: number,
+	attacker: CombatantId,
+	weaponId: WeaponId,
+	origin: Vector3, -- the server's muzzle for this shot
+	direction: Vector3, -- unit vector
+	speed: number, -- studs per second, after card modifiers
+	startedAt: number, -- server time the shot left the muzzle (the clamped firedAt)
+	-- #12: true on the shot that emptied its magazine when that weapon's last shot does extra damage (the Noodle
+	-- Sniper's 2x last noodle), so every client can draw it bigger. nil otherwise.
+	boosted: boolean?,
+}
+
+-- HitLanded, server to all clients: a shot the server simulated hit someone. Clients play hit feedback.
 export type HitLandedPayload = {
 	shotId: number,
 	attacker: CombatantId,
 	victim: CombatantId,
 	weaponId: WeaponId,
 	position: Vector3, -- where the hit landed, for effects
+	boosted: boolean?, -- #12: the 2x last noodle (see ShotFiredPayload.boosted); nil otherwise
+	-- #12: the victim's card shield HP left after this hit, when it had a shield (#15's shield pop); nil otherwise.
+	-- A hit the shield takes whole is still a hit.
+	shieldLeft: number?,
 }
 
 -- Knockout, server to all clients: a player is out of the round (the issue fixes these three fields).
@@ -47,14 +69,41 @@ export type KnockoutPayload = {
 	weaponId: WeaponId?, -- nil when no weapon did it
 }
 
+-- PickWeapon, client to server (#12): "I want this weapon." Untrusted: the server checks it is a weapon id in the
+-- config and rate limits it. The pick holds the next shot for WeaponConfig.SwapSeconds and never refills a magazine.
+export type PickWeaponPayload = {
+	weaponId: WeaponId,
+}
+
+-- Dodge, client to server (#12): "I dodged this way." The client has already moved its own character; the server
+-- only decides whether a charge was spent and opens the i-frame window (shared/Weapons/DodgeRules). Untrusted:
+-- `direction` must be a finite Vector3 with some sideways length; it is only echoed for the animation.
+export type DodgePayload = {
+	direction: Vector3,
+}
+
+-- Dodged, server to all clients (#12): a dodge the server accepted, for feel's dodge animation (#18).
+export type DodgedPayload = {
+	combatantId: CombatantId,
+	direction: Vector3, -- flat unit vector, the way the dodger moved
+	startedAt: number, -- server time the i-frames started
+}
+
 -- The round loop's phases (#13).
 export type RoundPhase = "Intermission" | "Round" | "Draft" | "MatchEnd"
 
--- RoundState, server to all clients: the phase changed. Clients count down to `endsAt` themselves.
+-- RoundState, server to all clients: the phase changed. Clients count down to `endsAt` themselves. Sent again to
+-- each player who joins (#13), so a late joiner gets the current phase.
+-- Order per match: Intermission (round 1) -> Round 1 -> Draft (round 1) -> Round 2 -> ... -> MatchEnd (the last
+-- round) -> Intermission (round 1) for the next match.
 export type RoundStatePayload = {
 	phase: RoundPhase,
-	round: number, -- 1 for the first round of the match
-	endsAt: number, -- workspace:GetServerTimeNow() when this phase ends
+	round: number, -- 1 for the first round of the match; a Draft carries the round that just ended
+	endsAt: number, -- workspace:GetServerTimeNow() when this phase ends; 0 while `waiting`
+	-- #13: true in an Intermission still waiting for Config.Match.MinPlayers (no countdown yet).
+	waiting: boolean?,
+	-- #13: in a Draft, the winner of the round that just ended; in MatchEnd, the match winner. nil: nobody won.
+	winner: CombatantId?,
 }
 
 -- StormUpdate, server to all clients: the storm's safe circle (the issue fixes these two fields). #7 draws the wall.
@@ -81,11 +130,28 @@ export type PickCardPayload = {
 	cardId: CardId,
 }
 
--- CardPicked, server to all clients: a player took a card (enemy cards are visible to everyone). #16 decides
--- when it fires: on each pick, or only when the draft closes so nobody can counter-pick during the 12 s.
+-- CardPicked, server to clients: a player took a card (enemy cards are visible to everyone). The picker hears at
+-- once; at the draft's close, everyone who hasn't had it yet (nobody counter-picks inside the 12 s). A joining player
+-- gets one per card that is already public, never a pick still hidden in an open draft (that one comes at the
+-- close), so each client hears each pick once.
 export type CardPickedPayload = {
 	playerId: CombatantId,
 	cardId: CardId,
+}
+
+-- CurseState, server to all clients (#16): the whole curse state each time, so a client never merges. Sent when
+-- the curse list or its target changes (a round starts, a Butter Fingers use is spent, a draft clears it) and to
+-- each joining player. `target` is the cursed Leader (nil for nobody). One entry per running curse effect; feel
+-- (#23) reads the card's effects (`Cards.get(cardId)`) for its mark, such as Sauce Trail's trail.
+export type CurseStatePayload = {
+	target: CombatantId?,
+	curses: {
+		{
+			cardId: CardId,
+			endsAt: number, -- workspace:GetServerTimeNow() when it ends (its own seconds, or the round's end)
+			usesLeft: number?, -- set for curses counted in reloads (Butter Fingers)
+		}
+	},
 }
 
 return nil
