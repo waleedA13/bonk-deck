@@ -20,6 +20,11 @@ local VfxPool = require(script.Parent.VfxPool)
 local CombatFx = {}
 
 CombatFx.FOLDER_NAME = "BonkFx"
+-- First person (#60): an effect closer than this to the camera fills the screen. Your own muzzle puff moves out to
+-- where a held gun would be; a hit on you this close is skipped (the HUD shows it), any other hit moves out to this
+-- distance along the same line, so a hit you land point blank still shows.
+CombatFx.MIN_CAMERA_DISTANCE = 3 -- studs
+CombatFx.GUN_SIDE = Vector3.new(0.9, -0.7, 0) -- studs right and down from the crosshair, in camera space
 
 export type Burst = {
 	name: string,
@@ -241,11 +246,23 @@ function CombatFx.hitImportant(payload: any, localUserId: number): boolean
 	return payload.attacker == localUserId or payload.victim == localUserId
 end
 
+local function tooClose(position: Vector3, cameraPosition: Vector3?): boolean
+	return cameraPosition ~= nil and (position - cameraPosition).Magnitude < CombatFx.MIN_CAMERA_DISTANCE
+end
+
 function CombatFx.playHit(payload: any, localUserId: number, cameraPosition: Vector3?): boolean
 	if not CombatFx.validHit(payload) then
 		return false
 	end
-	return play("Hit", CFrame.new(payload.position), CombatFx.hitImportant(payload, localUserId), cameraPosition)
+	local position: Vector3 = payload.position
+	if cameraPosition and tooClose(position, cameraPosition) then
+		local away = position - cameraPosition
+		if payload.victim == localUserId or away.Magnitude < 1e-3 then
+			return false
+		end
+		position = cameraPosition + away.Unit * CombatFx.MIN_CAMERA_DISTANCE
+	end
+	return play("Hit", CFrame.new(position), CombatFx.hitImportant(payload, localUserId), cameraPosition)
 end
 
 -- `mine`: the local player's own shot (never skipped).
@@ -253,8 +270,15 @@ function CombatFx.playShot(payload: any, mine: boolean, cameraPosition: Vector3?
 	if not CombatFx.validShot(payload) then
 		return false
 	end
+	local direction: Vector3 = payload.direction.Unit
 	local origin: Vector3 = payload.origin
-	return play("Muzzle", CFrame.lookAt(origin, origin + payload.direction.Unit), mine, cameraPosition)
+	if mine and cameraPosition and tooClose(origin, cameraPosition) then
+		-- A shot from the eye (first person): put the puff low and right of the crosshair, MIN_CAMERA_DISTANCE out.
+		local view = CFrame.lookAt(cameraPosition, cameraPosition + direction)
+		local side = view:VectorToWorldSpace(CombatFx.GUN_SIDE)
+		origin = cameraPosition + (direction * CombatFx.MIN_CAMERA_DISTANCE + side).Unit * CombatFx.MIN_CAMERA_DISTANCE
+	end
+	return play("Muzzle", CFrame.lookAt(origin, origin + direction), mine, cameraPosition)
 end
 
 -- The rig the last `name` effect used (specs and the Studio preview).
