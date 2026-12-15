@@ -95,6 +95,31 @@ describe("LeaderCurses.value and spend", function()
 	end)
 end)
 
+describe("LeaderCurses.forget (the target leaves or a bot takes the slot)", function()
+	it("ends the curses when the target is forgotten, and tells listeners", function()
+		local heard: { string } = {}
+		LeaderCurses.onChanged(function(previous: number?)
+			table.insert(heard, tostring(previous))
+		end)
+		LeaderCurses.set(LEADER, { SAUCE, BUTTER }, START, ROUND_END)
+		LeaderCurses.forget(LEADER)
+		expect(LeaderCurses.state(START)).toEqual({ curses = {} })
+		expect(LeaderCurses.value(LEADER, "ReloadTime", 1.6, START)).toBe(1.6)
+		expect(heard).toEqual({ "nil", tostring(LEADER) })
+	end)
+
+	it("does nothing for anyone else", function()
+		LeaderCurses.set(LEADER, { BUTTER }, START, ROUND_END)
+		local calls = 0
+		LeaderCurses.onChanged(function()
+			calls += 1
+		end)
+		LeaderCurses.forget(OTHER)
+		expect(LeaderCurses.state(START).target).toBe(LEADER)
+		expect(calls).toBe(0)
+	end)
+end)
+
 describe("LeaderCurses.clear and onChanged", function()
 	it("clear empties the list and the target", function()
 		LeaderCurses.set(LEADER, { SAUCE, BUTTER }, START, ROUND_END)
@@ -116,6 +141,35 @@ describe("LeaderCurses.clear and onChanged", function()
 		disconnect()
 		LeaderCurses.set(LEADER, { BUTTER }, START, ROUND_END)
 		expect(calls).toEqual({ "nil", tostring(LEADER), tostring(LEADER) })
+	end)
+
+	it("doesn't call a listener another one disconnected earlier in the same dispatch", function()
+		local heardB = 0
+		local disconnectB: () -> () = function() end
+		LeaderCurses.onChanged(function()
+			disconnectB()
+		end)
+		disconnectB = LeaderCurses.onChanged(function()
+			heardB += 1
+		end)
+		LeaderCurses.set(LEADER, { SAUCE }, START, ROUND_END)
+		expect(heardB).toBe(0)
+	end)
+
+	it("doesn't wait for a listener that yields: the caller and the next listener carry on", function()
+		local order: { string } = {}
+		LeaderCurses.onChanged(function()
+			task.wait()
+			table.insert(order, "slow")
+		end)
+		LeaderCurses.onChanged(function()
+			table.insert(order, "next")
+		end)
+		LeaderCurses.set(LEADER, { SAUCE }, START, ROUND_END)
+		table.insert(order, "caller")
+		expect(order).toEqual({ "next", "caller" })
+		task.wait()
+		expect(order).toEqual({ "next", "caller", "slow" })
 	end)
 
 	it("keeps calling other listeners when one errors", function()
