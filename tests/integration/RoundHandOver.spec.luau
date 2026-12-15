@@ -74,7 +74,7 @@ end
 
 afterAll(function()
 	stopLeaving()
-	for _, id in { A, B, C, D, BOT_A, BOT_C, BOT_D } do
+	for _, id in { A, B, C, D, BOT_A, BOT_C, BOT_D, -960 } do
 		RoundService.removeParticipant(id)
 	end
 	for _, m in all do
@@ -196,5 +196,19 @@ describe("RoundService.handOver", function()
 	it("removes a leaver nobody takes over", function()
 		RoundService.playerLeaving(-942)
 		expect(has(-942)).toBe(false)
+	end)
+
+	it("removes the leaver at once even if a listener yields (listeners must not)", function()
+		local stopSlow = RoundService.onLeaving(function()
+			task.wait(0.2)
+		end)
+		local E = -960
+		RoundService.addParticipant(E, respawnFor(E))
+		expect(has(E)).toBe(true)
+		task.spawn(RoundService.playerLeaving, E)
+		local removedAtOnce = not has(E)
+		stopSlow()
+		task.wait(0.3)
+		expect(removedAtOnce).toBe(true)
 	end)
 end)
