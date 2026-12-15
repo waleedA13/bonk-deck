@@ -32,7 +32,7 @@ describe("Config", function()
 		expect(Config.Draft.LastPlacePicks).toBe(2)
 	end)
 
-	it("has a positive finite draw weight for every rarity, and the draft limits (#16, placeholders for #26)", function()
+	it("has a draw weight for every rarity and the draft limits (#16, placeholders for #26)", function()
 		for _, rarity in CardTypes.Rarities do
 			local weight = (Config.Draft.RarityWeights :: any)[rarity]
 			local ok = type(weight) == "number" and weight > 0 and weight < math.huge
