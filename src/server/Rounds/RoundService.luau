@@ -46,6 +46,9 @@ type Participant = {
 	character: Model?,
 	died: RBXScriptConnection?,
 	respawning: boolean,
+	-- Where the latest spawn request wants this participant. A spawn still loading when a newer request comes in
+	-- (a lobby respawn when round 1 starts) moves the character here once it loads, so the round's pad wins.
+	spawnTarget: CFrame?,
 }
 
 export type Snapshot = {
@@ -74,6 +77,10 @@ local match = MatchRules.newMatch()
 local matchId: string? = nil
 local roundStartedAt = 0
 local alive: { [number]: boolean } = {}
+local roster: { [number]: boolean } = {} -- who started this round (late joiners wait for the next one)
+-- The kill floor's top, read when each phase starts (not every frame). Cafeteria Clash has one slab under the
+-- whole map, so one height is enough; a map with kill floors at different heights needs a per-part test.
+local killFloorY: number? = nil
 local knockoutOrder: { number } = {}
 local stormCentre = Vector3.zero
 local nextStormTick = 0
@@ -161,8 +168,8 @@ local function roundStatePayload(): Types.RoundStatePayload
 	}
 end
 
-local function stormPayload(): Types.StormUpdatePayload
-	return { centre = stormCentre, radius = StormRules.radiusAt(now() - roundStartedAt) }
+local function stormPayload(t: number): Types.StormUpdatePayload
+	return { centre = stormCentre, radius = StormRules.radiusAt(t - roundStartedAt) }
 end
 
 local function publishRoundState()
@@ -270,8 +277,9 @@ local function knockedOut(p: Participant)
 	end
 end
 
--- Spawns `p` at `at` and watches the new character.
+-- Spawns `p` at `at` and watches the new character. A request while a spawn is loading only moves the target.
 local function spawnAt(p: Participant, at: CFrame)
+	p.spawnTarget = at
 	if p.respawning then
 		return
 	end
@@ -279,7 +287,15 @@ local function spawnAt(p: Participant, at: CFrame)
 	local ok, character = pcall(p.respawn, at)
 	p.respawning = false
 	if participants[p.id] ~= p then
-		return -- left while spawning
+		-- left while spawning: a player's character goes with the player, a bot's model is ours to clear
+		if ok and character and p.player == nil then
+			character:Destroy()
+		end
+		return
+	end
+	local target = p.spawnTarget
+	if ok and character and target and target ~= at then
+		character:PivotTo(target) -- a newer request (the round's pad) came in while it loaded
 	end
 	if not ok or character == nil then
 		warn(`[Rounds] couldn't spawn {p.id}: {if ok then "no character" else character}`)
@@ -324,6 +340,15 @@ end
 
 local enter: (next: Types.RoundPhase, t: number) -> ()
 
+-- Calls a #21 hook without letting an error stop the loop (a throw mid-transition would leave the phase stuck and
+-- count the same round again on the next step).
+local function guarded<A>(name: string, hook: (A) -> any, arg: A)
+	local ok, err = pcall(hook, arg)
+	if not ok then
+		warn(`[Rounds] DataRuntime.{name} failed: {err}`)
+	end
+end
+
 -- Spawns asked for while a phase starts; they run after the phase listeners (see onPhase).
 local pendingSpawns: { { p: Participant, at: CFrame } } = {}
 
@@ -331,9 +356,10 @@ local function startRound(t: number)
 	if match.round == 0 then
 		matchId = HttpService:GenerateGUID(false)
 		CombatService.setPicksOpen(false)
-		DataRuntime.matchStarted(humans())
+		guarded("matchStarted", DataRuntime.matchStarted, humans())
 	end
 	table.clear(alive)
+	table.clear(roster)
 	table.clear(knockoutOrder)
 	roundStartedAt = t
 	nextStormTick = t
@@ -347,6 +373,7 @@ local function startRound(t: number)
 	for i, id in ids() do
 		local p = participants[id]
 		alive[id] = true
+		roster[id] = true
 		setInRound(id, true)
 		local at = if #pads > 0 then padCFrame(pads[(i - 1) % #pads + 1]) else anySpawn()
 		table.insert(pendingSpawns, { p = p, at = at })
@@ -356,11 +383,7 @@ end
 local function finishRound(winner: number?, t: number)
 	MatchRules.recordRound(match, winner)
 	lastWinner = winner
-	local inRound: { [number]: boolean } = {}
-	for id in participants do
-		inRound[id] = true
-	end
-	DataRuntime.roundFinished(humans(inRound))
+	guarded("roundFinished", DataRuntime.roundFinished, humans(roster))
 	publishLeader()
 	local over, matchWinner = MatchRules.matchOver(match)
 	local nextPhase: Types.RoundPhase = RoundFlow.after("Round", { players = count(), matchOver = over })
@@ -373,7 +396,11 @@ end
 local function finishMatch()
 	if matchId then
 		local winnerPlayer = if lastWinner and participants[lastWinner] then participants[lastWinner].player else nil
-		DataRuntime.matchFinished({ matchId = matchId, finishers = humans(), winner = winnerPlayer })
+		guarded(
+			"matchFinished",
+			DataRuntime.matchFinished,
+			{ matchId = matchId, finishers = humans(), winner = winnerPlayer }
+		)
 		matchId = nil
 	end
 end
@@ -381,6 +408,7 @@ end
 enter = function(next: Types.RoundPhase, t: number)
 	phase = next
 	phaseEndsAt = t + RoundFlow.duration(next)
+	killFloorY = killFloorTop()
 	if next == "Intermission" then
 		match = MatchRules.newMatch()
 		lastWinner = nil
@@ -409,7 +437,7 @@ enter = function(next: Types.RoundPhase, t: number)
 	end
 	publishRoundState()
 	if next == "Round" then
-		Remotes.StormUpdate:FireAllClients(stormPayload())
+		Remotes.StormUpdate:FireAllClients(stormPayload(t))
 	end
 	notify()
 	local spawns = table.clone(pendingSpawns)
@@ -426,7 +454,7 @@ local function stormTick(t: number)
 	end
 	local tick = Config.Storm.TickSeconds
 	nextStormTick = t + tick
-	local payload = stormPayload()
+	local payload = stormPayload(t)
 	if t - roundStartedAt > Config.Round.StormStartSeconds then
 		Remotes.StormUpdate:FireAllClients(payload)
 	end
@@ -444,7 +472,7 @@ local function stormTick(t: number)
 end
 
 local function killFloorCheck()
-	local top = killFloorTop()
+	local top = killFloorY
 	if top == nil then
 		return
 	end
@@ -472,6 +500,13 @@ function RoundService.step(at: number?)
 			enter(RoundFlow.after("Intermission", { players = count(), matchOver = false }), t)
 		end
 	elseif phase == "Round" then
+		-- a character that went away without dying (a bot model destroyed, a failed load) is out too
+		for id in table.clone(alive) do
+			local p = participants[id]
+			if p and not p.respawning and p.character ~= nil and humanoidOf(p) == nil then
+				knockedOut(p)
+			end
+		end
 		stormTick(t)
 		local over, winner = MatchRules.roundOver(aliveIds(), t >= phaseEndsAt)
 		if over then
@@ -536,7 +571,7 @@ end
 local function catchUp(player: Player)
 	Remotes.RoundState:FireClient(player, roundStatePayload())
 	if phase == "Round" then
-		Remotes.StormUpdate:FireClient(player, stormPayload())
+		Remotes.StormUpdate:FireClient(player, stormPayload(now()))
 	end
 	local payload: Types.LeaderChangedPayload = { leader = leader }
 	Remotes.LeaderChanged:FireClient(player, payload)
