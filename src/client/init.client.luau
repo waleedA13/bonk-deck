@@ -27,3 +27,5 @@ require(script.ui.Settings.SettingsController).start()
 require(script.Input.TouchControls).start()
 require(script.Input.AimController).start()
 require(script.vfx.DodgeLean).start(require(ReplicatedStorage.Shared.Remotes).Dodged)
+-- Skin picker (#30): the main menu mounts it; SkinPickerPreview shows it alone in Studio when asked to.
+require(script.ui.SkinPicker.SkinPickerController).start()
