@@ -16,3 +16,5 @@ require(script.ui.HudPreview).start()
 require(script.Weapons.BlasterController).start()
 -- Dodge input and the local dash (#12).
 require(script.Weapons.DodgeController).start()
+-- Air jumps for Triple Jump (#66).
+require(script.Movement.AirJumpController).start()
