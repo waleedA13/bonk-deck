@@ -22,6 +22,7 @@ local UiKit = require(script.Parent.Parent.UiKit)
 local HudModel = require(script.Parent.Parent.HudModel)
 local StormMath = require(script.Parent.Parent.Parent.vfx.StormMath)
 local CardIconsModel = require(script.Parent.CardIconsModel)
+local CardArt = require(script.Parent.CardArt)
 
 local CardIcons = {}
 
@@ -228,6 +229,10 @@ local function redraw(s: State, userId: number)
 		local info = HudModel.cardInfo(icon.cardId, Cards.get(icon.cardId), icon.count)
 		local card = UiKit.card("Card", holder, info, { compact = true })
 		card.Size = UDim2.fromScale(1, 1)
+		local art = card:FindFirstChild("ArtWindow")
+		if art and art:IsA("GuiObject") then
+			CardArt.apply(art, icon.cardId)
+		end
 		local count = CardIconsModel.countText(icon.count)
 		if count then
 			badge(holder, count, Colors.Panel, Vector2.new(22, 16), UDim2.new(1, 4, 0, -4), Vector2.new(1, 0))

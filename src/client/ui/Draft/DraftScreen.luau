@@ -16,6 +16,7 @@ local Cards = require(ReplicatedStorage.Shared.Cards)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local UiKit = require(script.Parent.Parent.UiKit)
 local DraftModel = require(script.Parent.DraftModel)
+local CardArt = require(script.Parent.Parent.CardIcons.CardArt)
 
 local DraftScreen = {}
 
@@ -166,7 +167,13 @@ local function setChip(screen: Screen)
 end
 
 -- Restyle a UiKit card for the draft: a smaller art window and a tall effect box (DraftModel shares).
-local function draftCard(name: string, parent: Instance, info: DraftModel.CardInfo, isCurse: boolean): Frame
+local function draftCard(
+	name: string,
+	parent: Instance,
+	cardId: string,
+	info: DraftModel.CardInfo,
+	isCurse: boolean
+): Frame
 	local card = UiKit.card(name, parent, {
 		name = info.name,
 		tier = info.tier,
@@ -176,6 +183,7 @@ local function draftCard(name: string, parent: Instance, info: DraftModel.CardIn
 	local art = assert(card:FindFirstChild("ArtWindow"), "UiKit.card builds ArtWindow") :: Frame
 	art.Position = UDim2.fromScale(0.5, 0.18)
 	art.Size = UDim2.fromScale(0.8, 0.25)
+	CardArt.apply(art, cardId)
 	local effect = assert(card:FindFirstChild("Effect"), "UiKit.card builds Effect") :: TextLabel
 	effect.Position = UDim2.fromScale(0.5, 0.45) -- ends at 0.77, clear of the tier word (0.78)
 	effect.Size = UDim2.fromScale(DraftModel.TEXT_WIDTH, DraftModel.EFFECT_HEIGHT)
@@ -289,7 +297,7 @@ function DraftScreen.show(screen: Screen, draft: DraftModel.Draft, owned: { [str
 		local scale = Instance.new("UIScale")
 		scale.Parent = button
 		local card =
-			draftCard("Card", button, DraftModel.cardInfo(id, owned), (Cards.get(id) or {} :: any).type == "Curse")
+			draftCard("Card", button, id, DraftModel.cardInfo(id, owned), (Cards.get(id) or {} :: any).type == "Curse")
 		local shade = frame("Shade", card)
 		shade.Size = UDim2.fromScale(1, 1)
 		shade.BackgroundColor3 = Colors.Ink
