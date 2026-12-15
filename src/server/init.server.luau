@@ -4,6 +4,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local DataRuntime = require(script.Data.DataRuntime)
 
 print(`[Server] {Config.GameName} starting`)
 
@@ -13,3 +14,6 @@ require(ReplicatedStorage.Shared.Remotes)
 
 -- First person only (#60): every player's camera, before anyone spawns.
 require(script.CameraLock).start()
+
+-- Player data (ProfileStore sessions, match rewards) and analytics (#21).
+DataRuntime.start()
