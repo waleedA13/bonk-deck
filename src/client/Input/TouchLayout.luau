@@ -1,0 +1,41 @@
+--!strict
+-- Where the touch buttons go (#18, layout A "thumb arc", picked 2026-12-14): one big fire button under the right
+-- thumb, jump, dodge and week 2's Gadget slot on an arc around it, the settings gear in the top right. Pure: give
+-- it the ScreenGui's size and safe insets in pixels, it returns centres and sizes in pixels.
+-- Sizes follow the screen's short side so a small phone and a tablet both get thumb-sized buttons, never under
+-- 44 px (vault Research/UI-UX/Roblox UI Conventions).
+-- Spec: tests/unit/client/Input/TouchLayout.spec.luau
+
+local TouchLayout = {}
+
+export type Insets = { left: number, top: number, right: number, bottom: number }
+export type Button = { center: Vector2, size: number }
+export type Layout = { [string]: Button }
+
+TouchLayout.BUTTONS = { "Fire", "Jump", "Dodge", "Gadget", "Settings" }
+
+local GAP = 16 -- between fire and the arc
+local GEAR = 44
+
+function TouchLayout.compute(size: Vector2, insets: Insets): Layout
+	local short = math.min(size.X, size.Y)
+	local fire = math.clamp(math.round(short * 0.22), 72, 120)
+	local small = math.max(48, math.round(fire * 0.66))
+	local margin = math.max(12, math.round(short * 0.05))
+	local right = size.X - insets.right
+	local fireCenter = Vector2.new(right - margin - fire / 2, size.Y - insets.bottom - margin - fire / 2)
+	local radius = fire / 2 + small / 2 + GAP
+	local function onArc(degrees: number): Button
+		local a = math.rad(degrees)
+		return { center = fireCenter + Vector2.new(math.cos(a), -math.sin(a)) * radius, size = small }
+	end
+	return {
+		Fire = { center = fireCenter, size = fire },
+		Jump = onArc(180),
+		Dodge = onArc(135),
+		Gadget = onArc(90), -- kept free: drawn empty until week 2's Gadget card
+		Settings = { center = Vector2.new(right - margin - GEAR / 2, insets.top + margin + GEAR / 2), size = GEAR },
+	}
+end
+
+return TouchLayout
