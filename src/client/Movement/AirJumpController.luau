@@ -7,15 +7,16 @@
 -- Input: its own InputContext "Movement" with a Bool action `AirJump` on Space and gamepad A, next to the default
 -- controls (not sunk, so the normal ground jump still comes from them). The press that starts a ground jump arrives
 -- before the Humanoid leaves the ground, so it never spends an air jump.
--- Touch (#18): the default touch jump button doesn't fire `AirJump`. Add an InputBinding with a `UIButton` to
--- Movement.AirJump (the jump button #18 draws, or a second button), or hide the default one and drive both the
--- ground and the air jump from #18's own button. Nothing else needs to change.
+-- Touch: #18's JUMP button (Touch.Jump, from TouchControls) spends air jumps through the same handler, so start
+-- this after TouchControls. The context follows Combat's `Enabled`, like Touch does: off while settings are open.
 -- Feel (#18 / #7) owns any air jump puff or sound; nothing here draws one.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local AirJumpRules = require(ReplicatedStorage.Shared.Movement.AirJumpRules)
+local TouchControls = require(script.Parent.Parent.Input.TouchControls)
+local CombatInput = require(script.Parent.Parent.Weapons.CombatInput)
 
 local AirJumpController = {}
 
@@ -65,6 +66,13 @@ local function buildAction(player: Player): InputAction
 	end
 	action.Parent = context
 	context.Parent = player:WaitForChild("PlayerScripts")
+	-- Off with Combat (settings open), so gamepad A in the panel never spends an air jump.
+	local combatContext = CombatInput.get().Fire.Parent :: InputContext
+	local function follow()
+		context.Enabled = combatContext.Enabled
+	end
+	combatContext:GetPropertyChangedSignal("Enabled"):Connect(follow)
+	follow()
 	return action
 end
 
@@ -102,7 +110,7 @@ function AirJumpController.start()
 		task.spawn(onCharacter, player.Character)
 	end
 
-	buildAction(player).Pressed:Connect(function()
+	local function onPress()
 		local character = player.Character
 		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 		if not humanoid or humanoid.Health <= 0 then
@@ -111,7 +119,12 @@ function AirJumpController.start()
 		if AirJumpRules.tryAirJump(state, airborne(humanoid), false) then
 			humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
 		end
-	end)
+	end
+	buildAction(player).Pressed:Connect(onPress)
+	local touchJump = TouchControls.jumpAction
+	if touchJump then
+		touchJump.Pressed:Connect(onPress)
+	end
 end
 
 return AirJumpController
