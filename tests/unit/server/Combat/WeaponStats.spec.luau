@@ -1,8 +1,10 @@
 --!strict
--- The one function the server reads weapon stats through (#4), so the card modifier stack (#5) can wrap it.
+-- The one place the server reads a combatant's weapon and its stats (#4), with the card build wrapped in (#12).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
+local CardBuild = require(ServerScriptService.Server.Cards.CardBuild)
+local Cards = require(ReplicatedStorage.Shared.Cards)
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 local WeaponStats = require(ServerScriptService.Server.Combat.WeaponStats)
@@ -10,26 +12,73 @@ local WeaponStats = require(ServerScriptService.Server.Combat.WeaponStats)
 local describe = JestGlobals.describe
 local it = JestGlobals.it
 local expect = JestGlobals.expect
+local afterEach = JestGlobals.afterEach
+
+local ID = 123
+
+afterEach(function()
+	WeaponStats.forget(ID)
+end)
 
 describe("WeaponStats", function()
-	it("gives every combatant the Chicken Blaster until loadouts exist", function()
-		expect(WeaponStats.equipped(123)).toBe("ChickenBlaster")
+	it("gives a combatant the Chicken Blaster until they pick", function()
+		expect(WeaponStats.equipped(ID)).toBe("ChickenBlaster")
+	end)
+
+	it("keeps a combatant's pick, and forgets it when they leave", function()
+		expect(WeaponStats.choose(ID, "NoodleSniper")).toBe(true)
+		expect(WeaponStats.equipped(ID)).toBe("NoodleSniper")
+		expect(WeaponStats.equipped(ID + 1)).toBe("ChickenBlaster")
+		WeaponStats.forget(ID)
+		expect(WeaponStats.equipped(ID)).toBe("ChickenBlaster")
+	end)
+
+	it("refuses a weapon id that isn't in the config", function()
+		expect(WeaponStats.choose(ID, "GoldenBazooka")).toBe(false)
+		expect(WeaponStats.equipped(ID)).toBe("ChickenBlaster")
 	end)
 
 	it("returns the config's base stats with no cards", function()
-		expect(WeaponStats.get(123, "ChickenBlaster")).toBe(WeaponConfig.Weapons.ChickenBlaster)
+		expect(WeaponStats.get(ID, "ChickenBlaster")).toBe(WeaponConfig.Weapons.ChickenBlaster)
 	end)
 
-	it("hands back every card stat under its card engine name (the names #12 wraps with CardBuild.stat)", function()
-		local stats = WeaponStats.get(123, "ChickenBlaster")
+	it("hands back every card stat under its card engine name", function()
+		local stats = WeaponStats.get(ID, "NoodleSniper")
 		assert(stats, "expected stats")
 		for _, name in WeaponConfig.CardStats do
 			expect(typeof((stats :: any)[name])).toBe("number")
 		end
 	end)
 
+	it("runs each card stat through the combatant's card build, and leaves the other fields alone", function()
+		WeaponStats.setBuild(ID, CardBuild.new({ Cards.get("SpamClicker"), Cards.get("RocketNoodles") } :: any))
+		local base = WeaponConfig.Weapons.NoodleSniper
+		local stats = WeaponStats.get(ID, "NoodleSniper")
+		assert(stats, "expected stats")
+		expect(stats.FireRate).toBeCloseTo(base.FireRate * 1.25, 6)
+		expect(stats.Damage).toBeCloseTo(base.Damage * 0.9, 6)
+		expect(stats.ProjectileSpeed).toBeCloseTo(base.ProjectileSpeed * 1.5, 6)
+		expect(stats.MagSize).toBe(base.MagSize)
+		expect(stats.lastShotMultiplier).toBe(base.lastShotMultiplier)
+		expect(stats.maxRange).toBe(base.maxRange)
+		-- Another combatant has no cards.
+		expect(WeaponStats.get(ID + 1, "NoodleSniper")).toBe(base)
+	end)
+
+	it("gives max health through the card build (100 HP base, Thicc Skin +25)", function()
+		expect(WeaponStats.maxHealth(ID)).toBe(100)
+		WeaponStats.setBuild(ID, CardBuild.new({ Cards.get("ThiccSkin") } :: any))
+		expect(WeaponStats.maxHealth(ID)).toBe(125)
+	end)
+
+	it("hands back an empty build for a combatant with no cards", function()
+		local build = WeaponStats.buildOf(ID)
+		expect(CardBuild.roundStartShield(build)).toBe(0)
+		expect(CardBuild.healOnHit(build, 50)).toBe(0)
+	end)
+
 	it("returns nil for a weapon that doesn't exist", function()
-		expect(WeaponStats.get(123, "NoSuchWeapon")).toBe(nil)
+		expect(WeaponStats.get(ID, "NoSuchWeapon")).toBe(nil)
 	end)
 end)
 

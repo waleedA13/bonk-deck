@@ -12,5 +12,7 @@ require(script.ui.HudController).start()
 require(script.vfx.FxController).start()
 require(script.ui.HudPreview).start()
 
--- Chicken Blaster input and placeholder shots (#4). Started after the HUD and effects it calls into.
+-- Weapon input and placeholder shots (#4, #12). Started after the HUD and effects it calls into.
 require(script.Weapons.BlasterController).start()
+-- Dodge input and the local dash (#12).
+require(script.Weapons.DodgeController).start()

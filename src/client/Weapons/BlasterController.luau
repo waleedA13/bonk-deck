@@ -1,16 +1,18 @@
 --!strict
--- Chicken Blaster input and placeholder shots on the client (#4). Input and projectile visuals only: feel owns the
--- look, sound, HUD and touch layout. Calls into feel's modules (#7), all public functions they expose:
+-- Weapon input and placeholder shots on the client (#4, #12: both weapons, picks and the Noodle Sniper's scope).
+-- Input and projectile visuals only: feel owns the look, sound, HUD and touch layout. Calls into feel's modules
+-- (#7), all public functions they expose:
 --   HudController.setAmmo(current, max) whenever the predicted magazine changes
 --   FxController.shotFired(payload)     next to Remotes.Fire:FireServer, for the local muzzle puff
 -- First person (#60): the shot starts 2 studs in front of the camera's height and goes where the crosshair (the
 -- screen centre) points, so nothing here assumes a third-person camera. Studio's third-person test mode still
 -- aims at the mouse.
--- Input uses the Input Action System (an InputContext "Combat" under the Player with a Bool InputAction "Fire":
--- left mouse and the gamepad right trigger). The touch fire button (#18) adds an InputBinding with its UIButton
--- to `Combat.Fire`; nothing else needs to change.
--- Holding Fire shoots at the weapon's pace. Each shot is drawn at once and sent as Remotes.Fire; the server checks
--- it, simulates it and decides hits (HitLanded, Knockout). Other players' shots arrive as Remotes.ShotFired.
+-- Input is CombatInput's context (Fire, Scope, Weapon1, Weapon2, NextWeapon; bindings and the touch note there).
+-- Holding Fire shoots at the held weapon's pace. Each shot is drawn at once and sent as Remotes.Fire; the server
+-- checks it, simulates it and decides hits (HitLanded, Knockout). Other players' shots arrive as Remotes.ShotFired.
+-- The held weapon is the server's `Weapon` attribute: a pick key sends Remotes.PickWeapon and waits for it, so the
+-- client never fires a weapon the server doesn't think it holds. Scope (Noodle Sniper only) narrows the camera's
+-- field of view while held: a client-only view the server never reads.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -22,6 +24,7 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 local HudController = require(script.Parent.Parent.ui.HudController)
 local FxController = require(script.Parent.Parent.vfx.FxController)
+local CombatInput = require(script.Parent.CombatInput)
 local FireGate = require(script.Parent.FireGate)
 local ShotVisuals = require(script.Parent.ShotVisuals)
 
@@ -30,6 +33,11 @@ local ShotVisuals = require(script.Parent.ShotVisuals)
 local CHEST_HEIGHT = 1.5 -- above the root part; about the first-person camera's height
 local MUZZLE_FORWARD = 2 -- studs in front of the chest the shot starts
 local AIM_DISTANCE = 1000
+-- PLACEHOLDER cue for the boosted shot (the 2x last noodle): its placeholder ball is drawn this much bigger. Feel's
+-- real cue replaces it (HANDOFF Known issues).
+local BOOSTED_SIZE = 1.8
+-- How long fire waits for the server to answer a weapon pick before giving up on it (a refused pick).
+local PICK_TIMEOUT = 1
 
 local BlasterController = {}
 
@@ -61,42 +69,112 @@ local function aimPoint(character: Model): Vector3?
 	return if hit then hit.Position else ray.Origin + ray.Direction * AIM_DISTANCE
 end
 
-local function buildInput(player: Player): InputAction
-	local context = Instance.new("InputContext")
-	context.Name = "Combat"
-	local fire = Instance.new("InputAction")
-	fire.Name = "Fire"
-	fire.Type = Enum.InputActionType.Bool
-	fire.Parent = context
-	for _, key in { Enum.KeyCode.MouseLeftButton, Enum.KeyCode.ButtonR2 } do
-		local binding = Instance.new("InputBinding")
-		binding.KeyCode = key
-		binding.Parent = fire
-	end
-	-- Under the Player, as Server Authority requires; fine without it too.
-	context.Parent = player:WaitForChild("PlayerScripts")
-	return fire
-end
-
 function BlasterController.start()
 	local player = Players.LocalPlayer
-	local weaponId = WeaponConfig.DefaultWeaponId
-	local stats = WeaponConfig.Weapons[weaponId]
-	assert(stats, `BlasterController: no config for {weaponId}`)
 	local gate = FireGate.new()
+	local input = CombatInput.get()
 
-	-- Card stats (#12) will change these on the server; until it publishes them, the base stats are the truth
-	-- except the magazine size, which the server already publishes.
-	local currentPace: FireGate.Pace = {
-		fireInterval = 1 / stats.FireRate,
-		magSize = stats.MagSize,
-		reloadSeconds = stats.ReloadTime,
-	}
+	-- The held weapon: the server's `Weapon` attribute, the Chicken Blaster until it arrives.
+	local function heldId(): string
+		local id = player:GetAttribute("Weapon")
+		return if typeof(id) == "string" and WeaponConfig.Weapons[id] then id else WeaponConfig.DefaultWeaponId
+	end
+	local function heldStats(): WeaponConfig.Stats
+		return WeaponConfig.Weapons[heldId()]
+	end
+
+	-- The server publishes the held weapon's numbers with cards (`FireRate`, `ProjectileSpeed`, `ReloadTime`,
+	-- `MagSize`); the base stats stand in until they arrive. The server still checks every shot.
+	local function served(name: string, base: number): number
+		local value = player:GetAttribute(name)
+		return if typeof(value) == "number" and value > 0 then value else base
+	end
+	local currentPace: FireGate.Pace = { fireInterval = 1, magSize = 1, reloadSeconds = 1 }
 	local function pace(): FireGate.Pace
-		local magSize = player:GetAttribute("MagSize")
-		currentPace.magSize = if typeof(magSize) == "number" then magSize else stats.MagSize
+		local stats = heldStats()
+		currentPace.fireInterval = 1 / served("FireRate", stats.FireRate)
+		currentPace.reloadSeconds = served("ReloadTime", stats.ReloadTime)
+		currentPace.magSize = served("MagSize", stats.MagSize)
 		return currentPace
 	end
+
+	-- Scope zoom (Noodle Sniper): the camera's field of view while Scope is held and alive, back to normal
+	-- otherwise. Mouse turning slows by the same ratio while zoomed, so aim feels the same on screen.
+	local normalFov: number? = nil
+	local normalSensitivity = 1
+	local function setScoped(on: boolean)
+		local camera = workspace.CurrentCamera
+		if not camera then
+			return
+		end
+		local fov = heldStats().scopeFieldOfView
+		local character = player.Character
+		if on and fov and character and isAlive(character) then
+			if not normalFov then
+				normalFov = camera.FieldOfView
+				normalSensitivity = UserInputService.MouseDeltaSensitivity
+			end
+			camera.FieldOfView = fov
+			UserInputService.MouseDeltaSensitivity = normalSensitivity * fov / (normalFov or fov)
+		elseif normalFov then
+			camera.FieldOfView = normalFov
+			UserInputService.MouseDeltaSensitivity = normalSensitivity
+			normalFov = nil
+		end
+	end
+	input.Scope.Pressed:Connect(function()
+		setScoped(true)
+	end)
+	input.Scope.Released:Connect(function()
+		setScoped(false)
+	end)
+	local function watchCharacter(character: Model)
+		setScoped(false)
+		local humanoid = character:WaitForChild("Humanoid", 10)
+		if humanoid and humanoid:IsA("Humanoid") then
+			humanoid.Died:Connect(function()
+				setScoped(false) -- knocked out: back to the normal view
+			end)
+		end
+	end
+	player.CharacterAdded:Connect(watchCharacter)
+	if player.Character then
+		task.spawn(watchCharacter, player.Character)
+	end
+
+	-- Weapon picks: ask the server, hold fire until its `Weapon` attribute answers (or PICK_TIMEOUT passes, if it
+	-- refused), then follow it. The new weapon's magazine is the server's at once, and the next shot waits out the
+	-- swap time like the server's.
+	-- While #13 has picks closed (workspace `WeaponPicksOpen` false) the keys do nothing and fire isn't held.
+	local pickPendingUntil = -math.huge
+	local function pick(weaponId: string)
+		if weaponId ~= heldId() and workspace:GetAttribute("WeaponPicksOpen") ~= false then
+			local payload: Types.PickWeaponPayload = { weaponId = weaponId }
+			Remotes.PickWeapon:FireServer(payload)
+			pickPendingUntil = workspace:GetServerTimeNow() + PICK_TIMEOUT
+		end
+	end
+	input.Weapon1.Pressed:Connect(function()
+		pick(WeaponConfig.PickOrder[1])
+	end)
+	input.Weapon2.Pressed:Connect(function()
+		pick(WeaponConfig.PickOrder[2])
+	end)
+	input.NextWeapon.Pressed:Connect(function()
+		local index = table.find(WeaponConfig.PickOrder, heldId()) or 0
+		pick(WeaponConfig.PickOrder[index % #WeaponConfig.PickOrder + 1])
+	end)
+	local shownWeapon: string? = player:GetAttribute("Weapon") :: string?
+	player:GetAttributeChangedSignal("Weapon"):Connect(function()
+		local now = workspace:GetServerTimeNow()
+		if shownWeapon ~= nil then
+			gate.readyAt = math.max(gate.readyAt, now + WeaponConfig.SwapSeconds)
+		end
+		shownWeapon = heldId()
+		pickPendingUntil = -math.huge
+		gate.lastShotAt = -math.huge -- take the new weapon's magazine from the server straight away
+		setScoped(input.Scope:GetState() == true)
+	end)
 
 	-- The HUD's ammo readout, rewritten only when the shown numbers change.
 	local shownAmmo, shownMax = -1, -1
@@ -134,9 +212,13 @@ function BlasterController.start()
 		local now = workspace:GetServerTimeNow()
 		syncFromServer(now)
 		local p = pace()
-		if not FireGate.canFire(gate, now, p) then
+		if now < pickPendingUntil or not FireGate.canFire(gate, now, p) then
 			return
 		end
+		local weaponId = heldId()
+		local stats = WeaponConfig.Weapons[weaponId]
+		-- The last round in the magazine: the server makes it the boosted shot when the weapon has a multiplier.
+		local boosted = FireGate.ammo(gate, now, p) == 1 and stats.lastShotMultiplier > 1
 		local target = aimPoint(character)
 		local chest = root.Position + Vector3.new(0, CHEST_HEIGHT, 0)
 		if not target or (target - chest).Magnitude < 1 then
@@ -163,15 +245,16 @@ function BlasterController.start()
 		showAmmo(now)
 		ShotVisuals.spawn({
 			origin = origin,
-			velocity = direction * stats.ProjectileSpeed,
+			velocity = direction * served("ProjectileSpeed", stats.ProjectileSpeed),
 			gravity = stats.projectileGravity,
 			maxRange = stats.maxRange,
 			startedAt = now,
 			ignore = { character },
+			size = stats.projectileRadius * 2 * (if boosted then BOOSTED_SIZE else 1),
 		})
 	end
 
-	local fire = buildInput(player)
+	local fire = input.Fire
 	fire.Pressed:Connect(tryFire)
 	RunService.RenderStepped:Connect(function()
 		if fire:GetState() == true then
@@ -207,6 +290,7 @@ function BlasterController.start()
 			maxRange = config.maxRange,
 			startedAt = shot.startedAt,
 			ignore = if shooter and shooter.Character then { shooter.Character } else {},
+			size = config.projectileRadius * 2 * (if shot.boosted == true then BOOSTED_SIZE else 1),
 		})
 	end)
 end

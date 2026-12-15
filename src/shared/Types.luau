@@ -44,6 +44,9 @@ export type ShotFiredPayload = {
 	direction: Vector3, -- unit vector
 	speed: number, -- studs per second, after card modifiers
 	startedAt: number, -- server time the shot left the muzzle (the clamped firedAt)
+	-- #12: true on the shot that emptied its magazine when that weapon's last shot does extra damage (the Noodle
+	-- Sniper's 2x last noodle), so every client can draw it bigger. nil otherwise.
+	boosted: boolean?,
 }
 
 -- HitLanded, server to all clients: a shot the server simulated hit someone. Clients play hit feedback.
@@ -53,6 +56,10 @@ export type HitLandedPayload = {
 	victim: CombatantId,
 	weaponId: WeaponId,
 	position: Vector3, -- where the hit landed, for effects
+	boosted: boolean?, -- #12: the 2x last noodle (see ShotFiredPayload.boosted); nil otherwise
+	-- #12: the victim's card shield HP left after this hit, when it had a shield (#15's shield pop); nil otherwise.
+	-- A hit the shield takes whole is still a hit.
+	shieldLeft: number?,
 }
 
 -- Knockout, server to all clients: a player is out of the round (the issue fixes these three fields).
@@ -60,6 +67,26 @@ export type KnockoutPayload = {
 	victim: CombatantId,
 	attacker: CombatantId?, -- nil when nobody did it (storm, kill floor)
 	weaponId: WeaponId?, -- nil when no weapon did it
+}
+
+-- PickWeapon, client to server (#12): "I want this weapon." Untrusted: the server checks it is a weapon id in the
+-- config and rate limits it. The pick holds the next shot for WeaponConfig.SwapSeconds and never refills a magazine.
+export type PickWeaponPayload = {
+	weaponId: WeaponId,
+}
+
+-- Dodge, client to server (#12): "I dodged this way." The client has already moved its own character; the server
+-- only decides whether a charge was spent and opens the i-frame window (shared/Weapons/DodgeRules). Untrusted:
+-- `direction` must be a finite Vector3 with some sideways length; it is only echoed for the animation.
+export type DodgePayload = {
+	direction: Vector3,
+}
+
+-- Dodged, server to all clients (#12): a dodge the server accepted, for feel's dodge animation (#18).
+export type DodgedPayload = {
+	combatantId: CombatantId,
+	direction: Vector3, -- flat unit vector, the way the dodger moved
+	startedAt: number, -- server time the i-frames started
 }
 
 -- The round loop's phases (#13).

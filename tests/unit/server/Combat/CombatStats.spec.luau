@@ -105,6 +105,15 @@ describe("CombatStats timing (evidence for the fairness check, never a punishmen
 		expect(timing.meanLateSeconds).toBe(0)
 		expect(timing.p95LateSeconds).toBe(0)
 	end)
+
+	it("counts dodges and the ones with no movement after them, for review only", function()
+		local stats = CombatStats.new()
+		CombatStats.recordDodge(stats, 12)
+		CombatStats.recordDodge(stats, 0.5)
+		local summary = CombatStats.summary(stats)
+		expect(summary.dodges).toBe(2)
+		expect(summary.stillDodges).toBe(1)
+	end)
 end)
 
 return nil
