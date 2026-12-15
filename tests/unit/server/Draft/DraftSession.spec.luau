@@ -64,6 +64,10 @@ describe("DraftSession.pick", function()
 		expect(pick(s, 1, "A", 0)).toBe("Closed")
 	end)
 
+	it("fails closed on a NaN time", function()
+		expect(pick(session(), 1, "A", 0 / 0)).toBe("Closed")
+	end)
+
 	it("refuses a player with no seat, and any pick with no draft", function()
 		expect(pick(session(), 3, "A")).toBe("NoDraft")
 		expect(pick(nil, 1, "A")).toBe("NoDraft")
@@ -92,6 +96,32 @@ describe("DraftSession.autoPick", function()
 		expect(DraftSession.autoPick(s, 1, isCurse)).toEqual({})
 		expect(DraftSession.autoPick(s, 9, isCurse)).toEqual({})
 		expect(pick(s, 1, "A")).toBe("NoPicksLeft")
+	end)
+
+	it("skips a card whose type check throws, so one bad card can't stop the close", function()
+		local s = DraftSession.new(ENDS_AT)
+		DraftSession.deal(s, 1, { "Gone", "A", "B" }, 2)
+		DraftSession.deal(s, 2, { "C" }, 1)
+		local function throwsOnGone(id: string): boolean
+			if id == "Gone" then
+				error("no such card")
+			end
+			return false
+		end
+		expect(DraftSession.autoPick(s, 1, throwsOnGone)).toEqual({ "A", "B" })
+		expect(DraftSession.autoPick(s, 2, throwsOnGone)).toEqual({ "C" })
+	end)
+end)
+
+describe("DraftSession.deal", function()
+	it("deals once per player: a second deal changes nothing and keeps the picks already made", function()
+		local s = session()
+		expect(pick(s, 1, "A")).toBe("ok")
+		expect(DraftSession.deal(s, 1, { "X", "Y" }, 2)).toBe(false)
+		expect(DraftSession.offersOf(s, 1)).toEqual({ "A", "B", "C" })
+		expect(pick(s, 1, "B")).toBe("NoPicksLeft")
+		expect(pick(s, 1, "X")).toBe("NotOffered")
+		expect(DraftSession.deal(s, 3, { "X" }, 1)).toBe(true)
 	end)
 end)
 
@@ -136,9 +166,24 @@ describe("DraftSession.parsePick", function()
 			{ cardId = "Zoomies", playerId = 1 },
 			{ card = "Zoomies" },
 			{ "Zoomies" },
+			"\255\254",
+			{ cardId = "\255\254" },
+			setmetatable({}, {
+				__index = function()
+					return "Zoomies"
+				end,
+			}),
+			setmetatable({ cardId = "Zoomies" }, {}),
+			setmetatable({ cardId = "Zoomies" }, { __metatable = false }),
+			setmetatable({}, {
+				__iter = function()
+					error("iterating a hostile table")
+				end,
+			}),
 		}
 		for index, payload in bad do
-			expect(`{index}: {DraftSession.parsePick(payload)}`).toBe(`{index}: nil`)
+			-- Only says whether it was accepted: the raw value may be bytes a test report can't carry.
+			expect(`{index} accepted={DraftSession.parsePick(payload) ~= nil}`).toBe(`{index} accepted=false`)
 		end
 		expect(DraftSession.parsePick(nil)).toBe(nil)
 	end)
