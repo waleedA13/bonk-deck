@@ -1,0 +1,112 @@
+--!strict
+-- Match reward maths (#21). Pure: no services, no yields, the numbers come in as `rules` (RewardConfig in the game).
+-- DataService applies the result to loaded profiles.
+-- Spec: tests/unit/server/Data/Rewards.spec.luau
+
+export type Rules = {
+	MinHumanFinishers: number,
+	LoserShare: number,
+	WinXp: number,
+	WinBrainCells: number,
+	XpLevelBase: number,
+	XpLevelStep: number,
+	MinActiveShots: number,
+	MinActiveDamage: number,
+}
+
+-- A human still in the match when it ended, with what the server counted for them in that match: shots it
+-- accepted (#4) and damage it applied. Never a client's claim.
+export type Finisher = {
+	id: number, -- UserId
+	shots: number,
+	damage: number,
+}
+
+-- What one player earned from one match.
+export type Reward = {
+	xp: number,
+	brainCells: number,
+	won: boolean,
+}
+
+local Rewards = {}
+
+local function isPositiveInteger(n: number): boolean
+	return n > 0 and n < math.huge and n == math.floor(n)
+end
+
+-- A finite amount of 0 or more, else 0 (NaN, infinities and negatives count as no activity).
+local function amount(n: number): number
+	return if n == n and n >= 0 and n < math.huge then n else 0
+end
+
+local function tookPart(finisher: Finisher, rules: Rules): boolean
+	return finisher.shots >= rules.MinActiveShots or finisher.damage >= rules.MinActiveDamage
+end
+
+-- The reward for each human who finished the match and took part in it, by UserId. Bots are never finishers.
+-- Taking part: at least `rules.MinActiveShots` accepted shots or `rules.MinActiveDamage` damage dealt in this match.
+-- Humans who didn't take part get nothing and don't count toward `rules.MinHumanFinishers`, so an idle second
+-- account can't unlock rewards for the first. Fewer than that many active humans: nobody gets anything.
+-- A repeated id counts once, with its highest activity. `winnerId`: the UserId of the human who won the match, or
+-- nil when a bot or nobody won; then every active human gets the loser's share. An idle winner gets nothing.
+function Rewards.forMatch(finishers: { Finisher }, winnerId: number?, rules: Rules): { [number]: Reward }
+	local merged: { [number]: Finisher } = {}
+	for _, finisher in finishers do
+		local seen = merged[finisher.id]
+		local shots, damage = amount(finisher.shots), amount(finisher.damage)
+		if seen then
+			seen.shots = math.max(seen.shots, shots)
+			seen.damage = math.max(seen.damage, damage)
+		else
+			merged[finisher.id] = { id = finisher.id, shots = shots, damage = damage }
+		end
+	end
+
+	local active: { number } = {}
+	for id, finisher in merged do
+		if tookPart(finisher, rules) then
+			table.insert(active, id)
+		end
+	end
+
+	local rewards: { [number]: Reward } = {}
+	if #active < rules.MinHumanFinishers then
+		return rewards
+	end
+
+	local loserXp = math.floor(rules.WinXp * rules.LoserShare)
+	local loserBrainCells = math.floor(rules.WinBrainCells * rules.LoserShare)
+	for _, id in active do
+		if id == winnerId then
+			rewards[id] = { xp = rules.WinXp, brainCells = rules.WinBrainCells, won = true }
+		else
+			rewards[id] = { xp = loserXp, brainCells = loserBrainCells, won = false }
+		end
+	end
+	return rewards
+end
+
+-- XP needed to go from `level` to the next level. At least 1, so a bad curve can't make addXp loop forever.
+function Rewards.xpToNext(level: number, rules: Rules): number
+	return math.max(1, rules.XpLevelBase + rules.XpLevelStep * (level - 1))
+end
+
+-- Adds `gained` XP to a player at `level` with `xp` into that level. Returns the new level, the XP into it and how
+-- many levels were gained. A gain that isn't a positive whole number changes nothing.
+function Rewards.addXp(level: number, xp: number, gained: number, rules: Rules): (number, number, number)
+	if not isPositiveInteger(gained) then
+		return level, xp, 0
+	end
+	local newLevel = level
+	local newXp = xp + gained
+	local needed = Rewards.xpToNext(newLevel, rules)
+	while newXp >= needed do
+		newXp -= needed
+		newLevel += 1
+		needed = Rewards.xpToNext(newLevel, rules)
+	end
+	return newLevel, newXp, newLevel - level
+end
+
+return Rewards
