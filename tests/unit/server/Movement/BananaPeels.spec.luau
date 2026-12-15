@@ -16,7 +16,7 @@ local C = BananaPeels.Config
 local BASE = Vector3.new(-3000, 50, 0)
 local OWNER, ENEMY, OTHER = 1, 2, 3
 
-local feet: { BasePart } = {}
+local feet: { Instance } = {}
 local params = OverlapParams.new()
 params.FilterType = Enum.RaycastFilterType.Include
 
