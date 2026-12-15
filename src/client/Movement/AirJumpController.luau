@@ -9,10 +9,14 @@
 -- before the Humanoid leaves the ground, so it never spends an air jump.
 -- Touch: #18's JUMP button (Touch.Jump, from TouchControls) spends air jumps through the same handler, so start
 -- this after TouchControls. The context follows Combat's `Enabled`, like Touch does: off while settings are open.
+-- The flight cap (AirJumpRules.Config.MaxJumpRise): the takeoff is the root's height when the Humanoid leaves the
+-- ground (Jumping or Freefall) after a landing on real floor; an air jump that would rise past the cap is lowered to
+-- peak at it, and a press with under MinHeadroom left does nothing and keeps its air jump.
 -- Feel (#18 / #7) owns any air jump puff or sound; nothing here draws one.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local AirJumpRules = require(ReplicatedStorage.Shared.Movement.AirJumpRules)
 local TouchControls = require(script.Parent.Parent.Input.TouchControls)
@@ -99,9 +103,13 @@ function AirJumpController.start()
 			return
 		end
 		state.left = state.allowance -- a new life starts with its air jumps
+		state.takeoffY = nil
+		AirJumpRules.land(state, floorNormalY(character, root, humanoid))
 		humanoid.StateChanged:Connect(function(_old: Enum.HumanoidStateType, new: Enum.HumanoidStateType)
 			if new == Enum.HumanoidStateType.Landed or new == Enum.HumanoidStateType.Running then
 				AirJumpRules.land(state, floorNormalY(character, root, humanoid))
+			elseif new == Enum.HumanoidStateType.Jumping or new == Enum.HumanoidStateType.Freefall then
+				AirJumpRules.leaveGround(state, root.Position.Y) -- a jump or a ledge: the flight cap counts from here
 			end
 		end)
 	end
@@ -113,11 +121,32 @@ function AirJumpController.start()
 	local function onPress()
 		local character = player.Character
 		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-		if not humanoid or humanoid.Health <= 0 then
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		if not humanoid or humanoid.Health <= 0 or not root or not root:IsA("BasePart") then
 			return
 		end
-		if AirJumpRules.tryAirJump(state, airborne(humanoid), false) then
+		local speed = AirJumpRules.airJump(
+			state,
+			airborne(humanoid),
+			false,
+			root.Position.Y,
+			humanoid.JumpHeight,
+			workspace.Gravity
+		)
+		if speed then
+			-- The Jumping state jumps by JumpHeight (it overrides a velocity set beforehand), so a capped jump lowers
+			-- JumpHeight on this client for the one simulation step that applies it, then puts the server's back
+			-- (unless the server changed it meanwhile). Keeping the real Jumping state keeps the jump animation and
+			-- the server's jump evidence. Checked in Studio: 3 and 6 stud targets rose 3.07 and 6.10.
+			local saved = humanoid.JumpHeight
+			local capped = speed * speed / (2 * workspace.Gravity)
+			humanoid.JumpHeight = capped
 			humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+			RunService.PostSimulation:Once(function()
+				if humanoid.JumpHeight == capped then
+					humanoid.JumpHeight = saved
+				end
+			end)
 		end
 	end
 	buildAction(player).Pressed:Connect(onPress)
