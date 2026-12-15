@@ -17,6 +17,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
+local SpinRules = require(ReplicatedStorage.Shared.Movement.SpinRules)
 local CombatInput = require(script.Parent.Parent.Weapons.CombatInput)
 local SettingsController = require(script.Parent.Parent.ui.Settings.SettingsController)
 local AimRules = require(script.Parent.AimRules)
@@ -117,12 +118,14 @@ function AimController.start()
 
 		local origin = camera.CFrame.Position
 		local look = camera.CFrame.LookVector
-		if lastLook and device ~= Enum.PreferredInput.KeyboardAndMouse then
+		-- A banana peel spin (#66) turns the camera itself: never scale that as the player's own turn.
+		local spinning = SpinRules.holdsAim(character:GetAttribute("SpinEndsAt"), workspace:GetServerTimeNow())
+		if lastLook and not spinning and device ~= Enum.PreferredInput.KeyboardAndMouse then
 			local scale = AimRules.turnScale(device, SettingsController.get("Sensitivity"), scopeRatio)
 			look = AimRules.scaleTurn(lastLook, look, scale)
 			camera.CFrame = CFrame.lookAt(origin, origin + look)
 		end
-		lastLook = look
+		lastLook = if spinning then nil else look
 
 		-- Auto-fire: only on touch with the setting on, so other devices never pay for the target search.
 		local auto = false

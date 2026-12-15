@@ -7,9 +7,18 @@
 
 local SpinRules = {}
 
+-- After the spin, how long the aim code still leaves the turn alone: the spin's last step can land a frame late.
+SpinRules.AimTailSeconds = 0.2
+
 -- True while server time `now` is before a published `SpinEndsAt` (anything that isn't a number is no spin).
 function SpinRules.isSpinning(endsAt: unknown, now: number): boolean
 	return typeof(endsAt) == "number" and now < endsAt
+end
+
+-- True while the player's own turn scaling (AimController's Sensitivity on touch and gamepad) must leave the camera
+-- alone: during the spin and a short tail, so the spin is exactly one full turn whatever the setting.
+function SpinRules.holdsAim(endsAt: unknown, now: number): boolean
+	return typeof(endsAt) == "number" and now < endsAt + SpinRules.AimTailSeconds
 end
 
 -- How far the view has turned (radians, 0 to one full circle) at `now` in a spin from `startedAt` to `endsAt`.

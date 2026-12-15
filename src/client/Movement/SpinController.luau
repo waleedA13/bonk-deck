@@ -5,8 +5,12 @@
 -- the step since the last frame. The default camera reads the current camera when it updates, so the turn adds
 -- up, and in first person the Humanoid faces the camera (RotationType CameraRelative), so the character spins for
 -- everyone too (both checked in Studio). The server already set walk speed and jump height to 0 for the spin.
+-- AimController leaves the camera alone during the spin (SpinRules.holdsAim), so the Sensitivity setting never
+-- scales it. With Reduced Motion on there is no view turn (the 0 walk speed still shows the slip), and a scripted
+-- camera (the draft, a cutscene) is never turned.
 -- Feel owns the rest (stars, a slip sound, a spin animation for others reading the same attribute).
 
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -31,7 +35,11 @@ function SpinController.start()
 	local function spin(character: Model)
 		local endsAt = character:GetAttribute("SpinEndsAt")
 		local startedAt = workspace:GetServerTimeNow()
-		if typeof(endsAt) ~= "number" or not SpinRules.isSpinning(endsAt, startedAt) then
+		if
+			typeof(endsAt) ~= "number"
+			or not SpinRules.isSpinning(endsAt, startedAt)
+			or GuiService.ReducedMotionEnabled
+		then
 			return
 		end
 		stop()
@@ -46,8 +54,10 @@ function SpinController.start()
 			local turn = SpinRules.turnAt(startedAt, endsAt, workspace:GetServerTimeNow())
 			local step = turn - applied
 			applied = turn
-			local cframe = camera.CFrame
-			camera.CFrame = CFrame.new(cframe.Position) * CFrame.Angles(0, step, 0) * cframe.Rotation
+			if camera.CameraType == Enum.CameraType.Custom then
+				local cframe = camera.CFrame
+				camera.CFrame = CFrame.new(cframe.Position) * CFrame.Angles(0, step, 0) * cframe.Rotation
+			end
 			if turn >= 2 * math.pi then
 				stop()
 			end
