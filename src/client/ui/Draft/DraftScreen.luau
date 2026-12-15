@@ -293,6 +293,7 @@ function DraftScreen.show(screen: Screen, draft: DraftModel.Draft, owned: { [str
 		button.BackgroundTransparency = 1
 		button.AutoButtonColor = false
 		button.Selectable = true
+		button.Modal = true -- frees the mouse, which first person (#60) locks to the centre
 		button.Parent = screen.row
 		local scale = Instance.new("UIScale")
 		scale.Parent = button
@@ -315,7 +316,7 @@ function DraftScreen.show(screen: Screen, draft: DraftModel.Draft, owned: { [str
 		stamp.Visible = false
 		local ink = stamp:FindFirstChildOfClass("UIStroke")
 		if ink then
-			ink.Thickness = UiStyle.Outline.CardFrame -- yellow on the white art window needs a heavy ink edge
+			ink.Thickness = UiStyle.Outline.CardFrame -- yellow on the art window needs a heavy ink edge
 		end
 		local slot: Slot =
 			{ button = button, scale = scale, card = card, stamp = stamp, shade = shade, home = UDim2.new() }

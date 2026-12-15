@@ -17,3 +17,8 @@ require(script.ui.Draft.DraftController).start()
 require(script.ui.CardIcons.CardIcons).start()
 require(script.ui.KillFeed.KillFeed).start()
 require(script.ui.Draft.DraftPreview).start()
+
+-- Weapon input and placeholder shots (#4, #12). Started after the HUD and effects it calls into.
+require(script.Weapons.BlasterController).start()
+-- Dodge input and the local dash (#12).
+require(script.Weapons.DodgeController).start()

@@ -9,9 +9,11 @@ local describe = JestGlobals.describe
 local it = JestGlobals.it
 local expect = JestGlobals.expect
 
--- The issue's event list, plus PickCard (client to server draft pick).
+-- The issue's event list, plus PickCard (client to server draft pick), ShotFired (#4: other clients draw shots),
+-- PickWeapon, Dodge and Dodged (#12), and CurseState (#16: the Leader's curses, for #23's effects).
 local EXPECTED = {
 	"Fire",
+	"ShotFired",
 	"HitLanded",
 	"Knockout",
 	"RoundState",
@@ -20,6 +22,10 @@ local EXPECTED = {
 	"DraftOffers",
 	"CardPicked",
 	"PickCard",
+	"PickWeapon",
+	"Dodge",
+	"Dodged",
+	"CurseState",
 }
 
 -- The folder Remotes creates. Fails the test with a clear message if it is missing.

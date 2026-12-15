@@ -5,7 +5,12 @@ registry = "test"
 [[package]]
 name = "bonk-deck/game"
 version = "0.0.1"
-dependencies = [["Jest", "roblox/jest@3.21.0"], ["JestGlobals", "roblox/jest-globals@3.21.0"]]
+dependencies = [["ProfileStore", "lm-loleris/profilestore@1.0.3"], ["Jest", "roblox/jest@3.21.0"], ["JestGlobals", "roblox/jest-globals@3.21.0"]]
+
+[[package]]
+name = "lm-loleris/profilestore"
+version = "1.0.3"
+dependencies = []
 
 [[package]]
 name = "roblox/chalk-lua"

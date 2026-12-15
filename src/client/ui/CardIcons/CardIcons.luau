@@ -311,8 +311,7 @@ function CardIcons.onRoundState(payload: Types.RoundStatePayload)
 	s.lastRound = payload.round
 end
 
--- A player's wins this match, for the crown's pips. Shortcut: only the preview calls this; no remote carries
--- wins yet (ask #13/#16 for a field), so live matches show empty pips.
+-- A player's wins this match, for the crown's pips: from the server's RoundWins attribute, or from the preview.
 function CardIcons.setWins(userId: number, wins: number)
 	local s = current()
 	s.wins[userId] = wins
@@ -503,10 +502,10 @@ function CardIcons.start()
 	local function watchCharacter(player: Player, character: Model)
 		local userId = player.UserId
 		local watchers = s.watchers[userId]
-		if watchers[2] then
-			watchers[2]:Disconnect() -- the last character's; slot 1 is CharacterAdded
+		if watchers[3] then
+			watchers[3]:Disconnect() -- the last character's; slots 1 and 2 are the player's own
 		end
-		watchers[2] = character.ChildAdded:Connect(function(child)
+		watchers[3] = character.ChildAdded:Connect(function(child)
 			if child.Name == "Head" and state == s then
 				redraw(s, userId)
 			end
@@ -517,11 +516,17 @@ function CardIcons.start()
 		if player == Players.LocalPlayer then
 			return
 		end
+		local function readWins()
+			local wins = player:GetAttribute("RoundWins")
+			CardIcons.setWins(player.UserId, if type(wins) == "number" then wins else 0)
+		end
 		s.watchers[player.UserId] = {
 			player.CharacterAdded:Connect(function(character)
 				watchCharacter(player, character)
 			end),
+			player:GetAttributeChangedSignal("RoundWins"):Connect(readWins),
 		}
+		readWins()
 		if player.Character then
 			watchCharacter(player, player.Character)
 		end
