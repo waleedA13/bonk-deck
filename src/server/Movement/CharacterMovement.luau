@@ -32,11 +32,11 @@ function CharacterMovement.airJumps(build: CardBuild.Build): number
 	return AirJumpRules.allowance(CardBuild.airJumps(build))
 end
 
--- Sets the character's walk speed and jump height from the build.
-function CharacterMovement.apply(humanoid: Humanoid, build: CardBuild.Build)
+-- Sets the character's walk speed and jump height from the build, or 0 and 0 while it spins on a banana peel.
+function CharacterMovement.apply(humanoid: Humanoid, build: CardBuild.Build, spinning: boolean?)
 	humanoid.UseJumpPower = false
-	humanoid.WalkSpeed = CharacterMovement.walkSpeed(build)
-	humanoid.JumpHeight = CharacterMovement.jumpHeight(build)
+	humanoid.WalkSpeed = if spinning then 0 else CharacterMovement.walkSpeed(build)
+	humanoid.JumpHeight = if spinning then 0 else CharacterMovement.jumpHeight(build)
 end
 
 return table.freeze(CharacterMovement)

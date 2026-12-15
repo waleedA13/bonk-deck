@@ -22,4 +22,11 @@ DataRuntime.start()
 require(script.Combat.CombatService).start()
 
 -- Rounds and matches (#13): the phase loop, the storm, the kill floor, spawns and respawns, the Leader.
-require(script.Rounds.RoundService).start()
+local RoundService = require(script.Rounds.RoundService)
+RoundService.start()
+
+-- Banana Drop (#66): every round phase change clears the peels on the floor.
+local BananaPeels = require(script.Movement.BananaPeels)
+RoundService.onPhase(function()
+	BananaPeels.clear()
+end)

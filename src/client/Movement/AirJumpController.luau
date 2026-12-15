@@ -16,6 +16,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local AirJumpRules = require(ReplicatedStorage.Shared.Movement.AirJumpRules)
+local SpinRules = require(ReplicatedStorage.Shared.Movement.SpinRules)
 
 local AirJumpController = {}
 
@@ -101,7 +102,9 @@ function AirJumpController.start()
 		if not humanoid or humanoid.Health <= 0 then
 			return
 		end
-		if AirJumpRules.tryAirJump(state, airborne(humanoid), false) then
+		local spinning =
+			SpinRules.isSpinning((character :: Model):GetAttribute("SpinEndsAt"), workspace:GetServerTimeNow())
+		if AirJumpRules.tryAirJump(state, airborne(humanoid), spinning) then
 			humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
 		end
 	end)

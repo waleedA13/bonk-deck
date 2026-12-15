@@ -5,6 +5,8 @@
 -- every Landed arrive), so each flight's jumps are counted against the `AirJumps` allowance. The first jump of a
 -- flight is the ground jump; a flight that starts by walking off a ledge counts its first air jump as that, which
 -- errs toward the player. A modified client can hide its states, so a clean log proves nothing.
+-- Spins: the server sets walk speed and jump height to 0 for the spin, which a modified client can ignore, so it logs
+-- how far each spinner moved sideways meanwhile (a dodge out of a spin also counts as moved).
 -- Logged once when the player leaves, with the combat stats.
 -- Spec: tests/unit/server/Movement/MovementEvidence.spec.luau
 
@@ -15,10 +17,15 @@ export type Evidence = {
 	inFlight: number, -- jumps since the last landing
 	overAllowance: number, -- jumps past 1 + the allowance in one flight
 	maxAirJumps: number, -- the most jumps after the first in one flight
+	spins: number, -- banana peel spins
+	movedSpins: number, -- spins the spinner moved more than SpinMoveStuds sideways in (walk speed was 0)
 }
 
+-- An honest spinner has walk speed 0 and drifts a little at most; a dash or a modified client goes further.
+MovementEvidence.SpinMoveStuds = 3
+
 function MovementEvidence.new(): Evidence
-	return { jumps = 0, inFlight = 0, overAllowance = 0, maxAirJumps = 0 }
+	return { jumps = 0, inFlight = 0, overAllowance = 0, maxAirJumps = 0, spins = 0, movedSpins = 0 }
 end
 
 -- A Jumping state with `allowance` air jumps (the published `AirJumps`).
@@ -35,6 +42,14 @@ end
 -- Back on something: a landing, running, climbing or swimming.
 function MovementEvidence.landed(evidence: Evidence)
 	evidence.inFlight = 0
+end
+
+-- A spin ended; the character moved `moved` studs sideways during it (server position history).
+function MovementEvidence.spun(evidence: Evidence, moved: number)
+	evidence.spins += 1
+	if moved > MovementEvidence.SpinMoveStuds then
+		evidence.movedSpins += 1
+	end
 end
 
 local GROUNDED: { [Enum.HumanoidStateType]: boolean } = {
@@ -56,7 +71,7 @@ function MovementEvidence.watch(humanoid: Humanoid, evidence: Evidence, allowanc
 end
 
 function MovementEvidence.line(id: number, evidence: Evidence): string
-	return `[Movement] stats {id} jumps={evidence.jumps} overAllowance={evidence.overAllowance} maxAirJumps={evidence.maxAirJumps}`
+	return `[Movement] stats {id} jumps={evidence.jumps} overAllowance={evidence.overAllowance} maxAirJumps={evidence.maxAirJumps} spins={evidence.spins} movedSpins={evidence.movedSpins}`
 end
 
 return table.freeze(MovementEvidence)
