@@ -10,6 +10,8 @@
 -- The flight cap (decided by the person, #66): a whole flight, the ground jump plus every air jump, lifts the root
 -- at most MaxJumpRise over the height it left real floor at (walking off a ledge counts). An air jump that would go
 -- higher is slowed to peak right at the cap; with under MinHeadroom left the press is refused and spends nothing.
+-- The ground jump is capped on the server: CharacterMovement.jumpHeight never sets JumpHeight above MaxJumpRise, so
+-- 4 or more Moon Shoes copies stop adding height there.
 -- So stacked Moon Shoes and Triple Jumps can't clear the Cafeteria's 32 stud outer walls from its tallest cover
 -- (HANDOFF §7 and Known issues: maps keep cover + MaxJumpRise + 2 under their outer walls). Jumps under the cap
 -- keep their normal speed (Moon Shoes alone, or 1 Triple Jump without Moon Shoes).

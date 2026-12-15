@@ -23,8 +23,11 @@ function CharacterMovement.walkSpeed(build: CardBuild.Build): number
 	return math.max(CardBuild.stat(build, "MoveSpeed", CharacterMovement.BaseWalkSpeed), 0)
 end
 
+-- Capped at MaxJumpRise like the rest of a flight: stacked Moon Shoes copies (4 or more) stop adding height there,
+-- so a plain ground jump can't clear an outer wall from the tallest cover either (HANDOFF §7, jump cap).
 function CharacterMovement.jumpHeight(build: CardBuild.Build): number
-	return math.max(CardBuild.stat(build, "JumpHeight", CharacterMovement.BaseJumpHeight), 0)
+	local height = CardBuild.stat(build, "JumpHeight", CharacterMovement.BaseJumpHeight)
+	return math.clamp(height, 0, AirJumpRules.Config.MaxJumpRise)
 end
 
 -- Whole air jumps, capped at AirJumpRules.Config.MaxAirJumps.
