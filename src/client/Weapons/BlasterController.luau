@@ -36,8 +36,6 @@ local AIM_DISTANCE = 1000
 -- PLACEHOLDER cue for the boosted shot (the 2x last noodle): its placeholder ball is drawn this much bigger. Feel's
 -- real cue replaces it (HANDOFF Known issues).
 local BOOSTED_SIZE = 1.8
--- How long fire waits for the server to answer a weapon pick before giving up on it (a refused pick).
-local PICK_TIMEOUT = 1
 
 local BlasterController = {}
 
@@ -142,18 +140,21 @@ function BlasterController.start()
 		task.spawn(watchCharacter, player.Character)
 	end
 
-	-- Weapon picks: ask the server, hold fire until its `Weapon` attribute answers (or PICK_TIMEOUT passes, if it
-	-- refused), then follow it. The new weapon's magazine is the server's at once, and the next shot waits out the
-	-- swap time like the server's.
-	-- While #13 has picks closed (workspace `WeaponPicksOpen` false) the keys do nothing and fire isn't held.
-	local pickPendingUntil = -math.huge
+	-- Weapon picks: ask the server, hold fire until its `Weapon` attribute answers (or FireGate.PickTimeoutSeconds
+	-- passes, if it refused), then follow it. The new weapon's magazine is the server's at once, and the next shot
+	-- waits out the swap time like the server's.
+	-- While #13 has picks closed (workspace `WeaponPicksOpen` false) the keys do nothing and fire isn't held; closing
+	-- also ends a hold still waiting (a pick sent just before the close is refused with no answer).
 	local function pick(weaponId: string)
 		if weaponId ~= heldId() and workspace:GetAttribute("WeaponPicksOpen") ~= false then
 			local payload: Types.PickWeaponPayload = { weaponId = weaponId }
 			Remotes.PickWeapon:FireServer(payload)
-			pickPendingUntil = workspace:GetServerTimeNow() + PICK_TIMEOUT
+			FireGate.pickSent(gate, workspace:GetServerTimeNow())
 		end
 	end
+	workspace:GetAttributeChangedSignal("WeaponPicksOpen"):Connect(function()
+		FireGate.setPicksOpen(gate, workspace:GetAttribute("WeaponPicksOpen") ~= false)
+	end)
 	input.Weapon1.Pressed:Connect(function()
 		pick(WeaponConfig.PickOrder[1])
 	end)
@@ -171,7 +172,7 @@ function BlasterController.start()
 			gate.readyAt = math.max(gate.readyAt, now + WeaponConfig.SwapSeconds)
 		end
 		shownWeapon = heldId()
-		pickPendingUntil = -math.huge
+		FireGate.pickAnswered(gate)
 		gate.lastShotAt = -math.huge -- take the new weapon's magazine from the server straight away
 		setScoped(input.Scope:GetState() == true)
 	end)
@@ -212,7 +213,7 @@ function BlasterController.start()
 		local now = workspace:GetServerTimeNow()
 		syncFromServer(now)
 		local p = pace()
-		if now < pickPendingUntil or not FireGate.canFire(gate, now, p) then
+		if not FireGate.canFire(gate, now, p) then
 			return
 		end
 		local weaponId = heldId()
