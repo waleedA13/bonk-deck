@@ -1,0 +1,254 @@
+--!strict
+-- The HUD's numbers and layout math (#7): pure, so the HUD itself only draws what these return.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
+
+local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local Config = require(ReplicatedStorage.Shared.Config)
+local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local Cards = require(ReplicatedStorage.Shared.Cards)
+local CardText = require(ReplicatedStorage.Shared.Cards.CardText)
+local HudModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.HudModel)
+
+local describe = JestGlobals.describe
+local it = JestGlobals.it
+local expect = JestGlobals.expect
+
+describe("HudModel.clock", function()
+	it("counts down as m:ss, rounding up so 0:00 means the phase is over", function()
+		expect(HudModel.clock(59.2)).toBe("1:00")
+		expect(HudModel.clock(45)).toBe("0:45")
+		expect(HudModel.clock(9.01)).toBe("0:10")
+		expect(HudModel.clock(0.4)).toBe("0:01")
+		expect(HudModel.clock(0)).toBe("0:00")
+	end)
+
+	it("never shows a negative or broken time", function()
+		expect(HudModel.clock(-3)).toBe("0:00")
+		expect(HudModel.clock(0 / 0)).toBe("0:00")
+		expect(HudModel.clock(math.huge)).toBe("0:00")
+	end)
+end)
+
+describe("HudModel.roundText", function()
+	it("shows the round out of the match's most rounds", function()
+		expect(HudModel.roundText(2)).toBe(`ROUND 2/{Config.Match.MaxRounds}`)
+	end)
+
+	it("clamps a bad round number into 1..MaxRounds", function()
+		expect(HudModel.roundText(0)).toBe(`ROUND 1/{Config.Match.MaxRounds}`)
+		expect(HudModel.roundText(99)).toBe(`ROUND {Config.Match.MaxRounds}/{Config.Match.MaxRounds}`)
+		expect(HudModel.roundText(0 / 0)).toBe(`ROUND 1/{Config.Match.MaxRounds}`)
+	end)
+end)
+
+describe("HudModel.stormIn", function()
+	it("counts down to the storm from the round's end time", function()
+		-- The round ends at 100, so it started at 100 - RoundSeconds and the storm starts StormStartSeconds later.
+		local endsAt = 100
+		local start = endsAt - Config.Round.RoundSeconds
+		expect(HudModel.stormIn(endsAt, start)).toBe(Config.Round.StormStartSeconds)
+		expect(HudModel.stormIn(endsAt, start + 30)).toBe(Config.Round.StormStartSeconds - 30)
+	end)
+
+	it("is zero or less once the storm is shrinking", function()
+		local endsAt = 100
+		local stormAt = endsAt - Config.Round.RoundSeconds + Config.Round.StormStartSeconds
+		expect(HudModel.stormIn(endsAt, stormAt) <= 0).toBe(true)
+		expect(HudModel.stormIn(endsAt, stormAt + 5) <= 0).toBe(true)
+	end)
+end)
+
+describe("HudModel.health", function()
+	it("returns the fill share and whether it's low", function()
+		local share, low = HudModel.health(100, 100)
+		expect(share).toBe(1)
+		expect(low).toBe(false)
+		share, low = HudModel.health(25, 100)
+		expect(share).toBe(0.25)
+		expect(low).toBe(true)
+	end)
+
+	it("clamps over-heal, negatives and broken numbers", function()
+		expect((HudModel.health(150, 100))).toBe(1)
+		expect((HudModel.health(-5, 100))).toBe(0)
+		expect((HudModel.health(0 / 0, 100))).toBe(0)
+		expect((HudModel.health(50, 0))).toBe(0)
+	end)
+
+	it("writes HP as a whole number, rounding up so a sliver of health never shows 0", function()
+		expect(HudModel.hpText(99.2)).toBe("100")
+		expect(HudModel.hpText(0.3)).toBe("1")
+		expect(HudModel.hpText(0)).toBe("0")
+		expect(HudModel.hpText(-4)).toBe("0")
+	end)
+end)
+
+describe("HudModel.ammoText", function()
+	it("shows ammo out of the magazine, or a placeholder until a weapon reports it", function()
+		expect(HudModel.ammoText(12, 12)).toBe("12/12")
+		expect(HudModel.ammoText(0, 6)).toBe("0/6")
+		expect(HudModel.ammoText(nil, nil)).toBe("--")
+		expect(HudModel.ammoText(0 / 0, 6)).toBe("--")
+	end)
+end)
+
+describe("HudModel.wins", function()
+	it("fills one pip per round win, up to the wins needed", function()
+		expect(HudModel.wins(0)).toEqual({ false, false, false })
+		expect(HudModel.wins(2)).toEqual({ true, true, false })
+		expect(HudModel.wins(9)).toEqual({ true, true, true })
+		expect(#HudModel.wins(1)).toBe(Config.Match.WinsNeeded)
+	end)
+end)
+
+describe("HudModel.scale", function()
+	it("scales the HUD by the safe area's short side, clamped", function()
+		expect(HudModel.scale(Vector2.new(1920, 1080))).toBe(HudModel.MAX_SCALE)
+		expect(HudModel.scale(Vector2.new(667, 375))).toBe(HudModel.MIN_SCALE)
+		expect(HudModel.scale(Vector2.new(1280, 720))).toBe(1)
+		expect(HudModel.scale(Vector2.new(0, 0))).toBe(HudModel.MIN_SCALE)
+	end)
+
+	it("keeps every HUD text at least the phone minimum after the smallest scale", function()
+		for name, size in HudModel.TextSizes do
+			if size * HudModel.MIN_SCALE < UiStyle.MinText then
+				error(`{name} draws at {size * HudModel.MIN_SCALE} px on the smallest phone`)
+			end
+		end
+	end)
+
+	it("fits the vitals between a phone's thumbstick and jump button (the middle half of the screen)", function()
+		local phone = Vector2.new(667, 375)
+		local drawn = HudModel.Sizes.Vitals.X * HudModel.scale(phone)
+		expect(drawn <= phone.X / 2).toBe(true)
+	end)
+end)
+
+describe("HudModel.fan", function()
+	it("places nothing for no cards", function()
+		expect(#HudModel.fan(0)).toBe(0)
+	end)
+
+	it("spreads the cards evenly and tilts them like a hand, centre upright", function()
+		local slots = HudModel.fan(3)
+		expect(#slots).toBe(3)
+		expect(slots[1].rotation < 0).toBe(true)
+		expect(slots[2].rotation).toBe(0)
+		expect(slots[3].rotation > 0).toBe(true)
+		expect(slots[1].x < slots[2].x and slots[2].x < slots[3].x).toBe(true)
+	end)
+
+	it("overlaps more as cards pile up, so the fan never grows past its width", function()
+		for count = 1, 20 do
+			local slots = HudModel.fan(count)
+			local last = slots[count]
+			expect(last.x + HudModel.Sizes.FanCard.X <= HudModel.Sizes.Fan.X + 0.001).toBe(true)
+			expect(math.abs(last.rotation) <= HudModel.FAN_MAX_TILT).toBe(true)
+		end
+	end)
+end)
+
+describe("HudModel.stormCountdown", function()
+	it("counts down to the storm only during a round", function()
+		local endsAt = 1000
+		local now = endsAt - 60 -- the round just started
+		local expected = HudModel.stormIn(endsAt, now)
+		expect(HudModel.stormCountdown("Round", endsAt, now)).toBe(expected)
+		expect(HudModel.stormCountdown("Draft", endsAt, now)).toBeNil()
+		expect(HudModel.stormCountdown("Intermission", endsAt, now)).toBeNil()
+		expect(HudModel.stormCountdown("MatchEnd", endsAt, now)).toBeNil()
+	end)
+
+	it("hides the countdown when the end time is broken", function()
+		expect(HudModel.stormCountdown("Round", 0 / 0, 5)).toBeNil()
+		expect(HudModel.stormCountdown("Round", math.huge, 5)).toBeNil()
+	end)
+end)
+
+describe("HudModel.cardStandIn", function()
+	it("shows a picked card by its id at Mid until the card config (#5) gives names and tiers", function()
+		local info = HudModel.cardStandIn("MoonShoes")
+		expect(info.name).toBe("MoonShoes")
+		expect(info.tier).toBe("Common")
+	end)
+
+	it("never shows an empty or huge name", function()
+		expect(HudModel.cardStandIn("").name).toBe("?")
+		expect(#HudModel.cardStandIn(string.rep("x", 200)).name <= HudModel.CARD_NAME_MAX).toBe(true)
+	end)
+end)
+
+describe("HudModel.cardInfo", function()
+	it("names a known card from the card config, with its tier and its effect line", function()
+		local zoomies = assert(Cards.get("Zoomies"))
+		local info = HudModel.cardInfo("Zoomies", zoomies, 1)
+		expect(info.name).toBe("Zoomies")
+		expect(info.tier).toBe("Common")
+		expect(info.effect).toBe(CardText.effectLine(zoomies, 1))
+	end)
+
+	it("shows the line for the copy just picked (half value from the 3rd)", function()
+		local zoomies = assert(Cards.get("Zoomies"))
+		expect(HudModel.cardInfo("Zoomies", zoomies, 3).effect).toBe(CardText.effectLine(zoomies, 3))
+	end)
+
+	it("maps every card rarity onto a style-sheet tier", function()
+		local expected: { [string]: string } =
+			{ Mid = "Common", Based = "Rare", Goated = "Epic", AuraFarmer = "Legendary", Brainrot = "Mythic" }
+		local zoomies = assert(Cards.get("Zoomies"))
+		for rarity, tier in expected do
+			local card = table.clone(zoomies) :: any
+			card.rarity = rarity
+			expect(HudModel.cardInfo("Zoomies", card, 1).tier).toBe(tier)
+			expect(UiStyle.Rarity[tier]).toBeDefined()
+		end
+	end)
+
+	it("falls back to the stand-in for an id the config does not know", function()
+		local info = HudModel.cardInfo("NotACard", nil, 1)
+		expect(info.name).toBe("NotACard")
+		expect(info.tier).toBe("Common")
+		expect(info.effect).toBeNil()
+	end)
+end)
+
+describe("HudModel hand rules", function()
+	it("lets only the local player's own picks into the fan", function()
+		expect(HudModel.ownPick({ playerId = 1001, cardId = "A" }, 1001)).toBe(true)
+		expect(HudModel.ownPick({ playerId = 2002, cardId = "A" }, 1001)).toBe(false)
+		expect(HudModel.ownPick({ playerId = 1001 }, 1001)).toBe(false)
+		expect(HudModel.ownPick({ playerId = 1001, cardId = 5 }, 1001)).toBe(false)
+		expect(HudModel.ownPick("nope", 1001)).toBe(false)
+	end)
+
+	it("keeps the hand when the server repeats a round-1 state (draft 1, a resend for a joiner)", function()
+		expect(HudModel.clearsHand(1, 1)).toBe(false)
+	end)
+
+	it("keeps Curse picks out of your own hand: a Curse goes on the Leader, it is not yours", function()
+		local zoomies = assert(Cards.get("Zoomies"))
+		local curse = table.clone(zoomies) :: any
+		curse.type = "Curse"
+		expect(HudModel.joinsHand(zoomies)).toBe(true)
+		expect(HudModel.joinsHand(curse)).toBe(false)
+		expect(HudModel.joinsHand(nil)).toBe(true) -- an unknown id still shows, as itself
+	end)
+
+	it("clears the hand when a match starts: round 1 in any phase, or the round number going down", function()
+		expect(HudModel.clearsHand(nil, 1)).toBe(true)
+		expect(HudModel.clearsHand(4, 1)).toBe(true)
+		expect(HudModel.clearsHand(5, 2)).toBe(true)
+		expect(HudModel.clearsHand(2, 2)).toBe(false)
+		expect(HudModel.clearsHand(2, 3)).toBe(false)
+		expect(HudModel.clearsHand(nil, 3)).toBe(false) -- joined mid-match: keep what the server sends
+	end)
+
+	it("caps the fan at the most cards a match can deal", function()
+		expect(HudModel.FAN_MAX_CARDS).toBe((Config.Match.MaxRounds - 1) * Config.Draft.LastPlacePicks)
+		local slots = HudModel.fan(HudModel.FAN_MAX_CARDS)
+		for i = 2, #slots do
+			expect(slots[i].x > slots[i - 1].x).toBe(true) -- still readable as separate cards
+		end
+	end)
+end)
