@@ -24,6 +24,7 @@ local INTERVAL = 1 / BLASTER.FireRate
 local BASE = Vector3.new(3000, 50, 0)
 
 local models: { Instance } = {}
+local terrainBlocks: { { cframe: CFrame, size: Vector3 } } = {}
 local players: { any } = {}
 local nextUserId = 900000
 
@@ -119,8 +120,26 @@ local function freshTime(): number
 	return clock
 end
 
+-- Solid terrain (concrete) of `size` centred at BASE + offset, cleared after the test.
+local function terrainBlock(offset: Vector3, size: Vector3)
+	local cframe = CFrame.new(BASE + offset)
+	workspace.Terrain:FillBlock(cframe, size, Enum.Material.Concrete)
+	table.insert(terrainBlocks, { cframe = cframe, size = size })
+end
+
+-- Moves a tracked rig (its root is anchored) and records the move in the server's history, as a frame would.
+local function moveTo(model: Model, offset: Vector3, now: number)
+	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart
+	root.Position = BASE + offset
+	CombatService.sample(now)
+end
+
 afterEach(function()
 	DataRuntime.reset()
+	for _, block in terrainBlocks do
+		workspace.Terrain:FillBlock(block.cframe, block.size + Vector3.new(8, 8, 8), Enum.Material.Air)
+	end
+	table.clear(terrainBlocks)
 	for _, player in players do
 		CombatService.forget(player)
 	end
@@ -220,12 +239,107 @@ describe("CombatService.request", function()
 		expect(reason).toBe("OriginBlocked")
 	end)
 
-	it("rejects a shooter whose chest is inside a wall (a character moved into a part)", function()
+	it(
+		"rejects a shooter whose chest went into a wall (a character moved into a part), and while it stays there",
+		function()
+			local t = freshTime()
+			local shooter, model = combatant("Shooter", Vector3.zero, t)
+			block(Vector3.new(0, 1.5, -6), Vector3.new(6, 6, 6))
+			moveTo(model, Vector3.new(0, 0, -6), t + 0.05)
+			local _, reason = CombatService.request(
+				shooter,
+				fire(1, Vector3.new(0, 1.5, -8), Vector3.new(0, 0, -1), t + 0.05),
+				t + 0.05
+			)
+			expect(reason).toBe("OriginBlocked")
+			-- Still inside a second later, after many samples taken inside.
+			for i = 1, 30 do
+				CombatService.sample(t + 0.05 + i / 30)
+			end
+			local _, again = CombatService.request(
+				shooter,
+				fire(2, Vector3.new(0, 1.5, -8), Vector3.new(0, 0, -1), t + 1.1),
+				t + 1.1
+			)
+			expect(again).toBe("OriginBlocked")
+		end
+	)
+
+	it("rejects a shooter whose chest went into a cylinder, which isn't a block", function()
 		local t = freshTime()
-		local shooter = combatant("Shooter", Vector3.zero, t)
-		block(Vector3.new(0, 1.5, 0), Vector3.new(6, 6, 6))
-		local _, reason = CombatService.request(shooter, fire(1, Vector3.new(0, 1.5, -2), Vector3.new(0, 0, -1), t), t)
+		local shooter, model = combatant("Shooter", Vector3.zero, t)
+		local cylinder = Instance.new("Part")
+		cylinder.Name = "TestCylinder"
+		cylinder.Shape = Enum.PartType.Cylinder
+		cylinder.Anchored = true
+		cylinder.Size = Vector3.new(6, 6, 6)
+		cylinder.Position = BASE + Vector3.new(0, 1.5, -6)
+		cylinder.Parent = workspace
+		table.insert(models, cylinder)
+		moveTo(model, Vector3.new(0, 0, -6), t + 0.05)
+		local _, reason =
+			CombatService.request(shooter, fire(1, Vector3.new(0, 1.5, -8), Vector3.new(0, 0, -1), t + 0.05), t + 0.05)
 		expect(reason).toBe("OriginBlocked")
+	end)
+
+	it("rejects a shooter whose chest went into terrain", function()
+		local t = freshTime()
+		local shooter, model = combatant("Shooter", Vector3.zero, t)
+		terrainBlock(Vector3.new(0, 1.5, -8), Vector3.new(8, 8, 8))
+		moveTo(model, Vector3.new(0, 0, -8), t + 0.05)
+		local _, reason =
+			CombatService.request(shooter, fire(1, Vector3.new(0, 1.5, -10), Vector3.new(0, 0, -1), t + 0.05), t + 0.05)
+		expect(reason).toBe("OriginBlocked")
+	end)
+
+	it("lets a player shoot again after the server itself moved them past a wall (spawns, round starts)", function()
+		local t = freshTime()
+		local shooter, model = combatant("Shooter", Vector3.zero, t)
+		wall(Vector3.new(0, 0, -6))
+		moveTo(model, Vector3.new(0, 0, -12), t + 0.05)
+		CombatService.teleported(shooter.UserId)
+		local accepted, reason =
+			CombatService.request(shooter, fire(1, Vector3.new(0, 1.5, -14), Vector3.new(0, 0, -1), t + 0.05), t + 0.05)
+		expect(reason).toBe(nil)
+		expect(accepted).toBe(true)
+	end)
+
+	it("doesn't shoot through a 1-stud wall the shooter stands pressed against", function()
+		local t = freshTime()
+		-- The wall's face is 0.55 studs in front of the root (a character's body is about 1 stud deep).
+		block(Vector3.new(0, 0, -1.05), Vector3.new(20, 20, 1))
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local _, target = combatant("Target", Vector3.new(0, 0, -20), t)
+		-- An honest client pulls its muzzle back to just short of the wall.
+		local accepted =
+			CombatService.request(shooter, fire(1, Vector3.new(0, 1.5, -0.45), Vector3.new(0, 0, -1), t), t)
+		expect(accepted).toBe(true)
+		local results = CombatService.step(t + 1)
+		expect(results[1].kind).toBe("Wall")
+		expect(healthOf(target)).toBe(100)
+	end)
+
+	it("doesn't shoot through a 10-stud wall the shooter stands pressed against", function()
+		local t = freshTime()
+		block(Vector3.new(0, 0, -5.55), Vector3.new(20, 20, 10))
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local _, target = combatant("Target", Vector3.new(0, 0, -20), t)
+		CombatService.request(shooter, fire(1, Vector3.new(0, 1.5, -0.45), Vector3.new(0, 0, -1), t), t)
+		local results = CombatService.step(t + 1)
+		expect(results[1].kind).toBe("Wall")
+		expect(healthOf(target)).toBe(100)
+	end)
+
+	it("still hits when the shooter stands right beside a wall and fires along it", function()
+		local t = freshTime()
+		-- A wall running along the lane, its face 0.55 studs to the shooter's right.
+		block(Vector3.new(1.05, 0, -10), Vector3.new(1, 20, 30))
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local _, target = combatant("Target", Vector3.new(0, 0, -20), t)
+		CombatService.request(shooter, fire(1, Vector3.new(0, 1.5, -2), Vector3.new(0, 0, -1), t), t)
+		local results = CombatService.step(t + 1)
+		expect(results[1].kind).toBe("Target")
+		expect(healthOf(target)).toBe(100 - BLASTER.Damage)
 	end)
 
 	it("rejects a muzzle held up over full cover (periscope), measured from the chest", function()
@@ -420,6 +534,21 @@ describe("CombatService.step", function()
 		local _, reason =
 			CombatService.request(victim, fire(1, Vector3.new(0, 0, -32), Vector3.new(0, 0, 1), t + 1), t + 1)
 		expect(reason).toBe("NotAlive")
+	end)
+
+	it("doesn't damage or report a hit on a target under a ForceField (spawn protection)", function()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local _, target = combatant("Target", Vector3.new(0, 0, -30), t)
+		Instance.new("ForceField").Parent = target
+		CombatService.request(shooter, fire(1, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), t), t)
+		local results = CombatService.step(t + 1)
+		expect(results[1].kind).toBe("Target")
+		expect(results[1].knockout).toBe(false)
+		expect(healthOf(target)).toBe(100)
+		local summary = CombatService.statsFor(shooter.UserId)
+		assert(summary, "expected stats")
+		expect(summary.hits).toBe(0)
 	end)
 
 	it("doesn't hit a body hidden behind a wall edge the chicken would have to pass through", function()
