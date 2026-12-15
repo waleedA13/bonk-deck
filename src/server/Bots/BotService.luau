@@ -1,0 +1,761 @@
+--!strict
+-- Bots (#22): fill empty slots, take over leavers, move on the map's BotNode graph, shoot and draft.
+-- One loop drives every bot (ThinkHz, staggered). A bot plays through the same server paths as a player: its shots
+-- go through CombatService.request as a stand-in shooter (same origin, rate, ammo and hit checks), its picks through
+-- DraftService.pick, its slot through RoundService.addParticipant / handOver. It never writes WalkSpeed or
+-- JumpHeight (CombatService sets them from the build, a Banana spin included) and never drops peels.
+-- Rules are pure and specced: BotFill (when to add or remove), BotDraft (picks), BotAim (reaction and spread),
+-- BotNav (routes and cover). This file is the wiring, checked in Studio.
+-- Rewards: bots are never Players, so #21's 2-human guard and `winner = nil` for a bot need nothing here.
+local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Cards = require(ReplicatedStorage.Shared.Cards)
+local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
+local CombatConfig = require(script.Parent.Parent.Combat.CombatConfig)
+local CombatService = require(script.Parent.Parent.Combat.CombatService)
+local PositionHistory = require(script.Parent.Parent.Combat.PositionHistory)
+local DraftService = require(script.Parent.Parent.Draft.DraftService)
+local RoundService = require(script.Parent.Parent.Rounds.RoundService)
+local BotAim = require(script.Parent.BotAim)
+local BotBody = require(script.Parent.BotBody)
+local BotConfig = require(script.Parent.BotConfig)
+local BotDraft = require(script.Parent.BotDraft)
+local BotFill = require(script.Parent.BotFill)
+local BotNav = require(script.Parent.BotNav)
+
+local AIM = BotConfig.Aim
+local MOVE = BotConfig.Move
+local CHEST = Vector3.new(0, CombatConfig.ChestHeight, 0)
+local THINK_EVERY = 1 / BotConfig.ThinkHz
+local FILL_EVERY = 0.5 -- seconds between fill checks
+local HEAR_RANGE = 25 -- studs: a bot notices someone this close whichever way it faces
+local STORM_MARGIN = 8 -- studs inside the circle a bot keeps to (a quarter of the circle once it is smaller)
+local COVER_SECONDS = 2.5 -- how long a bot hides once in cover
+local COVER_COOLDOWN = 6 -- before it hides again
+local SNIPER_CHANCE = 0.3 -- bots that take the Noodle Sniper in the lobby
+local HISTORY = 8 -- position samples kept per combatant for tracking lag
+local FACING_DOT = math.cos(math.rad(3)) -- turn the facing only when it is off by more than this
+-- studs/s across the floor: far above any walk speed a card gives; up, 1.5 times this (Moon Shoes jumps reach
+-- about 63). Only a shove or a fling gets past it.
+local FLING_SPEED = 75
+local HERE_STUDS = 3 -- re-pick the start node after moving this far
+local UP = Vector3.new(0, 1, 0)
+-- studs: the widest projectile of any weapon, so a bot only fires where every weapon's shot fits
+local SHOT_RADIUS = (function(): number
+	local widest = 0
+	for _, stats in WeaponConfig.Weapons do
+		widest = math.max(widest, stats.projectileRadius)
+	end
+	return widest
+end)()
+
+type Shooter = CombatService.Shooter
+
+type Bot = {
+	id: number,
+	name: string,
+	slot: number,
+	theme: BotDraft.Theme,
+	shooter: Shooter,
+	attributes: { [string]: any }, -- what CombatService publishes to it (Ammo, FireRate, ReloadEndsAt...)
+	model: Model?,
+	humanoid: Humanoid?,
+	root: BasePart?,
+	align: AlignOrientation?, -- turns it toward `facing`
+	connections: { RBXScriptConnection },
+	aim: BotAim.Aim,
+	facing: Vector3?, -- where it turns to each frame while it has a target
+	nextShotAt: number,
+	shotId: number,
+	nextThinkAt: number,
+	lastThinkAt: number,
+	goal: BotNav.Node?,
+	route: { BotNav.Node }?,
+	step: number,
+	strafeUntil: number,
+	coverUntil: number,
+	coverReadyAt: number,
+	progressAt: number,
+	progressDistance: number,
+	here: BotNav.Node?, -- the node it walks from, kept until it moves a few studs
+	hereFrom: Vector3,
+}
+
+type Target = { id: number, model: Model, root: BasePart, position: Vector3 }
+
+local BotService = {}
+
+local bots: { [number]: Bot } = {}
+local nextId = BotConfig.FirstId
+local graph: BotNav.Graph? = nil
+local graphRead = false
+local rng = Random.new()
+local histories: { [number]: PositionHistory.Ring } = {}
+local targets: { Target } = {}
+local targetsAt = -math.huge
+local waitingSince: number? = nil
+local nextFillAt = 0
+local started = false
+
+local function now(): number
+	return workspace:GetServerTimeNow()
+end
+
+local function botCount(): number
+	local n = 0
+	for _ in bots do
+		n += 1
+	end
+	return n
+end
+
+-- The map's BotNode graph (#6), read once; nil on a map without one (bots then walk straight at things).
+local function navGraph(): BotNav.Graph?
+	if graphRead then
+		return graph
+	end
+	graphRead = true
+	local data: { BotNav.NodeData } = {}
+	for _, part in CollectionService:GetTagged("BotNode") do
+		local id = part:GetAttribute("NodeId")
+		if part:IsA("BasePart") and id ~= nil then
+			local links = part:GetAttribute("Links")
+			table.insert(data, {
+				id = tostring(id),
+				position = part.Position,
+				links = if typeof(links) == "string" then links else "",
+			})
+		end
+	end
+	if #data > 0 then
+		graph = BotNav.build(data)
+	end
+	return graph
+end
+
+local function freeSlot(): number
+	local used: { [number]: boolean } = {}
+	for _, bot in bots do
+		used[bot.slot] = true
+	end
+	local slot = 1
+	while used[slot] do
+		slot += 1
+	end
+	return slot
+end
+
+local function freeName(): string
+	local used: { [string]: boolean } = {}
+	for _, bot in bots do
+		used[bot.name] = true
+	end
+	local names = BotConfig.Names
+	local start = rng:NextInteger(1, #names)
+	for i = 0, #names - 1 do
+		local name = names[(start + i - 1) % #names + 1]
+		if not used[name] then
+			return name
+		end
+	end
+	return `{names[start]}{rng:NextInteger(2, 99)}`
+end
+
+local function newBot(): Bot
+	local id = nextId
+	nextId -= 1
+	local attributes: { [string]: any } = {}
+	local shooter: Shooter = {
+		UserId = id,
+		Character = nil,
+		GetNetworkPing = function(_self: any): number
+			return 0
+		end,
+		SetAttribute = function(_self: any, name: string, value: any)
+			attributes[name] = value
+		end,
+	}
+	return {
+		id = id,
+		name = freeName(),
+		slot = freeSlot(),
+		theme = BotDraft.pickTheme(rng),
+		shooter = shooter,
+		attributes = attributes,
+		model = nil,
+		humanoid = nil,
+		root = nil,
+		align = nil,
+		connections = {},
+		aim = BotAim.new(),
+		facing = nil,
+		nextShotAt = 0,
+		shotId = 0,
+		nextThinkAt = now() + rng:NextNumber(0, THINK_EVERY),
+		lastThinkAt = now(),
+		goal = nil,
+		route = nil,
+		step = 1,
+		strafeUntil = 0,
+		coverUntil = 0,
+		coverReadyAt = 0,
+		progressAt = now(),
+		progressDistance = math.huge,
+		here = nil,
+		hereFrom = Vector3.zero,
+	}
+end
+
+local function dropBody(bot: Bot)
+	for _, connection in bot.connections do
+		connection:Disconnect()
+	end
+	table.clear(bot.connections)
+	local model = bot.model
+	bot.model, bot.humanoid, bot.root, bot.align = nil, nil, nil, nil
+	bot.shooter.Character = nil
+	if model then
+		model:Destroy()
+	end
+end
+
+local function resetMind(bot: Bot)
+	BotAim.drop(bot.aim)
+	bot.facing = nil
+	bot.goal, bot.route, bot.step = nil, nil, 1
+	bot.progressAt, bot.progressDistance = now(), math.huge
+	bot.here = nil
+end
+
+-- The respawn RoundService calls for this bot: a fresh body at `at`, tracked by combat. May yield (the first rig).
+local function respawnFor(bot: Bot): RoundService.Respawn
+	return function(at: CFrame): Model?
+		local model = BotBody.new(bot.id, bot.name, bot.slot, at)
+		if not model then
+			return nil
+		end
+		if bots[bot.id] ~= bot then
+			model:Destroy() -- removed while the body was built
+			return nil
+		end
+		local old = bot.model
+		for _, connection in bot.connections do
+			connection:Disconnect()
+		end
+		table.clear(bot.connections)
+		local humanoid = model:FindFirstChildOfClass("Humanoid")
+		local root = model:FindFirstChild("HumanoidRootPart")
+		if not humanoid or not root or not root:IsA("BasePart") then
+			model:Destroy()
+			return nil
+		end
+		local align = root:FindFirstChild("BotFacing")
+		bot.model, bot.humanoid, bot.root = model, humanoid, root
+		bot.align = if align and align:IsA("AlignOrientation") then align else nil
+		bot.shooter.Character = model
+		resetMind(bot)
+		model:SetAttribute("InRound", RoundService.snapshot().phase == "Round")
+		local health = humanoid.Health
+		table.insert(
+			bot.connections,
+			humanoid.HealthChanged:Connect(function(value: number)
+				if value < health then
+					BotAim.disturb(bot.aim)
+				end
+				health = value
+			end)
+		)
+		table.insert(
+			bot.connections,
+			humanoid.Died:Connect(function()
+				model:SetAttribute("InRound", false)
+				if bot.align then
+					bot.align.Enabled = false -- let the ragdoll fall
+				end
+				BotAim.drop(bot.aim)
+				bot.facing = nil
+			end)
+		)
+		CombatService.track(bot.id, model, bot.shooter)
+		if workspace:GetAttribute("WeaponPicksOpen") == true and rng:NextNumber() < SNIPER_CHANCE then
+			CombatService.pickWeapon(bot.shooter, { weaponId = WeaponConfig.PickOrder[2] })
+		end
+		if old and old ~= model then
+			old:Destroy() -- last life's ragdoll; combat already dropped it for the new body
+		end
+		return model
+	end
+end
+
+local function addBot()
+	local bot = newBot()
+	bots[bot.id] = bot
+	RoundService.addParticipant(bot.id, respawnFor(bot))
+end
+
+local function removeBot(bot: Bot)
+	if bots[bot.id] ~= bot then
+		return
+	end
+	bots[bot.id] = nil
+	histories[bot.id] = nil
+	RoundService.removeParticipant(bot.id)
+	DraftService.forget(bot.id)
+	CombatService.forget(bot.shooter)
+	dropBody(bot)
+end
+
+-- The bot to remove when room is needed: the one with the fewest round wins, the newest on a tie.
+local function botToRemove(wins: { [number]: number }): Bot?
+	local pick: Bot? = nil
+	for _, bot in bots do
+		local w = wins[bot.id] or 0
+		local best = if pick then wins[pick.id] or 0 else math.huge
+		if pick == nil or w < best or (w == best and bot.id < pick.id) then
+			pick = bot
+		end
+	end
+	return pick
+end
+
+local function fill(t: number)
+	local snap = RoundService.snapshot()
+	local waiting = snap.phase == "Intermission" and snap.endsAt == 0
+	local humans = #Players:GetPlayers()
+	if waiting and humans > 0 then
+		waitingSince = waitingSince or t
+	else
+		waitingSince = nil
+	end
+	local change = BotFill.decide({
+		phase = snap.phase,
+		waiting = waiting,
+		waitedSeconds = if waitingSince then t - waitingSince else 0,
+		humans = humans,
+		bots = botCount(),
+	})
+	for _ = 1, change do
+		addBot()
+	end
+	for _ = 1, -change do
+		local bot = botToRemove(snap.wins)
+		if bot then
+			removeBot(bot)
+		end
+	end
+end
+
+-- A player is leaving mid-match (Round or Draft) with another player still here: a bot takes the slot with its cards,
+-- Curses and round wins (plan: leavers). Cards first, so the bot's first life has the build.
+local function takeOver(leaverId: number)
+	if bots[leaverId] then
+		return
+	end
+	local snap = RoundService.snapshot()
+	if snap.phase ~= "Round" and snap.phase ~= "Draft" then
+		return
+	end
+	if not table.find(snap.participants, leaverId) then
+		return
+	end
+	local othersLeft = false
+	for _, player in Players:GetPlayers() do
+		if player.UserId ~= leaverId then
+			othersLeft = true
+		end
+	end
+	if not othersLeft then
+		return -- every bot goes with the last player anyway
+	end
+	local bot = newBot()
+	bots[bot.id] = bot
+	DraftService.adopt(leaverId, bot.id)
+	if not RoundService.handOver(leaverId, bot.id, respawnFor(bot)) then
+		warn(`[Bots] couldn't take over {leaverId}'s slot`)
+		bots[bot.id] = nil
+		DraftService.adopt(bot.id, leaverId) -- give the cards and Curses back, so the leaver's own removal ends them
+	end
+end
+
+-- Each bot picks once, a moment into the draft (like a player reading the cards), through the same pick as players.
+local function draft(snap: RoundService.Snapshot)
+	for _, bot in bots do
+		task.delay(rng:NextNumber(1.5, 4.5), function()
+			if bots[bot.id] ~= bot or RoundService.snapshot().phase ~= "Draft" then
+				return
+			end
+			local offered = DraftService.offersFor(bot.id)
+			if not offered then
+				return
+			end
+			local offers = {}
+			for _, cardId in offered do
+				local card = Cards.get(cardId)
+				if card then
+					table.insert(offers, card)
+				end
+			end
+			local leader = snap.leader
+			local gap = if leader then (snap.wins[leader] or 0) - (snap.wins[bot.id] or 0) else 0
+			-- best first; last place has 2 picks, everyone else 1, so stop at the first refusal
+			for _, cardId in BotDraft.choose(offers, 2, { theme = bot.theme, leaderGap = math.max(gap, 0) }) do
+				if not DraftService.pick(bot.id, cardId) then
+					break
+				end
+			end
+		end)
+	end
+end
+
+local function onPhase(phase: string, snap: RoundService.Snapshot)
+	for _, bot in bots do
+		resetMind(bot)
+		local model = bot.model
+		if model and phase ~= "Round" then
+			model:SetAttribute("InRound", false)
+		end
+	end
+	if phase == "Draft" then
+		draft(snap)
+	end
+end
+
+local rayParams = RaycastParams.new()
+rayParams.FilterType = Enum.RaycastFilterType.Exclude
+rayParams.IgnoreWater = true
+rayParams.RespectCanCollide = true -- like combat's world check: decoration shots pass through doesn't block sight
+local bodies: { Instance } = {} -- every character and bot body: the sight checks look through them
+
+-- Everyone a bot could shoot this moment (players and bots in the round, alive), with position history. Only
+-- called while a Round runs (think checks the phase).
+local function refreshTargets(t: number)
+	if t - targetsAt < THINK_EVERY / 2 then
+		return
+	end
+	targetsAt = t
+	table.clear(targets)
+	table.clear(bodies)
+	local seen: { [number]: boolean } = {}
+	local function consider(id: number, model: Model?, inRound: boolean)
+		local root = model and model:FindFirstChild("HumanoidRootPart")
+		local humanoid = model and model:FindFirstChildOfClass("Humanoid")
+		if model and inRound and root and root:IsA("BasePart") and humanoid and humanoid.Health > 0 then
+			seen[id] = true
+			local ring = histories[id] or PositionHistory.new(HISTORY)
+			histories[id] = ring
+			PositionHistory.push(ring, t, root.Position)
+			table.insert(targets, { id = id, model = model, root = root, position = root.Position })
+		end
+	end
+	for _, player in Players:GetPlayers() do
+		consider(player.UserId, player.Character, player:GetAttribute("InRound") == true)
+		if player.Character then
+			table.insert(bodies, player.Character)
+		end
+	end
+	for _, bot in bots do
+		local model = bot.model
+		consider(bot.id, model, model ~= nil and model:GetAttribute("InRound") == true)
+		if model then
+			table.insert(bodies, model)
+		end
+	end
+	-- set once here, not per cast (assigning the list copies it)
+	rayParams.FilterDescendantsInstances = bodies
+	for id in histories do
+		if not seen[id] then
+			histories[id] = nil
+		end
+	end
+end
+
+-- A clear line from `from` to `to` through the map (bodies never block the check: `bodies` is the filter).
+local function clearLine(from: Vector3, to: Vector3): boolean
+	return workspace:Raycast(from, to - from, rayParams) == nil
+end
+
+-- Room for a shot from `from` to `to`: a sphere as wide as the chunkiest projectile, so a bot never fires along a
+-- gap that only a thin ray gets through (the shot would hit the edge every time).
+local function clearShot(from: Vector3, to: Vector3): boolean
+	return workspace:Spherecast(from, SHOT_RADIUS, to - from, rayParams) == nil
+end
+
+local function flat(v: Vector3): Vector3
+	return Vector3.new(v.X, 0, v.Z)
+end
+
+local function pickTarget(bot: Bot, root: BasePart): Target?
+	local eye = root.Position + CHEST
+	local look = root.CFrame.LookVector
+	local best: Target? = nil
+	local bestDistance = math.huge
+	for _, target in targets do
+		if target.id ~= bot.id then
+			local offset = target.position - root.Position
+			local distance = offset.Magnitude
+			local current = bot.aim.target == target.id
+			local inView = current or distance <= HEAR_RANGE or look:Dot(offset.Unit) >= AIM.ViewDot
+			if distance <= AIM.ViewRange and inView then
+				if clearShot(eye, target.position + CHEST) then
+					-- keep the current target unless someone is much closer
+					local score = if current then distance * 0.6 else distance
+					if score < bestDistance then
+						best, bestDistance = target, score
+					end
+				end
+			end
+		end
+	end
+	return best
+end
+
+local function shoot(bot: Bot, root: BasePart, target: Target, t: number)
+	if not BotAim.canFire(bot.aim, t) or t < bot.nextShotAt then
+		return
+	end
+	local reloadEndsAt = bot.attributes.ReloadEndsAt
+	if typeof(reloadEndsAt) == "number" and reloadEndsAt > t then
+		return
+	end
+	local ring = histories[target.id]
+	local seenAt = (ring and PositionHistory.at(ring, t - AIM.TrackingLagSeconds)) or target.position
+	local origin = root.Position + CHEST
+	local direction = BotAim.direction(origin, seenAt + CHEST * 0.6, bot.aim.errorDeg, rng)
+	bot.shotId += 1
+	CombatService.request(bot.shooter, { shotId = bot.shotId, origin = origin, direction = direction, firedAt = t })
+	local fireRate = bot.attributes.FireRate
+	local interval = 1 / (if typeof(fireRate) == "number" and fireRate > 0 then fireRate else 3)
+	bot.nextShotAt = t + interval * rng:NextNumber(1.05, 1.35) -- a little under the weapon's rate, like a person
+end
+
+local function insideStorm(position: Vector3, centre: Vector3?, radius: number?): boolean
+	if centre == nil or radius == nil then
+		return true
+	end
+	return (flat(position) - flat(centre)).Magnitude <= radius - math.min(STORM_MARGIN, radius * 0.25)
+end
+
+-- Can the bot walk straight from `position` to `node` (nothing solid in between at waist height)?
+local function walkable(position: Vector3, node: BotNav.Node): boolean
+	return clearLine(position, node.position + UP)
+end
+
+local function setGoal(bot: Bot, goal: BotNav.Node?, from: BotNav.Node?, g: BotNav.Graph, position: Vector3)
+	if goal == bot.goal and bot.route then
+		return
+	end
+	bot.goal = goal
+	local route = if goal and from then BotNav.route(g, from, goal) else nil
+	bot.route = route
+	-- skip the start node only when the next one is in a straight line; otherwise walk to the start first
+	bot.step = if route and #route > 1 and walkable(position, route[2]) then 2 else 1
+	bot.progressAt, bot.progressDistance = now(), math.huge
+end
+
+-- The node the bot walks from: the nearest it can walk straight to, worked out again after a few studs.
+local function nodeHere(bot: Bot, g: BotNav.Graph, position: Vector3): BotNav.Node?
+	if bot.here == nil or (flat(position) - flat(bot.hereFrom)).Magnitude > HERE_STUDS then
+		bot.here = BotNav.nearest(g, position, function(node: BotNav.Node): boolean
+			return walkable(position, node)
+		end)
+		bot.hereFrom = position
+	end
+	return bot.here
+end
+
+local function move(bot: Bot, humanoid: Humanoid, root: BasePart, target: Target?, t: number)
+	local position = root.Position
+	local centre, radius = RoundService.storm(t)
+	local g = navGraph()
+	if not g then
+		-- no node graph: walk at the target, or to the middle of the circle
+		local to = if target then target.position elseif centre then centre else nil
+		if to then
+			humanoid:MoveTo(to)
+		end
+		return
+	end
+	local here = nodeHere(bot, g, position)
+	if not here then
+		return
+	end
+	local function safe(node: BotNav.Node): boolean
+		return insideStorm(node.position, centre, radius)
+	end
+
+	local low = humanoid.Health < humanoid.MaxHealth * MOVE.CoverWhenHealthBelow
+	local hiding = t < bot.coverUntil -- heading for, or sitting in, cover
+	if hiding then
+		bot.strafeUntil = t -- stays on its cover route; strafes again as soon as it leaves cover
+	elseif target and low and t >= bot.coverReadyAt then
+		local threat = target.position + CHEST
+		local cover = BotNav.cover(g, here, function(node: BotNav.Node): boolean
+			return not safe(node) or clearLine(threat, node.position + UP)
+		end, 3)
+		if cover then
+			setGoal(bot, cover, here, g, position)
+			bot.coverUntil = t + COVER_SECONDS + (cover.position - position).Magnitude / 16
+			bot.coverReadyAt = bot.coverUntil + COVER_COOLDOWN
+		end
+	elseif centre and not insideStorm(position, centre, radius) then
+		local near = BotNav.nearest(g, centre)
+		if near and insideStorm(near.position, centre, radius) then
+			setGoal(bot, near, here, g, position)
+		else
+			-- the last circle has no node in it: walk straight in
+			bot.goal, bot.route = nil, nil
+			humanoid:MoveTo(centre)
+			return
+		end
+	elseif target and (target.position - position).Magnitude > MOVE.FightRange then
+		local near = BotNav.nearest(g, target.position)
+		if near and safe(near) then
+			setGoal(bot, near, here, g, position)
+		end
+	elseif target then
+		if t >= bot.strafeUntil or bot.route == nil then
+			local options = {}
+			for _, node in here.links do
+				if safe(node) then
+					table.insert(options, node)
+				end
+			end
+			if #options > 0 then
+				setGoal(bot, options[rng:NextInteger(1, #options)], here, g, position)
+			end
+			bot.strafeUntil = t + rng:NextNumber(1, 2.2)
+		end
+	elseif bot.route == nil then
+		for _ = 1, 4 do
+			local goal = BotNav.wander(g, here, rng)
+			if goal and safe(goal) then
+				setGoal(bot, goal, here, g, position)
+				break
+			end
+		end
+		if bot.route == nil and centre then
+			setGoal(bot, BotNav.nearest(g, centre), here, g, position)
+		end
+	end
+
+	local route = bot.route
+	if not route then
+		return
+	end
+	local node = route[bot.step]
+	if not node then
+		bot.route = nil
+		return
+	end
+	local distance = (flat(node.position) - flat(position)).Magnitude
+	if distance <= MOVE.ReachStuds then
+		bot.step += 1
+		bot.progressAt, bot.progressDistance = t, math.huge
+		node = route[bot.step]
+		if not node then
+			bot.route = nil -- arrived
+			return
+		end
+		distance = (flat(node.position) - flat(position)).Magnitude
+	end
+	if distance < bot.progressDistance - 1 then
+		bot.progressAt, bot.progressDistance = t, distance
+	elseif t - bot.progressAt > MOVE.StuckSeconds then
+		humanoid.Jump = true -- a lip or a body in the way; try again from wherever it ends up
+		bot.goal, bot.route, bot.here = nil, nil, nil
+		bot.progressAt = t
+		return
+	end
+	humanoid:MoveTo(node.position)
+end
+
+local function think(bot: Bot, t: number, phase: string)
+	local humanoid, root = bot.humanoid, bot.root
+	local dt = t - bot.lastThinkAt
+	bot.lastThinkAt = t
+	if not humanoid or not root or humanoid.Health <= 0 or phase ~= "Round" then
+		return
+	end
+	refreshTargets(t)
+	local target = pickTarget(bot, root)
+	if target then
+		BotAim.acquire(bot.aim, target.id, t, rng)
+		BotAim.settle(bot.aim, dt)
+		bot.facing = target.position
+		shoot(bot, root, target, t)
+	else
+		BotAim.drop(bot.aim)
+		bot.facing = nil
+	end
+	move(bot, humanoid, root, target, t)
+end
+
+-- Turns a fighting bot toward its target while it walks (Humanoid.AutoRotate would face where it walks).
+local function face(bot: Bot)
+	local humanoid, root, align, facing = bot.humanoid, bot.root, bot.align, bot.facing
+	if not humanoid or not root or not align or humanoid.Health <= 0 then
+		return
+	end
+	local flatLook = if facing then flat(facing - root.Position) else Vector3.zero
+	local turning = flatLook.Magnitude > 0.1
+	if humanoid.AutoRotate == turning then
+		humanoid.AutoRotate = not turning
+		align.Enabled = turning
+	end
+	-- a replicated property: written only when the aim moves by a few degrees
+	if turning and align.CFrame.LookVector:Dot(flatLook.Unit) < FACING_DOT then
+		align.CFrame = CFrame.lookAt(Vector3.zero, flatLook)
+	end
+end
+
+-- Bots have no knockback (#22): a speed like this only comes from a body shoving or flinging it. Its own
+-- movement stays far under the limit.
+local function unfling(bot: Bot)
+	local root, humanoid = bot.root, bot.humanoid
+	if not root or not humanoid or humanoid.Health <= 0 then
+		return
+	end
+	local v = root.AssemblyLinearVelocity
+	if Vector3.new(v.X, 0, v.Z).Magnitude > FLING_SPEED or v.Y > FLING_SPEED * 1.5 then
+		root.AssemblyLinearVelocity = Vector3.new(0, math.min(v.Y, 0), 0)
+		root.AssemblyAngularVelocity = Vector3.zero
+	end
+end
+
+local function step()
+	local t = now()
+	if t >= nextFillAt then
+		nextFillAt = t + FILL_EVERY
+		fill(t)
+	end
+	local phase: string? = nil -- read once a frame, only if a bot thinks
+	for _, bot in bots do
+		if t >= bot.nextThinkAt then
+			bot.nextThinkAt = t + THINK_EVERY
+			phase = phase or RoundService.snapshot().phase
+			think(bot, t, phase :: string)
+		end
+		face(bot)
+		unfling(bot)
+	end
+end
+
+-- For the Studio check: the bots and their state.
+function BotService.list(): { [number]: Bot }
+	return bots
+end
+
+function BotService.start()
+	if started then
+		return
+	end
+	started = true
+	RoundService.onPhase(onPhase)
+	RoundService.onLeaving(takeOver)
+	RunService.Heartbeat:Connect(step)
+end
+
+return BotService
