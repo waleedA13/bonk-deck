@@ -263,7 +263,8 @@ describe("ShotRules.parseDodge (#12)", function()
 	end)
 
 	it("rejects a direction that isn't a finite Vector3 with some sideways length", function()
-		for _, bad in { "x", 5, Vector3.new(NAN, 0, 1), Vector3.new(INF, 0, 0), Vector3.yAxis, Vector3.zero } do
+		local bads: { any } = { "x", 5, Vector3.new(NAN, 0, 1), Vector3.new(INF, 0, 0), Vector3.yAxis, Vector3.zero }
+		for _, bad in bads do
 			expect(`{bad}: {select(2, ShotRules.parseDodge({ direction = bad }))}`).toBe(`{bad}: BadDirection`)
 		end
 	end)
@@ -271,7 +272,7 @@ end)
 
 describe("ShotRules.parsePickWeapon (#12)", function()
 	it("accepts a weapon id from the config", function()
-		expect(ShotRules.parsePickWeapon({ weaponId = "NoodleSniper" })).toBe("NoodleSniper")
+		expect((ShotRules.parsePickWeapon({ weaponId = "NoodleSniper" }))).toBe("NoodleSniper")
 	end)
 
 	it("rejects a bad shape, a non-string, a long string or an id the config doesn't have", function()

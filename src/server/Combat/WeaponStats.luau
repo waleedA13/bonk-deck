@@ -10,6 +10,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CardBuild = require(script.Parent.Parent.Cards.CardBuild)
+local CardTypes = require(ReplicatedStorage.Shared.Cards.CardTypes)
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 
 local WeaponStats = {}
@@ -60,7 +61,7 @@ function WeaponStats.get(combatantId: number, weaponId: WeaponConfig.WeaponId): 
 	end
 	local stats = table.clone(base) :: any
 	for _, name in WeaponConfig.CardStats do
-		stats[name] = CardBuild.stat(build, name, (base :: any)[name])
+		stats[name] = CardBuild.stat(build, name :: CardTypes.StatName, (base :: any)[name])
 	end
 	return stats
 end
