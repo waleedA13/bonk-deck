@@ -2,7 +2,7 @@
 
 This file lists the licensed third-party material used in BONK DECK: what it is, where it is used, where it came from, and the terms (HANDOFF §1 rule 8: original or licensed assets only). This folder holds no asset files. Owner: waleedA13 (HANDOFF §5).
 
-Cafeteria Clash `04_Dressing` (#59) uses 8 uploaded images. Six are made from the LihFolk Asset Pack. Two are original, so their terms are not third-party; they are listed under "Original images" below so that all 8 ids are in one place. It also uses 2 uploaded meshes, both original; they are listed under "Original meshes" for the same reason. The windows are clear glass with a modelled outside and the engine's default sky, so the pack sky image is no longer used.
+Cafeteria Clash (#59) uses 8 uploaded images. Six are made from the LihFolk Asset Pack. Two are original, so their terms are not third-party; they are listed under "Original images" below so that all 8 ids are in one place. It also uses 2 uploaded meshes, both original; they are listed under "Original meshes" for the same reason. The windows are clear glass with a modelled outside and the engine's default sky, so the pack sky image is no longer used.
 
 ## LihFolk Asset Pack
 
@@ -53,7 +53,7 @@ Modelled in Blender for this game from our own drawings, not from the pack or an
 
 | Model asset id | Mesh id | Name | Triangles | Use |
 |---|---|---|---|---|
-| 100255831718379 | 98376719284598 | BD_BoardPizza_B3_sRGB | about 1,500 | `Murals/MenuBoard_N/PizzaB3` and its copy in `Props/SpawnScreens/MiniMenu_SpawnScreen6/TileIcon_pizza` |
+| 100255831718379 | 98376719284598 | BD_BoardPizza_B3_sRGB | 1,492 | `Murals/MenuBoard_N/PizzaB3` and its copy in `Props/SpawnScreens/MiniMenu_SpawnScreen6/TileIcon_pizza` |
 | 108652124188507 | 114529709476804 | BD_BoardNoodles_B3_sRGB | 1,772 | `Murals/MenuBoard_N/NoodlesB3` and its copy in `Props/SpawnScreens/MiniMenu_SpawnScreen6/TileIcon_noodles` |
 
 The first pizza upload (97120738442199) stored linear colours and showed too dark; it is not used and can be archived.
