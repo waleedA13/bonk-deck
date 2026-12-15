@@ -620,6 +620,10 @@ end
 
 local function breakShield(character: Model, state: State, hitPosition: Vector3?)
 	local root, flash, chip, fx = state.root, state.flash, state.chip, state.fx
+	if not root.Parent then
+		removeState(character) -- the body is already gone (fell into the void): nothing to shatter on
+		return
+	end
 	local point, out = hitPoint(state, hitPosition)
 	-- What the break leaves on the body outlives the state for under a second.
 	local debris = make("Folder", root, { Name = "ShieldPopFxBreak" })

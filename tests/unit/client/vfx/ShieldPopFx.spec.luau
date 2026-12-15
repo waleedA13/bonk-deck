@@ -115,6 +115,14 @@ describe("ShieldPopFx on a character", function()
 		expect(ShieldPopFx.chipText(parent)).toBe("+18")
 	end)
 
+	it("does not error when the body is already gone at the break", function()
+		local character = fakeCharacter()
+		ShieldPopFx.set(character, 30)
+		rootOf(character).Parent = nil
+		ShieldPopFx.set(character, 0)
+		expect(ShieldPopFx.isActive(character)).toBe(false)
+	end)
+
 	it("shatters into fragments once and cleans every one of them up", function()
 		local character = fakeCharacter()
 		ShieldPopFx.set(character, 30)
@@ -123,6 +131,11 @@ describe("ShieldPopFx on a character", function()
 		assert(fragments, "no fragments")
 		expect(#fragments:GetChildren() > 0).toBe(true)
 		ShieldPopFx.set(character, 0) -- a second zero is not a second break
+		local folders = 0
+		for _, child in workspace:GetChildren() do
+			folders += if child.Name == "ShieldPopFxFragments" then 1 else 0
+		end
+		expect(folders).toBe(1)
 		task.wait(ShieldPopFx.CONFIG.life + 0.6)
 		expect(workspace:FindFirstChild("ShieldPopFxFragments")).toBe(nil)
 		expect(rootOf(character):FindFirstChild("ShieldPopFxBreak")).toBe(nil)

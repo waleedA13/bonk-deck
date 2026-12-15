@@ -112,6 +112,12 @@ describe("StreakGlowFx on a character", function()
 		expect(StreakGlowFx.chipPips(parent)).toBe(0)
 	end)
 
+	it("builds nothing for a character with no streak and no chip", function()
+		local character = fakeCharacter()
+		StreakGlowFx.set(character, 0, 0.3)
+		expect(character:FindFirstChild("StreakGlowFx", true)).toBe(nil)
+	end)
+
 	it("leaves nothing behind after a gain and a loss have played out", function()
 		local character = fakeCharacter()
 		StreakGlowFx.set(character, 0.3, 0.3)

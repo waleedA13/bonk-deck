@@ -528,6 +528,8 @@ local function removeState(character: Model)
 	local state = states[character]
 	if state then
 		states[character] = nil
+		state.generation += 1 -- a loss still playing out must not burst after this
+		state.sparkles.Enabled = false
 		state.destroying:Disconnect()
 		state.folder:Destroy()
 		state.tag:Destroy()
@@ -633,6 +635,9 @@ end
 function StreakGlowFx.set(character: Model, bonus: number, maxBonus: number, chipParent: Instance?)
 	local state = states[character]
 	if not state then
+		if bonus <= 0 and not chipParent then
+			return -- no streak and no HUD to show it on: build nothing
+		end
 		local root = character:FindFirstChild("HumanoidRootPart")
 		if not (root and root:IsA("BasePart")) then
 			return
@@ -711,7 +716,8 @@ function StreakGlowFx.state(character: Model): { steps: number, rings: number, a
 end
 
 local function findChip(parent: Instance): Frame?
-	local chip = parent:FindFirstChild("Chip", true)
+	local gui = parent:FindFirstChild("StreakChip", true) -- the shield chip's frame is named "Chip" too
+	local chip = gui and gui:FindFirstChild("Chip", true)
 	return if chip and chip:IsA("Frame") then chip else nil
 end
 
