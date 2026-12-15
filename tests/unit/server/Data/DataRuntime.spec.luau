@@ -128,6 +128,13 @@ describe("DataRuntime", function()
 			table.insert(results, loaded)
 		end)
 		expect(results).toEqual({ false })
+		-- Same as every other path: the callback runs on its own thread, never inline in the caller's.
+		local callbackThread: thread? = nil
+		DataRuntime.whenLoaded(player, function()
+			callbackThread = coroutine.running()
+		end)
+		expect(callbackThread).never.toBe(nil)
+		expect(callbackThread).never.toBe(coroutine.running())
 	end)
 
 	it("grants match rewards and walks the funnel through a full first match", function()

@@ -366,6 +366,27 @@ describe("DataService.whenLoaded", function()
 	end)
 end)
 
+describe("DataService.whenLoaded after leaving", function()
+	it("calls back false for a player whose playerRemoving already ran, and keeps nothing for them", function()
+		local s = setup()
+		local loaded, neverLoaded = fakePlayer(1), fakePlayer(2)
+		s.service:playerAdded(loaded)
+		-- Another PlayerRemoving handler can run after DataService's, while the player is still parented to Players.
+		s.service:playerRemoving(loaded)
+		s.service:playerRemoving(neverLoaded)
+		local results: { [Player]: boolean } = {}
+		s.service:whenLoaded(loaded, function(ok)
+			results[loaded] = ok
+		end)
+		s.service:whenLoaded(neverLoaded, function(ok)
+			results[neverLoaded] = ok
+		end)
+		expect(results[loaded]).toBe(false)
+		expect(results[neverLoaded]).toBe(false)
+		expect(s.service:waitingCount()).toBe(0)
+	end)
+end)
+
 describe("DataService sessions", function()
 	it("ends the session (saving and releasing the lock) when the player leaves", function()
 		local s = setup()
