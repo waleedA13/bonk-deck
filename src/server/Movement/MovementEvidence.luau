@@ -9,7 +9,7 @@
 -- Height: each flight's peak root sample over its takeoff, against the flight cap (AirJumpRules.Config.MaxJumpRise,
 -- which also caps the server's JumpHeight) plus RiseSlack. The takeoff comes from the same replicated states, so a client
 -- that hides them hides this too; one that ignores the cap and keeps its states shows up as highFlights.
--- Logged once when the player leaves, with the combat stats.
+-- Logged once when the player leaves, with the combat stats (a flight still open then is scored first).
 -- Spec: tests/unit/server/Movement/MovementEvidence.spec.luau
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -30,7 +30,7 @@ export type Evidence = {
 	highFlights: number, -- flights that rose past AirJumpRules.Config.MaxJumpRise + RiseSlack
 }
 
--- Studs over the client's flight cap before a flight counts as high: sampling, a slope under the takeoff.
+-- Studs over the flight cap (MaxJumpRise) before a flight counts as high: sampling, a slope under the takeoff.
 MovementEvidence.RiseSlack = 3
 
 function MovementEvidence.new(): Evidence

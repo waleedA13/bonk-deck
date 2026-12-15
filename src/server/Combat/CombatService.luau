@@ -875,6 +875,9 @@ function CombatService.forget(player: Shooter)
 	if state and state.stats.shots + state.stats.hits > 0 then
 		logSummary(id, CombatStats.summary(state.stats))
 	end
+	if state then
+		MovementEvidence.landed(state.movement) -- score a flight still open at leave (#66, evidence)
+	end
 	if state and (state.movement.jumps > 0 or state.movement.highFlights > 0 or state.movement.maxRise > 0) then
 		print(MovementEvidence.line(id, state.movement))
 	end
