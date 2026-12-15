@@ -698,6 +698,8 @@ function MainMenu.setSkin(menu: Menu, id: string)
 		menu.skinTiles[i].picked.Visible = skin.id == id
 		if skin.id == id then
 			menu.skinStage.setPicked(i)
+			-- The badge wears the picked character's face; the Roblox headshot shows only for your own avatar.
+			menu.face.ImageTransparency = if menu.skinStage.setBadge(menu.face, i) then 1 else 0
 		end
 	end
 end

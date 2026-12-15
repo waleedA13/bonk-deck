@@ -91,6 +91,8 @@ export type SkinStage = {
 	idle: (on: boolean) -> (), -- runs or stops the burst's idle loop
 	show: (index: number) -> (), -- previews a character without picking it
 	setPicked: (index: number) -> (),
+	-- Shows character `index`'s face in `holder` (the player badge); false when it has no 3D model to show.
+	setBadge: (holder: GuiObject, index: number) -> boolean,
 }
 
 -- Four across keeps seven skins to two rows, so a tile stays over UiStyle.MinTouch on the smallest phone.
@@ -506,6 +508,15 @@ function MenuPages.skins(
 		setPicked = function(index: number)
 			chosen = index
 			show(index)
+		end,
+		setBadge = function(holder: GuiObject, index: number): boolean
+			local badge = (holder:FindFirstChild("Skin") or viewport("Skin", holder)) :: ViewportFrame
+			local model = models[index]
+			badge.Visible = model ~= nil
+			if model then
+				pose(badge, model, true)
+			end
+			return model ~= nil
 		end,
 	}
 	return tiles, stage
