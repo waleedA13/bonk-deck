@@ -13,10 +13,13 @@ local expect = JestGlobals.expect
 local ME = 1001
 
 describe("SpectateRules.active", function()
-	it("doesn't start with nobody to watch, so the round winner never spectates", function()
-		expect(SpectateRules.active("Round", false, false, false)).toBe(false)
-		expect(SpectateRules.active("Round", false, true, false)).toBe(true) -- already watching: hold the view
-	end)
+	it(
+		"doesn't start with nobody to watch (with Spectate's half-second wait, checked in Studio, the round winner never spectates)",
+		function()
+			expect(SpectateRules.active("Round", false, false, false)).toBe(false)
+			expect(SpectateRules.active("Round", false, true, false)).toBe(true) -- already watching: hold the view
+		end
+	)
 
 	it("runs in a round once you are out of it", function()
 		expect(SpectateRules.active("Round", false, false, true)).toBe(true)
@@ -92,5 +95,49 @@ describe("SpectateRules.smoothing", function()
 		local a = SpectateRules.smoothing(1 / 60, 12)
 		expect(a > 0 and a < 1).toBe(true)
 		expect(SpectateRules.smoothing(10, 12) <= 1).toBe(true)
+	end)
+end)
+
+describe("SpectateRules.layout", function()
+	local HudModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.HudModel)
+	local CardIconsModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.CardIcons.CardIconsModel)
+
+	-- Where the round timer's faces row ends, from the top of the safe area.
+	local function pillBottom(safe: Vector2): number
+		return (HudModel.Sizes.Margin + HudModel.Sizes.Pill.Y) * HudModel.scale(safe)
+	end
+
+	it("keeps the watched player's cards below the round timer on short phones", function()
+		for height = 230, 400, 2 do
+			local safe = Vector2.new(670, height)
+			local l = SpectateRules.layout(safe)
+			local cardsTop = height
+				- l.barOffset
+				- l.barHeight
+				- SpectateRules.CARD_GAP
+				- CardIconsModel.ICON.Y * l.cardScale
+			if l.cardScale > 0 then
+				expect(cardsTop >= pillBottom(safe)).toBe(true)
+			end
+		end
+	end)
+
+	it("hides the cards rather than drawing them too small to read", function()
+		for height = 230, 400, 2 do
+			local scale = SpectateRules.layout(Vector2.new(670, height)).cardScale
+			expect(scale == 0 or scale >= SpectateRules.MIN_CARD_SCALE).toBe(true)
+		end
+	end)
+
+	it("draws the cards at the HUD's own scale when there is room", function()
+		local safe = Vector2.new(1280, 720)
+		expect(SpectateRules.layout(safe).cardScale).toBe(HudModel.scale(safe))
+		expect(SpectateRules.layout(Vector2.new(670, 268)).cardScale).toBe(HudModel.MIN_SCALE) -- the Galaxy A06
+	end)
+
+	it("sits the bar just above the HUD's HP and ammo", function()
+		local safe = Vector2.new(1280, 720)
+		local vitals = (HudModel.Sizes.Margin + HudModel.Sizes.Vitals.Y) * HudModel.scale(safe)
+		expect(SpectateRules.layout(safe).barOffset).toBe(math.ceil(vitals) + 6)
 	end)
 end)

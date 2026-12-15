@@ -23,7 +23,6 @@ local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local UiKit = require(script.Parent.Parent.ui.UiKit)
 local CardIcons = require(script.Parent.Parent.ui.CardIcons.CardIcons)
 local CardIconsModel = require(script.Parent.Parent.ui.CardIcons.CardIconsModel)
-local HudModel = require(script.Parent.Parent.ui.HudModel)
 local SpectateRules = require(script.Parent.SpectateRules)
 
 local Spectate = {}
@@ -320,10 +319,10 @@ local function build()
 	bar.BackgroundTransparency = 1
 	bar.AnchorPoint = Vector2.new(0.5, 1)
 	bar.Position = UDim2.new(0.5, 0, 1, -74) -- placed by fit() below, just above the HUD vitals
-	bar.Size = UDim2.fromScale(0.36, 0.1)
+	bar.Size = UDim2.fromScale(0.36, SpectateRules.BAR_SHARE)
 	local size = Instance.new("UISizeConstraint")
 	size.MinSize = Vector2.new(280, UiStyle.MinTouch + 6) -- the plate keeps room for a name between the arrows
-	size.MaxSize = Vector2.new(380, 64)
+	size.MaxSize = Vector2.new(380, SpectateRules.BAR_MAX)
 	size.Parent = bar
 	bar.Parent = g
 
@@ -394,7 +393,7 @@ local function build()
 	cards.Name = "Cards"
 	cards.BackgroundTransparency = 1
 	cards.AnchorPoint = Vector2.new(0.5, 1)
-	cards.Position = UDim2.new(0.5, 0, 0, -28) -- above the SPECTATING tag
+	cards.Position = UDim2.new(0.5, 0, 0, -SpectateRules.CARD_GAP) -- above the SPECTATING tag
 	cards.Size = UDim2.new(1, 0, 0, CardIconsModel.ICON.Y)
 	local list = Instance.new("UIListLayout")
 	list.FillDirection = Enum.FillDirection.Horizontal
@@ -408,13 +407,12 @@ local function build()
 	local cardScale = Instance.new("UIScale")
 	cardScale.Parent = cards
 
-	-- Short phone screens (about 300 px tall) have no room to spare between the round timer and the HUD vitals,
-	-- which both shrink by HudModel.scale: sit just above the vitals and shrink the card row the same way.
+	-- Short phone screens have no room to spare between the round timer and the HUD vitals (SpectateRules.layout).
 	local function fit()
-		local scale = HudModel.scale(g.AbsoluteSize)
-		local vitals = (HudModel.Sizes.Margin + HudModel.Sizes.Vitals.Y) * scale
-		bar.Position = UDim2.new(0.5, 0, 1, -math.ceil(vitals) - 6)
-		cardScale.Scale = scale
+		local layout = SpectateRules.layout(g.AbsoluteSize)
+		bar.Position = UDim2.new(0.5, 0, 1, -layout.barOffset)
+		cardScale.Scale = math.max(layout.cardScale, 0.01)
+		cards.Visible = layout.cardScale > 0
 	end
 	g:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit) -- dies with the gui
 	g.Parent = localPlayer:WaitForChild("PlayerGui")
@@ -465,6 +463,9 @@ function Spectate.start()
 	end
 	build()
 	buildInput()
+	-- The server's catch-up RoundState for a late joiner goes to the first listener (the HUD), so read the phase
+	-- the server mirrors on Workspace too.
+	phase = Workspace:GetAttribute("RoundPhase")
 	local Remotes = require(ReplicatedStorage.Shared.Remotes)
 	table.insert(
 		connections,
