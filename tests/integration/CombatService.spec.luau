@@ -100,7 +100,7 @@ end
 local function combatant(name: string, offset: Vector3, now: number, ping: number?): (any, Model)
 	local model = rig(name, offset)
 	local player = fakePlayer(model, ping)
-	CombatService.track(player.UserId, model)
+	CombatService.track(player.UserId, model, player, now)
 	CombatService.sample(now)
 	return player, model
 end
@@ -747,7 +747,7 @@ local function carded(name: string, offset: Vector3, now: number, cards: { any }
 	local model = rig(name, offset)
 	local player = fakePlayer(model)
 	WeaponStats.setBuild(player.UserId, CardBuild.new(cards :: any))
-	CombatService.track(player.UserId, model)
+	CombatService.track(player.UserId, model, player, now)
 	CombatService.sample(now)
 	return player, model
 end

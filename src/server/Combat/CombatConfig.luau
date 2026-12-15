@@ -10,6 +10,8 @@ return table.freeze({
 	-- Request limit: Fire requests per player per second before any check runs. Well above the fastest legal
 	-- fire rate (cards can raise it), so it only drops floods.
 	MaxRequestsPerSecond = 20,
+	-- Weapon picks (#12) per player per second: a person presses 1 or 2 a few times a second at most.
+	MaxPicksPerSecond = 4,
 
 	-- Fire rate: how early a shot may arrive compared to the weapon's pace, for shots bunched by the network.
 	-- The sustained rate is still capped at the weapon's pace.

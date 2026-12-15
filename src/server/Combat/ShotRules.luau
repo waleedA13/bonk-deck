@@ -1,9 +1,13 @@
 --!strict
--- Pure checks on a Fire request (#4). No services, no clocks: callers pass the time and the ping, so every
--- rejection path is unit tested. Every field of a Fire payload is a client claim (Types.FirePayload).
+-- Pure checks on a Fire request (#4), and on the Dodge and PickWeapon requests (#12). No services, no clocks:
+-- callers pass the time and the ping, so every rejection path is unit tested. Every field of a payload is a client
+-- claim (Types.FirePayload, DodgePayload, PickWeaponPayload).
 -- Spec: tests/unit/server/Combat/ShotRules.spec.luau
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
 local CombatConfig = require(script.Parent.CombatConfig)
+local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 
 local ShotRules = {}
 
@@ -21,6 +25,9 @@ export type Reject =
 	| "TooManyLive"
 	| "OriginFar"
 	| "OriginBlocked"
+	| "BadWeapon"
+	| "NoCharges"
+	| "TooSoon"
 
 -- A Fire payload after its shape and values were checked.
 export type Fire = { shotId: number, origin: Vector3, direction: Vector3, firedAt: number }
@@ -145,13 +152,13 @@ function ShotRules.newLimit(): Limit
 end
 
 -- Counts one request against a player's limit: a fixed one-second window, the rest of the window is dropped
--- unread. Runs before any other check.
-function ShotRules.allowRequest(limit: Limit, now: number): boolean
+-- unread. Runs before any other check. `max` is the remote's own limit (default: the Fire limit).
+function ShotRules.allowRequest(limit: Limit, now: number, max: number?): boolean
 	if now - limit.windowStart >= 1 then
 		limit.windowStart = now
 		limit.count = 0
 	end
-	if limit.count >= CombatConfig.MaxRequestsPerSecond then
+	if limit.count >= (max or CombatConfig.MaxRequestsPerSecond) then
 		return false
 	end
 	limit.count += 1
@@ -162,6 +169,56 @@ end
 -- time of the shot (math.huge when it had none). NaN fails the comparison, so it is rejected too.
 function ShotRules.originOk(distance: number): boolean
 	return distance <= CombatConfig.MaxOriginOffset
+end
+
+-- A Dodge payload (#12): exactly `{ direction }`, a finite Vector3 with some sideways length. Returns it flattened to
+-- a sideways unit vector (the server only echoes it in Dodged for the animation; it never moves anyone).
+function ShotRules.parseDodge(value: unknown): ({ direction: Vector3 }?, Reject?)
+	if typeof(value) ~= "table" then
+		return nil, "BadPayload"
+	end
+	local count = 0
+	for key in value :: any do
+		count += 1
+		if count > 1 or key ~= "direction" then
+			return nil, "BadPayload"
+		end
+	end
+	if count ~= 1 then
+		return nil, "BadPayload"
+	end
+	local direction = (value :: any).direction
+	if typeof(direction) ~= "Vector3" or not isFiniteVector(direction) then
+		return nil, "BadDirection"
+	end
+	local flat = Vector3.new(direction.X, 0, direction.Z)
+	if flat.Magnitude < 0.1 or flat.Magnitude > CombatConfig.MaxCoordinate then
+		return nil, "BadDirection"
+	end
+	return { direction = flat.Unit }, nil
+end
+
+-- A PickWeapon payload (#12): exactly `{ weaponId }`, a short string that is a key of the weapon config. Returns
+-- the id.
+function ShotRules.parsePickWeapon(value: unknown): (string?, Reject?)
+	if typeof(value) ~= "table" then
+		return nil, "BadPayload"
+	end
+	local count = 0
+	for key in value :: any do
+		count += 1
+		if count > 1 or key ~= "weaponId" then
+			return nil, "BadPayload"
+		end
+	end
+	if count ~= 1 then
+		return nil, "BadPayload"
+	end
+	local weaponId = (value :: any).weaponId
+	if typeof(weaponId) ~= "string" or #weaponId > 64 or rawget(WeaponConfig.Weapons :: any, weaponId) == nil then
+		return nil, "BadWeapon"
+	end
+	return weaponId, nil
 end
 
 return ShotRules

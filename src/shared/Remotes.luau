@@ -67,6 +67,20 @@ return table.freeze({
 	-- storm or kill floor) and weaponId. Clients never fire it.
 	Knockout = remoteEvent("Knockout"),
 
+	-- Client to server: (Types.PickWeaponPayload). "I want this weapon" (#12). The server rate limits it, checks the
+	-- id is in the weapon config, then shows that weapon's own magazine (`Weapon`, `Ammo` attributes). A swap never
+	-- refills a magazine and holds the next shot for a moment.
+	PickWeapon = remoteEvent("PickWeapon"),
+
+	-- Client to server: (Types.DodgePayload). "I dodged" (#12). The server rate limits it, checks the payload and
+	-- that the player is alive, then spends a charge (`DodgeCharges`, `DodgeRechargeAt` attributes) and opens the
+	-- i-frame window. The client moves its own character; the server never trusts that for anything.
+	Dodge = remoteEvent("Dodge"),
+
+	-- Server to all clients: (Types.DodgedPayload). A dodge the server accepted, for the dodge animation (#18).
+	-- Clients never fire it.
+	Dodged = remoteEvent("Dodged"),
+
 	-- Rounds (#13) -----------------------------------------------------------------------------------------------
 
 	-- Server to all clients: (Types.RoundStatePayload). The phase changed (intermission, round, draft, match end),

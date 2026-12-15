@@ -17,6 +17,7 @@ export type Spawn = {
 	maxRange: number,
 	startedAt: number, -- server time (workspace:GetServerTimeNow())
 	ignore: { Instance }, -- the shooter's character
+	size: number, -- the ball's diameter in studs (#12: each weapon's projectile size, bigger for a boosted shot)
 }
 
 type Visual = { part: Part, spawn: Spawn, endsAt: number, lastPosition: Vector3, params: RaycastParams }
@@ -83,9 +84,9 @@ function ShotVisuals.spawn(s: Spawn)
 	params.RespectCanCollide = true
 
 	local part = Instance.new("Part")
-	part.Name = "ChickenShot"
+	part.Name = "Shot"
 	part.Shape = Enum.PartType.Ball
-	part.Size = Vector3.new(1.2, 1.2, 1.2)
+	part.Size = Vector3.one * math.clamp(s.size, 0.2, 6)
 	part.Color = Color3.fromRGB(255, 214, 64)
 	part.Material = Enum.Material.SmoothPlastic
 	part.Anchored = true
