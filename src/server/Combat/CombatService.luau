@@ -22,7 +22,8 @@
 -- stats through WeaponStats, the attacker's Mewing Streak, the victim's shield, Vampire Fangs healing from the
 -- damage dealt capped at the victim's shield plus health) and the knockout ragdoll (Ragdoll.luau).
 -- State for the HUD is Player attributes: `Weapon`, `Ammo`, `MagSize`, `ReloadEndsAt`, `DodgeCharges`,
--- `DodgeRechargeAt` (server time, 0 when full) and `Shield`.
+-- `DodgeRechargeAt` (server time, 0 when full) and `Shield`; `FireRate`, `ProjectileSpeed` and `ReloadTime` (the held
+-- weapon's, with cards) are for the client's pacing.
 -- First person (#60): nothing here depends on the camera. The muzzle height matches the first-person eye line
 -- (CombatConfig.ChestHeight).
 -- Spec: tests/integration/CombatService.spec.luau (rules: tests/unit/server/Combat/)
@@ -90,7 +91,8 @@ type PlayerState = {
 	liveShots: number,
 }
 
-type LiveShot = { shot: ProjectileSim.Shot, damage: number, boosted: boolean }
+-- `shooterModel`: the character that fired, so a shot landing after its shooter respawned heals nobody.
+type LiveShot = { shot: ProjectileSim.Shot, damage: number, boosted: boolean, shooterModel: Model }
 
 local HISTORY_SIZE = math.ceil(CombatConfig.HistoryHz * CombatConfig.HistorySeconds) + 1
 local CHEST_OFFSET = Vector3.new(0, CombatConfig.ChestHeight, 0)
@@ -263,6 +265,10 @@ local function publishHeld(state: PlayerState, t: number)
 	state.player:SetAttribute("Weapon", weaponId)
 	local stats = WeaponStats.get(id, weaponId)
 	if stats then
+		-- With cards, for the client's pacing and its own shot's speed (the server still checks every shot).
+		state.player:SetAttribute("FireRate", stats.FireRate)
+		state.player:SetAttribute("ProjectileSpeed", stats.ProjectileSpeed)
+		state.player:SetAttribute("ReloadTime", stats.ReloadTime)
 		local magSize = magSizeOf(stats)
 		local mag = Magazine.pick(state.magazines, weaponId, magSize)
 		Magazine.refresh(mag, t, magSize)
@@ -376,6 +382,7 @@ function CombatService.request(player: Shooter, payload: unknown, now: number?):
 		shot = shot,
 		damage = stats.Damage * (if boosted then stats.lastShotMultiplier else 1),
 		boosted = boosted,
+		shooterModel = combatant.model,
 	})
 	state.liveShots += 1
 	CombatStats.recordShot(state.stats, fire.direction, startedAt)
@@ -419,7 +426,9 @@ function CombatService.pickWeapon(player: Shooter, payload: unknown, now: number
 		return true, nil
 	end
 	WeaponStats.choose(id, weaponId)
-	state.gate.nextShotAt = math.max(state.gate.nextShotAt, t + WeaponConfig.SwapSeconds)
+	-- Plus the fire-rate grace allowShot gives, so the hold really is SwapSeconds.
+	state.gate.nextShotAt =
+		math.max(state.gate.nextShotAt, t + WeaponConfig.SwapSeconds + CombatConfig.FireRateGraceSeconds)
 	publishHeld(state, t)
 	return true, nil
 end
@@ -445,7 +454,7 @@ function CombatService.dodge(player: Shooter, payload: unknown, now: number?): (
 	if not combatant then
 		return reject("NotAlive")
 	end
-	local ok, why = DodgeRules.tryUse(combatant.dodge, t)
+	local ok, why = DodgeRules.tryUse(combatant.dodge, t, DodgeRules.Config.GapGraceSeconds)
 	if not ok then
 		return reject((why or "TooSoon") :: ShotRules.Reject)
 	end
@@ -473,7 +482,8 @@ local function applyHit(live: LiveShot, targetId: number, position: Vector3, at:
 
 	-- Card hooks: the attacker's Mewing Streak on the damage, then the victim's shield takes it first. Any hit,
 	-- even one the shield takes whole, restarts the victim's streak.
-	local attacker = combatants[shot.attacker]
+	local current = combatants[shot.attacker]
+	local attacker = if current and current.model == live.shooterModel then current else nil
 	local attackerBuild = WeaponStats.buildOf(shot.attacker)
 	local streak = if attacker then CardBuild.streakMultiplier(attackerBuild, at - attacker.lastHitAt) else 1
 	local shieldBefore = combatant.shield

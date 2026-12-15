@@ -20,6 +20,9 @@ DodgeRules.Config = table.freeze({
 	MaxCharges = 2, -- the plan
 	RechargeSeconds = 3, -- PLACEHOLDER: per charge
 	GapSeconds = 0.4, -- PLACEHOLDER: shortest time between two dodges, so two charges can't stack their i-frames
+	-- The server takes a dodge this much early: the client spaces presses by GapSeconds, but the network can bunch
+	-- two requests together. At most GapSeconds - IFrameSeconds, so two windows still never touch.
+	GapGraceSeconds = 0.1,
 	IFrameSeconds = 0.3, -- PLACEHOLDER: hits in this window after the server accepts the dodge do nothing
 	DashSeconds = 0.2, -- PLACEHOLDER: how long the client pushes its character
 	DashSpeed = 60, -- PLACEHOLDER: studs per second sideways during the dash (12 studs)
@@ -54,13 +57,14 @@ function DodgeRules.refresh(state: State, now: number)
 end
 
 -- Spends a charge at `now` and opens the i-frame window. Returns false and why when the dodge isn't allowed.
-function DodgeRules.tryUse(state: State, now: number): (boolean, ("NoCharges" | "TooSoon")?)
+-- `grace` (the server passes Config.GapGraceSeconds; the client none) lets a dodge come that much before the gap ends.
+function DodgeRules.tryUse(state: State, now: number, grace: number?): (boolean, ("NoCharges" | "TooSoon")?)
 	if now ~= now then
 		return false, "TooSoon"
 	end
 	local c = DodgeRules.Config
 	DodgeRules.refresh(state, now)
-	if now < state.nextAt then
+	if now < state.nextAt - (grace or 0) then
 		return false, "TooSoon"
 	end
 	if state.charges < 1 then

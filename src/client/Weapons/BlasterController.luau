@@ -36,6 +36,8 @@ local AIM_DISTANCE = 1000
 -- PLACEHOLDER cue for the boosted shot (the 2x last noodle): its placeholder ball is drawn this much bigger. Feel's
 -- real cue replaces it (HANDOFF Known issues).
 local BOOSTED_SIZE = 1.8
+-- How long fire waits for the server to answer a weapon pick before giving up on it (a refused pick).
+local PICK_TIMEOUT = 1
 
 local BlasterController = {}
 
@@ -81,15 +83,18 @@ function BlasterController.start()
 		return WeaponConfig.Weapons[heldId()]
 	end
 
-	-- Cards change fire rate and reload time on the server only, so the client paces with the base stats (the
-	-- server drops anything early); the magazine size is the server's.
+	-- The server publishes the held weapon's numbers with cards (`FireRate`, `ProjectileSpeed`, `ReloadTime`,
+	-- `MagSize`); the base stats stand in until they arrive. The server still checks every shot.
+	local function served(name: string, base: number): number
+		local value = player:GetAttribute(name)
+		return if typeof(value) == "number" and value > 0 then value else base
+	end
 	local currentPace: FireGate.Pace = { fireInterval = 1, magSize = 1, reloadSeconds = 1 }
 	local function pace(): FireGate.Pace
 		local stats = heldStats()
-		local magSize = player:GetAttribute("MagSize")
-		currentPace.fireInterval = 1 / stats.FireRate
-		currentPace.reloadSeconds = stats.ReloadTime
-		currentPace.magSize = if typeof(magSize) == "number" then magSize else stats.MagSize
+		currentPace.fireInterval = 1 / served("FireRate", stats.FireRate)
+		currentPace.reloadSeconds = served("ReloadTime", stats.ReloadTime)
+		currentPace.magSize = served("MagSize", stats.MagSize)
 		return currentPace
 	end
 
@@ -119,12 +124,15 @@ function BlasterController.start()
 		setScoped(false)
 	end)
 
-	-- Weapon picks: ask the server, then follow its `Weapon` attribute. The new weapon's magazine is the server's
-	-- at once, and the next shot waits out the swap time like the server's.
+	-- Weapon picks: ask the server, hold fire until its `Weapon` attribute answers (or PICK_TIMEOUT passes, if it
+	-- refused), then follow it. The new weapon's magazine is the server's at once, and the next shot waits out the
+	-- swap time like the server's.
+	local pickPendingUntil = -math.huge
 	local function pick(weaponId: string)
 		if weaponId ~= heldId() then
 			local payload: Types.PickWeaponPayload = { weaponId = weaponId }
 			Remotes.PickWeapon:FireServer(payload)
+			pickPendingUntil = workspace:GetServerTimeNow() + PICK_TIMEOUT
 		end
 	end
 	input.Weapon1.Pressed:Connect(function()
@@ -144,6 +152,7 @@ function BlasterController.start()
 			gate.readyAt = math.max(gate.readyAt, now + WeaponConfig.SwapSeconds)
 		end
 		shownWeapon = heldId()
+		pickPendingUntil = -math.huge
 		gate.lastShotAt = -math.huge -- take the new weapon's magazine from the server straight away
 		setScoped(input.Scope:GetState() == true)
 	end)
@@ -184,7 +193,7 @@ function BlasterController.start()
 		local now = workspace:GetServerTimeNow()
 		syncFromServer(now)
 		local p = pace()
-		if not FireGate.canFire(gate, now, p) then
+		if now < pickPendingUntil or not FireGate.canFire(gate, now, p) then
 			return
 		end
 		local weaponId = heldId()
@@ -217,7 +226,7 @@ function BlasterController.start()
 		showAmmo(now)
 		ShotVisuals.spawn({
 			origin = origin,
-			velocity = direction * stats.ProjectileSpeed,
+			velocity = direction * served("ProjectileSpeed", stats.ProjectileSpeed),
 			gravity = stats.projectileGravity,
 			maxRange = stats.maxRange,
 			startedAt = now,

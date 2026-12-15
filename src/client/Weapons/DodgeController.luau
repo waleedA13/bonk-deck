@@ -19,6 +19,8 @@ local CombatInput = require(script.Parent.CombatInput)
 
 -- How hard the dash may push (newtons-like engine units); enough for an R15 character, low enough not to fling it.
 local DASH_MAX_FORCE = 40000
+-- After a dodge, re-read the server's charges this long later (longer than a round trip on a slow phone).
+local RESYNC_SECONDS = 0.6
 
 local DodgeController = {}
 
@@ -83,6 +85,8 @@ function DodgeController.start()
 		local payload: Types.DodgePayload = { direction = direction }
 		Remotes.Dodge:FireServer(payload)
 		dash(root, direction)
+		-- A refused dodge changes no attribute, so take the server's numbers again once it has answered.
+		task.delay(RESYNC_SECONDS, syncFromServer)
 	end)
 end
 

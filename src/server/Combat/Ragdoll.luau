@@ -90,6 +90,7 @@ function Ragdoll.knockOut(model: Model)
 			d:IsA("BasePart")
 			and d.Name ~= "HumanoidRootPart"
 			and not d:FindFirstAncestorOfClass("Accessory") -- colliding hats can prop the body up or fling it
+			and not d:FindFirstAncestorOfClass("Tool") -- nor can a held weapon
 		then
 			d.CanCollide = true
 		end
