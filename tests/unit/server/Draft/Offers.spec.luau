@@ -117,24 +117,76 @@ describe("Offers.generate", function()
 		end
 	end)
 
-	it("never draws a card whose rarity has a zero or missing weight", function()
+	it("never draws a card whose rarity weight is missing, zero, negative, NaN or infinite", function()
+		for _, based in { 0, -25, 0 / 0, math.huge } do
+			for seed = 1, 100 do
+				for _, id in generate({ weights = { Mid = 60, Based = based }, count = 4 }, seed) do
+					expect(`{based}: {id} Mid={table.find(MID, id) ~= nil}`).toBe(`{based}: {id} Mid=true`)
+				end
+			end
+		end
+		expect(generate({ weights = { Based = 25 }, pool = { card("A", "Mid") } })).toEqual({})
+	end)
+
+	it("offers no Curse when the Curse cap is 0", function()
 		for seed = 1, 200 do
-			for _, id in generate({ weights = { Mid = 60, Based = 0 }, count = 4 }, seed) do
-				expect(table.find(MID, id) ~= nil).toBe(true)
+			for _, id in generate({ maxCurses = 0, count = 6 }, seed) do
+				expect(isCurse(id)).toBe(false)
 			end
 		end
 	end)
 
-	it("draws by weight: a single offer is Mid about as often as the weights say", function()
-		local rng = Random.new(7)
-		local mid, draws = 0, 20000
+	-- Share of `count`-card draws whose `slot`th card satisfies `test`.
+	local function share(params: { [string]: any }, slot: number, test: (string) -> boolean, draws: number): number
+		local rng, hits = Random.new(7), 0
 		for _ = 1, draws do
-			local params = { pool = POOL, owned = {}, count = 1, allowCurses = true, weights = WEIGHTS, maxCurses = 1 }
-			local id = Offers.generate(params, rng)[1]
-			mid += if table.find(MID, id) then 1 else 0
+			hits += if test(Offers.generate(params :: any, rng)[slot]) then 1 else 0
 		end
-		-- 4 Mid at 60 against 4 Based at 25: 240 / 340.
-		expect(math.abs(mid / draws - 240 / 340) < 0.02).toBe(true)
+		return hits / draws
+	end
+
+	it("gives each tier its odds whatever its size (the GDD's per-tier pack odds)", function()
+		-- The launch pool's shape: 7 Mid, 4 Based Upgrades, 2 Goated, 2 Based Curses.
+		local pool = {}
+		for i = 1, 7 do
+			table.insert(pool, card(`M{i}`, "Mid"))
+		end
+		for i = 1, 4 do
+			table.insert(pool, card(`B{i}`, "Based"))
+		end
+		table.insert(pool, card("G1", "Goated"))
+		table.insert(pool, card("G2", "Goated"))
+		table.insert(pool, SLOW)
+		table.insert(pool, TRAIL)
+		local function tier(prefix: string): (string) -> boolean
+			return function(id)
+				return string.sub(id, 1, 1) == prefix
+			end
+		end
+		for _, allowCurses in { true, false } do
+			local params =
+				{ pool = pool, owned = {}, count = 1, allowCurses = allowCurses, weights = WEIGHTS, maxCurses = 1 }
+			-- Mid 60 / 96 = 62.5%, Goated 11 / 96 = 11.5%; the Curses share Based's 25.
+			expect(math.abs(share(params, 1, tier("M"), 20000) - 60 / 96) < 0.02).toBe(true)
+			expect(math.abs(share(params, 1, tier("G"), 20000) - 11 / 96) < 0.01).toBe(true)
+		end
+	end)
+
+	it("keeps the odds right on the second draw, after the first card left the pool", function()
+		-- One card per tier at 3, 1, 1: the heavy card is first 3/5 of the time and second 2 x 1/5 x 3/4 = 3/10.
+		local params = {
+			pool = { card("A", "Mid"), card("B", "Based"), card("C", "Goated") },
+			owned = {},
+			count = 2,
+			allowCurses = true,
+			weights = { Mid = 3, Based = 1, Goated = 1 },
+			maxCurses = 1,
+		}
+		local function isA(id: string): boolean
+			return id == "A"
+		end
+		expect(math.abs(share(params, 1, isA, 60000) - 0.6) < 0.01).toBe(true)
+		expect(math.abs(share(params, 2, isA, 60000) - 0.3) < 0.01).toBe(true)
 	end)
 end)
 
