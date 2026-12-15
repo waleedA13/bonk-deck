@@ -24,6 +24,8 @@
 -- State for the HUD is Player attributes: `Weapon`, `Ammo`, `MagSize`, `ReloadEndsAt`, `DodgeCharges`,
 -- `DodgeRechargeAt` (server time, 0 when full) and `Shield`; `FireRate`, `ProjectileSpeed` and `ReloadTime` (the held
 -- weapon's, with cards) are for the client's pacing.
+-- For the draft (#16): `setBuild` takes a player's new cards at any time, and `onKnockout` tells listeners the victim
+-- and attacker of each weapon knockout (kill counts for the last-place tie-break).
 -- First person (#60): nothing here depends on the camera. The muzzle height matches the first-person eye line
 -- (CombatConfig.ChestHeight).
 -- Spec: tests/integration/CombatService.spec.luau (rules: tests/unit/server/Combat/)
@@ -499,6 +501,27 @@ function CombatService.dodge(player: Shooter, payload: unknown, now: number?): (
 	return true, nil
 end
 
+type KnockoutListener = (victim: number, attacker: number) -> ()
+local knockoutListeners: { KnockoutListener } = {}
+
+-- Calls `callback(victim, attacker)` (CombatantIds) once per life for each weapon knockout, when Knockout fires.
+-- A knockout with no attacker (storm, kill floor: Humanoid.Died) is not reported. Each call runs in its own thread,
+-- so a listener that errors or yields can't stop combat or the other listeners. Returns a function that stops it.
+function CombatService.onKnockout(callback: KnockoutListener): () -> ()
+	table.insert(knockoutListeners, callback)
+	local connected = true
+	return function()
+		if not connected then
+			return -- a second call must not remove another connection of the same function
+		end
+		connected = false
+		local index = table.find(knockoutListeners, callback)
+		if index then
+			table.remove(knockoutListeners, index)
+		end
+	end
+end
+
 -- Applies a server-confirmed hit that reached the target at server time `at`. Returns "Knockout" if it knocked
 -- the target out, "Dodged" if the target's i-frames took it (nothing happens), nil otherwise.
 local function applyHit(live: LiveShot, targetId: number, position: Vector3, at: number): ("Knockout" | "Dodged")?
@@ -565,6 +588,10 @@ local function applyHit(live: LiveShot, targetId: number, position: Vector3, at:
 		local knockout: Types.KnockoutPayload =
 			{ victim = targetId, attacker = shot.attacker, weaponId = shot.weaponId }
 		Remotes.Knockout:FireAllClients(knockout)
+		-- A copy, so a listener that disconnects while being called doesn't make the loop skip the next one.
+		for _, listener in table.clone(knockoutListeners) do
+			task.spawn(listener, targetId, shot.attacker)
+		end
 		return "Knockout"
 	end
 	return nil
