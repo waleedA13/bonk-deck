@@ -39,8 +39,8 @@ local Config = table.freeze({
 		FirstKnockedOutCount = 3, -- the players knocked out first this round...
 		FirstKnockedOutOffers = 4, -- ...are offered this many cards instead of Offers
 		LastPlacePicks = 2, -- last place (fewest round wins) picks this many instead of Picks
-		-- PLACEHOLDER for #26: each card's draw weight by rarity, from the GDD's tier odds (vault Ideas/Bonk Deck
-		-- GDD.md, "Rarity System"). Per card, so a tier with more cards comes up more often.
+		-- PLACEHOLDER for #26: each rarity tier's share of offers, the GDD's per-tier pack odds (vault Ideas/Bonk Deck
+		-- GDD.md, "Rarity System"). Per tier: a tier's cards split its share, so its size doesn't change its odds.
 		RarityWeights = table.freeze({ Mid = 60, Based = 25, Goated = 11, AuraFarmer = 3.5, Brainrot = 0.5 }),
 		MaxCursesPerOffer = 1, -- PLACEHOLDER for #26: Curses in one offer set, so every set has a real Upgrade
 		PickRequestsPerSecond = 4, -- PLACEHOLDER for #26: PickCard rate limit (an honest client sends at most 2)
