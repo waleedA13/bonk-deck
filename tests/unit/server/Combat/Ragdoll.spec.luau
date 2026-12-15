@@ -118,6 +118,16 @@ describe("Ragdoll.knockOut", function()
 		expect(parts.handle.CanCollide).toBe(false)
 	end)
 
+	it("leaves a held Tool's parts alone, so a weapon handle doesn't collide or prop the body up", function()
+		local model = rig()
+		local tool = Instance.new("Tool")
+		local handle = part(model, "Handle", 1)
+		handle.Parent = tool
+		tool.Parent = model
+		Ragdoll.knockOut(model)
+		expect(handle.CanCollide).toBe(false)
+	end)
+
 	it("marks the character Ragdolled and turns off RequiresNeck, so the loose neck kills nothing", function()
 		local model = rig()
 		Ragdoll.knockOut(model)

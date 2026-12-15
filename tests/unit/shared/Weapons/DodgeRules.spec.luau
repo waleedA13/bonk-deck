@@ -17,6 +17,9 @@ describe("DodgeRules config", function()
 		expect(C.MaxCharges).toBe(2)
 		expect(C.IFrameSeconds > 0).toBe(true)
 		expect(C.IFrameSeconds < C.GapSeconds).toBe(true)
+		-- The server's grace for network jitter must not let two i-frame windows touch.
+		expect(C.GapGraceSeconds >= 0).toBe(true)
+		expect(C.IFrameSeconds <= C.GapSeconds - C.GapGraceSeconds).toBe(true)
 		expect(C.GapSeconds < C.RechargeSeconds).toBe(true)
 		expect(C.DashSeconds > 0 and C.DashSpeed > 0).toBe(true)
 		expect(C.placeholder).toBe(true)
@@ -50,6 +53,24 @@ describe("DodgeRules charges", function()
 		expect(reason).toBe("TooSoon")
 		expect(state.charges).toBe(1)
 	end)
+
+	it(
+		"lets the server accept a dodge up to GapGraceSeconds early (two honest presses bunched by the network)",
+		function()
+			local early = 10 + C.GapSeconds - C.GapGraceSeconds / 2
+			local strict = DodgeRules.new()
+			DodgeRules.tryUse(strict, 10)
+			expect((DodgeRules.tryUse(strict, early))).toBe(false)
+			local lenient = DodgeRules.new()
+			DodgeRules.tryUse(lenient, 10, C.GapGraceSeconds)
+			expect((DodgeRules.tryUse(lenient, early, C.GapGraceSeconds))).toBe(true)
+			local tooEarly = DodgeRules.new()
+			DodgeRules.tryUse(tooEarly, 10, C.GapGraceSeconds)
+			expect((DodgeRules.tryUse(tooEarly, 10 + C.GapSeconds - 2 * C.GapGraceSeconds, C.GapGraceSeconds))).toBe(
+				false
+			)
+		end
+	)
 
 	it("recharges one charge per RechargeSeconds, counted from the first dodge, never past the max", function()
 		local state = DodgeRules.new()

@@ -786,6 +786,37 @@ describe("CombatService: the Noodle Sniper and weapon picks (#12)", function()
 		expect(healthOf(target)).toBe(100 - SNIPER.Damage)
 	end)
 
+	it(
+		"publishes the held weapon's fire rate, projectile speed and reload time with cards, for client pacing",
+		function()
+			local t = freshTime()
+			local player = carded("Spammer", Vector3.zero, t, { Cards.get("SpamClicker") })
+			local blaster = WeaponStats.get(player.UserId, "ChickenBlaster")
+			assert(blaster, "expected Blaster stats")
+			expect(blaster.FireRate > BLASTER.FireRate).toBe(true)
+			expect(player:GetAttribute("FireRate")).toBe(blaster.FireRate)
+			expect(player:GetAttribute("ProjectileSpeed")).toBe(blaster.ProjectileSpeed)
+			expect(player:GetAttribute("ReloadTime")).toBe(blaster.ReloadTime)
+			pick(player, "NoodleSniper", t)
+			local sniper = WeaponStats.get(player.UserId, "NoodleSniper")
+			assert(sniper, "expected Sniper stats")
+			expect(player:GetAttribute("FireRate")).toBe(sniper.FireRate)
+			expect(player:GetAttribute("ProjectileSpeed")).toBe(sniper.ProjectileSpeed)
+		end
+	)
+
+	it("holds the first shot after a swap for the whole SwapSeconds, fire-rate grace included", function()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		pick(shooter, "NoodleSniper", t)
+		local now = t + WeaponConfig.SwapSeconds - 0.05
+		CombatService.sample(now)
+		local ok, reason =
+			CombatService.request(shooter, fire(1, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), now), now)
+		expect(ok).toBe(false)
+		expect(reason).toBe("TooFast")
+	end)
+
 	it("makes the last noodle in the magazine do 2x, and marks that shot boosted", function()
 		local t = freshTime()
 		local shooter = combatant("Shooter", Vector3.zero, t)
@@ -1010,6 +1041,21 @@ describe("CombatService: damage, shields, heals and knockouts (#12)", function()
 		CombatService.step(later + 1)
 		expect(healthOf(target) <= 0).toBe(true)
 		expect(healthOf(shooterModel)).toBeCloseTo(50 + 0.2 * BLASTER.Damage + 0.2 * 15, 6)
+	end)
+
+	it("gives no Vampire Fangs heal to the attacker's next character when its shot lands after a respawn", function()
+		local t = freshTime()
+		local shooter, oldModel = carded("Shooter", Vector3.zero, t, { Cards.get("VampireFangs") })
+		local _, target = combatant("Target", Vector3.new(0, 0, -30), t)
+		CombatService.request(shooter, fire(1, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), t), t)
+		humanoidOf(oldModel).Health = 0
+		local respawned = rig("Shooter2", Vector3.new(20, 0, 0))
+		shooter.Character = respawned
+		CombatService.track(shooter.UserId, respawned, shooter, t + 0.1)
+		humanoidOf(respawned).Health = 50
+		CombatService.step(t + 1)
+		expect(healthOf(target)).toBe(100 - BLASTER.Damage)
+		expect(healthOf(respawned)).toBe(50)
 	end)
 
 	it("restarts the victim's Mewing Streak on any hit, even one a shield takes whole", function()
