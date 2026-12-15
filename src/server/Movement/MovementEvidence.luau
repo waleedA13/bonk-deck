@@ -6,8 +6,15 @@
 -- flight's jumps are counted against the `AirJumps` allowance. The first jump of a flight is the ground jump; a
 -- flight that starts by walking off a ledge counts its first air jump as that, which errs toward the player. A
 -- modified client can hide its states, so a clean log proves nothing.
+-- Height: each flight's peak root sample over its takeoff, against the client's flight cap
+-- (AirJumpRules.Config.MaxJumpRise) plus RiseSlack. The takeoff comes from the same replicated states, so a client
+-- that hides them hides this too; one that ignores the cap and keeps its states shows up as highFlights.
 -- Logged once when the player leaves, with the combat stats.
 -- Spec: tests/unit/server/Movement/MovementEvidence.spec.luau
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local AirJumpRules = require(ReplicatedStorage.Shared.Movement.AirJumpRules)
 
 local MovementEvidence = {}
 
@@ -16,10 +23,45 @@ export type Evidence = {
 	inFlight: number, -- jumps since the last landing
 	overAllowance: number, -- jumps past 1 + the allowance in one flight
 	maxAirJumps: number, -- the most jumps after the first in one flight
+	airborne: boolean, -- between leaving the ground and landing
+	takeoffY: number, -- the root's height when this flight left the ground
+	peakY: number, -- the highest root sample this flight
+	maxRise: number, -- the highest any flight rose over its takeoff
+	highFlights: number, -- flights that rose past AirJumpRules.Config.MaxJumpRise + RiseSlack
 }
 
+-- Studs over the client's flight cap before a flight counts as high: sampling, a slope under the takeoff.
+MovementEvidence.RiseSlack = 3
+
 function MovementEvidence.new(): Evidence
-	return { jumps = 0, inFlight = 0, overAllowance = 0, maxAirJumps = 0 }
+	return {
+		jumps = 0,
+		inFlight = 0,
+		overAllowance = 0,
+		maxAirJumps = 0,
+		airborne = false,
+		takeoffY = 0,
+		peakY = 0,
+		maxRise = 0,
+		highFlights = 0,
+	}
+end
+
+-- The character left the ground (Jumping or Freefall) with its root at `rootY`. Later calls in the same flight
+-- keep the first takeoff.
+function MovementEvidence.leftGround(evidence: Evidence, rootY: number)
+	if not evidence.airborne then
+		evidence.airborne = true
+		evidence.takeoffY = rootY
+		evidence.peakY = rootY
+	end
+end
+
+-- A server sample of the root's height (CombatService samples at PositionHistory's rate). Only counts in flight.
+function MovementEvidence.heightAt(evidence: Evidence, rootY: number)
+	if evidence.airborne and rootY > evidence.peakY then
+		evidence.peakY = rootY
+	end
 end
 
 -- A Jumping state with `allowance` air jumps (the published `AirJumps`).
@@ -36,6 +78,14 @@ end
 -- Back on something: a landing, running, climbing or swimming.
 function MovementEvidence.landed(evidence: Evidence)
 	evidence.inFlight = 0
+	if evidence.airborne then
+		evidence.airborne = false
+		local rise = evidence.peakY - evidence.takeoffY
+		evidence.maxRise = math.max(evidence.maxRise, rise)
+		if rise > AirJumpRules.Config.MaxJumpRise + MovementEvidence.RiseSlack then
+			evidence.highFlights += 1
+		end
+	end
 end
 
 local GROUNDED: { [Enum.HumanoidStateType]: boolean } = {
@@ -48,6 +98,12 @@ local GROUNDED: { [Enum.HumanoidStateType]: boolean } = {
 -- Counts a character's jumps into `evidence` until the character goes. `allowance` reads the current one.
 function MovementEvidence.watch(humanoid: Humanoid, evidence: Evidence, allowance: () -> number): RBXScriptConnection
 	return humanoid.StateChanged:Connect(function(_old: Enum.HumanoidStateType, new: Enum.HumanoidStateType)
+		if new == Enum.HumanoidStateType.Jumping or new == Enum.HumanoidStateType.Freefall then
+			local root = humanoid.RootPart
+			if root then
+				MovementEvidence.leftGround(evidence, root.Position.Y)
+			end
+		end
 		if new == Enum.HumanoidStateType.Jumping then
 			MovementEvidence.jumped(evidence, allowance())
 		elseif GROUNDED[new] then
@@ -57,7 +113,10 @@ function MovementEvidence.watch(humanoid: Humanoid, evidence: Evidence, allowanc
 end
 
 function MovementEvidence.line(id: number, evidence: Evidence): string
-	return `[Movement] stats {id} jumps={evidence.jumps} overAllowance={evidence.overAllowance} maxAirJumps={evidence.maxAirJumps}`
+	return `[Movement] stats {id} jumps={evidence.jumps} overAllowance={evidence.overAllowance} maxAirJumps={evidence.maxAirJumps} highFlights={evidence.highFlights} maxRise={string.format(
+		"%.1f",
+		evidence.maxRise
+	)}`
 end
 
 return table.freeze(MovementEvidence)

@@ -735,10 +735,14 @@ end
 -- Records every tracked combatant's root position at `now` (server time).
 function CombatService.sample(now: number?)
 	local t = now or workspace:GetServerTimeNow()
-	for _, combatant in combatants do
+	for id, combatant in combatants do
 		local root = rootOf(combatant.model)
 		if root then
 			PositionHistory.push(combatant.history, t, root.Position)
+			local state = states[id]
+			if state then
+				MovementEvidence.heightAt(state.movement, root.Position.Y) -- each flight's peak (#66, evidence)
+			end
 		end
 	end
 end
