@@ -23,6 +23,7 @@ local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local UiKit = require(script.Parent.Parent.ui.UiKit)
 local CardIcons = require(script.Parent.Parent.ui.CardIcons.CardIcons)
 local CardIconsModel = require(script.Parent.Parent.ui.CardIcons.CardIconsModel)
+local HudModel = require(script.Parent.Parent.ui.HudModel)
 local SpectateRules = require(script.Parent.SpectateRules)
 
 local Spectate = {}
@@ -312,58 +313,88 @@ local function build()
 	g.DisplayOrder = 11 -- over the HUD (10)
 	g.Enabled = false
 
-	-- Bottom centre, above the HUD's HP and ammo, between the thumbstick and the jump button.
-	bar = UiKit.panel("Bar", g)
+	-- Bottom centre, above the HUD's HP and ammo, between the thumbstick and the jump button. Comic sticker look,
+	-- like the round timer: a tilted white plate between two HUD-yellow arrows.
+	bar = Instance.new("Frame")
+	bar.Name = "Bar"
+	bar.BackgroundTransparency = 1
 	bar.AnchorPoint = Vector2.new(0.5, 1)
-	bar.Position = UDim2.new(0.5, 0, 1, -74) -- clears the HUD vitals (56 px tall, 8 px margin)
+	bar.Position = UDim2.new(0.5, 0, 1, -74) -- placed by fit() below, just above the HUD vitals
 	bar.Size = UDim2.fromScale(0.36, 0.1)
 	local size = Instance.new("UISizeConstraint")
-	size.MinSize = Vector2.new(220, UiStyle.MinTouch + 6)
+	size.MinSize = Vector2.new(280, UiStyle.MinTouch + 6) -- the plate keeps room for a name between the arrows
 	size.MaxSize = Vector2.new(380, 64)
 	size.Parent = bar
-	local padding = Instance.new("UIPadding")
-	padding.PaddingLeft = UDim.new(0, 6)
-	padding.PaddingRight = UDim.new(0, 6)
-	padding.Parent = bar
+	bar.Parent = g
 
 	table.clear(hints)
 	arrow("Previous", "<", 0, -1)
 	arrow("Next", ">", 1, 1)
 
-	-- Who you are watching, like any spectate bar: their avatar headshot, display name and @username.
+	local plate, holder = UiKit.sticker("Plate", bar, UiStyle.Colors.Text, UDim.new(0, 12))
+	holder.AnchorPoint = Vector2.new(0.5, 0.5)
+	holder.Position = UDim2.fromScale(0.52, 0.5)
+	holder.Size = UDim2.fromScale(0.6, 0.9)
+	holder.Rotation = -2
+	local tagFace, tag = UiKit.sticker("Tag", holder, UiStyle.World.BerryMilk, UDim.new(0, 6))
+	tag.AnchorPoint = Vector2.new(1, 0.5)
+	tag.Position = UDim2.new(1, -6, 0, -12) -- wholly above the plate, so it never covers the name
+	tag.Size = UDim2.fromOffset(104, 22)
+	tag.Rotation = -4
+	tag.ZIndex = 2
+	local tagText = UiKit.label("Spectating", tagFace, 15)
+	tagText.Size = UDim2.fromScale(1, 1)
+	tagText.Text = "SPECTATING"
+
+	-- Who you are watching, like any spectate bar: their avatar headshot bursting out of the plate's left edge,
+	-- display name and @username in ink.
 	headshot = Instance.new("ImageLabel")
 	headshot.Name = "Headshot"
-	headshot.BackgroundColor3 = UiStyle.Colors.Text
-	headshot.AnchorPoint = Vector2.new(0, 0.5)
-	headshot.Position = UDim2.fromScale(0.2, 0.5)
-	headshot.Size = UDim2.fromScale(1, 0.8)
+	headshot.BackgroundColor3 = UiStyle.World.SkyTable
+	headshot.AnchorPoint = Vector2.new(0.5, 0.5)
+	headshot.Position = UDim2.fromScale(0, 0.5)
+	headshot.Size = UDim2.fromScale(1.2, 1.2)
 	headshot.Active = false
+	headshot.ZIndex = 2
 	local square = Instance.new("UIAspectRatioConstraint")
 	square.Parent = headshot
 	local round = Instance.new("UICorner")
 	round.CornerRadius = UDim.new(1, 0)
 	round.Parent = headshot
-	headshot.Parent = bar
-	nameLabel = UiKit.label("Watching", bar, 28)
+	local ring = Instance.new("UIStroke")
+	ring.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	ring.Color = UiStyle.Colors.Ink
+	ring.Thickness = UiStyle.Outline.Ui
+	ring.Parent = headshot
+	headshot.Parent = holder
+	local function inked(label: TextLabel, color: Color3)
+		label.TextColor3 = color
+		local outline = label:FindFirstChildOfClass("UIStroke")
+		if outline then
+			outline.Enabled = false -- dark text on the white plate needs no outline
+		end
+	end
+	nameLabel = UiKit.label("Watching", plate, 28)
 	nameLabel.AnchorPoint = Vector2.new(0, 0)
-	nameLabel.Position = UDim2.fromScale(0.39, 0.08)
-	nameLabel.Size = UDim2.fromScale(0.41, 0.5)
+	nameLabel.Position = UDim2.fromScale(0.26, 0.1)
+	nameLabel.Size = UDim2.fromScale(0.7, 0.5)
 	nameLabel.TextXAlignment = Enum.TextXAlignment.Left
 	nameLabel.TextTruncate = Enum.TextTruncate.AtEnd
-	userLabel = UiKit.label("User", bar, 18)
+	inked(nameLabel, UiStyle.Colors.Ink)
+	userLabel = UiKit.label("User", plate, 18)
 	userLabel.AnchorPoint = Vector2.new(0, 1)
-	userLabel.Position = UDim2.fromScale(0.39, 0.94)
-	userLabel.Size = UDim2.fromScale(0.41, 0.36)
+	userLabel.Position = UDim2.fromScale(0.26, 0.92)
+	userLabel.Size = UDim2.fromScale(0.7, 0.34)
 	userLabel.TextXAlignment = Enum.TextXAlignment.Left
 	userLabel.TextTruncate = Enum.TextTruncate.AtEnd
-	userLabel.TextTransparency = 0.25
+	inked(userLabel, UiStyle.Colors.PanelLight)
 
-	-- Their cards, between the two key hints.
+	-- Their cards, above the plate and its tag.
 	cards = Instance.new("Frame")
 	cards.Name = "Cards"
 	cards.BackgroundTransparency = 1
 	cards.AnchorPoint = Vector2.new(0.5, 1)
-	cards.Position = UDim2.new(0.5, 0, 0, -6)
+	cards.Position = UDim2.new(0.5, 0, 0, -28) -- above the SPECTATING tag
 	cards.Size = UDim2.new(1, 0, 0, CardIconsModel.ICON.Y)
 	local list = Instance.new("UIListLayout")
 	list.FillDirection = Enum.FillDirection.Horizontal
@@ -374,7 +405,20 @@ local function build()
 	list.Parent = cards
 	cards.Parent = bar
 
+	local cardScale = Instance.new("UIScale")
+	cardScale.Parent = cards
+
+	-- Short phone screens (about 300 px tall) have no room to spare between the round timer and the HUD vitals,
+	-- which both shrink by HudModel.scale: sit just above the vitals and shrink the card row the same way.
+	local function fit()
+		local scale = HudModel.scale(g.AbsoluteSize)
+		local vitals = (HudModel.Sizes.Margin + HudModel.Sizes.Vitals.Y) * scale
+		bar.Position = UDim2.new(0.5, 0, 1, -math.ceil(vitals) - 6)
+		cardScale.Scale = scale
+	end
+	g:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit) -- dies with the gui
 	g.Parent = localPlayer:WaitForChild("PlayerGui")
+	fit()
 	gui = g
 end
 
