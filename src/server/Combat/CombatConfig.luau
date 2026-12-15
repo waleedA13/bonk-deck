@@ -24,12 +24,13 @@ return table.freeze({
 	MaxCoordinate = 10000,
 
 	-- Muzzle: the server fires every shot from its own muzzle, ChestHeight above the shooter's root on the server
-	-- plus MuzzleForward along the aim (pulled back if that would be inside a wall). ChestHeight is also about where
-	-- the first-person camera sits (the default camera follows a point about 1.5 studs above the root, #60), so
-	-- the shot leaves from the player's eye line. The client's claimed muzzle is only a sanity check: it must be
-	-- within MaxOriginOffset of where the server had the chest around the shot (an honest muzzle is MuzzleForward
-	-- out; the history window already covers movement). A chest inside a solid block (a character pushed into a
-	-- wall, which Automatic mode allows) drops the shot.
+	-- plus MuzzleForward along the aim (pulled back if that would be inside a wall). ChestHeight is also where the
+	-- first-person camera sits (#60): the default camera follows the root plus 1.5 studs for an R15 character with
+	-- automatic scaling (PlayerModule BaseCamera, R15_HEAD_OFFSET), so the shot leaves from the player's eye line.
+	-- The client's claimed muzzle is only a sanity check: it must be within MaxOriginOffset of where the server had
+	-- the chest around the shot (an honest muzzle is MuzzleForward out; the history window already covers
+	-- movement). A chest moved into geometry (a character pushed into a wall, which Automatic mode allows) drops
+	-- the shot.
 	ChestHeight = 1.5,
 	MuzzleForward = 2,
 	MaxOriginOffset = 4,

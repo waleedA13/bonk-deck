@@ -120,11 +120,12 @@ local function freshTime(): number
 	return clock
 end
 
--- Solid terrain (concrete) of `size` centred at BASE + offset, cleared after the test.
+-- Solid terrain (concrete) of `size` centred at BASE + offset, cleared after the test. Yields one frame.
 local function terrainBlock(offset: Vector3, size: Vector3)
 	local cframe = CFrame.new(BASE + offset)
 	workspace.Terrain:FillBlock(cframe, size, Enum.Material.Concrete)
 	table.insert(terrainBlocks, { cframe = cframe, size = size })
+	task.wait() -- casts only see new terrain from the next frame (the map's terrain is there from the start)
 end
 
 -- Moves a tracked rig (its root is anchored) and records the move in the server's history, as a frame would.
@@ -136,10 +137,13 @@ end
 
 afterEach(function()
 	DataRuntime.reset()
-	for _, block in terrainBlocks do
-		workspace.Terrain:FillBlock(block.cframe, block.size + Vector3.new(8, 8, 8), Enum.Material.Air)
+	if #terrainBlocks > 0 then
+		for _, block in terrainBlocks do
+			workspace.Terrain:FillBlock(block.cframe, block.size + Vector3.new(8, 8, 8), Enum.Material.Air)
+		end
+		table.clear(terrainBlocks)
+		task.wait() -- the next test's casts must see the terrain gone
 	end
-	table.clear(terrainBlocks)
 	for _, player in players do
 		CombatService.forget(player)
 	end

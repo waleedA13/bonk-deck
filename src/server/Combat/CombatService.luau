@@ -1,7 +1,7 @@
 --!strict
 -- Combat on the server (#4). A client sends Remotes.Fire ("I fired"); this service checks it in this order:
 -- request limit, payload shape and values, shooter alive (and not knocked out this life), shot id newer, live
--- shot cap, the client's muzzle near the server's buffered chest of the shooter, chest not inside a wall, the
+-- shot cap, the client's muzzle near the server's buffered chest of the shooter, chest not moved into geometry, the
 -- client's muzzle not through a wall, reload, fire rate. An accepted shot is fired from the SERVER's muzzle (its
 -- own chest of the shooter plus the aim, pulled back from a wall), broadcast (Remotes.ShotFired) and simulated
 -- here from its clamped fire time (ProjectileSim): walls by a sphere cast the projectile's size, players where the
@@ -59,6 +59,10 @@ type Combatant = {
 	-- Set by the hit that took the last HP (or the Humanoid dying), cleared only by a new character, so regen or
 	-- a heal before the respawn can't bring a knocked-out player back into the fight.
 	knockedOut: boolean,
+	-- The last chest position the server saw it reach without passing through geometry. A ray from here to the
+	-- chest meets the face of anything the character was moved into (any shape, terrain included) for as long as
+	-- it stays inside. Nil until the first sample, and after a server move (CombatService.teleported).
+	lastClear: Vector3?,
 	target: ProjectileSim.Target,
 	died: RBXScriptConnection?,
 }
@@ -96,11 +100,6 @@ worldParams.FilterType = Enum.RaycastFilterType.Exclude
 worldParams.RespectCanCollide = true -- decoration that players walk through doesn't stop a chicken either
 worldParams.IgnoreWater = true
 
-local overlapParams = OverlapParams.new()
-overlapParams.FilterType = Enum.RaycastFilterType.Exclude
-overlapParams.RespectCanCollide = true
-overlapParams.MaxParts = 8
-
 -- Characters are checked by the rewound hitbox maths, never by the world cast. Also rebuilds the target list.
 local function refreshCombatants()
 	local exclude: { Instance } = {}
@@ -110,37 +109,27 @@ local function refreshCombatants()
 		table.insert(targets, combatant.target)
 	end
 	worldParams.FilterDescendantsInstances = exclude
-	overlapParams.FilterDescendantsInstances = exclude
 end
 
 -- Casts the world (no characters) from `from` along `displacement`, as a sphere of `radius` (a ray when 0).
 -- Returns where the cast's centre is when it first touches something, or nil.
+-- A sphere cast skips any part the sphere already touches where it starts (a shooter pressed against a wall is
+-- closer to it than the projectile's radius), so a sphere cast also casts the ray down its middle and keeps the
+-- nearer hit: a ray that starts outside a wall always meets its face.
 local function castWorld(from: Vector3, displacement: Vector3, radius: number): Vector3?
 	local length = displacement.Magnitude
 	if length <= 0 then
 		return nil
 	end
-	if radius > 0 then
-		local result = workspace:Spherecast(from, radius, displacement, worldParams)
-		return if result then from + displacement * (result.Distance / length) else nil
+	local ray = workspace:Raycast(from, displacement, worldParams)
+	if radius <= 0 then
+		return if ray then ray.Position else nil
 	end
-	local result = workspace:Raycast(from, displacement, worldParams)
-	return if result then result.Position else nil
-end
-
--- True when `point` is inside a solid block part (a character pushed into a wall). Only Block parts are checked
--- exactly; the map's walls and cover are blocks, and a bounding box test on other shapes would be too loose.
-local function insideSolid(point: Vector3): boolean
-	for _, part in workspace:GetPartBoundsInRadius(point, 0.1, overlapParams) do
-		if part:IsA("Part") and part.Shape == Enum.PartType.Block then
-			local p = part.CFrame:PointToObjectSpace(point)
-			local half = part.Size / 2
-			if math.abs(p.X) < half.X and math.abs(p.Y) < half.Y and math.abs(p.Z) < half.Z then
-				return true
-			end
-		end
+	local sphere = workspace:Spherecast(from, radius, displacement, worldParams)
+	if sphere and (not ray or sphere.Distance < ray.Distance) then
+		return from + displacement * (sphere.Distance / length)
 	end
-	return false
+	return if ray then ray.Position else nil
 end
 
 -- The server's muzzle: MuzzleForward along the aim from the shooter's chest, pulled back to just short of a wall
@@ -272,7 +261,11 @@ function CombatService.request(player: Shooter, payload: unknown, now: number?):
 	if not ShotRules.originOk(distance) then
 		return reject("OriginFar")
 	end
-	if insideSolid(chest) or castWorld(chest, fire.origin - chest, 0) then
+	local lastClear = combatant.lastClear
+	if
+		(lastClear and (chest - lastClear).Magnitude > 0.01 and castWorld(lastClear, chest - lastClear, 0))
+		or castWorld(chest, fire.origin - chest, 0)
+	then
 		return reject("OriginBlocked")
 	end
 
@@ -333,6 +326,9 @@ local function applyHit(live: LiveShot, targetId: number, position: Vector3): bo
 	local humanoid = combatant and fighter(combatant)
 	if not combatant or not humanoid then
 		return false -- knocked out by an earlier shot this frame, or gone
+	end
+	if combatant.model:FindFirstChildOfClass("ForceField") then
+		return false -- spawn protection: the chicken stops on the bubble, nothing is taken and no hit is shown
 	end
 	local attackerState = states[shot.attacker]
 	local before = humanoid.Health
@@ -427,6 +423,14 @@ function CombatService.sample(now: number?)
 		local root = rootOf(combatant.model)
 		if root then
 			PositionHistory.push(combatant.history, t, root.Position)
+			local chest = root.Position + CHEST_OFFSET
+			local lastClear = combatant.lastClear
+			if
+				not lastClear
+				or (chest - lastClear).Magnitude > 0.01 and not castWorld(lastClear, chest - lastClear, 0)
+			then
+				combatant.lastClear = chest
+			end
 		end
 	end
 end
@@ -453,6 +457,7 @@ function CombatService.track(id: number, model: Model)
 		humanoid = model:FindFirstChildOfClass("Humanoid"),
 		history = history,
 		knockedOut = false,
+		lastClear = nil,
 		target = {
 			id = id,
 			positionAt = function(at: number): Vector3?
@@ -472,6 +477,15 @@ function CombatService.track(id: number, model: Model)
 	local state = states[id]
 	if state then
 		refillMagazines(state)
+	end
+end
+
+-- Call after the SERVER moves a combatant (a round start, a spawn pad, a knockback through a gap): the move may
+-- pass through walls, which would otherwise read as a character pushed into geometry and drop its shots.
+function CombatService.teleported(id: number)
+	local combatant = combatants[id]
+	if combatant then
+		combatant.lastClear = nil
 	end
 end
 
