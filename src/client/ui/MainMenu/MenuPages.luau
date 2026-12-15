@@ -596,8 +596,8 @@ function MenuPages.settings(
 				set = function(value: number)
 					-- The word says the state, the colour only backs it up.
 					switch.button.Text = if value == 1 then "ON" else "OFF"
-					switch.button.BackgroundColor3 = if value == 1 then Colors.Curse else Colors.Disabled
-					switch.button.TextColor3 = if value == 1 then Colors.Ink else Colors.Text
+					switch.button.BackgroundColor3 = if value == 1 then Colors.Action else UiStyle.World.CreamFloor
+					switch.button.TextColor3 = Colors.Ink
 				end,
 			}
 		end
@@ -607,20 +607,103 @@ end
 
 -- Store: the four shelves the cosmetic shop will open with. Nothing is for sale yet, so there are no prices
 -- and nothing here can be pressed.
-function MenuPages.store(parts: Parts, body: Frame, shelves: { MenuModel.Shelf })
-	local step = 1 / #shelves
+export type Store = {
+	buttons: { [string]: TextButton }, -- shelf buttons by shelf id
+	shelves: { [string]: Frame }, -- each shelf's row of item cards, one shown at a time
+	open: (id: string) -> (),
+	fit: (compact: boolean) -> (), -- shelves down the left on PC, across the top on a phone
+}
+
+local SHELF_GAP = 0.04 -- of the column's height, between shelf buttons
+local PHONE_SHELF = 60 -- design px, the phone's shelf row height
+
+-- Store (#52): shelf buttons down the left, the open shelf's item cards on the right. A showcase for launch
+-- week: every card is marked SOON and none can be pressed, so there are no prices and no buy buttons.
+function MenuPages.store(parts: Parts, body: Frame, shelves: { MenuModel.Shelf }): Store
+	local column = Instance.new("Frame")
+	column.Name = "Shelves"
+	column.BackgroundTransparency = 1
+	column.Active = false
+	column.Parent = body
+	local grid = Instance.new("UIGridLayout")
+	grid.SortOrder = Enum.SortOrder.LayoutOrder
+	grid.Parent = column
+	local rows: { Frame } = {}
+
+	local store: Store
+	store = {
+		buttons = {},
+		shelves = {},
+		open = function(id: string)
+			for shelfId, row in store.shelves do
+				row.Visible = shelfId == id
+				store.buttons[shelfId].BackgroundColor3 = if shelfId == id
+					then Colors.Action
+					else UiStyle.World.CreamFloor
+			end
+		end,
+		fit = function(compact: boolean)
+			-- PC: shelves down the left. Phone: one row of shelves across the top, so the cards below get the
+			-- full width; the row is a fixed 60 design px, which is 45 px on the smallest phone (a full tap).
+			local columns = if compact then #shelves else 1
+			local count = math.ceil(#shelves / columns)
+			local gap = if compact then 0.015 else SHELF_GAP
+			column.Size = if compact then UDim2.new(1, 0, 0, PHONE_SHELF) else UDim2.fromScale(0.36, 1)
+			grid.CellPadding = UDim2.fromScale(gap, gap)
+			grid.CellSize = UDim2.fromScale((1 - gap * (columns - 1)) / columns, (1 - gap * (count - 1)) / count)
+			for _, row in rows do
+				row.Position = if compact then UDim2.fromOffset(0, PHONE_SHELF + 16) else UDim2.fromScale(0.4, 0)
+				row.Size = if compact then UDim2.new(1, 0, 1, -(PHONE_SHELF + 16)) else UDim2.fromScale(0.56, 1)
+			end
+		end,
+	}
 	for i, shelf in shelves do
-		local holder = tile(parts, shelf.id, body, step * (i - 0.5), step * 0.88, (UiStyle.World :: any)[shelf.color])
-		local button = holder:FindFirstChild("Face") :: TextButton
-		button.Interactable = false
-		local art = window(parts, button)
-		local mark = UiKit.label("Mark", art, 80)
-		mark.Size = UDim2.fromScale(1, 1)
-		mark.TextColor3 = Colors.Ink
-		mark.Text = shelf.art
-		caption(button, shelf.name)
-		parts.soonTag(holder)
+		local slab = parts.slab(shelf.id, column, shelf.name, "Secondary", function()
+			store.open(shelf.id)
+		end)
+		slab.holder.AnchorPoint = Vector2.zero
+		slab.holder.LayoutOrder = i
+		local button = slab.button :: TextButton
+		-- Same as the home words: the icon takes the left fifth, the word the rest.
+		local padding = button:FindFirstChildOfClass("UIPadding")
+		if padding then
+			padding.PaddingLeft = UDim.new(0.2, 0)
+		end
+		local icon = MenuIcons.item(button, shelf.items[1].id)
+		icon.AnchorPoint = Vector2.new(0.5, 0.5)
+		icon.Position = UDim2.fromScale(-0.125, 0.5)
+		icon.Size = UDim2.fromScale(1.2, 1.2)
+		icon.ZIndex = 2
+		store.buttons[shelf.id] = button
+
+		local row = Instance.new("Frame")
+		row.Name = shelf.id
+		row.BackgroundTransparency = 1
+		row.Active = false
+		row.Parent = body
+		-- Cards are sized as if there were at least two, so a lone card is not a giant; the row stays centred.
+		local step = 1 / math.max(#shelf.items, 2)
+		local left = (1 - step * #shelf.items) / 2
+		local color = (UiStyle.World :: any)[shelf.color]
+		for j, item in shelf.items do
+			local holder = tile(parts, item.id, row, left + step * (j - 0.5), step * 0.9, color)
+			local face = holder:FindFirstChild("Face") :: TextButton
+			face.Interactable = false
+			local art = window(parts, face)
+			art.ClipsDescendants = true
+			local picture = MenuIcons.item(art, item.id)
+			picture.AnchorPoint = Vector2.new(0.5, 0.5)
+			picture.Position = UDim2.fromScale(0.5, 0.5)
+			picture.Size = UDim2.fromScale(0.95, 0.95)
+			caption(face, item.name)
+			parts.soonTag(holder)
+		end
+		store.shelves[shelf.id] = row
+		table.insert(rows, row)
 	end
+	store.fit(false)
+	store.open(shelves[1].id)
+	return store
 end
 
 return MenuPages

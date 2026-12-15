@@ -52,7 +52,6 @@ export type Menu = {
 	logo: Frame,
 	logoView: ViewportFrame,
 	clouds: { Frame },
-	highlight: Frame,
 	lit: ButtonName,
 	hint: Frame,
 	logoScale: UIScale,
@@ -84,6 +83,7 @@ export type Menu = {
 	skinStage: MenuPages.SkinStage,
 	skin: string,
 	settingRows: { [string]: MenuPages.SettingRow },
+	store: MenuPages.Store,
 	settings: { [string]: number },
 	tabs: Frame, -- the icon tabs across the top of every page but Home
 	tabFaces: { [string]: TextButton }, -- by the page each one opens
@@ -174,6 +174,8 @@ local TABS: { { icon: MenuIcons.Name, page: PageName } } = {
 }
 local TAB_GAP = 14
 
+local CREAM = UiStyle.World.CreamFloor -- every menu button's face; gold (Colors.Action) marks the chosen one
+
 local ICONS: { [string]: MenuIcons.Name } =
 	{ PLAY = "Play", CHARACTERS = "Characters", SETTINGS = "Settings", STORE = "Store", BACK = "Back" }
 
@@ -189,60 +191,53 @@ local function slab(
 ): Slab
 	local holder = empty(name, parent)
 	holder.AnchorPoint = Vector2.new(0.5, 0.5)
-	if not word then
-		local shadow = Instance.new("Frame")
-		shadow.Name = "Shadow"
-		shadow.BackgroundColor3 = Colors.Ink
-		shadow.Position = UDim2.fromOffset(5, 7)
-		shadow.Size = UDim2.fromScale(1, 1)
-		shadow.Active = false
-		corner(shadow, PIXEL_RADIUS)
-		shadow.Parent = holder
-	end
+	local shadow = Instance.new("Frame")
+	shadow.Name = "Shadow"
+	shadow.BackgroundColor3 = Colors.Ink
+	shadow.Position = UDim2.fromOffset(5, 7)
+	shadow.Size = UDim2.fromScale(1, 1)
+	shadow.Active = false
+	corner(shadow, PIXEL_RADIUS)
+	shadow.Parent = holder
 	local button: TextButton
 	button = UiKit.button("Button", holder, text, kind, function()
 		pressed(menu, button)
 		onPress()
 	end)
 	button.Size = UDim2.fromScale(1, 1)
-	-- The arcade look: every menu button is the same square gold block with a pixel font, a pale shine along
-	-- the top and the kit's darker lip along the bottom. PLAY leads by size alone.
-	button.BackgroundColor3 = Colors.Action
+	-- The arcade look: every menu button is the same square cream block with ink pixel words, a pale shine
+	-- along the top and the kit's darker lip along the bottom. Gold marks only what is chosen or open.
+	button.BackgroundColor3 = CREAM
 	button.TextColor3 = Colors.Ink
 	button.FontFace = PIXEL_FONT
 	local round = button:FindFirstChildOfClass("UICorner")
 	if round then
 		round.CornerRadius = PIXEL_RADIUS
 	end
+	local shine = Instance.new("Frame")
+	shine.Name = "Shine"
+	shine.BackgroundColor3 = UiStyle.World.RubberYellow
+	shine.BorderSizePixel = 0
+	shine.AnchorPoint = Vector2.new(0.5, 0)
+	shine.Position = UDim2.fromScale(0.5, 0)
+	shine.Size = UDim2.new(1, -14, 0, 5)
+	shine.Active = false
+	shine.Parent = button
 	if word then
-		-- A home screen word: no block, just outlined pixel text. The highlight pill slides behind the chosen one.
-		button.BackgroundTransparency = 1
-		button.AutoButtonColor = false
-		button.TextColor3 = Colors.Text
-		local outline = button:FindFirstChildOfClass("UIStroke")
-		if outline then
-			outline.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
-		end
-		local gradient = button:FindFirstChildOfClass("UIGradient")
-		if gradient then
-			gradient.Enabled = false
-		end
+		-- A home screen button: the chosen one (hovered or focused, PLAY at first) turns gold.
 		local function lit()
+			local old = menu.slabs[menu.lit]
+			if old and old.button ~= button then
+				old.button.BackgroundColor3 = CREAM
+			end
 			menu.lit = name :: ButtonName
-			MenuMotion.to(menu.highlight, "Hover", { Position = holder.Position, Size = holder.Size })
+			button.BackgroundColor3 = Colors.Action
 		end
 		button.MouseEnter:Connect(lit)
 		button.SelectionGained:Connect(lit)
-	else
-		local shine = Instance.new("Frame")
-		shine.Name = "Shine"
-		shine.BackgroundColor3 = UiStyle.World.RubberYellow
-		shine.BorderSizePixel = 0
-		shine.AnchorPoint = Vector2.new(0.5, 0)
-		shine.Position = UDim2.fromScale(0.5, 0)
-		shine.Size = UDim2.new(1, -14, 0, 5)
-		shine.Active = false
-		shine.Parent = button
+		if name == "Play" then
+			button.BackgroundColor3 = Colors.Action
+		end
 	end
 	local iconName = ICONS[text]
 	if iconName then
@@ -251,11 +246,9 @@ local function slab(
 		if padding then
 			padding.PaddingLeft = UDim.new(0.2, 0)
 		end
-		local shine = button:FindFirstChild("Shine") :: Frame?
-		if shine then -- still spans the whole block, not just the padded part
-			shine.Position = UDim2.fromScale(0.375, 0)
-			shine.Size = UDim2.new(1.25, -14, 0, 5)
-		end
+		-- The shine still spans the whole block, not just the padded part.
+		shine.Position = UDim2.fromScale(0.375, 0)
+		shine.Size = UDim2.new(1.25, -14, 0, 5)
 		local icon = MenuIcons.add(button, iconName)
 		icon.AnchorPoint = Vector2.new(0.5, 0.5)
 		icon.Position = UDim2.fromScale(-0.125, 0.5) -- the middle of that left fifth
@@ -402,15 +395,6 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 
 	local logo, logoView = MenuTitle.logo(home)
 	local logoScale = popScale(logo)
-	-- The cream pill that sits behind the chosen word and slides to whichever one is hovered or focused.
-	local highlight = Instance.new("Frame")
-	highlight.Name = "Highlight"
-	highlight.BackgroundColor3 = UiStyle.World.ButterWall
-	highlight.BackgroundTransparency = 0.45
-	highlight.AnchorPoint = Vector2.new(0.5, 0.5)
-	highlight.Active = false
-	corner(highlight, UDim.new(0.5, 0))
-	highlight.Parent = home
 	local hint = MenuTitle.hint(home)
 
 	-- The player badge, top-right: who you are and what you have. Headshot and name come from setPlayer.
@@ -514,7 +498,6 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 		logo = logo,
 		logoView = logoView,
 		clouds = clouds,
-		highlight = highlight,
 		lit = "Play",
 		hint = hint,
 		logoScale = logoScale,
@@ -546,6 +529,7 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 		skinStage = nil :: any, -- set below, once the pages are built
 		skin = "",
 		settingRows = {},
+		store = nil :: any, -- set below, once the pages are built
 		settings = SettingsModel.defaults(),
 		tabs = nil :: any, -- set below, once the pages are built
 		tabFaces = {},
@@ -641,7 +625,7 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 	for id, value in menu.settings do
 		MainMenu.setSetting(menu, id, value)
 	end
-	MenuPages.store(parts, sidePage("Store", "STORE"), MenuModel.SHELVES)
+	menu.store = MenuPages.store(parts, sidePage("Store", "STORE"), MenuModel.SHELVES)
 
 	-- The entry bar: one icon per page, built last so it draws over the pages. The page you are on is the gold,
 	-- bigger entry, so colour is not the only sign.
@@ -797,8 +781,6 @@ function MainMenu.applyScale(menu: Menu, safeArea: Vector2)
 		holder.Size = UDim2.fromOffset(rect.size.X, rect.size.Y)
 		holder.Position = UDim2.new(0.5, rect.position.X, 0, rect.position.Y + rect.size.Y / 2 + drop)
 	end
-	local lit = menu.slabs[menu.lit].holder
-	menu.highlight.Position, menu.highlight.Size = lit.Position, lit.Size
 	if compact == menu.compact then
 		return
 	end
@@ -856,6 +838,21 @@ function MainMenu.applyScale(menu: Menu, safeArea: Vector2)
 	skinsTitle.TextXAlignment = Enum.TextXAlignment.Left
 	skinsBody.Position = UDim2.fromScale(0.5, 0)
 	skinsBody.Size = UDim2.fromScale(1, 1)
+	menu.sideBacks.Store.holder.AnchorPoint = Vector2.new(0, 1) -- the PC corner, unless the phone moves it below
+	-- On a phone the Store's BACK moves top-left (as on Characters), with STORE beside it, and the body takes
+	-- the height down to the bottom, so its cards stay big enough to read.
+	if compact then
+		local storeBack = menu.sideBacks.Store.holder
+		storeBack.AnchorPoint = Vector2.zero
+		storeBack.Position = UDim2.fromOffset(layout.back.position.X, layout.back.position.Y)
+		local storeTitle = menu.pages.Store:FindFirstChild("Title") :: TextLabel
+		storeTitle.Position =
+			UDim2.fromOffset(layout.back.position.X + layout.back.size.X + 16, layout.title.position.Y)
+		local storeBody = menu.pages.Store:FindFirstChild("Body") :: Frame
+		local room = safeArea.Y / s - layout.bodyTop - 12
+		storeBody.Size = UDim2.fromOffset(layout.body.X, math.max(layout.body.Y, room))
+	end
+	menu.store.fit(compact)
 	MainMenu.layoutCards(menu)
 end
 

@@ -93,15 +93,17 @@ describe("MainMenu", function()
 		expect(menu.home.Visible).toBe(false)
 	end)
 
-	it("draws the home buttons as white words with the highlight pill behind PLAY", function()
+	it("draws the home buttons as cream blocks with ink words, the chosen one (PLAY at first) gold", function()
 		for _, name in { "Play", "Skins", "Settings", "Store" } do
 			local slab = menu.slabs[name]
-			expect(slab.button.BackgroundTransparency).toBe(1)
-			expect(slab.button.TextColor3).toBe(UiStyle.Colors.Text)
+			expect(slab.button.BackgroundTransparency).toBe(0)
+			expect(slab.button.TextColor3).toBe(UiStyle.Colors.Ink)
 			expect(slab.holder.Position.X.Scale).toBe(0.5)
+			expect(slab.button.BackgroundColor3).toEqual(
+				if name == "Play" then UiStyle.Colors.Action else UiStyle.World.CreamFloor
+			)
 		end
-		expect(menu.highlight.Position).toBe(menu.slabs.Play.holder.Position)
-		expect(menu.highlight.Size).toBe(menu.slabs.Play.holder.Size)
+		expect(menu.back.button.BackgroundColor3).toEqual(UiStyle.World.CreamFloor)
 	end)
 
 	it("shows a weapon behind the logo when given one, and the select hint only when asked", function()
@@ -180,6 +182,32 @@ describe("MainMenu", function()
 			MainMenu.showHome(menu)
 			expect(menu.pages[name].Visible).toBe(false)
 		end
+	end)
+
+	it("shows the Store as a showcase: one shelf at a time, every item marked SOON, nothing to buy", function()
+		local store = menu.store
+		local first = MenuModel.SHELVES[1]
+		for _, shelf in MenuModel.SHELVES do
+			expect(store.shelves[shelf.id].Visible).toBe(shelf.id == first.id)
+			for _, item in shelf.items do
+				local card = store.shelves[shelf.id]:FindFirstChild(item.id) :: Frame
+				expect(card:FindFirstChild("Soon")).never.toBeNil()
+				expect((card:FindFirstChild("Face") :: TextButton).Interactable).toBe(false)
+				expect((card:FindFirstChild("Name", true) :: TextLabel).Text).toBe(item.name)
+			end
+		end
+		store.open("Weapons")
+		expect(store.shelves.Weapons.Visible).toBe(true)
+		expect(store.shelves[first.id].Visible).toBe(false)
+		expect(store.buttons.Weapons.BackgroundColor3).toEqual(UiStyle.Colors.Action)
+		expect(store.buttons[first.id].BackgroundColor3).never.toEqual(UiStyle.Colors.Action)
+		for _, item in menu.pages.Store:GetDescendants() do
+			if item:IsA("TextLabel") or item:IsA("TextButton") then
+				expect(string.find(string.upper(item.Text), "ROBUX")).toBeNil()
+				expect(string.find(item.Text, "%d")).toBeNil() -- no prices
+			end
+		end
+		store.open(first.id)
 	end)
 
 	it("steps a slider, flips a switch and tells the controller the new value", function()

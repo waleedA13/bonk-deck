@@ -111,14 +111,55 @@ MenuModel.SKINS = {
 	{ id = "Forge", name = "FORGE", color = "SkyTable", enabled = true, portrait = false, blurb = "Runs hot. Always." },
 } :: { Skin }
 
-export type Shelf = { id: string, name: string, art: string, color: string }
+export type StoreItem = { id: string, name: string } -- `id` names its icon in MenuIcons' item sheet
+export type Shelf = { id: string, name: string, color: string, items: { StoreItem } }
 
--- What the cosmetic shop opens with (plan: week 2, fixed prices, no random items).
+-- What the cosmetic shop opens with (plan: week 2, fixed prices, no random items). Launch week shows it as a
+-- showcase: every item is marked SOON and there is nothing to buy, so no prices live here yet.
 MenuModel.SHELVES = {
-	{ id = "Skins", name = "CHARACTER SKINS", art = "S", color = "BerryMilk" },
-	{ id = "Weapons", name = "WEAPON SKINS", art = "W", color = "SkyTable" },
-	{ id = "Knockouts", name = "KNOCKOUT FX", art = "K", color = "RubberYellow" },
-	{ id = "CardBacks", name = "CARD BACKS", art = "C", color = "Steel" },
+	{
+		id = "Skins",
+		name = "CHARACTER SKINS",
+		color = "BerryMilk",
+		items = {
+			{ id = "skin_yapsalot_gold", name = "GOLDEN YAPSALOT" },
+			{ id = "skin_capy_pool", name = "POOL PARTY CAPY" },
+		},
+	},
+	{
+		id = "Weapons",
+		name = "WEAPON SKINS",
+		color = "SkyTable",
+		items = {
+			{ id = "weapon_golden_chicken", name = "GOLDEN CHICKEN" },
+			{ id = "weapon_neon_noodle", name = "NEON NOODLE" },
+		},
+	},
+	{
+		id = "Knockouts",
+		name = "KNOCKOUT FX",
+		color = "RubberYellow",
+		items = {
+			{ id = "ko_confetti", name = "CONFETTI POP" },
+			{ id = "ko_rubber_ducks", name = "DUCK PARADE" },
+			{ id = "ko_bruh_cloud", name = "GRUMPY CLOUD" },
+		},
+	},
+	{
+		id = "CardBacks",
+		name = "CARD BACKS",
+		color = "Steel",
+		items = {
+			{ id = "cardback_lunch_tray", name = "LUNCH TRAY" },
+			{ id = "cardback_pizza", name = "PIZZA PARTY" },
+		},
+	},
+	{
+		id = "PrivateServer",
+		name = "PRIVATE SERVER",
+		color = "SlateCheck",
+		items = { { id = "private_server", name = "PRIVATE SERVER" } },
+	},
 } :: { Shelf }
 
 -- The menu backdrop (#52): when this map folder is in the world, the camera stands at EYE, past the salad bar,

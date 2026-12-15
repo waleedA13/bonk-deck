@@ -8,6 +8,22 @@ local CELL, PAD, SIZE = 341, 2, 336 -- a 1024 sheet, three icons a side
 -- In sheet order, left to right, top to bottom.
 local ORDER = { "Play", "Characters", "Cards", "Store", "Settings", "Home", "Back", "Locked", "Picked" }
 
+-- The Store's item icons: a second sheet, four across and three down in 256 cells (1024 x 768).
+local ITEM_SHEET = "rbxassetid://137553696664570"
+local ITEM_CELL, ITEM_PAD, ITEM_SIZE = 256, 2, 252
+local ITEM_ORDER = {
+	"skin_yapsalot_gold",
+	"skin_capy_pool",
+	"weapon_golden_chicken",
+	"weapon_neon_noodle",
+	"ko_confetti",
+	"ko_rubber_ducks",
+	"ko_bruh_cloud",
+	"cardback_lunch_tray",
+	"cardback_pizza",
+	"private_server",
+}
+
 local MenuIcons = {}
 
 export type Name = "Play" | "Characters" | "Cards" | "Store" | "Settings" | "Home" | "Back" | "Locked" | "Picked"
@@ -25,6 +41,16 @@ function MenuIcons.add(parent: Instance, name: Name): ImageLabel
 	icon.SizeConstraint = Enum.SizeConstraint.RelativeYY
 	icon.Active = false
 	icon.Parent = parent
+	return icon
+end
+
+-- A Store item's square icon in `parent`, by its MenuModel.SHELVES id; the caller places and sizes it.
+function MenuIcons.item(parent: Instance, id: string): ImageLabel
+	local index = (assert(table.find(ITEM_ORDER, id), id) :: number) - 1
+	local icon = MenuIcons.add(parent, "Play")
+	icon.Image = ITEM_SHEET
+	icon.ImageRectOffset = Vector2.new(index % 4 * ITEM_CELL + ITEM_PAD, index // 4 * ITEM_CELL + ITEM_PAD)
+	icon.ImageRectSize = Vector2.new(ITEM_SIZE, ITEM_SIZE)
 	return icon
 end
 
