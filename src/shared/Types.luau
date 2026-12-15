@@ -131,8 +131,9 @@ export type PickCardPayload = {
 }
 
 -- CardPicked, server to clients: a player took a card (enemy cards are visible to everyone). The picker hears at
--- once, everyone else when the draft closes (nobody counter-picks inside the 12 s), and a joining player gets one
--- per card each player owns, so each client hears each pick once.
+-- once; at the draft's close, everyone who hasn't had it yet (nobody counter-picks inside the 12 s). A joining player
+-- gets one per card that is already public, never a pick still hidden in an open draft (that one comes at the
+-- close), so each client hears each pick once.
 export type CardPickedPayload = {
 	playerId: CombatantId,
 	cardId: CardId,

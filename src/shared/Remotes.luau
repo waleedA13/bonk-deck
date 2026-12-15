@@ -107,9 +107,9 @@ return table.freeze({
 	PickCard = remoteEvent("PickCard"),
 
 	-- Server to clients: (Types.CardPickedPayload). A player took a card, so clients can show it over them (enemy
-	-- cards are visible). The picker hears at once; everyone else when the draft closes, so nobody counter-picks
-	-- inside the 12 s; a joining player gets one per card each player owns. Each client hears each pick once.
-	-- Clients never fire it.
+	-- cards are visible). The picker hears at once; at the draft's close, everyone who hasn't had it yet, so nobody
+	-- counter-picks inside the 12 s. A joining player gets one per card that is already public, never a pick still
+	-- hidden in an open draft (that one comes at the close). Each client hears each pick once. Clients never fire it.
 	CardPicked = remoteEvent("CardPicked"),
 
 	-- Server to all clients: (Types.CurseStatePayload). The cursed Leader and their running curses, sent whole when
