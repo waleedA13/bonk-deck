@@ -35,6 +35,7 @@ local POOL = {
 	SLOW,
 	TRAIL,
 }
+local MID = { "A", "B", "C", "Peel" }
 local WEIGHTS = { Mid = 60, Based = 25, Goated = 11 } -- Goated has weight and no cards
 
 local function generate(fields: { [string]: any }, seed: number?): { string }
@@ -119,7 +120,7 @@ describe("Offers.generate", function()
 	it("never draws a card whose rarity has a zero or missing weight", function()
 		for seed = 1, 200 do
 			for _, id in generate({ weights = { Mid = 60, Based = 0 }, count = 4 }, seed) do
-				expect(table.find({ "A", "B", "C" }, id) ~= nil).toBe(true)
+				expect(table.find(MID, id) ~= nil).toBe(true)
 			end
 		end
 	end)
@@ -130,10 +131,10 @@ describe("Offers.generate", function()
 		for _ = 1, draws do
 			local params = { pool = POOL, owned = {}, count = 1, allowCurses = true, weights = WEIGHTS, maxCurses = 1 }
 			local id = Offers.generate(params, rng)[1]
-			mid += if table.find({ "A", "B", "C" }, id) then 1 else 0
+			mid += if table.find(MID, id) then 1 else 0
 		end
-		-- 3 Mid at 60 against 5 Based at 25: 180 / 305.
-		expect(math.abs(mid / draws - 180 / 305) < 0.02).toBe(true)
+		-- 4 Mid at 60 against 4 Based at 25: 240 / 340.
+		expect(math.abs(mid / draws - 240 / 340) < 0.02).toBe(true)
 	end)
 end)
 
