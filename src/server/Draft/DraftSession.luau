@@ -23,8 +23,14 @@ function DraftSession.new(endsAt: number): Session
 	return { endsAt = endsAt, open = true, seats = {} }
 end
 
-function DraftSession.deal(session: Session, id: number, offers: { string }, picks: number)
+-- Deals once per player per draft: a second deal for the same id changes nothing (its offers already went out, and
+-- picks already made stay counted) and returns false.
+function DraftSession.deal(session: Session, id: number, offers: { string }, picks: number): boolean
+	if session.seats[id] then
+		return false
+	end
 	session.seats[id] = { offers = table.freeze(table.clone(offers)), picks = picks, taken = {}, used = 0 }
+	return true
 end
 
 local function take(seat: Seat, slot: number)
@@ -38,7 +44,7 @@ function DraftSession.pick(session: Session?, id: number, cardId: string, now: n
 	if session == nil or seat == nil then
 		return false, "NoDraft"
 	end
-	if not session.open or now > session.endsAt then
+	if not session.open or not (now <= session.endsAt) then -- written so a NaN time fails closed
 		return false, "Closed"
 	end
 	-- Walk the player's own offers; never index a table with the client's string.
@@ -57,7 +63,8 @@ function DraftSession.pick(session: Session?, id: number, cardId: string, now: n
 end
 
 -- Fills the player's unused picks, even after close: unpicked Upgrades in offer order (offers are already in random
--- order), then unpicked Curses. Returns the card ids it picked.
+-- order), then unpicked Curses. A card whose `isCurse` throws is skipped, so one bad card can't stop the close.
+-- Returns the card ids it picked.
 function DraftSession.autoPick(session: Session, id: number, isCurse: (cardId: string) -> boolean): { string }
 	local seat = session.seats[id]
 	local picked: { string } = {}
@@ -66,9 +73,12 @@ function DraftSession.autoPick(session: Session, id: number, isCurse: (cardId: s
 	end
 	for _, curses in { false, true } do
 		for slot, cardId in seat.offers do
-			if seat.used < seat.picks and not seat.taken[slot] and isCurse(cardId) == curses then
-				take(seat, slot)
-				table.insert(picked, cardId)
+			if seat.used < seat.picks and not seat.taken[slot] then
+				local ok, curse = pcall(isCurse, cardId)
+				if ok and curse == curses then
+					take(seat, slot)
+					table.insert(picked, cardId)
+				end
 			end
 		end
 	end
@@ -90,21 +100,17 @@ function DraftSession.offersOf(session: Session, id: number): { string }?
 	return seat and seat.offers
 end
 
--- The card id from a PickCard payload, or nil unless it is exactly { cardId = <string of at most 64 characters> }.
--- Never throws: a client can send anything.
+-- The card id from a PickCard payload, or nil unless it is exactly { cardId = <valid UTF-8 string of at most 64
+-- bytes> } with no metatable. Never throws: a client can send anything. Reads raw (`next`), so no metamethod runs.
 function DraftSession.parsePick(payload: unknown): string?
-	if typeof(payload) ~= "table" then
+	if typeof(payload) ~= "table" or getmetatable(payload :: any) ~= nil then
 		return nil
 	end
-	local keys = 0
-	for key in payload :: any do
-		keys += 1
-		if keys > 1 or key ~= "cardId" then
-			return nil
-		end
+	local key, cardId = next(payload :: any)
+	if key ~= "cardId" or next(payload :: any, key) ~= nil then
+		return nil
 	end
-	local cardId = (payload :: any).cardId
-	if typeof(cardId) ~= "string" or #cardId > MAX_CARD_ID_LENGTH then
+	if typeof(cardId) ~= "string" or #cardId > MAX_CARD_ID_LENGTH or utf8.len(cardId) == nil then
 		return nil
 	end
 	return cardId
