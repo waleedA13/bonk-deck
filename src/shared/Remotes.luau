@@ -50,9 +50,14 @@ return table.freeze({
 
 	-- Client to server: (Types.FirePayload). "I fired": shot id, origin, direction, time. The server rate limits it,
 	-- checks every field is the right type and finite, then fire rate, ammo and the origin against its own
-	-- buffered position before it records the shot. Hits never come from this event alone. `shotId` and `firedAt`
-	-- are the client's own claims and untrusted (see Types.FirePayload).
+	-- buffered position before it records the shot. Hits never come from the client: the server simulates every
+	-- accepted shot itself (server/Combat). `shotId` and `firedAt` are the client's own claims and untrusted (see
+	-- Types.FirePayload).
 	Fire = remoteEvent("Fire"),
+
+	-- Server to all clients: (Types.ShotFiredPayload). The server accepted a shot, so every client can draw it
+	-- (the shooter's own client already drew it and skips its own). Clients never fire it.
+	ShotFired = remoteEvent("ShotFired"),
 
 	-- Server to all clients: (Types.HitLandedPayload). A shot the server accepted hit someone, so play the hit
 	-- feedback. Clients never fire it.
@@ -61,6 +66,20 @@ return table.freeze({
 	-- Server to all clients: (Types.KnockoutPayload). Someone is out of the round: victim, attacker (nil for the
 	-- storm or kill floor) and weaponId. Clients never fire it.
 	Knockout = remoteEvent("Knockout"),
+
+	-- Client to server: (Types.PickWeaponPayload). "I want this weapon" (#12). The server rate limits it, checks the
+	-- id is in the weapon config, then shows that weapon's own magazine (`Weapon`, `Ammo` attributes). A swap never
+	-- refills a magazine and holds the next shot for a moment.
+	PickWeapon = remoteEvent("PickWeapon"),
+
+	-- Client to server: (Types.DodgePayload). "I dodged" (#12). The server rate limits it, checks the payload and
+	-- that the player is alive, then spends a charge (`DodgeCharges`, `DodgeRechargeAt` attributes) and opens the
+	-- i-frame window. The client moves its own character; the server never trusts that for anything.
+	Dodge = remoteEvent("Dodge"),
+
+	-- Server to all clients: (Types.DodgedPayload). A dodge the server accepted, for the dodge animation (#18).
+	-- Clients never fire it.
+	Dodged = remoteEvent("Dodged"),
 
 	-- Rounds (#13) -----------------------------------------------------------------------------------------------
 
@@ -87,8 +106,14 @@ return table.freeze({
 	-- left. Not in the issue's list: added so the draft screen has an event to send (#2).
 	PickCard = remoteEvent("PickCard"),
 
-	-- Server to all clients: (Types.CardPickedPayload). A player took a card, so every client can show it over
-	-- them (enemy cards are visible). When it fires is #16's call: sending each pick during the draft would let
-	-- players counter-pick, so it may wait until the draft closes. Clients never fire it.
+	-- Server to clients: (Types.CardPickedPayload). A player took a card, so clients can show it over them (enemy
+	-- cards are visible). The picker hears at once; at the draft's close, everyone who hasn't had it yet, so nobody
+	-- counter-picks inside the 12 s. A joining player gets one per card that is already public, never a pick still
+	-- hidden in an open draft (that one comes at the close). Each client hears each pick once. Clients never fire it.
 	CardPicked = remoteEvent("CardPicked"),
+
+	-- Server to all clients: (Types.CurseStatePayload). The cursed Leader and their running curses, sent whole when
+	-- they change (round start, a Butter Fingers use spent, cleared) and to each joining player. Feel (#23) draws
+	-- Sauce Trail's trail and the slow-reload icon from it. No client names a target. Clients never fire it.
+	CurseState = remoteEvent("CurseState"),
 })
