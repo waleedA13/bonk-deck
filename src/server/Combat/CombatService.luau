@@ -25,7 +25,9 @@
 -- `DodgeRechargeAt` (server time, 0 when full) and `Shield`; `FireRate`, `ProjectileSpeed` and `ReloadTime` (the held
 -- weapon's, with cards) are for the client's pacing.
 -- For the draft (#16): `setBuild` takes a player's new cards at any time, and `onKnockout` tells listeners the victim
--- and attacker of each weapon knockout (kill counts for the last-place tie-break).
+-- and attacker of each weapon knockout (kill counts for the last-place tie-break). The Leader's curses (LeaderCurses)
+-- come in through WeaponStats.get; `request` spends a Butter Fingers use when a reload starts, and `refreshHeld`
+-- republishes a player's pacing after the curses change.
 -- First person (#60): nothing here depends on the camera. The muzzle height matches the first-person eye line
 -- (CombatConfig.ChestHeight).
 -- Spec: tests/integration/CombatService.spec.luau (rules: tests/unit/server/Combat/)
@@ -359,10 +361,13 @@ function CombatService.request(player: Shooter, payload: unknown, now: number?):
 	if not ShotRules.allowShot(state.gate, t, fireIntervalOf(stats)) then
 		return reject("TooFast")
 	end
+	-- Once per reload: a running reload returned "Reloading" above, so a reload end set after tryUse means this call
+	-- started it. Keep `wasReloading` if that early return ever moves, or every shot mid-reload would spend a use.
+	local wasReloading = mag.reloadEndsAt ~= nil
 	local used = Magazine.tryUse(mag, t, magSize, stats.ReloadTime)
-	-- A reload that starts here took the (cursed) ReloadTime read above, so it spends a Butter Fingers use now, once
-	-- per reload (HANDOFF §7). The client's pacing follows the uses left.
-	if mag.reloadEndsAt and LeaderCurses.spend(id, "ReloadTime", t) then
+	-- A reload that starts here took the (cursed) ReloadTime read above, so it spends a Butter Fingers use now
+	-- (HANDOFF §7). The client's pacing follows the uses left.
+	if not wasReloading and mag.reloadEndsAt and LeaderCurses.spend(id, "ReloadTime", t) then
 		publishHeld(state, t)
 	end
 	if not used then
