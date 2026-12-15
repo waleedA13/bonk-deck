@@ -1,0 +1,153 @@
+--!strict
+-- Camera turning on touch and gamepad (#18), right after Roblox's camera has moved each frame:
+--   the Sensitivity setting (the mouse gets it through MouseDeltaSensitivity instead)
+--   the scope's zoom ratio, so a gamepad turns as slowly as the mouse does while the Noodle Sniper is scoped
+--     and full speed again once the scope ends; the Scope sensitivity setting on top, for the mouse too
+--   auto-fire on touch (AutoFire setting): presses Combat.Fire, through its own Scriptable binding, while the
+--     crosshair is on a visible target.
+-- It works on the turn the camera already made (Roblox's camera reads its own CFrame each frame), so it needs no
+-- custom camera and never turns the mouse's view. Nothing here is sent to the server: the server still checks every
+-- shot, and a modified client gains nothing it couldn't do by moving its own camera.
+-- Targets: other players' living characters that aren't ragdolled.
+-- shortcut: bots (#22) are not targets until they have a character the client can find; add them then.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
+local CombatInput = require(script.Parent.Parent.Weapons.CombatInput)
+local SettingsController = require(script.Parent.Parent.ui.Settings.SettingsController)
+local AimRules = require(script.Parent.AimRules)
+local TouchControls = require(script.Parent.TouchControls)
+
+local CHEST_HEIGHT = 1 -- above the root part: the point auto-fire checks on a target
+local BODY_WIDTH = 2 -- studs, an R15 character across, for auto-fire
+local SCOPE_TOLERANCE = 0.5 -- degrees of field of view: scoped means at the weapon's scope zoom
+-- A mouse turned the camera last, even if PreferredInput still says Touch or Gamepad (a touch laptop, a pad
+-- plugged into a PC): no turn scaling and no auto-fire for it.
+local MOUSE_INPUTS = {
+	[Enum.UserInputType.MouseMovement] = true,
+	[Enum.UserInputType.MouseButton1] = true,
+	[Enum.UserInputType.MouseButton2] = true,
+	[Enum.UserInputType.MouseButton3] = true,
+	[Enum.UserInputType.MouseWheel] = true,
+}
+
+local AimController = {}
+
+local function targetsOf(me: Player): ({ Vector3 }, { Model })
+	local positions, models = {}, {}
+	for _, other in Players:GetPlayers() do
+		local character = other.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		if
+			other ~= me
+			and character
+			and root
+			and root:IsA("BasePart")
+			and humanoid
+			and humanoid.Health > 0
+			and character:GetAttribute("Ragdolled") ~= true
+		then
+			table.insert(positions, root.Position + Vector3.new(0, CHEST_HEIGHT, 0))
+			table.insert(models, character)
+		end
+	end
+	return positions, models
+end
+
+function AimController.start()
+	local player = Players.LocalPlayer
+	local fire = CombatInput.get().Fire
+	local autoFire = Instance.new("InputBinding")
+	autoFire.Name = "AutoFire"
+	autoFire.Type = Enum.InputBindingType.Scriptable
+	autoFire.Parent = fire
+	local sight = RaycastParams.new()
+	sight.FilterType = Enum.RaycastFilterType.Exclude
+	local lastLook: Vector3? = nil
+	local autoPressed = false
+
+	-- The action follows whichever binding changed last (checked in Studio): letting go here would also cut a
+	-- finger still holding FIRE, so a held finger keeps it pressed.
+	local function release()
+		if autoPressed then
+			autoPressed = false
+			if not TouchControls.fireHeld then
+				autoFire:Fire(false)
+			end
+		end
+	end
+
+	RunService:BindToRenderStep("BonkAim", Enum.RenderPriority.Camera.Value + 1, function()
+		local camera = workspace.CurrentCamera
+		local character = player.Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		if
+			not camera
+			or camera.CameraType ~= Enum.CameraType.Custom -- a scripted camera (the draft, a cutscene) is left alone
+			or not character
+			or not humanoid
+			or humanoid.Health <= 0
+			or SettingsController.isOpen()
+		then
+			lastLook = nil
+			release()
+			return
+		end
+		local device = if MOUSE_INPUTS[UserInputService:GetLastInputType()]
+			then Enum.PreferredInput.KeyboardAndMouse
+			else UserInputService.PreferredInput
+		local weaponId = player:GetAttribute("Weapon")
+		local stats = WeaponConfig.Weapons[if typeof(weaponId) == "string" then weaponId else ""]
+			or WeaponConfig.Weapons[WeaponConfig.DefaultWeaponId]
+		local scoped = stats.scopeFieldOfView ~= nil
+			and math.abs(camera.FieldOfView - stats.scopeFieldOfView) < SCOPE_TOLERANCE
+		-- How much slower to turn while zoomed in: the zoom ratio, times the Scope sensitivity setting.
+		local scopeRatio = if scoped
+			then camera.FieldOfView / SettingsController.get("FieldOfView") * SettingsController.get("ScopeSensitivity")
+			else 1
+		if scoped then
+			-- BlasterController set the zoom ratio and puts the normal value back when the scope ends.
+			UserInputService.MouseDeltaSensitivity = SettingsController.get("Sensitivity") * scopeRatio
+		end
+
+		local origin = camera.CFrame.Position
+		local look = camera.CFrame.LookVector
+		if lastLook and device ~= Enum.PreferredInput.KeyboardAndMouse then
+			local scale = AimRules.turnScale(device, SettingsController.get("Sensitivity"), scopeRatio)
+			look = AimRules.scaleTurn(lastLook, look, scale)
+			camera.CFrame = CFrame.lookAt(origin, origin + look)
+		end
+		lastLook = look
+
+		-- Auto-fire: only on touch with the setting on, so other devices never pay for the target search.
+		local auto = false
+		if device == Enum.PreferredInput.Touch and SettingsController.get("AutoFire") == 1 then
+			local positions, models = targetsOf(player)
+			local index, angle = AimRules.pickTarget(origin, look, positions, stats.maxRange)
+			if index then
+				sight.FilterDescendantsInstances = { character }
+				local hit = workspace:Raycast(origin, positions[index] - origin, sight)
+				local visible = not hit or hit.Instance:IsDescendantOf(models[index]) -- never through cover
+				auto = visible
+					and AimRules.shouldAutoFire(device, true, angle, (positions[index] - origin).Magnitude, BODY_WIDTH)
+			end
+		end
+		if auto then
+			autoPressed = true
+			if fire:GetState() ~= true then
+				-- Off, or a finger on FIRE just let go: press again. The binding may still be down, so lift it first.
+				autoFire:Fire(false)
+				autoFire:Fire(true)
+			end
+		else
+			release()
+		end
+	end)
+end
+
+return AimController
