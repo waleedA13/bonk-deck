@@ -50,7 +50,10 @@ type Participant = {
 
 export type Snapshot = {
 	phase: Types.RoundPhase,
-	round: number,
+	endsAt: number, -- server time this phase ends; 0 while the Intermission waits for players
+	round: number, -- rounds played so far in this match
+	-- In a Draft, the winner of the round that just ended; in MatchEnd, the match winner. nil: nobody won.
+	winner: number?,
 	wins: { [number]: number },
 	leader: number?,
 	knockoutOrder: { number }, -- this round's knockouts, first first
@@ -124,7 +127,9 @@ end
 function RoundService.snapshot(): Snapshot
 	return {
 		phase = phase,
+		endsAt = if phase == "Intermission" and waiting then 0 else phaseEndsAt,
 		round = match.round,
+		winner = if phase == "Draft" or phase == "MatchEnd" then lastWinner else nil,
 		wins = table.clone(match.wins),
 		leader = leader,
 		knockoutOrder = table.clone(knockoutOrder),
@@ -132,8 +137,9 @@ function RoundService.snapshot(): Snapshot
 	}
 end
 
--- `callback(phase, snapshot)` runs each time a phase starts (the draft, #16, on "Draft"). Returns a function that
--- stops it.
+-- `callback(phase, snapshot)` runs each time a phase starts (the draft, #16, on "Draft"), BEFORE anyone spawns
+-- for that phase: whatever a listener does before its first yield (applying the cards picked at the draft close)
+-- is in place when combat reads a new character's max health and shield. Returns a function that stops it.
 function RoundService.onPhase(callback: PhaseListener): () -> ()
 	table.insert(listeners, callback)
 	return function()
@@ -318,6 +324,9 @@ end
 
 local enter: (next: Types.RoundPhase, t: number) -> ()
 
+-- Spawns asked for while a phase starts; they run after the phase listeners (see onPhase).
+local pendingSpawns: { { p: Participant, at: CFrame } } = {}
+
 local function startRound(t: number)
 	if match.round == 0 then
 		matchId = HttpService:GenerateGUID(false)
@@ -340,7 +349,7 @@ local function startRound(t: number)
 		alive[id] = true
 		setInRound(id, true)
 		local at = if #pads > 0 then padCFrame(pads[(i - 1) % #pads + 1]) else anySpawn()
-		task.spawn(spawnAt, p, at)
+		table.insert(pendingSpawns, { p = p, at = at })
 	end
 end
 
@@ -382,7 +391,7 @@ enter = function(next: Types.RoundPhase, t: number)
 		waiting = count() < Config.Match.MinPlayers
 		for _, p in participants do
 			setInRound(p.id, false)
-			task.spawn(spawnAt, p, anySpawn()) -- everyone fresh for the new match
+			table.insert(pendingSpawns, { p = p, at = anySpawn() }) -- everyone fresh for the new match
 		end
 	elseif next == "Round" then
 		waiting = false
@@ -403,6 +412,11 @@ enter = function(next: Types.RoundPhase, t: number)
 		Remotes.StormUpdate:FireAllClients(stormPayload())
 	end
 	notify()
+	local spawns = table.clone(pendingSpawns)
+	table.clear(pendingSpawns)
+	for _, job in spawns do
+		task.spawn(spawnAt, job.p, job.at)
+	end
 end
 
 -- Storm damage and the shrinking circle, every Storm.TickSeconds of a round.
