@@ -1,7 +1,7 @@
 --!strict
 -- The curse handler (#5): what Curse cards do to the Leader. #16 keeps one list per Leader and calls Curse.apply when
 -- a curse lands. Combat reads a cursed stat with Curse.value (read-only, call it as often as you like) and calls
--- Curse.spend once per real use (each finished reload for ReloadTime). Clients draw Curse.marks.
+-- Curse.spend once per real use (each reload when it starts, for ReloadTime; HANDOFF §7). Clients draw Curse.marks.
 -- A curse runs for `seconds`, or for its `uses`, and never past `roundEndsAt` (one round at most).
 -- The same Curse card again refreshes its timer and uses; its strength stays one copy (person's decision).
 -- Different curses on one stat combine like the stat stack: (value + sum(add)) * product(mul).
@@ -67,7 +67,7 @@ function Curse.value(curses: { ActiveCurse }, stat: CardTypes.StatName, value: n
 	return ModifierStack.resolve(value, modifiers)
 end
 
--- One real use of `stat` happened (a finished reload): spends one use of each running `uses` curse on it.
+-- One real use of `stat` happened (a reload starting, HANDOFF §7): spends one use of each running `uses` curse on it.
 function Curse.spend(curses: { ActiveCurse }, stat: CardTypes.StatName, now: number)
 	for _, curse in curses do
 		local usesLeft = curse.usesLeft

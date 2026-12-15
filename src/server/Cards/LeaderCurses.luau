@@ -1,8 +1,9 @@
 --!strict
 -- The one curse list and its target (#16): the Leader at the start of a round, hit by every Curse picked in the
 -- draft before it. The draft calls `set` once per round start with `now` = the round's start, so a 10 s Sauce Trail
--- runs for the round's first 10 s, and `clear` when a draft opens or a match starts. No remote can name a target:
--- only the draft's close writes it, from the round loop's Leader.
+-- runs for the round's first 10 s, `clear` when a draft opens or a match starts, and `forget` when a player leaves
+-- or a bot takes their slot. No remote can name a target: only the draft's close writes it, from the round loop's
+-- Leader.
 -- Combat reads a cursed stat with `value` (read-only) and calls `spend` once per reload it starts. Clients get
 -- `state` through Remotes.CurseState (#23 draws it). A repeated Curse refreshes rather than stacks (Curse.apply).
 -- Spec: tests/unit/server/Cards/LeaderCurses.spec.luau
@@ -79,6 +80,14 @@ function LeaderCurses.clear()
 	target = nil
 	curses = {}
 	changed(previous)
+end
+
+-- Combatant `id` left the match or a bot took their slot (#22): if they are the target, their curses die with them
+-- (plan 4.8). Their wins left too, so nobody else inherits the curses.
+function LeaderCurses.forget(id: number)
+	if id == target then
+		LeaderCurses.clear()
+	end
 end
 
 -- What clients see: the target and its running curses, one entry per curse effect.
