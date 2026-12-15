@@ -837,7 +837,7 @@ function CombatService.sample(now: number?)
 		if root then
 			PositionHistory.push(combatant.history, t, root.Position)
 			local state = states[id]
-			if state then
+			if state and fighter(combatant) then -- a ragdoll's fling is no flight
 				MovementEvidence.heightAt(state.movement, root.Position.Y) -- each flight's peak (#66, evidence)
 			end
 		end
@@ -975,8 +975,9 @@ function CombatService.forget(player: Shooter)
 		logSummary(id, CombatStats.summary(state.stats))
 	end
 	BananaPeels.clearOwner(id)
-	if state and state.movement.jumps + state.movement.spins > 0 then
-		print(MovementEvidence.line(id, state.movement))
+	local movement = if state then state.movement else nil
+	if movement and (movement.jumps + movement.spins + movement.highFlights > 0 or movement.maxRise > 0) then
+		print(MovementEvidence.line(id, movement))
 	end
 	states[id] = nil
 	WeaponStats.forget(id)

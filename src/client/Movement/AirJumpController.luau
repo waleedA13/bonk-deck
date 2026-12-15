@@ -19,6 +19,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local AirJumpRules = require(ReplicatedStorage.Shared.Movement.AirJumpRules)
+local CappedJump = require(script.Parent.CappedJump)
 local SpinRules = require(ReplicatedStorage.Shared.Movement.SpinRules)
 local TouchControls = require(script.Parent.Parent.Input.TouchControls)
 local CombatInput = require(script.Parent.Parent.Weapons.CombatInput)
@@ -133,22 +134,16 @@ function AirJumpController.start()
 			airborne(humanoid),
 			spinning,
 			root.Position.Y,
-			humanoid.JumpHeight,
+			CappedJump.serverHeight(humanoid),
 			workspace.Gravity
 		)
 		if speed then
-			-- The Jumping state jumps by JumpHeight (it overrides a velocity set beforehand), so a capped jump lowers
-			-- JumpHeight on this client for the one simulation step that applies it, then puts the server's back
-			-- (unless the server changed it meanwhile). Keeping the real Jumping state keeps the jump animation and
-			-- the server's jump evidence. Checked in Studio: 3 and 6 stud targets rose 3.07 and 6.10.
-			local saved = humanoid.JumpHeight
-			local capped = speed * speed / (2 * workspace.Gravity)
-			humanoid.JumpHeight = capped
-			humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
-			RunService.PostSimulation:Once(function()
-				if humanoid.JumpHeight == capped then
-					humanoid.JumpHeight = saved
-				end
+			-- A capped jump lowers JumpHeight for one step (CappedJump). Checked in Studio: 3 and 6 stud targets
+			-- rose 3.07 and 6.10.
+			CappedJump.apply(humanoid, speed * speed / (2 * workspace.Gravity), function()
+				humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+			end, function(restore: () -> ())
+				RunService.PostSimulation:Once(restore)
 			end)
 		end
 	end
