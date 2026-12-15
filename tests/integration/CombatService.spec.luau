@@ -1437,6 +1437,19 @@ describe("CombatService: movement cards on the character (#66)", function()
 		expect(evidence.peakY).toBeCloseTo(BASE.Y + 30, 5)
 	end)
 
+	it("stops sampling a knocked-out body, so a flung ragdoll never counts as a flight's rise", function()
+		local t = freshTime()
+		local player, model = combatant("Ragdolled", Vector3.zero, t)
+		local evidence = CombatService.movementFor(player.UserId)
+		assert(evidence, "expected movement evidence")
+		evidence.airborne, evidence.takeoffY, evidence.peakY = true, BASE.Y, BASE.Y
+		moveTo(model, Vector3.new(0, 5, 0), t + 0.5)
+		humanoidOf(model).Health = 0
+		task.wait() -- Died may be deferred
+		moveTo(model, Vector3.new(0, 40, 0), t + 1)
+		expect(evidence.peakY).toBeCloseTo(BASE.Y + 5, 5)
+	end)
+
 	it("publishes Triple Jump's air jumps, capped at 2", function()
 		local t = freshTime()
 		local one = carded("One", Vector3.zero, t, { Cards.get("TripleJump") })
