@@ -161,7 +161,7 @@ local function prune(participants: { number })
 end
 
 -- A pick DraftSession accepted: store it and tell only the picker. Combat gets it at the close.
-local function record(id: number, cardId: string, auto: boolean, now: number)
+local function record(id: number, cardId: string, auto: boolean)
 	local seat = (session :: DraftSession.Session).seats[id]
 	local card = Cards.get(cardId) :: CardTypes.Card -- offers come from the catalog
 	local owned = cards[id] or {}
@@ -228,7 +228,7 @@ function DraftService.pick(id: number, cardId: string, now: number?): (boolean, 
 	local t = now or deps.clock()
 	local ok, reason = DraftSession.pick(session, id, cardId, t)
 	if ok then
-		record(id, cardId, false, t)
+		record(id, cardId, false)
 	end
 	return ok, reason :: Reject?
 end
@@ -282,7 +282,7 @@ function DraftService.close(
 	end
 	for id in s.seats do
 		for _, cardId in DraftSession.autoPick(s, id, isCurse) do
-			record(id, cardId, true, now)
+			record(id, cardId, true)
 		end
 	end
 	local changed: { [number]: boolean } = {}
