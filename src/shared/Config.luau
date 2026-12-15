@@ -26,6 +26,18 @@ local Config = table.freeze({
 		FirstKnockedOutOffers = 4, -- ...are offered this many cards instead of Offers
 		LastPlacePicks = 2, -- last place (fewest round wins) picks this many instead of Picks
 	}),
+
+	-- The two experiences (HANDOFF §2), by universe id (game.GameId).
+	Experiences = table.freeze({
+		TestUniverseId = 10786303950, -- BONK DECK Test
+		LiveUniverseId = 10786307630, -- BONK DECK Live
+	}),
+
+	-- First person only (#60, owner decision 2026-12-14). Turn this on only on your own branch to test in third
+	-- person: it works in Studio and BONK DECK Test, never in Live. Ship it false (CameraPolicy spec).
+	Camera = table.freeze({
+		ThirdPersonForTesting = false,
+	}),
 })
 
 return Config

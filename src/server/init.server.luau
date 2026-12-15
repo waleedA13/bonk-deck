@@ -10,3 +10,6 @@ print(`[Server] {Config.GameName} starting`)
 -- Creates ReplicatedStorage.Remotes now. Clients wait for it, so without this the client would hang until some
 -- server code first happened to require it.
 require(ReplicatedStorage.Shared.Remotes)
+
+-- First person only (#60): every player's camera, before anyone spawns.
+require(script.CameraLock).start()
