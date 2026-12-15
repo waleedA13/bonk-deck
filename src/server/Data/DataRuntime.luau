@@ -176,7 +176,7 @@ function DataRuntime.whenLoaded(player: Player, callback: (loaded: boolean) -> (
 	if current then
 		current.service:whenLoaded(player, callback)
 	else
-		callback(false)
+		task.spawn(callback, false)
 	end
 end
 

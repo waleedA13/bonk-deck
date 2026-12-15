@@ -104,6 +104,7 @@ export type DataService = typeof(setmetatable(
 		_profiles: { [Player]: Profile },
 		_loading: { [Player]: boolean },
 		_waiting: { [Player]: { (loaded: boolean) -> () } },
+		_removed: { [Player]: boolean }, -- weak keys: players whose playerRemoving ran
 		_paid: { [string]: boolean },
 		_paidOrder: { string },
 	},
@@ -116,6 +117,7 @@ function DataService.new(deps: Deps): DataService
 		_profiles = {},
 		_loading = {},
 		_waiting = {},
+		_removed = setmetatable({}, { __mode = "k" }) :: any,
 		_paid = {},
 		_paidOrder = {},
 	}, DataService)
@@ -218,6 +220,7 @@ end
 
 -- Players.PlayerRemoving: ends the session, which saves and releases the lock.
 function DataService.playerRemoving(self: DataService, player: Player)
+	self._removed[player] = true
 	local profile = self._profiles[player]
 	if profile then
 		self._profiles[player] = nil
@@ -239,7 +242,9 @@ function DataService.whenLoaded(self: DataService, player: Player, callback: (lo
 		task.spawn(callback, true)
 		return
 	end
-	if not self._deps.isInGame(player) then
+	-- A player who left, or whose playerRemoving already ran (another PlayerRemoving handler can call this while the
+	-- player is still parented to Players), never loads: answer now instead of holding the Player in a queue.
+	if self._removed[player] or not self._deps.isInGame(player) then
 		task.spawn(callback, false)
 		return
 	end
@@ -350,6 +355,15 @@ end
 function DataService.loadedCount(self: DataService): number
 	local n = 0
 	for _ in self._profiles do
+		n += 1
+	end
+	return n
+end
+
+-- How many players have callbacks waiting on a load, for specs to catch leaks.
+function DataService.waitingCount(self: DataService): number
+	local n = 0
+	for _ in self._waiting do
 		n += 1
 	end
 	return n
