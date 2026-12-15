@@ -7,7 +7,8 @@
 -- knob, or an ON/OFF switch whose live half is lit (green ON, red OFF). Pressable things have a darker lip.
 -- The match HUD's gear (SettingsController) and the main menu's Settings page (#52) both show this panel; the
 -- caller decides what a change does. Built at one design size and fitted to the screen with a UIScale.
--- Rows and slider hit areas are 46 px tall at full size (about 43 on a landscape phone, where it shrinks a little).
+-- Rows, tabs and the X are 50 px at full size, so they stay at least 44 px for thumbs on a landscape phone, where the
+-- window shrinks to about 0.9. A toggle row is one button from edge to edge.
 -- On gamepad the D-pad moves between rows, and left and right change the selected slider (hold to keep going).
 
 local GuiService = game:GetService("GuiService")
@@ -25,9 +26,9 @@ local STRIP = Color3.fromHex("#1E1E36") -- a row: a slot sunk into the window
 local WINDOW = ColorSequence.new(Color3.fromHex("#3A3A6A"), Color3.fromHex("#1C1C30")) -- lit from the top
 local ON = Color3.fromHex("#4CD964") -- the rainbow's green (UiStyle rarity), lit ON half
 local WIDTH = 520 -- design size; a UIScale fits it to the screen
-local TOP = 34 -- the tabs' lower half and a gap: the tag and tabs sit on the top edge
-local ROW = 46
-local GAP = 6
+local TOP = 36 -- the tabs' lower half and a gap: the tag and tabs sit on the top edge
+local ROW = 50
+local GAP = 4
 local BOTTOM = 14
 local SIDE = 14
 local KNOB = 28
@@ -122,6 +123,10 @@ local function slider(row: Frame, onMove: (number) -> (), onStep: (number) -> ()
 
 	local dragging = false -- one finger (or the mouse) moves a slider at a time
 	local presses = 0 -- the D-pad press a repeat belongs to; a newer press ends the older repeat
+	-- A finger down when the app goes to the background never ends: free the slider for the next touch.
+	UserInputService.WindowFocusReleased:Connect(function()
+		dragging = false
+	end)
 	local function moveTo(input: InputObject)
 		onMove((input.Position.X - bar.AbsolutePosition.X) / math.max(bar.AbsoluteSize.X, 1))
 	end
@@ -169,29 +174,31 @@ local function slider(row: Frame, onMove: (number) -> (), onStep: (number) -> ()
 end
 
 -- The ON/OFF switch: a dark pill holding both words, the live one on a lit, lipped half (green ON, red OFF).
--- The whole switch is one button. Returns it and the function that draws a value.
+-- The whole row is its button, so a thumb can't miss it. Returns it and the function that draws a value.
 local function switch(row: Frame, onPress: () -> ()): (TextButton, (boolean) -> ())
 	local button = Instance.new("TextButton")
 	button.Name = "Switch"
 	button.Text = ""
-	button.AutoButtonColor = false
-	button.BackgroundColor3 = Colors.PanelLight
-	button.AnchorPoint = Vector2.new(1, 0.5)
-	button.Position = UDim2.new(1, -10, 0.5, 0)
-	button.Size = UDim2.fromOffset(132, 38)
-	corner(button, UDim.new(0, 10))
-	outline(button, 3)
+	button.BackgroundTransparency = 1
+	button.Size = UDim2.fromScale(1, 1)
 	button.Activated:Connect(onPress)
 	button.Parent = row
+	local pill = box("Pill", button, Colors.PanelLight)
+	pill.Interactable = false
+	pill.AnchorPoint = Vector2.new(1, 0.5)
+	pill.Position = UDim2.new(1, -10, 0.5, 0)
+	pill.Size = UDim2.fromOffset(132, 38)
+	corner(pill, UDim.new(0, 10))
+	outline(pill, 3)
 
-	local live = box("Live", button, ON)
+	local live = box("Live", pill, ON)
 	live.Interactable = false
 	live.Size = UDim2.new(0.5, -3, 1, -6)
 	corner(live, UDim.new(0, 7))
 	lip(live)
 	local words: { TextLabel } = {}
 	for i, word in { "ON", "OFF" } do
-		local label = UiKit.label(word, button, 18)
+		local label = UiKit.label(word, pill, 18)
 		label.Text = word
 		label.ZIndex = 2
 		label.Position = UDim2.fromScale((i - 1) / 2, 0.12)
@@ -267,6 +274,7 @@ function SettingsPanel.new(parent: GuiObject, onChange: (string, number) -> (), 
 	close.AnchorPoint = Vector2.new(0.5, 0.5)
 	close.Position = UDim2.new(1, -8, 0, 8) -- over the corner
 	close.ZIndex = 3
+	close.Size = UDim2.fromOffset(ROW, ROW) -- 44 px or more after the phone fit
 
 	local values = SettingsModel.defaults()
 	local draw: { [string]: () -> () } = {}
@@ -297,7 +305,7 @@ function SettingsPanel.new(parent: GuiObject, onChange: (string, number) -> (), 
 		local height = TOP + rows * (ROW + GAP) - GAP + BOTTOM
 		holder.Size = UDim2.fromOffset(WIDTH, height)
 		local screen = parent.AbsoluteSize
-		-- Room for the tag and tabs above (23) and the shadow below (7), plus a little air; never below 0.4, so a
+		-- Room for the tag and tabs above (25) and the shadow below (7), plus a little air; never below 0.4, so a
 		-- zero-sized screen at Play start can't hide it.
 		fitScale.Scale = math.clamp(math.min((screen.X - 24) / WIDTH, (screen.Y - 38) / height), 0.4, 1)
 	end
@@ -318,7 +326,7 @@ function SettingsPanel.new(parent: GuiObject, onChange: (string, number) -> (), 
 		button.AutoButtonColor = false -- hover would dull the yellow; the face still sinks when pressed
 		button.AnchorPoint = Vector2.new(0, 0.5)
 		button.Position = UDim2.fromOffset(214 + (index - 1) * 122, 0) -- on the top edge, right of the tag
-		button.Size = UDim2.fromOffset(112, 44)
+		button.Size = UDim2.fromOffset(112, ROW)
 		button.ZIndex = 2
 		local textLimit = button:FindFirstChildOfClass("UITextSizeConstraint")
 		if textLimit then

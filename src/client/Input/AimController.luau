@@ -73,12 +73,12 @@ function AimController.start()
 
 	-- The action follows whichever binding changed last (checked in Studio): letting go here would also cut a
 	-- finger still holding FIRE, so a held finger keeps it pressed.
+	-- Stays pending until the finger lifts: the finger's own press may already be gone (settings closed while it
+	-- held), and then nothing else would ever let go.
 	local function release()
-		if autoPressed then
+		if autoPressed and not TouchControls.fireHeld then
 			autoPressed = false
-			if not TouchControls.fireHeld then
-				autoFire:Fire(false)
-			end
+			autoFire:Fire(false)
 		end
 	end
 

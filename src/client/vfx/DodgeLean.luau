@@ -51,12 +51,13 @@ local function rootJoint(character: Model): (AnimationConstraint | Motor6D)?
 	return if joint and (joint:IsA("AnimationConstraint") or joint:IsA("Motor6D")) then joint else nil
 end
 
-local playing: { [Model]: boolean } = {}
+-- The lean playing on each character; a dodge during it restarts it (two charges can come 0.3 s apart).
+local playing: { [Model]: { started: number, axis: Vector3 } } = {}
 
 local function lean(character: Model, direction: Vector3)
 	local root = character:FindFirstChild("HumanoidRootPart")
 	local joint = rootJoint(character)
-	if playing[character] or not root or not root:IsA("BasePart") or not joint then
+	if not root or not root:IsA("BasePart") or not joint then
 		return
 	end
 	local flat = root.CFrame:VectorToObjectSpace(direction)
@@ -65,14 +66,18 @@ local function lean(character: Model, direction: Vector3)
 	if axis.Magnitude < 1e-3 then
 		return
 	end
-	axis = axis.Unit
-	playing[character] = true
-	local started = os.clock()
+	local now = { started = os.clock(), axis = axis.Unit }
+	if playing[character] then
+		playing[character] = now
+		return
+	end
+	playing[character] = now
 	-- What we last wrote and what it was built on: if no animation rewrote the joint since, put the base back.
 	local base: CFrame?, written: CFrame? = nil, nil
 	local connection: RBXScriptConnection
 	connection = RunService.PreSimulation:Connect(function()
-		local t = os.clock() - started
+		local state = playing[character]
+		local t = os.clock() - state.started
 		if written and joint.Transform == written then
 			joint.Transform = base :: CFrame
 		end
@@ -83,7 +88,7 @@ local function lean(character: Model, direction: Vector3)
 		end
 		local degrees, lift = DodgeLean.pose(t)
 		base = joint.Transform
-		written = CFrame.new(0, lift, 0) * CFrame.fromAxisAngle(axis, math.rad(degrees)) * joint.Transform
+		written = CFrame.new(0, lift, 0) * CFrame.fromAxisAngle(state.axis, math.rad(degrees)) * joint.Transform
 		joint.Transform = written :: CFrame
 	end)
 end

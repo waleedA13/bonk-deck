@@ -8,6 +8,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
@@ -131,9 +132,11 @@ function TouchControls.start()
 	jump.Parent = touch
 	bindButton(jump, buttons.Jump :: GuiButton)
 	touch.Parent = player:WaitForChild("PlayerScripts")
-	jump.Pressed:Connect(function()
+	-- Roblox's ControlModule rewrites humanoid.Jump every frame at Input priority without seeing this button, so
+	-- set it right after, for as long as JUMP is held (holding repeats, like the default button).
+	RunService:BindToRenderStep("BonkTouchJump", Enum.RenderPriority.Input.Value + 1, function()
 		local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-		if humanoid then
+		if humanoid and jump:GetState() == true then
 			humanoid.Jump = true
 		end
 	end)
@@ -154,7 +157,8 @@ function TouchControls.start()
 	end)
 	UserInputService.TouchMoved:Connect(function(input: InputObject)
 		local camera = workspace.CurrentCamera
-		if input ~= held or not camera then
+		-- Only while combat runs on the normal camera (not with settings open, in the draft or a cutscene).
+		if input ~= held or not camera or camera.CameraType ~= Enum.CameraType.Custom or not combatContext.Enabled then
 			return
 		end
 		local d = input.Delta * DRAG_DEGREES_PER_PIXEL
