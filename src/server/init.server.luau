@@ -24,6 +24,8 @@ require(script.Combat.CombatService).start()
 -- The draft between rounds (#16): listens to the round loop, so it starts first and sees the first Intermission.
 -- It also loads the card catalog, so a broken card file fails at server start.
 require(script.Draft.DraftService).start()
+-- #22: bots fill empty slots and take over leavers; listens to the round loop, so it starts before it.
+require(script.Bots.BotService).start()
 
 -- Rounds and matches (#13): the phase loop, the storm, the kill floor, spawns and respawns, the Leader.
 require(script.Rounds.RoundService).start()
