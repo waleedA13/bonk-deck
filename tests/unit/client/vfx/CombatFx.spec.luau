@@ -77,6 +77,55 @@ describe("CombatFx event to effect", function()
 		expect(rig.part.CFrame.LookVector:Dot(Vector3.xAxis) > 0.99).toBe(true)
 	end)
 
+	it("moves your own first-person puff out of the camera to the gun side (#60: it whited out the screen)", function()
+		CombatFx.reset()
+		local camera = Vector3.new(0, 5, 0)
+		local forward = Vector3.new(0, 0, -1)
+		-- In first person the shot starts at the eye: the puff would sit 0.4 studs in front of the lens.
+		expect(CombatFx.playShot(shot(camera + forward * 0.4, forward), true, camera)).toBe(true)
+		local rig = CombatFx.lastRig("Muzzle") :: any
+		local offset = rig.part.Position - camera
+		expect(offset.Magnitude >= CombatFx.MIN_CAMERA_DISTANCE - 0.01).toBe(true)
+		expect(offset:Dot(forward) > 0).toBe(true) -- still in front
+		expect(offset.X > 0 and offset.Y < 0).toBe(true) -- low and to the right, where a held gun is, off the crosshair
+		expect(rig.part.CFrame.LookVector:Dot(forward) > 0.99).toBe(true) -- still along the shot
+	end)
+
+	it("leaves someone else's puff where their shot started, even right by your camera", function()
+		CombatFx.reset()
+		local camera = Vector3.new(0, 5, 0)
+		local origin = camera + Vector3.new(0, 0, -1)
+		expect(CombatFx.playShot(shot(origin, Vector3.new(0, 0, -1)), false, camera)).toBe(true)
+		local rig = CombatFx.lastRig("Muzzle") :: any
+		expect((rig.part.Position - origin).Magnitude < 0.01).toBe(true)
+	end)
+
+	it("leaves a puff that is already away from the camera where the shot started", function()
+		CombatFx.reset()
+		local origin = Vector3.new(0, 4, -20)
+		expect(CombatFx.playShot(shot(origin, Vector3.new(1, 0, 0)), true, Vector3.new(0, 5, 0))).toBe(true)
+		local rig = CombatFx.lastRig("Muzzle") :: any
+		expect((rig.part.Position - origin).Magnitude < 0.01).toBe(true)
+	end)
+
+	it("skips a hit burst that would play inside the camera (you were hit, first person)", function()
+		CombatFx.reset()
+		local camera = Vector3.new(0, 5, 0)
+		expect(CombatFx.playHit(hit(OTHER, ME, camera + Vector3.new(0, -1.5, 0)), ME, camera)).toBe(false)
+		expect(CombatFx.playHit(hit(ME, OTHER, camera + Vector3.new(0, 0, -6)), ME, camera)).toBe(true)
+	end)
+
+	it("still shows a hit you land up close, pushed out to the edge of the camera's space", function()
+		CombatFx.reset()
+		local camera = Vector3.new(0, 5, 0)
+		local position = camera + Vector3.new(0, 0, -2)
+		expect(CombatFx.playHit(hit(ME, OTHER, position), ME, camera)).toBe(true)
+		local rig = CombatFx.lastRig("Hit") :: any
+		local offset = rig.part.Position - camera
+		expect(math.abs(offset.Magnitude - CombatFx.MIN_CAMERA_DISTANCE) < 0.01).toBe(true)
+		expect(offset.Unit:Dot(Vector3.new(0, 0, -1)) > 0.99).toBe(true) -- same direction as the real hit
+	end)
+
 	it("ignores broken payloads without erroring", function()
 		expect(CombatFx.playHit({ attacker = 1 } :: any, ME, nil)).toBe(false)
 		expect(CombatFx.playShot({} :: any, true, nil)).toBe(false)
