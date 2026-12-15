@@ -16,9 +16,11 @@ function SpinRules.isSpinning(endsAt: unknown, now: number): boolean
 end
 
 -- True while the player's own turn scaling (AimController's Sensitivity on touch and gamepad) must leave the camera
--- alone: during the spin and a short tail, so the spin is exactly one full turn whatever the setting.
-function SpinRules.holdsAim(endsAt: unknown, now: number): boolean
-	return typeof(endsAt) == "number" and now < endsAt + SpinRules.AimTailSeconds
+-- alone: during the spin and a short tail, so the spin is exactly one full turn whatever the setting. Never with
+-- Reduced Motion on (`reducedMotion`): SpinController doesn't turn the view then, so the player's own turn keeps
+-- its Sensitivity and scope scaling.
+function SpinRules.holdsAim(endsAt: unknown, now: number, reducedMotion: boolean): boolean
+	return not reducedMotion and typeof(endsAt) == "number" and now < endsAt + SpinRules.AimTailSeconds
 end
 
 -- How far the view has turned (radians, 0 to one full circle) at `now` in a spin from `startedAt` to `endsAt`.

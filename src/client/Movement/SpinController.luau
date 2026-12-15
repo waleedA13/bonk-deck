@@ -6,8 +6,8 @@
 -- up, and in first person the Humanoid faces the camera (RotationType CameraRelative), so the character spins for
 -- everyone too (both checked in Studio). The server already set walk speed and jump height to 0 for the spin.
 -- AimController leaves the camera alone during the spin (SpinRules.holdsAim), so the Sensitivity setting never
--- scales it. With Reduced Motion on there is no view turn (the 0 walk speed still shows the slip), and a scripted
--- camera (the draft, a cutscene) is never turned.
+-- scales it. With Reduced Motion on there is no view turn (the 0 walk speed still shows the slip) and AimController
+-- keeps scaling the player's own turn, and a scripted camera (the draft, a cutscene) is never turned.
 -- Feel owns the rest (stars, a slip sound, a spin animation for others reading the same attribute).
 
 local GuiService = game:GetService("GuiService")
