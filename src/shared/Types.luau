@@ -92,11 +92,18 @@ export type DodgedPayload = {
 -- The round loop's phases (#13).
 export type RoundPhase = "Intermission" | "Round" | "Draft" | "MatchEnd"
 
--- RoundState, server to all clients: the phase changed. Clients count down to `endsAt` themselves.
+-- RoundState, server to all clients: the phase changed. Clients count down to `endsAt` themselves. Sent again to
+-- each player who joins (#13), so a late joiner gets the current phase.
+-- Order per match: Intermission (round 1) -> Round 1 -> Draft (round 1) -> Round 2 -> ... -> MatchEnd (the last
+-- round) -> Intermission (round 1) for the next match.
 export type RoundStatePayload = {
 	phase: RoundPhase,
-	round: number, -- 1 for the first round of the match
-	endsAt: number, -- workspace:GetServerTimeNow() when this phase ends
+	round: number, -- 1 for the first round of the match; a Draft carries the round that just ended
+	endsAt: number, -- workspace:GetServerTimeNow() when this phase ends; 0 while `waiting`
+	-- #13: true in an Intermission still waiting for Config.Match.MinPlayers (no countdown yet).
+	waiting: boolean?,
+	-- #13: in a Draft, the winner of the round that just ended; in MatchEnd, the match winner. nil: nobody won.
+	winner: CombatantId?,
 }
 
 -- StormUpdate, server to all clients: the storm's safe circle (the issue fixes these two fields). #7 draws the wall.
