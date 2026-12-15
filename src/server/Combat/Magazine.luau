@@ -12,6 +12,19 @@ function Magazine.new(magSize: number): Magazine
 	return { ammo = magSize, reloadEndsAt = nil }
 end
 
+-- A player's magazines, one per weapon id, so swapping weapons never refills one. Cleared on respawn.
+export type Store = { [string]: Magazine }
+
+-- The magazine for `weaponId` in `store`, a full new one the first time that weapon is used.
+function Magazine.pick(store: Store, weaponId: string, magSize: number): Magazine
+	local mag = store[weaponId]
+	if not mag then
+		mag = Magazine.new(magSize)
+		store[weaponId] = mag
+	end
+	return mag
+end
+
 -- Finishes a reload whose time is up.
 function Magazine.refresh(mag: Magazine, now: number, magSize: number)
 	local endsAt = mag.reloadEndsAt

@@ -5,6 +5,10 @@
 
 local FireGate = {}
 
+-- How long after its last shot the client waits before taking the server's ammo count as the truth: about a round
+-- trip, so a shot still on its way to the server isn't counted twice.
+FireGate.SyncQuietSeconds = 0.5
+
 export type Pace = { fireInterval: number, magSize: number, reloadSeconds: number }
 
 export type Gate = {
@@ -12,10 +16,11 @@ export type Gate = {
 	readyAt: number,
 	ammo: number?, -- nil: a full magazine
 	reloadEndsAt: number, -- 0: not reloading
+	lastShotAt: number,
 }
 
 function FireGate.new(): Gate
-	return { lastShotId = 0, readyAt = -math.huge, ammo = nil, reloadEndsAt = 0 }
+	return { lastShotId = 0, readyAt = -math.huge, ammo = nil, reloadEndsAt = 0, lastShotAt = -math.huge }
 end
 
 -- Rounds left at `now` (a finished reload counts as a full magazine).
@@ -39,6 +44,7 @@ function FireGate.take(gate: Gate, now: number, pace: Pace): number
 		gate.reloadEndsAt = now + pace.reloadSeconds
 	end
 	gate.readyAt = now + pace.fireInterval
+	gate.lastShotAt = now
 	gate.lastShotId += 1
 	return gate.lastShotId
 end
@@ -48,6 +54,23 @@ function FireGate.syncReload(gate: Gate, serverReloadEndsAt: number)
 	if serverReloadEndsAt > 0 then
 		gate.reloadEndsAt = serverReloadEndsAt
 		gate.ammo = 0
+	end
+end
+
+-- Re-syncs the predicted magazine from the server's `Ammo` and `ReloadEndsAt` attributes once no shot of ours can
+-- still be in flight, so shots the server dropped don't leave the client short (or stuck in a reload the server
+-- never started). A server reload is followed even once its end has passed: the refill attribute may not have
+-- arrived yet, and the local gate already counts a finished reload as a full magazine.
+function FireGate.syncAmmo(gate: Gate, serverAmmo: number, serverReloadEndsAt: number, now: number)
+	if now - gate.lastShotAt < FireGate.SyncQuietSeconds then
+		return
+	end
+	if serverReloadEndsAt > 0 then
+		gate.reloadEndsAt = serverReloadEndsAt
+		gate.ammo = 0
+	else
+		gate.reloadEndsAt = 0
+		gate.ammo = math.max(math.floor(serverAmmo), 0)
 	end
 end
 

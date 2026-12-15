@@ -38,8 +38,9 @@ export type Target = {
 	positionAt: (t: number) -> Vector3?,
 }
 
--- Casts against the world (no characters) from `from` along `displacement`; the hit position or nil.
-export type Raycast = (from: Vector3, displacement: Vector3) -> Vector3?
+-- Casts the world along one substep with the shot's radius (the projectile's own size, so it can't slip past a wall
+-- edge its body would touch). Returns where the projectile's centre is when it first touches a wall, or nil.
+export type Raycast = (from: Vector3, displacement: Vector3, radius: number) -> Vector3?
 
 export type Result = {
 	kind: "Target" | "Wall" | "Expired",
@@ -104,7 +105,7 @@ function ProjectileSim.step(shot: Shot, toTime: number, raycast: Raycast, target
 			local segment = pb - pa
 
 			local wallFraction: number? = nil
-			local wallHit = raycast(pa, segment)
+			local wallHit = raycast(pa, segment, shot.radius)
 			if wallHit and segment.Magnitude > 0 then
 				wallFraction = (wallHit - pa).Magnitude / segment.Magnitude
 			end

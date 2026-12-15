@@ -111,6 +111,13 @@ function ShotRules.rewindSeconds(ping: number): number
 	return math.min(cleanPing(ping) / 2 + CombatConfig.InterpDelaySeconds, CombatConfig.MaxRewindSeconds)
 end
 
+-- The target rewind for a shot fired at `startedAt` (the clamped fire time) and received at `receivedAt`, so the
+-- TOTAL look-back (the fire time backdate plus the target rewind) stays within MaxRewindSeconds.
+function ShotRules.targetRewind(ping: number, receivedAt: number, startedAt: number): number
+	local backdate = math.max(receivedAt - startedAt, 0)
+	return math.max(math.min(ShotRules.rewindSeconds(ping), CombatConfig.MaxRewindSeconds - backdate), 0)
+end
+
 -- The time the server simulates the shot from. The client's claim is kept only inside
 -- [receivedAt - window, receivedAt], where the window is half its round-trip ping plus a small slack, capped.
 function ShotRules.clampFiredAt(firedAt: number, receivedAt: number, ping: number): number

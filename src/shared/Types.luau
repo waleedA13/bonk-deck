@@ -24,7 +24,9 @@ export type FirePayload = {
 	-- The client's counter for its own shots (1, 2, 3...), echoed in ShotFired and HitLanded. Untrusted: it must
 	-- be a bounded integer that increases per player; repeats are dropped.
 	shotId: number,
-	origin: Vector3, -- the muzzle; must be within a few studs of where the server has the shooter
+	-- The client's muzzle. A sanity check only: it must be within a few studs of where the server has the shooter's
+	-- chest, and the server fires the shot from its own muzzle (ShotFired carries that one).
+	origin: Vector3,
 	direction: Vector3, -- unit vector
 	-- workspace:GetServerTimeNow() on the client when it fired. Untrusted: a client can backdate it to widen its
 	-- own rewind window, so the server clamps it to its receive time minus a small window sized from ping.
@@ -38,7 +40,7 @@ export type ShotFiredPayload = {
 	shotId: number,
 	attacker: CombatantId,
 	weaponId: WeaponId,
-	origin: Vector3,
+	origin: Vector3, -- the server's muzzle for this shot
 	direction: Vector3, -- unit vector
 	speed: number, -- studs per second, after card modifiers
 	startedAt: number, -- server time the shot left the muzzle (the clamped firedAt)

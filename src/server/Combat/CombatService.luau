@@ -1,13 +1,19 @@
 --!strict
 -- Combat on the server (#4). A client sends Remotes.Fire ("I fired"); this service checks it in this order:
--- request limit, payload shape and values, shooter alive, shot id newer, live shot cap, origin near the server's
--- buffered position of the shooter, muzzle not through a wall, reload, fire rate. An accepted shot is broadcast
--- (Remotes.ShotFired) and simulated here from its clamped fire time (ProjectileSim): walls by world cast, players
--- where the shooter saw them (position history, rewound by half its ping plus the interpolation delay, capped).
--- A hit takes health off the target and fires HitLanded (and Knockout at 0 HP). The client never claims a hit.
+-- request limit, payload shape and values, shooter alive (and not knocked out this life), shot id newer, live
+-- shot cap, the client's muzzle near the server's buffered chest of the shooter, chest not inside a wall, the
+-- client's muzzle not through a wall, reload, fire rate. An accepted shot is fired from the SERVER's muzzle (its
+-- own chest of the shooter plus the aim, pulled back from a wall), broadcast (Remotes.ShotFired) and simulated
+-- here from its clamped fire time (ProjectileSim): walls by a sphere cast the projectile's size, players where the
+-- shooter saw them (position history, rewound by half its ping plus the interpolation delay, with the fire time
+-- backdate and the rewind capped together). A hit takes health off the target and fires HitLanded (and Knockout
+-- once per life). The client never claims a hit.
 -- Ammo is published on the Player as attributes `Ammo`, `MagSize` and `ReloadEndsAt` (server time, 0 when not
--- reloading) for the HUD. Per-player stats (hit rate, snap speed, rejects) are logged when the player leaves;
--- they are evidence for a person to review, never an automatic punishment.
+-- reloading) for the HUD. Each weapon has its own magazine; a respawn refills them. Per-player stats (hit rate,
+-- snap speed, rejects, shot timing) are logged when the player leaves; they are evidence for a person to review,
+-- never an automatic punishment.
+-- First person (#60): nothing here depends on the camera. The muzzle height matches the first-person eye line
+-- (CombatConfig.ChestHeight).
 -- Spec: tests/integration/CombatService.spec.luau (rules: tests/unit/server/Combat/)
 
 local Players = game:GetService("Players")
@@ -23,6 +29,7 @@ local PositionHistory = require(script.Parent.PositionHistory)
 local ProjectileSim = require(script.Parent.ProjectileSim)
 local ShotRules = require(script.Parent.ShotRules)
 local WeaponStats = require(script.Parent.WeaponStats)
+local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 
 -- What the service reads from a Player. Real Players fit; specs pass stand-ins.
 export type Shooter = {
@@ -41,15 +48,23 @@ export type StepResult = {
 	knockout: boolean,
 }
 
-type Combatant = { model: Model, history: PositionHistory.Ring }
+type Combatant = {
+	model: Model,
+	humanoid: Humanoid?,
+	history: PositionHistory.Ring,
+	-- Set by the hit that took the last HP (or the Humanoid dying), cleared only by a new character, so regen or
+	-- a heal before the respawn can't bring a knocked-out player back into the fight.
+	knockedOut: boolean,
+	target: ProjectileSim.Target,
+	died: RBXScriptConnection?,
+}
 
 type PlayerState = {
 	player: Shooter,
 	limit: ShotRules.Limit,
 	gate: ShotRules.FireGate,
 	lastShotId: number,
-	magazine: Magazine.Magazine?,
-	magazineWeapon: string?,
+	magazines: Magazine.Store,
 	stats: CombatStats.Stats,
 	liveShots: number,
 }
@@ -57,6 +72,11 @@ type PlayerState = {
 type LiveShot = { shot: ProjectileSim.Shot, damage: number }
 
 local HISTORY_SIZE = math.ceil(CombatConfig.HistoryHz * CombatConfig.HistorySeconds) + 1
+local CHEST_OFFSET = Vector3.new(0, CombatConfig.ChestHeight, 0)
+-- The server's muzzle stops this far short of a wall it would touch, so the first sphere cast starts clear of it
+-- (a sphere cast misses parts its start already overlaps).
+local MUZZLE_WALL_GAP = 0.05
+local NO_RESULTS: { StepResult } = table.freeze({})
 
 local CombatService = {}
 
@@ -64,24 +84,70 @@ local CombatService = {}
 local combatants: { [number]: Combatant } = {}
 local states: { [number]: PlayerState } = {}
 local liveShots: { LiveShot } = {}
+-- Every combatant's hitbox lookup, rebuilt only when one is tracked or untracked (never per step).
+local targets: { ProjectileSim.Target } = {}
 
 local worldParams = RaycastParams.new()
 worldParams.FilterType = Enum.RaycastFilterType.Exclude
 worldParams.RespectCanCollide = true -- decoration that players walk through doesn't stop a chicken either
 worldParams.IgnoreWater = true
 
--- Characters are checked by the rewound hitbox maths, never by the world cast.
-local function refreshFilter()
+local overlapParams = OverlapParams.new()
+overlapParams.FilterType = Enum.RaycastFilterType.Exclude
+overlapParams.RespectCanCollide = true
+overlapParams.MaxParts = 8
+
+-- Characters are checked by the rewound hitbox maths, never by the world cast. Also rebuilds the target list.
+local function refreshCombatants()
 	local exclude: { Instance } = {}
+	table.clear(targets)
 	for _, combatant in combatants do
 		table.insert(exclude, combatant.model)
+		table.insert(targets, combatant.target)
 	end
 	worldParams.FilterDescendantsInstances = exclude
+	overlapParams.FilterDescendantsInstances = exclude
 end
 
-local function castWorld(from: Vector3, displacement: Vector3): Vector3?
+-- Casts the world (no characters) from `from` along `displacement`, as a sphere of `radius` (a ray when 0).
+-- Returns where the cast's centre is when it first touches something, or nil.
+local function castWorld(from: Vector3, displacement: Vector3, radius: number): Vector3?
+	local length = displacement.Magnitude
+	if length <= 0 then
+		return nil
+	end
+	if radius > 0 then
+		local result = workspace:Spherecast(from, radius, displacement, worldParams)
+		return if result then from + displacement * (result.Distance / length) else nil
+	end
 	local result = workspace:Raycast(from, displacement, worldParams)
 	return if result then result.Position else nil
+end
+
+-- True when `point` is inside a solid block part (a character pushed into a wall). Only Block parts are checked
+-- exactly; the map's walls and cover are blocks, and a bounding box test on other shapes would be too loose.
+local function insideSolid(point: Vector3): boolean
+	for _, part in workspace:GetPartBoundsInRadius(point, 0.1, overlapParams) do
+		if part:IsA("Part") and part.Shape == Enum.PartType.Block then
+			local p = part.CFrame:PointToObjectSpace(point)
+			local half = part.Size / 2
+			if math.abs(p.X) < half.X and math.abs(p.Y) < half.Y and math.abs(p.Z) < half.Z then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+-- The server's muzzle: MuzzleForward along the aim from the shooter's chest, pulled back to just short of a wall
+-- the projectile would touch on the way.
+local function muzzleFrom(chest: Vector3, direction: Vector3, radius: number): Vector3
+	local reach = direction * CombatConfig.MuzzleForward
+	local touch = castWorld(chest, reach, radius)
+	if not touch then
+		return chest + reach
+	end
+	return chest + direction * math.max((touch - chest).Magnitude - MUZZLE_WALL_GAP, 0)
 end
 
 local function rootOf(model: Model): BasePart?
@@ -89,8 +155,16 @@ local function rootOf(model: Model): BasePart?
 	return if root and root:IsA("BasePart") then root else nil
 end
 
-local function livingHumanoid(model: Model): Humanoid?
-	local humanoid = model:FindFirstChildOfClass("Humanoid")
+-- The combatant's Humanoid if it can still fight: alive, and not knocked out this life.
+local function fighter(combatant: Combatant): Humanoid?
+	if combatant.knockedOut then
+		return nil
+	end
+	local humanoid = combatant.humanoid
+	if not humanoid or humanoid.Parent ~= combatant.model then
+		humanoid = combatant.model:FindFirstChildOfClass("Humanoid")
+		combatant.humanoid = humanoid
+	end
 	return if humanoid and humanoid.Health > 0 then humanoid else nil
 end
 
@@ -107,8 +181,7 @@ local function stateOf(player: Shooter): PlayerState
 			limit = ShotRules.newLimit(),
 			gate = ShotRules.newFireGate(),
 			lastShotId = 0,
-			magazine = nil,
-			magazineWeapon = nil,
+			magazines = {},
 			stats = CombatStats.new(),
 			liveShots = 0,
 		}
@@ -117,26 +190,31 @@ local function stateOf(player: Shooter): PlayerState
 	return state
 end
 
-local function publishAmmo(state: PlayerState, magSize: number)
-	local mag = state.magazine
-	if not mag then
-		return
-	end
+-- Card stats can make these fractional (#12); a magazine holds whole rounds and a fire rate is never 0.
+local function magSizeOf(stats: WeaponConfig.Stats): number
+	return math.max(math.floor(stats.MagSize), 1)
+end
+
+local function fireIntervalOf(stats: WeaponConfig.Stats): number
+	return 1 / math.max(stats.FireRate, 1e-3)
+end
+
+local function publishAmmo(state: PlayerState, mag: Magazine.Magazine, magSize: number)
 	state.player:SetAttribute("Ammo", mag.ammo)
 	state.player:SetAttribute("MagSize", magSize)
 	state.player:SetAttribute("ReloadEndsAt", mag.reloadEndsAt or 0)
 end
 
--- The magazine for the weapon the player holds now (a new full one if the weapon changed).
-local function magazineFor(state: PlayerState, weaponId: string, magSize: number): Magazine.Magazine
-	local current = state.magazine
-	if current and state.magazineWeapon == weaponId then
-		return current
+-- A new character: every magazine is full again, and the HUD shows the held weapon's.
+local function refillMagazines(state: PlayerState)
+	table.clear(state.magazines)
+	local id = state.player.UserId
+	local weaponId = WeaponStats.equipped(id)
+	local stats = WeaponStats.get(id, weaponId)
+	if stats then
+		local magSize = magSizeOf(stats)
+		publishAmmo(state, Magazine.pick(state.magazines, weaponId, magSize), magSize)
 	end
-	local fresh = Magazine.new(magSize)
-	state.magazine = fresh
-	state.magazineWeapon = weaponId
-	return fresh
 end
 
 -- Handles one Fire request. Returns true when the shot was accepted, or false and the reason it was dropped.
@@ -160,7 +238,8 @@ function CombatService.request(player: Shooter, payload: unknown, now: number?):
 	local id = player.UserId
 	local character = player.Character
 	local root = character and rootOf(character)
-	if not character or not root or not livingHumanoid(character) then
+	local combatant = combatants[id]
+	if not character or not root or not combatant or combatant.model ~= character or not fighter(combatant) then
 		return reject("NotAlive")
 	end
 	if not ShotRules.checkShotId(state.lastShotId, fire.shotId) then
@@ -178,59 +257,64 @@ function CombatService.request(player: Shooter, payload: unknown, now: number?):
 	local ping = pingOf(player)
 	local startedAt = ShotRules.clampFiredAt(fire.firedAt, t, ping)
 
-	-- Origin: near where the server had the shooter between the (clamped) fire time and now.
-	local distance = (fire.origin - root.Position).Magnitude
-	local combatant = combatants[id]
-	if combatant then
-		distance = math.min(distance, PositionHistory.minDistance(combatant.history, fire.origin, startedAt, t))
-	end
+	-- The client's muzzle is a sanity check only: near where the server had the shooter's chest between the
+	-- (clamped) fire time and now, and not through a wall from the chest. The shot itself starts at the server's
+	-- own muzzle, so a muzzle claimed over cover or round a corner gains nothing.
+	local chest = root.Position + CHEST_OFFSET
+	local distance = math.min(
+		(fire.origin - chest).Magnitude,
+		PositionHistory.minDistance(combatant.history, fire.origin - CHEST_OFFSET, startedAt, t)
+	)
 	if not ShotRules.originOk(distance) then
 		return reject("OriginFar")
 	end
-	local chest = root.Position + Vector3.new(0, CombatConfig.ChestHeight, 0)
-	if castWorld(chest, fire.origin - chest) then
+	if insideSolid(chest) or castWorld(chest, fire.origin - chest, 0) then
 		return reject("OriginBlocked")
 	end
 
-	local mag = magazineFor(state, weaponId, stats.magSize)
-	Magazine.refresh(mag, t, stats.magSize)
+	local magSize = magSizeOf(stats)
+	local mag = Magazine.pick(state.magazines, weaponId, magSize)
+	Magazine.refresh(mag, t, magSize)
 	if mag.reloadEndsAt then
-		publishAmmo(state, stats.magSize)
+		publishAmmo(state, mag, magSize)
 		return reject("Reloading")
 	end
-	if not ShotRules.allowShot(state.gate, t, stats.fireInterval) then
+	if not ShotRules.allowShot(state.gate, t, fireIntervalOf(stats)) then
 		return reject("TooFast")
 	end
-	if not Magazine.tryUse(mag, t, stats.magSize, stats.reloadSeconds) then
-		publishAmmo(state, stats.magSize)
+	if not Magazine.tryUse(mag, t, magSize, stats.ReloadTime) then
+		publishAmmo(state, mag, magSize)
 		return reject("Reloading")
 	end
-	publishAmmo(state, stats.magSize)
+	publishAmmo(state, mag, magSize)
 
+	local muzzle = muzzleFrom(chest, fire.direction, stats.projectileRadius)
+	local rewind = ShotRules.targetRewind(ping, t, startedAt)
 	local shot = ProjectileSim.newShot({
 		shotId = fire.shotId,
 		attacker = id,
 		weaponId = weaponId,
-		origin = fire.origin,
+		origin = muzzle,
 		direction = fire.direction,
-		speed = stats.projectileSpeed,
+		speed = stats.ProjectileSpeed,
 		gravity = stats.projectileGravity,
 		radius = stats.projectileRadius,
 		maxRange = stats.maxRange,
 		startedAt = startedAt,
-		rewind = ShotRules.rewindSeconds(ping),
+		rewind = rewind,
 	})
-	table.insert(liveShots, { shot = shot, damage = stats.damage })
+	table.insert(liveShots, { shot = shot, damage = stats.Damage })
 	state.liveShots += 1
 	CombatStats.recordShot(state.stats, fire.direction, startedAt)
+	CombatStats.recordTiming(state.stats, t - fire.firedAt - ping / 2, startedAt > fire.firedAt, rewind)
 
 	local broadcast: Types.ShotFiredPayload = {
 		shotId = fire.shotId,
 		attacker = id,
 		weaponId = weaponId,
-		origin = fire.origin,
+		origin = muzzle,
 		direction = fire.direction,
-		speed = stats.projectileSpeed,
+		speed = stats.ProjectileSpeed,
 		startedAt = startedAt,
 	}
 	Remotes.ShotFired:FireAllClients(broadcast)
@@ -241,8 +325,8 @@ end
 local function applyHit(live: LiveShot, targetId: number, position: Vector3): boolean
 	local shot = live.shot
 	local combatant = combatants[targetId]
-	local humanoid = combatant and livingHumanoid(combatant.model)
-	if not humanoid then
+	local humanoid = combatant and fighter(combatant)
+	if not combatant or not humanoid then
 		return false -- knocked out by an earlier shot this frame, or gone
 	end
 	local attackerState = states[shot.attacker]
@@ -261,6 +345,7 @@ local function applyHit(live: LiveShot, targetId: number, position: Vector3): bo
 	Remotes.HitLanded:FireAllClients(hit)
 
 	if humanoid.Health <= 0 then
+		combatant.knockedOut = true
 		local knockout: Types.KnockoutPayload =
 			{ victim = targetId, attacker = shot.attacker, weaponId = shot.weaponId }
 		Remotes.Knockout:FireAllClients(knockout)
@@ -272,37 +357,32 @@ end
 -- Finishes reloads whose time is up and tells their HUDs.
 local function finishReloads(t: number)
 	for _, state in states do
-		local mag = state.magazine
-		local weaponId = state.magazineWeapon
-		if mag and weaponId and mag.reloadEndsAt and t >= mag.reloadEndsAt then
-			local stats = WeaponStats.get(state.player.UserId, weaponId)
-			if stats then
-				Magazine.refresh(mag, t, stats.magSize)
-				publishAmmo(state, stats.magSize)
+		local id = state.player.UserId
+		local held = WeaponStats.equipped(id)
+		for weaponId, mag in state.magazines do
+			local endsAt = mag.reloadEndsAt
+			if endsAt and t >= endsAt then
+				local stats = WeaponStats.get(id, weaponId)
+				if stats then
+					local magSize = magSizeOf(stats)
+					Magazine.refresh(mag, t, magSize)
+					if weaponId == held then
+						publishAmmo(state, mag, magSize)
+					end
+				end
 			end
 		end
 	end
 end
 
--- Advances every live shot to `now` and applies what they hit. Returns what finished this step.
+-- Advances every live shot to `now` and applies what they hit. Returns what finished this step (a shared empty
+-- table when nothing did, so a quiet step allocates nothing).
 function CombatService.step(now: number?): { StepResult }
 	local t = now or workspace:GetServerTimeNow()
+	debug.profilebegin("Combat.step")
 	finishReloads(t)
 
-	local targets: { ProjectileSim.Target } = {}
-	for id, combatant in combatants do
-		if livingHumanoid(combatant.model) then
-			local history = combatant.history
-			table.insert(targets, {
-				id = id,
-				positionAt = function(at: number): Vector3?
-					return PositionHistory.at(history, at)
-				end,
-			})
-		end
-	end
-
-	local finished: { StepResult } = {}
+	local finished = NO_RESULTS
 	for i = #liveShots, 1, -1 do
 		local live = liveShots[i]
 		local result = ProjectileSim.step(live.shot, t, castWorld, targets)
@@ -316,6 +396,9 @@ function CombatService.step(now: number?): { StepResult }
 			if result.kind == "Target" and result.targetId then
 				knockout = applyHit(live, result.targetId, result.position)
 			end
+			if finished == NO_RESULTS then
+				finished = {}
+			end
 			table.insert(finished, {
 				kind = result.kind,
 				shotId = live.shot.shotId,
@@ -326,6 +409,7 @@ function CombatService.step(now: number?): { StepResult }
 			})
 		end
 	end
+	debug.profileend()
 	return finished
 end
 
@@ -340,16 +424,54 @@ function CombatService.sample(now: number?)
 	end
 end
 
--- Starts keeping a position history for a combatant's character, so it can be hit and can shoot.
+local function dropCombatant(id: number)
+	local old = combatants[id]
+	if old then
+		local died = old.died
+		if died then
+			died:Disconnect()
+		end
+		combatants[id] = nil
+	end
+end
+
+-- Starts keeping a position history for a combatant's character, so it can be hit and can shoot. A new character
+-- (a respawn) starts a new life and refills the player's magazines.
 function CombatService.track(id: number, model: Model)
-	combatants[id] = { model = model, history = PositionHistory.new(HISTORY_SIZE) }
-	refreshFilter()
+	dropCombatant(id)
+	local history = PositionHistory.new(HISTORY_SIZE)
+	local combatant: Combatant
+	combatant = {
+		model = model,
+		humanoid = model:FindFirstChildOfClass("Humanoid"),
+		history = history,
+		knockedOut = false,
+		target = {
+			id = id,
+			positionAt = function(at: number): Vector3?
+				return if fighter(combatant) then PositionHistory.at(history, at) else nil
+			end,
+		},
+		died = nil,
+	}
+	local humanoid = combatant.humanoid
+	if humanoid then
+		combatant.died = humanoid.Died:Connect(function()
+			combatant.knockedOut = true
+		end)
+	end
+	combatants[id] = combatant
+	refreshCombatants()
+	local state = states[id]
+	if state then
+		refillMagazines(state)
+	end
 end
 
 function CombatService.untrack(id: number)
 	if combatants[id] then
-		combatants[id] = nil
-		refreshFilter()
+		dropCombatant(id)
+		refreshCombatants()
 	end
 end
 
@@ -372,14 +494,19 @@ local function logSummary(id: number, summary: CombatStats.Summary)
 	table.sort(rejects)
 	print(
 		string.format(
-			"[Combat] stats %d shots=%d hits=%d hitRate=%.2f maxSnap=%.0f deg/s meanSnap=%.0f deg/s rejects={%s}",
+			"[Combat] stats %d shots=%d hits=%d hitRate=%.2f maxSnap=%.0f deg/s meanSnap=%.0f deg/s rejects={%s} "
+				.. "late(mean=%.3f p95=%.3f s clamped=%d) meanRewind=%.3f s",
 			id,
 			summary.shots,
 			summary.hits,
 			summary.hitRate,
 			summary.maxSnapDegPerSecond,
 			summary.meanSnapDegPerSecond,
-			table.concat(rejects, ",")
+			table.concat(rejects, ","),
+			summary.timing.meanLateSeconds,
+			summary.timing.p95LateSeconds,
+			summary.timing.clamped,
+			summary.timing.meanRewindSeconds
 		)
 	)
 end
@@ -418,6 +545,9 @@ end
 
 function CombatService.start()
 	Remotes.Fire.OnServerEvent:Connect(function(player: Player, payload: unknown)
+		if player.Parent == nil then
+			return -- arrived after the player left (forget already ran); keep no state for them
+		end
 		CombatService.request(player :: any, payload)
 	end)
 	Players.PlayerAdded:Connect(watchCharacters)
@@ -429,11 +559,11 @@ function CombatService.start()
 	end)
 
 	local sampleEvery = 1 / CombatConfig.HistoryHz
-	local sinceSample = math.huge
+	local sinceSample = sampleEvery -- the first frame samples
 	RunService.Heartbeat:Connect(function(dt: number)
-		sinceSample += dt
-		if sinceSample >= sampleEvery then
-			sinceSample = 0
+		local due
+		due, sinceSample = PositionHistory.sampleDue(sinceSample, dt, sampleEvery)
+		if due then
 			CombatService.sample()
 		end
 		CombatService.step()

@@ -1,6 +1,11 @@
 --!strict
 -- Chicken Blaster input and placeholder shots on the client (#4). Input and projectile visuals only: feel owns the
--- look, sound, HUD and touch layout.
+-- look, sound, HUD and touch layout. Calls into feel's modules (#7), all public functions they expose:
+--   HudController.setAmmo(current, max) whenever the predicted magazine changes
+--   FxController.shotFired(payload)     next to Remotes.Fire:FireServer, for the local muzzle puff
+-- First person (#60): the shot starts 2 studs in front of the camera's height and goes where the crosshair (the
+-- screen centre) points, so nothing here assumes a third-person camera. Studio's third-person test mode still
+-- aims at the mouse.
 -- Input uses the Input Action System (an InputContext "Combat" under the Player with a Bool InputAction "Fire":
 -- left mouse and the gamepad right trigger). The touch fire button (#18) adds an InputBinding with its UIButton
 -- to `Combat.Fire`; nothing else needs to change.
@@ -15,10 +20,14 @@ local UserInputService = game:GetService("UserInputService")
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
+local HudController = require(script.Parent.Parent.ui.HudController)
+local FxController = require(script.Parent.Parent.vfx.FxController)
 local FireGate = require(script.Parent.FireGate)
 local ShotVisuals = require(script.Parent.ShotVisuals)
 
-local CHEST_HEIGHT = 1.5 -- above the root part, matches the server's muzzle wall check
+-- The same muzzle the server builds (CombatConfig.ChestHeight and MuzzleForward): the server fires from its own,
+-- so these only have to be close for the local shot to line up with the real one.
+local CHEST_HEIGHT = 1.5 -- above the root part; about the first-person camera's height
 local MUZZLE_FORWARD = 2 -- studs in front of the chest the shot starts
 local AIM_DISTANCE = 1000
 
@@ -34,15 +43,16 @@ local function isAlive(character: Model): boolean
 	return humanoid ~= nil and humanoid.Health > 0
 end
 
--- Where the player is aiming: under the mouse on keyboard and mouse, the screen centre otherwise.
+-- Where the player is aiming: the crosshair at the screen centre (first person locks the mouse there), or the
+-- mouse when it is free on keyboard and mouse (Studio's third-person test mode only).
 local function aimPoint(character: Model): Vector3?
 	local camera = workspace.CurrentCamera
 	if not camera then
 		return nil
 	end
-	local screen = if UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse
-		then UserInputService:GetMouseLocation()
-		else camera.ViewportSize / 2
+	local freeMouse = UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse
+		and UserInputService.MouseBehavior == Enum.MouseBehavior.Default
+	local screen = if freeMouse then UserInputService:GetMouseLocation() else camera.ViewportSize / 2
 	local ray = camera:ViewportPointToRay(screen.X, screen.Y)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
@@ -75,15 +85,39 @@ function BlasterController.start()
 	assert(stats, `BlasterController: no config for {weaponId}`)
 	local gate = FireGate.new()
 
+	-- Card stats (#12) will change these on the server; until it publishes them, the base stats are the truth
+	-- except the magazine size, which the server already publishes.
+	local currentPace: FireGate.Pace = {
+		fireInterval = 1 / stats.FireRate,
+		magSize = stats.MagSize,
+		reloadSeconds = stats.ReloadTime,
+	}
 	local function pace(): FireGate.Pace
 		local magSize = player:GetAttribute("MagSize")
-		return {
-			fireInterval = stats.fireInterval,
-			magSize = if typeof(magSize) == "number" then magSize else stats.magSize,
-			reloadSeconds = stats.reloadSeconds,
-		}
+		currentPace.magSize = if typeof(magSize) == "number" then magSize else stats.MagSize
+		return currentPace
 	end
 
+	-- The HUD's ammo readout, rewritten only when the shown numbers change.
+	local shownAmmo, shownMax = -1, -1
+	local function showAmmo(now: number)
+		local p = pace()
+		local ammo = FireGate.ammo(gate, now, p)
+		if ammo ~= shownAmmo or p.magSize ~= shownMax then
+			shownAmmo, shownMax = ammo, p.magSize
+			HudController.setAmmo(ammo, p.magSize)
+		end
+	end
+
+	-- The server's magazine wins once no shot of ours is still on its way (FireGate.syncAmmo); a reload the
+	-- server starts is followed at once.
+	local function syncFromServer(now: number)
+		local ammo = player:GetAttribute("Ammo")
+		local endsAt = player:GetAttribute("ReloadEndsAt")
+		if typeof(ammo) == "number" and typeof(endsAt) == "number" then
+			FireGate.syncAmmo(gate, ammo, endsAt, now)
+		end
+	end
 	player:GetAttributeChangedSignal("ReloadEndsAt"):Connect(function()
 		local endsAt = player:GetAttribute("ReloadEndsAt")
 		if typeof(endsAt) == "number" then
@@ -98,8 +132,9 @@ function BlasterController.start()
 			return
 		end
 		local now = workspace:GetServerTimeNow()
-		local currentPace = pace()
-		if not FireGate.canFire(gate, now, currentPace) then
+		syncFromServer(now)
+		local p = pace()
+		if not FireGate.canFire(gate, now, p) then
 			return
 		end
 		local target = aimPoint(character)
@@ -118,15 +153,17 @@ function BlasterController.start()
 		local direction = if (target - origin).Magnitude > 1 then (target - origin).Unit else forward
 
 		local payload: Types.FirePayload = {
-			shotId = FireGate.take(gate, now, currentPace),
+			shotId = FireGate.take(gate, now, p),
 			origin = origin,
 			direction = direction,
 			firedAt = now,
 		}
 		Remotes.Fire:FireServer(payload)
+		FxController.shotFired(payload)
+		showAmmo(now)
 		ShotVisuals.spawn({
 			origin = origin,
-			velocity = direction * stats.projectileSpeed,
+			velocity = direction * stats.ProjectileSpeed,
 			gravity = stats.projectileGravity,
 			maxRange = stats.maxRange,
 			startedAt = now,
@@ -140,9 +177,13 @@ function BlasterController.start()
 		if fire:GetState() == true then
 			tryFire()
 		end
+		local now = workspace:GetServerTimeNow()
+		syncFromServer(now)
+		showAmmo(now)
 	end)
 
-	-- Other players' shots. The server built this payload, but check its shape anyway before drawing it.
+	-- Other players' shots. The server built this payload, but check its shape anyway before drawing it. Their
+	-- muzzle puff waits on feel's FxController for others' shots (HANDOFF Known issues).
 	Remotes.ShotFired.OnClientEvent:Connect(function(shot: Types.ShotFiredPayload)
 		if typeof(shot) ~= "table" or shot.attacker == player.UserId then
 			return

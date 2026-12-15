@@ -23,24 +23,33 @@ return table.freeze({
 	-- Positions: anything outside this many studs from the origin on any axis is not a real place in the map.
 	MaxCoordinate = 10000,
 
-	-- Origin: how far the claimed muzzle may be from where the server had the shooter's root part around the
-	-- time of the shot (muzzle offset of about 3 studs plus movement during jitter).
-	MaxOriginOffset = 6,
-	-- Height above the root part the server casts from to check the muzzle isn't through a wall.
+	-- Muzzle: the server fires every shot from its own muzzle, ChestHeight above the shooter's root on the server
+	-- plus MuzzleForward along the aim (pulled back if that would be inside a wall). ChestHeight is also about where
+	-- the first-person camera sits (the default camera follows a point about 1.5 studs above the root, #60), so
+	-- the shot leaves from the player's eye line. The client's claimed muzzle is only a sanity check: it must be
+	-- within MaxOriginOffset of where the server had the chest around the shot (an honest muzzle is MuzzleForward
+	-- out; the history window already covers movement). A chest inside a solid block (a character pushed into a
+	-- wall, which Automatic mode allows) drops the shot.
 	ChestHeight = 1.5,
+	MuzzleForward = 2,
+	MaxOriginOffset = 4,
 
 	-- Time: the client's `firedAt` may be at most half its round-trip ping plus this slack in the past.
 	FiredAtSlackSeconds = 0.05,
 	-- How far behind the server a client draws other players (Roblox doesn't document it; tune from logs).
 	InterpDelaySeconds = 0.1,
-	-- Cap on any rewind (firedAt backdating and target lookup), so an inflated ping can't reach far back.
+	-- Cap on the TOTAL rewind (the firedAt backdate plus the target lookup, ShotRules.targetRewind), so an
+	-- inflated ping or a lag switch can't reach further back than this.
 	MaxRewindSeconds = 0.4,
 
 	-- Position history kept per combatant for the rewind.
 	HistoryHz = 30,
 	HistorySeconds = 1,
 
-	-- Target hitbox: a vertical capsule around the root part. The axis runs from root + AxisBottom to
+	-- Target hitbox: a vertical capsule around the root part. Hit reach is HitboxRadius plus the projectile's
+	-- radius (2 studs for the Chicken Blaster): generous on purpose for a casual feel, kept as a placeholder for
+	-- the balance pass (#26) and the 150 ms fairness check. Closest approach in each substep stands in for first
+	-- contact, which is fine at about 2-stud substeps. The axis runs from root + AxisBottom to
 	-- root + AxisTop; Radius is added all round (about the shared R15 hitbox, 5 studs tall).
 	HitboxRadius = 1.25,
 	HitboxAxisBottom = -1.75,

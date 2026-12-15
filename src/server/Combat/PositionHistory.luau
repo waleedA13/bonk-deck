@@ -66,11 +66,13 @@ end
 -- positions at both ends. math.huge when the buffer has nothing in that window.
 function PositionHistory.minDistance(ring: Ring, point: Vector3, t0: number, t1: number): number
 	local best = math.huge
-	for _, t in { t0, t1 } do
-		local p = PositionHistory.at(ring, t)
-		if p then
-			best = math.min(best, (p - point).Magnitude)
-		end
+	local p0 = PositionHistory.at(ring, t0)
+	if p0 then
+		best = (p0 - point).Magnitude
+	end
+	local p1 = PositionHistory.at(ring, t1)
+	if p1 then
+		best = math.min(best, (p1 - point).Magnitude)
 	end
 	for k = 0, ring.count - 1 do
 		local i = slot(ring, k)
@@ -80,6 +82,18 @@ function PositionHistory.minDistance(ring: Ring, point: Vector3, t0: number, t1:
 		end
 	end
 	return best
+end
+
+-- For a Heartbeat sampler: adds `dt` to the time since the last sample and says whether a sample is due. Keeps
+-- the remainder, so the rate holds at frame rates that don't divide it, and after a hitch takes one sample, not a
+-- burst. Returns (due, new time since the last sample).
+function PositionHistory.sampleDue(sinceSample: number, dt: number, interval: number): (boolean, number)
+	local since = sinceSample + dt
+	if since < interval then
+		return false, since
+	end
+	local rest = since - interval
+	return true, if rest < interval then rest else 0
 end
 
 return PositionHistory

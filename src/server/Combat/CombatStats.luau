@@ -11,6 +11,8 @@ local CombatStats = {}
 local SNAP_WINDOW_SECONDS = 1
 -- Shots bunched by the network can arrive at the same moment; the time between them counts as at least this.
 local SNAP_MIN_SECONDS = 0.05
+-- How many recent shot timings the percentile is read from (bounded, however long the player stays).
+local LATE_WINDOW = 256
 
 export type Stats = {
 	shots: number,
@@ -21,6 +23,24 @@ export type Stats = {
 	maxSnap: number,
 	snapSum: number,
 	snapCount: number,
+	-- Shot timing (N3 of the #4 review): how much later than half the ping each accepted shot arrived.
+	timingCount: number,
+	lateSum: number,
+	rewindSum: number,
+	clamped: number,
+	lateWindow: { number },
+	lateNext: number,
+}
+
+-- Evidence for tuning `FiredAtSlackSeconds` and `InterpDelaySeconds` in a real session: a remote waits for the
+-- client's next frame and the server's next Heartbeat on top of the network, so on a 30 fps phone shots arrive
+-- 33 to 50 ms after half the ping. `clamped` counts shots whose fire time was older than the window allows.
+export type Timing = {
+	count: number,
+	meanLateSeconds: number,
+	p95LateSeconds: number,
+	clamped: number,
+	meanRewindSeconds: number,
 }
 
 export type Summary = {
@@ -30,6 +50,7 @@ export type Summary = {
 	maxSnapDegPerSecond: number,
 	meanSnapDegPerSecond: number,
 	rejects: { [string]: number },
+	timing: Timing,
 }
 
 function CombatStats.new(): Stats
@@ -42,7 +63,38 @@ function CombatStats.new(): Stats
 		maxSnap = 0,
 		snapSum = 0,
 		snapCount = 0,
+		timingCount = 0,
+		lateSum = 0,
+		rewindSum = 0,
+		clamped = 0,
+		lateWindow = {},
+		lateNext = 1,
 	}
+end
+
+-- One accepted shot's timing: `lateSeconds` = received - claimed fire time - ping / 2, `clamped` when the claimed
+-- time was outside the window, `rewind` the target rewind used.
+function CombatStats.recordTiming(stats: Stats, lateSeconds: number, clamped: boolean, rewind: number)
+	if lateSeconds ~= lateSeconds or math.abs(lateSeconds) == math.huge then
+		return
+	end
+	stats.timingCount += 1
+	stats.lateSum += lateSeconds
+	stats.rewindSum += rewind
+	if clamped then
+		stats.clamped += 1
+	end
+	stats.lateWindow[stats.lateNext] = lateSeconds
+	stats.lateNext = stats.lateNext % LATE_WINDOW + 1
+end
+
+local function percentile(values: { number }, fraction: number): number
+	if #values == 0 then
+		return 0
+	end
+	local sorted = table.clone(values)
+	table.sort(sorted)
+	return sorted[math.clamp(math.ceil(#sorted * fraction), 1, #sorted)]
 end
 
 -- An accepted shot: `direction` is a unit vector, `time` the server time it was fired.
@@ -77,6 +129,13 @@ function CombatStats.summary(stats: Stats): Summary
 		maxSnapDegPerSecond = stats.maxSnap,
 		meanSnapDegPerSecond = if stats.snapCount > 0 then stats.snapSum / stats.snapCount else 0,
 		rejects = table.clone(stats.rejects),
+		timing = {
+			count = stats.timingCount,
+			meanLateSeconds = if stats.timingCount > 0 then stats.lateSum / stats.timingCount else 0,
+			p95LateSeconds = percentile(stats.lateWindow, 0.95),
+			clamped = stats.clamped,
+			meanRewindSeconds = if stats.timingCount > 0 then stats.rewindSum / stats.timingCount else 0,
+		},
 	}
 end
 
