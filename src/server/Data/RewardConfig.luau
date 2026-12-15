@@ -14,6 +14,8 @@ local RewardConfig = table.freeze({
 	-- Only humans who took part in the match are paid or counted toward MinHumanFinishers (person's decision,
 	-- 2026-12-13): at least MinActiveShots shots the server accepted, or at least MinActiveDamage damage dealt, in
 	-- that match. Counted from server state only (#4 calls DataRuntime.shotAccepted and damageDealt).
+	-- MinActiveShots counts shots the server accepted, not hits, so a script firing 3 shots at a wall meets it. It
+	-- stays a placeholder for #26's balance pass, which can raise it or require damage to another combatant.
 	MinActiveShots = 3, -- PLACEHOLDER
 	MinActiveDamage = 1, -- PLACEHOLDER: any damage at all
 
