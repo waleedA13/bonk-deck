@@ -12,7 +12,18 @@ require(script.ui.HudController).start()
 require(script.vfx.FxController).start()
 require(script.ui.HudPreview).start()
 
+-- Draft screen, card icons with the Leader crown, and kill feed (#17). DraftPreview only runs in Studio when asked to.
+require(script.ui.Draft.DraftController).start()
+require(script.ui.CardIcons.CardIcons).start()
+require(script.ui.KillFeed.KillFeed).start()
+require(script.ui.Draft.DraftPreview).start()
+
 -- Weapon input and placeholder shots (#4, #12). Started after the HUD and effects it calls into.
 require(script.Weapons.BlasterController).start()
 -- Dodge input and the local dash (#12).
 require(script.Weapons.DodgeController).start()
+-- Settings, touch buttons, aim on touch and gamepad, and the dodge animation (#18). After combat input exists.
+require(script.ui.Settings.SettingsController).start()
+require(script.Input.TouchControls).start()
+require(script.Input.AimController).start()
+require(script.vfx.DodgeLean).start(require(ReplicatedStorage.Shared.Remotes).Dodged)
