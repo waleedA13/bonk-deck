@@ -42,7 +42,10 @@ local FACING_DOT = math.cos(math.rad(3)) -- turn the facing only when it is off 
 -- about 63). Only a shove or a fling gets past it.
 local FLING_SPEED = 75
 local HERE_STUDS = 3 -- re-pick the start node after moving this far
-local UP = Vector3.new(0, 1, 0)
+-- BotNodes sit 2.5 studs up (HANDOFF); a bot's root is about 3 up, its chest about 4.5
+local KNEE_FROM_ROOT = Vector3.new(0, 1.5, 0)
+local KNEE_FROM_NODE = Vector3.new(0, 1, 0)
+local CHEST_FROM_NODE = Vector3.new(0, 2, 0)
 -- studs: the widest projectile of any weapon, so a bot only fires where every weapon's shot fits
 local SHOT_RADIUS = (function(): number
 	local widest = 0
@@ -121,7 +124,8 @@ local function navGraph(): BotNav.Graph?
 	local data: { BotNav.NodeData } = {}
 	for _, part in CollectionService:GetTagged("BotNode") do
 		local id = part:GetAttribute("NodeId")
-		if part:IsA("BasePart") and id ~= nil then
+		-- only the map in play: a tagged copy kept elsewhere (a template in storage) would add duplicate ids
+		if part:IsA("BasePart") and part:IsDescendantOf(workspace) and id ~= nil then
 			local links = part:GetAttribute("Links")
 			table.insert(data, {
 				id = tostring(id),
@@ -355,9 +359,6 @@ local function takeOver(leaverId: number)
 		return
 	end
 	local snap = RoundService.snapshot()
-	if snap.phase ~= "Round" and snap.phase ~= "Draft" then
-		return
-	end
 	if not table.find(snap.participants, leaverId) then
 		return
 	end
@@ -367,8 +368,8 @@ local function takeOver(leaverId: number)
 			othersLeft = true
 		end
 	end
-	if not othersLeft then
-		return -- every bot goes with the last player anyway
+	if not BotFill.takesOver({ phase = snap.phase, participants = #snap.participants, othersLeft = othersLeft }) then
+		return
 	end
 	local bot = newBot()
 	bots[bot.id] = bot
@@ -377,6 +378,7 @@ local function takeOver(leaverId: number)
 		warn(`[Bots] couldn't take over {leaverId}'s slot`)
 		bots[bot.id] = nil
 		DraftService.adopt(bot.id, leaverId) -- give the cards and Curses back, so the leaver's own removal ends them
+		CombatService.forget(bot.shooter) -- the adopt built the cards into combat under the bot's id
 	end
 end
 
@@ -538,9 +540,10 @@ local function insideStorm(position: Vector3, centre: Vector3?, radius: number?)
 	return (flat(position) - flat(centre)).Magnitude <= radius - math.min(STORM_MARGIN, radius * 0.25)
 end
 
--- Can the bot walk straight from `position` to `node` (nothing solid in between at waist height)?
+-- Can the bot walk straight from `position` to `node`? Checked at knee height, under the top of Low cover (3.5
+-- studs, HANDOFF): a ray at the root's height would pass over it.
 local function walkable(position: Vector3, node: BotNav.Node): boolean
-	return clearLine(position, node.position + UP)
+	return clearLine(position - KNEE_FROM_ROOT, node.position - KNEE_FROM_NODE)
 end
 
 local function setGoal(bot: Bot, goal: BotNav.Node?, from: BotNav.Node?, g: BotNav.Graph, position: Vector3)
@@ -593,7 +596,8 @@ local function move(bot: Bot, humanoid: Humanoid, root: BasePart, target: Target
 	elseif target and low and t >= bot.coverReadyAt then
 		local threat = target.position + CHEST
 		local cover = BotNav.cover(g, here, function(node: BotNav.Node): boolean
-			return not safe(node) or clearLine(threat, node.position + UP)
+			-- seen if the threat can see the bot's chest standing there: Low cover doesn't hide a standing bot
+			return not safe(node) or clearLine(threat, node.position + CHEST_FROM_NODE)
 		end, 3)
 		if cover then
 			setGoal(bot, cover, here, g, position)

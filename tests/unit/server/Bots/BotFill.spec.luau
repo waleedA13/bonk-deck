@@ -45,9 +45,10 @@ describe("BotFill.decide", function()
 		end
 	end)
 
-	it("makes room for a joining player by removing a bot, only between matches", function()
+	it("makes room for a joining player by removing a bot, only in the lobby", function()
 		expect(decide({ waiting = false, humans = 2, bots = 5 })).toBe(-1)
-		expect(decide({ phase = "MatchEnd", waiting = false, humans = 2, bots = 5 })).toBe(-1)
+		-- on the podium a bot may be the match winner: the joiner waits a few seconds for the lobby
+		expect(decide({ phase = "MatchEnd", waiting = false, humans = 2, bots = 5 })).toBe(0)
 		-- mid-match a bot may hold a leaver's round wins: the joiner waits for the next match's lobby
 		expect(decide({ phase = "Round", waiting = false, humans = 2, bots = 5 })).toBe(0)
 		expect(decide({ phase = "Draft", waiting = false, humans = 2, bots = 5 })).toBe(0)
@@ -56,5 +57,31 @@ describe("BotFill.decide", function()
 	it("removes every bot when no player is left", function()
 		expect(decide({ phase = "Round", humans = 0, bots = 5 })).toBe(-5)
 		expect(decide({ humans = 0, bots = 0 })).toBe(0)
+	end)
+end)
+
+describe("BotFill.takesOver", function()
+	local function takes(fields: { [string]: any }): boolean
+		local given: { [string]: any } = { phase = "Round", participants = MAX, othersLeft = true }
+		for k, v in fields do
+			given[k] = v
+		end
+		return BotFill.takesOver(given :: any)
+	end
+
+	it("takes a leaver's slot mid-match while another player is still in", function()
+		expect(takes({})).toBe(true)
+		expect(takes({ phase = "Draft" })).toBe(true)
+	end)
+
+	it("leaves the slot alone outside a match, or when no other player is left", function()
+		expect(takes({ phase = "Intermission" })).toBe(false)
+		expect(takes({ phase = "MatchEnd" })).toBe(false)
+		expect(takes({ othersLeft = false })).toBe(false)
+	end)
+
+	it("doesn't take over past a full match, so leaving and rejoining can't keep adding bots", function()
+		-- a rejoiner comes back as a new participant, so the match can hold one more than MaxPlayers
+		expect(takes({ participants = MAX + 1 })).toBe(false)
 	end)
 end)
