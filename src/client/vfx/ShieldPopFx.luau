@@ -1,15 +1,16 @@
 --!strict
 -- Bubble Wrap Armor's shield pop (#15). A thin layer of energy round the body that is invisible while it is up,
--- ripples where a hit lands, and shatters once when it breaks:
---   0.00 impact: a cyan flash on the silhouette and a translucent shell round the body
---   0.04 fracture: angular glass fragments show on the shell's surface
---   0.08 pop: the fragments burst outward (fast, then slowing, the big ones sinking) and a ripple runs out
---   0.20 dissipation: fragments fade and shrink at their own times, a few glints go last; all done by 0.45 s
+-- ripples where a hit lands, and breaks once (timing from the Blender shard pass, 0.56 s):
+--   0.00 impact: a cyan flash on the silhouette, the shell shows and white cracks spread from the hit
+--   0.09 the shell and cracks go; 8 curved glass shards (meshes) jump out from where they sat on it
+--   0.14 they tumble down under gravity, each at its own moment
+--   0.36 they land in a ring 2.8 to 3.6 studs out, bounce once and settle flat
+--   0.44 they darken, shrink 15% and fade; all gone at 0.56
 -- The player with the card gets a HUD chip with the exact number.
 -- Display only: call ShieldPopFx.set(character, shieldLeft, hitPosition?, chipParent?) at round start and after every
 -- hit with the server's number (CardBuild.roundStartShield, then the shieldLeft from CardBuild.absorb). Pass
 -- chipParent (the PlayerGui) for your own character only.
--- No physics: fragments are anchored wedges moved by one Heartbeat loop from the elapsed time (same motion at any
+-- No physics: shards are anchored parts moved by one Heartbeat loop from the elapsed time (same motion at any
 -- frame rate); nothing exists on the body while the shield is idle except one disabled Highlight.
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -26,26 +27,44 @@ local CONFIG = {
 		deep = Color3.fromRGB(37, 139, 255), -- #258BFF
 		highlight = Color3.fromRGB(224, 252, 255), -- #E0FCFF
 	},
-	fragments = 16, -- phones get 60%
-	largeFragments = 4, -- the recognizable pieces; the rest are small shards
-	largeSize = NumberRange.new(1.2, 1.7), -- studs across
-	smallSize = NumberRange.new(0.55, 1),
-	thickness = 0.05,
-	speed = NumberRange.new(15, 26), -- studs per second at the pop
-	drag = 7, -- higher stops the fragments sooner
-	gravity = 26, -- pulls the large fragments down as they slow
-	spin = NumberRange.new(5, 14), -- radians per second at the pop
-	awayFromHit = 0.6, -- how much the burst leans away from the hit side
-	fractureAt = 0.04,
-	burstAt = 0.08,
-	burstSpread = 0.04, -- fragments leave within this window, not all at once
-	fadeAt = 0.2,
-	life = 0.45,
+	-- Group-owned uploads (Risotto Games), 2026-12-15: the crack sheet and the 8 shard meshes from the Blender pass.
+	cracksImage = "rbxassetid://88122692157399",
+	shardMeshes = {
+		"rbxassetid://137745517288245",
+		"rbxassetid://78997550191466",
+		"rbxassetid://82876613169821",
+		"rbxassetid://138156584957011",
+		"rbxassetid://136739677805839",
+		"rbxassetid://72842869510693",
+		"rbxassetid://109627959242204",
+		"rbxassetid://138534101640347",
+	}, -- phones get 60%
+	shardScale = 1.25, -- the meshes are 0.3 to 1.6 studs; this reads on a phone at play distance
+	shardAlpha = 0.15,
+	cracksSize = NumberRange.new(0.6, 2.8), -- studs across, from the hit outward
+	burstAt = 0.09, -- shell and cracks gone, shards out
+	fallAt = 0.14,
+	landAt = 0.36,
+	settleAt = 0.44,
+	life = 0.56,
+	stagger = 0.03, -- shards leave and land within this window, not all at once
+	pop = 0.8, -- studs a shard jumps out from the shell before it falls
+	landRadius = NumberRange.new(2.8, 3.6), -- from the body's centre
+	bounce = 0.18,
+	spin = NumberRange.new(6, 12), -- radians per second while it falls
 	flashStrength = 0.6, -- how strongly the silhouette lights up (1 hides the character)
 	shellStrength = 0.4, -- keep it subtle: a hint of the shell, not a bubble
 	rippleGrow = 1.45,
-	hitRippleRadius = 1.5, -- normal damage: a small ring where the hit landed
+	hitRippleRadius = 1.7, -- normal damage: a ring where the hit landed
+	hitRippleWidth = 0.24, -- thick enough to read on a phone at play distance
+	hitFlashSeconds = 0.06, -- the bright core at the hit point, before the ring runs out
 	hitSeconds = 0.18,
+	-- Rapid fire (up to ~10 hits a second from several shooters): hits this close together merge into one ripple, the
+	-- bright core and the chip shake wait at least flashGap, and while hits keep coming the ripple is small and quick.
+	hitGap = 0.12,
+	flashGap = 0.25,
+	sprayRippleRadius = 0.45,
+	spraySeconds = 0.16,
 	timeScale = 1, -- 10 plays everything in slow motion, for tuning
 }
 ShieldPopFx.CONFIG = CONFIG
@@ -63,7 +82,7 @@ local TEXTURES = {
 	glint = "rbxassetid://131000957970527", -- glint_star4
 }
 
-local DECORATION_DISTANCE = 160 -- others' fragments and sparks skip past this (vault VFX Kit distances)
+local DECORATION_DISTANCE = 160 -- others' shards and sparks skip past this (vault VFX Kit distances)
 local HIDDEN = 1
 
 type Chip = {
@@ -86,27 +105,27 @@ type State = {
 	centre: Vector3,
 	fx: Emitters,
 	left: number,
+	lastHit: number, -- os.clock() of the last hit that drew a ripple
+	lastFlash: number, -- os.clock() of the last bright core and chip shake
+	ripple: Instance?, -- the one live ripple: a new hit replaces it
 	chip: Chip?,
 	destroying: RBXScriptConnection,
 }
--- One glass fragment: an irregular triangle made of two wedges.
-type Fragment = {
-	wedges: { WedgePart },
-	offsets: { CFrame }, -- each wedge in the fragment's own space
-	sizes: { Vector3 },
-	home: CFrame, -- on the shell, in the root's space
-	velocity: Vector3, -- in the root's space
+-- One shard of the shell. Its whole path is fixed at the break, in world space (it flies free of the body).
+type Shard = {
+	part: Part,
+	mesh: SpecialMesh,
+	colour: Color3,
+	from: Vector3, -- where it sat on the shell
+	popTo: Vector3, -- where the jump out ends and the fall starts
+	landOn: Vector3, -- on the floor
+	flying: CFrame, -- its rotation on the shell (lying on the surface)
+	rest: CFrame, -- its rotation lying flat on the floor
 	axis: Vector3,
 	spin: number,
-	sink: number, -- share of gravity (large pieces sink, small ones float)
-	alpha: number, -- transparency before it fades
-	showAt: number,
-	burstAt: number,
-	fadeAt: number,
-	goneAt: number,
-	from: CFrame?, -- the root's CFrame when this fragment left the body
+	delay: number,
 }
-type Shatter = { root: BasePart, started: number, fragments: { Fragment }, folder: Folder }
+type Shatter = { started: number, shards: { Shard }, folder: Folder }
 
 local states: { [Model]: State } = {}
 local shatters: { Shatter } = {}
@@ -234,22 +253,21 @@ local function makeChip(parent: Instance): Chip
 		ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets,
 		DisplayOrder = 5,
 	})
-	-- Left edge, beside the streak chip when there is one (StreakGlowFx: 12, 110, 156 x 56, scaled): below it would
-	-- hit the phone move stick.
-	-- Same device scale rule as #7's HUD.
+	-- A small pill on the left edge, beside the streak pill when there is one (StreakGlowFx: 12, 110, 84 x 30,
+	-- scaled): below it would hit the phone move stick. Kept small: clamp(short side / 720, 0.85, 1).
 	local holder = make("Frame", gui, {
 		Name = "Holder",
 		BackgroundTransparency = 1,
-		Size = UDim2.fromOffset(112, 44),
+		Size = UDim2.fromOffset(72, 30),
 	})
 	local deviceScale = make("UIScale", holder, {})
 	local function rescale()
 		local short = math.min(gui.AbsoluteSize.X, gui.AbsoluteSize.Y)
-		deviceScale.Scale = if short > 0 then math.clamp(short / 720, 0.75, 1.3) else 1
+		deviceScale.Scale = if short > 0 then math.clamp(short / 720, 0.85, 1) else 1
 		-- shortcut: checked when the chip is made and on resize only; a streak chip added later leaves this one
 		-- at the edge until then. Upgrade when #7's HUD owns the layout of both chips.
-		local beside = if parent:FindFirstChild("StreakChip") then 164 else 0
-		holder.Position = UDim2.fromOffset(12 + beside * deviceScale.Scale, 110 + 6 * deviceScale.Scale)
+		local beside = if parent:FindFirstChild("StreakChip") then 90 else 0
+		holder.Position = UDim2.fromOffset(12 + beside * deviceScale.Scale, 110)
 	end
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(rescale)
 	rescale()
@@ -261,24 +279,24 @@ local function makeChip(parent: Instance): Chip
 			Position = UDim2.fromScale(0.5, 0.5),
 			Size = UDim2.fromScale(1, 1),
 			BackgroundColor3 = PANEL,
-			BackgroundTransparency = 0.25,
+			BackgroundTransparency = 0.35,
 		})
 	)
-	make("UICorner", frame, { CornerRadius = UDim.new(0.3, 0) })
-	make("UIStroke", frame, { Color = INK, Thickness = 3 })
+	make("UICorner", frame, { CornerRadius = UDim.new(0.5, 0) })
+	make("UIStroke", frame, { Color = INK, Thickness = 2 })
 	local slot = make("Frame", frame, {
 		Name = "IconSlot",
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(8, 6),
-		Size = UDim2.fromOffset(32, 32),
+		Position = UDim2.fromOffset(5, 4),
+		Size = UDim2.fromOffset(22, 22),
 	})
 	local label = make("TextLabel", frame, {
 		Name = "Amount",
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(46, 0),
-		Size = UDim2.new(1, -52, 1, 0),
+		Position = UDim2.fromOffset(31, 0),
+		Size = UDim2.new(1, -35, 1, 0),
 		Font = Enum.Font.FredokaOne,
-		TextSize = 26,
+		TextSize = 18,
 		TextColor3 = WHITE,
 		TextStrokeColor3 = INK,
 		TextStrokeTransparency = 0,
@@ -303,7 +321,7 @@ local function makeChip(parent: Instance): Chip
 end
 
 local function shakeChip(chip: Chip)
-	chip.frame.Position = UDim2.new(0.5, 6, 0.5, 0)
+	chip.frame.Position = UDim2.new(0.5, 4, 0.5, 0)
 	tween(chip.frame, 0.25, { Position = UDim2.fromScale(0.5, 0.5) }, Enum.EasingStyle.Elastic)
 end
 
@@ -433,10 +451,14 @@ local function appear(state: State)
 	blink(state, COLOURS.primary, 0.3, 0.3)
 end
 
--- Normal damage: a small ring ripples out on the shield's surface where the hit landed, with a few sparks.
-local function hit(state: State, hitPosition: Vector3?)
+-- Normal damage: a ring ripples out on the shield's surface where the hit landed, with a bright core and a few sparks.
+-- Sprayed (another hit only just before): one small, quick ripple and no core, so it never strobes or hides the body.
+local function hit(state: State, hitPosition: Vector3?, sprayed: boolean, flash: boolean)
 	if not closeEnough(state.root) then
 		return
+	end
+	if state.ripple then
+		state.ripple:Destroy() -- one live ripple per shield, whoever is shooting
 	end
 	local point, out = hitPoint(state, hitPosition)
 	local face = CFrame.lookAt(point + out * 0.25, point + out * 1.25)
@@ -446,141 +468,127 @@ local function hit(state: State, hitPosition: Vector3?)
 		CFrame = face,
 		Height = 0.04,
 		Radius = 0.3,
-		InnerRadius = 0.12,
-		Color3 = COLOURS.bright,
-		Transparency = 0.05,
+		InnerRadius = 0.06,
+		Color3 = COLOURS.highlight,
+		Transparency = 0,
 	})
-	local radius = CONFIG.hitRippleRadius
-	tween(ring, CONFIG.hitSeconds, { Radius = radius, InnerRadius = radius - 0.07 }, Enum.EasingStyle.Quint)
-	tween(ring, CONFIG.hitSeconds, { Transparency = HIDDEN, Color3 = COLOURS.deep }, Enum.EasingStyle.Sine)
-	after(CONFIG.hitSeconds, function()
+	state.ripple = ring
+	local radius = if sprayed then CONFIG.sprayRippleRadius else CONFIG.hitRippleRadius
+	local seconds = if sprayed then CONFIG.spraySeconds else CONFIG.hitSeconds
+	local width = math.min(CONFIG.hitRippleWidth, radius * 0.4)
+	tween(ring, seconds, { Radius = radius, InnerRadius = radius - width }, Enum.EasingStyle.Quint)
+	tween(ring, seconds, { Transparency = HIDDEN, Color3 = COLOURS.deep }, Enum.EasingStyle.Sine)
+	after(seconds, function()
 		ring:Destroy()
 	end)
 	local fx = state.fx
 	fx.anchor.CFrame = face
 	fx.sparks.SpreadAngle = Vector2.new(50, 50)
-	emit(fx.sparks, count(5))
-	emit(fx.flash, 1)
-end
-
--- An irregular triangle as two wedges: their places in the fragment's space, and their sizes.
-local function triangle(a: Vector3, b: Vector3, c: Vector3): ({ CFrame }, { Vector3 })
-	local ab, ac, bc = b - a, c - a, c - b
-	local abd, acd, bcd = ab:Dot(ab), ac:Dot(ac), bc:Dot(bc)
-	if abd > acd and abd > bcd then
-		c, a = a, c
-	elseif acd > bcd and acd > abd then
-		a, b = b, a
+	emit(fx.sparks, count(if sprayed then 2 else 5))
+	if flash then
+		local core = make("SphereHandleAdornment", state.folder, {
+			Name = "HitFlash",
+			Adornee = state.root,
+			CFrame = face,
+			Radius = 0.45,
+			Color3 = COLOURS.highlight,
+			Transparency = 0,
+		})
+		tween(core, CONFIG.hitFlashSeconds, { Radius = 0.1, Transparency = 1 }, Enum.EasingStyle.Quad)
+		after(CONFIG.hitFlashSeconds, function()
+			core:Destroy()
+		end)
+		emit(fx.flash, 1)
 	end
-	ab, ac, bc = b - a, c - a, c - b
-	local right = ac:Cross(ab).Unit
-	local up = bc:Cross(right).Unit
-	local back = bc.Unit
-	local height = math.abs(ab:Dot(up))
-	return {
-		CFrame.fromMatrix((a + b) / 2, right, up, back),
-		CFrame.fromMatrix((a + c) / 2, -right, up, -back),
-	}, {
-		Vector3.new(CONFIG.thickness, height, math.abs(ab:Dot(back))),
-		Vector3.new(CONFIG.thickness, height, math.abs(ac:Dot(back))),
-	}
 end
 
--- Fragments spread over the shell (a spiral, so they cover front, sides and back), each lying on its surface.
-local function makeFragments(state: State, parent: Instance, point: Vector3): { Fragment }
+-- The shards start spread over the shell (a spiral, so they cover front, sides and back) and each lands on the floor
+-- straight out from where it sat. One raycast per shard finds the floor; with none below, they stop at foot level.
+local function makeShards(state: State, character: Model, parent: Instance): { Shard }
+	local root = state.root
 	local half = state.size / 2
-	local n = count(CONFIG.fragments)
-	local fragments: { Fragment } = {}
+	local feet = root.Position.Y + state.centre.Y - half.Y + 0.2
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { character, parent }
+	local n = math.min(count(#CONFIG.shardMeshes), #CONFIG.shardMeshes)
+	local shards: { Shard } = {}
 	for i = 1, n do
-		local large = i <= math.min(CONFIG.largeFragments, n // 3)
-		local y = (1 - 2 * (i - 0.5) / n) * 0.85
+		local y = (1 - 2 * (i - 0.5) / n) * 0.7
 		local ring = math.sqrt(1 - y * y)
 		local angle = i * 2.39996 + random:NextNumber(-0.3, 0.3)
 		local direction = Vector3.new(ring * math.cos(angle), y, ring * math.sin(angle))
-		local position = state.centre + direction * half
-		local normal = (direction / half).Unit
-		local size = between(if large then CONFIG.largeSize else CONFIG.smallSize)
-		local turn = random:NextNumber(0, math.pi * 2)
-		local corners = {}
-		for corner, spread in { 0, random:NextNumber(1.7, 2.5), random:NextNumber(3.8, 4.6) } do
-			local reach = size * random:NextNumber(0.45, 1) / 2
-			corners[corner] = Vector3.new(math.cos(turn + spread) * reach, math.sin(turn + spread) * reach, 0)
-		end
-		local offsets, sizes = triangle(corners[1], corners[2], corners[3])
-		local colour = if large
-			then (if i % 2 == 0 then COLOURS.primary else COLOURS.deep)
-			else (if i % 3 == 0 then COLOURS.primary else COLOURS.bright) -- no white: Neon blooms
-		local wedges = {}
-		for w = 1, 2 do
-			wedges[w] = make("WedgePart", parent, {
-				Name = "Fragment",
-				Anchored = true,
-				CanCollide = false,
-				CanQuery = false,
-				CanTouch = false,
-				CastShadow = false,
-				Material = Enum.Material.Neon,
-				Color = colour,
-				Transparency = HIDDEN,
-				Size = sizes[w],
-			})
-		end
-		local away = position - point
-		local velocity = (
-			normal
-			+ (if away.Magnitude > 0.01 then away.Unit else normal) * CONFIG.awayFromHit
-			+ random:NextUnitVector() * 0.25
-		).Unit * between(CONFIG.speed) * (if large then 0.7 else 1)
-		local burstAt = CONFIG.burstAt + random:NextNumber(0, CONFIG.burstSpread)
-		local fadeAt = CONFIG.fadeAt + random:NextNumber(0, 0.09)
-		table.insert(fragments, {
-			wedges = wedges,
-			offsets = offsets,
-			sizes = sizes,
-			home = CFrame.lookAt(position, position + normal),
-			velocity = velocity,
+		local from = root.CFrame * (state.centre + direction * half)
+		local normal = root.CFrame:VectorToWorldSpace((direction / half).Unit)
+		local flat = Vector3.new(normal.X, 0, normal.Z)
+		flat = if flat.Magnitude > 0.05 then flat.Unit else Vector3.new(math.cos(angle), 0, math.sin(angle))
+		local ground = Vector3.new(root.Position.X, 0, root.Position.Z) + flat * between(CONFIG.landRadius)
+		local below =
+			Workspace:Raycast(Vector3.new(ground.X, root.Position.Y + 1, ground.Z), Vector3.new(0, -40, 0), params)
+		local side = normal:Cross(Vector3.yAxis)
+		side = if side.Magnitude > 0.05 then side.Unit else Vector3.xAxis
+		local colour = if i % 2 == 0 then COLOURS.bright else COLOURS.primary
+		local part = make("Part", parent, {
+			Name = "Shard",
+			Anchored = true,
+			CanCollide = false,
+			CanQuery = false,
+			CanTouch = false,
+			CastShadow = false,
+			Material = Enum.Material.Neon,
+			Color = colour,
+			Transparency = HIDDEN,
+			Size = Vector3.new(1, 0.2, 1),
+			CFrame = CFrame.new(from),
+		})
+		local mesh = make("SpecialMesh", part, {
+			MeshType = Enum.MeshType.FileMesh,
+			MeshId = CONFIG.shardMeshes[(i - 1) % #CONFIG.shardMeshes + 1],
+			Scale = Vector3.one * CONFIG.shardScale,
+		})
+		table.insert(shards, {
+			part = part,
+			mesh = mesh,
+			colour = colour,
+			from = from,
+			popTo = from + normal * CONFIG.pop,
+			landOn = Vector3.new(ground.X, if below then below.Position.Y + 0.05 else feet, ground.Z),
+			flying = CFrame.fromMatrix(Vector3.zero, side, normal), -- the mesh is thin along its Y
+			rest = CFrame.Angles(0, random:NextNumber(0, math.pi * 2), 0),
 			axis = random:NextUnitVector(),
-			spin = between(CONFIG.spin) * (if large then 0.6 else 1),
-			sink = if large then 1 else 0.3,
-			alpha = if large then random:NextNumber(0.35, 0.5) else random:NextNumber(0.12, 0.3),
-			showAt = CONFIG.fractureAt + random:NextNumber(0, 0.025),
-			burstAt = burstAt,
-			fadeAt = fadeAt,
-			goneAt = math.min(CONFIG.life, fadeAt + random:NextNumber(0.13, 0.2)),
+			spin = between(CONFIG.spin) * (if random:NextNumber() < 0.5 then -1 else 1),
+			delay = (i - 1) / math.max(n - 1, 1) * CONFIG.stagger,
 		})
 	end
-	return fragments
+	return shards
 end
 
--- Where one fragment is `t` seconds into the break: on the shell, then flying (fast, slowing, sinking, turning).
-local function place(shatter: Shatter, fragment: Fragment, t: number)
-	if t < fragment.showAt then
+-- Where one shard is `t` seconds into the break: hidden, jumping out, falling, bouncing flat, then fading.
+local function place(shard: Shard, t: number)
+	local s = t - shard.delay
+	if s < CONFIG.burstAt then
 		return
 	end
-	local cf: CFrame
-	if t < fragment.burstAt then
-		cf = shatter.root.CFrame * fragment.home
+	local flown = math.min(s, CONFIG.landAt) - CONFIG.burstAt
+	local tumble = shard.flying * CFrame.fromAxisAngle(shard.axis, shard.spin * flown)
+	local position, rotation = shard.landOn, tumble
+	if s < CONFIG.fallAt then
+		local u = (s - CONFIG.burstAt) / (CONFIG.fallAt - CONFIG.burstAt)
+		position = shard.from:Lerp(shard.popTo, 1 - (1 - u) * (1 - u))
+	elseif s < CONFIG.landAt then
+		local u = (s - CONFIG.fallAt) / (CONFIG.landAt - CONFIG.fallAt)
+		local across = shard.popTo:Lerp(shard.landOn, u)
+		position = Vector3.new(across.X, shard.popTo.Y + (shard.landOn.Y - shard.popTo.Y) * u * u, across.Z) -- gravity
 	else
-		local from = fragment.from or shatter.root.CFrame
-		fragment.from = from
-		local u = t - fragment.burstAt
-		local travel = (1 - math.exp(-CONFIG.drag * u)) / CONFIG.drag
-		local position = from * fragment.home.Position
-			+ from:VectorToWorldSpace(fragment.velocity) * travel
-			- Vector3.new(0, CONFIG.gravity * fragment.sink * u * u / 2, 0)
-		local turned = fragment.spin * (1 - math.exp(-3 * u)) / 3
-		cf = CFrame.new(position) * from.Rotation * fragment.home.Rotation * CFrame.fromAxisAngle(fragment.axis, turned)
+		local b = math.clamp((s - CONFIG.landAt) / (CONFIG.settleAt - CONFIG.landAt - shard.delay), 0, 1)
+		position = shard.landOn + Vector3.new(0, CONFIG.bounce * math.sin(math.pi * b) * (1 - b), 0)
+		rotation = tumble:Lerp(shard.rest, b * b * (3 - 2 * b))
 	end
-	local fade = math.clamp((t - fragment.fadeAt) / (fragment.goneAt - fragment.fadeAt), 0, 1)
-	fade = fade * fade * (3 - 2 * fade)
-	-- Snaps in a little small while it is still on the shell, shrinks as it fades.
-	local grow = math.clamp((t - fragment.showAt) / 0.03, 0, 1)
-	local scale = (0.8 + 0.2 * grow) * (1 - 0.65 * fade)
-	for w, wedge in fragment.wedges do
-		wedge.Size = fragment.sizes[w] * scale
-		wedge.CFrame = cf * CFrame.new(fragment.offsets[w].Position * scale) * fragment.offsets[w].Rotation
-		wedge.Transparency = fragment.alpha + (1 - fragment.alpha) * fade
-	end
+	local fade = math.clamp((t - CONFIG.settleAt) / (CONFIG.life - CONFIG.settleAt), 0, 1)
+	shard.part.CFrame = CFrame.new(position) * rotation
+	shard.part.Transparency = CONFIG.shardAlpha + (1 - CONFIG.shardAlpha) * fade
+	shard.part.Color = shard.colour:Lerp(COLOURS.deep, fade)
+	shard.mesh.Scale = Vector3.one * CONFIG.shardScale * (1 - 0.15 * fade)
 end
 
 local function step()
@@ -591,8 +599,8 @@ local function step()
 			shatter.folder:Destroy()
 			table.remove(shatters, i)
 		else
-			for _, fragment in shatter.fragments do
-				place(shatter, fragment, t)
+			for _, shard in shatter.shards do
+				place(shard, t)
 			end
 		end
 	end
@@ -642,10 +650,20 @@ local function breakShield(character: Model, state: State, hitPosition: Vector3?
 	if not closeEnough(root) then
 		return
 	end
-	fx.anchor.CFrame = CFrame.lookAt(point + out * 0.25, point + out * 1.25)
+	local face = CFrame.lookAt(point + out * 0.25, point + out * 1.25)
+	fx.anchor.CFrame = face
 	emit(fx.flash, 1)
 
-	-- The thin shell shows for a moment, then runs outward as the ripple.
+	-- Cracks spread from the hit over the shell, which shows for a moment.
+	local cracks = make("ImageHandleAdornment", debris, {
+		Name = "Cracks",
+		Adornee = root,
+		CFrame = face,
+		Image = CONFIG.cracksImage,
+		Color3 = COLOURS.highlight,
+		Size = Vector2.one * CONFIG.cracksSize.Min,
+	})
+	tween(cracks, CONFIG.burstAt, { Size = Vector2.one * CONFIG.cracksSize.Max }, Enum.EasingStyle.Quint)
 	local shell = make("Part", nil, {
 		Name = "Shell",
 		Material = Enum.Material.ForceField,
@@ -662,23 +680,24 @@ local function breakShield(character: Model, state: State, hitPosition: Vector3?
 	make("SpecialMesh", shell, { MeshType = Enum.MeshType.Sphere })
 	make("WeldConstraint", shell, { Part0 = root, Part1 = shell })
 	shell.Parent = debris
+	-- The shell and cracks go as the shards leave it.
+	local gone = CONFIG.fallAt - CONFIG.burstAt
 	after(CONFIG.burstAt, function()
-		tween(shell, 0.2, { Size = state.size * CONFIG.rippleGrow }, Enum.EasingStyle.Quint)
-		tween(shell, 0.2, { Transparency = HIDDEN }, Enum.EasingStyle.Sine)
+		tween(shell, gone, { Size = state.size * CONFIG.rippleGrow, Transparency = HIDDEN }, Enum.EasingStyle.Quint)
+		tween(cracks, gone, { Transparency = HIDDEN })
 		fx.anchor.CFrame = CFrame.lookAt(state.centre, state.centre + out)
 		fx.sparks.SpreadAngle = Vector2.new(180, 180)
 		emit(fx.sparks, count(8))
 	end)
-	after(CONFIG.fadeAt - 0.06, function()
-		emit(fx.glints, count(5))
+	after(CONFIG.landAt, function()
+		emit(fx.glints, count(5)) -- a few glints as the shards hit the floor
 	end)
 
-	-- Fragments live in the world (they fly free of the body), anchored, moved by the one loop.
+	-- Shards live in the world (they fly free of the body), anchored, moved by the one loop.
 	local folder = make("Folder", Workspace, { Name = "ShieldPopFxFragments" })
 	table.insert(shatters, {
-		root = root,
 		started = os.clock(),
-		fragments = makeFragments(state, folder, point),
+		shards = makeShards(state, character, folder),
 		folder = folder,
 	})
 	if not stepping then
@@ -705,6 +724,9 @@ local function create(character: Model, root: BasePart): State
 		centre = centre,
 		fx = makeEmitters(root),
 		left = 0,
+		lastHit = 0,
+		lastFlash = 0,
+		ripple = nil,
 		chip = nil,
 		destroying = character.Destroying:Connect(function()
 			removeState(character)
@@ -739,9 +761,19 @@ function ShieldPopFx.set(character: Model, shieldLeft: number, hitPosition: Vect
 	elseif event == "appear" then
 		appear(state)
 	elseif event == "hit" then
-		hit(state, hitPosition)
-		if chip then
-			shakeChip(chip)
+		-- Sprayed: the number keeps counting every hit; ripples merge within hitGap, cores and shakes wait flashGap.
+		local now = os.clock()
+		local since = (now - state.lastHit) / CONFIG.timeScale
+		if since >= CONFIG.hitGap then
+			local flash = (now - state.lastFlash) / CONFIG.timeScale >= CONFIG.flashGap
+			state.lastHit = now
+			if flash then
+				state.lastFlash = now
+			end
+			hit(state, hitPosition, since < CONFIG.flashGap, flash)
+			if chip and flash then
+				shakeChip(chip)
+			end
 		end
 	end
 end

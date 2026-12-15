@@ -115,6 +115,26 @@ describe("ShieldPopFx on a character", function()
 		expect(ShieldPopFx.chipText(parent)).toBe("+18")
 	end)
 
+	it("keeps rapid fire to one ripple per gap, with the number exact, and a break in the same frame", function()
+		local character = fakeCharacter()
+		local parent = chipParent()
+		ShieldPopFx.set(character, 30, nil, parent)
+		local left = 30
+		for _ = 1, 12 do -- sprayed: twelve hits in one frame
+			left -= 2
+			ShieldPopFx.set(character, left, rootOf(character).Position, parent)
+		end
+		local ripples = 0
+		for _, child in rootOf(character):GetDescendants() do
+			ripples += if child.Name == "HitRipple" then 1 else 0
+		end
+		expect(ripples <= 1).toBe(true)
+		expect(ShieldPopFx.shieldLeft(character)).toBe(6)
+		ShieldPopFx.set(character, 0, rootOf(character).Position, parent) -- the break lands the same frame
+		expect(ShieldPopFx.isActive(character)).toBe(false)
+		task.wait(ShieldPopFx.CONFIG.life + 0.6) -- let the shatter finish before the next test counts fragments
+	end)
+
 	it("does not error when the body is already gone at the break", function()
 		local character = fakeCharacter()
 		ShieldPopFx.set(character, 30)
@@ -139,6 +159,44 @@ describe("ShieldPopFx on a character", function()
 		task.wait(ShieldPopFx.CONFIG.life + 0.6)
 		expect(workspace:FindFirstChild("ShieldPopFxFragments")).toBe(nil)
 		expect(rootOf(character):FindFirstChild("ShieldPopFxBreak")).toBe(nil)
+	end)
+
+	it("cracks from the hit, then drops the shard meshes into a ring on the floor", function()
+		local character = fakeCharacter()
+		local root = rootOf(character)
+		local camera = workspace.CurrentCamera
+		local here = (if camera then camera.CFrame.Position else Vector3.zero) + Vector3.new(0, 100, 20) -- in effect range
+		root.CFrame = CFrame.new(here)
+		local floor = Instance.new("Part")
+		floor.Anchored = true
+		floor.Size = Vector3.new(40, 1, 40)
+		floor.CFrame = CFrame.new(here - Vector3.new(0, 3.5, 0)) -- top 3 studs under the root
+		floor.Parent = workspace
+		table.insert(made, floor)
+		ShieldPopFx.set(character, 30)
+		ShieldPopFx.set(character, 0, root.Position + Vector3.new(0, 0.5, -1))
+		local cracks = root:FindFirstChild("Cracks", true)
+		assert(cracks and cracks:IsA("ImageHandleAdornment"), "no cracks")
+		expect(cracks.Image).toBe(ShieldPopFx.CONFIG.cracksImage)
+		local folder = workspace:FindFirstChild("ShieldPopFxFragments")
+		assert(folder, "no shards")
+		local shards = folder:GetChildren()
+		expect(#shards >= 5 and #shards <= #ShieldPopFx.CONFIG.shardMeshes).toBe(true)
+		for _, shard in shards do
+			local mesh = shard:FindFirstChildOfClass("SpecialMesh")
+			assert(mesh, "a shard without its mesh")
+			expect(table.find(ShieldPopFx.CONFIG.shardMeshes, mesh.MeshId) ~= nil).toBe(true)
+		end
+		task.wait(ShieldPopFx.CONFIG.settleAt + 0.02) -- landed and flat, not yet faded
+		local ring = ShieldPopFx.CONFIG.landRadius
+		for _, shard in shards do
+			local position = (shard :: BasePart).Position
+			local out = Vector2.new(position.X - here.X, position.Z - here.Z).Magnitude
+			expect(out > ring.Min - 0.05 and out < ring.Max + 0.05).toBe(true)
+			expect(math.abs(position.Y - (here.Y - 3)) < 0.3).toBe(true)
+		end
+		task.wait(ShieldPopFx.CONFIG.life + 0.6)
+		expect(workspace:FindFirstChild("ShieldPopFxFragments")).toBe(nil)
 	end)
 
 	it("clear removes the shell and the chip at once (round end)", function()

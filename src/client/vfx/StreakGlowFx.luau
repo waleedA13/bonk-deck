@@ -1,16 +1,17 @@
 --!strict
 -- Mewing Streak's glow (#15). A purple glow under the feet that adds a ring every 2 steps (6 steps to the max), and a
--- HUD chip with an icon, the exact bonus and 6 pips for the player with the card, so the stack reads with the sound
--- off and without the card's name.
+-- small HUD pill for the player with the card: an icon with a ring that fills over the 3 s to the next step, and the
+-- exact bonus beside it, so the stack reads with the sound off and without the card's name.
 -- Each step up plays a gain: a thin wave runs out along the ground, a few tapered streaks sweep up round the body and
 -- diamond sparkles rise. It grows with the stack (tiers: steps 1-2, 3-4, 5, and the max as its own milestone). A hit
 -- that resets it pulls the glow inward and breaks it into a few fragments.
--- Display only: call StreakGlowFx.set(character, bonus, maxBonus, chipParent?) whenever the server's streak bonus
--- changes (CardBuild.streakMultiplier - 1, and the card's maxBonus). Pass chipParent (the PlayerGui) for your own
--- character only.
+-- Display only: call StreakGlowFx.set(character, bonus, maxBonus, chipParent?, since?) whenever the server's streak
+-- bonus or start changes (CardBuild.streakMultiplier - 1, the card's maxBonus, and the server time of the last hit taken,
+-- which a hit moves even when the bonus stays 0). Pass chipParent (the PlayerGui) for your own character only.
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
 
 local StreakGlowFx = {}
 
@@ -27,12 +28,14 @@ local CONFIG = {
 	wisps = { 2, 3, 4, 6 }, -- streaks that sweep up round the body; phones get 60%
 	sparkles = { 3, 5, 7, 12 },
 	waveSeconds = 0.4,
-	waveReach = 2.2, -- studs past the glow's edge
+	waveReach = 0.9, -- studs past the ring: a gain stays about a body width wide, off the next player
+	ringRadius = 1.9, -- the one ground ring; the stack shows in its thickness and glow, not in more rings
 	wispSeconds = 0.5,
 	wispHeight = 5.6, -- studs from the feet to where a streak ends
 	wispRadius = 2.3, -- starts wide of the body and closes in, so the streaks wrap round it, not through it
 	wispTurns = 0.8, -- times round the body on the way up
 	lossSeconds = 0.22,
+	stepSeconds = 3, -- the card's everySeconds: how long the HUD ring takes to fill
 	timeScale = 1, -- 10 plays everything in slow motion, for tuning
 }
 StreakGlowFx.CONFIG = CONFIG
@@ -43,7 +46,7 @@ local INK = Color3.fromRGB(26, 26, 46)
 local PANEL = Color3.fromRGB(25, 25, 40)
 local PURPLE = COLOURS.primary
 local LILAC = COLOURS.lavender
-local PIP_OFF = Color3.fromRGB(90, 90, 120)
+local TRACK = Color3.fromRGB(90, 90, 120)
 local WHITE = Color3.fromRGB(255, 255, 255)
 local HUD_YELLOW = Color3.fromRGB(255, 220, 90)
 
@@ -51,8 +54,8 @@ local HUD_YELLOW = Color3.fromRGB(255, 220, 90)
 local GLINT = "rbxassetid://131000957970527" -- glint_star4
 
 local STEPS = 6
-local RINGS = 3
 local TAG_DISTANCE = 160
+local CHIP_WIDTH, CHIP_HEIGHT = 84, 30
 local SPARKLE_RATE = 6
 
 type Ring = { ink: CylinderHandleAdornment, glow: CylinderHandleAdornment, radius: number }
@@ -60,12 +63,13 @@ type Chip = {
 	gui: ScreenGui,
 	pop: UIScale,
 	label: TextLabel,
-	pips: { Frame },
 	frame: Frame,
 	icon: Frame,
+	sweep: NumberValue, -- 0 to 1: how far the ring round the icon has filled toward the next step
+	ring: { UIStroke },
 	shown: NumberValue,
 	exact: string, -- the label once the number has stopped counting
-	steps: number, -- what the pips should show; late animations check it
+	steps: number,
 }
 -- One streak of energy sweeping up round the body: two attachments carrying a tapered Trail.
 type Wisp = {
@@ -86,7 +90,7 @@ type State = {
 	feet: CFrame,
 	feetY: number,
 	generation: number, -- bumps on every change, so a loss that is still playing does not undo a new gain
-	rings: { Ring },
+	ring: Ring,
 	sparkles: ParticleEmitter,
 	shatter: ParticleEmitter,
 	attachment: Attachment,
@@ -117,8 +121,9 @@ function StreakGlowFx.labelFor(bonus: number): string
 	return `+{text}%`
 end
 
-function StreakGlowFx.ringsFor(steps: number): number
-	return math.clamp(math.ceil(steps / 2), 0, RINGS)
+-- How thick the ground ring is (studs) at this many steps; 0 hides it.
+function StreakGlowFx.bandFor(steps: number): number
+	return if steps > 0 then 0.08 + math.min(steps, STEPS) * 0.05 else 0
 end
 
 -- How strong a gain looks: 0 none, 1 steps 1-2, 2 steps 3-4, 3 step 5, 4 the max.
@@ -182,7 +187,7 @@ local function stroke(parent: Instance, thickness: number)
 	local s = Instance.new("UIStroke")
 	s.Color = INK
 	s.Thickness = thickness
-	s.LineJoinMode = Enum.LineJoinMode.Bevel
+	s.LineJoinMode = Enum.LineJoinMode.Round -- Bevel squares off a pill's round ends
 	s.Parent = parent
 end
 
@@ -191,7 +196,7 @@ local function makeTag(root: BasePart): (BillboardGui, TextLabel)
 	tag.Name = "StreakTag"
 	tag.Adornee = root
 	tag.StudsOffsetWorldSpace = Vector3.new(0, root.Size.Y / 2 + 2.4, 0)
-	tag.Size = UDim2.fromOffset(72, 30)
+	tag.Size = UDim2.fromOffset(52, 22)
 	tag.LightInfluence = 0
 	tag.MaxDistance = TAG_DISTANCE
 	tag.Enabled = false
@@ -199,7 +204,7 @@ local function makeTag(root: BasePart): (BillboardGui, TextLabel)
 	label.Size = UDim2.fromScale(1, 1)
 	label.BackgroundColor3 = PANEL
 	label.Font = Enum.Font.FredokaOne
-	label.TextSize = 20
+	label.TextSize = 15
 	label.TextColor3 = HUD_YELLOW
 	corner(label, UDim.new(0.5, 0))
 	stroke(label, 2)
@@ -209,6 +214,54 @@ local function makeTag(root: BasePart): (BillboardGui, TextLabel)
 	return tag, label
 end
 
+-- A ring round the icon that fills clockwise from the top: two clipped halves, each showing the ring cut by a
+-- hard-edged gradient that turns with the progress.
+local function sweepRing(parent: Frame, thickness: number): (NumberValue, { UIStroke })
+	local gradients: { UIGradient } = {}
+	local strokes: { UIStroke } = {}
+	for half = 0, 1 do
+		local clip = Instance.new("Frame")
+		clip.Name = if half == 0 then "SweepRight" else "SweepLeft"
+		clip.BackgroundTransparency = 1
+		clip.ClipsDescendants = true
+		clip.Position = UDim2.fromScale(if half == 0 then 0.5 else 0, 0)
+		clip.Size = UDim2.fromScale(0.5, 1)
+		local circle = Instance.new("Frame")
+		circle.BackgroundTransparency = 1
+		-- Inset by the stroke, which draws outside the frame.
+		circle.Position = UDim2.new(if half == 0 then -1 else 0, thickness, 0, thickness)
+		circle.Size = UDim2.new(2, -thickness * 2, 1, -thickness * 2)
+		corner(circle, UDim.new(0.5, 0))
+		local s = Instance.new("UIStroke")
+		s.Color = PURPLE
+		s.Thickness = thickness
+		local g = Instance.new("UIGradient")
+		g.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0),
+			NumberSequenceKeypoint.new(0.5, 0),
+			NumberSequenceKeypoint.new(0.501, 1),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		g.Parent = s
+		s.Parent = circle
+		circle.Parent = clip
+		clip.Parent = parent
+		gradients[half + 1] = g
+		strokes[half + 1] = s
+	end
+	local progress = Instance.new("NumberValue")
+	progress.Name = "Sweep"
+	local function draw(value: number)
+		local angle = 360 * math.clamp(value, 0, 1)
+		gradients[1].Rotation = math.min(angle, 180)
+		gradients[2].Rotation = math.max(angle, 180)
+	end
+	progress.Changed:Connect(draw)
+	draw(0)
+	progress.Parent = parent
+	return progress, strokes
+end
+
 local function makeChip(parent: Instance): Chip
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "StreakChip"
@@ -216,20 +269,19 @@ local function makeChip(parent: Instance): Chip
 	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
 	gui.DisplayOrder = 5
 
-	-- Holder carries the device scale (same rule as #7's HUD: clamp(short side / 720, 0.75, 1.3)).
+	-- A small pill on the left edge under #7's owned-card fan, clear of the crosshair and the move stick. The holder
+	-- carries the device scale, kept small: clamp(short side / 720, 0.85, 1).
 	local holder = Instance.new("Frame")
 	holder.Name = "Holder"
 	holder.BackgroundTransparency = 1
-	-- Left edge under #7's owned-card fan, clear of the centre (your own shield's POP! and the crosshair) and of the
-	-- move stick at the bottom left.
 	holder.Position = UDim2.fromOffset(12, 110)
-	holder.Size = UDim2.fromOffset(156, 56)
+	holder.Size = UDim2.fromOffset(CHIP_WIDTH, CHIP_HEIGHT)
 	local deviceScale = Instance.new("UIScale")
 	deviceScale.Parent = holder
 	local function rescale()
 		local size = gui.AbsoluteSize
 		local short = math.min(size.X, size.Y)
-		deviceScale.Scale = if short > 0 then math.clamp(short / 720, 0.75, 1.3) else 1
+		deviceScale.Scale = if short > 0 then math.clamp(short / 720, 0.85, 1) else 1
 	end
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(rescale)
 	rescale()
@@ -241,58 +293,64 @@ local function makeChip(parent: Instance): Chip
 	frame.Position = UDim2.fromScale(0.5, 0.5)
 	frame.Size = UDim2.fromScale(1, 1)
 	frame.BackgroundColor3 = PANEL
-	frame.BackgroundTransparency = 0.25
-	corner(frame, UDim.new(0.3, 0))
-	stroke(frame, 3)
+	frame.BackgroundTransparency = 0.35
+	corner(frame, UDim.new(0.5, 0))
+	stroke(frame, 2)
 	local pop = Instance.new("UIScale")
 	pop.Parent = frame
 	frame.Parent = holder
 
-	-- Icon: a purple disc with a white jaw chevron, drawn from frames (no upload, no words).
+	-- Icon slot: a dim track, the sweep ring over it, and a purple disc with a white jaw chevron (no upload, no words).
+	local slot = Instance.new("Frame")
+	slot.Name = "IconSlot"
+	slot.BackgroundTransparency = 1
+	slot.Position = UDim2.fromOffset(2, 2)
+	slot.Size = UDim2.fromOffset(CHIP_HEIGHT - 4, CHIP_HEIGHT - 4)
+	slot.Parent = frame
+	local track = Instance.new("Frame")
+	track.Name = "Track"
+	track.BackgroundTransparency = 1
+	track.Position = UDim2.fromOffset(3, 3)
+	track.Size = UDim2.new(1, -6, 1, -6)
+	corner(track, UDim.new(0.5, 0))
+	local trackStroke = Instance.new("UIStroke")
+	trackStroke.Color = TRACK
+	trackStroke.Thickness = 3
+	trackStroke.Parent = track
+	track.Parent = slot
+	local sweep, ring = sweepRing(slot, 3)
+
 	local icon = Instance.new("Frame")
 	icon.Name = "Icon"
-	icon.Position = UDim2.fromOffset(8, 8)
-	icon.Size = UDim2.fromOffset(40, 40)
+	icon.AnchorPoint = Vector2.new(0.5, 0.5)
+	icon.Position = UDim2.fromScale(0.5, 0.5)
+	icon.Size = UDim2.fromOffset(16, 16)
 	icon.BackgroundColor3 = PURPLE
 	corner(icon, UDim.new(0.5, 0))
-	stroke(icon, 3)
 	for _, side in { -1, 1 } do
 		local stick = Instance.new("Frame")
 		stick.AnchorPoint = Vector2.new(0.5, 0.5)
-		stick.Position = UDim2.fromOffset(20 + side * 5, 21)
-		stick.Size = UDim2.fromOffset(5, 18)
+		stick.Position = UDim2.fromOffset(8 + side * 2, 8)
+		stick.Size = UDim2.fromOffset(2, 8)
 		stick.Rotation = side * 35
 		stick.BackgroundColor3 = WHITE
 		stick.BorderSizePixel = 0
 		corner(stick, UDim.new(0.5, 0))
 		stick.Parent = icon
 	end
-	icon.Parent = frame
+	icon.Parent = slot
 
 	local label = Instance.new("TextLabel")
 	label.Name = "Bonus"
 	label.BackgroundTransparency = 1
-	label.Position = UDim2.fromOffset(56, 4)
-	label.Size = UDim2.fromOffset(94, 30)
+	label.Position = UDim2.fromOffset(CHIP_HEIGHT + 2, 0)
+	label.Size = UDim2.new(1, -(CHIP_HEIGHT + 6), 1, 0)
 	label.Font = Enum.Font.FredokaOne
-	label.TextSize = 26
+	label.TextSize = 18
 	label.TextXAlignment = Enum.TextXAlignment.Left
 	label.TextColor3 = WHITE
-	stroke(label, 2.5)
+	stroke(label, 1.5)
 	label.Parent = frame
-
-	local pips = {}
-	for i = 1, STEPS do
-		local pip = Instance.new("Frame")
-		pip.Name = `Pip{i}`
-		pip.Position = UDim2.fromOffset(58 + (i - 1) * 14, 38)
-		pip.Size = UDim2.fromOffset(10, 10)
-		pip.BackgroundColor3 = PIP_OFF
-		corner(pip, UDim.new(0.5, 0))
-		stroke(pip, 1.5)
-		pip.Parent = frame
-		pips[i] = pip
-	end
 
 	-- The number counts to its new value: whole percents on the way, the exact text once it stops.
 	local shown = Instance.new("NumberValue")
@@ -302,9 +360,10 @@ local function makeChip(parent: Instance): Chip
 		gui = gui,
 		pop = pop,
 		label = label,
-		pips = pips,
 		frame = frame,
 		icon = icon,
+		sweep = sweep,
+		ring = ring,
 		shown = shown,
 		exact = "",
 		steps = 0,
@@ -317,16 +376,43 @@ local function makeChip(parent: Instance): Chip
 	return chip
 end
 
-local function updateChip(chip: Chip, steps: number, bonus: number, label: string, previous: number)
+-- How far toward the next step the streak is (0 to 1), from the server time it started; full at the max.
+function StreakGlowFx.sweepFor(steps: number, since: number?, now: number): number
+	if steps >= STEPS then
+		return 1
+	elseif not since then
+		return 0
+	end
+	return (math.max(now - since, 0) % CONFIG.stepSeconds) / CONFIG.stepSeconds
+end
+
+local function updateChip(chip: Chip, steps: number, bonus: number, label: string, previous: number, since: number?)
 	chip.steps, chip.exact = steps, label
 	chip.label.TextColor3 = if steps > 0 then HUD_YELLOW else WHITE
 	tween(chip.shown, 0.25, { Value = bonus })
 	after(0.27, function()
 		chip.label.Text = chip.exact
 	end)
+
+	-- The ring fills toward the next step like a cooldown; full and bright at the max.
+	local filled = StreakGlowFx.sweepFor(steps, since, Workspace:GetServerTimeNow())
+	chip.sweep.Value = filled
+	if steps < STEPS then
+		TweenService
+			:Create(
+				chip.sweep,
+				TweenInfo.new((1 - filled) * CONFIG.stepSeconds, Enum.EasingStyle.Linear),
+				{ Value = 1 }
+			)
+			:Play()
+	end
+	for _, s in chip.ring do
+		s.Color = if steps >= STEPS then COLOURS.highlight else PURPLE
+	end
+
 	if steps > previous then
-		-- The chip settles like something landed on it: 1 -> 1.12 -> 0.98 -> 1.
-		tween(chip.pop, 0.07, { Scale = 1.12 })
+		-- The pill settles like something landed on it: 1 -> 1.15 -> 0.98 -> 1, and the icon flashes.
+		tween(chip.pop, 0.07, { Scale = 1.15 })
 		after(0.07, function()
 			tween(chip.pop, 0.1, { Scale = 0.98 }, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
 		end)
@@ -335,44 +421,10 @@ local function updateChip(chip: Chip, steps: number, bonus: number, label: strin
 		end)
 		chip.icon.BackgroundColor3 = COLOURS.highlight
 		tween(chip.icon, 0.3, { BackgroundColor3 = PURPLE })
-		-- Each new pip is lit by a small glow that travels to it from the icon, one after the other.
-		for i = previous + 1, steps do
-			local pip = chip.pips[i]
-			after((i - previous - 1) * 0.07, function()
-				local glow = Instance.new("Frame")
-				glow.AnchorPoint = Vector2.new(0.5, 0.5)
-				glow.Position = UDim2.fromOffset(28, 28)
-				glow.Size = UDim2.fromOffset(9, 9)
-				glow.BackgroundColor3 = COLOURS.highlight
-				glow.BorderSizePixel = 0
-				glow.ZIndex = 3
-				corner(glow, UDim.new(0.5, 0))
-				glow.Parent = chip.frame
-				tween(glow, 0.18, { Position = pip.Position + UDim2.fromOffset(5, 5) })
-				after(0.18, function()
-					if chip.steps >= i then
-						pip.BackgroundColor3 = PURPLE
-						pip.Size = UDim2.fromOffset(15, 15)
-						tween(pip, 0.2, { Size = UDim2.fromOffset(10, 10) }, Enum.EasingStyle.Back)
-					end
-					tween(glow, 0.12, { BackgroundTransparency = 1, Size = UDim2.fromOffset(18, 18) })
-					after(0.12, function()
-						glow:Destroy()
-					end)
-				end)
-			end)
-		end
 	elseif steps < previous then
-		-- Lost it: a short shake, and the pips go out from the right.
-		chip.frame.Position = UDim2.new(0.5, 6, 0.5, 0)
+		-- Lost it: one short shake.
+		chip.frame.Position = UDim2.new(0.5, 5, 0.5, 0)
 		tween(chip.frame, 0.25, { Position = UDim2.fromScale(0.5, 0.5) }, Enum.EasingStyle.Elastic)
-		for i = previous, steps + 1, -1 do
-			after((previous - i) * 0.03, function()
-				if chip.steps < i then
-					tween(chip.pips[i], 0.12, { BackgroundColor3 = PIP_OFF })
-				end
-			end)
-		end
 	end
 end
 
@@ -473,7 +525,7 @@ end
 -- A step up. Stronger at each tier; the max gets its own milestone.
 local function gain(state: State, steps: number)
 	local tier = StreakGlowFx.tierFor(steps)
-	local edge = 1.4 + steps * 0.3
+	local edge = state.ring.radius
 	-- The ground pulses brighter for a moment, then settles (the tween in set() brings it back).
 	state.disc.Transparency = 0.35
 	for i = 1, CONFIG.waves[tier] do
@@ -494,12 +546,12 @@ local function gain(state: State, steps: number)
 end
 
 -- A hit ended it: the glow pulls inward and dims, then breaks into a few fragments.
-local function lose(state: State, rings: number)
+local function lose(state: State)
 	local generation = state.generation
 	local seconds = CONFIG.lossSeconds
-	wave(state, 0, 1.6 + rings * 0.6, 0.3, LILAC)
-	for i = 1, rings do
-		local ring = state.rings[i]
+	local ring = state.ring
+	wave(state, 0, ring.radius, 0.3, LILAC)
+	do
 		ring.ink.Visible, ring.glow.Visible = true, true
 		for _, part in { ring.ink, ring.glow } do
 			tween(
@@ -516,9 +568,7 @@ local function lose(state: State, rings: number)
 		if state.generation ~= generation then
 			return
 		end
-		for _, ring in state.rings do
-			ring.ink.Visible, ring.glow.Visible = false, false
-		end
+		ring.ink.Visible, ring.glow.Visible = false, false
 		state.shatter.TimeScale = 1 / CONFIG.timeScale
 		state.shatter:Emit(math.max(1, math.round(8 * quality())))
 	end)
@@ -553,9 +603,9 @@ local function create(character: Model, root: BasePart): State
 	folder.Name = "StreakGlowFx"
 	folder.Parent = root
 	local disc = flatRing(root, folder, feet, { Name = "Disc", Radius = 1.6, Color3 = PURPLE, Transparency = 1 })
-	local rings = {}
-	for i = 1, RINGS do
-		local radius = 1 + i * 0.6
+	local ring: Ring
+	do
+		local radius = CONFIG.ringRadius
 		local ink = flatRing(root, folder, feet, {
 			Name = "RingInk",
 			Radius = radius + 0.1,
@@ -571,7 +621,7 @@ local function create(character: Model, root: BasePart): State
 			Color3 = LILAC,
 			Visible = false,
 		})
-		rings[i] = { ink = ink, glow = glow, radius = radius }
+		ring = { ink = ink, glow = glow, radius = radius }
 	end
 	local attachment = Instance.new("Attachment")
 	attachment.Name = "StreakGlowFxFeet"
@@ -614,7 +664,7 @@ local function create(character: Model, root: BasePart): State
 		feet = feet,
 		feetY = feetY,
 		generation = 0,
-		rings = rings,
+		ring = ring,
 		sparkles = sparkles,
 		shatter = shatter,
 		attachment = attachment,
@@ -632,7 +682,7 @@ local function create(character: Model, root: BasePart): State
 end
 
 -- The one entry point: this character's streak bonus now (0.15 = +15%), out of the card's max.
-function StreakGlowFx.set(character: Model, bonus: number, maxBonus: number, chipParent: Instance?)
+function StreakGlowFx.set(character: Model, bonus: number, maxBonus: number, chipParent: Instance?, since: number?)
 	local state = states[character]
 	if not state then
 		if bonus <= 0 and not chipParent then
@@ -648,7 +698,7 @@ function StreakGlowFx.set(character: Model, bonus: number, maxBonus: number, chi
 	local previous = state.steps
 	local steps = StreakGlowFx.stepsFor(bonus, maxBonus)
 	local label = StreakGlowFx.labelFor(bonus)
-	local rings = StreakGlowFx.ringsFor(steps)
+	local band = StreakGlowFx.bandFor(steps)
 	local atMax = steps == STEPS
 	state.steps, state.label = steps, label
 
@@ -659,32 +709,33 @@ function StreakGlowFx.set(character: Model, bonus: number, maxBonus: number, chi
 	state.tagLabel.Text = label
 
 	if steps == 0 and previous > 0 then
-		lose(state, StreakGlowFx.ringsFor(previous))
+		lose(state)
 	else
-		for i, ring in state.rings do
-			local on = i <= rings
-			local new = on and not ring.glow.Visible
-			ring.ink.Visible, ring.glow.Visible = on, on
-			-- At rest size (a loss may have left it small); a ring that is new draws outward into place.
-			local from = if new then 0.6 else 1
-			ring.ink.Radius, ring.ink.InnerRadius = (ring.radius + 0.1) * from, (ring.radius - 0.16) * from
-			ring.glow.Radius, ring.glow.InnerRadius = ring.radius * from, (ring.radius - 0.08) * from
-			ring.ink.Transparency, ring.glow.Transparency = 0, 0
+		local ring = state.ring
+		local on = band > 0
+		local new = on and not ring.glow.Visible
+		ring.ink.Visible, ring.glow.Visible = on, on
+		if on then
+			-- Thicker and brighter with each step; a new ring draws outward into place.
+			local r = ring.radius
 			if new then
-				tween(
-					ring.ink,
-					0.3,
-					{ Radius = ring.radius + 0.1, InnerRadius = ring.radius - 0.16 },
-					Enum.EasingStyle.Back
-				)
-				tween(ring.glow, 0.3, { Radius = ring.radius, InnerRadius = ring.radius - 0.08 }, Enum.EasingStyle.Back)
+				ring.ink.Radius, ring.ink.InnerRadius = r * 0.6, r * 0.5
+				ring.glow.Radius, ring.glow.InnerRadius = r * 0.6, r * 0.55
 			end
+			-- Opaque: a see-through glow sorts under the ink and vanishes, so the stack brightens by colour.
+			ring.ink.Transparency, ring.glow.Transparency = 0, 0
+			tween(ring.ink, 0.3, { Radius = r + 0.1, InnerRadius = r - band - 0.08 }, Enum.EasingStyle.Back)
+			tween(ring.glow, 0.3, {
+				Radius = r,
+				InnerRadius = r - band,
+				Color3 = COLOURS.violet:Lerp(COLOURS.highlight, (math.min(steps, STEPS) - 1) / (STEPS - 1)),
+			}, Enum.EasingStyle.Back)
 		end
 		if steps > previous then
 			gain(state, steps)
 		end
 		tween(state.disc, 0.35, {
-			Radius = 1.4 + steps * 0.3,
+			Radius = 1.2 + steps * 0.1, -- stays inside the ring
 			Transparency = if steps > 0 then 0.8 - steps * 0.05 else 1,
 		})
 	end
@@ -693,7 +744,7 @@ function StreakGlowFx.set(character: Model, bonus: number, maxBonus: number, chi
 		if not state.chip then
 			state.chip = makeChip(chipParent)
 		end
-		updateChip(state.chip :: Chip, steps, bonus, label, previous)
+		updateChip(state.chip :: Chip, steps, bonus, label, previous, since)
 	end
 end
 
@@ -702,14 +753,14 @@ function StreakGlowFx.clear(character: Model)
 	removeState(character)
 end
 
-function StreakGlowFx.state(character: Model): { steps: number, rings: number, atMax: boolean, label: string }?
+function StreakGlowFx.state(character: Model): { steps: number, band: number, atMax: boolean, label: string }?
 	local state = states[character]
 	if not state then
 		return nil
 	end
 	return {
 		steps = state.steps,
-		rings = StreakGlowFx.ringsFor(state.steps),
+		band = StreakGlowFx.bandFor(state.steps),
 		atMax = state.steps == STEPS,
 		label = state.label,
 	}
@@ -727,16 +778,10 @@ function StreakGlowFx.chipText(parent: Instance): string?
 	return if label and label:IsA("TextLabel") then label.Text else nil
 end
 
-function StreakGlowFx.chipPips(parent: Instance): number
-	local chip = findChip(parent)
-	local count = 0
-	for i = 1, STEPS do
-		local pip = chip and chip:FindFirstChild(`Pip{i}`)
-		if pip and pip:IsA("Frame") and pip.BackgroundColor3 == PURPLE then
-			count += 1
-		end
-	end
-	return count
+function StreakGlowFx.chipSweep(parent: Instance): number?
+	local gui = parent:FindFirstChild("StreakChip", true)
+	local fill = gui and gui:FindFirstChild("Sweep", true)
+	return if fill and fill:IsA("NumberValue") then fill.Value else nil
 end
 
 return StreakGlowFx

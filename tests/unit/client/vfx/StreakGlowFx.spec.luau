@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local StreakGlowFx = require(StarterPlayer.StarterPlayerScripts.Client.vfx.StreakGlowFx)
+local MewingStreak = require(ReplicatedStorage.Shared.Cards.Definitions.MewingStreak)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -64,12 +65,11 @@ describe("StreakGlowFx numbers", function()
 		expect(StreakGlowFx.labelFor(0.75)).toBe("+75%")
 	end)
 
-	it("adds a glow ring every 2 steps", function()
-		expect(StreakGlowFx.ringsFor(0)).toBe(0)
-		expect(StreakGlowFx.ringsFor(1)).toBe(1)
-		expect(StreakGlowFx.ringsFor(2)).toBe(1)
-		expect(StreakGlowFx.ringsFor(3)).toBe(2)
-		expect(StreakGlowFx.ringsFor(6)).toBe(3)
+	it("thickens one ground ring with each step instead of adding rings", function()
+		expect(StreakGlowFx.bandFor(0)).toBe(0)
+		expect(StreakGlowFx.bandFor(1)).toBeCloseTo(0.13, 6)
+		expect(StreakGlowFx.bandFor(6)).toBeCloseTo(0.38, 6)
+		expect(StreakGlowFx.bandFor(9)).toBeCloseTo(0.38, 6)
 	end)
 
 	it("makes a gain stronger in tiers, with the max on its own", function()
@@ -85,31 +85,52 @@ describe("StreakGlowFx on a character", function()
 	it("grows the glow with the stack and lights the max only at max", function()
 		local character = fakeCharacter()
 		StreakGlowFx.set(character, 0.05, 0.3)
-		expect(StreakGlowFx.state(character)).toEqual({ steps = 1, rings = 1, atMax = false, label = "+5%" })
+		expect(StreakGlowFx.state(character)).toEqual({
+			steps = 1,
+			band = StreakGlowFx.bandFor(1),
+			atMax = false,
+			label = "+5%",
+		})
 		StreakGlowFx.set(character, 0.3, 0.3)
-		expect(StreakGlowFx.state(character)).toEqual({ steps = 6, rings = 3, atMax = true, label = "+30%" })
+		expect(StreakGlowFx.state(character)).toEqual({
+			steps = 6,
+			band = StreakGlowFx.bandFor(6),
+			atMax = true,
+			label = "+30%",
+		})
 	end)
 
 	it("drops back to nothing on a hit", function()
 		local character = fakeCharacter()
 		StreakGlowFx.set(character, 0.3, 0.3)
 		StreakGlowFx.set(character, 0, 0.3)
-		expect(StreakGlowFx.state(character)).toEqual({ steps = 0, rings = 0, atMax = false, label = "+0%" })
+		expect(StreakGlowFx.state(character)).toEqual({ steps = 0, band = 0, atMax = false, label = "+0%" })
 	end)
 
-	it("shows the chip only where it is asked for, with the number and filled pips", function()
+	it("shows the chip only where it is asked for, with the number and a filling ring", function()
 		local character = fakeCharacter()
 		local parent = chipParent()
 		StreakGlowFx.set(character, 0.15, 0.3, parent)
 		local chip = parent:FindFirstChild("StreakChip", true)
 		expect(chip).never.toBeNil()
-		task.wait(0.7) -- the number counts up and the pips light one by one
+		task.wait(0.5) -- the number counts up while the ring fills toward the next step
 		expect(StreakGlowFx.chipText(parent)).toBe("+15%")
-		expect(StreakGlowFx.chipPips(parent)).toBe(3)
+		expect(StreakGlowFx.chipSweep(parent)).toBeGreaterThan(0.1)
+		StreakGlowFx.set(character, 0.3, 0.3, parent)
+		expect(StreakGlowFx.chipSweep(parent)).toBe(1) -- full at the max
 		StreakGlowFx.set(character, 0, 0.3, parent)
+		expect(StreakGlowFx.chipSweep(parent)).toBe(0) -- a hit restarts it
 		task.wait(0.5)
 		expect(StreakGlowFx.chipText(parent)).toBe("+0%")
-		expect(StreakGlowFx.chipPips(parent)).toBe(0)
+	end)
+
+	it("fills the ring from when the streak started, every step's seconds", function()
+		expect(StreakGlowFx.CONFIG.stepSeconds).toBe((MewingStreak.effects[1] :: any).everySeconds)
+		expect(StreakGlowFx.sweepFor(1, nil, 10)).toBe(0)
+		expect(StreakGlowFx.sweepFor(1, 10, 11.5)).toBeCloseTo(0.5)
+		expect(StreakGlowFx.sweepFor(2, 10, 17.5)).toBeCloseTo(0.5) -- the second step's 3 s, half gone
+		expect(StreakGlowFx.sweepFor(0, 12, 11)).toBe(0) -- clocks a little apart
+		expect(StreakGlowFx.sweepFor(6, 10, 11)).toBe(1)
 	end)
 
 	it("builds nothing for a character with no streak and no chip", function()
