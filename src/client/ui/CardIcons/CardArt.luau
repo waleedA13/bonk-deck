@@ -5,8 +5,8 @@
 
 local CardArt = {}
 
--- Empty until the sheet is uploaded to the group: cards then keep their plain art window.
-CardArt.SHEET = ""
+-- Group-owned Image (Risotto Games); its Decal is 111527096132539. Left empty, cards keep their plain art window.
+CardArt.SHEET = "rbxassetid://86616885794762"
 CardArt.CELL = 256
 CardArt.SHEET_SIZE = Vector2.new(1024, 768)
 CardArt.ORDER = table.freeze({
