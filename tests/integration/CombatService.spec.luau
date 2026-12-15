@@ -1426,6 +1426,17 @@ describe("CombatService: movement cards on the character (#66)", function()
 		expect(evidence.inFlight).toBe(0)
 	end)
 
+	it("samples each flight's peak height for the high-flight evidence", function()
+		local t = freshTime()
+		local player, model = combatant("Flyer", Vector3.zero, t)
+		local evidence = CombatService.movementFor(player.UserId)
+		assert(evidence, "expected movement evidence")
+		evidence.airborne, evidence.takeoffY, evidence.peakY = true, BASE.Y, BASE.Y
+		moveTo(model, Vector3.new(0, 30, 0), t + 0.5)
+		moveTo(model, Vector3.zero, t + 1)
+		expect(evidence.peakY).toBeCloseTo(BASE.Y + 30, 5)
+	end)
+
 	it("publishes Triple Jump's air jumps, capped at 2", function()
 		local t = freshTime()
 		local one = carded("One", Vector3.zero, t, { Cards.get("TripleJump") })

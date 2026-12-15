@@ -85,3 +85,82 @@ describe("AirJumpRules spending and landing", function()
 		expect(state.left).toBe(0)
 	end)
 end)
+
+describe("AirJumpRules.velocityFor (the flight cap)", function()
+	local G = 196.2
+	local function speed(height: number): number
+		return math.sqrt(2 * G * height)
+	end
+
+	it("caps a full flight at 18 studs over the takeoff, refusing with under half a stud left", function()
+		expect(C.MaxJumpRise).toBe(18)
+		expect(C.MinHeadroom).toBe(0.5)
+	end)
+
+	it("gives the normal jump speed while the jump stays under the cap", function()
+		-- 1 Triple Jump without Moon Shoes: an air jump at the top of a 7.2 stud ground jump peaks at 14.4.
+		expect(AirJumpRules.velocityFor(7.2, 0, 7.2, G, C.MaxJumpRise)).toBeCloseTo(speed(7.2), 5)
+		expect(AirJumpRules.velocityFor(105, 100, 7.2, G, C.MaxJumpRise)).toBeCloseTo(speed(7.2), 5)
+	end)
+
+	it("slows a jump that would pass the cap so it peaks right at takeoff + MaxJumpRise", function()
+		local v = AirJumpRules.velocityFor(12, 0, 10.08, G, 18)
+		assert(v, "expected a jump")
+		expect(v).toBeCloseTo(speed(6), 5)
+		expect(12 + v * v / (2 * G)).toBeCloseTo(18, 5)
+	end)
+
+	it("refuses when less than MinHeadroom is left, and above the cap", function()
+		expect(AirJumpRules.velocityFor(17.6, 0, 7.2, G, 18)).toBe(nil)
+		expect(AirJumpRules.velocityFor(25, 0, 7.2, G, 18)).toBe(nil)
+		expect(AirJumpRules.velocityFor(17.4, 0, 7.2, G, 18)).toBeCloseTo(speed(0.6), 5)
+	end)
+end)
+
+describe("AirJumpRules takeoff and airJump", function()
+	local G = 196.2
+
+	it("takes off from the root's height when it leaves real floor, walking off a ledge included", function()
+		local state = AirJumpRules.new()
+		AirJumpRules.land(state, 1)
+		AirJumpRules.leaveGround(state, 12)
+		expect(state.takeoffY).toBe(12)
+		AirJumpRules.land(state, 1)
+		AirJumpRules.leaveGround(state, 3)
+		expect(state.takeoffY).toBe(3)
+	end)
+
+	it("keeps the old takeoff after touching a wall or a steep slope, so walls can't ratchet a flight up", function()
+		local state = AirJumpRules.new()
+		AirJumpRules.land(state, 1)
+		AirJumpRules.leaveGround(state, 3)
+		AirJumpRules.land(state, 0.2)
+		AirJumpRules.leaveGround(state, 20)
+		expect(state.takeoffY).toBe(3)
+	end)
+
+	it("spends an air jump and returns its speed, and a refused press spends nothing", function()
+		local state = AirJumpRules.new()
+		AirJumpRules.setAllowance(state, 2)
+		AirJumpRules.land(state, 1)
+		AirJumpRules.leaveGround(state, 0)
+		local v = AirJumpRules.airJump(state, true, false, 10, 10.08, G)
+		assert(v, "expected a jump")
+		expect(10 + v * v / (2 * G)).toBeCloseTo(C.MaxJumpRise, 5)
+		expect(state.left).toBe(1)
+		expect(AirJumpRules.airJump(state, true, false, 17.8, 10.08, G)).toBe(nil)
+		expect(state.left).toBe(1)
+		expect(AirJumpRules.airJump(state, false, false, 1, 10.08, G)).toBe(nil)
+		expect(AirJumpRules.airJump(state, true, true, 1, 10.08, G)).toBe(nil)
+		expect(state.left).toBe(1)
+	end)
+
+	it("takes off from where it is when no floor was ever seen (a spawn mid-air)", function()
+		local state = AirJumpRules.new()
+		AirJumpRules.setAllowance(state, 1)
+		state.left = 1
+		local v = AirJumpRules.airJump(state, true, false, 50, 7.2, G)
+		assert(v, "expected a jump")
+		expect(v).toBeCloseTo(math.sqrt(2 * G * 7.2), 5)
+	end)
+end)
