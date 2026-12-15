@@ -2,7 +2,7 @@
 -- What each player did in the current match (#21), so rewards only pay players who took part (RewardConfig's
 -- MinActiveShots and MinActiveDamage). Counted only from server hooks: combat (#4) calls DataRuntime.shotAccepted for
 -- each shot the server accepted and DataRuntime.damageDealt for damage it applied. Nothing here reads a client claim.
--- DataRuntime resets a match's players when it starts and clears the finishers once the match is paid.
+-- DataRuntime resets every count when a match starts and clears the finishers once the match is paid.
 -- Spec: tests/unit/server/Data/MatchActivity.spec.luau
 
 export type Counts = { shots: number, damage: number }
@@ -25,11 +25,11 @@ local function countsFor(self: MatchActivity, player: Player): Counts
 	return counts
 end
 
--- A new match started with these players: their counts start again from zero.
-function MatchActivity.matchStarted(self: MatchActivity, players: { Player })
-	for _, player in players do
-		self._counts[player] = nil
-	end
+-- A new match started: every count starts again from zero, not only the players in it. One match runs per server,
+-- so a player who dropped out of an earlier match and turns up in this one's finishers without being in its start
+-- roster can't be paid on the earlier match's activity. `_players` is the start roster, kept for the hook's shape.
+function MatchActivity.matchStarted(self: MatchActivity, _players: { Player })
+	table.clear(self._counts)
 end
 
 function MatchActivity.shotAccepted(self: MatchActivity, player: Player)
