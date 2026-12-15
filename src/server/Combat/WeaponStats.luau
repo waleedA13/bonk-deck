@@ -4,12 +4,13 @@
 -- `CardBuild.stat`, so no combat code reads a card.
 -- Builds: #16 calls `setBuild` when a player's cards change (between rounds); combat reads the build when a
 -- character starts (max health, shield) and on every shot and hit. No build means no cards.
--- Still to wire (#16): Curse.value on the Leader goes on top of each stat in `get`.
+-- Leader Curses (#16) go on top of the cards in `get`: Butter Fingers makes the cursed Leader's ReloadTime 1.5x.
 -- Spec: tests/unit/server/Combat/WeaponStats.spec.luau
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CardBuild = require(script.Parent.Parent.Cards.CardBuild)
+local LeaderCurses = require(script.Parent.Parent.Cards.LeaderCurses)
 local CardTypes = require(ReplicatedStorage.Shared.Cards.CardTypes)
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 
@@ -51,19 +52,28 @@ function WeaponStats.forget(combatantId: number)
 	builds[combatantId] = nil
 end
 
--- A combatant's current stats for a weapon, or nil for an unknown weapon id. Each card stat goes through the
--- build; the other fields are the config's. With no cards it is the frozen config entry itself.
-function WeaponStats.get(combatantId: number, weaponId: WeaponConfig.WeaponId): WeaponConfig.Stats?
+-- A combatant's current stats for a weapon at `now` (server time, default the clock), or nil for an unknown weapon
+-- id. Each card stat goes through the build, then the Leader's curses; the other fields are the config's. When
+-- nothing changes a stat it is the frozen config entry itself.
+function WeaponStats.get(combatantId: number, weaponId: WeaponConfig.WeaponId, now: number?): WeaponConfig.Stats?
 	local base = WeaponConfig.Weapons[weaponId]
+	if not base then
+		return nil
+	end
 	local build = builds[combatantId]
-	if not base or not build then
-		return base
-	end
-	local stats = table.clone(base) :: any
+	local t = now or workspace:GetServerTimeNow()
+	local stats: any = nil
 	for _, name in WeaponConfig.CardStats do
-		stats[name] = CardBuild.stat(build, name :: CardTypes.StatName, (base :: any)[name])
+		local stat: CardTypes.StatName = name :: any
+		local value = (base :: any)[name]
+		local changed =
+			LeaderCurses.value(combatantId, stat, if build then CardBuild.stat(build, stat, value) else value, t)
+		if changed ~= value then
+			stats = stats or table.clone(base)
+			stats[name] = changed
+		end
 	end
-	return stats
+	return stats or base
 end
 
 -- A combatant's max health with cards (Thicc Skin).

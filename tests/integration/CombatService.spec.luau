@@ -15,6 +15,7 @@ local DataRuntime = require(ServerScriptService.Server.Data.DataRuntime)
 local CardBuild = require(ServerScriptService.Server.Cards.CardBuild)
 local Cards = require(ReplicatedStorage.Shared.Cards)
 local DodgeRules = require(ReplicatedStorage.Shared.Weapons.DodgeRules)
+local LeaderCurses = require(ServerScriptService.Server.Cards.LeaderCurses)
 local WeaponStats = require(ServerScriptService.Server.Combat.WeaponStats)
 local MatchActivity = require(ServerScriptService.Server.Data.MatchActivity)
 
@@ -145,6 +146,7 @@ end
 
 afterEach(function()
 	DataRuntime.reset()
+	LeaderCurses.reset()
 	CombatService.setPicksOpen(true)
 	if #terrainBlocks > 0 then
 		for _, filled in terrainBlocks do
@@ -1315,6 +1317,79 @@ describe("CombatService.onKnockout (#16 counts kills for the last-place tie-brea
 
 		expect(results[1].knockout).toBe(true)
 		expect(#calls).toBe(1)
+	end)
+end)
+
+describe("CombatService: Leader Curses (#16)", function()
+	local SLOW_RELOAD = BLASTER.ReloadTime * 1.5
+
+	local function curse(player: any, now: number)
+		LeaderCurses.set(player.UserId, { Cards.get("ButterFingers") } :: any, now, now + 60)
+		CombatService.refreshHeld(player.UserId, now)
+	end
+
+	-- Fires a full Blaster magazine from `now` (muzzle at `at`), shot ids from `firstShot`. Returns the last shot's time.
+	local function emptyMagazine(player: any, now: number, firstShot: number, at: Vector3?): number
+		for id = firstShot, firstShot + BLASTER.MagSize - 1 do
+			now += INTERVAL
+			CombatService.sample(now)
+			local ok = CombatService.request(player, fire(id, at or Vector3.zero, Vector3.new(0, 0, -1), now), now)
+			expect(`shot {id} ok={ok}`).toBe(`shot {id} ok=true`)
+		end
+		return now
+	end
+
+	it("makes the Leader's next 2 reloads take 50% longer, and the 3rd normal", function()
+		local t = freshTime()
+		local leader = combatant("Leader", Vector3.zero, t)
+		curse(leader, t)
+		expect(leader:GetAttribute("ReloadTime")).toBeCloseTo(SLOW_RELOAD, 6)
+
+		local now = t
+		local expected = { SLOW_RELOAD, SLOW_RELOAD, BLASTER.ReloadTime }
+		local pacing = { SLOW_RELOAD, BLASTER.ReloadTime, BLASTER.ReloadTime }
+		for reload = 1, 3 do
+			now = emptyMagazine(leader, now, (reload - 1) * BLASTER.MagSize + 1)
+			local endsAt = leader:GetAttribute("ReloadEndsAt")
+			expect(endsAt - now).toBeCloseTo(expected[reload], 6)
+			-- The client's pacing for the next reload follows the uses left.
+			expect(leader:GetAttribute("ReloadTime")).toBeCloseTo(pacing[reload], 6)
+			now = endsAt
+			CombatService.step(now)
+			expect(leader:GetAttribute("Ammo")).toBe(BLASTER.MagSize)
+		end
+	end)
+
+	it("leaves everyone else's reloads alone", function()
+		local t = freshTime()
+		local leader = combatant("Leader", Vector3.zero, t)
+		local other = combatant("Other", Vector3.new(20, 0, 0), t)
+		curse(leader, t)
+		local now = emptyMagazine(other, t, 1, Vector3.new(20, 0, 0))
+		expect(other:GetAttribute("ReloadEndsAt") - now).toBeCloseTo(BLASTER.ReloadTime, 6)
+		expect(other:GetAttribute("ReloadTime")).toBe(BLASTER.ReloadTime)
+		expect(LeaderCurses.state(now).curses[1].usesLeft).toBe(2)
+	end)
+
+	it("doesn't stretch a reload already running when the curse lands, or spend a use on it", function()
+		local t = freshTime()
+		local leader = combatant("Leader", Vector3.zero, t)
+		local now = emptyMagazine(leader, t, 1)
+		local reloadEnd = leader:GetAttribute("ReloadEndsAt")
+		curse(leader, now + 0.5)
+		expect(leader:GetAttribute("ReloadEndsAt")).toBe(reloadEnd)
+		CombatService.step(reloadEnd)
+		expect(leader:GetAttribute("Ammo")).toBe(BLASTER.MagSize)
+		expect(LeaderCurses.state(reloadEnd).curses[1].usesLeft).toBe(2)
+	end)
+
+	it("shows the normal reload time again once the curses are cleared", function()
+		local t = freshTime()
+		local leader = combatant("Leader", Vector3.zero, t)
+		curse(leader, t)
+		LeaderCurses.clear()
+		CombatService.refreshHeld(leader.UserId, t + 1)
+		expect(leader:GetAttribute("ReloadTime")).toBe(BLASTER.ReloadTime)
 	end)
 end)
 
