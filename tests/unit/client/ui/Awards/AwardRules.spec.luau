@@ -27,7 +27,8 @@ local function line(id: number, fields: { [string]: any }?): Line
 		hits = 0,
 		dodges = 0,
 	}
-	for k, v in fields or {} do
+	local extra: { [string]: any } = fields or {}
+	for k, v in extra do
 		(l :: any)[k] = v
 	end
 	return l
@@ -92,7 +93,7 @@ describe("AwardRules awards", function()
 			line(5, { shots = 50, hits = 9 }),
 			line(6, { dodges = 12 }),
 		}, 3))
-		local expected = {
+		local expected: { [string]: { number } } = {
 			MostBonked = { 1, 5 },
 			CardGoblin = { 2, 7 },
 			BonkMachine = { 3, 6 },
