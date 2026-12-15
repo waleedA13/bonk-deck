@@ -901,6 +901,7 @@ function CombatService.track(id: number, model: Model, player: Shooter?, now: nu
 		publishDodge(state, combatant.dodge)
 		state.player:SetAttribute("Shield", combatant.shield)
 		state.player:SetAttribute("AirJumps", CharacterMovement.airJumps(WeaponStats.buildOf(id)))
+		MovementEvidence.landed(state.movement) -- a new life starts on the ground (a death mid-air ends that flight)
 		if humanoid then
 			combatant.jumpWatch = MovementEvidence.watch(humanoid, state.movement, function()
 				return CharacterMovement.airJumps(WeaponStats.buildOf(id))

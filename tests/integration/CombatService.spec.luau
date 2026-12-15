@@ -1418,6 +1418,16 @@ describe("CombatService: movement cards on the character (#66)", function()
 		expect(humanoidOf(moon).JumpHeight).toBeCloseTo(7.2 * 1.4, 5)
 	end)
 
+	it("starts a new life's jump evidence on the ground, so a death mid-air can't add to its first flight", function()
+		local t = freshTime()
+		local player, model = combatant("Faller", Vector3.zero, t)
+		local evidence = CombatService.movementFor(player.UserId)
+		assert(evidence, "expected movement evidence")
+		evidence.inFlight = 2
+		CombatService.track(player.UserId, model, player, t + 5)
+		expect(evidence.inFlight).toBe(0)
+	end)
+
 	it("publishes Triple Jump's air jumps, capped at 2", function()
 		local t = freshTime()
 		local one = carded("One", Vector3.zero, t, { Cards.get("TripleJump") })
