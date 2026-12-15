@@ -11,3 +11,6 @@ print(`[Client] {Config.GameName} loaded`)
 require(script.ui.HudController).start()
 require(script.vfx.FxController).start()
 require(script.ui.HudPreview).start()
+
+-- Chicken Blaster input and placeholder shots (#4). Started after the HUD and effects it calls into.
+require(script.Weapons.BlasterController).start()
