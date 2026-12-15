@@ -19,7 +19,6 @@ local MenuModel = require(script.Parent.MenuModel)
 local MenuMotion = require(script.Parent.MenuMotion)
 local MenuPages = require(script.Parent.MenuPages)
 local MenuTitle = require(script.Parent.MenuTitle)
-local SettingsModel = require(script.Parent.Parent.Settings.SettingsModel)
 
 local MainMenu = {}
 
@@ -28,14 +27,13 @@ local Colors = UiStyle.Colors
 export type Cue = "Hover" | "Press"
 export type ButtonName = "Play" | "Skins" | "Settings" | "Store"
 
-export type PageName = "Home" | "Modes" | "Skins" | "Settings" | "Store"
+export type PageName = "Home" | "Modes" | "Skins" | "Store"
 
 export type Callbacks = {
 	play: (modeId: string) -> (),
 	skins: () -> (), -- the Characters page opened
-	settings: () -> (), -- the Settings page opened
+	settings: () -> (), -- SETTINGS pressed: the controller opens the shared Settings window (#18)
 	skinPicked: ((id: string) -> ())?,
-	setting: ((id: string, value: number) -> ())?, -- a setting changed: the controller applies it
 	sound: ((cue: Cue) -> ())?, -- the sound hook: silent until #23 adds licensed ids
 }
 
@@ -82,9 +80,8 @@ export type Menu = {
 	skinTiles: { MenuPages.SkinTile },
 	skinStage: MenuPages.SkinStage,
 	skin: string,
-	settingRows: { [string]: MenuPages.SettingRow },
 	store: MenuPages.Store,
-	settings: { [string]: number },
+	memeMode: boolean, -- the SettingMemeMode attribute, which names the tier on the hero card
 	tabs: Frame, -- the icon tabs across the top of every page but Home
 	tabFaces: { [string]: TextButton }, -- by the page each one opens
 	compact: boolean?,
@@ -165,7 +162,8 @@ local function pixelText(root: Instance)
 	end
 end
 
-local TABS: { { icon: MenuIcons.Name, page: PageName } } = {
+-- Settings is no page: its tab opens the shared Settings window over the menu.
+local TABS: { { icon: MenuIcons.Name, page: PageName | "Settings" } } = {
 	{ icon = "Home", page = "Home" },
 	{ icon = "Play", page = "Modes" },
 	{ icon = "Characters", page = "Skins" },
@@ -528,9 +526,8 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 		skinTiles = {},
 		skinStage = nil :: any, -- set below, once the pages are built
 		skin = "",
-		settingRows = {},
 		store = nil :: any, -- set below, once the pages are built
-		settings = SettingsModel.defaults(),
+		memeMode = true,
 		tabs = nil :: any, -- set below, once the pages are built
 		tabFaces = {},
 		compact = nil,
@@ -546,7 +543,6 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 		callbacks.skins()
 	end, true)
 	menu.slabs.Settings = slab(menu, "Settings", home, "SETTINGS", "Secondary", function()
-		MainMenu.showPage(menu, "Settings")
 		callbacks.settings()
 	end, true)
 	menu.slabs.Store = slab(menu, "Store", home, "STORE", "Secondary", function()
@@ -615,16 +611,6 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 		end
 	)
 	MainMenu.setSkin(menu, MenuModel.SKINS[1].id)
-	menu.settingRows = MenuPages.settings(parts, sidePage("Settings", "SETTINGS"), function(item, delta)
-		local value = SettingsModel.step(item, menu.settings[item.id], delta)
-		MainMenu.setSetting(menu, item.id, value)
-		if callbacks.setting then
-			callbacks.setting(item.id, value)
-		end
-	end)
-	for id, value in menu.settings do
-		MainMenu.setSetting(menu, id, value)
-	end
 	menu.store = MenuPages.store(parts, sidePage("Store", "STORE"), MenuModel.SHELVES)
 
 	-- The entry bar: one icon per page, built last so it draws over the pages. The page you are on is the gold,
@@ -662,11 +648,13 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 		icon.Size = UDim2.fromScale(0.82, 0.82)
 		parts.bind(tabFace, holder)
 		tabFace.Activated:Connect(function()
-			MainMenu.showPage(menu, entry.page)
+			if entry.page == "Settings" then
+				callbacks.settings()
+				return
+			end
+			MainMenu.showPage(menu, entry.page :: PageName)
 			if entry.page == "Skins" then
 				callbacks.skins()
-			elseif entry.page == "Settings" then
-				callbacks.settings()
 			end
 		end)
 		menu.tabFaces[entry.page] = tabFace
@@ -688,13 +676,10 @@ function MainMenu.setSkin(menu: Menu, id: string)
 	end
 end
 
--- Shows a setting's value on its row. Meme Mode also renames the tier on the card the character holds.
-function MainMenu.setSetting(menu: Menu, id: string, value: number)
-	menu.settings[id] = value
-	menu.settingRows[id].set(value)
-	if id == "MemeMode" then
-		MainMenu.setCard(menu, menu.cardInfo)
-	end
+-- Meme Mode renames the tier on the card the character holds.
+function MainMenu.setMemeMode(menu: Menu, on: boolean)
+	menu.memeMode = on
+	MainMenu.setCard(menu, menu.cardInfo)
 end
 
 -- Greys a home button out with a "SOON" tag, or opens it again.
@@ -753,7 +738,7 @@ local function buildHeroCard(menu: Menu)
 			"Card",
 			menu.heroCard,
 			menu.cardInfo,
-			{ compact = menu.compact == true, memeMode = menu.settings.MemeMode ~= 0 }
+			{ compact = menu.compact == true, memeMode = menu.memeMode }
 		)
 		card.Size = UDim2.fromScale(1, 1)
 		pixelText(card)
@@ -1019,8 +1004,6 @@ function MainMenu.firstButton(menu: Menu): GuiObject
 		return if card and card.play then card.play.button else menu.back.button
 	elseif menu.page == "Skins" then
 		return menu.skinTiles[1].button
-	elseif menu.page == "Settings" then
-		return menu.settingRows[SettingsModel.ITEMS[1].id].first
 	elseif menu.page == "Store" then
 		return menu.sideBacks.Store.button
 	end

@@ -62,7 +62,7 @@ describe("MainMenu", function()
 		local sky = other.edgeGui:FindFirstChild("Sky")
 		local dim = other.edgeGui:FindFirstChild("Dim") :: Frame
 		local homeDim = dim.BackgroundTransparency
-		MainMenu.showPage(other, "Settings")
+		MainMenu.showPage(other, "Store")
 		local pageDim = dim.BackgroundTransparency
 		MainMenu.destroy(other)
 		map:Destroy()
@@ -173,8 +173,8 @@ describe("MainMenu", function()
 		expect(#menu.loops).toBe(0)
 	end)
 
-	it("opens Characters, Settings and Store from home and comes back", function()
-		for _, name in { "Skins", "Settings", "Store" } do
+	it("opens Characters and Store from home and comes back", function()
+		for _, name in { "Skins", "Store" } do
 			MainMenu.showPage(menu, name :: any)
 			expect(menu.page).toBe(name)
 			expect(menu.pages[name].Visible).toBe(true)
@@ -210,12 +210,11 @@ describe("MainMenu", function()
 		store.open(first.id)
 	end)
 
-	it("steps a slider, flips a switch and tells the controller the new value", function()
-		MainMenu.setSetting(menu, "Music", 3)
-		expect(menu.settings.Music).toBe(3)
-		MainMenu.setSetting(menu, "MemeMode", 0)
-		local switch = menu.pages.Settings:FindFirstChild("Switch", true) :: Instance
-		expect((switch:FindFirstChild("Button") :: TextButton).Text).toBe("OFF")
+	it("leaves Settings to the shared window: SETTINGS only asks the controller, with no page of its own", function()
+		expect(menu.pages.Settings).toBeNil()
+		MainMenu.setMemeMode(menu, false)
+		expect(menu.memeMode).toBe(false)
+		MainMenu.setMemeMode(menu, true)
 	end)
 
 	it("marks the picked character and locks the ones with no model yet", function()

@@ -20,6 +20,13 @@
       }
     },
 
+    "ServerStorage": {
+      "$ignoreUnknownInstances": true,
+      "ServerPackages": {
+        "$path": { "optional": "ServerPackages" }
+      }
+    },
+
     "StarterPlayer": {
       "$ignoreUnknownInstances": true,
       "StarterPlayerScripts": {

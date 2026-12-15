@@ -18,6 +18,7 @@ local MainMenu = require(script.Parent.MainMenu)
 local MenuModel = require(script.Parent.MenuModel)
 local MenuMotion = require(script.Parent.MenuMotion)
 local MenuSounds = require(script.Parent.MenuSounds)
+local SettingsController = require(script.Parent.Parent.Settings.SettingsController)
 local SettingsModel = require(script.Parent.Parent.Settings.SettingsModel)
 
 local MenuController = {}
@@ -45,17 +46,32 @@ local function selectForGamepad(m: MainMenu.Menu)
 end
 
 -- The HUD (#7) has nothing to say while the menu covers the match, and it reads as clutter through the dim.
--- Its guis are switched by name so HudController keeps running untouched. The thumbstick and jump button go
--- with it: they would show through the dim and take touches meant for the menu.
+-- Its guis are switched by name so HudController keeps running untouched. The thumbstick, jump button and the
+-- touch FIRE, JUMP and DODGE (#18) go with it: they would show through the dim and take touches meant for the menu.
 local function setHudVisible(visible: boolean)
 	GuiService.TouchControlsEnabled = visible
 	local playerGui = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
-	for _, name in { "Hud", "HudEdge" } do
+	for _, name in { "Hud", "HudEdge", "TouchControls" } do
 		local gui = playerGui and playerGui:FindFirstChild(name)
 		if gui and gui:IsA("ScreenGui") then
 			gui.Enabled = visible
 		end
 	end
+	-- The match's settings gear (#18) too: the menu has its own SETTINGS, and the gear sits on the tab bar.
+	local gear = playerGui and playerGui:FindFirstChild("Settings") and playerGui.Settings:FindFirstChild("Gear")
+	if gear and gear:IsA("GuiObject") then
+		gear.Visible = visible
+	end
+end
+
+-- SETTINGS opens the shared Settings window (#18), raised over the menu (its gui sits under the menu's by default).
+local function openSettings(m: MainMenu.Menu)
+	local playerGui = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
+	local gui = playerGui and playerGui:FindFirstChild("Settings")
+	if gui and gui:IsA("ScreenGui") then
+		gui.DisplayOrder = math.max(gui.DisplayOrder, m.gui.DisplayOrder + 1)
+	end
+	SettingsController.open()
 end
 
 -- While the menu is open the camera shows the map: from its fixed backdrop spot when the map is in the world,
@@ -103,17 +119,23 @@ function MenuController.setHooks(new: Hooks)
 	hooks = new
 end
 
--- Makes a setting real. Every setting is also a player attribute ("SettingMusic" and so on) for the code that
--- owns the thing it controls: #23 reads the volumes, the HUD reads Meme Mode.
--- shortcut: settings last for the session, save them in the #21 profile's `settings` field once it merges.
-local function applySetting(id: string, value: number)
-	Players.LocalPlayer:SetAttribute(SettingsModel.attribute(id), value)
-	if id == "Sensitivity" then
-		UserInputService.MouseDeltaSensitivity = SettingsModel.sensitivity(value)
-	elseif id == "Sfx" then
-		MenuSounds.setVolume(SettingsModel.volume(value))
-	elseif id == "ReducedMotion" then
-		MenuMotion.reduced = value == 1 or GuiService.ReducedMotionEnabled
+-- The menu follows the settings SettingsController (#18) keeps as Player attributes: its sounds the
+-- sound-effects and master volumes, the hero card Meme Mode.
+local function followSettings(m: MainMenu.Menu)
+	local player = Players.LocalPlayer
+	local function get(id: string): number
+		return SettingsController.get(id)
+	end
+	MenuSounds.setVolume(SettingsModel.volume(get("Sfx"), get("Master")))
+	MainMenu.setMemeMode(m, get("MemeMode") ~= 0)
+	for _, id in { "Sfx", "Master", "MemeMode" } do
+		table.insert(
+			connections,
+			player:GetAttributeChangedSignal(SettingsModel.attribute(id)):Connect(function()
+				MenuSounds.setVolume(SettingsModel.volume(get("Sfx"), get("Master")))
+				MainMenu.setMemeMode(m, get("MemeMode") ~= 0)
+			end)
+		)
 	end
 end
 
@@ -157,6 +179,8 @@ function MenuController.start()
 		settings = function()
 			if hooks.settings then
 				hooks.settings()
+			else
+				openSettings(menu :: MainMenu.Menu)
 			end
 		end,
 		skinPicked = function(id: string)
@@ -165,7 +189,6 @@ function MenuController.start()
 				hooks.skinPicked(id)
 			end
 		end,
-		setting = applySetting,
 		sound = function(cue: MainMenu.Cue)
 			if hooks.sound then
 				hooks.sound(cue)
@@ -176,9 +199,7 @@ function MenuController.start()
 	})
 	menu = m
 	MenuSounds.start()
-	for id, value in m.settings do
-		applySetting(id, value)
-	end
+	followSettings(m)
 
 	local function fit()
 		MainMenu.applyScale(m, m.gui.AbsoluteSize)
@@ -223,7 +244,7 @@ function MenuController.start()
 	table.insert(
 		connections,
 		GuiService:GetPropertyChangedSignal("ReducedMotionEnabled"):Connect(function()
-			MenuMotion.reduced = m.settings.ReducedMotion == 1 or GuiService.ReducedMotionEnabled
+			MenuMotion.reduced = GuiService.ReducedMotionEnabled
 		end)
 	)
 	table.insert(
@@ -231,6 +252,7 @@ function MenuController.start()
 		UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(function()
 			if m.gui.Enabled then
 				selectForGamepad(m)
+				task.defer(setHudVisible, false) -- after TouchControls turns its buttons back on for the new device
 			end
 		end)
 	)
@@ -264,9 +286,6 @@ function MenuController.start()
 		MenuController.setHooks({
 			skins = function()
 				print("[MenuPreview] skins")
-			end,
-			settings = function()
-				print("[MenuPreview] settings")
 			end,
 			play = function(modeId: string)
 				print("[MenuPreview] play", modeId)

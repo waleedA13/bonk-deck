@@ -1,5 +1,5 @@
 --!strict
--- The menu's side pages (#52): Characters, Settings and Store. MainMenu owns the paging and hands in its own
+-- The menu's side pages (#52): Characters and Store. MainMenu owns the paging and hands in its own
 -- part builders, so every page gets the same slabs, outlines and press feel. Everything here is laid out in
 -- Scale inside the page's body frame, which MainMenu sizes for PC or phone.
 
@@ -10,7 +10,6 @@ local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local BurstIdle = require(script.Parent.BurstIdle)
 local MenuIcons = require(script.Parent.MenuIcons)
 local MenuModel = require(script.Parent.MenuModel)
-local SettingsModel = require(script.Parent.Parent.Settings.SettingsModel)
 local UiKit = require(script.Parent.Parent.UiKit)
 
 local Colors = UiStyle.Colors
@@ -522,91 +521,6 @@ function MenuPages.skins(
 	return tiles, stage
 end
 
-export type SettingRow = { item: SettingsModel.Item, set: (value: number) -> (), first: TextButton }
-
-local SLIDER_ROWS, TOGGLE_ROWS = 3, 3 -- rows per column, so both columns share one row height
-
--- Settings: sliders (minus, ten blocks, plus) on the left, ON/OFF switches on the right. Steps, not drag
--- bars, so touch, mouse and gamepad all use the same two buttons.
-function MenuPages.settings(
-	parts: Parts,
-	body: Frame,
-	onStep: (item: SettingsModel.Item, delta: number) -> ()
-): { [string]: SettingRow }
-	local rows = {}
-	local sliders, toggles = 0, 0
-	for _, item in SettingsModel.ITEMS do
-		local row = Instance.new("Frame")
-		row.Name = item.id
-		row.BackgroundTransparency = 1
-		row.Active = false
-		row.Parent = body
-		local label = UiKit.label("Label", row, 30)
-		label.TextXAlignment = Enum.TextXAlignment.Left
-		label.Text = item.label
-		local function place(slab: any, x: number, width: number)
-			slab.holder.Position = UDim2.fromScale(x + width / 2, 0.5)
-			slab.holder.Size = UDim2.fromScale(width, 0.96)
-		end
-		if item.kind == "Slider" then
-			row.Position = UDim2.fromScale(0, sliders / SLIDER_ROWS)
-			row.Size = UDim2.fromScale(0.57, 1 / SLIDER_ROWS - 0.02)
-			sliders += 1
-			label.Size = UDim2.fromScale(0.3, 1)
-			local minus = parts.slab("Minus", row, "-", "Secondary", function()
-				onStep(item, -1)
-			end)
-			place(minus, 0.31, 0.16)
-			local plus = parts.slab("Plus", row, "+", "Secondary", function()
-				onStep(item, 1)
-			end)
-			place(plus, 0.84, 0.16)
-			local blocks = {}
-			for i = 1, SettingsModel.STEPS do
-				local block = Instance.new("Frame")
-				block.Name = `Block{i}`
-				block.Position = UDim2.fromScale(0.495 + (i - 1) * 0.033, 0.25)
-				block.Size = UDim2.fromScale(0.027, 0.5)
-				block.Active = false
-				parts.inkStroke(block, 2)
-				block.Parent = row
-				blocks[i] = block
-			end
-			rows[item.id] = {
-				item = item,
-				first = minus.button,
-				set = function(value: number)
-					for i, block in blocks do
-						block.BackgroundColor3 = if i <= value then UiStyle.World.SkyTable else Colors.Panel
-					end
-				end,
-			}
-		else
-			row.Position = UDim2.fromScale(0.62, toggles / TOGGLE_ROWS)
-			row.Size = UDim2.fromScale(0.38, 1 / TOGGLE_ROWS - 0.02)
-			toggles += 1
-			label.Size = UDim2.fromScale(0.54, 1)
-			local switch = parts.slab("Switch", row, "ON", "Secondary", function()
-				onStep(item, 1)
-			end)
-			place(switch, 0.58, 0.42)
-			rows[item.id] = {
-				item = item,
-				first = switch.button,
-				set = function(value: number)
-					-- The word says the state, the colour only backs it up.
-					switch.button.Text = if value == 1 then "ON" else "OFF"
-					switch.button.BackgroundColor3 = if value == 1 then Colors.Action else UiStyle.World.CreamFloor
-					switch.button.TextColor3 = Colors.Ink
-				end,
-			}
-		end
-	end
-	return rows
-end
-
--- Store: the four shelves the cosmetic shop will open with. Nothing is for sale yet, so there are no prices
--- and nothing here can be pressed.
 export type Store = {
 	buttons: { [string]: TextButton }, -- shelf buttons by shelf id
 	shelves: { [string]: Frame }, -- each shelf's row of item cards, one shown at a time
