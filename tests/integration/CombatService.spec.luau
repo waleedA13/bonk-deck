@@ -1393,4 +1393,99 @@ describe("CombatService: Leader Curses (#16)", function()
 	end)
 end)
 
+-- #66 -----------------------------------------------------------------------------------------------------------
+
+describe("CombatService: movement cards on the character (#66)", function()
+	it("gives a new character walk speed 16 and jump height 7.2 with no cards, by jump height", function()
+		local t = freshTime()
+		local player, model = combatant("Plain", Vector3.zero, t)
+		local humanoid = humanoidOf(model)
+		expect(humanoid.WalkSpeed).toBe(16)
+		expect(humanoid.UseJumpPower).toBe(false)
+		expect(humanoid.JumpHeight).toBeCloseTo(7.2, 5)
+		expect(player:GetAttribute("AirJumps")).toBe(0)
+	end)
+
+	it("gives Zoomies walk speed 16 x 1.2 and Moon Shoes jump height 7.2 x 1.4", function()
+		local t = freshTime()
+		local _, zoomy = carded("Zoomy", Vector3.zero, t, { Cards.get("Zoomies") })
+		expect(humanoidOf(zoomy).WalkSpeed).toBeCloseTo(16 * 1.2, 5)
+		expect(humanoidOf(zoomy).JumpHeight).toBeCloseTo(7.2, 5)
+		local _, moon = carded("Moon", Vector3.new(10, 0, 0), t, { Cards.get("MoonShoes") })
+		expect(humanoidOf(moon).WalkSpeed).toBe(16)
+		expect(humanoidOf(moon).JumpHeight).toBeCloseTo(7.2 * 1.4, 5)
+	end)
+
+	it("starts a new life's jump evidence on the ground, so a death mid-air can't add to its first flight", function()
+		local t = freshTime()
+		local player, model = combatant("Faller", Vector3.zero, t)
+		local evidence = CombatService.movementFor(player.UserId)
+		assert(evidence, "expected movement evidence")
+		evidence.inFlight = 2
+		CombatService.track(player.UserId, model, player, t + 5)
+		expect(evidence.inFlight).toBe(0)
+	end)
+
+	it("samples each flight's peak height for the high-flight evidence", function()
+		local t = freshTime()
+		local player, model = combatant("Flyer", Vector3.zero, t)
+		local evidence = CombatService.movementFor(player.UserId)
+		assert(evidence, "expected movement evidence")
+		evidence.airborne, evidence.takeoffY, evidence.peakY = true, BASE.Y, BASE.Y
+		moveTo(model, Vector3.new(0, 30, 0), t + 0.5)
+		moveTo(model, Vector3.zero, t + 1)
+		expect(evidence.peakY).toBeCloseTo(BASE.Y + 30, 5)
+	end)
+
+	it("scores a flight still open when the player leaves", function()
+		local t = freshTime()
+		local player, model = combatant("Leaver", Vector3.zero, t)
+		local evidence = CombatService.movementFor(player.UserId)
+		assert(evidence, "expected movement evidence")
+		evidence.airborne, evidence.takeoffY, evidence.peakY = true, BASE.Y + 3, BASE.Y + 3
+		moveTo(model, Vector3.new(0, 40, 0), t + 0.5)
+		CombatService.forget(player)
+		expect(evidence.maxRise).toBeCloseTo(37, 5)
+		expect(evidence.highFlights).toBe(1)
+	end)
+
+	it("stops sampling a knocked-out body, so a flung ragdoll never counts as a flight's rise", function()
+		local t = freshTime()
+		local player, model = combatant("Ragdolled", Vector3.zero, t)
+		local evidence = CombatService.movementFor(player.UserId)
+		assert(evidence, "expected movement evidence")
+		evidence.airborne, evidence.takeoffY, evidence.peakY = true, BASE.Y, BASE.Y
+		moveTo(model, Vector3.new(0, 5, 0), t + 0.5)
+		humanoidOf(model).Health = 0
+		task.wait() -- Died may be deferred
+		moveTo(model, Vector3.new(0, 40, 0), t + 1)
+		expect(evidence.peakY).toBeCloseTo(BASE.Y + 5, 5)
+	end)
+
+	it("publishes Triple Jump's air jumps, capped at 2", function()
+		local t = freshTime()
+		local one = carded("One", Vector3.zero, t, { Cards.get("TripleJump") })
+		expect(one:GetAttribute("AirJumps")).toBe(1)
+		local triple = Cards.get("TripleJump")
+		local four = carded("Four", Vector3.new(10, 0, 0), t, { triple, triple, triple, triple })
+		expect(four:GetAttribute("AirJumps")).toBe(2)
+	end)
+
+	it("updates walk speed, jump height and air jumps at once on a mid-life setBuild", function()
+		local t = freshTime()
+		local player, model = combatant("Picker", Vector3.zero, t)
+		CombatService.setBuild(
+			player.UserId,
+			CardBuild.new({ Cards.get("Zoomies"), Cards.get("MoonShoes"), Cards.get("TripleJump") } :: any),
+			t + 1
+		)
+		expect(humanoidOf(model).WalkSpeed).toBeCloseTo(16 * 1.2, 5)
+		expect(humanoidOf(model).JumpHeight).toBeCloseTo(7.2 * 1.4, 5)
+		expect(player:GetAttribute("AirJumps")).toBe(1)
+		CombatService.setBuild(player.UserId, CardBuild.new({}), t + 2)
+		expect(humanoidOf(model).WalkSpeed).toBe(16)
+		expect(player:GetAttribute("AirJumps")).toBe(0)
+	end)
+end)
+
 return nil

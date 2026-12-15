@@ -49,6 +49,8 @@ local ProjectileSim = require(script.Parent.ProjectileSim)
 local Ragdoll = require(script.Parent.Ragdoll)
 local ShotRules = require(script.Parent.ShotRules)
 local WeaponStats = require(script.Parent.WeaponStats)
+local CharacterMovement = require(script.Parent.Parent.Movement.CharacterMovement)
+local MovementEvidence = require(script.Parent.Parent.Movement.MovementEvidence)
 local DodgeRules = require(ReplicatedStorage.Shared.Weapons.DodgeRules)
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 
@@ -83,6 +85,7 @@ type Combatant = {
 	shield: number, -- card shield HP left this life (Bubble Wrap Armor)
 	lastHitAt: number, -- server time of the last hit taken (or the character's start), for Mewing Streak
 	dodgedAt: number?, -- the last accepted dodge, until its movement is logged (CombatStats.recordDodge)
+	jumpWatch: RBXScriptConnection?, -- counts jumps into the player's MovementEvidence (#66)
 }
 
 type PlayerState = {
@@ -94,6 +97,7 @@ type PlayerState = {
 	lastShotId: number,
 	magazines: Magazine.Store,
 	stats: CombatStats.Stats,
+	movement: MovementEvidence.Evidence, -- jumps against the air jump allowance (#66), evidence only
 	liveShots: number,
 }
 
@@ -242,6 +246,7 @@ local function stateOf(player: Shooter): PlayerState
 			lastShotId = 0,
 			magazines = {},
 			stats = CombatStats.new(),
+			movement = MovementEvidence.new(),
 			liveShots = 0,
 		}
 		states[player.UserId] = state
@@ -444,18 +449,24 @@ end
 -- new size when it ends. `now` is server time (`workspace:GetServerTimeNow()`, the default; specs pass their own),
 -- never `os.clock()`: it is compared with reload end times in server time.
 function CombatService.setBuild(id: number, build: CardBuild.Build, now: number?)
+	local t = now or workspace:GetServerTimeNow()
 	WeaponStats.setBuild(id, build)
+	local combatant = combatants[id]
+	if combatant and combatant.humanoid then
+		CharacterMovement.apply(combatant.humanoid, build) -- movement cards apply at once (#66)
+	end
 	local state = states[id]
 	if not state then
 		return
 	end
+	state.player:SetAttribute("AirJumps", CharacterMovement.airJumps(build))
 	for weaponId, mag in state.magazines do
-		local stats = WeaponStats.get(id, weaponId)
+		local stats = WeaponStats.get(id, weaponId, t)
 		if stats then
 			mag.ammo = math.min(mag.ammo, magSizeOf(stats))
 		end
 	end
-	publishHeld(state, now or workspace:GetServerTimeNow())
+	publishHeld(state, t)
 end
 
 -- Handles one PickWeapon request (#12). The pick holds the player's next shot for WeaponConfig.SwapSeconds and
@@ -724,10 +735,14 @@ end
 -- Records every tracked combatant's root position at `now` (server time).
 function CombatService.sample(now: number?)
 	local t = now or workspace:GetServerTimeNow()
-	for _, combatant in combatants do
+	for id, combatant in combatants do
 		local root = rootOf(combatant.model)
 		if root then
 			PositionHistory.push(combatant.history, t, root.Position)
+			local state = states[id]
+			if state and fighter(combatant) then -- a ragdoll's fling is no flight
+				MovementEvidence.heightAt(state.movement, root.Position.Y) -- each flight's peak (#66, evidence)
+			end
 		end
 	end
 end
@@ -738,6 +753,10 @@ local function dropCombatant(id: number)
 		local died = old.died
 		if died then
 			died:Disconnect()
+		end
+		local jumpWatch = old.jumpWatch
+		if jumpWatch then
+			jumpWatch:Disconnect()
 		end
 		combatants[id] = nil
 	end
@@ -773,6 +792,7 @@ function CombatService.track(id: number, model: Model, player: Shooter?, now: nu
 	if humanoid then
 		humanoid.MaxHealth = WeaponStats.maxHealth(id)
 		humanoid.Health = humanoid.MaxHealth
+		CharacterMovement.apply(humanoid, WeaponStats.buildOf(id)) -- Zoomies, Moon Shoes (#66)
 		Ragdoll.prepare(model)
 		combatant.died = humanoid.Died:Connect(function()
 			combatant.knockedOut = true
@@ -787,6 +807,13 @@ function CombatService.track(id: number, model: Model, player: Shooter?, now: nu
 		publishHeld(state, t)
 		publishDodge(state, combatant.dodge)
 		state.player:SetAttribute("Shield", combatant.shield)
+		state.player:SetAttribute("AirJumps", CharacterMovement.airJumps(WeaponStats.buildOf(id)))
+		MovementEvidence.landed(state.movement) -- a new life starts on the ground (a death mid-air ends that flight)
+		if humanoid then
+			combatant.jumpWatch = MovementEvidence.watch(humanoid, state.movement, function()
+				return CharacterMovement.airJumps(WeaponStats.buildOf(id))
+			end)
+		end
 	end
 end
 
@@ -801,6 +828,12 @@ end
 function CombatService.liveShotCount(id: number): number
 	local state = states[id]
 	return if state then state.liveShots else 0
+end
+
+-- A player's movement evidence (#66): jumps against the allowance, for review and specs.
+function CombatService.movementFor(id: number): MovementEvidence.Evidence?
+	local state = states[id]
+	return if state then state.movement else nil
 end
 
 function CombatService.statsFor(id: number): CombatStats.Summary?
@@ -841,6 +874,12 @@ function CombatService.forget(player: Shooter)
 	local state = states[id]
 	if state and state.stats.shots + state.stats.hits > 0 then
 		logSummary(id, CombatStats.summary(state.stats))
+	end
+	if state then
+		MovementEvidence.landed(state.movement) -- score a flight still open at leave (#66, evidence)
+	end
+	if state and (state.movement.jumps > 0 or state.movement.highFlights > 0 or state.movement.maxRise > 0) then
+		print(MovementEvidence.line(id, state.movement))
 	end
 	states[id] = nil
 	WeaponStats.forget(id)
