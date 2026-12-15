@@ -5,6 +5,7 @@
 -- hatimthegoat-ui's half of #30; until it exists the picker runs on a local stub (see `send`).
 -- In Studio, set the Workspace attribute `SkinPickerPreview = true` to see the picker on its own.
 
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -62,6 +63,7 @@ export type Mounted = {
 	idle: (on: boolean) -> (), -- run the burst only while the page shows
 	-- Shows skin `index`'s head in `holder` (the menu's player badge); false when it has no model to show.
 	setBadge: (holder: GuiObject, index: number) -> boolean,
+	destroy: () -> (), -- stops listening and removes the picker (the menu calls it if it rebuilds its page)
 }
 
 -- Builds the picker into `body` and keeps it in step with the player's attributes. The returned functions
@@ -72,8 +74,14 @@ function SkinPickerController.mount(body: Frame, parts: SkinPicker.Parts?): Moun
 	local idleOn = false
 	local pending: string? = nil
 
+	-- The burst idles only while the page shows and Reduced Motion is off.
+	local function applyIdle()
+		current.idle(idleOn and not GuiService.ReducedMotionEnabled)
+	end
+
 	local function build()
 		if holder then
+			current.idle(false) -- stop the old loop before its frames go
 			holder:Destroy()
 		end
 		local frame = Instance.new("Frame")
@@ -83,7 +91,7 @@ function SkinPickerController.mount(body: Frame, parts: SkinPicker.Parts?): Moun
 		frame.Parent = body
 		holder = frame
 		local owned = SkinPickerModel.owned(player:GetAttribute("OwnedSkins"))
-		local states = {}
+		local states: { SkinPickerModel.State } = {}
 		for i, skin in SKINS do
 			states[i] = SkinPickerModel.state(skin.id, hasModel(skin.id), owned)
 		end
@@ -100,23 +108,36 @@ function SkinPickerController.mount(body: Frame, parts: SkinPicker.Parts?): Moun
 			end)
 		end, parts)
 		current.setPicked(chosen(), false)
-		current.idle(idleOn)
+		applyIdle()
 	end
 	build()
 
-	player:GetAttributeChangedSignal("OwnedSkins"):Connect(build)
-	player:GetAttributeChangedSignal("EquippedSkin"):Connect(function()
-		pending = nil
-		current.setPicked(chosen(), true) -- no motion when it is the tile already picked
-	end)
+	local connections = {
+		player:GetAttributeChangedSignal("OwnedSkins"):Connect(build),
+		player:GetAttributeChangedSignal("EquippedSkin"):Connect(function()
+			pending = nil
+			current.setPicked(chosen(), true) -- no motion when it is the tile already picked
+		end),
+		GuiService:GetPropertyChangedSignal("ReducedMotionEnabled"):Connect(applyIdle),
+	}
 
 	return {
 		idle = function(on: boolean)
 			idleOn = on
-			current.idle(on)
+			applyIdle()
 		end,
 		setBadge = function(badge: GuiObject, index: number): boolean
 			return current.setBadge(badge, index)
+		end,
+		destroy = function()
+			for _, connection in connections do
+				connection:Disconnect()
+			end
+			pending = nil
+			current.idle(false)
+			if holder then
+				holder:Destroy()
+			end
 		end,
 	}
 end

@@ -111,13 +111,14 @@ local GRID_COLUMNS = 4
 local GRID_WIDTH = 0.34 -- share of the page the tile grid takes, on the left
 
 local function scaleOf(object: Instance): UIScale
-	local scale = object:FindFirstChildOfClass("UIScale")
-	if not scale then
-		scale = Instance.new("UIScale")
-		scale.Name = "Pop"
-		scale.Parent = object
+	local found = object:FindFirstChildOfClass("UIScale")
+	if found then
+		return found
 	end
-	return scale :: UIScale
+	local scale = Instance.new("UIScale")
+	scale.Name = "Pop"
+	scale.Parent = object
+	return scale
 end
 
 -- Snaps `object` to `from`, then tweens it to `to`; with reduced motion it just lands on `to`.
@@ -312,19 +313,28 @@ local function burst(parent: Instance): (Frame, { ImageLabel }, (on: boolean) ->
 	end
 
 	local run = 0 -- counts starts and stops, so a round that was switched off never carries on
+	local on = false
 	local playing: { Tween } = {}
-	local function step(chain: Chain, slot: number, i: number)
-		local tween = chain.tweens[i]
-		if not tween then -- made once and replayed, so a running loop makes no garbage
-			tween = TweenService:Create(chain.object, chain.steps[i].info, chain.steps[i].goal)
-			chain.tweens[i] = tween
-			tween.Completed:Connect(function(state)
-				-- A cancelled step (the loop stopped, or started its next round) does not carry on.
-				if state == Enum.PlaybackState.Completed and chain.steps[i + 1] then
-					step(chain, slot, i + 1)
-				end
-			end)
+	local step: (chain: Chain, slot: number, i: number) -> ()
+	-- Made once and replayed, so a running loop makes no garbage.
+	local function tweenFor(chain: Chain, slot: number, i: number): Tween
+		local made = chain.tweens[i]
+		if made then
+			return made
 		end
+		local tween = TweenService:Create(chain.object, chain.steps[i].info, chain.steps[i].goal)
+		chain.tweens[i] = tween
+		tween.Completed:Connect(function(state)
+			-- A cancelled step (the loop stopped, or started its next round) does not carry on.
+			-- A step that ends as the loop stops or restarts (deferred signals) must not run on either.
+			if state == Enum.PlaybackState.Completed and on and playing[slot] == tween and chain.steps[i + 1] then
+				step(chain, slot, i + 1)
+			end
+		end)
+		return tween
+	end
+	function step(chain: Chain, slot: number, i: number)
+		local tween = tweenFor(chain, slot, i)
 		playing[slot] = tween
 		tween:Play()
 	end
@@ -343,7 +353,6 @@ local function burst(parent: Instance): (Frame, { ImageLabel }, (on: boolean) ->
 		end
 		task.delay(BurstIdle.seconds, round, mine)
 	end
-	local on = false
 	return frame,
 		tinted,
 		function(want: boolean)
