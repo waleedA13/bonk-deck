@@ -11,6 +11,8 @@ local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 local CombatConfig = require(ServerScriptService.Server.Combat.CombatConfig)
 local CombatService = require(ServerScriptService.Server.Combat.CombatService)
+local DataRuntime = require(ServerScriptService.Server.Data.DataRuntime)
+local MatchActivity = require(ServerScriptService.Server.Data.MatchActivity)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -118,6 +120,7 @@ local function freshTime(): number
 end
 
 afterEach(function()
+	DataRuntime.reset()
 	for _, player in players do
 		CombatService.forget(player)
 	end
@@ -429,6 +432,45 @@ describe("CombatService.step", function()
 		local results = CombatService.step(t + 1)
 		expect(results[1].kind).toBe("Wall")
 		expect(healthOf(target)).toBe(100)
+	end)
+end)
+
+describe("CombatService and the #21 activity hooks", function()
+	-- Wires DataRuntime with a real activity counter; the service and analytics are not used by these hooks.
+	local function wireActivity(): MatchActivity.MatchActivity
+		local activity = MatchActivity.new()
+		local analytics = { shotAccepted = function(_self, _player) end }
+		DataRuntime.use({} :: any, analytics :: any, activity)
+		return activity
+	end
+
+	it("reports each accepted shot and the damage it applied, and nothing for a rejected shot", function()
+		local activity = wireActivity()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local _, target = combatant("Target", Vector3.new(0, 0, -30), t)
+
+		CombatService.request(shooter, fire(1, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), t), t)
+		CombatService.request(shooter, fire(2, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), t), t) -- too fast
+		CombatService.step(t + 1)
+
+		local counts = activity:get(shooter)
+		expect(counts.shots).toBe(1)
+		expect(counts.damage).toBe(BLASTER.Damage)
+		expect(healthOf(target)).toBe(100 - BLASTER.Damage)
+	end)
+
+	it("counts only the health a hit really took", function()
+		local activity = wireActivity()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local _, target = combatant("Target", Vector3.new(0, 0, -30), t)
+		humanoidOf(target).Health = 5
+
+		CombatService.request(shooter, fire(1, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), t), t)
+		CombatService.step(t + 1)
+
+		expect(activity:get(shooter).damage).toBe(5)
 	end)
 end)
 
