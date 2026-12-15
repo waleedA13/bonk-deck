@@ -65,11 +65,16 @@ describe("CappedJump.apply", function()
 		humanoid.JumpHeight = 0
 		step()
 		expect(humanoid.JumpHeight).toBe(0)
-		CappedJump.apply(humanoid, 0, jump, defer)
-		humanoid.JumpHeight = 12
-		step()
-		expect(humanoid.JumpHeight).toBe(12)
 		humanoid:Destroy()
+		-- A Moon Shoes pick mid-window writes a higher value: that one stays too.
+		local picked, pickedJump, pickedDefer, pickedStep = setup(10.08)
+		CappedJump.apply(picked, cappedHeight(3.6), pickedJump, pickedDefer)
+		picked.JumpHeight = 14.112
+		local written = picked.JumpHeight
+		pickedStep()
+		expect(picked.JumpHeight).toBe(written)
+		expect(CappedJump.serverHeight(picked)).toBe(written)
+		picked:Destroy()
 	end)
 
 	it("reads the server's value, not the lowered one, while a capped jump waits for its step", function()
