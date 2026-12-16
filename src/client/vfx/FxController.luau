@@ -19,6 +19,9 @@ local FxController = {}
 
 local connection: RBXScriptConnection? = nil
 
+-- The Practice Range (#24) counts your real shots for its accuracy: RangeController sets this, nil elsewhere.
+FxController.onShot = nil :: ((Types.FirePayload) -> ())?
+
 local function cameraPosition(): Vector3?
 	local camera = Workspace.CurrentCamera
 	return if camera then camera.CFrame.Position else nil
@@ -34,6 +37,10 @@ function FxController.shotFired(payload: Types.FirePayload)
 	local boosted = Viewmodel.boostedNow(Players.LocalPlayer)
 	local muzzle = Viewmodel.shot(boosted)
 	CombatFx.playShot(payload, true, cameraPosition(), muzzle, boosted)
+	local onShot = FxController.onShot
+	if onShot then
+		onShot(payload)
+	end
 end
 
 function FxController.start()
