@@ -376,14 +376,15 @@ local function makeChip(parent: Instance): Chip
 	return chip
 end
 
--- How far toward the next step the streak is (0 to 1), from the server time it started; full at the max.
+-- How far toward the next step the streak is (0 to 1), from the server time of the last hit; full at the max.
+-- Exact, not a modulo: a step that arrives a moment early reads empty, a late one waits full.
 function StreakGlowFx.sweepFor(steps: number, since: number?, now: number): number
 	if steps >= STEPS then
 		return 1
 	elseif not since then
 		return 0
 	end
-	return (math.max(now - since, 0) % CONFIG.stepSeconds) / CONFIG.stepSeconds
+	return math.clamp((now - since) / CONFIG.stepSeconds - steps, 0, 1)
 end
 
 local function updateChip(chip: Chip, steps: number, bonus: number, label: string, previous: number, since: number?)
@@ -397,15 +398,10 @@ local function updateChip(chip: Chip, steps: number, bonus: number, label: strin
 	-- The ring fills toward the next step like a cooldown; full and bright at the max.
 	local filled = StreakGlowFx.sweepFor(steps, since, Workspace:GetServerTimeNow())
 	chip.sweep.Value = filled
-	if steps < STEPS then
-		TweenService
-			:Create(
-				chip.sweep,
-				TweenInfo.new((1 - filled) * CONFIG.stepSeconds, Enum.EasingStyle.Linear),
-				{ Value = 1 }
-			)
-			:Play()
-	end
+	-- Always play one (0 s at the max): a new tween on the value replaces the fill still running from the last step.
+	TweenService
+		:Create(chip.sweep, TweenInfo.new((1 - filled) * CONFIG.stepSeconds, Enum.EasingStyle.Linear), { Value = 1 })
+		:Play()
 	for _, s in chip.ring do
 		s.Color = if steps >= STEPS then COLOURS.highlight else PURPLE
 	end

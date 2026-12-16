@@ -511,6 +511,7 @@ local function makeShards(state: State, character: Model, parent: Instance): { S
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = { character, parent }
+	params.RespectCanCollide = true -- land on floors, not on trigger zones
 	local n = math.min(count(#CONFIG.shardMeshes), #CONFIG.shardMeshes)
 	local shards: { Shard } = {}
 	for i = 1, n do
@@ -580,7 +581,7 @@ local function place(shard: Shard, t: number)
 		local across = shard.popTo:Lerp(shard.landOn, u)
 		position = Vector3.new(across.X, shard.popTo.Y + (shard.landOn.Y - shard.popTo.Y) * u * u, across.Z) -- gravity
 	else
-		local b = math.clamp((s - CONFIG.landAt) / (CONFIG.settleAt - CONFIG.landAt - shard.delay), 0, 1)
+		local b = math.clamp((s - CONFIG.landAt) / math.max(CONFIG.settleAt - CONFIG.landAt - shard.delay, 1e-3), 0, 1)
 		position = shard.landOn + Vector3.new(0, CONFIG.bounce * math.sin(math.pi * b) * (1 - b), 0)
 		rotation = tumble:Lerp(shard.rest, b * b * (3 - 2 * b))
 	end
@@ -635,11 +636,11 @@ local function breakShield(character: Model, state: State, hitPosition: Vector3?
 	local point, out = hitPoint(state, hitPosition)
 	-- What the break leaves on the body outlives the state for under a second.
 	local debris = make("Folder", root, { Name = "ShieldPopFxBreak" })
-	flash.Parent = debris
-	fx.anchor.Parent = debris
+	flash.Parent = debris -- the emitters' Attachment stays on the root: it only emits on a part
 	removeState(character, true)
 	after(CONFIG.life + 0.4, function()
 		debris:Destroy()
+		fx.anchor:Destroy()
 	end)
 
 	-- Impact: the silhouette flashes cyan (the character stays readable) with a hot spot where the hit landed.

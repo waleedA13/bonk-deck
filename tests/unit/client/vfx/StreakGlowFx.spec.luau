@@ -117,6 +117,7 @@ describe("StreakGlowFx on a character", function()
 		expect(StreakGlowFx.chipText(parent)).toBe("+15%")
 		expect(StreakGlowFx.chipSweep(parent)).toBeGreaterThan(0.1)
 		StreakGlowFx.set(character, 0.3, 0.3, parent)
+		task.wait(0.1) -- the fill from the last step must not keep running under the max
 		expect(StreakGlowFx.chipSweep(parent)).toBe(1) -- full at the max
 		StreakGlowFx.set(character, 0, 0.3, parent)
 		expect(StreakGlowFx.chipSweep(parent)).toBe(0) -- a hit restarts it
@@ -124,11 +125,14 @@ describe("StreakGlowFx on a character", function()
 		expect(StreakGlowFx.chipText(parent)).toBe("+0%")
 	end)
 
-	it("fills the ring from when the streak started, every step's seconds", function()
+	it("fills the ring from the last hit, toward the next step", function()
 		expect(StreakGlowFx.CONFIG.stepSeconds).toBe((MewingStreak.effects[1] :: any).everySeconds)
 		expect(StreakGlowFx.sweepFor(1, nil, 10)).toBe(0)
-		expect(StreakGlowFx.sweepFor(1, 10, 11.5)).toBeCloseTo(0.5)
-		expect(StreakGlowFx.sweepFor(2, 10, 17.5)).toBeCloseTo(0.5) -- the second step's 3 s, half gone
+		expect(StreakGlowFx.sweepFor(0, 10, 11.5)).toBeCloseTo(0.5) -- half way to the first step
+		expect(StreakGlowFx.sweepFor(1, 10, 14.5)).toBeCloseTo(0.5)
+		expect(StreakGlowFx.sweepFor(2, 10, 17.5)).toBeCloseTo(0.5)
+		expect(StreakGlowFx.sweepFor(1, 10, 12.99)).toBe(0) -- the step arrived a moment early: empty, not full
+		expect(StreakGlowFx.sweepFor(1, 10, 20)).toBe(1) -- the next step is late: it waits full
 		expect(StreakGlowFx.sweepFor(0, 12, 11)).toBe(0) -- clocks a little apart
 		expect(StreakGlowFx.sweepFor(6, 10, 11)).toBe(1)
 	end)
