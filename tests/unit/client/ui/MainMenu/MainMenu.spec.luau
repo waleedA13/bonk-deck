@@ -244,8 +244,9 @@ describe("MainMenu", function()
 		expect(store.buttons[first.id].BackgroundColor3).never.toEqual(UiStyle.Colors.Action)
 		for _, item in menu.pages.Store:GetDescendants() do
 			if item:IsA("TextLabel") or item:IsA("TextButton") then
-				expect(string.find(string.upper(item.Text), "ROBUX")).toBeNil()
-				expect(string.find(item.Text, "%d")).toBeNil() -- no prices
+				local text: string = (item :: any).Text -- the type checker can't read through the two-class union
+				expect((string.find(string.upper(text), "ROBUX"))).toBeNil()
+				expect((string.find(text, "%d"))).toBeNil() -- no prices
 			end
 		end
 		store.open(first.id)
