@@ -31,3 +31,6 @@ require(script.vfx.DodgeLean).start(require(ReplicatedStorage.Shared.Remotes).Do
 -- TouchControls and AimController.
 require(script.Movement.AirJumpController).start()
 require(script.Movement.SpinController).start()
+
+-- Practice Range (#24): targets, dummies and the stats board; runs only in the range place.
+require(script.Range.RangeController).start()

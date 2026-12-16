@@ -1,0 +1,485 @@
+--!strict
+-- The Practice Range on the client (#24): runs only in the range place, where the world's tagged spots are
+-- (world / art builds the room; the teleport in and out is the programmer's). Everything here is local practice:
+-- the targets, the dummies and their foam lobs exist on this client only, take no server hits and grant nothing.
+--   RangeTarget / RangeMiniTarget  a lunch-tray board / cookie mini target per spot; a hit knocks it flat, it
+--                                  stands back up after RangeRules.POP_UP_SECONDS
+--   RangeDummyTrack (two parts)    the cafeteria buddy strafes between them; hits count, it never goes down
+--   RangeLobber                    a buddy that lobs slow, harmless foam balls at a player in reach; a dodge in the
+--                                  air (the server's Dodged echo) counts
+--   RangeTestPad                   step on it for a timed test: knock down RangeRules.TEST_TARGETS as fast as you can
+--   RangeExit                      step on it to go back to the main menu (RangeEntry.leave)
+-- Shots are the real ones (FxController.onShot, called next to Remotes.Fire), so accuracy counts only shots the
+-- weapon really fired. Stats board: RangeView. Rules: RangeRules (spec).
+-- Models come from ReplicatedStorage.Range (TargetBoard, MiniTarget, CafeteriaBuddy, FoamBall: an Animator and an
+-- Animations folder inside each); until they're uploaded, plain placeholder parts stand in.
+
+local CollectionService = game:GetService("CollectionService")
+local GuiService = game:GetService("GuiService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+
+local Types = require(ReplicatedStorage.Shared.Types)
+local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local CombatFx = require(script.Parent.Parent.vfx.CombatFx)
+local FxController = require(script.Parent.Parent.vfx.FxController)
+local RangeEntry = require(script.Parent.RangeEntry)
+local RangeRules = require(script.Parent.RangeRules)
+local RangeView = require(script.Parent.RangeView)
+
+local RangeController = {}
+
+type Kind = "Board" | "Mini" | "Dummy"
+type Target = {
+	kind: Kind,
+	model: Model,
+	tracks: { [string]: AnimationTrack },
+	up: boolean,
+	upAt: number,
+}
+type Lob = { launchedAt: number, landsAt: number, from: Vector3, to: Vector3, ball: BasePart, marker: BasePart }
+
+-- Hit sphere per kind: height of its centre above the model's pivot (the feet or base) and its radius, in studs.
+local AIM: { [Kind]: { height: number, radius: number } } = {
+	Board = { height = 3.4, radius = 2.2 },
+	Mini = { height = 1.2, radius = 0.75 },
+	Dummy = { height = 2.25, radius = 1.6 },
+}
+local PAD_RADIUS = 4 -- studs from a pad's centre that count as standing on it
+
+local player = Players.LocalPlayer
+local stats = RangeRules.newStats()
+local test: RangeRules.Test? = nil
+local lastTime: number? = nil
+local bestTime: number? = nil
+local targets: { Target } = {}
+local strafer: Target? = nil
+local track: { BasePart } = {}
+local lobber: Target? = nil
+local lob: Lob? = nil
+local nextLobAt = 0
+local clock = 0
+local onPad, onExit = false, false
+local view: RangeView.View? = nil
+
+local function now(): number
+	return Workspace:GetServerTimeNow()
+end
+
+local function rootPart(): BasePart?
+	local character = player.Character
+	local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
+	return if root and root:IsA("BasePart") then root else nil
+end
+
+-- Local-only parts: nothing collides, nothing is hit by real shots or seen by anyone else.
+local function quiet(part: BasePart)
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.CastShadow = false
+end
+
+local function block(model: Model, size: Vector3, offset: Vector3, color: Color3, shape: Enum.PartType?): Part
+	local part = Instance.new("Part")
+	part.Shape = shape or Enum.PartType.Block
+	part.Size = size
+	part.Color = color
+	part.CFrame = CFrame.new(offset)
+	part.Parent = model
+	return part
+end
+
+-- shortcut: plain parts in the targets' colours until Astra's models are uploaded to the group and placed in
+-- ReplicatedStorage.Range (pivot at the feet or base, facing -Z).
+local function placeholder(kind: Kind): Model
+	local model = Instance.new("Model")
+	local World = UiStyle.World
+	if kind == "Board" then
+		block(model, Vector3.new(1.2, 2, 0.6), Vector3.new(0, 1, 0), World.Steel)
+		block(model, Vector3.new(5.4, 3.6, 0.4), Vector3.new(0, 3.4, 0), World.SkyTable)
+		local bull =
+			block(model, Vector3.new(0.2, 3, 3), Vector3.new(0, 3.4, -0.25), World.BerryMilk, Enum.PartType.Cylinder)
+		bull.CFrame *= CFrame.Angles(0, math.rad(90), 0)
+	elseif kind == "Mini" then
+		block(model, Vector3.new(0.5, 0.5, 0.5), Vector3.new(0, 0.25, 0), World.Steel)
+		local cookie =
+			block(model, Vector3.new(0.3, 1.5, 1.5), Vector3.new(0, 1.2, 0), World.ButterWall, Enum.PartType.Cylinder)
+		cookie.CFrame *= CFrame.Angles(0, math.rad(90), 0)
+	else
+		block(model, Vector3.new(2.6, 4.5, 1.6), Vector3.new(0, 2.25, 0), Color3.new(1, 1, 1))
+		local ring =
+			block(model, Vector3.new(0.2, 2, 2), Vector3.new(0, 2.25, -0.85), World.BerryMilk, Enum.PartType.Cylinder)
+		ring.CFrame *= CFrame.Angles(0, math.rad(90), 0)
+	end
+	model.WorldPivot = CFrame.new()
+	return model
+end
+
+local MODEL_NAMES: { [Kind]: string } = { Board = "TargetBoard", Mini = "MiniTarget", Dummy = "CafeteriaBuddy" }
+
+local function asset(name: string): Instance?
+	local folder = ReplicatedStorage:FindFirstChild("Range")
+	return folder and folder:FindFirstChild(name)
+end
+
+local function play(target: Target, name: string)
+	local t = target.tracks[name]
+	if t then
+		t:Play(0.05)
+	end
+end
+
+local function spawn(kind: Kind, at: CFrame): Target
+	local template = asset(MODEL_NAMES[kind])
+	local model = if template and template:IsA("Model") then template:Clone() else placeholder(kind)
+	model.Name = "Range" .. kind
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") then
+			quiet(part)
+		end
+	end
+	model:PivotTo(at)
+	model.Parent = Workspace
+	local tracks = {}
+	local animator = model:FindFirstChildWhichIsA("Animator", true)
+	local clips = model:FindFirstChild("Animations")
+	if animator and clips then
+		for _, animation in clips:GetChildren() do
+			if animation:IsA("Animation") then
+				tracks[animation.Name] = animator:LoadAnimation(animation)
+			end
+		end
+	end
+	local target = { kind = kind, model = model, tracks = tracks, up = true, upAt = 0 }
+	local idle = tracks.Strafe or tracks.Idle
+	if idle then
+		idle.Looped = true
+		idle:Play()
+	end
+	return target
+end
+
+-- Where a spot puts its model: the spot's bottom face, turned the way the spot faces.
+local function footing(spot: BasePart): CFrame
+	spot.Transparency = 1 -- the world's marker; the model stands in its place
+	return spot.CFrame * CFrame.new(0, -spot.Size.Y / 2, 0)
+end
+
+local function standUp(target: Target)
+	if target.up then
+		return
+	end
+	target.up = true
+	play(target, "Up")
+	if next(target.tracks) == nil then -- placeholder: undo the fade
+		for _, part in target.model:GetDescendants() do
+			if part:IsA("BasePart") then
+				part.LocalTransparencyModifier = 0
+			end
+		end
+	end
+end
+
+local function knockDown(target: Target, t: number)
+	target.up = false
+	target.upAt = t + RangeRules.POP_UP_SECONDS
+	play(target, "Down")
+	if next(target.tracks) == nil then -- placeholder: fade instead of the flip clip
+		for _, part in target.model:GetDescendants() do
+			if part:IsA("BasePart") then
+				part.LocalTransparencyModifier = 0.75
+			end
+		end
+	end
+end
+
+local function resetKey(): string?
+	local input = UserInputService.PreferredInput
+	if input == Enum.PreferredInput.Gamepad then
+		return "D-pad up"
+	elseif input == Enum.PreferredInput.Touch then
+		return nil -- the button is on screen
+	end
+	return "T"
+end
+
+local function refresh()
+	local v = view
+	if v == nil then
+		return
+	end
+	local running = test and not test.over
+	local time = if running and test
+		then RangeRules.formatTime(now() - test.startedAt)
+		else RangeRules.formatTime(lastTime)
+	RangeView.show(
+		v,
+		RangeRules.accuracy(stats),
+		stats.downs,
+		stats.dodges,
+		time,
+		RangeRules.formatTime(bestTime),
+		resetKey()
+	)
+end
+
+local function clearLob()
+	local l = lob
+	if l then
+		l.ball:Destroy()
+		l.marker:Destroy()
+		lob = nil
+	end
+end
+
+local function reset()
+	stats = RangeRules.newStats()
+	test = nil
+	lastTime = nil
+	for _, target in targets do
+		standUp(target)
+	end
+	refresh()
+end
+
+local function onShot(payload: Types.FirePayload)
+	local t = now()
+	local hit: Target? = nil
+	local nearest = math.huge
+	local candidates = table.clone(targets)
+	if strafer then
+		table.insert(candidates, strafer)
+	end
+	if lobber then
+		table.insert(candidates, lobber)
+	end
+	for _, target in candidates do
+		if target.up then
+			local aim = AIM[target.kind]
+			local centre = target.model:GetPivot().Position + Vector3.yAxis * aim.height
+			local d = RangeRules.rayDistance(payload.origin, payload.direction, centre, aim.radius)
+			if d and d < nearest then
+				hit, nearest = target, d
+			end
+		end
+	end
+	RangeRules.shot(stats, hit ~= nil)
+	if hit then
+		local position = payload.origin + payload.direction.Unit * nearest
+		CombatFx.playHit(
+			{ attacker = player.UserId, victim = 0, position = position } :: any,
+			player.UserId,
+			payload.origin
+		)
+		if hit.kind == "Dummy" then
+			play(hit, "Flinch")
+		else
+			play(hit, "Hit")
+			knockDown(hit, t)
+			stats.downs += 1
+			local finished = if test then RangeRules.testDown(test, t) else nil
+			if finished and view then
+				lastTime = finished
+				bestTime = RangeRules.best(bestTime, finished)
+				RangeView.beat(view, "Time", GuiService.ReducedMotionEnabled)
+			end
+		end
+	end
+	refresh()
+end
+
+local function launchLob(t: number, root: BasePart)
+	local thrower = lobber
+	if thrower == nil then
+		return
+	end
+	play(thrower, "Throw")
+	local from = thrower.model:GetPivot().Position + Vector3.yAxis * (AIM.Dummy.height + 1)
+	local to = root.Position
+	local template = asset("FoamBall")
+	local ball: BasePart
+	if template and template:IsA("BasePart") then
+		ball = template:Clone()
+	else
+		ball = Instance.new("Part")
+		ball.Shape = Enum.PartType.Ball
+		ball.Size = Vector3.one
+		ball.Color = UiStyle.World.CreamFloor
+	end
+	quiet(ball)
+	ball.Position = from
+	ball.Parent = Workspace
+	-- The landing spot, shown for the whole flight: where not to stand.
+	local marker = Instance.new("Part")
+	marker.Shape = Enum.PartType.Cylinder
+	marker.Size = Vector3.new(0.1, 4, 4)
+	marker.Color = UiStyle.World.BerryMilk
+	marker.Material = Enum.Material.Neon
+	marker.Transparency = 0.45
+	quiet(marker)
+	marker.CFrame = CFrame.new(to - Vector3.yAxis * 2.9) * CFrame.Angles(0, 0, math.rad(90))
+	marker.Parent = Workspace
+	lob = { launchedAt = t, landsAt = t + RangeRules.LOB_SECONDS, from = from, to = to, ball = ball, marker = marker }
+end
+
+local function near(spots: { Instance }, position: Vector3): boolean
+	for _, spot in spots do
+		if spot:IsA("BasePart") then
+			local flat = (spot.Position - position) * Vector3.new(1, 0, 1)
+			if flat.Magnitude <= PAD_RADIUS then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+local function update(dt: number)
+	local t = now()
+	clock += dt
+	for _, target in targets do
+		if not target.up and t >= target.upAt then
+			standUp(target)
+		end
+	end
+	local root = rootPart()
+	local s = strafer
+	if s and #track == 2 then
+		local a, b = track[1].Position, track[2].Position
+		local spot = a:Lerp(b, RangeRules.strafeAlpha(clock)) - Vector3.yAxis * (track[1].Size.Y / 2)
+		local face = if root then Vector3.new(root.Position.X, spot.Y, root.Position.Z) else spot - Vector3.zAxis
+		s.model:PivotTo(if (face - spot).Magnitude > 0.1 then CFrame.lookAt(spot, face) else CFrame.new(spot))
+	end
+	if root then
+		local l = lob
+		if l then
+			local alpha = math.clamp((t - l.launchedAt) / RangeRules.LOB_SECONDS, 0, 1)
+			l.ball.Position = RangeRules.lobPosition(l.from, l.to, alpha)
+			if alpha >= 1 then
+				clearLob()
+				nextLobAt = t + RangeRules.LOB_EVERY
+			end
+		elseif lobber and t >= nextLobAt then
+			local reach = (lobber.model:GetPivot().Position - root.Position).Magnitude
+			if reach <= RangeRules.LOB_REACH then
+				launchLob(t, root)
+			end
+		end
+		local padNow = near(CollectionService:GetTagged("RangeTestPad"), root.Position)
+		if padNow and not onPad then
+			test = RangeRules.newTest(t)
+			for _, target in targets do
+				standUp(target)
+			end
+		end
+		onPad = padNow
+		local exitNow = near(CollectionService:GetTagged("RangeExit"), root.Position)
+		if exitNow and not onExit then
+			RangeEntry.leave()
+		end
+		onExit = exitNow
+	end
+	if test and not test.over then
+		refresh() -- the live timer
+	end
+end
+
+local function onDodged(payload: any)
+	local l = lob
+	if l and typeof(payload) == "table" and payload.combatantId == player.UserId then
+		local at = if typeof(payload.startedAt) == "number" then payload.startedAt else now()
+		if RangeRules.dodgeCounts(at, l.launchedAt, l.landsAt) then
+			stats.dodges += 1
+			refresh()
+		end
+	end
+end
+
+-- Spawns a model on every spot with `tag`, now and as spots stream in.
+local function eachSpot(tag: string, add: (BasePart) -> ())
+	local function try(spot: Instance)
+		if spot:IsA("BasePart") then
+			add(spot)
+		end
+	end
+	CollectionService:GetInstanceAddedSignal(tag):Connect(try)
+	for _, spot in CollectionService:GetTagged(tag) do
+		try(spot)
+	end
+end
+
+local started = false
+
+local function begin()
+	if started then
+		return
+	end
+	started = true
+	local playerGui = player:WaitForChild("PlayerGui")
+	local v = RangeView.new(playerGui, reset)
+	view = v
+	local function rescale()
+		RangeView.applyScale(v, v.gui.AbsoluteSize)
+	end
+	v.gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(rescale)
+	rescale()
+	v.gui.Enabled = true
+
+	eachSpot("RangeTarget", function(spot)
+		table.insert(targets, spawn("Board", footing(spot)))
+	end)
+	eachSpot("RangeMiniTarget", function(spot)
+		table.insert(targets, spawn("Mini", footing(spot)))
+	end)
+	eachSpot("RangeDummyTrack", function(spot)
+		spot.Transparency = 1
+		table.insert(track, spot)
+		if #track == 2 and strafer == nil then
+			strafer = spawn("Dummy", footing(spot))
+		end
+	end)
+	eachSpot("RangeLobber", function(spot)
+		if lobber == nil then
+			lobber = spawn("Dummy", footing(spot))
+		end
+	end)
+
+	local context = Instance.new("InputContext")
+	context.Name = "PracticeRange"
+	local action = Instance.new("InputAction")
+	action.Name = "Reset"
+	action.Type = Enum.InputActionType.Bool
+	for _, key in { Enum.KeyCode.T, Enum.KeyCode.DPadUp } do
+		local binding = Instance.new("InputBinding")
+		binding.KeyCode = key
+		binding.Parent = action
+	end
+	action.Parent = context
+	context.Parent = player:WaitForChild("PlayerScripts")
+	action.Pressed:Connect(reset)
+
+	FxController.onShot = onShot
+	RunService.RenderStepped:Connect(update)
+	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(refresh)
+	task.spawn(function()
+		local Remotes = require(ReplicatedStorage.Shared.Remotes)
+		Remotes.Dodged.OnClientEvent:Connect(onDodged)
+	end)
+	refresh()
+end
+
+-- Starts once the first range target spot exists: only the range place has them, so nothing runs elsewhere.
+function RangeController.start()
+	if #CollectionService:GetTagged("RangeTarget") > 0 then
+		begin()
+	else
+		CollectionService:GetInstanceAddedSignal("RangeTarget"):Once(begin)
+	end
+end
+
+return RangeController
