@@ -93,10 +93,28 @@ local function root(): Folder
 	return created
 end
 
+-- A player's character, or a #22 bot's body (a Model in workspace.Bots with that BotId; bots have no Player).
+function CurseFx.characterOf(id: number?): Model?
+	if id == nil then
+		return nil
+	end
+	local player = Players:GetPlayerByUserId(id)
+	if player then
+		return player.Character
+	end
+	local bots = Workspace:FindFirstChild("Bots")
+	if bots then
+		for _, model in bots:GetChildren() do
+			if model:IsA("Model") and model:GetAttribute("BotId") == id then
+				return model
+			end
+		end
+	end
+	return nil
+end
+
 local function targetCharacter(): Model?
-	local id = state.target
-	local player = if id then Players:GetPlayerByUserId(id) else nil
-	return player and player.Character
+	return CurseFx.characterOf(state.target)
 end
 
 local function dropSplat(position: Vector3, character: Model)
