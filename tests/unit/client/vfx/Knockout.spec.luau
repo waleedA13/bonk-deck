@@ -105,15 +105,24 @@ describe("Knockout look and budget", function()
 		end
 	end)
 
-	it("can't push the hit effects and the knockouts together past the phone's live-particle cap", function()
-		local worst = 0
-		for _, recipe in { CombatFx.Recipes.Muzzle, CombatFx.Recipes.Hit, Knockout.Recipe } do
-			local per = 0
-			for _, burst in recipe.bursts do
-				per += burst.count
+	it("can't push every hit effect and the knockouts together past either live-particle cap", function()
+		-- every pooled rig busy at once; phones play each burst at touch quality (VfxBudget.count)
+		local function worst(quality: number): number
+			local total = 0
+			local recipes = { Knockout.Recipe }
+			for _, recipe in CombatFx.Recipes do
+				table.insert(recipes, recipe)
 			end
-			worst += per * recipe.pool
+			for _, recipe in recipes do
+				local per = 0
+				for _, burst in recipe.bursts do
+					per += VfxBudget.count(burst.count, quality)
+				end
+				total += per * recipe.pool
+			end
+			return total
 		end
-		expect(worst <= VfxBudget.TOUCH_MAX_LIVE).toBe(true)
+		expect(worst(VfxBudget.QUALITY) <= VfxBudget.MAX_LIVE).toBe(true)
+		expect(worst(VfxBudget.TOUCH_QUALITY) <= VfxBudget.TOUCH_MAX_LIVE).toBe(true)
 	end)
 end)
