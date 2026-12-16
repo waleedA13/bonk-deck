@@ -121,6 +121,21 @@ describe("UiKit pieces", function()
 		expect(panel:FindFirstChildOfClass("UICorner")).never.toBeNil()
 	end)
 
+	it("builds a sticker: a flat fill in a 3 px ink outline over a hard ink shadow", function()
+		local face, holder = UiKit.sticker("Timer", root, UiStyle.Colors.Action)
+		expect(holder.Name).toBe("Timer")
+		expect(holder.Parent).toBe(root)
+		expect(face.Parent).toBe(holder)
+		expect(face.BackgroundColor3).toEqual(UiStyle.Colors.Action)
+		expect(border(face).Thickness).toBe(UiStyle.Outline.Ui)
+		expect(border(face).Color).toEqual(UiStyle.Colors.Ink)
+		local shadow = child(holder, "Shadow")
+		expect(shadow.BackgroundColor3).toEqual(UiStyle.Colors.Ink)
+		expect(shadow.Position.Y.Offset > 0).toBe(true) -- below the face, so it reads as a sticker lifted off the screen
+		expect(holder.Active).toBe(false)
+		expect(face.Interactable).toBe(false)
+	end)
+
 	it("keeps read-only pieces from catching touches meant for the thumbstick or camera", function()
 		local pieces: { GuiObject } =
 			{ UiKit.panel("P", root), UiKit.label("L", root, 20), UiKit.number("N", root, 20) }

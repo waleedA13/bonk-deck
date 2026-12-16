@@ -25,6 +25,9 @@ CombatFx.FOLDER_NAME = "BonkFx"
 -- distance along the same line, so a hit you land point blank still shows.
 CombatFx.MIN_CAMERA_DISTANCE = 3 -- studs
 CombatFx.GUN_SIDE = Vector3.new(0.9, -0.7, 0) -- studs right and down from the crosshair, in camera space
+-- With the held weapon showing (#82) your puff goes on the line from the camera through its muzzle, so it sits on the
+-- muzzle on screen at the size it was made for; the 2x last noodle's puff comes closer, so it reads bigger.
+CombatFx.BOOSTED_DISTANCE = 2.2 -- studs
 
 export type Burst = {
 	name: string,
@@ -265,14 +268,24 @@ function CombatFx.playHit(payload: any, localUserId: number, cameraPosition: Vec
 	return play("Hit", CFrame.new(position), CombatFx.hitImportant(payload, localUserId), cameraPosition)
 end
 
--- `mine`: the local player's own shot (never skipped).
-function CombatFx.playShot(payload: any, mine: boolean, cameraPosition: Vector3?): boolean
+-- `mine`: the local player's own shot (never skipped). `muzzle`: where the held weapon's muzzle is (#82), if it shows.
+function CombatFx.playShot(
+	payload: any,
+	mine: boolean,
+	cameraPosition: Vector3?,
+	muzzle: Vector3?,
+	boosted: boolean?
+): boolean
 	if not CombatFx.validShot(payload) then
 		return false
 	end
 	local direction: Vector3 = payload.direction.Unit
 	local origin: Vector3 = payload.origin
-	if mine and cameraPosition and tooClose(origin, cameraPosition) then
+	local towardMuzzle = if mine and cameraPosition and muzzle then muzzle - cameraPosition else nil
+	if cameraPosition and towardMuzzle and towardMuzzle.Magnitude > 1e-3 then
+		local distance = if boosted then CombatFx.BOOSTED_DISTANCE else CombatFx.MIN_CAMERA_DISTANCE
+		origin = cameraPosition + towardMuzzle.Unit * distance
+	elseif mine and cameraPosition and tooClose(origin, cameraPosition) then
 		-- A shot from the eye (first person): put the puff low and right of the crosshair, MIN_CAMERA_DISTANCE out.
 		local view = CFrame.lookAt(cameraPosition, cameraPosition + direction)
 		local side = view:VectorToWorldSpace(CombatFx.GUN_SIDE)
