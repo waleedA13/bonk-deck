@@ -44,3 +44,6 @@ require(script.ui.WeaponBar).start()
 
 -- Practice Range (#24): targets, dummies and the stats board; runs only in the range place.
 require(script.Range.RangeController).start()
+
+-- Main menu and mode picker (#52), on top of the HUD until PLAY is pressed. After Settings, so its defaults are set.
+require(script.ui.MainMenu.MenuController).start()
