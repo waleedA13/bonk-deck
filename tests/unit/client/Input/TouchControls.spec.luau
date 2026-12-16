@@ -1,0 +1,42 @@
+--!strict
+-- The touch buttons show only on touch, even after another screen (the main menu) switches their ScreenGui back on.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
+
+local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local TouchControls = require(StarterPlayer.StarterPlayerScripts.Client.Input.TouchControls)
+
+local describe = JestGlobals.describe
+local it = JestGlobals.it
+local expect = JestGlobals.expect
+
+local function screen(): (ScreenGui, Frame)
+	local gui = Instance.new("ScreenGui")
+	local pad = Instance.new("Frame")
+	pad.Name = "Pad"
+	pad.Parent = gui
+	return gui, pad
+end
+
+describe("TouchControls.showFor", function()
+	it("keeps the buttons hidden on mouse and keyboard when the menu turns the screen back on", function()
+		local gui, pad = screen()
+		TouchControls.showFor(gui, Enum.PreferredInput.KeyboardAndMouse)
+		gui.Enabled = true -- the menu closing restores every HUD screen by name
+		expect(gui.Enabled and pad.Visible).toBe(false)
+	end)
+
+	it("keeps them hidden on a gamepad", function()
+		local gui, pad = screen()
+		TouchControls.showFor(gui, Enum.PreferredInput.Gamepad)
+		expect(pad.Visible).toBe(false)
+	end)
+
+	it("shows them on touch and leaves the screen's own switch to whoever owns it", function()
+		local gui, pad = screen()
+		gui.Enabled = false -- the menu is up
+		TouchControls.showFor(gui, Enum.PreferredInput.Touch)
+		expect(pad.Visible).toBe(true)
+		expect(gui.Enabled).toBe(false)
+	end)
+end)

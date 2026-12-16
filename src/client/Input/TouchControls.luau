@@ -1,6 +1,7 @@
 --!strict
 -- Touch buttons (#18, layout A): fire, jump and dodge on an arc under the right thumb, with an empty fourth slot
--- kept for week 2's Gadget. Shown only while the player is on touch (UserInputService.PreferredInput).
+-- kept for week 2's Gadget. Shown only while the player is on touch (UserInputService.PreferredInput): the device
+-- decides the "Pad" frame they sit in, never the ScreenGui's Enabled, which other screens (the main menu) switch.
 -- On the Input Action System, as CombatInput asks: an InputBinding with its UIButton on Combat.Fire and
 -- Combat.Dodge, and Jump in a small "Touch" context of its own. Holding fire and sliding the finger also turns the
 -- camera, so a player can shoot and aim with one thumb (the held button would otherwise swallow the drag).
@@ -23,6 +24,11 @@ local TouchControls = {}
 
 -- What AimController needs to know: whether the player's own finger holds fire (auto-fire must not release it).
 TouchControls.fireHeld = false
+
+-- Shows the buttons only on touch. Leaves gui.Enabled alone, so a screen that turns it back on can't show them on PC.
+function TouchControls.showFor(gui: ScreenGui, preferred: Enum.PreferredInput)
+	(gui:FindFirstChild("Pad") :: Frame).Visible = preferred == Enum.PreferredInput.Touch
+end
 
 local function roundButton(name: string, parent: Instance, text: string, color: Color3): TextButton
 	local button = Instance.new("TextButton")
@@ -90,11 +96,16 @@ function TouchControls.start()
 	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.DisplayOrder = 10
+	local pad = Instance.new("Frame")
+	pad.Name = "Pad"
+	pad.BackgroundTransparency = 1
+	pad.Size = UDim2.fromScale(1, 1)
+	pad.Parent = gui
 
 	local buttons: { [string]: GuiObject } = {
-		Fire = roundButton("Fire", gui, "FIRE", colors.Danger),
-		Jump = roundButton("Jump", gui, "JUMP", colors.Action),
-		Dodge = roundButton("Dodge", gui, "DODGE", colors.Curse),
+		Fire = roundButton("Fire", pad, "FIRE", colors.Danger),
+		Jump = roundButton("Jump", pad, "JUMP", colors.Action),
+		Dodge = roundButton("Dodge", pad, "DODGE", colors.Curse),
 	}
 	-- The kept-free 4th slot: an empty dashed-looking ring, not tappable, for week 2's Gadget.
 	local gadget = Instance.new("Frame")
@@ -109,7 +120,7 @@ function TouchControls.start()
 	local round = Instance.new("UICorner")
 	round.CornerRadius = UDim.new(0.5, 0)
 	round.Parent = gadget
-	gadget.Parent = gui
+	gadget.Parent = pad
 	buttons.Gadget = gadget
 
 	local function place()
@@ -186,7 +197,7 @@ function TouchControls.start()
 		return UserInputService.PreferredInput == Enum.PreferredInput.Touch
 	end
 	local function showForDevice()
-		gui.Enabled = onTouch()
+		TouchControls.showFor(gui, UserInputService.PreferredInput)
 	end
 	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(showForDevice)
 	showForDevice()
