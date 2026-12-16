@@ -31,5 +31,7 @@ require(script.ui.Settings.SettingsController).start()
 require(script.Input.TouchControls).start()
 require(script.Input.AimController).start()
 require(script.vfx.DodgeLean).start(require(ReplicatedStorage.Shared.Remotes).Dodged)
--- Air jumps for Triple Jump (#66), on Space, gamepad A and the touch JUMP button. After TouchControls.
+-- Air jumps for Triple Jump (#66), on Space, gamepad A and the touch JUMP button, and the banana peel spin. After
+-- TouchControls and AimController.
 require(script.Movement.AirJumpController).start()
+require(script.Movement.SpinController).start()
