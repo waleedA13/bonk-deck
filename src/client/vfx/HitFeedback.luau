@@ -1,0 +1,267 @@
+--!strict
+-- Hit feedback on screen and on the victim (#23), driven by HitFeel's plan for each HitLanded:
+--   hitmarker: an ink-outlined sticker X on the crosshair that squashes in and pops (shooter only; gold on the 2x
+--              last noodle), so a hit reads with sound off (Zoey) and the marker size says which weapon hit (Vee)
+--   flash:     the victim goes white for a moment (one reused Highlight; never red)
+--   hit-stop:  the victim's animation tracks hold their pose for plan.stop seconds, then carry on
+--   shake:     camera roll for the player who took a heavy hit; roll only, so the aim point never moves
+-- Hit-stop and shake are off under Reduced Motion (HitFeel.plan). Nothing here touches gameplay or the network.
+
+local GuiService = game:GetService("GuiService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
+
+local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local HitFeel = require(script.Parent.HitFeel)
+
+local HitFeedback = {}
+
+HitFeedback.GUI_NAME = "BonkHitMarker"
+HitFeedback.FLASH_NAME = "BonkHitFlash"
+HitFeedback.SHAKE_BIND = "BonkHitShake"
+HitFeedback.MARKER_SIZE = 34 -- px, the X at rest
+-- Uploaded hitmarker.png id (white spikes, ink outline; tinted gold on the finisher). Empty: four drawn bars.
+HitFeedback.MARKER_IMAGE = ""
+HitFeedback.MARKER_HOLD = 0.16 -- s before the marker fades
+HitFeedback.MAX_ROLL = math.rad(3.5) -- camera roll at full trauma
+HitFeedback.TRAUMA_DECAY = 1.8 -- per second
+HitFeedback.SHAKE_HZ = 18 -- under 0.4 x a 60 fps frame rate (vault: shake frequency cap)
+
+local budget = HitFeel.newBudget()
+local gui: ScreenGui? = nil
+local marker: Frame? = nil
+local markerScale: UIScale? = nil
+local bars: { Frame } = {}
+local markerImage: ImageLabel? = nil
+local markerToken = 0
+local flash: Highlight? = nil
+local flashTween: Tween? = nil
+local trauma = 0
+local shaking = false
+local holds: { [AnimationTrack]: { speed: number, token: number } } = {}
+local holdToken = 0
+
+local function buildMarker(): (Frame, UIScale)
+	local m, s = marker, markerScale
+	if gui and gui.Parent and m and s then
+		return m, s
+	end
+	local screen = Instance.new("ScreenGui")
+	screen.Name = HitFeedback.GUI_NAME
+	screen.IgnoreGuiInset = true -- centred on the screen, where the crosshair is
+	screen.ResetOnSpawn = false
+	screen.DisplayOrder = 12
+	local frame = Instance.new("Frame")
+	frame.Name = "Marker"
+	frame.AnchorPoint = Vector2.new(0.5, 0.5)
+	frame.Position = UDim2.fromScale(0.5, 0.5)
+	frame.Size = UDim2.fromOffset(HitFeedback.MARKER_SIZE, HitFeedback.MARKER_SIZE)
+	frame.BackgroundTransparency = 1
+	frame.Visible = false
+	local scale = Instance.new("UIScale")
+	scale.Parent = frame
+	table.clear(bars)
+	markerImage = nil
+	if HitFeedback.MARKER_IMAGE ~= "" then
+		local image = Instance.new("ImageLabel")
+		image.Name = "Spikes"
+		image.BackgroundTransparency = 1
+		image.AnchorPoint = Vector2.new(0.5, 0.5)
+		image.Position = UDim2.fromScale(0.5, 0.5)
+		image.Size = UDim2.fromScale(1.3, 1.3) -- the drawing leaves a margin round its spikes
+		image.Image = HitFeedback.MARKER_IMAGE
+		image.Parent = frame
+		markerImage = image
+	end
+	-- Four short bars at 45 degrees with a gap in the middle, so the crosshair itself stays visible.
+	for i = 0, if markerImage then -1 else 3 do
+		local angle = math.rad(45 + 90 * i)
+		local bar = Instance.new("Frame")
+		bar.Name = `Bar{i}`
+		bar.AnchorPoint = Vector2.new(0.5, 0.5)
+		bar.Size = UDim2.fromOffset(12, 5)
+		bar.Position = UDim2.new(0.5, math.cos(angle) * 14, 0.5, math.sin(angle) * 14)
+		bar.Rotation = 45 + 90 * i
+		bar.BackgroundColor3 = UiStyle.Colors.Text
+		bar.BorderSizePixel = 0
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(0, 2)
+		corner.Parent = bar
+		local stroke = Instance.new("UIStroke")
+		stroke.Color = UiStyle.Colors.Ink
+		stroke.Thickness = 2
+		stroke.Parent = bar
+		bar.Parent = frame
+		table.insert(bars, bar)
+	end
+	frame.Parent = screen
+	screen.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+	gui, marker, markerScale = screen, frame, scale
+	return frame, scale
+end
+
+function HitFeedback.showMarker(tier: HitFeel.Tier)
+	local frame, scale = buildMarker()
+	local gold = tier.name == "Finisher"
+	local tint = if gold then UiStyle.World.ButterWall else UiStyle.Colors.Text
+	for _, bar in bars do
+		bar.BackgroundColor3 = tint
+		bar.BackgroundTransparency = 0
+	end
+	local image = markerImage
+	if image then
+		image.ImageColor3 = tint
+		image.ImageTransparency = 0
+	end
+	frame.Visible = true
+	markerToken += 1
+	local token = markerToken
+	if GuiService.ReducedMotionEnabled then
+		scale.Scale = 1
+	else
+		-- Squash in big, then pop back to rest (Back ease overshoots a touch: the sticker "slap").
+		scale.Scale = tier.marker
+		TweenService:Create(scale, TweenInfo.new(0.12, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 })
+			:Play()
+	end
+	task.delay(HitFeedback.MARKER_HOLD, function()
+		if token ~= markerToken then
+			return
+		end
+		for _, bar in bars do
+			TweenService:Create(bar, TweenInfo.new(0.1), { BackgroundTransparency = 1 }):Play()
+		end
+		if image then
+			TweenService:Create(image, TweenInfo.new(0.1), { ImageTransparency = 1 }):Play()
+		end
+		task.delay(0.1, function()
+			if token == markerToken then
+				frame.Visible = false
+			end
+		end)
+	end)
+end
+
+local function flashCharacter(character: Model)
+	local h = flash
+	if h == nil or h.Parent == nil then
+		h = Instance.new("Highlight")
+		h.Name = HitFeedback.FLASH_NAME
+		h.FillColor = UiStyle.Colors.Text
+		h.OutlineColor = UiStyle.Colors.Ink
+		h.DepthMode = Enum.HighlightDepthMode.Occluded
+		h.Parent = Workspace
+		flash = h
+	end
+	local highlight = h :: Highlight
+	local running = flashTween
+	if running then
+		running:Cancel()
+	end
+	highlight.Adornee = character
+	highlight.Enabled = true
+	highlight.FillTransparency = 0.15
+	highlight.OutlineTransparency = 0.3
+	local tween = TweenService:Create(highlight, TweenInfo.new(0.14), { FillTransparency = 1, OutlineTransparency = 1 })
+	tween.Completed:Once(function(state)
+		if state == Enum.PlaybackState.Completed then
+			highlight.Enabled = false
+		end
+	end)
+	flashTween = tween
+	tween:Play()
+end
+
+-- Holds every playing track on the character; overlapping holds keep the speed from before the first one.
+local function holdPose(character: Model, seconds: number)
+	local animator = character:FindFirstChildWhichIsA("Animator", true)
+	if animator == nil then
+		return
+	end
+	holdToken += 1
+	local token = holdToken
+	for _, track in (animator :: Animator):GetPlayingAnimationTracks() do
+		local held = holds[track]
+		holds[track] = { speed = if held then held.speed else track.Speed, token = token }
+		track:AdjustSpeed(0)
+	end
+	task.delay(seconds, function()
+		for track, held in holds do
+			if held.token == token then
+				holds[track] = nil
+				track:AdjustSpeed(held.speed)
+			end
+		end
+	end)
+end
+
+local function onShakeStep(dt: number)
+	trauma = math.max(0, trauma - HitFeedback.TRAUMA_DECAY * dt)
+	local camera = Workspace.CurrentCamera
+	if camera and trauma > 0 then
+		local t = os.clock() * HitFeedback.SHAKE_HZ
+		local roll = HitFeedback.MAX_ROLL * trauma * trauma * math.noise(t, 7.3)
+		camera.CFrame *= CFrame.Angles(0, 0, roll)
+	end
+	if trauma <= 0 then
+		RunService:UnbindFromRenderStep(HitFeedback.SHAKE_BIND)
+		shaking = false
+	end
+end
+
+function HitFeedback.shake(amount: number)
+	if amount <= 0 then
+		return
+	end
+	trauma = math.min(1, trauma + amount)
+	if not shaking then
+		shaking = true
+		-- After the camera scripts, so the roll applies to this frame's camera and never builds up.
+		RunService:BindToRenderStep(HitFeedback.SHAKE_BIND, Enum.RenderPriority.Camera.Value + 1, onShakeStep)
+	end
+end
+
+-- Plays everything HitFeel planned for one HitLanded. Returns the plan (the sound and specs read it).
+function HitFeedback.onHit(payload: any): HitFeel.Plan
+	local localPlayer = Players.LocalPlayer
+	local plan = HitFeel.plan(payload, localPlayer.UserId, budget, os.clock(), GuiService.ReducedMotionEnabled)
+	if plan.marker then
+		HitFeedback.showMarker(plan.tier)
+	end
+	local victim = Players:GetPlayerByUserId(payload.victim)
+	local character = victim and victim.Character
+	if character and victim ~= localPlayer then
+		flashCharacter(character)
+		if plan.stop > 0 then
+			holdPose(character, plan.stop)
+		end
+	end
+	HitFeedback.shake(plan.shake)
+	return plan
+end
+
+function HitFeedback.stop()
+	if shaking then
+		RunService:UnbindFromRenderStep(HitFeedback.SHAKE_BIND)
+		shaking = false
+	end
+	trauma = 0
+	for track, held in holds do
+		track:AdjustSpeed(held.speed)
+	end
+	table.clear(holds)
+	for _, instance in { gui :: Instance?, flash :: Instance? } do
+		if instance then
+			instance:Destroy()
+		end
+	end
+	gui, marker, markerScale, flash, flashTween = nil, nil, nil, nil, nil
+	table.clear(bars)
+	markerImage = nil
+	budget = HitFeel.newBudget()
+end
+
+return HitFeedback

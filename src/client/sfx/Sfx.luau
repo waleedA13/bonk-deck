@@ -1,0 +1,136 @@
+--!strict
+-- Client sound output (#23) on the Audio API: AudioPlayer -> Wire -> AudioFader (one per slider) -> AudioDeviceOutput.
+-- The Sfx and Announcer faders follow #18's sliders (local Player attributes SettingSfx, SettingAnnouncer, times
+-- SettingMaster), so a slider at 0 mutes them at once. Hit sounds are 2D: your own hits at full volume, other
+-- players' quieter (HitFeel). One AudioPlayer per take, made on first use, so the instance count stays fixed.
+-- shortcut: other players' hits are 2D, not positional; add an AudioEmitter per hit if playtests miss direction.
+-- Every sound here is information with a visual twin (hitmarker, burst, kill feed, caption), so muting loses nothing.
+
+local Players = game:GetService("Players")
+local SoundService = game:GetService("SoundService")
+
+local SettingsModel = require(script.Parent.Parent.ui.Settings.SettingsModel)
+local SoundManifest = require(script.Parent.SoundManifest)
+
+local Sfx = {}
+
+Sfx.FOLDER_NAME = "BonkSfx"
+Sfx.BUSES = table.freeze({ Sfx = "Sfx", Announcer = "Announcer" })
+
+local folder: Folder? = nil
+local faders: { [string]: AudioFader } = {}
+local players: { [string]: { AudioPlayer } } = {}
+local bags: { [string]: SoundManifest.Bag } = {}
+local rng = Random.new()
+local connections: { RBXScriptConnection } = {}
+
+local function wire(source: Instance, target: Instance, parent: Instance)
+	local w = Instance.new("Wire")
+	w.SourceInstance = source
+	w.TargetInstance = target
+	w.Parent = parent
+end
+
+local function setting(id: string): number
+	return SettingsModel.read(id, Players.LocalPlayer:GetAttribute(SettingsModel.attribute(id)))
+end
+
+local function applyVolumes()
+	local master = setting("Master")
+	for bus, fader in faders do
+		fader.Volume = SettingsModel.volume(setting(bus), master)
+	end
+end
+
+local function root(): Folder
+	local f = folder
+	if f and f.Parent then
+		return f
+	end
+	local created = Instance.new("Folder")
+	created.Name = Sfx.FOLDER_NAME
+	local output = Instance.new("AudioDeviceOutput")
+	output.Parent = created
+	for _, bus in Sfx.BUSES do
+		local fader = Instance.new("AudioFader")
+		fader.Name = bus
+		fader.Parent = created
+		wire(fader, output, created)
+		faders[bus] = fader
+	end
+	created.Parent = SoundService
+	folder = created
+	applyVolumes()
+	for _, id in { "Master", "Sfx", "Announcer" } do
+		local signal = Players.LocalPlayer:GetAttributeChangedSignal(SettingsModel.attribute(id))
+		table.insert(connections, signal:Connect(applyVolumes))
+	end
+	return created
+end
+
+-- The fader a source should wire into (the Announcer wires its speech here).
+function Sfx.bus(name: string): AudioFader
+	root()
+	return faders[name]
+end
+
+local function takes(name: string, sound: SoundManifest.Sound): { AudioPlayer }
+	local list = players[name]
+	if list then
+		return list
+	end
+	local parent = root()
+	list = {}
+	for i, id in sound.ids do
+		local player = Instance.new("AudioPlayer")
+		player.Name = `{name}{i}`
+		player.Asset = id
+		player.Parent = parent
+		wire(player, faders.Sfx, player)
+		list[i] = player
+	end
+	players[name] = list
+	bags[name] = SoundManifest.newBag()
+	return list
+end
+
+-- Plays one take of `name` at `scale` x its manifest volume. Returns whether it started.
+function Sfx.play(name: string, scale: number?): boolean
+	local sound = SoundManifest.Sounds[name]
+	if sound == nil then
+		return false
+	end
+	local list = takes(name, sound)
+	local player = list[SoundManifest.nextTake(bags[name], #list, rng)]
+	local pitch = sound.pitch
+	player.PlaybackSpeed = if pitch then rng:NextNumber(pitch[1], pitch[2]) else 1
+	player.Volume = sound.volume * (scale or 1)
+	player.TimePosition = 0
+	player:Play()
+	local maxLength = sound.maxLength
+	if maxLength then
+		task.delay(maxLength / player.PlaybackSpeed, function()
+			if player.IsPlaying and player.TimePosition >= maxLength - 0.05 then
+				player:Stop()
+			end
+		end)
+	end
+	return true
+end
+
+function Sfx.stop()
+	for _, c in connections do
+		c:Disconnect()
+	end
+	table.clear(connections)
+	local f = folder
+	if f then
+		f:Destroy()
+		folder = nil
+	end
+	table.clear(faders)
+	table.clear(players)
+	table.clear(bags)
+end
+
+return Sfx

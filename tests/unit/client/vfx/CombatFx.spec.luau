@@ -126,6 +126,39 @@ describe("CombatFx event to effect", function()
 		expect(offset.Unit:Dot(Vector3.new(0, 0, -1)) > 0.99).toBe(true) -- same direction as the real hit
 	end)
 
+	it("adds the heavy anime burst (star, shock ring, streaks) on top of the hit for a heavy hit (#23)", function()
+		CombatFx.reset()
+		local position = Vector3.new(2, 4, 6)
+		expect(CombatFx.playHit(hit(ME, OTHER, position), ME, nil, true)).toBe(true)
+		local heavy = CombatFx.lastRig("HitHeavy") :: any
+		expect(heavy).never.toBeNil()
+		expect((heavy.part.Position - position).Magnitude < 0.5).toBe(true)
+		CombatFx.reset()
+		CombatFx.playHit(hit(ME, OTHER, position), ME, nil)
+		expect(CombatFx.lastRig("HitHeavy")).toBeNil()
+	end)
+
+	it("draws the heavy burst's star and ring with built-in sprites until the drawn textures are uploaded", function()
+		local textures = {}
+		for _, burst in CombatFx.Recipes.HitHeavy.bursts do
+			textures[burst.name] = burst.props.Texture
+		end
+		expect(string.sub(textures.Star, 1, 9)).toBe("rbxasset:")
+		expect(string.sub(textures.Ring, 1, 9)).toBe("rbxasset:")
+	end)
+
+	it("uses an uploaded texture id in place of the built-in sprite, with the star's flipbook", function()
+		CombatFx.reset()
+		CombatFx.Images.Star = "rbxassetid://1"
+		CombatFx.playHit(hit(ME, OTHER, Vector3.zero), ME, nil, true)
+		local star = (CombatFx.lastRig("HitHeavy") :: any).emitters.Star
+		CombatFx.Images.Star = ""
+		CombatFx.reset()
+		expect(star.Texture).toBe("rbxassetid://1")
+		expect(star.FlipbookLayout).toBe(Enum.ParticleFlipbookLayout.Grid2x2)
+		expect(star.Lifetime.Max <= CombatFx.Recipes.HitHeavy.life).toBe(true)
+	end)
+
 	it("ignores broken payloads without erroring", function()
 		expect(CombatFx.playHit({ attacker = 1 } :: any, ME, nil)).toBe(false)
 		expect(CombatFx.playShot({} :: any, true, nil)).toBe(false)

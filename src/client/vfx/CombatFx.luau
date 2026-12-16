@@ -28,6 +28,8 @@ CombatFx.GUN_SIDE = Vector3.new(0.9, -0.7, 0) -- studs right and down from the c
 
 export type Burst = {
 	name: string,
+	image: string?, -- key in CombatFx.Images: once that id is set it replaces props.Texture (with imageProps)
+	imageProps: { [string]: any }?,
 	count: number, -- particles at full quality
 	lifetime: NumberRange,
 	colors: { Color3 }, -- one colour, or a start and end colour over the particle's life
@@ -76,6 +78,37 @@ end
 -- A soft round puff that ships with the engine (no upload, no licence), so foam reads as foam, not the default
 -- sparkle. A custom foam and confetti texture replaces it later.
 CombatFx.SOFT_SPRITE = "rbxasset://textures/particles/smoke_main.dds"
+-- The heavy hit's anime layers (#23) use the engine's own star and shock-ring sprites until the drawn textures
+-- (hit_star_flipbook, impact_ring) are approved and uploaded.
+-- Uploaded texture ids (Astra textures, uploaded to the group). Empty: the built-in sprites below are used.
+CombatFx.Images = {
+	Star = "", -- hit_star_flipbook.png, 2x2 flipbook
+	Ring = "", -- impact_ring.png
+	Streak = "", -- hit_streak.png
+}
+CombatFx.STAR_SPRITE = "rbxasset://textures/particles/sparkles_main.dds"
+CombatFx.RING_SPRITE = "rbxasset://textures/particles/explosion01_shockwave_main.dds"
+
+-- Anime speed streaks: thin and long along their flight (VelocityParallel + Squash), short and draggy.
+local function streak(name: string, color: Color3, count: number, size: number): Burst
+	return {
+		name = name,
+		image = "Streak",
+		count = count,
+		lifetime = NumberRange.new(0.1, 0.18),
+		colors = { color },
+		props = {
+			Speed = NumberRange.new(28, 44),
+			SpreadAngle = Vector2.new(180, 180),
+			Drag = 10,
+			Orientation = Enum.ParticleOrientation.VelocityParallel,
+			Size = ns(size, 0),
+			Squash = ns(2.6, 1.4),
+			LightEmission = 0.3,
+			ZOffset = 0.5,
+		},
+	}
+end
 
 local Recipes: { [string]: Recipe } = {
 	Muzzle = {
@@ -137,6 +170,65 @@ local Recipes: { [string]: Recipe } = {
 			confetti("Ink", UiStyle.Colors.Ink, 4), -- dark flecks so the burst still reads on the cream floor (2 on touch)
 		},
 	} :: Recipe,
+	-- Noodle Sniper and the 2x last noodle (#23): played on top of Hit. An anime impact frame in three values: a
+	-- white star that snaps big for two frames, a sky-to-ink shock ring that opens fast, white streaks with ink streaks
+	-- behind them. The flash layers are gone in 0.3 s so they never hide the next target; flecks settle by 0.5 s.
+	HitHeavy = {
+		life = 0.5,
+		pool = 3,
+		bursts = {
+			{
+				name = "Star",
+				image = "Star",
+				imageProps = {
+					FlipbookLayout = Enum.ParticleFlipbookLayout.Grid2x2,
+					FlipbookMode = Enum.ParticleFlipbookMode.OneShot,
+					Lifetime = NumberRange.new(0.18, 0.22), -- four frames need longer than the one-frame flash
+				},
+				count = 1,
+				lifetime = NumberRange.new(0.07, 0.09),
+				colors = { WHITE },
+				props = {
+					Speed = NumberRange.new(0),
+					Size = NumberSequence.new({
+						NumberSequenceKeypoint.new(0, 2.2),
+						NumberSequenceKeypoint.new(0.4, 3),
+						NumberSequenceKeypoint.new(1, 0.3),
+					}),
+					Rotation = NumberRange.new(-20, 20),
+					Texture = CombatFx.STAR_SPRITE,
+					LightEmission = 0.2, -- more blooms into the cream floor and washes the hit out (Studio check)
+					ZOffset = 2,
+				},
+			},
+			{
+				name = "Ring",
+				image = "Ring",
+				count = 1,
+				lifetime = NumberRange.new(0.22, 0.26),
+				colors = { W.SkyTable, UiStyle.Colors.Ink }, -- white or butter vanish on the cream floor (Studio check)
+				props = {
+					Speed = NumberRange.new(0),
+					Size = NumberSequence.new({
+						NumberSequenceKeypoint.new(0, 0.5),
+						NumberSequenceKeypoint.new(0.35, 5),
+						NumberSequenceKeypoint.new(1, 6.5),
+					}),
+					Texture = CombatFx.RING_SPRITE,
+					Transparency = NumberSequence.new({
+						NumberSequenceKeypoint.new(0, 0),
+						NumberSequenceKeypoint.new(0.4, 0.2),
+						NumberSequenceKeypoint.new(1, 1),
+					}),
+					ZOffset = 1.5,
+				},
+			},
+			streak("Streak", WHITE, 8, 0.45),
+			streak("InkStreak", UiStyle.Colors.Ink, 6, 0.35),
+			confetti("Gold", W.ButterWall, 4),
+			confetti("Sky2", W.SkyTable, 3),
+		},
+	} :: Recipe,
 }
 CombatFx.Recipes = Recipes
 
@@ -163,6 +255,13 @@ local function buildPool(name: string, recipe: Recipe, parent: Folder): VfxPool.
 			emitter.LightInfluence = 0
 			for key, value in burst.props do
 				(emitter :: any)[key] = value
+			end
+			local id = if burst.image then CombatFx.Images[burst.image] else nil
+			if id and id ~= "" then
+				emitter.Texture = id
+				for key, value in burst.imageProps or {} do
+					(emitter :: any)[key] = value
+				end
 			end
 			emitter.Parent = attachment
 			emitters[burst.name] = emitter
@@ -250,7 +349,8 @@ local function tooClose(position: Vector3, cameraPosition: Vector3?): boolean
 	return cameraPosition ~= nil and (position - cameraPosition).Magnitude < CombatFx.MIN_CAMERA_DISTANCE
 end
 
-function CombatFx.playHit(payload: any, localUserId: number, cameraPosition: Vector3?): boolean
+-- `heavy`: the Noodle Sniper's tier (HitFeel), which adds the HitHeavy anime burst.
+function CombatFx.playHit(payload: any, localUserId: number, cameraPosition: Vector3?, heavy: boolean?): boolean
 	if not CombatFx.validHit(payload) then
 		return false
 	end
@@ -262,7 +362,12 @@ function CombatFx.playHit(payload: any, localUserId: number, cameraPosition: Vec
 		end
 		position = cameraPosition + away.Unit * CombatFx.MIN_CAMERA_DISTANCE
 	end
-	return play("Hit", CFrame.new(position), CombatFx.hitImportant(payload, localUserId), cameraPosition)
+	local important = CombatFx.hitImportant(payload, localUserId)
+	local played = play("Hit", CFrame.new(position), important, cameraPosition)
+	if played and heavy then
+		play("HitHeavy", CFrame.new(position), important, cameraPosition)
+	end
+	return played
 end
 
 -- `mine`: the local player's own shot (never skipped).
