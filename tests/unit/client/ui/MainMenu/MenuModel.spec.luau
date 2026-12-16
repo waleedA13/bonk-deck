@@ -32,19 +32,33 @@ describe("MenuModel.MODES", function()
 	end)
 end)
 
+describe("MenuModel.MODES Practice Range", function()
+	it("lists the Practice Range (#24) as playable, marked new until the warm-up is seen", function()
+		local range
+		for _, mode in MenuModel.MODES do
+			if mode.id == "PracticeRange" then
+				range = mode
+			end
+		end
+		expect(range).never.toBeNil()
+		expect(range.enabled).toBe(true)
+		expect(range.newUntil).toBe("SeenWarmup")
+	end)
+end)
+
 describe("MenuModel.defaultMode", function()
 	it("focuses the first enabled mode", function()
 		expect(MenuModel.defaultMode(MenuModel.MODES)).toBe(1)
 		local modes = table.clone(MenuModel.MODES)
-		modes[1] = { id = "x", name = "X", detail = "", art = "", color = "Steel", enabled = false }
-		modes[2] = { id = "y", name = "Y", detail = "", art = "", color = "Steel", enabled = true }
+		modes[1] = { id = "x", name = "X", detail = "", color = "Steel", enabled = false }
+		modes[2] = { id = "y", name = "Y", detail = "", color = "Steel", enabled = true }
 		expect(MenuModel.defaultMode(modes)).toBe(2)
 	end)
 
 	it("falls back to the first card when nothing can be played", function()
-		expect(
-			MenuModel.defaultMode({ { id = "x", name = "X", detail = "", art = "", color = "Steel", enabled = false } })
-		).toBe(1)
+		expect(MenuModel.defaultMode({ { id = "x", name = "X", detail = "", color = "Steel", enabled = false } })).toBe(
+			1
+		)
 	end)
 end)
 
@@ -72,9 +86,18 @@ describe("MenuModel.layout", function()
 		expect(layout.card.Y * MenuModel.FOCUS_SCALE + layout.cardTop <= design.Y).toBe(true)
 		expect(layout.back.size.X * scale >= UiStyle.MinTouch).toBe(true)
 		expect(layout.back.size.Y * scale >= UiStyle.MinTouch).toBe(true)
-		-- BACK never sits under the focused first card (two cards, the widest launch row)
-		local firstLeft = design.X / 2 - layout.cardGap / 2 - layout.card.X * MenuModel.FOCUS_SCALE / 2
-		expect(layout.back.position.X + layout.back.size.X <= firstLeft).toBe(true)
+		-- BACK (anchored bottom-left) never overlaps a card, with every mode card in the row and either end focused
+		local count = #MenuModel.MODES
+		local focusW = layout.card.X * MenuModel.FOCUS_SCALE
+		local backRight = layout.back.position.X + layout.back.size.X
+		local backTop = design.Y - layout.back.position.Y - layout.back.size.Y
+		local firstLeft = design.X / 2 + layout.rowShift - (count - 1) / 2 * layout.cardGap - focusW / 2
+		local lastRight = design.X / 2 + layout.rowShift + (count - 1) / 2 * layout.cardGap + focusW / 2
+		local cardBottom = layout.cardTop + layout.card.Y * MenuModel.FOCUS_SCALE
+		expect(backRight <= firstLeft or backTop >= cardBottom).toBe(true)
+		expect(lastRight <= design.X).toBe(true)
+		-- neighbours never overlap, even beside the bigger focused card
+		expect(layout.cardGap >= (layout.card.X * (MenuModel.FOCUS_SCALE + MenuModel.REST_SCALE)) / 2).toBe(true)
 	end
 
 	it("keeps every button tappable and on screen from a small phone to a big monitor", function()

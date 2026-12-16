@@ -119,11 +119,11 @@ local function inkStroke(object: GuiObject, thickness: number)
 	s.Parent = object
 end
 
--- The red tilted "SOON" tag on anything that can't be used yet.
-local function soonTag(parent: Instance): Frame
+-- The red tilted "SOON" tag on anything that can't be used yet; the gold "NEW" one uses the same shape.
+local function soonTag(parent: Instance, text: string?): Frame
 	local tag = Instance.new("Frame")
-	tag.Name = "Soon"
-	tag.BackgroundColor3 = Colors.Danger
+	tag.Name = if text then "New" else "Soon"
+	tag.BackgroundColor3 = if text then Colors.Action else Colors.Danger
 	tag.AnchorPoint = Vector2.new(1, 0)
 	tag.Position = UDim2.new(1, 10, 0, -12)
 	tag.Size = UDim2.fromOffset(78, 30)
@@ -134,7 +134,7 @@ local function soonTag(parent: Instance): Frame
 	inkStroke(tag, UiStyle.Outline.Ui)
 	local word = UiKit.label("Word", tag, 22)
 	word.Size = UDim2.fromScale(1, 1)
-	word.Text = "SOON"
+	word.Text = text or "SOON"
 	word.ZIndex = 3
 	tag.Parent = parent
 	return tag
@@ -303,11 +303,10 @@ local function buildModeCard(menu: Menu, index: number, mode: MenuModel.Mode): M
 	corner(art, UDim.new(0, 4))
 	inkStroke(art, UiStyle.Outline.ArtWindow)
 	art.Parent = card
-	-- shortcut: the art is big text until mode icons are uploaded (#10's pipeline), swap for an ImageLabel then
-	local artText = UiKit.label("Art", art, 80)
-	artText.Size = UDim2.fromScale(1, 1)
-	artText.Text = mode.art
-	artText.TextColor3 = Colors.Ink -- ink on the white window; the kit's white would vanish
+	local picture = MenuIcons.mode(art, mode.id)
+	picture.AnchorPoint = Vector2.new(0.5, 0.5)
+	picture.Position = UDim2.fromScale(0.5, 0.5)
+	picture.Size = UDim2.fromScale(0.92, 0.92) -- RelativeYY: square, 92 % of the window's height
 
 	local detail = UiKit.label("Detail", card, 20)
 	detail.AnchorPoint = Vector2.new(0.5, 0)
@@ -325,6 +324,9 @@ local function buildModeCard(menu: Menu, index: number, mode: MenuModel.Mode): M
 		play.holder.Position = UDim2.fromScale(0.5, 0.84)
 		play.holder.Size = UDim2.fromScale(0.84, 0.22)
 		entry.play = play
+		if mode.newUntil then
+			soonTag(card, "NEW").Visible = false -- the controller shows it from the Player attribute
+		end
 		MenuMotion.bind(card, scale, nil)
 		card.Activated:Connect(function()
 			if menu.focus == index then
@@ -705,6 +707,16 @@ function MainMenu.setButtonEnabled(menu: Menu, name: ButtonName, enabled: boolea
 end
 
 -- The focused card grows and shows its PLAY; the others shrink back.
+-- Shows or hides a mode card's NEW tag.
+function MainMenu.setModeNew(menu: Menu, id: string, on: boolean)
+	for _, card in menu.cards do
+		local tag = card.mode.id == id and card.button:FindFirstChild("New")
+		if tag and tag:IsA("GuiObject") then
+			tag.Visible = on
+		end
+	end
+end
+
 function MainMenu.focusMode(menu: Menu, index: number)
 	menu.focus = index
 	for i, card in menu.cards do
@@ -728,7 +740,7 @@ function MainMenu.layoutCards(menu: Menu)
 			Size = UDim2.fromOffset(size.X, size.Y),
 			Position = UDim2.new(
 				0.5,
-				(i - (count + 1) / 2) * layout.cardGap,
+				layout.rowShift + (i - (count + 1) / 2) * layout.cardGap,
 				0,
 				layout.cardTop + layout.card.Y * MenuModel.FOCUS_SCALE / 2
 			),

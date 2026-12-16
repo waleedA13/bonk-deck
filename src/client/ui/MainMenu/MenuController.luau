@@ -17,6 +17,7 @@ local UiKit = require(script.Parent.Parent.UiKit)
 local MainMenu = require(script.Parent.MainMenu)
 local MenuModel = require(script.Parent.MenuModel)
 local MenuMotion = require(script.Parent.MenuMotion)
+local MenuIcons = require(script.Parent.MenuIcons)
 local MenuSounds = require(script.Parent.MenuSounds)
 local SettingsController = require(script.Parent.Parent.Settings.SettingsController)
 local SettingsModel = require(script.Parent.Parent.Settings.SettingsModel)
@@ -48,6 +49,32 @@ end
 -- The HUD (#7) has nothing to say while the menu covers the match, and it reads as clutter through the dim.
 -- Its guis are switched by name so HudController keeps running untouched. The thumbstick, jump button and the
 -- touch FIRE, JUMP and DODGE (#18) go with it: they would show through the dim and take touches meant for the menu.
+local FREE_MOUSE = "BonkMenuMouse"
+local mouseFreed = false
+local iconWas = true -- the mouse cursor's state before the menu freed it
+local freeFor = { menu = false, alt = false } -- the menu is open; Alt is held to reach a button in first person
+local menuButton: ScreenGui? = nil
+
+-- First person locks the mouse to the centre again every frame, so while the menu is up or Alt is held it is
+-- freed after the camera each frame (as SettingsController does), or no button could be clicked.
+local function refreshMouse()
+	local want = freeFor.menu or freeFor.alt
+	if want == mouseFreed then
+		return
+	end
+	mouseFreed = want
+	if want then
+		iconWas = UserInputService.MouseIconEnabled
+		RunService:BindToRenderStep(FREE_MOUSE, Enum.RenderPriority.Camera.Value + 10, function()
+			UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+			UserInputService.MouseIconEnabled = true
+		end)
+	else
+		RunService:UnbindFromRenderStep(FREE_MOUSE)
+		UserInputService.MouseIconEnabled = iconWas
+	end
+end
+
 local function setHudVisible(visible: boolean)
 	GuiService.TouchControlsEnabled = visible
 	local playerGui = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
@@ -57,10 +84,78 @@ local function setHudVisible(visible: boolean)
 			gui.Enabled = visible
 		end
 	end
-	-- The match's settings gear (#18) too: the menu has its own SETTINGS, and the gear sits on the tab bar.
+	-- The match's old settings gear (#18) stays hidden: SETTINGS sits in the top bar beside MENU instead.
 	local gear = playerGui and playerGui:FindFirstChild("Settings") and playerGui.Settings:FindFirstChild("Gear")
 	if gear and gear:IsA("GuiObject") then
-		gear.Visible = visible
+		gear.Visible = false -- SETTINGS lives in the top bar now
+	end
+	if menuButton then
+		menuButton.Enabled = visible -- the way back to the menu shows only while the match does
+	end
+	freeFor.menu = not visible
+	refreshMouse()
+end
+
+-- MENU and SETTINGS in Roblox's top bar, right after its chat and voice buttons, round and 44 px like them.
+-- First person locks the mouse, so on a computer they are clicked while holding Alt (see refreshMouse).
+local function topBarButton(row: Frame, name: string, icon: MenuIcons.Name, order: number, onPress: () -> ())
+	local button = Instance.new("ImageButton")
+	button.Name = name
+	button.LayoutOrder = order
+	button.Size = UDim2.fromOffset(44, 44)
+	button.BackgroundColor3 = Color3.new(0, 0, 0)
+	button.BackgroundTransparency = 0.3
+	button.AutoButtonColor = true
+	button.Parent = row
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(1, 0)
+	corner.Parent = button
+	local image = MenuIcons.add(button, icon)
+	image.AnchorPoint = Vector2.new(0.5, 0.5)
+	image.Position = UDim2.fromScale(0.5, 0.5)
+	image.Size = UDim2.fromScale(0.78, 0.78)
+	button.Activated:Connect(onPress)
+end
+
+local function newMenuButton(parent: Instance): ScreenGui
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "MenuButton"
+	gui.ResetOnSpawn = false
+	gui.ScreenInsets = Enum.ScreenInsets.TopbarSafeInsets
+	gui.DisplayOrder = 5
+	gui.Enabled = false
+	local row = Instance.new("Frame")
+	row.Name = "Row"
+	row.BackgroundTransparency = 1
+	row.Size = UDim2.fromScale(1, 1)
+	row.Parent = gui
+	local layout = Instance.new("UIListLayout")
+	layout.FillDirection = Enum.FillDirection.Horizontal
+	layout.VerticalAlignment = Enum.VerticalAlignment.Center
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Padding = UDim.new(0, 8) -- the same gap Roblox leaves between its own top bar buttons
+	layout.Parent = row
+	local lead = Instance.new("UIPadding")
+	lead.PaddingLeft = UDim.new(0, 6) -- the inset already starts about 2 px after the chat button
+	lead.Parent = row
+	topBarButton(row, "Menu", "Home", 1, function()
+		MenuController.open()
+	end)
+	topBarButton(row, "Settings", "Settings", 2, function()
+		SettingsController.open()
+	end)
+	gui.Parent = parent
+	return gui
+end
+
+-- The Practice Range (#24) opens through that tab's Range.RangeEntry module. It ships in its own PR, so it is
+-- looked up, not required: until it is in the game the card just closes the menu into the map.
+local function openRange()
+	local client = script.Parent.Parent.Parent
+	local range = client:FindFirstChild("Range")
+	local entry = range and range:FindFirstChild("RangeEntry")
+	if entry and entry:IsA("ModuleScript") then
+		(require :: any)(entry).open()
 	end
 end
 
@@ -139,6 +234,21 @@ local function followSettings(m: MainMenu.Menu)
 	end
 end
 
+-- Each mode card with `newUntil` wears NEW while that Player attribute is not true (#24 sets SeenWarmup).
+local function followNewModes(m: MainMenu.Menu)
+	local player = Players.LocalPlayer
+	for _, mode in MenuModel.MODES do
+		local attribute = mode.newUntil
+		if attribute then
+			local function update()
+				MainMenu.setModeNew(m, mode.id, player:GetAttribute(attribute) ~= true)
+			end
+			update()
+			table.insert(connections, player:GetAttributeChangedSignal(attribute):Connect(update))
+		end
+	end
+end
+
 function MenuController.setBrainCells(count: number?)
 	if menu then
 		MainMenu.setBrainCells(menu, count)
@@ -167,7 +277,9 @@ function MenuController.start()
 	local m = MainMenu.new(player:WaitForChild("PlayerGui"), MenuModel.MODES, {
 		play = function(modeId: string)
 			MenuController.close()
-			if hooks.play then
+			if modeId == "PracticeRange" then
+				openRange()
+			elseif hooks.play then
 				hooks.play(modeId)
 			end
 		end,
@@ -198,8 +310,10 @@ function MenuController.start()
 		end,
 	})
 	menu = m
+	menuButton = newMenuButton(m.gui.Parent :: Instance)
 	MenuSounds.start()
 	followSettings(m)
+	followNewModes(m)
 
 	local function fit()
 		MainMenu.applyScale(m, m.gui.AbsoluteSize)
@@ -259,6 +373,10 @@ function MenuController.start()
 	table.insert(
 		connections,
 		UserInputService.InputBegan:Connect(function(input: InputObject)
+			if input.KeyCode == Enum.KeyCode.LeftAlt then
+				freeFor.alt = true
+				refreshMouse()
+			end
 			if not m.gui.Enabled then
 				return
 			end
@@ -281,6 +399,21 @@ function MenuController.start()
 			end
 		end)
 	)
+
+	local function releaseAlt()
+		freeFor.alt = false
+		refreshMouse()
+	end
+	table.insert(
+		connections,
+		UserInputService.InputEnded:Connect(function(input: InputObject)
+			if input.KeyCode == Enum.KeyCode.LeftAlt then
+				releaseAlt()
+			end
+		end)
+	)
+	-- Alt released in another window never reaches the game.
+	table.insert(connections, UserInputService.WindowFocusReleased:Connect(releaseAlt))
 
 	if RunService:IsStudio() and Workspace:GetAttribute("MenuPreview") == true then
 		MenuController.setHooks({
@@ -336,6 +469,12 @@ function MenuController.stop()
 		aimBackdrop(false)
 		setHudVisible(true)
 	end
+	if menuButton then
+		menuButton:Destroy()
+		menuButton = nil
+	end
+	freeFor.alt = false
+	refreshMouse()
 	skipIntro = nil
 end
 

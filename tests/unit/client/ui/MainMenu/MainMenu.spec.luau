@@ -146,6 +146,35 @@ describe("MainMenu", function()
 		expect(shown).toBe(1)
 	end)
 
+	it("shows each mode's own icon in its art window, not placeholder text", function()
+		local seen = {}
+		for _, card in menu.cards do
+			local window = card.button:FindFirstChild("ArtWindow") :: Frame
+			local icon = window:FindFirstChild("Icon") :: ImageLabel
+			expect(icon:IsA("ImageLabel")).toBe(true)
+			expect(icon.Image).never.toBe("")
+			expect(window:FindFirstChild("Art")).toBeNil()
+			local key = tostring(icon.ImageRectOffset)
+			expect(seen[key]).toBeNil()
+			seen[key] = true
+		end
+	end)
+
+	it("tags a new mode NEW until it has been seen", function()
+		local range
+		for _, card in menu.cards do
+			if card.mode.id == "PracticeRange" then
+				range = card
+			end
+		end
+		local tag = range.button:FindFirstChild("New") :: Frame
+		expect(tag.Visible).toBe(false)
+		MainMenu.setModeNew(menu, "PracticeRange", true)
+		expect(tag.Visible).toBe(true)
+		MainMenu.setModeNew(menu, "PracticeRange", false)
+		expect(tag.Visible).toBe(false)
+	end)
+
 	it("hides Brain Cells until a real count arrives", function()
 		expect(menu.pill.Visible).toBe(false)
 		MainMenu.setBrainCells(menu, 1250)
