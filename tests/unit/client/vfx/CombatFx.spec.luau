@@ -91,6 +91,21 @@ describe("CombatFx event to effect", function()
 		expect(rig.part.CFrame.LookVector:Dot(forward) > 0.99).toBe(true) -- still along the shot
 	end)
 
+	it("puts your puff on the held weapon's muzzle on screen, closer for the 2x last noodle (#82)", function()
+		CombatFx.reset()
+		local camera = Vector3.new(0, 5, 0)
+		local forward = Vector3.new(0, 0, -1)
+		local muzzle = camera + Vector3.new(0.3, -0.3, -1.2)
+		expect(CombatFx.playShot(shot(camera, forward), true, camera, muzzle, false)).toBe(true)
+		local offset = (CombatFx.lastRig("Muzzle") :: any).part.Position - camera
+		expect(offset.Magnitude).toBeCloseTo(CombatFx.MIN_CAMERA_DISTANCE)
+		expect(offset.Unit:Dot((muzzle - camera).Unit)).toBeCloseTo(1) -- same screen spot as the muzzle
+		CombatFx.playShot(shot(camera, forward), true, camera, muzzle, true)
+		local boosted = (CombatFx.lastRig("Muzzle") :: any).part.Position - camera
+		expect(boosted.Magnitude).toBeCloseTo(CombatFx.BOOSTED_DISTANCE)
+		expect(CombatFx.BOOSTED_DISTANCE < CombatFx.MIN_CAMERA_DISTANCE).toBe(true) -- nearer reads bigger
+	end)
+
 	it("leaves someone else's puff where their shot started, even right by your camera", function()
 		CombatFx.reset()
 		local camera = Vector3.new(0, 5, 0)
@@ -124,6 +139,39 @@ describe("CombatFx event to effect", function()
 		local offset = rig.part.Position - camera
 		expect(math.abs(offset.Magnitude - CombatFx.MIN_CAMERA_DISTANCE) < 0.01).toBe(true)
 		expect(offset.Unit:Dot(Vector3.new(0, 0, -1)) > 0.99).toBe(true) -- same direction as the real hit
+	end)
+
+	it("adds the heavy anime burst (star, shock ring, streaks) on top of the hit for a heavy hit (#23)", function()
+		CombatFx.reset()
+		local position = Vector3.new(2, 4, 6)
+		expect(CombatFx.playHit(hit(ME, OTHER, position), ME, nil, true)).toBe(true)
+		local heavy = CombatFx.lastRig("HitHeavy") :: any
+		expect(heavy).never.toBeNil()
+		expect((heavy.part.Position - position).Magnitude < 0.5).toBe(true)
+		CombatFx.reset()
+		CombatFx.playHit(hit(ME, OTHER, position), ME, nil)
+		expect(CombatFx.lastRig("HitHeavy")).toBeNil()
+	end)
+
+	it("draws the heavy burst's star and ring with built-in sprites until the drawn textures are uploaded", function()
+		local textures = {}
+		for _, burst in CombatFx.Recipes.HitHeavy.bursts do
+			textures[burst.name] = burst.props.Texture
+		end
+		expect(string.sub(textures.Star, 1, 9)).toBe("rbxasset:")
+		expect(string.sub(textures.Ring, 1, 9)).toBe("rbxasset:")
+	end)
+
+	it("uses an uploaded texture id in place of the built-in sprite, with the star's flipbook", function()
+		CombatFx.reset()
+		CombatFx.Images.Star = "rbxassetid://1"
+		CombatFx.playHit(hit(ME, OTHER, Vector3.zero), ME, nil, true)
+		local star = (CombatFx.lastRig("HitHeavy") :: any).emitters.Star
+		CombatFx.Images.Star = ""
+		CombatFx.reset()
+		expect(star.Texture).toBe("rbxassetid://1")
+		expect(star.FlipbookLayout).toBe(Enum.ParticleFlipbookLayout.Grid2x2)
+		expect(star.Lifetime.Max <= CombatFx.Recipes.HitHeavy.life).toBe(true)
 	end)
 
 	it("ignores broken payloads without erroring", function()

@@ -1,0 +1,128 @@
+--!strict
+-- Confetti knockout (#19): payload check, once per character, all-ages colours and the phone budget.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
+
+local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local Knockout = require(StarterPlayer.StarterPlayerScripts.Client.vfx.Knockout)
+local CombatFx = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CombatFx)
+local VfxBudget = require(StarterPlayer.StarterPlayerScripts.Client.vfx.VfxBudget)
+
+local describe = JestGlobals.describe
+local it = JestGlobals.it
+local expect = JestGlobals.expect
+local afterAll = JestGlobals.afterAll
+
+local ME = 1001
+local OTHER = 2002
+
+local function body(at: Vector3): Model
+	local model = Instance.new("Model")
+	local root = Instance.new("Part")
+	root.Name = "HumanoidRootPart"
+	root.Anchored = true
+	root.Position = at
+	root.Parent = model
+	local head = Instance.new("Part")
+	head.Name = "Head"
+	head.Anchored = true
+	head.Position = at + Vector3.new(0, 1.5, 0)
+	head.Parent = model
+	model.PrimaryPart = root
+	model.Parent = workspace
+	return model
+end
+
+afterAll(function()
+	Knockout.reset()
+end)
+
+describe("Knockout payload", function()
+	it("needs a numeric victim; attacker and weapon may be missing (storm, kill floor)", function()
+		expect(Knockout.valid({ victim = OTHER })).toBe(true)
+		expect(Knockout.valid({ victim = OTHER, attacker = ME, weaponId = "ChickenBlaster" })).toBe(true)
+		expect(Knockout.valid(nil)).toBe(false)
+		expect(Knockout.valid({ victim = "x" })).toBe(false)
+		expect(Knockout.valid({ victim = 0 / 0 })).toBe(false)
+	end)
+
+	it("is important to the budget when you took part", function()
+		expect(Knockout.important({ victim = ME }, ME)).toBe(true)
+		expect(Knockout.important({ victim = OTHER, attacker = ME }, ME)).toBe(true)
+		expect(Knockout.important({ victim = OTHER, attacker = 3003 }, ME)).toBe(false)
+	end)
+end)
+
+describe("Knockout.play", function()
+	it("bursts at the body's root and plays once per character", function()
+		Knockout.reset()
+		local model = body(Vector3.new(4, 3, 9))
+		expect(Knockout.play({ victim = OTHER }, model, ME, nil)).toBe(true)
+		local rig = Knockout.lastRig() :: any
+		expect(rig.part.Position:FuzzyEq(Vector3.new(4, 3, 9), 1e-3)).toBe(true)
+		expect(Knockout.play({ victim = OTHER }, model, ME, nil)).toBe(false) -- same life, a second event does nothing
+		model:Destroy()
+	end)
+
+	it("skips a body that isn't loaded (streamed out, or already gone)", function()
+		expect(Knockout.play({ victim = OTHER }, nil, ME, nil)).toBe(false)
+		expect(Knockout.play({ victim = OTHER }, Instance.new("Model"), ME, nil)).toBe(false)
+	end)
+
+	it("puts dizzy stars over the head", function()
+		Knockout.reset()
+		local model = body(Vector3.zero)
+		Knockout.play({ victim = OTHER }, model, ME, nil)
+		local stars = Knockout.lastStars() :: BillboardGui
+		expect(stars.Adornee).toBe(model:FindFirstChild("Head"))
+		expect(stars.Enabled).toBe(true)
+		expect(#stars:GetChildren() >= Knockout.STAR_COUNT).toBe(true)
+		model:Destroy()
+	end)
+end)
+
+describe("Knockout look and budget", function()
+	it("is never red (all ages, Danger is reserved) and keeps dark pieces so it reads on the cream floor", function()
+		local dark = false
+		for _, burst in Knockout.Recipe.bursts do
+			for _, color in burst.colors do
+				expect(color).never.toEqual(UiStyle.Colors.Danger)
+				local h, s = color:ToHSV()
+				local red = (h < 0.04 or h > 0.96) and s > 0.5
+				expect(red).toBe(false)
+				if color == UiStyle.Colors.Ink then
+					dark = true
+				end
+			end
+		end
+		expect(dark).toBe(true)
+	end)
+
+	it("fits every burst's life inside the rig's busy time", function()
+		for _, burst in Knockout.Recipe.bursts do
+			expect(burst.lifetime.Max <= Knockout.Recipe.life).toBe(true)
+		end
+	end)
+
+	it("can't push every hit effect and the knockouts together past either live-particle cap", function()
+		-- every pooled rig busy at once; phones play each burst at touch quality (VfxBudget.count)
+		local function worst(quality: number): number
+			local total = 0
+			local recipes = { Knockout.Recipe }
+			for _, recipe in CombatFx.Recipes do
+				table.insert(recipes, recipe)
+			end
+			for _, recipe in recipes do
+				local per = 0
+				for _, burst in recipe.bursts do
+					per += VfxBudget.count(burst.count, quality)
+				end
+				total += per * recipe.pool
+			end
+			return total
+		end
+		expect(worst(VfxBudget.QUALITY) <= VfxBudget.MAX_LIVE).toBe(true)
+		expect(worst(VfxBudget.TOUCH_QUALITY) <= VfxBudget.TOUCH_MAX_LIVE).toBe(true)
+	end)
+end)
