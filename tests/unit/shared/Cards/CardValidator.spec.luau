@@ -66,6 +66,12 @@ describe("CardValidator.validate accepts", function()
 		expect(CardValidator.validate(card)).toEqual({})
 	end)
 
+	it("a card with an image (#10)", function()
+		local card = upgrade()
+		card.image = "rbxassetid://123456789"
+		expect(CardValidator.validate(card)).toEqual({})
+	end)
+
 	it("a card with two stat effects (an upside and a drawback)", function()
 		local card = upgrade({
 			{ kind = "stat", stat = "FireRate", mul = 1.25 },
@@ -129,6 +135,31 @@ describe("CardValidator.validate rejects", function()
 		expectProblem(card, "TestCard: flavour")
 		card.flavour = "Crunchy.\r"
 		expectProblem(card, "TestCard: flavour")
+	end)
+
+	it("an image that isn't an rbxassetid:// id", function()
+		local bad: { any } = {
+			"",
+			"86616885794762",
+			86616885794762,
+			"rbxassetid://",
+			"rbxassetid://0",
+			"rbxassetid://0123",
+			"rbxassetid://12ab",
+			"rbxassetid://123 ",
+			" rbxassetid://123",
+			"rbxassetid://123\n",
+			"RBXASSETID://123",
+			"rbxassetid://" .. string.rep("1", 20), -- asset ids are int64: 19 digits at most
+			"rbxasset://textures/x.png",
+			"rbxthumb://type=Asset&id=123&w=150&h=150",
+			"https://www.roblox.com/asset/?id=86616885794762",
+		}
+		for _, image in bad do
+			local card = upgrade()
+			card.image = image
+			expectProblem(card, "TestCard: image")
+		end
 	end)
 
 	it("a hand-written text field: the effect line is generated now", function()
