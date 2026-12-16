@@ -163,7 +163,7 @@ describe("StreakGlowFx on a character", function()
 		StreakGlowFx.clear(character)
 		expect(StreakGlowFx.state(character)).toBeNil()
 		expect(parent:FindFirstChild("StreakChip", true)).toBeNil()
-		expect(character.HumanoidRootPart:FindFirstChild("StreakGlowFx")).toBeNil()
+		expect(character:FindFirstChild("StreakGlowFx", true)).toBeNil()
 	end)
 end)
 

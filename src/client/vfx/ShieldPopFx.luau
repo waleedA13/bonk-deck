@@ -753,9 +753,9 @@ function ShieldPopFx.set(character: Model, shieldLeft: number, hitPosition: Vect
 	if chip then
 		tween(chip.shown, 0.25, { Value = state.left })
 	elseif chipParent and event ~= "break" then
-		chip = makeChip(chipParent)
-		chip.shown.Value = state.left
-		state.chip = chip
+		local made = makeChip(chipParent)
+		made.shown.Value = state.left
+		state.chip, chip = made, made
 	end
 	if event == "break" then
 		breakShield(character, state, hitPosition) -- once: the state is gone after it
