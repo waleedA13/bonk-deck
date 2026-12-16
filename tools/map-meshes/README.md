@@ -20,7 +20,10 @@ parts in Studio. The original unions stay in `ServerStorage.I85UnionBackup` unti
 4. Upload each GLB as a Model asset owned by the group (Open Cloud `POST /assets/v1/assets`). The out
    dir must be an approved upload folder in Studio's Assistant Settings, MCP Permissions.
 5. `python3 make_plan.py <out dir>/manifest.json`, then in Studio run `swap_unions.luau`'s
-   `swap(planJson, modelIds)`. `undo()` puts the unions back.
+   `swap(planJson, modelIds)`. `undo()` puts the unions back. Each is one Studio undo step. The swap
+   refuses unions that use their part colour or that collide, query or touch, and reports them.
+6. Run `check_map.luau` in Studio: it returns `ok`, or lists art unions and dressing MeshParts not
+   on Box collision. Run it again after any later map art change.
 
 ## Format notes
 

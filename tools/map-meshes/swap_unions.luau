@@ -11,10 +11,10 @@
 -- under LowProps), so a path is followed through every same-named child and must end at exactly one
 -- union. Each union moves into ServerStorage.I85UnionBackup inside a folder that also holds an
 -- ObjectValue for its original parent and one for its MeshPart, so undo puts it back exactly.
--- Nothing is published or saved here.
+-- Both calls are one Studio undo step each. Nothing is published or saved here.
 
 local AssetService = game:GetService("AssetService")
-local CollectionService = game:GetService("CollectionService")
+local ChangeHistoryService = game:GetService("ChangeHistoryService")
 local HttpService = game:GetService("HttpService")
 local ServerStorage = game:GetService("ServerStorage")
 
@@ -26,7 +26,9 @@ type PlanEntry = { name: string, centre: { number }, paths: { string } }
 local Swap = {}
 
 local function mapRoot(): Instance
-	return workspace:WaitForChild("CafeteriaClash")
+	local root = workspace:FindFirstChild("CafeteriaClash")
+	assert(root ~= nil, "Workspace.CafeteriaClash not found")
+	return root
 end
 
 local function collect(node: Instance, names: { string }, i: number, out: { Instance })
@@ -61,10 +63,13 @@ local function findUnion(root: Instance, path: string): (UnionOperation?, number
 	return nil, #unions
 end
 
-local function loadTemplates(modelIds: { number }): { [string]: MeshPart }
-	local templates: { [string]: MeshPart } = {}
+-- Loads every uploaded Model and returns its MeshParts by name, plus the containers to destroy.
+local function loadTemplates(modelIds: { number }): ({ [string]: MeshPart? }, { Instance })
+	local templates: { [string]: MeshPart? } = {}
+	local containers = {}
 	for _, id in modelIds do
 		local container = AssetService:LoadAssetAsync(id)
+		table.insert(containers, container)
 		for _, d in container:GetDescendants() do
 			if d:IsA("MeshPart") then
 				if templates[d.Name] ~= nil then
@@ -74,14 +79,41 @@ local function loadTemplates(modelIds: { number }): { [string]: MeshPart }
 			end
 		end
 	end
-	return templates
+	return templates, containers
 end
 
+local function readCentre(entry: PlanEntry): Vector3?
+	local c = entry.centre
+	if type(c) ~= "table" or #c ~= 3 then
+		return nil
+	end
+	for _, v in c do
+		if type(v) ~= "number" then
+			return nil
+		end
+	end
+	return Vector3.new(c[1], c[2], c[3])
+end
+
+-- Why a union can't be swapped with this tool, or nil when it can.
+local function refusal(union: UnionOperation): string?
+	if union.UsePartColor then
+		return "uses its part colour (the mesh carries vertex colours; keep it a union)"
+	end
+	if union.CanCollide or union.CanQuery or union.CanTouch then
+		return "collides, queries or touches (the swap gives a box hull; keep it a union or rebuild its collision)"
+	end
+	return nil
+end
+
+-- centre is the mesh's bounding-box centre in its own units; a resized union scales it.
 local function copyLook(union: UnionOperation, part: MeshPart, centre: Vector3)
+	local scale = union.Size / part.MeshSize
+	local offset = centre * scale
 	part.Name = union.Name
 	part.Size = union.Size
-	part.CFrame = union.CFrame * CFrame.new(centre)
-	part.PivotOffset = CFrame.new(-centre)
+	part.CFrame = union.CFrame * CFrame.new(offset)
+	part.PivotOffset = CFrame.new(-offset) * union.PivotOffset
 	part.Anchored = union.Anchored
 	part.CanCollide = union.CanCollide
 	part.CanQuery = union.CanQuery
@@ -99,7 +131,7 @@ local function copyLook(union: UnionOperation, part: MeshPart, centre: Vector3)
 	for key, value in union:GetAttributes() do
 		part:SetAttribute(key, value)
 	end
-	for _, tag in CollectionService:GetTags(union) do
+	for _, tag in union:GetTags() do
 		part:AddTag(tag)
 	end
 end
@@ -122,61 +154,73 @@ local function objectValue(name: string, value: Instance, parent: Instance)
 	v.Parent = parent
 end
 
-function Swap.swap(planJson: string, modelIds: { number }): { swapped: number, problems: { string } }
+local function swapAll(planJson: string, modelIds: { number }): { swapped: number, problems: { string } }
 	local plan = HttpService:JSONDecode(planJson) :: { PlanEntry }
-	local templates = loadTemplates(modelIds)
+	local templates, containers = loadTemplates(modelIds)
 	local root = mapRoot()
 	local backup = backupFolder()
 	local problems = {}
 	local swapped = 0
 	for i, entry in plan do
 		local template = templates[entry.name]
-		if template == nil then
-			table.insert(problems, `no uploaded mesh named {entry.name}`)
+		local centre = readCentre(entry)
+		if template == nil or centre == nil then
+			table.insert(problems, `{entry.name}: no uploaded mesh of that name, or a bad centre`)
 			continue
 		end
-		local centre = Vector3.new(entry.centre[1], entry.centre[2], entry.centre[3])
 		for _, path in entry.paths do
 			local union, count = findUnion(root, path)
 			if union == nil then
 				table.insert(problems, `{path}: {count} unions found`)
 				continue
 			end
+			local why = refusal(union)
+			if why ~= nil then
+				table.insert(problems, `{path}: {why}`)
+				continue
+			end
 			local originalParent = union.Parent :: Instance
 			local part = template:Clone()
 			part:ClearAllChildren()
 			copyLook(union, part, centre)
-			part.Parent = originalParent
-			-- Set after parenting: on an unparented clone the engine resets it to Default, which
-			-- builds and replicates a collision hull (about 0.3 MB more per join for this map).
-			-- No collide, query or touch on these, so a box is enough.
-			part.CollisionFidelity = Enum.CollisionFidelity.Box
+			-- The backup slot exists before the MeshPart goes in, so undo can always find both.
 			local slot = Instance.new("Folder")
 			slot.Name = union.Name
 			objectValue("OriginalParent", originalParent, slot)
 			objectValue("Replacement", part, slot)
 			union.Parent = slot
 			slot.Parent = backup
+			part.Parent = originalParent
+			-- Set after parenting: on an unparented clone the engine resets it to Default, which
+			-- builds and replicates a collision hull (about 0.3 MB more per join for this map).
+			-- refusal() made sure the part doesn't collide, query or touch, so a box is enough.
+			part.CollisionFidelity = Enum.CollisionFidelity.Box
 			swapped += 1
 		end
 		if i % 20 == 0 then
 			task.wait()
 		end
 	end
+	for _, container in containers do
+		container:Destroy()
+	end
 	return { swapped = swapped, problems = problems }
 end
 
-function Swap.undo(): number
+-- Returns how many unions were put back and the names of slots it had to skip.
+local function undoAll(): (number, { string })
 	local backup = ServerStorage:FindFirstChild(BACKUP_NAME)
 	if backup == nil then
-		return 0
+		return 0, {}
 	end
 	local restored = 0
+	local skipped = {}
 	for _, slot in backup:GetChildren() do
 		local parentValue = slot:FindFirstChild("OriginalParent")
 		local replacementValue = slot:FindFirstChild("Replacement")
 		local union = slot:FindFirstChildWhichIsA("UnionOperation")
 		if union == nil or parentValue == nil or not parentValue:IsA("ObjectValue") or parentValue.Value == nil then
+			table.insert(skipped, slot.Name)
 			continue
 		end
 		if replacementValue ~= nil and replacementValue:IsA("ObjectValue") and replacementValue.Value ~= nil then
@@ -189,7 +233,40 @@ function Swap.undo(): number
 	if #backup:GetChildren() == 0 then
 		backup:Destroy()
 	end
-	return restored
+	return restored, skipped
+end
+
+-- Runs fn as one Studio undo step; cancels the step if fn errors.
+local function recorded(name: string, fn: () -> any)
+	local id = ChangeHistoryService:TryBeginRecording(name)
+	local ok, err = pcall(fn)
+	if id ~= nil then
+		ChangeHistoryService:FinishRecording(
+			id,
+			if ok then Enum.FinishRecordingOperation.Commit else Enum.FinishRecordingOperation.Cancel
+		)
+	end
+	if not ok then
+		error(err, 0)
+	end
+end
+
+function Swap.swap(planJson: string, modelIds: { number }): { swapped: number, problems: { string } }
+	local result = { swapped = 0, problems = {} }
+	recorded("I85 swap unions for meshes", function()
+		result = swapAll(planJson, modelIds)
+		return nil
+	end)
+	return result
+end
+
+function Swap.undo(): (number, { string })
+	local restored, skipped = 0, {}
+	recorded("I85 put the unions back", function()
+		restored, skipped = undoAll()
+		return nil
+	end)
+	return restored, skipped
 end
 
 return Swap
