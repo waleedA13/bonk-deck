@@ -37,3 +37,6 @@ require(script.Movement.AirJumpController).start()
 require(script.Movement.SpinController).start()
 -- Skin picker (#30): the main menu mounts it; SkinPickerPreview shows it alone in Studio when asked to.
 require(script.ui.SkinPicker.SkinPickerController).start()
+
+-- Practice Range (#24): targets, dummies and the stats board; runs only in the range place.
+require(script.Range.RangeController).start()
