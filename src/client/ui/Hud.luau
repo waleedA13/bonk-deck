@@ -2,7 +2,7 @@
 -- The HUD shell (#7), built only from UiKit pieces and the style sheet. Phone first: everything sits in
 -- CoreUISafeInsets, clear of the top bar, and out of the bottom corners where the touch thumbstick (left) and
 -- jump and fire buttons (right) live. Nothing here takes a tap, so touches reach the controls and the camera.
---   top-centre    round pill: ROUND x/7, the phase countdown, round-win pips, the storm countdown
+--   top-centre    round timer sticker: ROUND x/7, the phase countdown, win stars, the storm tag, players left
 --   top-left      fan of owned-card icons (style sheet: top-left on every device, clear of the move stick)
 --   bottom-centre vitals: HP number and bar, ammo
 --   beside centre card pop: one big card right of the crosshair for about a second (draft pick, Curse hit)
@@ -14,6 +14,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
+local Config = require(ReplicatedStorage.Shared.Config)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local HudModel = require(script.Parent.HudModel)
 local UiKit = require(script.Parent.UiKit)
@@ -32,9 +33,12 @@ export type Hud = {
 	scale: UIScale,
 	pill: Frame,
 	round: TextLabel,
+	roundNumber: number, -- the last round set, shown again once the wait for players ends
+	waiting: boolean,
 	clock: TextLabel,
 	storm: TextLabel,
-	winPips: { Frame },
+	winPips: { TextLabel },
+	faces: { ImageLabel }, -- the players-left row under the timer
 	vitals: Frame,
 	hp: TextLabel,
 	hpFill: Frame,
@@ -80,66 +84,120 @@ local function empty(name: string, parent: Instance): Frame
 	return frame
 end
 
-local function buildPill(root: Frame): (Frame, TextLabel, TextLabel, TextLabel, { Frame })
-	local pill = UiKit.panel("RoundPill", root)
+-- The round timer, comic sticker style (vault Design/Bonk Deck Spectate and Knockout Confetti (I-19).md): the
+-- countdown on a tilted HUD-yellow sticker, a berry ROUND x/7 ribbon on its corner, win stars and the storm tag
+-- hanging off its bottom edge, and under it one face per player in the round (greyed once knocked out).
+-- Everything sits inside RoundPill, so CardIcons' fade (it looks the pill up by that name) covers all of it.
+local function buildPill(root: Frame): (Frame, TextLabel, TextLabel, TextLabel, { TextLabel }, { ImageLabel })
+	local pill = empty("RoundPill", root)
 	pill.AnchorPoint = Vector2.new(0.5, 0)
 	pill.Position = UDim2.new(0.5, 0, 0, Sizes.Margin)
 	pill.Size = UDim2.fromOffset(Sizes.Pill.X, Sizes.Pill.Y)
 
-	local round = UiKit.number("Round", pill, Text.Round)
-	round.Position = UDim2.fromOffset(0, 6)
-	round.Size = UDim2.new(1, 0, 0, Text.Round + 4)
-	round.Text = HudModel.roundText(1)
-
-	local clock = UiKit.number("Clock", pill, Text.Clock)
-	clock.TextColor3 = Colors.Action -- the timer is HUD yellow, as in the RMP pill
-	clock.AnchorPoint = Vector2.new(0.5, 0)
-	clock.Position = UDim2.new(0.5, 0, 0, Text.Round + 8)
-	clock.Size = UDim2.fromOffset(96, Text.Clock + 2) -- fixed width: "0:00" to "9:59" never moves the pill
+	local face, sticker = UiKit.sticker("Timer", pill, Colors.Action, UDim.new(0, 12))
+	sticker.AnchorPoint = Vector2.new(0.5, 0)
+	sticker.Position = UDim2.new(0.5, 0, 0, 14)
+	sticker.Size = UDim2.fromOffset(150, 58)
+	sticker.Rotation = -3
+	local clock = UiKit.number("Clock", face, Text.Clock)
+	clock.TextColor3 = Colors.Ink -- ink on HUD yellow, like a printed sticker
+	local clockStroke = clock:FindFirstChildOfClass("UIStroke")
+	if clockStroke then
+		clockStroke.Enabled = false -- an ink outline on ink digits fills in the 0s
+	end
+	clock.Size = UDim2.fromScale(1, 1) -- fixed box: "0:00" to "9:59" never moves anything
 	clock.Text = "0:00"
 
-	-- Round-win pips: hollow until won, then HUD yellow (rewards colour).
+	local ribbonFace, ribbon = UiKit.sticker("RoundTag", pill, UiStyle.World.BerryMilk, UDim.new(0, 8))
+	ribbon.AnchorPoint = Vector2.new(0.5, 0.5)
+	ribbon.Position = UDim2.new(0.5, -52, 0, 8)
+	ribbon.Size = UDim2.fromOffset(112, 26)
+	ribbon.Rotation = 5
+	local round = UiKit.number("Round", ribbonFace, Text.Round)
+	round.Size = UDim2.fromScale(1, 1)
+	round.Text = HudModel.roundText(1)
+
+	-- Round-win stars: grey until won, then HUD yellow (rewards colour). Shape, not colour alone, says "win".
 	local pipRow = empty("Wins", pill)
-	pipRow.AnchorPoint = Vector2.new(0.5, 1)
-	pipRow.Position = UDim2.new(0.5, 0, 1, -6)
-	pipRow.Size = UDim2.fromOffset(Sizes.Pill.X - 16, Text.Storm)
+	pipRow.AnchorPoint = Vector2.new(0, 0.5)
+	pipRow.Position = UDim2.new(0.5, -78, 0, 76)
+	pipRow.Size = UDim2.fromOffset(80, Text.Star + 4)
 	local list = Instance.new("UIListLayout")
 	list.FillDirection = Enum.FillDirection.Horizontal
-	list.HorizontalAlignment = Enum.HorizontalAlignment.Left
 	list.VerticalAlignment = Enum.VerticalAlignment.Center
-	list.Padding = UDim.new(0, 4)
+	list.Padding = UDim.new(0, 0)
 	list.SortOrder = Enum.SortOrder.LayoutOrder
 	list.Parent = pipRow
-	local pips: { Frame } = {}
+	local pips: { TextLabel } = {}
 	for i, _ in HudModel.wins(0) do
-		local pip = Instance.new("Frame")
-		pip.Name = `Win{i}`
-		pip.LayoutOrder = i
-		pip.Size = UDim2.fromOffset(14, 14)
-		pip.BackgroundColor3 = Colors.Panel
-		pip.Active = false
-		pip.Interactable = false
-		local corner = Instance.new("UICorner")
-		corner.CornerRadius = UDim.new(0.5, 0)
-		corner.Parent = pip
-		local ring = Instance.new("UIStroke")
-		ring.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-		ring.Color = Colors.Text
-		ring.Thickness = 2
-		ring.Parent = pip
-		pip.Parent = pipRow
-		table.insert(pips, pip)
+		local star = UiKit.number(`Win{i}`, pipRow, Text.Star)
+		star.LayoutOrder = i
+		star.Size = UDim2.fromOffset(Text.Star + 2, Text.Star + 2)
+		star.Text = "\u{2605}"
+		star.TextColor3 = Colors.PanelLight
+		table.insert(pips, star)
 	end
 
-	-- A word plus a countdown: scaled (down to the phone minimum) so a translation about a third longer still
-	-- fits beside the win pips (persona Lucas).
+	-- A word plus a countdown, scaled (down to the phone minimum) so a translation about a third longer still fits
+	-- (persona Lucas). Its own ink background is the tag, so hiding the label hides the tag.
 	local storm = UiKit.label("Storm", pill, Text.Storm)
-	storm.AnchorPoint = Vector2.new(1, 1)
-	storm.Position = UDim2.new(1, -8, 1, -4)
-	storm.Size = UDim2.fromOffset(Sizes.Pill.X - 90, Text.Storm + 2)
-	storm.TextXAlignment = Enum.TextXAlignment.Right
+	storm.AnchorPoint = Vector2.new(0.5, 0.5)
+	storm.Position = UDim2.new(0.5, 64, 0, 76)
+	storm.Size = UDim2.fromOffset(112, 24)
+	storm.Rotation = -4
+	storm.BackgroundTransparency = 0
+	storm.BackgroundColor3 = Colors.Ink
+	local stormCorner = Instance.new("UICorner")
+	stormCorner.CornerRadius = UDim.new(0, 6)
+	stormCorner.Parent = storm
+	local stormPad = Instance.new("UIPadding")
+	stormPad.PaddingLeft = UDim.new(0, 6)
+	stormPad.PaddingRight = UDim.new(0, 6)
+	stormPad.Parent = storm
 	storm.Visible = false
-	return pill, round, clock, storm, pips
+
+	-- Players still in the round (arena shooters' face row): one headshot each, greyed and slashed once out.
+	local row = empty("Players", pill)
+	row.AnchorPoint = Vector2.new(0.5, 1)
+	row.Position = UDim2.fromScale(0.5, 1)
+	row.Size = UDim2.new(1, 0, 0, Sizes.Face + 4)
+	local rowList = Instance.new("UIListLayout")
+	rowList.FillDirection = Enum.FillDirection.Horizontal
+	rowList.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	rowList.VerticalAlignment = Enum.VerticalAlignment.Center
+	rowList.Padding = UDim.new(0, 5)
+	rowList.SortOrder = Enum.SortOrder.LayoutOrder
+	rowList.Parent = row
+	local faces: { ImageLabel } = {}
+	for i = 1, Config.Match.MaxPlayers do
+		local headshot = Instance.new("ImageLabel")
+		headshot.Name = `Face{i}`
+		headshot.LayoutOrder = i
+		headshot.Size = UDim2.fromOffset(Sizes.Face, Sizes.Face)
+		headshot.BackgroundColor3 = UiStyle.World.SkyTable
+		headshot.Active = false
+		headshot.Interactable = false
+		headshot.Visible = false
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(0.5, 0)
+		corner.Parent = headshot
+		local ring = Instance.new("UIStroke")
+		ring.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		ring.Color = Colors.Ink
+		ring.Thickness = 2
+		ring.Parent = headshot
+		local slash = empty("Slash", headshot)
+		slash.BackgroundTransparency = 0
+		slash.BackgroundColor3 = Colors.Danger -- knocked out (reserved colour)
+		slash.AnchorPoint = Vector2.new(0.5, 0.5)
+		slash.Position = UDim2.fromScale(0.5, 0.5)
+		slash.Size = UDim2.new(1, 6, 0, 4)
+		slash.Rotation = -40
+		slash.Visible = false
+		headshot.Parent = row
+		table.insert(faces, headshot)
+	end
+	return pill, round, clock, storm, pips, faces
 end
 
 local function buildVitals(root: Frame): (Frame, TextLabel, Frame, TextLabel)
@@ -197,7 +255,7 @@ function Hud.new(parent: Instance, options: Options): Hud
 	local scale = Instance.new("UIScale")
 	scale.Parent = root
 
-	local pill, round, clock, storm, winPips = buildPill(root)
+	local pill, round, clock, storm, winPips, faces = buildPill(root)
 	local vitals, hp, hpFill, ammo = buildVitals(root)
 
 	local fan = empty("OwnedCards", root)
@@ -239,9 +297,12 @@ function Hud.new(parent: Instance, options: Options): Hud
 		scale = scale,
 		pill = pill,
 		round = round,
+		roundNumber = 1,
+		waiting = false,
 		clock = clock,
 		storm = storm,
 		winPips = winPips,
+		faces = faces,
 		vitals = vitals,
 		hp = hp,
 		hpFill = hpFill,
@@ -266,7 +327,22 @@ function Hud.applyScale(hud: Hud, safeArea: Vector2)
 end
 
 function Hud.setRound(hud: Hud, round: number)
-	hud.round.Text = HudModel.roundText(round)
+	hud.roundNumber = round
+	if not hud.waiting then
+		hud.round.Text = HudModel.roundText(round)
+	end
+end
+
+-- While the server waits for enough players (no countdown yet), the sticker says WAITING with the player count
+-- (HudModel.waitingText) instead of a 0:00 that looks frozen. nil: back to the round and the countdown.
+function Hud.setWaiting(hud: Hud, players: string?)
+	hud.waiting = players ~= nil
+	if players then
+		hud.round.Text = "WAITING"
+		hud.clock.Text = players
+	else
+		hud.round.Text = HudModel.roundText(hud.roundNumber)
+	end
 end
 
 function Hud.setClock(hud: Hud, seconds: number)
@@ -295,7 +371,27 @@ end
 
 function Hud.setWins(hud: Hud, wins: number)
 	for i, won in HudModel.wins(wins) do
-		hud.winPips[i].BackgroundColor3 = if won then Colors.Action else Colors.Panel
+		hud.winPips[i].TextColor3 = if won then Colors.Action else Colors.PanelLight
+	end
+end
+
+local OUT_TINT = Color3.fromRGB(110, 110, 120)
+
+-- The players-left row: one face per entry (HudModel.roster), hidden slots after. Greyed by colour, not
+-- transparency, because CardIcons fades the whole pill by transparency and restores what it saw.
+function Hud.setRoster(hud: Hud, entries: { HudModel.RosterEntry })
+	for i, face in hud.faces do
+		local entry = entries[i]
+		face.Visible = entry ~= nil
+		if entry then
+			local image = `rbxthumb://type=AvatarHeadShot&id={entry.id}&w=48&h=48`
+			if face.Image ~= image then
+				face.Image = image
+			end
+			face.ImageColor3 = if entry.out then OUT_TINT else Color3.new(1, 1, 1)
+			local slash = face:FindFirstChild("Slash") :: GuiObject
+			slash.Visible = entry.out
+		end
 	end
 end
 
