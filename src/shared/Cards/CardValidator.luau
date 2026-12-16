@@ -108,7 +108,13 @@ local CROSS_CHECKS: { [string]: (effect: any) -> { { string } } } = {
 	end,
 }
 
-local CARD_FIELDS = { "id", "name", "rarity", "type", "target", "flavour", "effects" }
+local CARD_FIELDS = { "id", "name", "rarity", "type", "target", "flavour", "image", "effects" }
+
+-- "rbxassetid://" and an asset id: digits only, not starting with 0, at most 19 (asset ids are int64).
+local function isAssetId(value: any): boolean
+	local digits = if type(value) == "string" then string.match(value, "^rbxassetid://([1-9]%d*)$") else nil
+	return digits ~= nil and #digits <= 19
+end
 
 local function isNonEmptyString(value: any, maxLength: number): boolean
 	return type(value) == "string"
@@ -194,6 +200,9 @@ function CardValidator.validate(card: unknown): { string }
 	end
 	if c.flavour ~= nil and not isNonEmptyString(c.flavour, CardTypes.TextMaxLength) then
 		table.insert(problems, `{label}: flavour must be one line of 1 to {CardTypes.TextMaxLength} characters`)
+	end
+	if c.image ~= nil and not isAssetId(c.image) then
+		table.insert(problems, `{label}: image must be an "rbxassetid://<id>" string`)
 	end
 	if not isArray(c.effects) or #c.effects == 0 then
 		table.insert(problems, `{label}: effects must be a list with at least one effect`)

@@ -11,12 +11,14 @@
 -- Targets: other players' living characters that aren't ragdolled.
 -- shortcut: bots (#22) are not targets until they have a character the client can find; add them then.
 
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
+local SpinRules = require(ReplicatedStorage.Shared.Movement.SpinRules)
 local CombatInput = require(script.Parent.Parent.Weapons.CombatInput)
 local SettingsController = require(script.Parent.Parent.ui.Settings.SettingsController)
 local AimRules = require(script.Parent.AimRules)
@@ -117,12 +119,19 @@ function AimController.start()
 
 		local origin = camera.CFrame.Position
 		local look = camera.CFrame.LookVector
-		if lastLook and device ~= Enum.PreferredInput.KeyboardAndMouse then
+		-- A banana peel spin (#66) turns the camera itself: never scale that as the player's own turn. With Reduced
+		-- Motion on nothing turns it, so the player's own turn keeps its scaling.
+		local spinning = SpinRules.holdsAim(
+			character:GetAttribute("SpinEndsAt"),
+			workspace:GetServerTimeNow(),
+			GuiService.ReducedMotionEnabled
+		)
+		if lastLook and not spinning and device ~= Enum.PreferredInput.KeyboardAndMouse then
 			local scale = AimRules.turnScale(device, SettingsController.get("Sensitivity"), scopeRatio)
 			look = AimRules.scaleTurn(lastLook, look, scale)
 			camera.CFrame = CFrame.lookAt(origin, origin + look)
 		end
-		lastLook = look
+		lastLook = if spinning then nil else look
 
 		-- Auto-fire: only on touch with the setting on, so other devices never pay for the target search.
 		local auto = false

@@ -18,6 +18,10 @@ require(script.ui.CardIcons.CardIcons).start()
 require(script.ui.KillFeed.KillFeed).start()
 require(script.ui.Draft.DraftPreview).start()
 
+-- Confetti knockouts and the spectator camera (#19), after CardIcons: its bar shows the watched player's cards.
+require(script.vfx.Knockout).start()
+require(script.Camera.Spectate).start()
+
 -- Weapon input and placeholder shots (#4, #12). Started after the HUD and effects it calls into.
 require(script.Weapons.BlasterController).start()
 -- Dodge input and the local dash (#12).
@@ -27,3 +31,9 @@ require(script.ui.Settings.SettingsController).start()
 require(script.Input.TouchControls).start()
 require(script.Input.AimController).start()
 require(script.vfx.DodgeLean).start(require(ReplicatedStorage.Shared.Remotes).Dodged)
+-- Air jumps for Triple Jump (#66), on Space, gamepad A and the touch JUMP button, and the banana peel spin. After
+-- TouchControls and AimController.
+require(script.Movement.AirJumpController).start()
+require(script.Movement.SpinController).start()
+-- Skin picker (#30): the main menu mounts it; SkinPickerPreview shows it alone in Studio when asked to.
+require(script.ui.SkinPicker.SkinPickerController).start()

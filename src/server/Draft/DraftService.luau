@@ -17,7 +17,7 @@
 -- The time is server time (workspace:GetServerTimeNow()), the same clock as the round loop's endsAt; there is no
 -- grace after it. A refused pick gets no reply. Log lines for #26: pick, curse and winspread.
 -- Bots (#22): they are dealt like anyone without a send; read `offersFor(id)`, call `pick(id, cardId)`, or leave
--- the auto-pick to take the first Upgrade offered. `adopt(fromId, toId)` hands a leaver's cards to a bot.
+-- the auto-pick to take the first Upgrade offered. `adopt(fromId, toId)` hands a leaver's cards and Curses to a bot.
 -- Spec: tests/unit/server/Draft/DraftService.spec.luau (with fakes through `use`); tests/integration/DraftRound.
 
 local Players = game:GetService("Players")
@@ -310,8 +310,9 @@ function DraftService.close(
 		public[id] = #owned
 	end
 	if #curses > 0 then
-		-- The Curses were offered against the Leader at the deal. If the Leader changed during the draft (they left),
-		-- the Curses fizzle: the new Leader may have picked one of them, and nobody inherits curses (plan 4.8).
+		-- The Curses were offered against the Leader at the deal. If the Leader changed during the draft (they left
+		-- and nobody took the slot), the Curses fizzle: the new Leader may have picked one of them. A bot that took
+		-- the Leader's slot (adopt) is still the Leader they were cast against, so they land on it.
 		local target = if snapshot.leader == draftLeader then snapshot.leader else nil
 		if target then
 			LeaderCurses.set(target, curses, roundStart, roundEnd)
@@ -396,8 +397,8 @@ function DraftService.forget(id: number)
 	LeaderCurses.forget(id)
 end
 
--- #22: a bot takes a leaver's slot with their cards and kills (picks in an open draft are not carried over; the
--- bot is dealt from the next draft).
+-- #22: a bot takes a leaver's slot with their cards, kills and Curses (running ones, and the open draft's if the
+-- leaver was its Leader). Picks in an open draft are not carried over; the bot is dealt from the next draft.
 function DraftService.adopt(fromId: number, toId: number)
 	dropOpenPicks(fromId)
 	dropOpenPicks(toId)
@@ -405,7 +406,11 @@ function DraftService.adopt(fromId: number, toId: number)
 	cards[fromId], public[fromId], kills[fromId], roster[fromId] = nil, nil, nil, nil
 	left[fromId], left[toId] = nil, nil
 	deps.setBuild(toId, CardBuild.new(cards[toId] or {}), deps.clock())
-	LeaderCurses.forget(fromId)
+	-- the slot keeps its round wins, so it stays the Leader: running curses and the draft's Curses follow it
+	LeaderCurses.handOver(fromId, toId)
+	if draftLeader == fromId then
+		draftLeader = toId
+	end
 	-- clients dropped these cards with the leaver; show them again under the bot
 	local moved = cards[toId] or {}
 	for _, to in deps.humans() do
@@ -469,7 +474,9 @@ function DraftService.start()
 		DraftService.join(player.UserId)
 	end
 	Players.PlayerRemoving:Connect(function(player: Player)
-		DraftService.forget(player.UserId)
+		-- deferred, so a bot taking the slot (RoundService.onLeaving, #22) moves the cards and curses first,
+		-- whatever order the PlayerRemoving handlers run in
+		task.defer(DraftService.forget, player.UserId)
 	end)
 end
 

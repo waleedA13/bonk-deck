@@ -1,0 +1,45 @@
+--!strict
+-- Movement cards on a character (#66): Zoomies (`MoveSpeed`) and Moon Shoes (`JumpHeight`) through the card build,
+-- and Triple Jump's air jump allowance (published by CombatService as the Player attribute `AirJumps`; the client
+-- spends it, see shared/Movement/AirJumpRules). CombatService calls `apply` on every new character and on every
+-- `setBuild`, so a pick lands at once, mid-life included.
+-- Jump height, not jump power: `UseJumpPower` is switched off on every character, so the Moon Shoes number is the
+-- studs it adds, whatever the place's StarterPlayer says (a Rojo-built place starts on JumpPower 50, about 6.4 studs).
+-- Server Authority is off (HANDOFF §7): the client owns its character, so a modified client can ignore these
+-- numbers. The server only logs what it can see (MovementEvidence); never punish on it.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local AirJumpRules = require(ReplicatedStorage.Shared.Movement.AirJumpRules)
+local CardBuild = require(script.Parent.Parent.Cards.CardBuild)
+
+local CharacterMovement = {}
+
+-- Before cards: Roblox's own defaults (StarterPlayer CharacterWalkSpeed and CharacterJumpHeight).
+CharacterMovement.BaseWalkSpeed = 16
+CharacterMovement.BaseJumpHeight = 7.2
+
+function CharacterMovement.walkSpeed(build: CardBuild.Build): number
+	return math.max(CardBuild.stat(build, "MoveSpeed", CharacterMovement.BaseWalkSpeed), 0)
+end
+
+-- Capped at MaxJumpRise like the rest of a flight: stacked Moon Shoes copies (4 or more) stop adding height there,
+-- so a plain ground jump can't clear an outer wall from the tallest cover either (HANDOFF §7, jump cap).
+function CharacterMovement.jumpHeight(build: CardBuild.Build): number
+	local height = CardBuild.stat(build, "JumpHeight", CharacterMovement.BaseJumpHeight)
+	return math.clamp(height, 0, AirJumpRules.Config.MaxJumpRise)
+end
+
+-- Whole air jumps, capped at AirJumpRules.Config.MaxAirJumps.
+function CharacterMovement.airJumps(build: CardBuild.Build): number
+	return AirJumpRules.allowance(CardBuild.airJumps(build))
+end
+
+-- Sets the character's walk speed and jump height from the build, or 0 and 0 while it spins on a banana peel.
+function CharacterMovement.apply(humanoid: Humanoid, build: CardBuild.Build, spinning: boolean?)
+	humanoid.UseJumpPower = false
+	humanoid.WalkSpeed = if spinning then 0 else CharacterMovement.walkSpeed(build)
+	humanoid.JumpHeight = if spinning then 0 else CharacterMovement.jumpHeight(build)
+end
+
+return table.freeze(CharacterMovement)
