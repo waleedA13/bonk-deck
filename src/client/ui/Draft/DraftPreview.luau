@@ -127,6 +127,7 @@ local function run()
 	end)
 	DraftController.setSender(function(cardId: string)
 		print(`[DraftPreview] PickCard {cardId} (not sent)`)
+		pick(me, cardId) -- stands in for the server's CardPicked, so the pick joins the hand
 	end)
 
 	-- Builds over the dummies' heads, a Leader, and a few knockouts in the feed.
@@ -164,6 +165,12 @@ local function run()
 	local round = 1
 	while DraftPreview.enabled() do
 		DraftController.onRoundState({ phase = "Draft", round = round, endsAt = now() + Config.Draft.Seconds })
+		if round == 1 then
+			-- A starting hand to fan (the 5-card start the owner asked for is #16's, not built yet).
+			for _, cardId in { "ExtraCrispy", "MoonShoes", "SpamClicker", "ThiccSkin", "BananaDrop" } do
+				pick(me, cardId)
+			end
+		end
 		DraftController.onDraftOffers({
 			offers = { "Zoomies", "ExtraCrispy", "TripleJump" },
 			picks = 1,

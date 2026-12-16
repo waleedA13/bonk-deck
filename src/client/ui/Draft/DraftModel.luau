@@ -19,12 +19,17 @@ DraftModel.MAX_OFFERS = 4 -- the plan's most (the first 3 knocked out get 4)
 DraftModel.CARD_ASPECT = 0.7 -- width / height, the comic card's shape
 DraftModel.ROW_WIDTH = 0.96 -- share of the screen width the card row may use
 DraftModel.CARD_HEIGHT = 0.7 -- share of the screen height a card may use
-DraftModel.MAX_CARD_WIDTH = 250 -- px; a PC screen shows cards, not walls (the effect text still reads at 24 px)
+DraftModel.MAX_CARD_WIDTH = 170 -- px; small enough on PC to see the match past the picks, big enough to read
 DraftModel.GAP = 0.06 -- gap between cards, as a share of a card's width
 -- The draft card's effect box, as shares of the card: a smaller art window than the fan's card leaves room for up
 -- to five lines at 14 px, so long and translated lines still fit on a small phone (spec).
 DraftModel.TEXT_WIDTH = 0.9
 DraftModel.EFFECT_HEIGHT = 0.32
+-- Your hand, fanned in the bottom-left corner while you pick (option A, 2026-12-15, after Friends vs Friends).
+DraftModel.HAND_WIDTH = 0.34 -- share of the screen width the fan may use
+DraftModel.HAND_HEIGHT = 0.22 -- share of the screen height a hand card may use
+DraftModel.HAND_OVERLAP = 0.6 -- each card steps right by this share of a card's width, less when the fan is full
+DraftModel.FAN_ANGLE = 14 -- degrees, the outermost cards' tilt
 
 -- All player-facing words in one place for translation.
 local WORDS = table.freeze({
@@ -119,6 +124,72 @@ function DraftModel.layout(count: number, screen: Vector2): (Vector2, number)
 	local byHeight = screen.Y * DraftModel.CARD_HEIGHT * DraftModel.CARD_ASPECT
 	local width = math.max(UiStyle.MinTouch, math.min(byWidth, byHeight, DraftModel.MAX_CARD_WIDTH))
 	return Vector2.new(width, width / DraftModel.CARD_ASPECT), width * DraftModel.GAP
+end
+
+-- One id per copy you hold, sorted, so the fan doesn't reshuffle when a card is added.
+function DraftModel.handIds(owned: { [string]: number }): { string }
+	local ids = {}
+	for id, copies in owned do
+		for _ = 1, copies do
+			table.insert(ids, id)
+		end
+	end
+	table.sort(ids)
+	return ids
+end
+
+export type FanPlace = { position: Vector2, rotation: number } -- position: the card's top-left, from the screen's top-left
+
+-- Hand card size (px) and where each of `count` cards sits, fanned left to right in the bottom-left corner.
+function DraftModel.fan(count: number, screen: Vector2): (Vector2, { FanPlace })
+	local height = screen.Y * DraftModel.HAND_HEIGHT
+	local width = height * DraftModel.CARD_ASPECT
+	local room = screen.X * DraftModel.HAND_WIDTH - width
+	local step = if count > 1 then math.min(width * DraftModel.HAND_OVERLAP, room / (count - 1)) else 0
+	local places = {}
+	for i = 1, count do
+		local t = if count > 1 then (i - 1) / (count - 1) * 2 - 1 else 0
+		table.insert(places, {
+			position = Vector2.new((i - 1) * step, screen.Y - height),
+			rotation = t * DraftModel.FAN_ANGLE,
+		})
+	end
+	return Vector2.new(width, height), places
+end
+
+DraftModel.CHIP_ROOM = 70 -- px above the card row for the PICK chip
+DraftModel.BAR_ROOM = 48 -- px under the card row for the timer bar
+
+DraftModel.MARGIN = 24 -- px from the safe area's left edge to the first pick card
+DraftModel.CENTRE_GAP = 40 -- px the picks stay clear of the screen's centre, so the crosshair stays in view
+DraftModel.HAND_MIN_HEIGHT = 480 -- px; shorter is a phone, where the bottom-left corner is the thumbstick's
+DraftModel.MIN_CARD_WIDTH = 140 -- px; a pick card is never shrunk below this to make room for the hand
+
+-- Card size, gap, the row's top edge (px) and whether your hand fans under it. The row sits above the hand,
+-- shrunk if it must be; a screen too short for that (a phone) keeps full-size cards centred and hides the hand,
+-- because the picks matter more than a look at your own cards.
+function DraftModel.place(count: number, screen: Vector2): (Vector2, number, number, boolean)
+	local full = DraftModel.layout(count, screen)
+	-- The whole row stays left of the centre (owner's call, 2026-12-15: a phone shoots through the middle; on a
+	-- small phone that shrinks the effect text below MinText, see the spec).
+	local spread = count + DraftModel.GAP * (count - 1)
+	local leftHalf = (screen.X / 2 - DraftModel.CENTRE_GAP - DraftModel.MARGIN) / spread
+	local width = math.max(UiStyle.MinTouch, math.min(full.X, leftHalf))
+	local size = Vector2.new(width, width / DraftModel.CARD_ASPECT)
+	local centred = (screen.Y - size.Y) / 2
+	local handTop = screen.Y - screen.Y * DraftModel.HAND_HEIGHT
+	local room = handTop - DraftModel.BAR_ROOM - DraftModel.CHIP_ROOM
+	if screen.Y < DraftModel.HAND_MIN_HEIGHT then
+		return size, width * DraftModel.GAP, centred, false
+	end
+	if room >= size.Y then
+		return size, width * DraftModel.GAP, math.min(centred, handTop - DraftModel.BAR_ROOM - size.Y), true
+	end
+	local shrunk = room * DraftModel.CARD_ASPECT
+	if shrunk >= DraftModel.MIN_CARD_WIDTH then
+		return Vector2.new(shrunk, room), shrunk * DraftModel.GAP, DraftModel.CHIP_ROOM, true
+	end
+	return size, width * DraftModel.GAP, centred, false
 end
 
 local function number(value: number): string
