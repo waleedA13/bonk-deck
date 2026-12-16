@@ -8,6 +8,7 @@
 -- CHARACTERS, SETTINGS and STORE each open a side page (MenuPages). Anything locked is grey with a "SOON" tag,
 -- so colour is never the only cue. Spec: tests/unit/client/ui/MainMenu/MainMenu.spec.luau
 
+local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
@@ -52,6 +53,8 @@ export type Menu = {
 	clouds: { Frame },
 	lit: ButtonName,
 	hint: Frame,
+	gamepad: boolean?, -- a gamepad is driving the menu: selection follows each page
+	selected: GuiObject?, -- the button the gamepad was last sent to
 	logoScale: UIScale,
 	slabs: { [ButtonName]: Slab },
 	badge: Frame,
@@ -916,6 +919,7 @@ end
 -- The bottom-right "(A) SELECT" prompt: only gamepad players need it.
 function MainMenu.setHint(menu: Menu, visible: boolean)
 	menu.hint.Visible = visible
+	menu.gamepad = visible
 end
 
 -- The card shown beside the character (the last one picked); nil shows none.
@@ -971,6 +975,17 @@ local function popIn(items: { UIScale }, step: number)
 	end
 end
 
+-- A gamepad's selection would stay on the button that just slid away (or was hidden by the intro).
+local function followSelection(menu: Menu)
+	if not menu.gamepad then
+		return
+	end
+	menu.selected = MainMenu.firstButton(menu)
+	if menu.gui:FindFirstAncestorOfClass("PlayerGui") then -- the engine refuses a selection outside a PlayerGui
+		GuiService.SelectedObject = menu.selected
+	end
+end
+
 -- Pages only ever swap with Home: Home leaves to the left as a page comes in from the right, and comes back
 -- the same way. A hide only lands if that page is still the one that left (rapid taps end on the last ask).
 function MainMenu.showPage(menu: Menu, name: PageName)
@@ -1002,6 +1017,7 @@ function MainMenu.showPage(menu: Menu, name: PageName)
 		end
 	end)
 	MenuMotion.to(new, "SlideIn", { Position = CENTRE })
+	followSelection(menu)
 	if name == "Modes" then
 		local scales = {}
 		for i, card in menu.cards do
@@ -1057,6 +1073,7 @@ function MainMenu.intro(menu: Menu): () -> ()
 			scales[i] = s.scale
 		end
 		popIn(scales, 0.05)
+		followSelection(menu)
 	end
 	if MenuMotion.reduced then
 		finish()

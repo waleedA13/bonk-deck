@@ -82,6 +82,18 @@ describe("MainMenu", function()
 		expect(menu.modes.Visible).toBe(false)
 	end)
 
+	it("moves gamepad selection onto the page that slides in, and only for a gamepad", function()
+		MainMenu.setHint(menu, true)
+		MainMenu.showModes(menu)
+		expect(menu.selected).toBe(MainMenu.firstButton(menu))
+		MainMenu.showHome(menu)
+		expect(menu.selected).toBe(menu.slabs.Play.button)
+		MainMenu.setHint(menu, false)
+		menu.selected = nil
+		MainMenu.showModes(menu)
+		expect(menu.selected).toBeNil()
+	end)
+
 	it("ends on the last page asked for however fast it is toggled", function()
 		for _ = 1, 5 do
 			MainMenu.showModes(menu)

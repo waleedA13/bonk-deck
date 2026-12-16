@@ -21,6 +21,7 @@ local MenuIcons = require(script.Parent.MenuIcons)
 local MenuSounds = require(script.Parent.MenuSounds)
 local SettingsController = require(script.Parent.Parent.Settings.SettingsController)
 local SettingsModel = require(script.Parent.Parent.Settings.SettingsModel)
+local CombatInput = require(script.Parent.Parent.Parent.Weapons.CombatInput)
 
 local MenuController = {}
 
@@ -37,6 +38,12 @@ local menu: MainMenu.Menu? = nil
 local connections: { RBXScriptConnection } = {}
 local skipIntro: (() -> ())? = nil
 local heroWatch: RBXScriptConnection? = nil
+local retakeHero: (() -> ())? = nil -- copies the character into the menu; skipped while the menu is hidden
+
+-- Fire, scope, dodge and jump stay off behind the menu, as they do behind Settings (#18).
+local function setCombat(on: boolean)
+	(CombatInput.get().Fire.Parent :: InputContext).Enabled = on
+end
 
 local function selectForGamepad(m: MainMenu.Menu)
 	local gamepad = UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
@@ -159,13 +166,18 @@ local function openRange()
 	end
 end
 
--- SETTINGS opens the shared Settings window (#18), raised over the menu (its gui sits under the menu's by default).
-local function openSettings(m: MainMenu.Menu)
+-- The shared Settings window (#18) is raised over the menu once (its gui sits under the menu's by default), so it
+-- shows on top whether SETTINGS, P or the gamepad View button opens it.
+local function raiseSettings(m: MainMenu.Menu)
 	local playerGui = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
 	local gui = playerGui and playerGui:FindFirstChild("Settings")
 	if gui and gui:IsA("ScreenGui") then
 		gui.DisplayOrder = math.max(gui.DisplayOrder, m.gui.DisplayOrder + 1)
 	end
+end
+
+local function openSettings(m: MainMenu.Menu)
+	raiseSettings(m)
 	SettingsController.open()
 end
 
@@ -195,6 +207,7 @@ function MenuController.close()
 		MainMenu.setVisible(menu, false)
 		aimBackdrop(false)
 		setHudVisible(true)
+		setCombat(true)
 		GuiService.SelectedObject = nil
 	end
 end
@@ -206,7 +219,11 @@ function MenuController.open()
 		MainMenu.setVisible(menu, true)
 		aimBackdrop(true)
 		setHudVisible(false)
+		setCombat(false)
 		selectForGamepad(menu)
+		if retakeHero then
+			retakeHero()
+		end
 	end
 end
 
@@ -330,6 +347,9 @@ function MenuController.start()
 		end
 		local retake: () -> ()
 		function retake()
+			if not m.gui.Enabled then
+				return -- a dodge mid-match would clone the whole character for nothing; open() retakes
+			end
 			heroToken += 1
 			local token = heroToken
 			task.delay(0.5, function()
@@ -348,6 +368,7 @@ function MenuController.start()
 			end)
 		end
 		heroWatch = character.DescendantAdded:Connect(retake)
+		retakeHero = retake
 		retake()
 	end
 	table.insert(connections, player.CharacterAdded:Connect(hero))
@@ -393,7 +414,7 @@ function MenuController.start()
 				skipIntro()
 				skipIntro = nil
 			end
-			if input.KeyCode == Enum.KeyCode.ButtonB and m.page ~= "Home" then
+			if input.KeyCode == Enum.KeyCode.ButtonB and m.page ~= "Home" and not SettingsController.isOpen() then
 				MainMenu.showHome(m)
 				selectForGamepad(m)
 			end
@@ -449,6 +470,19 @@ function MenuController.start()
 	end
 	MainMenu.startIdle(m)
 	setHudVisible(false)
+	raiseSettings(m)
+	setCombat(false)
+	-- Closing Settings over the menu turns combat back on and drops the gamepad's selection: undo both.
+	local combat = CombatInput.get().Fire.Parent :: InputContext
+	table.insert(
+		connections,
+		combat:GetPropertyChangedSignal("Enabled"):Connect(function()
+			if combat.Enabled and m.gui.Enabled then
+				combat.Enabled = false
+				selectForGamepad(m)
+			end
+		end)
+	)
 	skipIntro = MainMenu.intro(m)
 	selectForGamepad(m)
 end
@@ -461,6 +495,7 @@ function MenuController.stop()
 	if heroWatch then
 		heroWatch:Disconnect()
 		heroWatch = nil
+		retakeHero = nil
 	end
 	if menu then
 		MainMenu.destroy(menu)
