@@ -1,0 +1,44 @@
+--!strict
+-- Tuning for the bots (#22). All PLACEHOLDERS until the first 6-player playtest: bots should land shots and pick
+-- readable builds but lose to a player who dodges and uses cover.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+
+return table.freeze({
+	MaxPlayers = Config.Match.MaxPlayers, -- bots fill a server up to this many players
+	FillAfterSeconds = 30, -- a player alone in the lobby waits this long before bots fill the empty slots
+	-- Bot combatant ids count down from here. Real UserIds are positive and Studio's test players are -1 to -8,
+	-- so these never clash with a player.
+	FirstId = -1001,
+	ThinkHz = 10, -- how often each bot decides where to go and whether to shoot
+	Aim = table.freeze({
+		ReactionMin = 0.45, -- seconds from seeing a new target to the first shot (a normal human is 0.2 to 0.3)
+		ReactionMax = 0.7,
+		StartErrorDeg = 9, -- the aim error cone on a new target
+		FloorErrorDeg = 2.5, -- the narrowest it gets while the bot keeps the target
+		HalfLifeSeconds = 1.2, -- the error halves its distance to the floor this often
+		HitErrorDeg = 7, -- being hit throws the aim back out to this
+		TrackingLagSeconds = 0.2, -- bots aim where the target was this long ago, so strafing works
+		ViewRange = 110, -- studs: farther targets are ignored
+		ViewDot = 0.3, -- a target must be within about 72 degrees of where the bot faces to be noticed
+	}),
+	Move = table.freeze({
+		ReachStuds = 4, -- a node counts as reached this close
+		StuckSeconds = 2.5, -- no progress for this long: pick another route
+		CoverWhenHealthBelow = 0.4, -- of max health: head for cover out of the shooter's sight
+		FightRange = 45, -- studs: with a target farther than this, close in; nearer, strafe between nodes
+	}),
+	Names = table.freeze({
+		"NoodleNinja",
+		"TrayRunner",
+		"SoggyFries",
+		"MeatballMax",
+		"PuddingPal",
+		"GravyGoblin",
+		"LunchLad",
+		"CrunchyCrouton",
+		"MysteryMeat",
+		"SporkSniper",
+	}),
+})
