@@ -35,6 +35,7 @@ describe("TouchControls.showFor", function()
 	it("shows them on touch and leaves the screen's own switch to whoever owns it", function()
 		local gui, pad = screen()
 		gui.Enabled = false -- the menu is up
+		pad.Visible = false -- hidden from an earlier mouse session
 		TouchControls.showFor(gui, Enum.PreferredInput.Touch)
 		expect(pad.Visible).toBe(true)
 		expect(gui.Enabled).toBe(false)
