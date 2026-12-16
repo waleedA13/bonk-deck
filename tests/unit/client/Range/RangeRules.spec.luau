@@ -27,6 +27,22 @@ describe("RangeRules.rayDistance", function()
 	end)
 end)
 
+describe("RangeRules.arrivalSeconds", function()
+	it("gives the flight time to the point on the shot nearest the target", function()
+		local origin, forward = Vector3.zero, -Vector3.zAxis
+		expect(RangeRules.arrivalSeconds(origin, forward, Vector3.new(3, 0, -60), 120)).toBeCloseTo(0.5)
+	end)
+
+	it("never schedules a target behind the shooter, past range, or with no speed", function()
+		local origin, forward = Vector3.zero, -Vector3.zAxis
+		expect(RangeRules.arrivalSeconds(origin, forward, Vector3.new(0, 0, 10), 120)).toBe(nil)
+		expect(RangeRules.arrivalSeconds(origin, forward, Vector3.new(0, 0, -(RangeRules.HIT_RANGE + 1)), 120)).toBe(
+			nil
+		)
+		expect(RangeRules.arrivalSeconds(origin, forward, Vector3.new(0, 0, -10), 0)).toBe(nil)
+	end)
+end)
+
 describe("RangeRules.strafeAlpha", function()
 	it("starts at one end, reaches the other at half a period, and stays between", function()
 		expect(RangeRules.strafeAlpha(0)).toBeCloseTo(0)

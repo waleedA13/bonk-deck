@@ -24,6 +24,7 @@ local Workspace = game:GetService("Workspace")
 
 local Types = require(ReplicatedStorage.Shared.Types)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 local CombatFx = require(script.Parent.Parent.vfx.CombatFx)
 local FxController = require(script.Parent.Parent.vfx.FxController)
 local RangeEntry = require(script.Parent.RangeEntry)
@@ -40,10 +41,18 @@ type Target = {
 	up: boolean,
 	upAt: number,
 }
-type Lob = { launchedAt: number, landsAt: number, from: Vector3, to: Vector3, ball: BasePart, marker: BasePart }
+type Lob = {
+	launchedAt: number,
+	landsAt: number,
+	from: Vector3,
+	to: Vector3,
+	ball: BasePart?,
+	marker: BasePart?,
+	counted: boolean, -- one dodge per lob, though a dodge has 2 charges
+}
 
 -- Hit sphere per kind: height of its centre above the model's pivot (the feet or base) and its radius, in studs.
-local AIM: { [Kind]: { height: number, radius: number } } = {
+local AIM: { [string]: { height: number, radius: number } } = {
 	Board = { height = 3.4, radius = 2.2 },
 	Mini = { height = 1.2, radius = 0.75 },
 	Dummy = { height = 2.25, radius = 1.6 },
@@ -59,7 +68,9 @@ local targets: { Target } = {}
 local strafer: Target? = nil
 local track: { BasePart } = {}
 local lobber: Target? = nil
-local lob: Lob? = nil
+local lob: Lob? = nil -- the ball in the air, kept after it lands for a late Dodged echo
+local pads: { BasePart } = {}
+local exits: { BasePart } = {}
 local nextLobAt = 0
 local clock = 0
 local onPad, onExit = false, false
@@ -134,7 +145,7 @@ local function play(target: Target, name: string)
 	end
 end
 
-local function spawn(kind: Kind, at: CFrame): Target
+local function spawnTarget(kind: Kind, at: CFrame): Target
 	local template = asset(MODEL_NAMES[kind])
 	local model = if template and template:IsA("Model") then template:Clone() else placeholder(kind)
 	model.Name = "Range" .. kind
@@ -166,7 +177,8 @@ end
 
 -- Where a spot puts its model: the spot's bottom face, turned the way the spot faces.
 local function footing(spot: BasePart): CFrame
-	spot.Transparency = 1 -- the world's marker; the model stands in its place
+	quiet(spot) -- the world's marker; the model stands in its place, and shots and players pass through it
+	spot.Transparency = 1
 	return spot.CFrame * CFrame.new(0, -spot.Size.Y / 2, 0)
 end
 
@@ -201,7 +213,7 @@ end
 local function resetKey(): string?
 	local input = UserInputService.PreferredInput
 	if input == Enum.PreferredInput.Gamepad then
-		return "D-pad up"
+		return "L3"
 	elseif input == Enum.PreferredInput.Touch then
 		return nil -- the button is on screen
 	end
@@ -228,12 +240,17 @@ local function refresh()
 	)
 end
 
+-- Removes the ball and marker; the lob's times stay, so a Dodged echo that arrives after the landing still counts.
 local function clearLob()
 	local l = lob
 	if l then
-		l.ball:Destroy()
-		l.marker:Destroy()
-		lob = nil
+		if l.ball then
+			l.ball:Destroy()
+		end
+		if l.marker then
+			l.marker:Destroy()
+		end
+		l.ball, l.marker = nil, nil
 	end
 end
 
@@ -247,10 +264,46 @@ local function reset()
 	refresh()
 end
 
-local function onShot(payload: Types.FirePayload)
+local function centreOf(target: Target): Vector3
+	return target.model:GetPivot().Position + Vector3.yAxis * AIM[target.kind].height
+end
+
+local function landHit(target: Target, at: Vector3)
 	local t = now()
-	local hit: Target? = nil
-	local nearest = math.huge
+	stats.hits += 1
+	local camera = Workspace.CurrentCamera
+	CombatFx.playHit(
+		{ attacker = player.UserId, victim = 0, position = at } :: any,
+		player.UserId,
+		if camera then camera.CFrame.Position else nil
+	)
+	if target.kind == "Dummy" then
+		play(target, "Flinch")
+	else
+		play(target, "Hit")
+		knockDown(target, t)
+		stats.downs += 1
+		local finished = if test then RangeRules.testDown(test, t) else nil
+		if finished and view then
+			lastTime = finished
+			bestTime = RangeRules.best(bestTime, finished)
+			RangeView.beat(view, "Time", GuiService.ReducedMotionEnabled)
+		end
+	end
+	refresh()
+end
+
+-- A shot is judged when the chicken gets there, against where the target is then, so a strafer has to be led
+-- like a real player. shortcut: assumes a straight flight (both weapons have projectileGravity 0); add the drop
+-- here if a weapon gets gravity.
+local function onShot(payload: Types.FirePayload)
+	RangeRules.shot(stats, false)
+	refresh()
+	local id = player:GetAttribute("Weapon")
+	local weapon = WeaponConfig.Weapons[if typeof(id) == "string" then id else ""]
+		or WeaponConfig.Weapons[WeaponConfig.DefaultWeaponId]
+	local served = player:GetAttribute("ProjectileSpeed")
+	local speed = if typeof(served) == "number" and served > 0 then served else weapon.ProjectileSpeed
 	local candidates = table.clone(targets)
 	if strafer then
 		table.insert(candidates, strafer)
@@ -258,39 +311,32 @@ local function onShot(payload: Types.FirePayload)
 	if lobber then
 		table.insert(candidates, lobber)
 	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { player.Character :: Instance }
+	local landed = false
 	for _, target in candidates do
-		if target.up then
-			local aim = AIM[target.kind]
-			local centre = target.model:GetPivot().Position + Vector3.yAxis * aim.height
-			local d = RangeRules.rayDistance(payload.origin, payload.direction, centre, aim.radius)
-			if d and d < nearest then
-				hit, nearest = target, d
-			end
+		local seconds = RangeRules.arrivalSeconds(payload.origin, payload.direction, centreOf(target), speed)
+		if seconds then
+			task.delay(seconds, function()
+				if landed or not target.up then
+					return
+				end
+				local centre = centreOf(target)
+				local radius = AIM[target.kind].radius + weapon.projectileRadius
+				local d = RangeRules.rayDistance(payload.origin, payload.direction, centre, radius)
+				if d == nil then
+					return
+				end
+				local wall = Workspace:Raycast(payload.origin, payload.direction.Unit * d, params)
+				if wall and wall.Distance < d - radius then
+					return
+				end
+				landed = true
+				landHit(target, payload.origin + payload.direction.Unit * d)
+			end)
 		end
 	end
-	RangeRules.shot(stats, hit ~= nil)
-	if hit then
-		local position = payload.origin + payload.direction.Unit * nearest
-		CombatFx.playHit(
-			{ attacker = player.UserId, victim = 0, position = position } :: any,
-			player.UserId,
-			payload.origin
-		)
-		if hit.kind == "Dummy" then
-			play(hit, "Flinch")
-		else
-			play(hit, "Hit")
-			knockDown(hit, t)
-			stats.downs += 1
-			local finished = if test then RangeRules.testDown(test, t) else nil
-			if finished and view then
-				lastTime = finished
-				bestTime = RangeRules.best(bestTime, finished)
-				RangeView.beat(view, "Time", GuiService.ReducedMotionEnabled)
-			end
-		end
-	end
-	refresh()
 end
 
 local function launchLob(t: number, root: BasePart)
@@ -300,16 +346,22 @@ local function launchLob(t: number, root: BasePart)
 	end
 	play(thrower, "Throw")
 	local from = thrower.model:GetPivot().Position + Vector3.yAxis * (AIM.Dummy.height + 1)
-	local to = root.Position
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { player.Character :: Instance }
+	local floor = Workspace:Raycast(root.Position, Vector3.yAxis * -20, params)
+	local ground = if floor then floor.Position else root.Position - Vector3.yAxis * 3
+	local to = ground + Vector3.yAxis * 0.5 -- the ball lands on the floor where the player stood
 	local template = asset("FoamBall")
 	local ball: BasePart
 	if template and template:IsA("BasePart") then
 		ball = template:Clone()
 	else
-		ball = Instance.new("Part")
-		ball.Shape = Enum.PartType.Ball
-		ball.Size = Vector3.one
-		ball.Color = UiStyle.World.CreamFloor
+		local part = Instance.new("Part")
+		part.Shape = Enum.PartType.Ball
+		part.Size = Vector3.one
+		part.Color = UiStyle.World.CreamFloor
+		ball = part
 	end
 	quiet(ball)
 	ball.Position = from
@@ -322,18 +374,23 @@ local function launchLob(t: number, root: BasePart)
 	marker.Material = Enum.Material.Neon
 	marker.Transparency = 0.45
 	quiet(marker)
-	marker.CFrame = CFrame.new(to - Vector3.yAxis * 2.9) * CFrame.Angles(0, 0, math.rad(90))
+	marker.CFrame = CFrame.new(ground + Vector3.yAxis * 0.05) * CFrame.Angles(0, 0, math.rad(90))
 	marker.Parent = Workspace
-	lob = { launchedAt = t, landsAt = t + RangeRules.LOB_SECONDS, from = from, to = to, ball = ball, marker = marker }
+	lob = {
+		launchedAt = t,
+		landsAt = t + RangeRules.LOB_SECONDS,
+		from = from,
+		to = to,
+		ball = ball,
+		marker = marker :: BasePart,
+		counted = false,
+	}
 end
 
-local function near(spots: { Instance }, position: Vector3): boolean
+local function near(spots: { BasePart }, position: Vector3): boolean
 	for _, spot in spots do
-		if spot:IsA("BasePart") then
-			local flat = (spot.Position - position) * Vector3.new(1, 0, 1)
-			if flat.Magnitude <= PAD_RADIUS then
-				return true
-			end
+		if ((spot.Position - position) * Vector3.new(1, 0, 1)).Magnitude <= PAD_RADIUS then
+			return true
 		end
 	end
 	return false
@@ -355,22 +412,30 @@ local function update(dt: number)
 		local face = if root then Vector3.new(root.Position.X, spot.Y, root.Position.Z) else spot - Vector3.zAxis
 		s.model:PivotTo(if (face - spot).Magnitude > 0.1 then CFrame.lookAt(spot, face) else CFrame.new(spot))
 	end
+	local l = lob
+	local ball = if l then l.ball else nil
+	if l and ball then
+		local alpha = math.clamp((t - l.launchedAt) / RangeRules.LOB_SECONDS, 0, 1)
+		ball.Position = RangeRules.lobPosition(l.from, l.to, alpha)
+		if alpha >= 1 then
+			clearLob()
+			nextLobAt = t + RangeRules.LOB_EVERY
+		end
+	end
 	if root then
-		local l = lob
-		if l then
-			local alpha = math.clamp((t - l.launchedAt) / RangeRules.LOB_SECONDS, 0, 1)
-			l.ball.Position = RangeRules.lobPosition(l.from, l.to, alpha)
-			if alpha >= 1 then
-				clearLob()
-				nextLobAt = t + RangeRules.LOB_EVERY
+		local thrower = lobber
+		if thrower then
+			local at = thrower.model:GetPivot().Position
+			local face = Vector3.new(root.Position.X, at.Y, root.Position.Z)
+			if (face - at).Magnitude > 0.1 then
+				thrower.model:PivotTo(CFrame.lookAt(at, face))
 			end
-		elseif lobber and t >= nextLobAt then
-			local reach = (lobber.model:GetPivot().Position - root.Position).Magnitude
-			if reach <= RangeRules.LOB_REACH then
+			local flying = lob ~= nil and lob.ball ~= nil
+			if not flying and t >= nextLobAt and (at - root.Position).Magnitude <= RangeRules.LOB_REACH then
 				launchLob(t, root)
 			end
 		end
-		local padNow = near(CollectionService:GetTagged("RangeTestPad"), root.Position)
+		local padNow = near(pads, root.Position)
 		if padNow and not onPad then
 			test = RangeRules.newTest(t)
 			for _, target in targets do
@@ -378,14 +443,14 @@ local function update(dt: number)
 			end
 		end
 		onPad = padNow
-		local exitNow = near(CollectionService:GetTagged("RangeExit"), root.Position)
+		local exitNow = near(exits, root.Position)
 		if exitNow and not onExit then
 			RangeEntry.leave()
 		end
 		onExit = exitNow
 	end
-	if test and not test.over then
-		refresh() -- the live timer
+	if test and not test.over and view then
+		RangeView.setTime(view, RangeRules.formatTime(t - test.startedAt)) -- the live timer
 	end
 end
 
@@ -393,17 +458,21 @@ local function onDodged(payload: any)
 	local l = lob
 	if l and typeof(payload) == "table" and payload.combatantId == player.UserId then
 		local at = if typeof(payload.startedAt) == "number" then payload.startedAt else now()
-		if RangeRules.dodgeCounts(at, l.launchedAt, l.landsAt) then
+		if not l.counted and RangeRules.dodgeCounts(at, l.launchedAt, l.landsAt) then
+			l.counted = true
 			stats.dodges += 1
 			refresh()
 		end
 	end
 end
 
--- Spawns a model on every spot with `tag`, now and as spots stream in.
+-- Spawns a model on every spot with `tag`, now and as spots stream in. A spot is handled once: one that streams
+-- out and back in keeps the model it already has (the models are local, so they never stream out).
 local function eachSpot(tag: string, add: (BasePart) -> ())
+	local seen: { [Instance]: true } = {}
 	local function try(spot: Instance)
-		if spot:IsA("BasePart") then
+		if spot:IsA("BasePart") and not seen[spot] then
+			seen[spot] = true
 			add(spot)
 		end
 	end
@@ -431,21 +500,28 @@ local function begin()
 	v.gui.Enabled = true
 
 	eachSpot("RangeTarget", function(spot)
-		table.insert(targets, spawn("Board", footing(spot)))
+		table.insert(targets, spawnTarget("Board", footing(spot)))
 	end)
 	eachSpot("RangeMiniTarget", function(spot)
-		table.insert(targets, spawn("Mini", footing(spot)))
+		table.insert(targets, spawnTarget("Mini", footing(spot)))
 	end)
 	eachSpot("RangeDummyTrack", function(spot)
+		quiet(spot)
 		spot.Transparency = 1
 		table.insert(track, spot)
 		if #track == 2 and strafer == nil then
-			strafer = spawn("Dummy", footing(spot))
+			strafer = spawnTarget("Dummy", footing(spot))
 		end
+	end)
+	eachSpot("RangeTestPad", function(spot)
+		table.insert(pads, spot)
+	end)
+	eachSpot("RangeExit", function(spot)
+		table.insert(exits, spot)
 	end)
 	eachSpot("RangeLobber", function(spot)
 		if lobber == nil then
-			lobber = spawn("Dummy", footing(spot))
+			lobber = spawnTarget("Dummy", footing(spot))
 		end
 	end)
 
@@ -454,7 +530,7 @@ local function begin()
 	local action = Instance.new("InputAction")
 	action.Name = "Reset"
 	action.Type = Enum.InputActionType.Bool
-	for _, key in { Enum.KeyCode.T, Enum.KeyCode.DPadUp } do
+	for _, key in { Enum.KeyCode.T, Enum.KeyCode.ButtonL3 } do
 		local binding = Instance.new("InputBinding")
 		binding.KeyCode = key
 		binding.Parent = action

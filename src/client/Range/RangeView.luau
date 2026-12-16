@@ -3,7 +3,7 @@
 -- frames and a number, plus a reset button. No words (Lucas): icons, numbers and key names only.
 --   rows: Crosshair accuracy %, Target knockdowns, Dodge dodges, Clock timed test (live, then the last time),
 --   gold Clock best test time
---   reset: a circular-arrow button with the device's key chip (T, gamepad d-pad up); touch taps it
+--   reset: a circular-arrow button with the device's key chip (T, gamepad L3); touch taps it
 -- Scaled with the HUD (HudModel.scale), like every other screen.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -21,7 +21,7 @@ export type View = {
 	gui: ScreenGui,
 	root: Frame,
 	scale: UIScale,
-	values: { [Row]: TextLabel },
+	values: { [string]: TextLabel },
 	reset: TextButton,
 	resetChip: TextLabel,
 }
@@ -123,7 +123,7 @@ local function clock(parent: Frame, gold: boolean)
 	hour.BorderSizePixel = 0
 end
 
-local ICONS: { [Row]: (Frame) -> () } = {
+local ICONS: { [string]: (Frame) -> () } = {
 	Accuracy = crosshair,
 	Downs = target,
 	Dodges = dodge,
@@ -173,7 +173,7 @@ function RangeView.new(parent: Instance, onReset: () -> ()): View
 	panel.Position = UDim2.new(0, margin, 0.45, 0)
 	panel.Size = UDim2.fromOffset(WIDTH, #ROWS * ROW + 12)
 
-	local values = {} :: { [Row]: TextLabel }
+	local values: { [string]: TextLabel } = {}
 	for i, row in ROWS do
 		local y = 6 + (i - 1) * ROW + ROW / 2
 		local icon = frame(row, panel, UDim2.fromOffset(28, 28), UDim2.fromOffset(24, y))
@@ -233,6 +233,11 @@ function RangeView.show(
 	view.values.Best.Text = best
 	view.resetChip.Text = resetKey or ""
 	view.resetChip.Visible = resetKey ~= nil
+end
+
+-- Only the test time, for the live timer while a test runs.
+function RangeView.setTime(view: View, time: string)
+	view.values.Time.Text = time
 end
 
 -- The reward beat for a finished test: the time pops (skipped under reduced motion).

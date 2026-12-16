@@ -31,6 +31,16 @@ function RangeRules.rayDistance(origin: Vector3, direction: Vector3, centre: Vec
 	return if (origin + unit * along - centre).Magnitude <= radius then along else nil
 end
 
+-- Seconds a projectile at `speed` takes to reach the point of its shot nearest `centre`, or nil when that point
+-- is behind the shooter, past HIT_RANGE, or the projectile has no speed. The hit is judged when it gets there.
+function RangeRules.arrivalSeconds(origin: Vector3, direction: Vector3, centre: Vector3, speed: number): number?
+	if direction.Magnitude < 1e-6 or speed <= 0 then
+		return nil
+	end
+	local along = (centre - origin):Dot(direction.Unit)
+	return if along > 0 and along <= RangeRules.HIT_RANGE then along / speed else nil
+end
+
 -- Where the strafing dummy is between its two track ends at `t` seconds: 0 at one end, 1 at the other, easing
 -- at the turns like a player changing direction.
 function RangeRules.strafeAlpha(t: number): number
