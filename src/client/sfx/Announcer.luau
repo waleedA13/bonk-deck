@@ -166,11 +166,11 @@ local function showCaption(event: string, text: string, seconds: number)
 end
 
 local function voice(text: string): AudioTextToSpeech
-	local tts = voices[text]
-	if tts then
-		return tts
+	local cached = voices[text]
+	if cached then
+		return cached
 	end
-	tts = Instance.new("AudioTextToSpeech")
+	local tts = Instance.new("AudioTextToSpeech")
 	tts.Text = text
 	tts.VoiceId = AudioConfig.Announcer.voiceId
 	tts.AutoLocalize = AudioConfig.Announcer.autoLocalize

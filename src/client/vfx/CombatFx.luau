@@ -259,7 +259,8 @@ local function buildPool(name: string, recipe: Recipe, parent: Folder): VfxPool.
 			local id = if burst.image then CombatFx.Images[burst.image] else nil
 			if id and id ~= "" then
 				emitter.Texture = id
-				for key, value in burst.imageProps or {} do
+				local extra: { [string]: any } = burst.imageProps or {}
+				for key, value in extra do
 					(emitter :: any)[key] = value
 				end
 			end

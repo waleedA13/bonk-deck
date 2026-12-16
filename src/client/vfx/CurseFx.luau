@@ -299,17 +299,18 @@ local function showButter(character: Model?, usesLeft: number)
 			if billboard then
 				billboard:Destroy()
 			end
-			billboard = Instance.new("BillboardGui")
-			billboard.Name = CurseFx.ICON_NAME
-			billboard.Size = UDim2.fromOffset(44, 58)
-			billboard.StudsOffset = Vector3.new(0, 2.6, 0)
-			billboard.MaxDistance = 140
-			billboard.AlwaysOnTop = false -- no wallhack: the icon shows only where the Leader can be seen
-			billboard.ResetOnSpawn = false
-			card(billboard, 44)
-			billboard.Adornee = head
-			billboard.Parent = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
-			headIcon = billboard
+			local made = Instance.new("BillboardGui")
+			made.Name = CurseFx.ICON_NAME
+			made.Size = UDim2.fromOffset(44, 58)
+			made.StudsOffset = Vector3.new(0, 2.6, 0)
+			made.MaxDistance = 140
+			made.AlwaysOnTop = false -- no wallhack: the icon shows only where the Leader can be seen
+			made.ResetOnSpawn = false
+			card(made, 44)
+			made.Adornee = head
+			made.Parent = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
+			headIcon = made
+			billboard = made
 		end
 		setPips(billboard :: BillboardGui, pips)
 	end

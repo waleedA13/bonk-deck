@@ -15,7 +15,8 @@ local SoundManifest = require(script.Parent.SoundManifest)
 local Sfx = {}
 
 Sfx.FOLDER_NAME = "BonkSfx"
-Sfx.BUSES = table.freeze({ Sfx = "Sfx", Announcer = "Announcer" })
+local BUSES: { [string]: string } = table.freeze({ Sfx = "Sfx", Announcer = "Announcer" })
+Sfx.BUSES = BUSES
 
 local folder: Folder? = nil
 local faders: { [string]: AudioFader } = {}
@@ -51,7 +52,7 @@ local function root(): Folder
 	created.Name = Sfx.FOLDER_NAME
 	local output = Instance.new("AudioDeviceOutput")
 	output.Parent = created
-	for _, bus in Sfx.BUSES do
+	for _, bus in BUSES do
 		local fader = Instance.new("AudioFader")
 		fader.Name = bus
 		fader.Parent = created
@@ -75,12 +76,12 @@ function Sfx.bus(name: string): AudioFader
 end
 
 local function takes(name: string, sound: SoundManifest.Sound): { AudioPlayer }
-	local list = players[name]
-	if list then
-		return list
+	local cached = players[name]
+	if cached then
+		return cached
 	end
 	local parent = root()
-	list = {}
+	local list: { AudioPlayer } = {}
 	for i, id in sound.ids do
 		local player = Instance.new("AudioPlayer")
 		player.Name = `{name}{i}`

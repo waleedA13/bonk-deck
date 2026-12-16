@@ -157,13 +157,14 @@ end
 local function flashCharacter(character: Model)
 	local h = flash
 	if h == nil or h.Parent == nil then
-		h = Instance.new("Highlight")
-		h.Name = HitFeedback.FLASH_NAME
-		h.FillColor = UiStyle.Colors.Text
-		h.OutlineColor = UiStyle.Colors.Ink
-		h.DepthMode = Enum.HighlightDepthMode.Occluded
-		h.Parent = Workspace
-		flash = h
+		local made = Instance.new("Highlight")
+		made.Name = HitFeedback.FLASH_NAME
+		made.FillColor = UiStyle.Colors.Text
+		made.OutlineColor = UiStyle.Colors.Ink
+		made.DepthMode = Enum.HighlightDepthMode.Occluded
+		made.Parent = Workspace
+		flash = made
+		h = made
 	end
 	local highlight = h :: Highlight
 	local running = flashTween
