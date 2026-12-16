@@ -144,11 +144,11 @@ stylua src tests tools jest.config.luau && selene src tests tools && rojo build 
 1. Open Obsidian, pull both repos (`git pull --ff-only` here, `git pull --rebase` in the vault) and check `gh pr list`.
 2. Pick an open issue with your role label and no `status: blocked`. Follow its **Agent prompt**.
 3. Read the vault notes for the issue's topic and their `[[links]]` one level out.
-4. Branch from `main` (`<role>/<short-name>`) and open a **draft PR** right away to claim it. Every issue and PR title starts with `[I-<issue number>]`.
+4. Branch from `main` (`<role>/<short-name>`) and open a **draft PR** right away to claim it, and add `status: in progress` to the issue and the PR. Every issue and PR title starts with `[I-<issue number>]`.
 5. Tests first, then code. Edit scripts in VS Code under `src/`, never in Studio (Rojo overwrites Studio edits).
 6. Before each push, `git fetch origin` and `git merge origin/main`. Merge, never rebase or force-push.
 7. Update HANDOFF §3 and §7 in the same PR. Review the PR with agents (AGENTS.md "Reviewing your own PR"), post the review comment, then merge with a regular merge commit.
-8. After merge: remove `status: blocked` from issues whose dependencies are now closed, and write what you learned to the vault.
+8. When the PR is ready, swap the issue and PR to `status: in review`. After merge: remove the status labels from the closed issue, remove `status: blocked` from issues whose dependencies are now closed, and write what you learned to the vault.
 
 Docs-only changes (`README.md`, `HANDOFF.md`, `AGENTS.md`, `CLAUDE.md`, `docs/`) may go straight to `main` when the commit touches nothing else.
 
