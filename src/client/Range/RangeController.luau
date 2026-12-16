@@ -258,6 +258,9 @@ local function reset()
 	stats = RangeRules.newStats()
 	test = nil
 	lastTime = nil
+	if lob then
+		lob.counted = true -- a late echo for a ball thrown before the reset stays out of the fresh stats
+	end
 	for _, target in targets do
 		standUp(target)
 	end
@@ -268,7 +271,12 @@ local function centreOf(target: Target): Vector3
 	return target.model:GetPivot().Position + Vector3.yAxis * AIM[target.kind].height
 end
 
-local function landHit(target: Target, at: Vector3)
+-- `round` and `shotTest` are the stats and test when the shot was fired: a shot still flying when the player
+-- resets is dropped, and only shots fired after a test started count toward it.
+local function landHit(target: Target, at: Vector3, round: RangeRules.Stats, shotTest: RangeRules.Test?)
+	if round ~= stats then
+		return
+	end
 	local t = now()
 	stats.hits += 1
 	local camera = Workspace.CurrentCamera
@@ -283,7 +291,7 @@ local function landHit(target: Target, at: Vector3)
 		play(target, "Hit")
 		knockDown(target, t)
 		stats.downs += 1
-		local finished = if test then RangeRules.testDown(test, t) else nil
+		local finished = if test and test == shotTest then RangeRules.testDown(test, t) else nil
 		if finished and view then
 			lastTime = finished
 			bestTime = RangeRules.best(bestTime, finished)
@@ -297,6 +305,7 @@ end
 -- like a real player. shortcut: assumes a straight flight (both weapons have projectileGravity 0); add the drop
 -- here if a weapon gets gravity.
 local function onShot(payload: Types.FirePayload)
+	local round, shotTest = stats, test
 	RangeRules.shot(stats, false)
 	refresh()
 	local id = player:GetAttribute("Weapon")
@@ -333,7 +342,7 @@ local function onShot(payload: Types.FirePayload)
 					return
 				end
 				landed = true
-				landHit(target, payload.origin + payload.direction.Unit * d)
+				landHit(target, payload.origin + payload.direction.Unit * d, round, shotTest)
 			end)
 		end
 	end
@@ -382,7 +391,7 @@ local function launchLob(t: number, root: BasePart)
 		from = from,
 		to = to,
 		ball = ball,
-		marker = marker :: BasePart,
+		marker = marker :: BasePart, -- Part to BasePart? needs the cast in a table literal
 		counted = false,
 	}
 end
@@ -468,9 +477,14 @@ end
 
 -- Spawns a model on every spot with `tag`, now and as spots stream in. A spot is handled once: one that streams
 -- out and back in keeps the model it already has (the models are local, so they never stream out).
-local function eachSpot(tag: string, add: (BasePart) -> ())
+local function eachSpot(tag: string, add: (BasePart) -> (), hide: boolean?)
 	local seen: { [Instance]: true } = {}
 	local function try(spot: Instance)
+		if hide and spot:IsA("BasePart") then
+			-- every time, since a streamed-in copy loses local changes
+			quiet(spot)
+			spot.Transparency = 1
+		end
 		if spot:IsA("BasePart") and not seen[spot] then
 			seen[spot] = true
 			add(spot)
@@ -501,18 +515,16 @@ local function begin()
 
 	eachSpot("RangeTarget", function(spot)
 		table.insert(targets, spawnTarget("Board", footing(spot)))
-	end)
+	end, true)
 	eachSpot("RangeMiniTarget", function(spot)
 		table.insert(targets, spawnTarget("Mini", footing(spot)))
-	end)
+	end, true)
 	eachSpot("RangeDummyTrack", function(spot)
-		quiet(spot)
-		spot.Transparency = 1
 		table.insert(track, spot)
 		if #track == 2 and strafer == nil then
 			strafer = spawnTarget("Dummy", footing(spot))
 		end
-	end)
+	end, true)
 	eachSpot("RangeTestPad", function(spot)
 		table.insert(pads, spot)
 	end)
@@ -523,7 +535,7 @@ local function begin()
 		if lobber == nil then
 			lobber = spawnTarget("Dummy", footing(spot))
 		end
-	end)
+	end, true)
 
 	local context = Instance.new("InputContext")
 	context.Name = "PracticeRange"
