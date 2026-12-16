@@ -131,10 +131,13 @@ describe("StreakGlowFx on a character", function()
 		StreakGlowFx.CONFIG.icon = "rbxassetid://1"
 		local parent = chipParent()
 		StreakGlowFx.set(fakeCharacter(), 0.05, 0.3, parent)
-		local art = parent:FindFirstChild("Art", true)
-		assert(art and art:IsA("ImageLabel"), "no picture in the chip")
+		local slot = parent:FindFirstChild("IconSlot", true)
+		assert(slot, "no icon slot")
+		local art = slot:FindFirstChild("Art", true)
+		assert(art and art:IsA("ImageLabel"), "no picture in the ring")
 		expect(art.Image).toBe("rbxassetid://1")
-		expect(parent:FindFirstChild("Sweep", true)).never.toBeNil() -- the ring still goes round it
+		local icon = art.Parent :: Instance
+		expect(icon:FindFirstChildWhichIsA("Frame")).toBeNil() -- no jaw chevron over the picture
 		local chip = parent:FindFirstChild("Chip", true)
 		assert(chip and chip:IsA("Frame"), "no chip")
 		expect(chip.BackgroundTransparency).toBe(1) -- no grey box behind the icon

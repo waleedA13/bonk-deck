@@ -72,6 +72,7 @@ type Chip = {
 	icon: Frame,
 	sweep: NumberValue, -- 0 to 1: how far the ring round the icon has filled toward the next step
 	ring: { UIStroke },
+	track: UIStroke, -- the dim full circle under the ring
 	shown: NumberValue,
 	exact: string, -- the label once the number has stopped counting
 	steps: number,
@@ -378,6 +379,7 @@ local function makeChip(parent: Instance): Chip
 		icon = icon,
 		sweep = sweep,
 		ring = ring,
+		track = trackStroke,
 		shown = shown,
 		exact = "",
 		steps = 0,
@@ -432,6 +434,9 @@ local function updateChip(chip: Chip, steps: number, bonus: number, label: strin
 		end)
 		chip.icon.BackgroundColor3 = COLOURS.highlight
 		tween(chip.icon, 0.3, { BackgroundColor3 = PURPLE })
+		-- The card's picture covers the disc and the ring has just emptied, so the track round it flashes too.
+		chip.track.Color = WHITE
+		tween(chip.track, 0.3, { Color = TRACK })
 	elseif steps < previous then
 		-- Lost it: one short shake.
 		chip.frame.Position = UDim2.new(0.5, 5, 0.5, 0)

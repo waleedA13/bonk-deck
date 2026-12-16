@@ -32,8 +32,23 @@ describe("BuffRow.spot", function()
 	end)
 end)
 
+local function chipIn(parent: Instance, name: string, width: number, scale: number): Frame
+	local gui = Instance.new("ScreenGui")
+	gui.Name = name
+	local holder = Instance.new("Frame")
+	holder.Name = "Holder"
+	holder.Size = UDim2.fromOffset(width, 30)
+	local uiScale = Instance.new("UIScale")
+	uiScale.Scale = scale
+	uiScale.Parent = holder
+	holder.Parent = gui
+	gui.Parent = parent
+	BuffRow.attach(gui, holder, parent, name)
+	return holder
+end
+
 describe("BuffRow.attach", function()
-	it("puts the shield after the streak, on the same line", function()
+	it("puts the shield after the streak's scaled width, on the same line", function()
 		local parent = Instance.new("Folder")
 		local hud = Instance.new("ScreenGui")
 		hud.Name = "Hud"
@@ -44,25 +59,33 @@ describe("BuffRow.attach", function()
 		vitals.Parent = hud
 		hud.Parent = parent
 
-		local function chip(name: string, width: number): (ScreenGui, Frame)
-			local gui = Instance.new("ScreenGui")
-			gui.Name = name
-			local holder = Instance.new("Frame")
-			holder.Name = "Holder"
-			holder.Size = UDim2.fromOffset(width, 30)
-			holder.Parent = gui
-			gui.Parent = parent
-			BuffRow.attach(gui, holder, parent, name)
-			return gui, holder
-		end
-		local _, streak = chip("StreakChip", 84)
-		local _, shield = chip("ShieldChip", 72)
+		local streak = chipIn(parent, "StreakChip", 84, 0.85)
+		local shield = chipIn(parent, "ShieldChip", 72, 0.85)
 
 		-- Not on screen in a test, so AbsolutePosition stays zero: compare the offsets that were set.
 		local streakX = streak.Position.X.Offset
-		expect(shield.Position.X.Offset).toBe(streakX + streak.AbsoluteSize.X + BuffRow.SPACING)
+		-- UDim offsets are whole pixels, so 121.4 is stored as 121.
+		expect(math.abs(shield.Position.X.Offset - (streakX + 84 * 0.85 + BuffRow.SPACING)) < 1).toBe(true)
 		expect(streak.Position.Y.Offset).toBe(shield.Position.Y.Offset)
 
+		parent:Destroy()
+	end)
+
+	it("moves the shield along when the streak arrives later, rescales or leaves", function()
+		local parent = Instance.new("Folder")
+		local shield = chipIn(parent, "ShieldChip", 72, 1)
+		local alone = shield.Position.X.Offset
+		local streak = chipIn(parent, "StreakChip", 84, 1)
+		task.wait() -- ChildAdded is deferred
+		expect(shield.Position.X.Offset).toBe(alone + 84 + BuffRow.SPACING)
+		local scale = streak:FindFirstChildOfClass("UIScale") :: UIScale
+		scale.Scale = 0.5
+		task.wait()
+		expect(shield.Position.X.Offset).toBe(alone + 42 + BuffRow.SPACING)
+		local streakGui = streak.Parent :: Instance
+		streakGui:Destroy()
+		task.wait()
+		expect(shield.Position.X.Offset).toBe(alone)
 		parent:Destroy()
 	end)
 end)

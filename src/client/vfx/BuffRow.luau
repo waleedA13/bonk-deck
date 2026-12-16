@@ -22,6 +22,13 @@ function BuffRow.spot(screen: Vector2, barPosition: Vector2?, barSize: Vector2?)
 	return { position = Vector2.new(barPosition.X, barPosition.Y + barSize.Y + BuffRow.GAP), anchor = Vector2.zero }
 end
 
+-- A chip's width on screen: its holder's size times its own UIScale (not AbsoluteSize, which may not be laid out
+-- yet when this runs).
+local function widthOf(holder: GuiObject): number
+	local scale = holder:FindFirstChildOfClass("UIScale")
+	return holder.Size.X.Offset * (if scale then scale.Scale else 1)
+end
+
 local function vitalsOf(parent: Instance): GuiObject?
 	local hud = parent:FindFirstChild("Hud")
 	local vitals = hud and hud:FindFirstChild("Vitals", true)
@@ -33,6 +40,7 @@ end
 function BuffRow.attach(gui: ScreenGui, holder: GuiObject, parent: Instance, key: string)
 	local connections: { RBXScriptConnection } = {}
 	local barConnections: { RBXScriptConnection } = {}
+	local otherConnections: { RBXScriptConnection } = {}
 	local watched: GuiObject? = nil
 
 	local function place()
@@ -51,24 +59,56 @@ function BuffRow.attach(gui: ScreenGui, holder: GuiObject, parent: Instance, key
 			local other = parent:FindFirstChild(name)
 			local otherHolder = other and other:FindFirstChild("Holder")
 			if otherHolder and otherHolder:IsA("GuiObject") then
-				x += otherHolder.AbsoluteSize.X + BuffRow.SPACING
+				x += widthOf(otherHolder) + BuffRow.SPACING
 			end
 		end
 		holder.AnchorPoint = spot.anchor
 		holder.Position = UDim2.fromOffset(x, spot.position.Y)
 	end
 
-	local function watch()
+	local function clear(list: { RBXScriptConnection })
+		for _, c in list do
+			c:Disconnect()
+		end
+		table.clear(list)
+	end
+
+	local watch: () -> ()
+	function watch()
+		local hud = parent:FindFirstChild("Hud")
 		local vitals = vitalsOf(parent)
-		if vitals ~= watched then
-			for _, c in barConnections do
-				c:Disconnect()
-			end
-			table.clear(barConnections)
+		if vitals ~= watched or (hud and not vitals) then
+			clear(barConnections)
 			watched = vitals
 			if vitals then
 				table.insert(barConnections, vitals:GetPropertyChangedSignal("AbsolutePosition"):Connect(place))
 				table.insert(barConnections, vitals:GetPropertyChangedSignal("AbsoluteSize"):Connect(place))
+			elseif hud then
+				-- The HUD's gui can be parented before its bar is built: wait for the bar inside it.
+				table.insert(
+					barConnections,
+					hud.DescendantAdded:Connect(function(added)
+						if added.Name == "Vitals" then
+							watch()
+						end
+					end)
+				)
+			end
+		end
+		-- The chips before this one: their size or scale moves this one along.
+		clear(otherConnections)
+		for _, name in BuffRow.ORDER do
+			if name == key then
+				break
+			end
+			local other = parent:FindFirstChild(name)
+			local otherHolder = other and other:FindFirstChild("Holder")
+			if otherHolder and otherHolder:IsA("GuiObject") then
+				table.insert(otherConnections, otherHolder:GetPropertyChangedSignal("Size"):Connect(place))
+				local scale = otherHolder:FindFirstChildOfClass("UIScale")
+				if scale then
+					table.insert(otherConnections, scale:GetPropertyChangedSignal("Scale"):Connect(place))
+				end
 			end
 		end
 		place()
@@ -78,12 +118,9 @@ function BuffRow.attach(gui: ScreenGui, holder: GuiObject, parent: Instance, key
 	table.insert(connections, parent.ChildAdded:Connect(watch)) -- the HUD or the other chip arriving
 	table.insert(connections, parent.ChildRemoved:Connect(watch))
 	gui.Destroying:Once(function()
-		for _, c in connections do
-			c:Disconnect()
-		end
-		for _, c in barConnections do
-			c:Disconnect()
-		end
+		clear(connections)
+		clear(barConnections)
+		clear(otherConnections)
 	end)
 	watch()
 end

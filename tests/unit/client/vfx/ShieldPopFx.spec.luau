@@ -147,7 +147,9 @@ describe("ShieldPopFx on a character", function()
 			expect(art and art:IsA("ImageLabel") and art.Image).toBe(own)
 		else
 			expect(art).toBeNil()
-			expect(parent:FindFirstChild("Icon", true)).never.toBeNil() -- the drawn shield
+			local icon = parent:FindFirstChild("Icon", true)
+			assert(icon, "no icon")
+			expect(icon:FindFirstChildWhichIsA("Frame")).never.toBeNil() -- the drawn shield
 		end
 	end)
 
