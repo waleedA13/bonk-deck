@@ -49,13 +49,14 @@ describe("Cards", function()
 	end)
 
 	it("gives each launch card its own uploaded picture (#10), never shared with another card", function()
-		-- BubbleWrapArmor and MewingStreak join this list once #15 adds their card files.
 		local launchCards = {
 			"BananaDrop",
 			"BiggerMag",
+			"BubbleWrapArmor",
 			"ButterFingers",
 			"ExtraCrispy",
 			"FastHands",
+			"MewingStreak",
 			"MoonShoes",
 			"RocketNoodles",
 			"SauceTrail",
