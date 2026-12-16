@@ -4,7 +4,8 @@
 -- jump and fire buttons (right) live. Nothing here takes a tap, so touches reach the controls and the camera.
 --   top-centre    round pill: ROUND x/7, the phase countdown, round-win pips, the storm countdown
 --   top-left      fan of owned-card icons (style sheet: top-left on every device, clear of the move stick)
---   bottom-centre vitals: HP number and bar, ammo
+--   corner        HP number and bar bottom-left, no panel behind them; on touch top-left under the owned cards
+--                 (the thumbstick is bottom-left). Ammo is #82's weapon strip, not this HUD.
 --   beside centre card pop: one big card right of the crosshair for about a second (draft pick, Curse hit)
 --   screen edge   storm warning: a danger-colour frame and an arrow toward the safe zone (own gui, viewport
 --                 coordinates, so the arrow lines up with Camera:WorldToViewportPoint)
@@ -38,7 +39,8 @@ export type Hud = {
 	vitals: Frame,
 	hp: TextLabel,
 	hpFill: Frame,
-	ammo: TextLabel,
+	hpChip: Frame, -- white damage chunk behind the fill: shows what a hit took, then catches up
+	chipTween: Tween?,
 	fan: Frame,
 	fanCards: { Frame },
 	pop: Frame,
@@ -57,6 +59,11 @@ local Text = HudModel.TextSizes
 local POP_IN = TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 Hud.POP_OUT_SECONDS = 0.12
 local POP_OUT = TweenInfo.new(Hud.POP_OUT_SECONDS, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+-- HP green: the one HUD colour outside the style sheet's reserved set, asked for so health reads at a glance. Kept
+-- clear of Curse green (#8BE33B), which stays the Curse signal.
+Hud.HEALTH_COLOR = Color3.fromHex("#3DDC68")
+Hud.CHIP_SECONDS = 0.6 -- hold, then slide: the damage chunk's whole catch-up
+local CHIP = TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, false, Hud.CHIP_SECONDS - 0.35)
 local SPIN = TweenInfo.new(UiStyle.BrainrotSpinSeconds, Enum.EasingStyle.Linear, Enum.EasingDirection.In, -1)
 
 local function screenGui(name: string, insets: Enum.ScreenInsets, order: number, parent: Instance): ScreenGui
@@ -142,23 +149,21 @@ local function buildPill(root: Frame): (Frame, TextLabel, TextLabel, TextLabel, 
 	return pill, round, clock, storm, pips
 end
 
-local function buildVitals(root: Frame): (Frame, TextLabel, Frame, TextLabel)
-	local vitals = UiKit.panel("Vitals", root)
-	vitals.AnchorPoint = Vector2.new(0.5, 1)
-	vitals.Position = UDim2.new(0.5, 0, 1, -Sizes.Margin)
+local function buildVitals(root: Frame): (Frame, TextLabel, Frame, Frame)
+	local vitals = empty("Vitals", root)
 	vitals.Size = UDim2.fromOffset(Sizes.Vitals.X, Sizes.Vitals.Y)
 
 	local hp = UiKit.number("Hp", vitals, Text.Hp)
-	hp.Position = UDim2.fromOffset(10, 0)
 	hp.Size = UDim2.new(0, 64, 1, 0) -- fixed width for "100"
 	hp.TextXAlignment = Enum.TextXAlignment.Right
 	hp.Text = "100"
 
-	-- The bar: a white fill on an ink track with an ink outline, danger red-orange when low. No new colour.
+	-- The bar: a green fill on an ink track with an ink outline, danger red-orange when low, with a white damage
+	-- chunk behind the fill and a top-lit shine on it.
 	local track = empty("HpTrack", vitals)
 	track.AnchorPoint = Vector2.new(0, 0.5)
-	track.Position = UDim2.new(0, 82, 0.5, 0)
-	track.Size = UDim2.fromOffset(110, 16)
+	track.Position = UDim2.new(0, 72, 0.5, 0)
+	track.Size = UDim2.fromOffset(110, 20)
 	track.BackgroundColor3 = Colors.Ink
 	track.BackgroundTransparency = 0.2
 	local trackCorner = Instance.new("UICorner")
@@ -169,21 +174,26 @@ local function buildVitals(root: Frame): (Frame, TextLabel, Frame, TextLabel)
 	outline.Color = Colors.Ink
 	outline.Thickness = 2
 	outline.Parent = track
+	local chip = empty("HpChip", track)
+	chip.BackgroundTransparency = 0.1
+	chip.BackgroundColor3 = Colors.Text
+	chip.Size = UDim2.fromScale(1, 1)
 	local fill = empty("HpFill", track)
 	fill.BackgroundTransparency = 0
-	fill.BackgroundColor3 = Colors.Text
+	fill.BackgroundColor3 = Hud.HEALTH_COLOR
 	fill.Size = UDim2.fromScale(1, 1)
-	local fillCorner = Instance.new("UICorner")
-	fillCorner.CornerRadius = UDim.new(0.5, 0)
-	fillCorner.Parent = fill
+	fill.ZIndex = 2
+	for _, bar in { chip, fill } do
+		local barCorner = Instance.new("UICorner")
+		barCorner.CornerRadius = UDim.new(0.5, 0)
+		barCorner.Parent = bar
+	end
+	local shine = Instance.new("UIGradient") -- lighter top, darker bottom: the toy-plastic look of the menu icons
+	shine.Rotation = 90
+	shine.Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(170, 170, 170))
+	shine.Parent = fill
 
-	local ammo = UiKit.number("Ammo", vitals, Text.Ammo)
-	ammo.AnchorPoint = Vector2.new(1, 0)
-	ammo.Position = UDim2.new(1, -10, 0, 0)
-	ammo.Size = UDim2.new(0, 92, 1, 0) -- fixed width for "12/12"
-	ammo.TextXAlignment = Enum.TextXAlignment.Right
-	ammo.Text = HudModel.ammoText(nil, nil)
-	return vitals, hp, fill, ammo
+	return vitals, hp, fill, chip
 end
 
 function Hud.new(parent: Instance, options: Options): Hud
@@ -198,7 +208,7 @@ function Hud.new(parent: Instance, options: Options): Hud
 	scale.Parent = root
 
 	local pill, round, clock, storm, winPips = buildPill(root)
-	local vitals, hp, hpFill, ammo = buildVitals(root)
+	local vitals, hp, hpFill, hpChip = buildVitals(root)
 
 	local fan = empty("OwnedCards", root)
 	fan.AnchorPoint = Vector2.new(0, 0)
@@ -232,7 +242,7 @@ function Hud.new(parent: Instance, options: Options): Hud
 	arrow.AnchorPoint = Vector2.new(0.5, 0.5)
 	arrow.Size = UDim2.fromOffset(56, 56)
 
-	return {
+	local hud: Hud = {
 		gui = gui,
 		edgeGui = edgeGui,
 		root = root,
@@ -245,7 +255,7 @@ function Hud.new(parent: Instance, options: Options): Hud
 		vitals = vitals,
 		hp = hp,
 		hpFill = hpFill,
-		ammo = ammo,
+		hpChip = hpChip,
 		fan = fan,
 		fanCards = {},
 		pop = pop,
@@ -256,7 +266,22 @@ function Hud.new(parent: Instance, options: Options): Hud
 		options = options,
 		popSpin = nil,
 		popTween = nil,
+		chipTween = nil,
 	}
+	Hud.setTouch(hud, false)
+	return hud
+end
+
+-- On touch HP moves top-left under the owned cards, out of the thumbstick's way; otherwise it sits bottom-left.
+function Hud.setTouch(hud: Hud, touch: boolean)
+	local m = Sizes.Margin
+	if touch then
+		hud.vitals.AnchorPoint = Vector2.new(0, 0)
+		hud.vitals.Position = UDim2.fromOffset(m, m + Sizes.Fan.Y + m)
+	else
+		hud.vitals.AnchorPoint = Vector2.new(0, 1)
+		hud.vitals.Position = UDim2.new(0, m, 1, -m)
+	end
 end
 
 function Hud.applyScale(hud: Hud, safeArea: Vector2)
@@ -304,12 +329,19 @@ function Hud.setHealth(hud: Hud, current: number, max: number)
 	hud.hp.Text = HudModel.hpText(current)
 	hud.hp.TextColor3 = if low then Colors.Danger else Colors.Text
 	hud.hpFill.Size = UDim2.fromScale(share, 1)
-	hud.hpFill.BackgroundColor3 = if low then Colors.Danger else Colors.Text
-end
-
-function Hud.setAmmo(hud: Hud, current: number?, max: number?)
-	hud.ammo.Text = HudModel.ammoText(current, max)
-	hud.ammo.TextColor3 = if current == 0 then Colors.Danger else Colors.Text
+	hud.hpFill.BackgroundColor3 = if low then Colors.Danger else Hud.HEALTH_COLOR
+	if hud.chipTween then
+		hud.chipTween:Cancel()
+		hud.chipTween = nil
+	end
+	-- A heal or Reduced Motion snaps the chunk; a hit leaves it showing the loss, then it slides down.
+	if hud.options.reducedMotion or share >= hud.hpChip.Size.X.Scale then
+		hud.hpChip.Size = UDim2.fromScale(share, 1)
+	else
+		local tween = TweenService:Create(hud.hpChip, CHIP, { Size = UDim2.fromScale(share, 1) })
+		hud.chipTween = tween
+		tween:Play()
+	end
 end
 
 local function spin(hud: Hud, card: Frame)

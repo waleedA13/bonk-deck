@@ -5,7 +5,7 @@
 --   StormUpdate -> the wall (eased) and the off-screen warning when the local player is outside the circle
 --   CardPicked  -> the local player's own picks join the card fan and pop beside the crosshair
 --   local Humanoid -> HP
--- Not fed by any server event yet (requests to the programmer in PR #44): ammo (setAmmo, for #4), round wins
+-- Not fed by any server event yet (requests to the programmer in PR #44): round wins
 -- (setWins, for #13), a Curse hitting you (popCard, for #17). The handlers are public so HudPreview and those
 -- issues can call them.
 -- One render-step function runs while the HUD lives: it rewrites text only when it changes, and moves the wall only
@@ -16,6 +16,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterGui = game:GetService("StarterGui")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Cards = require(ReplicatedStorage.Shared.Cards)
@@ -113,10 +114,9 @@ function HudController.onCardPicked(payload: Types.CardPickedPayload)
 	Hud.popCard(s.hud, info)
 end
 
--- For #4 until a server event carries ammo.
-function HudController.setAmmo(currentAmmo: number?, maxAmmo: number?)
-	Hud.setAmmo(current().hud, currentAmmo, maxAmmo)
-end
+-- shortcut: does nothing, the ammo count is #82's weapon strip; kept because BlasterController still calls it.
+-- Delete it once BlasterController stops calling it.
+function HudController.setAmmo(_currentAmmo: number?, _maxAmmo: number?) end
 
 -- For #13 until a server event carries round wins.
 function HudController.setWins(wins: number)
@@ -236,9 +236,11 @@ function HudController.start()
 
 	local function fit()
 		Hud.applyScale(hud, hud.gui.AbsoluteSize)
+		Hud.setTouch(hud, UserInputService.PreferredInput == Enum.PreferredInput.Touch)
 	end
 	fit()
 	table.insert(s.connections, hud.gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit))
+	table.insert(s.connections, UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(fit))
 
 	if player.Character then
 		task.spawn(watchHealth, s, player.Character)

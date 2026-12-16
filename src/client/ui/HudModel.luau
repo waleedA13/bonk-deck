@@ -27,7 +27,6 @@ local TextSizes: { [string]: number } = {
 	Clock = 34,
 	Storm = 20,
 	Hp = 30,
-	Ammo = 30,
 	Warning = 22,
 }
 HudModel.TextSizes = table.freeze(TextSizes)
@@ -35,7 +34,7 @@ HudModel.TextSizes = table.freeze(TextSizes)
 -- Design sizes (px at scale 1).
 HudModel.Sizes = table.freeze({
 	Pill = Vector2.new(220, 96),
-	Vitals = Vector2.new(300, 56),
+	Vitals = Vector2.new(190, 56), -- HP number and bar
 	Fan = Vector2.new(180, 76),
 	FanCard = Vector2.new(46, 64),
 	Pop = Vector2.new(150, 210),
@@ -149,14 +148,6 @@ function HudModel.hpText(current: number): string
 		return "0"
 	end
 	return tostring(math.ceil(current))
-end
-
--- "5/12", or "--" until a weapon reports its ammo (#4).
-function HudModel.ammoText(current: number?, max: number?): string
-	if current == nil or max == nil or not finite(current) or not finite(max) then
-		return "--"
-	end
-	return `{math.max(0, math.floor(current))}/{math.max(0, math.floor(max))}`
 end
 
 -- One pip per round win the match needs, filled for each win.
