@@ -107,7 +107,8 @@ function CardArt.apply(window: GuiObject, cardId: string): boolean
 	task.spawn(function()
 		local ok = false
 		-- Pass the label, not the id: preloading the bare id reports Failure for this image (seen in Studio)
-		ContentProvider:PreloadAsync({ label }, function(_, status)
+		-- pcall: a throw would otherwise leave `waiting` set, and this image would never be tried again
+		pcall(ContentProvider.PreloadAsync, ContentProvider, { label }, function(_, status)
 			ok = ok or status == Enum.AssetFetchStatus.Success
 		end)
 		waiting[image] = nil
