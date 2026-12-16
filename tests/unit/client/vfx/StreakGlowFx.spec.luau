@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local StreakGlowFx = require(StarterPlayer.StarterPlayerScripts.Client.vfx.StreakGlowFx)
 local MewingStreak = require(ReplicatedStorage.Shared.Cards.Definitions.MewingStreak)
+local Cards = require(ReplicatedStorage.Shared.Cards)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -35,6 +36,7 @@ local function chipParent(): Folder
 end
 
 afterEach(function()
+	StreakGlowFx.CONFIG.icon = ""
 	for _, thing in made do
 		if thing:IsA("Model") then
 			StreakGlowFx.clear(thing)
@@ -123,6 +125,32 @@ describe("StreakGlowFx on a character", function()
 		expect(StreakGlowFx.chipSweep(parent)).toBe(0) -- a hit restarts it
 		task.wait(0.5)
 		expect(StreakGlowFx.chipText(parent)).toBe("+0%")
+	end)
+
+	it("puts the card's picture inside the sweep ring", function()
+		StreakGlowFx.CONFIG.icon = "rbxassetid://1"
+		local parent = chipParent()
+		StreakGlowFx.set(fakeCharacter(), 0.05, 0.3, parent)
+		local art = parent:FindFirstChild("Art", true)
+		assert(art and art:IsA("ImageLabel"), "no picture in the chip")
+		expect(art.Image).toBe("rbxassetid://1")
+		expect(parent:FindFirstChild("Sweep", true)).never.toBeNil() -- the ring still goes round it
+		local chip = parent:FindFirstChild("Chip", true)
+		assert(chip and chip:IsA("Frame"), "no chip")
+		expect(chip.BackgroundTransparency).toBe(1) -- no grey box behind the icon
+	end)
+
+	it("uses Mewing Streak's own image, or the drawn disc until it has one", function()
+		local card = Cards.get("MewingStreak")
+		local own = card and card.image
+		local parent = chipParent()
+		StreakGlowFx.set(fakeCharacter(), 0.05, 0.3, parent)
+		local art = parent:FindFirstChild("Art", true)
+		if own then
+			expect(art and art:IsA("ImageLabel") and art.Image).toBe(own)
+		else
+			expect(art).toBeNil()
+		end
 	end)
 
 	it("fills the ring from the last hit, toward the next step", function()

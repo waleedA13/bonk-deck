@@ -12,10 +12,14 @@
 -- chipParent (the PlayerGui) for your own character only.
 -- No physics: shards are anchored parts moved by one Heartbeat loop from the elapsed time (same motion at any
 -- frame rate); nothing exists on the body while the shield is idle except one disabled Highlight.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
+
+local Cards = require(ReplicatedStorage.Shared.Cards)
+local BuffRow = require(script.Parent.BuffRow)
 
 local ShieldPopFx = {}
 
@@ -66,6 +70,7 @@ local CONFIG = {
 	sprayRippleRadius = 0.45,
 	spraySeconds = 0.16,
 	timeScale = 1, -- 10 plays everything in slow motion, for tuning
+	icon = "", -- the chip's picture; empty = the card's own `image` (#10), and a drawn shield until it has one
 }
 ShieldPopFx.CONFIG = CONFIG
 local COLOURS = CONFIG.colours
@@ -73,7 +78,6 @@ local COLOURS = CONFIG.colours
 -- Style sheet ink and panel for the chip (vault "Bonk Deck Art Direction", Chosen).
 local INK = Color3.fromRGB(26, 26, 46)
 local WHITE = Color3.fromRGB(255, 255, 255)
-local PANEL = Color3.fromRGB(25, 25, 40)
 
 -- White sprites from the LihFolk Asset Pack (licensed), uploaded 2026-12-13; tinted here.
 local TEXTURES = {
@@ -199,11 +203,30 @@ local function between(range: NumberRange): number
 	return random:NextNumber(range.Min, range.Max)
 end
 
--- A shield drawn from frames (flat top, pointed bottom; ink copy underneath as the outline), cracked or whole.
+-- The card's picture (greyed when cracked), or a shield drawn from frames (flat top, pointed bottom; ink copy
+-- underneath as the outline) until the card has one. Cracks go over either.
 local function shieldIcon(parent: Instance, cracked: boolean): Frame
+	local card = Cards.get("BubbleWrapArmor")
+	local image = if CONFIG.icon ~= "" then CONFIG.icon else card and card.image
 	local icon = make("Frame", parent, { Name = "Icon", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1) })
 	make("UIAspectRatioConstraint", icon, {})
-	for layer, grow in { 0.14, 0 } do
+	if image then
+		-- A soft ink copy behind the picture, so it holds on a bright floor or sky without a box.
+		for _, shadow in { true, false } do
+			make("ImageLabel", icon, {
+				Name = if shadow then "Shadow" else "Art",
+				BackgroundTransparency = 1,
+				Image = image,
+				ImageColor3 = if shadow then INK elseif cracked then Color3.fromRGB(140, 140, 150) else WHITE,
+				ImageTransparency = if shadow then 0.45 else 0,
+				ScaleType = Enum.ScaleType.Fit,
+				Position = if shadow then UDim2.fromOffset(1.5, 2) else UDim2.new(),
+				Size = UDim2.fromScale(1, 1),
+				ZIndex = if shadow then 1 else 2,
+			})
+		end
+	end
+	for layer, grow in (if image then {} else { 0.14, 0 }) :: { number } do
 		local colour = if layer == 1 then INK else COLOURS.primary
 		make(
 			"Frame",
@@ -253,8 +276,8 @@ local function makeChip(parent: Instance): Chip
 		ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets,
 		DisplayOrder = 5,
 	})
-	-- A small pill on the left edge, beside the streak pill when there is one (StreakGlowFx: 12, 110, 84 x 30,
-	-- scaled): below it would hit the phone move stick. Kept small: clamp(short side / 720, 0.85, 1).
+	-- An icon and its number by the health bar, after the streak's (BuffRow). Kept small: clamp(short side / 720,
+	-- 0.85, 1).
 	local holder = make("Frame", gui, {
 		Name = "Holder",
 		BackgroundTransparency = 1,
@@ -264,10 +287,6 @@ local function makeChip(parent: Instance): Chip
 	local function rescale()
 		local short = math.min(gui.AbsoluteSize.X, gui.AbsoluteSize.Y)
 		deviceScale.Scale = if short > 0 then math.clamp(short / 720, 0.85, 1) else 1
-		-- shortcut: checked when the chip is made and on resize only; a streak chip added later leaves this one
-		-- at the edge until then. Upgrade when #7's HUD owns the layout of both chips.
-		local beside = if parent:FindFirstChild("StreakChip") then 90 else 0
-		holder.Position = UDim2.fromOffset(12 + beside * deviceScale.Scale, 110)
 	end
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(rescale)
 	rescale()
@@ -278,12 +297,9 @@ local function makeChip(parent: Instance): Chip
 			Name = "Chip",
 			Position = UDim2.fromScale(0.5, 0.5),
 			Size = UDim2.fromScale(1, 1),
-			BackgroundColor3 = PANEL,
-			BackgroundTransparency = 0.35,
+			BackgroundTransparency = 1, -- no box: the icon and the outlined number read on their own
 		})
 	)
-	make("UICorner", frame, { CornerRadius = UDim.new(0.5, 0) })
-	make("UIStroke", frame, { Color = INK, Thickness = 2 })
 	local slot = make("Frame", frame, {
 		Name = "IconSlot",
 		BackgroundTransparency = 1,
@@ -308,6 +324,7 @@ local function makeChip(parent: Instance): Chip
 		label.Text = ShieldPopFx.labelFor(value)
 	end)
 	gui.Parent = parent
+	BuffRow.attach(gui, holder, parent, "ShieldChip")
 	return {
 		gui = gui,
 		label = label,

@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local ShieldPopFx = require(StarterPlayer.StarterPlayerScripts.Client.vfx.ShieldPopFx)
+local Cards = require(ReplicatedStorage.Shared.Cards)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -38,6 +39,7 @@ local function chipParent(): Folder
 end
 
 afterEach(function()
+	ShieldPopFx.CONFIG.icon = ""
 	for _, thing in made do
 		if thing:IsA("Model") then
 			ShieldPopFx.clear(thing)
@@ -113,6 +115,40 @@ describe("ShieldPopFx on a character", function()
 		ShieldPopFx.set(character, 17.5, nil, parent)
 		task.wait(0.4) -- the number counts down to it
 		expect(ShieldPopFx.chipText(parent)).toBe("+18")
+	end)
+
+	it("puts the card's picture in the chip, and cracks it on the break", function()
+		ShieldPopFx.CONFIG.icon = "rbxassetid://1"
+		local character = fakeCharacter()
+		local parent = chipParent()
+		ShieldPopFx.set(character, 30, nil, parent)
+		local art = parent:FindFirstChild("Art", true)
+		assert(art and art:IsA("ImageLabel"), "no picture in the chip")
+		expect(art.Image).toBe("rbxassetid://1")
+		expect(parent:FindFirstChild("Crack", true)).toBeNil()
+		local chip = parent:FindFirstChild("Chip", true)
+		assert(chip and chip:IsA("Frame"), "no chip")
+		expect(chip.BackgroundTransparency).toBe(1) -- no grey box behind the icon
+		ShieldPopFx.set(character, 0, nil, parent)
+		task.wait(0.1)
+		local cracked = parent:FindFirstChild("Art", true)
+		assert(cracked and cracked:IsA("ImageLabel"), "the picture is gone after the break")
+		expect(parent:FindFirstChild("Crack", true)).never.toBeNil()
+	end)
+
+	it("uses Bubble Wrap Armor's own image, or a drawn shield until it has one", function()
+		local card = Cards.get("BubbleWrapArmor")
+		local own = card and card.image
+		local character = fakeCharacter()
+		local parent = chipParent()
+		ShieldPopFx.set(character, 30, nil, parent)
+		local art = parent:FindFirstChild("Art", true)
+		if own then
+			expect(art and art:IsA("ImageLabel") and art.Image).toBe(own)
+		else
+			expect(art).toBeNil()
+			expect(parent:FindFirstChild("Icon", true)).never.toBeNil() -- the drawn shield
+		end
 	end)
 
 	it("keeps rapid fire to one ripple per gap, with the number exact, and a break in the same frame", function()

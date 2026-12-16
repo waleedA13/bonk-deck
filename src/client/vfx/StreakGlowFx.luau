@@ -8,10 +8,14 @@
 -- Display only: call StreakGlowFx.set(character, bonus, maxBonus, chipParent?, since?) whenever the server's streak
 -- bonus or start changes (CardBuild.streakMultiplier - 1, the card's maxBonus, and the server time of the last hit taken,
 -- which a hit moves even when the bonus stays 0). Pass chipParent (the PlayerGui) for your own character only.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
+
+local Cards = require(ReplicatedStorage.Shared.Cards)
+local BuffRow = require(script.Parent.BuffRow)
 
 local StreakGlowFx = {}
 
@@ -37,6 +41,7 @@ local CONFIG = {
 	lossSeconds = 0.22,
 	stepSeconds = 3, -- the card's everySeconds: how long the HUD ring takes to fill
 	timeScale = 1, -- 10 plays everything in slow motion, for tuning
+	icon = "", -- the chip's picture; empty = the card's own `image` (#10), and a drawn disc until it has one
 }
 StreakGlowFx.CONFIG = CONFIG
 local COLOURS = CONFIG.colours
@@ -269,12 +274,11 @@ local function makeChip(parent: Instance): Chip
 	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
 	gui.DisplayOrder = 5
 
-	-- A small pill on the left edge under #7's owned-card fan, clear of the crosshair and the move stick. The holder
-	-- carries the device scale, kept small: clamp(short side / 720, 0.85, 1).
+	-- An icon and its number by the health bar, first in the row (BuffRow). The holder carries the device scale, kept
+	-- small: clamp(short side / 720, 0.85, 1).
 	local holder = Instance.new("Frame")
 	holder.Name = "Holder"
 	holder.BackgroundTransparency = 1
-	holder.Position = UDim2.fromOffset(12, 110)
 	holder.Size = UDim2.fromOffset(CHIP_WIDTH, CHIP_HEIGHT)
 	local deviceScale = Instance.new("UIScale")
 	deviceScale.Parent = holder
@@ -292,15 +296,13 @@ local function makeChip(parent: Instance): Chip
 	frame.AnchorPoint = Vector2.new(0.5, 0.5)
 	frame.Position = UDim2.fromScale(0.5, 0.5)
 	frame.Size = UDim2.fromScale(1, 1)
-	frame.BackgroundColor3 = PANEL
-	frame.BackgroundTransparency = 0.35
-	corner(frame, UDim.new(0.5, 0))
-	stroke(frame, 2)
+	frame.BackgroundTransparency = 1 -- no box: the ringed icon and the outlined number read on their own
 	local pop = Instance.new("UIScale")
 	pop.Parent = frame
 	frame.Parent = holder
 
-	-- Icon slot: a dim track, the sweep ring over it, and a purple disc with a white jaw chevron (no upload, no words).
+	-- Icon slot: a dim track, the sweep ring over it, and the card's picture in a purple disc (a white jaw chevron
+	-- until the card has a picture; no words).
 	local slot = Instance.new("Frame")
 	slot.Name = "IconSlot"
 	slot.BackgroundTransparency = 1
@@ -327,7 +329,19 @@ local function makeChip(parent: Instance): Chip
 	icon.Size = UDim2.fromOffset(16, 16)
 	icon.BackgroundColor3 = PURPLE
 	corner(icon, UDim.new(0.5, 0))
-	for _, side in { -1, 1 } do
+	local card = Cards.get("MewingStreak")
+	local image = if CONFIG.icon ~= "" then CONFIG.icon else card and card.image
+	if image then
+		local art = Instance.new("ImageLabel")
+		art.Name = "Art"
+		art.BackgroundTransparency = 1
+		art.Size = UDim2.fromScale(1, 1)
+		art.Image = image
+		art.ScaleType = Enum.ScaleType.Fit
+		corner(art, UDim.new(0.5, 0))
+		art.Parent = icon
+	end
+	for _, side in (if image then {} else { -1, 1 }) :: { number } do
 		local stick = Instance.new("Frame")
 		stick.AnchorPoint = Vector2.new(0.5, 0.5)
 		stick.Position = UDim2.fromOffset(8 + side * 2, 8)
@@ -373,6 +387,7 @@ local function makeChip(parent: Instance): Chip
 	end)
 
 	gui.Parent = parent
+	BuffRow.attach(gui, holder, parent, "StreakChip")
 	return chip
 end
 
