@@ -64,6 +64,7 @@ export type Snapshot = {
 }
 
 export type PhaseListener = (phase: Types.RoundPhase, snapshot: Snapshot) -> ()
+export type LeavingListener = (id: number) -> ()
 
 local ROOT_ABOVE_PAD = 3 -- studs from a pad's top to a standing character's root
 
@@ -87,6 +88,7 @@ local nextStormTick = 0
 local lastWinner: number? = nil
 local leader: number? = nil
 local listeners: { PhaseListener } = {}
+local leavingListeners: { LeavingListener } = {}
 local rng = Random.new()
 local started = false
 
@@ -538,7 +540,84 @@ function RoundService.addParticipant(id: number, respawn: Respawn, player: Playe
 	end
 end
 
--- Removes a participant (a player left; #22 may hand the slot to a bot first). Their round wins go with them.
+-- The storm circle now (#22's bots stay inside it): its centre and radius during a Round, nil otherwise.
+function RoundService.storm(at: number?): (Vector3?, number?)
+	if phase ~= "Round" then
+		return nil, nil
+	end
+	local payload = stormPayload(at or now())
+	return payload.centre, payload.radius
+end
+
+-- `callback(id)` runs when a player leaves, before the round loop removes them, so #22 can hand the slot to a bot:
+-- `DraftService.adopt` first (the cards), then `handOver`, so the bot's first life already has the leaver's build.
+-- It must not yield (one that does gets a warning, and the slot is removed without waiting). Returns a function
+-- that stops it.
+function RoundService.onLeaving(callback: LeavingListener): () -> ()
+	table.insert(leavingListeners, callback)
+	return function()
+		local i = table.find(leavingListeners, callback)
+		if i then
+			table.remove(leavingListeners, i)
+		end
+	end
+end
+
+-- Where a character stands, even one already taken out of the workspace (a leaver's, by the time PlayerRemoving
+-- handlers run); nil when it has no root left to ask.
+local function lastPivot(character: Model?): CFrame?
+	local root = character and (character.PrimaryPart or character:FindFirstChild("HumanoidRootPart"))
+	return if root and root:IsA("BasePart") then root.CFrame else nil
+end
+
+-- A bot (#22) takes the slot of `fromId`, who is leaving: their round wins (so the Leader), their place in this
+-- round's knockout order, and, mid-round, their life. A leaver still standing in a round is replaced by the bot
+-- standing where they were (`at`, else where their living character stands, or the pad a spawn still loading them
+-- was headed for); one knocked out stays out until the next round.
+-- In the Intermission the bot spawns like anyone who joins. Returns false if `fromId` isn't in the match or
+-- `toId` is.
+function RoundService.handOver(fromId: number, toId: number, respawn: Respawn, at: CFrame?): boolean
+	local p = participants[fromId]
+	if not p or participants[toId] then
+		return false
+	end
+	-- Died fired this frame but its handler hasn't run yet: the leaver is out, as `step` would count them
+	local humanoid = p.character and p.character:FindFirstChildOfClass("Humanoid")
+	if phase == "Round" and alive[fromId] and not p.respawning and humanoid and humanoid.Health <= 0 then
+		knockedOut(p)
+	end
+	local where = at or (if p.respawning then p.spawnTarget else lastPivot(p.character))
+	participants[fromId] = nil
+	if p.died then
+		p.died:Disconnect()
+	end
+	local bot: Participant = { id = toId, player = nil, respawn = respawn, respawning = false }
+	participants[toId] = bot
+	MatchRules.handOver(match, fromId, toId)
+	for i, id in knockoutOrder do
+		if id == fromId then
+			knockoutOrder[i] = toId
+		end
+	end
+	if roster[fromId] then
+		roster[fromId], roster[toId] = nil, true
+	end
+	if lastWinner == fromId then
+		lastWinner = toId
+	end
+	local wasAlive = alive[fromId]
+	alive[fromId] = nil
+	if phase == "Round" and wasAlive then
+		alive[toId] = true
+		task.spawn(spawnAt, bot, where or anySpawn())
+	elseif phase == "Intermission" then
+		task.spawn(spawnAt, bot, anySpawn())
+	end
+	publishLeader()
+	return true
+end
+
+-- Removes a participant (a player left and nobody took the slot). Their round wins go with them.
 function RoundService.removeParticipant(id: number)
 	local p = participants[id]
 	if not p then
@@ -551,6 +630,22 @@ function RoundService.removeParticipant(id: number)
 	alive[id] = nil
 	MatchRules.remove(match, id)
 	publishLeader()
+end
+
+-- A player is leaving: the leaving listeners may hand the slot over (#22); whoever is still in the match is removed.
+function RoundService.playerLeaving(id: number)
+	for _, listener in table.clone(leavingListeners) do
+		-- its own thread: an error is caught, and a yield can't hold up the removal below (the rest of a yielding
+		-- listener runs later, against a slot that is already gone, so it gets a warning)
+		local thread = coroutine.create(listener)
+		local ok, err = coroutine.resume(thread, id)
+		if not ok then
+			warn(`[Rounds] a leaving listener failed: {err}`)
+		elseif coroutine.status(thread) ~= "dead" then
+			warn("[Rounds] a leaving listener yielded; listeners must not yield")
+		end
+	end
+	RoundService.removeParticipant(id)
 end
 
 local function playerRespawn(player: Player): Respawn
@@ -594,7 +689,7 @@ function RoundService.start()
 		join(player)
 	end
 	Players.PlayerRemoving:Connect(function(player: Player)
-		RoundService.removeParticipant(player.UserId)
+		RoundService.playerLeaving(player.UserId)
 	end)
 	RunService.Heartbeat:Connect(function()
 		RoundService.step()

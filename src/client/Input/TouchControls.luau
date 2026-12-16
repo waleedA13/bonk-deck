@@ -24,6 +24,8 @@ local TouchControls = {}
 
 -- What AimController needs to know: whether the player's own finger holds fire (auto-fire must not release it).
 TouchControls.fireHeld = false
+-- The JUMP button's action (Touch.Jump), set by start(): AirJumpController spends air jumps on its presses (#66).
+TouchControls.jumpAction = nil :: InputAction?
 
 -- Shows the buttons only on touch. Leaves gui.Enabled alone, so a screen that turns it back on can't show them on PC.
 function TouchControls.showFor(gui: ScreenGui, preferred: Enum.PreferredInput)
@@ -142,6 +144,7 @@ function TouchControls.start()
 	jump.Type = Enum.InputActionType.Bool
 	jump.Parent = touch
 	bindButton(jump, buttons.Jump :: GuiButton)
+	TouchControls.jumpAction = jump
 	touch.Parent = player:WaitForChild("PlayerScripts")
 	-- Roblox's ControlModule rewrites humanoid.Jump every frame at Input priority without seeing this button, so
 	-- set it right after, for as long as JUMP is held (holding repeats, like the default button).
