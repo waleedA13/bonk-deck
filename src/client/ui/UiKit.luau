@@ -96,6 +96,37 @@ function UiKit.number(name: string, parent: Instance, textSize: number): TextLab
 	return label
 end
 
+UiKit.SHADOW = Vector2.new(3, 5) -- px, the hard ink shadow under a sticker
+
+-- A sticker (comic look, the HUD timer and its tags): a flat fill in the 3 px ink outline over a hard ink shadow.
+-- Returns the face to draw on and the holder to place; rotate the holder to tilt the whole sticker.
+function UiKit.sticker(name: string, parent: Instance, fill: Color3, radius: UDim?): (Frame, Frame)
+	local holder = Instance.new("Frame")
+	holder.Name = name
+	holder.BackgroundTransparency = 1
+	passive(holder)
+	local shadow = Instance.new("Frame")
+	shadow.Name = "Shadow"
+	shadow.BackgroundColor3 = Colors.Ink
+	shadow.BorderSizePixel = 0
+	shadow.Size = UDim2.fromScale(1, 1)
+	shadow.Position = UDim2.fromOffset(UiKit.SHADOW.X, UiKit.SHADOW.Y)
+	passive(shadow)
+	rounded(shadow, radius)
+	shadow.Parent = holder
+	local face = Instance.new("Frame")
+	face.Name = "Face"
+	face.BackgroundColor3 = fill
+	face.BorderSizePixel = 0
+	face.Size = UDim2.fromScale(1, 1)
+	passive(face)
+	rounded(face, radius)
+	stroke(face, UiStyle.Outline.Ui, true)
+	face.Parent = holder
+	holder.Parent = parent
+	return face, holder
+end
+
 -- The dark navy rounded frame every menu, bar and HUD pill sits on.
 function UiKit.panel(name: string, parent: Instance): Frame
 	local panel = Instance.new("Frame")
