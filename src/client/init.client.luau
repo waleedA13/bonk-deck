@@ -27,3 +27,7 @@ require(script.ui.Settings.SettingsController).start()
 require(script.Input.TouchControls).start()
 require(script.Input.AimController).start()
 require(script.vfx.DodgeLean).start(require(ReplicatedStorage.Shared.Remotes).Dodged)
+-- The held weapon in first person and its motion (#82).
+require(script.vfx.Viewmodel.Viewmodel).start(require(ReplicatedStorage.Shared.Remotes).Dodged)
+-- The Rivals-style weapon strip: ammo, weapon name and the weapon slots, shown with the held weapon (#82).
+require(script.ui.WeaponBar).start()

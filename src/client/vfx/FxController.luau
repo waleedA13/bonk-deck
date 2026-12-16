@@ -1,8 +1,8 @@
 --!strict
 -- Wires the placeholder fire and hit effects (#7) to combat events. The effects themselves are in CombatFx (spec).
 --   HitLanded (server to all) -> CombatFx.playHit: your own hits, landed or taken, always play
---   shotFired(FirePayload)    -> CombatFx.playShot: #4's client calls this next to Remotes.Fire:FireServer, so your
---                                own puff shows at once without waiting on the server
+--   shotFired(FirePayload)    -> Viewmodel.shot + CombatFx.playShot: #4's client calls this next to
+--                                Remotes.Fire:FireServer, so your gun kicks and puffs at once
 -- Other players' muzzle puffs need a server-to-clients shot event, which doesn't exist yet (request to the
 -- programmer in PR #44). Sound hooks stay silent: no licensed sound is in AudioConfig yet (#23), and every effect
 -- here is visual anyway.
@@ -13,6 +13,7 @@ local Workspace = game:GetService("Workspace")
 
 local Types = require(ReplicatedStorage.Shared.Types)
 local CombatFx = require(script.Parent.CombatFx)
+local Viewmodel = require(script.Parent.Viewmodel.Viewmodel)
 
 local FxController = {}
 
@@ -27,9 +28,12 @@ function FxController.onHitLanded(payload: Types.HitLandedPayload)
 	CombatFx.playHit(payload, Players.LocalPlayer.UserId, cameraPosition())
 end
 
--- The local player fired (#4 calls this with the same payload it sends to the server).
+-- The local player fired (#4 calls this with the same payload it sends to the server). The held weapon (#82) kicks,
+-- and the puff comes out of its muzzle.
 function FxController.shotFired(payload: Types.FirePayload)
-	CombatFx.playShot(payload, true, cameraPosition())
+	local boosted = Viewmodel.boostedNow(Players.LocalPlayer)
+	local muzzle = Viewmodel.shot(boosted)
+	CombatFx.playShot(payload, true, cameraPosition(), muzzle, boosted)
 end
 
 function FxController.start()

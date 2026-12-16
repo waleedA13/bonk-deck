@@ -1,0 +1,131 @@
+--!strict
+-- The first-person arms (#82): copies of the local player's own R15 arms, so the hands holding the weapon wear
+-- their skin colour and shirt, the way Rivals shows your avatar's arms. Viewmodel scales them with the weapon.
+--   * Drawn bigger than the weapon's scale (Viewmodel.ARMS_SIZE) so they reach in from the screen's bottom edge.
+--   * Built in the weapon's own units around its grip (the weapon model's pivot: barrel -Z, up +Y).
+--   * The right hand's GripAttachment sits on POSE.Right.grip and the left one's on POSE.Left.grip; each forearm and
+--     upper arm hangs off the hand through the rig's wrist and elbow attachments, bent by `wrist` and `elbow`.
+--   * No joints, constraints, scripts or layered-clothing wraps; anchored, out of physics, queries and shadows.
+--   * A Humanoid in the model makes the classic Shirt draw on the arms; it shows no name or health and runs no
+--     state machine.
+-- Spec: tests/unit/client/vfx/Viewmodel/ViewmodelArms.spec.luau
+
+local ViewmodelArms = {}
+
+export type Side = { grip: CFrame, wrist: CFrame, elbow: CFrame }
+export type Pose = { Right: Side, Left: Side }
+
+ViewmodelArms.PARTS = table.freeze({
+	"RightHand",
+	"RightLowerArm",
+	"RightUpperArm",
+	"LeftHand",
+	"LeftLowerArm",
+	"LeftUpperArm",
+})
+
+local function deg(pitch: number, yaw: number, roll: number): CFrame
+	return CFrame.Angles(math.rad(pitch), math.rad(yaw), math.rad(roll))
+end
+
+-- Per weapon, in its own units from the grip. A rig hand's grip points the weapon along the hand's -Y, so with no
+-- bend the arm runs straight back from the grip; `wrist` and `elbow` tip it down (pitch) and out (roll).
+ViewmodelArms.POSES = table.freeze({
+	ChickenBlaster = {
+		Right = { grip = CFrame.new(0, 0.22, 0), wrist = deg(15, 0, -20), elbow = deg(30, 0, -10) },
+		Left = { grip = CFrame.new(0, 0.68, -1.95) * deg(0, 0, -60), wrist = deg(20, 0, 20), elbow = deg(30, 0, 10) },
+	},
+	NoodleSniper = {
+		Right = { grip = CFrame.new(0, 0.22, 0), wrist = deg(15, 0, -20), elbow = deg(30, 0, -10) },
+		Left = { grip = CFrame.new(0, 0.45, -3) * deg(0, 0, -60), wrist = deg(20, 0, 20), elbow = deg(30, 0, 10) },
+	},
+}) :: { [string]: Pose }
+
+local function strip(part: BasePart)
+	for _, d in part:GetDescendants() do
+		if
+			d:IsA("JointInstance")
+			or d:IsA("Constraint")
+			or d:IsA("BaseScript")
+			or d:IsA("BaseWrap")
+			or d:IsA("ValueBase")
+		then
+			d:Destroy()
+		end
+	end
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanTouch = false
+	part.CanQuery = false
+	part.CastShadow = false
+	part.Massless = true
+end
+
+local function attachment(part: BasePart, name: string): CFrame
+	local a = part:FindFirstChild(name)
+	return if a and a:IsA("Attachment") then a.CFrame else CFrame.identity
+end
+
+-- Where a hand holds a tool. Our skins (#30) come without a grip attachment, so they get the stock R15 one:
+-- a quarter of the hand down from its centre, turned so the tool points along the hand's -Y.
+local function grip(hand: BasePart, side: string): CFrame
+	local a = hand:FindFirstChild(side .. "GripAttachment")
+	if a and a:IsA("Attachment") then
+		return a.CFrame
+	end
+	return CFrame.new(0, -hand.Size.Y / 4, 0) * CFrame.Angles(math.rad(-90), 0, 0)
+end
+
+-- Hand on its grip, then forearm and upper arm through the wrist and elbow attachments.
+local function pose(hand: BasePart, lower: BasePart, upper: BasePart, side: string, at: Side)
+	hand.CFrame = at.grip * grip(hand, side):Inverse()
+	lower.CFrame = hand.CFrame
+		* attachment(hand, side .. "WristRigAttachment")
+		* at.wrist
+		* attachment(lower, side .. "WristRigAttachment"):Inverse()
+	upper.CFrame = lower.CFrame
+		* attachment(lower, side .. "ElbowRigAttachment")
+		* at.elbow
+		* attachment(upper, side .. "ElbowRigAttachment"):Inverse()
+end
+
+-- Copies `character`'s arms, `size` times their own size, posed by `at` and pivoted at the grip (the origin).
+-- Nil if any arm part is missing.
+function ViewmodelArms.build(character: Model, at: Pose, size: number): Model?
+	local copies: { [string]: BasePart } = {}
+	for _, name in ViewmodelArms.PARTS do
+		local source = character:FindFirstChild(name)
+		if not source or not source:IsA("BasePart") then
+			return nil
+		end
+		local archivable = source.Archivable
+		source.Archivable = true
+		local copy = source:Clone()
+		source.Archivable = archivable
+		strip(copy)
+		copies[name] = copy
+	end
+	local model = Instance.new("Model")
+	model.Name = "Arms"
+	for _, copy in copies do
+		copy.Parent = model
+	end
+	model:ScaleTo(size) -- before posing: the grips stay in the weapon's units, only the arms grow
+	for _, side in { "Right", "Left" } do
+		local hand, lower, upper = copies[side .. "Hand"], copies[side .. "LowerArm"], copies[side .. "UpperArm"]
+		pose(hand, lower, upper, side, if side == "Right" then at.Right else at.Left)
+	end
+	local shirt = character:FindFirstChildOfClass("Shirt")
+	if shirt then
+		shirt:Clone().Parent = model
+	end
+	local humanoid = Instance.new("Humanoid")
+	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+	humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
+	humanoid.EvaluateStateMachine = false
+	humanoid.Parent = model
+	model.WorldPivot = CFrame.identity
+	return model
+end
+
+return ViewmodelArms
