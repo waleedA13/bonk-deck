@@ -52,10 +52,17 @@ function MatchRules.winsOf(match: Match, id: number): number
 	return match.wins[id] or 0
 end
 
--- Forgets a player who left the match (#22 may hand their wins to the bot that takes their slot first).
+-- Forgets a player who left the match (#22 hands their wins to a bot first with `handOver`).
 function MatchRules.remove(match: Match, id: number)
 	match.wins[id] = nil
 	match.lastWonRound[id] = nil
+end
+
+-- A bot takes a leaver's slot (#22): it gets their round wins and their last win, so the Leader and the tie-break
+-- stay with the slot.
+function MatchRules.handOver(match: Match, fromId: number, toId: number)
+	match.wins[toId], match.lastWonRound[toId] = match.wins[fromId], match.lastWonRound[fromId]
+	MatchRules.remove(match, fromId)
 end
 
 -- The player with the most round wins, ties to the most recent round winner; nil before anyone has won.
