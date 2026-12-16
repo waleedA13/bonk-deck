@@ -6,7 +6,8 @@
 --   * Lives under the camera, local only. Every part is anchored, shadowless and out of collisions and queries.
 --   * Drawn at VIEW_SCALE: half the distance and half the size gives the same picture with half the wall poke-through.
 --   * Hidden when knocked out, ragdolled, spectating (#19), in the draft or at match end, or out of first person.
---   * Roblox's reduced motion setting turns off the idle, sway, bob and landing motion; state motions stay.
+--   * Roblox's reduced motion setting turns off the idle, sway, bob, landing and dodge motion; kick, reload, swap and
+--     scope stay.
 -- Shots: FxController.shotFired calls `shot`, which starts the kick and says where the muzzle is for the puff.
 -- Pure motion and its spec: ViewmodelMath.
 
@@ -64,6 +65,7 @@ local state = {
 	swapAt = -math.huge,
 	kickAt = -math.huge,
 	kickBoosted = false,
+	boostSpent = false, -- the 2x shot left; the glow waits for the server's Ammo to catch up
 	reloadStart = 0,
 	reloadEnd = 0,
 	dodgeAt = -math.huge,
@@ -158,16 +160,17 @@ local function dress(h: Held, source: Model?)
 		h.arms = nil
 	end
 	h.parts = h.gunParts
-	local arms = source
-		and ViewmodelArms.build(
-			source,
-			ViewmodelArms.POSES[h.id] or ViewmodelArms.POSES.ChickenBlaster,
-			Viewmodel.ARMS_SIZE
-		)
+	local pose = ViewmodelArms.POSES[h.id] or ViewmodelArms.POSES.ChickenBlaster
+	local arms = source and ViewmodelArms.build(source, pose, Viewmodel.ARMS_SIZE)
+	local character = Players.LocalPlayer.Character
+	if not arms and character and source ~= character then
+		arms = ViewmodelArms.build(character, pose, Viewmodel.ARMS_SIZE) -- a skin missing an arm part
+	end
 	if not arms then
+		h.armsOf = nil -- the arm parts may not have loaded yet (fresh spawn): try again next frame
 		return
 	end
-	arms:ScaleTo(Viewmodel.MODEL_SCALE * Viewmodel.VIEW_SCALE)
+	arms:ScaleTo(arms:GetScale() * Viewmodel.MODEL_SCALE * Viewmodel.VIEW_SCALE) -- ScaleTo is absolute: keep ARMS_SIZE
 	arms:PivotTo(h.model:GetPivot())
 	arms.Parent = h.model
 	h.arms = arms
@@ -215,8 +218,9 @@ end
 function Viewmodel.shot(boosted: boolean): Vector3?
 	state.kickAt = os.clock()
 	state.kickBoosted = boosted
+	state.boostSpent = state.boostSpent or boosted
 	local h = shown
-	if h and h.muzzle and h.model.Parent then
+	if h and h.muzzle and h.model.Parent and state.scope < 0.5 then
 		return h.muzzle.WorldPosition
 	end
 	return nil
@@ -229,20 +233,30 @@ local function boostedNow(player: Player): boolean
 end
 Viewmodel.boostedNow = boostedNow
 
+local seen: ViewmodelMath.Visibility = {
+	alive = false,
+	ragdolled = false,
+	ownCamera = false,
+	firstPerson = false,
+	phase = nil,
+	inRound = nil,
+}
 local function isVisible(player: Player, camera: Camera): boolean
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local head = character and character:FindFirstChild("Head")
-	return ViewmodelMath.visible({
-		alive = humanoid ~= nil and humanoid.Health > 0,
-		ragdolled = character ~= nil and character:GetAttribute("Ragdolled") == true,
-		ownCamera = humanoid ~= nil and camera.CameraSubject == humanoid,
-		firstPerson = head ~= nil
+	local eye = camera.CFrame.Position
+	seen.alive = humanoid ~= nil and humanoid.Health > 0
+	seen.ragdolled = character ~= nil and character:GetAttribute("Ragdolled") == true
+	seen.ownCamera = humanoid ~= nil and camera.CameraSubject == humanoid
+	-- Near the head, or zoomed onto the camera's focus: a taller skin can put the head further from the eye.
+	seen.firstPerson = (camera.Focus.Position - eye).Magnitude < Viewmodel.FIRST_PERSON_DISTANCE
+		or head ~= nil
 			and head:IsA("BasePart")
-			and (camera.CFrame.Position - head.Position).Magnitude < Viewmodel.FIRST_PERSON_DISTANCE,
-		phase = Workspace:GetAttribute("RoundPhase") :: string?,
-		inRound = player:GetAttribute("InRound") :: boolean?,
-	})
+			and (eye - head.Position).Magnitude < Viewmodel.FIRST_PERSON_DISTANCE
+	seen.phase = Workspace:GetAttribute("RoundPhase") :: string?
+	seen.inRound = player:GetAttribute("InRound") :: boolean?
+	return ViewmodelMath.visible(seen)
 end
 
 local function approach(current: number, target: number, rate: number): number
@@ -281,6 +295,7 @@ local function step(dt: number)
 	if not id or not isVisible(player, camera) then
 		show(nil, camera)
 		state.lastLook = nil
+		state.fallSpeed = 0 -- a knockout in mid-air must not dip the gun on respawn
 		return
 	end
 	local clock = os.clock()
@@ -382,7 +397,9 @@ local function step(dt: number)
 	if drawId == id then
 		ViewmodelMath.add(ordinary, ViewmodelMath.sample(kickKeys, kickT, scratch))
 	end
-	ViewmodelMath.add(ordinary, ViewmodelMath.dodge(drawTune, dodgeT, state.dodgeSide, scratch))
+	if not calm then
+		ViewmodelMath.add(ordinary, ViewmodelMath.dodge(drawTune, dodgeT, state.dodgeSide, scratch))
+	end
 	ViewmodelMath.limit(drawTune, ordinary)
 
 	-- State motions that lower the gun on purpose (not limited).
@@ -411,7 +428,7 @@ local function step(dt: number)
 	end
 
 	-- The 2x last-noodle glow: pulses twice a second (steady under reduced motion), fades with the scope tuck.
-	local glowing = drawId == id and boostedNow(player)
+	local glowing = drawId == id and not state.boostSpent and boostedNow(player)
 	state.glow = approach(state.glow, if glowing then 1 else 0, dt / (if glowing then 0.12 else 0.08))
 	if state.glow > 0 and fade < 1 then
 		local brightness = (if calm then 1 else ViewmodelMath.glow(clock)) * state.glow * (1 - fade)
@@ -452,6 +469,9 @@ function Viewmodel.start(dodged: RemoteEvent)
 		task.defer(get, id) -- clone ahead of the first frame that needs it
 	end
 	player:GetAttributeChangedSignal("Weapon"):Connect(onWeapon)
+	player:GetAttributeChangedSignal("Ammo"):Connect(function()
+		state.boostSpent = false
+	end)
 	-- The shirt and skin arrive after the character spawns: copy the arms again once they have.
 	-- shortcut: a look changed later in the same life (no such feature at launch) keeps the old arms until respawn.
 	player.CharacterAppearanceLoaded:Connect(function()

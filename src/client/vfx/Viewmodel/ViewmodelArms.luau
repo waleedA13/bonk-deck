@@ -92,12 +92,15 @@ end
 -- Copies `character`'s arms, `size` times their own size, posed by `at` and pivoted at the grip (the origin).
 -- Nil if any arm part is missing.
 function ViewmodelArms.build(character: Model, at: Pose, size: number): Model?
-	local copies: { [string]: BasePart } = {}
-	for _, name in ViewmodelArms.PARTS do
-		local source = character:FindFirstChild(name)
-		if not source or not source:IsA("BasePart") then
+	for _, name in ViewmodelArms.PARTS do -- check first: the viewmodel retries every frame while arms load
+		local part = character:FindFirstChild(name)
+		if not part or not part:IsA("BasePart") then
 			return nil
 		end
+	end
+	local copies: { [string]: BasePart } = {}
+	for _, name in ViewmodelArms.PARTS do
+		local source = character:FindFirstChild(name) :: BasePart
 		local archivable = source.Archivable
 		source.Archivable = true
 		local copy = source:Clone()

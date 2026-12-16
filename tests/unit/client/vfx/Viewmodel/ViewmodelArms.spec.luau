@@ -129,6 +129,8 @@ describe("ViewmodelArms.build", function()
 	it("grows the arms by `size` but keeps the right grip on the weapon's grip", function()
 		local arms = ViewmodelArms.build(character(), POSE, 1.5)
 		assert(arms, "built")
+		-- The viewmodel scales the arms with the weapon from here (ScaleTo is absolute, so it multiplies this).
+		expect(arms:GetScale()).toBeCloseTo(1.5)
 		local hand = child(arms, "RightHand") :: BasePart
 		expect((hand.Size - Vector3.new(0.75, 0.9, 0.77) * 1.5).Magnitude).toBeLessThan(1e-3)
 		local grip = child(hand, "RightGripAttachment") :: Attachment
