@@ -5,8 +5,8 @@
 --   Knockout    -> Announcer (knockout, two-for-one, Leader down)
 --   RoundState  -> Announcer (round start, round winner or nobody, match win)
 --   CurseState  -> CurseFx (Sauce Trail splats, Butter Fingers icons) and the announcer's "Leader cursed" call
---   shotFired(FirePayload) -> CombatFx.playShot: #4's client calls this next to Remotes.Fire:FireServer, so your
---                             own puff shows at once without waiting on the server
+--   shotFired(FirePayload) -> Viewmodel.shot + CombatFx.playShot: #4's client calls this next to
+--                             Remotes.Fire:FireServer, so your gun kicks and puffs at once
 -- Every sound and announcer call has a visual twin (marker, burst, icon, caption), so the game reads with sound off.
 
 local Players = game:GetService("Players")
@@ -19,6 +19,7 @@ local Sfx = require(script.Parent.Parent.sfx.Sfx)
 local CombatFx = require(script.Parent.CombatFx)
 local CurseFx = require(script.Parent.CurseFx)
 local HitFeedback = require(script.Parent.HitFeedback)
+local Viewmodel = require(script.Parent.Viewmodel.Viewmodel)
 
 local FxController = {}
 
@@ -57,9 +58,12 @@ function FxController.onCurseState(payload: Types.CurseStatePayload)
 	end
 end
 
--- The local player fired (#4 calls this with the same payload it sends to the server).
+-- The local player fired (#4 calls this with the same payload it sends to the server). The held weapon (#82) kicks,
+-- and the puff comes out of its muzzle.
 function FxController.shotFired(payload: Types.FirePayload)
-	CombatFx.playShot(payload, true, cameraPosition())
+	local boosted = Viewmodel.boostedNow(Players.LocalPlayer)
+	local muzzle = Viewmodel.shot(boosted)
+	CombatFx.playShot(payload, true, cameraPosition(), muzzle, boosted)
 	local onShot = FxController.onShot
 	if onShot then
 		onShot(payload)

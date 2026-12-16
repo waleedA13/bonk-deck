@@ -1,0 +1,168 @@
+--!strict
+-- The first-person arms (#82): copies of the player's own R15 arms (their skin colour and shirt) posed around the
+-- weapon's grip, with no joints, physics, shadows or name tag, and their joints meeting where the rig's do.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
+
+local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local ViewmodelArms = require(StarterPlayer.StarterPlayerScripts.Client.vfx.Viewmodel.ViewmodelArms)
+
+local describe = JestGlobals.describe
+local it = JestGlobals.it
+local expect = JestGlobals.expect
+
+local function attach(part: BasePart, name: string, at: Vector3)
+	local a = Instance.new("Attachment")
+	a.Name = name
+	a.Position = at
+	a.Parent = part
+end
+
+local function limb(model: Model, name: string, size: Vector3): Part
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Size = size
+	p.Color = Color3.fromRGB(200, 120, 60)
+	p.Anchored = false
+	p.CanCollide = true
+	p.Parent = model
+	local joint = Instance.new("Motor6D")
+	joint.Parent = p
+	return p
+end
+
+-- A small R15-shaped character: hands, lower and upper arms with their rig attachments, a shirt and a script.
+local function character(): Model
+	local model = Instance.new("Model")
+	for _, side in { "Right", "Left" } do
+		local hand = limb(model, side .. "Hand", Vector3.new(0.75, 0.9, 0.77))
+		attach(hand, side .. "WristRigAttachment", Vector3.new(0, 0.12, 0))
+		attach(hand, side .. "GripAttachment", Vector3.new(0, -0.15, 0))
+		local lower = limb(model, side .. "LowerArm", Vector3.new(0.8, 1.16, 0.9))
+		attach(lower, side .. "WristRigAttachment", Vector3.new(0, -0.55, 0))
+		attach(lower, side .. "ElbowRigAttachment", Vector3.new(0, 0.2, 0))
+		local upper = limb(model, side .. "UpperArm", Vector3.new(0.94, 1.2, 0.76))
+		attach(upper, side .. "ElbowRigAttachment", Vector3.new(0, -0.35, 0))
+		attach(upper, side .. "ShoulderRigAttachment", Vector3.new(0, 0.4, 0))
+	end
+	local shirt = Instance.new("Shirt")
+	shirt.ShirtTemplate = "rbxassetid://1"
+	shirt.Parent = model
+	local humanoid = Instance.new("Humanoid")
+	humanoid.Parent = model
+	local script = Instance.new("LocalScript")
+	script.Parent = model:FindFirstChild("RightHand")
+	return model
+end
+
+local function child(parent: Instance, name: string): Instance
+	local found = parent:FindFirstChild(name)
+	assert(found, name)
+	return found
+end
+
+local POSE: ViewmodelArms.Pose = ViewmodelArms.POSES.ChickenBlaster
+
+describe("ViewmodelArms.build", function()
+	it("copies all six arm parts from the character", function()
+		local arms = ViewmodelArms.build(character(), POSE, 1)
+		assert(arms, "built")
+		for _, name in ViewmodelArms.PARTS do
+			expect(arms:FindFirstChild(name)).never.toBeNil()
+		end
+	end)
+
+	it("keeps the skin colour but takes every part out of physics, queries and shadows", function()
+		local arms = ViewmodelArms.build(character(), POSE, 1)
+		assert(arms, "built")
+		for _, name in ViewmodelArms.PARTS do
+			local part = child(arms, name) :: BasePart
+			expect(part.Color).toEqual(Color3.fromRGB(200, 120, 60))
+			expect(part.Anchored).toBe(true)
+			expect(part.CanCollide).toBe(false)
+			expect(part.CanTouch).toBe(false)
+			expect(part.CanQuery).toBe(false)
+			expect(part.CastShadow).toBe(false)
+		end
+	end)
+
+	it("drops joints and scripts", function()
+		local arms = ViewmodelArms.build(character(), POSE, 1)
+		assert(arms, "built")
+		for _, d in arms:GetDescendants() do
+			expect(d:IsA("JointInstance") or d:IsA("Constraint") or d:IsA("BaseScript")).toBe(false)
+		end
+	end)
+
+	it("wears the character's shirt on a humanoid that shows no name or health", function()
+		local arms = ViewmodelArms.build(character(), POSE, 1)
+		assert(arms, "built")
+		expect(arms:FindFirstChildOfClass("Shirt")).never.toBeNil()
+		local humanoid = arms:FindFirstChildOfClass("Humanoid")
+		assert(humanoid, "humanoid")
+		expect(humanoid.DisplayDistanceType).toBe(Enum.HumanoidDisplayDistanceType.None)
+	end)
+
+	it("puts the right hand's grip on the weapon's grip and joins wrists and elbows", function()
+		local arms = ViewmodelArms.build(character(), POSE, 1)
+		assert(arms, "built")
+		local function at(part: string, attachment: string): Vector3
+			return (child(child(arms :: Model, part), attachment) :: Attachment).WorldPosition
+		end
+		expect((at("RightHand", "RightGripAttachment") - POSE.Right.grip.Position).Magnitude).toBeLessThan(1e-3)
+		for _, side in { "Right", "Left" } do
+			local wrist = at(side .. "Hand", side .. "WristRigAttachment")
+				- at(side .. "LowerArm", side .. "WristRigAttachment")
+			local elbow = at(side .. "LowerArm", side .. "ElbowRigAttachment")
+				- at(side .. "UpperArm", side .. "ElbowRigAttachment")
+			expect(wrist.Magnitude).toBeLessThan(1e-3)
+			expect(elbow.Magnitude).toBeLessThan(1e-3)
+		end
+	end)
+
+	it("pivots at the weapon's grip so it moves and scales with the weapon", function()
+		local arms = ViewmodelArms.build(character(), POSE, 1)
+		assert(arms, "built")
+		expect(arms.WorldPivot.Position.Magnitude).toBeLessThan(1e-6)
+	end)
+
+	it("grows the arms by `size` but keeps the right grip on the weapon's grip", function()
+		local arms = ViewmodelArms.build(character(), POSE, 1.5)
+		assert(arms, "built")
+		-- The viewmodel scales the arms with the weapon from here (ScaleTo is absolute, so it multiplies this).
+		expect(arms:GetScale()).toBeCloseTo(1.5)
+		local hand = child(arms, "RightHand") :: BasePart
+		expect((hand.Size - Vector3.new(0.75, 0.9, 0.77) * 1.5).Magnitude).toBeLessThan(1e-3)
+		local grip = child(hand, "RightGripAttachment") :: Attachment
+		expect((grip.WorldPosition - POSE.Right.grip.Position).Magnitude).toBeLessThan(1e-3)
+	end)
+
+	it("gives a skin without grip attachments the stock R15 grip, so the arm runs back from the weapon", function()
+		local skin = character()
+		for _, side in { "Right", "Left" } do
+			(child(child(skin, side .. "Hand"), side .. "GripAttachment")):Destroy()
+		end
+		local straight = CFrame.identity
+		local pose: ViewmodelArms.Pose = {
+			Right = { grip = CFrame.identity, wrist = straight, elbow = straight },
+			Left = { grip = CFrame.new(0, 0, -2), wrist = straight, elbow = straight },
+		}
+		local arms = ViewmodelArms.build(skin, pose, 1)
+		assert(arms, "built")
+		local hand = child(arms, "RightHand") :: BasePart
+		local upper = child(arms, "RightUpperArm") :: BasePart
+		-- The weapon's barrel is -Z, so its holder's shoulder sits behind it (+Z), not above or below it.
+		expect(upper.Position.Z - hand.Position.Z).toBeGreaterThan(1)
+		expect(math.abs(upper.Position.Y - hand.Position.Y)).toBeLessThan(0.5)
+	end)
+
+	it("builds nothing for a character without arms", function()
+		expect(ViewmodelArms.build(Instance.new("Model"), POSE, 1)).toBeNil()
+	end)
+
+	it("has a pose for every weapon", function()
+		for _, id in require(ReplicatedStorage.Shared.Weapons.WeaponConfig).PickOrder do
+			expect(ViewmodelArms.POSES[id]).never.toBeNil()
+		end
+	end)
+end)
