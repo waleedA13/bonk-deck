@@ -309,7 +309,7 @@ function MenuController.start()
 			if hooks.settings then
 				hooks.settings()
 			else
-				openSettings(menu :: MainMenu.Menu)
+				openSettings((menu :: any) :: MainMenu.Menu) -- set by the time a button can be pressed
 			end
 		end,
 		skinPicked = function(id: string)

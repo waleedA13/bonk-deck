@@ -19,8 +19,8 @@ local MenuPages = {}
 export type Parts = {
 	-- A MainMenu slab: returns { holder: Frame, button: TextButton, ... }.
 	slab: (name: string, parent: Instance, text: string, kind: UiKit.ButtonKind, onPress: () -> ()) -> any,
-	corner: (object: Instance, radius: UDim) -> (),
-	inkStroke: (object: Instance, thickness: number) -> (),
+	corner: (object: GuiObject, radius: UDim) -> (),
+	inkStroke: (object: GuiObject, thickness: number) -> (),
 	soonTag: (parent: Instance) -> Frame,
 	bind: (button: GuiButton, holder: Instance) -> (), -- hover, press and pop feel for a plain button
 }
@@ -254,9 +254,10 @@ local function burst(parent: Instance): ({ ImageLabel }, (on: boolean) -> ())
 	local function step(chain: Chain, slot: number, i: number)
 		local tween = chain.tweens[i]
 		if not tween then -- made once and replayed, so a running loop makes no garbage
-			tween = TweenService:Create(chain.object, chain.steps[i].info, chain.steps[i].goal)
-			chain.tweens[i] = tween
-			tween.Completed:Connect(function(state)
+			local made = TweenService:Create(chain.object, chain.steps[i].info, chain.steps[i].goal)
+			tween = made
+			chain.tweens[i] = made
+			made.Completed:Connect(function(state)
 				-- A cancelled step (the loop stopped, or started its next round) does not carry on.
 				if state == Enum.PlaybackState.Completed and chain.steps[i + 1] then
 					step(chain, slot, i + 1)

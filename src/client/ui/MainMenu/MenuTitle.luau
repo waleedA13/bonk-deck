@@ -147,12 +147,13 @@ function MenuTitle.logo(parent: Instance): (Frame, ViewportFrame)
 	end
 	logo:GetPropertyChangedSignal("Size"):Connect(fit)
 	fit()
-	for _, line in { { "BONK", 0.27 }, { "DECK", 0.75 } } do
-		word("Border", words, line[1], line[2], WHITE, 5)
+	local lines = { { text = "BONK", y = 0.27 }, { text = "DECK", y = 0.75 } }
+	for _, line in lines do
+		word("Border", words, line.text, line.y, WHITE, 5)
 	end
-	for _, line in { { "BONK", 0.27 }, { "DECK", 0.75 } } do
-		word("Outline", words, line[1], line[2], Colors.Ink, 3)
-		fade(word("Word", words, line[1], line[2], WHITE), Colors.Action, ORANGE)
+	for _, line in lines do
+		word("Outline", words, line.text, line.y, Colors.Ink, 3)
+		fade(word("Word", words, line.text, line.y, WHITE), Colors.Action, ORANGE)
 	end
 	return logo, view
 end

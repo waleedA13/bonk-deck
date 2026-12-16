@@ -407,9 +407,10 @@ function SettingsPanel.new(parent: GuiObject, onChange: (string, number) -> (), 
 			and not object:IsDescendantOf(close)
 			and object ~= close
 		then
-			object.FontFace = PIXEL_FONT
-			object.TextColor3 = Colors.Ink
-			object.Text = string.upper(object.Text)
+			local text = object :: any -- the type checker can't assign through the two-class union
+			text.FontFace = PIXEL_FONT
+			text.TextColor3 = Colors.Ink
+			text.Text = string.upper(text.Text)
 			for _, line in object:GetChildren() do
 				if line:IsA("UIStroke") and line.ApplyStrokeMode == Enum.ApplyStrokeMode.Contextual then
 					line.Enabled = false

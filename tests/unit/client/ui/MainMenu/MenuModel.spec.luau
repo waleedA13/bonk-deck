@@ -76,7 +76,8 @@ describe("MenuModel.layout", function()
 		local scale = HudModel.scale(safeArea)
 		local design = safeArea / scale
 		local layout = MenuModel.layout(MenuModel.compact(safeArea))
-		for _, rect in layout.buttons do
+		local b = layout.buttons
+		for _, rect: MenuModel.Rect in { b.Play, b.Skins, b.Settings, b.Store } do
 			-- drawn size, not design size: the smallest tap target on the smallest screen
 			expect(rect.size.X * scale >= UiStyle.MinTouch).toBe(true)
 			expect(rect.size.Y * scale >= UiStyle.MinTouch).toBe(true)

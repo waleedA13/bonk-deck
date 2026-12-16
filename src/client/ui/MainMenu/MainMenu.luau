@@ -56,7 +56,7 @@ export type Menu = {
 	gamepad: boolean?, -- a gamepad is driving the menu: selection follows each page
 	selected: GuiObject?, -- the button the gamepad was last sent to
 	logoScale: UIScale,
-	slabs: { [ButtonName]: Slab },
+	slabs: { [string]: Slab }, -- Play, Skins, Settings, Store
 	badge: Frame,
 	face: ImageLabel,
 	playerName: TextLabel,
@@ -160,7 +160,7 @@ local PIXEL_FONT = Font.fromEnum(Enum.Font.Arcade)
 local function pixelText(root: Instance)
 	for _, object in root:GetDescendants() do
 		if object:IsA("TextLabel") or object:IsA("TextButton") then
-			object.FontFace = PIXEL_FONT
+			(object :: any).FontFace = PIXEL_FONT -- the type checker can't assign through the two-class union
 		end
 	end
 end
@@ -250,7 +250,7 @@ local function slab(
 		-- The shine still spans the whole block, not just the padded part.
 		shine.Position = UDim2.fromScale(0.375, 0)
 		shine.Size = UDim2.new(1.25, -14, 0, 5)
-		local icon = MenuIcons.add(button, iconName)
+		local icon = MenuIcons.add(button, iconName :: MenuIcons.Name)
 		icon.AnchorPoint = Vector2.new(0.5, 0.5)
 		icon.Position = UDim2.fromScale(-0.125, 0.5) -- the middle of that left fifth
 		icon.Size = UDim2.fromScale(1.3, 1.3)
@@ -573,13 +573,19 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 	MainMenu.focusMode(menu, menu.focus)
 
 	local parts: MenuPages.Parts = {
-		slab = function(name, holderParent, text, kind, onPress)
+		slab = function(
+			name: string,
+			holderParent: Instance,
+			text: string,
+			kind: UiKit.ButtonKind,
+			onPress: () -> ()
+		): any
 			return slab(menu, name, holderParent, text, kind, onPress)
 		end,
 		corner = corner,
 		inkStroke = inkStroke,
 		soonTag = soonTag,
-		bind = function(button, holder)
+		bind = function(button: GuiButton, holder: Instance)
 			MenuMotion.bind(button, popScale(holder))
 			button.Activated:Connect(function()
 				pressed(menu, button)
@@ -713,7 +719,7 @@ end
 -- Shows or hides a mode card's NEW tag.
 function MainMenu.setModeNew(menu: Menu, id: string, on: boolean)
 	for _, card in menu.cards do
-		local tag = card.mode.id == id and card.button:FindFirstChild("New")
+		local tag = if card.mode.id == id then card.button:FindFirstChild("New") else nil
 		if tag and tag:IsA("GuiObject") then
 			tag.Visible = on
 		end
