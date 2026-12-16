@@ -3,7 +3,9 @@
 -- One loop drives every bot (ThinkHz, staggered). A bot plays through the same server paths as a player: its shots
 -- go through CombatService.request as a stand-in shooter (same origin, rate, ammo and hit checks), its picks through
 -- DraftService.pick, its slot through RoundService.addParticipant / handOver. It never writes WalkSpeed or
--- JumpHeight (CombatService sets them from the build, a Banana spin included) and never drops peels.
+-- JumpHeight (CombatService sets them from the build, a Banana spin included) and never drops peels. A bot that
+-- slips on a peel (#66) has no client to turn it, so this file turns its facing one full circle over the spin
+-- (SpinRules.track / lookAt) and holds its fire until the spin ends.
 -- Rules are pure and specced: BotFill (when to add or remove), BotDraft (picks), BotAim (reaction and spread),
 -- BotNav (routes and cover). This file is the wiring, checked in Studio.
 -- Rewards: bots are never Players, so #21's 2-human guard and `winner = nil` for a bot need nothing here.
@@ -13,6 +15,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Cards = require(ReplicatedStorage.Shared.Cards)
+local SpinRules = require(ReplicatedStorage.Shared.Movement.SpinRules)
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 local CombatConfig = require(script.Parent.Parent.Combat.CombatConfig)
 local CombatService = require(script.Parent.Parent.Combat.CombatService)
@@ -71,6 +74,7 @@ type Bot = {
 	connections: { RBXScriptConnection },
 	aim: BotAim.Aim,
 	facing: Vector3?, -- where it turns to each frame while it has a target
+	spin: SpinRules.Spin?, -- a Banana spin (#66) in progress
 	nextShotAt: number,
 	shotId: number,
 	nextThinkAt: number,
@@ -196,6 +200,7 @@ local function newBot(): Bot
 		connections = {},
 		aim = BotAim.new(),
 		facing = nil,
+		spin = nil,
 		nextShotAt = 0,
 		shotId = 0,
 		nextThinkAt = now() + rng:NextNumber(0, THINK_EVERY),
@@ -676,11 +681,26 @@ local function move(bot: Bot, humanoid: Humanoid, root: BasePart, target: Target
 	humanoid:MoveTo(node.position)
 end
 
+-- The Banana spin (#66) the bot is in, from its model's `SpinEndsAt`, or nil.
+local function spinOf(bot: Bot, root: BasePart, t: number): SpinRules.Spin?
+	local model = bot.model
+	bot.spin = SpinRules.track(bot.spin, model and model:GetAttribute("SpinEndsAt"), t, root.CFrame.LookVector)
+	return bot.spin
+end
+
 local function think(bot: Bot, t: number, phase: string)
 	local humanoid, root = bot.humanoid, bot.root
 	local dt = t - bot.lastThinkAt
 	bot.lastThinkAt = t
 	if not humanoid or not root or humanoid.Health <= 0 or phase ~= "Round" then
+		return
+	end
+	local spin = spinOf(bot, root, t)
+	if spin then
+		-- Dizzy (#66): no shots until the spin ends, and wide ones for a moment after.
+		bot.nextShotAt = math.max(bot.nextShotAt, spin.endsAt)
+		BotAim.disturb(bot.aim)
+		bot.facing = nil
 		return
 	end
 	refreshTargets(t)
@@ -701,6 +721,16 @@ end
 local function face(bot: Bot)
 	local humanoid, root, align, facing = bot.humanoid, bot.root, bot.align, bot.facing
 	if not humanoid or not root or not align or humanoid.Health <= 0 then
+		return
+	end
+	local t = now()
+	local spin = spinOf(bot, root, t)
+	if spin then
+		-- Every frame of the spin: a full turn in about 1 s is far past FACING_DOT's few degrees. Afterwards the
+		-- check below finds AutoRotate off and puts it back the way the bot's facing needs.
+		humanoid.AutoRotate = false
+		align.Enabled = true
+		align.CFrame = CFrame.lookAt(Vector3.zero, SpinRules.lookAt(spin.look, spin.startedAt, spin.endsAt, t))
 		return
 	end
 	local flatLook = if facing then flat(facing - root.Position) else Vector3.zero
