@@ -65,6 +65,8 @@ export type Card = {
 	-- Optional hand-written flavour line, one line of at most TextMaxLength characters. The effect line players read
 	-- ("+20% move speed") is generated from `effects` by CardText, so it always matches the numbers.
 	flavour: string?,
+	-- Optional card picture (#10): an uploaded Image as "rbxassetid://<id>". The UI decides how to draw it.
+	image: string?,
 	effects: { Effect },
 }
 
