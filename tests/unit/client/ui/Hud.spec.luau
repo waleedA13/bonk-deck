@@ -142,11 +142,42 @@ describe("Hud setters", function()
 		expect(hud.storm.Visible).toBe(false)
 	end)
 
-	it("fills one pip per round win in HUD yellow", function()
+	it("shows a face per round player under the timer, greyed once they're knocked out", function()
+		Hud.setRoster(hud, { { id = 11, out = false }, { id = 12, out = true } })
+		local faces = {}
+		for _, face in hud.faces do
+			if face.Visible then
+				table.insert(faces, face)
+			end
+		end
+		expect(#faces).toBe(2)
+		expect(faces[1].Image).toBe("rbxthumb://type=AvatarHeadShot&id=11&w=48&h=48")
+		-- greyed by colour, not transparency: CardIcons fades the whole pill by transparency and restores it
+		expect(faces[1].ImageColor3).toEqual(Color3.new(1, 1, 1))
+		expect(faces[2].ImageColor3).never.toEqual(Color3.new(1, 1, 1))
+		expect(faces[2]:IsDescendantOf(hud.pill)).toBe(true) -- inside the pill, so the card icons fade it too
+		Hud.setRoster(hud, {})
+		for _, face in hud.faces do
+			expect(face.Visible).toBe(false)
+		end
+	end)
+
+	it("says WAITING with the player count instead of a frozen 0:00, then goes back to the round", function()
+		Hud.setRound(hud, 3)
+		Hud.setWaiting(hud, "1/2")
+		expect(hud.round.Text).toBe("WAITING")
+		expect(hud.clock.Text).toBe("1/2")
+		Hud.setWaiting(hud, nil)
+		expect(hud.round.Text).toBe(HudModel.roundText(3))
+		Hud.setClock(hud, 75)
+		expect(hud.clock.Text).toBe("1:15")
+	end)
+
+	it("fills one star per round win in HUD yellow", function()
 		Hud.setWins(hud, 2)
 		local filled = 0
 		for _, pip in hud.winPips do
-			if pip.BackgroundColor3 == UiStyle.Colors.Action then
+			if pip.TextColor3 == UiStyle.Colors.Action then
 				filled += 1
 			end
 		end

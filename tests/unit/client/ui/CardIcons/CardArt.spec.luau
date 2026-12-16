@@ -1,5 +1,6 @@
 --!strict
--- Card pictures come from one sheet (11 Blender renders, 256 px cells): CardArt says where each card's picture is.
+-- A card's picture is its own `image` (#10) when it has one, else its cell in the sheet (11 Blender renders, 256 px
+-- cells): CardArt says which.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -52,6 +53,40 @@ describe("CardArt.rect", function()
 		for _, id in CardArt.ORDER do
 			expect(`{id}: {Cards.has(id)}`).toBe(`{id}: true`)
 		end
+	end)
+end)
+
+describe("CardArt.picture", function()
+	-- Fake card data: the real ids go into the card files through #10.
+	local OWN = "rbxassetid://123"
+
+	it("uses a card's own image, uncropped", function()
+		local picture = assert(CardArt.picture("Zoomies", { image = OWN }))
+		expect(picture.image).toBe(OWN)
+		expect(picture.offset).toBe(Vector2.zero)
+		expect(picture.size).toBe(Vector2.zero)
+	end)
+
+	it("uses its own image also for a card with no cell in the sheet", function()
+		expect(assert(CardArt.picture("ButterFingers", { image = OWN })).image).toBe(OWN)
+	end)
+
+	it("keeps the sheet cell for a card with no own image", function()
+		local picture = assert(CardArt.picture("FastHands", {}))
+		expect(picture.image).toBe(CardArt.SHEET)
+		expect(picture.offset).toBe(CardArt.rect("FastHands"))
+		expect(picture.size).toBe(Vector2.new(CardArt.CELL, CardArt.CELL))
+	end)
+
+	-- The whole sheet would show every other card's picture
+	it("never draws the whole sheet as a card's own image", function()
+		expect(assert(CardArt.picture("FastHands", { image = CardArt.SHEET })).offset).toBe(CardArt.rect("FastHands"))
+		expect(CardArt.picture("ButterFingers", { image = CardArt.SHEET })).toBeNil()
+	end)
+
+	it("has none for a card with no image and no cell, or an unknown card", function()
+		expect(CardArt.picture("ButterFingers", {})).toBeNil()
+		expect(CardArt.picture("NotACard", nil)).toBeNil()
 	end)
 end)
 

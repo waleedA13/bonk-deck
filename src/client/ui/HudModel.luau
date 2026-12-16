@@ -24,7 +24,8 @@ HudModel.FAN_MAX_CARDS = (Config.Match.MaxRounds - 1) * Config.Draft.LastPlacePi
 -- Design text sizes. The spec checks each one still draws at UiStyle.MinText at MIN_SCALE.
 local TextSizes: { [string]: number } = {
 	Round = 20,
-	Clock = 34,
+	Clock = 40,
+	Star = 24,
 	Storm = 20,
 	Hp = 30,
 	Warning = 22,
@@ -33,7 +34,8 @@ HudModel.TextSizes = table.freeze(TextSizes)
 
 -- Design sizes (px at scale 1).
 HudModel.Sizes = table.freeze({
-	Pill = Vector2.new(220, 96),
+	Pill = Vector2.new(260, 124), -- the timer sticker, its round ribbon, win stars, storm tag and the faces row
+	Face = 28, -- one player's headshot under the timer
 	Vitals = Vector2.new(190, 56), -- HP number and bar
 	Fan = Vector2.new(180, 76),
 	FanCard = Vector2.new(46, 64),
@@ -53,6 +55,12 @@ function HudModel.clock(seconds: number): string
 	end
 	local whole = math.ceil(seconds)
 	return string.format("%d:%02d", whole // 60, whole % 60)
+end
+
+-- "1/2": players in the server out of Config.Match.MinPlayers, while the intermission waits for enough.
+function HudModel.waitingText(players: number): string
+	local need = Config.Match.MinPlayers
+	return `{math.clamp(players, 0, need)}/{need}`
 end
 
 function HudModel.roundText(round: number): string
@@ -157,6 +165,24 @@ function HudModel.wins(wins: number): { boolean }
 		pips[i] = finite(wins) and i <= wins
 	end
 	return pips
+end
+
+export type RosterEntry = { id: number, out: boolean }
+
+-- The faces under the timer: everyone who started this round, those still in first (in the order they joined the
+-- round), then those knocked out or gone. Capped at a full server. `inRound` is each player's InRound attribute.
+function HudModel.roster(order: { number }, inRound: { [number]: boolean }): { RosterEntry }
+	local list: { RosterEntry } = {}
+	local out: { RosterEntry } = {}
+	for _, id in order do
+		local still = inRound[id] == true
+		table.insert(if still then list else out, { id = id, out = not still })
+	end
+	table.move(out, 1, #out, #list + 1, list)
+	for i = #list, Config.Match.MaxPlayers + 1, -1 do
+		list[i] = nil
+	end
+	return list
 end
 
 -- The HUD's UIScale for a safe area of this size.

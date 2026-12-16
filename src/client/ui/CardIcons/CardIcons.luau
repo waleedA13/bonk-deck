@@ -208,12 +208,9 @@ local function entryFor(s: State, userId: number): Entry?
 	return entry
 end
 
-local function redraw(s: State, userId: number)
-	local entry = entryFor(s, userId)
-	if entry == nil then
-		return
-	end
-	for _, child in entry.row:GetChildren() do
+-- Clears `row` and draws a player's cards in it; returns the icons drawn and the cards behind the "+n" chip.
+local function drawRow(s: State, userId: number, row: Frame): (number, number)
+	for _, child in row:GetChildren() do
 		if child:IsA("GuiObject") then
 			child:Destroy()
 		end
@@ -237,20 +234,23 @@ local function redraw(s: State, userId: number)
 		if count then
 			badge(holder, count, Colors.Panel, Vector2.new(22, 16), UDim2.new(1, 4, 0, -4), Vector2.new(1, 0))
 		end
-		holder.Parent = entry.row
+		holder.Parent = row
 	end
 	if overflow > 0 then
-		local chip = badge(
-			entry.row,
-			`+{overflow}`,
-			Colors.Panel,
-			Vector2.new(CardIconsModel.ICON.X, 22),
-			UDim2.new(),
-			Vector2.zero
-		)
+		local chip =
+			badge(row, `+{overflow}`, Colors.Panel, Vector2.new(CardIconsModel.ICON.X, 22), UDim2.new(), Vector2.zero)
 		chip.LayoutOrder = #icons + 1
 	end
-	local width = math.max(CardIconsModel.width(#icons, overflow), CROWN.X + 20)
+	return #icons, overflow
+end
+
+local function redraw(s: State, userId: number)
+	local entry = entryFor(s, userId)
+	if entry == nil then
+		return
+	end
+	local icons, overflow = drawRow(s, userId, entry.row)
+	local width = math.max(CardIconsModel.width(icons, overflow), CROWN.X + 20)
 	local isLeader = s.leader == userId
 	if isLeader then
 		local crown = entry.crown or buildCrown(entry.gui)
@@ -267,7 +267,12 @@ local function redraw(s: State, userId: number)
 	end
 	local crownHeight = if isLeader then CROWN.Y + PIP + 8 else 0
 	entry.gui.Size = UDim2.fromOffset(width + 8, CardIconsModel.ICON.Y + crownHeight + 6)
-	entry.gui.Enabled = #icons > 0 or isLeader
+	entry.gui.Enabled = icons > 0 or isLeader
+end
+
+-- The same row in another frame (the spectator bar, #19); nil clears it. The frame brings its own layout.
+function CardIcons.drawInto(row: Frame, userId: number?)
+	drawRow(current(), userId or 0, row)
 end
 
 function CardIcons.onCardPicked(payload: Types.CardPickedPayload)

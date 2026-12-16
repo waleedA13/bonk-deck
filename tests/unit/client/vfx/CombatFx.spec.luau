@@ -91,6 +91,21 @@ describe("CombatFx event to effect", function()
 		expect(rig.part.CFrame.LookVector:Dot(forward) > 0.99).toBe(true) -- still along the shot
 	end)
 
+	it("puts your puff on the held weapon's muzzle on screen, closer for the 2x last noodle (#82)", function()
+		CombatFx.reset()
+		local camera = Vector3.new(0, 5, 0)
+		local forward = Vector3.new(0, 0, -1)
+		local muzzle = camera + Vector3.new(0.3, -0.3, -1.2)
+		expect(CombatFx.playShot(shot(camera, forward), true, camera, muzzle, false)).toBe(true)
+		local offset = (CombatFx.lastRig("Muzzle") :: any).part.Position - camera
+		expect(offset.Magnitude).toBeCloseTo(CombatFx.MIN_CAMERA_DISTANCE)
+		expect(offset.Unit:Dot((muzzle - camera).Unit)).toBeCloseTo(1) -- same screen spot as the muzzle
+		CombatFx.playShot(shot(camera, forward), true, camera, muzzle, true)
+		local boosted = (CombatFx.lastRig("Muzzle") :: any).part.Position - camera
+		expect(boosted.Magnitude).toBeCloseTo(CombatFx.BOOSTED_DISTANCE)
+		expect(CombatFx.BOOSTED_DISTANCE < CombatFx.MIN_CAMERA_DISTANCE).toBe(true) -- nearer reads bigger
+	end)
+
 	it("leaves someone else's puff where their shot started, even right by your camera", function()
 		CombatFx.reset()
 		local camera = Vector3.new(0, 5, 0)

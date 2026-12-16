@@ -93,6 +93,33 @@ describe("HudModel.wins", function()
 	end)
 end)
 
+describe("HudModel.roster", function()
+	it("lists the round's players, those still in first, in the order they joined the round", function()
+		local inRound = { [1] = true, [2] = false, [3] = true }
+		expect(HudModel.roster({ 1, 2, 3 }, inRound)).toEqual({
+			{ id = 1, out = false },
+			{ id = 3, out = false },
+			{ id = 2, out = true },
+		})
+	end)
+
+	it("counts a player who left mid-round as out", function()
+		expect(HudModel.roster({ 4, 5 }, { [5] = true })).toEqual({
+			{ id = 5, out = false },
+			{ id = 4, out = true },
+		})
+	end)
+
+	it("never shows more faces than a server holds", function()
+		local order, inRound = {}, {}
+		for i = 1, Config.Match.MaxPlayers + 3 do
+			table.insert(order, i)
+			inRound[i] = true
+		end
+		expect(#HudModel.roster(order, inRound)).toBe(Config.Match.MaxPlayers)
+	end)
+end)
+
 describe("HudModel.scale", function()
 	it("scales the HUD by the safe area's short side, clamped", function()
 		expect(HudModel.scale(Vector2.new(1920, 1080))).toBe(HudModel.MAX_SCALE)
@@ -241,5 +268,18 @@ describe("HudModel hand rules", function()
 		for i = 2, #slots do
 			expect(slots[i].x > slots[i - 1].x).toBe(true) -- still readable as separate cards
 		end
+	end)
+end)
+
+describe("HudModel.waitingText", function()
+	local need = Config.Match.MinPlayers
+
+	it("shows the players here out of the players needed", function()
+		expect(HudModel.waitingText(1)).toBe(`1/{need}`)
+	end)
+
+	it("never shows more than needed, or less than nobody", function()
+		expect(HudModel.waitingText(need + 3)).toBe(`{need}/{need}`)
+		expect(HudModel.waitingText(-1)).toBe(`0/{need}`)
 	end)
 end)

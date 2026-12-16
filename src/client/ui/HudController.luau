@@ -5,6 +5,7 @@
 --   StormUpdate -> the wall (eased) and the off-screen warning when the local player is outside the circle
 --   CardPicked  -> the local player's own picks join the card fan and pop beside the crosshair
 --   local Humanoid -> HP
+--   each Player's InRound attribute -> the players-left faces under the timer (#19)
 -- Not fed by any server event yet (requests to the programmer in PR #44): round wins
 -- (setWins, for #13), a Curse hitting you (popCard, for #17). The handlers are public so HudPreview and those
 -- issues can call them.
@@ -30,6 +31,9 @@ local HudController = {}
 
 local RENDER_NAME = "BonkHud"
 local EDGE_MARGIN = 56 -- px from the screen edge for the warning arrow
+-- InRound changes are drawn this late: the server clears it for everyone (the winner too) a moment before it sends
+-- the Draft phase, so drawing at once would flash the winner grey. Same wait as the spectator (Spectate.luau).
+local ROSTER_DELAY = 0.5
 
 type State = {
 	hud: Hud.Hud,
@@ -41,11 +45,16 @@ type State = {
 	pendingStorm: Types.StormUpdatePayload?, -- a StormUpdate sent outside a round, drawn when the round starts
 	stormShown: number?, -- the whole seconds the storm chip shows, so it is rewritten only on change
 	clockShown: number?, -- the whole seconds the timer shows, so the text is built only when it changes
+	waiting: boolean, -- the intermission is waiting for enough players: no countdown, show the count instead
 	lastRound: number?, -- the round of the last RoundState, to spot a new match
 	copies: { [string]: number }, -- how many of each card the local player holds this match (for the effect line)
 	rootPart: BasePart?, -- the local character's root, cached per character (no per-frame lookup)
 	healthConnections: { RBXScriptConnection }, -- the current character's Humanoid, dropped on respawn and stop
 	connections: { RBXScriptConnection },
+	roundOrder: { number }, -- UserIds in the order they were first seen in this round
+	seen: { [number]: boolean },
+	watchers: { [Player]: RBXScriptConnection }, -- each player's InRound watch, dropped when they leave
+	rosterQueued: boolean,
 }
 
 local state: State? = nil
@@ -54,12 +63,57 @@ local function current(): State
 	return assert(state, "HudController.start() has not run")
 end
 
+-- shortcut: counts Players only, so bots (#22) don't count yet; add them when the client can see bots.
+local function refreshWaiting(s: State)
+	Hud.setWaiting(s.hud, if s.waiting then HudModel.waitingText(#Players:GetPlayers()) else nil)
+end
+
+-- The players-left row: everyone seen in the round so far, and who is still in it.
+local function refreshRoster(s: State)
+	refreshWaiting(s) -- the same player joins and leaves move the waiting count
+	if s.phase ~= "Round" then
+		Hud.setRoster(s.hud, {})
+		return
+	end
+	local inRound: { [number]: boolean } = {}
+	for _, player in Players:GetPlayers() do
+		if player:GetAttribute("InRound") == true then
+			inRound[player.UserId] = true
+			if not s.seen[player.UserId] then
+				s.seen[player.UserId] = true
+				table.insert(s.roundOrder, player.UserId)
+			end
+		end
+	end
+	Hud.setRoster(s.hud, HudModel.roster(s.roundOrder, inRound))
+end
+
+local function refreshRosterSoon(s: State)
+	if s.rosterQueued then
+		return
+	end
+	s.rosterQueued = true
+	task.delay(ROSTER_DELAY, function()
+		s.rosterQueued = false
+		if state == s then
+			refreshRoster(s)
+		end
+	end)
+end
+
 function HudController.onRoundState(payload: Types.RoundStatePayload)
 	local s = current()
 	if typeof(payload) ~= "table" or typeof(payload.phase) ~= "string" or typeof(payload.endsAt) ~= "number" then
 		return
 	end
+	if payload.phase == "Round" and s.phase ~= "Round" then
+		table.clear(s.seen) -- a new round: a new set of faces
+		table.clear(s.roundOrder)
+	end
 	s.phase = payload.phase
+	s.waiting = payload.waiting == true
+	s.clockShown = nil -- redraw the countdown after a wait
+	refreshRoster(s)
 	s.endsAt = payload.endsAt
 	if typeof(payload.round) == "number" then
 		Hud.setRound(s.hud, payload.round)
@@ -136,7 +190,7 @@ local function render(dt: number)
 	local now = Workspace:GetServerTimeNow()
 	local left = s.endsAt - now
 	local clockSeconds = if left > 0 then math.ceil(left) else 0
-	if s.clockShown ~= clockSeconds then
+	if not s.waiting and s.clockShown ~= clockSeconds then
 		s.clockShown = clockSeconds
 		Hud.setClock(s.hud, clockSeconds)
 	end
@@ -223,10 +277,15 @@ function HudController.start()
 		healthConnections = {},
 		stormShown = -1,
 		clockShown = nil,
+		waiting = false,
 		lastRound = nil,
 		copies = {},
 		rootPart = nil,
 		connections = {},
+		roundOrder = {},
+		seen = {},
+		watchers = {},
+		rosterQueued = false,
 	}
 	state = s
 	-- The HUD's own HP replaces the default health bar (one HP readout, in the style sheet's look).
@@ -262,6 +321,28 @@ function HudController.start()
 		end)
 	)
 
+	local function watchPlayer(other: Player)
+		s.watchers[other] = other:GetAttributeChangedSignal("InRound"):Connect(function()
+			refreshRosterSoon(s)
+		end)
+		refreshRosterSoon(s)
+	end
+	for _, other in Players:GetPlayers() do
+		watchPlayer(other)
+	end
+	table.insert(s.connections, Players.PlayerAdded:Connect(watchPlayer))
+	table.insert(
+		s.connections,
+		Players.PlayerRemoving:Connect(function(other)
+			local watcher = s.watchers[other]
+			if watcher then
+				watcher:Disconnect()
+				s.watchers[other] = nil
+			end
+			refreshRosterSoon(s) -- a player who leaves mid-round turns grey
+		end)
+	)
+
 	-- Remotes waits for the server's folder, so require it only once the HUD is up.
 	local Remotes = require(ReplicatedStorage.Shared.Remotes)
 	table.insert(
@@ -287,6 +368,9 @@ function HudController.stop()
 		connection:Disconnect()
 	end
 	dropHealthWatch(s)
+	for _, watcher in s.watchers do
+		watcher:Disconnect()
+	end
 	pcall(function()
 		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Health, true) -- the default bar comes back with the HUD gone
 	end)
