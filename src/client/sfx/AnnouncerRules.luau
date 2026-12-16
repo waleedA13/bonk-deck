@@ -72,8 +72,8 @@ function AnnouncerRules.roundState(state: State, payload: any): string?
 	end
 	local previous = state.phase
 	state.phase = payload.phase
-	if previous == payload.phase then
-		return nil
+	if previous == nil or previous == payload.phase then
+		return nil -- the first state is a baseline: a late joiner hears no stale call
 	end
 	if payload.phase == "Round" then
 		return "RoundStart"

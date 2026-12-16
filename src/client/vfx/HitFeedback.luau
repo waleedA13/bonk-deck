@@ -15,6 +15,7 @@ local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local CurseFx = require(script.Parent.CurseFx)
 local HitFeel = require(script.Parent.HitFeel)
 
 local HitFeedback = {}
@@ -110,6 +111,10 @@ function HitFeedback.showMarker(tier: HitFeel.Tier)
 	for _, bar in bars do
 		bar.BackgroundColor3 = tint
 		bar.BackgroundTransparency = 0
+		local stroke = bar:FindFirstChildOfClass("UIStroke")
+		if stroke then
+			stroke.Transparency = 0
+		end
 	end
 	local image = markerImage
 	if image then
@@ -133,6 +138,10 @@ function HitFeedback.showMarker(tier: HitFeel.Tier)
 		end
 		for _, bar in bars do
 			TweenService:Create(bar, TweenInfo.new(0.1), { BackgroundTransparency = 1 }):Play()
+			local stroke = bar:FindFirstChildOfClass("UIStroke")
+			if stroke then
+				TweenService:Create(stroke, TweenInfo.new(0.1), { Transparency = 1 }):Play()
+			end
 		end
 		if image then
 			TweenService:Create(image, TweenInfo.new(0.1), { ImageTransparency = 1 }):Play()
@@ -220,7 +229,7 @@ function HitFeedback.shake(amount: number)
 	if not shaking then
 		shaking = true
 		-- After the camera scripts, so the roll applies to this frame's camera and never builds up.
-		RunService:BindToRenderStep(HitFeedback.SHAKE_BIND, Enum.RenderPriority.Camera.Value + 1, onShakeStep)
+		RunService:BindToRenderStep(HitFeedback.SHAKE_BIND, Enum.RenderPriority.Camera.Value + 3, onShakeStep) -- after BonkAim (+1) and DodgeLean (+2)
 	end
 end
 
@@ -231,9 +240,8 @@ function HitFeedback.onHit(payload: any): HitFeel.Plan
 	if plan.marker then
 		HitFeedback.showMarker(plan.tier)
 	end
-	local victim = Players:GetPlayerByUserId(payload.victim)
-	local character = victim and victim.Character
-	if character and victim ~= localPlayer then
+	local character = CurseFx.characterOf(payload.victim)
+	if character and character ~= localPlayer.Character then
 		flashCharacter(character)
 		if plan.stop > 0 then
 			holdPose(character, plan.stop)

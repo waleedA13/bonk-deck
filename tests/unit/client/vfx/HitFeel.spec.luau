@@ -125,6 +125,18 @@ describe("HitFeel.plan", function()
 		expect(stops > 0).toBe(true)
 	end)
 
+	it("spends no stop budget on hits you only watch or take, so your own hit still freezes", function()
+		local budget = HitFeel.newBudget()
+		for i = 1, 20 do
+			local watched = HitFeel.plan(hit(THEM, 3, "ChickenBlaster"), ME, budget, i * 0.01, false)
+			local taken = HitFeel.plan(hit(THEM, ME, "NoodleSniper"), ME, budget, i * 0.01, false)
+			expect(watched.stop).toBe(0)
+			expect(taken.stop).toBe(0)
+		end
+		local mine = HitFeel.plan(hit(ME, THEM, "NoodleSniper"), ME, budget, 0.21, false)
+		expect(mine.stop > 0).toBe(true)
+	end)
+
 	it("plays your own hits louder than other players'", function()
 		local mine = HitFeel.plan(hit(ME, THEM, "ChickenBlaster"), ME, HitFeel.newBudget(), 0, false)
 		local others = HitFeel.plan(hit(THEM, 3, "ChickenBlaster"), ME, HitFeel.newBudget(), 0, false)

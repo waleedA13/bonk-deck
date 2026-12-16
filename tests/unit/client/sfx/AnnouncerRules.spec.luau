@@ -60,12 +60,18 @@ describe("AnnouncerRules.roundState", function()
 
 	it("calls the match win at the match end", function()
 		local s = AnnouncerRules.new()
+		AnnouncerRules.roundState(s, { phase = "Round", round = 5, endsAt = 0 })
 		expect(AnnouncerRules.roundState(s, { phase = "MatchEnd", round = 5, endsAt = 0, winner = 5 })).toBe("MatchWin")
 	end)
 
-	it("stays quiet on a phase it joined late into, apart from a live round start", function()
+	it("stays quiet on the first state a late joiner gets, then calls live changes", function()
+		for _, phase in { "Round", "Draft", "MatchEnd" } do
+			local s = AnnouncerRules.new()
+			expect(AnnouncerRules.roundState(s, { phase = phase, round = 2, endsAt = 0, winner = 5 })).toBe(nil)
+		end
 		local s = AnnouncerRules.new()
-		expect(AnnouncerRules.roundState(s, { phase = "Draft", round = 2, endsAt = 0, winner = 5 })).toBe(nil)
+		AnnouncerRules.roundState(s, { phase = "Draft", round = 2, endsAt = 0 })
+		expect(AnnouncerRules.roundState(s, { phase = "Round", round = 3, endsAt = 0 })).toBe("RoundStart")
 	end)
 end)
 

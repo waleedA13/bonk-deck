@@ -381,6 +381,13 @@ local function stepReloadBar()
 	end
 end
 
+local function lastReloadRunning(t: number): boolean
+	local id = state.target
+	local player = if id then Players:GetPlayerByUserId(id) else nil
+	local endsAt = player and player:GetAttribute("ReloadEndsAt")
+	return typeof(endsAt) == "number" and endsAt > t
+end
+
 local function step()
 	local t = now()
 	local character = targetCharacter()
@@ -401,6 +408,10 @@ local function step()
 	local butter = state.butter
 	if butter and CurseModel.active(butter, t) then
 		showButter(character, butter.usesLeft)
+		stepReloadBar()
+	elseif (headIcon or selfIcon) and lastReloadRunning(t) then
+		-- the server drops the curse as the last slowed reload starts: show it until that reload ends
+		showButter(character, 0)
 		stepReloadBar()
 	elseif headIcon or selfIcon then
 		clearButter()

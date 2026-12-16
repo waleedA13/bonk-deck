@@ -20,6 +20,7 @@ local Sfx = require(script.Parent.Sfx)
 local Announcer = {}
 
 Announcer.SPEAK_LATE = 1 -- s
+Announcer.RETRY_AFTER = 20 -- s before a line whose voice failed to load is asked for again
 Announcer.MIN_CAPTION = 1.8 -- s a caption stays up when the speech is shorter or skipped
 Announcer.GUI_NAME = "BonkAnnouncer"
 Announcer.STICKER_HEIGHT = 44 -- px at HUD scale 1
@@ -41,6 +42,7 @@ local state = AnnouncerRules.new()
 local voices: { [string]: AudioTextToSpeech } = {}
 local loading: { [string]: boolean } = {}
 local busyUntil = 0
+local retryAt: { [string]: number } = {}
 local gui: ScreenGui? = nil
 local sticker: Frame? = nil
 local icon: TextLabel? = nil
@@ -148,11 +150,19 @@ local function showCaption(event: string, text: string, seconds: number)
 	end
 	hideToken += 1
 	local token = hideToken
-	task.delay(seconds, function()
-		if token == hideToken then
+	local function hideWhenDone()
+		if token ~= hideToken then
+			return
+		end
+		-- the voice may have loaded and run longer than the first guess
+		local left = busyUntil - os.clock()
+		if left > 0.01 then
+			task.delay(left, hideWhenDone)
+		else
 			frame.Visible = false
 		end
-	end)
+	end
+	task.delay(seconds, hideWhenDone)
 end
 
 local function voice(text: string): AudioTextToSpeech
@@ -193,12 +203,15 @@ local function speak(event: string)
 	end
 	if tts.IsLoaded then
 		play()
-	elseif not loading[text] then
+	elseif not loading[text] and os.clock() >= (retryAt[text] or 0) then
 		loading[text] = true
 		task.spawn(function()
 			local ok, status = pcall(tts.LoadAsync, tts)
 			loading[text] = nil
-			if ok and status == Enum.AssetFetchStatus.Success and os.clock() - now <= Announcer.SPEAK_LATE then
+			if not (ok and status == Enum.AssetFetchStatus.Success) then
+				-- text to speech is rate limited per server: don't ask again at once
+				retryAt[text] = os.clock() + Announcer.RETRY_AFTER
+			elseif os.clock() - now <= Announcer.SPEAK_LATE then
 				busyUntil = math.max(busyUntil, os.clock() + tts.TimeLength)
 				play()
 			end
@@ -210,6 +223,8 @@ end
 speakNext = function()
 	local now = os.clock()
 	if now < busyUntil - 0.01 then
+		-- a loaded line ran longer than the caption guess: try again when it ends
+		task.delay(busyUntil - now, speakNext)
 		return
 	end
 	local event = AnnouncerRules.take(state, now)

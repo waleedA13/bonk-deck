@@ -97,7 +97,8 @@ function HitFeel.plan(payload: any, localUserId: number, budget: Budget, now: nu
 	local mine = payload.attacker == localUserId
 	local hurt = payload.victim == localUserId
 	local stop = 0
-	if not reducedMotion and tier.stop > 0 and HitFeel.allowStop(budget, now, tier.stop) then
+	-- only hits you land freeze the victim, so only they spend the budget
+	if mine and not hurt and not reducedMotion and tier.stop > 0 and HitFeel.allowStop(budget, now, tier.stop) then
 		stop = math.min(tier.stop, HitFeel.MAX_STOP)
 	end
 	return {
