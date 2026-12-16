@@ -1,0 +1,516 @@
+--!strict
+-- Starts the main menu (#52) and connects it to the rest of the client. Other systems plug in through setHooks:
+-- `play(modeId)` for the match loop (#13) or warm-up (#24), `skins` for the picker (#30), `settings` for #18.
+-- Until a hook is set, PLAY just closes the menu into the map, and SKINS and SETTINGS show "SOON".
+-- Brain Cells (#21) and the last-picked card arrive through setBrainCells and setCard; the menu never guesses.
+-- Preview: in Studio, set the Workspace attribute `MenuPreview = true` to see every piece filled with sample
+-- values. A live server never runs it.
+
+local GuiService = game:GetService("GuiService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+
+local UiKit = require(script.Parent.Parent.UiKit)
+local MainMenu = require(script.Parent.MainMenu)
+local MenuModel = require(script.Parent.MenuModel)
+local MenuMotion = require(script.Parent.MenuMotion)
+local MenuIcons = require(script.Parent.MenuIcons)
+local MenuSounds = require(script.Parent.MenuSounds)
+local SettingsController = require(script.Parent.Parent.Settings.SettingsController)
+local SettingsModel = require(script.Parent.Parent.Settings.SettingsModel)
+local CombatInput = require(script.Parent.Parent.Parent.Weapons.CombatInput)
+
+local MenuController = {}
+
+export type Hooks = {
+	play: ((modeId: string) -> ())?,
+	skins: (() -> ())?,
+	settings: (() -> ())?,
+	skinPicked: ((id: string) -> ())?,
+	sound: ((cue: MainMenu.Cue) -> ())?,
+}
+
+local hooks: Hooks = {}
+local menu: MainMenu.Menu? = nil
+local connections: { RBXScriptConnection } = {}
+local skipIntro: (() -> ())? = nil
+local heroWatch: RBXScriptConnection? = nil
+local retakeHero: (() -> ())? = nil -- copies the character into the menu; skipped while the menu is hidden
+
+-- Fire, scope, dodge and jump stay off behind the menu, as they do behind Settings (#18).
+local function setCombat(on: boolean)
+	(CombatInput.get().Fire.Parent :: InputContext).Enabled = on
+end
+
+local function selectForGamepad(m: MainMenu.Menu)
+	local gamepad = UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
+	MainMenu.setHint(m, gamepad)
+	if gamepad then
+		GuiService.SelectedObject = MainMenu.firstButton(m)
+	end
+end
+
+-- The HUD (#7) has nothing to say while the menu covers the match, and it reads as clutter through the dim.
+-- Its guis are switched by name so HudController keeps running untouched. The thumbstick, jump button and the
+-- touch FIRE, JUMP and DODGE (#18) go with it: they would show through the dim and take touches meant for the menu.
+local FREE_MOUSE = "BonkMenuMouse"
+local mouseFreed = false
+local iconWas = true -- the mouse cursor's state before the menu freed it
+local freeFor = { menu = false, alt = false } -- the menu is open; Alt is held to reach a button in first person
+local menuButton: ScreenGui? = nil
+
+-- First person locks the mouse to the centre again every frame, so while the menu is up or Alt is held it is
+-- freed after the camera each frame (as SettingsController does), or no button could be clicked.
+local function refreshMouse()
+	local want = freeFor.menu or freeFor.alt
+	if want == mouseFreed then
+		return
+	end
+	mouseFreed = want
+	if want then
+		iconWas = UserInputService.MouseIconEnabled
+		RunService:BindToRenderStep(FREE_MOUSE, Enum.RenderPriority.Camera.Value + 10, function()
+			UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+			UserInputService.MouseIconEnabled = true
+		end)
+	else
+		RunService:UnbindFromRenderStep(FREE_MOUSE)
+		UserInputService.MouseIconEnabled = iconWas
+	end
+end
+
+local function setHudVisible(visible: boolean)
+	GuiService.TouchControlsEnabled = visible
+	local playerGui = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
+	for _, name in { "Hud", "HudEdge", "TouchControls" } do
+		local gui = playerGui and playerGui:FindFirstChild(name)
+		if gui and gui:IsA("ScreenGui") then
+			gui.Enabled = visible
+		end
+	end
+	-- The match's old settings gear (#18) stays hidden: SETTINGS sits in the top bar beside MENU instead.
+	local gear = playerGui and playerGui:FindFirstChild("Settings") and playerGui.Settings:FindFirstChild("Gear")
+	if gear and gear:IsA("GuiObject") then
+		gear.Visible = false -- SETTINGS lives in the top bar now
+	end
+	if menuButton then
+		menuButton.Enabled = visible -- the way back to the menu shows only while the match does
+	end
+	freeFor.menu = not visible
+	refreshMouse()
+end
+
+-- MENU and SETTINGS in Roblox's top bar, right after its chat and voice buttons, round and 44 px like them.
+-- First person locks the mouse, so on a computer they are clicked while holding Alt (see refreshMouse).
+local function topBarButton(row: Frame, name: string, icon: MenuIcons.Name, order: number, onPress: () -> ())
+	local button = Instance.new("ImageButton")
+	button.Name = name
+	button.LayoutOrder = order
+	button.Size = UDim2.fromOffset(44, 44)
+	button.BackgroundColor3 = Color3.new(0, 0, 0)
+	button.BackgroundTransparency = 0.3
+	button.AutoButtonColor = true
+	button.Parent = row
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(1, 0)
+	corner.Parent = button
+	local image = MenuIcons.add(button, icon)
+	image.AnchorPoint = Vector2.new(0.5, 0.5)
+	image.Position = UDim2.fromScale(0.5, 0.5)
+	image.Size = UDim2.fromScale(0.78, 0.78)
+	button.Activated:Connect(onPress)
+end
+
+local function newMenuButton(parent: Instance): ScreenGui
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "MenuButton"
+	gui.ResetOnSpawn = false
+	gui.ScreenInsets = Enum.ScreenInsets.TopbarSafeInsets
+	gui.DisplayOrder = 5
+	gui.Enabled = false
+	local row = Instance.new("Frame")
+	row.Name = "Row"
+	row.BackgroundTransparency = 1
+	row.Size = UDim2.fromScale(1, 1)
+	row.Parent = gui
+	local layout = Instance.new("UIListLayout")
+	layout.FillDirection = Enum.FillDirection.Horizontal
+	layout.VerticalAlignment = Enum.VerticalAlignment.Center
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Padding = UDim.new(0, 8) -- the same gap Roblox leaves between its own top bar buttons
+	layout.Parent = row
+	local lead = Instance.new("UIPadding")
+	lead.PaddingLeft = UDim.new(0, 6) -- the inset already starts about 2 px after the chat button
+	lead.Parent = row
+	topBarButton(row, "Menu", "Home", 1, function()
+		MenuController.open()
+	end)
+	topBarButton(row, "Settings", "Settings", 2, function()
+		SettingsController.open()
+	end)
+	gui.Parent = parent
+	return gui
+end
+
+-- The Practice Range (#24) opens through that tab's Range.RangeEntry module. It ships in its own PR, so it is
+-- looked up, not required: until it is in the game the card just closes the menu into the map.
+local function openRange()
+	local client = script.Parent.Parent.Parent
+	local range = client:FindFirstChild("Range")
+	local entry = range and range:FindFirstChild("RangeEntry")
+	if entry and entry:IsA("ModuleScript") then
+		(require :: any)(entry).open()
+	end
+end
+
+-- The shared Settings window (#18) is raised over the menu once (its gui sits under the menu's by default), so it
+-- shows on top whether SETTINGS, P or the gamepad View button opens it.
+local function raiseSettings(m: MainMenu.Menu)
+	local playerGui = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
+	local gui = playerGui and playerGui:FindFirstChild("Settings")
+	if gui and gui:IsA("ScreenGui") then
+		gui.DisplayOrder = math.max(gui.DisplayOrder, m.gui.DisplayOrder + 1)
+	end
+end
+
+local function openSettings(m: MainMenu.Menu)
+	raiseSettings(m)
+	SettingsController.open()
+end
+
+-- While the menu is open the camera shows the map: from its fixed backdrop spot when the map is in the world,
+-- else from where the player stands, looking ahead, so the map is
+-- the backdrop and the player's own character (shown in the menu instead) is behind the lens.
+local function aimBackdrop(open: boolean)
+	local camera = Workspace.CurrentCamera
+	if not camera then
+		return
+	end
+	local character = Players.LocalPlayer.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if open and Workspace:FindFirstChild(MenuModel.MAP_NAME) then
+		camera.CameraType = Enum.CameraType.Scriptable
+		camera.CFrame = CFrame.lookAt(MenuModel.BACKDROP_EYE, MenuModel.BACKDROP_TARGET)
+	elseif open and root and root:IsA("BasePart") then
+		camera.CameraType = Enum.CameraType.Scriptable
+		camera.CFrame = root.CFrame * CFrame.new(0, 4, -2) * CFrame.Angles(math.rad(-10), 0, 0)
+	elseif not open then
+		camera.CameraType = Enum.CameraType.Custom
+	end
+end
+
+function MenuController.close()
+	if menu then
+		MainMenu.setVisible(menu, false)
+		aimBackdrop(false)
+		setHudVisible(true)
+		setCombat(true)
+		GuiService.SelectedObject = nil
+	end
+end
+
+-- Shows the menu on its home page (after a match, or from a "back to menu" button).
+function MenuController.open()
+	if menu then
+		MainMenu.showHome(menu)
+		MainMenu.setVisible(menu, true)
+		aimBackdrop(true)
+		setHudVisible(false)
+		setCombat(false)
+		selectForGamepad(menu)
+		if retakeHero then
+			retakeHero()
+		end
+	end
+end
+
+function MenuController.setHooks(new: Hooks)
+	hooks = new
+end
+
+-- The menu follows the settings SettingsController (#18) keeps as Player attributes: its sounds the
+-- sound-effects and master volumes, the hero card Meme Mode.
+local function followSettings(m: MainMenu.Menu)
+	local player = Players.LocalPlayer
+	local function get(id: string): number
+		return SettingsController.get(id)
+	end
+	MenuSounds.setVolume(SettingsModel.volume(get("Sfx"), get("Master")))
+	MainMenu.setMemeMode(m, get("MemeMode") ~= 0)
+	for _, id in { "Sfx", "Master", "MemeMode" } do
+		table.insert(
+			connections,
+			player:GetAttributeChangedSignal(SettingsModel.attribute(id)):Connect(function()
+				MenuSounds.setVolume(SettingsModel.volume(get("Sfx"), get("Master")))
+				MainMenu.setMemeMode(m, get("MemeMode") ~= 0)
+			end)
+		)
+	end
+end
+
+-- Each mode card with `newUntil` wears NEW while that Player attribute is not true (#24 sets SeenWarmup).
+local function followNewModes(m: MainMenu.Menu)
+	local player = Players.LocalPlayer
+	for _, mode in MenuModel.MODES do
+		local attribute = mode.newUntil
+		if attribute then
+			local function update()
+				MainMenu.setModeNew(m, mode.id, player:GetAttribute(attribute) ~= true)
+			end
+			update()
+			table.insert(connections, player:GetAttributeChangedSignal(attribute):Connect(update))
+		end
+	end
+end
+
+function MenuController.setBrainCells(count: number?)
+	if menu then
+		MainMenu.setBrainCells(menu, count)
+	end
+end
+
+-- The "What's new" panel on the home page; nil hides it.
+function MenuController.setNews(title: string?, body: string?)
+	if menu then
+		MainMenu.setNews(menu, title, body)
+	end
+end
+
+function MenuController.setCard(info: UiKit.CardInfo?)
+	if menu then
+		MainMenu.setCard(menu, info)
+	end
+end
+
+function MenuController.start()
+	if menu then
+		return
+	end
+	local player = Players.LocalPlayer
+	MenuMotion.reduced = GuiService.ReducedMotionEnabled
+	local m = MainMenu.new(player:WaitForChild("PlayerGui"), MenuModel.MODES, {
+		play = function(modeId: string)
+			MenuController.close()
+			if modeId == "PracticeRange" then
+				openRange()
+			elseif hooks.play then
+				hooks.play(modeId)
+			end
+		end,
+		skins = function()
+			if hooks.skins then
+				hooks.skins()
+			end
+		end,
+		settings = function()
+			if hooks.settings then
+				hooks.settings()
+			else
+				openSettings((menu :: any) :: MainMenu.Menu) -- set by the time a button can be pressed
+			end
+		end,
+		skinPicked = function(id: string)
+			player:SetAttribute("SettingSkin", id)
+			if hooks.skinPicked then
+				hooks.skinPicked(id)
+			end
+		end,
+		sound = function(cue: MainMenu.Cue)
+			if hooks.sound then
+				hooks.sound(cue)
+			else
+				MenuSounds.play(cue)
+			end
+		end,
+	})
+	menu = m
+	menuButton = newMenuButton(m.gui.Parent :: Instance)
+	MenuSounds.start()
+	followSettings(m)
+	followNewModes(m)
+
+	local function fit()
+		MainMenu.applyScale(m, m.gui.AbsoluteSize)
+	end
+	fit()
+	table.insert(connections, m.gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit))
+
+	-- The character arrives empty, then its body, then clothes and accessories, with no single "done" signal
+	-- that holds on every client. So the copy is retaken shortly after the last piece lands.
+	local heroToken = 0
+	local function hero(character: Model)
+		if heroWatch then
+			heroWatch:Disconnect()
+		end
+		local retake: () -> ()
+		function retake()
+			if not m.gui.Enabled then
+				return -- a dodge mid-match would clone the whole character for nothing; open() retakes
+			end
+			heroToken += 1
+			local token = heroToken
+			task.delay(0.5, function()
+				if token ~= heroToken or menu ~= m or player.Character ~= character then
+					return
+				end
+				local humanoid = character:FindFirstChildOfClass("Humanoid")
+				if humanoid and humanoid:GetState() == Enum.HumanoidStateType.Freefall then
+					retake() -- still dropping in from the spawn: wait for a standing pose
+				else
+					MainMenu.setHero(m, character)
+					if m.gui.Enabled then
+						aimBackdrop(true) -- the character has landed: this is where the backdrop looks from
+					end
+				end
+			end)
+		end
+		heroWatch = character.DescendantAdded:Connect(retake)
+		retakeHero = retake
+		retake()
+	end
+	table.insert(connections, player.CharacterAdded:Connect(hero))
+	if player.Character then
+		task.spawn(hero, player.Character)
+	end
+
+	table.insert(
+		connections,
+		GuiService:GetPropertyChangedSignal("ReducedMotionEnabled"):Connect(function()
+			MenuMotion.reduced = GuiService.ReducedMotionEnabled
+		end)
+	)
+	table.insert(
+		connections,
+		UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(function()
+			if m.gui.Enabled then
+				selectForGamepad(m)
+				task.defer(setHudVisible, false) -- after TouchControls turns its buttons back on for the new device
+			end
+		end)
+	)
+	table.insert(
+		connections,
+		UserInputService.InputBegan:Connect(function(input: InputObject)
+			if input.KeyCode == Enum.KeyCode.LeftAlt then
+				freeFor.alt = true
+				refreshMouse()
+			end
+			if not m.gui.Enabled then
+				return
+			end
+			local t = input.UserInputType
+			if
+				skipIntro
+				and (
+					t == Enum.UserInputType.MouseButton1
+					or t == Enum.UserInputType.Touch
+					or t == Enum.UserInputType.Keyboard
+					or t == Enum.UserInputType.Gamepad1
+				)
+			then
+				skipIntro()
+				skipIntro = nil
+			end
+			if input.KeyCode == Enum.KeyCode.ButtonB and m.page ~= "Home" and not SettingsController.isOpen() then
+				MainMenu.showHome(m)
+				selectForGamepad(m)
+			end
+		end)
+	)
+
+	local function releaseAlt()
+		freeFor.alt = false
+		refreshMouse()
+	end
+	table.insert(
+		connections,
+		UserInputService.InputEnded:Connect(function(input: InputObject)
+			if input.KeyCode == Enum.KeyCode.LeftAlt then
+				releaseAlt()
+			end
+		end)
+	)
+	-- Alt released in another window never reaches the game.
+	table.insert(connections, UserInputService.WindowFocusReleased:Connect(releaseAlt))
+
+	if RunService:IsStudio() and Workspace:GetAttribute("MenuPreview") == true then
+		MenuController.setHooks({
+			skins = function()
+				print("[MenuPreview] skins")
+			end,
+			play = function(modeId: string)
+				print("[MenuPreview] play", modeId)
+			end,
+			sound = nil,
+		})
+		MainMenu.setBrainCells(m, 1250)
+	end
+
+	MainMenu.setPlayer(m, player.DisplayName, nil)
+	task.spawn(function()
+		local ok, image = pcall(function()
+			return Players:GetUserThumbnailAsync(
+				player.UserId,
+				Enum.ThumbnailType.HeadShot,
+				Enum.ThumbnailSize.Size100x100
+			)
+		end)
+		if ok and menu == m then
+			MainMenu.setPlayer(m, player.DisplayName, image)
+		end
+	end)
+	-- The logo's weapon is the Pool Noodle Sniper (#8), which lives in the place, not in this repo.
+	local weapons = ReplicatedStorage:FindFirstChild("Weapons")
+	local sniper = weapons and weapons:FindFirstChild("NoodleSniper")
+	if sniper and sniper:IsA("Model") then
+		MainMenu.setLogoModel(m, sniper)
+	end
+	MainMenu.startIdle(m)
+	setHudVisible(false)
+	raiseSettings(m)
+	setCombat(false)
+	-- Closing Settings over the menu turns combat back on and drops the gamepad's selection: undo both.
+	local combat = CombatInput.get().Fire.Parent :: InputContext
+	table.insert(
+		connections,
+		combat:GetPropertyChangedSignal("Enabled"):Connect(function()
+			if combat.Enabled and m.gui.Enabled then
+				combat.Enabled = false
+				selectForGamepad(m)
+			end
+		end)
+	)
+	skipIntro = MainMenu.intro(m)
+	selectForGamepad(m)
+end
+
+function MenuController.stop()
+	for _, connection in connections do
+		connection:Disconnect()
+	end
+	table.clear(connections)
+	if heroWatch then
+		heroWatch:Disconnect()
+		heroWatch = nil
+		retakeHero = nil
+	end
+	if menu then
+		MainMenu.destroy(menu)
+		menu = nil
+		MenuSounds.stop()
+		aimBackdrop(false)
+		setHudVisible(true)
+	end
+	if menuButton then
+		menuButton:Destroy()
+		menuButton = nil
+	end
+	freeFor.alt = false
+	refreshMouse()
+	skipIntro = nil
+end
+
+return MenuController

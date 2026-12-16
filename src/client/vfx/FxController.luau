@@ -1,23 +1,29 @@
 --!strict
--- Wires the placeholder fire and hit effects (#7) to combat events. The effects themselves are in CombatFx (spec).
---   HitLanded (server to all) -> CombatFx.playHit: your own hits, landed or taken, always play
---   shotFired(FirePayload)    -> Viewmodel.shot + CombatFx.playShot: #4's client calls this next to
---                                Remotes.Fire:FireServer, so your gun kicks and puffs at once
--- Other players' muzzle puffs need a server-to-clients shot event, which doesn't exist yet (request to the
--- programmer in PR #44). Sound hooks stay silent: no licensed sound is in AudioConfig yet (#23), and every effect
--- here is visual anyway.
+-- Wires the fire, hit, curse and announcer feedback (#7, #23) to the server's events:
+--   HitLanded   -> HitFeedback (hitmarker, victim flash, hit-stop, shake; tuned per weapon by HitFeel),
+--                  CombatFx.playHit (burst, plus the heavy anime burst for the Noodle Sniper) and the hit sound
+--   Knockout    -> Announcer (knockout, two-for-one, Leader down)
+--   RoundState  -> Announcer (round start, round winner or nobody, match win)
+--   CurseState  -> CurseFx (Sauce Trail splats, Butter Fingers icons) and the announcer's "Leader cursed" call
+--   shotFired(FirePayload) -> Viewmodel.shot + CombatFx.playShot: #4's client calls this next to
+--                             Remotes.Fire:FireServer, so your gun kicks and puffs at once
+-- Every sound and announcer call has a visual twin (marker, burst, icon, caption), so the game reads with sound off.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Types = require(ReplicatedStorage.Shared.Types)
+local Announcer = require(script.Parent.Parent.sfx.Announcer)
+local Sfx = require(script.Parent.Parent.sfx.Sfx)
 local CombatFx = require(script.Parent.CombatFx)
+local CurseFx = require(script.Parent.CurseFx)
+local HitFeedback = require(script.Parent.HitFeedback)
 local Viewmodel = require(script.Parent.Viewmodel.Viewmodel)
 
 local FxController = {}
 
-local connection: RBXScriptConnection? = nil
+local connections: { RBXScriptConnection } = {}
 
 -- The Practice Range (#24) counts your real shots for its accuracy: RangeController sets this, nil elsewhere.
 FxController.onShot = nil :: ((Types.FirePayload) -> ())?
@@ -28,7 +34,28 @@ local function cameraPosition(): Vector3?
 end
 
 function FxController.onHitLanded(payload: Types.HitLandedPayload)
-	CombatFx.playHit(payload, Players.LocalPlayer.UserId, cameraPosition())
+	if not CombatFx.validHit(payload) then
+		return
+	end
+	local plan = HitFeedback.onHit(payload)
+	if
+		CombatFx.playHit(payload, Players.LocalPlayer.UserId, cameraPosition(), plan.tier.ring)
+		or plan.marker
+		or plan.hurt
+	then
+		Sfx.play(plan.tier.sound, plan.volume)
+	end
+end
+
+function FxController.onKnockout(payload: Types.KnockoutPayload)
+	local leader = Workspace:GetAttribute("Leader")
+	Announcer.onKnockout(payload, if typeof(leader) == "number" and leader ~= 0 then leader else nil)
+end
+
+function FxController.onCurseState(payload: Types.CurseStatePayload)
+	if #CurseFx.onCurseState(payload) > 0 then
+		Announcer.call("LeaderCursed")
+	end
 end
 
 -- The local player fired (#4 calls this with the same payload it sends to the server). The held weapon (#82) kicks,
@@ -44,20 +71,28 @@ function FxController.shotFired(payload: Types.FirePayload)
 end
 
 function FxController.start()
-	if connection then
+	if #connections > 0 then
 		return
 	end
 	local Remotes = require(ReplicatedStorage.Shared.Remotes)
-	connection = Remotes.HitLanded.OnClientEvent:Connect(FxController.onHitLanded)
+	connections = {
+		Remotes.HitLanded.OnClientEvent:Connect(FxController.onHitLanded),
+		Remotes.Knockout.OnClientEvent:Connect(FxController.onKnockout),
+		Remotes.RoundState.OnClientEvent:Connect(Announcer.onRoundState),
+		Remotes.CurseState.OnClientEvent:Connect(FxController.onCurseState),
+	}
 end
 
 function FxController.stop()
-	local c = connection
-	if c then
+	for _, c in connections do
 		c:Disconnect()
-		connection = nil
 	end
+	table.clear(connections)
 	CombatFx.reset()
+	HitFeedback.stop()
+	CurseFx.stop()
+	Announcer.stop()
+	Sfx.stop()
 end
 
 return FxController
