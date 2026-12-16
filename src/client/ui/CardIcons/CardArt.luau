@@ -2,8 +2,12 @@
 -- Card pictures (#17, approved by shakoifish-dotcom 2026-12-14): 11 original icons modelled and rendered in
 -- Blender, packed into one sheet so the whole set is a single texture. Cell order is left to right, top to bottom.
 -- Sources (the .blend, GLBs and build script) are not in the repo yet; see HANDOFF §3.
+-- A card file's own `image` (#10, drawn here since #83) wins over its sheet cell.
 
 local ContentProvider = game:GetService("ContentProvider")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Cards = require(ReplicatedStorage.Shared.Cards)
 
 local CardArt = {}
 
@@ -37,43 +41,83 @@ function CardArt.rect(cardId: string): Vector2?
 	return Vector2.new(i % COLUMNS, i // COLUMNS) * CardArt.CELL
 end
 
-local sheetReady = false
+export type Picture = { image: string, offset: Vector2, size: Vector2 }
 
-local function hideWindow(window: GuiObject)
-	window.BackgroundTransparency = 1
+-- What to draw for a card: its own `image` (#10) uncropped, else its sheet cell, else nil (plain window). The whole
+-- sheet never counts as a card's own image, because it would show every other card's picture.
+function CardArt.picture(cardId: string, card: { image: string? }?): Picture?
+	local own = card and card.image
+	if own and own ~= CardArt.SHEET then
+		return { image = own, offset = Vector2.zero, size = Vector2.zero }
+	end
+	local offset = CardArt.rect(cardId)
+	if offset == nil or CardArt.SHEET == "" then
+		return nil
+	end
+	return { image = CardArt.SHEET, offset = offset, size = Vector2.new(CardArt.CELL, CardArt.CELL) }
+end
+
+-- Per image: loaded, or the windows waiting while it loads. A loaded image is never preloaded again; a failed load
+-- forgets its waiting list, so the next redraw tries again.
+local loaded: { [string]: boolean } = {}
+local waiting: { [string]: { GuiObject } } = {}
+
+local function setPlain(window: GuiObject, plain: boolean)
+	window.BackgroundTransparency = if plain then 0 else 1
 	for _, edge in window:GetChildren() do
 		if edge:IsA("UIStroke") then
-			edge.Enabled = false
+			edge.Enabled = plain
 		end
 	end
 end
 
+-- Hides the plain window only if it still shows `image`: windows are reused, and may have moved on to another card.
+local function reveal(window: GuiObject, image: string)
+	local label = window:FindFirstChild("Art")
+	if label and label:IsA("ImageLabel") and label.Image == image then
+		setPlain(window, false)
+	end
+end
+
 -- Show the card's picture in `window` (a UiKit card's ArtWindow), on the "Art" label UiKit already puts there. The
--- window's white fill and outline go away once the picture has loaded, so a slow or failed load still shows the plain
--- window. Returns false, and leaves the window as it was, when there is no sheet or no picture for this card.
+-- window's white fill and outline go away once that picture has loaded, so a slow or failed load still shows the
+-- plain window. Returns false, and leaves the window as it was, when the card has no picture.
 function CardArt.apply(window: GuiObject, cardId: string): boolean
-	local offset = CardArt.rect(cardId)
-	local image = window:FindFirstChild("Art")
-	if offset == nil or CardArt.SHEET == "" or image == nil or not image:IsA("ImageLabel") then
+	local picture = CardArt.picture(cardId, Cards.get(cardId))
+	local label = window:FindFirstChild("Art")
+	if picture == nil or label == nil or not label:IsA("ImageLabel") then
 		return false
 	end
-	image.ImageRectOffset = offset
-	image.ImageRectSize = Vector2.new(CardArt.CELL, CardArt.CELL)
-	image.Image = CardArt.SHEET
+	-- Set all three every time: a reused label must not keep the last card's crop.
+	label.ImageRectOffset = picture.offset
+	label.ImageRectSize = picture.size
+	label.Image = picture.image
 
-	if sheetReady then
-		hideWindow(window)
-	else
-		task.spawn(function()
-			-- Pass the label, not the id: preloading the bare id reports Failure for this image (seen in Studio)
-			ContentProvider:PreloadAsync({ image }, function(_, status)
-				sheetReady = sheetReady or status == Enum.AssetFetchStatus.Success
-			end)
-			if sheetReady then
-				hideWindow(window)
-			end
-		end)
+	local image = picture.image
+	setPlain(window, not loaded[image])
+	if loaded[image] then
+		return true
 	end
+	if waiting[image] then
+		table.insert(waiting[image], window)
+		return true
+	end
+	local windows = { window }
+	waiting[image] = windows
+	task.spawn(function()
+		local ok = false
+		-- Pass the label, not the id: preloading the bare id reports Failure for this image (seen in Studio)
+		ContentProvider:PreloadAsync({ label }, function(_, status)
+			ok = ok or status == Enum.AssetFetchStatus.Success
+		end)
+		waiting[image] = nil
+		loaded[image] = ok
+		if ok then
+			for _, w in windows do
+				reveal(w, image)
+			end
+		end
+	end)
 	return true
 end
 
