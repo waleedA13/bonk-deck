@@ -48,6 +48,38 @@ describe("Cards", function()
 		expect(CardValidator.validateAll(entries)).toEqual({})
 	end)
 
+	it("gives each launch card its own uploaded picture (#10), never shared with another card", function()
+		-- BubbleWrapArmor and MewingStreak join this list once #15 adds their card files.
+		local launchCards = {
+			"BananaDrop",
+			"BiggerMag",
+			"ButterFingers",
+			"ExtraCrispy",
+			"FastHands",
+			"MoonShoes",
+			"RocketNoodles",
+			"SauceTrail",
+			"SpamClicker",
+			"ThiccSkin",
+			"TripleJump",
+			"VampireFangs",
+			"Zoomies",
+		}
+		for _, id in launchCards do
+			local card = Cards.get(id)
+			assert(card, `{id} is missing`)
+			assert(card.image, `{id} has no image: upload its icon and add the Image id`)
+		end
+		local seen: { [string]: string } = {}
+		for _, card in Cards.all() do
+			local image = card.image
+			if image then
+				assert(seen[image] == nil, `{card.id} and {seen[image]} share the image {image}`)
+				seen[image] = card.id
+			end
+		end
+	end)
+
 	it("is read-only all the way down, so no code changes a card at runtime", function()
 		local card = Cards.get("Zoomies")
 		assert(card, "Zoomies is missing")

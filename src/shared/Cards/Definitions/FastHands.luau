@@ -9,6 +9,7 @@ local card: CardTypes.Card = {
 	rarity = "Based",
 	type = "Upgrade",
 	target = "Self",
+	image = "rbxassetid://130754543171498",
 	effects = {
 		{ kind = "stat", stat = "ReloadTime", mul = 0.6 },
 	},
