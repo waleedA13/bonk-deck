@@ -64,6 +64,7 @@ local POP_OUT = TweenInfo.new(Hud.POP_OUT_SECONDS, Enum.EasingStyle.Quad, Enum.E
 Hud.HEALTH_COLOR = Color3.fromHex("#3DDC68")
 Hud.CHIP_SECONDS = 0.6 -- hold, then slide: the damage chunk's whole catch-up
 local CHIP = TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, false, Hud.CHIP_SECONDS - 0.35)
+local CHIP_FOLLOW = TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out) -- a hit while it moves: no new hold
 local SPIN = TweenInfo.new(UiStyle.BrainrotSpinSeconds, Enum.EasingStyle.Linear, Enum.EasingDirection.In, -1)
 
 local function screenGui(name: string, insets: Enum.ScreenInsets, order: number, parent: Instance): ScreenGui
@@ -330,15 +331,19 @@ function Hud.setHealth(hud: Hud, current: number, max: number)
 	hud.hp.TextColor3 = if low then Colors.Danger else Colors.Text
 	hud.hpFill.Size = UDim2.fromScale(share, 1)
 	hud.hpFill.BackgroundColor3 = if low then Colors.Danger else Hud.HEALTH_COLOR
+	local state = hud.chipTween and hud.chipTween.PlaybackState
+	local moving = state == Enum.PlaybackState.Playing or state == Enum.PlaybackState.Delayed
 	if hud.chipTween then
 		hud.chipTween:Cancel()
 		hud.chipTween = nil
 	end
-	-- A heal or Reduced Motion snaps the chunk; a hit leaves it showing the loss, then it slides down.
+	-- A heal or Reduced Motion snaps the chunk; a hit leaves it showing the loss, then it slides down. Under steady
+	-- fire each hit retargets the moving chunk with no new hold, so it never freezes until the shooting stops.
 	if hud.options.reducedMotion or share >= hud.hpChip.Size.X.Scale then
 		hud.hpChip.Size = UDim2.fromScale(share, 1)
 	else
-		local tween = TweenService:Create(hud.hpChip, CHIP, { Size = UDim2.fromScale(share, 1) })
+		local tween =
+			TweenService:Create(hud.hpChip, if moving then CHIP_FOLLOW else CHIP, { Size = UDim2.fromScale(share, 1) })
 		hud.chipTween = tween
 		tween:Play()
 	end
@@ -451,6 +456,11 @@ function Hud.setReducedMotion(hud: Hud, reduced: boolean)
 	if reduced then
 		stopPopMotion(hud)
 		hud.popScale.Scale = 1
+		if hud.chipTween then
+			hud.chipTween:Cancel()
+			hud.chipTween = nil
+			hud.hpChip.Size = hud.hpFill.Size
+		end
 	end
 end
 

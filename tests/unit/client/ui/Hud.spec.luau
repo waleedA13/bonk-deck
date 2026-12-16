@@ -293,9 +293,26 @@ describe("Hud motion (Reduced Motion off)", function()
 		expect(moving.hpChip.Size.X.Scale).toBeCloseTo(0.8, 4)
 	end)
 
+	it("keeps the damage chunk sliding under steady fire instead of holding on every hit", function()
+		Hud.setHealth(moving, 100, 100)
+		Hud.setHealth(moving, 60, 100)
+		task.wait(0.2) -- still in the first hit's hold
+		Hud.setHealth(moving, 30, 100) -- a second hit: the chunk follows at once, no new hold
+		task.wait(0.45)
+		expect(moving.hpChip.Size.X.Scale).toBeCloseTo(0.3, 2)
+		task.wait(0.3) -- caught up and stopped: the next hit gets the hold again
+		Hud.setHealth(moving, 10, 100)
+		task.wait(0.15)
+		expect(moving.hpChip.Size.X.Scale).toBeCloseTo(0.3, 2)
+	end)
+
 	it("stops the rainbow and the pop scaling when Reduced Motion is switched on mid-match", function()
 		Hud.popCard(moving, { name = "Brainrot", tier = "Mythic" })
+		Hud.setHealth(moving, 100, 100)
+		Hud.setHealth(moving, 50, 100) -- the damage chunk is mid-slide
 		Hud.setReducedMotion(moving, true)
+		expect(moving.hpChip.Size.X.Scale).toBeCloseTo(0.5, 4)
+		expect(moving.chipTween).toBeNil()
 		expect(moving.popSpin).toBeNil()
 		expect(moving.popScale.Scale).toBe(1)
 		expect(moving.options.reducedMotion).toBe(true)
