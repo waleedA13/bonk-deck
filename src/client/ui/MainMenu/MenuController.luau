@@ -20,6 +20,7 @@ local MenuMotion = require(script.Parent.MenuMotion)
 local MenuIcons = require(script.Parent.MenuIcons)
 local MenuSounds = require(script.Parent.MenuSounds)
 local SettingsController = require(script.Parent.Parent.Settings.SettingsController)
+local SkinPickerController = require(script.Parent.Parent.SkinPicker.SkinPickerController)
 local SettingsModel = require(script.Parent.Parent.Settings.SettingsModel)
 local CombatInput = require(script.Parent.Parent.Parent.Weapons.CombatInput)
 
@@ -38,6 +39,8 @@ local menu: MainMenu.Menu? = nil
 local connections: { RBXScriptConnection } = {}
 local skipIntro: (() -> ())? = nil
 local heroWatch: RBXScriptConnection? = nil
+local snapBack: (() -> ())? = nil -- shows the server's EquippedSkin again; set by followSkin
+local SNAP_BACK_SECONDS = 2 -- how long a pick waits for the server before the page shows its answer
 local retakeHero: (() -> ())? = nil -- copies the character into the menu; skipped while the menu is hidden
 
 -- Fire, scope, dodge and jump stay off behind the menu, as they do behind Settings (#18).
@@ -251,6 +254,22 @@ local function followSettings(m: MainMenu.Menu)
 	end
 end
 
+-- The server's EquippedSkin is the truth (#30): the Characters page shows it, and a pick it turns down
+-- snaps back after SNAP_BACK_SECONDS (as #30's own picker does). No EquippedSkin yet means your own avatar.
+local function followSkin(m: MainMenu.Menu)
+	local player = Players.LocalPlayer
+	local function update()
+		local id = player:GetAttribute("EquippedSkin")
+		local want = if type(id) == "string" then id else MenuModel.SKINS[1].id
+		if menu == m and m.skin ~= want then
+			MainMenu.setSkin(m, want)
+		end
+	end
+	snapBack = update
+	update()
+	table.insert(connections, player:GetAttributeChangedSignal("EquippedSkin"):Connect(update))
+end
+
 -- Each mode card with `newUntil` wears NEW while that Player attribute is not true (#24 sets SeenWarmup).
 local function followNewModes(m: MainMenu.Menu)
 	local player = Players.LocalPlayer
@@ -313,7 +332,11 @@ function MenuController.start()
 			end
 		end,
 		skinPicked = function(id: string)
-			player:SetAttribute("SettingSkin", id)
+			SkinPickerController.equip(id)
+			local snap = snapBack
+			if snap then
+				task.delay(SNAP_BACK_SECONDS, snap)
+			end
 			if hooks.skinPicked then
 				hooks.skinPicked(id)
 			end
@@ -331,6 +354,7 @@ function MenuController.start()
 	MenuSounds.start()
 	followSettings(m)
 	followNewModes(m)
+	followSkin(m)
 
 	local function fit()
 		MainMenu.applyScale(m, m.gui.AbsoluteSize)
@@ -496,6 +520,7 @@ function MenuController.stop()
 		heroWatch:Disconnect()
 		heroWatch = nil
 		retakeHero = nil
+		snapBack = nil
 	end
 	if menu then
 		MainMenu.destroy(menu)

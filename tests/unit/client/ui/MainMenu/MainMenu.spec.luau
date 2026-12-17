@@ -265,6 +265,46 @@ describe("MainMenu", function()
 		expect(menu.skinTiles[2].holder:FindFirstChild("Soon")).never.toBeNil()
 	end)
 
+	it("stands the whole character on the stage, feet and hat included", function()
+		-- A deep, tall body (a cape, a plume): the near corners come out bigger than the middle.
+		local skins = Instance.new("Folder")
+		skins.Name = "Skins"
+		local model = Instance.new("Model")
+		model.Name = "SirYapsalot"
+		local body = Instance.new("Part")
+		body.Name = "Head"
+		body.Size = Vector3.new(3, 6, 4)
+		body.Position = Vector3.new(0, 3, 0)
+		body.Parent = model
+		model.Parent = skins
+		skins.Parent = ReplicatedStorage
+		local framed = MainMenu.new(Instance.new("Folder"), MenuModel.MODES, {
+			play = function() end,
+			skins = function() end,
+			settings = function() end,
+			sound = nil,
+		})
+		framed.skinStage.show(2)
+		local view = framed.skinStage.view
+		local camera = view.CurrentCamera :: Camera
+		local copy = view:FindFirstChild("SirYapsalot", true) :: Model
+		local size = view.AbsoluteSize
+		local aspect = if size.Y > 0 then size.X / size.Y else 1
+		local tanV = math.tan(math.rad(camera.FieldOfView / 2))
+		local centre, extents = copy:GetBoundingBox()
+		for _, x in { -1, 1 } do
+			for _, y in { -1, 1 } do
+				for _, z in { -1, 1 } do
+					local corner = camera.CFrame:PointToObjectSpace(centre * (extents / 2 * Vector3.new(x, y, z)))
+					local depth = -corner.Z
+					expect(math.abs(corner.Y / depth / tanV)).toBeLessThan(1) -- inside top and bottom
+					expect(math.abs(corner.X / depth / (tanV * aspect))).toBeLessThan(1) -- inside both sides
+				end
+			end
+		end
+		skins:Destroy()
+	end)
+
 	it("opens a character whose model is in the game and stands it on the stage", function()
 		local skins = Instance.new("Folder")
 		skins.Name = "Skins"
@@ -293,7 +333,7 @@ describe("MainMenu", function()
 		-- The badge shows the picked character's face in place of the Roblox headshot.
 		local badgeSkin = withModel.face:FindFirstChild("Skin") :: ViewportFrame
 		expect(badgeSkin.Visible).toBe(true)
-		expect(badgeSkin:FindFirstChild("SirYapsalot")).never.toBeNil()
+		expect(badgeSkin:FindFirstChild("SirYapsalot", true)).never.toBeNil()
 		expect(withModel.face.ImageTransparency).toBe(1)
 		-- Looking at another character does not pick it: PICK does.
 		withModel.skinStage.show(1)

@@ -121,8 +121,25 @@ local function pose(view: ViewportFrame, model: Model, bust: boolean)
 	end
 	local camera = Instance.new("Camera")
 	camera.FieldOfView = 30
-	local distance = height / 2 / math.tan(math.rad(camera.FieldOfView / 2)) * 1.1
-	camera.CFrame = CFrame.lookAt(focus + Vector3.new(-0.3, 0.1, -1).Unit * distance, focus)
+	local tanV = math.tan(math.rad(camera.FieldOfView / 2))
+	local back = Vector3.new(-0.3, 0.1, -1).Unit
+	local distance = height / 2 / tanV * 1.1
+	if not bust then
+		-- Fit every corner of the box, not its middle: a cape or a hat nearer the lens draws bigger and got cut.
+		local turn = CFrame.lookAt(back, Vector3.zero)
+		local shown = view.AbsoluteSize
+		local tanH = tanV * (if shown.Y > 0 then shown.X / shown.Y else 1)
+		distance = 0
+		for _, corner in
+			{ Vector3.new(-1, -1, -1), Vector3.new(-1, -1, 1), Vector3.new(-1, 1, -1), Vector3.new(-1, 1, 1) }
+		do
+			for _, flip in { 1, -1 } do
+				local r = turn:VectorToObjectSpace(centre * (size / 2 * corner * flip) - focus)
+				distance = math.max(distance, r.Z + math.max(math.abs(r.Y) / tanV, math.abs(r.X) / tanH) * 1.1)
+			end
+		end
+	end
+	camera.CFrame = CFrame.lookAt(focus + back * distance, focus)
 	camera.Parent = view
 	view.CurrentCamera = camera
 end
@@ -496,6 +513,13 @@ function MenuPages.skins(
 		pick.button.Text = if index == chosen then "PICKED" else "PICK"
 		pick.button.BackgroundColor3 = if index == chosen then Colors.Curse else Colors.Action
 	end
+	-- The page is built before layout, so the first fit uses a stale size: fit again once the stage has its own.
+	view:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+		local model = models[shown]
+		if model then
+			pose(view, model, false)
+		end
+	end)
 	stage = {
 		view = view,
 		face = bigFace,
