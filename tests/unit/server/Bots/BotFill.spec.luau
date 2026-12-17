@@ -34,6 +34,14 @@ describe("BotFill.decide", function()
 		expect(decide({ waitedSeconds = AFTER })).toBe(MAX - 1)
 	end)
 
+	-- #135: `humans` counts players in the match (pressed PLAY); the wait counts from the first player in the server,
+	-- so time spent in the menu is queue time and a late PLAY gets bots at once.
+	it("adds no bot for players who only sit in the menu, however long they wait", function()
+		expect(decide({ humans = 0, waitedSeconds = AFTER * 10 })).toBe(0)
+		expect(decide({ humans = 0, bots = 3, waitedSeconds = AFTER * 10 })).toBe(-3)
+		expect(decide({ humans = 1, waitedSeconds = AFTER * 10 })).toBe(MAX - 1)
+	end)
+
 	it("fills the empty slots as soon as a countdown starts with 2 or more players", function()
 		expect(decide({ waiting = false, humans = 2 })).toBe(MAX - 2)
 		expect(decide({ waiting = false, humans = 2, bots = 4 })).toBe(0)
