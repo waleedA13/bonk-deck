@@ -19,8 +19,7 @@
 -- (`leaveMatch`). A PLAY while the match is full (Config.Match.MaxPlayers) waits for a seat: one that frees, or a
 -- fill bot the seat maker (BotService) removes at the next phase start. Bots (#22) and Studio checks join with
 -- `addParticipant` and their own respawn function. Other systems listen with `onPhase` (the draft, #16; bots, #22)
--- and read
--- `snapshot` (wins, the Leader, who was knocked out first this round, for #16's offers and last place).
+-- and read `snapshot` (wins, the Leader, who was knocked out first this round, for #16's offers and last place).
 -- #21: matchStarted when round 1 starts, roundFinished after each round, matchFinished at MatchEnd.
 -- #12: weapon picks open in the Intermission and close when round 1 starts (CombatService.setPicksOpen).
 -- #98: each match's Intermission starts by loading the next map (MapService), before anyone respawns, and the loop
@@ -119,6 +118,15 @@ local function count(): number
 		n += 1
 	end
 	return n
+end
+
+local function queuedAt(id: number): number?
+	for i, player in queue do
+		if player.UserId == id then
+			return i
+		end
+	end
+	return nil
 end
 
 local function ids(): { number }
@@ -754,8 +762,13 @@ function RoundService.removeParticipant(id: number)
 	admit(false)
 end
 
--- A player is leaving: the leaving listeners may hand the slot over (#22); whoever is still in the match is removed.
+-- A player is leaving: out of the line for a seat (#135); the leaving listeners may hand the slot over (#22); whoever
+-- is still in the match is removed.
 function RoundService.playerLeaving(id: number)
+	local at = queuedAt(id) -- #135: still waiting for a seat: just out of the line
+	if at then
+		table.remove(queue, at)
+	end
 	for _, listener in table.clone(leavingListeners) do
 		-- its own thread: an error is caught, and a yield can't hold up the removal below (the rest of a yielding
 		-- listener runs later, against a slot that is already gone, so it gets a warning)
@@ -792,6 +805,9 @@ playerRespawn = function(player: Player): Respawn
 		while loading[player] and player:IsDescendantOf(game) do
 			task.wait(0.05)
 		end
+		if not player:IsDescendantOf(game) then -- left while the older load ran
+			return nil
+		end
 		loading[player] = true
 		local ok, err = pcall(player.LoadCharacterAsync, player)
 		loading[player] = nil
@@ -820,15 +836,6 @@ end
 -- #135: whether `id` is in the match (a player who pressed PLAY, or a bot).
 function RoundService.inMatch(id: number): boolean
 	return participants[id] ~= nil
-end
-
-local function queuedAt(id: number): number?
-	for i, player in queue do
-		if player.UserId == id then
-			return i
-		end
-	end
-	return nil
 end
 
 -- #135: whether `id` pressed PLAY and hasn't gone back to the menu: in the match, or waiting for a seat.
@@ -917,10 +924,6 @@ function RoundService.start()
 		join(player)
 	end
 	Players.PlayerRemoving:Connect(function(player: Player)
-		local at = queuedAt(player.UserId)
-		if at then
-			table.remove(queue, at)
-		end
 		RoundService.playerLeaving(player.UserId)
 	end)
 	RunService.Heartbeat:Connect(function()

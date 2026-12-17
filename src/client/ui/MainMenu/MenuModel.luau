@@ -45,6 +45,22 @@ MenuModel.MODES = table.freeze({
 	}),
 }) :: { Mode }
 
+-- #135: the modes as the picker shows them, with the ones in `locked` shown locked (SOON): a mode whose way in isn't
+-- in the game yet (the Practice Range until #24's remote exists) would close the menu onto a player with no body.
+function MenuModel.withLocked(modes: { Mode }, locked: { [string]: boolean }): { Mode }
+	local shown = {}
+	for _, mode in modes do
+		if locked[mode.id] and mode.enabled then
+			local copy = table.clone(mode)
+			copy.enabled = false
+			table.insert(shown, table.freeze(copy))
+		else
+			table.insert(shown, mode)
+		end
+	end
+	return shown
+end
+
 -- The card the picker opens on: the first one that can be played.
 function MenuModel.defaultMode(modes: { Mode }): number
 	for i, mode in modes do

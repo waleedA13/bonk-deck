@@ -50,19 +50,22 @@ export type SeatBot = {
 	id: number,
 	wins: number, -- round wins this match
 	takeover: boolean, -- took a leaver's slot (#22)
+	leads: boolean, -- the Leader, or the last round's winner
 }
 
 -- #135: a player pressed PLAY while the match is full. The bot to remove at the next safe point (a phase start,
--- before anyone spawns) to give them its seat: the one with the fewest round wins, the newest on a tie. Mid-match
--- never a bot holding a leaver's slot, and none on the podium (it may be the match winner); in the lobby any bot.
--- nil: no seat to free, the player waits.
+-- before anyone spawns) to give them its seat. Mid-match only a fill bot that is out of the race: no round wins,
+-- not the Leader or the last round's winner (removing one would change the Leader and waste Curses picked against
+-- it), and not holding a leaver's slot; the newest first. In the lobby any bot, the fewest wins first. None on the
+-- podium (it may be the match winner). nil: no seat to free, the player waits for one or the next Intermission.
 function BotFill.seatFor(bots: { SeatBot }, phase: string): number?
 	if phase == "MatchEnd" then
 		return nil
 	end
+	local lobby = phase == "Intermission"
 	local pick: SeatBot? = nil
 	for _, bot in bots do
-		if bot.takeover and phase ~= "Intermission" then
+		if not lobby and (bot.takeover or bot.leads or bot.wins > 0) then
 			continue
 		end
 		if pick == nil or bot.wins < pick.wins or (bot.wins == pick.wins and bot.id < pick.id) then
@@ -75,14 +78,19 @@ end
 export type Leaving = {
 	phase: string,
 	participants: number, -- in the match, the leaver included
-	othersLeft: boolean, -- another player is still in the server
+	othersLeft: boolean, -- another player is still in the match
+	replacedBefore: boolean, -- a bot already took this player's slot this match (#135)
 }
 
 -- Does a bot take a leaving player's slot? Only mid-match (Round or Draft), only while another player stays (the
 -- last player's leave sends every bot home), and not past a full match: a rejoiner comes back as a new participant,
--- so without the cap each leave and rejoin would add one more bot.
+-- so without the cap each leave and rejoin would add one more bot. #135: once per player per match: MENU, PLAY and
+-- MENU again is a plain removal the second time, so toggling adds one bot at most.
 function BotFill.takesOver(s: Leaving): boolean
-	return (s.phase == "Round" or s.phase == "Draft") and s.othersLeft and s.participants <= BotConfig.MaxPlayers
+	return (s.phase == "Round" or s.phase == "Draft")
+		and s.othersLeft
+		and not s.replacedBefore
+		and s.participants <= BotConfig.MaxPlayers
 end
 
 return table.freeze(BotFill)

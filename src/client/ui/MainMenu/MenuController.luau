@@ -157,12 +157,22 @@ local function newMenuButton(parent: Instance): ScreenGui
 end
 
 -- The Practice Range (#24) opens through that tab's Range.RangeEntry module. It ships in its own PR, so it is
--- looked up, not required: until it is in the game the card just closes the menu into the map.
-local function openRange()
+-- looked up, not required. #135: a player has no body until PLAY, so until both the module and the server's
+-- `OpenPracticeRange` remote are in the game the card stays locked (SOON) rather than closing the menu onto nothing.
+local function rangeEntry(): ModuleScript?
 	local client = script.Parent.Parent.Parent
 	local range = client:FindFirstChild("Range")
 	local entry = range and range:FindFirstChild("RangeEntry")
-	if entry and entry:IsA("ModuleScript") then
+	local event = (Remotes :: any).OpenPracticeRange
+	if entry and entry:IsA("ModuleScript") and typeof(event) == "Instance" and event:IsA("RemoteEvent") then
+		return entry
+	end
+	return nil
+end
+
+local function openRange()
+	local entry = rangeEntry()
+	if entry then
 		(require :: any)(entry).open()
 	end
 end
@@ -293,13 +303,17 @@ function MenuController.start()
 	end
 	local player = Players.LocalPlayer
 	MenuMotion.reduced = GuiService.ReducedMotionEnabled
-	local m = MainMenu.new(player:WaitForChild("PlayerGui"), MenuModel.MODES, {
+	local modes = MenuModel.withLocked(MenuModel.MODES, { PracticeRange = rangeEntry() == nil })
+	local m = MainMenu.new(player:WaitForChild("PlayerGui"), modes, {
 		play = function(modeId: string)
-			MenuController.close()
 			if modeId == "PracticeRange" then
-				openRange()
+				if rangeEntry() then -- a locked card can't be pressed; this keeps the menu open if it ever is
+					MenuController.close()
+					openRange()
+				end
 				return
 			end
+			MenuController.close()
 			Remotes.SetReady:FireServer({ ready = true }) -- #135: PLAY puts the player in the match
 			if hooks.play then
 				hooks.play(modeId)

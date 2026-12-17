@@ -530,6 +530,13 @@ function CardIcons.start()
 				watchCharacter(player, character)
 			end),
 			player:GetAttributeChangedSignal("RoundWins"):Connect(readWins),
+			-- #135: MENU mid-match: the server hands their cards to a bot or ends them, so their build goes too
+			player:GetAttributeChangedSignal("InMatch"):Connect(function()
+				if HudModel.dropsHand(player:GetAttribute("InMatch")) and s.builds[player.UserId] then
+					s.builds[player.UserId] = nil
+					redraw(s, player.UserId)
+				end
+			end),
 		}
 		readWins()
 		if player.Character then

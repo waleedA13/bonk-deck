@@ -98,6 +98,7 @@ type Target = { id: number, model: Model, root: BasePart, position: Vector3 }
 local BotService = {}
 
 local bots: { [number]: Bot } = {}
+local replaced: { [number]: boolean } = {} -- #135: players whose slot a bot took this match (once per match)
 local nextId = BotConfig.FirstId
 local graph: BotNav.Graph? = nil
 local graphRead = false
@@ -338,10 +339,15 @@ end
 -- #135: a player pressed PLAY while the match is full. Removes the bot BotFill.seatFor picks to seat them; false
 -- if none can go. RoundService calls it in the lobby and at a phase start, before anyone spawns.
 local function makeSeat(phase: string): boolean
-	local wins = RoundService.snapshot().wins
+	local snap = RoundService.snapshot()
 	local list: { BotFill.SeatBot } = {}
 	for _, bot in bots do
-		table.insert(list, { id = bot.id, wins = wins[bot.id] or 0, takeover = bot.takeover })
+		table.insert(list, {
+			id = bot.id,
+			wins = snap.wins[bot.id] or 0,
+			takeover = bot.takeover,
+			leads = bot.id == snap.leader or bot.id == snap.winner,
+		})
 	end
 	local id = BotFill.seatFor(list, phase)
 	local bot = if id then bots[id] else nil
@@ -401,9 +407,17 @@ local function takeOver(leaverId: number)
 			othersLeft = true
 		end
 	end
-	if not BotFill.takesOver({ phase = snap.phase, participants = #snap.participants, othersLeft = othersLeft }) then
+	if
+		not BotFill.takesOver({
+			phase = snap.phase,
+			participants = #snap.participants,
+			othersLeft = othersLeft,
+			replacedBefore = replaced[leaverId] == true,
+		})
+	then
 		return
 	end
+	replaced[leaverId] = true
 	local bot = newBot()
 	bot.takeover = true
 	bots[bot.id] = bot
@@ -456,6 +470,9 @@ local function onPhase(phase: string, snap: RoundService.Snapshot)
 		if model and phase ~= "Round" then
 			model:SetAttribute("InRound", false)
 		end
+	end
+	if phase == "Intermission" then
+		table.clear(replaced) -- a new match: each player's slot may be taken over once again
 	end
 	if phase == "Draft" then
 		draft(snap)
