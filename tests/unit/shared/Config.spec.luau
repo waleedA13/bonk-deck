@@ -74,7 +74,6 @@ describe("Config", function()
 	end)
 
 	it("gives every rarity pack odds that add up to 100, and the pack and level numbers (#107)", function()
-		local CardTypes = require(ReplicatedStorage.Shared.Cards.CardTypes) :: any
 		local packs = Config.Packs
 		local sum = 0
 		for _, rarity in CardTypes.Rarities do
