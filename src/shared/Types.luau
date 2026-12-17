@@ -120,6 +120,13 @@ export type LeaderChangedPayload = {
 	leader: CombatantId?,
 }
 
+-- SetReady, client to server (#135): true when the player presses PLAY (join the match), false when they open the
+-- main menu (leave it). Exactly this one key; the server refuses anything else and ignores a repeat. The server's
+-- answer is the Player attribute `InMatch`.
+export type SetReadyPayload = {
+	ready: boolean,
+}
+
 -- MapChosen, server to all clients (#98): the map this match plays. Also on workspace as the `MapId`, `MapName`
 -- and `MapIcon` attributes.
 export type MapChosenPayload = {

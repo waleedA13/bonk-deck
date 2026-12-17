@@ -95,6 +95,14 @@ return table.freeze({
 	-- fire it.
 	LeaderChanged = remoteEvent("LeaderChanged"),
 
+	-- Client to server: (Types.SetReadyPayload). "I pressed PLAY" ({ ready = true }) or "I opened the main menu"
+	-- ({ ready = false }) (#135). A player who joins is not in the match until PLAY: no spawn, no draft offers, not
+	-- counted for the Intermission, bots or rewards. The server rate limits it (MatchEntry.RequestsPerSecond),
+	-- parses it strictly (exactly { ready = boolean }) and ignores a repeat. PLAY joins like a late joiner (now in
+	-- the Intermission, else from the next round); the menu leaves like a leaver (out for the round, a bot may take
+	-- the slot, the character is removed). The server's answer is the Player attribute `InMatch`. No reply event.
+	SetReady = remoteEvent("SetReady"),
+
 	-- Maps (#98) -------------------------------------------------------------------------------------------------
 
 	-- Server to all clients: (Types.MapChosenPayload). The map now playing, sent when the server loads a different

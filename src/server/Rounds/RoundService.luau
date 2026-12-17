@@ -14,9 +14,12 @@
 -- published as attributes: on workspace `RoundPhase`, `Round`, `PhaseEndsAt`, `Leader` (0 for nobody); on each
 -- Player `RoundWins` and `InRound` (still standing in this round, for the spectator camera, #19).
 -- The server spawns every character itself (Players.CharacterAutoLoads off), so nobody spawns mid-round.
--- Participants are CombatantIds. Players join on their own; bots (#22) and Studio checks join with `addParticipant`
--- and their own respawn function. Other systems listen with `onPhase` (the draft, #16; bots, #22) and read
--- `snapshot` (wins, the Leader, who was knocked out first this round, for #16's offers and last place).
+-- Participants are CombatantIds. A player who joins the server sits in the main menu, out of the match, until they
+-- press PLAY (#135, `enterMatch`, from MatchEntryService); opening the menu again takes them out like a leaver
+-- (`leaveMatch`). A PLAY while the match is full (Config.Match.MaxPlayers) waits for a seat: one that frees, or a
+-- fill bot the seat maker (BotService) removes at the next phase start. Bots (#22) and Studio checks join with
+-- `addParticipant` and their own respawn function. Other systems listen with `onPhase` (the draft, #16; bots, #22)
+-- and read `snapshot` (wins, the Leader, who was knocked out first this round, for #16's offers and last place).
 -- #21: matchStarted when round 1 starts, roundFinished after each round, matchFinished at MatchEnd.
 -- #12: weapon picks open in the Intermission and close when round 1 starts (CombatService.setPicksOpen).
 -- #98: each match's Intermission starts by loading the next map (MapService), before anyone respawns, and the loop
@@ -43,6 +46,8 @@ local StormRules = require(script.Parent.StormRules)
 -- How a participant comes back to life: spawn at `at` and return the new character (nil if it couldn't).
 -- May yield.
 export type Respawn = (at: CFrame) -> Model?
+-- #135: frees one seat for a player waiting to enter a full match (removes a bot); false if none can go.
+export type SeatMaker = (phase: Types.RoundPhase) -> boolean
 
 type Participant = {
 	id: number,
@@ -98,6 +103,10 @@ local listeners: { PhaseListener } = {}
 local leavingListeners: { LeavingListener } = {}
 local rng = Random.new()
 local started = false
+local queue: { Player } = {} -- #135: pressed PLAY while the match was full, first come first seated
+local admitting = false
+local seatMaker: SeatMaker? = nil
+local loading: { [Player]: boolean } = {} -- a LoadCharacterAsync is running for this player
 
 local function now(): number
 	return workspace:GetServerTimeNow()
@@ -109,6 +118,15 @@ local function count(): number
 		n += 1
 	end
 	return n
+end
+
+local function queuedAt(id: number): number?
+	for i, player in queue do
+		if player.UserId == id then
+			return i
+		end
+	end
+	return nil
 end
 
 local function ids(): { number }
@@ -296,9 +314,28 @@ local function spawnAt(p: Participant, at: CFrame)
 	local ok, character = pcall(p.respawn, at)
 	p.respawning = false
 	if participants[p.id] ~= p then
-		-- left while spawning: a player's character goes with the player, a bot's model is ours to clear
-		if ok and character and p.player == nil then
-			character:Destroy()
+		-- left while spawning: a player's character goes with the player, a bot's model is ours to clear, and a
+		-- player who went back to the menu (#135) keeps no body: not in the menu, and not after a quick PLAY again
+		-- either, unless that new entry's own spawn is loading and will replace it. A body outside the match could
+		-- still shoot the players in it.
+		local player = p.player
+		local current = participants[p.id]
+		if ok and character then
+			if player == nil then
+				character:Destroy()
+			elseif
+				player.Parent ~= nil
+				and character.Parent ~= nil
+				and not (current and (current.respawning or current.character == character))
+			then
+				if player.Character == character then
+					player.Character = nil
+				end
+				if current == nil or current.character == nil then
+					CombatService.untrack(p.id) -- combat tracked it on CharacterAdded; nothing else is tracked for them
+				end
+				character:Destroy()
+			end
 		end
 		return
 	end
@@ -368,6 +405,41 @@ end
 
 -- Spawns asked for while a phase starts; they run after the phase listeners (see onPhase).
 local pendingSpawns: { { p: Participant, at: CFrame } } = {}
+
+local playerRespawn: (player: Player) -> Respawn
+
+local addParticipant: (id: number, respawn: Respawn, player: Player?, spawn: boolean) -> ()
+
+-- #135: seats players waiting to enter, while there is room. `free`: the seat maker may remove a bot for them (in
+-- the lobby, or at a phase start before anyone spawns or the draft deals). `atStart`: a phase is starting, and its
+-- own spawns cover them. Otherwise they spawn now in the Intermission, or play from the next round like a late joiner.
+local function admit(free: boolean, atStart: boolean?)
+	if admitting then
+		return -- a bot removed by the seat maker frees the seat the loop below is filling
+	end
+	admitting = true
+	while #queue > 0 do
+		if count() >= Config.Match.MaxPlayers then
+			local maker = seatMaker
+			if not free or maker == nil then
+				break
+			end
+			local ok, freed = pcall(maker, phase)
+			if not ok then
+				warn(`[Rounds] the seat maker failed: {freed}`)
+			end
+			if not (ok and freed and count() < Config.Match.MaxPlayers) then
+				break
+			end
+		end
+		local player = table.remove(queue, 1) :: Player
+		player:SetAttribute("MatchQueued", false)
+		if player.Parent ~= nil then
+			addParticipant(player.UserId, playerRespawn(player), player, phase == "Intermission" and not atStart)
+		end
+	end
+	admitting = false
+end
 
 local function startRound(t: number)
 	if match.round == 0 then
@@ -452,6 +524,9 @@ enter = function(next: Types.RoundPhase, t: number)
 	phase = next
 	phaseEndsAt = t + RoundFlow.duration(next)
 	killFloorY = killFloorTop()
+	if next ~= "MatchEnd" then
+		admit(true, true) -- before the round's pads, the draft's deal and the spawns below
+	end
 	if next == "Intermission" then
 		match = MatchRules.newMatch()
 		lastWinner = nil
@@ -574,7 +649,7 @@ end
 
 -- Adds a participant: it plays from the next round (or now, in the Intermission). Bots (#22) pass their own
 -- respawn; players are added on join.
-function RoundService.addParticipant(id: number, respawn: Respawn, player: Player?)
+addParticipant = function(id: number, respawn: Respawn, player: Player?, spawn: boolean)
 	if participants[id] then
 		return
 	end
@@ -584,9 +659,13 @@ function RoundService.addParticipant(id: number, respawn: Respawn, player: Playe
 		player:SetAttribute("RoundWins", 0)
 		player:SetAttribute("InRound", false)
 	end
-	if phase == "Intermission" then
+	if spawn then
 		task.spawn(spawnAt, p, anySpawn())
 	end
+end
+
+function RoundService.addParticipant(id: number, respawn: Respawn, player: Player?)
+	addParticipant(id, respawn, player, phase == "Intermission")
 end
 
 -- The storm circle now (#22's bots stay inside it): its centre and radius during a Round, nil otherwise.
@@ -677,12 +756,19 @@ function RoundService.removeParticipant(id: number)
 		p.died:Disconnect()
 	end
 	alive[id] = nil
+	roster[id] = nil
 	MatchRules.remove(match, id)
 	publishLeader()
+	admit(false)
 end
 
--- A player is leaving: the leaving listeners may hand the slot over (#22); whoever is still in the match is removed.
+-- A player is leaving: out of the line for a seat (#135); the leaving listeners may hand the slot over (#22); whoever
+-- is still in the match is removed.
 function RoundService.playerLeaving(id: number)
+	local at = queuedAt(id) -- #135: still waiting for a seat: just out of the line
+	if at then
+		table.remove(queue, at)
+	end
 	for _, listener in table.clone(leavingListeners) do
 		-- its own thread: an error is caught, and a yield can't hold up the removal below (the rest of a yielding
 		-- listener runs later, against a slot that is already gone, so it gets a warning)
@@ -697,7 +783,7 @@ function RoundService.playerLeaving(id: number)
 	RoundService.removeParticipant(id)
 end
 
-local function playerRespawn(player: Player): Respawn
+playerRespawn = function(player: Player): Respawn
 	return function(at: CFrame): Model?
 		if player.Parent == nil then
 			return nil
@@ -714,7 +800,20 @@ local function playerRespawn(player: Player): Respawn
 				return nil
 			end
 		end
-		player:LoadCharacterAsync()
+		-- one load at a time per player: a quick MENU then PLAY can ask for a second body while the first still
+		-- loads, and LoadCharacterAsync replaces whatever body is there, so the older load must not land last
+		while loading[player] and player:IsDescendantOf(game) do
+			task.wait(0.05)
+		end
+		if not player:IsDescendantOf(game) then -- left while the older load ran
+			return nil
+		end
+		loading[player] = true
+		local ok, err = pcall(player.LoadCharacterAsync, player)
+		loading[player] = nil
+		if not ok then
+			error(err, 0)
+		end
 		local character = player.Character
 		if character then
 			character:PivotTo(at)
@@ -734,8 +833,81 @@ local function catchUp(player: Player)
 	Remotes.LeaderChanged:FireClient(player, payload)
 end
 
+-- #135: whether `id` is in the match (a player who pressed PLAY, or a bot).
+function RoundService.inMatch(id: number): boolean
+	return participants[id] ~= nil
+end
+
+-- #135: whether `id` pressed PLAY and hasn't gone back to the menu: in the match, or waiting for a seat.
+function RoundService.entered(id: number): boolean
+	return participants[id] ~= nil or queuedAt(id) ~= nil
+end
+
+-- #135: how many players wait for a seat in a full match.
+function RoundService.queued(): number
+	return #queue
+end
+
+-- #135: who frees a seat for a waiting player (BotService). nil: nobody, they wait for a seat to free.
+function RoundService.setSeatMaker(maker: SeatMaker?)
+	seatMaker = maker
+end
+
+-- #135: the players in the match (pressed PLAY, not back in the menu). Bot fill (#22) counts these, not the server.
+function RoundService.players(): { Player }
+	return humans()
+end
+
+-- #135: the player pressed PLAY. They join like a late joiner: they spawn now in the Intermission, otherwise they
+-- play from the next round (a running draft has no seat for them; the next one deals them a full one). In a full
+-- match they wait for a seat (`MatchQueued` true): in the lobby a bot makes room at once, otherwise at the next
+-- phase start, or sooner if someone leaves. `InMatch` is true either way (they pressed PLAY: no menu, they watch).
+-- False if they already entered or are gone.
+function RoundService.enterMatch(player: Player): boolean
+	if RoundService.entered(player.UserId) or player.Parent == nil then
+		return false
+	end
+	player:SetAttribute("InMatch", true)
+	player:SetAttribute("MatchQueued", true)
+	table.insert(queue, player)
+	admit(phase == "Intermission")
+	return true
+end
+
+-- #135: the player opened the main menu. They leave the match the way a leaver does (the leaving listeners may hand
+-- the slot to a bot, #22; else their round wins go), but stay in the server, in the menu, with no character. The
+-- caller also clears their draft and combat state, as PlayerRemoving does. False if they weren't in.
+function RoundService.leaveMatch(player: Player): boolean
+	local at = queuedAt(player.UserId)
+	if at then
+		table.remove(queue, at)
+		player:SetAttribute("InMatch", false)
+		player:SetAttribute("MatchQueued", false)
+		return true
+	end
+	local p = participants[player.UserId]
+	if not p or p.player ~= player then
+		return false
+	end
+	RoundService.playerLeaving(player.UserId)
+	player:SetAttribute("InMatch", false)
+	player:SetAttribute("MatchQueued", false)
+	player:SetAttribute("InRound", false)
+	player:SetAttribute("RoundWins", 0)
+	local body = player.Character
+	if body then
+		player.Character = nil
+		body:Destroy()
+	end
+	return true
+end
+
+-- A player joined the server: they start in the main menu, out of the match, until PLAY (#135).
 local function join(player: Player)
-	RoundService.addParticipant(player.UserId, playerRespawn(player), player)
+	player:SetAttribute("InMatch", false)
+	player:SetAttribute("MatchQueued", false)
+	player:SetAttribute("InRound", false)
+	player:SetAttribute("RoundWins", 0)
 	catchUp(player)
 end
 

@@ -13,7 +13,8 @@ local expect = JestGlobals.expect
 -- PickWeapon, Dodge and Dodged (#12), CurseState (#16: the Leader's curses, for #23's effects), and SaveDeck,
 -- DeckSaveResult and DeckState (#104: saving a deck and the deck builder's data), and OpenPack, PackResult and
 -- PackState (#107: opening an earned pack, and the unopened count), and MapVote, MapVoteOpen, MapVoteTally and
--- MapVoteResult (#128: the vote for the next map).
+-- MapVoteResult (#128: the vote for the next map), and SetReady (#135: PLAY and the menu move a player in and out of
+-- the match).
 local EXPECTED = {
 	"Fire",
 	"ShotFired",
@@ -22,6 +23,7 @@ local EXPECTED = {
 	"RoundState",
 	"StormUpdate",
 	"LeaderChanged",
+	"SetReady",
 	"MapChosen",
 	"MapVote",
 	"MapVoteOpen",
