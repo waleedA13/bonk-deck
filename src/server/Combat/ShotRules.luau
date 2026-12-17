@@ -172,6 +172,18 @@ function ShotRules.originOk(distance: number): boolean
 	return distance <= CombatConfig.MaxOriginOffset
 end
 
+-- A weapon's own damage multiplier on one hit (#114): its last-shot boost when the shot emptied the magazine, times
+-- its headshot multiplier on a headshot, capped at CombatConfig.MaxHitMultiplier.
+function ShotRules.hitMultiplier(
+	weapon: { lastShotMultiplier: number, headshotMultiplier: number },
+	boosted: boolean,
+	headshot: boolean
+): number
+	local multiplier = (if boosted then weapon.lastShotMultiplier else 1)
+		* (if headshot then weapon.headshotMultiplier else 1)
+	return math.min(multiplier, CombatConfig.MaxHitMultiplier)
+end
+
 -- A Dodge payload (#12): exactly `{ direction }`, a finite Vector3 with some sideways length. Returns it flattened to
 -- a sideways unit vector (the server only echoes it in Dodged for the animation; it never moves anyone).
 function ShotRules.parseDodge(value: unknown): ({ direction: Vector3 }?, Reject?)

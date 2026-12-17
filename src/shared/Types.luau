@@ -60,6 +60,9 @@ export type HitLandedPayload = {
 	-- #12: the victim's card shield HP left after this hit, when it had a shield (#15's shield pop); nil otherwise.
 	-- A hit the shield takes whole is still a hit.
 	shieldLeft: number?,
+	-- #114: true when the server judged the hit a headshot (the weapon's headshotMultiplier applied, #115 draws it);
+	-- nil otherwise.
+	headshot: boolean?,
 }
 
 -- Knockout, server to all clients: a player is out of the round (the issue fixes these three fields).

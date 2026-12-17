@@ -58,6 +58,23 @@ return table.freeze({
 	HitboxAxisBottom = -1.75,
 	HitboxAxisTop = 1.75,
 
+	-- Head zone (#114): a sphere HeadOffset above the root, judged in the same rewound pose as the capsule. A hit is
+	-- a headshot when the projectile's CENTRE passes through it while crossing the target: the projectile's radius
+	-- doesn't count, or a fat chicken would turn chest shots into headshots. Only models with a Head part have one.
+	-- HeadOffset matches the eye line (ChestHeight, where the default R15 camera sits), so a level shot at someone on
+	-- the same floor goes through the head. PLACEHOLDERS for #26: measure them on the skins in Studio.
+	HeadOffset = 1.5,
+	HeadRadius = 0.75,
+	-- Melon Head (#114, the card file comes with #106): the head zone grows by this much at most, up from the neck
+	-- (its centre rises by HeadRadius * (scale - 1)), so it keeps sitting on the shoulders. The body capsule never
+	-- grows, so body shots stay exactly as hard.
+	MaxHeadScale = 2,
+
+	-- The most a weapon's own multipliers can do to one hit together (#114): the last-shot boost times the
+	-- headshot multiplier. PLACEHOLDER for #26: 2.5 keeps the 2x last noodle to the head (2 x 1.5 = 3, 105 damage)
+	-- from knocking out a full-health player with one shot. Card multipliers (Mewing Streak) are applied after it.
+	MaxHitMultiplier = 2.5,
+
 	-- Projectile simulation: targets are checked in steps of at most this long, so a fast catch-up segment
 	-- (a backdated shot) still meets targets where they were at that moment.
 	SubstepSeconds = 1 / 60,

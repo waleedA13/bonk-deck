@@ -71,6 +71,7 @@ export type StepResult = {
 	position: Vector3,
 	knockout: boolean,
 	boosted: boolean, -- the shot that emptied its magazine (the Noodle Sniper's 2x last noodle)
+	headshot: boolean, -- #114: a "Target" or "Dodged" result whose centre went through the target's head zone
 }
 
 type Combatant = {
@@ -92,6 +93,7 @@ type Combatant = {
 	spinStart: Vector3?, -- where the root was when it slipped, for the drift evidence
 	spinDodges: number, -- dodges accepted during the spin: each dash's reach comes off the drift evidence
 	slipImmuneUntil: number, -- no new slip before this (BananaPeels.Config.SlipGraceSeconds after a spin)
+	headScale: number, -- #114: the head zone's scale now (1; Melon Head grows it), sampled into `history`
 }
 
 type PlayerState = {
@@ -107,8 +109,15 @@ type PlayerState = {
 	liveShots: number,
 }
 
--- `shooterModel`: the character that fired, so a shot landing after its shooter respawned heals nobody.
-type LiveShot = { shot: ProjectileSim.Shot, damage: number, boosted: boolean, shooterModel: Model }
+-- `shooterModel`: the character that fired, so a shot landing after its shooter respawned heals nobody. `damage`
+-- is the weapon's damage before its own multipliers; `weapon` holds them (last shot, headshot, #114).
+type LiveShot = {
+	shot: ProjectileSim.Shot,
+	damage: number,
+	weapon: WeaponConfig.Stats,
+	boosted: boolean,
+	shooterModel: Model,
+}
 
 local HISTORY_SIZE = math.ceil(CombatConfig.HistoryHz * CombatConfig.HistorySeconds) + 1
 local CHEST_OFFSET = Vector3.new(0, CombatConfig.ChestHeight, 0)
@@ -415,7 +424,8 @@ function CombatService.request(player: Shooter, payload: unknown, now: number?):
 	})
 	table.insert(liveShots, {
 		shot = shot,
-		damage = stats.Damage * (if boosted then stats.lastShotMultiplier else 1),
+		damage = stats.Damage,
+		weapon = stats,
 		boosted = boosted,
 		shooterModel = combatant.model,
 	})
@@ -607,8 +617,15 @@ local function reportKnockouts(finished: { StepResult })
 end
 
 -- Applies a server-confirmed hit that reached the target at server time `at`. Returns "Knockout" if it knocked
--- the target out, "Dodged" if the target's i-frames took it (nothing happens), nil otherwise.
-local function applyHit(live: LiveShot, targetId: number, position: Vector3, at: number): ("Knockout" | "Dodged")?
+-- the target out, "Dodged" if the target's i-frames took it (nothing happens), nil otherwise. A headshot (#114)
+-- does the weapon's headshot multiplier, capped with the last-shot boost (ShotRules.hitMultiplier).
+local function applyHit(
+	live: LiveShot,
+	targetId: number,
+	position: Vector3,
+	at: number,
+	headshot: boolean
+): ("Knockout" | "Dodged")?
 	local shot = live.shot
 	local combatant = combatants[targetId]
 	local humanoid = combatant and fighter(combatant)
@@ -629,7 +646,8 @@ local function applyHit(live: LiveShot, targetId: number, position: Vector3, at:
 	local attackerBuild = WeaponStats.buildOf(shot.attacker)
 	local streak = if attacker then CardBuild.streakMultiplier(attackerBuild, at - attacker.lastHitAt) else 1
 	local shieldBefore = combatant.shield
-	local toHealth, shieldLeft, dealt = CardBuild.absorb(shieldBefore, live.damage * streak)
+	local damage = live.damage * ShotRules.hitMultiplier(live.weapon, live.boosted, headshot)
+	local toHealth, shieldLeft, dealt = CardBuild.absorb(shieldBefore, damage * streak)
 	combatant.shield = shieldLeft
 	combatant.lastHitAt = at
 	local before = humanoid.Health
@@ -663,6 +681,7 @@ local function applyHit(live: LiveShot, targetId: number, position: Vector3, at:
 		position = position,
 		boosted = if live.boosted then true else nil,
 		shieldLeft = if shieldBefore > 0 then shieldLeft else nil,
+		headshot = if headshot then true else nil,
 	}
 	Remotes.HitLanded:FireAllClients(hit)
 
@@ -807,8 +826,9 @@ function CombatService.step(now: number?): { StepResult }
 				attackerState.liveShots -= 1
 			end
 			local outcome = nil
+			local headshot = result.headshot == true
 			if result.kind == "Target" and result.targetId then
-				outcome = applyHit(live, result.targetId, result.position, result.time)
+				outcome = applyHit(live, result.targetId, result.position, result.time, headshot)
 			end
 			if finished == NO_RESULTS then
 				finished = {}
@@ -821,6 +841,7 @@ function CombatService.step(now: number?): { StepResult }
 				position = result.position,
 				knockout = outcome == "Knockout",
 				boosted = live.boosted,
+				headshot = headshot,
 			})
 		end
 	end
@@ -835,7 +856,7 @@ function CombatService.sample(now: number?)
 	for id, combatant in combatants do
 		local root = rootOf(combatant.model)
 		if root then
-			PositionHistory.push(combatant.history, t, root.Position)
+			PositionHistory.push(combatant.history, t, root.Position, combatant.headScale)
 			local state = states[id]
 			if state and fighter(combatant) then -- a ragdoll's fling is no flight
 				MovementEvidence.heightAt(state.movement, root.Position.Y) -- each flight's peak (#66, evidence)
@@ -867,6 +888,8 @@ function CombatService.track(id: number, model: Model, player: Shooter?, now: nu
 	local t = now or workspace:GetServerTimeNow()
 	dropCombatant(id)
 	local history = PositionHistory.new(HISTORY_SIZE)
+	-- #114: only a model with a Head has a head zone (every character and bot does; bare test rigs don't).
+	local hasHead = model:FindFirstChild("Head") ~= nil
 	local combatant: Combatant
 	combatant = {
 		model = model,
@@ -878,6 +901,11 @@ function CombatService.track(id: number, model: Model, player: Shooter?, now: nu
 			positionAt = function(at: number): Vector3?
 				return if fighter(combatant) then PositionHistory.at(history, at) else nil
 			end,
+			headScaleAt = if hasHead
+				then function(at: number): number
+					return PositionHistory.headScaleAt(history, at)
+				end
+				else nil,
 		},
 		died = nil,
 		dodge = DodgeRules.new(),
@@ -886,6 +914,7 @@ function CombatService.track(id: number, model: Model, player: Shooter?, now: nu
 		dodgedAt = nil,
 		spinDodges = 0,
 		slipImmuneUntil = -math.huge,
+		headScale = 1,
 	}
 	local humanoid = combatant.humanoid
 	if humanoid then
@@ -914,6 +943,21 @@ function CombatService.track(id: number, model: Model, player: Shooter?, now: nu
 			end)
 		end
 	end
+end
+
+-- The head-size hook for Melon Head (#114; the Curse itself comes with #106): sets combatant `id`'s head zone scale,
+-- clamped to 1..CombatConfig.MaxHeadScale. Only the head zone grows, never the body capsule. The scale goes into the
+-- position history at the next sample, so shots rewound to before it still use the old head. It is also the model's
+-- `HeadScale` attribute, so clients can grow the drawn head by the same amount (#115). A new character starts at 1.
+-- A scale that isn't a finite number is ignored. Server code only: no client can call it.
+function CombatService.setHeadScale(id: number, scale: number)
+	local combatant = combatants[id]
+	if not combatant or typeof(scale) ~= "number" or scale ~= scale or math.abs(scale) == math.huge then
+		return
+	end
+	local clamped = math.clamp(scale, 1, CombatConfig.MaxHeadScale)
+	combatant.headScale = clamped
+	combatant.model:SetAttribute("HeadScale", clamped)
 end
 
 function CombatService.untrack(id: number)
