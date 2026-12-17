@@ -87,25 +87,32 @@ end)
 
 -- #135: a player who presses PLAY while the match is full gets a seat by removing a bot at the next safe point.
 describe("BotFill.seatFor", function()
-	local function bot(id: number, wins: number, takeover: boolean?): BotFill.SeatBot
-		return { id = id, wins = wins, takeover = takeover == true }
+	local function bot(id: number, wins: number, takeover: boolean?, leads: boolean?): BotFill.SeatBot
+		return { id = id, wins = wins, takeover = takeover == true, leads = leads == true }
 	end
 
-	it("frees the fill bot with the fewest round wins, the newest on a tie", function()
+	it("mid-match frees only a fill bot with no round wins, the newest first", function()
 		local bots = { bot(-1001, 2), bot(-1002, 0), bot(-1003, 0), bot(-1004, 1) }
 		expect(BotFill.seatFor(bots, "Draft")).toBe(-1003)
 		expect(BotFill.seatFor(bots, "Round")).toBe(-1003)
+		-- a bot with wins would take them out of the race (the Leader, the Curses picked against it): nobody goes
+		expect(BotFill.seatFor({ bot(-1001, 2), bot(-1004, 1) }, "Draft")).toBe(nil)
+	end)
+
+	it("never frees the Leader or the last round's winner mid-match", function()
+		expect(BotFill.seatFor({ bot(-1001, 0, false, true), bot(-1002, 0) }, "Draft")).toBe(-1002)
+		expect(BotFill.seatFor({ bot(-1001, 0, false, true) }, "Round")).toBe(nil)
 	end)
 
 	it("never frees a bot holding a leaver's slot mid-match", function()
-		local bots = { bot(-1001, 0, true), bot(-1002, 2) }
-		expect(BotFill.seatFor(bots, "Round")).toBe(-1002)
+		expect(BotFill.seatFor({ bot(-1001, 0, true), bot(-1002, 0) }, "Round")).toBe(-1002)
 		expect(BotFill.seatFor({ bot(-1001, 0, true) }, "Draft")).toBe(nil)
 	end)
 
 	it("frees any bot in the lobby, where every slot starts again at 0 wins", function()
 		expect(BotFill.seatFor({ bot(-1001, 0, true), bot(-1002, 0) }, "Intermission")).toBe(-1002)
-		expect(BotFill.seatFor({ bot(-1001, 0, true) }, "Intermission")).toBe(-1001)
+		expect(BotFill.seatFor({ bot(-1001, 0, true, true) }, "Intermission")).toBe(-1001)
+		expect(BotFill.seatFor({ bot(-1001, 3), bot(-1002, 1) }, "Intermission")).toBe(-1002)
 	end)
 
 	it("frees nobody with no bot, or on the podium (a bot there may be the match winner)", function()
@@ -116,7 +123,8 @@ end)
 
 describe("BotFill.takesOver", function()
 	local function takes(fields: { [string]: any }): boolean
-		local given: { [string]: any } = { phase = "Round", participants = MAX, othersLeft = true }
+		local given: { [string]: any } =
+			{ phase = "Round", participants = MAX, othersLeft = true, replacedBefore = false }
 		for k, v in fields do
 			given[k] = v
 		end
@@ -132,6 +140,13 @@ describe("BotFill.takesOver", function()
 		expect(takes({ phase = "Intermission" })).toBe(false)
 		expect(takes({ phase = "MatchEnd" })).toBe(false)
 		expect(takes({ othersLeft = false })).toBe(false)
+	end)
+
+	-- #135: MENU then PLAY then MENU again in one match: the second leave is a plain removal, so toggling adds one
+	-- bot at most per player per match
+	it("takes over a player's slot once per match", function()
+		expect(takes({ replacedBefore = true })).toBe(false)
+		expect(takes({ replacedBefore = true, phase = "Draft" })).toBe(false)
 	end)
 
 	it("doesn't take over past a full match, so leaving and rejoining can't keep adding bots", function()

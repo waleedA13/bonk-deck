@@ -78,6 +78,22 @@ local function live(id: number): { Model }
 	return list
 end
 
+-- Waits until `done()` (a load landed, a retry ran), up to a generous timeout, instead of a fixed sleep.
+local function waitFor(done: () -> boolean, timeout: number?): boolean
+	local deadline = os.clock() + (timeout or 5)
+	while not done() do
+		if os.clock() > deadline then
+			return false
+		end
+		task.wait()
+	end
+	return true
+end
+
+local function built(id: number): number
+	return #(bodies[id] or {})
+end
+
 local function has(id: number): boolean
 	return table.find(RoundService.snapshot().participants, id) ~= nil
 end
@@ -88,7 +104,7 @@ local function standIn(id: number)
 	end)
 end
 
-local A, B, C, D = -9101, -9102, -9103, -9104
+local A, B, C, D, E, F, G, H = -9101, -9102, -9103, -9104, -9105, -9106, -9107, -9108
 local BOTS = { -9111, -9112, -9113, -9114, -9115, -9116 }
 local fakes: { any } = {}
 
@@ -144,7 +160,6 @@ describe("Menu ready state (#135)", function()
 		expect(a.attrs.InMatch).toBe(false)
 		expect(a.Character).toBe(nil)
 		RoundService.leaveMatch(b)
-		task.wait(0.1)
 	end)
 
 	it("applies a rate-limited SetReady once the player's window reopens", function()
@@ -156,19 +171,22 @@ describe("Menu ready state (#135)", function()
 		local _, reason = MatchEntryService.request(d, { ready = true }, c + 0.02)
 		expect(reason).toBe("RateLimited")
 		expect(RoundService.entered(D)).toBe(false)
-		task.wait(1.3)
-		expect(RoundService.entered(D)).toBe(true)
+		expect(waitFor(function()
+			return RoundService.entered(D)
+		end)).toBe(true)
 		expect(d.attrs.InMatch).toBe(true)
 		RoundService.leaveMatch(d)
-		task.wait(0.1)
 	end)
 
 	it("removes a body that lands after the player went back to the menu", function()
 		local a = fakePlayer(A, 0.3)
 		table.insert(fakes, a)
+		bodies[A] = {}
 		RoundService.enterMatch(a) -- the lobby spawns at once; this load takes 0.3 s
 		RoundService.leaveMatch(a)
-		task.wait(0.5)
+		expect(waitFor(function()
+			return built(A) == 1
+		end)).toBe(true)
 		expect(#live(A)).toBe(0)
 		expect(a.Character).toBe(nil)
 	end)
@@ -181,12 +199,13 @@ describe("Menu ready state (#135)", function()
 		RoundService.enterMatch(b)
 		RoundService.leaveMatch(b)
 		RoundService.enterMatch(b)
-		task.wait(1)
+		expect(waitFor(function()
+			return built(B) == 2 and b.Character ~= nil
+		end)).toBe(true)
 		expect(#live(B)).toBe(1)
 		expect(b.Character).toBe(live(B)[1])
 		expect(has(B)).toBe(true)
 		RoundService.leaveMatch(b)
-		task.wait(0.1)
 	end)
 
 	it("queues a PLAY while the match is full and seats it at the next phase start, freeing a fill bot", function()
@@ -253,8 +272,53 @@ describe("Menu ready state (#135)", function()
 		RoundService.leaveMatch(c)
 		RoundService.enterMatch(c) -- a seat is free again: in the match, plays from the next round
 		expect(has(C)).toBe(true)
-		task.wait(0.5)
+		expect(waitFor(function()
+			return built(C) == 1
+		end)).toBe(true)
 		expect(#live(C)).toBe(0)
 		expect(c.Character).toBe(nil)
 	end)
+
+	it(
+		"takes a waiting player out of the line on MENU or on leaving the server, and seats the rest in order",
+		function()
+			expect(#RoundService.snapshot().participants).toBe(Config.Match.MaxPlayers)
+			local asked: { string } = {}
+			RoundService.setSeatMaker(function(phase): boolean
+				table.insert(asked, phase)
+				return false -- no fill bot can go (all have wins, or hold a leaver's slot)
+			end)
+			local e, f, g, h = fakePlayer(E), fakePlayer(F), fakePlayer(G), fakePlayer(H)
+			for _, fake in { e, f, g, h } do
+				table.insert(fakes, fake)
+				expect(RoundService.enterMatch(fake)).toBe(true)
+			end
+			expect(RoundService.queued()).toBe(4)
+			expect(RoundService.enterMatch(g)).toBe(false) -- a repeat PLAY doesn't take a second place in line
+
+			expect(RoundService.leaveMatch(e)).toBe(true) -- MENU while waiting
+			expect(RoundService.entered(E)).toBe(false)
+			expect(e.attrs.InMatch).toBe(false)
+			expect(e.attrs.MatchQueued).toBe(false)
+			RoundService.playerLeaving(F) -- left the server while waiting
+			expect(RoundService.entered(F)).toBe(false)
+			expect(RoundService.queued()).toBe(2)
+
+			-- a phase start where the seat maker frees nobody: both keep waiting, the match stays full
+			RoundService.step(RoundService.snapshot().endsAt)
+			expect(RoundService.snapshot().phase).toBe("Draft")
+			expect(asked).toEqual({ "Draft" })
+			expect(RoundService.queued()).toBe(2)
+			expect(#RoundService.snapshot().participants).toBe(Config.Match.MaxPlayers)
+
+			-- seats free one at a time: first come, first seated
+			RoundService.removeParticipant(BOTS[4])
+			expect(has(G)).toBe(true)
+			expect(has(H)).toBe(false)
+			RoundService.removeParticipant(BOTS[3])
+			expect(has(H)).toBe(true)
+			expect(has(E) or has(F)).toBe(false)
+			expect(RoundService.queued()).toBe(0)
+		end
+	)
 end)
