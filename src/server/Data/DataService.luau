@@ -454,15 +454,20 @@ local function savePackOpen(self: DataService, player: Player, profile: Profile)
 	end
 	local entry = last :: PackSave
 	entry.held = true
-	local later = self._deps.delay or task.delay
-	later(wait, function()
+	local function heldSave()
 		if self._packSaves[player] ~= entry or self._profiles[player] ~= profile or not profile:IsActive() then
 			return -- left or lost the session: its last save already wrote the packs
 		end
 		entry.at = clock()
 		entry.held = false
 		profile:Save()
-	end)
+	end
+	local later = self._deps.delay
+	if later then
+		later(wait, heldSave)
+	else
+		task.delay(wait, heldSave)
+	end
 end
 
 -- Opens one of the player's unopened packs (#107): rolls it with this service's Random (PackRoller), adds each card

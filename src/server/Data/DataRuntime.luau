@@ -296,7 +296,8 @@ function DataRuntime.openPackRequest(player: Player, payload: unknown, now: numb
 		return { ok = false, reason = "NotLoaded" }
 	end
 	return wired.packRequests:handle(player, payload, now, function(p: Player)
-		local ok, reason, cards, packs = wired.service:openPack(p)
+		local ok: boolean, reason: Types.PackRefusal?, cards: { Types.PackCard }?, packs: number? =
+			wired.service:openPack(p)
 		if ok then
 			wired.analytics:packOpened(p)
 		end
