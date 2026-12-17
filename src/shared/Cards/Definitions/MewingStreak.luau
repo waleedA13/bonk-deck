@@ -10,6 +10,7 @@ local card: CardTypes.Card = {
 	type = "Upgrade",
 	target = "Self",
 	flavour = "Jaw set, nerves calm. One hit and the focus is gone.",
+	image = "rbxassetid://85294805590911",
 	effects = {
 		{ kind = "streak", everySeconds = 3, bonus = 0.05, maxBonus = 0.3 },
 	},

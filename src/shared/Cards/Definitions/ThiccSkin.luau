@@ -8,6 +8,7 @@ local card: CardTypes.Card = {
 	rarity = "Mid",
 	type = "Upgrade",
 	target = "Self",
+	image = "rbxassetid://98828196336292",
 	effects = {
 		{ kind = "stat", stat = "MaxHealth", add = 25 },
 	},

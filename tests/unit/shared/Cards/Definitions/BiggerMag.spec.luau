@@ -27,6 +27,7 @@ describe("Bigger Mag", function()
 			rarity = "Mid",
 			type = "Upgrade",
 			target = "Self",
+			image = "rbxassetid://91875908964903",
 			effects = {
 				{ kind = "stat", stat = "MagSize", mul = 1.5 },
 				{ kind = "stat", stat = "ReloadTime", mul = 1.1 },

@@ -111,8 +111,8 @@ describe("CardArt.apply", function()
 		return found
 	end
 
-	-- Runs first: the module remembers that the sheet has loaded, and loading always takes at least a moment.
-	it("keeps the plain window until the sheet has loaded", function()
+	-- Runs first: the module remembers which pictures have loaded, and loading always takes at least a moment.
+	it("keeps the plain window until the card's picture has loaded", function()
 		local window = artWindow()
 		CardArt.apply(window, "Zoomies")
 		expect(window.BackgroundTransparency).toBe(0)
@@ -121,11 +121,16 @@ describe("CardArt.apply", function()
 	it("uses the card's own image label, also when applied twice", function()
 		local window = artWindow()
 		expect(CardArt.apply(window, "Zoomies")).toBe(true)
+		-- As if the label last showed a sheet cell: a reused label must not keep that crop on an own image
+		local label = pictures(window)[1]
+		label.ImageRectOffset = Vector2.new(CardArt.CELL, 0)
+		label.ImageRectSize = Vector2.new(CardArt.CELL, CardArt.CELL)
 		expect(CardArt.apply(window, "FastHands")).toBe(true)
 		local found = pictures(window)
 		expect(#found).toBe(1)
-		expect(found[1].Image).toBe(CardArt.SHEET)
-		expect(found[1].ImageRectOffset).toBe(CardArt.rect("FastHands"))
+		expect(found[1].Image).toBe(assert(Cards.get("FastHands")).image)
+		expect(found[1].ImageRectOffset).toBe(Vector2.zero)
+		expect(found[1].ImageRectSize).toBe(Vector2.zero)
 	end)
 
 	it("leaves the window alone for a card with no picture", function()
