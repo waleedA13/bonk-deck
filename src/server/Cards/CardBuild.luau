@@ -4,15 +4,21 @@
 -- skipped here: they hit the Leader through Curse.luau.
 -- Stacking: every copy of a card adds its numbers, copies after the 2nd count half (ModifierStack.copyWeight). The
 -- one exception is the onDodge spin, which takes the longest copy so more copies never mean longer control loss.
+-- Card levels (#107): each card counts at the player's level for it (shared/Cards/CardLevels: +2% of the card's own
+-- effect per level past 1). Bots and leavers' slots pass no levels, so their cards count as written.
 -- Pure: no services, no state outside the build. Callers pass a list of cards from the catalog (Cards.get).
 -- Spec: tests/unit/server/Cards/CardBuild.spec.luau
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local CardLevels = require(ReplicatedStorage.Shared.Cards.CardLevels)
 local CardTypes = require(ReplicatedStorage.Shared.Cards.CardTypes)
 local ModifierStack = require(script.Parent.ModifierStack)
 
 type Card = CardTypes.Card
+
+-- A player's card levels by card id (#107); a card not in it is level 1.
+export type Levels = { [string]: number }
 
 export type DodgeDrop = { drop: CardTypes.DodgeDrop, spinSeconds: number }
 
@@ -67,7 +73,7 @@ local HANDLERS: { [string]: (build: Build, effect: CardTypes.Effect, copy: numbe
 
 local CardBuild = {}
 
-function CardBuild.new(cards: { Card }): Build
+function CardBuild.new(cards: { Card }, levels: Levels?): Build
 	local build: Build = { stats = {}, healFraction = 0, airJumps = 0, shield = 0, streaks = {}, drops = {} }
 	local copiesSeen: { [string]: number } = {}
 	for _, card in cards do
@@ -76,10 +82,11 @@ function CardBuild.new(cards: { Card }): Build
 		end
 		local copy = (copiesSeen[card.id] or 0) + 1
 		copiesSeen[card.id] = copy
+		local level = if levels then levels[card.id] or 1 else 1
 		for _, effect in card.effects do
 			local handler = HANDLERS[effect.kind]
 			assert(handler, `{card.id}: no handler for effect kind {effect.kind}`)
-			handler(build, effect, copy)
+			handler(build, CardLevels.effect(effect, level), copy)
 		end
 	end
 	return build

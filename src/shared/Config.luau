@@ -91,6 +91,23 @@ local Config = table.freeze({
 		}),
 		StarterSeed = 104, -- Auto Build seed for the starter deck, so every new player starts with the same deck
 	}),
+
+	-- Earned card packs and card levels (#107; design: vault Ideas/Bonk Deck Hands, Decks and Character Cards.md).
+	-- Packs come only from levelling up: never sold, and no Robux product, pass or boost touches packs, cards or XP.
+	-- The client reads RarityOdds through shared/Cards/PackOdds to show the same odds the server rolls.
+	Packs = table.freeze({
+		-- PLACEHOLDER for #26: each rarity's share of a pack slot, the GDD's pack odds (vault Ideas/Bonk Deck GDD.md,
+		-- "Rarity System"). A rarity with no card that can drop shares its odds out over the others (PackOdds).
+		RarityOdds = table.freeze({ Mid = 60, Based = 25, Goated = 11, AuraFarmer = 3.5, Brainrot = 0.5 }),
+		CardsPerPack = 3, -- agent's call: no card twice in one pack
+		PacksPerLevel = 1, -- unopened packs granted for each level gained
+		PityEvery = 10, -- every 10th pack holds a PityMinRarity-or-better card the player doesn't own
+		PityMinRarity = "Goated",
+		MaxCardLevel = 5, -- a duplicate adds a level up to this
+		LevelBonus = 0.02, -- each level past 1 adds this share of the card's own effect (level 5: +8%)
+		MaxLevelDupeBrainCells = 25, -- PLACEHOLDER for #26: Brain Cells for a duplicate of a card at MaxCardLevel
+		OpenRequestsPerSecond = 2, -- OpenPack rate limit; the pack screen opens one and waits for the reply
+	}),
 })
 
 return Config
