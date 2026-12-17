@@ -167,16 +167,35 @@ local HEAD = CombatConfig.HeadOffset
 local HEAD_R = CombatConfig.HeadRadius
 
 -- A target with a head standing still at `position`; `scaleAt` gives its head scale at a time (1 when nil).
-local function headed(id: number, position: Vector3, scaleAt: ((t: number) -> number)?): ProjectileSim.Target
+local function headed(id: number, position: Vector3, scaleAt: ((t: number) -> number?)?): ProjectileSim.Target
 	return {
 		id = id,
 		positionAt = function(_t: number): Vector3?
 			return position
 		end,
-		headScaleAt = scaleAt or function(_t: number): number
+		headScaleAt = scaleAt or function(_t: number): number?
 			return 1
 		end,
 	}
+end
+
+local WeaponConfig = require(game:GetService("ReplicatedStorage").Shared.Weapons.WeaponConfig)
+
+-- A shot from `origin` towards `aim`, fired at t = 10 (for shots rising or falling at a target).
+local function aimed(origin: Vector3, aim: Vector3): ProjectileSim.Shot
+	return ProjectileSim.newShot({
+		shotId = 1,
+		attacker = 1,
+		weaponId = "ChickenBlaster",
+		origin = origin,
+		direction = (aim - origin).Unit,
+		speed = SPEED,
+		gravity = 0,
+		radius = 0.5,
+		maxRange = RANGE,
+		startedAt = 10,
+		rewind = 0,
+	})
 end
 
 local function scale(s: number): (t: number) -> number
@@ -239,29 +258,52 @@ describe("ProjectileSim.step: headshots (#114)", function()
 		expect(melon.headshot).toBe(true)
 	end)
 
-	it("counts a grown head that pokes above the body capsule as part of the target", function()
-		-- At today's sizes a 2x head stays inside the capsule; a bigger scale (a #26 retune) shows the head still
-		-- counts where it pokes out.
-		local big = 4
-		local capsuleTop = CombatConfig.HitboxAxisTop + CombatConfig.HitboxRadius + 0.5 -- 0.5: this shot's radius
-		local headTop = HEAD + (2 * big - 1) * HEAD_R -- centre HEAD + (big - 1) * HEAD_R, radius big * HEAD_R
-		assert(capsuleTop < headTop, "the grown head must reach above the body capsule for this test")
-		local height = (capsuleTop + headTop) / 2
-
-		expect(stepAt(height, function(p)
-			return headed(2, p, scale(1))
-		end)).toBe(nil)
-		local melon = stepAt(height, function(p)
-			return headed(2, p, scale(big))
-		end)
-		assert(melon and melon.kind == "Target", "expected the grown head to be hit")
-		expect(melon.headshot).toBe(true)
-	end)
-
 	it("Melon Head doesn't make the body capsule any bigger", function()
 		local reach = CombatConfig.HitboxRadius + 0.5
 		local beside = headed(2, Vector3.new(reach + 0.1, 0, -20), scale(2))
 		expect(ProjectileSim.step(shot(), 10.5, noWalls, { beside })).toBe(nil)
+	end)
+
+	it("doesn't count a shot rising through the collarbone into the head (it went through the chest first)", function()
+		-- Rises at about 31 degrees to a point just under the head zone; its line passes inside the head radius.
+		local root = Vector3.new(0, 0, -20)
+		local collarbone = root + Vector3.new(0, HEAD - HEAD_R - 0.05, 0)
+		local s = aimed(collarbone + Vector3.new(0, -12, 20), collarbone)
+		local result = ProjectileSim.step(s, 10.5, noWalls, { headed(2, root) })
+		assert(result and result.kind == "Target", "expected a hit")
+		expect(result.headshot).toBe(false)
+	end)
+
+	it("counts a shot falling through the head into the chest as a headshot", function()
+		local root = Vector3.new(0, 0, -20)
+		local head = root + Vector3.new(0, HEAD, 0)
+		local s = aimed(head + Vector3.new(0, 12, 20), head)
+		local result = ProjectileSim.step(s, 10.5, noWalls, { headed(2, root) })
+		assert(result and result.kind == "Target", "expected a hit")
+		expect(result.headshot).toBe(true)
+	end)
+
+	it("gives no headshot when the target's head is gone by the time of the hit (headScaleAt says nil)", function()
+		local result = stepAt(HEAD, function(p)
+			return headed(2, p, function(_t: number): number?
+				return nil
+			end)
+		end)
+		assert(result and result.kind == "Target", "expected a hit")
+		expect(result.headshot).toBe(false)
+	end)
+
+	it("keeps the biggest Melon Head inside every weapon's body reach, so the head never adds reach", function()
+		-- The sim only checks the head of a target the body capsule already met. If a #26 retune breaks this,
+		-- the head needs its own reach test again.
+		local maxScale = CombatConfig.MaxHeadScale
+		local radius = HEAD_R * maxScale
+		local centre = HEAD + HEAD_R * (maxScale - 1)
+		local overTop = math.max(0, centre - CombatConfig.HitboxAxisTop)
+		for id, weapon in WeaponConfig.Weapons do
+			local reach = CombatConfig.HitboxRadius + weapon.projectileRadius
+			expect(`{id}: {overTop + radius <= reach}`).toBe(`{id}: true`)
+		end
 	end)
 
 	it("uses the head size from when the shooter saw the target, not when the shot is judged", function()

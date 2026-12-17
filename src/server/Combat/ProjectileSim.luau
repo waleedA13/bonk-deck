@@ -37,9 +37,9 @@ export type Target = {
 	id: number,
 	-- The target's root position at server time t, or nil if the server has none.
 	positionAt: (t: number) -> Vector3?,
-	-- #114: the target's head scale at server time t (1: a normal head, more under Melon Head). nil: the target
-	-- has no head zone (a model with no Head part), so it can't take a headshot.
-	headScaleAt: ((t: number) -> number)?,
+	-- #114: the target's head scale at server time t (1: a normal head, more under Melon Head). A nil function or
+	-- a nil answer: the target has no head zone (no Head part right now), so it can't take a headshot.
+	headScaleAt: ((t: number) -> number?)?,
 }
 
 -- Casts the world along one substep with the shot's radius (the projectile's own size, so it can't slip past a wall
@@ -67,72 +67,138 @@ local function positionAt(shot: Shot, t: number): Vector3
 end
 
 -- A target's head zone at time `seenAt` as (centre, radius), or nil when it has none. Melon Head grows it up from
--- the neck: the radius scales and the centre rises by the growth, so the bottom of the zone stays put.
+-- the neck: the radius scales and the centre rises by the growth, so the bottom of the zone stays put. The scale is
+-- clamped to MaxHeadScale here too, because the head stays inside the body capsule's reach only up to it (spec).
 local function headZone(target: Target, root: Vector3, seenAt: number): (Vector3?, number)
 	local scaleAt = target.headScaleAt
-	if not scaleAt then
+	local scale = if scaleAt then scaleAt(seenAt) else nil
+	if scale == nil then
 		return nil, 0
 	end
-	local scale = scaleAt(seenAt) -- CombatService.setHeadScale keeps it finite and within 1..MaxHeadScale
 	if not (scale >= 1) then
 		scale = 1 -- NaN or a shrink never makes the head smaller than normal
 	end
-	local radius = CombatConfig.HeadRadius * scale
+	local radius = CombatConfig.HeadRadius * math.min(scale, CombatConfig.MaxHeadScale)
 	return root + Vector3.new(0, CombatConfig.HeadOffset + radius - CombatConfig.HeadRadius, 0), radius
 end
 
--- The nearest target the segment pa-pb meets at time `seenAt`, as (fraction along the segment, target id, its head
--- zone's centre and radius). A target is met by its body capsule (with the projectile's radius) or by its head
--- zone (centre only); the head only adds reach where Melon Head grows it past the capsule.
+-- The nearest target whose body capsule the segment pa-pb meets at time `seenAt`, as (fraction along the segment,
+-- the target, its root then). The head zone isn't tested here: even the biggest Melon Head stays inside the body
+-- capsule's reach for every weapon (spec), so a shot that can reach the head always meets the body capsule too.
 local function nearestTarget(
 	shot: Shot,
 	pa: Vector3,
 	pb: Vector3,
 	seenAt: number,
 	targets: { Target }
-): (number?, number?, Vector3?, number)
+): (number?, Target?, Vector3?)
 	local reach = CombatConfig.HitboxRadius + shot.radius
 	local bottom = Vector3.new(0, CombatConfig.HitboxAxisBottom, 0)
 	local top = Vector3.new(0, CombatConfig.HitboxAxisTop, 0)
 	local bestFraction: number? = nil
-	local bestId: number? = nil
-	local bestHead: Vector3? = nil
-	local bestHeadRadius = 0
+	local bestTarget: Target? = nil
+	local bestRoot: Vector3? = nil
 	for _, target in targets do
 		if target.id ~= shot.attacker then
 			local root = target.positionAt(seenAt)
 			if root then
 				local fraction = ProjectileMath.segmentCapsule(pa, pb, root + bottom, root + top, reach)
-				local head, headRadius = headZone(target, root, seenAt)
-				if head then
-					local headFraction = ProjectileMath.segmentCapsule(pa, pb, head, head, headRadius)
-					if headFraction and (fraction == nil or headFraction < fraction) then
-						fraction = headFraction
-					end
-				end
 				if fraction and (bestFraction == nil or fraction < bestFraction) then
 					bestFraction = fraction
-					bestId = target.id
-					bestHead = head
-					bestHeadRadius = headRadius
+					bestTarget = target
+					bestRoot = root
 				end
 			end
 		end
 	end
-	return bestFraction, bestId, bestHead, bestHeadRadius
+	return bestFraction, bestTarget, bestRoot
 end
 
--- Whether a shot that met a target at `contact` goes through its head zone (#114). The fat body capsule stops the
--- shot before its centre reaches the middle of the target, so this follows the centre on in a straight line from
--- the substep's start, across the whole target, and asks whether it passes through the head zone.
-local function throughHead(shot: Shot, pa: Vector3, contact: Vector3, head: Vector3?, headRadius: number): boolean
+-- Where along p0-p1 (0..1) the segment first enters the sphere, or nil if it never does.
+local function sphereEntry(p0: Vector3, p1: Vector3, centre: Vector3, radius: number): number?
+	local d = p1 - p0
+	local m = p0 - centre
+	local c = m:Dot(m) - radius * radius
+	if c <= 0 then
+		return 0 -- starts inside
+	end
+	local a = d:Dot(d)
+	local b = m:Dot(d)
+	local disc = b * b - a * c
+	if a <= 1e-12 or disc < 0 then
+		return nil
+	end
+	local s = (-b - math.sqrt(disc)) / a
+	return if s >= 0 and s <= 1 then s else nil
+end
+
+-- Where along p0-p1 (0..1) the segment first enters an upright cylinder (axis through `axis`, from height yLow
+-- to yHigh), or nil if it never does.
+local function cylinderEntry(
+	p0: Vector3,
+	p1: Vector3,
+	axis: Vector3,
+	radius: number,
+	yLow: number,
+	yHigh: number
+): number?
+	local d = p1 - p0
+	local mx, mz = p0.X - axis.X, p0.Z - axis.Z
+	local a = d.X * d.X + d.Z * d.Z
+	local c = mx * mx + mz * mz - radius * radius
+	local lo, hi = 0, 1
+	if a <= 1e-12 then
+		if c > 0 then
+			return nil
+		end
+	else
+		local b = mx * d.X + mz * d.Z
+		local disc = b * b - a * c
+		if disc < 0 then
+			return nil
+		end
+		local root = math.sqrt(disc)
+		lo, hi = math.max(lo, (-b - root) / a), math.min(hi, (-b + root) / a)
+	end
+	if math.abs(d.Y) <= 1e-12 then
+		if p0.Y < yLow or p0.Y > yHigh then
+			return nil
+		end
+	else
+		local ta, tb = (yLow - p0.Y) / d.Y, (yHigh - p0.Y) / d.Y
+		lo, hi = math.max(lo, math.min(ta, tb)), math.min(hi, math.max(ta, tb))
+	end
+	return if lo <= hi then lo else nil
+end
+
+-- Whether a shot that met a target at `contact` is a headshot (#114). The fat body capsule stops the shot before
+-- its centre reaches the middle of the target, so this follows the centre on in a straight line from the
+-- substep's start, across the whole target (the substep's chord: gravity bends it too little over a few studs to
+-- matter). It is a headshot when that line enters the head zone before it enters the torso, an upright cylinder of
+-- the body's radius from the capsule's bottom up to the neck (the head zone's bottom). So a shot rising through
+-- the collarbone into the head is a body shot, and one falling through the head into the chest is a headshot.
+local function isHeadshot(
+	shot: Shot,
+	pa: Vector3,
+	contact: Vector3,
+	root: Vector3,
+	head: Vector3?,
+	headRadius: number
+): boolean
 	if not head then
 		return false
 	end
 	local along = contact - pa
 	local direction = if along.Magnitude > 1e-6 then along.Unit else shot.velocity.Unit
 	local across = 2 * (CombatConfig.HitboxRadius + shot.radius + headRadius)
-	return ProjectileMath.segmentCapsule(pa, contact + direction * across, head, head, headRadius) ~= nil
+	local p1 = contact + direction * across
+	local headAt = sphereEntry(pa, p1, head, headRadius)
+	if not headAt then
+		return false
+	end
+	local neck = root.Y + CombatConfig.HeadOffset - CombatConfig.HeadRadius
+	local torsoAt = cylinderEntry(pa, p1, root, CombatConfig.HitboxRadius, root.Y + CombatConfig.HitboxAxisBottom, neck)
+	return torsoAt == nil or headAt <= torsoAt
 end
 
 -- Advances `shot` to `toTime` in steps of at most SubstepSeconds. Returns the first thing it met (a target or a
@@ -156,17 +222,18 @@ function ProjectileSim.step(shot: Shot, toTime: number, raycast: Raycast, target
 				wallFraction = (wallHit - pa).Magnitude / segment.Magnitude
 			end
 
-			local targetFraction, targetId, head, headRadius =
-				nearestTarget(shot, pa, pb, (a + b) / 2 - shot.rewind, targets)
-			if targetFraction and (wallFraction == nil or targetFraction <= wallFraction) then
+			local seenAt = (a + b) / 2 - shot.rewind
+			local targetFraction, target, root = nearestTarget(shot, pa, pb, seenAt, targets)
+			if targetFraction and target and root and (wallFraction == nil or targetFraction <= wallFraction) then
 				shot.simTime = a + (b - a) * targetFraction
 				local contact = pa + segment * targetFraction
+				local head, headRadius = headZone(target, root, seenAt)
 				return {
 					kind = "Target",
-					targetId = targetId,
+					targetId = target.id,
 					position = contact,
 					time = shot.simTime,
-					headshot = throughHead(shot, pa, contact, head, headRadius),
+					headshot = isHeadshot(shot, pa, contact, root, head, headRadius),
 				}
 			elseif wallHit and wallFraction then
 				shot.simTime = a + (b - a) * wallFraction

@@ -82,6 +82,15 @@ describe("PositionHistory.headScaleAt", function()
 		PositionHistory.push(ring, 12, Vector3.zero, 1)
 		expect(PositionHistory.headScaleAt(ring, 10)).toBe(1)
 	end)
+
+	it("overwrites a wrapped slot's scale with the new sample's", function()
+		local ring = PositionHistory.new(2)
+		PositionHistory.push(ring, 10, Vector3.zero, 2)
+		PositionHistory.push(ring, 11, Vector3.zero, 2)
+		PositionHistory.push(ring, 12, Vector3.zero, 1) -- lands in t = 10's slot
+		expect(PositionHistory.headScaleAt(ring, 11)).toBe(2)
+		expect(PositionHistory.headScaleAt(ring, 12)).toBe(1)
+	end)
 end)
 
 describe("PositionHistory.minDistance", function()

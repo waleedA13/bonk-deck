@@ -71,7 +71,9 @@ export type StepResult = {
 	position: Vector3,
 	knockout: boolean,
 	boosted: boolean, -- the shot that emptied its magazine (the Noodle Sniper's 2x last noodle)
-	headshot: boolean, -- #114: a "Target" or "Dodged" result whose centre went through the target's head zone
+	-- #114: the shot's centre went through the target's head zone. Set from the path alone, so it can be true on a
+	-- result that did no damage (Dodged, a ForceField, a target already knocked out this frame).
+	headshot: boolean,
 }
 
 type Combatant = {
@@ -888,8 +890,6 @@ function CombatService.track(id: number, model: Model, player: Shooter?, now: nu
 	local t = now or workspace:GetServerTimeNow()
 	dropCombatant(id)
 	local history = PositionHistory.new(HISTORY_SIZE)
-	-- #114: only a model with a Head has a head zone (every character and bot does; bare test rigs don't).
-	local hasHead = model:FindFirstChild("Head") ~= nil
 	local combatant: Combatant
 	combatant = {
 		model = model,
@@ -901,11 +901,14 @@ function CombatService.track(id: number, model: Model, player: Shooter?, now: nu
 			positionAt = function(at: number): Vector3?
 				return if fighter(combatant) then PositionHistory.at(history, at) else nil
 			end,
-			headScaleAt = if hasHead
-				then function(at: number): number
-					return PositionHistory.headScaleAt(history, at)
+			-- #114: only a model with a Head part has a head zone (every character and bot; bare test rigs don't).
+			-- Asked only when a shot meets the body, so a Head added after spawn still counts.
+			headScaleAt = function(at: number): number?
+				if model:FindFirstChild("Head") == nil then
+					return nil
 				end
-				else nil,
+				return PositionHistory.headScaleAt(history, at)
+			end,
 		},
 		died = nil,
 		dodge = DodgeRules.new(),

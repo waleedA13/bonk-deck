@@ -73,8 +73,9 @@ return table.freeze({
 	MaxHeadScale = 2,
 
 	-- The most a weapon's own multipliers can do to one hit together (#114): the last-shot boost times the
-	-- headshot multiplier. PLACEHOLDER for #26: 2.5 keeps the 2x last noodle to the head (2 x 1.5 = 3, 105 damage)
-	-- from knocking out a full-health player with one shot. Card multipliers (Mewing Streak) are applied after it.
+	-- headshot multiplier. PLACEHOLDER for #26: 2.5 keeps a card-free 2x last noodle to the head (2 x 1.5 = 3, 105
+	-- damage) at 87.5, under a full 100 HP. It is not a one-shot guarantee: Damage cards (Extra Crispy x1.15) change
+	-- the weapon's Damage before it, so one copy already makes that shot 100.6. Mewing Streak applies after it.
 	MaxHitMultiplier = 2.5,
 
 	-- Projectile simulation: targets are checked in steps of at most this long, so a fast catch-up segment

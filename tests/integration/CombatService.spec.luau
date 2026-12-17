@@ -1782,10 +1782,34 @@ describe("CombatService: headshots and the head-size hook (#114)", function()
 		expect(melon[1].headshot).toBe(true)
 	end)
 
+	it("caps the 2x last noodle to the head at MaxHitMultiplier", function()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local _, target = headedCombatant("Target", Vector3.new(0, 0, -30), t)
+		humanoidOf(target).MaxHealth = 1000
+		humanoidOf(target).Health = 1000
+		pick(shooter, "NoodleSniper", t)
+		local now = t + WeaponConfig.SwapSeconds
+		for id = 1, SNIPER.MagSize do
+			now += SNIPER_INTERVAL
+			CombatService.sample(now)
+			local before = healthOf(target)
+			local ok = CombatService.request(shooter, fire(id, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), now), now)
+			expect(`shot {id} ok={ok}`).toBe(`shot {id} ok=true`)
+			local results = CombatService.step(now + 1)
+			local last = id == SNIPER.MagSize
+			local expected = SNIPER.Damage * (if last then CombatConfig.MaxHitMultiplier else SNIPER.headshotMultiplier)
+			expect(`shot {id} took {before - healthOf(target)}`).toBe(`shot {id} took {expected}`)
+			expect(`shot {id} headshot={results[1].headshot}`).toBe(`shot {id} headshot=true`)
+		end
+	end)
+
 	it("setHeadScale ignores scales that aren't finite and clamps to 1..MaxHeadScale", function()
 		local t = freshTime()
 		local target, model = headedCombatant("Target", Vector3.new(0, 0, -30), t)
 		CombatService.setHeadScale(target.UserId, 0 / 0)
+		expect(model:GetAttribute("HeadScale")).toBe(nil)
+		CombatService.setHeadScale(target.UserId, math.huge)
 		expect(model:GetAttribute("HeadScale")).toBe(nil)
 		CombatService.setHeadScale(target.UserId, 50)
 		expect(model:GetAttribute("HeadScale")).toBe(CombatConfig.MaxHeadScale)
