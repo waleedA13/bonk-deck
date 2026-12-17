@@ -4,8 +4,11 @@
 -- pointed in the last life, and in first person the body turns to the camera, so a player could start a fight
 -- facing a wall or the sky instead of into the hall.
 -- A spawn that lands while a script holds the camera (the main menu's backdrop, spectating) is faced when the
--- camera is handed back, and so is one the menu covered before the body moved. Handing it back (CameraType Custom) also points it at the current character: a respawn
--- while the menu's scripted camera was up left it following the last, removed body until the next respawn.
+-- camera is handed back, and so is one the menu covered before the body moved. Only a living body is turned to.
+-- Every switch to CameraType Custom also re-points CameraSubject at the current character's Humanoid: a respawn
+-- while the menu's scripted camera was up left it following the last, removed body until the next respawn. A
+-- future Custom-type camera with another subject (a kill cam on the attacker) must set its subject after the
+-- switch, or this takes the camera back to the local body.
 -- Rules: SpawnFacingRules (spec in tests/unit/client/Camera/).
 
 local Players = game:GetService("Players")
@@ -54,8 +57,8 @@ function SpawnFacing.apply(): boolean
 	if humanoid and camera.CameraSubject ~= humanoid then
 		camera.CameraSubject = humanoid
 	end
-	if pending ~= character then
-		return false
+	if pending ~= character or humanoid == nil or humanoid.Health <= 0 then
+		return false -- nothing to show, or a dead body (a spectate hand-back): no turn to an old pad's facing
 	end
 	local facing = character:GetAttribute(SpawnFacing.ATTRIBUTE)
 	local eye = eyeOf(character)
@@ -130,9 +133,12 @@ local function watchCamera()
 			local character = localPlayer.Character
 			local s = shown
 			local root = character and character:FindFirstChild("HumanoidRootPart")
+			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 			if
 				s
 				and character == s.character
+				and humanoid
+				and humanoid.Health > 0
 				and root
 				and root:IsA("BasePart")
 				and SpawnFacingRules.stillOnSpawn(s.spot, root.Position)

@@ -30,3 +30,22 @@ describe("RoundReport.line", function()
 		)
 	end)
 end)
+
+describe("RoundReport.cause", function()
+	it(
+		"lets a storm or kill-floor mark win over the cause the caller saw (the step can see the death first)",
+		function()
+			expect(RoundReport.cause("killFloor", "noCharacter")).toBe("killFloor")
+			expect(RoundReport.cause("storm", nil)).toBe("storm")
+		end
+	)
+
+	it("uses the caller's cause with no mark", function()
+		expect(RoundReport.cause(nil, "noCharacter")).toBe("noCharacter")
+		expect(RoundReport.cause(nil, "left")).toBe("left")
+	end)
+
+	it("counts an unmarked death with no cause as a weapon knockout", function()
+		expect(RoundReport.cause(nil, nil)).toBe("weapon")
+	end)
+end)

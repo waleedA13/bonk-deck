@@ -3,13 +3,19 @@
 -- log) shows why each round ended: how long it ran, who was left, whether the timer ran out, and every knockout in
 -- order with its cause.
 -- Causes: "weapon" (died to combat), "storm", "killFloor", "noCharacter" (a spawn failed, or the body went away
--- without dying), "left" (left the game while standing and nobody took the slot).
+-- without dying), "left" (left the match while standing, by quitting or pressing MENU, and nobody took the slot).
 -- Spec: tests/unit/server/Rounds/RoundReport.spec.luau
 
 local RoundReport = {}
 
 export type Cause = "weapon" | "storm" | "killFloor" | "noCharacter" | "left"
 export type Knockout = { id: number, cause: Cause }
+
+-- The cause to log: a storm or kill-floor mark (set just before the health drops) wins, because the round loop
+-- can see the death in the same step before Died fires; then the cause the caller saw; else a weapon death.
+function RoundReport.cause(mark: Cause?, given: Cause?): Cause
+	return mark or given or "weapon"
+end
 
 function RoundReport.line(
 	round: number,

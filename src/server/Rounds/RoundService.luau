@@ -319,10 +319,9 @@ end
 local scheduleRespawn: (p: Participant) -> ()
 
 -- Someone in the match is down. In a round they stay out until the next one; outside a round they come back.
--- `cause` is for the round-end log; a death with no cause given is a storm or kill-floor one if knockOutByMap
--- marked it, else combat's.
+-- `cause` is for the round-end log (RoundReport.cause: a storm or kill-floor mark wins, then `cause`, else combat).
 local function knockedOut(p: Participant, cause: RoundReport.Cause?)
-	local why: RoundReport.Cause = cause or mapCause[p.id] or "weapon"
+	local why: RoundReport.Cause = RoundReport.cause(mapCause[p.id], cause)
 	mapCause[p.id] = nil
 	if phase == "Round" and alive[p.id] then
 		alive[p.id] = nil
@@ -610,7 +609,10 @@ function RoundService.step(at: number?)
 		for id in table.clone(alive) do
 			local p = participants[id]
 			if p and not p.respawning and p.character ~= nil and humanoidOf(p) == nil then
-				knockedOut(p, "noCharacter")
+				-- a Humanoid at 0 health is a death whose Died hasn't fired yet: its cause is the map mark or combat
+				local character = p.character :: Model
+				local humanoid = if character.Parent then character:FindFirstChildOfClass("Humanoid") else nil
+				knockedOut(p, if humanoid then nil else "noCharacter")
 			end
 		end
 		stormTick(t)
