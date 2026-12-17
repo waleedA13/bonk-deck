@@ -178,6 +178,18 @@ describe("Menu ready state (#135)", function()
 		RoundService.leaveMatch(d)
 	end)
 
+	it("counts bad payloads and requests over the limit apart", function()
+		local e = fakePlayer(E)
+		local c = os.clock() + 100 -- a window of its own, no retry fires before the spec ends
+		MatchEntryService.request(e, { ready = "yes" }, c)
+		MatchEntryService.request(e, { ready = true, extra = 1 }, c + 0.01)
+		MatchEntryService.request(e, nil, c + 0.02) -- over the limit before the parse: limited, not malformed
+		local malformed, limited = MatchEntryService.rejects(e)
+		expect(malformed).toBe(2)
+		expect(limited).toBe(1)
+		expect(RoundService.entered(E)).toBe(false)
+	end)
+
 	it("removes a body that lands after the player went back to the menu", function()
 		local a = fakePlayer(A, 0.3)
 		table.insert(fakes, a)

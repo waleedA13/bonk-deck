@@ -124,7 +124,7 @@ end)
 describe("BotFill.takesOver", function()
 	local function takes(fields: { [string]: any }): boolean
 		local given: { [string]: any } =
-			{ phase = "Round", participants = MAX, othersLeft = true, replacedBefore = false }
+			{ phase = "Round", participants = MAX, othersLeft = true, replacedBefore = false, hasStake = false }
 		for k, v in fields do
 			given[k] = v
 		end
@@ -144,9 +144,16 @@ describe("BotFill.takesOver", function()
 
 	-- #135: MENU then PLAY then MENU again in one match: the second leave is a plain removal, so toggling adds one
 	-- bot at most per player per match
-	it("takes over a player's slot once per match", function()
+	it("takes over a player's slot once per match when there is nothing to keep", function()
 		expect(takes({ replacedBefore = true })).toBe(false)
 		expect(takes({ replacedBefore = true, phase = "Draft" })).toBe(false)
+	end)
+
+	-- MENU (a bot took the slot), PLAY again, then wins rounds and leads: a real disconnect must not lose that
+	it("takes over again when the slot has wins, cards or the Leader to keep", function()
+		expect(takes({ replacedBefore = true, hasStake = true })).toBe(true)
+		expect(takes({ replacedBefore = false, hasStake = true })).toBe(true)
+		expect(takes({ replacedBefore = true, hasStake = true, othersLeft = false })).toBe(false)
 	end)
 
 	it("doesn't take over past a full match, so leaving and rejoining can't keep adding bots", function()
