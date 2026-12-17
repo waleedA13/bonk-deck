@@ -174,7 +174,8 @@ describe("DeckRules.check", function()
 
 	it("refuses a card the player doesn't own with NotOwned", function()
 		local owned = starterOwned()
-		owned.Zoomies = nil
+		local ownedAny: any = owned
+		ownedAny.Zoomies = nil
 		local ok, reason, cardId = DeckRules.check(CHEAPEST, owned)
 		expect(ok).toBe(false)
 		expect(reason).toBe("NotOwned")
@@ -217,7 +218,8 @@ describe("DeckRules.check", function()
 
 	it("names a card problem before a count problem", function()
 		local owned = starterOwned()
-		owned.BananaDrop = nil
+		local ownedAny: any = owned
+		ownedAny.BananaDrop = nil
 		local ok, reason = DeckRules.check({ "Zoomies", "BananaDrop" }, owned)
 		expect(ok).toBe(false)
 		expect(reason).toBe("NotOwned")

@@ -198,7 +198,7 @@ describe("DataService loading", function()
 		local profile = s.profiles.Player_42
 		expect(profile.userIds).toEqual({ 42 })
 		expect(s.service:isLoaded(player)).toBe(true)
-		expect(s.service:get(player)).toEqual(select(2, ProfileSchema.prepare(ProfileSchema.template())))
+		expect(s.service:get(player)).toEqual((select(2, ProfileSchema.prepare(ProfileSchema.template()))))
 		expect(s.kicked[player]).toBe(nil)
 		expect(s.loaded).toEqual({ { player = player, isNew = true } })
 	end)
@@ -763,12 +763,12 @@ describe("DataService.saveDeck", function()
 
 	it("refuses with NotLoaded when there is no active session", function()
 		local s = setup()
-		expect(select(2, s.service:saveDeck(fakePlayer(1), 1, CUSTOM))).toBe("NotLoaded")
+		expect((select(2, s.service:saveDeck(fakePlayer(1), 1, CUSTOM)))).toBe("NotLoaded")
 
 		local player = fakePlayer(2)
 		s.service:playerAdded(player)
 		s.profiles.Player_2.active = false
-		expect(select(2, s.service:saveDeck(player, 1, CUSTOM))).toBe("NotLoaded")
+		expect((select(2, s.service:saveDeck(player, 1, CUSTOM)))).toBe("NotLoaded")
 	end)
 
 	it("refuses a slot past the saved slots with BadPayload", function()
@@ -776,7 +776,7 @@ describe("DataService.saveDeck", function()
 		local player = fakePlayer(1)
 		s.service:playerAdded(player)
 		for _, slot in { 0, Config.Deck.MaxSavedDecks + 1 } do
-			expect(select(2, s.service:saveDeck(player, slot, CUSTOM))).toBe("BadPayload")
+			expect((select(2, s.service:saveDeck(player, slot, CUSTOM)))).toBe("BadPayload")
 		end
 	end)
 end)

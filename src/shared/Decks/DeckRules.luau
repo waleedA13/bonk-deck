@@ -38,7 +38,7 @@ end
 
 -- A deck's total Aura. Cards the catalog doesn't know count 0 (`check` refuses them anyway).
 function DeckRules.aura(cards: { string }, lookup: Lookup?): number
-	local find = lookup or DeckRules.lookup
+	local find: Lookup = lookup or DeckRules.lookup
 	local total = 0
 	for _, id in cards do
 		local info = if type(id) == "string" then find(id) else nil
@@ -51,7 +51,7 @@ end
 -- to blame, its id. Card problems (unknown, character, not owned) come first, in deck order; then copies and
 -- Brainrot; then the deck's size and Aura.
 function DeckRules.check(cards: { string }, owned: Owned, lookup: Lookup?): (boolean, Types.DeckRefusal?, string?)
-	local find = lookup or DeckRules.lookup
+	local find: Lookup = lookup or DeckRules.lookup
 	local rules = Config.Deck
 	local copies: { [string]: number } = {}
 	local aura, brainrot = 0, 0

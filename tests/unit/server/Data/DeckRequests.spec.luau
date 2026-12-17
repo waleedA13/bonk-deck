@@ -44,7 +44,7 @@ describe("DeckRequests.parse", function()
 			{ cards = cards(25) },
 			{ slot = 1 },
 			{ slot = 1, cards = cards(25), extra = true },
-			{ 1, cards(25) },
+			{ 1, cards(25) } :: any,
 		}
 		for i = 1, #bad + 1 do
 			local slot, list = DeckRequests.parse(bad[i])
