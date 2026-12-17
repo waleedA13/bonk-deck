@@ -10,6 +10,10 @@
 --   whenLoaded(player, callback)  the warm-up (#24): callback(true) once the profile is loaded, callback(false) if it
 --                                 never loads (then skip the warm-up)
 --   markWarmupSeen(player)        the warm-up (#24); get(player) returns a copy of the saved data (seenWarmup, ...)
+--   deckFor(player)               the hands (#105), at match start: the deck to deal from (the saved deck if the rules
+--                                 still accept it, else an Auto Build deck), or nil if the save isn't loaded
+-- `start` also answers the SaveDeck remote (#104): DeckSaveResult to the sender for every request under the rate
+-- limit, and DeckState (owned cards and saved decks) when a save loads and after each accepted save.
 -- Every hook is server to server: nothing here reads a client's claim. Shots and damage only count toward rewards
 -- through these hooks (MatchActivity). Before `start` (or in specs that don't call `use`) the hooks do nothing and
 -- grant nothing.
@@ -22,11 +26,16 @@ local AnalyticsService = game:GetService("AnalyticsService")
 local Players = game:GetService("Players")
 local ServerStorage = game:GetService("ServerStorage")
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
 local Analytics = require(script.Parent.Analytics)
 local DataService = require(script.Parent.DataService)
+local DeckRequests = require(script.Parent.DeckRequests)
 local MatchActivity = require(script.Parent.MatchActivity)
 local ProfileSchema = require(script.Parent.ProfileSchema)
 local RewardConfig = require(script.Parent.RewardConfig)
+local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Types = require(ReplicatedStorage.Shared.Types)
 
 -- The DataStore holding every player's profile. Never rename it after launch: a new name starts everyone at zero.
 local STORE_NAME = "PlayerData"
@@ -37,6 +46,7 @@ type Wired = {
 	service: DataService.DataService,
 	analytics: Analytics.Analytics,
 	activity: MatchActivity.MatchActivity,
+	requests: DeckRequests.DeckRequests,
 }
 
 local current: Wired? = nil
@@ -47,7 +57,7 @@ function DataRuntime.use(
 	analytics: Analytics.Analytics,
 	activity: MatchActivity.MatchActivity
 )
-	current = { service = service, analytics = analytics, activity = activity }
+	current = { service = service, analytics = analytics, activity = activity, requests = DeckRequests.new() }
 end
 
 -- Forgets the wired service (specs).
@@ -95,6 +105,14 @@ function DataRuntime.start()
 
 	local activity = MatchActivity.new()
 
+	-- The deck builder's data (#110): owned cards and saved decks, to that player only.
+	local function sendDeckState(player: Player)
+		local state = current and current.service:deckState(player)
+		if state then
+			Remotes.DeckState:FireClient(player, state)
+		end
+	end
+
 	local service = DataService.new({
 		store = store,
 		rules = RewardConfig,
@@ -107,6 +125,7 @@ function DataRuntime.start()
 		end,
 		onLoaded = function(player: Player, isNew: boolean)
 			analytics:playerAdded(player, isNew)
+			sendDeckState(player)
 		end,
 		onBrainCellsEarned = function(player: Player, amount: number, balance: number)
 			analytics:brainCellsEarned(player, amount, balance)
@@ -122,6 +141,21 @@ function DataRuntime.start()
 		analytics:playerRemoving(player)
 		activity:playerRemoving(player)
 		service:playerRemoving(player)
+		if current then
+			current.requests:forget(player)
+		end
+	end)
+	Remotes.SaveDeck.OnServerEvent:Connect(function(player: Player, payload: unknown)
+		if not isInGame(player) then
+			return
+		end
+		local reply = DataRuntime.saveDeckRequest(player, payload, os.clock())
+		if reply then
+			Remotes.DeckSaveResult:FireClient(player, reply)
+			if reply.ok then
+				sendDeckState(player)
+			end
+		end
 	end)
 	for _, player in Players:GetPlayers() do
 		task.spawn(added, player)
@@ -182,6 +216,23 @@ end
 
 function DataRuntime.markWarmupSeen(player: Player): boolean
 	return if current then current.service:markWarmupSeen(player) else false
+end
+
+-- The deck `player` plays this match with (#105 calls it at match start), or nil if their save isn't loaded.
+function DataRuntime.deckFor(player: Player): { string }?
+	return if current then current.service:deckFor(player) else nil
+end
+
+-- One SaveDeck request (#104): rate limit, strict parse, then DataService.saveDeck. Returns the answer to send the
+-- player, or nil when the request is over the rate limit (send nothing). `now` is in seconds (os.clock).
+function DataRuntime.saveDeckRequest(player: Player, payload: unknown, now: number): Types.DeckSaveResultPayload?
+	local wired = current
+	if not wired then
+		return { ok = false, reason = "NotLoaded" }
+	end
+	return wired.requests:handle(player, payload, now, function(p: Player, slot: number, cards: { string })
+		return wired.service:saveDeck(p, slot, cards)
+	end)
 end
 
 function DataRuntime.get(player: Player): ProfileSchema.PlayerData?

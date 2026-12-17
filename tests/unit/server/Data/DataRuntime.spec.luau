@@ -253,49 +253,52 @@ describe("DataRuntime", function()
 		expect((DataRuntime.get(player) :: ProfileSchema.PlayerData).seenWarmup).toBe(true)
 	end)
 
-	it("gives a loaded player's deck to play, and answers SaveDeck requests with the server's verdict (#104)", function()
-		local service = setup()
-		local player = fakePlayer(1)
-		service:playerAdded(player)
-		local starter = DataRuntime.deckFor(player) :: { string }
-		expect(#starter).toBe(25)
+	it(
+		"gives a loaded player's deck to play, and answers SaveDeck requests with the server's verdict (#104)",
+		function()
+			local service = setup()
+			local player = fakePlayer(1)
+			service:playerAdded(player)
+			local starter = DataRuntime.deckFor(player) :: { string }
+			expect(#starter).toBe(25)
 
-		-- 25 cards, 51 Aura
-		local overCap = {}
-		for _, pair in
-			{
-				{ "BubbleWrapArmor", 3 },
-				{ "MewingStreak", 3 },
-				{ "TripleJump", 3 },
-				{ "FastHands", 3 },
-				{ "VampireFangs", 3 },
-				{ "RocketNoodles", 3 },
-				{ "SauceTrail", 2 },
-				{ "Zoomies", 3 },
-				{ "ExtraCrispy", 2 },
-			} :: { { any } }
-		do
-			for _ = 1, pair[2] do
-				table.insert(overCap, pair[1])
+			-- 25 cards, 51 Aura
+			local overCap = {}
+			for _, pair in
+				{
+					{ "BubbleWrapArmor", 3 },
+					{ "MewingStreak", 3 },
+					{ "TripleJump", 3 },
+					{ "FastHands", 3 },
+					{ "VampireFangs", 3 },
+					{ "RocketNoodles", 3 },
+					{ "SauceTrail", 2 },
+					{ "Zoomies", 3 },
+					{ "ExtraCrispy", 2 },
+				} :: { { any } }
+			do
+				for _ = 1, pair[2] do
+					table.insert(overCap, pair[1])
+				end
 			end
+			expect(DataRuntime.saveDeckRequest(player, { slot = 1, cards = overCap }, 1)).toEqual({
+				ok = false,
+				reason = "OverAuraCap",
+			})
+
+			local unknown = table.clone(starter)
+			unknown[1] = "NotACard"
+			expect(DataRuntime.saveDeckRequest(player, { slot = 1, cards = unknown }, 2)).toEqual({
+				ok = false,
+				reason = "UnknownCard",
+				cardId = "NotACard",
+			})
+			expect(DataRuntime.deckFor(player)).toEqual(starter)
+
+			local swapped = table.clone(starter)
+			table.sort(swapped)
+			expect(DataRuntime.saveDeckRequest(player, { slot = 1, cards = swapped }, 3)).toEqual({ ok = true })
+			expect(DataRuntime.saveDeckRequest(player, "junk", 3)).toEqual({ ok = false, reason = "BadPayload" })
 		end
-		expect(DataRuntime.saveDeckRequest(player, { slot = 1, cards = overCap }, 1)).toEqual({
-			ok = false,
-			reason = "OverAuraCap",
-		})
-
-		local unknown = table.clone(starter)
-		unknown[1] = "NotACard"
-		expect(DataRuntime.saveDeckRequest(player, { slot = 1, cards = unknown }, 2)).toEqual({
-			ok = false,
-			reason = "UnknownCard",
-			cardId = "NotACard",
-		})
-		expect(DataRuntime.deckFor(player)).toEqual(starter)
-
-		local swapped = table.clone(starter)
-		table.sort(swapped)
-		expect(DataRuntime.saveDeckRequest(player, { slot = 1, cards = swapped }, 3)).toEqual({ ok = true })
-		expect(DataRuntime.saveDeckRequest(player, "junk", 3)).toEqual({ ok = false, reason = "BadPayload" })
-	end)
+	)
 end)

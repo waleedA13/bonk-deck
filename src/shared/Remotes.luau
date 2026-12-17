@@ -116,4 +116,20 @@ return table.freeze({
 	-- they change (round start, a Butter Fingers use spent, cleared) and to each joining player. Feel (#23) draws
 	-- Sauce Trail's trail and the slow-reload icon from it. No client names a target. Clients never fire it.
 	CurseState = remoteEvent("CurseState"),
+
+	-- Decks (#104) -----------------------------------------------------------------------------------------------
+
+	-- Client to server: (Types.SaveDeckPayload). "Save this deck in this slot." The server rate limits it
+	-- (Config.Deck.SaveRequestsPerSecond), parses it strictly (exactly { slot, cards }, a whole slot in range, at
+	-- most Config.Deck.MaxCards short string ids), then checks the deck with DeckRules against the player's own
+	-- owned cards before it replaces the saved one. Every request under the limit gets a DeckSaveResult.
+	SaveDeck = remoteEvent("SaveDeck"),
+
+	-- Server to ONE client: (Types.DeckSaveResultPayload). The answer to that player's SaveDeck: ok, or the refusal
+	-- reason and the card to blame. Clients never fire it.
+	DeckSaveResult = remoteEvent("DeckSaveResult"),
+
+	-- Server to ONE client: (Types.DeckStatePayload). That player's owned cards and saved decks, when their save
+	-- loads and after each accepted SaveDeck, for the deck builder (#110). Clients never fire it.
+	DeckState = remoteEvent("DeckState"),
 })
