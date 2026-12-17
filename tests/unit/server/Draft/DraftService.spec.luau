@@ -39,6 +39,7 @@ local curseSends: { { to: number?, target: number?, count: number } } = {}
 local builds: { [number]: CardBuild.Build } = {}
 local refreshed: { number } = {}
 local logs: { string } = {}
+local levels: { [number]: { [string]: number } } = {} -- each human's card levels (#107); bots have none
 
 local function use(pool: { Cards.Card })
 	DraftService.use({
@@ -68,6 +69,9 @@ local function use(pool: { Cards.Card })
 		end,
 		log = function(line)
 			table.insert(logs, line)
+		end,
+		levelsOf = function(id)
+			return levels[id]
 		end,
 	})
 end
@@ -123,6 +127,7 @@ beforeEach(function()
 	table.clear(builds)
 	table.clear(refreshed)
 	table.clear(logs)
+	table.clear(levels)
 	use({ THICC, MAG, HANDS })
 end)
 
@@ -445,3 +450,19 @@ describe("DraftService match lifecycle", function()
 		expect(curseSends[#curseSends]).toEqual({ to = nil, target = 3, count = 1 })
 	end)
 end)
+
+describe("DraftService card levels (#107)", function()
+	it("builds each human's cards at that human's levels and every bot's at level 1", function()
+		use({ THICC })
+		levels[1] = { ThiccSkin = 5 }
+		levels[2] = { ThiccSkin = 3 }
+		draft()
+		DraftService.phase("Round", snap("Round"))
+		expect(maxHealth(1)).toBeCloseTo(100 + 15 * 1.08, 6)
+		expect(maxHealth(2)).toBeCloseTo(100 + 15 * 1.04, 6)
+		expect(maxHealth(3)).toBe(115)
+		expect(maxHealth(BOT)).toBe(115)
+	end)
+end)
+
+return nil
