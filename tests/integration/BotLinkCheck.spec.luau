@@ -1,6 +1,6 @@
 --!strict
 -- BotLinkCheck (#6, #84): every BotNode link in a map must be a clear corridor a bot can walk. Builds small maps
--- in Workspace, because the check casts against the real parts.
+-- in Workspace, because the check queries the real parts.
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
@@ -32,7 +32,7 @@ local function part(parent: Instance, name: string, position: Vector3, size: Vec
 	return p
 end
 
-local function node(parent: Instance, id: number, x: number, z: number, links: string): Part
+local function node(parent: Instance, id: number | string, x: number, z: number, links: string): Part
 	local p = part(parent, `BotNode_{id}`, Vector3.new(x, 2.5, z), Vector3.one)
 	p.CanCollide = false
 	p.CanQuery = false
@@ -179,13 +179,29 @@ describe("BotLinkCheck.run", function()
 		-- BotNav looks links up by the exact text (spaces removed), so "02" never finds node 2 at runtime.
 		local m = corridorMap()
 		m.nodes[1]:SetAttribute("Links", " 2 ,02")
-		expect(mentions(BotLinkCheck.run(m.map), "1-02", "doesn't exist")).toBe(true)
+		expect(BotLinkCheck.run(m.map)).toEqual({ "link 1-02: NodeId 02 doesn't exist" })
 	end)
 
 	it("accepts a string NodeId, as the bots do", function()
 		local m = corridorMap()
 		m.nodes[3]:SetAttribute("NodeId", "3")
 		expect(BotLinkCheck.run(m.map)).toEqual({})
+	end)
+
+	it("sorts a mix of number and text ids without failing", function()
+		local m = corridorMap()
+		node(m.hooks, "5a", 4990, 6, "10,9")
+		node(m.hooks, 10, 5000, 6, "5a")
+		node(m.hooks, 9, 5010, 6, "5a")
+		local ok, problems = pcall(BotLinkCheck.run, m.map)
+		expect(ok).toBe(true)
+		expect(mentions(problems :: { string }, "can't reach")).toBe(true)
+	end)
+
+	it("reports a node that collides, which bots would bump into", function()
+		local m = corridorMap()
+		m.nodes[2].CanCollide = true
+		expect(BotLinkCheck.run(m.map)).toEqual({ `{m.nodes[2]:GetFullName()} is a BotNode with CanCollide on` })
 	end)
 
 	it("reports a node that links to itself", function()
