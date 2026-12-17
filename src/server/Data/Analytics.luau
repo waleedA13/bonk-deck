@@ -2,7 +2,9 @@
 -- Server-side analytics for the launch gates (#21), all from server state; nothing a client sends is read.
 --   Onboarding funnel (new players only): the steps in FunnelSteps, shown in Creator Hub under Analytics > Funnels.
 --   MatchesPerSession custom event: on leave, how many matches the player finished this session (0 is a bounce).
---   Brain Cells economy source: each match reward, with the new balance.
+--   Brain Cells economy source: each match reward ("MatchReward") and each pack whose duplicates past the top card
+--   level turned into Brain Cells ("PackDuplicate", #107), with the new balance.
+--   PackOpened custom event (#107): 1 for each pack the server opened.
 -- D1/D7 retention and first-play bounce come from Creator Hub's own retention and engagement dashboards; the
 -- funnel shows where in the first session players leave.
 -- Who calls what: DataRuntime calls playerAdded once a profile loads (new = first session of that profile) and
@@ -14,10 +16,13 @@
 
 local FunnelSteps = require(script.Parent.FunnelSteps)
 
+-- Where Brain Cells came from: the economy event's item SKU, so the dashboard splits the sources.
+export type BrainCellSource = "MatchReward" | "PackDuplicate"
+
 export type Deps = {
 	logStep: (player: Player, step: number, name: string) -> (),
 	logCustom: (player: Player, eventName: string, value: number) -> (),
-	logEconomy: (player: Player, amount: number, balance: number) -> (),
+	logEconomy: (player: Player, amount: number, balance: number, source: BrainCellSource) -> (),
 	isInGame: (player: Player) -> boolean,
 	warn: ((message: string) -> ())?, -- defaults to the global warn (specs pass a recorder)
 }
@@ -135,13 +140,29 @@ function Analytics.matchFinished(self: Analytics, players: { Player })
 	end
 end
 
--- The player earned `amount` Brain Cells and now has `balance`. Nothing is logged for 0.
-function Analytics.brainCellsEarned(self: Analytics, player: Player, amount: number, balance: number)
+-- The player earned `amount` Brain Cells from `source` and now has `balance`. Nothing is logged for 0.
+function Analytics.brainCellsEarned(
+	self: Analytics,
+	player: Player,
+	amount: number,
+	balance: number,
+	source: BrainCellSource
+)
 	if amount <= 0 or not self._deps.isInGame(player) then
 		return
 	end
 	safely(self, "economy", function()
-		self._deps.logEconomy(player, amount, balance)
+		self._deps.logEconomy(player, amount, balance, source)
+	end)
+end
+
+-- The server opened one of the player's packs (#107).
+function Analytics.packOpened(self: Analytics, player: Player)
+	if not self._deps.isInGame(player) then
+		return
+	end
+	safely(self, "custom", function()
+		self._deps.logCustom(player, "PackOpened", 1)
 	end)
 end
 

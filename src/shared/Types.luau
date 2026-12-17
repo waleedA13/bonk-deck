@@ -246,4 +246,20 @@ export type PackResultPayload = {
 -- PackState, server to ONE client: the player's unopened packs, when their save loads and when a match grants packs.
 export type PackStatePayload = { packs: number }
 
+-- Match rewards (#21, #107) -------------------------------------------------------------------------------------
+
+-- One player's reward from one match, with their totals after it: what DataService.awardMatch grants. The awards
+-- screen (#25) reads it as the `reward` of the MatchSummary event it asked for; that event isn't built yet.
+export type MatchReward = {
+	xp: number,
+	brainCells: number,
+	won: boolean,
+	levelsGained: number,
+	level: number, -- level after the match
+	levelXp: number, -- XP into that level
+	xpToNext: number, -- XP that level needs for the next one
+	brainCellsTotal: number, -- Brain Cells after the match
+	packsGained: number, -- unopened packs granted for the levels gained (#107)
+}
+
 return nil

@@ -119,10 +119,11 @@ type Setup = {
 	kicked: { [Player]: string },
 	left: { [Player]: boolean },
 	loaded: { { player: Player, isNew: boolean } },
-	earned: { { player: Player, amount: number, balance: number } },
+	earned: { { player: Player, amount: number, balance: number, source: string } },
 	activity: { [Player]: { shots: number, damage: number } },
 	onStart: { fn: ((key: string) -> ())? },
 	clock: { now: number },
+	delayed: { { seconds: number, fn: () -> () } }, -- held pack saves (#107), run by hand
 }
 
 local function setup(): Setup
@@ -137,6 +138,7 @@ local function setup(): Setup
 		activity = {},
 		onStart = {},
 		clock = { now = 0 },
+		delayed = {},
 	} :: Setup
 	local store = {
 		StartSessionAsync = function(_self: any, key: string, params: { Cancel: () -> boolean }): FakeProfile?
@@ -184,8 +186,11 @@ local function setup(): Setup
 		onLoaded = function(player: Player, isNew: boolean)
 			table.insert(s.loaded, { player = player, isNew = isNew })
 		end,
-		onBrainCellsEarned = function(player: Player, amount: number, balance: number)
-			table.insert(s.earned, { player = player, amount = amount, balance = balance })
+		onBrainCellsEarned = function(player: Player, amount: number, balance: number, source: string)
+			table.insert(s.earned, { player = player, amount = amount, balance = balance, source = source })
+		end,
+		delay = function(seconds: number, fn: () -> ())
+			table.insert(s.delayed, { seconds = seconds, fn = fn })
 		end,
 	})
 	return s
@@ -449,6 +454,7 @@ describe("DataService.awardMatch", function()
 			levelsGained = 0,
 			level = 1,
 			levelXp = 100,
+			xpToNext = 200,
 			brainCellsTotal = 50,
 			packsGained = 0,
 		})
@@ -459,6 +465,7 @@ describe("DataService.awardMatch", function()
 			levelsGained = 0,
 			level = 1,
 			levelXp = 70,
+			xpToNext = 200,
 			brainCellsTotal = 35,
 			packsGained = 0,
 		})
@@ -468,6 +475,7 @@ describe("DataService.awardMatch", function()
 		expect(s.profiles.Player_1.saves).toBe(1)
 		expect(s.profiles.Player_2.saves).toBe(1)
 		expect(#s.earned).toBe(3)
+		expect(s.earned[1].source).toBe("MatchReward")
 	end)
 
 	it("levels players up with the XP carried over and reports the level-up", function()
@@ -479,6 +487,7 @@ describe("DataService.awardMatch", function()
 		expect(granted[a].levelsGained).toBe(1)
 		expect(granted[a].level).toBe(2)
 		expect(granted[a].levelXp).toBe(50)
+		expect(granted[a].xpToNext).toBe(300)
 		expect(dataOf(s, a).level).toBe(2)
 		expect(dataOf(s, a).xp).toBe(50)
 	end)
@@ -861,6 +870,7 @@ describe("DataService packs (#107)", function()
 			expect(after.packPity).toBe(1)
 			expect(after.brainCells).toBe(before.brainCells)
 			expect(s.profiles.Player_1.saves).toBe(1)
+			expect(#s.earned).toBe(0) -- no Brain Cells from this pack, so nothing to log
 		end
 	)
 
@@ -883,7 +893,10 @@ describe("DataService packs (#107)", function()
 			expect(card.level).toBe(Config.Packs.MaxCardLevel)
 			expect(card.brainCells).toBe(Config.Packs.MaxLevelDupeBrainCells)
 		end
-		expect(dataOf(s, player).brainCells).toBe(Config.Packs.CardsPerPack * Config.Packs.MaxLevelDupeBrainCells)
+		local total = Config.Packs.CardsPerPack * Config.Packs.MaxLevelDupeBrainCells
+		expect(dataOf(s, player).brainCells).toBe(total)
+		-- one analytics source for the pack, apart from match rewards
+		expect(s.earned).toEqual({ { player = player, amount = total, balance = total, source = "PackDuplicate" } })
 	end)
 
 	it("refuses with NoPacks and changes and saves nothing when the player has no pack", function()
@@ -908,6 +921,71 @@ describe("DataService packs (#107)", function()
 		s.profiles.Player_2.active = false
 		expect((select(2, s.service:openPack(player)))).toBe("NotLoaded")
 		expect(dataOf(s, player).packs).toBe(3)
+	end)
+
+	it("saves the first opened pack right away and holds the next saves to one every SaveEverySeconds", function()
+		local s = setup()
+		local player = fakePlayer(1)
+		s.saved.Player_1 = packSave(10, 0)
+		s.service:playerAdded(player)
+		local profile = s.profiles.Player_1
+		local every = Config.Packs.SaveEverySeconds
+
+		s.service:openPack(player)
+		expect(profile.saves).toBe(1)
+
+		s.clock.now = 1
+		s.service:openPack(player)
+		s.clock.now = 2
+		s.service:openPack(player)
+		expect(profile.saves).toBe(1) -- held
+		expect(#s.delayed).toBe(1) -- one held save covers both opens
+		expect(s.delayed[1].seconds).toBe(every - 1)
+
+		s.clock.now = every
+		s.delayed[1].fn()
+		expect(profile.saves).toBe(2)
+		expect(dataOf(s, player).packs).toBe(7) -- the held save wrote all three opens (one document)
+
+		s.clock.now = every + 1
+		s.service:openPack(player)
+		expect(profile.saves).toBe(2)
+		expect(#s.delayed).toBe(2)
+		expect(s.delayed[2].seconds).toBe(every - 1) -- counted from the held save, not the first one
+
+		s.clock.now = 3 * every
+		s.delayed[2].fn()
+		s.clock.now = 5 * every
+		s.service:openPack(player)
+		expect(profile.saves).toBe(4) -- long enough after the last save: right away again
+		expect(#s.delayed).toBe(2)
+	end)
+
+	it("leaves a held save to the leave save, which writes every opened pack", function()
+		local s = setup()
+		local player = fakePlayer(1)
+		s.saved.Player_1 = packSave(3, 0)
+		s.service:playerAdded(player)
+		local profile = s.profiles.Player_1
+		s.service:openPack(player)
+		s.clock.now = 1
+		s.service:openPack(player)
+		expect(profile.saves).toBe(1)
+
+		s.service:playerRemoving(player)
+		expect(profile.ended).toBe(1) -- EndSession saves profile.Data, which holds both opens
+		expect(profile.Data.packs).toBe(1)
+		expect(profile.Data.packPity).toBe(2)
+		s.delayed[1].fn()
+		expect(profile.saves).toBe(1) -- the held save skips an ended session
+
+		-- back on this server: the first open saves right away again
+		s.saved.Player_1 = profile.Data
+		s.clock.now = 2
+		s.service:playerAdded(player)
+		s.service:openPack(player)
+		expect(s.profiles.Player_1.saves).toBe(1)
+		expect(s.profiles.Player_1).never.toBe(profile)
 	end)
 
 	it("gives each owned card's level for builds, a copy, and nil when not loaded", function()
