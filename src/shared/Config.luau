@@ -57,6 +57,40 @@ local Config = table.freeze({
 	Camera = table.freeze({
 		ThirdPersonForTesting = false,
 	}),
+
+	-- Decks (#104; design: vault Ideas/Bonk Deck Hands, Decks and Character Cards.md, owner approved 2026-12-16).
+	-- The deck rules are Friends vs Friends' numbers; copies and Brainrot are the note's own call. Checked by
+	-- shared/Decks/DeckRules on the server for every save, and again whenever a saved deck is used.
+	Deck = table.freeze({
+		MinCards = 25,
+		MaxAura = 50, -- total Aura cost of the deck
+		MaxCopies = 3, -- of any one card
+		MaxBrainrot = 1, -- Brainrot cards in a deck, copies included
+		AuraCost = table.freeze({ Mid = 1, Based = 2, Goated = 3, AuraFarmer = 5, Brainrot = 7 }), -- the GDD's costs
+		MaxCards = 50, -- SaveDeck payload cap: the cheapest card costs 1, so no legal deck is longer than MaxAura
+		MaxSavedDecks = 1, -- saved deck slots per player; #110 may raise it
+		SaveRequestsPerSecond = 2, -- SaveDeck rate limit; the builder sends one save and waits for the reply
+		-- Owned by every player from the first join, so a new player can build a full deck. The cheapest legal
+		-- deck from them (every Mid x3 and 4 Based) is 29 Aura, so Auto Build always fits.
+		StarterCards = table.freeze({
+			"BananaDrop",
+			"BiggerMag",
+			"BubbleWrapArmor",
+			"ButterFingers",
+			"ExtraCrispy",
+			"FastHands",
+			"MewingStreak",
+			"MoonShoes",
+			"RocketNoodles",
+			"SauceTrail",
+			"SpamClicker",
+			"ThiccSkin",
+			"TripleJump",
+			"VampireFangs",
+			"Zoomies",
+		}),
+		StarterSeed = 104, -- Auto Build seed for the starter deck, so every new player starts with the same deck
+	}),
 })
 
 return Config
