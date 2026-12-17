@@ -8,8 +8,8 @@
 -- with Config's rarity weights) and Curses landing on the Leader for one round. A round is a string of fights
 -- between random pairs of players still standing (CardPower.fight) until one is left. The winner carries on at full
 -- health but keeps what they spent: shield left, Butter Fingers reloads used, time unhit, ammo left. (A fight that ends
--- mid-reload hands on a full magazine, so that rare winner skips the rest of the reload; the curse use still counts.) Each player has their own
--- aim, so better players can be set up.
+-- mid-reload hands on a full magazine, so that rare winner skips the rest of the reload; the curse use still counts.)
+-- Each player has their own aim, so better players can be set up.
 --
 -- What it can't see is listed in CardPower: movement, cover, the storm, third parties joining a fight. Use it to
 -- compare rule and card changes with each other, not as the real win rates. The plan's snowball check (vault
