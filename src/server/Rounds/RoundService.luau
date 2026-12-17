@@ -23,8 +23,8 @@
 -- only uses the loaded map's `Spawn`, `StormCenter` and `KillFloor` parts.
 -- #136: outside a round a respawn takes the pad with the most room (SpawnRules); each player's new character gets
 -- `SpawnFacing` (the pad's look vector), which the client turns its first-person camera to.
--- Rules: MatchRules, StormRules, RoundFlow, SpawnRules (specs in tests/unit/server/Rounds/). The wiring is checked
--- in Studio.
+-- Rules: MatchRules, StormRules, RoundFlow, SpawnRules, RoundReport (specs in tests/unit/server/Rounds/). The
+-- wiring is checked in Studio.
 
 local CollectionService = game:GetService("CollectionService")
 local HttpService = game:GetService("HttpService")
@@ -41,6 +41,7 @@ local MapService = require(script.Parent.Parent.Maps.MapService)
 local MapVoteService = require(script.Parent.Parent.Maps.MapVoteService)
 local MatchRules = require(script.Parent.MatchRules)
 local RoundFlow = require(script.Parent.RoundFlow)
+local RoundReport = require(script.Parent.RoundReport)
 local SpawnRules = require(script.Parent.SpawnRules)
 local StormRules = require(script.Parent.StormRules)
 
@@ -94,6 +95,10 @@ local roster: { [number]: boolean } = {} -- who started this round (late joiners
 -- whole map, so one height is enough; a map with kill floors at different heights needs a per-part test.
 local killFloorY: number? = nil
 local knockoutOrder: { number } = {}
+-- #136: this round's knockouts with their causes, printed when it ends (RoundReport), and the cause of a storm or
+-- kill-floor knockout waiting for its Died event.
+local knockouts: { RoundReport.Knockout } = {}
+local mapCause: { [number]: RoundReport.Cause } = {}
 local stormCentre = Vector3.zero
 local nextStormTick = 0
 local lastWinner: number? = nil
@@ -314,10 +319,15 @@ end
 local scheduleRespawn: (p: Participant) -> ()
 
 -- Someone in the match is down. In a round they stay out until the next one; outside a round they come back.
-local function knockedOut(p: Participant)
+-- `cause` is for the round-end log; a death with no cause given is a storm or kill-floor one if knockOutByMap
+-- marked it, else combat's.
+local function knockedOut(p: Participant, cause: RoundReport.Cause?)
+	local why: RoundReport.Cause = cause or mapCause[p.id] or "weapon"
+	mapCause[p.id] = nil
 	if phase == "Round" and alive[p.id] then
 		alive[p.id] = nil
 		table.insert(knockoutOrder, p.id)
+		table.insert(knockouts, { id = p.id, cause = why })
 		setInRound(p.id, false)
 	elseif phase == "Intermission" then
 		scheduleRespawn(p)
@@ -353,7 +363,7 @@ local function spawnAt(p: Participant, at: CFrame)
 			p.character = nil
 		end
 		warn(`[Rounds] couldn't spawn {p.id}: {if ok then "no character" else character}`)
-		knockedOut(p)
+		knockedOut(p, "noCharacter")
 		return
 	end
 	if p.died then
@@ -385,7 +395,8 @@ scheduleRespawn = function(p: Participant)
 end
 
 -- Knocks out `p` from a storm or kill floor: no attacker, so combat fires no Knockout for it.
-local function knockOutByMap(p: Participant, humanoid: Humanoid)
+local function knockOutByMap(p: Participant, humanoid: Humanoid, cause: RoundReport.Cause)
+	mapCause[p.id] = cause -- read by knockedOut when Died fires
 	humanoid.Health = 0
 	local payload: Types.KnockoutPayload = { victim = p.id, attacker = nil, weaponId = nil }
 	Remotes.Knockout:FireAllClients(payload)
@@ -418,6 +429,8 @@ local function startRound(t: number)
 	table.clear(alive)
 	table.clear(roster)
 	table.clear(knockoutOrder)
+	table.clear(knockouts)
+	table.clear(mapCause)
 	roundStartedAt = t
 	nextStormTick = t
 	stormCentre = StormRules.pickCentre(stormCentres(), rng)
@@ -437,8 +450,10 @@ local function startRound(t: number)
 	end
 end
 
-local function finishRound(winner: number?, t: number)
+local function finishRound(winner: number?, t: number, timedOut: boolean)
 	MatchRules.recordRound(match, winner)
+	-- #136: one line per round for the server console (F9), so a playtest shows why each round ended
+	print(RoundReport.line(match.round, t - roundStartedAt, #aliveIds(), timedOut, knockouts))
 	lastWinner = winner
 	guarded("roundFinished", DataRuntime.roundFinished, humans(roster))
 	publishLeader()
@@ -556,7 +571,7 @@ local function stormTick(t: number)
 		if humanoid and root and StormRules.outside(root.Position, payload.centre, payload.radius) then
 			humanoid:TakeDamage(StormRules.damage(tick))
 			if humanoid.Health <= 0 then
-				knockOutByMap(p, humanoid)
+				knockOutByMap(p, humanoid, "storm")
 			end
 		end
 	end
@@ -571,7 +586,7 @@ local function killFloorCheck()
 		local humanoid = humanoidOf(p)
 		local root = if p.character and p.character ~= p.held then p.character.PrimaryPart else nil
 		if humanoid and root and StormRules.belowKillFloor(root.Position.Y, top) then
-			knockOutByMap(p, humanoid)
+			knockOutByMap(p, humanoid, "killFloor")
 		end
 	end
 end
@@ -595,13 +610,14 @@ function RoundService.step(at: number?)
 		for id in table.clone(alive) do
 			local p = participants[id]
 			if p and not p.respawning and p.character ~= nil and humanoidOf(p) == nil then
-				knockedOut(p)
+				knockedOut(p, "noCharacter")
 			end
 		end
 		stormTick(t)
-		local over, winner = MatchRules.roundOver(aliveIds(), t >= phaseEndsAt)
+		local timedOut = t >= phaseEndsAt
+		local over, winner = MatchRules.roundOver(aliveIds(), timedOut)
 		if over then
-			finishRound(winner, t)
+			finishRound(winner, t, timedOut)
 		end
 	elseif t >= phaseEndsAt then
 		local nextPhase: Types.RoundPhase = RoundFlow.after(phase, { players = count(), matchOver = false })
@@ -715,6 +731,9 @@ function RoundService.removeParticipant(id: number)
 	participants[id] = nil
 	if p.died then
 		p.died:Disconnect()
+	end
+	if phase == "Round" and alive[id] then
+		table.insert(knockouts, { id = id, cause = "left" })
 	end
 	alive[id] = nil
 	MatchRules.remove(match, id)

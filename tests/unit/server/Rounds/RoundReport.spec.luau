@@ -1,0 +1,32 @@
+--!strict
+-- The round-end log line (#136): why a round ended, read in the server console (F9) after a playtest.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
+
+local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local RoundReport = require(ServerScriptService.Server.Rounds.RoundReport)
+
+local describe = JestGlobals.describe
+local it = JestGlobals.it
+local expect = JestGlobals.expect
+
+describe("RoundReport.line", function()
+	it("names the round, its length, who is left, the timeout and each knockout's cause in order", function()
+		local line = RoundReport.line(2, 3.04, 1, false, {
+			{ id = -1001, cause = "weapon" },
+			{ id = 340641802, cause = "killFloor" },
+			{ id = -1003, cause = "storm" },
+			{ id = -1004, cause = "noCharacter" },
+			{ id = -1005, cause = "left" },
+		})
+		expect(line).toBe(
+			"[Rounds] round 2 ended after 3.0s: alive=1, timedOut=false, knockouts: -1001(weapon), 340641802(killFloor), -1003(storm), -1004(noCharacter), -1005(left)"
+		)
+	end)
+
+	it("says none when nobody was knocked out (the timer ran out)", function()
+		expect(RoundReport.line(1, 60, 6, true, {})).toBe(
+			"[Rounds] round 1 ended after 60.0s: alive=6, timedOut=true, knockouts: none"
+		)
+	end)
+end)
