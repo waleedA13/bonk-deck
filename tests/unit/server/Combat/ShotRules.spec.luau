@@ -286,9 +286,14 @@ describe("ShotRules.hitMultiplier (#114)", function()
 		expect(ShotRules.hitMultiplier(SNIPER, true, false)).toBe(2)
 	end)
 
-	it("caps a boosted headshot at MaxHitMultiplier, so the 2x noodle to the head can't one-shot", function()
+	it("caps a boosted headshot at MaxHitMultiplier (87.5 for a card-free last noodle)", function()
 		expect(CombatConfig.MaxHitMultiplier < 2 * 1.5).toBe(true)
 		expect(ShotRules.hitMultiplier(SNIPER, true, true)).toBe(CombatConfig.MaxHitMultiplier)
+	end)
+
+	it("never cuts a last-shot boost on a body hit, even one above the cap", function()
+		local big = { lastShotMultiplier = CombatConfig.MaxHitMultiplier + 1, headshotMultiplier = 1.5 }
+		expect(ShotRules.hitMultiplier(big, true, false)).toBe(CombatConfig.MaxHitMultiplier + 1)
 	end)
 end)
 

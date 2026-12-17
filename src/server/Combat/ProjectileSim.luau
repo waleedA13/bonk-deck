@@ -174,16 +174,18 @@ end
 -- Whether a shot that met a target at `contact` is a headshot (#114). The fat body capsule stops the shot before
 -- its centre reaches the middle of the target, so this follows the centre on in a straight line from the
 -- substep's start, across the whole target (the substep's chord: gravity bends it too little over a few studs to
--- matter). It is a headshot when that line enters the head zone before it enters the torso, an upright cylinder of
--- the body's radius from the capsule's bottom up to the neck (the head zone's bottom). So a shot rising through
--- the collarbone into the head is a body shot, and one falling through the head into the chest is a headshot.
+-- matter). It is a headshot when that line enters the head zone before it enters the torso (an upright cylinder of
+-- TorsoRadius from the capsule's bottom up to the neck, the head zone's bottom), and no wall stands between the
+-- body hit and the head. So a shot rising through the collarbone into the head is a body shot, one falling through
+-- the head into the chest is a headshot, and the capsule's fat reach can't put a headshot on a head behind a wall.
 local function isHeadshot(
 	shot: Shot,
 	pa: Vector3,
 	contact: Vector3,
 	root: Vector3,
 	head: Vector3?,
-	headRadius: number
+	headRadius: number,
+	raycast: Raycast
 ): boolean
 	if not head then
 		return false
@@ -197,8 +199,17 @@ local function isHeadshot(
 		return false
 	end
 	local neck = root.Y + CombatConfig.HeadOffset - CombatConfig.HeadRadius
-	local torsoAt = cylinderEntry(pa, p1, root, CombatConfig.HitboxRadius, root.Y + CombatConfig.HitboxAxisBottom, neck)
-	return torsoAt == nil or headAt <= torsoAt
+	local torsoAt = cylinderEntry(pa, p1, root, CombatConfig.TorsoRadius, root.Y + CombatConfig.HitboxAxisBottom, neck)
+	if torsoAt ~= nil and torsoAt < headAt then
+		return false
+	end
+	-- Walls up to the contact were already cast with the projectile's radius; cast the rest, centre only.
+	local entry = pa + (p1 - pa) * headAt
+	local beyond = entry - contact
+	if (entry - pa).Magnitude > (contact - pa).Magnitude and raycast(contact, beyond, 0) ~= nil then
+		return false
+	end
+	return true
 end
 
 -- Advances `shot` to `toTime` in steps of at most SubstepSeconds. Returns the first thing it met (a target or a
@@ -233,7 +244,7 @@ function ProjectileSim.step(shot: Shot, toTime: number, raycast: Raycast, target
 					targetId = target.id,
 					position = contact,
 					time = shot.simTime,
-					headshot = isHeadshot(shot, pa, contact, root, head, headRadius),
+					headshot = isHeadshot(shot, pa, contact, root, head, headRadius, raycast),
 				}
 			elseif wallHit and wallFraction then
 				shot.simTime = a + (b - a) * wallFraction

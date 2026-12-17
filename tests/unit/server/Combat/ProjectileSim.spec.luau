@@ -274,6 +274,24 @@ describe("ProjectileSim.step: headshots (#114)", function()
 		expect(result.headshot).toBe(false)
 	end)
 
+	it("counts a shot rising steeply (35 degrees) straight at the head as a headshot", function()
+		-- A target jumping just above the shooter: the line clears the chest, which is only about a stud deep.
+		local root = Vector3.new(0, 0, -20)
+		local head = root + Vector3.new(0, HEAD, 0)
+		local s = aimed(head + Vector3.new(0, -20 * math.tan(math.rad(35)), 20), head)
+		local result = ProjectileSim.step(s, 10.5, noWalls, { headed(2, root) })
+		assert(result and result.kind == "Target", "expected a hit")
+		expect(result.headshot).toBe(true)
+	end)
+
+	it("doesn't give a headshot through a wall between the body hit and the head", function()
+		-- The body capsule's fat reach meets the shot at z = -18.33, just short of a wall at z = -19; the head
+		-- behind the wall starts at z = -19.4.
+		local result = ProjectileSim.step(shot(), 10.5, wallAt(-19), { headed(2, Vector3.new(0, -HEAD, -20)) })
+		assert(result and result.kind == "Target", "expected the body hit in front of the wall")
+		expect(result.headshot).toBe(false)
+	end)
+
 	it("counts a shot falling through the head into the chest as a headshot", function()
 		local root = Vector3.new(0, 0, -20)
 		local head = root + Vector3.new(0, HEAD, 0)
