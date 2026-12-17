@@ -159,11 +159,11 @@ describe("DraftModel.cardInfo", function()
 	end)
 
 	it("lists a two-stat card's totals in the effect line's order", function()
-		expect(DraftModel.cardInfo("BiggerMag", { BiggerMag = 1 }).total).toBe("total +125%, +21%")
+		expect(DraftModel.cardInfo("SpamClicker", { SpamClicker = 1 }).total).toBe("total +56.3%, +32.2%")
 	end)
 
 	it("adds flat numbers", function()
-		expect(DraftModel.cardInfo("ThiccSkin", { ThiccSkin = 1 }).total).toBe("total +50")
+		expect(DraftModel.cardInfo("ThiccSkin", { ThiccSkin = 1 }).total).toBe("total +30")
 	end)
 
 	it("shows an unknown card by its id instead of breaking", function()

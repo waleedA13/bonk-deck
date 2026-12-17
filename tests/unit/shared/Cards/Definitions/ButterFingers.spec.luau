@@ -1,5 +1,6 @@
 --!strict
--- Butter Fingers (#16, plan card 15): Based Curse on the Leader, their next 2 reloads take 50% longer.
+-- Butter Fingers (#16, plan card 15): Based Curse on the Leader, their next 2 reloads take twice as long (50% longer until
+-- the balance pass, #26).
 local ServerScriptService = game:GetService("ServerScriptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -19,7 +20,7 @@ local function card(): Cards.Card
 end
 
 describe("Butter Fingers", function()
-	it("is in the catalog with the plan's values", function()
+	it("is in the catalog with the balance pass values (#26)", function()
 		expect(card()).toEqual({
 			id = "ButterFingers",
 			name = "Butter Fingers",
@@ -27,21 +28,21 @@ describe("Butter Fingers", function()
 			type = "Curse",
 			target = "Leader",
 			image = "rbxassetid://107150819396769",
-			effects = { { kind = "curse", stat = "ReloadTime", mul = 1.5, uses = 2 } },
+			effects = { { kind = "curse", stat = "ReloadTime", mul = 2, uses = 2 } },
 		})
 	end)
 
 	it("shows its effect line, the same on every copy", function()
-		expect(CardText.effectLine(card())).toBe("+50% reload time on the Leader's next 2 reloads")
-		expect(CardText.effectLine(card(), 3)).toBe("+50% reload time on the Leader's next 2 reloads")
+		expect(CardText.effectLine(card())).toBe("+100% reload time on the Leader's next 2 reloads")
+		expect(CardText.effectLine(card(), 3)).toBe("+100% reload time on the Leader's next 2 reloads")
 	end)
 
-	it("makes a 1.6 s reload 2.4 s for two reloads, then 1.6 s again", function()
+	it("makes a 1.6 s reload 3.2 s for two reloads, then 1.6 s again", function()
 		local curses = {}
 		Curse.apply(curses, card(), 100, 160)
-		expect(Curse.value(curses, "ReloadTime", 1.6, 101)).toBeCloseTo(2.4, 6)
+		expect(Curse.value(curses, "ReloadTime", 1.6, 101)).toBeCloseTo(3.2, 6)
 		Curse.spend(curses, "ReloadTime", 101)
-		expect(Curse.value(curses, "ReloadTime", 1.6, 102)).toBeCloseTo(2.4, 6)
+		expect(Curse.value(curses, "ReloadTime", 1.6, 102)).toBeCloseTo(3.2, 6)
 		Curse.spend(curses, "ReloadTime", 102)
 		expect(Curse.value(curses, "ReloadTime", 1.6, 103)).toBe(1.6)
 	end)

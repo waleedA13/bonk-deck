@@ -1,5 +1,6 @@
 --!strict
--- Plan card 4 (#14): a stat Upgrade. Values from the plan's card table; see ../README.md.
+-- Plan card 4 (#14): a stat Upgrade. +15 max HP: the balance pass (#26) cut it from the plan's +25, which made a Mid
+-- card as strong as the Goated Bubble Wrap Armor. See ../README.md.
 local CardTypes = require(script.Parent.Parent.CardTypes)
 
 local card: CardTypes.Card = {
@@ -10,7 +11,7 @@ local card: CardTypes.Card = {
 	target = "Self",
 	image = "rbxassetid://98828196336292",
 	effects = {
-		{ kind = "stat", stat = "MaxHealth", add = 25 },
+		{ kind = "stat", stat = "MaxHealth", add = 15 },
 	},
 }
 
