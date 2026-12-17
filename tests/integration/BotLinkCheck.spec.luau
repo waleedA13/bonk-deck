@@ -1,0 +1,168 @@
+--!strict
+-- BotLinkCheck (#6, #84): every BotNode link in a map must be a clear corridor a bot can walk. Builds small maps
+-- in Workspace, because the check casts against the real parts.
+local CollectionService = game:GetService("CollectionService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
+
+local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local BotLinkCheck = require(ServerScriptService.Server.Bots.BotLinkCheck)
+
+local describe = JestGlobals.describe
+local it = JestGlobals.it
+local expect = JestGlobals.expect
+local afterEach = JestGlobals.afterEach
+
+local built: { Instance } = {}
+
+afterEach(function()
+	for _, instance in built do
+		instance:Destroy()
+	end
+	table.clear(built)
+end)
+
+local function part(parent: Instance, name: string, position: Vector3, size: Vector3): Part
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Anchored = true
+	p.Position = position
+	p.Size = size
+	p.Parent = parent
+	return p
+end
+
+local function node(parent: Instance, id: number, x: number, z: number, links: string): Part
+	local p = part(parent, `BotNode_{id}`, Vector3.new(x, 2.5, z), Vector3.one)
+	p.CanCollide = false
+	p.CanQuery = false
+	p.Transparency = 1
+	p:SetAttribute("NodeId", id)
+	p:SetAttribute("Links", links)
+	CollectionService:AddTag(p, "BotNode")
+	return p
+end
+
+-- A map far from the origin (so specs never meet each other's parts): a floor and three nodes in a row,
+-- 1 - 2 - 3, 10 studs apart, plus the folders a real map has.
+type Built = { map: Model, shell: Folder, hooks: Folder, dressing: Folder, nodes: { [number]: Part } }
+
+local function corridorMap(): Built
+	local map = Instance.new("Model")
+	map.Name = "LinkCheckSpecMap"
+	local shell = Instance.new("Folder")
+	shell.Name = "01_Shell"
+	shell.Parent = map
+	local hooks = Instance.new("Folder")
+	hooks.Name = "03_Hooks"
+	hooks.Parent = map
+	local dressing = Instance.new("Folder")
+	dressing.Name = "04_Dressing"
+	dressing.Parent = map
+	part(shell, "Floor", Vector3.new(5000, -0.5, 0), Vector3.new(60, 1, 20))
+	local nodes = {
+		[1] = node(hooks, 1, 4990, 0, "2"),
+		[2] = node(hooks, 2, 5000, 0, "1,3"),
+		[3] = node(hooks, 3, 5010, 0, "2"),
+	}
+	map.Parent = workspace
+	table.insert(built, map)
+	return { map = map, shell = shell, hooks = hooks, dressing = dressing, nodes = nodes }
+end
+
+local function mentions(problems: { string }, ...: string): boolean
+	local needles = { ... }
+	for _, problem in problems do
+		local all = true
+		for _, needle in needles do
+			if not string.find(problem, needle, 1, true) then
+				all = false
+				break
+			end
+		end
+		if all then
+			return true
+		end
+	end
+	return false
+end
+
+describe("BotLinkCheck.run", function()
+	it("passes a map whose links are clear, symmetric, short and connected", function()
+		local m = corridorMap()
+		expect(BotLinkCheck.run(m.map)).toEqual({})
+	end)
+
+	it("reports a link blocked by a 03_Hooks part with CanCollide on (the launcher stand-ins, #84)", function()
+		local m = corridorMap()
+		part(m.hooks, "FoodLauncher_E", Vector3.new(5005, 1.5, 0.5), Vector3.new(2, 3, 2))
+		local problems = BotLinkCheck.run(m.map)
+		expect(#problems).toBe(1)
+		expect(mentions(problems, "2-3", "FoodLauncher_E")).toBe(true)
+	end)
+
+	it("reports a part that only grazes the 2.4-stud corridor", function()
+		local m = corridorMap()
+		-- Its near face is 1 stud from the link's line, inside the corridor's 1.2-stud half width.
+		part(m.hooks, "Graze", Vector3.new(5005, 2.5, 2), Vector3.new(2, 2, 2))
+		expect(mentions(BotLinkCheck.run(m.map), "2-3", "Graze")).toBe(true)
+	end)
+
+	it("doesn't count parts with CanCollide off (dressing, trigger zones)", function()
+		local m = corridorMap()
+		local poster = part(m.dressing, "Poster", Vector3.new(4995, 2.5, 0), Vector3.new(2, 3, 2))
+		poster.CanCollide = false
+		local zone = part(m.hooks, "Zone", Vector3.new(5005, 2.5, 0), Vector3.new(2, 3, 2))
+		zone.CanCollide = false
+		expect(BotLinkCheck.run(m.map)).toEqual({})
+	end)
+
+	it("reports a part that collides but can't be queried, which casts would never see", function()
+		local m = corridorMap()
+		local hidden = part(m.dressing, "Hidden", Vector3.new(5030, 5, 30), Vector3.new(2, 2, 2))
+		hidden.CanQuery = false
+		expect(mentions(BotLinkCheck.run(m.map), "Hidden", "CanQuery")).toBe(true)
+	end)
+
+	it("doesn't count a part from outside the map", function()
+		local m = corridorMap()
+		local stray = part(workspace, "StrayWall", Vector3.new(5005, 2.5, 0), Vector3.new(2, 3, 2))
+		table.insert(built, stray)
+		expect(BotLinkCheck.run(m.map)).toEqual({})
+	end)
+
+	it("reports a one-way link", function()
+		local m = corridorMap()
+		m.nodes[3]:SetAttribute("Links", "")
+		expect(mentions(BotLinkCheck.run(m.map), "2-3", "one way")).toBe(true)
+	end)
+
+	it("reports a link to a node that doesn't exist", function()
+		local m = corridorMap()
+		m.nodes[1]:SetAttribute("Links", "2,99")
+		expect(mentions(BotLinkCheck.run(m.map), "1-99")).toBe(true)
+	end)
+
+	it("reports a link longer than MaxLinkLength", function()
+		local m = corridorMap()
+		local far = BotLinkCheck.MaxLinkLength + 5
+		node(m.hooks, 4, 5010, far, "3")
+		m.nodes[3]:SetAttribute("Links", "2,4")
+		part(m.shell, "FloorNorth", Vector3.new(5010, -0.5, far / 2), Vector3.new(6, 1, far + 4))
+		expect(mentions(BotLinkCheck.run(m.map), "3-4", "long")).toBe(true)
+	end)
+
+	it("reports nodes the rest of the graph can't reach", function()
+		local m = corridorMap()
+		node(m.hooks, 4, 4990, 8, "5")
+		node(m.hooks, 5, 5000, 8, "4")
+		local problems = BotLinkCheck.run(m.map)
+		expect(mentions(problems, "can't reach", "4")).toBe(true)
+	end)
+
+	it("reports two nodes with the same NodeId", function()
+		local m = corridorMap()
+		node(m.hooks, 2, 5020, 0, "")
+		expect(mentions(BotLinkCheck.run(m.map), "NodeId 2", "twice")).toBe(true)
+	end)
+end)
