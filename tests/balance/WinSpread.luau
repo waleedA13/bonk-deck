@@ -5,9 +5,10 @@
 --
 -- Six players play whole matches with the real match rules (MatchRules: first to WinsNeeded, at most MaxRounds,
 -- the Leader), the real draft rules (DraftRules: who gets 4 offers, last place picks 2), the real offer draw (Offers,
--- with Config's rarity weights) and Curses landing on the Leader for one round. A round is a string of duels
--- between random pairs of players still standing (CardPower.duel, one fight each, the winner carries on at full
--- health) until one is left. Each player has their own aim, so better players can be set up.
+-- with Config's rarity weights) and Curses landing on the Leader for one round. A round is a string of fights
+-- between random pairs of players still standing (CardPower.fight) until one is left. The winner carries on at full
+-- health but keeps what they spent: shield left, Butter Fingers reloads used, time unhit. Each player has their own
+-- aim, so better players can be set up.
 --
 -- What it can't see is listed in CardPower: movement, cover, the storm, third parties joining a fight. Use it to
 -- compare rule and card changes with each other, not as the real win rates. The plan's snowball check (vault
@@ -84,6 +85,9 @@ local function playRound(
 ): (number, { number })
 	local alive = table.clone(IDS)
 	local order = {}
+	for _, id in IDS do
+		fighters[id].carry = nil -- a new round: everyone spawns fresh
+	end
 	while #alive > 1 do
 		local i = rng:NextInteger(1, #alive)
 		local j = rng:NextInteger(1, #alive - 1)
@@ -91,7 +95,8 @@ local function playRound(
 			j += 1
 		end
 		local a, b = alive[i], alive[j]
-		local share = CardPower.duel(fighters[a], fighters[b], rng, 1)
+		local share, leftA, leftB = CardPower.fight(fighters[a], fighters[b], rng)
+		fighters[a].carry, fighters[b].carry = leftA, leftB
 		local aWins = if share == 0.5 then rng:NextNumber() < 0.5 else share == 1
 		local winner, loser = if aWins then a else b, if aWins then b else a
 		kills[winner] = (kills[winner] or 0) + 1

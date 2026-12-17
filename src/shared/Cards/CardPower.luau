@@ -2,10 +2,12 @@
 -- How much a card helps in a straight fight (#26): a seeded duel simulation on the real weapon stats, card stacking
 -- and hit multipliers. Two fighters face each other and fire as fast as their weapon allows; each shot hits with
 -- `hitChance`, a hit is a headshot with `headChance`. Magazines, reloads, the 2x last noodle, the hit multiplier cap,
--- health, shields, heal on hit, Mewing Streak and Butter Fingers are all counted.
+-- health, shields, heal on hit, streaks and Butter Fingers are all counted. `fight` plays one fight and hands back what
+-- each fighter has left (shield, cursed reloads spent, time unhit), so a round of several fights doesn't refill them.
 --
 -- What it can't see: movement (Zoomies, Moon Shoes, Triple Jump), dodge drops (Banana Drop), projectile speed
--- (Rocket Noodles: hit chance in a real fight), marks (Sauce Trail), cover, the storm and more than two players.
+-- (Rocket Noodles: hit chance in a real fight), marks (Sauce Trail), ambushes (Mewing Streak: in a straight trade the
+-- bonus is gone at the first hit taken), cover, the storm and more than two players.
 -- `cardValue` says nil for a card that only does those things. Use it to rank cards against each other and to catch
 -- outliers, not as a promise of real win rates.
 --
@@ -22,6 +24,15 @@ export type Fighter = {
 	cards: { string }, -- Upgrade card ids held, one entry per copy
 	curses: { string }?, -- Curse card ids on this fighter (they are the Leader)
 	hitChance: number?, -- this fighter's aim, in place of Options.hitChance (a better or worse player)
+	carry: Carry?, -- what an earlier fight this round left them; nil: a fresh spawn
+}
+
+-- What a fighter has left after a fight, for their next fight in the same round. Health isn't kept: the plan's FFA
+-- has players heal between fights only through cards, and the winner of a fight here starts the next one full.
+export type Carry = {
+	shield: number, -- shield points left (Bubble Wrap Armor is given once per spawn)
+	reloads: number, -- reloads done this round (Butter Fingers slows the first `uses` of them)
+	sinceHit: number, -- seconds since this fighter was last hit
 }
 
 export type Options = {
@@ -124,7 +135,12 @@ function CardPower.stats(fighter: Fighter): Stats
 		end
 	end
 	local curses: { string } = fighter.curses or {}
+	local seen: { [string]: boolean } = {}
 	for _, id in curses do
+		if seen[id] then
+			continue -- a repeated Curse refreshes on the server (Curse.apply), it doesn't stack
+		end
+		seen[id] = true
 		local card = Cards.get(id)
 		assert(card, `CardPower: unknown card {id}`)
 		for _, effect in card.effects do
@@ -158,17 +174,22 @@ type Live = {
 	reloads: number,
 }
 
-local function live(stats: Stats, hitChance: number?, startAt: number, options: Options): Live
+local function live(stats: Stats, fighter: Fighter, startAt: number, options: Options): Live
+	local carry = fighter.carry
 	return {
 		stats = stats,
-		hitChance = hitChance or options.hitChance,
+		hitChance = fighter.hitChance or options.hitChance,
 		health = stats.maxHealth,
-		shield = stats.shield,
+		shield = if carry then math.min(carry.shield, stats.shield) else stats.shield,
 		ammo = stats.MagSize,
 		nextShot = startAt,
-		lastHitAt = -options.streakSeconds,
-		reloads = 0,
+		lastHitAt = -(if carry then carry.sinceHit else options.streakSeconds),
+		reloads = if carry then carry.reloads else 0,
 	}
+end
+
+local function leftOf(fighter: Live, now: number): Carry
+	return { shield = fighter.shield, reloads = fighter.reloads, sinceHit = math.max(0, now - fighter.lastHitAt) }
 end
 
 local function streakMultiplier(stats: Stats, secondsSinceHit: number): number
@@ -218,39 +239,52 @@ local function shoot(shooter: Live, target: Live, t: number, rng: Random, option
 	shooter.health = math.min(stats.maxHealth, shooter.health + damage * stats.healFraction)
 end
 
--- 1 if `a` wins, 0 if `b` wins, 0.5 for a draw (both down at once, or nobody down by `maxSeconds`).
-local function fight(a: Stats, aim: number?, b: Stats, bim: number?, rng: Random, options: Options): number
+-- One fight: 1 if `a` wins, 0 if `b` wins, 0.5 for a draw (both down at once, or nobody down by `maxSeconds`), and
+-- what each has left at the end.
+local function play(a: Stats, fa: Fighter, b: Stats, fb: Fighter, rng: Random, options: Options): (number, Carry, Carry)
 	local reaction = 0.25 -- who sees whom first: a random head start of up to this many seconds
-	local x = live(a, aim, rng:NextNumber() * reaction, options)
-	local y = live(b, bim, rng:NextNumber() * reaction, options)
+	local x = live(a, fa, rng:NextNumber() * reaction, options)
+	local y = live(b, fb, rng:NextNumber() * reaction, options)
 	while true do
 		local t = math.min(x.nextShot, y.nextShot)
+		local result: number? = nil
 		if t > options.maxSeconds then
-			return 0.5
+			result = 0.5
+		else
+			if x.nextShot == t then
+				shoot(x, y, t, rng, options)
+			end
+			if y.nextShot == t and y.health > 0 then
+				shoot(y, x, t, rng, options)
+			end
+			if x.health <= 0 and y.health <= 0 then
+				result = 0.5
+			elseif y.health <= 0 then
+				result = 1
+			elseif x.health <= 0 then
+				result = 0
+			end
 		end
-		if x.nextShot == t then
-			shoot(x, y, t, rng, options)
-		end
-		if y.nextShot == t and y.health > 0 then
-			shoot(y, x, t, rng, options)
-		end
-		if x.health <= 0 and y.health <= 0 then
-			return 0.5
-		elseif y.health <= 0 then
-			return 1
-		elseif x.health <= 0 then
-			return 0
+		if result then
+			local now = math.min(t, options.maxSeconds)
+			return result, leftOf(x, now), leftOf(y, now)
 		end
 	end
 end
 
--- `a`'s share of `trials` duels against `b`.
+-- One fight between `a` and `b`, each starting from their `carry` (nil: fresh). Returns `a`'s result (1, 0.5 or 0)
+-- and what `a` and `b` have left, to pass as their `carry` into their next fight this round.
+function CardPower.fight(a: Fighter, b: Fighter, rng: Random, options: Options?): (number, Carry, Carry)
+	return play(CardPower.stats(a), a, CardPower.stats(b), b, rng, options or CardPower.Defaults)
+end
+
+-- `a`'s share of `trials` fights against `b`, every one starting from the fighters' `carry`.
 function CardPower.duel(a: Fighter, b: Fighter, rng: Random, trials: number, options: Options?): number
 	local opts = options or CardPower.Defaults
 	local sa, sb = CardPower.stats(a), CardPower.stats(b)
 	local won = 0
 	for _ = 1, trials do
-		won += fight(sa, a.hitChance, sb, b.hitChance, rng, opts)
+		won += (play(sa, a, sb, b, rng, opts))
 	end
 	return won / trials
 end
@@ -263,7 +297,7 @@ function CardPower.measurable(card: CardTypes.Card): boolean
 			if stat ~= "MoveSpeed" and stat ~= "JumpHeight" and stat ~= "ProjectileSpeed" then
 				return true
 			end
-		elseif effect.kind == "shield" or effect.kind == "onHit" or effect.kind == "streak" then
+		elseif effect.kind == "shield" or effect.kind == "onHit" then
 			return true
 		elseif effect.kind == "curse" and (effect :: CardTypes.CurseEffect).stat ~= nil then
 			return true
@@ -291,7 +325,15 @@ function CardPower.cardValue(id: string, rng: Random, trials: number, holding: {
 				table.insert(with.cards, id)
 			end
 			local them: Fighter = { weapon = theirs, cards = {} }
-			total += CardPower.duel(with, them, rng, trials, options) - CardPower.duel(base, them, rng, trials, options)
+			-- The same random numbers for both, so the difference is the card and not the dice.
+			local dice = rng:Clone()
+			total += CardPower.duel(with, them, rng, trials, options) - CardPower.duel(
+				base,
+				them,
+				dice,
+				trials,
+				options
+			)
 			pairs += 1
 		end
 	end

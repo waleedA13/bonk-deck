@@ -45,8 +45,8 @@ Anything the format can't say (a new stat, a new kind of drop, a new curse mark,
 | `onDodge` | `drop` (`"BananaPeel"`), `spinSeconds` | `{ kind = "onDodge", drop = "BananaPeel", spinSeconds = 1 }` (Banana Drop): "1 s spin for enemies who step on your dodge's banana peel" |
 | `jump` | `airJumps`, a whole number | `{ kind = "jump", airJumps = 1 }` (Triple Jump): "+1 air jump" |
 | `shield` | `amount` (HP at round start) | `{ kind = "shield", amount = 30 }` (Bubble Wrap Armor): "+30 shield HP at round start" |
-| `streak` | `everySeconds`, `bonus`, `maxBonus` (0.05 = 5% damage) | `{ kind = "streak", everySeconds = 3, bonus = 0.15, maxBonus = 0.3 }` (Mewing Streak): "+15% damage per 3 s without being hit, max +30%" |
-| `curse` (Curse cards only) | `stat` with `add` or `mul`, and/or `mark` (`"SauceTrail"`); exactly one of `seconds` (60 at most) or `uses` (needs `stat = "ReloadTime"`: it counts reloads) | `{ kind = "curse", stat = "ReloadTime", mul = 1.5, uses = 2 }` (Butter Fingers): "+50% reload time on the Leader's next 2 reloads"; `{ kind = "curse", mark = "SauceTrail", seconds = 10 }` (Sauce Trail): "10 s: the Leader leaves a sauce trail" |
+| `streak` | `everySeconds`, `bonus`, `maxBonus` (0.05 = 5% damage) | `{ kind = "streak", everySeconds = 3, bonus = 0.05, maxBonus = 0.3 }` (Mewing Streak): "+5% damage per 3 s without being hit, max +30%" |
+| `curse` (Curse cards only) | `stat` with `add` or `mul`, and/or `mark` (`"SauceTrail"`); exactly one of `seconds` (60 at most) or `uses` (needs `stat = "ReloadTime"`: it counts reloads) | `{ kind = "curse", stat = "ReloadTime", mul = 2, uses = 2 }` (Butter Fingers): "+100% reload time on the Leader's next 2 reloads"; `{ kind = "curse", mark = "SauceTrail", seconds = 10 }` (Sauce Trail): "10 s: the Leader leaves a sauce trail" |
 
 Stats: `MoveSpeed`, `JumpHeight`, `Damage`, `MaxHealth`, `FireRate` (shots per second), `MagSize` (shown as "ammo"), `ReloadTime` (seconds), `ProjectileSpeed`.
 

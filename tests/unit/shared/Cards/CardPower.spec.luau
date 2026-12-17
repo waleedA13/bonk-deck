@@ -46,6 +46,12 @@ describe("CardPower.stats", function()
 		expect(cursed.reloadCurses).toEqual({ { mul = 2, uses = 2 } })
 	end)
 
+	it("counts a Curse picked twice once, as the server refreshes it instead of stacking", function()
+		local cursed =
+			CardPower.stats({ weapon = "ChickenBlaster", cards = {}, curses = { "ButterFingers", "ButterFingers" } })
+		expect(cursed.reloadCurses).toEqual({ { mul = 2, uses = 2 } })
+	end)
+
 	it("caps a hit's multiplier like the server does", function()
 		local CombatConfig = require(ServerScriptService.Server.Combat.CombatConfig) :: any
 		expect(CardPower.MaxHitMultiplier).toBe(CombatConfig.MaxHitMultiplier)
@@ -76,6 +82,41 @@ describe("CardPower.duel", function()
 		expect(share).toBeGreaterThan(0.8)
 	end)
 
+	it("hands back what each fighter has left after one fight, for the next fight in the same round", function()
+		local wrapped = fighter("ChickenBlaster", { "BubbleWrapArmor" })
+		wrapped.curses = { "ButterFingers" }
+		local result, left = CardPower.fight(wrapped, fighter("ChickenBlaster"), Random.new(4))
+		expect(result == 0 or result == 0.5 or result == 1).toBe(true)
+		expect(left.shield >= 0 and left.shield <= 30).toBe(true)
+		expect(left.reloads >= 0).toBe(true)
+		expect(left.sinceHit >= 0).toBe(true)
+		wrapped.carry = left
+		local _, after = CardPower.fight(wrapped, fighter("ChickenBlaster"), Random.new(5))
+		expect(after.shield <= left.shield).toBe(true)
+		expect(after.reloads >= left.reloads).toBe(true)
+	end)
+
+	it("doesn't give a fighter a fresh shield or fresh curse uses when they carry spent ones", function()
+		local spent = fighter("ChickenBlaster", { "BubbleWrapArmor" })
+		spent.carry = { shield = 0, reloads = 0, sinceHit = 0 }
+		local fresh = CardPower.duel(
+			fighter("ChickenBlaster", { "BubbleWrapArmor" }),
+			fighter("ChickenBlaster"),
+			Random.new(8),
+			2000
+		)
+		expect(CardPower.duel(spent, fighter("ChickenBlaster"), Random.new(8), 2000)).toBeLessThan(fresh - 0.05)
+		local cursed = fighter("ChickenBlaster")
+		cursed.curses = { "ButterFingers" }
+		local used = fighter("ChickenBlaster")
+		used.curses = { "ButterFingers" }
+		used.carry = { shield = 0, reloads = 2, sinceHit = 0 }
+		local bare = fighter("ChickenBlaster")
+		expect(CardPower.duel(used, bare, Random.new(9), 3000)).toBeGreaterThan(
+			CardPower.duel(cursed, bare, Random.new(9), 3000)
+		)
+	end)
+
 	it("lets more health win more often", function()
 		local share =
 			CardPower.duel(fighter("ChickenBlaster", { "ThiccSkin" }), fighter("ChickenBlaster"), Random.new(2), 3000)
@@ -84,8 +125,10 @@ describe("CardPower.duel", function()
 end)
 
 describe("CardPower.cardValue", function()
-	it("is nil for a card the duel can't measure (movement, aim, dodge drops, marks)", function()
-		for _, id in { "MoonShoes", "Zoomies", "TripleJump", "BananaDrop", "RocketNoodles", "SauceTrail" } do
+	it("is nil for a card the duel can't measure (movement, aim, dodge drops, marks, streaks)", function()
+		for _, id in
+			{ "MoonShoes", "Zoomies", "TripleJump", "BananaDrop", "RocketNoodles", "SauceTrail", "MewingStreak" }
+		do
 			expect(CardPower.cardValue(id, Random.new(3), 200)).toBeNil()
 		end
 	end)
