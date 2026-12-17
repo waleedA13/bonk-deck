@@ -52,6 +52,8 @@ type Participant = {
 	-- Where the latest spawn request wants this participant. A spawn still loading when a newer request comes in
 	-- (a lobby respawn when round 1 starts) moves the character here once it loads, so the round's pad wins.
 	spawnTarget: CFrame?,
+	-- The body held still while the map changed under it (#98): the kill floor ignores it until a new one spawns.
+	held: Model?,
 }
 
 export type Snapshot = {
@@ -303,6 +305,11 @@ local function spawnAt(p: Participant, at: CFrame)
 		character:PivotTo(target) -- a newer request (the round's pad) came in while it loaded
 	end
 	if not ok or character == nil then
+		local held = p.held
+		if held and held.PrimaryPart then
+			held.PrimaryPart.Anchored = false -- not left hanging where the old map was
+		end
+		p.held = nil
 		warn(`[Rounds] couldn't spawn {p.id}: {if ok then "no character" else character}`)
 		knockedOut(p)
 		return
@@ -311,6 +318,7 @@ local function spawnAt(p: Participant, at: CFrame)
 		p.died:Disconnect()
 	end
 	p.character = character
+	p.held = nil
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	if humanoid then
 		p.died = humanoid.Died:Connect(function()
@@ -417,12 +425,23 @@ local function holdBodies()
 		local root = if p.character then p.character.PrimaryPart else nil
 		if root then
 			root.Anchored = true
+			p.held = p.character
 		end
 	end
 end
 
+-- Loads the next match's map; true if it changed. A failure keeps the map in play rather than stopping the loop.
+local function loadMap(): boolean
+	local ok, changed = pcall(MapService.loadForMatch)
+	if not ok then
+		warn(`[Rounds] loading the next map failed: {changed}`)
+		return false
+	end
+	return changed
+end
+
 enter = function(next: Types.RoundPhase, t: number)
-	if next == "Intermission" and MapService.loadForMatch() then
+	if next == "Intermission" and loadMap() then
 		holdBodies()
 	end
 	phase = next
@@ -497,7 +516,7 @@ local function killFloorCheck()
 	end
 	for _, p in participants do
 		local humanoid = humanoidOf(p)
-		local root = if p.character then p.character.PrimaryPart else nil
+		local root = if p.character and p.character ~= p.held then p.character.PrimaryPart else nil
 		if humanoid and root and StormRules.belowKillFloor(root.Position.Y, top) then
 			knockOutByMap(p, humanoid)
 		end
@@ -670,10 +689,15 @@ local function playerRespawn(player: Player): Respawn
 		if player.Parent == nil then
 			return nil
 		end
-		if workspace.StreamingEnabled then
+		if workspace.StreamingEnabled and phase == "Intermission" then
 			-- the floor round the spot must be on the player's device before the body lands there, or it falls
-			-- through (a new map, or a pad far from where they stood). Up to 2 s, then it spawns anyway.
+			-- through (a new map's pads are far from the old map). Up to 2 s, then it spawns anyway. Only in the
+			-- Intermission, where nobody fights: at round start the old body would stand open to shots meanwhile,
+			-- and round pads are on the map the player is already on.
 			pcall(player.RequestStreamAroundAsync, player, at.Position, 2)
+			if not player:IsDescendantOf(game) then -- left while it waited
+				return nil
+			end
 		end
 		player:LoadCharacterAsync()
 		local character = player.Character

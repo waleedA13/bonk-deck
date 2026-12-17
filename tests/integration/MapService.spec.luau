@@ -109,6 +109,40 @@ describe("MapService", function()
 		expect(loaded[#loaded]).toBe(after)
 	end)
 
+	it("keeps the map in play when the next one can't be copied", function()
+		local before = MapService.current() :: string
+		local model = workspace:FindFirstChild(before)
+		local broken = map("SpecMapBroken")
+		broken.Archivable = false -- Clone() returns nil
+		broken.Parent = folder
+		local others: { Instance } = {}
+		for _, child in folder:GetChildren() do
+			if child ~= broken and child.Name ~= before then
+				child.Parent = nil -- so the broken one is the only map to rotate to
+				table.insert(others, child)
+			end
+		end
+		expect(MapService.loadForMatch()).toBe(false)
+		expect(MapService.current()).toBe(before)
+		expect(workspace:FindFirstChild(before)).toBe(model)
+		expect(liveTags("Spawn")).toEqual({ [before] = 1 })
+		broken:Destroy()
+		for _, child in others do
+			child.Parent = folder
+		end
+	end)
+
+	it("never removes a character that shares a map's name", function()
+		local body = Instance.new("Model")
+		body.Name = "SpecMapA" -- a player called SpecMapA
+		Instance.new("Humanoid").Parent = body
+		body.Parent = workspace
+		MapService.loadForMatch()
+		MapService.loadForMatch()
+		expect(body.Parent).toBe(workspace)
+		body:Destroy()
+	end)
+
 	it("keeps the same map loaded when it is the only one", function()
 		for _, child in folder:GetChildren() do
 			if child.Name ~= MapService.current() then

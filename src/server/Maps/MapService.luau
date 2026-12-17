@@ -86,16 +86,22 @@ function MapService.loadForMatch(): boolean
 	if pick == currentId and loadedModel and loadedModel.Parent == workspace then
 		return false
 	end
-	-- the old map, and any copy of a map left in Workspace (while editing), so no other map's tags stay live
+	-- copy first: a map that can't be copied (Archivable off) leaves the one in play untouched
+	local model = maps[pick]:Clone() :: Model?
+	if model == nil then
+		warn(`[Maps] {pick} can't be copied (is Archivable off?); keeping the map in play`)
+		return false
+	end
+	-- the old map, and any copy of a map left in Workspace (while editing), so no other map's tags stay live. A
+	-- character is never one, even when its player shares a map's name.
 	for _, child in workspace:GetChildren() do
-		if child:IsA("Model") and maps[child.Name] then
+		if child:IsA("Model") and maps[child.Name] and child:FindFirstChildOfClass("Humanoid") == nil then
 			child:Destroy()
 		end
 	end
 	if loadedModel then
 		loadedModel:Destroy()
 	end
-	local model = maps[pick]:Clone()
 	model.Parent = workspace
 	loadedModel = model
 	currentId = pick
@@ -123,8 +129,8 @@ function MapService.contains(instance: Instance): boolean
 	return instance:IsDescendantOf(workspace)
 end
 
--- `callback(id)` runs after a new map is loaded (the bots read its node graph again). Returns a function that
--- stops it.
+-- `callback(id)` runs after a new map is loaded (the bots read its node graph again), inside the round loop's
+-- phase change: it must not yield. Returns a function that stops it.
 function MapService.onLoaded(callback: LoadedListener): () -> ()
 	table.insert(listeners, callback)
 	return function()

@@ -17,6 +17,8 @@ local afterAll = JestGlobals.afterAll
 
 local A, B = -971, -972
 local models: { Model } = {}
+local bodyOf: { [number]: Model } = {}
+local slow = false -- respawns take a while, like LoadCharacterAsync
 local spawnedAt: { [number]: Vector3 } = {}
 
 local function part(parent: Instance, tag: string, at: Vector3): BasePart
@@ -36,12 +38,24 @@ map.Name = "SpecRoundMap"
 part(map, "Spawn", Vector3.new(400, 0, 0)):SetAttribute("SpawnIndex", 1)
 part(map, "StormCenter", Vector3.new(400, 2, 30))
 map.Parent = folder
-local loosePad = part(workspace, "Spawn", Vector3.new(-400, 0, 0)) -- not part of any map
-local looseCentre = part(workspace, "StormCenter", Vector3.new(-400, 2, 30))
+-- not part of any map: several, so a loop that took them would miss the map's pad and point almost every time
+local loose: { BasePart } = {}
+for i = 1, 5 do
+	part(workspace, "Spawn", Vector3.new(-400, 0, i * 10)):SetAttribute("SpawnIndex", i + 1)
+	table.insert(loose, part(workspace, "StormCenter", Vector3.new(-400, 2, i * 10)))
+end
+for _, p in workspace:GetChildren() do
+	if p:IsA("BasePart") and p.Position.X == -400 then
+		table.insert(loose, p)
+	end
+end
 
 local function join(id: number)
 	RoundService.addParticipant(id, function(at: CFrame): Model?
 		spawnedAt[id] = at.Position
+		if slow then
+			task.wait(0.3)
+		end
 		local model = Instance.new("Model")
 		local root = Instance.new("Part")
 		root.Name = "HumanoidRootPart"
@@ -52,6 +66,7 @@ local function join(id: number)
 		model:PivotTo(at)
 		model.Parent = workspace
 		table.insert(models, model)
+		bodyOf[id] = model
 		return model
 	end)
 end
@@ -69,8 +84,9 @@ afterAll(function()
 	MapService.unload()
 	MapService.useFolder(nil)
 	folder:Destroy()
-	loosePad:Destroy()
-	looseCentre:Destroy()
+	for _, p in loose do
+		p:Destroy()
+	end
 end)
 
 describe("the round loop on a loaded map", function()
@@ -111,5 +127,29 @@ describe("the round loop on a loaded map", function()
 		for _, id in { A, B } do
 			expect(math.round((spawnedAt[id] :: Vector3).X)).toBe(400)
 		end
+	end)
+
+	it("never counts a body out on the new map's kill floor while it waits to respawn", function()
+		-- the next map's kill floor sits above the old map's floor
+		local high = Instance.new("Model")
+		high.Name = "SpecRoundMapHigh"
+		part(high, "Spawn", Vector3.new(-800, 200, 0)):SetAttribute("SpawnIndex", 1)
+		part(high, "KillFloor", Vector3.new(-800, 150, 0))
+		high.Parent = folder
+		slow = true
+		RoundService.removeParticipant(B)
+		RoundService.step(RoundService.snapshot().endsAt)
+		expect(RoundService.snapshot().phase).toBe("MatchEnd")
+		join(B)
+		task.wait(0.4)
+		local old = bodyOf[A]
+		RoundService.step(RoundService.snapshot().endsAt) -- MatchEnd -> Intermission on the high map
+		expect(MapService.current()).toBe("SpecRoundMapHigh")
+		RoundService.step(workspace:GetServerTimeNow()) -- the old bodies are still below the new kill floor
+		expect((old:FindFirstChildOfClass("Humanoid") :: Humanoid).Health).toBeGreaterThan(0)
+		task.wait(0.5)
+		expect(bodyOf[A]).never.toBe(old)
+		expect(math.round((spawnedAt[A] :: Vector3).X)).toBe(-800)
+		slow = false
 	end)
 end)
