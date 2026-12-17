@@ -1705,4 +1705,93 @@ describe("CombatService: Banana Drop (#66)", function()
 	end)
 end)
 
+-- #114: headshots. The server's muzzle sits at the eye line (ChestHeight), so a level shot at a target standing on
+-- the same floor goes through its head zone. Only a model with a Head part has a head zone; the rigs above have none.
+describe("CombatService: headshots and the head-size hook (#114)", function()
+	-- A combatant whose rig has a Head part, tracked like a real character or bot.
+	local function headedCombatant(name: string, offset: Vector3, now: number): (any, Model)
+		local model = rig(name, offset)
+		local head = Instance.new("Part")
+		head.Name = "Head"
+		head.Anchored = true
+		head.CanCollide = false
+		head.Size = Vector3.new(1.2, 1.2, 1.2)
+		head.Position = BASE + offset + Vector3.new(0, CombatConfig.HeadOffset, 0)
+		head.Parent = model
+		local player = fakePlayer(model)
+		CombatService.track(player.UserId, model, player, now)
+		CombatService.sample(now)
+		return player, model
+	end
+
+	local function shootLevel(shooter: any, now: number): { CombatService.StepResult }
+		local ok = CombatService.request(shooter, fire(1, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), now), now)
+		assert(ok, "expected the shot to be accepted")
+		return CombatService.step(now + 1)
+	end
+
+	it("does the weapon's headshot multiplier on a shot through the head, and marks the hit", function()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local _, target = headedCombatant("Target", Vector3.new(0, 0, -30), t)
+		local before = healthOf(target)
+		local results = shootLevel(shooter, t + INTERVAL)
+		expect(before - healthOf(target)).toBe(BLASTER.Damage * BLASTER.headshotMultiplier)
+		expect(results[1].kind).toBe("Target")
+		expect(results[1].headshot).toBe(true)
+	end)
+
+	it("does plain damage on a body shot", function()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		-- Standing higher, so the level shot meets the chest.
+		local _, target = headedCombatant("Target", Vector3.new(0, CombatConfig.HeadOffset, -30), t)
+		local before = healthOf(target)
+		local results = shootLevel(shooter, t + INTERVAL)
+		expect(before - healthOf(target)).toBe(BLASTER.Damage)
+		expect(results[1].headshot).toBe(false)
+	end)
+
+	it("gives no headshot on a model without a Head part", function()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local _, target = combatant("Target", Vector3.new(0, 0, -30), t)
+		local before = healthOf(target)
+		local results = shootLevel(shooter, t + INTERVAL)
+		expect(before - healthOf(target)).toBe(BLASTER.Damage)
+		expect(results[1].headshot).toBe(false)
+	end)
+
+	it("setHeadScale grows the server's head zone (Melon Head) and shows the scale on the model", function()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		-- Lower, so the level shot passes above a normal head but inside a 2x one.
+		local above = 1.5 * CombatConfig.HeadRadius
+		local target, model = headedCombatant("Target", Vector3.new(0, -above, -30), t)
+
+		local normal = shootLevel(shooter, t + INTERVAL)
+		expect(normal[1].headshot).toBe(false)
+
+		local now = t + 2
+		CombatService.setHeadScale(target.UserId, 2)
+		expect(model:GetAttribute("HeadScale")).toBe(2)
+		CombatService.sample(now)
+		local ok = CombatService.request(shooter, fire(2, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), now), now)
+		assert(ok, "expected the second shot to be accepted")
+		local melon = CombatService.step(now + 1)
+		expect(melon[1].headshot).toBe(true)
+	end)
+
+	it("setHeadScale ignores scales that aren't finite and clamps to 1..MaxHeadScale", function()
+		local t = freshTime()
+		local target, model = headedCombatant("Target", Vector3.new(0, 0, -30), t)
+		CombatService.setHeadScale(target.UserId, 0 / 0)
+		expect(model:GetAttribute("HeadScale")).toBe(nil)
+		CombatService.setHeadScale(target.UserId, 50)
+		expect(model:GetAttribute("HeadScale")).toBe(CombatConfig.MaxHeadScale)
+		CombatService.setHeadScale(target.UserId, 0.1)
+		expect(model:GetAttribute("HeadScale")).toBe(1)
+	end)
+end)
+
 return nil

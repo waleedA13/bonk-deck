@@ -159,4 +159,126 @@ describe("ProjectileSim.step", function()
 	end)
 end)
 
+-- #114: a head zone, a sphere HeadOffset above the root, judged in the same rewound pose as the body capsule. A shot
+-- is a headshot when its centre passes through the zone while it crosses the target (the projectile's own radius
+-- doesn't count, or a fat chicken would turn chest shots into headshots). Melon Head grows the zone up from the neck
+-- by a scale kept with each pose; the body capsule never changes.
+local HEAD = CombatConfig.HeadOffset
+local HEAD_R = CombatConfig.HeadRadius
+
+-- A target with a head standing still at `position`; `scaleAt` gives its head scale at a time (1 when nil).
+local function headed(id: number, position: Vector3, scaleAt: ((t: number) -> number)?): ProjectileSim.Target
+	return {
+		id = id,
+		positionAt = function(_t: number): Vector3?
+			return position
+		end,
+		headScaleAt = scaleAt or function(_t: number): number
+			return 1
+		end,
+	}
+end
+
+local function scale(s: number): (t: number) -> number
+	return function(_t: number): number
+		return s
+	end
+end
+
+-- The shot flies along y = 0, so a root at y = -h puts the shot h studs above that root.
+local function stepAt(height: number, target: (Vector3) -> ProjectileSim.Target, rewind: number?): ProjectileSim.Result?
+	return ProjectileSim.step(shot(rewind), 10.5, noWalls, { target(Vector3.new(0, -height, -20)) })
+end
+
+describe("ProjectileSim.step: headshots (#114)", function()
+	it("marks a hit whose centre goes through the head zone as a headshot", function()
+		local result = stepAt(HEAD, function(p)
+			return headed(2, p)
+		end)
+		assert(result and result.kind == "Target", "expected a hit")
+		expect(result.headshot).toBe(true)
+	end)
+
+	it("doesn't mark a chest hit as a headshot", function()
+		local result = stepAt(0, function(p)
+			return headed(2, p)
+		end)
+		assert(result and result.kind == "Target", "expected a hit")
+		expect(result.headshot).toBe(false)
+	end)
+
+	it("doesn't count a fat projectile whose edge only grazes the head", function()
+		-- The centre passes 0.25 studs outside the head zone, closer than the 0.5-stud projectile radius.
+		local result = stepAt(HEAD + HEAD_R + 0.25, function(p)
+			return headed(2, p)
+		end)
+		assert(result and result.kind == "Target", "expected a body hit")
+		expect(result.headshot).toBe(false)
+	end)
+
+	it("never gives a headshot on a target with no head", function()
+		local result = stepAt(HEAD, function(p)
+			return standing(2, p)
+		end)
+		assert(result and result.kind == "Target", "expected a hit")
+		expect(result.headshot).toBe(false)
+	end)
+
+	it("Melon Head: a shot above a normal head but inside the 2x zone is a headshot", function()
+		local above = HEAD + 1.5 * HEAD_R -- outside the normal zone (radius 1), inside the 2x one grown from the neck
+		local normal = stepAt(above, function(p)
+			return headed(2, p, scale(1))
+		end)
+		assert(normal and normal.kind == "Target", "expected a body hit on a normal head")
+		expect(normal.headshot).toBe(false)
+
+		local melon = stepAt(above, function(p)
+			return headed(2, p, scale(2))
+		end)
+		assert(melon and melon.kind == "Target", "expected a hit on a melon head")
+		expect(melon.headshot).toBe(true)
+	end)
+
+	it("Melon Head: a shot over the body capsule that only reaches the grown head is a headshot", function()
+		local capsuleTop = CombatConfig.HitboxAxisTop + CombatConfig.HitboxRadius + 0.5 -- 0.5: this shot's radius
+		local melonTop = HEAD + 3 * HEAD_R -- the 2x zone: centre HEAD + HEAD_R, radius 2 * HEAD_R
+		assert(capsuleTop < melonTop, "the grown head must reach above the body capsule for this test")
+		local height = (capsuleTop + melonTop) / 2
+
+		expect(stepAt(height, function(p)
+			return headed(2, p, scale(1))
+		end)).toBe(nil)
+		local melon = stepAt(height, function(p)
+			return headed(2, p, scale(2))
+		end)
+		assert(melon and melon.kind == "Target", "expected the grown head to be hit")
+		expect(melon.headshot).toBe(true)
+	end)
+
+	it("Melon Head doesn't make the body capsule any bigger", function()
+		local reach = CombatConfig.HitboxRadius + 0.5
+		local beside = headed(2, Vector3.new(reach + 0.1, 0, -20), scale(2))
+		expect(ProjectileSim.step(shot(), 10.5, noWalls, { beside })).toBe(nil)
+	end)
+
+	it("uses the head size from when the shooter saw the target, not when the shot is judged", function()
+		-- Melon Head ends at t = 10.15. The shot reaches the target at about t = 10.2.
+		local function endsAt1015(t: number): number
+			return if t < 10.15 then 2 else 1
+		end
+		local above = HEAD + 1.5 * HEAD_R
+		local function target(p: Vector3): ProjectileSim.Target
+			return headed(2, p, endsAt1015)
+		end
+
+		local seenDuring = stepAt(above, target, 0.1) -- the shooter saw the target at about t = 10.1
+		assert(seenDuring and seenDuring.kind == "Target", "expected a hit")
+		expect(seenDuring.headshot).toBe(true)
+
+		local seenAfter = stepAt(above, target, 0)
+		assert(seenAfter and seenAfter.kind == "Target", "expected a hit")
+		expect(seenAfter.headshot).toBe(false)
+	end)
+end)
+
 return nil
