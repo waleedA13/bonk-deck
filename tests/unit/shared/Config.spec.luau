@@ -92,6 +92,14 @@ describe("Config", function()
 		expect(packs.OpenRequestsPerSecond).toBe(2)
 	end)
 
+	it("leaves the map vote time to vote and to show the winner on the match end screen (#128)", function()
+		local vote = Config.MapVote
+		expect(vote.ResultSeconds >= 0).toBe(true)
+		expect(Config.Round.MatchEndSeconds - vote.ResultSeconds >= 5).toBe(true) -- time to read two cards and tap
+		expect(vote.TallySeconds > 0 and vote.TallySeconds <= 1).toBe(true)
+		expect(vote.RequestsPerSecond >= 1 and vote.RequestsPerSecond % 1 == 0).toBe(true)
+	end)
+
 	it("is frozen all the way down, so no code changes the rules at runtime", function()
 		expect(table.isfrozen(Config :: any)).toBe(true)
 		for name, section in Config :: any do

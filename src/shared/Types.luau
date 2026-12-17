@@ -128,6 +128,29 @@ export type MapChosenPayload = {
 	icon: string?, -- the map's `Icon` attribute (an rbxassetid), when it has one
 }
 
+-- The map vote (#128): on the match end screen, players pick the next match's map from two. A server with fewer
+-- than two maps holds no vote, and the first match after a server starts uses the rotation.
+
+-- MapVoteOpen, server to all clients (and to a player who joins while a vote runs): the two choices and when the
+-- vote closes. `choices[1]` is the rotation's pick, which plays on a tie or no votes.
+export type MapVoteOpenPayload = {
+	choices: { MapChosenPayload },
+	closesAt: number, -- workspace:GetServerTimeNow() when votes stop counting
+	counts: { number }, -- votes per choice so far, in the order of `choices`
+}
+
+-- MapVoteTally, server to all clients: the running count, sent at most every Config.MapVote.TallySeconds.
+export type MapVoteTallyPayload = {
+	counts: { number }, -- in the order of the open payload's `choices`
+}
+
+-- MapVoteResult, server to all clients: the vote closed. `winner` is the map id that loads at the next
+-- Intermission (`MapChosen` still announces it when it loads).
+export type MapVoteResultPayload = {
+	winner: string,
+	counts: { number },
+}
+
 -- DraftOffers, server to ONE client only: that player's private offers for this draft.
 export type DraftOffersPayload = {
 	offers: { CardId },

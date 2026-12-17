@@ -103,6 +103,25 @@ return table.freeze({
 	-- the same. The server alone picks the map (a rotation). Clients never fire it.
 	MapChosen = remoteEvent("MapChosen"),
 
+	-- Map vote (#128) ---------------------------------------------------------------------------------------------
+
+	-- Client to server: (string) the id of the map this player votes for. The server rate limits it
+	-- (Config.MapVote.RequestsPerSecond), then counts it only while a vote is open and only if it is one of the two
+	-- offered ids. One live vote per player: a new one replaces the old. Bots don't vote.
+	MapVote = remoteEvent("MapVote"),
+
+	-- Server to all clients: (Types.MapVoteOpenPayload). A vote opened on the match end screen, and to a player who
+	-- joins while one runs. Clients never fire it.
+	MapVoteOpen = remoteEvent("MapVoteOpen"),
+
+	-- Server to all clients: (Types.MapVoteTallyPayload). The running count, at most every
+	-- Config.MapVote.TallySeconds. Clients never fire it.
+	MapVoteTally = remoteEvent("MapVoteTally"),
+
+	-- Server to all clients: (Types.MapVoteResultPayload). The vote closed and this map plays next. Clients never
+	-- fire it.
+	MapVoteResult = remoteEvent("MapVoteResult"),
+
 	-- Draft (#16) ------------------------------------------------------------------------------------------------
 
 	-- Server to ONE client: (Types.DraftOffersPayload). That player's private offers, how many they may pick and

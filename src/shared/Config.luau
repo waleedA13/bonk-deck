@@ -16,6 +16,14 @@ local Config = table.freeze({
 		IntermissionRespawnSeconds = 3, -- PLACEHOLDER (#13): respawn delay when knocked out outside a round
 	}),
 
+	-- The map vote (#128) on the match end screen: it opens when the screen does and closes ResultSeconds before
+	-- the next Intermission, so the screen can show the winner. All PLACEHOLDERS for the first playtest (#26).
+	MapVote = table.freeze({
+		ResultSeconds = 3, -- the winner shows this long; the vote runs Round.MatchEndSeconds minus this
+		TallySeconds = 0.25, -- the running count goes out at most this often
+		RequestsPerSecond = 4, -- MapVote rate limit; an honest client sends one vote per tap
+	}),
+
 	-- The Brainrot Storm (#13). The safe circle stays full size until Round.StormStartSeconds, then shrinks
 	-- steadily to EndRadius as the round ends. All PLACEHOLDERS for the first playtest (#26).
 	Storm = table.freeze({
