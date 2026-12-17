@@ -32,7 +32,7 @@ end
 describe("ProfileSchema.template", function()
 	it("starts a new player at level 1 with nothing earned, Meme Mode on and the warm-up not seen", function()
 		expect(ProfileSchema.template()).toEqual({
-			schema = 2,
+			schema = 3,
 			level = 1,
 			xp = 0,
 			brainCells = 0,
@@ -41,8 +41,10 @@ describe("ProfileSchema.template", function()
 			seenWarmup = false,
 			ownedCards = starterOwned(),
 			decks = {},
+			packs = 0,
+			packPity = 0,
 		})
-		expect(ProfileSchema.CURRENT).toBe(2)
+		expect(ProfileSchema.CURRENT).toBe(3)
 	end)
 
 	it("hands every player their own copy, nested tables included", function()
@@ -137,7 +139,7 @@ describe("ProfileSchema.prepare", function()
 		local ok, data = ProfileSchema.prepare({ schema = 1, level = 4, xp = 30, brainCells = 120, cosmetics = {} })
 		expect(ok).toBe(true)
 		expect(data).toEqual({
-			schema = 2,
+			schema = 3,
 			level = 4,
 			xp = 30,
 			brainCells = 120,
@@ -146,6 +148,8 @@ describe("ProfileSchema.prepare", function()
 			seenWarmup = false,
 			ownedCards = starterOwned(),
 			decks = { { cards = starterDeck() } },
+			packs = 3, -- one pack for each level gained before packs existed (#107)
+			packPity = 0,
 		})
 		local ok2, data2 = ProfileSchema.prepare({ schema = 1, settings = { memeMode = false } })
 		expect(ok2).toBe(true)
@@ -216,13 +220,13 @@ describe("ProfileSchema owned cards and decks (#104)", function()
 		{ level = 2, xp = 5, brainCells = 0, cosmetics = {} },
 	}
 
-	it("migrates an old save to schema 2 with the starter cards and a legal starter deck, keeping the rest", function()
+	it("migrates an old save to the current schema with the starter cards and a legal starter deck", function()
 		for _, raw in OLD_SHAPES do
 			local before = ProfileSchema.copy(raw)
 			local ok, result = ProfileSchema.prepare(raw)
 			expect(ok).toBe(true)
 			local data = result :: ProfileSchema.PlayerData
-			expect(data.schema).toBe(2)
+			expect(data.schema).toBe(ProfileSchema.CURRENT)
 			expect(data.level).toBe(raw.level)
 			expect(data.brainCells).toBe(raw.brainCells)
 			expect(data.cosmetics).toEqual(raw.cosmetics)
@@ -290,3 +294,92 @@ describe("ProfileSchema owned cards and decks (#104)", function()
 		end
 	end)
 end)
+
+describe("ProfileSchema packs (#107)", function()
+	-- A save as #104 shipped it: schema 2, owned cards and a deck, no packs yet.
+	local function schema2(level: number): { [string]: any }
+		local owned = starterOwned()
+		owned.Zoomies = { level = 3, dupes = 2 }
+		return {
+			schema = 2,
+			level = level,
+			xp = 40,
+			brainCells = 75,
+			cosmetics = {},
+			settings = { memeMode = true },
+			seenWarmup = true,
+			ownedCards = owned,
+			decks = { { cards = starterDeck() } },
+		}
+	end
+
+	it("moves a schema 2 save to schema 3 with one unopened pack for each level gained, keeping the rest", function()
+		local raw = schema2(6)
+		local before = ProfileSchema.copy(raw)
+		local ok, result = ProfileSchema.prepare(raw)
+		expect(ok).toBe(true)
+		local data = result :: ProfileSchema.PlayerData
+		expect(data.schema).toBe(3)
+		expect(data.packs).toBe(5)
+		expect(data.packPity).toBe(0)
+		expect(data.ownedCards.Zoomies).toEqual({ level = 3, dupes = 2 })
+		expect(data.decks).toEqual(before.decks)
+		expect(data.brainCells).toBe(75)
+		expect(raw).toEqual(before)
+	end)
+
+	it("gives level 1 no packs, and schema 1 and schema-less saves their levels' packs", function()
+		local ok, result = ProfileSchema.prepare(schema2(1))
+		expect(ok).toBe(true)
+		expect((result :: ProfileSchema.PlayerData).packs).toBe(0)
+		local olds: { { [string]: any } } =
+			{ { schema = 1, level = 4, xp = 0, brainCells = 0, cosmetics = {} }, { level = 2 } }
+		for _, raw in olds do
+			local ok2, result2 = ProfileSchema.prepare(raw)
+			expect(ok2).toBe(true)
+			expect((result2 :: ProfileSchema.PlayerData).packs).toBe(raw.level - 1)
+			expect((result2 :: ProfileSchema.PlayerData).packPity).toBe(0)
+		end
+	end)
+
+	it("keeps a schema 3 save's packs and pity count as saved, granting nothing again", function()
+		local raw = schema2(6)
+		raw.schema = 3
+		raw.packs = 1
+		raw.packPity = 7
+		local ok, result = ProfileSchema.prepare(raw)
+		expect(ok).toBe(true)
+		expect((result :: ProfileSchema.PlayerData).packs).toBe(1)
+		expect((result :: ProfileSchema.PlayerData).packPity).toBe(7)
+	end)
+
+	it("refuses packs or a pity count that isn't a whole number of 0 or more instead of overwriting them", function()
+		local bad: { { [string]: any } } = {
+			{ schema = 3, packs = -1 },
+			{ schema = 3, packs = 1.5 },
+			{ schema = 3, packs = 0 / 0 },
+			{ schema = 3, packs = math.huge },
+			{ schema = 3, packs = "2" },
+			{ schema = 3, packPity = -1 },
+			{ schema = 3, packPity = 0.5 },
+		}
+		for i, raw in bad do
+			local before = ProfileSchema.copy(raw)
+			local ok, _, kind = ProfileSchema.prepare(raw)
+			expect(`{i} ok={ok} kind={kind}`).toBe(`{i} ok=false kind=invalid`)
+			expect(raw).toEqual(before)
+		end
+	end)
+
+	it("makes a schema 2 server refuse a schema 3 save as newer, so a rollback can't drop packs", function()
+		local raw = schema2(6)
+		raw.schema = 3
+		raw.packs = 4
+		local knowsSchema2: { ProfileSchema.Migration } = { function() end }
+		local ok, _, kind = ProfileSchema.migrate(raw, knowsSchema2)
+		expect(ok).toBe(false)
+		expect(kind).toBe("newer")
+	end)
+end)
+
+return nil

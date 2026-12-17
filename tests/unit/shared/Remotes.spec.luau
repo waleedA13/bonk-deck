@@ -11,7 +11,8 @@ local expect = JestGlobals.expect
 
 -- The issue's event list, plus PickCard (client to server draft pick), ShotFired (#4: other clients draw shots),
 -- PickWeapon, Dodge and Dodged (#12), CurseState (#16: the Leader's curses, for #23's effects), and SaveDeck,
--- DeckSaveResult and DeckState (#104: saving a deck and the deck builder's data).
+-- DeckSaveResult and DeckState (#104: saving a deck and the deck builder's data), and OpenPack, PackResult and
+-- PackState (#107: opening an earned pack, and the unopened count).
 local EXPECTED = {
 	"Fire",
 	"ShotFired",
@@ -30,6 +31,9 @@ local EXPECTED = {
 	"SaveDeck",
 	"DeckSaveResult",
 	"DeckState",
+	"OpenPack",
+	"PackResult",
+	"PackState",
 }
 
 -- The folder Remotes creates. Fails the test with a clear message if it is missing.
