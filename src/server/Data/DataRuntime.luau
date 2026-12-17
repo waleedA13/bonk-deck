@@ -15,7 +15,8 @@
 --   cardLevels(player)            card builds (#107): the player's level for each owned card, or nil if not loaded
 -- `start` also answers the SaveDeck remote (#104): DeckSaveResult to the sender for every request under the rate
 -- limit, and DeckState (owned cards and saved decks) when a save loads and after each accepted save. It also answers
--- OpenPack (#107): PackResult for every request under the rate limit, then DeckState after an opened pack; and sends
+-- OpenPack (#107): PackResult for every request under the rate limit, then DeckState after an opened pack (and a
+-- PackOpened analytics event); and sends
 -- PackState (unopened packs) when a save loads and when a match grants packs.
 -- Every hook is server to server: nothing here reads a client's claim. Shots and damage only count toward rewards
 -- through these hooks (MatchActivity). Before `start` (or in specs that don't call `use`) the hooks do nothing and
@@ -101,7 +102,7 @@ function DataRuntime.start()
 		logCustom = function(player: Player, eventName: string, value: number)
 			AnalyticsService:LogCustomEvent(player, eventName, value)
 		end,
-		logEconomy = function(player: Player, amount: number, balance: number)
+		logEconomy = function(player: Player, amount: number, balance: number, source: Analytics.BrainCellSource)
 			AnalyticsService:LogEconomyEvent(
 				player,
 				Enum.AnalyticsEconomyFlowType.Source,
@@ -109,7 +110,7 @@ function DataRuntime.start()
 				amount,
 				balance,
 				Enum.AnalyticsEconomyTransactionType.Gameplay.Name,
-				"MatchReward"
+				source -- the item SKU: MatchReward or PackDuplicate (#107)
 			)
 		end,
 		isInGame = isInGame,
@@ -148,8 +149,13 @@ function DataRuntime.start()
 			sendDeckState(player)
 			sendPackState(player)
 		end,
-		onBrainCellsEarned = function(player: Player, amount: number, balance: number)
-			analytics:brainCellsEarned(player, amount, balance)
+		onBrainCellsEarned = function(
+			player: Player,
+			amount: number,
+			balance: number,
+			source: Analytics.BrainCellSource
+		)
+			analytics:brainCellsEarned(player, amount, balance, source)
 		end,
 	})
 	DataRuntime.use(service, analytics, activity)
@@ -290,7 +296,11 @@ function DataRuntime.openPackRequest(player: Player, payload: unknown, now: numb
 		return { ok = false, reason = "NotLoaded" }
 	end
 	return wired.packRequests:handle(player, payload, now, function(p: Player)
-		return wired.service:openPack(p)
+		local ok, reason, cards, packs = wired.service:openPack(p)
+		if ok then
+			wired.analytics:packOpened(p)
+		end
+		return ok, reason, cards, packs
 	end)
 end
 
