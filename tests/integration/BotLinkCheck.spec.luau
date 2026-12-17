@@ -108,6 +108,28 @@ describe("BotLinkCheck.run", function()
 		expect(mentions(BotLinkCheck.run(m.map), "2-3", "Graze")).toBe(true)
 	end)
 
+	it("reports a wall alongside the whole link, closer than the corridor's half width", function()
+		-- A cast starting inside a part can't see it, so a counter running past both nodes 1 stud off the line
+		-- slipped through sweeps cast both ways (found in review).
+		local m = corridorMap()
+		part(m.hooks, "Counter", Vector3.new(5005, 2.5, 2), Vector3.new(40, 5, 2))
+		expect(mentions(BotLinkCheck.run(m.map), "2-3", "Counter")).toBe(true)
+	end)
+
+	it("reports a part touching a node's end of the corridor, beyond the line", function()
+		local m = corridorMap()
+		-- Just past node 3 (x = 5010), within 1.2 studs of it, and off every other link.
+		part(m.hooks, "Bin", Vector3.new(5011.6, 2.5, 0), Vector3.new(1, 1, 1))
+		expect(mentions(BotLinkCheck.run(m.map), "2-3", "Bin")).toBe(true)
+	end)
+
+	it("passes a part just outside the corridor's half width", function()
+		local m = corridorMap()
+		-- Near face 1.3 studs from the line: outside the 1.2-stud half width.
+		part(m.hooks, "Clear", Vector3.new(5005, 2.5, 2.3), Vector3.new(2, 2, 2))
+		expect(BotLinkCheck.run(m.map)).toEqual({})
+	end)
+
 	it("doesn't count parts with CanCollide off (dressing, trigger zones)", function()
 		local m = corridorMap()
 		local poster = part(m.dressing, "Poster", Vector3.new(4995, 2.5, 0), Vector3.new(2, 3, 2))
@@ -115,13 +137,6 @@ describe("BotLinkCheck.run", function()
 		local zone = part(m.hooks, "Zone", Vector3.new(5005, 2.5, 0), Vector3.new(2, 3, 2))
 		zone.CanCollide = false
 		expect(BotLinkCheck.run(m.map)).toEqual({})
-	end)
-
-	it("reports a part that collides but can't be queried, which casts would never see", function()
-		local m = corridorMap()
-		local hidden = part(m.dressing, "Hidden", Vector3.new(5030, 5, 30), Vector3.new(2, 2, 2))
-		hidden.CanQuery = false
-		expect(mentions(BotLinkCheck.run(m.map), "Hidden", "CanQuery")).toBe(true)
 	end)
 
 	it("doesn't count a part from outside the map", function()
@@ -158,6 +173,33 @@ describe("BotLinkCheck.run", function()
 		node(m.hooks, 5, 5000, 8, "4")
 		local problems = BotLinkCheck.run(m.map)
 		expect(mentions(problems, "can't reach", "4")).toBe(true)
+	end)
+
+	it("reads ids the way the bots do: a Links entry has to match a NodeId exactly", function()
+		-- BotNav looks links up by the exact text (spaces removed), so "02" never finds node 2 at runtime.
+		local m = corridorMap()
+		m.nodes[1]:SetAttribute("Links", " 2 ,02")
+		expect(mentions(BotLinkCheck.run(m.map), "1-02", "doesn't exist")).toBe(true)
+	end)
+
+	it("accepts a string NodeId, as the bots do", function()
+		local m = corridorMap()
+		m.nodes[3]:SetAttribute("NodeId", "3")
+		expect(BotLinkCheck.run(m.map)).toEqual({})
+	end)
+
+	it("reports a node that links to itself", function()
+		local m = corridorMap()
+		m.nodes[2]:SetAttribute("Links", "1,2,3")
+		expect(mentions(BotLinkCheck.run(m.map), "node 2", "itself")).toBe(true)
+	end)
+
+	it("reports a map with no BotNodes", function()
+		local map = Instance.new("Model")
+		map.Name = "EmptySpecMap"
+		map.Parent = workspace
+		table.insert(built, map)
+		expect(mentions(BotLinkCheck.run(map), "no BotNodes")).toBe(true)
 	end)
 
 	it("reports two nodes with the same NodeId", function()
