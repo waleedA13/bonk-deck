@@ -61,10 +61,12 @@ return table.freeze({
 	-- Head zone (#114): a sphere HeadOffset above the root, judged in the same rewound pose as the capsule. A hit is
 	-- a headshot when the projectile's CENTRE passes through it while crossing the target: the projectile's radius
 	-- doesn't count, or a fat chicken would turn chest shots into headshots. Only models with a Head part have one.
-	-- HeadOffset matches the eye line (ChestHeight, where the default R15 camera sits), so a level shot at someone on
-	-- the same floor goes through the head. PLACEHOLDERS for #26: measure them on the skins in Studio.
-	HeadOffset = 1.5,
-	HeadRadius = 0.75,
+	-- Measured in Studio (2026-12-16): the default R15 body bots use has its Head centre 1.67 above the root and is
+	-- 1.16 studs across; a player avatar's was 1.57. So the zone is the head players see, from about 1.05 to 2.25
+	-- above the root: a level shot from the eye line (ChestHeight) at someone on the same floor goes through it, and
+	-- bots, which aim at 0.9 above the root, hit the chest. PLACEHOLDERS for #26: re-measure on the skins (#30).
+	HeadOffset = 1.65,
+	HeadRadius = 0.6,
 	-- Melon Head (#114, the card file comes with #106): the head zone grows by this much at most, up from the neck
 	-- (its centre rises by HeadRadius * (scale - 1)), so it keeps sitting on the shoulders. The body capsule never
 	-- grows, so body shots stay exactly as hard.

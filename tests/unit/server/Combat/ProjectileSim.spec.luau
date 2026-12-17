@@ -239,17 +239,20 @@ describe("ProjectileSim.step: headshots (#114)", function()
 		expect(melon.headshot).toBe(true)
 	end)
 
-	it("Melon Head: a shot over the body capsule that only reaches the grown head is a headshot", function()
+	it("counts a grown head that pokes above the body capsule as part of the target", function()
+		-- At today's sizes a 2x head stays inside the capsule; a bigger scale (a #26 retune) shows the head still
+		-- counts where it pokes out.
+		local big = 4
 		local capsuleTop = CombatConfig.HitboxAxisTop + CombatConfig.HitboxRadius + 0.5 -- 0.5: this shot's radius
-		local melonTop = HEAD + 3 * HEAD_R -- the 2x zone: centre HEAD + HEAD_R, radius 2 * HEAD_R
-		assert(capsuleTop < melonTop, "the grown head must reach above the body capsule for this test")
-		local height = (capsuleTop + melonTop) / 2
+		local headTop = HEAD + (2 * big - 1) * HEAD_R -- centre HEAD + (big - 1) * HEAD_R, radius big * HEAD_R
+		assert(capsuleTop < headTop, "the grown head must reach above the body capsule for this test")
+		local height = (capsuleTop + headTop) / 2
 
 		expect(stepAt(height, function(p)
 			return headed(2, p, scale(1))
 		end)).toBe(nil)
 		local melon = stepAt(height, function(p)
-			return headed(2, p, scale(2))
+			return headed(2, p, scale(big))
 		end)
 		assert(melon and melon.kind == "Target", "expected the grown head to be hit")
 		expect(melon.headshot).toBe(true)

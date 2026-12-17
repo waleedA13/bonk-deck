@@ -73,7 +73,10 @@ local function headZone(target: Target, root: Vector3, seenAt: number): (Vector3
 	if not scaleAt then
 		return nil, 0
 	end
-	local scale = math.clamp(scaleAt(seenAt), 1, CombatConfig.MaxHeadScale)
+	local scale = scaleAt(seenAt) -- CombatService.setHeadScale keeps it finite and within 1..MaxHeadScale
+	if not (scale >= 1) then
+		scale = 1 -- NaN or a shrink never makes the head smaller than normal
+	end
 	local radius = CombatConfig.HeadRadius * scale
 	return root + Vector3.new(0, CombatConfig.HeadOffset + radius - CombatConfig.HeadRadius, 0), radius
 end
