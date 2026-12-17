@@ -30,6 +30,9 @@ export type Stats = {
 	projectileRadius: number, -- studs: the chicken's size, used for wall casts and added to the target hitbox
 	maxRange: number, -- studs a projectile flies before it's gone
 	lastShotMultiplier: number, -- damage multiplier on the shot that empties the magazine (1: nothing extra)
+	-- #114: damage multiplier on a headshot, judged by the server. With lastShotMultiplier it is capped at
+	-- CombatConfig.MaxHitMultiplier. Shown here so the number is written on the weapon, not hidden.
+	headshotMultiplier: number,
 	scopeFieldOfView: number?, -- camera field of view while scoped (client only, the server never reads it); nil: no scope
 }
 
@@ -65,6 +68,7 @@ return table.freeze({
 			projectileRadius = 0.75, -- PLACEHOLDER: a chunky chicken
 			maxRange = 160, -- PLACEHOLDER: reaches the longest sightline in Cafeteria Clash
 			lastShotMultiplier = 1,
+			headshotMultiplier = 1.5, -- PLACEHOLDER for #26 (#114)
 		}),
 		-- Long range: slow, high-damage noodles; scope zoom; the last noodle in the magazine does 2x (plan,
 		-- "Weapons"). The 2x needs a visible cue (Vee, Lucas): the server marks that shot `boosted` in ShotFired and
@@ -81,6 +85,7 @@ return table.freeze({
 			projectileRadius = 0.5, -- PLACEHOLDER: a thinner noodle than the chicken
 			maxRange = 220, -- PLACEHOLDER: past the longest sightline in Cafeteria Clash (141 studs)
 			lastShotMultiplier = 2, -- the plan
+			headshotMultiplier = 1.5, -- PLACEHOLDER for #26 (#114); with the 2x last noodle, capped at 2.5x
 			scopeFieldOfView = 35, -- PLACEHOLDER: scope zoom (the default camera is 70)
 		}),
 	}) :: { [WeaponId]: Stats },
