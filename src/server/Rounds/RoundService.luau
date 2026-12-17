@@ -14,8 +14,9 @@
 -- published as attributes: on workspace `RoundPhase`, `Round`, `PhaseEndsAt`, `Leader` (0 for nobody); on each
 -- Player `RoundWins` and `InRound` (still standing in this round, for the spectator camera, #19).
 -- The server spawns every character itself (Players.CharacterAutoLoads off), so nobody spawns mid-round.
--- Participants are CombatantIds. Players join on their own; bots (#22) and Studio checks join with `addParticipant`
--- and their own respawn function. Other systems listen with `onPhase` (the draft, #16; bots, #22) and read
+-- Participants are CombatantIds. A player who joins the server sits in the main menu, out of the match, until they
+-- press PLAY (#135, `enterMatch`, from MatchEntryService); opening the menu again takes them out like a leaver
+-- (`leaveMatch`). Bots (#22) and Studio checks join with `addParticipant` and their own respawn function. Other systems listen with `onPhase` (the draft, #16; bots, #22) and read
 -- `snapshot` (wins, the Leader, who was knocked out first this round, for #16's offers and last place).
 -- #21: matchStarted when round 1 starts, roundFinished after each round, matchFinished at MatchEnd.
 -- #12: weapon picks open in the Intermission and close when round 1 starts (CombatService.setPicksOpen).
@@ -296,9 +297,19 @@ local function spawnAt(p: Participant, at: CFrame)
 	local ok, character = pcall(p.respawn, at)
 	p.respawning = false
 	if participants[p.id] ~= p then
-		-- left while spawning: a player's character goes with the player, a bot's model is ours to clear
-		if ok and character and p.player == nil then
-			character:Destroy()
+		-- left while spawning: a player's character goes with the player, a bot's model is ours to clear, and a
+		-- player who went back to the menu (#135) has no body there (unless they pressed PLAY again: the new spawn
+		-- replaces it)
+		local player = p.player
+		if ok and character then
+			if player == nil then
+				character:Destroy()
+			elseif player.Parent ~= nil and participants[p.id] == nil then
+				if player.Character == character then
+					player.Character = nil
+				end
+				character:Destroy()
+			end
 		end
 		return
 	end
@@ -734,8 +745,53 @@ local function catchUp(player: Player)
 	Remotes.LeaderChanged:FireClient(player, payload)
 end
 
-local function join(player: Player)
+-- #135: whether `id` is in the match (a player who pressed PLAY, or a bot).
+function RoundService.inMatch(id: number): boolean
+	return participants[id] ~= nil
+end
+
+-- #135: the players in the match (pressed PLAY, not back in the menu). Bot fill (#22) counts these, not the server.
+function RoundService.players(): { Player }
+	return humans()
+end
+
+-- #135: the player pressed PLAY. They join like a late joiner: they spawn now in the Intermission, otherwise they
+-- play from the next round (a running draft has no seat for them; the next one deals them a full one). False if
+-- they are already in or gone.
+function RoundService.enterMatch(player: Player): boolean
+	if participants[player.UserId] or player.Parent == nil then
+		return false
+	end
 	RoundService.addParticipant(player.UserId, playerRespawn(player), player)
+	player:SetAttribute("InMatch", true)
+	return true
+end
+
+-- #135: the player opened the main menu. They leave the match the way a leaver does (the leaving listeners may hand
+-- the slot to a bot, #22; else their round wins go), but stay in the server, in the menu, with no character. The
+-- caller also clears their draft and combat state, as PlayerRemoving does. False if they weren't in.
+function RoundService.leaveMatch(player: Player): boolean
+	local p = participants[player.UserId]
+	if not p or p.player ~= player then
+		return false
+	end
+	RoundService.playerLeaving(player.UserId)
+	player:SetAttribute("InMatch", false)
+	player:SetAttribute("InRound", false)
+	player:SetAttribute("RoundWins", 0)
+	local body = player.Character
+	if body then
+		player.Character = nil
+		body:Destroy()
+	end
+	return true
+end
+
+-- A player joined the server: they start in the main menu, out of the match, until PLAY (#135).
+local function join(player: Player)
+	player:SetAttribute("InMatch", false)
+	player:SetAttribute("InRound", false)
+	player:SetAttribute("RoundWins", 0)
 	catchUp(player)
 end
 

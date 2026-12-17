@@ -336,8 +336,10 @@ end
 local function fill(t: number)
 	local snap = RoundService.snapshot()
 	local waiting = snap.phase == "Intermission" and snap.endsAt == 0
-	local humans = #Players:GetPlayers()
-	if waiting and humans > 0 then
+	-- #135: only players who pressed PLAY count (one sitting in the menu gets no bots and holds no slot), but the
+	-- wait runs from the first player in the server, so time in the menu is queue time and a late PLAY fills at once
+	local humans = #RoundService.players()
+	if waiting and #Players:GetPlayers() > 0 then
 		waitingSince = waitingSince or t
 	else
 		waitingSince = nil
@@ -360,8 +362,9 @@ local function fill(t: number)
 	end
 end
 
--- A player is leaving mid-match (Round or Draft) with another player still here: a bot takes the slot with its cards,
--- Curses and round wins (plan: leavers). Cards first, so the bot's first life has the build.
+-- A player is leaving mid-match (Round or Draft), from the server or to the main menu (#135), with another player
+-- still in the match: a bot takes the slot with its cards, Curses and round wins (plan: leavers). Cards first, so
+-- the bot's first life has the build.
 local function takeOver(leaverId: number)
 	if bots[leaverId] then
 		return
@@ -371,7 +374,7 @@ local function takeOver(leaverId: number)
 		return
 	end
 	local othersLeft = false
-	for _, player in Players:GetPlayers() do
+	for _, player in RoundService.players() do -- #135: another player still in the match, not one in the menu
 		if player.UserId ~= leaverId then
 			othersLeft = true
 		end

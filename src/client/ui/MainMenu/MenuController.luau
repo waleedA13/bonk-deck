@@ -13,6 +13,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
+local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local UiKit = require(script.Parent.Parent.UiKit)
 local MainMenu = require(script.Parent.MainMenu)
 local MenuModel = require(script.Parent.MenuModel)
@@ -217,6 +218,7 @@ function MenuController.open()
 	if menu then
 		MainMenu.showHome(menu)
 		MainMenu.setVisible(menu, true)
+		Remotes.SetReady:FireServer({ ready = false }) -- #135: back in the menu is out of the match
 		aimBackdrop(true)
 		setHudVisible(false)
 		setCombat(false)
@@ -296,7 +298,10 @@ function MenuController.start()
 			MenuController.close()
 			if modeId == "PracticeRange" then
 				openRange()
-			elseif hooks.play then
+				return
+			end
+			Remotes.SetReady:FireServer({ ready = true }) -- #135: PLAY puts the player in the match
+			if hooks.play then
 				hooks.play(modeId)
 			end
 		end,
