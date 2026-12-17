@@ -18,9 +18,10 @@ describe("RoundReport.line", function()
 			{ id = -1003, cause = "storm" },
 			{ id = -1004, cause = "noCharacter" },
 			{ id = -1005, cause = "left" },
+			{ id = -1002, cause = "other" },
 		})
 		expect(line).toBe(
-			"[Rounds] round 2 ended after 3.0s: alive=1, timedOut=false, knockouts: -1001(weapon), 340641802(killFloor), -1003(storm), -1004(noCharacter), -1005(left)"
+			"[Rounds] round 2 ended after 3.0s: alive=1, timedOut=false, knockouts: -1001(weapon), 340641802(killFloor), -1003(storm), -1004(noCharacter), -1005(left), -1002(other)"
 		)
 	end)
 
@@ -45,7 +46,11 @@ describe("RoundReport.cause", function()
 		expect(RoundReport.cause(nil, "left")).toBe("left")
 	end)
 
-	it("counts an unmarked death with no cause as a weapon knockout", function()
-		expect(RoundReport.cause(nil, nil)).toBe("weapon")
+	it("uses a weapon mark (set by CombatService.onKnockout)", function()
+		expect(RoundReport.cause("weapon", nil)).toBe("weapon")
+	end)
+
+	it("counts an unmarked death with no cause as other (reset, fall, or a new damage source)", function()
+		expect(RoundReport.cause(nil, nil)).toBe("other")
 	end)
 end)

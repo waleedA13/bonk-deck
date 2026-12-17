@@ -95,10 +95,10 @@ local roster: { [number]: boolean } = {} -- who started this round (late joiners
 -- whole map, so one height is enough; a map with kill floors at different heights needs a per-part test.
 local killFloorY: number? = nil
 local knockoutOrder: { number } = {}
--- #136: this round's knockouts with their causes, printed when it ends (RoundReport), and the cause of a storm or
--- kill-floor knockout waiting for its Died event.
+-- #136: this round's knockouts with their causes, printed when it ends (RoundReport), and the cause marked for a
+-- death waiting for its Died event (weapon from CombatService.onKnockout, storm or kill floor from knockOutByMap).
 local knockouts: { RoundReport.Knockout } = {}
-local mapCause: { [number]: RoundReport.Cause } = {}
+local markedCause: { [number]: RoundReport.Cause } = {}
 local stormCentre = Vector3.zero
 local nextStormTick = 0
 local lastWinner: number? = nil
@@ -319,10 +319,10 @@ end
 local scheduleRespawn: (p: Participant) -> ()
 
 -- Someone in the match is down. In a round they stay out until the next one; outside a round they come back.
--- `cause` is for the round-end log (RoundReport.cause: a storm or kill-floor mark wins, then `cause`, else combat).
+-- `cause` is for the round-end log (RoundReport.cause: a marked cause wins, then `cause`, else "other").
 local function knockedOut(p: Participant, cause: RoundReport.Cause?)
-	local why: RoundReport.Cause = RoundReport.cause(mapCause[p.id], cause)
-	mapCause[p.id] = nil
+	local why: RoundReport.Cause = RoundReport.cause(markedCause[p.id], cause)
+	markedCause[p.id] = nil
 	if phase == "Round" and alive[p.id] then
 		alive[p.id] = nil
 		table.insert(knockoutOrder, p.id)
@@ -395,7 +395,7 @@ end
 
 -- Knocks out `p` from a storm or kill floor: no attacker, so combat fires no Knockout for it.
 local function knockOutByMap(p: Participant, humanoid: Humanoid, cause: RoundReport.Cause)
-	mapCause[p.id] = cause -- read by knockedOut when Died fires
+	markedCause[p.id] = cause -- read by knockedOut when Died fires
 	humanoid.Health = 0
 	local payload: Types.KnockoutPayload = { victim = p.id, attacker = nil, weaponId = nil }
 	Remotes.Knockout:FireAllClients(payload)
@@ -429,7 +429,7 @@ local function startRound(t: number)
 	table.clear(roster)
 	table.clear(knockoutOrder)
 	table.clear(knockouts)
-	table.clear(mapCause)
+	table.clear(markedCause)
 	roundStartedAt = t
 	nextStormTick = t
 	stormCentre = StormRules.pickCentre(stormCentres(), rng)
@@ -451,8 +451,21 @@ end
 
 local function finishRound(winner: number?, t: number, timedOut: boolean)
 	MatchRules.recordRound(match, winner)
-	-- #136: one line per round for the server console (F9), so a playtest shows why each round ended
-	print(RoundReport.line(match.round, t - roundStartedAt, #aliveIds(), timedOut, knockouts))
+	-- #136: one line per round for the server console (F9), so a playtest shows why each round ended. Someone
+	-- whose health hit 0 this frame (Died not handled yet) is logged as down, not counted as alive; the round rule
+	-- itself is unchanged.
+	local report = table.clone(knockouts)
+	local standing = 0
+	for _, id in aliveIds() do
+		local p = participants[id]
+		local humanoid = p and p.character and p.character:FindFirstChildOfClass("Humanoid")
+		if p and not p.respawning and humanoid and humanoid.Health <= 0 then
+			table.insert(report, { id = id, cause = RoundReport.cause(markedCause[id], nil) })
+		else
+			standing += 1
+		end
+	end
+	print(RoundReport.line(match.round, t - roundStartedAt, standing, timedOut, report))
 	lastWinner = winner
 	guarded("roundFinished", DataRuntime.roundFinished, humans(roster))
 	publishLeader()
@@ -714,6 +727,7 @@ function RoundService.handOver(fromId: number, toId: number, respawn: Respawn, a
 	end
 	local wasAlive = alive[fromId]
 	alive[fromId] = nil
+	markedCause[fromId] = nil
 	if phase == "Round" and wasAlive then
 		alive[toId] = true
 		task.spawn(spawnAt, bot, where or anySpawn(bot))
@@ -735,9 +749,15 @@ function RoundService.removeParticipant(id: number)
 		p.died:Disconnect()
 	end
 	if phase == "Round" and alive[id] then
-		table.insert(knockouts, { id = id, cause = "left" })
+		-- Died fired this frame but its handler hasn't run yet (a death and a quit together): log the death, as
+		-- handOver does
+		local humanoid = p.character and p.character:FindFirstChildOfClass("Humanoid")
+		local down = not p.respawning and humanoid ~= nil and humanoid.Health <= 0
+		local cause: RoundReport.Cause = if down then RoundReport.cause(markedCause[id], nil) else "left"
+		table.insert(knockouts, { id = id, cause = cause })
 	end
 	alive[id] = nil
+	markedCause[id] = nil
 	MatchRules.remove(match, id)
 	publishLeader()
 end
@@ -807,6 +827,13 @@ function RoundService.start()
 	started = true
 	Players.CharacterAutoLoads = false
 	MapVoteService.start()
+	-- #136: mark combat knockouts for the round-end log. Runs before the deferred Died handler reads the mark; a
+	-- storm or kill-floor mark set first is kept.
+	CombatService.onKnockout(function(victim: number, _attacker: number)
+		if participants[victim] and not markedCause[victim] then
+			markedCause[victim] = "weapon"
+		end
+	end)
 	enter("Intermission", now())
 	Players.PlayerAdded:Connect(join)
 	for _, player in Players:GetPlayers() do
