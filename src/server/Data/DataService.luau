@@ -403,7 +403,7 @@ function DataService.saveDeck(
 	if slot < 1 or slot > math.min(#data.decks + 1, Config.Deck.MaxSavedDecks) or slot ~= math.floor(slot) then
 		return false, "BadPayload", nil
 	end
-	local ok, reason, cardId = DeckRules.check(cards, data.ownedCards)
+	local ok: boolean, reason: Types.DeckRefusal?, cardId: string? = DeckRules.check(cards, data.ownedCards)
 	if not ok then
 		return false, reason, cardId
 	end

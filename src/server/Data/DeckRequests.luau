@@ -83,7 +83,7 @@ function DeckRequests.handle(
 	if slot == nil or cards == nil then
 		return { ok = false, reason = "BadPayload" }
 	end
-	local ok, reason, cardId = save(player, slot, cards)
+	local ok: boolean, reason: Types.DeckRefusal?, cardId: string? = save(player, slot, cards)
 	return { ok = ok, reason = reason, cardId = cardId }
 end
 
