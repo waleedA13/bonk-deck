@@ -7,7 +7,7 @@
 -- the Leader), the real draft rules (DraftRules: who gets 4 offers, last place picks 2), the real offer draw (Offers,
 -- with Config's rarity weights) and Curses landing on the Leader for one round. A round is a string of fights
 -- between random pairs of players still standing (CardPower.fight) until one is left. The winner carries on at full
--- health but keeps what they spent: shield left, Butter Fingers reloads used, time unhit. Each player has their own
+-- health but keeps what they spent: shield left, Butter Fingers reloads used, time unhit, ammo left. Each player has their own
 -- aim, so better players can be set up.
 --
 -- What it can't see is listed in CardPower: movement, cover, the storm, third parties joining a fight. Use it to

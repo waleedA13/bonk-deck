@@ -5,8 +5,8 @@
 --   * a Mid card stays below the limit a Goated card is allowed (Thicc Skin at +25 HP equalled Bubble Wrap Armor);
 --   * Bubble Wrap Armor, the Goated benchmark, beats every Mid card;
 --   * every Curse hurts the Leader it lands on.
--- The limits are wide on purpose: the duel can't see movement, cover or third parties, and it underrates reload and
--- streak cards (a duel rarely lasts past one magazine or leaves anyone unhit for long), so it is a floor and a
+-- The limits are wide on purpose: the duel can't see movement, cover, ambushes or third parties (streak cards aren't
+-- measured at all), and it underrates reload cards (a duel rarely lasts past one magazine), so it is a floor and a
 -- ceiling, not a target. Changing a card's numbers? Re-run the sweep in HANDOFF §7 (Card balance) and update it.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 

@@ -98,22 +98,33 @@ describe("CardPower.duel", function()
 
 	it("doesn't give a fighter a fresh shield or fresh curse uses when they carry spent ones", function()
 		local spent = fighter("ChickenBlaster", { "BubbleWrapArmor" })
-		spent.carry = { shield = 0, reloads = 0, sinceHit = 0 }
-		local fresh = CardPower.duel(
-			fighter("ChickenBlaster", { "BubbleWrapArmor" }),
-			fighter("ChickenBlaster"),
-			Random.new(8),
-			2000
-		)
-		expect(CardPower.duel(spent, fighter("ChickenBlaster"), Random.new(8), 2000)).toBeLessThan(fresh - 0.05)
+		spent.carry = { shield = 0, reloads = 0, sinceHit = 0, ammo = 12 }
+		local fresh = fighter("ChickenBlaster", { "BubbleWrapArmor" })
+		expect(CardPower.edge(spent, fresh, fighter("ChickenBlaster"), Random.new(8), 2000)).toBeLessThan(-0.05)
 		local cursed = fighter("ChickenBlaster")
 		cursed.curses = { "ButterFingers" }
 		local used = fighter("ChickenBlaster")
 		used.curses = { "ButterFingers" }
-		used.carry = { shield = 0, reloads = 2, sinceHit = 0 }
-		local bare = fighter("ChickenBlaster")
-		expect(CardPower.duel(used, bare, Random.new(9), 3000)).toBeGreaterThan(
-			CardPower.duel(cursed, bare, Random.new(9), 3000)
+		used.carry = { shield = 0, reloads = 2, sinceHit = 0, ammo = 12 }
+		expect(CardPower.edge(used, cursed, fighter("ChickenBlaster"), Random.new(9), 3000)).toBeGreaterThan(0)
+	end)
+
+	it("carries the ammo left too, so a fight can start part way through a magazine", function()
+		local _, left = CardPower.fight(fighter("ChickenBlaster"), fighter("ChickenBlaster"), Random.new(4))
+		expect(left.ammo >= 1 and left.ammo <= WeaponConfig.Weapons.ChickenBlaster.MagSize).toBe(true)
+	end)
+end)
+
+describe("CardPower.edge", function()
+	it("is exactly 0 for the same fighter on both sides, as both runs roll the same dice", function()
+		local a = fighter("ChickenBlaster", { "ThiccSkin" })
+		expect(CardPower.edge(a, a, fighter("NoodleSniper"), Random.new(2), 500)).toBe(0)
+	end)
+
+	it("is the first fighter's share of fights minus the second's against the same opponent", function()
+		local thicc = fighter("ChickenBlaster", { "ThiccSkin" })
+		expect(CardPower.edge(thicc, fighter("ChickenBlaster"), fighter("ChickenBlaster"), Random.new(2), 2000)).toBeGreaterThan(
+			0.05
 		)
 	end)
 

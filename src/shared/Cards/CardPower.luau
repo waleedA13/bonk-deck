@@ -3,7 +3,7 @@
 -- and hit multipliers. Two fighters face each other and fire as fast as their weapon allows; each shot hits with
 -- `hitChance`, a hit is a headshot with `headChance`. Magazines, reloads, the 2x last noodle, the hit multiplier cap,
 -- health, shields, heal on hit, streaks and Butter Fingers are all counted. `fight` plays one fight and hands back what
--- each fighter has left (shield, cursed reloads spent, time unhit), so a round of several fights doesn't refill them.
+-- each fighter has left (shield, cursed reloads spent, time unhit, ammo), so a round of several fights doesn't refill them.
 --
 -- What it can't see: movement (Zoomies, Moon Shoes, Triple Jump), dodge drops (Banana Drop), projectile speed
 -- (Rocket Noodles: hit chance in a real fight), marks (Sauce Trail), ambushes (Mewing Streak: in a straight trade the
@@ -33,6 +33,7 @@ export type Carry = {
 	shield: number, -- shield points left (Bubble Wrap Armor is given once per spawn)
 	reloads: number, -- reloads done this round (Butter Fingers slows the first `uses` of them)
 	sinceHit: number, -- seconds since this fighter was last hit
+	ammo: number, -- shots left in the magazine
 }
 
 export type Options = {
@@ -181,7 +182,7 @@ local function live(stats: Stats, fighter: Fighter, startAt: number, options: Op
 		hitChance = fighter.hitChance or options.hitChance,
 		health = stats.maxHealth,
 		shield = if carry then math.min(carry.shield, stats.shield) else stats.shield,
-		ammo = stats.MagSize,
+		ammo = if carry then math.clamp(carry.ammo, 1, stats.MagSize) else stats.MagSize,
 		nextShot = startAt,
 		lastHitAt = -(if carry then carry.sinceHit else options.streakSeconds),
 		reloads = if carry then carry.reloads else 0,
@@ -189,7 +190,12 @@ local function live(stats: Stats, fighter: Fighter, startAt: number, options: Op
 end
 
 local function leftOf(fighter: Live, now: number): Carry
-	return { shield = fighter.shield, reloads = fighter.reloads, sinceHit = math.max(0, now - fighter.lastHitAt) }
+	return {
+		shield = fighter.shield,
+		reloads = fighter.reloads,
+		sinceHit = math.max(0, now - fighter.lastHitAt),
+		ammo = fighter.ammo,
+	}
 end
 
 local function streakMultiplier(stats: Stats, secondsSinceHit: number): number
@@ -289,6 +295,20 @@ function CardPower.duel(a: Fighter, b: Fighter, rng: Random, trials: number, opt
 	return won / trials
 end
 
+-- How much better `a` does against `them` than `b` does: a's share of fights minus b's. Each trial plays both fights on
+-- one seed, so they roll the same dice and the difference is the fighters, not the luck. Identical fighters give
+-- exactly 0.
+function CardPower.edge(a: Fighter, b: Fighter, them: Fighter, rng: Random, trials: number, options: Options?): number
+	local opts = options or CardPower.Defaults
+	local sa, sb, st = CardPower.stats(a), CardPower.stats(b), CardPower.stats(them)
+	local total = 0
+	for _ = 1, trials do
+		local seed = rng:NextInteger(0, 2 ^ 31 - 1)
+		total += play(sa, a, st, them, Random.new(seed), opts) - play(sb, b, st, them, Random.new(seed), opts)
+	end
+	return total / trials
+end
+
 -- Can the duel see what this card does?
 function CardPower.measurable(card: CardTypes.Card): boolean
 	for _, effect in card.effects do
@@ -325,15 +345,7 @@ function CardPower.cardValue(id: string, rng: Random, trials: number, holding: {
 				table.insert(with.cards, id)
 			end
 			local them: Fighter = { weapon = theirs, cards = {} }
-			-- The same random numbers for both, so the difference is the card and not the dice.
-			local dice = rng:Clone()
-			total += CardPower.duel(with, them, rng, trials, options) - CardPower.duel(
-				base,
-				them,
-				dice,
-				trials,
-				options
-			)
+			total += CardPower.edge(with, base, them, rng, trials, options)
 			pairs += 1
 		end
 	end
