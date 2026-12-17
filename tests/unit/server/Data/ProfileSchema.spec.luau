@@ -6,24 +6,43 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local AutoBuild = require(ReplicatedStorage.Shared.Decks.AutoBuild)
+local Config = require(ReplicatedStorage.Shared.Config)
+local DeckRules = require(ReplicatedStorage.Shared.Decks.DeckRules)
 local ProfileSchema = require(ServerScriptService.Server.Data.ProfileSchema)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
 local expect = JestGlobals.expect
 
+-- The 15 launch cards, each owned at level 1 with no duplicates (#104).
+local function starterOwned(): { [string]: { level: number, dupes: number } }
+	local owned = {}
+	for _, id in Config.Deck.StarterCards do
+		owned[id] = { level = 1, dupes = 0 }
+	end
+	return owned
+end
+
+-- The Auto Build deck every new player starts with.
+local function starterDeck(): { string }
+	return AutoBuild.build(starterOwned(), "balanced", Random.new(Config.Deck.StarterSeed)) :: { string }
+end
+
 describe("ProfileSchema.template", function()
 	it("starts a new player at level 1 with nothing earned, Meme Mode on and the warm-up not seen", function()
 		expect(ProfileSchema.template()).toEqual({
-			schema = 1,
+			schema = 2,
 			level = 1,
 			xp = 0,
 			brainCells = 0,
 			cosmetics = {},
 			settings = { memeMode = true },
 			seenWarmup = false,
+			ownedCards = starterOwned(),
+			decks = {},
 		})
-		expect(ProfileSchema.CURRENT).toBe(1)
+		expect(ProfileSchema.CURRENT).toBe(2)
 	end)
 
 	it("hands every player their own copy, nested tables included", function()
@@ -105,10 +124,12 @@ describe("ProfileSchema.migrate", function()
 end)
 
 describe("ProfileSchema.prepare", function()
-	it("loads a new profile as the template", function()
+	it("loads a new profile as the template plus the starter deck", function()
 		local ok, data = ProfileSchema.prepare(ProfileSchema.template())
 		expect(ok).toBe(true)
-		expect(data).toEqual(ProfileSchema.template())
+		local expected = ProfileSchema.template()
+		expected.decks = { { cards = starterDeck() } }
+		expect(data).toEqual(expected)
 	end)
 
 	it("fills in fields added since the profile was saved, nested ones too, without touching saved values", function()
@@ -116,13 +137,15 @@ describe("ProfileSchema.prepare", function()
 		local ok, data = ProfileSchema.prepare({ schema = 1, level = 4, xp = 30, brainCells = 120, cosmetics = {} })
 		expect(ok).toBe(true)
 		expect(data).toEqual({
-			schema = 1,
+			schema = 2,
 			level = 4,
 			xp = 30,
 			brainCells = 120,
 			cosmetics = {},
 			settings = { memeMode = true },
 			seenWarmup = false,
+			ownedCards = starterOwned(),
+			decks = { { cards = starterDeck() } },
 		})
 		local ok2, data2 = ProfileSchema.prepare({ schema = 1, settings = { memeMode = false } })
 		expect(ok2).toBe(true)
@@ -175,5 +198,95 @@ describe("ProfileSchema.copy", function()
 		copy.nested.b.c = 3
 		expect(original.nested.b.c).toBe(2)
 		expect(ProfileSchema.copy(5)).toBe(5)
+	end)
+end)
+
+describe("ProfileSchema owned cards and decks (#104)", function()
+	-- Real shapes saved before #104: schema 1 as #21 shipped it, and a profile from before the schema field.
+	local OLD_SHAPES: { { [string]: any } } = {
+		{
+			schema = 1,
+			level = 4,
+			xp = 30,
+			brainCells = 120,
+			cosmetics = { GoldenChicken = true },
+			settings = { memeMode = false },
+			seenWarmup = true,
+		},
+		{ level = 2, xp = 5, brainCells = 0, cosmetics = {} },
+	}
+
+	it("migrates an old save to schema 2 with the starter cards and a legal starter deck, keeping the rest", function()
+		for _, raw in OLD_SHAPES do
+			local before = ProfileSchema.copy(raw)
+			local ok, result = ProfileSchema.prepare(raw)
+			expect(ok).toBe(true)
+			local data = result :: ProfileSchema.PlayerData
+			expect(data.schema).toBe(2)
+			expect(data.level).toBe(raw.level)
+			expect(data.brainCells).toBe(raw.brainCells)
+			expect(data.cosmetics).toEqual(raw.cosmetics)
+			expect(data.ownedCards).toEqual(starterOwned())
+			expect(#data.decks).toBe(1)
+			expect(data.decks[1].cards).toEqual(starterDeck())
+			expect((DeckRules.check(data.decks[1].cards, data.ownedCards))).toBe(true)
+			expect(raw).toEqual(before)
+		end
+		local ok, result = ProfileSchema.prepare(OLD_SHAPES[1])
+		expect(ok).toBe(true)
+		expect((result :: ProfileSchema.PlayerData).settings.memeMode).toBe(false)
+		expect((result :: ProfileSchema.PlayerData).seenWarmup).toBe(true)
+	end)
+
+	it("keeps a saved deck as it is, even one the rules refuse now, so the player can fix it", function()
+		local legal = { cards = starterDeck() }
+		local short = { cards = { "Zoomies", "Zoomies", "ExtraCrispy" } }
+		for _, saved in { legal, short } do
+			local ok, result = ProfileSchema.prepare({ schema = 2, decks = { ProfileSchema.copy(saved) } })
+			expect(ok).toBe(true)
+			expect((result :: ProfileSchema.PlayerData).decks).toEqual({ saved })
+		end
+	end)
+
+	it("gives a player with no deck the starter deck", function()
+		local ok, result = ProfileSchema.prepare({ schema = 2, decks = {} })
+		expect(ok).toBe(true)
+		expect((result :: ProfileSchema.PlayerData).decks).toEqual({ { cards = starterDeck() } })
+	end)
+
+	it("grants any starter card a save is missing and keeps the levels of cards it has", function()
+		local ok, result = ProfileSchema.prepare({
+			schema = 2,
+			ownedCards = { Zoomies = { level = 3, dupes = 2 }, PackCard = { level = 1, dupes = 0 } },
+		})
+		expect(ok).toBe(true)
+		local expected = starterOwned()
+		expected.Zoomies = { level = 3, dupes = 2 }
+		expected.PackCard = { level = 1, dupes = 0 }
+		expect((result :: ProfileSchema.PlayerData).ownedCards).toEqual(expected)
+	end)
+
+	it("refuses owned cards or decks of the wrong shape instead of overwriting them", function()
+		local bad: { { [string]: any } } = {
+			{ schema = 2, ownedCards = "all" },
+			{ schema = 2, ownedCards = { "Zoomies" } },
+			{ schema = 2, ownedCards = { Zoomies = true } },
+			{ schema = 2, ownedCards = { Zoomies = { level = 0, dupes = 0 } } },
+			{ schema = 2, ownedCards = { Zoomies = { level = 1.5, dupes = 0 } } },
+			{ schema = 2, ownedCards = { Zoomies = { level = 1, dupes = -1 } } },
+			{ schema = 2, ownedCards = { Zoomies = { level = 0 / 0, dupes = 0 } } },
+			{ schema = 2, decks = "deck" },
+			{ schema = 2, decks = { Main = { cards = {} } } },
+			{ schema = 2, decks = { {} } },
+			{ schema = 2, decks = { { cards = "Zoomies" } } },
+			{ schema = 2, decks = { { cards = { 1, 2 } } } },
+			{ schema = 2, decks = { { cards = { Zoomies = 3 } } } },
+		}
+		for i, raw in bad do
+			local before = ProfileSchema.copy(raw)
+			local ok, _, kind = ProfileSchema.prepare(raw)
+			expect(`{i} ok={ok} kind={kind}`).toBe(`{i} ok=false kind=invalid`)
+			expect(raw).toEqual(before)
+		end
 	end)
 end)

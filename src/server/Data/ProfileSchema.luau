@@ -1,5 +1,6 @@
 --!strict
--- The saved player profile (#21): its fields, defaults, schema version and migrations. Pure: no services, no yields.
+-- The saved player profile (#21): its fields, defaults, schema version and migrations. Pure: no yields, and no service
+-- but the shared card and deck rules it reads (#104).
 -- DataService runs `prepare` on every profile ProfileStore loads, before anything reads or changes it.
 --
 -- Adding a field: add it to `newTemplate` with its default and to `validate`. Older profiles get the default on
@@ -8,6 +9,12 @@
 -- knows, so a rollback can't wipe fields it doesn't understand.
 -- Plain values only (numbers, strings, booleans, string-keyed tables, dense arrays): ProfileStore saves JSON.
 -- Spec: tests/unit/server/Data/ProfileSchema.spec.luau
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local AutoBuild = require(ReplicatedStorage.Shared.Decks.AutoBuild)
+local Config = require(ReplicatedStorage.Shared.Config)
+local Types = require(ReplicatedStorage.Shared.Types)
 
 export type Settings = {
 	memeMode: boolean, -- Meme Mode (#18): on by default (plan)
@@ -21,6 +28,12 @@ export type PlayerData = {
 	cosmetics: { [string]: boolean }, -- owned cosmetic ids, each `true`
 	settings: Settings, -- #18 adds its fields here
 	seenWarmup: boolean, -- the first-match warm-up was shown (#24)
+	-- Owned cards by id (#104). Every Config.Deck.StarterCards card is in here from the first load. #107 adds pack
+	-- cards and raises `level` and `dupes`.
+	ownedCards: { [string]: Types.OwnedCard },
+	-- Saved decks (#104), slot 1 first. A player with none gets the starter deck (Auto Build) on load. A saved deck is
+	-- kept as saved even when the rules refuse it later; DataService.deckFor plays an Auto Build deck instead.
+	decks: { Types.Deck },
 }
 
 -- One migration step: changes `data` in place from schema N to N + 1. Must not yield.
@@ -32,8 +45,27 @@ export type RefusalKind = "newer" | "invalid"
 
 local ProfileSchema = {}
 
--- Step N migrates schema N to N + 1. Empty: schema 1 is the first version that ships.
-local MIGRATIONS: { Migration } = {}
+local function starterOwned(): { [string]: Types.OwnedCard }
+	local owned = {}
+	for _, id in Config.Deck.StarterCards do
+		owned[id] = { level = 1, dupes = 0 }
+	end
+	return owned
+end
+
+-- Step N migrates schema N to N + 1. Never edit a step that has shipped.
+local MIGRATIONS: { Migration } = {
+	-- 1 -> 2 (#104): owned cards and saved decks. Everyone owns the starter cards; `prepare` then gives a player with
+	-- no deck the starter deck.
+	function(data)
+		if data.ownedCards == nil then
+			data.ownedCards = starterOwned()
+		end
+		if data.decks == nil then
+			data.decks = {}
+		end
+	end,
+}
 
 ProfileSchema.CURRENT = #MIGRATIONS + 1
 
@@ -46,6 +78,9 @@ local function newTemplate(): PlayerData
 		cosmetics = {},
 		settings = { memeMode = true },
 		seenWarmup = false,
+		-- Reconcile adds any starter card a save is missing, so a card added to the starter set reaches everyone.
+		ownedCards = starterOwned(),
+		decks = {}, -- empty, so reconcile never fills into a saved deck; prepare adds the starter deck
 	}
 end
 
@@ -88,6 +123,36 @@ local function reconcile(target: { [string]: any }, template: { [string]: any })
 	end
 end
 
+-- True for a table whose keys are exactly 1 to #t.
+local function isArray(t: { [any]: any }): boolean
+	local n = 0
+	for key in t do
+		n += 1
+		if type(key) ~= "number" then
+			return false
+		end
+	end
+	return n == #t
+end
+
+-- nil when `decks` is a list of { cards = list of card ids }, else why not. Rules are not checked: see deckFor.
+local function deckProblem(decks: any): string?
+	if type(decks) ~= "table" or not isArray(decks) then
+		return "decks is not a list"
+	end
+	for _, deck in decks do
+		if type(deck) ~= "table" or type(deck.cards) ~= "table" or not isArray(deck.cards) then
+			return "decks has an entry that isn't { cards = list }"
+		end
+		for _, id in deck.cards do
+			if type(id) ~= "string" then
+				return "a deck has a card that isn't an id"
+			end
+		end
+	end
+	return nil
+end
+
 -- nil when `data` is a valid PlayerData, else why not.
 local function validate(data: { [string]: any }): string?
 	if not isWholeNumber(data.level, 1) then
@@ -116,7 +181,18 @@ local function validate(data: { [string]: any }): string?
 	if type(data.seenWarmup) ~= "boolean" then
 		return "seenWarmup is not a boolean"
 	end
-	return nil
+	if type(data.ownedCards) ~= "table" then
+		return "ownedCards is not a table"
+	end
+	for id, card in data.ownedCards do
+		if type(id) ~= "string" or type(card) ~= "table" or not isWholeNumber(card.level, 1) then
+			return "ownedCards has an entry that isn't [id] = { level >= 1, dupes >= 0 }"
+		end
+		if not isWholeNumber(card.dupes, 0) then
+			return "ownedCards has an entry that isn't [id] = { level >= 1, dupes >= 0 }"
+		end
+	end
+	return deckProblem(data.decks)
 end
 
 -- Runs `migrations` on a copy of `raw` from its saved schema (1 when missing) up to #migrations + 1.
@@ -163,6 +239,14 @@ function ProfileSchema.prepare(raw: unknown): (boolean, PlayerData | string, Ref
 	local problem = validate(data)
 	if problem then
 		return false, problem, "invalid" :: RefusalKind
+	end
+	if #data.decks == 0 then
+		-- The starter deck: the same for every new player. nil only if the owned cards can't make a deck, which the
+		-- starter set always can (Config.Deck); then deckFor builds one per match.
+		local cards = AutoBuild.build(data.ownedCards, "balanced", Random.new(Config.Deck.StarterSeed))
+		if cards then
+			data.decks[1] = { cards = cards }
+		end
 	end
 	return true, (data :: any) :: PlayerData
 end
