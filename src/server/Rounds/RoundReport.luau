@@ -4,7 +4,7 @@
 -- order with its cause.
 -- Causes: "weapon" (a combat knockout, marked from CombatService.onKnockout), "storm", "killFloor", "noCharacter"
 -- (a spawn failed, or the body went away without dying), "left" (left the match while standing in the round with no
--- bot taking the slot (quit the game, or MENU once #135 is in), or a bot removed mid-round), "other" (any death
+-- bot taking the slot (quit the game or MENU), or a bot removed mid-round), "other" (any death
 -- nothing marked: Reset Character, a fall below FallenPartsDestroyHeight with no KillFloor, or a new damage source).
 -- Ids are the original participant ids: a leaver's id is kept after a bot takes the slot (handOver).
 -- Spec: tests/unit/server/Rounds/RoundReport.spec.luau
