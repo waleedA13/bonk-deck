@@ -40,6 +40,7 @@ local connections: { RBXScriptConnection } = {}
 local skipIntro: (() -> ())? = nil
 local heroWatch: RBXScriptConnection? = nil
 local snapBack: (() -> ())? = nil -- shows the server's EquippedSkin again; set by followSkin
+local lastPick: string? = nil -- only the latest pick may snap back
 local SNAP_BACK_SECONDS = 2 -- how long a pick waits for the server before the page shows its answer
 local retakeHero: (() -> ())? = nil -- copies the character into the menu; skipped while the menu is hidden
 
@@ -333,9 +334,14 @@ function MenuController.start()
 		end,
 		skinPicked = function(id: string)
 			SkinPickerController.equip(id)
+			lastPick = id
 			local snap = snapBack
 			if snap then
-				task.delay(SNAP_BACK_SECONDS, snap)
+				task.delay(SNAP_BACK_SECONDS, function()
+					if lastPick == id then
+						snap()
+					end
+				end)
 			end
 			if hooks.skinPicked then
 				hooks.skinPicked(id)
@@ -520,8 +526,8 @@ function MenuController.stop()
 		heroWatch:Disconnect()
 		heroWatch = nil
 		retakeHero = nil
-		snapBack = nil
 	end
+	snapBack = nil
 	if menu then
 		MainMenu.destroy(menu)
 		menu = nil

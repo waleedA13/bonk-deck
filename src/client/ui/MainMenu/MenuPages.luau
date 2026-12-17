@@ -128,7 +128,7 @@ local function pose(view: ViewportFrame, model: Model, bust: boolean)
 		-- Fit every corner of the box, not its middle: a cape or a hat nearer the lens draws bigger and got cut.
 		local turn = CFrame.lookAt(back, Vector3.zero)
 		local shown = view.AbsoluteSize
-		local tanH = tanV * (if shown.Y > 0 then shown.X / shown.Y else 1)
+		local tanH = tanV * (if shown.X > 0 and shown.Y > 0 then shown.X / shown.Y else 1)
 		distance = 0
 		for _, corner in
 			{ Vector3.new(-1, -1, -1), Vector3.new(-1, -1, 1), Vector3.new(-1, 1, -1), Vector3.new(-1, 1, 1) }

@@ -302,6 +302,7 @@ describe("MainMenu", function()
 				end
 			end
 		end
+		MainMenu.destroy(framed)
 		skins:Destroy()
 	end)
 
