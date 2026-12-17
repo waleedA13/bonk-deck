@@ -7,7 +7,8 @@
 -- All ages: confetti only, never red. Dark ink pieces and ink outlines keep it readable on the cream floor and
 -- the Berry walls (HANDOFF Known issues, #7 confetti). Cheap by construction: one fixed pool (VfxPool), bursts
 -- only, the phone budget (VfxBudget), and the spec keeps this pool plus CombatFx's under the phone's live cap.
--- Stars are a small BillboardGui pool turned by one RenderStepped connection that runs only while stars show.
+-- Stars are a small BillboardGui pool turned by one RenderStepped connection that runs only while stars show
+-- (on a client only: the specs also run on a server in CI).
 -- Spec: tests/unit/client/vfx/Knockout.spec.luau
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -263,7 +264,9 @@ local function showStars(head: BasePart, important: boolean)
 	s.gui.Adornee = head
 	s.gui.Enabled = true
 	lastStars = s.gui
-	if turning == nil then
+	-- RenderStepped exists only on a client. Specs run on a server in CI (Open Cloud), where the stars are
+	-- placed once by the turn() below and never turn.
+	if turning == nil and RunService:IsClient() then
 		turning = RunService.RenderStepped:Connect(turn)
 	end
 	turn()
