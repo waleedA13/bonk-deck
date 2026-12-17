@@ -12,13 +12,21 @@
 -- Sessions end on leave (EndSession saves and releases the lock) and, on shutdown, through ProfileStore's own
 -- BindToClose, which saves every active profile in parallel. If another server takes the session, the player is
 -- kicked here so two servers never both change their progress.
+-- Decks (#104): saveDeck checks a deck with DeckRules before it replaces the saved one; deckFor gives the deck a match
+-- plays with, checked again, because the rules or the catalog may have changed since it was saved.
 -- Grants (awardMatch) are paid once per match id, only to a profile whose session is still active, and saved right
 -- away. No purchases here: the shop and receipts are week 2 (HANDOFF §7).
 -- Profiles are keyed `Player_<UserId>` with the UserId linked, so erasure requests can find them.
 -- Spec: tests/unit/server/Data/DataService.spec.luau
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local AutoBuild = require(ReplicatedStorage.Shared.Decks.AutoBuild)
+local Config = require(ReplicatedStorage.Shared.Config)
+local DeckRules = require(ReplicatedStorage.Shared.Decks.DeckRules)
 local ProfileSchema = require(script.Parent.ProfileSchema)
 local Rewards = require(script.Parent.Rewards)
+local Types = require(ReplicatedStorage.Shared.Types)
 
 -- The parts of a ProfileStore profile this service uses.
 export type Profile = {
@@ -191,6 +199,16 @@ function DataService.playerAdded(self: DataService, player: Player)
 	end
 
 	profile.Data = dataOrReason
+	local data = dataOrReason :: ProfileSchema.PlayerData
+	local deck = data.decks[1]
+	local legal, why = false, nil
+	if deck then
+		legal, why = DeckRules.check(deck.cards, data.ownedCards)
+	end
+	if not legal then
+		-- kept as saved, so the player can fix it in the deck builder (#110); matches play Auto Build meanwhile
+		warnLoad(player, `saved deck 1 is not legal now ({why or "missing"}): matches use Auto Build until it's fixed`)
+	end
 	profile:AddUserId(player.UserId)
 	local lastSaveReason: string? = nil
 	profile.OnLastSave:Connect(function(reason: string)
@@ -349,6 +367,60 @@ function DataService.markWarmupSeen(self: DataService, player: Player): boolean
 	end
 	profile.Data.seenWarmup = true
 	return true
+end
+
+-- The deck the player plays a match with (#105 calls it at match start): the saved deck in slot 1 if the rules still
+-- accept it, otherwise an Auto Build deck for that match. The saved deck itself is never changed here. A copy; nil
+-- when the player's data isn't loaded.
+function DataService.deckFor(self: DataService, player: Player): { string }?
+	local profile = self._profiles[player]
+	if not profile then
+		return nil
+	end
+	local data = profile.Data :: ProfileSchema.PlayerData
+	local deck = data.decks[1]
+	if deck and DeckRules.check(deck.cards, data.ownedCards) then
+		return table.clone(deck.cards)
+	end
+	return AutoBuild.build(data.ownedCards, "balanced", Random.new(Config.Deck.StarterSeed))
+end
+
+-- Replaces the saved deck in `slot` with `cards` (sorted) if DeckRules accepts them for this player's owned cards.
+-- Returns true, or false with the refusal and, when one card is to blame, its id; on a refusal nothing changes. The
+-- payload's shape is checked before this (DeckRequests). Only an active session is written, and ProfileStore's
+-- autosave or the leave save writes it to the DataStore: a deck is not worth an extra DataStore write. Never yields.
+function DataService.saveDeck(
+	self: DataService,
+	player: Player,
+	slot: number,
+	cards: { string }
+): (boolean, Types.DeckRefusal?, string?)
+	local profile = activeProfile(self, player)
+	if not profile then
+		return false, "NotLoaded", nil
+	end
+	local data = profile.Data :: ProfileSchema.PlayerData
+	if slot < 1 or slot > math.min(#data.decks + 1, Config.Deck.MaxSavedDecks) or slot ~= math.floor(slot) then
+		return false, "BadPayload", nil
+	end
+	local ok: boolean, reason: Types.DeckRefusal?, cardId: string? = DeckRules.check(cards, data.ownedCards)
+	if not ok then
+		return false, reason, cardId
+	end
+	local saved = table.clone(cards)
+	table.sort(saved)
+	data.decks[slot] = { cards = saved }
+	return true, nil, nil
+end
+
+-- The player's owned cards and saved decks for the deck builder (#110), a copy; nil when not loaded.
+function DataService.deckState(self: DataService, player: Player): Types.DeckStatePayload?
+	local profile = self._profiles[player]
+	if not profile then
+		return nil
+	end
+	local data = profile.Data :: ProfileSchema.PlayerData
+	return { ownedCards = ProfileSchema.copy(data.ownedCards), decks = ProfileSchema.copy(data.decks) }
 end
 
 -- How many players have a loaded profile, for specs to catch leaks.

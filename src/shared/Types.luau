@@ -162,4 +162,58 @@ export type CurseStatePayload = {
 	},
 }
 
+-- Decks (#104) ----------------------------------------------------------------------------------------------------
+
+-- One owned card in the save. `level` 1 is the card as written; #107 raises it from duplicates (`dupes`).
+export type OwnedCard = { level: number, dupes: number }
+
+-- A saved deck: card ids, one entry per copy, sorted by id. Never holds a character card.
+export type Deck = { cards: { CardId } }
+
+-- Why the server refused a deck. The first seven come from DeckRules (#104 part 1), the last two from the SaveDeck
+-- handler (part 2). The card to blame is named for UnknownCard, NotOwned, CharacterCard, TooManyCopies and
+-- TooManyBrainrot (`cardId` in DeckSaveResultPayload).
+--   TooFewCards      under Config.Deck.MinCards
+--   OverAuraCap      total Aura over Config.Deck.MaxAura
+--   TooManyCopies    more than Config.Deck.MaxCopies of one card
+--   TooManyBrainrot  more than Config.Deck.MaxBrainrot Brainrot cards
+--   UnknownCard      not in the card catalog
+--   NotOwned         not in the player's owned cards
+--   CharacterCard    a character card (each character's card is dealt free, never from the deck)
+--   BadPayload       the request wasn't { slot, cards } in the right shape
+--   NotLoaded        the player's save isn't loaded, so nothing can be saved
+export type DeckRefusal =
+	"TooFewCards"
+	| "OverAuraCap"
+	| "TooManyCopies"
+	| "TooManyBrainrot"
+	| "UnknownCard"
+	| "NotOwned"
+	| "CharacterCard"
+	| "BadPayload"
+	| "NotLoaded"
+
+-- SaveDeck, client to server: "save this deck in this slot". `slot` is 1 to Config.Deck.MaxSavedDecks; `cards` is
+-- a list of card ids, one entry per copy (order doesn't matter), at most Config.Deck.MaxCards. Anything else in the
+-- table is refused as BadPayload.
+export type SaveDeckPayload = {
+	slot: number,
+	cards: { CardId },
+}
+
+-- DeckSaveResult, server to ONE client: the answer to each SaveDeck the rate limit let through. On a refusal the
+-- saved deck is unchanged.
+export type DeckSaveResultPayload = {
+	ok: boolean,
+	reason: DeckRefusal?,
+	cardId: CardId?, -- the card to blame, when one card is
+}
+
+-- DeckState, server to ONE client: the player's owned cards and saved decks, sent when their save loads and after
+-- each accepted SaveDeck. For the deck builder (#110).
+export type DeckStatePayload = {
+	ownedCards: { [CardId]: OwnedCard },
+	decks: { Deck },
+}
+
 return nil
