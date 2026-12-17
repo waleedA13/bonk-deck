@@ -95,6 +95,13 @@ return table.freeze({
 	-- fire it.
 	LeaderChanged = remoteEvent("LeaderChanged"),
 
+	-- Maps (#98) -------------------------------------------------------------------------------------------------
+
+	-- Server to all clients: (Types.MapChosenPayload). The map this match plays, sent when the server loads it at
+	-- the start of each match's Intermission and to each joining player, so the menu and loading screen can name it.
+	-- The server alone picks the map (a rotation). Clients never fire it.
+	MapChosen = remoteEvent("MapChosen"),
+
 	-- Draft (#16) ------------------------------------------------------------------------------------------------
 
 	-- Server to ONE client: (Types.DraftOffersPayload). That player's private offers, how many they may pick and

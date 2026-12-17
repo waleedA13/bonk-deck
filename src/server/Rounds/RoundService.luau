@@ -18,6 +18,8 @@
 -- `snapshot` (wins, the Leader, who was knocked out first this round, for #16's offers and last place).
 -- #21: matchStarted when round 1 starts, roundFinished after each round, matchFinished at MatchEnd.
 -- #12: weapon picks open in the Intermission and close when round 1 starts (CombatService.setPicksOpen).
+-- #98: each match's Intermission starts by loading the next map (MapService), before anyone respawns, and the loop
+-- only uses the loaded map's `Spawn`, `StormCenter` and `KillFloor` parts.
 -- Rules: MatchRules, StormRules, RoundFlow (specs in tests/unit/server/Rounds/). The wiring is checked in Studio.
 
 local CollectionService = game:GetService("CollectionService")
@@ -31,6 +33,7 @@ local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
 local CombatService = require(script.Parent.Parent.Combat.CombatService)
 local DataRuntime = require(script.Parent.Parent.Data.DataRuntime)
+local MapService = require(script.Parent.Parent.Maps.MapService)
 local MatchRules = require(script.Parent.MatchRules)
 local RoundFlow = require(script.Parent.RoundFlow)
 local StormRules = require(script.Parent.StormRules)
@@ -208,7 +211,7 @@ end
 local function spawnPads(): { BasePart }
 	local pads: { BasePart } = {}
 	for _, pad in CollectionService:GetTagged("Spawn") do
-		if pad:IsA("BasePart") and pad:IsDescendantOf(workspace) then
+		if pad:IsA("BasePart") and pad:IsDescendantOf(workspace) and MapService.contains(pad) then
 			table.insert(pads, pad)
 		end
 	end
@@ -234,7 +237,7 @@ end
 local function stormCentres(): { Vector3 }
 	local points = {}
 	for _, part in CollectionService:GetTagged("StormCenter") do
-		if part:IsA("BasePart") and part:IsDescendantOf(workspace) then
+		if part:IsA("BasePart") and part:IsDescendantOf(workspace) and MapService.contains(part) then
 			table.insert(points, part.Position)
 		end
 	end
@@ -245,7 +248,7 @@ end
 local function killFloorTop(): number?
 	local top: number? = nil
 	for _, part in CollectionService:GetTagged("KillFloor") do
-		if part:IsA("BasePart") and part:IsDescendantOf(workspace) then
+		if part:IsA("BasePart") and part:IsDescendantOf(workspace) and MapService.contains(part) then
 			local y = part.Position.Y + part.Size.Y / 2
 			if top == nil or y > top then
 				top = y
@@ -407,7 +410,21 @@ local function finishMatch()
 	end
 end
 
+-- Holds every body still while the map under it changes: the round loop respawns everyone on the new map in this
+-- same step, and a body left to fall before then could reach the kill floor and count as a knockout.
+local function holdBodies()
+	for _, p in participants do
+		local root = if p.character then p.character.PrimaryPart else nil
+		if root then
+			root.Anchored = true
+		end
+	end
+end
+
 enter = function(next: Types.RoundPhase, t: number)
+	if next == "Intermission" and MapService.loadForMatch() then
+		holdBodies()
+	end
 	phase = next
 	phaseEndsAt = t + RoundFlow.duration(next)
 	killFloorY = killFloorTop()
@@ -653,6 +670,11 @@ local function playerRespawn(player: Player): Respawn
 		if player.Parent == nil then
 			return nil
 		end
+		if workspace.StreamingEnabled then
+			-- the floor round the spot must be on the player's device before the body lands there, or it falls
+			-- through (a new map, or a pad far from where they stood). Up to 2 s, then it spawns anyway.
+			pcall(player.RequestStreamAroundAsync, player, at.Position, 2)
+		end
 		player:LoadCharacterAsync()
 		local character = player.Character
 		if character then
@@ -664,6 +686,7 @@ end
 
 -- Sends the current phase, circle and Leader to one player who just joined.
 local function catchUp(player: Player)
+	MapService.sendTo(player)
 	Remotes.RoundState:FireClient(player, roundStatePayload())
 	if phase == "Round" then
 		Remotes.StormUpdate:FireClient(player, stormPayload(now()))
