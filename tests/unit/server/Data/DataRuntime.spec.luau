@@ -128,6 +128,8 @@ describe("DataRuntime", function()
 			ok = false,
 			reason = "NotLoaded",
 		})
+		expect(DataRuntime.openPackRequest(player, nil, 0)).toEqual({ ok = false, reason = "NotLoaded" })
+		expect(DataRuntime.cardLevels(player)).toBe(nil)
 		local results = {}
 		DataRuntime.whenLoaded(player, function(loaded)
 			table.insert(results, loaded)
@@ -302,3 +304,20 @@ describe("DataRuntime", function()
 		end
 	)
 end)
+
+describe("DataRuntime packs (#107)", function()
+	afterEach(function()
+		DataRuntime.reset()
+	end)
+
+	it("gives a loaded player's card levels and refuses OpenPack with no pack, or with something sent", function()
+		local service = setup()
+		local player = fakePlayer(1)
+		service:playerAdded(player)
+		expect((DataRuntime.cardLevels(player) :: any).Zoomies).toBe(1)
+		expect(DataRuntime.openPackRequest(player, nil, 1)).toEqual({ ok = false, reason = "NoPacks", packs = 0 })
+		expect(DataRuntime.openPackRequest(player, { count = 1 }, 1)).toEqual({ ok = false, reason = "BadPayload" })
+	end)
+end)
+
+return nil

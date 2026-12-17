@@ -11,7 +11,9 @@ local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local DataService = require(ServerScriptService.Server.Data.DataService)
 local Config = require(ReplicatedStorage.Shared.Config)
 local ProfileSchema = require(ServerScriptService.Server.Data.ProfileSchema)
+local PackRoller = require(ServerScriptService.Server.Packs.PackRoller)
 local Rewards = require(ServerScriptService.Server.Data.Rewards)
+local Types = require(ReplicatedStorage.Shared.Types)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -27,6 +29,9 @@ local RULES: Rewards.Rules = {
 	MinActiveShots = 3,
 	MinActiveDamage = 1,
 }
+
+-- The seed of the server Random each spec's service rolls packs with (#107).
+local SEED = 107
 
 local function fakePlayer(userId: number): Player
 	return ({ Name = `P{userId}`, UserId = userId } :: any) :: Player
@@ -175,6 +180,7 @@ local function setup(): Setup
 		clock = function()
 			return s.clock.now
 		end,
+		rng = Random.new(SEED),
 		onLoaded = function(player: Player, isNew: boolean)
 			table.insert(s.loaded, { player = player, isNew = isNew })
 		end,
@@ -444,6 +450,7 @@ describe("DataService.awardMatch", function()
 			level = 1,
 			levelXp = 100,
 			brainCellsTotal = 50,
+			packsGained = 0,
 		})
 		expect(granted[a]).toEqual({
 			xp = 70,
@@ -453,6 +460,7 @@ describe("DataService.awardMatch", function()
 			level = 1,
 			levelXp = 70,
 			brainCellsTotal = 35,
+			packsGained = 0,
 		})
 		expect(dataOf(s, a).xp).toBe(70)
 		expect(dataOf(s, a).brainCells).toBe(35)
@@ -794,3 +802,128 @@ describe("DataService.deckState", function()
 		expect(s.service:deckState(fakePlayer(2))).toBe(nil)
 	end)
 end)
+
+-- Packs and card levels (#107) -------------------------------------------------------------------------------------
+
+-- A schema 3 save with `packs` unopened packs and the pity count at `pity`, every starter card at `level`.
+local function packSave(packs: number, pity: number, level: number?): { [string]: any }
+	local data = ProfileSchema.template() :: any
+	data.packs = packs
+	data.packPity = pity
+	for _, card in data.ownedCards do
+		card.level = level or 1
+		card.dupes = (level or 1) - 1
+	end
+	return data
+end
+
+describe("DataService packs (#107)", function()
+	it("grants one unopened pack for each level gained in a match, and reports it", function()
+		local s = setup()
+		local a, b = fakePlayer(1), fakePlayer(2)
+		s.saved.Player_1 = { schema = 1, level = 1, xp = 150, brainCells = 0, cosmetics = {} }
+		s.service:playerAdded(a)
+		s.service:playerAdded(b)
+		local granted = s.service:awardMatch({ matchId = "m1", finishers = { a, b }, winner = a })
+		expect(granted[a].packsGained).toBe(1)
+		expect(granted[b].packsGained).toBe(0)
+		expect(dataOf(s, a).packs).toBe(Config.Packs.PacksPerLevel)
+		expect(dataOf(s, b).packs).toBe(0)
+		expect(s.service:packCount(a)).toBe(1)
+		expect(s.service:packCount(fakePlayer(3))).toBe(nil)
+	end)
+
+	it(
+		"opens one pack: rolls on the server, adds or levels the cards, counts toward the pity pack and saves",
+		function()
+			local s = setup()
+			local player = fakePlayer(1)
+			s.saved.Player_1 = packSave(2, 0)
+			s.service:playerAdded(player)
+			local before = dataOf(s, player)
+			local expectedIds = PackRoller.roll(before.ownedCards, 0, Random.new(SEED))
+
+			local ok, reason, cards, packs = s.service:openPack(player)
+			expect(ok).toBe(true)
+			expect(reason).toBe(nil)
+			expect(packs).toBe(1)
+			local opened = cards :: { Types.PackCard }
+			expect(#opened).toBe(Config.Packs.CardsPerPack)
+			local after = dataOf(s, player)
+			for i, card in opened do
+				expect(card.cardId).toBe(expectedIds[i])
+				expect(card.new).toBe(false) -- every catalog card is a starter card today
+				expect(card.level).toBe(2)
+				expect(card.brainCells).toBe(0)
+				expect(after.ownedCards[card.cardId]).toEqual({ level = 2, dupes = 1 })
+			end
+			expect(after.packs).toBe(1)
+			expect(after.packPity).toBe(1)
+			expect(after.brainCells).toBe(before.brainCells)
+			expect(s.profiles.Player_1.saves).toBe(1)
+		end
+	)
+
+	it("makes the 10th pack the pity pack and starts counting again", function()
+		local s = setup()
+		local player = fakePlayer(1)
+		s.saved.Player_1 = packSave(1, Config.Packs.PityEvery - 1)
+		s.service:playerAdded(player)
+		expect((s.service:openPack(player))).toBe(true)
+		expect(dataOf(s, player).packPity).toBe(0)
+	end)
+
+	it("turns duplicates of level 5 cards into Brain Cells, keeping the level", function()
+		local s = setup()
+		local player = fakePlayer(1)
+		s.saved.Player_1 = packSave(1, 0, Config.Packs.MaxCardLevel)
+		s.service:playerAdded(player)
+		local _, _, cards = s.service:openPack(player)
+		for _, card in cards :: { Types.PackCard } do
+			expect(card.level).toBe(Config.Packs.MaxCardLevel)
+			expect(card.brainCells).toBe(Config.Packs.MaxLevelDupeBrainCells)
+		end
+		expect(dataOf(s, player).brainCells).toBe(Config.Packs.CardsPerPack * Config.Packs.MaxLevelDupeBrainCells)
+	end)
+
+	it("refuses with NoPacks and changes and saves nothing when the player has no pack", function()
+		local s = setup()
+		local player = fakePlayer(1)
+		s.service:playerAdded(player)
+		local before = dataOf(s, player)
+		local ok, reason, cards = s.service:openPack(player)
+		expect(ok).toBe(false)
+		expect(reason).toBe("NoPacks")
+		expect(cards).toBe(nil)
+		expect(dataOf(s, player)).toEqual(before)
+		expect(s.profiles.Player_1.saves).toBe(0)
+	end)
+
+	it("refuses with NotLoaded when there is no active session", function()
+		local s = setup()
+		expect((select(2, s.service:openPack(fakePlayer(1))))).toBe("NotLoaded")
+		local player = fakePlayer(2)
+		s.saved.Player_2 = packSave(3, 0)
+		s.service:playerAdded(player)
+		s.profiles.Player_2.active = false
+		expect((select(2, s.service:openPack(player)))).toBe("NotLoaded")
+		expect(dataOf(s, player).packs).toBe(3)
+	end)
+
+	it("gives each owned card's level for builds, a copy, and nil when not loaded", function()
+		local s = setup()
+		local player = fakePlayer(1)
+		local saved = packSave(0, 0)
+		saved.ownedCards.Zoomies = { level = 4, dupes = 3 }
+		s.saved.Player_1 = saved
+		s.service:playerAdded(player)
+		local levels = s.service:cardLevels(player) :: { [string]: number }
+		expect(levels.Zoomies).toBe(4)
+		expect(levels.ExtraCrispy).toBe(1)
+		levels.Zoomies = 1
+		expect((s.service:cardLevels(player) :: any).Zoomies).toBe(4)
+		expect(s.service:cardLevels(fakePlayer(2))).toBe(nil)
+	end)
+end)
+
+return nil

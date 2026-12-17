@@ -12,8 +12,11 @@
 --   markWarmupSeen(player)        the warm-up (#24); get(player) returns a copy of the saved data (seenWarmup, ...)
 --   deckFor(player)               the hands (#105), at match start: the deck to deal from (the saved deck if the rules
 --                                 still accept it, else an Auto Build deck), or nil if the save isn't loaded
+--   cardLevels(player)            card builds (#107): the player's level for each owned card, or nil if not loaded
 -- `start` also answers the SaveDeck remote (#104): DeckSaveResult to the sender for every request under the rate
--- limit, and DeckState (owned cards and saved decks) when a save loads and after each accepted save.
+-- limit, and DeckState (owned cards and saved decks) when a save loads and after each accepted save. It also answers
+-- OpenPack (#107): PackResult for every request under the rate limit, then DeckState after an opened pack; and sends
+-- PackState (unopened packs) when a save loads and when a match grants packs.
 -- Every hook is server to server: nothing here reads a client's claim. Shots and damage only count toward rewards
 -- through these hooks (MatchActivity). Before `start` (or in specs that don't call `use`) the hooks do nothing and
 -- grant nothing.
@@ -32,6 +35,7 @@ local Analytics = require(script.Parent.Analytics)
 local DataService = require(script.Parent.DataService)
 local DeckRequests = require(script.Parent.DeckRequests)
 local MatchActivity = require(script.Parent.MatchActivity)
+local PackRequests = require(script.Parent.Parent.Packs.PackRequests)
 local ProfileSchema = require(script.Parent.ProfileSchema)
 local RewardConfig = require(script.Parent.RewardConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
@@ -47,9 +51,11 @@ type Wired = {
 	analytics: Analytics.Analytics,
 	activity: MatchActivity.MatchActivity,
 	requests: DeckRequests.DeckRequests,
+	packRequests: PackRequests.PackRequests,
 }
 
 local current: Wired? = nil
+local onPacksGranted: ((player: Player) -> ())? = nil -- `start` sends PackState; specs leave it nil
 
 -- Wires an already built service, analytics and activity counter (specs). `start` uses it with the real ones.
 function DataRuntime.use(
@@ -57,7 +63,13 @@ function DataRuntime.use(
 	analytics: Analytics.Analytics,
 	activity: MatchActivity.MatchActivity
 )
-	current = { service = service, analytics = analytics, activity = activity, requests = DeckRequests.new() }
+	current = {
+		service = service,
+		analytics = analytics,
+		activity = activity,
+		requests = DeckRequests.new(),
+		packRequests = PackRequests.new(),
+	}
 end
 
 -- Forgets the wired service (specs).
@@ -113,6 +125,14 @@ function DataRuntime.start()
 		end
 	end
 
+	-- Unopened packs (#107), to that player only.
+	local function sendPackState(player: Player)
+		local packs = current and current.service:packCount(player)
+		if packs then
+			Remotes.PackState:FireClient(player, { packs = packs })
+		end
+	end
+
 	local service = DataService.new({
 		store = store,
 		rules = RewardConfig,
@@ -126,6 +146,7 @@ function DataRuntime.start()
 		onLoaded = function(player: Player, isNew: boolean)
 			analytics:playerAdded(player, isNew)
 			sendDeckState(player)
+			sendPackState(player)
 		end,
 		onBrainCellsEarned = function(player: Player, amount: number, balance: number)
 			analytics:brainCellsEarned(player, amount, balance)
@@ -143,6 +164,7 @@ function DataRuntime.start()
 		service:playerRemoving(player)
 		if current then
 			current.requests:forget(player)
+			current.packRequests:forget(player)
 		end
 	end)
 	Remotes.SaveDeck.OnServerEvent:Connect(function(player: Player, payload: unknown)
@@ -157,6 +179,19 @@ function DataRuntime.start()
 			end
 		end
 	end)
+	Remotes.OpenPack.OnServerEvent:Connect(function(player: Player, payload: unknown)
+		if not isInGame(player) then
+			return
+		end
+		local reply = DataRuntime.openPackRequest(player, payload, os.clock())
+		if reply then
+			Remotes.PackResult:FireClient(player, reply)
+			if reply.ok then
+				sendDeckState(player)
+			end
+		end
+	end)
+	onPacksGranted = sendPackState
 	for _, player in Players:GetPlayers() do
 		task.spawn(added, player)
 	end
@@ -201,6 +236,13 @@ function DataRuntime.matchFinished(result: DataService.MatchResult): { [Player]:
 		current.activity:clear(result.finishers)
 		current.analytics:matchFinished(result.finishers)
 	end
+	if onPacksGranted then
+		for player, grant in granted do
+			if grant.packsGained > 0 then
+				onPacksGranted(player)
+			end
+		end
+	end
 	return granted
 end
 
@@ -232,6 +274,23 @@ function DataRuntime.saveDeckRequest(player: Player, payload: unknown, now: numb
 	end
 	return wired.requests:handle(player, payload, now, function(p: Player, slot: number, cards: { string })
 		return wired.service:saveDeck(p, slot, cards)
+	end)
+end
+
+-- The player's level for each owned card (#107), for card builds; nil if their save isn't loaded. A new table.
+function DataRuntime.cardLevels(player: Player): { [string]: number }?
+	return if current then current.service:cardLevels(player) else nil
+end
+
+-- One OpenPack request (#107): rate limit, the payload must be empty, then DataService.openPack. Returns the answer
+-- to send the player, or nil when the request is over the rate limit (send nothing). `now` is in seconds (os.clock).
+function DataRuntime.openPackRequest(player: Player, payload: unknown, now: number): Types.PackResultPayload?
+	local wired = current
+	if not wired then
+		return { ok = false, reason = "NotLoaded" }
+	end
+	return wired.packRequests:handle(player, payload, now, function(p: Player)
+		return wired.service:openPack(p)
 	end)
 end
 
