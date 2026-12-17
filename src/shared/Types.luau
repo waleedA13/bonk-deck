@@ -154,4 +154,27 @@ export type CurseStatePayload = {
 	},
 }
 
+-- Decks (#104) ----------------------------------------------------------------------------------------------------
+
+-- One owned card in the save. `level` 1 is the card as written; #107 raises it from duplicates (`dupes`).
+export type OwnedCard = { level: number, dupes: number }
+
+-- Why DeckRules refused a deck. The card to blame is named for UnknownCard, NotOwned, CharacterCard,
+-- TooManyCopies and TooManyBrainrot.
+--   TooFewCards      under Config.Deck.MinCards
+--   OverAuraCap      total Aura over Config.Deck.MaxAura
+--   TooManyCopies    more than Config.Deck.MaxCopies of one card
+--   TooManyBrainrot  more than Config.Deck.MaxBrainrot Brainrot cards
+--   UnknownCard      not in the card catalog
+--   NotOwned         not in the player's owned cards
+--   CharacterCard    a character card (each character's card is dealt free, never from the deck)
+export type DeckRefusal =
+	"TooFewCards"
+	| "OverAuraCap"
+	| "TooManyCopies"
+	| "TooManyBrainrot"
+	| "UnknownCard"
+	| "NotOwned"
+	| "CharacterCard"
+
 return nil
