@@ -34,6 +34,8 @@ export type PlayerData = {
 	-- Saved decks (#104), slot 1 first. A player with none gets the starter deck (Auto Build) on load. A saved deck is
 	-- kept as saved even when the rules refuse it later; DataService.deckFor plays an Auto Build deck instead.
 	decks: { Types.Deck },
+	packs: number, -- unopened card packs (#107): one per level gained, never sold
+	packPity: number, -- packs opened since the last pity pack (PackRoller)
 }
 
 -- One migration step: changes `data` in place from schema N to N + 1. Must not yield.
@@ -65,6 +67,22 @@ local MIGRATIONS: { Migration } = {
 			data.decks = {}
 		end
 	end,
+	-- 2 -> 3 (#107): unopened packs and the pity count. A player who levelled up before packs existed gets one pack
+	-- for each level gained, so early players aren't behind. `level` is checked by validate after this step, so a
+	-- bad one is refused, never turned into packs.
+	function(data)
+		if data.packs == nil then
+			local level = data.level
+			data.packs = if type(level) == "number"
+					and level >= 1
+					and level < math.huge
+				then math.floor(level) - 1
+				else 0
+		end
+		if data.packPity == nil then
+			data.packPity = 0
+		end
+	end,
 }
 
 ProfileSchema.CURRENT = #MIGRATIONS + 1
@@ -81,6 +99,8 @@ local function newTemplate(): PlayerData
 		-- Reconcile adds any starter card a save is missing, so a card added to the starter set reaches everyone.
 		ownedCards = starterOwned(),
 		decks = {}, -- empty, so reconcile never fills into a saved deck; prepare adds the starter deck
+		packs = 0,
+		packPity = 0,
 	}
 end
 
@@ -191,6 +211,12 @@ local function validate(data: { [string]: any }): string?
 		if not isWholeNumber(card.dupes, 0) then
 			return "ownedCards has an entry that isn't [id] = { level >= 1, dupes >= 0 }"
 		end
+	end
+	if not isWholeNumber(data.packs, 0) then
+		return "packs is not a whole number of 0 or more"
+	end
+	if not isWholeNumber(data.packPity, 0) then
+		return "packPity is not a whole number of 0 or more"
 	end
 	return deckProblem(data.decks)
 end
