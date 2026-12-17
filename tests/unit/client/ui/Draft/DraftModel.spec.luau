@@ -132,6 +132,17 @@ describe("DraftModel.layout", function()
 	end)
 end)
 
+describe("DraftModel.signText", function()
+	it("counts the picks left, then says LOCKED IN once every pick is used", function()
+		local draft = offers({ "Zoomies", "MoonShoes", "ThiccSkin" }, 2)
+		expect(DraftModel.signText(draft)).toBe("PICK 2")
+		DraftModel.pick(draft, 1, NOW)
+		expect(DraftModel.signText(draft)).toBe("PICK 1")
+		DraftModel.pick(draft, 2, NOW)
+		expect(DraftModel.signText(draft)).toBe("LOCKED IN")
+	end)
+end)
+
 describe("DraftModel.handIds", function()
 	it("lists one card per copy you hold, in a steady order", function()
 		expect(DraftModel.handIds({ Zoomies = 2, BiggerMag = 1, ThiccSkin = 0 })).toEqual({

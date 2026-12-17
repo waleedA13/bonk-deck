@@ -172,7 +172,7 @@ local function run()
 			end
 		end
 		DraftController.onDraftOffers({
-			offers = { "Zoomies", "ExtraCrispy", "TripleJump" },
+			offers = { "ButterFingers", "ExtraCrispy", "TripleJump" }, -- a curse, to show the CURSE tag
 			picks = 1,
 			endsAt = now() + Config.Draft.Seconds,
 		})

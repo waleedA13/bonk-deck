@@ -25,7 +25,8 @@ local DraftScreen = {}
 
 local Colors = UiStyle.Colors
 
-local SLIDE = TweenInfo.new(0.42, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+-- Quad, not Back: an overshoot made dealing cards overlap each other and the PICK sign (owner playtest, 16 Dec).
+local DEAL = TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local STAGGER = 0.06
 local HOVER = TweenInfo.new(0.15, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 local PRESS = TweenInfo.new(0.07, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
@@ -33,7 +34,7 @@ local POP = TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 local HOVER_SCALE = 1.07
 local PRESS_SCALE = 0.93
 local POP_SCALE = 1.14
-local WORDS = table.freeze({ pick = "PICK", curse = "CURSE" })
+local WORDS = table.freeze({ curse = "CURSE" })
 
 type Slot = { button: TextButton, scale: UIScale, card: Frame, stamp: TextLabel, shade: Frame, home: UDim2 }
 
@@ -159,9 +160,8 @@ end
 
 local function setChip(screen: Screen)
 	local draft = screen.draft
-	local left = if draft then DraftModel.picksLeft(draft) else 0
-	screen.chip.Visible = left > 0
-	screen.chip.Text = `{WORDS.pick} {left}`
+	screen.chip.Visible = draft ~= nil
+	screen.chip.Text = if draft then DraftModel.signText(draft) else ""
 end
 
 local GOLD = Color3.fromHex("#FFAD19")
@@ -275,10 +275,11 @@ local function draftCard(
 	end
 	if isCurse then
 		local tag = UiKit.label("CurseTag", card, 20)
-		tag.AnchorPoint = Vector2.new(1, 0.5)
-		tag.Position = UDim2.new(1, 8, 0, 0)
-		tag.Size = UDim2.new(0.5, 0, 0, 26)
-		tag.Rotation = 8
+		tag.AnchorPoint = Vector2.new(1, 0)
+		tag.Position = UDim2.new(1, -4, 0, 4) -- inside the card: above it, the PICK sign covered it
+		tag.Size = UDim2.new(0.5, 0, 0, 24)
+		tag.Rotation = 6
+		tag.ZIndex = 6
 		tag.Text = WORDS.curse
 		tag.TextColor3 = Colors.Ink
 		tag.BackgroundTransparency = 0
@@ -451,11 +452,11 @@ function DraftScreen.show(screen: Screen, draft: DraftModel.Draft, owned: { [str
 	setChip(screen)
 	for i, slot in screen.slots do
 		if not screen.reducedMotion then
-			slot.button.Position = slot.home + UDim2.fromOffset(0, screen.gui.AbsoluteSize.Y)
-			slot.button.Rotation = if i % 2 == 0 then 6 else -6
+			-- Grow in place, so a dealing card never crosses its neighbours, the timer bar or the sign.
+			slot.scale.Scale = 0
 			task.delay((i - 1) * STAGGER, function()
 				if slot.button.Parent then
-					tween(slot.button, SLIDE, { Position = slot.home, Rotation = 0 })
+					tween(slot.scale, DEAL, { Scale = 1 })
 				end
 			end)
 		end
@@ -482,6 +483,7 @@ function DraftScreen.markPicked(screen: Screen, index: number)
 	if DraftModel.done(draft) then
 		for i, other in screen.slots do
 			other.button.Selectable = false
+			other.button.Modal = false -- locked in: give the mouse back to the fight
 			if not DraftModel.isPicked(draft, i) then
 				tween(other.shade, PRESS, { BackgroundTransparency = 0.45 })
 				tween(other.scale, HOVER, { Scale = 0.94 })

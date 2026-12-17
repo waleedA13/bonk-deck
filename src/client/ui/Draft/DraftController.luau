@@ -53,7 +53,8 @@ local function followMenu(s: State)
 	screen.gui.Enabled = show
 	if show then
 		DraftScreen.layout(screen)
-		if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad and screen.slots[1] then
+		local locked = screen.draft ~= nil and DraftModel.done(screen.draft)
+		if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad and screen.slots[1] and not locked then
 			GuiService.SelectedObject = screen.slots[1].button
 		end
 	elseif GuiService.SelectedObject and GuiService.SelectedObject:IsDescendantOf(screen.gui) then
@@ -144,7 +145,8 @@ local function render()
 	if s.screen.draft then
 		followMenu(s)
 	end
-	setFree(s, s.screen.draft ~= nil and s.screen.gui.Enabled)
+	-- Only while there is a pick to make: a locked-in player is back in the fight (owner playtest, 16 Dec).
+	setFree(s, s.screen.draft ~= nil and s.screen.gui.Enabled and not DraftModel.done(s.screen.draft))
 	if s.screen.draft == nil then
 		return
 	end

@@ -108,6 +108,11 @@ function DraftModel.done(draft: Draft): boolean
 	return DraftModel.picksLeft(draft) <= 0
 end
 
+-- The sign over the picks: how many are left, then LOCKED IN so a player who picked knows they're waiting.
+function DraftModel.signText(draft: Draft): string
+	return if DraftModel.done(draft) then "LOCKED IN" else `PICK {DraftModel.picksLeft(draft)}`
+end
+
 -- Take the card in `slot`; returns its id to send with PickCard, or nil when the tap doesn't count.
 function DraftModel.pick(draft: Draft, slot: number, now: number): string?
 	local id = draft.offers[slot]
