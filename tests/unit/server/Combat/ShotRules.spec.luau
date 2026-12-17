@@ -270,6 +270,33 @@ describe("ShotRules.parseDodge (#12)", function()
 	end)
 end)
 
+-- #114: the weapon's own damage multipliers on one hit, the last-shot boost and the headshot, capped together.
+describe("ShotRules.hitMultiplier (#114)", function()
+	local SNIPER = { lastShotMultiplier = 2, headshotMultiplier = 1.5 }
+
+	it("is 1 for a body hit that wasn't the last shot", function()
+		expect(ShotRules.hitMultiplier(SNIPER, false, false)).toBe(1)
+	end)
+
+	it("uses the weapon's headshot multiplier on a headshot", function()
+		expect(ShotRules.hitMultiplier(SNIPER, false, true)).toBe(1.5)
+	end)
+
+	it("uses the last-shot multiplier on a boosted body hit", function()
+		expect(ShotRules.hitMultiplier(SNIPER, true, false)).toBe(2)
+	end)
+
+	it("caps a boosted headshot at MaxHitMultiplier (87.5 for a card-free last noodle)", function()
+		expect(CombatConfig.MaxHitMultiplier < 2 * 1.5).toBe(true)
+		expect(ShotRules.hitMultiplier(SNIPER, true, true)).toBe(CombatConfig.MaxHitMultiplier)
+	end)
+
+	it("never cuts a last-shot boost on a body hit, even one above the cap", function()
+		local big = { lastShotMultiplier = CombatConfig.MaxHitMultiplier + 1, headshotMultiplier = 1.5 }
+		expect(ShotRules.hitMultiplier(big, true, false)).toBe(CombatConfig.MaxHitMultiplier + 1)
+	end)
+end)
+
 describe("ShotRules.parsePickWeapon (#12)", function()
 	it("accepts a weapon id from the config", function()
 		expect((ShotRules.parsePickWeapon({ weaponId = "NoodleSniper" }))).toBe("NoodleSniper")
