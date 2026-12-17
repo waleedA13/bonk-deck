@@ -73,6 +73,26 @@ describe("Config", function()
 		expect(#Cards.all()).toBe(15)
 	end)
 
+	it("gives every rarity pack odds that add up to 100, and the pack and level numbers (#107)", function()
+		local CardTypes = require(ReplicatedStorage.Shared.Cards.CardTypes) :: any
+		local packs = Config.Packs
+		local sum = 0
+		for _, rarity in CardTypes.Rarities do
+			local odds = (packs.RarityOdds :: any)[rarity]
+			expect(`{rarity} odds={type(odds) == "number" and odds > 0}`).toBe(`{rarity} odds=true`)
+			sum += odds
+		end
+		expect(sum).toBeCloseTo(100, 9)
+		expect(table.find(CardTypes.Rarities, packs.PityMinRarity) ~= nil).toBe(true)
+		expect(packs.CardsPerPack).toBe(3)
+		expect(packs.PityEvery).toBe(10)
+		expect(packs.MaxCardLevel).toBe(5)
+		expect(packs.LevelBonus).toBe(0.02)
+		expect(packs.PacksPerLevel).toBe(1)
+		expect(packs.MaxLevelDupeBrainCells > 0 and packs.MaxLevelDupeBrainCells % 1 == 0).toBe(true)
+		expect(packs.OpenRequestsPerSecond).toBe(2)
+	end)
+
 	it("is frozen all the way down, so no code changes the rules at runtime", function()
 		expect(table.isfrozen(Config :: any)).toBe(true)
 		for name, section in Config :: any do
