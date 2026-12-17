@@ -17,7 +17,8 @@ export type Style = "balanced"
 
 local AutoBuild = {}
 
-AutoBuild.Styles = table.freeze({ "balanced" }) :: { Style }
+local STYLES: { Style } = { "balanced" }
+AutoBuild.Styles = table.freeze(STYLES)
 
 -- A legal deck (card ids sorted, exactly Config.Deck.MinCards of them) built from `owned`, or nil when the owned
 -- cards can't make one. Character cards and ids the catalog doesn't know are skipped. Never changes `owned`.
@@ -25,7 +26,7 @@ function AutoBuild.build(owned: DeckRules.Owned, style: Style, rng: Random, look
 	if not table.find(AutoBuild.Styles, style) then
 		error(`AutoBuild: unknown style {style}`, 2)
 	end
-	local find = lookup or DeckRules.lookup
+	local find: DeckRules.Lookup = lookup or DeckRules.lookup
 	local rules = Config.Deck
 
 	-- Eligible cards, sorted first so the shuffle depends only on the seed, not on table order.
