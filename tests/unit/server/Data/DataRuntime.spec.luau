@@ -21,7 +21,7 @@ local function fakePlayer(userId: number): Player
 	return ({ Name = `P{userId}`, UserId = userId } :: any) :: Player
 end
 
-local function fakeProfile(): any
+local function fakeProfile(data: any?): any
 	local function signal()
 		return {
 			Connect = function()
@@ -30,7 +30,7 @@ local function fakeProfile(): any
 		}
 	end
 	return {
-		Data = ProfileSchema.template(),
+		Data = data or ProfileSchema.template(),
 		SessionLoadCount = 1,
 		IsActive = function()
 			return true
@@ -45,7 +45,8 @@ end
 
 type Logged = { player: Player, kind: string, a: any, b: any }
 
-local function setup()
+-- `data`: what every profile loads with (a fresh save when nil).
+local function setup(data: any?)
 	local logged: { Logged } = {}
 	local analytics = Analytics.new({
 		logStep = function(player: Player, step: number)
@@ -63,7 +64,7 @@ local function setup()
 	local service = DataService.new({
 		store = {
 			StartSessionAsync = function()
-				return fakeProfile()
+				return fakeProfile(if data then ProfileSchema.copy(data) else nil)
 			end,
 		},
 		rules = {
@@ -123,6 +124,13 @@ describe("DataRuntime", function()
 		expect((next(DataRuntime.matchFinished({ matchId = "m1", finishers = { player }, winner = player })))).toBe(nil)
 		expect(DataRuntime.markWarmupSeen(player)).toBe(false)
 		expect(DataRuntime.get(player)).toBe(nil)
+		expect(DataRuntime.deckFor(player)).toBe(nil)
+		expect(DataRuntime.saveDeckRequest(player, { slot = 1, cards = {} }, 0)).toEqual({
+			ok = false,
+			reason = "NotLoaded",
+		})
+		expect(DataRuntime.openPackRequest(player, nil, 0)).toEqual({ ok = false, reason = "NotLoaded" })
+		expect(DataRuntime.cardLevels(player)).toBe(nil)
 		local results = {}
 		DataRuntime.whenLoaded(player, function(loaded)
 			table.insert(results, loaded)
@@ -247,4 +255,87 @@ describe("DataRuntime", function()
 		expect(DataRuntime.markWarmupSeen(player)).toBe(true)
 		expect((DataRuntime.get(player) :: ProfileSchema.PlayerData).seenWarmup).toBe(true)
 	end)
+
+	it(
+		"gives a loaded player's deck to play, and answers SaveDeck requests with the server's verdict (#104)",
+		function()
+			local service = setup()
+			local player = fakePlayer(1)
+			service:playerAdded(player)
+			local starter = DataRuntime.deckFor(player) :: { string }
+			expect(#starter).toBe(25)
+
+			-- 25 cards, 51 Aura
+			local overCap = {}
+			for _, pair in
+				{
+					{ "BubbleWrapArmor", 3 },
+					{ "MewingStreak", 3 },
+					{ "TripleJump", 3 },
+					{ "FastHands", 3 },
+					{ "VampireFangs", 3 },
+					{ "RocketNoodles", 3 },
+					{ "SauceTrail", 2 },
+					{ "Zoomies", 3 },
+					{ "ExtraCrispy", 2 },
+				} :: { { any } }
+			do
+				for _ = 1, pair[2] do
+					table.insert(overCap, pair[1])
+				end
+			end
+			expect(DataRuntime.saveDeckRequest(player, { slot = 1, cards = overCap }, 1)).toEqual({
+				ok = false,
+				reason = "OverAuraCap",
+			})
+
+			local unknown = table.clone(starter)
+			unknown[1] = "NotACard"
+			expect(DataRuntime.saveDeckRequest(player, { slot = 1, cards = unknown }, 2)).toEqual({
+				ok = false,
+				reason = "UnknownCard",
+				cardId = "NotACard",
+			})
+			expect(DataRuntime.deckFor(player)).toEqual(starter)
+
+			local swapped = table.clone(starter)
+			table.sort(swapped)
+			expect(DataRuntime.saveDeckRequest(player, { slot = 1, cards = swapped }, 3)).toEqual({ ok = true })
+			expect(DataRuntime.saveDeckRequest(player, "junk", 3)).toEqual({ ok = false, reason = "BadPayload" })
+		end
+	)
 end)
+
+describe("DataRuntime packs (#107)", function()
+	afterEach(function()
+		DataRuntime.reset()
+	end)
+
+	it("gives a loaded player's card levels and refuses OpenPack with no pack, or with something sent", function()
+		local service = setup()
+		local player = fakePlayer(1)
+		service:playerAdded(player)
+		expect((DataRuntime.cardLevels(player) :: any).Zoomies).toBe(1)
+		expect(DataRuntime.openPackRequest(player, nil, 1)).toEqual({ ok = false, reason = "NoPacks", packs = 0 })
+		expect(DataRuntime.openPackRequest(player, { count = 1 }, 1)).toEqual({ ok = false, reason = "BadPayload" })
+	end)
+
+	it("logs a PackOpened analytics event for an opened pack only, not for a refusal", function()
+		local saved = ProfileSchema.template()
+		saved.packs = 1
+		local service, logged = setup(saved)
+		local player = fakePlayer(1)
+		service:playerAdded(player)
+		expect((DataRuntime.openPackRequest(player, nil, 1) :: any).ok).toBe(true)
+		expect((DataRuntime.openPackRequest(player, nil, 2) :: any).reason).toBe("NoPacks")
+		local opened = 0
+		for _, entry in logged do
+			if entry.kind == "custom" and entry.a == "PackOpened" then
+				opened += entry.b
+			end
+		end
+		expect(opened).toBe(1)
+	end)
+end)
+
+return nil

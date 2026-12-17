@@ -1,6 +1,6 @@
 --!strict
--- Fast Hands (#14, plan card 9): Based Upgrade, reload 40% faster. A faster reload is a shorter reload time:
--- ReloadTime x0.6 (time-stat decision, HANDOFF §7), shown as "-40% reload time".
+-- Fast Hands (#14, plan card 9): Based Upgrade, reload 50% faster (40% until the balance pass, #26). A faster reload is a
+-- shorter reload time: ReloadTime x0.5 (time-stat decision, HANDOFF §7), shown as "-50% reload time".
 local ServerScriptService = game:GetService("ServerScriptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -20,28 +20,29 @@ local function card(): Cards.Card
 end
 
 describe("Fast Hands", function()
-	it("is in the catalog with the plan's values", function()
+	it("is in the catalog with the balance pass values (#26)", function()
 		expect(card()).toEqual({
 			id = "FastHands",
 			name = "Fast Hands",
 			rarity = "Based",
 			type = "Upgrade",
 			target = "Self",
-			effects = { { kind = "stat", stat = "ReloadTime", mul = 0.6 } },
+			image = "rbxassetid://130754543171498",
+			effects = { { kind = "stat", stat = "ReloadTime", mul = 0.5 } },
 		})
 	end)
 
-	it("shows -40% reload time, and half that on a 3rd copy", function()
-		expect(CardText.effectLine(card())).toBe("-40% reload time")
-		expect(CardText.effectLine(card(), 3)).toBe("-20% reload time")
+	it("shows -50% reload time, and half that on a 3rd copy", function()
+		expect(CardText.effectLine(card())).toBe("-50% reload time")
+		expect(CardText.effectLine(card(), 3)).toBe("-25% reload time")
 		expect(CardText.isHalfValue(card(), 3)).toBe(true)
 	end)
 
 	it("shortens reload time through the modifier stack, the 3rd copy at half value", function()
-		expect(CardBuild.stat(CardBuild.new({ card() }), "ReloadTime", 2)).toBeCloseTo(1.2, 6)
-		expect(CardBuild.stat(CardBuild.new({ card(), card() }), "ReloadTime", 2)).toBeCloseTo(0.72, 6)
+		expect(CardBuild.stat(CardBuild.new({ card() }), "ReloadTime", 2)).toBeCloseTo(1, 6)
+		expect(CardBuild.stat(CardBuild.new({ card(), card() }), "ReloadTime", 2)).toBeCloseTo(0.5, 6)
 		local three = CardBuild.new({ card(), card(), card() })
-		expect(CardBuild.stat(three, "ReloadTime", 2)).toBeCloseTo(2 * 0.6 * 0.6 * 0.8, 6)
+		expect(CardBuild.stat(three, "ReloadTime", 2)).toBeCloseTo(2 * 0.5 * 0.5 * 0.75, 6)
 	end)
 end)
 

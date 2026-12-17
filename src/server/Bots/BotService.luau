@@ -21,6 +21,7 @@ local CombatConfig = require(script.Parent.Parent.Combat.CombatConfig)
 local CombatService = require(script.Parent.Parent.Combat.CombatService)
 local PositionHistory = require(script.Parent.Parent.Combat.PositionHistory)
 local DraftService = require(script.Parent.Parent.Draft.DraftService)
+local MapService = require(script.Parent.Parent.Maps.MapService)
 local RoundService = require(script.Parent.Parent.Rounds.RoundService)
 local BotAim = require(script.Parent.BotAim)
 local BotBody = require(script.Parent.BotBody)
@@ -119,7 +120,8 @@ local function botCount(): number
 	return n
 end
 
--- The map's BotNode graph (#6), read once; nil on a map without one (bots then walk straight at things).
+-- The loaded map's BotNode graph (#6), read once per map (#98); nil on a map without one (bots then walk straight
+-- at things).
 local function navGraph(): BotNav.Graph?
 	if graphRead then
 		return graph
@@ -128,8 +130,9 @@ local function navGraph(): BotNav.Graph?
 	local data: { BotNav.NodeData } = {}
 	for _, part in CollectionService:GetTagged("BotNode") do
 		local id = part:GetAttribute("NodeId")
-		-- only the map in play: a tagged copy kept elsewhere (a template in storage) would add duplicate ids
-		if part:IsA("BasePart") and part:IsDescendantOf(workspace) and id ~= nil then
+		-- only the map in play: a tagged copy kept elsewhere (a template in storage, another map) would add
+		-- duplicate ids
+		if part:IsA("BasePart") and part:IsDescendantOf(workspace) and MapService.contains(part) and id ~= nil then
 			local links = part:GetAttribute("Links")
 			table.insert(data, {
 				id = tostring(id),
@@ -789,6 +792,13 @@ function BotService.start()
 	started = true
 	RoundService.onPhase(onPhase)
 	RoundService.onLeaving(takeOver)
+	MapService.onLoaded(function()
+		-- a new map (#98): its own nodes, and no bot keeps a route or start node from the old one
+		graph, graphRead = nil, false
+		for _, bot in bots do
+			bot.goal, bot.route, bot.here = nil, nil, nil
+		end
+	end)
 	RunService.Heartbeat:Connect(step)
 end
 

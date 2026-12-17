@@ -33,24 +33,24 @@ Anything the format can't say (a new stat, a new kind of drop, a new curse mark,
 | `type` | `"Upgrade"` (passive, all match) or `"Curse"` (hits the Leader, one round at most). |
 | `target` | `"Self"` on an Upgrade, `"Leader"` on a Curse. |
 | `flavour` | Optional. One hand-written line of up to 80 characters, no line breaks: `"Fresh out of the fryer."`. Leave it out if the effect line says enough. |
-| `image` | Optional. The card's picture, an Image uploaded to the group, written as `"rbxassetid://<id>"` (the Image id, not the Decal id): `"rbxassetid://123456789"`. The validator checks the shape only: a Decal id, or the id of #17's whole sheet (`CardArt.SHEET`), passes but draws blank or wrong, so check the picture in Studio. Leave it out until the picture is uploaded. |
+| `image` | Optional. The card's picture, an Image uploaded to the group, written as `"rbxassetid://<id>"` (the Image id, not the Decal id): `"rbxassetid://123456789"`. Upload it at 256 or 512 px, not 1024: each card's picture is its own texture, drawn at about 28 to 105 px. The validator checks the shape only: a Decal id passes but fails to load in game and leaves the plain window, and the id of #17's whole sheet (`CardArt.SHEET`) is ignored: the card keeps its sheet cell if it has one, else the plain window. Check each new id in Studio with the `DraftPreview` attribute on Workspace (draft cards and head icons). Leave it out until the picture is uploaded. |
 | `effects` | A list of one or more effects. |
 
 ## Effect kinds
 
 | `kind` | Fields | Example (plan card), and the line the game shows |
 |---|---|---|
-| `stat` | `stat`, and exactly one of `add` (plus a number) or `mul` (times a number, not 1) | `{ kind = "stat", stat = "MaxHealth", add = 25 }` (Thicc Skin): "+25 max HP"; `{ kind = "stat", stat = "MoveSpeed", mul = 1.2 }` (Zoomies): "+20% move speed" |
+| `stat` | `stat`, and exactly one of `add` (plus a number) or `mul` (times a number, not 1) | `{ kind = "stat", stat = "MaxHealth", add = 15 }` (Thicc Skin): "+15 max HP"; `{ kind = "stat", stat = "MoveSpeed", mul = 1.2 }` (Zoomies): "+20% move speed" |
 | `onHit` | `healFraction`, above 0 and at most 1 | `{ kind = "onHit", healFraction = 0.2 }` (Vampire Fangs): "20% of the damage you deal heals you" |
 | `onDodge` | `drop` (`"BananaPeel"`), `spinSeconds` | `{ kind = "onDodge", drop = "BananaPeel", spinSeconds = 1 }` (Banana Drop): "1 s spin for enemies who step on your dodge's banana peel" |
 | `jump` | `airJumps`, a whole number | `{ kind = "jump", airJumps = 1 }` (Triple Jump): "+1 air jump" |
 | `shield` | `amount` (HP at round start) | `{ kind = "shield", amount = 30 }` (Bubble Wrap Armor): "+30 shield HP at round start" |
 | `streak` | `everySeconds`, `bonus`, `maxBonus` (0.05 = 5% damage) | `{ kind = "streak", everySeconds = 3, bonus = 0.05, maxBonus = 0.3 }` (Mewing Streak): "+5% damage per 3 s without being hit, max +30%" |
-| `curse` (Curse cards only) | `stat` with `add` or `mul`, and/or `mark` (`"SauceTrail"`); exactly one of `seconds` (60 at most) or `uses` (needs `stat = "ReloadTime"`: it counts reloads) | `{ kind = "curse", stat = "ReloadTime", mul = 1.5, uses = 2 }` (Butter Fingers): "+50% reload time on the Leader's next 2 reloads"; `{ kind = "curse", mark = "SauceTrail", seconds = 10 }` (Sauce Trail): "10 s: the Leader leaves a sauce trail" |
+| `curse` (Curse cards only) | `stat` with `add` or `mul`, and/or `mark` (`"SauceTrail"`); exactly one of `seconds` (60 at most) or `uses` (needs `stat = "ReloadTime"`: it counts reloads) | `{ kind = "curse", stat = "ReloadTime", mul = 2, uses = 2 }` (Butter Fingers): "+100% reload time on the Leader's next 2 reloads"; `{ kind = "curse", mark = "SauceTrail", seconds = 10 }` (Sauce Trail): "10 s: the Leader leaves a sauce trail" |
 
 Stats: `MoveSpeed`, `JumpHeight`, `Damage`, `MaxHealth`, `FireRate` (shots per second), `MagSize` (shown as "ammo"), `ReloadTime` (seconds), `ProjectileSpeed`.
 
-**Percent convention:** `+20%` is `mul = 1.2`, `-10%` is `mul = 0.9`. For a time stat (`ReloadTime`), "X% faster" means the time is X% shorter and "X% slower" means X% longer: Fast Hands "reload 40% faster" is `mul = 0.6` and shows "-40% reload time"; Bigger Mag "reload 10% slower" is `mul = 1.1` and shows "+10% reload time" (person's decision, 2026-12-13).
+**Percent convention:** `+20%` is `mul = 1.2`, `-10%` is `mul = 0.9`. For a time stat (`ReloadTime`), "X% faster" means the time is X% shorter and "X% slower" means X% longer: Fast Hands "reload 50% faster" is `mul = 0.5` and shows "-50% reload time"; Spam Clicker's "reload 15% slower" is `mul = 1.15` and shows "+15% reload time" (person's decision, 2026-12-13; the values are from the balance pass, #26).
 
 ## How cards stack
 

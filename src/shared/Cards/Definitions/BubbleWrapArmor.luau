@@ -9,6 +9,7 @@ local card: CardTypes.Card = {
 	type = "Upgrade",
 	target = "Self",
 	flavour = "Every hit pops a bubble before it pops you.",
+	image = "rbxassetid://104433717445932",
 	effects = {
 		{ kind = "shield", amount = 30 },
 	},

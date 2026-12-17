@@ -6,7 +6,8 @@
 --   Round: everyone in the match respawns on their own `Spawn` pad (shuffled each round). A knocked-out player stays
 --     out until the next round. Last standing wins; see MatchRules for no-winner rounds. The storm circle stays
 --     full until StormStartSeconds, then shrinks round a `StormCenter` point picked for the round; outside it hurts.
---   Draft: the draft (#16) runs between rounds. MatchEnd: the awards screen (#25), then a new Intermission.
+--   Draft: the draft (#16) runs between rounds. MatchEnd: the awards screen (#25) and the vote for the next map
+--   (#128), then a new Intermission, which loads the winning map.
 -- Anyone reaching the `KillFloor` is knocked out in every phase. A storm or kill-floor knockout fires `Knockout`
 -- with no attacker (combat fires the ones a weapon causes).
 -- Clients get `RoundState`, `StormUpdate` and `LeaderChanged`, and each joining player gets the current ones. Also
@@ -18,6 +19,8 @@
 -- `snapshot` (wins, the Leader, who was knocked out first this round, for #16's offers and last place).
 -- #21: matchStarted when round 1 starts, roundFinished after each round, matchFinished at MatchEnd.
 -- #12: weapon picks open in the Intermission and close when round 1 starts (CombatService.setPicksOpen).
+-- #98: each match's Intermission starts by loading the next map (MapService), before anyone respawns, and the loop
+-- only uses the loaded map's `Spawn`, `StormCenter` and `KillFloor` parts.
 -- Rules: MatchRules, StormRules, RoundFlow (specs in tests/unit/server/Rounds/). The wiring is checked in Studio.
 
 local CollectionService = game:GetService("CollectionService")
@@ -31,6 +34,8 @@ local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
 local CombatService = require(script.Parent.Parent.Combat.CombatService)
 local DataRuntime = require(script.Parent.Parent.Data.DataRuntime)
+local MapService = require(script.Parent.Parent.Maps.MapService)
+local MapVoteService = require(script.Parent.Parent.Maps.MapVoteService)
 local MatchRules = require(script.Parent.MatchRules)
 local RoundFlow = require(script.Parent.RoundFlow)
 local StormRules = require(script.Parent.StormRules)
@@ -49,6 +54,8 @@ type Participant = {
 	-- Where the latest spawn request wants this participant. A spawn still loading when a newer request comes in
 	-- (a lobby respawn when round 1 starts) moves the character here once it loads, so the round's pad wins.
 	spawnTarget: CFrame?,
+	-- The body held still while the map changed under it (#98): the kill floor ignores it until a new one spawns.
+	held: Model?,
 }
 
 export type Snapshot = {
@@ -208,7 +215,7 @@ end
 local function spawnPads(): { BasePart }
 	local pads: { BasePart } = {}
 	for _, pad in CollectionService:GetTagged("Spawn") do
-		if pad:IsA("BasePart") and pad:IsDescendantOf(workspace) then
+		if pad:IsA("BasePart") and pad:IsDescendantOf(workspace) and MapService.contains(pad) then
 			table.insert(pads, pad)
 		end
 	end
@@ -234,7 +241,7 @@ end
 local function stormCentres(): { Vector3 }
 	local points = {}
 	for _, part in CollectionService:GetTagged("StormCenter") do
-		if part:IsA("BasePart") and part:IsDescendantOf(workspace) then
+		if part:IsA("BasePart") and part:IsDescendantOf(workspace) and MapService.contains(part) then
 			table.insert(points, part.Position)
 		end
 	end
@@ -245,7 +252,7 @@ end
 local function killFloorTop(): number?
 	local top: number? = nil
 	for _, part in CollectionService:GetTagged("KillFloor") do
-		if part:IsA("BasePart") and part:IsDescendantOf(workspace) then
+		if part:IsA("BasePart") and part:IsDescendantOf(workspace) and MapService.contains(part) then
 			local y = part.Position.Y + part.Size.Y / 2
 			if top == nil or y > top then
 				top = y
@@ -300,6 +307,13 @@ local function spawnAt(p: Participant, at: CFrame)
 		character:PivotTo(target) -- a newer request (the round's pad) came in while it loaded
 	end
 	if not ok or character == nil then
+		local held = p.held
+		p.held = nil
+		if held and p.character == held then
+			-- not left hanging where the old map was: with no body, the Intermission respawn tries again
+			held:Destroy()
+			p.character = nil
+		end
 		warn(`[Rounds] couldn't spawn {p.id}: {if ok then "no character" else character}`)
 		knockedOut(p)
 		return
@@ -308,6 +322,7 @@ local function spawnAt(p: Participant, at: CFrame)
 		p.died:Disconnect()
 	end
 	p.character = character
+	p.held = nil
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	if humanoid then
 		p.died = humanoid.Died:Connect(function()
@@ -407,7 +422,33 @@ local function finishMatch()
 	end
 end
 
+-- Holds every body still while the map under it changes: the round loop respawns everyone on the new map in this
+-- same step, and a body left to fall before then could reach the kill floor and count as a knockout.
+local function holdBodies()
+	for _, p in participants do
+		local root = if p.character then p.character.PrimaryPart else nil
+		if root then
+			root.Anchored = true
+			p.held = p.character
+		end
+	end
+end
+
+-- Loads the next match's map (the map vote's winner, #128, or the rotation's pick); true if it changed. A failure
+-- keeps the map in play rather than stopping the loop.
+local function loadMap(): boolean
+	local ok, changed = pcall(MapVoteService.loadNext)
+	if not ok then
+		warn(`[Rounds] loading the next map failed: {changed}`)
+		return false
+	end
+	return changed
+end
+
 enter = function(next: Types.RoundPhase, t: number)
+	if next == "Intermission" and loadMap() then
+		holdBodies()
+	end
 	phase = next
 	phaseEndsAt = t + RoundFlow.duration(next)
 	killFloorY = killFloorTop()
@@ -438,6 +479,14 @@ enter = function(next: Types.RoundPhase, t: number)
 		finishMatch()
 	end
 	publishRoundState()
+	if next == "MatchEnd" then
+		-- the vote for the next map runs on the match end screen and closes when it ends (#128); after the
+		-- RoundState, so clients already know the screen is up when the vote arrives
+		local opened, err = pcall(MapVoteService.open, phaseEndsAt)
+		if not opened then
+			warn(`[Rounds] opening the map vote failed: {err}`)
+		end
+	end
 	if next == "Round" then
 		Remotes.StormUpdate:FireAllClients(stormPayload(t))
 	end
@@ -480,7 +529,7 @@ local function killFloorCheck()
 	end
 	for _, p in participants do
 		local humanoid = humanoidOf(p)
-		local root = if p.character then p.character.PrimaryPart else nil
+		local root = if p.character and p.character ~= p.held then p.character.PrimaryPart else nil
 		if humanoid and root and StormRules.belowKillFloor(root.Position.Y, top) then
 			knockOutByMap(p, humanoid)
 		end
@@ -653,6 +702,18 @@ local function playerRespawn(player: Player): Respawn
 		if player.Parent == nil then
 			return nil
 		end
+		local body = player.Character
+		local standing = body ~= nil and body.PrimaryPart ~= nil
+		if workspace.StreamingEnabled and (phase == "Intermission" or not standing) then
+			-- the floor round the spot must be on the player's device before the body lands there, or it falls
+			-- through (a new map's pads are far from the old map). Up to 2 s, then it spawns anyway. Not for a
+			-- round-start spawn of someone already standing on this map: the wait would leave their old body open
+			-- to shots, and the pads round them are streamed in. Someone with no body yet (joined mid-match) waits.
+			pcall(player.RequestStreamAroundAsync, player, at.Position, 2)
+			if not player:IsDescendantOf(game) then -- left while it waited
+				return nil
+			end
+		end
 		player:LoadCharacterAsync()
 		local character = player.Character
 		if character then
@@ -664,6 +725,7 @@ end
 
 -- Sends the current phase, circle and Leader to one player who just joined.
 local function catchUp(player: Player)
+	MapService.sendTo(player)
 	Remotes.RoundState:FireClient(player, roundStatePayload())
 	if phase == "Round" then
 		Remotes.StormUpdate:FireClient(player, stormPayload(now()))
@@ -683,6 +745,7 @@ function RoundService.start()
 	end
 	started = true
 	Players.CharacterAutoLoads = false
+	MapVoteService.start()
 	enter("Intermission", now())
 	Players.PlayerAdded:Connect(join)
 	for _, player in Players:GetPlayers() do

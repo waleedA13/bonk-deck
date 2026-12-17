@@ -27,6 +27,7 @@ describe("Extra Crispy", function()
 			type = "Upgrade",
 			target = "Self",
 			flavour = "Fresh out of the fryer.",
+			image = "rbxassetid://131710422547449",
 			effects = { { kind = "stat", stat = "Damage", mul = 1.15 } },
 		})
 	end)

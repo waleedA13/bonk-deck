@@ -22,6 +22,8 @@ Every piece of work is a GitHub issue. Each issue says **what order** it's done 
 | `type: feature` / `chore` / `art` / `marketing` | Kind of work |
 | `area: server` / `client` / `shared` / `studio` | Where the work happens (`studio` = the Team Create place, `BONK DECK Test`) |
 | `status: blocked` | Can't start or merge until every issue under "Depends on" is closed. Remove it as soon as the last one closes. |
+| `status: in progress` | Someone is working on it: a claimed issue with a branch or draft PR, or a "Part of" PR merged with more to do. Also on draft PRs. |
+| `status: in review` | A ready (non-draft) PR is open for it and waits for review or merge. Also on that PR. |
 | `needs: owner` | Only the owner (waleedA13) can do it: accounts, money, keys, posting |
 | `role: programmer` | Programmer, hatimthegoat-ui: server and shared gameplay scripts (weapons and hit validation, card engine, rounds, draft, Leader and Curses, bots), data saving, the shared remotes module, analytics, bug fixing |
 | `role: feel` | Feel / front end, shakoifish-dotcom: UI (HUD, draft screen, spectator camera, settings, awards screen), VFX, animations, hit feedback, mobile layout and aim-assist tuning, first-match warm-up, character skins, announcer lines, music and ambience |
@@ -35,7 +37,7 @@ Milestone: `Launch week (14 to 20 Dec)`. HANDOFF §2 has the full list of what e
 2. Filter by **your role label** and skip anything labeled `status: blocked`. Take the **lowest Order** whose "Depends on" issues are all closed.
 3. Within that, take the **highest priority** (P0 before P1).
 4. Read the vault notes on the issue's topic (HANDOFF §4, step 3).
-5. Claim it (HANDOFF §4): assign yourself and open a draft PR titled `[I-<n>] <type>: <summary>` that says `Closes #<n>`. Then update the issue's labels (below).
+5. Claim it (HANDOFF §4): assign yourself and open a draft PR titled `[I-<n>] <type>: <summary>` that says `Closes #<n>`. Add `status: in progress` to the issue and the PR, then update the rest of the issue's labels (below).
 
 ## Keeping labels up to date
 
@@ -44,8 +46,11 @@ Labels only help if they're right. Update them at these points:
 | When | What to do |
 |---|---|
 | You create an issue | Add one Order, one priority, one role, the type and area labels. Add `status: blocked` if any issue under "Depends on" is still open. |
+| You claim an issue or open a draft PR | Add `status: in progress` to the issue and the draft PR. |
 | You open a PR | Check the issue's labels still match the work (role, Order, priority, type, area). Fix any that changed. |
-| A PR merges and closes its issue | Find the open issues that list it under "Depends on". For each one whose dependencies are now all closed, remove `status: blocked`. |
+| You mark a PR ready | Swap `status: in progress` for `status: in review` on the issue and the PR. |
+| A "Part of" PR merges and the issue has more to do | Set the issue back to `status: in progress` (or remove the status label if nobody is on the rest yet). |
+| A PR merges and closes its issue | Remove `status: in progress` and `status: in review` from it. Find the open issues that list it under "Depends on". For each one whose dependencies are now all closed, remove `status: blocked`. |
 | The scope or dependencies change | Update the labels and the "Depends on" field together. |
 
 To find the issues that a closed issue unblocks:
@@ -53,6 +58,15 @@ To find the issues that a closed issue unblocks:
 ```powershell
 gh issue list --label "status: blocked" --search "#<closed issue> in:body"
 gh issue edit <n> --remove-label "status: blocked"
+```
+
+To move an issue and its PR through the status labels:
+
+```powershell
+gh issue edit <n> --add-label "status: in progress"
+gh pr edit <pr> --add-label "status: in progress"
+gh issue edit <n> --remove-label "status: in progress" --add-label "status: in review"
+gh pr edit <pr> --remove-label "status: in progress" --add-label "status: in review"
 ```
 
 ## Writing a new issue

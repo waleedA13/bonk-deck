@@ -95,6 +95,34 @@ return table.freeze({
 	-- fire it.
 	LeaderChanged = remoteEvent("LeaderChanged"),
 
+	-- Maps (#98) -------------------------------------------------------------------------------------------------
+
+	-- Server to all clients: (Types.MapChosenPayload). The map now playing, sent when the server loads a different
+	-- map (at the start of a match's Intermission; a place with one map loads it once) and to each joining player, so
+	-- the menu and loading screen can name it. The workspace attributes `MapId`, `MapName` and `MapIcon` always hold
+	-- the same. The server alone picks the map (a rotation). Clients never fire it.
+	MapChosen = remoteEvent("MapChosen"),
+
+	-- Server to all clients: (Types.MapVoteOpenPayload). The vote for the next map opens on the match end screen
+	-- (#128; #129 draws it): two maps, when voting stops and the votes so far. Also sent to a player who joins while
+	-- it is open. Clients never fire it.
+	MapVoteOpen = remoteEvent("MapVoteOpen"),
+
+	-- Client to server: (Types.MapVotePayload). "I vote for this map." The server rate limits it
+	-- (Config.MapVote.RequestsPerSecond), parses it strictly (exactly { mapId }, a short string), then takes it only
+	-- while the vote is open and only for one of the two maps on offer. One live vote per player: a new one replaces
+	-- it. Bots don't vote. A refusal sends nothing back.
+	MapVote = remoteEvent("MapVote"),
+
+	-- Server to all clients: (Types.MapVoteTallyPayload). The votes so far, each time they change. Clients never
+	-- fire it.
+	MapVoteTally = remoteEvent("MapVoteTally"),
+
+	-- Server to all clients: (Types.MapVoteResultPayload). The vote closed: the map the next match plays and whether
+	-- the votes picked it (a tie or no votes: the rotation). MapChosen follows when that map loads. Clients never
+	-- fire it.
+	MapVoteResult = remoteEvent("MapVoteResult"),
+
 	-- Draft (#16) ------------------------------------------------------------------------------------------------
 
 	-- Server to ONE client: (Types.DraftOffersPayload). That player's private offers, how many they may pick and
@@ -116,4 +144,35 @@ return table.freeze({
 	-- they change (round start, a Butter Fingers use spent, cleared) and to each joining player. Feel (#23) draws
 	-- Sauce Trail's trail and the slow-reload icon from it. No client names a target. Clients never fire it.
 	CurseState = remoteEvent("CurseState"),
+
+	-- Decks (#104) -----------------------------------------------------------------------------------------------
+
+	-- Client to server: (Types.SaveDeckPayload). "Save this deck in this slot." The server rate limits it
+	-- (Config.Deck.SaveRequestsPerSecond), parses it strictly (exactly { slot, cards }, a whole slot in range, at
+	-- most Config.Deck.MaxCards short string ids), then checks the deck with DeckRules against the player's own
+	-- owned cards before it replaces the saved one. Every request under the limit gets a DeckSaveResult.
+	SaveDeck = remoteEvent("SaveDeck"),
+
+	-- Server to ONE client: (Types.DeckSaveResultPayload). The answer to that player's SaveDeck: ok, or the refusal
+	-- reason and the card to blame. Clients never fire it.
+	DeckSaveResult = remoteEvent("DeckSaveResult"),
+
+	-- Server to ONE client: (Types.DeckStatePayload). That player's owned cards and saved decks, when their save
+	-- loads and after each accepted SaveDeck, for the deck builder (#110). Clients never fire it.
+	DeckState = remoteEvent("DeckState"),
+
+	-- Packs (#107) -----------------------------------------------------------------------------------------------
+
+	-- Client to server: nothing. "Open one of my packs." The server rate limits it (Config.Packs.OpenRequestsPerSecond),
+	-- refuses anything sent with it, checks the save is loaded and has an unopened pack, rolls the pack with its own
+	-- Random (PackRoller), adds the cards, saves, then answers with PackResult. Packs are earned only, never sold.
+	OpenPack = remoteEvent("OpenPack"),
+
+	-- Server to ONE client: (Types.PackResultPayload). The answer to that player's OpenPack: the cards and their new
+	-- levels, or the refusal, and the packs left. Clients never fire it.
+	PackResult = remoteEvent("PackResult"),
+
+	-- Server to ONE client: (Types.PackStatePayload). That player's unopened packs, when their save loads and when a
+	-- match grants packs. Clients never fire it.
+	PackState = remoteEvent("PackState"),
 })

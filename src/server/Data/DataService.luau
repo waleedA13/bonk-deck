@@ -12,13 +12,27 @@
 -- Sessions end on leave (EndSession saves and releases the lock) and, on shutdown, through ProfileStore's own
 -- BindToClose, which saves every active profile in parallel. If another server takes the session, the player is
 -- kicked here so two servers never both change their progress.
+-- Decks (#104): saveDeck checks a deck with DeckRules before it replaces the saved one; deckFor gives the deck a match
+-- plays with, checked again, because the rules or the catalog may have changed since it was saved.
 -- Grants (awardMatch) are paid once per match id, only to a profile whose session is still active, and saved right
--- away. No purchases here: the shop and receipts are week 2 (HANDOFF §7).
+-- away; each level gained also grants Config.Packs.PacksPerLevel unopened packs (#107). openPack rolls one pack on
+-- the server (PackRoller, with this service's Random), adds or levels its cards and saves, at most once every
+-- Config.Packs.SaveEverySeconds per player, with the leave and shutdown saves as the backstop. No purchases here:
+-- the shop and receipts are week 2 (HANDOFF §7). No Robux product, pass or boost touches packs, cards or XP.
 -- Profiles are keyed `Player_<UserId>` with the UserId linked, so erasure requests can find them.
 -- Spec: tests/unit/server/Data/DataService.spec.luau
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Analytics = require(script.Parent.Analytics)
+local AutoBuild = require(ReplicatedStorage.Shared.Decks.AutoBuild)
+local CardLevels = require(ReplicatedStorage.Shared.Cards.CardLevels)
+local Config = require(ReplicatedStorage.Shared.Config)
+local DeckRules = require(ReplicatedStorage.Shared.Decks.DeckRules)
+local PackRoller = require(script.Parent.Parent.Packs.PackRoller)
 local ProfileSchema = require(script.Parent.ProfileSchema)
 local Rewards = require(script.Parent.Rewards)
+local Types = require(ReplicatedStorage.Shared.Types)
 
 -- The parts of a ProfileStore profile this service uses.
 export type Profile = {
@@ -48,8 +62,10 @@ export type Deps = {
 	isInGame: (player: Player) -> boolean,
 	activityOf: (player: Player) -> Activity, -- this match's accepted shots and damage dealt, from server state
 	clock: (() -> number)?, -- seconds, for the load deadline; defaults to os.clock
+	rng: Random?, -- the server's Random for pack rolls (#107); defaults to a new unseeded one
 	onLoaded: ((player: Player, isNew: boolean) -> ())?, -- after a profile loads; `isNew`: its first session
-	onBrainCellsEarned: ((player: Player, amount: number, balance: number) -> ())?,
+	onBrainCellsEarned: ((player: Player, amount: number, balance: number, source: Analytics.BrainCellSource) -> ())?,
+	delay: ((seconds: number, callback: () -> ()) -> ())?, -- runs a held pack save later; defaults to task.delay
 }
 
 -- What the match loop (#13) reports when a match ends.
@@ -65,15 +81,7 @@ export type MatchResult = {
 }
 
 -- What one player got from one match, with their totals after it (for the awards screen, #25).
-export type Grant = {
-	xp: number,
-	brainCells: number,
-	won: boolean,
-	levelsGained: number,
-	level: number, -- level after the match
-	levelXp: number, -- XP into that level
-	brainCellsTotal: number, -- Brain Cells after the match
-}
+export type Grant = Types.MatchReward
 
 local DataService = {}
 DataService.__index = DataService
@@ -98,6 +106,9 @@ DataService.Messages = table.freeze({
 	Shutdown = "This server is shutting down. Your progress is being saved. Please rejoin in a moment.",
 })
 
+-- When a player's last pack save ran, and whether one is held for later (#107).
+type PackSave = { at: number, held: boolean }
+
 export type DataService = typeof(setmetatable(
 	{} :: {
 		_deps: Deps,
@@ -107,6 +118,8 @@ export type DataService = typeof(setmetatable(
 		_removed: { [Player]: boolean }, -- weak keys: players whose playerRemoving ran
 		_paid: { [string]: boolean },
 		_paidOrder: { string },
+		_rng: Random,
+		_packSaves: { [Player]: PackSave },
 	},
 	DataService
 ))
@@ -120,6 +133,8 @@ function DataService.new(deps: Deps): DataService
 		_removed = setmetatable({}, { __mode = "k" }) :: any,
 		_paid = {},
 		_paidOrder = {},
+		_rng = deps.rng or Random.new(),
+		_packSaves = {},
 	}, DataService)
 end
 
@@ -191,6 +206,16 @@ function DataService.playerAdded(self: DataService, player: Player)
 	end
 
 	profile.Data = dataOrReason
+	local data = dataOrReason :: ProfileSchema.PlayerData
+	local deck = data.decks[1]
+	local legal, why = false, nil
+	if deck then
+		legal, why = DeckRules.check(deck.cards, data.ownedCards)
+	end
+	if not legal then
+		-- kept as saved, so the player can fix it in the deck builder (#110); matches play Auto Build meanwhile
+		warnLoad(player, `saved deck 1 is not legal now ({why or "missing"}): matches use Auto Build until it's fixed`)
+	end
 	profile:AddUserId(player.UserId)
 	local lastSaveReason: string? = nil
 	profile.OnLastSave:Connect(function(reason: string)
@@ -221,6 +246,7 @@ end
 -- Players.PlayerRemoving: ends the session, which saves and releases the lock.
 function DataService.playerRemoving(self: DataService, player: Player)
 	self._removed[player] = true
+	self._packSaves[player] = nil
 	local profile = self._profiles[player]
 	if profile then
 		self._profiles[player] = nil
@@ -322,6 +348,8 @@ function DataService.awardMatch(self: DataService, result: MatchResult): ({ [Pla
 		local levelsGained
 		data.level, data.xp, levelsGained = Rewards.addXp(data.level, data.xp, reward.xp, deps.rules)
 		data.brainCells += reward.brainCells
+		local packsGained = levelsGained * Config.Packs.PacksPerLevel
+		data.packs += packsGained
 		granted[player] = {
 			xp = reward.xp,
 			brainCells = reward.brainCells,
@@ -329,13 +357,15 @@ function DataService.awardMatch(self: DataService, result: MatchResult): ({ [Pla
 			levelsGained = levelsGained,
 			level = data.level,
 			levelXp = data.xp,
+			xpToNext = Rewards.xpToNext(data.level, deps.rules),
 			brainCellsTotal = data.brainCells,
+			packsGained = packsGained,
 		}
 		task.spawn(function()
 			profile:Save()
 		end)
 		if deps.onBrainCellsEarned then
-			deps.onBrainCellsEarned(player, reward.brainCells, data.brainCells)
+			deps.onBrainCellsEarned(player, reward.brainCells, data.brainCells, "MatchReward")
 		end
 	end
 	return granted, true
@@ -349,6 +379,151 @@ function DataService.markWarmupSeen(self: DataService, player: Player): boolean
 	end
 	profile.Data.seenWarmup = true
 	return true
+end
+
+-- The deck the player plays a match with (#105 calls it at match start): the saved deck in slot 1 if the rules still
+-- accept it, otherwise an Auto Build deck for that match. The saved deck itself is never changed here. A copy; nil
+-- when the player's data isn't loaded.
+function DataService.deckFor(self: DataService, player: Player): { string }?
+	local profile = self._profiles[player]
+	if not profile then
+		return nil
+	end
+	local data = profile.Data :: ProfileSchema.PlayerData
+	local deck = data.decks[1]
+	if deck and DeckRules.check(deck.cards, data.ownedCards) then
+		return table.clone(deck.cards)
+	end
+	return AutoBuild.build(data.ownedCards, "balanced", Random.new(Config.Deck.StarterSeed))
+end
+
+-- Replaces the saved deck in `slot` with `cards` (sorted) if DeckRules accepts them for this player's owned cards.
+-- Returns true, or false with the refusal and, when one card is to blame, its id; on a refusal nothing changes. The
+-- payload's shape is checked before this (DeckRequests). Only an active session is written, and ProfileStore's
+-- autosave or the leave save writes it to the DataStore: a deck is not worth an extra DataStore write. Never yields.
+function DataService.saveDeck(
+	self: DataService,
+	player: Player,
+	slot: number,
+	cards: { string }
+): (boolean, Types.DeckRefusal?, string?)
+	local profile = activeProfile(self, player)
+	if not profile then
+		return false, "NotLoaded", nil
+	end
+	local data = profile.Data :: ProfileSchema.PlayerData
+	if slot < 1 or slot > math.min(#data.decks + 1, Config.Deck.MaxSavedDecks) or slot ~= math.floor(slot) then
+		return false, "BadPayload", nil
+	end
+	local ok: boolean, reason: Types.DeckRefusal?, cardId: string? = DeckRules.check(cards, data.ownedCards)
+	if not ok then
+		return false, reason, cardId
+	end
+	local saved = table.clone(cards)
+	table.sort(saved)
+	data.decks[slot] = { cards = saved }
+	return true, nil, nil
+end
+
+-- The player's owned cards and saved decks for the deck builder (#110), a copy; nil when not loaded.
+function DataService.deckState(self: DataService, player: Player): Types.DeckStatePayload?
+	local profile = self._profiles[player]
+	if not profile then
+		return nil
+	end
+	local data = profile.Data :: ProfileSchema.PlayerData
+	return { ownedCards = ProfileSchema.copy(data.ownedCards), decks = ProfileSchema.copy(data.decks) }
+end
+
+-- Saves after an opened pack: right away when the player's last pack save was at least SaveEverySeconds ago,
+-- otherwise one held save at that mark covers every open until then. A pack and its cards sit in one document, so a
+-- save never splits them; the leave save (EndSession) and ProfileStore's shutdown save write whatever is still held.
+local function savePackOpen(self: DataService, player: Player, profile: Profile)
+	local clock = self._deps.clock or os.clock
+	local last = self._packSaves[player]
+	if last and last.held then
+		return
+	end
+	local wait = if last then last.at + Config.Packs.SaveEverySeconds - clock() else 0
+	if wait <= 0 then
+		self._packSaves[player] = { at = clock(), held = false }
+		task.spawn(function()
+			profile:Save()
+		end)
+		return
+	end
+	local entry = last :: PackSave
+	entry.held = true
+	local function heldSave()
+		if self._packSaves[player] ~= entry or self._profiles[player] ~= profile or not profile:IsActive() then
+			return -- left or lost the session: its last save already wrote the packs
+		end
+		entry.at = clock()
+		entry.held = false
+		profile:Save()
+	end
+	local later = self._deps.delay
+	if later then
+		later(wait, heldSave)
+	else
+		task.delay(wait, heldSave)
+	end
+end
+
+-- Opens one of the player's unopened packs (#107): rolls it with this service's Random (PackRoller), adds each card
+-- or levels it up (CardLevels.receive; a duplicate of a top-level card adds Brain Cells), takes the pack, updates the
+-- pity count and saves (savePackOpen: at most one save every Config.Packs.SaveEverySeconds). Returns true, nil, the
+-- cards and the packs left; or false, the refusal and, when the save is loaded, the packs left. A refusal changes
+-- nothing. Only an active session is written. Never yields.
+function DataService.openPack(
+	self: DataService,
+	player: Player
+): (boolean, Types.PackRefusal?, { Types.PackCard }?, number?)
+	local profile = activeProfile(self, player)
+	if not profile then
+		return false, "NotLoaded", nil, nil
+	end
+	local data = profile.Data :: ProfileSchema.PlayerData
+	if data.packs < 1 then
+		return false, "NoPacks", nil, data.packs
+	end
+	local ids, pity = PackRoller.roll(data.ownedCards, data.packPity, self._rng)
+	local cards: { Types.PackCard } = {}
+	local earned = 0
+	for _, id in ids do
+		local before = data.ownedCards[id]
+		local card, brainCells = CardLevels.receive(before)
+		data.ownedCards[id] = card
+		earned += brainCells
+		table.insert(cards, { cardId = id, level = card.level, new = before == nil, brainCells = brainCells })
+	end
+	data.brainCells += earned
+	data.packs -= 1
+	data.packPity = pity
+	savePackOpen(self, player, profile)
+	if earned > 0 and self._deps.onBrainCellsEarned then
+		self._deps.onBrainCellsEarned(player, earned, data.brainCells, "PackDuplicate")
+	end
+	return true, nil, cards, data.packs
+end
+
+-- The player's unopened packs (#107), or nil when not loaded.
+function DataService.packCount(self: DataService, player: Player): number?
+	local profile = self._profiles[player]
+	return if profile then (profile.Data :: ProfileSchema.PlayerData).packs else nil
+end
+
+-- The player's level for each owned card, for card builds (#107): a new table; nil when not loaded.
+function DataService.cardLevels(self: DataService, player: Player): { [string]: number }?
+	local profile = self._profiles[player]
+	if not profile then
+		return nil
+	end
+	local levels = {}
+	for id, card in (profile.Data :: ProfileSchema.PlayerData).ownedCards do
+		levels[id] = card.level
+	end
+	return levels
 end
 
 -- How many players have a loaded profile, for specs to catch leaks.
