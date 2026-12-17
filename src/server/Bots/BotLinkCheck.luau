@@ -7,8 +7,8 @@
 -- It checks against every part in the map with CanCollide on, wherever it lives (01_Shell, 02_Cover, 03_Hooks,
 -- even 04_Dressing if a dressing part wrongly collides), because a bot bumps into all of them. The old check only
 -- cast against 01_Shell and 02_Cover, which is how the food launcher stand-ins in 03_Hooks slipped through (#84).
--- Not checked: Terrain (maps here are parts only), and anything above the corridor's top (3.7 studs over the
--- floor), such as a low beam at head height; every node is on flat floor today.
+-- Not checked: Terrain (maps here are parts only), and anything outside the corridor's height band (1.3 to 3.7
+-- studs over the floor), such as a curb below it or a beam at head height; every node is on flat floor today.
 local BotLinkCheck = {}
 
 -- Half the corridor's width: links need a clear 2.4-stud corridor (the Cafeteria Clash graybox rule), taken at the
@@ -21,10 +21,16 @@ BotLinkCheck.MaxLinkLength = 30
 -- its spaces removed, matched exactly. So "02" never finds node 2 here, as it never does at runtime.
 type Node = { id: string, part: BasePart, links: { string } }
 
+-- Number ids first, in number order, then any text ids in text order (a strict order, so sorting can't fail).
 local function before(a: string, b: string): boolean
 	local na, nb = tonumber(a), tonumber(b)
-	if na and nb and na ~= nb then
-		return na < nb
+	if na and nb then
+		if na ~= nb then
+			return na < nb
+		end
+		return a < b
+	elseif na or nb then
+		return na ~= nil
 	end
 	return a < b
 end
@@ -73,16 +79,23 @@ end
 
 local function probe(shape: Enum.PartType, cframe: CFrame, size: Vector3): Part
 	local p = Instance.new("Part")
+	p.Name = "BotLinkCheckProbe"
 	p.Shape = shape
 	p.CFrame = cframe
 	p.Size = size
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.Transparency = 1
 	return p
 end
 
 -- The collidable map parts in the corridor from `a` to `b`: a capsule of CorridorRadius around the segment, built
 -- from a cylinder along it and a ball at each end. Overlap queries, not casts: a cast can't see a part it starts
 -- inside, so a counter running alongside the whole link 1 stud off the line slipped through casts (review, #84).
--- The probe parts are never parented; overlap queries work on them where they are.
+-- The probes go in Workspace for the query (a query part must share the WorldRoot with what it queries); they
+-- don't collide and the filter only includes the map, and they are destroyed even if a query errors.
 local function blockers(a: Vector3, b: Vector3, params: OverlapParams): { BasePart }
 	local found: { [BasePart]: boolean } = {}
 	local list: { BasePart } = {}
@@ -101,14 +114,22 @@ local function blockers(a: Vector3, b: Vector3, params: OverlapParams): { BasePa
 		local frame = CFrame.fromMatrix((a + b) / 2, x, y, z)
 		table.insert(probes, probe(Enum.PartType.Cylinder, frame, Vector3.new(along.Magnitude, diameter, diameter)))
 	end
-	for _, p in probes do
-		for _, hit in workspace:GetPartsInPart(p, params) do
-			if not found[hit] then
-				found[hit] = true
-				table.insert(list, hit)
+	local ok, err = pcall(function()
+		for _, p in probes do
+			p.Parent = workspace
+			for _, hit in workspace:GetPartsInPart(p, params) do
+				if not found[hit] then
+					found[hit] = true
+					table.insert(list, hit)
+				end
 			end
 		end
+	end)
+	for _, p in probes do
 		p:Destroy()
+	end
+	if not ok then
+		error(err, 0)
 	end
 	table.sort(list, function(l: BasePart, r: BasePart): boolean
 		return l:GetFullName() < r:GetFullName()
@@ -124,6 +145,13 @@ function BotLinkCheck.run(map: Instance): { string }
 	if #ids == 0 then
 		table.insert(problems, `{map:GetFullName()} has no BotNodes`)
 		return problems
+	end
+
+	-- A node that collides is in the way itself; report it once here rather than on every link it touches.
+	for _, id in ids do
+		if nodes[id].part.CanCollide then
+			table.insert(problems, `{nodes[id].part:GetFullName()} is a BotNode with CanCollide on`)
+		end
 	end
 
 	local params = OverlapParams.new()
