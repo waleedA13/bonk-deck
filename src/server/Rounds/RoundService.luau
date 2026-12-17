@@ -6,7 +6,8 @@
 --   Round: everyone in the match respawns on their own `Spawn` pad (shuffled each round). A knocked-out player stays
 --     out until the next round. Last standing wins; see MatchRules for no-winner rounds. The storm circle stays
 --     full until StormStartSeconds, then shrinks round a `StormCenter` point picked for the round; outside it hurts.
---   Draft: the draft (#16) runs between rounds. MatchEnd: the awards screen (#25), then a new Intermission.
+--   Draft: the draft (#16) runs between rounds. MatchEnd: the awards screen (#25) and the vote for the next map
+--   (#128), then a new Intermission, which loads the winning map.
 -- Anyone reaching the `KillFloor` is knocked out in every phase. A storm or kill-floor knockout fires `Knockout`
 -- with no attacker (combat fires the ones a weapon causes).
 -- Clients get `RoundState`, `StormUpdate` and `LeaderChanged`, and each joining player gets the current ones. Also
@@ -34,6 +35,7 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local CombatService = require(script.Parent.Parent.Combat.CombatService)
 local DataRuntime = require(script.Parent.Parent.Data.DataRuntime)
 local MapService = require(script.Parent.Parent.Maps.MapService)
+local MapVoteService = require(script.Parent.Parent.Maps.MapVoteService)
 local MatchRules = require(script.Parent.MatchRules)
 local RoundFlow = require(script.Parent.RoundFlow)
 local StormRules = require(script.Parent.StormRules)
@@ -432,9 +434,10 @@ local function holdBodies()
 	end
 end
 
--- Loads the next match's map; true if it changed. A failure keeps the map in play rather than stopping the loop.
+-- Loads the next match's map (the map vote's winner, #128, or the rotation's pick); true if it changed. A failure
+-- keeps the map in play rather than stopping the loop.
 local function loadMap(): boolean
-	local ok, changed = pcall(MapService.loadForMatch)
+	local ok, changed = pcall(MapVoteService.loadNext)
 	if not ok then
 		warn(`[Rounds] loading the next map failed: {changed}`)
 		return false
@@ -476,6 +479,14 @@ enter = function(next: Types.RoundPhase, t: number)
 		finishMatch()
 	end
 	publishRoundState()
+	if next == "MatchEnd" then
+		-- the vote for the next map runs on the match end screen and closes when it ends (#128); after the
+		-- RoundState, so clients already know the screen is up when the vote arrives
+		local opened, err = pcall(MapVoteService.open, phaseEndsAt)
+		if not opened then
+			warn(`[Rounds] opening the map vote failed: {err}`)
+		end
+	end
 	if next == "Round" then
 		Remotes.StormUpdate:FireAllClients(stormPayload(t))
 	end
@@ -734,6 +745,7 @@ function RoundService.start()
 	end
 	started = true
 	Players.CharacterAutoLoads = false
+	MapVoteService.start()
 	enter("Intermission", now())
 	Players.PlayerAdded:Connect(join)
 	for _, player in Players:GetPlayers() do

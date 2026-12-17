@@ -8,6 +8,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local MapService = require(ServerScriptService.Server.Maps.MapService)
+local MapVoteService = require(ServerScriptService.Server.Maps.MapVoteService)
 local RoundService = require(ServerScriptService.Server.Rounds.RoundService)
 
 local describe = JestGlobals.describe
@@ -83,6 +84,7 @@ afterAll(function()
 	for _, m in models do
 		m:Destroy()
 	end
+	MapVoteService.reset()
 	MapService.unload()
 	MapService.useFolder(nil)
 	folder:Destroy()
@@ -175,5 +177,33 @@ describe("the round loop on a loaded map", function()
 		expect(old.Parent).toBeNil() -- not left hanging where the old map was
 		RoundService.step(workspace:GetServerTimeNow())
 		expect(bodyOf[A]).toBe(old) -- no new body yet: it comes back with the Intermission's respawn
+	end)
+
+	it("opens the map vote on the match end screen and loads the winner at the next Intermission (#128)", function()
+		for _ = 1, 2 do -- round 1 on the first map
+			if RoundService.snapshot().phase == "Intermission" then
+				RoundService.step(RoundService.snapshot().endsAt)
+			end
+		end
+		settle()
+		expect(RoundService.snapshot().phase).toBe("Round")
+		expect(MapVoteService.openPayload()).toBeNil() -- no vote during a match
+		RoundService.removeParticipant(B)
+		RoundService.step(RoundService.snapshot().endsAt)
+		expect(RoundService.snapshot().phase).toBe("MatchEnd")
+		local open = MapVoteService.openPayload()
+		assert(open, "expected the vote to open with the match end screen")
+		expect(open.endsAt).toBe(RoundService.snapshot().endsAt)
+		local ids = { open.choices[1].id, open.choices[2].id }
+		table.sort(ids)
+		expect(ids).toEqual({ "SpecRoundMap", "SpecRoundMapHigh" })
+		-- the rotation alone would go to the high map next: vote to stay
+		expect((MapVoteService.vote(A, { mapId = "SpecRoundMap" }, workspace:GetServerTimeNow()))).toBe(true)
+		join(B)
+		settle()
+		RoundService.step(RoundService.snapshot().endsAt) -- MatchEnd -> Intermission
+		expect(MapVoteService.openPayload()).toBeNil()
+		expect(MapService.current()).toBe("SpecRoundMap")
+		expect((MapVoteService.lastResult() :: any).byVote).toBe(true)
 	end)
 end)
