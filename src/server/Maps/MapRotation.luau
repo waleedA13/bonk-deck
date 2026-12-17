@@ -46,4 +46,51 @@ function MapRotation.next(state: State, maps: { string }, rng: Random): string?
 	return pick
 end
 
+-- #128: the map vote's choices. The first is the rotation's pick, taken as `next` takes it (it plays on a tie or no
+-- votes). The second is the next map in the shuffle, or a random other map when the shuffle is spent, never the map
+-- that just played unless only two maps exist. Fewer than two maps: no vote, so one choice or none. Call `settle`
+-- with the map that really plays.
+function MapRotation.offer(state: State, maps: { string }, rng: Random): { string }
+	local before = state.last
+	local pick = MapRotation.next(state, maps, rng)
+	if pick == nil then
+		return {}
+	end
+	for _, name in state.bag do
+		if name ~= before then
+			return { pick, name }
+		end
+	end
+	local others: { string } = {}
+	local fallback: string? = nil
+	for _, name in maps do
+		if name ~= pick then
+			if name == before then
+				fallback = name
+			else
+				table.insert(others, name)
+			end
+		end
+	end
+	if #others == 0 then
+		return if fallback then { pick, fallback } else { pick }
+	end
+	table.sort(others) -- the same choice for the same seed, whatever order the maps were listed in
+	return { pick, others[rng:NextInteger(1, #others)] }
+end
+
+-- #128: `played` went in instead of `pick`, the rotation's choice from `offer`. The pick that lost goes back to the
+-- front of the shuffle, the winner leaves it, and the winner is the map not to repeat.
+function MapRotation.settle(state: State, pick: string, played: string)
+	if played == pick then
+		return
+	end
+	local i = table.find(state.bag, played)
+	if i then
+		table.remove(state.bag, i)
+	end
+	table.insert(state.bag, 1, pick)
+	state.last = played
+end
+
 return table.freeze(MapRotation)

@@ -8,7 +8,9 @@
 -- A place with no `ServerStorage.Maps` (before world / art moves the map there) keeps the map already in Workspace,
 -- exactly as before #98.
 -- Clients learn the map from `Remotes.MapChosen` and the workspace attributes `MapId`, `MapName` and `MapIcon`. The
--- server alone picks it.
+-- server alone picks it. #128: on the match end screen MapVoteService asks `offer` for two choices (the rotation's
+-- pick first) and passes the vote's winner to `choose`; the next `loadForMatch` loads it. With no vote (the first
+-- match, fewer than two maps) the rotation picks as before.
 -- Spec: tests/integration/MapService.spec.luau (rotation rules: tests/unit/server/Maps/MapRotation.spec.luau)
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -30,6 +32,9 @@ local rng = Random.new()
 local loadedModel: Model? = nil
 local currentId: string? = nil
 local listeners: { LoadedListener } = {}
+-- #128: the vote's choices for the next match, the rotation's pick first, and the map it chose (the pick until a
+-- vote result says otherwise). nil: no vote, so the next load takes the rotation's pick.
+local pending: { choices: { string }, chosen: string }? = nil
 
 local function source(): Instance?
 	return folderOverride or ServerStorage:FindFirstChild(FOLDER_NAME)
@@ -80,7 +85,15 @@ function MapService.loadForMatch(): boolean
 	for id in maps do
 		table.insert(ids, id)
 	end
-	local pick = MapRotation.next(rotation, ids, rng)
+	local pick: string? = nil
+	local voted = pending
+	pending = nil
+	if voted and maps[voted.chosen] then
+		pick = voted.chosen
+		MapRotation.settle(rotation, voted.choices[1], voted.chosen)
+	else
+		pick = MapRotation.next(rotation, ids, rng) -- no vote, or the voted map went away
+	end
 	if pick == nil then
 		return false -- no map folder: the map placed in Workspace stays
 	end
@@ -120,6 +133,41 @@ function MapService.loadForMatch(): boolean
 		end
 	end
 	return true
+end
+
+-- #128: the two maps the next match's vote offers, as `MapChosen` describes a map, the rotation's pick first. It
+-- takes the rotation's pick, so call it once per match, when the vote opens. nil when fewer than two maps are on
+-- offer (no vote: the next load takes the rotation's pick as before).
+function MapService.offer(): { Types.MapChosenPayload }?
+	local maps = available(source())
+	local ids: { string } = {}
+	for id in maps do
+		table.insert(ids, id)
+	end
+	if #ids < 2 then
+		pending = nil
+		return nil
+	end
+	table.sort(ids)
+	local choices = MapRotation.offer(rotation, ids, rng)
+	if #choices < 2 then
+		pending = nil
+		return nil
+	end
+	pending = { choices = choices, chosen = choices[1] }
+	local out: { Types.MapChosenPayload } = {}
+	for _, id in choices do
+		table.insert(out, payload(maps[id], id))
+	end
+	return out
+end
+
+-- #128: the vote's result. The next `loadForMatch` loads `id` if it was one of `offer`'s choices; anything else is
+-- ignored.
+function MapService.choose(id: string)
+	if pending and table.find(pending.choices, id) then
+		pending.chosen = id
+	end
 end
 
 -- The id of the map this match plays, or nil when the place has no map folder.
@@ -163,6 +211,7 @@ function MapService.unload()
 	end
 	loadedModel = nil
 	currentId = nil
+	pending = nil
 	rotation = MapRotation.new()
 	workspace:SetAttribute("MapId", nil)
 	workspace:SetAttribute("MapName", nil)

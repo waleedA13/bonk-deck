@@ -20,6 +20,8 @@
 -- #12: weapon picks open in the Intermission and close when round 1 starts (CombatService.setPicksOpen).
 -- #98: each match's Intermission starts by loading the next map (MapService), before anyone respawns, and the loop
 -- only uses the loaded map's `Spawn`, `StormCenter` and `KillFloor` parts.
+-- #128: MatchEnd opens the map vote (MapVoteService) and the next Intermission closes it before the map loads, so
+-- the vote's winner plays next.
 -- Rules: MatchRules, StormRules, RoundFlow (specs in tests/unit/server/Rounds/). The wiring is checked in Studio.
 
 local CollectionService = game:GetService("CollectionService")
@@ -34,6 +36,7 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local CombatService = require(script.Parent.Parent.Combat.CombatService)
 local DataRuntime = require(script.Parent.Parent.Data.DataRuntime)
 local MapService = require(script.Parent.Parent.Maps.MapService)
+local MapVoteService = require(script.Parent.Parent.Maps.MapVoteService)
 local MatchRules = require(script.Parent.MatchRules)
 local RoundFlow = require(script.Parent.RoundFlow)
 local StormRules = require(script.Parent.StormRules)
@@ -432,6 +435,14 @@ local function holdBodies()
 	end
 end
 
+-- #128: opens or ends the map vote without letting an error stop the loop (no vote then means the rotation picks).
+local function guardedVote(name: string, call: () -> ())
+	local ok, err = pcall(call :: () -> any)
+	if not ok then
+		warn(`[Rounds] MapVoteService.{name} failed: {err}`)
+	end
+end
+
 -- Loads the next match's map; true if it changed. A failure keeps the map in play rather than stopping the loop.
 local function loadMap(): boolean
 	local ok, changed = pcall(MapService.loadForMatch)
@@ -443,8 +454,11 @@ local function loadMap(): boolean
 end
 
 enter = function(next: Types.RoundPhase, t: number)
-	if next == "Intermission" and loadMap() then
-		holdBodies()
+	if next == "Intermission" then
+		guardedVote("close", MapVoteService.close) -- the winner is chosen before the map loads
+		if loadMap() then
+			holdBodies()
+		end
 	end
 	phase = next
 	phaseEndsAt = t + RoundFlow.duration(next)
@@ -478,6 +492,10 @@ enter = function(next: Types.RoundPhase, t: number)
 	publishRoundState()
 	if next == "Round" then
 		Remotes.StormUpdate:FireAllClients(stormPayload(t))
+	elseif next == "MatchEnd" then
+		guardedVote("open", function()
+			MapVoteService.open(phaseEndsAt, t)
+		end)
 	end
 	notify()
 	local spawns = table.clone(pendingSpawns)
@@ -529,6 +547,11 @@ end
 function RoundService.step(at: number?)
 	local t = at or now()
 	killFloorCheck()
+	if phase == "MatchEnd" then
+		guardedVote("step", function()
+			MapVoteService.step(t)
+		end)
+	end
 	if phase == "Intermission" then
 		local short = count() < Config.Match.MinPlayers
 		if short ~= waiting then
@@ -716,6 +739,7 @@ end
 local function catchUp(player: Player)
 	MapService.sendTo(player)
 	Remotes.RoundState:FireClient(player, roundStatePayload())
+	MapVoteService.sendTo(player)
 	if phase == "Round" then
 		Remotes.StormUpdate:FireClient(player, stormPayload(now()))
 	end
@@ -734,6 +758,7 @@ function RoundService.start()
 	end
 	started = true
 	Players.CharacterAutoLoads = false
+	MapVoteService.start()
 	enter("Intermission", now())
 	Players.PlayerAdded:Connect(join)
 	for _, player in Players:GetPlayers() do
