@@ -21,6 +21,7 @@ local EXPECTED = {
 	"RoundState",
 	"StormUpdate",
 	"LeaderChanged",
+	"MapChosen",
 	"DraftOffers",
 	"CardPicked",
 	"PickCard",

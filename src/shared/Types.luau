@@ -117,6 +117,14 @@ export type LeaderChangedPayload = {
 	leader: CombatantId?,
 }
 
+-- MapChosen, server to all clients (#98): the map this match plays. Also on workspace as the `MapId`, `MapName`
+-- and `MapIcon` attributes.
+export type MapChosenPayload = {
+	id: string, -- the map Model's name in ServerStorage.Maps, and its name in Workspace while it plays
+	name: string, -- what players read, from the map's `DisplayName` attribute
+	icon: string?, -- the map's `Icon` attribute (an rbxassetid), when it has one
+}
+
 -- DraftOffers, server to ONE client only: that player's private offers for this draft.
 export type DraftOffersPayload = {
 	offers: { CardId },
