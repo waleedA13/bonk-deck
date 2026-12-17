@@ -95,6 +95,14 @@ return table.freeze({
 	-- fire it.
 	LeaderChanged = remoteEvent("LeaderChanged"),
 
+	-- Maps (#98) -------------------------------------------------------------------------------------------------
+
+	-- Server to all clients: (Types.MapChosenPayload). The map now playing, sent when the server loads a different
+	-- map (at the start of a match's Intermission; a place with one map loads it once) and to each joining player, so
+	-- the menu and loading screen can name it. The workspace attributes `MapId`, `MapName` and `MapIcon` always hold
+	-- the same. The server alone picks the map (a rotation). Clients never fire it.
+	MapChosen = remoteEvent("MapChosen"),
+
 	-- Draft (#16) ------------------------------------------------------------------------------------------------
 
 	-- Server to ONE client: (Types.DraftOffersPayload). That player's private offers, how many they may pick and
