@@ -7,6 +7,8 @@
 -- left in Workspace never mix in. Maps in ServerStorage don't replicate, so each costs join time only while it plays.
 -- A place with no `ServerStorage.Maps` (before world / art moves the map there) keeps the map already in Workspace,
 -- exactly as before #98.
+-- Each map brings its own look (#139): its `Look` data goes on Lighting when it loads (MapLighting), and a map
+-- without one plays with the place's own look, Cafeteria Clash's.
 -- Clients learn the map from `Remotes.MapChosen` and the workspace attributes `MapId`, `MapName` and `MapIcon`. The
 -- server alone picks it. With two or more maps, players vote between two at the end of each match (#128):
 -- MapVoteService asks `offer` for the choices and hands the winner to `loadForMatch`; the rotation decides the first
@@ -18,6 +20,7 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
+local MapLighting = require(script.Parent.MapLighting)
 local MapRotation = require(script.Parent.MapRotation)
 
 export type LoadedListener = (id: string) -> ()
@@ -179,6 +182,11 @@ function MapService.loadForMatch(chosen: string?): boolean
 	model.Parent = workspace
 	loadedModel = model
 	currentId = pick
+	-- the map's own sun, colour shift and grade, or the place's own look (#139); a broken look keeps the map
+	local lit, lookErr = pcall(MapLighting.apply :: (Model) -> any, model)
+	if not lit then
+		warn(`[Maps] {pick}'s look couldn't be applied: {lookErr}`)
+	end
 	publish(model, pick)
 	for _, listener in table.clone(listeners) do
 		local ok, err = pcall(listener :: (string) -> any, pick)
@@ -232,6 +240,7 @@ function MapService.unload()
 	currentId = nil
 	pending = nil
 	rotation = MapRotation.new()
+	MapLighting.reset()
 	workspace:SetAttribute("MapId", nil)
 	workspace:SetAttribute("MapName", nil)
 	workspace:SetAttribute("MapIcon", nil)
