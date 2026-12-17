@@ -306,10 +306,12 @@ local function spawnAt(p: Participant, at: CFrame)
 	end
 	if not ok or character == nil then
 		local held = p.held
-		if held and held.PrimaryPart then
-			held.PrimaryPart.Anchored = false -- not left hanging where the old map was
-		end
 		p.held = nil
+		if held and p.character == held then
+			-- not left hanging where the old map was: with no body, the Intermission respawn tries again
+			held:Destroy()
+			p.character = nil
+		end
 		warn(`[Rounds] couldn't spawn {p.id}: {if ok then "no character" else character}`)
 		knockedOut(p)
 		return
@@ -689,11 +691,13 @@ local function playerRespawn(player: Player): Respawn
 		if player.Parent == nil then
 			return nil
 		end
-		if workspace.StreamingEnabled and phase == "Intermission" then
+		local body = player.Character
+		local standing = body ~= nil and body.PrimaryPart ~= nil
+		if workspace.StreamingEnabled and (phase == "Intermission" or not standing) then
 			-- the floor round the spot must be on the player's device before the body lands there, or it falls
-			-- through (a new map's pads are far from the old map). Up to 2 s, then it spawns anyway. Only in the
-			-- Intermission, where nobody fights: at round start the old body would stand open to shots meanwhile,
-			-- and round pads are on the map the player is already on.
+			-- through (a new map's pads are far from the old map). Up to 2 s, then it spawns anyway. Not for a
+			-- round-start spawn of someone already standing on this map: the wait would leave their old body open
+			-- to shots, and the pads round them are streamed in. Someone with no body yet (joined mid-match) waits.
 			pcall(player.RequestStreamAroundAsync, player, at.Position, 2)
 			if not player:IsDescendantOf(game) then -- left while it waited
 				return nil

@@ -10,6 +10,7 @@
 -- Clients learn the map from `Remotes.MapChosen` and the workspace attributes `MapId`, `MapName` and `MapIcon`. The
 -- server alone picks it.
 -- Spec: tests/integration/MapService.spec.luau (rotation rules: tests/unit/server/Maps/MapRotation.spec.luau)
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 
@@ -90,12 +91,18 @@ function MapService.loadForMatch(): boolean
 	local model = maps[pick]:Clone() :: Model?
 	if model == nil then
 		warn(`[Maps] {pick} can't be copied (is Archivable off?); keeping the map in play`)
+		rotation.last = currentId -- the map in play is still the one not to repeat
 		return false
 	end
 	-- the old map, and any copy of a map left in Workspace (while editing), so no other map's tags stay live. A
 	-- character is never one, even when its player shares a map's name.
 	for _, child in workspace:GetChildren() do
-		if child:IsA("Model") and maps[child.Name] and child:FindFirstChildOfClass("Humanoid") == nil then
+		if
+			child:IsA("Model")
+			and maps[child.Name]
+			and Players:GetPlayerFromCharacter(child) == nil
+			and child:FindFirstChildOfClass("Humanoid") == nil
+		then
 			child:Destroy()
 		end
 	end

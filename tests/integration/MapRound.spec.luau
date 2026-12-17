@@ -19,6 +19,7 @@ local A, B = -971, -972
 local models: { Model } = {}
 local bodyOf: { [number]: Model } = {}
 local slow = false -- respawns take a while, like LoadCharacterAsync
+local failNext: { [number]: boolean } = {} -- this participant's next respawn fails
 local spawnedAt: { [number]: Vector3 } = {}
 
 local function part(parent: Instance, tag: string, at: Vector3): BasePart
@@ -41,13 +42,10 @@ map.Parent = folder
 -- not part of any map: several, so a loop that took them would miss the map's pad and point almost every time
 local loose: { BasePart } = {}
 for i = 1, 5 do
-	part(workspace, "Spawn", Vector3.new(-400, 0, i * 10)):SetAttribute("SpawnIndex", i + 1)
+	local pad = part(workspace, "Spawn", Vector3.new(-400, 0, i * 10))
+	pad:SetAttribute("SpawnIndex", i + 1)
+	table.insert(loose, pad)
 	table.insert(loose, part(workspace, "StormCenter", Vector3.new(-400, 2, i * 10)))
-end
-for _, p in workspace:GetChildren() do
-	if p:IsA("BasePart") and p.Position.X == -400 then
-		table.insert(loose, p)
-	end
 end
 
 local function join(id: number)
@@ -55,6 +53,10 @@ local function join(id: number)
 		spawnedAt[id] = at.Position
 		if slow then
 			task.wait(0.3)
+		end
+		if failNext[id] then
+			failNext[id] = nil
+			return nil
 		end
 		local model = Instance.new("Model")
 		local root = Instance.new("Part")
@@ -151,5 +153,27 @@ describe("the round loop on a loaded map", function()
 		expect(bodyOf[A]).never.toBe(old)
 		expect(math.round((spawnedAt[A] :: Vector3).X)).toBe(-800)
 		slow = false
+	end)
+
+	it("takes away a held body whose respawn on the new map failed, so it comes back later", function()
+		for _ = 1, 2 do -- the countdown ends: round 1 on the high map
+			if RoundService.snapshot().phase == "Intermission" then
+				RoundService.step(RoundService.snapshot().endsAt)
+			end
+		end
+		expect(RoundService.snapshot().phase).toBe("Round")
+		RoundService.removeParticipant(B)
+		RoundService.step(RoundService.snapshot().endsAt)
+		expect(RoundService.snapshot().phase).toBe("MatchEnd")
+		join(B)
+		task.wait(0.1)
+		local old = bodyOf[A]
+		failNext[A] = true
+		RoundService.step(RoundService.snapshot().endsAt) -- MatchEnd -> Intermission, back on the first map
+		expect(MapService.current()).toBe("SpecRoundMap")
+		task.wait(0.1)
+		expect(old.Parent).toBeNil() -- not left hanging where the old map was
+		RoundService.step(workspace:GetServerTimeNow())
+		expect(bodyOf[A]).toBe(old) -- no new body yet: it comes back with the Intermission's respawn
 	end)
 end)
