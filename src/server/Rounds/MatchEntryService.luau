@@ -23,7 +23,7 @@ local RoundService = require(script.Parent.RoundService)
 local MatchEntryService = {}
 
 local limits: { [Player]: MatchEntry.Limit } = {}
-local rejects: { [Player]: number } = {}
+local rejects: { [Player]: { malformed: number, limited: number } } = {}
 local pending: { [Player]: boolean } = {} -- the latest rate-limited wish, applied when the window reopens
 local started = false
 
@@ -56,10 +56,23 @@ function MatchEntryService.request(
 		RoundService.leaveMatch(player)
 		DraftService.forget(player.UserId)
 		CombatService.forget(player :: any)
-	elseif reason ~= nil and reason ~= "Repeat" then
-		rejects[player] = (rejects[player] or 0) + 1
+	elseif reason == "BadPayload" or reason == "RateLimited" then
+		-- counted apart: a bad payload is never an honest client, a burst over the limit can be
+		local counts = rejects[player] or { malformed = 0, limited = 0 }
+		rejects[player] = counts
+		if reason == "BadPayload" then
+			counts.malformed += 1
+		else
+			counts.limited += 1
+		end
 	end
 	return action, reason
+end
+
+-- Rejected requests from `player` so far: bad payloads, and requests over the rate limit.
+function MatchEntryService.rejects(player: Player): (number, number)
+	local counts = rejects[player]
+	return if counts then counts.malformed else 0, if counts then counts.limited else 0
 end
 
 retry = function(player: Player)
@@ -82,9 +95,9 @@ function MatchEntryService.start()
 		end
 	end)
 	Players.PlayerRemoving:Connect(function(player: Player)
-		local count = rejects[player]
-		if count then
-			print(`[MatchEntry] rejects id={player.UserId} count={count}`)
+		local counts = rejects[player]
+		if counts then
+			print(`[MatchEntry] rejects id={player.UserId} malformed={counts.malformed} limited={counts.limited}`)
 		end
 		limits[player], rejects[player], pending[player] = nil, nil, nil
 	end)

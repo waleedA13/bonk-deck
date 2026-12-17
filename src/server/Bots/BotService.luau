@@ -413,11 +413,11 @@ local function takeOver(leaverId: number)
 			participants = #snap.participants,
 			othersLeft = othersLeft,
 			replacedBefore = replaced[leaverId] == true,
+			hasStake = (snap.wins[leaverId] or 0) > 0 or snap.leader == leaverId or #DraftService.cardsOf(leaverId) > 0,
 		})
 	then
 		return
 	end
-	replaced[leaverId] = true
 	local bot = newBot()
 	bot.takeover = true
 	bots[bot.id] = bot
@@ -427,7 +427,9 @@ local function takeOver(leaverId: number)
 		bots[bot.id] = nil
 		DraftService.adopt(bot.id, leaverId) -- give the cards and Curses back, so the leaver's own removal ends them
 		CombatService.forget(bot.shooter) -- the adopt built the cards into combat under the bot's id
+		return
 	end
+	replaced[leaverId] = true
 end
 
 -- Each bot picks once, a moment into the draft (like a player reading the cards), through the same pick as players.

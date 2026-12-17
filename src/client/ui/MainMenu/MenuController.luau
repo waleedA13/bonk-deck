@@ -404,6 +404,45 @@ function MenuController.start()
 			end
 		end)
 	)
+	-- #135: a player who joins has no character, so nothing above aims the camera: aim it now (after the default
+	-- camera scripts start), and again whenever a new map arrives while the menu is open (#98)
+	task.defer(function()
+		if menu == m and m.gui.Enabled then
+			aimBackdrop(true)
+		end
+	end)
+	table.insert(
+		connections,
+		Workspace.ChildAdded:Connect(function(child: Instance)
+			if child.Name == MenuModel.MAP_NAME and m.gui.Enabled then
+				task.defer(aimBackdrop, true)
+			end
+		end)
+	)
+	-- #135: MENU removes the body, but Roblox's ControlModule keeps its old Humanoid and calls Player:Move every
+	-- frame ("player currently has no character"): its controls are off while there is no character
+	task.spawn(function()
+		local scripts = player:WaitForChild("PlayerScripts")
+		local module = scripts:WaitForChild("PlayerModule", 10)
+		if module == nil or not module:IsA("ModuleScript") then
+			return
+		end
+		local ok, controls = pcall(function()
+			return (require :: any)(module):GetControls()
+		end)
+		if not ok or controls == nil or menu ~= m then
+			return
+		end
+		local function follow()
+			if player.Character then
+				controls:Enable()
+			else
+				controls:Disable()
+			end
+		end
+		follow()
+		table.insert(connections, player:GetPropertyChangedSignal("Character"):Connect(follow))
+	end)
 
 	table.insert(
 		connections,

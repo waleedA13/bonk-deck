@@ -80,16 +80,19 @@ export type Leaving = {
 	participants: number, -- in the match, the leaver included
 	othersLeft: boolean, -- another player is still in the match
 	replacedBefore: boolean, -- a bot already took this player's slot this match (#135)
+	hasStake: boolean, -- the slot has round wins, cards or the Leader to keep
 }
 
 -- Does a bot take a leaving player's slot? Only mid-match (Round or Draft), only while another player stays (the
 -- last player's leave sends every bot home), and not past a full match: a rejoiner comes back as a new participant,
--- so without the cap each leave and rejoin would add one more bot. #135: once per player per match: MENU, PLAY and
--- MENU again is a plain removal the second time, so toggling adds one bot at most.
+-- so without the cap each leave and rejoin would add one more bot. #135: a slot with nothing to keep (no wins, no
+-- cards, not the Leader) is taken over once per player per match: MENU, PLAY and MENU again is a plain removal the
+-- second time, so toggling adds one bot at most. A slot with something to keep is always taken over, so a player
+-- who came back, won rounds and then disconnects still leaves their wins and the Leader to a bot.
 function BotFill.takesOver(s: Leaving): boolean
 	return (s.phase == "Round" or s.phase == "Draft")
 		and s.othersLeft
-		and not s.replacedBefore
+		and (s.hasStake or not s.replacedBefore)
 		and s.participants <= BotConfig.MaxPlayers
 end
 

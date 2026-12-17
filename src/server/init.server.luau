@@ -32,6 +32,8 @@ local RoundService = require(script.Rounds.RoundService)
 RoundService.start()
 -- #135: players join the match on PLAY and leave it from the main menu (the SetReady remote).
 require(script.Rounds.MatchEntryService).start()
+-- #135: a player with no character streams the map round the menu backdrop (after the first map has loaded).
+require(script.Rounds.MenuFocus).start()
 
 -- Banana Drop (#66): every round phase change clears the peels on the floor.
 local BananaPeels = require(script.Movement.BananaPeels)
