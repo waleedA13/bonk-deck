@@ -54,3 +54,23 @@ describe("RoundReport.cause", function()
 		expect(RoundReport.cause(nil, nil)).toBe("other")
 	end)
 end)
+
+describe("RoundReport.markWeapon", function()
+	it("turns this round's other entry for the victim into weapon (Died ran before onKnockout)", function()
+		local knockouts: { RoundReport.Knockout } = {
+			{ id = -1001, cause = "storm" },
+			{ id = -1002, cause = "other" },
+		}
+		expect(RoundReport.markWeapon(knockouts, -1002)).toBe(true)
+		expect(knockouts[2].cause).toBe("weapon")
+		expect(knockouts[1].cause).toBe("storm")
+	end)
+
+	it("leaves another cause alone and says no entry was changed (the caller sets the mark instead)", function()
+		local knockouts: { RoundReport.Knockout } = { { id = -1001, cause = "killFloor" } }
+		expect(RoundReport.markWeapon(knockouts, -1001)).toBe(false)
+		expect(knockouts[1].cause).toBe("killFloor")
+		expect(RoundReport.markWeapon(knockouts, -1003)).toBe(false)
+		expect(RoundReport.markWeapon({}, -1003)).toBe(false)
+	end)
+end)

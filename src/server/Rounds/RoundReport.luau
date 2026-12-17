@@ -21,6 +21,19 @@ function RoundReport.cause(mark: Cause?, given: Cause?): Cause
 	return mark or given or "other"
 end
 
+-- A combat knockout reported after its Died was already handled (signals firing immediately, not deferred): turns
+-- this round's "other" entry for `victim` into "weapon". Returns false when there is none, so the caller marks the
+-- cause for the Died still to come.
+function RoundReport.markWeapon(knockouts: { Knockout }, victim: number): boolean
+	for _, k in knockouts do
+		if k.id == victim and k.cause == "other" then
+			k.cause = "weapon"
+			return true
+		end
+	end
+	return false
+end
+
 function RoundReport.line(
 	round: number,
 	seconds: number,

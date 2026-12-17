@@ -827,9 +827,13 @@ function RoundService.start()
 	started = true
 	Players.CharacterAutoLoads = false
 	MapVoteService.start()
-	-- #136: mark combat knockouts for the round-end log. Runs before the deferred Died handler reads the mark; a
-	-- storm or kill-floor mark set first is kept.
+	-- #136: mark combat knockouts for the round-end log, in either order: with deferred signals this runs before
+	-- the Died handler reads the mark; if Died was handled first (immediate signals), its "other" entry is fixed.
+	-- A storm or kill-floor mark set first is kept.
 	CombatService.onKnockout(function(victim: number, _attacker: number)
+		if RoundReport.markWeapon(knockouts, victim) then
+			return
+		end
 		if participants[victim] and not markedCause[victim] then
 			markedCause[victim] = "weapon"
 		end
