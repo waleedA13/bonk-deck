@@ -58,6 +58,32 @@ return table.freeze({
 	HitboxAxisBottom = -1.75,
 	HitboxAxisTop = 1.75,
 
+	-- Head zone (#114): a sphere HeadOffset above the root, judged in the same rewound pose as the capsule. A hit is
+	-- a headshot when the projectile's CENTRE, followed on through the target, enters it before it enters the torso
+	-- (TorsoRadius below) and with no wall in between. The projectile's radius doesn't count, or a fat chicken would
+	-- turn chest shots into headshots. Only models with a Head part have one.
+	-- Measured in Studio (2026-12-16): the default R15 body bots use has its Head centre 1.67 above the root and is
+	-- 1.16 studs across; a player avatar's was 1.57. So the zone is the head players see, from about 1.05 to 2.25
+	-- above the root: a level shot from the eye line (ChestHeight) at someone on the same floor goes through it, and
+	-- bots, which aim at 0.9 above the root, hit the chest. PLACEHOLDERS for #26: re-measure on the skins (#30).
+	HeadOffset = 1.65,
+	HeadRadius = 0.6,
+	-- Melon Head (#114, the card file comes with #106): the head zone grows by this much at most, up from the neck
+	-- (its centre rises by HeadRadius * (scale - 1)), so it keeps sitting on the shoulders. The body capsule never
+	-- grows, so body shots stay exactly as hard.
+	MaxHeadScale = 2,
+	-- The torso for the head-first test (#114): an upright cylinder of this radius from the capsule's bottom up to
+	-- the neck (the head zone's bottom). A shot whose centre enters it before the head went through the chest. The
+	-- R15 upper torso is 2 studs wide and 1 deep, so 0.75 sits between; with it a shot rising at up to about 38
+	-- degrees straight at the head (a target jumping just above you) stays a headshot. PLACEHOLDER for #26.
+	TorsoRadius = 0.75,
+
+	-- The most a weapon's own multipliers can do to one hit together (#114): the last-shot boost times the
+	-- headshot multiplier. PLACEHOLDER for #26: 2.5 keeps a card-free 2x last noodle to the head (2 x 1.5 = 3, 105
+	-- damage) at 87.5, under a full 100 HP. It is not a one-shot guarantee: Damage cards (Extra Crispy x1.15) change
+	-- the weapon's Damage before it, so one copy already makes that shot 100.6. Mewing Streak applies after it.
+	MaxHitMultiplier = 2.5,
+
 	-- Projectile simulation: targets are checked in steps of at most this long, so a fast catch-up segment
 	-- (a backdated shot) still meets targets where they were at that moment.
 	SubstepSeconds = 1 / 60,

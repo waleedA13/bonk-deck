@@ -1,6 +1,7 @@
 --!strict
 -- A ring buffer of one combatant's server positions (#4), so the server can rewind a target to where a shooter saw
--- it and check a shot's origin against where the shooter was. Pure: the caller samples and passes the time.
+-- it and check a shot's origin against where the shooter was. Each sample also keeps the combatant's head scale
+-- (#114, Melon Head), so a rewound shot uses the head the target had then. Pure: the caller samples and passes the time.
 -- Spec: tests/unit/server/Combat/PositionHistory.spec.luau
 
 local PositionHistory = {}
@@ -8,6 +9,7 @@ local PositionHistory = {}
 export type Ring = {
 	times: { number },
 	positions: { Vector3 },
+	headScales: { number },
 	capacity: number,
 	head: number, -- slot of the newest sample
 	count: number,
@@ -17,20 +19,23 @@ function PositionHistory.new(capacity: number): Ring
 	return {
 		times = table.create(capacity, 0),
 		positions = table.create(capacity, Vector3.zero),
+		headScales = table.create(capacity, 1),
 		capacity = capacity,
 		head = 0,
 		count = 0,
 	}
 end
 
--- Adds a sample. A time that isn't newer than the last sample is ignored, so the buffer stays in order.
-function PositionHistory.push(ring: Ring, t: number, position: Vector3)
+-- Adds a sample, with the head scale at that time (1 when nil). A time that isn't newer than the last sample is
+-- ignored, so the buffer stays in order.
+function PositionHistory.push(ring: Ring, t: number, position: Vector3, headScale: number?)
 	if ring.count > 0 and t <= ring.times[ring.head] then
 		return
 	end
 	ring.head = ring.head % ring.capacity + 1
 	ring.times[ring.head] = t
 	ring.positions[ring.head] = position
+	ring.headScales[ring.head] = headScale or 1
 	ring.count = math.min(ring.count + 1, ring.capacity)
 end
 
@@ -60,6 +65,18 @@ function PositionHistory.at(ring: Ring, t: number): Vector3?
 		newer = older
 	end
 	return nil
+end
+
+-- The head scale at time `t`: the newest sample's at or before `t`, never blended (a head is either grown or not).
+-- 1 for an empty buffer or a time before the oldest kept sample.
+function PositionHistory.headScaleAt(ring: Ring, t: number): number
+	for k = 0, ring.count - 1 do
+		local i = slot(ring, k)
+		if ring.times[i] <= t then
+			return ring.headScales[i]
+		end
+	end
+	return 1
 end
 
 -- The closest the combatant came to `point` between t0 and t1: every sample in the window plus the interpolated

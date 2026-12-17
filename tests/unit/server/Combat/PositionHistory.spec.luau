@@ -51,6 +51,48 @@ describe("PositionHistory.at", function()
 	end)
 end)
 
+-- #114: Melon Head grows a target's head zone. The scale is kept with each pose, so a rewound shot uses the head the
+-- target had when the shooter saw it, not the head it has when the server judges the shot.
+describe("PositionHistory.headScaleAt", function()
+	it("is 1 when samples carry no head scale", function()
+		expect(PositionHistory.headScaleAt(filled(8, 4), 11.5)).toBe(1)
+	end)
+
+	it("is 1 for an empty buffer and before the oldest sample", function()
+		expect(PositionHistory.headScaleAt(PositionHistory.new(8), 10)).toBe(1)
+		expect(PositionHistory.headScaleAt(filled(8, 4), 9)).toBe(1)
+	end)
+
+	it("holds the scale of the newest sample at or before the time (no blending)", function()
+		local ring = PositionHistory.new(8)
+		PositionHistory.push(ring, 10, Vector3.zero, 1)
+		PositionHistory.push(ring, 11, Vector3.zero, 2)
+		PositionHistory.push(ring, 12, Vector3.zero, 1)
+		expect(PositionHistory.headScaleAt(ring, 10.9)).toBe(1)
+		expect(PositionHistory.headScaleAt(ring, 11)).toBe(2)
+		expect(PositionHistory.headScaleAt(ring, 11.9)).toBe(2)
+		expect(PositionHistory.headScaleAt(ring, 12)).toBe(1)
+		expect(PositionHistory.headScaleAt(ring, 30)).toBe(1)
+	end)
+
+	it("forgets old scales once the buffer wraps", function()
+		local ring = PositionHistory.new(2)
+		PositionHistory.push(ring, 10, Vector3.zero, 2)
+		PositionHistory.push(ring, 11, Vector3.zero, 1)
+		PositionHistory.push(ring, 12, Vector3.zero, 1)
+		expect(PositionHistory.headScaleAt(ring, 10)).toBe(1)
+	end)
+
+	it("overwrites a wrapped slot's scale with the new sample's", function()
+		local ring = PositionHistory.new(2)
+		PositionHistory.push(ring, 10, Vector3.zero, 2)
+		PositionHistory.push(ring, 11, Vector3.zero, 2)
+		PositionHistory.push(ring, 12, Vector3.zero, 1) -- lands in t = 10's slot
+		expect(PositionHistory.headScaleAt(ring, 11)).toBe(2)
+		expect(PositionHistory.headScaleAt(ring, 12)).toBe(1)
+	end)
+end)
+
 describe("PositionHistory.minDistance", function()
 	it("finds the closest the combatant came to a point inside a time window", function()
 		local ring = filled(8, 6) -- x = 0..5 at t = 10..15
