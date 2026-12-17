@@ -168,3 +168,27 @@ describe("MenuModel.count", function()
 		expect(MenuModel.count(12.9)).toBe("12")
 	end)
 end)
+
+-- #135: a player has no body until PLAY, so a mode whose way in isn't in the game yet (the Practice Range until #24's
+-- remote exists) must stay locked instead of closing the menu onto nothing
+describe("MenuModel.withLocked", function()
+	it("locks the listed modes (SOON) and leaves the rest and the shared list alone", function()
+		local shown = MenuModel.withLocked(MenuModel.MODES, { PracticeRange = true })
+		expect(#shown).toBe(#MenuModel.MODES)
+		for i, mode in shown do
+			local original = MenuModel.MODES[i]
+			expect(mode.id).toBe(original.id)
+			expect(mode.enabled).toBe(if mode.id == "PracticeRange" then false else original.enabled)
+		end
+		for _, mode in MenuModel.MODES do
+			if mode.id == "PracticeRange" then
+				expect(mode.enabled).toBe(true)
+			end
+		end
+	end)
+
+	it("keeps the launch mode as the one the picker opens on", function()
+		local shown = MenuModel.withLocked(MenuModel.MODES, { PracticeRange = true })
+		expect(shown[MenuModel.defaultMode(shown)].id).toBe("CafeteriaClash")
+	end)
+end)

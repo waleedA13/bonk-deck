@@ -79,3 +79,96 @@ describe("MapRotation.next", function()
 		expect(seenNew).toBe(true)
 	end)
 end)
+
+describe("MapRotation.offer", function()
+	it("offers nothing with fewer than two maps", function()
+		local state = MapRotation.new()
+		expect(MapRotation.offer(state, {}, Random.new(1))).toBeNil()
+		expect(MapRotation.offer(state, { "A" }, Random.new(1))).toBeNil()
+	end)
+
+	it("offers both maps when there are two, and the rotation's pick is the fallback", function()
+		local state = MapRotation.new()
+		MapRotation.next(state, { "A", "B" }, Random.new(3)) -- the first match, by rotation
+		local played = state.last
+		local offer = MapRotation.offer(state, { "B", "A" }, Random.new(4))
+		assert(offer, "expected an offer")
+		expect(offer.choices).toEqual({ "A", "B" }) -- sorted, so the order doesn't give the fallback away
+		expect(offer.fallback).never.toBe(played) -- the rotation's own pick still never repeats a map
+	end)
+
+	it("offers the rotation's pick and one other map when there are more", function()
+		for seed = 1, 20 do
+			local state = MapRotation.new()
+			local offer = MapRotation.offer(state, { "A", "B", "C", "D" }, Random.new(seed))
+			assert(offer, "expected an offer")
+			expect(#offer.choices).toBe(2)
+			expect(table.find(offer.choices, offer.fallback)).never.toBeNil()
+			expect(offer.choices[1]).never.toBe(offer.choices[2])
+		end
+	end)
+end)
+
+describe("MapRotation.offer and chose over many matches", function()
+	it("never offers the map that just played when there are three or more", function()
+		for seed = 1, 20 do
+			local state = MapRotation.new()
+			local rng = Random.new(seed)
+			MapRotation.next(state, { "A", "B", "C" }, rng)
+			for _ = 1, 10 do
+				local played = state.last
+				local offer = MapRotation.offer(state, { "A", "B", "C" }, rng)
+				assert(offer, "expected an offer")
+				expect(table.find(offer.choices, played :: string)).toBeNil()
+				MapRotation.chose(state, offer.fallback, offer.choices[rng:NextInteger(1, 2)])
+			end
+		end
+	end)
+
+	it("keeps the bag clean whatever wins: no map twice in it, and none twice in a row", function()
+		local maps = { "A", "B", "C", "D" }
+		for seed = 1, 20 do
+			local state = MapRotation.new()
+			local rng = Random.new(seed)
+			MapRotation.next(state, maps, rng)
+			for _ = 1, 30 do
+				local played = state.last
+				local offer = MapRotation.offer(state, maps, rng)
+				assert(offer, "expected an offer")
+				local winner = offer.choices[rng:NextInteger(1, 2)]
+				MapRotation.chose(state, offer.fallback, winner)
+				expect(state.last).never.toBe(played)
+				local seen: { [string]: boolean } = {}
+				for _, id in state.bag do
+					expect(seen[id]).toBeNil()
+					seen[id] = true
+				end
+			end
+		end
+	end)
+end)
+
+describe("MapRotation.chose", function()
+	it("plays the voted map and gives the skipped pick the next turn", function()
+		local state = MapRotation.new()
+		local rng = Random.new(5)
+		local offer = MapRotation.offer(state, { "A", "B", "C" }, rng)
+		assert(offer, "expected an offer")
+		local other = if offer.choices[1] == offer.fallback then offer.choices[2] else offer.choices[1]
+		MapRotation.chose(state, offer.fallback, other)
+		expect(state.last).toBe(other)
+		expect(MapRotation.next(state, { "A", "B", "C" }, rng)).toBe(offer.fallback)
+	end)
+
+	it("changes nothing when the rotation's pick won", function()
+		local state = MapRotation.new()
+		local offer = MapRotation.offer(state, { "A", "B", "C" }, Random.new(6))
+		assert(offer, "expected an offer")
+		local bag = table.clone(state.bag)
+		MapRotation.chose(state, offer.fallback, offer.fallback)
+		expect(state.last).toBe(offer.fallback)
+		expect(state.bag).toEqual(bag)
+	end)
+end)
+
+return nil

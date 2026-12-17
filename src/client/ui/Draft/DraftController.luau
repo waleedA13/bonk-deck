@@ -4,12 +4,14 @@
 --   tap / click / gamepad A on a card -> PickCard { cardId }; the server (#16) decides whether it counts
 --   CardPicked (own) -> copies held, for the card's total line next draft
 --   RoundState  -> hide when the draft phase ends; a new match clears the copies
--- Not shown yet: real draft events. #16 is not merged, so only the Studio preview (DraftPreview) feeds this.
+-- While the main menu (#52) is open the draft stays hidden, and nothing on it can be picked; it comes back if the
+-- menu closes before the draft ends. The menu's gui is read by name, as the menu itself switches the HUD.
 
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -20,6 +22,7 @@ local DraftScreen = require(script.Parent.DraftScreen)
 
 local DraftController = {}
 
+local FREE_MOUSE = "BonkDraftMouse"
 local CLOSE_GRACE = 0.6 -- seconds the screen stays after the timer ends, so the last pick's pop is seen
 
 type State = {
@@ -28,9 +31,36 @@ type State = {
 	lastRound: number?,
 	send: (cardId: string) -> (),
 	connections: { RBXScriptConnection },
+	freeing: boolean,
+	iconWas: boolean,
 }
 
 local state: State? = nil
+
+local function menuOpen(): boolean
+	local playerGui = Players.LocalPlayer:FindFirstChild("PlayerGui")
+	local menu = playerGui and playerGui:FindFirstChild("MainMenu")
+	return menu ~= nil and menu:IsA("ScreenGui") and menu.Enabled
+end
+
+-- Hide the draft behind the menu, or bring it back (laid out again, and a gamepad gets the first card).
+local function followMenu(s: State)
+	local screen = s.screen
+	local show = not menuOpen()
+	if screen.gui.Enabled == show then
+		return
+	end
+	screen.gui.Enabled = show
+	if show then
+		DraftScreen.layout(screen)
+		local locked = screen.draft ~= nil and DraftModel.done(screen.draft)
+		if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad and screen.slots[1] and not locked then
+			GuiService.SelectedObject = screen.slots[1].button
+		end
+	elseif GuiService.SelectedObject and GuiService.SelectedObject:IsDescendantOf(screen.gui) then
+		GuiService.SelectedObject = nil
+	end
+end
 
 local function current(): State
 	return assert(state, "DraftController.start() has not run")
@@ -40,7 +70,9 @@ function DraftController.onDraftOffers(payload: Types.DraftOffersPayload)
 	local s = current()
 	local draft = DraftModel.new(payload)
 	if draft then
+		DraftScreen.setHand(s.screen, s.owned)
 		DraftScreen.show(s.screen, draft, s.owned)
+		followMenu(s)
 	end
 end
 
@@ -65,6 +97,7 @@ function DraftController.onCardPicked(payload: Types.CardPickedPayload)
 	-- A Curse you pick goes on the Leader, not into your hand, so it must not count as a copy you own.
 	if HudModel.ownPick(payload, Players.LocalPlayer.UserId) and HudModel.joinsHand(Cards.get(payload.cardId)) then
 		s.owned[payload.cardId] = (s.owned[payload.cardId] or 0) + 1
+		DraftScreen.setHand(s.screen, s.owned) -- your pick joins the fan
 	end
 end
 
@@ -75,7 +108,7 @@ end
 
 local function pick(slot: number)
 	local s = state
-	if s == nil or s.screen.draft == nil then
+	if s == nil or s.screen.draft == nil or not s.screen.gui.Enabled then
 		return
 	end
 	local id = DraftModel.pick(s.screen.draft, slot, Workspace:GetServerTimeNow())
@@ -85,9 +118,36 @@ local function pick(slot: number)
 	end
 end
 
+-- First person's camera locks the mouse again every frame (Modal alone doesn't free it there), so while the draft
+-- is on screen it is freed after the camera each frame, as SettingsController does.
+local function setFree(s: State, on: boolean)
+	if s.freeing == on then
+		return
+	end
+	s.freeing = on
+	if on then
+		s.iconWas = UserInputService.MouseIconEnabled
+		RunService:BindToRenderStep(FREE_MOUSE, Enum.RenderPriority.Camera.Value + 10, function()
+			UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+			UserInputService.MouseIconEnabled = true
+		end)
+	else
+		RunService:UnbindFromRenderStep(FREE_MOUSE)
+		UserInputService.MouseIconEnabled = s.iconWas
+	end
+end
+
 local function render()
 	local s = state
-	if s == nil or s.screen.draft == nil then
+	if s == nil then
+		return
+	end
+	if s.screen.draft then
+		followMenu(s)
+	end
+	-- Only while there is a pick to make: a locked-in player is back in the fight (owner playtest, 16 Dec).
+	setFree(s, s.screen.draft ~= nil and s.screen.gui.Enabled and not DraftModel.done(s.screen.draft))
+	if s.screen.draft == nil then
 		return
 	end
 	local now = Workspace:GetServerTimeNow()
@@ -109,6 +169,8 @@ function DraftController.start()
 		lastRound = nil,
 		send = function() end,
 		connections = {},
+		freeing = false,
+		iconWas = UserInputService.MouseIconEnabled,
 	}
 	state = s
 	table.insert(
@@ -148,6 +210,7 @@ function DraftController.stop()
 	for _, connection in s.connections do
 		connection:Disconnect()
 	end
+	setFree(s, false)
 	DraftScreen.destroy(s.screen)
 	state = nil
 end

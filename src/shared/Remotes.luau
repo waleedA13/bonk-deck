@@ -95,6 +95,14 @@ return table.freeze({
 	-- fire it.
 	LeaderChanged = remoteEvent("LeaderChanged"),
 
+	-- Client to server: (Types.SetReadyPayload). "I pressed PLAY" ({ ready = true }) or "I opened the main menu"
+	-- ({ ready = false }) (#135). A player who joins is not in the match until PLAY: no spawn, no draft offers, not
+	-- counted for the Intermission, bots or rewards. The server rate limits it (MatchEntry.RequestsPerSecond),
+	-- parses it strictly (exactly { ready = boolean }) and ignores a repeat. PLAY joins like a late joiner (now in
+	-- the Intermission, else from the next round); the menu leaves like a leaver (out for the round, a bot may take
+	-- the slot, the character is removed). The server's answer is the Player attribute `InMatch`. No reply event.
+	SetReady = remoteEvent("SetReady"),
+
 	-- Maps (#98) -------------------------------------------------------------------------------------------------
 
 	-- Server to all clients: (Types.MapChosenPayload). The map now playing, sent when the server loads a different
@@ -102,6 +110,26 @@ return table.freeze({
 	-- the menu and loading screen can name it. The workspace attributes `MapId`, `MapName` and `MapIcon` always hold
 	-- the same. The server alone picks the map (a rotation). Clients never fire it.
 	MapChosen = remoteEvent("MapChosen"),
+
+	-- Server to all clients: (Types.MapVoteOpenPayload). The vote for the next map opens on the match end screen
+	-- (#128; #129 draws it): two maps, when voting stops and the votes so far. Also sent to a player who joins while
+	-- it is open. Clients never fire it.
+	MapVoteOpen = remoteEvent("MapVoteOpen"),
+
+	-- Client to server: (Types.MapVotePayload). "I vote for this map." The server rate limits it
+	-- (Config.MapVote.RequestsPerSecond), parses it strictly (exactly { mapId }, a short string), then takes it only
+	-- while the vote is open and only for one of the two maps on offer. One live vote per player: a new one replaces
+	-- it. Bots don't vote. A refusal sends nothing back.
+	MapVote = remoteEvent("MapVote"),
+
+	-- Server to all clients: (Types.MapVoteTallyPayload). The votes so far, each time they change. Clients never
+	-- fire it.
+	MapVoteTally = remoteEvent("MapVoteTally"),
+
+	-- Server to all clients: (Types.MapVoteResultPayload). The vote closed: the map the next match plays and whether
+	-- the votes picked it (a tie or no votes: the rotation). MapChosen follows when that map loads. Clients never
+	-- fire it.
+	MapVoteResult = remoteEvent("MapVoteResult"),
 
 	-- Draft (#16) ------------------------------------------------------------------------------------------------
 

@@ -112,6 +112,13 @@ local Config = table.freeze({
 		-- pacing: 10 saves a minute per player at most, against 120 when every open (2 a second) saved.
 		SaveEverySeconds = 6,
 	}),
+
+	-- The vote for the next map (#128). It opens with the match end screen and closes when it ends
+	-- (Round.MatchEndSeconds); the winner loads at the start of the Intermission.
+	MapVote = table.freeze({
+		RequestsPerSecond = 4, -- MapVote rate limit; a player changing their mind taps at most about twice a second
+		TallyEverySeconds = 0.25, -- MapVoteTally goes to everyone at most this often; changes in between are batched
+	}),
 })
 
 return Config
