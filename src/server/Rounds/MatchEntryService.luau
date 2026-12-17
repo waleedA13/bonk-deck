@@ -39,7 +39,7 @@ function MatchEntryService.request(
 	limits[player] = limit
 	local t = now or os.clock()
 	local action: MatchEntry.Action, reason: MatchEntry.Reject?, wish: boolean? =
-		MatchEntry.request(limit, RoundService.inMatch(player.UserId), payload, t)
+		MatchEntry.request(limit, RoundService.entered(player.UserId), payload, t)
 	if reason == "RateLimited" and wish ~= nil then
 		local scheduled = pending[player] ~= nil
 		pending[player] = wish

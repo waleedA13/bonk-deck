@@ -4,9 +4,11 @@
 -- match in progress: a leaver's slot is handed to a bot instead (`takesOver`). A joining player gets a bot's slot
 -- in the lobby only: mid-match a bot may hold a leaver's round wins, and on the podium it may be the winner. With
 -- no player left, every bot goes.
--- #135: `humans` are the players in the match (they pressed PLAY). Each player still in the main menu keeps a seat
--- free, so their PLAY mid-match doesn't push the match past MaxPlayers, but never below one opponent for a player
--- alone in the match (Match.MinPlayers): idle menu players can't stop a match from starting.
+-- #135: `humans` are the players in the match (they pressed PLAY). The lobby fills round the players in the main
+-- menu, leaving their seats free, but never below one opponent for a player alone in the match (Match.MinPlayers):
+-- idle menu players can't stop a match from starting. That floor can still fill the match before a menu player
+-- presses PLAY; the match never grows past MaxPlayers for it: they wait for a seat, and `seatFor` names the bot that
+-- gives one up at the next safe point (RoundService queues them, BotService removes the bot).
 -- Spec: tests/unit/server/Bots/BotFill.spec.luau
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -42,6 +44,32 @@ function BotFill.decide(s: Situation): number
 		return 0
 	end
 	return want - s.bots
+end
+
+export type SeatBot = {
+	id: number,
+	wins: number, -- round wins this match
+	takeover: boolean, -- took a leaver's slot (#22)
+}
+
+-- #135: a player pressed PLAY while the match is full. The bot to remove at the next safe point (a phase start,
+-- before anyone spawns) to give them its seat: the one with the fewest round wins, the newest on a tie. Mid-match
+-- never a bot holding a leaver's slot, and none on the podium (it may be the match winner); in the lobby any bot.
+-- nil: no seat to free, the player waits.
+function BotFill.seatFor(bots: { SeatBot }, phase: string): number?
+	if phase == "MatchEnd" then
+		return nil
+	end
+	local pick: SeatBot? = nil
+	for _, bot in bots do
+		if bot.takeover and phase ~= "Intermission" then
+			continue
+		end
+		if pick == nil or bot.wins < pick.wins or (bot.wins == pick.wins and bot.id < pick.id) then
+			pick = bot
+		end
+	end
+	return if pick then pick.id else nil
 end
 
 export type Leaving = {

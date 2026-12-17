@@ -380,6 +380,16 @@ function MenuController.start()
 	if player.Character then
 		task.spawn(hero, player.Character)
 	end
+	-- #135: MENU mid-round while spectating: the spectator camera holds the view until the server answers (InMatch
+	-- false), then lets go; aim at the backdrop again after it
+	table.insert(
+		connections,
+		player:GetAttributeChangedSignal("InMatch"):Connect(function()
+			if m.gui.Enabled and player:GetAttribute("InMatch") ~= true then
+				task.defer(aimBackdrop, true)
+			end
+		end)
+	)
 
 	table.insert(
 		connections,

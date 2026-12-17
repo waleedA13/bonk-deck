@@ -68,6 +68,7 @@ type Bot = {
 	theme: BotDraft.Theme,
 	shooter: Shooter,
 	attributes: { [string]: any }, -- what CombatService publishes to it (Ammo, FireRate, ReloadEndsAt...)
+	takeover: boolean, -- holds a leaver's slot (#22): never removed mid-match to seat a player (#135)
 	model: Model?,
 	humanoid: Humanoid?,
 	root: BasePart?,
@@ -191,6 +192,7 @@ local function newBot(): Bot
 	}
 	return {
 		id = id,
+		takeover = false,
 		name = freeName(),
 		slot = freeSlot(),
 		theme = BotDraft.pickTheme(rng),
@@ -333,6 +335,23 @@ local function botToRemove(wins: { [number]: number }): Bot?
 	return pick
 end
 
+-- #135: a player pressed PLAY while the match is full. Removes the bot BotFill.seatFor picks to seat them; false
+-- if none can go. RoundService calls it in the lobby and at a phase start, before anyone spawns.
+local function makeSeat(phase: string): boolean
+	local wins = RoundService.snapshot().wins
+	local list: { BotFill.SeatBot } = {}
+	for _, bot in bots do
+		table.insert(list, { id = bot.id, wins = wins[bot.id] or 0, takeover = bot.takeover })
+	end
+	local id = BotFill.seatFor(list, phase)
+	local bot = if id then bots[id] else nil
+	if bot == nil then
+		return false
+	end
+	removeBot(bot)
+	return true
+end
+
 local function fill(t: number)
 	local snap = RoundService.snapshot()
 	local waiting = snap.phase == "Intermission" and snap.endsAt == 0
@@ -386,6 +405,7 @@ local function takeOver(leaverId: number)
 		return
 	end
 	local bot = newBot()
+	bot.takeover = true
 	bots[bot.id] = bot
 	DraftService.adopt(leaverId, bot.id)
 	if not RoundService.handOver(leaverId, bot.id, respawnFor(bot)) then
@@ -429,6 +449,9 @@ end
 local function onPhase(phase: string, snap: RoundService.Snapshot)
 	for _, bot in bots do
 		resetMind(bot)
+		if phase == "Intermission" then
+			bot.takeover = false -- a new match: every slot starts at 0 wins, so it is a fill bot like the rest
+		end
 		local model = bot.model
 		if model and phase ~= "Round" then
 			model:SetAttribute("InRound", false)
@@ -798,6 +821,7 @@ function BotService.start()
 	started = true
 	RoundService.onPhase(onPhase)
 	RoundService.onLeaving(takeOver)
+	RoundService.setSeatMaker(makeSeat)
 	MapService.onLoaded(function()
 		-- a new map (#98): its own nodes, and no bot keeps a route or start node from the old one
 		graph, graphRead = nil, false
