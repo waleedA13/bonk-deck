@@ -172,6 +172,12 @@ MenuModel.SHELVES = {
 -- and looks north at the menu board over the serving counter; the drawn sky is left out and an ink dim pushes
 -- the map back, further on the inner pages, whose small labels sit over the wall pictures.
 MenuModel.MAP_NAME = "CafeteriaClash"
+
+-- The map the server loaded (#98 puts it in Workspace under its id and sets `MapId`), else Cafeteria Clash.
+function MenuModel.mapName(): string
+	local id = workspace:GetAttribute("MapId")
+	return if type(id) == "string" and id ~= "" then id else MenuModel.MAP_NAME
+end
 MenuModel.BACKDROP_EYE = Vector3.new(0, 10, -8)
 MenuModel.BACKDROP_TARGET = Vector3.new(0, 12.5, -55)
 MenuModel.DIM_HOME = 0.78

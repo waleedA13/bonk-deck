@@ -188,7 +188,8 @@ local function slab(
 	text: string,
 	kind: UiKit.ButtonKind,
 	onPress: () -> (),
-	word: boolean?
+	word: boolean?,
+	hover: number?
 ): Slab
 	local holder = empty(name, parent)
 	holder.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -262,7 +263,7 @@ local function slab(
 		if menu.callbacks.sound then
 			menu.callbacks.sound("Hover")
 		end
-	end)
+	end, hover)
 	return { holder = holder, button = button, scale = scale, soon = nil }
 end
 
@@ -356,7 +357,7 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 	edgeGui.IgnoreGuiInset = true
 	edgeGui.DisplayOrder = 20
 	edgeGui.Parent = parent
-	local onMap = Workspace:FindFirstChild(MenuModel.MAP_NAME) ~= nil
+	local onMap = Workspace:FindFirstChild(MenuModel.mapName()) ~= nil
 	local clouds = if onMap then {} else MenuTitle.backdrop(edgeGui)
 	local dim = Instance.new("Frame")
 	dim.Name = "Dim"
@@ -578,9 +579,10 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 			holderParent: Instance,
 			text: string,
 			kind: UiKit.ButtonKind,
-			onPress: () -> ()
+			onPress: () -> (),
+			hover: number?
 		): any
-			return slab(menu, name, holderParent, text, kind, onPress)
+			return slab(menu, name, holderParent, text, kind, onPress, nil, hover)
 		end,
 		corner = corner,
 		inkStroke = inkStroke,
@@ -938,6 +940,7 @@ end
 function MainMenu.setHero(menu: Menu, character: Model?)
 	menu.hero:ClearAllChildren()
 	if not character then
+		menu.skinStage.setAvatar(nil)
 		return
 	end
 	local archivable = character.Archivable
@@ -954,6 +957,7 @@ function MainMenu.setHero(menu: Menu, character: Model?)
 	end
 	copy:PivotTo(CFrame.new()) -- frozen in the pose it was copied in: nothing simulates in a ViewportFrame
 	copy.Parent = menu.hero
+	menu.skinStage.setAvatar(character)
 	-- Cameras don't replicate into PlayerGui, so the menu makes its own. Characters face -Z: look from the front.
 	local camera = Instance.new("Camera")
 	camera.FieldOfView = 30
@@ -1004,6 +1008,7 @@ function MainMenu.showPage(menu: Menu, name: PageName)
 	new.Visible = true
 	menu.skinStage.idle(name == "Skins" and not MenuMotion.reduced)
 	menu.tabs.Visible = name ~= "Home"
+	menu.badge.Visible = name == "Home" -- it sits where the tabs appear
 	local dim = menu.edgeGui:FindFirstChild("Dim") :: Frame
 	if dim.BackgroundTransparency < 1 then -- the map is the backdrop
 		local goal = if name == "Home" then MenuModel.DIM_HOME else MenuModel.DIM_PAGE
@@ -1017,7 +1022,8 @@ function MainMenu.showPage(menu: Menu, name: PageName)
 	if name ~= "Home" then
 		new.Position = OFF_RIGHT
 	end
-	MenuMotion.to(old, "SlideOut", { Position = if name == "Home" then OFF_RIGHT else OFF_LEFT }, function()
+	-- Both pages ride one tween, so they stay a screen apart and never draw over each other.
+	MenuMotion.to(old, "SlideIn", { Position = if name == "Home" then OFF_RIGHT else OFF_LEFT }, function()
 		if menu.page ~= oldName then
 			old.Visible = false
 		end

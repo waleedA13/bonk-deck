@@ -214,6 +214,50 @@ describe("MainMenu", function()
 		expect(#menu.loops).toBe(0)
 	end)
 
+	it("uses whatever map the server loaded as the backdrop, not only Cafeteria Clash", function()
+		local map = Instance.new("Folder")
+		map.Name = "PoolParty"
+		map.Parent = workspace
+		workspace:SetAttribute("MapId", "PoolParty")
+		local other = MainMenu.new(
+			parent,
+			MenuModel.MODES,
+			{ play = function() end, skins = function() end, settings = function() end }
+		)
+		local sky = other.edgeGui:FindFirstChild("Sky")
+		MainMenu.destroy(other)
+		workspace:SetAttribute("MapId", nil)
+		map:Destroy()
+		expect(sky).toBeNil()
+	end)
+
+	it("hides the player badge as soon as home slides away, so it never sits over the tabs", function()
+		MainMenu.showPage(menu, "Skins")
+		expect(menu.badge.Visible).toBe(false)
+		MainMenu.showHome(menu)
+		expect(menu.badge.Visible).toBe(true)
+	end)
+
+	it("stands your own character on the stage when there is one, the headshot only when there isn't", function()
+		local character = Instance.new("Model")
+		character.Name = "Hero"
+		local head = Instance.new("Part")
+		head.Name = "Head"
+		head.Size = Vector3.new(2, 1, 1)
+		head.Parent = character
+		character.PrimaryPart = head
+		MainMenu.setSkin(menu, MenuModel.SKINS[1].id)
+		local stage = menu.skinStage
+		expect(stage.face.Visible).toBe(true)
+		MainMenu.setHero(menu, character)
+		expect(stage.view:FindFirstChild("Hero", true)).never.toBeNil()
+		expect(stage.view.Visible).toBe(true)
+		expect(stage.face.Visible).toBe(false)
+		MainMenu.setHero(menu, nil)
+		expect(stage.face.Visible).toBe(true)
+		expect(stage.view.Visible).toBe(false)
+	end)
+
 	it("opens Characters and Store from home and comes back", function()
 		for _, name in { "Skins", "Store" } do
 			MainMenu.showPage(menu, name :: any)

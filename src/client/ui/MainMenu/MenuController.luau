@@ -195,7 +195,13 @@ local function aimBackdrop(open: boolean)
 	end
 	local character = Players.LocalPlayer.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
-	if open and Workspace:FindFirstChild(MenuModel.MAP_NAME) then
+	local map = if open then Workspace:FindFirstChild(MenuModel.mapName()) else nil
+	-- A map can carry its own `MenuCamera` part; the fixed spot only fits Cafeteria Clash.
+	local spot = map and map:FindFirstChild("MenuCamera", true)
+	if spot and spot:IsA("BasePart") then
+		camera.CameraType = Enum.CameraType.Scriptable
+		camera.CFrame = spot.CFrame
+	elseif map and map.Name == MenuModel.MAP_NAME then
 		camera.CameraType = Enum.CameraType.Scriptable
 		camera.CFrame = CFrame.lookAt(MenuModel.BACKDROP_EYE, MenuModel.BACKDROP_TARGET)
 	elseif open and root and root:IsA("BasePart") then
