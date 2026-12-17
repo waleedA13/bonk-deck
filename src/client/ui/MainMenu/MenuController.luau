@@ -400,7 +400,11 @@ function MenuController.start()
 		connections,
 		player:GetAttributeChangedSignal("InMatch"):Connect(function()
 			if m.gui.Enabled and player:GetAttribute("InMatch") ~= true then
-				task.defer(aimBackdrop, true)
+				task.defer(function()
+					if menu == m and m.gui.Enabled then
+						aimBackdrop(true)
+					end
+				end)
 			end
 		end)
 	)
@@ -415,12 +419,18 @@ function MenuController.start()
 		connections,
 		Workspace.ChildAdded:Connect(function(child: Instance)
 			if child.Name == MenuModel.MAP_NAME and m.gui.Enabled then
-				task.defer(aimBackdrop, true)
+				task.defer(function()
+					if menu == m and m.gui.Enabled then
+						aimBackdrop(true)
+					end
+				end)
 			end
 		end)
 	)
 	-- #135: MENU removes the body, but Roblox's ControlModule keeps its old Humanoid and calls Player:Move every
-	-- frame ("player currently has no character"): its controls are off while there is no character
+	-- frame ("player currently has no character"): its controls go off as the body goes and stay off while there
+	-- is none, and its move call skips while there is no character (its disable step and a controller switch, a
+	-- touch after a mouse, still call it once)
 	task.spawn(function()
 		local scripts = player:WaitForChild("PlayerScripts")
 		local module = scripts:WaitForChild("PlayerModule", 10)
@@ -433,6 +443,14 @@ function MenuController.start()
 		if not ok or controls == nil or menu ~= m then
 			return
 		end
+		local move = controls.moveFunction
+		if typeof(move) == "function" then
+			controls.moveFunction = function(who: Player, ...)
+				if who.Character ~= nil then
+					move(who, ...)
+				end
+			end
+		end
 		local function follow()
 			if player.Character then
 				controls:Enable()
@@ -442,6 +460,12 @@ function MenuController.start()
 		end
 		follow()
 		table.insert(connections, player:GetPropertyChangedSignal("Character"):Connect(follow))
+		table.insert(
+			connections,
+			player.CharacterRemoving:Connect(function()
+				controls:Disable() -- while Character is still set
+			end)
+		)
 	end)
 
 	table.insert(

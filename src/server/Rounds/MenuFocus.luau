@@ -17,6 +17,8 @@ local STREAM_WAIT = 5 -- seconds a stream request may wait
 
 local anchor: BasePart? = nil
 local started = false
+local watchers: { [Player]: RBXScriptConnection } = {}
+local spot = MenuBackdrop.focusPoint(MenuBackdrop.MAP_NAME, Vector3.zero) -- where the part stands
 
 local function part(): BasePart
 	local existing = anchor
@@ -31,15 +33,24 @@ local function part(): BasePart
 	new.CanTouch = false
 	new.Transparency = 1
 	new.Size = Vector3.one
-	new.Position = MenuBackdrop.focusPoint(MenuBackdrop.MAP_NAME, Vector3.zero)
+	new.Position = spot
 	new.Parent = workspace
 	anchor = new
+	if existing then
+		-- the old part went (something cleared it): move everyone still focused on it to the new one
+		for player in watchers do
+			if player.ReplicationFocus == existing then
+				player.ReplicationFocus = new
+			end
+		end
+	end
 	return new
 end
 
 -- Moves the focus to `map`'s backdrop spot (the map just loaded, or the one in Workspace).
 function MenuFocus.place(map: Model)
-	part().Position = MenuBackdrop.focusPoint(map.Name, map:GetPivot().Position)
+	spot = MenuBackdrop.focusPoint(map.Name, map:GetPivot().Position)
+	part().Position = spot
 end
 
 -- Sets or clears `player`'s focus from whether they have a character.
@@ -82,13 +93,20 @@ function MenuFocus.start()
 		end
 	end)
 	local function watch(player: Player)
-		player:GetPropertyChangedSignal("Character"):Connect(function()
+		watchers[player] = player:GetPropertyChangedSignal("Character"):Connect(function()
 			MenuFocus.refresh(player)
 		end)
 		MenuFocus.refresh(player)
 		task.spawn(streamAhead, player)
 	end
 	Players.PlayerAdded:Connect(watch)
+	Players.PlayerRemoving:Connect(function(player: Player)
+		local watcher = watchers[player]
+		if watcher then
+			watcher:Disconnect()
+		end
+		watchers[player] = nil
+	end)
 	for _, player in Players:GetPlayers() do
 		watch(player)
 	end

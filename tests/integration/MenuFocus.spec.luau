@@ -15,10 +15,14 @@ local expect = JestGlobals.expect
 local afterAll = JestGlobals.afterAll
 
 local made: { Instance } = {}
+local shared: BasePart? = nil -- MenuFocus's own part, made by these specs
 
 afterAll(function()
 	for _, instance in made do
 		instance:Destroy()
+	end
+	if shared then
+		shared:Destroy() -- MenuFocus makes a new one the next time it needs it
 	end
 end)
 
@@ -33,6 +37,7 @@ describe("MenuFocus", function()
 		local focus = fake.ReplicationFocus
 		expect(focus ~= nil and focus:IsA("BasePart")).toBe(true)
 		local part = focus :: BasePart
+		shared = part
 		expect(part.Parent).toBe(workspace)
 		expect(part.Anchored).toBe(true)
 		expect(part.CanCollide).toBe(false)
