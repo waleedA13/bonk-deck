@@ -128,6 +128,33 @@ export type MapChosenPayload = {
 	icon: string?, -- the map's `Icon` attribute (an rbxassetid), when it has one
 }
 
+-- MapVoteOpen, server to all clients (#128): the vote for the next map is open, on the match end screen. Also sent
+-- to a player who joins while it is open.
+export type MapVoteOpenPayload = {
+	choices: { MapChosenPayload }, -- the two maps, sorted by id; counts[i] is the votes for choices[i]
+	endsAt: number, -- workspace:GetServerTimeNow() when voting stops (the match end screen's own end)
+	counts: { number },
+}
+
+-- MapVote, client to server (#128): "I vote for this map." Only an offered map, only while the vote is open; a new
+-- vote replaces the player's last one. Anything else is dropped.
+export type MapVotePayload = {
+	mapId: string,
+}
+
+-- MapVoteTally, server to all clients (#128): the votes so far, each time they change.
+export type MapVoteTallyPayload = {
+	counts: { number }, -- in the order of MapVoteOpenPayload.choices
+}
+
+-- MapVoteResult, server to all clients (#128): the vote closed. The map loads at the start of the Intermission
+-- (MapChosen follows when it is a different map from the one that just played).
+export type MapVoteResultPayload = {
+	id: string, -- the map the next match plays
+	byVote: boolean, -- false: a tie or no votes, so the rotation picked
+	counts: { number },
+}
+
 -- DraftOffers, server to ONE client only: that player's private offers for this draft.
 export type DraftOffersPayload = {
 	offers: { CardId },
