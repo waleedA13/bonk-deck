@@ -31,7 +31,7 @@ Nobody waits for a teammate's approval. Before merging, the author (or their age
    - Secrets, web calls, config: `security-audit`.
 3. Fix every real finding and re-run until it's clean. Push back on a finding only with a reason you can state.
 4. Post one PR comment: which reviews ran, what they found, what you fixed, what you skipped and why, and what you checked by hand in Studio (PC and phone emulator for anything visible).
-5. Merge once CI is green (until CI exists: once the review is clean and the local checks pass), and for agents only after their person says to merge that PR. Docs-only commits pushed straight to `main` skip this.
+5. Merge once CI is green and the review is clean, and for agents only after their person says to merge that PR. Docs-only commits pushed straight to `main` skip this.
 
 If you change a file in another role's area, or the shared remotes and types modules, tell its owner in Discord before you merge (no need to wait for a reply).
 

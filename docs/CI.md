@@ -16,7 +16,7 @@ test       Unit + integration tests inside Roblox (Jest, via Open Cloud)        
 - Every check in a job runs even if an earlier one fails, so one run shows every problem.
 - A new push to a PR cancels that PR's older run. Every push to `main` gets its own run, so merges close together never drop one.
 - `test` jobs of different PRs run at the same time. Roblox allows 5 Luau task starts per minute per API key. When that's used up, Roblox answers 429 and jest-roblox waits (up to 90 s for the rate limit, about 7 min for place capacity) and retries. Each run's tasks are pinned to the place version that run uploaded, so parallel runs can share the one CI place. There's no shared concurrency group: GitHub keeps only one waiting job per group and cancels the others.
-- **Set up for bonk-deck (#40, 2026-12-17):** the `test` job runs on every PR that changes more than docs, on the private `BONK DECK CI` experience (ids in HANDOFF §2). The specs run on a server there, so client code that hooks `RenderStepped` or `BindToRenderStep` under a spec must check `RunService:IsClient()` first.
+- **Set up for bonk-deck (#40, 2026-12-16):** the `test` job runs on every PR that changes more than docs, on the private `BONK DECK CI` experience (ids in HANDOFF §2). The specs run on a server there, so client code that hooks `RenderStepped`, `PreRender` or `BindToRenderStep` under a spec must check `RunService:IsClient()` first.
 - StyLua and Selene check `tools/` as well as `src` and `tests`. Types aren't checked there: scripts in `tools/` aren't in a Rojo project, so luau-lsp has no sourcemap for them.
 - **Weekly run:** it tests `main` with nothing changed, so a failure means the Open Cloud key expired or was revoked, or a Roblox engine update broke a spec. GitHub emails the person who last edited the schedule when a scheduled run fails. It also counts as key use, so the 60-day "unused" expiry never triggers.
 - `static` saves the built game place (`game-place`) as a download on the run page for 7 days.
@@ -101,7 +101,7 @@ Useful filters:
 
 ## Owner setup (once, before the `test` job can run)
 
-**Done for bonk-deck (#40, 2026-12-17).** CI experience `BONK DECK CI` (universe `10789040165`, place `138525723214256`), User key `bonk-deck-ci` on waleedA13's account, **expires 16 Mar 2027**: rotate it before then (step 2, "Rotating"). The steps below stay as the reference for rotating the key or setting up a new repo.
+**Done for bonk-deck (#40, 2026-12-16).** CI experience `BONK DECK CI` (universe `10789040165`, place `138525723214256`), User key `bonk-deck-ci` on waleedA13's account, **expires 16 Mar 2027**: rotate it before then (step 2, "Rotating"). The steps below stay as the reference for rotating the key or setting up a new repo.
 
 Without the secret and both variables, the `test` job passes with a "Tests skipped" warning.
 
