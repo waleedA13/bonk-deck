@@ -298,15 +298,24 @@ local function spawnAt(p: Participant, at: CFrame)
 	p.respawning = false
 	if participants[p.id] ~= p then
 		-- left while spawning: a player's character goes with the player, a bot's model is ours to clear, and a
-		-- player who went back to the menu (#135) has no body there (unless they pressed PLAY again: the new spawn
-		-- replaces it)
+		-- player who went back to the menu (#135) keeps no body: not in the menu, and not after a quick PLAY again
+		-- either, unless that new entry's own spawn is loading and will replace it. A body outside the match could
+		-- still shoot the players in it.
 		local player = p.player
+		local current = participants[p.id]
 		if ok and character then
 			if player == nil then
 				character:Destroy()
-			elseif player.Parent ~= nil and participants[p.id] == nil then
+			elseif
+				player.Parent ~= nil
+				and character.Parent ~= nil
+				and not (current and (current.respawning or current.character == character))
+			then
 				if player.Character == character then
 					player.Character = nil
+				end
+				if current == nil or current.character == nil then
+					CombatService.untrack(p.id) -- combat tracked it on CharacterAdded; nothing else is tracked for them
 				end
 				character:Destroy()
 			end

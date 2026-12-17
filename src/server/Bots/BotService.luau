@@ -336,10 +336,12 @@ end
 local function fill(t: number)
 	local snap = RoundService.snapshot()
 	local waiting = snap.phase == "Intermission" and snap.endsAt == 0
-	-- #135: only players who pressed PLAY count (one sitting in the menu gets no bots and holds no slot), but the
-	-- wait runs from the first player in the server, so time in the menu is queue time and a late PLAY fills at once
+	-- #135: only players who pressed PLAY are in the match; each one still in the menu keeps a seat free (BotFill).
+	-- The wait runs from the first player in the server, so time in the menu is queue time and a late PLAY fills at
+	-- once.
 	local humans = #RoundService.players()
-	if waiting and #Players:GetPlayers() > 0 then
+	local inServer = #Players:GetPlayers()
+	if waiting and inServer > 0 then
 		waitingSince = waitingSince or t
 	else
 		waitingSince = nil
@@ -350,6 +352,7 @@ local function fill(t: number)
 		waitedSeconds = if waitingSince then t - waitingSince else 0,
 		humans = humans,
 		bots = botCount(),
+		inMenu = math.max(inServer - humans, 0),
 	})
 	for _ = 1, change do
 		addBot()

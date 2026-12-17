@@ -4,7 +4,9 @@
 -- remote with { ready = true } when they press PLAY, and { ready = false } when they open the menu again; leaving
 -- through the menu counts like leaving the server (out for the round, a bot may take the slot).
 -- The request: rate limit first (per player, RequestsPerSecond in a one-second window, a NaN clock refused), then a
--- strict parse, then the rule: a change of state is acted on, a repeat is ignored.
+-- strict parse, then the rule: a change of state is acted on, a repeat is ignored. Over the limit nothing happens now,
+-- but the latest wish is kept and applied when the window reopens (MatchEntryService), so the client's menu and the
+-- server agree in the end.
 -- Spec: tests/unit/server/Rounds/MatchEntry.spec.luau
 
 export type Action = "Join" | "Leave" | "Ignore"
@@ -60,11 +62,17 @@ local function allow(limit: Limit, now: number): boolean
 	return true
 end
 
+-- When a rate-limited player's window opens again.
+function MatchEntry.reopensAt(limit: Limit): number
+	return limit.windowStart + 1
+end
+
 -- One SetReady request from a player who is (`inMatch`) or isn't in the match. Returns the action and, when it is
--- "Ignore", why.
-function MatchEntry.request(limit: Limit, inMatch: boolean, payload: unknown, now: number): (Action, Reject?)
+-- "Ignore", why. A rate-limited request also returns what it asked for (nil if the payload is bad), so the caller
+-- can apply the latest wish once the window reopens instead of leaving the client's menu out of step.
+function MatchEntry.request(limit: Limit, inMatch: boolean, payload: unknown, now: number): (Action, Reject?, boolean?)
 	if not allow(limit, now) then
-		return "Ignore", "RateLimited"
+		return "Ignore", "RateLimited", MatchEntry.parse(payload)
 	end
 	local ready = MatchEntry.parse(payload)
 	if ready == nil then
