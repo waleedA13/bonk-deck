@@ -110,6 +110,23 @@ describe("MatchEntry.request", function()
 		expect((MatchEntry.request(limit, false, { ready = true }, 11.1))).toBe("Join")
 	end)
 
+	it(
+		"still reads the wish of a rate-limited request, so the latest one can be applied when the window reopens",
+		function()
+			local limit = MatchEntry.newLimit()
+			for _ = 1, MatchEntry.RequestsPerSecond do
+				MatchEntry.request(limit, true, { ready = true }, 10)
+			end
+			local action, reason, wish = MatchEntry.request(limit, true, { ready = false }, 10.3)
+			expect(action).toBe("Ignore")
+			expect(reason).toBe("RateLimited")
+			expect(wish).toBe(false)
+			local _, _, bad = MatchEntry.request(limit, true, { ready = "no" }, 10.4)
+			expect(bad).toBe(nil)
+			expect(MatchEntry.reopensAt(limit)).toBe(11)
+		end
+	)
+
 	it("allows a menu open and a PLAY inside one second (the fastest honest use)", function()
 		expect(MatchEntry.RequestsPerSecond >= 2).toBe(true)
 		local limit = MatchEntry.newLimit()

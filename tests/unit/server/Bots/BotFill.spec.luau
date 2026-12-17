@@ -21,6 +21,7 @@ local function decide(fields: { [string]: any }): number
 		waitedSeconds = 0,
 		humans = 1,
 		bots = 0,
+		inMenu = 0,
 	}
 	for k, v in fields do
 		given[k] = v
@@ -40,6 +41,22 @@ describe("BotFill.decide", function()
 		expect(decide({ humans = 0, waitedSeconds = AFTER * 10 })).toBe(0)
 		expect(decide({ humans = 0, bots = 3, waitedSeconds = AFTER * 10 })).toBe(-3)
 		expect(decide({ humans = 1, waitedSeconds = AFTER * 10 })).toBe(MAX - 1)
+	end)
+
+	it("keeps a seat for each player still in the menu, so their late PLAY doesn't overfill the match", function()
+		-- one player in the match, two in the menu: 3 bots, and room for both menu players
+		expect(decide({ waitedSeconds = AFTER, inMenu = 2 })).toBe(MAX - 3)
+		expect(decide({ waiting = false, humans = 2, inMenu = 1 })).toBe(MAX - 3)
+		-- a player who opens the server's menu during the countdown gets a bot's seat back
+		expect(decide({ waiting = false, humans = 2, bots = 4, inMenu = 1 })).toBe(-1)
+	end)
+
+	it("still gives a player alone in the match one bot to play, however many sit in the menu", function()
+		expect(decide({ waitedSeconds = AFTER, inMenu = MAX - 1 })).toBe(1)
+		expect(decide({ waitedSeconds = AFTER, inMenu = MAX - 1, bots = 1 })).toBe(0)
+		expect(decide({ waitedSeconds = AFTER - 0.1, inMenu = MAX - 1 })).toBe(0)
+		-- two in the match need no bot to start
+		expect(decide({ waiting = false, humans = 2, inMenu = MAX - 2 })).toBe(0)
 	end)
 
 	it("fills the empty slots as soon as a countdown starts with 2 or more players", function()
