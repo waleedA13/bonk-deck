@@ -208,4 +208,31 @@ export type DeckStatePayload = {
 	decks: { Deck },
 }
 
+-- Packs (#107) ----------------------------------------------------------------------------------------------------
+
+-- Why the server didn't open a pack.
+--   NoPacks     the player has no unopened pack
+--   BadPayload  the request carried something; OpenPack carries nothing
+--   NotLoaded   the player's save isn't loaded, so nothing can be opened
+export type PackRefusal = "NoPacks" | "BadPayload" | "NotLoaded"
+
+-- One card from an opened pack, after it was added. `new`: the player didn't own it before. `level`: its level now.
+-- `brainCells`: what a duplicate of a card already at Config.Packs.MaxCardLevel turned into (0 otherwise).
+export type PackCard = { cardId: CardId, level: number, new: boolean, brainCells: number }
+
+-- OpenPack, client to server: "open one of my packs". It carries nothing (FireServer with no arguments).
+
+-- PackResult, server to ONE client: the answer to each OpenPack the rate limit let through. `cards` in the order the
+-- pack holds them (the pity card first in a pity pack). `packs`: unopened packs left, set whenever the save is
+-- loaded. On a refusal nothing changed.
+export type PackResultPayload = {
+	ok: boolean,
+	reason: PackRefusal?,
+	cards: { PackCard }?,
+	packs: number?,
+}
+
+-- PackState, server to ONE client: the player's unopened packs, when their save loads and when a match grants packs.
+export type PackStatePayload = { packs: number }
+
 return nil

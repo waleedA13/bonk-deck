@@ -132,4 +132,19 @@ return table.freeze({
 	-- Server to ONE client: (Types.DeckStatePayload). That player's owned cards and saved decks, when their save
 	-- loads and after each accepted SaveDeck, for the deck builder (#110). Clients never fire it.
 	DeckState = remoteEvent("DeckState"),
+
+	-- Packs (#107) -----------------------------------------------------------------------------------------------
+
+	-- Client to server: nothing. "Open one of my packs." The server rate limits it (Config.Packs.OpenRequestsPerSecond),
+	-- refuses anything sent with it, checks the save is loaded and has an unopened pack, rolls the pack with its own
+	-- Random (PackRoller), adds the cards, saves, then answers with PackResult. Packs are earned only, never sold.
+	OpenPack = remoteEvent("OpenPack"),
+
+	-- Server to ONE client: (Types.PackResultPayload). The answer to that player's OpenPack: the cards and their new
+	-- levels, or the refusal, and the packs left. Clients never fire it.
+	PackResult = remoteEvent("PackResult"),
+
+	-- Server to ONE client: (Types.PackStatePayload). That player's unopened packs, when their save loads and when a
+	-- match grants packs. Clients never fire it.
+	PackState = remoteEvent("PackState"),
 })
