@@ -40,7 +40,7 @@ function PackRequests.handle(
 	if payload ~= nil then
 		return { ok = false, reason = "BadPayload" }
 	end
-	local ok, reason, cards, packs = open(player)
+	local ok: boolean, reason: Types.PackRefusal?, cards: { Types.PackCard }?, packs: number? = open(player)
 	return { ok = ok, reason = reason, cards = cards, packs = packs }
 end
 
