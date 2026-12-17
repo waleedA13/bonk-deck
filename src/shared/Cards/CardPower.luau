@@ -94,6 +94,7 @@ function CardPower.stats(fighter: Fighter): Stats
 	}
 	for _, id in fighter.cards do
 		local card = Cards.get(id)
+		assert(card, `CardPower: unknown card {id}`)
 		copies[id] = (copies[id] or 0) + 1
 		local copy = copies[id]
 		local weight = Stacking.copyWeight(copy)
@@ -122,8 +123,11 @@ function CardPower.stats(fighter: Fighter): Stats
 			end
 		end
 	end
-	for _, id in fighter.curses or {} do
-		for _, effect in Cards.get(id).effects do
+	local curses: { string } = fighter.curses or {}
+	for _, id in curses do
+		local card = Cards.get(id)
+		assert(card, `CardPower: unknown card {id}`)
+		for _, effect in card.effects do
 			local curse = effect :: CardTypes.CurseEffect
 			if curse.kind == "curse" and curse.stat == "ReloadTime" and curse.mul then
 				table.insert(stats.reloadCurses, { mul = curse.mul, uses = curse.uses or math.huge })
@@ -273,7 +277,7 @@ end
 -- `holding` is what the fighter already has (one copy each by default: none).
 function CardPower.cardValue(id: string, rng: Random, trials: number, holding: { string }?, options: Options?): number?
 	local card = Cards.get(id)
-	if not CardPower.measurable(card) then
+	if not card or not CardPower.measurable(card) then
 		return nil
 	end
 	local total, pairs = 0, 0
