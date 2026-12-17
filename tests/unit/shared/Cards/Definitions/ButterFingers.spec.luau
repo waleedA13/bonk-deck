@@ -26,6 +26,7 @@ describe("Butter Fingers", function()
 			rarity = "Based",
 			type = "Curse",
 			target = "Leader",
+			image = "rbxassetid://107150819396769",
 			effects = { { kind = "curse", stat = "ReloadTime", mul = 1.5, uses = 2 } },
 		})
 	end)

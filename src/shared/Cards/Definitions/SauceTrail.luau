@@ -9,6 +9,7 @@ local card: CardTypes.Card = {
 	rarity = "Based",
 	type = "Curse",
 	target = "Leader",
+	image = "rbxassetid://123445015134550",
 	effects = {
 		{ kind = "curse", mark = "SauceTrail", seconds = 10 },
 	},

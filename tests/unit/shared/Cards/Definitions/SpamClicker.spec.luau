@@ -26,6 +26,7 @@ describe("Spam Clicker", function()
 			rarity = "Mid",
 			type = "Upgrade",
 			target = "Self",
+			image = "rbxassetid://138873287680007",
 			effects = {
 				{ kind = "stat", stat = "FireRate", mul = 1.25 },
 				{ kind = "stat", stat = "Damage", mul = 0.9 },
