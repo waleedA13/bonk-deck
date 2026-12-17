@@ -24,7 +24,10 @@
 -- #12: weapon picks open in the Intermission and close when round 1 starts (CombatService.setPicksOpen).
 -- #98: each match's Intermission starts by loading the next map (MapService), before anyone respawns, and the loop
 -- only uses the loaded map's `Spawn`, `StormCenter` and `KillFloor` parts.
--- Rules: MatchRules, StormRules, RoundFlow (specs in tests/unit/server/Rounds/). The wiring is checked in Studio.
+-- #136: outside a round a respawn takes the pad with the most room (SpawnRules); each player's new character gets
+-- `SpawnFacing` (the pad's look vector), which the client turns its first-person camera to.
+-- Rules: MatchRules, StormRules, RoundFlow, SpawnRules, RoundReport (specs in tests/unit/server/Rounds/). The
+-- wiring is checked in Studio.
 
 local CollectionService = game:GetService("CollectionService")
 local HttpService = game:GetService("HttpService")
@@ -41,6 +44,8 @@ local MapService = require(script.Parent.Parent.Maps.MapService)
 local MapVoteService = require(script.Parent.Parent.Maps.MapVoteService)
 local MatchRules = require(script.Parent.MatchRules)
 local RoundFlow = require(script.Parent.RoundFlow)
+local RoundReport = require(script.Parent.RoundReport)
+local SpawnRules = require(script.Parent.SpawnRules)
 local StormRules = require(script.Parent.StormRules)
 
 -- How a participant comes back to life: spawn at `at` and return the new character (nil if it couldn't).
@@ -95,6 +100,10 @@ local roster: { [number]: boolean } = {} -- who started this round (late joiners
 -- whole map, so one height is enough; a map with kill floors at different heights needs a per-part test.
 local killFloorY: number? = nil
 local knockoutOrder: { number } = {}
+-- #136: this round's knockouts with their causes, printed when it ends (RoundReport), and the cause marked for a
+-- death waiting for its Died event (weapon from CombatService.onKnockout, storm or kill floor from knockOutByMap).
+local knockouts: { RoundReport.Knockout } = {}
+local markedCause: { [number]: RoundReport.Cause } = {}
 local stormCentre = Vector3.zero
 local nextStormTick = 0
 local lastWinner: number? = nil
@@ -247,13 +256,47 @@ local function padCFrame(pad: BasePart): CFrame
 	return pad.CFrame * CFrame.new(0, pad.Size.Y / 2 + ROOT_ABOVE_PAD, 0)
 end
 
--- A random pad for a respawn outside a round.
-local function anySpawn(): CFrame
+-- Spawns asked for while a phase starts; they run after the phase listeners (see onPhase).
+local pendingSpawns: { { p: Participant, at: CFrame } } = {}
+
+-- Where everyone but `p` is or is about to be: a queued or loading spawn's pad, else a living body.
+local function bodiesBut(p: Participant?): { Vector3 }
+	local bodies: { Vector3 } = {}
+	local queued: { [Participant]: boolean } = {}
+	for _, job in pendingSpawns do
+		queued[job.p] = true
+		if job.p ~= p then
+			table.insert(bodies, job.at.Position)
+		end
+	end
+	for _, other in participants do
+		if other == p or queued[other] then
+			continue
+		end
+		local target = other.spawnTarget
+		local character = other.character
+		local root = if character and character.Parent then character.PrimaryPart else nil
+		if other.respawning and target then
+			table.insert(bodies, target.Position)
+		elseif root then
+			table.insert(bodies, root.Position)
+		end
+	end
+	return bodies
+end
+
+-- The pad with the most room for `p`'s respawn outside a round (#136: a random pad stacked bodies on one pad).
+local function anySpawn(p: Participant?): CFrame
 	local pads = spawnPads()
-	if #pads == 0 then
+	local spots = table.create(#pads)
+	for i, pad in pads do
+		spots[i] = pad.Position
+	end
+	local i = SpawnRules.roomiest(spots, bodiesBut(p), rng)
+	if i == nil then
 		return CFrame.new(0, ROOT_ABOVE_PAD + 5, 0)
 	end
-	return padCFrame(pads[rng:NextInteger(1, #pads)])
+	return padCFrame(pads[i])
 end
 
 local function stormCentres(): { Vector3 }
@@ -294,10 +337,14 @@ end
 local scheduleRespawn: (p: Participant) -> ()
 
 -- Someone in the match is down. In a round they stay out until the next one; outside a round they come back.
-local function knockedOut(p: Participant)
+-- `cause` is for the round-end log (RoundReport.cause: a marked cause wins, then `cause`, else "other").
+local function knockedOut(p: Participant, cause: RoundReport.Cause?)
+	local why: RoundReport.Cause = RoundReport.cause(markedCause[p.id], cause)
+	markedCause[p.id] = nil
 	if phase == "Round" and alive[p.id] then
 		alive[p.id] = nil
 		table.insert(knockoutOrder, p.id)
+		table.insert(knockouts, { id = p.id, cause = why })
 		setInRound(p.id, false)
 	elseif phase == "Intermission" then
 		scheduleRespawn(p)
@@ -352,7 +399,7 @@ local function spawnAt(p: Participant, at: CFrame)
 			p.character = nil
 		end
 		warn(`[Rounds] couldn't spawn {p.id}: {if ok then "no character" else character}`)
-		knockedOut(p)
+		knockedOut(p, "noCharacter")
 		return
 	end
 	if p.died then
@@ -360,6 +407,11 @@ local function spawnAt(p: Participant, at: CFrame)
 	end
 	p.character = character
 	p.held = nil
+	if p.player then
+		-- #136: the pad's facing, for the client to turn its camera to (in first person the body follows the
+		-- camera, which otherwise keeps whatever way it pointed before: at the sky, at a wall)
+		character:SetAttribute("SpawnFacing", (target or at).LookVector)
+	end
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	if humanoid then
 		p.died = humanoid.Died:Connect(function()
@@ -373,13 +425,14 @@ end
 scheduleRespawn = function(p: Participant)
 	task.delay(Config.Round.IntermissionRespawnSeconds, function()
 		if participants[p.id] == p and phase == "Intermission" and humanoidOf(p) == nil then
-			spawnAt(p, anySpawn())
+			spawnAt(p, anySpawn(p))
 		end
 	end)
 end
 
 -- Knocks out `p` from a storm or kill floor: no attacker, so combat fires no Knockout for it.
-local function knockOutByMap(p: Participant, humanoid: Humanoid)
+local function knockOutByMap(p: Participant, humanoid: Humanoid, cause: RoundReport.Cause)
+	markedCause[p.id] = cause -- read by knockedOut when Died fires
 	humanoid.Health = 0
 	local payload: Types.KnockoutPayload = { victim = p.id, attacker = nil, weaponId = nil }
 	Remotes.Knockout:FireAllClients(payload)
@@ -402,9 +455,6 @@ local function guarded<A>(name: string, hook: (A) -> any, arg: A)
 		warn(`[Rounds] DataRuntime.{name} failed: {err}`)
 	end
 end
-
--- Spawns asked for while a phase starts; they run after the phase listeners (see onPhase).
-local pendingSpawns: { { p: Participant, at: CFrame } } = {}
 
 local playerRespawn: (player: Player) -> Respawn
 
@@ -450,6 +500,8 @@ local function startRound(t: number)
 	table.clear(alive)
 	table.clear(roster)
 	table.clear(knockoutOrder)
+	table.clear(knockouts)
+	table.clear(markedCause)
 	roundStartedAt = t
 	nextStormTick = t
 	stormCentre = StormRules.pickCentre(stormCentres(), rng)
@@ -469,8 +521,23 @@ local function startRound(t: number)
 	end
 end
 
-local function finishRound(winner: number?, t: number)
+local function finishRound(winner: number?, t: number, timedOut: boolean)
 	MatchRules.recordRound(match, winner)
+	-- #136: one line per round for the server console (F9), so a playtest shows why each round ended. Someone
+	-- whose health hit 0 this frame (Died not handled yet) is logged as down, not counted as alive; the round rule
+	-- itself is unchanged.
+	local report = table.clone(knockouts)
+	local standing = 0
+	for _, id in aliveIds() do
+		local p = participants[id]
+		local humanoid = p and p.character and p.character:FindFirstChildOfClass("Humanoid")
+		if p and not p.respawning and humanoid and humanoid.Health <= 0 then
+			table.insert(report, { id = id, cause = RoundReport.cause(markedCause[id], nil) })
+		else
+			standing += 1
+		end
+	end
+	print(RoundReport.line(match.round, t - roundStartedAt, standing, timedOut, report))
 	lastWinner = winner
 	guarded("roundFinished", DataRuntime.roundFinished, humans(roster))
 	publishLeader()
@@ -537,7 +604,7 @@ enter = function(next: Types.RoundPhase, t: number)
 		waiting = count() < Config.Match.MinPlayers
 		for _, p in participants do
 			setInRound(p.id, false)
-			table.insert(pendingSpawns, { p = p, at = anySpawn() }) -- everyone fresh for the new match
+			table.insert(pendingSpawns, { p = p, at = anySpawn(p) }) -- everyone fresh for the new match
 		end
 	elseif next == "Round" then
 		waiting = false
@@ -591,7 +658,7 @@ local function stormTick(t: number)
 		if humanoid and root and StormRules.outside(root.Position, payload.centre, payload.radius) then
 			humanoid:TakeDamage(StormRules.damage(tick))
 			if humanoid.Health <= 0 then
-				knockOutByMap(p, humanoid)
+				knockOutByMap(p, humanoid, "storm")
 			end
 		end
 	end
@@ -606,7 +673,7 @@ local function killFloorCheck()
 		local humanoid = humanoidOf(p)
 		local root = if p.character and p.character ~= p.held then p.character.PrimaryPart else nil
 		if humanoid and root and StormRules.belowKillFloor(root.Position.Y, top) then
-			knockOutByMap(p, humanoid)
+			knockOutByMap(p, humanoid, "killFloor")
 		end
 	end
 end
@@ -630,13 +697,17 @@ function RoundService.step(at: number?)
 		for id in table.clone(alive) do
 			local p = participants[id]
 			if p and not p.respawning and p.character ~= nil and humanoidOf(p) == nil then
-				knockedOut(p)
+				-- a Humanoid at 0 health is a death whose Died hasn't fired yet: its cause is the map mark or combat
+				local character = p.character :: Model
+				local humanoid = if character.Parent then character:FindFirstChildOfClass("Humanoid") else nil
+				knockedOut(p, if humanoid then nil else "noCharacter")
 			end
 		end
 		stormTick(t)
-		local over, winner = MatchRules.roundOver(aliveIds(), t >= phaseEndsAt)
+		local timedOut = t >= phaseEndsAt
+		local over, winner = MatchRules.roundOver(aliveIds(), timedOut)
 		if over then
-			finishRound(winner, t)
+			finishRound(winner, t, timedOut)
 		end
 	elseif t >= phaseEndsAt then
 		local nextPhase: Types.RoundPhase = RoundFlow.after(phase, { players = count(), matchOver = false })
@@ -660,7 +731,7 @@ addParticipant = function(id: number, respawn: Respawn, player: Player?, spawn: 
 		player:SetAttribute("InRound", false)
 	end
 	if spawn then
-		task.spawn(spawnAt, p, anySpawn())
+		task.spawn(spawnAt, p, anySpawn(p))
 	end
 end
 
@@ -735,11 +806,12 @@ function RoundService.handOver(fromId: number, toId: number, respawn: Respawn, a
 	end
 	local wasAlive = alive[fromId]
 	alive[fromId] = nil
+	markedCause[fromId] = nil
 	if phase == "Round" and wasAlive then
 		alive[toId] = true
-		task.spawn(spawnAt, bot, where or anySpawn())
+		task.spawn(spawnAt, bot, where or anySpawn(bot))
 	elseif phase == "Intermission" then
-		task.spawn(spawnAt, bot, anySpawn())
+		task.spawn(spawnAt, bot, anySpawn(bot))
 	end
 	publishLeader()
 	return true
@@ -755,7 +827,16 @@ function RoundService.removeParticipant(id: number)
 	if p.died then
 		p.died:Disconnect()
 	end
+	if phase == "Round" and alive[id] then
+		-- Died fired this frame but its handler hasn't run yet (a death and a quit together): log the death, as
+		-- handOver does
+		local humanoid = p.character and p.character:FindFirstChildOfClass("Humanoid")
+		local down = not p.respawning and humanoid ~= nil and humanoid.Health <= 0
+		local cause: RoundReport.Cause = if down then RoundReport.cause(markedCause[id], nil) else "left"
+		table.insert(knockouts, { id = id, cause = cause })
+	end
 	alive[id] = nil
+	markedCause[id] = nil
 	roster[id] = nil
 	MatchRules.remove(match, id)
 	publishLeader()
@@ -918,6 +999,17 @@ function RoundService.start()
 	started = true
 	Players.CharacterAutoLoads = false
 	MapVoteService.start()
+	-- #136: mark combat knockouts for the round-end log, in either order: with deferred signals this runs before
+	-- the Died handler reads the mark; if Died was handled first (immediate signals), its "other" entry is fixed.
+	-- A storm or kill-floor mark set first is kept.
+	CombatService.onKnockout(function(victim: number, _attacker: number)
+		if RoundReport.markWeapon(knockouts, victim) then
+			return
+		end
+		if participants[victim] and not markedCause[victim] then
+			markedCause[victim] = "weapon"
+		end
+	end)
 	enter("Intermission", now())
 	Players.PlayerAdded:Connect(join)
 	for _, player in Players:GetPlayers() do
