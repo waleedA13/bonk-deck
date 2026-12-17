@@ -1,0 +1,297 @@
+--!strict
+-- How much a card helps in a straight fight (#26): a seeded duel simulation on the real weapon stats, card stacking
+-- and hit multipliers. Two fighters face each other and fire as fast as their weapon allows; each shot hits with
+-- `hitChance`, a hit is a headshot with `headChance`. Magazines, reloads, the 2x last noodle, the hit multiplier cap,
+-- health, shields, heal on hit, Mewing Streak and Butter Fingers are all counted.
+--
+-- What it can't see: movement (Zoomies, Moon Shoes, Triple Jump), dodge drops (Banana Drop), projectile speed
+-- (Rocket Noodles: hit chance in a real fight), marks (Sauce Trail), cover, the storm and more than two players.
+-- `cardValue` says nil for a card that only does those things. Use it to rank cards against each other and to catch
+-- outliers, not as a promise of real win rates.
+--
+-- Pure. Spec: tests/unit/shared/Cards/CardPower.spec.luau; the rarity bands: CardBalance.spec.luau.
+local Cards = require(script.Parent)
+local CardTypes = require(script.Parent.CardTypes)
+local Stacking = require(script.Parent.Stacking)
+local WeaponConfig = require(script.Parent.Parent.Weapons.WeaponConfig)
+
+local CardPower = {}
+
+export type Fighter = {
+	weapon: string, -- a WeaponConfig weapon id
+	cards: { string }, -- Upgrade card ids held, one entry per copy
+	curses: { string }?, -- Curse card ids on this fighter (they are the Leader)
+	hitChance: number?, -- this fighter's aim, in place of Options.hitChance (a better or worse player)
+}
+
+export type Options = {
+	hitChance: number, -- share of shots that hit
+	headChance: number, -- share of hits that are headshots
+	streakSeconds: number, -- seconds each fighter has gone unhit when the duel starts (Mewing Streak)
+	maxSeconds: number, -- a duel still going after this long is a draw
+}
+
+-- A fighter's numbers once their cards are counted. The PascalCase fields are the card stats.
+export type Stats = {
+	Damage: number,
+	FireRate: number,
+	MagSize: number,
+	ReloadTime: number,
+	ProjectileSpeed: number,
+	lastShotMultiplier: number,
+	headshotMultiplier: number,
+	maxHealth: number,
+	shield: number,
+	healFraction: number,
+	airJumps: number,
+	streaks: { { everySeconds: number, bonus: number, maxBonus: number, weight: number } },
+	reloadCurses: { { mul: number, uses: number } }, -- Butter Fingers style: the next `uses` reloads take x`mul`
+}
+
+local BASE_HEALTH = 100 -- GDD
+local MAX_HIT_MULTIPLIER = 2.5 -- CombatConfig.MaxHitMultiplier (server); the spec checks they match
+
+CardPower.MaxHitMultiplier = MAX_HIT_MULTIPLIER
+
+CardPower.Defaults = table.freeze({
+	hitChance = 0.5, -- a moving target at mid range; both fighters the same, so it shifts values only a little
+	headChance = 0.15,
+	streakSeconds = 6, -- a fight starts a few seconds after the last one ended
+	maxSeconds = 30,
+} :: Options)
+
+local STAT_NAMES: { CardTypes.StatName } = { "Damage", "FireRate", "MagSize", "ReloadTime", "ProjectileSpeed" }
+
+-- The same rule as the server's ModifierStack.resolve: (base + sum(add)) * product(mul), weighted by copy.
+local function resolve(base: number, modifiers: { { add: number?, mul: number?, copy: number } }): number
+	local added, multiplier = 0, 1
+	for _, modifier in modifiers do
+		local weight = Stacking.copyWeight(modifier.copy)
+		if modifier.add then
+			added += modifier.add * weight
+		end
+		if modifier.mul then
+			multiplier *= 1 + (modifier.mul - 1) * weight
+		end
+	end
+	return math.max(0, (base + added) * multiplier)
+end
+
+function CardPower.stats(fighter: Fighter): Stats
+	local weapon = WeaponConfig.Weapons[fighter.weapon]
+	assert(weapon, `CardPower: unknown weapon {fighter.weapon}`)
+	local modifiers: { [string]: { { add: number?, mul: number?, copy: number } } } = {}
+	local copies: { [string]: number } = {}
+	local healthAdds: { { add: number?, mul: number?, copy: number } } = {}
+	local stats = {
+		lastShotMultiplier = weapon.lastShotMultiplier,
+		headshotMultiplier = weapon.headshotMultiplier,
+		shield = 0,
+		healFraction = 0,
+		airJumps = 0,
+		streaks = {},
+		reloadCurses = {},
+	}
+	for _, id in fighter.cards do
+		local card = Cards.get(id)
+		copies[id] = (copies[id] or 0) + 1
+		local copy = copies[id]
+		local weight = Stacking.copyWeight(copy)
+		for _, effect in card.effects do
+			if effect.kind == "stat" then
+				local stat = effect :: CardTypes.StatEffect
+				local list = if stat.stat == "MaxHealth" then healthAdds else (modifiers[stat.stat] or {})
+				table.insert(list, { add = stat.add, mul = stat.mul, copy = copy })
+				if stat.stat ~= "MaxHealth" then
+					modifiers[stat.stat] = list
+				end
+			elseif effect.kind == "shield" then
+				stats.shield += (effect :: CardTypes.ShieldEffect).amount * weight
+			elseif effect.kind == "onHit" then
+				stats.healFraction += (effect :: CardTypes.OnHitEffect).healFraction * weight
+			elseif effect.kind == "jump" then
+				stats.airJumps += (effect :: CardTypes.JumpEffect).airJumps * weight
+			elseif effect.kind == "streak" then
+				local streak = effect :: CardTypes.StreakEffect
+				table.insert(stats.streaks, {
+					everySeconds = streak.everySeconds,
+					bonus = streak.bonus,
+					maxBonus = streak.maxBonus,
+					weight = weight,
+				})
+			end
+		end
+	end
+	for _, id in fighter.curses or {} do
+		for _, effect in Cards.get(id).effects do
+			local curse = effect :: CardTypes.CurseEffect
+			if curse.kind == "curse" and curse.stat == "ReloadTime" and curse.mul then
+				table.insert(stats.reloadCurses, { mul = curse.mul, uses = curse.uses or math.huge })
+			elseif curse.kind == "curse" and curse.stat then
+				modifiers[curse.stat] = modifiers[curse.stat] or {}
+				table.insert(modifiers[curse.stat], { add = curse.add, mul = curse.mul, copy = 1 })
+			end
+		end
+	end
+	for _, name in STAT_NAMES do
+		(stats :: any)[name] = resolve((weapon :: any)[name], modifiers[name] or {})
+	end
+	local result = stats :: any
+	result.MagSize = math.max(1, math.floor(result.MagSize))
+	result.maxHealth = resolve(BASE_HEALTH, healthAdds)
+	result.healFraction = math.min(result.healFraction, 1)
+	return result :: Stats
+end
+
+type Live = {
+	stats: Stats,
+	hitChance: number,
+	health: number,
+	shield: number,
+	ammo: number,
+	nextShot: number,
+	lastHitAt: number,
+	reloads: number,
+}
+
+local function live(stats: Stats, hitChance: number?, startAt: number, options: Options): Live
+	return {
+		stats = stats,
+		hitChance = hitChance or options.hitChance,
+		health = stats.maxHealth,
+		shield = stats.shield,
+		ammo = stats.MagSize,
+		nextShot = startAt,
+		lastHitAt = -options.streakSeconds,
+		reloads = 0,
+	}
+end
+
+local function streakMultiplier(stats: Stats, secondsSinceHit: number): number
+	local bonus = 0
+	for _, streak in stats.streaks do
+		local steps = math.floor(math.max(0, secondsSinceHit) / streak.everySeconds)
+		bonus += math.min(steps * streak.bonus, streak.maxBonus) * streak.weight
+	end
+	return 1 + bonus
+end
+
+local function reloadTime(shooter: Live): number
+	local seconds = shooter.stats.ReloadTime
+	for _, curse in shooter.stats.reloadCurses do
+		if shooter.reloads < curse.uses then
+			seconds *= curse.mul
+		end
+	end
+	shooter.reloads += 1
+	return seconds
+end
+
+-- One shot from `shooter` at `target` at time `t`.
+local function shoot(shooter: Live, target: Live, t: number, rng: Random, options: Options)
+	local stats = shooter.stats
+	shooter.ammo -= 1
+	local boosted = shooter.ammo == 0 and stats.lastShotMultiplier > 1
+	if shooter.ammo == 0 then
+		shooter.ammo = stats.MagSize
+		shooter.nextShot = t + math.max(1 / stats.FireRate, reloadTime(shooter))
+	else
+		shooter.nextShot = t + 1 / stats.FireRate
+	end
+	if rng:NextNumber() >= shooter.hitChance then
+		return
+	end
+	local head = rng:NextNumber() < options.headChance
+	local multiplier = (if boosted then stats.lastShotMultiplier else 1)
+		* (if head then stats.headshotMultiplier else 1)
+	local damage = stats.Damage
+		* math.min(multiplier, MAX_HIT_MULTIPLIER)
+		* streakMultiplier(stats, t - shooter.lastHitAt)
+	local blocked = math.min(target.shield, damage)
+	target.shield -= blocked
+	target.health -= damage - blocked
+	target.lastHitAt = t
+	shooter.health = math.min(stats.maxHealth, shooter.health + damage * stats.healFraction)
+end
+
+-- 1 if `a` wins, 0 if `b` wins, 0.5 for a draw (both down at once, or nobody down by `maxSeconds`).
+local function fight(a: Stats, aim: number?, b: Stats, bim: number?, rng: Random, options: Options): number
+	local reaction = 0.25 -- who sees whom first: a random head start of up to this many seconds
+	local x = live(a, aim, rng:NextNumber() * reaction, options)
+	local y = live(b, bim, rng:NextNumber() * reaction, options)
+	while true do
+		local t = math.min(x.nextShot, y.nextShot)
+		if t > options.maxSeconds then
+			return 0.5
+		end
+		if x.nextShot == t then
+			shoot(x, y, t, rng, options)
+		end
+		if y.nextShot == t and y.health > 0 then
+			shoot(y, x, t, rng, options)
+		end
+		if x.health <= 0 and y.health <= 0 then
+			return 0.5
+		elseif y.health <= 0 then
+			return 1
+		elseif x.health <= 0 then
+			return 0
+		end
+	end
+end
+
+-- `a`'s share of `trials` duels against `b`.
+function CardPower.duel(a: Fighter, b: Fighter, rng: Random, trials: number, options: Options?): number
+	local opts = options or CardPower.Defaults
+	local sa, sb = CardPower.stats(a), CardPower.stats(b)
+	local won = 0
+	for _ = 1, trials do
+		won += fight(sa, a.hitChance, sb, b.hitChance, rng, opts)
+	end
+	return won / trials
+end
+
+-- Can the duel see what this card does?
+function CardPower.measurable(card: CardTypes.Card): boolean
+	for _, effect in card.effects do
+		if effect.kind == "stat" then
+			local stat = (effect :: CardTypes.StatEffect).stat
+			if stat ~= "MoveSpeed" and stat ~= "JumpHeight" and stat ~= "ProjectileSpeed" then
+				return true
+			end
+		elseif effect.kind == "shield" or effect.kind == "onHit" or effect.kind == "streak" then
+			return true
+		elseif effect.kind == "curse" and (effect :: CardTypes.CurseEffect).stat ~= nil then
+			return true
+		end
+	end
+	return false
+end
+
+-- The share of duels a card adds (an Upgrade, on its holder) or takes away (a Curse, on its target), against the same
+-- build without it, averaged over every weapon pairing. 0.1 means 50% becomes 60%. nil: the duel can't see it.
+-- `holding` is what the fighter already has (one copy each by default: none).
+function CardPower.cardValue(id: string, rng: Random, trials: number, holding: { string }?, options: Options?): number?
+	local card = Cards.get(id)
+	if not CardPower.measurable(card) then
+		return nil
+	end
+	local total, pairs = 0, 0
+	for _, mine in WeaponConfig.PickOrder do
+		for _, theirs in WeaponConfig.PickOrder do
+			local base: Fighter = { weapon = mine, cards = table.clone(holding or {}) }
+			local with: Fighter = { weapon = mine, cards = table.clone(holding or {}) }
+			if card.type == "Curse" then
+				with.curses = { id }
+			else
+				table.insert(with.cards, id)
+			end
+			local them: Fighter = { weapon = theirs, cards = {} }
+			total += CardPower.duel(with, them, rng, trials, options) - CardPower.duel(base, them, rng, trials, options)
+			pairs += 1
+		end
+	end
+	return total / pairs
+end
+
+return table.freeze(CardPower)

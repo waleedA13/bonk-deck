@@ -1108,8 +1108,8 @@ describe("CombatService: damage, shields, heals and knockouts (#12)", function()
 		expect(humanoidOf(plain).MaxHealth).toBe(100)
 		expect(healthOf(plain)).toBe(100)
 		local _, thicc = carded("Thicc", Vector3.new(10, 0, 0), t, { Cards.get("ThiccSkin") })
-		expect(humanoidOf(thicc).MaxHealth).toBe(125)
-		expect(healthOf(thicc)).toBe(125)
+		expect(humanoidOf(thicc).MaxHealth).toBe(115)
+		expect(healthOf(thicc)).toBe(115)
 	end)
 
 	it("lets a card shield take a hit first; the hit still counts, and #21 sees only the health taken", function()
@@ -1323,7 +1323,7 @@ describe("CombatService.onKnockout (#16 counts kills for the last-place tie-brea
 end)
 
 describe("CombatService: Leader Curses (#16)", function()
-	local SLOW_RELOAD = BLASTER.ReloadTime * 1.5
+	local SLOW_RELOAD = BLASTER.ReloadTime * 2
 
 	local function curse(player: any, now: number)
 		LeaderCurses.set(player.UserId, { Cards.get("ButterFingers") } :: any, now, now + 60)
@@ -1341,7 +1341,7 @@ describe("CombatService: Leader Curses (#16)", function()
 		return now
 	end
 
-	it("makes the Leader's next 2 reloads take 50% longer, and the 3rd normal", function()
+	it("makes the Leader's next 2 reloads take twice as long, and the 3rd normal", function()
 		local t = freshTime()
 		local leader = combatant("Leader", Vector3.zero, t)
 		curse(leader, t)

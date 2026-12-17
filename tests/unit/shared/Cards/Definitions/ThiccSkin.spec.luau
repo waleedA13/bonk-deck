@@ -1,5 +1,5 @@
 --!strict
--- Thicc Skin (#14, plan card 4): Mid Upgrade, +25 max HP.
+-- Thicc Skin (#14, plan card 4): Mid Upgrade, +15 max HP (was +25 until the balance pass, #26).
 local ServerScriptService = game:GetService("ServerScriptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -19,7 +19,7 @@ local function card(): Cards.Card
 end
 
 describe("Thicc Skin", function()
-	it("is in the catalog with the plan's values", function()
+	it("is in the catalog with the balance pass values (#26)", function()
 		expect(card()).toEqual({
 			id = "ThiccSkin",
 			name = "Thicc Skin",
@@ -27,19 +27,19 @@ describe("Thicc Skin", function()
 			type = "Upgrade",
 			target = "Self",
 			image = "rbxassetid://98828196336292",
-			effects = { { kind = "stat", stat = "MaxHealth", add = 25 } },
+			effects = { { kind = "stat", stat = "MaxHealth", add = 15 } },
 		})
 	end)
 
-	it("shows +25 max HP, and half that on a 3rd copy", function()
-		expect(CardText.effectLine(card())).toBe("+25 max HP")
-		expect(CardText.effectLine(card(), 3)).toBe("+12.5 max HP")
+	it("shows +15 max HP, and half that on a 3rd copy", function()
+		expect(CardText.effectLine(card())).toBe("+15 max HP")
+		expect(CardText.effectLine(card(), 3)).toBe("+7.5 max HP")
 		expect(CardText.isHalfValue(card(), 3)).toBe(true)
 	end)
 
 	it("adds max HP through the modifier stack, the 3rd copy at half value", function()
-		expect(CardBuild.stat(CardBuild.new({ card() }), "MaxHealth", 100)).toBe(125)
-		expect(CardBuild.stat(CardBuild.new({ card(), card(), card() }), "MaxHealth", 100)).toBe(162.5)
+		expect(CardBuild.stat(CardBuild.new({ card() }), "MaxHealth", 100)).toBe(115)
+		expect(CardBuild.stat(CardBuild.new({ card(), card(), card() }), "MaxHealth", 100)).toBe(137.5)
 	end)
 end)
 

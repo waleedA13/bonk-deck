@@ -192,7 +192,7 @@ describe("DraftService.pick", function()
 			-- combat publishes weapon stats as Player attributes every client can read, so no build during the draft
 			expect(builds[1]).toBeNil()
 			DraftService.phase("Round", snap("Round"))
-			expect(maxHealth(1)).toBe(125)
+			expect(maxHealth(1)).toBe(115)
 		end
 	)
 
@@ -234,8 +234,8 @@ describe("DraftService close", function()
 		draft()
 		DraftService.pick(1, "ThiccSkin")
 		DraftService.phase("Round", snap("Round"))
-		expect(maxHealth(2)).toBe(125)
-		expect(maxHealth(BOT)).toBe(125)
+		expect(maxHealth(2)).toBe(115)
+		expect(maxHealth(BOT)).toBe(115)
 		for _, to in { 1, 2, 3 } do
 			local got = sentTo(to)
 			expect(#got).toBe(4) -- one per seat, the bot's included
@@ -355,7 +355,7 @@ describe("DraftService match lifecycle", function()
 		DraftService.adopt(1, -2)
 		expect(#DraftService.cardsOf(1)).toBe(0)
 		expect(#DraftService.cardsOf(-2)).toBe(1)
-		expect(maxHealth(-2)).toBe(125)
+		expect(maxHealth(-2)).toBe(115)
 		expect(sentTo(2)).toEqual({ { to = 2, id = -2, cardId = "ThiccSkin" } })
 		expect(sentTo(3)).toEqual({ { to = 3, id = -2, cardId = "ThiccSkin" } })
 	end)

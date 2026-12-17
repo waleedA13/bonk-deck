@@ -102,8 +102,8 @@ describe("the draft on the round loop", function()
 		task.wait() -- spawns run on task.spawn after the listeners
 		local healthA, healthB = spawnedWith[A], spawnedWith[B]
 		expect(healthA[1]).toBe(100)
-		expect(healthA[#healthA]).toBe(100 + 25)
-		expect(healthB[#healthB]).toBe(100 + 25)
+		expect(healthA[#healthA]).toBe(100 + 15)
+		expect(healthB[#healthB]).toBe(100 + 15)
 		expect(Config.Draft.Seconds > 0).toBe(true)
 	end)
 end)
