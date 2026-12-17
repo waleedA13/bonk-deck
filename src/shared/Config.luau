@@ -107,6 +107,10 @@ local Config = table.freeze({
 		LevelBonus = 0.02, -- each level past 1 adds this share of the card's own effect (level 5: +8%)
 		MaxLevelDupeBrainCells = 25, -- PLACEHOLDER for #26: Brain Cells for a duplicate of a card at MaxCardLevel
 		OpenRequestsPerSecond = 2, -- OpenPack rate limit; the pack screen opens one and waits for the reply
+		-- At most one save for opened packs every this many seconds per player; opens inside the wait share one
+		-- held save, and the leave and shutdown saves write anything still held. 6 s is the old one-write-per-key
+		-- pacing: 10 saves a minute per player at most, against 120 when every open (2 a second) saved.
+		SaveEverySeconds = 6,
 	}),
 })
 

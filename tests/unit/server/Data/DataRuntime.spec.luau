@@ -21,7 +21,7 @@ local function fakePlayer(userId: number): Player
 	return ({ Name = `P{userId}`, UserId = userId } :: any) :: Player
 end
 
-local function fakeProfile(): any
+local function fakeProfile(data: any?): any
 	local function signal()
 		return {
 			Connect = function()
@@ -30,7 +30,7 @@ local function fakeProfile(): any
 		}
 	end
 	return {
-		Data = ProfileSchema.template(),
+		Data = data or ProfileSchema.template(),
 		SessionLoadCount = 1,
 		IsActive = function()
 			return true
@@ -45,7 +45,8 @@ end
 
 type Logged = { player: Player, kind: string, a: any, b: any }
 
-local function setup()
+-- `data`: what every profile loads with (a fresh save when nil).
+local function setup(data: any?)
 	local logged: { Logged } = {}
 	local analytics = Analytics.new({
 		logStep = function(player: Player, step: number)
@@ -63,7 +64,7 @@ local function setup()
 	local service = DataService.new({
 		store = {
 			StartSessionAsync = function()
-				return fakeProfile()
+				return fakeProfile(if data then ProfileSchema.copy(data) else nil)
 			end,
 		},
 		rules = {
@@ -317,6 +318,23 @@ describe("DataRuntime packs (#107)", function()
 		expect((DataRuntime.cardLevels(player) :: any).Zoomies).toBe(1)
 		expect(DataRuntime.openPackRequest(player, nil, 1)).toEqual({ ok = false, reason = "NoPacks", packs = 0 })
 		expect(DataRuntime.openPackRequest(player, { count = 1 }, 1)).toEqual({ ok = false, reason = "BadPayload" })
+	end)
+
+	it("logs a PackOpened analytics event for an opened pack only, not for a refusal", function()
+		local saved = ProfileSchema.template()
+		saved.packs = 1
+		local service, logged = setup(saved)
+		local player = fakePlayer(1)
+		service:playerAdded(player)
+		expect((DataRuntime.openPackRequest(player, nil, 1) :: any).ok).toBe(true)
+		expect((DataRuntime.openPackRequest(player, nil, 2) :: any).reason).toBe("NoPacks")
+		local opened = 0
+		for _, entry in logged do
+			if entry.kind == "custom" and entry.a == "PackOpened" then
+				opened += entry.b
+			end
+		end
+		expect(opened).toBe(1)
 	end)
 end)
 
