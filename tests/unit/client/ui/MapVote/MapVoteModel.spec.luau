@@ -1,0 +1,185 @@
+--!strict
+-- The map vote screen's rules (#129): which payloads it draws, which taps it sends, the countdown and the winner.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
+
+local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local MapVoteModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.MapVote.MapVoteModel)
+
+local describe = JestGlobals.describe
+local it = JestGlobals.it
+local expect = JestGlobals.expect
+
+local NOW = 1000
+
+local function payload(): any
+	return {
+		choices = {
+			{ id = "CafeteriaClash", name = "Cafeteria Clash", icon = "rbxassetid://123" } :: any,
+			{ id = "GrandmasBackyard", name = "Grandma's Backyard" },
+		},
+		endsAt = NOW + 10,
+		counts = { 0, 1 },
+	}
+end
+
+local function open(): MapVoteModel.Vote
+	return assert(MapVoteModel.new(payload()))
+end
+
+describe("MapVoteModel.new", function()
+	it("takes the two maps, their icons, the end time and the counts", function()
+		local vote = open()
+		expect(#vote.choices).toBe(2)
+		expect(vote.choices[1].name).toBe("Cafeteria Clash")
+		expect(vote.choices[1].icon).toBe("rbxassetid://123")
+		expect(vote.choices[2].icon).toBeNil()
+		expect(vote.counts[2]).toBe(1)
+		expect(vote.mine).toBeNil()
+		expect(vote.winner).toBeNil()
+	end)
+
+	it("drops a payload that is not a vote between two maps", function()
+		expect(MapVoteModel.new(nil)).toBeNil()
+		local one = payload()
+		table.remove(one.choices)
+		expect(MapVoteModel.new(one)).toBeNil()
+		local three = payload()
+		table.insert(three.choices, { id = "Third", name = "Third" })
+		expect(MapVoteModel.new(three)).toBeNil()
+		local noId = payload()
+		noId.choices[1].id = ""
+		expect(MapVoteModel.new(noId)).toBeNil()
+		local nanEnd = payload()
+		nanEnd.endsAt = 0 / 0
+		expect(MapVoteModel.new(nanEnd)).toBeNil()
+	end)
+
+	it("falls back to the id for a missing name, and drops an icon that is not an image id", function()
+		local p = payload()
+		p.choices[1].name = nil
+		p.choices[1].icon = "javascript:1"
+		local vote = assert(MapVoteModel.new(p))
+		expect(vote.choices[1].name).toBe("CafeteriaClash")
+		expect(vote.choices[1].icon).toBeNil()
+	end)
+
+	it("starts from zero when the counts are missing or wrong", function()
+		local p = payload()
+		p.counts = { -1, "2" :: any }
+		local vote = assert(MapVoteModel.new(p))
+		expect(vote.counts[1]).toBe(0)
+		expect(vote.counts[2]).toBe(0)
+	end)
+end)
+
+describe("MapVoteModel.tally", function()
+	it("takes new counts in the order of the choices", function()
+		local vote = open()
+		expect(MapVoteModel.tally(vote, { counts = { 3, 2 } })).toBe(true)
+		expect(vote.counts[1]).toBe(3)
+		expect(vote.counts[2]).toBe(2)
+	end)
+
+	it("ignores counts that don't fit the two maps", function()
+		local vote = open()
+		expect(MapVoteModel.tally(vote, { counts = { 3 } })).toBe(false)
+		expect(MapVoteModel.tally(vote, { counts = { 1, 0 / 0 } })).toBe(false)
+		expect(MapVoteModel.tally(vote, nil)).toBe(false)
+		expect(vote.counts[2]).toBe(1)
+	end)
+
+	it("ignores a tally after the result", function()
+		local vote = open()
+		MapVoteModel.finish(vote, { id = "CafeteriaClash", byVote = true, counts = { 2, 1 } })
+		expect(MapVoteModel.tally(vote, { counts = { 0, 5 } })).toBe(false)
+		expect(vote.counts[2]).toBe(1)
+	end)
+end)
+
+describe("MapVoteModel.choose", function()
+	it("sends the tapped map's id and remembers it as this player's vote", function()
+		local vote = open()
+		expect(MapVoteModel.choose(vote, 2, NOW)).toBe("GrandmasBackyard")
+		expect(vote.mine).toBe(2)
+	end)
+
+	it("lets the player change their mind, but sends nothing for the same map twice", function()
+		local vote = open()
+		MapVoteModel.choose(vote, 2, NOW)
+		expect(MapVoteModel.choose(vote, 2, NOW + 1)).toBeNil()
+		expect(MapVoteModel.choose(vote, 1, NOW + 1)).toBe("CafeteriaClash")
+		expect(vote.mine).toBe(1)
+	end)
+
+	it("sends nothing for a change too soon after the last one, so the server's limit never drops a vote", function()
+		local vote = open()
+		MapVoteModel.choose(vote, 1, NOW)
+		expect(MapVoteModel.choose(vote, 2, NOW + MapVoteModel.TAP_SECONDS / 2)).toBeNil()
+		expect(vote.mine).toBe(1)
+		expect(MapVoteModel.choose(vote, 2, NOW + MapVoteModel.TAP_SECONDS * 2)).toBe("GrandmasBackyard")
+	end)
+
+	it("sends nothing once the time is up, after the result, or for a slot that isn't a card", function()
+		local vote = open()
+		expect(MapVoteModel.choose(vote, 1, NOW + 10)).toBeNil()
+		expect(MapVoteModel.choose(vote, 3, NOW)).toBeNil()
+		expect(MapVoteModel.choose(vote, 0, NOW)).toBeNil()
+		MapVoteModel.finish(vote, { id = "CafeteriaClash", byVote = false, counts = { 0, 0 } })
+		expect(MapVoteModel.choose(vote, 2, NOW)).toBeNil()
+		expect(vote.mine).toBeNil()
+	end)
+end)
+
+describe("MapVoteModel.finish", function()
+	it("marks the map that plays next and keeps the final counts", function()
+		local vote = open()
+		expect(MapVoteModel.finish(vote, { id = "GrandmasBackyard", byVote = true, counts = { 1, 4 } })).toBe(2)
+		expect(vote.winner).toBe(2)
+		expect(vote.counts[2]).toBe(4)
+	end)
+
+	it("still marks the rotation's pick after a tie", function()
+		local vote = open()
+		expect(MapVoteModel.finish(vote, { id = "CafeteriaClash", byVote = false, counts = { 2, 2 } })).toBe(1)
+	end)
+
+	it("keeps the last counts when the result's counts are wrong", function()
+		local vote = open()
+		local wrong = { 1, "x" :: any }
+		expect(MapVoteModel.finish(vote, { id = "GrandmasBackyard", byVote = true, counts = wrong })).toBe(2)
+		expect(vote.counts[2]).toBe(1)
+	end)
+
+	it("closes without a winner when the map that loaded wasn't on offer", function()
+		local vote = open()
+		expect(MapVoteModel.finish(vote, { id = "Elsewhere", byVote = false, counts = { 0, 0 } })).toBeNil()
+		expect(vote.closed).toBe(true)
+		expect(MapVoteModel.finish(vote, nil)).toBeNil()
+	end)
+end)
+
+describe("MapVoteModel.secondsLeft", function()
+	it("counts down in whole seconds and stops at zero", function()
+		local vote = open()
+		expect(MapVoteModel.secondsLeft(vote, NOW)).toBe(10)
+		expect(MapVoteModel.secondsLeft(vote, NOW + 9.2)).toBe(1)
+		expect(MapVoteModel.secondsLeft(vote, NOW + 30)).toBe(0)
+	end)
+end)
+
+describe("MapVoteModel.look", function()
+	it("gives every launch map its own colour", function()
+		local cafe = MapVoteModel.look("CafeteriaClash", 1)
+		local yard = MapVoteModel.look("GrandmasBackyard", 2)
+		expect(cafe.color).never.toBe(yard.color)
+	end)
+
+	it("keeps a launch map's colour whichever card it is on", function()
+		expect(MapVoteModel.look("GrandmasBackyard", 1).color).toBe(MapVoteModel.look("GrandmasBackyard", 2).color)
+	end)
+
+	it("gives an unknown map a look by its slot, so the two cards never match", function()
+		expect(MapVoteModel.look("NewMap", 1).color).never.toBe(MapVoteModel.look("OtherMap", 2).color)
+	end)
+end)

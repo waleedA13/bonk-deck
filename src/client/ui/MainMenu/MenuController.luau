@@ -13,6 +13,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
+local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local UiKit = require(script.Parent.Parent.UiKit)
 local MainMenu = require(script.Parent.MainMenu)
 local MenuModel = require(script.Parent.MenuModel)
@@ -160,12 +161,22 @@ local function newMenuButton(parent: Instance): ScreenGui
 end
 
 -- The Practice Range (#24) opens through that tab's Range.RangeEntry module. It ships in its own PR, so it is
--- looked up, not required: until it is in the game the card just closes the menu into the map.
-local function openRange()
+-- looked up, not required. #135: a player has no body until PLAY, so until both the module and the server's
+-- `OpenPracticeRange` remote are in the game the card stays locked (SOON) rather than closing the menu onto nothing.
+local function rangeEntry(): ModuleScript?
 	local client = script.Parent.Parent.Parent
 	local range = client:FindFirstChild("Range")
 	local entry = range and range:FindFirstChild("RangeEntry")
-	if entry and entry:IsA("ModuleScript") then
+	local event = (Remotes :: any).OpenPracticeRange
+	if entry and entry:IsA("ModuleScript") and typeof(event) == "Instance" and event:IsA("RemoteEvent") then
+		return entry
+	end
+	return nil
+end
+
+local function openRange()
+	local entry = rangeEntry()
+	if entry then
 		(require :: any)(entry).open()
 	end
 end
@@ -230,6 +241,7 @@ function MenuController.open()
 	if menu then
 		MainMenu.showHome(menu)
 		MainMenu.setVisible(menu, true)
+		Remotes.SetReady:FireServer({ ready = false }) -- #135: back in the menu is out of the match
 		aimBackdrop(true)
 		setHudVisible(false)
 		setCombat(false)
@@ -320,12 +332,19 @@ function MenuController.start()
 	end
 	local player = Players.LocalPlayer
 	MenuMotion.reduced = GuiService.ReducedMotionEnabled
-	local m = MainMenu.new(player:WaitForChild("PlayerGui"), MenuModel.MODES, {
+	local modes = MenuModel.withLocked(MenuModel.MODES, { PracticeRange = rangeEntry() == nil })
+	local m = MainMenu.new(player:WaitForChild("PlayerGui"), modes, {
 		play = function(modeId: string)
-			MenuController.close()
 			if modeId == "PracticeRange" then
-				openRange()
-			elseif hooks.play then
+				if rangeEntry() then -- a locked card can't be pressed; this keeps the menu open if it ever is
+					MenuController.close()
+					openRange()
+				end
+				return
+			end
+			MenuController.close()
+			Remotes.SetReady:FireServer({ ready = true }) -- #135: PLAY puts the player in the match
+			if hooks.play then
 				hooks.play(modeId)
 			end
 		end,
@@ -414,6 +433,79 @@ function MenuController.start()
 	if player.Character then
 		task.spawn(hero, player.Character)
 	end
+	-- #135: MENU mid-round while spectating: the spectator camera holds the view until the server answers (InMatch
+	-- false), then lets go; aim at the backdrop again after it
+	table.insert(
+		connections,
+		player:GetAttributeChangedSignal("InMatch"):Connect(function()
+			if m.gui.Enabled and player:GetAttribute("InMatch") ~= true then
+				task.defer(function()
+					if menu == m and m.gui.Enabled then
+						aimBackdrop(true)
+					end
+				end)
+			end
+		end)
+	)
+	-- #135: a player who joins has no character, so nothing above aims the camera: aim it now (after the default
+	-- camera scripts start), and again whenever a new map arrives while the menu is open (#98)
+	task.defer(function()
+		if menu == m and m.gui.Enabled then
+			aimBackdrop(true)
+		end
+	end)
+	table.insert(
+		connections,
+		Workspace.ChildAdded:Connect(function(child: Instance)
+			if child.Name == MenuModel.MAP_NAME and m.gui.Enabled then
+				task.defer(function()
+					if menu == m and m.gui.Enabled then
+						aimBackdrop(true)
+					end
+				end)
+			end
+		end)
+	)
+	-- #135: MENU removes the body, but Roblox's ControlModule keeps its old Humanoid and calls Player:Move every
+	-- frame ("player currently has no character"): its controls go off as the body goes and stay off while there
+	-- is none, and its move call skips while there is no character (its disable step and a controller switch, a
+	-- touch after a mouse, still call it once)
+	task.spawn(function()
+		local scripts = player:WaitForChild("PlayerScripts")
+		local module = scripts:WaitForChild("PlayerModule", 10)
+		if module == nil or not module:IsA("ModuleScript") then
+			return
+		end
+		local ok, controls = pcall(function()
+			return (require :: any)(module):GetControls()
+		end)
+		if not ok or controls == nil or menu ~= m then
+			return
+		end
+		local move = controls.moveFunction
+		if typeof(move) == "function" then
+			controls.moveFunction = function(who: Player, ...)
+				if who.Character ~= nil then
+					move(who, ...)
+				end
+			end
+		end
+		local function follow()
+			if player.Character then
+				controls:Enable()
+			else
+				controls:Disable()
+			end
+		end
+		follow()
+		table.insert(connections, player:GetPropertyChangedSignal("Character"):Connect(follow))
+		table.insert(
+			connections,
+			player.CharacterRemoving:Connect(function()
+				controls:Disable() -- while Character is still set
+			end)
+		)
+	end)
 
 	table.insert(
 		connections,
