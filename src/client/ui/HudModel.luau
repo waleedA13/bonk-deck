@@ -156,6 +156,12 @@ function HudModel.health(current: number, max: number): (number, boolean)
 	return share, share <= HudModel.LOW_HEALTH
 end
 
+-- The health the readout shows. Real health only for this round's body: between fights, and while the body left
+-- from the last fight is still the one in the world (`stale`), it shows full, never that knocked-out body's 0.
+function HudModel.shownHealth(phase: string, current: number, max: number, stale: boolean): number
+	return if phase ~= "Round" or stale then max else current
+end
+
 -- Whole HP, rounded up, so a player with a sliver left never reads 0.
 function HudModel.hpText(current: number): string
 	if not finite(current) or current <= 0 then

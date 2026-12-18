@@ -50,6 +50,9 @@ type State = {
 	copies: { [string]: number }, -- how many of each card the local player holds this match (for the effect line)
 	rootPart: BasePart?, -- the local character's root, cached per character (no per-frame lookup)
 	healthConnections: { RBXScriptConnection }, -- the current character's Humanoid, dropped on respawn and stop
+	humanoid: Humanoid?, -- the body the readout follows
+	staleBody: boolean, -- that body was knocked out before this round began: its 0 is not this fight's health
+	refreshHealth: (() -> ())?,
 	connections: { RBXScriptConnection },
 	roundOrder: { number }, -- UserIds in the order they were first seen in this round
 	seen: { [number]: boolean },
@@ -110,7 +113,13 @@ function HudController.onRoundState(payload: Types.RoundStatePayload)
 		table.clear(s.seen) -- a new round: a new set of faces
 		table.clear(s.roundOrder)
 	end
+	if payload.phase == "Round" and s.phase ~= "Round" then
+		s.staleBody = s.humanoid ~= nil and s.humanoid.Health <= 0 -- the new body is still loading
+	end
 	s.phase = payload.phase
+	if s.refreshHealth then
+		s.refreshHealth()
+	end
 	s.waiting = payload.waiting == true
 	s.clockShown = nil -- redraw the countdown after a wait
 	refreshRoster(s)
@@ -248,8 +257,10 @@ local function watchHealth(s: State, character: Model)
 		return
 	end
 	local function update()
-		Hud.setHealth(s.hud, humanoid.Health, humanoid.MaxHealth)
+		local shown = HudModel.shownHealth(s.phase, humanoid.Health, humanoid.MaxHealth, s.staleBody)
+		Hud.setHealth(s.hud, shown, humanoid.MaxHealth)
 	end
+	s.humanoid, s.staleBody, s.refreshHealth = humanoid, false, update
 	update()
 	-- Tracked, not left to the Humanoid: an old character may only be unparented on respawn, not destroyed.
 	table.insert(s.healthConnections, humanoid.HealthChanged:Connect(update))
@@ -275,6 +286,9 @@ function HudController.start()
 		stormRadius = nil,
 		pendingStorm = nil,
 		healthConnections = {},
+		humanoid = nil,
+		staleBody = false,
+		refreshHealth = nil,
 		stormShown = -1,
 		clockShown = nil,
 		waiting = false,

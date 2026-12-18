@@ -76,6 +76,14 @@ describe("HudModel.health", function()
 		expect((HudModel.health(50, 0))).toBe(0)
 	end)
 
+	it("shows full health between fights and until this round's body has spawned, never a red 0", function()
+		expect(HudModel.shownHealth("Draft", 0, 100, false)).toBe(100) -- knocked out, the draft is up
+		expect(HudModel.shownHealth("Intermission", 0, 100, false)).toBe(100)
+		expect(HudModel.shownHealth("Round", 0, 100, true)).toBe(100) -- the fight began, the new body is loading
+		expect(HudModel.shownHealth("Round", 0, 100, false)).toBe(0) -- knocked out in this fight
+		expect(HudModel.shownHealth("Round", 40, 100, false)).toBe(40)
+	end)
+
 	it("writes HP as a whole number, rounding up so a sliver of health never shows 0", function()
 		expect(HudModel.hpText(99.2)).toBe("100")
 		expect(HudModel.hpText(0.3)).toBe("1")
