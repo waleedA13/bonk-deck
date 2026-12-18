@@ -39,10 +39,10 @@ export type Track = {
 -- - One announcer voice at a time, 2D, on its own volume slider (#18). No pitch jitter: lines are learned cues.
 -- - Every line needs a visual twin (kill feed, round banner, curse icon): nothing may depend on sound.
 AudioConfig.Announcer = {
-	voiceId = "11", -- "Host voice" in the engine's voice list
+	voiceId = "3", -- "United States male #1" in the engine's voice list
 	-- Off: the lines are puns, and nobody on the team can check a machine translation is still clean.
 	autoLocalize = false,
-	source = "Roblox engine AudioTextToSpeech, VoiceId 11 (Host voice); lines written by the team (vault Design/Bonk Deck Audio), chosen by shakoifish-dotcom, 2026-12-12",
+	source = "Roblox engine AudioTextToSpeech, VoiceId 3 (United States male #1); lines written by the team (vault Design/Bonk Deck Audio), voice chosen by shakoifish-dotcom from the engine docs samples, 2026-12-17",
 	-- Event name to its lines. Several lines under one event rotate.
 	events = {
 		Knockout = {
