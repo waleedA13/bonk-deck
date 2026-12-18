@@ -15,6 +15,10 @@ CurseModel.SPLAT_SPACING = 3 -- studs
 CurseModel.SPLAT_INTERVAL = 0.2 -- s
 CurseModel.SPLAT_LIFE = 3 -- s
 CurseModel.SPLAT_POOL = 16
+-- Each splat wears an Ink ring this share of its radius (#145), so it reads by brightness, not only by colour:
+-- curse green on a sunlit lawn or the cream floor is about 1.1 to 1.2, and gameplay colours need MIN_CONTRAST.
+CurseModel.SPLAT_EDGE = 0.15
+CurseModel.MIN_CONTRAST = 3
 
 CurseModel.MAX_PIPS = 2 -- Butter Fingers slows the next 2 reloads
 
@@ -78,6 +82,20 @@ function CurseModel.shouldDrop(last: Drop?, position: Vector3, now: number): boo
 	end
 	local flat = (position - last.position) * Vector3.new(1, 0, 1)
 	return flat.Magnitude >= CurseModel.SPLAT_SPACING
+end
+
+local function linear(channel: number): number
+	return if channel <= 0.04045 then channel / 12.92 else ((channel + 0.055) / 1.055) ^ 2.4
+end
+
+local function luminance(colour: Color3): number
+	return 0.2126 * linear(colour.R) + 0.7152 * linear(colour.G) + 0.0722 * linear(colour.B)
+end
+
+-- Brightness contrast of two colours, 1 (same) to 21 (black on white): the WCAG ratio the map notes measure with.
+function CurseModel.contrast(a: Color3, b: Color3): number
+	local la, lb = luminance(a), luminance(b)
+	return (math.max(la, lb) + 0.05) / (math.min(la, lb) + 0.05)
 end
 
 function CurseModel.pips(usesLeft: number?): number
