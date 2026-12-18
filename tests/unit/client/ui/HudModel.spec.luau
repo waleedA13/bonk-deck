@@ -262,6 +262,13 @@ describe("HudModel hand rules", function()
 		expect(HudModel.clearsHand(nil, 3)).toBe(false) -- joined mid-match: keep what the server sends
 	end)
 
+	-- #135: MENU mid-match hands the cards to a bot or ends them, and a PLAY again starts with none
+	it("drops a player's hand and build once they are out of the match", function()
+		expect(HudModel.dropsHand(false)).toBe(true)
+		expect(HudModel.dropsHand(nil)).toBe(true)
+		expect(HudModel.dropsHand(true)).toBe(false) -- PLAY: keep whatever the next draft deals
+	end)
+
 	it("caps the fan at the most cards a match can deal", function()
 		expect(HudModel.FAN_MAX_CARDS).toBe((Config.Match.MaxRounds - 1) * Config.Draft.LastPlacePicks)
 		local slots = HudModel.fan(HudModel.FAN_MAX_CARDS)

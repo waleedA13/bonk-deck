@@ -192,4 +192,24 @@ describe("streak handler", function()
 	end)
 end)
 
+describe("card levels (#107)", function()
+	it("grows each card by its own level, copies keeping the soft cap", function()
+		local zoomies = Cards.get("Zoomies") :: any
+		local crispy = Cards.get("ExtraCrispy") :: any
+		local build = CardBuild.new({ zoomies, crispy }, { Zoomies = 5 })
+		expect(CardBuild.stat(build, "MoveSpeed", 16)).toBeCloseTo(16 * 1.216, 6)
+		expect(CardBuild.stat(build, "Damage", 20)).toBeCloseTo(20 * 1.15, 6)
+		expect(CardBuild.roundStartShield(CardBuild.new(copies(WRAP, 3), { Wrap = 3 }))).toBeCloseTo(75 * 1.04, 6)
+		expect(CardBuild.healOnHit(CardBuild.new({ FANGS }, { Fangs = 5 }), 100)).toBeCloseTo(21.6, 6)
+		expect(CardBuild.streakMultiplier(CardBuild.new({ STREAK }, { Streak = 5 }), 600)).toBeCloseTo(1.324, 6)
+	end)
+
+	it("plays every card at level 1 with no levels given (bots) and leaves whole air jumps whole", function()
+		local zoomies = Cards.get("Zoomies") :: any
+		expect(CardBuild.stat(CardBuild.new({ zoomies }), "MoveSpeed", 16)).toBeCloseTo(16 * 1.2, 6)
+		expect(CardBuild.stat(CardBuild.new({ zoomies }, {}), "MoveSpeed", 16)).toBeCloseTo(16 * 1.2, 6)
+		expect(CardBuild.airJumps(CardBuild.new(copies(JUMP, 2), { Jump = 5 }))).toBe(2)
+	end)
+end)
+
 return nil

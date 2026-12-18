@@ -6,19 +6,28 @@
 --   Round: everyone in the match respawns on their own `Spawn` pad (shuffled each round). A knocked-out player stays
 --     out until the next round. Last standing wins; see MatchRules for no-winner rounds. The storm circle stays
 --     full until StormStartSeconds, then shrinks round a `StormCenter` point picked for the round; outside it hurts.
---   Draft: the draft (#16) runs between rounds. MatchEnd: the awards screen (#25), then a new Intermission.
+--   Draft: the draft (#16) runs between rounds. MatchEnd: the awards screen (#25) and the vote for the next map
+--   (#128), then a new Intermission, which loads the winning map.
 -- Anyone reaching the `KillFloor` is knocked out in every phase. A storm or kill-floor knockout fires `Knockout`
 -- with no attacker (combat fires the ones a weapon causes).
 -- Clients get `RoundState`, `StormUpdate` and `LeaderChanged`, and each joining player gets the current ones. Also
 -- published as attributes: on workspace `RoundPhase`, `Round`, `PhaseEndsAt`, `Leader` (0 for nobody); on each
 -- Player `RoundWins` and `InRound` (still standing in this round, for the spectator camera, #19).
 -- The server spawns every character itself (Players.CharacterAutoLoads off), so nobody spawns mid-round.
--- Participants are CombatantIds. Players join on their own; bots (#22) and Studio checks join with `addParticipant`
--- and their own respawn function. Other systems listen with `onPhase` (the draft, #16; bots, #22) and read
--- `snapshot` (wins, the Leader, who was knocked out first this round, for #16's offers and last place).
+-- Participants are CombatantIds. A player who joins the server sits in the main menu, out of the match, until they
+-- press PLAY (#135, `enterMatch`, from MatchEntryService); opening the menu again takes them out like a leaver
+-- (`leaveMatch`). A PLAY while the match is full (Config.Match.MaxPlayers) waits for a seat: one that frees, or a
+-- fill bot the seat maker (BotService) removes at the next phase start. Bots (#22) and Studio checks join with
+-- `addParticipant` and their own respawn function. Other systems listen with `onPhase` (the draft, #16; bots, #22)
+-- and read `snapshot` (wins, the Leader, who was knocked out first this round, for #16's offers and last place).
 -- #21: matchStarted when round 1 starts, roundFinished after each round, matchFinished at MatchEnd.
 -- #12: weapon picks open in the Intermission and close when round 1 starts (CombatService.setPicksOpen).
--- Rules: MatchRules, StormRules, RoundFlow (specs in tests/unit/server/Rounds/). The wiring is checked in Studio.
+-- #98: each match's Intermission starts by loading the next map (MapService), before anyone respawns, and the loop
+-- only uses the loaded map's `Spawn`, `StormCenter` and `KillFloor` parts.
+-- #136: outside a round a respawn takes the pad with the most room (SpawnRules); each player's new character gets
+-- `SpawnFacing` (the pad's look vector), which the client turns its first-person camera to.
+-- Rules: MatchRules, StormRules, RoundFlow, SpawnRules, RoundReport (specs in tests/unit/server/Rounds/). The
+-- wiring is checked in Studio.
 
 local CollectionService = game:GetService("CollectionService")
 local HttpService = game:GetService("HttpService")
@@ -31,13 +40,19 @@ local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
 local CombatService = require(script.Parent.Parent.Combat.CombatService)
 local DataRuntime = require(script.Parent.Parent.Data.DataRuntime)
+local MapService = require(script.Parent.Parent.Maps.MapService)
+local MapVoteService = require(script.Parent.Parent.Maps.MapVoteService)
 local MatchRules = require(script.Parent.MatchRules)
 local RoundFlow = require(script.Parent.RoundFlow)
+local RoundReport = require(script.Parent.RoundReport)
+local SpawnRules = require(script.Parent.SpawnRules)
 local StormRules = require(script.Parent.StormRules)
 
 -- How a participant comes back to life: spawn at `at` and return the new character (nil if it couldn't).
 -- May yield.
 export type Respawn = (at: CFrame) -> Model?
+-- #135: frees one seat for a player waiting to enter a full match (removes a bot); false if none can go.
+export type SeatMaker = (phase: Types.RoundPhase) -> boolean
 
 type Participant = {
 	id: number,
@@ -49,6 +64,8 @@ type Participant = {
 	-- Where the latest spawn request wants this participant. A spawn still loading when a newer request comes in
 	-- (a lobby respawn when round 1 starts) moves the character here once it loads, so the round's pad wins.
 	spawnTarget: CFrame?,
+	-- The body held still while the map changed under it (#98): the kill floor ignores it until a new one spawns.
+	held: Model?,
 }
 
 export type Snapshot = {
@@ -83,6 +100,10 @@ local roster: { [number]: boolean } = {} -- who started this round (late joiners
 -- whole map, so one height is enough; a map with kill floors at different heights needs a per-part test.
 local killFloorY: number? = nil
 local knockoutOrder: { number } = {}
+-- #136: this round's knockouts with their causes, printed when it ends (RoundReport), and the cause marked for a
+-- death waiting for its Died event (weapon from CombatService.onKnockout, storm or kill floor from knockOutByMap).
+local knockouts: { RoundReport.Knockout } = {}
+local markedCause: { [number]: RoundReport.Cause } = {}
 local stormCentre = Vector3.zero
 local nextStormTick = 0
 local lastWinner: number? = nil
@@ -91,6 +112,10 @@ local listeners: { PhaseListener } = {}
 local leavingListeners: { LeavingListener } = {}
 local rng = Random.new()
 local started = false
+local queue: { Player } = {} -- #135: pressed PLAY while the match was full, first come first seated
+local admitting = false
+local seatMaker: SeatMaker? = nil
+local loading: { [Player]: boolean } = {} -- a LoadCharacterAsync is running for this player
 
 local function now(): number
 	return workspace:GetServerTimeNow()
@@ -102,6 +127,15 @@ local function count(): number
 		n += 1
 	end
 	return n
+end
+
+local function queuedAt(id: number): number?
+	for i, player in queue do
+		if player.UserId == id then
+			return i
+		end
+	end
+	return nil
 end
 
 local function ids(): { number }
@@ -208,7 +242,7 @@ end
 local function spawnPads(): { BasePart }
 	local pads: { BasePart } = {}
 	for _, pad in CollectionService:GetTagged("Spawn") do
-		if pad:IsA("BasePart") and pad:IsDescendantOf(workspace) then
+		if pad:IsA("BasePart") and pad:IsDescendantOf(workspace) and MapService.contains(pad) then
 			table.insert(pads, pad)
 		end
 	end
@@ -222,19 +256,53 @@ local function padCFrame(pad: BasePart): CFrame
 	return pad.CFrame * CFrame.new(0, pad.Size.Y / 2 + ROOT_ABOVE_PAD, 0)
 end
 
--- A random pad for a respawn outside a round.
-local function anySpawn(): CFrame
+-- Spawns asked for while a phase starts; they run after the phase listeners (see onPhase).
+local pendingSpawns: { { p: Participant, at: CFrame } } = {}
+
+-- Where everyone but `p` is or is about to be: a queued or loading spawn's pad, else a living body.
+local function bodiesBut(p: Participant?): { Vector3 }
+	local bodies: { Vector3 } = {}
+	local queued: { [Participant]: boolean } = {}
+	for _, job in pendingSpawns do
+		queued[job.p] = true
+		if job.p ~= p then
+			table.insert(bodies, job.at.Position)
+		end
+	end
+	for _, other in participants do
+		if other == p or queued[other] then
+			continue
+		end
+		local target = other.spawnTarget
+		local character = other.character
+		local root = if character and character.Parent then character.PrimaryPart else nil
+		if other.respawning and target then
+			table.insert(bodies, target.Position)
+		elseif root then
+			table.insert(bodies, root.Position)
+		end
+	end
+	return bodies
+end
+
+-- The pad with the most room for `p`'s respawn outside a round (#136: a random pad stacked bodies on one pad).
+local function anySpawn(p: Participant?): CFrame
 	local pads = spawnPads()
-	if #pads == 0 then
+	local spots = table.create(#pads)
+	for i, pad in pads do
+		spots[i] = pad.Position
+	end
+	local i = SpawnRules.roomiest(spots, bodiesBut(p), rng)
+	if i == nil then
 		return CFrame.new(0, ROOT_ABOVE_PAD + 5, 0)
 	end
-	return padCFrame(pads[rng:NextInteger(1, #pads)])
+	return padCFrame(pads[i])
 end
 
 local function stormCentres(): { Vector3 }
 	local points = {}
 	for _, part in CollectionService:GetTagged("StormCenter") do
-		if part:IsA("BasePart") and part:IsDescendantOf(workspace) then
+		if part:IsA("BasePart") and part:IsDescendantOf(workspace) and MapService.contains(part) then
 			table.insert(points, part.Position)
 		end
 	end
@@ -245,7 +313,7 @@ end
 local function killFloorTop(): number?
 	local top: number? = nil
 	for _, part in CollectionService:GetTagged("KillFloor") do
-		if part:IsA("BasePart") and part:IsDescendantOf(workspace) then
+		if part:IsA("BasePart") and part:IsDescendantOf(workspace) and MapService.contains(part) then
 			local y = part.Position.Y + part.Size.Y / 2
 			if top == nil or y > top then
 				top = y
@@ -269,10 +337,14 @@ end
 local scheduleRespawn: (p: Participant) -> ()
 
 -- Someone in the match is down. In a round they stay out until the next one; outside a round they come back.
-local function knockedOut(p: Participant)
+-- `cause` is for the round-end log (RoundReport.cause: a marked cause wins, then `cause`, else "other").
+local function knockedOut(p: Participant, cause: RoundReport.Cause?)
+	local why: RoundReport.Cause = RoundReport.cause(markedCause[p.id], cause)
+	markedCause[p.id] = nil
 	if phase == "Round" and alive[p.id] then
 		alive[p.id] = nil
 		table.insert(knockoutOrder, p.id)
+		table.insert(knockouts, { id = p.id, cause = why })
 		setInRound(p.id, false)
 	elseif phase == "Intermission" then
 		scheduleRespawn(p)
@@ -289,9 +361,28 @@ local function spawnAt(p: Participant, at: CFrame)
 	local ok, character = pcall(p.respawn, at)
 	p.respawning = false
 	if participants[p.id] ~= p then
-		-- left while spawning: a player's character goes with the player, a bot's model is ours to clear
-		if ok and character and p.player == nil then
-			character:Destroy()
+		-- left while spawning: a player's character goes with the player, a bot's model is ours to clear, and a
+		-- player who went back to the menu (#135) keeps no body: not in the menu, and not after a quick PLAY again
+		-- either, unless that new entry's own spawn is loading and will replace it. A body outside the match could
+		-- still shoot the players in it.
+		local player = p.player
+		local current = participants[p.id]
+		if ok and character then
+			if player == nil then
+				character:Destroy()
+			elseif
+				player.Parent ~= nil
+				and character.Parent ~= nil
+				and not (current and (current.respawning or current.character == character))
+			then
+				if player.Character == character then
+					player.Character = nil
+				end
+				if current == nil or current.character == nil then
+					CombatService.untrack(p.id) -- combat tracked it on CharacterAdded; nothing else is tracked for them
+				end
+				character:Destroy()
+			end
 		end
 		return
 	end
@@ -300,14 +391,27 @@ local function spawnAt(p: Participant, at: CFrame)
 		character:PivotTo(target) -- a newer request (the round's pad) came in while it loaded
 	end
 	if not ok or character == nil then
+		local held = p.held
+		p.held = nil
+		if held and p.character == held then
+			-- not left hanging where the old map was: with no body, the Intermission respawn tries again
+			held:Destroy()
+			p.character = nil
+		end
 		warn(`[Rounds] couldn't spawn {p.id}: {if ok then "no character" else character}`)
-		knockedOut(p)
+		knockedOut(p, "noCharacter")
 		return
 	end
 	if p.died then
 		p.died:Disconnect()
 	end
 	p.character = character
+	p.held = nil
+	if p.player then
+		-- #136: the pad's facing, for the client to turn its camera to (in first person the body follows the
+		-- camera, which otherwise keeps whatever way it pointed before: at the sky, at a wall)
+		character:SetAttribute("SpawnFacing", (target or at).LookVector)
+	end
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	if humanoid then
 		p.died = humanoid.Died:Connect(function()
@@ -321,13 +425,14 @@ end
 scheduleRespawn = function(p: Participant)
 	task.delay(Config.Round.IntermissionRespawnSeconds, function()
 		if participants[p.id] == p and phase == "Intermission" and humanoidOf(p) == nil then
-			spawnAt(p, anySpawn())
+			spawnAt(p, anySpawn(p))
 		end
 	end)
 end
 
 -- Knocks out `p` from a storm or kill floor: no attacker, so combat fires no Knockout for it.
-local function knockOutByMap(p: Participant, humanoid: Humanoid)
+local function knockOutByMap(p: Participant, humanoid: Humanoid, cause: RoundReport.Cause)
+	markedCause[p.id] = cause -- read by knockedOut when Died fires
 	humanoid.Health = 0
 	local payload: Types.KnockoutPayload = { victim = p.id, attacker = nil, weaponId = nil }
 	Remotes.Knockout:FireAllClients(payload)
@@ -351,8 +456,40 @@ local function guarded<A>(name: string, hook: (A) -> any, arg: A)
 	end
 end
 
--- Spawns asked for while a phase starts; they run after the phase listeners (see onPhase).
-local pendingSpawns: { { p: Participant, at: CFrame } } = {}
+local playerRespawn: (player: Player) -> Respawn
+
+local addParticipant: (id: number, respawn: Respawn, player: Player?, spawn: boolean) -> ()
+
+-- #135: seats players waiting to enter, while there is room. `free`: the seat maker may remove a bot for them (in
+-- the lobby, or at a phase start before anyone spawns or the draft deals). `atStart`: a phase is starting, and its
+-- own spawns cover them. Otherwise they spawn now in the Intermission, or play from the next round like a late joiner.
+local function admit(free: boolean, atStart: boolean?)
+	if admitting then
+		return -- a bot removed by the seat maker frees the seat the loop below is filling
+	end
+	admitting = true
+	while #queue > 0 do
+		if count() >= Config.Match.MaxPlayers then
+			local maker = seatMaker
+			if not free or maker == nil then
+				break
+			end
+			local ok, freed = pcall(maker, phase)
+			if not ok then
+				warn(`[Rounds] the seat maker failed: {freed}`)
+			end
+			if not (ok and freed and count() < Config.Match.MaxPlayers) then
+				break
+			end
+		end
+		local player = table.remove(queue, 1) :: Player
+		player:SetAttribute("MatchQueued", false)
+		if player.Parent ~= nil then
+			addParticipant(player.UserId, playerRespawn(player), player, phase == "Intermission" and not atStart)
+		end
+	end
+	admitting = false
+end
 
 local function startRound(t: number)
 	if match.round == 0 then
@@ -363,6 +500,8 @@ local function startRound(t: number)
 	table.clear(alive)
 	table.clear(roster)
 	table.clear(knockoutOrder)
+	table.clear(knockouts)
+	table.clear(markedCause)
 	roundStartedAt = t
 	nextStormTick = t
 	stormCentre = StormRules.pickCentre(stormCentres(), rng)
@@ -382,8 +521,23 @@ local function startRound(t: number)
 	end
 end
 
-local function finishRound(winner: number?, t: number)
+local function finishRound(winner: number?, t: number, timedOut: boolean)
 	MatchRules.recordRound(match, winner)
+	-- #136: one line per round for the server console (F9), so a playtest shows why each round ended. Someone
+	-- whose health hit 0 this frame (Died not handled yet) is logged as down, not counted as alive; the round rule
+	-- itself is unchanged.
+	local report = table.clone(knockouts)
+	local standing = 0
+	for _, id in aliveIds() do
+		local p = participants[id]
+		local humanoid = p and p.character and p.character:FindFirstChildOfClass("Humanoid")
+		if p and not p.respawning and humanoid and humanoid.Health <= 0 then
+			table.insert(report, { id = id, cause = RoundReport.cause(markedCause[id], nil) })
+		else
+			standing += 1
+		end
+	end
+	print(RoundReport.line(match.round, t - roundStartedAt, standing, timedOut, report))
 	lastWinner = winner
 	guarded("roundFinished", DataRuntime.roundFinished, humans(roster))
 	publishLeader()
@@ -407,10 +561,39 @@ local function finishMatch()
 	end
 end
 
+-- Holds every body still while the map under it changes: the round loop respawns everyone on the new map in this
+-- same step, and a body left to fall before then could reach the kill floor and count as a knockout.
+local function holdBodies()
+	for _, p in participants do
+		local root = if p.character then p.character.PrimaryPart else nil
+		if root then
+			root.Anchored = true
+			p.held = p.character
+		end
+	end
+end
+
+-- Loads the next match's map (the map vote's winner, #128, or the rotation's pick); true if it changed. A failure
+-- keeps the map in play rather than stopping the loop.
+local function loadMap(): boolean
+	local ok, changed = pcall(MapVoteService.loadNext)
+	if not ok then
+		warn(`[Rounds] loading the next map failed: {changed}`)
+		return false
+	end
+	return changed
+end
+
 enter = function(next: Types.RoundPhase, t: number)
+	if next == "Intermission" and loadMap() then
+		holdBodies()
+	end
 	phase = next
 	phaseEndsAt = t + RoundFlow.duration(next)
 	killFloorY = killFloorTop()
+	if next ~= "MatchEnd" then
+		admit(true, true) -- before the round's pads, the draft's deal and the spawns below
+	end
 	if next == "Intermission" then
 		match = MatchRules.newMatch()
 		lastWinner = nil
@@ -421,7 +604,7 @@ enter = function(next: Types.RoundPhase, t: number)
 		waiting = count() < Config.Match.MinPlayers
 		for _, p in participants do
 			setInRound(p.id, false)
-			table.insert(pendingSpawns, { p = p, at = anySpawn() }) -- everyone fresh for the new match
+			table.insert(pendingSpawns, { p = p, at = anySpawn(p) }) -- everyone fresh for the new match
 		end
 	elseif next == "Round" then
 		waiting = false
@@ -438,6 +621,14 @@ enter = function(next: Types.RoundPhase, t: number)
 		finishMatch()
 	end
 	publishRoundState()
+	if next == "MatchEnd" then
+		-- the vote for the next map runs on the match end screen and closes when it ends (#128); after the
+		-- RoundState, so clients already know the screen is up when the vote arrives
+		local opened, err = pcall(MapVoteService.open, phaseEndsAt)
+		if not opened then
+			warn(`[Rounds] opening the map vote failed: {err}`)
+		end
+	end
 	if next == "Round" then
 		Remotes.StormUpdate:FireAllClients(stormPayload(t))
 	end
@@ -467,7 +658,7 @@ local function stormTick(t: number)
 		if humanoid and root and StormRules.outside(root.Position, payload.centre, payload.radius) then
 			humanoid:TakeDamage(StormRules.damage(tick))
 			if humanoid.Health <= 0 then
-				knockOutByMap(p, humanoid)
+				knockOutByMap(p, humanoid, "storm")
 			end
 		end
 	end
@@ -480,9 +671,9 @@ local function killFloorCheck()
 	end
 	for _, p in participants do
 		local humanoid = humanoidOf(p)
-		local root = if p.character then p.character.PrimaryPart else nil
+		local root = if p.character and p.character ~= p.held then p.character.PrimaryPart else nil
 		if humanoid and root and StormRules.belowKillFloor(root.Position.Y, top) then
-			knockOutByMap(p, humanoid)
+			knockOutByMap(p, humanoid, "killFloor")
 		end
 	end
 end
@@ -506,13 +697,17 @@ function RoundService.step(at: number?)
 		for id in table.clone(alive) do
 			local p = participants[id]
 			if p and not p.respawning and p.character ~= nil and humanoidOf(p) == nil then
-				knockedOut(p)
+				-- a Humanoid at 0 health is a death whose Died hasn't fired yet: its cause is the map mark or combat
+				local character = p.character :: Model
+				local humanoid = if character.Parent then character:FindFirstChildOfClass("Humanoid") else nil
+				knockedOut(p, if humanoid then nil else "noCharacter")
 			end
 		end
 		stormTick(t)
-		local over, winner = MatchRules.roundOver(aliveIds(), t >= phaseEndsAt)
+		local timedOut = t >= phaseEndsAt
+		local over, winner = MatchRules.roundOver(aliveIds(), timedOut)
 		if over then
-			finishRound(winner, t)
+			finishRound(winner, t, timedOut)
 		end
 	elseif t >= phaseEndsAt then
 		local nextPhase: Types.RoundPhase = RoundFlow.after(phase, { players = count(), matchOver = false })
@@ -525,7 +720,7 @@ end
 
 -- Adds a participant: it plays from the next round (or now, in the Intermission). Bots (#22) pass their own
 -- respawn; players are added on join.
-function RoundService.addParticipant(id: number, respawn: Respawn, player: Player?)
+addParticipant = function(id: number, respawn: Respawn, player: Player?, spawn: boolean)
 	if participants[id] then
 		return
 	end
@@ -535,9 +730,13 @@ function RoundService.addParticipant(id: number, respawn: Respawn, player: Playe
 		player:SetAttribute("RoundWins", 0)
 		player:SetAttribute("InRound", false)
 	end
-	if phase == "Intermission" then
-		task.spawn(spawnAt, p, anySpawn())
+	if spawn then
+		task.spawn(spawnAt, p, anySpawn(p))
 	end
+end
+
+function RoundService.addParticipant(id: number, respawn: Respawn, player: Player?)
+	addParticipant(id, respawn, player, phase == "Intermission")
 end
 
 -- The storm circle now (#22's bots stay inside it): its centre and radius during a Round, nil otherwise.
@@ -607,11 +806,12 @@ function RoundService.handOver(fromId: number, toId: number, respawn: Respawn, a
 	end
 	local wasAlive = alive[fromId]
 	alive[fromId] = nil
+	markedCause[fromId] = nil
 	if phase == "Round" and wasAlive then
 		alive[toId] = true
-		task.spawn(spawnAt, bot, where or anySpawn())
+		task.spawn(spawnAt, bot, where or anySpawn(bot))
 	elseif phase == "Intermission" then
-		task.spawn(spawnAt, bot, anySpawn())
+		task.spawn(spawnAt, bot, anySpawn(bot))
 	end
 	publishLeader()
 	return true
@@ -627,13 +827,29 @@ function RoundService.removeParticipant(id: number)
 	if p.died then
 		p.died:Disconnect()
 	end
+	if phase == "Round" and alive[id] then
+		-- Died fired this frame but its handler hasn't run yet (a death and a quit together): log the death, as
+		-- handOver does
+		local humanoid = p.character and p.character:FindFirstChildOfClass("Humanoid")
+		local down = not p.respawning and humanoid ~= nil and humanoid.Health <= 0
+		local cause: RoundReport.Cause = if down then RoundReport.cause(markedCause[id], nil) else "left"
+		table.insert(knockouts, { id = id, cause = cause })
+	end
 	alive[id] = nil
+	markedCause[id] = nil
+	roster[id] = nil
 	MatchRules.remove(match, id)
 	publishLeader()
+	admit(false)
 end
 
--- A player is leaving: the leaving listeners may hand the slot over (#22); whoever is still in the match is removed.
+-- A player is leaving: out of the line for a seat (#135); the leaving listeners may hand the slot over (#22); whoever
+-- is still in the match is removed.
 function RoundService.playerLeaving(id: number)
+	local at = queuedAt(id) -- #135: still waiting for a seat: just out of the line
+	if at then
+		table.remove(queue, at)
+	end
 	for _, listener in table.clone(leavingListeners) do
 		-- its own thread: an error is caught, and a yield can't hold up the removal below (the rest of a yielding
 		-- listener runs later, against a slot that is already gone, so it gets a warning)
@@ -648,12 +864,37 @@ function RoundService.playerLeaving(id: number)
 	RoundService.removeParticipant(id)
 end
 
-local function playerRespawn(player: Player): Respawn
+playerRespawn = function(player: Player): Respawn
 	return function(at: CFrame): Model?
 		if player.Parent == nil then
 			return nil
 		end
-		player:LoadCharacterAsync()
+		local body = player.Character
+		local standing = body ~= nil and body.PrimaryPart ~= nil
+		if workspace.StreamingEnabled and (phase == "Intermission" or not standing) then
+			-- the floor round the spot must be on the player's device before the body lands there, or it falls
+			-- through (a new map's pads are far from the old map). Up to 2 s, then it spawns anyway. Not for a
+			-- round-start spawn of someone already standing on this map: the wait would leave their old body open
+			-- to shots, and the pads round them are streamed in. Someone with no body yet (joined mid-match) waits.
+			pcall(player.RequestStreamAroundAsync, player, at.Position, 2)
+			if not player:IsDescendantOf(game) then -- left while it waited
+				return nil
+			end
+		end
+		-- one load at a time per player: a quick MENU then PLAY can ask for a second body while the first still
+		-- loads, and LoadCharacterAsync replaces whatever body is there, so the older load must not land last
+		while loading[player] and player:IsDescendantOf(game) do
+			task.wait(0.05)
+		end
+		if not player:IsDescendantOf(game) then -- left while the older load ran
+			return nil
+		end
+		loading[player] = true
+		local ok, err = pcall(player.LoadCharacterAsync, player)
+		loading[player] = nil
+		if not ok then
+			error(err, 0)
+		end
 		local character = player.Character
 		if character then
 			character:PivotTo(at)
@@ -664,6 +905,7 @@ end
 
 -- Sends the current phase, circle and Leader to one player who just joined.
 local function catchUp(player: Player)
+	MapService.sendTo(player)
 	Remotes.RoundState:FireClient(player, roundStatePayload())
 	if phase == "Round" then
 		Remotes.StormUpdate:FireClient(player, stormPayload(now()))
@@ -672,8 +914,81 @@ local function catchUp(player: Player)
 	Remotes.LeaderChanged:FireClient(player, payload)
 end
 
+-- #135: whether `id` is in the match (a player who pressed PLAY, or a bot).
+function RoundService.inMatch(id: number): boolean
+	return participants[id] ~= nil
+end
+
+-- #135: whether `id` pressed PLAY and hasn't gone back to the menu: in the match, or waiting for a seat.
+function RoundService.entered(id: number): boolean
+	return participants[id] ~= nil or queuedAt(id) ~= nil
+end
+
+-- #135: how many players wait for a seat in a full match.
+function RoundService.queued(): number
+	return #queue
+end
+
+-- #135: who frees a seat for a waiting player (BotService). nil: nobody, they wait for a seat to free.
+function RoundService.setSeatMaker(maker: SeatMaker?)
+	seatMaker = maker
+end
+
+-- #135: the players in the match (pressed PLAY, not back in the menu). Bot fill (#22) counts these, not the server.
+function RoundService.players(): { Player }
+	return humans()
+end
+
+-- #135: the player pressed PLAY. They join like a late joiner: they spawn now in the Intermission, otherwise they
+-- play from the next round (a running draft has no seat for them; the next one deals them a full one). In a full
+-- match they wait for a seat (`MatchQueued` true): in the lobby a bot makes room at once, otherwise at the next
+-- phase start, or sooner if someone leaves. `InMatch` is true either way (they pressed PLAY: no menu, they watch).
+-- False if they already entered or are gone.
+function RoundService.enterMatch(player: Player): boolean
+	if RoundService.entered(player.UserId) or player.Parent == nil then
+		return false
+	end
+	player:SetAttribute("InMatch", true)
+	player:SetAttribute("MatchQueued", true)
+	table.insert(queue, player)
+	admit(phase == "Intermission")
+	return true
+end
+
+-- #135: the player opened the main menu. They leave the match the way a leaver does (the leaving listeners may hand
+-- the slot to a bot, #22; else their round wins go), but stay in the server, in the menu, with no character. The
+-- caller also clears their draft and combat state, as PlayerRemoving does. False if they weren't in.
+function RoundService.leaveMatch(player: Player): boolean
+	local at = queuedAt(player.UserId)
+	if at then
+		table.remove(queue, at)
+		player:SetAttribute("InMatch", false)
+		player:SetAttribute("MatchQueued", false)
+		return true
+	end
+	local p = participants[player.UserId]
+	if not p or p.player ~= player then
+		return false
+	end
+	RoundService.playerLeaving(player.UserId)
+	player:SetAttribute("InMatch", false)
+	player:SetAttribute("MatchQueued", false)
+	player:SetAttribute("InRound", false)
+	player:SetAttribute("RoundWins", 0)
+	local body = player.Character
+	if body then
+		player.Character = nil
+		body:Destroy()
+	end
+	return true
+end
+
+-- A player joined the server: they start in the main menu, out of the match, until PLAY (#135).
 local function join(player: Player)
-	RoundService.addParticipant(player.UserId, playerRespawn(player), player)
+	player:SetAttribute("InMatch", false)
+	player:SetAttribute("MatchQueued", false)
+	player:SetAttribute("InRound", false)
+	player:SetAttribute("RoundWins", 0)
 	catchUp(player)
 end
 
@@ -683,6 +998,18 @@ function RoundService.start()
 	end
 	started = true
 	Players.CharacterAutoLoads = false
+	MapVoteService.start()
+	-- #136: mark combat knockouts for the round-end log, in either order: with deferred signals this runs before
+	-- the Died handler reads the mark; if Died was handled first (immediate signals), its "other" entry is fixed.
+	-- A storm or kill-floor mark set first is kept.
+	CombatService.onKnockout(function(victim: number, _attacker: number)
+		if RoundReport.markWeapon(knockouts, victim) then
+			return
+		end
+		if participants[victim] and not markedCause[victim] then
+			markedCause[victim] = "weapon"
+		end
+	end)
 	enter("Intermission", now())
 	Players.PlayerAdded:Connect(join)
 	for _, player in Players:GetPlayers() do

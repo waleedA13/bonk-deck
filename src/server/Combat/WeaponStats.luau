@@ -4,7 +4,7 @@
 -- `CardBuild.stat`, so no combat code reads a card.
 -- Builds: #16 calls `setBuild` when a player's cards change (between rounds); combat reads the build when a
 -- character starts (max health, shield) and on every shot and hit. No build means no cards.
--- Leader Curses (#16) go on top of the cards in `get`: Butter Fingers makes the cursed Leader's ReloadTime 1.5x.
+-- Leader Curses (#16) go on top of the cards in `get`: Butter Fingers makes the cursed Leader's ReloadTime 2x.
 -- Spec: tests/unit/server/Combat/WeaponStats.spec.luau
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")

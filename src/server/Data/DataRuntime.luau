@@ -10,6 +10,14 @@
 --   whenLoaded(player, callback)  the warm-up (#24): callback(true) once the profile is loaded, callback(false) if it
 --                                 never loads (then skip the warm-up)
 --   markWarmupSeen(player)        the warm-up (#24); get(player) returns a copy of the saved data (seenWarmup, ...)
+--   deckFor(player)               the hands (#105), at match start: the deck to deal from (the saved deck if the rules
+--                                 still accept it, else an Auto Build deck), or nil if the save isn't loaded
+--   cardLevels(player)            card builds (#107): the player's level for each owned card, or nil if not loaded
+-- `start` also answers the SaveDeck remote (#104): DeckSaveResult to the sender for every request under the rate
+-- limit, and DeckState (owned cards and saved decks) when a save loads and after each accepted save. It also answers
+-- OpenPack (#107): PackResult for every request under the rate limit, then DeckState after an opened pack (and a
+-- PackOpened analytics event); and sends
+-- PackState (unopened packs) when a save loads and when a match grants packs.
 -- Every hook is server to server: nothing here reads a client's claim. Shots and damage only count toward rewards
 -- through these hooks (MatchActivity). Before `start` (or in specs that don't call `use`) the hooks do nothing and
 -- grant nothing.
@@ -22,11 +30,17 @@ local AnalyticsService = game:GetService("AnalyticsService")
 local Players = game:GetService("Players")
 local ServerStorage = game:GetService("ServerStorage")
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
 local Analytics = require(script.Parent.Analytics)
 local DataService = require(script.Parent.DataService)
+local DeckRequests = require(script.Parent.DeckRequests)
 local MatchActivity = require(script.Parent.MatchActivity)
+local PackRequests = require(script.Parent.Parent.Packs.PackRequests)
 local ProfileSchema = require(script.Parent.ProfileSchema)
 local RewardConfig = require(script.Parent.RewardConfig)
+local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Types = require(ReplicatedStorage.Shared.Types)
 
 -- The DataStore holding every player's profile. Never rename it after launch: a new name starts everyone at zero.
 local STORE_NAME = "PlayerData"
@@ -37,9 +51,12 @@ type Wired = {
 	service: DataService.DataService,
 	analytics: Analytics.Analytics,
 	activity: MatchActivity.MatchActivity,
+	requests: DeckRequests.DeckRequests,
+	packRequests: PackRequests.PackRequests,
 }
 
 local current: Wired? = nil
+local onPacksGranted: ((player: Player) -> ())? = nil -- `start` sends PackState; specs leave it nil
 
 -- Wires an already built service, analytics and activity counter (specs). `start` uses it with the real ones.
 function DataRuntime.use(
@@ -47,7 +64,13 @@ function DataRuntime.use(
 	analytics: Analytics.Analytics,
 	activity: MatchActivity.MatchActivity
 )
-	current = { service = service, analytics = analytics, activity = activity }
+	current = {
+		service = service,
+		analytics = analytics,
+		activity = activity,
+		requests = DeckRequests.new(),
+		packRequests = PackRequests.new(),
+	}
 end
 
 -- Forgets the wired service (specs).
@@ -79,7 +102,7 @@ function DataRuntime.start()
 		logCustom = function(player: Player, eventName: string, value: number)
 			AnalyticsService:LogCustomEvent(player, eventName, value)
 		end,
-		logEconomy = function(player: Player, amount: number, balance: number)
+		logEconomy = function(player: Player, amount: number, balance: number, source: Analytics.BrainCellSource)
 			AnalyticsService:LogEconomyEvent(
 				player,
 				Enum.AnalyticsEconomyFlowType.Source,
@@ -87,13 +110,29 @@ function DataRuntime.start()
 				amount,
 				balance,
 				Enum.AnalyticsEconomyTransactionType.Gameplay.Name,
-				"MatchReward"
+				source -- the item SKU: MatchReward or PackDuplicate (#107)
 			)
 		end,
 		isInGame = isInGame,
 	})
 
 	local activity = MatchActivity.new()
+
+	-- The deck builder's data (#110): owned cards and saved decks, to that player only.
+	local function sendDeckState(player: Player)
+		local state = current and current.service:deckState(player)
+		if state then
+			Remotes.DeckState:FireClient(player, state)
+		end
+	end
+
+	-- Unopened packs (#107), to that player only.
+	local function sendPackState(player: Player)
+		local packs = current and current.service:packCount(player)
+		if packs then
+			Remotes.PackState:FireClient(player, { packs = packs })
+		end
+	end
 
 	local service = DataService.new({
 		store = store,
@@ -107,9 +146,16 @@ function DataRuntime.start()
 		end,
 		onLoaded = function(player: Player, isNew: boolean)
 			analytics:playerAdded(player, isNew)
+			sendDeckState(player)
+			sendPackState(player)
 		end,
-		onBrainCellsEarned = function(player: Player, amount: number, balance: number)
-			analytics:brainCellsEarned(player, amount, balance)
+		onBrainCellsEarned = function(
+			player: Player,
+			amount: number,
+			balance: number,
+			source: Analytics.BrainCellSource
+		)
+			analytics:brainCellsEarned(player, amount, balance, source)
 		end,
 	})
 	DataRuntime.use(service, analytics, activity)
@@ -122,7 +168,36 @@ function DataRuntime.start()
 		analytics:playerRemoving(player)
 		activity:playerRemoving(player)
 		service:playerRemoving(player)
+		if current then
+			current.requests:forget(player)
+			current.packRequests:forget(player)
+		end
 	end)
+	Remotes.SaveDeck.OnServerEvent:Connect(function(player: Player, payload: unknown)
+		if not isInGame(player) then
+			return
+		end
+		local reply = DataRuntime.saveDeckRequest(player, payload, os.clock())
+		if reply then
+			Remotes.DeckSaveResult:FireClient(player, reply)
+			if reply.ok then
+				sendDeckState(player)
+			end
+		end
+	end)
+	Remotes.OpenPack.OnServerEvent:Connect(function(player: Player, payload: unknown)
+		if not isInGame(player) then
+			return
+		end
+		local reply = DataRuntime.openPackRequest(player, payload, os.clock())
+		if reply then
+			Remotes.PackResult:FireClient(player, reply)
+			if reply.ok then
+				sendDeckState(player)
+			end
+		end
+	end)
+	onPacksGranted = sendPackState
 	for _, player in Players:GetPlayers() do
 		task.spawn(added, player)
 	end
@@ -167,6 +242,13 @@ function DataRuntime.matchFinished(result: DataService.MatchResult): { [Player]:
 		current.activity:clear(result.finishers)
 		current.analytics:matchFinished(result.finishers)
 	end
+	if onPacksGranted then
+		for player, grant in granted do
+			if grant.packsGained > 0 then
+				onPacksGranted(player)
+			end
+		end
+	end
 	return granted
 end
 
@@ -182,6 +264,45 @@ end
 
 function DataRuntime.markWarmupSeen(player: Player): boolean
 	return if current then current.service:markWarmupSeen(player) else false
+end
+
+-- The deck `player` plays this match with (#105 calls it at match start), or nil if their save isn't loaded.
+function DataRuntime.deckFor(player: Player): { string }?
+	return if current then current.service:deckFor(player) else nil
+end
+
+-- One SaveDeck request (#104): rate limit, strict parse, then DataService.saveDeck. Returns the answer to send the
+-- player, or nil when the request is over the rate limit (send nothing). `now` is in seconds (os.clock).
+function DataRuntime.saveDeckRequest(player: Player, payload: unknown, now: number): Types.DeckSaveResultPayload?
+	local wired = current
+	if not wired then
+		return { ok = false, reason = "NotLoaded" }
+	end
+	return wired.requests:handle(player, payload, now, function(p: Player, slot: number, cards: { string })
+		return wired.service:saveDeck(p, slot, cards)
+	end)
+end
+
+-- The player's level for each owned card (#107), for card builds; nil if their save isn't loaded. A new table.
+function DataRuntime.cardLevels(player: Player): { [string]: number }?
+	return if current then current.service:cardLevels(player) else nil
+end
+
+-- One OpenPack request (#107): rate limit, the payload must be empty, then DataService.openPack. Returns the answer
+-- to send the player, or nil when the request is over the rate limit (send nothing). `now` is in seconds (os.clock).
+function DataRuntime.openPackRequest(player: Player, payload: unknown, now: number): Types.PackResultPayload?
+	local wired = current
+	if not wired then
+		return { ok = false, reason = "NotLoaded" }
+	end
+	return wired.packRequests:handle(player, payload, now, function(p: Player)
+		local ok: boolean, reason: Types.PackRefusal?, cards: { Types.PackCard }?, packs: number? =
+			wired.service:openPack(p)
+		if ok then
+			wired.analytics:packOpened(p)
+		end
+		return ok, reason, cards, packs
+	end)
 end
 
 function DataRuntime.get(player: Player): ProfileSchema.PlayerData?

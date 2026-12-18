@@ -7,6 +7,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local MenuBackdrop = require(ReplicatedStorage.Shared.MenuBackdrop)
 
 local MenuModel = {}
 
@@ -44,6 +45,22 @@ MenuModel.MODES = table.freeze({
 		newUntil = "SeenWarmup",
 	}),
 }) :: { Mode }
+
+-- #135: the modes as the picker shows them, with the ones in `locked` shown locked (SOON): a mode whose way in isn't
+-- in the game yet (the Practice Range until #24's remote exists) would close the menu onto a player with no body.
+function MenuModel.withLocked(modes: { Mode }, locked: { [string]: boolean }): { Mode }
+	local shown = {}
+	for _, mode in modes do
+		if locked[mode.id] and mode.enabled then
+			local copy = table.clone(mode)
+			copy.enabled = false
+			table.insert(shown, table.freeze(copy))
+		else
+			table.insert(shown, mode)
+		end
+	end
+	return shown
+end
 
 -- The card the picker opens on: the first one that can be played.
 function MenuModel.defaultMode(modes: { Mode }): number
@@ -170,10 +187,11 @@ MenuModel.SHELVES = {
 
 -- The menu backdrop (#52): when this map folder is in the world, the camera stands at EYE, past the salad bar,
 -- and looks north at the menu board over the serving counter; the drawn sky is left out and an ink dim pushes
--- the map back, further on the inner pages, whose small labels sit over the wall pictures.
-MenuModel.MAP_NAME = "CafeteriaClash"
-MenuModel.BACKDROP_EYE = Vector3.new(0, 10, -8)
-MenuModel.BACKDROP_TARGET = Vector3.new(0, 12.5, -55)
+-- the map back, further on the inner pages, whose small labels sit over the wall pictures. The spot lives in
+-- Shared.MenuBackdrop, so the server streams the same place for a player with no character (#135).
+MenuModel.MAP_NAME = MenuBackdrop.MAP_NAME
+MenuModel.BACKDROP_EYE = MenuBackdrop.EYE
+MenuModel.BACKDROP_TARGET = MenuBackdrop.TARGET
 MenuModel.DIM_HOME = 0.78
 MenuModel.DIM_PAGE = 0.45
 MenuModel.COMPACT_BELOW = 500 -- drawn px of safe-area height: under this the phone layout is used

@@ -21,6 +21,7 @@ local CombatConfig = require(script.Parent.Parent.Combat.CombatConfig)
 local CombatService = require(script.Parent.Parent.Combat.CombatService)
 local PositionHistory = require(script.Parent.Parent.Combat.PositionHistory)
 local DraftService = require(script.Parent.Parent.Draft.DraftService)
+local MapService = require(script.Parent.Parent.Maps.MapService)
 local RoundService = require(script.Parent.Parent.Rounds.RoundService)
 local BotAim = require(script.Parent.BotAim)
 local BotBody = require(script.Parent.BotBody)
@@ -67,6 +68,7 @@ type Bot = {
 	theme: BotDraft.Theme,
 	shooter: Shooter,
 	attributes: { [string]: any }, -- what CombatService publishes to it (Ammo, FireRate, ReloadEndsAt...)
+	takeover: boolean, -- holds a leaver's slot (#22): never removed mid-match to seat a player (#135)
 	model: Model?,
 	humanoid: Humanoid?,
 	root: BasePart?,
@@ -96,6 +98,7 @@ type Target = { id: number, model: Model, root: BasePart, position: Vector3 }
 local BotService = {}
 
 local bots: { [number]: Bot } = {}
+local replaced: { [number]: boolean } = {} -- #135: players whose slot a bot took this match (once per match)
 local nextId = BotConfig.FirstId
 local graph: BotNav.Graph? = nil
 local graphRead = false
@@ -119,7 +122,8 @@ local function botCount(): number
 	return n
 end
 
--- The map's BotNode graph (#6), read once; nil on a map without one (bots then walk straight at things).
+-- The loaded map's BotNode graph (#6), read once per map (#98); nil on a map without one (bots then walk straight
+-- at things).
 local function navGraph(): BotNav.Graph?
 	if graphRead then
 		return graph
@@ -128,8 +132,9 @@ local function navGraph(): BotNav.Graph?
 	local data: { BotNav.NodeData } = {}
 	for _, part in CollectionService:GetTagged("BotNode") do
 		local id = part:GetAttribute("NodeId")
-		-- only the map in play: a tagged copy kept elsewhere (a template in storage) would add duplicate ids
-		if part:IsA("BasePart") and part:IsDescendantOf(workspace) and id ~= nil then
+		-- only the map in play: a tagged copy kept elsewhere (a template in storage, another map) would add
+		-- duplicate ids
+		if part:IsA("BasePart") and part:IsDescendantOf(workspace) and MapService.contains(part) and id ~= nil then
 			local links = part:GetAttribute("Links")
 			table.insert(data, {
 				id = tostring(id),
@@ -188,6 +193,7 @@ local function newBot(): Bot
 	}
 	return {
 		id = id,
+		takeover = false,
 		name = freeName(),
 		slot = freeSlot(),
 		theme = BotDraft.pickTheme(rng),
@@ -330,11 +336,37 @@ local function botToRemove(wins: { [number]: number }): Bot?
 	return pick
 end
 
+-- #135: a player pressed PLAY while the match is full. Removes the bot BotFill.seatFor picks to seat them; false
+-- if none can go. RoundService calls it in the lobby and at a phase start, before anyone spawns.
+local function makeSeat(phase: string): boolean
+	local snap = RoundService.snapshot()
+	local list: { BotFill.SeatBot } = {}
+	for _, bot in bots do
+		table.insert(list, {
+			id = bot.id,
+			wins = snap.wins[bot.id] or 0,
+			takeover = bot.takeover,
+			leads = bot.id == snap.leader or bot.id == snap.winner,
+		})
+	end
+	local id = BotFill.seatFor(list, phase)
+	local bot = if id then bots[id] else nil
+	if bot == nil then
+		return false
+	end
+	removeBot(bot)
+	return true
+end
+
 local function fill(t: number)
 	local snap = RoundService.snapshot()
 	local waiting = snap.phase == "Intermission" and snap.endsAt == 0
-	local humans = #Players:GetPlayers()
-	if waiting and humans > 0 then
+	-- #135: only players who pressed PLAY are in the match; each one still in the menu keeps a seat free (BotFill).
+	-- The wait runs from the first player in the server, so time in the menu is queue time and a late PLAY fills at
+	-- once.
+	local humans = #RoundService.players()
+	local inServer = #Players:GetPlayers()
+	if waiting and inServer > 0 then
 		waitingSince = waitingSince or t
 	else
 		waitingSince = nil
@@ -345,6 +377,7 @@ local function fill(t: number)
 		waitedSeconds = if waitingSince then t - waitingSince else 0,
 		humans = humans,
 		bots = botCount(),
+		inMenu = math.max(inServer - humans, 0),
 	})
 	for _ = 1, change do
 		addBot()
@@ -357,8 +390,9 @@ local function fill(t: number)
 	end
 end
 
--- A player is leaving mid-match (Round or Draft) with another player still here: a bot takes the slot with its cards,
--- Curses and round wins (plan: leavers). Cards first, so the bot's first life has the build.
+-- A player is leaving mid-match (Round or Draft), from the server or to the main menu (#135), with another player
+-- still in the match: a bot takes the slot with its cards, Curses and round wins (plan: leavers). Cards first, so
+-- the bot's first life has the build.
 local function takeOver(leaverId: number)
 	if bots[leaverId] then
 		return
@@ -368,15 +402,24 @@ local function takeOver(leaverId: number)
 		return
 	end
 	local othersLeft = false
-	for _, player in Players:GetPlayers() do
+	for _, player in RoundService.players() do -- #135: another player still in the match, not one in the menu
 		if player.UserId ~= leaverId then
 			othersLeft = true
 		end
 	end
-	if not BotFill.takesOver({ phase = snap.phase, participants = #snap.participants, othersLeft = othersLeft }) then
+	if
+		not BotFill.takesOver({
+			phase = snap.phase,
+			participants = #snap.participants,
+			othersLeft = othersLeft,
+			replacedBefore = replaced[leaverId] == true,
+			hasStake = (snap.wins[leaverId] or 0) > 0 or snap.leader == leaverId or #DraftService.cardsOf(leaverId) > 0,
+		})
+	then
 		return
 	end
 	local bot = newBot()
+	bot.takeover = true
 	bots[bot.id] = bot
 	DraftService.adopt(leaverId, bot.id)
 	if not RoundService.handOver(leaverId, bot.id, respawnFor(bot)) then
@@ -384,7 +427,9 @@ local function takeOver(leaverId: number)
 		bots[bot.id] = nil
 		DraftService.adopt(bot.id, leaverId) -- give the cards and Curses back, so the leaver's own removal ends them
 		CombatService.forget(bot.shooter) -- the adopt built the cards into combat under the bot's id
+		return
 	end
+	replaced[leaverId] = true
 end
 
 -- Each bot picks once, a moment into the draft (like a player reading the cards), through the same pick as players.
@@ -420,10 +465,16 @@ end
 local function onPhase(phase: string, snap: RoundService.Snapshot)
 	for _, bot in bots do
 		resetMind(bot)
+		if phase == "Intermission" then
+			bot.takeover = false -- a new match: every slot starts at 0 wins, so it is a fill bot like the rest
+		end
 		local model = bot.model
 		if model and phase ~= "Round" then
 			model:SetAttribute("InRound", false)
 		end
+	end
+	if phase == "Intermission" then
+		table.clear(replaced) -- a new match: each player's slot may be taken over once again
 	end
 	if phase == "Draft" then
 		draft(snap)
@@ -789,6 +840,14 @@ function BotService.start()
 	started = true
 	RoundService.onPhase(onPhase)
 	RoundService.onLeaving(takeOver)
+	RoundService.setSeatMaker(makeSeat)
+	MapService.onLoaded(function()
+		-- a new map (#98): its own nodes, and no bot keeps a route or start node from the old one
+		graph, graphRead = nil, false
+		for _, bot in bots do
+			bot.goal, bot.route, bot.here = nil, nil, nil
+		end
+	end)
 	RunService.Heartbeat:Connect(step)
 end
 

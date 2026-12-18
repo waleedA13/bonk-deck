@@ -46,6 +46,52 @@ describe("Config", function()
 		expect(Config.Draft.PickRequestsPerSecond).toBe(4)
 	end)
 
+	it("has the deck rules from the design note (#104)", function()
+		expect(Config.Deck.MinCards).toBe(25)
+		expect(Config.Deck.MaxAura).toBe(50)
+		expect(Config.Deck.MaxCopies).toBe(3)
+		expect(Config.Deck.MaxBrainrot).toBe(1)
+		expect(Config.Deck.AuraCost).toEqual({ Mid = 1, Based = 2, Goated = 3, AuraFarmer = 5, Brainrot = 7 })
+		for _, rarity in CardTypes.Rarities do
+			expect(`{rarity} priced={(Config.Deck.AuraCost :: any)[rarity] ~= nil}`).toBe(`{rarity} priced=true`)
+		end
+		-- the cheapest card costs 1, so no legal deck is longer than MaxAura: the payload cap can't refuse one
+		expect(Config.Deck.MaxCards >= Config.Deck.MaxAura).toBe(true)
+		expect(Config.Deck.MaxSavedDecks).toBe(1)
+		expect(Config.Deck.SaveRequestsPerSecond).toBe(2)
+	end)
+
+	it("gives everyone the 15 launch cards as the starter set, each a real card once (#104)", function()
+		local Cards = require(ReplicatedStorage.Shared.Cards) :: any
+		local seen = {}
+		for _, id in Config.Deck.StarterCards do
+			expect(`{id} known={Cards.has(id)}`).toBe(`{id} known=true`)
+			expect(`{id} repeated={seen[id] == true}`).toBe(`{id} repeated=false`)
+			seen[id] = true
+		end
+		expect(#Config.Deck.StarterCards).toBe(15)
+		expect(#Cards.all()).toBe(15)
+	end)
+
+	it("gives every rarity pack odds that add up to 100, and the pack and level numbers (#107)", function()
+		local packs = Config.Packs
+		local sum = 0
+		for _, rarity in CardTypes.Rarities do
+			local odds = (packs.RarityOdds :: any)[rarity]
+			expect(`{rarity} odds={type(odds) == "number" and odds > 0}`).toBe(`{rarity} odds=true`)
+			sum += odds
+		end
+		expect(sum).toBeCloseTo(100, 9)
+		expect(table.find(CardTypes.Rarities, packs.PityMinRarity) ~= nil).toBe(true)
+		expect(packs.CardsPerPack).toBe(3)
+		expect(packs.PityEvery).toBe(10)
+		expect(packs.MaxCardLevel).toBe(5)
+		expect(packs.LevelBonus).toBe(0.02)
+		expect(packs.PacksPerLevel).toBe(1)
+		expect(packs.MaxLevelDupeBrainCells > 0 and packs.MaxLevelDupeBrainCells % 1 == 0).toBe(true)
+		expect(packs.OpenRequestsPerSecond).toBe(2)
+	end)
+
 	it("is frozen all the way down, so no code changes the rules at runtime", function()
 		expect(table.isfrozen(Config :: any)).toBe(true)
 		for name, section in Config :: any do

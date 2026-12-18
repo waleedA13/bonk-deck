@@ -135,6 +135,12 @@ function HudModel.clearsHand(lastRound: number?, round: number): boolean
 	return round < lastRound
 end
 
+-- #135: whether a player's hand (the HUD fan) and card build (CardIcons) go, read from their `InMatch` attribute.
+-- Out of the match (MENU) the server hands the cards to a bot or ends them, and a PLAY again starts with none.
+function HudModel.dropsHand(inMatch: unknown): boolean
+	return inMatch ~= true
+end
+
 -- Whether a picked card joins your own hand (the fan and the copy count). A Curse goes on the Leader, so it pops
 -- but is not yours; an id the config does not know still shows, as itself.
 function HudModel.joinsHand(card: CardTypes.Card?): boolean

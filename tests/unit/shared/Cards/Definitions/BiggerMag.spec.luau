@@ -1,6 +1,6 @@
 --!strict
--- Bigger Mag (#14, plan card 6): Mid Upgrade, +50% ammo, reload 10% slower. A slower reload is a longer reload time:
--- ReloadTime x1.1 (time-stat convention, src/shared/Cards/README.md and HANDOFF §7).
+-- Bigger Mag (#14, plan card 6): Mid Upgrade, +50% ammo. Its "reload 10% slower" drawback came off in the balance pass (#26):
+-- a fight rarely lasts past one magazine, so the drawback cost more than the extra ammo gave.
 local ServerScriptService = game:GetService("ServerScriptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -20,33 +20,33 @@ local function card(): Cards.Card
 end
 
 describe("Bigger Mag", function()
-	it("is in the catalog with the plan's values", function()
+	it("is in the catalog with the balance pass values (#26)", function()
 		expect(card()).toEqual({
 			id = "BiggerMag",
 			name = "Bigger Mag",
 			rarity = "Mid",
 			type = "Upgrade",
 			target = "Self",
+			image = "rbxassetid://91875908964903",
 			effects = {
 				{ kind = "stat", stat = "MagSize", mul = 1.5 },
-				{ kind = "stat", stat = "ReloadTime", mul = 1.1 },
 			},
 		})
 	end)
 
-	it("shows the upside and the drawback, both halved on a 3rd copy", function()
-		expect(CardText.effectLine(card())).toBe("+50% ammo, +10% reload time")
-		expect(CardText.effectLine(card(), 3)).toBe("+25% ammo, +5% reload time")
+	it("shows +50% ammo, halved on a 3rd copy", function()
+		expect(CardText.effectLine(card())).toBe("+50% ammo")
+		expect(CardText.effectLine(card(), 3)).toBe("+25% ammo")
 		expect(CardText.isHalfValue(card(), 3)).toBe(true)
 	end)
 
-	it("raises magazine size and reload time through the modifier stack", function()
+	it("raises magazine size, and only that, through the modifier stack", function()
 		local one = CardBuild.new({ card() })
 		expect(CardBuild.stat(one, "MagSize", 10)).toBeCloseTo(15, 6)
-		expect(CardBuild.stat(one, "ReloadTime", 2)).toBeCloseTo(2.2, 6)
+		expect(CardBuild.stat(one, "ReloadTime", 2)).toBe(2)
 		local three = CardBuild.new({ card(), card(), card() })
 		expect(CardBuild.stat(three, "MagSize", 10)).toBeCloseTo(10 * 1.5 * 1.5 * 1.25, 6)
-		expect(CardBuild.stat(three, "ReloadTime", 2)).toBeCloseTo(2 * 1.1 * 1.1 * 1.05, 6)
+		expect(CardBuild.stat(three, "ReloadTime", 2)).toBe(2)
 	end)
 end)
 

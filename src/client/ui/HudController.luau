@@ -345,6 +345,17 @@ function HudController.start()
 
 	-- Remotes waits for the server's folder, so require it only once the HUD is up.
 	local Remotes = require(ReplicatedStorage.Shared.Remotes)
+	-- #135: MENU mid-match: the server hands your cards to a bot or ends them, so the fan goes too
+	table.insert(
+		s.connections,
+		player:GetAttributeChangedSignal("InMatch"):Connect(function()
+			if HudModel.dropsHand(player:GetAttribute("InMatch")) then
+				Hud.clearCards(s.hud)
+				table.clear(s.copies)
+				Hud.setWins(s.hud, 0)
+			end
+		end)
+	)
 	table.insert(
 		s.connections,
 		player:GetAttributeChangedSignal("SettingMemeMode"):Connect(function()

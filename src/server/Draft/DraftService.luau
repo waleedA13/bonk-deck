@@ -32,6 +32,7 @@ local CardBuild = require(script.Parent.Parent.Cards.CardBuild)
 local LeaderCurses = require(script.Parent.Parent.Cards.LeaderCurses)
 local CombatService = require(script.Parent.Parent.Combat.CombatService)
 local ShotRules = require(script.Parent.Parent.Combat.ShotRules)
+local DataRuntime = require(script.Parent.Parent.Data.DataRuntime)
 local RoundService = require(script.Parent.Parent.Rounds.RoundService)
 local DraftRules = require(script.Parent.DraftRules)
 local DraftSession = require(script.Parent.DraftSession)
@@ -51,6 +52,8 @@ export type Deps = {
 	setBuild: (id: number, build: CardBuild.Build, now: number) -> (),
 	refreshHeld: (id: number, now: number) -> (),
 	log: (line: string) -> (),
+	-- #107: a human's card levels for their build (nil for bots, leavers and saves not loaded: every card at level 1)
+	levelsOf: ((id: number) -> CardBuild.Levels?)?,
 }
 
 type Hidden = { id: number, cardId: string, auto: boolean }
@@ -93,6 +96,10 @@ local deps: Deps = {
 	log = function(line: string)
 		print(line)
 	end,
+	levelsOf = function(id: number)
+		local player = Players:GetPlayerByUserId(id)
+		return if player then DataRuntime.cardLevels(player) else nil
+	end,
 }
 
 local session: DraftSession.Session? = nil -- the last draft; closed once its round starts
@@ -114,6 +121,11 @@ local started = false
 local function isCurse(cardId: string): boolean
 	local card = Cards.get(cardId)
 	return card ~= nil and card.type == "Curse"
+end
+
+-- A seat's build from its picks at its card levels (#107). A bot that took a leaver's seat has no levels.
+local function buildOf(id: number): CardBuild.Build
+	return CardBuild.new(cards[id] or {}, if deps.levelsOf then deps.levelsOf(id) else nil)
 end
 
 local function isHuman(id: number): boolean
@@ -290,7 +302,7 @@ function DraftService.close(
 		changed[p.id] = true
 	end
 	for id in changed do
-		deps.setBuild(id, CardBuild.new(cards[id] or {}), now) -- CardBuild skips Curses: those go on the Leader
+		deps.setBuild(id, buildOf(id), now) -- CardBuild skips Curses: those go on the Leader
 	end
 	local humans = deps.humans()
 	local curses, curseIds = {}, {}
@@ -405,7 +417,7 @@ function DraftService.adopt(fromId: number, toId: number)
 	cards[toId], public[toId], kills[toId], roster[toId] = cards[fromId], public[fromId], kills[fromId], roster[fromId]
 	cards[fromId], public[fromId], kills[fromId], roster[fromId] = nil, nil, nil, nil
 	left[fromId], left[toId] = nil, nil
-	deps.setBuild(toId, CardBuild.new(cards[toId] or {}), deps.clock())
+	deps.setBuild(toId, buildOf(toId), deps.clock())
 	-- the slot keeps its round wins, so it stays the Leader: running curses and the draft's Curses follow it
 	LeaderCurses.handOver(fromId, toId)
 	if draftLeader == fromId then
@@ -418,6 +430,14 @@ function DraftService.adopt(fromId: number, toId: number)
 			deps.sendPicked(to, { playerId = toId, cardId = moved[i].id })
 		end
 	end
+end
+
+-- #135: a player pressed PLAY and joins the match. They start with no cards or kills, like a rejoin: one who went
+-- back to the menu mid-match and whose slot no bot took doesn't get the old build back. Nothing is sent (clients
+-- already hold every public card), and a running draft has no seat for them until the next one.
+function DraftService.enter(id: number)
+	dropOpenPicks(id)
+	cards[id], public[id], kills[id], roster[id], left[id] = nil, nil, nil, nil, nil
 end
 
 -- A player joined: every card already public (never a pick still hidden in an open draft), and the curses.

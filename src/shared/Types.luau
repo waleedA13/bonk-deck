@@ -60,6 +60,9 @@ export type HitLandedPayload = {
 	-- #12: the victim's card shield HP left after this hit, when it had a shield (#15's shield pop); nil otherwise.
 	-- A hit the shield takes whole is still a hit.
 	shieldLeft: number?,
+	-- #114: true when the server judged the hit a headshot (the weapon's headshotMultiplier applied, #115 draws it);
+	-- nil otherwise.
+	headshot: boolean?,
 }
 
 -- Knockout, server to all clients: a player is out of the round (the issue fixes these three fields).
@@ -117,6 +120,48 @@ export type LeaderChangedPayload = {
 	leader: CombatantId?,
 }
 
+-- SetReady, client to server (#135): true when the player presses PLAY (join the match), false when they open the
+-- main menu (leave it). Exactly this one key; the server refuses anything else and ignores a repeat. The server's
+-- answer is the Player attribute `InMatch`.
+export type SetReadyPayload = {
+	ready: boolean,
+}
+
+-- MapChosen, server to all clients (#98): the map this match plays. Also on workspace as the `MapId`, `MapName`
+-- and `MapIcon` attributes.
+export type MapChosenPayload = {
+	id: string, -- the map Model's name in ServerStorage.Maps, and its name in Workspace while it plays
+	name: string, -- what players read, from the map's `DisplayName` attribute
+	icon: string?, -- the map's `Icon` attribute (an rbxassetid), when it has one
+}
+
+-- MapVoteOpen, server to all clients (#128): the vote for the next map is open, on the match end screen. Also sent
+-- to a player who joins while it is open.
+export type MapVoteOpenPayload = {
+	choices: { MapChosenPayload }, -- the two maps, sorted by id; counts[i] is the votes for choices[i]
+	endsAt: number, -- workspace:GetServerTimeNow() when voting stops (the match end screen's own end)
+	counts: { number },
+}
+
+-- MapVote, client to server (#128): "I vote for this map." Only an offered map, only while the vote is open; a new
+-- vote replaces the player's last one. Anything else is dropped.
+export type MapVotePayload = {
+	mapId: string,
+}
+
+-- MapVoteTally, server to all clients (#128): the votes so far, each time they change.
+export type MapVoteTallyPayload = {
+	counts: { number }, -- in the order of MapVoteOpenPayload.choices
+}
+
+-- MapVoteResult, server to all clients (#128): the vote closed. The map loads at the start of the Intermission
+-- (MapChosen follows when it is a different map from the one that just played).
+export type MapVoteResultPayload = {
+	id: string, -- the map the next match plays
+	byVote: boolean, -- false: a tie or no votes, so the rotation picked
+	counts: { number },
+}
+
 -- DraftOffers, server to ONE client only: that player's private offers for this draft.
 export type DraftOffersPayload = {
 	offers: { CardId },
@@ -152,6 +197,103 @@ export type CurseStatePayload = {
 			usesLeft: number?, -- set for curses counted in reloads (Butter Fingers)
 		}
 	},
+}
+
+-- Decks (#104) ----------------------------------------------------------------------------------------------------
+
+-- One owned card in the save. `level` 1 is the card as written; #107 raises it from duplicates (`dupes`).
+export type OwnedCard = { level: number, dupes: number }
+
+-- A saved deck: card ids, one entry per copy, sorted by id. Never holds a character card.
+export type Deck = { cards: { CardId } }
+
+-- Why the server refused a deck. The first seven come from DeckRules (#104 part 1), the last two from the SaveDeck
+-- handler (part 2). The card to blame is named for UnknownCard, NotOwned, CharacterCard, TooManyCopies and
+-- TooManyBrainrot (`cardId` in DeckSaveResultPayload).
+--   TooFewCards      under Config.Deck.MinCards
+--   OverAuraCap      total Aura over Config.Deck.MaxAura
+--   TooManyCopies    more than Config.Deck.MaxCopies of one card
+--   TooManyBrainrot  more than Config.Deck.MaxBrainrot Brainrot cards
+--   UnknownCard      not in the card catalog
+--   NotOwned         not in the player's owned cards
+--   CharacterCard    a character card (each character's card is dealt free, never from the deck)
+--   BadPayload       the request wasn't { slot, cards } in the right shape
+--   NotLoaded        the player's save isn't loaded, so nothing can be saved
+export type DeckRefusal =
+	"TooFewCards"
+	| "OverAuraCap"
+	| "TooManyCopies"
+	| "TooManyBrainrot"
+	| "UnknownCard"
+	| "NotOwned"
+	| "CharacterCard"
+	| "BadPayload"
+	| "NotLoaded"
+
+-- SaveDeck, client to server: "save this deck in this slot". `slot` is 1 to Config.Deck.MaxSavedDecks; `cards` is
+-- a list of card ids, one entry per copy (order doesn't matter), at most Config.Deck.MaxCards. Anything else in the
+-- table is refused as BadPayload.
+export type SaveDeckPayload = {
+	slot: number,
+	cards: { CardId },
+}
+
+-- DeckSaveResult, server to ONE client: the answer to each SaveDeck the rate limit let through. On a refusal the
+-- saved deck is unchanged.
+export type DeckSaveResultPayload = {
+	ok: boolean,
+	reason: DeckRefusal?,
+	cardId: CardId?, -- the card to blame, when one card is
+}
+
+-- DeckState, server to ONE client: the player's owned cards and saved decks, sent when their save loads and after
+-- each accepted SaveDeck. For the deck builder (#110).
+export type DeckStatePayload = {
+	ownedCards: { [CardId]: OwnedCard },
+	decks: { Deck },
+}
+
+-- Packs (#107) ----------------------------------------------------------------------------------------------------
+
+-- Why the server didn't open a pack.
+--   NoPacks     the player has no unopened pack
+--   BadPayload  the request carried something; OpenPack carries nothing
+--   NotLoaded   the player's save isn't loaded, so nothing can be opened
+export type PackRefusal = "NoPacks" | "BadPayload" | "NotLoaded"
+
+-- One card from an opened pack, after it was added. `new`: the player didn't own it before. `level`: its level now.
+-- `brainCells`: what a duplicate of a card already at Config.Packs.MaxCardLevel turned into (0 otherwise).
+export type PackCard = { cardId: CardId, level: number, new: boolean, brainCells: number }
+
+-- OpenPack, client to server: "open one of my packs". It carries nothing (FireServer with no arguments).
+
+-- PackResult, server to ONE client: the answer to each OpenPack the rate limit let through. `cards` in the order the
+-- pack holds them (the pity card first in a pity pack). `packs`: unopened packs left, set whenever the save is
+-- loaded. On a refusal nothing changed.
+export type PackResultPayload = {
+	ok: boolean,
+	reason: PackRefusal?,
+	cards: { PackCard }?,
+	packs: number?,
+}
+
+-- PackState, server to ONE client: the player's unopened packs, when their save loads and when a match grants packs.
+export type PackStatePayload = { packs: number }
+
+-- Match rewards (#21, #107) -------------------------------------------------------------------------------------
+
+-- One player's reward from one match, with their totals after it: what DataService.awardMatch grants. The awards
+-- screen (#25) reads it as the `reward` of the MatchSummary event it asked for; that event isn't built yet.
+export type MatchReward = {
+	xp: number,
+	brainCells: number,
+	won: boolean,
+	levelsGained: number,
+	level: number, -- level after the match
+	levelXp: number, -- XP into that level
+	xpToNext: number, -- XP that level needs for the next one
+	brainCellsTotal: number, -- Brain Cells after the match
+	packsGained: number, -- unopened packs granted for the levels gained (#107)
 }
 
 return nil

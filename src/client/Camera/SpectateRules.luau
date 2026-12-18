@@ -38,8 +38,18 @@ end
 -- Runs in a round once you are out of it (knocked out, or joined late), stays on the last view through the draft
 -- (the draft screen covers it and nobody is in a round then), and hands the camera back when your next round
 -- starts (InRound true again), at match end and in the intermission. Never starts with nobody to watch: at a
--- round's end InRound clears for everyone, the winner too, before the next phase arrives.
-function SpectateRules.active(phase: any, inRound: boolean, wasActive: boolean, hasTargets: boolean): boolean
+-- round's end InRound clears for everyone, the winner too, before the next phase arrives. Never runs while you are
+-- out of the match (`inMatch` false, #135: you sit in the main menu, which owns the camera).
+function SpectateRules.active(
+	phase: any,
+	inRound: boolean,
+	wasActive: boolean,
+	hasTargets: boolean,
+	inMatch: boolean?
+): boolean
+	if inMatch == false then
+		return false
+	end
 	if phase == "Round" then
 		return not inRound and (wasActive or hasTargets)
 	end

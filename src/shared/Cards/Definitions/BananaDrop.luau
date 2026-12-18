@@ -9,6 +9,7 @@ local card: CardTypes.Card = {
 	rarity = "Mid",
 	type = "Upgrade",
 	target = "Self",
+	image = "rbxassetid://120917486691500",
 	effects = {
 		{ kind = "onDodge", drop = "BananaPeel", spinSeconds = 1 },
 	},

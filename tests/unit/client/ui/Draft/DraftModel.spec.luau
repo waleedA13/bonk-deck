@@ -132,6 +132,98 @@ describe("DraftModel.layout", function()
 	end)
 end)
 
+describe("DraftModel.signText", function()
+	it("counts the picks left, then says LOCKED IN once every pick is used", function()
+		local draft = offers({ "Zoomies", "MoonShoes", "ThiccSkin" }, 2)
+		expect(DraftModel.signText(draft)).toBe("PICK 2")
+		DraftModel.pick(draft, 1, NOW)
+		expect(DraftModel.signText(draft)).toBe("PICK 1")
+		DraftModel.pick(draft, 2, NOW)
+		expect(DraftModel.signText(draft)).toBe("LOCKED IN")
+	end)
+end)
+
+describe("DraftModel.handIds", function()
+	it("lists one card per copy you hold, in a steady order", function()
+		expect(DraftModel.handIds({ Zoomies = 2, BiggerMag = 1, ThiccSkin = 0 })).toEqual({
+			"BiggerMag",
+			"Zoomies",
+			"Zoomies",
+		})
+		expect(DraftModel.handIds({})).toEqual({})
+	end)
+end)
+
+describe("DraftModel.fan", function()
+	it("fans the hand inside the bottom-left corner on a phone and on PC", function()
+		for _, screen in { Vector2.new(667, 320), Vector2.new(844, 390), Vector2.new(1920, 1080) } do
+			for count = 1, 12 do
+				local size, places = DraftModel.fan(count, screen)
+				expect(#places).toBe(count)
+				local right = places[count].position.X + size.X
+				expect(right <= screen.X * DraftModel.HAND_WIDTH + 0.5).toBe(true)
+				expect(size.Y <= screen.Y * DraftModel.HAND_HEIGHT + 0.5).toBe(true)
+				expect(size.X / size.Y).toBeCloseTo(DraftModel.CARD_ASPECT)
+				for i = 2, count do
+					expect(places[i].position.X > places[i - 1].position.X).toBe(true)
+				end
+			end
+		end
+	end)
+
+	it("tilts the cards evenly from left to right with the middle one upright", function()
+		local _, places = DraftModel.fan(5, Vector2.new(1280, 720))
+		expect(places[1].rotation).toBe(-places[5].rotation)
+		expect(places[1].rotation < 0).toBe(true)
+		expect(places[3].rotation).toBe(0)
+		local _, one = DraftModel.fan(1, Vector2.new(1280, 720))
+		expect(one[1].rotation).toBe(0)
+	end)
+
+	it("draws nothing for an empty hand", function()
+		local _, places = DraftModel.fan(0, Vector2.new(1280, 720))
+		expect(#places).toBe(0)
+	end)
+end)
+
+describe("DraftModel.place", function()
+	it("puts the picks above the hand on PC, shrinking them on a short window", function()
+		for _, screen in { Vector2.new(1280, 720), Vector2.new(1920, 1080), Vector2.new(1274, 542) } do
+			for _, count in { 3, 4 } do
+				local size, gap, top, showHand = DraftModel.place(count, screen)
+				local handSize = DraftModel.fan(1, screen)
+				expect(showHand).toBe(true)
+				expect(top >= DraftModel.CHIP_ROOM).toBe(true)
+				expect(top + size.Y + DraftModel.BAR_ROOM <= screen.Y - handSize.Y + 0.5).toBe(true)
+				expect(size.X >= UiStyle.MinTouch).toBe(true)
+				expect(size.X / size.Y).toBeCloseTo(DraftModel.CARD_ASPECT)
+				expect(size.X * count + gap * (count - 1) <= screen.X * DraftModel.ROW_WIDTH + 0.5).toBe(true)
+			end
+		end
+	end)
+
+	it("keeps the picks left of the centre on every screen, so the crosshair stays in view", function()
+		for _, screen in
+			{ Vector2.new(667, 320), Vector2.new(844, 390), Vector2.new(1280, 720), Vector2.new(1920, 1080) }
+		do
+			for _, count in { 3, 4 } do
+				local size, gap = DraftModel.place(count, screen)
+				local right = DraftModel.MARGIN + size.X * count + gap * (count - 1)
+				expect(right <= screen.X / 2 - DraftModel.CENTRE_GAP + 0.5).toBe(true)
+				expect(size.X >= UiStyle.MinTouch).toBe(true)
+			end
+		end
+	end)
+
+	it("drops the hand and centres the picks top to bottom on a phone", function()
+		for _, phone in { Vector2.new(667, 320), Vector2.new(844, 390) } do
+			local size, _, top, showHand = DraftModel.place(4, phone)
+			expect(showHand).toBe(false)
+			expect(top).toBeCloseTo((phone.Y - size.Y) / 2)
+		end
+	end)
+end)
+
 describe("DraftModel.cardText", function()
 	it("puts the total on its own line under the effect", function()
 		expect(DraftModel.cardText({ name = "Z", tier = "Common", effect = "+20% move speed" })).toBe("+20% move speed")
@@ -159,11 +251,11 @@ describe("DraftModel.cardInfo", function()
 	end)
 
 	it("lists a two-stat card's totals in the effect line's order", function()
-		expect(DraftModel.cardInfo("BiggerMag", { BiggerMag = 1 }).total).toBe("total +125%, +21%")
+		expect(DraftModel.cardInfo("SpamClicker", { SpamClicker = 1 }).total).toBe("total +56.3%, +32.2%")
 	end)
 
 	it("adds flat numbers", function()
-		expect(DraftModel.cardInfo("ThiccSkin", { ThiccSkin = 1 }).total).toBe("total +50")
+		expect(DraftModel.cardInfo("ThiccSkin", { ThiccSkin = 1 }).total).toBe("total +30")
 	end)
 
 	it("shows an unknown card by its id instead of breaking", function()
@@ -174,11 +266,12 @@ describe("DraftModel.cardInfo", function()
 end)
 
 -- Lucas plays in Portuguese: translated lines run about 30% longer. Every card's effect and total lines together,
--- 30% longer, must still fit their box at the smallest text size on the smallest card the layout draws (a small
--- phone's safe area under the top bar, 4 offers).
+-- 30% longer, must still fit their box at the smallest text size on a 1280 x 720 window with the usual 3 offers.
+-- Picks stay left of the crosshair (the owner's call), so a phone's cards and a 4-offer row (the first knocked out)
+-- are smaller, and there the text may shrink below 14 px.
 describe("draft card text fits when translated", function()
-	it("fits every card's lines at 14 px on a small phone", function()
-		local size = DraftModel.layout(DraftModel.MAX_OFFERS, Vector2.new(667, 320))
+	it("fits every card's lines at 14 px on a 1280 x 720 window", function()
+		local size = DraftModel.place(3, Vector2.new(1280, 720))
 		local box = Vector2.new(size.X * DraftModel.TEXT_WIDTH, size.Y * DraftModel.EFFECT_HEIGHT)
 		for _, card in Cards.all() do
 			local info = DraftModel.cardInfo(card.id, { [card.id] = 1 })
