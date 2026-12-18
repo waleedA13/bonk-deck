@@ -17,6 +17,8 @@ require(script.ui.Draft.DraftController).start()
 require(script.ui.CardIcons.CardIcons).start()
 require(script.ui.KillFeed.KillFeed).start()
 require(script.ui.Draft.DraftPreview).start()
+-- The next-map vote on the match end screen (#129), drawn from #128's events.
+require(script.ui.MapVote.MapVoteController).start()
 
 -- Confetti knockouts and the spectator camera (#19), after CardIcons: its bar shows the watched player's cards.
 require(script.vfx.Knockout).start()
