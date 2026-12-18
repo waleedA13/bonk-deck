@@ -919,6 +919,21 @@ function MainMenu.startIdle(menu: Menu)
 	end
 end
 
+-- The map arrived after the menu was built (a late load, or streamed in): drop the drawn sky and dim the map instead.
+function MainMenu.useMap(menu: Menu)
+	local sky = menu.edgeGui:FindFirstChild("Sky")
+	if not sky then
+		return
+	end
+	sky:Destroy()
+	for _, cloud in menu.clouds do
+		cloud:Destroy()
+	end
+	menu.clouds = {}
+	local dim = menu.edgeGui:FindFirstChild("Dim") :: Frame
+	dim.BackgroundTransparency = if menu.page == "Home" then MenuModel.DIM_HOME else MenuModel.DIM_PAGE
+end
+
 -- Puts a weapon model behind the logo's words (nil: none). The controller finds the model in the place.
 function MainMenu.setLogoModel(menu: Menu, model: Model?)
 	MenuTitle.setModel(menu.logoView, model)
@@ -957,7 +972,7 @@ function MainMenu.setHero(menu: Menu, character: Model?)
 	end
 	copy:PivotTo(CFrame.new()) -- frozen in the pose it was copied in: nothing simulates in a ViewportFrame
 	copy.Parent = menu.hero
-	menu.skinStage.setAvatar(character)
+	menu.skinStage.setAvatar(copy) -- the copy, not the live body: a respawn destroys that
 	-- Cameras don't replicate into PlayerGui, so the menu makes its own. Characters face -Z: look from the front.
 	local camera = Instance.new("Camera")
 	camera.FieldOfView = 30

@@ -219,16 +219,46 @@ describe("MainMenu", function()
 		map.Name = "PoolParty"
 		map.Parent = workspace
 		workspace:SetAttribute("MapId", "PoolParty")
-		local other = MainMenu.new(
+		local ok, other = pcall(
+			MainMenu.new,
 			parent,
 			MenuModel.MODES,
 			{ play = function() end, skins = function() end, settings = function() end }
 		)
-		local sky = other.edgeGui:FindFirstChild("Sky")
-		MainMenu.destroy(other)
-		workspace:SetAttribute("MapId", nil)
+		local sky = if ok then other.edgeGui:FindFirstChild("Sky") else nil
+		if ok then
+			MainMenu.destroy(other)
+		end
+		workspace:SetAttribute("MapId", nil) -- cleaned up before asserting, so a failure leaks nothing
 		map:Destroy()
+		expect(ok).toBe(true)
 		expect(sky).toBeNil()
+	end)
+
+	it("drops its drawn sky for the map when the map arrives after the menu was built", function()
+		expect(menu.edgeGui:FindFirstChild("Sky")).never.toBeNil()
+		MainMenu.showPage(menu, "Store")
+		MainMenu.useMap(menu)
+		local dim = menu.edgeGui:FindFirstChild("Dim") :: Frame
+		expect(menu.edgeGui:FindFirstChild("Sky")).toBeNil()
+		expect(#menu.clouds).toBe(0)
+		expect(dim.BackgroundTransparency).toBeCloseTo(MenuModel.DIM_PAGE)
+	end)
+
+	it("keeps your character on the stage through a respawn, from the menu's own copy", function()
+		local character = Instance.new("Model")
+		character.Name = "Hero"
+		local head = Instance.new("Part")
+		head.Name = "Head"
+		head.Size = Vector3.new(2, 1, 1)
+		head.Parent = character
+		character.PrimaryPart = head
+		MainMenu.setSkin(menu, MenuModel.SKINS[1].id)
+		MainMenu.setHero(menu, character)
+		character:Destroy() -- the old body goes on respawn
+		MainMenu.setSkin(menu, MenuModel.SKINS[2].id)
+		MainMenu.setSkin(menu, MenuModel.SKINS[1].id)
+		expect(menu.skinStage.view:FindFirstChild("Head", true)).never.toBeNil()
 	end)
 
 	it("hides the player badge as soon as home slides away, so it never sits over the tabs", function()

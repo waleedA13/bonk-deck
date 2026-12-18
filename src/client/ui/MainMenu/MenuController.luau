@@ -196,6 +196,9 @@ local function aimBackdrop(open: boolean)
 	local character = Players.LocalPlayer.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	local map = if open then Workspace:FindFirstChild(MenuModel.mapName()) else nil
+	if map and menu then
+		MainMenu.useMap(menu)
+	end
 	-- A map can carry its own `MenuCamera` part; the fixed spot only fits Cafeteria Clash.
 	local spot = map and map:FindFirstChild("MenuCamera", true)
 	if spot and spot:IsA("BasePart") then
@@ -416,6 +419,15 @@ function MenuController.start()
 		connections,
 		GuiService:GetPropertyChangedSignal("ReducedMotionEnabled"):Connect(function()
 			MenuMotion.reduced = GuiService.ReducedMotionEnabled
+		end)
+	)
+	table.insert(
+		connections,
+		-- MapService parents the map first, then sets MapId: by now the map is in the world.
+		Workspace:GetAttributeChangedSignal("MapId"):Connect(function()
+			if m.gui.Enabled then
+				aimBackdrop(true)
+			end
 		end)
 	)
 	table.insert(

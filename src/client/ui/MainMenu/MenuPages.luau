@@ -116,7 +116,7 @@ local function pose(view: ViewportFrame, model: Model, bust: boolean)
 	local copy = model:Clone()
 	model.Archivable = archivable
 	for _, item in copy:GetDescendants() do
-		if item:IsA("LuaSourceContainer") then
+		if item:IsA("LuaSourceContainer") or item:IsA("ForceField") then
 			item:Destroy()
 		end
 	end
