@@ -52,7 +52,9 @@ function CardBarModel.setHand(hand: Hand, ids: { string }, character: string?)
 	clamp(hand)
 	if id and hand.ids[hand.selected] ~= id then
 		-- a new card shifts yours along, so look from where it was first: an earlier copy is a different card
-		hand.selected = table.find(hand.ids, id, hand.selected) or table.find(hand.ids, id) or hand.selected
+		hand.selected = table.find(hand.ids, id, math.max(hand.selected, 1))
+			or table.find(hand.ids, id)
+			or hand.selected
 	end
 end
 
