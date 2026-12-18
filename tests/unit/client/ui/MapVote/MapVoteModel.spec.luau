@@ -112,6 +112,14 @@ describe("MapVoteModel.choose", function()
 		expect(vote.mine).toBe(1)
 	end)
 
+	it("sends nothing for a change too soon after the last one, so the server's limit never drops a vote", function()
+		local vote = open()
+		MapVoteModel.choose(vote, 1, NOW)
+		expect(MapVoteModel.choose(vote, 2, NOW + MapVoteModel.TAP_SECONDS / 2)).toBeNil()
+		expect(vote.mine).toBe(1)
+		expect(MapVoteModel.choose(vote, 2, NOW + MapVoteModel.TAP_SECONDS)).toBe("GrandmasBackyard")
+	end)
+
 	it("sends nothing once the time is up, after the result, or for a slot that isn't a card", function()
 		local vote = open()
 		expect(MapVoteModel.choose(vote, 1, NOW + 10)).toBeNil()
@@ -136,6 +144,14 @@ describe("MapVoteModel.finish", function()
 		expect(MapVoteModel.finish(vote, { id = "CafeteriaClash", byVote = false, counts = { 2, 2 } })).toBe(1)
 	end)
 
+	it("keeps the last counts when the result's counts are wrong", function()
+		local vote = open()
+		expect(MapVoteModel.finish(vote, { id = "GrandmasBackyard", byVote = true, counts = { 1, "x" } :: any })).toBe(
+			2
+		)
+		expect(vote.counts[2]).toBe(1)
+	end)
+
 	it("closes without a winner when the map that loaded wasn't on offer", function()
 		local vote = open()
 		expect(MapVoteModel.finish(vote, { id = "Elsewhere", byVote = false, counts = { 0, 0 } })).toBeNil()
@@ -158,6 +174,10 @@ describe("MapVoteModel.look", function()
 		local cafe = MapVoteModel.look("CafeteriaClash", 1)
 		local yard = MapVoteModel.look("GrandmasBackyard", 2)
 		expect(cafe.color).never.toBe(yard.color)
+	end)
+
+	it("keeps a launch map's colour whichever card it is on", function()
+		expect(MapVoteModel.look("GrandmasBackyard", 1).color).toBe(MapVoteModel.look("GrandmasBackyard", 2).color)
 	end)
 
 	it("gives an unknown map a look by its slot, so the two cards never match", function()

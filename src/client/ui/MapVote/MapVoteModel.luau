@@ -8,6 +8,8 @@ local MapVoteModel = {}
 
 MapVoteModel.CHOICES = 2 -- the screen draws two cards (#128 always offers two)
 MapVoteModel.RESULT_SECONDS = 3 -- the winner stays up this long after MapVoteResult
+-- The server takes 4 requests a second and drops the rest unanswered; a slower tap rate keeps the shown pick true.
+MapVoteModel.TAP_SECONDS = 0.3
 MapVoteModel.WAIT_SECONDS = 4 -- with no result this long after the end time, the screen closes by itself
 
 export type Choice = { id: string, name: string, icon: string? }
@@ -17,6 +19,7 @@ export type Vote = {
 	counts: { number },
 	endsAt: number,
 	mine: number?, -- the slot this player last voted for
+	sentAt: number, -- when that vote was sent
 	winner: number?, -- the slot that plays next, once the result is in
 	closed: boolean,
 }
@@ -83,6 +86,7 @@ function MapVoteModel.new(payload: any): Vote?
 		counts = readCounts(payload.counts, #choices) or table.create(#choices, 0),
 		endsAt = payload.endsAt,
 		mine = nil,
+		sentAt = -math.huge,
 		winner = nil,
 		closed = false,
 	}
@@ -101,13 +105,17 @@ function MapVoteModel.tally(vote: Vote, payload: any): boolean
 end
 
 -- The map id to send for a tap on card `slot`, or nil when nothing should be sent (time up, already closed, not a
--- card, or the same map as this player's last vote).
+-- card, the same map as this player's last vote, or too soon after it).
 function MapVoteModel.choose(vote: Vote, slot: number, now: number): string?
 	local choice = vote.choices[slot]
 	if choice == nil or vote.closed or now >= vote.endsAt or vote.mine == slot then
 		return nil
 	end
+	if now - vote.sentAt < MapVoteModel.TAP_SECONDS then
+		return nil
+	end
 	vote.mine = slot
+	vote.sentAt = now
 	return choice.id
 end
 

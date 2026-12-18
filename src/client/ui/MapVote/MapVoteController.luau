@@ -64,9 +64,32 @@ local function close(s: State)
 	MapVoteScreen.hide(s.screen)
 end
 
+local function menuOpen(s: State): boolean
+	local menu = s.playerGui:FindFirstChild("MainMenu")
+	return menu ~= nil and menu:IsA("ScreenGui") and menu.Enabled
+end
+
+-- Hides the vote behind the main menu (its dim is see-through, and a player there is not in the match) and brings
+-- it back, as DraftController does. A gamepad with nothing selected gets the first card.
+local function followMenu(s: State)
+	local gui = s.screen.gui
+	local show = not menuOpen(s)
+	gui.Enabled = show
+	s.screen.backdrop.Enabled = show
+	local selected = GuiService.SelectedObject
+	if not show then
+		if selected and selected:IsDescendantOf(gui) then
+			GuiService.SelectedObject = nil
+		end
+	elseif selected == nil and UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
+		GuiService.SelectedObject = s.screen.cards[1].button
+	end
+end
+
 -- The countdown, then a safety close if the result never comes (the server failed to load a map).
 local function countdown(s: State, shown: number, vote: MapVoteModel.Vote)
 	while s.shown == shown and not vote.closed do
+		followMenu(s)
 		local now = Workspace:GetServerTimeNow()
 		MapVoteScreen.seconds(s.screen, MapVoteModel.secondsLeft(vote, now))
 		if now > vote.endsAt + MapVoteModel.WAIT_SECONDS then
@@ -75,12 +98,6 @@ local function countdown(s: State, shown: number, vote: MapVoteModel.Vote)
 		end
 		task.wait(0.2)
 	end
-end
-
--- The main menu (DisplayOrder 20) sits over this screen; don't take the gamepad's focus away from it.
-local function menuOpen(s: State): boolean
-	local menu = s.playerGui:FindFirstChild("MainMenu")
-	return menu ~= nil and menu:IsA("ScreenGui") and menu.Enabled
 end
 
 function MapVoteController.onOpen(payload: any)
@@ -94,9 +111,7 @@ function MapVoteController.onOpen(payload: any)
 	s.screen.reducedMotion = GuiService.ReducedMotionEnabled
 	MapVoteScreen.show(s.screen, vote)
 	setFree(s, true)
-	if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad and not menuOpen(s) then
-		GuiService.SelectedObject = s.screen.cards[1].button
-	end
+	followMenu(s)
 	task.spawn(countdown, s, s.shown, vote)
 end
 

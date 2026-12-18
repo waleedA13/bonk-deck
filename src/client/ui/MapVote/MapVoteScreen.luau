@@ -9,6 +9,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local UiKit = require(script.Parent.Parent.UiKit)
@@ -273,8 +274,14 @@ function MapVoteScreen.show(screen: Screen, vote: MapVoteModel.Vote)
 			child:Destroy()
 		end
 	end
-	fx:rays(screen.backdrop, UDim2.fromScale(0.5, 0.55), 1.6, Colors.Text, 0.9, 10)
+	-- Phones get fewer bars: they are the biggest blended area on the screen (as AwardsFx.backdrop).
+	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+	fx:rays(screen.backdrop, UDim2.fromScale(0.5, 0.55), 1.6, Colors.Text, 0.9, if touch then 6 else 10)
 	for slot, card in screen.cards do
+		local shine = card.button:FindFirstChild("Shine") -- the last winner's, AwardsFx never removes it
+		if shine then
+			shine:Destroy()
+		end
 		local choice = vote.choices[slot]
 		local look = MapVoteModel.look(choice.id, slot)
 		card.tray.ImageColor3 = look.color
