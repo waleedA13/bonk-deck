@@ -441,8 +441,8 @@ local function leave(screen: Screen, slot: Slot, picked: boolean)
 		task.delay(FLY_AFTER, function()
 			if button.Parent then
 				-- the hand's corner, in the row's own coordinates (the button's parent)
-				local corner = screen.gui.AbsolutePosition + Vector2.new(MARGIN, screen.gui.AbsoluteSize.Y - size.Y / 2)
-				local at = corner - screen.row.AbsolutePosition
+				local spot = screen.gui.AbsolutePosition + Vector2.new(MARGIN, screen.gui.AbsoluteSize.Y - size.Y / 2)
+				local at = spot - screen.row.AbsolutePosition
 				local target = UDim2.fromOffset(at.X, at.Y)
 				tween(button, FLY, { Position = target })
 				tween(slot.scale, FLY, { Scale = 0.3 })
