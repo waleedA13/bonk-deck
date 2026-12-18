@@ -72,17 +72,19 @@ describe("CurseFx.dropSplat (#145)", function()
 				expect(item.CanCollide).toBe(false)
 				expect(item.CanQuery).toBe(false)
 				expect(item.CastShadow).toBe(false)
-				local edge = item:FindFirstChild("Edge", true) :: Frame
-				local fill = edge:FindFirstChild("Fill") :: Frame
-				expect(edge.BackgroundColor3:ToHex()).toBe(UiStyle.Colors.Ink:ToHex())
+				local fill = item:FindFirstChild("Fill", true) :: Frame
+				local edge = fill:FindFirstChild("Edge") :: UIStroke
 				expect(fill.BackgroundColor3:ToHex()).toBe(UiStyle.Colors.Curse:ToHex())
-				expect(edge.Size.X.Scale).toBe(1)
+				expect(edge.Color:ToHex()).toBe(UiStyle.Colors.Ink:ToHex())
+				-- the green disc plus the stroke on both sides fills the 256 px canvas exactly
 				expect(fill.Size.X.Scale).toBeCloseTo(1 - CurseModel.SPLAT_EDGE, 5)
 				expect(fill.Size.Y.Scale).toBeCloseTo(1 - CurseModel.SPLAT_EDGE, 5)
-				if edge.BackgroundTransparency == 0 then
+				expect(edge.Thickness).toBeCloseTo(256 * CurseModel.SPLAT_EDGE / 2, 3)
+				if edge.Transparency == 0 then
 					shown += 1
 					expect(fill.BackgroundTransparency).toBe(0)
 					expect(item.Position.Y).toBeCloseTo(200.05, 2)
+					expect(item.CFrame.RightVector.Y).toBeCloseTo(1, 3) -- the pictured face looks up
 				end
 			end
 		end

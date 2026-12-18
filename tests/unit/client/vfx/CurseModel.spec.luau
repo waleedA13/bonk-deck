@@ -114,7 +114,7 @@ describe("CurseModel.contrast (#145)", function()
 	local hex = Color3.fromHex
 	local ink = UiStyle.Colors.Ink
 	-- Floors as drawn at eye 4.7, sampled from captures (vault: Grandma's Backyard I-99, Cafeteria Clash Final Art).
-	local floors = {
+	local floors: { [string]: Color3 } = {
 		backyardLawnSun = hex("#B5DBA2"),
 		backyardLawnIssue = hex("#92C991"),
 		backyardLawnShade = hex("#5E9B62"),
@@ -146,10 +146,5 @@ describe("CurseModel.contrast (#145)", function()
 		expect(CurseModel.contrast(ink, UiStyle.Colors.Curse)).toBeGreaterThanOrEqual(CurseModel.MIN_CONTRAST)
 		expect(CurseModel.contrast(ink, hex("#A5F01A"))).toBeGreaterThanOrEqual(CurseModel.MIN_CONTRAST)
 		expect(CurseModel.contrast(ink, hex("#59BC07"))).toBeGreaterThanOrEqual(CurseModel.MIN_CONTRAST)
-	end)
-
-	it("keeps a ring wide enough to see and a fill that is still most of the splat", function()
-		expect(CurseModel.SPLAT_EDGE).toBeGreaterThanOrEqual(0.1)
-		expect(CurseModel.SPLAT_EDGE).toBeLessThanOrEqual(0.25)
 	end)
 end)

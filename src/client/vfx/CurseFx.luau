@@ -81,13 +81,8 @@ local function root(): Folder
 			image.ImageTransparency = 1
 			image.Parent = surface
 		else
-			-- An Ink disc with a smaller curse-green disc on it: the ring rides on the same pooled part (#145).
-			local edge = Instance.new("Frame")
-			edge.Name = "Edge"
-			edge.BorderSizePixel = 0
-			edge.BackgroundColor3 = UiStyle.Colors.Ink
-			edge.BackgroundTransparency = 1
-			edge.Size = UDim2.fromScale(1, 1)
+			-- A curse-green disc with an Ink stroke round it: the ring rides on the same pooled part (#145), and
+			-- the two never overlap, so they fade evenly.
 			local fill = Instance.new("Frame")
 			fill.Name = "Fill"
 			fill.BorderSizePixel = 0
@@ -96,13 +91,16 @@ local function root(): Folder
 			fill.AnchorPoint = Vector2.new(0.5, 0.5)
 			fill.Position = UDim2.fromScale(0.5, 0.5)
 			fill.Size = UDim2.fromScale(1 - CurseModel.SPLAT_EDGE, 1 - CurseModel.SPLAT_EDGE)
-			for _, disc in { edge, fill } do
-				local round = Instance.new("UICorner")
-				round.CornerRadius = UDim.new(0.5, 0)
-				round.Parent = disc
-			end
-			fill.Parent = edge
-			edge.Parent = surface
+			local round = Instance.new("UICorner")
+			round.CornerRadius = UDim.new(0.5, 0)
+			round.Parent = fill
+			local edge = Instance.new("UIStroke")
+			edge.Name = "Edge"
+			edge.Color = UiStyle.Colors.Ink
+			edge.Thickness = surface.CanvasSize.X * CurseModel.SPLAT_EDGE / 2 -- out to the canvas edge
+			edge.Transparency = 1
+			edge.Parent = fill
+			fill.Parent = surface
 		end
 		surface.Parent = part
 		part.Parent = created
@@ -173,6 +171,9 @@ function CurseFx.dropSplat(position: Vector3, character: Model)
 		elseif piece:IsA("Frame") then
 			piece.BackgroundTransparency = 0
 			fade = "BackgroundTransparency"
+		elseif piece:IsA("UIStroke") then
+			piece.Transparency = 0
+			fade = "Transparency"
 		else
 			continue
 		end
