@@ -100,6 +100,26 @@ describe("CardBarModel.setHand", function()
 	end)
 end)
 
+describe("CardBarModel.setHand, a card dealt in front", function()
+	it("stays on the card you had selected when a new card shifts it along", function()
+		local hand = CardBarModel.new({ "B", "C" })
+		CardBarModel.select(hand, 2)
+		CardBarModel.setHand(hand, { "A", "B", "C" })
+		expect(hand.ids[hand.selected]).toBe("C")
+	end)
+
+	it("holds no more cards than the bar shows", function()
+		local ids = {}
+		for i = 1, CardBarModel.MAX_SHOWN + 3 do
+			table.insert(ids, `Card{i}`)
+		end
+		local hand = CardBarModel.new(ids)
+		expect(#hand.ids).toBe(CardBarModel.MAX_SHOWN)
+		CardBarModel.setHand(hand, ids)
+		expect(#hand.ids).toBe(CardBarModel.MAX_SHOWN)
+	end)
+end)
+
 describe("CardBarModel.layout", function()
 	it("keeps every card and the lifted card on screen and left of the centre", function()
 		for _, screen in { PC, PHONE } do

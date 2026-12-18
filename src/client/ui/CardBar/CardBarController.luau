@@ -22,7 +22,7 @@ local STEPS: { [string]: { any } } = {
 	Previous = { -1, Enum.KeyCode.DPadLeft },
 }
 local JUMP = { Enum.KeyCode.Three, Enum.KeyCode.Four, Enum.KeyCode.Five, Enum.KeyCode.Six, Enum.KeyCode.Seven }
-local COVERS = { "MainMenu", "Draft" } -- ScreenGuis the bar hides behind
+local COVERS = { "MainMenu", "Draft", "Settings", "MapVote" } -- ScreenGuis the bar hides behind
 
 type State = {
 	bar: CardBar.Bar,
@@ -171,14 +171,15 @@ function CardBarController.start()
 			s.bar.reducedMotion = GuiService.ReducedMotionEnabled
 		end)
 	)
-	for _, name in COVERS do
-		task.spawn(function()
-			local gui = playerGui:WaitForChild(name, 30)
-			if gui and state == s then
-				watch(gui:GetPropertyChangedSignal("Enabled"))
-				redraw(s)
-			end
-		end)
+	local function cover(gui: Instance)
+		if table.find(COVERS, gui.Name) and gui:IsA("ScreenGui") then
+			watch(gui:GetPropertyChangedSignal("Enabled"))
+			redraw(s)
+		end
+	end
+	table.insert(s.connections, playerGui.ChildAdded:Connect(cover))
+	for _, gui in playerGui:GetChildren() do
+		cover(gui)
 	end
 end
 

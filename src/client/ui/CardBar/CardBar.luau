@@ -160,7 +160,14 @@ function CardBar.playBurst(bar: Bar)
 	if bar.reducedMotion then
 		return
 	end
-	local burst = DraftArt.label("PlayBurst", bar.gui, "burst")
+	-- its own gui: the bar's turns off when the last card is used
+	local layer = Instance.new("ScreenGui")
+	layer.Name = "CardPlayBurst"
+	layer.ResetOnSpawn = false
+	layer.ScreenInsets = bar.gui.ScreenInsets
+	layer.DisplayOrder = bar.gui.DisplayOrder
+	layer.Parent = bar.gui.Parent
+	local burst = DraftArt.label("PlayBurst", layer, "burst")
 	burst.AnchorPoint = Vector2.new(0.5, 0.5)
 	local at, size = bar.lifted.AbsolutePosition - bar.gui.AbsolutePosition, bar.lifted.AbsoluteSize
 	burst.Position = UDim2.fromOffset(at.X + size.X / 2, at.Y + size.Y / 2)
@@ -173,7 +180,7 @@ function CardBar.playBurst(bar: Bar)
 	TweenService:Create(scale, BURST, { Scale = 1.8 }):Play()
 	TweenService:Create(burst, BURST, { ImageTransparency = 1 }):Play()
 	task.delay(BURST.Time, function()
-		burst:Destroy()
+		layer:Destroy()
 	end)
 end
 

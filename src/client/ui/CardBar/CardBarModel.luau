@@ -22,21 +22,31 @@ export type Hand = { ids: { string }, selected: number } -- selected: a place in
 export type Place = { position: Vector2, rotation: number } -- position: top-left, from the screen's top-left
 export type Lifted = { position: Vector2, size: Vector2 }
 
+-- At most MAX_SHOWN cards: the bar draws no more, so the hand holds no more.
+local function capped(ids: { string }): { string }
+	return table.move(ids, 1, math.min(#ids, CardBarModel.MAX_SHOWN), 1, {})
+end
+
 local function clamp(hand: Hand)
 	hand.selected = if #hand.ids == 0 then 0 else math.clamp(hand.selected, 1, #hand.ids)
 end
 
 function CardBarModel.new(ids: { string }): Hand
-	local hand = { ids = table.clone(ids), selected = 1 }
+	local hand = { ids = capped(ids), selected = 1 }
 	clamp(hand)
 	return hand
 end
 
--- A new deal, or the server's word on what you hold; the selected place stays where it can.
+-- A new deal, or the server's word on what you hold. The selection stays on the same card when a new card
+-- shifts it along (hands arrive sorted), else on the same place.
 function CardBarModel.setHand(hand: Hand, ids: { string })
-	hand.ids = table.clone(ids)
+	local id = hand.ids[hand.selected]
+	hand.ids = capped(ids)
 	hand.selected = math.max(hand.selected, 1)
 	clamp(hand)
+	if id and hand.ids[hand.selected] ~= id then
+		hand.selected = table.find(hand.ids, id) or hand.selected
+	end
 end
 
 -- Step to the next (+) or previous (-) card, wrapping round.
