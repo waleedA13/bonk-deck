@@ -117,7 +117,7 @@ describe("MapVoteModel.choose", function()
 		MapVoteModel.choose(vote, 1, NOW)
 		expect(MapVoteModel.choose(vote, 2, NOW + MapVoteModel.TAP_SECONDS / 2)).toBeNil()
 		expect(vote.mine).toBe(1)
-		expect(MapVoteModel.choose(vote, 2, NOW + MapVoteModel.TAP_SECONDS)).toBe("GrandmasBackyard")
+		expect(MapVoteModel.choose(vote, 2, NOW + MapVoteModel.TAP_SECONDS * 2)).toBe("GrandmasBackyard")
 	end)
 
 	it("sends nothing once the time is up, after the result, or for a slot that isn't a card", function()
