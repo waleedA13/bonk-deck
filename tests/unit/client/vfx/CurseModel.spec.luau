@@ -5,6 +5,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local CurseModel = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CurseModel)
+local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -106,5 +107,49 @@ describe("CurseModel.pips", function()
 		expect(CurseModel.pips(1)).toBe(1)
 		expect(CurseModel.pips(nil)).toBe(0)
 		expect(CurseModel.pips(9)).toBe(CurseModel.MAX_PIPS)
+	end)
+end)
+
+describe("CurseModel.contrast (#145)", function()
+	local hex = Color3.fromHex
+	local ink = UiStyle.Colors.Ink
+	-- Floors as drawn at eye 4.7, sampled from captures (vault: Grandma's Backyard I-99, Cafeteria Clash Final Art).
+	local floors = {
+		backyardLawnSun = hex("#B5DBA2"),
+		backyardLawnIssue = hex("#92C991"),
+		backyardLawnShade = hex("#5E9B62"),
+		backyardPavingSun = hex("#E3DBC6"),
+		backyardPathShade = hex("#A7A79E"),
+		cafeteriaCreamFloor = UiStyle.World.CreamFloor,
+	}
+
+	it("is the WCAG ratio: 1 for the same colour, 21 for black on white, either way round", function()
+		expect(CurseModel.contrast(ink, ink)).toBeCloseTo(1, 5)
+		expect(CurseModel.contrast(Color3.new(0, 0, 0), Color3.new(1, 1, 1))).toBeCloseTo(21, 3)
+		expect(CurseModel.contrast(Color3.new(1, 1, 1), Color3.new(0, 0, 0))).toBeCloseTo(21, 3)
+	end)
+
+	it("shows why the edge is needed: curse green alone is under the bar on the sunlit lawn", function()
+		expect(CurseModel.contrast(hex("#A5F01A"), floors.backyardLawnSun)).toBeLessThan(CurseModel.MIN_CONTRAST)
+	end)
+
+	it("the Ink edge clears the bar on every floor of both maps", function()
+		for name, floor in floors do
+			local ratio = CurseModel.contrast(ink, floor)
+			if ratio < CurseModel.MIN_CONTRAST then
+				error(`Ink on {name}: contrast {ratio}, the bar is {CurseModel.MIN_CONTRAST}`)
+			end
+		end
+	end)
+
+	it("the Ink edge clears the bar against the green it surrounds, sunlit and shaded", function()
+		expect(CurseModel.contrast(ink, UiStyle.Colors.Curse)).toBeGreaterThanOrEqual(CurseModel.MIN_CONTRAST)
+		expect(CurseModel.contrast(ink, hex("#A5F01A"))).toBeGreaterThanOrEqual(CurseModel.MIN_CONTRAST)
+		expect(CurseModel.contrast(ink, hex("#59BC07"))).toBeGreaterThanOrEqual(CurseModel.MIN_CONTRAST)
+	end)
+
+	it("keeps a ring wide enough to see and a fill that is still most of the splat", function()
+		expect(CurseModel.SPLAT_EDGE).toBeGreaterThanOrEqual(0.1)
+		expect(CurseModel.SPLAT_EDGE).toBeLessThanOrEqual(0.25)
 	end)
 end)

@@ -1,7 +1,8 @@
 --!strict
 -- Leader Curse visuals (#23), driven by the server's CurseState (rules in CurseModel):
---   Sauce Trail:    flat curse-green splats every few steps behind the Leader (pooled, fading over 3 s) plus a drip
---                   off their body, so everyone can follow them while it lasts
+--   Sauce Trail:    flat curse-green splats with an Ink ring (#145: they read by brightness on any floor) every few
+--                   steps behind the Leader (pooled, fading over 3 s) plus a drip off their body, so everyone can
+--                   follow them while it lasts
 --   Butter Fingers: a curse-green card icon with one pip per slowed reload, over the Leader's head for everyone,
 --                   and on the Leader's own screen beside the ammo, with a butter-yellow bar while a slowed reload
 --                   runs. The card icon says which card caused it (Vee) and reads without words (Lucas).
@@ -22,9 +23,9 @@ CurseFx.FOLDER_NAME = "BonkCurseFx"
 CurseFx.ICON_NAME = "BonkButterIcon"
 CurseFx.BUTTER_GLYPH = "🧈" -- shown until Images.ButterIcon has an id
 -- Uploaded texture ids (Astra textures in the vault note, uploaded to the group). Empty: the built-in look
--- (flat discs, the emoji) is used instead, so nothing breaks before the upload.
+-- (ringed discs, the emoji) is used instead, so nothing breaks before the upload.
 CurseFx.Images = {
-	SplatSheet = "", -- sauce_splat_sheet.png: 2x2 sheet of 256 px splats, white, tinted curse green here
+	SplatSheet = "", -- sauce_splat_sheet.png: 2x2 sheet of 256 px splats, white with their own Ink outline, tinted here
 	ButterIcon = "", -- butter_slow_icon.png
 }
 CurseFx.SPLAT_SIZE = NumberRange.new(1.8, 2.8) -- studs across
@@ -58,22 +59,18 @@ local function root(): Folder
 	for i = 1, CurseModel.SPLAT_POOL do
 		local part = Instance.new("Part")
 		part.Name = `Splat{i}`
-		part.Shape = Enum.PartType.Cylinder
 		part.Anchored = true
 		part.CanCollide = false
 		part.CanQuery = false
 		part.CanTouch = false
 		part.CastShadow = false
-		part.Material = Enum.Material.SmoothPlastic
-		part.Color = UiStyle.Colors.Curse
-		part.Transparency = 1
+		part.Transparency = 1 -- the part only carries the picture on its top face
 		part.Size = Vector3.new(0.08, 2, 2)
+		local surface = Instance.new("SurfaceGui")
+		surface.Face = Enum.NormalId.Right -- the part's X axis is laid along the floor normal
+		surface.LightInfluence = 1
+		surface.CanvasSize = Vector2.new(256, 256)
 		if CurseFx.Images.SplatSheet ~= "" then
-			-- The drawn splat replaces the disc: the part stays invisible and carries the picture on its top cap.
-			local surface = Instance.new("SurfaceGui")
-			surface.Face = Enum.NormalId.Right -- the cylinder's axis is X, laid along the floor normal
-			surface.LightInfluence = 1
-			surface.CanvasSize = Vector2.new(256, 256)
 			local image = Instance.new("ImageLabel")
 			image.Name = "Splat"
 			image.BackgroundTransparency = 1
@@ -83,8 +80,31 @@ local function root(): Folder
 			image.ImageColor3 = UiStyle.Colors.Curse
 			image.ImageTransparency = 1
 			image.Parent = surface
-			surface.Parent = part
+		else
+			-- An Ink disc with a smaller curse-green disc on it: the ring rides on the same pooled part (#145).
+			local edge = Instance.new("Frame")
+			edge.Name = "Edge"
+			edge.BorderSizePixel = 0
+			edge.BackgroundColor3 = UiStyle.Colors.Ink
+			edge.BackgroundTransparency = 1
+			edge.Size = UDim2.fromScale(1, 1)
+			local fill = Instance.new("Frame")
+			fill.Name = "Fill"
+			fill.BorderSizePixel = 0
+			fill.BackgroundColor3 = UiStyle.Colors.Curse
+			fill.BackgroundTransparency = 1
+			fill.AnchorPoint = Vector2.new(0.5, 0.5)
+			fill.Position = UDim2.fromScale(0.5, 0.5)
+			fill.Size = UDim2.fromScale(1 - CurseModel.SPLAT_EDGE, 1 - CurseModel.SPLAT_EDGE)
+			for _, disc in { edge, fill } do
+				local round = Instance.new("UICorner")
+				round.CornerRadius = UDim.new(0.5, 0)
+				round.Parent = disc
+			end
+			fill.Parent = edge
+			edge.Parent = surface
 		end
+		surface.Parent = part
 		part.Parent = created
 		splats[i] = part
 	end
@@ -117,7 +137,8 @@ local function targetCharacter(): Model?
 	return CurseFx.characterOf(state.target)
 end
 
-local function dropSplat(position: Vector3, character: Model)
+-- Lays the next pooled splat on the floor under `position`. Called from the step; public for the spec.
+function CurseFx.dropSplat(position: Vector3, character: Model)
 	root()
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
@@ -130,34 +151,33 @@ local function dropSplat(position: Vector3, character: Model)
 	nextSplat = nextSplat % #splats + 1
 	local size = rng:NextNumber(CurseFx.SPLAT_SIZE.Min, CurseFx.SPLAT_SIZE.Max)
 	part.Size = Vector3.new(0.08, size, size * rng:NextNumber(0.75, 1))
-	-- The cylinder's axis is X: lay it along the floor normal, spun at random so the blobs don't line up.
+	-- The part's X axis carries the picture: lay it along the floor normal, spun at random so the blobs don't line up.
 	local up = hit.Normal
 	part.CFrame = CFrame.lookAt(hit.Position + up * 0.05, hit.Position + up * 1.05)
 		* CFrame.Angles(0, math.rad(90), 0)
 		* CFrame.Angles(rng:NextNumber(0, math.pi * 2), 0, 0)
-	-- lihfolk-ignore: findfirstchild-chain (nil-checked: the picture exists only once Images.SplatSheet is set)
-	local image = part:FindFirstChild("Splat", true) :: ImageLabel?
-	local target: Instance = part
-	local fade = "Transparency"
-	if image then
-		image.ImageRectOffset = Vector2.new(rng:NextInteger(0, 1) * 256, rng:NextInteger(0, 1) * 256)
-		image.ImageTransparency = 0
-		target, fade = image, "ImageTransparency"
-	else
-		part.Transparency = 0.05
+	local tweenInfo = TweenInfo.new(
+		CurseModel.SPLAT_LIFE * 0.5,
+		Enum.EasingStyle.Quad,
+		Enum.EasingDirection.In,
+		0,
+		false,
+		CurseModel.SPLAT_LIFE * 0.5
+	)
+	for _, piece in part:GetDescendants() do
+		local fade: string
+		if piece:IsA("ImageLabel") then
+			piece.ImageRectOffset = Vector2.new(rng:NextInteger(0, 1) * 256, rng:NextInteger(0, 1) * 256)
+			piece.ImageTransparency = 0
+			fade = "ImageTransparency"
+		elseif piece:IsA("Frame") then
+			piece.BackgroundTransparency = 0
+			fade = "BackgroundTransparency"
+		else
+			continue
+		end
+		TweenService:Create(piece, tweenInfo, { [fade] = 1 }):Play()
 	end
-	TweenService:Create(
-		target,
-		TweenInfo.new(
-			CurseModel.SPLAT_LIFE * 0.5,
-			Enum.EasingStyle.Quad,
-			Enum.EasingDirection.In,
-			0,
-			false,
-			CurseModel.SPLAT_LIFE * 0.5
-		),
-		{ [fade] = 1 }
-	):Play()
 end
 
 local function setDrip(character: Model?)
@@ -400,7 +420,7 @@ local function step()
 			local position = rootPart.Position
 			if CurseModel.shouldDrop(lastDrop, position, os.clock()) then
 				lastDrop = { position = position, at = os.clock() }
-				dropSplat(position, character)
+				CurseFx.dropSplat(position, character)
 			end
 		end
 	else
