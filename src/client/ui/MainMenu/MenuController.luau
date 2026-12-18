@@ -207,17 +207,22 @@ local function aimBackdrop(open: boolean)
 	local character = Players.LocalPlayer.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	local map = if open then Workspace:FindFirstChild(MenuModel.mapName()) else nil
-	if map and menu then
-		MainMenu.useMap(menu)
-	end
 	-- A map can carry its own `MenuCamera` part; the fixed spot only fits Cafeteria Clash.
 	local spot = map and map:FindFirstChild("MenuCamera", true)
-	if spot and spot:IsA("BasePart") then
+	local shot = if spot and spot:IsA("BasePart")
+		then spot.CFrame
+		elseif map and map.Name == MenuModel.MAP_NAME then CFrame.lookAt(
+			MenuModel.BACKDROP_EYE,
+			MenuModel.BACKDROP_TARGET
+		)
+		else nil
+	if shot then
+		-- The drawn sky only goes once the camera has a shot of the map: a map with no spot keeps the sky.
+		if menu then
+			MainMenu.useMap(menu)
+		end
 		camera.CameraType = Enum.CameraType.Scriptable
-		camera.CFrame = spot.CFrame
-	elseif map and map.Name == MenuModel.MAP_NAME then
-		camera.CameraType = Enum.CameraType.Scriptable
-		camera.CFrame = CFrame.lookAt(MenuModel.BACKDROP_EYE, MenuModel.BACKDROP_TARGET)
+		camera.CFrame = shot
 	elseif open and root and root:IsA("BasePart") then
 		camera.CameraType = Enum.CameraType.Scriptable
 		camera.CFrame = root.CFrame * CFrame.new(0, 4, -2) * CFrame.Angles(math.rad(-10), 0, 0)
@@ -457,7 +462,7 @@ function MenuController.start()
 	table.insert(
 		connections,
 		Workspace.ChildAdded:Connect(function(child: Instance)
-			if child.Name == MenuModel.MAP_NAME and m.gui.Enabled then
+			if child.Name == MenuModel.mapName() and m.gui.Enabled then
 				task.defer(function()
 					if menu == m and m.gui.Enabled then
 						aimBackdrop(true)
