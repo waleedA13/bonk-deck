@@ -87,10 +87,10 @@ local function action(context: InputContext, name: string, keys: { Enum.KeyCode 
 end
 
 -- What you hold now: the server's deal (#105), or the preview's stand-in.
-function CardBarController.setHand(ids: { string })
+function CardBarController.setHand(ids: { string }, character: string?)
 	local s = state
 	if s then
-		CardBarModel.setHand(s.hand, ids)
+		CardBarModel.setHand(s.hand, ids, character)
 		redraw(s)
 	end
 end

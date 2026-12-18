@@ -105,6 +105,7 @@ local function spawnDummies(): { [number]: Model }
 	return models
 end
 
+local CHARACTER_CARD = "ThiccSkin" -- stands in for the character card #105 will deal each round
 local held: { [string]: number } = {} -- the preview's stand-in for the hand #105 will deal
 
 local function pick(id: number, cardId: string)
@@ -113,7 +114,7 @@ local function pick(id: number, cardId: string)
 	DraftController.onCardPicked(payload)
 	if id == Players.LocalPlayer.UserId then
 		held[cardId] = (held[cardId] or 0) + 1
-		CardBarController.setHand(DraftModel.handIds(held))
+		CardBarController.setHand(DraftModel.handIds(held), CHARACTER_CARD)
 	end
 end
 

@@ -3,6 +3,7 @@
 -- name and effect, and a key cap for the use key. Every rule is in CardBarModel; the card itself is the draft's
 -- drawn card (DraftScreen.card). Motion: UIScale and Position tweens only (phone budget); Reduced Motion skips them.
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
@@ -20,6 +21,7 @@ local MARGIN = DraftModel.MARGIN / 2
 local RISE = TweenInfo.new(0.14, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 local BURST = TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local KEY = 30 -- px, the use key's cap
+local PORTRAIT = 0.4 -- of the card's width, the character card's portrait corner
 
 export type Bar = {
 	gui: ScreenGui,
@@ -28,6 +30,7 @@ export type Bar = {
 	liftScale: UIScale,
 	key: Frame,
 	keyText: TextLabel,
+	count: TextLabel,
 	shown: string, -- the hand drawn in the stack, to redraw only on a change
 	liftedId: string?,
 	reducedMotion: boolean,
@@ -42,6 +45,28 @@ local function button(name: string, parent: Instance): TextButton
 	b.AutoButtonColor = false
 	b.Parent = parent
 	return b
+end
+
+-- The character card's mark: a round portrait on the card's top right corner, in the ink ring.
+-- shortcut: shows the player's avatar headshot, upgrade to the skin's own portrait when the skins have one (#30).
+local function portrait(card: Instance, inStack: boolean)
+	local image = Instance.new("ImageLabel")
+	image.Name = "Portrait"
+	image.AnchorPoint = Vector2.new(0.5, 0.5)
+	-- in the stack only a card's left strip shows, so the portrait sits there, under the tier badge
+	image.Position = if inStack then UDim2.fromScale(0.16, 0.3) else UDim2.fromScale(0.9, 0.08)
+	image.Size = UDim2.fromScale(PORTRAIT, PORTRAIT * DraftModel.CARD_ASPECT)
+	image.BackgroundColor3 = UiStyle.World.CreamFloor
+	image.Image = `rbxthumb://type=AvatarHeadShot&id={Players.LocalPlayer.UserId}&w=150&h=150`
+	image.ZIndex = 6
+	image.Parent = card
+	local round = Instance.new("UICorner")
+	round.CornerRadius = UDim.new(0.5, 0)
+	round.Parent = image
+	local ring = Instance.new("UIStroke")
+	ring.Color = Colors.Ink
+	ring.Thickness = 2
+	ring.Parent = image
 end
 
 function CardBar.new(parent: Instance, onTap: (place: number) -> (), reducedMotion: boolean): Bar
@@ -83,6 +108,13 @@ function CardBar.new(parent: Instance, onTap: (place: number) -> (), reducedMoti
 	keyText.Size = UDim2.fromScale(1, 1)
 	keyText.ZIndex = 3
 
+	-- How many cards you hold, as the draft's timer shows its seconds: a number in the ink outline.
+	local count = UiKit.number("Count", gui, 28)
+	count.AnchorPoint = Vector2.new(0, 0)
+	count.Size = UDim2.fromOffset(40, 30)
+	count.TextXAlignment = Enum.TextXAlignment.Left
+	count.ZIndex = 3
+
 	gui.Parent = parent
 	return {
 		gui = gui,
@@ -91,6 +123,7 @@ function CardBar.new(parent: Instance, onTap: (place: number) -> (), reducedMoti
 		liftScale = liftScale,
 		key = key,
 		keyText = keyText,
+		count = count,
 		shown = "",
 		liftedId = nil,
 		reducedMotion = reducedMotion,
@@ -106,14 +139,27 @@ end
 
 -- Draw `hand`: the stack when its cards changed, then the lifted copy of the selected card.
 function CardBar.render(bar: Bar, hand: CardBarModel.Hand)
-	local count = math.min(#hand.ids, CardBarModel.MAX_SHOWN)
-	local key = table.concat(hand.ids, ",")
+	local count = #hand.ids -- the model caps it
+	local key = `{hand.character}:{table.concat(hand.ids, ",")}`
 	if key ~= bar.shown then
 		bar.shown = key
 		bar.stack:ClearAllChildren()
 		for i = 1, count do
 			local holder = button(`Card{i}`, bar.stack)
-			DraftScreen.card(holder, hand.ids[i], DraftModel.cardInfo(hand.ids[i], {}), false)
+			local info = DraftModel.cardInfo(hand.ids[i], {})
+			local card = DraftScreen.card(holder, hand.ids[i], info, false)
+			-- its exact value under the picture, so the hand reads without raising each card
+			local value = UiKit.label("Value", card, 18)
+			-- on the left edge: the strip that peeks out from under the next card
+			value.AnchorPoint = Vector2.new(0, 1)
+			value.Position = UDim2.fromScale(0.08, 0.95)
+			value.Size = UDim2.fromScale(0.84, 0.24)
+			value.TextXAlignment = Enum.TextXAlignment.Left
+			value.Text = CardBarModel.value(info.effect)
+			value.ZIndex = 5
+			if CardBarModel.isCharacter(hand, i) then
+				portrait(card, true)
+			end
 			holder.Activated:Connect(function()
 				bar.onTap(i)
 			end)
@@ -124,7 +170,7 @@ function CardBar.render(bar: Bar, hand: CardBarModel.Hand)
 	if count == 0 then
 		return
 	end
-	local selected = math.min(hand.selected, count)
+	local selected = hand.selected
 	local size, places, lifted = CardBarModel.layout(count, selected, bar.gui.AbsoluteSize)
 	for i, place in places do
 		local holder = bar.stack:FindFirstChild(`Card{i}`)
@@ -135,19 +181,26 @@ function CardBar.render(bar: Bar, hand: CardBarModel.Hand)
 			holder.Visible = i ~= selected -- its bigger copy stands in for it
 		end
 	end
+	bar.count.Text = tostring(count)
+	-- just above the pile's back corner
+	bar.count.Position = UDim2.fromOffset(MARGIN, lifted.position.Y + lifted.size.Y - size.Y - 34)
 	local id = hand.ids[selected]
-	local stamp = `{id}#{selected}`
+	local stamp = `{id}#{selected}#{hand.character}`
 	bar.lifted.Position = UDim2.fromOffset(MARGIN + lifted.position.X, lifted.position.Y)
 	bar.lifted.Size = UDim2.fromOffset(lifted.size.X, lifted.size.Y)
 	-- beside the lifted card's top corner, clear of the stack
-	bar.key.Position = UDim2.fromOffset(MARGIN + lifted.position.X + lifted.size.X + 6, lifted.position.Y + KEY + 8)
+	bar.key.Position =
+		UDim2.fromOffset(MARGIN + lifted.position.X + lifted.size.X + KEY / 2, lifted.position.Y + KEY + 8)
 	if stamp ~= bar.liftedId then
 		bar.liftedId = stamp
 		local old = bar.lifted:FindFirstChild("Card")
 		if old then
 			old:Destroy()
 		end
-		DraftScreen.card(bar.lifted, id, DraftModel.cardInfo(id, {}), true)
+		local card = DraftScreen.card(bar.lifted, id, DraftModel.cardInfo(id, {}), true)
+		if CardBarModel.isCharacter(hand, selected) then
+			portrait(card, false)
+		end
 		if not bar.reducedMotion then
 			bar.liftScale.Scale = 0.8
 			TweenService:Create(bar.liftScale, RISE, { Scale = 1 }):Play()
