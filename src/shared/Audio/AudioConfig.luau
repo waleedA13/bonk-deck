@@ -35,7 +35,7 @@ export type Track = {
 --   never all lines on every client at join. Generating once on the server would cost less, but nobody has
 --   checked that server-made speech reaches clients: confirm that before choosing it.
 -- - When Meme Mode is off, skip lines marked `meme`. `check` keeps one plain line in every event for that.
--- - Measured in Studio with voice 11: the knockout lines run 0.8 to 1.6 s, the others up to 3.4 s.
+-- - Measured in Studio with the first voice (11): the knockout lines ran 0.8 to 1.6 s, the others up to 3.4 s. Not measured again with voice 3.
 -- - One announcer voice at a time, 2D, on its own volume slider (#18). No pitch jitter: lines are learned cues.
 -- - Every line needs a visual twin (kill feed, round banner, curse icon): nothing may depend on sound.
 AudioConfig.Announcer = {
