@@ -22,7 +22,8 @@ local STEPS: { [string]: { any } } = {
 	Previous = { -1, Enum.KeyCode.DPadLeft },
 }
 local JUMP = { Enum.KeyCode.Three, Enum.KeyCode.Four, Enum.KeyCode.Five, Enum.KeyCode.Six, Enum.KeyCode.Seven }
-local COVERS = { "MainMenu", "Draft", "Settings", "MapVote" } -- ScreenGuis the bar hides behind
+local COVERS = { "MainMenu", "Draft", "MapVote" } -- ScreenGuis the bar hides behind while they are on
+local SETTINGS, SETTINGS_PANEL = "Settings", "Backdrop" -- its gui is always on; its backdrop shows while it is open
 
 type State = {
 	bar: CardBar.Bar,
@@ -41,7 +42,9 @@ local function covered(playerGui: Instance): boolean
 			return true
 		end
 	end
-	return false
+	local settings = playerGui:FindFirstChild(SETTINGS)
+	local panel = settings and settings:FindFirstChild(SETTINGS_PANEL)
+	return panel ~= nil and panel:IsA("GuiObject") and panel.Visible
 end
 
 local function redraw(s: State)
@@ -175,6 +178,14 @@ function CardBarController.start()
 		if table.find(COVERS, gui.Name) and gui:IsA("ScreenGui") then
 			watch(gui:GetPropertyChangedSignal("Enabled"))
 			redraw(s)
+		elseif gui.Name == SETTINGS then
+			task.spawn(function()
+				local panel = gui:WaitForChild(SETTINGS_PANEL, 10)
+				if panel and panel:IsA("GuiObject") and state == s then
+					watch(panel:GetPropertyChangedSignal("Visible"))
+					redraw(s)
+				end
+			end)
 		end
 	end
 	table.insert(s.connections, playerGui.ChildAdded:Connect(cover))
