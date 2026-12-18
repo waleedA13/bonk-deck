@@ -146,9 +146,8 @@ describe("MapVoteModel.finish", function()
 
 	it("keeps the last counts when the result's counts are wrong", function()
 		local vote = open()
-		expect(MapVoteModel.finish(vote, { id = "GrandmasBackyard", byVote = true, counts = { 1, "x" } :: any })).toBe(
-			2
-		)
+		local wrong = { 1, "x" :: any }
+		expect(MapVoteModel.finish(vote, { id = "GrandmasBackyard", byVote = true, counts = wrong })).toBe(2)
 		expect(vote.counts[2]).toBe(1)
 	end)
 
