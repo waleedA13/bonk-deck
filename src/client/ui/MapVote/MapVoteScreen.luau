@@ -1,0 +1,366 @@
+--!strict
+-- The map vote screen (#129, layout A "Duel", chosen by shakoifish-dotcom): two lunch tray cards facing off over a
+-- dimmed world, a ketchup and mustard VS burst between them and a round countdown on top. Each card shows its map's
+-- picture, its name and its vote count; this player's pick wears their own headshot. When the vote closes the winner
+-- grows with a gold outline and a NEXT! banner, and the other card dims. Every state is drawn, never only heard.
+-- Images are MapVoteArt's; the rays and rings are AwardsFx's (plain frames, off under Reduced Motion). It only draws
+-- what MapVoteModel holds; MapVoteController feeds it.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+
+local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local UiKit = require(script.Parent.Parent.UiKit)
+local AwardsFx = require(script.Parent.Parent.Awards.AwardsFx)
+local MapVoteArt = require(script.Parent.MapVoteArt)
+local MapVoteModel = require(script.Parent.MapVoteModel)
+
+local Colors = UiStyle.Colors
+local GOLD = Colors.Action
+local CENTRE = Vector2.new(0.5, 0.5)
+local TILT = 3 -- degrees each card leans, away from the other
+local CARD_RADIUS = UDim.new(0.115, 0) -- the tray art's own corner
+
+-- All player-facing words in one place for translation; map names come from the map's `DisplayName`.
+local WORDS = table.freeze({
+	title = "NEXT MAP?",
+	versus = "VS",
+	next = "NEXT!",
+})
+
+export type Card = {
+	button: TextButton,
+	tray: ImageLabel,
+	picture: ImageLabel,
+	name: TextLabel,
+	scale: UIScale,
+	stroke: UIStroke,
+	count: TextLabel,
+	countScale: UIScale,
+	you: GuiObject,
+	dim: Frame,
+}
+
+export type Screen = {
+	gui: ScreenGui,
+	backdrop: ScreenGui, -- its own gui: the dim runs under the top bar and notches, the cards stay clear of them
+	cards: { Card },
+	timer: TextLabel,
+	clock: GuiObject,
+	versus: GuiObject,
+	stamp: GuiObject,
+	reducedMotion: boolean,
+	fx: AwardsFx.AwardsFx,
+}
+
+local MapVoteScreen = {}
+
+local function place(object: GuiObject, x: number, y: number, w: number, h: number)
+	object.AnchorPoint = CENTRE
+	object.Position = UDim2.fromScale(x, y)
+	object.Size = UDim2.fromScale(w, h)
+end
+
+local function round(object: GuiObject, radius: UDim)
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = radius
+	corner.Parent = object
+end
+
+local function outline(object: GuiObject, color: Color3, thickness: number): UIStroke
+	local s = Instance.new("UIStroke")
+	s.Color = color
+	s.Thickness = thickness
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	s.Parent = object
+	return s
+end
+
+local function tween(object: Instance, seconds: number, style: Enum.EasingStyle, goal: { [string]: any })
+	TweenService:Create(object, TweenInfo.new(seconds, style, Enum.EasingDirection.Out), goal):Play()
+end
+
+local function image(name: string, parent: Instance, id: string): ImageLabel
+	local label = Instance.new("ImageLabel")
+	label.Name = name
+	label.BackgroundTransparency = 1
+	label.Active = false
+	label.Image = id
+	label.ScaleType = Enum.ScaleType.Fit
+	label.Parent = parent
+	return label
+end
+
+-- A picture with a word the game writes over its blank middle.
+local function badge(name: string, parent: Instance, id: string, word: string, size: number): ImageLabel
+	local picture = image(name, parent, id)
+	local label = UiKit.label("Word", picture, size)
+	place(label, 0.5, 0.5, 0.6, 0.45)
+	label.Text = word
+	return picture
+end
+
+local function newCard(parent: Instance, slot: number, onTap: (slot: number) -> ()): Card
+	local button = Instance.new("TextButton")
+	button.Name = `Map{slot}`
+	button.Text = ""
+	button.AutoButtonColor = false
+	button.Selectable = true
+	button.BackgroundTransparency = 1
+	button.Rotation = if slot == 1 then -TILT else TILT
+	place(button, if slot == 1 then 0.29 else 0.71, 0.6, 0.38, 0.68)
+	Instance.new("UIAspectRatioConstraint").Parent = button -- the tray art is square
+	round(button, CARD_RADIUS)
+	local stroke = outline(button, Colors.Ink, 5)
+	local scale = Instance.new("UIScale")
+	scale.Parent = button
+
+	-- Back to front: the map's picture, then the tray whose clear window frames it, then the words.
+	local picture = image("Picture", button, "")
+	picture.ScaleType = Enum.ScaleType.Crop
+	picture.BackgroundTransparency = 0
+	place(picture, 0.5, 0.322, 0.87, 0.51)
+	round(picture, UDim.new(0.14, 0))
+	local tray = image("Tray", button, MapVoteArt.CardFrame)
+	tray.Size = UDim2.fromScale(1, 1)
+	tray.ZIndex = 2
+
+	local name = UiKit.label("Name", button, 40)
+	name.TextTruncate = Enum.TextTruncate.AtEnd
+	name.ZIndex = 3
+	place(name, 0.5, 0.7, 0.82, 0.1)
+
+	local votes = Instance.new("Frame") -- sits in the tray's bottom pocket
+	votes.Name = "Votes"
+	votes.BackgroundTransparency = 1
+	votes.Active = false
+	votes.ZIndex = 3
+	place(votes, 0.5, 0.876, 0.46, 0.11)
+	votes.Parent = button
+	local countScale = Instance.new("UIScale")
+	countScale.Parent = votes
+	local count = UiKit.label("Count", votes, 44)
+	count.TextColor3 = GOLD
+	count.Size = UDim2.fromScale(0.46, 1)
+	count.TextXAlignment = Enum.TextXAlignment.Right
+	local token = image("Token", votes, MapVoteArt.VoteToken)
+	token.Position = UDim2.fromScale(0.52, 0)
+	token.Size = UDim2.fromScale(0.3, 1)
+
+	-- This player's own face on the card they picked: no word to translate.
+	local face, you = UiKit.sticker("You", button, UiStyle.Rarity.Rare.color, UDim.new(0.5, 0))
+	place(you, 0.9, 0.1, 0.24, 0.24)
+	you.ZIndex = 4
+	you.Visible = false
+	local localPlayer = Players.LocalPlayer
+	local head = image("Head", face, `rbxthumb://type=AvatarHeadShot&id={localPlayer.UserId}&w=150&h=150`)
+	head.Size = UDim2.fromScale(1, 1)
+	round(head, UDim.new(0.5, 0))
+
+	local dim = Instance.new("Frame") -- over the losing card when the vote closes
+	dim.Name = "Dim"
+	dim.BackgroundColor3 = Colors.Ink
+	dim.BackgroundTransparency = 0.45
+	dim.Active = false
+	dim.Size = UDim2.fromScale(1, 1)
+	dim.ZIndex = 5
+	dim.Visible = false
+	round(dim, CARD_RADIUS)
+	dim.Parent = button
+
+	button.Parent = parent
+	button.Activated:Connect(function()
+		onTap(slot)
+	end)
+	return {
+		button = button,
+		tray = tray,
+		picture = picture,
+		name = name,
+		scale = scale,
+		stroke = stroke,
+		count = count,
+		countScale = countScale,
+		you = you,
+		dim = dim,
+	}
+end
+
+function MapVoteScreen.new(parent: Instance, onTap: (slot: number) -> (), reducedMotion: boolean): Screen
+	local backdrop = Instance.new("ScreenGui")
+	backdrop.Name = "MapVoteBackdrop"
+	backdrop.ResetOnSpawn = false
+	backdrop.ScreenInsets = Enum.ScreenInsets.None
+	backdrop.DisplayOrder = 18 -- over the HUD (10), under the main menu (20)
+	backdrop.Enabled = false
+	local dim = Instance.new("Frame")
+	dim.Name = "Dim"
+	dim.BackgroundColor3 = Colors.Ink
+	dim.BackgroundTransparency = 0.35
+	dim.BorderSizePixel = 0
+	dim.Size = UDim2.fromScale(1, 1)
+	dim.Active = true -- swallows taps meant for the world under it
+	dim.Parent = backdrop
+
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "MapVote"
+	gui.ResetOnSpawn = false
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+	gui.DisplayOrder = 19
+	gui.Enabled = false
+
+	local title = UiKit.label("Title", gui, 64)
+	title.TextColor3 = GOLD
+	place(title, 0.5, 0.07, 0.6, 0.1)
+	title.Text = WORDS.title
+
+	local clock, clockHolder = UiKit.sticker("Timer", gui, Color3.new(1, 1, 1), UDim.new(0.5, 0))
+	place(clockHolder, 0.5, 0.18, 0.12, 0.12)
+	local ratio = Instance.new("UIAspectRatioConstraint")
+	ratio.Parent = clockHolder
+	local timer = UiKit.label("Seconds", clock, 56)
+	timer.TextColor3 = Colors.Ink
+	timer.Size = UDim2.fromScale(1, 1)
+	local timerStroke = timer:FindFirstChildOfClass("UIStroke")
+	if timerStroke then
+		timerStroke.Enabled = false -- ink digits on white need no outline
+	end
+
+	local cards = {}
+	for slot = 1, MapVoteModel.CHOICES do
+		cards[slot] = newCard(gui, slot, onTap)
+	end
+	cards[1].button.NextSelectionRight = cards[2].button
+	cards[2].button.NextSelectionLeft = cards[1].button
+
+	local versus = badge("Versus", gui, MapVoteArt.VsBurst, WORDS.versus, 56)
+	place(versus, 0.5, 0.58, 0.2, 0.26)
+	versus.ZIndex = 2
+	local stamp = badge("Next", gui, MapVoteArt.NextBanner, WORDS.next, 64)
+	place(stamp, 0.5, 0.3, 0.3, 0.2)
+	stamp.Rotation = -6
+	stamp.ZIndex = 3
+	stamp.Visible = false
+	local stampWord = stamp:FindFirstChild("Word")
+	if stampWord and stampWord:IsA("GuiObject") then
+		stampWord.Rotation = -6 -- the banner's own lean
+	end
+
+	backdrop.Parent = parent
+	gui.Parent = parent
+	return {
+		gui = gui,
+		backdrop = backdrop,
+		cards = cards,
+		timer = timer,
+		clock = clockHolder,
+		versus = versus,
+		stamp = stamp,
+		reducedMotion = reducedMotion,
+		fx = AwardsFx.new(reducedMotion),
+	}
+end
+
+-- Draws a fresh vote: both maps, the counts, nobody's pick yet. Pops the cards in unless motion is reduced.
+function MapVoteScreen.show(screen: Screen, vote: MapVoteModel.Vote)
+	local fx = screen.fx
+	fx:stop()
+	fx.reduced = screen.reducedMotion
+	for _, child in screen.backdrop:GetChildren() do
+		if child.Name == "RayClip" then
+			child:Destroy()
+		end
+	end
+	fx:rays(screen.backdrop, UDim2.fromScale(0.5, 0.55), 1.6, Colors.Text, 0.9, 10)
+	for slot, card in screen.cards do
+		local choice = vote.choices[slot]
+		local look = MapVoteModel.look(choice.id, slot)
+		card.tray.ImageColor3 = look.color
+		card.picture.BackgroundColor3 = look.color
+		card.picture.Image = choice.icon or MapVoteArt.Maps[choice.id] or ""
+		card.name.Text = choice.name
+		card.stroke.Color = Colors.Ink
+		card.stroke.Thickness = 5
+		card.dim.Visible = false
+		card.you.Visible = false
+		card.scale.Scale = if screen.reducedMotion then 1 else 0.3
+		card.button.Interactable = true
+		if not screen.reducedMotion then
+			tween(card.scale, 0.45 + slot * 0.08, Enum.EasingStyle.Back, { Scale = 1 })
+		end
+	end
+	screen.clock.Visible = true
+	screen.versus.Visible = true
+	screen.stamp.Visible = false
+	MapVoteScreen.counts(screen, vote, false)
+	screen.backdrop.Enabled = true
+	screen.gui.Enabled = true
+	fx:start()
+end
+
+-- The vote counts; `pop` bumps each number that changed.
+function MapVoteScreen.counts(screen: Screen, vote: MapVoteModel.Vote, pop: boolean)
+	for slot, card in screen.cards do
+		local text = tostring(vote.counts[slot] or 0)
+		if card.count.Text ~= text and pop and not screen.reducedMotion then
+			card.countScale.Scale = 1.35
+			tween(card.countScale, 0.3, Enum.EasingStyle.Back, { Scale = 1 })
+		end
+		card.count.Text = text
+	end
+end
+
+-- This player's pick: their headshot moves to it, with a squash and a ring.
+function MapVoteScreen.mark(screen: Screen, vote: MapVoteModel.Vote)
+	for slot, card in screen.cards do
+		local mine = vote.mine == slot
+		card.you.Visible = mine
+		card.stroke.Color = if mine then Colors.Text else Colors.Ink
+		if mine and not screen.reducedMotion then
+			card.scale.Scale = 0.92
+			tween(card.scale, 0.3, Enum.EasingStyle.Back, { Scale = 1 })
+			screen.fx:ring(card.button, Colors.Text)
+		end
+	end
+end
+
+function MapVoteScreen.seconds(screen: Screen, left: number)
+	screen.timer.Text = tostring(left)
+end
+
+-- The vote closed: the winner grows in gold with the NEXT! banner, the other card dims. No winner (the map that
+-- loaded wasn't on the cards) dims nothing.
+function MapVoteScreen.reveal(screen: Screen, vote: MapVoteModel.Vote)
+	MapVoteScreen.counts(screen, vote, true)
+	screen.clock.Visible = false
+	screen.versus.Visible = false
+	for slot, card in screen.cards do
+		card.button.Interactable = false
+		local won = vote.winner == slot
+		card.dim.Visible = vote.winner ~= nil and not won
+		if won then
+			card.you.Visible = false -- the banner lands where the face sits
+			card.stroke.Color = GOLD
+			card.stroke.Thickness = 9
+			screen.stamp.Position = UDim2.fromScale(card.button.Position.X.Scale + 0.06, 0.26)
+			screen.stamp.Visible = true
+			if screen.reducedMotion then
+				card.scale.Scale = 1.06
+			else
+				tween(card.scale, 0.4, Enum.EasingStyle.Back, { Scale = 1.06 })
+				screen.fx:ring(card.button, GOLD)
+				screen.fx:shine(card.button, 0)
+			end
+		end
+	end
+end
+
+function MapVoteScreen.hide(screen: Screen)
+	screen.fx:stop()
+	screen.gui.Enabled = false
+	screen.backdrop.Enabled = false
+end
+
+return MapVoteScreen
