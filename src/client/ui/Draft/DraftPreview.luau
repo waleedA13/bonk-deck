@@ -106,6 +106,7 @@ local function spawnDummies(): { [number]: Model }
 end
 
 local CHARACTER_CARD = "ThiccSkin" -- stands in for the character card #105 will deal each round
+local hasCharacter = true
 local held: { [string]: number } = {} -- the preview's stand-in for the hand #105 will deal
 
 local function pick(id: number, cardId: string)
@@ -114,7 +115,7 @@ local function pick(id: number, cardId: string)
 	DraftController.onCardPicked(payload)
 	if id == Players.LocalPlayer.UserId then
 		held[cardId] = (held[cardId] or 0) + 1
-		CardBarController.setHand(DraftModel.handIds(held), CHARACTER_CARD)
+		CardBarController.setHand(DraftModel.handIds(held), if hasCharacter then CHARACTER_CARD else nil)
 	end
 end
 
@@ -142,6 +143,11 @@ local function run()
 	CardBarController.start()
 	CardBarController.setSender(function(cardId: string)
 		print(`[DraftPreview] PlayCard {cardId} (not sent)`)
+		-- shortcut: the first play of this id counts as the character card, upgrade when #105 tells them apart
+		if cardId == CHARACTER_CARD and hasCharacter then
+			hasCharacter = false
+			return
+		end
 		local copies = held[cardId] or 0
 		held[cardId] = if copies > 1 then copies - 1 else nil :: any
 	end)

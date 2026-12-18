@@ -51,7 +51,8 @@ function CardBarModel.setHand(hand: Hand, ids: { string }, character: string?)
 	hand.selected = math.max(hand.selected, 1)
 	clamp(hand)
 	if id and hand.ids[hand.selected] ~= id then
-		hand.selected = table.find(hand.ids, id) or hand.selected
+		-- a new card shifts yours along, so look from where it was first: an earlier copy is a different card
+		hand.selected = table.find(hand.ids, id, hand.selected) or table.find(hand.ids, id) or hand.selected
 	end
 end
 
@@ -77,7 +78,10 @@ end
 -- The exact number a stack card shows under its picture: the amount its effect line starts with ("+15%").
 -- shortcut: read from the English-ordered effect line, upgrade when CardText gives the amount on its own.
 function CardBarModel.value(effect: string?): string
-	return if effect then string.match(effect, "^[+-]?%d[%d%.]*%%?") or "" else ""
+	if effect == nil then
+		return ""
+	end
+	return string.match(effect, "^[+-]?%d[%d%.]* s%f[%A]") or string.match(effect, "^[+-]?%d[%d%.]*%%?") or ""
 end
 
 -- Take the selected card out of the hand; returns its id for the play request.

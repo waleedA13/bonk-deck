@@ -182,6 +182,7 @@ function CardBar.render(bar: Bar, hand: CardBarModel.Hand)
 		end
 	end
 	bar.count.Text = tostring(count)
+	bar.count.Visible = count > 1 -- one card needs no count, and it would sit on the card
 	-- just above the pile's back corner
 	bar.count.Position = UDim2.fromOffset(MARGIN, lifted.position.Y + lifted.size.Y - size.Y - 34)
 	local id = hand.ids[selected]

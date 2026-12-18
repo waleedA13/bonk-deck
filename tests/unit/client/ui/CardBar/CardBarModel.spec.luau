@@ -109,6 +109,13 @@ describe("CardBarModel.setHand, a card dealt in front", function()
 		expect(hand.ids[hand.selected]).toBe("C")
 	end)
 
+	it("stays on your copy, not the character card's, when both are the same card", function()
+		local hand = CardBarModel.new({ "B", "Hero" }, "Hero")
+		CardBarModel.select(hand, 3)
+		CardBarModel.setHand(hand, { "A", "B", "Hero" }, "Hero")
+		expect(hand.selected).toBe(4)
+	end)
+
 	it("holds no more cards than the bar shows", function()
 		local ids = {}
 		for i = 1, CardBarModel.MAX_SHOWN + 3 do
@@ -171,6 +178,8 @@ describe("CardBarModel.value", function()
 		expect(CardBarModel.value("+1 air jump")).toBe("+1")
 		expect(CardBarModel.value("+12.5 max HP")).toBe("+12.5")
 		expect(CardBarModel.value("20% of the damage you deal heals you")).toBe("20%")
+		expect(CardBarModel.value("1.5 s spin")).toBe("1.5 s")
+		expect(CardBarModel.value("8 s: the Leader glows")).toBe("8 s")
 	end)
 
 	it("gives nothing for a line with no number in front, or no line", function()
