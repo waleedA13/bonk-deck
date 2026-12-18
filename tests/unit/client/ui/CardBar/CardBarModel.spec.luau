@@ -1,0 +1,276 @@
+--!strict
+-- Spec for src/client/ui/CardBar/CardBarModel.luau: the hand you hold in a match (#109).
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
+
+local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local CardBarModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.CardBar.CardBarModel)
+local TouchLayout = require(StarterPlayer.StarterPlayerScripts.Client.Input.TouchLayout)
+
+local describe = JestGlobals.describe
+local it = JestGlobals.it
+local expect = JestGlobals.expect
+
+local PC = Vector2.new(1280, 720)
+local PHONE = Vector2.new(844, 390)
+
+describe("CardBarModel selection", function()
+	it("starts on the first card, or on none when the hand is empty", function()
+		expect(CardBarModel.new({ "A", "B" }).selected).toBe(1)
+		expect(CardBarModel.new({}).selected).toBe(0)
+	end)
+
+	it("scrolls to the next and previous card and wraps at both ends", function()
+		local hand = CardBarModel.new({ "A", "B", "C" })
+		CardBarModel.scroll(hand, 1)
+		expect(hand.selected).toBe(2)
+		CardBarModel.scroll(hand, 2)
+		expect(hand.selected).toBe(1)
+		CardBarModel.scroll(hand, -1)
+		expect(hand.selected).toBe(3)
+	end)
+
+	it("ignores a scroll or a use with no cards", function()
+		local hand = CardBarModel.new({})
+		CardBarModel.scroll(hand, 1)
+		expect(hand.selected).toBe(0)
+		expect(CardBarModel.use(hand)).toBeNil()
+	end)
+
+	it("jumps to a card by its place and refuses a place with no card", function()
+		local hand = CardBarModel.new({ "A", "B", "C" })
+		expect(CardBarModel.select(hand, 3)).toBe(true)
+		expect(hand.selected).toBe(3)
+		expect(CardBarModel.select(hand, 4)).toBe(false)
+		expect(CardBarModel.select(hand, 0)).toBe(false)
+		expect(CardBarModel.select(hand, 1.5)).toBe(false)
+		expect(hand.selected).toBe(3)
+	end)
+end)
+
+describe("CardBarModel.use", function()
+	it("takes the selected card out of the hand and returns its id", function()
+		local hand = CardBarModel.new({ "A", "B", "C" })
+		CardBarModel.select(hand, 2)
+		expect(CardBarModel.use(hand)).toBe("B")
+		expect(hand.ids).toEqual({ "A", "C" })
+		expect(hand.selected).toBe(2) -- the card that slid into its place
+	end)
+
+	it("steps back when the last card in the row is used, and to none when the hand empties", function()
+		local hand = CardBarModel.new({ "A", "B" })
+		CardBarModel.select(hand, 2)
+		CardBarModel.use(hand)
+		expect(hand.selected).toBe(1)
+		CardBarModel.use(hand)
+		expect(hand.selected).toBe(0)
+		expect(hand.ids).toEqual({})
+	end)
+
+	it("takes only one copy of a card held twice", function()
+		local hand = CardBarModel.new({ "A", "A" })
+		CardBarModel.use(hand)
+		expect(hand.ids).toEqual({ "A" })
+	end)
+end)
+
+describe("CardBarModel.tap", function()
+	it("switches to another card on the first tap and uses it on the second", function()
+		local hand = CardBarModel.new({ "A", "B" })
+		expect(CardBarModel.tap(hand, 2)).toBeNil()
+		expect(hand.selected).toBe(2)
+		expect(CardBarModel.tap(hand, 2)).toBe("B")
+		expect(hand.ids).toEqual({ "A" })
+	end)
+end)
+
+describe("CardBarModel.setHand", function()
+	it("keeps the selected place when cards are dealt, and clamps it when the hand shrinks", function()
+		local hand = CardBarModel.new({ "A", "B", "C" })
+		CardBarModel.select(hand, 3)
+		CardBarModel.setHand(hand, { "A", "B", "C", "D" })
+		expect(hand.selected).toBe(3)
+		CardBarModel.setHand(hand, { "A" })
+		expect(hand.selected).toBe(1)
+		CardBarModel.setHand(hand, {})
+		expect(hand.selected).toBe(0)
+		CardBarModel.setHand(hand, { "Z" })
+		expect(hand.selected).toBe(1)
+	end)
+end)
+
+describe("CardBarModel.setHand, a card dealt in front", function()
+	it("stays on the card you had selected when a new card shifts it along", function()
+		local hand = CardBarModel.new({ "B", "C" })
+		CardBarModel.select(hand, 2)
+		CardBarModel.setHand(hand, { "A", "B", "C" })
+		expect(hand.ids[hand.selected]).toBe("C")
+	end)
+
+	it("stays on your copy, not the character card's, when both are the same card", function()
+		local hand = CardBarModel.new({ "B", "Hero" }, "Hero")
+		CardBarModel.select(hand, 3)
+		CardBarModel.setHand(hand, { "A", "B", "Hero" }, "Hero")
+		expect(hand.selected).toBe(4)
+	end)
+
+	it("holds no more cards than the bar shows", function()
+		local ids = {}
+		for i = 1, CardBarModel.MAX_SHOWN + 3 do
+			table.insert(ids, `Card{i}`)
+		end
+		local hand = CardBarModel.new(ids)
+		expect(#hand.ids).toBe(CardBarModel.MAX_SHOWN)
+		CardBarModel.setHand(hand, ids)
+		expect(#hand.ids).toBe(CardBarModel.MAX_SHOWN)
+	end)
+end)
+
+describe("CardBarModel, the character card", function()
+	it("always sits in the first place, whatever the deal", function()
+		local hand = CardBarModel.new({ "B", "A" }, "Hero")
+		expect(hand.ids).toEqual({ "Hero", "B", "A" })
+		expect(CardBarModel.isCharacter(hand, 1)).toBe(true)
+		expect(CardBarModel.isCharacter(hand, 2)).toBe(false)
+		CardBarModel.setHand(hand, { "C" }, "Hero")
+		expect(hand.ids).toEqual({ "Hero", "C" })
+		expect(CardBarModel.isCharacter(hand, 1)).toBe(true)
+	end)
+
+	it("marks no card when the hand has no character card", function()
+		local hand = CardBarModel.new({ "A" })
+		expect(CardBarModel.isCharacter(hand, 1)).toBe(false)
+		CardBarModel.setHand(hand, { "A" }, "Hero")
+		CardBarModel.setHand(hand, { "A" })
+		expect(hand.ids).toEqual({ "A" })
+		expect(CardBarModel.isCharacter(hand, 1)).toBe(false)
+	end)
+
+	it("is gone once used, and the next card is not marked in its place", function()
+		local hand = CardBarModel.new({ "A" }, "Hero")
+		expect(CardBarModel.use(hand)).toBe("Hero")
+		expect(hand.ids).toEqual({ "A" })
+		expect(CardBarModel.isCharacter(hand, 1)).toBe(false)
+	end)
+
+	it("stays marked when another card is used", function()
+		local hand = CardBarModel.new({ "A" }, "Hero")
+		CardBarModel.select(hand, 2)
+		expect(CardBarModel.use(hand)).toBe("A")
+		expect(CardBarModel.isCharacter(hand, 1)).toBe(true)
+	end)
+
+	it("comes on top of a full hand", function()
+		local ids = {}
+		for i = 1, CardBarModel.MAX_SHOWN + 2 do
+			table.insert(ids, `Card{i}`)
+		end
+		expect(#CardBarModel.new(ids, "Hero").ids).toBe(CardBarModel.MAX_SHOWN + 1)
+	end)
+end)
+
+describe("CardBarModel.value", function()
+	it("gives the exact number a card's effect line starts with", function()
+		expect(CardBarModel.value("+15% damage")).toBe("+15%")
+		expect(CardBarModel.value("-50% reload time")).toBe("-50%")
+		expect(CardBarModel.value("+1 air jump")).toBe("+1")
+		expect(CardBarModel.value("+12.5 max HP")).toBe("+12.5")
+		expect(CardBarModel.value("20% of the damage you deal heals you")).toBe("20%")
+		expect(CardBarModel.value("1.5 s spin")).toBe("1.5 s")
+		expect(CardBarModel.value("8 s: the Leader glows")).toBe("8 s")
+	end)
+
+	it("gives nothing for a line with no number in front, or no line", function()
+		expect(CardBarModel.value("No extra effect from another copy")).toBe("")
+		expect(CardBarModel.value(nil)).toBe("")
+	end)
+end)
+
+describe("CardBarModel.layout, reading a full hand", function()
+	it("lets every card behind peek out by a share of its width", function()
+		for _, screen in { PC, PHONE } do
+			local count = CardBarModel.MAX_SHOWN + 1
+			local size, places = CardBarModel.layout(count, 1, screen)
+			for i = 3, count do -- place 1 is selected: the others sit behind it in hand order
+				local step = places[i].position.X - places[i - 1].position.X
+				expect(step >= size.X * CardBarModel.PEEK).toBe(true)
+			end
+		end
+	end)
+
+	it("stays clear of the fire, jump and dodge buttons on a phone", function()
+		for _, screen in { PHONE, Vector2.new(667, 375) } do
+			local buttons = TouchLayout.compute(screen, { left = 0, top = 0, right = 0, bottom = 0 })
+			for selected = 1, CardBarModel.MAX_SHOWN + 1 do
+				local size, places, lifted = CardBarModel.layout(CardBarModel.MAX_SHOWN + 1, selected, screen)
+				local right = lifted.position.X + lifted.size.X
+				for _, place in places do
+					right = math.max(right, place.position.X + size.X)
+				end
+				for _, name in { "Fire", "Jump", "Dodge", "Gadget" } do
+					local button = buttons[name]
+					expect(right + CardBarModel.TOUCH_GAP <= button.center.X - button.size / 2).toBe(true)
+				end
+			end
+		end
+	end)
+end)
+
+describe("CardBarModel.layout", function()
+	it("keeps every card and the lifted card on screen and left of the centre", function()
+		for _, screen in { PC, PHONE } do
+			for count = 1, CardBarModel.MAX_SHOWN + 1 do -- a full hand and the character card
+				for selected = 1, count do
+					local size, places, lifted = CardBarModel.layout(count, selected, screen)
+					expect(#places).toBe(count)
+					local right = lifted.position.X + lifted.size.X
+					local low = lifted.position.Y + lifted.size.Y
+					for _, place in places do
+						right = math.max(right, place.position.X + size.X)
+						low = math.max(low, place.position.Y + size.Y)
+						expect(place.position.X >= 0).toBe(true)
+					end
+					expect(`{screen} {count} {selected} {right < screen.X / 2}`).toBe(
+						`{screen} {count} {selected} true`
+					)
+					expect(low <= screen.Y).toBe(true)
+					expect(lifted.position.X >= 0 and lifted.position.Y >= 0).toBe(true)
+				end
+			end
+		end
+	end)
+
+	it("holds the selected card in one spot, in front of the pile, whichever card it is", function()
+		for _, screen in { PC, PHONE } do
+			local _, _, first = CardBarModel.layout(6, 1, screen)
+			for selected = 1, 6 do
+				local _, places, lifted = CardBarModel.layout(6, selected, screen)
+				expect(lifted.position).toEqual(first.position)
+				for i, place in places do
+					if i ~= selected then
+						expect(place.position.X < lifted.position.X).toBe(true)
+						expect(place.rotation < 0).toBe(true) -- leaning back, away from the front card
+					end
+				end
+			end
+		end
+	end)
+
+	it("lifts the selected card bigger than the stack, and big enough to tap", function()
+		for _, screen in { PC, PHONE } do
+			local size, _, lifted = CardBarModel.layout(5, 3, screen)
+			expect(lifted.size.X > size.X).toBe(true)
+			expect(size.X >= UiStyle.MinTouch).toBe(true)
+		end
+	end)
+
+	it("keeps the stack off the thumbstick on a phone: nothing in the bottom half", function()
+		local size, places, lifted = CardBarModel.layout(5, 1, PHONE)
+		for _, place in places do
+			expect(place.position.Y + size.Y <= PHONE.Y * CardBarModel.PHONE_BOTTOM).toBe(true)
+		end
+		expect(lifted.position.Y + lifted.size.Y <= PHONE.Y * CardBarModel.PHONE_BOTTOM).toBe(true)
+	end)
+end)

@@ -11,6 +11,8 @@ local Workspace = game:GetService("Workspace")
 local Config = require(game:GetService("ReplicatedStorage").Shared.Config)
 local Types = require(game:GetService("ReplicatedStorage").Shared.Types)
 local DraftController = require(script.Parent.DraftController)
+local DraftModel = require(script.Parent.DraftModel)
+local CardBarController = require(script.Parent.Parent.CardBar.CardBarController)
 local CardIcons = require(script.Parent.Parent.CardIcons.CardIcons)
 local KillFeed = require(script.Parent.Parent.KillFeed.KillFeed)
 
@@ -103,10 +105,18 @@ local function spawnDummies(): { [number]: Model }
 	return models
 end
 
+local CHARACTER_CARD = "ThiccSkin" -- stands in for the character card #105 will deal each round
+local hasCharacter = true
+local held: { [string]: number } = {} -- the preview's stand-in for the hand #105 will deal
+
 local function pick(id: number, cardId: string)
 	local payload = { playerId = id, cardId = cardId }
 	CardIcons.onCardPicked(payload)
 	DraftController.onCardPicked(payload)
+	if id == Players.LocalPlayer.UserId then
+		held[cardId] = (held[cardId] or 0) + 1
+		CardBarController.setHand(DraftModel.handIds(held), if hasCharacter then CHARACTER_CARD else nil)
+	end
 end
 
 local function run()
@@ -128,6 +138,18 @@ local function run()
 	DraftController.setSender(function(cardId: string)
 		print(`[DraftPreview] PickCard {cardId} (not sent)`)
 		pick(me, cardId) -- stands in for the server's CardPicked, so the pick joins the hand
+	end)
+
+	CardBarController.start()
+	CardBarController.setSender(function(cardId: string)
+		print(`[DraftPreview] PlayCard {cardId} (not sent)`)
+		-- shortcut: the first play of this id counts as the character card, upgrade when #105 tells them apart
+		if cardId == CHARACTER_CARD and hasCharacter then
+			hasCharacter = false
+			return
+		end
+		local copies = held[cardId] or 0
+		held[cardId] = if copies > 1 then copies - 1 else nil :: any
 	end)
 
 	-- Builds over the dummies' heads, a Leader, and a few knockouts in the feed.
