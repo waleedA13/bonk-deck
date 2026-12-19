@@ -20,8 +20,8 @@ A goofy 6-player card shooter for Roblox. Everyone starts equal, drafts cards be
 | Role | Person | GitHub label | Owns | Code |
 |---|---|---|---|---|
 | **Owner + world / art** | waleedA13 | `role: world & art` | GitHub repo, Roblox group and experiences, Discord, publishing to Live; the Cafeteria Clash map and its props, weapon models, card art icons, cosmetics, store icon, thumbnails, trailer | Card config entries in `src/shared/Cards/`, CollectionService tags in the map |
-| **Programmer** | hatimthegoat-ui (Roblox `hatim7676`) | `role: programmer` | Weapons and hit validation, card engine and modifier stack, rounds, draft, Leader and Curses, bots, saves (ProfileStore), shared remotes, shop backend, analytics, bug fixing | `src/server/`, server logic in `src/shared/` (Types, Remotes, card engine) |
-| **Feel / front end** | shakoifish-dotcom (Roblox `Lazerthenazzer`) | `role: feel` | HUD, draft screen, spectator camera, settings, Meme Mode, awards screen, VFX, animations, hit feedback, mobile layout and aim assist, warm-up match, character skins, announcer, music and ambience | `src/client/`, UI style config and `src/shared/Audio/` |
+| **Programmer** | hatimthegoat-ui (Roblox `hatim7676`) | `role: programmer` | Weapons and hit validation, card engine and modifier stack, rounds, draft, Leader and Curses, bots, saves (ProfileStore), shared remotes, shop backend, analytics, bug fixing, player animations | `src/server/`, server logic in `src/shared/` (Types, Remotes, card engine), `src/client/Animation/` |
+| **Feel / front end** | shakoifish-dotcom (Roblox `Lazerthenazzer`) | `role: feel` | HUD, draft screen, spectator camera, settings, Meme Mode, awards screen, VFX, hit feedback, mobile layout and aim assist, warm-up match, character skins, announcer, music and ambience | `src/client/` (except `Animation/`), UI style config and `src/shared/Audio/` |
 
 How the roles meet (details in HANDOFF §2):
 - **Programmer and feel** share `src/shared/Remotes.luau` and `src/shared/Types.luau`. The server fires an event ("hit landed", "card picked"), the client decides how it looks and sounds. Remote changes get their own PR and a Discord post first.
@@ -167,7 +167,7 @@ The full list is HANDOFF §1. The ones that bite most:
 | Path | What | Owner |
 |---|---|---|
 | `src/server/` | Services: rounds, draft, combat validation, bots, data, shop | Programmer |
-| `src/client/` | UI, VFX and animation modules | Feel |
+| `src/client/` | UI and VFX modules (Feel); player animations in `Animation/` (Programmer) | Feel, except `Animation/` |
 | `src/shared/` | Types, Remotes, card engine, `Cards/`, `Weapons/`, `Config.luau`, `Audio/` | Programmer owns the formats; others add config entries |
 | `tests/` | Jest specs | Whoever owns the code |
 | `tools/agent/` | Agent hooks (Obsidian check) | Owner |
