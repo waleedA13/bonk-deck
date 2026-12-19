@@ -673,7 +673,8 @@ local function killFloorCheck()
 		return
 	end
 	for _, p in participants do
-		local humanoid = humanoidOf(p)
+		-- a body that is being replaced (#136: last round's, while the new round's loads) counts for nothing
+		local humanoid = if p.respawning then nil else humanoidOf(p)
 		local root = if p.character and p.character ~= p.held then p.character.PrimaryPart else nil
 		if humanoid and root and StormRules.belowKillFloor(root.Position.Y, top) then
 			knockOutByMap(p, humanoid, "killFloor")
