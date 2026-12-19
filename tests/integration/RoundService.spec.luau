@@ -79,6 +79,13 @@ describe("RoundService", function()
 		expect(table.find(events, "spawn -902") > 1).toBe(true)
 	end)
 
+	it("lists who is standing in the round with their characters (#84's launchers read it)", function()
+		local standing = RoundService.standing()
+		local a, b = standing[-901], standing[-902]
+		expect(a and a.Name).toBe("RoundStandIn-901")
+		expect(b and b.Name).toBe("RoundStandIn-902")
+	end)
+
 	it("gives a time-up round with 2 standing no winner, and tells the draft so", function()
 		local snap = RoundService.snapshot()
 		RoundService.step(snap.endsAt)
@@ -88,6 +95,7 @@ describe("RoundService", function()
 		expect(draft.winner).toBeNil()
 		expect(snaps.Draft.winner).toBeNil()
 		expect(draft.endsAt).toBe(snap.endsAt + Config.Draft.Seconds)
+		expect((next(RoundService.standing()))).toBeNil() -- nobody stands in a round outside one
 	end)
 
 	it("ends the match with no winner when a player leaves and only one is left", function()
