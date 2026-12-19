@@ -4,6 +4,7 @@
 -- one, a bot on a player's head), and stacked bodies push each other up and off the pad.
 -- Ties (within TIE studs) are broken at random, so an empty hall still spreads spawns over every pad.
 -- Round starts don't use this: they deal every participant their own pad (RoundService.startRound).
+-- deathCounts: which body's death knocks a participant out (#136: not last round's while the new one loads).
 -- Spec: tests/unit/server/Rounds/SpawnRules.spec.luau
 
 local SpawnRules = {}
@@ -36,6 +37,13 @@ function SpawnRules.roomiest(pads: { Vector3 }, bodies: { Vector3 }, rng: Random
 		return nil
 	end
 	return best[rng:NextInteger(1, #best)]
+end
+
+-- Whether `body`'s death knocks its participant out: only the body they play in (`current`) counts, and not while
+-- their next body is loading. At a round start a player's LoadCharacterAsync yields while last round's body is
+-- still theirs; that body dying then must not take them out of the round they are about to spawn into.
+function SpawnRules.deathCounts(current: Model?, body: Model, respawning: boolean): boolean
+	return current == body and not respawning
 end
 
 return SpawnRules
