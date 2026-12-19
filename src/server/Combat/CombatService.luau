@@ -24,10 +24,13 @@
 -- State for the HUD is Player attributes: `Weapon`, `Ammo`, `MagSize`, `ReloadEndsAt`, `DodgeCharges`,
 -- `DodgeRechargeAt` (server time, 0 when full) and `Shield`; `FireRate`, `ProjectileSpeed` and `ReloadTime` (the held
 -- weapon's, with cards) are for the client's pacing.
--- For the draft (#16): `setBuild` takes a player's new cards at any time, and `onKnockout` tells listeners the victim
--- and attacker of each weapon knockout (kill counts for the last-place tie-break). The Leader's curses (LeaderCurses)
+-- For the draft (#16): `setBuild` takes a player's new cards at any time, and `onKnockout` tells listeners the victim,
+-- attacker and weapon of each weapon knockout (kill counts for the last-place tie-break). The Leader's curses (LeaderCurses)
 -- come in through WeaponStats.get; `request` spends a Butter Fingers use when a reload starts, and `refreshHeld`
 -- republishes a player's pacing after the curses change.
+-- #84: `hazardHits` is the one way map hazards (the food launchers) do damage: a flat amount through the victim's
+-- rules only (spawn protection, dodge i-frames, the card shield, the Mewing Streak restart), never the attacker's
+-- (no Damage cards, headshots, last-shot boost, Mewing Streak bonus or Vampire Fangs). Server code only.
 -- First person (#60): nothing here depends on the camera. The muzzle height matches the first-person eye line
 -- (CombatConfig.ChestHeight).
 -- Spec: tests/integration/CombatService.spec.luau (rules: tests/unit/server/Combat/)
@@ -74,7 +77,13 @@ export type StepResult = {
 	-- #114: the shot reached the target's head zone before its torso (ProjectileSim). Set from the path alone, so
 	-- it can be true on a result that did no damage (Dodged, a ForceField, a target already knocked out this frame).
 	headshot: boolean,
+	weaponId: string, -- the weapon that fired it (#84: onKnockout listeners get it)
 }
+
+-- #84: one victim of a map hazard, and who the hit counts for (nil: nobody, as when a player hits themselves).
+export type HazardHit = { victim: number, attacker: number? }
+-- Missed: no damage (not tracked, already knocked out, spawn protection). Dodged: inside a dodge's i-frames.
+export type HazardOutcome = "Hit" | "Knockout" | "Dodged" | "Missed"
 
 type Combatant = {
 	model: Model,
@@ -579,14 +588,15 @@ function CombatService.dodge(player: Shooter, payload: unknown, now: number?): (
 	return true, nil
 end
 
-type KnockoutListener = (victim: number, attacker: number) -> ()
+type KnockoutListener = (victim: number, attacker: number?, weaponId: string?) -> ()
 type KnockoutConnection = { callback: KnockoutListener, connected: boolean }
 local knockoutListeners: { KnockoutConnection } = {}
 
--- Calls `callback(victim, attacker)` (CombatantIds) once per life for each weapon knockout, at the end of the combat
--- step that fired its Knockout: after every shot of that step is done, so a listener may call back into combat
--- (forget a player, setBuild), and before anything deferred (the round loop's Died handler). A knockout with no
--- attacker (storm, kill floor: Humanoid.Died) is not reported. Each call runs in its own thread, so a listener that
+-- Calls `callback(victim, attacker, weaponId)` (CombatantIds and the weapon id) once per life for each weapon
+-- knockout, at the end of the combat step that fired its Knockout: after every shot of that step is done, so a
+-- listener may call back into combat (forget a player, setBuild), and before anything deferred (the round loop's Died
+-- handler). A knockout by the map (storm, kill floor: Humanoid.Died) is not reported. A map hazard's knockout (#84,
+-- `hazardHits`) is, at the end of that call, with `attacker` nil when nobody is credited. Each call runs in its own thread, so a listener that
 -- errors or yields can't stop combat or the other listeners. Returns a function that stops it, at once: a listener
 -- disconnected while others are being called isn't called later in that same round.
 function CombatService.onKnockout(callback: KnockoutListener): () -> ()
@@ -603,17 +613,22 @@ function CombatService.onKnockout(callback: KnockoutListener): () -> ()
 	end
 end
 
+-- Tells every onKnockout listener about one knockout.
+local function reportKnockout(victim: number, attacker: number?, weaponId: string)
+	-- A copy, so a listener that disconnects while being called doesn't make the loop skip the next one.
+	for _, connection in table.clone(knockoutListeners) do
+		if connection.connected then
+			task.spawn(connection.callback, victim, attacker, weaponId)
+		end
+	end
+end
+
 -- Tells the onKnockout listeners about the knockouts in one step's results.
 local function reportKnockouts(finished: { StepResult })
 	for _, result in finished do
 		local victim = result.targetId
 		if result.knockout and victim then
-			-- A copy, so a listener that disconnects while being called doesn't make the loop skip the next one.
-			for _, connection in table.clone(knockoutListeners) do
-				if connection.connected then
-					task.spawn(connection.callback, victim, result.attacker)
-				end
-			end
+			reportKnockout(victim, result.attacker, result.weaponId)
 		end
 	end
 end
@@ -696,6 +711,81 @@ local function applyHit(
 		return "Knockout"
 	end
 	return nil
+end
+
+-- #84: a map hazard (a food launcher's landing) hits `hits` at server time `at` for a flat `damage`, as `weaponId`.
+-- Only the victim's rules apply: spawn protection and a knockout this life (Missed), dodge i-frames (Dodged), the
+-- card shield first, and the Mewing Streak restart. No attacker card touches it. An attacker combat no longer keeps
+-- (they quit, or went back to the menu, #135) is credited with nothing. Each victim gets a HitLanded at their own body
+-- (`position` only when the body has no root; attacker 0 when nobody is credited, shotId 0) and, at 0 health, a
+-- Knockout and the ragdoll. The credited attacker gets #21's damage dealt, but no shot stats (they never fired).
+-- Knockouts reach the onKnockout listeners after every hit is applied. Returns each victim's outcome and the HitLanded
+-- payloads sent. A damage that isn't a finite number of 0 or more does nothing. Server code only: no remote calls it.
+function CombatService.hazardHits(
+	weaponId: string,
+	damage: number,
+	position: Vector3,
+	at: number,
+	hits: { HazardHit }
+): ({ [number]: HazardOutcome }, { Types.HitLandedPayload })
+	local outcomes: { [number]: HazardOutcome } = {}
+	local sent: { Types.HitLandedPayload } = {}
+	if typeof(damage) ~= "number" or damage ~= damage or damage < 0 or damage == math.huge then
+		return outcomes, sent
+	end
+	local knockouts: { HazardHit } = {}
+	for _, hit in hits do
+		local victim = hit.victim
+		local combatant = combatants[victim]
+		local humanoid = combatant and fighter(combatant)
+		if not combatant or not humanoid or combatant.model:FindFirstChildOfClass("ForceField") then
+			outcomes[victim] = "Missed"
+		elseif DodgeRules.invulnerableAt(combatant.dodge, at) then
+			outcomes[victim] = "Dodged"
+		else
+			local shieldBefore = combatant.shield
+			local toHealth, shieldLeft = CardBuild.absorb(shieldBefore, damage)
+			combatant.shield = shieldLeft
+			combatant.lastHitAt = at
+			local before = humanoid.Health
+			humanoid:TakeDamage(toHealth)
+			local taken = before - math.max(humanoid.Health, 0)
+			local attackerState = if hit.attacker then states[hit.attacker] else nil
+			local attacker = if attackerState then hit.attacker else nil
+			if attackerState then
+				DataRuntime.damageDealt(attackerState.player :: any, taken)
+			end
+			local victimState = states[victim]
+			if victimState and shieldBefore > 0 then
+				victimState.player:SetAttribute("Shield", shieldLeft)
+			end
+			local root = combatant.model.PrimaryPart
+			local landed: Types.HitLandedPayload = {
+				shotId = 0,
+				attacker = attacker or 0,
+				victim = victim,
+				weaponId = weaponId,
+				position = if root then root.Position else position,
+				shieldLeft = if shieldBefore > 0 then shieldLeft else nil,
+			}
+			Remotes.HitLanded:FireAllClients(landed)
+			table.insert(sent, landed)
+			if humanoid.Health <= 0 then
+				combatant.knockedOut = true
+				Ragdoll.knockOut(combatant.model)
+				local knockout: Types.KnockoutPayload = { victim = victim, attacker = attacker, weaponId = weaponId }
+				Remotes.Knockout:FireAllClients(knockout)
+				outcomes[victim] = "Knockout"
+				table.insert(knockouts, { victim = victim, attacker = attacker })
+			else
+				outcomes[victim] = "Hit"
+			end
+		end
+	end
+	for _, hit in knockouts do
+		reportKnockout(hit.victim, hit.attacker, weaponId)
+	end
+	return outcomes, sent
 end
 
 -- Gives back dodge charges whose time is up and tells their HUDs. Once a dodge's i-frames are over, logs how far its
@@ -844,6 +934,7 @@ function CombatService.step(now: number?): { StepResult }
 				knockout = outcome == "Knockout",
 				boosted = live.boosted,
 				headshot = headshot,
+				weaponId = live.shot.weaponId,
 			})
 		end
 	end

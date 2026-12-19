@@ -50,6 +50,8 @@ export type ShotFiredPayload = {
 }
 
 -- HitLanded, server to all clients: a shot the server simulated hit someone. Clients play hit feedback.
+-- #84: a food launcher's landing sends one per victim too, with `weaponId` "FoodLauncher" (Config.FoodLauncher), shotId
+-- 0, and `attacker` the player credited (whoever stepped on the plate), or 0 when nobody is (they hit themselves).
 export type HitLandedPayload = {
 	shotId: number,
 	attacker: CombatantId,
@@ -68,8 +70,8 @@ export type HitLandedPayload = {
 -- Knockout, server to all clients: a player is out of the round (the issue fixes these three fields).
 export type KnockoutPayload = {
 	victim: CombatantId,
-	attacker: CombatantId?, -- nil when nobody did it (storm, kill floor)
-	weaponId: WeaponId?, -- nil when no weapon did it
+	attacker: CombatantId?, -- nil when nobody did it (storm, kill floor; a food launcher hit on its own stepper)
+	weaponId: WeaponId?, -- nil when no weapon did it; "FoodLauncher" for a food launcher's landing (#84)
 }
 
 -- PickWeapon, client to server (#12): "I want this weapon." Untrusted: the server checks it is a weapon id in the
@@ -125,6 +127,20 @@ export type LeaderChangedPayload = {
 -- answer is the Player attribute `InMatch`.
 export type SetReadyPayload = {
 	ready: boolean,
+}
+
+-- LauncherFired, server to all clients (#84): someone stood on a food launcher's plate. Server times
+-- (workspace:GetServerTimeNow()), so every client draws the wind-up, flight and splat in step. The damage is the
+-- server's alone, at `landsAt`, to everyone within `radius` of `landing` on the floor plane.
+export type LauncherFiredPayload = {
+	launcherId: string, -- the launcher's Name in the loaded map (tag `Interactive`, `Kind = "FoodLauncher"`)
+	origin: Vector3, -- where the jelly leaves: the top of the launcher
+	landing: Vector3, -- the centre of the landing ring, on the floor
+	radius: number, -- the ring's radius in studs (Config.FoodLauncher.HitRadius)
+	steppedAt: number, -- the plate went down: the wind-up starts and the ring appears
+	firesAt: number, -- the jelly leaves the launcher
+	landsAt: number, -- the jelly lands and hits everyone in the ring
+	readyAt: number, -- the plate works again (also the launcher's `ReadyAt` attribute)
 }
 
 -- MapChosen, server to all clients (#98): the map this match plays. Also on workspace as the `MapId`, `MapName`
