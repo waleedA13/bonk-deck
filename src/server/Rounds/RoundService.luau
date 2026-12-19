@@ -415,8 +415,11 @@ local function spawnAt(p: Participant, at: CFrame)
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	if humanoid then
 		p.died = humanoid.Died:Connect(function()
-			if p.character == character then
+			if SpawnRules.deathCounts(p.character, character, p.respawning) then
 				knockedOut(p)
+			elseif p.character == character then
+				-- last round's body, dying while the new one loads (#136): a cause marked for it isn't the new body's
+				markedCause[p.id] = nil
 			end
 		end)
 	end
