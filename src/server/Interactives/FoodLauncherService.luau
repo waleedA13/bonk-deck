@@ -1,5 +1,5 @@
 --!strict
--- Food launchers (#84; design: the hatimthegoat-ui comment on #84, pending the owner's OK). A map part tagged
+-- Food launchers (#84; design: the hatimthegoat-ui comment on #84, approved by the owner 2026-12-19). A map part tagged
 -- `Interactive` with `Kind = "FoodLauncher"` is a launcher. Someone standing on its plate (a living round participant,
 -- player or bot) starts a launch: a wind-up, a lob, and a flat Config.FoodLauncher.Damage to everyone inside the
 -- landing ring when it lands. Everything is the server's: there is no client remote. The server reads the positions
@@ -161,7 +161,11 @@ local function discover(t: number): { Launcher }
 		local id = instance.Name
 		if ids[id] then
 			warnOnce(instance, "Name", "another launcher on this map has the same name; clients can't tell them apart")
-			id = `{id}_{#found + 1}`
+			local n = 2
+			while ids[`{instance.Name}_{n}`] do
+				n += 1
+			end
+			id = `{instance.Name}_{n}`
 		end
 		ids[id] = true
 		local state = LauncherRules.new(t)
@@ -220,13 +224,16 @@ local function land(launcher: Launcher, launch: LauncherRules.Launch, bodies: { 
 			{ victim = victim, attacker = LauncherRules.credit(launch.stepper, victim, C.CreditStepper) }
 		)
 	end
-	-- One line per landing for the server console (F9), so a playtest shows who the ring caught and what happened.
+	-- One line per landing for the server console in Studio playtests: who the ring caught and what happened.
 	local parts = table.create(#hits)
 	if #hits > 0 then
-		local outcomes = CombatService.hazardHits(C.WeaponId, C.Damage, launcher.target, launch.landsAt, hits)
+		local outcomes = (CombatService.hazardHits(C.WeaponId, C.Damage, launcher.target, launch.landsAt, hits))
 		for i, hit in hits do
 			parts[i] = `{hit.victim}({outcomes[hit.victim] or "?"})`
 		end
+	end
+	if not RunService:IsStudio() then
+		return
 	end
 	local caught = if #parts > 0 then table.concat(parts, ", ") else "none"
 	print(`[FoodLauncher] {launcher.id} landed: stepper={launch.stepper} bodies={#bodies} in ring: {caught}`)
@@ -258,8 +265,8 @@ function FoodLauncherService.step(t: number)
 	for _, launcher in launchers do
 		local launch = LauncherRules.landing(launcher.state, t)
 		if launch then
-			bodies = bodies or readBodies()
-			land(launcher, launch, bodies :: { LauncherRules.Body })
+			land(launcher, launch, bodies or readBodies())
+			bodies = nil -- read again: the landing may have knocked someone out
 		end
 	end
 	if t < nextPlateCheck then
@@ -329,9 +336,10 @@ function FoodLauncherService.start()
 			FoodLauncherService.endRound()
 		end
 	end)
-	-- A new map loads only between matches; drop anything left from the old one at once.
+	-- A new map loads only between matches; drop anything left from the old one at once and stop stepping until the
+	-- next round starts.
 	MapService.onLoaded(function()
-		drop()
+		FoodLauncherService.endRound()
 		table.clear(warned)
 	end)
 end

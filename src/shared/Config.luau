@@ -113,10 +113,9 @@ local Config = table.freeze({
 		SaveEverySeconds = 6,
 	}),
 
-	-- Food launchers (#84; design: the hatimthegoat-ui comment on #84, PENDING the owner's OK). A player or bot
-	-- standing on a launcher's plate fires a jelly at a fixed ring across the hall; everyone in the ring when it lands
-	-- takes a flat Damage. All numbers are placeholders for the first playtest (#26); the owner's answers to the
-	-- design's questions only change this table. Read by server/Interactives (LauncherRules, FoodLauncherService);
+	-- Food launchers (#84; design: the hatimthegoat-ui comment on #84, approved by the owner 2026-12-19). A player or
+	-- bot standing on a launcher's plate fires a jelly at a fixed ring across the hall; everyone in the ring when it
+	-- lands takes a flat Damage. All numbers are placeholders for the first playtest (#26). Read by server/Interactives (LauncherRules, FoodLauncherService);
 	-- the feel hand-off reads the visual ones (ArcApexStuds, MaxPhoneParticles, SplatSeconds).
 	FoodLauncher = table.freeze({
 		Damage = 25, -- HP per hit, once, to everyone in the ring at landing (100 HP baseline); no card changes it

@@ -715,20 +715,23 @@ end
 
 -- #84: a map hazard (a food launcher's landing) hits `hits` at server time `at` for a flat `damage`, as `weaponId`.
 -- Only the victim's rules apply: spawn protection and a knockout this life (Missed), dodge i-frames (Dodged), the
--- card shield first, and the Mewing Streak restart. No attacker card touches it. Each victim gets a HitLanded
--- (attacker 0 when nobody is credited, shotId 0) and, at 0 health, a Knockout and the ragdoll. The credited attacker
--- gets #21's damage dealt, but no shot stats (they never fired). Knockouts reach the onKnockout listeners after every
--- hit is applied. A damage that isn't a finite number of 0 or more does nothing. Server code only: no remote calls it.
+-- card shield first, and the Mewing Streak restart. No attacker card touches it. An attacker combat no longer keeps
+-- (they quit, or went back to the menu, #135) is credited with nothing. Each victim gets a HitLanded at their own body
+-- (`position` only when the body has no root; attacker 0 when nobody is credited, shotId 0) and, at 0 health, a
+-- Knockout and the ragdoll. The credited attacker gets #21's damage dealt, but no shot stats (they never fired).
+-- Knockouts reach the onKnockout listeners after every hit is applied. Returns each victim's outcome and the HitLanded
+-- payloads sent. A damage that isn't a finite number of 0 or more does nothing. Server code only: no remote calls it.
 function CombatService.hazardHits(
 	weaponId: string,
 	damage: number,
 	position: Vector3,
 	at: number,
 	hits: { HazardHit }
-): { [number]: HazardOutcome }
+): ({ [number]: HazardOutcome }, { Types.HitLandedPayload })
 	local outcomes: { [number]: HazardOutcome } = {}
+	local sent: { Types.HitLandedPayload } = {}
 	if typeof(damage) ~= "number" or damage ~= damage or damage < 0 or damage == math.huge then
-		return outcomes
+		return outcomes, sent
 	end
 	local knockouts: { HazardHit } = {}
 	for _, hit in hits do
@@ -747,8 +750,8 @@ function CombatService.hazardHits(
 			local before = humanoid.Health
 			humanoid:TakeDamage(toHealth)
 			local taken = before - math.max(humanoid.Health, 0)
-			local attacker = hit.attacker
-			local attackerState = if attacker then states[attacker] else nil
+			local attackerState = if hit.attacker then states[hit.attacker] else nil
+			local attacker = if attackerState then hit.attacker else nil
 			if attackerState then
 				DataRuntime.damageDealt(attackerState.player :: any, taken)
 			end
@@ -756,22 +759,24 @@ function CombatService.hazardHits(
 			if victimState and shieldBefore > 0 then
 				victimState.player:SetAttribute("Shield", shieldLeft)
 			end
+			local root = combatant.model.PrimaryPart
 			local landed: Types.HitLandedPayload = {
 				shotId = 0,
 				attacker = attacker or 0,
 				victim = victim,
 				weaponId = weaponId,
-				position = position,
+				position = if root then root.Position else position,
 				shieldLeft = if shieldBefore > 0 then shieldLeft else nil,
 			}
 			Remotes.HitLanded:FireAllClients(landed)
+			table.insert(sent, landed)
 			if humanoid.Health <= 0 then
 				combatant.knockedOut = true
 				Ragdoll.knockOut(combatant.model)
 				local knockout: Types.KnockoutPayload = { victim = victim, attacker = attacker, weaponId = weaponId }
 				Remotes.Knockout:FireAllClients(knockout)
 				outcomes[victim] = "Knockout"
-				table.insert(knockouts, hit)
+				table.insert(knockouts, { victim = victim, attacker = attacker })
 			else
 				outcomes[victim] = "Hit"
 			end
@@ -780,7 +785,7 @@ function CombatService.hazardHits(
 	for _, hit in knockouts do
 		reportKnockout(hit.victim, hit.attacker, weaponId)
 	end
-	return outcomes
+	return outcomes, sent
 end
 
 -- Gives back dodge charges whose time is up and tells their HUDs. Once a dodge's i-frames are over, logs how far its
