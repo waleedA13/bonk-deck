@@ -240,3 +240,50 @@ Uploaded as Model `GrandmasBackyardMapMeshes10`, asset id 132950444354235, group
 old hearth pad included, are in `ServerStorage.I99Kit2Backup` with `I99OrigParent` (374 items now).
 `02_Cover.BrickBBQ` is invisible and otherwise unchanged. No kept prop overlaps the new mesh. Saved as place
 version 270.
+
+Set 11 (2026-12-19, uploaded and placed): `--export11` writes eleven module meshes to
+`grandmas_backyard_map_meshes_11.glb` (md5 `f56fc39aeabc6263b9639b2ef8e40e10`, 473,716 bytes, 5,287 triangles):
+FenceBayA 366, FenceBayB 366 (A mirrored in x), FenceBayC 344 (no knot, other boards darker), FencePost 98,
+FenceCornerPost 86, HouseSiding 544 (two drainpipes included), HouseWindow 654, WindowFlowerBoxA, B and C 780 each,
+BackDoor 489 (lamp housing included). These are skins on the gameplay shell, built in local axes: x along the wall,
+y up, +z out of the wall toward the garden, wall face z = 0. Each GLB node is the module name with no prefix and its
+origin is the local pivot: on the wall face at ground level, at the module middle in x. FenceCornerPost has its pivot
+at the inner corner, with the wall faces x = 0 and z = 0. HouseSiding sits at map (0, 0, -50) and BackDoor at map
+(-3, 0, -50); HouseWindow goes at map x -54, -38, -20, 14, 34 and 54, and the boxes A, B and C under the windows at
+-54, -20 and 54, all at z -50 with no rotation. The fence modules are placed with rotation and an x scale of 0.97 to
+1.0. `manifest_11.json` adds per module the local pivot, the local bounds and the check results, and an `assembly`
+block. `s11_check` prints per module the triangles, the local bounds, the deepest z below and above y 7 against the
+limits (1.7; above y 7 the hood 3.1 and the lamp housing 1.8), any geometry behind the wall face (z < -0.02) with the
+allowed post caps listed apart, same-facing faces of different colours closer than 0.02, and the nearest reserved
+colour. It also prints the board x range for the bays and the B8906F distances, the drainpipe x ranges and shoe
+front for the siding, the window x range, the box z max, head heights and leaf counts, and for BackDoor the gap from
+the lamp housing to the kept glow block and the east hood bracket to housing distance. The whole wall and the fence
+runs are then put together (also squeezed to 0.97) and checked for overlaps and for close faces across modules.
+Results: all eleven pass; FencePost and FenceCornerPost reach back to z -1.0 with the band and cap only (allowed);
+deepest below y 7 is 1.628 (box C leaves); hood 3.07 and lamp housing 1.8 above y 7; no coplanar pairs in any module
+or across modules; nearest reserved colour 86.1 (the leaf green from the curse green); lamp gap 0.05 with no housing
+face in the glow block; east bracket 0.82 from the housing; window x -7.85..7.85; drainpipes x -63.095..-62.305 and
+45.305..46.095, shoe front z 1.454; clip check 0 hits. Renders of the modules placed together are in `qa11/`.
+Refined (2026-12-19): fuller flower boxes and a chunkier porch hood; the other seven meshes export the same data.
+GLB md5 `cdb7e88b7029f69d6b15f7419881082f`, 690,480 bytes, 7,448 triangles: WindowFlowerBoxA and B 1,440, C 1,497
+(15 cupped flowers in two staggered rows, 32 bed leaves, 10 lower leaves, three or four trailing stems with four or
+five leaves to y 3.6..3.9, a 0.30 deep lip and a scalloped board under the box), BackDoor 613 (0.40 slab, three
+courses of slate tiles stepped 0.075, 0.55 deep fascia, frieze beam, curved brackets 0.48 wide and 2.6 tall with
+braces). The box check now tests the flower head centres against y 6.0..7.25 and prints the petal extent.
+Hood rework (2026-12-19): only BackDoor changed (the other ten meshes export the same data). GLB md5
+`89f9262a456abafc92aca41dfdb482c0`, 700,920 bytes, 7,580 triangles; BackDoor 745. The hood is now a 40 degree
+lean-to from y 14.70 at the wall to 12.15 at the fascia (top of the tiles 15.07, front 3.08): three courses of slate
+tiles with 0.11 lips in #6F7DAA and 0.05 to 0.10 overhangs, seams staggered, cream rake boards at both ends, a 0.65
+fascia with a #ECE8DF drip, a header beam over the casing, and cream brackets (x 3.65..4.15 each side, 0.55 deep)
+hanging to y 9.55 with a curved knee and a brace up to the fascia. East bracket to lamp housing 0.394.
+Uploaded as Model `GrandmasBackyard Kit2 Set11`, asset id 113874089403602, group 237084865, moderation Approved.
+Placed in `04_Dressing.Meshes.Kit2.Detail6`: `Fence` holds 40 bays, 37 posts and 4 corner posts (south run at z 50
+rotated 180, west run at x -65 rotated 90, east run at x 65 rotated -90; corner posts at the four inner corners).
+Posts are spaced evenly between the corner posts (pitch 8.031 on the south run, 8.208 on the side runs) and each bay
+is scaled along x to fill the gap between post faces (0.961 to 0.994). Bay variants follow a seeded irregular order
+(seed 1119, no variant twice in a row). `House` holds the siding at (0, 0, -50), six windows, three boxes and the
+door, all without rotation. Each part's CFrame is the pivot, then the rotation, then the manifest's
+centre_from_origin (x scaled with the bay). The 175 old fence parts, the six old window models and 25 old house
+and door parts are in `ServerStorage.I99Kit2Backup` with `I99OrigParent` (580 items now); the lamp glow parts and
+the mat stay. 21 vines, hung tools and wall planters moved toward the garden (0.15 on the fence for vines, 0.2 for
+tools and planters, 0.12 for the house vines) and carry `I99Set11Moved`. Saved as place version 274.
