@@ -238,6 +238,52 @@ describe("CombatService.hazardHits", function()
 	end)
 end)
 
+describe("CombatService.hazardHits HitLanded", function()
+	it(
+		"sends each victim a HitLanded at their own body, with shotId 0, the weapon id and the credited attacker",
+		function()
+			local t = freshTime()
+			local stepper = combatant("Stepper", BASE + Vector3.new(0, 0, -40), t)
+			local victim, target = combatant("Victim", BASE + Vector3.new(3, 0, 0), t)
+			local _, otherModel = combatant("Other", BASE + Vector3.new(-5, 0, 2), t)
+			local other = players[#players]
+			local _, landed = CombatService.hazardHits(WEAPON, C.Damage, BASE, t + 1, {
+				{ victim = victim.UserId, attacker = stepper.UserId },
+				{ victim = other.UserId, attacker = nil },
+			})
+			expect(#landed).toBe(2)
+			expect(landed[1].shotId).toBe(0)
+			expect(landed[1].weaponId).toBe(WEAPON)
+			expect(landed[1].attacker).toBe(stepper.UserId)
+			expect(landed[1].victim).toBe(victim.UserId)
+			expect((landed[1].position - (target.PrimaryPart :: BasePart).Position).Magnitude < 1e-3).toBe(true)
+			expect(landed[2].attacker).toBe(0)
+			expect(landed[2].victim).toBe(other.UserId)
+			expect((landed[2].position - (otherModel.PrimaryPart :: BasePart).Position).Magnitude < 1e-3).toBe(true)
+		end
+	)
+
+	it("credits nobody once the attacker has left (combat forgot them: quit, or MENU, #135)", function()
+		local calls, disconnect = listen()
+		local t = freshTime()
+		local stepper = combatant("Stepper", BASE + Vector3.new(0, 0, -40), t)
+		local victim, target = combatant("Victim", BASE, t)
+		humanoidOf(target).Health = C.Damage
+		CombatService.forget(stepper)
+		local outcomes, landed = CombatService.hazardHits(
+			WEAPON,
+			C.Damage,
+			BASE,
+			t + 1,
+			{ { victim = victim.UserId, attacker = stepper.UserId } }
+		)
+		disconnect()
+		expect(outcomes[victim.UserId]).toBe("Knockout")
+		expect(landed[1].attacker).toBe(0)
+		expect(calls).toEqual({ { victim.UserId, 0, WEAPON } })
+	end)
+end)
+
 -- A spec map with one launcher, loaded through MapService, and a stray launcher outside it.
 local folder = Instance.new("Folder")
 folder.Name = "LauncherSpecMaps"
@@ -423,6 +469,48 @@ describe("FoodLauncherService", function()
 		disconnect()
 		FoodLauncherService.endRound()
 		expect(calls).toEqual({ { victim.UserId, stepper.UserId, WEAPON } })
+	end)
+
+	it("hits a stepper standing in their own ring, and credits nobody with the knockout", function()
+		local calls, disconnect = listen()
+		local t = freshTime()
+		local stepper, stepperModel = combatant("Stepper", PLATE + Vector3.new(0, 3, 0), t)
+		table.clear(fired)
+		FoodLauncherService.beginRound(t)
+		bodies = { body(stepper.UserId, PLATE + Vector3.new(0, 3, 0)) }
+		FoodLauncherService.step(t + C.ArmDelaySeconds)
+		local first = fired[1]
+		bodies = { body(stepper.UserId, TARGET + Vector3.new(0, 3, 0)) } -- walked into the ring
+		FoodLauncherService.step(first.landsAt)
+		expect(healthOf(stepperModel)).toBe(100 - C.Damage)
+		humanoidOf(stepperModel).Health = C.Damage
+		bodies = { body(stepper.UserId, PLATE + Vector3.new(0, 3, 0)) }
+		FoodLauncherService.step(first.readyAt)
+		bodies = { body(stepper.UserId, TARGET + Vector3.new(0, 3, 0)) }
+		FoodLauncherService.step(fired[2].landsAt)
+		disconnect()
+		FoodLauncherService.endRound()
+		expect(healthOf(stepperModel)).toBe(0)
+		expect(calls).toEqual({ { stepper.UserId, 0, WEAPON } })
+	end)
+
+	it("credits nobody when the stepper left before the landing", function()
+		local calls, disconnect = listen()
+		local t = freshTime()
+		local stepper = combatant("Stepper", PLATE + Vector3.new(0, 3, 0), t)
+		local victim, victimModel = combatant("Victim", TARGET + Vector3.new(0, 3, 0), t)
+		humanoidOf(victimModel).Health = C.Damage
+		table.clear(fired)
+		FoodLauncherService.beginRound(t)
+		bodies =
+			{ body(stepper.UserId, PLATE + Vector3.new(0, 3, 0)), body(victim.UserId, TARGET + Vector3.new(0, 3, 0)) }
+		FoodLauncherService.step(t + C.ArmDelaySeconds)
+		CombatService.forget(stepper) -- quit or MENU during the wind-up
+		bodies = { body(victim.UserId, TARGET + Vector3.new(0, 3, 0)) }
+		FoodLauncherService.step(fired[1].landsAt)
+		disconnect()
+		FoodLauncherService.endRound()
+		expect(calls).toEqual({ { victim.UserId, 0, WEAPON } })
 	end)
 
 	it("puts a stand-in's plate in front of it and its target at the fallback offset", function()
