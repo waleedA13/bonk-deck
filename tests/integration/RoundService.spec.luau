@@ -170,7 +170,11 @@ describe("RoundService", function()
 		local start = RoundService.snapshot().endsAt
 		RoundService.step(start) -- round 2: -905's new body is loading
 		expect(RoundService.snapshot().phase).toBe("Round")
-		humanoid.Health = 0 -- last round's body dies before the new one lands
+		-- last round's body dies before the new one lands (an anchored root keeps its Humanoid from noticing)
+		local root = old.PrimaryPart :: BasePart
+		root.Anchored = false
+		humanoid.Health = 0
+		humanoid:ChangeState(Enum.HumanoidStateType.Dead)
 		local waited = 0
 		while not died and waited < 2 do
 			waited += task.wait() -- the Humanoid's death is noticed on a later frame
