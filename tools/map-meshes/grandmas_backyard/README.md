@@ -287,3 +287,73 @@ centre_from_origin (x scaled with the bay). The 175 old fence parts, the six old
 and door parts are in `ServerStorage.I99Kit2Backup` with `I99OrigParent` (580 items now); the lamp glow parts and
 the mat stay. 21 vines, hung tools and wall planters moved toward the garden (0.15 on the fence for vines, 0.2 for
 tools and planters, 0.12 for the house vines) and carry `I99Set11Moved`. Saved as place version 274.
+
+Set 12 (2026-12-19, uploaded and placed; one refine round on the trellis and the canopy): `--export12`
+writes four meshes to `grandmas_backyard_map_meshes_12.glb` (md5 `819e908cb1d1aecfb407478ba632fa44`, 2,333,740
+bytes, 26,366 triangles): LaundryS 5,790 (cap 6,000), LaundryE 4,844 (cap 5,000), RoseTrellis 8,574 (cap 10,000)
+and CanopyBlossoms 7,158 (cap 12,000). All four are built in map axes and placed without rotation, white part
+colour. The laundry lines and the trellis have their pivot at their cover box's bottom centre: LaundryS (10.25, 0,
+24), LaundryE (16.25, 0, 9), RoseTrellis (-10, 0, -23.5). CanopyBlossoms is an add-on for the kit 1 canopy (not
+changed) with its pivot at the map origin. `manifest_12.json` adds per mesh the map pivot, centre_from_origin, local
+and map bounds, the build notes and the check results. The refine round left both laundry meshes byte-identical.
+Laundry: posts, feet, cross arms and caps keep today's sizes. A 0.12 dark line sags from 10.3 at the arms to 9.45
+(underside 9.39). Each sheet hangs folded over the line: a front cloth on +x and a back cloth on -x, joined by a
+rounded roll. The top edge droops 0.12 to 0.22 between pegs, the hem waves between y 0.35 and 0.6, and soft folds
+(3 to 5 per sheet) are deepest at the hem. Neighbouring sheets overlap 0.1 with a 0.03 step. The outermost sheets
+close the box ends with a side panel 0.03 outside the box. There are two wooden pegs per sheet. South line,
+north to south: gingham, cream with two sky stripes, pink #F4B6C8, sky blue with a cream hem band. East line:
+gingham, striped, pink. The LaundryS north foot has a 0.3 cut corner.
+Trellis: today's posts, caps, cap rail, bottom rail and kick board, all cream (the kick board is no longer dark
+green). The south post has a 0.24 cut south-west corner. Each face has a sage core board 0.05 behind the face, and
+the two faces carry 519 pointed leaf tiles in three levels (0.05, 0.12, 0.19 out, each tile on a different level from its six
+neighbours), in #5E8E5B, #76A872, #8FBF8A and the bean row highlight greens. In front of the leaves are diagonal
+cream slats (diamond pitch 2.9 as today, 0.25 to 0.33 out) inside a cream batten. Each face has 8 open roses 2.0 to
+2.6 across, scattered over the whole face and some over the slats: a backing disc, a cupped outer ring of 6
+petals, two inner rings of 5 and 4 petals and a tight centre, in the #E37BA0 family, closed at the back by a green
+cone. The east face also has 5 buds and the west face 4 (about 0.9 across: the two inner rings and the centre). Each
+rose gets 2 or 3 leaves and each bud 2, where they fit between the flowers. Every rose and bud below y 7 is tested against the link rule before it is
+placed; a rose that fails is turned into a bud (none needed it in this layout). Over the cap rail sit 6 irregular
+clumps of 8 to 11 leaves (54 leaves). Each leaf is bent once: from the rail top it rises at 30 to 70 degrees from
+vertical, then the tip droops down past the rail edge. Sizes are mixed (1.0 to 1.9 long), and every leaf stays
+above the rail top and at most 0.59 over it. Each end post carries 4 small drooping leaves under its cap.
+Canopy: the kit 1 canopy, rebuilt from `kit.py`, matches the placed MeshPart exactly: size 41.965 x 27.454 x 39.53,
+bounds centre (-0.017, 30.527, 2.735). On it sit 40 clusters: 27 in a ring along the lower rim band of the balls
+(the band seen from the ground, walked round each ball so neighbours nearly touch), 4 on the flat undersides and 9
+on upper faces. Each cluster is about 6 to 9 studs wide: 4 to 6 five-petal faceted blossoms (#F7B8CF, #EC8FB2,
+#D96A97 with a hex cream centre), a lifted middle one 3.0 to 3.6 across with the others 2.4 to 3.0 across tucked
+under its edge, plus 3 leaf tufts 1.6 to 2.1 long coming out between them (183 blossoms and 95 tufts in all). Every
+part is sunk 0.05 and faces out along the surface. Parts never reach into a neighbouring ball or overlap another
+cluster. Each part stays 0.6 clear of the lanterns, and cluster centres stay 3.0 away, which leaves a gap round
+every lantern in the rim band.
+`s12_check` prints the triangles against the cap and the bounds. For each visible box face it takes rays from
+outside on a 0.25 grid, skipping faces turned away; a spot is open if the first face is more than 0.3 inside or
+missing. On the laundry the side faces are sampled from y 0.6 up, and the band under the hem is reported apart
+(the spec leaves it empty). It also prints same-facing faces of different colours closer than 0.02, the nearest
+reserved colour and the link clearance below y 7. For the canopy it adds the cluster and part counts, the height
+over the canopy surface (at most 1.2) and the clearance from the lantern boxes, glow balls and twigs.
+Results, all four OK:
+- Open spots: LaundryS 0 of 7,512, LaundryE 0 of 5,736, RoseTrellis 0 of 6,656. The laundry under-hem band is open
+  as built: 170 of 192 per long face on S, 123 of 144 on E, 0 on the end panels.
+- Proud: laundry sides 0.035 to 0.216, ends 0.03, top 0.246 to 1.92 (pegs, posts, arms); trellis sides -0.05 (core
+  board through the lattice) to 0.82 (roses, all passing the link rule), ends -0.05 (post ends), top 0.4 to 1.0.
+- Coplanar pairs: none.
+- Nearest reserved colour: 87.3 on the laundry (WoodL from HUD yellow), 71.4 on the trellis and canopy (LeafM from
+  curse green).
+- Link minimum: LaundryS 1.2881 (link 5-75 at (9.465, 2.05, 11.97)), LaundryE 1.3031 (70-85 at (16.95, 0.0,
+  -0.25)), RoseTrellis 1.2806 (3-79 at (-11.25, 0.0, -14.29)).
+- Canopy: 40 clusters, height over the surface -0.05 to 1.079, lantern boxes 0.685, glow balls 0.716, twigs 1.142,
+  lowest point y 16.56.
+`--export10` and `--export11` still write byte-identical GLBs (`bf874d1866894973b93638b35d3091a7`,
+`89f9262a456abafc92aca41dfdb482c0`). The renders are in `qa12/`, including the canopy with the lanterns from spawn 1
+(wide and tight), from under the canopy, and a close view of the trellis top rail.
+
+Set 12 placement (2026-12-19, place version 280): uploaded through Open Cloud as one Model asset
+(`120461475351204`, Risotto Games group, moderation Approved). Mesh ids: LaundryS `111555071726160`, LaundryE
+`108088582162863`, RoseTrellis `102880478436975`, CanopyBlossoms `99444934743253`. The four MeshParts sit in
+`04_Dressing.Meshes.Kit2.Detail7`, each with its CFrame at pivot plus centre_from_origin and no rotation (the
+inserted asset's own positions are ignored), anchored, no collide, query or touch, CastShadow on, SmoothPlastic,
+white, CollisionFidelity Box. The replaced parts went to `ServerStorage.I99Kit2Backup` as four folders
+(`Set12_LaundryLine_S`, `Set12_LaundryLine_E`, `Set12_RoseTrellis`, `Set12_Roses`) plus the kit 1 quilt and bloomers
+meshes that hung on the south line (`Set12_MeshesLaundry`); each carries `I99OrigParent`. The cover boxes
+`LaundryLine_S`, `LaundryLine_E` and `RoseTrellis_N` are now `Transparency` 1 (their old value is in
+`I99OrigTransparency`); size, position and collision are unchanged.

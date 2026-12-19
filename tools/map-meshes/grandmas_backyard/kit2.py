@@ -13,6 +13,8 @@
 #   ... kit2.py -- <upload dir> --export10 [--render]  the same for set 10 (the brick BBQ fireplace over its cover box)
 #   ... kit2.py -- <upload dir> --export11 [--render]  the same for set 11 (fence and house wall modules in local axes; renders
 #       the modules placed together to qa11/<view>.jpg)
+#   ... kit2.py -- <upload dir> --export12 [--render]  the same for set 12 (the two laundry lines, the rose trellis and the canopy
+#       blossom clusters, in map axes; renders to qa12/<prop>_<view>.jpg, the clusters shown with the canopy and lanterns)
 # Writes <out dir>/kit2_report.json (pieces, triangles, sizes, clip check) and, with --render, qa2/<prop>_<view>.jpg.
 # Same rules as kit.py (imported for Prop, PAL and the helpers): Roblox axes in every call (x east, y up, z south,
 # studs), front = -Z, origin at bottom centre, flat sRGB vertex colours, 1-segment bevels, no random module (Rng below
@@ -27,7 +29,7 @@ import kit as K
 from kit import Prop, ci, B, scallop
 
 OUT = K.OUT; RENDER = K.RENDER; ONLY = K.ONLY
-EXPORT = '11' if '--export11' in K.argv else '10' if '--export10' in K.argv else '09' if '--export09' in K.argv else '08' if '--export08' in K.argv else '07' if '--export07' in K.argv else '06' if '--export06' in K.argv else '05' if '--export05' in K.argv else '04' if '--export04' in K.argv else '03' if '--export03' in K.argv else '02' if '--export' in K.argv else None   # merge the approved props (APPROVED below) and write the GLB and its manifest
+EXPORT = '12' if '--export12' in K.argv else '11' if '--export11' in K.argv else '10' if '--export10' in K.argv else '09' if '--export09' in K.argv else '08' if '--export08' in K.argv else '07' if '--export07' in K.argv else '06' if '--export06' in K.argv else '05' if '--export05' in K.argv else '04' if '--export04' in K.argv else '03' if '--export03' in K.argv else '02' if '--export' in K.argv else None   # merge the approved props (APPROVED below) and write the GLB and its manifest
 PROP_BUDGET = 12000   # hedges, bean rows: 5,000; veg beds: 6,000 (checked in the reports)
 RESERVED = {'Curse green': (0x8B, 0xE3, 0x3B), 'HUD yellow': (0xFF, 0xDC, 0x5A), 'Danger': (0xFF, 0x55, 0x32)}
 
@@ -4694,6 +4696,879 @@ def render11(mods, mat, fmat):
     for ob in base.values():
         me = ob.data; bpy.data.objects.remove(ob); bpy.data.meshes.remove(me)
 
+# =============================================================== set 12: laundry lines, rose trellis, canopy blossom clusters
+# Style fix round. LaundryS, LaundryE and RoseTrellis are built in map axes round their cover boxes like sets 08 to 10
+# (pivot = the box's bottom centre, placed without rotation); the boxes go invisible, so the mesh covers every box
+# face a player can see. CanopyBlossoms is an add-on for the kit 1 canopy (which is not changed), built in map axes
+# with the pivot at the map origin. Every vertex below y 7 keeps 1.25 in plan from the bot links round each prop
+# (S12_LINKS); s12_check measures it with the cover, colour and close-face checks, and for the canopy clusters the
+# height over the canopy surface and the clearance from the lanterns, their glow balls and their hook twigs.
+for _n, _h in (('L12Pink', 'F4B6C8'), ('L12PinkS', 'E4A1B6'), ('L12BlueS', '8FCBEC'), ('L12CreamS', 'E9DFCC'), ('L12LavS', '9E86D6'),
+               ('T12Rose', 'E37BA0'), ('T12RoseL', 'F09DBC'), ('T12RoseS', 'C9628A'), ('T12RoseD', 'A84870'), ('T12Bud', 'D9688F'),
+               ('C12PinkL', 'F7B8CF'), ('C12Pink', 'EC8FB2'), ('C12PinkD', 'D96A97')):
+    if _n not in K.PAL: K.PAL[_n] = _h; K.NAMES.append(_n); K.RGB.append(K.hx(_h))
+
+S12_PIVOT = {'LaundryS': (10.25, 0.0, 24.0), 'LaundryE': (16.25, 0.0, 9.0), 'RoseTrellis': (-10.0, 0.0, -23.5), 'CanopyBlossoms': (0.0, 0.0, 0.0)}
+S12_BOX = {'LaundryS': ((-0.75, 0.0, -12.0), (0.75, 9.0, 12.0)), 'LaundryE': ((-0.75, 0.0, -9.0), (0.75, 9.0, 9.0)),
+           'RoseTrellis': ((-1.0, 0.0, -9.5), (1.0, 9.0, 9.5))}            # cover boxes in local axes (pivot at the bottom centre)
+# bot links (map x, z) within 5 studs of each cover box, from the map's BotNode Links
+S12_LINKS = {
+    'LaundryS': (('4-5', (11.5, 3), (6, 12.5)), ('4-75', (11.5, 3), (12, 9)), ('5-72', (6, 12.5), (7, 37)), ('5-75', (6, 12.5), (12, 9)),
+                 ('37-72', (-19, 47), (7, 37)), ('40-72', (-9, 38), (7, 37)), ('43-50', (1, 47), (23, 33)), ('43-72', (1, 47), (7, 37)),
+                 ('44-72', (3, 33), (7, 37)), ('46-48', (13, 42), (15, 22)), ('46-72', (13, 42), (7, 37)), ('46-86', (13, 42), (22, 17)),
+                 ('48-50', (15, 22), (23, 33)), ('48-53', (15, 22), (34, 26)), ('48-75', (15, 22), (12, 9)), ('48-86', (15, 22), (22, 17)),
+                 ('72-88', (7, 37), (-4, 33))),
+    'LaundryE': (('1-70', (11, -9), (13, -2)), ('4-5', (11.5, 3), (6, 12.5)), ('4-70', (11.5, 3), (13, -2)), ('4-75', (11.5, 3), (12, 9)),
+                 ('5-75', (6, 12.5), (12, 9)), ('46-48', (13, 42), (15, 22)), ('46-86', (13, 42), (22, 17)), ('48-50', (15, 22), (23, 33)),
+                 ('48-53', (15, 22), (34, 26)), ('48-75', (15, 22), (12, 9)), ('48-86', (15, 22), (22, 17)), ('70-85', (13, -2), (22, -1))),
+    'RoseTrellis': (('1-41', (11, -9), (-5, -31)), ('2-8', (0, -11), (-10, -10.5)), ('2-41', (0, -11), (-5, -31)), ('2-83', (0, -11), (-6, -15)),
+                    ('3-8', (-9.5, -4), (-10, -10.5)), ('3-79', (-9.5, -4), (-14, -19)), ('3-83', (-9.5, -4), (-6, -15)), ('7-41', (13, -22), (-5, -31)),
+                    ('7-83', (13, -22), (-6, -15)), ('8-83', (-10, -10.5), (-6, -15)), ('8-87', (-10, -10.5), (-16, -11)), ('26-79', (-42, -18), (-14, -19)),
+                    ('34-79', (-25, -34), (-14, -19)), ('36-79', (-21, -21), (-14, -19)), ('39-41', (-13, -42), (-5, -31)), ('39-79', (-13, -42), (-14, -19)),
+                    ('41-42', (-5, -31), (-1, -47)), ('41-45', (-5, -31), (7, -36)), ('41-83', (-5, -31), (-6, -15)), ('79-87', (-14, -19), (-16, -11)))}
+S12_NEED = 1.27                                     # build margin over the 1.25 rule
+
+def s12_clear(tag, x, z):
+    """Plan distance from a local point (x, z) of prop tag to its nearest bot link."""
+    pv = S12_PIVOT[tag]; X, Z = x + pv[0], z + pv[2]
+    return min(seg_dist(X, Z, a, b_) for _, a, b_ in S12_LINKS[tag])
+
+def s12_fit(tag, x, z, nx, nz, d, dmin=0.02):
+    """Outset d from the box face point (x, z) along the plan normal (nx, nz), cut back until the link margin holds."""
+    while d > dmin and s12_clear(tag, x + nx * d, z + nz * d) < S12_NEED: d -= 0.005
+    return max(d, dmin)
+
+class Mesh12:
+    """Faces with shared vertices for one piece (so smooth faces shade softly). v() makes a vertex from a Roblox point;
+    f() makes a face turned to face along out, coloured col, smooth or flat."""
+    def __init__(self, p): self.p = p; self.t = p._tmp(); self.c = self.t.faces.layers.int['col']; self.s = self.t.faces.layers.int['sm']
+    def v(self, q): return self.t.verts.new(B(tuple(q)))
+    def f(self, vs, col, out, smooth=False):
+        if len(set(vs)) < 3: return None
+        try: g = self.t.faces.new(vs)
+        except ValueError: return None
+        g[self.c] = ci(col); g[self.s] = 1 if smooth else 0; g.normal_update()
+        if g.normal.length > 1e-9 and g.normal.dot(B(tuple(out))) < 0: g.normal_flip()
+        return g
+    def done(self): self.p._merge(self.t)
+
+# ---- laundry lines
+LN_XB = 0.75; LN_T = 0.02; LN_LINE_R = 0.06; LN_TOP_MIN = 9.07
+LN_SHEETS = {'LaundryS': (('gingham', 6.2, 4), ('stripes', 5.9, 3), ('pink', 6.1, 4), ('blue', 6.16, 5)),
+             'LaundryE': (('gingham', 6.2, 4), ('stripes', 5.96, 3), ('pink', 6.1, 4))}
+
+def ln_line_y(z, pz):
+    """Centre height of the sagging line: 10.3 at the cross arms (z = +-pz), lowest 9.45 in the middle (its underside 9.39)."""
+    return 9.45 + 0.85 * (z / pz) ** 2
+
+def laundry_line(tag, seed):
+    """A washing line over cover box 1.5 x 9 x L (local x -0.75..0.75, z -L/2..L/2): two posts with feet, cross arms
+    and caps, a sagging line, and sheets hung folded over it, each with a front cloth on +x and a back cloth on -x
+    joined over the line by a rounded roll. Sheets overlap their neighbours by 0.1 (every second one 0.03 further
+    out); the outermost sheets close the box ends with a side panel. Folds are a low zig-zag across each sheet,
+    deepest at the hem, and the hem dips under each fold (y 0.35..0.6). Pegs: two per sheet on the line."""
+    b = Build('GrandmasBackyard' + tag, front_az=-60.0); rng = Rng(seed); (lo, hi) = S12_BOX[tag]; L = hi[2] - lo[2]; half = L / 2
+    pz = half - 0.45; ze = half + 0.03                                   # post centres; the end panels 0.03 outside the box ends
+    b.pivot_map = S12_PIVOT[tag]
+    # ---- sheets laid out from the north end
+    sheets = []; z = -ze
+    for i, (kind, w, nf) in enumerate(LN_SHEETS[tag]):
+        sheets.append({'kind': kind, 'z0': z, 'z1': z + w, 'over': i % 2 == 1, 'nf': nf, 'i': i}); z += w - 0.1
+    assert abs(sheets[-1]['z1'] - ze) < 1e-6, (tag, sheets[-1]['z1'], ze)
+    pegs = []
+    for s_ in sheets:
+        a = s_['z0'] + (1.35 if s_['i'] == 0 else 0.55); c_ = s_['z1'] - (1.35 if s_ is sheets[-1] else 0.55)
+        s_['pegs'] = (a, c_); pegs += [(a, s_['i'], 0), (c_, s_['i'], 1)]
+    pegs.sort()
+    def apex(z):
+        """Top of the cloth (the under sheets): on the line at each peg, drooping between pegs and toward the ends."""
+        base = ln_line_y(min(abs(z), pz), pz) + LN_LINE_R + 0.03
+        zs = [p[0] for p in pegs]
+        if z <= zs[0]:
+            t = (zs[0] - z) / (zs[0] + ze); drop = 0.42 * t ** 1.2
+        elif z >= zs[-1]:
+            t = (z - zs[-1]) / (ze - zs[-1]); drop = 0.42 * t ** 1.2
+        else:
+            k = max(i for i in range(len(zs) - 1) if zs[i] <= z + 1e-9); t = (z - zs[k]) / (zs[k + 1] - zs[k])
+            amp = 0.22 if pegs[k][1] == pegs[k + 1][1] else 0.12
+            drop = amp * math.sin(math.pi * t)
+            # where a droop meets the peg of the next sheet it is the same line, so it is smooth across sheets
+        return max(base - drop, LN_TOP_MIN + 0.30)
+    def roll_h(z): return min(0.42, max(0.30, apex(z) - LN_TOP_MIN))
+    # ---- folds per sheet: a triangle wave, 0 at the edges (flat margins) and 1 on each ridge
+    for s_ in sheets:
+        z0, z1, nf = s_['z0'], s_['z1'], s_['nf']; m = 0.5; w = z1 - z0 - 2 * m
+        ridges = [z0 + m + (k + 0.5) * w / nf + rng.r(-0.12, 0.12) for k in range(nf)]
+        knots = [(z0, 0.0), (z0 + 0.3, 0.0)]
+        for k, r in enumerate(ridges):
+            knots.append((r, rng.r(0.8, 1.0)))
+            if k < nf - 1: knots.append(((r + ridges[k + 1]) / 2, rng.r(0.0, 0.12)))
+        knots += [(z1 - 0.3, 0.0), (z1, 0.0)]; s_['knots'] = knots
+        cols = {round(q[0], 4) for q in knots} | {round((za + zb) / 2, 4) for (za, _), (zb, _) in zip(knots, knots[1:]) if zb - za > 0.5}
+        if s_['kind'] == 'gingham':
+            k = 1
+            while z0 + 0.75 * k < z1 - 0.05: cols.add(round(z0 + 0.75 * k, 4)); k += 1
+        cols = sorted(cols); full = [cols[0]]
+        for c_ in cols[1:]:
+            n = max(1, int(math.ceil((c_ - full[-1]) / 0.5)))
+            full += [full[-1] + (c_ - full[-1]) * j / n for j in range(1, n + 1)]
+        s_['cols'] = [c_ for i, c_ in enumerate(full) if i == 0 or c_ - full[i - 1] > 0.08 or i == len(full) - 1]
+    def tri(s_, z):
+        kn = s_['knots']
+        for (za, va), (zb, vb) in zip(kn, kn[1:]):
+            if za <= z <= zb: return va + (vb - va) * (1 - math.cos(math.pi * (z - za) / max(zb - za, 1e-9))) / 2
+        return 0.0
+    def hem(s_, z): return 0.6 - 0.25 * tri(s_, z)
+    BASE = {-1: 0.035, 1: 0.04}; AMP = {-1: 0.13, 1: 0.15}
+    def out(s_, z, sx, s):
+        d = BASE[sx] + (0.03 if s_['over'] else 0.0) + AMP[sx] * (0.35 + 0.65 * s) * tri(s_, z)
+        return s12_fit(tag, sx * LN_XB, z, sx, 0.0, d)
+    # ---- face rows and colours per sheet. A row is (order, kind, value): 's' a share of the face from the top
+    # (0) to the hem (1), 't' a distance below the face top (gingham cells hang from the top), 'a' a height above
+    # the grass (stripes and the hem band stay level).
+    def rows_for(s_):
+        k = s_['kind']; r = [(0.0, 's', 0.0), (1.0, 's', 1.0)]
+        if k == 'gingham': r += [(0.75 * j / 9.0, 't', 0.75 * j) for j in range(1, 12) if 0.75 * j <= 8.2]
+        else: r += [(f, 's', f) for f in ((0.25, 0.5, 0.72) if k == 'stripes' else (0.25, 0.5, 0.75))]
+        if k == 'stripes': r += [(1 - (y - 0.5) / 9.0, 'a', y) for y in (1.0, 1.35, 1.7, 2.05)]
+        if k == 'blue': r += [(1 - (1.05 - 0.5) / 9.0, 'a', 1.05)]
+        if k == 'pink': r += [(1 - (1.1 - 0.5) / 9.0, 'a', 1.1)]
+        return sorted(r)
+    def face_col(s_, ymid, dist, cz):
+        """Colour of a face band with its middle at height ymid, dist below the face top, column cell cz."""
+        k = s_['kind']
+        if k == 'gingham':
+            lav_r = int(dist / 0.75) % 2 == 0; lav_c = cz % 2 == 0
+            return 'Lav' if (lav_r and lav_c) else ('LavL' if (lav_r or lav_c) else 'Daisy')
+        if k == 'stripes': return 'SkyL' if (1.0 < ymid < 1.35 or 1.7 < ymid < 2.05) else 'Daisy'
+        if k == 'blue': return 'Daisy' if ymid < 1.05 else 'SkyL'
+        return 'L12Pink'
+    def roll_col(s_, band, cz):
+        k = s_['kind']
+        if k == 'gingham':
+            lav_r = band % 2 == 1; lav_c = cz % 2 == 0
+            return 'Lav' if (lav_r and lav_c) else ('LavL' if (lav_r or lav_c) else 'Daisy')
+        return {'stripes': 'Daisy', 'blue': 'SkyL', 'pink': 'L12Pink'}[k]
+    SHADE = {'gingham': 'L12LavS', 'stripes': 'L12CreamS', 'blue': 'L12BlueS', 'pink': 'L12PinkS'}
+    TH = (math.pi / 2, 3 * math.pi / 8, math.pi / 4, math.pi / 8)        # roll rows from the face top to the apex
+    cl = b.piece('Cloth'); M = Mesh12(cl); n_tri_cloth = 0
+    for s_ in sheets:
+        rows = rows_for(s_); cols = s_['cols']; up = 0.03 if s_['over'] else 0.0; z0, z1 = s_['z0'], s_['z1']; sh = SHADE[s_['kind']]
+        def Y(z, row):
+            yt = apex(z) - roll_h(z); yh = hem(s_, z); kind, v = row[1], row[2]
+            y = yt + (yh - yt) * v if kind == 's' else (yt - v if kind == 't' else v)
+            return y, yt, yh
+        def P(z, sx, row, inset=0.0):
+            y, yt, yh = Y(z, row)
+            return (sx * (LN_XB + out(s_, z, sx, (yt - y) / (yt - yh)) - inset), y, z)
+        def R(z, sx, th):
+            yt = apex(z) - roll_h(z); X = LN_XB + out(s_, z, sx, 0.0); H = roll_h(z) + up
+            return (sx * X * math.sin(th), yt + H * math.cos(th), z)
+        TOP, HEM = rows[0], rows[-1]; frows = rows[:-1]                 # the band down to the hem is drawn on finer columns
+        prof = [('f', -1, r) for r in reversed(frows)] + [('r', -1, th) for th in TH[1:]] + [('a', 0, 0.0)] + [('r', 1, th) for th in reversed(TH[1:])] + [('f', 1, r) for r in frows]
+        def pt(kind, sx, a, z):
+            if kind == 'f': return P(z, sx, a)
+            return R(z, sx if kind == 'r' else 1, a if kind == 'r' else 0.0)
+        def fcol(z, ra, rb, band):
+            ym = (Y(z, ra)[0] + Y(z, rb)[0]) / 2; cz = int((z - z0) / 0.75)
+            if s_['kind'] == 'gingham':
+                lav_r = band % 2 == 0; lav_c = cz % 2 == 0
+                return 'Lav' if (lav_r and lav_c) else ('LavL' if (lav_r or lav_c) else 'Daisy')
+            return face_col(s_, ym, Y(z, ra)[1] - ym, cz)
+        grid = [[M.v(pt(k_, sx, a, z)) for (k_, sx, a) in prof] for z in cols]
+        nr = len(prof)
+        for j in range(len(cols) - 1):
+            zc = (cols[j] + cols[j + 1]) / 2; cz = int((zc - z0) / 0.75)
+            for i in range(nr - 1):
+                (ka, sa_, aa), (kb, sb_, ab) = prof[i], prof[i + 1]
+                if ka == 'f' and kb == 'f':
+                    hi_r, lo_r = (aa, ab) if aa < ab else (ab, aa)
+                    col = fcol(zc, hi_r, lo_r, frows.index(hi_r)); o = (sa_, 0, 0)
+                else:
+                    th = (aa if ka == 'r' else (0.0 if ka == 'a' else math.pi / 2)); th2 = (ab if kb == 'r' else (0.0 if kb == 'a' else math.pi / 2))
+                    col = roll_col(s_, 1 if min(th, th2) < math.pi / 4 - 1e-6 else 0, cz)
+                    yt = apex(zc) - roll_h(zc); q = pt(ka, sa_, aa, zc); o = (q[0], q[1] - yt + 1e-3, 0)
+                M.f([grid[j][i], grid[j + 1][i], grid[j + 1][i + 1], grid[j][i + 1]], col, o, smooth=True)
+        # the hem band on fine columns, the hem strip and the inner cloth (the side facing the box), 0.02 thick
+        nfz = max(len(cols), int(math.ceil((z1 - z0) / 0.2)))
+        fz = sorted(list(cols) + [q for q in (z0 + (z1 - z0) * k / nfz for k in range(1, nfz)) if min(abs(q - c_) for c_ in cols) > 0.04])
+        def strip(upper, lower, colfn, o, smooth):
+            for j in range(len(cols) - 1):
+                ks = [k for k, z in enumerate(fz) if cols[j] <= z <= cols[j + 1]]; mid = len(ks) // 2
+                tris = [(upper[j], lower[ks[a]], lower[ks[a + 1]]) for a in range(mid)] + [(upper[j], lower[ks[mid]], upper[j + 1])]
+                tris += [(upper[j + 1], lower[ks[a]], lower[ks[a + 1]]) for a in range(mid, len(ks) - 1)]
+                for t3 in tris:
+                    zc = sum(-v.co.y for v in t3) / 3
+                    M.f(list(t3), colfn(zc), o, smooth=smooth)
+        band_lo = len(frows) - 1
+        for sx in (-1, 1):
+            iu = 0 if sx < 0 else nr - 1
+            low = [M.v(P(z, sx, HEM)) for z in fz]; inn_low = [M.v(P(z, sx, HEM, LN_T)) for z in fz]
+            inn_top = [M.v(P(z, sx, TOP, LN_T)) for z in cols]
+            strip([grid[j][iu] for j in range(len(cols))], low, lambda zc: fcol(zc, frows[-1], HEM, band_lo), (sx, 0, 0), True)
+            for k in range(len(fz) - 1):
+                M.f([low[k], low[k + 1], inn_low[k + 1], inn_low[k]], sh, (0, -1, 0))
+            strip(inn_top, inn_low, lambda zc: sh, (-sx, 0, 0), False)
+            for j, zz, sz, kf in ((0, z0, -1, 0), (len(cols) - 1, z1, 1, len(fz) - 1)):
+                if (sz < 0 and s_['i'] == 0) or (sz > 0 and s_ is sheets[-1]): continue      # the end panel closes these
+                idx = sorted((i for i, (k_, s2, a) in enumerate(prof) if k_ == 'f' and s2 == sx), key=lambda i: prof[i][2])
+                outer = [grid[j][i] for i in idx] + [low[kf]]; rr = [prof[i][2] for i in idx] + [HEM]
+                inner = [M.v(P(zz, sx, r, LN_T)) for r in rr[:-1]] + [inn_low[kf]]
+                for i in range(len(outer) - 1):
+                    M.f([outer[i], outer[i + 1], inner[i + 1], inner[i]], sh, (0, 0, sz))
+        # end panel: the outer profile at the box end, filled in two columns of bands (gingham cells on the gingham)
+        for zz, j, sz, kf in ((z0, 0, -1, 0), (z1, len(cols) - 1, 1, -1)):
+            if not ((sz < 0 and s_['i'] == 0) or (sz > 0 and s_ is sheets[-1])): continue
+            wl = M.v(P(zz, -1, HEM)); el = M.v(P(zz, 1, HEM))
+            west = [wl] + [grid[j][i] for i in range(nr // 2 + 1)]; east = [el] + [grid[j][nr - 1 - i] for i in range(nr // 2 + 1)]
+            mids = [M.v(((w.co.x + e.co.x) / 2, (w.co.z + e.co.z) / 2, zz)) for w, e in zip(west[:-1], east[:-1])] + [west[-1]]
+            for i in range(len(west) - 1):
+                yb = (west[i].co.z + west[i + 1].co.z) / 2
+                if s_['kind'] == 'gingham':
+                    rb = int((apex(zz) - roll_h(zz) - yb) / 0.75 + 1); cw, ce = ('Lav' if rb % 2 == 0 else 'LavL'), ('LavL' if rb % 2 == 0 else 'Daisy')
+                elif i <= len(frows) - 1 + 0:
+                    cw = ce = face_col(s_, yb, apex(zz) - roll_h(zz) - yb, 1)
+                else:
+                    cw = ce = roll_col(s_, 0, 1)
+                M.f([west[i], west[i + 1], mids[i + 1], mids[i]], cw, (0, 0, sz))
+                M.f([mids[i], mids[i + 1], east[i + 1], east[i]], ce, (0, 0, sz))
+    M.done()
+    # ---- posts, feet, cross arms and caps (today's sizes and places); the north foot of LaundryS has a cut corner
+    wd = b.piece('Posts')
+    for zp in (-pz, pz):
+        post(wd, 0.0, zp, 0.0, 10.8, 0.8, 0.8, 'WoodS', side='WoodD', ch=0.06, top='Wood')
+        post(wd, 0.0, zp, 10.74, 10.92, 0.96, 0.96, 'Wood', ch=0.05, top='WoodL')
+        slab(wd, (0.0, 10.45, zp), (1, 0, 0), (0, 0, 1), (0, 1, 0), 3.4, 0.6, 0.5, 'WoodL', side='Wood', ch=0.07)
+        cuts = {}
+        for ci_, (cx, cz) in enumerate(((-0.7, zp - 0.7), (0.7, zp - 0.7), (0.7, zp + 0.7), (-0.7, zp + 0.7))):
+            if s12_clear(tag, cx, cz) >= S12_NEED: continue
+            ix, iz = -math.copysign(1.0, cx), -math.copysign(1.0, cz - zp); c_ = 0.05
+            while c_ < 0.6 and min(s12_clear(tag, cx, cz + iz * c_), s12_clear(tag, cx + ix * c_, cz)) < S12_NEED + 0.02: c_ += 0.05
+            cuts[ci_] = round(c_, 2)
+        poly = rect_cut(-0.7, 0.7, zp - 0.7, zp + 0.7, cuts)
+        bq_slab(wd, poly, 0.0, 0.4, lambda n, c: 'StoneL' if n[1] > 0.5 else 'StoneS', cht=0.06, chb=0.0)
+        b.notes.setdefault('foot_cuts', []).append({k: round(v, 2) for k, v in cuts.items()})
+    # ---- the line, sagging between the cross arms
+    ln = b.piece('Line'); n = 22
+    sweep(ln, [(0.0, ln_line_y(-pz + 2 * pz * i / n, pz), -pz + 2 * pz * i / n) for i in range(n + 1)], [LN_LINE_R] * (n + 1), 'Ink', sides=6, up=(1, 0, 0), caps=(False, False))
+    # ---- pegs: two prongs either side of the line and a spring band, sitting on the cloth roll
+    pg = b.piece('Pegs')
+    for zp_, si, k in pegs:
+        s_ = sheets[si]; ya = apex(zp_) + (0.03 if s_['over'] else 0.0); yl = ln_line_y(zp_, pz)
+        for sx in (-1, 1):
+            oprism(pg, (sx * 0.105, yl - 0.25, zp_), (0, 0, 1), (sx, 0, 0), (0, 1, 0), [(-0.12, -0.04), (0.12, -0.04), (0.1, 0.04), (-0.1, 0.04)], 0.85, 'Wood', side='WoodS', base='WoodS')
+        obox(pg, (0.0, yl + 0.2, zp_), (1, 0, 0), (0, 0, 1), (0, 1, 0), 0.33, 0.26, 0.08, 'StoneS')
+    b.notes['sheets'] = [{'kind': s_['kind'], 'z': [round(s_['z0'], 3), round(s_['z1'], 3)], 'over': s_['over'], 'folds': s_['nf']} for s_ in sheets]
+    b.notes['line_low'] = round(ln_line_y(0.0, pz) - LN_LINE_R, 3)
+    b.stage12 = 'laundry'
+    return b
+
+# ---- rose trellis
+# Depth zones out from each long box face (x = -1 west, x = +1 east): core board -0.05 | tile leaves in three levels
+# 0.05, 0.12, 0.19 (each raised 0.04 down its middle) | lattice slats one way 0.25..0.29, the other way 0.30..0.33 |
+# a cream batten round the opening 0.235..0.32 | roses on a backing disc at 0.36, petal rings up to 0.85, closed at the
+# back by a green cone | rose leaves 0.38..0.42.
+TR_OPEN = (-8.65, 8.65, 1.0, 8.9)                                        # the opening between the posts and the rails (z, y)
+TR_LEVELS = (0.05, 0.12, 0.19); TR_FOLD = 0.04
+TR_ROSES = {1: ([(-7.0, 6.9), (-5.0, 3.0), (-2.6, 6.2), (-0.2, 2.6), (2.0, 7.2), (3.6, 4.0), (6.0, 6.6), (6.8, 2.4)],     # (local z, y)
+                 [(-7.4, 4.6), (-3.6, 1.5), (-1.2, 4.5), (1.7, 1.5), (4.4, 7.9)]),
+            -1: ([(-6.8, 3.0), (-5.6, 6.8), (-2.8, 4.0), (0.0, 7.0), (0.6, 2.4), (3.2, 4.6), (5.6, 2.2), (6.0, 7.4)],
+                 [(-7.6, 5.0), (-4.4, 1.6), (-1.8, 6.6), (2.4, 7.6), (7.6, 4.4)])}
+TR_OFF = 0.31                                                           # rose depths are measured from 0.31 out
+# a rose: rings of cupped petals (count, petal half-width, (radius, angle share, height) for base, side, rim, tip and
+# the raised middle, light and dark tone), outer to inner; then a tight centre
+TR_RINGS = ((6, ((0.28, 0.85, 0.08), (0.78, 1.0, 0.15), (0.98, 0.6, 0.27), (1.02, 0.0, 0.24), (0.6, 0.0, 0.11)), ('T12RoseL', 'T12Rose')),
+            (5, ((0.18, 0.85, 0.17), (0.52, 1.0, 0.23), (0.66, 0.6, 0.36), (0.69, 0.0, 0.33), (0.4, 0.0, 0.2)), ('T12Rose', 'T12RoseS')),
+            (4, ((0.08, 0.85, 0.28), (0.34, 1.0, 0.34), (0.45, 0.6, 0.46), (0.47, 0.0, 0.44), (0.26, 0.0, 0.31)), ('T12RoseS', 'T12RoseD')))
+
+def tr_leaf_rim(at, L, W, ang):
+    """A pointed leaf from its stem end at (z, y), pointing along ang: six rim points (stem, left, left, tip, right, right)."""
+    rim = [(0, 0), (-0.5 * W, -0.32 * L), (-0.4 * W, -0.68 * L), (0, -L), (0.4 * W, -0.68 * L), (0.5 * W, -0.32 * L)]
+    return _rot(rim, ang, at), _rot([(0, -0.45 * L)], ang, at)[0]
+
+def rose_trellis(seed=1203):
+    """Rose trellis over cover box 2 x 9 x 19 (local x -1..1, z -9.5..9.5): today's cream posts, post caps, cap rail,
+    bottom rail and kick board, and on both long faces a dense leaf fill (three levels of overlapping pointed leaf
+    tiles, each tile's level different from its six neighbours), diagonal cream lattice in front of the leaves with a
+    batten round the opening, eight layered roses (2.0 to 2.6 across) and five buds per face with two or three leaves
+    each, irregular clumps of arched leaves over the cap rail and a few drooping leaves on the posts. A rose that would
+    break the link rule below y 7 becomes a bud. The south post has its south-west corner cut for the link rule."""
+    tag = 'RoseTrellis'; b = Build('GrandmasBackyard' + tag, front_az=-90.0); rng = Rng(seed); b.pivot_map = S12_PIVOT[tag]
+    z0, z1, y0, y1 = TR_OPEN
+    FP = lambda sx, z, y, d: (sx * (1.0 + d), y, z)
+    # ---- frame
+    fr_ = b.piece('Frame'); cuts_all = []
+    pcol = lambda n, c: 'StoneL' if (n[1] > 0.5 or abs(n[2]) > 0.7) else 'Daisy'
+    for zp in (-9.05, 9.05):
+        cuts = {}
+        for ci_, (cx, cz) in enumerate(((-1.25, zp - 0.4), (1.25, zp - 0.4), (1.25, zp + 0.4), (-1.25, zp + 0.4))):
+            if s12_clear(tag, cx, cz) >= S12_NEED: cuts[ci_] = 0.06; continue
+            ix, iz = -math.copysign(1.0, cx), -math.copysign(1.0, cz - zp); c_ = 0.06
+            while c_ < 0.4 and min(s12_clear(tag, cx, cz + iz * c_), s12_clear(tag, cx + ix * c_, cz)) < S12_NEED + 0.01: c_ += 0.01
+            cuts[ci_] = round(c_, 2)
+        cuts_all.append({k: v for k, v in cuts.items() if v > 0.06})
+        bq_slab(fr_, rect_cut(-1.25, 1.25, zp - 0.4, zp + 0.4, cuts), 0.0, 9.6, pcol, cht=0.06, chb=0.0)
+        bq_slab(fr_, rect_cut(-1.45, 1.45, zp * 9.1 / 9.05 - 0.65, zp * 9.1 / 9.05 + 0.65, {0: 0.08, 1: 0.08, 2: 0.08, 3: 0.08}), 9.6, 10.0,
+                lambda n, c: 'StoneL' if n[1] < 0.5 else 'Daisy', cht=0.08, chb=0.0)
+    slab(fr_, (0.0, 9.15, 0.0), (0, 0, 1), (1, 0, 0), (0, 1, 0), 18.6, 2.4, 0.5, 'Daisy', side='StoneL', ch=0.08)
+    slab(fr_, (0.0, 0.75, 0.0), (0, 0, 1), (1, 0, 0), (0, 1, 0), 17.4, 2.3, 0.5, 'Daisy', side='StoneL', ch=0.08)
+    bq_slab(fr_, [(-1.05, -8.7), (1.05, -8.7), (1.05, 8.7), (-1.05, 8.7)], 0.0, 0.5, lambda n, c: 'StoneS' if n[1] > 0.5 else 'StoneL', cht=0.0, chb=0.0)
+    b.notes['post_cuts'] = cuts_all
+    # ---- core board behind the leaves (shade green, in the shadow of the leaves)
+    core = b.piece('Core'); M = Mesh12(core)
+    for sx in (-1, 1):
+        M.f([M.v(FP(sx, z0 - 0.05, 0.9, -0.05)), M.v(FP(sx, z1 + 0.05, 0.9, -0.05)), M.v(FP(sx, z1 + 0.05, 8.95, -0.05)), M.v(FP(sx, z0 - 0.05, 8.95, -0.05))], 'SageD', (sx, 0, 0))
+    M.done()
+    # ---- leaf tiles: a triangular lattice of leaf centres, levels by (i - j) mod 3 so no two neighbours share a level
+    lv = b.piece('Leaves'); M = Mesh12(lv); s = 0.8; made = [0, 0, 0]; skipped = 0
+    TONES = ((('SageS', 'SageD'), 0.46), (('LeafM', 'SageS'), 0.2), (('Sage', 'SageS'), 0.2), (('LeafL', 'LeafM'), 0.14))
+    def tone():
+        r = rng.f(); a = 0.0
+        for tn, p in TONES:
+            a += p
+            if r < a: return tn
+        return TONES[0][0]
+    for sx in (-1, 1):
+        placed = {0: [], 1: [], 2: []}
+        nj = int((y1 - y0 + 1.0) / (s * 0.866)) + 2
+        for j in range(-1, nj):
+            for i in range(-12, 40):
+                cz = z0 - 0.3 + i * s + j * s / 2; cy = y0 - 0.25 + j * s * 0.866
+                if not (z0 - 0.35 <= cz <= z1 + 0.35 and y0 - 0.35 <= cy <= y1 + 0.2): continue
+                lev = (i - j) % 3; d = TR_LEVELS[lev]
+                lim = (z0 - 0.35, z1 + 0.35, 0.6, 9.2) if lev == 0 else (z0, z1, y0, y1)
+                cz += rng.r(-0.1, 0.1); cy += rng.r(-0.1, 0.1)
+                if not (lim[0] <= cz <= lim[1] and lim[2] <= cy <= lim[3]): continue
+                L = rng.r(1.1, 1.4); W = rng.r(0.7, 0.9); ang = math.pi + rng.r(-1.3, 1.3); ok = False
+                for tries in range(5):
+                    stem = _rot([(0, 0.45 * L)], ang, (cz, cy))[0]
+                    rim, c2 = tr_leaf_rim(stem, L, W, ang)
+                    hull = _hull(rim)
+                    if not any(_convex_overlap(hull, h2, 0.0) for h2 in placed[lev]): ok = True; break
+                    L *= 0.9; W *= 0.9; ang += rng.r(-0.6, 0.6)
+                if not ok: skipped += 1; continue
+                rim_c = _clip(rim, *lim) if lev else _clip(rim, *lim)
+                if len(rim_c) < 3: continue
+                placed[lev].append(hull); made[lev] += 1
+                ta, tb = tone(); dd = s12_fit(tag, sx * 1.0, c2[0], sx, 0.0, d + TR_FOLD) - TR_FOLD
+                C = M.v(FP(sx, c2[0], c2[1], dd + TR_FOLD)); vs = [M.v(FP(sx, z, y, dd)) for z, y in rim_c]
+                ax = (c2[0] - stem[0], c2[1] - stem[1])
+                for k in range(len(vs)):
+                    a_, b2 = rim_c[k], rim_c[(k + 1) % len(rim_c)]; mz, my = (a_[0] + b2[0]) / 2 - stem[0], (a_[1] + b2[1]) / 2 - stem[1]
+                    M.f([C, vs[k], vs[(k + 1) % len(vs)]], ta if ax[0] * my - ax[1] * mz > 0 else tb, (sx, 0, 0))
+    M.done(); b.notes['tiles'] = made; b.notes['tiles_skipped'] = skipped
+    # ---- lattice: 0.3 wide diagonal slats, diamond pitch 2.9 along z as today, inside a cream batten
+    lt = b.piece('Lattice'); M = Mesh12(lt); LIM = (-8.4, 8.4, 1.25, 8.65); nsl = 0
+    def prism(sx, poly, da, db, col):
+        cz = sum(p[0] for p in poly) / len(poly); cy = sum(p[1] for p in poly) / len(poly)
+        f = [M.v(FP(sx, z, y, db)) for z, y in poly]; bk = [M.v(FP(sx, z, y, da)) for z, y in poly]
+        M.f(f, col, (sx, 0, 0))
+        for k in range(len(poly)):
+            a_, b2 = poly[k], poly[(k + 1) % len(poly)]; mz, my = (a_[0] + b2[0]) / 2 - cz, (a_[1] + b2[1]) / 2 - cy
+            M.f([bk[k], bk[(k + 1) % len(poly)], f[(k + 1) % len(poly)], f[k]], col, (0, my, mz))
+    for sx in (-1, 1):
+        for slope, zc0, (da, db) in ((1, -2.35, (0.25, 0.29)), (-1, -3.15, (0.30, 0.33))):
+            for k in range(-8, 9):
+                zc = zc0 + 2.9 * k; ux, uy = slope / math.sqrt(2), 1 / math.sqrt(2); nx_, ny_ = -uy * 0.15, ux * 0.15
+                strip = [(zc - ux * 12 + nx_, 4.95 - uy * 12 + ny_), (zc + ux * 12 + nx_, 4.95 + uy * 12 + ny_), (zc + ux * 12 - nx_, 4.95 + uy * 12 - ny_), (zc - ux * 12 - nx_, 4.95 - uy * 12 - ny_)]
+                poly = _clip(strip, *LIM)
+                if len(poly) >= 3 and abs(poly_area(poly)) > 0.02: prism(sx, poly, da, db, 'Daisy'); nsl += 1
+        for poly in ([(z0, y0), (z1, y0), (z1, 1.25), (z0, 1.25)], [(z0, 8.65), (z1, 8.65), (z1, y1), (z0, y1)],
+                     [(z0, 1.25), (-8.4, 1.25), (-8.4, 8.65), (z0, 8.65)], [(8.4, 1.25), (z1, 1.25), (z1, 8.65), (8.4, 8.65)]):
+            prism(sx, poly, 0.235, 0.32, 'Daisy')
+    M.done(); b.notes['slats'] = nsl
+    # ---- roses and buds: rings of cupped petals on a backing disc, closed at the back, each with leaves
+    rs = b.piece('Roses'); M = Mesh12(rs); nr = [0, 0]; per_face = {}; fell_back = []
+    RP = lambda sx, z, y, d: (sx * (1.0 + TR_OFF + d), y, z)
+    def rose_faces(sx, zc, yc, R, ph, bud):
+        """Faces [(points, colour)] of one rose (or bud: the two inner rings only) in local axes, all facing out."""
+        F = []; P = lambda r, a, h: RP(sx, zc + r * math.cos(a), yc + r * math.sin(a), h)
+        rings = TR_RINGS[1:] if bud else TR_RINGS
+        for ri, (n, pts, (ta, tb)) in enumerate(rings):
+            w = math.pi / n; ph_r = ph + ri * 0.55
+            for k in range(n):
+                a0 = ph_r + 2 * math.pi * k / n; (rb, sb, hb), (rm, sm, hm), (rr_, sr, hr), (rt, st, ht), (rc, sc, hc) = pts
+                ring_ = [P(rb * R, a0 - sb * w, hb), P(rm * R, a0 - sm * w, hm), P(rr_ * R, a0 - sr * w, hr), P(rt * R, a0, ht),
+                         P(rr_ * R, a0 + sr * w, hr), P(rm * R, a0 + sm * w, hm), P(rb * R, a0 + sb * w, hb)]
+                C = P(rc * R, a0, hc)
+                for j in range(7):
+                    F.append(([C, ring_[j], ring_[(j + 1) % 7]], ta if j < 3 else (tb if j < 6 else ta)))
+        cr = [P(0.16 * R, ph + 2 * math.pi * k / 5 + 0.3 * (k % 2), 0.42 - 0.03 * (k % 2)) for k in range(5)]; top = P(0.0, 0.0, 0.54)
+        for k in range(5): F.append(([top, cr[k], cr[(k + 1) % 5]], 'T12RoseD' if k % 2 else 'T12Bud'))
+        rim_r = 0.69 if bud else 0.95; rim_h = 0.3 if bud else 0.26
+        br, bh = (0.92, 0.05) if not bud else (0.62, 0.13)                  # a backing disc closes the gaps between petals
+        bk = [P(br * R, ph + 2 * math.pi * k / 12, bh) for k in range(12)]; c0 = P(0.0, 0.0, bh)
+        for k in range(12): F.append(([c0, bk[k], bk[(k + 1) % 12]], 'T12RoseS'))
+        cone = [P(rim_r * R, ph + 2 * math.pi * (k + 0.5) / 12, rim_h) for k in range(12)]; apex = P(0.0, 0.0, -0.06)
+        for k in range(12): F.append(([apex, cone[(k + 1) % 12], cone[k]], 'SageD', 'back'))
+        return F
+    def link_ok(F):
+        return all(q[1] >= 7.0 or s12_clear(tag, q[0], q[2]) >= S12_NEED for f in F for q in f[0])
+    def put(F, sx):
+        for f in F:
+            vs = [M.v(q) for q in f[0]]; o = (sx, 0, 0)
+            if len(f) > 2:                                               # the back cone faces out and away from the rose
+                c = [sum(q[i] for q in f[0]) / 3 for i in range(3)]; o = (sx * 0.2, c[1] - f[0][0][1], c[2] - f[0][0][2])
+            M.f(vs, f[1], o)
+    for sx in (-1, 1):
+        opens, buds = TR_ROSES[sx]; discs = []; leaves = []; placed = []
+        for kind, lst in (('rose', opens), ('bud', buds)):
+            for (zr, yr) in lst:
+                R = rng.r(1.0, 1.3) if kind == 'rose' else 0.65; ph = rng.r(0, 2 * math.pi)
+                F = rose_faces(sx, zr, yr, R, ph, kind == 'bud')
+                if not link_ok(F):
+                    if kind == 'bud': continue
+                    R = 0.65; F = rose_faces(sx, zr, yr, R, ph, True); kind = 'bud'; fell_back.append([sx, zr, yr])
+                    if not link_ok(F): continue
+                rd = R if kind == 'rose' else 0.69 * R
+                if any(math.hypot(zr - z2, yr - y2) < rd + r2 + 0.05 for z2, y2, r2 in discs): continue
+                put(F, sx); discs.append((zr, yr, rd)); placed.append((kind, zr, yr, rd))
+                nr[kind == 'bud'] += 1; per_face[sx] = per_face.get(sx, 0) + 1
+        for kind, zr, yr, rd in placed:                                   # leaves round each rose, in the gaps
+            want = 2 + (rng.f() < 0.5) if kind == 'rose' else 2; a0 = rng.r(0, 2 * math.pi)
+            for kk in range(12):
+                if want == 0: break
+                a_ = a0 + kk * 2.4; L = rng.r(1.3, 1.6) if kind == 'rose' else rng.r(0.75, 0.9); W = L * rng.r(0.5, 0.58)
+                stem = (zr + (rd + 0.03) * math.cos(a_), yr + (rd + 0.03) * math.sin(a_))
+                rim, c2 = tr_leaf_rim(stem, L, W, a_ + math.pi / 2)
+                if not all(-8.6 <= z_ <= 8.6 and 0.6 <= y_ <= 8.95 for z_, y_ in rim): continue
+                if any(min(math.hypot(z_ - z2, y_ - y2) for z_, y_ in rim + [((rim[1][0] + rim[2][0]) / 2, (rim[1][1] + rim[2][1]) / 2), ((rim[4][0] + rim[5][0]) / 2, (rim[4][1] + rim[5][1]) / 2)]) < r2 + 0.03 for z2, y2, r2 in discs): continue
+                hull = _hull(rim)
+                if any(_convex_overlap(hull, h2, 0.03) for h2 in leaves): continue
+                d0 = 0.38 - TR_OFF; tn = ('LeafM', 'SageS') if rng.f() < 0.6 else ('LeafL', 'LeafM')
+                F = [([RP(sx, c2[0], c2[1], d0 + 0.04), RP(sx, rim[j][0], rim[j][1], d0), RP(sx, rim[(j + 1) % 6][0], rim[(j + 1) % 6][1], d0)], tn[0] if j < 3 else tn[1]) for j in range(6)]
+                if not link_ok(F): continue
+                put(F, sx); leaves.append(hull); want -= 1
+    M.done(); b.notes['roses'] = nr; b.notes['roses_and_buds_east_west'] = [per_face.get(1, 0), per_face.get(-1, 0)]
+    if fell_back: b.notes['roses_made_buds_for_links'] = fell_back
+    # ---- leaves over the cap rail: irregular clumps of arched leaves drooping down both sides; a few on the posts
+    sp = b.piece('Spill'); sk = Sk(sp); ns = 0
+    def arch_tris(base, phi, t1, t2, L, W, fold=0.05):
+        """A leaf bent once: from base along azimuth phi (radians, in the x-z plane), the first part tilted t1 and the
+        tip part t2 from straight up (degrees); a leaf outline round a raised midrib. Returns (triangle, outward normal) pairs."""
+        h = Vector((math.cos(phi), 0.0, math.sin(phi))); up = Vector((0, 1, 0)); side = Vector((-math.sin(phi), 0.0, math.cos(phi)))
+        s1 = h * math.sin(math.radians(t1)) + up * math.cos(math.radians(t1)); s2 = h * math.sin(math.radians(t2)) + up * math.cos(math.radians(t2))
+        n1 = side.cross(s1); n2 = side.cross(s2)
+        if n1.y < 0: n1 = -n1
+        if n1.dot(n2) < 0: n2 = -n2
+        nm = (n1 + n2).normalized()
+        P0 = Vector(base); C1 = P0 + s1 * (0.25 * L); C2 = P0 + s1 * (0.45 * L); C3 = C2 + s2 * (0.3 * L); C4 = C2 + s2 * (0.55 * L)
+        C = [P0, C1, C2, C3, C4]
+        Lr = [C1 + side * 0.36 * W - n1 * fold, C2 + side * 0.5 * W - nm * fold, C3 + side * 0.36 * W - n2 * fold]
+        Rr = [C1 - side * 0.36 * W - n1 * fold, C2 - side * 0.5 * W - nm * fold, C3 - side * 0.36 * W - n2 * fold]
+        out = []
+        for S in (Lr, Rr):
+            for tri, nref in (((C[0], S[0], C[1]), n1), ((C[1], S[0], S[1]), n1), ((C[1], S[1], C[2]), n1),
+                              ((C[2], S[1], S[2]), n2), ((C[2], S[2], C[3]), n2), ((C[3], S[2], C[4]), n2)):
+                nrm = (tri[1] - tri[0]).cross(tri[2] - tri[0])
+                if nrm.length < 1e-9: continue
+                if nrm.dot(nref) < 0: nrm = -nrm
+                out.append((tri, nrm.normalized()))
+        return out
+    def arch(base, phi, t1, t2, L, W, col, fold=0.05):
+        for tri, nrm in arch_tris(base, phi, t1, t2, L, W, fold):
+            q = [tuple(v) for v in tri]; sk.f(q, col, tuple(nrm)); sk.f(q, col, tuple(-nrm))
+    def arch_fits(T):
+        for tri, _ in T:
+            for A, B_ in ((tri[0], tri[1]), (tri[1], tri[2]), (tri[2], tri[0])):
+                for k in range(9):
+                    q = A.lerp(B_, k / 8)
+                    if q.y > 9.99 or abs(q.z) > 8.3 or abs(q.x) > 1.85: return False
+                    if abs(q.x) < 1.23 and q.y < 9.385: return False          # over the rail it stays above the rail top
+                    if abs(q.x) >= 1.23 and q.y < 8.95: return False
+        return True
+    clumps = (-7.0, -4.3, -1.1, 1.6, 4.5, 7.0); cols = ('LeafM', 'SageS', 'LeafL', 'Sage', 'LeafM', 'SageS', 'Sage')
+    n_clump = []; planes = []
+    def clash_planes(T):
+        for tri, n_ in T:
+            c = (tri[0] + tri[1] + tri[2]) / 3
+            for n2, c2 in planes:
+                if abs(n_.dot(n2)) > 0.97 and abs(n2.dot(c - c2)) < 0.04 and (c - c2).length < 1.6: return True
+        return False
+    for ci_, zc in enumerate(clumps):
+        zc += rng.r(-0.3, 0.3); half = rng.r(0.6, 1.0); want = 8 + int(rng.f() * 4); got = 0
+        for k in range(want):
+            sx = 1 if k % 2 == 0 else -1
+            for tries in range(40):
+                L = rng.r(1.0, 1.9) * (0.94 ** (tries // 4)); W = L * rng.r(0.5, 0.62)
+                base = (sx * rng.r(0.15, 0.95), 9.4, zc + rng.r(-half, half))
+                phi = (0.0 if sx > 0 else math.pi) + sx * math.radians(rng.r(-38, 38))
+                t1 = rng.r(30, 70); t2 = t1 + rng.r(65, 100)
+                T = arch_tris(base, phi, t1, t2, L, W)
+                if arch_fits(T) and not clash_planes(T): break
+            else: continue
+            planes.extend((n_, (tri[0] + tri[1] + tri[2]) / 3) for tri, n_ in T)
+            arch(base, phi, t1, t2, L, W, cols[(ci_ * 3 + k) % len(cols)]); ns += 1; got += 1
+        n_clump.append(got)
+    b.notes['rail_clumps'] = n_clump
+    for zp in (-9.05, 9.05):
+        for sx in (-1, 1):
+            for k, dz in enumerate((-0.22, 0.22)):
+                phi = (0.0 if sx > 0 else math.pi) + sx * math.radians(rng.r(-8, 8)); L = rng.r(0.72, 0.8)
+                arch((sx * 1.27, 9.5, zp + dz), phi, 140, 165, L, 0.3, ('LeafM', 'SageS')[k], fold=0.03); ns += 1
+    sk.done(); b.notes['spill'] = ns
+    b.stage12 = 'trellis'
+    return b
+
+# ---- canopy blossom clusters
+CB_CENTRE = (-0.017, 30.527, 2.735); CB_SIZE = (41.965, 27.454, 39.530)     # the canopy MeshPart as placed in the map
+CB_LANTERNS = ((2.995, 22.619, -16.988), (16.609, 21.619, -14.955), (20.935, 22.819, -2.2), (14.544, 21.419, 9.088), (7.901, 22.419, 21.707),
+               (-5.623, 21.819, 19.61), (-19.109, 22.919, 14.93), (-19.538, 21.519, 0.682), (-19.538, 22.519, -14.195), (-5.315, 21.719, -16.358))
+CB_LBOX = (2.3, 4.5625, 2.187); CB_GLOW_R = 1.35; CB_GLOW_DY = -0.45; CB_CLEAR = 0.6; CB_YMIN = 16.5
+CB_PINKS = (('C12PinkL', 'C12Pink'), ('C12Pink', 'C12PinkD'), ('C12PinkD', 'BerryD'))
+
+def cb_canopy():
+    """The kit 1 canopy rebuilt, moved so its bounds centre sits where the map's MeshPart is. Returns the prop, the
+    move (Roblox), its size, its twigs in map axes [(p0, p1)] and the tuft centres in map axes."""
+    p = K.canopy(); xs = [v.co.x for v in p.bm.verts]; ys = [v.co.z for v in p.bm.verts]; zs = [-v.co.y for v in p.bm.verts]
+    lo = (min(xs), min(ys), min(zs)); hi = (max(xs), max(ys), max(zs))
+    off = tuple(CB_CENTRE[i] - (lo[i] + hi[i]) / 2 for i in range(3)); size = tuple(hi[i] - lo[i] for i in range(3))
+    bmesh.ops.translate(p.bm, vec=B(off), verts=p.bm.verts)
+    twigs = []
+    for (a, y, r) in K.lantern_points():
+        az = math.radians(a); dx, dz = math.sin(az), -math.cos(az)
+        p0 = (dx * (r - 1.5) + off[0], y + off[1], dz * (r - 1.5) + off[2]); p1 = (dx * (r + 1.3) + off[0], y + 0.3 + off[1], dz * (r + 1.3) + off[2])
+        twigs.append((p0, p1))
+    tufts = []; k = 0
+    for (x, y, z, rx, ry, rz) in K.CANOPY_PUFFS:
+        for j in range(2):
+            k += 1
+            az = math.radians((k * 97) % 360); el = math.radians(18 + (k * 41) % 50)
+            d = (math.cos(el) * math.sin(az), math.sin(el), -math.cos(el) * math.cos(az))
+            px, py, pz = x + d[0] * rx * 0.97, y + d[1] * ry * 0.97, z + d[2] * rz * 0.97
+            if py > 20 and not any(((px - cx) / (ax * 0.93)) ** 2 + ((py - cy) / (ay * 0.93)) ** 2 + ((pz - cz) / (az2 * 0.93)) ** 2 < 1
+                                   for (cx, cy, cz, ax, ay, az2) in K.CANOPY_PUFFS if (cx, cy, cz) != (x, y, z)):
+                tufts.append((px + off[0], py + off[1], pz + off[2]))
+    return p, off, size, twigs, tufts
+
+def cb_lantern_clear(q, twigs):
+    """Smallest clearance of map point q from the lantern boxes, their glow balls and the twigs they hang from."""
+    best = 1e9
+    for (cx, cy, cz) in CB_LANTERNS:
+        dx = max(abs(q[0] - cx) - CB_LBOX[0] / 2, 0.0); dy = max(abs(q[1] - cy) - CB_LBOX[1] / 2, 0.0); dz = max(abs(q[2] - cz) - CB_LBOX[2] / 2, 0.0)
+        best = min(best, math.sqrt(dx * dx + dy * dy + dz * dz))
+        best = min(best, math.dist(q, (cx, cy + CB_GLOW_DY, cz)) - CB_GLOW_R)
+    for p0, p1 in twigs:
+        a = Vector(p0); d = Vector(p1) - a; t = max(0.0, min(1.0, (Vector(q) - a).dot(d) / d.length_squared))
+        best = min(best, (Vector(q) - (a + d * t)).length - 0.32)
+    return best
+
+def canopy_blossoms(seed=1204):
+    """Blossom clusters for the kit 1 canopy (an add-on: the canopy itself is not changed), in map axes, pivot (0, 0, 0).
+    Most clusters sit nearly touching in a ring along the lower rim band of every canopy ball (the band seen from the
+    ground), a few on the flat undersides and 6 to 10 on the upper faces; never on the pale tufts or across a seam
+    between balls, every part 0.6 clear of every lantern box, glow ball and twig (a gap is left round each lantern).
+    Each cluster is about 6 to 9 studs wide: 4 to 6 five-petal blossoms 2.4 to 3.6 across (cupped faceted petals and
+    a raised hexagonal cream centre) and 3 leaf tufts, each part sunk 0.05 into the surface and facing out along it."""
+    tag = 'CanopyBlossoms'; b = Build('GrandmasBackyard' + tag, front_az=-35.0); rng = Rng(seed); b.pivot_map = S12_PIVOT[tag]
+    cp, off, size, twigs, tufts = cb_canopy(); b.cb = (cp, off, size, twigs, tufts)
+    bm = cp.bm; bm.normal_update(); tree = BVHTree.FromBMesh(bm)
+    puffs = [(x + off[0], y + off[1], z + off[2], rx, ry, rz) for (x, y, z, rx, ry, rz) in K.CANOPY_PUFFS]; ycut = K.CANOPY_CUT + off[1]
+    def implicit(q, skip=None):
+        return min(((q[0] - cx) / rx) ** 2 + ((q[1] - cy) / ry) ** 2 + ((q[2] - cz) / rz) ** 2 for k, (cx, cy, cz, rx, ry, rz) in enumerate(puffs) if k != skip)
+    def snap(q, n, reach=1.5, tol=0.35, dot=0.8):
+        """The canopy surface under map point q along normal n: (point, normal) in map axes, or None."""
+        o = B(tuple(Vector(q) + Vector(n) * reach)); loc, nrm, idx, dist = tree.ray_cast(o, -B(tuple(n)), 2 * reach + 1.0)
+        if loc is None or abs(dist - reach) > tol: return None
+        nr = Vector((nrm.x, nrm.z, -nrm.y))
+        if nr.dot(Vector(n)) < dot: return None
+        return Vector((loc.x, loc.z, -loc.y)), nr
+    def height(q):
+        """Signed height of map point q over the canopy surface (negative inside)."""
+        loc, nrm, idx, dist = tree.find_nearest(B(tuple(q)))
+        nr = Vector((nrm.x, nrm.z, -nrm.y)); lp = Vector((loc.x, loc.z, -loc.y))
+        return dist if (Vector(q) - lp).dot(nr) >= 0 else -dist
+    # ---- candidate spots
+    cands = []
+    for k, (cx, cy, cz, rx, ry, rz) in enumerate(puffs):
+        N = 900
+        for i in range(N):
+            yy = 1 - 2 * (i + 0.5) / N; rr = math.sqrt(1 - yy * yy); th = math.pi * (3 - math.sqrt(5)) * i
+            d = (rr * math.cos(th), yy, rr * math.sin(th)); q = (cx + rx * d[0], cy + ry * d[1], cz + rz * d[2])
+            n = Vector((d[0] / rx, d[1] / ry, d[2] / rz)).normalized()
+            if q[1] < ycut + 1.6 or implicit(q, k) < 1.5: continue
+            if any(math.dist(q, t_) < 5.0 for t_ in tufts): continue
+            band = 'top' if n.y >= 0.5 else None
+            if band is None: continue
+            s_ = snap(q, n)
+            if s_ is None or cb_lantern_clear(tuple(s_[0]), twigs) < 1.4: continue
+            cands.append((band, s_[0], s_[1], k))
+    for k, (cx, cy, cz, rx, ry, rz) in enumerate(puffs):                  # the lower rim band: rings walked round each ball
+        for lvl, ny in enumerate((-0.15, -0.38, -0.6, -0.8)):
+            for i in range(180):
+                az = 2 * math.pi * i / 180 + lvl * 0.03; ch = math.sqrt(1 - ny * ny); n = Vector((ch * math.cos(az), ny, ch * math.sin(az)))
+                den = math.sqrt((rx * n.x) ** 2 + (ry * n.y) ** 2 + (rz * n.z) ** 2)
+                q = (cx + rx * rx * n.x / den, cy + ry * ry * n.y / den, cz + rz * rz * n.z / den)
+                if q[1] < ycut + 1.0 or implicit(q, k) < 1.2: continue
+                if any(math.dist(q, t_) < 5.0 for t_ in tufts): continue
+                s_ = snap(q, n)
+                if s_ is None or cb_lantern_clear(tuple(s_[0]), twigs) < 3.0: continue
+                cands.append(('rim', s_[0], s_[1], k))
+    for k, (cx, cy, cz, rx, ry, rz) in enumerate(puffs):                  # the flat undersides, near their edges
+        if cy - ry >= ycut: continue
+        rc = math.sqrt(max(0.0, 1 - ((ycut - cy) / ry) ** 2))
+        for i in range(48):
+            a = 2 * math.pi * i / 48; f = 0.62 + 0.08 * (i % 2)
+            q = (cx + rx * rc * f * math.cos(a), ycut, cz + rz * rc * f * math.sin(a))
+            if implicit(q, k) < 1.15: continue
+            s_ = snap(q, Vector((0, -1, 0)))
+            if s_ is None or cb_lantern_clear(tuple(s_[0]), twigs) < 1.4: continue
+            cands.append(('under', s_[0], s_[1], k))
+    b.notes['candidates'] = {kk: sum(1 for c in cands if c[0] == kk) for kk in ('rim', 'top', 'under')}
+    order = list(range(len(cands))); n_rim = sum(1 for c in cands if c[0] == 'rim')   # the rim rings keep their walk order
+    for i in range(len(order) - 1, n_rim, -1):
+        j = n_rim + int(rng.f() * (i + 1 - n_rim)); order[i], order[j] = order[j], order[i]
+    # ---- build: rim first, then undersides, then upper faces; parts never overlap parts already kept
+    cl = b.piece('Clusters'); M = Mesh12(cl); kept = []; placed = []        # placed: (centre, radius) of every kept part
+    quota = {'rim': 999, 'under': 6, 'top': 9}; gap = {'rim': 5.8, 'under': 7.5, 'top': 8.5}; centres = []
+    def frame(n):
+        n = Vector(n).normalized(); a = Vector((0, 1, 0)) if abs(n.y) < 0.9 else Vector((1, 0, 0))
+        u = a.cross(n).normalized(); w = n.cross(u); return u, w, n
+    def blossom_pts(at, n, R, ph, hs, lift=0.0):
+        """Faces [(points, tone index)] of one blossom: five cupped petals round a raised hexagonal centre."""
+        u, w, n = frame(n); P = lambda r, a, h: at + u * (r * math.cos(a)) + w * (r * math.sin(a)) + n * (h * hs + lift * (r / R) ** 0.5)
+        base = at - n * 0.05; F = []
+        for i in range(5):
+            a0 = ph + 2 * math.pi * i / 5; hw = 2 * math.pi / 5 * 0.5
+            L1 = P(0.4 * R, a0 - hw * 1.0, 0.03); L2 = P(0.9 * R, a0 - hw * 0.85, 0.15); R2 = P(0.9 * R, a0 + hw * 0.85, 0.15); R1 = P(0.4 * R, a0 + hw * 1.0, 0.03)
+            T = P(1.0 * R, a0, 0.2); C = P(0.58 * R, a0, 0.06); rim = [base, L1, L2, T, R2, R1]
+            for j in range(6): F.append(([C, rim[j], rim[(j + 1) % 6]], 0 if j in (1, 2, 3) else 1))
+        hx = [P(0.26 * R, ph + math.pi / 6 + 2 * math.pi * i / 6, 0.12) for i in range(6)]; top = P(0, 0, 0.24)
+        for i in range(6): F.append(([top, hx[i], hx[(i + 1) % 6]], 2 + i % 2))
+        return F, n
+    def tuft_pts(at, n, dirv, L, W, hs):
+        u, w, n = frame(n); d = (dirv - n * dirv.dot(n)).normalized(); s_ = n.cross(d)
+        Q = lambda a, b_, h: at + d * a + s_ * b_ + n * (h * hs)
+        rim = [Q(0, 0, -0.04), Q(0.32 * L, -0.5 * W, 0.04), Q(0.68 * L, -0.4 * W, 0.1), Q(L, 0, 0.14), Q(0.68 * L, 0.4 * W, 0.1), Q(0.32 * L, 0.5 * W, 0.04)]
+        c = Q(0.45 * L, 0, 0.12)
+        return [([c, rim[j], rim[(j + 1) % 6]], 0 if j < 3 else 1) for j in range(6)], n
+    def part_ok(F, k, centre, rad, under):
+        pts = [q for f in F for q in f[0]]
+        if any(implicit(q, k) < 1.04 for q in pts): why['seam'] += 1; return False   # a part never reaches into a neighbouring ball
+        if min(cb_lantern_clear(tuple(q), twigs) for q in pts) < CB_CLEAR + 0.03: why['lantern'] += 1; return False
+        if min(q.y for q in pts) < CB_YMIN + 0.03: why['low'] += 1; return False
+        hts = [height(q) for q in pts]
+        if max(hts) > 1.12 or min(hts) < -0.12: why['height'] += 1; return False
+        if any((centre - c2).length < rad + r2 + 0.12 for c2, r2 in placed): why['overlap'] += 1; return False
+        return True
+    def put(F, n, tones, col_of):
+        for pts, ti in F: M.f([M.v(tuple(q)) for q in pts], col_of(tones, ti), tuple(n))
+    n_parts = {'blossoms': 0, 'leaves': 0}; rej = {'snap': 0, 'part': 0, 'few': 0}; why = {'seam': 0, 'lantern': 0, 'low': 0, 'height': 0, 'overlap': 0}
+    for band in ('rim', 'under', 'top'):
+        for i in order + order:                                              # a second pass tries new layouts in the holes
+            bnd, q, n, k = cands[i]
+            if bnd != band or quota[band] <= 0: continue
+            if any((q - c2).length < min(gap[band], gap[b2]) for c2, b2 in centres): continue
+            u, w, _ = frame(n); under = band == 'under'
+            nb = 4 + int(rng.f() * 3)
+            # a bunch: the middle blossom lifted, the others tucked under its edge (alternately lifted so none meet)
+            Rc = rng.r(1.5, 1.8); spots = [(0.0, 0.0, Rc, 0.34)]; nr_ = nb - 1; a0 = rng.r(0, 2 * math.pi)
+            Rs = [rng.r(1.2, 1.5) for _ in range(nr_)]
+            for j in range(nr_):
+                a = a0 + 2 * math.pi * j / nr_ + rng.r(-0.1, 0.1); r = 0.78 * (Rc + Rs[j]) + (0.3 if nr_ >= 5 else 0.0)
+                spots.append((r * math.cos(a), r * math.sin(a), Rs[j], 0.0 if j % 2 == 0 or (j == nr_ - 1 and nr_ % 2) else 0.16))
+            parts = []                                                       # (faces, normal, tones, kind, centre, radius)
+            for (x, y_, R_, lift) in spots:
+                g = snap(tuple(q + u * x + w * y_), n, 3.0, 2.2, 0.7)
+                if g is None: continue
+                hs = 1.0 if under else R_ / 0.8
+                F, nn = blossom_pts(g[0], g[1], R_, rng.r(0, 2 * math.pi), hs, 0.0 if under else lift)
+                parts.append((F, nn, CB_PINKS[int(rng.f() * 3)], 'b', g[0], R_ * 0.98))
+            if len(parts) < 4: rej['snap'] += 1; continue
+            # three leaf tufts coming out between the outer blossoms, lying under their edges
+            gaps_ = sorted(math.atan2(y_, x) for (x, y_, R_, lift) in spots[1:]); picks = []
+            for j in range(len(gaps_)):
+                a1, a2 = gaps_[j], gaps_[(j + 1) % len(gaps_)] + (2 * math.pi if j == len(gaps_) - 1 else 0)
+                picks.append(((a1 + a2) / 2, a2 - a1))
+            picks.sort(key=lambda t_: -t_[1])
+            for a, _w in picks[:3]:
+                L = rng.r(1.6, 2.1); W = L * rng.r(0.48, 0.58); dv = (math.cos(a), math.sin(a)); r0 = 0.62 * (Rc + 1.3)
+                for st in [r0 + 0.12 * m for m in range(14)]:
+                    sx_, sy_ = st * dv[0], st * dv[1]
+                    if any(math.hypot(sx_ + dv[0] * L * t_ - x, sy_ + dv[1] * L * t_ - y_) < R_ + 0.08 for (x, y_, R_, lift) in spots for t_ in (0.45, 0.7, 1.0)): continue
+                    g = snap(tuple(q + u * sx_ + w * sy_), n, 3.0, 2.2, 0.7)
+                    if g is None: break
+                    F, nn = tuft_pts(g[0], g[1], u * dv[0] + w * dv[1], L, W, 1.0)
+                    c = g[0] + (u * dv[0] + w * dv[1]) * 0.6 * L
+                    parts.append((F, nn, rng.pick((('SageS', 'SageD'), ('LeafM', 'SageS'), ('SageS', 'SageD'))), 'l', c, 0.42 * L))
+                    break
+            good = []
+            for p_ in parts:
+                F, nn, tones, kind, c, rad = p_
+                if not part_ok(F, k, c, rad, under): rej['part'] += 1; continue
+                good.append(p_)
+            if sum(1 for p_ in good if p_[3] == 'b') < 4: rej['few'] += 1; continue
+            for F, nn, tones, kind, c, rad in good:
+                if kind == 'b': put(F, nn, tones, lambda t_, ti: (t_[0], t_[1], 'Daisy', 'DaisyS')[ti])
+                else: put(F, nn, tones, lambda t_, ti: t_[ti])
+                placed.append((c, rad)); n_parts['blossoms' if kind == 'b' else 'leaves'] += 1
+            centres.append((q, band)); quota[band] -= 1
+            kept.append({'band': band, 'at': [round(q.x, 2), round(q.y, 2), round(q.z, 2)], 'blossoms': sum(1 for p_ in good if p_[3] == 'b'),
+                         'leaves': sum(1 for p_ in good if p_[3] == 'l')})
+    M.done(); b.notes['clusters'] = len(kept); b.notes['by_band'] = {kk: sum(1 for c in kept if c['band'] == kk) for kk in ('rim', 'under', 'top')}
+    b.notes['parts'] = n_parts; b.notes['rejected'] = dict(rej, **why)
+    b.notes['canopy_size'] = [round(v, 3) for v in size]; b.notes['canopy_move'] = [round(v, 3) for v in off]
+    b.cb_kept = kept; b.stage12 = 'canopy'
+    return b
+
+# ---- checks
+S12_CAP = {'LaundryS': 6000, 'LaundryE': 5000, 'RoseTrellis': 10000, 'CanopyBlossoms': 12000}
+
+def s12_check(b, close_lim=0.02, y_link=7.0, need=1.25):
+    """Set 12 checks, printed and stored in b.notes['s12'] (with 'ok'). For the three box props: each visible box face
+    (west, east, north, south, top) sampled on a 0.25 grid by rays from outside that skip faces turned away (as the
+    game culls them): a spot is open if the first face met is more than 0.3 inside the box face or there is none; the
+    proud range and share seen. On the laundry the side faces are sampled from y 0.6 up (the hem band, y 0.35 to 0.6,
+    is built as the spec says with nothing under it) and the band under the hem is reported apart. For every prop:
+    triangles against the cap, bounds, same-facing faces of different colours closer than close_lim, the nearest
+    reserved colour, the plan distance of every vertex below y 7 to the bot links (map axes) with the worst vertex.
+    For the canopy clusters: the cluster count, height over the canopy surface, clearance from the lanterns, their
+    glow balls and twigs, and the lowest point."""
+    tag = b.name[len('GrandmasBackyard'):]; pivot = S12_PIVOT[tag]
+    bm = bmesh.new(); bm.faces.layers.int.new('col'); bm.faces.layers.int.new('sm')
+    for p in b.pieces.values():
+        me = bpy.data.meshes.new('t'); p.bm.to_mesh(me); bm.from_mesh(me); bpy.data.meshes.remove(me)
+    bmesh.ops.triangulate(bm, faces=bm.faces[:]); bm.faces.ensure_lookup_table(); bm.normal_update(); cl = bm.faces.layers.int['col']
+    tree = BVHTree.FromBMesh(bm); R = lambda v: (round(v.x, 3), round(v.z, 3), round(-v.y, 3))
+    out = {'triangles': len(bm.faces), 'cap': S12_CAP[tag]}; ok = len(bm.faces) <= S12_CAP[tag]
+    vs = [R(v.co) for v in bm.verts]
+    out['bounds_local'] = [[min(v[i] for v in vs) for i in range(3)], [max(v[i] for v in vs) for i in range(3)]]
+    def first_seen(o, d, lim):
+        """First face a ray from o along d meets whose front faces the ray (Blender axes): (distance, normal) or None."""
+        t0 = 0.0
+        for _ in range(24):
+            loc, nrm, idx, dist = tree.ray_cast(o + d * t0, d, lim - t0)
+            if loc is None: return None
+            if nrm.dot(d) < -1e-6: return t0 + dist
+            t0 += dist + 1e-4
+        return None
+    if tag in S12_BOX:
+        lo, hi = S12_BOX[tag]; cover = {}; laundry = tag.startswith('Laundry')
+        for name, ax, sg in (('west', 0, -1), ('east', 0, 1), ('north', 2, -1), ('south', 2, 1), ('top', 1, 1)):
+            o1, o2 = [k for k in range(3) if k != ax]; n = [0, 0, 0]; n[ax] = sg; dn = Vector(B(n))
+            cells = lambda a, c_: [a + 0.125 + 0.25 * i for i in range(int(round((c_ - a) / 0.25)))]
+            res = {'samples': 0, 'open': 0, 'outer': []}; under = {'samples': 0, 'open': 0}; first = None
+            for a in cells(lo[o1], hi[o1]):
+                for c_ in cells(lo[o2], hi[o2]):
+                    q = [0, 0, 0]; q[ax] = hi[ax] if sg > 0 else lo[ax]; q[o1] = a; q[o2] = c_
+                    hem = laundry and name != 'top' and q[1] < 0.6
+                    hit = first_seen(Vector(B(q)) + dn * 20.0, -dn, 40.0)
+                    proud = None if hit is None else 20.0 - hit
+                    is_open = proud is None or proud < -0.3
+                    e = under if hem else res; e['samples'] += 1
+                    if is_open:
+                        e['open'] += 1
+                        if not hem and first is None: first = [round(v + pivot[i], 2) for i, v in enumerate(q)]
+                    elif not hem: res['outer'].append(proud)
+            o_ = res.pop('outer')
+            res.update({'proud_min': round(min(o_), 3), 'proud_max': round(max(o_), 3), 'share_0.02_to_0.35': round(sum(1 for v in o_ if 0.0199 <= v <= 0.3501) / max(1, len(o_)), 3)})
+            if first: res['first_open_map'] = first
+            if laundry and name != 'top': res['under_hem_y0_to_0.6'] = under
+            cover[name] = res; ok = ok and res['open'] == 0
+        out['cover'] = cover
+    close = {}
+    for f in bm.faces:
+        if f.calc_area() < 1e-6: continue
+        nn = f.normal; cen = f.calc_center_median()
+        for p0 in [cen] + [cen.lerp(v.co, 0.8) for v in f.verts]:
+            o = p0 + nn * 1e-3; t0 = 0.0
+            for _ in range(8):
+                lim = close_lim + 1e-3 - t0
+                if lim <= 0: break
+                loc, nrm, idx, dist = tree.ray_cast(o - nn * t0, -nn, lim)
+                if loc is None: break
+                t0 += dist + 1e-5
+                if idx == f.index: continue
+                g_ = bm.faces[idx]
+                if nrm.dot(nn) > 0.98 and g_[cl] != f[cl]:
+                    k = K.NAMES[f[cl]] + ' over ' + K.NAMES[g_[cl]]; e = close.setdefault(k, {'n': 0, 'at': R(p0), 'gap': round(t0 - 1e-3, 4)}); e['n'] += 1
+    out['close_pairs'] = sum(e['n'] for e in close.values()); out['close'] = close; ok = ok and not close
+    out['nearest_reserved'] = colour_report(b)['nearest_reserved']; ok = ok and out['nearest_reserved'][0] >= 70
+    best = (1e9, None, None); nlow = 0
+    if tag in S12_LINKS:
+        for v in bm.verts:
+            x, y, z = v.co.x + pivot[0], v.co.z + pivot[1], -v.co.y + pivot[2]
+            if y >= y_link: continue
+            nlow += 1
+            for nm, a, b_ in S12_LINKS[tag]:
+                dd = seg_dist(x, z, a, b_)
+                if dd < best[0]: best = (dd, nm, (round(x, 3), round(y, 3), round(z, 3)))
+        out['link'] = {'min': round(best[0], 4), 'link': best[1], 'worst_vertex_map': best[2], 'need': need, 'ok': best[0] >= need}
+        ok = ok and best[0] >= need
+    else:
+        out['link'] = {'vertices_below_y7': sum(1 for v in bm.verts if v.co.z + pivot[1] < y_link), 'note': 'every vertex is above y 16.5, far over the links'}
+    if tag == 'CanopyBlossoms':
+        cp, off, size, twigs, tufts = b.cb; cbm = cp.bm; cbm.normal_update(); ct = BVHTree.FromBMesh(cbm)
+        heights = []; lan = 1e9; glow = 1e9; twig = 1e9; hmax = (-1e9, None)
+        for v in bm.verts:
+            loc, nrm, idx, dist = ct.find_nearest(v.co); s_ = 1.0 if (v.co - loc).dot(nrm) >= 0 else -1.0; heights.append(s_ * dist)
+            if s_ * dist > hmax[0]: hmax = (s_ * dist, R(v.co))
+            q = R(v.co)
+            for (cx, cy, cz) in CB_LANTERNS:
+                dx = max(abs(q[0] - cx) - CB_LBOX[0] / 2, 0.0); dy = max(abs(q[1] - cy) - CB_LBOX[1] / 2, 0.0); dz = max(abs(q[2] - cz) - CB_LBOX[2] / 2, 0.0)
+                lan = min(lan, math.sqrt(dx * dx + dy * dy + dz * dz)); glow = min(glow, math.dist(q, (cx, cy + CB_GLOW_DY, cz)) - CB_GLOW_R)
+            for p0, p1 in twigs:
+                a = Vector(p0); d = Vector(p1) - a; t = max(0.0, min(1.0, (Vector(q) - a).dot(d) / d.length_squared))
+                twig = min(twig, (Vector(q) - (a + d * t)).length - 0.32)
+        out['canopy'] = {'clusters': b.notes['clusters'], 'by_band': b.notes['by_band'], 'parts': b.notes.get('parts'), 'canopy_size': b.notes['canopy_size'], 'canopy_size_target': list(CB_SIZE),
+                         'height_over_surface_min': round(min(heights), 3), 'height_over_surface_max': round(max(heights), 3), 'highest_at_map': hmax[1],
+                         'lantern_box_min': round(lan, 3), 'glow_ball_min': round(glow, 3), 'twig_min': round(twig, 3), 'min_y': out['bounds_local'][0][1]}
+        c_ = out['canopy']
+        ok = ok and 25 <= c_['clusters'] <= 70 and c_['height_over_surface_max'] <= 1.2 and min(lan, glow, twig) >= CB_CLEAR and c_['min_y'] >= CB_YMIN
+        ok = ok and all(abs(size[i] - CB_SIZE[i]) <= 0.05 for i in range(3))
+    out['ok'] = ok
+    print('S12', tag, 'triangles', out['triangles'], 'of', out['cap'], 'bounds (local)', out['bounds_local'])
+    for nm, e in out.get('cover', {}).items(): print('S12 cover', tag, nm, e)
+    print('S12', tag, 'coplanar pairs closer than', close_lim, ':', close if close else 'none')
+    print('S12', tag, 'nearest reserved colour', out['nearest_reserved'])
+    print('S12', tag, 'link clearance below y', y_link, ':', out['link'])
+    if 'canopy' in out: print('S12', tag, 'canopy', out['canopy'])
+    print('S12', tag, 'OK' if ok else 'FAIL')
+    b.notes['s12'] = out; bm.free()
+    return out
+
+BUILDERS_12 = [lambda: laundry_line('LaundryS', 1201), lambda: laundry_line('LaundryE', 1202), rose_trellis, canopy_blossoms]
+
+def render12(mods, mat, fmat):
+    """QA renders of the set 12 props, written to <out>/qa12/<prop>_<view>.jpg. Laundry and trellis in their local
+    axes on a floor at y 0; the canopy clusters with the canopy and the ten lanterns (render only) in map axes,
+    including the two views from spawn 1 and from under the canopy."""
+    sc = bpy.context.scene; cam = sc.camera; sun = bpy.data.objects['sun']
+    LA = (-0.55, -0.7, 0.45); LB = (0.55, -0.7, 0.45); LC = (-0.5, -0.75, 0.4)
+    shots = {'LaundryS': [('front', (31, 6.0, 0), (0, 5.6, 0), 30, (1400, 800), (-0.35, -0.6, 0.72)), ('near', (16, 5.5, 0), (0, 5.0, 0), 28, (1400, 800), (-0.35, -0.6, 0.72)), ('quarter', (11, 6.5, -21), (0, 5.0, -2), 30, (1200, 900), LA),
+                          ('west', (-16, 5.5, 0), (0, 5.0, 0), 28, (1400, 800), LB), ('end', (3, 6, -20), (0, 6, -12), 35, (900, 1000), LA),
+                          ('eye', (14, 5.2, 8), (0, 5.0, -2), 24, (1400, 900), LA)],
+             'LaundryE': [('front', (25, 6.0, 0), (0, 5.6, 0), 30, (1400, 800), (-0.35, -0.6, 0.72)), ('near', (16, 5.5, 0), (0, 5.0, 0), 34, (1400, 800), (-0.35, -0.6, 0.72)), ('quarter', (11, 6.5, -18), (0, 5.0, -2), 30, (1200, 900), LA),
+                          ('west', (-16, 5.5, 0), (0, 5.0, 0), 34, (1400, 800), LB), ('end', (3, 6, -17), (0, 6, -9), 35, (900, 1000), LA)],
+             'RoseTrellis': [('front', (24, 5.5, 0), (0, 5.0, 0), 30, (1400, 800), (-0.6, -0.6, 0.4)), ('quarter', (10, 6.5, -17), (0, 5.0, -2), 32, (1200, 900), LA),
+                             ('west', (-24, 5.5, 0), (0, 5.0, 0), 30, (1400, 800), (0.6, -0.6, 0.4)), ('close', (4.5, 5.5, -3), (0, 4.8, -1), 40, (1200, 900), LA),
+                             ('top', (5, 12.5, -12), (0, 9.2, -6), 35, (1200, 900), LA),
+                            ('rail', (6.5, 10.6, -5.5), (0, 9.3, -1.5), 32, (1400, 800), LA)],
+             'CanopyBlossoms': [('spawn', (-59.9, 5.6, -44.3), (0, 22, 0), 30, (1400, 900), LC), ('under', (6, 5.6, -10), (0, 20, 0), 18, (1400, 900), LC),
+                                ('front', (38, 14, -28), (0, 24, 0), 30, (1400, 900), LC), ('quarter', (16, 15, -24), (10, 21, -10), 35, (1200, 900), LC),
+                                ('over', (50, 60, -50), (0, 25, 0), 30, (1400, 900), LC),
+                               ('spawntight', (-59.9, 5.6, -44.3), (0, 28, 3), 55, (1400, 900), LC)]}
+    for short, (m, b) in mods.items():
+        obs = []; parts = [m.pieces[m.name]]
+        if short == 'CanopyBlossoms':
+            cp = b.cb[0]; cp.name = 'CanopyRender'; parts.append(cp)
+            for (cx, cy, cz) in CB_LANTERNS:
+                lp = K.lantern(); bmesh.ops.scale(lp.bm, vec=(1.25, 1.25, 1.25), verts=lp.bm.verts)
+                bmesh.ops.translate(lp.bm, vec=B((cx, cy + CB_LBOX[1] / 2, cz)), verts=lp.bm.verts); parts.append(lp)
+        for p in parts:
+            ob = p.to_object(); ob.data.materials.append(mat); ob.data.set_sharp_from_angle(angle=math.radians(46)); obs.append(ob)
+        gm = bpy.data.meshes.new('floor'); r = 120
+        gm.from_pydata([B((-r, 0, -r)), B((r, 0, -r)), B((r, 0, r)), B((-r, 0, r))], [], [(0, 1, 2, 3)])
+        fl = bpy.data.objects.new('floor', gm); sc.collection.objects.link(fl); gm.materials.append(fmat); obs.append(fl)
+        for tag, eye, look, lens, res, light in shots[short]:
+            sc.render.resolution_x, sc.render.resolution_y = res; cam.data.type = 'PERSP'
+            cam.data.lens = lens; cam.location = B(eye); cam.rotation_euler = (B(look) - cam.location).to_track_quat('-Z', 'Y').to_euler()
+            sun.rotation_euler = B(light).to_track_quat('-Z', 'Y').to_euler()
+            sc.render.filepath = os.path.join(OUT, 'qa12', f'{short}_{tag}.jpg'); bpy.ops.render.render(write_still=True)
+        for o in obs:
+            me = o.data; bpy.data.objects.remove(o)
+            if me.users == 0: bpy.data.meshes.remove(me)
+
 T_TERRA = ('TerraL', 'Terra', 'TerraS', 'TerraD'); T_BERRY = ('BerryL', 'BerryL', 'Berry', 'BerryS')
 BUILDERS = [log_store, woodpile, lambda: hedge(4, 22, '4x22', 3), lambda: hedge(3, 23, '3x23', 5), lambda: hedge(3, 16, '3x16', 7),
             paddling_pool, beach_ball, splash_puddle, watering_can, lambda: plant_pot('Large', 1.0, T_TERRA), lambda: plant_pot('Small', 0.68, T_BERRY),
@@ -4784,6 +5659,7 @@ APPROVED_09 = ['SwingSeat', 'BinStore', 'PatioBench', 'TreeBench']   # uploaded 
 APPROVED_10 = ['BBQ']   # uploaded as asset 132950444354235
 APPROVED_11 = ['FenceBayA', 'FenceBayB', 'FenceBayC', 'FencePost', 'FenceCornerPost', 'HouseSiding', 'HouseWindow',
                'WindowFlowerBoxA', 'WindowFlowerBoxB', 'WindowFlowerBoxC', 'BackDoor']   # modules, uploaded as asset 113874089403602
+APPROVED_12 = ['LaundryS', 'LaundryE', 'RoseTrellis', 'CanopyBlossoms']   # style fix round, uploaded as asset 120461475351204
 
 def merged(b):
     """The whole prop as one mesh: every piece's faces, colours and smoothing, nothing dropped."""
@@ -4798,9 +5674,9 @@ def export_main():
     cam = mat = fmat = None
     if RENDER: cam, mat, fmat = setup_render()
     items = []; manifest = {'meshes': []}; bad = False; mods = {}
-    for fn in (BUILDERS_11 if EXPORT == '11' else BUILDERS):
+    for fn in (BUILDERS_12 if EXPORT == '12' else BUILDERS_11 if EXPORT == '11' else BUILDERS):
         b = fn(); short = b.name[len('GrandmasBackyard'):] if b.name.startswith('GrandmasBackyard') else b.name
-        if short not in {'03': APPROVED_03, '04': APPROVED_04, '05': APPROVED_05, '06': APPROVED_06, '07': APPROVED_07, '08': APPROVED_08, '09': APPROVED_09, '10': APPROVED_10, '11': APPROVED_11}.get(EXPORT, APPROVED): continue
+        if short not in {'03': APPROVED_03, '04': APPROVED_04, '05': APPROVED_05, '06': APPROVED_06, '07': APPROVED_07, '08': APPROVED_08, '09': APPROVED_09, '10': APPROVED_10, '11': APPROVED_11, '12': APPROVED_12}.get(EXPORT, APPROVED): continue
         b.finish(); clip = clip_check(b); cr = colour_report(b); m = merged(b)
         bad = bad or bool(clip['hits']) or m.tris > PROP_BUDGET or cr['nearest_reserved'][0] < 70
         entry = {'name': m.name, 'triangles': m.tris, 'size': m.size, 'centre_from_origin': m.centre, 'pieces': len(b.pieces)}
@@ -4813,15 +5689,23 @@ def export_main():
                           'checks': b.notes['s11']})
             for h in clip['hits'][:12]: print('   CLIP', b.name, h)
             mods[short] = m
+        if EXPORT == '12':                              # map axes: the pivot in the map, bounds and the set 12 checks
+            chk = s12_check(b); bad = bad or not chk['ok']; pv = S12_PIVOT[short]; lo, hi = m.lo, m.hi
+            bl = [[round(lo.x, 3), round(lo.z, 3), round(-hi.y, 3)], [round(hi.x, 3), round(hi.z, 3), round(-lo.y, 3)]]
+            entry.update({'pivot_map': list(pv), 'placed': 'MeshPart pivot at pivot_map, no rotation, white part colour', 'bounds_local': bl,
+                          'bounds_map': [[round(bl[k][i] + pv[i], 3) for i in range(3)] for k in (0, 1)],
+                          'checks': chk, 'notes': {k: v for k, v in b.notes.items() if k != 's12'}})
+            mods[short] = (m, b)
         manifest['meshes'].append(entry)
         items.append((m.name, m.pieces[m.name].arrays()))
         print(f'KIT2 export {m.name}: {len(b.pieces)} pieces -> 1 mesh, {m.tris} tris, size {m.size}, centre {m.centre}, clip hits {len(clip["hits"])}')
-        if RENDER and EXPORT != '11':
+        if RENDER and EXPORT not in ('11', '12'):
             render(m, cam, mat, fmat, sub='qa' + EXPORT)
     if EXPORT == '11':
         asm = s11_assembly(mods); manifest['assembly'] = asm
         bad = bad or any(asm['overlaps'].values()) or any(v['close_across_modules'] for k, v in asm.items() if k != 'overlaps')
         if RENDER: render11(mods, mat, fmat)
+    if EXPORT == '12' and RENDER: render12(mods, mat, fmat)
     assert not bad, 'clip hit, budget or colour problem: nothing written'
     path = os.path.join(OUT, f'grandmas_backyard_map_meshes_{EXPORT}.glb')
     glb.write_glb(path, items)
@@ -4834,7 +5718,7 @@ def main():
     cam = mat = fmat = None
     if RENDER: cam, mat, fmat = setup_render()
     report = {'props': []}; bad = False
-    for fn in BUILDERS + BUILDERS_11:
+    for fn in BUILDERS + BUILDERS_11 + BUILDERS_12:
         b = fn()
         if ONLY and not any(o in b.name for o in ONLY): continue
         b.finish()
