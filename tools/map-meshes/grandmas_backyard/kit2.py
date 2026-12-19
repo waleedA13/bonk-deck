@@ -8,6 +8,7 @@
 #   ... kit2.py -- <upload dir> --export05 [--render]  the same for set 05 (the three veg beds and the picnic table)
 #   ... kit2.py -- <upload dir> --export06 [--render]  the same for set 06 (the detail pass: fence props, gnome, table top, tea set, trunk)
 #   ... kit2.py -- <upload dir> --export07 [--render]  the same for set 07 (detail pass 2: shed tools, wheelbarrow, bird bath, laundry basket, potting bench)
+#   ... kit2.py -- <upload dir> --export08 [--render]  the same for set 08 (the garden shed and the wishing well, built in map axes over their cover boxes)
 # Writes <out dir>/kit2_report.json (pieces, triangles, sizes, clip check) and, with --render, qa2/<prop>_<view>.jpg.
 # Same rules as kit.py (imported for Prop, PAL and the helpers): Roblox axes in every call (x east, y up, z south,
 # studs), front = -Z, origin at bottom centre, flat sRGB vertex colours, 1-segment bevels, no random module (Rng below
@@ -22,7 +23,7 @@ import kit as K
 from kit import Prop, ci, B, scallop
 
 OUT = K.OUT; RENDER = K.RENDER; ONLY = K.ONLY
-EXPORT = '07' if '--export07' in K.argv else '06' if '--export06' in K.argv else '05' if '--export05' in K.argv else '04' if '--export04' in K.argv else '03' if '--export03' in K.argv else '02' if '--export' in K.argv else None   # merge the approved props (APPROVED below) and write the GLB and its manifest
+EXPORT = '08' if '--export08' in K.argv else '07' if '--export07' in K.argv else '06' if '--export06' in K.argv else '05' if '--export05' in K.argv else '04' if '--export04' in K.argv else '03' if '--export03' in K.argv else '02' if '--export' in K.argv else None   # merge the approved props (APPROVED below) and write the GLB and its manifest
 PROP_BUDGET = 12000   # hedges, bean rows: 5,000; veg beds: 6,000 (checked in the reports)
 RESERVED = {'Curse green': (0x8B, 0xE3, 0x3B), 'HUD yellow': (0xFF, 0xDC, 0x5A), 'Danger': (0xFF, 0x55, 0x32)}
 
@@ -2654,13 +2655,468 @@ def potting_bench():
     b.forbid('Twine', 'BackRail'); b.forbid('Seedling', 'BackRail'); b.forbid('Fork', 'Top'); b.forbid('Trowel', 'Top'); b.forbid('Stack', 'Legs'); b.forbid('Tray', 'Legs')
     return b
 
+# =============================================================== set 08: the garden shed and the wishing well
+# Both are built in map axes around their cover box (pivot = the box's bottom centre), because each one hides a
+# solid cover box that goes invisible: every box face a player can see is covered, and nothing is open behind a
+# seam. Two parallel faces in different colours are never closer than 0.035 (no flicker): the wall boards are cut
+# out behind the doors and windows instead of running under them. The lamp and lantern glows stay as map parts,
+# so only their housings are modelled here.
+for _n, _h in (('ShAlt', '50B6EE'), ('ShSeam', '348FBE'), ('ShNavy', '40689A'), ('ShCap', '97A4CA'), ('ShIron', '405572'),
+               ('ShIronL', '65759D'), ('ShDoor', 'A7E3DE'), ('ShPane', '88CDD9'), ('ShBox', 'BB8066'), ('WlWoodL', 'CA9465'),
+               ('WlWood', 'BF8854'), ('WlDark', '75492F'), ('ShLeafL', '76B782'), ('ShLeafD', '4E995E'), ('ShPetalP', 'EE9AC0'),
+               ('ShPetalV', 'BD9ADD'), ('WlMortar', 'D9BC98'), ('WlStone', 'E4CBA8'), ('WlStoneL', 'F5E1BF'), ('WlWater', '62C2D5'),
+               ('WlShingleL', '93A1CA')):
+    if _n not in K.PAL: K.PAL[_n] = _h; K.NAMES.append(_n); K.RGB.append(K.hx(_h))
+
+class Sk:
+    """Flat faces gathered for one piece. f(points, colour, out): the face is turned to face along out."""
+    def __init__(self, p): self.p = p; self.t = p._tmp(); self.c = self.t.faces.layers.int['col']; self.s = self.t.faces.layers.int['sm']
+    def f(self, pts, col, out):
+        f = self.t.faces.new([self.t.verts.new(B(q)) for q in pts]); f[self.c] = ci(col); f[self.s] = 0; f.normal_update()
+        if f.normal.dot(B(tuple(out))) < 0: f.normal_flip()
+    def done(self): self.p._merge(self.t)
+
+class WF:
+    """A wall face of a box: P(u, y, d) = u along the wall, y up, d out from the face."""
+    def __init__(self, o, U, N): self.o = Vector(o); self.U = Vector(U); self.N = Vector(N)
+    def P(self, u, y, d): v = self.o + self.U * u + self.N * d; return (v.x, y, v.z)
+
+def board_segs(n, total, seam, col, seamcol):
+    w = (total - (n - 1) * seam) / n; out = []
+    for i in range(n):
+        out.append(('b', w, col(i) if callable(col) else col))
+        if i < n - 1: out.append(('s', seam, seamcol))
+    return out
+
+def siding(sk, wf, segs, u0, y0, y1, proud, holes=(), vd=0.03, top=None):
+    """Boards with V seams as one closed skin. segs = [('b' board | 's' seam, width, colour)]; holes = (u0, u1, y0,
+    y1) rectangles left open (something solid stands in each). top = f(u) for a sloping top edge."""
+    spans = []; u = u0; yt = top or (lambda x: y1)
+    for kind, w, col in segs:
+        if kind == 'b': spans.append((u, u + w, proud, proud, col))
+        else: spans.append((u, u + w / 2, proud, proud - vd, col)); spans.append((u + w / 2, u + w, proud - vd, proud, col))
+        u += w
+    for ua, ub, da, db, col in spans:
+        cuts = sorted({ua, ub} | {e for h in holes for e in (h[0], h[1]) if ua + 1e-6 < e < ub - 1e-6})
+        for a, b_ in zip(cuts, cuts[1:]):
+            dep = lambda x: da + (db - da) * (x - ua) / (ub - ua)
+            iv = [(y0, None)]
+            for h in holes:
+                if h[0] - 1e-6 <= a and b_ <= h[1] + 1e-6:
+                    nv = []
+                    for lo, hi in iv:
+                        hh = y1 if hi is None else hi
+                        if h[2] > lo + 1e-6: nv.append((lo, min(hh, h[2]) if (hi is not None or h[2] < y1) else None))
+                        if h[3] < hh - 1e-6: nv.append((max(lo, h[3]), hi))
+                    iv = nv
+            for lo, hi in iv:
+                ha, hb = (yt(a), yt(b_)) if hi is None else (hi, hi)
+                if max(ha, hb) - lo < 1e-6: continue
+                sk.f([wf.P(a, lo, dep(a)), wf.P(b_, lo, dep(b_)), wf.P(b_, hb, dep(b_)), wf.P(a, ha, dep(a))], col, wf.N)
+    return u
+
+def panel(sk, wf, u0, u1, y0, y1, d0, d1, col, side=None, sides='lrtb', front=True):
+    """A board standing off a wall: its front and the chosen edges (l, r = low and high u; t, b = top, bottom)."""
+    P = wf.P; side = side or col
+    if front: sk.f([P(u0, y0, d1), P(u1, y0, d1), P(u1, y1, d1), P(u0, y1, d1)], col, wf.N)
+    if 'l' in sides: sk.f([P(u0, y0, d0), P(u0, y0, d1), P(u0, y1, d1), P(u0, y1, d0)], side, -wf.U)
+    if 'r' in sides: sk.f([P(u1, y0, d0), P(u1, y0, d1), P(u1, y1, d1), P(u1, y1, d0)], side, wf.U)
+    if 't' in sides: sk.f([P(u0, y1, d0), P(u1, y1, d0), P(u1, y1, d1), P(u0, y1, d1)], side, (0, 1, 0))
+    if 'b' in sides: sk.f([P(u0, y0, d0), P(u1, y0, d0), P(u1, y0, d1), P(u0, y0, d1)], side, (0, -1, 0))
+
+def ppoly(sk, wf, outline, d0, d1, col, side=None, front=True):
+    """A flat convex shape standing off a wall: outline = [(u, y)]."""
+    P = wf.P; side = side or col; n = len(outline)
+    cu = sum(q[0] for q in outline) / n; cy = sum(q[1] for q in outline) / n
+    if front: sk.f([P(u, y, d1) for u, y in outline], col, wf.N)
+    for i in range(n):
+        (ua, ya), (ub, yb) = outline[i], outline[(i + 1) % n]
+        out = wf.U * ((ua + ub) / 2 - cu) + Vector((0, 1, 0)) * ((ya + yb) / 2 - cy)
+        sk.f([P(ua, ya, d0), P(ub, yb, d0), P(ub, yb, d1), P(ua, ya, d1)], side, out)
+
+def frame(sk, wf, u0, u1, y0, y1, w, d1, col, d0=0.0, din=None, bottom=True, wt=None, side=None):
+    """A picture frame standing off a wall: mitred front, outer edges down to d0, inner edges down to din."""
+    P = wf.P; N = wf.N; U = wf.U; wt = wt or w; din = d0 if din is None else din; side = side or col
+    a0, a1, b1 = u0 + w, u1 - w, y1 - wt; b0 = y0 + (w if bottom else 0)
+    if bottom: sk.f([P(u0, y0, d1), P(u1, y0, d1), P(a1, b0, d1), P(a0, b0, d1)], col, N)
+    sk.f([P(u0, y0, d1), P(a0, b0, d1), P(a0, b1, d1), P(u0, y1, d1)], col, N)
+    sk.f([P(u1, y0, d1), P(a1, b0, d1), P(a1, b1, d1), P(u1, y1, d1)], col, N)
+    sk.f([P(u0, y1, d1), P(u1, y1, d1), P(a1, b1, d1), P(a0, b1, d1)], col, N)
+    panel(sk, wf, u0, u1, y0, y1, d0, d1, side, sides='lrtb' if bottom else 'lrt', front=False)
+    sk.f([P(a0, b0, din), P(a0, b0, d1), P(a0, b1, d1), P(a0, b1, din)], side, U)
+    sk.f([P(a1, b0, din), P(a1, b0, d1), P(a1, b1, d1), P(a1, b1, din)], side, -U)
+    sk.f([P(a0, b1, din), P(a1, b1, din), P(a1, b1, d1), P(a0, b1, d1)], side, (0, -1, 0))
+    if bottom: sk.f([P(a0, b0, din), P(a1, b0, din), P(a1, b0, d1), P(a0, b0, d1)], side, (0, 1, 0))
+
+def bx(sk, lo, hi, col, faces='xXyYzZ', cols=None):
+    """Chosen faces of an axis-aligned box in Roblox space: x, y, z = the low faces, X, Y, Z = the high ones."""
+    (x0, y0, z0), (x1, y1, z1) = lo, hi; cols = cols or {}
+    F = {'x': ([(x0, y0, z0), (x0, y1, z0), (x0, y1, z1), (x0, y0, z1)], (-1, 0, 0)), 'X': ([(x1, y0, z0), (x1, y1, z0), (x1, y1, z1), (x1, y0, z1)], (1, 0, 0)),
+         'y': ([(x0, y0, z0), (x1, y0, z0), (x1, y0, z1), (x0, y0, z1)], (0, -1, 0)), 'Y': ([(x0, y1, z0), (x1, y1, z0), (x1, y1, z1), (x0, y1, z1)], (0, 1, 0)),
+         'z': ([(x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0)], (0, 0, -1)), 'Z': ([(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)], (0, 0, 1))}
+    for k in faces: sk.f(F[k][0], cols.get(k, col), F[k][1])
+
+def xring(x, y, z, r, n, ph=0.0, ell=1.0):
+    return [(x, y + r * math.cos(ph + 2 * math.pi * i / n), z + r * ell * math.sin(ph + 2 * math.pi * i / n)) for i in range(n)]
+
+def xlathe(p, y, z, prof, n, col, caps=(None, None), ph=0.0):
+    """Turned about an axis along X: prof = [(x, radius)]."""
+    loft(p, [xring(x, y, z, r, n, ph) for x, r in prof], (lambda k, i: col[k]) if isinstance(col, (list, tuple)) else col, caps=caps)
+
+def tube8(p, pts, r, col, **kw): return sweep(p, pts, [r] * len(pts), col, **kw)
+
+def leaf2(sk, base, d, nrm, L, W, col, back, fold=0.05):
+    """A folded pointed leaf, both sides: base point, direction d, face normal nrm."""
+    b0 = Vector(base); d = Vector(d).normalized(); nrm = Vector(nrm).normalized(); s = d.cross(nrm).normalized()
+    pts = [b0, b0 + d * (0.42 * L) + s * (W / 2) + nrm * fold, b0 + d * L, b0 + d * (0.42 * L) - s * (W / 2) + nrm * fold]
+    for idx in ((0, 1, 2), (0, 2, 3)):
+        tri = [tuple(pts[i]) for i in idx]; n_ = (pts[idx[1]] - pts[idx[0]]).cross(pts[idx[2]] - pts[idx[0]])
+        if n_.dot(nrm) < 0: n_ = -n_
+        sk.f(tri, col, n_); sk.f(tri, back, -n_)
+
+def flower8(p, base, head, n, r, petal, ph):
+    """A stem, five tapered petals with real thickness cupped round a six-sided centre. No spheres."""
+    base = Vector(base); c = Vector(head); n = Vector(n).normalized(); U, W, _ = _perp(n)
+    sweep(p, [tuple(base), tuple(c - n * 0.03)], [0.024, 0.018], 'ShLeafD', sides=4, up=(1, 0, 0.3), caps=(False, False))
+    L = r - 0.02
+    for k in range(5):
+        a = ph + 2 * math.pi * k / 5; dr = U * math.cos(a) + W * math.sin(a); pr = n.cross(dr).normalized()
+        du = (dr + n * 0.28).normalized(); dn = (n - dr * 0.28).normalized()
+        oprism(p, c + dr * 0.02 - dn * 0.0175, du, pr, dn, [(0, 0.03), (0.5 * L, 0.5 * L), (L, 0.0), (0.5 * L, -0.5 * L), (0, -0.03)], 0.035, petal[0], side=petal[1], base=petal[1])
+    oprism(p, c - n * 0.01, U, W, n, oval(0.07, 0.07, 6), 0.07, 'Daisy', side='DaisyS')
+
+def flower_box(b, tag, wf, uc, ytop, rng):
+    """Window box: tapered terracotta box with a lip, soil, folded leaves along the wall and five petal flowers."""
+    bp = b.piece('Box' + tag); sk = Sk(bp); P = wf.P; hw = 1.775; D = 0.57
+    T = [(uc - hw, 0.0), (uc + hw, 0.0), (uc + hw, D), (uc - hw, D)]; Bm = [(uc - hw + 0.13, 0.0), (uc + hw - 0.13, 0.0), (uc + hw - 0.13, D - 0.12), (uc - hw + 0.13, D - 0.12)]
+    y0 = ytop - 0.68; yl = ytop - 0.11
+    loft(bp, [[P(u, y0, d) for u, d in Bm], [P(u, yl, d) for u, d in T]], 'ShBox', caps=('ShBox', None))
+    L0 = [(uc - hw - 0.03, 0.0), (uc + hw + 0.03, 0.0), (uc + hw + 0.03, D + 0.03), (uc - hw - 0.03, D + 0.03)]
+    loft(bp, [[P(u, yl, d) for u, d in T], [P(u, yl, d) for u, d in L0], [P(u, ytop, d) for u, d in L0]], 'WlWoodL')
+    I0 = [(uc - hw + 0.07, 0.0), (uc + hw - 0.07, 0.0), (uc + hw - 0.07, D - 0.07), (uc - hw + 0.07, D - 0.07)]
+    for i in (1, 2, 3):
+        j = (i + 1) % 4
+        sk.f([P(*L0[i][:1], ytop, L0[i][1]), P(*L0[j][:1], ytop, L0[j][1]), P(I0[j][0], ytop, I0[j][1]), P(I0[i][0], ytop, I0[i][1])], 'WlWoodL', (0, 1, 0))
+    ys = ytop - 0.06
+    sk.f([P(u, ys, d) for u, d in I0], 'WlDark', (0, 1, 0))
+    for i in (1, 2, 3):
+        j = (i + 1) % 4; mid = wf.U * (uc - (I0[i][0] + I0[j][0]) / 2) + wf.N * (D / 2 - (I0[i][1] + I0[j][1]) / 2)
+        sk.f([P(I0[i][0], ys, I0[i][1]), P(I0[j][0], ys, I0[j][1]), P(I0[j][0], ytop, I0[j][1]), P(I0[i][0], ytop, I0[i][1])], 'WlWoodL', mid)
+    sk.done()
+    fp = b.piece('Plants' + tag); sk = Sk(fp); Y = Vector((0, 1, 0))
+    for i in range(14):
+        u = uc - 1.58 + 3.16 * i / 13 + rng.r(-0.05, 0.05); d = (0.16, 0.36, 0.26)[i % 3] + rng.r(-0.03, 0.03)
+        lean = wf.U * rng.r(-0.75, 0.75) + wf.N * ((0.75, 0.15, -0.1)[i % 3]) + Y * rng.r(0.55, 1.0)
+        nrm = (wf.N * 0.8 + Y * 0.5 - wf.U * lean.dot(wf.U) * 0.3)
+        nrm = (nrm - lean.normalized() * nrm.dot(lean.normalized())).normalized()
+        L = rng.r(0.36, 0.5); L = min(L, 0.3 / max(lean.normalized().y, 0.3))
+        leaf2(sk, P(u, ys - 0.02, d), lean, nrm, L, rng.r(0.2, 0.27), ('ShLeafL', 'ShLeafD')[i % 2], 'ShLeafD' if i % 2 == 0 else 'LeafS')
+    sk.done()
+    for i in range(5):
+        u = uc - 1.3 + 0.65 * i + rng.r(-0.07, 0.07); d = (0.3, 0.2, 0.36, 0.22, 0.3)[i] + rng.r(-0.02, 0.02); h = (0.22, 0.16, 0.25, 0.18, 0.2)[i]
+        tilt = math.radians(rng.r(12, 28)); sd = rng.r(-0.5, 0.5)
+        n = (Y * math.cos(tilt) + (wf.N + wf.U * sd).normalized() * math.sin(tilt)).normalized()
+        base = Vector(P(u, ys - 0.02, d)); head = base + Y * (0.06 + h) + (wf.N + wf.U * sd).normalized() * (h * 0.35)
+        flower8(fp, base, head, n, (0.2, 0.17, 0.24, 0.18, 0.22)[i], (('ShPetalP', 'BerryS'), ('ShPetalV', 'LavS'))[i % 2], rng.r(0, 1.2))
+
+def shed_window(b, tag, wf, uc, rng, sill=2.025):
+    """Window 3.8 x 4.1 centred at y 7.0: frame, four panes (the lower two darker), crossbars, sill, flower box."""
+    w = b.piece('Window' + tag); sk = Sk(w); u0, u1, y0, y1 = uc - 1.9, uc + 1.9, 4.95, 9.05
+    frame(sk, wf, u0, u1, y0, y1, 0.27, 0.2, 'Daisy', din=0.12)
+    panel(sk, wf, u0 + 0.27, u1 - 0.27, 7.0, y1 - 0.27, 0.12, 0.12, 'ShDoor', sides='')
+    panel(sk, wf, u0 + 0.27, u1 - 0.27, y0 + 0.27, 7.0, 0.12, 0.12, 'ShPane', sides='')
+    panel(sk, wf, uc - 0.075, uc + 0.075, y0 + 0.27, y1 - 0.27, 0.12, 0.17, 'Daisy', sides='lr')
+    for a, c_ in ((u0 + 0.27, uc - 0.075), (uc + 0.075, u1 - 0.27)): panel(sk, wf, a, c_, 6.925, 7.075, 0.12, 0.17, 'Daisy', sides='tb')
+    panel(sk, wf, uc - sill, uc + sill, y0 - 0.17, y0, 0.0, 0.32, 'Daisy', side='DaisyS', sides='lrb'); panel(sk, wf, uc - sill, uc + sill, y0 - 0.17, y0, 0.2, 0.32, 'Daisy', sides='t', front=False)
+    sk.done()
+    flower_box(b, tag, wf, uc, 4.28, rng)
+    return (u0, u1, y0, y1)
+
+def garden_shed():
+    """Garden shed over cover box 18 x 13 x 16 (map x 47..65, z -8..8), pivot (56, 0, 0). West front: double doors with
+    V braces, strap hinges, pulls, a step, a window and the door lamp's housing. South: window and side door. North:
+    window, the rest flat for the leaning tools. Flat roof deck with eaves, fascia and a parapet with a corner pad."""
+    b = Build('GrandmasBackyardShed', front_az=-125.0, detail=((-9.0, 4.9, -1.5), 3.3)); b.detail2 = ((-9.3, 5.6, 5.3), 2.5); b.top_shot = True
+    b.eyes = [('front10', (-19.6, 5.5, 1.5), (-9, 5.2, -0.5)), ('front30', (-35.0, 5.5, 14.0), (0, 5.5, 0)), ('south10', (2.0, 5.5, 18.5), (2.0, 5.2, 8)),
+              ('back10', (1.5, 5.5, -18.5), (1.0, 5.2, -8)), ('back30', (-16.0, 5.5, -34.0), (0, 5.5, 0)), ('roof', (-2.0, 18.5, 3.0), (-8.6, 13.6, -7.6))]
+    rng = Rng(808)
+    WW = WF((-9, 0, 0), (0, 0, 1), (-1, 0, 0)); WS = WF((0, 0, 8), (1, 0, 0), (0, 0, 1)); WN = WF((0, 0, -8), (1, 0, 0), (0, 0, -1)); WE = WF((9, 0, 0), (0, 0, 1), (1, 0, 0))
+    PW, PS, PN = 0.055, 0.055, 0.10; KW, KS, KN = 0.13, 0.13, 0.16; YK = 0.48; YF = 12.58
+    body = lambda i: 'ShAlt' if i % 4 == 3 else 'Sky'
+    # ---- windows first (their outer rectangles are the holes in the siding)
+    hw = shed_window(b, 'W', WW, 5.3, rng); hs = shed_window(b, 'S', WS, -4.0, rng); hn = shed_window(b, 'N', WN, 0.0, rng, sill=1.99)
+    DOOR = (-5.72, 2.72, 0.3, 9.46); SIDE = (2.2, 5.8, 0.3, 8.45)
+    sd = b.piece('Siding'); sk = Sk(sd)
+    siding(sk, WW, board_segs(16, 16.0, 0.03, body, 'ShSeam'), -8.0, YK, YF, PW, holes=(hw, (DOOR[0], DOOR[1], 0.0, DOOR[3])))
+    siding(sk, WS, board_segs(18, 18.0, 0.03, body, 'ShSeam'), -9.0, YK, YF, PS, holes=(hs, (SIDE[0], SIDE[1], 0.0, SIDE[3])))
+    siding(sk, WN, board_segs(18, 18.0, 0.03, body, 'ShSeam'), -9.0, YK, YF, PN, holes=(hn,))
+    sk.f([(9, 0, -8.1), (9, 0, 8.14), (9, 13.0, 8.14), (9, 13.0, -8.1)], 'Sky', (1, 0, 0))
+    sk.done()
+    # ---- kick rail and corner trim
+    tr = b.piece('Trim'); sk = Sk(tr)
+    def kick(wf, a, c_, k):
+        sk.f([wf.P(a, 0, k), wf.P(c_, 0, k), wf.P(c_, YK, k), wf.P(a, YK, k)], 'ShNavy', wf.N)
+        sk.f([wf.P(a, YK, 0), wf.P(c_, YK, 0), wf.P(c_, YK, k), wf.P(a, YK, k)], 'ShNavy', (0, 1, 0))
+    kick(WW, -8.0 - KN, DOOR[0], KW); kick(WW, DOOR[1], 8.0 + KS, KW)
+    kick(WS, -9.0 - KW, SIDE[0], KS); kick(WS, SIDE[1], 9.0, KS); kick(WN, -9.0 - KW, 9.0, KN)
+    def corner(cx, cz, ax, bz, pa, pb, wd=0.52):
+        xo = cx + ax * pa; zo = cz + bz * pb; xi = cx - ax * wd; zi = cz - bz * wd
+        for y0, y1 in ((YK, YF),):
+            sk.f([(xo, y0, zo), (xo, y0, zi), (xo, y1, zi), (xo, y1, zo)], 'Daisy', (ax, 0, 0))
+            sk.f([(xo, y0, zi), (cx, y0, zi), (cx, y1, zi), (xo, y1, zi)], 'DaisyS', (0, 0, -bz))
+            sk.f([(xo, y0, zo), (xi, y0, zo), (xi, y1, zo), (xo, y1, zo)], 'Daisy', (0, 0, bz))
+            sk.f([(xi, y0, zo), (xi, y0, cz), (xi, y1, cz), (xi, y1, zo)], 'DaisyS', (-ax, 0, 0))
+            sk.f([(xo, y0, zo), (xo, y0, zi), (cx, y0, zi), (cx, y0, cz), (xi, y0, cz), (xi, y0, zo)], 'DaisyS', (0, -1, 0))
+    corner(-9, -8, -1, -1, 0.14, 0.18); corner(-9, 8, -1, 1, 0.14, 0.14); corner(9, 8, 1, 1, 0.14, 0.14)
+    sk.done()
+    # ---- roof: fascia, soffit, parapet with a cap band, deck, corner pad for the perch lantern
+    rf = b.piece('Roof'); sk = Sk(rf); X0, X1, Z0, Z1 = -9.6, 9.35, -8.6, 8.6
+    bx(sk, (X0, YF, Z0), (X1, 13.0, Z1), 'Daisy', faces='xXzZ')
+    for q in ([(X0, Z0), (X1, Z0), (9, -8), (-9, -8)], [(X1, Z0), (X1, Z1), (9, 8), (9, -8)], [(X1, Z1), (X0, Z1), (-9, 8), (9, 8)], [(X0, Z1), (X0, Z0), (-9, -8), (-9, 8)]):
+        sk.f([(x, YF, z) for x, z in q], 'DaisyS', (0, -1, 0))
+    TH = 0.32; YC = 14.35; YT = 14.45; YD = 13.03; e = 0.04
+    bx(sk, (X0, 13.0, Z0), (X1, YC, Z1), 'Slate', faces='xXzZ')
+    I = (X0 + TH, X1 - TH, Z0 + TH, Z1 - TH)
+    sk.f([(I[0], YD, I[2]), (I[1], YD, I[2]), (I[1], YD, I[3]), (I[0], YD, I[3])], 'Slate', (0, 1, 0))
+    sk.f([(I[0], YD, I[2]), (I[0], YC, I[2]), (I[0], YC, I[3]), (I[0], YD, I[3])], 'SlateD', (1, 0, 0)); sk.f([(I[1], YD, I[2]), (I[1], YC, I[2]), (I[1], YC, I[3]), (I[1], YD, I[3])], 'SlateD', (-1, 0, 0))
+    sk.f([(I[0], YD, I[2]), (I[0], YC, I[2]), (I[1], YC, I[2]), (I[1], YD, I[2])], 'SlateD', (0, 0, 1)); sk.f([(I[0], YD, I[3]), (I[0], YC, I[3]), (I[1], YC, I[3]), (I[1], YD, I[3])], 'SlateD', (0, 0, -1))
+    O = (X0 - e, X1, Z0 - e, Z1 + e); J = (I[0] + e, I[1] - e, I[2] + e, I[3] - e)
+    bx(sk, (O[0], YC, O[2]), (O[1], YT, O[3]), 'ShCap', faces='xXzZ')
+    sk.f([(J[0], YC, J[2]), (J[0], YT, J[2]), (J[0], YT, J[3]), (J[0], YC, J[3])], 'ShCap', (1, 0, 0)); sk.f([(J[1], YC, J[2]), (J[1], YT, J[2]), (J[1], YT, J[3]), (J[1], YC, J[3])], 'ShCap', (-1, 0, 0))
+    sk.f([(J[0], YC, J[2]), (J[0], YT, J[2]), (J[1], YT, J[2]), (J[1], YC, J[2])], 'ShCap', (0, 0, 1)); sk.f([(J[0], YC, J[3]), (J[0], YT, J[3]), (J[1], YT, J[3]), (J[1], YC, J[3])], 'ShCap', (0, 0, -1))
+    def ring(y, A, Bq, col, out):
+        (a0, a1, a2, a3), (c0, c1, c2, c3) = A, Bq
+        for q in ([(a0, a2), (a1, a2), (c1, c2), (c0, c2)], [(a1, a2), (a1, a3), (c1, c3), (c1, c2)], [(a1, a3), (a0, a3), (c0, c3), (c1, c3)], [(a0, a3), (a0, a2), (c0, c2), (c0, c3)]):
+            sk.f([(x, y, z) for x, z in q], col, out)
+    ring(YT, O, J, 'ShCap', (0, 1, 0)); ring(YC, O, (X0, X1 + 1e-4, Z0, Z1), 'ShCap', (0, -1, 0)); ring(YC, I, J, 'ShCap', (0, -1, 0))
+    for x in (-6.0, -3.0, 0.0, 3.0, 6.0): bx(sk, (x - 0.07, YD, I[2]), (x + 0.07, 13.10, I[3]), 'ShCap', faces='xXY')
+    bx(sk, (I[0], YD, I[2]), (-8.0, 14.43, -7.0), 'Slate', faces='XZY', cols={'Y': 'ShCap'})
+    sk.done()
+    # ---- double doors: casing, plank leaves, perimeter rails, V braces, centre seam
+    dr = b.piece('Doors'); sk = Sk(dr)
+    frame(sk, WW, DOOR[0], DOOR[1], DOOR[2], DOOR[3], 0.32, 0.22, 'Daisy', din=0.07, bottom=False, wt=0.36)
+    pw = (7.8 - 0.045 - 8 * 0.025) / 10
+    leaf = [s_ for i in range(5) for s_ in (('b', pw, 'ShDoor'), ('s', 0.025, 'ShPane'))][:-1]
+    siding(sk, WW, leaf + [('s', 0.045, 'ShNavy')] + leaf, -5.4, 0.3, 9.1, 0.07, vd=0.035)
+    for a, c_, sg in ((-5.4, -1.5225, 1), (-1.4775, 2.4, -1)):
+        frame(sk, WW, a, c_, 0.3, 9.1, 0.38, 0.18, 'Daisy', d0=0.07, side='DaisyS')
+        uo, ui = (a + 0.38, c_ - 0.38) if sg == 1 else (c_ - 0.38, a + 0.38)
+        ppoly(sk, WW, [(uo, 8.72), (uo + sg * 0.52, 8.72), (ui, 0.68), (ui - sg * 0.52, 0.68)], 0.07, 0.16, 'Daisy', side='DaisyS')
+    bx(sk, (-10.5, 0.0, -6.0), (-9.0, 0.3, 3.0), 'StoneS', faces='xYzZ', cols={'Y': 'Stone'})
+    sk.done()
+    # ---- door hardware: four tapered strap hinges with bolt heads, two U pulls on backplates
+    hd = b.piece('Hardware'); sk = Sk(hd)
+    for ue, sg in ((-5.4, 1), (2.4, -1)):
+        for y in (7.65, 1.55):
+            ppoly(sk, WW, [(ue, y - 0.15), (ue + sg * 1.05, y - 0.075), (ue + sg * 1.05, y + 0.075), (ue, y + 0.15)], 0.18, 0.235, 'ShIron')
+            panel(sk, WW, min(ue, ue - sg * 0.13), max(ue, ue - sg * 0.13), y - 0.22, y + 0.22, 0.22, 0.285, 'ShIron')
+            for k in range(3): ppoly(sk, WW, [(ue + sg * (0.16 + 0.34 * k) + 0.05 * math.cos(math.pi * j / 3), y + 0.05 * math.sin(math.pi * j / 3)) for j in range(6)], 0.235, 0.275, 'Slate')
+    sk.done()
+    for u in (-1.8, -1.2):
+        sk = Sk(hd); panel(sk, WW, u - 0.145, u + 0.145, 4.2 - 0.425, 4.2 + 0.425, 0.18, 0.225, 'ShIron'); sk.done()
+        tube8(hd, [WW.P(u, 3.84, 0.21), WW.P(u, 3.9, 0.285), WW.P(u, 4.5, 0.285), WW.P(u, 4.56, 0.21)], 0.0525, 'ShIronL', sides=6, up=(0, 0, 1))
+    # ---- door lamp housing: wall plate, bent arm, shallow eight-sided hood over the glow (which stays a map part)
+    lp = b.piece('Lamp'); sk = Sk(lp)
+    panel(sk, WW, -1.79, -1.21, 10.34, 10.96, PW, 0.125, 'ShIron')
+    for y in (10.47, 10.83): ppoly(sk, WW, [(-1.5 + 0.045 * math.cos(math.pi * j / 3), y + 0.045 * math.sin(math.pi * j / 3)) for j in range(6)], 0.125, 0.16, 'Slate')
+    sk.done()
+    tube8(lp, [(-9.1, 10.65, -1.5), (-9.36, 11.04, -1.5), (-9.74, 11.2, -1.5), (-10.0, 11.18, -1.5), (-10.1, 11.07, -1.5), (-10.1, 10.92, -1.5)], 0.05, 'ShIron', sides=6, up=(0, 0, 1))
+    HOOD = [(0.76, 10.62), (0.6, 10.8), (0.19, 10.95)]
+    lathe2(lp, -10.1, -1.5, HOOD, 8, 'ShIron', caps=(None, 'ShIron'), ph=math.pi / 8)
+    loft(lp, [hring(-10.1, y - 0.035, -1.5, r - 0.04, r - 0.04, 8, math.pi / 8) for r, y in HOOD], 'ShIronL', caps=(None, 'ShIronL'), inward=True)
+    lathe2(lp, -10.1, -1.5, [(0.72, 10.585), (0.8, 10.6), (0.8, 10.66), (0.76, 10.66)], 8, 'ShIronL', ph=math.pi / 8)
+    # ---- side door (south): navy planks, cream frame and brace, pull, hinges, step
+    sp = b.piece('SideDoor'); sk = Sk(sp)
+    frame(sk, WS, SIDE[0], SIDE[1], SIDE[2], SIDE[3], 0.25, 0.18, 'Daisy', din=0.07, bottom=False)
+    siding(sk, WS, board_segs(4, 3.1, 0.03, 'ShNavy', 'ShIron'), 2.45, 0.3, 8.2, 0.07, vd=0.035)
+    ppoly(sk, WS, [(2.45, 0.3), (2.8, 0.3), (5.55, 8.2), (5.2, 8.2)], 0.07, 0.13, 'Daisy', side='DaisyS')
+    for y in (7.0, 1.4): ppoly(sk, WS, [(5.55, y - 0.13), (4.75, y - 0.07), (4.75, y + 0.07), (5.55, y + 0.13)], 0.07, 0.185, 'ShIron')
+    panel(sk, WS, 2.62, 2.86, 3.9, 4.6, 0.07, 0.11, 'ShIron')
+    bx(sk, (1.7, 0.0, 8.0), (6.3, 0.3, 9.1), 'Stone', faces='xXYZ', cols={'Y': 'StoneL'})
+    sk.done()
+    tube8(sp, [WS.P(2.74, 4.0, 0.1), WS.P(2.74, 4.06, 0.2), WS.P(2.74, 4.44, 0.2), WS.P(2.74, 4.5, 0.1)], 0.045, 'ShIronL', sides=6, up=(1, 0, 0))
+    b.forbid('Plants', 'Window'); b.forbid('Lamp', 'Roof'); b.forbid('Lamp', 'Doors'); b.forbid('Hardware', 'Lamp'); b.forbid('Plants', 'Siding'); b.forbid('Box', 'Window')
+    def stage():
+        p = Piece('stage'); p.blob(0.8, 0.8, 0.8, -10.1, 9.8, -1.5, color='Butter'); p.box(1.5, 0.25, 1.5, -8.8, 14.425, -7.8, 'WoodS', bevel=0.02)
+        p.box(3.0, 9.0, 0.7, 9.6, 0, -8.3, 'Wood', bevel=0.05); p.box(0.3, 8.0, 40.0, 9.5, 0, 0, 'Wood', bevel=0.0)
+        return [p]
+    b.stage = stage; b.floor_y = 0.0
+    return b
+
+def wishing_well():
+    """Wishing well over cover box 8 x 10 x 6 (map x -5..3, z 23..29), pivot (-1, 0, 26), front = south. Stone base in
+    running bond, curb, a plank housing on four posts with a dark recess (water, spindle, rope, hooped bucket), a
+    crank on the east side, a gabled shingle roof with the ridge running north-south, and the lantern's hook, hood
+    and cage (the glow stays a map part)."""
+    b = Build('GrandmasBackyardWishingWell', front_az=148.0, detail=((0.0, 6.2, 3.0), 2.5)); b.detail2 = ((3.6, 6.9, 2.4), 2.0); b.top_shot = True
+    b.eyes = [('front10', (1.5, 5.5, 13.6), (0, 5.3, 3)), ('front30', (15.0, 5.5, 29.5), (0, 5.2, 0)), ('east10', (14.6, 5.5, 2.0), (4, 5.6, 0.5)),
+              ('back10', (-1.5, 5.5, -13.6), (0, 5.3, -3)), ('back30', (-15.0, 5.5, -29.5), (0, 5.2, 0))]
+    WS = WF((0, 0, 3), (1, 0, 0), (0, 0, 1)); WN = WF((0, 0, -3), (1, 0, 0), (0, 0, -1)); WE = WF((4, 0, 0), (0, 0, 1), (1, 0, 0)); WW = WF((-4, 0, 0), (0, 0, 1), (-1, 0, 0))
+    FACES = ((WS, 4.0), (WN, 4.0), (WE, 3.0), (WW, 3.0))
+    # ---- stone base: plinth, three courses in running bond over a mortar backing
+    bs = b.piece('Base'); sk = Sk(bs); SP = 0.05; G = 0.055; CH = 0.06
+    # plinth and curb lips are 0.10 (footprint 8.2 x 6.2), so the south-west corner stays 1.25 from bot link 82-88
+    loft(bs, [[(x, 0.0, z) for x, z in ((-4.1, -3.1), (4.1, -3.1), (4.1, 3.1), (-4.1, 3.1))], [(x, 0.27, z) for x, z in ((-4.1, -3.1), (4.1, -3.1), (4.1, 3.1), (-4.1, 3.1))],
+              [(x, 0.32, z) for x, z in ((-4.07, -3.07), (4.07, -3.07), (4.07, 3.07), (-4.07, 3.07))], [(x, 0.32, z) for x, z in ((-4.0, -3.0), (4.0, -3.0), (4.0, 3.0), (-4.0, 3.0))]], 'WlMortar')
+    ST = ('WlStone', 'WlStoneL')
+    for fi, (wf, half) in enumerate(FACES):
+        sk.f([wf.P(-half, 0.32, 0), wf.P(half, 0.32, 0), wf.P(half, 4.04, 0), wf.P(-half, 4.04, 0)], 'WlMortar', wf.N)
+        n = int(round(half)); rows = ([2.0] * n, [1.0] + [2.0] * (n - 1) + [1.0], [2.0] * n)
+        for r, widths in enumerate(rows):
+            y0 = 0.32 + 1.24 * r + G / 2; y1 = 0.32 + 1.24 * (r + 1) - G / 2; u = -half
+            for k, wd in enumerate(widths):
+                a = u + G / 2 if k else u - SP; c_ = u + wd - G / 2 if k < len(widths) - 1 else u + wd + SP; u += wd
+                col = ST[(r + k + fi) % 2]
+                O4 = [(a, y0), (c_, y0), (c_, y1), (a, y1)]; I4 = [(a + CH, y0 + CH), (c_ - CH, y0 + CH), (c_ - CH, y1 - CH), (a + CH, y1 - CH)]
+                sk.f([wf.P(u_, y, SP) for u_, y in I4], col, wf.N)
+                for i in range(4):
+                    j = (i + 1) % 4; out = wf.N * 0.7 + wf.U * ((O4[i][0] + O4[j][0]) / 2 - (a + c_) / 2) + Vector((0, 1, 0)) * ((O4[i][1] + O4[j][1]) / 2 - (y0 + y1) / 2)
+                    sk.f([wf.P(O4[i][0], O4[i][1], 0), wf.P(O4[j][0], O4[j][1], 0), wf.P(I4[j][0], I4[j][1], SP), wf.P(I4[i][0], I4[i][1], SP)], col, out)
+    sk.done()
+    # ---- curb and front step
+    cb = b.piece('Curb')
+    R4 = lambda hx_, hz_, y: [(-hx_, y, -hz_), (hx_, y, -hz_), (hx_, y, hz_), (-hx_, y, hz_)]
+    loft(cb, [R4(4.0, 3.0, 4.04), R4(4.06, 3.06, 4.04), R4(4.1, 3.1, 4.09), R4(4.1, 3.1, 4.55), R4(4.06, 3.06, 4.6)], 'WlStoneL', caps=(None, 'WlStoneL'))
+    loft(cb, [[(x, 0.0, z) for x, z in ((-2.4, 3.05), (2.4, 3.05), (2.4, 4.4), (-2.4, 4.4))], [(x, 0.3, z) for x, z in ((-2.4, 3.05), (2.4, 3.05), (2.4, 4.4), (-2.4, 4.4))],
+              [(x, 0.35, z) for x, z in ((-2.35, 3.05), (2.35, 3.05), (2.35, 4.35), (-2.35, 4.35))]], 'WlStone', caps=(None, 'WlStoneL'))
+    # ---- housing: corner posts with foot collars, plank walls on three sides, front jambs and header
+    ps = b.piece('Posts')
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            post(ps, sx * 3.67, sz * 2.67, 4.6, 8.12, 0.78, 0.78, 'WlWood', side='WlWood', ch=0.06)
+            loft(ps, [hring(sx * 3.67, 4.6, sz * 2.67, 0.64, 0.64, 4, math.pi / 4), hring(sx * 3.67, 4.69, sz * 2.67, 0.64, 0.64, 4, math.pi / 4), hring(sx * 3.67, 4.72, sz * 2.67, 0.59, 0.59, 4, math.pi / 4)], 'WlWoodL', caps=(None, 'WlWoodL'))
+    hs = b.piece('Housing'); sk = Sk(hs); PL = 0.03
+    wood = lambda i: 'WlWood' if i % 3 == 2 else 'WlWoodL'
+    siding(sk, WN, board_segs(8, 6.7, 0.035, wood, 'WlDark'), -3.35, 4.6, 8.1, PL)   # runs 0.07 into each post, so no slit shows beside the post chamfer
+    siding(sk, WE, board_segs(6, 4.7, 0.035, wood, 'WlDark'), -2.35, 4.6, 8.1, PL)
+    siding(sk, WW, board_segs(6, 4.7, 0.035, wood, 'WlDark'), -2.35, 4.6, 8.1, PL)
+    RD = -0.55
+    for a, c_ in ((-3.35, -2.8), (2.8, 3.35)): panel(sk, WS, a, c_, 4.6, 8.1, 0, PL, 'WlWood', sides='')
+    panel(sk, WS, -2.8, 2.8, 7.55, 8.1, 0, PL, 'WlWoodL', sides=''); panel(sk, WS, -2.8, 2.8, 4.6, 4.7, 0, PL, 'WlWood', sides='')
+    sk.f([WS.P(-2.8, 4.68, RD), WS.P(-2.8, 4.68, PL), WS.P(-2.8, 7.55, PL), WS.P(-2.8, 7.55, RD)], 'WlWood', (1, 0, 0)); sk.f([WS.P(2.8, 4.68, RD), WS.P(2.8, 4.68, PL), WS.P(2.8, 7.55, PL), WS.P(2.8, 7.55, RD)], 'WlWood', (-1, 0, 0))
+    sk.f([WS.P(-2.8, 7.55, RD), WS.P(2.8, 7.55, RD), WS.P(2.8, 7.55, PL), WS.P(-2.8, 7.55, PL)], 'WlWood', (0, -1, 0))
+    sk.f([WS.P(-2.8, 4.7, -0.06), WS.P(2.8, 4.7, -0.06), WS.P(2.8, 4.7, PL), WS.P(-2.8, 4.7, PL)], 'WlWood', (0, 1, 0))
+    sk.f([WS.P(-2.8, 4.68, -0.06), WS.P(2.8, 4.68, -0.06), WS.P(2.8, 4.7, -0.06), WS.P(-2.8, 4.7, -0.06)], 'WlWood', (0, 0, -1))
+    sk.f([WS.P(-2.8, 4.68, RD), WS.P(2.8, 4.68, RD), WS.P(2.8, 7.55, RD), WS.P(-2.8, 7.55, RD)], 'WlDark', (0, 0, 1))
+    sk.done()
+    wt = b.piece('Water'); sk = Sk(wt)
+    sk.f([WS.P(-2.8, 4.68, RD), WS.P(2.8, 4.68, RD), WS.P(2.8, 4.68, -0.06), WS.P(-2.8, 4.68, -0.06)], 'WlWater', (0, 1, 0))
+    for u0, u1, d in ((-2.2, -0.9, -0.2), (0.75, 2.3, -0.36)):
+        sk.f([WS.P(u0, 4.716, d), WS.P((u0 + u1) / 2, 4.716, d - 0.035), WS.P(u1, 4.716, d), WS.P((u0 + u1) / 2, 4.716, d + 0.035)], 'ShDoor', (0, 1, 0))
+    sk.done()
+    # ---- spindle with collars and a rope coil, hanging rope, hooped bucket with an arch handle
+    AY = 7.10; AZ = 2.72
+    sn = b.piece('Spindle')
+    xlathe(sn, AY, AZ, [(-2.8, 0.135), (2.8, 0.135)], 8, 'WlWood')
+    for x in (-2.5, 2.5): xlathe(sn, AY, AZ, [(x - 0.09, 0.14), (x - 0.07, 0.23), (x + 0.07, 0.23), (x + 0.09, 0.14)], 8, 'WlDark')
+    coil = [(-0.33, 0.14)]; cc = []
+    for k in range(5):
+        x = -0.3 + 0.12 * k; coil += [(x + 0.015, 0.205), (x + 0.105, 0.205), (x + 0.12, 0.165)]; cc += ['RopeS', 'WlStone', 'RopeS']
+    coil[-1] = (0.33, 0.14)
+    xlathe(sn, AY, AZ, coil, 8, cc)
+    rp = b.piece('Rope'); tube8(rp, [(0.0, AY - 0.19, AZ), (0.0, 6.39, AZ)], 0.0525, 'WlStone', sides=6, up=(1, 0, 0), caps=(False, False))
+    bk = b.piece('Bucket'); EL = 0.46 / 1.08; BZ = 2.73
+    stave = lambda k, i: ('WlWoodL', 'WlWood')[i % 2]
+    loft(bk, [hring(0, y, BZ, r, r * EL, 10) for r, y in ((0.43, 4.98), (0.54, 5.92))], stave, caps=('WlDark', None))
+    loft(bk, [hring(0, y, BZ, r, r * EL, 10) for r, y in ((0.54, 5.92), (0.49, 5.92))], 'WlWoodL')
+    loft(bk, [hring(0, y, BZ, r, (r + 0.05) * EL - 0.05, 10) for r, y in ((0.49, 5.92), (0.47, 5.7))], 'WlWood', caps=('WlDark', None), inward=True)
+    for y in (5.2, 5.66):
+        r = 0.43 + 0.11 * (y - 4.98) / 0.94
+        loft(bk, [hring(0, yy, BZ, rr, rr * EL + (0.012 if k_ in (1, 2) else 0), 10) for k_, (rr, yy) in enumerate(((r - 0.006, y - 0.065), (r + 0.022, y - 0.05), (r + 0.027, y + 0.05), (r + 0.006, y + 0.065)))], 'ShIron')
+    tube8(bk, [(0.52 * math.cos(math.pi * k / 7), 5.9 + 0.48 * math.sin(math.pi * k / 7), BZ) for k in range(8)], 0.03, 'ShIronL', sides=4, up=(0, 0, 1))
+    # ---- crank on the east side
+    ck = b.piece('Crank')
+    oprism(ck, (4.0, AY, 0.0), (0, 1, 0), (0, 0, 1), (1, 0, 0), oval(0.29, 0.29, 8, math.pi / 8), 0.075, 'ShIron')
+    xlathe(ck, AY, 0.0, [(4.075, 0.095), (4.4, 0.095)], 8, 'ShIronL', caps=(None, 'ShIronL'))
+    a15 = math.radians(15); av = Vector((0, math.cos(a15), math.sin(a15))); aw = Vector((0, -math.sin(a15), math.cos(a15)))
+    c0 = Vector((4.3, AY, 0.0)); obox(ck, c0 + av * 0.315 + Vector((0.04, 0, 0)), av, aw, (1, 0, 0), 0.83, 0.15, 0.08, 'ShIron')
+    g = c0 + av * 0.63
+    xlathe(ck, g.y, g.z, [(4.38, 0.06), (4.46, 0.06)], 6, 'ShIronL')
+    xlathe(ck, g.y, g.z, [(4.44, 0.1), (4.5, 0.125), (4.95, 0.125), (5.01, 0.1)], 8, 'WlWoodL', caps=('WlWoodL', None))
+    xlathe(ck, g.y, g.z, [(5.01, 0.1), (5.05, 0.085)], 8, 'WlDark', caps=(None, 'WlDark'))
+    # ---- roof: frieze, boarded gables (a diamond vent in the south one), two steep slopes with four shingle
+    # courses each, ridge cap, cream gable fascia and eave trim, corbels under the eaves
+    rf = b.piece('Roof'); sk = Sk(rf); FP = 0.08; SL = 2.8 / 4.0; TK = 0.22 / math.cos(math.atan(SL)); Y = Vector((0, 1, 0))
+    top = lambda x: 12.85 - SL * abs(x); und = lambda x: top(x) - TK; YE = und(4.0 + FP)
+    for wf, half in ((WE, 3.0), (WW, 3.0)): panel(sk, wf, -half - FP, half + FP, 8.1, YE, 0, FP, 'WlWood', sides='b')
+    VH = 0.4; VY = 11.0; VENT = (-VH, VH, VY - VH, VY + VH)
+    for wf in (WS, WN):
+        panel(sk, wf, -4.0 - FP, 4.0 + FP, 8.1, 9.6, 0, FP, 'WlWood', sides='b')
+        siding(sk, wf, board_segs(8, 8.0 + 2 * FP, 0.035, lambda i: 'WlWoodL', 'WlDark'), -4.0 - FP, 9.6, 13.0, FP, top=lambda u: und(u), holes=(VENT,) if wf is WS else ())
+    D4 = [(0.0, VY - VH), (VH, VY), (0.0, VY + VH), (-VH, VY)]; I4 = [(u * 0.78, VY + (y - VY) * 0.78) for u, y in D4]
+    for i, (cu, cy) in enumerate(((VH, VY - VH), (VH, VY + VH), (-VH, VY + VH), (-VH, VY - VH))):
+        sk.f([WS.P(cu, cy, FP), WS.P(D4[i][0], D4[i][1], FP), WS.P(D4[(i + 1) % 4][0], D4[(i + 1) % 4][1], FP)], 'WlWoodL', WS.N)
+    for i in range(4):
+        j = (i + 1) % 4
+        sk.f([WS.P(D4[i][0], D4[i][1], FP), WS.P(D4[j][0], D4[j][1], FP), WS.P(I4[j][0], I4[j][1], FP - 0.1), WS.P(I4[i][0], I4[i][1], FP - 0.1)], 'WlWood', WS.N)
+    sk.f([WS.P(u, y, FP - 0.1) for u, y in I4], 'WlDark', WS.N)
+    ROWS = (0.22, 1.4, 2.55, 3.7, 4.86); ZA = (-3.8, -1.9, 0.0, 1.9, 3.8); ZB_ = (-3.8, -2.85, -0.95, 0.95, 2.85, 3.8)
+    for s_ in (-1, 1):
+        nrm = Vector((s_ * SL, 1, 0)).normalized(); pt = lambda x, z, off: tuple(Vector((s_ * x, top(x), z)) + nrm * off)
+        sk.f([(0, 12.85, -3.8), (0, 12.85, 3.8), (s_ * 4.8, top(4.8), 3.8), (s_ * 4.8, top(4.8), -3.8)], 'ShIronL', nrm)
+        sk.f([(0, und(0), -3.8), (0, und(0), 3.8), (s_ * 4.8, und(4.8), 3.8), (s_ * 4.8, und(4.8), -3.8)], 'WlWood', -nrm)
+        for row in range(4):
+            xa, xb = ROWS[row], ROWS[row + 1]; zs = ZB_ if row % 2 == 0 else ZA; xc = xb - 0.07
+            for k in range(len(zs) - 1):
+                z0 = zs[k] + 0.02; z1 = zs[k + 1] - 0.02; col = ('Slate', 'WlShingleL')[(k + row + (s_ > 0)) % 2]
+                sk.f([pt(xa, z0, 0.035), pt(xa, z1, 0.035), pt(xc, z1, 0.095), pt(xc, z0, 0.095)], col, nrm)
+                sk.f([pt(xc, z0, 0.095), pt(xc, z1, 0.095), pt(xb, z1, 0.055), pt(xb, z0, 0.055)], 'WlShingleL' if col == 'Slate' else 'ShCap', nrm + Vector((s_ * 0.5, 0, 0)))
+                sk.f([pt(xb, z0, 0.055), pt(xb, z1, 0.055), pt(xb, z1, 0.0), pt(xb, z0, 0.0)], 'ShIronL', (s_, -0.5, 0))
+                for zz, sg in ((z0, -1), (z1, 1)):
+                    sk.f([pt(xa, zz, 0.035), pt(xc, zz, 0.095), pt(xb, zz, 0.055), pt(xb, zz, 0.0), pt(xa, zz, 0.0)], 'ShIronL', (0, 0, sg))
+        ex = s_ * 4.8; yt_ = top(4.9) + 0.03; yb_ = top(4.9) - 0.27
+        sk.f([(ex, top(4.8) + 0.03 * 0, -3.8), (ex, top(4.8), 3.8), (ex + s_ * 0.1, yt_, 3.8), (ex + s_ * 0.1, yt_, -3.8)], 'Daisy', (0, 1, 0))
+        sk.f([(ex + s_ * 0.1, yt_, -3.8), (ex + s_ * 0.1, yt_, 3.8), (ex + s_ * 0.1, yb_, 3.8), (ex + s_ * 0.1, yb_, -3.8)], 'Daisy', (s_, 0, 0))
+        sk.f([(ex, und(4.8), -3.8), (ex, und(4.8), 3.8), (ex + s_ * 0.1, yb_, 3.8), (ex + s_ * 0.1, yb_, -3.8)], 'DaisyS', (0, -1, 0))
+        for zf, sg in ((3.8, 1), (-3.8, -1)):
+            o = [(s_ * 4.9, top(4.9) + 0.1), (0.0, 12.95), (0.0, 12.55), (s_ * 4.9, top(4.9) - 0.3)]
+            sk.f([(x, y, zf + sg * 0.1) for x, y in o], 'Daisy', (0, 0, sg)); sk.f([(x, y, zf) for x, y in o], 'DaisyS', (0, 0, -sg))
+            sk.f([(o[0][0], o[0][1], zf), (o[1][0], o[1][1], zf), (o[1][0], o[1][1], zf + sg * 0.1), (o[0][0], o[0][1], zf + sg * 0.1)], 'Daisy', nrm)
+            sk.f([(o[3][0], o[3][1], zf), (o[2][0], o[2][1], zf), (o[2][0], o[2][1], zf + sg * 0.1), (o[3][0], o[3][1], zf + sg * 0.1)], 'DaisyS', -nrm)
+            sk.f([(o[0][0], o[0][1], zf), (o[3][0], o[3][1], zf), (o[3][0], o[3][1], zf + sg * 0.1), (o[0][0], o[0][1], zf + sg * 0.1)], 'Daisy', (s_, 0, 0))
+    for wf in (WE, WW):
+        for u in (-2.67, 2.67):
+            tri = [(FP, 8.85), (FP, YE - 0.01), (0.64, und(4.64))]
+            for uu, sg in ((u - 0.08, -1), (u + 0.08, 1)): sk.f([wf.P(uu, y, d) for d, y in tri], 'WlWoodL', wf.U * sg)
+            sk.f([wf.P(u - 0.08, 8.85, FP), wf.P(u + 0.08, 8.85, FP), wf.P(u + 0.08, und(4.64), 0.64), wf.P(u - 0.08, und(4.64), 0.64)], 'WlWood', wf.N * 0.6 - Y)
+    sk.done()
+    pg = b.piece('Pegs'); sk = Sk(pg)
+    for wf in (WS, WN):
+        for u in (-3.67, 3.67):
+            for y in (5.05, 7.75): ppoly(sk, wf, [(u + 0.07 * math.cos(math.pi * j / 3), y + 0.07 * math.sin(math.pi * j / 3)) for j in range(6)], 0.06, 0.1, 'WlDark')
+    sk.done()
+    lathe2(rp, 0.0, AZ, [(0.06, 6.38), (0.085, 6.41), (0.085, 6.47), (0.06, 6.5)], 6, 'RopeS')
+    RC = [(-0.25, 13.0 - 0.25 * SL - 0.13), (-0.25, 13.0 - 0.25 * SL), (0.0, 13.0), (0.25, 13.0 - 0.25 * SL), (0.25, 13.0 - 0.25 * SL - 0.13)]
+    loft(rf, [[(x, y, z) for x, y in RC] + [(0.0, 12.78, z)] for z in (-3.92, 3.92)], 'ShIronL', caps=('ShIronL', 'ShIronL'))
+    # ---- lantern hardware: plate on the front-right post, hook, loop, hood, cage bars, lower plate
+    ln = b.piece('Lantern'); LX, LZ = 3.2, 3.7; ZB = 3.1
+    oprism(ln, (3.67, 7.6, 3.06), (1, 0, 0), (0, 1, 0), (0, 0, 1), [(-0.14, -0.2), (0.14, -0.2), (0.14, 0.2), (-0.14, 0.2)], 0.05, 'ShIron')
+    tube8(ln, [(3.67, 7.6, 3.1), (3.64, 7.86, 3.24), (3.54, 8.0, 3.42), (3.4, 8.04, 3.58), (3.27, 7.99, 3.68), (3.2, 7.9, 3.7), (3.2, 7.84, 3.7)], 0.05, 'ShIron', sides=6, up=(1, 0, -1))
+    tube_loop(ln, [(LX, 7.73 + 0.105 * math.cos(2 * math.pi * k / 8), LZ + 0.105 * math.sin(2 * math.pi * k / 8)) for k in range(8)], 0.028, 'ShIronL', sides=4, up=(1, 0, 0))
+    hb = [(LX - 0.85, 7.32, ZB), (LX + 0.85, 7.32, ZB), (LX + 0.85, 7.32, LZ + 0.85), (LX - 0.85, 7.32, LZ + 0.85)]; ht = [(LX - 0.14, 7.64, LZ - 0.14), (LX + 0.14, 7.64, LZ - 0.14), (LX + 0.14, 7.64, LZ + 0.14), (LX - 0.14, 7.64, LZ + 0.14)]
+    loft(ln, [hb, ht], 'ShIron', caps=(None, 'ShIron'))
+    loft(ln, [[(x, y - 0.0, z) for x, y, z in hb], [(x, y - 0.04, z) for x, y, z in ht]], 'ShIronL', inward=True)
+    sk = Sk(ln)
+    for sx in (-1, 1):
+        for sz, yt_ in ((-1, 7.35), (1, 7.44)):
+            x, z = LX + sx * 0.55, LZ + sz * 0.55; bx(sk, (x - 0.0325, 5.85, z - 0.0325), (x + 0.0325, yt_, z + 0.0325), 'ShIron', faces='xXzZ')
+    bx(sk, (LX - 0.8, 5.75, ZB), (LX + 0.8, 5.85, LZ + 0.8), 'ShIronL', faces='xXyYzZ')
+    sk.done()
+    b.forbid('Bucket', 'Housing'); b.forbid('Bucket', 'Water'); b.forbid('Bucket', 'Spindle'); b.forbid('Spindle', 'Housing'); b.forbid('Lantern', 'Posts'); b.forbid('Lantern', 'Roof')
+    b.forbid('Crank', 'Roof'); b.forbid('Lantern', 'Curb'); b.forbid('Rope', 'Housing')
+    def stage():
+        p = Piece('stage'); p.blob(0.7, 0.7, 0.7, LX, 6.6, LZ, color='Butter'); return [p]
+    b.stage = stage; b.floor_y = 0.0
+    return b
+
 T_TERRA = ('TerraL', 'Terra', 'TerraS', 'TerraD'); T_BERRY = ('BerryL', 'BerryL', 'Berry', 'BerryS')
 BUILDERS = [log_store, woodpile, lambda: hedge(4, 22, '4x22', 3), lambda: hedge(3, 23, '3x23', 5), lambda: hedge(3, 16, '3x16', 7),
             paddling_pool, beach_ball, splash_puddle, watering_can, lambda: plant_pot('Large', 1.0, T_TERRA), lambda: plant_pot('Small', 0.68, T_BERRY),
             hose_reel, bird_feeder, mossy_stone, flower_bed, edging_run, runner_bean_row, bean_trellis, climbing_rose_row,
             lambda: veg_bed('VegBedCabbage', 'cabbage', 23), lambda: veg_bed('VegBedCarrot', 'carrot', 29), lambda: veg_bed('VegBedLettuce', 'lettuce', 31), picnic_table,
             wall_planter, hung_spade, hung_rake, climbing_vine, gnome, patio_table_top, blossom_trunk, picnic_table_tea,
-            shed_spade, shed_fork, shed_watering_can, wheelbarrow, bird_bath, laundry_basket, potting_bench]
+            shed_spade, shed_fork, shed_watering_can, wheelbarrow, bird_bath, laundry_basket, potting_bench,
+            garden_shed, wishing_well]
 
 # =============================================================== run
 def setup_render(res=800):
@@ -2738,6 +3194,7 @@ APPROVED_05 = ['VegBedCabbage', 'VegBedCarrot', 'VegBedLettuce', 'PicnicTable'] 
 APPROVED_06 = ['WallPlanter', 'HungSpade', 'HungRake', 'ClimbingVine', 'Gnome', 'PatioTableTop', 'BlossomTrunk', 'PicnicTableTea']   # the detail pass: Model GrandmasBackyardMapMeshes06, asset id 115140493350610
 APPROVED_07 = ['ShedSpade', 'ShedFork', 'ShedWateringCan', 'Wheelbarrow', 'BirdBath', 'LaundryBasket', 'PottingBench']   # detail pass 2: Model GrandmasBackyardMapMeshes07, asset id 101352697391954
 # set 07 mesh ids: ShedSpade 120420544665796, ShedFork 99138647840764, ShedWateringCan 139269820609649, Wheelbarrow 109514244853481, BirdBath 82026829366024, LaundryBasket 104711750733905, PottingBench 101754580469676
+APPROVED_08 = ['Shed', 'WishingWell']   # buildings: Model GrandmasBackyardMapMeshes08, asset id 125828566309855 (revision 3)
 
 def merged(b):
     """The whole prop as one mesh: every piece's faces, colours and smoothing, nothing dropped."""
@@ -2754,7 +3211,7 @@ def export_main():
     items = []; manifest = {'meshes': []}; bad = False
     for fn in BUILDERS:
         b = fn()
-        if b.name[len('GrandmasBackyard'):] not in {'03': APPROVED_03, '04': APPROVED_04, '05': APPROVED_05, '06': APPROVED_06, '07': APPROVED_07}.get(EXPORT, APPROVED): continue
+        if b.name[len('GrandmasBackyard'):] not in {'03': APPROVED_03, '04': APPROVED_04, '05': APPROVED_05, '06': APPROVED_06, '07': APPROVED_07, '08': APPROVED_08}.get(EXPORT, APPROVED): continue
         b.finish(); clip = clip_check(b); cr = colour_report(b); m = merged(b)
         bad = bad or bool(clip['hits']) or m.tris > PROP_BUDGET or cr['nearest_reserved'][0] < 70
         manifest['meshes'].append({'name': m.name, 'triangles': m.tris, 'size': m.size, 'centre_from_origin': m.centre, 'pieces': len(b.pieces)})

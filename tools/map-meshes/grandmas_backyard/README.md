@@ -182,3 +182,21 @@ is on the z 16.25 side. The replaced Parts and meshes (the Edges spade and fork 
 ShedYard Wheelbarrow and PottingBench, Focal BirdBath, Laundry Basket) are in `ServerStorage.I99Kit2Backup` with
 `I99OrigParent`. Nearest bot link by box: BirdBath 1.30, LaundryBasket 1.27, Wheelbarrow 2.28, PottingBench 2.32,
 the shed tools 4.99 or more. Low cover tops: Wheelbarrow 3.35, PottingBench 3.35.
+
+Set 08 (2026-12-18, uploaded and placed): `--export08` writes two meshes to
+`grandmas_backyard_map_meshes_08.glb` (md5 `b7e8f3f902cd976bdb7a5fc3c20cd4aa`, 6,168 triangles): Shed 3,464 and
+WishingWell 2,704 (steep roof, ridge top at 13.0, four shingle courses a slope, diamond vent in the south gable). Both are built in map axes around their cover box (pivot = the box's bottom centre: shed
+(56, 0, 0), well (-1, 0, 26)), so they are placed without rotation and cover every visible box face once the cover
+box goes invisible. The door lamp and well lantern glows stay map parts; only their housings are modelled. Wall boards
+are cut out behind doors and windows, so no two parallel faces in different colours are closer than 0.035.
+Uploaded as Model `GrandmasBackyardMapMeshes08`, asset id 125828566309855, group 237084865. Revision 2 widens the
+well siding 0.07 into each corner post (a slit showed beside the post chamfer in Studio); the shed bytes are the same
+in every revision. Revision 3 trims the well plinth and curb lips from 0.25 to 0.10 (footprint 8.2 x 6.2) to clear bot
+link 82-88. Mesh ids: Shed 132562792062219, WishingWell 79067131765597. Placed in
+`04_Dressing.Meshes.Kit2.Detail3` at centres (55.255, 7.225, 0.213) and (-0.925, 6.5, 26.315). The block shed (96
+parts) and block well (50 parts) are in `ServerStorage.I99Kit2Backup` with `I99OrigParent`; the lamp glow, perch
+lantern, rake and well lantern glow stay as map parts. `02_Cover.Shed` and `02_Cover.WishingWell` are invisible and
+otherwise unchanged. The set 07 spade and fork moved 0.148 and 0.152 north to rest on the new board face at z -8.10,
+and the rake moved 0.15 west. Saved as place version 263. Link distances by mesh vertices: Shed 3.23 below y 7;
+WishingWell plinth and curb 1.25 and post foot collars 1.22 from link 82-88 (cover box 1.39). The well roof eave at
+y 9.5 overhangs that link to 0.14 in plan, above the 7 stud band.
