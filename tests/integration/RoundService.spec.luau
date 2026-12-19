@@ -130,4 +130,59 @@ describe("RoundService", function()
 		RoundService.removeParticipant(-904)
 		stop()
 	end)
+
+	-- #136: a body that dies while its replacement for the new round is still loading (a player's
+	-- LoadCharacterAsync yields) is last round's body. Its Died must not take the player out of the new round.
+	it("keeps a player in the new round when their old body dies while the new one loads", function()
+		RoundService.step(RoundService.snapshot().endsAt) -- the empty Draft left above ends the match
+		RoundService.step(RoundService.snapshot().endsAt) -- MatchEnd -> Intermission
+		expect(RoundService.snapshot().phase).toBe("Intermission")
+
+		local holding = false
+		local release = Instance.new("BindableEvent")
+		RoundService.addParticipant(-905, function(at: CFrame): Model?
+			if holding then
+				release.Event:Wait()
+			end
+			return rig(-905, at)
+		end)
+		join(-906)
+		RoundService.step(RoundService.snapshot().endsAt) -- waiting ends: the countdown starts
+		RoundService.step(RoundService.snapshot().endsAt) -- round 1
+		RoundService.step(RoundService.snapshot().endsAt) -- time up, 2 standing: the draft
+		expect(RoundService.snapshot().phase).toBe("Draft")
+
+		local old: Model? = nil
+		for _, m in models do
+			if m.Name == "RoundStandIn-905" and m.Parent then
+				old = m
+			end
+		end
+		assert(old, "-905 has a body from round 1")
+		local humanoid = old:FindFirstChildOfClass("Humanoid")
+		assert(humanoid, "the stand-in rig has a Humanoid")
+		local died = false
+		humanoid.Died:Connect(function()
+			died = true
+		end)
+
+		holding = true
+		local start = RoundService.snapshot().endsAt
+		RoundService.step(start) -- round 2: -905's new body is loading
+		expect(RoundService.snapshot().phase).toBe("Round")
+		humanoid.Health = 0 -- last round's body dies before the new one lands
+		task.wait()
+		expect(died).toBe(true)
+		holding = false
+		release:Fire()
+		task.wait()
+
+		RoundService.step(start + 1)
+		local snap = RoundService.snapshot()
+		expect(snap.phase).toBe("Round")
+		expect(table.find(snap.knockoutOrder, -905)).toBeNil()
+		RoundService.removeParticipant(-905)
+		RoundService.removeParticipant(-906)
+		release:Destroy()
+	end)
 end)
