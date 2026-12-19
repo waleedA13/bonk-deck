@@ -162,3 +162,23 @@ parasol pole, `BlossomTrunk` at the map origin under the kit 1 canopy, `PicnicTa
 `FenceDecor` items, `Focal.Gnome`, 14 `Patio.Table` cloth and crockery parts, the kit 1 `Tree.Trunk`, the set 05
 `PicnicTable_Mesh` and the kit 1 `Story.TeaSet` sit in `ServerStorage.I99Kit2Backup` with `I99OrigParent`.
 Saved as place version 254, not published.
+
+Set 07 (detail pass 2): `--export07` merges `ShedSpade` (504 triangles), `ShedFork` (492),
+`ShedWateringCan` (702), `Wheelbarrow` (2,057), `BirdBath` (1,540), `LaundryBasket` (1,960) and `PottingBench` (2,718),
+9,973 in all. The spade and the fork are modelled upright with their backs to +Z, so each is leant on the shed at its
+own angle when placed. The wheelbarrow has its wheel at the -X end and tops out at 3.37; the potting bench has its back
+rail on the +Z side (turn it half round where the back board faces -Z) and tops out at 3.35. The bird bath bowl is 2.9
+across, not the 3.3 of the design guide, because a bot link passes 2.88 from its centre and a hedge stands to the east.
+Colours near HUD yellow or Danger in the guide were swapped for kit colours (Bamboo, HoneyL, HoneyM, Terra, TerraL).
+
+Detail 2 upload 2026-12-18: set 07 is Model `GrandmasBackyardMapMeshes07`, asset id `101352697391954`, group 237084865,
+moderation Approved (GLB md5 `8aab3cc419637793cc7c095b0d122ee9`). Mesh ids: ShedSpade `120420544665796`, ShedFork `99138647840764`, ShedWateringCan `139269820609649`, Wheelbarrow `109514244853481`, BirdBath `82026829366024`, LaundryBasket `104711750733905`, PottingBench `101754580469676`.
+Placed 2026-12-18 in `04_Dressing.Meshes.Kit2.Detail2` (place version 257, saved, not published): ShedSpade and
+ShedFork lean on the shed's blue north wall (spade tip (62.0, -8.71) pitched 7 degrees, fork tip (63.75, -8.86)
+pitched 9 degrees, between the plank seams), ShedWateringCan at (59.6, -10.6) turned 25 degrees, Wheelbarrow on its
+cover box at (43, -18) with the wheel at -X, BirdBath at (15.2, -5.5), LaundryBasket at (2.85, 20.8) turned -20
+degrees with the cloth and peg pocket facing the lawn, PottingBench at (48, 18) turned 180 degrees so the back rail
+is on the z 16.25 side. The replaced Parts and meshes (the Edges spade and fork Parts, ShedTools WateringCan2, the
+ShedYard Wheelbarrow and PottingBench, Focal BirdBath, Laundry Basket) are in `ServerStorage.I99Kit2Backup` with
+`I99OrigParent`. Nearest bot link by box: BirdBath 1.30, LaundryBasket 1.27, Wheelbarrow 2.28, PottingBench 2.32,
+the shed tools 4.99 or more. Low cover tops: Wheelbarrow 3.35, PottingBench 3.35.

@@ -7,6 +7,7 @@
 #   ... kit2.py -- <upload dir> --export04 [--render]  the same for set 04 (the two bean rows and the rose row)
 #   ... kit2.py -- <upload dir> --export05 [--render]  the same for set 05 (the three veg beds and the picnic table)
 #   ... kit2.py -- <upload dir> --export06 [--render]  the same for set 06 (the detail pass: fence props, gnome, table top, tea set, trunk)
+#   ... kit2.py -- <upload dir> --export07 [--render]  the same for set 07 (detail pass 2: shed tools, wheelbarrow, bird bath, laundry basket, potting bench)
 # Writes <out dir>/kit2_report.json (pieces, triangles, sizes, clip check) and, with --render, qa2/<prop>_<view>.jpg.
 # Same rules as kit.py (imported for Prop, PAL and the helpers): Roblox axes in every call (x east, y up, z south,
 # studs), front = -Z, origin at bottom centre, flat sRGB vertex colours, 1-segment bevels, no random module (Rng below
@@ -21,7 +22,7 @@ import kit as K
 from kit import Prop, ci, B, scallop
 
 OUT = K.OUT; RENDER = K.RENDER; ONLY = K.ONLY
-EXPORT = '06' if '--export06' in K.argv else '05' if '--export05' in K.argv else '04' if '--export04' in K.argv else '03' if '--export03' in K.argv else '02' if '--export' in K.argv else None   # merge the approved props (APPROVED below) and write the GLB and its manifest
+EXPORT = '07' if '--export07' in K.argv else '06' if '--export06' in K.argv else '05' if '--export05' in K.argv else '04' if '--export04' in K.argv else '03' if '--export03' in K.argv else '02' if '--export' in K.argv else None   # merge the approved props (APPROVED below) and write the GLB and its manifest
 PROP_BUDGET = 12000   # hedges, bean rows: 5,000; veg beds: 6,000 (checked in the reports)
 RESERVED = {'Curse green': (0x8B, 0xE3, 0x3B), 'HUD yellow': (0xFF, 0xDC, 0x5A), 'Danger': (0xFF, 0x55, 0x32)}
 
@@ -2184,12 +2185,482 @@ def picnic_table_tea():
     b.notes['leaf_intersections'] = leaf_intersections(b, skip=tuple(nm for nm in b.pieces if nm != 'TeaSet_Daisy'))
     return b
 
+# =============================================================== set 07: the second detail pass
+# Shed tools (spade, fork, watering can), wheelbarrow, bird bath, laundry basket and potting bench. The spade and the
+# fork are modelled upright (tip on the ground, back to +Z) so each can be leant at its own angle when placed.
+for _n, _h in (('HoneyL', 'DDB590'), ('HoneyM', 'D8AE86'), ('WickerD', 'BE8650'), ('WickerRim', 'D49A58'), ('BenchLeg', 'C98A52'),
+               ('BenchRail', 'CF9055'), ('BenchApron', 'D59A5E'), ('Tyre', '414B65'), ('TyreL', '536080'), ('HubBlue', '83B8D4'),
+               ('SoilL', '895638'), ('SoilD', '593625'), ('BathStone', 'E5D1B5'), ('BathStoneL', 'F0DFC5'), ('BathStoneS', 'D6C5AD'),
+               ('BathStoneD', 'C2B097'), ('Water', '79C4E7'), ('WaterL', 'C0EAF4'), ('BirdPink', 'ED93BA'), ('BirdPinkS', 'D8789F'),
+               ('BirdBlue', '83B4DC'), ('BirdBlueS', '6496C8'), ('Beak', 'DB965D'), ('Chest', 'FFF0D8'), ('TowelSky', '99C4E8'),
+               ('TowelSkyS', '7FAFD9'), ('CheckPink', 'EFA4C0'), ('CheckPinkL', 'F8CEDD'), ('Rope', 'EBCFA6'), ('RopeS', 'D6B98C')):
+    if _n not in K.PAL: K.PAL[_n] = _h; K.NAMES.append(_n); K.RGB.append(K.hx(_h))
+
+def _perp(N):
+    N = Vector(N).normalized(); a = Vector((0, 1, 0)) if abs(N.y) < 0.9 else Vector((1, 0, 0))
+    U = N.cross(a).normalized(); return U, N.cross(U).normalized(), N
+
+def bolt(p, c, N, r=0.06, h=0.045, col='SteelL', side='SteelS', n=6):
+    """A bolt head or rivet standing on a surface at c, along N."""
+    U, W, N = _perp(N); oprism(p, Vector(c) - N * 0.015, U, W, N, oval(r, r, n), h + 0.015, col, side=side)
+
+def tube_loop(p, pts, r, col, sides=6, up=(0, 1, 0), ph=0.0):
+    """A closed tube through Roblox points (a rolled rim, a rope ring). r = radius or (side, up)."""
+    P = [Vector(q) for q in pts]; n = len(P); upv = Vector(up); rings = []
+    ra, rb = r if isinstance(r, tuple) else (r, r)
+    for i in range(n):
+        tg = (P[(i + 1) % n] - P[i - 1]).normalized(); u = tg.cross(upv).normalized(); v = u.cross(tg).normalized()
+        rings.append([tuple(P[i] + u * (ra * math.cos(ph + 2 * math.pi * k / sides)) + v * (rb * math.sin(ph + 2 * math.pi * k / sides))) for k in range(sides)])
+    loft(p, rings + [rings[0]], col)
+
+def plank(p, c, U, W, N, su, sw, sn, col, side=None, ch=0.035, base=None):
+    """A board: c = the middle of its under face, su along U, sw along W, sn thick along N, top edges chamfered."""
+    c = Vector(c); U = Vector(U); W = Vector(W); N = Vector(N); side = side or col
+    ring = lambda k, h: [tuple(c + U * (a * (su / 2 - k)) + W * (b_ * (sw / 2 - k)) + N * h) for a, b_ in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    loft(p, [ring(0, 0), ring(0, sn - ch), ring(ch, sn)], lambda k, i: side if k == 0 else col, caps=(base, col))
+
+def post(p, x, z, y0, y1, sx, sz, col, side=None, ch=0.05, top=None):
+    """An upright post with chamfered edges and a chamfered top."""
+    side = side or col
+    rg = lambda k, y: [(x + a, y, z + b_) for a, b_ in rect8(sx / 2 - k, sz / 2 - k, ch)]
+    loft(p, [rg(0, y0), rg(0, y1 - ch), rg(ch, y1)], lambda k, i: (top or col) if k else (col if i in (0, 4) else (side if i in (2, 6) else col)), caps=(None, top or col))
+
+def slab(p, c, U, W, N, L, wd, th, col, side=None, ch=None):
+    """A soft-edged bar: an eight-sided section (wd along W, th along N) run L along U, centred on c."""
+    c = Vector(c); U = Vector(U); W = Vector(W); N = Vector(N); side = side or col; ch = ch or th * 0.3
+    sec = rect8(wd / 2, th / 2, ch)
+    loft(p, [[tuple(c + U * e + W * a + N * b_) for a, b_ in sec] for e in (-L / 2, L / 2)], lambda k, i: col if i in (3, 4, 5) else side, caps=(side, side))
+
+def both_sides(p, pts, faces, back):
+    """Thin leaves: the given faces turned up, and the same faces again turned down in the back colour."""
+    t = p._tmp(); tb = p._tmp(); r_mesh(t, pts, faces, tb=tb, back=back); p._merge(t); p._merge(tb)
+
+X_ = Vector((1, 0, 0)); Y_ = Vector((0, 1, 0)); Z_ = Vector((0, 0, 1))
+
+def _tool_frame():
+    return (lambda u, y, d: (-u, y, -d)), Vector((-1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, -1))
+
+def shed_stage():
+    """Render only: the shed's plank wall behind a leaning tool."""
+    p = Piece('stage')
+    for i in range(8): p.box(0.94, 12.0, 0.2, -3.5 + i, 0, 0.26, 'TeaBlue' if i % 2 else 'TeaBlueS', bevel=0.03)
+    return [p]
+
+WOOD6 = ('HoneyL', 'HoneyL', 'HoneyM', 'Bamboo', 'HoneyM', 'HoneyL')
+
+def _d_handle(b, F, y0):
+    """A wooden D handle on a shaft that ends at y0: a turned throat, two arms and a cross grip. 0.75 wide, 0.55 tall."""
+    g = b.piece('Grip'); ph = math.pi / 8
+    loft(g, [[F(a, y, c_) for a, c_ in oval(ru, rd, 6, 0)] for ru, rd, y in ((0.105, 0.115, y0 - 0.2), (0.125, 0.125, y0 - 0.16), (0.14, 0.12, y0 - 0.02), (0.11, 0.095, y0 + 0.05))],
+         lambda k, i: ('Bamboo', 'HoneyM', 'HoneyL')[k], caps=('Bamboo', 'HoneyL'))
+    yg = y0 + 0.47
+    for su in (-1, 1):
+        sweep(g, [F(su * 0.06, y0 - 0.03, 0), F(su * 0.2, y0 + 0.16, 0), F(su * 0.295, y0 + 0.34, 0), F(su * 0.305, yg, 0)], [(0.068, 0.062)] * 4,
+              lambda k, i: WOOD6[i], sides=6, up=(0, 0, 1))
+    sweep(g, [F(-0.375, yg, 0), F(-0.335, yg, 0), F(0.335, yg, 0), F(0.375, yg, 0)], [0.05, 0.075, 0.075, 0.05],
+          lambda k, i: 'HoneyL' if i in (0, 1, 5) else 'HoneyM', sides=6, up=(0, 0, 1))
+    return g
+
+def _socket(b, F, U, Y, D, y0=1.22):
+    """A riveted steel socket, 0.48 long, with a strap running down onto the head."""
+    so = b.piece('Socket')
+    loft(so, [[F(a, y, c_) for a, c_ in oval(r, r, 8, math.pi / 8)] for r, y in ((0.12, y0), (0.12, y0 + 0.42), (0.137, y0 + 0.42), (0.137, y0 + 0.48), (0.1, y0 + 0.485))],
+         lambda k, i: ('SteelD', 'Slate', 'SteelS', 'SteelD')[k] if k else ('SteelD' if i % 2 else 'Slate'), caps=('SteelD', 'SteelD'))
+    for yy in (y0 + 0.13, y0 + 0.31): bolt(so, F(0, yy, 0.111), D, r=0.04, h=0.03)
+    return so
+
+def _shaft(b, F, y0, y1):
+    sweep(b.piece('Shaft'), [F(0, y0, 0), F(0, y1, 0)], [0.09, 0.09], lambda k, i: 'BambooM' if i in (1, 5) else 'Bamboo', sides=8, up=(0, 0, 1), ph=math.pi / 8)
+
+def shed_spade():
+    """Spade standing on its tip: a pointed blade with a centre ridge, a pale cutting edge and folded shoulders, a
+    riveted socket, a wooden shaft and a wooden D handle. Modelled upright; it is leant on the shed when placed."""
+    b = Build('GrandmasBackyardShedSpade', front_az=-24.0, detail=((0, 1.0, 0), 1.2)); b.detail2 = ((0, 4.75, 0), 0.85)
+    b.stage = shed_stage; b.eyes = [('eye', (3.0, 4.7, -9.5), (0, 2.6, 0))]
+    F, U, Y, D = _tool_frame()
+    bl = b.piece('Blade'); rows = [0, 0.3, 0.55, 0.85, 1.1, 1.24, 1.3]; hw = [0.55, 0.55, 0.55, 0.47, 0.3, 0.13, 0.06]; ts = [-1, -0.5, 0, 0.5, 1]
+    def fr(s_, t_, back):
+        k = 1 - 0.9 * s_ / 1.3; ridge = 0.08 * k * max(0.0, 1 - abs(t_) * 2); curl = 0.07 * t_ * t_
+        return F(t_ * hw[rows.index(s_)], 1.3 - s_, curl + (-0.035 if back else 0.035 + ridge))
+    sheet(bl, [[fr(s_, t_, False) for t_ in ts] for s_ in rows], [[fr(s_, t_, True) for t_ in ts] for s_ in rows],
+          lambda i, j: 'SteelL' if i >= 4 else ('SteelS', 'Steel', 'SteelL', 'Steel')[j], 'SteelD', 'SteelD')
+    for su in (-1, 1): obox(bl, F(su * 0.375, 1.325, 0.075), U, Y, D, 0.3, 0.07, 0.12, 'SteelL', side='SteelS')   # shoulders folded back
+    so = _socket(b, F, U, Y, D)
+    sweep(so, [F(0, 1.3, 0.04), F(0, 1.08, 0.085), F(0, 0.9, 0.1)], [(0.08, 0.1), (0.055, 0.07), (0.024, 0.03)], 'SteelD', sides=6, up=(1, 0, 0))
+    _shaft(b, F, 1.62, 4.5); _d_handle(b, F, 4.6)
+    b.forbid('Blade', 'Shaft'); b.forbid('Blade', 'Grip'); b.forbid('Socket', 'Grip')
+    return b
+
+def shed_fork():
+    """Garden fork standing on its tines: four tapered tines that curve forward at the tips, an arched yoke, a
+    riveted socket, a wooden shaft and a wooden D handle. Modelled upright; it is leant on the shed when placed."""
+    b = Build('GrandmasBackyardShedFork', front_az=-24.0, detail=((0, 0.95, 0), 1.2)); b.detail2 = ((0, 4.6, 0), 0.85)
+    b.stage = shed_stage; b.eyes = [('eye', (3.0, 4.7, -9.5), (0, 2.6, 0))]
+    F, U, Y, D = _tool_frame()
+    hd = b.piece('Yoke')
+    sweep(hd, [F(-0.575, 1.08, 0), F(-0.52, 1.17, 0), F(0, 1.25, 0), F(0.52, 1.17, 0), F(0.575, 1.08, 0)],
+          [(0.05, 0.045), (0.06, 0.05), (0.085, 0.07), (0.06, 0.05), (0.05, 0.045)],
+          lambda k, i: ('SteelL', 'Steel', 'SteelS', 'SteelD', 'SteelS', 'Steel')[i], sides=6, up=(0, 0, 1))
+    for n_, (u, yt) in enumerate(((-0.555, 1.12), (-0.185, 1.21), (0.185, 1.21), (0.555, 1.12))):
+        ss = (0.0, 0.45, 0.8, 1.0)
+        sweep(b.piece(f'Tine_{n_}'), [F(u, yt * (1 - s_), 0.2 * s_ ** 2.4) for s_ in ss], [(0.052 - 0.038 * s_, 0.042 - 0.03 * s_) for s_ in ss],
+              lambda k, i: ('Steel', 'SteelL', 'SteelS', 'SteelD')[i], sides=4, up=(1, 0, 0))
+    so = _socket(b, F, U, Y, D)
+    sweep(so, [F(0, 1.26, 0), F(0, 1.14, 0)], [(0.1, 0.09), (0.07, 0.06)], 'SteelD', sides=6, up=(1, 0, 0), caps=(False, False))
+    _shaft(b, F, 1.62, 4.35); _d_handle(b, F, 4.45)
+    b.forbid('Tine', 'Shaft'); b.forbid('Tine', 'Grip'); b.forbid('Socket', 'Grip'); b.forbid('Tine', 'Tine'); b.forbid('Yoke', 'Shaft')
+    return b
+
+def shed_watering_can():
+    """Lilac watering can: a twelve-sided tapered body on a foot ring with two raised bands and a rolled lip, an open
+    filling hole with water inside, a half cover, a spout with a rose (seven holes), a strap loop at the back and an
+    arched carrying strap."""
+    b = Build('GrandmasBackyardShedWateringCan', front_az=-25.0, detail=((-1.2, 1.25, 0), 0.8)); b.detail2 = ((0.2, 1.55, 0), 0.9)
+    b.eyes = [('eye', (3.0, 4.7, -8.5), (0, 1.0, 0))]
+    R = lambda y: 0.74 - 0.14 * (y - 0.14) / 1.36; ph = math.pi / 12
+    prof = [(0.775, 0), (0.775, 0.12)]
+    for y0 in (0.42, 0.98): prof += [(R(y0), y0), (R(y0) + 0.035, y0 + 0.015), (R(y0 + 0.12) + 0.035, y0 + 0.105), (R(y0 + 0.12), y0 + 0.12)]
+    prof += [(R(1.44), 1.44), (R(1.44) + 0.045, 1.455), (R(1.5) + 0.045, 1.53), (R(1.5) - 0.03, 1.545), (0.55, 1.27)]
+    cols = ['LavS', 'LavD', 'LavS', 'LavS', 'LavS', 'Lav', 'LavS', 'LavS', 'LavS', 'Lav', 'LavL', 'LavL', 'LavL', 'LavD']
+    lathe2(b.piece('Body'), 0, 0, prof, 12, cols, ph=ph, caps=('LavD', 'Water'))
+    b.piece('Cover').prism([(0.6 * math.cos(a), 0.6 * math.sin(a)) for a in [math.radians(90 + 180 * i / 6) for i in range(7)]], 0.06, 0, 1.54, 0, 'LavL', side_color='LavS')
+    sp = b.piece('Spout'); A = Vector((-0.5, 0.36, 0)); Bp = Vector((-1.5, 1.3, 0)); dr = (Bp - A).normalized()
+    sweep(sp, [A, A.lerp(Bp, 0.5), Bp], [0.21, 0.145, 0.105], lambda k, i: ('LavL', 'Lav', 'LavS', 'LavS', 'LavD', 'LavS', 'Lav', 'LavL')[i], sides=8, up=(0, 0, 1), caps=(False, False))
+    sweep(sp, [A + dr * 0.2, A + dr * 0.36], [0.235, 0.215], 'LavS', sides=8, up=(0, 0, 1), caps=(False, False))
+    ro = b.piece('Rose'); C = Bp + dr * 0.3; Up = dr.cross(Z_).normalized()
+    rings, _ = sweep_rings([Bp - dr * 0.04, Bp + dr * 0.04, C - dr * 0.03, C], [0.125, 0.125, 0.22, 0.2], sides=8, up=(0, 0, 1))
+    loft(ro, rings, lambda k, i: ('LavS', 'Ivory', 'DaisyS')[k], caps=('LavS', 'Daisy'))
+    for (a, c_) in [(0, 0)] + [(0.115 * math.cos(math.radians(60 * i)), 0.115 * math.sin(math.radians(60 * i))) for i in range(6)]:
+        oprism(ro, C + Up * a + Z_ * c_ - dr * 0.01, Up, Z_, dr, [(0.03 * e, 0.03 * f_) for e, f_ in oval(1, 1, 4)], 0.022, 'LavD', side='LavD')
+    strap = lambda k, i: ('LavL', 'LavS', 'LavD', 'LavS')[i]
+    lp = b.piece('Loop')
+    sweep(lp, [(0.52, 1.3, 0), (0.92, 1.36, 0), (1.2, 1.14, 0), (1.24, 0.82, 0), (1.02, 0.52, 0), (0.62, 0.4, 0)], [(0.055, 0.15)] * 6, strap, sides=4, up=(0, 0, 1), ph=math.pi / 4, caps=(False, False))
+    for (x, y, sl) in ((0.64, 1.3, 0.1), (0.73, 0.42, 0.1)): obox(lp, (x, y, 0), Vector((-sl, 1, 0)).normalized(), Z_, Vector((1, sl, 0)).normalized(), 0.26, 0.3, 0.07, 'LavL', side='LavS')
+    cy = b.piece('Carry'); arc = [(0.02 + 0.52 * math.cos(math.radians(a)), 1.5 + 0.56 * math.sin(math.radians(a)), 0) for a in (180, 154, 128, 103, 77, 52, 26, 0)]
+    sweep(cy, [(-0.5, 1.46, 0)] + arc[1:-1] + [(0.54, 1.46, 0)], [(0.05, 0.13)] * 8, strap, sides=4, up=(0, 0, 1), ph=math.pi / 4, caps=(False, False))
+    for x in (-0.5, 0.54): obox(cy, (x, 1.57, 0), X_, Z_, Y_, 0.16, 0.24, 0.06, 'LavL', side='LavS')
+    b.forbid('Loop', 'Carry'); b.forbid('Spout', 'Carry'); b.forbid('Rose', 'Body'); b.forbid('Rose', 'Carry'); b.forbid('Loop', 'Cover'); b.forbid('Spout', 'Cover')
+    return b
+
+# ---------------------------------------------------------------- small garden hand tools (wheelbarrow, potting bench)
+def hand_tool(b, name, o, a, n, kind, grip=('TeaBlueL', 'TeaBlue', 'TeaBlueS'), k=1.0):
+    """A trowel or a three-tine hand fork 1.1 x k long lying along a from its tip o, n = the side its face looks to."""
+    o = Vector(o); a = Vector(a).normalized(); n = Vector(n).normalized(); s = a.cross(n).normalized()
+    P = lambda l, t_, h: tuple(o + (a * l + s * t_ + n * h) * k)
+    def sw(p, pts, radii, *a_, **kw): sweep(p, pts, [tuple(v * k for v in r) if isinstance(r, tuple) else r * k for r in radii], *a_, **kw)
+    hd = b.piece(name + 'Head')
+    if kind == 'trowel':
+        rows = [(0.0, 0.018), (0.1, 0.1), (0.26, 0.145), (0.42, 0.13), (0.5, 0.07)]; ts = (-1, 0, 1)
+        g = lambda back: [[P(l, t_ * hw, 0.02 + 0.035 * t_ * t_ * (hw / 0.145) + (-0.015 if back else 0.015)) for t_ in ts] for l, hw in rows]
+        sheet(hd, g(False), g(True), lambda i, j: ('SteelL', 'Steel')[j], 'SteelD', 'SteelS')
+    else:
+        sw(hd, [P(0.34, -0.14, 0.035), P(0.36, 0, 0.035), P(0.34, 0.14, 0.035)], [(0.035, 0.03)] * 3, 'SteelS', sides=4, up=n)
+        for t_ in (-0.125, 0, 0.125):
+            sw(hd, [P(0.36, t_, 0.035), P(0.2, t_, 0.03), P(0.0, t_, 0.05)], [(0.03, 0.026), (0.026, 0.022), (0.008, 0.008)], lambda k, i: ('Steel', 'SteelL', 'SteelS', 'SteelD')[i], sides=4, up=n)
+    sw(hd, [P(0.34 if kind != 'trowel' else 0.46, 0, 0.035), P(0.52, 0, 0.07), P(0.64, 0, 0.07)], [(0.035, 0.028), (0.03, 0.03), (0.03, 0.03)], 'SteelS', sides=4, up=n)
+    gp = b.piece(name + 'Grip')
+    sw(gp, [P(0.58, 0, 0.07), P(0.66, 0, 0.07)], [0.052, 0.052], 'SteelL', sides=6, up=n)
+    sw(gp, [P(0.64, 0, 0.07), P(0.7, 0, 0.07), P(0.9, 0, 0.07), P(1.05, 0, 0.07), P(1.1, 0, 0.07)], [0.045, 0.062, 0.07, 0.06, 0.03],
+          lambda k, i: grip[0] if i in (0, 1) else (grip[1] if i in (2, 5) else grip[2]), sides=6, up=n)
+
+# ---------------------------------------------------------------- wheelbarrow
+def rrect(hx, hz, r, nc=4):
+    """A rounded rectangle as (dx, dz): nc points to a corner and one in the middle of each side."""
+    out = []
+    for q, (sx, sz) in enumerate(((1, 1), (-1, 1), (-1, -1), (1, -1))):
+        for j in range(nc):
+            a = math.radians(90 * q + 90 * j / (nc - 1)); out.append((sx * (hx - r) + r * math.cos(a), sz * (hz - r) + r * math.sin(a)))
+        out.append(((0.0, hz), (-hx, 0.0), (0.0, -hz), (hx, 0.0))[q])
+    return out
+
+def clod(p, c, r, h, rng, tone):
+    """A faceted lump of soil sitting on c."""
+    c = Vector(c); ph = rng.r(0, 6.28)
+    rg = lambda k, y: [tuple(c + Vector((k * r * rng.r(0.8, 1.1) * math.cos(ph + 2 * math.pi * i / 5), y, k * r * rng.r(0.8, 1.1) * math.sin(ph + 2 * math.pi * i / 5)))) for i in range(5)]
+    loft(p, [rg(1.0, -0.06), rg(1.05, h * 0.5), rg(0.55, h)], lambda k, i: tone[(i + k) % len(tone)], caps=(None, tone[0]))
+
+def wheelbarrow():
+    """Wheelbarrow, wheel at the -X end: a tapered terracotta tub with a rolled rim and six rivets, heaped soil with
+    clods and a trowel stuck in it, a treaded tyre on a six-spoke rim, two wooden rails with dark grips, and two braced
+    steel legs. Top under 3.5."""
+    b = Build('GrandmasBackyardWheelbarrow', front_az=-32.0, detail=((-2.2, 1.0, -0.2), 1.25)); b.detail2 = ((0.2, 2.6, 0), 1.3); b.top_shot = True
+    b.eyes = [('eye', (4.5, 4.7, -9.0), (0, 1.4, 0))]
+    rng = Rng(71); XW = -2.4; YW = 0.955
+    ry = lambda x: YW + 0.2218 * (x - XW)                    # the rails' centre line
+    rz = lambda x: 0.36 + (x - XW) * 0.3667 if x < -1.2 else (0.8 + (x + 1.2) * 0.1524 if x < 0.9 else 1.12 + (x - 0.9) * 0.0457)
+    # wheel
+    wr = lambda r, z: [(XW + r * math.cos(2 * math.pi * i / 16), YW + r * math.sin(2 * math.pi * i / 16), z) for i in range(16)]
+    ty = b.piece('Tyre')
+    loft(ty, [wr(r, z) for r, z in ((0.6, -0.17), (0.79, -0.21), (0.9, -0.13), (0.9, 0.13), (0.79, 0.21), (0.6, 0.17))], lambda k, i: ('Tyre', 'TyreL', 'Tyre', 'TyreL', 'Tyre')[k])
+    for i in range(16):
+        a = 2 * math.pi * (i + 0.5) / 16; rd = Vector((math.cos(a), math.sin(a), 0)); tg = Vector((-math.sin(a), math.cos(a), 0))
+        obox(ty, Vector((XW, YW, (0.065 if i % 2 else -0.065))) + rd * 0.918, tg, Z_, rd, 0.19, 0.25, 0.075, 'TyreL', side='Tyre')
+    rm = b.piece('Rim')
+    loft(rm, [wr(r, z) for r, z in ((0.615, -0.15), (0.5, -0.13), (0.5, 0.13), (0.615, 0.15))], lambda k, i: ('HubBlue', 'TeaBlueS', 'HubBlue')[k])
+    for i in range(6):
+        a = math.radians(60 * i + 30); rd = Vector((math.cos(a), math.sin(a), 0)); tg = Vector((-math.sin(a), math.cos(a), 0))
+        obox(rm, Vector((XW, YW, 0)) + rd * 0.33, tg, Z_, rd, 0.085, 0.12, 0.4, 'HubBlue', side='TeaBlueS')
+    hub = b.piece('Hub'); h8 = lambda r, z: [(XW + r * math.cos(2 * math.pi * i / 8), YW + r * math.sin(2 * math.pi * i / 8), z) for i in range(8)]
+    loft(hub, [h8(r, z) for r, z in ((0.07, -0.47), (0.07, -0.25), (0.11, -0.25), (0.17, -0.19), (0.17, 0.19), (0.11, 0.25), (0.07, 0.25), (0.07, 0.47))],
+         lambda k, i: ('SteelS', 'SteelL', 'Steel', 'SteelS', 'Steel', 'SteelL', 'SteelS')[k], caps=('SteelL', 'SteelL'))
+    # rails, grips
+    for n_, sz in enumerate((-1, 1)):
+        rl = b.piece(f'Rail_{n_}'); xs = (-2.68, XW, -1.2, 0.9, 2.66)
+        sweep(rl, [(x, ry(x), sz * rz(max(x, XW))) for x in xs], [0.134] * 5, lambda k, i: ('Bamboo', 'HoneyL', 'HoneyM', 'BambooM')[i], sides=4, up=(0, 1, 0), ph=math.pi / 4)
+        bolt(rl, (XW, YW, sz * (rz(XW) + 0.095)), (0, 0, sz), r=0.075, h=0.05)
+        gp = b.piece(f'Grip_{n_}'); d = Vector((1, 0.2218, 0.0457 * sz)).normalized(); o = Vector((2.6, ry(2.6), sz * rz(2.6)))
+        sweep(gp, [o, o + d * 0.06, o + d * 0.07, o + d * 0.62, o + d * 0.7], [0.15, 0.15, 0.12, 0.12, 0.085], lambda k, i: ('TyreL', 'Tyre', 'TyreL', 'Tyre')[k], sides=8, up=(0, 1, 0))
+    # tub
+    rim_y = lambda x: 2.3 + (x + 2.0) / 3.8 * 0.4
+    bot_y = lambda x: ry(x) + 0.1
+    top = [(-0.1 + dx, rim_y(-0.1 + dx), dz) for dx, dz in rrect(1.9, 1.575, 0.55)]
+    bot = [(0.05 + dx, bot_y(0.05 + dx), dz) for dx, dz in rrect(1.3, 1.18, 0.4)]
+    mid = [tuple(Vector(q).lerp(Vector(t_), 0.38)) for q, t_ in zip(bot, top)]
+    tb = b.piece('Tub')
+    loft(tb, [bot, mid, top], lambda k, i: 'TerraS' if k == 0 else 'Terra', caps=('TerraD', None))
+    inn = [(-0.1 + dx, rim_y(-0.1 + dx) + 0.02, dz) for dx, dz in rrect(1.8, 1.475, 0.47)]
+    loft(tb, [top, inn], 'TerraL')
+    tube_loop(b.piece('TubRim'), [(q[0], q[1] + 0.02, q[2]) for q in top], 0.11, lambda k, i: 'TerraL' if i in (1, 2) else ('Terra' if i in (0, 3) else 'TerraS'), sides=6)
+    for sz in (-1, 1):
+        for x in (-1.0, 0.1, 1.2):
+            lo_ = Vector((0.05 + (x + 0.1) * 1.3 / 1.9, 0, sz * 1.18)); lo_.y = bot_y(lo_.x); hi_ = Vector((x, rim_y(x), sz * 1.575))
+            n = (hi_ - lo_).cross(X_); n = n if n.z * sz > 0 else -n
+            bolt(tb, lo_.lerp(hi_, 0.62), n, r=0.065, h=0.045)
+    # soil
+    so = b.piece('Soil'); nrm = len(inn)
+    def srg(k, h, jit):
+        return [(-0.1 + (q[0] + 0.1) * k + rng.r(-jit, jit), rim_y(-0.1 + (q[0] + 0.1) * k) + 0.02 + h + rng.r(-jit, jit) * 0.6, q[2] * k + rng.r(-jit, jit)) for q in inn]
+    loft(so, [srg(1.0, 0, 0), srg(0.74, 0.27, 0.05), srg(0.42, 0.47, 0.05), srg(0.14, 0.53, 0.02)], lambda k, i: ('Soil', 'Soil', 'SoilL')[k] if (i * 7 + k * 3) % 5 else ('SoilD', 'SoilL', 'Soil')[k], caps=(None, 'SoilL'))
+    hgt = lambda k: 0.27 * (1 - k) / 0.26 if k > 0.74 else (0.27 + 0.2 * (0.74 - k) / 0.32 if k > 0.42 else 0.47 + 0.06 * (0.42 - k) / 0.28)
+    for n_, (ang, k, r) in enumerate(((20, 0.5, 0.2), (75, 0.62, 0.17), (130, 0.45, 0.21), (170, 0.7, 0.16), (215, 0.5, 0.2), (265, 0.66, 0.17), (310, 0.5, 0.21), (345, 0.74, 0.15), (95, 0.16, 0.2), (250, 0.2, 0.19), (40, 0.8, 0.13))):
+        a = math.radians(ang); x = -0.1 + 1.8 * k * math.cos(a) * 0.9; z = 1.475 * k * math.sin(a) * 0.9
+        clod(so, (x, rim_y(x) + 0.02 + hgt(k * 0.95), z), r, r * 0.95, rng, (('SoilL', 'Soil', 'SoilD'), ('Soil', 'SoilD', 'SoilL'), ('SoilL', 'SoilL', 'Soil'))[n_ % 3])
+    a = Vector((0.35, 0.5, -0.79)).normalized(); n0 = Vector((0.8, 0.3, 0.5))
+    hand_tool(b, 'Trowel', (-0.4, 2.75, -0.2), a, n0 - a * n0.dot(a), 'trowel', grip=('Mint', 'Mint', 'MintS'))
+    # legs
+    lg = b.piece('Legs'); steel = lambda k, i: ('SteelS', 'SteelL', 'SteelD', 'SlateD')[i]
+    for sz in (-1, 1):
+        z = sz * rz(1.25)
+        sweep(lg, [(1.25, ry(1.25) - 0.05, z), (1.5, 0.75, z), (1.62, 0.06, z)], [0.1] * 3, steel, sides=4, up=(0, 0, 1), ph=math.pi / 4)
+        sweep(lg, [(0.45, ry(0.45) - 0.05, sz * rz(0.45)), (1.47, 0.86, z)], [0.075] * 2, steel, sides=4, up=(0, 0, 1), ph=math.pi / 4)
+        plank(lg, (1.66, 0, z), X_, Z_, Y_, 0.5, 0.24, 0.07, 'SteelS', side='SlateD', ch=0.02)
+        bolt(lg, (1.25, ry(1.25), z + sz * 0.095), (0, 0, sz), r=0.06, h=0.04)
+    sweep(lg, [(1.53, 0.6, -rz(1.25)), (1.53, 0.6, rz(1.25))], [0.075] * 2, steel, sides=4, up=(0, 1, 0), ph=math.pi / 4, caps=(False, False))
+    b.forbid('Tyre', 'Rail'); b.forbid('Rim', 'Rail'); b.forbid('Tyre', 'Tub'); b.forbid('Tyre', 'Legs'); b.forbid('Grip', 'Tub'); b.forbid('Legs', 'Tub')
+    b.forbid('TrowelGrip', 'Tub'); b.forbid('TrowelGrip', 'TubRim'); b.forbid('Tyre', 'TubRim'); b.forbid('Rail', 'TubRim'); b.forbid('TrowelGrip', 'Soil')
+    return b
+
+# ---------------------------------------------------------------- bird bath
+def _bird(b, name, pos, yaw, tone):
+    """A small perched bird, about 0.9 long and 0.7 tall: faceted body, head, beak, tail, wings, eyes, legs."""
+    a = math.radians(yaw); f = Vector((math.cos(a), 0, math.sin(a))); r = Vector((-math.sin(a), 0, math.cos(a))); o = Vector(pos)
+    P = lambda l, h, s=0.0: o + f * l + Y_ * h + r * s
+    body, dark, chest = tone; p = b.piece(name)
+    def rg(l, h, rw, rh, tilt=0.0):
+        return [tuple(P(l + tilt * rh * math.sin(2 * math.pi * (i + 0.5) / 6), h + rh * math.sin(2 * math.pi * (i + 0.5) / 6), rw * math.cos(2 * math.pi * (i + 0.5) / 6))) for i in range(6)]
+    loft(p, [rg(-0.3, 0.3, 0.07, 0.06), rg(-0.17, 0.31, 0.16, 0.15), rg(0.0, 0.33, 0.2, 0.2), rg(0.15, 0.39, 0.17, 0.18, 0.3), rg(0.24, 0.47, 0.1, 0.1, 0.5)],
+         lambda k, i: chest if (i in (3, 4) and k >= 1) else (dark if k == 0 else body), caps=(dark, body))
+    hr = lambda rr, h, l=0.2: [tuple(P(l + rr * math.cos(2 * math.pi * i / 6), h, 0) + r * (rr * 0.95 * math.sin(2 * math.pi * i / 6))) for i in range(6)]
+    loft(p, [hr(0.1, 0.42), hr(0.155, 0.49), hr(0.16, 0.58), hr(0.1, 0.655)], lambda k, i: chest if (k == 0 and i in (0, 1, 5)) else body, caps=(None, body))
+    bk = b.piece(name + 'Beak')
+    sweep(bk, [P(0.33, 0.535), P(0.47, 0.515)], [(0.05, 0.04), (0.004, 0.004)], 'Beak', sides=4, up=(0, 1, 0))
+    sweep(p, [P(-0.24, 0.3), P(-0.52, 0.24)], [(0.07, 0.03), (0.1, 0.02)], lambda k, i: dark, sides=4, up=(0, 1, 0))
+    for sg in (-1, 1):
+        oprism(p, P(-0.02, 0.36, sg * 0.165), f, Y_, r * sg, [(-0.24, -0.05), (-0.02, -0.11), (0.13, -0.02), (0.1, 0.07), (-0.08, 0.09)], 0.05, dark, side=dark)
+        bolt(p, P(0.275, 0.56, sg * 0.125), r * sg + f * 0.35, r=0.03, h=0.02, col='Ink', side='Ink')
+        sweep(bk, [P(0.03, 0.17, sg * 0.06), P(0.04, 0.0, sg * 0.06)], [0.022, 0.022], 'Beak', sides=4, up=(1, 0, 0), caps=(False, False))
+        plank(bk, P(0.07, 0.0, sg * 0.06), f, r, Y_, 0.17, 0.07, 0.035, 'Beak', ch=0.012)
+
+def bird_bath():
+    """Stone bird bath about 4 tall with its birds: two stepped base slabs, a fluted pedestal between turned mouldings,
+    a collar, a shallow bowl 2.9 across with twelve scallops round the rim (the widest that keeps 1.2 from the bot link beside it), recessed water with two ripple marks, and a pink and
+    a blue bird perched on the rim."""
+    b = Build('GrandmasBackyardBirdBath', front_az=-20.0, detail=((0, 3.3, 0), 1.55)); b.detail2 = ((0, 1.2, 0), 1.25); b.top_shot = True
+    b.eyes = [('eye', (3.5, 4.7, -9.0), (0, 2.2, 0))]
+    ba = b.piece('Base')
+    lathe2(ba, 0, 0, [(0.925, 0), (0.925, 0.17), (0.86, 0.24), (0.75, 0.24), (0.75, 0.36), (0.7, 0.42), (0.6, 0.42)], 12,
+           ['BathStoneS', 'BathStone', 'BathStoneL', 'BathStone', 'BathStoneL', 'BathStoneL'], ph=math.pi / 12)
+    lathe2(ba, 0, 0, [(0.6, 0.42), (0.63, 0.5), (0.55, 0.6), (0.47, 0.62)], 12, ['BathStoneS', 'BathStone', 'BathStoneL'], ph=math.pi / 12, caps=(None, 'BathStoneL'))
+    pe = b.piece('Pedestal')
+    fl = lambda rr, y: [((rr if i % 2 else rr - 0.055) * math.cos(2 * math.pi * i / 24), y, (rr if i % 2 else rr - 0.055) * math.sin(2 * math.pi * i / 24)) for i in range(24)]
+    loft(pe, [fl(0.5, 0.6), fl(0.4, 1.0), fl(0.355, 1.5), fl(0.38, 1.9), fl(0.47, 2.14)], lambda k, i: 'BathStone' if i % 2 else 'BathStoneS')
+    co = b.piece('Collar')
+    lathe2(co, 0, 0, [(0.5, 2.08), (0.54, 2.13), (0.56, 2.21), (0.5, 2.27), (0.58, 2.3), (0.62, 2.36), (0.5, 2.4)], 12,
+           ['BathStoneS', 'BathStone', 'BathStoneL', 'BathStoneS', 'BathStoneL', 'BathStoneL'], ph=math.pi / 12, caps=('BathStoneS', None))
+    bw = b.piece('Bowl'); p5 = math.radians(5)
+    def sc(rr, y, k):
+        return [(rr * (1 - k * (0.0 if i % 3 == 1 else 0.075)) * math.cos(p5 + 2 * math.pi * i / 36), y, rr * (1 - k * (0.0 if i % 3 == 1 else 0.075)) * math.sin(p5 + 2 * math.pi * i / 36)) for i in range(36)]
+    under = (('BathStoneD', 'BathStoneS'), ('BathStoneS', 'BathStone'), ('BathStone', 'BathStoneL'))
+    loft(bw, [sc(0.5, 2.39, 0), sc(0.97, 2.6, 0.5), sc(1.34, 2.9, 0.9), sc(1.45, 3.06, 1), sc(1.45, 3.14, 1), sc(1.25, 3.14, 0.6), sc(1.19, 3.05, 0.3)],
+         lambda k, i: under[k][0 if i % 3 == 2 else 1] if k < 3 else ('BathStone', 'BathStoneL', 'BathStoneS')[k - 3], caps=(None, 'Water'))
+    wa = b.piece('Ripples')
+    wa.arc_mark(0.1, 3.062, -0.05, 0.54, 0.61, 200, 330, 'WaterL', n=8); wa.arc_mark(-0.12, 3.062, 0.08, 0.84, 0.91, 20, 130, 'WaterL', n=8)
+    wa.arc_mark(0.1, 3.062, -0.05, 0.22, 0.275, 30, 150, 'WaterL', n=5)
+    for name, ang, yaw, tone in (('PinkBird', 75, 190, ('BirdPink', 'BirdPinkS', 'Chest')), ('BlueBird', 255, 10, ('BirdBlue', 'BirdBlueS', 'Chest'))):
+        a = math.radians(ang); _bird(b, name, (1.35 * math.cos(a), 3.14, 1.35 * math.sin(a)), yaw, tone)
+    b.forbid('PinkBird', 'Bowl'); b.forbid('BlueBird', 'Bowl'); b.forbid('Ripples', 'Bowl'); b.forbid('Pedestal', 'Bowl')
+    return b
+
+# ---------------------------------------------------------------- laundry basket
+def soft_towel(p, c, yaw, L, wd, th, tone):
+    """A folded towel lying on c (the middle of its under side): a rounded fold roll along the front (-Z at yaw 0),
+    a slightly domed top, and the two layers showing as a notch along the back and at both ends."""
+    a = math.radians(yaw); U = Vector((math.cos(a), 0, math.sin(a))); W = Vector((-math.sin(a), 0, math.cos(a))); c = Vector(c); r = th / 2
+    sec = [(-wd / 2 + r + r * math.cos(math.radians(q)), r + r * math.sin(math.radians(q))) for q in (270, 225, 180, 135, 90)]
+    sec += [(0.0, th * 1.06), (wd / 2 - 0.07, th), (wd / 2, th * 0.88), (wd / 2, th * 0.62), (wd / 2 - 0.07, th * 0.52), (wd / 2 + 0.02, th * 0.42), (wd / 2 + 0.02, th * 0.12), (wd / 2 - 0.05, 0.0), (0.0, 0.0)]
+    cols = [tone[1], tone[1], tone[0], tone[0], tone[0], tone[0], tone[1], tone[1], tone[2], tone[2], tone[1], tone[2], tone[2], tone[2]]
+    ring = lambda e, k: [tuple(c + U * e + W * (w * k) + Y_ * (r + (h - r) * k)) for w, h in sec]
+    loft(p, [ring(-L / 2, 0.86), ring(-L / 2 + 0.07, 1.0), ring(L / 2 - 0.07, 1.0), ring(L / 2, 0.86)], lambda k, i: cols[i], caps=(tone[1], tone[1]))
+
+def laundry_basket():
+    """Woven laundry basket: an oval tapered body with five even rows of weave (each band passes over one upright
+    reed and under the next), a foot ring, a rolled rim, two loop handles, three soft folded towels, a narrow pink
+    check cloth over the front rim and a lilac fabric peg pocket hung by a strap, with three clothes pegs in it."""
+    b = Build('GrandmasBackyardLaundryBasket', front_az=-28.0, detail=((0.2, 1.0, -1.1), 1.2)); b.detail2 = ((-0.2, 1.7, 0), 1.3); b.top_shot = True
+    b.eyes = [('eye', (3.5, 4.7, -8.5), (0, 0.9, 0))]
+    H = 1.45; NS = 16; NR = 5; G = 0.03
+    A = lambda y: 1.28 + 0.24 * y / H; Bz = lambda y: 0.93 + 0.19 * y / H
+    P = lambda a, y, off=0.0: ((A(y) + off) * math.cos(a), y, (Bz(y) + off) * math.sin(a))
+    ang = lambda i: 2 * math.pi * i / NS
+    ys = [0.12 + r * (H - 0.12) / NR for r in range(NR + 1)]
+    co = b.piece('Body'); rings = [[P(ang(i), 0.0, 0.04) for i in range(NS)], [P(ang(i), 0.1, 0.04) for i in range(NS)]]; cols = ['WickerD', 'BambooS']
+    for r in range(NR):
+        rings += [[P(ang(i), ys[r]) for i in range(NS)], [P(ang(i), ys[r] + G) for i in range(NS)]]; cols += ['BambooS', 'Bamboo']
+    rings.append([P(ang(i), H) for i in range(NS)])
+    loft(co, rings, lambda k, i: cols[k], caps=('BambooS', None))
+    wv = b.piece('Weave'); t = wv._tmp()
+    for r in range(NR):
+        yb, yt = ys[r] + G, ys[r + 1]
+        for i in range(NS):
+            if (i + r) % 2: continue
+            a0, a1, am = ang(i), ang(i + 1), ang(i + 0.5)
+            pts = [P(a0, yb), P(a0, yt), P(am, yb + 0.012, 0.1), P(am, yt - 0.012, 0.1), P(a1, yb), P(a1, yt)]
+            r_mesh(t, pts, [((0, 2, 3, 1), 'Bamboo'), ((2, 4, 5, 3), 'Bamboo'), ((1, 3, 5), 'Bamboo'), ((0, 4, 2), 'BambooS')], away=(0, (yb + yt) / 2, 0))
+    wv._merge(t)
+    st = b.piece('Reeds'); da = 0.06 / 1.3
+    for i in range(NS):
+        am = ang(i + 0.5)
+        loft(st, [[P(am - da, y, -0.01), P(am - da, y, 0.06), P(am + da, y, 0.06), P(am + da, y, -0.01)] for y in (0.1, H)], 'WickerD')
+    tube_loop(b.piece('Rim'), [P(ang(i), H + 0.06, 0.035) for i in range(NS)], 0.11, lambda k, i: 'WickerRim' if i in (0, 1, 2) else 'WickerD', sides=6)
+    fi = b.piece('Inside')
+    loft(fi, [[P(ang(i), H + 0.03, -0.04) for i in range(NS)], [P(ang(i), 1.42, -0.1) for i in range(NS)]], 'BambooS', caps=(None, 'BambooS'), inward=True)
+    for n_, sx in enumerate((-1, 1)):
+        hp = [(sx * x, y, z) for x, y, z in ((1.53, 1.42, -0.46), (1.6, 1.62, -0.44), (1.7, 1.82, -0.3), (1.73, 1.88, -0.1), (1.73, 1.88, 0.1), (1.7, 1.82, 0.3), (1.6, 1.62, 0.44), (1.53, 1.42, 0.46))]
+        sweep(b.piece(f'Handle_{n_}'), hp, [0.075] * 8, lambda k, i: 'WickerRim' if i in (0, 1, 2) else 'WickerD', sides=6, up=(1, 0, 0), caps=(False, False))
+    soft_towel(b.piece('TowelCream'), (-0.52, 1.42, 0.0), 0, 1.25, 1.2, 0.3, ('Daisy', 'DaisyS', 'DaisyD'))
+    soft_towel(b.piece('TowelLav'), (-0.55, 1.742, 0.03), -6, 1.08, 0.98, 0.24, ('LavL', 'Lav', 'LavS'))
+    soft_towel(b.piece('TowelSky'), (0.72, 1.42, 0.0), 0, 1.0, 1.0, 0.4, ('SkyL', 'TowelSky', 'TowelSkyS'))
+    # the check cloth over the front rim (front = -Z): a soft fold over the rim, an uneven hem
+    cl = b.piece('Cloth'); NC = 5; a0 = math.radians(236); a1 = math.radians(257)
+    prof = [(1.47, -0.2, 0, 1), (1.62, -0.13, -0.6, 0.7), (1.68, 0.03, -1, 0), (1.64, 0.14, -0.7, -0.7), (1.53, 0.21, -0.3, -0.95), (1.3, 0.17, 0, -1), (1.06, 0.16, 0, -1), (0.84, 0.17, 0, -1)]
+    hem = (0.0, 0.09, 0.03, 0.12, 0.05); wav = lambda r, j: (0.0 if r < 5 else (r - 4) * 0.014 * (1, -1, 0.6, -0.8, 1)[j])
+    cg = lambda th: [[P(a0 + (a1 - a0) * j / (NC - 1), y + dy * th + (hem[j] if r == len(prof) - 1 else 0), o_ + do * th + wav(r, j)) for j in range(NC)] for r, (y, o_, dy, do) in enumerate(prof)]
+    sheet(cl, cg(0.0), cg(0.022), lambda i, j: 'CheckPink' if (i % 2 == 0 and j % 2 == 0) else ('CheckPinkL' if (i % 2 and j % 2) else 'Blush'), 'CheckPink', 'CheckPink')
+    # the peg pocket: soft fabric, open at the top, hung by a strap over the rim
+    ap = math.radians(294); q0 = Vector(P(ap, 0.8, 0.12)); q1 = Vector(P(ap, 1.4, 0.12)); W = (q1 - q0).normalized()
+    T_ = Vector((-math.sin(ap), 0, math.cos(ap))).normalized(); N = T_.cross(W); N = N if N.dot(Vector((math.cos(ap), 0, math.sin(ap)))) > 0 else -N
+    po = b.piece('Pouch')
+    pr = lambda v, w, d: [tuple(q0 + W * v + T_ * a_ + N * (d / 2 + b_)) for a_, b_ in rect8(w / 2, d / 2, min(0.06, d * 0.3))]
+    loft(po, [pr(0.0, 0.42, 0.07), pr(0.07, 0.56, 0.17), pr(0.3, 0.62, 0.22), pr(0.5, 0.6, 0.19), pr(0.6, 0.6, 0.18)], lambda k, i: ('LavS', 'Lav', 'Lav', 'LavL')[k] if i in (3, 4, 5) or k == 3 else ('LavD', 'LavS', 'LavS', 'Lav')[k], caps=('LavD', None))
+    inn = lambda v: [tuple(q0 + W * v + T_ * a_ + N * (0.09 + b_)) for a_, b_ in rect8(0.25, 0.05, 0.03)]
+    loft(po, [pr(0.6, 0.6, 0.18), inn(0.6), inn(0.47)], lambda k, i: ('LavL', 'LavD')[k], caps=(None, 'LavD'))
+    sweep(b.piece('PouchStrap'), [P(ap, 1.3, 0.135), P(ap, 1.53, 0.2), P(ap, 1.64, 0.14), P(ap, 1.68, 0.03), P(ap, 1.62, -0.13), P(ap, 1.47, -0.2)], [(0.022, 0.19)] * 6, 'LavS', sides=4, up=tuple(T_), ph=math.pi / 4)
+    pg = b.piece('Pegs')
+    for n_, (u, lean, hh) in enumerate(((-0.165, -9, 0.82), (0.0, 3, 0.88), (0.165, 10, 0.8))):
+        l = math.radians(lean); up = (W * math.cos(l) + T_ * math.sin(l)).normalized(); sd = N.cross(up).normalized(); o = q0 + W * 0.38 + T_ * u + N * 0.09
+        for e in (-1, 1): plank(pg, o + sd * (e * 0.031), sd, N, up, 0.052, 0.07, hh - 0.38, ('HoneyL', 'HoneyM')[e > 0], side='Bamboo', ch=0.016)
+        bolt(pg, o + up * (hh - 0.38 - 0.13) + N * 0.035, N, r=0.03, h=0.02)
+    b.forbid('Towel', 'Rim'); b.forbid('Cloth', 'Rim'); b.forbid('Cloth', 'Weave'); b.forbid('Cloth', 'Towel'); b.forbid('Handle', 'Towel'); b.forbid('Pouch', 'Cloth')
+    b.forbid('Pegs', 'Rim'); b.forbid('Pouch', 'Weave'); b.forbid('TowelCream', 'TowelSky'); b.forbid('Pouch', 'Rim'); b.forbid('Pegs', 'Weave')
+    b.forbid('TowelCream', 'TowelLav'); b.forbid('TowelSky', 'TowelLav'); b.forbid('Pouch', 'Reeds'); b.forbid('Towel', 'Body')
+    return b
+
+# ---------------------------------------------------------------- potting bench
+def clay_pot(p, x, y, z, r, h, n=10, fill='soil', ph=0.0):
+    """A clay pot standing at (x, y, z): tapered wall, a deep rim band, and either soil near the top or a dark inside."""
+    pr = [(0.66 * r, 0), (0.94 * r, 0.7 * h), (1.1 * r, 0.7 * h), (1.1 * r, h), (0.93 * r, h)] + ([(0.9 * r, h - 0.07)] if fill == 'soil' else [(0.7 * r, 0.4 * h)])
+    lathe2(p, x, z, [(rr, y + yy) for rr, yy in pr], n, ['Terra', 'TerraS', 'TerraL', 'TerraL', 'TerraS' if fill == 'soil' else 'TerraD'], ph=ph, caps=(None, 'Soil' if fill == 'soil' else 'TerraD'))
+
+def potting_bench():
+    """Potting bench 8 x 4, worktop at 2.25: five planks, four chamfered legs (the back pair run up to carry the back
+    rail), aprons, bolt heads, and a lower shelf of eight slats on two stretchers. On top: three clay pots with
+    seedlings, a tied seed sack, a wound spool of twine with crossing wraps and a loose end, a hand fork and a trowel. Below: two stacks of nested pots and a
+    six-cell seed tray. The back rail is on the +Z side."""
+    b = Build('GrandmasBackyardPottingBench', front_az=-27.0, detail=((-1.3, 2.7, 0.2), 1.75)); b.detail2 = ((1.7, 2.55, -0.2), 1.7); b.top_shot = True
+    b.eyes = [('eye', (4.0, 4.7, -9.5), (0, 1.7, 0))]
+    T = 2.25; rng = Rng(77)
+    lg = b.piece('Legs')
+    for sx in (-1, 1):
+        post(lg, sx * 3.7, -1.72, 0, T - 0.18, 0.38, 0.38, 'BenchLeg', side='BenchRail')
+        post(lg, sx * 3.81, 1.81, 0, 3.08, 0.38, 0.38, 'BenchLeg', side='BenchRail', top='BenchApron')
+    tp = b.piece('Top'); w = 0.8825
+    for k in range(4): plank(tp, (0, T - 0.18, -2.0 + w / 2 + k * (w + 0.03)), X_, Z_, Y_, 8.0, w, 0.18, ('HoneyL', 'HoneyM')[k % 2], side='Bamboo', ch=0.04)
+    plank(tp, (0, T - 0.18, 1.81 + 0.015), X_, Z_, Y_, 7.22, 0.35, 0.18, 'HoneyL', side='Bamboo', ch=0.04)
+    ap = b.piece('Aprons')
+    obox(ap, (0, T - 0.18 - 0.16, -1.8), X_, Y_, Z_, 7.02, 0.32, 0.14, 'BenchApron', side='BenchRail')
+    obox(ap, (0, T - 0.18 - 0.16, 1.84), X_, Y_, Z_, 7.24, 0.32, 0.14, 'BenchApron', side='BenchRail')
+    for sx in (-1, 1): obox(ap, (sx * 3.78, T - 0.18 - 0.16, 0.045), Z_, Y_, X_, 3.15, 0.32, 0.14, 'BenchApron', side='BenchRail')
+    obox(ap, (0, 0.52, -1.72), X_, Y_, Z_, 7.02, 0.24, 0.2, 'BenchApron', side='BenchRail')
+    obox(ap, (0, 0.52, 1.81), X_, Y_, Z_, 7.24, 0.24, 0.2, 'BenchApron', side='BenchRail')
+    sh = b.piece('Shelf'); S = 0.74
+    for k in range(8): plank(sh, (-3.5 + 0.42 + k * 0.88, 0.64, 0.045), X_, Z_, Y_, 0.84, 3.73, 0.1, ('Bamboo', 'BambooM')[k % 2], side='BambooS', ch=0.03)
+    rl = b.piece('BackRail')
+    plank(rl, (0, 2.74, 1.62), X_, Y_, -Z_, 8.0, 0.65, 0.16, 'BenchRail', side='BenchLeg', ch=0.04, base='BenchLeg')
+    bt = b.piece('Bolts')
+    for sx in (-1, 1):
+        bolt(bt, (sx * 3.7, T - 0.34, -1.91), (0, 0, -1), r=0.085); bolt(bt, (sx * 3.7, 0.52, -1.91), (0, 0, -1), r=0.085)
+        bolt(bt, (sx * 3.81, 2.74, 1.46), (0, 0, -1), r=0.085); bolt(bt, (sx * 3.89, T - 0.34, -1.72), (sx, 0, 0), r=0.085)
+        bolt(bt, (sx * 4.0, T - 0.34, 1.81), (sx, 0, 0), r=0.085); bolt(bt, (sx * 3.6, T, -1.6), (0, 1, 0), r=0.075, h=0.03)
+    # on the worktop
+    for n_, (x, z, r, h) in enumerate(((-2.9, 0.6, 0.5, 0.7), (-1.65, 0.75, 0.55, 0.78), (-0.45, 0.55, 0.48, 0.68))):
+        p = b.piece(f'Pot_{n_}'); clay_pot(p, x, T, z, r, h, ph=0.3 * n_)
+        sd = b.piece(f'Seedling_{n_}'); y0 = T + h - 0.07; yaw = math.radians(25 + 50 * n_); hs = 0.14 + 0.03 * n_
+        sweep(sd, [(x, y0, z), (x + 0.01, y0 + hs, z)], [0.04, 0.03], 'LeafS', sides=4, up=(1, 0, 0), caps=(False, False))
+        for sg in (-1, 1):
+            d = Vector((sg * math.cos(yaw), 0.55, sg * math.sin(yaw))); sdv = Vector((-math.sin(yaw), 0, math.cos(yaw)))
+            pts, fcs = leaf3((x + 0.01, y0 + hs - 0.01, z), d, sdv, 0.4 - 0.04 * (sg > 0), 0.3, ('LeafL', 'LeafM'), ridge=0.03, droop=0.05)
+            both_sides(sd, pts, fcs, 'LeafS')
+    sk = b.piece('Sack'); sx_, sz_, q = 1.15, 0.72, 1.25
+    rg = lambda rr, y, lean=0.0: [(sx_ + lean + q * rr * (1 + 0.07 * (-1) ** i) * math.cos(2 * math.pi * i / 8), T + q * y, sz_ + q * rr * 0.86 * (1 + 0.07 * (-1) ** i) * math.sin(2 * math.pi * i / 8)) for i in range(8)]
+    loft(sk, [rg(0.34, 0), rg(0.46, 0.1), rg(0.48, 0.32), rg(0.4, 0.52, 0.02), rg(0.19, 0.66, 0.03), rg(0.17, 0.71, 0.03), rg(0.3, 0.88, 0.04), rg(0.17, 0.84, 0.04)],
+         lambda k, i: ('LavS', 'Lav', 'Lav', 'LavL', 'LavS', 'LavL', 'LavD')[k] if i % 2 or k in (4, 6) else ('LavS', 'LavS', 'Lav', 'Lav', 'LavS', 'Lav', 'LavD')[k], caps=(None, 'LavD'))
+    rp = b.piece('SackRope'); ry_ = T + q * 0.685
+    tube_loop(rp, [(sx_ + 0.03 + q * 0.2 * math.cos(2 * math.pi * i / 8), ry_, sz_ + q * 0.18 * math.sin(2 * math.pi * i / 8)) for i in range(8)], 0.045, lambda k, i: ('Rope', 'RopeS')[k % 2], sides=4)
+    for sg in (-1, 1):
+        sweep(rp, [(sx_ + 0.03, ry_, sz_ - q * 0.19), (sx_ + 0.03 + sg * 0.13, ry_ - 0.1, sz_ - q * 0.3), (sx_ + 0.03 + sg * 0.17, ry_ - 0.33, sz_ - q * 0.43)], [0.04, 0.04, 0.048], 'Rope', sides=4, up=(1, 0, 0))
+    sp = b.piece('Twine'); cx, cz, RT, HT = 2.9, 0.72, 0.4, 0.56          # a squat wound spool, no end discs
+    lathe2(sp, cx, cz, [(RT - 0.07, T), (RT, T + 0.06), (RT, T + HT - 0.06), (RT - 0.07, T + HT), (0.13, T + HT), (0.13, T + HT - 0.06)], 10, ['RopeS', 'RopeS', 'RopeS', 'Rope', 'BenchLeg'], caps=(None, 'CocoaS'))
+    wr = b.piece('TwineWraps')
+    for j_ in range(5):
+        for sg in (-1, 1):
+            a0 = 2 * math.pi * j_ / 5 + (0.35 if sg > 0 else 0.0)
+            sweep(wr, [(cx + (RT + 0.012) * math.cos(a0 + sg * 1.9 * t_), T + 0.05 + t_ * (HT - 0.1), cz + (RT + 0.012) * math.sin(a0 + sg * 1.9 * t_)) for t_ in (0, 0.25, 0.5, 0.75, 1)],
+                  [(0.04, 0.085)] * 5, 'Rope', sides=4, up=(0, 1, 0), ph=math.pi / 4, caps=(False, False))
+    sweep(sp, [(cx - 0.38, T + 0.13, cz - 0.15), (cx - 0.52, T + 0.04, cz - 0.45), (cx - 0.3, T + 0.04, cz - 0.9), (cx + 0.05, T + 0.04, cz - 1.08), (cx + 0.36, T + 0.04, cz - 0.9), (cx + 0.5, T + 0.04, cz - 0.6)], [0.04] * 6, 'Rope', sides=4, up=(0, 1, 0), ph=math.pi / 4)
+    hand_tool(b, 'Fork', (0.05, T, -0.9), Vector((1, 0, -0.15)), Y_, 'fork', k=1.4)
+    hand_tool(b, 'Trowel', (1.95, T, -1.4), Vector((1, 0, 0.33)), Y_, 'trowel', k=1.4)
+    # on the shelf
+    for n_, (x, z, r, h) in enumerate(((-2.55, -0.75, 0.52, 0.62), (-1.15, -0.95, 0.46, 0.56))):
+        p = b.piece(f'Stack_{n_}'); clay_pot(p, x, S, z, r, h, fill=None, ph=0.2 * n_); clay_pot(b.piece(f'StackTop_{n_}'), x, S + 0.42 * h, z, r * 0.955, h, fill=None, ph=0.5 + n_)
+    ty = b.piece('Tray'); tx, tz, TL, TW, TH = 1.7, -0.8, 2.5, 1.5, 0.28
+    obox(ty, (tx, S + 0.03, tz), X_, Z_, Y_, TL - 0.04, TW - 0.04, 0.06, 'CocoaL', side='Cocoa')
+    for sz in (-1, 1): plank(ty, (tx, S, tz + sz * (TW / 2 - 0.045)), X_, Z_, Y_, TL, 0.09, TH, 'HoneyM', side='BenchLeg', ch=0.02)
+    for sx in (-1, 1): plank(ty, (tx + sx * (TL / 2 - 0.045), S, tz), X_, Z_, Y_, 0.09, TW - 0.18, TH, 'HoneyM', side='BenchRail', ch=0.02)
+    plank(ty, (tx, S + 0.06, tz), X_, Z_, Y_, TL - 0.18, 0.07, TH - 0.09, 'HoneyM', side='BenchLeg', ch=0.015)
+    for sx in (-1, 1):
+        for sz in (-1, 1): plank(ty, (tx + sx * (TL - 0.18) / 6, S + 0.06, tz + sz * (TW / 4 - 0.01)), X_, Z_, Y_, 0.07, TW / 2 - 0.125, TH - 0.09, 'HoneyM', side='BenchRail', ch=0.015)
+    b.forbid('Pot_', 'Pot_'); b.forbid('Sack', 'Pot'); b.forbid('Twine', 'Sack'); b.forbid('Fork', 'Trowel'); b.forbid('Fork', 'Pot'); b.forbid('Trowel', 'Twine')
+    b.forbid('Stack_', 'Stack_'); b.forbid('StackTop', 'Tray'); b.forbid('Stack', 'Aprons'); b.forbid('Stack', 'Top'); b.forbid('Sack', 'BackRail'); b.forbid('Pot', 'BackRail')
+    b.forbid('Twine', 'BackRail'); b.forbid('Seedling', 'BackRail'); b.forbid('Fork', 'Top'); b.forbid('Trowel', 'Top'); b.forbid('Stack', 'Legs'); b.forbid('Tray', 'Legs')
+    return b
+
 T_TERRA = ('TerraL', 'Terra', 'TerraS', 'TerraD'); T_BERRY = ('BerryL', 'BerryL', 'Berry', 'BerryS')
 BUILDERS = [log_store, woodpile, lambda: hedge(4, 22, '4x22', 3), lambda: hedge(3, 23, '3x23', 5), lambda: hedge(3, 16, '3x16', 7),
             paddling_pool, beach_ball, splash_puddle, watering_can, lambda: plant_pot('Large', 1.0, T_TERRA), lambda: plant_pot('Small', 0.68, T_BERRY),
             hose_reel, bird_feeder, mossy_stone, flower_bed, edging_run, runner_bean_row, bean_trellis, climbing_rose_row,
             lambda: veg_bed('VegBedCabbage', 'cabbage', 23), lambda: veg_bed('VegBedCarrot', 'carrot', 29), lambda: veg_bed('VegBedLettuce', 'lettuce', 31), picnic_table,
-            wall_planter, hung_spade, hung_rake, climbing_vine, gnome, patio_table_top, blossom_trunk, picnic_table_tea]
+            wall_planter, hung_spade, hung_rake, climbing_vine, gnome, patio_table_top, blossom_trunk, picnic_table_tea,
+            shed_spade, shed_fork, shed_watering_can, wheelbarrow, bird_bath, laundry_basket, potting_bench]
 
 # =============================================================== run
 def setup_render(res=800):
@@ -2265,6 +2736,8 @@ APPROVED_03 = ['Hedge4x22', 'Hedge3x23', 'Hedge3x16']   # accepted after hedge r
 APPROVED_04 = ['RunnerBeanRow', 'BeanTrellis', 'ClimbingRoseRow']   # accepted after bean rows pass 2; a separate upload
 APPROVED_05 = ['VegBedCabbage', 'VegBedCarrot', 'VegBedLettuce', 'PicnicTable']   # accepted after veg beds pass 2; a separate upload
 APPROVED_06 = ['WallPlanter', 'HungSpade', 'HungRake', 'ClimbingVine', 'Gnome', 'PatioTableTop', 'BlossomTrunk', 'PicnicTableTea']   # the detail pass: Model GrandmasBackyardMapMeshes06, asset id 115140493350610
+APPROVED_07 = ['ShedSpade', 'ShedFork', 'ShedWateringCan', 'Wheelbarrow', 'BirdBath', 'LaundryBasket', 'PottingBench']   # detail pass 2: Model GrandmasBackyardMapMeshes07, asset id 101352697391954
+# set 07 mesh ids: ShedSpade 120420544665796, ShedFork 99138647840764, ShedWateringCan 139269820609649, Wheelbarrow 109514244853481, BirdBath 82026829366024, LaundryBasket 104711750733905, PottingBench 101754580469676
 
 def merged(b):
     """The whole prop as one mesh: every piece's faces, colours and smoothing, nothing dropped."""
@@ -2281,7 +2754,7 @@ def export_main():
     items = []; manifest = {'meshes': []}; bad = False
     for fn in BUILDERS:
         b = fn()
-        if b.name[len('GrandmasBackyard'):] not in {'03': APPROVED_03, '04': APPROVED_04, '05': APPROVED_05, '06': APPROVED_06}.get(EXPORT, APPROVED): continue
+        if b.name[len('GrandmasBackyard'):] not in {'03': APPROVED_03, '04': APPROVED_04, '05': APPROVED_05, '06': APPROVED_06, '07': APPROVED_07}.get(EXPORT, APPROVED): continue
         b.finish(); clip = clip_check(b); cr = colour_report(b); m = merged(b)
         bad = bad or bool(clip['hits']) or m.tris > PROP_BUDGET or cr['nearest_reserved'][0] < 70
         manifest['meshes'].append({'name': m.name, 'triangles': m.tris, 'size': m.size, 'centre_from_origin': m.centre, 'pieces': len(b.pieces)})
