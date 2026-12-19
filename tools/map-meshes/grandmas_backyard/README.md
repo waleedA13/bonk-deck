@@ -200,3 +200,22 @@ otherwise unchanged. The set 07 spade and fork moved 0.148 and 0.152 north to re
 and the rake moved 0.15 west. Saved as place version 263. Link distances by mesh vertices: Shed 3.23 below y 7;
 WishingWell plinth and curb 1.25 and post foot collars 1.22 from link 82-88 (cover box 1.39). The well roof eave at
 y 9.5 overhangs that link to 0.14 in plan, above the 7 stud band.
+
+Set 09 (2026-12-18, uploaded and placed): `--export09` writes four meshes to
+`grandmas_backyard_map_meshes_09.glb` (md5 `0869ba2366ac978dfa39a6536911b77d`, 5,024 triangles): SwingSeat 2,240,
+BinStore 916, PatioBench 708 and TreeBench 1,160. Each is built in map axes around its cover box with the pivot at
+the box's bottom centre: SwingSeat (-30, 0, -23), BinStore (36, 0, -26.5), PatioBench (40, 0, -42.5), TreeBench
+(0, 0, 0). `s9_check` prints, per prop, how far the mesh stands proud of every visible cover box face, any pair of
+same-facing faces in different colours closer than 0.03, and the bounds (whole, and per height band for the swing).
+Uploaded as Model `GrandmasBackyardMapMeshes09`, asset id 138947100661628, group 237084865, moderation Approved. Mesh
+ids: SwingSeat 81708687737058, BinStore 99921917260853, PatioBench 91158950021938, TreeBench 116031922976260. Placed
+in `04_Dressing.Meshes.Kit2.Detail4` without rotation at centres (-30, 4.747, -23.375), (36, 4.74, -26.45),
+(40, 1.72, -42.475) and (0, 1.575, 0). The 65 replaced parts (`Veg.SwingSeat` 22, `ShedYard.BinStore` 16,
+`Patio.Bench` 8, `TreeCourt.Bench` 19) are in `ServerStorage.I99Kit2Backup` with `I99OrigParent` (300 items now).
+`02_Cover.SwingSeat`, `BinStore`, `PatioBench` and `TreeBench_Ring` are invisible and otherwise unchanged. Three kept
+props were moved off the new meshes (old position in the `I99Set09Moved` attribute): the flower pot at the swing's
+west front corner went to (-26.4, -27.7), beside its east end, unrotated (a bot link runs along the swing's front and
+west side, so that is the one clear spot, 1.32 from the link); the flower pot by the patio bench went 0.65 west to
+x 34.25; the knitting basket went 0.2 east to x 45.1. Link distances by mesh bounds below y 7 (a lower bound for the
+vertices): SwingSeat 1.40, BinStore 1.32, PatioBench 2.70, TreeBench 1.22; the swing canopy above y 8 overhangs a
+link to 0.90 in plan. Saved as place version 267.

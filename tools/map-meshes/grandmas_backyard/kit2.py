@@ -9,6 +9,7 @@
 #   ... kit2.py -- <upload dir> --export06 [--render]  the same for set 06 (the detail pass: fence props, gnome, table top, tea set, trunk)
 #   ... kit2.py -- <upload dir> --export07 [--render]  the same for set 07 (detail pass 2: shed tools, wheelbarrow, bird bath, laundry basket, potting bench)
 #   ... kit2.py -- <upload dir> --export08 [--render]  the same for set 08 (the garden shed and the wishing well, built in map axes over their cover boxes)
+#   ... kit2.py -- <upload dir> --export09 [--render]  the same for set 09 (swing seat, bin store, patio bench, tree ring bench, each over its cover box)
 # Writes <out dir>/kit2_report.json (pieces, triangles, sizes, clip check) and, with --render, qa2/<prop>_<view>.jpg.
 # Same rules as kit.py (imported for Prop, PAL and the helpers): Roblox axes in every call (x east, y up, z south,
 # studs), front = -Z, origin at bottom centre, flat sRGB vertex colours, 1-segment bevels, no random module (Rng below
@@ -23,7 +24,7 @@ import kit as K
 from kit import Prop, ci, B, scallop
 
 OUT = K.OUT; RENDER = K.RENDER; ONLY = K.ONLY
-EXPORT = '08' if '--export08' in K.argv else '07' if '--export07' in K.argv else '06' if '--export06' in K.argv else '05' if '--export05' in K.argv else '04' if '--export04' in K.argv else '03' if '--export03' in K.argv else '02' if '--export' in K.argv else None   # merge the approved props (APPROVED below) and write the GLB and its manifest
+EXPORT = '09' if '--export09' in K.argv else '08' if '--export08' in K.argv else '07' if '--export07' in K.argv else '06' if '--export06' in K.argv else '05' if '--export05' in K.argv else '04' if '--export04' in K.argv else '03' if '--export03' in K.argv else '02' if '--export' in K.argv else None   # merge the approved props (APPROVED below) and write the GLB and its manifest
 PROP_BUDGET = 12000   # hedges, bean rows: 5,000; veg beds: 6,000 (checked in the reports)
 RESERVED = {'Curse green': (0x8B, 0xE3, 0x3B), 'HUD yellow': (0xFF, 0xDC, 0x5A), 'Danger': (0xFF, 0x55, 0x32)}
 
@@ -3109,6 +3110,348 @@ def wishing_well():
     b.stage = stage; b.floor_y = 0.0
     return b
 
+# =============================================================== set 09: swing seat, bin store, patio bench, tree ring bench
+# Four more props that each hide a solid cover box which goes invisible. Same method as set 08: built in map axes
+# around the box, pivot = the box's bottom centre, every box face a player can see covered. Layers in different
+# colours are never closer than 0.03 (no flicker), and no strip ends flush with a face of another colour.
+for _n, _h in (('N9Post', '7E8CB8'), ('N9Cream', 'FFF7EC'), ('N9Tan', 'DDBFA5'), ('N9Wood', 'C49A78'), ('N9Dark', '876448'),
+               ('N9Lilac', 'B49AE6'), ('N9Iron', '405572'), ('N9Soil', '75492F'), ('N9Petal', 'EE9AC0')):
+    if _n not in K.PAL: K.PAL[_n] = _h; K.NAMES.append(_n); K.RGB.append(K.hx(_h))
+
+class PF:
+    """A plane with free axes: P(u, v, d) = u along U, v along V, d out along N (siding() runs its boards along U)."""
+    def __init__(self, o, U, V, N): self.o = Vector(o); self.U = Vector(U); self.V = Vector(V); self.N = Vector(N)
+    def P(self, u, v, d): w = self.o + self.U * u + self.V * v + self.N * d; return (w.x, w.y, w.z)
+
+def rbox(p, c, U, W, N, su, sw, sn, ch, col, caps=(True, True), ends=True):
+    """A box with cut edges: su along U, sw along W, sn along N, centred on c. caps = (low N, high N)."""
+    c = Vector(c); U = Vector(U); W = Vector(W); N = Vector(N)
+    rg = lambda k, n: [tuple(c + U * a + W * b_ + N * n) for a, b_ in rect8(su / 2 - k, sw / 2 - k, ch)]
+    rings = [rg(ch, -sn / 2), rg(0, -sn / 2 + ch), rg(0, sn / 2 - ch), rg(ch, sn / 2)] if ends else [rg(0, -sn / 2), rg(0, sn / 2)]
+    loft(p, rings, col, caps=(col if caps[0] else None, col if caps[1] else None))
+
+def cb(p, lo, hi, col, ch=0.035, caps=(True, True), ends=True):
+    """rbox between two corners, standing upright."""
+    rbox(p, [(lo[i] + hi[i]) / 2 for i in range(3)], (1, 0, 0), (0, 0, 1), (0, 1, 0), hi[0] - lo[0], hi[2] - lo[2], hi[1] - lo[1], ch, col, caps=caps, ends=ends)
+
+def piping(p, c, U, W, N, su, sw, n0, n1, ch, col, out=0.035):
+    """A raised band round a cushion between n0 and n1 along N."""
+    c = Vector(c); U = Vector(U); W = Vector(W); N = Vector(N)
+    rg = lambda k, n: [tuple(c + U * a + W * b_ + N * n) for a, b_ in rect8(su / 2 + k, sw / 2 + k, ch + k * 0.4)]
+    loft(p, [rg(-0.02, n0), rg(out, n0), rg(out, n1), rg(-0.02, n1)], col)
+
+def hexpts(u, y, r): return [(u + r * math.cos(math.pi * j / 3), y + r * math.sin(math.pi * j / 3)) for j in range(6)]
+
+def chain_link(sk, c, H, T, L=0.5, wd=0.24, t=0.065, th=0.06, col='N9Iron'):
+    """One long chain link as a flat frame: L tall, wd wide along H, th thick along T."""
+    c = Vector(c); H = Vector(H); T = Vector(T); Y = Vector((0, 1, 0))
+    P = lambda h, y, d: tuple(c + H * h + Y * y + T * d)
+    O = [(-wd / 2, -L / 2), (wd / 2, -L / 2), (wd / 2, L / 2), (-wd / 2, L / 2)]; I = [(-wd / 2 + t, -L / 2 + t), (wd / 2 - t, -L / 2 + t), (wd / 2 - t, L / 2 - t), (-wd / 2 + t, L / 2 - t)]
+    for i in range(4):
+        j = (i + 1) % 4; mid = H * ((O[i][0] + O[j][0]) / 2) + Y * ((O[i][1] + O[j][1]) / 2)
+        for d, out in ((th / 2, T), (-th / 2, -T)): sk.f([P(*O[i], d), P(*O[j], d), P(*I[j], d), P(*I[i], d)], col, out)
+        sk.f([P(*O[i], -th / 2), P(*O[j], -th / 2), P(*O[j], th / 2), P(*O[i], th / 2)], col, mid)
+        sk.f([P(*I[i], -th / 2), P(*I[j], -th / 2), P(*I[j], th / 2), P(*I[i], th / 2)], col, -mid)
+
+def s9_check(b, lo, hi, bands=()):
+    """Notes for the report. cover: for each visible face of the cover box (lo, hi), the first outward-facing
+    surface met from 0.3 inside the box, as its distance proud of the face. close: pairs of same-facing faces in
+    different colours closer than 0.03 over each other. bounds: the mesh's extent, whole and per height band."""
+    from mathutils.bvhtree import BVHTree
+    bm = bmesh.new(); bm.faces.layers.int.new('col'); bm.faces.layers.int.new('sm')
+    for p in b.pieces.values():
+        me = bpy.data.meshes.new('t'); p.bm.to_mesh(me); bm.from_mesh(me); bpy.data.meshes.remove(me)
+    bmesh.ops.triangulate(bm, faces=bm.faces[:]); bm.faces.ensure_lookup_table(); bm.normal_update(); cl = bm.faces.layers.int['col']
+    tree = BVHTree.FromBMesh(bm); R = lambda v: (round(v.x, 3), round(v.z, 3), round(-v.y, 3))
+    cover = {}
+    for name, ax, sg in (('west', 0, -1), ('east', 0, 1), ('north', 2, -1), ('south', 2, 1), ('top', 1, 1)):
+        o1, o2 = [k for k in range(3) if k != ax]; n = [0, 0, 0]; n[ax] = sg; d = Vector(B(n)); vals = []; miss = 0; worst = None
+        steps = lambda a, c_: [a + 0.05 + (c_ - a - 0.1) * i / max(1, round((c_ - a) / 0.2)) for i in range(max(1, round((c_ - a) / 0.2)) + 1)]
+        for a in steps(lo[o1], hi[o1]):
+            for c_ in steps(lo[o2], hi[o2]):
+                q = [0, 0, 0]; q[ax] = hi[ax] if sg > 0 else lo[ax]; q[o1] = a; q[o2] = c_
+                o = Vector(B(q)) - d * 0.3; t0 = 0.0; got = None
+                for _ in range(16):
+                    loc, nrm, idx, dist = tree.ray_cast(o + d * t0, d, 8.0)
+                    if loc is None: break
+                    if nrm.dot(d) > 0.05: got = t0 + dist - 0.3; break
+                    t0 += dist + 1e-4
+                if got is None: miss += 1; worst = worst or [round(v, 2) for v in q]
+                else: vals.append(got)
+        cover[name] = {'samples': len(vals) + miss, 'open': miss, 'min': round(min(vals), 3), 'max': round(max(vals), 3),
+                       'share_0.02_to_0.35': round(sum(1 for v in vals if 0.0199 <= v <= 0.3501) / max(1, len(vals)), 3),
+                       'recessed_more_than_0.3': sum(1 for v in vals if v < -0.3001), 'under_0.02': sum(1 for v in vals if v < 0.0199)}
+        if worst: cover[name]['first_open_at'] = worst
+    close = {}
+    for f in bm.faces:
+        if f.calc_area() < 1e-5: continue
+        n = f.normal; cen = f.calc_center_median()
+        for p0 in [cen] + [cen.lerp(v.co, 0.8) for v in f.verts]:
+            o = p0 + n * 1e-3; t0 = 0.0
+            for _ in range(8):
+                if 0.031 - t0 <= 0: break
+                loc, nrm, idx, dist = tree.ray_cast(o - n * t0, -n, 0.031 - t0)
+                if loc is None: break
+                t0 += dist + 1e-5
+                if idx == f.index: continue
+                g = bm.faces[idx]
+                if nrm.dot(n) > 0.98 and g[cl] != f[cl]:
+                    k = K.NAMES[f[cl]] + ' over ' + K.NAMES[g[cl]]; e = close.setdefault(k, {'n': 0, 'at': R(p0), 'gap': round(t0 - 1e-3, 4)}); e['n'] += 1
+    def ext(y0, y1):
+        vs = [R(v.co) for v in bm.verts if y0 - 1e-6 <= v.co.z <= y1 + 1e-6]
+        return [[min(v[i] for v in vs) for i in range(3)], [max(v[i] for v in vs) for i in range(3)]] if vs else None
+    b.notes['cover'] = cover; b.notes['close'] = close; b.notes['bounds'] = {'all': ext(-1e9, 1e9), **{nm: ext(a, c_) for nm, a, c_ in bands}}
+    bm.free()
+
+def swing_seat():
+    """Garden swing seat over cover box 10 x 9 x 4 (map x -35..-25, z -25..-21), pivot (-30, 0, -23), facing north.
+    Cream board walls on the four box faces, four posts on feet, a storage base with three framed panels, a seat
+    platform and cushions in front of the north wall, armrests, two chains from a front beam and a striped canopy
+    with a scalloped valance."""
+    b = Build('GrandmasBackyardSwingSeat', front_az=-24.0, detail=((0.0, 3.4, -3.0), 3.0)); b.detail2 = ((4.4, 6.4, -3.0), 2.6); b.top_shot = True
+    b.eyes = [('front10', (2.0, 5.5, -13.4), (0, 4.6, -2.5)), ('front30', (-13.0, 5.5, -30.5), (0, 4.6, 0)), ('back10', (-2.0, 5.5, 12.2), (0, 4.6, 2)),
+              ('back30', (14.0, 5.5, 29.0), (0, 4.6, 0)), ('side10', (15.2, 5.5, -3.4), (5, 4.6, -1))]
+    WN = WF((0, 0, -2), (1, 0, 0), (0, 0, -1)); WS = WF((0, 0, 2), (1, 0, 0), (0, 0, 1)); WE = WF((5, 0, 0), (0, 0, 1), (1, 0, 0)); WW = WF((-5, 0, 0), (0, 0, 1), (-1, 0, 0))
+    YU = 9.02; X = Vector((1, 0, 0)); Y = Vector((0, 1, 0)); Z = Vector((0, 0, 1))
+    wl = b.piece('Walls'); sk = Sk(wl)
+    siding(sk, WN, board_segs(10, 10.1, 0.035, 'N9Cream', 'N9Tan'), -5.05, 0.0, YU, 0.05)
+    siding(sk, WS, board_segs(10, 9.14, 0.035, 'N9Cream', 'N9Tan'), -4.57, 0.0, YU, 0.05)      # runs 0.07 into the back posts
+    for wf in (WE, WW): siding(sk, wf, board_segs(5, 3.62, 0.035, 'N9Cream', 'N9Tan'), -2.05, 0.0, YU, 0.05)
+    for sx in (-1, 1):                                                                          # gussets under the canopy
+        wf = WF((sx * 4.91, 0, 0), (0, 0, 1), (sx, 0, 0)); tri = [(-2.7, 8.17), (-2.05, YU), (-2.7, YU)]
+        ppoly(sk, wf, tri, -0.12, 0.0, 'N9Cream'); sk.f([wf.P(u, y, -0.12) for u, y in tri], 'N9Cream', -wf.N)
+    sk.done()
+    ps = b.piece('Posts')
+    for sx in (-1, 1):
+        for zc, zf in ((-3.05, -3.04), (1.85, 1.74)):
+            post(ps, sx * 4.85, zc, 0.0, 9.1, 0.7, 0.7, 'N9Post', ch=0.045)
+            post(ps, sx * 4.74, zf, 0.0, 0.8, 0.92, 0.92, 'N9Post', ch=0.07)
+    rbox(ps, (0, 8.1, -2.95), Y, Z, X, 0.4, 0.4, 9.0, 0.04, 'N9Post', caps=(False, False), ends=False)
+    # ---- storage base, kick, seat platform
+    bs = b.piece('Base'); sk = Sk(bs); WB = WF((0, 0, -3.405), (1, 0, 0), (0, 0, -1))   # frames stop 0.04 behind the feet's front faces
+    sk.f([WB.P(-4.5, 0.3, 0), WB.P(4.5, 0.3, 0), WB.P(4.5, 2.15, 0), WB.P(-4.5, 2.15, 0)], 'N9Wood', WB.N)
+    for i in range(3): frame(sk, WB, -4.5 + 3 * i, -1.5 + 3 * i, 0.3, 2.15, 0.22, 0.055, 'N9Tan')
+    sk.f([WB.P(-4.5, 0, -0.045), WB.P(4.5, 0, -0.045), WB.P(4.5, 0.3, -0.045), WB.P(-4.5, 0.3, -0.045)], 'N9Dark', WB.N)
+    sk.f([WB.P(-4.5, 0.3, -0.045), WB.P(4.5, 0.3, -0.045), WB.P(4.5, 0.3, 0), WB.P(-4.5, 0.3, 0)], 'N9Dark', (0, -1, 0))
+    for sx in (-1, 1): sk.f([(sx * 4.5, 0, -3.405), (sx * 4.5, 0, -2.05), (sx * 4.5, 2.15, -2.05), (sx * 4.5, 2.15, -3.405)], 'N9Wood', (sx, 0, 0))
+    sk.done()
+    cb(bs, (-4.5, 2.15, -3.5), (4.5, 2.30, -2.05), 'N9Wood', ch=0.03, caps=(False, True))
+    # ---- cushions
+    cu = b.piece('Cushions')
+    rbox(cu, (0, 2.55, -2.775), X, Z, Y, 7.7, 1.35, 0.5, 0.10, 'N9Lilac', caps=(False, True))
+    piping(cu, (0, 2.55, -2.775), X, Z, Y, 7.7, 1.35, 0.105, 0.15, 0.10, 'N9Cream')
+    th = math.radians(8); UP = Vector((0, math.cos(th), math.sin(th))); NT = Vector((0, -math.sin(th), math.cos(th)))
+    for xc, col in ((-2.6, 'N9Lilac'), (0.0, 'N9Cream'), (2.6, 'N9Lilac')):
+        c = (xc, 3.947, -2.418)
+        rbox(cu, c, X, UP, NT, 2.48, 2.3, 0.40, 0.10, col, caps=(True, False))
+        if col == 'N9Lilac': piping(cu, c, X, UP, NT, 2.48, 2.3, -0.10, -0.055, 0.10, 'N9Cream')
+    # ---- armrests and chains
+    ar = b.piece('Arms'); ch_ = b.piece('Chains'); sk = Sk(ch_)
+    for sx in (-1, 1):
+        x = sx * 4.25
+        cb(ar, (x - 0.2, 3.6, -3.5), (x + 0.2, 3.8, -2.05), 'N9Tan', ch=0.03)
+        for zc in (-3.3, -2.3): cb(ar, (x - 0.15, 2.3, zc - 0.15), (x + 0.15, 3.6, zc + 0.15), 'N9Tan', caps=(False, False), ends=False)
+        for i in range(11): chain_link(sk, (x, 7.93 - 0.25 - 0.366 * i, -2.9), X if i % 2 == 0 else Z, Z if i % 2 == 0 else X)
+    sk.done()
+    b.notes['chain'] = {'top': 7.93, 'beam_underside': 7.9, 'bottom': round(7.93 - 0.5 - 3.66, 3), 'armrest_top': 3.8}
+    # ---- canopy and valance
+    cn = b.piece('Canopy'); sk = Sk(cn); XS = [-5.65 + 11.3 * i / 7 for i in range(8)]; ZN, ZS = -3.5, 2.75
+    yt = lambda x: 9.2 + 0.3 * (1 - (x / 5.65) ** 2); stripe = lambda i: 'N9Lilac' if i % 2 == 0 else 'N9Cream'
+    for i in range(7):
+        x0, x1 = XS[i], XS[i + 1]; col = stripe(i)
+        sk.f([(x0, yt(x0), ZN), (x1, yt(x1), ZN), (x1, yt(x1), ZS), (x0, yt(x0), ZS)], col, (0, 1, 0))
+        for z, sg in ((ZN, -1), (ZS, 1)): sk.f([(x0, YU, z), (x1, YU, z), (x1, yt(x1), z), (x0, yt(x0), z)], col, (0, 0, sg))
+    for sx in (-1, 1): sk.f([(sx * 5.65, YU, ZN), (sx * 5.65, YU, ZS), (sx * 5.65, yt(5.65), ZS), (sx * 5.65, yt(5.65), ZN)], 'N9Lilac', (sx, 0, 0))
+    sk.f([(-5.65, YU, ZN), (5.65, YU, ZN), (5.65, YU, ZS), (-5.65, YU, ZS)], 'N9Cream', (0, -1, 0))
+    sk.done()
+    vl = b.piece('Valance'); sk = Sk(vl)
+    def scallop(wf, u0, u1, col):
+        w = u1 - u0; pts = [(u0, YU), (u1, YU), (u1, 8.66)] + [(u1 - w * t / 6, 8.66 - 0.38 * math.sin(math.pi * t / 6)) for t in range(1, 6)] + [(u0, 8.66)]
+        q = [wf.P(u, y, 0) for u, y in pts]; sk.f(q, col, wf.N); sk.f(q, col, -wf.N)
+    for i in range(7):
+        scallop(WF((0, 0, ZN), (1, 0, 0), (0, 0, -1)), XS[i], XS[i + 1], stripe(i)); scallop(WF((0, 0, ZS), (1, 0, 0), (0, 0, 1)), XS[i], XS[i + 1], stripe(i))
+    for sx in (-1, 1):
+        for i in range(4): scallop(WF((sx * 5.65, 0, 0), (0, 0, 1), (sx, 0, 0)), ZN + 6.25 * i / 4, ZN + 6.25 * (i + 1) / 4, 'N9Lilac')
+    sk.done()
+    b.forbid('Chains', 'Cushions'); b.forbid('Valance', 'Posts'); b.forbid('Chains', 'Base'); b.forbid('Cushions', 'Arms')
+    b.floor_y = 0.0
+    s9_check(b, (-5, 0, -2), (5, 9, 2), bands=(('below_y7', -1, 7.0), ('above_y8', 8.0, 99)))
+    return b
+
+def bin_store():
+    """Wheelie-bin store over cover box 16 x 9 x 3 (map x 28..44, z -28..-25), pivot (36, 0, -26.5), front = south.
+    Four cream uprights, three louvred doors with strap hinges and pull latches, a kickboard, three sloping lids
+    with recessed grips, a boarded back and boarded, trimmed ends."""
+    b = Build('GrandmasBackyardBinStore', front_az=158.0, detail=((0.0, 4.6, 1.7), 3.3)); b.detail2 = ((-5.3, 8.7, 1.0), 2.8); b.top_shot = True
+    b.eyes = [('front10', (2.0, 5.5, 11.8), (0, 4.4, 1.5)), ('front30', (-14.0, 5.5, 29.0), (0, 4.4, 0)), ('back10', (-2.0, 5.5, -11.8), (0, 4.4, -1.5)),
+              ('back30', (14.0, 5.5, -29.0), (0, 4.4, 0)), ('end10', (18.2, 5.5, 3.0), (8, 4.4, 0))]
+    WS = WF((0, 0, 1.5), (1, 0, 0), (0, 0, 1)); YP = 9.03
+    up = b.piece('Uprights')
+    for x in (-2.65, 2.65): post(up, x, 0.0, 0.0, YP, 0.5, 3.6, 'N9Cream', ch=0.035)
+    for sx in (-1, 1):
+        post(up, sx * 7.875, 0.0, 0.0, YP, 0.35, 3.6, 'N9Cream', ch=0.035)
+        wf = WF((sx * 8.05, 0, 0), (0, 0, 1), (sx, 0, 0)); sk = Sk(up)
+        frame(sk, wf, -1.8, 1.8, 0.0, YP, 0.32, 0.15, 'N9Cream', d0=0.0, din=0.07)
+        siding(sk, wf, board_segs(5, 2.96, 0.035, 'N9Wood', 'N9Dark'), -1.48, 0.32, YP - 0.32, 0.07)
+        sk.done()
+    dr = b.piece('Doors'); hw = b.piece('Hardware'); NL = 7; pitch = (8.18 - 0.77) / NL; LR = -0.10   # louvre top edges sit 0.22 behind the door face
+    for xc in (-5.3, 0.0, 5.3):
+        sk = Sk(dr)
+        frame(sk, WS, xc - 2.4, xc + 2.4, 0.5, 8.45, 0.27, 0.12, 'N9Wood', d0=0.06, din=LR)
+        for j in range(NL):
+            y0 = 0.77 + j * pitch; y1 = y0 + pitch; a, c_ = xc - 2.13, xc + 2.13
+            sk.f([WS.P(a, y0, 0.12), WS.P(c_, y0, 0.12), WS.P(c_, y1, LR), WS.P(a, y1, LR)], 'N9Tan', (0, 0.2, 1))
+            if j: sk.f([WS.P(a, y0, LR), WS.P(c_, y0, LR), WS.P(c_, y0, 0.12), WS.P(a, y0, 0.12)], 'N9Dark', (0, -1, 0))
+        sk.done()
+        sk = Sk(hw); ue = xc - 2.4
+        for y in (6.9, 2.05):
+            ppoly(sk, WS, [(ue + 0.03, y - 0.16), (ue + 0.86, y - 0.075), (ue + 0.86, y + 0.075), (ue + 0.03, y + 0.16)], 0.12, 0.195, 'N9Iron')
+            for du in (0.2, 0.56): ppoly(sk, WS, hexpts(ue + du, y, 0.06), 0.195, 0.235, 'N9Post')
+        ul = xc + 2.4 - 0.19
+        panel(sk, WS, ul - 0.16, ul + 0.16, 4.16, 4.84, 0.12, 0.165, 'N9Iron')
+        sk.done()
+        tube8(hw, [WS.P(ul, 4.3, 0.15), WS.P(ul, 4.33, 0.3), WS.P(ul, 4.67, 0.3), WS.P(ul, 4.7, 0.15)], 0.04, 'N9Iron', sides=4, up=(1, 0, 0))
+    sk = Sk(dr)
+    sk.f([WS.P(-7.7, 8.45, 0.07), WS.P(7.7, 8.45, 0.07), WS.P(7.7, 9.0, 0.07), WS.P(-7.7, 9.0, 0.07)], 'N9Cream', WS.N)
+    sk.f([WS.P(-7.7, 0, 0.06), WS.P(7.7, 0, 0.06), WS.P(7.7, 0.5, 0.06), WS.P(-7.7, 0.5, 0.06)], 'N9Dark', WS.N)
+    sk.done()
+    # ---- back: five horizontal boards between the uprights, kick
+    bk = b.piece('Back'); sk = Sk(bk); WNh = PF((0, 0, -1.5), (0, 1, 0), (1, 0, 0), (0, 0, -1))
+    siding(sk, WNh, board_segs(5, 8.5, 0.04, 'N9Wood', 'N9Dark'), 0.5, -7.7, 7.7, 0.09)
+    sk.f([(-7.7, 0, -1.54), (7.7, 0, -1.54), (7.7, 0.5, -1.54), (-7.7, 0.5, -1.54)], 'N9Dark', (0, 0, -1))
+    sk.f([(-7.7, 0.5, -1.59), (7.7, 0.5, -1.59), (7.7, 0.5, -1.54), (-7.7, 0.5, -1.54)], 'N9Dark', (0, -1, 0))
+    sk.done()
+    # ---- lids: three wedges sloping to the front, front lip, recessed grip
+    ld = b.piece('Lids'); sk = Sk(ld); ZB, ZF, ZL = -1.8, 1.855, 1.9; yl = lambda z: 9.48 - 0.36 * (z - ZB) / 3.7
+    for xc in (-5.3, 0.0, 5.3):
+        x0, x1 = xc - 2.6, xc + 2.6; g0, g1, h0, h1 = xc - 0.525, xc + 0.525, 1.05, 1.53; T = lambda x, z, d=0.0: (x, yl(z) - d, z)
+        for q in ([(x0, ZB), (x1, ZB), (x1, h0), (x0, h0)], [(x0, h1), (x1, h1), (x1, ZF), (x0, ZF)], [(x0, h0), (g0, h0), (g0, h1), (x0, h1)], [(g1, h0), (x1, h0), (x1, h1), (g1, h1)]):
+            sk.f([T(x, z) for x, z in q], 'N9Post', (0, 1, 0))
+        sk.f([T(g0, h0, 0.06), T(g1, h0, 0.06), T(g1, h1, 0.06), T(g0, h1, 0.06)], 'N9Iron', (0, 1, 0))
+        for (xa, za), (xb, zb), out in (((g0, h0), (g1, h0), (0, 0, 1)), ((g0, h1), (g1, h1), (0, 0, -1)), ((g0, h0), (g0, h1), (1, 0, 0)), ((g1, h0), (g1, h1), (-1, 0, 0))):
+            sk.f([T(xa, za, 0.06), T(xb, zb, 0.06), T(xb, zb), T(xa, za)], 'N9Iron', out)
+        sk.f([T(x0, ZF), T(x1, ZF), (x1, 9.08, ZL), (x0, 9.08, ZL)], 'N9Post', (0, 1, 1))
+        sk.f([(x0, 8.94, ZL), (x1, 8.94, ZL), (x1, 9.08, ZL), (x0, 9.08, ZL)], 'N9Post', (0, 0, 1))
+        sk.f([(x0, 8.94, 1.55), (x1, 8.94, 1.55), (x1, 8.94, ZL), (x0, 8.94, ZL)], 'N9Post', (0, -1, 0))
+        sk.f([(x0, 9.0, ZB), (x1, 9.0, ZB), (x1, 9.48, ZB), (x0, 9.48, ZB)], 'N9Post', (0, 0, -1))
+        sk.f([(x0, 9.0, ZB), (x1, 9.0, ZB), (x1, 9.0, -1.5), (x0, 9.0, -1.5)], 'N9Post', (0, -1, 0))
+        for x, sg in ((x0, -1), (x1, 1)):
+            sk.f([(x, 9.0, ZB), (x, 9.0, ZL), (x, 9.08, ZL), T(x, ZF), (x, 9.48, ZB)], 'N9Post', (sg, 0, 0))
+            sk.f([(x, 8.94, 1.55), (x, 8.94, ZL), (x, 9.0, ZL), (x, 9.0, 1.55)], 'N9Post', (sg, 0, 0))
+    sk.done()
+    b.forbid('Hardware', 'Lids'); b.forbid('Hardware', 'Uprights')
+    b.floor_y = 0.0
+    s9_check(b, (-8, 0, -1.5), (8, 9, 1.5))
+    return b
+
+def dent_cushion(p, cx, cz, su, sw, y0, y1, ch, col, dents, dw=0.34, dd=0.28, depth=0.045):
+    """A seat cushion with cut edges and shallow tuft dents in its top (moved vertices, no buttons)."""
+    hu, hd = su / 2, sw / 2; xs = sorted(x for d in dents for x in (d - dw / 2, d + dw / 2))
+    def ring(k, y):
+        a, b_ = hu - k, hd - k
+        pts = [(-a + ch, -b_)] + [(x, -b_) for x in xs] + [(a - ch, -b_), (a, -b_ + ch), (a, b_ - ch), (a - ch, b_)] + [(x, b_) for x in reversed(xs)] + [(-a + ch, b_), (-a, b_ - ch), (-a, -b_ + ch)]
+        return [(cx + u, y, cz + w) for u, w in pts]
+    loft(p, [ring(0, y0), ring(0, y1 - ch), ring(ch, y1)], col)
+    sk = Sk(p); a, b_ = hu - ch, hd - ch; up = (0, 1, 0); P = lambda u, w, dy=0.0: (cx + u, y1 - dy, cz + w)
+    for sg in (-1, 1): sk.f([P(sg * a, -b_ + ch), P(sg * (a - ch), -b_), P(sg * (a - ch), b_), P(sg * a, b_ - ch)], col, up)
+    cuts = [-a + ch] + xs + [a - ch]
+    for i in range(len(cuts) - 1):
+        u0, u1 = cuts[i], cuts[i + 1]
+        if i % 2 == 0: sk.f([P(u0, -b_), P(u1, -b_), P(u1, b_), P(u0, b_)], col, up); continue
+        sk.f([P(u0, -b_), P(u1, -b_), P(u1, -dd / 2), P(u0, -dd / 2)], col, up); sk.f([P(u0, dd / 2), P(u1, dd / 2), P(u1, b_), P(u0, b_)], col, up)
+        O = [(u0, -dd / 2), (u1, -dd / 2), (u1, dd / 2), (u0, dd / 2)]; I = [(u0 + 0.09, -dd / 2 + 0.08), (u1 - 0.09, -dd / 2 + 0.08), (u1 - 0.09, dd / 2 - 0.08), (u0 + 0.09, dd / 2 - 0.08)]
+        sk.f([P(u, w, depth) for u, w in I], col, up)
+        for k in range(4): j = (k + 1) % 4; sk.f([P(*O[k]), P(*O[j]), P(*I[j], depth), P(*I[k], depth)], col, up)
+    sk.done()
+
+def patio_bench():
+    """Patio storage bench over cover box 8 x 3 x 3 (map x 36..44, z -44..-41), pivot (40, 0, -42.5), front = south.
+    A chest with corner posts, framed panels on all four sides, a dark plinth, a lid, a tufted cushion with piping
+    and front hardware (two plates, a bail pull)."""
+    b = Build('GrandmasBackyardPatioBench', front_az=158.0, detail=((0.0, 2.4, 1.6), 2.2)); b.detail2 = ((-1.8, 3.2, 0.0), 1.8); b.top_shot = True
+    b.eyes = [('front10', (1.5, 5.5, 10.6), (0, 1.8, 1.5)), ('front30', (-10.0, 5.5, 28.0), (0, 1.8, 0)), ('back10', (-1.5, 5.5, -10.6), (0, 1.8, -1.5)), ('back30', (10.0, 5.5, -28.0), (0, 1.8, 0))]
+    X = Vector((1, 0, 0)); Y = Vector((0, 1, 0)); Z = Vector((0, 0, 1)); YL = 2.78; DB, DF, DP = 0.03, 0.085, 0.10
+    WS = WF((0, 0, 1.5), (1, 0, 0), (0, 0, 1)); WN = WF((0, 0, -1.5), (1, 0, 0), (0, 0, -1)); WE = WF((4, 0, 0), (0, 0, 1), (1, 0, 0)); WW = WF((-4, 0, 0), (0, 0, 1), (-1, 0, 0))
+    bd = b.piece('Body'); sk = Sk(bd)
+    for wf, half, nfr in ((WS, 4.0, 3), (WN, 4.0, 2), (WE, 1.5, 1), (WW, 1.5, 1)):
+        hs = half + DP - 0.34; hb = half - 0.1
+        if wf is WS:                                                       # two boards with one seam across the front
+            siding(sk, PF(wf.o, (0, 1, 0), wf.U, wf.N), board_segs(2, YL - 0.28, 0.035, 'N9Wood', 'N9Dark'), 0.28, -hb, hb, DB)
+        else: sk.f([wf.P(-hb, 0.28, DB), wf.P(hb, 0.28, DB), wf.P(hb, YL, DB), wf.P(-hb, YL, DB)], 'N9Wood', wf.N)
+        sk.f([wf.P(-hb, 0, -0.02), wf.P(hb, 0, -0.02), wf.P(hb, 0.28, -0.02), wf.P(-hb, 0.28, -0.02)], 'N9Dark', wf.N)
+        sk.f([wf.P(-hb, 0.28, -0.02), wf.P(hb, 0.28, -0.02), wf.P(hb, 0.28, DB), wf.P(-hb, 0.28, DB)], 'N9Dark', (0, -1, 0))
+        for i in range(nfr): frame(sk, wf, -hs + 2 * hs * i / nfr, -hs + 2 * hs * (i + 1) / nfr, 0.28, YL, 0.18, DF, 'N9Tan', d0=DB, wt=0.3)
+    sk.done()
+    for sx in (-1, 1):
+        for sz in (-1, 1): post(bd, sx * (4 + DP - 0.17), sz * (1.5 + DP - 0.17), 0.0, YL, 0.34, 0.34, 'N9Tan', ch=0.035)
+    ld = b.piece('Lid'); rbox(ld, (0, 2.90, 0), X, Z, Y, 8.3, 3.2, 0.24, 0.035, 'N9Tan')
+    cu = b.piece('Cushion'); dent_cushion(cu, 0.0, 0.0, 7.95, 2.95, 3.02, 3.44, 0.10, 'N9Lilac', (-1.8, 1.8))
+    piping(cu, (0, 3.23, 0), X, Z, Y, 7.95, 2.95, 0.065, 0.11, 0.10, 'N9Cream')
+    hw = b.piece('Hardware'); sk = Sk(hw); hs = 4 + DP - 0.34
+    for u in (-hs / 3, hs / 3):
+        panel(sk, WS, u - 0.31, u + 0.31, 2.52, 2.74, DF, 0.115, 'N9Iron')
+        for du in (-0.19, 0.19): ppoly(sk, WS, hexpts(u + du, 2.63, 0.0525), 0.115, 0.15, 'N9Post')
+    for u in (-0.36, 0.36): panel(sk, WS, u - 0.06, u + 0.06, 2.55, 2.71, DF, 0.13, 'N9Iron')
+    sk.done()
+    tube8(hw, [WS.P(-0.36, 2.63, 0.108), WS.P(-0.36, 2.46, 0.11), WS.P(0.36, 2.46, 0.11), WS.P(0.36, 2.63, 0.108)], 0.0375, 'N9Iron', sides=6, up=(0, 0, 1))
+    b.forbid('Hardware', 'Lid'); b.forbid('Cushion', 'Body')
+    b.floor_y = 0.0
+    s9_check(b, (-4, 0, -1.5), (4, 3, 1.5))
+    return b
+
+def tree_bench():
+    """Tree ring bench over the solid cover box 14 x 2.5 x 14 (map x -7..7, z -7..7), pivot (0, 0, 0). Four square
+    rings of mitred seat planks over dark seams, boarded aprons between pegged corner posts, a dark plinth, and in
+    the middle a soil bed with fallen petals (the trunk mesh stands in it). One cushion on the south side."""
+    b = Build('GrandmasBackyardTreeBench', front_az=152.0, detail=((6.3, 1.7, 6.3), 2.6)); b.detail2 = ((-3.6, 2.9, 5.5), 2.4); b.top_shot = True
+    b.eyes = [('front10', (3.0, 5.5, 16.5), (0, 1.5, 5)), ('front30', (-16.0, 5.5, 33.0), (0, 1.5, 0)), ('back10', (-3.0, 5.5, -16.5), (0, 1.5, -5)), ('back30', (16.0, 5.5, -33.0), (0, 1.5, 0))]
+    X = Vector((1, 0, 0)); Y = Vector((0, 1, 0)); Z = Vector((0, 0, 1)); up = (0, 1, 0)
+    walls = [WF((0, 0, 7), (1, 0, 0), (0, 0, 1)), WF((0, 0, -7), (1, 0, 0), (0, 0, -1)), WF((7, 0, 0), (0, 0, 1), (1, 0, 0)), WF((-7, 0, 0), (0, 0, 1), (-1, 0, 0))]
+    ap = b.piece('Apron'); pg = b.piece('Pegs'); sk = Sk(ap); sp = Sk(pg)
+    for wf in walls:
+        siding(sk, wf, board_segs(12, 13.28, 0.04, 'N9Wood', 'N9Dark'), -6.64, 0.25, 2.55, 0.05)
+        sk.f([wf.P(-6.6, 0, -0.03), wf.P(6.6, 0, -0.03), wf.P(6.6, 0.25, -0.03), wf.P(-6.6, 0.25, -0.03)], 'N9Dark', wf.N)
+        sk.f([wf.P(-6.6, 0.25, -0.03), wf.P(6.6, 0.25, -0.03), wf.P(6.6, 0.25, 0.05), wf.P(-6.6, 0.25, 0.05)], 'N9Dark', (0, -1, 0))
+        for u in (-6.86, 6.86):
+            for y in (0.65, 2.05): ppoly(sp, wf, hexpts(u, y, 0.075), 0.15, 0.19, 'N9Dark')
+    sk.done(); sp.done()
+    ps = b.piece('Posts')
+    for sx in (-1, 1):
+        for sz in (-1, 1): post(ps, sx * 6.86, sz * 6.86, 0.0, 2.55, 0.58, 0.58, 'N9Tan', ch=0.04)
+    # ---- seat: dark base, four rings of mitred planks with cut edges, outer edge, inner apron
+    st = b.piece('Seat'); sk = Sk(st); YB, YT = 2.76, 2.80; m = 0.028; c = 0.022; cd = c * math.sqrt(2)
+    RINGS = ((7.2, 6.33, 'N9Tan'), (6.29, 5.42, 'N9Wood'), (5.38, 4.51, 'N9Tan'), (4.47, 3.6, 'N9Tan'))
+    for R in (lambda x, z: (x, z), lambda x, z: (-z, x), lambda x, z: (-x, -z), lambda x, z: (z, -x)):
+        q = lambda x, y, z: (R(x, z)[0], y, R(x, z)[1]); out = (R(0, 1)[0], 0, R(0, 1)[1]); inn = (-out[0], 0, -out[2])
+        sk.f([q(-7.16, YB, 7.16), q(7.16, YB, 7.16), q(3.6, YB, 3.6), q(-3.6, YB, 3.6)], 'N9Dark', up)
+        for ri, (a, bb, col) in enumerate(RINGS):
+            O = [(-(a - m), a), (a - m, a), (bb - m, bb), (-(bb - m), bb)]
+            I = [(-(a - c - m - cd), a - c), (a - c - m - cd, a - c), (bb + c - m - cd, bb + c), (-(bb + c - m - cd), bb + c)]
+            sk.f([q(x, YT, z) for x, z in I], col, up)
+            for k in range(4): j = (k + 1) % 4; sk.f([q(O[k][0], YB, O[k][1]), q(O[j][0], YB, O[j][1]), q(I[j][0], YT, I[j][1]), q(I[k][0], YT, I[k][1])], col if (k == 0 and ri == 0) else 'N9Dark', up)
+        sk.f([q(-7.2, 2.55, 7.2), q(7.2, 2.55, 7.2), q(7.2, YB, 7.2), q(-7.2, YB, 7.2)], 'N9Tan', out)
+        sk.f([q(-7.2, YB, 7.2), q(7.2, YB, 7.2), q(7.16, YB, 7.16), q(-7.16, YB, 7.16)], 'N9Tan', up)
+        sk.f([q(-7.2, 2.55, 7.2), q(7.2, 2.55, 7.2), q(7.05, 2.55, 7.05), q(-7.05, 2.55, 7.05)], 'N9Dark', (0, -1, 0))
+        sk.f([q(-3.6, 2.52, 3.6), q(3.6, 2.52, 3.6), q(3.6, YB, 3.6), q(-3.6, YB, 3.6)], 'N9Dark', inn)
+    sk.done()
+    so = b.piece('Soil'); sk = Sk(so)
+    sk.f([(-3.6, 2.52, -3.6), (3.6, 2.52, -3.6), (3.6, 2.52, 3.6), (-3.6, 2.52, 3.6)], 'N9Soil', up); sk.done()
+    pt = b.piece('Petals'); rng = Rng(909); n = 0
+    while n < 10:
+        x, z = rng.r(-3.25, 3.25), rng.r(-3.25, 3.25)
+        if max(abs(x), abs(z)) < 2.45: continue
+        a = rng.r(0, 2 * math.pi); s = rng.r(0.2, 0.3)
+        oprism(pt, (x, 2.52, z), (math.cos(a), 0, math.sin(a)), (-math.sin(a), 0, math.cos(a)), (0, 1, 0),
+               [(-s, 0.0), (-0.25 * s, -0.55 * s), (0.6 * s, -0.42 * s), (s, 0.0), (0.6 * s, 0.42 * s), (-0.25 * s, 0.55 * s)], 0.035, 'N9Petal'); n += 1
+    cu = b.piece('Cushion'); rbox(cu, (-3.6, 2.975, 5.5), X, Z, Y, 2.6, 2.4, 0.35, 0.08, 'N9Lilac', caps=(False, True))
+    piping(cu, (-3.6, 2.975, 5.5), X, Z, Y, 2.6, 2.4, 0.03, 0.075, 0.08, 'N9Cream')
+    def stage():
+        p = Piece('stage'); p.box(2.6, 9.0, 2.6, 0, 2.29, 0, 'WlWood', bevel=0.4); return [p]
+    b.stage = stage; b.floor_y = 0.0
+    s9_check(b, (-7, 0, -7), (7, 2.5, 7))
+    b.notes['soil'] = {'y': 2.52, 'half': 3.6}
+    return b
+
 T_TERRA = ('TerraL', 'Terra', 'TerraS', 'TerraD'); T_BERRY = ('BerryL', 'BerryL', 'Berry', 'BerryS')
 BUILDERS = [log_store, woodpile, lambda: hedge(4, 22, '4x22', 3), lambda: hedge(3, 23, '3x23', 5), lambda: hedge(3, 16, '3x16', 7),
             paddling_pool, beach_ball, splash_puddle, watering_can, lambda: plant_pot('Large', 1.0, T_TERRA), lambda: plant_pot('Small', 0.68, T_BERRY),
@@ -3116,7 +3459,7 @@ BUILDERS = [log_store, woodpile, lambda: hedge(4, 22, '4x22', 3), lambda: hedge(
             lambda: veg_bed('VegBedCabbage', 'cabbage', 23), lambda: veg_bed('VegBedCarrot', 'carrot', 29), lambda: veg_bed('VegBedLettuce', 'lettuce', 31), picnic_table,
             wall_planter, hung_spade, hung_rake, climbing_vine, gnome, patio_table_top, blossom_trunk, picnic_table_tea,
             shed_spade, shed_fork, shed_watering_can, wheelbarrow, bird_bath, laundry_basket, potting_bench,
-            garden_shed, wishing_well]
+            garden_shed, wishing_well, swing_seat, bin_store, patio_bench, tree_bench]
 
 # =============================================================== run
 def setup_render(res=800):
@@ -3195,6 +3538,7 @@ APPROVED_06 = ['WallPlanter', 'HungSpade', 'HungRake', 'ClimbingVine', 'Gnome', 
 APPROVED_07 = ['ShedSpade', 'ShedFork', 'ShedWateringCan', 'Wheelbarrow', 'BirdBath', 'LaundryBasket', 'PottingBench']   # detail pass 2: Model GrandmasBackyardMapMeshes07, asset id 101352697391954
 # set 07 mesh ids: ShedSpade 120420544665796, ShedFork 99138647840764, ShedWateringCan 139269820609649, Wheelbarrow 109514244853481, BirdBath 82026829366024, LaundryBasket 104711750733905, PottingBench 101754580469676
 APPROVED_08 = ['Shed', 'WishingWell']   # buildings: Model GrandmasBackyardMapMeshes08, asset id 125828566309855 (revision 3)
+APPROVED_09 = ['SwingSeat', 'BinStore', 'PatioBench', 'TreeBench']   # uploaded as asset 138947100661628
 
 def merged(b):
     """The whole prop as one mesh: every piece's faces, colours and smoothing, nothing dropped."""
@@ -3211,7 +3555,7 @@ def export_main():
     items = []; manifest = {'meshes': []}; bad = False
     for fn in BUILDERS:
         b = fn()
-        if b.name[len('GrandmasBackyard'):] not in {'03': APPROVED_03, '04': APPROVED_04, '05': APPROVED_05, '06': APPROVED_06, '07': APPROVED_07, '08': APPROVED_08}.get(EXPORT, APPROVED): continue
+        if b.name[len('GrandmasBackyard'):] not in {'03': APPROVED_03, '04': APPROVED_04, '05': APPROVED_05, '06': APPROVED_06, '07': APPROVED_07, '08': APPROVED_08, '09': APPROVED_09}.get(EXPORT, APPROVED): continue
         b.finish(); clip = clip_check(b); cr = colour_report(b); m = merged(b)
         bad = bad or bool(clip['hits']) or m.tris > PROP_BUDGET or cr['nearest_reserved'][0] < 70
         manifest['meshes'].append({'name': m.name, 'triangles': m.tris, 'size': m.size, 'centre_from_origin': m.centre, 'pieces': len(b.pieces)})
