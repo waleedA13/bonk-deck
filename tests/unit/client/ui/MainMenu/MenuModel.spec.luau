@@ -77,7 +77,7 @@ describe("MenuModel.layout", function()
 		local design = safeArea / scale
 		local layout = MenuModel.layout(MenuModel.compact(safeArea))
 		local b = layout.buttons
-		for _, rect: MenuModel.Rect in { b.Play, b.Skins, b.Settings, b.Store } do
+		for _, rect: MenuModel.Rect in { b.Play, b.Deck, b.Skins, b.Settings, b.Store } do
 			-- drawn size, not design size: the smallest tap target on the smallest screen
 			expect(rect.size.X * scale >= UiStyle.MinTouch).toBe(true)
 			expect(rect.size.Y * scale >= UiStyle.MinTouch).toBe(true)
@@ -122,7 +122,7 @@ describe("MenuModel.layout", function()
 		local gap = 8 / HudModel.MIN_SCALE
 		for _, compact in { true, false } do
 			local b = MenuModel.layout(compact).buttons
-			local names = { "Play", "Skins", "Settings", "Store" }
+			local names = { "Play", "Deck", "Skins", "Settings", "Store" }
 			for i, first in names do
 				for j = i + 1, #names do
 					local p, q = b[first], b[names[j]]
