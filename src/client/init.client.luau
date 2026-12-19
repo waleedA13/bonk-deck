@@ -17,10 +17,14 @@ require(script.ui.Draft.DraftController).start()
 require(script.ui.CardIcons.CardIcons).start()
 require(script.ui.KillFeed.KillFeed).start()
 require(script.ui.Draft.DraftPreview).start()
+-- The next-map vote on the match end screen (#129), drawn from #128's events.
+require(script.ui.MapVote.MapVoteController).start()
 
 -- Confetti knockouts and the spectator camera (#19), after CardIcons: its bar shows the watched player's cards.
 require(script.vfx.Knockout).start()
 require(script.Camera.Spectate).start()
+-- #136: the camera faces the spawn pad's way at each spawn, and follows the current body when handed back.
+require(script.Camera.SpawnFacing).start()
 
 -- Weapon input and placeholder shots (#4, #12). Started after the HUD and effects it calls into.
 require(script.Weapons.BlasterController).start()

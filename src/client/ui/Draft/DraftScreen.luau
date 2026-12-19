@@ -1,8 +1,10 @@
 --!strict
--- The draft screen (#17), look approved by shakoifish-dotcom on 2026-12-13 (option B, comic): the offer cards
--- stand in a straight row on a dark band, a "PICK n" chip above, the timer bar below. Built from UiKit (the card
--- is UiKit.card, with a smaller art window so the effect line gets up to five lines, DraftModel). Every rule is
--- in DraftModel; this file only draws and animates.
+-- The draft screen (#17), option A approved by shakoifish-dotcom on 2026-12-15 (after Friends vs Friends): the
+-- offer cards stand in a row on the left, a "PICK n" chip above, the timer bar below, and your hand fans in the
+-- bottom-left corner while the match stays in view. Comic cards: a cream face, a sunburst in the tier's colour
+-- behind the picture, a tilted yellow name banner, a star with the tier and an ink drop shadow. Built on UiKit.card
+-- (smaller art window, so the effect line gets up to five lines, DraftModel). Every rule is in DraftModel; this
+-- file only draws and animates.
 -- Motion (phone budget: tweens on UIScale and Position only, no particles): cards slide up with a small
 -- overshoot, staggered; they grow on hover and on touch or gamepad focus, press down while held, and the picked
 -- card pops. Reduced Motion skips the slide and the pop.
@@ -23,7 +25,8 @@ local DraftScreen = {}
 
 local Colors = UiStyle.Colors
 
-local SLIDE = TweenInfo.new(0.42, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+-- Quad, not Back: an overshoot made dealing cards overlap each other and the PICK sign (owner playtest, 16 Dec).
+local DEAL = TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local STAGGER = 0.06
 local HOVER = TweenInfo.new(0.15, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 local PRESS = TweenInfo.new(0.07, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
@@ -31,14 +34,19 @@ local POP = TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 local HOVER_SCALE = 1.07
 local PRESS_SCALE = 0.93
 local POP_SCALE = 1.14
-local WORDS = table.freeze({ pick = "PICK", curse = "CURSE" })
+local WORDS = table.freeze({ curse = "CURSE" })
 
 type Slot = { button: TextButton, scale: UIScale, card: Frame, stamp: TextLabel, shade: Frame, home: UDim2 }
 
+local MARGIN = DraftModel.MARGIN
+local RAYS = 8 -- sunburst rays behind a card's picture
+local SHADOW = 6 -- px, the ink drop shadow's offset
+
 export type Screen = {
 	gui: ScreenGui,
-	band: Frame,
 	row: Frame,
+	hand: Frame,
+	handIds: { string },
 	chip: TextLabel,
 	bar: Frame,
 	fill: Frame,
@@ -87,25 +95,17 @@ function DraftScreen.new(parent: Instance, onPick: (slot: number) -> (), reduced
 	dim.Position = UDim2.fromScale(0.5, 0.5)
 	dim.Size = UDim2.new(1, 400, 1, 400)
 	dim.BackgroundColor3 = Colors.Ink
-	dim.BackgroundTransparency = 0.55
-
-	local band = frame("Band", gui)
-	band.AnchorPoint = Vector2.new(0.5, 0.5)
-	band.Position = UDim2.fromScale(0.5, 0.5)
-	band.Size = UDim2.new(1, 400, 0.8, 0)
-	band.Rotation = -2
-	band.BackgroundColor3 = Colors.Ink
-	band.BackgroundTransparency = 0.35
-	inkBorder(band, 5)
+	dim.BackgroundTransparency = 0.72 -- light: the match stays readable on the right
 
 	local row = frame("Row", gui)
 	row.BackgroundTransparency = 1
-	row.AnchorPoint = Vector2.new(0.5, 0.5)
-	row.Position = UDim2.fromScale(0.5, 0.5)
+
+	local hand = frame("Hand", gui)
+	hand.BackgroundTransparency = 1
+	hand.Size = UDim2.fromScale(1, 1)
 
 	local chip = UiKit.label("Chip", gui, 40)
-	chip.AnchorPoint = Vector2.new(0.5, 0.5)
-	chip.Position = UDim2.fromScale(0.5, 0.06)
+	chip.AnchorPoint = Vector2.new(0, 0.5)
 	chip.Size = UDim2.fromOffset(170, 52)
 	chip.Rotation = -3
 	chip.BackgroundTransparency = 0
@@ -123,9 +123,7 @@ function DraftScreen.new(parent: Instance, onPick: (slot: number) -> (), reduced
 	end
 
 	local bar = UiKit.panel("Timer", gui)
-	bar.AnchorPoint = Vector2.new(0.5, 0.5)
-	bar.Position = UDim2.fromScale(0.5, 0.95)
-	bar.Size = UDim2.new(0.5, 0, 0, 18)
+	bar.AnchorPoint = Vector2.new(0, 0.5)
 	bar.BackgroundTransparency = 0.1
 	inkBorder(bar, UiStyle.Outline.Ui)
 	bar.ClipsDescendants = true
@@ -135,15 +133,15 @@ function DraftScreen.new(parent: Instance, onPick: (slot: number) -> (), reduced
 	corner(fill, UiKit.RADIUS)
 	local seconds = UiKit.number("Seconds", gui, 26)
 	seconds.AnchorPoint = Vector2.new(0, 0.5)
-	seconds.Position = UDim2.new(0.75, 12, 0.95, 0)
 	seconds.Size = UDim2.fromOffset(40, 30)
 	seconds.TextXAlignment = Enum.TextXAlignment.Left
 
 	gui.Parent = parent
 	return {
 		gui = gui,
-		band = band,
 		row = row,
+		hand = hand,
+		handIds = {},
 		chip = chip,
 		bar = bar,
 		fill = fill,
@@ -162,12 +160,46 @@ end
 
 local function setChip(screen: Screen)
 	local draft = screen.draft
-	local left = if draft then DraftModel.picksLeft(draft) else 0
-	screen.chip.Visible = left > 0
-	screen.chip.Text = `{WORDS.pick} {left}`
+	screen.chip.Visible = draft ~= nil
+	screen.chip.Text = if draft then DraftModel.signText(draft) else ""
 end
 
--- Restyle a UiKit card for the draft: a smaller art window and a tall effect box (DraftModel shares).
+local GOLD = Color3.fromHex("#FFAD19")
+
+-- The comic sunburst: a panel in the tier's colour with white rays, just under the art window. A sibling, not the
+-- window itself, because CardArt hides the window's own fill once the picture loads. A tilted card (the hand fan)
+-- gets no rays: a rotated parent doesn't clip its children, so they would stick out past the card.
+local function burst(card: Frame, art: Frame, color: Color3, rays: boolean)
+	local back = frame("Burst", card)
+	back.AnchorPoint = art.AnchorPoint
+	back.Position = art.Position
+	back.Size = art.Size
+	back.BackgroundColor3 = color
+	back.ClipsDescendants = true
+	back.ZIndex = 0 -- under the art window, still over the card face
+	corner(back, UDim.new(0, 4))
+	inkBorder(back, UiStyle.Outline.ArtWindow)
+	for i = 1, if rays then RAYS else 0 do
+		local ray = frame(`Ray{i}`, back)
+		ray.AnchorPoint = Vector2.new(0.5, 0.5)
+		ray.Position = UDim2.fromScale(0.5, 0.55)
+		ray.Size = UDim2.fromScale(0.16, 3)
+		ray.Rotation = (i - 1) * 180 / RAYS
+		ray.BackgroundColor3 = Color3.new(1, 1, 1)
+		ray.BackgroundTransparency = 0.7
+	end
+end
+
+-- Ink text on the cream face: no white text stroke.
+local function inkText(label: TextLabel)
+	label.TextColor3 = Colors.Ink
+	local s = label:FindFirstChildOfClass("UIStroke")
+	if s and s.ApplyStrokeMode == Enum.ApplyStrokeMode.Contextual then
+		s.Enabled = false
+	end
+end
+
+-- Restyle a UiKit card for the draft: comic face, a smaller art window and a tall effect box (DraftModel shares).
 local function draftCard(
 	name: string,
 	parent: Instance,
@@ -181,30 +213,73 @@ local function draftCard(
 		effect = DraftModel.cardText(info),
 	}, { memeMode = Players.LocalPlayer:GetAttribute("SettingMemeMode") ~= 0 }) -- the Meme Mode setting (#18)
 	card.Size = UDim2.fromScale(1, 1)
+	local tierColor = if isCurse then Colors.Curse else card.BackgroundColor3
+	card.BackgroundColor3 = UiStyle.World.CreamFloor
 	local art = assert(card:FindFirstChild("ArtWindow"), "UiKit.card builds ArtWindow") :: Frame
-	art.Position = UDim2.fromScale(0.5, 0.18)
-	art.Size = UDim2.fromScale(0.8, 0.25)
+	art.Position = UDim2.fromScale(0.5, 0.05)
+	art.Size = UDim2.fromScale(0.86, 0.34)
+	burst(card, art, tierColor, true)
 	CardArt.apply(art, cardId)
 	local effect = assert(card:FindFirstChild("Effect"), "UiKit.card builds Effect") :: TextLabel
-	effect.Position = UDim2.fromScale(0.5, 0.45) -- ends at 0.77, clear of the tier word (0.78)
+	effect.Position = UDim2.fromScale(0.5, 0.56) -- ends at 0.88, above the tier star's middle
 	effect.Size = UDim2.fromScale(DraftModel.TEXT_WIDTH, DraftModel.EFFECT_HEIGHT)
+	inkText(effect)
 	effect.TextWrapped = true
 	effect.TextYAlignment = Enum.TextYAlignment.Top
 	local limit = effect:FindFirstChildOfClass("UITextSizeConstraint")
 	if limit then
 		limit.MaxTextSize = 24
+		limit.MinTextSize = 10 -- shortcut: below MinText on a small phone's left-half cards, owner's call 2026-12-15
 	end
 	local banner = assert(card:FindFirstChild("Banner"), "UiKit.card builds Banner") :: TextLabel
 	local bannerLimit = banner:FindFirstChildOfClass("UITextSizeConstraint")
 	if bannerLimit then
-		bannerLimit.MaxTextSize = 34
+		bannerLimit.MaxTextSize = 30
+	end
+	banner.Position = UDim2.fromScale(0.5, 0.4)
+	banner.Size = UDim2.fromScale(1.06, 0.13)
+	banner.Rotation = -3
+	banner.BackgroundTransparency = 0
+	banner.BackgroundColor3 = Colors.Action
+	inkText(banner)
+	inkBorder(banner, UiStyle.Outline.Ui)
+	local pips = card:FindFirstChild("Pips")
+	if pips and pips:IsA("GuiObject") then
+		pips.Visible = false -- the star says the tier
+	end
+	local tier = card:FindFirstChild("Tier")
+	if tier and tier:IsA("TextLabel") then
+		local star = frame("Star", card)
+		star.BackgroundTransparency = 1
+		star.AnchorPoint = Vector2.new(0.5, 0.5)
+		star.Position = UDim2.fromScale(0.86, 0.96)
+		star.Size = UDim2.fromScale(0.34, 0.34 * DraftModel.CARD_ASPECT)
+		star.ZIndex = 4
+		for i, angle in { 0, 45 } do
+			local point = frame(`Point{i}`, star)
+			point.AnchorPoint = Vector2.new(0.5, 0.5)
+			point.Position = UDim2.fromScale(0.5, 0.5)
+			point.Size = UDim2.fromScale(0.72, 0.72)
+			point.Rotation = angle
+			point.BackgroundColor3 = GOLD
+			point.ZIndex = 4
+			inkBorder(point, 2.5)
+		end
+		tier.AnchorPoint = Vector2.new(0.5, 0.5)
+		tier.Position = UDim2.fromScale(0.5, 0.5)
+		tier.Size = UDim2.fromScale(1.5, 0.5)
+		tier.Rotation = -8
+		tier.ZIndex = 5
+		inkText(tier)
+		tier.Parent = star
 	end
 	if isCurse then
 		local tag = UiKit.label("CurseTag", card, 20)
-		tag.AnchorPoint = Vector2.new(1, 0.5)
-		tag.Position = UDim2.new(1, 8, 0, 0)
-		tag.Size = UDim2.new(0.5, 0, 0, 26)
-		tag.Rotation = 8
+		tag.AnchorPoint = Vector2.new(1, 0)
+		tag.Position = UDim2.new(1, -4, 0, 4) -- inside the card: above it, the PICK sign covered it
+		tag.Size = UDim2.new(0.5, 0, 0, 24)
+		tag.Rotation = 6
+		tag.ZIndex = 6
 		tag.Text = WORDS.curse
 		tag.TextColor3 = Colors.Ink
 		tag.BackgroundTransparency = 0
@@ -226,24 +301,65 @@ local function clearSlots(screen: Screen)
 	table.clear(screen.slots)
 end
 
+-- Fan the hand cards for the current screen size (DraftModel.fan).
+function DraftScreen.layoutHand(screen: Screen)
+	local size, places = DraftModel.fan(#screen.handIds, screen.gui.AbsoluteSize)
+	for i, place in places do
+		local holder = screen.hand:FindFirstChild(`Hand{i}`)
+		if holder and holder:IsA("Frame") then
+			holder.Position = UDim2.fromOffset(MARGIN / 2 + place.position.X, place.position.Y)
+			holder.Size = UDim2.fromOffset(size.X, size.Y)
+			holder.Rotation = place.rotation
+		end
+	end
+end
+
+-- Show the cards you hold (copies of each id) in the corner fan; redrawn only when the hand changes.
+function DraftScreen.setHand(screen: Screen, owned: { [string]: number })
+	local ids = DraftModel.handIds(owned)
+	if table.concat(ids, ",") == table.concat(screen.handIds, ",") then
+		return
+	end
+	screen.handIds = ids
+	screen.hand:ClearAllChildren()
+	for i, id in ids do
+		local holder = frame(`Hand{i}`, screen.hand)
+		holder.BackgroundTransparency = 1
+		local card = UiKit.card("Card", holder, DraftModel.cardInfo(id, {}), { compact = true })
+		card.Size = UDim2.fromScale(1, 1)
+		local tierColor = card.BackgroundColor3
+		card.BackgroundColor3 = UiStyle.World.CreamFloor
+		local art = card:FindFirstChild("ArtWindow")
+		if art and art:IsA("Frame") then
+			burst(card, art, tierColor, false)
+			CardArt.apply(art, id)
+		end
+	end
+	DraftScreen.layoutHand(screen)
+end
+
 -- Place the cards for the current screen size (also on rotate or resize).
 function DraftScreen.layout(screen: Screen)
 	local count = #screen.slots
 	if count == 0 then
 		return
 	end
-	local size, gap = DraftModel.layout(count, screen.gui.AbsoluteSize)
+	local area = screen.gui.AbsoluteSize
+	local size, gap, top, showHand = DraftModel.place(count, area)
 	local rowWidth = size.X * count + gap * (count - 1)
+	screen.row.Position = UDim2.fromOffset(MARGIN, top)
 	screen.row.Size = UDim2.fromOffset(rowWidth, size.Y)
-	screen.band.Size = UDim2.new(1, 400, 0, size.Y + 150)
+	screen.hand.Visible = showHand
+	DraftScreen.layoutHand(screen)
 	for i, slot in screen.slots do
 		slot.home = UDim2.fromOffset((i - 1) * (size.X + gap), 0)
 		slot.button.Position = slot.home
 		slot.button.Size = UDim2.fromOffset(size.X, size.Y)
 	end
-	screen.chip.Position = UDim2.new(0.5, 0, 0.5, -size.Y / 2 - 30)
-	screen.bar.Position = UDim2.new(0.5, 0, 0.5, size.Y / 2 + 24)
-	screen.seconds.Position = UDim2.new(0.75, 12, 0.5, size.Y / 2 + 24)
+	screen.chip.Position = UDim2.fromOffset(MARGIN, math.max(top - 34, 26)) -- 26: half the chip, inside the safe area
+	screen.bar.Position = UDim2.fromOffset(MARGIN, top + size.Y + 24)
+	screen.bar.Size = UDim2.fromOffset(math.max(0, rowWidth - 52), 18)
+	screen.seconds.Position = UDim2.fromOffset(MARGIN + rowWidth - 40, top + size.Y + 24)
 end
 
 local function wireSlot(screen: Screen, slot: Slot, index: number)
@@ -299,6 +415,12 @@ function DraftScreen.show(screen: Screen, draft: DraftModel.Draft, owned: { [str
 		button.Parent = screen.row
 		local scale = Instance.new("UIScale")
 		scale.Parent = button
+		local shadow = frame("Shadow", button)
+		shadow.Position = UDim2.fromOffset(SHADOW, SHADOW)
+		shadow.Size = UDim2.fromScale(1, 1)
+		shadow.BackgroundColor3 = Colors.Ink
+		shadow.ZIndex = 0
+		corner(shadow, UiKit.CARD_RADIUS)
 		local card =
 			draftCard("Card", button, id, DraftModel.cardInfo(id, owned), (Cards.get(id) or {} :: any).type == "Curse")
 		local shade = frame("Shade", card)
@@ -330,11 +452,11 @@ function DraftScreen.show(screen: Screen, draft: DraftModel.Draft, owned: { [str
 	setChip(screen)
 	for i, slot in screen.slots do
 		if not screen.reducedMotion then
-			slot.button.Position = slot.home + UDim2.fromOffset(0, screen.gui.AbsoluteSize.Y)
-			slot.button.Rotation = if i % 2 == 0 then 6 else -6
+			-- Grow in place, so a dealing card never crosses its neighbours, the timer bar or the sign.
+			slot.scale.Scale = 0
 			task.delay((i - 1) * STAGGER, function()
 				if slot.button.Parent then
-					tween(slot.button, SLIDE, { Position = slot.home, Rotation = 0 })
+					tween(slot.scale, DEAL, { Scale = 1 })
 				end
 			end)
 		end
@@ -361,6 +483,7 @@ function DraftScreen.markPicked(screen: Screen, index: number)
 	if DraftModel.done(draft) then
 		for i, other in screen.slots do
 			other.button.Selectable = false
+			other.button.Modal = false -- locked in: give the mouse back to the fight
 			if not DraftModel.isPicked(draft, i) then
 				tween(other.shade, PRESS, { BackgroundTransparency = 0.45 })
 				tween(other.scale, HOVER, { Scale = 0.94 })

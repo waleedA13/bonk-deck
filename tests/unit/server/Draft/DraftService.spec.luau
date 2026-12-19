@@ -397,6 +397,21 @@ describe("DraftService match lifecycle", function()
 		end
 	end)
 
+	it("starts a player who went back to the menu and pressed PLAY again with no cards (#135)", function()
+		use({ THICC })
+		draft()
+		DraftService.phase("Round", snap("Round"))
+		DraftService.forget(1) -- opened the menu mid-match and no bot took the slot
+		expect(#DraftService.cardsOf(1)).toBe(1) -- kept until the next phase change, in case a bot adopts them
+		table.clear(picked)
+		DraftService.enter(1) -- PLAY again before that phase change
+		expect(#DraftService.cardsOf(1)).toBe(0)
+		expect(#picked).toBe(0) -- clients already have everything public; nothing is sent again
+		-- still in the next snapshot, yet the old cards don't come back
+		DraftService.phase("Draft", snap("Draft"))
+		expect(#DraftService.cardsOf(1)).toBe(0)
+	end)
+
 	it("counts kills for the tie-break only during a round", function()
 		DraftService.knockout(9, 1) -- in the Intermission (beforeEach)
 		DraftService.knockout(9, 1)

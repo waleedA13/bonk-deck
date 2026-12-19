@@ -32,6 +32,15 @@ describe("SpectateRules.active", function()
 		expect(SpectateRules.active("Draft", false, false, true)).toBe(false)
 	end)
 
+	-- #135: a player who hasn't pressed PLAY, or went back to the main menu, sits in the menu: the menu owns the camera
+	it("never runs for a player out of the match (in the main menu)", function()
+		expect(SpectateRules.active("Round", false, false, true, false)).toBe(false)
+		expect(SpectateRules.active("Round", false, true, true, false)).toBe(false)
+		expect(SpectateRules.active("Draft", false, true, true, false)).toBe(false)
+		-- in the match (or waiting for a seat), knocked out or joined late: watches as before
+		expect(SpectateRules.active("Round", false, false, true, true)).toBe(true)
+	end)
+
 	it("stops at match end and in the intermission", function()
 		expect(SpectateRules.active("MatchEnd", false, true, true)).toBe(false)
 		expect(SpectateRules.active("Intermission", false, true, true)).toBe(false)
