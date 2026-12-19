@@ -36,3 +36,129 @@ As in `../README.md` step 4: one Model asset owned by the group, from an out dir
 upload folder in Studio's Assistant Settings, MCP Permissions. Every upload is the owner's decision.
 
 Uploaded 2026-12-17 as Model `GrandmasBackyardMapMeshes01`, asset id `138133350477234` (Risotto Games group, moderation Approved). A changed kit needs a new upload and a new id.
+
+## Kit 2 (`kit2.py`, #99 owner playtest fixes)
+
+`kit2.py` imports `kit.py` and builds the log store, woodpile, three hedges, paddling pool, beach ball, splash
+puddle and the small yard props as many named pieces per prop, so each piece can be checked before anything is merged.
+
+```
+blender -b --factory-startup --python tools/map-meshes/grandmas_backyard/kit2.py -- <out dir> [--render] [name ...]
+```
+
+- Writes `kit2_report.json` (pieces, triangles, size, `centre_from_origin`, clip check) and, with `--render`,
+  `qa2/<prop>_front.jpg`, `_back.jpg` and for some `_detail.jpg`. A plain run writes no GLB.
+- `kit2.py -- <upload dir> --export [--render]` merges each prop in `APPROVED` (the ones the owner accepted as
+  pieces) into one mesh and writes `grandmas_backyard_map_meshes_02.glb` and `manifest_02.json`, plus
+  `qa02/<prop>_<view>.jpg` with `--render`. Compare `qa02/` with `qa2/` after a merge: on 2026-12-18 no pixel of the
+  29 pairs differed by more than 7 of 255. The three hedges (accepted after redo 6) are a separate set: `--export03` writes
+  `grandmas_backyard_map_meshes_03.glb`, `manifest_03.json` and `qa03/` from `APPROVED_03`.
+- Clip check: a BVH overlap test between every pair listed with `forbid()` (each log against the frame, the roof,
+  the tarp and every other log). The last line is `KIT2 ok` or `KIT2 PROBLEMS FOUND` (a clip hit, a prop over
+  12,000 triangles, or a colour nearer than 70 to a reserved colour).
+- Logs sit in bays between posts, at least 0.05 behind the frame face. Hedges have one mesh per cover box size and
+  stay within 0.3 of the cover faces and top.
+- Hedges are one bevelled body with big leaves laid on it like roof tiles: closed teardrop lobes, two greens either
+  side of a raised fold. Wall leaves are drawn on the four upright faces unrolled into one strip, three rows high,
+  so a leaf can run round a corner: within 0.8 of a corner the strip is mapped onto the mitre of the two faces'
+  planes and the leaf is cut on the corner line, so it bends round the edge. The short ends have their own smaller
+  leaves in the same three rows plus a fill row, and a long-face leaf may bend at most 0.55 onto an end. The crown
+  is a row of blunt lumps along each long lip (full width almost to the end, a short round cap), evenly spaced and
+  overlapping on two levels, plus two lumps over each end lip; every point then drops by an amount that depends
+  only on where it is (45 degrees over the lip, then steeply down the face), so the lumps fold over the lip onto
+  the top wall row as a scallop. Lump undersides are mid green and kept only on the overhang. Leaves lie in
+  parallel planes and a leaf is kept only if every leaf it overlaps is at least 0.095 away in level, so no two
+  leaves cross; `leaf_intersections` in the report must be 0 (bent corner leaves included). Nothing is clamped (a
+  leaf that would pass the cover box + 0.3 is drawn smaller or left out). Hedge renders add `_top` (from above at
+  45 degrees), `_end` (end-on) and `_eye4`, `_eye15`.
+  Leaf greens `LeafL` `#ABDC7B`, `LeafM` `#75BE74`, `LeafS` `#4E995E` are added to the palette in `kit2.py`.
+- Bean rows and the rose row (`RunnerBeanRow` 22 long, `BeanTrellis` 18, `ClimbingRoseRow` 12; all 2 thick, 9 tall):
+  `leaf_body()` is the hedge body with the core and tile leaves set 0.25 deeper and a short crown overhang, on a
+  honey wood kicker with a soil strip. They are built long along z like the hedges, so they are turned 90 degrees
+  to sit on their covers (which run along x). In front of the tile leaves every kind of part has its own depth
+  zone out from the cover face (stems 0.052; canes, lattice and frame from 0.06; front leaves, pods, blossoms and
+  roses 0.185 to 0.295), and front parts that share a zone are kept apart in the face plane (`Front`), so nothing
+  cuts anything: `leaf_intersections` (all pieces but the core, kicker and soil) must be 0. Both long faces are
+  dressed. Bean leaves are hearts, rose leaflets pointed ovals in fives, a rose is 36 triangles. New colours:
+  `Pod`, `PodS`, `Bamboo`, `BambooS`, `BambooD`; frame, blossoms and roses use existing palette entries (the advised bamboo, pod and coral
+  colours were under 70 from a reserved colour). Accepted after pass 2: `--export04` writes them as set 04.
+  Pass 2: the top is a crown of pointed leaves from the middle line out over each lip (`crown_style='leaves'`)
+  plus a standing `fringe()` along every lip in its own depth band (0.062 to 0.142), so the top edge reads as
+  leaf tips. Canes are 0.22 wide in `Bamboo` #CFA55F with `BambooS` and `BambooD` ring bands; pods use `Pod`
+  #D6E29A with a `PodS` shade side; roses are three stepped round cups round a dark bud; `EndWall` puts front
+  leaves on the short ends.
+
+Kit 2 upload 2026-12-18: Model `GrandmasBackyardMapMeshes02`, asset id `135333688756297` (Risotto Games group,
+moderation Approved), 13 meshes, 28,458 triangles, from `bonk-deck-uploads/i99-map-meshes/`. Placed in
+`04_Dressing.Meshes.Kit2` (22 MeshParts).
+- Veg beds and the picnic table (`VegBedCabbage`, `VegBedCarrot`, `VegBedLettuce` on 12 x 3 x 5 covers,
+  `PicnicTable` on 8 x 3 x 5): built long along x, so they need no turn. Nothing reaches more than 0.1 outside
+  the cover box, because a VegBed_1 corner is only 1.39 from a bot link. Beds: three bevelled planks a side in
+  three honey tones, corner posts with caps and square pegs, soil with clods, a seed packet on a stake at a
+  back corner with a crop picture made of flat shapes. Crops are leaves only: a cabbage is five open leaves on
+  bowl levels (`bowl_leaf`) round seven leaves on nested shells of the head (`ball_leaf`); a lettuce is seven
+  scalloped leaves and four upright ones on bowl levels; a carrot is an orange shoulder and five one-sheet
+  fronds. Undersides go to `Crop_Backs` as exact mirrors and are left out of `leaf_intersections`, which must
+  be 0 for `Crop`. The table has five top planks, two benches, splayed legs with flat feet, a gingham cloth
+  bent over both long edges and a tea set. New colours: `BambooM`, `LeafP`, `Carrot`, `CarrotS`, `Blush`,
+  `Rose`, `TeaBlue`, `TeaBlueS`.
+  Pass 2 (budget 6,000 a bed): 12 cabbages, 14 carrots or 12 lettuces in two staggered rows; cabbages and
+  lettuces are stretched across the bed (`PLANT_SC`, 1.76 x 2.16) so six fit along it; carrot tops are six
+  fronds of blunt leaflets; the packet is a 1.1 x 1.4 card over the back corner post; each plank row is one
+  tone with a dark `Shadow` board behind the 0.05 gaps. One more colour, `LeafW`.
+  Accepted after pass 2: `--export05` writes the three beds and the table as set 05.
+
+Hedge upload 2026-12-18: Model `GrandmasBackyardMapMeshes03`, asset id `95763381437290` (Risotto Games group,
+moderation Approved), 3 meshes, 12,924 triangles. Placed in `04_Dressing.Meshes.Kit2.Hedges` as four MeshParts
+(`Hedge_CourtW_Leaves` 4x22, `Hedge_CourtE_Leaves` 3x23, `Hedge_SW_Leaves` and `Hedge_SE_Leaves` 3x16) at the cover
+boxes' CFrames, bottoms on the ground; CourtE and SW are turned 180 degrees. The four hedge cover boxes are
+Transparency 1 (size, CFrame, collision, tags unchanged). The first kit's four hedge meshes are kept in
+`ServerStorage.I99Kit2Backup.Meshes_Hedges_Kit1`. Saved as place version 246, not published.
+
+Bean row upload 2026-12-18: Model `GrandmasBackyardMapMeshes04`, asset id `77703851740137` (Risotto Games group,
+moderation Approved), from `grandmas_backyard_map_meshes_04.glb` (1,329,860 bytes, md5
+e0a571e65068bc3b77e5328bce63af32, 13,233 triangles). Mesh ids: RunnerBeanRow `83355650063889`, BeanTrellis
+`111415488907081`, ClimbingRoseRow `140367222593501`. Placed in `04_Dressing.Meshes.Kit2.BeanRows` as
+`BeanRow_S_Leaves` (runner beans), `BeanTrellis_W_Leaves` and `BeanRow_N_Leaves` (roses), each at its cover box,
+turned 90 degrees, bottom on the ground; the three cover boxes are hidden (Transparency 1) and the old
+`Veg.BeanRow_S`, `Veg.BeanRow_N` and `Veg.BeanTrellis_W` folders sit in `ServerStorage.I99Kit2Backup` as `Veg_<name>`.
+Two MeshParts are resized in Studio to keep 1.2 studs from bot links: `BeanRow_S_Leaves` to 2.34 x 9.285 x 22.04
+(link 27-74 passes its south-west corner) and `BeanRow_N_Leaves` to 2.50 thick (link 26-79 along its north face).
+Saved as place version 248, not published.
+
+Veg bed upload 2026-12-18: Model `GrandmasBackyardMapMeshes05`, asset id `89734214200370` (Risotto Games group,
+moderation Approved), from `grandmas_backyard_map_meshes_05.glb` (1,752,820 bytes, md5
+2838b18a3ec6cf874ded5a87f7a5a0b0, 17,722 triangles). Mesh ids: VegBedCabbage `117537325757047`, VegBedCarrot
+`129514825311050`, VegBedLettuce `113866732333649`, PicnicTable `131593511120973`. Placed in
+`04_Dressing.Meshes.Kit2.VegBeds` as `VegBed_1_Cabbage`, `VegBed_2_Carrot`, `VegBed_3_Lettuce` (each turned 180
+degrees, so the seed packet stands at the west end, away from the middle of the yard) and `PicnicTable_Mesh`
+(no turn), at their cover boxes' x and z with the bottom on the ground, full size. The old `Veg.VegBed_1/2/3` and
+`Veg.PicnicTable` folders (as `Veg_<name>`) and the 15 kit 1 cabbages (as `Meshes_Veg_Cabbage`) sit in
+`ServerStorage.I99Kit2Backup`; `Meshes.Veg` is left empty. Saved as place version 252, not published.
+
+Detail pass, set 06 (2026-12-18): `--export06` writes eight meshes
+(`APPROVED_06`), 13,286 triangles. `WallPlanter` 770, `HungSpade` 612, `HungRake` 616 and `ClimbingVine` 996 are wall
+props (the fence face is the mesh +Z side, nothing but the planter stands more than 0.35 proud); `Gnome` 1,850 on a
+1.8 wide plinth; `PatioTableTop` 2,440 (gingham cloth, plate, biscuits, a short tin; built as placed, top y 3.40);
+`BlossomTrunk` 3,234 (built in map coordinates: it rises from a soil bed inside the tree bench opening, and every
+branch tip is at least 0.6 inside the kit 1 canopy on every side, tested against the real canopy shells);
+`PicnicTableTea` 2,768 (the set 05 picnic table with the detailed tea set from `bench_tea_set` on the gingham, top
+y 3.30; it replaces the set 05 PicnicTable, and the tree bench gets no tea set).
+Sets 02 to 05 still export byte-identical GLBs. Helpers added for this set: `loft`, `lathe2`, `sweep`, `sheet`,
+`LeafSet` (a leaf is kept only when it touches no earlier leaf), `FenceFace`, `fence_stage`, `canopy_clear` and the
+`stage` render hook (shows a prop on its fence or under the canopy in the QA renders only).
+
+Detail upload 2026-12-18: Model `GrandmasBackyardMapMeshes06`, asset id `115140493350610` (Risotto Games group,
+moderation Approved), from `grandmas_backyard_map_meshes_06.glb` (1,222,512 bytes, md5
+2e14c53d52cc6689555b863343de11be, 13,286 triangles). Mesh ids: WallPlanter `117380213208695`, HungSpade
+`122295680798932`, HungRake `82312829672551`, ClimbingVine `123451871878205`, Gnome `85744442456212`,
+PatioTableTop `105336112645407`, BlossomTrunk `126682806729804`, PicnicTableTea `137998923810593`. Placed in
+`04_Dressing.Meshes.Kit2.Detail` (25 MeshParts): `WallPlanter_1..6`, `HungSpade_1..3`, `HungRake_1..2` and
+`ClimbingVine_1..8`, each at its old copy's spot with its back 0.05 off the fence or house wall face (the mesh
+-Z looks out of the wall); planters keep the old bottom height, tools hang from the old top height, vines are
+scaled evenly to the old height (0.90 to 1.19) and the two tall house wall vines are two stacked copies
+(`_Lower`, `_Upper`). `Gnome` at (10.0, -0.3), 1.26 from link 4-70. `PatioTableTop` at (21, -39) under the
+parasol pole, `BlossomTrunk` at the map origin under the kit 1 canopy, `PicnicTableTea` at (-36, 24.5). The 19
+`FenceDecor` items, `Focal.Gnome`, 14 `Patio.Table` cloth and crockery parts, the kit 1 `Tree.Trunk`, the set 05
+`PicnicTable_Mesh` and the kit 1 `Story.TeaSet` sit in `ServerStorage.I99Kit2Backup` with `I99OrigParent`.
+Saved as place version 254, not published.

@@ -550,4 +550,5 @@ def main():
         json.dump(manifest, open(os.path.join(OUT, 'manifest.json'), 'w'), indent=1)
         print('KIT total', manifest['total_triangles'], 'tris', manifest['glb_bytes'], 'bytes')
 
-main()
+if __name__ == '__main__':  # kit2.py imports this file for Prop, PAL and the helpers
+    main()
