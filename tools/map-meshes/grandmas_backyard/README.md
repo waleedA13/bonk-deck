@@ -357,3 +357,92 @@ white, CollisionFidelity Box. The replaced parts went to `ServerStorage.I99Kit2B
 meshes that hung on the south line (`Set12_MeshesLaundry`); each carries `I99OrigParent`. The cover boxes
 `LaundryLine_S`, `LaundryLine_E` and `RoseTrellis_N` are now `Transparency` 1 (their old value is in
 `I99OrigTransparency`); size, position and collision are unchanged.
+
+Set 13 (2026-12-19, uploaded and placed): the backdrop outside the fence. `kit2_set13.py` loads kit2.py
+(which it does not change) and `--export13` writes 17 meshes to `grandmas_backyard_map_meshes_13.glb` (md5
+`fc04794d4b80703f2153cb79008480ac`, 2,160,352 bytes, 23,875 triangles) with `manifest_13.json` (map pivot,
+centre_from_origin, local and map bounds, notes and check results per mesh). All meshes are built in map axes and
+placed without rotation, white part colour, SmoothPlastic, flat vertex colours.
+Houses (cap 3,500): House1 2,239, House2 2,017, House3 2,313, House4 1,817, House5 2,331, House6 2,395, House7 2,275,
+pivot at the old body centre on the ground: (-108, 0, -18), (-112, 0, 44), (106, 0, -34), (112, 0, 36), (-42, 0, 98),
+(22, 0, 104), (80, 0, 96). Footprint, wall height and ridge direction are today's; the ridge sits 0.02 above the old
+one and the eaves overhang 1.08. The yard side is the front. Each house has a stone plinth, lapped siding as 0.85
+courses with a darker lip (lighter courses in the gables), a frieze board, L-shaped corner boards, a shingle-course
+slate-blue roof with soffit, fascia, rake boards and a ridge cap, a brick chimney with a band, a cap and two pots, a
+front door with four raised panels and a glass light under a small gabled porch on two posts with a landing and a
+step, and windows with casings, muntins, sills and heads (lavender louvred shutters on the front). Walls keep their
+colour family: lilac (House1, House6) and blue (House4) with cream trim, cream (House3, House5) with slate trim,
+stone (House2, House7) with white trim.
+Trees (cap 1,500): Tree1 580, Tree2 568, Tree3 575, Tree4 566, Tree5 574, Tree6 568, Tree7 573, pivot at the trunk on
+the ground. A short trunk with five root flares forks into three branches under four or five faceted lobes
+(icosphere, squashed and jittered, faces inside other lobes removed), two greens per tree with lighter tops. Bounds
+stay within 1.073 of today's.
+Treeline (cap 6,000): TreelineS 1,627 (pivot (0, 0, 152)), TreelineW 1,422 ((-163, 0, 10)), TreelineE 1,435 ((163, 0,
+10)). Each of the 34 TreelineCrown balls becomes one faceted lobe of the same colour (size within 5.6 percent,
+centre within 1.9 percent of the diameter) plus one or two smaller lobes in the other green; the three treeline
+blocks stay as they are. No treeline vertex is below y 7.
+Checks: no same-facing faces of different colours closer than 0.02 (0 pairs in every mesh), no flat face near the
+ground tops, no floating parts, nearest reserved colour 72.0 (the chimney band TerraS from #FF5532), 93.5 for the
+trees (Wood from #FFDC5A) and 117.6 for the treelines. `--export12` still writes md5
+`819e908cb1d1aecfb407478ba632fa44`. Compare sheets: `bonk-deck-i99-kit2-compare-set13-houses.jpg` and
+`bonk-deck-i99-kit2-compare-set13-trees.jpg` in the vault's `Assets/refs/bonk-deck/`.
+
+Set 14 (2026-12-19, uploaded and placed): the garden props inside the fence. `kit2_set14.py` loads kit2.py
+(which it does not change) and `--export14` writes 13 meshes to `grandmas_backyard_map_meshes_14.glb` (md5
+`75cd21804a25f141a318afb385f76604`, 846,564 bytes, 10,010 triangles) with `manifest_14.json` (pivot,
+centre_from_origin, bounds, notes, check results per mesh, and a placement block). White part colour, SmoothPlastic,
+flat vertex colours; only LanternGlowCore is Neon.
+Patio screens (cap 4,000): ScreenW 1,242 and ScreenE 1,242, map axes, pivot (-30, 0, -41) and (30, 0, -41). Today's
+three posts, chamfered, with foot collars, a band and a cap with a low hip top, a chamfered top rail, a dark kick
+board and, between the posts, 8 vertical planks a bay on each face (0.906 wide, 0.05 recessed gaps over a dark core)
+in the two fence tones. Bounds within 0.07 of today's. Cover boxes `PatioScreen_W` and `_E`: 0 open spots, sides
+proud 0.06 to 0.29. Link minimum 1.447 (ScreenW, link 29-69) and 1.689 (ScreenE, link 11-73).
+Tree lanterns: LanternBody 1,142 (cap 1,200), a round ribbed paper body (10 sides, 8 raised peach ribs, cream paper
+bands that stop 0.06 short of each rib so the core shows as a glow line), dark wood cap and base, an eye ring and an S
+hook whose top bend wraps the twig tip; LanternGlowCore 136 (cap 300), Neon #D8A050, 0.07 inside the paper. Both
+use local axes with the pivot at the hook point (today's lantern top, the twig tip) and +x along the twig, one
+CFrame per lantern (listed in the manifest); they replace the kit 1 Lantern and its LanternGlow ball. Size 2.29 x
+4.70 x 2.18 (today 2.3 x 4.56 x 2.19). Body to canopy at least 0.343, to CanopyBlossoms at least 0.995, no crossings.
+Flowers (cap 900): FlowerPink 840, FlowerDaisy 840, FlowerLavender 786 replace FlowersBerry, FlowersDaisy and
+FlowersLavender in all 48 places (Flowers, Edges, Tufts) with each instance's CFrame and Size kept. Native size
+1.880 x 1.533 x 2.007, the same as kit 1, pivot at the bounds centre. Three five-petal cupped heads (pink #F08CB4
+family, daisy #FFF7EC, butter centres) or three lavender spikes of faceted buds, thin stems and a keeled leaf
+rosette. Four leaf tips end on kit 1's outermost points and the rest stays 0.02 inside kit 1's plan hull, so no
+placed instance comes closer to a bot link than today (link minimum 1.465, 1.554 and 1.520 against 1.441, 1.554 and
+1.514 today).
+Paths (cap 2,500): Path_P1 788, Path_P2 886, Path_P3a 350, Path_P3b 246, Path_P4 1,116, Path_P6 396, map axes, pivot
+(0, 0, 0). A Hermite line through the old slab centres carries a continuous kerb ribbon 4.6 wide (top 0.115,
+chamfered, walls to 0.075) and one slab per old slab (4 wide, 3.5 on P4's tail, top 0.155, chamfered, walls to 0.075),
+cut square to the line with 0.1 joints. Starts keep today's position. Court ends: P1 and P4 overlap the court kerbs
+as today (3.47 and 0.85 square studs); P6 moves 0.18 to overlap 0.21; P2 (gap 0.328 today) moves 0.43 and P3b (gap
+0.389 today, its middle 0.98 short) moves 1.13, past the 0.2 limit, so their ends reach the court. TreeCourt stays.
+Checks: 0 same-facing pairs closer than 0.02 in every mesh, no flat face near the ground tops (paths only at their
+own 0.115 and 0.155), nearest reserved colour 72.3 (the glow core from #FFDC5A). `--export12` still writes md5
+`819e908cb1d1aecfb407478ba632fa44`. Compare sheets: `bonk-deck-i99-kit2-compare-set14-screens.jpg`, `-lanterns.jpg`,
+`-flowers.jpg` and `-paths.jpg` in the vault's `Assets/refs/bonk-deck/`.
+
+Sets 13 and 14 placement (2026-12-19, place versions 285 and 286): each set uploaded through Open Cloud as one Model
+asset (set 13 `90455483081706`, set 14 `86891944258323`, Risotto Games group, moderation Approved). Every MeshPart is
+anchored, no collide, query or touch, SmoothPlastic, white, CollisionFidelity Box (set after parenting), tags removed;
+CastShadow on except the paths and the glow cores.
+Set 13 sits in `04_Dressing.Meshes.Kit2.Detail8` (17 meshes plus `TreelineN`), each at pivot plus centre_from_origin
+with no rotation. `TreelineN` is a second copy of the TreelineS mesh turned 180 degrees about Y at
+(1.859, 24.54, -147.23), so the row behind the house matches the other three; it replaces the 13 `NorthCrown` balls
+in `Outside.Hills`. The `FarCrown` balls on the far hills stay. Mesh ids: House1 `101078395064736`, House2
+`109732214635996`, House3 `131255238995111`, House4 `109619707503051`, House5 `102283462297938`, House6
+`117084759931929`, House7 `74255775071072`, Tree1 `80124994964207`, Tree2 `126461693047905`, Tree3 `115130366497215`,
+Tree4 `112706240557972`, Tree5 `105074279487249`, Tree6 `130896385332662`, Tree7 `123371093684825`, TreelineS
+`84522949429915`, TreelineW `112230333178114`, TreelineE `123771474985146`.
+Set 14 sits in `Detail9`: ScreenW and ScreenE at (-30, 4.95, -41) and (30, 4.95, -41); the six paths at their
+centre_from_origin; `Detail9.Lanterns` holds LanternBody_1..10 and LanternGlowCore_1..10 at each manifest CFrame
+times (0, -2.039, 0) and (0, -2.92, 0). The shed roof perch lantern uses the same pair, standing on
+`PerchLanternBase` (hook point at the base top plus 4.389). The 48 flowers are swapped in place (same parent, name,
+CFrame and Size). Mesh ids: ScreenW `139961574965184`, ScreenE `85477568596443`, LanternBody `119848612396720`,
+LanternGlowCore `121674093029679`, FlowerPink `92940572900862`, FlowerDaisy `126150744638914`, FlowerLavender
+`70971278623881`, Path_P1 `93655509378656`, Path_P2 `70635044139580`, Path_P3a `111251995853562`, Path_P3b
+`101297262460865`, Path_P4 `91863472988148`, Path_P6 `123387907109819`.
+Backups in `ServerStorage.I99Kit2Backup` (each with `I99OrigParent`): `Set13_House_1..7`, `Set13_Tree_1..7`,
+`Set13_TreelineCrowns` (34 balls), `Set13_NorthCrowns` (13), `Set14_Screen_W`, `Set14_Screen_E`, `Set14_Path_P1..P6`
+(the MainPaths slab and kerb folders), `Set14_Lanterns`, `Set14_LanternGlows`, `Set14_PerchLantern`,
+`Set14_PerchLanternGlow` and `Set14_Flowers` (48 kit 1 clumps). Checks after placement: tags, cover hash 6558.25,
+0 of 1,500 spawn pairs open, 88 nodes and 191 links with 0 one-way and 0 blocked, 0 problems.
