@@ -1216,8 +1216,8 @@ end)
 describe("CombatService.onKnockout (#16 counts kills for the last-place tie-break)", function()
 	local function listen(): ({ { number } }, () -> ())
 		local calls: { { number } } = {}
-		local disconnect = CombatService.onKnockout(function(victim: number, attacker: number)
-			table.insert(calls, { victim, attacker })
+		local disconnect = CombatService.onKnockout(function(victim: number, attacker: number?)
+			table.insert(calls, { victim, attacker :: number })
 		end)
 		return calls, disconnect
 	end
