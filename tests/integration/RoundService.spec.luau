@@ -171,7 +171,10 @@ describe("RoundService", function()
 		RoundService.step(start) -- round 2: -905's new body is loading
 		expect(RoundService.snapshot().phase).toBe("Round")
 		humanoid.Health = 0 -- last round's body dies before the new one lands
-		task.wait()
+		local waited = 0
+		while not died and waited < 2 do
+			waited += task.wait() -- the Humanoid's death is noticed on a later frame
+		end
 		expect(died).toBe(true)
 		holding = false
 		release:Fire()
