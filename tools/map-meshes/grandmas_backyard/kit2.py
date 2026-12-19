@@ -10,6 +10,7 @@
 #   ... kit2.py -- <upload dir> --export07 [--render]  the same for set 07 (detail pass 2: shed tools, wheelbarrow, bird bath, laundry basket, potting bench)
 #   ... kit2.py -- <upload dir> --export08 [--render]  the same for set 08 (the garden shed and the wishing well, built in map axes over their cover boxes)
 #   ... kit2.py -- <upload dir> --export09 [--render]  the same for set 09 (swing seat, bin store, patio bench, tree ring bench, each over its cover box)
+#   ... kit2.py -- <upload dir> --export10 [--render]  the same for set 10 (the brick BBQ fireplace over its cover box)
 # Writes <out dir>/kit2_report.json (pieces, triangles, sizes, clip check) and, with --render, qa2/<prop>_<view>.jpg.
 # Same rules as kit.py (imported for Prop, PAL and the helpers): Roblox axes in every call (x east, y up, z south,
 # studs), front = -Z, origin at bottom centre, flat sRGB vertex colours, 1-segment bevels, no random module (Rng below
@@ -24,7 +25,7 @@ import kit as K
 from kit import Prop, ci, B, scallop
 
 OUT = K.OUT; RENDER = K.RENDER; ONLY = K.ONLY
-EXPORT = '09' if '--export09' in K.argv else '08' if '--export08' in K.argv else '07' if '--export07' in K.argv else '06' if '--export06' in K.argv else '05' if '--export05' in K.argv else '04' if '--export04' in K.argv else '03' if '--export03' in K.argv else '02' if '--export' in K.argv else None   # merge the approved props (APPROVED below) and write the GLB and its manifest
+EXPORT = '10' if '--export10' in K.argv else '09' if '--export09' in K.argv else '08' if '--export08' in K.argv else '07' if '--export07' in K.argv else '06' if '--export06' in K.argv else '05' if '--export05' in K.argv else '04' if '--export04' in K.argv else '03' if '--export03' in K.argv else '02' if '--export' in K.argv else None   # merge the approved props (APPROVED below) and write the GLB and its manifest
 PROP_BUDGET = 12000   # hedges, bean rows: 5,000; veg beds: 6,000 (checked in the reports)
 RESERVED = {'Curse green': (0x8B, 0xE3, 0x3B), 'HUD yellow': (0xFF, 0xDC, 0x5A), 'Danger': (0xFF, 0x55, 0x32)}
 
@@ -3452,6 +3453,436 @@ def tree_bench():
     b.notes['soil'] = {'y': 2.52, 'half': 3.6}
     return b
 
+# =============================================================== set 10: brick BBQ fireplace
+# One prop over the solid cover box 02_Cover.BrickBBQ (8 x 10 x 4, map x 5..13, y 0..10, z -32..-28), which goes
+# invisible. Same method as sets 08 and 09: built in map axes around the box, pivot = the box's bottom centre (9, 0,
+# -30), so here the box is x -4..4, y 0..10, z -2..2 and the front (south) is +z. The bricks are raised faces with
+# cut edges standing on one closed mortar shell, so the box never shows through a joint. Every vertex below y 7 keeps
+# 1.25 in plan from the seven bot links round it (s10_check measures it), which is why the plinth, belt and back quoins
+# have a cut corner at the back east and the mantel shelf has cut front corners.
+for _n, _h in (('BqMortar', 'A3583F'), ('BqBrick', 'E0896A'), ('BqBrickD', 'D47B61'), ('BqBrickL', 'E79A7D'),
+               ('BqStone', 'D8D2C4'), ('BqStoneL', 'ECE8DF'), ('BqStoneS', 'BDB6A6'), ('BqSoot', '382E32'),
+               ('BqIron', '405572'), ('BqSteel', '7E8CB8'), ('BqCoal', '704E39'), ('BqEmber', 'F0AC93'),
+               ('BqLilac', 'B49AE6'), ('BqLeaf', '76B782')):
+    if _n not in K.PAL: K.PAL[_n] = _h; K.NAMES.append(_n); K.RGB.append(K.hx(_h))
+
+BQ_PIVOT = (9.0, 0.0, -30.0)
+BQ_LINKS = (('7-41', (13, -22), (-5, -31)), ('7-71', (13, -22), (16, -32)), ('45-76', (7, -36), (24, -29)),
+            ('42-71', (-1, -47), (16, -32)), ('41-45', (-5, -31), (7, -36)), ('71-76', (16, -32), (24, -29)),
+            ('47-71', (14, -47), (16, -32)))
+
+def inset2(poly, k):
+    """A simple polygon [(a, b)] offset inward by k, corners mitred (works for reflex corners too)."""
+    n = len(poly); area = sum(poly[i][0] * poly[(i + 1) % n][1] - poly[(i + 1) % n][0] * poly[i][1] for i in range(n))
+    sg = 1.0 if area > 0 else -1.0; out = []
+    def nrm(p, q):
+        dx, dy = q[0] - p[0], q[1] - p[1]; L = math.hypot(dx, dy); return (-dy / L * sg, dx / L * sg)
+    for i in range(n):
+        n1 = nrm(poly[i - 1], poly[i]); n2 = nrm(poly[i], poly[(i + 1) % n]); d = 1.0 + n1[0] * n2[0] + n1[1] * n2[1]
+        out.append((poly[i][0] + k * (n1[0] + n2[0]) / d, poly[i][1] + k * (n1[1] + n2[1]) / d))
+    return out
+
+def bq_stone(n, c=None):
+    """Stone colours by a Roblox normal: tops and top chamfers light, undersides shade, sides plain."""
+    return 'BqStoneL' if n[1] > 0.5 else ('BqStoneS' if n[1] < -0.5 else 'BqStone')
+
+def bq_solid(p, rings, colfn):
+    """A closed solid skinned over rings of Roblox points (all the same length), both ends capped, faces turned
+    outward and coloured by colfn(normal, centre) in Roblox axes."""
+    t = p._tmp(); c = t.faces.layers.int['col']; s = t.faces.layers.int['sm']; n = len(rings[0])
+    vs = [[t.verts.new(B(q)) for q in r] for r in rings]
+    for k in range(len(vs) - 1):
+        for i in range(n):
+            j = (i + 1) % n; t.faces.new((vs[k][i], vs[k][j], vs[k + 1][j], vs[k + 1][i]))
+    t.faces.new(list(reversed(vs[0]))); t.faces.new(vs[-1])
+    bmesh.ops.recalc_face_normals(t, faces=t.faces[:]); t.normal_update()
+    for f in t.faces:
+        nb = f.normal; m = f.calc_center_median(); f[c] = ci(colfn((nb.x, nb.z, -nb.y), (m.x, m.z, -m.y))); f[s] = 0
+    p._merge(t)
+
+def bq_slab(p, poly, y0, y1, colfn=bq_stone, cht=0.04, chb=0.04):
+    """A flat stone: a plan outline [(x, z)] from y0 to y1, top and bottom edges cut by cht and chb."""
+    rings = []
+    if chb: rings.append([(x, y0, z) for x, z in inset2(poly, chb)])
+    rings.append([(x, y0 + chb, z) for x, z in poly]); rings.append([(x, y1 - cht, z) for x, z in poly])
+    if cht: rings.append([(x, y1, z) for x, z in inset2(poly, cht)])
+    bq_solid(p, rings, colfn)
+
+def bq_front(p, poly, z0, z1, colfn, ch=0.03):
+    """A stone facing +z: an outline [(x, y)] from z0 back to z1 front, its front edges cut by ch."""
+    bq_solid(p, [[(x, y, z0) for x, y in poly], [(x, y, z1 - ch) for x, y in poly], [(x, y, z1) for x, y in inset2(poly, ch)]], colfn)
+
+def rect_cut(x0, x1, z0, z1, cuts):
+    """Plan rectangle with its corners cut: cuts = {corner index (0 = x0 z0, 1 = x1 z0, 2 = x1 z1, 3 = x0 z1): size}."""
+    P = [(x0, z0), (x1, z0), (x1, z1), (x0, z1)]; out = []
+    for i, (x, z) in enumerate(P):
+        c = cuts.get(i, 0.0)
+        if c <= 0: out.append((x, z)); continue
+        px, pz = P[i - 1]; qx, qz = P[(i + 1) % 4]
+        a = (x + math.copysign(c, px - x) if px != x else x, z + math.copysign(c, pz - z) if pz != z else z)
+        b_ = (x + math.copysign(c, qx - x) if qx != x else x, z + math.copysign(c, qz - z) if qz != z else z)
+        out += [a, b_]
+    return out
+
+class BrickPick:
+    """Brick colours from a fixed sequence: 65 % base, 20 % dark, 15 % light, never two dark bricks touching."""
+    def __init__(self, seed): self.rng = Rng(seed); self.prev = []; self.cur = []; self.last = None
+    def course(self): self.prev = self.cur; self.cur = []; self.last = None
+    def pick(self, u0, u1, fixed=None):
+        r = self.rng.f(); col = fixed or ('BqBrickD' if r < 0.20 else ('BqBrickL' if r < 0.35 else 'BqBrick'))
+        if col == 'BqBrickD' and not fixed and (self.last == 'BqBrickD' or any(a < u1 + 0.1 and u0 - 0.1 < b_ for a, b_ in self.prev)):
+            col = 'BqBrick'
+        if col == 'BqBrickD': self.cur.append((u0, u1))
+        self.last = col; return col
+
+def bq_brick(sk, wf, ua, ub, ya, yb, rel, col, ends, g=0.0275, ch=0.025, half=None):
+    """One brick on a wall face: a raised front face with cut edges, rel proud of the mortar plane. ends = (lo, hi):
+    'mitre' runs round the face edge (front to half + rel), anything else stops a half joint short with a cut end."""
+    P = wf.P; N = Vector(wf.N); U = Vector(wf.U); Y = Vector((0, 1, 0))
+    ba = -half if ends[0] == 'mitre' else ua + g; bb = half if ends[1] == 'mitre' else ub - g
+    fa = -half - rel if ends[0] == 'mitre' else ba + ch; fb = half + rel if ends[1] == 'mitre' else bb - ch
+    by0, by1 = ya + g, yb - g; fy0, fy1 = by0 + ch, by1 - ch
+    if bb - ba < 0.12 or by1 - by0 < 0.12: return 0
+    sk.f([P(fa, fy0, rel), P(fb, fy0, rel), P(fb, fy1, rel), P(fa, fy1, rel)], col, N)
+    sk.f([P(fa, fy1, rel), P(fb, fy1, rel), P(bb, by1, 0), P(ba, by1, 0)], col, N + Y)
+    sk.f([P(ba, by0, 0), P(bb, by0, 0), P(fb, fy0, rel), P(fa, fy0, rel)], col, N - Y)
+    if ends[0] != 'mitre': sk.f([P(ba, by0, 0), P(fa, fy0, rel), P(fa, fy1, rel), P(ba, by1, 0)], col, N - U)
+    if ends[1] != 'mitre': sk.f([P(bb, by0, 0), P(fb, fy0, rel), P(fb, fy1, rel), P(bb, by1, 0)], col, N + U)
+    return 1
+
+def bq_wall(sk, wf, half, rel, courses, holes, pick, pitch=1.6, minw=0.3, fixed=None):
+    """Running bond on one wall face, u from -half to half. courses = [(y0, y1, joint offset, mitre lo, mitre hi)].
+    holes = [(u0, u1, y0, y1)]: stones and fittings; bricks stop a half joint short of them. A hole that covers only
+    part of a course leaves short bricks in the rest of the course under or over it."""
+    n = 0
+    for (y0, y1, off, m0, m1) in courses:
+        pick.course(); over = [h for h in holes if h[2] < y1 - 1e-6 and h[3] > y0 + 1e-6]
+        bands = []; a = -half; ea = 'mitre' if m0 else 'edge'; segs = []
+        for h0, h1 in sorted((max(-half, h[0]), min(half, h[1])) for h in over):
+            if h1 <= a: continue
+            if h0 > a: segs.append((a, h0, ea, 'hole'))
+            a = max(a, h1); ea = 'hole'
+        if a < half: segs.append((a, half, ea, 'mitre' if m1 else 'edge'))
+        bands.append((y0, y1, segs))
+        for h in over:
+            for ya, yb in ((y0, h[2]), (h[3], y1)):
+                if yb - ya >= 0.25: bands.append((ya, yb, [(max(-half, h[0]), min(half, h[1]), 'hole', 'hole')]))
+        for ya, yb, segs in bands:
+            for s0, s1, e0, e1 in segs:
+                if s1 - s0 < 0.2: continue
+                k0 = math.ceil((s0 + minw - off) / pitch); cuts = [s0]
+                while off + k0 * pitch < s1 - minw: cuts.append(off + k0 * pitch); k0 += 1
+                cuts.append(s1)
+                for i in range(len(cuts) - 1):
+                    ends = (e0 if i == 0 else 'joint', e1 if i == len(cuts) - 2 else 'joint')
+                    col = pick.pick(cuts[i], cuts[i + 1], fixed or ('BqBrick' if 'mitre' in ends else None))
+                    n += bq_brick(sk, wf, cuts[i], cuts[i + 1], ya, yb, rel, col, ends, half=half)
+    return n
+
+def above_chain(chain, u0, u1, y0, y1):
+    """The parts of the rectangle u0..u1, y0..y1 above a polyline chain [(x, y)] (x rising): a list of outlines."""
+    def f(x):
+        if x <= chain[0][0] or x >= chain[-1][0]: return -1e9
+        for (xa, ya), (xb, yb) in zip(chain, chain[1:]):
+            if xa <= x <= xb: return ya + (yb - ya) * (x - xa) / (xb - xa) if xb > xa else max(ya, yb)
+        return -1e9
+    xs = {u0, u1} | {x for x, _ in chain if u0 < x < u1}
+    for (xa, ya), (xb, yb) in zip(chain, chain[1:]):
+        for lv in (y0, y1):
+            if xb > xa and (ya - lv) * (yb - lv) < 0:
+                x = xa + (lv - ya) * (xb - xa) / (yb - ya)
+                if u0 < x < u1: xs.add(x)
+    xs = sorted(xs); g = [min(max(y0, f(x)), y1) for x in xs]; polys = []; run = []
+    for x, y in zip(xs, g):
+        if y < y1 - 1e-6: run.append((x, y)); continue
+        if run: run.append((x, y)); polys.append(run); run = []
+        run = [(x, y)]
+    if len(run) > 1 or (run and run[0][1] < y1 - 1e-6): polys.append(run)
+    out = []
+    for r in polys:
+        if len(r) < 2: continue
+        poly = list(r) + [(r[-1][0], y1), (r[0][0], y1)]
+        clean = []
+        for q in poly:
+            if not clean or abs(q[0] - clean[-1][0]) + abs(q[1] - clean[-1][1]) > 1e-6: clean.append(q)
+        if abs(clean[0][0] - clean[-1][0]) + abs(clean[0][1] - clean[-1][1]) < 1e-6: clean.pop()
+        if len(clean) >= 3: out.append(clean)
+    return out
+
+def poly_area(poly):
+    n = len(poly); return sum(poly[i][0] * poly[(i + 1) % n][1] - poly[(i + 1) % n][0] * poly[i][1] for i in range(n)) / 2
+
+def bq_prism(sk, poly, z0, z1, col):
+    """A flat brick facing +z cut to an outline [(x, y)]: its front at z1 and straight sides back to z0."""
+    sg = 1.0 if poly_area(poly) > 0 else -1.0
+    sk.f([(x, y, z1) for x, y in poly], col, (0, 0, 1))
+    for i in range(len(poly)):
+        (xa, ya), (xb, yb) = poly[i], poly[(i + 1) % len(poly)]
+        sk.f([(xa, ya, z0), (xb, yb, z0), (xb, yb, z1), (xa, ya, z1)], col, (sg * (yb - ya), -sg * (xb - xa), 0))
+
+def leaf_fold(sk, base, d, side, L, W, col, fold=0.04):
+    """A folded pointed leaf, both sides: base point, direction d along it, side across it (Roblox vectors)."""
+    base = Vector(base); d = Vector(d).normalized(); side = Vector(side).normalized(); up = side.cross(d)
+    if up.y < 0: up = -up
+    tip = base + d * L; m = base + d * (0.45 * L); l = m + side * W - up * fold; r = m - side * W - up * fold
+    for tri in ((base, l, tip), (base, tip, r)):
+        q = [tuple(v) for v in tri]; nrm = (tri[1] - tri[0]).cross(tri[2] - tri[0])
+        if nrm.dot(up) < 0: nrm = -nrm
+        sk.f(q, col, tuple(nrm)); sk.f(q, col, tuple(-nrm))
+
+def seg_dist(px, pz, a, b_):
+    ax, az = a; bx_, bz = b_; dx, dz = bx_ - ax, bz - az; L2 = dx * dx + dz * dz
+    t = max(0.0, min(1.0, ((px - ax) * dx + (pz - az) * dz) / L2)); return math.hypot(px - ax - t * dx, pz - az - t * dz)
+
+def s10_check(b, lo, hi, pivot, links, y_link=7.0, need=1.25, close_lim=0.02):
+    """Checks for a prop over a cover box that goes invisible. Prints and stores: triangles; bounds; for each visible
+    box face (lo, hi) the first outward-facing surface met from 0.3 inside the box (shell) and the surface a player
+    sees from outside (outer), as distances proud of the face, and any open sample spot; pairs of same-facing faces in
+    different colours closer than close_lim; the nearest reserved colour; and for every vertex below y_link the plan
+    distance to each bot link segment (map coordinates: pivot + local), with the minimum and the worst vertex."""
+    bm = bmesh.new(); bm.faces.layers.int.new('col'); bm.faces.layers.int.new('sm')
+    for p in b.pieces.values():
+        me = bpy.data.meshes.new('t'); p.bm.to_mesh(me); bm.from_mesh(me); bpy.data.meshes.remove(me)
+    bmesh.ops.triangulate(bm, faces=bm.faces[:]); bm.faces.ensure_lookup_table(); bm.normal_update(); cl = bm.faces.layers.int['col']
+    tree = BVHTree.FromBMesh(bm); R = lambda v: (round(v.x, 3), round(v.z, 3), round(-v.y, 3)); out = {'triangles': len(bm.faces)}
+    cover = {}
+    for name, ax, sg in (('west', 0, -1), ('east', 0, 1), ('north', 2, -1), ('south', 2, 1), ('top', 1, 1)):
+        o1, o2 = [k for k in range(3) if k != ax]; n = [0, 0, 0]; n[ax] = sg; d = Vector(B(n)); shell = []; outer = []; miss = 0; first = None
+        steps = lambda a, c_: [a + 0.05 + (c_ - a - 0.1) * i / max(1, round((c_ - a) / 0.2)) for i in range(max(1, round((c_ - a) / 0.2)) + 1)]
+        for a in steps(lo[o1], hi[o1]):
+            for c_ in steps(lo[o2], hi[o2]):
+                q = [0, 0, 0]; q[ax] = hi[ax] if sg > 0 else lo[ax]; q[o1] = a; q[o2] = c_
+                o = Vector(B(q)) - d * 0.3; t0 = 0.0; got = None
+                for _ in range(16):
+                    loc, nrm, idx, dist = tree.ray_cast(o + d * t0, d, 8.0)
+                    if loc is None: break
+                    if nrm.dot(d) > 0.05: got = t0 + dist - 0.3; break
+                    t0 += dist + 1e-4
+                if got is None: miss += 1; first = first or [round(v + pivot[i], 2) for i, v in enumerate(q)]; continue
+                shell.append(got)
+                o = Vector(B(q)) + d * 30.0; loc, nrm, idx, dist = tree.ray_cast(o, -d, 40.0)
+                if loc is not None: outer.append(30.0 - dist)
+        e = {'samples': len(shell) + miss, 'open': miss, 'shell_min': round(min(shell), 3), 'shell_max': round(max(shell), 3),
+             'recessed_more_than_0.3': sum(1 for v in shell if v < -0.3001), 'outer_min': round(min(outer), 3), 'outer_max': round(max(outer), 3),
+             'outer_share_0.02_to_0.35': round(sum(1 for v in outer if 0.0199 <= v <= 0.3501) / max(1, len(outer)), 3)}
+        if first: e['first_open_at'] = first
+        cover[name] = e
+    close = {}
+    for f in bm.faces:
+        if f.calc_area() < 1e-6: continue
+        nn = f.normal; cen = f.calc_center_median()
+        for p0 in [cen] + [cen.lerp(v.co, 0.8) for v in f.verts]:
+            o = p0 + nn * 1e-3; t0 = 0.0
+            for _ in range(8):
+                lim = close_lim + 1e-3 - t0
+                if lim <= 0: break
+                loc, nrm, idx, dist = tree.ray_cast(o - nn * t0, -nn, lim)
+                if loc is None: break
+                t0 += dist + 1e-5
+                if idx == f.index: continue
+                g_ = bm.faces[idx]
+                if nrm.dot(nn) > 0.98 and g_[cl] != f[cl]:
+                    k = K.NAMES[f[cl]] + ' over ' + K.NAMES[g_[cl]]; e = close.setdefault(k, {'n': 0, 'at': R(p0), 'gap': round(t0 - 1e-3, 4)}); e['n'] += 1
+    best = (1e9, None, None)
+    for v in bm.verts:
+        x, y, z = v.co.x + pivot[0], v.co.z + pivot[1], -v.co.y + pivot[2]
+        if y >= y_link: continue
+        for nm, a, b_ in links:
+            dd = seg_dist(x, z, a, b_)
+            if dd < best[0]: best = (dd, nm, (round(x, 3), round(y, 3), round(z, 3)))
+    vs = [R(v.co) for v in bm.verts]
+    out['bounds'] = [[min(v[i] for v in vs) for i in range(3)], [max(v[i] for v in vs) for i in range(3)]]
+    out['cover'] = cover; out['close'] = close; out['nearest_reserved'] = colour_report(b)['nearest_reserved']
+    out['link'] = {'min': round(best[0], 4), 'link': best[1], 'worst_vertex_map': best[2], 'need': need, 'ok': best[0] >= need}
+    print('S10 triangles', out['triangles'], 'bounds (local)', out['bounds'])
+    out['piece_tris'] = {nm: sum(len(f.verts) - 2 for f in p.bm.faces) for nm, p in b.pieces.items()}; print('S10 triangles by piece', out['piece_tris'])
+    for nm, e in cover.items(): print('S10 cover', nm, e)
+    print('S10 coplanar pairs closer than', close_lim, ':', close if close else 'none')
+    print('S10 nearest reserved colour', out['nearest_reserved'])
+    print('S10 link clearance below y', y_link, ': min', out['link']['min'], 'from link', best[1], 'at map vertex', best[2], 'OK' if best[0] >= need else 'FAIL')
+    b.notes['s10'] = out; bm.free()
+
+def bbq():
+    """Brick BBQ fireplace over cover box 8 x 10 x 4 (map x 5..13, z -32..-28), pivot (9, 0, -30), front = south.
+    A stone plinth, running bond brick on a mortar shell, corner quoins, a stone belt and mantel shelf, an arched
+    firebox set forward as a chimney breast (jambs, nine voussoirs and a keystone, a grill over a coal tray), a
+    warming oven door over the mantel, three pots on the shelf, a hook and tongs on the west end, a stone cap and a
+    brick chimney stack with a stone collar and a clay pot."""
+    b = Build('GrandmasBackyardBBQ', front_az=205.0, detail=((0.0, 2.9, 2.6), 3.1)); b.detail2 = ((0.2, 7.0, 2.4), 3.2); b.top_shot = True
+    b.eyes = [('front10', (0.4, 5.5, 12.5), (0, 5.2, 0)), ('qsw10', (-7.5, 5.5, 10.5), (0, 5.0, 0)), ('qse10', (8.0, 5.5, 10.0), (0, 5.0, 0)),
+              ('west10', (-12.0, 5.5, 2.0), (-4, 4.6, 0)), ('back10', (-3.0, 5.5, -11.5), (0, 5.4, -2)), ('fire6', (-1.2, 4.2, 8.6), (0, 3.6, 2.4))]
+    X = Vector((1, 0, 0)); Y = Vector((0, 1, 0)); Z = Vector((0, 0, 1))
+    HX, HZ, YT = 4.04, 2.04, 10.04                      # mortar shell, 0.04 proud of the box
+    REL = 0.07                                          # brick faces 0.11 proud of the box
+    BE = {1: 0.14}                                      # back east plan corner cut (links 45-76 runs past it)
+    WF_ = {'S': WF((0, 0, HZ), (1, 0, 0), (0, 0, 1)), 'N': WF((0, 0, -HZ), (1, 0, 0), (0, 0, -1)),
+           'E': WF((HX, 0, 0), (0, 0, 1), (1, 0, 0)), 'W': WF((-HX, 0, 0), (0, 0, 1), (-1, 0, 0))}
+    # ---- mortar shell
+    mo = b.piece('Mortar'); sk = Sk(mo); bx(sk, (-HX, 0, -HZ), (HX, YT, HZ), 'BqMortar', faces='xXzZY'); sk.done()
+    # ---- quoins: five levels on all four corners, long and short faces alternating
+    qu = b.piece('Quoins'); LEV = (0.8, 2.4, 4.0, 7.0, 8.6); Q = 0.16; holes = {k: [] for k in 'SNEW'}
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            for i, yc in enumerate(LEV):
+                lx, lz = (0.78, 0.66) if (i + (sz < 0)) % 2 == 0 else (0.66, 0.78)
+                cc = 0.14 if (sx > 0 and sz < 0) else 0.03
+                loc = [(-lx, -lz), (Q, -lz), (Q, Q - cc), (Q - cc, Q), (-lx, Q)]
+                poly = [(sx * (4 + a), sz * (2 + c_)) for a, c_ in loc]
+                ret = lambda n, c, sx=sx, sz=sz: n[0] * sx + n[2] * sz < -0.3
+                bq_slab(qu, poly, yc - 0.38, yc + 0.38, lambda n, c, r=ret: 'BqStoneS' if (abs(n[1]) <= 0.5 and r(n, c)) else bq_stone(n), cht=0.03, chb=0.03 if yc > 6 else 0.0)   # undersides cut only above eye height
+                y0, y1 = yc - 0.38, yc + 0.38
+                holes['S' if sz > 0 else 'N'].append((4 - lx, 9, y0, y1) if sx > 0 else (-9, -4 + lx, y0, y1))
+                holes['E' if sx > 0 else 'W'].append((2 - lz, 9, y0, y1) if sz > 0 else (-9, -2 + lz, y0, y1))
+    # ---- plinth, belt, mantel shelf, cap
+    st = b.piece('Stone')
+    bq_slab(st, rect_cut(-4.16, 4.16, -2.16, 2.16, {0: 0.055, 1: BE[1], 2: 0.055, 3: 0.055}), 0.0, 0.40, lambda n, c: 'BqStoneS', cht=0.055, chb=0.0)
+    belt = [(-4.16, -2.16), (4.16 - BE[1], -2.16), (4.16, -2.16 + BE[1]), (4.16, 2.16), (3.0, 2.16), (3.0, 3.0), (-3.0, 3.0), (-3.0, 2.16), (-4.16, 2.16)]
+    bq_slab(st, belt, 5.20, 5.70, cht=0.04, chb=0.04)
+    shelf = [(-4.15, 2.0), (4.15, 2.0), (4.15, 2.45), (4.05, 2.55), (2.95, 2.55), (2.95, 3.08), (-2.95, 3.08), (-2.95, 2.55), (-4.05, 2.55), (-4.15, 2.45)]
+    bq_slab(st, shelf, 5.70, 6.15, cht=0.055, chb=0.04)
+    bq_slab(st, rect8(4.3, 2.3, 0.065), 9.80, 10.28, cht=0.065, chb=0.065)
+    # ---- hearth slab and sill under the firebox
+    bq_slab(st, rect_cut(-3.0, 3.0, 2.0, 3.10, {2: 0.05, 3: 0.05}), 0.0, 0.10,
+            lambda n, c: 'BqStoneL' if n[1] > 0.9 else ('BqStoneS' if n[1] > 0.3 else bq_stone(n)), cht=0.03, chb=0.0)
+    bq_slab(st, rect_cut(-2.9, 2.9, 2.0, 3.02, {2: 0.03, 3: 0.03}), 0.10, 0.40, lambda n, c: 'BqStoneS', cht=0.03, chb=0.0)
+    # ---- arch: jambs, nine voussoirs (the middle one the keystone), dark backing
+    ar = b.piece('Arch'); ZB, ZF, ZK = 2.14, 2.98, 3.08
+    inner = lambda t: (2.32 * math.cos(t), 2.90 + 1.30 * math.sin(t)); outer = lambda t: (2.90 * math.cos(t), 2.90 + 1.86 * math.sin(t))
+    for sx in (-1, 1):
+        for k in range(3):
+            ya, yb = 0.40 + k * 2.5 / 3, 0.40 + (k + 1) * 2.5 / 3
+            poly = rect_cut(min(sx * 2.32, sx * 2.9), max(sx * 2.32, sx * 2.9), 2.0, ZF, {2: 0.03, 3: 0.03})
+            rv = lambda n, c, sx=sx: 'BqStoneS' if (abs(n[1]) <= 0.5 and n[0] * sx < -0.5) else bq_stone(n)
+            bq_slab(ar, poly, ya, yb, rv, cht=0.03, chb=0.0)
+    T = [math.pi * k / 9 for k in range(10)]; KUP = 0.18
+    def vcol(n, c, key=False):
+        if n[2] > 0.5: return 'BqStoneL' if key else 'BqStone'
+        r = Vector((-c[0], 2.9 - c[1], 0)).normalized(); nn = Vector((n[0], n[1], 0))
+        return 'BqStoneS' if nn.length > 0.3 and nn.normalized().dot(r) > 0.6 else ('BqStoneL' if key and n[1] > 0.5 else 'BqStone')
+    for k in range(9):
+        a, c_ = T[k], T[k + 1]
+        if k == 4:
+            o0, o1 = outer(a), outer(c_)
+            poly = [inner(c_), inner(a), o0, (o0[0] - 0.014, o0[1] + KUP), (o1[0] + 0.014, o1[1] + KUP), o1]
+            bq_front(ar, poly, ZB, ZK, lambda n, c: vcol(n, c, True))
+        else:
+            bq_front(ar, [inner(a), outer(a), outer(c_), inner(c_)], ZB, ZF, vcol)
+    o4, o5 = outer(T[4]), outer(T[5])
+    chain = [outer(t) for t in reversed(T[5:])] + [(o5[0] + 0.014, o5[1] + KUP), (o4[0] - 0.014, o4[1] + KUP)] + [outer(t) for t in reversed(T[:5])]
+    bk = b.piece('Backing'); sk = Sk(bk)
+    sk.f([(2.32, 0.40, ZB)] + [(x, y, ZB) for x, y in (inner(t) for t in T)] + [(-2.32, 0.40, ZB)], 'BqSoot', (0, 0, 1)); sk.done()
+    # ---- brickwork: four main faces, the breast front and its two sides
+    br = b.piece('Bricks'); sk = Sk(br); nb = 0
+    lower = [(0.40 + 0.8 * i, 1.20 + 0.8 * i, 0.8 * (i % 2)) for i in range(6)]
+    upper = [(6.60 + 0.8 * i, 7.40 + 0.8 * i, 0.8 * ((i + 1) % 2)) for i in range(4)]
+    allc = [(y0, y1, o, True, True) for y0, y1, o in lower] + [(5.70, 6.60, 0.0, True, True)] + [(y0, y1, o, True, True) for y0, y1, o in upper]
+    for key, half, seed in (('N', HX, 101), ('E', HZ, 103), ('W', HZ, 107)):
+        cs = allc if key == 'N' else [c if c[0] != 5.70 else (5.70, 6.60, 0.0, True, False) for c in allc]   # no mitre beside the front soldiers
+        nb += bq_wall(sk, WF_[key], half, REL, cs, holes[key], BrickPick(seed))
+    fs = holes['S'] + [(-2.9, 2.9, 0.40, 2.80), (-2.97, 2.97, 2.80, 5.20), (-1.55, 1.55, 7.0, 8.95)]
+    pk = BrickPick(109)
+    nb += bq_wall(sk, WF_['S'], HX, REL, [(y0, y1, o, True, True) for y0, y1, o in lower + upper], fs, pk)
+    nb += bq_wall(sk, WF_['S'], HX, REL, [(5.70, 6.60, -HX, False, False)], [], pk, pitch=2 * HX / 16, minw=0.2, fixed='BqBrickD')
+    # breast: mortar front outside the arch, mortar sides, cut bricks round the arch, one header a course on each side
+    sk2 = Sk(mo); ZM = 2.86
+    for poly in above_chain(chain, -2.9, 2.9, 2.90, 5.20): sk2.f([(x, y, ZM) for x, y in poly], 'BqMortar', (0, 0, 1))
+    for sx in (-1, 1): sk2.f([(sx * 2.9, 2.9, HZ), (sx * 2.9, 2.9, ZM), (sx * 2.9, 5.2, ZM), (sx * 2.9, 5.2, HZ)], 'BqMortar', (sx, 0, 0))
+    sk2.done()
+    g = 0.0275; pk = BrickPick(113)
+    for i, (y0, y1, off) in enumerate(lower[3:]):
+        pk.course(); cuts = [-2.9] + [off + 1.6 * k for k in range(-3, 4) if -2.9 + 0.3 < off + 1.6 * k < 2.9 - 0.3] + [2.9]
+        for ua, ub in zip(cuts, cuts[1:]):
+            raised = [(x, y + g) for x, y in chain]
+            for poly in above_chain(raised, ua + g, ub - g, y0 + g, y1 - g):
+                if abs(poly_area(poly)) < 0.03: continue
+                bq_prism(sk, poly, ZM, ZM + REL, pk.pick(ua, ub)); nb += 1
+    for sx in (-1, 1):
+        wf = WF((sx * 2.9, 0, 0), (0, 0, 1), (sx, 0, 0))
+        for y0, y1 in ((2.9, 3.6), (3.6, 4.4), (4.4, 5.2)):
+            nb += bq_brick(sk, wf, HZ + REL, ZM, y0, y1, REL, 'BqBrick', ('joint', 'joint'), half=9)
+    sk.done(); b.notes['bricks'] = nb
+    # ---- grill and coal tray
+    gr = b.piece('Grill')
+    for zc in (2.27, 2.85): rbox(gr, (0, 1.79, zc), Y, Z, X, 0.14, 0.14, 4.54, 0.03, 'BqIron', ends=False)
+    for sx in (-1, 1): rbox(gr, (sx * 2.31, 1.79, 2.53), Y, X, Z, 0.14, 0.14, 0.78, 0.03, 'BqIron', ends=False)
+    sk = Sk(gr)
+    for i in range(11):
+        x = -2.1 + 0.42 * i; bx(sk, (x - 0.0525, 1.86, 2.19), (x + 0.0525, 1.965, 2.93), 'BqSteel', faces='xXYzZ')
+    sk.done()
+    tr = b.piece('Tray'); hx_, hz_, zc = 2.075, 0.40, 2.58
+    rg = lambda a, c_, y, ch=0.04: [(x, y, zc + z) for x, z in rect8(a, c_, ch)]
+    loft(tr, [rg(hx_, hz_, 0.40), rg(hx_, hz_, 0.68), rg(hx_ + 0.03, hz_ + 0.03, 0.70), rg(hx_ + 0.03, hz_ + 0.03, 0.74),
+              rg(hx_ - 0.05, hz_ - 0.05, 0.74), rg(hx_ - 0.07, hz_ - 0.07, 0.50)],
+         lambda k, i: 'BqIron' if k in (0, 4) else 'BqSteel', caps=(None, 'BqIron'))
+    co = b.piece('Coals'); rng = Rng(1010)
+    for (x, sx_, sz_, sy_, zz, yaw) in ((-1.55, 0.62, 0.52, 0.36, 2.52, 18), (-0.85, 0.48, 0.44, 0.30, 2.70, -25), (-0.2, 0.72, 0.56, 0.40, 2.50, 8),
+                                         (0.55, 0.50, 0.46, 0.32, 2.68, 32), (1.15, 0.66, 0.50, 0.38, 2.48, -12), (1.75, 0.40, 0.40, 0.28, 2.66, 40)):
+        co.lump(sx_, sy_, sz_, x, 0.50 + sy_ / 2 - 0.03, zz, ('BqCoal', 'BqCoal', 'BqSoot'), rng, bevel=0.12, jit=0.03, rot=(0, yaw, 0),
+                clamp=(-1.98, 1.98, 0.48, 1.2, 2.25, 2.91))
+    cfa = co.bm.faces.layers.int['col']; side = 0; emb = 0
+    for f in co.bm.faces:
+        f.normal_update(); ny = f.normal.z
+        if -0.2 <= ny <= 0.5:
+            side += 1
+            if side % 3 == 0: f[cfa] = ci('BqSoot')
+        if ny > -0.2 and (side + int(f.index)) % 15 == 7: f[cfa] = ci('BqEmber'); emb += 1
+    b.notes['coal_faces'] = len(co.bm.faces); b.notes['ember_faces'] = emb
+    # ---- warming oven over the mantel
+    ov = b.piece('Oven')
+    cb(ov, (-1.55, 7.0, 2.0), (1.55, 8.95, 2.17), 'BqIron', ch=0.03)
+    rr = lambda z, k: [(x, y, z) for x, y in inset2([(-1.38, 7.17), (1.38, 7.17), (1.38, 8.78), (-1.38, 8.78)], k)]
+    loft(ov, [rr(2.17, 0), rr(2.215, 0), rr(2.255, 0.04)], 'BqSteel', caps=(None, 'BqIron'))
+    sk = Sk(ov); WD = WF((0, 0, 2.255), (1, 0, 0), (0, 0, 1))
+    for yh in (7.52, 8.43):
+        ppoly(sk, WD, [(-1.40, yh - 0.12), (-0.62, yh - 0.06), (-0.56, yh), (-0.62, yh + 0.06), (-1.40, yh + 0.12)], 0.0, 0.035, 'BqSteel')
+    sk.done()
+    for yh in (7.52, 8.43):
+        lathe2(ov, -1.43, 2.22, [(0.055, yh - 0.15), (0.055, yh + 0.15)], 6, 'BqSteel', caps=('BqSteel', 'BqSteel'))
+    sk = Sk(ov)
+    for xh in (0.24, 0.86): bx(sk, (xh - 0.04, 7.935, 2.255), (xh + 0.04, 8.015, 2.30), 'BqSteel', faces='xXyYZ')
+    sk.done()
+    rbox(ov, (0.55, 7.975, 2.32), Y, Z, X, 0.09, 0.05, 0.78, 0.02, 'BqSteel', ends=False)
+    for x, y in ((-1.465, 7.085), (1.465, 7.085), (-1.465, 8.865), (1.465, 8.865)):
+        bolt(ov, (x, y, 2.17), (0, 0, 1), r=0.045, h=0.035, col='BqStoneS', side='BqStoneS')
+    # ---- mantel pots (all below y 7)
+    mp = b.piece('MantelPots'); YS = 6.15
+    lathe2(mp, -2.25, 2.54, [(0.27, YS), (0.33, YS + 0.52), (0.37, YS + 0.55), (0.37, YS + 0.64), (0.32, YS + 0.64), (0.31, YS + 0.58)], 10, 'BqLilac', caps=(None, 'BqCoal'))
+    sk = Sk(mp)
+    for i in range(6):
+        a = 2 * math.pi * i / 6; d = Vector((math.cos(a), 0.62, math.sin(a))); sd = Vector((-math.sin(a), 0, math.cos(a)))
+        leaf_fold(sk, (-2.25 + 0.04 * math.cos(a), YS + 0.585, 2.54 + 0.04 * math.sin(a)), d, sd, 0.46, 0.11, 'BqLeaf')
+    sk.done()
+    for x, r, h, col in ((1.85, 0.24, 0.54, 'BqSteel'), (2.44, 0.25, 0.62, 'BqStoneL')):
+        lathe2(mp, x, 2.57, [(r - 0.02, YS), (r, YS + 0.07), (r, YS + h - 0.16), (r - 0.03, YS + h - 0.12)], 8, col, caps=(None, col))
+        lathe2(mp, x, 2.57, [(r + 0.005, YS + h - 0.12), (r + 0.005, YS + h - 0.09), (r - 0.04, YS + h - 0.065)], 8, col, caps=(col, col))
+        lathe2(mp, x, 2.57, [(0.06, YS + h - 0.07), (0.05, YS + h)], 6, col, caps=(None, col))
+    # ---- hook and tongs on the west end (x -4 face, z 0)
+    hk = b.piece('Hook')
+    oprism(hk, (-4.10, 4.48, 0.0), (0, 0, 1), (0, 1, 0), (-1, 0, 0), oval(0.17, 0.17, 8, math.pi / 8), 0.05, 'BqIron')
+    tube8(hk, [(-4.14, 4.48, 0.0), (-4.64, 4.48, 0.0), (-4.76, 4.53, 0.0), (-4.80, 4.65, 0.0)], 0.04, 'BqIron', sides=6, up=(0, 0, 1))
+    tg = b.piece('Tongs'); XT = -4.52; RT = 0.11
+    tube_loop(tg, [(XT, 4.435 + RT * math.sin(2 * math.pi * i / 10), RT * math.cos(2 * math.pi * i / 10)) for i in range(8)], 0.026, 'BqSteel', sides=4, up=(1, 0, 0))
+    for sz in (-1, 1):
+        sweep(tg, [(XT, 4.26, sz * 0.03), (XT, 3.80, sz * 0.10), (XT, 2.40, sz * 0.19), (XT, 2.28, sz * 0.16)], [(0.067, 0.067)] * 4, 'BqIron', sides=4, up=(1, 0, 0), ph=math.pi / 4)
+        jaw = [(0.0, 0.10), (0.05, 0.12), (0.07, 0.04), (0.05, -0.04), (0.06, -0.10), (0.02, -0.16), (-0.03, -0.12), (-0.02, -0.04), (-0.04, 0.04), (-0.02, 0.10)]
+        oprism(tg, (XT + 0.03, 2.21, sz * 0.13), (0, 0, sz), (0, 1, 0), (-1, 0, 0), jaw, 0.06, 'BqIron')
+    oprism(tg, (XT + 0.07, 4.22, 0.0), (0, 0, 1), (0, 1, 0), (-1, 0, 0), oval(0.075, 0.075, 6), 0.14, 'BqSteel')
+    # ---- chimney stack, collar, pot
+    ch_ = b.piece('Chimney'); CX = -1.6; CH = 1.22; sk = Sk(ch_)
+    bx(sk, (CX - CH, 10.28, -CH), (CX + CH, 12.68, CH), 'BqMortar', faces='xXzZY')
+    cfs = {'S': WF((CX, 0, CH), (1, 0, 0), (0, 0, 1)), 'N': WF((CX, 0, -CH), (1, 0, 0), (0, 0, -1)), 'E': WF((CX + CH, 0, 0), (0, 0, 1), (1, 0, 0)), 'W': WF((CX - CH, 0, 0), (0, 0, 1), (-1, 0, 0))}
+    for j, (key, wf) in enumerate(cfs.items()):
+        cs = [(10.28 + 0.8 * i, 11.08 + 0.8 * i, 0.8 * ((i + j) % 2) - 0.4, True, True) for i in range(3)]
+        nb += bq_wall(sk, wf, CH, 0.08, cs, [], BrickPick(200 + j))
+    sk.done(); b.notes['bricks'] = nb
+    bq_slab(ch_, [(CX + x, z) for x, z in rect8(1.46, 1.46, 0.04)], 12.68, 13.02, cht=0.04, chb=0.04)
+    prof = [(0.87, 13.02), (0.92, 13.12), (0.89, 13.30), (0.64, 14.45), (0.66, 14.59), (0.77, 14.68), (0.77, 14.86), (0.70, 14.95), (0.53, 14.95), (0.53, 14.55)]
+    lathe2(ch_, CX, 0.0, prof, 12, ['BqBrickD'] * 4 + ['BqBrick', 'BqBrick', 'BqBrickL', 'BqBrickL', 'BqBrickD'], caps=(None, 'BqCoal'))
+    b.forbid('Coals', 'Grill'); b.forbid('Tongs', 'Bricks'); b.forbid('Tongs', 'Hook'); b.forbid('MantelPots', 'Oven'); b.forbid('Grill', 'Tray')
+    b.floor_y = 0.0
+    s10_check(b, (-4, 0, -2), (4, 10, 2), BQ_PIVOT, BQ_LINKS)
+    return b
+
 T_TERRA = ('TerraL', 'Terra', 'TerraS', 'TerraD'); T_BERRY = ('BerryL', 'BerryL', 'Berry', 'BerryS')
 BUILDERS = [log_store, woodpile, lambda: hedge(4, 22, '4x22', 3), lambda: hedge(3, 23, '3x23', 5), lambda: hedge(3, 16, '3x16', 7),
             paddling_pool, beach_ball, splash_puddle, watering_can, lambda: plant_pot('Large', 1.0, T_TERRA), lambda: plant_pot('Small', 0.68, T_BERRY),
@@ -3459,7 +3890,7 @@ BUILDERS = [log_store, woodpile, lambda: hedge(4, 22, '4x22', 3), lambda: hedge(
             lambda: veg_bed('VegBedCabbage', 'cabbage', 23), lambda: veg_bed('VegBedCarrot', 'carrot', 29), lambda: veg_bed('VegBedLettuce', 'lettuce', 31), picnic_table,
             wall_planter, hung_spade, hung_rake, climbing_vine, gnome, patio_table_top, blossom_trunk, picnic_table_tea,
             shed_spade, shed_fork, shed_watering_can, wheelbarrow, bird_bath, laundry_basket, potting_bench,
-            garden_shed, wishing_well, swing_seat, bin_store, patio_bench, tree_bench]
+            garden_shed, wishing_well, swing_seat, bin_store, patio_bench, tree_bench, bbq]
 
 # =============================================================== run
 def setup_render(res=800):
@@ -3539,6 +3970,7 @@ APPROVED_07 = ['ShedSpade', 'ShedFork', 'ShedWateringCan', 'Wheelbarrow', 'BirdB
 # set 07 mesh ids: ShedSpade 120420544665796, ShedFork 99138647840764, ShedWateringCan 139269820609649, Wheelbarrow 109514244853481, BirdBath 82026829366024, LaundryBasket 104711750733905, PottingBench 101754580469676
 APPROVED_08 = ['Shed', 'WishingWell']   # buildings: Model GrandmasBackyardMapMeshes08, asset id 125828566309855 (revision 3)
 APPROVED_09 = ['SwingSeat', 'BinStore', 'PatioBench', 'TreeBench']   # uploaded as asset 138947100661628
+APPROVED_10 = ['BBQ']   # uploaded as asset 132950444354235
 
 def merged(b):
     """The whole prop as one mesh: every piece's faces, colours and smoothing, nothing dropped."""
@@ -3555,7 +3987,7 @@ def export_main():
     items = []; manifest = {'meshes': []}; bad = False
     for fn in BUILDERS:
         b = fn()
-        if b.name[len('GrandmasBackyard'):] not in {'03': APPROVED_03, '04': APPROVED_04, '05': APPROVED_05, '06': APPROVED_06, '07': APPROVED_07, '08': APPROVED_08, '09': APPROVED_09}.get(EXPORT, APPROVED): continue
+        if b.name[len('GrandmasBackyard'):] not in {'03': APPROVED_03, '04': APPROVED_04, '05': APPROVED_05, '06': APPROVED_06, '07': APPROVED_07, '08': APPROVED_08, '09': APPROVED_09, '10': APPROVED_10}.get(EXPORT, APPROVED): continue
         b.finish(); clip = clip_check(b); cr = colour_report(b); m = merged(b)
         bad = bad or bool(clip['hits']) or m.tris > PROP_BUDGET or cr['nearest_reserved'][0] < 70
         manifest['meshes'].append({'name': m.name, 'triangles': m.tris, 'size': m.size, 'centre_from_origin': m.centre, 'pieces': len(b.pieces)})

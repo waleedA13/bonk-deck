@@ -219,3 +219,24 @@ west side, so that is the one clear spot, 1.32 from the link); the flower pot by
 x 34.25; the knitting basket went 0.2 east to x 45.1. Link distances by mesh bounds below y 7 (a lower bound for the
 vertices): SwingSeat 1.40, BinStore 1.32, PatioBench 2.70, TreeBench 1.22; the swing canopy above y 8 overhangs a
 link to 0.90 in plan. Saved as place version 267.
+
+Set 10 (2026-12-18, uploaded and placed): `--export10` writes one mesh to
+`grandmas_backyard_map_meshes_10.glb` (md5 `bf874d1866894973b93638b35d3091a7`, 394,520 bytes, 5,076 triangles):
+BBQ, the brick BBQ fireplace (GLB node `GrandmasBackyardBBQ`, size 9.14 x 14.95 x 5.4). It is built in map axes
+around the cover box `02_Cover.BrickBBQ` with the pivot at the box's bottom centre (9, 0, -30), so it is placed
+without rotation. The bricks are raised faces with cut edges (10 triangles each, corner bricks mitred round the
+corner) on one closed mortar shell 0.04 proud of the box, so no joint shows the box. `s10_check` prints the
+triangle count (also per piece), the bounds, for each visible box face the first outward surface from inside (shell)
+and the surface seen from outside (outer) with any open sample spot, same-facing faces of different colours closer
+than 0.02, the nearest reserved colour, and for every vertex below y 7 the plan distance to the seven bot links
+round the BBQ with the minimum and the worst vertex in map coordinates. Results: 0 open spots of 7,185 samples, shell
+0.04 on every face, outer up to 1.1 on the front (the firebox breast, mantel and keystone) and 0.83 on the west end
+(hook and tongs); no coplanar pairs; nearest reserved colour 74.2 (D47B61 from Danger); link minimum 1.259 from link
+45-76 at the back east plinth corner (13.02, 0.42, -32.16). The plinth, belt and the back east quoins have a 0.14 cut
+corner there, and the mantel shelf has 0.10 cut front corners, to keep 1.25 from links 45-76 and 7-41.
+Uploaded as Model `GrandmasBackyardMapMeshes10`, asset id 132950444354235, group 237084865, moderation Approved
+(mesh id 74125352255406). Placed as `04_Dressing.Meshes.Kit2.Detail5.BBQ`, without rotation, centre
+(8.731, 7.475, -29.6) (the manifest's centre_from_origin added to the pivot). The 74 old parts of `Patio.BBQ`, the
+old hearth pad included, are in `ServerStorage.I99Kit2Backup` with `I99OrigParent` (374 items now).
+`02_Cover.BrickBBQ` is invisible and otherwise unchanged. No kept prop overlaps the new mesh. Saved as place
+version 270.
