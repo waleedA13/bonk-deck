@@ -6,7 +6,8 @@
 --     own Animation children: Animate restarts the clip on screen itself), and the one-shot clips (Land, fire,
 --     reload, the four flinches, CardPlay) load once on the Animator. A slot whose id is still the "rbxassetid://0"
 --     placeholder is skipped, so nothing changes before the group upload.
---   Land: Humanoid Freefall -> Landed after a fall long enough for AnimationRules.shouldPlayLand.
+--   Land: Humanoid Freefall -> Landed after a fall long enough, at a ground speed slow enough, for
+--     AnimationRules.shouldPlayLand (a running landing keeps the run's legs).
 --   Fire: shotFired, called by BlasterController.tryFire right after it sends Remotes.Fire, so the recoil starts
 --     with your shot and reaches everyone a round trip sooner than waiting for the server's `Ammo` attribute.
 --   Reload: `ReloadEndsAt` in the future plays the weapon's reload at a speed that ends with the server's reload;
@@ -14,7 +15,8 @@
 --     a reload heard while that shot's fire clip still plays waits for it (AnimationRules.reloadDelay).
 --   Flinch: HitLanded where you are the victim and it isn't a knockout. The server takes the health before it fires
 --     HitLanded and sets `Ragdolled` after, so health at 0 here means a knockout; a ragdoll that follows cuts the
---     flinch anyway (below). The side comes from the hit's position against your root.
+--     flinch anyway (below). The side comes from where the hit came from (HitLanded's `from`, else its `position`;
+--     AnimationRules.hitSource) against your root.
 --   CardPlay: at the draft's close (the reveal), never at your own pick, so nobody learns early who picked. The close
 --     is the workspace `RoundPhase` attribute going Draft -> Round. Everyone respawns on their pads right after it
 --     (RoundService), so the pose plays once on the body that spawns for that round, if you got a card that draft

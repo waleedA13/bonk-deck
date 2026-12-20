@@ -634,9 +634,15 @@ local function reportKnockouts(finished: { StepResult })
 end
 
 type HitListener = (victim: number, from: Vector3, lethal: boolean) -> ()
+
+-- Where a weapon hit came from, for the flinch side (#158): the shooter's chest, MuzzleForward back from the muzzle
+-- along the aim, so a point-blank shot whose muzzle starts inside or past the victim still reads as from the shooter.
+local function hitFrom(shot: ProjectileSim.Shot): Vector3
+	return shot.origin - shot.direction * CombatConfig.MuzzleForward
+end
 local hitListeners: { HitListener } = {}
 
--- Calls `callback(victim, from, lethal)` for each weapon hit that lands (`from` the shot's muzzle) and each map hazard
+-- Calls `callback(victim, from, lethal)` for each weapon hit that lands (`from` the shooter's chest behind the muzzle) and each map hazard
 -- hit (#84, `from` the landing ring's centre), a shield taking it whole included, not storm or kill-floor damage.
 -- `from` is HitLanded's `from` too. It runs before
 -- HitLanded goes to the clients, so a bot's flinch (BotBody.hit) starts before their hit-stop. Each call runs in its own thread, so a listener that errors can't stop the hit. Returns a function
@@ -717,10 +723,10 @@ local function applyHit(
 		boosted = if live.boosted then true else nil,
 		shieldLeft = if shieldBefore > 0 then shieldLeft else nil,
 		headshot = if headshot then true else nil,
-		from = shot.origin,
+		from = hitFrom(shot),
 	}
 	for _, listener in table.clone(hitListeners) do
-		task.spawn(listener, targetId, shot.origin, humanoid.Health <= 0)
+		task.spawn(listener, targetId, hit.from :: Vector3, humanoid.Health <= 0)
 	end
 	Remotes.HitLanded:FireAllClients(hit)
 

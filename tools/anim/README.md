@@ -28,8 +28,9 @@ would be uploaded. It fails if:
   `src/server/Combat/CombatConfig.luau`). Joint pivots come from the default R15 block rig, listed in
   `rig.py` with where they were measured;
 - on a grounded clip that keys the legs (Land), a foot centre rises more than 0.06 studs above rest on any
-  keyframe or in-between. The hips stay at HipHeight while a clip plays, so a deep knee bend lifts the feet
-  and the character hovers. Upper-body clips skip this, and so does Fall (it plays in the air).
+  keyframe or in-between, or slides more than 0.02 studs sideways. The hips stay at HipHeight while a clip
+  plays, so a deep knee bend lifts the feet and the character hovers, and a planted foot that moves sideways
+  skates. Upper-body clips skip this, and so does Fall (it plays in the air).
 
 ## Clip format
 
