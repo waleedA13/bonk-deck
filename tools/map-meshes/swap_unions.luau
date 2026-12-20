@@ -1,13 +1,14 @@
 --!strict
--- Swaps the Cafeteria Clash art unions for MeshParts that use the uploaded meshes (#85), and back.
+-- Swaps a map's art unions for MeshParts that use the uploaded meshes (#85), and back.
 --
--- Run in Studio (Edit) through the Studio MCP or the command bar:
+-- Set MAP_NAME to the map Model's name (found at ServerStorage.Maps.<MAP_NAME>, else
+-- Workspace.<MAP_NAME>), then run in Studio (Edit) through the Studio MCP or the command bar:
 --   local Swap = <this file's source as a function>
 --   Swap.swap(planJson, { modelId1, modelId2, ... })
 --   Swap.undo()
 --
 -- planJson is a JSON array made from manifest.json by make_plan.py: { name, centre, paths }, with
--- paths under Workspace.CafeteriaClash. Several sibling models share a name (more than one "Bin"
+-- paths relative to the map. Several sibling models share a name (more than one "Bin"
 -- under LowProps), so a path is followed through every same-named child and must end at exactly one
 -- union. Each union moves into ServerStorage.I85UnionBackup inside a folder that also holds an
 -- ObjectValue for its original parent and one for its MeshPart, so undo puts it back exactly.
@@ -18,6 +19,7 @@ local ChangeHistoryService = game:GetService("ChangeHistoryService")
 local HttpService = game:GetService("HttpService")
 local ServerStorage = game:GetService("ServerStorage")
 
+local MAP_NAME = "CafeteriaClash"
 local BACKUP_NAME = "I85UnionBackup"
 local WHITE = Color3.new(1, 1, 1)
 
@@ -26,8 +28,12 @@ type PlanEntry = { name: string, centre: { number }, paths: { string } }
 local Swap = {}
 
 local function mapRoot(): Instance
-	local root = workspace:FindFirstChild("CafeteriaClash")
-	assert(root ~= nil, "Workspace.CafeteriaClash not found")
+	local maps = ServerStorage:FindFirstChild("Maps")
+	local root = if maps ~= nil then maps:FindFirstChild(MAP_NAME) else nil
+	if root == nil then
+		root = workspace:FindFirstChild(MAP_NAME)
+	end
+	assert(root ~= nil, `map {MAP_NAME} not found at ServerStorage.Maps.{MAP_NAME} or Workspace.{MAP_NAME}`)
 	return root
 end
 
