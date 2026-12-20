@@ -42,6 +42,12 @@ LauncherFx.PALE = UiStyle.World.BerryMilk:Lerp(Color3.new(1, 1, 1), 0.65) -- the
 LauncherFx.EDGE = 0.06 -- the Ink rim's share of the ring's diameter; its outer edge is the server's radius
 LauncherFx.SHADOW = 0.5 -- the shadow's share of the ring's diameter when the jelly lands
 LauncherFx.JELLY_SIZE = 3 -- studs, the stand-in jelly
+-- Art made for this issue (vault Design/Bonk Deck Food Launcher Feel (I-157)). Until it is in the place the
+-- built-in look is used (a ball, the full ring as the splat), so nothing breaks before the upload.
+LauncherFx.JELLY_PREFAB = "ProjectileJelly" -- a MeshPart in ReplicatedStorage.Weapons, next to the other projectiles
+LauncherFx.Images = {
+	Splat = "", -- launcher_splat.png: one flat splat with its own Ink outline, white fill, tinted here
+}
 LauncherFx.PLATE_RISE = 0.3 -- studs the plate stands proud while ready
 LauncherFx.CRANK_DEGREES = 50 -- how far the art model's Arm leans back at the end of the wind-up
 LauncherFx.SHAKE_STUDS = 0.15 -- the jelly's shake at the end of the wind-up (less under Reduced Motion)
@@ -69,7 +75,8 @@ type Rig = {
 	edge: UIStroke,
 	hole: Frame,
 	shadow: Frame,
-	jelly: Part,
+	splat: ImageLabel?,
+	jelly: BasePart,
 }
 
 type Launch = {
@@ -108,6 +115,26 @@ local function prop(part: BasePart)
 	part.Material = Enum.Material.SmoothPlastic
 end
 
+-- One jelly: the art mesh when the place has it, else a ball.
+local function newJelly(name: string): BasePart
+	local weapons = ReplicatedStorage:FindFirstChild("Weapons")
+	local prefab = weapons and weapons:FindFirstChild(LauncherFx.JELLY_PREFAB)
+	local jelly: BasePart
+	if prefab and prefab:IsA("BasePart") then
+		jelly = prefab:Clone()
+		prop(jelly)
+	else
+		local ball = Instance.new("Part")
+		prop(ball)
+		ball.Shape = Enum.PartType.Ball
+		ball.Color = LauncherFx.COLOR
+		ball.Size = Vector3.one * LauncherFx.JELLY_SIZE
+		jelly = ball
+	end
+	jelly.Name = name
+	return jelly
+end
+
 local function disc(name: string, color: Color3, parent: Instance): Frame
 	local frame = Instance.new("Frame")
 	frame.Name = name
@@ -143,15 +170,21 @@ local function newRig(id: string): Rig
 	local hole = disc("Hole", LauncherFx.PALE, surface)
 	local shadow = disc("Shadow", UiStyle.Colors.Ink, surface)
 	shadow.BackgroundTransparency = 0.15
-	local jelly = Instance.new("Part")
-	jelly.Name = `Jelly{id}`
-	prop(jelly)
-	jelly.Shape = Enum.PartType.Ball
-	jelly.Color = LauncherFx.COLOR
-	jelly.Size = Vector3.one * LauncherFx.JELLY_SIZE
+	local splat: ImageLabel? = nil
+	if LauncherFx.Images.Splat ~= "" then
+		local image = Instance.new("ImageLabel")
+		image.Name = "Splat"
+		image.BackgroundTransparency = 1
+		image.Size = UDim2.fromScale(1, 1)
+		image.Image = LauncherFx.Images.Splat
+		image.ImageColor3 = LauncherFx.COLOR
+		image.Visible = false
+		image.Parent = surface
+		splat = image
+	end
+	local jelly = newJelly(`Jelly{id}`)
 	ring.Parent = root()
-	jelly.Parent = root()
-	return { ring = ring, fill = fill, edge = edge, hole = hole, shadow = shadow, jelly = jelly }
+	return { ring = ring, fill = fill, edge = edge, hole = hole, shadow = shadow, splat = splat, jelly = jelly }
 end
 
 local function burstPool(): VfxPool.Pool
@@ -368,10 +401,12 @@ local function attach(instance: Instance)
 		borrow(artJelly)
 		jelly = artJelly
 	else
-		local made = standIn("Jelly")
-		made.Shape = Enum.PartType.Ball
-		made.Size = Vector3.one * LauncherFx.JELLY_SIZE
-		made.CFrame = CFrame.new(top(instance) + UP * LauncherFx.JELLY_SIZE / 2)
+		local made = newJelly(`Jelly{instance.Name}`)
+		made.CFrame = CFrame.new(top(instance) + UP * made.Size.Y / 2)
+		made.Parent = root()
+		table.insert(restore, function()
+			made:Destroy()
+		end)
 		jelly = made
 	end
 
@@ -453,6 +488,11 @@ local function land(launch: Launch)
 	rig.jelly.Parent = nil
 	rig.hole.Visible = false
 	rig.shadow.Visible = false
+	local picture = rig.splat
+	if picture then -- the drawn splat takes over from the full ring
+		rig.fill.Visible = false
+		picture.Visible = true
+	end
 	local _, splat = LauncherFxModel.particles(UserInputService.PreferredInput == Enum.PreferredInput.Touch)
 	burst("Splat", launch.payload.landing, splat)
 	sound("LauncherSplat", launch.payload.landing)
@@ -473,6 +513,10 @@ local function draw(id: string, launch: Launch, now: number)
 		local gone = 1 - LauncherFxModel.splatAlpha(payload, now, FOOD.SplatSeconds)
 		rig.fill.BackgroundTransparency = gone
 		rig.edge.Transparency = gone
+		local picture = rig.splat
+		if picture then
+			picture.ImageTransparency = gone
+		end
 		return
 	end
 	local inner = 1 - LauncherFx.EDGE
@@ -498,7 +542,9 @@ local function draw(id: string, launch: Launch, now: number)
 		fire(launch, false)
 	end
 	local t = LauncherFxModel.flight(payload, now)
+	-- One slow tumble over the flight (a quarter of it under Reduced Motion).
 	rig.jelly.CFrame = CFrame.new(LauncherFxModel.arc(payload, t, FOOD.ArcApexStuds))
+		* CFrame.Angles(t * math.pi * 2 * LauncherFxModel.motion(GuiService.ReducedMotionEnabled), 0, 0)
 	local shadow = inner * LauncherFx.SHADOW * t
 	rig.shadow.Size = UDim2.fromScale(shadow, shadow)
 end
@@ -535,8 +581,13 @@ function LauncherFx.onFired(payload: any, now: number?): boolean
 	rig.ring.CFrame = CFrame.new(payload.landing + UP * 0.06) * CFrame.Angles(0, 0, math.rad(90))
 	rig.ring.Parent = root()
 	rig.jelly.Parent = nil
+	rig.fill.Visible = true
 	rig.fill.BackgroundTransparency = 0
 	rig.edge.Transparency = 0
+	local picture = rig.splat
+	if picture then
+		picture.Visible = false
+	end
 	rig.hole.Visible = true
 	rig.shadow.Visible = true
 	rig.shadow.Size = UDim2.fromScale(0, 0)
@@ -558,7 +609,7 @@ function LauncherFx.onFired(payload: any, now: number?): boolean
 end
 
 -- The live rig of a launcher, for the spec.
-function LauncherFx.rigOf(launcherId: string): { ring: Part, hole: Frame, shadow: Frame, jelly: Part }?
+function LauncherFx.rigOf(launcherId: string): { ring: Part, hole: Frame, shadow: Frame, jelly: BasePart }?
 	return if launches[launcherId] then rigs[launcherId] else nil
 end
 
