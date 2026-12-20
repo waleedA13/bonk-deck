@@ -454,8 +454,8 @@ function DraftService.join(id: number)
 	deps.sendCurses(id, LeaderCurses.state(deps.clock()))
 end
 
-function DraftService.knockout(_victim: number, attacker: number)
-	if currentPhase ~= "Round" then
+function DraftService.knockout(_victim: number, attacker: number?)
+	if currentPhase ~= "Round" or attacker == nil then
 		return -- lobby and draft-phase knockouts don't count toward last place
 	end
 	kills[attacker] = (kills[attacker] or 0) + 1

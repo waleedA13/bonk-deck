@@ -10,7 +10,7 @@ The most important points:
 - Check open PRs (`gh pr list`) before starting, and open a draft PR to claim your task.
 - Pull both repos before you start and before you push. In this repo, branch from an up-to-date `main` (`git pull --ff-only`), and before every push run `git fetch origin` and merge the branch your PR targets (`git merge origin/main`), fix conflicts and re-run the checks. Merge, never rebase or force-push. In the vault, `git pull --rebase` its `main`; rebase is fine there because the vault has no branches or PRs.
 - Start every issue and PR title with `[I-<issue number>]`. A PR uses the number of the issue it belongs to.
-- Stay in your role's area (HANDOFF §2): programmer = hatimthegoat-ui, feel / front end = shakoifish-dotcom, world / art = waleedA13. Pick issues with your role label.
+- Stay in your role's area (HANDOFF §2): programmer (and player animations) = hatimthegoat-ui, feel / front end = shakoifish-dotcom, world / art = waleedA13. Pick issues with your role label.
 - Edit scripts in `src/` only, never in Studio.
 - Write the failing test first, then the code.
 - Run `stylua src tests tools jest.config.luau`, `selene src tests tools`, `rojo build -o build.rbxl` and `jest-roblox` before pushing (once the toolchain from ragdoll-meme-party is copied in on day 1).
