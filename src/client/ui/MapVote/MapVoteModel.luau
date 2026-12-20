@@ -1,0 +1,147 @@
+--!strict
+-- The map vote screen's rules (#129). Pure: no services, no instances, so every rule has a spec and MapVoteScreen
+-- only draws what these return. The server (#128) stays the judge: a tap here only decides what the screen shows
+-- and what it sends with MapVote; the server checks the map was offered, the vote is open and the rate limit.
+-- Spec: tests/unit/client/ui/MapVote/MapVoteModel.spec.luau
+
+local MapVoteModel = {}
+
+MapVoteModel.CHOICES = 2 -- the screen draws two cards (#128 always offers two)
+MapVoteModel.RESULT_SECONDS = 3 -- the winner stays up this long after MapVoteResult
+-- The server takes 4 requests a second and drops the rest unanswered; a slower tap rate keeps the shown pick true.
+MapVoteModel.TAP_SECONDS = 0.3
+MapVoteModel.WAIT_SECONDS = 4 -- with no result this long after the end time, the screen closes by itself
+
+export type Choice = { id: string, name: string, icon: string? }
+
+export type Vote = {
+	choices: { Choice },
+	counts: { number },
+	endsAt: number,
+	mine: number?, -- the slot this player last voted for
+	sentAt: number, -- when that vote was sent
+	winner: number?, -- the slot that plays next, once the result is in
+	closed: boolean,
+}
+
+export type Look = { color: Color3 }
+
+-- Each launch map's card colour (the tray tint and the art window behind its `Icon`); unknown maps go by slot.
+local LOOKS: { [string]: Look } = table.freeze({
+	CafeteriaClash = { color = Color3.fromHex("#FFE9A8") },
+	GrandmasBackyard = { color = Color3.fromHex("#5BC0F8") },
+})
+local SLOT_LOOKS: { Look } = table.freeze({
+	{ color = Color3.fromHex("#B8C4D6") },
+	{ color = Color3.fromHex("#FF7EB6") },
+})
+
+local function finite(n: any): boolean
+	return type(n) == "number" and n == n and n ~= math.huge and n ~= -math.huge
+end
+
+-- `counts` as whole, non-negative numbers, one per choice; nil if it isn't that.
+local function readCounts(counts: any, size: number): { number }?
+	if type(counts) ~= "table" or #counts ~= size then
+		return nil
+	end
+	local out = {}
+	for i = 1, size do
+		local n = counts[i]
+		if not finite(n) or n < 0 or n % 1 ~= 0 then
+			return nil
+		end
+		out[i] = n
+	end
+	return out
+end
+
+local function readChoice(raw: any): Choice?
+	if type(raw) ~= "table" or type(raw.id) ~= "string" or raw.id == "" then
+		return nil
+	end
+	local name = if type(raw.name) == "string" and raw.name ~= "" then raw.name else raw.id
+	local icon = if type(raw.icon) == "string" and string.match(raw.icon, "^rbxassetid://%d+$") then raw.icon else nil
+	return { id = raw.id, name = name, icon = icon }
+end
+
+-- A MapVoteOpen payload as a vote, or nil when it isn't a vote between two maps (the screen then shows nothing).
+function MapVoteModel.new(payload: any): Vote?
+	if type(payload) ~= "table" or type(payload.choices) ~= "table" or not finite(payload.endsAt) then
+		return nil
+	end
+	if #payload.choices ~= MapVoteModel.CHOICES then
+		return nil
+	end
+	local choices = {}
+	for i, raw in payload.choices do
+		local choice = readChoice(raw)
+		if choice == nil then
+			return nil
+		end
+		choices[i] = choice
+	end
+	return {
+		choices = choices,
+		counts = readCounts(payload.counts, #choices) or table.create(#choices, 0),
+		endsAt = payload.endsAt,
+		mine = nil,
+		sentAt = -math.huge,
+		winner = nil,
+		closed = false,
+	}
+end
+
+-- A MapVoteTally payload; true if the counts changed.
+function MapVoteModel.tally(vote: Vote, payload: any): boolean
+	local counts = if type(payload) == "table" and not vote.closed
+		then readCounts(payload.counts, #vote.choices)
+		else nil
+	if counts == nil then
+		return false
+	end
+	vote.counts = counts
+	return true
+end
+
+-- The map id to send for a tap on card `slot`, or nil when nothing should be sent (time up, already closed, not a
+-- card, the same map as this player's last vote, or too soon after it).
+function MapVoteModel.choose(vote: Vote, slot: number, now: number): string?
+	local choice = vote.choices[slot]
+	if choice == nil or vote.closed or now >= vote.endsAt or vote.mine == slot then
+		return nil
+	end
+	if now - vote.sentAt < MapVoteModel.TAP_SECONDS then
+		return nil
+	end
+	vote.mine = slot
+	vote.sentAt = now
+	return choice.id
+end
+
+-- A MapVoteResult payload: closes the vote and returns the slot of the map that plays next (nil if it wasn't one of
+-- the two cards).
+function MapVoteModel.finish(vote: Vote, payload: any): number?
+	vote.closed = true
+	if type(payload) ~= "table" then
+		return nil
+	end
+	vote.counts = readCounts(payload.counts, #vote.choices) or vote.counts
+	for i, choice in vote.choices do
+		if choice.id == payload.id then
+			vote.winner = i
+			return i
+		end
+	end
+	return nil
+end
+
+function MapVoteModel.secondsLeft(vote: Vote, now: number): number
+	return math.max(0, math.ceil(vote.endsAt - now))
+end
+
+function MapVoteModel.look(id: string, slot: number): Look
+	return LOOKS[id] or SLOT_LOOKS[(slot - 1) % #SLOT_LOOKS + 1]
+end
+
+return MapVoteModel

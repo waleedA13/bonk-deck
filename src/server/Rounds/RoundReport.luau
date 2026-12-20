@@ -2,16 +2,21 @@
 -- The round-end log line (#136), pure. RoundService prints one per round so a playtest's server console (F9, server
 -- log) shows why each round ended: how long it ran, who was left, whether the timer ran out, and every knockout in
 -- order with its cause.
--- Causes: "weapon" (a combat knockout, marked from CombatService.onKnockout), "storm", "killFloor", "noCharacter"
+-- Causes: "weapon" (a combat knockout, marked from CombatService.onKnockout), "launcher" (a food launcher's
+-- knockout, #84, marked the same way), "storm", "killFloor", "noCharacter"
 -- (a spawn failed, or the body went away without dying), "left" (left the match while standing in the round with no
 -- bot taking the slot (quit the game or MENU), or a bot removed mid-round), "other" (any death
 -- nothing marked: Reset Character, a fall below FallenPartsDestroyHeight with no KillFloor, or a new damage source).
 -- Ids are the original participant ids: a leaver's id is kept after a bot takes the slot (handOver).
 -- Spec: tests/unit/server/Rounds/RoundReport.spec.luau
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+
 local RoundReport = {}
 
-export type Cause = "weapon" | "storm" | "killFloor" | "noCharacter" | "left" | "other"
+export type Cause = "weapon" | "launcher" | "storm" | "killFloor" | "noCharacter" | "left" | "other"
 export type Knockout = { id: number, cause: Cause }
 
 -- The cause to log: a mark (weapon from onKnockout, storm or kill floor set just before the health drops) wins,
@@ -21,13 +26,19 @@ function RoundReport.cause(mark: Cause?, given: Cause?): Cause
 	return mark or given or "other"
 end
 
+-- The cause for a combat knockout with `weaponId` (from CombatService.onKnockout): "launcher" for a food launcher
+-- (#84), "weapon" for anything else.
+function RoundReport.combatCause(weaponId: string?): Cause
+	return if weaponId == Config.FoodLauncher.WeaponId then "launcher" else "weapon"
+end
+
 -- A combat knockout reported after its Died was already handled (signals firing immediately, not deferred): turns
--- this round's "other" entry for `victim` into "weapon". Returns false when there is none, so the caller marks the
--- cause for the Died still to come.
-function RoundReport.markWeapon(knockouts: { Knockout }, victim: number): boolean
+-- this round's "other" entry for `victim` into `cause` ("weapon" by default). Returns false when there is none, so
+-- the caller marks the cause for the Died still to come.
+function RoundReport.markWeapon(knockouts: { Knockout }, victim: number, cause: Cause?): boolean
 	for _, k in knockouts do
 		if k.id == victim and k.cause == "other" then
-			k.cause = "weapon"
+			k.cause = cause or "weapon"
 			return true
 		end
 	end

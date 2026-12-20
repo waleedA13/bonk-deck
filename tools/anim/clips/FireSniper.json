@@ -1,0 +1,53 @@
+{
+	"name": "FireSniper",
+	"note": "Both arms pop up as if steadying a long gun, then a big kick: arms whip up, elbows buckle and the right shoulder rolls back, then a settle and ease down.",
+	"length": 0.35,
+	"loop": false,
+	"priority": "Action2",
+	"joints": ["UpperTorso", "Head", "RightUpperArm", "RightLowerArm", "RightHand", "LeftUpperArm", "LeftLowerArm", "LeftHand"],
+	"keyframes": [
+		{
+			"time": 0,
+			"name": "Point",
+			"ease": "linear",
+			"poses": {
+				"UpperTorso": { "rot": [0, 8, 0] },
+				"Head": { "rot": [0, -8, 0] },
+				"RightUpperArm": { "rot": [80, 10, 6] },
+				"RightLowerArm": { "rot": [12, 0, 0] },
+				"LeftUpperArm": { "rot": [66, -28, -4] },
+				"LeftLowerArm": { "rot": [35, 0, 0] }
+			}
+		},
+		{
+			"time": 0.05,
+			"name": "Kick",
+			"ease": "out",
+			"poses": {
+				"UpperTorso": { "rot": [4, -12, -3] },
+				"Head": { "rot": [-5, 12, 3] },
+				"RightUpperArm": { "rot": [88, 10, 16] },
+				"RightLowerArm": { "rot": [42, 0, 0] },
+				"RightHand": { "rot": [-30, 0, 0] },
+				"LeftUpperArm": { "rot": [84, -26, -12] },
+				"LeftLowerArm": { "rot": [52, 0, 0] },
+				"LeftHand": { "rot": [-20, 0, 0] }
+			}
+		},
+		{
+			"time": 0.15,
+			"name": "Settle",
+			"ease": "inout",
+			"poses": {
+				"UpperTorso": { "rot": [-1, -4, 0] },
+				"Head": { "rot": [1, 4, 0] },
+				"RightUpperArm": { "rot": [52, 8, 6] },
+				"RightLowerArm": { "rot": [22, 0, 0] },
+				"RightHand": { "rot": [-8, 0, 0] },
+				"LeftUpperArm": { "rot": [42, -18, -4] },
+				"LeftLowerArm": { "rot": [28, 0, 0] }
+			}
+		},
+		{ "time": 0.35, "poses": {} }
+	]
+}

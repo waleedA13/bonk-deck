@@ -480,10 +480,10 @@ Follow ragdoll-meme-party's [docs/AGENT-SETUP.md §6](https://github.com/waleedA
 ## 6. Read before your first task
 
 1. [AGENTS.md](../AGENTS.md) and [HANDOFF.md](../HANDOFF.md), all of it once.
-2. [docs/ISSUES.md](ISSUES.md): labels, picking an issue, the Agent prompt. Design issues (feel, world & art) also carry a Design research section: research references first, original assets only, safe tools only.
+2. [docs/ISSUES.md](ISSUES.md): labels, picking an issue, the Agent prompt. Design issues (feel, world & art, and player animation) also carry a Design research section: research references first, original assets only, safe tools only.
 3. [docs/PERSONAS.md](PERSONAS.md): every issue and PR is checked against these seven players.
 4. [docs/CI.md](CI.md): test-first workflow and the checks.
-5. In the vault: `README.md`, `Ideas/Bonk Deck Merged Plan.md`, `Design/Quality Standards.md`, `Design/Bonk Deck Art Direction.md`. Feel and world / art also read `Research/VFX/`, `Research/UI-UX/` and `Research/Game-Feel/`.
+5. In the vault: `README.md`, `Ideas/Bonk Deck Merged Plan.md`, `Design/Quality Standards.md`, `Design/Bonk Deck Art Direction.md`. Feel and world / art also read `Research/VFX/`, `Research/UI-UX/` and `Research/Game-Feel/`. The programmer reads `Research/Game-Feel/` too, for player animations.
 
 ## 7. Verification checklist
 
