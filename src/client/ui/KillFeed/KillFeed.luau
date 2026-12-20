@@ -26,6 +26,11 @@ local ICON_COLORS = table.freeze({
 	Generic = UiStyle.World.Steel,
 	Storm = Colors.Danger,
 })
+-- Uploaded icon art by icon kind (#157: launcher_killfeed_icon.png, vault note for I-157). Empty: the badge
+-- drawn from frames below is used, so nothing breaks before the upload.
+KillFeed.Images = {
+	FoodLauncher = "rbxassetid://112608787819639",
+}
 
 export type Namer = (userId: number) -> string
 
@@ -72,6 +77,20 @@ local function icon(parent: Instance, kind: string)
 	holder.LayoutOrder = 2
 	holder.BackgroundTransparency = 1
 	holder.Size = UDim2.fromOffset(ICON, LINE_HEIGHT - 8)
+	local image = KillFeed.Images[kind]
+	if image and image ~= "" then
+		local picture = Instance.new("ImageLabel")
+		picture.Name = "Picture"
+		picture.BackgroundTransparency = 1
+		picture.AnchorPoint = Vector2.new(0.5, 0.5)
+		picture.Position = UDim2.fromScale(0.5, 0.5)
+		picture.Size = UDim2.fromOffset(LINE_HEIGHT - 4, LINE_HEIGHT - 4)
+		picture.ScaleType = Enum.ScaleType.Fit
+		picture.Image = image
+		picture.Parent = holder
+		holder.Parent = parent
+		return
+	end
 	local body = Instance.new("Frame")
 	body.Name = "Body"
 	body.AnchorPoint = Vector2.new(0.5, 0.5)
