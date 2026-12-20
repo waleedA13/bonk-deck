@@ -636,9 +636,9 @@ end
 type HitListener = (victim: number, position: Vector3, lethal: boolean) -> ()
 local hitListeners: { HitListener } = {}
 
--- Calls `callback(victim, position, lethal)` for each weapon hit that lands (a shield taking it whole included; not
--- storm or kill-floor damage), before HitLanded goes to the clients, so a bot's flinch (BotBody.hit) starts before
--- their hit-stop. Each call runs in its own thread, so a listener that errors can't stop the hit. Returns a function
+-- Calls `callback(victim, position, lethal)` for each weapon hit that lands and each map hazard hit (#84, `position`
+-- the landing ring's centre), a shield taking it whole included, not storm or kill-floor damage. It runs before
+-- HitLanded goes to the clients, so a bot's flinch (BotBody.hit) starts before their hit-stop. Each call runs in its own thread, so a listener that errors can't stop the hit. Returns a function
 -- that stops it.
 function CombatService.onHit(callback: HitListener): () -> ()
 	table.insert(hitListeners, callback)
@@ -788,6 +788,9 @@ function CombatService.hazardHits(
 				position = if root then root.Position else position,
 				shieldLeft = if shieldBefore > 0 then shieldLeft else nil,
 			}
+			for _, listener in table.clone(hitListeners) do
+				task.spawn(listener, victim, position, humanoid.Health <= 0)
+			end
 			Remotes.HitLanded:FireAllClients(landed)
 			table.insert(sent, landed)
 			if humanoid.Health <= 0 then
