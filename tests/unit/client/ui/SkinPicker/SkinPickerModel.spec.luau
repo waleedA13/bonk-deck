@@ -28,8 +28,8 @@ local function hasModel(missing: string?): (id: string) -> boolean
 end
 
 describe("SkinPickerModel", function()
-	it("lists our skins only, the starter first, with no own-avatar choice", function()
-		expect(ids()).toEqual({ "SirYapsalot", "CapyBaraBa", "Gilt", "Rook", "Iris", "Forge" })
+	it("lists our skins only, the three starter characters first, with no own-avatar choice", function()
+		expect(ids()).toEqual({ "SirYapsalot", "CapyBaraBa", "LilRizzler", "Gilt", "Rook", "Iris", "Forge" })
 		for _, skin in SKINS do
 			expect(skin.name).toBe(string.upper(skin.name))
 			expect(#skin.blurb > 0).toBe(true)
@@ -55,13 +55,13 @@ describe("SkinPickerModel", function()
 
 	it("picks the equipped skin, else the default, else the first open one", function()
 		local all = hasModel()
-		expect(SkinPickerModel.chosen("Rook", "SirYapsalot", all, nil)).toBe(4)
+		expect(SkinPickerModel.chosen("Rook", "SirYapsalot", all, nil)).toBe(5)
 		expect(SkinPickerModel.chosen(nil, "CapyBaraBa", all, nil)).toBe(2)
 		expect(SkinPickerModel.chosen("Nope", "Nope", all, nil)).toBe(1)
 		-- An equipped skin the player doesn't own (or that left the game) falls back.
 		expect(SkinPickerModel.chosen("Rook", "SirYapsalot", all, { SirYapsalot = true })).toBe(1)
 		expect(SkinPickerModel.chosen("Rook", nil, hasModel("Rook"), nil)).toBe(1)
-		expect(SkinPickerModel.chosen(nil, nil, all, { Iris = true })).toBe(5)
+		expect(SkinPickerModel.chosen(nil, nil, all, { Iris = true })).toBe(6)
 	end)
 
 	it("falls back to the first skin when none is open", function()

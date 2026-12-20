@@ -17,6 +17,7 @@ export type State = "Open" | "Locked" | "Soon"
 SkinPickerModel.SKINS = table.freeze({
 	{ id = "SirYapsalot", name = "SIR YAPSALOT", color = "BerryMilk", blurb = "Never stops talking. Never." },
 	{ id = "CapyBaraBa", name = "CAPY BARA-BA", color = "RubberYellow", blurb = "Too chill to lose." },
+	{ id = "LilRizzler", name = "LIL RIZZLER", color = "SkyTable", blurb = "Small kid. Big talk." },
 	{ id = "Gilt", name = "GILT", color = "ButterWall", blurb = "All gold, no guilt." },
 	{ id = "Rook", name = "ROOK", color = "Steel", blurb = "Top hat. Straight face." },
 	{ id = "Iris", name = "IRIS", color = "BerryMilk", blurb = "Sweet until the draft." },
