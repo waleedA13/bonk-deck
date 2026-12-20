@@ -446,3 +446,116 @@ Backups in `ServerStorage.I99Kit2Backup` (each with `I99OrigParent`): `Set13_Hou
 (the MainPaths slab and kerb folders), `Set14_Lanterns`, `Set14_LanternGlows`, `Set14_PerchLantern`,
 `Set14_PerchLanternGlow` and `Set14_Flowers` (48 kit 1 clumps). Checks after placement: tags, cover hash 6558.25,
 0 of 1,500 spawn pairs open, 88 nodes and 191 links with 0 one-way and 0 blocked, 0 problems.
+
+Set 15 (2026-12-19, built for review; variant B uploaded and placed, see below): the hero blossom canopy as faceted low-poly lobes, in two colour
+variants. `kit2_set15.py` loads kit2_set14.py as a module (and kit2.py with it; neither is changed) and
+`--export15 A` writes `grandmas_backyard_map_meshes_15a.glb` (md5 `ac174568bc4d313ea674cf22a07cdcd3`, 858,884 bytes,
+7,964 triangles) with `manifest_15a.json`; `--export15 B` writes `grandmas_backyard_map_meshes_15b.glb` (md5
+`b170a6fbbd63f99d0fc15c9dba8e0d62`, 858,884 bytes, 7,964 triangles) with `manifest_15b.json`. Each GLB holds
+`CanopyFacet<v>` (1,352 triangles, cap 18,000) and `CanopyBlossoms<v>` (6,612, cap 12,000), both in map axes with the
+pivot at the map origin, placed without rotation at centre_from_origin, white part colour, SmoothPlastic, flat vertex
+colours, flat shading everywhere. The manifests add bounds, the build notes, the check results and a placement note.
+Canopy: each of the nine `CANOPY_PUFFS` becomes one lobe, an icosphere of level 2 (level 3 on the big centre lobe),
+turned at random, every vertex jittered 2 to 5 percent of the radius (seeded), then fitted so its vertices span the
+puff's centre and radii plus 3 percent (the facets sag inside the old smooth surface, so the silhouette stays today's).
+The lobes are joined by an exact boolean union (no hidden faces), cut flat at y 16.8 (one dark underside cap) and
+toned by facet normal: up (y over 0.45) light, sides mid, down (y under -0.25) shade, cap underside; 7 percent of the
+faces go one step lighter or darker. Two lobes are pulled in near the lanterns (centre lobe up to 0.36, the south lobe
+up to 0.57) until every lantern body is 0.36 clear. The kit 1 pale tufts are gone. The ten lantern twigs are kit 1's
+limbs (same points and radii, six sides) with flat shading, so their tips are today's to 0.000.
+Variant A Berry: #FFC9E0 (one step lighter), #FFB3D3 light, #FF7EB6 mid, #E85F9C shade, #C24680 underside, blossoms
+#F7B8CF, #EC8FB2, #D96A97 (inner #C24680) as set 12. Variant B Cherry: #FDDDE6, #FAC6D5, #F3A5BE, #E087A9, #BC6A8E
+(the spec start values warmed a little so the shaded side stays pink, not mauve), blossoms 60 percent white #FFF7EC
+(inner #F7E2EA) and 40 percent rose #E0709E or #EA8BB2 (inner #C95B8A); both keep the cream centres #FFF7EC and
+#EFE3CE and the set 12 leaf greens.
+Blossoms: the set 12 rules on the new facets: 40 clusters (23 in the rim ring, 6 on the underside, 11 on upper faces,
+6 of them 15 percent bigger), 170 blossoms and 82 leaf tufts. Each blossom snaps to the facet under it and faces along
+that facet's normal, sunk 0.05. New rules for the facets: a part may stand at most 0.5 further off the surface than
+off its own facet (no petals sticking out past a facet edge), the faces that touch the sunk base rise at least 13
+degrees off the facet, the underside bunches are spread so they do not overlap, and no part face may lie within 0.02
+of a facet facing the same way. Clearance from the lanterns uses the placed set 14 LanternBody meshes (with the hook)
+and the twigs.
+Checks (both variants, all OK): lobe centres within 0.29 percent of the radius of `CANOPY_PUFFS`, radii within 3.0
+percent; shell closed (0 non-manifold edges); bounds 42.28 x 27.41 x 40.025 against 41.965 x 27.454 x 39.53 today
+(+0.315, -0.044, +0.495), centre within 0.16. BlossomTrunk (built from kit2.py, bounds centre (-0.524, 10.035,
+-0.214) as placed): 31 tips 0.80 to 0.86 inside the new surface, 0 of 223 trunk vertices above y 16.8 outside the
+canopy. Lanterns (LanternBody at the ten Studio CFrames in `Kit2.Detail9.Lanterns`): body to canopy at least 0.365
+(0.321 with the hook), body to blossoms at least 0.752, no crossings; cluster centres at least 3.3 from them. Twig tip
+error 0.000 for all ten. Blossom height over the surface -0.091 to 1.071, lowest point y 16.56. Coplanar pairs closer
+than 0.02: 0 in the canopy, 0 in the blossoms and 0 with both meshes together. Nearest reserved colour: canopy 100.1
+(A, #C24680 from #FF5532) and 114.8 (B, #F3A5BE from #FFDC5A), blossoms 71.4 (the set 12 leaf green from #8BE33B).
+`--export12` still writes md5 `819e908cb1d1aecfb407478ba632fa44`. Compare sheets: `bonk-deck-i99-kit2-compare-set15-canopy.jpg`,
+`-under.jpg`, `-spawn.jpg` (A, B and today from spawn 1) and `-facets.jpg` in the vault's `Assets/refs/bonk-deck/`.
+
+Set 15 placement (2026-12-19, place version 290): the owner picked variant B Cherry. The B GLB was uploaded through Open
+Cloud as Model asset 118663519085188 (canopy mesh 108350126032674, blossoms mesh 93621789320646). Variant A was also
+uploaded (asset 105855760268395) before the owner switched to B; it is not used. In
+`04_Dressing.Meshes.Kit2.Detail10`: `Canopy` at (-0.174, 30.505, 2.743) and `CanopyBlossoms` at (-0.244, 30.727,
+2.77), no rotation, MeshPart settings as the other kit 2 meshes (CastShadow on, like the kit 1 canopy). The kit 1
+`Canopy` (from `Meshes.Tree`) and the set 12 `CanopyBlossoms` (from `Kit2.Detail7`) went to `I99Kit2Backup` as
+`Set15_Canopy` and `Set15_CanopyBlossoms` with `I99OrigParent` (616 backups now). In the same round the 10 tree
+`LanternBody` meshes and `PerchLanternBody` became Neon `#D8A050` so the paper reads lit in daylight (old colour and
+material kept as `I99R9OrigColor` and `I99R9OrigMaterial`), and `Look.Atmosphere` went to Density 0.35 and Haze 1.6
+(old values in `I99R9OrigAtmDensity` and `I99R9OrigAtmHaze`). Checks after placement: tags 6/88/3/1, cover 32 with
+hash 6558.25 and 0 bad flags, spawn pairs 0 of 1,500 open, 88 nodes and 191 links with 0 one-way and 0 blocked,
+check_map problems 0, 0 unions, 0 lights, 25 Neon parts, 1,310 parts in the map (289 MeshParts).
+
+Set 16 (2026-12-19, built for review; uploaded and placed, see below): the garden shed recoloured pastel periwinkle, the woodpile tarp
+recoloured lilac and cream, and the three box hedges rebuilt as faceted 3D foliage. `kit2_set16.py` loads
+kit2_set14.py as a module (and kit2.py with it; none of the earlier modules change, and `kit2.py --export12` still
+gives md5 `819e908cb1d1aecfb407478ba632fa44`). `--export16` writes `grandmas_backyard_map_meshes_16.glb` (md5
+`cf57c0bacad2f7a24a4e692c35f55f77`, 3,865,496 bytes, after the hedge refine pass below; the first pass was md5
+`868c51a232bc3f232f3eda862865e84b`, 4,498,908 bytes) with `manifest_16.json`. It holds `Shed16` (3,464 triangles, as
+today), `Woodpile16` (9,360, as today), `Hedge4x22F` (9,792), `Hedge3x23F` (9,588) and `Hedge3x16F` (6,764; serves
+both Hedge_SW and Hedge_SE), all one merged mesh each, white part colour, SmoothPlastic, flat vertex colours, flat
+shading. Shed16 and Woodpile16 keep today's geometry, pivot and placement (bounds equal to today's to 0.000 and to
+Studio to 0.001); the hedges keep today's pivots and local axes, with outer bounds within 0.22 of today's.
+Shed: wall planks #A6B4F0 and #9DACEA, plank seams #C3CDF4 on the lit edge and #8E9DDE on the shade edge, kick board
+#7E8CC4, door leaves #8391D0 with #6C7AB6 seams, door casings and window frames #7381BE (shade #6774AE) so the doors
+read against the wall; cream trim, roof, panes, hardware and lamp are unchanged. The one face that sat on another
+(a tiny berry petal 0.009 over a leaf in the north planter, there today too) takes the leaf colour.
+The "log store awning" the scorers named is the woodpile tarp (`Kit2.ShedYard.Woodpile`); the log store itself has
+a slate and steel roof that is already in the periwinkle family and is unchanged. The tarp is lilac #B49AE6 with
+cream #FFF7EC flaps and folds, as the swing canopy. A periwinkle and cream option was rendered too, but the woodpile
+stands in front of the shed in the spawn views and periwinkle melted into the shed wall; lilac sits next to it,
+matches the swing canopy and the house shutters, and still reads as one family. So no faces sit on each other, the
+tarp top is 0.06 narrower (its sides now sit inside the flaps), the straps are 0.015 thinner, and 27 small faces that
+were coplanar with a larger face of another colour take that face's colour (13 stake ends, 13 buckle edges, one flap
+edge); the coplanar count goes from 55 today to 0 and the bounds do not change.
+Hedges (refined once after review: the first pass had small, numerous, shard-like leaves that read as crumpled
+confetti close up and as noise at 30 studs). Each hedge is a dark body (the cover box 0.04 out, every edge but the
+ground ring rounded with radius 0.19 in three segments, cut into about 2 stud cells with small jitter; #3E8452 and
+#367449, #4E995E on top) under fewer, bigger leaves. Each leaf is a pointed oval 1.95 to 2.35 studs long and 0.58 to
+0.68 of that wide (ten points: stem, tip, three rim points a side and two on a midrib raised 0.06, so the halves
+fold), the tip standing up to 0.05 further out than the stem, two-sided (backs #3E8452). Leaves sit on a triangular
+lattice (spacing 1.3) on every face, each lattice point on one of three depth levels (0.10, 0.22 and 0.34 over the
+surface) that differs from its six neighbours, the way the rose trellis tiles are laid, so leaves overlap like scales
+and never cut each other (a leaf that would cut one kept before it is turned, then shrunk). Every leaf points away
+from its nearest clump centre (a hex grid 2.6 by 2.3), bent toward straight down on the walls and out toward the
+nearer long side on the top, so the leaves read as clumps of five to nine. Leaves past an edge bend round a radius
+0.25 surface, which rounds the corners and the top edge; the top leaves ride a small wave (up to 0.06) for a soft,
+uneven top. A last pass shoots rays at every face on a 0.45 grid and puts a smaller leaf (1.4 to 1.8) wherever a ray
+reaches the body without meeting a leaf, until the triangle target. Fronts use #75BE74 mostly, #ABDC7B and #4E995E
+less, lighter on the top and toward the top of the walls, darker low down; the far half of each leaf and the back
+level one step darker, so the body shows only in small dark gaps. Counts: 458, 446 and 312 leaves (156, 165 and 105
+from the fill pass).
+Checks: cover from outside on a 0.25 grid, 0 open spots on every hedge (8,896, 8,592 and 6,240 samples); proud range
+0.030 to 0.456, 0.028 to 0.449 and 0.029 to 0.450 (body 0.030 to 0.053, 0.026 to 0.053, 0.029 to 0.052); coplanar
+pairs 0 on all five meshes; nearest reserved colour 86.1 (shed), 87.3 (woodpile) and 71.4 (hedges, #75BE74 from
+curse green, as today); bot link minimum shed 3.228 and woodpile 1.852 (unchanged), hedges today vs new 2.659 vs
+2.469, 2.220 vs 2.071 and 3.320 vs 3.116, all over 1.2. The shed and woodpile meshes in the refined GLB are
+byte-identical to the first pass. Compare sheets are in the vault as `bonk-deck-i99-kit2-compare-set16-shed.jpg`,
+`bonk-deck-i99-kit2-compare-set16-hedges.jpg` (first pass) and `bonk-deck-i99-kit2-compare-set16-hedges-r2.jpg`
+(today, first pass and refined side by side).
+
+Set 16 placement (2026-12-19, place version 292): the refined GLB (md5 cf57c0bacad2f7a24a4e692c35f55f77) is
+asset 133283654845440 (Model `GrandmasBackyardMapMeshes16`, group upload). `Kit2.Detail3.Shed`,
+`Kit2.ShedYard.Woodpile` and `Kit2.Hedges.Hedge_CourtW_Leaves`, `Hedge_CourtE_Leaves`, `Hedge_SW_Leaves` and
+`Hedge_SE_Leaves` keep their names and parents with the new meshes (`Hedge3x16F` serves both SW and SE). The shed and
+woodpile sit at today's CFrames; each hedge sits at its cover box bottom centre with today's turn plus the manifest's
+centre offset, so it moved about 0.09 (the new mesh is 0.18 taller). The six old MeshParts are in `I99Kit2Backup` with
+a `Set16_` prefix and `I99OrigParent` (622 entries now). The full map check after placement gives the same numbers as
+version 290: tags Spawn 6, BotNode 88, StormCenter 3, KillFloor 1; 32 cover, hash 6558.25; spawn pairs open 0 of
+1,500; 88 nodes, 191 links, 0 one-way, 0 blocked; 1,155 dressing parts, 289 MeshParts, none colliding; 0 unions,
+0 lights, 25 Neon; check_map problems 0. The kit triangle estimate rises by about 23k to about 373k (old hedges
+16,684 for the four copies, new 39,672).
