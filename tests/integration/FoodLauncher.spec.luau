@@ -156,6 +156,26 @@ describe("CombatService.hazardHits", function()
 		expect(victim:GetAttribute("Shield")).toBe(0)
 	end)
 
+	it("tells the onHit listeners each victim with the ring's centre, before a dodge (#158 bot flinches)", function()
+		local calls: { { victim: number, position: Vector3, lethal: boolean } } = {}
+		local disconnect = CombatService.onHit(function(victim: number, position: Vector3, lethal: boolean)
+			table.insert(calls, { victim = victim, position = position, lethal = lethal })
+		end)
+		local t = freshTime()
+		local victim = combatant("Victim", BASE + Vector3.new(3, 0, 0), t)
+		local dodger = combatant("Dodger", BASE + Vector3.new(-3, 0, 0), t)
+		expect((CombatService.dodge(dodger, { direction = Vector3.new(1, 0, 0) }, t))).toBe(true)
+		CombatService.hazardHits(WEAPON, C.Damage, BASE, t + DodgeRules.Config.IFrameSeconds / 2, {
+			{ victim = victim.UserId, attacker = nil },
+			{ victim = dodger.UserId, attacker = nil },
+		})
+		disconnect()
+		expect(#calls).toBe(1)
+		expect(calls[1].victim).toBe(victim.UserId)
+		expect(calls[1].position).toBe(BASE)
+		expect(calls[1].lethal).toBe(false)
+	end)
+
 	it("does nothing inside a dodge's i-frames", function()
 		local t = freshTime()
 		local victim, target = combatant("Victim", BASE, t)
@@ -253,6 +273,7 @@ describe("CombatService.hazardHits HitLanded", function()
 			})
 			expect(#landed).toBe(2)
 			expect(landed[1].shotId).toBe(0)
+			expect(landed[1].from).toBe(BASE) -- #158: the flinch side comes from the ring's centre
 			expect(landed[1].weaponId).toBe(WEAPON)
 			expect(landed[1].attacker).toBe(stepper.UserId)
 			expect(landed[1].victim).toBe(victim.UserId)

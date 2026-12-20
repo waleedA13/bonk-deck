@@ -1,0 +1,64 @@
+{
+	"name": "FireBlaster",
+	"note": "Finger-gun pop: the right arm is already pointing on the first frame (no anticipation), kicks up for one frame with the chest rocking back, settles back to the point and holds it to 0.25 s (the Chicken Blaster's shot interval), so held fire restarts from the same pose, then lowers.",
+	"length": 0.36,
+	"loop": false,
+	"priority": "Action2",
+	"joints": ["UpperTorso", "Head", "RightUpperArm", "RightLowerArm", "RightHand", "LeftUpperArm", "LeftLowerArm", "LeftHand"],
+	"keyframes": [
+		{
+			"time": 0,
+			"name": "Point",
+			"ease": "linear",
+			"poses": {
+				"UpperTorso": { "rot": [0, 6, 0] },
+				"Head": { "rot": [0, -6, 0] },
+				"RightUpperArm": { "rot": [80, 8, 6] },
+				"RightLowerArm": { "rot": [10, 0, 0] },
+				"LeftUpperArm": { "rot": [12, 0, -6] },
+				"LeftLowerArm": { "rot": [15, 0, 0] }
+			}
+		},
+		{
+			"time": 0.033,
+			"name": "Kick",
+			"ease": "out",
+			"poses": {
+				"UpperTorso": { "rot": [3, 2, 0] },
+				"Head": { "rot": [-3, -2, 0] },
+				"RightUpperArm": { "rot": [92, 8, 10] },
+				"RightLowerArm": { "rot": [30, 0, 0] },
+				"RightHand": { "rot": [-25, 0, 0] },
+				"LeftUpperArm": { "rot": [18, 0, -12] },
+				"LeftLowerArm": { "rot": [25, 0, 0] }
+			}
+		},
+		{
+			"time": 0.12,
+			"name": "Settle",
+			"ease": "inout",
+			"poses": {
+				"UpperTorso": { "rot": [0, 6, 0] },
+				"Head": { "rot": [0, -6, 0] },
+				"RightUpperArm": { "rot": [80, 8, 6] },
+				"RightLowerArm": { "rot": [10, 0, 0] },
+				"LeftUpperArm": { "rot": [12, 0, -6] },
+				"LeftLowerArm": { "rot": [15, 0, 0] }
+			}
+		},
+		{
+			"time": 0.25,
+			"name": "Hold",
+			"ease": "inout",
+			"poses": {
+				"UpperTorso": { "rot": [0, 6, 0] },
+				"Head": { "rot": [0, -6, 0] },
+				"RightUpperArm": { "rot": [80, 8, 6] },
+				"RightLowerArm": { "rot": [10, 0, 0] },
+				"LeftUpperArm": { "rot": [12, 0, -6] },
+				"LeftLowerArm": { "rot": [15, 0, 0] }
+			}
+		},
+		{ "time": 0.36, "poses": {} }
+	]
+}

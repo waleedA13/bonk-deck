@@ -1,0 +1,61 @@
+{
+	"name": "CardPlay",
+	"note": "Card flick for the draft reveal: 0.1 s wind-up with the right arm drawn back low and the shoulder turned away, a 0.05 s sweep up and forward with the forearm up beside (not over) the head and the wrist snapped, a 0.25 s moving hold for clips, then a 0.15 s recover.",
+	"length": 0.55,
+	"loop": false,
+	"priority": "Action4",
+	"joints": ["UpperTorso", "Head", "RightUpperArm", "RightLowerArm", "RightHand", "LeftUpperArm", "LeftLowerArm", "LeftHand"],
+	"keyframes": [
+		{
+			"time": 0,
+			"ease": "inout",
+			"poses": {}
+		},
+		{
+			"time": 0.1,
+			"name": "Wind",
+			"ease": "in",
+			"poses": {
+				"UpperTorso": { "rot": [0, -12, 2] },
+				"Head": { "rot": [0, 12, -2] },
+				"RightUpperArm": { "rot": [-5, -10, 20] },
+				"RightLowerArm": { "rot": [20, 0, 0] },
+				"RightHand": { "rot": [-30, 0, 0] },
+				"LeftUpperArm": { "rot": [20, 0, -10] },
+				"LeftLowerArm": { "rot": [20, 0, 0] }
+			}
+		},
+		{
+			"time": 0.15,
+			"name": "Flick",
+			"ease": "out",
+			"poses": {
+				"UpperTorso": { "rot": [-3, 12, 0] },
+				"Head": { "rot": [3, -12, 0] },
+				"RightUpperArm": { "rot": [85, 0, 25] },
+				"RightLowerArm": { "rot": [80, 0, 0] },
+				"RightHand": { "rot": [-40, 0, 0] },
+				"LeftUpperArm": { "rot": [-25, 0, -28] },
+				"LeftLowerArm": { "rot": [30, 0, 0] }
+			}
+		},
+		{
+			"time": 0.4,
+			"name": "HoldEnd",
+			"ease": "inout",
+			"poses": {
+				"UpperTorso": { "rot": [-2, 10, 0] },
+				"Head": { "rot": [2, -10, 0] },
+				"RightUpperArm": { "rot": [82, 0, 28] },
+				"RightLowerArm": { "rot": [74, 0, 0] },
+				"RightHand": { "rot": [-25, 0, 0] },
+				"LeftUpperArm": { "rot": [-20, 0, -24] },
+				"LeftLowerArm": { "rot": [26, 0, 0] }
+			}
+		},
+		{
+			"time": 0.55,
+			"poses": {}
+		}
+	]
+}

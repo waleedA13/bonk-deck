@@ -633,6 +633,30 @@ local function reportKnockouts(finished: { StepResult })
 	end
 end
 
+type HitListener = (victim: number, from: Vector3, lethal: boolean) -> ()
+
+-- Where a weapon hit came from, for the flinch side (#158): the shooter's chest, MuzzleForward back from the muzzle
+-- along the aim, so a point-blank shot whose muzzle starts inside or past the victim still reads as from the shooter.
+local function hitFrom(shot: ProjectileSim.Shot): Vector3
+	return shot.origin - shot.direction * CombatConfig.MuzzleForward
+end
+local hitListeners: { HitListener } = {}
+
+-- Calls `callback(victim, from, lethal)` for each weapon hit that lands (`from` the shooter's chest behind the muzzle) and each map hazard
+-- hit (#84, `from` the landing ring's centre), a shield taking it whole included, not storm or kill-floor damage.
+-- `from` is HitLanded's `from` too. It runs before
+-- HitLanded goes to the clients, so a bot's flinch (BotBody.hit) starts before their hit-stop. Each call runs in its own thread, so a listener that errors can't stop the hit. Returns a function
+-- that stops it.
+function CombatService.onHit(callback: HitListener): () -> ()
+	table.insert(hitListeners, callback)
+	return function()
+		local index = table.find(hitListeners, callback)
+		if index then
+			table.remove(hitListeners, index)
+		end
+	end
+end
+
 -- Applies a server-confirmed hit that reached the target at server time `at`. Returns "Knockout" if it knocked
 -- the target out, "Dodged" if the target's i-frames took it (nothing happens), nil otherwise. A headshot (#114)
 -- does the weapon's headshot multiplier, capped with the last-shot boost (ShotRules.hitMultiplier).
@@ -699,7 +723,11 @@ local function applyHit(
 		boosted = if live.boosted then true else nil,
 		shieldLeft = if shieldBefore > 0 then shieldLeft else nil,
 		headshot = if headshot then true else nil,
+		from = hitFrom(shot),
 	}
+	for _, listener in table.clone(hitListeners) do
+		task.spawn(listener, targetId, hit.from :: Vector3, humanoid.Health <= 0)
+	end
 	Remotes.HitLanded:FireAllClients(hit)
 
 	if humanoid.Health <= 0 then
@@ -767,7 +795,11 @@ function CombatService.hazardHits(
 				weaponId = weaponId,
 				position = if root then root.Position else position,
 				shieldLeft = if shieldBefore > 0 then shieldLeft else nil,
+				from = position,
 			}
+			for _, listener in table.clone(hitListeners) do
+				task.spawn(listener, victim, position, humanoid.Health <= 0)
+			end
 			Remotes.HitLanded:FireAllClients(landed)
 			table.insert(sent, landed)
 			if humanoid.Health <= 0 then

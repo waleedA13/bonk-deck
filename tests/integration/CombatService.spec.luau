@@ -1322,6 +1322,82 @@ describe("CombatService.onKnockout (#16 counts kills for the last-place tie-brea
 	end)
 end)
 
+describe("CombatService.onHit (#158 bot flinches)", function()
+	type Call = { victim: number, position: Vector3, lethal: boolean }
+	local function listen(): ({ Call }, () -> ())
+		local calls: { Call } = {}
+		local disconnect = CombatService.onHit(function(victim: number, position: Vector3, lethal: boolean)
+			table.insert(calls, { victim = victim, position = position, lethal = lethal })
+		end)
+		return calls, disconnect
+	end
+
+	it("tells listeners the victim, where the shot came from and whether it knocked out", function()
+		local calls, disconnect = listen()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local victim, target = combatant("Target", Vector3.new(0, 0, -30), t)
+		CombatService.request(shooter, fire(1, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), t), t)
+		local first = CombatService.step(t + 1)
+		humanoidOf(target).Health = BLASTER.Damage
+		local later = t + 1 + INTERVAL
+		CombatService.sample(later)
+		CombatService.request(shooter, fire(2, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), later), later)
+		CombatService.step(later + 1)
+		disconnect()
+
+		expect(#calls).toBe(2)
+		expect(calls[1].victim).toBe(victim.UserId)
+		-- `from` is the shot's muzzle by the shooter (at BASE), not the contact point by the target
+		expect((calls[1].position - BASE).Magnitude < 5).toBe(true)
+		expect((calls[1].position - first[1].position).Magnitude > 20).toBe(true)
+		expect(calls[1].lethal).toBe(false)
+		expect(calls[2].victim).toBe(victim.UserId)
+		expect(calls[2].lethal).toBe(true)
+	end)
+
+	it("reports a hit a shield takes whole, and not storm damage", function()
+		local calls, disconnect = listen()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local victim, target = carded("Target", Vector3.new(0, 0, -30), t, { WRAP })
+		local _, stormed = combatant("Stormed", Vector3.new(30, 0, 0), t)
+		humanoidOf(stormed):TakeDamage(10)
+		CombatService.request(shooter, fire(1, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), t), t)
+		CombatService.step(t + 1)
+		disconnect()
+
+		expect(healthOf(target)).toBe(100)
+		expect(#calls).toBe(1)
+		expect(calls[1].victim).toBe(victim.UserId)
+		expect(calls[1].lethal).toBe(false)
+	end)
+
+	it("keeps combat and the other listeners going when one listener errors, and stops once disconnected", function()
+		local disconnectBad = CombatService.onHit(function()
+			error("listener bug (expected in this spec)")
+		end)
+		local calls, disconnect = listen()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local _, target = combatant("Target", Vector3.new(0, 0, -30), t)
+		CombatService.request(shooter, fire(1, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), t), t)
+		local results = CombatService.step(t + 1)
+		disconnectBad()
+		disconnect()
+		disconnect() -- a second call does nothing
+		expect(results[1].kind).toBe("Target")
+		expect(healthOf(target)).toBe(100 - BLASTER.Damage)
+		expect(#calls).toBe(1)
+
+		local later = t + 1 + INTERVAL
+		CombatService.sample(later)
+		CombatService.request(shooter, fire(2, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), later), later)
+		CombatService.step(later + 1)
+		expect(#calls).toBe(1)
+	end)
+end)
+
 describe("CombatService: Leader Curses (#16)", function()
 	local SLOW_RELOAD = BLASTER.ReloadTime * 2
 

@@ -65,6 +65,9 @@ export type HitLandedPayload = {
 	-- #114: true when the server judged the hit a headshot (the weapon's headshotMultiplier applied, #115 draws it);
 	-- nil otherwise.
 	headshot: boolean?,
+	-- #158: where the hit came from (the shooter's chest behind the muzzle, or a hazard's landing ring centre), so the victim flinches
+	-- away from that side. `position` is checked where the victim was a rewind ago, so it can't give the side.
+	from: Vector3?,
 }
 
 -- Knockout, server to all clients: a player is out of the round (the issue fixes these three fields).

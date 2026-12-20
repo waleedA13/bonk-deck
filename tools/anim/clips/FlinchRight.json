@@ -1,0 +1,37 @@
+{
+	"name": "FlinchRight",
+	"note": "Hit from the right: the chest bends 8 degrees to the left and the right shoulder twists back. The head lags the other way (whiplash) so its centre stays inside 0.2 studs of rest, then catches up and everything eases out.",
+	"length": 0.28,
+	"loop": false,
+	"priority": "Action4",
+	"joints": ["UpperTorso", "Head"],
+	"keyframes": [
+		{
+			"time": 0,
+			"ease": "linear",
+			"poses": {}
+		},
+		{
+			"time": 0.033,
+			"name": "Snap",
+			"ease": "linear",
+			"poses": {
+				"UpperTorso": { "rot": [0, -6, 8] },
+				"Head": { "rot": [0, 6, -15] }
+			}
+		},
+		{
+			"time": 0.083,
+			"name": "Jolt",
+			"ease": "out",
+			"poses": {
+				"UpperTorso": { "rot": [0, -4, 6] },
+				"Head": { "rot": [0, 4, -10] }
+			}
+		},
+		{
+			"time": 0.28,
+			"poses": {}
+		}
+	]
+}
