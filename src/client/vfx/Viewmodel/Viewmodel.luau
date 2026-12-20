@@ -441,6 +441,23 @@ local function step(dt: number)
 	end
 end
 
+-- Where a part of the shown weapon is in the world, for card effects that start on it (#138): "gun_muzzle",
+-- "gun_body", "off_hand" or "wrist". Nil while the weapon is hidden or has no such part.
+function Viewmodel.socket(name: string): Vector3?
+	local h = shown
+	if h == nil then
+		return nil
+	end
+	if name == "gun_muzzle" then
+		return if h.muzzle then h.muzzle.WorldPosition else nil
+	elseif name == "gun_body" then
+		return h.model:GetPivot().Position
+	end
+	local hand = if name == "off_hand" then "LeftHand" elseif name == "wrist" then "RightHand" else nil
+	local part = if hand and h.arms then h.arms:FindFirstChild(hand) else nil
+	return if part and part:IsA("BasePart") then part.Position else nil
+end
+
 -- Whether the weapon is on screen this frame (the weapon strip shows with it).
 function Viewmodel.isShown(): boolean
 	return shown ~= nil

@@ -5,6 +5,8 @@
 --   Knockout    -> Announcer (knockout, two-for-one, Leader down)
 --   RoundState  -> Announcer (round start, round winner or nobody, match win)
 --   CurseState  -> CurseFx (Sauce Trail splats, Butter Fingers icons) and the announcer's "Leader cursed" call
+--   CardPicked  -> CardFx (#138): the card's play moment, on your screen for your own card, over the player for others;
+--                  and CardActiveFx, the held cards' "while active" moments (also fed by hits and shots)
 --   shotFired(FirePayload) -> Viewmodel.shot + CombatFx.playShot: #4's client calls this next to
 --                             Remotes.Fire:FireServer, so your gun kicks and puffs at once
 -- Every sound and announcer call has a visual twin (marker, burst, icon, caption), so the game reads with sound off.
@@ -20,10 +22,17 @@ local CombatFx = require(script.Parent.CombatFx)
 local CurseFx = require(script.Parent.CurseFx)
 local HitFeedback = require(script.Parent.HitFeedback)
 local Viewmodel = require(script.Parent.Viewmodel.Viewmodel)
+local CardActiveFx = require(script.Parent.CardActiveFx)
+local CardArt = require(script.Parent.Parent.ui.CardIcons.CardArt)
+local CardFx = require(script.Parent.CardFx)
+local CardFxModel = require(script.Parent.CardFxModel)
 
 local FxController = {}
 
 local connections: { RBXScriptConnection } = {}
+local cards = CardFxModel.new() -- who holds which card, for the active effects
+local startedAt = 0
+local JOIN_QUIET = 3 -- s: a joining player is sent every public card at once; those aren't plays, so no bursts
 
 -- The Practice Range (#24) counts your real shots for its accuracy: RangeController sets this, nil elsewhere.
 FxController.onShot = nil :: ((Types.FirePayload) -> ())?
@@ -45,6 +54,7 @@ function FxController.onHitLanded(payload: Types.HitLandedPayload)
 	then
 		Sfx.play(plan.tier.sound, plan.volume)
 	end
+	CardActiveFx.onHit(cards, payload)
 end
 
 function FxController.onKnockout(payload: Types.KnockoutPayload)
@@ -64,9 +74,21 @@ function FxController.shotFired(payload: Types.FirePayload)
 	local boosted = Viewmodel.boostedNow(Players.LocalPlayer)
 	local muzzle = Viewmodel.shot(boosted)
 	CombatFx.playShot(payload, true, cameraPosition(), muzzle, boosted)
+	CardActiveFx.onShot(cards, Players.LocalPlayer.UserId, payload.origin, payload.direction) -- own view: screen only
 	local onShot = FxController.onShot
 	if onShot then
 		onShot(payload)
+	end
+end
+
+-- Week 2's play-card event calls this too (Hatim's ask in #138).
+function FxController.onCardPicked(payload: Types.CardPickedPayload)
+	if not CardFxModel.onPlayed(cards, payload) then
+		return
+	end
+	CardActiveFx.refresh(cards)
+	if os.clock() - startedAt > JOIN_QUIET then
+		CardFx.play(payload.cardId, payload.playerId)
 	end
 end
 
@@ -75,11 +97,29 @@ function FxController.start()
 		return
 	end
 	local Remotes = require(ReplicatedStorage.Shared.Remotes)
+	startedAt = os.clock()
+	CardArt.preload() -- so a played card (CardFx) never slams in with a blank picture
 	connections = {
 		Remotes.HitLanded.OnClientEvent:Connect(FxController.onHitLanded),
 		Remotes.Knockout.OnClientEvent:Connect(FxController.onKnockout),
-		Remotes.RoundState.OnClientEvent:Connect(Announcer.onRoundState),
+		Remotes.RoundState.OnClientEvent:Connect(function(payload: Types.RoundStatePayload)
+			Announcer.onRoundState(payload)
+			if payload.phase == "MatchEnd" then -- cards last one match
+				CardFxModel.clear(cards)
+				CardActiveFx.refresh(cards)
+			end
+		end),
+		Remotes.ShotFired.OnClientEvent:Connect(function(shot: Types.ShotFiredPayload)
+			if shot.attacker ~= Players.LocalPlayer.UserId then -- your own shots come through shotFired
+				CardActiveFx.onShot(cards, shot.attacker, shot.origin, shot.direction * shot.speed)
+			end
+		end),
 		Remotes.CurseState.OnClientEvent:Connect(FxController.onCurseState),
+		Remotes.CardPicked.OnClientEvent:Connect(FxController.onCardPicked),
+		Players.PlayerRemoving:Connect(function(player)
+			CardFxModel.remove(cards, player.UserId)
+			CardActiveFx.refresh(cards)
+		end),
 	}
 end
 
@@ -91,6 +131,9 @@ function FxController.stop()
 	CombatFx.reset()
 	HitFeedback.stop()
 	CurseFx.stop()
+	CardFx.stop()
+	CardActiveFx.stop()
+	CardFxModel.clear(cards)
 	Announcer.stop()
 	Sfx.stop()
 end
