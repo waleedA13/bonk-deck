@@ -5,6 +5,7 @@
 --   Knockout    -> Announcer (knockout, two-for-one, Leader down)
 --   RoundState  -> Announcer (round start, round winner or nobody, match win)
 --   CurseState  -> CurseFx (Sauce Trail splats, Butter Fingers icons) and the announcer's "Leader cursed" call
+--   LauncherFired -> LauncherFx (#157: wind-up, landing ring, jelly arc, splat and their four sounds)
 --   shotFired(FirePayload) -> Viewmodel.shot + CombatFx.playShot: #4's client calls this next to
 --                             Remotes.Fire:FireServer, so your gun kicks and puffs at once
 -- Every sound and announcer call has a visual twin (marker, burst, icon, caption), so the game reads with sound off.
@@ -19,6 +20,7 @@ local Sfx = require(script.Parent.Parent.sfx.Sfx)
 local CombatFx = require(script.Parent.CombatFx)
 local CurseFx = require(script.Parent.CurseFx)
 local HitFeedback = require(script.Parent.HitFeedback)
+local LauncherFx = require(script.Parent.LauncherFx)
 local Viewmodel = require(script.Parent.Viewmodel.Viewmodel)
 
 local FxController = {}
@@ -80,7 +82,11 @@ function FxController.start()
 		Remotes.Knockout.OnClientEvent:Connect(FxController.onKnockout),
 		Remotes.RoundState.OnClientEvent:Connect(Announcer.onRoundState),
 		Remotes.CurseState.OnClientEvent:Connect(FxController.onCurseState),
+		Remotes.LauncherFired.OnClientEvent:Connect(function(payload)
+			LauncherFx.onFired(payload)
+		end),
 	}
+	LauncherFx.start()
 end
 
 function FxController.stop()
@@ -91,6 +97,7 @@ function FxController.stop()
 	CombatFx.reset()
 	HitFeedback.stop()
 	CurseFx.stop()
+	LauncherFx.stop()
 	Announcer.stop()
 	Sfx.stop()
 end

@@ -8,8 +8,9 @@ KillFeedModel.MAX_LINES = 4
 KillFeedModel.LINE_SECONDS = 5
 KillFeedModel.NAME_MAX = 14 -- characters; a long display name would push the line off a phone screen
 
--- Weapons with their own icon (ids from the weapon config, #4). Anything else draws the plain icon.
-local WEAPON_ICONS = table.freeze({ ChickenBlaster = true, NoodleSniper = true })
+-- Weapons with their own icon (ids from the weapon config, #4; FoodLauncher is Config.FoodLauncher.WeaponId, #157).
+-- Anything else draws the plain icon.
+local WEAPON_ICONS = table.freeze({ ChickenBlaster = true, NoodleSniper = true, FoodLauncher = true })
 
 export type Line = {
 	victim: number,

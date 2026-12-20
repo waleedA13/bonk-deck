@@ -22,6 +22,7 @@ local NAME_WIDTH = 104 -- px, fits NAME_MAX at 16 px on a phone
 local ICON_COLORS = table.freeze({
 	ChickenBlaster = UiStyle.World.RubberYellow,
 	NoodleSniper = UiStyle.World.BerryMilk,
+	FoodLauncher = UiStyle.World.BerryMilk, -- the jelly (LauncherFx.COLOR); its shape tells it from the sniper
 	Generic = UiStyle.World.Steel,
 	Storm = Colors.Danger,
 })
@@ -63,7 +64,8 @@ local function nameLabel(parent: Instance, text: string, order: number, align: E
 	label.Text = KillFeedModel.name(text)
 end
 
--- A small weapon badge: a coloured slab with an ink outline (Storm gets a jagged red bolt shape).
+-- A small weapon badge: a coloured slab with an ink outline (Storm gets a jagged red bolt shape, the food
+-- launcher a round jelly on a plate).
 local function icon(parent: Instance, kind: string)
 	local holder = Instance.new("Frame")
 	holder.Name = `Icon{kind}`
@@ -75,14 +77,26 @@ local function icon(parent: Instance, kind: string)
 	body.AnchorPoint = Vector2.new(0.5, 0.5)
 	body.Position = UDim2.fromScale(0.5, 0.5)
 	body.BackgroundColor3 = ICON_COLORS[kind] or ICON_COLORS.Generic
-	body.Size = if kind == "Storm" then UDim2.fromOffset(14, 14) else UDim2.fromOffset(ICON - 6, 10)
+	body.Size = if kind == "Storm"
+		then UDim2.fromOffset(14, 14)
+		elseif kind == "FoodLauncher" then UDim2.fromOffset(16, 16)
+		else UDim2.fromOffset(ICON - 6, 10)
 	body.Rotation = if kind == "Storm" then 45 else 0
 	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(0, 3)
+	c.CornerRadius = if kind == "FoodLauncher" then UDim.new(0.5, 0) else UDim.new(0, 3)
 	c.Parent = body
 	stroke(body, Colors.Ink, 2)
 	body.Parent = holder
-	if kind ~= "Storm" then
+	if kind == "FoodLauncher" then
+		local plate = Instance.new("Frame")
+		plate.Name = "Plate"
+		plate.AnchorPoint = Vector2.new(0.5, 0)
+		plate.Position = UDim2.new(0.5, 0, 0.5, 6)
+		plate.Size = UDim2.fromOffset(ICON - 8, 4)
+		plate.BackgroundColor3 = ICON_COLORS.Generic
+		stroke(plate, Colors.Ink, 2)
+		plate.Parent = holder
+	elseif kind ~= "Storm" then
 		local grip = Instance.new("Frame")
 		grip.Name = "Grip"
 		grip.AnchorPoint = Vector2.new(0, 0)
