@@ -90,8 +90,8 @@ Studio and use **Save to Roblox...** with the group as creator. Put each id in
 
 - Land keys only hips and legs (no Root), so the head never moves and the pelvis stays at HipHeight. The
   squash is therefore small: the knees pop about 0.15 studs forward and 0.09 out and the toes turn out
-  15 degrees, with the feet planted (foot centres at most 0.03 studs up, sliding at most about 0.06).
+  15 degrees, with the feet planted (foot centres at most 0.03 studs up and 0.012 sideways; `check_clips.py` fails a grounded clip past 0.06 up or 0.02 sideways). It plays only for a landing at 4 studs/s or slower along the ground (`AnimationRules.LandMaxGroundSpeed`): on a running landing the run's legs carry it, since Land keys the legs at Action and would freeze them mid-stride.
   Check it still reads as a squash in Studio; a bigger one needs a LowerTorso dip, which changes the
   "legs" layer.
 - Block forearms are 1 stud deep, so where the reload hands meet in front of the belly the forearms
-  touch the torso by up to about 0.1 studs.
+  touch the torso by up to about 0.1 studs (no overlap check yet).

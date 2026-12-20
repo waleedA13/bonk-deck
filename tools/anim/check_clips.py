@@ -15,10 +15,11 @@ For every clip it reads the .rbxmx back (so it checks what would be uploaded, no
   HumanoidRootPart, src/server/Combat/CombatConfig.luau);
 - on a grounded clip that keys the legs (Land), neither foot centre rises more than 0.06 studs above rest on
   any keyframe or in-between: the hips stay at HipHeight, so a knee bend that lifts the feet makes the
-  character hover. Upper-body clips leave the legs to the walk and idle tracks and skip it, and Fall plays
+  character hover; nor slides more than 0.02 studs sideways (a planted foot would skate). Upper-body clips leave the legs to the walk and idle tracks and skip it, and Fall plays
   in the air, so its pedalling legs may lift.
 """
 
+import math
 import os
 import sys
 import xml.etree.ElementTree as ET
@@ -34,6 +35,8 @@ ROTATION_LIMIT = 100.0
 HIP_LIMIT = 80.0
 HIPS = {"RightUpperLeg", "LeftUpperLeg"}
 FOOT_LIMIT = 0.06
+# Sideways (x, z) foot centre slide on a grounded clip, the animation rubric's foot-slide gate.
+FOOT_SLIDE_LIMIT = 0.02
 FEET = ["RightFoot", "LeftFoot"]
 # Slots played while airborne: their feet are off the floor anyway, so the foot check skips them.
 AIRBORNE = {"Fall"}
@@ -48,7 +51,7 @@ FULL = sorted(rig.KEYABLE)
 SLOT_TABLE = {
     "Fall": (0.5, True, "Movement", FULL),
     "Land": (0.22, False, "Action", LEGS),
-    "FireBlaster": (0.18, False, "Action2", UPPER),
+    "FireBlaster": (0.36, False, "Action2", UPPER),
     "FireSniper": (0.35, False, "Action2", UPPER),
     "ReloadBlaster": (1.6, False, "Action3", UPPER),
     "ReloadSniper": (2.2, False, "Action3", UPPER),
@@ -199,12 +202,24 @@ def check_sequence(seq, slot):
     grounded = slot not in AIRBORNE and any(part in LEGS for part in keyed)
     if grounded:
         stats["max_foot"] = 0.0
+        stats["max_slide"] = 0.0
         worst = None
+        worst_slide = None
         for time, transforms in samples:
             for foot in FEET:
-                rise = rig.part_centre(transforms, foot)[1] - rig.CENTRES[foot][1]
+                centre = rig.part_centre(transforms, foot)
+                rest = rig.CENTRES[foot]
+                rise = centre[1] - rest[1]
                 if rise > stats["max_foot"]:
                     stats["max_foot"], worst = rise, (foot, time)
+                slide = math.hypot(centre[0] - rest[0], centre[2] - rest[2])
+                if slide > stats["max_slide"]:
+                    stats["max_slide"], worst_slide = slide, (foot, time)
+        if stats["max_slide"] > FOOT_SLIDE_LIMIT:
+            errors.append(
+                f"{slot}: {worst_slide[0]} centre slides {stats['max_slide']:.3f} studs sideways at {worst_slide[1]:.3f} s "
+                f"(slide limit {FOOT_SLIDE_LIMIT}): a planted foot would skate"
+            )
         if stats["max_foot"] > FOOT_LIMIT:
             errors.append(
                 f"{slot}: {worst[0]} centre rises {stats['max_foot']:.3f} studs at {worst[1]:.3f} s (foot limit {FOOT_LIMIT}): "

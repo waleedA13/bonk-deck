@@ -19,6 +19,9 @@ local AnimationRules = {}
 AnimationRules.MaxHeadOffset = 0.2
 -- A fall shorter than this (a step or a curb) lands without the Land clip.
 AnimationRules.LandMinFallSeconds = 0.25
+-- A landing faster than this along the ground (studs/s) skips the Land clip: it keys the legs at Action, so on a
+-- running landing the feet would freeze in the squash while the body slides on. Walk speed is 16.
+AnimationRules.LandMaxGroundSpeed = 4
 -- Fade time for every track when the character's `Ragdolled` attribute turns true: cut at once, so nothing fights
 -- the ragdoll.
 AnimationRules.RagdollStopFade = 0
@@ -66,7 +69,7 @@ AnimationRules.Playback = table.freeze({
 	Jump = playback(P.Movement, false, 0.1, 0.1, "full", 1.1333),
 	Fall = playback(P.Movement, true, 0.2, 0.2, "full", 0.5),
 	Land = playback(P.Action, false, 0.05, 0.15, "legs", 0.22),
-	FireBlaster = playback(P.Action2, false, 0, 0.1, "upper", 0.18),
+	FireBlaster = playback(P.Action2, false, 0, 0.1, "upper", 0.36),
 	FireSniper = playback(P.Action2, false, 0, 0.15, "upper", 0.35),
 	-- Reloads play at reloadSpeed(length, seconds left) so the clip ends with the server's reload.
 	ReloadBlaster = playback(P.Action3, false, 0.1, 0.15, "upper", 1.6),
@@ -187,9 +190,32 @@ function AnimationRules.reloadDelay(fireRemainingSeconds: number): number
 	return math.min(fireRemainingSeconds, LONGEST_FIRE)
 end
 
--- Whether a landing after `fallSeconds` in the air plays the Land clip (not after a step or a broken number).
-function AnimationRules.shouldPlayLand(fallSeconds: number): boolean
-	return finite(fallSeconds) and fallSeconds >= AnimationRules.LandMinFallSeconds
+-- Whether a landing after `fallSeconds` in the air, moving at `groundSpeed` studs/s along the ground, plays the
+-- Land clip: not after a step, not while running on (the run's legs carry the landing), not on a broken number.
+function AnimationRules.shouldPlayLand(fallSeconds: number, groundSpeed: number): boolean
+	return finite(fallSeconds)
+		and fallSeconds >= AnimationRules.LandMinFallSeconds
+		and finite(groundSpeed)
+		and groundSpeed >= 0
+		and groundSpeed <= AnimationRules.LandMaxGroundSpeed
+end
+
+-- Along-the-ground speed of a velocity, for shouldPlayLand.
+function AnimationRules.groundSpeed(velocity: Vector3): number
+	return Vector3.new(velocity.X, 0, velocity.Z).Magnitude
+end
+
+-- Where a HitLanded came from, for flinchSlot: its `from` (the shot's muzzle or a hazard's landing ring centre,
+-- #158) when it is a finite Vector3, else its `position` (where it landed) when that is, else nil. `from` is the
+-- better side: `position` is checked where the victim was a rewind ago, so a moving victim's own step would pick
+-- the side.
+function AnimationRules.hitSource(from: unknown, position: unknown): Vector3?
+	for _, v in { from, position } do
+		if typeof(v) == "Vector3" and finite(v.X) and finite(v.Y) and finite(v.Z) then
+			return v
+		end
+	end
+	return nil
 end
 
 return AnimationRules

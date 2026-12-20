@@ -267,7 +267,12 @@ local function onState(body: Body, state: Enum.HumanoidStateType)
 		body.airborneSince = nil
 		stop(body, "Jump")
 		stop(body, "Fall")
-		if AnimationRules.shouldPlayLand(os.clock() - since) then
+		if
+			AnimationRules.shouldPlayLand(
+				os.clock() - since,
+				AnimationRules.groundSpeed(body.root.AssemblyLinearVelocity)
+			)
+		then
 			play(body, "Land")
 		end
 		locomote(body)
@@ -505,21 +510,21 @@ function BotBody.attributeChanged(id: number, name: string, value: any)
 	xpcall(onAttribute, warnFailure, body, name, value)
 end
 
-local function onHit(body: Body, position: Vector3, lethal: boolean)
+local function onHit(body: Body, from: Vector3, lethal: boolean)
 	if AnimationRules.shouldFlinch(lethal, body.ragdolled) then
-		play(body, AnimationRules.flinchSlot(body.root.CFrame, position))
+		play(body, AnimationRules.flinchSlot(body.root.CFrame, from))
 	end
 end
 
--- A weapon hit on bot `id` at `position` (CombatService.onHit, before the clients hear of it, so their hit-stop
--- freezes this flinch too): flinches toward the side it came from, unless it knocked out (the ragdoll takes over)
--- or the body is already a ragdoll. Nothing for an id with no body. Never throws.
-function BotBody.hit(id: number, position: Vector3, lethal: boolean)
+-- A hit on bot `id` that came from `from` (the shot's muzzle or a hazard's ring centre; CombatService.onHit, before
+-- the clients hear of it, so their hit-stop freezes this flinch too): flinches toward that side, unless it knocked
+-- out (the ragdoll takes over) or the body is already a ragdoll. Nothing for an id with no body. Never throws.
+function BotBody.hit(id: number, from: Vector3, lethal: boolean)
 	local body = bodies[id]
 	if not body then
 		return
 	end
-	xpcall(onHit, warnFailure, body, position, lethal)
+	xpcall(onHit, warnFailure, body, from, lethal)
 end
 
 -- For the Studio check and specs: forget the cached rig.

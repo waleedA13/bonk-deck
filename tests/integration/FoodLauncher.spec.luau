@@ -273,6 +273,7 @@ describe("CombatService.hazardHits HitLanded", function()
 			})
 			expect(#landed).toBe(2)
 			expect(landed[1].shotId).toBe(0)
+			expect(landed[1].from).toBe(BASE) -- #158: the flinch side comes from the ring's centre
 			expect(landed[1].weaponId).toBe(WEAPON)
 			expect(landed[1].attacker).toBe(stepper.UserId)
 			expect(landed[1].victim).toBe(victim.UserId)

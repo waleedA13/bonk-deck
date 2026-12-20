@@ -320,7 +320,11 @@ local function connect(r: Rig)
 		if new == Enum.HumanoidStateType.Freefall then
 			fallStart = os.clock()
 		elseif new == Enum.HumanoidStateType.Landed and old == Enum.HumanoidStateType.Freefall and fallStart then
-			if AnimationRules.shouldPlayLand(os.clock() - fallStart) then
+			local root = r.character:FindFirstChild("HumanoidRootPart")
+			local speed = if root and root:IsA("BasePart")
+				then AnimationRules.groundSpeed(root.AssemblyLinearVelocity)
+				else 0
+			if AnimationRules.shouldPlayLand(os.clock() - fallStart, speed) then
 				play(r, "Land")
 			end
 			fallStart = nil
@@ -401,8 +405,8 @@ local function onHitLanded(payload: unknown)
 		return
 	end
 	local hit = payload :: { [string]: unknown }
-	local position = hit.position
-	if hit.victim ~= localPlayer.UserId or typeof(position) ~= "Vector3" then
+	local source = AnimationRules.hitSource(hit.from, hit.position)
+	if hit.victim ~= localPlayer.UserId or not source then
 		return
 	end
 	local root = r.character:FindFirstChild("HumanoidRootPart")
@@ -411,7 +415,7 @@ local function onHitLanded(payload: unknown)
 		return
 	end
 	if AnimationRules.shouldFlinch(r.humanoid.Health <= 0, ragdoll) then
-		play(r, AnimationRules.flinchSlot(root.CFrame, position))
+		play(r, AnimationRules.flinchSlot(root.CFrame, source))
 	end
 end
 

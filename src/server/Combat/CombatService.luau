@@ -633,11 +633,12 @@ local function reportKnockouts(finished: { StepResult })
 	end
 end
 
-type HitListener = (victim: number, position: Vector3, lethal: boolean) -> ()
+type HitListener = (victim: number, from: Vector3, lethal: boolean) -> ()
 local hitListeners: { HitListener } = {}
 
--- Calls `callback(victim, position, lethal)` for each weapon hit that lands and each map hazard hit (#84, `position`
--- the landing ring's centre), a shield taking it whole included, not storm or kill-floor damage. It runs before
+-- Calls `callback(victim, from, lethal)` for each weapon hit that lands (`from` the shot's muzzle) and each map hazard
+-- hit (#84, `from` the landing ring's centre), a shield taking it whole included, not storm or kill-floor damage.
+-- `from` is HitLanded's `from` too. It runs before
 -- HitLanded goes to the clients, so a bot's flinch (BotBody.hit) starts before their hit-stop. Each call runs in its own thread, so a listener that errors can't stop the hit. Returns a function
 -- that stops it.
 function CombatService.onHit(callback: HitListener): () -> ()
@@ -716,9 +717,10 @@ local function applyHit(
 		boosted = if live.boosted then true else nil,
 		shieldLeft = if shieldBefore > 0 then shieldLeft else nil,
 		headshot = if headshot then true else nil,
+		from = shot.origin,
 	}
 	for _, listener in table.clone(hitListeners) do
-		task.spawn(listener, targetId, position, humanoid.Health <= 0)
+		task.spawn(listener, targetId, shot.origin, humanoid.Health <= 0)
 	end
 	Remotes.HitLanded:FireAllClients(hit)
 
@@ -787,6 +789,7 @@ function CombatService.hazardHits(
 				weaponId = weaponId,
 				position = if root then root.Position else position,
 				shieldLeft = if shieldBefore > 0 then shieldLeft else nil,
+				from = position,
 			}
 			for _, listener in table.clone(hitListeners) do
 				task.spawn(listener, victim, position, humanoid.Health <= 0)

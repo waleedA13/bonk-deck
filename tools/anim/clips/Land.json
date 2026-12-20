@@ -1,6 +1,6 @@
 {
 	"name": "Land",
-	"note": "Touchdown squash at the hips, knees and ankles only (no Root key, so the head never moves): impact, deepest squash at 0.06 s with the knees popping forward and out (thighs turned out 25 degrees) and the toes turned out 15 degrees, a quick rebound, then rest. The hips stay at HipHeight, so the bend is kept small enough that the feet stay planted and flat (foot centres at most 0.03 studs above rest, check_clips.py fails past 0.06).",
+	"note": "Touchdown squash at the hips, knees and ankles only (no Root key, so the head never moves): impact, deepest squash at 0.06 s with the knees popping forward and out (thighs turned out 25 degrees) and the toes turned out 15 degrees, a quick rebound, then rest. The hips stay at HipHeight, so the bend is kept small enough that the feet stay planted and flat (foot centres at most 0.03 studs above rest and 0.012 studs sideways; check_clips.py fails past 0.06 up or 0.02 sideways). The hip roll is solved so the turned-out knees don't drag the feet.",
 	"length": 0.22,
 	"loop": false,
 	"priority": "Action",
@@ -11,10 +11,10 @@
 			"name": "Impact",
 			"ease": "out",
 			"poses": {
-				"RightUpperLeg": { "rot": [7.2, -15, 3.6] },
+				"RightUpperLeg": { "rot": [6.7, -15, 1.6] },
 				"RightLowerLeg": { "rot": [-12, 0, 0] },
 				"RightFoot": { "rot": [5.2, 6.3, -1.7] },
-				"LeftUpperLeg": { "rot": [7.2, 15, -3.6] },
+				"LeftUpperLeg": { "rot": [6.7, 15, -1.6] },
 				"LeftLowerLeg": { "rot": [-12, 0, 0] },
 				"LeftFoot": { "rot": [5.2, -6.3, 1.7] }
 			}
@@ -24,10 +24,10 @@
 			"name": "Squash",
 			"ease": "inout",
 			"poses": {
-				"RightUpperLeg": { "rot": [12, -25, 6] },
+				"RightUpperLeg": { "rot": [11.5, -25, 4.75] },
 				"RightLowerLeg": { "rot": [-20, 0, 0] },
 				"RightFoot": { "rot": [9.3, 10.7, -0.9] },
-				"LeftUpperLeg": { "rot": [12, 25, -6] },
+				"LeftUpperLeg": { "rot": [11.5, 25, -4.75] },
 				"LeftLowerLeg": { "rot": [-20, 0, 0] },
 				"LeftFoot": { "rot": [9.3, -10.7, 0.9] }
 			}
@@ -37,10 +37,10 @@
 			"name": "Rebound",
 			"ease": "inout",
 			"poses": {
-				"RightUpperLeg": { "rot": [1.8, -3.8, 0.9] },
+				"RightUpperLeg": { "rot": [1.8, -3.8, 0.15] },
 				"RightLowerLeg": { "rot": [-3, 0, 0] },
 				"RightFoot": { "rot": [1.2, 1.6, -0.8] },
-				"LeftUpperLeg": { "rot": [1.8, 3.8, -0.9] },
+				"LeftUpperLeg": { "rot": [1.8, 3.8, -0.15] },
 				"LeftLowerLeg": { "rot": [-3, 0, 0] },
 				"LeftFoot": { "rot": [1.2, -1.6, 0.8] }
 			}

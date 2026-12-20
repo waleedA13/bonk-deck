@@ -1332,7 +1332,7 @@ describe("CombatService.onHit (#158 bot flinches)", function()
 		return calls, disconnect
 	end
 
-	it("tells listeners the victim, the hit position and whether it knocked out", function()
+	it("tells listeners the victim, where the shot came from and whether it knocked out", function()
 		local calls, disconnect = listen()
 		local t = freshTime()
 		local shooter = combatant("Shooter", Vector3.zero, t)
@@ -1348,7 +1348,9 @@ describe("CombatService.onHit (#158 bot flinches)", function()
 
 		expect(#calls).toBe(2)
 		expect(calls[1].victim).toBe(victim.UserId)
-		expect(calls[1].position).toBe(first[1].position)
+		-- `from` is the shot's muzzle by the shooter (at BASE), not the contact point by the target
+		expect((calls[1].position - BASE).Magnitude < 5).toBe(true)
+		expect((calls[1].position - first[1].position).Magnitude > 20).toBe(true)
 		expect(calls[1].lethal).toBe(false)
 		expect(calls[2].victim).toBe(victim.UserId)
 		expect(calls[2].lethal).toBe(true)

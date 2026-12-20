@@ -132,7 +132,7 @@ describe("AnimationRules.Playback", function()
 			Jump = 1.1333,
 			Fall = 0.5,
 			Land = 0.22,
-			FireBlaster = 0.18,
+			FireBlaster = 0.36,
 			FireSniper = 0.35,
 			ReloadBlaster = 1.6,
 			ReloadSniper = 2.2,
@@ -348,14 +348,14 @@ describe("AnimationRules.reloadDelay", function()
 	end)
 
 	it("plays the last shot, then its reload after the recoil, ending with the server", function()
-		-- The last round of a 1.6 s Chicken Blaster reload: the fire clip (0.18 s) starts on the shot, the
-		-- server's Ammo 0 and ReloadEndsAt (shot + 1.6) arrive 0.06 s later with 0.12 s of recoil left.
+		-- The last round of a 1.6 s Chicken Blaster reload: the fire clip (0.36 s, kick then held aim) starts on
+		-- the shot, the server's Ammo 0 and ReloadEndsAt (shot + 1.6) arrive 0.06 s later with 0.30 s of it left.
 		local fireLeft = (AnimationRules.Playback["FireBlaster" :: AnimationIds.Slot].length :: number) - 0.06
 		local delay = AnimationRules.reloadDelay(fireLeft)
-		expect(delay).toBeCloseTo(0.12, 6)
-		-- When the reload clip starts, the reload has 1.6 - 0.06 - 0.12 s left: the clip plays a little fast.
+		expect(delay).toBeCloseTo(0.30, 6)
+		-- When the reload clip starts, the reload has 1.6 - 0.06 - 0.30 s left: the clip plays a little fast.
 		local reloadLeft = 1.6 - 0.06 - delay
-		expect(AnimationRules.reloadSpeed(1.6, reloadLeft)).toBeCloseTo(1.6 / 1.42, 6)
+		expect(AnimationRules.reloadSpeed(1.6, reloadLeft)).toBeCloseTo(1.6 / 1.24, 6)
 		-- and nothing the reload starts cuts the fire clip
 		expect(table.find(AnimationRules.stopsOnStart("ReloadBlaster"), "FireBlaster")).toBeNil()
 	end)
@@ -363,15 +363,63 @@ end)
 
 describe("AnimationRules.shouldPlayLand", function()
 	it("lands only after a real fall, not a small step", function()
-		expect(AnimationRules.shouldPlayLand(0.1)).toBe(false)
-		expect(AnimationRules.shouldPlayLand(0.24)).toBe(false)
-		expect(AnimationRules.shouldPlayLand(0.25)).toBe(true)
-		expect(AnimationRules.shouldPlayLand(1.5)).toBe(true)
+		expect(AnimationRules.shouldPlayLand(0.1, 0)).toBe(false)
+		expect(AnimationRules.shouldPlayLand(0.24, 0)).toBe(false)
+		expect(AnimationRules.shouldPlayLand(0.25, 0)).toBe(true)
+		expect(AnimationRules.shouldPlayLand(1.5, 0)).toBe(true)
+	end)
+
+	it("lands standing or nearly so, not while running on (the legs would freeze while the body slides)", function()
+		local max = AnimationRules.LandMaxGroundSpeed
+		expect(AnimationRules.shouldPlayLand(1, max)).toBe(true)
+		expect(AnimationRules.shouldPlayLand(1, max + 0.01)).toBe(false)
+		expect(AnimationRules.shouldPlayLand(1, 16)).toBe(false)
 	end)
 
 	it("never lands on broken numbers", function()
-		expect(AnimationRules.shouldPlayLand(-1)).toBe(false)
-		expect(AnimationRules.shouldPlayLand(NAN)).toBe(false)
-		expect(AnimationRules.shouldPlayLand(INF)).toBe(false)
+		expect(AnimationRules.shouldPlayLand(-1, 0)).toBe(false)
+		expect(AnimationRules.shouldPlayLand(NAN, 0)).toBe(false)
+		expect(AnimationRules.shouldPlayLand(INF, 0)).toBe(false)
+		expect(AnimationRules.shouldPlayLand(1, NAN)).toBe(false)
+		expect(AnimationRules.shouldPlayLand(1, INF)).toBe(false)
+		expect(AnimationRules.shouldPlayLand(1, -1)).toBe(false)
+	end)
+end)
+
+describe("AnimationRules.groundSpeed", function()
+	it("ignores vertical speed", function()
+		expect(AnimationRules.groundSpeed(Vector3.new(3, -80, 4))).toBe(5)
+		expect(AnimationRules.groundSpeed(Vector3.new(0, 50, 0))).toBe(0)
+	end)
+end)
+
+describe("AnimationRules.hitSource", function()
+	local from = Vector3.new(0, 3, -40)
+	local at = Vector3.new(1, 3, 0)
+
+	it("takes where the hit came from over where it landed", function()
+		expect(AnimationRules.hitSource(from, at)).toBe(from)
+	end)
+
+	it("falls back to where it landed for a payload with no `from`", function()
+		expect(AnimationRules.hitSource(nil, at)).toBe(at)
+		expect(AnimationRules.hitSource("left", at)).toBe(at)
+		expect(AnimationRules.hitSource(Vector3.new(NAN, 0, 0), at)).toBe(at)
+	end)
+
+	it("gives nil when neither is a finite Vector3", function()
+		expect(AnimationRules.hitSource(nil, nil)).toBe(nil)
+		expect(AnimationRules.hitSource({}, Vector3.new(0, INF, 0))).toBe(nil)
+	end)
+
+	it("picks the shooter's side for a strafing target, where the contact point would not", function()
+		-- Facing -Z, shot from straight ahead; the contact was checked a rewind ago, 1.6 studs to the left of where
+		-- the strafing body is now, so it reads as a hit from the left.
+		local root = CFrame.new(1.6, 3, 0)
+		local contact = Vector3.new(0, 3, -1.3)
+		expect(AnimationRules.flinchSlot(root, contact)).toBe("FlinchLeft")
+		expect(AnimationRules.flinchSlot(root, AnimationRules.hitSource(Vector3.new(0, 3, -40), contact) :: Vector3)).toBe(
+			"FlinchFront"
+		)
 	end)
 end)

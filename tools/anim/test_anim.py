@@ -230,12 +230,19 @@ class FootCheck(unittest.TestCase):
         self.assertEqual(errors, [])
         self.assertAlmostEqual(stats["max_foot"], 0, places=6)
 
+    def test_fails_when_a_planted_foot_slides_sideways(self):
+        # Thigh rolled out 10 degrees at the hip: the foot swings out about 0.3 studs and would skate.
+        errors, stats = checked(land({"RightUpperLeg": {"rot": [0, 0, 10]}}), "Land")
+        self.assertGreater(stats["max_slide"], check_clips.FOOT_SLIDE_LIMIT)
+        self.assertTrue(any("RightFoot" in e and "sideways" in e for e in errors), errors)
+
     def test_the_shipped_land_clip_keeps_its_feet_planted(self):
         path = os.path.join(build_clips.CLIPS_DIR, "Land.json")
         xml = build_clips.clip_to_xml(build_clips.load_clip(path))
         errors, stats = check_clips.check_sequence(check_clips.parse_sequence(xml), "Land")
         self.assertEqual(errors, [])
         self.assertLessEqual(stats["max_foot"], 0.05)
+        self.assertLessEqual(stats["max_slide"], check_clips.FOOT_SLIDE_LIMIT)
 
     def test_upper_body_clips_skip_the_foot_check(self):
         _, stats = checked(clip())
