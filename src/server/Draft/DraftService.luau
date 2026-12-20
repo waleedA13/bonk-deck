@@ -432,6 +432,14 @@ function DraftService.adopt(fromId: number, toId: number)
 	end
 end
 
+-- #135: a player pressed PLAY and joins the match. They start with no cards or kills, like a rejoin: one who went
+-- back to the menu mid-match and whose slot no bot took doesn't get the old build back. Nothing is sent (clients
+-- already hold every public card), and a running draft has no seat for them until the next one.
+function DraftService.enter(id: number)
+	dropOpenPicks(id)
+	cards[id], public[id], kills[id], roster[id], left[id] = nil, nil, nil, nil, nil
+end
+
 -- A player joined: every card already public (never a pick still hidden in an open draft), and the curses.
 function DraftService.join(id: number)
 	cards[id], public[id], kills[id] = nil, nil, nil -- a rejoin starts fresh, like their wins
@@ -446,8 +454,8 @@ function DraftService.join(id: number)
 	deps.sendCurses(id, LeaderCurses.state(deps.clock()))
 end
 
-function DraftService.knockout(_victim: number, attacker: number)
-	if currentPhase ~= "Round" then
+function DraftService.knockout(_victim: number, attacker: number?)
+	if currentPhase ~= "Round" or attacker == nil then
 		return -- lobby and draft-phase knockouts don't count toward last place
 	end
 	kills[attacker] = (kills[attacker] or 0) + 1

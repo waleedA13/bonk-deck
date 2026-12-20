@@ -245,7 +245,7 @@ local function setActive(on: boolean)
 	hiddenFor = nil
 	target = nil
 	local camera = Workspace.CurrentCamera
-	if camera then
+	if camera and localPlayer:GetAttribute("InMatch") == true then -- #135: out of the match, the menu has it
 		camera.CameraType = Enum.CameraType.Custom
 		local humanoid = localPlayer.Character and localPlayer.Character:FindFirstChildOfClass("Humanoid")
 		if humanoid then
@@ -265,7 +265,13 @@ function Spectate.refresh()
 	if gui == nil then
 		return -- not started, or stopped while a delayed refresh was waiting
 	end
-	setActive(SpectateRules.active(phase, localPlayer:GetAttribute("InRound") == true, active, #options() > 0))
+	setActive(SpectateRules.active(
+		phase,
+		localPlayer:GetAttribute("InRound") == true,
+		active,
+		#options() > 0,
+		localPlayer:GetAttribute("InMatch") == true -- #135: never over the main menu
+	))
 	-- In a round, move on when the watched player is out or gone. In the draft nobody is in a round, so the view
 	-- stays where it was.
 	if active and phase == "Round" then
@@ -497,6 +503,8 @@ function Spectate.start()
 			task.defer(Spectate.refresh)
 		end)
 	)
+	-- #135: MENU hands the camera back at once, PLAY lets a late entrant watch the round
+	table.insert(connections, localPlayer:GetAttributeChangedSignal("InMatch"):Connect(Spectate.refresh))
 	Spectate.refresh()
 end
 

@@ -95,6 +95,14 @@ return table.freeze({
 	-- fire it.
 	LeaderChanged = remoteEvent("LeaderChanged"),
 
+	-- Client to server: (Types.SetReadyPayload). "I pressed PLAY" ({ ready = true }) or "I opened the main menu"
+	-- ({ ready = false }) (#135). A player who joins is not in the match until PLAY: no spawn, no draft offers, not
+	-- counted for the Intermission, bots or rewards. The server rate limits it (MatchEntry.RequestsPerSecond),
+	-- parses it strictly (exactly { ready = boolean }) and ignores a repeat. PLAY joins like a late joiner (now in
+	-- the Intermission, else from the next round); the menu leaves like a leaver (out for the round, a bot may take
+	-- the slot, the character is removed). The server's answer is the Player attribute `InMatch`. No reply event.
+	SetReady = remoteEvent("SetReady"),
+
 	-- Maps (#98) -------------------------------------------------------------------------------------------------
 
 	-- Server to all clients: (Types.MapChosenPayload). The map now playing, sent when the server loads a different
@@ -122,6 +130,16 @@ return table.freeze({
 	-- the votes picked it (a tie or no votes: the rotation). MapChosen follows when that map loads. Clients never
 	-- fire it.
 	MapVoteResult = remoteEvent("MapVoteResult"),
+
+	-- Food launchers (#84) ---------------------------------------------------------------------------------------
+
+	-- Server to all clients: (Types.LauncherFiredPayload). Someone stood on a food launcher's plate: which launcher,
+	-- where the jelly leaves and lands, the ring's radius, and the server times of the wind-up, launch, landing and
+	-- the plate's next ready time, so feel draws the wind-up, the ring, the arc and the splat. There is no client to
+	-- server launcher remote: the server finds who stands on a plate from positions it already has. Each launcher's
+	-- `ReadyAt` attribute (server time; 0 outside a round) carries the ready state between events. Clients never
+	-- fire it.
+	LauncherFired = remoteEvent("LauncherFired"),
 
 	-- Draft (#16) ------------------------------------------------------------------------------------------------
 
