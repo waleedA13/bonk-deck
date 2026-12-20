@@ -17,12 +17,16 @@ require(script.ui.Draft.DraftController).start()
 require(script.ui.CardIcons.CardIcons).start()
 require(script.ui.KillFeed.KillFeed).start()
 require(script.ui.Draft.DraftPreview).start()
+-- The next-map vote on the match end screen (#129), drawn from #128's events.
+require(script.ui.MapVote.MapVoteController).start()
 
 -- Confetti knockouts and the spectator camera (#19), after CardIcons: its bar shows the watched player's cards.
 require(script.vfx.Knockout).start()
 require(script.Camera.Spectate).start()
 -- #136: the camera faces the spawn pad's way at each spawn, and follows the current body when handed back.
 require(script.Camera.SpawnFacing).start()
+-- #158: our animation set on your own character (it replicates to everyone): locomotion, fire, reload, flinch, card.
+require(script.Animation.PlayerAnimations).start()
 
 -- Weapon input and placeholder shots (#4, #12). Started after the HUD and effects it calls into.
 require(script.Weapons.BlasterController).start()
@@ -32,7 +36,7 @@ require(script.Weapons.DodgeController).start()
 require(script.ui.Settings.SettingsController).start()
 require(script.Input.TouchControls).start()
 require(script.Input.AimController).start()
-require(script.vfx.DodgeLean).start(require(ReplicatedStorage.Shared.Remotes).Dodged)
+require(script.Animation.DodgeLean).start(require(ReplicatedStorage.Shared.Remotes).Dodged)
 -- Air jumps for Triple Jump (#66), on Space, gamepad A and the touch JUMP button, and the banana peel spin. After
 -- TouchControls and AimController.
 require(script.Movement.AirJumpController).start()

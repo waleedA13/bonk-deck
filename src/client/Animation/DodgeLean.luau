@@ -6,8 +6,13 @@
 -- and it composes with whatever walk or idle animation is playing.
 -- In first person your own body is hidden, so the dodger's camera rolls a few degrees toward the dash instead
 -- (skipped under the Roblox Reduced Motion setting).
--- shortcut: only players' characters lean; bots (#22) need their model found from the combatant id.
--- Spec: tests/unit/client/vfx/DodgeLean.spec.luau
+-- Bots (#22) lean too: a negative combatant id is found in workspace.Bots by its BotId attribute.
+-- The lean is capped at 12 degrees with a 0.15 stud squash (#158) so the visible head stays inside the server's
+-- head zone (#114, CombatConfig HeadOffset and HeadRadius): what you see is what you can hit. Measured on the R15
+-- block rig (the Root pivot is 1.0 below the root, the head 1.67 above it) the head moves up to 0.594 studs, so a clip
+-- on top during push-off can still carry it past the 0.6 radius for an instant (see the spec).
+-- A knockout (`Ragdolled`) ends the lean at once and puts the joint back.
+-- Spec: tests/unit/client/Animation/DodgeLean.spec.luau
 
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
@@ -15,12 +20,12 @@ local RunService = game:GetService("RunService")
 
 local DodgeLean = {}
 
-DodgeLean.LeanDegrees = 25
+DodgeLean.LeanDegrees = 12
 DodgeLean.PushSeconds = 0.06 -- lean in and squash
 DodgeLean.HoldUntil = 0.2 -- the dash itself (DodgeRules DashSeconds 0.2): rise into the stretch
 DodgeLean.Seconds = 0.32 -- settled back
-local SQUASH = -0.25 -- studs the body dips on push-off
-local STRETCH = 0.12 -- studs it rises mid-dash
+DodgeLean.Squash = -0.15 -- studs the body dips on push-off
+DodgeLean.Stretch = 0.072 -- studs it rises mid-dash (#18's 0.12 scaled with the squash, 0.25 to 0.15)
 local CAMERA_ROLL = 6 -- degrees, the dodger's own camera
 
 local function smooth(a: number): number
@@ -35,27 +40,67 @@ function DodgeLean.pose(t: number): (number, number)
 	end
 	if t <= DodgeLean.PushSeconds then
 		local a = smooth(t / DodgeLean.PushSeconds)
-		return DodgeLean.LeanDegrees * a, SQUASH * a
+		return DodgeLean.LeanDegrees * a, DodgeLean.Squash * a
 	elseif t <= DodgeLean.HoldUntil then
 		local a = smooth((t - DodgeLean.PushSeconds) / (DodgeLean.HoldUntil - DodgeLean.PushSeconds))
-		return DodgeLean.LeanDegrees, SQUASH + (STRETCH - SQUASH) * a
+		return DodgeLean.LeanDegrees, DodgeLean.Squash + (DodgeLean.Stretch - DodgeLean.Squash) * a
 	end
 	local a = 1 - smooth((t - DodgeLean.HoldUntil) / (DodgeLean.Seconds - DodgeLean.HoldUntil))
-	return DodgeLean.LeanDegrees * a, STRETCH * a
+	return DodgeLean.LeanDegrees * a, DodgeLean.Stretch * a
 end
 
 -- The Root joint (AnimationConstraint on upgraded R15 avatars, Motor6D on older rigs): both have a Transform.
 -- shortcut: typed by that one property because the pinned type definitions don't list AnimationConstraint.Transform
 -- yet (the engine docs do); drop the cast when luau-lsp is bumped.
-type Joint = { Transform: CFrame }
+export type Joint = { Transform: CFrame }
 local function rootJoint(character: Model): Joint?
 	local torso = character:FindFirstChild("LowerTorso")
 	local joint = torso and torso:FindFirstChild("Root")
 	return if joint and (joint:IsA("AnimationConstraint") or joint:IsA("Motor6D")) then (joint :: any) :: Joint else nil
 end
 
+-- One lean playing on a character. `base` and `written` are what we last wrote on the joint and what it was built
+-- on: if no animation rewrote the joint since, the base goes back before the next frame draws on it.
+export type Lean = {
+	character: Model,
+	joint: Joint,
+	animator: Animator?,
+	started: number, -- os.clock() of the dodge
+	axis: Vector3, -- lean axis in the root's axes
+	base: CFrame?,
+	written: CFrame?,
+}
+
+-- One PreSimulation frame of `lean` at clock `now`. Puts back the base we drew on last frame, then draws this frame's
+-- pose, or returns false when the lean is over: time is up, the body is gone, or it is ragdolled (Ragdoll.knockOut
+-- keeps the Root joint enabled, so a lean still drawing would bend the ragdoll for the rest of its 0.32 s).
+function DodgeLean.step(lean: Lean, now: number): boolean
+	local joint = lean.joint
+	if lean.written and joint.Transform == lean.written then
+		joint.Transform = lean.base :: CFrame
+	end
+	local t = now - lean.started
+	local character = lean.character
+	if t >= DodgeLean.Seconds or not character.Parent or character:GetAttribute("Ragdolled") == true then
+		lean.base, lean.written = nil, nil
+		return false
+	end
+	local animator = lean.animator
+	if animator and animator.EvaluationThrottled then
+		-- Roblox is skipping this body's animation frames (far away or off screen): don't draw on it either.
+		lean.base, lean.written = nil, nil
+		return true
+	end
+	local degrees, lift = DodgeLean.pose(t)
+	local base = joint.Transform
+	local written = CFrame.new(0, lift, 0) * CFrame.fromAxisAngle(lean.axis, math.rad(degrees)) * base
+	lean.base, lean.written = base, written
+	joint.Transform = written
+	return true
+end
+
 -- The lean playing on each character; a dodge during it restarts it (two charges can come 0.3 s apart).
-local playing: { [Model]: { started: number, axis: Vector3 } } = {}
+local playing: { [Model]: Lean } = {}
 
 local function lean(character: Model, direction: Vector3)
 	local root = character:FindFirstChild("HumanoidRootPart")
@@ -69,30 +114,28 @@ local function lean(character: Model, direction: Vector3)
 	if axis.Magnitude < 1e-3 then
 		return
 	end
-	local now = { started = os.clock(), axis = axis.Unit }
-	if playing[character] then
-		playing[character] = now
+	local current = playing[character]
+	if current then
+		current.started, current.axis = os.clock(), axis.Unit
 		return
 	end
-	playing[character] = now
-	-- What we last wrote and what it was built on: if no animation rewrote the joint since, put the base back.
-	local base: CFrame?, written: CFrame? = nil, nil
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	local state: Lean = {
+		character = character,
+		joint = joint,
+		animator = humanoid and humanoid:FindFirstChildOfClass("Animator"),
+		started = os.clock(),
+		axis = axis.Unit,
+		base = nil,
+		written = nil,
+	}
+	playing[character] = state
 	local connection: RBXScriptConnection
 	connection = RunService.PreSimulation:Connect(function()
-		local state = playing[character]
-		local t = os.clock() - state.started
-		if written and joint.Transform == written then
-			joint.Transform = base :: CFrame
-		end
-		if t >= DodgeLean.Seconds or not character.Parent then
+		if not DodgeLean.step(state, os.clock()) then
 			connection:Disconnect()
 			playing[character] = nil
-			return
 		end
-		local degrees, lift = DodgeLean.pose(t)
-		base = joint.Transform
-		written = CFrame.new(0, lift, 0) * CFrame.fromAxisAngle(state.axis, math.rad(degrees)) * joint.Transform
-		joint.Transform = written :: CFrame
 	end)
 end
 
@@ -116,16 +159,38 @@ local function rollCamera(direction: Vector3)
 	end)
 end
 
+-- A bot's body (#22): bots have negative combatant ids and live in workspace.Bots with a `BotId` attribute. The same
+-- lookup as CurseFx.characterOf, copied rather than required so this file doesn't load feel's curse visuals.
+local function botModel(id: number): Model?
+	local bots = workspace:FindFirstChild("Bots")
+	if id >= 0 or not bots then
+		return nil
+	end
+	for _, model in bots:GetChildren() do
+		if model:IsA("Model") and model:GetAttribute("BotId") == id then
+			return model
+		end
+	end
+	return nil
+end
+
 -- `remote` is Remotes.Dodged. The camera roll is skipped when Roblox's own reduced motion setting is on.
 function DodgeLean.start(remote: RemoteEvent)
+	if not RunService:IsClient() then
+		-- client only (OnClientEvent, the camera): the spec requires this module on the server for the pure parts
+		return
+	end
 	local me = Players.LocalPlayer
 	remote.OnClientEvent:Connect(function(dodged: any)
 		if typeof(dodged) ~= "table" or typeof(dodged.direction) ~= "Vector3" then
 			return
 		end
 		local id = dodged.combatantId
-		local player = if typeof(id) == "number" then Players:GetPlayerByUserId(id) else nil
-		local character = player and player.Character
+		if typeof(id) ~= "number" then
+			return
+		end
+		local player = Players:GetPlayerByUserId(id)
+		local character = if player then player.Character else botModel(id)
 		if not character then
 			return
 		end

@@ -42,6 +42,30 @@ SoundManifest.Sounds = table.freeze({
 		pitch = { 0.96, 1.03 },
 		maxLength = 0.6,
 	},
+	-- Map vote (#129), a tap on a card: a small wet cartoon pop.
+	VoteTap = {
+		ids = {
+			"rbxassetid://9113537810",
+			"rbxassetid://9113537815",
+			"rbxassetid://9113537940",
+			"rbxassetid://9113537936",
+		},
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Boink Wet Suction Pop Blip Hollow 2, 3, 4, 5 (SFX), about 1 s; found by search 2026-12-17 (#129)",
+		volume = 0.5,
+		pitch = { 0.96, 1.05 },
+		maxLength = 0.5,
+	},
+	-- Map vote (#129), the winning map: a cheeky brass sting. Fixed pitch, it is a tune.
+	VoteWin = {
+		ids = {
+			"rbxassetid://1841485292",
+			"rbxassetid://1841484983",
+			"rbxassetid://9039636793",
+		},
+		source = "Creator Store, Roblox-licensed (APM Music, uploaded by APMOfficial): Mexican Chase Sting c, High Roller Mambo Sting c, Stargazing (sting c); found by search 2026-12-17 (#129)",
+		volume = 0.5,
+		maxLength = 2,
+	},
 } :: { [string]: Sound })
 
 -- Problems with the list, one line each, sorted; empty when everything is fine.
