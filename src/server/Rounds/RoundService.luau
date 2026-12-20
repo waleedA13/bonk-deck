@@ -743,6 +743,23 @@ function RoundService.addParticipant(id: number, respawn: Respawn, player: Playe
 	addParticipant(id, respawn, player, phase == "Intermission")
 end
 
+-- #84: the participants still standing in this round (players and bots), with their characters. Empty outside a
+-- Round. A character that is loading, gone or at 0 health is left out. The food launchers read it for their plates
+-- and rings.
+function RoundService.standing(): { [number]: Model }
+	local list: { [number]: Model } = {}
+	if phase ~= "Round" then
+		return list
+	end
+	for id in alive do
+		local p = participants[id]
+		if p and humanoidOf(p) then
+			list[id] = p.character :: Model
+		end
+	end
+	return list
+end
+
 -- The storm circle now (#22's bots stay inside it): its centre and radius during a Round, nil otherwise.
 function RoundService.storm(at: number?): (Vector3?, number?)
 	if phase ~= "Round" then
@@ -1005,13 +1022,14 @@ function RoundService.start()
 	MapVoteService.start()
 	-- #136: mark combat knockouts for the round-end log, in either order: with deferred signals this runs before
 	-- the Died handler reads the mark; if Died was handled first (immediate signals), its "other" entry is fixed.
-	-- A storm or kill-floor mark set first is kept.
-	CombatService.onKnockout(function(victim: number, _attacker: number)
-		if RoundReport.markWeapon(knockouts, victim) then
+	-- A storm or kill-floor mark set first is kept. A food launcher's knockout is logged as "launcher" (#84).
+	CombatService.onKnockout(function(victim: number, _attacker: number?, weaponId: string?)
+		local cause: RoundReport.Cause = RoundReport.combatCause(weaponId)
+		if RoundReport.markWeapon(knockouts, victim, cause) then
 			return
 		end
 		if participants[victim] and not markedCause[victim] then
-			markedCause[victim] = "weapon"
+			markedCause[victim] = cause
 		end
 	end)
 	enter("Intermission", now())
