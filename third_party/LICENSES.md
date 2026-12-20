@@ -57,3 +57,28 @@ Modelled in Blender for this game from our own drawings, not from the pack or an
 | 108652124188507 | 114529709476804 | BD_BoardNoodles_B3_sRGB | 1,772 | `Murals/MenuBoard_N/NoodlesB3` and its copy in `Props/SpawnScreens/MiniMenu_SpawnScreen6/TileIcon_noodles` |
 
 The first pizza upload (97120738442199) stored linear colours and showed too dark; it is not used and can be archived.
+
+## Pack opening screen (#111, original, not from the pack)
+
+Our own art for `src/client/ui/Packs/`: drawn for this game as concept sheets from our own brief (image-generated, then cut and cleaned with `tools/blender/packs/`), and models made in Blender from those sheets. References were study only (HANDOFF rule 8). Private, owned by the group 237084865, names starting `BonkDeck_Packs_`. The code uses the Image and mesh ids in `PacksArt.luau`; the Decal ids below are what the upload page shows.
+
+| Decal id | Image | Use |
+|---|---|---|
+| 123325751146175 | MachineCabinet | machine body texture |
+| 75130556723070 | MachineDetails | sign, bulbs, button, rail, straw and glass texture |
+| 81433096997912 | CardPack | card pack texture |
+| 131764196219312 | Backdrop | screen backdrop |
+| 90317533395382 | Bits | food bits and stars sheet |
+| 116149356215327 | Burst | zigzag burst behind a card |
+| 88873084679370 | CardBack | card back |
+| 140607148505872 | Emblems | rarity emblems and the PACKS icon |
+| 105607487652446 | Glow | soft glow |
+| 73324454973936 | OddsPanel | odds panel |
+| 72404090738504 | OddsRow | odds row strip |
+| 134983749801659 | Plates | button plates |
+| 123953738382901 | Rays | light rays |
+| 104997851875582 | Ring | shockwave ring flipbook |
+| 99039079709181 | Shine | card shine |
+| 126835890373871 | Streaks | speed streaks |
+| 99552411021715 | TornPaper | torn paper behind a card |
+| 136691049647755 | TrayLight | tray light |

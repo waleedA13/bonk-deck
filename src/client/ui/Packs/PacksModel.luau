@@ -1,3 +1,238 @@
 --!strict
--- Placeholder for the red run of PacksModel.spec (#111).
-return {} :: any
+-- The pack screen's rules (#111). Pure: no services, no instances, so every rule has a spec and PacksScreen only
+-- draws what these return. The server stays the judge (#107): it rolls, saves and answers; this only reads its
+-- answers and decides how to show them. Packs are earned only and never sold, and the odds are always shown.
+-- Spec: tests/unit/client/ui/Packs/PacksModel.spec.luau
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Cards = require(ReplicatedStorage.Shared.Cards)
+local CardTypes = require(ReplicatedStorage.Shared.Cards.CardTypes)
+local Config = require(ReplicatedStorage.Shared.Config)
+local HudModel = require(script.Parent.Parent.HudModel)
+local PackOdds = require(ReplicatedStorage.Shared.Cards.PackOdds)
+local PacksTimeline = require(script.Parent.PacksTimeline)
+local PacksTiming = require(script.Parent.PacksTiming)
+local Types = require(ReplicatedStorage.Shared.Types)
+local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+
+local PacksModel = {}
+
+-- All player-facing words in one place for translation.
+local WORDS = table.freeze({
+	pity = "Every %dth pack: a %s or better card you don't own.",
+	earned = "Packs come from levelling up. Never sold.",
+	perCard = "Odds for each card",
+	title = "WHAT'S INSIDE",
+	topper = "PACKS",
+	vend = "VEND",
+	done = "DONE",
+	again = "VEND AGAIN",
+	NoPacks = "No packs yet. Level up to earn one!",
+	BadPayload = "That didn't work. Try again.",
+	NotLoaded = "Still loading your cards...",
+	New = "NEW!",
+	LevelUp = "LEVEL %d!",
+	Max = "+%d CELLS",
+})
+PacksModel.WORDS = WORDS
+
+-- The card config's rarity (#5) as the style sheet's tier (same map as HudModel).
+local TIER_OF_RARITY: { [string]: string } = table.freeze({
+	Mid = "Common",
+	Based = "Rare",
+	Goated = "Epic",
+	AuraFarmer = "Legendary",
+	Brainrot = "Mythic",
+})
+
+local REFUSALS = { "NoPacks", "BadPayload", "NotLoaded" }
+
+export type OddsRow = { tier: string, name: string, pips: number, percent: string }
+
+export type Result = { ok: boolean, reason: Types.PackRefusal?, cards: { Types.PackCard }, packs: number? }
+
+export type Sticker = "New" | "LevelUp" | "Max"
+
+export type Shown = {
+	cardId: string,
+	name: string,
+	tier: string,
+	effect: string?, -- the card's effect line, as the draft and the hand show it
+	level: number,
+	fromLevel: number,
+	brainCells: number,
+	sticker: Sticker,
+}
+
+-- A chance (0 to 1) as the panel shows it: one decimal, and a chance that exists never reads as 0%.
+function PacksModel.percent(chance: number): string
+	if chance > 0 and chance < 0.001 then
+		return "<0.1%"
+	end
+	return string.format("%.1f%%", chance * 100)
+end
+
+-- One row per tier that can drop, in the order PackOdds gives (rarity order).
+function PacksModel.oddsRows(tiers: { PackOdds.Tier }): { OddsRow }
+	local rows: { OddsRow } = {}
+	for _, t in tiers do
+		local tier = TIER_OF_RARITY[t.rarity] or "Common"
+		local style = UiStyle.rarity(tier)
+		table.insert(
+			rows,
+			{ tier = tier, name = style.name, pips = style.pips, percent = PacksModel.percent(t.chance) }
+		)
+	end
+	return rows
+end
+
+-- The pity promise, built from the same Config the server rolls with.
+function PacksModel.pityLine(): string
+	local tier = TIER_OF_RARITY[Config.Packs.PityMinRarity] or "Epic"
+	return string.format(WORDS.pity, Config.Packs.PityEvery, UiStyle.rarity(tier).name)
+end
+
+local function count(value: unknown): number?
+	if type(value) == "number" and value >= 0 and value == math.floor(value) and value < math.huge then
+		return value
+	end
+	return nil
+end
+
+-- A PackState payload's unopened packs, or nil when it isn't a whole count of 0 or more.
+function PacksModel.packs(payload: unknown): number?
+	if type(payload) ~= "table" then
+		return nil
+	end
+	return count((payload :: any).packs)
+end
+
+local function packCard(value: unknown): Types.PackCard?
+	if type(value) ~= "table" then
+		return nil
+	end
+	local c = value :: any
+	local level, cells = count(c.level), count(c.brainCells)
+	if type(c.cardId) ~= "string" or type(c.new) ~= "boolean" or level == nil or level < 1 or cells == nil then
+		return nil
+	end
+	return { cardId = c.cardId, level = level, new = c.new, brainCells = cells }
+end
+
+-- A PackResult payload, checked, or nil when it isn't one (the screen then ignores it).
+function PacksModel.result(payload: unknown): Result?
+	if type(payload) ~= "table" then
+		return nil
+	end
+	local p = payload :: any
+	if type(p.ok) ~= "boolean" then
+		return nil
+	end
+	local cards: { Types.PackCard } = {}
+	if p.cards ~= nil then
+		if type(p.cards) ~= "table" then
+			return nil
+		end
+		for _, raw in p.cards do
+			local card = packCard(raw)
+			if card == nil then
+				return nil
+			end
+			table.insert(cards, card)
+		end
+	end
+	-- only a refusal this build knows; anything else reads as a plain failure
+	local reason: Types.PackRefusal? = if table.find(REFUSALS, p.reason) then p.reason :: any else nil
+	return { ok = p.ok, reason = reason, cards = cards, packs = count(p.packs) }
+end
+
+-- A card's place in CardTypes.Rarities (1 = Mid); a card the catalogue doesn't know counts as the lowest.
+local function rank(cardId: string): number
+	local card = Cards.get(cardId)
+	return card and table.find(CardTypes.Rarities, card.rarity) or 1
+end
+
+-- The order to flip the cards in, as indexes into `cards`: lowest rarity first so the best lands last; cards of
+-- one rarity keep the server's order.
+function PacksModel.revealOrder(cards: { Types.PackCard }): { number }
+	local order: { number } = {}
+	for i in cards do
+		table.insert(order, i)
+	end
+	table.sort(order, function(a, b)
+		local ra, rb = rank(cards[a].cardId), rank(cards[b].cardId)
+		if ra ~= rb then
+			return ra < rb
+		end
+		return a < b
+	end)
+	return order
+end
+
+-- What one revealed card shows: its name and tier, and the sticker for a new card, a level up or a maxed copy.
+function PacksModel.reveal(card: Types.PackCard): Shown
+	local info = HudModel.cardInfo(card.cardId, Cards.get(card.cardId), 1)
+	local sticker: Sticker = if card.new then "New" elseif card.brainCells > 0 then "Max" else "LevelUp"
+	return {
+		cardId = card.cardId,
+		name = info.name,
+		tier = info.tier,
+		effect = info.effect,
+		level = card.level,
+		fromLevel = if sticker == "LevelUp" then card.level - 1 else card.level,
+		brainCells = card.brainCells,
+		sticker = sticker,
+	}
+end
+
+-- The sticker's words on a revealed card.
+function PacksModel.stickerText(shown: Shown): string
+	if shown.sticker == "New" then
+		return WORDS.New
+	elseif shown.sticker == "Max" then
+		return string.format(WORDS.Max, shown.brainCells)
+	end
+	return string.format(WORDS.LevelUp, shown.level)
+end
+
+export type TimingKey = "Mid" | "Based" | "Goated"
+
+-- Which timeline a tier plays: Mid and Based their own, every higher tier the biggest (Goated) one.
+function PacksModel.timingKey(tier: string): TimingKey
+	return if tier == "Common" then "Mid" elseif tier == "Rare" then "Based" else "Goated"
+end
+
+export type Clock = {
+	vend: TimingKey, -- the drop plays at the best card's pace (its hint climbs that far)
+	keys: { TimingKey }, -- each flip's timeline, in reveal order
+	flips: { number }, -- each flip's start, seconds from the result
+	summary: number,
+}
+
+-- When each part of the open starts, for cards already in reveal order. Lengths come from the timeline itself.
+function PacksModel.clock(cards: { Types.PackCard }): Clock
+	local keys: { TimingKey } = {}
+	local best: TimingKey = "Mid"
+	for _, card in cards do
+		local key = PacksModel.timingKey(PacksModel.reveal(card).tier)
+		table.insert(keys, key)
+		if key == "Goated" or (key == "Based" and best == "Mid") then
+			best = key
+		end
+	end
+	local t = PacksTimeline.length((PacksTiming :: any)[`Vend{best}`])
+	local flips: { number } = {}
+	for _, key in keys do
+		table.insert(flips, t)
+		t += PacksTimeline.length((PacksTiming :: any)[`Flip{key}`])
+	end
+	return { vend = best, keys = keys, flips = flips, summary = t }
+end
+
+-- The line shown when the server didn't open a pack.
+function PacksModel.refusal(reason: Types.PackRefusal): string
+	return (WORDS :: any)[reason] or WORDS.BadPayload
+end
+
+return table.freeze(PacksModel)

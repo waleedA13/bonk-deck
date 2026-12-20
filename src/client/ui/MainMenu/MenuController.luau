@@ -20,6 +20,7 @@ local MenuModel = require(script.Parent.MenuModel)
 local MenuMotion = require(script.Parent.MenuMotion)
 local MenuIcons = require(script.Parent.MenuIcons)
 local MenuSounds = require(script.Parent.MenuSounds)
+local PacksController = require(script.Parent.Parent.Packs.PacksController)
 local SettingsController = require(script.Parent.Parent.Settings.SettingsController)
 local SettingsModel = require(script.Parent.Parent.Settings.SettingsModel)
 local CombatInput = require(script.Parent.Parent.Parent.Weapons.CombatInput)
@@ -539,6 +540,14 @@ function MenuController.start()
 			sound = nil,
 		})
 		MainMenu.setBrainCells(m, 1250)
+	end
+
+	-- PACKS (#111) sits under the player badge: what you own lives in that corner, and the word list stays whole.
+	local packs = PacksController.menuButton(m.home)
+	if packs then
+		packs.AnchorPoint = Vector2.new(1, 0)
+		packs.Position = UDim2.new(1, -20, 0, 112)
+		packs.Size = UDim2.fromOffset(170, 60)
 	end
 
 	MainMenu.setPlayer(m, player.DisplayName, nil)
