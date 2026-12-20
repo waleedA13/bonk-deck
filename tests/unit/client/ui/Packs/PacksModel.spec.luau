@@ -1,0 +1,251 @@
+--!strict
+-- The pack screen's rules (#111): the odds rows, what the server's pack messages may hold, the reveal order, the
+-- rarity hint and the sticker on each card.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
+
+local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local Cards = require(ReplicatedStorage.Shared.Cards)
+local Config = require(ReplicatedStorage.Shared.Config)
+local PackOdds = require(ReplicatedStorage.Shared.Cards.PackOdds)
+local PacksModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.Packs.PacksModel)
+
+local describe = JestGlobals.describe
+local it = JestGlobals.it
+local expect = JestGlobals.expect
+
+local TIERS: { PackOdds.Tier } = {
+	{ rarity = "Mid", chance = 0.625, cards = {} },
+	{ rarity = "Based", chance = 0.26, cards = {} },
+	{ rarity = "Goated", chance = 0.115, cards = {} },
+}
+
+-- A real card of each rarity, so the specs follow the catalogue instead of naming cards.
+local function cardOf(rarity: string): string
+	for _, card in Cards.all() do
+		if card.rarity == rarity then
+			return card.id
+		end
+	end
+	error(`no {rarity} card in the catalogue`)
+end
+
+describe("PacksModel.percent", function()
+	it("shows one decimal", function()
+		expect(PacksModel.percent(0.625)).toBe("62.5%")
+		expect(PacksModel.percent(0.26)).toBe("26.0%")
+		expect(PacksModel.percent(0.005)).toBe("0.5%")
+		expect(PacksModel.percent(1)).toBe("100.0%")
+	end)
+
+	it("never shows a chance that exists as 0%", function()
+		expect(PacksModel.percent(0.0004)).toBe("<0.1%")
+		expect(PacksModel.percent(0)).toBe("0.0%")
+	end)
+end)
+
+describe("PacksModel.oddsRows", function()
+	it("gives each tier its style, name, pips and percent, in rarity order", function()
+		local rows = PacksModel.oddsRows(TIERS)
+		expect(#rows).toBe(3)
+		expect(rows[1].tier).toBe("Common")
+		expect(rows[1].name).toBe("Mid")
+		expect(rows[1].pips).toBe(1)
+		expect(rows[1].percent).toBe("62.5%")
+		expect(rows[3].tier).toBe("Epic")
+		expect(rows[3].name).toBe("Goated")
+		expect(rows[3].pips).toBe(3)
+		expect(rows[3].percent).toBe("11.5%")
+	end)
+
+	it("shows the same odds the server rolls with", function()
+		local tiers = PackOdds.tiers(Cards.all())
+		local rows = PacksModel.oddsRows(tiers)
+		expect(#rows).toBe(#tiers)
+		local total = 0
+		for i, row in rows do
+			expect(row.percent).toBe(PacksModel.percent(tiers[i].chance))
+			total += tiers[i].chance
+		end
+		expect(math.abs(total - 1) < 1e-9).toBe(true)
+	end)
+end)
+
+describe("PacksModel.pityLine", function()
+	it("comes from Config, so the screen can't promise what the server doesn't give", function()
+		local line = PacksModel.pityLine()
+		expect((string.find(line, tostring(Config.Packs.PityEvery), 1, true))).never.toBeNil()
+		expect((string.find(line, "Goated", 1, true))).never.toBeNil()
+	end)
+end)
+
+describe("PacksModel.packs", function()
+	it("reads a PackState count", function()
+		expect(PacksModel.packs({ packs = 3 })).toBe(3)
+		expect(PacksModel.packs({ packs = 0 })).toBe(0)
+	end)
+
+	it("drops anything that isn't a whole count of 0 or more", function()
+		expect(PacksModel.packs(nil)).toBeNil()
+		expect(PacksModel.packs({ packs = -1 })).toBeNil()
+		expect(PacksModel.packs({ packs = 1.5 })).toBeNil()
+		expect(PacksModel.packs({ packs = 0 / 0 })).toBeNil()
+		expect(PacksModel.packs({ packs = "3" })).toBeNil()
+	end)
+end)
+
+describe("PacksModel.result", function()
+	it("reads an opened pack", function()
+		local id = cardOf("Mid")
+		local result = PacksModel.result({
+			ok = true,
+			cards = { { cardId = id, level = 2, new = false, brainCells = 0 } },
+			packs = 1,
+		})
+		expect(result).never.toBeNil()
+		local r = assert(result, "result")
+		expect(r.ok).toBe(true)
+		expect(#r.cards).toBe(1)
+		expect(r.cards[1].cardId).toBe(id)
+		expect(r.packs).toBe(1)
+	end)
+
+	it("reads a refusal", function()
+		local r = assert(PacksModel.result({ ok = false, reason = "NoPacks", packs = 0 }), "refusal")
+		expect(r.ok).toBe(false)
+		expect(r.reason).toBe("NoPacks")
+		expect(#r.cards).toBe(0)
+	end)
+
+	it("drops a message that isn't a pack result", function()
+		expect(PacksModel.result(nil)).toBeNil()
+		expect(PacksModel.result({ ok = "yes" })).toBeNil()
+		expect(PacksModel.result({ ok = true, cards = "Zoomies" })).toBeNil()
+		expect(PacksModel.result({ ok = true, cards = { { cardId = 5, level = 1, new = true, brainCells = 0 } } })).toBeNil()
+		expect(PacksModel.result({
+			ok = true,
+			cards = { { cardId = "Zoomies", level = 0 / 0, new = true, brainCells = 0 } },
+		})).toBeNil()
+	end)
+end)
+
+describe("PacksModel.revealOrder", function()
+	it("saves the best card for last and keeps the server's order inside a rarity", function()
+		local mid, based, goated = cardOf("Mid"), cardOf("Based"), cardOf("Goated")
+		local order = PacksModel.revealOrder({
+			{ cardId = goated, level = 1, new = true, brainCells = 0 },
+			{ cardId = mid, level = 1, new = true, brainCells = 0 },
+			{ cardId = based, level = 1, new = true, brainCells = 0 },
+		})
+		expect(order).toEqual({ 2, 3, 1 })
+		local same = PacksModel.revealOrder({
+			{ cardId = mid, level = 1, new = true, brainCells = 0 },
+			{ cardId = mid, level = 2, new = false, brainCells = 0 },
+		})
+		expect(same).toEqual({ 1, 2 })
+	end)
+end)
+
+describe("PacksModel.reveal", function()
+	it("marks a new card", function()
+		local shown = PacksModel.reveal({ cardId = cardOf("Mid"), level = 1, new = true, brainCells = 0 })
+		expect(shown.sticker).toBe("New")
+		expect(shown.tier).toBe("Common")
+		expect(shown.name).toBe((assert(Cards.get(cardOf("Mid")), "card")).name)
+	end)
+
+	it("shows a duplicate's level going up by one", function()
+		local shown = PacksModel.reveal({ cardId = cardOf("Based"), level = 3, new = false, brainCells = 0 })
+		expect(shown.sticker).toBe("LevelUp")
+		expect(shown.fromLevel).toBe(2)
+		expect(shown.level).toBe(3)
+		expect(shown.tier).toBe("Rare")
+	end)
+
+	it("shows a duplicate past the top level as Brain Cells", function()
+		local shown = PacksModel.reveal({
+			cardId = cardOf("Mid"),
+			level = Config.Packs.MaxCardLevel,
+			new = false,
+			brainCells = Config.Packs.MaxLevelDupeBrainCells,
+		})
+		expect(shown.sticker).toBe("Max")
+		expect(shown.fromLevel).toBe(Config.Packs.MaxCardLevel)
+		expect(shown.brainCells).toBe(Config.Packs.MaxLevelDupeBrainCells)
+	end)
+
+	it("shows a card the catalogue doesn't know by its id at the lowest tier", function()
+		local shown = PacksModel.reveal({ cardId = "NotACard", level = 1, new = true, brainCells = 0 })
+		expect(shown.name).toBe("NotACard")
+		expect(shown.tier).toBe("Common")
+	end)
+end)
+
+describe("PacksModel.stickerText", function()
+	it("says NEW, the new level, or the Brain Cells a maxed copy gave", function()
+		local mid = cardOf("Mid")
+		expect(PacksModel.stickerText(PacksModel.reveal({ cardId = mid, level = 1, new = true, brainCells = 0 }))).toBe(
+			"NEW!"
+		)
+		expect(PacksModel.stickerText(PacksModel.reveal({ cardId = mid, level = 3, new = false, brainCells = 0 }))).toBe(
+			"LEVEL 3!"
+		)
+		expect(PacksModel.stickerText(PacksModel.reveal({ cardId = mid, level = 5, new = false, brainCells = 25 }))).toBe(
+			"+25 CELLS"
+		)
+	end)
+end)
+
+describe("PacksModel.timingKey", function()
+	it("plays Mid and Based their own way and every higher tier the Goated way", function()
+		expect(PacksModel.timingKey("Common")).toBe("Mid")
+		expect(PacksModel.timingKey("Rare")).toBe("Based")
+		expect(PacksModel.timingKey("Epic")).toBe("Goated")
+		expect(PacksModel.timingKey("Mythic")).toBe("Goated")
+	end)
+end)
+
+describe("PacksModel.clock", function()
+	local function near(a: number, b: number): boolean
+		return math.abs(a - b) < 1e-6
+	end
+	local function clockOf(...: string)
+		local cards = {}
+		for _, rarity in { ... } do
+			table.insert(cards, { cardId = cardOf(rarity), level = 1, new = true, brainCells = 0 })
+		end
+		return PacksModel.clock(cards)
+	end
+
+	it("matches the motion spec's pack clocks", function()
+		local mid = clockOf("Mid", "Mid", "Mid")
+		expect(mid.vend).toBe("Mid")
+		expect(near(mid.flips[1], 1.28) and near(mid.flips[2], 2.15) and near(mid.flips[3], 3.02)).toBe(true)
+		expect(near(mid.summary, 3.89)).toBe(true)
+		local goated = clockOf("Goated", "Goated", "Goated")
+		expect(goated.vend).toBe("Goated")
+		expect(near(goated.flips[1], 1.64) and near(goated.flips[2], 3.09) and near(goated.flips[3], 4.54)).toBe(true)
+		expect(near(goated.summary, 5.99)).toBe(true)
+	end)
+
+	it("vends at the best card's pace and flips each card at its own", function()
+		local mixed = clockOf("Mid", "Mid", "Goated")
+		expect(mixed.vend).toBe("Goated")
+		expect(near(mixed.flips[1], 1.64) and near(mixed.flips[2], 2.51) and near(mixed.flips[3], 3.38)).toBe(true)
+		expect(near(mixed.summary, 4.83)).toBe(true)
+		expect(mixed.keys).toEqual({ "Mid", "Mid", "Goated" })
+	end)
+
+	it("keeps a three-card open between 4 and 7 seconds", function()
+		expect(clockOf("Mid", "Mid", "Mid").summary + 0.8 >= 4).toBe(true)
+		expect(clockOf("Goated", "Goated", "Goated").summary + 0.8 <= 7).toBe(true)
+	end)
+end)
+
+describe("PacksModel.refusal", function()
+	it("has words for every refusal", function()
+		for _, reason in { "NoPacks", "BadPayload", "NotLoaded" } do
+			expect(#PacksModel.refusal(reason :: any) > 0).toBe(true)
+		end
+	end)
+end)
