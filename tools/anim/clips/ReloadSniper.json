@@ -1,0 +1,186 @@
+{
+	"name": "ReloadSniper",
+	"note": "Slap the mag in like the blaster, then yank an imaginary bolt back twice with the right elbow flying out behind, the second yank bigger, hold, and snap back. Stays below the chest; the elbow pull reads from behind and the side.",
+	"length": 2.2,
+	"loop": false,
+	"priority": "Action3",
+	"joints": ["UpperTorso", "Head", "RightUpperArm", "RightLowerArm", "RightHand", "LeftUpperArm", "LeftLowerArm", "LeftHand"],
+	"keyframes": [
+		{
+			"time": 0,
+			"ease": "inout",
+			"poses": {}
+		},
+		{
+			"time": 0.2,
+			"name": "Ready",
+			"ease": "inout",
+			"poses": {
+				"UpperTorso": { "rot": [0, -6, 2] },
+				"Head": { "rot": [0, 6, -2] },
+				"LeftUpperArm": { "rot": [35, -55, 5] },
+				"LeftLowerArm": { "rot": [60, 0, 0] },
+				"RightUpperArm": { "rot": [-3, -10, 28] },
+				"RightLowerArm": { "rot": [30, 0, 0] },
+				"RightHand": { "rot": [-15, 0, 0] }
+			}
+		},
+		{
+			"time": 0.32,
+			"name": "Windup",
+			"ease": "in",
+			"poses": {
+				"UpperTorso": { "rot": [0, -12, 0] },
+				"Head": { "rot": [0, 12, 0] },
+				"LeftUpperArm": { "rot": [38, -58, 8] },
+				"LeftLowerArm": { "rot": [62, 0, 0] },
+				"RightUpperArm": { "rot": [-5, -10, 38] },
+				"RightLowerArm": { "rot": [35, 0, 0] },
+				"RightHand": { "rot": [-30, 0, 0] }
+			}
+		},
+		{
+			"time": 0.4,
+			"name": "Slap",
+			"ease": "linear",
+			"poses": {
+				"UpperTorso": { "rot": [-4, 10, 0] },
+				"Head": { "rot": [4, -10, 0] },
+				"LeftUpperArm": { "rot": [40, -60, 10] },
+				"LeftLowerArm": { "rot": [60, 0, 0] },
+				"RightUpperArm": { "rot": [35, 60, -5] },
+				"RightLowerArm": { "rot": [50, 0, 0] },
+				"RightHand": { "rot": [15, 0, 0] }
+			}
+		},
+		{
+			"time": 0.48,
+			"name": "Squash",
+			"ease": "inout",
+			"poses": {
+				"UpperTorso": { "rot": [-5, 12, 0] },
+				"Head": { "rot": [5, -12, 0] },
+				"LeftUpperArm": { "rot": [42, -60, 10] },
+				"LeftLowerArm": { "rot": [56, 0, 0] },
+				"RightUpperArm": { "rot": [38, 60, -6] },
+				"RightLowerArm": { "rot": [46, 0, 0] },
+				"RightHand": { "rot": [18, 0, 0] }
+			}
+		},
+		{
+			"time": 0.72,
+			"name": "Grab",
+			"ease": "in",
+			"poses": {
+				"UpperTorso": { "rot": [-3, 8, 0] },
+				"Head": { "rot": [3, -8, 0] },
+				"LeftUpperArm": { "rot": [40, -60, 10] },
+				"LeftLowerArm": { "rot": [60, 0, 0] },
+				"RightUpperArm": { "rot": [0, 40, 25] },
+				"RightLowerArm": { "rot": [80, 0, 0] },
+				"RightHand": { "rot": [0, 0, 0] }
+			}
+		},
+		{
+			"time": 0.86,
+			"name": "Yank",
+			"ease": "out",
+			"poses": {
+				"UpperTorso": { "rot": [0, -14, 0] },
+				"Head": { "rot": [0, 14, 0] },
+				"LeftUpperArm": { "rot": [40, -60, 10] },
+				"LeftLowerArm": { "rot": [60, 0, 0] },
+				"RightUpperArm": { "rot": [-35, -40, 15] },
+				"RightLowerArm": { "rot": [80, 0, 0] },
+				"RightHand": { "rot": [-20, 0, 0] }
+			}
+		},
+		{
+			"time": 0.96,
+			"name": "YankSettle",
+			"ease": "inout",
+			"poses": {
+				"UpperTorso": { "rot": [0, -11, 0] },
+				"Head": { "rot": [0, 11, 0] },
+				"LeftUpperArm": { "rot": [40, -60, 10] },
+				"LeftLowerArm": { "rot": [60, 0, 0] },
+				"RightUpperArm": { "rot": [-28, -35, 14] },
+				"RightLowerArm": { "rot": [78, 0, 0] },
+				"RightHand": { "rot": [-12, 0, 0] }
+			}
+		},
+		{
+			"time": 1.12,
+			"name": "Grab",
+			"ease": "in",
+			"poses": {
+				"UpperTorso": { "rot": [-3, 8, 0] },
+				"Head": { "rot": [3, -8, 0] },
+				"LeftUpperArm": { "rot": [40, -60, 10] },
+				"LeftLowerArm": { "rot": [60, 0, 0] },
+				"RightUpperArm": { "rot": [0, 40, 25] },
+				"RightLowerArm": { "rot": [80, 0, 0] },
+				"RightHand": { "rot": [0, 0, 0] }
+			}
+		},
+		{
+			"time": 1.26,
+			"name": "YankBig",
+			"ease": "out",
+			"poses": {
+				"UpperTorso": { "rot": [1, -16, -2] },
+				"Head": { "rot": [-1, 16, 2] },
+				"LeftUpperArm": { "rot": [42, -60, 12] },
+				"LeftLowerArm": { "rot": [58, 0, 0] },
+				"RightUpperArm": { "rot": [-40, -40, 12] },
+				"RightLowerArm": { "rot": [90, 0, 0] },
+				"RightHand": { "rot": [-28, 0, 0] }
+			}
+		},
+		{
+			"time": 1.38,
+			"name": "Hold",
+			"ease": "inout",
+			"poses": {
+				"UpperTorso": { "rot": [0, -12, 0] },
+				"Head": { "rot": [0, 12, 0] },
+				"LeftUpperArm": { "rot": [40, -60, 10] },
+				"LeftLowerArm": { "rot": [60, 0, 0] },
+				"RightUpperArm": { "rot": [-30, -35, 14] },
+				"RightLowerArm": { "rot": [80, 0, 0] },
+				"RightHand": { "rot": [-15, 0, 0] }
+			}
+		},
+		{
+			"time": 1.85,
+			"name": "HoldEnd",
+			"ease": "in",
+			"poses": {
+				"UpperTorso": { "rot": [0, -10, 0] },
+				"Head": { "rot": [0, 10, 0] },
+				"LeftUpperArm": { "rot": [38, -58, 9] },
+				"LeftLowerArm": { "rot": [60, 0, 0] },
+				"RightUpperArm": { "rot": [-26, -32, 14] },
+				"RightLowerArm": { "rot": [76, 0, 0] },
+				"RightHand": { "rot": [-12, 0, 0] }
+			}
+		},
+		{
+			"time": 2.0,
+			"name": "SnapBack",
+			"ease": "out",
+			"poses": {
+				"UpperTorso": { "rot": [1, -2, 0] },
+				"Head": { "rot": [-1, 2, 0] },
+				"LeftUpperArm": { "rot": [-6, 0, -6] },
+				"LeftLowerArm": { "rot": [8, 0, 0] },
+				"RightUpperArm": { "rot": [-8, 0, 6] },
+				"RightLowerArm": { "rot": [8, 0, 0] }
+			}
+		},
+		{
+			"time": 2.2,
+			"poses": {}
+		}
+	]
+}

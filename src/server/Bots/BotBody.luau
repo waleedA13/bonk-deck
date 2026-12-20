@@ -1,10 +1,24 @@
 --!strict
 -- A bot's body (#22): a default R15 rig in its own colours, in `workspace.Bots`, with the attributes clients read
 -- (#19): `BotId` (its combatant id, the `victim` / `attacker` in Remotes.Knockout), `DisplayName` and `InRound`.
--- The server owns its physics, and plays its idle and run animations itself (a LocalScript Animate never runs in
--- a model no player owns). An AlignOrientation named `BotFacing` on the root turns it toward a target while it
--- walks (setting the root's CFrame every frame would stop the walk); its attachment is `BotFacingAttachment`.
+-- The server owns its physics, and plays the player animation set itself (#158; a LocalScript Animate never runs
+-- in a model no player owns): idle, walk or run by speed, jump, fall and land from the Humanoid's states, fire and
+-- reload from the combat attributes BotService passes on (`BotBody.attributeChanged`; a reload that starts with the
+-- last round's shot waits for its fire clip), and a flinch toward the side a weapon hit came from (`BotBody.hit`,
+-- from CombatService.onHit; storm damage doesn't flinch). Rules, priorities and fades are AnimationRules';
+-- ids are AnimationIds'. A slot whose id is still the placeholder plays the default Animate clip of the same kind
+-- (idle, walk, run, jump, fall) or nothing, so bots keep animating before the upload. No card play pose and no
+-- dodge: bots never dodge, and their picks are only revealed to clients. When `Ragdolled` turns true every track
+-- stops at once so nothing fights the ragdoll. An AlignOrientation named `BotFacing` on the root turns it toward a
+-- target while it walks (setting the root's CFrame every frame would stop the walk); its attachment is
+-- `BotFacingAttachment`.
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local AnimationIds = require(ReplicatedStorage.Shared.Animation.AnimationIds)
+local AnimationRules = require(ReplicatedStorage.Shared.Animation.AnimationRules)
+
+type Slot = AnimationIds.Slot
 
 local BotBody = {}
 
@@ -17,6 +31,54 @@ local COLOURS = {
 	Color3.fromRGB(255, 140, 200),
 	Color3.fromRGB(255, 150, 70),
 }
+
+-- AnimationIds' id for a slot that isn't uploaded yet.
+local PLACEHOLDER = AnimationIds.Placeholder
+-- The default Animate script's clip for each slot it has one for: the fallback while the slot's id is a placeholder.
+local DEFAULT_CLIPS: { [string]: string } = table.freeze({
+	Idle = "idle",
+	Walk = "walk",
+	Run = "run",
+	Jump = "jump",
+	Fall = "fall",
+})
+local MOVING = 0.5 -- studs/s: slower than this stands still
+-- studs/s: walk below, run from here up (bots move at WalkSpeed 16, CharacterMovement.BaseWalkSpeed)
+local RUN_FROM = 12
+-- studs/s each locomotion clip matches at speed 1, as in the default Animate (walk at half a run): the track speed
+-- follows the body's speed within PACE_LIMITS so the feet don't slide. Tune in Studio once the pack clips are up.
+local WALK_PACE = 8
+local RUN_PACE = 16
+local PACE_LIMITS = NumberRange.new(0.5, 1.5)
+-- The track speed moves in steps this size, so a running bot only replicates a new speed when it really changes
+-- (a speed change from the server also overrides a client's hit-stop freeze of the track).
+local PACE_STEP = 0.05
+local WALK: Slot = "Walk"
+local JUMP: Slot = "Jump"
+local LOCOMOTION: { Slot } = table.freeze({ "Walk", "Run" } :: { Slot })
+local RELOADS: { Slot } = table.freeze({ "ReloadBlaster", "ReloadSniper" } :: { Slot })
+
+-- One bot body's animation state, keyed by bot id in `bodies` (the newest body wins; a replaced one drops out when
+-- it is destroyed).
+type Body = {
+	model: Model,
+	root: BasePart,
+	animator: Animator,
+	tracks: { [Slot]: AnimationTrack },
+	ragdolled: boolean,
+	speed: number, -- the last Humanoid.Running speed
+	airborneSince: number?, -- os.clock() when it left the ground, nil on the ground
+	-- the combat attributes as last seen (BotService passes every publish on, changed or not)
+	weapon: string?,
+	ammo: number?,
+	reloadEndsAt: number,
+	weaponChanged: boolean, -- the Weapon changed in this publish (before its Ammo)
+	fireEndsAt: number, -- os.clock() the last fire clip ends
+	pendingReload: thread?, -- a reload waiting for the fire clip (syncReload)
+	connections: { RBXScriptConnection },
+}
+
+local bodies: { [number]: Body } = {}
 
 local template: Model? = nil
 local building = false
@@ -36,8 +98,9 @@ local function botsFolder(): Folder
 end
 
 -- The rig every bot is cloned from, built once (it yields to load the default avatar); spawns that ask while it
--- builds wait for it. The idle and run Animations move out of the Animate LocalScript (which never runs in a
--- model no player owns) into a `BotAnimations` folder, and the script goes.
+-- builds wait for it. A `BotAnimations` folder holds one Animation per slot, named by slot: the uploaded id, or
+-- while that is a placeholder the default clip moved out of the Animate LocalScript (which never runs in a model
+-- no player owns). The script goes.
 local function getTemplate(): Model?
 	while building do
 		task.wait()
@@ -62,13 +125,22 @@ local function getTemplate(): Model?
 	local animations = Instance.new("Folder")
 	animations.Name = "BotAnimations"
 	local animateScript = model:FindFirstChild("Animate")
-	for _, name in { "idle", "run" } do
-		local holder = animateScript and animateScript:FindFirstChild(name)
-		local animation = holder and holder:FindFirstChildOfClass("Animation")
+	for _, slot: Slot in AnimationIds.Order do
+		local id = AnimationIds.Slots[slot].id
+		local animation: Animation? = nil
+		if id ~= PLACEHOLDER then
+			local uploaded = Instance.new("Animation")
+			uploaded.AnimationId = id
+			animation = uploaded
+		else
+			local default = DEFAULT_CLIPS[slot]
+			local holder = if default and animateScript then animateScript:FindFirstChild(default) else nil
+			local found = holder and holder:FindFirstChildOfClass("Animation")
+			animation = if found then found:Clone() else nil
+		end
 		if animation then
-			local copy = animation:Clone()
-			copy.Name = name
-			copy.Parent = animations
+			animation.Name = slot
+			animation.Parent = animations
 		end
 	end
 	if animateScript then
@@ -79,37 +151,294 @@ local function getTemplate(): Model?
 	return model
 end
 
--- Plays the rig's own idle and run animations from the server while it stands or moves.
-local function animate(model: Model, humanoid: Humanoid)
+local function playing(body: Body, slot: Slot): boolean
+	local track = body.tracks[slot]
+	return if track then track.IsPlaying else false
+end
+
+local function cancelPendingReload(body: Body)
+	local thread = body.pendingReload
+	body.pendingReload = nil
+	if thread and coroutine.status(thread) == "suspended" then
+		task.cancel(thread)
+	end
+end
+
+local function stop(body: Body, slot: Slot)
+	if table.find(RELOADS, slot) then
+		cancelPendingReload(body) -- a reload stopped while it waits for the fire clip never starts
+	end
+	local track = body.tracks[slot]
+	if track and track.IsPlaying then
+		track:Stop(AnimationRules.Playback[slot].fadeOut)
+	end
+end
+
+-- Starts `slot` (at `speed`, 1 by default), first stopping what it overrides. Nothing plays on a ragdoll. True when
+-- the clip started.
+local function play(body: Body, slot: Slot, speed: number?): boolean
+	local track = body.tracks[slot]
+	if body.ragdolled or not track then
+		return false
+	end
+	for _, other: Slot in AnimationRules.stopsOnStart(slot) do
+		stop(body, other)
+	end
+	track:Play(AnimationRules.Playback[slot].fadeIn, 1, speed or 1)
+	return true
+end
+
+local function finite(x: number): boolean
+	return x == x and x ~= math.huge and x ~= -math.huge
+end
+
+-- The speed for a walk or run track whose clip matches `pace` studs/s at speed 1, for a body moving at `speed`:
+-- clamped to PACE_LIMITS and rounded to PACE_STEP (1 for a broken number). `current` is the playing track's Speed,
+-- nil when the clip is just starting; nil back when the track is already on that step, so nothing is set.
+function BotBody.locomotionSpeed(speed: number, pace: number, current: number?): number?
+	local ratio = speed / pace
+	local wanted = if finite(ratio) and pace > 0
+		then math.round(math.clamp(ratio, PACE_LIMITS.Min, PACE_LIMITS.Max) / PACE_STEP) * PACE_STEP
+		else 1
+	-- half a step: two speeds on the grid can be a hair under a whole step apart in floating point
+	if current and math.abs(wanted - current) < PACE_STEP / 2 then
+		return nil
+	end
+	return wanted
+end
+
+-- Walk or run by the last Running speed, on the ground only.
+local function locomote(body: Body)
+	if body.ragdolled or body.airborneSince then
+		return
+	end
+	local speed = body.speed
+	local want: Slot? = if speed <= MOVING then nil elseif speed < RUN_FROM then "Walk" else "Run"
+	if want == "Walk" and not body.tracks[WALK] then
+		want = "Run"
+	end
+	for _, slot: Slot in LOCOMOTION do
+		if slot ~= want then
+			stop(body, slot)
+		end
+	end
+	local track = if want then body.tracks[want] else nil
+	if not want or not track then
+		return
+	end
+	local pace = if want == "Walk" then WALK_PACE else RUN_PACE
+	if not track.IsPlaying then
+		play(body, want, BotBody.locomotionSpeed(speed, pace, nil))
+		return
+	end
+	local adjusted = BotBody.locomotionSpeed(speed, pace, track.Speed)
+	if adjusted then
+		track:AdjustSpeed(adjusted)
+	end
+end
+
+local function leaveGround(body: Body)
+	if not body.airborneSince then
+		body.airborneSince = os.clock()
+	end
+	for _, slot: Slot in LOCOMOTION do
+		stop(body, slot)
+	end
+end
+
+local function onState(body: Body, state: Enum.HumanoidStateType)
+	if state == Enum.HumanoidStateType.Jumping then
+		leaveGround(body)
+		play(body, "Jump")
+	elseif state == Enum.HumanoidStateType.Freefall then
+		leaveGround(body)
+		if not playing(body, "Jump") then
+			play(body, "Fall")
+		end
+	elseif
+		state == Enum.HumanoidStateType.Landed
+		or state == Enum.HumanoidStateType.Running
+		or state == Enum.HumanoidStateType.RunningNoPhysics
+	then
+		local since = body.airborneSince
+		if not since then
+			return
+		end
+		body.airborneSince = nil
+		stop(body, "Jump")
+		stop(body, "Fall")
+		if AnimationRules.shouldPlayLand(os.clock() - since) then
+			play(body, "Land")
+		end
+		locomote(body)
+	end
+end
+
+local function onRagdolled(body: Body)
+	local ragdolled = body.model:GetAttribute("Ragdolled") == true
+	if ragdolled == body.ragdolled then
+		return
+	end
+	body.ragdolled = ragdolled
+	if ragdolled then
+		cancelPendingReload(body)
+		for _, track in body.animator:GetPlayingAnimationTracks() do
+			track:Stop(AnimationRules.RagdollStopFade)
+		end
+	else
+		play(body, "Idle")
+		locomote(body)
+	end
+end
+
+local function serverNow(): number
+	return workspace:GetServerTimeNow()
+end
+
+-- Follows the last ReloadEndsAt. A reload heard while a fire clip still plays (the last round's shot) waits for it,
+-- then comes back here with `afterFire` and plays at a speed against the reload time left at that moment.
+local function syncReload(body: Body, afterFire: boolean?)
+	cancelPendingReload(body)
+	local remaining = body.reloadEndsAt - serverNow()
+	local slot: Slot? = AnimationRules.reloadSlot(body.weapon)
+	for _, other: Slot in RELOADS do
+		if other ~= slot or remaining <= 0 then
+			stop(body, other)
+		end
+	end
+	local track = if slot then body.tracks[slot] else nil
+	if not slot or not track or remaining <= 0 then
+		return
+	end
+	local length = AnimationRules.Playback[slot].length :: number
+	if track.IsPlaying then
+		-- the reload was stretched or shortened mid-way (a curse change): finish the rest of the clip on time
+		track:AdjustSpeed(AnimationRules.reloadSpeed(length - track.TimePosition, remaining))
+		return
+	end
+	local delay = if afterFire then 0 else AnimationRules.reloadDelay(body.fireEndsAt - os.clock())
+	if delay > 0 then
+		body.pendingReload = task.delay(delay, function()
+			body.pendingReload = nil
+			syncReload(body, true)
+		end)
+		return
+	end
+	play(body, slot, AnimationRules.reloadSpeed(length, remaining))
+end
+
+local function onAttribute(body: Body, name: string, value: any)
+	if name == "Weapon" then
+		local weapon = if typeof(value) == "string" then value else nil
+		if weapon ~= body.weapon then
+			body.weapon = weapon
+			body.weaponChanged = true
+			-- the Ammo of the same publish comes right after; this only clears a Weapon with no Ammo after it
+			task.defer(function()
+				body.weaponChanged = false
+			end)
+		end
+	elseif name == "Ammo" then
+		local ammo = if typeof(value) == "number" then value else nil
+		local wasReloading = body.reloadEndsAt > serverNow()
+		local shot = AnimationRules.isAmmoShot(body.ammo, ammo, wasReloading, body.weaponChanged)
+		body.ammo = ammo
+		body.weaponChanged = false
+		local slot: Slot? = if shot then AnimationRules.fireSlot(body.weapon) else nil
+		if slot and play(body, slot) then
+			body.fireEndsAt = os.clock() + (AnimationRules.Playback[slot].length or 0)
+		end
+	elseif name == "ReloadEndsAt" then
+		local endsAt = if typeof(value) == "number" then value else 0
+		if endsAt == body.reloadEndsAt then
+			return
+		end
+		body.reloadEndsAt = endsAt
+		syncReload(body)
+	end
+end
+
+-- Loads every slot's track once for this body and plays them from the server as it moves, fights and falls.
+local function animate(id: number, model: Model, humanoid: Humanoid, root: BasePart)
 	local animator = humanoid:FindFirstChildOfClass("Animator") or Instance.new("Animator")
 	animator.Parent = humanoid
 	local animations = model:FindFirstChild("BotAnimations")
-	local function track(name: string): AnimationTrack?
-		local animation = animations and animations:FindFirstChild(name)
-		if not animation or not animation:IsA("Animation") then
-			return nil
+	local tracks: { [Slot]: AnimationTrack } = {}
+	for _, slot: Slot in AnimationIds.Order do
+		local animation = animations and animations:FindFirstChild(slot)
+		if animation and animation:IsA("Animation") then
+			local ok, track = pcall(animator.LoadAnimation, animator, animation)
+			if ok and track then
+				local rules = AnimationRules.Playback[slot]
+				track.Priority = rules.priority
+				track.Looped = rules.looped
+				tracks[slot] = track
+			end
 		end
-		local ok, loaded = pcall(animator.LoadAnimation, animator, animation)
-		return if ok then loaded else nil
 	end
-	local idle, run = track("idle"), track("run")
-	if idle then
-		idle.Looped = true
-		idle:Play()
+	local body: Body = {
+		model = model,
+		root = root,
+		animator = animator,
+		tracks = tracks,
+		ragdolled = false,
+		speed = 0,
+		airborneSince = nil,
+		weapon = nil,
+		ammo = nil,
+		reloadEndsAt = 0,
+		weaponChanged = false,
+		fireEndsAt = -math.huge,
+		pendingReload = nil,
+		connections = {},
+	}
+	bodies[id] = body
+	local connections = body.connections
+	table.insert(
+		connections,
+		humanoid.Running:Connect(function(speed: number)
+			body.speed = speed
+			locomote(body)
+		end)
+	)
+	table.insert(
+		connections,
+		humanoid.StateChanged:Connect(function(_old: Enum.HumanoidStateType, new: Enum.HumanoidStateType)
+			onState(body, new)
+		end)
+	)
+	table.insert(
+		connections,
+		model:GetAttributeChangedSignal("Ragdolled"):Connect(function()
+			onRagdolled(body)
+		end)
+	)
+	local jump = tracks[JUMP]
+	if jump then
+		-- a jump that ends in the air hands over to the fall
+		table.insert(
+			connections,
+			jump.Stopped:Connect(function()
+				if body.airborneSince and humanoid:GetState() == Enum.HumanoidStateType.Freefall then
+					play(body, "Fall")
+				end
+			end)
+		)
 	end
-	if run then
-		run.Looped = true
-	end
-	humanoid.Running:Connect(function(speed: number)
-		if not run then
-			return
-		end
-		if speed > 0.5 and not run.IsPlaying then
-			run:Play(0.15)
-		elseif speed <= 0.5 and run.IsPlaying then
-			run:Stop(0.15)
-		end
-	end)
+	table.insert(
+		connections,
+		model.Destroying:Once(function()
+			cancelPendingReload(body)
+			for _, connection in connections do
+				connection:Disconnect()
+			end
+			table.clear(connections)
+			if bodies[id] == body then
+				bodies[id] = nil
+			end
+		end)
+	)
+	play(body, "Idle")
 end
 
 -- A new body for bot `id` standing at `at`, parented to workspace.Bots. nil if the rig couldn't be built. Yields
@@ -157,8 +486,40 @@ function BotBody.new(id: number, name: string, slot: number, at: CFrame): Model?
 	align.Parent = root
 	-- the server moves it; no client gets its physics. pcall: this throws once Server Authority is on (week 2)
 	pcall(root.SetNetworkOwner, root, nil)
-	animate(model, humanoid)
+	animate(id, model, humanoid, root)
 	return model
+end
+
+local function warnFailure(err: any)
+	warn(`[Bots] bot animation update failed: {err}`)
+end
+
+-- BotService passes on every combat attribute it publishes to bot `id` (its stand-in shooter's SetAttribute): an
+-- Ammo drop that is a shot plays the weapon's fire clip, a ReloadEndsAt in the future plays its reload timed to end
+-- with it. Never throws into the combat path that called it.
+function BotBody.attributeChanged(id: number, name: string, value: any)
+	local body = bodies[id]
+	if not body then
+		return
+	end
+	xpcall(onAttribute, warnFailure, body, name, value)
+end
+
+local function onHit(body: Body, position: Vector3, lethal: boolean)
+	if AnimationRules.shouldFlinch(lethal, body.ragdolled) then
+		play(body, AnimationRules.flinchSlot(body.root.CFrame, position))
+	end
+end
+
+-- A weapon hit on bot `id` at `position` (CombatService.onHit, before the clients hear of it, so their hit-stop
+-- freezes this flinch too): flinches toward the side it came from, unless it knocked out (the ragdoll takes over)
+-- or the body is already a ragdoll. Nothing for an id with no body. Never throws.
+function BotBody.hit(id: number, position: Vector3, lethal: boolean)
+	local body = bodies[id]
+	if not body then
+		return
+	end
+	xpcall(onHit, warnFailure, body, position, lethal)
 end
 
 -- For the Studio check and specs: forget the cached rig.

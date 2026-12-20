@@ -618,6 +618,23 @@ local function reportKnockouts(finished: { StepResult })
 	end
 end
 
+type HitListener = (victim: number, position: Vector3, lethal: boolean) -> ()
+local hitListeners: { HitListener } = {}
+
+-- Calls `callback(victim, position, lethal)` for each weapon hit that lands (a shield taking it whole included; not
+-- storm or kill-floor damage), before HitLanded goes to the clients, so a bot's flinch (BotBody.hit) starts before
+-- their hit-stop. Each call runs in its own thread, so a listener that errors can't stop the hit. Returns a function
+-- that stops it.
+function CombatService.onHit(callback: HitListener): () -> ()
+	table.insert(hitListeners, callback)
+	return function()
+		local index = table.find(hitListeners, callback)
+		if index then
+			table.remove(hitListeners, index)
+		end
+	end
+end
+
 -- Applies a server-confirmed hit that reached the target at server time `at`. Returns "Knockout" if it knocked
 -- the target out, "Dodged" if the target's i-frames took it (nothing happens), nil otherwise. A headshot (#114)
 -- does the weapon's headshot multiplier, capped with the last-shot boost (ShotRules.hitMultiplier).
@@ -685,6 +702,9 @@ local function applyHit(
 		shieldLeft = if shieldBefore > 0 then shieldLeft else nil,
 		headshot = if headshot then true else nil,
 	}
+	for _, listener in table.clone(hitListeners) do
+		task.spawn(listener, targetId, position, humanoid.Health <= 0)
+	end
 	Remotes.HitLanded:FireAllClients(hit)
 
 	if humanoid.Health <= 0 then
