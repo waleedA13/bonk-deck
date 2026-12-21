@@ -106,7 +106,7 @@ describe("MainMenu", function()
 	end)
 
 	it("draws the home buttons as cream blocks with ink words, the chosen one (PLAY at first) gold", function()
-		for _, name in { "Play", "Skins", "Settings", "Store" } do
+		for _, name in { "Play", "Deck", "Skins", "Settings", "Store" } do
 			local slab = menu.slabs[name]
 			expect(slab.button.BackgroundTransparency).toBe(0)
 			expect(slab.button.TextColor3).toBe(UiStyle.Colors.Ink)
@@ -214,8 +214,8 @@ describe("MainMenu", function()
 		expect(#menu.loops).toBe(0)
 	end)
 
-	it("opens Characters and Store from home and comes back", function()
-		for _, name in { "Skins", "Store" } do
+	it("opens Deck, Characters and Store from home and comes back", function()
+		for _, name in { "Deck", "Skins", "Store" } do
 			MainMenu.showPage(menu, name :: any)
 			expect(menu.page).toBe(name)
 			expect(menu.pages[name].Visible).toBe(true)
