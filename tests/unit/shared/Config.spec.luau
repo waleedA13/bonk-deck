@@ -92,6 +92,28 @@ describe("Config", function()
 		expect(packs.OpenRequestsPerSecond).toBe(2)
 	end)
 
+	it("has the food launcher's numbers from the #84 design, with no knockback in v1", function()
+		local f = Config.FoodLauncher
+		expect(f.Damage).toBe(25)
+		expect(f.HitRadius).toBe(8)
+		expect(f.WindUpSeconds).toBe(1)
+		expect(f.FlightSeconds).toBe(1.5)
+		expect(f.CooldownSeconds).toBe(12)
+		expect(f.ArmDelaySeconds).toBe(8)
+		expect(f.PlateRadius).toBe(3)
+		expect(f.PlateCheckHz).toBe(10)
+		expect(f.MinTargetToSpawn).toBe(25)
+		expect(f.TargetDistanceMin <= f.TargetDistanceMax).toBe(true)
+		expect(f.CreditStepper).toBe(true)
+		expect(f.WeaponId).toBe("FoodLauncher")
+		-- A push needs #101's launch rules (Server Authority is off, so it would run on the victim's client).
+		expect(f.Knockback).toBe(0)
+		-- The cooldown starts at the launch, so it must outlast the flight: one jelly in the air per launcher.
+		expect(f.CooldownSeconds > f.FlightSeconds).toBe(true)
+		-- Enough warning to walk out of the ring from its centre (about 0.5 s at walk speed) at 150 ms ping.
+		expect(f.WindUpSeconds + f.FlightSeconds >= 2).toBe(true)
+	end)
+
 	it("is frozen all the way down, so no code changes the rules at runtime", function()
 		expect(table.isfrozen(Config :: any)).toBe(true)
 		for name, section in Config :: any do
