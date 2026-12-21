@@ -142,10 +142,9 @@ jobs:
       - name: Decide whether to run tests
         id: gate
         env:
-          BASE_REF: ${{ github.base_ref }}
+          BASE_REF: no-such-branch # THROWAWAY (#163 evidence): make the docs-only git diff fail. Reverted before review.
           EVENT_NAME: ${{ github.event_name }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
-          HAS_OPEN_CLOUD_KEY: "false" # THROWAWAY (#163 evidence): pretend the secret is missing. Reverted before review.
         # Fails closed: setup is done (#40), so a missing key or variable means something broke, never "skip green".
         run: |
           if [ "$HAS_OPEN_CLOUD_KEY" != "true" ] || [ -z "$ROBLOX_UNIVERSE_ID" ] || [ -z "$ROBLOX_PLACE_ID" ]; then
