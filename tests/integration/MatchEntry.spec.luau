@@ -7,9 +7,13 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local CardBuild = require(ServerScriptService.Server.Cards.CardBuild)
+local Cards = require(ReplicatedStorage.Shared.Cards)
 local Config = require(ReplicatedStorage.Shared.Config)
 local MatchEntryService = require(ServerScriptService.Server.Rounds.MatchEntryService)
 local RoundService = require(ServerScriptService.Server.Rounds.RoundService)
+local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
+local WeaponStats = require(ServerScriptService.Server.Combat.WeaponStats)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -188,6 +192,26 @@ describe("Menu ready state (#135)", function()
 		expect(malformed).toBe(2)
 		expect(limited).toBe(1)
 		expect(RoundService.entered(E)).toBe(false)
+	end)
+
+	-- #162, HANDOFF §7: MENU mid-match drops the cards. Since #177 the weapon comes from a weapon card, so the card
+	-- weapon goes with the cards and the starter pistol is back.
+	it("drops the cards through MENU, and the card weapon with them (#162, #177)", function()
+		local id = -9121
+		local p = fakePlayer(id)
+		table.insert(fakes, p)
+		local spam, sniper = Cards.get("SpamClicker"), Cards.get("NoodleSniper")
+		assert(spam and sniper, "expected Spam Clicker and the Noodle Sniper card")
+		WeaponStats.setBuild(id, CardBuild.new({ spam, sniper }))
+		expect(WeaponStats.choose(id, "NoodleSniper")).toBe(true)
+		expect(WeaponStats.get(id, "StarterPistol")).never.toBe(WeaponConfig.Weapons.StarterPistol) -- cards on
+		local c = os.clock() + 200 -- a window of its own
+		expect((MatchEntryService.request(p, { ready = true }, c))).toBe("Join")
+		expect((MatchEntryService.request(p, { ready = false }, c + 0.01))).toBe("Leave")
+		expect(WeaponStats.equipped(id)).toBe("StarterPistol")
+		expect(WeaponStats.cardWeapon(id)).toBe(nil)
+		expect(WeaponStats.get(id, "StarterPistol")).toBe(WeaponConfig.Weapons.StarterPistol) -- cards gone
+		WeaponStats.forget(id)
 	end)
 
 	it("removes a body that lands after the player went back to the menu", function()

@@ -58,6 +58,18 @@ jobs:
         id: packages
         run: wally install
 
+      # wally 0.3.2 has no --locked flag: fail if the install changed, created or re-resolved wally.lock
+      # (wally.toml changed without its lock, or the lock was deleted). git status also sees an untracked lock.
+      - name: Check wally.lock is unchanged
+        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+        run: |
+          git status --short -- wally.lock
+          git diff -- wally.lock
+          if ! git ls-files --error-unmatch wally.lock >/dev/null 2>&1 || [ -n "$(git status --porcelain --ignored -- wally.lock)" ]; then
+            echo "::error title=wally.lock out of date::wally install changed wally.lock, or it isn't committed. Run wally install locally and commit wally.lock."
+            exit 1
+          fi
+
       # Every check below runs even if an earlier one failed, so one run shows every problem.
       - name: Format check (StyLua)
         if: ${{ !cancelled() }}
@@ -81,6 +93,14 @@ jobs:
             --base-luaurc=.luaurc \
             --ignore="Packages/**" --ignore="ServerPackages/**" --ignore="DevPackages/**" \
             src tests
+
+      - name: Python tool tests (map meshes, animation clips)
+        if: ${{ !cancelled() }}
+        run: |
+          python3 -m unittest discover -s tools/map-meshes
+          python3 -m unittest discover -s tools/anim -p "test_*.py"
+          python3 tools/anim/build_clips.py
+          python3 tools/anim/check_clips.py
 
       - name: Build game place (Rojo)
         if: ${{ !cancelled() }}
@@ -144,19 +164,30 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref }}
           EVENT_NAME: ${{ github.event_name }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        # Fails closed: setup is done (#40), so a missing key or variable means something broke, never "skip green".
+        # The docs-only check runs first, so a docs-only PR (a fork's too) skips green without the secret.
         run: |
-          if [ "$HAS_OPEN_CLOUD_KEY" != "true" ] || [ -z "$ROBLOX_UNIVERSE_ID" ] || [ -z "$ROBLOX_PLACE_ID" ]; then
-            echo "::warning title=Tests skipped::Open Cloud is not set up yet. See docs/CI.md, 'Owner setup'."
-            echo "run=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
           if [ "$EVENT_NAME" = "pull_request" ]; then
-            code_changes=$(git diff --name-only "origin/${BASE_REF}...HEAD" | grep -vE '(\.md$|^docs/)' || true)
+            # The diff runs on its own so its failure (bad ref, no merge base) stops the job; only the filter may match nothing.
+            if ! changed=$(git diff --name-only "origin/${BASE_REF}...HEAD"); then
+              echo "::error title=Tests not run::git diff against origin/${BASE_REF} failed, so CI can't tell whether this PR is docs only."
+              exit 1
+            fi
+            code_changes=$(printf '%s\n' "$changed" | grep -vE '(\.md$|^docs/)' || true)
             if [ -z "$code_changes" ]; then
               echo "::notice title=Tests skipped::This PR only changes docs."
               echo "run=false" >> "$GITHUB_OUTPUT"
               exit 0
             fi
+          fi
+          if [ "$HAS_OPEN_CLOUD_KEY" != "true" ] || [ -z "$ROBLOX_UNIVERSE_ID" ] || [ -z "$ROBLOX_PLACE_ID" ]; then
+            if [ "$EVENT_NAME" = "pull_request" ] && { [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ] || [ "$GITHUB_ACTOR" = "dependabot[bot]" ]; }; then
+              echo "::error title=Tests not run::GitHub gives fork and Dependabot pull requests no secrets, so the specs did not run. A maintainer has to run them: Actions, CI, Run workflow on this branch (push a fork's commits to a branch here first). Read the fork's full diff first, and never run it while it touches, for example, .github/, rokit.toml, wally.toml, wally.lock, *.project.json or scripts/: that run gets the Open Cloud key. See docs/CI.md."
+            else
+              echo "::error title=Tests not run::The Open Cloud key (secret ROBLOX_OPEN_CLOUD_API_KEY) or a variable (ROBLOX_CI_UNIVERSE_ID, ROBLOX_CI_PLACE_ID) is missing. See docs/CI.md, 'Owner setup'."
+            fi
+            exit 1
           fi
           echo "run=true" >> "$GITHUB_OUTPUT"
 
@@ -180,6 +211,18 @@ jobs:
       - name: Install packages (Wally)
         if: ${{ steps.gate.outputs.run == 'true' }}
         run: wally install
+
+      # wally 0.3.2 has no --locked flag: fail if the install changed, created or re-resolved wally.lock
+      # (wally.toml changed without its lock, or the lock was deleted). git status also sees an untracked lock.
+      - name: Check wally.lock is unchanged
+        if: ${{ steps.gate.outputs.run == 'true' }}
+        run: |
+          git status --short -- wally.lock
+          git diff -- wally.lock
+          if ! git ls-files --error-unmatch wally.lock >/dev/null 2>&1 || [ -n "$(git status --porcelain --ignored -- wally.lock)" ]; then
+            echo "::error title=wally.lock out of date::wally install changed wally.lock, or it isn't committed. Run wally install locally and commit wally.lock."
+            exit 1
+          fi
 
       - name: Run tests in Roblox (Open Cloud)
         if: ${{ steps.gate.outputs.run == 'true' }}

@@ -206,6 +206,39 @@ describe("CombatService.request", function()
 		expect(reason).toBe("ShotIdNotNewer")
 	end)
 
+	-- #162: MENU forgets the server's state, but the client's shot ids keep counting from where they were.
+	it("accepts the first shot after MENU then PLAY however far the client's ids ran, then each id once", function()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		expect((CombatService.request(shooter, fire(1, Vector3.new(0, 1, -2), Vector3.new(0, 0, -1), t), t))).toBe(true)
+
+		CombatService.forget(shooter, true) -- MENU (MatchEntryService's Leave)
+		local back = t + 60
+		local model = rig("ShooterBack", Vector3.zero) -- PLAY: a new character
+		shooter.Character = model
+		CombatService.track(shooter.UserId, model, shooter, back)
+		local _, target = combatant("Target", Vector3.new(0, 0, -30), back)
+
+		local ok, reason =
+			CombatService.request(shooter, fire(1500, Vector3.new(0, 1, -2), Vector3.new(0, 0, -1), back), back)
+		expect(reason).toBe(nil)
+		expect(ok).toBe(true)
+		CombatService.step(back + 1)
+		expect(healthOf(target)).toBe(100 - STARTER.Damage) -- #177: everyone holds the starter pistol
+
+		local again = back + 2
+		CombatService.sample(again)
+		local _, repeated =
+			CombatService.request(shooter, fire(1500, Vector3.new(0, 1, -2), Vector3.new(0, 0, -1), again), again)
+		expect(repeated).toBe("ShotIdNotNewer")
+		local _, jumped = CombatService.request(
+			shooter,
+			fire(1501 + CombatConfig.MaxShotIdGap, Vector3.new(0, 1, -2), Vector3.new(0, 0, -1), again),
+			again
+		)
+		expect(jumped).toBe("ShotIdNotNewer")
+	end)
+
 	it("rejects shots faster than the weapon's fire rate", function()
 		local t = freshTime()
 		local shooter = combatant("Shooter", Vector3.zero, t)
@@ -956,6 +989,33 @@ describe("CombatService: the starter pistol, weapon cards and swaps (#177)", fun
 		expect(workspace:GetAttribute("AllWeaponsHeld")).toBe(false)
 		expect(player:GetAttribute("Weapon")).toBe("StarterPistol")
 	end)
+
+	-- #162, HANDOFF §7: MENU mid-match drops the cards (a leave, #135). Since #177 the weapon comes from a card, so the
+	-- card weapon goes with them and the player is back on the starter pistol; only leaving the server drops the rest.
+	it(
+		"drops the card weapon with the cards through MENU then PLAY, back to the starter pistol (#162, #177)",
+		function()
+			local t = freshTime()
+			local player = combatant("Picker", Vector3.zero, t)
+			local spam = Cards.get("SpamClicker")
+			assert(spam, "expected Spam Clicker")
+			grant(player, "NoodleSniper", t, { spam })
+			expect(player:GetAttribute("Weapon")).toBe("NoodleSniper")
+
+			CombatService.forget(player, true) -- MENU
+			local model = rig("PickerBack", Vector3.zero) -- PLAY
+			player.Character = model
+			CombatService.track(player.UserId, model, player, t + 60)
+
+			expect(WeaponStats.equipped(player.UserId)).toBe("StarterPistol")
+			expect(player:GetAttribute("Weapon")).toBe("StarterPistol")
+			expect(player:GetAttribute("CardWeapon")).toBe("")
+			expect(WeaponStats.get(player.UserId, "StarterPistol")).toBe(STARTER) -- no cards left
+			expect((pick(player, "NoodleSniper", t + 61))).toBe(false) -- no card, no Sniper
+			CombatService.forget(player) -- leaves the server
+			expect(WeaponStats.equipped(player.UserId)).toBe("StarterPistol")
+		end
+	)
 
 	it("republishes pacing stats and trims magazines when cards change mid-life (#16)", function()
 		local t = freshTime()
