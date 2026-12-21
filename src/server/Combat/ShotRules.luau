@@ -104,8 +104,13 @@ function ShotRules.parseFire(value: unknown): (Fire?, Reject?)
 	return { shotId = shotId, origin = origin, direction = direction.Unit, firedAt = firedAt }, nil
 end
 
--- A shot id must be newer than the player's last accepted one, by at most MaxShotIdGap.
-function ShotRules.checkShotId(lastShotId: number, shotId: number): boolean
+-- A shot id must be newer than the player's last accepted one, by at most MaxShotIdGap. With none accepted yet (nil:
+-- a fresh state, also after MENU forgot the old one while the client's ids kept counting, #162) any valid id is the
+-- first; parseFire already bounds it to 1..MaxShotId.
+function ShotRules.checkShotId(lastShotId: number?, shotId: number): boolean
+	if lastShotId == nil then
+		return true
+	end
 	return shotId > lastShotId and shotId - lastShotId <= CombatConfig.MaxShotIdGap
 end
 

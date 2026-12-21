@@ -7,9 +7,13 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local CardBuild = require(ServerScriptService.Server.Cards.CardBuild)
+local Cards = require(ReplicatedStorage.Shared.Cards)
 local Config = require(ReplicatedStorage.Shared.Config)
 local MatchEntryService = require(ServerScriptService.Server.Rounds.MatchEntryService)
 local RoundService = require(ServerScriptService.Server.Rounds.RoundService)
+local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
+local WeaponStats = require(ServerScriptService.Server.Combat.WeaponStats)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -188,6 +192,24 @@ describe("Menu ready state (#135)", function()
 		expect(malformed).toBe(2)
 		expect(limited).toBe(1)
 		expect(RoundService.entered(E)).toBe(false)
+	end)
+
+	-- #162, HANDOFF §7: MENU mid-match drops the cards but keeps the weapon pick (picks are closed mid-match).
+	it("keeps the weapon pick through MENU and drops the cards", function()
+		local id = -9121
+		local p = fakePlayer(id)
+		table.insert(fakes, p)
+		WeaponStats.choose(id, "NoodleSniper")
+		local spam = Cards.get("SpamClicker")
+		assert(spam, "expected Spam Clicker")
+		WeaponStats.setBuild(id, CardBuild.new({ spam }))
+		expect(WeaponStats.get(id, "ChickenBlaster")).never.toBe(WeaponConfig.Weapons.ChickenBlaster) -- cards on
+		local c = os.clock() + 200 -- a window of its own
+		expect((MatchEntryService.request(p, { ready = true }, c))).toBe("Join")
+		expect((MatchEntryService.request(p, { ready = false }, c + 0.01))).toBe("Leave")
+		expect(WeaponStats.equipped(id)).toBe("NoodleSniper")
+		expect(WeaponStats.get(id, "ChickenBlaster")).toBe(WeaponConfig.Weapons.ChickenBlaster) -- cards gone
+		WeaponStats.forget(id)
 	end)
 
 	it("removes a body that lands after the player went back to the menu", function()

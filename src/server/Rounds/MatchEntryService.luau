@@ -55,7 +55,7 @@ function MatchEntryService.request(
 	elseif action == "Leave" then
 		RoundService.leaveMatch(player)
 		DraftService.forget(player.UserId)
-		CombatService.forget(player :: any)
+		CombatService.forget(player :: any, true) -- keeps the weapon pick (#162)
 	elseif reason == "BadPayload" or reason == "RateLimited" then
 		-- counted apart: a bad payload is never an honest client, a burst over the limit can be
 		local counts = rejects[player] or { malformed = 0, limited = 0 }
