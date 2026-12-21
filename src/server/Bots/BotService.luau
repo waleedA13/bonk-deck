@@ -189,6 +189,7 @@ local function newBot(): Bot
 		end,
 		SetAttribute = function(_self: any, name: string, value: any)
 			attributes[name] = value
+			BotBody.attributeChanged(id, name, value) -- #158: its body's fire and reload clips
 		end,
 	}
 	return {
@@ -841,6 +842,7 @@ function BotService.start()
 	RoundService.onPhase(onPhase)
 	RoundService.onLeaving(takeOver)
 	RoundService.setSeatMaker(makeSeat)
+	CombatService.onHit(BotBody.hit) -- #158: its body's flinch, from the hit's side
 	MapService.onLoaded(function()
 		-- a new map (#98): its own nodes, and no bot keeps a route or start node from the old one
 		graph, graphRead = nil, false
