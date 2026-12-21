@@ -103,7 +103,10 @@ Useful filters:
 
 **Done for bonk-deck (#40, 2026-12-16).** CI experience `BONK DECK CI` (universe `10789040165`, place `138525723214256`), User key `bonk-deck-ci` on waleedA13's account, **expires 16 Mar 2027**: rotate it before then (step 2, "Rotating"). The steps below stay as the reference for rotating the key or setting up a new repo.
 
-Without the secret and both variables, the `test` job passes with a "Tests skipped" warning.
+Without the secret and both variables, the `test` job **fails** with a "Tests not run" error (since #163). Setup is done, so a missing key or variable means it was deleted, renamed or not copied over when the key was rotated: fix the setting, don't skip. A new repo stays red until these steps are done.
+
+- **Fork and Dependabot PRs** never get the secret, so their `test` job fails with a "Tests not run" error that says a maintainer has to run the specs: in Actions → CI → **Run workflow**, pick the PR's branch (for a fork, push its commits to a branch in this repo first). A run a maintainer starts gets the secret, and it uses that branch's own workflow, tool pins and scripts, so **read the fork's full diff first, and never run it while it touches, for example, `.github/`, `rokit.toml`, `wally.toml`, `wally.lock`, `*.project.json` or `scripts/`**: a change there could steal `ROBLOX_OPEN_CLOUD_API_KEY`. A fork or Dependabot PR that only changes docs skips green like any docs-only PR.
+- **Docs-only PRs** (checked before the secret) skip the tests with a "Tests skipped" notice only when `git diff` against the base branch works and lists nothing but `.md` files and `docs/`. If `git diff` fails (no merge base, bad ref), the job fails instead of skipping.
 
 1. **Create a separate place for CI** under the Group (for example `BONK DECK CI`). **Never use `BONK DECK Test` or `BONK DECK Live`:** each test run uploads a place that has only scripts, which would replace the map.
 2. **Create an Open Cloud API key** at [Creator Hub → API Keys](https://create.roblox.com/dashboard/credentials?activeTab=ApiKeysTab), with your own account selected (a **User** key, not a Group key):
