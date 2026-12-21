@@ -238,6 +238,61 @@ describe("CardFxModel.heldCard", function()
 	end)
 end)
 
+describe("CardFxModel.once", function()
+	it("shows a one-render-frame layer on the first render step at or after its frame, and never again", function()
+		expect(CardFxModel.once(6, 5, false)).toBe(false)
+		expect(CardFxModel.once(6, 6, false)).toBe(true)
+		expect(CardFxModel.once(6, 6, true)).toBe(false) -- the next render step of the same 24 fps frame
+		expect(CardFxModel.once(6, 9, false)).toBe(true) -- a hitch that skipped the frame still shows it, once
+		expect(CardFxModel.once(6, 9, true)).toBe(false)
+		expect(CardFxModel.once(6, 0 / 0, false)).toBe(false)
+	end)
+end)
+
+describe("CardFxModel.playedCard", function()
+	it("is pulled up over the pull frames, turned face out, and leaves on its `gone` frame", function()
+		expect(CardFxModel.playedCard(-1, 7)).toBe(nil)
+		local first = CardFxModel.playedCard(0, 7) :: CardFxModel.HeldCard
+		expect(first.y > 0.6).toBe(true) -- below the screen's bottom edge
+		local up = CardFxModel.playedCard(3, 7) :: CardFxModel.HeldCard
+		expect(up.y).toBeCloseTo(-0.03, 5)
+		expect(up.angle).toBe(-22)
+		local facing = CardFxModel.playedCard(5, 7) :: CardFxModel.HeldCard
+		expect(facing.angle).toBe(-14)
+		expect((CardFxModel.playedCard(6, 7) :: CardFxModel.HeldCard).fade).toBe(0) -- still whole on the impact frame
+		expect(CardFxModel.playedCard(7, 7)).toBe(nil)
+		expect(CardFxModel.playedCard(15, 16)).never.toBe(nil) -- a card whose face stays longer
+		expect(CardFxModel.playedCard(0 / 0, 7)).toBe(nil)
+	end)
+end)
+
+describe("CardFxModel.playPhase", function()
+	it("walks the one-second play moment, then stays held", function()
+		expect(CardFxModel.playPhase(-1)).toBe(nil)
+		expect(CardFxModel.playPhase(0)).toBe("pull")
+		expect(CardFxModel.playPhase(3)).toBe("pull")
+		expect(CardFxModel.playPhase(4)).toBe("hold")
+		expect(CardFxModel.playPhase(6)).toBe("impact")
+		expect(CardFxModel.playPhase(7)).toBe("transform")
+		expect(CardFxModel.playPhase(13)).toBe("transfer")
+		expect(CardFxModel.playPhase(19)).toBe("settle")
+		expect(CardFxModel.playPhase(23)).toBe("settle")
+		expect(CardFxModel.playPhase(24)).toBe("held")
+		expect(CardFxModel.playPhase(9000)).toBe("held")
+		expect(CardFxModel.playPhase(0 / 0)).toBe(nil)
+	end)
+
+	it("has exactly one impact frame", function()
+		local count = 0
+		for frame = 0, CardFxModel.PLAY_FRAMES - 1 do
+			if CardFxModel.playPhase(frame) == "impact" then
+				count += 1
+			end
+		end
+		expect(count).toBe(1)
+	end)
+end)
+
 describe("CardFxModel.motion", function()
 	it("calls a takeoff from the ground a jump", function()
 		local m = CardFxModel.newMotion()

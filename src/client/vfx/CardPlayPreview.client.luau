@@ -18,7 +18,9 @@ end
 local CardActiveFx = require(script.Parent.CardActiveFx)
 local CardActiveLook = require(script.Parent.CardActiveLook)
 local CardFx = require(script.Parent.CardFx)
+local CardArt = require(script.Parent.Parent.ui.CardIcons.CardArt)
 local CardFxModel = require(script.Parent.CardFxModel)
+local Viewmodel = require(script.Parent.Viewmodel.Viewmodel)
 
 local art = ReplicatedStorage:FindFirstChild("CardFxArt")
 if art then
@@ -42,7 +44,15 @@ end
 local player = Players.LocalPlayer
 local character = player.Character or player.CharacterAdded:Wait()
 local root = character:WaitForChild("HumanoidRootPart") :: BasePart
-task.wait(1)
+CardArt.preload() -- the client does this at start; with no server here it never gets that far
+task.wait(3)
+
+-- The effects start on the held weapon, so the preview needs it on screen even in a place with no server scripts.
+if player:GetAttribute("Weapon") == nil then
+	player:SetAttribute("Weapon", "ChickenBlaster")
+end
+player.CameraMode = Enum.CameraMode.LockFirstPerson
+Viewmodel.start(Instance.new("RemoteEvent")) -- does nothing when the client already started it
 
 character.Archivable = true
 local other = character:Clone()
@@ -76,7 +86,7 @@ local function show(cardId: string, mine: boolean)
 	if cardId == "Zoomies" then
 		for _ = 1, 4 do
 			CardActiveLook.play("Zoomies", view, from)
-			task.wait(16 / 60)
+			task.wait(16 / CardFxModel.FPS)
 		end
 	elseif cardId == "MoonShoes" then
 		CardActiveLook.play("MoonShoes", view, from)
@@ -131,12 +141,11 @@ local ORDER = {
 while character.Parent do
 	local only = Workspace:GetAttribute("CardPlayPreviewOnly")
 	if only == nil or only == "PlayCard" then
-		CardFx.play("VampireFangs", me)
-		task.wait(1.3)
-		CardFx.play("MoonShoes", me)
-		task.wait(1.3)
-		CardFx.play("ExtraCrispy", them, other)
-		task.wait(1.3)
+		for _, cardId in ORDER do -- each card's play moment, then two seconds of what it leaves behind
+			CardFx.play(cardId, me)
+			CardFx.play(cardId, them, other)
+			task.wait(3)
+		end
 	end
 	for _, cardId in ORDER do
 		if only == nil or only == cardId then

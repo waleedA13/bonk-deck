@@ -107,6 +107,7 @@ function FxController.start()
 			if payload.phase == "MatchEnd" then -- cards last one match
 				CardFxModel.clear(cards)
 				CardActiveFx.refresh(cards)
+				CardFx.stop() -- and so do their lasting looks
 			end
 		end),
 		Remotes.ShotFired.OnClientEvent:Connect(function(shot: Types.ShotFiredPayload)

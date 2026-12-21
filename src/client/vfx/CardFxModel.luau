@@ -137,7 +137,9 @@ function CardFxModel.motion(m: Motion, vy: number, grounded: boolean, dt: number
 	return event
 end
 
-CardFxModel.FPS = 60
+-- Playback pace. The timing data counts frames; playing them at 24 a second, each one held (no tweening between),
+-- is what makes a 16-frame effect last two thirds of a second and read as drawn animation instead of a flash.
+CardFxModel.FPS = 24
 
 -- Cards that change the weapon: their play moment sends its charge into the gun. Every other card's goes to the wrist.
 CardFxModel.GUN_CARDS = table.freeze({
@@ -246,6 +248,26 @@ function CardFxModel.line(
 	return x, y, math.deg(math.atan2(dy, dx)), nil
 end
 
+-- Pass 3's play moment (the approved concept, 24 frames at FPS): the hand pulls the card up, holds its face out, one
+-- black and white impact frame, the card's own transformation, its power moves into the player, the lasting look
+-- settles, and from then on the card is held. Frames count from 0; nil before the moment starts.
+CardFxModel.PLAY_FRAMES = 24
+export type PlayPhase = "pull" | "hold" | "impact" | "transform" | "transfer" | "settle" | "held"
+local PLAY_ENDS: { { any } } =
+	{ { 4, "pull" }, { 6, "hold" }, { 7, "impact" }, { 13, "transform" }, { 19, "transfer" }, { 24, "settle" } }
+
+function CardFxModel.playPhase(frame: number): PlayPhase?
+	if not finite(frame) or frame < 0 then
+		return nil
+	end
+	for _, step in PLAY_ENDS do
+		if frame < step[1] then
+			return step[2]
+		end
+	end
+	return "held"
+end
+
 -- The played card in your off hand, at `frame` of the play moment: it rises from below the screen, is held up
 -- beside the aim, then burns away as its charge leaves for the gun. x, y: its centre in screen heights from the
 -- aim; height in screen heights; stretch: its height's squash; fade: 0 solid to 1 gone. Nil once it is gone.
@@ -268,6 +290,30 @@ function CardFxModel.heldCard(frame: number): HeldCard?
 	elseif frame >= 32 then
 		card.fade = CardFxModel.ease("quad_in", (frame - 32) / 6)
 		card.height = 0.46 * (1 + 0.1 * (frame - 32) / 10)
+	end
+	return card
+end
+
+-- Whether a `once` layer (the impact frame) is drawn on this render step: only the first step at or after its
+-- frame `f0`, so it lasts one rendered frame at any frame rate. `shown`: it has been drawn already.
+function CardFxModel.once(f0: number, frame: number, shown: boolean): boolean
+	return not shown and finite(frame) and frame >= f0
+end
+
+-- Pass 3's card in the hand (same places as heldCard): pulled up from the bottom edge over the pull frames with a
+-- stretch on the way, turned face out over the hold, then still until `gone`, the frame its own transformation
+-- takes over (CardFxPass3.cards).
+function CardFxModel.playedCard(frame: number, gone: number): HeldCard?
+	if not finite(frame) or frame < 0 or frame >= gone then
+		return nil
+	end
+	local card: HeldCard = { x = -0.48, y = -0.03, height = 0.46, angle = -14, stretch = 1, fade = 0 }
+	if frame < 4 then
+		card.y = 0.85 + (-0.03 - 0.85) * CardFxModel.ease("quad_out", frame / 3)
+		card.angle = -22
+		card.stretch = if frame == 1 or frame == 2 then 1.12 else 1
+	elseif frame < 6 then
+		card.angle = -22 + 4 * (frame - 3)
 	end
 	return card
 end
