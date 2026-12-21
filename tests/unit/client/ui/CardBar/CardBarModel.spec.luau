@@ -5,6 +5,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local Cards = require(ReplicatedStorage.Shared.Cards)
+local CardText = require(ReplicatedStorage.Shared.Cards.CardText)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local CardBarModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.CardBar.CardBarModel)
 local TouchLayout = require(StarterPlayer.StarterPlayerScripts.Client.Input.TouchLayout)
@@ -185,6 +187,34 @@ describe("CardBarModel.value", function()
 	it("gives nothing for a line with no number in front, or no line", function()
 		expect(CardBarModel.value("No extra effect from another copy")).toBe("")
 		expect(CardBarModel.value(nil)).toBe("")
+	end)
+end)
+
+describe("CardBarModel.stripValue", function()
+	it("shows the whole value on a strip with room for it", function()
+		expect(CardBarModel.stripValue("+15%", 66)).toBe("+15%")
+		expect(CardBarModel.stripValue("1.5 s", 66)).toBe("1.5 s")
+	end)
+
+	it("drops the unit, then the plus, as the strip narrows; a minus stays", function()
+		expect(CardBarModel.stripValue("+15%", 33)).toBe("+15")
+		expect(CardBarModel.stripValue("+100%", 33)).toBe("100")
+		expect(CardBarModel.stripValue("-50%", 33)).toBe("-50")
+		expect(CardBarModel.stripValue("8 s", 16)).toBe("8")
+		expect(CardBarModel.stripValue("", 16)).toBe("")
+	end)
+
+	it("fits every card's value on a full hand's strip, on PC and a phone", function()
+		for _, screen in { PC, PHONE } do
+			local count = CardBarModel.MAX_SHOWN + 1
+			local _, _, lifted = CardBarModel.layout(count, count, screen)
+			local strip = lifted.position.X / (count - 1)
+			for _, card in Cards.all() do
+				local shown = CardBarModel.stripValue(CardBarModel.value(CardText.effectLine(card, 1)), strip)
+				local fits = #shown * CardBarModel.VALUE_CHAR <= strip - CardBarModel.VALUE_PAD
+				expect(`{screen.X} {card.id} "{shown}" {fits}`).toBe(`{screen.X} {card.id} "{shown}" true`)
+			end
+		end
 	end)
 end)
 

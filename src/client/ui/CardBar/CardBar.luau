@@ -152,10 +152,9 @@ function CardBar.render(bar: Bar, hand: CardBarModel.Hand)
 			local value = UiKit.label("Value", card, 18)
 			-- on the left edge: the strip that peeks out from under the next card
 			value.AnchorPoint = Vector2.new(0, 1)
-			value.Position = UDim2.fromScale(0.08, 0.95)
-			value.Size = UDim2.fromScale(0.84, 0.24)
+			value.Position = UDim2.new(0, 3, 0.95, 0)
 			value.TextXAlignment = Enum.TextXAlignment.Left
-			value.Text = CardBarModel.value(info.effect)
+			value:SetAttribute("Full", CardBarModel.value(info.effect))
 			value.ZIndex = 5
 			if CardBarModel.isCharacter(hand, i) then
 				portrait(card, true)
@@ -172,6 +171,8 @@ function CardBar.render(bar: Bar, hand: CardBarModel.Hand)
 	end
 	local selected = hand.selected
 	local size, places, lifted = CardBarModel.layout(count, selected, bar.gui.AbsoluteSize)
+	-- how much of each card behind shows before the next one covers it
+	local strip = if count > 1 then math.min(size.X, lifted.position.X / (count - 1)) else size.X
 	for i, place in places do
 		local holder = bar.stack:FindFirstChild(`Card{i}`)
 		if holder and holder:IsA("TextButton") then
@@ -179,6 +180,11 @@ function CardBar.render(bar: Bar, hand: CardBarModel.Hand)
 			holder.Size = UDim2.fromOffset(size.X, size.Y)
 			holder.Rotation = place.rotation
 			holder.Visible = i ~= selected -- its bigger copy stands in for it
+			local value = holder:FindFirstChild("Value", true)
+			if value and value:IsA("TextLabel") then
+				value.Text = CardBarModel.stripValue(value:GetAttribute("Full") :: string, strip)
+				value.Size = UDim2.new(0, strip - CardBarModel.VALUE_PAD, 0.24, 0)
+			end
 		end
 	end
 	bar.count.Text = tostring(count)

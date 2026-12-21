@@ -86,6 +86,25 @@ function CardBarModel.value(effect: string?): string
 	return string.match(effect, "^[+-]?%d[%d%.]* s%f[%A]") or string.match(effect, "^[+-]?%d[%d%.]*%%?") or ""
 end
 
+CardBarModel.VALUE_CHAR = 9 -- px one character of a value needs at the smallest text size (UiStyle.MinText)
+CardBarModel.VALUE_PAD = 5 -- px kept free on a strip beside its value
+CardBarModel.MIN_STRIP = 4 * CardBarModel.VALUE_CHAR + CardBarModel.VALUE_PAD -- px, room for "+15%"
+
+-- What a card behind the selected one shows on the `strip` px of it that peek out: its value, or with less room
+-- the bare number ("+15"), then without the plus ("100"; a minus always stays). The selected card always shows
+-- the full line (owner, #148, 2026-12-19).
+function CardBarModel.stripValue(value: string, strip: number): string
+	local room = strip - CardBarModel.VALUE_PAD
+	local number = string.match(value, "^[+-]?%d+") or value
+	local bare = (string.gsub(number, "^%+", ""))
+	for _, text in { value, number } do
+		if #text * CardBarModel.VALUE_CHAR <= room then
+			return text
+		end
+	end
+	return bare
+end
+
 -- Take the selected card out of the hand; returns its id for the play request.
 function CardBarModel.use(hand: Hand): string?
 	if hand.selected == 0 then
@@ -119,8 +138,17 @@ function CardBarModel.layout(count: number, selected: number, screen: Vector2): 
 		size = Vector2.new(UiStyle.MinTouch, UiStyle.MinTouch / DraftModel.CARD_ASPECT)
 	end
 	local bottom = if phone then screen.Y * CardBarModel.PHONE_BOTTOM else screen.Y
-	local step = if count > 1 then places[2].position.X else 0
 	local behind = count - 1
+	local big = size * (if phone then CardBarModel.PHONE_LIFT_SCALE else CardBarModel.LIFT_SCALE)
+	local step = 0
+	if count > 1 then
+		step = places[2].position.X
+		if phone then
+			-- a full hand spreads up to the screen's centre so each strip has room for its value; on PC that
+			-- would put the selected card under the health bar
+			step = math.max(step, math.min(CardBarModel.MIN_STRIP, (screen.X / 2 - big.X - 1) / behind))
+		end
+	end
 	local slot = 0
 	for i, place in places do
 		if i == selected then -- hidden under its big copy
@@ -132,7 +160,6 @@ function CardBarModel.layout(count: number, selected: number, screen: Vector2): 
 			slot += 1
 		end
 	end
-	local big = size * (if phone then CardBarModel.PHONE_LIFT_SCALE else CardBarModel.LIFT_SCALE)
 	local lifted = { position = Vector2.new(behind * step, math.max(0, bottom - big.Y)), size = big }
 	return size, places, lifted
 end
