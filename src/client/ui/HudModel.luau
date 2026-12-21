@@ -28,7 +28,6 @@ local TextSizes: { [string]: number } = {
 	Star = 24,
 	Storm = 20,
 	Hp = 30,
-	Ammo = 30,
 	Warning = 22,
 }
 HudModel.TextSizes = table.freeze(TextSizes)
@@ -37,7 +36,7 @@ HudModel.TextSizes = table.freeze(TextSizes)
 HudModel.Sizes = table.freeze({
 	Pill = Vector2.new(260, 124), -- the timer sticker, its round ribbon, win stars, storm tag and the faces row
 	Face = 28, -- one player's headshot under the timer
-	Vitals = Vector2.new(300, 56),
+	Vitals = Vector2.new(190, 56), -- HP number and bar
 	Fan = Vector2.new(180, 76),
 	FanCard = Vector2.new(46, 64),
 	Pop = Vector2.new(150, 210),
@@ -157,20 +156,18 @@ function HudModel.health(current: number, max: number): (number, boolean)
 	return share, share <= HudModel.LOW_HEALTH
 end
 
+-- The health the readout shows. Real health only for this round's body: between fights, and while the body left
+-- from the last fight is still the one in the world (`stale`), it shows full, never that knocked-out body's 0.
+function HudModel.shownHealth(phase: string, current: number, max: number, stale: boolean): number
+	return if phase ~= "Round" or stale then max else current
+end
+
 -- Whole HP, rounded up, so a player with a sliver left never reads 0.
 function HudModel.hpText(current: number): string
 	if not finite(current) or current <= 0 then
 		return "0"
 	end
 	return tostring(math.ceil(current))
-end
-
--- "5/12", or "--" until a weapon reports its ammo (#4).
-function HudModel.ammoText(current: number?, max: number?): string
-	if current == nil or max == nil or not finite(current) or not finite(max) then
-		return "--"
-	end
-	return `{math.max(0, math.floor(current))}/{math.max(0, math.floor(max))}`
 end
 
 -- One pip per round win the match needs, filled for each win.
