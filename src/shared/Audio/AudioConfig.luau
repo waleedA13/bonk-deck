@@ -35,14 +35,14 @@ export type Track = {
 --   never all lines on every client at join. Generating once on the server would cost less, but nobody has
 --   checked that server-made speech reaches clients: confirm that before choosing it.
 -- - When Meme Mode is off, skip lines marked `meme`. `check` keeps one plain line in every event for that.
--- - Measured in Studio with voice 11: the knockout lines run 0.8 to 1.6 s, the others up to 3.4 s.
+-- - Measured in Studio with the first voice (11): the knockout lines ran 0.8 to 1.6 s, the others up to 3.4 s. Not measured again with voice 3.
 -- - One announcer voice at a time, 2D, on its own volume slider (#18). No pitch jitter: lines are learned cues.
 -- - Every line needs a visual twin (kill feed, round banner, curse icon): nothing may depend on sound.
 AudioConfig.Announcer = {
-	voiceId = "11", -- "Host voice" in the engine's voice list
+	voiceId = "3", -- "United States male #1" in the engine's voice list
 	-- Off: the lines are puns, and nobody on the team can check a machine translation is still clean.
 	autoLocalize = false,
-	source = "Roblox engine AudioTextToSpeech, VoiceId 11 (Host voice); lines written by the team (vault Design/Bonk Deck Audio), chosen by shakoifish-dotcom, 2026-12-12",
+	source = "Roblox engine AudioTextToSpeech, VoiceId 3 (United States male #1); lines written by the team (vault Design/Bonk Deck Audio), voice chosen by shakoifish-dotcom from the engine docs samples, 2026-12-17",
 	-- Event name to its lines. Several lines under one event rotate.
 	events = {
 		Knockout = {
