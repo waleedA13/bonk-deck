@@ -181,6 +181,8 @@ describe("CardPower weapon cards (#177)", function()
 		end
 	end)
 
+	-- At the default 0.5 aim only. At 0.65 aim the pistol v Blaster share is 0.047, under this bar (HANDOFF §7, #177);
+	-- left for the balance pass.
 	it("lets the pistol still win some straight fights against a card weapon (never useless, over 5%)", function()
 		local trials = 2000
 		local blaster = CardPower.duel(fighter("StarterPistol"), fighter("ChickenBlaster"), Random.new(11), trials)

@@ -41,7 +41,6 @@ type SlotView = {
 	button: TextButton,
 	viewport: ViewportFrame,
 	key: TextLabel,
-	lock: Frame,
 	tap: InputBinding, -- the tap on touch, moved to the Weapon<key> action of the slot the weapon is in
 }
 
@@ -94,38 +93,6 @@ local function picture(id: string, parent: Instance): ViewportFrame
 	return viewport
 end
 
-local function lockIcon(parent: Instance): Frame
-	local lock = empty("Lock", parent)
-	lock.AnchorPoint = Vector2.new(1, 0)
-	lock.Position = UDim2.new(1, -2, 0, 2)
-	lock.Size = UDim2.fromOffset(22, 24)
-	local shackle = empty("Shackle", lock)
-	shackle.AnchorPoint = Vector2.new(0.5, 0)
-	shackle.Position = UDim2.fromScale(0.5, 0)
-	shackle.Size = UDim2.fromOffset(12, 16)
-	local ring = Instance.new("UICorner")
-	ring.CornerRadius = UDim.new(0.5, 0)
-	ring.Parent = shackle
-	local ringStroke = Instance.new("UIStroke")
-	ringStroke.Color = Colors.Text
-	ringStroke.Thickness = 3
-	ringStroke.Parent = shackle
-	local body = empty("Body", lock)
-	body.AnchorPoint = Vector2.new(0, 1)
-	body.Position = UDim2.fromScale(0, 1)
-	body.Size = UDim2.fromOffset(22, 15)
-	body.BackgroundTransparency = 0
-	body.BackgroundColor3 = Colors.Text
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, 4)
-	corner.Parent = body
-	local bodyStroke = Instance.new("UIStroke")
-	bodyStroke.Color = Colors.Ink
-	bodyStroke.Thickness = UiStyle.Outline.TextStroke
-	bodyStroke.Parent = body
-	return lock
-end
-
 local function slotView(id: string, order: number, parent: Instance): SlotView
 	local button = Instance.new("TextButton")
 	button.Name = id
@@ -144,12 +111,10 @@ local function slotView(id: string, order: number, parent: Instance): SlotView
 	key.Position = UDim2.fromScale(0.5, 1)
 	key.Size = UDim2.new(1, 0, 0, WeaponBar.TEXT.Key)
 	key.Text = tostring(order)
-	local lock = lockIcon(frame)
-	lock.Visible = false
 	local tap = Instance.new("InputBinding")
 	tap.Name = "WeaponBarTap"
 	tap.UIButton = button
-	return { button = button, viewport = viewport, key = key, lock = lock, tap = tap }
+	return { button = button, viewport = viewport, key = key, tap = tap }
 end
 
 local started = false
@@ -246,7 +211,6 @@ function WeaponBar.start()
 			icon.Size = UDim2.fromOffset(size.X, size.Y)
 			view.viewport.ImageColor3 = if slot.held then Color3.new(1, 1, 1) else DIM
 			view.key.TextColor3 = if slot.held then Colors.Action else Colors.Text
-			view.lock.Visible = false
 			view.button.Active = slot.shown
 		end
 		local ammo, magSize = player:GetAttribute("Ammo"), player:GetAttribute("MagSize")

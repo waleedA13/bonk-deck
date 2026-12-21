@@ -37,6 +37,7 @@ local offerSends = 0
 local picked: { Picked } = {}
 local curseSends: { { to: number?, target: number?, count: number } } = {}
 local builds: { [number]: CardBuild.Build } = {}
+local newMatches = 0 -- #177: match resets passed to combat (kept card weapons cleared)
 local refreshed: { number } = {}
 local logs: { string } = {}
 local levels: { [number]: { [string]: number } } = {} -- each human's card levels (#107); bots have none
@@ -72,6 +73,9 @@ local function use(pool: { Cards.Card })
 		end,
 		levelsOf = function(id)
 			return levels[id]
+		end,
+		newMatch = function()
+			newMatches += 1
 		end,
 	})
 end
@@ -516,6 +520,24 @@ describe("DraftService weapon cards (#177, the draft path)", function()
 		draft()
 		expect(DraftService.offersFor(1)).toEqual({})
 		expect(DraftService.offersFor(2)).toEqual({}) -- the close auto-picked it for 2 and 3 too
+	end)
+end)
+
+describe("DraftService weapon cards through MENU (#177, kept by hatimthegoat-ui on 2026-12-21)", function()
+	it("hands the leaver's weapon card to the takeover bot with the slot", function()
+		use({ card("NoodleSniper") })
+		draft()
+		DraftService.pick(1, "NoodleSniper")
+		DraftService.phase("Round", snap("Round"))
+		DraftService.forget(1) -- MENU
+		DraftService.adopt(1, BOT)
+		expect(CardBuild.weapon(builds[BOT])).toBe("NoodleSniper")
+	end)
+
+	it("tells combat a new match started, even when nobody holds cards", function()
+		newMatches = 0
+		DraftService.phase("Intermission", snap("Intermission"))
+		expect(newMatches).toBe(1)
 	end)
 end)
 

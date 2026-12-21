@@ -472,8 +472,19 @@ function CombatService.refreshHeld(id: number, now: number?)
 	end
 end
 
+-- A new match starts (#177; the draft's match reset calls it): nobody keeps a card weapon from the last match, cards
+-- or not, so everyone tracked falls back to the starter pistol unless a build gives them a weapon card again.
+function CombatService.newMatch(now: number?)
+	WeaponStats.clearKept()
+	local t = now or workspace:GetServerTimeNow()
+	for _, state in states do
+		publishHeld(state, t)
+	end
+end
+
 -- The Practice Range (#24, #177): every weapon held, on keys 1 to 3, no card needed. Mirrored on workspace's
 -- `AllWeaponsHeld` so the client's keys and weapon bar follow. Off in matches; the range server turns it on.
+-- Never call it in a match place: it hands every player every weapon with no card, for the whole server.
 function CombatService.setAllHeld(on: boolean)
 	WeaponStats.setAllHeld(on)
 	workspace:SetAttribute("AllWeaponsHeld", on)
@@ -1157,8 +1168,9 @@ local function logSummary(id: number, summary: CombatStats.Summary)
 end
 
 -- Drops everything kept for a player (and their shots still in the air), logging their stats first. `keepPick`
--- (MENU mid-match, MatchEntryService) keeps the weapon pick: picks are closed mid-match, so dropping it would be a
--- swap through the menu (#162, HANDOFF §7). Cards always go. Leaving the server drops the pick too.
+-- (MENU mid-match, MatchEntryService): the cards go (a bot takes the slot with them), but the weapon the player's
+-- weapon card gave stays theirs for the rest of the match (#162, #177; decided by hatimthegoat-ui on 2026-12-21).
+-- Leaving the server drops that too; so does the next match (`newMatch`).
 function CombatService.forget(player: Shooter, keepPick: boolean?)
 	local id = player.UserId
 	local state = states[id]

@@ -43,7 +43,10 @@ function Stacking.gain(effect: CardTypes.Effect, copy: number): number
 	elseif effect.kind == "streak" then
 		return effect.bonus * weight
 	elseif effect.kind == "weapon" then
-		-- #177: the 1st copy puts the weapon in slot 2 (1: one weapon); a 2nd copy of the weapon you hold adds nothing
+		-- #177: the 1st copy puts the weapon in slot 2 (1: one weapon); a 2nd copy of the weapon you hold adds nothing.
+		-- Known gap: copies count per card id, but CardBuild.weapon takes the LATEST weapon card. Holding Blaster, then
+		-- Sniper, a 2nd Blaster reads "adds nothing" here though it would put the Blaster back in slot 2. Harmless while
+		-- the draft never re-offers a held card; revisit if hands (#105) let players replay a weapon card.
 		return if copy == 1 then 1 else 0
 	end
 	error(`Stacking.gain: {effect.kind} effects don't stack on their picker`)

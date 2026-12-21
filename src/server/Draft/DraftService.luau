@@ -54,6 +54,8 @@ export type Deps = {
 	log: (line: string) -> (),
 	-- #107: a human's card levels for their build (nil for bots, leavers and saves not loaded: every card at level 1)
 	levelsOf: ((id: number) -> CardBuild.Levels?)?,
+	-- #177: a new match started; combat drops every card weapon kept through MENU (players with no cards included)
+	newMatch: ((now: number) -> ())?,
 }
 
 type Hidden = { id: number, cardId: string, auto: boolean }
@@ -93,6 +95,7 @@ local deps: Deps = {
 	end,
 	setBuild = CombatService.setBuild,
 	refreshHeld = CombatService.refreshHeld,
+	newMatch = CombatService.newMatch,
 	log = function(line: string)
 		print(line)
 	end,
@@ -350,6 +353,9 @@ function DraftService.reset(now: number)
 	table.clear(hidden)
 	session, lastPlace, round2Leader, draftLeader = nil, nil, nil, nil
 	LeaderCurses.clear()
+	if deps.newMatch then
+		deps.newMatch(now) -- #177: for everyone, not only the ids with cards above
+	end
 end
 
 -- The round loop's phase listener. Runs before anyone spawns for the phase and never yields.

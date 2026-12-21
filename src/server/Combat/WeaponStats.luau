@@ -5,7 +5,8 @@
 -- Builds: #16 calls `setBuild` when a player's cards change (between rounds); combat reads the build when a
 -- character starts (max health, shield) and on every shot and hit. No build means no cards.
 -- Weapons (#177): everyone holds the starter pistol; a weapon card in the build adds its weapon in slot 2. `choose`
--- refuses any other weapon, so a client can never fire a weapon it holds no card for.
+-- refuses any other weapon, so a client can never fire a weapon it holds no card for. MENU mid-match keeps the card
+-- weapon for the rest of that match (`forget` with `keep`, hatimthegoat-ui 2026-12-21); `clearKept` at a new match.
 -- Leader Curses (#16) go on top of the cards in `get`: Butter Fingers makes the cursed Leader's ReloadTime 2x.
 -- Spec: tests/unit/server/Combat/WeaponStats.spec.luau
 
@@ -27,14 +28,17 @@ local EMPTY_BUILD = CardBuild.new({})
 -- Keyed by CombatantId. Cleared by `forget` when a player leaves.
 local picks: { [number]: WeaponConfig.WeaponId } = {}
 local builds: { [number]: CardBuild.Build } = {}
+-- #162, #177: the card weapon a player kept through MENU (their cards went to the takeover bot). Cleared at a new
+-- match (`clearKept`) and when they leave the server (`forget` without `keep`).
+local kept: { [number]: WeaponConfig.WeaponId } = {}
 -- The Practice Range (#24, #177): every combatant holds every weapon. Off in matches.
 local allHeld = false
 
--- The card weapon in a combatant's slot 2 (#177): the latest weapon card in their build, or nil (the starter only).
--- Only the server's build grants one; nothing the client sends does.
+-- The card weapon in a combatant's slot 2 (#177): the latest weapon card in their build, else the one they kept
+-- through MENU this match, else nil (the starter only). Only the server grants one; nothing the client sends does.
 function WeaponStats.cardWeapon(combatantId: number): WeaponConfig.WeaponId?
 	local build = builds[combatantId]
-	return WeaponSlots.cardWeapon(if build then CardBuild.weapon(build) else nil)
+	return WeaponSlots.cardWeapon(if build then CardBuild.weapon(build) else nil) or kept[combatantId]
 end
 
 -- True when the combatant may hold `weaponId` (#177): the starter always, a card weapon only from a weapon card in
@@ -77,12 +81,22 @@ function WeaponStats.buildOf(combatantId: number): CardBuild.Build
 	return builds[combatantId] or EMPTY_BUILD
 end
 
--- Drops a combatant's cards, and its pick unless `keepPick` (MENU mid-match keeps it, #162).
-function WeaponStats.forget(combatantId: number, keepPick: boolean?)
-	if not keepPick then
+-- Drops a combatant's cards. `keep` (MENU mid-match, #162, #177): the weapon its weapon card gave stays held, and
+-- equipped if it was, for the rest of the match (decided by hatimthegoat-ui on 2026-12-21). Without `keep` (leaving
+-- the server) the pick and any kept weapon go too.
+function WeaponStats.forget(combatantId: number, keep: boolean?)
+	if keep then
+		kept[combatantId] = WeaponStats.cardWeapon(combatantId)
+	else
 		picks[combatantId] = nil
+		kept[combatantId] = nil
 	end
 	builds[combatantId] = nil
+end
+
+-- A new match (#177): nobody keeps a card weapon from the last one, cards or not.
+function WeaponStats.clearKept()
+	table.clear(kept)
 end
 
 -- A combatant's current stats for a weapon at `now` (server time, default the clock), or nil for an unknown weapon

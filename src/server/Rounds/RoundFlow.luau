@@ -41,8 +41,4 @@ function RoundFlow.after(phase: Types.RoundPhase, context: Context): Types.Round
 	return "Intermission"
 end
 
-function RoundFlow.picksOpen(phase: Types.RoundPhase): boolean
-	return phase == "Intermission"
-end
-
 return RoundFlow

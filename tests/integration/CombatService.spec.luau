@@ -990,32 +990,55 @@ describe("CombatService: the starter pistol, weapon cards and swaps (#177)", fun
 		expect(player:GetAttribute("Weapon")).toBe("StarterPistol")
 	end)
 
-	-- #162, HANDOFF §7: MENU mid-match drops the cards (a leave, #135). Since #177 the weapon comes from a card, so the
-	-- card weapon goes with them and the player is back on the starter pistol; only leaving the server drops the rest.
-	it(
-		"drops the card weapon with the cards through MENU then PLAY, back to the starter pistol (#162, #177)",
-		function()
-			local t = freshTime()
-			local player = combatant("Picker", Vector3.zero, t)
-			local spam = Cards.get("SpamClicker")
-			assert(spam, "expected Spam Clicker")
-			grant(player, "NoodleSniper", t, { spam })
-			expect(player:GetAttribute("Weapon")).toBe("NoodleSniper")
+	-- #162, #177, HANDOFF §7: MENU mid-match drops the cards (a leave, #135) but keeps the weapon a weapon card gave
+	-- (hatimthegoat-ui, 2026-12-21: "Keep weapon card"), for the rest of that match. A new match or leaving the server
+	-- drops it.
+	local function menuThenPlay(player: any, t: number)
+		CombatService.forget(player, true) -- MENU
+		local model = rig("BackFromMenu", Vector3.zero) -- PLAY
+		player.Character = model
+		CombatService.track(player.UserId, model, player, t)
+	end
 
-			CombatService.forget(player, true) -- MENU
-			local model = rig("PickerBack", Vector3.zero) -- PLAY
-			player.Character = model
-			CombatService.track(player.UserId, model, player, t + 60)
+	it("keeps the card weapon through MENU then PLAY and drops the cards (#162, #177)", function()
+		local t = freshTime()
+		local player = combatant("Keeper", Vector3.zero, t)
+		local spam = Cards.get("SpamClicker")
+		assert(spam, "expected Spam Clicker")
+		grant(player, "NoodleSniper", t, { spam })
+		menuThenPlay(player, t + 60)
+		expect(WeaponStats.equipped(player.UserId)).toBe("NoodleSniper")
+		expect(player:GetAttribute("Weapon")).toBe("NoodleSniper")
+		expect(player:GetAttribute("CardWeapon")).toBe("NoodleSniper")
+		expect(WeaponStats.get(player.UserId, "NoodleSniper")).toBe(SNIPER) -- no cards left
+		expect((pick(player, "StarterPistol", t + 61))).toBe(true)
+		expect((pick(player, "NoodleSniper", t + 62))).toBe(true) -- still held
+		CombatService.forget(player)
+	end)
 
-			expect(WeaponStats.equipped(player.UserId)).toBe("StarterPistol")
-			expect(player:GetAttribute("Weapon")).toBe("StarterPistol")
-			expect(player:GetAttribute("CardWeapon")).toBe("")
-			expect(WeaponStats.get(player.UserId, "StarterPistol")).toBe(STARTER) -- no cards left
-			expect((pick(player, "NoodleSniper", t + 61))).toBe(false) -- no card, no Sniper
-			CombatService.forget(player) -- leaves the server
-			expect(WeaponStats.equipped(player.UserId)).toBe("StarterPistol")
-		end
-	)
+	it("drops the kept card weapon when a new match starts, even with no cards left", function()
+		local t = freshTime()
+		local player = combatant("NextMatch", Vector3.zero, t)
+		grant(player, "ChickenBlaster", t)
+		menuThenPlay(player, t + 60)
+		CombatService.newMatch(t + 61)
+		expect(WeaponStats.cardWeapon(player.UserId)).toBe(nil)
+		expect(player:GetAttribute("Weapon")).toBe("StarterPistol")
+		expect(player:GetAttribute("CardWeapon")).toBe("")
+		expect((pick(player, "ChickenBlaster", t + 62))).toBe(false)
+		CombatService.forget(player)
+	end)
+
+	it("drops the kept card weapon when the player leaves the server", function()
+		local t = freshTime()
+		local player = combatant("Leaver", Vector3.zero, t)
+		grant(player, "NoodleSniper", t)
+		CombatService.forget(player, true) -- MENU
+		expect(WeaponStats.cardWeapon(player.UserId)).toBe("NoodleSniper")
+		CombatService.forget(player) -- leaves
+		expect(WeaponStats.cardWeapon(player.UserId)).toBe(nil)
+		expect(WeaponStats.equipped(player.UserId)).toBe("StarterPistol")
+	end)
 
 	it("republishes pacing stats and trims magazines when cards change mid-life (#16)", function()
 		local t = freshTime()
