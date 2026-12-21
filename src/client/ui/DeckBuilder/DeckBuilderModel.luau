@@ -134,6 +134,14 @@ function DeckBuilderModel.check(b: Builder): (boolean, Types.DeckRefusal?, strin
 	return DeckRules.check(DeckBuilderModel.cards(b), b.owned, b.lookup)
 end
 
+-- A new DeckState while a deck is half built (a pack opened, say) keeps the player's unsaved edits.
+function DeckBuilderModel.merge(old: Builder?, fresh: Builder): Builder
+	if old and next(old.counts) ~= nil and not DeckBuilderModel.isSaved(old) then
+		fresh.counts = old.counts
+	end
+	return fresh
+end
+
 -- True when the deck being built is the one the server has saved.
 function DeckBuilderModel.isSaved(b: Builder): boolean
 	local cards = DeckBuilderModel.cards(b)

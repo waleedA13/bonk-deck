@@ -21,6 +21,7 @@ type State = {
 	screen: DeckBuilderScreen.Screen,
 	builder: DeckBuilderModel.Builder?,
 	saving: number?, -- os.clock() of the save in flight
+	sent: { string }?, -- the deck that save carries
 	reply: Types.DeckSaveResultPayload?, -- the server's last answer, shown until the deck changes
 	connections: { RBXScriptConnection },
 }
@@ -79,14 +80,11 @@ function DeckBuilderController.onDeckState(payload: Types.DeckStatePayload)
 	if s == nil or not isState(payload) then
 		return
 	end
-	local fresh = DeckBuilderModel.new(payload)
-	local old = s.builder
-	-- New owned cards (a pack) while a deck is half built keep the player's edits; a save's echo replaces them.
-	if old and not s.saving and not DeckBuilderModel.isSaved(old) and next(old.counts) ~= nil then
-		fresh.counts = old.counts
-	end
+	local fresh = DeckBuilderModel.merge(s.builder, DeckBuilderModel.new(payload))
 	s.builder = fresh
-	s.saving = nil
+	if DeckBuilderModel.isSaved(fresh) then
+		s.saving = nil -- the save's echo; any other DeckState (a pack mid-save) leaves the save in flight
+	end
 	redraw()
 end
 
@@ -97,7 +95,10 @@ function DeckBuilderController.onSaveResult(payload: Types.DeckSaveResultPayload
 	end
 	s.saving = nil
 	s.reply = if payload.ok then nil else payload
-	redraw() -- an accepted save is followed by DeckState, which marks the deck saved
+	if payload.ok and s.builder and s.sent then
+		s.builder.saved = s.sent -- saved now, so SAVE can't send it twice before DeckState arrives
+	end
+	redraw()
 end
 
 function DeckBuilderController.start(body: Frame, parts: MenuPages.Parts)
@@ -124,7 +125,9 @@ function DeckBuilderController.start(body: Frame, parts: MenuPages.Parts)
 			local now = os.clock()
 			s.saving = now
 			s.reply = nil
-			send(DeckBuilderModel.cards(b))
+			local cards = DeckBuilderModel.cards(b)
+			s.sent = cards
+			send(cards)
 			redraw()
 			task.delay(SAVE_TIMEOUT, function()
 				if state == s and s.saving == now then
@@ -135,7 +138,8 @@ function DeckBuilderController.start(body: Frame, parts: MenuPages.Parts)
 			end)
 		end,
 	})
-	s = { screen = screen, builder = nil, saving = nil, reply = nil, connections = {} }
+	s = { screen = screen, builder = nil, saving = nil, sent = nil, reply = nil, connections = {} }
+	DeckBuilderScreen.loading(screen)
 	state = s
 	-- Remotes waits for the server's folder, so connect off the menu's thread.
 	task.spawn(function()
@@ -165,7 +169,7 @@ function DeckBuilderController.stop()
 	for _, c in s.connections do
 		c:Disconnect()
 	end
-	s.screen.content:Destroy()
+	DeckBuilderScreen.destroy(s.screen)
 end
 
 return DeckBuilderController

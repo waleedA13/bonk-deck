@@ -7,6 +7,7 @@
 -- counters under it, the status between BACK and the two footer buttons. Tapping (or pressing A on) a card adds a
 -- copy; tapping a deck bar takes one out. Every control is a Selectable button, so a D-pad moves between them.
 
+local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Cards = require(ReplicatedStorage.Shared.Cards)
@@ -45,6 +46,7 @@ type Tile = {
 	tier: string,
 }
 type Counter = { value: TextLabel, box: Frame }
+type Row = { button: TextButton, count: TextLabel }
 type Chip = { button: TextButton, edge: UIStroke, tier: string? }
 
 export type Screen = {
@@ -63,6 +65,8 @@ export type Screen = {
 	tier: string?, -- the rarity chip that is on; nil is ALL
 	page: number,
 	deck: ScrollingFrame, -- the deck list
+	rows: { [string]: Row }, -- its bars, kept between draws so a gamepad's selection survives a tap
+	resized: RBXScriptConnection?,
 	counters: { cards: Counter, aura: Counter, brainrot: Counter },
 	status: TextLabel,
 	statusFace: Frame,
@@ -368,6 +372,8 @@ function DeckBuilderScreen.new(body: Frame, parts: MenuPages.Parts, actions: Act
 		tier = nil,
 		page = 1,
 		deck = nil :: any,
+		rows = {},
+		resized = nil,
 		counters = nil :: any,
 		status = nil :: any,
 		statusFace = nil :: any,
@@ -497,7 +503,7 @@ function DeckBuilderScreen.new(body: Frame, parts: MenuPages.Parts, actions: Act
 	screen.autoBuild.button.BackgroundColor3 = Colors.PanelLight
 	screen.autoBuild.button.TextColor3 = Colors.Text
 	screen.save.button.BackgroundColor3 = Colors.Action
-	body:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+	screen.resized = body:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
 		DeckBuilderScreen.fit(screen)
 	end)
 	DeckBuilderScreen.fit(screen)
@@ -611,7 +617,7 @@ function DeckBuilderScreen.showPage(screen: Screen)
 end
 
 -- A deck bar the player taps to take one copy out: the rarity's colour, picture, name, copies in a box.
-local function deckRow(screen: Screen, cardId: string, copies: number, order: number)
+local function deckRow(screen: Screen, cardId: string, order: number): Row
 	local card = info(cardId)
 	local button = plainButton(cardId, screen.deck)
 	button.LayoutOrder = order
@@ -641,8 +647,8 @@ local function deckRow(screen: Screen, cardId: string, copies: number, order: nu
 	count.Position = UDim2.fromScale(0.985, 0.5)
 	count.Size = UDim2.fromScale(0.8, 0.8)
 	count.SizeConstraint = Enum.SizeConstraint.RelativeYY
-	count.Text = tostring(copies)
 	round(count, UDim.new(0.25, 0))
+	return { button = button, count = count }
 end
 
 local function setCounter(c: Counter, now: number, limit: number, ok: boolean)
@@ -669,8 +675,12 @@ function DeckBuilderScreen.draw(screen: Screen, b: DeckBuilderModel.Builder, sta
 		for _, chip in screen.chips do
 			chip.button:Destroy()
 		end
+		for _, row in screen.rows do
+			row.button:Destroy()
+		end
 		table.clear(screen.tiles)
 		table.clear(screen.chips)
+		table.clear(screen.rows)
 		screen.pool = pool
 		local tiers: { string } = {}
 		for i, id in pool do
@@ -701,15 +711,21 @@ function DeckBuilderScreen.draw(screen: Screen, b: DeckBuilderModel.Builder, sta
 		tile.strip.TextColor3 = if open then Colors.Text else Colors.Action
 		tile.outline.Color = if n > 0 then Colors.Text else Colors.Ink
 	end
-	for _, child in screen.deck:GetChildren() do
-		if child:IsA("GuiButton") then
-			child:Destroy()
-		end
-	end
 	for i, id in pool do
 		local n = DeckBuilderModel.copies(b, id)
+		local row = screen.rows[id]
 		if n > 0 then
-			deckRow(screen, id, n, i)
+			if row == nil then
+				row = deckRow(screen, id, i)
+				screen.rows[id] = row
+			end
+			row.count.Text = tostring(n)
+		elseif row then
+			if GuiService.SelectedObject == row.button then
+				GuiService.SelectedObject = DeckBuilderScreen.firstButton(screen) -- a gamepad keeps a selection
+			end
+			row.button:Destroy()
+			screen.rows[id] = nil
 		end
 	end
 	local totals = DeckBuilderModel.totals(b)
@@ -720,6 +736,22 @@ function DeckBuilderScreen.draw(screen: Screen, b: DeckBuilderModel.Builder, sta
 	screen.status.Text = status.text
 	screen.statusFace.BackgroundColor3 = STATUS_FILL[status.kind]
 	UiKit.setEnabled(screen.save.button, status.canSave)
+end
+
+-- Before the first DeckState: say so, and keep SAVE off.
+function DeckBuilderScreen.loading(screen: Screen)
+	screen.status.Text = "LOADING DECK..."
+	screen.statusFace.BackgroundColor3 = STATUS_FILL.Saving
+	UiKit.setEnabled(screen.save.button, false)
+end
+
+function DeckBuilderScreen.destroy(screen: Screen)
+	if screen.resized then
+		screen.resized:Disconnect()
+	end
+	for _, object in { screen.content, screen.statusHolder, screen.autoBuild.holder, screen.save.holder } do
+		object:Destroy()
+	end
 end
 
 -- The first control for a gamepad: the first card on the page.

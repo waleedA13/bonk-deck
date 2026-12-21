@@ -48,6 +48,20 @@ end
 local NO_OP = { add = function() end, remove = function() end, autoBuild = function() end, save = function() end }
 
 describe("DeckBuilderScreen", function()
+	it("says it is loading, with SAVE off, before the first deck arrives", function()
+		local gui = Instance.new("ScreenGui")
+		local body = Instance.new("Frame")
+		body.Size = UDim2.fromOffset(1280, 720)
+		body.Parent = gui
+		local screen = DeckBuilderScreen.new(body, parts(), NO_OP)
+		DeckBuilderScreen.loading(screen)
+		expect(screen.status.Text).toBe("LOADING DECK...")
+		expect(screen.save.button.Interactable).toBe(false)
+		DeckBuilderScreen.destroy(screen)
+		expect(screen.content.Parent).toBeNil()
+		gui:Destroy()
+	end)
+
 	it("draws a card per owned card, the deck list, the counters and the status", function()
 		local gui = Instance.new("ScreenGui")
 		local body = Instance.new("Frame")
@@ -107,7 +121,17 @@ describe("DeckBuilderScreen", function()
 			end
 		end
 
+		-- a deck bar lives on between draws (a gamepad's selection sits on it) and goes with its last copy
+		local id = next(screen.rows) :: string
+		local bar = screen.rows[id].button
+		DeckBuilderScreen.draw(screen, b, { text = "READY TO SAVE", kind = "Ready", canSave = true })
+		expect(screen.rows[id].button).toBe(bar)
+		for _ = 1, Config.Deck.MaxCopies do
+			DeckBuilderModel.remove(b, id)
+		end
 		DeckBuilderScreen.draw(screen, b, { text = "ADD 3 MORE CARDS", kind = "Problem", canSave = false })
+		expect(screen.rows[id]).toBeNil()
+		expect(bar.Parent).toBeNil()
 		expect(screen.save.button.Interactable).toBe(false)
 		expect(screen.statusFace.BackgroundColor3).toEqual(UiStyle.Colors.Danger)
 		gui:Destroy()
