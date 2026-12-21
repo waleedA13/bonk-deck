@@ -489,4 +489,34 @@ describe("DraftService card levels (#107)", function()
 	end)
 end)
 
+describe("DraftService weapon cards (#177, the draft path)", function()
+	it("builds a picked weapon card into combat at the close, so it gives the weapon for the match", function()
+		use({ card("NoodleSniper") })
+		draft()
+		expect((DraftService.pick(1, "NoodleSniper"))).toBe(true)
+		expect(builds[1]).toBeNil() -- nothing replicated shows it during the draft
+		DraftService.phase("Round", snap("Round"))
+		expect(CardBuild.weapon(builds[1])).toBe("NoodleSniper")
+		-- the next draft keeps it in the build: it lasts the match
+		use({ THICC })
+		draft()
+		DraftService.pick(1, "ThiccSkin")
+		DraftService.phase("Round", snap("Round", { round = 2 }))
+		expect(CardBuild.weapon(builds[1])).toBe("NoodleSniper")
+		-- a new match takes it away
+		DraftService.phase("Intermission", snap("Intermission"))
+		expect(CardBuild.weapon(builds[1])).toBe(nil)
+	end)
+
+	it("never offers a 2nd copy of the weapon card a player already holds", function()
+		use({ card("NoodleSniper") })
+		draft()
+		DraftService.pick(1, "NoodleSniper")
+		DraftService.phase("Round", snap("Round"))
+		draft()
+		expect(DraftService.offersFor(1)).toEqual({})
+		expect(DraftService.offersFor(2)).toEqual({}) -- the close auto-picked it for 2 and 3 too
+	end)
+end)
+
 return nil

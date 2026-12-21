@@ -39,7 +39,6 @@ local HEAR_RANGE = 25 -- studs: a bot notices someone this close whichever way i
 local STORM_MARGIN = 8 -- studs inside the circle a bot keeps to (a quarter of the circle once it is smaller)
 local COVER_SECONDS = 2.5 -- how long a bot hides once in cover
 local COVER_COOLDOWN = 6 -- before it hides again
-local SNIPER_CHANCE = 0.3 -- bots that take the Noodle Sniper in the lobby
 local HISTORY = 8 -- position samples kept per combatant for tracking lag
 local FACING_DOT = math.cos(math.rad(3)) -- turn the facing only when it is off by more than this
 -- studs/s across the floor: far above any walk speed a card gives; up, 1.5 times this (Moon Shoes jumps reach
@@ -295,10 +294,9 @@ local function respawnFor(bot: Bot): RoundService.Respawn
 				bot.facing = nil
 			end)
 		)
+		-- #177: a bot spawns with the starter pistol like everyone; its weapon cards from the draft (BotDraft) give it
+		-- the Chicken Blaster or the Noodle Sniper through DraftService, the same way as a player's.
 		CombatService.track(bot.id, model, bot.shooter)
-		if workspace:GetAttribute("WeaponPicksOpen") == true and rng:NextNumber() < SNIPER_CHANCE then
-			CombatService.pickWeapon(bot.shooter, { weaponId = WeaponConfig.PickOrder[2] })
-		end
 		if old and old ~= model then
 			old:Destroy() -- last life's ragdoll; combat already dropped it for the new body
 		end

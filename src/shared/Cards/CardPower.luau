@@ -20,7 +20,7 @@ local WeaponConfig = require(script.Parent.Parent.Weapons.WeaponConfig)
 local CardPower = {}
 
 export type Fighter = {
-	weapon: string, -- a WeaponConfig weapon id
+	weapon: string, -- a WeaponConfig weapon id; a weapon card in `cards` swaps it, the latest one winning (#177)
 	cards: { string }, -- Upgrade card ids held, one entry per copy
 	curses: { string }?, -- Curse card ids on this fighter (they are the Leader)
 	hitChance: number?, -- this fighter's aim, in place of Options.hitChance (a better or worse player)
@@ -89,9 +89,24 @@ local function resolve(base: number, modifiers: { { add: number?, mul: number?, 
 	return math.max(0, (base + added) * multiplier)
 end
 
+-- The weapon a fighter fires: the latest weapon card's (#177, as CardBuild.weapon), else their own.
+function CardPower.weaponOf(fighter: Fighter): string
+	local weaponId = fighter.weapon
+	for _, id in fighter.cards do
+		local card = Cards.get(id)
+		for _, effect in if card then card.effects else {} do
+			if effect.kind == "weapon" then
+				weaponId = (effect :: CardTypes.WeaponEffect).weapon
+			end
+		end
+	end
+	return weaponId
+end
+
 function CardPower.stats(fighter: Fighter): Stats
-	local weapon = WeaponConfig.Weapons[fighter.weapon]
-	assert(weapon, `CardPower: unknown weapon {fighter.weapon}`)
+	local weaponId = CardPower.weaponOf(fighter)
+	local weapon = WeaponConfig.Weapons[weaponId]
+	assert(weapon, `CardPower: unknown weapon {weaponId}`)
 	local modifiers: { [string]: { { add: number?, mul: number?, copy: number } } } = {}
 	local copies: { [string]: number } = {}
 	local healthAdds: { { add: number?, mul: number?, copy: number } } = {}
@@ -321,22 +336,28 @@ function CardPower.measurable(card: CardTypes.Card): boolean
 			return true
 		elseif effect.kind == "curse" and (effect :: CardTypes.CurseEffect).stat ~= nil then
 			return true
+		elseif effect.kind == "weapon" then
+			return true -- #177: the duel fires the card's weapon instead of the starter
 		end
 	end
 	return false
 end
 
 -- The share of duels a card adds (an Upgrade, on its holder) or takes away (a Curse, on its target), against the same
--- build without it, averaged over every weapon pairing. 0.1 means 50% becomes 60%. nil: the duel can't see it.
+-- build without it, averaged over every weapon pairing (WeaponConfig.Order: the starter and both card weapons, #177).
+-- A weapon card (#177) is measured from the starter only: the same fighter with the starter against with the card's
+-- weapon, against every weapon. 0.1 means 50% becomes 60%. nil: the duel can't see it.
 -- `holding` is what the fighter already has (one copy each by default: none).
 function CardPower.cardValue(id: string, rng: Random, trials: number, holding: { string }?, options: Options?): number?
 	local card = Cards.get(id)
 	if not card or not CardPower.measurable(card) then
 		return nil
 	end
+	local isWeapon = card.effects[1] ~= nil and card.effects[1].kind == "weapon"
+	local mineList = if isWeapon then { WeaponConfig.DefaultWeaponId } else WeaponConfig.Order
 	local total, pairs = 0, 0
-	for _, mine in WeaponConfig.PickOrder do
-		for _, theirs in WeaponConfig.PickOrder do
+	for _, mine in mineList do
+		for _, theirs in WeaponConfig.Order do
 			local base: Fighter = { weapon = mine, cards = table.clone(holding or {}) }
 			local with: Fighter = { weapon = mine, cards = table.clone(holding or {}) }
 			if card.type == "Curse" then
