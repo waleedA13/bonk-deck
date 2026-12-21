@@ -69,6 +69,7 @@ type Setup = {
 	delayFor: { [Player]: number }, -- one player's load takes this long instead (a hung load)
 	loadError: { message: string? },
 	left: { [Player]: boolean },
+	kept: { [Player]: boolean }, -- whether the copy the load started with was still in StarterPlayer at its end
 }
 
 type Options = {
@@ -107,6 +108,7 @@ local function setup(options: Options?): Setup
 		delayFor = {},
 		loadError = { message = nil },
 		left = {},
+		kept = {},
 	} :: Setup
 	s.service = SkinService.new({
 		skins = if opts.noFolder then nil else folder,
@@ -131,6 +133,7 @@ local function setup(options: Options?): Setup
 			if delay > 0 then
 				task.wait(delay)
 			end
+			s.kept[player] = found == nil or found.Parent == starter
 			if s.loadError.message then
 				error(s.loadError.message)
 			end
@@ -344,6 +347,32 @@ describe("SkinService.loadCharacter", function()
 		expect(s.starter:FindFirstChild("StarterCharacter")).toBe(nil)
 		s.service:loadCharacter(after) -- the late finish didn't leave the lock held
 		expect(#s.loads).toBe(3)
+	end)
+
+	it("lets waiters behind a hung load take over one at a time, never from each other", function()
+		local s = setup({ lockSeconds = 0.2 })
+		local stuck = joined(s, 1, "SirYapsalot")
+		local b = joined(s, 2, "CapyBaraBa")
+		local c = joined(s, 3, "SirYapsalot")
+		s.delayFor[stuck] = 1
+		s.delayFor[b] = 0.1 -- each load is shorter than lockSeconds, so nobody should take it from them
+		s.delayFor[c] = 0.1
+		local done = 0
+		for _, player in { stuck, b, c } do
+			task.spawn(function()
+				s.service:loadCharacter(player)
+				done += 1
+			end)
+		end
+		local started = os.clock()
+		while done < 3 and os.clock() - started < 3 do
+			task.wait()
+		end
+		expect(done).toBe(3)
+		expect(s.kept[b]).toBe(true)
+		expect(s.kept[c]).toBe(true)
+		expect(s.kept[stuck]).toBe(false) -- the hung one is the only load given up on
+		expect(s.starter:FindFirstChild("StarterCharacter")).toBe(nil)
 	end)
 
 	it("doesn't spawn a player who left while waiting for their turn", function()
