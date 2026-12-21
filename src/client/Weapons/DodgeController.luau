@@ -10,6 +10,8 @@
 -- standing still, so nothing here assumes a camera mode.
 -- Feel (#18) owns the dodge animation (Remotes.Dodged for everyone, including this player) and the charge pips on
 -- the HUD (from the two attributes).
+-- A knocked-out body is never pushed: no dash starts on it, and a knockout mid-dash ends the push (#164).
+-- Spec: tests/unit/client/Weapons/DodgeController.spec.luau
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -19,21 +21,49 @@ local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
 local CombatInput = require(script.Parent.CombatInput)
 
--- How hard the dash may push (newtons-like engine units); enough for an R15 character, low enough not to fling it.
-local DASH_MAX_FORCE = 40000
 -- A dodge sent and not answered (no `Dodged` echo) for this long was refused; stop counting it. Longer than any
 -- round trip a playable connection has.
 local PENDING_TIMEOUT = 2
 
 local DodgeController = {}
 
+-- How hard the dash may push (newtons-like engine units); enough for an R15 character, low enough not to fling it.
+DodgeController.DashMaxForce = 40000
+
 local function flat(v: Vector3): Vector3?
 	local f = Vector3.new(v.X, 0, v.Z)
 	return if f.Magnitude > 0.1 then f.Unit else nil
 end
 
+-- Whether the dash may keep pushing a body (#164): only a live one. `ragdolled` is the character's `Ragdolled`
+-- attribute, which the server sets on a knockout (it can arrive before this client sees health reach 0).
+function DodgeController.pushMayRun(health: number, ragdolled: unknown): boolean
+	return health > 0 and ragdolled ~= true
+end
+
+-- How long after the push the dash's speed still carries the body. A live Humanoid brakes it in about 0.1 s (3
+-- studs, measured in Studio); a dead one doesn't brake at all.
+DodgeController.SettleSeconds = 0.15
+
+-- Takes the sideways speed off every part of a knocked-out body and leaves falling alone. Without it the dash's
+-- 60 studs/s carries the ragdoll about 26 studs (measured in Studio, #164), because a dead Humanoid no longer
+-- brakes. Its client owns the loose limbs (Ragdoll pins them to the player), so this is where it has to happen.
+local function stopSliding(character: Model)
+	for _, part in character:GetDescendants() do
+		if part:IsA("BasePart") and not part.Anchored then
+			local v = part.AssemblyLinearVelocity
+			part.AssemblyLinearVelocity = Vector3.new(0, v.Y, 0)
+		end
+	end
+end
+
 -- Pushes `root` along `direction` for the dash time. The pieces go with the character if it is removed first.
-local function dash(root: BasePart, direction: Vector3)
+-- A knockout (Died, or `Ragdolled` turning true) during the dash or while its speed still carries ends the push
+-- and stops the slide, so the ragdoll drops where it is instead of skidding on (#164).
+function DodgeController.dash(character: Model, humanoid: Humanoid, root: BasePart, direction: Vector3)
+	if not DodgeController.pushMayRun(humanoid.Health, character:GetAttribute("Ragdolled")) then
+		return
+	end
 	local c = DodgeRules.Config
 	local attachment = Instance.new("Attachment")
 	attachment.Name = "DodgeAttachment"
@@ -46,12 +76,32 @@ local function dash(root: BasePart, direction: Vector3)
 	push.PrimaryTangentAxis = Vector3.xAxis
 	push.SecondaryTangentAxis = Vector3.zAxis
 	push.PlaneVelocity = Vector2.new(direction.X, direction.Z) * c.DashSpeed
-	push.MaxForce = DASH_MAX_FORCE
+	push.MaxForce = DodgeController.DashMaxForce
 	push.Parent = root
-	task.delay(c.DashSeconds, function()
+
+	local function endPush()
 		push:Destroy()
 		attachment:Destroy()
+	end
+	local died: RBXScriptConnection
+	local ragdolled: RBXScriptConnection
+	local function stopWatching()
+		died:Disconnect()
+		ragdolled:Disconnect()
+	end
+	local function knockedOut()
+		stopWatching()
+		endPush()
+		stopSliding(character)
+	end
+	died = humanoid.Died:Once(knockedOut)
+	ragdolled = character:GetAttributeChangedSignal("Ragdolled"):Connect(function()
+		if character:GetAttribute("Ragdolled") == true then
+			knockedOut()
+		end
 	end)
+	task.delay(c.DashSeconds, endPush)
+	task.delay(c.DashSeconds + DodgeController.SettleSeconds, stopWatching)
 end
 
 function DodgeController.start()
@@ -87,9 +137,17 @@ function DodgeController.start()
 
 	CombatInput.get().Dodge.Pressed:Connect(function()
 		local character = player.Character
-		local root = character and character:FindFirstChild("HumanoidRootPart")
-		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-		if not root or not root:IsA("BasePart") or not humanoid or humanoid.Health <= 0 then
+		if not character then
+			return
+		end
+		local root = character:FindFirstChild("HumanoidRootPart")
+		local humanoid = character:FindFirstChildOfClass("Humanoid")
+		if
+			not root
+			or not root:IsA("BasePart")
+			or not humanoid
+			or not DodgeController.pushMayRun(humanoid.Health, character:GetAttribute("Ragdolled"))
+		then
 			return
 		end
 		if not DodgeRules.tryUse(predicted, workspace:GetServerTimeNow()) then
@@ -103,7 +161,7 @@ function DodgeController.start()
 		local payload: Types.DodgePayload = { direction = direction }
 		Remotes.Dodge:FireServer(payload)
 		table.insert(pending, workspace:GetServerTimeNow())
-		dash(root, direction)
+		DodgeController.dash(character, humanoid, root, direction)
 		-- A refused dodge gets no echo and changes no attribute: drop it from `pending` once it times out.
 		task.delay(PENDING_TIMEOUT + 0.05, syncFromServer)
 	end)
