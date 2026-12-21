@@ -66,7 +66,8 @@ RECOLOUR = {
     ("Foot", (3, 5)): "lace",
 }
 BELT_Z = 2.29  # height of the belt over the tee
-CUFF_Z = 0.85  # boot shells wholly above this are the folded cuff
+TAIL_COLS, TAIL_DROP = 14, 0.24  # the shirt tail over the back: columns, and how far its middle hangs under the belt
+CUFF_Z = 0.85 # boot shells wholly above this are the folded cuff
 CELLS = {name: (i % 8, i // 8) for i, name in enumerate(PALETTE)}  # new palette cell of each colour
 assert len(CELLS) <= 64
 
@@ -418,6 +419,22 @@ def build_belt(body):
         r = max(reach) + 0.012
         rows.append([d * rr + Vector((0, 0, z)) for rr, z in (
             (r - 0.05, BELT_Z - 0.07), (r + 0.025, BELT_Z - 0.065), (r + 0.025, BELT_Z + 0.065), (r - 0.05, BELT_Z + 0.07))])
+    # Shirt tail: one clean curtain over the back, because the body's own hem there is ragged and shows the
+    # trousers through a notch, which reads as a dark line in game.
+    def reach(d, z):
+        hit = tree.ray_cast(inv @ (d * 0.8 + Vector((0, 0, z))), (inv.to_3x3() @ -d).normalized(), 0.8)[0]
+        return (body.matrix_world @ hit).xy.length if hit else 0.0
+
+    top, tail = BELT_Z - 0.05, []
+    for i in range(TAIL_COLS + 1):
+        t = i / TAIL_COLS
+        a = math.radians(15 + 150 * t)  # the back is +Y
+        d = Vector((math.cos(a), math.sin(a), 0))
+        low = top - 0.03 - TAIL_DROP * math.sin(math.pi * t) ** 0.6
+        r = max(reach(d, low + (top - low) * k / 4) for k in range(5)) + 0.015
+        assert r > 0.015, f"tail ray {i} missed the torso"
+        tail.append([d * rr + Vector((0, 0, z)) for rr, z in ((r - 0.04, top), (r, top - 0.03), (r, low), (r - 0.04, low + 0.005))])
+    piece(grid("Tail", tail), "tee", bone="Hips")
     front = min(p.y for row in rows for p in row)
     piece(grid("Belt", rows, close_u=True), "belt", bone="Hips")
     piece(rounded_box("Buckle", (0, front - 0.005, BELT_Z), (0.2, 0.06, 0.16), 0.015), "silver", bone="Hips", smooth=False)
