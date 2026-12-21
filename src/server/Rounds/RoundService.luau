@@ -913,7 +913,7 @@ playerRespawn = function(player: Player): Respawn
 			return nil
 		end
 		loading[player] = true
-		-- #182: in the player's picked skin (or their own avatar); SkinService runs one load at a time
+		-- #182: in the player's picked skin ("Avatar" spawns the DefaultSkin); SkinService runs one load at a time
 		local ok, err = pcall(function(): nil
 			SkinService.spawn(player)
 			return nil

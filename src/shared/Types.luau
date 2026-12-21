@@ -317,7 +317,8 @@ export type MatchReward = {
 
 -- Skins (#182) ------------------------------------------------------------------------------------------------------
 
--- A skin's id: its model's name in ReplicatedStorage.Skins, or "Avatar" for the player's own Roblox look.
+-- A skin's id: its model's name in ReplicatedStorage.Skins, or "Avatar" for the menu's YOUR AVATAR (kept as the
+-- pick, spawned in the DefaultSkin).
 export type SkinId = string
 
 -- EquipSkin, client to server: the skin id to wear from the next spawn on. Untrusted: the server checks it is a

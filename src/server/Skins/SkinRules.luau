@@ -5,13 +5,15 @@
 -- `owned`, and nothing else here.
 -- Spec: tests/unit/server/Skins/SkinRules.spec.luau
 
+local CombatConfig = require(script.Parent.Parent.Combat.CombatConfig)
 local ProfileSchema = require(script.Parent.Parent.Data.ProfileSchema)
 local ShotRules = require(script.Parent.Parent.Combat.ShotRules)
 
 local SkinRules = {}
 
--- The id for "no skin": the player's own Roblox look. The main menu's Characters page sends it for YOUR AVATAR
--- (HANDOFF §7, 2026-12-15). Always allowed; never a model name.
+-- The id the main menu's Characters page sends for YOUR AVATAR (HANDOFF §7, 2026-12-15). Always allowed, saved and
+-- shown in EquippedSkin so the menu keeps the pick, but players never wear their own avatar in a match (the
+-- 2026-12-13 and 2026-12-15 rows): it spawns in the DefaultSkin (`body`). Never a model name.
 SkinRules.Avatar = "Avatar"
 
 -- The longest skin id, in bytes: the same cap the save holds.
@@ -19,6 +21,13 @@ SkinRules.MaxIdLength = ProfileSchema.MAX_SKIN_ID_LENGTH
 
 -- EquipSkin rate limit, like PickWeapon: a player tapping through the portraits sends about 2 a second.
 SkinRules.RequestsPerSecond = 4
+
+-- Hit zone fit (`fitWarnings`): the zones are fixed sizes round the root (CombatConfig), sized on the default R15
+-- body. Its root stands this high over the floor (HipHeight 2.19 plus half the 2-stud root, measured in Studio
+-- 2026-12-21; RoundService's ROOT_ABOVE_PAD of 3 is the same body rounded), and its head centre sits
+-- CombatConfig.HeadOffset above the root. A skin further off than FitTolerance gets a warning at start.
+SkinRules.DefaultRootHeight = 3.19
+SkinRules.FitTolerance = 0.5
 
 export type Limit = ShotRules.Limit
 export type Reject = "RateLimited" | "BadPayload" | "NotOwned"
@@ -32,6 +41,9 @@ export type ModelFacts = {
 	hasRoot: boolean, -- a HumanoidRootPart that is a BasePart
 	hasHead: boolean, -- a Head that is a BasePart
 	scripts: number, -- Scripts, LocalScripts and ModuleScripts anywhere in it
+	archivable: boolean, -- the model and everything in it: Clone() skips the rest, and gives nil for the model
+	headOffset: number?, -- the Head's centre above the root's, in studs (nil with no Head)
+	rootHeight: number, -- the root's centre over the floor: Humanoid.HipHeight plus half the root's height
 }
 
 function SkinRules.newLimit(): Limit
@@ -65,21 +77,42 @@ function SkinRules.ownedAttribute(owned: { [string]: boolean }): string
 	return table.concat(ids, ",")
 end
 
--- Whether a player who owns `owned` may wear `id`: an owned skin or their own avatar.
+-- Whether a player who owns `owned` may pick `id`: an owned skin or "Avatar" (which spawns in the DefaultSkin).
 function SkinRules.canWear(id: string, owned: { [string]: boolean }): boolean
 	return id == SkinRules.Avatar or owned[id] == true
 end
 
--- What a player wears: their saved pick while they can still wear it; otherwise (no pick yet, "" in an old save, or
--- a skin gone from the game) the folder's DefaultSkin when they own it; otherwise their own avatar.
-function SkinRules.resolve(saved: string?, owned: { [string]: boolean }, default: string?): string
-	if saved and saved ~= "" and SkinRules.canWear(saved, owned) then
-		return saved
-	end
+-- The skin to spawn when there is no pick to use: the folder's DefaultSkin when owned, else the first owned skin by
+-- name; nil when the game has no skins.
+local function fallback(owned: { [string]: boolean }, default: string?): string?
 	if default and owned[default] then
 		return default
 	end
-	return SkinRules.Avatar
+	local first: string? = nil
+	for id in owned do
+		if first == nil or id < first then
+			first = id
+		end
+	end
+	return first
+end
+
+-- The player's pick (EquippedSkin): their saved pick while they can still wear it ("Avatar" included); otherwise
+-- (no pick yet, "" in an old save, or a skin gone from the game) the fallback skin. nil: no skins in the game.
+function SkinRules.resolve(saved: string?, owned: { [string]: boolean }, default: string?): string?
+	if saved and saved ~= "" and SkinRules.canWear(saved, owned) then
+		return saved
+	end
+	return fallback(owned, default)
+end
+
+-- The skin a pick spawns in: an owned skin as itself; "Avatar", nothing or anything else in the fallback skin (never
+-- the player's own avatar). nil: no skins in the game, so the place's own StarterCharacter (if any) spawns.
+function SkinRules.body(pick: string?, owned: { [string]: boolean }, default: string?): string?
+	if pick and owned[pick] then
+		return pick
+	end
+	return fallback(owned, default)
 end
 
 -- One EquipSkin request: the rate limit first (bad payloads count too), then the payload, then ownership. Returns the
@@ -111,7 +144,7 @@ function SkinRules.modelProblem(facts: ModelFacts): string?
 		return "not a Model"
 	end
 	if facts.name == SkinRules.Avatar then
-		return `"{SkinRules.Avatar}" is the id for no skin`
+		return `"{SkinRules.Avatar}" is the menu's id for the avatar pick`
 	end
 	if not ProfileSchema.isSkinId(facts.name) or string.find(facts.name, ",", 1, true) then
 		return "its name can't be a skin id (1 to 64 bytes, no commas)"
@@ -131,7 +164,34 @@ function SkinRules.modelProblem(facts: ModelFacts): string?
 	if facts.scripts > 0 then
 		return `has {facts.scripts} scripts, needs none`
 	end
+	if not facts.archivable then
+		return "it, or a part of it, isn't Archivable, so it can't be copied to spawn"
+	end
 	return nil
+end
+
+-- Warnings, not refusals, for a usable skin whose body sits off the shared hit zones by more than FitTolerance: the
+-- head zone would miss its head, or the capsule would sink into the floor or float off it. {} when it fits.
+function SkinRules.fitWarnings(facts: ModelFacts): { string }
+	local warnings = {}
+	local head = facts.headOffset
+	if head and math.abs(head - CombatConfig.HeadOffset) > SkinRules.FitTolerance then
+		table.insert(
+			warnings,
+			string.format("its head is %.2f above the root, the head zone %.2f", head, CombatConfig.HeadOffset)
+		)
+	end
+	if math.abs(facts.rootHeight - SkinRules.DefaultRootHeight) > SkinRules.FitTolerance then
+		table.insert(
+			warnings,
+			string.format(
+				"its root stands %.2f over the floor, the hit zones expect %.2f",
+				facts.rootHeight,
+				SkinRules.DefaultRootHeight
+			)
+		)
+	end
+	return warnings
 end
 
 return SkinRules

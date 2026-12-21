@@ -1,14 +1,16 @@
 --!strict
 -- Skins on the server (#182, the server half of #30). The rules are SkinRules'; this file is the state and wiring.
 --   Join: the Player attribute `OwnedSkins` (owned ids joined by commas) at once; once the save loads, `EquippedSkin`
---     (the saved pick if they can still wear it, else the Skins folder's `DefaultSkin`, else "Avatar").
+--     (the saved pick if they can still wear it, else the Skins folder's `DefaultSkin`, else the first owned skin).
 --   EquipSkin: rate limit, payload, ownership, a loaded save (DataRuntime.setEquippedSkin), then `EquippedSkin`. A
 --     refusal changes nothing and sends nothing, so the picker snaps back to `EquippedSkin`.
 --   Spawn: RoundService loads every player's body through `spawn`. A skin spawns as a copy of its model put
 --     in StarterPlayer as `StarterCharacter` for that one LoadCharacterAsync (so the engine still adds the stock
 --     Animate and StarterCharacterScripts), taken out again right after. Loads run one at a time, so two players
---     never share StarterPlayer. "Avatar" loads with no StarterCharacter: the player's own look. The place's own
---     StarterCharacter, if it has one, is taken out at start when there are skins, so "Avatar" means the avatar.
+--     never share StarterPlayer; a load holding it past `lockSeconds` is given up on (its copy taken away) so a hung
+--     load can't block everyone. "Avatar" spawns in the DefaultSkin: players never wear their own avatar in a match
+--     (HANDOFF §7, 2026-12-13 and 2026-12-15). With skins, the place's own StarterCharacter is taken out at start and
+--     kept only as the body for a skin that can't be copied; with no usable skin it stays where it is (a warning).
 --   A pick changes the next spawn only, never the body a player stands in (never mid-round).
 -- Skins never change the hitbox: combat's hit zones are fixed sizes round the root and head (CombatConfig), the same
 -- for every body, and a model without a HumanoidRootPart and Head isn't a skin (SkinRules.modelProblem).
@@ -24,6 +26,7 @@ local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local SkinRules = require(script.Parent.SkinRules)
 
 local STARTER_NAME = "StarterCharacter"
+local LOCK_SECONDS = 5 -- a LoadCharacterAsync with a StarterCharacter takes well under this (PR #191's timing)
 
 export type Deps = {
 	skins: Instance?, -- ReplicatedStorage.Skins; nil: no skins, everyone in their own avatar
@@ -32,6 +35,8 @@ export type Deps = {
 	saved: (player: Player) -> string?, -- DataRuntime.equippedSkin
 	save: (player: Player, id: string) -> boolean, -- DataRuntime.setEquippedSkin
 	whenLoaded: (player: Player, callback: (loaded: boolean) -> ()) -> (), -- DataRuntime.whenLoaded
+	isInGame: ((player: Player) -> boolean)?, -- player.Parent == Players; nil: always (specs)
+	lockSeconds: number?, -- the longest wait for another load; nil: LOCK_SECONDS
 }
 
 local SkinService = {}
@@ -46,7 +51,10 @@ export type SkinService = typeof(setmetatable(
 		_default: string?,
 		_equipped: { [Player]: string },
 		_limits: { [Player]: SkinRules.Limit },
-		_loading: boolean, -- a load is using StarterPlayer
+		_fallback: Model?, -- the place's own StarterCharacter, taken out of StarterPlayer
+		_holder: number?, -- the load using StarterPlayer now (a serial), nil when free
+		_serial: number,
+		_copy: Model?, -- that load's StarterCharacter copy
 	},
 	SkinService
 ))
@@ -77,6 +85,17 @@ local function facts(item: Instance): SkinRules.ModelFacts
 		scripts = countOf(item, function(d)
 			return d:IsA("LuaSourceContainer")
 		end),
+		archivable = item.Archivable and countOf(item, function(d)
+			return not d.Archivable
+		end) == 0,
+		headOffset = if root
+				and root:IsA("BasePart")
+				and head
+				and head:IsA("BasePart")
+			then head.Position.Y - root.Position.Y
+			else nil,
+		rootHeight = (if humanoid then (humanoid :: Humanoid).HipHeight else 0)
+			+ (if root and root:IsA("BasePart") then root.Size.Y / 2 else 0),
 	}
 end
 
@@ -86,23 +105,29 @@ function SkinService.new(deps: Deps): SkinService
 	local folder = deps.skins
 	if folder then
 		for _, item in folder:GetChildren() do
-			local problem = SkinRules.modelProblem(facts(item))
+			local itemFacts = facts(item)
+			local problem = SkinRules.modelProblem(itemFacts)
 			if problem then
 				warn(`[Skins] {item:GetFullName()} is not a usable skin: {problem}`)
 			elseif not models[item.Name] then
 				models[item.Name] = item :: Model
 				table.insert(available, item.Name)
+				for _, fit in SkinRules.fitWarnings(itemFacts) do
+					warn(`[Skins] {item:GetFullName()} is off the shared hit zones: {fit}`)
+				end
 			end
 		end
 	end
 	local owned = SkinRules.owned(available)
 	local default = if folder then folder:GetAttribute("DefaultSkin") else nil
-	if #available > 0 then
-		-- Spawns choose between a skin and the avatar per player now, so the place's own StarterCharacter can't stay.
-		local placeDefault = deps.starterPlayer:FindFirstChild(STARTER_NAME)
-		if placeDefault then
-			placeDefault.Parent = nil
-		end
+	local fallback: Model? = nil
+	local placeDefault = deps.starterPlayer:FindFirstChild(STARTER_NAME)
+	if #available == 0 then
+		warn("[Skins] no usable skins: players spawn as the place's own StarterCharacter, if it has one")
+	elseif placeDefault and placeDefault:IsA("Model") then
+		-- Each spawn puts its own copy there; two StarterCharacters would leave the engine to pick one.
+		fallback = placeDefault
+		placeDefault.Parent = nil
 	end
 	return setmetatable({
 		_deps = deps,
@@ -112,13 +137,35 @@ function SkinService.new(deps: Deps): SkinService
 		_default = if type(default) == "string" then default else nil,
 		_equipped = {},
 		_limits = {},
-		_loading = false,
+		_fallback = fallback,
+		_holder = nil,
+		_serial = 0,
+		_copy = nil,
 	}, SkinService)
 end
 
--- What the player wears at their next spawn.
-local function wearing(self: SkinService, player: Player): string
-	return self._equipped[player] or SkinRules.resolve(nil, self._owned, self._default)
+-- The body for the player's next spawn: a copy of their skin, or of the place's own StarterCharacter when the skin
+-- can't be copied; nil for none (the engine then spawns the player's avatar, which only a place with neither does).
+local function copyFor(self: SkinService, player: Player): Model?
+	local id = SkinRules.body(self._equipped[player], self._owned, self._default)
+	local model = if id then self._models[id] else nil
+	local copy = if model then model:Clone() else nil
+	if model and not copy then
+		warn(`[Skins] {model:GetFullName()} can't be copied (Archivable is off); spawning the fallback body`)
+	end
+	local fallback = self._fallback
+	if not copy and fallback then
+		copy = fallback:Clone()
+	end
+	return copy
+end
+
+local function clearCopy(self: SkinService)
+	local copy = self._copy
+	self._copy = nil
+	if copy then
+		copy:Destroy()
+	end
 end
 
 -- Players.PlayerAdded: OwnedSkins now, EquippedSkin once the save loads (nothing if it never does: they're kicked).
@@ -129,8 +176,10 @@ function SkinService.playerAdded(self: SkinService, player: Player)
 			return
 		end
 		local id = SkinRules.resolve(self._deps.saved(player), self._owned, self._default)
-		self._equipped[player] = id
-		player:SetAttribute("EquippedSkin", id)
+		if id then
+			self._equipped[player] = id
+			player:SetAttribute("EquippedSkin", id)
+		end
 	end)
 end
 
@@ -156,30 +205,41 @@ function SkinService.equip(self: SkinService, player: Player, payload: unknown, 
 	return id, nil
 end
 
--- Spawns the player in what they wear (LoadCharacterAsync through deps.load). Yields; one load at a time. An error
--- from the load is passed on after StarterPlayer is put back.
+-- Spawns the player in their skin (LoadCharacterAsync through deps.load). Yields; one load at a time, waiting at most
+-- lockSeconds for the one before. Returns without spawning a player who left while waiting. An error from the load
+-- is passed on after StarterPlayer is put back; every path frees StarterPlayer.
 function SkinService.loadCharacter(self: SkinService, player: Player)
-	while self._loading do
+	local deps = self._deps
+	local lockSeconds = deps.lockSeconds or LOCK_SECONDS
+	local deadline = os.clock() + lockSeconds
+	while self._holder ~= nil and os.clock() < deadline do
 		task.wait()
 	end
-	self._loading = true
-	local model = self._models[wearing(self, player)]
-	local copy: Model? = nil
-	if model then
-		copy = model:Clone()
-		local made = copy :: Model
-		made.Name = STARTER_NAME
-		made.Parent = self._deps.starterPlayer
+	local isInGame = deps.isInGame
+	if isInGame and not isInGame(player) then
+		return
 	end
-	local load = self._deps.load
+	if self._holder ~= nil then
+		warn(`[Skins] a character load held StarterPlayer for over {lockSeconds} s; going on without it`)
+		clearCopy(self)
+	end
+	self._serial += 1
+	local mine = self._serial
+	self._holder = mine
 	local ok, err = pcall(function(): nil
-		load(player)
+		local copy = copyFor(self, player)
+		if copy then
+			copy.Name = STARTER_NAME
+			self._copy = copy
+			copy.Parent = deps.starterPlayer
+		end
+		deps.load(player)
 		return nil
 	end)
-	if copy then
-		copy:Destroy()
+	if self._holder == mine then
+		clearCopy(self)
+		self._holder = nil
 	end
-	self._loading = false
 	if not ok then
 		error(err, 0)
 	end
@@ -216,6 +276,9 @@ function SkinService.start()
 		saved = DataRuntime.equippedSkin,
 		save = DataRuntime.setEquippedSkin,
 		whenLoaded = DataRuntime.whenLoaded,
+		isInGame = function(player: Player): boolean
+			return player.Parent == Players
+		end,
 	})
 	current = service
 	Players.PlayerAdded:Connect(function(player: Player)

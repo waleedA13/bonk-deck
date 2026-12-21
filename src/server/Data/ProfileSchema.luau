@@ -36,8 +36,8 @@ export type PlayerData = {
 	decks: { Types.Deck },
 	packs: number, -- unopened card packs (#107): one per level gained, never sold
 	packPity: number, -- packs opened since the last pity pack (PackRoller)
-	-- The skin the player picked (#182): a skin id, "Avatar" for their own look, or "" for no pick yet (then they wear
-	-- the Skins folder's DefaultSkin). SkinService checks it is still a skin they own before they spawn in it.
+	-- The skin the player picked (#182): a skin id, "Avatar" (the menu's YOUR AVATAR, spawned in the DefaultSkin), or
+	-- "" for no pick yet (then they wear the DefaultSkin). SkinService checks it is still a skin they own first.
 	equippedSkin: string,
 }
 
