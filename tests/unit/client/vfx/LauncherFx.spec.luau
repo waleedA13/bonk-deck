@@ -3,10 +3,12 @@
 -- running or on screen after the splat. Looks, particles and sound are checked in Studio.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
+local CollectionService = game:GetService("CollectionService")
 local Workspace = game:GetService("Workspace")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
-local describe, it, expect, afterEach = JestGlobals.describe, JestGlobals.it, JestGlobals.expect, JestGlobals.afterEach
+local describe, it, expect = JestGlobals.describe, JestGlobals.it, JestGlobals.expect
+local beforeEach, afterEach = JestGlobals.beforeEach, JestGlobals.afterEach
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local LauncherFx = require(StarterPlayer.StarterPlayerScripts.Client.vfx.LauncherFx)
@@ -42,6 +44,8 @@ describe("LauncherFx", function()
 		expect(rig.ring.Size.Z).toBeCloseTo(Config.FoodLauncher.HitRadius * 2, 5)
 		expect(rig.ring.Position.X).toBeCloseTo(0, 5)
 		expect(rig.ring.Position.Z).toBeCloseTo(40, 5)
+		expect(rig.ring.CFrame.RightVector.Y).toBeCloseTo(1, 5) -- the picture lies flat, facing up
+		expect(rig.ring:FindFirstChildOfClass("SurfaceGui").Face).toBe(Enum.NormalId.Right)
 		expect(rig.hole.Size.X.Scale).toBeCloseTo(1 - LauncherFx.EDGE, 5)
 		expect(rig.jelly.Parent).toBeNil() -- not in the air yet
 	end)
@@ -57,6 +61,38 @@ describe("LauncherFx", function()
 		expect(rig.shadow.Size.X.Scale).toBeCloseTo((1 - LauncherFx.EDGE) * LauncherFx.SHADOW * 0.5, 5)
 	end)
 
+	it("shows the warning through tables, but not the splat, which would cover players", function()
+		LauncherFx.onFired(launch(), 100)
+		local surface = (LauncherFx.rigOf("SpecLauncher") :: any).ring:FindFirstChildOfClass("SurfaceGui")
+		expect(surface.AlwaysOnTop).toBe(true)
+		LauncherFx.step(102.6)
+		expect(surface.AlwaysOnTop).toBe(false)
+	end)
+
+	it("flies the jelly mesh from ReplicatedStorage.Weapons when the place has it", function()
+		local weapons = ReplicatedStorage:FindFirstChild("Weapons")
+		local made = if weapons then nil else Instance.new("Folder")
+		if made then
+			made.Name = "Weapons"
+			made.Parent = ReplicatedStorage
+		end
+		local model = Instance.new("Model")
+		model.Name = LauncherFx.JELLY_PREFAB
+		local mesh = Instance.new("Part")
+		mesh.Name = "Mesh"
+		mesh.Size = Vector3.new(3, 2, 1)
+		mesh.Parent = model
+		model.Parent = weapons or made
+		LauncherFx.onFired(launch(), 100)
+		local jelly = (LauncherFx.rigOf("SpecLauncher") :: any).jelly
+		model:Destroy()
+		if made then
+			made:Destroy()
+		end
+		expect(jelly.Size.X).toBeCloseTo(3, 5)
+		expect(jelly.Size.Z).toBeCloseTo(1, 5)
+	end)
+
 	it("leaves the full ring as the splat, then clears everything", function()
 		LauncherFx.onFired(launch(), 100)
 		local rig = LauncherFx.rigOf("SpecLauncher") :: any
@@ -69,10 +105,89 @@ describe("LauncherFx", function()
 		expect(LauncherFx.rigOf("SpecLauncher")).toBeNil()
 	end)
 
-	it("shows a client that joined mid-flight a part-filled ring", function()
+	it("shows a part-filled ring when the event is handled mid-flight", function()
 		expect(LauncherFx.onFired(launch(), 101.75)).toBe(true)
 		local rig = LauncherFx.rigOf("SpecLauncher") :: any
 		expect(rig.hole.Size.X.Scale).toBeCloseTo((1 - LauncherFx.EDGE) * 0.3, 5)
 		expect(rig.jelly.Parent).never.toBeNil()
+	end)
+
+	describe("the launcher itself", function()
+		local block: Part
+
+		local function part(name: string): BasePart
+			return (Workspace:FindFirstChild(LauncherFx.FOLDER_NAME) :: any)[name .. "SpecLauncher"]
+		end
+
+		beforeEach(function()
+			block = Instance.new("Part")
+			block.Name = "SpecLauncher"
+			block.Anchored = true
+			block:SetAttribute("Kind", "FoodLauncher")
+			block.Parent = Workspace
+			CollectionService:AddTag(block, LauncherFx.TAG)
+		end)
+
+		afterEach(function()
+			LauncherFx.stop()
+			block:Destroy()
+		end)
+
+		it("hides the stand-in plate until the server says where it is", function()
+			LauncherFx.start()
+			expect(part("Plate").Transparency).toBe(1)
+			block:SetAttribute("PlatePosition", Vector3.new(9, 0, 9))
+			task.wait()
+			expect(part("Plate").Transparency).toBe(0)
+			expect(part("Plate").Position.X).toBeCloseTo(9, 3)
+		end)
+
+		it("drops a launch in the air when the round ends, so no hit is shown", function()
+			block:SetAttribute("ReadyAt", 113)
+			LauncherFx.start()
+			LauncherFx.onFired(launch(), 101.5)
+			local rig = LauncherFx.rigOf("SpecLauncher") :: any
+			block:SetAttribute("ReadyAt", 0)
+			task.wait()
+			expect(LauncherFx.rigOf("SpecLauncher")).toBeNil()
+			expect(rig.ring.Parent).toBeNil()
+			expect(rig.jelly.Parent).toBeNil()
+			expect(part("Jelly").Transparency).toBe(1)
+		end)
+
+		it("keeps a splat that already landed when the round ends", function()
+			block:SetAttribute("ReadyAt", 113)
+			LauncherFx.start()
+			LauncherFx.onFired(launch(), 102.6)
+			block:SetAttribute("ReadyAt", 0)
+			task.wait()
+			expect(LauncherFx.rigOf("SpecLauncher")).never.toBeNil()
+		end)
+
+		it("puts the jelly back when the client froze from the wind-up past the splat", function()
+			block:SetAttribute("ReadyAt", 113) -- long past on the real clock: the launcher is ready again
+			LauncherFx.start()
+			local rest = part("Jelly").Position
+			LauncherFx.onFired(launch(), 100)
+			LauncherFx.step(100.9)
+			expect((part("Jelly").Position - rest).Magnitude > 0.1).toBe(true)
+			LauncherFx.step(200)
+			expect((part("Jelly").Position - rest).Magnitude).toBeCloseTo(0, 4)
+		end)
+
+		it("gives the art's own plate back and leaves nothing behind when stopped mid-flight", function()
+			local plate = Instance.new("Part")
+			plate.Name = "Plate"
+			plate.Anchored = true
+			plate.Position = Vector3.new(5, 1, 5)
+			plate.Parent = block
+			block:SetAttribute("ReadyAt", 1)
+			LauncherFx.start()
+			LauncherFx.onFired(launch(), 101.5)
+			plate.Position = Vector3.new(5, 3, 5)
+			LauncherFx.stop()
+			expect(plate.Position.Y).toBeCloseTo(1, 4)
+			expect(Workspace:FindFirstChild(LauncherFx.FOLDER_NAME)).toBeNil()
+		end)
 	end)
 end)

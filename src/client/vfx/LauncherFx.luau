@@ -44,7 +44,7 @@ LauncherFx.SHADOW = 0.5 -- the shadow's share of the ring's diameter when the je
 LauncherFx.JELLY_SIZE = 3 -- studs, the stand-in jelly
 -- Art made for this issue (vault Design/Bonk Deck Food Launcher Feel (I-157)). Until it is in the place the
 -- built-in look is used (a ball, the full ring as the splat), so nothing breaks before the upload.
-LauncherFx.JELLY_PREFAB = "ProjectileJelly" -- a MeshPart in ReplicatedStorage.Weapons, next to the other projectiles
+LauncherFx.JELLY_PREFAB = "ProjectileJelly" -- a Model in ReplicatedStorage.Weapons with one MeshPart `Mesh`, as the other projectiles
 LauncherFx.Images = {
 	Splat = "rbxassetid://85400522347903", -- launcher_splat.png: one flat splat with its own Ink outline, white fill, tinted here
 }
@@ -52,6 +52,7 @@ LauncherFx.PLATE_RISE = 0.3 -- studs the plate stands proud while ready
 LauncherFx.CRANK_DEGREES = 50 -- how far the art model's Arm leans back at the end of the wind-up
 LauncherFx.SHAKE_STUDS = 0.15 -- the jelly's shake at the end of the wind-up (less under Reduced Motion)
 LauncherFx.PULSE_SECONDS = 0.6
+LauncherFx.LATE_SECONDS = 0.3 -- a landing handled later than this shows only the splat on the floor
 
 type Station = {
 	instance: Instance,
@@ -71,6 +72,7 @@ type Station = {
 
 type Rig = {
 	ring: Part,
+	surface: SurfaceGui,
 	fill: Frame,
 	edge: UIStroke,
 	hole: Frame,
@@ -120,8 +122,9 @@ local function newJelly(name: string): BasePart
 	local weapons = ReplicatedStorage:FindFirstChild("Weapons")
 	local prefab = weapons and weapons:FindFirstChild(LauncherFx.JELLY_PREFAB)
 	local jelly: BasePart
-	if prefab and prefab:IsA("BasePart") then
-		jelly = prefab:Clone()
+	local mesh = prefab and prefab:FindFirstChild("Mesh")
+	if mesh and mesh:IsA("BasePart") then
+		jelly = mesh:Clone()
 		prop(jelly)
 	else
 		local ball = Instance.new("Part")
@@ -157,7 +160,6 @@ local function newRig(id: string): Rig
 	local surface = Instance.new("SurfaceGui")
 	surface.Face = Enum.NormalId.Right -- the part's X axis is laid along the floor normal (as CurseFx's splats)
 	surface.LightInfluence = 0
-	surface.AlwaysOnTop = true -- a table at the landing must not hide the warning (seen in Studio, #157)
 	surface.CanvasSize = Vector2.new(512, 512)
 	surface.Parent = ring
 	local inner = 1 - LauncherFx.EDGE
@@ -185,7 +187,16 @@ local function newRig(id: string): Rig
 	end
 	local jelly = newJelly(`Jelly{id}`)
 	ring.Parent = root()
-	return { ring = ring, fill = fill, edge = edge, hole = hole, shadow = shadow, splat = splat, jelly = jelly }
+	return {
+		ring = ring,
+		surface = surface,
+		fill = fill,
+		edge = edge,
+		hole = hole,
+		shadow = shadow,
+		splat = splat,
+		jelly = jelly,
+	}
 end
 
 local function burstPool(): VfxPool.Pool
@@ -281,10 +292,9 @@ local function refresh(station: Station)
 	local dim = station.plateColor:Lerp(UiStyle.Colors.Ink, 0.55)
 	local drop = TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 	if state == "Ready" then
-		play(station.plate, drop, {
-			CFrame = station.plateSunk + UP * LauncherFx.PLATE_RISE,
-			Color = station.plateColor,
-		})
+		-- Two tweens on one property cancel each other: the raise moves the plate, the pulse alone owns its colour.
+		station.plate.Color = station.plateColor
+		play(station.plate, drop, { CFrame = station.plateSunk + UP * LauncherFx.PLATE_RISE })
 		play(
 			station.plate,
 			TweenInfo.new(
@@ -358,6 +368,27 @@ local function detach(instance: Instance)
 	end
 end
 
+local function hide(rig: Rig)
+	rig.ring.Parent = nil
+	rig.jelly.Parent = nil
+end
+
+-- `ReadyAt` 0 = the round is over and the server dropped the launch: nobody gets hit, so show no hit. A splat that
+-- already landed stays.
+local function cancel(station: Station)
+	local id = station.instance.Name
+	local launch = launches[id]
+	if station.instance:GetAttribute("ReadyAt") ~= 0 or launch == nil or launch.landed then
+		return
+	end
+	hide(launch.rig)
+	launches[id] = nil
+	local arm = station.arm
+	if arm then
+		arm:PivotTo(station.armPivot)
+	end
+end
+
 local function attach(instance: Instance)
 	if stations[instance] or instance:GetAttribute("Kind") ~= "FoodLauncher" then
 		return
@@ -387,7 +418,7 @@ local function attach(instance: Instance)
 	local artPlate = instance:FindFirstChild("Plate")
 	if artPlate and artPlate:IsA("BasePart") then
 		borrow(artPlate)
-		plate, plateSunk = artPlate, artPlate.CFrame - UP * LauncherFx.PLATE_RISE -- authored raised
+		plate, plateSunk = artPlate, artPlate.CFrame -- authored flush with the floor (HANDOFF §6)
 	else
 		local position = instance:GetAttribute("PlatePosition")
 		local made = standIn("Plate")
@@ -397,6 +428,8 @@ local function attach(instance: Instance)
 		plateSunk = CFrame.new((if typeof(position) == "Vector3" then position else top(instance)) + UP * 0.05)
 			* CFrame.Angles(0, 0, math.rad(90))
 		made.CFrame = plateSunk
+		-- The server sets PlatePosition at the map's first round start; until then nobody knows where the plate is.
+		made.Transparency = if typeof(position) == "Vector3" then 0 else 1
 	end
 
 	local jelly: BasePart
@@ -443,6 +476,7 @@ local function attach(instance: Instance)
 	table.insert(
 		station.connections,
 		instance:GetAttributeChangedSignal("ReadyAt"):Connect(function()
+			cancel(station)
 			refresh(station)
 		end)
 	)
@@ -455,11 +489,6 @@ local function attach(instance: Instance)
 		end)
 	)
 	refresh(station)
-end
-
-local function hide(rig: Rig)
-	rig.ring.Parent = nil
-	rig.jelly.Parent = nil
 end
 
 -- The jelly leaves: the arm snaps back, the station goes to its cooldown look, the flying jelly appears.
@@ -483,19 +512,23 @@ local function fire(launch: Launch, quiet: boolean)
 	end
 end
 
-local function land(launch: Launch)
+local function land(launch: Launch, now: number)
 	if not launch.fired then
-		fire(launch, true) -- joined after the launch: no puff, no thump
+		fire(launch, true) -- handled after the launch: no puff, no thump
 	end
 	launch.landed = true
 	local rig = launch.rig
 	rig.jelly.Parent = nil
+	rig.surface.AlwaysOnTop = false -- the splat is no warning: it must not cover a player standing on it
 	rig.hole.Visible = false
 	rig.shadow.Visible = false
 	local picture = rig.splat
 	if picture then -- the drawn splat takes over from the full ring
 		rig.fill.Visible = false
 		picture.Visible = true
+	end
+	if now - launch.payload.landsAt > LauncherFx.LATE_SECONDS then
+		return -- a burst and a splat sound now would claim a hit that is long over
 	end
 	local _, splat = LauncherFxModel.particles(UserInputService.PreferredInput == Enum.PreferredInput.Touch)
 	burst("Splat", launch.payload.landing, splat)
@@ -506,13 +539,16 @@ local function draw(id: string, launch: Launch, now: number)
 	local payload, rig = launch.payload, launch.rig
 	local phase = LauncherFxModel.phase(payload, now, FOOD.SplatSeconds)
 	if phase == "Done" then
-		hide(rig)
 		launches[id] = nil
+		if not launch.fired then
+			fire(launch, true) -- a client that froze through the launch: put the station right
+		end
+		hide(rig)
 		return
 	end
 	if phase == "Splat" then
 		if not launch.landed then
-			land(launch)
+			land(launch, now)
 		end
 		local gone = 1 - LauncherFxModel.splatAlpha(payload, now, FOOD.SplatSeconds)
 		rig.fill.BackgroundTransparency = gone
@@ -584,6 +620,7 @@ function LauncherFx.onFired(payload: any, now: number?): boolean
 	rig.ring.Size = Vector3.new(0.08, payload.radius * 2, payload.radius * 2)
 	rig.ring.CFrame = CFrame.new(payload.landing + UP * 0.06) * CFrame.Angles(0, 0, math.rad(90))
 	rig.ring.Parent = root()
+	rig.surface.AlwaysOnTop = true -- a table at the landing must not hide the warning (the user's pick, #157)
 	rig.jelly.Parent = nil
 	rig.fill.Visible = true
 	rig.fill.BackgroundTransparency = 0
@@ -624,6 +661,11 @@ function LauncherFx.start()
 	connections = {
 		CollectionService:GetInstanceAddedSignal(LauncherFx.TAG):Connect(attach),
 		CollectionService:GetInstanceRemovedSignal(LauncherFx.TAG):Connect(detach),
+		GuiService:GetPropertyChangedSignal("ReducedMotionEnabled"):Connect(function()
+			for _, station in stations do
+				refresh(station)
+			end
+		end),
 	}
 	for _, instance in CollectionService:GetTagged(LauncherFx.TAG) do
 		attach(instance)
