@@ -163,7 +163,7 @@ jobs:
           fi
           if [ "$HAS_OPEN_CLOUD_KEY" != "true" ] || [ -z "$ROBLOX_UNIVERSE_ID" ] || [ -z "$ROBLOX_PLACE_ID" ]; then
             if [ "$EVENT_NAME" = "pull_request" ] && { [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ] || [ "$GITHUB_ACTOR" = "dependabot[bot]" ]; }; then
-              echo "::error title=Tests not run::GitHub gives fork and Dependabot pull requests no secrets, so the specs did not run. A maintainer has to run them: Actions, CI, Run workflow on this branch (push a fork's commits to a branch here first). Read the fork's full diff first, and never run it while it touches .github/, rokit.toml, wally.toml, wally.lock or scripts/: that run gets the Open Cloud key. See docs/CI.md."
+              echo "::error title=Tests not run::GitHub gives fork and Dependabot pull requests no secrets, so the specs did not run. A maintainer has to run them: Actions, CI, Run workflow on this branch (push a fork's commits to a branch here first). Read the fork's full diff first, and never run it while it touches, for example, .github/, rokit.toml, wally.toml, wally.lock, *.project.json or scripts/: that run gets the Open Cloud key. See docs/CI.md."
             else
               echo "::error title=Tests not run::The Open Cloud key (secret ROBLOX_OPEN_CLOUD_API_KEY) or a variable (ROBLOX_CI_UNIVERSE_ID, ROBLOX_CI_PLACE_ID) is missing. See docs/CI.md, 'Owner setup'."
             fi
