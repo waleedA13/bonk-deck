@@ -26,9 +26,9 @@ local MainMenu = {}
 local Colors = UiStyle.Colors
 
 export type Cue = "Hover" | "Press"
-export type ButtonName = "Play" | "Skins" | "Settings" | "Store"
+export type ButtonName = "Play" | "Deck" | "Skins" | "Settings" | "Store"
 
-export type PageName = "Home" | "Modes" | "Skins" | "Store"
+export type PageName = "Home" | "Modes" | "Deck" | "Skins" | "Store"
 
 export type Callbacks = {
 	play: (modeId: string) -> (),
@@ -56,7 +56,7 @@ export type Menu = {
 	gamepad: boolean?, -- a gamepad is driving the menu: selection follows each page
 	selected: GuiObject?, -- the button the gamepad was last sent to
 	logoScale: UIScale,
-	slabs: { [string]: Slab }, -- Play, Skins, Settings, Store
+	slabs: { [string]: Slab }, -- Play, Deck, Skins, Settings, Store
 	badge: Frame,
 	face: ImageLabel,
 	playerName: TextLabel,
@@ -84,6 +84,9 @@ export type Menu = {
 	skinStage: MenuPages.SkinStage,
 	skin: string,
 	store: MenuPages.Store,
+	parts: MenuPages.Parts, -- the page builders, for pages drawn outside this module (the deck builder, #110)
+	deckBody: Frame, -- the DECK page's body: DeckBuilder draws into it (#110)
+	deckFirst: (() -> GuiObject?)?, -- where a gamepad starts on the DECK page, set by whoever draws it
 	memeMode: boolean, -- the SettingMemeMode attribute, which names the tier on the hero card
 	tabs: Frame, -- the icon tabs across the top of every page but Home
 	tabFaces: { [string]: TextButton }, -- by the page each one opens
@@ -169,6 +172,7 @@ end
 local TABS: { { icon: MenuIcons.Name, page: PageName | "Settings" } } = {
 	{ icon = "Home", page = "Home" },
 	{ icon = "Play", page = "Modes" },
+	{ icon = "Cards", page = "Deck" },
 	{ icon = "Characters", page = "Skins" },
 	{ icon = "Settings", page = "Settings" },
 	{ icon = "Store", page = "Store" },
@@ -178,7 +182,7 @@ local TAB_GAP = 14
 local CREAM = UiStyle.World.CreamFloor -- every menu button's face; gold (Colors.Action) marks the chosen one
 
 local ICONS: { [string]: MenuIcons.Name } =
-	{ PLAY = "Play", CHARACTERS = "Characters", SETTINGS = "Settings", STORE = "Store", BACK = "Back" }
+	{ PLAY = "Play", DECK = "Cards", CHARACTERS = "Characters", SETTINGS = "Settings", STORE = "Store", BACK = "Back" }
 
 -- A kit button on a hard ink shadow, in a centred holder whose UIScale carries hover, press and pop.
 local function slab(
@@ -188,7 +192,8 @@ local function slab(
 	text: string,
 	kind: UiKit.ButtonKind,
 	onPress: () -> (),
-	word: boolean?
+	word: boolean?,
+	hover: number?
 ): Slab
 	local holder = empty(name, parent)
 	holder.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -262,7 +267,7 @@ local function slab(
 		if menu.callbacks.sound then
 			menu.callbacks.sound("Hover")
 		end
-	end)
+	end, hover)
 	return { holder = holder, button = button, scale = scale, soon = nil }
 end
 
@@ -356,7 +361,7 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 	edgeGui.IgnoreGuiInset = true
 	edgeGui.DisplayOrder = 20
 	edgeGui.Parent = parent
-	local onMap = Workspace:FindFirstChild(MenuModel.MAP_NAME) ~= nil
+	local onMap = Workspace:FindFirstChild(MenuModel.mapName()) ~= nil
 	local clouds = if onMap then {} else MenuTitle.backdrop(edgeGui)
 	local dim = Instance.new("Frame")
 	dim.Name = "Dim"
@@ -542,6 +547,9 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 		skinStage = nil :: any, -- set below, once the pages are built
 		skin = "",
 		store = nil :: any, -- set below, once the pages are built
+		parts = nil :: any,
+		deckBody = nil :: any,
+		deckFirst = nil,
 		memeMode = true,
 		tabs = nil :: any, -- set below, once the pages are built
 		tabFaces = {},
@@ -552,6 +560,9 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 
 	menu.slabs.Play = slab(menu, "Play", home, "PLAY", "Primary", function()
 		MainMenu.showModes(menu)
+	end, true)
+	menu.slabs.Deck = slab(menu, "Deck", home, "DECK", "Secondary", function()
+		MainMenu.showPage(menu, "Deck")
 	end, true)
 	menu.slabs.Skins = slab(menu, "Skins", home, "CHARACTERS", "Secondary", function()
 		MainMenu.showPage(menu, "Skins")
@@ -578,9 +589,10 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 			holderParent: Instance,
 			text: string,
 			kind: UiKit.ButtonKind,
-			onPress: () -> ()
+			onPress: () -> (),
+			hover: number?
 		): any
-			return slab(menu, name, holderParent, text, kind, onPress)
+			return slab(menu, name, holderParent, text, kind, onPress, nil, hover)
 		end,
 		corner = corner,
 		inkStroke = inkStroke,
@@ -633,6 +645,8 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 	)
 	MainMenu.setSkin(menu, MenuModel.SKINS[1].id)
 	menu.store = MenuPages.store(parts, sidePage("Store", "STORE"), MenuModel.SHELVES)
+	menu.parts = parts
+	menu.deckBody = sidePage("Deck", "DECK")
 
 	-- The entry bar: one icon per page, built last so it draws over the pages. The page you are on is the gold,
 	-- bigger entry, so colour is not the only sign.
@@ -854,6 +868,8 @@ function MainMenu.applyScale(menu: Menu, safeArea: Vector2)
 	skinsTitle.TextXAlignment = Enum.TextXAlignment.Left
 	skinsBody.Position = UDim2.fromScale(0.5, 0)
 	skinsBody.Size = UDim2.fromScale(1, 1)
+	menu.deckBody.Position = UDim2.fromScale(0.5, 0) -- the deck builder places its own parts on the whole page
+	menu.deckBody.Size = UDim2.fromScale(1, 1)
 	menu.sideBacks.Store.holder.AnchorPoint = Vector2.new(0, 1) -- the PC corner, unless the phone moves it below
 	-- On a phone the Store's BACK moves top-left (as on Characters), with STORE beside it, and the body takes
 	-- the height down to the bottom, so its cards stay big enough to read.
@@ -917,6 +933,21 @@ function MainMenu.startIdle(menu: Menu)
 	end
 end
 
+-- The map arrived after the menu was built (a late load, or streamed in): drop the drawn sky and dim the map instead.
+function MainMenu.useMap(menu: Menu)
+	local sky = menu.edgeGui:FindFirstChild("Sky")
+	if not sky then
+		return
+	end
+	sky:Destroy()
+	for _, cloud in menu.clouds do
+		cloud:Destroy()
+	end
+	menu.clouds = {}
+	local dim = menu.edgeGui:FindFirstChild("Dim") :: Frame
+	dim.BackgroundTransparency = if menu.page == "Home" then MenuModel.DIM_HOME else MenuModel.DIM_PAGE
+end
+
 -- Puts a weapon model behind the logo's words (nil: none). The controller finds the model in the place.
 function MainMenu.setLogoModel(menu: Menu, model: Model?)
 	MenuTitle.setModel(menu.logoView, model)
@@ -938,6 +969,7 @@ end
 function MainMenu.setHero(menu: Menu, character: Model?)
 	menu.hero:ClearAllChildren()
 	if not character then
+		menu.skinStage.setAvatar(nil)
 		return
 	end
 	local archivable = character.Archivable
@@ -954,6 +986,7 @@ function MainMenu.setHero(menu: Menu, character: Model?)
 	end
 	copy:PivotTo(CFrame.new()) -- frozen in the pose it was copied in: nothing simulates in a ViewportFrame
 	copy.Parent = menu.hero
+	menu.skinStage.setAvatar(copy) -- the copy, not the live body: a respawn destroys that
 	-- Cameras don't replicate into PlayerGui, so the menu makes its own. Characters face -Z: look from the front.
 	local camera = Instance.new("Camera")
 	camera.FieldOfView = 30
@@ -1004,6 +1037,7 @@ function MainMenu.showPage(menu: Menu, name: PageName)
 	new.Visible = true
 	menu.skinStage.idle(name == "Skins" and not MenuMotion.reduced)
 	menu.tabs.Visible = name ~= "Home"
+	menu.badge.Visible = name == "Home" -- it sits where the tabs appear
 	local dim = menu.edgeGui:FindFirstChild("Dim") :: Frame
 	if dim.BackgroundTransparency < 1 then -- the map is the backdrop
 		local goal = if name == "Home" then MenuModel.DIM_HOME else MenuModel.DIM_PAGE
@@ -1017,7 +1051,8 @@ function MainMenu.showPage(menu: Menu, name: PageName)
 	if name ~= "Home" then
 		new.Position = OFF_RIGHT
 	end
-	MenuMotion.to(old, "SlideOut", { Position = if name == "Home" then OFF_RIGHT else OFF_LEFT }, function()
+	-- Both pages ride one tween, so they stay a screen apart and never draw over each other.
+	MenuMotion.to(old, "SlideIn", { Position = if name == "Home" then OFF_RIGHT else OFF_LEFT }, function()
 		if menu.page ~= oldName then
 			old.Visible = false
 		end
@@ -1050,6 +1085,8 @@ function MainMenu.firstButton(menu: Menu): GuiObject
 		return menu.skinTiles[1].button
 	elseif menu.page == "Store" then
 		return menu.sideBacks.Store.button
+	elseif menu.page == "Deck" then
+		return (menu.deckFirst and menu.deckFirst()) or menu.sideBacks.Deck.button
 	end
 	return menu.slabs.Play.button
 end
@@ -1059,7 +1096,7 @@ local INTRO_HOLD = 1.1 -- s the logo holds centre stage before the buttons arriv
 -- The opening: the logo pops in big at the centre, then settles into its corner as the buttons pop in.
 -- Returns a function that jumps to the end (any tap or key skips). Under reduced motion it is already the end.
 function MainMenu.intro(menu: Menu): () -> ()
-	local others = { menu.slabs.Play, menu.slabs.Skins, menu.slabs.Settings, menu.slabs.Store }
+	local others = { menu.slabs.Play, menu.slabs.Deck, menu.slabs.Skins, menu.slabs.Settings, menu.slabs.Store }
 	local finished = false
 	local function finish()
 		if finished then

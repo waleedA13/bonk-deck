@@ -76,20 +76,19 @@ describe("HudModel.health", function()
 		expect((HudModel.health(50, 0))).toBe(0)
 	end)
 
+	it("shows full health between fights and until this round's body has spawned, never a red 0", function()
+		expect(HudModel.shownHealth("Draft", 0, 100, false)).toBe(100) -- knocked out, the draft is up
+		expect(HudModel.shownHealth("Intermission", 0, 100, false)).toBe(100)
+		expect(HudModel.shownHealth("Round", 0, 100, true)).toBe(100) -- the fight began, the new body is loading
+		expect(HudModel.shownHealth("Round", 0, 100, false)).toBe(0) -- knocked out in this fight
+		expect(HudModel.shownHealth("Round", 40, 100, false)).toBe(40)
+	end)
+
 	it("writes HP as a whole number, rounding up so a sliver of health never shows 0", function()
 		expect(HudModel.hpText(99.2)).toBe("100")
 		expect(HudModel.hpText(0.3)).toBe("1")
 		expect(HudModel.hpText(0)).toBe("0")
 		expect(HudModel.hpText(-4)).toBe("0")
-	end)
-end)
-
-describe("HudModel.ammoText", function()
-	it("shows ammo out of the magazine, or a placeholder until a weapon reports it", function()
-		expect(HudModel.ammoText(12, 12)).toBe("12/12")
-		expect(HudModel.ammoText(0, 6)).toBe("0/6")
-		expect(HudModel.ammoText(nil, nil)).toBe("--")
-		expect(HudModel.ammoText(0 / 0, 6)).toBe("--")
 	end)
 end)
 
@@ -145,9 +144,9 @@ describe("HudModel.scale", function()
 		end
 	end)
 
-	it("fits the vitals between a phone's thumbstick and jump button (the middle half of the screen)", function()
+	it("keeps HP in the left half of a phone, clear of the crosshair", function()
 		local phone = Vector2.new(667, 375)
-		local drawn = HudModel.Sizes.Vitals.X * HudModel.scale(phone)
+		local drawn = (HudModel.Sizes.Margin + HudModel.Sizes.Vitals.X) * HudModel.scale(phone)
 		expect(drawn <= phone.X / 2).toBe(true)
 	end)
 end)

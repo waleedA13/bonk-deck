@@ -18,7 +18,14 @@ local MenuPages = {}
 
 export type Parts = {
 	-- A MainMenu slab: returns { holder: Frame, button: TextButton, ... }.
-	slab: (name: string, parent: Instance, text: string, kind: UiKit.ButtonKind, onPress: () -> ()) -> any,
+	slab: (
+		name: string,
+		parent: Instance,
+		text: string,
+		kind: UiKit.ButtonKind,
+		onPress: () -> (),
+		hover: number? -- grow on hover, default MenuMotion.HOVER_SCALE
+	) -> any,
 	corner: (object: GuiObject, radius: UDim) -> (),
 	inkStroke: (object: GuiObject, thickness: number) -> (),
 	soonTag: (parent: Instance) -> Frame,
@@ -90,6 +97,7 @@ export type SkinStage = {
 	idle: (on: boolean) -> (), -- runs or stops the burst's idle loop
 	show: (index: number) -> (), -- previews a character without picking it
 	setPicked: (index: number) -> (),
+	setAvatar: (character: Model?) -> (), -- your own character, shown for the Avatar entry (nil: the headshot)
 	-- Shows character `index`'s face in `holder` (the player badge); false when it has no 3D model to show.
 	setBadge: (holder: GuiObject, index: number) -> boolean,
 }
@@ -97,6 +105,7 @@ export type SkinStage = {
 -- Four across keeps seven skins to two rows, so a tile stays over UiStyle.MinTouch on the smallest phone.
 local GRID_COLUMNS = 4
 local GRID_WIDTH = 0.34 -- share of the page the tile grid takes, on the left
+local BURST_WIDTH = 0.83 -- of the stage's width: the burst ends just short of the grid (stage 0.36 to 0.66)
 
 -- Stands a still copy of `model` in `view`, seen from its front left. `bust` frames the head only.
 -- A ViewportFrame with nothing moving in it draws once, so a page of these costs nothing per frame.
@@ -107,7 +116,7 @@ local function pose(view: ViewportFrame, model: Model, bust: boolean)
 	local copy = model:Clone()
 	model.Archivable = archivable
 	for _, item in copy:GetDescendants() do
-		if item:IsA("LuaSourceContainer") then
+		if item:IsA("LuaSourceContainer") or item:IsA("ForceField") then
 			item:Destroy()
 		end
 	end
@@ -121,8 +130,25 @@ local function pose(view: ViewportFrame, model: Model, bust: boolean)
 	end
 	local camera = Instance.new("Camera")
 	camera.FieldOfView = 30
-	local distance = height / 2 / math.tan(math.rad(camera.FieldOfView / 2)) * 1.1
-	camera.CFrame = CFrame.lookAt(focus + Vector3.new(-0.3, 0.1, -1).Unit * distance, focus)
+	local tanV = math.tan(math.rad(camera.FieldOfView / 2))
+	local back = Vector3.new(-0.3, 0.1, -1).Unit
+	local distance = height / 2 / tanV * 1.1
+	if not bust then
+		-- Fit every corner of the box, not its middle: a cape or a hat nearer the lens draws bigger and got cut.
+		local turn = CFrame.lookAt(back, Vector3.zero)
+		local shown = view.AbsoluteSize
+		local tanH = tanV * (if shown.X > 0 and shown.Y > 0 then shown.X / shown.Y else 1)
+		distance = 0
+		for _, corner in
+			{ Vector3.new(-1, -1, -1), Vector3.new(-1, -1, 1), Vector3.new(-1, 1, -1), Vector3.new(-1, 1, 1) }
+		do
+			for _, flip in { 1, -1 } do
+				local r = turn:VectorToObjectSpace(centre * (size / 2 * corner * flip) - focus)
+				distance = math.max(distance, r.Z + math.max(math.abs(r.Y) / tanV, math.abs(r.X) / tanH) * 1.1)
+			end
+		end
+	end
+	camera.CFrame = CFrame.lookAt(focus + back * distance, focus)
 	camera.Parent = view
 	view.CurrentCamera = camera
 end
@@ -185,10 +211,13 @@ local function burst(parent: Instance): ({ ImageLabel }, (on: boolean) -> ())
 	frame.BackgroundTransparency = 1
 	frame.AnchorPoint = Vector2.new(0.5, 0.5)
 	frame.Position = UDim2.fromScale(0.5, 0.48)
-	frame.Size = UDim2.fromScale(0.95, 0.95)
-	frame.SizeConstraint = Enum.SizeConstraint.RelativeYY
+	-- As wide as the gap between the slot grid and the right column allows: sized by height alone it covered
+	-- the fourth slot and the title on 16:9.
+	frame.Size = UDim2.fromScale(BURST_WIDTH, 0.95)
 	frame.Active = false
 	frame.Parent = parent
+	local square = Instance.new("UIAspectRatioConstraint")
+	square.Parent = frame
 
 	local tints = { shell = Colors.Ink, body = Colors.Action, fx = Colors.Text, core = Colors.Text }
 	local own = { shell = ART.BurstShell, body = ART.BurstBody }
@@ -333,6 +362,7 @@ function MenuPages.skins(
 	stageFrame.Parent = body
 	local burstFx, idle = burst(stageFrame)
 	local view = viewport("View", stageFrame)
+	view.ZIndex = 2 -- over the burst's sparkles
 	local bigFace = Instance.new("ImageLabel")
 	bigFace.Name = "Face"
 	bigFace.BackgroundTransparency = 1
@@ -342,6 +372,7 @@ function MenuPages.skins(
 	bigFace.SizeConstraint = Enum.SizeConstraint.RelativeYY
 	bigFace.ScaleType = Enum.ScaleType.Fit
 	bigFace.Active = false
+	bigFace.ZIndex = 2
 	bigFace.Parent = stageFrame
 
 	local name = UiKit.label("Name", body, 64)
@@ -485,8 +516,8 @@ function MenuPages.skins(
 		for _, image in burstFx do
 			image.ImageColor3 = tint:Lerp(Colors.Text, 0.5) -- the rings carry a pale wash of the character's colour
 		end
-		view.Visible, bigFace.Visible = model ~= nil, skin.portrait
-		bust.Visible, bustFace.Visible = model ~= nil, skin.portrait
+		view.Visible, bigFace.Visible = model ~= nil, skin.portrait and model == nil
+		bust.Visible, bustFace.Visible = model ~= nil, skin.portrait and model == nil
 		if model then
 			pose(view, model, false)
 			pose(bust, model, true)
@@ -496,6 +527,13 @@ function MenuPages.skins(
 		pick.button.Text = if index == chosen then "PICKED" else "PICK"
 		pick.button.BackgroundColor3 = if index == chosen then Colors.Curse else Colors.Action
 	end
+	-- The page is built before layout, so the first fit uses a stale size: fit again once the stage has its own.
+	view:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+		local model = models[shown]
+		if model then
+			pose(view, model, false)
+		end
+	end)
 	stage = {
 		view = view,
 		face = bigFace,
@@ -509,9 +547,19 @@ function MenuPages.skins(
 			chosen = index
 			show(index)
 		end,
+		setAvatar = function(character: Model?)
+			for i, skin in skins do
+				if skin.portrait then
+					models[i] = character
+					if shown == i then
+						show(i)
+					end
+				end
+			end
+		end,
 		setBadge = function(holder: GuiObject, index: number): boolean
 			local badge = (holder:FindFirstChild("Skin") or viewport("Skin", holder)) :: ViewportFrame
-			local model = models[index]
+			local model = if skins[index].portrait then nil else models[index] -- your own face is the headshot
 			badge.Visible = model ~= nil
 			if model then
 				pose(badge, model, true)
@@ -530,6 +578,7 @@ export type Store = {
 }
 
 local SHELF_GAP = 0.04 -- of the column's height, between shelf buttons
+local SHELF_HOVER = 1.03 -- the usual 1.1 grows a wide shelf button past its column
 local PHONE_SHELF = 60 -- design px, the phone's shelf row height
 
 -- Store (#52): shelf buttons down the left, the open shelf's item cards on the right. A showcase for launch
@@ -575,7 +624,7 @@ function MenuPages.store(parts: Parts, body: Frame, shelves: { MenuModel.Shelf }
 	for i, shelf in shelves do
 		local slab = parts.slab(shelf.id, column, shelf.name, "Secondary", function()
 			store.open(shelf.id)
-		end)
+		end, SHELF_HOVER)
 		slab.holder.AnchorPoint = Vector2.zero
 		slab.holder.LayoutOrder = i
 		local button = slab.button :: TextButton
