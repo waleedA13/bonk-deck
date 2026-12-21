@@ -78,9 +78,9 @@
     },
     "NoodleSniper": {
       "name": "NoodleSniper",
-      "tris": 1484,
-      "verts": 794,
-      "shells": 26,
+      "tris": 1364,
+      "verts": 726,
+      "shells": 22,
       "non_manifold_edges": 0,
       "loose_verts": 0,
       "loose_edges": 0,
@@ -90,62 +90,62 @@
       "transforms_applied": true,
       "bbox_min_blender": [
         -0.63,
-        -3.75,
+        -4.15,
         -0.48
       ],
       "bbox_max_blender": [
-        0.63,
-        1.1,
-        1.89
+        0.521,
+        1.18,
+        2.13
       ],
       "size_blender_xyz": [
-        1.26,
-        4.85,
-        2.37
+        1.151,
+        5.33,
+        2.61
       ],
       "size_studs_roblox_xyz": [
-        1.26,
-        2.37,
-        4.85
+        1.151,
+        2.61,
+        5.33
       ],
       "bbox_centre_blender": [
-        0.0,
-        -1.325,
-        0.705
+        -0.054,
+        -1.485,
+        0.825
       ],
       "colour_area_share": {
-        "sky_deep": 0.315,
-        "sky_dark": 0.224,
-        "berry": 0.188,
-        "berry_dark": 0.067,
-        "white": 0.065,
-        "sky": 0.059,
-        "danger": 0.041,
-        "ink": 0.029,
+        "sniper_blue": 0.249,
+        "sky_deep": 0.224,
+        "berry": 0.215,
+        "sky_dark": 0.109,
+        "berry_dark": 0.092,
+        "white": 0.048,
+        "ink": 0.037,
+        "beak": 0.013,
         "hud": 0.007,
-        "beak": 0.006
+        "sky": 0.005
       },
       "budget_tris": 1500,
       "within_budget": true,
       "origin": "grip point (middle of the handle)",
       "muzzle_from_grip_roblox": [
         0.0,
-        0.533,
-        -3.75
+        0.65,
+        -4.15
       ],
       "grip_from_part_centre_roblox": [
-        0.0,
-        -0.705,
-        1.325
+        -0.054,
+        -0.825,
+        1.485
       ],
       "muzzle_from_part_centre_roblox": [
-        0.0,
-        -0.172,
-        -2.425
+        -0.054,
+        -0.175,
+        -2.665
       ],
       "clean": true,
       "export": {
-        "NoodleSniper.glb": 79936
+        "NoodleSniper.glb": 64860
       },
       "mesh_count": 1
     },
