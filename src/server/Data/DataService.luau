@@ -381,6 +381,27 @@ function DataService.markWarmupSeen(self: DataService, player: Player): boolean
 	return true
 end
 
+-- The player's saved skin pick (#182): a skin id, "Avatar", or "" for no pick yet; nil when their data isn't loaded.
+-- SkinService decides what they wear from it (SkinRules.resolve).
+function DataService.equippedSkin(self: DataService, player: Player): string?
+	local profile = self._profiles[player]
+	return if profile then (profile.Data :: ProfileSchema.PlayerData).equippedSkin else nil
+end
+
+-- Saves the player's skin pick (#182) in their active session. SkinService checks ownership first; this only refuses
+-- what the save can't hold (ProfileSchema.isSkinId, "" included). Returns false and writes nothing without an active
+-- session, so a pick made before the save loads, or after another server took it, never reaches the DataStore.
+-- ProfileStore's autosave and the leave save write it: a cosmetic pick is not worth an extra DataStore write. Never
+-- yields.
+function DataService.setEquippedSkin(self: DataService, player: Player, id: string): boolean
+	local profile = activeProfile(self, player)
+	if not profile or not ProfileSchema.isSkinId(id) then
+		return false
+	end
+	(profile.Data :: ProfileSchema.PlayerData).equippedSkin = id
+	return true
+end
+
 -- The deck the player plays a match with (#105 calls it at match start): the saved deck in slot 1 if the rules still
 -- accept it, otherwise an Auto Build deck for that match. The saved deck itself is never changed here. A copy; nil
 -- when the player's data isn't loaded.

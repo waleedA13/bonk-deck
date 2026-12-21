@@ -14,6 +14,11 @@ local describe = JestGlobals.describe
 local it = JestGlobals.it
 local expect = JestGlobals.expect
 
+-- One request's outcome as "id/why", so a nil id and its reason compare in one line.
+local function outcome(id: string?, why: string?): string
+	return `{id}/{why}`
+end
+
 type FakePlayer = { UserId: number, Name: string, attributes: { [string]: any } }
 
 local function fakePlayer(userId: number): Player
@@ -61,12 +66,15 @@ type Setup = {
 	loadError: { message: string? },
 }
 
-local function setup(options: { noFolder: boolean?, models: { Instance }?, default: string? }?): Setup
-	local opts = options or {}
+type Options = { noFolder: boolean?, models: { Model }?, default: string? }
+
+local function setup(options: Options?): Setup
+	local opts: Options = options or {} :: Options
 	local folder = Instance.new("Folder")
 	folder.Name = "Skins"
 	folder:SetAttribute("DefaultSkin", opts.default or "SirYapsalot")
-	for _, model in opts.models or { skinModel("SirYapsalot"), skinModel("CapyBaraBa") } do
+	local models: { Model } = opts.models or { skinModel("SirYapsalot"), skinModel("CapyBaraBa") }
+	for _, model in models do
 		model.Parent = folder
 	end
 	local starter = Instance.new("Folder")
@@ -119,9 +127,9 @@ local function setup(options: { noFolder: boolean?, models: { Instance }?, defau
 			return true
 		end,
 		whenLoaded = function(player: Player, callback: (boolean) -> ())
-			local outcome = s.loadOutcome[player]
-			if outcome ~= nil then
-				callback(outcome)
+			local loaded = s.loadOutcome[player]
+			if loaded ~= nil then
+				callback(loaded)
 				return
 			end
 			local list = s.waiting[player] or {}
@@ -181,7 +189,8 @@ describe("SkinService attributes", function()
 	it("leaves models out that aren't usable skins", function()
 		local withScript = skinModel("Sneaky")
 		Instance.new("Script").Parent = withScript
-		local s = setup({ models = { skinModel("SirYapsalot"), withScript, skinModel("Blocky", Enum.HumanoidRigType.R6) } })
+		local s =
+			setup({ models = { skinModel("SirYapsalot"), withScript, skinModel("Blocky", Enum.HumanoidRigType.R6) } })
 		local player = joined(s, 1, "Sneaky")
 		expect(attribute(player, "OwnedSkins")).toBe("SirYapsalot")
 		expect(attribute(player, "EquippedSkin")).toBe("SirYapsalot")
@@ -199,21 +208,21 @@ describe("SkinService.equip", function()
 	it("saves an owned pick and shows it in EquippedSkin", function()
 		local s = setup()
 		local player = joined(s, 1, "")
-		expect(s.service:equip(player, "CapyBaraBa", 1)).toBe("CapyBaraBa")
+		expect((s.service:equip(player, "CapyBaraBa", 1))).toBe("CapyBaraBa")
 		expect(s.writes).toEqual({ { player = player, id = "CapyBaraBa" } })
 		expect(attribute(player, "EquippedSkin")).toBe("CapyBaraBa")
-		expect(s.service:equip(player, SkinRules.Avatar, 1.1)).toBe(SkinRules.Avatar)
+		expect((s.service:equip(player, SkinRules.Avatar, 1.1))).toBe(SkinRules.Avatar)
 		expect(attribute(player, "EquippedSkin")).toBe(SkinRules.Avatar)
 	end)
 
 	it("drops a skin the player doesn't own, a wrong type and a pick before the save loads, saving nothing", function()
 		local s = setup()
 		local player = joined(s, 1, "")
-		expect({ s.service:equip(player, "LilRizzler", 1) }).toEqual({ nil, "NotOwned" })
-		expect({ s.service:equip(player, { id = "CapyBaraBa" }, 1.1) }).toEqual({ nil, "BadPayload" })
+		expect(outcome(s.service:equip(player, "LilRizzler", 1))).toBe("nil/NotOwned")
+		expect(outcome(s.service:equip(player, { id = "CapyBaraBa" }, 1.1))).toBe("nil/BadPayload")
 		local early = fakePlayer(2)
 		s.service:playerAdded(early)
-		expect({ s.service:equip(early, "CapyBaraBa", 1) }).toEqual({ nil, "NotLoaded" })
+		expect(outcome(s.service:equip(early, "CapyBaraBa", 1))).toBe("nil/NotLoaded")
 		expect(#s.writes).toBe(0)
 		expect(attribute(player, "EquippedSkin")).toBe("SirYapsalot") -- the picker snaps back to this
 		expect(attribute(early, "EquippedSkin")).toBe(nil)
@@ -223,9 +232,9 @@ describe("SkinService.equip", function()
 		local s = setup()
 		local player = joined(s, 1, "")
 		for i = 1, 4 do
-			expect(s.service:equip(player, "CapyBaraBa", 1 + i * 0.01)).toBe("CapyBaraBa")
+			expect((s.service:equip(player, "CapyBaraBa", 1 + i * 0.01))).toBe("CapyBaraBa")
 		end
-		expect({ s.service:equip(player, "SirYapsalot", 1.5) }).toEqual({ nil, "RateLimited" })
+		expect(outcome(s.service:equip(player, "SirYapsalot", 1.5))).toBe("nil/RateLimited")
 		expect(attribute(player, "EquippedSkin")).toBe("CapyBaraBa")
 		expect(#s.writes).toBe(4)
 	end)

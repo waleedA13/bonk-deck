@@ -11,6 +11,11 @@ local describe = JestGlobals.describe
 local it = JestGlobals.it
 local expect = JestGlobals.expect
 
+-- One request's outcome as "id/why", so a nil id and its reason compare in one line.
+local function outcome(id: string?, why: string?): string
+	return `{id}/{why}`
+end
+
 local OWNED = { SirYapsalot = true, CapyBaraBa = true }
 
 describe("SkinRules.parse", function()
@@ -81,14 +86,14 @@ end)
 describe("SkinRules.request", function()
 	it("takes an owned skin or the avatar", function()
 		local limit = SkinRules.newLimit()
-		expect(SkinRules.request(limit, "CapyBaraBa", 10, OWNED)).toBe("CapyBaraBa")
-		expect(SkinRules.request(limit, SkinRules.Avatar, 10.1, OWNED)).toBe(SkinRules.Avatar)
+		expect((SkinRules.request(limit, "CapyBaraBa", 10, OWNED))).toBe("CapyBaraBa")
+		expect((SkinRules.request(limit, SkinRules.Avatar, 10.1, OWNED))).toBe(SkinRules.Avatar)
 	end)
 
 	it("drops a wrong type and a skin the player doesn't own, saying why", function()
 		local limit = SkinRules.newLimit()
-		expect({ SkinRules.request(limit, 5, 1, OWNED) }).toEqual({ nil, "BadPayload" })
-		expect({ SkinRules.request(limit, "LilRizzler", 1, OWNED) }).toEqual({ nil, "NotOwned" })
+		expect(outcome(SkinRules.request(limit, 5, 1, OWNED))).toBe("nil/BadPayload")
+		expect(outcome(SkinRules.request(limit, "LilRizzler", 1, OWNED))).toBe("nil/NotOwned")
 	end)
 
 	it("drops spam past RequestsPerSecond in one second, bad payloads counted too, then opens again", function()
@@ -98,13 +103,13 @@ describe("SkinRules.request", function()
 		for i = 2, SkinRules.RequestsPerSecond do
 			expect(`{i}: {SkinRules.request(limit, "SirYapsalot", 0.1 * i, OWNED)}`).toBe(`{i}: SirYapsalot`)
 		end
-		expect({ SkinRules.request(limit, "SirYapsalot", 0.9, OWNED) }).toEqual({ nil, "RateLimited" })
-		expect(SkinRules.request(limit, "SirYapsalot", 1.01, OWNED)).toBe("SirYapsalot")
+		expect(outcome(SkinRules.request(limit, "SirYapsalot", 0.9, OWNED))).toBe("nil/RateLimited")
+		expect((SkinRules.request(limit, "SirYapsalot", 1.01, OWNED))).toBe("SirYapsalot")
 	end)
 
 	it("refuses a NaN clock instead of letting it reset the window", function()
 		local limit = SkinRules.newLimit()
-		expect({ SkinRules.request(limit, "SirYapsalot", 0 / 0, OWNED) }).toEqual({ nil, "RateLimited" })
+		expect(outcome(SkinRules.request(limit, "SirYapsalot", 0 / 0, OWNED))).toBe("nil/RateLimited")
 	end)
 end)
 
@@ -119,7 +124,7 @@ describe("SkinRules.modelProblem", function()
 			hasHead = true,
 			scripts = 0,
 		}
-		for key, value in overrides or {} do
+		for key, value in (overrides or {}) :: { [string]: any } do
 			f[key] = value
 		end
 		return (f :: any) :: SkinRules.ModelFacts

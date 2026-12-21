@@ -1007,7 +1007,7 @@ end)
 -- Skins (#182) ----------------------------------------------------------------------------------------------------
 
 describe("DataService equipped skin (#182)", function()
-	it("reads \"\" for a new player and for a save from before #182, and the pick once one is saved", function()
+	it('reads "" for a new player and for a save from before #182, and the pick once one is saved', function()
 		local s = setup()
 		local new = fakePlayer(1)
 		s.service:playerAdded(new)

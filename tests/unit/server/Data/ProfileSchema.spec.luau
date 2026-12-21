@@ -151,6 +151,7 @@ describe("ProfileSchema.prepare", function()
 			decks = { { cards = starterDeck() } },
 			packs = 3, -- one pack for each level gained before packs existed (#107)
 			packPity = 0,
+			equippedSkin = "", -- no pick yet (#182)
 		})
 		local ok2, data2 = ProfileSchema.prepare({ schema = 1, settings = { memeMode = false } })
 		expect(ok2).toBe(true)
@@ -394,7 +395,7 @@ describe("ProfileSchema equipped skin (#182)", function()
 		}
 	end
 
-	it("loads every older save with no equippedSkin as \"\" (no pick: SkinService wears the DefaultSkin)", function()
+	it('loads every older save with no equippedSkin as "" (no pick: SkinService wears the DefaultSkin)', function()
 		for i, raw in oldSaves() do
 			local before = ProfileSchema.copy(raw)
 			local ok, result = ProfileSchema.prepare(raw)
