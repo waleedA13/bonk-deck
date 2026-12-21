@@ -43,12 +43,15 @@ local function skinModel(name: string, rigType: Enum.HumanoidRigType?): Model
 	local humanoid = Instance.new("Humanoid")
 	humanoid.RigType = rigType or Enum.HumanoidRigType.R15
 	humanoid.Parent = model
+	humanoid.HipHeight = 2.19
 	local root = Instance.new("Part")
 	root.Name = "HumanoidRootPart"
+	root.Size = Vector3.new(2, 2, 1)
 	root.Parent = model
 	model.PrimaryPart = root
 	local head = Instance.new("Part")
 	head.Name = "Head"
+	head.Position = Vector3.new(0, 1.65, 0)
 	head.Parent = model
 	return model
 end
@@ -63,10 +66,18 @@ type Setup = {
 	writes: { { player: Player, id: string } },
 	loads: { { player: Player, starter: string?, isClone: boolean, count: number } },
 	loadDelay: { seconds: number },
+	delayFor: { [Player]: number }, -- one player's load takes this long instead (a hung load)
 	loadError: { message: string? },
+	left: { [Player]: boolean },
 }
 
-type Options = { noFolder: boolean?, models: { Model }?, default: string? }
+type Options = {
+	noFolder: boolean?,
+	models: { Model }?,
+	default: string?,
+	placeStarter: boolean?, -- the place has its own StarterCharacter ("Place" to the spec)
+	lockSeconds: number?,
+}
 
 local function setup(options: Options?): Setup
 	local opts: Options = options or {} :: Options
@@ -79,6 +90,11 @@ local function setup(options: Options?): Setup
 	end
 	local starter = Instance.new("Folder")
 	starter.Name = "StarterPlayer"
+	if opts.placeStarter then
+		local place = skinModel("StarterCharacter")
+		place:SetAttribute("SkinIdForSpec", "Place")
+		place.Parent = starter
+	end
 	local s = {
 		folder = folder,
 		starter = starter,
@@ -88,11 +104,14 @@ local function setup(options: Options?): Setup
 		writes = {},
 		loads = {},
 		loadDelay = { seconds = 0 },
+		delayFor = {},
 		loadError = { message = nil },
+		left = {},
 	} :: Setup
 	s.service = SkinService.new({
 		skins = if opts.noFolder then nil else folder,
 		starterPlayer = starter,
+		lockSeconds = opts.lockSeconds,
 		load = function(player: Player)
 			local found = starter:FindFirstChild("StarterCharacter")
 			local count = 0
@@ -108,8 +127,9 @@ local function setup(options: Options?): Setup
 				isClone = found ~= nil and found.Parent == starter and found ~= folder:FindFirstChild(name or ""),
 				count = count,
 			})
-			if s.loadDelay.seconds > 0 then
-				task.wait(s.loadDelay.seconds)
+			local delay = s.delayFor[player] or s.loadDelay.seconds
+			if delay > 0 then
+				task.wait(delay)
 			end
 			if s.loadError.message then
 				error(s.loadError.message)
@@ -125,6 +145,9 @@ local function setup(options: Options?): Setup
 			s.saved[player] = id
 			table.insert(s.writes, { player = player, id = id })
 			return true
+		end,
+		isInGame = function(player: Player): boolean
+			return not s.left[player]
 		end,
 		whenLoaded = function(player: Player, callback: (boolean) -> ())
 			local loaded = s.loadOutcome[player]
@@ -196,11 +219,13 @@ describe("SkinService attributes", function()
 		expect(attribute(player, "EquippedSkin")).toBe("SirYapsalot")
 	end)
 
-	it("works with no Skins folder: nothing owned, everyone in their own avatar", function()
+	it("works with no Skins folder: nothing owned, no EquippedSkin, the place's own spawn", function()
 		local s = setup({ noFolder = true })
 		local player = joined(s, 1, "SirYapsalot")
 		expect(attribute(player, "OwnedSkins")).toBe("")
-		expect(attribute(player, "EquippedSkin")).toBe(SkinRules.Avatar)
+		expect(attribute(player, "EquippedSkin")).toBe(nil)
+		s.service:loadCharacter(player)
+		expect(s.loads[1].starter).toBe(nil)
 	end)
 end)
 
@@ -258,16 +283,83 @@ describe("SkinService.loadCharacter", function()
 		expect(s.folder:FindFirstChild("CapyBaraBa")).never.toBe(nil) -- the folder keeps its model
 	end)
 
-	it("spawns the avatar with no StarterCharacter, and a player not loaded yet in the DefaultSkin", function()
+	it("spawns the avatar pick, and a player not loaded yet, in the DefaultSkin: no own avatar in a match", function()
 		local s = setup()
 		local avatar = joined(s, 1, SkinRules.Avatar)
 		s.service:loadCharacter(avatar)
 		local early = fakePlayer(2)
 		s.service:playerAdded(early)
 		s.service:loadCharacter(early)
+		expect(s.loads[1]).toEqual({ player = avatar, starter = "SirYapsalot", isClone = true, count = 1 })
+		expect(s.loads[2].starter).toBe("SirYapsalot")
+		expect(attribute(avatar, "EquippedSkin")).toBe(SkinRules.Avatar) -- the menu keeps showing the pick
+	end)
+
+	it("lets the next spawn through when a skin can't be copied, spawning the place's own StarterCharacter", function()
+		local s = setup({ placeStarter = true })
+		local a = joined(s, 1, "SirYapsalot")
+		local b = joined(s, 2, "CapyBaraBa")
+		local sir = s.folder:FindFirstChild("SirYapsalot") :: Model
+		sir.Archivable = false -- Clone() gives nil now
+		s.service:loadCharacter(a)
+		s.service:loadCharacter(b)
+		expect(s.loads[1]).toEqual({ player = a, starter = "Place", isClone = true, count = 1 })
+		expect(s.loads[2]).toEqual({ player = b, starter = "CapyBaraBa", isClone = true, count = 1 })
+		expect(s.starter:FindFirstChild("StarterCharacter")).toBe(nil)
+	end)
+
+	it("still spawns, with no StarterCharacter, when a skin can't be copied and the place has none", function()
+		local s = setup()
+		local a = joined(s, 1, "SirYapsalot")
+		local sir = s.folder:FindFirstChild("SirYapsalot") :: Model
+		sir.Archivable = false
+		s.service:loadCharacter(a)
+		s.service:loadCharacter(joined(s, 2, "CapyBaraBa"))
 		expect(s.loads[1].starter).toBe(nil)
 		expect(s.loads[1].count).toBe(0)
-		expect(s.loads[2].starter).toBe("SirYapsalot")
+		expect(s.loads[2].starter).toBe("CapyBaraBa")
+	end)
+
+	it("stops waiting after lockSeconds for a load that hangs, so one stuck spawn can't block everyone", function()
+		local s = setup({ lockSeconds = 0.2 })
+		local stuck = joined(s, 1, "SirYapsalot")
+		local after = joined(s, 2, "CapyBaraBa")
+		s.delayFor[stuck] = 1
+		local stuckDone = false
+		task.spawn(function()
+			s.service:loadCharacter(stuck)
+			stuckDone = true
+		end)
+		local started = os.clock()
+		s.service:loadCharacter(after)
+		local waited = os.clock() - started
+		expect(stuckDone).toBe(false)
+		expect(waited < 0.6).toBe(true)
+		-- the stuck load's copy was taken away first, so the next load saw only its own
+		expect(s.loads[2]).toEqual({ player = after, starter = "CapyBaraBa", isClone = true, count = 1 })
+		while not stuckDone and os.clock() - started < 3 do
+			task.wait()
+		end
+		expect(stuckDone).toBe(true)
+		expect(s.starter:FindFirstChild("StarterCharacter")).toBe(nil)
+		s.service:loadCharacter(after) -- the late finish didn't leave the lock held
+		expect(#s.loads).toBe(3)
+	end)
+
+	it("doesn't spawn a player who left while waiting for their turn", function()
+		local s = setup()
+		local a = joined(s, 1, "SirYapsalot")
+		local gone = joined(s, 2, "CapyBaraBa")
+		s.loadDelay.seconds = 0.1
+		task.spawn(function()
+			s.service:loadCharacter(a)
+		end)
+		task.defer(function()
+			s.left[gone] = true
+		end)
+		s.service:loadCharacter(gone)
+		expect(#s.loads).toBe(1)
+		expect(s.loads[1].player).toBe(a)
 	end)
 
 	it("uses a pick only from the next spawn on", function()
@@ -320,7 +412,7 @@ describe("SkinService.loadCharacter", function()
 		expect(#s.loads).toBe(2)
 	end)
 
-	it("takes the place's own StarterCharacter out, so the avatar pick spawns the avatar", function()
+	it("takes the place's own StarterCharacter out when there are skins, so a skin's copy is the only one", function()
 		local folder = Instance.new("Folder")
 		local placeDefault = Instance.new("Model")
 		placeDefault.Name = "StarterCharacter"

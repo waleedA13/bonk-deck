@@ -5,6 +5,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local CombatConfig = require(ServerScriptService.Server.Combat.CombatConfig)
 local SkinRules = require(ServerScriptService.Server.Skins.SkinRules)
 
 local describe = JestGlobals.describe
@@ -76,10 +77,31 @@ describe("SkinRules.resolve", function()
 		expect(SkinRules.resolve("RetiredSkin", OWNED, "SirYapsalot")).toBe("SirYapsalot")
 	end)
 
-	it("falls back to the player's own avatar when there is no usable DefaultSkin", function()
-		expect(SkinRules.resolve("", OWNED, nil)).toBe(SkinRules.Avatar)
-		expect(SkinRules.resolve("", OWNED, "NotInTheGame")).toBe(SkinRules.Avatar)
-		expect(SkinRules.resolve("", {}, nil)).toBe(SkinRules.Avatar)
+	it("falls back to the first owned skin, never the avatar, when there is no usable DefaultSkin", function()
+		expect(SkinRules.resolve("", OWNED, nil)).toBe("CapyBaraBa")
+		expect(SkinRules.resolve("", OWNED, "NotInTheGame")).toBe("CapyBaraBa")
+	end)
+
+	it("gives nothing when the game has no skins and there is no pick to show", function()
+		expect(SkinRules.resolve("", {}, nil)).toBe(nil)
+		expect(SkinRules.resolve("SirYapsalot", {}, "SirYapsalot")).toBe(nil)
+	end)
+end)
+
+describe("SkinRules.body", function()
+	it("spawns an owned pick in that skin", function()
+		expect(SkinRules.body("CapyBaraBa", OWNED, "SirYapsalot")).toBe("CapyBaraBa")
+	end)
+
+	it("spawns the avatar pick, and anything not owned, in the DefaultSkin: no own avatar in a match", function()
+		expect(SkinRules.body(SkinRules.Avatar, OWNED, "SirYapsalot")).toBe("SirYapsalot")
+		expect(SkinRules.body("LilRizzler", OWNED, "SirYapsalot")).toBe("SirYapsalot")
+		expect(SkinRules.body(nil, OWNED, "SirYapsalot")).toBe("SirYapsalot")
+		expect(SkinRules.body(SkinRules.Avatar, OWNED, nil)).toBe("CapyBaraBa")
+	end)
+
+	it("gives no skin when the game has none (the place's own StarterCharacter, if any, spawns)", function()
+		expect(SkinRules.body(SkinRules.Avatar, {}, "SirYapsalot")).toBe(nil)
 	end)
 end)
 
@@ -123,6 +145,9 @@ describe("SkinRules.modelProblem", function()
 			hasRoot = true,
 			hasHead = true,
 			scripts = 0,
+			archivable = true,
+			headOffset = CombatConfig.HeadOffset,
+			rootHeight = SkinRules.DefaultRootHeight,
 		}
 		for key, value in (overrides or {}) :: { [string]: any } do
 			f[key] = value
@@ -143,6 +168,7 @@ describe("SkinRules.modelProblem", function()
 			{ hasRoot = false }, -- hit zones are built round the HumanoidRootPart
 			{ hasHead = false }, -- no head zone: no headshots on this skin
 			{ scripts = 1 },
+			{ archivable = false }, -- Clone() gives nil: nothing to spawn
 			{ name = "Avatar" }, -- the name of "no skin"
 			{ name = "Sir,Yapsalot" }, -- would split the OwnedSkins attribute
 			{ name = "" },
@@ -151,6 +177,15 @@ describe("SkinRules.modelProblem", function()
 		for i, override in bad do
 			expect(`{i}: {SkinRules.modelProblem(facts(override)) ~= nil}`).toBe(`{i}: true`)
 		end
+	end)
+
+	it("warns, without refusing, when the head or the root sits more than 0.5 studs off the hit zones", function()
+		expect(SkinRules.fitWarnings(facts())).toEqual({})
+		expect(#SkinRules.fitWarnings(facts({ headOffset = CombatConfig.HeadOffset + 0.45 }))).toBe(0)
+		expect(#SkinRules.fitWarnings(facts({ headOffset = CombatConfig.HeadOffset + 0.6 }))).toBe(1)
+		expect(#SkinRules.fitWarnings(facts({ rootHeight = SkinRules.DefaultRootHeight - 0.6 }))).toBe(1)
+		expect(#SkinRules.fitWarnings(facts({ headOffset = 0, rootHeight = 9 }))).toBe(2)
+		expect(SkinRules.modelProblem(facts({ headOffset = 0, rootHeight = 9 }))).toBe(nil)
 	end)
 end)
 
