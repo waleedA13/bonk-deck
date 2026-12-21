@@ -202,6 +202,13 @@ describe("CardBarModel.stripValue", function()
 		expect(CardBarModel.stripValue("-50%", 33)).toBe("-50")
 		expect(CardBarModel.stripValue("8 s", 16)).toBe("8")
 		expect(CardBarModel.stripValue("", 16)).toBe("")
+		expect(CardBarModel.stripValue("1.5 s", 33)).toBe("1.5")
+	end)
+
+	it("shows nothing rather than a number the next card would cut", function()
+		expect(CardBarModel.stripValue("-50%", 22)).toBe("")
+		expect(CardBarModel.stripValue("+100%", 22)).toBe("")
+		expect(CardBarModel.stripValue("+15%", 22)).toBe("15")
 	end)
 
 	it("fits every card's value on a full hand's strip, on PC and a phone", function()
@@ -210,9 +217,9 @@ describe("CardBarModel.stripValue", function()
 			local _, _, lifted = CardBarModel.layout(count, count, screen)
 			local strip = lifted.position.X / (count - 1)
 			for _, card in Cards.all() do
-				local shown = CardBarModel.stripValue(CardBarModel.value(CardText.effectLine(card, 1)), strip)
-				local fits = #shown * CardBarModel.VALUE_CHAR <= strip - CardBarModel.VALUE_PAD
-				expect(`{screen.X} {card.id} "{shown}" {fits}`).toBe(`{screen.X} {card.id} "{shown}" true`)
+				local value = CardBarModel.value(CardText.effectLine(card, 1))
+				local shown = CardBarModel.stripValue(value, strip)
+				expect(`{screen.X} {card.id} {(shown == "") == (value == "")}`).toBe(`{screen.X} {card.id} true`)
 			end
 		end
 	end)
@@ -284,6 +291,17 @@ describe("CardBarModel.layout", function()
 						expect(place.rotation < 0).toBe(true) -- leaning back, away from the front card
 					end
 				end
+			end
+		end
+	end)
+
+	it("keeps a phone's hand off the crosshair, margin included", function()
+		for _, screen in { PHONE, Vector2.new(750, 323), Vector2.new(667, 317) } do
+			for count = 1, CardBarModel.MAX_SHOWN + 1 do
+				local _, _, lifted = CardBarModel.layout(count, 1, screen)
+				local right = CardBarModel.MARGIN + lifted.position.X + lifted.size.X
+				local clear = right <= screen.X / 2 - CardBarModel.CROSSHAIR_GAP + 0.01
+				expect(`{screen.X} {count} {clear}`).toBe(`{screen.X} {count} true`)
 			end
 		end
 	end)

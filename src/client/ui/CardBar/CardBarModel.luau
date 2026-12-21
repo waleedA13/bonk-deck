@@ -17,6 +17,8 @@ CardBarModel.LIFT_SCALE = 1.6 -- the selected card, against a stack card: wide e
 CardBarModel.PHONE_LIFT_SCALE = 1.45
 CardBarModel.MAX_LEAN = 12 -- degrees, the most a card at the back of the pile leans
 CardBarModel.PEEK = 0.2 -- share of its width each card behind shows, so a full hand reads without switching through it
+CardBarModel.MARGIN = DraftModel.MARGIN / 2 -- px CardBar draws the whole hand in from the screen's left edge
+CardBarModel.CROSSHAIR_GAP = 24 -- px a phone's full hand keeps free left of the screen's centre
 CardBarModel.TOUCH_GAP = 24 -- px kept between the stack and the fire, jump and dodge buttons
 CardBarModel.PHONE_BOTTOM = 0.5 -- on a phone the stack ends here (share of the height): the thumbstick is below
 
@@ -87,22 +89,23 @@ function CardBarModel.value(effect: string?): string
 end
 
 CardBarModel.VALUE_CHAR = 9 -- px one character of a value needs at the smallest text size (UiStyle.MinText)
-CardBarModel.VALUE_PAD = 5 -- px kept free on a strip beside its value
+CardBarModel.NUMBER_CHAR = 7.6 -- the same for a bare number: Studio fitted "100" and "-50" in 23 px
+CardBarModel.VALUE_PAD = 3 -- px kept free on a strip beside its value
 CardBarModel.MIN_STRIP = 4 * CardBarModel.VALUE_CHAR + CardBarModel.VALUE_PAD -- px, room for "+15%"
 
 -- What a card behind the selected one shows on the `strip` px of it that peek out: its value, or with less room
--- the bare number ("+15"), then without the plus ("100"; a minus always stays). The selected card always shows
--- the full line (owner, #148, 2026-12-19).
+-- the bare number ("+15"), then without the plus ("100"; a minus always stays), then nothing: a cut number would
+-- read as a wrong one. The selected card always shows the full line (owner, #148, 2026-12-19).
 function CardBarModel.stripValue(value: string, strip: number): string
 	local room = strip - CardBarModel.VALUE_PAD
-	local number = string.match(value, "^[+-]?%d+") or value
+	local number = string.match(value, "^[+-]?%d[%d%.]*") or value
 	local bare = (string.gsub(number, "^%+", ""))
 	for _, text in { value, number } do
 		if #text * CardBarModel.VALUE_CHAR <= room then
 			return text
 		end
 	end
-	return bare
+	return if #bare * CardBarModel.NUMBER_CHAR <= room then bare else ""
 end
 
 -- Take the selected card out of the hand; returns its id for the play request.
@@ -144,9 +147,10 @@ function CardBarModel.layout(count: number, selected: number, screen: Vector2): 
 	if count > 1 then
 		step = places[2].position.X
 		if phone then
-			-- a full hand spreads up to the screen's centre so each strip has room for its value; on PC that
-			-- would put the selected card under the health bar
-			step = math.max(step, math.min(CardBarModel.MIN_STRIP, (screen.X / 2 - big.X - 1) / behind))
+			-- a full hand spreads up to the crosshair so each strip has room for its value; on PC that would put
+			-- the selected card under the health bar
+			local right = screen.X / 2 - CardBarModel.CROSSHAIR_GAP - CardBarModel.MARGIN
+			step = math.max(step, math.min(CardBarModel.MIN_STRIP, (right - big.X) / behind))
 		end
 	end
 	local slot = 0

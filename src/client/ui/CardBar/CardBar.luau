@@ -17,7 +17,7 @@ local CardBarModel = require(script.Parent.CardBarModel)
 local CardBar = {}
 
 local Colors = UiStyle.Colors
-local MARGIN = DraftModel.MARGIN / 2
+local MARGIN = CardBarModel.MARGIN
 local RISE = TweenInfo.new(0.14, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 local BURST = TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local KEY = 30 -- px, the use key's cap
@@ -152,7 +152,7 @@ function CardBar.render(bar: Bar, hand: CardBarModel.Hand)
 			local value = UiKit.label("Value", card, 18)
 			-- on the left edge: the strip that peeks out from under the next card
 			value.AnchorPoint = Vector2.new(0, 1)
-			value.Position = UDim2.new(0, 3, 0.95, 0)
+			value.Position = UDim2.new(0, 2, 0.95, 0)
 			value.TextXAlignment = Enum.TextXAlignment.Left
 			value:SetAttribute("Full", CardBarModel.value(info.effect))
 			value.ZIndex = 5
