@@ -1,0 +1,152 @@
+--!strict
+-- Skin picks (#182), pure rules: the EquipSkin payload, who owns which skin, the rate limit, which skin a player
+-- wears (old saves with no pick wear the folder's DefaultSkin) and which models count as skins.
+local ServerScriptService = game:GetService("ServerScriptService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local SkinRules = require(ServerScriptService.Server.Skins.SkinRules)
+
+local describe = JestGlobals.describe
+local it = JestGlobals.it
+local expect = JestGlobals.expect
+
+local OWNED = { SirYapsalot = true, CapyBaraBa = true }
+
+describe("SkinRules.parse", function()
+	it("takes a skin id: a short string", function()
+		expect(SkinRules.parse("SirYapsalot")).toBe("SirYapsalot")
+		expect(SkinRules.parse("Avatar")).toBe("Avatar")
+		expect(SkinRules.parse(string.rep("a", SkinRules.MaxIdLength))).toBe(string.rep("a", SkinRules.MaxIdLength))
+	end)
+
+	it("refuses anything else: other types, empty, too long or not UTF-8", function()
+		local bad: { any } = {
+			123,
+			true,
+			{ "SirYapsalot" },
+			{ id = "SirYapsalot" },
+			Vector3.zero,
+			"",
+			string.rep("a", SkinRules.MaxIdLength + 1),
+			"\255\254",
+		}
+		for i, payload in bad do
+			expect(`{i}: {SkinRules.parse(payload)}`).toBe(`{i}: nil`)
+		end
+		expect(SkinRules.parse(nil)).toBe(nil)
+	end)
+end)
+
+describe("SkinRules.owned", function()
+	it("owns every skin in the game at launch (HANDOFF §7)", function()
+		expect(SkinRules.owned({ "SirYapsalot", "CapyBaraBa" })).toEqual(OWNED)
+		expect(SkinRules.owned({})).toEqual({})
+	end)
+
+	it("writes the OwnedSkins attribute as the ids joined by commas, sorted", function()
+		expect(SkinRules.ownedAttribute(OWNED)).toBe("CapyBaraBa,SirYapsalot")
+		expect(SkinRules.ownedAttribute({})).toBe("")
+	end)
+end)
+
+describe("SkinRules.canWear", function()
+	it("lets a player wear an owned skin or their own avatar, nothing else", function()
+		expect(SkinRules.canWear("SirYapsalot", OWNED)).toBe(true)
+		expect(SkinRules.canWear(SkinRules.Avatar, OWNED)).toBe(true)
+		expect(SkinRules.canWear("LilRizzler", OWNED)).toBe(false)
+		expect(SkinRules.canWear("", OWNED)).toBe(false)
+	end)
+end)
+
+describe("SkinRules.resolve", function()
+	it("wears the saved pick while the player can still wear it", function()
+		expect(SkinRules.resolve("CapyBaraBa", OWNED, "SirYapsalot")).toBe("CapyBaraBa")
+		expect(SkinRules.resolve(SkinRules.Avatar, OWNED, "SirYapsalot")).toBe(SkinRules.Avatar)
+	end)
+
+	it("gives an old save with no pick, or a pick no longer in the game, the folder's DefaultSkin", function()
+		expect(SkinRules.resolve("", OWNED, "SirYapsalot")).toBe("SirYapsalot")
+		expect(SkinRules.resolve(nil, OWNED, "SirYapsalot")).toBe("SirYapsalot")
+		expect(SkinRules.resolve("RetiredSkin", OWNED, "SirYapsalot")).toBe("SirYapsalot")
+	end)
+
+	it("falls back to the player's own avatar when there is no usable DefaultSkin", function()
+		expect(SkinRules.resolve("", OWNED, nil)).toBe(SkinRules.Avatar)
+		expect(SkinRules.resolve("", OWNED, "NotInTheGame")).toBe(SkinRules.Avatar)
+		expect(SkinRules.resolve("", {}, nil)).toBe(SkinRules.Avatar)
+	end)
+end)
+
+describe("SkinRules.request", function()
+	it("takes an owned skin or the avatar", function()
+		local limit = SkinRules.newLimit()
+		expect(SkinRules.request(limit, "CapyBaraBa", 10, OWNED)).toBe("CapyBaraBa")
+		expect(SkinRules.request(limit, SkinRules.Avatar, 10.1, OWNED)).toBe(SkinRules.Avatar)
+	end)
+
+	it("drops a wrong type and a skin the player doesn't own, saying why", function()
+		local limit = SkinRules.newLimit()
+		expect({ SkinRules.request(limit, 5, 1, OWNED) }).toEqual({ nil, "BadPayload" })
+		expect({ SkinRules.request(limit, "LilRizzler", 1, OWNED) }).toEqual({ nil, "NotOwned" })
+	end)
+
+	it("drops spam past RequestsPerSecond in one second, bad payloads counted too, then opens again", function()
+		local limit = SkinRules.newLimit()
+		expect(SkinRules.RequestsPerSecond).toBe(4)
+		expect((SkinRules.request(limit, 1, 0, OWNED))).toBe(nil)
+		for i = 2, SkinRules.RequestsPerSecond do
+			expect(`{i}: {SkinRules.request(limit, "SirYapsalot", 0.1 * i, OWNED)}`).toBe(`{i}: SirYapsalot`)
+		end
+		expect({ SkinRules.request(limit, "SirYapsalot", 0.9, OWNED) }).toEqual({ nil, "RateLimited" })
+		expect(SkinRules.request(limit, "SirYapsalot", 1.01, OWNED)).toBe("SirYapsalot")
+	end)
+
+	it("refuses a NaN clock instead of letting it reset the window", function()
+		local limit = SkinRules.newLimit()
+		expect({ SkinRules.request(limit, "SirYapsalot", 0 / 0, OWNED) }).toEqual({ nil, "RateLimited" })
+	end)
+end)
+
+describe("SkinRules.modelProblem", function()
+	local function facts(overrides: { [string]: any }?): SkinRules.ModelFacts
+		local f: { [string]: any } = {
+			name = "SirYapsalot",
+			isModel = true,
+			humanoids = 1,
+			rigType = "R15",
+			hasRoot = true,
+			hasHead = true,
+			scripts = 0,
+		}
+		for key, value in overrides or {} do
+			f[key] = value
+		end
+		return (f :: any) :: SkinRules.ModelFacts
+	end
+
+	it("accepts an R15 character model with a root and a head and no scripts", function()
+		expect(SkinRules.modelProblem(facts())).toBe(nil)
+	end)
+
+	it("refuses anything that would spawn wrong, change the hit zones or run code", function()
+		local bad: { { [string]: any } } = {
+			{ isModel = false },
+			{ humanoids = 0 },
+			{ humanoids = 2 },
+			{ rigType = "R6" },
+			{ hasRoot = false }, -- hit zones are built round the HumanoidRootPart
+			{ hasHead = false }, -- no head zone: no headshots on this skin
+			{ scripts = 1 },
+			{ name = "Avatar" }, -- the name of "no skin"
+			{ name = "Sir,Yapsalot" }, -- would split the OwnedSkins attribute
+			{ name = "" },
+			{ name = string.rep("a", SkinRules.MaxIdLength + 1) },
+		}
+		for i, override in bad do
+			expect(`{i}: {SkinRules.modelProblem(facts(override)) ~= nil}`).toBe(`{i}: true`)
+		end
+	end)
+end)
+
+return nil

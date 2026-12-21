@@ -43,6 +43,7 @@ describe("ProfileSchema.template", function()
 			decks = {},
 			packs = 0,
 			packPity = 0,
+			equippedSkin = "",
 		})
 		expect(ProfileSchema.CURRENT).toBe(3)
 	end)
@@ -379,6 +380,57 @@ describe("ProfileSchema packs (#107)", function()
 		local ok, _, kind = ProfileSchema.migrate(raw, knowsSchema2)
 		expect(ok).toBe(false)
 		expect(kind).toBe("newer")
+	end)
+end)
+
+describe("ProfileSchema equipped skin (#182)", function()
+	-- Saves from before #182, one per schema that has shipped: none of them has `equippedSkin`.
+	local function oldSaves(): { { [string]: any } }
+		return {
+			{ level = 2 },
+			{ schema = 1, level = 3, xp = 0, brainCells = 10, cosmetics = {} },
+			{ schema = 2, level = 1, ownedCards = starterOwned(), decks = { { cards = starterDeck() } } },
+			{ schema = 3, level = 4, packs = 1, packPity = 2 },
+		}
+	end
+
+	it("loads every older save with no equippedSkin as \"\" (no pick: SkinService wears the DefaultSkin)", function()
+		for i, raw in oldSaves() do
+			local before = ProfileSchema.copy(raw)
+			local ok, result = ProfileSchema.prepare(raw)
+			expect(`{i} ok={ok}`).toBe(`{i} ok=true`)
+			local data = result :: ProfileSchema.PlayerData
+			expect(data.equippedSkin).toBe("")
+			expect(data.level).toBe(raw.level)
+			expect(raw).toEqual(before)
+		end
+	end)
+
+	it("keeps a saved pick as it is", function()
+		local ok, result = ProfileSchema.prepare({ schema = 3, equippedSkin = "CapyBaraBa" })
+		expect(ok).toBe(true)
+		expect((result :: ProfileSchema.PlayerData).equippedSkin).toBe("CapyBaraBa")
+	end)
+
+	it("needs no schema step: a field added with a default, as the file's header says", function()
+		expect(ProfileSchema.CURRENT).toBe(3)
+	end)
+
+	it("survives a server that doesn't know the field, so a rollback can't drop the pick", function()
+		local raw = { schema = 3, level = 2, equippedSkin = "CapyBaraBa" }
+		local knowsSchema3: { ProfileSchema.Migration } = { function() end, function() end }
+		local ok, result = ProfileSchema.migrate(raw, knowsSchema3)
+		expect(ok).toBe(true)
+		expect((result :: { [string]: any }).equippedSkin).toBe("CapyBaraBa")
+	end)
+
+	it("refuses an equippedSkin that isn't a short UTF-8 string instead of overwriting it", function()
+		local bad: { any } = { 5, true, {}, string.rep("a", 65), "\255" }
+		for i, value in bad do
+			local raw = { schema = 3, equippedSkin = value }
+			local ok, _, kind = ProfileSchema.prepare(raw)
+			expect(`{i} ok={ok} kind={kind}`).toBe(`{i} ok=false kind=invalid`)
+		end
 	end)
 end)
 
