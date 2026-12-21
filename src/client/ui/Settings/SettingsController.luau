@@ -68,6 +68,7 @@ function SettingsController.start()
 	gui.Name = "Settings"
 	gui.ResetOnSpawn = false
 	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+	gui.ClipToDeviceSafeArea = false -- the dim reaches the screen's real edges
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.DisplayOrder = 20 -- over the HUD and touch buttons
 
@@ -83,15 +84,26 @@ function SettingsController.start()
 	end
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeGear)
 
-	-- A see-through backdrop that takes the clicks meant for the game behind it.
+	-- The window's place in the safe area, over a see-through dim that takes the clicks meant for the game behind it.
 	local backdrop = Instance.new("Frame")
 	backdrop.Name = "Backdrop"
-	backdrop.Active = true
-	backdrop.BackgroundColor3 = Color3.new(0, 0, 0)
-	backdrop.BackgroundTransparency = 0.45
+	backdrop.BackgroundTransparency = 1
 	backdrop.Size = UDim2.fromScale(1, 1)
 	backdrop.Visible = false
 	backdrop.Parent = gui
+	-- Twice the safe area, so it also covers the strip under Roblox's top bar and beside a notch. Not a second gui:
+	-- the main menu raises this one over itself, and the dim has to come along.
+	local dim = Instance.new("Frame")
+	dim.Name = "Dim"
+	dim.Active = true
+	dim.BackgroundColor3 = Color3.new(0, 0, 0)
+	dim.BackgroundTransparency = 0.45
+	dim.BorderSizePixel = 0
+	dim.AnchorPoint = Vector2.new(0.5, 0.5)
+	dim.Position = UDim2.fromScale(0.5, 0.5)
+	dim.Size = UDim2.fromScale(2, 2)
+	dim.ZIndex = 0
+	dim.Parent = backdrop
 
 	local panel = SettingsPanel.new(backdrop, apply, function()
 		SettingsController.close()
