@@ -29,7 +29,7 @@ local ICON_COLORS = table.freeze({
 -- Uploaded icon art by icon kind (#157: launcher_killfeed_icon.png, vault note for I-157). Empty: the badge
 -- drawn from frames below is used, so nothing breaks before the upload.
 KillFeed.Images = {
-	FoodLauncher = "rbxassetid://112608787819639",
+	FoodLauncher = "rbxassetid://76120731644584",
 }
 
 export type Namer = (userId: number) -> string

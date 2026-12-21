@@ -46,7 +46,7 @@ LauncherFx.JELLY_SIZE = 3 -- studs, the stand-in jelly
 -- built-in look is used (a ball, the full ring as the splat), so nothing breaks before the upload.
 LauncherFx.JELLY_PREFAB = "ProjectileJelly" -- a MeshPart in ReplicatedStorage.Weapons, next to the other projectiles
 LauncherFx.Images = {
-	Splat = "rbxassetid://124132198382585", -- launcher_splat.png: one flat splat with its own Ink outline, white fill, tinted here
+	Splat = "rbxassetid://85400522347903", -- launcher_splat.png: one flat splat with its own Ink outline, white fill, tinted here
 }
 LauncherFx.PLATE_RISE = 0.3 -- studs the plate stands proud while ready
 LauncherFx.CRANK_DEGREES = 50 -- how far the art model's Arm leans back at the end of the wind-up
