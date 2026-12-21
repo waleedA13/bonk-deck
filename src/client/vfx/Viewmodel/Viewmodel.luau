@@ -519,6 +519,8 @@ function Viewmodel.start(dodged: RemoteEvent)
 	--   Camera + 4   this viewmodel (reads the camera, moves only the gun)
 	--   Camera + 10  the menus' free mouse (MouseBehavior only)
 	--   Input + 1    TouchControls' jump button (no camera)
+	-- RenderStepped listeners (BlasterController, ShotVisuals, Knockout, CardIcons and others) are not ordered
+	-- by this list.
 	RunService:BindToRenderStep(Viewmodel.BIND_NAME, Enum.RenderPriority.Camera.Value + 4, step)
 end
 
