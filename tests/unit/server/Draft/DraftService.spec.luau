@@ -422,6 +422,15 @@ describe("DraftService match lifecycle", function()
 		expect(offers[2].picks).toBe(Config.Draft.Picks)
 	end)
 
+	it("counts no kill for a knockout nobody is credited with (a food launcher hit on its own stepper, #84)", function()
+		DraftService.phase("Round", snap("Round"))
+		DraftService.knockout(1, nil) -- must not count (nor fail on a nil key)
+		DraftService.knockout(3, 2)
+		DraftService.phase("Draft", snap("Draft", { participants = { 1, 2 }, wins = {} }))
+		expect(offers[1].picks).toBe(Config.Draft.LastPlacePicks) -- 0 round kills against 1
+		expect(offers[2].picks).toBe(Config.Draft.Picks)
+	end)
+
 	it("sends a joiner every public card and the curse state, never a pick still hidden in an open draft", function()
 		use({ THICC })
 		draft()

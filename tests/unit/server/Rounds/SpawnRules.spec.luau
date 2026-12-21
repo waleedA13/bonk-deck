@@ -65,3 +65,23 @@ describe("SpawnRules.roomiest", function()
 		end
 	end)
 end)
+
+-- #136: at a round start a player's new body loads (LoadCharacterAsync yields) while last round's body is still
+-- theirs. A death of that old body must not take them out of the round they are about to spawn into.
+describe("SpawnRules.deathCounts", function()
+	local body = Instance.new("Model")
+	local other = Instance.new("Model")
+
+	it("counts the death of the body they play in", function()
+		expect(SpawnRules.deathCounts(body, body, false)).toBe(true)
+	end)
+
+	it("ignores a body that is no longer theirs", function()
+		expect(SpawnRules.deathCounts(other, body, false)).toBe(false)
+		expect(SpawnRules.deathCounts(nil, body, false)).toBe(false)
+	end)
+
+	it("ignores last round's body dying while the new one loads", function()
+		expect(SpawnRules.deathCounts(body, body, true)).toBe(false)
+	end)
+end)
