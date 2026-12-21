@@ -1119,7 +1119,7 @@ local function logSummary(id: number, summary: CombatStats.Summary)
 	print(
 		string.format(
 			"[Combat] stats %d shots=%d hits=%d hitRate=%.2f maxSnap=%.0f deg/s meanSnap=%.0f deg/s rejects={%s} "
-				.. "late(mean=%.3f p95=%.3f s clamped=%d) meanRewind=%.3f s dodges=%d still=%d",
+				.. "late(mean=%.3f p95=%.3f s clamped=%d out=%d) meanRewind=%.3f s dodges=%d still=%d",
 			id,
 			summary.shots,
 			summary.hits,
@@ -1130,6 +1130,7 @@ local function logSummary(id: number, summary: CombatStats.Summary)
 			summary.timing.meanLateSeconds,
 			summary.timing.p95LateSeconds,
 			summary.timing.clamped,
+			summary.timing.outOfRange,
 			summary.timing.meanRewindSeconds,
 			summary.dodges,
 			summary.stillDodges
