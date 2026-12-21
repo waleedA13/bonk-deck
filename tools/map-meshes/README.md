@@ -7,22 +7,35 @@ replication stream. Measured before: the unions were 7.37 MB of the 7.84 MB a cl
 Nothing here is game code. The tools read a saved copy of the place, write GLB files, and swap the
 parts in Studio. The original unions stay in `ServerStorage.I85UnionBackup` until the owner removes them.
 
+Every tool works on one map, named by its Model (default `CafeteriaClash`), found at
+`ServerStorage.Maps.<name>` first and `Workspace.<name>` otherwise. The Python tools take `--map <name>`;
+the Luau scripts have a `MAP_NAME` line at the top to set before running. Names stay Cafeteria Clash's
+for that map (`cafeteria_map_meshes_NN.glb`, meshes `Cafe<Name>`); any other map gets its own
+(`grandmas_backyard_map_meshes_NN.glb`, meshes `GrandmasBackyard<Name>`), so two maps' uploads never share a
+mesh name. The unions that stay unions (`KEEP_AS_UNION` in `build_glbs.py`, `ALLOWED_UNIONS` in
+`check_map.luau`) are listed per map: Cafeteria Clash keeps its 3 wall faces, other maps none until listed.
+
+After a map moves into `ServerStorage.Maps`, `check_map.luau` reads the master copy there in Edit. Check
+once in a Play server session that the MeshParts of the clone in `Workspace.<name>` are still on Box
+collision, and measure the round load size, because that clone is what replicates now.
+
 ## Steps
 
 1. Save a copy of the Test place to a local `.rbxl` (Studio's auto-recovery copy works: it lives in
    `~/Library/Application Support/Roblox/RobloxStudio/AutoSaves/`). Check it matches the live place:
    path, triangle count and size of every union (the PR shows the check).
-2. `python3 build_glbs.py <place.rbxl> <out dir>`: one GLB per 40 meshes, plus `manifest.json`.
+2. `python3 build_glbs.py <place.rbxl> <out dir> [--map <name>]`: one GLB per 40 meshes, plus `manifest.json`.
    Identical unions share one mesh. The three shell wall faces stay unions: their brick texture needs
    UVs and they are about 13 KB together.
 3. `blender -b --factory-startup --python check_glb.py -- <out dir>`: every mesh present, triangle
    counts equal, colours kept.
 4. Upload each GLB as a Model asset owned by the group (Open Cloud `POST /assets/v1/assets`). The out
    dir must be an approved upload folder in Studio's Assistant Settings, MCP Permissions.
-5. `python3 make_plan.py <out dir>/manifest.json`, then in Studio run `swap_unions.luau`'s
+5. `python3 make_plan.py <out dir>/manifest.json [--map <name>]` (plan paths are relative to the map, so a
+   plan made before the map moved into `ServerStorage.Maps` still works), then in Studio run `swap_unions.luau`'s
    `swap(planJson, modelIds)`. `undo()` puts the unions back. Each is one Studio undo step. The swap
    refuses unions that use their part colour or that collide, query or touch, and reports them.
-6. Run `check_map.luau` in Studio: it returns `ok`, or lists art unions and dressing MeshParts not
+6. Run `check_map.luau` in Studio (`MAP_NAME` set to the map): it returns `ok`, or lists art unions and dressing MeshParts not
    on Box collision. Run it again after any later map art change.
 
 ## Format notes
@@ -31,7 +44,7 @@ parts in Studio. The original unions stay in `ServerStorage.I85UnionBackup` unti
 stored as the sRGB numbers of the part colours and are written to the GLB unchanged, because Studio
 shows vertex colours as stored (the lesson from the weapon meshes).
 
-Specs: `python3 -m unittest discover -s tools/map-meshes -p "test_*.py"`.
+Specs (decoder, GLB writer, map paths): `python3 -m unittest discover -s tools/map-meshes -p "test_*.py"`.
 
 ## What was done (2026-12-15)
 

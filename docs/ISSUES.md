@@ -25,8 +25,8 @@ Every piece of work is a GitHub issue. Each issue says **what order** it's done 
 | `status: in progress` | Someone is working on it: a claimed issue with a branch or draft PR, or a "Part of" PR merged with more to do. Also on draft PRs. |
 | `status: in review` | A ready (non-draft) PR is open for it and waits for review or merge. Also on that PR. |
 | `needs: owner` | Only the owner (waleedA13) can do it: accounts, money, keys, posting |
-| `role: programmer` | Programmer, hatimthegoat-ui: server and shared gameplay scripts (weapons and hit validation, card engine, rounds, draft, Leader and Curses, bots), data saving, the shared remotes module, analytics, bug fixing |
-| `role: feel` | Feel / front end, shakoifish-dotcom: UI (HUD, draft screen, spectator camera, settings, awards screen), VFX, animations, hit feedback, mobile layout and aim-assist tuning, first-match warm-up, character skins, announcer lines, music and ambience |
+| `role: programmer` | Programmer, hatimthegoat-ui: server and shared gameplay scripts (weapons and hit validation, card engine, rounds, draft, Leader and Curses, bots), data saving, the shared remotes module, analytics, bug fixing, player animations, the first-person view (the held weapon's pose and its fire, reload, aim and swap motion) |
+| `role: feel` | Feel / front end, shakoifish-dotcom: UI (HUD, draft screen, spectator camera, settings, awards screen), VFX, hit feedback, mobile layout and aim-assist tuning, first-match warm-up, character skins, announcer lines, music and ambience |
 | `role: world & art` | World / art, waleedA13: Cafeteria Clash map and its interactive props, weapon models, card art icons, cosmetic shop items, store icon, thumbnails, trailer |
 
 Milestone: `Launch week (14 to 20 Dec)`. HANDOFF §2 has the full list of what each role owns.
@@ -77,12 +77,12 @@ Use the **Task** issue form. Fill in every field, including **Personas** (who th
 
 **Every Agent prompt starts by telling the agent to read `HANDOFF.md` and `AGENTS.md`, then the team's Obsidian vault.** Not every agent loads `AGENTS.md` on its own, so the prompt is often the only way it sees the repo rules. Both templates below already do this; keep those steps when you edit them.
 
-**Every design issue (`role: feel` or `role: world & art`) has a Design research section** (art, models, animations, VFX, sound, UI, UX). Put it in the description, above the Agent prompt, and paste the same text into the Agent prompt just before `Rules:`. Use the block in [Design research block](#design-research-block) as it is; change it only to add issue-specific references.
+**Every design issue (`role: feel`, `role: world & art`, or a `role: programmer` player animation issue) has a Design research section** (art, models, animations, VFX, sound, UI, UX). Put it in the description, above the Agent prompt, and paste the same text into the Agent prompt just before `Rules:`. Use the block in [Design research block](#design-research-block) as it is; change it only to add issue-specific references.
 
 ### Design research block
 
 ```text
-Design research (feel and world & art work: art, models, animations, VFX, sound, UI, UX):
+Design research (feel, world & art and player animation work: art, models, animations, VFX, sound, UI, UX):
 1. Research before you build. For each part of this issue (model, animation, VFX, sound, HUD, flow), find how strong Roblox games and other well-made games handle the same moment (Studio playtests, Roblox games, YouTube or TikTok clips). Save small screenshots in the vault's `Assets/refs/` folder and link them from the issue's vault note, with two or three lines per reference on what makes it work. Don't commit screen recordings to the vault: attach them to the PR or link the source clip.
 2. References are for study only. Everything we ship is original or licensed (HANDOFF rule 8): never trace, copy or re-export another game's art, audio or UI, and no existing meme characters. The one exception is a Creator Store asset that passes the insert_asset check in step 4, and only with the owner's OK. LihFolk Asset Pack pieces (`/lihfolk:assets`, including `Dataset/`) and `lihfolk-sfx` sounds are good examples and samples too, even when they don't ship: cite them by path (`~/LihFolk-Assets/...`), Creator Store id or library name, and don't copy their files into the vault or repo (licence).
 3. Check the vault design rules first: `Design/Bonk Deck Art Direction.md` (section "Chosen", the shared style sheet from #3), `Design/Quality Standards.md`, `Research/VFX/` (mobile VFX budget), `Research/UI-UX/`, `Research/Game-Feel/`. Explain in the PR where your design follows them and where it doesn't. Menus and HUDs follow the style sheet; a new colour, font or frame style goes through the feel owner first.
