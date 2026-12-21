@@ -506,8 +506,20 @@ function Viewmodel.start(dodged: RemoteEvent)
 		state.dodgeAt = os.clock()
 	end)
 
-	-- After the camera and after DodgeLean's roll (Camera + 2), so the gun follows the rolled view.
-	RunService:BindToRenderStep(Viewmodel.BIND_NAME, Enum.RenderPriority.Camera.Value + 3, step)
+	-- Last of the camera binds, so the gun is placed from the final view and rolls with it (#165). Binds at the same
+	-- priority have no promised order (at Camera + 3 the hit shake, bound later, ran after this and the gun wobbled
+	-- against the screen), so every bind that moves the camera sits below this one. Render binds in src/client:
+	--   Camera       Roblox's camera module
+	--   Camera + 1   BonkAim (AimController: scales a touch or gamepad turn), BonkSpin (SpinController: the banana
+	--                spin's turn; BonkAim skips the frames a spin holds), SpawnFacing's hold (a few frames at a
+	--                spawn, BonkAim has no last look then), Spectate (Scriptable camera only; the others act on
+	--                Custom), HudController (reads the camera for the storm arrow only)
+	--   Camera + 2   DodgeLean's camera roll (BonkDodgeRoll)
+	--   Camera + 3   HitFeedback's shake roll (BonkHitShake)
+	--   Camera + 4   this viewmodel (reads the camera, moves only the gun)
+	--   Camera + 10  the menus' free mouse (MouseBehavior only)
+	--   Input + 1    TouchControls' jump button (no camera)
+	RunService:BindToRenderStep(Viewmodel.BIND_NAME, Enum.RenderPriority.Camera.Value + 4, step)
 end
 
 return Viewmodel
