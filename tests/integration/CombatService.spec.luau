@@ -1302,16 +1302,30 @@ describe("CombatService.onKnockout (#16 counts kills for the last-place tie-brea
 		local t = freshTime()
 		local shooter = combatant("Shooter", Vector3.zero, t)
 		local _, target = combatant("Target", Vector3.new(0, 0, -30), t)
-		local _, stormed = combatant("Stormed", Vector3.new(30, 0, 0), t)
-		humanoidOf(stormed).Health = 0
-		task.wait() -- Died may be deferred
+		local stormed, stormedModel = combatant("Stormed", Vector3.new(30, 0, 0), t)
+		-- #168: the storm (or kill floor) takes the body to 0 with no attacker. Nothing here waits for Died, which
+		-- never fires on a CI rig (HANDOFF Known issues). A shot fired at the body right after must pass through it:
+		-- turning that storm knockout into the shooter's kill would hand them a draft kill and a kill feed line.
+		humanoidOf(stormedModel).Health = 0
+		CombatService.request(shooter, fire(1, Vector3.new(2, 0, 0), Vector3.new(1, 0, 0), t), t)
+		for _, result in CombatService.step(t + 1) do
+			expect(result.targetId).never.toBe(stormed.UserId)
+			expect(result.knockout).toBe(false)
+		end
+		expect(healthOf(stormedModel)).toBe(0)
 		expect(#calls).toBe(0)
 
 		disconnect()
 		disconnect() -- a second call does nothing
 		humanoidOf(target).Health = BLASTER.Damage
-		CombatService.request(shooter, fire(1, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), t), t)
-		expect(CombatService.step(t + 1)[1].knockout).toBe(true)
+		local later = t + 1 + INTERVAL
+		CombatService.sample(later)
+		CombatService.request(shooter, fire(2, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), later), later)
+		local knockedOut = false
+		for _, result in CombatService.step(later + 1) do
+			knockedOut = knockedOut or (result.shotId == 2 and result.knockout)
+		end
+		expect(knockedOut).toBe(true)
 		expect(#calls).toBe(0)
 	end)
 

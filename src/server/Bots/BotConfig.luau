@@ -22,12 +22,15 @@ return table.freeze({
 		TrackingLagSeconds = 0.2, -- bots aim where the target was this long ago, so strafing works
 		ViewRange = 110, -- studs: farther targets are ignored
 		ViewDot = 0.3, -- a target must be within about 72 degrees of where the bot faces to be noticed
+		HearRange = 25, -- studs: a bot notices someone this close whichever way it faces
+		KeepTargetFactor = 0.6, -- the current target counts as this much nearer, so only someone much closer wins
 	}),
 	Move = table.freeze({
 		ReachStuds = 4, -- a node counts as reached this close
 		StuckSeconds = 2.5, -- no progress for this long: pick another route
 		CoverWhenHealthBelow = 0.4, -- of max health: head for cover out of the shooter's sight
 		FightRange = 45, -- studs: with a target farther than this, close in; nearer, strafe between nodes
+		StormMargin = 8, -- studs inside the storm circle a bot keeps to (a quarter of the circle once it is smaller)
 	}),
 	Names = table.freeze({
 		"NoodleNinja",
