@@ -414,6 +414,7 @@ def build_belt(body):
         for z in (BELT_Z - 0.06, BELT_Z, BELT_Z + 0.06):
             hit = tree.ray_cast(inv @ (d * 0.8 + Vector((0, 0, z))), (inv.to_3x3() @ -d).normalized(), 0.8)[0]
             reach.append((body.matrix_world @ hit).xy.length if hit else 0.0)
+        assert max(reach) > 0, f"belt ray {i} missed the torso"
         r = max(reach) + 0.012
         rows.append([d * rr + Vector((0, 0, z)) for rr, z in (
             (r - 0.05, BELT_Z - 0.07), (r + 0.025, BELT_Z - 0.065), (r + 0.025, BELT_Z + 0.065), (r - 0.05, BELT_Z + 0.07))])
@@ -486,9 +487,11 @@ def make_material(body):
 def checks(body, rig):
     me = body.data
     tris = sum(len(p.vertices) - 2 for p in me.polygons)
-    no_weight = sum(1 for v in me.vertices if not any(g.weight > 0 for g in v.groups))
-    zmin = min((body.matrix_world @ v.co).z for v in me.vertices)
     bones = [b.name for b in rig.data.bones]
+    # Groups of the dropped cape and plume bones stay on the mesh, so only weight on a live bone counts.
+    live = {g.index for g in body.vertex_groups if g.name in bones}
+    no_weight = sum(1 for v in me.vertices if not any(g.weight > 0 and g.group in live for g in v.groups))
+    zmin = min((body.matrix_world @ v.co).z for v in me.vertices)
     report = {"tris": tris, "under_5000": tris <= 5000, "unweighted_verts": no_weight, "lowest_z": round(zmin, 3),
               "bones": bones}
     print("LR_REPORT", report)
