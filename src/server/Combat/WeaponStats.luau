@@ -30,7 +30,7 @@ local picks: { [number]: WeaponConfig.WeaponId } = {}
 local builds: { [number]: CardBuild.Build } = {}
 -- #162, #177: the card weapon a player kept through MENU (their cards went to the takeover bot). Cleared at a new
 -- match (`clearKept`) and when they leave the server (`forget` without `keep`).
-local kept: { [number]: WeaponConfig.WeaponId } = {}
+local kept: { [number]: WeaponConfig.WeaponId? } = {}
 -- The Practice Range (#24, #177): every combatant holds every weapon. Off in matches.
 local allHeld = false
 
