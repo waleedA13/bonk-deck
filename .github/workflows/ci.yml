@@ -146,15 +146,8 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
         # Fails closed: setup is done (#40), so a missing key or variable means something broke, never "skip green".
+        # The docs-only check runs first, so a docs-only PR (a fork's too) skips green without the secret.
         run: |
-          if [ "$HAS_OPEN_CLOUD_KEY" != "true" ] || [ -z "$ROBLOX_UNIVERSE_ID" ] || [ -z "$ROBLOX_PLACE_ID" ]; then
-            if [ "$EVENT_NAME" = "pull_request" ] && { [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ] || [ "$GITHUB_ACTOR" = "dependabot[bot]" ]; }; then
-              echo "::error title=Tests not run::GitHub gives fork and Dependabot pull requests no secrets, so the specs did not run. A maintainer has to run them: Actions, CI, Run workflow on this branch (push a fork's commits to a branch here first). See docs/CI.md."
-            else
-              echo "::error title=Tests not run::The Open Cloud key (secret ROBLOX_OPEN_CLOUD_API_KEY) or a variable (ROBLOX_CI_UNIVERSE_ID, ROBLOX_CI_PLACE_ID) is missing. See docs/CI.md, 'Owner setup'."
-            fi
-            exit 1
-          fi
           if [ "$EVENT_NAME" = "pull_request" ]; then
             # The diff runs on its own so its failure (bad ref, no merge base) stops the job; only the filter may match nothing.
             if ! changed=$(git diff --name-only "origin/${BASE_REF}...HEAD"); then
@@ -167,6 +160,14 @@ jobs:
               echo "run=false" >> "$GITHUB_OUTPUT"
               exit 0
             fi
+          fi
+          if [ "$HAS_OPEN_CLOUD_KEY" != "true" ] || [ -z "$ROBLOX_UNIVERSE_ID" ] || [ -z "$ROBLOX_PLACE_ID" ]; then
+            if [ "$EVENT_NAME" = "pull_request" ] && { [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ] || [ "$GITHUB_ACTOR" = "dependabot[bot]" ]; }; then
+              echo "::error title=Tests not run::GitHub gives fork and Dependabot pull requests no secrets, so the specs did not run. A maintainer has to run them: Actions, CI, Run workflow on this branch (push a fork's commits to a branch here first). Read the fork's full diff first, and never run it while it touches .github/, rokit.toml, wally.toml, wally.lock or scripts/: that run gets the Open Cloud key. See docs/CI.md."
+            else
+              echo "::error title=Tests not run::The Open Cloud key (secret ROBLOX_OPEN_CLOUD_API_KEY) or a variable (ROBLOX_CI_UNIVERSE_ID, ROBLOX_CI_PLACE_ID) is missing. See docs/CI.md, 'Owner setup'."
+            fi
+            exit 1
           fi
           echo "run=true" >> "$GITHUB_OUTPUT"
 
