@@ -34,6 +34,71 @@ describe("SoundManifest", function()
 			`OneTake: needs at least {SoundManifest.MIN_TAKES} takes`,
 		})
 	end)
+
+	it("lets a rare sound ship with one take", function()
+		expect(SoundManifest.check({
+			Reload = { ids = { "rbxassetid://1" }, source = "s", volume = 0.5, rare = true },
+		} :: any)).toEqual({})
+	end)
+
+	it("needs only one take per extra layer, the first layer keeps the take rule", function()
+		expect(SoundManifest.check({
+			Bonk = {
+				ids = { "rbxassetid://1", "rbxassetid://2", "rbxassetid://3" },
+				source = "s",
+				volume = 0.5,
+				layers = { { ids = { "rbxassetid://4" }, source = "s", volume = 0.4, delay = 0.05 } },
+			},
+		} :: any)).toEqual({})
+	end)
+
+	it("checks every extra layer's ids, source, volume, takes, delay and nesting", function()
+		local problems = SoundManifest.check({
+			Bonk = {
+				ids = { "rbxassetid://1", "rbxassetid://2", "rbxassetid://3" },
+				source = "s",
+				volume = 0.5,
+				layers = {
+					{ ids = { "x" }, source = "", volume = 2, delay = -1 },
+					{ ids = {}, source = "s", volume = 0.5 },
+					{
+						ids = { "rbxassetid://5" },
+						source = "s",
+						volume = 0.5,
+						layers = { { ids = { "rbxassetid://6" }, source = "s", volume = 0.5 } },
+					},
+				} :: { any },
+			},
+		} :: any)
+		expect(problems).toEqual({
+			"Bonk layer 2: delay must be 0 or more",
+			"Bonk layer 2: id 1 is not rbxassetid://<number>",
+			"Bonk layer 2: real ids with no source",
+			"Bonk layer 2: volume must be 0..1",
+			"Bonk layer 3: needs at least 1 take",
+			"Bonk layer 4: a layer can't have layers",
+		})
+	end)
+end)
+
+describe("SoundManifest.parts", function()
+	it("is the sound itself when it has no layers", function()
+		local sound = { ids = { "rbxassetid://1" }, source = "s", volume = 0.5 } :: any
+		local parts = SoundManifest.parts(sound)
+		expect(#parts).toBe(1)
+		expect(parts[1]).toBe(sound)
+	end)
+
+	it("lists the sound first, then its layers in order", function()
+		local a = { ids = { "rbxassetid://2" }, source = "s", volume = 0.5 }
+		local b = { ids = { "rbxassetid://3" }, source = "s", volume = 0.5 }
+		local sound = { ids = { "rbxassetid://1" }, source = "s", volume = 0.5, layers = { a, b } } :: any
+		local parts = SoundManifest.parts(sound)
+		expect(#parts).toBe(3)
+		expect(parts[1]).toBe(sound)
+		expect(parts[2]).toBe(a)
+		expect(parts[3]).toBe(b)
+	end)
 end)
 
 describe("SoundManifest.nextTake", function()

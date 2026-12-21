@@ -2,6 +2,8 @@
 -- Hit sounds (#23): every id here came back from a Studio Creator Store search (Roblox-licensed audio) and carries a
 -- `source` line; never guess an id (lihfolk-sfx rules, HANDOFF rule 8). Pure data plus a check and a take picker.
 -- Each sound has several takes, played round robin with small pitch jitter so 4 hits a second never grate.
+-- A sound can stack extra `layers` (#181: the BONK's pan ring, hollow bonk and thump), each its own round robin,
+-- started together (or `delay` s later). A `rare` sound (a reload, a card play) may ship with one take.
 -- Spec: tests/unit/client/sfx/SoundManifest.spec.luau
 
 local SoundManifest = {}
@@ -14,6 +16,9 @@ export type Sound = {
 	volume: number, -- 0..1 before the player's Sfx and Master sliders
 	pitch: { number }?, -- { min, max } PlaybackSpeed jitter
 	maxLength: number?, -- s; a longer take fades out here
+	rare: boolean?, -- plays seconds apart at most, so one take is enough
+	delay: number?, -- s after the play call; extra layers only
+	layers: { Sound }?, -- played with this one; one take each is enough, variety comes from the first layer
 }
 
 SoundManifest.Sounds = table.freeze({
@@ -68,27 +73,53 @@ SoundManifest.Sounds = table.freeze({
 	},
 } :: { [string]: Sound })
 
+local function checkPart(problems: { string }, label: string, sound: Sound, minTakes: number)
+	for i, id in sound.ids do
+		if string.match(id, "^rbxassetid://%d+$") == nil then
+			table.insert(problems, `{label}: id {i} is not rbxassetid://<number>`)
+		end
+	end
+	if #sound.ids < minTakes then
+		table.insert(problems, `{label}: needs at least {minTakes} take{if minTakes == 1 then "" else "s"}`)
+	end
+	if sound.source == nil or sound.source == "" then
+		table.insert(problems, `{label}: real ids with no source`)
+	end
+	if not (sound.volume >= 0 and sound.volume <= 1) then
+		table.insert(problems, `{label}: volume must be 0..1`)
+	end
+end
+
 -- Problems with the list, one line each, sorted; empty when everything is fine.
 function SoundManifest.check(sounds: { [string]: Sound }): { string }
 	local problems = {}
 	for name, sound in sounds do
-		for i, id in sound.ids do
-			if string.match(id, "^rbxassetid://%d+$") == nil then
-				table.insert(problems, `{name}: id {i} is not rbxassetid://<number>`)
+		checkPart(problems, name, sound, if sound.rare then 1 else SoundManifest.MIN_TAKES)
+		local layers: { Sound } = sound.layers or {}
+		for i, layer in layers do
+			local label = `{name} layer {i + 1}`
+			checkPart(problems, label, layer, 1)
+			local delay = layer.delay
+			if delay ~= nil and not (delay >= 0) then
+				table.insert(problems, `{label}: delay must be 0 or more`)
 			end
-		end
-		if #sound.ids < SoundManifest.MIN_TAKES then
-			table.insert(problems, `{name}: needs at least {SoundManifest.MIN_TAKES} takes`)
-		end
-		if sound.source == nil or sound.source == "" then
-			table.insert(problems, `{name}: real ids with no source`)
-		end
-		if not (sound.volume >= 0 and sound.volume <= 1) then
-			table.insert(problems, `{name}: volume must be 0..1`)
+			if layer.layers ~= nil then
+				table.insert(problems, `{label}: a layer can't have layers`)
+			end
 		end
 	end
 	table.sort(problems)
 	return problems
+end
+
+-- The sound, then its extra layers in order: everything one play starts.
+function SoundManifest.parts(sound: Sound): { Sound }
+	local parts = { sound }
+	local layers: { Sound } = sound.layers or {}
+	for _, layer in layers do
+		table.insert(parts, layer)
+	end
+	return parts
 end
 
 export type Bag = { order: { number }, last: number }

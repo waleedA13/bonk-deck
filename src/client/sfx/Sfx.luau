@@ -95,17 +95,12 @@ local function takes(name: string, sound: SoundManifest.Sound): { AudioPlayer }
 	return list
 end
 
--- Plays one take of `name` at `scale` x its manifest volume. Returns whether it started.
-function Sfx.play(name: string, scale: number?): boolean
-	local sound = SoundManifest.Sounds[name]
-	if sound == nil then
-		return false
-	end
-	local list = takes(name, sound)
-	local player = list[SoundManifest.nextTake(bags[name], #list, rng)]
+local function start(key: string, sound: SoundManifest.Sound, scale: number)
+	local list = takes(key, sound)
+	local player = list[SoundManifest.nextTake(bags[key], #list, rng)]
 	local pitch = sound.pitch
 	player.PlaybackSpeed = if pitch then rng:NextNumber(pitch[1], pitch[2]) else 1
-	player.Volume = sound.volume * (scale or 1)
+	player.Volume = sound.volume * scale
 	player.TimePosition = 0
 	player:Play()
 	local maxLength = sound.maxLength
@@ -115,6 +110,23 @@ function Sfx.play(name: string, scale: number?): boolean
 				player:Stop()
 			end
 		end)
+	end
+end
+
+-- Plays one take of `name` (and of each of its layers) at `scale` x the manifest volume. Returns whether it started.
+function Sfx.play(name: string, scale: number?): boolean
+	local sound = SoundManifest.Sounds[name]
+	if sound == nil then
+		return false
+	end
+	for i, part in SoundManifest.parts(sound) do
+		local key = if i == 1 then name else `{name}#{i}`
+		local delay = if i == 1 then 0 else part.delay or 0
+		if delay > 0 then
+			task.delay(delay, start, key, part, scale or 1)
+		else
+			start(key, part, scale or 1)
+		end
 	end
 	return true
 end
