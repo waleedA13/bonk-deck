@@ -6,10 +6,10 @@ Every pull request and every push to `main` runs [.github/workflows/ci.yml](../.
 
 ```
 static   ─┐ Format (StyLua) · Lint (Selene) · Types (luau-lsp, strict) · Python tool tests · Build (Rojo)   ~30 s
-security ─┘ Secret scan (Gitleaks, all commits) · Backdoor scan                          ~15 s
+security ─┘ Secret scan (Gitleaks, all commits) · Backdoor scan                                             ~15 s
    │ (both run at the same time)
    ▼
-test       Unit + integration tests inside Roblox (Jest, via Open Cloud)                 ~1 to 2 min
+test       Unit + integration tests inside Roblox (Jest, via Open Cloud)                                    ~1 to 2 min
            waits for `static`; PRs test in parallel; skipped for docs-only PRs
 ```
 
@@ -126,7 +126,7 @@ Without the secret and both variables, the `test` job passes with a "Tests skipp
 ## Packages and supply chain
 
 - No audit tool covers Wally packages (npm audit, OSV-Scanner and Dependabot don't support it). Instead:
-  - Pin exact versions in `wally.toml` and commit `wally.lock`. CI fails if `wally install` changes `wally.lock` (#167; wally 0.3.2 has no `--locked` flag), so a `wally.toml` edit needs its lock in the same PR: run `wally install` and commit both.
+  - Pin exact versions in `wally.toml` and commit `wally.lock`. CI fails if `wally install` changes or creates `wally.lock`, or the lock isn't committed (#167; wally 0.3.2 has no `--locked` flag; the check uses `git status`, so a deleted lock that `wally install` writes back as a new file fails too), so a `wally.toml` edit needs its lock in the same PR: run `wally install` and commit both.
   - Review every `wally.lock` change in the PR.
   - Only add packages from well-known authors.
 - Dependabot updates the GitHub Actions used in CI weekly. Every action is pinned to an exact commit.

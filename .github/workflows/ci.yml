@@ -56,10 +56,19 @@ jobs:
 
       - name: Install packages (Wally)
         id: packages
+        run: wally install
+
+      # wally 0.3.2 has no --locked flag: fail if the install changed, created or re-resolved wally.lock
+      # (wally.toml changed without its lock, or the lock was deleted). git status also sees an untracked lock.
+      - name: Check wally.lock is unchanged
+        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
         run: |
-          wally install
-          # wally 0.3.2 has no --locked flag: fail if the install re-resolved wally.lock (wally.toml changed without its lock).
-          git diff --exit-code wally.lock || { echo "::error title=wally.lock out of date::wally install changed wally.lock. Run wally install locally and commit wally.lock."; exit 1; }
+          git status --short -- wally.lock
+          git diff -- wally.lock
+          if ! git ls-files --error-unmatch wally.lock >/dev/null 2>&1 || [ -n "$(git status --porcelain --ignored -- wally.lock)" ]; then
+            echo "::error title=wally.lock out of date::wally install changed wally.lock, or it isn't committed. Run wally install locally and commit wally.lock."
+            exit 1
+          fi
 
       # Every check below runs even if an earlier one failed, so one run shows every problem.
       - name: Format check (StyLua)
@@ -190,10 +199,19 @@ jobs:
 
       - name: Install packages (Wally)
         if: ${{ steps.gate.outputs.run == 'true' }}
+        run: wally install
+
+      # wally 0.3.2 has no --locked flag: fail if the install changed, created or re-resolved wally.lock
+      # (wally.toml changed without its lock, or the lock was deleted). git status also sees an untracked lock.
+      - name: Check wally.lock is unchanged
+        if: ${{ steps.gate.outputs.run == 'true' }}
         run: |
-          wally install
-          # wally 0.3.2 has no --locked flag: fail if the install re-resolved wally.lock (wally.toml changed without its lock).
-          git diff --exit-code wally.lock || { echo "::error title=wally.lock out of date::wally install changed wally.lock. Run wally install locally and commit wally.lock."; exit 1; }
+          git status --short -- wally.lock
+          git diff -- wally.lock
+          if ! git ls-files --error-unmatch wally.lock >/dev/null 2>&1 || [ -n "$(git status --porcelain --ignored -- wally.lock)" ]; then
+            echo "::error title=wally.lock out of date::wally install changed wally.lock, or it isn't committed. Run wally install locally and commit wally.lock."
+            exit 1
+          fi
 
       - name: Run tests in Roblox (Open Cloud)
         if: ${{ steps.gate.outputs.run == 'true' }}
