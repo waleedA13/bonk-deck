@@ -209,9 +209,7 @@ describe("CombatService.request", function()
 	it("accepts the first shot after MENU then PLAY however far the client's ids ran, then each id once", function()
 		local t = freshTime()
 		local shooter = combatant("Shooter", Vector3.zero, t)
-		expect((CombatService.request(shooter, fire(1, Vector3.new(0, 1, -2), Vector3.new(0, 0, -1), t), t))).toBe(
-			true
-		)
+		expect((CombatService.request(shooter, fire(1, Vector3.new(0, 1, -2), Vector3.new(0, 0, -1), t), t))).toBe(true)
 
 		CombatService.forget(shooter, true) -- MENU (MatchEntryService's Leave)
 		local back = t + 60
@@ -890,7 +888,9 @@ describe("CombatService: the Noodle Sniper and weapon picks (#12)", function()
 		local t = freshTime()
 		local player = combatant("Picker", Vector3.zero, t)
 		expect((pick(player, "NoodleSniper", t))).toBe(true)
-		CombatService.setBuild(player.UserId, CardBuild.new({ Cards.get("SpamClicker") }), t)
+		local spam = Cards.get("SpamClicker")
+		assert(spam, "expected Spam Clicker")
+		CombatService.setBuild(player.UserId, CardBuild.new({ spam }), t)
 		CombatService.setPicksOpen(false) -- round 1 started
 
 		CombatService.forget(player, true) -- MENU

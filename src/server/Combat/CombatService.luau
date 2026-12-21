@@ -113,7 +113,7 @@ type PlayerState = {
 	dodgeLimit: ShotRules.Limit,
 	pickLimit: ShotRules.Limit,
 	gate: ShotRules.FireGate,
-	lastShotId: number,
+	lastShotId: number?, -- nil until the first accepted id (ShotRules.checkShotId)
 	magazines: Magazine.Store,
 	stats: CombatStats.Stats,
 	movement: MovementEvidence.Evidence, -- jumps against the air jump allowance (#66), evidence only
@@ -278,7 +278,7 @@ local function stateOf(player: Shooter): PlayerState
 			dodgeLimit = ShotRules.newLimit(),
 			pickLimit = ShotRules.newLimit(),
 			gate = ShotRules.newFireGate(),
-			lastShotId = 0,
+			lastShotId = nil,
 			magazines = {},
 			stats = CombatStats.new(),
 			movement = MovementEvidence.new(),
@@ -1137,8 +1137,10 @@ local function logSummary(id: number, summary: CombatStats.Summary)
 	)
 end
 
--- Drops everything kept for a player (and their shots still in the air), logging their stats first.
-function CombatService.forget(player: Shooter)
+-- Drops everything kept for a player (and their shots still in the air), logging their stats first. `keepPick`
+-- (MENU mid-match, MatchEntryService) keeps the weapon pick: picks are closed mid-match, so dropping it would be a
+-- swap through the menu (#162, HANDOFF §7). Cards always go. Leaving the server drops the pick too.
+function CombatService.forget(player: Shooter, keepPick: boolean?)
 	local id = player.UserId
 	local state = states[id]
 	if state and state.stats.shots + state.stats.hits > 0 then
@@ -1153,7 +1155,7 @@ function CombatService.forget(player: Shooter)
 		print(MovementEvidence.line(id, movement))
 	end
 	states[id] = nil
-	WeaponStats.forget(id)
+	WeaponStats.forget(id, keepPick)
 	CombatService.untrack(id)
 	for i = #liveShots, 1, -1 do
 		if liveShots[i].shot.attacker == id then

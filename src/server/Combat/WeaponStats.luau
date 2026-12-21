@@ -47,8 +47,11 @@ function WeaponStats.buildOf(combatantId: number): CardBuild.Build
 	return builds[combatantId] or EMPTY_BUILD
 end
 
-function WeaponStats.forget(combatantId: number)
-	picks[combatantId] = nil
+-- Drops a combatant's cards, and its pick unless `keepPick` (MENU mid-match keeps it, #162).
+function WeaponStats.forget(combatantId: number, keepPick: boolean?)
+	if not keepPick then
+		picks[combatantId] = nil
+	end
 	builds[combatantId] = nil
 end
 
