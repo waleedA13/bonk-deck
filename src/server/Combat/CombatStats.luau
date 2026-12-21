@@ -13,6 +13,9 @@ local SNAP_WINDOW_SECONDS = 1
 local SNAP_MIN_SECONDS = 0.05
 -- How many recent shot timings the percentile is read from (bounded, however long the player stays).
 local LATE_WINDOW = 256
+-- A shot timing further than this from 0 (seconds, either way) is no honest lag: it is kept at this bound, so a
+-- client's huge `firedAt` can't push the sums to inf and hide the real timing (#169), and counted in `outOfRange`.
+CombatStats.MaxLateSeconds = 10
 
 export type Stats = {
 	shots: number,
@@ -28,6 +31,7 @@ export type Stats = {
 	lateSum: number,
 	rewindSum: number,
 	clamped: number,
+	lateOutOfRange: number, -- timings past MaxLateSeconds, kept at the bound (#169)
 	lateWindow: { number },
 	lateNext: number,
 	-- Dodges (#12 review N6): accepted ones, and those whose character barely moved during the i-frames. A client
@@ -44,6 +48,7 @@ export type Timing = {
 	meanLateSeconds: number,
 	p95LateSeconds: number,
 	clamped: number,
+	outOfRange: number,
 	meanRewindSeconds: number,
 }
 
@@ -73,6 +78,7 @@ function CombatStats.new(): Stats
 		lateSum = 0,
 		rewindSum = 0,
 		clamped = 0,
+		lateOutOfRange = 0,
 		lateWindow = {},
 		lateNext = 1,
 		dodges = 0,
@@ -85,6 +91,10 @@ end
 function CombatStats.recordTiming(stats: Stats, lateSeconds: number, clamped: boolean, rewind: number)
 	if lateSeconds ~= lateSeconds or math.abs(lateSeconds) == math.huge then
 		return
+	end
+	if math.abs(lateSeconds) > CombatStats.MaxLateSeconds then
+		lateSeconds = math.clamp(lateSeconds, -CombatStats.MaxLateSeconds, CombatStats.MaxLateSeconds)
+		stats.lateOutOfRange += 1
 	end
 	stats.timingCount += 1
 	stats.lateSum += lateSeconds
@@ -154,6 +164,7 @@ function CombatStats.summary(stats: Stats): Summary
 			meanLateSeconds = if stats.timingCount > 0 then stats.lateSum / stats.timingCount else 0,
 			p95LateSeconds = percentile(stats.lateWindow, 0.95),
 			clamped = stats.clamped,
+			outOfRange = stats.lateOutOfRange,
 			meanRewindSeconds = if stats.timingCount > 0 then stats.rewindSum / stats.timingCount else 0,
 		},
 		dodges = stats.dodges,
