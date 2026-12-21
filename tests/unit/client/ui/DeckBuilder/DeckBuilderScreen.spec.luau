@@ -71,6 +71,42 @@ describe("DeckBuilderScreen", function()
 		end
 		expect(rows > 0).toBe(true)
 
+		-- a PC page holds 8 of the 15 cards; the arrows wrap past either end; a rarity chip filters
+		expect(#screen.shown).toBe(8)
+		screen.page = 2
+		DeckBuilderScreen.showPage(screen)
+		expect(#screen.shown).toBe(7)
+		screen.page = 3
+		DeckBuilderScreen.showPage(screen)
+		expect(screen.page).toBe(1)
+		screen.page = 0
+		DeckBuilderScreen.showPage(screen)
+		expect(screen.page).toBe(2)
+		screen.tier = "Epic"
+		DeckBuilderScreen.showPage(screen)
+		expect(#screen.shown).toBe(2) -- the two Goated launch cards
+		for _, id in screen.shown do
+			expect(screen.tiles[id].cell.Visible).toBe(true)
+		end
+		expect(#screen.chips).toBe(4) -- ALL and the three rarities the launch cards have
+
+		-- every control can be tapped: no ancestor (a kit sticker or panel, say) switches input off
+		local controls: { GuiObject } =
+			{ screen.tiles[screen.shown[1]].button, screen.chips[1].button, screen.prev, screen.next }
+		for _, child in screen.deck:GetChildren() do
+			if child:IsA("GuiButton") then
+				table.insert(controls, child)
+				break
+			end
+		end
+		for _, control in controls do
+			local at: Instance? = control
+			while at and at:IsA("GuiObject") do
+				expect(at.Interactable).toBe(true)
+				at = at.Parent
+			end
+		end
+
 		DeckBuilderScreen.draw(screen, b, { text = "ADD 3 MORE CARDS", kind = "Problem", canSave = false })
 		expect(screen.save.button.Interactable).toBe(false)
 		expect(screen.statusFace.BackgroundColor3).toEqual(UiStyle.Colors.Danger)

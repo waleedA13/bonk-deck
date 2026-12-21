@@ -2,10 +2,10 @@
 -- The deck builder screen (#110): the owned cards, the deck, the counters (cards, Aura, Brainrot), a status line,
 -- AUTO BUILD and SAVE. It draws inside the main menu's DECK page (MainMenu owns the title, BACK and paging) and
 -- only draws what DeckBuilderModel returns; DeckBuilderController owns the data and the remotes.
--- The "Lunch tray" layout (picked by shakoifish-dotcom, 2026-12-16, over a card wall and a tray strip): the owned
--- cards in a grid on the left, the deck as a list on the right with the counters under it (Friends vs Friends'
--- split). Tapping (or pressing A on) a card adds a copy; tapping a deck row takes one out.
--- Every control is a Selectable button, so a gamepad moves between them with the D-pad.
+-- Laid out after Friends vs Friends' deck screen (shakoifish-dotcom, 2026-12-20): filter chips over pages of
+-- four big cards a row with an arrow on each side, MY DECK on the right as coloured bars with a count box and the
+-- counters under it, the status between BACK and the two footer buttons. Tapping (or pressing A on) a card adds a
+-- copy; tapping a deck bar takes one out. Every control is a Selectable button, so a D-pad moves between them.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -35,14 +35,33 @@ export type Actions = {
 	save: () -> (),
 }
 
-type Tile = { cell: Frame, button: TextButton, badge: TextLabel, dim: Frame }
-type Counter = { value: TextLabel, mark: TextLabel }
+type Tile = {
+	cell: Frame,
+	button: TextButton,
+	window: Frame,
+	name: TextLabel,
+	strip: TextLabel,
+	outline: UIStroke,
+	tier: string,
+}
+type Counter = { value: TextLabel, box: Frame }
+type Chip = { button: TextButton, edge: UIStroke, tier: string? }
 
 export type Screen = {
 	body: Frame,
 	content: Frame,
 	grid: Frame,
 	gridLayout: UIGridLayout,
+	chipRow: Frame,
+	chips: { Chip },
+	prev: TextButton,
+	next: TextButton,
+	pageLabel: TextLabel,
+	deckPanel: Frame,
+	deckHeading: Frame,
+	countersArea: Frame,
+	tier: string?, -- the rarity chip that is on; nil is ALL
+	page: number,
 	deck: ScrollingFrame, -- the deck list
 	counters: { cards: Counter, aura: Counter, brainrot: Counter },
 	status: TextLabel,
@@ -52,24 +71,37 @@ export type Screen = {
 	save: any,
 	tiles: { [string]: Tile },
 	pool: { string },
+	shown: { string }, -- the cards on the page in view
 	actions: Actions,
 	parts: MenuPages.Parts,
-	compact: boolean?,
+	compact: boolean,
 }
 
-local CARD_ASPECT = 0.72 -- width over height of a UiKit card
-local COLUMNS = 5 -- 15 launch cards in 3 rows, no paging
-local ROW_HEIGHT = 58 -- design px of a deck row: 43.5 px drawn on the smallest phone
+local CARD_ASPECT = 0.72 -- width over height of a card
+local COLUMNS = 4
+
+-- Rows of cards on a page, and a deck bar's height in design px (44 is 33 px drawn on the smallest phone: under
+-- the 44 px target, so the short phone list still shows two bars).
+local function rowsOf(compact: boolean): number
+	return if compact then 1 else 2
+end
+
+local function rowHeight(compact: boolean): number
+	return if compact then 44 else 46
+end
 
 -- Footer and top margins, in the menu's design px (MenuModel's WIDE and COMPACT `back` and `title`).
-local function frameOf(compact: boolean): { margin: Vector2, height: number, top: number, save: number, auto: number }
+local function frameOf(
+	compact: boolean
+): { margin: Vector2, height: number, top: number, save: number, auto: number, back: number }
 	local layout = MenuModel.layout(compact)
 	return {
 		margin = layout.back.position,
 		height = layout.back.size.Y,
 		top = layout.title.position.Y + layout.title.size.Y + (if compact then 10 else 16),
-		save = if compact then 150 else 200,
+		save = if compact then 180 else 250,
 		auto = if compact then 200 else 260,
+		back = layout.back.size.X,
 	}
 end
 
@@ -90,18 +122,25 @@ local function region(name: string, parent: Instance, x0: number, y0: number, x1
 end
 
 local function round(object: GuiObject, radius: UDim)
-	local c = Instance.new("UICorner")
+	local c = object:FindFirstChildOfClass("UICorner") or Instance.new("UICorner")
 	c.CornerRadius = radius
 	c.Parent = object
 end
 
-local function ink(object: GuiObject, thickness: number)
+local function edge(object: GuiObject, thickness: number, color: Color3?): UIStroke
 	local s = Instance.new("UIStroke")
-	s.Color = Colors.Ink
+	s.Color = color or Colors.Ink
 	s.Thickness = thickness
 	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	s.LineJoinMode = Enum.LineJoinMode.Round
 	s.Parent = object
+	return s
+end
+
+local function square(object: GuiObject)
+	local a = Instance.new("UIAspectRatioConstraint")
+	a.AspectRatio = 1
+	a.Parent = object
 end
 
 -- The Aura coin: a yellow disc with the number, the same mark on every card and on the Aura counter.
@@ -111,7 +150,6 @@ local function coin(parent: Instance, text: string, size: UDim2, position: UDim2
 	disc.AnchorPoint = Vector2.new(0.5, 0.5)
 	disc.Position = position
 	disc.Size = size
-	disc.SizeConstraint = Enum.SizeConstraint.RelativeXX
 	disc.BackgroundColor3 = Colors.Action
 	disc.FontFace = UiStyle.Font
 	disc.TextColor3 = Colors.Ink
@@ -119,45 +157,24 @@ local function coin(parent: Instance, text: string, size: UDim2, position: UDim2
 	disc.Text = text
 	disc.ZIndex = 4
 	disc.Active = false
+	square(disc)
 	round(disc, UDim.new(0.5, 0))
-	ink(disc, 2.5)
+	edge(disc, 2.5)
 	local pad = Instance.new("UIPadding")
-	pad.PaddingTop, pad.PaddingBottom = UDim.new(0.16, 0), UDim.new(0.16, 0)
+	pad.PaddingTop, pad.PaddingBottom = UDim.new(0.14, 0), UDim.new(0.14, 0)
 	pad.Parent = disc
 	disc.Parent = parent
 	return disc
 end
 
--- The Brainrot mark: a small rainbow disc (the tier's own colours).
-local function rainbowDot(parent: Instance, size: UDim2, position: UDim2): Frame
-	local dot = frame("Rainbow", parent)
-	dot.BackgroundTransparency = 0
-	dot.BackgroundColor3 = Color3.new(1, 1, 1)
-	dot.AnchorPoint = Vector2.new(0.5, 0.5)
-	dot.Position = position
-	dot.Size = size
-	dot.SizeConstraint = Enum.SizeConstraint.RelativeYY
-	round(dot, UDim.new(0.5, 0))
-	ink(dot, 2.5)
-	local gradient = Instance.new("UIGradient")
-	gradient.Color = UiStyle.rarity("Mythic").rainbow :: ColorSequence
-	gradient.Rotation = 45
-	gradient.Parent = dot
-	return dot
-end
-
-local function info(cardId: string): UiKit.CardInfo
+local function info(cardId: string): { name: string, tier: string }
 	local card = HudModel.cardInfo(cardId, Cards.get(cardId), 1)
-	return { name = card.name, tier = card.tier } -- no effect line: too small to read at tile size
+	return { name = card.name, tier = card.tier }
 end
 
 local function auraCost(cardId: string): number
 	local card = DeckRules.lookup(cardId)
 	return (if card then DeckRules.cost(card.rarity) else nil) or 0
-end
-
-local function artWindow(card: Frame): Frame
-	return assert(card:FindFirstChild("ArtWindow"), "UiKit.card has an ArtWindow") :: Frame
 end
 
 local function plainButton(name: string, parent: Instance): TextButton
@@ -171,124 +188,166 @@ local function plainButton(name: string, parent: Instance): TextButton
 	return button
 end
 
--- One owned card: the comic card, its Aura coin, a copies badge and a dim cover while none are in the deck.
+-- A white picture window with the card's art. CardArt fills the "Art" label and clears the fill of the frame it is
+-- given once the picture loads, so it gets an inner frame and the white window stays.
+local function artWindow(parent: Instance, cardId: string, radius: number): Frame
+	local window = frame("ArtWindow", parent)
+	window.BackgroundTransparency = 0
+	window.BackgroundColor3 = Color3.new(1, 1, 1)
+	round(window, UDim.new(0, radius))
+	edge(window, 2)
+	local picture = region("Picture", window, 0.04, 0.04, 0.96, 0.96)
+	local art = Instance.new("ImageLabel")
+	art.Name = "Art"
+	art.BackgroundTransparency = 1
+	art.Size = UDim2.fromScale(1, 1)
+	art.ScaleType = Enum.ScaleType.Fit
+	art.Parent = picture
+	CardArt.apply(picture, cardId)
+	picture.BackgroundTransparency = 1 -- CardArt shows a plain fill while a picture loads; the window is that fill
+	return window
+end
+
+local function paint(object: GuiObject, rarity: UiStyle.Rarity)
+	object.BackgroundTransparency = 0
+	object.BackgroundColor3 = if rarity.rainbow then Color3.new(1, 1, 1) else rarity.color
+	if rarity.rainbow then
+		local g = Instance.new("UIGradient")
+		g.Color = rarity.rainbow :: ColorSequence
+		g.Rotation = 45
+		g.Parent = object
+	end
+end
+
+-- A card top to bottom: picture, name (two lines: "ROCKET NOODLES"), and the strip that says a tap adds a copy.
+-- At phone size two lines of the smallest text need more of the card, so the picture gives way.
+local function fitTile(tile: Tile, compact: boolean)
+	local split = if compact then 0.42 else 0.55
+	local strip = if compact then 0.77 else 0.81
+	tile.window.Position = UDim2.fromScale(0.07, 0.05)
+	tile.window.Size = UDim2.fromScale(0.86, split - 0.05)
+	tile.name.Position = UDim2.fromScale(0.04, split + 0.015)
+	tile.name.Size = UDim2.fromScale(0.92, strip - split - 0.03)
+	tile.strip.Position = UDim2.fromScale(0.06, strip)
+	tile.strip.Size = UDim2.fromScale(0.88, 0.96 - strip)
+end
+
+-- One owned card: a rarity-coloured card on a hard shadow with its picture and name, the Aura coin on its corner
+-- and the add strip. A card with a copy in the deck wears a white outline.
 local function buildTile(screen: Screen, cardId: string, order: number): Tile
+	local card = info(cardId)
 	local cell = frame(cardId, screen.grid)
 	cell.LayoutOrder = order
 	local button = plainButton("Add", cell)
 	button.Size = UDim2.fromScale(1, 1)
-	local card = UiKit.card("Card", button, info(cardId), {})
-	card.Size = UDim2.fromScale(1, 1)
-	CardArt.apply(artWindow(card), cardId)
-	coin(button, tostring(auraCost(cardId)), UDim2.fromScale(0.3, 0.3), UDim2.fromScale(0.08, 0.06))
-	local dim = frame("Dim", button)
-	dim.BackgroundColor3 = Colors.Ink
-	dim.BackgroundTransparency = 0.5
-	dim.Size = UDim2.fromScale(1, 1)
-	dim.ZIndex = 3
-	round(dim, UiKit.CARD_RADIUS)
-	local badge = UiKit.label("Copies", button, 30)
-	badge.BackgroundTransparency = 0
-	badge.BackgroundColor3 = Colors.Panel
-	badge.AnchorPoint = Vector2.new(1, 1)
-	badge.Position = UDim2.fromScale(1.04, 1.03)
-	badge.Size = UDim2.fromScale(0.5, 0.15)
-	badge.ZIndex = 4
-	round(badge, UDim.new(0.3, 0))
-	ink(badge, 2)
+	local shadow = frame("Shadow", button)
+	shadow.BackgroundTransparency = 0
+	shadow.BackgroundColor3 = Colors.Ink
+	shadow.Position = UDim2.fromOffset(0, 5)
+	shadow.Size = UDim2.fromScale(1, 1)
+	round(shadow, UiKit.CARD_RADIUS)
+	local face = frame("Card", button)
+	face.Size = UDim2.fromScale(1, 1)
+	paint(face, UiStyle.rarity(card.tier))
+	round(face, UiKit.CARD_RADIUS)
+	local outline = edge(face, 3)
+	local window = artWindow(face, cardId, 6)
+	local name = UiKit.label("Name", face, 22)
+	name.Text = string.upper(card.name)
+	coin(button, tostring(auraCost(cardId)), UDim2.fromScale(0.3, 0.3), UDim2.fromScale(0.95, 0.04))
+	local strip = UiKit.label("Copies", face, 20)
+	strip.BackgroundTransparency = 0
+	strip.BackgroundColor3 = Colors.Ink
+	round(strip, UDim.new(0.3, 0))
 	screen.parts.bind(button, button)
 	button.Activated:Connect(function()
 		screen.actions.add(cardId)
 	end)
-	local tile: Tile = { cell = cell, button = button, badge = badge, dim = dim }
+	local tile: Tile = {
+		cell = cell,
+		button = button,
+		window = window,
+		name = name,
+		strip = strip,
+		outline = outline,
+		tier = card.tier,
+	}
+	fitTile(tile, screen.compact)
 	return tile
 end
 
--- One counter: an icon, "now/limit" and a tick or a cross, so the limit never relies on colour alone.
-local function buildCounter(parent: Instance, kind: "cards" | "aura" | "brainrot", order: number): Counter
-	local row = frame(kind, parent)
-	row.LayoutOrder = order
-	row.Size = UDim2.fromScale(1 / 3, 1)
-	local iconBox = frame("Icon", row)
-	iconBox.Size = UDim2.fromScale(1, 0.8)
-	iconBox.SizeConstraint = Enum.SizeConstraint.RelativeYY
-	iconBox.AnchorPoint = Vector2.new(0, 0.5)
-	iconBox.Position = UDim2.fromScale(0, 0.5)
-	if kind == "cards" then
-		local icon = MenuIcons.add(iconBox, "Cards")
-		icon.Size = UDim2.fromScale(1.15, 1.15)
-		icon.Position = UDim2.fromScale(-0.08, -0.08)
-	elseif kind == "aura" then
-		coin(iconBox, "", UDim2.fromScale(0.86, 0.86), UDim2.fromScale(0.5, 0.5))
-	else
-		rainbowDot(iconBox, UDim2.fromScale(0.8, 0.8), UDim2.fromScale(0.5, 0.5))
-	end
-	local value = UiKit.label("Value", row, 40)
-	value.TextXAlignment = Enum.TextXAlignment.Left
-	value.AnchorPoint = Vector2.new(0, 0.5)
-	value.Size = UDim2.fromScale(0.6, 0.62) -- placed right of the icon by buildCounters
-	local mark = UiKit.label("Mark", row, 40)
-	mark.AnchorPoint = Vector2.new(1, 0.5)
-	mark.Position = UDim2.fromScale(1, 0.5)
-	mark.Size = UDim2.fromScale(0.14, 0.62)
-	local counter: Counter = { value = value, mark = mark }
-	return counter
-end
-
-local function buildCounters(screen: Screen, parent: Frame)
-	local list = Instance.new("UIListLayout")
-	list.FillDirection = Enum.FillDirection.Horizontal
-	list.HorizontalAlignment = Enum.HorizontalAlignment.Center
-	list.VerticalAlignment = Enum.VerticalAlignment.Center
-	list.SortOrder = Enum.SortOrder.LayoutOrder
-	list.Parent = parent
-	screen.counters = {
-		cards = buildCounter(parent, "cards", 1),
-		aura = buildCounter(parent, "aura", 2),
-		brainrot = buildCounter(parent, "brainrot", 3),
-	}
-	-- Every value label starts just right of its icon square.
-	for _, c: Counter in { screen.counters.cards, screen.counters.aura, screen.counters.brainrot } do
-		local row = c.value.Parent :: Frame
-		local function place()
-			local h = row.AbsoluteSize.Y * 0.8
-			local w = math.max(row.AbsoluteSize.X, 1)
-			c.value.Position = UDim2.fromScale((h + 8) / w, 0.5)
-		end
-		row:GetPropertyChangedSignal("AbsoluteSize"):Connect(place)
-		place()
-	end
+-- One counter: "now/limit" in a box over its name. The box turns red when the rule is broken, and the status
+-- line says the same in words, so the limit never relies on colour alone.
+local function buildCounter(parent: Instance, kind: string, x: number): Counter
+	local cell = region(kind, parent, x, 0, x + 1 / 3, 1)
+	local box = region("Box", cell, 0.06, 0.06, 0.94, 0.62)
+	box.BackgroundTransparency = 0
+	round(box, UDim.new(0.2, 0))
+	edge(box, 2, Colors.Action)
+	local value = UiKit.label("Value", box, 34)
+	value.Position = UDim2.fromScale(0.06, 0.12)
+	value.Size = UDim2.fromScale(0.88, 0.76)
+	local title = UiKit.label("Title", cell, 20)
+	title.Position = UDim2.fromScale(0, 0.66)
+	title.Size = UDim2.fromScale(1, 0.32)
+	title.Text = string.upper(kind)
+	return { value = value, box = box }
 end
 
 -- The navy pill the list and counters sit on.
-local function pill(name: string, parent: Instance): Frame
+local function pill(name: string, parent: Instance, outline: Color3): Frame
 	local p = UiKit.panel(name, parent)
-	p.BackgroundTransparency = 0.08
+	p.BackgroundTransparency = 0.06
 	p.Size = UDim2.fromScale(1, 1)
-	ink(p, UiStyle.Outline.Ui)
+	edge(p, UiStyle.Outline.Ui, outline)
 	round(p, UDim.new(0, 14))
 	return p
 end
 
-local function scroller(name: string, parent: Instance): ScrollingFrame
-	local s = Instance.new("ScrollingFrame")
-	s.Name = name
-	s.BackgroundTransparency = 1
-	s.BorderSizePixel = 0
-	s.Position = UDim2.fromOffset(8, 8)
-	s.Size = UDim2.new(1, -16, 1, -16)
-	s.ScrollBarThickness = 6
-	s.ScrollBarImageColor3 = Colors.Text
-	s.CanvasSize = UDim2.new()
-	s.AutomaticCanvasSize = Enum.AutomaticSize.Y
-	s.ScrollingDirection = Enum.ScrollingDirection.Y
-	s.Selectable = false
-	local list = Instance.new("UIListLayout")
-	list.SortOrder = Enum.SortOrder.LayoutOrder
-	list.Padding = UDim.new(0, 4)
-	list.Parent = s
-	s.Parent = parent
-	return s
+local function setFilter(screen: Screen, tier: string?)
+	screen.tier = tier
+	screen.page = 1
+	DeckBuilderScreen.showPage(screen)
+end
+
+-- A filter chip: ALL as a word, a rarity as its colour and pips.
+local function buildChip(screen: Screen, order: number, tier: string?): Chip
+	local button = plainButton(tier or "All", screen.chipRow)
+	button.LayoutOrder = order
+	button.Size = UDim2.fromScale(0.22, 1)
+	button.BackgroundTransparency = 0
+	button.BackgroundColor3 = Colors.Action
+	round(button, UDim.new(0.25, 0))
+	local stroke = edge(button, 3)
+	if tier then
+		local rarity = UiStyle.rarity(tier)
+		paint(button, rarity)
+		local dots = region("Pips", button, 0.1, 0.34, 0.9, 0.66)
+		local list = Instance.new("UIListLayout")
+		list.FillDirection = Enum.FillDirection.Horizontal
+		list.HorizontalAlignment = Enum.HorizontalAlignment.Center
+		list.Padding = UDim.new(0.06, 0)
+		list.Parent = dots
+		for _ = 1, rarity.pips do
+			local dot = frame("Pip", dots)
+			dot.BackgroundTransparency = 0
+			dot.BackgroundColor3 = Colors.Text
+			dot.Size = UDim2.fromScale(1, 1)
+			dot.SizeConstraint = Enum.SizeConstraint.RelativeYY
+			round(dot, UDim.new(0.5, 0))
+			edge(dot, 2)
+		end
+	else
+		local word = UiKit.label("Word", button, 24)
+		word.Position = UDim2.fromScale(0.08, 0.18)
+		word.Size = UDim2.fromScale(0.84, 0.64)
+		word.Text = "ALL"
+	end
+	screen.parts.bind(button, button)
+	button.Activated:Connect(function()
+		setFilter(screen, tier)
+	end)
+	return { button = button, edge = stroke, tier = tier }
 end
 
 function DeckBuilderScreen.new(body: Frame, parts: MenuPages.Parts, actions: Actions): Screen
@@ -296,9 +355,19 @@ function DeckBuilderScreen.new(body: Frame, parts: MenuPages.Parts, actions: Act
 	local screen: Screen = {
 		body = body,
 		content = content,
-		grid = nil :: any,
+		grid = nil :: any, -- the nils are set below
 		gridLayout = nil :: any,
-		deck = nil :: any, -- set below
+		chipRow = nil :: any,
+		chips = {},
+		prev = nil :: any,
+		next = nil :: any,
+		pageLabel = nil :: any,
+		deckPanel = nil :: any,
+		deckHeading = nil :: any,
+		countersArea = nil :: any,
+		tier = nil,
+		page = 1,
+		deck = nil :: any,
 		counters = nil :: any,
 		status = nil :: any,
 		statusFace = nil :: any,
@@ -307,41 +376,127 @@ function DeckBuilderScreen.new(body: Frame, parts: MenuPages.Parts, actions: Act
 		save = nil,
 		tiles = {},
 		pool = {},
+		shown = {},
 		actions = actions,
 		parts = parts,
-		compact = nil,
+		compact = false,
 	}
-	local gridArea = region("Cards", content, 0, 0, 0.62, 1)
-	local listArea = region("DeckList", content, 0.645, 0, 1, 0.8)
-	pill("Panel", listArea)
-	screen.deck = scroller("Rows", listArea)
-	local countersArea = region("Counters", content, 0.645, 0.83, 1, 1)
-	pill("Panel", countersArea)
-	buildCounters(screen, region("Inner", countersArea, 0.04, 0.1, 0.96, 0.9))
-	screen.grid = gridArea
+
+	-- Left: the filter chips and the page number, then a page of cards between two arrows.
+	local sheet = region("Cards", content, 0, 0, 0.62, 1)
+	screen.chipRow = frame("Chips", sheet)
+	local chipList = Instance.new("UIListLayout")
+	chipList.FillDirection = Enum.FillDirection.Horizontal
+	chipList.SortOrder = Enum.SortOrder.LayoutOrder
+	chipList.Padding = UDim.new(0.03, 0)
+	chipList.Parent = screen.chipRow
+	local pageLabel = UiKit.label("Page", sheet, 30)
+	pageLabel.TextXAlignment = Enum.TextXAlignment.Right
+	pageLabel.TextColor3 = Colors.Action
+	screen.pageLabel = pageLabel
+	local function arrow(name: string, step: number): TextButton
+		local button = plainButton(name, sheet)
+		button.AnchorPoint = Vector2.new(0, 0.5)
+		button.BackgroundTransparency = 0
+		button.BackgroundColor3 = UiStyle.World.CreamFloor
+		round(button, UDim.new(0, 10))
+		edge(button, 3)
+		local icon = MenuIcons.add(button, "Play") -- the menu's own triangle; turned round for "back a page"
+		icon.SizeConstraint = Enum.SizeConstraint.RelativeXX
+		icon.AnchorPoint = Vector2.new(0.5, 0.5)
+		icon.Position = UDim2.fromScale(0.5, 0.5)
+		icon.Size = UDim2.fromScale(0.8, 0.8)
+		icon.Rotation = if step < 0 then 180 else 0
+		parts.bind(button, button)
+		button.Activated:Connect(function()
+			screen.page += step -- showPage wraps past either end
+			DeckBuilderScreen.showPage(screen)
+		end)
+		return button
+	end
+	screen.prev = arrow("Prev", -1)
+	screen.next = arrow("Next", 1)
+	screen.grid = frame("Grid", sheet)
 	local grid = Instance.new("UIGridLayout")
 	grid.SortOrder = Enum.SortOrder.LayoutOrder
+	grid.FillDirectionMaxCells = COLUMNS
 	grid.HorizontalAlignment = Enum.HorizontalAlignment.Center
 	grid.VerticalAlignment = Enum.VerticalAlignment.Top
-	grid.Parent = gridArea
+	grid.Parent = screen.grid
 	screen.gridLayout = grid
-	gridArea:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+	screen.grid:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
 		DeckBuilderScreen.fitGrid(screen)
 	end)
 
-	-- The footer: the status line between the menu's BACK and AUTO BUILD, then SAVE in the corner.
+	-- Right: MY DECK as a list of bars, the counters under it.
+	local listArea = region("DeckList", content, 0.655, 0, 1, 0.77)
+	pill("Panel", listArea, Colors.Action)
+	screen.deckPanel = listArea
+	local heading = region("Heading", listArea, 0.03, 0.025, 0.97, 0.115)
+	heading.BackgroundTransparency = 0
+	heading.BackgroundColor3 = Colors.Action
+	round(heading, UDim.new(0, 8))
+	local headingText = UiKit.label("Text", heading, 28)
+	headingText.TextXAlignment = Enum.TextXAlignment.Left
+	headingText.TextColor3 = Colors.Ink
+	local headingStroke = headingText:FindFirstChildOfClass("UIStroke")
+	if headingStroke then
+		headingStroke:Destroy() -- ink words on yellow need no ink stroke
+	end
+	headingText.Position = UDim2.fromScale(0.04, 0.12)
+	headingText.Size = UDim2.fromScale(0.92, 0.76)
+	headingText.Text = "MY DECK"
+	screen.deckHeading = heading
+	local rows = Instance.new("ScrollingFrame")
+	rows.Name = "Rows"
+	rows.BackgroundTransparency = 1
+	rows.BorderSizePixel = 0
+	rows.ScrollBarThickness = 6
+	rows.ScrollBarImageColor3 = Colors.Action
+	rows.CanvasSize = UDim2.new()
+	rows.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	rows.ScrollingDirection = Enum.ScrollingDirection.Y
+	rows.Selectable = false
+	local rowList = Instance.new("UIListLayout")
+	rowList.SortOrder = Enum.SortOrder.LayoutOrder
+	rowList.Padding = UDim.new(0, 5)
+	rowList.Parent = rows
+	local rowPad = Instance.new("UIPadding") -- room for the bars' outlines
+	rowPad.PaddingTop, rowPad.PaddingLeft = UDim.new(0, 3), UDim.new(0, 3)
+	rowPad.Parent = rows
+	rows.Parent = listArea
+	screen.deck = rows
+	local countersArea = region("Counters", content, 0.655, 0.8, 1, 1)
+	pill("Panel", countersArea, Colors.Action)
+	screen.countersArea = countersArea
+	local inner = region("Inner", countersArea, 0.03, 0.08, 0.97, 0.94)
+	screen.counters = {
+		cards = buildCounter(inner, "cards", 0),
+		aura = buildCounter(inner, "aura", 1 / 3),
+		brainrot = buildCounter(inner, "brainrot", 2 / 3),
+	}
+
+	-- The footer, right of the menu's BACK: the status, AUTO BUILD in navy and SAVE DECK in the action yellow.
 	local face, holder = UiKit.sticker("Status", body, Colors.Danger, UDim.new(0, 12))
+	holder.AnchorPoint = Vector2.new(0, 1)
 	screen.statusFace, screen.statusHolder = face, holder
-	local status = UiKit.label("Text", face, 30)
-	status.Position = UDim2.fromScale(0.04, 0.15)
-	status.Size = UDim2.fromScale(0.92, 0.7)
+	local status = UiKit.label("Text", face, 26)
+	status.Position = UDim2.fromScale(0.04, 0.16)
+	status.Size = UDim2.fromScale(0.92, 0.68)
 	screen.status = status
 	screen.autoBuild = parts.slab("AutoBuild", body, "AUTO BUILD", "Secondary", actions.autoBuild)
-	screen.save = parts.slab("Save", body, "SAVE", "Primary", actions.save)
+	screen.save = parts.slab("Save", body, "SAVE DECK", "Primary", actions.save)
 	for _, slab in { screen.autoBuild, screen.save } do
 		slab.holder.AnchorPoint = Vector2.new(1, 1)
+		slab.button.FontFace = UiStyle.Font
+		local padding = slab.button:FindFirstChildOfClass("UIPadding")
+		if padding then
+			padding.PaddingLeft, padding.PaddingRight = UDim.new(0.07, 0), UDim.new(0.07, 0)
+		end
 	end
-	holder.AnchorPoint = Vector2.new(0, 1)
+	screen.autoBuild.button.BackgroundColor3 = Colors.PanelLight
+	screen.autoBuild.button.TextColor3 = Colors.Text
+	screen.save.button.BackgroundColor3 = Colors.Action
 	body:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
 		DeckBuilderScreen.fit(screen)
 	end)
@@ -352,6 +507,7 @@ end
 -- Places the content box and the footer for PC or phone (the menu's own margins), then sizes the cards.
 function DeckBuilderScreen.fit(screen: Screen)
 	local compact = MenuModel.compact(screen.body.AbsoluteSize)
+	local changed = compact ~= screen.compact
 	screen.compact = compact
 	local f = frameOf(compact)
 	local bottom = f.margin.Y + f.height + 14
@@ -362,24 +518,56 @@ function DeckBuilderScreen.fit(screen: Screen)
 	screen.save.holder.Position = UDim2.new(1, -f.margin.X, 1, y)
 	screen.autoBuild.holder.Size = UDim2.fromOffset(f.auto, f.height)
 	screen.autoBuild.holder.Position = UDim2.new(1, -(f.margin.X + f.save + 16), 1, y)
-	local backRight = f.margin.X + MenuModel.layout(compact).back.size.X + 16
-	local autoLeft = f.margin.X + f.save + 16 + f.auto + 16
-	screen.statusHolder.Position = UDim2.new(0, backRight, 1, y)
-	screen.statusHolder.Size = UDim2.new(1, -(backRight + autoLeft), 0, f.height)
+	local right = f.margin.X + f.save + 16 + f.auto + 20
+	local left = f.margin.X + f.back + 20
+	screen.statusHolder.Position = UDim2.new(0, left, 1, y - 6)
+	screen.statusHolder.Size = UDim2.new(1, -(left + right), 0, f.height - 12)
+	-- On a phone the chip row and the counters take more of the short screen, so they stay big enough to tap
+	-- and read; the MY DECK heading goes, so two bars still show.
+	local chips = if compact then 0.24 else 0.12
+	screen.chipRow.Position = UDim2.fromScale(0, 0)
+	screen.chipRow.Size = UDim2.fromScale(0.72, chips)
+	screen.pageLabel.Position = UDim2.fromScale(0.74, chips * 0.15)
+	screen.pageLabel.Size = UDim2.fromScale(0.26, chips * 0.7)
+	local top = chips + 0.04
+	local tall = (1 - top) * (if compact then 0.92 else 0.5)
+	screen.prev.Position = UDim2.fromScale(0, (top + 1) / 2)
+	screen.prev.Size = UDim2.fromScale(0.1, tall)
+	screen.next.Position = UDim2.fromScale(0.9, (top + 1) / 2)
+	screen.next.Size = UDim2.fromScale(0.1, tall)
+	screen.grid.Position = UDim2.fromScale(0.115, top)
+	screen.grid.Size = UDim2.fromScale(0.77, 1 - top)
+	local counters = if compact then 0.36 else 0.2
+	screen.countersArea.Position = UDim2.fromScale(0.655, 1 - counters)
+	screen.countersArea.Size = UDim2.fromScale(0.345, counters)
+	screen.deckPanel.Size = UDim2.fromScale(0.345, 1 - counters - 0.03)
+	screen.deckHeading.Visible = not compact
+	local listTop = if compact then 0.04 else 0.135
+	screen.deck.Position = UDim2.fromScale(0.03, listTop)
+	screen.deck.Size = UDim2.fromScale(0.94, 0.975 - listTop)
+	if changed then
+		for _, tile in screen.tiles do
+			fitTile(tile, compact)
+		end
+		for _, row in screen.deck:GetChildren() do
+			if row:IsA("GuiButton") then
+				row.Size = UDim2.new(1, -14, 0, rowHeight(compact))
+			end
+		end
+		DeckBuilderScreen.showPage(screen) -- a phone page holds one row of cards, a PC page two
+	end
 	DeckBuilderScreen.fitGrid(screen)
 end
 
--- The biggest cards that fit the grid's box at its column count, in Scale so the menu's UIScale doesn't matter.
+-- The biggest cards that fit a full page in the grid's box, in Scale so the menu's UIScale doesn't matter.
 function DeckBuilderScreen.fitGrid(screen: Screen)
 	local size = screen.grid.AbsoluteSize
-	local count = math.max(#screen.pool, 1)
 	if size.X <= 0 or size.Y <= 0 then
 		return
 	end
-	local cols = math.min(COLUMNS, count)
-	local rows = math.ceil(count / cols)
-	local gap = size.X * 0.018
-	local w = (size.X - gap * (cols - 1)) / cols
+	local rows = rowsOf(screen.compact)
+	local gap = size.X * 0.035
+	local w = (size.X - gap * (COLUMNS - 1)) / COLUMNS
 	local h = w / CARD_ASPECT
 	local maxH = (size.Y - gap * (rows - 1)) / rows
 	if h > maxH then
@@ -390,75 +578,77 @@ function DeckBuilderScreen.fitGrid(screen: Screen)
 	screen.gridLayout.CellPadding = UDim2.fromScale(gap / size.X, gap / size.Y)
 end
 
--- A deck row the player taps to take one copy out.
-local function deckEntry(screen: Screen, cardId: string, copies: number, order: number)
+-- Shows the page in view of the cards the chip in use lets through, and marks that chip.
+function DeckBuilderScreen.showPage(screen: Screen)
+	local passing = {}
+	for _, id in screen.pool do
+		if screen.tier == nil or screen.tiles[id].tier == screen.tier then
+			table.insert(passing, id)
+		end
+	end
+	local per = COLUMNS * rowsOf(screen.compact)
+	local pages = math.max(1, math.ceil(#passing / per))
+	if screen.page > pages then
+		screen.page = 1
+	elseif screen.page < 1 then
+		screen.page = pages
+	end
+	local first = (screen.page - 1) * per + 1
+	table.clear(screen.shown)
+	for _, tile in screen.tiles do
+		tile.cell.Visible = false
+	end
+	for i = first, math.min(first + per - 1, #passing) do
+		screen.tiles[passing[i]].cell.Visible = true
+		table.insert(screen.shown, passing[i])
+	end
+	screen.prev.Visible = pages > 1
+	screen.next.Visible = pages > 1
+	screen.pageLabel.Text = `{screen.page}/{pages}`
+	for _, chip in screen.chips do
+		chip.edge.Color = if chip.tier == screen.tier then Colors.Text else Colors.Ink
+	end
+end
+
+-- A deck bar the player taps to take one copy out: the rarity's colour, picture, name, copies in a box.
+local function deckRow(screen: Screen, cardId: string, copies: number, order: number)
+	local card = info(cardId)
 	local button = plainButton(cardId, screen.deck)
 	button.LayoutOrder = order
+	button.Size = UDim2.new(1, -14, 0, rowHeight(screen.compact))
+	paint(button, UiStyle.rarity(card.tier))
+	round(button, UDim.new(0, 7))
+	edge(button, 2.5)
 	button.Activated:Connect(function()
 		screen.actions.remove(cardId)
 	end)
 	screen.parts.bind(button, button)
-	button.Size = UDim2.new(1, -8, 0, ROW_HEIGHT)
-	local rarity = UiStyle.rarity(info(cardId).tier)
-	local strip = frame("Tier", button)
-	strip.BackgroundTransparency = 0
-	strip.BackgroundColor3 = rarity.color
-	strip.AnchorPoint = Vector2.new(0, 0.5)
-	strip.Position = UDim2.fromScale(0, 0.5)
-	strip.Size = UDim2.new(0, 10, 0.7, 0)
-	round(strip, UDim.new(0, 4))
-	ink(strip, 2)
-	if rarity.rainbow then
-		local g = Instance.new("UIGradient")
-		g.Color = rarity.rainbow :: ColorSequence
-		g.Parent = strip
-	end
-	local window = frame("ArtWindow", button)
-	window.BackgroundTransparency = 0
-	window.BackgroundColor3 = Color3.new(1, 1, 1)
+	local window = artWindow(button, cardId, 5)
 	window.AnchorPoint = Vector2.new(0, 0.5)
-	window.Position = UDim2.new(0, 18, 0.5, 0)
-	window.Size = UDim2.fromScale(0.78, 0.78)
+	window.Position = UDim2.fromScale(0.02, 0.5)
+	window.Size = UDim2.fromScale(0.8, 0.8)
 	window.SizeConstraint = Enum.SizeConstraint.RelativeYY
-	round(window, UDim.new(0, 6))
-	ink(window, 2)
-	local art = Instance.new("ImageLabel")
-	art.Name = "Art"
-	art.BackgroundTransparency = 1
-	art.Size = UDim2.fromScale(1, 1)
-	art.ScaleType = Enum.ScaleType.Fit
-	art.Parent = window
-	CardArt.apply(window, cardId)
-	coin(
-		button,
-		tostring(auraCost(cardId)),
-		UDim2.fromOffset(30, 30),
-		UDim2.new(0, 18 + ROW_HEIGHT * 0.78 + 20, 0.5, 0)
-	)
-	local name = UiKit.label("Name", button, 26)
+	local name = UiKit.label("Name", button, 24)
 	name.TextXAlignment = Enum.TextXAlignment.Left
-	name.AnchorPoint = Vector2.new(0, 0.5)
-	name.Position = UDim2.new(0, 18 + ROW_HEIGHT * 0.78 + 44, 0.5, 0)
-	name.Size = UDim2.new(1, -(18 + ROW_HEIGHT * 0.78 + 44 + 96), 0.55, 0)
-	name.Text = string.upper(info(cardId).name)
-	local count = UiKit.label("Copies", button, 30)
-	count.AnchorPoint = Vector2.new(1, 0.5)
-	count.Position = UDim2.new(1, -44, 0.5, 0)
-	count.Size = UDim2.new(0, 48, 0.6, 0)
+	name.Position = UDim2.fromScale(0.19, 0.2)
+	name.Size = UDim2.fromScale(0.62, 0.6)
+	name.Text = string.upper(card.name)
+	local count = UiKit.label("Copies", button, 26)
+	count.BackgroundTransparency = 0
+	count.BackgroundColor3 = Colors.Ink
 	count.TextColor3 = Colors.Action
-	count.Text = `x{copies}`
-	local minus = UiKit.label("Minus", button, 34)
-	minus.AnchorPoint = Vector2.new(1, 0.5)
-	minus.Position = UDim2.new(1, -4, 0.5, 0)
-	minus.Size = UDim2.new(0, 34, 0.6, 0)
-	minus.TextColor3 = Colors.Danger
-	minus.Text = "-"
+	count.AnchorPoint = Vector2.new(1, 0.5)
+	count.Position = UDim2.fromScale(0.985, 0.5)
+	count.Size = UDim2.fromScale(0.8, 0.8)
+	count.SizeConstraint = Enum.SizeConstraint.RelativeYY
+	count.Text = tostring(copies)
+	round(count, UDim.new(0.25, 0))
 end
 
 local function setCounter(c: Counter, now: number, limit: number, ok: boolean)
 	c.value.Text = `{now}/{limit}`
-	c.mark.Text = if ok then "✓" else "✕"
-	c.mark.TextColor3 = if ok then Colors.Text else Colors.Danger
+	c.value.TextColor3 = if ok then Colors.Action else Colors.Text
+	c.box.BackgroundColor3 = if ok then Colors.Ink else Colors.Danger
 end
 
 local STATUS_FILL = {
@@ -468,26 +658,48 @@ local STATUS_FILL = {
 	Saving = Colors.PanelLight,
 }
 
--- Draws the builder: tiles (rebuilt only when the owned cards change), copies, the deck, counters and status.
+-- Draws the builder: tiles and chips (rebuilt only when the owned cards change), copies, the deck, counters and
+-- status.
 function DeckBuilderScreen.draw(screen: Screen, b: DeckBuilderModel.Builder, status: Status)
 	local pool = DeckBuilderModel.pool(b)
 	if table.concat(pool, ",") ~= table.concat(screen.pool, ",") then
 		for _, tile in screen.tiles do
 			tile.cell:Destroy()
 		end
-		table.clear(screen.tiles)
-		screen.pool = pool
-		for i, id in pool do
-			screen.tiles[id] = buildTile(screen, id, i)
+		for _, chip in screen.chips do
+			chip.button:Destroy()
 		end
+		table.clear(screen.tiles)
+		table.clear(screen.chips)
+		screen.pool = pool
+		local tiers: { string } = {}
+		for i, id in pool do
+			local tile = buildTile(screen, id, i)
+			screen.tiles[id] = tile
+			if not table.find(tiers, tile.tier) then
+				table.insert(tiers, tile.tier) -- the pool is cheapest first, so the chips are too
+			end
+		end
+		table.insert(screen.chips, buildChip(screen, 0, nil))
+		for i, tier in tiers do
+			table.insert(screen.chips, buildChip(screen, i, tier))
+		end
+		if screen.tier and not table.find(tiers, screen.tier) then
+			screen.tier = nil
+		end
+		DeckBuilderScreen.showPage(screen)
 		DeckBuilderScreen.fitGrid(screen)
 	end
 	local max = Config.Deck.MaxCopies
 	for id, tile in screen.tiles do
 		local n = DeckBuilderModel.copies(b, id)
-		tile.badge.Text = `{n}/{max}`
-		tile.badge.TextColor3 = if n >= max then Colors.Action else Colors.Text
-		tile.dim.Visible = n == 0
+		local open = DeckBuilderModel.canAdd(b, id)
+		-- shortcut: the short phone wording is chosen when drawn, so it lags a window resized across the phone
+		-- width until the next change; redraw from fit if that ever shows.
+		local add = if screen.compact then "+" else "+ ADD "
+		tile.strip.Text = if open then `{add} {n}/{max}` elseif n >= max then `MAX {n}/{max}` else `{n}/{max}`
+		tile.strip.TextColor3 = if open then Colors.Text else Colors.Action
+		tile.outline.Color = if n > 0 then Colors.Text else Colors.Ink
 	end
 	for _, child in screen.deck:GetChildren() do
 		if child:IsA("GuiButton") then
@@ -497,7 +709,7 @@ function DeckBuilderScreen.draw(screen: Screen, b: DeckBuilderModel.Builder, sta
 	for i, id in pool do
 		local n = DeckBuilderModel.copies(b, id)
 		if n > 0 then
-			deckEntry(screen, id, n, i)
+			deckRow(screen, id, n, i)
 		end
 	end
 	local totals = DeckBuilderModel.totals(b)
@@ -507,13 +719,12 @@ function DeckBuilderScreen.draw(screen: Screen, b: DeckBuilderModel.Builder, sta
 	setCounter(screen.counters.brainrot, totals.brainrot, rules.MaxBrainrot, totals.brainrot <= rules.MaxBrainrot)
 	screen.status.Text = status.text
 	screen.statusFace.BackgroundColor3 = STATUS_FILL[status.kind]
-	screen.status.TextColor3 = if status.kind == "Ready" then Colors.Ink else Colors.Text
 	UiKit.setEnabled(screen.save.button, status.canSave)
 end
 
--- The first control for a gamepad: the first card.
+-- The first control for a gamepad: the first card on the page.
 function DeckBuilderScreen.firstButton(screen: Screen): GuiObject?
-	local first = screen.pool[1]
+	local first = screen.shown[1]
 	return if first then screen.tiles[first].button else screen.autoBuild.button
 end
 
