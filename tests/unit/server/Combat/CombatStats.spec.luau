@@ -104,6 +104,31 @@ describe("CombatStats timing (evidence for the fairness check, never a punishmen
 		expect(timing.count).toBe(0)
 		expect(timing.meanLateSeconds).toBe(0)
 		expect(timing.p95LateSeconds).toBe(0)
+		expect(timing.outOfRange).toBe(0)
+	end)
+
+	-- #169: a modified client's firedAt = -1.7e308 makes lateSeconds about 1.7e308; two of them summed to inf.
+	it("keeps the stats finite when a client sends huge fire times, and counts those samples", function()
+		local stats = CombatStats.new()
+		CombatStats.recordTiming(stats, 1.7e308, true, 0.1)
+		CombatStats.recordTiming(stats, 1.7e308, true, 0.1)
+		CombatStats.recordTiming(stats, -1.7e308, false, 0.1)
+		local timing = CombatStats.summary(stats).timing
+		expect(timing.count).toBe(3)
+		expect(math.abs(timing.meanLateSeconds) < math.huge).toBe(true)
+		expect(timing.meanLateSeconds).toBeCloseTo(CombatStats.MaxLateSeconds / 3, 5)
+		expect(timing.p95LateSeconds).toBe(CombatStats.MaxLateSeconds)
+		expect(timing.outOfRange).toBe(3)
+	end)
+
+	it("logs honest shots exactly as before: nothing out of range, values kept as they are", function()
+		local stats = CombatStats.new()
+		CombatStats.recordTiming(stats, 0.033, false, 0.1)
+		CombatStats.recordTiming(stats, -0.01, false, 0.1)
+		CombatStats.recordTiming(stats, CombatStats.MaxLateSeconds, true, 0.1)
+		local timing = CombatStats.summary(stats).timing
+		expect(timing.meanLateSeconds).toBeCloseTo((0.033 - 0.01 + CombatStats.MaxLateSeconds) / 3, 9)
+		expect(timing.outOfRange).toBe(0)
 	end)
 
 	it("counts dodges and the ones with no movement after them, for review only", function()

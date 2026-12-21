@@ -108,6 +108,14 @@ MenuModel.SKINS = {
 		blurb = "Too chill to lose.",
 	},
 	{
+		id = "LilRizzler",
+		name = "LIL RIZZLER",
+		color = "SkyTable",
+		enabled = true,
+		portrait = false,
+		blurb = "Small kid. Big talk.",
+	},
+	{
 		id = "Gilt",
 		name = "GILT",
 		color = "ButterWall",
@@ -190,6 +198,12 @@ MenuModel.SHELVES = {
 -- the map back, further on the inner pages, whose small labels sit over the wall pictures. The spot lives in
 -- Shared.MenuBackdrop, so the server streams the same place for a player with no character (#135).
 MenuModel.MAP_NAME = MenuBackdrop.MAP_NAME
+
+-- The map the server loaded (#98 puts it in Workspace under its id and sets `MapId`), else Cafeteria Clash.
+function MenuModel.mapName(): string
+	local id = workspace:GetAttribute("MapId")
+	return if type(id) == "string" and id ~= "" then id else MenuModel.MAP_NAME
+end
 MenuModel.BACKDROP_EYE = MenuBackdrop.EYE
 MenuModel.BACKDROP_TARGET = MenuBackdrop.TARGET
 MenuModel.DIM_HOME = 0.78

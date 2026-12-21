@@ -5,11 +5,11 @@
 Every pull request and every push to `main` runs [.github/workflows/ci.yml](../.github/workflows/ci.yml). It also runs on `main` every Monday at 06:17 UTC, and anyone can start it by hand (Actions → CI → **Run workflow**):
 
 ```
-static   ─┐ Format (StyLua) · Lint (Selene) · Types (luau-lsp, strict) · Build (Rojo)   ~30 s
-security ─┘ Secret scan (Gitleaks, all commits) · Backdoor scan                          ~15 s
+static   ─┐ Format (StyLua) · Lint (Selene) · Types (luau-lsp, strict) · Python tool tests · Build (Rojo)   ~30 s
+security ─┘ Secret scan (Gitleaks, all commits) · Backdoor scan                                             ~15 s
    │ (both run at the same time)
    ▼
-test       Unit + integration tests inside Roblox (Jest, via Open Cloud)                 ~1 to 2 min
+test       Unit + integration tests inside Roblox (Jest, via Open Cloud)                                    ~1 to 2 min
            waits for `static`; PRs test in parallel; skipped for docs-only PRs
 ```
 
@@ -18,6 +18,8 @@ test       Unit + integration tests inside Roblox (Jest, via Open Cloud)        
 - `test` jobs of different PRs run at the same time. Roblox allows 5 Luau task starts per minute per API key. When that's used up, Roblox answers 429 and jest-roblox waits (up to 90 s for the rate limit, about 7 min for place capacity) and retries. Each run's tasks are pinned to the place version that run uploaded, so parallel runs can share the one CI place. There's no shared concurrency group: GitHub keeps only one waiting job per group and cancels the others.
 - **Set up for bonk-deck (#40, 2026-12-16):** the `test` job runs on every PR that changes more than docs, on the private `BONK DECK CI` experience (ids in HANDOFF §2). The specs run on a server there, so client code that hooks `RenderStepped`, `PreRender` or `BindToRenderStep` under a spec must check `RunService:IsClient()` first.
 - StyLua and Selene check `tools/` as well as `src` and `tests`. Types aren't checked there: scripts in `tools/` aren't in a Rojo project, so luau-lsp has no sourcemap for them.
+- **Python tool tests (#167):** `static` runs the map-mesh tests (`python3 -m unittest discover -s tools/map-meshes`), the animation tool tests (`tools/anim`, `test_*.py`), then builds the clips and runs `tools/anim/check_clips.py`, which fails if a clip moves the head out of the hit zone, lifts or slides a grounded foot or overbends a hip. Standard library only; Blender scripts don't run in CI.
+- **Selene's Roblox API list is pinned (#167):** `roblox.yml` in the repo root is committed, and selene reads it instead of downloading the current Roblox API, so a Roblox deprecation can't turn `main` red with no repo change. To refresh it on purpose: run `selene generate-roblox-std` in the repo root, run `selene src tests tools`, fix or note what it finds, and commit `roblox.yml` in its own `chore(config)` PR.
 - **Weekly run:** it tests `main` with nothing changed, so a failure means the Open Cloud key expired or was revoked, or a Roblox engine update broke a spec. GitHub emails the person who last edited the schedule when a scheduled run fails. It also counts as key use, so the 60-day "unused" expiry never triggers.
 - `static` saves the built game place (`game-place`) as a download on the run page for 7 days.
 - **End-to-end (E2E)** isn't automated: Playwright can't drive the Roblox client. Use the PR template's manual checklist, plus a Studio smoke playtest for risky networking changes (weapons, hits, card picks).
@@ -103,7 +105,10 @@ Useful filters:
 
 **Done for bonk-deck (#40, 2026-12-16).** CI experience `BONK DECK CI` (universe `10789040165`, place `138525723214256`), User key `bonk-deck-ci` on waleedA13's account, **expires 16 Mar 2027**: rotate it before then (step 2, "Rotating"). The steps below stay as the reference for rotating the key or setting up a new repo.
 
-Without the secret and both variables, the `test` job passes with a "Tests skipped" warning.
+Without the secret and both variables, the `test` job **fails** with a "Tests not run" error (since #163). Setup is done, so a missing key or variable means it was deleted, renamed or not copied over when the key was rotated: fix the setting, don't skip. A new repo stays red until these steps are done.
+
+- **Fork and Dependabot PRs** never get the secret, so their `test` job fails with a "Tests not run" error that says a maintainer has to run the specs: in Actions → CI → **Run workflow**, pick the PR's branch (for a fork, push its commits to a branch in this repo first). A run a maintainer starts gets the secret, and it uses that branch's own workflow, tool pins and scripts, so **read the fork's full diff first, and never run it while it touches, for example, `.github/`, `rokit.toml`, `wally.toml`, `wally.lock`, `*.project.json` or `scripts/`**: a change there could steal `ROBLOX_OPEN_CLOUD_API_KEY`. A fork or Dependabot PR that only changes docs skips green like any docs-only PR.
+- **Docs-only PRs** (checked before the secret) skip the tests with a "Tests skipped" notice only when `git diff` against the base branch works and lists nothing but `.md` files and `docs/`. If `git diff` fails (no merge base, bad ref), the job fails instead of skipping.
 
 1. **Create a separate place for CI** under the Group (for example `BONK DECK CI`). **Never use `BONK DECK Test` or `BONK DECK Live`:** each test run uploads a place that has only scripts, which would replace the map.
 2. **Create an Open Cloud API key** at [Creator Hub → API Keys](https://create.roblox.com/dashboard/credentials?activeTab=ApiKeysTab), with your own account selected (a **User** key, not a Group key):
@@ -124,7 +129,7 @@ Without the secret and both variables, the `test` job passes with a "Tests skipp
 ## Packages and supply chain
 
 - No audit tool covers Wally packages (npm audit, OSV-Scanner and Dependabot don't support it). Instead:
-  - Pin exact versions in `wally.toml` and commit `wally.lock`.
+  - Pin exact versions in `wally.toml` and commit `wally.lock`. CI fails if `wally install` changes or creates `wally.lock`, or the lock isn't committed (#167; wally 0.3.2 has no `--locked` flag; the check uses `git status`, so a deleted lock that `wally install` writes back as a new file fails too), so a `wally.toml` edit needs its lock in the same PR: run `wally install` and commit both.
   - Review every `wally.lock` change in the PR.
   - Only add packages from well-known authors.
 - Dependabot updates the GitHub Actions used in CI weekly. Every action is pinned to an exact commit.
