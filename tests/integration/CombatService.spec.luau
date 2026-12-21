@@ -205,6 +205,41 @@ describe("CombatService.request", function()
 		expect(reason).toBe("ShotIdNotNewer")
 	end)
 
+	-- #162: MENU forgets the server's state, but the client's shot ids keep counting from where they were.
+	it("accepts the first shot after MENU then PLAY however far the client's ids ran, then each id once", function()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		expect((CombatService.request(shooter, fire(1, Vector3.new(0, 1, -2), Vector3.new(0, 0, -1), t), t))).toBe(
+			true
+		)
+
+		CombatService.forget(shooter, true) -- MENU (MatchEntryService's Leave)
+		local back = t + 60
+		local model = rig("ShooterBack", Vector3.zero) -- PLAY: a new character
+		shooter.Character = model
+		CombatService.track(shooter.UserId, model, shooter, back)
+		local _, target = combatant("Target", Vector3.new(0, 0, -30), back)
+
+		local ok, reason =
+			CombatService.request(shooter, fire(1500, Vector3.new(0, 1, -2), Vector3.new(0, 0, -1), back), back)
+		expect(reason).toBe(nil)
+		expect(ok).toBe(true)
+		CombatService.step(back + 1)
+		expect(healthOf(target)).toBe(100 - BLASTER.Damage)
+
+		local again = back + 2
+		CombatService.sample(again)
+		local _, repeated =
+			CombatService.request(shooter, fire(1500, Vector3.new(0, 1, -2), Vector3.new(0, 0, -1), again), again)
+		expect(repeated).toBe("ShotIdNotNewer")
+		local _, jumped = CombatService.request(
+			shooter,
+			fire(1501 + CombatConfig.MaxShotIdGap, Vector3.new(0, 1, -2), Vector3.new(0, 0, -1), again),
+			again
+		)
+		expect(jumped).toBe("ShotIdNotNewer")
+	end)
+
 	it("rejects shots faster than the weapon's fire rate", function()
 		local t = freshTime()
 		local shooter = combatant("Shooter", Vector3.zero, t)
@@ -847,6 +882,27 @@ describe("CombatService: the Noodle Sniper and weapon picks (#12)", function()
 			CombatService.request(shooter, fire(1, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), now), now)
 		expect(ok).toBe(false)
 		expect(reason).toBe("TooFast")
+	end)
+
+	-- #162, HANDOFF §7: MENU mid-match drops the cards (a leave, #135) but keeps the weapon pick, because picks are
+	-- closed mid-match and dropping it would be a mid-match swap. Only leaving the server drops the pick.
+	it("keeps the weapon pick through MENU then PLAY, drops the cards, and forgets the pick on leave", function()
+		local t = freshTime()
+		local player = combatant("Picker", Vector3.zero, t)
+		expect((pick(player, "NoodleSniper", t))).toBe(true)
+		CombatService.setBuild(player.UserId, CardBuild.new({ Cards.get("SpamClicker") }), t)
+		CombatService.setPicksOpen(false) -- round 1 started
+
+		CombatService.forget(player, true) -- MENU
+		local model = rig("PickerBack", Vector3.zero) -- PLAY
+		player.Character = model
+		CombatService.track(player.UserId, model, player, t + 60)
+
+		expect(WeaponStats.equipped(player.UserId)).toBe("NoodleSniper")
+		expect(player:GetAttribute("Weapon")).toBe("NoodleSniper")
+		expect(WeaponStats.get(player.UserId, "NoodleSniper")).toBe(SNIPER) -- no cards left
+		CombatService.forget(player) -- leaves the server
+		expect(WeaponStats.equipped(player.UserId)).toBe("ChickenBlaster")
 	end)
 
 	it("refuses picks while #13 has them closed, keeps the weapon, and takes them again once open", function()
