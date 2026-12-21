@@ -37,7 +37,9 @@ describe("Pool Noodle Sniper card", function()
 	end)
 
 	it("shows the weapon and its numbers", function()
-		expect(CardText.effectLine(card())).toBe("Get the Pool Noodle Sniper: 35 damage, 0.8 shots/s, 4 ammo, last shot x2")
+		expect(CardText.effectLine(card())).toBe(
+			"Get the Pool Noodle Sniper: 35 damage, 0.8 shots/s, 4 ammo, last shot x2"
+		)
 	end)
 
 	it("puts the Pool Noodle Sniper in slot 2, and a 2nd copy is never offered", function()

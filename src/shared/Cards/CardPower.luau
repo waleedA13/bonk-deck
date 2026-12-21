@@ -94,9 +94,11 @@ function CardPower.weaponOf(fighter: Fighter): string
 	local weaponId = fighter.weapon
 	for _, id in fighter.cards do
 		local card = Cards.get(id)
-		for _, effect in if card then card.effects else {} do
-			if effect.kind == "weapon" then
-				weaponId = (effect :: CardTypes.WeaponEffect).weapon
+		if card then
+			for _, effect in card.effects do
+				if effect.kind == "weapon" then
+					weaponId = (effect :: CardTypes.WeaponEffect).weapon
+				end
 			end
 		end
 	end
@@ -354,7 +356,7 @@ function CardPower.cardValue(id: string, rng: Random, trials: number, holding: {
 		return nil
 	end
 	local isWeapon = card.effects[1] ~= nil and card.effects[1].kind == "weapon"
-	local mineList = if isWeapon then { WeaponConfig.DefaultWeaponId } else WeaponConfig.Order
+	local mineList: { string } = if isWeapon then { WeaponConfig.DefaultWeaponId } else WeaponConfig.Order
 	local total, pairs = 0, 0
 	for _, mine in mineList do
 		for _, theirs in WeaponConfig.Order do

@@ -43,17 +43,20 @@ describe("WeaponConfig", function()
 		expect(pistol.scopeFieldOfView).toBe(nil)
 	end)
 
-	it("makes the pistol the smallest hit and the shortest reach in the kit, so each card weapon is a step up", function()
-		local pistol = WeaponConfig.Weapons.StarterPistol
-		for _, id in { "ChickenBlaster", "NoodleSniper" } do
-			local other = WeaponConfig.Weapons[id]
-			expect(`{id} hits harder={other.Damage > pistol.Damage}`).toBe(`{id} hits harder=true`)
-			expect(`{id} reaches further={other.maxRange > pistol.maxRange}`).toBe(`{id} reaches further=true`)
+	it(
+		"makes the pistol the smallest hit and the shortest reach in the kit, so each card weapon is a step up",
+		function()
+			local pistol = WeaponConfig.Weapons.StarterPistol
+			for _, id in { "ChickenBlaster", "NoodleSniper" } do
+				local other = WeaponConfig.Weapons[id]
+				expect(`{id} hits harder={other.Damage > pistol.Damage}`).toBe(`{id} hits harder=true`)
+				expect(`{id} reaches further={other.maxRange > pistol.maxRange}`).toBe(`{id} reaches further=true`)
+			end
+			-- The Blaster also out-shoots it per second; the Sniper trades that for range and the 2x last noodle.
+			local blaster = WeaponConfig.Weapons.ChickenBlaster
+			expect(blaster.Damage * blaster.FireRate > pistol.Damage * pistol.FireRate).toBe(true)
 		end
-		-- The Blaster also out-shoots it per second; the Sniper trades that for range and the 2x last noodle.
-		local blaster = WeaponConfig.Weapons.ChickenBlaster
-		expect(blaster.Damage * blaster.FireRate > pistol.Damage * pistol.FireRate).toBe(true)
-	end)
+	)
 
 	it("marks only the pistol semi-automatic, the flag the client's fire input reads", function()
 		expect(WeaponConfig.Weapons.StarterPistol.semiAuto).toBe(true)

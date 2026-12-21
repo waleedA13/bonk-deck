@@ -1,8 +1,9 @@
 --!strict
 -- The weapon strip (#82), Rivals-style, bottom right while the weapon is in your hands:
 --   the ammo count big with the magazine size small beside it and the weapon's name under it, then one slot per
---   weapon (a side-on picture of the real model in a ViewportFrame) with its number key. The held weapon is bigger
---   and lit with a yellow key; the others are dimmer, and once picks close they grey out with a lock.
+--   held weapon (a side-on picture of the real model in a ViewportFrame) with its number key. The held weapon is
+--   bigger and lit with a yellow key; the others are dimmer. #177: only held weapons show (the starter pistol, the
+--   weapon card's weapon, all three in the Practice Range); #178 restyles the bar.
 -- On touch the strip sits left of #18's jump button (where the HUD's ammo used to be) and a tap on a weapon picks
 -- it, through an InputBinding with its UIButton on CombatInput's Weapon action (the #18 pattern).
 -- Shows and hides with the first-person weapon (Viewmodel.isShown). Logic and its spec: WeaponBarModel.
@@ -14,11 +15,14 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local WeaponSlots = require(ReplicatedStorage.Shared.Weapons.WeaponSlots)
 local CombatInput = require(script.Parent.Parent.Weapons.CombatInput)
 local HudModel = require(script.Parent.HudModel)
 local TouchLayout = require(script.Parent.Parent.Input.TouchLayout)
 local UiKit = require(script.Parent.UiKit)
+local StandInPistol = require(script.Parent.Parent.Weapons.StandInPistol)
 local Viewmodel = require(script.Parent.Parent.vfx.Viewmodel.Viewmodel)
+local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 local WeaponBarModel = require(script.Parent.WeaponBarModel)
 
 local Colors = UiStyle.Colors
@@ -31,7 +35,6 @@ WeaponBar.HELD_ICON = Vector2.new(96, 54)
 WeaponBar.ICON = Vector2.new(74, 42)
 WeaponBar.TEXT = table.freeze({ Count = 46, Mag = 19, Name = 19, Key = 19 })
 local DIM = Color3.fromRGB(150, 150, 166) -- a weapon you can swap to
-local LOCKED = Color3.fromRGB(86, 86, 98) -- a weapon you can't use this match
 local ICON_FOV = 20 -- narrow, so the side view looks flat like a sticker
 
 type SlotView = {
@@ -39,6 +42,7 @@ type SlotView = {
 	viewport: ViewportFrame,
 	key: TextLabel,
 	lock: Frame,
+	tap: InputBinding, -- the tap on touch, moved to the Weapon<key> action of the slot the weapon is in
 }
 
 local function empty(name: string, parent: Instance): Frame
@@ -63,10 +67,14 @@ local function picture(id: string, parent: Instance): ViewportFrame
 	viewport.Parent = parent
 	local folder = ReplicatedStorage:FindFirstChild("Weapons")
 	local source = folder and folder:FindFirstChild(id)
-	if not source or not source:IsA("Model") then
+	local model: Model
+	if source and source:IsA("Model") then
+		model = source:Clone()
+	elseif id == WeaponConfig.DefaultWeaponId then
+		model = StandInPistol.model() -- #177: until #176's pistol is in ReplicatedStorage.Weapons
+	else
 		return viewport
 	end
-	local model = source:Clone()
 	for _, d in model:GetDescendants() do
 		if d:IsA("BaseScript") then
 			d:Destroy()
@@ -138,7 +146,10 @@ local function slotView(id: string, order: number, parent: Instance): SlotView
 	key.Text = tostring(order)
 	local lock = lockIcon(frame)
 	lock.Visible = false
-	return { button = button, viewport = viewport, key = key, lock = lock }
+	local tap = Instance.new("InputBinding")
+	tap.Name = "WeaponBarTap"
+	tap.UIButton = button
+	return { button = button, viewport = viewport, key = key, lock = lock, tap = tap }
 end
 
 local started = false
@@ -194,16 +205,8 @@ function WeaponBar.start()
 
 	local actions = CombatInput.get() :: any
 	local views: { [string]: SlotView } = {}
-	for i, slot in WeaponBarModel.slots(nil, true) do
-		local view = slotView(slot.id, i, slotsFrame)
-		views[slot.id] = view
-		local action = actions["Weapon" .. slot.key]
-		if action then
-			local binding = Instance.new("InputBinding")
-			binding.Name = "WeaponBarTap"
-			binding.UIButton = view.button
-			binding.Parent = action
-		end
+	for i, slot in WeaponBarModel.slots(nil, {}) do
+		views[slot.id] = slotView(slot.id, i, slotsFrame)
 	end
 
 	-- Count, magazine size and name, right-aligned against the slots.
@@ -230,20 +233,21 @@ function WeaponBar.start()
 	local function refresh()
 		local held = player:GetAttribute("Weapon")
 		local heldId = if typeof(held) == "string" then held else nil
-		local open = Workspace:GetAttribute("WeaponPicksOpen")
-		for _, slot in WeaponBarModel.slots(heldId, if typeof(open) == "boolean" then open else nil) do
+		local heldList =
+			WeaponSlots.list(player:GetAttribute("CardWeapon"), Workspace:GetAttribute("AllWeaponsHeld") == true)
+		for _, slot in WeaponBarModel.slots(heldId, heldList) do
 			local view = views[slot.id]
+			view.button.Visible = slot.shown
+			view.key.Text = slot.key
+			view.tap.Parent = if slot.shown then actions["Weapon" .. slot.key] else nil
 			local size = if slot.held then WeaponBar.HELD_ICON else WeaponBar.ICON
 			view.button.Size = UDim2.fromOffset(size.X, WeaponBar.SIZE.Y)
 			local icon = view.viewport.Parent :: Frame
 			icon.Size = UDim2.fromOffset(size.X, size.Y)
-			view.viewport.ImageColor3 = if slot.held then Color3.new(1, 1, 1) elseif slot.locked then LOCKED else DIM
-			view.key.TextColor3 = if slot.held
-				then Colors.Action
-				elseif slot.locked then Colors.DisabledText
-				else Colors.Text
-			view.lock.Visible = slot.locked
-			view.button.Active = not slot.locked
+			view.viewport.ImageColor3 = if slot.held then Color3.new(1, 1, 1) else DIM
+			view.key.TextColor3 = if slot.held then Colors.Action else Colors.Text
+			view.lock.Visible = false
+			view.button.Active = slot.shown
 		end
 		local ammo, magSize = player:GetAttribute("Ammo"), player:GetAttribute("MagSize")
 		local countText, magText = WeaponBarModel.ammo(ammo, magSize)
@@ -272,10 +276,10 @@ function WeaponBar.start()
 		refresh()
 	end
 
-	for _, attribute in { "Weapon", "Ammo", "MagSize" } do
+	for _, attribute in { "Weapon", "CardWeapon", "Ammo", "MagSize" } do
 		player:GetAttributeChangedSignal(attribute):Connect(refresh)
 	end
-	Workspace:GetAttributeChangedSignal("WeaponPicksOpen"):Connect(refresh)
+	Workspace:GetAttributeChangedSignal("AllWeaponsHeld"):Connect(refresh)
 	slotsFrame:GetPropertyChangedSignal("AbsoluteSize"):Connect(refresh)
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(fit)

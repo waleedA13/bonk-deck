@@ -11,6 +11,9 @@ local FireGate = {}
 FireGate.SyncQuietSeconds = 0.5
 -- How long fire waits for the server to answer a weapon pick before giving up on it (a refused pick gets no answer).
 FireGate.PickTimeoutSeconds = 1
+-- #177: a semi-automatic press made this long before the weapon is ready still fires when it is, so a quick tap
+-- between shots isn't lost; an older press is dropped so a shot never comes out long after the click.
+FireGate.PressBufferSeconds = 0.15
 
 export type Pace = { fireInterval: number, magSize: number, reloadSeconds: number }
 
@@ -21,6 +24,7 @@ export type Gate = {
 	reloadEndsAt: number, -- 0: not reloading
 	lastShotAt: number,
 	pickPendingUntil: number, -- fire is held until then while a weapon pick waits for the server; -math.huge: none
+	pressedAt: number, -- #177: the last fire press not yet spent on a shot; -math.huge: none
 }
 
 function FireGate.new(): Gate
@@ -31,6 +35,7 @@ function FireGate.new(): Gate
 		reloadEndsAt = 0,
 		lastShotAt = -math.huge,
 		pickPendingUntil = -math.huge,
+		pressedAt = -math.huge,
 	}
 end
 
@@ -56,6 +61,7 @@ function FireGate.take(gate: Gate, now: number, pace: Pace): number
 	end
 	gate.readyAt = now + pace.fireInterval
 	gate.lastShotAt = now
+	gate.pressedAt = -math.huge -- a press fires one shot
 	gate.lastShotId += 1
 	return gate.lastShotId
 end
@@ -71,12 +77,19 @@ function FireGate.pickAnswered(gate: Gate)
 	gate.pickPendingUntil = -math.huge
 end
 
--- workspace `WeaponPicksOpen` changed. A pick sent just before #13 closed picks is refused with no answer, so closing
--- ends the hold instead of holding round 1's first shots for the whole timeout.
-function FireGate.setPicksOpen(gate: Gate, open: boolean)
-	if not open then
-		gate.pickPendingUntil = -math.huge
+-- #177: the fire button went down at `now`.
+function FireGate.pressed(gate: Gate, now: number)
+	gate.pressedAt = now
+end
+
+-- #177: whether the fire input asks for a shot this frame. An automatic weapon fires while `held`; a semi-automatic
+-- one (WeaponConfig `semiAuto`) fires once per press, a press kept for PressBufferSeconds, except on `touch`, where
+-- holding repeats at the fire rate like an automatic (Zoey, Kai). FireGate.canFire still paces every shot.
+function FireGate.wantsShot(gate: Gate, now: number, held: boolean, semiAuto: boolean, touch: boolean): boolean
+	if held and (not semiAuto or touch) then
+		return true
 	end
+	return semiAuto and now <= gate.pressedAt + FireGate.PressBufferSeconds
 end
 
 -- The server's reload end (its `ReloadEndsAt` attribute) wins over the local guess while a reload runs.
