@@ -106,7 +106,7 @@ describe("MainMenu", function()
 	end)
 
 	it("draws the home buttons as cream blocks with ink words, the chosen one (PLAY at first) gold", function()
-		for _, name in { "Play", "Skins", "Settings", "Store" } do
+		for _, name in { "Play", "Deck", "Skins", "Settings", "Store" } do
 			local slab = menu.slabs[name]
 			expect(slab.button.BackgroundTransparency).toBe(0)
 			expect(slab.button.TextColor3).toBe(UiStyle.Colors.Ink)
@@ -214,8 +214,82 @@ describe("MainMenu", function()
 		expect(#menu.loops).toBe(0)
 	end)
 
-	it("opens Characters and Store from home and comes back", function()
-		for _, name in { "Skins", "Store" } do
+	it("uses whatever map the server loaded as the backdrop, not only Cafeteria Clash", function()
+		local map = Instance.new("Folder")
+		map.Name = "PoolParty"
+		map.Parent = workspace
+		workspace:SetAttribute("MapId", "PoolParty")
+		local ok, other = pcall(
+			MainMenu.new,
+			parent,
+			MenuModel.MODES,
+			{ play = function() end, skins = function() end, settings = function() end }
+		)
+		local sky = if ok then other.edgeGui:FindFirstChild("Sky") else nil
+		if ok then
+			MainMenu.destroy(other)
+		end
+		workspace:SetAttribute("MapId", nil) -- cleaned up before asserting, so a failure leaks nothing
+		map:Destroy()
+		expect(ok).toBe(true)
+		expect(sky).toBeNil()
+	end)
+
+	it("drops its drawn sky for the map when the map arrives after the menu was built", function()
+		expect(menu.edgeGui:FindFirstChild("Sky")).never.toBeNil()
+		MainMenu.showPage(menu, "Store")
+		MainMenu.useMap(menu)
+		local dim = menu.edgeGui:FindFirstChild("Dim") :: Frame
+		expect(menu.edgeGui:FindFirstChild("Sky")).toBeNil()
+		expect(#menu.clouds).toBe(0)
+		expect(dim.BackgroundTransparency).toBeCloseTo(MenuModel.DIM_PAGE)
+	end)
+
+	it("keeps your character on the stage through a respawn, from the menu's own copy", function()
+		local character = Instance.new("Model")
+		character.Name = "Hero"
+		local head = Instance.new("Part")
+		head.Name = "Head"
+		head.Size = Vector3.new(2, 1, 1)
+		head.Parent = character
+		character.PrimaryPart = head
+		MainMenu.setSkin(menu, MenuModel.SKINS[1].id)
+		MainMenu.setHero(menu, character)
+		character:Destroy() -- the old body goes on respawn
+		MainMenu.setSkin(menu, MenuModel.SKINS[2].id)
+		MainMenu.setSkin(menu, MenuModel.SKINS[1].id)
+		expect(menu.skinStage.view:FindFirstChild("Head", true)).never.toBeNil()
+	end)
+
+	it("hides the player badge as soon as home slides away, so it never sits over the tabs", function()
+		MainMenu.showPage(menu, "Skins")
+		expect(menu.badge.Visible).toBe(false)
+		MainMenu.showHome(menu)
+		expect(menu.badge.Visible).toBe(true)
+	end)
+
+	it("stands your own character on the stage when there is one, the headshot only when there isn't", function()
+		local character = Instance.new("Model")
+		character.Name = "Hero"
+		local head = Instance.new("Part")
+		head.Name = "Head"
+		head.Size = Vector3.new(2, 1, 1)
+		head.Parent = character
+		character.PrimaryPart = head
+		MainMenu.setSkin(menu, MenuModel.SKINS[1].id)
+		local stage = menu.skinStage
+		expect(stage.face.Visible).toBe(true)
+		MainMenu.setHero(menu, character)
+		expect(stage.view:FindFirstChild("Hero", true)).never.toBeNil()
+		expect(stage.view.Visible).toBe(true)
+		expect(stage.face.Visible).toBe(false)
+		MainMenu.setHero(menu, nil)
+		expect(stage.face.Visible).toBe(true)
+		expect(stage.view.Visible).toBe(false)
+	end)
+
+	it("opens Deck, Characters and Store from home and comes back", function()
+		for _, name in { "Deck", "Skins", "Store" } do
 			MainMenu.showPage(menu, name :: any)
 			expect(menu.page).toBe(name)
 			expect(menu.pages[name].Visible).toBe(true)
@@ -265,6 +339,47 @@ describe("MainMenu", function()
 		expect(menu.skinTiles[2].holder:FindFirstChild("Soon")).never.toBeNil()
 	end)
 
+	it("stands the whole character on the stage, feet and hat included", function()
+		-- A deep, tall body (a cape, a plume): the near corners come out bigger than the middle.
+		local skins = Instance.new("Folder")
+		skins.Name = "Skins"
+		local model = Instance.new("Model")
+		model.Name = "SirYapsalot"
+		local body = Instance.new("Part")
+		body.Name = "Head"
+		body.Size = Vector3.new(3, 6, 4)
+		body.Position = Vector3.new(0, 3, 0)
+		body.Parent = model
+		model.Parent = skins
+		skins.Parent = ReplicatedStorage
+		local framed = MainMenu.new(Instance.new("Folder"), MenuModel.MODES, {
+			play = function() end,
+			skins = function() end,
+			settings = function() end,
+			sound = nil,
+		})
+		framed.skinStage.show(2)
+		local view = framed.skinStage.view
+		local camera = view.CurrentCamera :: Camera
+		local copy = view:FindFirstChild("SirYapsalot", true) :: Model
+		local size = view.AbsoluteSize
+		local aspect = if size.Y > 0 then size.X / size.Y else 1
+		local tanV = math.tan(math.rad(camera.FieldOfView / 2))
+		local centre, extents = copy:GetBoundingBox()
+		for _, x in { -1, 1 } do
+			for _, y in { -1, 1 } do
+				for _, z in { -1, 1 } do
+					local corner = camera.CFrame:PointToObjectSpace(centre * (extents / 2 * Vector3.new(x, y, z)))
+					local depth = -corner.Z
+					expect(math.abs(corner.Y / depth / tanV)).toBeLessThan(1) -- inside top and bottom
+					expect(math.abs(corner.X / depth / (tanV * aspect))).toBeLessThan(1) -- inside both sides
+				end
+			end
+		end
+		MainMenu.destroy(framed)
+		skins:Destroy()
+	end)
+
 	it("opens a character whose model is in the game and stands it on the stage", function()
 		local skins = Instance.new("Folder")
 		skins.Name = "Skins"
@@ -293,7 +408,7 @@ describe("MainMenu", function()
 		-- The badge shows the picked character's face in place of the Roblox headshot.
 		local badgeSkin = withModel.face:FindFirstChild("Skin") :: ViewportFrame
 		expect(badgeSkin.Visible).toBe(true)
-		expect(badgeSkin:FindFirstChild("SirYapsalot")).never.toBeNil()
+		expect(badgeSkin:FindFirstChild("SirYapsalot", true)).never.toBeNil()
 		expect(withModel.face.ImageTransparency).toBe(1)
 		-- Looking at another character does not pick it: PICK does.
 		withModel.skinStage.show(1)
