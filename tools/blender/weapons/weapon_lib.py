@@ -35,6 +35,8 @@ PALETTE = {
     "sky": "#5BC0F8",         # scope lens only: it is the map's table colour, so never a body colour
     "sky_dark": "#2E86C9",    # Noodle Sniper plastic body, two tones under the tables
     "sky_deep": "#1F5F96",    # darker underside, clamp and scope mounts
+    "teal": "#2EC4B6",        # Starter pistol and its dart (#176): away from rarity colours and Curse green
+    "teal_dark": "#1E8C82",   # darker underside of the teal
 }
 
 
