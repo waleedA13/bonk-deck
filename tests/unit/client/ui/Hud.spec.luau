@@ -187,6 +187,7 @@ describe("Hud setters", function()
 	it("shows HP as a number and a green bar, turning danger red-orange when low", function()
 		Hud.setHealth(hud, 100, 100)
 		expect(hud.hp.Text).toBe("100")
+		expect(hud.hp:IsDescendantOf(hud.hpFill.Parent :: Instance)).toBe(true) -- the number sits inside the bar
 		expect(hud.hpFill.Size.X.Scale).toBe(1)
 		expect(hud.hpFill.BackgroundColor3).toEqual(Hud.HEALTH_COLOR)
 		Hud.setHealth(hud, 20, 100)

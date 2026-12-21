@@ -208,30 +208,27 @@ local function buildPill(root: Frame): (Frame, TextLabel, TextLabel, TextLabel, 
 	return pill, round, clock, storm, pips, faces
 end
 
+local HP_OUTLINE = 4 -- px, the card frame's ink weight
+
 local function buildVitals(root: Frame): (Frame, TextLabel, Frame, Frame)
 	local vitals = empty("Vitals", root)
 	vitals.Size = UDim2.fromOffset(Sizes.Vitals.X, Sizes.Vitals.Y)
 
-	local hp = UiKit.number("Hp", vitals, Text.Hp)
-	hp.Size = UDim2.new(0, 64, 1, 0) -- fixed width for "100"
-	hp.TextXAlignment = Enum.TextXAlignment.Right
-	hp.Text = "100"
-
-	-- The bar: a green fill on an ink track with an ink outline, danger red-orange when low, with a white damage
-	-- chunk behind the fill and a top-lit shine on it.
+	-- The bar: a green fill on a solid ink track in a thick ink outline, danger red-orange when low, with a white
+	-- damage chunk behind the fill, a top-lit shine on it and the HP number on top.
 	local track = empty("HpTrack", vitals)
-	track.AnchorPoint = Vector2.new(0, 0.5)
-	track.Position = UDim2.new(0, 72, 0.5, 0)
-	track.Size = UDim2.fromOffset(110, 20)
+	track.AnchorPoint = Vector2.new(0.5, 0.5)
+	track.Position = UDim2.fromScale(0.5, 0.5)
+	track.Size = UDim2.new(1, -2 * HP_OUTLINE, 1, -2 * HP_OUTLINE)
 	track.BackgroundColor3 = Colors.Ink
-	track.BackgroundTransparency = 0.2
+	track.BackgroundTransparency = 0
 	local trackCorner = Instance.new("UICorner")
 	trackCorner.CornerRadius = UDim.new(0.5, 0)
 	trackCorner.Parent = track
 	local outline = Instance.new("UIStroke")
 	outline.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	outline.Color = Colors.Ink
-	outline.Thickness = 2
+	outline.Thickness = HP_OUTLINE
 	outline.Parent = track
 	local chip = empty("HpChip", track)
 	chip.BackgroundTransparency = 0.1
@@ -251,6 +248,11 @@ local function buildVitals(root: Frame): (Frame, TextLabel, Frame, Frame)
 	shine.Rotation = 90
 	shine.Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(170, 170, 170))
 	shine.Parent = fill
+
+	local hp = UiKit.number("Hp", track, Text.Hp)
+	hp.Size = UDim2.fromScale(1, 1)
+	hp.ZIndex = 3 -- over the fill
+	hp.Text = "100"
 
 	return vitals, hp, fill, chip
 end
@@ -424,7 +426,6 @@ end
 function Hud.setHealth(hud: Hud, current: number, max: number)
 	local share, low = HudModel.health(current, max)
 	hud.hp.Text = HudModel.hpText(current)
-	hud.hp.TextColor3 = if low then Colors.Danger else Colors.Text
 	hud.hpFill.Size = UDim2.fromScale(share, 1)
 	hud.hpFill.BackgroundColor3 = if low then Colors.Danger else Hud.HEALTH_COLOR
 	local state = hud.chipTween and hud.chipTween.PlaybackState
