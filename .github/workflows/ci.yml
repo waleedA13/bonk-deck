@@ -56,7 +56,10 @@ jobs:
 
       - name: Install packages (Wally)
         id: packages
-        run: wally install
+        run: |
+          wally install
+          # wally 0.3.2 has no --locked flag: fail if the install re-resolved wally.lock (wally.toml changed without its lock).
+          git diff --exit-code wally.lock || { echo "::error title=wally.lock out of date::wally install changed wally.lock. Run wally install locally and commit wally.lock."; exit 1; }
 
       # Every check below runs even if an earlier one failed, so one run shows every problem.
       - name: Format check (StyLua)
@@ -81,6 +84,14 @@ jobs:
             --base-luaurc=.luaurc \
             --ignore="Packages/**" --ignore="ServerPackages/**" --ignore="DevPackages/**" \
             src tests
+
+      - name: Python tool tests (map meshes, animation clips)
+        if: ${{ !cancelled() }}
+        run: |
+          python3 -m unittest discover -s tools/map-meshes
+          python3 -m unittest discover -s tools/anim -p "test_*.py"
+          python3 tools/anim/build_clips.py
+          python3 tools/anim/check_clips.py
 
       - name: Build game place (Rojo)
         if: ${{ !cancelled() }}
@@ -179,7 +190,10 @@ jobs:
 
       - name: Install packages (Wally)
         if: ${{ steps.gate.outputs.run == 'true' }}
-        run: wally install
+        run: |
+          wally install
+          # wally 0.3.2 has no --locked flag: fail if the install re-resolved wally.lock (wally.toml changed without its lock).
+          git diff --exit-code wally.lock || { echo "::error title=wally.lock out of date::wally install changed wally.lock. Run wally install locally and commit wally.lock."; exit 1; }
 
       - name: Run tests in Roblox (Open Cloud)
         if: ${{ steps.gate.outputs.run == 'true' }}
