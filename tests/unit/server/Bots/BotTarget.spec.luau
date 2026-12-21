@@ -52,6 +52,7 @@ describe("BotTarget.pick", function()
 		expect(BotTarget.pick(viewer(), { at(1, 0, far) }, clear)).toBe(nil) -- behind
 		expect(BotTarget.pick(viewer(), { at(1, far, 0) }, clear)).toBe(nil) -- 90 degrees off
 		expect(idOf(BotTarget.pick(viewer(), { at(1, 0, AIM.HearRange - 1) }, clear))).toBe(1) -- heard behind it
+		expect(idOf(BotTarget.pick(viewer(), { at(1, 0, AIM.HearRange) }, clear))).toBe(1) -- the edge counts
 	end)
 
 	it("sees a target at the edge of its view cone", function()
