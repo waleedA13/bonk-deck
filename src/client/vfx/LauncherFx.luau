@@ -157,6 +157,7 @@ local function newRig(id: string): Rig
 	local surface = Instance.new("SurfaceGui")
 	surface.Face = Enum.NormalId.Right -- the part's X axis is laid along the floor normal (as CurseFx's splats)
 	surface.LightInfluence = 0
+	surface.AlwaysOnTop = true -- a table at the landing must not hide the warning (seen in Studio, #157)
 	surface.CanvasSize = Vector2.new(512, 512)
 	surface.Parent = ring
 	local inner = 1 - LauncherFx.EDGE
@@ -243,6 +244,9 @@ local function burst(emitter: string, position: Vector3, count: number)
 end
 
 local function sound(name: string, position: Vector3)
+	if not RunService:IsClient() then
+		return -- Sfx needs the local player; the specs run on the server
+	end
 	local camera = Workspace.CurrentCamera
 	Sfx.play(name, LauncherFxModel.loudness(if camera then (camera.CFrame.Position - position).Magnitude else 0))
 end
