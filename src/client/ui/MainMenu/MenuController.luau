@@ -15,6 +15,7 @@ local Workspace = game:GetService("Workspace")
 
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local UiKit = require(script.Parent.Parent.UiKit)
+local DeckBuilderController = require(script.Parent.Parent.DeckBuilder.DeckBuilderController)
 local MainMenu = require(script.Parent.MainMenu)
 local MenuModel = require(script.Parent.MenuModel)
 local MenuMotion = require(script.Parent.MenuMotion)
@@ -389,6 +390,8 @@ function MenuController.start()
 		end,
 	})
 	menu = m
+	DeckBuilderController.start(m.deckBody, m.parts)
+	m.deckFirst = DeckBuilderController.firstButton
 	menuButton = newMenuButton(m.gui.Parent :: Instance)
 	MenuSounds.start()
 	followSettings(m)
@@ -644,6 +647,7 @@ function MenuController.stop()
 	end
 	snapBack = nil
 	if menu then
+		DeckBuilderController.stop()
 		MainMenu.destroy(menu)
 		menu = nil
 		MenuSounds.stop()

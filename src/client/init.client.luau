@@ -25,6 +25,8 @@ require(script.vfx.Knockout).start()
 require(script.Camera.Spectate).start()
 -- #136: the camera faces the spawn pad's way at each spawn, and follows the current body when handed back.
 require(script.Camera.SpawnFacing).start()
+-- #158: our animation set on your own character (it replicates to everyone): locomotion, fire, reload, flinch, card.
+require(script.Animation.PlayerAnimations).start()
 
 -- Weapon input and placeholder shots (#4, #12). Started after the HUD and effects it calls into.
 require(script.Weapons.BlasterController).start()
@@ -34,7 +36,7 @@ require(script.Weapons.DodgeController).start()
 require(script.ui.Settings.SettingsController).start()
 require(script.Input.TouchControls).start()
 require(script.Input.AimController).start()
-require(script.vfx.DodgeLean).start(require(ReplicatedStorage.Shared.Remotes).Dodged)
+require(script.Animation.DodgeLean).start(require(ReplicatedStorage.Shared.Remotes).Dodged)
 -- Air jumps for Triple Jump (#66), on Space, gamepad A and the touch JUMP button, and the banana peel spin. After
 -- TouchControls and AimController.
 require(script.Movement.AirJumpController).start()
