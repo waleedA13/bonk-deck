@@ -190,6 +190,12 @@ MenuModel.SHELVES = {
 -- the map back, further on the inner pages, whose small labels sit over the wall pictures. The spot lives in
 -- Shared.MenuBackdrop, so the server streams the same place for a player with no character (#135).
 MenuModel.MAP_NAME = MenuBackdrop.MAP_NAME
+
+-- The map the server loaded (#98 puts it in Workspace under its id and sets `MapId`), else Cafeteria Clash.
+function MenuModel.mapName(): string
+	local id = workspace:GetAttribute("MapId")
+	return if type(id) == "string" and id ~= "" then id else MenuModel.MAP_NAME
+end
 MenuModel.BACKDROP_EYE = MenuBackdrop.EYE
 MenuModel.BACKDROP_TARGET = MenuBackdrop.TARGET
 MenuModel.DIM_HOME = 0.78
@@ -206,7 +212,7 @@ export type Rect = { position: Vector2, size: Vector2 }
 
 export type Layout = {
 	logo: Rect,
-	buttons: { Play: Rect, Skins: Rect, Settings: Rect, Store: Rect },
+	buttons: { Play: Rect, Deck: Rect, Skins: Rect, Settings: Rect, Store: Rect },
 	hero: Vector2, -- size of the character window
 	heroX: number, -- its centre, as a share of the width
 	badge: Vector2, -- the player badge, top-right
@@ -231,9 +237,10 @@ local WIDE: Layout = {
 	-- The home screen is one centred column: a button's x is its offset from the screen's middle.
 	buttons = {
 		Play = rect(0, 262, 360, 60),
-		Skins = rect(0, 334, 360, 60),
-		Settings = rect(0, 406, 360, 60),
-		Store = rect(0, 478, 360, 60),
+		Deck = rect(0, 334, 360, 60),
+		Skins = rect(0, 406, 360, 60),
+		Settings = rect(0, 478, 360, 60),
+		Store = rect(0, 550, 360, 60),
 	},
 	-- The title screen shows no character, held card or news panel: a zero size switches each off.
 	hero = Vector2.zero,
@@ -251,14 +258,16 @@ local WIDE: Layout = {
 	rowShift = 0,
 }
 
--- Phone: the logo on top and the four words as two rows of two, so the logo keeps half the screen.
+-- Phone: the logo on top and the five words as a row of three over a row of two, so the logo keeps half the
+-- screen (a third row would fall off a Galaxy A06).
 local COMPACT: Layout = {
 	logo = rect(-60, 4, 330, 188), -- x is an offset from the middle: left of it, clear of the player badge
 	buttons = {
-		Play = rect(-140, 204, 250, 60),
-		Skins = rect(140, 204, 250, 60),
-		Settings = rect(-140, 276, 250, 60),
-		Store = rect(140, 276, 250, 60),
+		Play = rect(-204, 204, 190, 60),
+		Deck = rect(0, 204, 190, 60),
+		Skins = rect(204, 204, 190, 60),
+		Settings = rect(-102, 276, 190, 60),
+		Store = rect(102, 276, 190, 60),
 	},
 	hero = Vector2.zero,
 	heroX = 0.18,

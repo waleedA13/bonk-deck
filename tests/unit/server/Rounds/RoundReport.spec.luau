@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local Config = require(ReplicatedStorage.Shared.Config)
 local RoundReport = require(ServerScriptService.Server.Rounds.RoundReport)
 
 local describe = JestGlobals.describe
@@ -72,5 +73,23 @@ describe("RoundReport.markWeapon", function()
 		expect(knockouts[1].cause).toBe("killFloor")
 		expect(RoundReport.markWeapon(knockouts, -1003)).toBe(false)
 		expect(RoundReport.markWeapon({}, -1003)).toBe(false)
+	end)
+end)
+
+-- #84: a food launcher's knockout is logged as "launcher", so a playtest can tell it from a weapon's.
+describe("RoundReport.combatCause", function()
+	it("calls a food launcher knockout launcher and any other combat knockout weapon", function()
+		expect(RoundReport.combatCause(Config.FoodLauncher.WeaponId)).toBe("launcher")
+		expect(RoundReport.combatCause("ChickenBlaster")).toBe("weapon")
+		expect(RoundReport.combatCause(nil)).toBe("weapon")
+	end)
+
+	it("lets markWeapon fix an other entry with the launcher cause, and the line print it", function()
+		local knockouts: { RoundReport.Knockout } = { { id = -1002, cause = "other" } }
+		expect(RoundReport.markWeapon(knockouts, -1002, "launcher")).toBe(true)
+		expect(knockouts[1].cause).toBe("launcher")
+		expect(RoundReport.line(3, 20, 1, false, knockouts)).toBe(
+			"[Rounds] round 3 ended after 20.0s: alive=1, timedOut=false, knockouts: -1002(launcher)"
+		)
 	end)
 end)

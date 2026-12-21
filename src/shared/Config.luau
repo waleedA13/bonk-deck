@@ -113,6 +113,37 @@ local Config = table.freeze({
 		SaveEverySeconds = 6,
 	}),
 
+	-- Food launchers (#84; design: the hatimthegoat-ui comment on #84, approved by the owner 2026-12-19). A player or
+	-- bot standing on a launcher's plate fires a jelly at a fixed ring across the hall; everyone in the ring when it
+	-- lands takes a flat Damage. All numbers are placeholders for the first playtest (#26). Read by server/Interactives (LauncherRules, FoodLauncherService);
+	-- the feel hand-off reads the visual ones (ArcApexStuds, MaxPhoneParticles, SplatSeconds).
+	FoodLauncher = table.freeze({
+		Damage = 25, -- HP per hit, once, to everyone in the ring at landing (100 HP baseline); no card changes it
+		HitRadius = 8, -- studs: the landing ring's radius on the floor plane (height ignored, as with the storm)
+		WindUpSeconds = 1.0, -- plate stepped on, until the launch
+		FlightSeconds = 1.5, -- launch until landing (a picture only: nothing hits or blocks the jelly in the air)
+		CooldownSeconds = 12, -- per launcher, from the launch
+		ArmDelaySeconds = 8, -- after the round starts, before a plate works (nobody is hit off spawn)
+		PlateRadius = 3, -- studs: a root this close to the plate centre on the floor plane is on it
+		PlateMaxHeight = 6, -- agent's call: a root more than this above the plate (a perch, a jump) is not on it
+		PlateCheckHz = 10, -- server plate checks a second, during rounds only
+		ArcApexStuds = 18, -- height of the drawn arc (visual only; the soffit is at 29.2)
+		TargetDistanceMin = 40, -- studs from the launcher: a guide for placing `Target`; outside it only warns
+		TargetDistanceMax = 50,
+		MinTargetToSpawn = 25, -- studs on the floor plane: a launcher whose ring centre is closer to a Spawn stays off
+		Knockback = 0, -- off in v1: a push would run on the victim's own client (Server Authority off); #101 decides
+		MaxPhoneParticles = 30, -- live particles per launch on touch (feel)
+		SplatSeconds = 3, -- how long the floor splat stays (cosmetic, feel)
+		-- Design question 2: the knockout goes to whoever stepped on the plate (never to yourself). false: nobody.
+		CreditStepper = true,
+		WeaponId = "FoodLauncher", -- in HitLanded and Knockout, for the kill feed icon and the round report
+		-- Until the art hand-off adds `Plate` and `Target` to the stand-ins: the target this far from the launcher
+		-- (Cafeteria Clash's stand-ins at x +-28, z -30 land at z 15 on the table rows) and the plate this far in
+		-- front of the launcher, toward its target, on its floor.
+		FallbackTargetOffset = Vector3.new(0, 0, 45),
+		FallbackPlateDistance = 5,
+	}),
+
 	-- The vote for the next map (#128). It opens with the match end screen and closes when it ends
 	-- (Round.MatchEndSeconds); the winner loads at the start of the Intermission.
 	MapVote = table.freeze({
