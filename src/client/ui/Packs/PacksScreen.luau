@@ -294,7 +294,7 @@ end
 local function buildSlot(stage: Frame, i: number): Slot
 	local tag = picture(`Tag{i}`, stage, PacksArt.Plates, 8)
 	setCell(tag, PacksArt.PlateCell, 2, NAVY)
-	tag.Size = UDim2.fromOffset(400, 140)
+	tag.Size = UDim2.fromOffset(330, 100)
 	return {
 		back = picture(`Back{i}`, stage, PacksArt.CardBack, 7),
 		paper = picture(`Paper{i}`, stage, PacksArt.TornPaper, 6),
@@ -421,7 +421,7 @@ function PacksScreen.new(
 		stage,
 		NAVY,
 		PacksModel.WORDS.done,
-		{ x = 690, y = 988, w = 440, h = 155 },
+		{ x = 690, y = 1002, w = 400, h = 126 },
 		20,
 		function()
 			PacksScreen.finish(screen)
@@ -432,7 +432,7 @@ function PacksScreen.new(
 		stage,
 		GOLD,
 		PacksModel.WORDS.again,
-		{ x = 1210, y = 988, w = 540, h = 165 },
+		{ x = 1210, y = 1002, w = 500, h = 130 },
 		20,
 		function()
 			PacksScreen.reset(screen)
@@ -669,7 +669,7 @@ local function drawCards(screen: Screen, phase: string, poses: Poses, flip: numb
 			slot.halo.ImageTransparency = halo.transparency
 		end
 		slot.tag.Visible = phase == "Summary" and card ~= nil and card.Visible
-		slot.tag.Position = UDim2.fromOffset(CENTER.X + x, 880)
+		slot.tag.Position = UDim2.fromOffset(CENTER.X + x, 885) -- under the level dots, above the buttons
 	end
 end
 

@@ -7,7 +7,9 @@ local function part(mesh: string, at: Vector3, texture: string?): { mesh: string
 	return table.freeze({ mesh = mesh, at = at, texture = texture })
 end
 
-local CABINET, DETAILS, PACK = "", "", "" -- textures
+local CABINET = "rbxassetid://128862158156104"
+local DETAILS = "rbxassetid://135765457942278"
+local PACK = "rbxassetid://115316945924727"
 
 return table.freeze({
 	Machine = table.freeze({
@@ -25,22 +27,22 @@ return table.freeze({
 	Pack = part("", Vector3.zero, PACK),
 	PackInk = part("", Vector3.zero),
 
-	Backdrop = "",
-	OddsPanel = "",
-	OddsRow = "",
-	Emblems = "", -- one per tier, then the PACKS icon
-	Plates = "", -- gold up, gold down, navy up, navy down
-	CardBack = "",
-	TornPaper = "",
-	Burst = "",
-	Bits = "", -- 9 food bits, then 3 stars
+	Backdrop = "rbxassetid://77597863171958",
+	OddsPanel = "rbxassetid://84998784543782",
+	OddsRow = "rbxassetid://98555804902994",
+	Emblems = "rbxassetid://80485522252185", -- one per tier, then the PACKS icon
+	Plates = "rbxassetid://124707360465607", -- gold up, gold down, navy up, navy down
+	CardBack = "rbxassetid://94115274657310",
+	TornPaper = "rbxassetid://76402472265942",
+	Burst = "rbxassetid://99046478392219",
+	Bits = "rbxassetid://79314883085243", -- 9 food bits, then 3 stars
 	-- White layers, tinted by rarity
-	Glow = "",
-	Rays = "",
-	Streaks = "",
-	Shine = "",
-	TrayLight = "",
-	Ring = "", -- 16 frames
+	Glow = "rbxassetid://133859576720635",
+	Rays = "rbxassetid://132686675758494",
+	Streaks = "rbxassetid://78629822641109",
+	Shine = "rbxassetid://127056095399345",
+	TrayLight = "rbxassetid://114713762568093",
+	Ring = "rbxassetid://76539467726038", -- 16 frames
 
 	EmblemCell = Vector2.new(340, 340),
 	PlateCell = Vector2.new(512, 180),
