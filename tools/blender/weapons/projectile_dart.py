@@ -1,6 +1,6 @@
 """Foam dart projectile for the starter pistol (Bonk Deck issue #176). Origin = centre, flies tip first along -Y.
 
-Concept: dart 1 from the #176 ChatGPT sheet (vault Assets/refs/bonk-deck/bonk-deck-i176-concept-dart-123.jpg),
+Concept: dart 1 from the #176 concept sheet (vault Assets/refs/bonk-deck/bonk-deck-i176-concept-dart-123.jpg),
 picked by the owner: a plain teal foam tube, a soft orange rubber head, a white tail band.
 Teal and orange are the pistol's colours, so a dart traces back to the gun that fired it.
 `dart()` is shared with the pistol, which shows the same dart in its windows.

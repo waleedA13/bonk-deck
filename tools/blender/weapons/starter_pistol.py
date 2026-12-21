@@ -1,10 +1,10 @@
 """Starter pistol, working name "Foam Popper" (Bonk Deck issue #176). Origin = grip point, barrel along -Y, up +Z.
 
 The weapon every player spawns with: a compact foam dart pistol, the smallest shape in the kit (2.0 studs long
-against 3.3 and 4.85). Concept E from the #176 ChatGPT sheets, picked by the owner for a more realistic look:
+against 3.3 and 4.85). Concept E from the #176 concept sheets, picked by the owner for a more realistic look:
 a real compact handgun's parts (slide, frame, rail, raked grip, magazine base) in chunky toy proportions.
 Reference sheet: vault Assets/refs/bonk-deck/bonk-deck-i176-concept-pistol-e-sheet.jpg. Numbers were measured
-from its side view at 335 px a stud, then checked against the spec ChatGPT wrote from the same sheet.
+from its side view at 335 px a stud, then checked against the written spec for the same sheet.
 
 Three levels of detail:
 - primary: teal slide, long white shroud, oversized orange muzzle cap, dark blue frame, blue raked grip;
@@ -32,7 +32,7 @@ HW_SHROUD = 0.31
 
 def grip_edges(z):
     """Back and front edge of the raked grip at height z (about 12 degrees of rake: the sheet's side view measures
-    9, the spec ChatGPT wrote says 24; 12 reads more like a real handgun and still fits the hand)."""
+    9, the written spec says 24; 12 reads more like a real handgun and still fits the hand)."""
     t = (0.36 - z) / 0.74
     return 0.34 + 0.15 * t, -0.37 + 0.16 * t
 
