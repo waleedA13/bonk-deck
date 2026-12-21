@@ -53,6 +53,7 @@ export type SkinService = typeof(setmetatable(
 		_limits: { [Player]: SkinRules.Limit },
 		_fallback: Model?, -- the place's own StarterCharacter, taken out of StarterPlayer
 		_holder: number?, -- the load using StarterPlayer now (a serial), nil when free
+		_heldAt: number, -- os.clock() when that load took StarterPlayer
 		_serial: number,
 		_copy: Model?, -- that load's StarterCharacter copy
 	},
@@ -139,6 +140,7 @@ function SkinService.new(deps: Deps): SkinService
 		_limits = {},
 		_fallback = fallback,
 		_holder = nil,
+		_heldAt = 0,
 		_serial = 0,
 		_copy = nil,
 	}, SkinService)
@@ -205,14 +207,14 @@ function SkinService.equip(self: SkinService, player: Player, payload: unknown, 
 	return id, nil
 end
 
--- Spawns the player in their skin (LoadCharacterAsync through deps.load). Yields; one load at a time, waiting at most
--- lockSeconds for the one before. Returns without spawning a player who left while waiting. An error from the load
+-- Spawns the player in their skin (LoadCharacterAsync through deps.load). Yields; one load at a time. A load that has
+-- held StarterPlayer for lockSeconds is given up on (timed from when it took it, so waiters behind a hung load take
+-- over one at a time and never from each other). Returns without spawning a player who left while waiting. An error from the load
 -- is passed on after StarterPlayer is put back; every path frees StarterPlayer.
 function SkinService.loadCharacter(self: SkinService, player: Player)
 	local deps = self._deps
 	local lockSeconds = deps.lockSeconds or LOCK_SECONDS
-	local deadline = os.clock() + lockSeconds
-	while self._holder ~= nil and os.clock() < deadline do
+	while self._holder ~= nil and os.clock() - self._heldAt < lockSeconds do
 		task.wait()
 	end
 	local isInGame = deps.isInGame
@@ -226,6 +228,7 @@ function SkinService.loadCharacter(self: SkinService, player: Player)
 	self._serial += 1
 	local mine = self._serial
 	self._holder = mine
+	self._heldAt = os.clock()
 	local ok, err = pcall(function(): nil
 		local copy = copyFor(self, player)
 		if copy then
