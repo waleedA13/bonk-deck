@@ -16,6 +16,7 @@ local Workspace = game:GetService("Workspace")
 
 local Types = require(ReplicatedStorage.Shared.Types)
 local Cards = require(ReplicatedStorage.Shared.Cards)
+local CombatInput = require(script.Parent.Parent.Parent.Weapons.CombatInput)
 local HudModel = require(script.Parent.Parent.HudModel)
 local DraftModel = require(script.Parent.DraftModel)
 local DraftScreen = require(script.Parent.DraftScreen)
@@ -43,7 +44,7 @@ local function menuOpen(): boolean
 	return menu ~= nil and menu:IsA("ScreenGui") and menu.Enabled
 end
 
--- Hide the draft behind the menu, or bring it back (laid out again, and a gamepad gets the first card).
+-- Hide the draft behind the menu, or bring it back, laid out again.
 local function followMenu(s: State)
 	local screen = s.screen
 	local show = not menuOpen()
@@ -53,10 +54,6 @@ local function followMenu(s: State)
 	screen.gui.Enabled = show
 	if show then
 		DraftScreen.layout(screen)
-		local locked = screen.draft ~= nil and DraftModel.done(screen.draft)
-		if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad and screen.slots[1] and not locked then
-			GuiService.SelectedObject = screen.slots[1].button
-		end
 	elseif GuiService.SelectedObject and GuiService.SelectedObject:IsDescendantOf(screen.gui) then
 		GuiService.SelectedObject = nil
 	end
@@ -149,6 +146,16 @@ local function render()
 	setFree(s, s.screen.draft ~= nil and s.screen.gui.Enabled and not DraftModel.done(s.screen.draft))
 	if s.screen.draft == nil then
 		return
+	end
+	-- A gamepad needs a card selected, but never one behind Settings or LEAVE THE MATCH?: A would pick it unseen.
+	if
+		GuiService.SelectedObject == nil
+		and s.freeing
+		and (CombatInput.get().Fire.Parent :: InputContext).Enabled -- off while either of them is open
+		and s.screen.slots[1]
+		and UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
+	then
+		GuiService.SelectedObject = s.screen.slots[1].button
 	end
 	local now = Workspace:GetServerTimeNow()
 	DraftScreen.update(s.screen, now)
