@@ -264,6 +264,23 @@ function MapVoteScreen.new(parent: Instance, onTap: (slot: number) -> (), reduce
 	}
 end
 
+-- Every picture a vote can show, for the controller to load ahead: labels, because preloading a bare id fails
+-- (CardArt). A map with its own `Icon` isn't known until the vote opens.
+function MapVoteScreen.pictures(screen: Screen): { Instance }
+	local pictures: { Instance } = {}
+	for _, object in screen.gui:GetDescendants() do
+		if object:IsA("ImageLabel") and object.Image ~= "" then
+			table.insert(pictures, object)
+		end
+	end
+	for _, id in MapVoteArt.Maps do
+		local label = Instance.new("ImageLabel")
+		label.Image = id
+		table.insert(pictures, label)
+	end
+	return pictures
+end
+
 -- Draws a fresh vote: both maps, the counts, nobody's pick yet. Pops the cards in unless motion is reduced.
 function MapVoteScreen.show(screen: Screen, vote: MapVoteModel.Vote)
 	local fx = screen.fx
