@@ -34,7 +34,7 @@ local FACE = Vector3.new(0.3, 0.42, 0.01) -- studs: the card in the hand, about 
 -- A phone's health bar lies over the card's place and the thumbstick is under it: there the card is smaller and moved
 -- right and down (screen heights), into the gap between them and the crosshair.
 local TOUCH_FACE = 0.8
-local TOUCH_SHIFT = Vector2.new(0.21, 0.1)
+local TOUCH_SHIFT = Vector2.new(0.1, 0.03)
 local FACE_PIXELS = Vector2.new(300, 420)
 local IMPACT_DEPTH = 3 -- studs: the black behind the gun and the hand
 local IMPACT_RAYS = 1.3 -- screen heights across

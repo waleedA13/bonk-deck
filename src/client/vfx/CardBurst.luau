@@ -68,7 +68,7 @@ local WORLD_SCALE = 2.4
 local WORLD_RIGS = 5 -- every other player in a full server
 -- On a phone your own card sits between the health bar, the thumbstick and the crosshair (CardFx.TOUCH_SHIFT), so what
 -- is drawn round it has to fit there; what is on the gun only stays off the jump button.
-local TOUCH_CARD, TOUCH_GUN = 0.6, 0.85
+local TOUCH_CARD, TOUCH_GUN = 0.5, 0.85
 local LIGHT = 1.5 -- the gun light's brightness at the hit
 local LIGHT_SECONDS = 0.14
 local STEP = "CardBurst"
@@ -443,9 +443,9 @@ local Recipes: { [string]: Recipe } = {
 		layers = base("7FE31B", "gun_back", {
 			puff = ink("card", "fb_rn_puff", 1.05, 0.36, { world = 0.9 }),
 			fly = ink("between", "fb_rn_fly", 1.9, 0.26),
-			jet = lasting("gun_back", "fb_rn_jet", 0.8, { WHITE }, {
+			jet = lasting("gun_back", "fb_rn_jet", 0.55, { WHITE }, {
 				grid = true,
-				world = 1.7,
+				world = 2.5,
 				props = { LightEmission = 0.2, Brightness = 1, Rotation = NumberRange.new(20) },
 			}),
 		}),
@@ -498,9 +498,9 @@ local Recipes: { [string]: Recipe } = {
 		face = { ends = "burn", at = 0, seconds = 0.16 },
 		life = 0.7,
 		layers = base("FFBE1E", "magazine", {
-			grow = ink("card", "fb_bm_grow", 0.8, 0.2),
-			fly = ink("between", "fb_bm_fly", 1.4, 0.2),
-			slam = ink("gun_body", "fb_bm_slam", 0.9, 0.6, { world = 1.2 }),
+			grow = ink("card", "fb_bm_grow", 0.8, 0.13),
+			fly = ink("between", "fb_bm_fly", 1.4, 0.18),
+			slam = ink("gun_body", "fb_bm_slam", 1.1, 0.6, { world = 1.2 }),
 			mag = lasting("magazine", "fb_bm_mag", 0.7, { WHITE }, {
 				world = 1.4,
 				props = { LightEmission = 0, Brightness = 1 },
@@ -510,7 +510,7 @@ local Recipes: { [string]: Recipe } = {
 			GLINT,
 			{ t = 0, emit = "cardGlow", count = 1 },
 			{ t = 0, emit = "grow", count = 1 },
-			{ t = 0.1, emit = "fly", count = 1 },
+			{ t = 0.12, emit = "fly", count = 1 },
 			{ t = 0.28, emit = "slam", count = 1 },
 			{ t = 0.28, emit = "landGlow", count = 1 },
 			{ t = 0.28, emit = "sparks", count = 10 },
