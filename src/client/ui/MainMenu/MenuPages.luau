@@ -102,7 +102,7 @@ export type SkinStage = {
 	setBadge: (holder: GuiObject, index: number) -> boolean,
 }
 
--- Four across keeps seven skins to two rows, so a tile stays over UiStyle.MinTouch on the smallest phone.
+-- Four across keeps eight skins to two rows, so a tile stays over UiStyle.MinTouch on the smallest phone.
 local GRID_COLUMNS = 4
 local GRID_WIDTH = 0.34 -- share of the page the tile grid takes, on the left
 local BURST_WIDTH = 0.83 -- of the stage's width: the burst ends just short of the grid (stage 0.36 to 0.66)

@@ -108,6 +108,14 @@ MenuModel.SKINS = {
 		blurb = "Too chill to lose.",
 	},
 	{
+		id = "LilRizzler",
+		name = "LIL RIZZLER",
+		color = "SkyTable",
+		enabled = true,
+		portrait = false,
+		blurb = "Small kid. Big talk.",
+	},
+	{
 		id = "Gilt",
 		name = "GILT",
 		color = "ButterWall",
