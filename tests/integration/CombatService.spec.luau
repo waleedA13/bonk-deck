@@ -272,6 +272,16 @@ describe("CombatService.request", function()
 		expect(ok).toBe(true)
 	end)
 
+	-- #214: a player moves their own character, so the server's copy trails what they see.
+	it("accepts a shot from a jumping player whose server copy is still lower", function()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local muzzle = Vector3.new(0, 1.5 + 3.6, -2) -- 3.6 studs up on their own screen, about 0.08 s into a jump
+		local accepted, reason = CombatService.request(shooter, fire(1, muzzle, Vector3.new(0, 0, -1), t), t)
+		expect(reason).toBe(nil)
+		expect(accepted).toBe(true)
+	end)
+
 	it("rejects an origin far from where the server had the shooter", function()
 		local t = freshTime()
 		local shooter = combatant("Shooter", Vector3.zero, t)
