@@ -90,4 +90,18 @@ describe("CardBurst", function()
 			expect(live * 6 + combat <= VfxBudget.TOUCH_MAX_LIVE).toBe(true)
 		end
 	end)
+
+	it("keeps six players' lasting marks under the cap with combat and knockouts going on", function()
+		local fight = 164 + 57 -- CombatFx's and Knockout's worst cases at touch quality
+		for _, recipe in CardBurst.Recipes do
+			local marks = 0
+			for _, mark in recipe.mark do
+				local life = recipe.layers[mark.emit].life
+				marks += VfxBudget.count(mark.count, VfxBudget.TOUCH_QUALITY) * math.ceil(
+					(life[2] or life[1]) / mark.every
+				)
+			end
+			expect(marks * 6 + fight <= VfxBudget.TOUCH_MAX_LIVE).toBe(true)
+		end
+	end)
 end)

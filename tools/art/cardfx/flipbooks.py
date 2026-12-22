@@ -136,8 +136,8 @@ def crispy():
     last = cut(s, 2)  # melts away at the bottom: under it is the last of the card
     last[..., 3] = last[..., 3] * np.interp(np.arange(CELL), (190, 228), (1, 0))[:, None]
     yield "ec_sweep", held(*((heat(cut("shared", cell), FIRE), n) for cell, n in ((9, 5), (10, 6), (11, 5))))
-    yield "ec_burn", held((heat(without_card(cut(s, 0), (130, 170)), FIRE), 4),
-                          (heat(without_card(cut(s, 1), (128, 200)), FIRE), 5), (heat(last, FIRE), 5), (None, 2))
+    yield "ec_burn", held((heat(without_card(cut(s, 0), (130, 170)), FIRE), 2),
+                          (heat(without_card(cut(s, 1), (128, 200)), FIRE), 6), (heat(last, FIRE), 6), (None, 2))
     yield "ec_coil", held(*((heat(cut(s, cell), FIRE), n) for cell, n in ((3, 4), (4, 4), (5, 8))))
     yield "ec_smoke", held(*((cut(s, cell), 4) for cell in (7, 8, 9, 10)))
     yield "ec_cinder", cut(s, 11)
@@ -159,16 +159,21 @@ def moon_shoes():
     whole, broken = heat(cut(s, 1), PURPLE), heat(cut(s, 2), PURPLE)
 
     def rings(frame, i):
-        for start in (0, 5):  # two rings off the palm, growing as they rise, the second behind the first
-            t = (i - start) / 10
-            if 0 <= t <= 1:
-                put(frame, whole if t < 0.5 else broken, y=205 - 150 * t, size=0.5 + 0.5 * t, alpha=min(1, 3 - 3 * t))
+        t = i / 15  # off the palm, growing as it rises
+        put(frame, whole if t < 0.6 else broken, y=205 - 150 * t, size=0.5 + 0.5 * t, alpha=min(1, 3 - 3 * t))
     yield "ms_ring", frames(rings)
     moon, stone = heat(cut(s, 0), PURPLE, 26), heat(cut(s, 3), STONE, 26)
 
+    def fly(frame, i):  # out of the card, round under the aim, into the gun
+        if i < 14:
+            t = i / 13
+            x, y, _ = arc(t ** 1.3, (66, 112), (125, 150), (196, 104))
+            put(frame, moon, x, y, 0.48 - 0.12 * t, -18 - 360 * t)
+    yield "ms_fly", frames(fly)
+
     def float_(frame, i):  # eight frames are a third of a turn: one stone takes the next one's place
         at = [2 * math.pi * (k / 3 + i / 24) for k in range(3)]
-        rock = lambda a: put(frame, stone, MID + 92 * math.cos(a), MID + 26 * math.sin(a), 0.2 + 0.05 * math.sin(a), 120 * a)
+        rock = lambda a: put(frame, stone, MID + 92 * math.cos(a), MID + 26 * math.sin(a), 0.2 + 0.05 * math.sin(a), math.degrees(a))
         for a in at:
             if math.sin(a) <= 0:
                 rock(a)
@@ -185,9 +190,9 @@ def triple_jump():
     pip, back, front = heat(cut(s, 3), YELLOW, 40), heat(cut(s, 4), YELLOW), heat(cut(s, 5), YELLOW)
 
     def count(frame, i):  # each lands bigger: in the air, squashed on the slam, set
-        n = min(i // 5, 2)
-        pop = (1.25, 1.1, 1)[min(i - n * 5, 2)]
-        put(frame, digits[n], size=(0.6, 0.7, 0.8)[n] * pop, angle=(-8, 6, -4)[n])
+        n = (i >= 5) + (i >= 9)
+        pop = (1.25, 1.1, 1)[min(i - (0, 5, 9)[n], 2)]
+        put(frame, digits[n], size=(0.45, 0.6, 0.85)[n] * pop, angle=(-8, 6, -4)[n])
 
     def orbit(frame, i):  # eight frames are a third of a turn: one ball takes the next one's place
         at = [2 * math.pi * (k / 3 + i / 24) for k in range(3)]
@@ -243,7 +248,8 @@ def thicc_skin():
 def rocket_noodles():
     s = "rocket_noodles"
     rocket, booster = heat(cut(s, 3), GREEN, 34), heat(cut(s, 7), GREEN, 30)
-    jets = [heat(cut(s, cell), GREEN) for cell in (8, 9, 10)]
+    flame = [GREEN[0], GREEN[1], (0.6, rgb("FFF07A")), (1, rgb("FFFFE8"))]  # hot core: green on green did not read
+    jets = [heat(cut(s, cell), flame) for cell in (8, 9, 10)]
     yield "rn_puff", held(*((heat(cut(s, cell), STEAM, 30), n) for cell, n in ((4, 4), (5, 5), (6, 5))), (None, 2))
 
     def fly(frame, i):
@@ -268,8 +274,9 @@ def spam_clicker():
     def hands(frame, i):  # each punches on its own click (CardBurst's 0.03, 0.15 and 0.27 s of 0.42)
         for a, hit in ((-90, 1), (150, 6), (30, 10)):
             press = hit <= i < hit + 3
-            r, a = 48 if press else 72, math.radians(a)
-            put(frame, down if press else up, MID + r * math.cos(a), MID + r * math.sin(a), 0.42, math.degrees(a) - 90)
+            r, a = 40 if press else 76, math.radians(a)
+            put(frame, down if press else up, MID + r * math.cos(a), MID + r * math.sin(a), 0.54 if press else 0.36,
+                math.degrees(a) - 90)
 
     def tap(frame, i):  # one cursor keeps clicking, pointing along the gun (straight up reads as a rude sign)
         pressed = i % 4 >= 2
@@ -303,8 +310,8 @@ def bigger_mag():
     def slam(frame, i):  # the big moment: hits huge, bounces, holds, then shrinks to the small one's size
         if i < 5:
             put(frame, rays, size=0.95 + 0.05 * min(i, 1), alpha=1 - i * 0.2)
-        size = (0.9, 0.62, 0.8, 0.72)[i] if i < 4 else 0.74 if i < 12 else 0.74 - 0.09 * (i - 11)
-        put(frame, whole, y=MID + (0 if i < 12 else 8 * (i - 11)), size=size, angle=(10, -6, 4, 0)[min(i, 3)])
+        size = (0.9, 0.62, 0.8, 0.72)[i] if i < 4 else 0.74 if i < 11 else 0.74 - 0.075 * (i - 10)
+        put(frame, whole, y=MID + (0 if i < 11 else 8 * (i - 10)), size=size, angle=(10, -6, 4, 0)[min(i, 3)])
     yield "bm_grow", frames(grow)
     yield "bm_fly", frames(fly)
     yield "bm_slam", frames(slam)

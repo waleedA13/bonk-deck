@@ -128,6 +128,12 @@ end
 -- Call after every CardPicked: starts or stops the motion loop and the reload watch for holders.
 function CardActiveFx.refresh(s: CardFxModel.State)
 	state = s
+	for player, watch in reloadSignals do -- left, or the match ended
+		if not CardFxModel.holds(s, player.UserId, "BiggerMag") then
+			watch:Disconnect()
+			reloadSignals[player] = nil
+		end
+	end
 	local any = false
 	for _, player in Players:GetPlayers() do
 		local id = player.UserId
@@ -152,6 +158,7 @@ function CardActiveFx.refresh(s: CardFxModel.State)
 			end)
 		end
 	end
+	any = any and CardActiveLook.hasPictures() -- nothing to draw, nothing to watch for
 	if any and heartbeat == nil then
 		heartbeat = RunService.Heartbeat:Connect(step)
 	elseif not any and heartbeat then

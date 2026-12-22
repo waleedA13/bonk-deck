@@ -141,6 +141,16 @@ local function has(tex: string): boolean
 	return (CardActiveLook.Content :: any)[tex] ~= nil or CardActiveLook.Images[tex] ~= ""
 end
 
+-- Whether any picture is there to draw.
+function CardActiveLook.hasPictures(): boolean
+	for tex in CardActiveLook.Images do
+		if has(tex) then
+			return true
+		end
+	end
+	return false
+end
+
 local function acquire(layer: any, tint: Color3, label: string?): ImageLabel
 	local img = table.remove(pool)
 	if img == nil then

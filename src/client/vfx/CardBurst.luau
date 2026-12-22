@@ -34,6 +34,7 @@ CardBurst.Images = {
 	fb_ms_moon = "",
 	fb_ms_ring = "",
 	fb_ms_rock = "",
+	fb_ms_fly = "",
 	fb_ms_float = "",
 	fb_tj_count = "",
 	fb_tj_slam = "",
@@ -82,6 +83,7 @@ type Layer = {
 	world: number?, -- times this again on another player (a glow wider than the hand is high is cut by the floor)
 	shrink: boolean?, -- a spark: shrinks to nothing (default: pops 0.6, 1.15, 1 and holds)
 	soft: boolean?, -- a lasting mark: fades in and out at one size, so repeats run together
+	solid: boolean?, -- a lasting drawing: repeats swap without going see-through
 	flash: boolean?, -- a hit that blinks: left out with Reduce Motion
 	life: { number }, -- seconds, least and most
 	color: { string }, -- hex, from birth to death
@@ -207,7 +209,7 @@ local function base(tint: string, lands: string, own: { [string]: Layer }): { [s
 	own.cardGlow = glow("card", 1.35, 0.4, { tint })
 	own.landGlow = glow(lands, 1.4, 0.35, { HOT, tint })
 	own.sparks = sparks(lands, tint)
-	own.aura = lasting(lands, "fb_glow", 1, { tint }, { world = 0.95, props = { ZOffset = -0.3, Brightness = 1 } })
+	own.aura = lasting(lands, "fb_glow", 1, { tint }, { world = 0.95, props = { ZOffset = -0.3, Brightness = 0.5 } })
 	return own
 end
 local GLINT = { t = -0.2, emit = "glint", count = 1 }
@@ -222,7 +224,8 @@ local Recipes: { [string]: Recipe } = {
 		life = 0.42,
 		layers = base("16EBD4", "gun_body", {
 			bolt = ink("card", "fb_zo_bolt", 1.5, 0.34),
-			jump = ink("gun_body", "fb_zo_bolt", 1.35, 0.3, {
+			jump = ink("gun_body", "fb_zo_bolt", 1.15, 0.3, {
+				world = 1.2,
 				props = { Rotation = NumberRange.new(-80) }, -- along the gun
 			}),
 			wake = lasting(
@@ -244,14 +247,16 @@ local Recipes: { [string]: Recipe } = {
 		mark = { AURA, { emit = "wake", count = 1, every = HALF } },
 		light = { at = "gun_body", t = 0.16 },
 	},
-	-- Gravity lets go: the card floats up in front of a moon, rings and stones rise, and stones keep drifting.
+	-- Gravity lets go: the card floats up in front of a moon, a ring and stones rise, the moon whips over to the gun and
+	-- a small one stays there with stones circling it.
 	MoonShoes = {
 		tint = "AD62FF",
 		face = { ends = "burn", at = 0.28, seconds = 0.26, rise = 0.14 },
 		life = 0.5,
 		layers = base("AD62FF", "gun_body", {
-			moon = ink("card", "fb_ms_moon", 1.05, 0.6, { grid = false, world = 1, props = { ZOffset = -0.15 } }),
-			ring = ink("card", "fb_ms_ring", 1.05, 0.6, { world = 0.9 }),
+			moon = ink("card", "fb_ms_moon", 1.05, 0.36, { grid = false, world = 1, props = { ZOffset = -0.15 } }),
+			ring = ink("card", "fb_ms_ring", 1.05, 0.45, { world = 0.9 }),
+			fly = ink("between", "fb_ms_fly", 1.4, 0.2),
 			rocks = bits("card", "fb_ms_rock", 0.3, { WHITE }, {
 				world = CARD_WORLD,
 				life = { 0.6, 0.9 },
@@ -259,6 +264,7 @@ local Recipes: { [string]: Recipe } = {
 			}),
 			-- a crescent with stones circling it, over the gun
 			float = lasting("gun_body", "fb_ms_float", 0.8, { WHITE }, {
+				solid = true,
 				grid = true,
 				world = 1.5,
 				props = { LightEmission = 0.3, Brightness = 1 },
@@ -270,13 +276,15 @@ local Recipes: { [string]: Recipe } = {
 			{ t = 0, emit = "cardGlow", count = 1 },
 			{ t = 0.05, emit = "ring", count = 1 },
 			{ t = 0.08, emit = "rocks", count = 5 },
-			{ t = 0.4, emit = "landGlow", count = 1 },
+			{ t = 0.28, emit = "fly", count = 1 },
+			{ t = 0.45, emit = "landGlow", count = 1 },
+			{ t = 0.45, emit = "sparks", count = 8 },
 		},
 		mark = {
 			AURA,
 			{ emit = "float", count = 1, every = HALF },
 		},
-		light = { at = "gun_body", t = 0.4 },
+		light = { at = "gun_body", t = 0.45 },
 	},
 	-- Three slams counted on the card, then three balls circle the hand: the jumps you have.
 	TripleJump = {
@@ -284,9 +292,11 @@ local Recipes: { [string]: Recipe } = {
 		face = { ends = "burn", at = 0.36, seconds = 0.18 },
 		life = 0.48,
 		layers = base("FFD21C", "off_hand", {
-			count = ink("card", "fb_tj_count", 0.9, 0.5),
-			slam = ink("card", "fb_tj_slam", 1.25, 0.12, { grid = false, flash = true, props = { ZOffset = 0.4 } }),
+			count = ink("card", "fb_tj_count", 0.95, 0.56),
+			slam = ink("card", "fb_tj_slam", 0.85, 0.1, { grid = false, flash = true, props = { ZOffset = 0.4 } }),
+			last = ink("card", "fb_tj_slam", 1.3, 0.2, { grid = false, flash = true, props = { ZOffset = 0.4 } }),
 			orbit = lasting("off_hand", "fb_tj_orbit", 0.8, { WHITE }, {
+				solid = true,
 				grid = true,
 				props = { LightEmission = 0.3, Brightness = 1 },
 			}),
@@ -297,7 +307,7 @@ local Recipes: { [string]: Recipe } = {
 			{ t = 0.03, emit = "cardGlow", count = 1 },
 			{ t = 0.05, emit = "slam", count = 1 },
 			{ t = 0.19, emit = "slam", count = 1 },
-			{ t = 0.33, emit = "slam", count = 1 },
+			{ t = 0.33, emit = "last", count = 1 },
 			{ t = 0.33, emit = "sparks", count = 10 },
 			{ t = 0.36, emit = "landGlow", count = 1 },
 		},
@@ -311,11 +321,19 @@ local Recipes: { [string]: Recipe } = {
 		life = 0.42,
 		layers = base("FF2768", "gun_body", {
 			bite = ink("card", "fb_vf_bite", 1.1, 0.4),
-			run = ink("between", "fb_vf_run", 1.35, 0.26, {
+			run = ink("between", "fb_vf_run", 1, 0.26, { -- larger, its longest vein touches the crosshair
+				world = 1.35,
 				props = { Rotation = NumberRange.new(75) }, -- drawn growing up: lies toward the gun
 			}),
-			vein = lasting("gun_body", "fb_vf_vein", 0.95, { "FF8FB0", "FF2768" }),
+			vein = lasting(
+				"gun_body",
+				"fb_vf_vein",
+				0.95,
+				{ "FF2768" },
+				{ props = { Brightness = 1.2, LightEmission = 0.5 } }
+			),
 			fangs = lasting("gun_muzzle", "fb_vf_fangs", 0.55, { WHITE }, {
+				solid = true,
 				grid = true,
 				props = { LightEmission = 0, Brightness = 1 },
 			}),
@@ -359,7 +377,7 @@ local Recipes: { [string]: Recipe } = {
 				0.45,
 				{ world = 1.4, props = { RotSpeed = NumberRange.new(30, 60) } }
 			),
-			cracks = lasting("gun_body", "fb_ec_cracks", 0.85, { HOT, ORANGE }, { world = 1.4 }),
+			cracks = lasting("gun_body", "fb_ec_cracks", 0.85, { ORANGE, "E8330A" }, { world = 1.4 }),
 			flecks = bits("gun_body", "fb_ec_cinder", 0.16, { HOT, ORANGE }, {
 				life = { 0.7, 1.1 },
 				props = {
@@ -407,7 +425,7 @@ local Recipes: { [string]: Recipe } = {
 		face = { ends = "burn", at = 0.06, seconds = 0.26 },
 		life = 0.5,
 		layers = base("17B7FF", "off_hand", {
-			crack = ink("card", "fb_ts_hex", 1.1, 0.3, {
+			crack = ink("card", "fb_ts_hex", 1.1, 0.15, {
 				grid = false,
 				color = { WHITE, "17B7FF" },
 				props = { LightEmission = 1, Brightness = 3 },
@@ -417,7 +435,7 @@ local Recipes: { [string]: Recipe } = {
 				props = { Acceleration = Vector3.new(0, -8, 0) },
 			}),
 			chips = bits("card", "fb_ts_chip", 0.32, { WHITE }, { world = CARD_WORLD }),
-			armor = ink("off_hand", "fb_ts_armor", 1, 0.5),
+			armor = ink("off_hand", "fb_ts_armor", 1, 0.6),
 			plates = lasting("off_hand", "fb_ts_hex", 0.75, { "BDEBFF", "17B7FF" }),
 		}),
 		beats = {
@@ -444,6 +462,7 @@ local Recipes: { [string]: Recipe } = {
 			puff = ink("card", "fb_rn_puff", 1.05, 0.36, { world = 0.9 }),
 			fly = ink("between", "fb_rn_fly", 1.9, 0.26),
 			jet = lasting("gun_back", "fb_rn_jet", 0.55, { WHITE }, {
+				solid = true,
 				grid = true,
 				world = 2.5,
 				props = { LightEmission = 0.2, Brightness = 1, Rotation = NumberRange.new(20) },
@@ -457,7 +476,7 @@ local Recipes: { [string]: Recipe } = {
 			{ t = 0.28, emit = "landGlow", count = 1 },
 			{ t = 0.28, emit = "sparks", count = 10 },
 		},
-		mark = { AURA, { emit = "jet", count = 1, every = HALF } },
+		mark = { { emit = "jet", count = 1, every = HALF } },
 		light = { at = "gun_back", t = 0.28 },
 	},
 	-- Three big cursors punch the card in turn until it pops; one keeps tapping at the trigger.
@@ -474,7 +493,7 @@ local Recipes: { [string]: Recipe } = {
 				"fb_sc_tap",
 				0.8,
 				{ WHITE },
-				{ grid = true, props = { LightEmission = 0, Brightness = 1 } }
+				{ grid = true, solid = true, props = { LightEmission = 0, Brightness = 1 } }
 			),
 		}),
 		beats = {
@@ -496,12 +515,13 @@ local Recipes: { [string]: Recipe } = {
 	BiggerMag = {
 		tint = "FFBE1E",
 		face = { ends = "burn", at = 0, seconds = 0.16 },
-		life = 0.7,
+		life = 0.62,
 		layers = base("FFBE1E", "magazine", {
 			grow = ink("card", "fb_bm_grow", 0.8, 0.13),
 			fly = ink("between", "fb_bm_fly", 1.4, 0.18),
-			slam = ink("gun_body", "fb_bm_slam", 1.1, 0.6, { world = 1.2 }),
+			slam = ink("gun_body", "fb_bm_slam", 1, 0.45, { world = 1.3, props = { ZOffset = 1.3 } }),
 			mag = lasting("magazine", "fb_bm_mag", 0.7, { WHITE }, {
+				solid = true,
 				world = 1.4,
 				props = { LightEmission = 0, Brightness = 1 },
 			}),
@@ -530,6 +550,8 @@ end
 -- Anticipation, hit, follow-through: nothing here switches straight on or off.
 local FADE = NumberSequence.new({ key(0, 0), key(0.75, 0), key(0.9, 0.5), key(1, 1) })
 local SOFT = NumberSequence.new({ key(0, 1), key(0.5, 0), key(1, 1) })
+-- Emitted every half life: the next one is fully there before this one goes
+local SOLID = NumberSequence.new({ key(0, 1), key(0.08, 0), key(0.6, 0), key(0.68, 1), key(1, 1) })
 
 local function emitter(name: string, layer: Layer, own: boolean, phone: boolean): ParticleEmitter
 	local scale = if own then OWN_SCALE else WORLD_SCALE
@@ -548,7 +570,7 @@ local function emitter(name: string, layer: Layer, own: boolean, phone: boolean)
 		then NumberSequence.new({ key(0, size * 0.2), key(0.12, size), key(1, 0) })
 		elseif layer.soft then NumberSequence.new(size)
 		else NumberSequence.new({ key(0, size * 0.6), key(0.18, size * 1.15), key(0.4, size), key(1, size) })
-	e.Transparency = if layer.soft then SOFT else FADE
+	e.Transparency = if layer.solid then SOLID elseif layer.soft then SOFT else FADE
 	e.Texture = CardBurst.Images[layer.image] or layer.image
 	if layer.grid then
 		e.FlipbookLayout = Enum.ParticleFlipbookLayout.Grid4x4
@@ -562,6 +584,9 @@ local function emitter(name: string, layer: Layer, own: boolean, phone: boolean)
 	e.Speed = NumberRange.new(e.Speed.Min * scale, e.Speed.Max * scale)
 	e.Acceleration *= scale
 	e.ZOffset *= scale
+	if not own then -- never far enough toward you to show through a wall; a lasting mark would give a hider away
+		e.ZOffset = math.min(e.ZOffset, if layer.soft then 0.5 else 2)
+	end
 	return e
 end
 
@@ -676,7 +701,9 @@ end
 -- Loads every picture and builds the effects, one a frame, so a card's first play has them. Yields.
 function CardBurst.preload()
 	local list = {}
-	for _, id in CardBurst.Images do
+	local ids = table.clone(CardBurst.Images)
+	ids.spark = SPARK
+	for _, id in ids do
 		if id ~= "" then
 			local label = Instance.new("ImageLabel") -- a bare id can report Failure (CardArt)
 			label.Image = id
@@ -720,6 +747,19 @@ end
 local function advance(root: BasePart, a: Active, now: number): number
 	local camera = Workspace.CurrentCamera
 	local part, recipe, emitted = a.rig.part, a.recipe, 0
+	local light, flash = lights[part], recipe.light
+	local t = now - a.at
+	-- Another player's particles stay where they were emitted: with only marks left, there is nothing to do until one
+	-- is due
+	if not a.own and t > recipe.life and a.beat > #recipe.beats and (not light or light.Brightness == 0) then
+		local due = false
+		for i in recipe.mark do
+			due = due or now >= (a.marks[i] or 0)
+		end
+		if not due then
+			return 0
+		end
+	end
 	part.CFrame = if a.own and camera then camera.CFrame else root.CFrame
 	local seen: { [string]: boolean } = {}
 	for name, socket in places[part] do
@@ -735,7 +775,6 @@ local function advance(root: BasePart, a: Active, now: number): number
 			emitted += count
 		end
 	end
-	local t = now - a.at
 	while a.beat <= #recipe.beats and t >= recipe.beats[a.beat].t do
 		local beat = recipe.beats[a.beat]
 		-- a beat long past (a stall) is dropped, not drawn late
@@ -744,7 +783,6 @@ local function advance(root: BasePart, a: Active, now: number): number
 		end
 		a.beat += 1
 	end
-	local light, flash = lights[part], recipe.light
 	if light and flash then
 		local since = t - flash.t
 		light.Brightness = if a.calm

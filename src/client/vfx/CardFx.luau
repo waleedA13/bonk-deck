@@ -240,6 +240,7 @@ end
 
 -- Where the played card is in your own view: in the hand, or at the same place with no weapon on screen. Nil while the
 -- hand has no card up (rising, let go, cut short by a swap or the scope).
+local ownRoot: Instance? = nil -- your body in this play: a respawn ends it
 local inHand = false -- the play began with a weapon up: put away mid-play, the card goes too
 local function cardPlace(): CFrame?
 	local camera = Workspace.CurrentCamera
@@ -311,7 +312,8 @@ local function stepFaces()
 		local since, leaves = now - held.hitsAt, held.leaves
 		local left = (since - leaves.at) / leaves.seconds -- 0 whole, 1 gone
 		local cf = held.place()
-		if left >= 1 or (cf == nil and key ~= OWN) then
+		local respawned = key == OWN and ownRoot ~= nil and ownRoot.Parent == nil
+		if left >= 1 or (cf == nil and key ~= OWN) or respawned then
 			dropFace(key)
 			continue
 		end
@@ -454,6 +456,7 @@ function CardFx.play(cardId: string, playerId: number, character: Model?)
 	if own and burst then -- also with no body (between rounds)
 		clear()
 		inHand = Viewmodel.isShown()
+		ownRoot = root
 		activate = Viewmodel.playCard(cardId).activate - (Viewmodel.cardTime() or 0) -- gun and hand moves too
 		holdFace(OWN, cardId, activate, if touch() then FACE * TOUCH_FACE else FACE, cardPlace)
 	end
