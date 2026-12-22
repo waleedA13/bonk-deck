@@ -124,15 +124,11 @@ def arc(t, a, b, c):
     return at[0], at[1], math.degrees(math.atan2(way[1], way[0]))
 
 
-def sweep(colors):
-    return held(*((heat(cut("shared", cell), colors), n) for cell, n in ((9, 5), (10, 6), (11, 5))))
-
-
 def crispy():
     s = "extra_crispy"
     last = cut(s, 2)  # melts away at the bottom: under it is the last of the card
     last[..., 3] = last[..., 3] * np.interp(np.arange(CELL), (190, 228), (1, 0))[:, None]
-    yield "ec_sweep", sweep(FIRE)
+    yield "ec_sweep", held(*((heat(cut("shared", cell), FIRE), n) for cell, n in ((9, 5), (10, 6), (11, 5))))
     yield "ec_burn", held((heat(without_card(cut(s, 0), (130, 170)), FIRE), 4),
                           (heat(without_card(cut(s, 1), (128, 200)), FIRE), 5), (heat(last, FIRE), 5), (None, 2))
     yield "ec_coil", held(*((heat(cut(s, cell), FIRE), n) for cell, n in ((3, 4), (4, 4), (5, 8))))
@@ -185,6 +181,7 @@ def triple_jump():
             if math.sin(a) > 0:
                 ball(a)
     yield "tj_count", frames(count)
+    yield "tj_slam", heat(cut("shared", 8), YELLOW)
     yield "tj_orbit", frames(orbit)
 
 
@@ -194,7 +191,7 @@ def vampire_fangs():
                           for cell, point in ((0, (70, 40)), (1, (62, 200)), (2, (60, 50))))
     yield "vf_bite", held((smile, 2), (open_, 5), (shut, 7), (None, 2))
     yield "vf_vein", light(fill_of(cut(s, 7)) * 255, 4)
-    yield "vf_sweep", sweep(PINK)
+    yield "vf_run", held(*((heat(cut(s, cell), PINK), n) for cell, n in ((3, 3), (4, 4), (5, 7))), (None, 2))
     fangs, drops = heat(cut(s, 8), ramp("FFD9E4"), 20), [heat(cut(s, cell), PINK, 14) for cell in (9, 10, 11)]
 
     def drip(frame, i):
@@ -259,6 +256,7 @@ def spam_clicker():
         put(frame, trails[k // 2], 96, 176, 0.5, alpha=0.8)
         put(frame, fingers[(0, 1, 2, 1)[k]], size=0.72)
     yield "sc_hands", frames(hands)
+    yield "sc_click", heat(cut("shared", 7), GOLD, 26)
     yield "sc_tap", frames(tap)
 
 
@@ -268,7 +266,7 @@ def bigger_mag():
     whole.alpha_composite(Image.fromarray(heat(cut(s, 4), GOLD, 12)))
     whole = np.array(whole)
     yield "bm_mag", whole
-    yield "bm_sweep", sweep(GOLD)
+    yield "bm_latch", held((heat(cut(s, 5), GOLD), 4), (heat(cut(s, 6), GOLD), 10), (None, 2))
 
     def fly(frame, i):  # out of the card, round under the aim, up into the gun
         if i < 14:
@@ -279,7 +277,6 @@ def bigger_mag():
 
 
 def shared():
-    yield "hit", heat(cut("shared", 7), GOLD, 26)
     yield "glint", light(fill_of(cut("shared", 3)) * 255, 3)
     yield "burst", light(fill_of(cut("shared", 6)) * 255, 1)
     y, x = np.mgrid[0:CELL, 0:CELL]

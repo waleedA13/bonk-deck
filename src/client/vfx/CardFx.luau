@@ -31,7 +31,6 @@ local HAND = { -0.44, 0.21 }
 local CHARGE_FRAME = 42 -- PlayCard's frame where the charge reaches the gun (its "wrap" and "charge_glint" layers)
 local FACE = Vector3.new(0.3, 0.42, 0.01) -- studs: the card in the hand, about 0.4 of the screen's height
 local FACE_PIXELS = Vector2.new(300, 420)
-local IMPACT_SECONDS = 0.03 -- under two frames at 60 a second
 local IMPACT_DEPTH = 3 -- studs: the black behind the gun and the hand
 local IMPACT_RAYS = 1.3 -- screen heights across
 -- The card's place with no weapon on screen: the viewmodel's own hold (ViewmodelCard.HOLD) at 16:9
@@ -59,6 +58,7 @@ type Face = {
 	cuts: { UIGradient },
 	from: number,
 	hitsAt: number, -- os.clock() of the impact frame
+	hit: boolean, -- the impact frame has been shown
 	size: Vector3,
 	place: () -> CFrame?,
 	leaves: CardBurst.Face,
@@ -70,16 +70,22 @@ local faces: { [any]: Face } = {}
 type Impact = { part: Part, rays: ImageLabel, outline: Highlight }
 local impact: Impact? = nil
 
+-- Out of sight behind you, but loaded: a picture that starts loading on its one frame would miss it.
 local function hideImpact()
-	if impact then
-		impact.part.Parent = nil
-		impact.outline.Enabled = false
+	local camera = Workspace.CurrentCamera
+	if impact and camera then
+		impact.part.CFrame = camera.CFrame * CFrame.new(0, 0, IMPACT_DEPTH)
+		impact.outline.FillTransparency = 1
+		impact.outline.OutlineTransparency = 1
 	end
 end
 
-local function showImpact(camera: Camera, at: Vector3)
+local function loadImpact(camera: Camera)
 	local made = impact
 	if made == nil or made.outline.Parent == nil then
+		if made then
+			made.part:Destroy()
+		end
 		local part = Instance.new("Part")
 		part.Name = "CardImpact"
 		part.Transparency = 1
@@ -106,15 +112,24 @@ local function showImpact(camera: Camera, at: Vector3)
 		local outline = Instance.new("Highlight")
 		outline.Name = "CardImpactOutline"
 		outline.FillColor = Color3.new(0, 0, 0)
-		outline.FillTransparency = 0
 		outline.OutlineColor = Color3.new(1, 1, 1)
 		outline.DepthMode = Enum.HighlightDepthMode.Occluded
-		outline.Enabled = false
 		outline.Parent = CardActiveLook.gui()
 		made = { part = part, rays = rays, outline = outline }
 		impact = made
 	end
-	local shown = made :: Impact
+	local loaded = made :: Impact
+	loaded.outline.Adornee = camera:FindFirstChildWhichIsA("Model")
+	loaded.outline.Enabled = loaded.outline.Adornee ~= nil
+	loaded.part.Parent = Workspace
+	hideImpact()
+end
+
+local function showImpact(camera: Camera, at: Vector3)
+	local shown = impact
+	if shown == nil then
+		return
+	end
 	-- A little larger than the view at that depth, so the edges never show
 	local viewport = camera.ViewportSize
 	local height = 2 * IMPACT_DEPTH * math.tan(math.rad(camera.FieldOfView) / 2) * 1.2
@@ -126,9 +141,8 @@ local function showImpact(camera: Camera, at: Vector3)
 		UDim2.fromScale(0.5 + (seen.X / viewport.X - 0.5) / 1.2, 0.5 + (seen.Y / viewport.Y - 0.5) / 1.2)
 	local across = IMPACT_RAYS / 1.2
 	shown.rays.Size = UDim2.fromScale(across * viewport.Y / viewport.X, across)
-	shown.outline.Adornee = camera:FindFirstChildWhichIsA("Model")
-	shown.outline.Enabled = shown.outline.Adornee ~= nil
-	shown.part.Parent = Workspace
+	shown.outline.FillTransparency = 0
+	shown.outline.OutlineTransparency = 0
 end
 
 local function dropFace(key: any)
@@ -136,8 +150,9 @@ local function dropFace(key: any)
 	if held then
 		held.part:Destroy()
 		faces[key] = nil
-		if key == OWN then
-			hideImpact()
+		if key == OWN and impact then
+			impact.part.Parent = nil
+			impact.outline.Enabled = false
 		end
 		if next(faces) == nil then
 			RunService:UnbindFromRenderStep(FACE_STEP)
@@ -298,7 +313,8 @@ local function stepFaces()
 		end
 		if key ~= OWN then -- yours comes up with the hand
 			held.part.Size = held.size * math.clamp((now - held.from) / WORLD_FACE_GROWS, 0.1, 1)
-		elseif cf and camera and since >= 0 and since < IMPACT_SECONDS and not GuiService.ReducedMotionEnabled then
+		elseif cf and camera and since >= 0 and not held.hit and not GuiService.ReducedMotionEnabled then
+			held.hit = true -- one rendered frame, whatever the frame rate
 			showImpact(camera, cf.Position)
 		else
 			hideImpact()
@@ -353,6 +369,10 @@ local function holdFace(key: any, cardId: string, seconds: number, size: Vector3
 		-- After the viewmodel has moved this frame (it runs at Camera + 3), so the card never lags the hand
 		RunService:BindToRenderStep(FACE_STEP, Enum.RenderPriority.Camera.Value + 4, stepFaces)
 	end
+	local camera = Workspace.CurrentCamera
+	if key == OWN and camera and not GuiService.ReducedMotionEnabled then
+		loadImpact(camera)
+	end
 	local now = os.clock()
 	faces[key] = {
 		part = made,
@@ -360,6 +380,7 @@ local function holdFace(key: any, cardId: string, seconds: number, size: Vector3
 		cuts = cuts,
 		from = now,
 		hitsAt = now + seconds,
+		hit = false,
 		size = size * 2,
 		place = place,
 		leaves = leaves,

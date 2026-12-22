@@ -19,9 +19,8 @@ local CardBurst = {}
 
 -- Group-owned Images (Risotto Games), drawn by tools/art/cardfx/flipbooks.py. Empty = not uploaded yet.
 CardBurst.Images = {
-	fb_glow = "", -- soft and round; this and the next three are shared by every card
+	fb_glow = "", -- soft and round; this and the next two are shared by every card
 	fb_glint = "",
-	fb_hit = "",
 	fb_burst = "", -- the impact frame's rays (CardFx)
 	fb_ec_sweep = "",
 	fb_ec_burn = "",
@@ -35,9 +34,10 @@ CardBurst.Images = {
 	fb_ms_ring = "",
 	fb_ms_rock = "",
 	fb_tj_count = "",
+	fb_tj_slam = "",
 	fb_tj_orbit = "",
 	fb_vf_bite = "",
-	fb_vf_sweep = "",
+	fb_vf_run = "",
 	fb_vf_vein = "",
 	fb_vf_fangs = "",
 	fb_ts_hex = "",
@@ -48,9 +48,10 @@ CardBurst.Images = {
 	fb_rn_fly = "",
 	fb_rn_jet = "",
 	fb_sc_hands = "",
+	fb_sc_click = "",
 	fb_sc_tap = "",
 	fb_bm_fly = "",
-	fb_bm_sweep = "",
+	fb_bm_latch = "",
 	fb_bm_mag = "",
 } :: { [string]: string }
 
@@ -75,6 +76,7 @@ type Layer = {
 	world: number?, -- times this again on another player (a glow wider than the hand is high is cut by the floor)
 	shrink: boolean?, -- a spark: shrinks to nothing (default: pops 0.6, 1.15, 1 and holds)
 	soft: boolean?, -- a lasting mark: fades in and out at one size, so repeats run together
+	flash: boolean?, -- a hit that blinks: left out with Reduce Motion
 	life: { number }, -- seconds, least and most
 	color: { string }, -- hex, from birth to death
 	props: { [string]: any }?,
@@ -169,7 +171,7 @@ local function bits(at: string, image: string, size: number, color: { string }, 
 		life = { 0.3, 0.5 },
 		color = color,
 		props = {
-			Speed = NumberRange.new(4, 8),
+			Speed = NumberRange.new(2, 4.5), -- stops before it reaches the crosshair
 			SpreadAngle = Vector2.new(180, 180),
 			Drag = 4,
 			Rotation = NumberRange.new(0, 360),
@@ -283,7 +285,7 @@ local Recipes: { [string]: Recipe } = {
 		life = 0.48,
 		layers = base("FFD21C", "off_hand", {
 			count = ink("card", "fb_tj_count", 1.15, 0.5),
-			slam = ink("card", "fb_hit", 1.7, 0.12, { grid = false, props = { ZOffset = 0.4 } }),
+			slam = ink("card", "fb_tj_slam", 1.7, 0.12, { grid = false, flash = true, props = { ZOffset = 0.4 } }),
 			orbit = lasting("off_hand", "fb_tj_orbit", 0.8, { WHITE }, {
 				grid = true,
 				props = { LightEmission = 0.3, Brightness = 1 },
@@ -309,7 +311,9 @@ local Recipes: { [string]: Recipe } = {
 		life = 0.42,
 		layers = base("FF2768", "gun_body", {
 			bite = ink("card", "fb_vf_bite", 1.35, 0.4),
-			sweep = ink("between", "fb_vf_sweep", 1.35, 0.26),
+			run = ink("between", "fb_vf_run", 1.35, 0.26, {
+				props = { Rotation = NumberRange.new(75) }, -- drawn growing up: lies toward the gun
+			}),
 			vein = lasting("gun_body", "fb_vf_vein", 0.95, { "FF8FB0", "FF2768" }),
 			fangs = lasting("gun_muzzle", "fb_vf_fangs", 0.42, { WHITE }, {
 				grid = true,
@@ -320,7 +324,7 @@ local Recipes: { [string]: Recipe } = {
 			GLINT,
 			{ t = 0, emit = "bite", count = 1 },
 			{ t = 0, emit = "cardGlow", count = 1 },
-			{ t = 0.1, emit = "sweep", count = 1 },
+			{ t = 0.1, emit = "run", count = 1 },
 			{ t = 0.28, emit = "landGlow", count = 1 },
 			{ t = 0.28, emit = "sparks", count = 10 },
 		},
@@ -408,7 +412,6 @@ local Recipes: { [string]: Recipe } = {
 			chips = bits("card", "fb_ts_chip", 0.32, { WHITE }, { world = CARD_WORLD }),
 			armor = ink("off_hand", "fb_ts_armor", 1.25, 0.5),
 			plates = lasting("off_hand", "fb_ts_hex", 0.75, { "BDEBFF", "17B7FF" }),
-			twinkle = lasting("off_hand", "fb_glint", 0.3, { WHITE }, { life = { 0.5 } }),
 		}),
 		beats = {
 			GLINT,
@@ -422,7 +425,6 @@ local Recipes: { [string]: Recipe } = {
 		mark = {
 			AURA,
 			{ emit = "plates", count = 1, every = HALF },
-			{ emit = "twinkle", count = 1, every = 2.1 },
 		},
 		light = { at = "off_hand", t = 0.3 },
 	},
@@ -456,9 +458,9 @@ local Recipes: { [string]: Recipe } = {
 		face = { ends = "burn", at = 0.33, seconds = 0.2 },
 		life = 0.5,
 		layers = base("FFBE1E", "gun_body", {
-			hands = ink("card", "fb_sc_hands", 1.9, 0.42),
-			click = ink("card", "fb_hit", 0.8, 0.07, { grid = false }),
-			pop = ink("card", "fb_hit", 1.9, 0.16, { grid = false }),
+			hands = ink("card", "fb_sc_hands", 1.55, 0.42),
+			click = ink("card", "fb_sc_click", 0.8, 0.07, { grid = false, flash = true }),
+			pop = ink("card", "fb_sc_click", 1.9, 0.16, { grid = false, flash = true }),
 			tap = lasting(
 				"wrist",
 				"fb_sc_tap",
@@ -487,27 +489,23 @@ local Recipes: { [string]: Recipe } = {
 		face = { ends = "burn", at = 0, seconds = 0.16 },
 		life = 0.36,
 		layers = base("FFBE1E", "magazine", {
-			sweep = ink("between", "fb_bm_sweep", 1.35, 0.26, { props = { ZOffset = 0.5 } }),
 			fly = ink("between", "fb_bm_fly", 1.9, 0.28),
-			slam = ink("magazine", "fb_hit", 1.2, 0.14, { grid = false }),
+			latch = ink("magazine", "fb_bm_latch", 1, 0.3),
 			mag = lasting("magazine", "fb_bm_mag", 0.75, { WHITE }, {
 				props = { LightEmission = 0, Brightness = 1, ZOffset = 0 },
 			}),
-			twinkle = lasting("magazine", "fb_glint", 0.35, { WHITE }, { life = { 0.5 } }),
 		}),
 		beats = {
 			GLINT,
 			{ t = 0, emit = "cardGlow", count = 1 },
 			{ t = 0.02, emit = "fly", count = 1 },
-			{ t = 0.06, emit = "sweep", count = 1 },
-			{ t = 0.28, emit = "slam", count = 1 },
+			{ t = 0.28, emit = "latch", count = 1 },
 			{ t = 0.28, emit = "landGlow", count = 1 },
 			{ t = 0.28, emit = "sparks", count = 10 },
 		},
 		mark = {
 			AURA,
 			{ emit = "mag", count = 1, every = HALF },
-			{ emit = "twinkle", count = 1, every = 2.1 },
 		},
 		light = { at = "magazine", t = 0.28 },
 	},
@@ -586,7 +584,7 @@ type Active = {
 	beat: number, -- the next beat to emit
 	marks: { number }, -- per mark, when it is next emitted
 	detail: number,
-	calm: boolean, -- Reduce Motion: no light flash
+	calm: boolean, -- Reduce Motion: no light flash, no blinking hits
 	where: (string) -> Vector3?,
 }
 
@@ -699,7 +697,9 @@ local function step()
 		local recipe = a.recipe
 		while a.beat <= #recipe.beats and t >= recipe.beats[a.beat].t do
 			local beat = recipe.beats[a.beat]
-			a.rig.emitters[beat.emit]:Emit(VfxBudget.count(beat.count, a.detail))
+			if not (a.calm and recipe.layers[beat.emit].flash) then
+				a.rig.emitters[beat.emit]:Emit(VfxBudget.count(beat.count, a.detail))
+			end
 			a.beat += 1
 		end
 		local light, flash = lights[part], recipe.light
