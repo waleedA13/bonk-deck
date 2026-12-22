@@ -1,93 +1,124 @@
-"""Pool Noodle Sniper (Bonk Deck issue #8). Origin = grip point, barrel along -Y, up +Z.
+"""Pool Noodle Sniper (Bonk Deck issues #8 and #184). Origin = grip point, barrel along -Y, up +Z.
 
-Version 6: a pool toy, 4.85 studs long. The extra length is all in front of the hand. Three levels of detail:
-- primary: long pink noodle that droops at the front like real foam, chunky blue receiver, scope, solid stock;
-- secondary: a lifebuoy ring round the noodle, a collar where the receiver swallows the foam, wave panel;
-- tertiary: bubbles, starfish, air valve, scope knob, white stripe and thick-walled hollow at the muzzle.
-The spec is in the vault note Design/Bonk Deck Weapon Models.md.
+Version 7 (#184): the barrel IS a pool noodle and the gun reads as a sniper.
+- primary: a long foam noodle with eight shallow ridges and a big round hollow end that droops a little at the tip;
+  one chunky light-blue receiver with an open skeleton stock; a long white scope on tall mounts;
+- secondary: a bipod on a clamp round the noodle, a bolt with an orange knob, a pink butt pad;
+- tertiary: the lens, the scope bells and mounts, the collar where the noodle enters the receiver.
+Version 6's lifebuoy, wave panel, starfish, bubbles, valve and knob are gone: reviewers read the lifebuoy as a
+pool float or candy cane and the small blue parts as clutter. The spec is in the vault note
+Design/Bonk Deck Weapon Models.md.
 """
 import math
 
-from mathutils import Matrix
+from mathutils import Matrix, Vector
 
 import weapon_lib as wl
 
 NAME = "NoodleSniper"
-BZ = 0.77                          # height of the barrel axis above the grip point
-DROOP = 0.13                      # the noodle sags by DROOP * (distance in front of the lifebuoy) squared
-TIP = -3.75
-BUOY_Y = -2.40
-MUZZLE = (0.0, TIP, BZ - DROOP * (TIP - BUOY_Y) ** 2)   # centre of the open end, studs from the grip point
+BZ = 0.77                           # height of the barrel axis above the grip point
+R = 0.31                            # noodle ridge radius
+RV = 0.275                         # noodle groove radius: shallow, so it reads as one foam tube
+FLUTES = 8
+TIP = -4.15                         # open end of the noodle
+DROOP_FROM = -2.60                  # the noodle sags in front of this, by DROOP * distance squared
+DROOP = 0.05
+CLAMP_Y = -2.30                     # bipod clamp round the noodle
+MUZZLE = (0.0, TIP, BZ - DROOP * (TIP - DROOP_FROM) ** 2)   # centre of the open end, studs from the grip point
+
+
+def droop(co):
+    if co.y < DROOP_FROM:
+        co = co.copy()
+        co.z -= DROOP * (co.y - DROOP_FROM) ** 2
+    return co
+
+
+def fluted_noodle(b, stations):
+    """A ridged foam tube along -Y on the barrel axis. stations: y values from back to front; each ring has FLUTES
+    wide light ridges with a narrow dark groove between them. The front ends in a flat foam face round a big round
+    ink bore."""
+    n = FLUTES * 3
+    pattern = [R, R, RV]                                # ridge start, ridge end, groove: wide ridge, narrow groove
+    angle = [0.0, 0.70, 0.85]                           # share of one flute's arc to each point
+
+    def ring(y, rad=pattern):
+        pts = []
+        for k in range(n):
+            f, j = divmod(k, 3)
+            a = math.pi / 2 + 2 * math.pi * (f + angle[j]) / FLUTES
+            r = rad[j]
+            pts.append(b._v(Vector((r * math.cos(a), y, BZ + r * math.sin(a)))))
+        return pts
+
+    def band(r0, r1, colour):
+        for k in range(n):
+            k2 = (k + 1) % n
+            c = colour(k) if callable(colour) else colour
+            b._face([r0[k], r1[k], r1[k2], r0[k2]], c)
+
+    def foam(k):
+        return "berry_dark" if k % 3 in (1, 2) else "berry"
+
+    rings = [ring(y) for y in stations]
+    pole = b._v(Vector((0, stations[0], BZ)))
+    for k in range(n):
+        b._face([pole, rings[0][(k + 1) % n], rings[0][k]], "berry_dark")
+    for r0, r1 in zip(rings, rings[1:]):
+        band(r0, r1, foam)
+    # hollow end: a flat foam end face round a big round bore, ink inside
+    lip = ring(TIP, [p * 0.90 for p in pattern])
+    hole = ring(TIP + 0.005, [0.13, 0.13, 0.13])
+    deep = ring(TIP + 0.30, [0.13, 0.13, 0.13])
+    band(rings[-1], lip, foam)
+    band(lip, hole, "berry")
+    band(hole, deep, "ink")
+    floor = b._v(Vector((0, TIP + 0.30, BZ)))
+    for k in range(n):
+        b._face([floor, deep[k], deep[(k + 1) % n]], "ink")
 
 
 def build():
     b = wl.Builder()
-    seg = 12
-    foam = wl.underside("berry", "berry_dark", -0.6)
-    m = Matrix.Translation((0, 0, BZ))
-
-    def droop(co):
-        if co.y < BUOY_Y:
-            co = co.copy()
-            co.z -= DROOP * (co.y - BUOY_Y) ** 2
-        return co
-
-    # noodle and lifebuoy as one shell: thick-walled hollow muzzle, rounded lip, white stripe, striped buoy
-    R = 0.36
-    prof = [(-3.45, 0.0), (-3.45, 0.16), (TIP, 0.17), (TIP + 0.01, 0.27), (TIP + 0.10, R), (-3.45, R), (-3.30, R),
-            (-3.02, R), (-2.80, R), (BUOY_Y - 0.24, R), (BUOY_Y - 0.19, 0.52), (BUOY_Y - 0.08, 0.63),
-            (BUOY_Y + 0.08, 0.63), (BUOY_Y + 0.19, 0.52), (BUOY_Y + 0.24, R),
-            (-0.60, R), (-0.60, 0.0)]
-    cols = ["ink", "berry_dark", "berry", "berry", "foam", "white", "foam", "foam", "foam", "buoy", "buoy", "buoy", "buoy", "buoy", "foam",
-            "berry"]
-
-    def noodle_col(i, k, mid):
-        if cols[i] == "foam":
-            return foam(i, k, mid)
-        if cols[i] == "buoy":
-            return "danger" if (k // 2) % 2 else "white"
-        return cols[i]
-
+    PALE = "sniper_blue"
+    # noodle: back end hidden inside the receiver, straight to the bipod, then a gentle droop to the open end
     b.warp = droop
-    b.lathe(prof, seg, noodle_col, mat=m)
+    fluted_noodle(b, [-0.70, DROOP_FROM, -3.05, -3.50, -3.88, TIP + 0.06])
     b.warp = None
-    # receiver: a chunky shell that swallows the back of the noodle through a bevelled collar
-    b.lathe([(-1.14, 0.0), (-1.14, 0.41), (-1.10, 0.47), (-0.96, 0.47), (-0.92, 0.41), (-0.92, 0.0)], seg,
-            "sky_dark", mat=m)
-    b.prism([(-1.00, BZ - 0.30), (-0.90, BZ - 0.42), (0.32, BZ - 0.42), (0.42, BZ - 0.32), (0.42, BZ + 0.34),
-             (0.32, BZ + 0.44), (-0.90, BZ + 0.44), (-1.00, BZ + 0.32)], 0.40, 0.08, "sky_deep")
-    b.prism([(-1.50, BZ - 0.36), (-1.42, BZ - 0.46), (-0.95, BZ - 0.46), (-0.95, BZ - 0.26), (-1.50, BZ - 0.26)],
-            0.20, 0.05, "sky_dark")                                                   # forend
-    wave = [(-0.92, BZ - 0.34), (0.34, BZ - 0.34), (0.34, BZ - 0.12)]
-    for c in (0.14, -0.28, -0.70):       # 3 rounded crests
-        wave += [(c + 0.12, BZ - 0.02), (c - 0.04, BZ - 0.01), (c - 0.20, BZ - 0.12)]
-    star = []
-    for i in range(10):
-        a = math.pi / 2 + i * math.pi / 5
-        r = 0.14 if i % 2 == 0 else 0.06
-        star.append((0.14 + r * math.cos(a), BZ + 0.20 + r * math.sin(a)))
+    # receiver and forend: one chunky light-blue block; the forend is a cradle under the noodle
+    b.prism([(-2.00, BZ - 0.20), (-2.00, BZ - 0.46), (-1.92, BZ - 0.54), (-1.18, BZ - 0.54), (-1.08, BZ - 0.44),
+             (0.50, BZ - 0.44), (0.50, BZ + 0.34), (-1.16, BZ + 0.34), (-1.28, BZ + 0.22), (-1.28, BZ - 0.20)],
+            0.32, 0.10, PALE)
+    # open skeleton stock, short enough that the butt clears the holder's chest: a light comb bar over a darker lower
+    # strut, so the stock has a hole in its outline, ending in a chunky pink foam pad
+    b.prism([(0.40, BZ - 0.02), (0.40, BZ + 0.34), (1.02, BZ + 0.31), (1.02, BZ - 0.07)], 0.29, 0.09, PALE)
+    b.prism([(0.40, BZ - 0.44), (1.02, BZ - 0.74), (1.02, BZ - 0.36), (0.40, BZ - 0.20)], 0.28, 0.09, "sky_dark")
+    b.prism([(0.96, BZ - 0.84), (1.10, BZ - 0.80), (1.18, BZ - 0.68), (1.18, BZ + 0.30), (1.10, BZ + 0.40),
+             (0.96, BZ + 0.42)], 0.34, 0.08, "berry")
+    # collar where the noodle goes into the receiver
+    b.lathe([(-1.40, 0.0), (-1.40, 0.35), (-1.36, 0.40), (-1.12, 0.40), (-1.10, 0.0)], 10, "sky_deep",
+            mat=Matrix.Translation((0, 0, BZ)))
+    # scope on tall mounts: white tube, a big front bell with an ink-ringed sky lens, a rear eyepiece
+    sz = BZ + 1.02                  # high enough to leave daylight over the receiver in a three-quarter view
+    scols = ["sky", "ink", "sky_deep", "sky_deep", "white", "white", "sky_deep", "sky_deep", "sky_deep", "ink"]
+    b.lathe([(-1.46, 0.0), (-1.46, 0.24), (-1.46, 0.29), (-1.42, 0.34), (-1.18, 0.34), (-0.98, 0.17),
+             (0.10, 0.17), (0.18, 0.22), (0.42, 0.22), (0.44, 0.15), (0.44, 0.0)], 12, lambda i, k, mid: scols[i],
+            mat=Matrix.Translation((0, 0, sz)))
+    for y in (-0.80, 0.02):
+        b.prism([(y - 0.14, BZ + 0.30), (y + 0.14, BZ + 0.30), (y + 0.08, sz - 0.10), (y - 0.08, sz - 0.10)],
+                0.11, 0.035, "sky_deep")
+    # bolt on the shooter's right (-X): a short arm and a chunky orange knob
+    a, z = Vector((-0.28, 0.12, BZ + 0.18)), Vector((-0.50, 0.20, BZ + 0.02))
+    b.loft([(a, 0, 0), (a, 0.05, 0.05), (z, 0.05, 0.05), (z, 0, 0)], 6, "sky_deep")
+    wl.stud(b, -0.53, 0.21, BZ - 0.01, 0.11, "beak", n=8, depth=0.10)
+    # bipod: a clamp round the noodle and two short, chunky splayed legs with big orange feet
+    b.lathe([(CLAMP_Y - 0.12, 0.0), (CLAMP_Y - 0.12, 0.31), (CLAMP_Y - 0.10, 0.35), (CLAMP_Y + 0.10, 0.35),
+             (CLAMP_Y + 0.12, 0.31), (CLAMP_Y + 0.12, 0.0)], 10, "sky_deep", mat=Matrix.Translation((0, 0, BZ)))
     for sx in (-1, 1):
-        b.prism(wave, 0.025, 0.01, "sky", x_centre=sx * 0.405)
-        b.prism(star, 0.03, 0.012, "beak", x_centre=sx * 0.405)
-        for y, z, r in ((-0.42, BZ + 0.16, 0.07), (-0.27, BZ + 0.27, 0.05)):
-            wl.stud(b, sx * 0.40, y, z, r, "white")
-    # scope: tapered, bevelled lens rim, small eyepiece, one chunky saddle mount, a knob on top
-    sm = Matrix.Translation((0, 0, BZ + 0.82))
-    scols = ["sky", "white", "sky_dark", "sky_deep", "sky_deep", "sky_dark", "sky_dark", "sky_dark", "ink"]
-    b.lathe([(-0.95, 0.0), (-0.95, 0.24), (-0.99, 0.29), (-0.80, 0.30), (-0.66, 0.18), (0.08, 0.18), (0.16, 0.22),
-             (0.36, 0.22), (0.40, 0.18), (0.40, 0.0)], 10, lambda i, k, mid: scols[i], mat=sm)
-    b.prism([(-0.48, BZ + 0.40), (0.16, BZ + 0.40), (0.08, BZ + 0.70), (-0.40, BZ + 0.70)], 0.13, 0.04, "sky_dark")
-    km = Matrix.Translation((0, -0.20, BZ + 0.96)) @ Matrix.Rotation(math.pi / 2, 4, "X")
-    b.lathe([(0.0, 0.0), (0.0, 0.10), (0.14, 0.08), (0.14, 0.0)], 6, "white", mat=km)
-    # stock: one chunky moulded wedge with a raised panel on each side, rounded pink pad, air valve on top
-    b.prism([(0.36, BZ - 0.38), (0.96, BZ - 0.58), (0.96, BZ + 0.36), (0.36, BZ + 0.36)], 0.25, 0.07, "sky_deep")
-    for sx in (-1, 1):
-        b.prism([(0.50, BZ - 0.26), (0.84, BZ - 0.37), (0.84, BZ + 0.20), (0.50, BZ + 0.20)], 0.03, 0.012, "sky_dark",
-                x_centre=sx * 0.255)
-    b.prism([(0.90, BZ - 0.64), (1.02, BZ - 0.64), (1.10, BZ - 0.54), (1.10, BZ + 0.32), (1.02, BZ + 0.42),
-             (0.90, BZ + 0.42)], 0.29, 0.06, "berry")
-    vm = Matrix.Translation((0, 0.66, BZ + 0.34)) @ Matrix.Rotation(math.pi / 2, 4, "X")
-    b.lathe([(0.0, 0.0), (0.0, 0.10), (0.12, 0.08), (0.12, 0.0)], 6, "white", mat=vm)
+        top = Vector((sx * 0.16, CLAMP_Y, BZ - 0.28))
+        foot = Vector((sx * 0.40, CLAMP_Y - 0.36, BZ - 0.96))
+        b.loft([(top, 0, 0), (top, 0.085, 0.085), (foot, 0.075, 0.075), (foot, 0, 0)], 6, "sky_deep")
+        b.ellipsoid(tuple(foot), (0.14, 0.14, 0.10), 8, 3, "beak")
     wl.toy_grip(b, "sky_dark", "sky_deep")
     ob = b.to_object(NAME)
     return ob, {"muzzle_blender": MUZZLE, "class_budget": 1500}
