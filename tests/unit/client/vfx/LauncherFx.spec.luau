@@ -46,7 +46,7 @@ local function withMeshes(sizes: { [string]: Vector3 }, body: () -> ())
 	for name, size in sizes do
 		local model = Instance.new("Model")
 		model.Name = name
-		local mesh = Instance.new("Part")
+		local mesh = Instance.new("MeshPart") -- only these can carry a skin
 		mesh.Name = "Mesh"
 		mesh.Size = size
 		mesh.Parent = model
