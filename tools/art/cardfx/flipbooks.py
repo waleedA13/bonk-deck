@@ -215,7 +215,8 @@ def thicc_skin():
             if t > 0:
                 out = (1 - t) ** 2
                 a = math.radians(50 * k - 60)
-                put(frame, tile, x + 110 * out * math.cos(a), y + 110 * out * math.sin(a), 0.34 + 0.12 * out, 160 * out)
+                far_x, far_y = np.clip((x + 110 * out * math.cos(a), y + 110 * out * math.sin(a)), 44, CELL - 44)
+                put(frame, tile, far_x, far_y, 0.34 + 0.06 * out, 160 * out)
     yield "ts_armor", frames(armor)
 
 
@@ -242,7 +243,7 @@ def rocket_noodles():
 def spam_clicker():
     s = "spam_clicker"
     up, down = heat(cut(s, 0), WHITE), heat(cut(s, 1), WHITE)
-    fingers, trails = [heat(cut(s, cell), GOLD, 30) for cell in (2, 3, 4)], [heat(cut(s, cell), GOLD) for cell in (5, 6)]
+    trails = [heat(cut(s, cell), GOLD) for cell in (5, 6)]
 
     def hands(frame, i):  # cursors from all sides, half of them pressing at a time
         for k in range(8):
@@ -251,10 +252,10 @@ def spam_clicker():
             r = (78 if press else 90) + max(0, 2 - i) * 4
             put(frame, down if press else up, MID + r * math.cos(a), MID + r * math.sin(a), 0.25, 45 * k + 20 - 90)
 
-    def tap(frame, i):
-        k = i % 4
-        put(frame, trails[k // 2], 96, 176, 0.5, alpha=0.8)
-        put(frame, fingers[(0, 1, 2, 1)[k]], size=0.72)
+    def tap(frame, i):  # one cursor keeps clicking, pointing along the gun (straight up reads as a rude sign)
+        pressed = i % 4 >= 2
+        put(frame, trails[pressed], 186, 160, 0.6, angle=-90, alpha=0.9)
+        put(frame, down if pressed else up, 136 if pressed else 118, size=0.72, angle=-75)
     yield "sc_hands", frames(hands)
     yield "sc_click", heat(cut("shared", 7), GOLD, 26)
     yield "sc_tap", frames(tap)
@@ -271,7 +272,7 @@ def bigger_mag():
     def fly(frame, i):  # out of the card, round under the aim, up into the gun
         if i < 14:
             t = i / 13
-            x, y, _ = arc(t ** 1.3, (66, 100), (120, 226), (200, 128))
+            x, y, _ = arc(t ** 1.3, (66, 100), (120, 196), (200, 120))
             put(frame, whole, x, y, 0.5 - 0.1 * t, 360 * t - 20)
     yield "bm_fly", frames(fly)
 

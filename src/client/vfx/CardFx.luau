@@ -52,10 +52,11 @@ local startedAt = 0
 local plays = 0 -- counts plays and stops, so a late gun kick knows it is stale
 local connection: RBXScriptConnection? = nil
 -- The CardBurst cards' faces now up: yours under OWN, another player's under their root part
+-- shortcut: cut by clipping, since a CanvasGroup's fade and gradient draw nothing on a SurfaceGui in the world (seen in
+-- Studio 2026-12-21); a clipped frame can't turn, so each half is a part of its own.
+type Piece = { part: Part, window: Frame, art: Frame, edge: Frame }
 type Face = {
-	part: Part,
-	groups: { CanvasGroup }, -- the whole card, or its two halves
-	cuts: { UIGradient },
+	pieces: { Piece }, -- the whole card, or its two halves
 	from: number,
 	hitsAt: number, -- os.clock() of the impact frame
 	hit: boolean, -- the impact frame has been shown
@@ -148,7 +149,9 @@ end
 local function dropFace(key: any)
 	local held = faces[key]
 	if held then
-		held.part:Destroy()
+		for _, piece in held.pieces do
+			piece.part:Destroy()
+		end
 		faces[key] = nil
 		if key == OWN and impact then
 			impact.part.Parent = nil
@@ -251,38 +254,38 @@ local function ownPlace(name: string): Vector3?
 	return if cf then cf * BURN_AT else nil
 end
 
-local function keys(list: { { number } }): NumberSequence
-	local made = {}
-	for i, k in list do
-		made[i] = NumberSequenceKeypoint.new(k[1], k[2])
-	end
-	return NumberSequence.new(made)
-end
--- A burning card: gone above the edge, which its gradient's Offset slides down the card
-local BURN_FADE = keys({ { 0, 1 }, { 0.5, 1 }, { 0.51, 0 }, { 1, 0 } })
--- Half a card, cut from corner to corner
-local HALF_FADE = keys({ { 0, 0 }, { 0.49, 0 }, { 0.5, 1 }, { 1, 1 } })
-local HALF_DRIFT, HALF_TURN = 0.17, 16 -- how far each half goes (surface widths, two cards) and turns (degrees)
+local HALF_DRIFT, HALF_TURN = 0.45, math.rad(22) -- how far each half goes (card widths) and turns
+local TEETH = 11
+local EDGE_INK = Color3.fromHex("2A1830") -- the drawings' outline
 
--- The edge the card burns or splits along, in its own colour: glowing, dark, charred, then the card's own.
-local function edge(cardId: string, split: boolean): ColorSequence
+-- The glowing, jagged line the card burns or splits along, in the card's colour.
+local function jagged(cardId: string, split: boolean, parent: Instance): Frame
 	local recipe = CardBurst.Recipes[cardId]
-	local tint, white, black = Color3.fromHex(recipe.tint), Color3.new(1, 1, 1), Color3.new(0, 0, 0)
-	local glow = if recipe.face.glow then Color3.fromHex(recipe.face.glow) else tint:Lerp(white, 0.45)
-	local function k(at: number, color: Color3): ColorSequenceKeypoint
-		return ColorSequenceKeypoint.new(at, color)
+	local tint = Color3.fromHex(recipe.tint)
+	local glow = if recipe.face.glow then Color3.fromHex(recipe.face.glow) else tint:Lerp(Color3.new(1, 1, 1), 0.45)
+	local edge = Instance.new("Frame")
+	edge.Name = "Edge"
+	edge.BackgroundTransparency = 1
+	edge.Visible = false
+	edge.Parent = parent
+	for layer, color in { EDGE_INK, tint, glow } do -- each narrower, all wide enough to join up
+		for i = 1, TEETH do
+			local tooth = Instance.new("Frame")
+			local across = (if split then FACE_PIXELS.Y else FACE_PIXELS.X) / (TEETH - 1)
+			local size = across * (if i % 2 == 0 then 0.75 else 1) * (1.8 - layer * 0.3)
+			tooth.AnchorPoint = Vector2.new(0.5, 0.5)
+			tooth.Rotation = 45
+			tooth.BorderSizePixel = 0
+			tooth.BackgroundColor3 = color
+			tooth.ZIndex = layer
+			tooth.Size = UDim2.fromOffset(size, size)
+			tooth.Position = if split
+				then UDim2.fromOffset(0, (i - 1) * across)
+				else UDim2.fromOffset((i - 1) * across, 0)
+			tooth.Parent = edge
+		end
 	end
-	if split then
-		return ColorSequence.new({ k(0, white), k(0.38, white), k(0.44, tint), k(0.5, glow), k(1, glow) })
-	end
-	return ColorSequence.new({
-		k(0, glow),
-		k(0.53, glow),
-		k(0.58, tint:Lerp(black, 0.25)),
-		k(0.66, tint:Lerp(black, 0.75)),
-		k(0.85, white),
-		k(1, white),
-	})
+	return edge
 end
 
 local function stepFaces()
@@ -296,34 +299,36 @@ local function stepFaces()
 			dropFace(key)
 			continue
 		end
-		if left > 0 then
-			for i, group in held.groups do
-				held.cuts[i].Enabled = true
-				group.Visible = true
-				if leaves.ends == "burn" then
-					held.cuts[i].Offset = Vector2.new(0, left - 0.5)
-				else
-					local way = if i == 1 then -1 else 1
-					local far = way * HALF_DRIFT * (1 - (1 - left) ^ 2)
-					group.Position = UDim2.fromScale(0.5 + far, 0.5 + far)
-					group.Rotation = way * HALF_TURN * left
-					group.GroupTransparency = math.max(0, left * 2 - 1)
-				end
-			end
-		end
+		local grow = 1
 		if key ~= OWN then -- yours comes up with the hand
-			held.part.Size = held.size * math.clamp((now - held.from) / WORLD_FACE_GROWS, 0.1, 1)
+			grow = math.clamp((now - held.from) / WORLD_FACE_GROWS, 0.1, 1)
 		elseif cf and camera and since >= 0 and not held.hit and not GuiService.ReducedMotionEnabled then
 			held.hit = true -- one rendered frame, whatever the frame rate
 			showImpact(camera, cf.Position)
 		else
 			hideImpact()
 		end
-		if cf then
-			local up = (leaves.rise or 0) * held.size.Y * math.clamp(since / (leaves.at + leaves.seconds), 0, 1)
-			held.part.CFrame = cf * CFrame.new(0, up, 0)
+		local up = (leaves.rise or 0) * held.size.Y * math.clamp(since / (leaves.at + leaves.seconds), 0, 1)
+		for i, piece in held.pieces do
+			local at = if cf then cf * CFrame.new(0, up, 0) else nil
+			piece.edge.Visible = left > 0
+			if left > 0 and leaves.ends == "burn" then -- the top edge slides down; the picture stays where it is
+				piece.window.Position = UDim2.fromScale(0, left)
+				piece.window.Size = UDim2.fromScale(1, 1 - left)
+				piece.art.Position = UDim2.fromOffset(0, -left * FACE_PIXELS.Y)
+				piece.edge.Position = UDim2.fromScale(0, left)
+			elseif left > 0 and at then -- a half drifts off, turning, then shrinks to nothing
+				local way = if i == 1 then -1 else 1
+				local far = way * HALF_DRIFT * held.size.X * (1 - (1 - left) ^ 2)
+				at *= CFrame.new(far, -far * 0.4, 0) * CFrame.Angles(0, 0, -way * HALF_TURN * left)
+				grow = math.min(1, 2 - left * 2)
+			end
+			piece.part.Size = held.size * math.max(grow, 0.05)
+			if at then
+				piece.part.CFrame = at
+			end
+			piece.part.Parent = if at then Workspace else nil
 		end
-		held.part.Parent = if cf then Workspace else nil
 	end
 end
 
@@ -333,37 +338,37 @@ local function holdFace(key: any, cardId: string, seconds: number, size: Vector3
 	dropFace(key)
 	local leaves = CardBurst.Recipes[cardId].face
 	local split = leaves.ends == "split"
-	local made = Instance.new("Part")
-	made.Name = "PlayedCard"
-	made.Size = size * 2 -- twice the card, so its halves have room to drift
-	made.Transparency = 1
-	made.Anchored = true
-	made.CanCollide = false
-	made.CanQuery = false
-	made.CanTouch = false
-	made.CastShadow = false
-	local surface = Instance.new("SurfaceGui")
-	surface.Face = Enum.NormalId.Back -- the "card" socket's -Z points away from you
-	surface.CanvasSize = FACE_PIXELS * 2
-	surface.LightInfluence = 0
-	surface.Parent = made
-	local groups: { CanvasGroup }, cuts: { UIGradient } = {}, {}
+	local pieces: { Piece } = {}
 	for i = 1, if split then 2 else 1 do
-		local whole = Instance.new("CanvasGroup") -- one picture, so the burn eats every part of the card at once
-		whole.AnchorPoint = Vector2.new(0.5, 0.5)
-		whole.Position = UDim2.fromScale(0.5, 0.5)
-		whole.Size = UDim2.fromScale(0.5, 0.5)
-		whole.BackgroundTransparency = 1
-		whole.Visible = i == 1 -- the first one is the whole card until it leaves
-		whole.Parent = surface
-		cardFace(cardId, whole)
-		local cut = Instance.new("UIGradient")
-		cut.Rotation = if not split then 90 elseif i == 1 then 45 else 225
-		cut.Color = edge(cardId, split)
-		cut.Transparency = if split then HALF_FADE else BURN_FADE
-		cut.Enabled = false
-		cut.Parent = whole
-		groups[i], cuts[i] = whole, cut
+		local made = Instance.new("Part")
+		made.Name = "PlayedCard"
+		made.Size = size
+		made.Transparency = 1
+		made.Anchored = true
+		made.CanCollide = false
+		made.CanQuery = false
+		made.CanTouch = false
+		made.CastShadow = false
+		local surface = Instance.new("SurfaceGui")
+		surface.Face = Enum.NormalId.Back -- the "card" socket's -Z points away from you
+		surface.CanvasSize = FACE_PIXELS
+		surface.LightInfluence = 0
+		surface.Parent = made
+		local window = Instance.new("Frame") -- shows its part of the card
+		window.BackgroundTransparency = 1
+		window.ClipsDescendants = true
+		window.Size = if split then UDim2.fromScale(0.5, 1) else UDim2.fromScale(1, 1)
+		window.Position = UDim2.fromScale((i - 1) / 2, 0)
+		window.Parent = surface
+		local art = Instance.new("Frame")
+		art.BackgroundTransparency = 1
+		art.Size = UDim2.fromOffset(FACE_PIXELS.X, FACE_PIXELS.Y)
+		art.Position = UDim2.fromOffset(-(i - 1) / 2 * FACE_PIXELS.X, 0)
+		art.Parent = window
+		cardFace(cardId, art)
+		local edge = jagged(cardId, split, surface)
+		edge.Position = if split then UDim2.fromScale(0.5, 0) else UDim2.fromScale(0, 0)
+		pieces[i] = { part = made, window = window, art = art, edge = edge }
 	end
 	if next(faces) == nil then
 		-- After the viewmodel has moved this frame (it runs at Camera + 3), so the card never lags the hand
@@ -375,13 +380,11 @@ local function holdFace(key: any, cardId: string, seconds: number, size: Vector3
 	end
 	local now = os.clock()
 	faces[key] = {
-		part = made,
-		groups = groups,
-		cuts = cuts,
+		pieces = pieces,
 		from = now,
 		hitsAt = now + seconds,
 		hit = false,
-		size = size * 2,
+		size = size,
 		place = place,
 		leaves = leaves,
 	}

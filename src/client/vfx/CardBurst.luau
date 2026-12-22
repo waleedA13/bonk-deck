@@ -7,6 +7,7 @@
 -- through VfxBudget. A card with no recipe, or with a picture not uploaded, is not `ready`: CardFx plays its
 -- older look. Spec: tests/unit/client/vfx/CardBurst.spec.luau
 
+local ContentProvider = game:GetService("ContentProvider")
 local GuiService = game:GetService("GuiService")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
@@ -63,7 +64,7 @@ local SPARK = "rbxassetid://78038376839634" -- spark_streak
 local OWN_SCALE = 0.36
 local WORLD_SCALE = 2.4
 local WORLD_RIGS = 6
-local LIGHT = 3 -- the gun light's brightness at the hit
+local LIGHT = 1.5 -- the gun light's brightness at the hit
 local LIGHT_SECONDS = 0.14
 local STEP = "CardBurst"
 
@@ -86,7 +87,7 @@ export type Face = {
 	ends: "burn" | "split",
 	at: number, -- seconds after the impact frame
 	seconds: number,
-	rise: number?, -- how far it floats up meanwhile, in card surfaces
+	rise: number?, -- how far it floats up meanwhile, in card heights
 	glow: string?, -- its edge's hottest colour (default: a light tint)
 }
 type Recipe = {
@@ -134,6 +135,8 @@ local function ink(at: string, image: string, size: number, life: number, more: 
 	return with(layer, more)
 end
 
+local DIM = NumberSequence.new(0.45, 1) -- light behind the drawing, not over the scene
+
 -- The additive glow behind a drawing.
 local function glow(at: string, size: number, life: number, color: { string }): Layer
 	return {
@@ -143,7 +146,7 @@ local function glow(at: string, size: number, life: number, color: { string }): 
 		world = if at == "card" then 0.8 else 0.85,
 		life = { life },
 		color = color,
-		props = { LightEmission = 1, ZOffset = -0.3 },
+		props = { LightEmission = 1, ZOffset = -0.3, Transparency = DIM },
 	}
 end
 
@@ -196,10 +199,10 @@ end
 -- lands, and a soft aura there while the mark lasts.
 local function base(tint: string, lands: string, own: { [string]: Layer }): { [string]: Layer }
 	own.glint = lasting("card", "fb_glint", 0.5, { WHITE }, { life = { 0.16 }, world = CARD_WORLD })
-	own.cardGlow = glow("card", 1.9, 0.4, { tint })
-	own.landGlow = glow(lands, 1.9, 0.35, { HOT, tint })
+	own.cardGlow = glow("card", 1.35, 0.4, { tint })
+	own.landGlow = glow(lands, 1.4, 0.35, { HOT, tint })
 	own.sparks = sparks(lands, tint)
-	own.aura = lasting(lands, "fb_glow", 1.35, { tint }, { world = 0.95, props = { ZOffset = -0.3, Brightness = 1 } })
+	own.aura = lasting(lands, "fb_glow", 1, { tint }, { world = 0.95, props = { ZOffset = -0.3, Brightness = 1 } })
 	return own
 end
 local GLINT = { t = -0.2, emit = "glint", count = 1 }
@@ -239,11 +242,11 @@ local Recipes: { [string]: Recipe } = {
 	-- Gravity lets go: the card floats up in front of a moon, rings and stones rise, and stones keep drifting.
 	MoonShoes = {
 		tint = "AD62FF",
-		face = { ends = "burn", at = 0.28, seconds = 0.26, rise = 0.07 },
+		face = { ends = "burn", at = 0.28, seconds = 0.26, rise = 0.14 },
 		life = 0.5,
 		layers = base("AD62FF", "gun_body", {
-			moon = ink("card", "fb_ms_moon", 2, 0.6, { grid = false, props = { ZOffset = -0.15 } }),
-			ring = ink("card", "fb_ms_ring", 1.6, 0.6),
+			moon = ink("card", "fb_ms_moon", 1.5, 0.6, { grid = false, props = { ZOffset = -0.15 } }),
+			ring = ink("card", "fb_ms_ring", 1.3, 0.6),
 			rocks = bits("card", "fb_ms_rock", 0.3, { WHITE }, {
 				world = CARD_WORLD,
 				life = { 0.6, 0.9 },
@@ -284,8 +287,8 @@ local Recipes: { [string]: Recipe } = {
 		face = { ends = "burn", at = 0.36, seconds = 0.18 },
 		life = 0.48,
 		layers = base("FFD21C", "off_hand", {
-			count = ink("card", "fb_tj_count", 1.15, 0.5),
-			slam = ink("card", "fb_tj_slam", 1.7, 0.12, { grid = false, flash = true, props = { ZOffset = 0.4 } }),
+			count = ink("card", "fb_tj_count", 0.9, 0.5),
+			slam = ink("card", "fb_tj_slam", 1.25, 0.12, { grid = false, flash = true, props = { ZOffset = 0.4 } }),
 			orbit = lasting("off_hand", "fb_tj_orbit", 0.8, { WHITE }, {
 				grid = true,
 				props = { LightEmission = 0.3, Brightness = 1 },
@@ -310,12 +313,12 @@ local Recipes: { [string]: Recipe } = {
 		face = { ends = "burn", at = 0.17, seconds = 0.2 },
 		life = 0.42,
 		layers = base("FF2768", "gun_body", {
-			bite = ink("card", "fb_vf_bite", 1.35, 0.4),
+			bite = ink("card", "fb_vf_bite", 1.1, 0.4),
 			run = ink("between", "fb_vf_run", 1.35, 0.26, {
 				props = { Rotation = NumberRange.new(75) }, -- drawn growing up: lies toward the gun
 			}),
 			vein = lasting("gun_body", "fb_vf_vein", 0.95, { "FF8FB0", "FF2768" }),
-			fangs = lasting("gun_muzzle", "fb_vf_fangs", 0.42, { WHITE }, {
+			fangs = lasting("gun_muzzle", "fb_vf_fangs", 0.55, { WHITE }, {
 				grid = true,
 				props = { LightEmission = 0, Brightness = 1 },
 			}),
@@ -363,7 +366,7 @@ local Recipes: { [string]: Recipe } = {
 					LightEmission = 0.6,
 				},
 			}),
-			smoke = lasting("gun_back", "fb_ec_smoke", 0.34, { SMOKE }, {
+			smoke = lasting("gun_back", "fb_ec_smoke", 0.26, { SMOKE }, {
 				grid = true,
 				life = { 1.2 },
 				props = { -- drawn tall and thin, so it curls up like a wisp
@@ -400,7 +403,7 @@ local Recipes: { [string]: Recipe } = {
 		face = { ends = "burn", at = 0.06, seconds = 0.26 },
 		life = 0.5,
 		layers = base("17B7FF", "off_hand", {
-			crack = ink("card", "fb_ts_hex", 1.5, 0.3, {
+			crack = ink("card", "fb_ts_hex", 1.1, 0.3, {
 				grid = false,
 				color = { WHITE, "17B7FF" },
 				props = { LightEmission = 1, Brightness = 3 },
@@ -410,7 +413,7 @@ local Recipes: { [string]: Recipe } = {
 				props = { Acceleration = Vector3.new(0, -8, 0) },
 			}),
 			chips = bits("card", "fb_ts_chip", 0.32, { WHITE }, { world = CARD_WORLD }),
-			armor = ink("off_hand", "fb_ts_armor", 1.25, 0.5),
+			armor = ink("off_hand", "fb_ts_armor", 1, 0.5),
 			plates = lasting("off_hand", "fb_ts_hex", 0.75, { "BDEBFF", "17B7FF" }),
 		}),
 		beats = {
@@ -434,7 +437,7 @@ local Recipes: { [string]: Recipe } = {
 		face = { ends = "burn", at = 0, seconds = 0.14 },
 		life = 0.34,
 		layers = base("7FE31B", "gun_back", {
-			puff = ink("card", "fb_rn_puff", 1.6, 0.36),
+			puff = ink("card", "fb_rn_puff", 1.25, 0.36),
 			fly = ink("between", "fb_rn_fly", 1.9, 0.26),
 			jet = lasting("gun_back", "fb_rn_jet", 0.8, { WHITE }, {
 				grid = true,
@@ -458,13 +461,13 @@ local Recipes: { [string]: Recipe } = {
 		face = { ends = "burn", at = 0.33, seconds = 0.2 },
 		life = 0.5,
 		layers = base("FFBE1E", "gun_body", {
-			hands = ink("card", "fb_sc_hands", 1.55, 0.42),
+			hands = ink("card", "fb_sc_hands", 1.4, 0.42),
 			click = ink("card", "fb_sc_click", 0.8, 0.07, { grid = false, flash = true }),
-			pop = ink("card", "fb_sc_click", 1.9, 0.16, { grid = false, flash = true }),
+			pop = ink("card", "fb_sc_click", 1.35, 0.16, { grid = false, flash = true }),
 			tap = lasting(
 				"wrist",
 				"fb_sc_tap",
-				0.6,
+				0.8,
 				{ WHITE },
 				{ grid = true, props = { LightEmission = 0, Brightness = 1 } }
 			),
@@ -489,7 +492,7 @@ local Recipes: { [string]: Recipe } = {
 		face = { ends = "burn", at = 0, seconds = 0.16 },
 		life = 0.36,
 		layers = base("FFBE1E", "magazine", {
-			fly = ink("between", "fb_bm_fly", 1.9, 0.28),
+			fly = ink("between", "fb_bm_fly", 1.5, 0.28),
 			latch = ink("magazine", "fb_bm_latch", 1, 0.3),
 			mag = lasting("magazine", "fb_bm_mag", 0.75, { WHITE }, {
 				props = { LightEmission = 0, Brightness = 1, ZOffset = 0 },
@@ -537,6 +540,7 @@ local function emitter(name: string, layer: Layer, scale: number, own: boolean):
 	if layer.grid then
 		e.FlipbookLayout = Enum.ParticleFlipbookLayout.Grid4x4
 		e.FlipbookMode = Enum.ParticleFlipbookMode.OneShot
+		e.FlipbookBlendFrames = false -- drawn frames, held: blending shows two at once
 	end
 	local props: { [string]: any } = layer.props or {}
 	for property, value in props do
@@ -546,6 +550,19 @@ local function emitter(name: string, layer: Layer, scale: number, own: boolean):
 	e.Acceleration *= scale
 	e.ZOffset *= scale
 	return e
+end
+
+-- Loads every picture, so a card's first play has them. Yields.
+function CardBurst.preload()
+	local list = {}
+	for _, id in CardBurst.Images do
+		if id ~= "" then
+			local label = Instance.new("ImageLabel") -- a bare id can report Failure (CardArt)
+			label.Image = id
+			table.insert(list, label)
+		end
+	end
+	ContentProvider:PreloadAsync(list)
 end
 
 -- Whether `cardId` has a recipe whose pictures can all be drawn.
@@ -631,7 +648,7 @@ local function pool(cardId: string, own: boolean): VfxPool.Pool
 		if flash and at[flash.at] then
 			local light = Instance.new("PointLight")
 			light.Brightness = 0
-			light.Range = 9
+			light.Range = 6
 			light.Color = Color3.fromHex(recipe.tint)
 			light.Shadows = false
 			light.Parent = at[flash.at]
@@ -761,6 +778,16 @@ function CardBurst.play(cardId: string, root: BasePart, own: boolean, delay: num
 	local rig = if ok then VfxPool.acquire(pool(cardId, own), now, math.huge, own) else nil
 	if rig == nil then
 		return
+	end
+	if not own and camera then
+		-- Seen from the front their gun hand is on your left: turn what flies there round, so it goes the right way
+		local front = root.CFrame:PointToObjectSpace(camera.CFrame.Position).Z < 0
+		for name, layer in Recipes[cardId].layers do
+			if layer.at == "between" then
+				local drawn = (layer.props and (layer.props :: any).Rotation or NumberRange.new(0)) :: NumberRange
+				rig.emitters[name].Rotation = NumberRange.new(drawn.Min + (if front then 180 else 0))
+			end
+		end
 	end
 	active[root] = {
 		rig = rig,

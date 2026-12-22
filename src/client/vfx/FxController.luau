@@ -24,6 +24,7 @@ local HitFeedback = require(script.Parent.HitFeedback)
 local Viewmodel = require(script.Parent.Viewmodel.Viewmodel)
 local CardActiveFx = require(script.Parent.CardActiveFx)
 local CardArt = require(script.Parent.Parent.ui.CardIcons.CardArt)
+local CardBurst = require(script.Parent.CardBurst)
 local CardFx = require(script.Parent.CardFx)
 local CardFxModel = require(script.Parent.CardFxModel)
 
@@ -99,6 +100,7 @@ function FxController.start()
 	local Remotes = require(ReplicatedStorage.Shared.Remotes)
 	startedAt = os.clock()
 	CardArt.preload() -- so a played card (CardFx) never slams in with a blank picture
+	task.spawn(CardBurst.preload)
 	connections = {
 		Remotes.HitLanded.OnClientEvent:Connect(FxController.onHitLanded),
 		Remotes.Knockout.OnClientEvent:Connect(FxController.onKnockout),

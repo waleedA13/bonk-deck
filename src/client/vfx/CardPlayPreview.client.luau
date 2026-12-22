@@ -54,6 +54,7 @@ local player = Players.LocalPlayer
 local character = player.Character or player.CharacterAdded:Wait()
 local root = character:WaitForChild("HumanoidRootPart") :: BasePart
 CardArt.preload() -- the client does this at start; with no server here it never gets that far
+CardBurst.preload()
 task.wait(3)
 
 -- The effects start on the held weapon, so the preview needs it on screen even in a place with no server scripts.
