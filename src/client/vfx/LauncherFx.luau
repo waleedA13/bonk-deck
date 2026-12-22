@@ -4,7 +4,7 @@
 --   Station (per launcher, from `ReadyAt` and `PlatePosition`): ready = plate raised and pulsing, jelly on the arm;
 --     cooling = plate sunk and dim, a new jelly rising as the meter; off = sunk, dim, no jelly.
 --   Launch (per `LauncherFired`): the jelly shakes and the arm cranks, the landing ring fills inward until
---     `landsAt`, one jelly flies the arc with its shadow growing in the ring, the full ring stays as the splat.
+--     `landsAt`, one jelly flies the arc with its shadow growing in the ring, a drawn splat takes over (without art: the full ring).
 -- Works on the map's stand-ins; when the art model (#156) has `Plate`, `Arm` or `Jelly` children those are moved
 -- instead. Idle costs nothing: the ready pulse and the meter are engine tweens, and the one Heartbeat connection
 -- lives only while a launch is on screen. No lights; particles are two Emit bursts (LauncherFxModel.particles).
@@ -393,6 +393,9 @@ local function cancel(station: Station)
 	local launch = launches[id]
 	if station.instance:GetAttribute("ReadyAt") ~= 0 or launch == nil or launch.landed then
 		return
+	end
+	if Workspace:GetServerTimeNow() >= launch.payload.landsAt then
+		return -- this hit ended the round: `ReadyAt` 0 can arrive before the frame that draws the splat
 	end
 	hide(launch.rig)
 	launches[id] = nil

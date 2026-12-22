@@ -13,16 +13,18 @@ local beforeEach, afterEach = JestGlobals.beforeEach, JestGlobals.afterEach
 local Config = require(ReplicatedStorage.Shared.Config)
 local LauncherFx = require(StarterPlayer.StarterPlayerScripts.Client.vfx.LauncherFx)
 
-local function launch(): any
+-- A launch stepped on at server time `at` (100 unless given).
+local function launch(at: number?): any
+	local start = at or 100
 	return {
 		launcherId = "SpecLauncher",
 		origin = Vector3.new(0, 6, 0),
 		landing = Vector3.new(0, 0, 40),
 		radius = Config.FoodLauncher.HitRadius,
-		steppedAt = 100,
-		firesAt = 101,
-		landsAt = 102.5,
-		readyAt = 113,
+		steppedAt = start,
+		firesAt = start + 1,
+		landsAt = start + 2.5,
+		readyAt = start + 13,
 	}
 end
 
@@ -69,21 +71,28 @@ describe("LauncherFx", function()
 		expect(surface.AlwaysOnTop).toBe(false)
 	end)
 
-	it("keeps the warning see-through with a solid rim and closing line, on a reused ring too", function()
+	it("keeps the warning see-through with a solid rim and closing line, also after a splat used the ring", function()
 		for _, at in { 100, 200 } do
-			local payload = launch()
-			payload.steppedAt += at - 100
-			payload.firesAt += at - 100
-			payload.landsAt += at - 100
+			local payload = launch(at)
 			LauncherFx.onFired(payload, at)
 			local rig = LauncherFx.rigOf("SpecLauncher") :: any
-			local fill = rig.ring:FindFirstChildOfClass("SurfaceGui").Fill
-			expect(fill.BackgroundTransparency).toBeCloseTo(LauncherFx.FILL_TRANSPARENCY, 5)
-			expect(rig.hole.BackgroundTransparency).toBeGreaterThan(fill.BackgroundTransparency)
-			expect(rig.shadow.BackgroundTransparency).toBeCloseTo(LauncherFx.SHADOW_TRANSPARENCY, 5)
-			expect(fill.Edge.Transparency).toBe(0)
+			local surface = rig.ring:FindFirstChildOfClass("SurfaceGui")
+			expect(surface.AlwaysOnTop).toBe(true)
+			expect(surface.Splat.Visible).toBe(false)
+			expect(surface.Fill.Visible).toBe(true)
+			expect(surface.Fill.BackgroundTransparency).toBeCloseTo(LauncherFx.FILL_TRANSPARENCY, 5)
+			expect(surface.Fill.Edge.Transparency).toBe(0)
+			expect(rig.hole.Visible).toBe(true)
+			expect(rig.hole.BackgroundTransparency).toBeGreaterThan(surface.Fill.BackgroundTransparency)
 			expect(rig.hole.Line.Transparency).toBe(0)
-			LauncherFx.step(at + 2.5 + Config.FoodLauncher.SplatSeconds)
+			expect(rig.shadow.Visible).toBe(true)
+			expect(rig.shadow.BackgroundTransparency).toBeCloseTo(LauncherFx.SHADOW_TRANSPARENCY, 5)
+			-- Through the splat and its fade, which change all of the above on this ring.
+			local over = payload.landsAt + Config.FoodLauncher.SplatSeconds
+			LauncherFx.step(payload.landsAt + 0.1)
+			LauncherFx.step(over - 0.1)
+			expect(surface.Fill.Edge.Transparency).toBeGreaterThan(0)
+			LauncherFx.step(over)
 		end
 	end)
 
@@ -111,12 +120,15 @@ describe("LauncherFx", function()
 		expect(jelly.Size.Z).toBeCloseTo(1, 5)
 	end)
 
-	it("leaves the full ring as the splat, then clears everything", function()
+	it("swaps the ring for the drawn splat, then clears everything", function()
 		LauncherFx.onFired(launch(), 100)
 		local rig = LauncherFx.rigOf("SpecLauncher") :: any
 		LauncherFx.step(102.6)
 		expect(rig.jelly.Parent).toBeNil()
 		expect(rig.hole.Visible).toBe(false)
+		local surface = rig.ring:FindFirstChildOfClass("SurfaceGui")
+		expect(surface.Splat.Visible).toBe(true)
+		expect(surface.Fill.Visible).toBe(false)
 		expect(rig.ring.Parent).never.toBeNil()
 		LauncherFx.step(102.5 + Config.FoodLauncher.SplatSeconds)
 		expect(rig.ring.Parent).toBeNil()
@@ -163,7 +175,8 @@ describe("LauncherFx", function()
 		it("drops a launch in the air when the round ends, so no hit is shown", function()
 			block:SetAttribute("ReadyAt", 113)
 			LauncherFx.start()
-			LauncherFx.onFired(launch(), 101.5)
+			local now = Workspace:GetServerTimeNow()
+			LauncherFx.onFired(launch(now - 1.5), now)
 			local rig = LauncherFx.rigOf("SpecLauncher") :: any
 			block:SetAttribute("ReadyAt", 0)
 			task.wait()
@@ -171,6 +184,19 @@ describe("LauncherFx", function()
 			expect(rig.ring.Parent).toBeNil()
 			expect(rig.jelly.Parent).toBeNil()
 			expect(part("Jelly").Transparency).toBe(1)
+		end)
+
+		it("still draws the splat of the hit that ended the round", function()
+			block:SetAttribute("ReadyAt", 113)
+			LauncherFx.start()
+			local payload = launch(Workspace:GetServerTimeNow() - 2.6) -- landed on the server, not yet drawn here
+			LauncherFx.onFired(payload, payload.landsAt - 0.1)
+			block:SetAttribute("ReadyAt", 0)
+			task.wait()
+			local rig = LauncherFx.rigOf("SpecLauncher") :: any
+			expect(rig).never.toBeNil()
+			LauncherFx.step(payload.landsAt + 0.1)
+			expect(rig.ring:FindFirstChildOfClass("SurfaceGui").Splat.Visible).toBe(true)
 		end)
 
 		it("keeps a splat that already landed when the round ends", function()

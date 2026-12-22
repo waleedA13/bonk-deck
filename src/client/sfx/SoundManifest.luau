@@ -42,7 +42,7 @@ SoundManifest.Sounds = table.freeze({
 		pitch = { 0.96, 1.03 },
 		maxLength = 0.6,
 	},
-	-- Map vote (#129), a tap on a card: a small wet cartoon pop.
+	-- Food launcher (#157), the jelly lands: a low, heavy wet splat.
 	LauncherSplat = {
 		ids = {
 			"rbxassetid://9113663566",
@@ -53,6 +53,7 @@ SoundManifest.Sounds = table.freeze({
 		volume = 0.8,
 		pitch = { 0.8, 0.88 },
 	},
+	-- Map vote (#129), a tap on a card: a small wet cartoon pop.
 	VoteTap = {
 		ids = {
 			"rbxassetid://9113537810",
