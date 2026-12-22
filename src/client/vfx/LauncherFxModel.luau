@@ -4,19 +4,28 @@
 -- still fills the ring and lands the jelly in step with the server's hit. Nothing here decides a hit.
 -- Spec: tests/unit/client/vfx/LauncherFxModel.spec.luau
 
-local VfxBudget = require(script.Parent.VfxBudget)
-
 local LauncherFxModel = {}
 
-LauncherFxModel.FADE_SECONDS = 0.5 -- the splat fades over its last half second
-LauncherFxModel.REDUCED_MOTION = 0.25 -- shake and pulse scale under GuiService.ReducedMotionEnabled
--- Counts at full quality; nothing else in a launch emits. The solid drops count too, though they aren't particles.
--- Touch (quality 0.6): 6 + 7 + 5 + 10 + 1 = 29, under Config.FoodLauncher.MaxPhoneParticles (30). The spec checks it.
-LauncherFxModel.PUFF_PARTICLES = 10 -- at the launcher when the jelly leaves
-LauncherFxModel.SPLAT_PARTICLES = 12 -- fine spray at the landing
-LauncherFxModel.SPARK_PARTICLES = 9 -- streaks at the landing
-LauncherFxModel.DROPS = 16 -- LauncherGoo's flying lumps
-LauncherFxModel.FLASH_PARTICLES = 1
+LauncherFxModel.FADE_SECONDS = 0.5 -- the splat goes over its last half second
+LauncherFxModel.REDUCED_MOTION = 0.25 -- the ready pulse's scale under GuiService.ReducedMotionEnabled
+-- Everything one launch may have flying or bursting, solid pieces too though they aren't particles; add one for the jelly
+-- and one for the flash. The spec holds the phone's total under Config.FoodLauncher.MaxPhoneParticles (30).
+export type Counts = { sheets: number, bridges: number, drops: number, spray: number, sparks: number }
+local PHONE: Counts = { sheets = 3, bridges = 2, drops = 5, spray = 6, sparks = 3 }
+local FULL: Counts = { sheets = 4, bridges = 3, drops = 7, spray = 12, sparks = 6 }
+
+-- The shadow's share of the ring's diameter by how full the ring is: slow, then rushing up as the jelly comes down.
+local SHADOW = {
+	{ 0.00, 0.025 },
+	{ 0.20, 0.036 },
+	{ 0.40, 0.053 },
+	{ 0.60, 0.072 },
+	{ 0.80, 0.103 },
+	{ 0.88, 0.131 },
+	{ 0.94, 0.178 },
+	{ 0.98, 0.228 },
+	{ 1.00, 0.288 },
+}
 
 export type Plate = "Off" | "Ready" | "Cooling"
 export type Phase = "WindUp" | "Flight" | "Splat" | "Done"
@@ -77,6 +86,26 @@ function LauncherFxModel.phase(payload: any, now: number, splatSeconds: number):
 	return "Done"
 end
 
+-- Reads a table of { x, value, value, ... } rows at `x`: straight from row to row, or eased out of and into each one if
+-- `smooth`; the first and last rows hold outside it.
+function LauncherFxModel.keyed(keys: { { number } }, x: number, column: number, smooth: boolean?): number
+	local last = keys[1]
+	if x <= last[1] then
+		return last[column]
+	end
+	for _, key in keys do
+		if x < key[1] then
+			local k = (x - last[1]) / (key[1] - last[1])
+			if smooth then
+				k = k * k * (3 - 2 * k)
+			end
+			return last[column] + (key[column] - last[column]) * k
+		end
+		last = key
+	end
+	return last[column]
+end
+
 -- The arm's crank, 0 at `steppedAt` to 1 at `firesAt`.
 function LauncherFxModel.windUp(payload: any, now: number): number
 	return fraction(payload.steppedAt, payload.firesAt, now)
@@ -87,7 +116,12 @@ function LauncherFxModel.ringFill(payload: any, now: number): number
 	return fraction(payload.steppedAt, payload.landsAt, now)
 end
 
--- The jelly's flight, 0 at `firesAt` to 1 at `landsAt` (also the shadow's growth).
+-- The falling jelly's shadow as a share of the ring's diameter, by the ring's fill.
+function LauncherFxModel.shadow(fill: number): number
+	return LauncherFxModel.keyed(SHADOW, fill, 2)
+end
+
+-- The jelly's flight, 0 at `firesAt` to 1 at `landsAt`.
 function LauncherFxModel.flight(payload: any, now: number): number
 	return fraction(payload.firesAt, payload.landsAt, now)
 end
@@ -97,7 +131,7 @@ function LauncherFxModel.arc(payload: any, t: number, apex: number): Vector3
 	return payload.origin:Lerp(payload.landing, t) + Vector3.new(0, apex * 4 * t * (1 - t), 0)
 end
 
--- The floor splat's opacity: 1 from `landsAt`, fading over the last FADE_SECONDS of `splatSeconds`.
+-- How much of the splat is left: 1 from `landsAt`, down to 0 over the last FADE_SECONDS of `splatSeconds`.
 function LauncherFxModel.splatAlpha(payload: any, now: number, splatSeconds: number): number
 	local left = payload.landsAt + splatSeconds - now
 	if now < payload.landsAt or left <= 0 then
@@ -106,7 +140,7 @@ function LauncherFxModel.splatAlpha(payload: any, now: number, splatSeconds: num
 	return math.min(1, left / LauncherFxModel.FADE_SECONDS)
 end
 
--- Scale for the wind-up shake and the ready pulse.
+-- Scale for the ready pulse.
 function LauncherFxModel.motion(reducedMotion: boolean): number
 	return if reducedMotion then LauncherFxModel.REDUCED_MOTION else 1
 end
@@ -117,13 +151,8 @@ function LauncherFxModel.loudness(distance: number): number
 	return math.clamp(1 - (distance - 30) / 90 * 0.7, 0.3, 1)
 end
 
--- The launch puff's, the splat's spray and sparks, and the solid drops' counts for this device.
-function LauncherFxModel.particles(touch: boolean): (number, number, number, number)
-	local detail = VfxBudget.quality(touch)
-	return VfxBudget.count(LauncherFxModel.PUFF_PARTICLES, detail),
-		VfxBudget.count(LauncherFxModel.SPLAT_PARTICLES, detail),
-		VfxBudget.count(LauncherFxModel.SPARK_PARTICLES, detail),
-		VfxBudget.count(LauncherFxModel.DROPS, detail)
+function LauncherFxModel.counts(touch: boolean): Counts
+	return if touch then PHONE else FULL
 end
 
 return table.freeze(LauncherFxModel)

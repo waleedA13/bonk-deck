@@ -194,21 +194,53 @@ describe("LauncherFxModel.loudness", function()
 	end)
 end)
 
-describe("LauncherFxModel.particles", function()
-	it("stays at or under the phone cap per launch on touch", function()
-		local puff, splat, sparks, drops = LauncherFxModel.particles(true)
-		for _, count in { puff, splat, sparks, drops } do
+describe("LauncherFxModel.counts", function()
+	it("stays under the phone cap per launch on touch, solid pieces included", function()
+		local counts = LauncherFxModel.counts(true)
+		local all = 2 -- the jelly itself and the flash
+		for _, count in counts :: any do
 			expect(count >= 1).toBe(true)
+			all += count
 		end
-		local all = puff + splat + sparks + drops + LauncherFxModel.FLASH_PARTICLES
 		expect(all <= Config.FoodLauncher.MaxPhoneParticles).toBe(true)
 	end)
 
-	it("gives other devices the full bursts", function()
-		local puff, splat, sparks, drops = LauncherFxModel.particles(false)
-		expect(puff).toBe(LauncherFxModel.PUFF_PARTICLES)
-		expect(splat).toBe(LauncherFxModel.SPLAT_PARTICLES)
-		expect(sparks).toBe(LauncherFxModel.SPARK_PARTICLES)
-		expect(drops).toBe(LauncherFxModel.DROPS)
+	it("gives other devices more of everything", function()
+		local phone, full = LauncherFxModel.counts(true) :: any, LauncherFxModel.counts(false) :: any
+		for name, count in phone do
+			expect(full[name] > count).toBe(true)
+		end
+	end)
+end)
+
+describe("LauncherFxModel.keyed", function()
+	local keys = { { 1, 10, 0 }, { 2, 20, 4 }, { 4, 0, 4 } }
+
+	it("runs between the rows and holds the ends", function()
+		expect(LauncherFxModel.keyed(keys, 0, 2)).toBe(10)
+		expect(LauncherFxModel.keyed(keys, 1, 2)).toBe(10)
+		expect(LauncherFxModel.keyed(keys, 1.25, 2)).toBeCloseTo(12.5, 5)
+		expect(LauncherFxModel.keyed(keys, 3, 2)).toBeCloseTo(10, 5)
+		expect(LauncherFxModel.keyed(keys, 9, 2)).toBe(0)
+		expect(LauncherFxModel.keyed(keys, 1.5, 3)).toBeCloseTo(2, 5)
+	end)
+
+	it("eases out of and into each row when asked", function()
+		expect(LauncherFxModel.keyed(keys, 1.1, 2, true)).toBeLessThan(11)
+		expect(LauncherFxModel.keyed(keys, 1.5, 2, true)).toBeCloseTo(15, 5)
+		expect(LauncherFxModel.keyed(keys, 1.9, 2, true)).toBeGreaterThan(19)
+	end)
+end)
+
+describe("LauncherFxModel.shadow", function()
+	it("starts as a dot and grows faster and faster, well inside the ring", function()
+		expect(LauncherFxModel.shadow(0)).toBeLessThan(0.05)
+		local before, step = LauncherFxModel.shadow(0), 0
+		for i = 1, 5 do
+			local now = LauncherFxModel.shadow(i / 5)
+			expect(now - before).toBeGreaterThan(step)
+			before, step = now, now - before
+		end
+		expect(LauncherFxModel.shadow(1)).toBeLessThan(0.35)
 	end)
 end)

@@ -11,7 +11,11 @@ local describe, it, expect = JestGlobals.describe, JestGlobals.it, JestGlobals.e
 local beforeEach, afterEach = JestGlobals.beforeEach, JestGlobals.afterEach
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local LauncherFx = require(StarterPlayer.StarterPlayerScripts.Client.vfx.LauncherFx)
+local LauncherFxModel = require(StarterPlayer.StarterPlayerScripts.Client.vfx.LauncherFxModel)
+local LauncherGoo = require(StarterPlayer.StarterPlayerScripts.Client.vfx.LauncherGoo)
+local LauncherGooModel = require(StarterPlayer.StarterPlayerScripts.Client.vfx.LauncherGooModel)
 
 -- A launch stepped on at server time `at` (100 unless given).
 local function launch(at: number?): any
@@ -28,9 +32,75 @@ local function launch(at: number?): any
 	}
 end
 
+-- Puts stand-ins for the art's meshes in ReplicatedStorage.Weapons, runs `body`, then takes them out again.
+local function withMeshes(sizes: { [string]: Vector3 }, body: () -> ())
+	local weapons = ReplicatedStorage:FindFirstChild("Weapons")
+	local made: { Instance } = {}
+	if weapons == nil then
+		local folder = Instance.new("Folder")
+		folder.Name = "Weapons"
+		folder.Parent = ReplicatedStorage
+		table.insert(made, folder)
+		weapons = folder
+	end
+	for name, size in sizes do
+		local model = Instance.new("Model")
+		model.Name = name
+		local mesh = Instance.new("Part")
+		mesh.Name = "Mesh"
+		mesh.Size = size
+		mesh.Parent = model
+		Instance.new("SurfaceAppearance").Parent = mesh
+		model.Parent = weapons
+		table.insert(made, model)
+	end
+	local ok, problem = pcall(function(): any
+		body()
+		return nil
+	end)
+	for _, instance in made do
+		instance:Destroy()
+	end
+	if not ok then
+		error(problem, 0)
+	end
+end
+
+local SHAPES = {
+	[LauncherGoo.SHEET_PREFAB] = Vector3.new(8.4, 9.4, 4.8),
+	[LauncherGoo.PUDDLE_PREFAB] = Vector3.new(13.8, 0.3, 13.8),
+}
+
+-- Channel by channel: a part rounds its colour to whole bytes, other instances don't.
+local function expectColor(got: any, want: any)
+	for _, channel in { "R", "G", "B" } do
+		expect(got[channel]).toBeCloseTo(want[channel], 2)
+	end
+end
+
+local function shown(parts: { BasePart }): number
+	local count = 0
+	for _, part in parts do
+		count += if part.Transparency < 1 then 1 else 0
+	end
+	return count
+end
+
 describe("LauncherFx", function()
+	local camera = Workspace.CurrentCamera
+	local cameraWas = if camera then camera.CFrame else CFrame.identity
+
+	beforeEach(function()
+		if camera then
+			camera.CFrame = CFrame.new(0, 10, 0) -- by the launcher, 40 studs from the landing
+		end
+	end)
+
 	afterEach(function()
 		LauncherFx.stop()
+		if camera then
+			camera.CFrame = cameraWas
+		end
 	end)
 
 	it("ignores a payload that isn't a launch, and one whose splat is already over", function()
@@ -59,8 +129,9 @@ describe("LauncherFx", function()
 		expect(rig.hole.Size.X.Scale).toBeCloseTo((1 - LauncherFx.EDGE) * 0.3, 5)
 		expect(rig.jelly.Parent).never.toBeNil()
 		expect(rig.jelly.Position.Z).toBeCloseTo(20, 4)
-		expect(rig.jelly.Position.Y).toBeCloseTo(3 + Config.FoodLauncher.ArcApexStuds, 4)
-		expect(rig.shadow.Size.X.Scale).toBeCloseTo((1 - LauncherFx.EDGE) * LauncherFx.SHADOW * 0.5, 5)
+		local base = rig.jelly.Position.Y - rig.jelly.Size.Y / 2
+		expect(base).toBeCloseTo(3 + Config.FoodLauncher.ArcApexStuds, 4)
+		expect(rig.shadow.Size.X.Scale).toBeCloseTo(LauncherFxModel.shadow(0.7), 5)
 	end)
 
 	it(
@@ -85,56 +156,141 @@ describe("LauncherFx", function()
 		end
 	)
 
-	it("flies the jelly mesh from ReplicatedStorage.Weapons when the place has it", function()
-		local weapons = ReplicatedStorage:FindFirstChild("Weapons")
-		local made = if weapons then nil else Instance.new("Folder")
-		if made then
-			made.Name = "Weapons"
-			made.Parent = ReplicatedStorage
-		end
-		local model = Instance.new("Model")
-		model.Name = LauncherFx.JELLY_PREFAB
-		local mesh = Instance.new("Part")
-		mesh.Name = "Mesh"
-		mesh.Size = Vector3.new(3, 2, 1)
-		mesh.Parent = model
-		model.Parent = weapons or made
-		LauncherFx.onFired(launch(), 100)
+	it("flies the jelly mesh from ReplicatedStorage.Weapons when the place has it, in the blast's pink", function()
+		withMeshes({ [LauncherFx.JELLY_PREFAB] = Vector3.new(3.1, 2.2, 3.1) }, function()
+			LauncherFx.onFired(launch(), 100)
+		end)
 		local jelly = (LauncherFx.rigOf("SpecLauncher") :: any).jelly
-		model:Destroy()
-		if made then
-			made:Destroy()
+		expect(jelly:FindFirstChildOfClass("SpecialMesh")).toBeNil()
+		-- The mesh is painted BerryMilk and its part's colour multiplies that.
+		local paint, tint = UiStyle.World.BerryMilk, jelly.Color
+		expectColor({ R = paint.R * tint.R, G = paint.G * tint.G, B = paint.B * tint.B }, LauncherGoo.COLOR)
+		-- Its base meets the floor, whatever size the art made it, and the blast takes over at the same size.
+		LauncherFx.step(102.4999)
+		expect(jelly.Position.Y - jelly.Size.Y / 2).toBeCloseTo(0, 1)
+		expect(jelly.Size.Y).toBeCloseTo(2, 1)
+	end)
+
+	it("tints the art's skin, one tint per piece, and lets the thin edges of the sheets blend", function()
+		withMeshes(SHAPES, function()
+			LauncherFx.onFired(launch(), 100)
+		end)
+		local goo = (LauncherFx.rigOf("SpecLauncher") :: any).goo
+		for _, parts in { goo.sheets, goo.puddles } do
+			for _, part in parts do
+				expectColor(part:FindFirstChildOfClass("SurfaceAppearance").Color, part.Color)
+			end
+			expect(parts[1].Color).never.toEqual(parts[2].Color)
 		end
-		expect(jelly.Size.X).toBeCloseTo(3, 5)
-		expect(jelly.Size.Z).toBeCloseTo(1, 5)
+		LauncherFx.step(102.62)
+		expect(goo.sheets[1].Transparency).toBeCloseTo(0.02, 5) -- at 0 Roblox cuts a see-through edge off hard
+		expect(goo.puddles[1].Transparency).toBe(0)
 	end)
 
 	it("swaps the ring for the blast, then a thick splat, then clears everything", function()
-		LauncherFx.onFired(launch(), 100)
+		withMeshes(SHAPES, function()
+			LauncherFx.onFired(launch(), 100)
+		end)
 		local rig = LauncherFx.rigOf("SpecLauncher") :: any
-		LauncherFx.step(102.55)
-		expect(rig.jelly.Parent).toBeNil()
+		local goo = rig.goo
+		LauncherFx.step(101.3)
+		expect(shown(goo.drops)).toBeGreaterThan(2) -- spat out and trailing behind it
+		LauncherFx.step(102.533)
 		expect(rig.ring.Parent).toBeNil()
-		expect(rig.goo.folder.Parent).never.toBeNil()
-		expect(rig.goo.core.Transparency).toBeLessThan(1)
+		expect(goo.folder.Parent).never.toBeNil()
+		expect(rig.jelly.Parent).never.toBeNil() -- the same jelly, squashed on the floor
+		expect(rig.jelly.Size.Y).toBeLessThan(0.7)
+		expect(rig.jelly.Position.Z).toBeCloseTo(40, 4)
+		LauncherFx.step(102.66)
+		expect(shown(goo.sheets)).toBe(#goo.sheets)
+		expect(shown(goo.drops)).toBeGreaterThan(1)
+		expect(shown(goo.bridges)).toBeGreaterThan(0)
 		LauncherFx.step(104)
-		expect(rig.goo.core.Transparency).toBe(1)
-		local puddle = rig.goo.bodies[2]
-		expect(puddle.Transparency).toBe(0)
-		expect(puddle.Size.Y).toBeGreaterThan(0.5)
-		expect((puddle.Position - Vector3.new(0, 0, 40)).Magnitude).toBeLessThan(2)
-		LauncherFx.step(105.3) -- sinking
-		expect(puddle.Size.Y).toBeLessThan(0.7)
+		expect(shown(goo.sheets) + shown(goo.bridges)).toBe(0)
+		expect(shown(goo.drops)).toBe(5)
+		expect(shown(goo.puddles)).toBe(2)
+		local top = goo.puddles[2]
+		expect(top.Size.X).toBeGreaterThan(12)
+		expect(rig.jelly.Position.Y + rig.jelly.Size.Y / 2).toBeGreaterThan(top.Position.Y + top.Size.Y / 2)
+		top.Transparency = 0.5
+		LauncherFx.step(104.5)
+		expect(top.Transparency).toBeCloseTo(0.5, 5) -- settled: not touched again until it shrinks
+		LauncherFx.step(105.3)
+		expect(top.Size.X).toBeLessThan(12)
+		LauncherFx.step(105.4999)
+		expect(rig.jelly.Transparency).toBe(1) -- too small to draw
 		LauncherFx.step(102.5 + Config.FoodLauncher.SplatSeconds)
-		expect(rig.goo.folder.Parent).toBeNil()
+		expect(goo.folder.Parent).toBeNil()
+		expect(rig.jelly.Parent).toBeNil()
 		expect(LauncherFx.rigOf("SpecLauncher")).toBeNil()
+		LauncherFx.onFired(launch(200), 201.2) -- the same parts again: the jelly is back, nothing of the splat is
+		expect(rig.jelly.Parent).never.toBeNil()
+		expect(rig.jelly.Transparency).toBe(0)
+		expect(shown(goo.puddles) + shown(goo.sheets)).toBe(0)
+	end)
+
+	it("throws no sheets while the place has no mesh for them, rather than a stand-in", function()
+		LauncherFx.onFired(launch(), 100)
+		local goo = (LauncherFx.rigOf("SpecLauncher") :: any).goo
+		LauncherFx.step(102.62)
+		expect(#goo.sheets).toBe(0)
+		expect(shown(goo.bridges)).toBe(0)
+		expect(shown(goo.puddles)).toBe(2)
+	end)
+
+	it("keeps the blast low for a player standing in the ring, but gives them the whole splat", function()
+		local goo: any
+		withMeshes(SHAPES, function()
+			goo = LauncherGoo.new("SpecGoo", LauncherGoo.piece("SpecJelly"), LauncherFxModel.counts(false))
+		end)
+		LauncherGoo.land(goo, CFrame.new(0, 0, 40), Vector3.new(1, 5, 41))
+		LauncherGoo.splat(goo, 0.12, 1, 8, false)
+		expect(shown(goo.sheets) + shown(goo.drops)).toBe(0)
+		expect(goo.jelly.Size.Y).toBeLessThan(1)
+		LauncherGoo.splat(goo, 1.5, 1, 8, false)
+		expect(shown(goo.drops)).toBe(5)
+		expect(shown(goo.puddles)).toBe(2)
+		-- From across the hall the same moment stands tall.
+		LauncherGoo.land(goo, CFrame.new(0, 0, 40), Vector3.new(0, 5, 0))
+		LauncherGoo.splat(goo, 0.12, 1, 8, false)
+		expect(shown(goo.sheets)).toBe(4)
+		-- Reduced Motion: the splat, and nothing in the air.
+		LauncherGoo.splat(goo, 0.12, 1, 8, true)
+		expect(shown(goo.sheets) + shown(goo.bridges) + shown(goo.drops)).toBe(0)
+		expect(shown(goo.puddles)).toBe(2)
+		LauncherGoo.flight(goo, launch(), 0.3, 0.2, 18, false)
+		expect(shown(goo.drops)).toBeGreaterThan(2)
+		LauncherGoo.flight(goo, launch(), 0.3, 0.2, 18, true) -- also when it is switched on in mid-flight
+		expect(shown(goo.drops)).toBe(0)
+		-- A splat is turned by its landing time: what gives way is still what stands on the camera's own side.
+		local at = CFrame.new(0, 0, 40) * CFrame.Angles(0, 2, 0)
+		local sheet = (LauncherGooModel.sheet(1, 0.12, 1) :: any).offset
+		local out = at:VectorToWorldSpace(Vector3.new(sheet.X, 0, sheet.Z).Unit)
+		LauncherGoo.land(goo, at, at.Position + out * 10)
+		LauncherGoo.splat(goo, 0.12, 1, 8, false)
+		expect(goo.sheets[1].Transparency).toBe(1)
+		LauncherGoo.land(goo, at, at.Position - out * 10)
+		LauncherGoo.splat(goo, 0.12, 1, 8, false)
+		expect(goo.sheets[1].Transparency).toBeLessThan(0.05)
+		goo.folder:Destroy()
+		goo.jelly:Destroy()
+	end)
+
+	it("draws the whole blast in the size of the server's ring", function()
+		local payload = launch()
+		payload.radius = Config.FoodLauncher.HitRadius / 2
+		LauncherFx.onFired(payload, 100)
+		local rig = LauncherFx.rigOf("SpecLauncher") :: any
+		LauncherFx.step(104)
+		expect(rig.goo.puddles[1].Size.X).toBeLessThan(payload.radius * 2)
 	end)
 
 	it("shows the settled splat, not the blast, to a client that joins it late", function()
 		LauncherFx.onFired(launch(), 104)
 		local rig = LauncherFx.rigOf("SpecLauncher") :: any
-		expect(rig.goo.core.Transparency).toBe(1)
-		expect(rig.goo.bodies[2].Transparency).toBe(0)
+		expect(shown(rig.goo.puddles)).toBe(2)
+		expect(rig.jelly.Parent).never.toBeNil()
+		expect(rig.jelly.Size.Y).toBeLessThan(1.5)
 	end)
 
 	it("rebuilds the goo when the device's drop count changed, so the phone cap holds", function()
@@ -232,6 +388,28 @@ describe("LauncherFx", function()
 			expect((part("Jelly").Position - rest).Magnitude > 0.1).toBe(true)
 			LauncherFx.step(200)
 			expect((part("Jelly").Position - rest).Magnitude).toBeCloseTo(0, 4)
+		end)
+
+		it("gives the art's jelly back where it was, also when it sits on the arm", function()
+			local arm = Instance.new("Model")
+			arm.Name = "Arm"
+			local jelly = Instance.new("Part")
+			jelly.Name = "Jelly"
+			jelly.Anchored = true
+			jelly.Position = Vector3.new(0, 6, 4)
+			jelly.Parent = arm
+			local beam = Instance.new("Part")
+			beam.Anchored = true
+			beam.Position = Vector3.new(0, 5, 0)
+			beam.Parent = arm
+			arm.Parent = block
+			LauncherFx.start()
+			LauncherFx.onFired(launch(), 100)
+			LauncherFx.step(100.9)
+			expect((beam.Position - Vector3.new(0, 5, 0)).Magnitude).toBeGreaterThan(0.1)
+			LauncherFx.stop()
+			expect((jelly.Position - Vector3.new(0, 6, 4)).Magnitude).toBeCloseTo(0, 3)
+			expect((beam.Position - Vector3.new(0, 5, 0)).Magnitude).toBeCloseTo(0, 3)
 		end)
 
 		it("gives the art's own plate back and leaves nothing behind when stopped mid-flight", function()
