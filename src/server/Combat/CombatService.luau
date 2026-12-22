@@ -1,8 +1,8 @@
 --!strict
 -- Combat on the server (#4). A client sends Remotes.Fire ("I fired"); this service checks it in this order:
 -- request limit, payload shape and values, shooter alive (and not knocked out this life), shot id newer, live
--- shot cap, the client's muzzle near the server's buffered chest of the shooter, chest in open space, the
--- client's muzzle not through a wall, reload, fire rate. An accepted shot is fired from the SERVER's muzzle (its
+-- shot cap, the client's muzzle near the server's buffered chest of the shooter, chest in open space, reload,
+-- fire rate. An accepted shot is fired from the SERVER's muzzle (its
 -- own chest of the shooter plus the aim, pulled back from a wall), broadcast (Remotes.ShotFired) and simulated
 -- here from its clamped fire time (ProjectileSim): walls by a sphere cast the projectile's size, players where the
 -- shooter saw them (position history, rewound by half its ping plus the interpolation delay, with the fire time
@@ -377,8 +377,9 @@ function CombatService.request(player: Shooter, payload: unknown, now: number?):
 	local startedAt = ShotRules.clampFiredAt(fire.firedAt, t, ping)
 
 	-- The client's muzzle is a sanity check only: near where the server had the shooter's chest between the
-	-- (clamped) fire time and now, and not through a wall from the chest. The shot itself starts at the server's
-	-- own muzzle, so a muzzle claimed over cover or round a corner gains nothing.
+	-- (clamped) fire time and now. The shot itself starts at the server's own muzzle, so a muzzle claimed over
+	-- cover, round a corner or past a wall gains nothing. No ray to the claimed muzzle (#214): a player who just
+	-- left cover is still behind it on the server, so the ray refused honest shots.
 	local chest = root.Position + CHEST_OFFSET
 	local distance = math.min(
 		(fire.origin - chest).Magnitude,
@@ -387,7 +388,7 @@ function CombatService.request(player: Shooter, payload: unknown, now: number?):
 	if not ShotRules.originOk(distance) then
 		return reject("OriginFar")
 	end
-	if not openAt(chest) or castWorld(chest, fire.origin - chest, 0) then
+	if not openAt(chest) then
 		return reject("OriginBlocked")
 	end
 

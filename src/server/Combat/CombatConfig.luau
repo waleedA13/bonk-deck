@@ -30,12 +30,14 @@ return table.freeze({
 	-- first-person camera sits (#60): the default camera follows the root plus 1.5 studs for an R15 character with
 	-- automatic scaling (PlayerModule BaseCamera, R15_HEAD_OFFSET), so the shot leaves from the player's eye line.
 	-- The client's claimed muzzle is only a sanity check: it must be within MaxOriginOffset of where the server had
-	-- the chest around the shot (an honest muzzle is MuzzleForward out; the history window already covers
-	-- movement). A chest inside geometry (a character pushed into a wall, which Automatic mode allows) drops the
-	-- shot.
+	-- the chest around the shot. No shot starts there, so a wide bound gains a cheater nothing. It has to be wide
+	-- (#214): a player moves their own character and the server's copy trails it, still 0.17 to 0.25 s behind when
+	-- the shot arrives (measured in Studio with 0.3 s of replication lag). Honest muzzles were up to 7 studs away
+	-- running, 10 running and jumping, and 16 in a dash.
+	-- A chest inside geometry (a character pushed into a wall, which Automatic mode allows) drops the shot.
 	ChestHeight = 1.5,
 	MuzzleForward = 2,
-	MaxOriginOffset = 4,
+	MaxOriginOffset = 20,
 
 	-- Time: the client's `firedAt` may be at most half its round-trip ping plus this slack in the past.
 	FiredAtSlackSeconds = 0.05,
