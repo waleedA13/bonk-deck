@@ -11,9 +11,9 @@ local ShotRules = require(script.Parent.Parent.Combat.ShotRules)
 
 local SkinRules = {}
 
--- The id the main menu's Characters page sends for YOUR AVATAR (HANDOFF §7, 2026-12-15). Always allowed, saved and
--- shown in EquippedSkin so the menu keeps the pick, but players never wear their own avatar in a match (the
--- 2026-12-13 and 2026-12-15 rows): it spawns in the DefaultSkin (`body`). Never a model name.
+-- The id the main menu's old YOUR AVATAR tile sent. Not a skin: a pick of it is refused, and a save that holds it
+-- shows and spawns the DefaultSkin (players never wear their own avatar in a match, HANDOFF §7). Kept so no skin
+-- model can take the name.
 SkinRules.Avatar = "Avatar"
 
 -- The longest skin id, in bytes: the same cap the save holds.
@@ -77,9 +77,9 @@ function SkinRules.ownedAttribute(owned: { [string]: boolean }): string
 	return table.concat(ids, ",")
 end
 
--- Whether a player who owns `owned` may pick `id`: an owned skin or "Avatar" (which spawns in the DefaultSkin).
+-- Whether a player who owns `owned` may pick `id`: owned skins only.
 function SkinRules.canWear(id: string, owned: { [string]: boolean }): boolean
-	return id == SkinRules.Avatar or owned[id] == true
+	return owned[id] == true
 end
 
 -- The skin to spawn when there is no pick to use: the folder's DefaultSkin when owned, else the first owned skin by
@@ -97,8 +97,9 @@ local function fallback(owned: { [string]: boolean }, default: string?): string?
 	return first
 end
 
--- The player's pick (EquippedSkin): their saved pick while they can still wear it ("Avatar" included); otherwise
--- (no pick yet, "" in an old save, or a skin gone from the game) the fallback skin. nil: no skins in the game.
+-- The player's pick (EquippedSkin): their saved pick while they can still wear it; otherwise (no
+-- pick yet, "" in an old save, an old "Avatar" or a skin gone from the game) the fallback skin.
+-- nil: no skins in the game.
 function SkinRules.resolve(saved: string?, owned: { [string]: boolean }, default: string?): string?
 	if saved and saved ~= "" and SkinRules.canWear(saved, owned) then
 		return saved
@@ -106,7 +107,7 @@ function SkinRules.resolve(saved: string?, owned: { [string]: boolean }, default
 	return fallback(owned, default)
 end
 
--- The skin a pick spawns in: an owned skin as itself; "Avatar", nothing or anything else in the fallback skin (never
+-- The skin a pick spawns in: an owned skin as itself; nothing or anything else in the fallback skin (never
 -- the player's own avatar). nil: no skins in the game, so the place's own StarterCharacter (if any) spawns.
 function SkinRules.body(pick: string?, owned: { [string]: boolean }, default: string?): string?
 	if pick and owned[pick] then
@@ -144,7 +145,7 @@ function SkinRules.modelProblem(facts: ModelFacts): string?
 		return "not a Model"
 	end
 	if facts.name == SkinRules.Avatar then
-		return `"{SkinRules.Avatar}" is the menu's id for the avatar pick`
+		return `"{SkinRules.Avatar}" is the menu's old id for the avatar pick`
 	end
 	if not ProfileSchema.isSkinId(facts.name) or string.find(facts.name, ",", 1, true) then
 		return "its name can't be a skin id (1 to 64 bytes, no commas)"

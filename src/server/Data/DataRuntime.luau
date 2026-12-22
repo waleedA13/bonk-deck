@@ -307,7 +307,7 @@ function DataRuntime.openPackRequest(player: Player, payload: unknown, now: numb
 	end)
 end
 
--- The player's saved skin pick (#182): a skin id, "Avatar" or "" (no pick yet); nil if their save isn't loaded.
+-- The player's saved skin pick (#182): a skin id or "" (no pick yet); nil if their save isn't loaded.
 function DataRuntime.equippedSkin(player: Player): string?
 	return if current then current.service:equippedSkin(player) else nil
 end

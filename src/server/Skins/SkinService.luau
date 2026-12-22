@@ -8,9 +8,10 @@
 --     in StarterPlayer as `StarterCharacter` for that one LoadCharacterAsync (so the engine still adds the stock
 --     Animate and StarterCharacterScripts), taken out again right after. Loads run one at a time, so two players
 --     never share StarterPlayer; a load holding it past `lockSeconds` is given up on (its copy taken away) so a hung
---     load can't block everyone. "Avatar" spawns in the DefaultSkin: players never wear their own avatar in a match
---     (HANDOFF §7, 2026-12-13 and 2026-12-15). With skins, the place's own StarterCharacter is taken out at start and
---     kept only as the body for a skin that can't be copied; with no usable skin it stays where it is (a warning).
+--     load can't block everyone. A saved "Avatar" is worn as the DefaultSkin: players never wear their own avatar in
+--     a match (HANDOFF §7, 2026-12-13 and 2026-12-15). With skins, the place's own StarterCharacter is taken out at
+--     start and kept only as the body for a skin that can't be copied; with no usable skin it stays where it is (a
+--     warning).
 --   A pick changes the next spawn only, never the body a player stands in (never mid-round).
 -- Skins never change the hitbox: combat's hit zones are fixed sizes round the root and head (CombatConfig), the same
 -- for every body, and a model without a HumanoidRootPart and Head isn't a skin (SkinRules.modelProblem).
@@ -29,7 +30,7 @@ local STARTER_NAME = "StarterCharacter"
 local LOCK_SECONDS = 5 -- a LoadCharacterAsync with a StarterCharacter takes well under this (PR #191's timing)
 
 export type Deps = {
-	skins: Instance?, -- ReplicatedStorage.Skins; nil: no skins, everyone in their own avatar
+	skins: Instance?, -- ReplicatedStorage.Skins; nil: no skins, the place's own StarterCharacter spawns
 	starterPlayer: Instance, -- where the StarterCharacter goes for one load
 	load: (player: Player) -> (), -- Player:LoadCharacterAsync; may yield and throw
 	saved: (player: Player) -> string?, -- DataRuntime.equippedSkin

@@ -381,7 +381,7 @@ function DataService.markWarmupSeen(self: DataService, player: Player): boolean
 	return true
 end
 
--- The player's saved skin pick (#182): a skin id, "Avatar", or "" for no pick yet; nil when their data isn't loaded.
+-- The player's saved skin pick (#182): a skin id, or "" for no pick yet; nil when their data isn't loaded.
 -- SkinService decides what they wear from it (SkinRules.resolve).
 function DataService.equippedSkin(self: DataService, player: Player): string?
 	local profile = self._profiles[player]

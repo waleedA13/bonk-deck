@@ -198,9 +198,8 @@ return table.freeze({
 
 	-- Client to server: (Types.EquipSkinPayload). "I want to wear this skin" (the skin picker, #30, and the main
 	-- menu's Characters page). The server rate limits it (4 a second), checks it is a short string, then that the
-	-- player owns that skin (the Player attribute `OwnedSkins`) or it is "Avatar" (the menu's YOUR AVATAR, which
-	-- spawns in the DefaultSkin: no own avatar in a match), and that their save is loaded. It saves the pick and sets the Player attribute `EquippedSkin`; the player spawns in it from
-	-- their next spawn on, never mid-round. A refused pick changes nothing and gets no reply, so the picker snaps
-	-- back to `EquippedSkin`.
+	-- player owns that skin (the Player attribute `OwnedSkins`) and that their save is loaded. It saves the pick and
+	-- sets the Player attribute `EquippedSkin`; the player spawns in it from their next spawn on, never mid-round. A
+	-- refused pick changes nothing and gets no reply, so the picker snaps back to `EquippedSkin`.
 	EquipSkin = remoteEvent("EquipSkin"),
 })
