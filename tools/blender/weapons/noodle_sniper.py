@@ -34,20 +34,20 @@ def droop(co):
     return co
 
 
-def fluted_noodle(b, stations, cap_back=True):
-    """A star-fluted foam tube along -Y on the barrel axis. stations: (y, scale) pairs from back to front; each ring
-    has FLUTES wide light ridges with a narrow dark groove between them.
-    The front ends in a flat foam face round a big round ink bore."""
+def fluted_noodle(b, stations):
+    """A ridged foam tube along -Y on the barrel axis. stations: y values from back to front; each ring has FLUTES
+    wide light ridges with a narrow dark groove between them. The front ends in a flat foam face round a big round
+    ink bore."""
     n = FLUTES * 3
     pattern = [R, R, RV]                                # ridge start, ridge end, groove: wide ridge, narrow groove
     angle = [0.0, 0.70, 0.85]                           # share of one flute's arc to each point
 
-    def ring(y, scale, rad=None):
+    def ring(y, rad=pattern):
         pts = []
         for k in range(n):
             f, j = divmod(k, 3)
             a = math.pi / 2 + 2 * math.pi * (f + angle[j]) / FLUTES
-            r = (rad[j] if rad else pattern[j]) * scale
+            r = rad[j]
             pts.append(b._v(Vector((r * math.cos(a), y, BZ + r * math.sin(a)))))
         return pts
 
@@ -60,18 +60,16 @@ def fluted_noodle(b, stations, cap_back=True):
     def foam(k):
         return "berry_dark" if k % 3 in (1, 2) else "berry"
 
-    rings = [ring(y, s) for y, s in stations]
-    if cap_back:
-        pole = b._v(Vector((0, stations[0][0], BZ)))
-        r0 = rings[0]
-        for k in range(n):
-            b._face([pole, r0[(k + 1) % n], r0[k]], "berry_dark")
+    rings = [ring(y) for y in stations]
+    pole = b._v(Vector((0, stations[0], BZ)))
+    for k in range(n):
+        b._face([pole, rings[0][(k + 1) % n], rings[0][k]], "berry_dark")
     for r0, r1 in zip(rings, rings[1:]):
         band(r0, r1, foam)
     # hollow end: a flat foam end face round a big round bore, ink inside
-    lip = ring(TIP, 1.0, [p * 0.90 for p in pattern])
-    hole = ring(TIP + 0.005, 1.0, [0.13, 0.13, 0.13])
-    deep = ring(TIP + 0.30, 1.0, [0.13, 0.13, 0.13])
+    lip = ring(TIP, [p * 0.90 for p in pattern])
+    hole = ring(TIP + 0.005, [0.13, 0.13, 0.13])
+    deep = ring(TIP + 0.30, [0.13, 0.13, 0.13])
     band(rings[-1], lip, foam)
     band(lip, hole, "berry")
     band(hole, deep, "ink")
@@ -85,8 +83,7 @@ def build():
     PALE = "sniper_blue"
     # noodle: back end hidden inside the receiver, straight to the bipod, then a gentle droop to the open end
     b.warp = droop
-    fluted_noodle(b, [(-0.70, 1.0), (DROOP_FROM, 1.0), (-3.05, 1.0), (-3.50, 1.0), (-3.88, 1.0),
-                      (TIP + 0.06, 1.0)])
+    fluted_noodle(b, [-0.70, DROOP_FROM, -3.05, -3.50, -3.88, TIP + 0.06])
     b.warp = None
     # receiver and forend: one chunky light-blue block; the forend is a cradle under the noodle
     b.prism([(-2.00, BZ - 0.20), (-2.00, BZ - 0.46), (-1.92, BZ - 0.54), (-1.18, BZ - 0.54), (-1.08, BZ - 0.44),

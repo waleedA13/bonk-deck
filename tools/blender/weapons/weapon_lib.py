@@ -33,10 +33,10 @@ PALETTE = {
     "berry": "#FF7EB6",       # Noodle Sniper foam
     "berry_dark": "#C94C86",  # darker underside of the foam
     "sky": "#5BC0F8",         # scope lens only: it is the map's table colour, so never a body colour
-    "sky_dark": "#2E86C9",    # Noodle Sniper plastic body, two tones under the tables
+    "sky_dark": "#2E86C9",    # shared toy_grip handle, Noodle Sniper lower stock strut
     "sky_deep": "#1F5F96",    # darker underside, clamp and scope mounts
-    "sniper_blue": "#3A9BE2",  # Noodle Sniper receiver and stock (#184): lifted off sky_dark so it reads on navy,
-                               # still clearly darker than the table Sky
+    "sniper_blue": "#3A9BE2",  # Noodle Sniper receiver and upper stock bar (#184): lifted off sky_dark so it
+                               # reads on navy, still clearly darker than the table Sky
 }
 
 
