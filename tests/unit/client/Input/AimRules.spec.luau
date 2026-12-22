@@ -23,13 +23,13 @@ describe("AimRules.pickTarget", function()
 	local origin = Vector3.zero
 	local look = Vector3.new(0, 0, -1)
 
-	it("picks the target closest to the crosshair inside the cone", function()
+	it("picks the target the crosshair is on, not one beside it", function()
 		local index, angle = AimRules.pickTarget(origin, look, {
 			Vector3.new(4, 0, -40), -- about 5.7 degrees off
-			Vector3.new(1, 0, -40), -- about 1.4 degrees off
+			Vector3.new(0.5, 0, -40), -- about 0.7 degrees off
 		}, 200)
 		expect(index).toBe(2)
-		expect(angle).toBeCloseTo(1.43, 1)
+		expect(angle).toBeCloseTo(0.72, 1)
 	end)
 
 	it("picks the body in front when the crosshair is on two of them, because it hides the one behind", function()

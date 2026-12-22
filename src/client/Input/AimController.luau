@@ -26,7 +26,7 @@ local AimRules = require(script.Parent.AimRules)
 local TouchControls = require(script.Parent.TouchControls)
 
 local CHEST_HEIGHT = 1 -- above the root part: the point auto-fire checks on a target
-local BODY_WIDTH = 2 -- studs, an R15 character across, for auto-fire
+local BODY_WIDTH = AimRules.Config.BodyWidth
 local SCOPE_TOLERANCE = 0.5 -- degrees of field of view: scoped means at the weapon's scope zoom
 -- A mouse turned the camera last, even if PreferredInput still says Touch or Gamepad (a touch laptop, a pad
 -- plugged into a PC): no turn scaling and no auto-fire for it.
