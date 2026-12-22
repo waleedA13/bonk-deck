@@ -282,8 +282,8 @@ function Spectate.refresh()
 	end
 end
 
-local function arrow(name: string, glyph: string, x: number, step: number): TextButton
-	local button = UiKit.button(name, bar, glyph, "Primary", function()
+local function arrow(name: string, x: number, step: number): TextButton
+	local button = UiKit.button(name, bar, "", "Primary", function()
 		Spectate.cycle(step)
 	end)
 	button.AnchorPoint = Vector2.new(x, 0.5)
@@ -291,10 +291,10 @@ local function arrow(name: string, glyph: string, x: number, step: number): Text
 	button.Size = UDim2.fromScale(1, 0.9)
 	local square = Instance.new("UIAspectRatioConstraint")
 	square.Parent = button
-	local limit = button:FindFirstChildOfClass("UITextSizeConstraint")
-	if limit then
-		limit.MaxTextSize = 100 -- a lone arrow fills its square
-	end
+	local head = UiKit.arrow("Arrow", button, UiStyle.Colors.Text)
+	head.Position = UDim2.fromScale(0.5, 0.5)
+	head.Size = UDim2.fromScale(0.62, 0.62)
+	head.Rotation = if step < 0 then 180 else 0
 	local hint = UiKit.label("KeyHint", button, 16)
 	hint.AnchorPoint = Vector2.new(0.5, 1)
 	hint.Position = UDim2.new(0.5, 0, 0, -8)
@@ -333,8 +333,8 @@ local function build()
 	bar.Parent = g
 
 	table.clear(hints)
-	arrow("Previous", "<", 0, -1)
-	arrow("Next", ">", 1, 1)
+	arrow("Previous", 0, -1)
+	arrow("Next", 1, 1)
 
 	local plate, holder = UiKit.sticker("Plate", bar, UiStyle.Colors.Text, UDim.new(0, 12))
 	holder.AnchorPoint = Vector2.new(0.5, 0.5)

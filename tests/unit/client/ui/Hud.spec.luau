@@ -236,6 +236,7 @@ describe("Hud setters", function()
 		expect(hud.warning.Visible).toBe(true)
 		expect(hud.warningArrow.Position).toEqual(UDim2.fromOffset(40, 300))
 		expect(hud.warningArrow.Rotation).toBe(180)
+		expect(hud.warningArrow:IsA("TextLabel")).toBe(false) -- drawn, never a typed ">"
 		Hud.setStormWarning(hud, false, nil, nil)
 		expect(hud.warning.Visible).toBe(false)
 	end)
