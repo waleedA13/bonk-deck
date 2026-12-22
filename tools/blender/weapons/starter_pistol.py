@@ -1,7 +1,7 @@
 """Starter pistol, working name "Foam Popper" (Bonk Deck issue #176). Origin = grip point, barrel along -Y, up +Z.
 
-The weapon every player spawns with: a compact foam dart pistol, the smallest shape in the kit (2.0 studs long
-against 3.3 and 4.85). Concept E from the #176 concept sheets, picked by the owner for a more realistic look:
+The weapon every player spawns with: a compact foam dart pistol, the smallest shape in the kit (2.53 studs long
+against 3.31 and 5.33). Concept E from the #176 concept sheets, picked by the owner for a more realistic look:
 a real compact handgun's parts (slide, frame, rail, raked grip, magazine base) in chunky toy proportions.
 Reference sheet: vault Assets/refs/bonk-deck/bonk-deck-i176-concept-pistol-e-sheet.jpg. Numbers were measured
 from its side view at 335 px a stud, then checked against the written spec for the same sheet.
@@ -100,7 +100,7 @@ def build():
     # the blade hangs from the frame and its tip curls forward toward the muzzle, like the concept and a real
     # trigger (the finger sits in the curve behind it)
     b.prism([(-0.63, 0.37), (-0.45, 0.37), (-0.44, 0.29), (-0.48, 0.21), (-0.55, 0.17), (-0.61, 0.19),
-             (-0.58, 0.25), (-0.58, 0.31)], 0.08, 0.02, "hud")   # tip stays clear of the guard bar
+             (-0.58, 0.25), (-0.58, 0.31)], 0.08, 0.02, "hud")   # tip touches the guard bar's top (z 0.17)
 
     # grip: back strap, front strap and bottom bar round a window with three darts in a dark magazine
     b_top, f_top = grip_edges(0.30)
