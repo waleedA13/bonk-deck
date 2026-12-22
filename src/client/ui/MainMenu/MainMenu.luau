@@ -1,7 +1,8 @@
 --!strict
 -- The main menu and mode picker (#52). Home is the lunch counter (LunchScene): four trays (DECK, CHARACTERS, STORE,
--- PLAY) and a hanging board per mode, with the logo, the player badge and SETTINGS in the top corners. A board starts
--- its mode; PLAY slides to the mode picker: one card per MenuModel mode, each open one with PLAY, the focused one bigger.
+-- PLAY) and a hanging sign per mode, with the logo, the player badge and SETTINGS in the top corners. A sign only
+-- plays its show under a pointer; PLAY slides to the mode picker: one card per MenuModel mode, each open one with
+-- PLAY, the focused one bigger.
 -- Sizes are design px from MenuModel.layout; one UIScale fits them to the screen (HudModel.scale, the HUD's).
 -- Two guis: "MainMenu" (safe area, DisplayOrder 21) holds everything tappable; "MainMenuEdge" (full screen,
 -- DisplayOrder 20) holds the counter and the dim. Only the counter runs per frame, and only while the menu shows; the
@@ -166,7 +167,7 @@ local TABS: { { icon: MenuIcons.Name, page: PageName | "Settings" } } = {
 	{ icon = "Store", page = "Store" },
 }
 local TAB_GAP = 14
-local STAGE_HOVER = 1.05 -- a tray's or board's hover: the usual 1.1 would cover its neighbour
+local STAGE_HOVER = 1.05 -- a tray's hover: the usual 1.1 would cover its neighbour
 
 local CREAM = UiStyle.World.CreamFloor -- every kit button's face; gold (Colors.Action) marks the chosen one
 
@@ -540,26 +541,16 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 	end
 	for _, mode in modes do
 		local board = LunchScene.board(scene, stage, mode.id, mode.name, mode.enabled)
-		if mode.enabled then
-			onStage(mode.id, board, function()
-				callbacks.play(mode.id)
-			end)
-		else
-			-- Locked: it still plays its hover, but a press only bumps the SOON tag.
-			local tag = soonTag(board.body)
-			tag.AnchorPoint = Vector2.new(0.5, 0.5)
+		local tag: Frame? = nil
+		if not mode.enabled then
+			local soon = soonTag(board.body)
+			soon.AnchorPoint = Vector2.new(0.5, 0.5)
 			-- On the board's bottom edge and as wide as it allows, so it never reaches the next board.
-			tag.Position = UDim2.fromScale(0.66, 1.005)
-			tag.Size = UDim2.fromScale(0.58, 0.13)
-			local bump = popScale(tag)
-			onStage(mode.id, board, function()
-				if not MenuMotion.reduced then
-					bump.Scale = 1.4
-					MenuMotion.to(bump, "Release", { Scale = 1 })
-				end
-			end)
-			menu.slabs[mode.id].soon = tag
+			soon.Position = UDim2.fromScale(0.66, 1.005)
+			soon.Size = UDim2.fromScale(0.58, 0.13)
+			tag = soon
 		end
+		menu.slabs[mode.id] = { holder = board.holder, button = board.button, scale = popScale(board.body), soon = tag }
 	end
 	-- PLAY first, so its starburst stays behind the other trays.
 	onStage("Play", LunchScene.tray(scene, stage, "Play", "PLAY"), function()

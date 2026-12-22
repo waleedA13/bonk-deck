@@ -103,10 +103,7 @@ describe("MainMenu", function()
 	end)
 
 	it("puts every home button on the counter, over its art, with its word", function()
-		local words = { Play = "PLAY", Deck = "DECK", Skins = "CHARACTERS", Store = "STORE" }
-		for _, mode in MenuModel.MODES do
-			words[mode.id] = mode.name
-		end
+		local words: { [string]: string } = { Play = "PLAY", Deck = "DECK", Skins = "CHARACTERS", Store = "STORE" }
 		for name, word in words do
 			local slab = menu.slabs[name]
 			expect(slab.holder.Parent).toBe(menu.stage)
@@ -116,9 +113,14 @@ describe("MainMenu", function()
 		expect(menu.slabs.Settings.holder.Parent).toBe(menu.home)
 	end)
 
-	it("lets a locked mode's board be hovered but marks it SOON, and leaves the open ones untagged", function()
+	it("hangs a sign per mode that can't be pressed, with SOON on the locked ones", function()
 		for _, mode in MenuModel.MODES do
-			expect(menu.slabs[mode.id].soon == nil).toBe(mode.enabled)
+			local sign = menu.slabs[mode.id]
+			expect(sign.holder.Parent).toBe(menu.stage)
+			expect((sign.holder:FindFirstChild("Word", true) :: TextLabel).Text).toBe(mode.name)
+			expect(sign.holder:FindFirstChildWhichIsA("GuiButton", true)).toBeNil()
+			expect((sign.button :: GuiObject).Selectable).toBe(false) -- a gamepad skips it
+			expect(sign.soon == nil).toBe(mode.enabled)
 		end
 	end)
 
