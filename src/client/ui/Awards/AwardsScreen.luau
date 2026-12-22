@@ -209,11 +209,6 @@ local function clear(frame: Instance)
 	end
 end
 
--- "YOU" instead of the local player's own name: short enough for a phone tile, and readable without English.
-local function nameOf(line: AwardRules.StatLine, localId: number): string
-	return if line.id == localId then "YOU" else line.name
-end
-
 -- The gold MVP ribbon: two darker tails behind a tilted banner with a running shine.
 local function ribbon(parent: Frame, fx: AwardsFx.AwardsFx)
 	local holder = Instance.new("Frame")
@@ -281,7 +276,7 @@ local function fillMvp(frame: Frame, mvp: AwardRules.StatLine?, localId: number,
 	place(stat, 0.05, 0.865, 0.9, 0.09)
 
 	if mvp then
-		name.Text = nameOf(mvp, localId)
+		name.Text = AwardRules.nameOf(mvp, localId)
 		local wins = mvp.roundWins
 		stat.Text = `{wins} round {if wins == 1 then "win" else "wins"} · {AwardRules.statText(
 			"BonkMachine",
@@ -337,7 +332,7 @@ local function awardTile(
 	oneLine(who)
 	who.TextColor3 = Colors.Action
 	place(who, 0.04, 0.61, 0.92, 0.15)
-	who.Text = nameOf(award.player, localId)
+	who.Text = AwardRules.nameOf(award.player, localId)
 
 	local pill = Instance.new("Frame")
 	pill.Name = "StatPill"
@@ -407,11 +402,18 @@ local function countdown(self: AwardsScreen, shown: number)
 end
 
 -- Shows one match summary. `localId`: this player's UserId (marks "YOU"). `endsAt`: server time MatchEnd ends
--- (RoundState), 0 for no countdown; the screen closes itself then.
+-- (RoundState), 0 for no countdown; AwardRules.window says when the screen closes itself. A player who comes late sees
+-- the finished screen at once, or nothing once that time has passed.
 function AwardsScreen.show(self: AwardsScreen, summary: AwardRules.Summary, localId: number, endsAt: number)
+	local now = Workspace:GetServerTimeNow()
+	local closesAt, late = AwardRules.window(now, endsAt)
+	if closesAt > 0 and now >= closesAt then
+		self:hide() -- opening for one frame would take the gamepad selection from the map vote
+		return
+	end
 	self._shown += 1
 	local shown = self._shown
-	self._endsAt = endsAt
+	self._endsAt = closesAt
 	local result = AwardRules.compute(summary)
 
 	local fx = self._fx
@@ -439,9 +441,12 @@ function AwardsScreen.show(self: AwardsScreen, summary: AwardRules.Summary, loca
 		return -- the countdown had already run out and closed the screen
 	end
 
-	if self.reducedMotion then
+	if self.reducedMotion or late then
 		if fill then
 			fill.Size = UDim2.fromScale(fraction, 1)
+		end
+		if not self.reducedMotion then
+			fx:start()
 		end
 		return
 	end

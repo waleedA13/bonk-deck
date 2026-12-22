@@ -2,12 +2,13 @@
 -- Studio-only preview for the by-eye check of #25, like HudPreview: made-up match summaries fed to the awards
 -- screen until the server's MatchSummary event exists. Nothing reaches the server.
 -- Run from the Studio command bar or MCP in a Play client: require(this).show("full") (or "noWinner", "ties",
--- "noReward"). Never runs on its own.
+-- "noReward", "botWinner", "fewAwards", "noAwards", "longNames", "late"). Never runs on its own.
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local Config = require(game:GetService("ReplicatedStorage").Shared.Config)
 local AwardRules = require(script.Parent.AwardRules)
 local AwardsScreen = require(script.Parent.AwardsScreen)
 
@@ -43,6 +44,7 @@ local REWARD: AwardRules.Reward = {
 	levelXp = 310,
 	xpToNext = 500,
 	brainCellsTotal = 410,
+	packsGained = 0,
 }
 
 -- `me`: the local player's id, so one row shows as "YOU".
@@ -67,6 +69,22 @@ function AwardsPreview.summary(scenario: string, me: number, myName: string): Aw
 		end
 	elseif scenario == "noReward" then
 		reward = nil
+	elseif scenario == "botWinner" then
+		winner = -1
+		players[1].roundWins, players[5].roundWins = 0, 3
+	elseif scenario == "fewAwards" then
+		for _, l in players do
+			l.selfOuts, l.shots, l.dodges = 0, 0, 0
+		end
+	elseif scenario == "noAwards" then
+		winner = nil
+		for i, l in players do
+			players[i] = line(l.id, l.name, { isBot = l.isBot, left = l.left })
+		end
+	elseif scenario == "longNames" then
+		for i, name in { "NoodleKingTheGreat20", "BeanBeanBeanBean2020" } do
+			players[i].name = name
+		end
 	end
 	return { matchId = "preview", winner = winner, rounds = 5, players = players, reward = reward }
 end
@@ -83,7 +101,7 @@ function AwardsPreview.show(scenario: string)
 	s:show(
 		AwardsPreview.summary(scenario, player.UserId, player.DisplayName),
 		player.UserId,
-		Workspace:GetServerTimeNow() + 15
+		Workspace:GetServerTimeNow() + Config.Round.MatchEndSeconds - (if scenario == "late" then 3 else 0)
 	)
 end
 
