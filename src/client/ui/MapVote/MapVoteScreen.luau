@@ -1,8 +1,9 @@
 --!strict
 -- The map vote screen (#129, layout A "Duel", chosen by shakoifish-dotcom): two lunch tray cards facing off over a
--- dimmed world, a ketchup and mustard VS burst between them and a round countdown on top. Each card shows its map's
--- picture, its name and its vote count; this player's pick wears their own headshot. When the vote closes the winner
--- grows with a gold outline and a NEXT! banner, and the other card dims. Every state is drawn, never only heard.
+-- blue and purple wash on the world, a ketchup and mustard VS burst between them and a round countdown on top. Each
+-- card shows its map's picture, its name and its vote count; this player's pick wears their own headshot. When the
+-- vote closes the winner grows with a gold outline and a NEXT! banner, and the other card dims. Every state is
+-- drawn, never only heard.
 -- Images are MapVoteArt's; the rays and rings are AwardsFx's (plain frames, off under Reduced Motion). It only draws
 -- what MapVoteModel holds; MapVoteController feeds it.
 
@@ -137,17 +138,16 @@ local function newCard(parent: Instance, slot: number, onTap: (slot: number) -> 
 	votes.BackgroundTransparency = 1
 	votes.Active = false
 	votes.ZIndex = 3
-	place(votes, 0.5, 0.876, 0.46, 0.11)
+	place(votes, 0.5, 0.876, 0.46, 0.15)
 	votes.Parent = button
 	local countScale = Instance.new("UIScale")
 	countScale.Parent = votes
-	local count = UiKit.label("Count", votes, 44)
-	count.TextColor3 = GOLD
+	local count = UiKit.label("Count", votes, 60) -- white: gold vanished on the tan tray
 	count.Size = UDim2.fromScale(0.46, 1)
 	count.TextXAlignment = Enum.TextXAlignment.Right
 	local token = image("Token", votes, MapVoteArt.VoteToken)
-	token.Position = UDim2.fromScale(0.52, 0)
-	token.Size = UDim2.fromScale(0.3, 1)
+	token.Position = UDim2.fromScale(0.55, 0)
+	token.Size = UDim2.fromScale(0.24, 1) -- clear of the pocket's ink ring
 
 	-- This player's own face on the card they picked: no word to translate.
 	local face, you = UiKit.sticker("You", button, UiStyle.Rarity.Rare.color, UDim.new(0.5, 0))
@@ -193,15 +193,22 @@ function MapVoteScreen.new(parent: Instance, onTap: (slot: number) -> (), reduce
 	backdrop.Name = "MapVoteBackdrop"
 	backdrop.ResetOnSpawn = false
 	backdrop.ScreenInsets = Enum.ScreenInsets.None
-	backdrop.DisplayOrder = 18 -- over the HUD (10), under the main menu (20)
+	backdrop.DisplayOrder = 17 -- over the HUD (10), under the main menu (20)
 	backdrop.Enabled = false
 	local dim = Instance.new("Frame")
 	dim.Name = "Dim"
-	dim.BackgroundColor3 = Colors.Ink
-	dim.BackgroundTransparency = 0.35
+	dim.BackgroundColor3 = Color3.new(1, 1, 1) -- the gradient's colours show as they are
+	dim.BackgroundTransparency = 0.12
 	dim.BorderSizePixel = 0
 	dim.Size = UDim2.fromScale(1, 1)
 	dim.Active = true -- swallows taps meant for the world under it
+	local wash = Instance.new("UIGradient") -- blue into purple, so the rays and cards don't sit on grey
+	wash.Color = ColorSequence.new(
+		UiStyle.Rarity.Rare.color:Lerp(Colors.Ink, 0.45),
+		UiStyle.Rarity.Epic.color:Lerp(Colors.Ink, 0.45)
+	)
+	wash.Rotation = 25
+	wash.Parent = dim
 	dim.Parent = backdrop
 
 	local gui = Instance.new("ScreenGui")
@@ -209,7 +216,7 @@ function MapVoteScreen.new(parent: Instance, onTap: (slot: number) -> (), reduce
 	gui.ResetOnSpawn = false
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
-	gui.DisplayOrder = 19
+	gui.DisplayOrder = 18 -- under the announcer's MatchWin caption (19)
 	gui.Enabled = false
 
 	local title = UiKit.label("Title", gui, 64)
