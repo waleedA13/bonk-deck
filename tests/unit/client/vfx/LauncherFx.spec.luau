@@ -63,38 +63,27 @@ describe("LauncherFx", function()
 		expect(rig.shadow.Size.X.Scale).toBeCloseTo((1 - LauncherFx.EDGE) * LauncherFx.SHADOW * 0.5, 5)
 	end)
 
-	it("shows the warning through tables, but not the splat, which would cover players", function()
-		LauncherFx.onFired(launch(), 100)
-		local surface = (LauncherFx.rigOf("SpecLauncher") :: any).ring:FindFirstChildOfClass("SurfaceGui")
-		expect(surface.AlwaysOnTop).toBe(true)
-		LauncherFx.step(102.6)
-		expect(surface.AlwaysOnTop).toBe(false)
-	end)
-
-	it("keeps the warning see-through with a solid rim and closing line, also after a splat used the ring", function()
-		for _, at in { 100, 200 } do
-			local payload = launch(at)
-			LauncherFx.onFired(payload, at)
-			local rig = LauncherFx.rigOf("SpecLauncher") :: any
-			local surface = rig.ring:FindFirstChildOfClass("SurfaceGui")
-			expect(surface.AlwaysOnTop).toBe(true)
-			expect(surface.Splat.Visible).toBe(false)
-			expect(surface.Fill.Visible).toBe(true)
-			expect(surface.Fill.BackgroundTransparency).toBeCloseTo(LauncherFx.FILL_TRANSPARENCY, 5)
-			expect(surface.Fill.Edge.Transparency).toBe(0)
-			expect(rig.hole.Visible).toBe(true)
-			expect(rig.hole.BackgroundTransparency).toBeGreaterThan(surface.Fill.BackgroundTransparency)
-			expect(rig.hole.Line.Transparency).toBe(0)
-			expect(rig.shadow.Visible).toBe(true)
-			expect(rig.shadow.BackgroundTransparency).toBeCloseTo(LauncherFx.SHADOW_TRANSPARENCY, 5)
-			-- Through the splat and its fade, which change all of the above on this ring.
-			local over = payload.landsAt + Config.FoodLauncher.SplatSeconds
-			LauncherFx.step(payload.landsAt + 0.1)
-			LauncherFx.step(over - 0.1)
-			expect(surface.Fill.Edge.Transparency).toBeGreaterThan(0)
-			LauncherFx.step(over)
+	it(
+		"keeps the warning see-through and over tables, with a solid rim and closing line, also after a splat",
+		function()
+			for _, at in { 100, 200 } do
+				local payload = launch(at)
+				LauncherFx.onFired(payload, at)
+				local rig = LauncherFx.rigOf("SpecLauncher") :: any
+				local surface = rig.ring:FindFirstChildOfClass("SurfaceGui")
+				expect(rig.ring.Parent).never.toBeNil()
+				expect(rig.goo.folder.Parent).toBeNil()
+				expect(surface.AlwaysOnTop).toBe(true)
+				expect(surface.Fill.BackgroundTransparency).toBeCloseTo(LauncherFx.FILL_TRANSPARENCY, 5)
+				expect(surface.Fill.Edge.Transparency).toBe(0)
+				expect(rig.hole.BackgroundTransparency).toBeGreaterThan(surface.Fill.BackgroundTransparency)
+				expect(rig.hole.Line.Transparency).toBe(0)
+				expect(rig.shadow.BackgroundTransparency).toBeCloseTo(LauncherFx.SHADOW_TRANSPARENCY, 5)
+				LauncherFx.step(payload.landsAt + 0.1)
+				LauncherFx.step(payload.landsAt + Config.FoodLauncher.SplatSeconds)
+			end
 		end
-	end)
+	)
 
 	it("flies the jelly mesh from ReplicatedStorage.Weapons when the place has it", function()
 		local weapons = ReplicatedStorage:FindFirstChild("Weapons")
@@ -120,19 +109,44 @@ describe("LauncherFx", function()
 		expect(jelly.Size.Z).toBeCloseTo(1, 5)
 	end)
 
-	it("swaps the ring for the drawn splat, then clears everything", function()
+	it("swaps the ring for the blast, then a thick splat, then clears everything", function()
 		LauncherFx.onFired(launch(), 100)
 		local rig = LauncherFx.rigOf("SpecLauncher") :: any
-		LauncherFx.step(102.6)
+		LauncherFx.step(102.55)
 		expect(rig.jelly.Parent).toBeNil()
-		expect(rig.hole.Visible).toBe(false)
-		local surface = rig.ring:FindFirstChildOfClass("SurfaceGui")
-		expect(surface.Splat.Visible).toBe(true)
-		expect(surface.Fill.Visible).toBe(false)
-		expect(rig.ring.Parent).never.toBeNil()
-		LauncherFx.step(102.5 + Config.FoodLauncher.SplatSeconds)
 		expect(rig.ring.Parent).toBeNil()
+		expect(rig.goo.folder.Parent).never.toBeNil()
+		expect(rig.goo.core.Transparency).toBeLessThan(1)
+		LauncherFx.step(104)
+		expect(rig.goo.core.Transparency).toBe(1)
+		local puddle = rig.goo.bodies[2]
+		expect(puddle.Transparency).toBe(0)
+		expect(puddle.Size.Y).toBeGreaterThan(0.5)
+		expect((puddle.Position - Vector3.new(0, 0, 40)).Magnitude).toBeLessThan(2)
+		LauncherFx.step(105.3) -- sinking
+		expect(puddle.Size.Y).toBeLessThan(0.7)
+		LauncherFx.step(102.5 + Config.FoodLauncher.SplatSeconds)
+		expect(rig.goo.folder.Parent).toBeNil()
 		expect(LauncherFx.rigOf("SpecLauncher")).toBeNil()
+	end)
+
+	it("shows the settled splat, not the blast, to a client that joins it late", function()
+		LauncherFx.onFired(launch(), 104)
+		local rig = LauncherFx.rigOf("SpecLauncher") :: any
+		expect(rig.goo.core.Transparency).toBe(1)
+		expect(rig.goo.bodies[2].Transparency).toBe(0)
+	end)
+
+	it("rebuilds the goo when the device's drop count changed, so the phone cap holds", function()
+		LauncherFx.onFired(launch(), 100)
+		local before = LauncherFx.rigOf("SpecLauncher") :: any
+		local count = #before.goo.drops
+		table.insert(before.goo.drops, Instance.new("Part")) -- as if made for the other input
+		LauncherFx.onFired(launch(), 100)
+		local after = LauncherFx.rigOf("SpecLauncher") :: any
+		expect(#after.goo.drops).toBe(count)
+		expect(before.ring.Parent).toBeNil()
+		expect(after.ring.Parent).never.toBeNil()
 	end)
 
 	it("shows a part-filled ring when the event is handled mid-flight", function()
@@ -183,6 +197,7 @@ describe("LauncherFx", function()
 			expect(LauncherFx.rigOf("SpecLauncher")).toBeNil()
 			expect(rig.ring.Parent).toBeNil()
 			expect(rig.jelly.Parent).toBeNil()
+			expect(rig.goo.folder.Parent).toBeNil()
 			expect(part("Jelly").Transparency).toBe(1)
 		end)
 
@@ -196,7 +211,7 @@ describe("LauncherFx", function()
 			local rig = LauncherFx.rigOf("SpecLauncher") :: any
 			expect(rig).never.toBeNil()
 			LauncherFx.step(payload.landsAt + 0.1)
-			expect(rig.ring:FindFirstChildOfClass("SurfaceGui").Splat.Visible).toBe(true)
+			expect(rig.goo.folder.Parent).never.toBeNil()
 		end)
 
 		it("keeps a splat that already landed when the round ends", function()

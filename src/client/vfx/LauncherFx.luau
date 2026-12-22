@@ -4,10 +4,11 @@
 --   Station (per launcher, from `ReadyAt` and `PlatePosition`): ready = plate raised and pulsing, jelly on the arm;
 --     cooling = plate sunk and dim, a new jelly rising as the meter; off = sunk, dim, no jelly.
 --   Launch (per `LauncherFired`): the jelly shakes and the arm cranks, the landing ring fills inward until
---     `landsAt`, one jelly flies the arc with its shadow growing in the ring, a drawn splat takes over (without art: the full ring).
+--     `landsAt`, one jelly wobbles along the arc with its shadow growing in the ring, then the ring goes and the jelly
+--     bursts into LauncherGoo's blast and thick splat.
 -- Works on the map's stand-ins; when the art model (#156) has `Plate`, `Arm` or `Jelly` children those are moved
 -- instead. Idle costs nothing: the ready pulse and the meter are engine tweens, and the one Heartbeat connection
--- lives only while a launch is on screen. No lights; particles are two Emit bursts (LauncherFxModel.particles).
+-- lives only while a launch is on screen. No lights; particles are Emit bursts (LauncherFxModel.particles).
 -- Each sound has a picture: crank = shaking arm, thump = puff, whistle = falling jelly and shadow, splat = splat.
 -- Specs: tests/unit/client/vfx/LauncherFxModel.spec.luau, LauncherFx.spec.luau
 
@@ -25,6 +26,8 @@ local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local Sfx = require(script.Parent.Parent.sfx.Sfx)
 local CombatFx = require(script.Parent.CombatFx)
 local LauncherFxModel = require(script.Parent.LauncherFxModel)
+local LauncherGoo = require(script.Parent.LauncherGoo)
+local LauncherGooModel = require(script.Parent.LauncherGooModel)
 local VfxBudget = require(script.Parent.VfxBudget)
 local VfxPool = require(script.Parent.VfxPool)
 
@@ -49,10 +52,12 @@ LauncherFx.LINE_PIXELS = 10 -- of the 512 across the ring
 LauncherFx.SHADOW = 0.5 -- the shadow's share of the ring's diameter when the jelly lands
 LauncherFx.JELLY_SIZE = 3 -- studs, the stand-in jelly
 -- Art made for this issue (vault Design/Bonk Deck Food Launcher Feel (I-157)). Until it is in the place the
--- built-in look is used (a ball, the full ring as the splat), so nothing breaks before the upload.
+-- built-in ball is used, so nothing breaks before the upload.
 LauncherFx.JELLY_PREFAB = "ProjectileJelly" -- a Model in ReplicatedStorage.Weapons with one MeshPart `Mesh`, as the other projectiles
 LauncherFx.Images = {
-	Splat = "rbxassetid://85400522347903", -- launcher_splat.png: one flat splat with its own Ink outline, white fill, tinted here
+	-- White sprites already uploaded for ShieldPopFx (LihFolk Asset Pack, licensed), tinted here.
+	Spark = "rbxassetid://78038376839634", -- spark_streak
+	Flash = "rbxassetid://71753601202378", -- flash_hot
 }
 LauncherFx.PLATE_RISE = 0.3 -- studs the plate stands proud while ready
 LauncherFx.CRANK_DEGREES = 50 -- how far the art model's Arm leans back at the end of the wind-up
@@ -78,13 +83,11 @@ type Station = {
 
 type Rig = {
 	ring: Part,
-	surface: SurfaceGui,
-	fill: Frame,
-	edge: UIStroke,
 	hole: Frame,
 	shadow: Frame,
-	splat: ImageLabel?,
 	jelly: BasePart,
+	jellySize: Vector3,
+	goo: LauncherGoo.Goo,
 }
 
 type Launch = {
@@ -135,7 +138,10 @@ local function newJelly(name: string): BasePart
 	else
 		local ball = Instance.new("Part")
 		prop(ball)
-		ball.Shape = Enum.PartType.Ball
+		local round = Instance.new("SpecialMesh") -- a Ball part can't be squashed
+		round.MeshType = Enum.MeshType.Sphere
+		round.Parent = ball
+		ball.Reflectance = LauncherGoo.SHINE
 		ball.Color = LauncherFx.COLOR
 		ball.Size = Vector3.one * LauncherFx.JELLY_SIZE
 		jelly = ball
@@ -158,6 +164,11 @@ local function disc(name: string, color: Color3, parent: Instance): Frame
 	return frame
 end
 
+local function dropCount(): number
+	local _, _, _, drops = LauncherFxModel.particles(UserInputService.PreferredInput == Enum.PreferredInput.Touch)
+	return drops
+end
+
 local function newRig(id: string): Rig
 	local ring = Instance.new("Part")
 	ring.Name = `Ring{id}`
@@ -166,11 +177,13 @@ local function newRig(id: string): Rig
 	local surface = Instance.new("SurfaceGui")
 	surface.Face = Enum.NormalId.Right -- the part's X axis is laid along the floor normal (as CurseFx's splats)
 	surface.LightInfluence = 0
+	surface.AlwaysOnTop = true -- a table at the landing must not hide the warning (the user's pick, #157)
 	surface.CanvasSize = Vector2.new(512, 512)
 	surface.Parent = ring
 	local inner = 1 - LauncherFx.EDGE
 	local fill = disc("Fill", LauncherFx.COLOR, surface)
 	fill.Size = UDim2.fromScale(inner, inner)
+	fill.BackgroundTransparency = LauncherFx.FILL_TRANSPARENCY
 	local edge = Instance.new("UIStroke")
 	edge.Name = "Edge"
 	edge.Color = UiStyle.Colors.Ink
@@ -186,29 +199,15 @@ local function newRig(id: string): Rig
 	line.Color = Color3.new(1, 1, 1)
 	line.Thickness = LauncherFx.LINE_PIXELS
 	line.Parent = hole
-	local splat: ImageLabel? = nil
-	if LauncherFx.Images.Splat ~= "" then
-		local image = Instance.new("ImageLabel")
-		image.Name = "Splat"
-		image.BackgroundTransparency = 1
-		image.Size = UDim2.fromScale(1, 1)
-		image.Image = LauncherFx.Images.Splat
-		image.ImageColor3 = LauncherFx.COLOR
-		image.Visible = false
-		image.Parent = surface
-		splat = image
-	end
 	local jelly = newJelly(`Jelly{id}`)
 	ring.Parent = root()
 	return {
 		ring = ring,
-		surface = surface,
-		fill = fill,
-		edge = edge,
 		hole = hole,
 		shadow = shadow,
-		splat = splat,
 		jelly = jelly,
+		jellySize = jelly.Size,
+		goo = LauncherGoo.new(`Goo{id}`, LauncherFx.COLOR, dropCount()),
 	}
 end
 
@@ -238,12 +237,33 @@ local function burstPool(): VfxPool.Pool
 					Drag = 4,
 				}),
 				Splat = make("Splat", {
-					Color = ColorSequence.new(LauncherFx.COLOR),
-					Size = NumberSequence.new(1, 0.3),
-					Lifetime = NumberRange.new(0.5, 0.8),
-					Speed = NumberRange.new(14, 22),
+					Color = ColorSequence.new(LauncherFx.PALE, LauncherFx.COLOR),
+					Size = NumberSequence.new(1.6, 0.4), -- fine spray round the solid lumps
+					Transparency = NumberSequence.new(0.35, 1),
+					Lifetime = NumberRange.new(0.3, 0.5),
+					Speed = NumberRange.new(10, 15), -- times its life: inside the server's 8 stud ring
 					SpreadAngle = Vector2.new(70, 70),
-					Acceleration = Vector3.new(0, -60, 0),
+					Acceleration = Vector3.new(0, -40, 0),
+				}),
+				Spark = make("Spark", {
+					Texture = LauncherFx.Images.Spark,
+					Color = ColorSequence.new(Color3.new(1, 1, 1), LauncherFx.COLOR),
+					Size = NumberSequence.new(1.6, 0.3),
+					LightEmission = 0.6,
+					Lifetime = NumberRange.new(0.12, 0.22),
+					Speed = NumberRange.new(36, 48), -- with its drag: inside the ring too
+					SpreadAngle = Vector2.new(75, 75),
+					Drag = 5,
+					Orientation = Enum.ParticleOrientation.VelocityParallel,
+				}),
+				Flash = make("Flash", {
+					Texture = LauncherFx.Images.Flash,
+					Color = ColorSequence.new(Color3.new(1, 1, 1), LauncherFx.PALE),
+					Size = NumberSequence.new(9, 4),
+					LightEmission = 0.6,
+					Lifetime = NumberRange.new(0.09),
+					Speed = NumberRange.new(0),
+					ZOffset = 1,
 				}),
 			}
 		end, root())
@@ -253,7 +273,7 @@ local function burstPool(): VfxPool.Pool
 	return pool
 end
 
-local function burst(emitter: string, position: Vector3, count: number)
+local function burst(position: Vector3, counts: { [string]: number })
 	local camera = Workspace.CurrentCamera
 	local distance = if camera then (camera.CFrame.Position - position).Magnitude else nil
 	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
@@ -263,7 +283,9 @@ local function burst(emitter: string, position: Vector3, count: number)
 	local rig = VfxPool.acquire(burstPool(), os.clock(), 1, true)
 	if rig then
 		rig.part.CFrame = CFrame.new(position)
-		rig.emitters[emitter]:Emit(count)
+		for emitter, count in counts do
+			rig.emitters[emitter]:Emit(count)
+		end
 	end
 end
 
@@ -384,6 +406,7 @@ end
 local function hide(rig: Rig)
 	rig.ring.Parent = nil
 	rig.jelly.Parent = nil
+	rig.goo.folder.Parent = nil
 end
 
 -- `ReadyAt` 0 = the round is over and the server dropped the launch: nobody gets hit, so show no hit. A splat that
@@ -521,8 +544,9 @@ local function fire(launch: Launch, quiet: boolean)
 	end
 	if not quiet then
 		launch.rig.jelly.Parent = root()
+		launch.rig.goo.folder.Parent = root()
 		local puff = LauncherFxModel.particles(UserInputService.PreferredInput == Enum.PreferredInput.Touch)
-		burst("Puff", payload.origin, puff)
+		burst(payload.origin, { Puff = puff })
 		sound("LauncherThump", payload.origin)
 		sound("LauncherWhistle", payload.landing)
 	end
@@ -535,19 +559,18 @@ local function land(launch: Launch, now: number)
 	launch.landed = true
 	local rig = launch.rig
 	rig.jelly.Parent = nil
-	rig.surface.AlwaysOnTop = false -- the splat is no warning: it must not cover a player standing on it
-	rig.hole.Visible = false
-	rig.shadow.Visible = false
-	local picture = rig.splat
-	if picture then -- the drawn splat takes over from the full ring
-		rig.fill.Visible = false
-		picture.Visible = true
-	end
+	rig.ring.Parent = nil -- the warning is over; the goo is real parts, so unlike the ring it never draws through a player
+	LauncherGoo.clear(rig.goo)
+	rig.goo.folder.Parent = root()
 	if now - launch.payload.landsAt > LauncherFx.LATE_SECONDS then
 		return -- a burst and a splat sound now would claim a hit that is long over
 	end
-	local _, splat = LauncherFxModel.particles(UserInputService.PreferredInput == Enum.PreferredInput.Touch)
-	burst("Splat", launch.payload.landing, splat)
+	local _, splat, sparks = LauncherFxModel.particles(UserInputService.PreferredInput == Enum.PreferredInput.Touch)
+	burst(launch.payload.landing + UP, {
+		Splat = splat,
+		Spark = sparks,
+		Flash = if GuiService.ReducedMotionEnabled then 0 else LauncherFxModel.FLASH_PARTICLES,
+	})
 	sound("LauncherSplat", launch.payload.landing)
 end
 
@@ -566,13 +589,15 @@ local function draw(id: string, launch: Launch, now: number)
 		if not launch.landed then
 			land(launch, now)
 		end
-		local gone = 1 - LauncherFxModel.splatAlpha(payload, now, FOOD.SplatSeconds)
-		rig.fill.BackgroundTransparency = gone
-		rig.edge.Transparency = gone
-		local picture = rig.splat
-		if picture then
-			picture.ImageTransparency = gone
-		end
+		LauncherGoo.splat(
+			rig.goo,
+			-- Turned by the landing time, so two splats in a row don't look the same and every client agrees.
+			CFrame.new(payload.landing) * CFrame.Angles(0, payload.landsAt * 2.4 % (math.pi * 2), 0),
+			now - payload.landsAt,
+			LauncherFxModel.splatAlpha(payload, now, FOOD.SplatSeconds),
+			payload.radius,
+			LauncherFxModel.motion(GuiService.ReducedMotionEnabled)
+		)
 		return
 	end
 	local inner = 1 - LauncherFx.EDGE
@@ -582,15 +607,16 @@ local function draw(id: string, launch: Launch, now: number)
 		local station = stationOf(payload.launcherId)
 		if station then
 			local crank = LauncherFxModel.windUp(payload, now)
-			local shake = math.sin(now * 55)
-				* LauncherFx.SHAKE_STUDS
-				* crank
-				* LauncherFxModel.motion(GuiService.ReducedMotionEnabled)
+			local motion = LauncherFxModel.motion(GuiService.ReducedMotionEnabled)
+			local shake = math.sin(now * 55) * LauncherFx.SHAKE_STUDS * crank * motion
 			local arm = station.arm
 			if arm then
 				arm:PivotTo(station.armPivot * CFrame.Angles(math.rad(-LauncherFx.CRANK_DEGREES * crank), 0, 0))
 			end
 			station.jelly.CFrame = station.jellyCFrame + Vector3.new(shake, -0.4 * crank, 0)
+			-- Pressed flat while the arm cranks back; it springs up as it leaves.
+			local press = crank * motion
+			station.jelly.Size = station.jellySize * Vector3.new(1 + 0.12 * press, 1 - 0.2 * press, 1 + 0.12 * press)
 		end
 		return
 	end
@@ -598,9 +624,11 @@ local function draw(id: string, launch: Launch, now: number)
 		fire(launch, false)
 	end
 	local t = LauncherFxModel.flight(payload, now)
-	-- One slow tumble over the flight (a quarter of it under Reduced Motion).
-	rig.jelly.CFrame = CFrame.new(LauncherFxModel.arc(payload, t, FOOD.ArcApexStuds))
-		* CFrame.Angles(t * math.pi * 2 * LauncherFxModel.motion(GuiService.ReducedMotionEnabled), 0, 0)
+	local cframe, scale =
+		LauncherGooModel.flight(payload, t, FOOD.ArcApexStuds, LauncherFxModel.motion(GuiService.ReducedMotionEnabled))
+	rig.jelly.CFrame = cframe
+	rig.jelly.Size = rig.jellySize * scale
+	LauncherGoo.flight(rig.goo, payload, now - payload.firesAt, t, FOOD.ArcApexStuds)
 	local shadow = inner * LauncherFx.SHADOW * t
 	rig.shadow.Size = UDim2.fromScale(shadow, shadow)
 end
@@ -628,7 +656,10 @@ function LauncherFx.onFired(payload: any, now: number?): boolean
 	end
 	local id: string = payload.launcherId
 	local rig = rigs[id]
-	if rig == nil then
+	if rig == nil or #rig.goo.drops ~= dropCount() then -- none yet, or the player switched between touch and mouse
+		if rig then
+			hide(rig)
+		end
 		rig = newRig(id)
 		rigs[id] = rig
 	end
@@ -636,17 +667,9 @@ function LauncherFx.onFired(payload: any, now: number?): boolean
 	rig.ring.Size = Vector3.new(0.08, payload.radius * 2, payload.radius * 2)
 	rig.ring.CFrame = CFrame.new(payload.landing + UP * 0.06) * CFrame.Angles(0, 0, math.rad(90))
 	rig.ring.Parent = root()
-	rig.surface.AlwaysOnTop = true -- a table at the landing must not hide the warning (the user's pick, #157)
 	rig.jelly.Parent = nil
-	rig.fill.Visible = true
-	rig.fill.BackgroundTransparency = LauncherFx.FILL_TRANSPARENCY
-	rig.edge.Transparency = 0
-	local picture = rig.splat
-	if picture then
-		picture.Visible = false
-	end
-	rig.hole.Visible = true
-	rig.shadow.Visible = true
+	rig.goo.folder.Parent = nil
+	LauncherGoo.clear(rig.goo)
 	rig.shadow.Size = UDim2.fromScale(0, 0)
 	launches[id] = { payload = payload, rig = rig, fired = false, landed = false }
 	local station = stationOf(id)

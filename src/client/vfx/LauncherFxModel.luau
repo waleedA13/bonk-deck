@@ -10,10 +10,13 @@ local LauncherFxModel = {}
 
 LauncherFxModel.FADE_SECONDS = 0.5 -- the splat fades over its last half second
 LauncherFxModel.REDUCED_MOTION = 0.25 -- shake and pulse scale under GuiService.ReducedMotionEnabled
--- Burst counts at full quality; nothing else in a launch emits. Touch (quality 0.6): 6 + 14 = 20 live at most,
--- under Config.FoodLauncher.MaxPhoneParticles (30). The spec checks it.
+-- Counts at full quality; nothing else in a launch emits. The solid drops count too, though they aren't particles.
+-- Touch (quality 0.6): 6 + 7 + 5 + 10 + 1 = 29, under Config.FoodLauncher.MaxPhoneParticles (30). The spec checks it.
 LauncherFxModel.PUFF_PARTICLES = 10 -- at the launcher when the jelly leaves
-LauncherFxModel.SPLAT_PARTICLES = 24 -- at the landing
+LauncherFxModel.SPLAT_PARTICLES = 12 -- fine spray at the landing
+LauncherFxModel.SPARK_PARTICLES = 9 -- streaks at the landing
+LauncherFxModel.DROPS = 16 -- LauncherGoo's flying lumps
+LauncherFxModel.FLASH_PARTICLES = 1
 
 export type Plate = "Off" | "Ready" | "Cooling"
 export type Phase = "WindUp" | "Flight" | "Splat" | "Done"
@@ -114,11 +117,13 @@ function LauncherFxModel.loudness(distance: number): number
 	return math.clamp(1 - (distance - 30) / 90 * 0.7, 0.3, 1)
 end
 
--- The launch puff's and the splat's burst counts for this device.
-function LauncherFxModel.particles(touch: boolean): (number, number)
+-- The launch puff's, the splat's spray and sparks, and the solid drops' counts for this device.
+function LauncherFxModel.particles(touch: boolean): (number, number, number, number)
 	local detail = VfxBudget.quality(touch)
 	return VfxBudget.count(LauncherFxModel.PUFF_PARTICLES, detail),
-		VfxBudget.count(LauncherFxModel.SPLAT_PARTICLES, detail)
+		VfxBudget.count(LauncherFxModel.SPLAT_PARTICLES, detail),
+		VfxBudget.count(LauncherFxModel.SPARK_PARTICLES, detail),
+		VfxBudget.count(LauncherFxModel.DROPS, detail)
 end
 
 return table.freeze(LauncherFxModel)

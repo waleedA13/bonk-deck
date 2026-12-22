@@ -196,15 +196,19 @@ end)
 
 describe("LauncherFxModel.particles", function()
 	it("stays at or under the phone cap per launch on touch", function()
-		local puff, splat = LauncherFxModel.particles(true)
-		expect(puff >= 1).toBe(true)
-		expect(splat >= 1).toBe(true)
-		expect(puff + splat <= Config.FoodLauncher.MaxPhoneParticles).toBe(true)
+		local puff, splat, sparks, drops = LauncherFxModel.particles(true)
+		for _, count in { puff, splat, sparks, drops } do
+			expect(count >= 1).toBe(true)
+		end
+		local all = puff + splat + sparks + drops + LauncherFxModel.FLASH_PARTICLES
+		expect(all <= Config.FoodLauncher.MaxPhoneParticles).toBe(true)
 	end)
 
 	it("gives other devices the full bursts", function()
-		local puff, splat = LauncherFxModel.particles(false)
+		local puff, splat, sparks, drops = LauncherFxModel.particles(false)
 		expect(puff).toBe(LauncherFxModel.PUFF_PARTICLES)
 		expect(splat).toBe(LauncherFxModel.SPLAT_PARTICLES)
+		expect(sparks).toBe(LauncherFxModel.SPARK_PARTICLES)
+		expect(drops).toBe(LauncherFxModel.DROPS)
 	end)
 end)
