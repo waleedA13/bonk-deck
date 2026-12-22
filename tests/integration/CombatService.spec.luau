@@ -582,7 +582,7 @@ describe("CombatService.request", function()
 		block(Vector3.new(0, 0.75, -4), Vector3.new(20, 7.5, 1))
 		local shooter = combatant("Shooter", Vector3.zero, t)
 		local _, target = combatant("Target", Vector3.new(0, 0, -30), t)
-		local origin = Vector3.new(0, 6, 0)
+		local origin = Vector3.new(0, 8, 0) -- high enough that a shot from here would clear the cover and hit
 		local direction = (Vector3.new(0, 0, -30) - origin).Unit
 		CombatService.request(shooter, fire(1, origin, direction, t), t)
 		local results = CombatService.step(t + 1)

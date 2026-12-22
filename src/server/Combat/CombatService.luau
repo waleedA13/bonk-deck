@@ -2,9 +2,8 @@
 -- Combat on the server (#4). A client sends Remotes.Fire ("I fired"); this service checks it in this order:
 -- request limit, payload shape and values, shooter alive (and not knocked out this life), shot id newer, live
 -- shot cap, the client's muzzle near the server's buffered chest of the shooter, chest in open space, reload,
--- fire rate. An accepted shot is fired from the SERVER's muzzle (its
--- own chest of the shooter plus the aim, pulled back from a wall), broadcast (Remotes.ShotFired) and simulated
--- here from its clamped fire time (ProjectileSim): walls by a sphere cast the projectile's size, players where the
+-- fire rate. An accepted shot is fired from the SERVER's muzzle (its own chest of the shooter plus the aim, pulled
+-- back from a wall), broadcast (Remotes.ShotFired) and simulated here from its clamped fire time (ProjectileSim): walls by a sphere cast the projectile's size, players where the
 -- shooter saw them (position history, rewound by half its ping plus the interpolation delay, with the fire time
 -- backdate and the rewind capped together). A hit takes health off the target and fires HitLanded (and Knockout
 -- once per life). The client never claims a hit.
