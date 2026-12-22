@@ -57,3 +57,13 @@ Modelled in Blender for this game from our own drawings, not from the pack or an
 | 108652124188507 | 114529709476804 | BD_BoardNoodles_B3_sRGB | 1,772 | `Murals/MenuBoard_N/NoodlesB3` and its copy in `Props/SpawnScreens/MiniMenu_SpawnScreen6/TileIcon_noodles` |
 
 The first pizza upload (97120738442199) stored linear colours and showed too dark; it is not used and can be archived.
+
+## Card backgrounds (#111, original, not from the pack)
+
+Our own art for full cards (`UiKit.CARD_PICTURES`): drawn for this game from our own brief (image-generated, then cut out and recoloured with a script). References were study only (HANDOFF rule 8). Uploaded on 2026-12-22, private, owned by the group 237084865.
+
+| Decal id | Image id | Image | Use |
+|---|---|---|---|
+| 130391356674700 | 72975115583885 | BonkDeck_Card_Mid | background of a Mid card |
+| 74824384849294 | 86861387704772 | BonkDeck_Card_Based | background of a Based card |
+| 91451973910750 | 109933084793235 | BonkDeck_Card_Goated | background of a Goated card |

@@ -24,6 +24,7 @@ local Cards = require(ReplicatedStorage.Shared.Cards)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Hud = require(script.Parent.Hud)
 local HudModel = require(script.Parent.HudModel)
+local UiKit = require(script.Parent.UiKit)
 local StormMath = require(script.Parent.Parent.vfx.StormMath)
 local StormWall = require(script.Parent.Parent.vfx.StormWall)
 
@@ -273,6 +274,7 @@ function HudController.start()
 	end
 	local player = Players.LocalPlayer
 	local playerGui = player:WaitForChild("PlayerGui")
+	UiKit.warmPictures(playerGui)
 	local hud = Hud.new(playerGui, {
 		memeMode = player:GetAttribute("SettingMemeMode") ~= 0, -- the Meme Mode setting (#18); on until it's set
 		reducedMotion = GuiService.ReducedMotionEnabled,

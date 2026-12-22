@@ -197,6 +197,125 @@ describe("UiKit.card", function()
 		expect(mid:FindFirstChild("Rainbow")).toBeNil()
 	end)
 
+	describe("with a picture for the tier", function()
+		local before = table.clone(UiKit.CARD_PICTURES)
+		beforeEach(function()
+			for tier in before do
+				UiKit.CARD_PICTURES[tier] = "rbxassetid://0"
+			end
+		end)
+		afterEach(function()
+			for tier, id in before do
+				UiKit.CARD_PICTURES[tier] = id
+			end
+		end)
+
+		it("puts it behind a full Mid, Based or Goated card and keeps the name, the word and the pips", function()
+			for _, tier in { "Common", "Rare", "Epic" } do
+				local card = UiKit.card("Card", root, { name = "X", tier = tier }, {})
+				local picture = child(card, "Picture")
+				expect(picture.Image).toBe("rbxassetid://0")
+				for _, name in { "ArtWindow", "Banner", "Effect", "Tier", "Pips" } do
+					expect(child(card, name).ZIndex > picture.ZIndex).toBe(true)
+				end
+			end
+		end)
+
+		it("keeps the words inside the picture's panels and gives the effect all of its panel", function()
+			local card = UiKit.card("Card", root, { name = "X", tier = "Rare" }, {})
+			UiKit.showPicture(card)
+			local effect = child(card, "Effect")
+			expect(child(card, "Banner").Size.X.Scale <= 0.846).toBe(true)
+			expect(effect.Size.X.Scale <= 0.857).toBe(true)
+			expect(effect.Position.Y.Scale >= 0.6).toBe(true)
+			expect(effect.Position.Y.Scale + effect.Size.Y.Scale <= 0.781).toBe(true) -- the panel ends at 0.777
+			-- Three lines at the smallest size on the pack summary of a small phone (a card 143 px tall).
+			local smallest = (effect:FindFirstChildOfClass("UITextSizeConstraint") :: UITextSizeConstraint).MinTextSize
+			expect(3 * smallest <= effect.Size.Y.Scale * 143).toBe(true)
+		end)
+
+		it("puts the rank word left of the picture's badge and the pips right of it", function()
+			local card = UiKit.card("Card", root, { name = "X", tier = "Epic" }, {})
+			UiKit.showPicture(card)
+			local word, row = child(card, "Tier"), child(card, "Pips")
+			local function sides(piece: any): (number, number)
+				local left = piece.Position.X.Scale - piece.AnchorPoint.X * piece.Size.X.Scale
+				return left, left + piece.Size.X.Scale
+			end
+			local wordLeft, wordRight = sides(word)
+			local rowLeft, rowRight = sides(row)
+			expect(wordLeft >= 0.055 and wordRight <= 0.32).toBe(true) -- the badges reach from 0.32 to 0.68
+			-- "Common" is 26.2 px wide at 7 in the font, in a box of 26.4 px on the pack summary of a small phone.
+			expect((word:FindFirstChildOfClass("UITextSizeConstraint") :: UITextSizeConstraint).MinTextSize <= 7).toBe(
+				true
+			)
+			expect(rowLeft >= 0.68 and rowRight <= 0.945).toBe(true)
+			-- A pip is as wide as the row is tall, on a card of 512 by 720, with 0.04 of the row between two.
+			expect(3 * row.Size.Y.Scale * 720 / 512 <= (1 - 2 * 0.04) * row.Size.X.Scale).toBe(true)
+			for _, piece in { word, row } do
+				local top = piece.Position.Y.Scale - piece.AnchorPoint.Y * piece.Size.Y.Scale
+				expect(top >= 0.8 and top + piece.Size.Y.Scale <= 0.96).toBe(true)
+			end
+		end)
+
+		it("drops the flat fill and outlines for a loaded picture, also when the icon's window turns white", function()
+			local card = UiKit.card("Card", root, { name = "X", tier = "Epic" }, {})
+			UiKit.showPicture(card)
+			local art = child(card, "ArtWindow")
+			art.BackgroundTransparency = 0 -- what CardArt does while an icon loads
+			expect(child(card, "Picture").ImageTransparency).toBe(0)
+			expect(card.BackgroundTransparency).toBe(1)
+			expect(card:FindFirstChildOfClass("UIStroke")).toBeNil()
+			expect(art:FindFirstChildOfClass("UIStroke")).toBeNil()
+			expect(art:FindFirstChildOfClass("UIGradient").Transparency).toEqual(NumberSequence.new(1))
+		end)
+
+		it("leaves small cards, Aura Farmer and Brainrot flat", function()
+			local small = UiKit.card("Card", root, { name = "X", tier = "Epic" }, { compact = true })
+			expect(small:FindFirstChild("Picture")).toBeNil()
+			for _, tier in { "Legendary", "Mythic" } do
+				local card = UiKit.card("Card", root, { name = "X", tier = tier }, {})
+				expect(card:FindFirstChild("Picture")).toBeNil()
+			end
+		end)
+
+		it("draws every tier's picture once ahead of the first card, too small to see and under everything", function()
+			UiKit.warmPictures(root)
+			UiKit.warmPictures(root) -- a second HUD adds nothing
+			local guis = 0
+			for _, piece in root:GetChildren() do
+				guis += if piece.Name == "CardPictures" then 1 else 0
+			end
+			expect(guis).toBe(1)
+			local gui = child(root, "CardPictures")
+			expect(gui.DisplayOrder < 0).toBe(true)
+			for tier, id in UiKit.CARD_PICTURES do
+				local picture = child(gui, tier)
+				expect(picture.Image).toBe(id)
+				expect(picture.ImageTransparency >= 0.98).toBe(true)
+				expect(picture.Size).toEqual(UDim2.fromOffset(2, 2))
+			end
+		end)
+
+		it("looks exactly like the flat card until the picture has loaded", function()
+			local card = UiKit.card("Card", root, { name = "X", tier = "Rare" }, {})
+			UiKit.CARD_PICTURES.Rare = ""
+			local flat = UiKit.card("Flat", root, { name = "X", tier = "Rare" }, {})
+			expect(child(card, "Picture").ImageTransparency).toBe(1)
+			expect(card.BackgroundTransparency).toBe(0)
+			expect(border(card).Enabled).toBe(true)
+			for _, name in { "ArtWindow", "Banner", "Effect", "Tier", "Pips" } do
+				local piece, same = child(card, name), child(flat, name)
+				expect(piece.Position).toEqual(same.Position)
+				expect(piece.Size).toEqual(same.Size)
+				local limit = piece:FindFirstChildOfClass("UITextSizeConstraint")
+				if limit then
+					expect(limit.MinTextSize).toBe(same:FindFirstChildOfClass("UITextSizeConstraint").MinTextSize)
+				end
+			end
+		end)
+	end)
+
 	it("treats an unknown tier as Mid instead of erroring", function()
 		local card = UiKit.card("Card", root, { name = "X", tier = "Nope" }, {})
 		expect(card.BackgroundColor3).toEqual(UiStyle.Rarity.Common.color)
