@@ -193,7 +193,7 @@ function MapVoteScreen.new(parent: Instance, onTap: (slot: number) -> (), reduce
 	backdrop.Name = "MapVoteBackdrop"
 	backdrop.ResetOnSpawn = false
 	backdrop.ScreenInsets = Enum.ScreenInsets.None
-	backdrop.DisplayOrder = 18 -- over the HUD (10), under the main menu (20)
+	backdrop.DisplayOrder = 17 -- over the HUD (10), under the main menu (20)
 	backdrop.Enabled = false
 	local dim = Instance.new("Frame")
 	dim.Name = "Dim"
@@ -216,7 +216,7 @@ function MapVoteScreen.new(parent: Instance, onTap: (slot: number) -> (), reduce
 	gui.ResetOnSpawn = false
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
-	gui.DisplayOrder = 19
+	gui.DisplayOrder = 18 -- under the announcer's MatchWin caption (19)
 	gui.Enabled = false
 
 	local title = UiKit.label("Title", gui, 64)
