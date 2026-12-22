@@ -23,6 +23,7 @@ local PacksMachine = require(script.Parent.PacksMachine)
 local PacksModel = require(script.Parent.PacksModel)
 local PacksTimeline = require(script.Parent.PacksTimeline)
 local PacksTiming = require(script.Parent.PacksTiming)
+local SettingsController = require(script.Parent.Parent.Settings.SettingsController)
 
 local PacksScreen = {}
 
@@ -40,7 +41,7 @@ local HALO = Vector2.new(990, 1060)
 local CARD_SCALE = 2.4 -- UiKit.card is built at 1 / this, so its words and outlines grow with it
 local SUMMARY_HOLD = 0.6 -- the summary waits here for the player; after it the timeline closes
 local SLOTS = 3 -- shortcut: the timeline spreads exactly three cards, retime it if Config.Packs.CardsPerPack changes
-local GOATED = "#A24CFF" -- the timeline's top tint, shown as the card's own tier colour so later tiers fit
+local TAP_GUARD = 0.4 -- seconds a new button ignores presses, so a double tap on VEND can't skip the show or open another
 local CELLS = Config.Packs.MaxCardLevel
 local CELL_STEP = 58
 
@@ -76,6 +77,7 @@ local POOLS: { [string]: number } = { Bits = 26, Stars = 10 }
 
 export type Callbacks = {
 	vend: () -> (),
+	idle: () -> (), -- the machine is ready again
 	-- Sounds for the part of a phase between two local times (PacksSounds); never the only signal.
 	cue: ((rows: string, from: number, to: number, levelUp: boolean) -> ())?,
 }
@@ -122,6 +124,8 @@ export type Screen = {
 	again: Plate,
 	menuBadge: Frame?,
 	menuCount: TextLabel?,
+	menuButton: TextButton?,
+	rename: () -> (),
 	packs: number?,
 	phase: Phase,
 	startedAt: number,
@@ -231,11 +235,24 @@ local function plate(
 	return made
 end
 
+local tint = PacksModel.tint
+
+-- The summary came up under the player's finger a moment ago.
+local function fresh(screen: Screen): boolean
+	local clock = screen.clock
+	return clock ~= nil and os.clock() - screen.startedAt < clock.summary + TAP_GUARD
+end
+
 local function memeMode(): boolean
 	return Players.LocalPlayer:GetAttribute("SettingMemeMode") ~= 0
 end
 
-local function buildOdds(stage: Frame, rows: { PacksModel.OddsRow }, pity: PacksModel.Pity): (CanvasGroup, TextLabel)
+local function buildOdds(
+	stage: Frame,
+	rows: { PacksModel.OddsRow },
+	pity: PacksModel.Pity
+): (CanvasGroup, TextLabel, () -> ())
+	local named: { [string]: TextLabel } = {}
 	local odds = Instance.new("CanvasGroup")
 	odds.Name = "Odds"
 	odds.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -283,7 +300,7 @@ local function buildOdds(stage: Frame, rows: { PacksModel.OddsRow }, pity: Packs
 		name.TextColor3 = UiStyle.rarity(row.tier).color:Lerp(WHITE, 0.25)
 		name.TextXAlignment = Enum.TextXAlignment.Left
 		name.ZIndex = 3
-		name.Text = UiStyle.tierName(row.tier, memeMode())
+		named[row.tier] = name
 		local percent = words(`Percent{i}`, odds, 72, at(1610, y), span(230, height * 0.7))
 		percent.TextXAlignment = Enum.TextXAlignment.Right
 		percent.ZIndex = 3
@@ -311,11 +328,17 @@ local function buildOdds(stage: Frame, rows: { PacksModel.OddsRow }, pity: Packs
 	local promise = words("Pity", odds, 40, at(1330, 735), span(960, 116))
 	promise.TextWrapped = true
 	promise.ZIndex = 3
-	promise.Text = PacksModel.pityLine(UiStyle.tierName(pity.tier, memeMode()))
 	local note = words("Note", odds, 40, at(1330, 820), span(960, 56))
 	note.TextColor3 = World.ButterWall
 	note.ZIndex = 3
-	return odds, note
+	-- Tier names follow the Meme Mode setting, so they are written each time the screen opens.
+	local function rename()
+		for tier, label in named do
+			label.Text = UiStyle.tierName(tier, memeMode())
+		end
+		promise.Text = PacksModel.pityLine(UiStyle.tierName(pity.tier, memeMode()))
+	end
+	return odds, note, rename
 end
 
 local function buildSlot(stage: Frame, i: number): Slot
@@ -462,6 +485,9 @@ function PacksScreen.new(
 		{ x = 1210, y = 1002, w = 500, h = 130 },
 		20,
 		function()
+			if fresh(screen) then
+				return
+			end
 			PacksScreen.reset(screen)
 			callbacks.vend()
 		end
@@ -473,7 +499,7 @@ function PacksScreen.new(
 	closeButton.ZIndex = 20
 	grow(closeButton, 2.8)
 
-	local odds, note = buildOdds(stage, rows, pity)
+	local odds, note, rename = buildOdds(stage, rows, pity)
 	screen = {
 		gui = gui,
 		scale = scale,
@@ -483,6 +509,7 @@ function PacksScreen.new(
 		sign = sign,
 		odds = odds,
 		note = note,
+		rename = rename,
 		layers = layers,
 		flood = cover("Flood", 8, WHITE),
 		flash = cover("Flash", 18, WHITE),
@@ -501,6 +528,7 @@ function PacksScreen.new(
 		again = again,
 		menuBadge = nil,
 		menuCount = nil,
+		menuButton = nil,
 		packs = nil,
 		phase = "Idle",
 		startedAt = 0,
@@ -548,17 +576,10 @@ type Poses = { [string]: Pose }
 -- The part of a pose a card needs; resting cards have no row of their own.
 type Place = { sx: number, sy: number, rotation: number, transparency: number, x: number, y: number }
 
-local function tint(name: string?, accent: Color3): Color3
-	if name == nil or name == "palette" then
-		return WHITE
-	end
-	return if name == "rarity" or name == GOATED then accent else Color3.fromHex(name)
-end
-
 local function drawLayers(screen: Screen, poses: Poses, accent: Color3)
 	for name, image in screen.layers do
 		local pose: Pose?, def = poses[name], LAYERS[name]
-		image.Visible = pose ~= nil
+		image.Visible = pose ~= nil and not (screen.reducedMotion and name == "Streaks")
 		if pose then
 			local lift = ((def.pivotY or 0.5) - 0.5) * def.h * (1 - pose.sy)
 			image.Position = UDim2.fromOffset(def.x + pose.x, def.y + pose.y + lift)
@@ -577,7 +598,10 @@ local function drawLayers(screen: Screen, poses: Poses, accent: Color3)
 	local flood: Pose? = poses.Flood
 	screen.flood.Visible = flood ~= nil
 	if flood then
-		screen.flood.BackgroundTransparency = flood.transparency
+		-- calmer with reduced motion: a full colour flood is close to a flash
+		screen.flood.BackgroundTransparency = if screen.reducedMotion
+			then math.max(flood.transparency, 0.4)
+			else flood.transparency
 		screen.flood.BackgroundColor3 = tint(flood.tint, accent)
 	end
 	local flash: Pose? = poses.WhiteFlash
@@ -826,8 +850,10 @@ end
 -- Back to the machine, ready for the next press.
 function PacksScreen.reset(screen: Screen)
 	enter(screen, "Idle")
+	screen.vend.button.Visible = true -- a hidden button can't take focus
 	focus(screen, screen.vend.button)
 	sink(screen.vend, false)
+	screen.callbacks.idle()
 end
 
 local function step(screen: Screen)
@@ -870,6 +896,7 @@ function PacksScreen.show(screen: Screen)
 		return
 	end
 	screen.note.Text = PacksModel.WORDS.earned
+	screen.rename()
 	screen.gui.Enabled = true
 	PacksScreen.reset(screen)
 	table.insert(
@@ -881,8 +908,22 @@ function PacksScreen.show(screen: Screen)
 	table.insert(
 		screen.connections,
 		UserInputService.InputBegan:Connect(function(input: InputObject)
-			if input.KeyCode == Enum.KeyCode.ButtonB and screen.closeButton.Visible then
-				PacksScreen.hide(screen)
+			local close = input.KeyCode == Enum.KeyCode.ButtonB and screen.closeButton.Visible
+			if close and not SettingsController.isOpen() then
+				task.defer(PacksScreen.hide, screen) -- still open while the menu sees this B, so it keeps its page
+			end
+		end)
+	)
+	table.insert(
+		screen.connections,
+		UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(function()
+			for _, button in
+				{ screen.again.button, screen.done.button, screen.vend.button, screen.skipButton } :: { GuiButton }
+			do
+				if button.Visible then
+					focus(screen, button)
+					break
+				end
 			end
 		end)
 	)
@@ -897,6 +938,10 @@ function PacksScreen.hide(screen: Screen)
 	local selected = GuiService.SelectedObject
 	if selected and selected:IsDescendantOf(screen.gui) then
 		GuiService.SelectedObject = nil
+	end
+	local back = screen.menuButton
+	if back then
+		focus(screen, back)
 	end
 	screen.gui.Enabled = false
 end
@@ -985,13 +1030,15 @@ function PacksScreen.reveal(screen: Screen, cards: { Types.PackCard })
 	end)
 	screen.clock = PacksModel.clock(ordered)
 	enter(screen, "Open")
+	screen.skipButton.Visible = true
 	focus(screen, screen.skipButton)
 end
 
 -- Straight to the summary. Nothing is lost: the server saved the cards before it answered.
 function PacksScreen.skip(screen: Screen)
 	local clock = screen.clock
-	if screen.phase == "Open" and clock and os.clock() - screen.startedAt < clock.summary then
+	local elapsed = os.clock() - screen.startedAt
+	if screen.phase == "Open" and clock and elapsed >= TAP_GUARD and elapsed < clock.summary then
 		screen.startedAt = os.clock() - clock.summary
 	end
 end
@@ -999,7 +1046,7 @@ end
 -- Leaves the summary: the cards drop away and the machine comes back.
 function PacksScreen.finish(screen: Screen)
 	local clock = screen.clock
-	if screen.phase == "Open" and clock then
+	if screen.phase == "Open" and clock and not fresh(screen) then
 		screen.phase = "Closing"
 		screen.startedAt = os.clock() - clock.summary - SUMMARY_HOLD
 	end
@@ -1022,7 +1069,7 @@ function PacksScreen.menuButton(screen: Screen, parent: Instance): TextButton
 	holder.Size = UDim2.fromOffset(34, 34)
 	local number = UiKit.number("Count", face, 20)
 	number.Size = UDim2.fromScale(1, 1)
-	screen.menuBadge, screen.menuCount = holder, number
+	screen.menuBadge, screen.menuCount, screen.menuButton = holder, number, button
 	PacksScreen.setPacks(screen, screen.packs)
 	return button
 end

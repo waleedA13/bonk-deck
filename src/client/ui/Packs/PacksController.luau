@@ -25,6 +25,7 @@ local screen: PacksScreen.Screen? = nil
 local send: () -> () = function() end
 local request = 0 -- counts presses, so a late timeout can't end a newer one
 local waiting = false
+local later: { { Types.PackCard } } = {} -- opened packs that answered too late to show at once
 
 local function refuse(s: PacksScreen.Screen, reason: Types.PackRefusal)
 	Sfx.play("Refused")
@@ -55,9 +56,16 @@ local function vend()
 	task.delay(ANSWER_TIMEOUT, function()
 		if waiting and request == mine then
 			waiting = false
-			refuse(s, "BadPayload")
+			PacksScreen.refuse(s, PacksModel.WORDS.Late) -- the pack may still have opened
 		end
 	end)
+end
+
+local function idle()
+	local cards = table.remove(later, 1)
+	if screen and cards then
+		PacksScreen.reveal(screen, cards)
+	end
 end
 
 function PacksController.onPackState(payload: unknown)
@@ -75,25 +83,26 @@ function PacksController.onPackResult(payload: unknown)
 	if result.packs then
 		PacksScreen.setPacks(screen, result.packs)
 	end
-	if not waiting then
-		return -- answered after the timeout: the cards are saved, only the show is skipped
+	local answer = PacksModel.answer(result.ok and #result.cards > 0, waiting, PacksScreen.ready(screen))
+	if answer == "Later" then
+		table.insert(later, result.cards)
+		return
 	end
 	waiting = false
-	if result.ok and #result.cards > 0 then
+	if answer == "Reveal" then
 		PacksScreen.reveal(screen, result.cards)
-	else
+	elseif answer == "Refuse" then
 		refuse(screen, result.reason or "BadPayload")
 	end
+end
+
+function PacksController.isOpen(): boolean
+	return screen ~= nil and screen.gui.Enabled
 end
 
 -- The menu's PACKS button, or nil before start(); the menu places and sizes it.
 function PacksController.menuButton(parent: Instance): TextButton?
 	return if screen then PacksScreen.menuButton(screen, parent) else nil
-end
-
--- For the Studio preview: where a press goes instead of the server.
-function PacksController.setSender(new: () -> ())
-	send = new
 end
 
 function PacksController.start()
@@ -105,7 +114,7 @@ function PacksController.start()
 		PacksModel.oddsRows(PackOdds.tiers(Cards.all())),
 		PacksModel.pity(),
 		GuiService.ReducedMotionEnabled,
-		{ vend = vend, cue = cue }
+		{ vend = vend, idle = idle, cue = cue }
 	)
 	screen = s
 	GuiService:GetPropertyChangedSignal("ReducedMotionEnabled"):Connect(function()

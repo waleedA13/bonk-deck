@@ -30,6 +30,7 @@ local WORDS = table.freeze({
 	NoPacks = "No packs yet. Level up to earn one!",
 	BadPayload = "That didn't work. Try again.",
 	NotLoaded = "Still loading your cards...",
+	Late = "Taking a while. Your cards are safe.",
 	New = "NEW!",
 	LevelUp = "LEVEL %d!",
 	Max = "+%d CELLS",
@@ -233,6 +234,26 @@ function PacksModel.clock(cards: { Types.PackCard }): Clock
 		t += PacksTimeline.length((PacksTiming :: any)[`Flip{key}`])
 	end
 	return { vend = best, keys = keys, flips = flips, summary = t }
+end
+
+-- What to do with the server's answer. `opened`: it holds cards; `waiting`: a press still waits for it; `ready`: the
+-- machine is idle. An answer past the timeout still opened its pack, so it is shown now or after the current one.
+function PacksModel.answer(opened: boolean, waiting: boolean, ready: boolean): "Reveal" | "Later" | "Refuse" | "Ignore"
+	if opened then
+		return if waiting or ready then "Reveal" else "Later"
+	end
+	return if waiting then "Refuse" else "Ignore"
+end
+
+local GOATED = "#A24CFF" -- the timeline's top tint, shown as the card's own tier colour so later tiers fit
+
+-- A timeline tint as a colour. `best` is the active card's tier colour, or the pack's best card's while it vends: it
+-- may only show where the timeline has climbed to it.
+function PacksModel.tint(name: string?, best: Color3): Color3
+	if name == nil or name == "palette" then
+		return Color3.new(1, 1, 1)
+	end
+	return if name == "rarity" or name == GOATED then best else Color3.fromHex(name)
 end
 
 -- The line shown when the server didn't open a pack.

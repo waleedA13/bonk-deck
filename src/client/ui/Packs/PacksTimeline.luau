@@ -19,7 +19,6 @@ export type Pose = {
 	tint: string?,
 	count: number,
 	u: number, -- linear progress through the row, for flipbooks and particle ages
-	t0: number, -- the row's start, so a layer can tell a new row from the same one
 }
 
 local function lerp(a: number, b: number, k: number): number
@@ -45,7 +44,6 @@ function PacksTimeline.sample(rows: { PacksTiming.Row }, t: number, slot: number
 				tint = r.tint,
 				count = r.count,
 				u = u,
-				t0 = r.t0,
 			}
 		end
 	end

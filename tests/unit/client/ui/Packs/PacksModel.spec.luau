@@ -257,6 +257,30 @@ describe("PacksModel.clock", function()
 	end)
 end)
 
+describe("PacksModel.tint", function()
+	it("shows the best card's colour only where the timeline has climbed to it", function()
+		local best = Color3.new(1, 0.5, 0)
+		expect(PacksModel.tint("#9AA3AD", best)).toEqual(Color3.fromHex("#9AA3AD"))
+		expect(PacksModel.tint("#3B8CFF", best)).toEqual(Color3.fromHex("#3B8CFF"))
+		expect(PacksModel.tint("#A24CFF", best)).toEqual(best)
+		expect(PacksModel.tint("rarity", best)).toEqual(best)
+		expect(PacksModel.tint(nil, best)).toEqual(Color3.new(1, 1, 1))
+	end)
+end)
+
+describe("PacksModel.answer", function()
+	it("shows every opened pack, even one that answers late", function()
+		expect(PacksModel.answer(true, true, false)).toBe("Reveal") -- the press is waiting
+		expect(PacksModel.answer(true, false, true)).toBe("Reveal") -- gave up waiting, still at the machine
+		expect(PacksModel.answer(true, false, false)).toBe("Later") -- another pack is playing, or the screen is closed
+	end)
+
+	it("refuses only a press that still waits", function()
+		expect(PacksModel.answer(false, true, false)).toBe("Refuse")
+		expect(PacksModel.answer(false, false, true)).toBe("Ignore")
+	end)
+end)
+
 describe("PacksModel.refusal", function()
 	it("has words for every refusal", function()
 		for _, reason in { "NoPacks", "BadPayload", "NotLoaded" } do

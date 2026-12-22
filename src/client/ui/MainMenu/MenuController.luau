@@ -189,7 +189,7 @@ local function raiseSettings(m: MainMenu.Menu)
 	local playerGui = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
 	local gui = playerGui and playerGui:FindFirstChild("Settings")
 	if gui and gui:IsA("ScreenGui") then
-		gui.DisplayOrder = math.max(gui.DisplayOrder, m.gui.DisplayOrder + 1)
+		gui.DisplayOrder = math.max(gui.DisplayOrder, m.gui.DisplayOrder + 5) -- over the pack screen (25) too
 	end
 end
 
@@ -535,7 +535,9 @@ function MenuController.start()
 		connections,
 		UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(function()
 			if m.gui.Enabled then
-				selectForGamepad(m)
+				if not PacksController.isOpen() then -- the pack screen takes its own focus
+					selectForGamepad(m)
+				end
 				task.defer(setHudVisible, false) -- after TouchControls turns its buttons back on for the new device
 			end
 		end)
@@ -563,7 +565,8 @@ function MenuController.start()
 				skipIntro()
 				skipIntro = nil
 			end
-			if input.KeyCode == Enum.KeyCode.ButtonB and m.page ~= "Home" and not SettingsController.isOpen() then
+			local covered = SettingsController.isOpen() or PacksController.isOpen()
+			if input.KeyCode == Enum.KeyCode.ButtonB and m.page ~= "Home" and not covered then
 				MainMenu.showHome(m)
 				selectForGamepad(m)
 			end

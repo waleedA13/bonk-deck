@@ -4,6 +4,7 @@
 -- timeline's poses; this turns their design px into studs. Reduced motion: no sway, no chasing bulbs, no spin, no shaking.
 
 local PacksArt = require(script.Parent.PacksArt)
+local PacksModel = require(script.Parent.PacksModel)
 local PacksTimeline = require(script.Parent.PacksTimeline)
 
 local PacksMachine = {}
@@ -143,7 +144,7 @@ function PacksMachine.draw(machine: Machine, poses: Poses, accent: Color3, t: nu
 		end
 
 		local bulbs: Pose? = poses.Bulbs
-		local color = if bulbs and bulbs.tint then accent else CREAM
+		local color = PacksModel.tint(bulbs and bulbs.tint, accent)
 		local chase = math.floor(t / (if root then 0.18 else 0.45)) % 2 == 0
 		for i, name in BULBS do
 			local k = if reducedMotion or chase == (i == 1) then 1 else UNLIT
