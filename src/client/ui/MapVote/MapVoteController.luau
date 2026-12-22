@@ -1,12 +1,14 @@
 --!strict
 -- Wires the map vote screen (#129) to the server's vote (#128). Rules live in MapVoteModel (spec); this file only
 -- connects.
+--   Workspace.Round -> from round 2, load the art: Roblox fetches none of it while the screen is hidden
 --   MapVoteOpen   -> show both maps, the counts and the countdown (also sent to a player who joins while it's open)
 --   tap / click / gamepad A on a card -> MapVote { mapId }; the server decides whether it counts
 --   MapVoteTally  -> the counts, each bumping when it changes
 --   MapVoteResult -> the winner for MapVoteModel.RESULT_SECONDS, then the screen closes
 -- A short tap and win sound play with the visible change, never instead of it.
 
+local ContentProvider = game:GetService("ContentProvider")
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -171,6 +173,16 @@ function MapVoteController.start()
 		send = function() end,
 	}
 	state = s
+
+	-- The attribute, not RoundState: a late joiner's catch-up event goes to the HUD only (see Spectate).
+	local function loadArt()
+		local round = Workspace:GetAttribute("Round")
+		if type(round) == "number" and round >= 2 then
+			ContentProvider:PreloadAsync(MapVoteScreen.pictures(s.screen))
+		end
+	end
+	Workspace:GetAttributeChangedSignal("Round"):Connect(loadArt)
+	task.spawn(loadArt)
 
 	-- Remotes waits for the server's folder, so connect once the screen is up.
 	task.spawn(function()
