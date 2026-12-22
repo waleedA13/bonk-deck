@@ -95,22 +95,14 @@ local function takes(name: string, sound: SoundManifest.Sound): { AudioPlayer }
 	return list
 end
 
-local function start(key: string, sound: SoundManifest.Sound, scale: number)
-	local list = takes(key, sound)
-	local player = list[SoundManifest.nextTake(bags[key], #list, rng)]
+local function start(player: AudioPlayer, sound: SoundManifest.Sound, region: NumberRange, volume: number)
 	local pitch = sound.pitch
 	player.PlaybackSpeed = if pitch then rng:NextNumber(pitch[1], pitch[2]) else 1
-	player.Volume = sound.volume * scale
-	player.TimePosition = 0
+	player.Volume = volume
+	-- The engine stops at the region's end, even when the first play waits for the audio to load (a timer missed that).
+	player.PlaybackRegion = region
+	player.TimePosition = region.Min
 	player:Play()
-	local maxLength = sound.maxLength
-	if maxLength then
-		task.delay(maxLength / player.PlaybackSpeed, function()
-			if player.IsPlaying and player.TimePosition >= maxLength - 0.05 then
-				player:Stop()
-			end
-		end)
-	end
 end
 
 -- Plays one take of `name` (and of each of its layers) at `scale` x the manifest volume. Returns whether it started.
@@ -121,11 +113,15 @@ function Sfx.play(name: string, scale: number?): boolean
 	end
 	for i, part in SoundManifest.parts(sound) do
 		local key = if i == 1 then name else `{name}#{i}`
+		-- The take is picked now even for a delayed layer: after Sfx.stop, takes() would build the mixer again.
+		local list = takes(key, part)
+		local take = SoundManifest.nextTake(bags[key], #list, rng)
+		local region, volume = SoundManifest.playback(part, take)
 		local delay = if i == 1 then 0 else part.delay or 0
 		if delay > 0 then
-			task.delay(delay, start, key, part, scale or 1)
+			task.delay(delay, start, list[take], part, region, volume * (scale or 1))
 		else
-			start(key, part, scale or 1)
+			start(list[take], part, region, volume * (scale or 1))
 		end
 	end
 	return true
