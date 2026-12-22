@@ -226,6 +226,21 @@ describe("CombatFx event to effect", function()
 		end
 	)
 
+	it("ends the headshot burst by shrinking, not fading: see-through white turns grey over the map", function()
+		local seen = 0
+		for _, burst in CombatFx.Recipes.Headshot.bursts do
+			if burst.image == "Burst" and not burst.still then
+				seen += 1
+				for _, key in (burst.props.Transparency :: NumberSequence).Keypoints do
+					expect(key.Value).toBe(0)
+				end
+				local size = (burst.props.Size :: NumberSequence).Keypoints
+				expect(size[#size].Value < size[1].Value / 2).toBe(true)
+			end
+		end
+		expect(seen).toBe(2) -- the white shape and its ink edge
+	end)
+
 	it("draws the headshot burst behind the head and gone in about a tenth of a second", function()
 		for _, burst in CombatFx.Recipes.Headshot.bursts do
 			if burst.image == "Burst" then

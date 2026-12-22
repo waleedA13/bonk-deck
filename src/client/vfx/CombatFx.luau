@@ -134,11 +134,14 @@ local function headBurst(name: string, color: Color3, zOffset: number, size: Num
 			Speed = NumberRange.new(0),
 			Size = size,
 			Texture = CombatFx.STAR_SPRITE,
-			Transparency = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, clear),
-				NumberSequenceKeypoint.new(0.7, clear),
-				NumberSequenceKeypoint.new(1, 1),
-			}),
+			-- Only the calm one fades: see-through white looks grey over the map, so the full one shrinks away (pop).
+			Transparency = if clear == 0
+				then NumberSequence.new(0)
+				else NumberSequence.new({
+					NumberSequenceKeypoint.new(0, clear),
+					NumberSequenceKeypoint.new(0.7, clear),
+					NumberSequenceKeypoint.new(1, 1),
+				}),
 			ZOffset = zOffset,
 		},
 	}
@@ -148,7 +151,8 @@ local function pop(size: number): NumberSequence
 	return NumberSequence.new({
 		NumberSequenceKeypoint.new(0, size * 0.6),
 		NumberSequenceKeypoint.new(0.3, size),
-		NumberSequenceKeypoint.new(1, size * 0.9),
+		NumberSequenceKeypoint.new(0.7, size * 0.95),
+		NumberSequenceKeypoint.new(1, size * 0.2),
 	})
 end
 
@@ -158,7 +162,7 @@ calmBurst.still = true
 local spikes = streak("Spikes", WHITE, 8, 0.6)
 spikes.props.ZOffset = -0.6
 spikes.props.Speed = NumberRange.new(60, 85) -- fast enough to clear the shape before they fade
-spikes.props.Size = ns(1, 0.2)
+spikes.props.Size = ns(2, 0.6)
 
 local Recipes: { [string]: Recipe } = {
 	Muzzle = {
