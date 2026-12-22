@@ -283,14 +283,13 @@ local function followSettings(m: MainMenu.Menu)
 end
 
 -- The server's EquippedSkin is the truth (#30): the Characters page shows it, and a pick it turns down
--- snaps back after SNAP_BACK_SECONDS (as #30's own picker does). No EquippedSkin yet means your own avatar.
+-- snaps back after SNAP_BACK_SECONDS (as #30's own picker does). setSkin shows the default skin while there is none.
 local function followSkin(m: MainMenu.Menu)
 	local player = Players.LocalPlayer
 	local function update()
 		local id = player:GetAttribute("EquippedSkin")
-		local want = if type(id) == "string" then id else MenuModel.SKINS[1].id
-		if menu == m and m.skin ~= want then
-			MainMenu.setSkin(m, want)
+		if menu == m then
+			MainMenu.setSkin(m, if type(id) == "string" then id else nil)
 		end
 	end
 	snapBack = update
