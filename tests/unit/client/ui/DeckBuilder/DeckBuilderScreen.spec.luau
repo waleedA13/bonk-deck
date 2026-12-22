@@ -48,6 +48,18 @@ end
 local NO_OP = { add = function() end, remove = function() end, autoBuild = function() end, save = function() end }
 
 describe("DeckBuilderScreen", function()
+	it("centres the words of AUTO BUILD and SAVE DECK: as much room above as below", function()
+		local body = Instance.new("Frame")
+		body.Size = UDim2.fromOffset(1280, 720)
+		local screen = DeckBuilderScreen.new(body, parts(), NO_OP)
+		for _, slab in { screen.autoBuild, screen.save } do
+			local padding = slab.button:FindFirstChildOfClass("UIPadding") :: UIPadding
+			expect(padding.PaddingTop).toEqual(padding.PaddingBottom)
+		end
+		DeckBuilderScreen.destroy(screen)
+		body:Destroy()
+	end)
+
 	it("says it is loading, with SAVE off, before the first deck arrives", function()
 		local gui = Instance.new("ScreenGui")
 		local body = Instance.new("Frame")
