@@ -5,6 +5,7 @@
 -- The status line always says what the next step is: the rule to fix (the same check the server runs), ready to
 -- save, saving, saved, or the server's own refusal.
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -28,37 +29,12 @@ type State = {
 
 local state: State? = nil
 
-local function status(s: State, b: DeckBuilderModel.Builder): DeckBuilderScreen.Status
-	local totals = DeckBuilderModel.totals(b)
-	if s.saving then
-		return { text = "SAVING...", kind = "Saving", canSave = false }
-	end
-	local reply = s.reply
-	if reply and not reply.ok then
-		return {
-			text = DeckBuilderModel.message(reply.reason or "BadPayload", reply.cardId, totals),
-			kind = "Problem",
-			canSave = true,
-		}
-	end
-	if DeckBuilderModel.isSaved(b) then
-		return { text = "DECK SAVED", kind = "Saved", canSave = false }
-	end
-	local ok, reason, cardId = DeckBuilderModel.check(b)
-	if not ok then
-		return {
-			text = DeckBuilderModel.message(reason :: Types.DeckRefusal, cardId, totals),
-			kind = "Problem",
-			canSave = false,
-		}
-	end
-	return { text = "READY TO SAVE", kind = "Ready", canSave = true }
-end
-
 local function redraw()
 	local s = state
 	if s and s.builder then
-		DeckBuilderScreen.draw(s.screen, s.builder, status(s, s.builder))
+		local memeMode = Players.LocalPlayer:GetAttribute("SettingMemeMode") ~= 0 -- on until it's set, like the HUD
+		local status = DeckBuilderModel.status(s.builder, s.saving ~= nil, s.reply, memeMode)
+		DeckBuilderScreen.draw(s.screen, s.builder, status, memeMode)
 	end
 end
 
@@ -141,6 +117,7 @@ function DeckBuilderController.start(body: Frame, parts: MenuPages.Parts)
 	s = { screen = screen, builder = nil, saving = nil, sent = nil, reply = nil, connections = {} }
 	DeckBuilderScreen.loading(screen)
 	state = s
+	table.insert(s.connections, Players.LocalPlayer:GetAttributeChangedSignal("SettingMemeMode"):Connect(redraw))
 	-- Remotes waits for the server's folder, so connect off the menu's thread.
 	task.spawn(function()
 		local Remotes = require(ReplicatedStorage.Shared.Remotes)
