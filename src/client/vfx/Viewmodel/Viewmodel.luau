@@ -510,14 +510,14 @@ function Viewmodel.start(dodged: RemoteEvent)
 	-- priority have no promised order (at Camera + 3 the hit shake, bound later, ran after this and the gun wobbled
 	-- against the screen), so every bind that moves the camera sits below this one. Render binds in src/client:
 	--   Camera       Roblox's camera module
-	--   Camera + 1   BonkAim (AimController: scales a touch or gamepad turn), BonkSpin (SpinController: the banana
-	--                spin's turn; BonkAim skips the frames a spin holds), SpawnFacing's hold (a few frames at a
-	--                spawn, BonkAim has no last look then), Spectate (Scriptable camera only; the others act on
-	--                Custom), HudController (reads the camera for the storm arrow only)
+	--   Camera + 1   BonkAim (AimController: scales a touch or gamepad turn), BananaPeelSpin (SpinController: the
+	--                banana spin's turn; BonkAim skips the frames a spin holds), SpawnFacing's hold (a few frames
+	--                at a spawn), Spectate (Scriptable camera only; the others act on Custom), HudController
+	--                (reads the camera for the storm arrow only)
 	--   Camera + 2   DodgeLean's camera roll (BonkDodgeRoll)
 	--   Camera + 3   HitFeedback's shake roll (BonkHitShake)
 	--   Camera + 4   this viewmodel (reads the camera, moves only the gun)
-	--   Camera + 10  the menus' free mouse (MouseBehavior only)
+	--   Camera + 10  the menus' free mouse (MouseBehavior and MouseIconEnabled, no camera)
 	--   Input + 1    TouchControls' jump button (no camera)
 	-- RenderStepped listeners (BlasterController, ShotVisuals, Knockout, CardIcons and others) are not ordered
 	-- by this list.
