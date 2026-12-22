@@ -1,8 +1,8 @@
 --!strict
 -- Skin picker (#30) wiring. The main menu (#52) calls `mount(body, parts)` to put the picker on its Characters
 -- page; nothing shows until then. A tap shows at once and sends the pick; the server's `EquippedSkin` attribute
--- stays the truth, so a pick it rejects snaps back. Server side (EquipSkin, OwnedSkins, EquippedSkin) is
--- hatimthegoat-ui's half of #30; until it exists the picker runs on a local stub (see `send`).
+-- stays the truth, so a pick it rejects snaps back. Server side (EquipSkin, OwnedSkins, EquippedSkin): #182,
+-- server/Skins/SkinService.
 -- In Studio, set the Workspace attribute `SkinPickerPreview = true` to see the picker on its own.
 
 local GuiService = game:GetService("GuiService")
@@ -11,6 +11,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Types = require(ReplicatedStorage.Shared.Types)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local SkinPicker = require(script.Parent.SkinPicker)
 local SkinPickerModel = require(script.Parent.SkinPickerModel)
@@ -49,14 +51,8 @@ local function chosen(): number
 end
 
 local function send(id: string)
-	local remotes = ReplicatedStorage:FindFirstChild("Remotes")
-	local remote = remotes and remotes:FindFirstChild("EquipSkin")
-	if remote and remote:IsA("RemoteEvent") then
-		remote:FireServer(id)
-	else
-		-- shortcut: no EquipSkin remote yet, so the pick only lives on this client for the session; delete once #30's server half ships.
-		player:SetAttribute("EquippedSkin", id)
-	end
+	local payload: Types.EquipSkinPayload = id
+	Remotes.EquipSkin:FireServer(payload)
 end
 
 -- The main menu's Characters page (#52) picks through the same path as this picker.

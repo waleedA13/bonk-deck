@@ -315,4 +315,14 @@ export type MatchReward = {
 	packsGained: number, -- unopened packs granted for the levels gained (#107)
 }
 
+-- Skins (#182) ------------------------------------------------------------------------------------------------------
+
+-- A skin's id: its model's name in ReplicatedStorage.Skins.
+export type SkinId = string
+
+-- EquipSkin, client to server: the skin id to wear from the next spawn on. Untrusted: the server checks it is a
+-- string of 1 to 64 bytes, then that the player owns it. The answer is the Player attribute `EquippedSkin` (no reply
+-- event); the Player attribute `OwnedSkins` lists the ids the player owns, joined by commas.
+export type EquipSkinPayload = SkinId
+
 return nil
