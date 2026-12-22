@@ -46,7 +46,7 @@ type Tile = {
 	tier: string,
 }
 type Counter = { value: TextLabel, box: Frame }
-type Row = { button: TextButton, count: TextLabel }
+type Row = { button: TextButton, name: TextLabel, count: TextLabel }
 type Chip = { button: TextButton, edge: UIStroke, tier: string? }
 
 export type Screen = {
@@ -74,6 +74,7 @@ export type Screen = {
 	autoBuild: any, -- MainMenu slabs
 	save: any,
 	tiles: { [string]: Tile },
+	builder: DeckBuilderModel.Builder?, -- the deck last drawn
 	pool: { string },
 	shown: { string }, -- the cards on the page in view
 	actions: Actions,
@@ -224,16 +225,48 @@ local function paint(object: GuiObject, rarity: UiStyle.Rarity)
 end
 
 -- A card top to bottom: picture, name (two lines: "ROCKET NOODLES"), and the strip that says a tap adds a copy.
--- At phone size two lines of the smallest text need more of the card, so the picture gives way.
+-- At phone size two lines of the smallest text need more of the card, so the picture gives way, and again for the
+-- third line of a three word name ("VAMPIRE FANGS (PLASTIC)").
 local function fitTile(tile: Tile, compact: boolean)
-	local split = if compact then 0.42 else 0.55
+	local long = #string.split(tile.name.Text, " ") >= 3
+	local split = if not compact then 0.55 elseif long then 0.32 else 0.42
 	local strip = if compact then 0.77 else 0.81
 	tile.window.Position = UDim2.fromScale(0.07, 0.05)
 	tile.window.Size = UDim2.fromScale(0.86, split - 0.05)
 	tile.name.Position = UDim2.fromScale(0.04, split + 0.015)
-	tile.name.Size = UDim2.fromScale(0.92, strip - split - 0.03)
+	tile.name.Size = UDim2.fromScale(0.92, strip - split - (if long and compact then 0.02 else 0.03))
 	tile.strip.Position = UDim2.fromScale(0.06, strip)
 	tile.strip.Size = UDim2.fromScale(0.88, 0.96 - strip)
+end
+
+-- A deck bar's height and its name's box. A phone bar is narrow, so its name gets the height for two lines of the
+-- smallest text ("VAMPIRE FANGS (PLASTIC)"); the cap keeps the one-line names at the size they had.
+local function fitRow(row: Row, compact: boolean)
+	row.button.Size = UDim2.new(1, -14, 0, rowHeight(compact))
+	local height = if compact then 0.94 else 0.6
+	row.name.Position = UDim2.fromScale(0.19, (1 - height) / 2)
+	row.name.Size = UDim2.fromScale(0.62, height)
+	local limit = row.name:FindFirstChildOfClass("UITextSizeConstraint")
+	if limit then
+		limit.MaxTextSize = if compact then 19 else 24
+	end
+end
+
+-- The add strip under every card: the copies in the deck, and whether a tap adds one. A phone card has no room for
+-- the word ADD.
+local function drawStrips(screen: Screen)
+	local b = screen.builder
+	if b == nil then
+		return
+	end
+	local max = Config.Deck.MaxCopies
+	local add = if screen.compact then "+" else "+ ADD "
+	for id, tile in screen.tiles do
+		local n = DeckBuilderModel.copies(b, id)
+		local open = DeckBuilderModel.canAdd(b, id)
+		tile.strip.Text = if open then `{add} {n}/{max}` elseif n >= max then `MAX {n}/{max}` else `{n}/{max}`
+		tile.strip.TextColor3 = if open then Colors.Text else Colors.Action
+	end
 end
 
 -- One owned card: a rarity-coloured card on a hard shadow with its picture and name, the Aura coin on its corner
@@ -381,6 +414,7 @@ function DeckBuilderScreen.new(body: Frame, parts: MenuPages.Parts, actions: Act
 		autoBuild = nil,
 		save = nil,
 		tiles = {},
+		builder = nil,
 		pool = {},
 		shown = {},
 		actions = actions,
@@ -555,11 +589,10 @@ function DeckBuilderScreen.fit(screen: Screen)
 		for _, tile in screen.tiles do
 			fitTile(tile, compact)
 		end
-		for _, row in screen.deck:GetChildren() do
-			if row:IsA("GuiButton") then
-				row.Size = UDim2.new(1, -14, 0, rowHeight(compact))
-			end
+		for _, row in screen.rows do
+			fitRow(row, compact)
 		end
+		drawStrips(screen)
 		DeckBuilderScreen.showPage(screen) -- a phone page holds one row of cards, a PC page two
 	end
 	DeckBuilderScreen.fitGrid(screen)
@@ -621,7 +654,6 @@ local function deckRow(screen: Screen, cardId: string, order: number): Row
 	local card = info(cardId)
 	local button = plainButton(cardId, screen.deck)
 	button.LayoutOrder = order
-	button.Size = UDim2.new(1, -14, 0, rowHeight(screen.compact))
 	paint(button, UiStyle.rarity(card.tier))
 	round(button, UDim.new(0, 7))
 	edge(button, 2.5)
@@ -636,8 +668,6 @@ local function deckRow(screen: Screen, cardId: string, order: number): Row
 	window.SizeConstraint = Enum.SizeConstraint.RelativeYY
 	local name = UiKit.label("Name", button, 24)
 	name.TextXAlignment = Enum.TextXAlignment.Left
-	name.Position = UDim2.fromScale(0.19, 0.2)
-	name.Size = UDim2.fromScale(0.62, 0.6)
 	name.Text = string.upper(card.name)
 	local count = UiKit.label("Copies", button, 26)
 	count.BackgroundTransparency = 0
@@ -648,7 +678,9 @@ local function deckRow(screen: Screen, cardId: string, order: number): Row
 	count.Size = UDim2.fromScale(0.8, 0.8)
 	count.SizeConstraint = Enum.SizeConstraint.RelativeYY
 	round(count, UDim.new(0.25, 0))
-	return { button = button, count = count }
+	local row: Row = { button = button, name = name, count = count }
+	fitRow(row, screen.compact)
+	return row
 end
 
 local function setCounter(c: Counter, now: number, limit: number, ok: boolean)
@@ -700,16 +732,10 @@ function DeckBuilderScreen.draw(screen: Screen, b: DeckBuilderModel.Builder, sta
 		DeckBuilderScreen.showPage(screen)
 		DeckBuilderScreen.fitGrid(screen)
 	end
-	local max = Config.Deck.MaxCopies
+	screen.builder = b
+	drawStrips(screen)
 	for id, tile in screen.tiles do
-		local n = DeckBuilderModel.copies(b, id)
-		local open = DeckBuilderModel.canAdd(b, id)
-		-- shortcut: the short phone wording is chosen when drawn, so it lags a window resized across the phone
-		-- width until the next change; redraw from fit if that ever shows.
-		local add = if screen.compact then "+" else "+ ADD "
-		tile.strip.Text = if open then `{add} {n}/{max}` elseif n >= max then `MAX {n}/{max}` else `{n}/{max}`
-		tile.strip.TextColor3 = if open then Colors.Text else Colors.Action
-		tile.outline.Color = if n > 0 then Colors.Text else Colors.Ink
+		tile.outline.Color = if DeckBuilderModel.copies(b, id) > 0 then Colors.Text else Colors.Ink
 	end
 	for i, id in pool do
 		local n = DeckBuilderModel.copies(b, id)
