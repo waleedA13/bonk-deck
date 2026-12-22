@@ -40,6 +40,12 @@ LauncherFx.TAG = "Interactive"
 LauncherFx.COLOR = UiStyle.World.BerryMilk
 LauncherFx.PALE = UiStyle.World.BerryMilk:Lerp(Color3.new(1, 1, 1), 0.65) -- the part of the ring not filled yet
 LauncherFx.EDGE = 0.06 -- the Ink rim's share of the ring's diameter; its outer edge is the server's radius
+-- The warning draws over everything, so it is see-through: players and weapons inside it stay visible. The solid Ink
+-- rim and the solid white line round the open middle carry the size and the timing on light and dark floors.
+LauncherFx.FILL_TRANSPARENCY = 0.45
+LauncherFx.HOLE_TRANSPARENCY = 0.65
+LauncherFx.SHADOW_TRANSPARENCY = 0.5
+LauncherFx.LINE_PIXELS = 10 -- of the 512 across the ring
 LauncherFx.SHADOW = 0.5 -- the shadow's share of the ring's diameter when the jelly lands
 LauncherFx.JELLY_SIZE = 3 -- studs, the stand-in jelly
 -- Art made for this issue (vault Design/Bonk Deck Food Launcher Feel (I-157)). Until it is in the place the
@@ -170,9 +176,16 @@ local function newRig(id: string): Rig
 	edge.Color = UiStyle.Colors.Ink
 	edge.Thickness = surface.CanvasSize.X * LauncherFx.EDGE / 2 -- out to the canvas edge: the server's radius
 	edge.Parent = fill
-	local hole = disc("Hole", LauncherFx.PALE, surface)
 	local shadow = disc("Shadow", UiStyle.Colors.Ink, surface)
-	shadow.BackgroundTransparency = 0.15
+	shadow.BackgroundTransparency = LauncherFx.SHADOW_TRANSPARENCY
+	local hole = disc("Hole", LauncherFx.PALE, surface) -- over the shadow, so its line shows to the end
+	hole.BackgroundTransparency = LauncherFx.HOLE_TRANSPARENCY
+	hole.ZIndex = 2
+	local line = Instance.new("UIStroke")
+	line.Name = "Line"
+	line.Color = Color3.new(1, 1, 1)
+	line.Thickness = LauncherFx.LINE_PIXELS
+	line.Parent = hole
 	local splat: ImageLabel? = nil
 	if LauncherFx.Images.Splat ~= "" then
 		local image = Instance.new("ImageLabel")
@@ -623,7 +636,7 @@ function LauncherFx.onFired(payload: any, now: number?): boolean
 	rig.surface.AlwaysOnTop = true -- a table at the landing must not hide the warning (the user's pick, #157)
 	rig.jelly.Parent = nil
 	rig.fill.Visible = true
-	rig.fill.BackgroundTransparency = 0
+	rig.fill.BackgroundTransparency = LauncherFx.FILL_TRANSPARENCY
 	rig.edge.Transparency = 0
 	local picture = rig.splat
 	if picture then

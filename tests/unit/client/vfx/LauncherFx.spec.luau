@@ -69,6 +69,24 @@ describe("LauncherFx", function()
 		expect(surface.AlwaysOnTop).toBe(false)
 	end)
 
+	it("keeps the warning see-through with a solid rim and closing line, on a reused ring too", function()
+		for _, at in { 100, 200 } do
+			local payload = launch()
+			payload.steppedAt += at - 100
+			payload.firesAt += at - 100
+			payload.landsAt += at - 100
+			LauncherFx.onFired(payload, at)
+			local rig = LauncherFx.rigOf("SpecLauncher") :: any
+			local fill = rig.ring:FindFirstChildOfClass("SurfaceGui").Fill
+			expect(fill.BackgroundTransparency).toBeCloseTo(LauncherFx.FILL_TRANSPARENCY, 5)
+			expect(rig.hole.BackgroundTransparency).toBeGreaterThan(fill.BackgroundTransparency)
+			expect(rig.shadow.BackgroundTransparency).toBeCloseTo(LauncherFx.SHADOW_TRANSPARENCY, 5)
+			expect(fill.Edge.Transparency).toBe(0)
+			expect(rig.hole.Line.Transparency).toBe(0)
+			LauncherFx.step(at + 2.5 + Config.FoodLauncher.SplatSeconds)
+		end
+	end)
+
 	it("flies the jelly mesh from ReplicatedStorage.Weapons when the place has it", function()
 		local weapons = ReplicatedStorage:FindFirstChild("Weapons")
 		local made = if weapons then nil else Instance.new("Folder")
