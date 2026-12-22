@@ -27,17 +27,16 @@ return table.freeze({
 	Pack = part("rbxassetid://102238827688832", Vector3.zero, PACK),
 	PackInk = part("rbxassetid://115209604884510", Vector3.zero),
 	-- The pack after the rip, outline included; they line up with Pack before it.
-	PackStrip = part("", Vector3.new(0, 1.65, 0), PACK),
-	PackBody = part("", Vector3.new(-0.01, -0.211, 0), PACK),
+	PackStrip = part("rbxassetid://121520472166402", Vector3.new(0, 1.65, 0), PACK),
+	PackBody = part("rbxassetid://98884379807177", Vector3.new(-0.01, -0.211, 0), PACK),
 
 	Backdrop = "rbxassetid://77597863171958",
 	OddsPanel = "rbxassetid://84998784543782",
 	OddsRow = "rbxassetid://98555804902994",
 	Emblems = "rbxassetid://80485522252185", -- one per tier, then the PACKS icon
 	Plates = "rbxassetid://124707360465607", -- gold up, gold down, navy up, navy down
-	Arrow = "",
+	Arrow = "rbxassetid://108319546625233",
 	CardBack = "rbxassetid://94115274657310",
-	TornPaper = "rbxassetid://76402472265942",
 	Burst = "rbxassetid://99046478392219",
 	Bits = "rbxassetid://79314883085243", -- 9 food bits, then 3 stars
 	-- White layers, tinted by rarity
@@ -45,6 +44,7 @@ return table.freeze({
 	Rays = "rbxassetid://132686675758494",
 	Streaks = "rbxassetid://78629822641109",
 	Shine = "rbxassetid://127056095399345",
+	ShineSize = Vector2.new(512, 128),
 	TrayLight = "rbxassetid://114713762568093",
 	Ring = "rbxassetid://76539467726038", -- 16 frames
 

@@ -13,15 +13,22 @@ local HINTS = table.freeze({ ["#9AA3AD"] = "HintMid", ["#3B8CFF"] = "HintBased",
 
 -- Layer -> the sound its first row in a phase starts.
 local VEND = table.freeze({ MachineRoot = "PackShake", PackDrop = "PackDrop", Bits = "PackOpen" })
-local FLIP = table.freeze({ ActiveFace = "CardFlip", NewCell = "LevelUp" })
+local FLIP = table.freeze({ Edge = "CardFlip", NewCell = "LevelUp" })
+local GOATED = table.freeze({
+	Card = "RevealGoatedBuild",
+	Pop = "RevealGoatedSlam",
+	Stars = "Confetti",
+	Foil = "FoilShine",
+})
 local FLIPS: { [string]: { [string]: string } } = table.freeze({
-	FlipMid = table.freeze({ Bits = "RevealMid" }),
-	FlipBased = table.freeze({ Bits = "RevealBased" }),
-	FlipGoated = table.freeze({
-		ActiveBack = "RevealGoatedBuild",
-		Bits = "RevealGoatedSlam",
-		Stars = "Confetti",
-		Foil = "FoilShine",
+	FlipMid = table.freeze({ Pop = "RevealMid" }),
+	FlipBased = table.freeze({ Card = "RevealBasedTease", Pop = "RevealBased" }),
+	FlipGoated = GOATED,
+	FlipGoatedQuick = table.freeze({
+		Card = "RevealGoatedBuildShort",
+		Pop = GOATED.Pop,
+		Stars = GOATED.Stars,
+		Foil = GOATED.Foil,
 	}),
 })
 
@@ -55,9 +62,17 @@ local function build(rows: string): { Cue }
 end
 
 local CUES: { [string]: { Cue } } = {}
+-- Every sound of the show itself, which a skip cuts short.
+local show: { string } = {}
 for rows in PacksTiming :: any do
 	CUES[rows] = build(rows)
+	for _, cue in CUES[rows] do
+		if rows ~= "Idle" and rows ~= "Summary" and not table.find(show, cue.name) then
+			table.insert(show, cue.name)
+		end
+	end
 end
+PacksSounds.SHOW = table.freeze(show)
 
 -- The sounds that start after `from` and up to `to`, in a phase's local time.
 function PacksSounds.between(rows: string, from: number, to: number, levelUp: boolean): { string }

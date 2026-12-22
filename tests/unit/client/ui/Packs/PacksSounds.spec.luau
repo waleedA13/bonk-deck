@@ -50,10 +50,42 @@ describe("PacksSounds.between", function()
 		expect(table.find(PacksSounds.between("FlipMid", -1, 60, false), "LevelUp")).toBeNil()
 	end)
 
-	it("builds up and slams for a Goated card", function()
-		expect(PacksSounds.between("FlipGoated", -1, 0, false)).toEqual({ "RevealGoatedBuild" })
-		local slam = start("FlipGoated", "Bits")
-		expect(table.find(PacksSounds.between("FlipGoated", slam - 0.01, slam, false), "RevealGoatedSlam")).never.toBeNil()
+	it("plays each card's sounds on its own moments", function()
+		local WANT: { [string]: { { any } } } = {
+			FlipMid = { { 0.16, "CardFlip" }, { 0.24, "RevealMid" } },
+			FlipBased = { { 0, "RevealBasedTease" }, { 0.49, "CardFlip" }, { 0.6, "RevealBased" } },
+			FlipGoated = {
+				{ 0, "RevealGoatedBuild" },
+				{ 1.2, "CardFlip" },
+				{ 1.3, "RevealGoatedSlam" },
+				{ 1.38, "Confetti" },
+				{ 1.46, "FoilShine" },
+			},
+			FlipGoatedQuick = {
+				{ 0, "RevealGoatedBuildShort" }, -- the long one would run over the hit
+				{ 0.365, "CardFlip" },
+				{ 0.43, "RevealGoatedSlam" },
+				{ 0.51, "Confetti" },
+				{ 0.59, "FoilShine" },
+			},
+		}
+		for rows, cues in WANT do
+			local all = {}
+			for _, cue in cues do
+				expect(PacksSounds.between(rows, cue[1] - 0.005, cue[1] + 0.001, false)).toEqual({ cue[2] })
+				table.insert(all, cue[2])
+			end
+			expect(PacksSounds.between(rows, -1, 60, false)).toEqual(all)
+		end
+	end)
+
+	it("lets a skip silence everything the show plays, but not the summary or the machine", function()
+		for rows in PacksTiming :: any do
+			local show = rows ~= "Summary" and rows ~= "Idle"
+			for _, name in PacksSounds.between(rows, -1, 60, true) do
+				expect(table.find(PacksSounds.SHOW, name) ~= nil).toBe(show)
+			end
+		end
 	end)
 
 	it("starts the summary once and is quiet for rows it doesn't know", function()

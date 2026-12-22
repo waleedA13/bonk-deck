@@ -202,7 +202,7 @@ function PacksModel.stickerText(shown: Shown): string
 	return string.format(WORDS.LevelUp, shown.level)
 end
 
-export type TimingKey = "Mid" | "Based" | "Goated"
+export type TimingKey = "Mid" | "Based" | "Goated" | "GoatedQuick"
 
 -- Which timeline a tier plays: Mid and Based their own, every higher tier the biggest (Goated) one.
 function PacksModel.timingKey(tier: string): TimingKey
@@ -220,9 +220,10 @@ export type Clock = {
 function PacksModel.clock(cards: { Types.PackCard }): Clock
 	local keys: { TimingKey } = {}
 	local best: TimingKey = "Mid"
-	for _, card in cards do
+	for i, card in cards do
 		local key = PacksModel.timingKey(PacksModel.reveal(card).tier)
-		table.insert(keys, key)
+		-- only the pack's last card gets the long build
+		table.insert(keys, if key == "Goated" and i < #cards then "GoatedQuick" else key)
 		if key == "Goated" or (key == "Based" and best == "Mid") then
 			best = key
 		end
@@ -254,6 +255,23 @@ function PacksModel.tint(name: string?, best: Color3): Color3
 		return Color3.new(1, 1, 1)
 	end
 	return if name == "rarity" or name == GOATED then best else Color3.fromHex(name)
+end
+
+-- How solid the straight slab behind a card with a shaped background is at `yaw` degrees (90 is edge-on).
+function PacksModel.slab(yaw: number): number
+	return math.clamp((math.abs(math.sin(math.rad(yaw))) - 0.6) / 0.2, 0, 1)
+end
+
+local SHINE_INSET = 0.06 -- of the card: inside its outline, which isn't straight on every tier
+
+-- The part of the shine's picture that lies on the card: its left and right edge on the card, then on the picture, as
+-- fractions. `at` is the picture's middle from the card's, `wide` its width, in card widths. Cut here because Roblox
+-- stops clipping children while a card is tilted.
+function PacksModel.shine(at: number, wide: number): (number, number, number, number)
+	local start = 0.5 + at - wide / 2
+	local left = math.clamp(start, SHINE_INSET, 1 - SHINE_INSET)
+	local right = math.clamp(start + wide, SHINE_INSET, 1 - SHINE_INSET)
+	return left, right, (left - start) / wide, (right - start) / wide
 end
 
 -- The line shown when the server didn't open a pack.

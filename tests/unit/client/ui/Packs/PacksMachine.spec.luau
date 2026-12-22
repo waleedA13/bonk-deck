@@ -1,0 +1,52 @@
+--!strict
+-- The 3D vending machine (#111): the torn pack has to be ready before the first pack tears.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
+
+local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local Packs = StarterPlayer.StarterPlayerScripts.Client.ui.Packs
+local PacksArt = require(Packs.PacksArt)
+local PacksMachine = require(Packs.PacksMachine)
+local PacksTimeline = require(Packs.PacksTimeline)
+local PacksTiming = require(Packs.PacksTiming)
+
+local describe = JestGlobals.describe
+local it = JestGlobals.it
+local expect = JestGlobals.expect
+
+describe("PacksMachine.new", function()
+	it("draws the torn pack's meshes with the machine, since a mesh loads only once it is drawn", function()
+		local machine = PacksMachine.new(Instance.new("Frame"), 1, 2)
+		local drawn: { [string]: boolean } = {}
+		for _, part in machine.view:GetChildren() do
+			local mesh = part:FindFirstChildOfClass("SpecialMesh")
+			if mesh and (part :: Part).Transparency == 0 then
+				drawn[mesh.MeshId] = true
+			end
+		end
+		expect(drawn[PacksArt.PackBody.mesh]).toBe(true)
+		expect(drawn[PacksArt.PackStrip.mesh]).toBe(true)
+	end)
+
+	it("moves them with the machine while it slides away", function()
+		local machine = PacksMachine.new(Instance.new("Frame"), 1, 2)
+		local rows = PacksTiming.VendMid
+		local function offsets(t: number): { CFrame }
+			PacksMachine.draw(machine, PacksTimeline.sample(rows, t, 0), Color3.new(), 0, false)
+			local cabinet = machine.pieces.Cabinet.part.CFrame
+			local found = {}
+			for _, part in machine.view:GetChildren() do
+				if part.Name == "Spare" then
+					table.insert(found, cabinet:ToObjectSpace((part :: Part).CFrame))
+				end
+			end
+			return found
+		end
+		local still, leaving = offsets(0.02), offsets(1.2)
+		expect(#still).toBe(2)
+		for i, offset in still do
+			-- the machine shrinks a little on its way out
+			expect((offset.Position - leaving[i].Position).Magnitude < 0.4).toBe(true)
+		end
+	end)
+end)

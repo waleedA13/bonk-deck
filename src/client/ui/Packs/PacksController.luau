@@ -38,6 +38,12 @@ local function cue(rows: string, from: number, to: number, levelUp: boolean)
 	end
 end
 
+local function skipped()
+	for _, name in PacksSounds.SHOW do
+		Sfx.cut(name)
+	end
+end
+
 local function vend()
 	local s = screen
 	if s == nil or not PacksScreen.ready(s) then
@@ -120,7 +126,7 @@ function PacksController.start()
 		PacksModel.oddsRows(PackOdds.tiers(Cards.all())),
 		PacksModel.pity(),
 		GuiService.ReducedMotionEnabled,
-		{ vend = vend, idle = idle, cue = cue }
+		{ vend = vend, idle = idle, skipped = skipped, cue = cue }
 	)
 	screen = s
 	GuiService:GetPropertyChangedSignal("ReducedMotionEnabled"):Connect(function()

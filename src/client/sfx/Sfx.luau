@@ -119,6 +119,14 @@ function Sfx.play(name: string, scale: number?): boolean
 	return true
 end
 
+-- Silences every take of one sound, for a show the player skipped. Sfx.stop takes the whole mixer down.
+function Sfx.cut(name: string)
+	local list: { AudioPlayer } = players[name] or {}
+	for _, player in list do
+		player:Stop()
+	end
+end
+
 function Sfx.stop()
 	for _, c in connections do
 		c:Disconnect()

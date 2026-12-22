@@ -1,6 +1,7 @@
 --!strict
 -- The pack screen's 3D half (#111): the vending machine and the pack that flies out of it, each in a ViewportFrame
--- that fills the 1920 x 1080 stage. It tears open in the middle of the screen. Flat lit, because the drawing carries its own light. PacksScreen passes the
+-- that fills the 1920 x 1080 stage. It tears open in the middle of the screen. Flat lit, because the drawing carries its own light; the shards of a
+-- Goated reveal are lit from one side, so their facets show. PacksScreen passes the
 -- timeline's poses; this turns their design px into studs. Reduced motion: no sway, no chasing bulbs, no spin, no shaking.
 
 local PacksArt = require(script.Parent.PacksArt)
@@ -12,6 +13,7 @@ local PacksMachine = {}
 type Pose = PacksTimeline.Pose
 type Poses = { [string]: Pose }
 type Piece = { part: Part, mesh: SpecialMesh, at: Vector3 }
+type Shard = { top: BasePart, tip: BasePart }
 
 export type Machine = {
 	view: ViewportFrame,
@@ -22,6 +24,8 @@ export type Machine = {
 	flying: { Piece },
 	body: Piece, -- the flying pack once its top tears
 	strip: Piece,
+	burst: ViewportFrame,
+	shards: { Shard },
 }
 
 local STAGE = Vector2.new(1920, 1080)
@@ -43,6 +47,9 @@ local TRAY = Vector3.new(0, 1.24, 1)
 local BULBS = { "BulbsA", "BulbsB" }
 local PRESSED = Vector3.new(0, 0, -0.14)
 local CREAM, UNLIT = Color3.new(1, 1, 1), 0.45
+local SHARDS = 14
+local GOLD = Color3.fromHex("#FFC83D")
+local SPARE = Vector3.new(0.97, 2.4, -1.75) -- behind the cabinet, seen from the camera
 local TURN = CFrame.Angles(0, math.pi, 0) -- Studio imports the models facing away
 
 -- Where the tray shows on the stage, for the 2D light on top of it.
@@ -92,6 +99,18 @@ local function place(p: Piece, frame: CFrame, scale: Vector3)
 	p.mesh.Scale = scale
 end
 
+-- A splinter of crystal: two corner wedges, base to base.
+local function shard(parent: Instance): Shard
+	local function half(): BasePart
+		local part = Instance.new("CornerWedgePart")
+		part.Anchored = true
+		part.Material = Enum.Material.SmoothPlastic
+		part.Parent = parent
+		return part
+	end
+	return { top = half(), tip = half() }
+end
+
 function PacksMachine.new(stage: Instance, machineZ: number, flightZ: number): Machine
 	local main, flight = view("Machine", stage, machineZ), view("Flight", stage, flightZ)
 	local pieces: { [string]: Piece } = {}
@@ -102,9 +121,28 @@ function PacksMachine.new(stage: Instance, machineZ: number, flightZ: number): M
 	for i = 1, #HANGING do
 		table.insert(hanging, piece(`Pack{i}`, main, PacksArt.Pack)) -- their outline is in the texture
 	end
+	-- A mesh loads only once it is drawn, and its picture only as sharp as it is drawn large, so the first torn pack of a
+	-- session came late: these two wait behind the cabinet and move with it.
+	for _, art in { PacksArt.PackBody, PacksArt.PackStrip } do
+		local spare = piece("Spare", main, art)
+		spare.at = SPARE
+		pieces[art.mesh] = spare
+	end
+	local burst = view("Shards", stage, flightZ)
+	burst.Size = UDim2.fromOffset(STAGE.X * 1.5, STAGE.Y) -- past the edges of a wide phone
+	burst.Ambient = Color3.fromRGB(95, 85, 125)
+	burst.LightColor = Color3.fromRGB(255, 245, 225)
+	burst.LightDirection = Vector3.new(0.5, -0.8, -0.6)
+	burst.Visible = false
+	local shards: { Shard } = {}
+	for _ = 1, SHARDS do
+		table.insert(shards, shard(burst))
+	end
 	return {
 		view = main,
 		flight = flight,
+		burst = burst,
+		shards = shards,
 		pieces = pieces,
 		hanging = hanging,
 		dropped = packPieces("Dropped", main),
@@ -210,6 +248,51 @@ function PacksMachine.draw(machine: Machine, poses: Poses, accent: Color3, t: nu
 					* CFrame.Angles(0, 0, -math.rad(spin)),
 				size * strip.sx
 			)
+		end
+	end
+end
+
+-- The solid shards of a Goated reveal: they rise from the floor while the card charges, hang still with it, then fly
+-- out from behind it when it lands. None with reduced motion.
+function PacksMachine.drawShards(machine: Machine, poses: Poses, accent: Color3, reducedMotion: boolean)
+	local rise: Pose? = poses.Rise
+	local pose: Pose? = poses.Shards or rise
+	machine.burst.Visible = pose ~= nil and not reducedMotion
+	if pose == nil or reducedMotion then
+		return
+	end
+	for index, splinter in machine.shards do
+		local i = index - 1
+		local shown = i < pose.count
+		splinter.top.Transparency = if shown then 0 else 1
+		splinter.tip.Transparency = splinter.top.Transparency
+		if shown then
+			local a, b = (i * 0.618) % 1, (i * 0.414 + 0.2) % 1
+			local side = if i % 2 == 0 then 1 else -1
+			local near = i % 5 == 0 -- a few pass close to the player
+			local x, y, size, spin
+			if rise then
+				x, y = side * (390 + 330 * a), 640 - (260 + 620 * b) * pose.sx
+				size, spin = (0.34 + 0.2 * b) * math.min(1, 3 * pose.sx), pose.sx * 1.6
+			else
+				local angle = 2 * math.pi * (i + 0.35 * a) / pose.count
+				local far = 190 + (520 + 420 * b) * pose.sx
+				x, y = math.cos(angle) * far * 1.25, math.sin(angle) * far * 0.8 + 210 * pose.u * pose.u
+				size, spin = (0.42 + 0.35 * a) * (1 - pose.u ^ 4), 1.6 + pose.sx * (3 + 2 * a)
+			end
+			if near then
+				size *= if rise then 1.7 else 1 + 1.3 * pose.sx
+			end
+			size = math.max(size, 0.02)
+			local frame = CFrame.new(world(STAGE.X / 2 + x, 549 + y))
+				* CFrame.Angles(i * 1.9 + spin, i * 2.6 + spin * 0.7, side * (0.35 + 0.5 * a))
+			local wide = Vector3.new(0.42, 0, 0.34) * size
+			splinter.top.Size = wide + Vector3.new(0, size, 0)
+			splinter.top.CFrame = frame * CFrame.new(0, size / 2, 0)
+			splinter.tip.Size = wide + Vector3.new(0, size * 0.55, 0)
+			splinter.tip.CFrame = frame * CFrame.new(0, -size * 0.275, 0) * CFrame.Angles(math.pi, 0, 0)
+			local color = if i % 3 == 1 then GOLD else accent:Lerp(CREAM, 0.25 * b)
+			splinter.top.Color, splinter.tip.Color = color, color
 		end
 	end
 end

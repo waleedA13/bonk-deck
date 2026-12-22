@@ -9,6 +9,7 @@ local Cards = require(ReplicatedStorage.Shared.Cards)
 local Config = require(ReplicatedStorage.Shared.Config)
 local PackOdds = require(ReplicatedStorage.Shared.Cards.PackOdds)
 local PacksModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.Packs.PacksModel)
+local PacksTiming = require(StarterPlayer.StarterPlayerScripts.Client.ui.Packs.PacksTiming)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -240,20 +241,21 @@ describe("PacksModel.clock", function()
 		local goated = clockOf("Goated", "Goated", "Goated")
 		expect(goated.vend).toBe("Goated")
 		expect(near(goated.flips[1], 4.41) and near(goated.flips[2], 5.86) and near(goated.flips[3], 7.31)).toBe(true)
-		expect(near(goated.summary, 8.76)).toBe(true)
+		expect(near(goated.summary, 10.11)).toBe(true)
+		expect(goated.keys).toEqual({ "GoatedQuick", "GoatedQuick", "Goated" }) -- only the last one gets the long build
 	end)
 
 	it("vends at the best card's pace and flips each card at its own", function()
 		local mixed = clockOf("Mid", "Mid", "Goated")
 		expect(mixed.vend).toBe("Goated")
 		expect(near(mixed.flips[1], 4.41) and near(mixed.flips[2], 5.28) and near(mixed.flips[3], 6.15)).toBe(true)
-		expect(near(mixed.summary, 7.6)).toBe(true)
+		expect(near(mixed.summary, 8.95)).toBe(true)
 		expect(mixed.keys).toEqual({ "Mid", "Mid", "Goated" })
 	end)
 
-	it("keeps a three-card open between 4 and 10 seconds (a tap skips it)", function()
+	it("keeps a three-card open between 4 and 11 seconds (a tap skips it)", function()
 		expect(clockOf("Mid", "Mid", "Mid").summary + 0.8 >= 4).toBe(true)
-		expect(clockOf("Goated", "Goated", "Goated").summary + 0.8 <= 10).toBe(true)
+		expect(clockOf("Goated", "Goated", "Goated").summary + 0.8 <= 11).toBe(true)
 	end)
 end)
 
@@ -278,6 +280,46 @@ describe("PacksModel.answer", function()
 	it("refuses only a press that still waits", function()
 		expect(PacksModel.answer(false, true, false)).toBe("Refuse")
 		expect(PacksModel.answer(false, false, true)).toBe("Ignore")
+	end)
+end)
+
+describe("PacksModel.slab", function()
+	it("shows the card's thickness edge-on", function()
+		expect(PacksModel.slab(90)).toBe(1)
+	end)
+
+	it("is gone whenever the face holds still, so no straight edge shows behind a shaped card", function()
+		local held = 0
+		for _, name in { "FlipMid", "FlipBased", "FlipGoated", "FlipGoatedQuick" } do
+			for _, step in (PacksTiming :: any)[name] do
+				if step.layer == "Turn" and step.r0 == step.r1 and step.r1 > 90 then
+					held += 1
+					expect(PacksModel.slab(step.r1)).toBe(0)
+				end
+			end
+		end
+		expect(held > 0).toBe(true)
+		expect(PacksModel.slab(194)).toBe(0) -- the same tilt the other way
+	end)
+end)
+
+describe("PacksModel.shine", function()
+	it("never leaves the card, wherever its picture is", function()
+		for step = -10, 10 do
+			local left, right = PacksModel.shine(step / 10, 1.6)
+			expect(left > 0 and right < 1 and left <= right).toBe(true)
+		end
+	end)
+
+	it("shows the part of the picture that lies on the card, unstretched", function()
+		local left, right, from, to = PacksModel.shine(0.4, 1.6)
+		expect(from).toBeCloseTo((left - (0.5 + 0.4 - 0.8)) / 1.6)
+		expect((to - from) * 1.6).toBeCloseTo(right - left)
+	end)
+
+	it("is gone once its picture has passed the card", function()
+		local left, right = PacksModel.shine(1.5, 1.6)
+		expect(left).toBe(right)
 	end)
 end)
 

@@ -3,7 +3,7 @@
     python tools/blender/packs/screen_art.py      (needs Pillow and numpy; run build.py --renders first for the icon)
 
 main_screen.png gives the backdrop, the odds panel and its row strip; emblem_sheet.png the rarity emblems and
-buttons; reveal.png the burst, the torn paper behind a card and the food bits.
+buttons; reveal.png the burst and the food bits.
 """
 import os
 import sys
@@ -215,24 +215,6 @@ def torn_mask(reveal):
     return solid.point(lambda v: 255 if v == 128 else 0).filter(ImageFilter.GaussianBlur(0.8))
 
 
-def torn(reveal, clear):
-    """Straightened so the card's corners land on a CARD-sized box in the middle; the game draws its own card on top."""
-    im = clear.copy()
-    im.putalpha(ImageChops.darker(clear.getchannel("A"), torn_mask(reveal)))
-    a = np.asarray(im).copy()
-    a[a[..., :3].max(2).astype(int) - a[..., :3].min(2) > 40, :3] = 0  # slivers of the burst
-    a[np.asarray(grow(polygon(im.size, CARD_QUAD), 3)) > 0] = (10, 12, 14, 255)
-    im = Image.fromarray(a)
-    w, h, pad = CARD[0], CARD[1], 64
-    out = (w + 2 * pad, h + 2 * pad)
-    target = [(pad, pad), (pad + w, pad), (pad + w, pad + h), (pad, pad + h)]
-    rows, rhs = [], []
-    for (x, y), (u, v) in zip(target, CARD_QUAD):
-        rows += [[x, y, 1, 0, 0, 0, -u * x, -u * y], [0, 0, 0, x, y, 1, -v * x, -v * y]]
-        rhs += [u, v]
-    return bleed(im.transform(out, Image.PERSPECTIVE, tuple(np.linalg.solve(np.array(rows), np.array(rhs))), Image.BICUBIC))
-
-
 def burst(reveal, clear):
     """The zigzag burst all the way round, its middle (hidden by the card) in cream."""
     card = torn_mask(reveal)
@@ -306,7 +288,6 @@ def main():
         "Plates": atlas([fit(paper_cut(sheet, b), 512, 180) for b in PLATES], 2, 512, 180),
         "Arrow": arrow(fit(paper_cut(sheet, PLATES[0]), 512, 180)),
         "Burst": burst(reveal, clear),
-        "TornPaper": torn(reveal, clear),
         "Bits": atlas([fit(trim(piece(clear, [s])), 256, 256, 0.94) for s in BITS], 4, 256, 256),
         "CardBack": card_back(Image.open(os.path.join(HERE, "export", "CardPack.png")).convert("RGB")),
     }

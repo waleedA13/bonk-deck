@@ -50,6 +50,36 @@ function PacksTimeline.sample(rows: { PacksTiming.Row }, t: number, slot: number
 	return poses
 end
 
+export type CardPose = {
+	x: number,
+	y: number,
+	sx: number,
+	sy: number,
+	rotation: number,
+	yaw: number, -- 0 shows the back, 90 is edge-on, 180 shows the face
+	face: boolean,
+	veil: number, -- how far the back has faded off the face
+}
+
+-- The card being revealed. Reduced motion doesn't turn it: the back fades off the face.
+function PacksTimeline.card(poses: { [string]: Pose }, reducedMotion: boolean): CardPose?
+	local turn: Pose?, pose: Pose? = poses.Turn, if reducedMotion then poses.CardCalm else poses.Card
+	if turn == nil or pose == nil then
+		return nil
+	end
+	local face = turn.rotation >= 90
+	return {
+		x = pose.x,
+		y = pose.y,
+		sx = pose.sx,
+		sy = pose.sy,
+		rotation = pose.rotation,
+		yaw = if not reducedMotion then turn.rotation elseif face then 180 else 0,
+		face = face,
+		veil = if not face then 0 elseif reducedMotion then pose.transparency else 1,
+	}
+end
+
 -- The phase's length: where its last row ends.
 function PacksTimeline.length(rows: { PacksTiming.Row }): number
 	local length = 0

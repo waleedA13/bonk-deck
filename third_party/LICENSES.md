@@ -67,6 +67,7 @@ Our own art for `src/client/ui/Packs/`: drawn for this game as concept sheets fr
 | 123325751146175 | MachineCabinet | machine body texture |
 | 75130556723070 | MachineDetails | sign, bulbs, button, rail, straw and glass texture |
 | 81433096997912 | CardPack | card pack texture |
+| 86914627533882 | Arrow | arrow on the odds panel |
 | 131764196219312 | Backdrop | screen backdrop |
 | 90317533395382 | Bits | food bits and stars sheet |
 | 116149356215327 | Burst | zigzag burst behind a card |
@@ -80,7 +81,6 @@ Our own art for `src/client/ui/Packs/`: drawn for this game as concept sheets fr
 | 104997851875582 | Ring | shockwave ring flipbook |
 | 99039079709181 | Shine | card shine |
 | 126835890373871 | Streaks | speed streaks |
-| 99552411021715 | TornPaper | torn paper behind a card |
 | 136691049647755 | TrayLight | tray light |
 
 Models, imported with Studio's 3D importer on 2026-12-20 (the importer names each one after its file in `tools/blender/packs/export/`):
@@ -99,3 +99,5 @@ Models, imported with Studio's 3D importer on 2026-12-20 (the importer names eac
 | 125825961020629 | Machine_Outline.glb | machine outline |
 | 102238827688832 | CardPack.glb | card pack |
 | 115209604884510 | CardPack_Outline.glb | card pack outline |
+| 121520472166402 | PackStrip.glb | the strip torn off the pack (imported 2026-12-22) |
+| 98884379807177 | PackBody.glb | the pack after the tear (imported 2026-12-22) |
