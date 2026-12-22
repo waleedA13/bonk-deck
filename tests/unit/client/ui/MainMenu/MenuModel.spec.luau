@@ -8,7 +8,6 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local HudModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.HudModel)
 local MenuModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.MainMenu.MenuModel)
-local SkinPickerModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.SkinPicker.SkinPickerModel)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -77,30 +76,43 @@ describe("MenuModel.layout", function()
 		local scale = HudModel.scale(safeArea)
 		local design = safeArea / scale
 		local layout = MenuModel.layout(MenuModel.compact(safeArea))
-		local b = layout.buttons
-		for _, rect: MenuModel.Rect in { b.Play, b.Deck, b.Skins, b.Settings, b.Store } do
-			-- drawn size, not design size: the smallest tap target on the smallest screen
-			expect(rect.size.X * scale >= UiStyle.MinTouch).toBe(true)
-			expect(rect.size.Y * scale >= UiStyle.MinTouch).toBe(true)
-			expect(rect.position.Y + rect.size.Y <= design.Y).toBe(true)
-			expect(rect.size.X <= design.X).toBe(true)
+		local unit, centre = MenuModel.stage(safeArea)
+		for _, list in { MenuModel.TRAYS, MenuModel.BOARDS } do
+			for _, rect in list do
+				expect(rect.hitW * unit >= UiStyle.MinTouch).toBe(true)
+				expect(rect.hitH * unit >= UiStyle.MinTouch).toBe(true)
+				local top = centre.Y + (rect.y + rect.hitY - rect.hitH / 2) * unit
+				expect(top >= 0 and top + rect.hitH * unit <= safeArea.Y).toBe(true)
+				expect(centre.X - (math.abs(rect.x) + rect.hitW / 2) * unit >= 0).toBe(true)
+			end
 		end
-		expect(layout.card.Y * MenuModel.FOCUS_SCALE + layout.cardTop <= design.Y).toBe(true)
+		expect(layout.settings.Y * scale >= UiStyle.MinTouch).toBe(true)
 		expect(layout.back.size.X * scale >= UiStyle.MinTouch).toBe(true)
 		expect(layout.back.size.Y * scale >= UiStyle.MinTouch).toBe(true)
-		-- BACK (anchored bottom-left) never overlaps a card, with every mode card in the row and either end focused
-		local count = #MenuModel.MODES
-		local focusW = layout.card.X * MenuModel.FOCUS_SCALE
-		local backRight = layout.back.position.X + layout.back.size.X
-		local backTop = design.Y - layout.back.position.Y - layout.back.size.Y
-		local firstLeft = design.X / 2 + layout.rowShift - (count - 1) / 2 * layout.cardGap - focusW / 2
-		local lastRight = design.X / 2 + layout.rowShift + (count - 1) / 2 * layout.cardGap + focusW / 2
-		local cardBottom = layout.cardTop + layout.card.Y * MenuModel.FOCUS_SCALE
-		expect(backRight <= firstLeft or backTop >= cardBottom).toBe(true)
-		expect(lastRight <= design.X).toBe(true)
-		-- neighbours never overlap, even beside the bigger focused card
-		expect(layout.cardGap >= (layout.card.X * (MenuModel.FOCUS_SCALE + MenuModel.REST_SCALE)) / 2).toBe(true)
+		-- The mode cards stay under the tabs and BACK, on the screen and apart, whichever is focused, with their
+		-- lean and the focused one hovered. 6 px drawn keeps the ink outlines from meeting too.
+		local row = MenuModel.cards(design, layout, #MenuModel.MODES)
+		local lean = math.rad(MenuModel.CARD_LEAN)
+		local w, h = row.size.X, row.size.Y
+		local wide, tall = w * math.cos(lean) + h * math.sin(lean), w * math.sin(lean) + h * math.cos(lean)
+		local focus = MenuModel.FOCUS_SCALE * MenuModel.CARD_HOVER / 2
+		local apart = 6 / scale
+		expect(row.y - tall * focus).toBeGreaterThanOrEqual(layout.tabsY + layout.tab + apart)
+		expect(row.y + tall * focus + apart <= design.Y).toBe(true)
+		expect((#MenuModel.MODES - 1) / 2 * row.step + wide * focus + apart <= design.X / 2).toBe(true)
+		expect(row.step - wide * focus - wide * MenuModel.REST_SCALE / 2).toBeGreaterThanOrEqual(apart)
 	end
+
+	it("fills the page under the tabs with the mode cards, up to a limit on big monitors", function()
+		for _, size in { Vector2.new(705, 338), Vector2.new(1257, 741), Vector2.new(1920, 1080) } do
+			local design = size / HudModel.scale(size)
+			local layout = MenuModel.layout(MenuModel.compact(size))
+			local focus = MenuModel.cards(design, layout, 3).size * MenuModel.FOCUS_SCALE
+			expect(focus.Y / (design.Y - layout.tabsY - layout.tab)).toBeGreaterThan(0.75)
+		end
+		local huge = Vector2.new(3840, 2160) / HudModel.MAX_SCALE
+		expect(MenuModel.cards(huge, MenuModel.layout(false), 3).size.X).toBe(MenuModel.CARD_MAX)
+	end)
 
 	it("keeps every button tappable and on screen from a small phone to a big monitor", function()
 		for _, size in
@@ -119,33 +131,21 @@ describe("MenuModel.layout", function()
 		end
 	end)
 
-	it("keeps at least 8 px between any two home buttons", function()
-		local gap = 8 / HudModel.MIN_SCALE
-		for _, compact in { true, false } do
-			local b = MenuModel.layout(compact).buttons
-			local names = { "Play", "Deck", "Skins", "Settings", "Store" }
-			for i, first in names do
-				for j = i + 1, #names do
-					local p, q = b[first], b[names[j]]
-					-- x is the centre's offset from the middle of the screen, y is the top edge
-					local apartX = math.abs(p.position.X - q.position.X) - (p.size.X + q.size.X) / 2
-					local apartY = math.abs(p.position.Y - q.position.Y) - math.min(p.size.Y, q.size.Y)
-					expect(apartX >= gap or apartY >= gap).toBe(true)
-				end
+	it("keeps at least 8 px between neighbouring trays and boards, on the smallest phone too", function()
+		local unit = MenuModel.stage(Vector2.new(705, 280))
+		for _, names in { { "Deck", "Skins", "Store", "Play" }, { "WarmUp", "CafeteriaClash", "PracticeRange" } } do
+			for i = 2, #names do
+				local left = MenuModel.TRAYS[names[i - 1]] or MenuModel.BOARDS[names[i - 1]]
+				local right = MenuModel.TRAYS[names[i]] or MenuModel.BOARDS[names[i]]
+				local gap = (right.x - right.hitW / 2) - (left.x + left.hitW / 2)
+				expect(gap * unit).toBeGreaterThanOrEqual(8)
 			end
 		end
 	end)
-end)
 
-describe("MenuModel.SKINS", function()
-	it("lists every skin the picker knows, Lil Rizzler included, under the same name", function()
-		local names = {}
-		for _, skin in MenuModel.SKINS do
-			names[skin.id] = skin.name
-		end
-		expect(names.LilRizzler).toBe("LIL RIZZLER")
-		for _, skin in SkinPickerModel.SKINS do
-			expect(names[skin.id]).toBe(skin.name)
+	it("has a board for every mode", function()
+		for _, mode in MenuModel.MODES do
+			expect(MenuModel.BOARDS[mode.id]).never.toBeNil()
 		end
 	end)
 end)
