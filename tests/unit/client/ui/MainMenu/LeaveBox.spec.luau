@@ -84,8 +84,10 @@ describe("LeaveBox", function()
 	end)
 
 	it("keeps a gamepad's selection on its two buttons", function()
-		local window = box.gui:FindFirstChild("Window", true) :: Instance
-		expect((window :: Frame).SelectionGroup).toBe(true)
+		local window = (box.gui :: any).Window.Face :: Frame
+		expect(box.stay:IsDescendantOf(window)).toBe(true)
+		expect((box.gui:FindFirstChild("Leave", true) :: Instance):IsDescendantOf(window)).toBe(true)
+		expect(window.SelectionGroup).toBe(true)
 		for _, side in { "Up", "Down", "Left", "Right" } do
 			expect((window :: any)[`SelectionBehavior{side}`]).toBe(Enum.SelectionBehavior.Stop)
 		end
