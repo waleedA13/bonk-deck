@@ -39,7 +39,7 @@ local MOUSE_INPUTS = {
 
 local AimController = {}
 
-local function targetsOf(me: Player): ({ Vector3 }, { Model })
+function AimController.targetsOf(me: Player): ({ Vector3 }, { Model })
 	local positions, models = {}, {}
 	for _, other in Players:GetPlayers() do
 		local character = other.Character
@@ -136,7 +136,7 @@ function AimController.start()
 		-- Auto-fire: only on touch with the setting on, so other devices never pay for the target search.
 		local auto = false
 		if device == Enum.PreferredInput.Touch and SettingsController.get("AutoFire") == 1 then
-			local positions, models = targetsOf(player)
+			local positions, models = AimController.targetsOf(player)
 			local index, angle = AimRules.pickTarget(origin, look, positions, stats.maxRange)
 			if index then
 				sight.FilterDescendantsInstances = { character }
