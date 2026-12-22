@@ -95,26 +95,34 @@ local function takes(name: string, sound: SoundManifest.Sound): { AudioPlayer }
 	return list
 end
 
--- Plays one take of `name` at `scale` x its manifest volume. Returns whether it started.
+local function start(player: AudioPlayer, sound: SoundManifest.Sound, region: NumberRange, volume: number)
+	local pitch = sound.pitch
+	player.PlaybackSpeed = if pitch then rng:NextNumber(pitch[1], pitch[2]) else 1
+	player.Volume = volume
+	-- The engine stops at the region's end, even when the first play waits for the audio to load (a timer missed that).
+	player.PlaybackRegion = region
+	player.TimePosition = region.Min
+	player:Play()
+end
+
+-- Plays one take of `name` (and of each of its layers) at `scale` x the manifest volume. Returns whether it started.
 function Sfx.play(name: string, scale: number?): boolean
 	local sound = SoundManifest.Sounds[name]
 	if sound == nil then
 		return false
 	end
-	local list = takes(name, sound)
-	local player = list[SoundManifest.nextTake(bags[name], #list, rng)]
-	local pitch = sound.pitch
-	player.PlaybackSpeed = if pitch then rng:NextNumber(pitch[1], pitch[2]) else 1
-	player.Volume = sound.volume * (scale or 1)
-	player.TimePosition = 0
-	player:Play()
-	local maxLength = sound.maxLength
-	if maxLength then
-		task.delay(maxLength / player.PlaybackSpeed, function()
-			if player.IsPlaying and player.TimePosition >= maxLength - 0.05 then
-				player:Stop()
-			end
-		end)
+	for i, part in SoundManifest.parts(sound) do
+		local key = if i == 1 then name else `{name}#{i}`
+		-- The take is picked now even for a delayed layer: after Sfx.stop, takes() would build the mixer again.
+		local list = takes(key, part)
+		local take = SoundManifest.nextTake(bags[key], #list, rng)
+		local region, volume = SoundManifest.playback(part, take)
+		local delay = if i == 1 then 0 else part.delay or 0
+		if delay > 0 then
+			task.delay(delay, start, list[take], part, region, volume * (scale or 1))
+		else
+			start(list[take], part, region, volume * (scale or 1))
+		end
 	end
 	return true
 end
