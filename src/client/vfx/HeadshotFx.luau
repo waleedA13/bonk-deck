@@ -27,7 +27,7 @@ local HeadshotFx = {}
 HeadshotFx.FOLDER_NAME = "BonkHeadshotFx"
 HeadshotFx.POOL = 3 -- billboards; a fourth target at once takes the oldest one's
 -- Uploaded bonk_sticker.png id (white BONK! on a starburst, ink outline; 512x256). Empty: no sticker is drawn.
-HeadshotFx.STICKER_IMAGE = ""
+HeadshotFx.STICKER_IMAGE = "rbxassetid://99250917215176"
 HeadshotFx.STICKER_STUDS = 1.5 -- the sticker's nominal height in the world (3 x 1.5 studs)
 HeadshotFx.MIN_HEIGHT = 64 -- px: the sticker's on-screen height is clamped to this range
 HeadshotFx.MAX_HEIGHT = 84

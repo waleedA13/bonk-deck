@@ -95,7 +95,7 @@ CombatFx.Images = {
 	Star = "", -- hit_star_flipbook.png, 2x2 flipbook
 	Ring = "", -- impact_ring.png
 	Streak = "", -- hit_streak.png
-	Burst = "rbxassetid://123814493720355", -- our flat spiky shape, already used behind the skin picker's burst
+	Burst = "rbxassetid://79375426061767", -- headshot_burst.png, our flat spiky shape
 }
 CombatFx.STAR_SPRITE = "rbxasset://textures/particles/sparkles_main.dds"
 CombatFx.RING_SPRITE = "rbxasset://textures/particles/explosion01_shockwave_main.dds"

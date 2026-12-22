@@ -58,6 +58,7 @@ end)
 describe("HeadshotFx.play", function()
 	local made: { Instance } = {}
 	local cameraHome: CFrame? = nil
+	local stickerImage = HeadshotFx.STICKER_IMAGE
 
 	local function target(): Model
 		if workspace.CurrentCamera == nil then
@@ -83,7 +84,7 @@ describe("HeadshotFx.play", function()
 	afterEach(function()
 		HeadshotFx.reset()
 		CombatFx.reset()
-		HeadshotFx.STICKER_IMAGE = ""
+		HeadshotFx.STICKER_IMAGE = stickerImage
 		if cameraHome then
 			-- Every spec shares this camera: left up here, effects that skip far targets drew nothing (ShieldPopFx).
 			(workspace.CurrentCamera :: Camera).CFrame = cameraHome
@@ -95,7 +96,7 @@ describe("HeadshotFx.play", function()
 		table.clear(made)
 	end)
 
-	it("draws nothing until the sticker image is uploaded", function()
+	it("draws nothing without a sticker image", function()
 		HeadshotFx.STICKER_IMAGE = ""
 		expect(HeadshotFx.play(target(), "30", true)).toBe(false)
 		expect(workspace:FindFirstChild(HeadshotFx.FOLDER_NAME)).toBe(nil)

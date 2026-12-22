@@ -21,6 +21,7 @@ local Announcer = require(script.Parent.Parent.sfx.Announcer)
 local Sfx = require(script.Parent.Parent.sfx.Sfx)
 local CombatFx = require(script.Parent.CombatFx)
 local CurseFx = require(script.Parent.CurseFx)
+local HeadshotFx = require(script.Parent.HeadshotFx)
 local HitFeedback = require(script.Parent.HitFeedback)
 local MelonHead = require(script.Parent.MelonHead)
 local Viewmodel = require(script.Parent.Viewmodel.Viewmodel)
@@ -90,10 +91,14 @@ function FxController.start()
 		Remotes.CurseState.OnClientEvent:Connect(FxController.onCurseState),
 	}
 	MelonHead.start()
-	-- The burst is over in a tenth of a second, so its picture has to be there before the first headshot.
-	local picture = Instance.new("ImageLabel") -- PreloadAsync can't tell what a bare id is
-	picture.Image = CombatFx.Images.Burst
-	task.spawn(ContentProvider.PreloadAsync, ContentProvider, { picture } :: { any })
+	-- The headshot look is over in under a second, so its pictures have to be there before the first one.
+	local pictures: { Instance } = {}
+	for _, id in { CombatFx.Images.Burst, HitFeedback.RING_IMAGE, HeadshotFx.STICKER_IMAGE } do
+		local picture = Instance.new("ImageLabel") -- PreloadAsync can't tell what a bare id is
+		picture.Image = id
+		table.insert(pictures, picture)
+	end
+	task.spawn(ContentProvider.PreloadAsync, ContentProvider, pictures)
 end
 
 function FxController.stop()

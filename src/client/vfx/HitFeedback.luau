@@ -32,7 +32,7 @@ HitFeedback.MARKER_HOLD = 0.16 -- s before the marker fades
 -- Headshots (#115), Astra's art and timing (vault Design/Bonk Deck Headshot Feedback (I-115).md). Uploaded id of
 -- headshot_ring.png (white spiky ring, hollow centre); empty: no ring, the X still turns orange-red. The victim's
 -- badge is HeadshotFx's BONK! sticker, tinted berry.
-HitFeedback.RING_IMAGE = ""
+HitFeedback.RING_IMAGE = "rbxassetid://83679936733707"
 HitFeedback.RING_SIZE = 108 -- px at rest, round the 34 px X
 HitFeedback.MAX_ROLL = math.rad(3.5) -- camera roll at full trauma
 HitFeedback.TRAUMA_DECAY = 1.8 -- per second
