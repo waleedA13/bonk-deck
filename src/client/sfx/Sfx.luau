@@ -1,10 +1,10 @@
 --!strict
 -- Client sound output (#23) on the Audio API: AudioPlayer -> Wire -> AudioFader (one per slider) -> AudioDeviceOutput.
--- The Sfx and Announcer faders follow #18's sliders (local Player attributes SettingSfx, SettingAnnouncer, times
--- SettingMaster), so a slider at 0 mutes them at once. Hit sounds are 2D: your own hits at full volume, other
+-- The Sfx fader follows #18's slider (local Player attributes SettingSfx times SettingMaster), so a slider at 0
+-- mutes it at once. Hit sounds are 2D: your own hits at full volume, other
 -- players' quieter (HitFeel). One AudioPlayer per take, made on first use, so the instance count stays fixed.
 -- shortcut: other players' hits are 2D, not positional; add an AudioEmitter per hit if playtests miss direction.
--- Every sound here is information with a visual twin (hitmarker, burst, kill feed, caption), so muting loses nothing.
+-- Every sound here is information with a visual twin (hitmarker, burst), so muting loses nothing.
 
 local Players = game:GetService("Players")
 local SoundService = game:GetService("SoundService")
@@ -15,7 +15,7 @@ local SoundManifest = require(script.Parent.SoundManifest)
 local Sfx = {}
 
 Sfx.FOLDER_NAME = "BonkSfx"
-local BUSES: { [string]: string } = table.freeze({ Sfx = "Sfx", Announcer = "Announcer" })
+local BUSES: { [string]: string } = table.freeze({ Sfx = "Sfx" })
 Sfx.BUSES = BUSES
 
 local folder: Folder? = nil
@@ -62,17 +62,11 @@ local function root(): Folder
 	created.Parent = SoundService
 	folder = created
 	applyVolumes()
-	for _, id in { "Master", "Sfx", "Announcer" } do
+	for _, id in { "Master", "Sfx" } do
 		local signal = Players.LocalPlayer:GetAttributeChangedSignal(SettingsModel.attribute(id))
 		table.insert(connections, signal:Connect(applyVolumes))
 	end
 	return created
-end
-
--- The fader a source should wire into (the Announcer wires its speech here).
-function Sfx.bus(name: string): AudioFader
-	root()
-	return faders[name]
 end
 
 local function takes(name: string, sound: SoundManifest.Sound): { AudioPlayer }
