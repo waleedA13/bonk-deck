@@ -2,8 +2,8 @@
 -- Netcode tolerances for server hit validation (#4). These are not weapon balance (that is src/shared/Weapons/):
 -- they say how much the server forgives latency and jitter. Every value is a STARTING VALUE picked from the vault's
 -- rules of thumb (Projectiles and Ballistics, Detecting Combat Exploits), not measured on our game yet, except
--- MaxOriginOffset (#214). Tune them
--- from the reject counts CombatService logs, and re-check after any change to character size or weapon speed.
+-- MaxOriginOffset (#214). Tune them from the reject counts CombatService logs, and re-check after any change to
+-- character size or weapon speed.
 -- Server only: clients never need these numbers.
 -- Spec: tests/unit/server/Combat/ShotRules.spec.luau
 
