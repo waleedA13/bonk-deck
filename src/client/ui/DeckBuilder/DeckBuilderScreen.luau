@@ -70,7 +70,6 @@ export type Screen = {
 	counters: { cards: Counter, aura: Counter, brainrot: Counter },
 	status: TextLabel,
 	statusFace: Frame,
-	statusHolder: Frame,
 	autoBuild: any, -- MainMenu slabs
 	save: any,
 	tiles: { [string]: Tile },
@@ -280,8 +279,8 @@ local function buildTile(screen: Screen, cardId: string, order: number): Tile
 	return tile
 end
 
--- One counter: "now/limit" in a box over its name. The box turns red when the rule is broken, and the status
--- line says the same in words, so the limit never relies on colour alone.
+-- One counter: "now/limit" (CARDS: a tick once met) in a box over its name. The box turns red when the
+-- rule is broken, and the status line says the same in words, so the limit never relies on colour alone.
 local function buildCounter(parent: Instance, kind: string, x: number): Counter
 	local cell = region(kind, parent, x, 0, x + 1 / 3, 1)
 	local box = region("Box", cell, 0.06, 0.06, 0.94, 0.62)
@@ -377,7 +376,6 @@ function DeckBuilderScreen.new(body: Frame, parts: MenuPages.Parts, actions: Act
 		counters = nil :: any,
 		status = nil :: any,
 		statusFace = nil :: any,
-		statusHolder = nil :: any,
 		autoBuild = nil,
 		save = nil,
 		tiles = {},
@@ -481,11 +479,18 @@ function DeckBuilderScreen.new(body: Frame, parts: MenuPages.Parts, actions: Act
 		aura = buildCounter(inner, "aura", 1 / 3),
 		brainrot = buildCounter(inner, "brainrot", 2 / 3),
 	}
+	local tick = MenuIcons.add(screen.counters.cards.box, "Picked")
+	tick.AnchorPoint = Vector2.new(0, 0.5)
+	tick.Position = UDim2.fromScale(0.53, 0.5)
+	tick.Size = UDim2.fromScale(0.66, 0.66)
+	tick.Visible = false
 
 	-- The footer, right of the menu's BACK: the status, AUTO BUILD in navy and SAVE DECK in the action yellow.
-	local face, holder = UiKit.sticker("Status", body, Colors.Danger, UDim.new(0, 12))
-	holder.AnchorPoint = Vector2.new(0, 1)
-	screen.statusFace, screen.statusHolder = face, holder
+	-- The status is flat, with no outline or shadow: a message, beside the buttons you press.
+	local face = UiKit.panel("Status", body)
+	face.BackgroundTransparency = 0
+	face.AnchorPoint = Vector2.new(0, 1)
+	screen.statusFace = face
 	local status = UiKit.label("Text", face, 26)
 	status.Position = UDim2.fromScale(0.04, 0.16)
 	status.Size = UDim2.fromScale(0.92, 0.68)
@@ -526,8 +531,8 @@ function DeckBuilderScreen.fit(screen: Screen)
 	screen.autoBuild.holder.Position = UDim2.new(1, -(f.margin.X + f.save + 16), 1, y)
 	local right = f.margin.X + f.save + 16 + f.auto + 20
 	local left = f.margin.X + f.back + 20
-	screen.statusHolder.Position = UDim2.new(0, left, 1, y - 6)
-	screen.statusHolder.Size = UDim2.new(1, -(left + right), 0, f.height - 12)
+	screen.statusFace.Position = UDim2.new(0, left, 1, y - 6)
+	screen.statusFace.Size = UDim2.new(1, -(left + right), 0, f.height - 12)
 	-- On a phone the chip row and the counters take more of the short screen, so they stay big enough to tap
 	-- and read; the MY DECK heading goes, so two bars still show.
 	local chips = if compact then 0.24 else 0.12
@@ -536,11 +541,12 @@ function DeckBuilderScreen.fit(screen: Screen)
 	screen.pageLabel.Position = UDim2.fromScale(0.74, chips * 0.15)
 	screen.pageLabel.Size = UDim2.fromScale(0.26, chips * 0.7)
 	local top = chips + 0.04
-	local tall = (1 - top) * (if compact then 0.92 else 0.5)
-	screen.prev.Position = UDim2.fromScale(0, (top + 1) / 2)
-	screen.prev.Size = UDim2.fromScale(0.1, tall)
-	screen.next.Position = UDim2.fromScale(0.9, (top + 1) / 2)
-	screen.next.Size = UDim2.fromScale(0.1, tall)
+	local tall = (1 - top) * (if compact then 0.5 else 0.26) -- about as tall as wide on PC
+	local wide, out = if compact then 15 else 0, if compact then 10 else 0 -- px past the sheet: 44 on a phone
+	screen.prev.Position = UDim2.new(0, -out, (top + 1) / 2, 0)
+	screen.prev.Size = UDim2.new(0.1, wide, tall, 0)
+	screen.next.Position = UDim2.new(0.9, out - wide, (top + 1) / 2, 0)
+	screen.next.Size = UDim2.new(0.1, wide, tall, 0)
 	screen.grid.Position = UDim2.fromScale(0.115, top)
 	screen.grid.Size = UDim2.fromScale(0.77, 1 - top)
 	local counters = if compact then 0.36 else 0.2
@@ -651,18 +657,33 @@ local function deckRow(screen: Screen, cardId: string, order: number): Row
 	return { button = button, count = count }
 end
 
+-- CARDS is the only minimum: with enough cards its tick replaces the limit, so 26 never reads as one too many.
 local function setCounter(c: Counter, now: number, limit: number, ok: boolean)
-	c.value.Text = `{now}/{limit}`
+	local tick = c.box:FindFirstChild("Icon") :: ImageLabel?
+	local ticked = tick ~= nil and ok
+	if tick then
+		tick.Visible = ticked
+	end
+	c.value.Text = if ticked then tostring(now) else `{now}/{limit}`
+	c.value.Size = UDim2.fromScale(if ticked then 0.44 else 0.88, 0.76)
+	c.value.TextXAlignment = if ticked then Enum.TextXAlignment.Right else Enum.TextXAlignment.Center
 	c.value.TextColor3 = if ok then Colors.Action else Colors.Text
 	c.box.BackgroundColor3 = if ok then Colors.Ink else Colors.Danger
 end
 
-local STATUS_FILL = {
-	Problem = Colors.Danger,
-	Ready = Colors.Action,
-	Saved = UiStyle.World.SkyTable,
-	Saving = Colors.PanelLight,
+-- Only a rule to fix fills the strip; the rest are coloured words on navy.
+local STATUS_LOOK = {
+	Problem = { fill = Colors.Danger, word = Colors.Text },
+	Ready = { fill = Colors.Panel, word = Colors.Action },
+	Saved = { fill = Colors.Panel, word = UiStyle.World.SkyTable },
+	Saving = { fill = Colors.Panel, word = Colors.Text },
 }
+
+local function setStatus(screen: Screen, kind: "Problem" | "Ready" | "Saved" | "Saving", text: string)
+	screen.status.Text = text
+	screen.status.TextColor3 = STATUS_LOOK[kind].word
+	screen.statusFace.BackgroundColor3 = STATUS_LOOK[kind].fill
+end
 
 -- Draws the builder: tiles and chips (rebuilt only when the owned cards change), copies, the deck, counters and
 -- status.
@@ -733,15 +754,13 @@ function DeckBuilderScreen.draw(screen: Screen, b: DeckBuilderModel.Builder, sta
 	setCounter(screen.counters.cards, totals.cards, rules.MinCards, totals.cards >= rules.MinCards)
 	setCounter(screen.counters.aura, totals.aura, rules.MaxAura, totals.aura <= rules.MaxAura)
 	setCounter(screen.counters.brainrot, totals.brainrot, rules.MaxBrainrot, totals.brainrot <= rules.MaxBrainrot)
-	screen.status.Text = status.text
-	screen.statusFace.BackgroundColor3 = STATUS_FILL[status.kind]
+	setStatus(screen, status.kind, status.text)
 	UiKit.setEnabled(screen.save.button, status.canSave)
 end
 
 -- Before the first DeckState: say so, and keep SAVE off.
 function DeckBuilderScreen.loading(screen: Screen)
-	screen.status.Text = "LOADING DECK..."
-	screen.statusFace.BackgroundColor3 = STATUS_FILL.Saving
+	setStatus(screen, "Saving", "LOADING DECK...")
 	UiKit.setEnabled(screen.save.button, false)
 end
 
@@ -749,7 +768,7 @@ function DeckBuilderScreen.destroy(screen: Screen)
 	if screen.resized then
 		screen.resized:Disconnect()
 	end
-	for _, object in { screen.content, screen.statusHolder, screen.autoBuild.holder, screen.save.holder } do
+	for _, object in { screen.content, screen.statusFace, screen.autoBuild.holder, screen.save.holder } do
 		object:Destroy()
 	end
 end
