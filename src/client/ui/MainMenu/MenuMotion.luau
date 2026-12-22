@@ -52,10 +52,10 @@ function MenuMotion.to(object: Instance, token: Token, goal: { [string]: any }, 
 end
 
 -- Hover, focus and press feel for one button. `scale` is a UIScale on the button's centred holder.
-function MenuMotion.bind(button: GuiButton, scale: UIScale, onHover: (() -> ())?)
+function MenuMotion.bind(button: GuiButton, scale: UIScale, onHover: (() -> ())?, hover: number?)
 	local hovered, pressed = false, false
 	local function update(token: Token)
-		local target = if pressed then MenuMotion.PRESS_SCALE elseif hovered then MenuMotion.HOVER_SCALE else 1
+		local target = if pressed then MenuMotion.PRESS_SCALE elseif hovered then hover or MenuMotion.HOVER_SCALE else 1
 		if MenuMotion.reduced then
 			scale.Scale = 1
 		else

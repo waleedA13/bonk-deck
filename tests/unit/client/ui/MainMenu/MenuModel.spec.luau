@@ -8,6 +8,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local HudModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.HudModel)
 local MenuModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.MainMenu.MenuModel)
+local SkinPickerModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.SkinPicker.SkinPickerModel)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -77,7 +78,7 @@ describe("MenuModel.layout", function()
 		local design = safeArea / scale
 		local layout = MenuModel.layout(MenuModel.compact(safeArea))
 		local b = layout.buttons
-		for _, rect: MenuModel.Rect in { b.Play, b.Skins, b.Settings, b.Store } do
+		for _, rect: MenuModel.Rect in { b.Play, b.Deck, b.Skins, b.Settings, b.Store } do
 			-- drawn size, not design size: the smallest tap target on the smallest screen
 			expect(rect.size.X * scale >= UiStyle.MinTouch).toBe(true)
 			expect(rect.size.Y * scale >= UiStyle.MinTouch).toBe(true)
@@ -122,7 +123,7 @@ describe("MenuModel.layout", function()
 		local gap = 8 / HudModel.MIN_SCALE
 		for _, compact in { true, false } do
 			local b = MenuModel.layout(compact).buttons
-			local names = { "Play", "Skins", "Settings", "Store" }
+			local names = { "Play", "Deck", "Skins", "Settings", "Store" }
 			for i, first in names do
 				for j = i + 1, #names do
 					local p, q = b[first], b[names[j]]
@@ -132,6 +133,19 @@ describe("MenuModel.layout", function()
 					expect(apartX >= gap or apartY >= gap).toBe(true)
 				end
 			end
+		end
+	end)
+end)
+
+describe("MenuModel.SKINS", function()
+	it("lists every skin the picker knows, Lil Rizzler included, under the same name", function()
+		local names = {}
+		for _, skin in MenuModel.SKINS do
+			names[skin.id] = skin.name
+		end
+		expect(names.LilRizzler).toBe("LIL RIZZLER")
+		for _, skin in SkinPickerModel.SKINS do
+			expect(names[skin.id]).toBe(skin.name)
 		end
 	end)
 end)

@@ -104,6 +104,12 @@ describe("ShotRules.checkShotId", function()
 		expect(ShotRules.checkShotId(5, 5 + CombatConfig.MaxShotIdGap)).toBe(true)
 	end)
 
+	it("accepts any first id when nothing was accepted yet (a fresh state, #162)", function()
+		expect(ShotRules.checkShotId(nil, 1)).toBe(true)
+		expect(ShotRules.checkShotId(nil, 1500)).toBe(true)
+		expect(ShotRules.checkShotId(nil, CombatConfig.MaxShotId)).toBe(true)
+	end)
+
 	it("rejects repeats, ids that go back, and jumps past the gap", function()
 		expect(ShotRules.checkShotId(5, 5)).toBe(false)
 		expect(ShotRules.checkShotId(5, 4)).toBe(false)

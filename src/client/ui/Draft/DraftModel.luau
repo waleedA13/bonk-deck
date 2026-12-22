@@ -23,8 +23,8 @@ DraftModel.MAX_CARD_WIDTH = 170 -- px; small enough on PC to see the match past 
 DraftModel.GAP = 0.06 -- gap between cards, as a share of a card's width
 -- The draft card's effect box, as shares of the card: a smaller art window than the fan's card leaves room for up
 -- to five lines at 14 px, so long and translated lines still fit on a small phone (spec).
-DraftModel.TEXT_WIDTH = 0.9
-DraftModel.EFFECT_HEIGHT = 0.32
+DraftModel.TEXT_WIDTH = 0.79 -- inside the drawn rim
+DraftModel.EFFECT_HEIGHT = 0.3
 -- Your hand, fanned in the bottom-left corner while you pick (option A, 2026-12-15, after Friends vs Friends).
 DraftModel.HAND_WIDTH = 0.34 -- share of the screen width the fan may use
 DraftModel.HAND_HEIGHT = 0.22 -- share of the screen height a hand card may use

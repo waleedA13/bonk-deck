@@ -1,0 +1,171 @@
+--!strict
+-- The rules of the hand you hold in a match (#109, after Friends vs Friends; owner's call 2026-12-17: the cards
+-- stack in the corner, you switch to one and then use it, instead of the issue's "keys 3 to 7 play at once").
+-- Pure: no services, no instances. The server stays the judge of every play (#105); this only decides what the
+-- bar shows and which card id it asks to play.
+-- Spec: tests/unit/client/ui/CardBar/CardBarModel.spec.luau
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local DraftModel = require(script.Parent.Parent.Draft.DraftModel)
+
+local CardBarModel = {}
+
+CardBarModel.MAX_SHOWN = 10 -- #105's hand cap
+CardBarModel.LIFT_SCALE = 1.6 -- the selected card, against a stack card: wide enough to read its text on PC
+CardBarModel.PHONE_LIFT_SCALE = 1.45
+CardBarModel.MAX_LEAN = 12 -- degrees, the most a card at the back of the pile leans
+CardBarModel.PEEK = 0.2 -- share of its width each card behind shows, so a full hand reads without switching through it
+CardBarModel.MARGIN = DraftModel.MARGIN / 2 -- px CardBar draws the whole hand in from the screen's left edge
+CardBarModel.CROSSHAIR_GAP = 24 -- px a phone's full hand keeps free left of the screen's centre
+CardBarModel.TOUCH_GAP = 24 -- px kept between the stack and the fire, jump and dodge buttons
+CardBarModel.PHONE_BOTTOM = 0.5 -- on a phone the stack ends here (share of the height): the thumbstick is below
+
+-- selected: a place in ids, 0 with no cards. character: ids[1] is your character card (#105 deals one a round); it
+-- always sits first, so it is found without looking.
+export type Hand = { ids: { string }, selected: number, character: boolean }
+export type Place = { position: Vector2, rotation: number } -- position: top-left, from the screen's top-left
+export type Lifted = { position: Vector2, size: Vector2 }
+
+-- At most MAX_SHOWN cards: the bar draws no more, so the hand holds no more.
+local function capped(ids: { string }, character: string?): { string }
+	local held = if character then { character } else {}
+	return table.move(ids, 1, math.min(#ids, CardBarModel.MAX_SHOWN), #held + 1, held)
+end
+
+local function clamp(hand: Hand)
+	hand.selected = if #hand.ids == 0 then 0 else math.clamp(hand.selected, 1, #hand.ids)
+end
+
+function CardBarModel.new(ids: { string }, character: string?): Hand
+	local hand = { ids = capped(ids, character), selected = 1, character = character ~= nil }
+	clamp(hand)
+	return hand
+end
+
+-- A new deal, or the server's word on what you hold. The selection stays on the same card when a new card
+-- shifts it along (hands arrive sorted), else on the same place.
+function CardBarModel.setHand(hand: Hand, ids: { string }, character: string?)
+	local id = hand.ids[hand.selected]
+	hand.ids = capped(ids, character)
+	hand.character = character ~= nil
+	hand.selected = math.max(hand.selected, 1)
+	clamp(hand)
+	if id and hand.ids[hand.selected] ~= id then
+		-- a new card shifts yours along, so look from where it was first: an earlier copy is a different card
+		hand.selected = table.find(hand.ids, id, math.max(hand.selected, 1))
+			or table.find(hand.ids, id)
+			or hand.selected
+	end
+end
+
+-- Step to the next (+) or previous (-) card, wrapping round.
+function CardBarModel.scroll(hand: Hand, steps: number)
+	if #hand.ids > 0 then
+		hand.selected = (hand.selected - 1 + steps) % #hand.ids + 1
+	end
+end
+
+function CardBarModel.select(hand: Hand, place: number): boolean
+	if place % 1 ~= 0 or hand.ids[place] == nil then
+		return false
+	end
+	hand.selected = place
+	return true
+end
+
+function CardBarModel.isCharacter(hand: Hand, place: number): boolean
+	return hand.character and place == 1
+end
+
+-- The exact number a stack card shows under its picture: the amount its effect line starts with ("+15%").
+-- shortcut: read from the English-ordered effect line, upgrade when CardText gives the amount on its own.
+function CardBarModel.value(effect: string?): string
+	if effect == nil then
+		return ""
+	end
+	return string.match(effect, "^[+-]?%d[%d%.]* s%f[%A]") or string.match(effect, "^[+-]?%d[%d%.]*%%?") or ""
+end
+
+CardBarModel.VALUE_CHAR = 9 -- px one character of a value needs at the smallest text size (UiStyle.MinText)
+CardBarModel.NUMBER_CHAR = 7.6 -- the same for a bare number: Studio fitted "100" and "-50" in 23 px
+CardBarModel.VALUE_PAD = 3 -- px kept free on a strip beside its value
+CardBarModel.MIN_STRIP = 4 * CardBarModel.VALUE_CHAR + CardBarModel.VALUE_PAD -- px, room for "+15%"
+
+-- What a card behind the selected one shows on the `strip` px of it that peek out: its value, or with less room
+-- the bare number ("+15"), then without the plus ("100"; a minus always stays), then nothing: a cut number would
+-- read as a wrong one. The selected card always shows the full line (owner, #148, 2026-12-19).
+function CardBarModel.stripValue(value: string, strip: number): string
+	local room = strip - CardBarModel.VALUE_PAD
+	local number = string.match(value, "^[+-]?%d[%d%.]*") or value
+	local bare = (string.gsub(number, "^%+", ""))
+	for _, text in { value, number } do
+		if #text * CardBarModel.VALUE_CHAR <= room then
+			return text
+		end
+	end
+	return if #bare * CardBarModel.NUMBER_CHAR <= room then bare else ""
+end
+
+-- Take the selected card out of the hand; returns its id for the play request.
+function CardBarModel.use(hand: Hand): string?
+	if hand.selected == 0 then
+		return nil
+	end
+	if CardBarModel.isCharacter(hand, hand.selected) then
+		hand.character = false
+	end
+	local id = table.remove(hand.ids, hand.selected)
+	clamp(hand)
+	return id
+end
+
+-- A tap or click on a card: the first switches to it, the second uses it.
+function CardBarModel.tap(hand: Hand, place: number): string?
+	if place == hand.selected then
+		return CardBarModel.use(hand)
+	end
+	CardBarModel.select(hand, place)
+	return nil
+end
+
+-- Stack card size (px), where each of `count` cards sits, and the selected card's bigger copy above its place.
+-- A held pile, as in Friends vs Friends: the selected card stands big and upright at the pile's right end, always
+-- in the same spot, and the other cards sit behind it as leaning strips in hand order. Spacing comes from the
+-- draft's hand fan (DraftModel.fan), so a card you pick lands where the pile sits.
+function CardBarModel.layout(count: number, selected: number, screen: Vector2): (Vector2, { Place }, Lifted)
+	local size, places = DraftModel.fan(count, screen)
+	local phone = screen.Y < DraftModel.HAND_MIN_HEIGHT
+	if size.X < UiStyle.MinTouch then
+		size = Vector2.new(UiStyle.MinTouch, UiStyle.MinTouch / DraftModel.CARD_ASPECT)
+	end
+	local bottom = if phone then screen.Y * CardBarModel.PHONE_BOTTOM else screen.Y
+	local behind = count - 1
+	local big = size * (if phone then CardBarModel.PHONE_LIFT_SCALE else CardBarModel.LIFT_SCALE)
+	local step = 0
+	if count > 1 then
+		step = places[2].position.X
+		if phone then
+			-- a full hand spreads up to the crosshair so each strip has room for its value; on PC that would put
+			-- the selected card under the health bar
+			local right = screen.X / 2 - CardBarModel.CROSSHAIR_GAP - CardBarModel.MARGIN
+			step = math.max(step, math.min(CardBarModel.MIN_STRIP, (right - big.X) / behind))
+		end
+	end
+	local slot = 0
+	for i, place in places do
+		if i == selected then -- hidden under its big copy
+			place.position = Vector2.new(behind * step, bottom - size.Y)
+			place.rotation = 0
+		else
+			place.position = Vector2.new(slot * step, bottom - size.Y)
+			place.rotation = -math.min(CardBarModel.MAX_LEAN, 3 + 1.5 * (behind - 1 - slot))
+			slot += 1
+		end
+	end
+	local lifted = { position = Vector2.new(behind * step, math.max(0, bottom - big.Y)), size = big }
+	return size, places, lifted
+end
+
+return CardBarModel

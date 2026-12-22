@@ -59,6 +59,9 @@ local function send(id: string)
 	end
 end
 
+-- The main menu's Characters page (#52) picks through the same path as this picker.
+SkinPickerController.equip = send
+
 export type Mounted = {
 	idle: (on: boolean) -> (), -- run the burst only while the page shows
 	-- Shows skin `index`'s head in `holder` (the menu's player badge); false when it has no model to show.

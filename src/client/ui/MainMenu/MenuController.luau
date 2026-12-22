@@ -15,6 +15,7 @@ local Workspace = game:GetService("Workspace")
 
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local UiKit = require(script.Parent.Parent.UiKit)
+local DeckBuilderController = require(script.Parent.Parent.DeckBuilder.DeckBuilderController)
 local MainMenu = require(script.Parent.MainMenu)
 local MenuModel = require(script.Parent.MenuModel)
 local MenuMotion = require(script.Parent.MenuMotion)
@@ -22,6 +23,7 @@ local MenuIcons = require(script.Parent.MenuIcons)
 local MenuSounds = require(script.Parent.MenuSounds)
 local PacksController = require(script.Parent.Parent.Packs.PacksController)
 local SettingsController = require(script.Parent.Parent.Settings.SettingsController)
+local SkinPickerController = require(script.Parent.Parent.SkinPicker.SkinPickerController)
 local SettingsModel = require(script.Parent.Parent.Settings.SettingsModel)
 local CombatInput = require(script.Parent.Parent.Parent.Weapons.CombatInput)
 
@@ -40,6 +42,9 @@ local menu: MainMenu.Menu? = nil
 local connections: { RBXScriptConnection } = {}
 local skipIntro: (() -> ())? = nil
 local heroWatch: RBXScriptConnection? = nil
+local snapBack: (() -> ())? = nil -- shows the server's EquippedSkin again; set by followSkin
+local lastPick: string? = nil -- only the latest pick may snap back
+local SNAP_BACK_SECONDS = 2 -- how long a pick waits for the server before the page shows its answer
 local retakeHero: (() -> ())? = nil -- copies the character into the menu; skipped while the menu is hidden
 
 -- Fire, scope, dodge and jump stay off behind the menu, as they do behind Settings (#18).
@@ -203,9 +208,23 @@ local function aimBackdrop(open: boolean)
 	end
 	local character = Players.LocalPlayer.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
-	if open and Workspace:FindFirstChild(MenuModel.MAP_NAME) then
+	local map = if open then Workspace:FindFirstChild(MenuModel.mapName()) else nil
+	-- A map can carry its own `MenuCamera` part; the fixed spot only fits Cafeteria Clash.
+	local spot = map and map:FindFirstChild("MenuCamera", true)
+	local shot = if spot and spot:IsA("BasePart")
+		then spot.CFrame
+		elseif map and map.Name == MenuModel.MAP_NAME then CFrame.lookAt(
+			MenuModel.BACKDROP_EYE,
+			MenuModel.BACKDROP_TARGET
+		)
+		else nil
+	if shot then
+		-- The drawn sky only goes once the camera has a shot of the map: a map with no spot keeps the sky.
+		if menu then
+			MainMenu.useMap(menu)
+		end
 		camera.CameraType = Enum.CameraType.Scriptable
-		camera.CFrame = CFrame.lookAt(MenuModel.BACKDROP_EYE, MenuModel.BACKDROP_TARGET)
+		camera.CFrame = shot
 	elseif open and root and root:IsA("BasePart") then
 		camera.CameraType = Enum.CameraType.Scriptable
 		camera.CFrame = root.CFrame * CFrame.new(0, 4, -2) * CFrame.Angles(math.rad(-10), 0, 0)
@@ -262,6 +281,22 @@ local function followSettings(m: MainMenu.Menu)
 			end)
 		)
 	end
+end
+
+-- The server's EquippedSkin is the truth (#30): the Characters page shows it, and a pick it turns down
+-- snaps back after SNAP_BACK_SECONDS (as #30's own picker does). No EquippedSkin yet means your own avatar.
+local function followSkin(m: MainMenu.Menu)
+	local player = Players.LocalPlayer
+	local function update()
+		local id = player:GetAttribute("EquippedSkin")
+		local want = if type(id) == "string" then id else MenuModel.SKINS[1].id
+		if menu == m and m.skin ~= want then
+			MainMenu.setSkin(m, want)
+		end
+	end
+	snapBack = update
+	update()
+	table.insert(connections, player:GetAttributeChangedSignal("EquippedSkin"):Connect(update))
 end
 
 -- Each mode card with `newUntil` wears NEW while that Player attribute is not true (#24 sets SeenWarmup).
@@ -333,7 +368,16 @@ function MenuController.start()
 			end
 		end,
 		skinPicked = function(id: string)
-			player:SetAttribute("SettingSkin", id)
+			SkinPickerController.equip(id)
+			lastPick = id
+			local snap = snapBack
+			if snap then
+				task.delay(SNAP_BACK_SECONDS, function()
+					if lastPick == id then
+						snap()
+					end
+				end)
+			end
 			if hooks.skinPicked then
 				hooks.skinPicked(id)
 			end
@@ -347,10 +391,13 @@ function MenuController.start()
 		end,
 	})
 	menu = m
+	DeckBuilderController.start(m.deckBody, m.parts)
+	m.deckFirst = DeckBuilderController.firstButton
 	menuButton = newMenuButton(m.gui.Parent :: Instance)
 	MenuSounds.start()
 	followSettings(m)
 	followNewModes(m)
+	followSkin(m)
 
 	local function fit()
 		MainMenu.applyScale(m, m.gui.AbsoluteSize)
@@ -419,7 +466,7 @@ function MenuController.start()
 	table.insert(
 		connections,
 		Workspace.ChildAdded:Connect(function(child: Instance)
-			if child.Name == MenuModel.MAP_NAME and m.gui.Enabled then
+			if child.Name == MenuModel.mapName() and m.gui.Enabled then
 				task.defer(function()
 					if menu == m and m.gui.Enabled then
 						aimBackdrop(true)
@@ -473,6 +520,15 @@ function MenuController.start()
 		connections,
 		GuiService:GetPropertyChangedSignal("ReducedMotionEnabled"):Connect(function()
 			MenuMotion.reduced = GuiService.ReducedMotionEnabled
+		end)
+	)
+	table.insert(
+		connections,
+		-- MapService parents the map first, then sets MapId: by now the map is in the world.
+		Workspace:GetAttributeChangedSignal("MapId"):Connect(function()
+			if m.gui.Enabled then
+				aimBackdrop(true)
+			end
 		end)
 	)
 	table.insert(
@@ -605,7 +661,9 @@ function MenuController.stop()
 		heroWatch = nil
 		retakeHero = nil
 	end
+	snapBack = nil
 	if menu then
+		DeckBuilderController.stop()
 		MainMenu.destroy(menu)
 		menu = nil
 		MenuSounds.stop()
