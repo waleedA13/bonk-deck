@@ -8,8 +8,8 @@
 -- It works on the turn the camera already made (Roblox's camera reads its own CFrame each frame), so it needs no
 -- custom camera and never turns the mouse's view. Nothing here is sent to the server: the server still checks every
 -- shot, and a modified client gains nothing it couldn't do by moving its own camera.
--- Targets: other players' living characters that aren't ragdolled.
--- shortcut: bots (#22) are not targets until they have a character the client can find; add them then.
+-- Targets: other players' and bots' (#22) living characters that aren't ragdolled.
+-- Spec (targets): tests/unit/client/Input/AimController.spec.luau
 
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
@@ -19,6 +19,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 local SpinRules = require(ReplicatedStorage.Shared.Movement.SpinRules)
+local Fighters = require(script.Parent.Parent.Fighters)
 local CombatInput = require(script.Parent.Parent.Weapons.CombatInput)
 local SettingsController = require(script.Parent.Parent.ui.Settings.SettingsController)
 local AimRules = require(script.Parent.AimRules)
@@ -39,24 +40,31 @@ local MOUSE_INPUTS = {
 
 local AimController = {}
 
+local function addTarget(positions: { Vector3 }, models: { Model }, character: Model?)
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if
+		character
+		and root
+		and root:IsA("BasePart")
+		and humanoid
+		and humanoid.Health > 0
+		and character:GetAttribute("Ragdolled") ~= true
+	then
+		table.insert(positions, root.Position + Vector3.new(0, CHEST_HEIGHT, 0))
+		table.insert(models, character)
+	end
+end
+
 function AimController.targetsOf(me: Player): ({ Vector3 }, { Model })
 	local positions, models = {}, {}
 	for _, other in Players:GetPlayers() do
-		local character = other.Character
-		local root = character and character:FindFirstChild("HumanoidRootPart")
-		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-		if
-			other ~= me
-			and character
-			and root
-			and root:IsA("BasePart")
-			and humanoid
-			and humanoid.Health > 0
-			and character:GetAttribute("Ragdolled") ~= true
-		then
-			table.insert(positions, root.Position + Vector3.new(0, CHEST_HEIGHT, 0))
-			table.insert(models, character)
+		if other ~= me then
+			addTarget(positions, models, other.Character)
 		end
+	end
+	for _, body in Fighters.bots() do
+		addTarget(positions, models, body)
 	end
 	return positions, models
 end
