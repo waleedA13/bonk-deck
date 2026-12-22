@@ -174,6 +174,67 @@ describe("CombatFx event to effect", function()
 		expect(star.Lifetime.Max <= CombatFx.Recipes.HitHeavy.life).toBe(true)
 	end)
 
+	it("puts the big headshot burst on the head (#115)", function()
+		CombatFx.reset()
+		local head = Vector3.new(0, 5, -20)
+		expect(CombatFx.playHeadshot(head, true, Vector3.new(0, 5, 0), false)).toBe(true)
+		local rig = CombatFx.lastRig("Headshot") :: any
+		expect((rig.part.Position - head).Magnitude < 0.01).toBe(true)
+	end)
+
+	it("never flashes the headshot burst more than 3 times a second", function()
+		CombatFx.reset()
+		local head, camera = Vector3.new(0, 5, -20), Vector3.new(0, 5, 0)
+		expect(CombatFx.playHeadshot(head, true, camera, false)).toBe(true)
+		expect(CombatFx.playHeadshot(head, true, camera, false)).toBe(false)
+		expect(CombatFx.playHeadshot(head, true, camera, true)).toBe(false)
+		task.wait(CombatFx.HEADSHOT_GAP + 0.05)
+		expect(CombatFx.playHeadshot(head, true, camera, false)).toBe(true)
+		expect(3 * CombatFx.HEADSHOT_GAP >= 1).toBe(true)
+	end)
+
+	it("keeps a point-blank headshot burst from filling the screen", function()
+		CombatFx.reset()
+		local camera = Vector3.new(0, 5, 0)
+		expect(CombatFx.playHeadshot(camera + Vector3.new(0, 0, -2), true, camera, false)).toBe(true)
+		local offset = (CombatFx.lastRig("Headshot") :: any).part.Position - camera
+		expect(math.abs(offset.Magnitude - CombatFx.HEADSHOT_NEAR) < 0.01).toBe(true)
+		expect(CombatFx.playHeadshot(camera, true, camera, false)).toBe(false) -- no direction to push it along
+	end)
+
+	it(
+		"calms the headshot burst under Reduce Motion: one smaller, see-through shape that never moves or grows",
+		function()
+			local calm = 0
+			for _, burst in CombatFx.Recipes.Headshot.bursts do
+				if burst.still then
+					calm += burst.count
+					expect(burst.props.Speed.Max).toBe(0)
+					local size: NumberSequence = burst.props.Size
+					expect(size.Keypoints[1].Value < CombatFx.Recipes.Headshot.bursts[1].props.Size.Keypoints[2].Value).toBe(
+						true
+					)
+					expect(size.Keypoints[1].Value).toBe(size.Keypoints[#size.Keypoints].Value)
+					expect(burst.props.Transparency.Keypoints[1].Value > 0).toBe(true)
+				end
+			end
+			expect(calm).toBe(1)
+			expect(CombatFx.plays({ still = true } :: any, true)).toBe(true)
+			expect(CombatFx.plays({ still = true } :: any, false)).toBe(false)
+			expect(CombatFx.plays({} :: any, true)).toBe(false)
+			expect(CombatFx.plays({} :: any, false)).toBe(true)
+		end
+	)
+
+	it("draws the headshot burst behind the head and gone in about a tenth of a second", function()
+		for _, burst in CombatFx.Recipes.Headshot.bursts do
+			if burst.image == "Burst" then
+				expect(burst.props.ZOffset < 0).toBe(true)
+				expect(burst.lifetime.Max <= 0.13).toBe(true)
+			end
+		end
+	end)
+
 	it("ignores broken payloads without erroring", function()
 		expect(CombatFx.playHit({ attacker = 1 } :: any, ME, nil)).toBe(false)
 		expect(CombatFx.playShot({} :: any, true, nil)).toBe(false)

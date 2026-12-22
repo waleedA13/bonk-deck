@@ -3,6 +3,7 @@
 -- real hit feedback (#23) land, and they key off the combat payloads, not the weapon:
 --   playShot(Types.FirePayload): a foam puff at the shot's origin, facing the shot.
 --   playHit(Types.HitLandedPayload): a white foam flash with confetti flecks where the server says the hit landed.
+--   playHeadshot(head position): the big white spiky burst behind a head (#115), on top of playHit.
 -- All ages (HANDOFF Known issues): foam and confetti only, never red; the spec checks every colour.
 -- Cheap by construction: two fixed pools (VfxPool), bursts only, short lives, the phone budget (VfxBudget), and
 -- the worst case (every rig busy at full quality) is under the phone's live-particle cap (spec).
@@ -29,8 +30,14 @@ CombatFx.GUN_SIDE = Vector3.new(0.9, -0.7, 0) -- studs right and down from the c
 -- muzzle on screen at the size it was made for; the 2x last noodle's puff comes closer, so it reads bigger.
 CombatFx.BOOSTED_DISTANCE = 2.2 -- studs
 
+-- shortcut: a wall right behind the head, or nearer than HEADSHOT_NEAR point blank, hides the burst (the ring and
+-- sticker still show); size it by distance instead if that turns out to be common.
+CombatFx.HEADSHOT_NEAR = 6 -- studs: a closer headshot's burst moves out to here, or it would fill the screen
+CombatFx.HEADSHOT_GAP = 0.34 -- s between bursts: a big white flash more than 3 times a second is a seizure risk
+
 export type Burst = {
 	name: string,
+	still: boolean?, -- true: plays only under Reduce Motion, in place of the recipe's other bursts
 	image: string?, -- key in CombatFx.Images: once that id is set it replaces props.Texture (with imageProps)
 	imageProps: { [string]: any }?,
 	count: number, -- particles at full quality
@@ -88,6 +95,7 @@ CombatFx.Images = {
 	Star = "", -- hit_star_flipbook.png, 2x2 flipbook
 	Ring = "", -- impact_ring.png
 	Streak = "", -- hit_streak.png
+	Burst = "rbxassetid://123814493720355", -- our flat spiky shape, already used behind the skin picker's burst
 }
 CombatFx.STAR_SPRITE = "rbxasset://textures/particles/sparkles_main.dds"
 CombatFx.RING_SPRITE = "rbxasset://textures/particles/explosion01_shockwave_main.dds"
@@ -112,6 +120,45 @@ local function streak(name: string, color: Color3, count: number, size: number):
 		},
 	}
 end
+
+-- The headshot's spiky shape, drawn behind the head (ZOffset) so the head and the crosshair on it stay readable.
+-- Never turned: the ink copy has to line up with the white one to read as its edge.
+local function headBurst(name: string, color: Color3, zOffset: number, size: NumberSequence, clear: number): Burst
+	return {
+		name = name,
+		image = "Burst",
+		count = 1,
+		lifetime = NumberRange.new(0.12),
+		colors = { color },
+		props = {
+			Speed = NumberRange.new(0),
+			Size = size,
+			Texture = CombatFx.STAR_SPRITE,
+			Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, clear),
+				NumberSequenceKeypoint.new(0.7, clear),
+				NumberSequenceKeypoint.new(1, 1),
+			}),
+			ZOffset = zOffset,
+		},
+	}
+end
+
+local function pop(size: number): NumberSequence
+	return NumberSequence.new({
+		NumberSequenceKeypoint.new(0, size * 0.6),
+		NumberSequenceKeypoint.new(0.3, size),
+		NumberSequenceKeypoint.new(1, size * 0.9),
+	})
+end
+
+local calmBurst = headBurst("Calm", WHITE, -0.8, ns(3.4, 3.4), 0.35)
+calmBurst.still = true
+-- White spikes that shoot out past the shape's edge, from behind the head.
+local spikes = streak("Spikes", WHITE, 8, 0.6)
+spikes.props.ZOffset = -0.6
+spikes.props.Speed = NumberRange.new(60, 85) -- fast enough to clear the shape before they fade
+spikes.props.Size = ns(1, 0.2)
 
 local Recipes: { [string]: Recipe } = {
 	Muzzle = {
@@ -233,11 +280,27 @@ local Recipes: { [string]: Recipe } = {
 		},
 	} :: Recipe,
 }
+-- On top of Hit for a headshot (#115), after Friends vs Friends: a big flat white burst behind the head for a tenth of
+-- a second, its ink edge for pale floors, spikes and a few more flecks. Pool of 2: 17 a rig keeps the worst case
+-- under the phone cap (spec).
+Recipes.Headshot = {
+	life = 0.5,
+	pool = 2,
+	bursts = {
+		headBurst("White", WHITE, -0.8, pop(5.6), 0),
+		headBurst("InkEdge", UiStyle.Colors.Ink, -1, pop(6), 0),
+		calmBurst,
+		spikes,
+		confetti("Gold2", W.ButterWall, 3),
+		confetti("Sky3", W.SkyTable, 3),
+	},
+}
 CombatFx.Recipes = Recipes
 
 local pools: { [string]: VfxPool.Pool } = {}
 local last: { [string]: VfxPool.Rig } = {}
 local folder: Folder? = nil
+local lastHeadshot = -math.huge
 
 local function sequence(colors: { Color3 }): ColorSequence
 	if #colors >= 2 then
@@ -308,8 +371,19 @@ local function finiteVector(v: any): boolean
 	return true
 end
 
--- Plays `name` at `cframe` if the budget lets it. Returns whether it played.
-local function play(name: string, cframe: CFrame, important: boolean, cameraPosition: Vector3?): boolean
+-- Whether a burst plays with Reduce Motion as `still` says, for a recipe that has a calm version.
+function CombatFx.plays(burst: Burst, still: boolean): boolean
+	return (burst.still == true) == still
+end
+
+-- Plays `name` at `cframe` if the budget lets it. `still`: the recipe's calm version. Returns whether it played.
+local function play(
+	name: string,
+	cframe: CFrame,
+	important: boolean,
+	cameraPosition: Vector3?,
+	still: boolean?
+): boolean
 	local distance = if cameraPosition then (cameraPosition - cframe.Position).Magnitude else nil
 	local ok, detail = VfxBudget.decide(distance, important, VfxBudget.quality(touch()))
 	if not ok then
@@ -322,8 +396,9 @@ local function play(name: string, cframe: CFrame, important: boolean, cameraPosi
 	end
 	rig.part.CFrame = cframe
 	for _, burst in recipe.bursts do
-		local n = VfxBudget.count(burst.count, detail)
-		rig.emitters[burst.name]:Emit(n)
+		if CombatFx.plays(burst, still == true) then
+			rig.emitters[burst.name]:Emit(VfxBudget.count(burst.count, detail))
+		end
 	end
 	last[name] = rig
 	return true
@@ -374,6 +449,28 @@ function CombatFx.playHit(payload: any, localUserId: number, cameraPosition: Vec
 	return played
 end
 
+-- The headshot burst (#115) behind a head at `head`. `mine`: the local player landed it (skipped only by
+-- HEADSHOT_GAP). `still`: Reduce Motion. The caller leaves it out for the victim and for a head behind cover (HeadshotFx.burst).
+function CombatFx.playHeadshot(head: Vector3, mine: boolean, cameraPosition: Vector3?, still: boolean): boolean
+	local now = os.clock()
+	if not finiteVector(head) or now - lastHeadshot < CombatFx.HEADSHOT_GAP then
+		return false
+	end
+	local position = head
+	if cameraPosition then
+		local away = head - cameraPosition
+		if away.Magnitude < 1e-3 then
+			return false
+		end
+		position = cameraPosition + away.Unit * math.max(away.Magnitude, CombatFx.HEADSHOT_NEAR)
+	end
+	local played = play("Headshot", CFrame.new(position), mine, cameraPosition, still)
+	if played then
+		lastHeadshot = now
+	end
+	return played
+end
+
 -- `mine`: the local player's own shot (never skipped). `muzzle`: where the held weapon's muzzle is (#82), if it shows.
 function CombatFx.playShot(
 	payload: any,
@@ -412,6 +509,7 @@ function CombatFx.reset()
 	end
 	table.clear(pools)
 	table.clear(last)
+	lastHeadshot = -math.huge
 	local f = folder
 	if f then
 		f:Destroy()

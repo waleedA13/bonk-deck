@@ -1,7 +1,9 @@
 --!strict
 -- Wires the fire, hit, curse and announcer feedback (#7, #23) to the server's events:
 --   HitLanded   -> HitFeedback (hitmarker, victim flash, hit-stop, shake; tuned per weapon by HitFeel),
---                  CombatFx.playHit (burst, plus the heavy anime burst for the Noodle Sniper) and the hit sound
+--                  CombatFx.playHit (burst, plus the heavy anime burst for the Noodle Sniper) and the hit sound;
+--                  a headshot (#115) adds the marker ring, HeadshotFx's BONK! sticker and number, CombatFx's big
+--                  burst behind the head, and the sting
 --   Knockout    -> Announcer (knockout, two-for-one, Leader down)
 --   RoundState  -> Announcer (round start, round winner or nobody, match win)
 --   CurseState  -> CurseFx (Sauce Trail splats, Butter Fingers icons) and the announcer's "Leader cursed" call
@@ -9,6 +11,7 @@
 --                             Remotes.Fire:FireServer, so your gun kicks and puffs at once
 -- Every sound and announcer call has a visual twin (marker, burst, icon, caption), so the game reads with sound off.
 
+local ContentProvider = game:GetService("ContentProvider")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -19,6 +22,7 @@ local Sfx = require(script.Parent.Parent.sfx.Sfx)
 local CombatFx = require(script.Parent.CombatFx)
 local CurseFx = require(script.Parent.CurseFx)
 local HitFeedback = require(script.Parent.HitFeedback)
+local MelonHead = require(script.Parent.MelonHead)
 local Viewmodel = require(script.Parent.Viewmodel.Viewmodel)
 
 local FxController = {}
@@ -44,6 +48,10 @@ function FxController.onHitLanded(payload: Types.HitLandedPayload)
 		or plan.hurt
 	then
 		Sfx.play(plan.tier.sound, plan.volume)
+		local sting = plan.sting
+		if sting then
+			Sfx.play(sting, plan.volume)
+		end
 	end
 end
 
@@ -81,6 +89,11 @@ function FxController.start()
 		Remotes.RoundState.OnClientEvent:Connect(Announcer.onRoundState),
 		Remotes.CurseState.OnClientEvent:Connect(FxController.onCurseState),
 	}
+	MelonHead.start()
+	-- The burst is over in a tenth of a second, so its picture has to be there before the first headshot.
+	local picture = Instance.new("ImageLabel") -- PreloadAsync can't tell what a bare id is
+	picture.Image = CombatFx.Images.Burst
+	task.spawn(ContentProvider.PreloadAsync, ContentProvider, { picture } :: { any })
 end
 
 function FxController.stop()
@@ -90,6 +103,7 @@ function FxController.stop()
 	table.clear(connections)
 	CombatFx.reset()
 	HitFeedback.stop()
+	MelonHead.stop()
 	CurseFx.stop()
 	Announcer.stop()
 	Sfx.stop()

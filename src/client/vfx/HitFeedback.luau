@@ -1,7 +1,8 @@
 --!strict
 -- Hit feedback on screen and on the victim (#23), driven by HitFeel's plan for each HitLanded:
 --   hitmarker: an ink-outlined sticker X on the crosshair that squashes in and pops (shooter only; gold on the 2x
---              last noodle), so a hit reads with sound off (Zoey) and the marker size says which weapon hit (Vee)
+--              last noodle), so a hit reads with sound off (Zoey) and the marker size says which weapon hit (Vee);
+--              a headshot (#115) turns the X orange-red inside a yellow burst ring (gold X, orange-red ring on the 2x)
 --   flash:     the victim goes white for a moment (one reused Highlight; never red)
 --   hit-stop:  the victim's animation tracks hold their pose for plan.stop seconds, then carry on
 --   shake:     camera roll for the player who took a heavy hit; roll only, so the aim point never moves
@@ -16,6 +17,7 @@ local Workspace = game:GetService("Workspace")
 
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local CurseFx = require(script.Parent.CurseFx)
+local HeadshotFx = require(script.Parent.HeadshotFx)
 local HitFeel = require(script.Parent.HitFeel)
 
 local HitFeedback = {}
@@ -27,6 +29,11 @@ HitFeedback.MARKER_SIZE = 34 -- px, the X at rest
 -- Uploaded hitmarker.png id (white spikes, ink outline; tinted gold on the finisher). Empty: four drawn bars.
 HitFeedback.MARKER_IMAGE = ""
 HitFeedback.MARKER_HOLD = 0.16 -- s before the marker fades
+-- Headshots (#115), Astra's art and timing (vault Design/Bonk Deck Headshot Feedback (I-115).md). Uploaded id of
+-- headshot_ring.png (white spiky ring, hollow centre); empty: no ring, the X still turns orange-red. The victim's
+-- badge is HeadshotFx's BONK! sticker, tinted berry.
+HitFeedback.RING_IMAGE = ""
+HitFeedback.RING_SIZE = 108 -- px at rest, round the 34 px X
 HitFeedback.MAX_ROLL = math.rad(3.5) -- camera roll at full trauma
 HitFeedback.TRAUMA_DECAY = 1.8 -- per second
 HitFeedback.SHAKE_HZ = 18 -- under 0.4 x a 60 fps frame rate (vault: shake frequency cap)
@@ -37,13 +44,20 @@ local marker: Frame? = nil
 local markerScale: UIScale? = nil
 local bars: { Frame } = {}
 local markerImage: ImageLabel? = nil
+local ring: ImageLabel? = nil
+local ringScale: UIScale? = nil
+local badge: ImageLabel? = nil
+local badgeToken = 0
 local markerToken = 0
+local markerFades: { Tween } = {}
 local flash: Highlight? = nil
 local flashTween: Tween? = nil
 local trauma = 0
 local shaking = false
 local holds: { [AnimationTrack]: { speed: number, token: number } } = {}
 local holdToken = 0
+
+local S, D = Enum.EasingStyle, Enum.EasingDirection
 
 local function buildMarker(): (Frame, UIScale)
 	local m, s = marker, markerScale
@@ -98,16 +112,55 @@ local function buildMarker(): (Frame, UIScale)
 		bar.Parent = frame
 		table.insert(bars, bar)
 	end
+	-- The headshot ring (#115): Astra's spiky burst behind the X, hollow so the crosshair stays visible.
+	local ringImage = Instance.new("ImageLabel")
+	ringImage.Name = "Ring"
+	ringImage.BackgroundTransparency = 1
+	ringImage.Image = HitFeedback.RING_IMAGE
+	ringImage.AnchorPoint = Vector2.new(0.5, 0.5)
+	ringImage.Position = UDim2.fromScale(0.5, 0.5)
+	ringImage.Size = UDim2.fromOffset(HitFeedback.RING_SIZE, HitFeedback.RING_SIZE)
+	ringImage.ZIndex = 0
+	ringImage.Visible = false
+	local rs = Instance.new("UIScale")
+	rs.Parent = ringImage
+	ringImage.Parent = frame
+	ring, ringScale = ringImage, rs
+	-- The victim's badge (#115): a small berry BONK! high on their own screen, clear of the crosshair.
+	local badgeImage = Instance.new("ImageLabel")
+	badgeImage.Name = "Badge"
+	badgeImage.BackgroundTransparency = 1
+	badgeImage.Image = HeadshotFx.STICKER_IMAGE
+	badgeImage.ImageColor3 = UiStyle.World.BerryMilk
+	badgeImage.AnchorPoint = Vector2.new(0.5, 0.5)
+	badgeImage.Visible = false
+	badgeImage.Parent = screen
+	badge = badgeImage
 	frame.Parent = screen
 	screen.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 	gui, marker, markerScale = screen, frame, scale
 	return frame, scale
 end
 
-function HitFeedback.showMarker(tier: HitFeel.Tier)
+local function fadeMarker(instance: Instance, info: TweenInfo, goal: { [string]: any })
+	local tween = TweenService:Create(instance, info, goal)
+	table.insert(markerFades, tween)
+	tween:Play()
+end
+
+function HitFeedback.showMarker(tier: HitFeel.Tier, headshot: boolean?)
 	local frame, scale = buildMarker()
+	-- The Chicken Blaster hits every 0.25 s and a marker lasts 0.26 s: a running fade would hide the new one.
+	for _, tween in markerFades do
+		tween:Cancel()
+	end
+	table.clear(markerFades)
 	local gold = tier.name == "Finisher"
-	local tint = if gold then UiStyle.World.ButterWall else UiStyle.Colors.Text
+	local look = HitFeel.markerLook(gold, headshot == true, HitFeedback.RING_IMAGE ~= "")
+	local tint = if look == "Gold"
+		then UiStyle.World.ButterWall
+		elseif look == "Headshot" then UiStyle.Colors.Danger
+		else UiStyle.Colors.Text
 	for _, bar in bars do
 		bar.BackgroundColor3 = tint
 		bar.BackgroundTransparency = 0
@@ -124,6 +177,23 @@ function HitFeedback.showMarker(tier: HitFeel.Tier)
 	frame.Visible = true
 	markerToken += 1
 	local token = markerToken
+	local r, rs = ring, ringScale
+	local showRing = headshot == true and r ~= nil and rs ~= nil and HitFeedback.RING_IMAGE ~= ""
+	if r and rs then
+		r.Visible = showRing
+		if showRing then
+			-- Yellow round a headshot, orange-red round a 2x headshot. It sits in the X's frame, so the X's pop below
+			-- scales it too; its own scale is for the way out only.
+			r.ImageColor3 = if gold then UiStyle.Colors.Danger else UiStyle.Colors.Action
+			r.ImageTransparency = 0
+			local still = GuiService.ReducedMotionEnabled
+			rs.Scale = 1
+			r.Rotation = if still then 0 else -13
+			if not still then
+				TweenService:Create(r, TweenInfo.new(0.12, S.Back, D.Out), { Rotation = 0 }):Play()
+			end
+		end
+	end
 	if GuiService.ReducedMotionEnabled then
 		scale.Scale = 1
 	else
@@ -137,18 +207,30 @@ function HitFeedback.showMarker(tier: HitFeel.Tier)
 			return
 		end
 		for _, bar in bars do
-			TweenService:Create(bar, TweenInfo.new(0.1), { BackgroundTransparency = 1 }):Play()
+			fadeMarker(bar, TweenInfo.new(0.1), { BackgroundTransparency = 1 })
 			local stroke = bar:FindFirstChildOfClass("UIStroke")
 			if stroke then
-				TweenService:Create(stroke, TweenInfo.new(0.1), { Transparency = 1 }):Play()
+				fadeMarker(stroke, TweenInfo.new(0.1), { Transparency = 1 })
 			end
 		end
 		if image then
-			TweenService:Create(image, TweenInfo.new(0.1), { ImageTransparency = 1 }):Play()
+			fadeMarker(image, TweenInfo.new(0.1), { ImageTransparency = 1 })
+		end
+		if showRing and r and rs then
+			-- On the way out only the ring turns and grows a little.
+			local fade = TweenInfo.new(0.1, S.Quad, D.In)
+			fadeMarker(r, fade, { ImageTransparency = 1 })
+			if not GuiService.ReducedMotionEnabled then
+				fadeMarker(r, fade, { Rotation = 5 })
+				fadeMarker(rs, fade, { Scale = 1.13 })
+			end
 		end
 		task.delay(0.1, function()
 			if token == markerToken then
 				frame.Visible = false
+				if r then
+					r.Visible = false
+				end
 			end
 		end)
 	end)
@@ -234,12 +316,52 @@ function HitFeedback.shake(amount: number)
 	end
 end
 
+-- The victim's headshot badge (#115): shows at once, holds, fades by 0.4 s; no shake, nothing on the crosshair.
+-- Its height follows the screen: 10 % of the safe height, 40 to 64 px.
+function HitFeedback.showBadge()
+	buildMarker()
+	local b = badge
+	local screen = gui
+	if b == nil or screen == nil or HeadshotFx.STICKER_IMAGE == "" then
+		return
+	end
+	local height = math.clamp(math.floor(0.1 * screen.AbsoluteSize.Y + 0.5), 40, 64)
+	b.Size = UDim2.fromOffset(2 * height, height)
+	-- Under the round timer, or beside it on a phone, where nothing fits between the timer and the crosshair.
+	b.Position = UDim2.fromScale(if screen.AbsoluteSize.Y < HeadshotFx.SHORT_SCREEN then 0.68 else 0.5, 0.23)
+	b.ImageTransparency = 0.65
+	b.Visible = true
+	badgeToken += 1
+	local token = badgeToken
+	TweenService:Create(b, TweenInfo.new(0.04, S.Quad, D.Out), { ImageTransparency = 0.08 }):Play()
+	task.delay(0.26, function()
+		if token == badgeToken then
+			TweenService:Create(b, TweenInfo.new(0.14, S.Sine, D.In), { ImageTransparency = 1 }):Play()
+			task.delay(0.14, function()
+				if token == badgeToken then
+					b.Visible = false
+				end
+			end)
+		end
+	end)
+end
+
 -- Plays everything HitFeel planned for one HitLanded. Returns the plan (the sound and specs read it).
 function HitFeedback.onHit(payload: any): HitFeel.Plan
 	local localPlayer = Players.LocalPlayer
 	local plan = HitFeel.plan(payload, localPlayer.UserId, budget, os.clock(), GuiService.ReducedMotionEnabled)
 	if plan.marker then
-		HitFeedback.showMarker(plan.tier)
+		HitFeedback.showMarker(plan.tier, plan.headshot)
+	end
+	if plan.badge then
+		HitFeedback.showBadge()
+	end
+	if plan.sticker then
+		local victim = CurseFx.characterOf(payload.victim)
+		if victim then
+			HeadshotFx.play(victim, plan.number, plan.marker, plan.tier.marker)
+			HeadshotFx.burst(victim, plan.marker)
+		end
 	end
 	local character = CurseFx.characterOf(payload.victim)
 	if character and character ~= localPlayer.Character then
@@ -268,6 +390,8 @@ function HitFeedback.stop()
 		end
 	end
 	gui, marker, markerScale, flash, flashTween = nil, nil, nil, nil, nil
+	ring, ringScale, badge = nil, nil, nil
+	HeadshotFx.reset()
 	table.clear(bars)
 	markerImage = nil
 	budget = HitFeel.newBudget()
