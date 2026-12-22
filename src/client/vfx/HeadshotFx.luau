@@ -37,6 +37,9 @@ HeadshotFx.INSIDE = 1.5 -- studs: a camera this close to the head is looking out
 HeadshotFx.LIFE = 0.74 -- s, the sticker's whole cue (the number's is 0.66)
 HeadshotFx.SHORT_SCREEN = 500 -- px: views shorter than this (phones) use the beside and badge layouts
 HeadshotFx.RING_PX = 108 -- the shooter's headshot ring at rest (HitFeedback); the sticker rises clear of it
+HeadshotFx.RING_REACH = 0.511 -- the ring picture's longest spike from its middle, as a share of its size
+HeadshotFx.RING_GAP = 4 -- px kept free between the ring and the round timer
+HeadshotFx.RING_MIN = 48 -- px: smaller than this the ring can't be read
 
 -- The sticker's resting height in px for a head `depth` studs in front of a camera with a `viewportY` px tall view
 -- and `fov` degrees of vertical field of view: STICKER_STUDS at its real projected size, clamped to MIN..MAX.
@@ -59,6 +62,19 @@ function HeadshotFx.besideOffset(viewportY: number, h: number, mine: boolean, ri
 		return 0
 	end
 	return HeadshotFx.RING_PX * ringPop / 2 + 6 + h
+end
+
+-- The shooter's ring for `room` px between the crosshair and the bottom of the round timer, and the weapon's `pop`:
+-- its size, and the scales it starts and ends at. With room it pops in big like the X; on a phone it is smaller and
+-- pops up from below its size instead, so its spikes never touch the timer.
+function HeadshotFx.ringFit(room: number, pop: number): (number, number, number)
+	local grow = 1.13
+	if room - HeadshotFx.RING_GAP >= HeadshotFx.RING_REACH * HeadshotFx.RING_PX * math.max(pop, grow) then
+		return HeadshotFx.RING_PX, pop, grow
+	end
+	-- 1.02: the pop's overshoot past its resting size
+	local size = math.floor((room - HeadshotFx.RING_GAP) / (HeadshotFx.RING_REACH * 1.02))
+	return math.clamp(size, HeadshotFx.RING_MIN, HeadshotFx.RING_PX), 0.8, 1
 end
 
 type Slot = {
@@ -327,7 +343,7 @@ function HeadshotFx.play(character: Model, number: string?, mine: boolean, ringP
 	return true
 end
 
--- The big white burst behind `character`'s Head (CombatFx's Headshot recipe), for the shooter (`mine`) and onlookers.
+-- The big burst behind `character`'s Head (CombatFx's Headshot recipe), for the shooter (`mine`) and onlookers.
 -- Never for a head behind cover: it is wide enough to show round the edge. An onlooker's burst more than 60 degrees
 -- off the view is skipped: nobody sees it, and it would use up the flash limit your own next headshot needs.
 -- Returns whether it played.

@@ -11,7 +11,6 @@
 --                             Remotes.Fire:FireServer, so your gun kicks and puffs at once
 -- Every sound and announcer call has a visual twin (marker, burst, icon, caption), so the game reads with sound off.
 
-local ContentProvider = game:GetService("ContentProvider")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -24,13 +23,13 @@ local CurseFx = require(script.Parent.CurseFx)
 local HeadshotFx = require(script.Parent.HeadshotFx)
 local HitFeedback = require(script.Parent.HitFeedback)
 local MelonHead = require(script.Parent.MelonHead)
+local VfxWarm = require(script.Parent.VfxWarm)
 local Viewmodel = require(script.Parent.Viewmodel.Viewmodel)
 
 local FxController = {}
 
 local connections: { RBXScriptConnection } = {}
-local WARM_TIME = 3 -- s the burst is drawn for at the start
-local warmGui: ScreenGui? = nil
+local stopWarm: (() -> ())? = nil
 
 -- The Practice Range (#24) counts your real shots for its accuracy: RangeController sets this, nil elsewhere.
 FxController.onShot = nil :: ((Types.FirePayload) -> ())?
@@ -81,55 +80,15 @@ function FxController.shotFired(payload: Types.FirePayload)
 	end
 end
 
--- The headshot look is over in under a second, and a picture only appears about 0.3 s after it is first drawn, even when
--- PreloadAsync has downloaded it. So each one is drawn once at the start, too small and faint to see. The burst is a
--- particle, which loads apart from the labels (seen in Studio: without this the first headshot had no pictures).
-local function warmHeadshot()
-	local screen = Instance.new("ScreenGui")
-	screen.Name = "FxWarm"
-	screen.ResetOnSpawn = false
-	warmGui = screen
-	local pictures: { Instance } = {}
-	for _, id in { CombatFx.Images.Burst, HitFeedback.RING_IMAGE, HeadshotFx.STICKER_IMAGE } do
-		local picture = Instance.new("ImageLabel") -- PreloadAsync can't tell what a bare id is
-		picture.Image = id
-		picture.Size = UDim2.fromOffset(2, 2)
-		picture.BackgroundTransparency = 1
-		picture.ImageTransparency = 0.99
-		picture.Parent = screen
-		table.insert(pictures, picture)
+-- Yields for PlayerGui, so start() runs it on its own thread.
+local function prepare()
+	local mine = connections
+	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+	if connections ~= mine or #mine == 0 then
+		return -- stopped (and maybe started again) meanwhile
 	end
-	ContentProvider:PreloadAsync(pictures)
-	if warmGui ~= screen then
-		return -- stopped meanwhile
-	end
-	screen.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
-
-	local spot = Instance.new("Attachment")
-	local emitter = Instance.new("ParticleEmitter")
-	emitter.Texture = CombatFx.Images.Burst
-	emitter.Enabled = false
-	emitter.Speed = NumberRange.new(0)
-	emitter.Lifetime = NumberRange.new(WARM_TIME)
-	emitter.Size = NumberSequence.new(0.05)
-	emitter.Transparency = NumberSequence.new(0.98)
-	emitter.LockedToPart = true
-	emitter.Parent = spot
-	spot.Parent = Workspace.Terrain
-	local ends = os.clock() + WARM_TIME
-	local emitted = false
-	while warmGui == screen and os.clock() < ends do
-		local camera = Workspace.CurrentCamera
-		if camera then
-			spot.WorldPosition = camera.CFrame * Vector3.new(0, 0, -5) -- kept in view, or it isn't drawn
-			if not emitted then
-				emitted = true
-				emitter:Emit(1)
-			end
-		end
-		task.wait()
-	end
-	spot:Destroy()
+	HitFeedback.start()
+	stopWarm = VfxWarm.start(playerGui, { HitFeedback.RING_IMAGE, HeadshotFx.STICKER_IMAGE }, { CombatFx.Images.Burst })
 end
 
 function FxController.start()
@@ -144,7 +103,7 @@ function FxController.start()
 		Remotes.CurseState.OnClientEvent:Connect(FxController.onCurseState),
 	}
 	MelonHead.start()
-	task.spawn(warmHeadshot)
+	task.spawn(prepare)
 end
 
 function FxController.stop()
@@ -152,9 +111,9 @@ function FxController.stop()
 		c:Disconnect()
 	end
 	table.clear(connections)
-	if warmGui then
-		warmGui:Destroy()
-		warmGui = nil
+	if stopWarm then
+		stopWarm()
+		stopWarm = nil
 	end
 	CombatFx.reset()
 	HitFeedback.stop()

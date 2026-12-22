@@ -49,6 +49,34 @@ describe("HeadshotFx.besideOffset", function()
 	end)
 end)
 
+describe("HeadshotFx.ringFit", function()
+	-- How far the ring ever reaches from the crosshair: its spikes at its biggest scale, with a touch of overshoot.
+	local function reach(size: number, first: number, last: number): number
+		return HeadshotFx.RING_REACH * size * math.max(first, last, 1.02)
+	end
+
+	it("never reaches the round timer, whatever the weapon's pop, down to a small phone", function()
+		for _, room in { 27, 36, 43, 60, 90, 110, 170, 310 } do
+			for _, pop in { 1, 1.3, 1.6, 1.9 } do
+				expect(reach(HeadshotFx.ringFit(room, pop)) < room).toBe(true)
+			end
+		end
+	end)
+
+	it("keeps the full ring and the weapon's pop where there is room, or no timer at all", function()
+		for _, room in { 170, math.huge } do
+			local size, first, last = HeadshotFx.ringFit(room, 1.9)
+			expect(size).toBe(HeadshotFx.RING_PX)
+			expect(first).toBe(1.9)
+			expect(last > 1).toBe(true) -- it still grows a little on the way out
+		end
+	end)
+
+	it("never shrinks to nothing when the timer sits on the crosshair", function()
+		expect((HeadshotFx.ringFit(-20, 1.3))).toBe(HeadshotFx.RING_MIN)
+	end)
+end)
+
 describe("HeadshotFx pool", function()
 	it("keeps a small fixed pool: no particles, at most a few billboards", function()
 		expect(HeadshotFx.POOL <= 4).toBe(true)

@@ -66,6 +66,21 @@ describe("Hud layout", function()
 		expect(hud.vitals.Position.Y.Scale).toBe(1)
 	end)
 
+	it("starts the faces row under the round timer: the headshot ring (HitFeedback) measures its room to it", function()
+		local pill = hud.gui:FindFirstChild("RoundPill", true) :: Frame
+		local faces = pill:FindFirstChild("Players") :: Frame
+		local top = HudModel.Sizes.Pill.Y - faces.Size.Y.Offset
+		expect(faces.AnchorPoint.Y).toBe(1)
+		expect(faces.Position.Y.Scale).toBe(1)
+		for _, name in { "Wins", "Storm" } do
+			local piece = pill:FindFirstChild(name) :: GuiObject
+			local h, turn = piece.Size.Y.Offset, math.rad(math.abs(piece.Rotation))
+			local half = (h * math.cos(turn) + piece.Size.X.Offset * math.sin(turn)) / 2
+			expect(piece.AnchorPoint.Y).toBe(0.5)
+			expect(piece.Position.Y.Offset + half <= top).toBe(true)
+		end
+	end)
+
 	it("on touch moves HP top-left under the owned cards, out of the thumbstick's way", function()
 		Hud.setTouch(hud, true)
 		expect(hud.vitals.AnchorPoint).toEqual(Vector2.new(0, 0))

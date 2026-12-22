@@ -202,23 +202,34 @@ describe("CombatFx event to effect", function()
 		expect(CombatFx.playHeadshot(camera, true, camera, false)).toBe(false) -- no direction to push it along
 	end)
 
-	it(
-		"calms the headshot burst under Reduce Motion: one smaller, see-through shape that never moves or grows",
-		function()
-			local calm = 0
-			for _, burst in CombatFx.Recipes.Headshot.bursts do
-				if burst.still then
-					calm += burst.count
-					expect(burst.props.Speed.Max).toBe(0)
-					local size: NumberSequence = burst.props.Size
-					expect(size.Keypoints[1].Value < CombatFx.Recipes.Headshot.bursts[1].props.Size.Keypoints[2].Value).toBe(
-						true
-					)
-					expect(size.Keypoints[1].Value).toBe(size.Keypoints[#size.Keypoints].Value)
-					expect(burst.props.Transparency.Keypoints[1].Value > 0).toBe(true)
-				end
+	-- The shapes behind the head, without the flying pieces.
+	local function shapes(look: any): { any }
+		local list = {}
+		for _, burst in look.bursts do
+			if burst.image == "Burst" and burst.props.Speed.Max == 0 then
+				table.insert(list, burst)
 			end
-			expect(calm).toBe(1)
+		end
+		return list
+	end
+
+	it(
+		"calms every headshot look under Reduce Motion: one smaller, see-through shape that never moves or grows",
+		function()
+			for _, look in CombatFx.HeadshotLooks do
+				local calm = 0
+				for _, burst in look.bursts do
+					if burst.still then
+						calm += burst.count
+						expect(burst.props.Speed.Max).toBe(0)
+						local size: NumberSequence = burst.props.Size
+						expect(size.Keypoints[1].Value < look.bursts[1].props.Size.Keypoints[2].Value).toBe(true)
+						expect(size.Keypoints[1].Value).toBe(size.Keypoints[#size.Keypoints].Value)
+						expect(burst.props.Transparency.Keypoints[1].Value > 0).toBe(true)
+					end
+				end
+				expect(calm).toBe(1)
+			end
 			expect(CombatFx.plays({ still = true } :: any, true)).toBe(true)
 			expect(CombatFx.plays({ still = true } :: any, false)).toBe(false)
 			expect(CombatFx.plays({} :: any, true)).toBe(false)
@@ -226,28 +237,73 @@ describe("CombatFx event to effect", function()
 		end
 	)
 
-	it("ends the headshot burst by shrinking, not fading: see-through white turns grey over the map", function()
-		local seen = 0
-		for _, burst in CombatFx.Recipes.Headshot.bursts do
-			if burst.image == "Burst" and not burst.still then
-				seen += 1
-				for _, key in (burst.props.Transparency :: NumberSequence).Keypoints do
-					expect(key.Value).toBe(0)
+	it("ends every headshot look by shrinking, not fading: see-through white turns grey over the map", function()
+		for _, look in CombatFx.HeadshotLooks do
+			local seen = 0
+			for _, burst in shapes(look) do
+				if not burst.still then
+					seen += 1
+					for _, key in (burst.props.Transparency :: NumberSequence).Keypoints do
+						expect(key.Value).toBe(0)
+					end
+					local size = (burst.props.Size :: NumberSequence).Keypoints
+					expect(size[#size].Value < size[1].Value / 2).toBe(true)
 				end
-				local size = (burst.props.Size :: NumberSequence).Keypoints
-				expect(size[#size].Value < size[1].Value / 2).toBe(true)
 			end
+			expect(seen >= 2).toBe(true) -- at least a shape and its ink edge
 		end
-		expect(seen).toBe(2) -- the white shape and its ink edge
 	end)
 
-	it("draws the headshot burst behind the head and gone in about a tenth of a second", function()
-		for _, burst in CombatFx.Recipes.Headshot.bursts do
-			if burst.image == "Burst" then
+	it("draws every headshot look behind the head and gone in about a tenth of a second", function()
+		for _, look in CombatFx.HeadshotLooks do
+			for _, burst in shapes(look) do
 				expect(burst.props.ZOffset < 0).toBe(true)
 				expect(burst.lifetime.Max <= 0.13).toBe(true)
 			end
 		end
+	end)
+
+	it("fits every headshot look in the same particle budget, so switching it can't pass the phone cap", function()
+		for _, look in CombatFx.HeadshotLooks do
+			local count = 0
+			for _, burst in look.bursts do
+				count += burst.count
+			end
+			expect(count <= 17).toBe(true)
+		end
+		expect(CombatFx.Recipes.Headshot).toBe(CombatFx.HeadshotLooks[CombatFx.HEADSHOT_LOOK])
+	end)
+
+	it("turns the berry burst's coloured shape and its ink edge by the same angle on every hit", function()
+		local active = CombatFx.Recipes.Headshot
+		CombatFx.Recipes.Headshot = CombatFx.HeadshotLooks.Berry -- whichever look is switched on
+		CombatFx.reset()
+		for name, look in CombatFx.HeadshotLooks do
+			for _, burst in look.bursts do
+				if name == "White" then
+					expect(burst.turn).toBeNil()
+				end
+			end
+		end
+		expect(CombatFx.playHeadshot(Vector3.new(0, 5, -20), true, Vector3.new(0, 5, 0), false)).toBe(true)
+		local emitters = (CombatFx.lastRig("Headshot") :: any).emitters
+		expect(emitters.Berry.Rotation.Min).toBe(emitters.InkEdge.Rotation.Min)
+		expect(emitters.Core.Rotation.Min == emitters.Berry.Rotation.Min).toBe(false)
+		CombatFx.Recipes.Headshot = active
+		CombatFx.reset()
+	end)
+
+	it("stretches the berry burst's shards along their flight, not across it", function()
+		local seen = 0
+		for _, burst in CombatFx.HeadshotLooks.Berry.bursts do
+			if burst.props.Orientation == Enum.ParticleOrientation.VelocityParallel then
+				seen += 1
+				for _, key in (burst.props.Squash :: NumberSequence).Keypoints do
+					expect(key.Value < 0).toBe(true) -- Roblox's particle guide: negative with VelocityParallel
+				end
+			end
+		end
+		expect(seen).toBe(2)
 	end)
 
 	it("ignores broken payloads without erroring", function()

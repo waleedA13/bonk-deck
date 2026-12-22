@@ -3,7 +3,7 @@
 -- real hit feedback (#23) land, and they key off the combat payloads, not the weapon:
 --   playShot(Types.FirePayload): a foam puff at the shot's origin, facing the shot.
 --   playHit(Types.HitLandedPayload): a white foam flash with confetti flecks where the server says the hit landed.
---   playHeadshot(head position): the big white spiky burst behind a head (#115), on top of playHit.
+--   playHeadshot(head position): the big spiky burst behind a head (#115), on top of playHit.
 -- All ages (HANDOFF Known issues): foam and confetti only, never red; the spec checks every colour.
 -- Cheap by construction: two fixed pools (VfxPool), bursts only, short lives, the phone budget (VfxBudget), and
 -- the worst case (every rig busy at full quality) is under the phone's live-particle cap (spec).
@@ -33,6 +33,9 @@ CombatFx.BOOSTED_DISTANCE = 2.2 -- studs
 -- shortcut: a wall right behind the head, or nearer than HEADSHOT_NEAR point blank, hides the burst (the ring and
 -- sticker still show); size it by distance instead if that turns out to be common.
 CombatFx.HEADSHOT_NEAR = 6 -- studs: a closer headshot's burst moves out to here, or it would fill the screen
+-- The headshot burst's look: "Berry" (berry shape, white middle, thick shards; a new angle each hit) or "White" (the
+-- flat white shape with thin streaks, picked 2026-12-21).
+CombatFx.HEADSHOT_LOOK = "Berry" :: "Berry" | "White"
 CombatFx.HEADSHOT_GAP = 0.34 -- s between bursts: a big white flash more than 3 times a second is a seizure risk
 
 export type Burst = {
@@ -40,6 +43,7 @@ export type Burst = {
 	still: boolean?, -- true: plays only under Reduce Motion, in place of the recipe's other bursts
 	image: string?, -- key in CombatFx.Images: once that id is set it replaces props.Texture (with imageProps)
 	imageProps: { [string]: any }?,
+	turn: number?, -- degrees on top of one random angle per play, so layers with the same turn stay lined up
 	count: number, -- particles at full quality
 	lifetime: NumberRange,
 	colors: { Color3 }, -- one colour, or a start and end colour over the particle's life
@@ -100,7 +104,9 @@ CombatFx.Images = {
 CombatFx.STAR_SPRITE = "rbxasset://textures/particles/sparkles_main.dds"
 CombatFx.RING_SPRITE = "rbxasset://textures/particles/explosion01_shockwave_main.dds"
 
--- Anime speed streaks: thin and long along their flight (VelocityParallel + Squash), short and draggy.
+-- Anime speed streaks: thin, short and draggy.
+-- shortcut: this positive Squash stretches them across their flight, not along it; flip its sign once the hit looks
+-- are next checked in Studio (it changes HitHeavy and the White headshot).
 local function streak(name: string, color: Color3, count: number, size: number): Burst
 	return {
 		name = name,
@@ -122,11 +128,19 @@ local function streak(name: string, color: Color3, count: number, size: number):
 end
 
 -- The headshot's spiky shape, drawn behind the head (ZOffset) so the head and the crosshair on it stay readable.
--- Never turned: the ink copy has to line up with the white one to read as its edge.
-local function headBurst(name: string, color: Color3, zOffset: number, size: NumberSequence, clear: number): Burst
+-- The ink copy has to line up with the shape in front to read as its edge: never turned, or both by the same `turn`.
+local function headBurst(
+	name: string,
+	color: Color3,
+	zOffset: number,
+	size: NumberSequence,
+	clear: number,
+	turn: number?
+): Burst
 	return {
 		name = name,
 		image = "Burst",
+		turn = turn,
 		count = 1,
 		lifetime = NumberRange.new(0.12),
 		colors = { color },
@@ -163,6 +177,18 @@ local spikes = streak("Spikes", WHITE, 8, 0.6)
 spikes.props.ZOffset = -0.6
 spikes.props.Speed = NumberRange.new(60, 85) -- fast enough to clear the shape before they fade
 spikes.props.Size = ns(2, 0.6)
+
+-- Thick solid pieces of the same spiky shape, stretched along their flight. They come out from behind it.
+local function shards(name: string, color: Color3, count: number): Burst
+	local burst = streak(name, color, count, 1)
+	burst.image = "Burst"
+	burst.props.ZOffset = -1.2
+	burst.props.Speed = NumberRange.new(60, 85)
+	burst.props.Size = ns(1.5, 0.4)
+	burst.props.Squash = ns(-1.2, -1.2) -- VelocityParallel: negative is long along the flight, positive is across it
+	burst.props.LightEmission = 0 -- flat colour, like the shape
+	return burst
+end
 
 local Recipes: { [string]: Recipe } = {
 	Muzzle = {
@@ -284,21 +310,38 @@ local Recipes: { [string]: Recipe } = {
 		},
 	} :: Recipe,
 }
--- On top of Hit for a headshot (#115), after Friends vs Friends: a big flat white burst behind the head for a tenth of
--- a second, its ink edge for pale floors, spikes and a few more flecks. Pool of 2: 17 a rig keeps the worst case
--- under the phone cap (spec).
-Recipes.Headshot = {
-	life = 0.5,
-	pool = 2,
-	bursts = {
-		headBurst("White", WHITE, -0.8, pop(5.6), 0),
-		headBurst("InkEdge", UiStyle.Colors.Ink, -1, pop(6), 0),
-		calmBurst,
-		spikes,
-		confetti("Gold2", W.ButterWall, 3),
-		confetti("Sky3", W.SkyTable, 3),
+-- On top of Hit for a headshot (#115), after Friends vs Friends: a big flat burst behind the head for a tenth of a
+-- second, its ink edge for pale floors, spikes and a few more flecks. Pool of 2: 17 a rig keeps the worst case under
+-- the phone cap (spec).
+CombatFx.HeadshotLooks = {
+	Berry = {
+		life = 0.5,
+		pool = 2,
+		bursts = {
+			headBurst("Berry", W.BerryMilk, -0.8, pop(5.6), 0, 0),
+			headBurst("InkEdge", UiStyle.Colors.Ink, -1, pop(6), 0, 0),
+			headBurst("Core", WHITE, -0.6, pop(3.7), 0, 25),
+			calmBurst,
+			shards("Shards", WHITE, 4),
+			shards("BerryShards", W.BerryMilk, 3),
+			confetti("Gold2", W.ButterWall, 3),
+			confetti("Sky3", W.SkyTable, 3),
+		},
 	},
-}
+	White = {
+		life = 0.5,
+		pool = 2,
+		bursts = {
+			headBurst("White", WHITE, -0.8, pop(5.6), 0),
+			headBurst("InkEdge", UiStyle.Colors.Ink, -1, pop(6), 0),
+			calmBurst,
+			spikes,
+			confetti("Gold2", W.ButterWall, 3),
+			confetti("Sky3", W.SkyTable, 3),
+		},
+	},
+} :: { [string]: Recipe }
+Recipes.Headshot = CombatFx.HeadshotLooks[CombatFx.HEADSHOT_LOOK]
 CombatFx.Recipes = Recipes
 
 local pools: { [string]: VfxPool.Pool } = {}
@@ -399,8 +442,12 @@ local function play(
 		return false
 	end
 	rig.part.CFrame = cframe
+	local angle = math.random(0, 359)
 	for _, burst in recipe.bursts do
 		if CombatFx.plays(burst, still == true) then
+			if burst.turn then
+				rig.emitters[burst.name].Rotation = NumberRange.new(angle + burst.turn)
+			end
 			rig.emitters[burst.name]:Emit(VfxBudget.count(burst.count, detail))
 		end
 	end

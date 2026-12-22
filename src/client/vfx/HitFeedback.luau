@@ -33,7 +33,7 @@ HitFeedback.MARKER_HOLD = 0.16 -- s before the marker fades
 -- headshot_ring.png (white spiky ring, hollow centre); empty: no ring, the X still turns orange-red. The victim's
 -- badge is HeadshotFx's BONK! sticker, tinted berry.
 HitFeedback.RING_IMAGE = "rbxassetid://83679936733707"
-HitFeedback.RING_SIZE = 108 -- px at rest, round the 34 px X
+HitFeedback.RING_GUI_NAME = "BonkHitRing" -- its size: HeadshotFx.ringFit
 HitFeedback.MAX_ROLL = math.rad(3.5) -- camera roll at full trauma
 HitFeedback.TRAUMA_DECAY = 1.8 -- per second
 HitFeedback.SHAKE_HZ = 18 -- under 0.4 x a 60 fps frame rate (vault: shake frequency cap)
@@ -44,6 +44,7 @@ local marker: Frame? = nil
 local markerScale: UIScale? = nil
 local bars: { Frame } = {}
 local markerImage: ImageLabel? = nil
+local ringGui: ScreenGui? = nil
 local ring: ImageLabel? = nil
 local ringScale: UIScale? = nil
 local badge: ImageLabel? = nil
@@ -60,6 +61,7 @@ local holdToken = 0
 local S, D = Enum.EasingStyle, Enum.EasingDirection
 
 local function buildMarker(): (Frame, UIScale)
+	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui") -- first: a hit or stop() can come while it yields
 	local m, s = marker, markerScale
 	if gui and gui.Parent and m and s then
 		return m, s
@@ -119,13 +121,18 @@ local function buildMarker(): (Frame, UIScale)
 	ringImage.Image = HitFeedback.RING_IMAGE
 	ringImage.AnchorPoint = Vector2.new(0.5, 0.5)
 	ringImage.Position = UDim2.fromScale(0.5, 0.5)
-	ringImage.Size = UDim2.fromOffset(HitFeedback.RING_SIZE, HitFeedback.RING_SIZE)
-	ringImage.ZIndex = 0
+	ringImage.Size = UDim2.fromOffset(HeadshotFx.RING_PX, HeadshotFx.RING_PX)
 	ringImage.Visible = false
 	local rs = Instance.new("UIScale")
 	rs.Parent = ringImage
-	ringImage.Parent = frame
-	ring, ringScale = ringImage, rs
+	-- Under the HUD (9 and 10): on a phone the faces under the timer hang lower than any ring can clear.
+	local under = Instance.new("ScreenGui")
+	under.Name = HitFeedback.RING_GUI_NAME
+	under.IgnoreGuiInset = true
+	under.ResetOnSpawn = false
+	under.DisplayOrder = 8
+	ringImage.Parent = under
+	ring, ringScale, ringGui = ringImage, rs, under
 	-- The victim's badge (#115): a small berry BONK! high on their own screen, clear of the crosshair.
 	local badgeImage = Instance.new("ImageLabel")
 	badgeImage.Name = "Badge"
@@ -137,9 +144,27 @@ local function buildMarker(): (Frame, UIScale)
 	badgeImage.Parent = screen
 	badge = badgeImage
 	frame.Parent = screen
-	screen.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+	under.Parent = playerGui
+	screen.Parent = playerGui
 	gui, marker, markerScale = screen, frame, scale
 	return frame, scale
+end
+
+-- Builds the marker before the first hit, so its size on screen is known by then.
+function HitFeedback.start()
+	buildMarker()
+end
+
+-- Px from the crosshair up to the bottom of the round timer (its stars and storm tag, where the faces row starts).
+local function timerRoom(): number
+	local screen = ringGui
+	local hud = Players.LocalPlayer.PlayerGui:FindFirstChild("Hud")
+	local pill = hud and hud:FindFirstChild("RoundPill", true)
+	local faces = pill and pill:FindFirstChild("Players")
+	if screen == nil or screen.AbsoluteSize.Y <= 0 or not (faces and faces:IsA("GuiObject")) then
+		return math.huge
+	end
+	return screen.AbsolutePosition.Y + screen.AbsoluteSize.Y / 2 - faces.AbsolutePosition.Y
 end
 
 local function fadeMarker(instance: Instance, info: TweenInfo, goal: { [string]: any })
@@ -178,28 +203,38 @@ function HitFeedback.showMarker(tier: HitFeel.Tier, headshot: boolean?)
 	markerToken += 1
 	local token = markerToken
 	local r, rs = ring, ringScale
+	local ringEnd = 1
+	local xStart, xRest = tier.marker, 1
 	local showRing = headshot == true and r ~= nil and rs ~= nil and HitFeedback.RING_IMAGE ~= ""
 	if r and rs then
 		r.Visible = showRing
 		if showRing then
-			-- Yellow round a headshot, orange-red round a 2x headshot. It sits in the X's frame, so the X's pop below
-			-- scales it too; its own scale is for the way out only.
+			-- Yellow round a headshot, orange-red round a 2x headshot. It pops with the X where the timer leaves room.
+			local size, first, last = HeadshotFx.ringFit(timerRoom(), tier.marker)
+			ringEnd = last
+			xRest = math.clamp(size / 81, 0.65, 1) -- the X shrinks to fit a small ring's hole, or it hides the ring
+			if first < 1 then
+				xStart = xRest -- and the ring does the popping
+			end
+			r.Size = UDim2.fromOffset(size, size)
 			r.ImageColor3 = if gold then UiStyle.Colors.Danger else UiStyle.Colors.Action
 			r.ImageTransparency = 0
 			local still = GuiService.ReducedMotionEnabled
-			rs.Scale = 1
+			rs.Scale = if still then 1 else first
 			r.Rotation = if still then 0 else -13
 			if not still then
 				TweenService:Create(r, TweenInfo.new(0.12, S.Back, D.Out), { Rotation = 0 }):Play()
+				TweenService:Create(rs, TweenInfo.new(0.12, S.Back, D.Out), { Scale = 1 }):Play()
 			end
 		end
 	end
 	if GuiService.ReducedMotionEnabled then
-		scale.Scale = 1
+		scale.Scale = xRest
 	else
 		-- Squash in big, then pop back to rest (Back ease overshoots a touch: the sticker "slap").
-		scale.Scale = tier.marker
-		TweenService:Create(scale, TweenInfo.new(0.12, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 })
+		scale.Scale = xStart
+		TweenService
+			:Create(scale, TweenInfo.new(0.12, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = xRest })
 			:Play()
 	end
 	task.delay(HitFeedback.MARKER_HOLD, function()
@@ -217,12 +252,12 @@ function HitFeedback.showMarker(tier: HitFeel.Tier, headshot: boolean?)
 			fadeMarker(image, TweenInfo.new(0.1), { ImageTransparency = 1 })
 		end
 		if showRing and r and rs then
-			-- On the way out only the ring turns and grows a little.
+			-- On the way out only the ring turns, and grows a little where there is room.
 			local fade = TweenInfo.new(0.1, S.Quad, D.In)
 			fadeMarker(r, fade, { ImageTransparency = 1 })
 			if not GuiService.ReducedMotionEnabled then
 				fadeMarker(r, fade, { Rotation = 5 })
-				fadeMarker(rs, fade, { Scale = 1.13 })
+				fadeMarker(rs, fade, { Scale = ringEnd })
 			end
 		end
 		task.delay(0.1, function()
@@ -384,13 +419,13 @@ function HitFeedback.stop()
 		track:AdjustSpeed(held.speed)
 	end
 	table.clear(holds)
-	for _, instance in { gui :: Instance?, flash :: Instance? } do
+	for _, instance in { gui :: Instance?, ringGui :: Instance?, flash :: Instance? } do
 		if instance then
 			instance:Destroy()
 		end
 	end
 	gui, marker, markerScale, flash, flashTween = nil, nil, nil, nil, nil
-	ring, ringScale, badge = nil, nil, nil
+	ring, ringScale, ringGui, badge = nil, nil, nil, nil
 	HeadshotFx.reset()
 	table.clear(bars)
 	markerImage = nil
