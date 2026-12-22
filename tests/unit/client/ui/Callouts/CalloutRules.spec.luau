@@ -7,6 +7,7 @@ local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local CalloutRules = require(StarterPlayer.StarterPlayerScripts.Client.ui.Callouts.CalloutRules)
 local DraftModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.Draft.DraftModel)
 local HudModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.HudModel)
+local MapVoteScreen = require(StarterPlayer.StarterPlayerScripts.Client.ui.MapVote.MapVoteScreen)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -150,6 +151,21 @@ describe("CalloutRules.givesWay", function()
 	end)
 end)
 
+describe("CalloutRules.layer", function()
+	it("puts the match win over the map vote, which opens with it, and under the main menu", function()
+		expect(CalloutRules.layer("MatchWin")).toBeGreaterThan(MapVoteScreen.LAYER)
+		expect(CalloutRules.layer("MatchWin")).toBeLessThan(20) -- MainMenu's
+	end)
+
+	it("keeps every other callout just over the HUD, so it never covers a vote, a draft or a menu", function()
+		for event in CalloutRules.PRIORITY do
+			if event ~= "MatchWin" then
+				expect(`{event}: {CalloutRules.layer(event)}`).toBe(`{event}: 11`)
+			end
+		end
+	end)
+end)
+
 describe("CalloutRules.place", function()
 	-- viewport sizes; GUI space starts under a 58 px top bar
 	local SCREENS = {
@@ -166,11 +182,25 @@ describe("CalloutRules.place", function()
 			local area = screen.size - Vector2.new(0, BAR)
 			local fit, crosshair = HudModel.scale(area), screen.size.Y / 2 - BAR
 			for event in CalloutRules.PRIORITY do
-				local _, _, top = CalloutRules.place(event, fit, crosshair)
-				local bottom = top + CalloutRules.STICKER_HEIGHT * fit * CalloutRules.POP
-				local clear = top >= crosshair + CalloutRules.CROSSHAIR_CLEAR or bottom < crosshair
-				expect(`{screen.name} {event}: {clear}`).toBe(`{screen.name} {event}: true`)
+				if event ~= "MatchWin" then -- the vote covers the crosshair by then
+					local _, _, y = CalloutRules.place(event, fit, crosshair)
+					local bottom = y.Offset + CalloutRules.STICKER_HEIGHT * fit * CalloutRules.POP
+					local clear = y.Offset >= crosshair + CalloutRules.CROSSHAIR_CLEAR or bottom < crosshair
+					expect(`{screen.name} {event}: {clear}`).toBe(`{screen.name} {event}: true`)
+				end
 			end
+		end
+	end)
+
+	it("puts the match win between the map vote's countdown and its VS, even at the pop's biggest", function()
+		for _, screen in SCREENS do
+			local area = screen.size - Vector2.new(0, BAR)
+			local fit = HudModel.scale(area)
+			local _, _, y = CalloutRules.place("MatchWin", fit, screen.size.Y / 2 - BAR)
+			local top = y.Scale * area.Y + y.Offset
+			expect(top).toBeGreaterThan(0.24 * area.Y) -- MapVoteScreen's Timer ends here
+			-- and its Versus starts here
+			expect(top + CalloutRules.STICKER_HEIGHT * fit * CalloutRules.POP).toBeLessThan(0.45 * area.Y)
 		end
 	end)
 
@@ -202,9 +232,11 @@ describe("CalloutRules.place", function()
 				expect(`{event}: {anchor}, {x}`).toBe(`{event}: 0.5, 0`)
 			end
 			-- math.huge: no camera yet
-			local anchor, x, top = CalloutRules.place(event, 1, math.huge)
+			local anchor, x, y = CalloutRules.place(event, 1, math.huge)
 			expect(`{event}: {anchor}, {x}`).toBe(`{event}: 0.5, 0`)
-			expect(top).toBe(HudModel.Sizes.Margin + HudModel.Sizes.Pill.Y + 6)
+			if event ~= "MatchWin" then
+				expect(y).toEqual(UDim.new(0, HudModel.Sizes.Margin + HudModel.Sizes.Pill.Y + 6))
+			end
 		end
 	end)
 end)

@@ -144,21 +144,30 @@ function CalloutRules.line(state: State, event: string, memeMode: boolean): Line
 	return nil
 end
 
+-- The sticker's DisplayOrder: over the HUD (10). The map vote (#129) opens with MatchWin, so that one goes over the
+-- vote (17 and 18) and under the main menu (20).
+function CalloutRules.layer(event: string): number
+	return if event == "MatchWin" then 19 else 11
+end
+
 -- Where the sticker goes: its left-right anchor, px from the screen's centre, and its top edge. `fit` is the HUD's
 -- scale and `crosshair` the crosshair's y in GUI space.
-function CalloutRules.place(event: string, fit: number, crosshair: number): (number, number, number)
+function CalloutRules.place(event: string, fit: number, crosshair: number): (number, number, UDim)
+	if event == "MatchWin" then
+		return 0.5, 0, UDim.new(0.27, 0) -- between the map vote's countdown and its VS
+	end
 	local top = (HudModel.Sizes.Margin + HudModel.Sizes.Pill.Y + 6) * fit -- under the HUD's round pill
 	if top + CalloutRules.STICKER_HEIGHT * fit <= crosshair - CalloutRules.CROSSHAIR_CLEAR then
-		return 0.5, 0, top
+		return 0.5, 0, UDim.new(0, top)
 	end
 	-- A short landscape phone has no room between the pill and the crosshair: the sticker goes just under the
 	-- crosshair instead, never over the hitmarker. The draft opens with a round's end and draws its cards over that
 	-- spot, up to DraftModel.CENTRE_GAP left of the centre, so what a round can end on starts beside them.
 	top = crosshair + CalloutRules.CROSSHAIR_CLEAR
 	if event == "RoundWin" or event == "RoundNoWinner" or event == "LeaderDown" then
-		return 0, -CalloutRules.CROSSHAIR_CLEAR, top
+		return 0, -CalloutRules.CROSSHAIR_CLEAR, UDim.new(0, top)
 	end
-	return 0.5, 0, top
+	return 0.5, 0, UDim.new(0, top)
 end
 
 -- `x` for a sticker that starts there, moved left if its `width` would run off the screen (`half` its width, px).

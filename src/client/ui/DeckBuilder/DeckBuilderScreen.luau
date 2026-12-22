@@ -23,6 +23,7 @@ local MenuPages = require(script.Parent.Parent.MainMenu.MenuPages)
 local UiKit = require(script.Parent.Parent.UiKit)
 
 local Colors = UiStyle.Colors
+local LABEL_PAD = 0.16 -- of the footer buttons' height, the same above and below so the words sit in the middle
 
 local DeckBuilderScreen = {}
 
@@ -498,6 +499,13 @@ function DeckBuilderScreen.new(body: Frame, parts: MenuPages.Parts, actions: Act
 		local padding = slab.button:FindFirstChildOfClass("UIPadding")
 		if padding then
 			padding.PaddingLeft, padding.PaddingRight = UDim.new(0.07, 0), UDim.new(0.07, 0)
+			padding.PaddingTop, padding.PaddingBottom = UDim.new(LABEL_PAD, 0), UDim.new(LABEL_PAD, 0)
+		end
+		-- The menu's shine sits inside the padding: keep it level with BACK's (0.06 down), clear of the words.
+		local shine = slab.button:FindFirstChild("Shine")
+		if shine then
+			shine.Position = UDim2.fromScale(0.5, (0.06 - LABEL_PAD) / (1 - 2 * LABEL_PAD))
+			shine.Size = UDim2.new(1 / (1 - 2 * 0.07), -14, 0, 5)
 		end
 	end
 	screen.autoBuild.button.BackgroundColor3 = Colors.PanelLight

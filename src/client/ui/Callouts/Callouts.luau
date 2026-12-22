@@ -52,7 +52,6 @@ local function buildGui(): (Frame, TextLabel, TextLabel)
 	screen.Name = Callouts.GUI_NAME
 	screen.ResetOnSpawn = false
 	screen.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
-	screen.DisplayOrder = 11
 	local frame = Instance.new("Frame")
 	frame.Name = "Sticker"
 	frame.Size = UDim2.fromOffset(0, CalloutRules.STICKER_HEIGHT)
@@ -115,6 +114,7 @@ local function showCaption(event: string, text: string)
 	-- Same fit as the HUD (HudModel.scale), so on a phone the sticker shrinks with the round pill and stays clear of
 	-- the crosshair (Studio phone check: unscaled, it covered the hitmarker).
 	local screen = frame.Parent :: ScreenGui
+	screen.DisplayOrder = CalloutRules.layer(event)
 	local fit = HudModel.scale(screen.AbsoluteSize)
 	local crosshair = math.huge
 	local camera = Workspace.CurrentCamera
@@ -124,7 +124,7 @@ local function showCaption(event: string, text: string)
 	end
 	local anchor, x, top = CalloutRules.place(event, fit, crosshair)
 	frame.AnchorPoint = Vector2.new(anchor, 0)
-	frame.Position = UDim2.new(0.5, x, 0, top)
+	frame.Position = UDim2.new(UDim.new(0.5, x), top)
 	frame.Visible = true
 	local scale = popScale :: UIScale
 	if GuiService.ReducedMotionEnabled then
@@ -139,7 +139,7 @@ local function showCaption(event: string, text: string)
 		-- The width is only known once the text is laid out (and translated).
 		local function slide()
 			local width = frame.AbsoluteSize.X / scale.Scale * fit -- settled, not mid-pop
-			frame.Position = UDim2.new(0.5, CalloutRules.slide(x, width, screen.AbsoluteSize.X / 2), 0, top)
+			frame.Position = UDim2.new(UDim.new(0.5, CalloutRules.slide(x, width, screen.AbsoluteSize.X / 2)), top)
 		end
 		sliding = frame:GetPropertyChangedSignal("AbsoluteSize"):Connect(slide)
 		slide()
