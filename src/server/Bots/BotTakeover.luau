@@ -1,9 +1,10 @@
 --!strict
 -- The order of a leaver takeover (#22, pure since #168). Cards and Curses move to the bot first, so its first life
--- has the build, then the round loop hands it the slot. If the loop refuses, everything is undone: the bot leaves
--- the bot list, the cards go back to the leaver (so the leaver's own removal ends them) and combat forgets the build
--- the adopt gave the bot's id. BotService supplies the steps (DraftService.adopt, RoundService.handOver,
--- CombatService.forget). Spec: tests/unit/server/Bots/BotTakeover.spec.luau
+-- has the build, then the round loop hands it the slot. If the loop refuses, it is undone: the bot leaves the bot
+-- list, the cards go back to the leaver (so the leaver's own removal ends them) and combat forgets the build the
+-- adopt gave the bot's id. Picks in an open draft don't come back (DraftService.adopt drops them). BotService
+-- supplies the steps (DraftService.adopt, RoundService.handOver, CombatService.forget).
+-- Spec: tests/unit/server/Bots/BotTakeover.spec.luau
 export type Steps = {
 	adopt: (from: number, to: number) -> (), -- move cards and Curses between combatant ids
 	handOver: () -> boolean, -- give the bot the leaver's slot; false if the loop refused

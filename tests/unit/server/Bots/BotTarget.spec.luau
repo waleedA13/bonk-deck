@@ -45,6 +45,13 @@ describe("BotTarget.pick", function()
 	it("ignores targets past the view range", function()
 		expect(idOf(BotTarget.pick(viewer(), { at(1, 0, -AIM.ViewRange) }, clear))).toBe(1)
 		expect(BotTarget.pick(viewer(), { at(1, 0, -(AIM.ViewRange + 0.5)) }, clear)).toBe(nil)
+		expect(BotTarget.pick(viewer(1), { at(1, 0, -(AIM.ViewRange + 0.5)) }, clear)).toBe(nil) -- its current one too
+	end)
+
+	it("measures range and view from where the bot stands", function()
+		local away: BotTarget.Viewer = { id = SELF, position = Vector3.new(200, 0, -300), look = AHEAD, current = nil }
+		expect(idOf(BotTarget.pick(away, { at(1, 200, -330) }, clear))).toBe(1) -- 30 studs ahead of it
+		expect(BotTarget.pick(away, { at(1, 0, -30) }, clear)).toBe(nil) -- near the world's origin, far from it
 	end)
 
 	it("doesn't see a target behind or beside it, unless it is close enough to hear", function()
@@ -73,6 +80,7 @@ describe("BotTarget.pick", function()
 		local keepAt = 40 * AIM.KeepTargetFactor
 		expect(idOf(BotTarget.pick(viewer(1), { current, at(2, 0, -(keepAt + 1)) }, clear))).toBe(1)
 		expect(idOf(BotTarget.pick(viewer(1), { current, at(2, 0, -(keepAt - 1)) }, clear))).toBe(2)
+		expect(idOf(BotTarget.pick(viewer(1), { at(2, 0, -(keepAt - 1)), current }, clear))).toBe(2) -- in any order
 		-- without a current target, the nearer one wins
 		expect(idOf(BotTarget.pick(viewer(), { current, at(2, 0, -(keepAt + 1)) }, clear))).toBe(2)
 	end)
@@ -87,5 +95,13 @@ describe("BotTarget.pick", function()
 		expect(idOf(BotTarget.pick(viewer(), targets, blocksTwo))).toBe(1)
 		table.sort(asked)
 		expect(asked).toEqual({ 1, 2 })
+	end)
+
+	it("drops its current target when there is no room for a shot at it", function()
+		local function blocksOne(target: BotTarget.Target): boolean
+			return target.id ~= 1
+		end
+		expect(BotTarget.pick(viewer(1), { at(1, 0, -30) }, blocksOne)).toBe(nil)
+		expect(idOf(BotTarget.pick(viewer(1), { at(1, 0, -30), at(2, 0, -50) }, blocksOne))).toBe(2)
 	end)
 end)

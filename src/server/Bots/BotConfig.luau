@@ -23,7 +23,7 @@ return table.freeze({
 		ViewRange = 110, -- studs: farther targets are ignored
 		ViewDot = 0.3, -- a target must be within about 72 degrees of where the bot faces to be noticed
 		HearRange = 25, -- studs: a bot notices someone this close whichever way it faces
-		KeepTargetFactor = 0.6, -- the current target counts as this much nearer, so only someone much closer wins
+		KeepTargetFactor = 0.6, -- the current target's distance counts as this fraction, so only someone much closer wins
 	}),
 	Move = table.freeze({
 		ReachStuds = 4, -- a node counts as reached this close

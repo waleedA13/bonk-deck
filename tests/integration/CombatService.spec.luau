@@ -1297,7 +1297,7 @@ describe("CombatService.onKnockout (#16 counts kills for the last-place tie-brea
 		expect(calls).toEqual({ { victim.UserId, shooter.UserId } })
 	end)
 
-	it("reports no knockout without an attacker (storm, kill floor), and nothing once disconnected", function()
+	it("gives nobody a knockout for shooting a body the storm took, and reports nothing once disconnected", function()
 		local calls, disconnect = listen()
 		local t = freshTime()
 		local shooter = combatant("Shooter", Vector3.zero, t)
@@ -1309,21 +1309,22 @@ describe("CombatService.onKnockout (#16 counts kills for the last-place tie-brea
 		humanoidOf(stormedModel).Health = 0
 		local accepted = CombatService.request(shooter, fire(1, Vector3.new(2, 0, 0), Vector3.new(1, 0, 0), t), t)
 		expect(accepted).toBe(true)
-		-- step past the shot's whole flight (maxRange at its speed), so it has finished one way or another
-		local finished = false
-		for _, result in CombatService.step(t + 2) do
-			finished = finished or result.shotId == 1
+		-- step past the shot's whole flight, so it has flown through the body to its full range
+		local flight = BLASTER.maxRange / BLASTER.ProjectileSpeed + 0.1
+		local expired = false
+		for _, result in CombatService.step(t + flight) do
+			expired = expired or (result.shotId == 1 and result.kind == "Expired")
 			expect(result.targetId).never.toBe(stormed.UserId)
 			expect(result.knockout).toBe(false)
 		end
-		expect(finished).toBe(true)
+		expect(expired).toBe(true)
 		expect(healthOf(stormedModel)).toBe(0)
 		expect(#calls).toBe(0)
 
 		disconnect()
 		disconnect() -- a second call does nothing
 		humanoidOf(target).Health = BLASTER.Damage
-		local later = t + 2 + INTERVAL
+		local later = t + flight + INTERVAL
 		CombatService.sample(later)
 		local acceptedAgain =
 			CombatService.request(shooter, fire(2, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), later), later)
