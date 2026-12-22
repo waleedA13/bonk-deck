@@ -57,6 +57,7 @@ end)
 
 describe("HeadshotFx.play", function()
 	local made: { Instance } = {}
+	local cameraHome: CFrame? = nil
 
 	local function target(): Model
 		if workspace.CurrentCamera == nil then
@@ -66,6 +67,7 @@ describe("HeadshotFx.play", function()
 			world.CurrentCamera = new
 		end
 		local camera = workspace.CurrentCamera :: Camera
+		cameraHome = cameraHome or camera.CFrame
 		camera.CFrame = CFrame.new(0, 5000, 0) -- clear of the map
 		local model = Instance.new("Model")
 		local head = Instance.new("Part")
@@ -82,6 +84,11 @@ describe("HeadshotFx.play", function()
 		HeadshotFx.reset()
 		CombatFx.reset()
 		HeadshotFx.STICKER_IMAGE = ""
+		if cameraHome then
+			-- Every spec shares this camera: left up here, effects that skip far targets drew nothing (ShieldPopFx).
+			(workspace.CurrentCamera :: Camera).CFrame = cameraHome
+			cameraHome = nil
+		end
 		for _, thing in made do
 			thing:Destroy()
 		end
