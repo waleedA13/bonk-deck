@@ -3,6 +3,11 @@
 -- only draws what this returns, and every client works out the same result from the same summary.
 -- Spec: tests/unit/client/ui/Awards/AwardRules.spec.luau
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Types = require(ReplicatedStorage.Shared.Types)
+
 -- shortcut: these mirror the MatchSummary payload requested from the programmer on #25; move them to
 -- shared/Types.luau when the server event lands.
 export type StatLine = {
@@ -20,16 +25,7 @@ export type StatLine = {
 	dodges: number,
 }
 
-export type Reward = {
-	xp: number,
-	brainCells: number,
-	won: boolean,
-	levelsGained: number,
-	level: number,
-	levelXp: number,
-	xpToNext: number,
-	brainCellsTotal: number,
-}
+export type Reward = Types.MatchReward
 
 export type Summary = {
 	matchId: string,
@@ -99,6 +95,9 @@ local AWARDS: { Def } = {
 }
 
 local AwardRules = {}
+
+AwardRules.SHOW_SECONDS = 6 -- PLACEHOLDER, not decided: the screen's whole time; the map vote shares the match end
+AwardRules.LATE_SECONDS = 1 -- a summary this long after the match end started skips the reveal
 
 -- Ranks `a` before `b`: higher stat, then more round wins, then a human over a bot, then the lower id.
 local function before(stat: (StatLine) -> number): (StatLine, StatLine) -> boolean
@@ -190,6 +189,22 @@ function AwardRules.statText(id: AwardId, value: number, won: boolean): string
 		return `Missed {value} shots`
 	end
 	return `{value} dodge{s}`
+end
+
+-- "YOU" instead of the local player's own name: short, and readable without English. Other names stay whole (Roblox
+-- allows 20 characters), so the layout has to fit them.
+function AwardRules.nameOf(line: StatLine, localId: number): string
+	return if line.id == localId then "YOU" else line.name
+end
+
+-- When the screen closes (server time), and whether this player is too late for the reveal. `endsAt`: when MatchEnd
+-- ends (RoundState), 0 for no countdown. Everyone gets the same closing time, whenever their summary arrived.
+function AwardRules.window(now: number, endsAt: number): (number, boolean)
+	if endsAt <= 0 then
+		return 0, false
+	end
+	local startedAt = endsAt - Config.Round.MatchEndSeconds
+	return math.min(startedAt + AwardRules.SHOW_SECONDS, endsAt), now - startedAt > AwardRules.LATE_SECONDS
 end
 
 -- The XP bar's fill, 0 to 1.

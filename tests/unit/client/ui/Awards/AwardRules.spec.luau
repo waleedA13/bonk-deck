@@ -5,6 +5,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local AwardRules = require(StarterPlayer.StarterPlayerScripts.Client.ui.Awards.AwardRules)
+local Config = require(ReplicatedStorage.Shared.Config)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -75,6 +76,23 @@ describe("AwardRules MVP", function()
 			line(-2, { roundWins = 1, isBot = true }),
 		}, nil))
 		expect(r.mvp and r.mvp.id).toBe(-2)
+	end)
+
+	it("is the bot when a bot won the match, even if a player ties its round wins with more knockouts", function()
+		local r = AwardRules.compute(summary({
+			line(1, { roundWins = 2, knockouts = 9 }),
+			line(-2, { roundWins = 2, isBot = true }),
+		}, -2))
+		expect(r.mvp and r.mvp.id).toBe(-2)
+	end)
+
+	it("falls back when the match winner left, and is nobody when everyone left", function()
+		local left = line(1, { roundWins = 3, left = true })
+		local r = AwardRules.compute(summary({ left, line(2, { roundWins = 1 }) }, 1))
+		expect(r.mvp and r.mvp.id).toBe(2)
+		local empty = AwardRules.compute(summary({ left }, 1))
+		expect(empty.mvp).toBeNil()
+		expect(#empty.awards).toBe(0)
 	end)
 
 	it("falls back to round wins when the winner id is not in the list", function()
@@ -199,5 +217,53 @@ describe("AwardRules.xpFraction", function()
 		expect(AwardRules.xpFraction(300, 200)).toBe(1)
 		expect(AwardRules.xpFraction(5, 0)).toBe(0)
 		expect(AwardRules.xpFraction(0 / 0, 100)).toBe(0)
+	end)
+end)
+
+describe("AwardRules.nameOf", function()
+	it("is YOU for the local player only", function()
+		expect(AwardRules.nameOf(line(7), 7)).toBe("YOU")
+		expect(AwardRules.nameOf(line(8), 7)).toBe("P8")
+	end)
+
+	it("keeps the longest Roblox name whole, in any alphabet: the layout has to fit it", function()
+		for _, name in { "NoodleKingTheGreat20", string.rep("핑", 20) } do
+			expect(AwardRules.nameOf(line(1, { name = name }), 7)).toBe(name)
+		end
+	end)
+end)
+
+describe("AwardRules.window", function()
+	local START = 1000
+	local ENDS = START + Config.Round.MatchEndSeconds
+	local CLOSES = START + math.min(AwardRules.SHOW_SECONDS, Config.Round.MatchEndSeconds)
+
+	it("closes SHOW_SECONDS after the match end starts", function()
+		local closesAt, late = AwardRules.window(START, ENDS)
+		expect(closesAt).toBe(CLOSES)
+		expect(late).toBe(false)
+	end)
+
+	it("never closes after the match end does", function()
+		local real = AwardRules.SHOW_SECONDS
+		AwardRules.SHOW_SECONDS = Config.Round.MatchEndSeconds + 5
+		local closesAt = AwardRules.window(START, ENDS)
+		AwardRules.SHOW_SECONDS = real
+		expect(closesAt).toBe(ENDS)
+	end)
+
+	it("keeps the same closing time for everyone, however late the summary comes", function()
+		local onTime, slow = AwardRules.window(START + 0.4, ENDS)
+		expect(onTime).toBe(CLOSES)
+		expect(slow).toBe(false) -- a slow connection still gets the reveal
+		local closesAt, late = AwardRules.window(START + AwardRules.LATE_SECONDS + 0.1, ENDS)
+		expect(closesAt).toBe(CLOSES)
+		expect(late).toBe(true) -- straight to the finished screen
+	end)
+
+	it("has no closing time without a match end time", function()
+		local closesAt, late = AwardRules.window(START, 0)
+		expect(closesAt).toBe(0)
+		expect(late).toBe(false)
 	end)
 end)
