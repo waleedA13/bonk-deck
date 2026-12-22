@@ -13,6 +13,9 @@ local Cards = require(ReplicatedStorage.Shared.Cards)
 local PackOdds = require(ReplicatedStorage.Shared.Cards.PackOdds)
 local PacksModel = require(script.Parent.PacksModel)
 local PacksScreen = require(script.Parent.PacksScreen)
+local PacksSounds = require(script.Parent.PacksSounds)
+local Sfx = require(script.Parent.Parent.Parent.sfx.Sfx)
+local Types = require(ReplicatedStorage.Shared.Types)
 
 local PacksController = {}
 
@@ -23,24 +26,36 @@ local send: () -> () = function() end
 local request = 0 -- counts presses, so a late timeout can't end a newer one
 local waiting = false
 
+local function refuse(s: PacksScreen.Screen, reason: Types.PackRefusal)
+	Sfx.play("Refused")
+	PacksScreen.refuse(s, PacksModel.refusal(reason))
+end
+
+local function cue(rows: string, from: number, to: number, levelUp: boolean)
+	for _, name in PacksSounds.between(rows, from, to, levelUp) do
+		Sfx.play(name)
+	end
+end
+
 local function vend()
 	local s = screen
 	if s == nil or not PacksScreen.ready(s) then
 		return
 	end
 	if (s.packs or 0) <= 0 then
-		PacksScreen.refuse(s, PacksModel.refusal(if s.packs then "NoPacks" else "NotLoaded"))
+		refuse(s, if s.packs then "NoPacks" else "NotLoaded")
 		return
 	end
 	request += 1
 	waiting = true
 	local mine = request
+	Sfx.play("PackButton")
 	PacksScreen.press(s)
 	send()
 	task.delay(ANSWER_TIMEOUT, function()
 		if waiting and request == mine then
 			waiting = false
-			PacksScreen.refuse(s, PacksModel.refusal("BadPayload"))
+			refuse(s, "BadPayload")
 		end
 	end)
 end
@@ -67,7 +82,7 @@ function PacksController.onPackResult(payload: unknown)
 	if result.ok and #result.cards > 0 then
 		PacksScreen.reveal(screen, result.cards)
 	else
-		PacksScreen.refuse(screen, PacksModel.refusal(result.reason or "BadPayload"))
+		refuse(screen, result.reason or "BadPayload")
 	end
 end
 
@@ -90,7 +105,7 @@ function PacksController.start()
 		PacksModel.oddsRows(PackOdds.tiers(Cards.all())),
 		PacksModel.pity(),
 		GuiService.ReducedMotionEnabled,
-		{ vend = vend }
+		{ vend = vend, cue = cue }
 	)
 	screen = s
 	GuiService:GetPropertyChangedSignal("ReducedMotionEnabled"):Connect(function()
