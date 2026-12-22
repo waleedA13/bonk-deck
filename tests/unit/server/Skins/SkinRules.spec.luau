@@ -57,9 +57,9 @@ describe("SkinRules.owned", function()
 end)
 
 describe("SkinRules.canWear", function()
-	it("lets a player wear an owned skin or their own avatar, nothing else", function()
+	it("lets a player wear an owned skin and nothing else, the old avatar pick included", function()
 		expect(SkinRules.canWear("SirYapsalot", OWNED)).toBe(true)
-		expect(SkinRules.canWear(SkinRules.Avatar, OWNED)).toBe(true)
+		expect(SkinRules.canWear(SkinRules.Avatar, OWNED)).toBe(false)
 		expect(SkinRules.canWear("LilRizzler", OWNED)).toBe(false)
 		expect(SkinRules.canWear("", OWNED)).toBe(false)
 	end)
@@ -68,7 +68,12 @@ end)
 describe("SkinRules.resolve", function()
 	it("wears the saved pick while the player can still wear it", function()
 		expect(SkinRules.resolve("CapyBaraBa", OWNED, "SirYapsalot")).toBe("CapyBaraBa")
-		expect(SkinRules.resolve(SkinRules.Avatar, OWNED, "SirYapsalot")).toBe(SkinRules.Avatar)
+	end)
+
+	it("turns a saved Avatar, from when the menu had YOUR AVATAR, into the DefaultSkin", function()
+		expect(SkinRules.resolve(SkinRules.Avatar, OWNED, "SirYapsalot")).toBe("SirYapsalot")
+		expect(SkinRules.resolve(SkinRules.Avatar, OWNED, nil)).toBe("CapyBaraBa")
+		expect(SkinRules.resolve(SkinRules.Avatar, {}, nil)).toBe(nil)
 	end)
 
 	it("gives an old save with no pick, or a pick no longer in the game, the folder's DefaultSkin", function()
@@ -106,10 +111,10 @@ describe("SkinRules.body", function()
 end)
 
 describe("SkinRules.request", function()
-	it("takes an owned skin or the avatar", function()
+	it("takes an owned skin and refuses the avatar", function()
 		local limit = SkinRules.newLimit()
 		expect((SkinRules.request(limit, "CapyBaraBa", 10, OWNED))).toBe("CapyBaraBa")
-		expect((SkinRules.request(limit, SkinRules.Avatar, 10.1, OWNED))).toBe(SkinRules.Avatar)
+		expect(outcome(SkinRules.request(limit, SkinRules.Avatar, 10.1, OWNED))).toBe("nil/NotOwned")
 	end)
 
 	it("drops a wrong type and a skin the player doesn't own, saying why", function()
@@ -169,7 +174,7 @@ describe("SkinRules.modelProblem", function()
 			{ hasHead = false }, -- no head zone: no headshots on this skin
 			{ scripts = 1 },
 			{ archivable = false }, -- Clone() gives nil: nothing to spawn
-			{ name = "Avatar" }, -- the name of "no skin"
+			{ name = "Avatar" }, -- the menu's old avatar id, never a skin's name
 			{ name = "Sir,Yapsalot" }, -- would split the OwnedSkins attribute
 			{ name = "" },
 			{ name = string.rep("a", SkinRules.MaxIdLength + 1) },

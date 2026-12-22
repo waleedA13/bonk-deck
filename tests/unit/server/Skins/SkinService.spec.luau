@@ -199,9 +199,10 @@ describe("SkinService attributes", function()
 		expect(attribute(joined(s, 1, ""), "EquippedSkin")).toBe("SirYapsalot")
 	end)
 
-	it("keeps the avatar for a player who picked it", function()
+	it("shows the DefaultSkin for a save that still holds Avatar, and leaves the save alone", function()
 		local s = setup()
-		expect(attribute(joined(s, 1, SkinRules.Avatar), "EquippedSkin")).toBe(SkinRules.Avatar)
+		expect(attribute(joined(s, 1, SkinRules.Avatar), "EquippedSkin")).toBe("SirYapsalot")
+		expect(#s.writes).toBe(0)
 	end)
 
 	it("sets no EquippedSkin when the save never loads", function()
@@ -239,8 +240,9 @@ describe("SkinService.equip", function()
 		expect((s.service:equip(player, "CapyBaraBa", 1))).toBe("CapyBaraBa")
 		expect(s.writes).toEqual({ { player = player, id = "CapyBaraBa" } })
 		expect(attribute(player, "EquippedSkin")).toBe("CapyBaraBa")
-		expect((s.service:equip(player, SkinRules.Avatar, 1.1))).toBe(SkinRules.Avatar)
-		expect(attribute(player, "EquippedSkin")).toBe(SkinRules.Avatar)
+		expect(outcome(s.service:equip(player, SkinRules.Avatar, 1.1))).toBe("nil/NotOwned")
+		expect(attribute(player, "EquippedSkin")).toBe("CapyBaraBa")
+		expect(#s.writes).toBe(1)
 	end)
 
 	it("drops a skin the player doesn't own, a wrong type and a pick before the save loads, saving nothing", function()
@@ -286,7 +288,7 @@ describe("SkinService.loadCharacter", function()
 		expect(s.folder:FindFirstChild("CapyBaraBa")).never.toBe(nil) -- the folder keeps its model
 	end)
 
-	it("spawns the avatar pick, and a player not loaded yet, in the DefaultSkin: no own avatar in a match", function()
+	it("spawns a saved Avatar, and a player not loaded yet, in the DefaultSkin: no own avatar in a match", function()
 		local s = setup()
 		local avatar = joined(s, 1, SkinRules.Avatar)
 		s.service:loadCharacter(avatar)
@@ -295,7 +297,7 @@ describe("SkinService.loadCharacter", function()
 		s.service:loadCharacter(early)
 		expect(s.loads[1]).toEqual({ player = avatar, starter = "SirYapsalot", isClone = true, count = 1 })
 		expect(s.loads[2].starter).toBe("SirYapsalot")
-		expect(attribute(avatar, "EquippedSkin")).toBe(SkinRules.Avatar) -- the menu keeps showing the pick
+		expect(attribute(avatar, "EquippedSkin")).toBe("SirYapsalot") -- the menu shows what they spawn in
 	end)
 
 	it("lets the next spawn through when a skin can't be copied, spawning the place's own StarterCharacter", function()
