@@ -89,3 +89,67 @@ describe("PacksTimeline.sample", function()
 		end
 	end)
 end)
+
+-- The rip: the pack comes to the middle, light climbs along its seam, the top tears off, the cards shoot out.
+describe("the pack's rip", function()
+	local HINTS = { "#9AA3AD", "#3B8CFF", "#A24CFF" }
+	local VENDS: { [string]: number } = { VendMid = 1, VendBased = 2, VendGoated = 3 } -- how far each one's light may climb
+
+	local function first(rows: { PacksTiming.Row }, layer: string): number
+		local t = math.huge
+		for _, r in rows do
+			if r.layer == layer then
+				t = math.min(t, r.t0)
+			end
+		end
+		return t
+	end
+
+	it("climbs one colour at a time and never past the best card", function()
+		for name, top in VENDS do
+			local seen = 0
+			for _, r in (PacksTiming :: any)[name] :: { PacksTiming.Row } do
+				if r.layer == "Leak" then
+					local hint = table.find(HINTS, r.tint :: string) or 99
+					expect(hint >= seen and hint <= math.min(seen + 1, top)).toBe(true)
+					seen = hint
+				elseif r.tint and table.find(HINTS, r.tint) then
+					expect((table.find(HINTS, r.tint) :: number) <= top).toBe(true)
+				end
+			end
+			expect(seen).toBe(top)
+		end
+	end)
+
+	it("lets no card out before the top is torn, and bursts once", function()
+		for name in VENDS do
+			local rows = (PacksTiming :: any)[name] :: { PacksTiming.Row }
+			local burst = first(rows, "Bits")
+			expect(first(rows, "Strip") < burst).toBe(true)
+			for i = 1, 3 do
+				expect(first(rows, `Spread{i}`) >= burst).toBe(true)
+			end
+			local bursts = 0
+			for _, r in rows do
+				bursts += if r.layer == "Bits" then 1 else 0
+			end
+			expect(bursts).toBe(1)
+		end
+	end)
+
+	it("keeps the torn halves together and ends with the cards resting where the flips begin", function()
+		for name in VENDS do
+			local rows = (PacksTiming :: any)[name] :: { PacksTiming.Row }
+			local length = PacksTimeline.length(rows)
+			for t = first(rows, "Strip"), first(rows, "Bits"), 0.01 do
+				expect(PacksTimeline.sample(rows, t, 0).PackFly).never.toBeNil()
+			end
+			local poses = PacksTimeline.sample(rows, length - 1e-4, 552)
+			for i = 1, 3 do
+				local card = assert(poses[`Spread{i}`], "card shows")
+				expect(math.abs(card.x - (i - 2) * 552) < 1 and math.abs(card.y) < 1).toBe(true)
+				expect(math.abs(card.sx - 0.82) < 0.01 and card.transparency < 0.01).toBe(true)
+			end
+		end
+	end)
+end)

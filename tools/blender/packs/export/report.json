@@ -180,6 +180,76 @@
    "uv_outside": 0,
    "materials": 1,
    "ok": true
+  },
+  "PackStrip": {
+   "tris": 380,
+   "size": [
+    2.52,
+    0.12,
+    0.65
+   ],
+   "open_edges": 0,
+   "bad_normals": 0,
+   "tiny_faces": 0,
+   "volume": 0.065,
+   "uv_outside": 0,
+   "materials": 1,
+   "ok": true,
+   "middle": [
+    -0.0,
+    1.65,
+    -0.0
+   ]
+  },
+  "PackStrip_Outline": {
+   "tris": 380,
+   "size": [
+    2.615,
+    0.181,
+    0.73
+   ],
+   "open_edges": 0,
+   "bad_normals": 0,
+   "tiny_faces": 0,
+   "volume": -0.168,
+   "uv_outside": 0,
+   "materials": 1,
+   "ok": true
+  },
+  "PackBody": {
+   "tris": 1052,
+   "size": [
+    2.52,
+    0.685,
+    3.54
+   ],
+   "open_edges": 0,
+   "bad_normals": 0,
+   "tiny_faces": 0,
+   "volume": 2.592,
+   "uv_outside": 0,
+   "materials": 1,
+   "ok": true,
+   "middle": [
+    -0.01,
+    -0.211,
+    -0.0
+   ]
+  },
+  "PackBody_Outline": {
+   "tris": 1052,
+   "size": [
+    2.615,
+    0.745,
+    3.627
+   ],
+   "open_edges": 0,
+   "bad_normals": 0,
+   "tiny_faces": 0,
+   "volume": -3.202,
+   "uv_outside": 0,
+   "materials": 1,
+   "ok": true
   }
  },
  "packs": {
@@ -207,5 +277,5 @@
    ]
   ]
  },
- "total_tris": 5012
+ "total_tris": 7876
 }

@@ -13,25 +13,29 @@ local PACK = "rbxassetid://115316945924727"
 
 return table.freeze({
 	Machine = table.freeze({
-		Cabinet = part("", Vector3.new(0.03, 2.46, 0.04), CABINET),
-		Sign = part("", Vector3.new(0.245, 5.11, 0.582), DETAILS),
-		BulbsA = part("", Vector3.new(0.235, 5.095, 0.775), DETAILS),
-		BulbsB = part("", Vector3.new(0.215, 5.115, 0.771), DETAILS),
-		Rail = part("", Vector3.new(0.165, 3.777, 0.4), DETAILS),
-		Shine = part("", Vector3.new(0.165, 3.395, 0.807), DETAILS),
-		Straw = part("", Vector3.new(-1.341, 5.482, 0.382), DETAILS),
-		Button = part("", Vector3.new(0.14, 2.115, 0.99), DETAILS),
-		ButtonInk = part("", Vector3.new(0.14, 2.119, 0.992)), -- inside-out black shells: the drawn outline
-		Ink = part("", Vector3.new(0.025, 3.089, 0.041)),
+		Cabinet = part("rbxassetid://76695132284275", Vector3.new(0.03, 2.46, 0.04), CABINET),
+		Sign = part("rbxassetid://121111561928464", Vector3.new(0.245, 5.11, 0.582), DETAILS),
+		BulbsA = part("rbxassetid://136873764038003", Vector3.new(0.235, 5.095, 0.775), DETAILS),
+		BulbsB = part("rbxassetid://79743421975773", Vector3.new(0.215, 5.115, 0.771), DETAILS),
+		Rail = part("rbxassetid://120951745839072", Vector3.new(0.165, 3.777, 0.4), DETAILS),
+		Shine = part("rbxassetid://120517384692936", Vector3.new(0.165, 3.395, 0.807), DETAILS),
+		Straw = part("rbxassetid://131672434179903", Vector3.new(-1.341, 5.482, 0.382), DETAILS),
+		Button = part("rbxassetid://74232197584291", Vector3.new(0.14, 2.115, 0.99), DETAILS),
+		ButtonInk = part("rbxassetid://116154823123010", Vector3.new(0.14, 2.119, 0.992)), -- inside-out black shells: the drawn outline
+		Ink = part("rbxassetid://125825961020629", Vector3.new(0.025, 3.089, 0.041)),
 	}),
-	Pack = part("", Vector3.zero, PACK),
-	PackInk = part("", Vector3.zero),
+	Pack = part("rbxassetid://102238827688832", Vector3.zero, PACK),
+	PackInk = part("rbxassetid://115209604884510", Vector3.zero),
+	-- The pack after the rip, outline included; they line up with Pack before it.
+	PackStrip = part("", Vector3.new(0, 1.65, 0), PACK),
+	PackBody = part("", Vector3.new(-0.01, -0.211, 0), PACK),
 
 	Backdrop = "rbxassetid://77597863171958",
 	OddsPanel = "rbxassetid://84998784543782",
 	OddsRow = "rbxassetid://98555804902994",
 	Emblems = "rbxassetid://80485522252185", -- one per tier, then the PACKS icon
 	Plates = "rbxassetid://124707360465607", -- gold up, gold down, navy up, navy down
+	Arrow = "",
 	CardBack = "rbxassetid://94115274657310",
 	TornPaper = "rbxassetid://76402472265942",
 	Burst = "rbxassetid://99046478392219",

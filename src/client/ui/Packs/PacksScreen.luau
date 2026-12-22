@@ -3,8 +3,8 @@
 -- a card-by-card reveal where rarity sets how big each reveal is. Draws only: rules come from PacksModel, remotes
 -- from PacksController, motion from PacksTiming, the 3D machine and pack from PacksMachine. Each frame is a function of the time since the result
 -- (PacksTimeline.sample), so a skip only moves the clock. One RenderStepped hook, only while the screen is open.
--- The stage is 1920 x 1080 design px scaled to the safe area; a phone draws it at about 0.36, so words are 40
--- design px or more to stay over MinText.
+-- The stage is 1920 x 1080 design px scaled to the safe area; a phone draws it at about 0.26 to 0.36, so each line of
+-- words gets a box that still holds it at MinText there.
 
 local ContentProvider = game:GetService("ContentProvider")
 local GuiService = game:GetService("GuiService")
@@ -46,7 +46,7 @@ local CELL_STEP = 58
 
 -- The odds panel and its picture's inside, in stage px.
 local PANEL = { x = 1330, y = 435, w = 1060, h = 874 }
-local ROWS = { top = 222, bottom = 632 } -- however many tiers can drop share this height
+local ROWS = { top = 222, bottom = 590 } -- however many tiers can drop share this height
 local VEND = { x = 1300, y = 962, w = 700, h = 246 }
 
 -- Cells of the Plates and Emblems pictures.
@@ -62,6 +62,9 @@ local LAYERS: { [string]: LayerDef } = {
 	TrayHalo = { art = PacksArt.Glow, x = TRAY.X, y = TRAY.Y, w = 620, h = 300, z = 4 },
 	TrayLight = { art = PacksArt.TrayLight, x = TRAY.X, y = TRAY.Y - 120, w = 560, h = 340, z = 4, pivotY = 0.852 },
 	Rays = { art = PacksArt.Rays, x = 960, y = 549, w = 2400, h = 2400, z = 9 },
+	Shafts = { art = PacksArt.Rays, x = 960, y = 380, w = 1500, h = 1500, z = 9 }, -- light out of the pack's seam
+	Leak = { art = PacksArt.Glow, x = 960, y = 302, w = 700, h = 190, z = 15 },
+	LeakCore = { art = PacksArt.Glow, x = 960, y = 302, w = 560, h = 46, z = 16 },
 	FocusGlow = { art = PacksArt.Glow, x = 960, y = 549, w = HALO.X, h = HALO.Y, z = 10 },
 	Burst = { art = PacksArt.Burst, x = 960, y = 549, w = 1500, h = 1500, z = 11 },
 	Ring = { art = PacksArt.Ring, x = 960, y = 549, w = 1670, h = 1670, z = 12 },
@@ -232,7 +235,7 @@ local function memeMode(): boolean
 	return Players.LocalPlayer:GetAttribute("SettingMemeMode") ~= 0
 end
 
-local function buildOdds(stage: Frame, rows: { PacksModel.OddsRow }, pity: string): (CanvasGroup, TextLabel)
+local function buildOdds(stage: Frame, rows: { PacksModel.OddsRow }, pity: PacksModel.Pity): (CanvasGroup, TextLabel)
 	local odds = Instance.new("CanvasGroup")
 	odds.Name = "Odds"
 	odds.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -255,9 +258,15 @@ local function buildOdds(stage: Frame, rows: { PacksModel.OddsRow }, pity: strin
 	title.Rotation = -8
 	title.ZIndex = 3
 	title.Text = PacksModel.WORDS.title
-	local perCard = words("PerCard", odds, 40, at(1560, 186), span(370, 50))
-	perCard.ZIndex = 3
-	perCard.Text = PacksModel.WORDS.perCard
+	-- the odds are for one card: pictures carry this and the pity rule, so little text grows when translated
+	local card = picture("PerCard", odds, PacksArt.CardBack, 3)
+	card.Position = at(1650, 140)
+	card.Size = span(68, 96)
+	card.Visible = true
+	local one = words("PerCardCount", odds, 56, at(1735, 144), span(90, 72))
+	one.TextXAlignment = Enum.TextXAlignment.Left
+	one.ZIndex = 3
+	one.Text = "x1"
 
 	local step = (ROWS.bottom - ROWS.top) / #rows
 	local height = math.min(step * 0.94, 140)
@@ -281,11 +290,29 @@ local function buildOdds(stage: Frame, rows: { PacksModel.OddsRow }, pity: strin
 		percent.Text = row.percent
 	end
 
-	local promise = words("Pity", odds, 42, at(1330, 688), span(900, 92))
+	-- every 10th pack: a card of this tier or better; the line under it has the exact rule
+	local pack = emblem("PityPack", odds, PACK_ICON, 3)
+	pack.Position = at(1130, 636)
+	pack.Size = span(84, 84)
+	local every = words("PityEvery", odds, 60, at(1245, 636), span(130, 76))
+	every.TextXAlignment = Enum.TextXAlignment.Left
+	every.ZIndex = 3
+	every.Text = `x{pity.every}`
+	local arrow = picture("PityArrow", odds, PacksArt.Arrow, 3)
+	arrow.Position = at(1372, 636)
+	arrow.Size = span(104, 84)
+	arrow.Visible = true
+	local prize = emblem("PityTier", odds, EMBLEM[pity.tier], 3)
+	prize.Position = at(1498, 636)
+	prize.Size = span(84, 84)
+	local plus = words("PityPlus", odds, 60, at(1572, 632), span(50, 76))
+	plus.ZIndex = 3
+	plus.Text = "+"
+	local promise = words("Pity", odds, 40, at(1330, 735), span(960, 116))
 	promise.TextWrapped = true
 	promise.ZIndex = 3
-	promise.Text = pity
-	local note = words("Note", odds, 42, at(1330, 772), span(900, 50))
+	promise.Text = PacksModel.pityLine(UiStyle.tierName(pity.tier, memeMode()))
+	local note = words("Note", odds, 40, at(1330, 820), span(960, 56))
 	note.TextColor3 = World.ButterWall
 	note.ZIndex = 3
 	return odds, note
@@ -310,7 +337,7 @@ end
 function PacksScreen.new(
 	playerGui: Instance,
 	rows: { PacksModel.OddsRow },
-	pity: string,
+	pity: PacksModel.Pity,
 	reducedMotion: boolean,
 	callbacks: Callbacks
 ): Screen
@@ -536,7 +563,9 @@ local function drawLayers(screen: Screen, poses: Poses, accent: Color3)
 			local lift = ((def.pivotY or 0.5) - 0.5) * def.h * (1 - pose.sy)
 			image.Position = UDim2.fromOffset(def.x + pose.x, def.y + pose.y + lift)
 			image.Size = UDim2.fromOffset(def.w * pose.sx, def.h * pose.sy)
-			image.Rotation = if screen.reducedMotion and (name == "Rays" or name == "Burst") then 0 else pose.rotation
+			image.Rotation = if screen.reducedMotion and (name == "Rays" or name == "Shafts" or name == "Burst")
+				then 0
+				else pose.rotation
 			image.ImageTransparency = pose.transparency
 			image.ImageColor3 = tint(pose.tint, accent)
 		end
@@ -626,7 +655,7 @@ local function drawCards(screen: Screen, phase: string, poses: Poses, flip: numb
 			slot.back.Size = UDim2.fromOffset(CARD.X * back.sx, CARD.Y * back.sy)
 			slot.back.Rotation = back.rotation
 			slot.back.ImageTransparency = back.transparency
-			slot.back.ZIndex = if active then 16 else 7
+			slot.back.ZIndex = if active then 16 elseif phase == "Vend" then 13 else 7 -- out of the pack, behind its front
 		end
 		local card = slot.face
 		if card then
@@ -743,7 +772,7 @@ local function draw(screen: Screen, elapsed: number)
 	-- the machine's light climbs to the best card, which reveal order puts last
 	local lit: Slot? = active or screen.slots[if clock then #clock.keys else 1]
 	local accent = UiStyle.rarity(if lit and lit.shown then lit.shown.tier else "Common").color
-	local poses = PacksTimeline.sample((PacksTiming :: any)[rows], t, if active then slotX(flip) else 0)
+	local poses = PacksTimeline.sample((PacksTiming :: any)[rows], t, slotX(if active then flip else SLOTS))
 	if screen.phase == "Waiting" then
 		poses.ButtonDown = poses.ButtonUp
 		poses.ButtonUp = nil :: any
@@ -907,6 +936,30 @@ function PacksScreen.reveal(screen: Screen, cards: { Types.PackCard })
 			grow(face, CARD_SCALE)
 			local window = assert(face:FindFirstChild("ArtWindow"), "UiKit.card builds ArtWindow") :: GuiObject
 			CardArt.apply(window, shown.cardId)
+			window.Size = UDim2.fromScale(0.8, 0.4) -- a little shorter than UiKit's, so the effect gets three lines
+			local effect = assert(face:FindFirstChild("Effect"), "UiKit.card builds Effect") :: TextLabel
+			effect.Position = UDim2.fromScale(0.5, 0.6)
+			effect.Size = UDim2.fromScale(0.92, 0.18) -- ends where the tier name starts
+			effect.TextWrapped = true
+			effect.TextYAlignment = Enum.TextYAlignment.Top
+			for _, line: Instance? in { effect :: Instance?, face:FindFirstChild("Banner") } do
+				local limit = line and line:FindFirstChildOfClass("UITextSizeConstraint")
+				if limit then
+					limit.MinTextSize = 10 -- shortcut: below MinText on a small phone, as the draft cards (owner's call 2026-12-15)
+				end
+			end
+			-- A summary card on the smallest phones has no room for a long effect even then: leave it out, never cut it.
+			-- The big reveal showed it.
+			local ink = effect:FindFirstChildOfClass("UIStroke")
+			local function fit()
+				local hidden = if effect.TextFits then 0 else 1
+				effect.TextTransparency = hidden
+				if ink then
+					ink.Transparency = hidden
+				end
+			end
+			effect:GetPropertyChangedSignal("TextFits"):Connect(fit)
+			fit()
 			local clip = box("Foil", face, 5)
 			clip.Position = UDim2.fromScale(0.5, 0.5)
 			clip.Size = UDim2.fromScale(1, 1)
@@ -918,6 +971,18 @@ function PacksScreen.reveal(screen: Screen, cards: { Types.PackCard })
 			slot.tagWord.Text = PacksModel.stickerText(shown)
 		end
 	end
+	-- A hidden card downloads nothing, so fetch the pictures while the pack is still in the machine.
+	local faces: { Instance } = {}
+	for _, slot in screen.slots do
+		if slot.face then
+			table.insert(faces, slot.face)
+		end
+	end
+	task.spawn(function()
+		pcall(function()
+			ContentProvider:PreloadAsync(faces)
+		end)
+	end)
 	screen.clock = PacksModel.clock(ordered)
 	enter(screen, "Open")
 	focus(screen, screen.skipButton)

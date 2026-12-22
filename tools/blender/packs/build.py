@@ -1,6 +1,8 @@
 """Builds the pack vending machine and the card pack from the approved model sheet.
 
-    blender -b --factory-startup --python tools/blender/packs/build.py -- [--renders <dir>]
+    blender -b --factory-startup --python tools/blender/packs/build.py -- [--renders <dir>] [--only PackStrip,PackBody]
+
+--only writes just those meshes: the uploaded .glb files are read-only, so they stay what the group has.
 
 Run textures.py first. 1 unit = 1 stud, the front faces -Y (Roblox -Z after GLB export), origin at the floor.
 Every part is textured with the sheet's own drawing, projected from the side it was drawn from. Moving parts
@@ -24,6 +26,7 @@ sys.dont_write_bytecode = True
 import layout as L  # noqa: E402
 
 OUT = os.path.join(HERE, "export")
+ONLY = sys.argv[sys.argv.index("--only") + 1].split(",") if "--only" in sys.argv else []
 INK = 0.045  # outline thickness in studs
 CORNER = 0.12  # depth of the bent corner facets; deeper ones cut into the side stickers
 TAGS = ["front", "side", "back", "teal", "pink", "mint", "tray", "frame_edge"]
@@ -456,26 +459,41 @@ PACK_ROWS = [(676, 382, 634, 0.02), (706, 382, 633, 0.03), (724, 385, 630, 0.12)
 PACK_MID = (508, 862.5)
 
 
+PACK_COLS = [0.0] + [(387 + 11 * i - 381) / 254 for i in range(23)] + [1.0]
+
+
+def pack_row(y, x0, x1, half, sign, teeth=0, jag=None):
+    """One line of points across the front (sign 1) or back (-1) of the pack. jag lifts each point, in px."""
+    out = []
+    for i, u in enumerate(PACK_COLS):
+        tip = teeth * 11 if i % 2 == 1 else 0
+        edge = max(0.0, 1 - abs(2 * u - 1) ** 3)
+        wob = 0.018 * math.sin(i * 1.7 + y * 0.05) * (half > 0.1) * edge
+        out.append(Vector(((x0 + (x1 - x0) * u - PACK_MID[0]) / 100, sign * -(half * (0.12 + 0.88 * edge) * (edge > 0) + wob),
+                           (PACK_MID[1] - y + tip + (jag[i] if jag else 0)) / 100)))
+    return out
+
+
+def pack_uv(face, tag, p):
+    px, py = p.x * 100 + PACK_MID[0], PACK_MID[1] - p.z * 100
+    if tag == "mint":  # the torn foil's pale edge: the cream of the burst
+        return (90 / 1024, 1 - 330 / 1024)
+    if tag in ("tray", "ink"):  # inside the pack, and its outline: the sheet's empty dark corner
+        return (0.5, 0.1)
+    if tag == "front":
+        return L.uv(L.PACK, L.PACK_SIZE, "front", min(max(px, 383), 632), py)
+    bx = 812 + (635 - px) * 1.0
+    return L.uv(L.PACK, L.PACK_SIZE, "back", min(max(bx, 815), 1061), py)
+
+
 def card_pack():
-    cols = [0.0] + [(387 + 11 * i - 381) / 254 for i in range(23)] + [1.0]
     bm = bmesh.new()
-
-    def row(y, x0, x1, half, sign, teeth=0):
-        out = []
-        for i, u in enumerate(cols):
-            tip = teeth * 11 if i % 2 == 1 else 0
-            edge = max(0.0, 1 - abs(2 * u - 1) ** 3)
-            wob = 0.018 * math.sin(i * 1.7 + y * 0.05) * (half > 0.1) * edge
-            out.append(Vector(((x0 + (x1 - x0) * u - PACK_MID[0]) / 100, sign * -(half * (0.12 + 0.88 * edge) * (edge > 0) + wob),
-                               (PACK_MID[1] - y + tip) / 100)))
-        return out
-
     grids = []
     for sign in (1, -1):
-        rows = [row(PACK_ROWS[0][0], *PACK_ROWS[0][1:3], 0.012, sign, 1)] + [row(*r, sign) for r in PACK_ROWS[1:-1]]
-        rows.append(row(PACK_ROWS[-1][0], *PACK_ROWS[-1][1:3], 0.012, sign, -1))
+        rows = [pack_row(PACK_ROWS[0][0], *PACK_ROWS[0][1:3], 0.012, sign, 1)] + [pack_row(*r, sign) for r in PACK_ROWS[1:-1]]
+        rows.append(pack_row(PACK_ROWS[-1][0], *PACK_ROWS[-1][1:3], 0.012, sign, -1))
         grids.append(rows)
-    nr, nc = len(grids[0]), len(cols)
+    nr, nc = len(grids[0]), len(PACK_COLS)
     front = [[bm.verts.new(p) for p in r] for r in grids[0]]
     # The side edges are shared, the toothed ends are closed with a thin strip.
     back = [[front[i][j] if j in (0, nc - 1) else bm.verts.new(grids[1][i][j]) for j in range(nc)] for i in range(nr)]
@@ -494,14 +512,50 @@ def card_pack():
     ink.data = ob.data.copy()
     bpy.context.scene.collection.objects.link(ink)
 
-    def uv_of(face, tag, p):
-        px, py = p.x * 100 + PACK_MID[0], PACK_MID[1] - p.z * 100
-        if tag == "front":
-            return L.uv(L.PACK, L.PACK_SIZE, "front", min(max(px, 383), 632), py)
-        bx = 812 + (635 - px) * 1.0
-        return L.uv(L.PACK, L.PACK_SIZE, "back", min(max(bx, 815), 1061), py)
+    paint(ob, "CardPack", pack_uv)
+    return ob, ink
 
-    paint(ob, "CardPack", uv_of)
+
+# The tear, in px up or down per column: big uneven teeth, so it reads as ripped by hand and not as a cut.
+TEAR = [0, 5, -4, 7, 1, -6, 3, 9, -2, -7, 4, 8, -3, 2, -8, 5, 9, -1, -5, 6, 0, -7, 7, -3, 0]
+
+
+def pack_half(name):
+    """The pack after the rip: "PackStrip" (the crimped top) or "PackBody" (open, dark inside). Same axes as CardPack,
+    so the two line up with it at the moment of the rip. The ink shell is part of the mesh: one upload each."""
+    body = name == "PackBody"
+    bm = bmesh.new()
+
+    def band(sign):  # (points, tag of the faces down to the next line), top to bottom
+        if not body:
+            return [(pack_row(676, 382, 634, 0.012, sign, 1), None), (pack_row(700, 382, 633, 0.03, sign), None),
+                    (pack_row(712, 383, 632, 0.06, sign, 0, TEAR), "mint"), (pack_row(722, 384, 631, 0.05, sign, 0, TEAR), None)]
+        y = 730 if sign == 1 else 716  # the back stands higher, so the player looks into the mouth
+        return ([(pack_row(800, 396, 616, 0.05, sign), "tray"), (pack_row(y, 387, 627, 0.2, sign, 0, TEAR), "mint"),
+                 (pack_row(y + 11, 388, 626, 0.24, sign, 0, TEAR), None), (pack_row(766, 388, 625, 0.27, sign), None)]
+                + [(pack_row(*r, sign), None) for r in PACK_ROWS[4:-1]]
+                + [(pack_row(PACK_ROWS[-1][0], *PACK_ROWS[-1][1:3], 0.012, sign, -1), None)])
+
+    f_rows, b_rows = band(1), band(-1)
+    last = len(PACK_COLS) - 1
+    front = [[bm.verts.new(p) for p in r] for r, _ in f_rows]
+    back = []
+    for i, (r, _) in enumerate(b_rows):
+        ends = (0, last)
+        back.append([front[i][j] if j in ends else bm.verts.new(p) for j, p in enumerate(r)])
+    for lines, rows, tag in ((front, f_rows, "front"), (back, b_rows, "back")):
+        for i in range(len(rows) - 1):
+            for j in range(last):
+                bm.faces.new((lines[i][j], lines[i + 1][j], lines[i + 1][j + 1], lines[i][j + 1])).material_index = TAGS.index(rows[i][1] or tag)
+    for i, tag in ((0, "tray" if body else "front"), (len(f_rows) - 1, "front" if body else "mint")):
+        for j in range(last):
+            q = [front[i][j], front[i][j + 1], back[i][j + 1], back[i][j]]
+            bm.faces.new(list(dict.fromkeys(q))).material_index = TAGS.index(tag)
+    clean(bm)
+    ob = new_object(name, bm)
+    ink = outline(name + "_Outline", [ob], 0.03)
+    paint(ob, "CardPack", pack_uv)
+    paint(ink, "CardPack", lambda f, t, p: pack_uv(f, "ink", p))
     return ob, ink
 
 
@@ -527,6 +581,8 @@ def check(ob, shell=False):
 
 
 def export(ob):
+    if ONLY and ob.name not in ONLY:
+        return
     bpy.ops.object.select_all(action="DESELECT")
     ob.select_set(True)
     bpy.context.view_layer.objects.active = ob
@@ -581,6 +637,21 @@ def main():
     for ob in solid + shells:
         report["meshes"][ob.name] = check(ob, ob in shells)
         export(ob)
+    # The two halves of the rip: checked as solid and shell, then joined into one mesh each.
+    halves = []
+    for name in ("PackStrip", "PackBody"):
+        ob, shell = pack_half(name)
+        report["meshes"][name], report["meshes"][shell.name] = check(ob), check(shell, True)
+        bpy.ops.object.select_all(action="DESELECT")
+        ob.select_set(True)
+        shell.select_set(True)
+        bpy.context.view_layer.objects.active = ob
+        bpy.ops.object.join()
+        lo, hi = ([f(v.co[k] for v in ob.data.vertices) for k in range(3)] for f in (min, max))
+        c = [(a + b) / 2 for a, b in zip(lo, hi)]
+        report["meshes"][name]["middle"] = [round(c[0], 3), round(c[2], 3), round(-c[1], 3)]  # `at` in PacksArt
+        export(ob)
+        halves.append(ob)
     # Where the hanging packs sit inside the window, in Roblox axes, and their scale.
     report["packs"] = {"scale": L.PACK_SCALE, "at": [[round(X(x), 3), round(Z(L.PACK_Y), 3), round(Y(L.PACK_SX), 3)] for x in L.PACK_X]}
     report["total_tris"] = sum(m["tris"] for m in report["meshes"].values())
@@ -610,6 +681,13 @@ def main():
     render(folder, "pack_front", (0, -1, 0), (0, 0, 0), 10.5)
     render(folder, "pack_back", (0.3, 1, 0.1), (0, 0, 0), 10.5)
     render(folder, "pack_edge", (-1, -0.12, 0), (0, 0, 0), 10.5)
+    for ob in bpy.context.scene.objects:
+        ob.hide_render = ob not in halves
+    render(folder, "rip_closed", (0, -1, 0), (0, 0, 0), 10.5)
+    halves[0].location = (0.9, 0, 0.9)
+    halves[0].rotation_euler = (0, 0.5, 0)
+    render(folder, "rip_open", (0, -1, 0), (0, 0, 0.3), 11.5)
+    render(folder, "rip_open_tilted", (-0.3, -1, 0.35), (0, 0, 0.3), 11.5)
     bad = [n for n, m in report["meshes"].items() if not m["ok"]]
     if bad:
         print("FAILED CHECKS", bad)

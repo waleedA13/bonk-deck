@@ -1,7 +1,7 @@
 --!strict
 -- The pack screen's 3D half (#111): the vending machine and the pack that flies out of it, each in a ViewportFrame
--- that fills the 1920 x 1080 stage. Flat lit, because the drawing carries its own light. PacksScreen passes the
--- timeline's poses; this turns their design px into studs. Reduced motion: no sway, no chasing bulbs, no spin.
+-- that fills the 1920 x 1080 stage. It tears open in the middle of the screen. Flat lit, because the drawing carries its own light. PacksScreen passes the
+-- timeline's poses; this turns their design px into studs. Reduced motion: no sway, no chasing bulbs, no spin, no shaking.
 
 local PacksArt = require(script.Parent.PacksArt)
 local PacksTimeline = require(script.Parent.PacksTimeline)
@@ -19,6 +19,8 @@ export type Machine = {
 	hanging: { Piece },
 	dropped: { Piece }, -- the pack and its outline, in the tray
 	flying: { Piece },
+	body: Piece, -- the flying pack once its top tears
+	strip: Piece,
 }
 
 local STAGE = Vector2.new(1920, 1080)
@@ -40,6 +42,7 @@ local TRAY = Vector3.new(0, 1.24, 1)
 local BULBS = { "BulbsA", "BulbsB" }
 local PRESSED = Vector3.new(0, 0, -0.14)
 local CREAM, UNLIT = Color3.new(1, 1, 1), 0.45
+local TURN = CFrame.Angles(0, math.pi, 0) -- Studio imports the models facing away
 
 -- Where the tray shows on the stage, for the 2D light on top of it.
 PacksMachine.TRAY = Vector2.new(FEET.X + PX * 0.48, FEET.Y - PX * 1.1)
@@ -84,7 +87,7 @@ local function packPieces(name: string, parent: Instance): { Piece }
 end
 
 local function place(p: Piece, frame: CFrame, scale: Vector3)
-	p.part.CFrame = frame
+	p.part.CFrame = frame * TURN
 	p.mesh.Scale = scale
 end
 
@@ -105,6 +108,8 @@ function PacksMachine.new(stage: Instance, machineZ: number, flightZ: number): M
 		hanging = hanging,
 		dropped = packPieces("Dropped", main),
 		flying = packPieces("Flying", flight),
+		body = piece("Body", flight, PacksArt.PackBody),
+		strip = piece("Strip", flight, PacksArt.PackStrip),
 	}
 end
 
@@ -172,22 +177,37 @@ function PacksMachine.draw(machine: Machine, poses: Poses, accent: Color3, t: nu
 		end
 	end
 
-	-- Out of the tray and up to the player, one full turn on the way.
+	-- Out of the tray and up to the player, one full turn on the way, then torn open.
 	local fly: Pose? = poses.PackFly
 	machine.flight.Visible = fly ~= nil
 	if fly then
 		local far = math.clamp((fly.sx - 1) / 1.36, 0, 1)
-		local at = PacksMachine.TRAY:Lerp(STAGE / 2, far)
+		local at = PacksMachine.TRAY + Vector2.new(fly.x, fly.y)
 		local wide = math.max(TRAY_SCALE, TRAY_SCALE + (168 * fly.sx / PX / PACK_WIDTH - TRAY_SCALE) * far)
 		local turn = if reducedMotion then 0 else far * 2 * math.pi
+		local charge: Pose?, strip: Pose? = poses.Charge, poses.Strip
+		local shake = if charge and not reducedMotion then charge.sx else 0
+		local frame = CFrame.new(world(at.X + math.sin(t * 71) * 7 * shake, at.Y + math.sin(t * 53) * 4 * shake))
+			* CFrame.Angles(0, 0, math.sin(t * 61) * 0.045 * shake - math.rad(fly.rotation))
+			* CFrame.Angles(0, FACING * (1 - far) + turn, 0)
+		local size = Vector3.new(wide, wide * fly.sy / fly.sx, wide)
+		local torn = strip ~= nil or poses.Spread1 ~= nil
 		machine.flight.ImageTransparency = fly.transparency
 		for _, p in machine.flying do
+			p.part.Transparency = if torn then 1 else 0
+			place(p, frame, size)
+		end
+		machine.body.part.Transparency = if torn then 0 else 1
+		place(machine.body, frame * CFrame.new(machine.body.at * size), size)
+		machine.strip.part.Transparency = if strip then 0 else 1
+		if strip then
+			local spin = if reducedMotion then math.min(strip.rotation, 24) else strip.rotation
 			place(
-				p,
-				CFrame.new(world(at.X, at.Y))
-					* CFrame.Angles(0, 0, -math.rad(fly.rotation))
-					* CFrame.Angles(0, FACING * (1 - far) + turn, 0),
-				Vector3.new(wide, wide * fly.sy / fly.sx, wide)
+				machine.strip,
+				frame
+					* CFrame.new(machine.strip.at * size + Vector3.new(strip.x, -strip.y, 0) / PX)
+					* CFrame.Angles(0, 0, -math.rad(spin)),
+				size * strip.sx
 			)
 		end
 	end

@@ -88,7 +88,7 @@ function PacksController.start()
 	local s = PacksScreen.new(
 		Players.LocalPlayer:WaitForChild("PlayerGui"),
 		PacksModel.oddsRows(PackOdds.tiers(Cards.all())),
-		PacksModel.pityLine(),
+		PacksModel.pity(),
 		GuiService.ReducedMotionEnabled,
 		{ vend = vend }
 	)

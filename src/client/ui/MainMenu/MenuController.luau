@@ -542,12 +542,19 @@ function MenuController.start()
 		MainMenu.setBrainCells(m, 1250)
 	end
 
-	-- PACKS (#111) sits under the player badge: what you own lives in that corner, and the word list stays whole.
-	local packs = PacksController.menuButton(m.home)
+	-- PACKS (#111) is on the Store page (owner's call 2026-12-20), left of the page icons and as tall as they are.
+	-- Packs are earned, never sold: the screen it opens says so.
+	local packs = PacksController.menuButton(m.pages.Store)
 	if packs then
+		local tabs = m.tabs
+		local function place()
+			packs.Position = UDim2.new(1, tabs.Position.X.Offset - tabs.Size.X.Offset - 44, 0, tabs.Position.Y.Offset)
+			packs.Size = UDim2.fromOffset(170, tabs.Size.Y.Offset)
+		end
 		packs.AnchorPoint = Vector2.new(1, 0)
-		packs.Position = UDim2.new(1, -20, 0, 112)
-		packs.Size = UDim2.fromOffset(170, 60)
+		tabs:GetPropertyChangedSignal("Position"):Connect(place)
+		tabs:GetPropertyChangedSignal("Size"):Connect(place)
+		place()
 	end
 
 	MainMenu.setPlayer(m, player.DisplayName, nil)

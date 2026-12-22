@@ -71,12 +71,27 @@ describe("PacksModel.oddsRows", function()
 	end)
 end)
 
-describe("PacksModel.pityLine", function()
+describe("PacksModel.pity", function()
 	it("comes from Config, so the screen can't promise what the server doesn't give", function()
-		local line = PacksModel.pityLine()
-		expect((string.find(line, tostring(Config.Packs.PityEvery), 1, true))).never.toBeNil()
-		expect((string.find(line, "Goated", 1, true))).never.toBeNil()
+		local pity = PacksModel.pity()
+		expect(pity.every).toBe(Config.Packs.PityEvery)
+		expect(pity.tier).toBe(PacksModel.reveal({
+			cardId = cardOf(Config.Packs.PityMinRarity),
+			level = 1,
+			new = true,
+			brainCells = 0,
+		}).tier)
 	end)
+
+	it(
+		"says or better, and promises a new card only while one is missing (PackRoller gives a duplicate after)",
+		function()
+			local line = PacksModel.pityLine("Goated")
+			for _, part in { tostring(Config.Packs.PityEvery), "Goated", "or better", "if you're missing one" } do
+				expect((string.find(line, part, 1, true))).never.toBeNil()
+			end
+		end
+	)
 end)
 
 describe("PacksModel.packs", function()
@@ -220,25 +235,25 @@ describe("PacksModel.clock", function()
 	it("matches the motion spec's pack clocks", function()
 		local mid = clockOf("Mid", "Mid", "Mid")
 		expect(mid.vend).toBe("Mid")
-		expect(near(mid.flips[1], 1.28) and near(mid.flips[2], 2.15) and near(mid.flips[3], 3.02)).toBe(true)
-		expect(near(mid.summary, 3.89)).toBe(true)
+		expect(near(mid.flips[1], 2.96) and near(mid.flips[2], 3.83) and near(mid.flips[3], 4.7)).toBe(true)
+		expect(near(mid.summary, 5.57)).toBe(true)
 		local goated = clockOf("Goated", "Goated", "Goated")
 		expect(goated.vend).toBe("Goated")
-		expect(near(goated.flips[1], 1.64) and near(goated.flips[2], 3.09) and near(goated.flips[3], 4.54)).toBe(true)
-		expect(near(goated.summary, 5.99)).toBe(true)
+		expect(near(goated.flips[1], 4.41) and near(goated.flips[2], 5.86) and near(goated.flips[3], 7.31)).toBe(true)
+		expect(near(goated.summary, 8.76)).toBe(true)
 	end)
 
 	it("vends at the best card's pace and flips each card at its own", function()
 		local mixed = clockOf("Mid", "Mid", "Goated")
 		expect(mixed.vend).toBe("Goated")
-		expect(near(mixed.flips[1], 1.64) and near(mixed.flips[2], 2.51) and near(mixed.flips[3], 3.38)).toBe(true)
-		expect(near(mixed.summary, 4.83)).toBe(true)
+		expect(near(mixed.flips[1], 4.41) and near(mixed.flips[2], 5.28) and near(mixed.flips[3], 6.15)).toBe(true)
+		expect(near(mixed.summary, 7.6)).toBe(true)
 		expect(mixed.keys).toEqual({ "Mid", "Mid", "Goated" })
 	end)
 
-	it("keeps a three-card open between 4 and 7 seconds", function()
+	it("keeps a three-card open between 4 and 10 seconds (a tap skips it)", function()
 		expect(clockOf("Mid", "Mid", "Mid").summary + 0.8 >= 4).toBe(true)
-		expect(clockOf("Goated", "Goated", "Goated").summary + 0.8 <= 7).toBe(true)
+		expect(clockOf("Goated", "Goated", "Goated").summary + 0.8 <= 10).toBe(true)
 	end)
 end)
 

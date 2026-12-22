@@ -82,3 +82,20 @@ Our own art for `src/client/ui/Packs/`: drawn for this game as concept sheets fr
 | 126835890373871 | Streaks | speed streaks |
 | 99552411021715 | TornPaper | torn paper behind a card |
 | 136691049647755 | TrayLight | tray light |
+
+Models, imported with Studio's 3D importer on 2026-12-20 (the importer names each one after its file in `tools/blender/packs/export/`):
+
+| Mesh id | File | Use |
+|---|---|---|
+| 76695132284275 | Cabinet.glb | machine body |
+| 121111561928464 | Sign.glb | sign |
+| 136873764038003 | BulbsA.glb | bulbs, first half |
+| 79743421975773 | BulbsB.glb | bulbs, second half |
+| 120951745839072 | Rail.glb | pack rail |
+| 120517384692936 | Shine.glb | glass shine |
+| 131672434179903 | Straw.glb | straw |
+| 74232197584291 | Button.glb | vend button |
+| 116154823123010 | Button_Outline.glb | button outline |
+| 125825961020629 | Machine_Outline.glb | machine outline |
+| 102238827688832 | CardPack.glb | card pack |
+| 115209604884510 | CardPack_Outline.glb | card pack outline |

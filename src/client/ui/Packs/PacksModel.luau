@@ -20,9 +20,8 @@ local PacksModel = {}
 
 -- All player-facing words in one place for translation.
 local WORDS = table.freeze({
-	pity = "Every %dth pack: a %s or better card you don't own.",
-	earned = "Packs come from levelling up. Never sold.",
-	perCard = "Odds for each card",
+	pity = "Every %d packs: %s or better, new if you're missing one.",
+	earned = "Earned by playing. Never sold.",
 	title = "WHAT'S INSIDE",
 	topper = "PACKS",
 	vend = "VEND",
@@ -49,6 +48,8 @@ local TIER_OF_RARITY: { [string]: string } = table.freeze({
 local REFUSALS = { "NoPacks", "BadPayload", "NotLoaded" }
 
 export type OddsRow = { tier: string, name: string, pips: number, percent: string }
+
+export type Pity = { every: number, tier: string }
 
 export type Result = { ok: boolean, reason: Types.PackRefusal?, cards: { Types.PackCard }, packs: number? }
 
@@ -87,10 +88,14 @@ function PacksModel.oddsRows(tiers: { PackOdds.Tier }): { OddsRow }
 	return rows
 end
 
--- The pity promise, built from the same Config the server rolls with.
-function PacksModel.pityLine(): string
-	local tier = TIER_OF_RARITY[Config.Packs.PityMinRarity] or "Epic"
-	return string.format(WORDS.pity, Config.Packs.PityEvery, UiStyle.rarity(tier).name)
+-- The pity promise, from the same Config the server rolls with: every Nth pack, a card of this tier or better.
+function PacksModel.pity(): Pity
+	return { every = Config.Packs.PityEvery, tier = TIER_OF_RARITY[Config.Packs.PityMinRarity] or "Epic" }
+end
+
+-- The same promise in words, exact to PackRoller: once the player owns every such card, it is a duplicate.
+function PacksModel.pityLine(tierName: string): string
+	return string.format(WORDS.pity, Config.Packs.PityEvery, tierName)
 end
 
 local function count(value: unknown): number?

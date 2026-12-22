@@ -275,6 +275,21 @@ def card_back(pack):
     return bleed(out)
 
 
+def arrow(plate):
+    """A chunky arrow cut from the gold plate's face, with the plate's thickness and ink line."""
+    size, shape = (256, 208), [(14, 66), (128, 66), (128, 14), (240, 96), (128, 178), (128, 126), (14, 126)]
+    face = polygon(size, shape)
+    side = ImageChops.lighter(face, ImageChops.offset(face, 0, 12))
+    for d in range(2, 12, 2):
+        side = ImageChops.lighter(side, ImageChops.offset(face, 0, d))
+    top = plate.crop((60, 24, 440, 118)).convert("RGB").resize(size, Image.LANCZOS)
+    im = Image.new("RGB", size, (12, 10, 16))
+    im.paste(Image.new("RGB", size, (166, 104, 14)), mask=side)
+    im.paste(top, mask=face)
+    im.paste((12, 10, 16), mask=ImageChops.subtract(face, grow(face, -2)))
+    return cut(im, grow(side, 6))
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     screen, sheet, reveal = source("main_screen.png"), source("emblem_sheet.png"), source("reveal.png")
@@ -289,6 +304,7 @@ def main():
         "OddsRow": row_strip(screen),
         "Emblems": atlas(emblems, 3, 340, 340),
         "Plates": atlas([fit(paper_cut(sheet, b), 512, 180) for b in PLATES], 2, 512, 180),
+        "Arrow": arrow(fit(paper_cut(sheet, PLATES[0]), 512, 180)),
         "Burst": burst(reveal, clear),
         "TornPaper": torn(reveal, clear),
         "Bits": atlas([fit(trim(piece(clear, [s])), 256, 256, 0.94) for s in BITS], 4, 256, 256),
