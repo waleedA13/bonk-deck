@@ -102,6 +102,8 @@ export type Screen = {
 	scale: UIScale,
 	stage: Frame,
 	backdrop: ImageLabel,
+	reach: number, -- how much bigger the speed lines are on a wide phone, so they end past its edges
+	under: Frame, -- pictures drawn once behind the backdrop, so none is blank when it first shows
 	machine: PacksMachine.Machine,
 	sign: TextLabel,
 	odds: CanvasGroup,
@@ -163,6 +165,24 @@ local function picture(name: string, parent: Instance, art: string, z: number): 
 	image.Visible = false
 	image.Parent = parent
 	return image
+end
+
+-- Draws a picture once behind the backdrop. Downloaded is not enough: a picture is blank for a moment the first time it
+-- is drawn, and here that would be the moment a card lands.
+local function warm(under: Instance, image: ImageLabel, name: string)
+	local old = under:FindFirstChild(name)
+	if old then
+		old:Destroy()
+	end
+	local copy = image:Clone()
+	copy:ClearAllChildren()
+	copy.Name = name
+	copy.ImageTransparency = 0
+	copy.Position = UDim2.fromScale(0.5, 0.5)
+	copy.Size = UDim2.fromOffset(300, 300)
+	copy.ZIndex = 1
+	copy.Visible = true
+	copy.Parent = under
 end
 
 local function words(name: string, parent: Instance, size: number, at: UDim2, bounds: UDim2): TextLabel
@@ -394,6 +414,8 @@ function PacksScreen.new(
 	local backdrop = picture("Backdrop", stage, PacksArt.Backdrop, 2)
 	backdrop.Position = UDim2.fromScale(0.5, 0.5)
 	backdrop.Visible = true
+	local under = box("Warm", stage, 1)
+	under.Position = UDim2.fromScale(0.5, 0.5)
 
 	local shadow = picture("Shadow", stage, PacksArt.Glow, 3)
 	shadow.ImageColor3 = Colors.Ink
@@ -505,6 +527,8 @@ function PacksScreen.new(
 		scale = scale,
 		stage = stage,
 		backdrop = backdrop,
+		reach = 1,
+		under = under,
 		machine = machine,
 		sign = sign,
 		odds = odds,
@@ -545,10 +569,16 @@ function PacksScreen.new(
 	PacksScreen.layout(screen)
 	PacksScreen.setPacks(screen, nil)
 	task.spawn(function()
-		local art: { Instance } = { backdrop, odds, stock, sticker, pools.Bits[1], slots[1].back, slots[1].paper }
+		local art: { Instance } =
+			{ backdrop, odds, stock, sticker, pools.Bits[1], pools.Stars[1], slots[1].back, slots[1].paper }
 		table.move(PacksMachine.instances(machine), 1, 2, #art + 1, art)
 		for _, image in layers do
 			table.insert(art, image)
+		end
+		for i, image in art do
+			if image:IsA("ImageLabel") and image ~= backdrop then
+				warm(under, image, `Art{i}`)
+			end
 		end
 		pcall(function()
 			ContentProvider:PreloadAsync(art)
@@ -565,6 +595,8 @@ function PacksScreen.layout(screen: Screen)
 		-- The backdrop covers the whole display, past the safe area's insets on both sides.
 		local cover = 1.16 * math.max(size.X / STAGE.X, size.Y / STAGE.Y) / scale
 		screen.backdrop.Size = UDim2.fromOffset(STAGE.X * cover, STAGE.Y * cover)
+		local streaks = LAYERS.Streaks
+		screen.reach = math.max(1, STAGE.X * cover / streaks.w, STAGE.Y * cover / streaks.h)
 	end
 end
 
@@ -583,7 +615,8 @@ local function drawLayers(screen: Screen, poses: Poses, accent: Color3)
 		if pose then
 			local lift = ((def.pivotY or 0.5) - 0.5) * def.h * (1 - pose.sy)
 			image.Position = UDim2.fromOffset(def.x + pose.x, def.y + pose.y + lift)
-			image.Size = UDim2.fromOffset(def.w * pose.sx, def.h * pose.sy)
+			local reach = if name == "Streaks" then screen.reach else 1
+			image.Size = UDim2.fromOffset(def.w * pose.sx * reach, def.h * pose.sy * reach)
 			image.Rotation = if screen.reducedMotion and (name == "Rays" or name == "Shafts" or name == "Burst")
 				then 0
 				else pose.rotation
@@ -914,19 +947,16 @@ function PacksScreen.show(screen: Screen)
 			end
 		end)
 	)
-	table.insert(
-		screen.connections,
-		UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(function()
-			for _, button in
-				{ screen.again.button, screen.done.button, screen.vend.button, screen.skipButton } :: { GuiButton }
-			do
-				if button.Visible then
-					focus(screen, button)
-					break
-				end
-			end
-		end)
-	)
+end
+
+-- Gives a gamepad its place on this screen again (a controller woke up, or Settings closed over it).
+function PacksScreen.refocus(screen: Screen)
+	for _, button in { screen.again.button, screen.done.button, screen.skipButton, screen.vend.button } :: { GuiButton } do
+		if button.Visible then
+			focus(screen, button)
+			return
+		end
+	end
 end
 
 function PacksScreen.hide(screen: Screen)
@@ -981,6 +1011,10 @@ function PacksScreen.reveal(screen: Screen, cards: { Types.PackCard })
 			grow(face, CARD_SCALE)
 			local window = assert(face:FindFirstChild("ArtWindow"), "UiKit.card builds ArtWindow") :: GuiObject
 			CardArt.apply(window, shown.cardId)
+			local art = window:FindFirstChild("Art")
+			if art and art:IsA("ImageLabel") then
+				warm(screen.under, art, `Card{i}`)
+			end
 			window.Size = UDim2.fromScale(0.8, 0.4) -- a little shorter than UiKit's, so the effect gets three lines
 			local effect = assert(face:FindFirstChild("Effect"), "UiKit.card builds Effect") :: TextLabel
 			effect.Position = UDim2.fromScale(0.5, 0.6)
@@ -1028,6 +1062,7 @@ function PacksScreen.reveal(screen: Screen, cards: { Types.PackCard })
 			ContentProvider:PreloadAsync(faces)
 		end)
 	end)
+	screen.note.Text = PacksModel.WORDS.earned -- a late pack answers "Taking a while"
 	screen.clock = PacksModel.clock(ordered)
 	enter(screen, "Open")
 	screen.skipButton.Visible = true

@@ -100,6 +100,12 @@ function PacksController.isOpen(): boolean
 	return screen ~= nil and screen.gui.Enabled
 end
 
+function PacksController.refocus()
+	if screen then
+		PacksScreen.refocus(screen)
+	end
+end
+
 -- The menu's PACKS button, or nil before start(); the menu places and sizes it.
 function PacksController.menuButton(parent: Instance): TextButton?
 	return if screen then PacksScreen.menuButton(screen, parent) else nil
