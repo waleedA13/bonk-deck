@@ -32,6 +32,12 @@ describe("AimRules.pickTarget", function()
 		expect(angle).toBeCloseTo(1.43, 1)
 	end)
 
+	it("picks the body in front when the crosshair is on two of them, because it hides the one behind", function()
+		local front, behind = Vector3.new(0.7, 0, -20), Vector3.new(0.7, 0, -60) -- 2 and 0.7 degrees off
+		expect((AimRules.pickTarget(origin, look, { front, behind }, 200))).toBe(1)
+		expect((AimRules.pickTarget(origin, look, { behind, front }, 200))).toBe(2)
+	end)
+
 	it("ignores targets outside the cone, behind, too far away or on top of the player", function()
 		expect((AimRules.pickTarget(origin, look, { Vector3.new(20, 0, -40) }, 200))).toBeNil()
 		expect((AimRules.pickTarget(origin, look, { Vector3.new(0, 0, 40) }, 200))).toBeNil()
