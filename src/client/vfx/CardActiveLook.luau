@@ -17,7 +17,6 @@ local Workspace = game:GetService("Workspace")
 local CardFxModel = require(script.Parent.CardFxModel)
 local CardFxTiming = require(script.Parent.CardFxTiming)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
-local CardFxPass3 = require(script.Parent.CardFxPass3)
 local VfxBudget = require(script.Parent.VfxBudget)
 local Viewmodel = require(script.Parent.Viewmodel.Viewmodel)
 
@@ -43,10 +42,6 @@ CardActiveLook.Images = {
 	smear = "",
 	ribbon = "",
 } :: { [string]: string }
--- Pass 3's sheets (CardFxPass3.textures), one per card plus the shared opening.
-for name in CardFxPass3.textures do
-	CardActiveLook.Images[name] = ""
-end
 -- The Studio preview fills this instead (pictures built in memory, nothing uploaded).
 CardActiveLook.Content = {} :: { [string]: Content }
 
@@ -67,9 +62,6 @@ export type Options = {
 	screen: boolean?, -- false: leave out the layers that fill the screen
 	label: string?, -- text for a layer with a label area (the play ribbon)
 	key: string?, -- a new play with the same root and key replaces the old one (default: the effect's name)
-	scale: number?, -- other players' view: sizes and offsets times this (default 1)
-	loop: number?, -- repeat the effect's first `loop` frames until cancelled (a held card's lasting look)
-	after: (() -> ())?, -- called once when the effect has played out (not when it is cancelled or replaced)
 }
 
 type Group = {
@@ -91,9 +83,6 @@ type Group = {
 	tint: Color3,
 	sockets: { [string]: { number } },
 	alias: { [string]: string },
-	loop: number?,
-	scale: number,
-	after: (() -> ())?,
 }
 
 -- Own view, when the weapon isn't on screen (a test camera): screen heights from the centre.
@@ -113,7 +102,7 @@ local AVATAR_STUDS = 5 -- the "avatar height" other players' layers are sized in
 local FEET = Vector3.new(0, -3, 0) -- from the root to the floor
 local AIM_STUDS = 60 -- where a shot with no hit yet is drawn to
 local POOL_MAX = 96
-local WORLD_AT_ONCE = 8 -- the most sprites one effect shows at once on another player (pass3_to_luau.py checks it)
+local WORLD_AT_ONCE = 8 -- the most sprites one effect shows at once on another player
 local WHITE = Color3.new(1, 1, 1)
 
 local gui: ScreenGui? = nil
@@ -133,8 +122,8 @@ local function screen(): ScreenGui
 	local g = Instance.new("ScreenGui")
 	g.Name = "CardActiveFx"
 	g.ResetOnSpawn = false
-	g.IgnoreGuiInset = true
-	g.ScreenInsets = Enum.ScreenInsets.None
+	g.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets -- the camera's own pixels: both start inside the notch
+	g.ClipToDeviceSafeArea = false -- a full-screen layer still covers the notch side
 	g.DisplayOrder = -2 -- under every HUD
 	g.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	g.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
@@ -166,10 +155,7 @@ local function acquire(layer: any, tint: Color3, label: string?): ImageLabel
 	sprite.Visible = false
 	sprite.Name = layer.id
 	local content = CardActiveLook.Content[layer.tex]
-	if layer.solid then -- a flat fill (the impact frame's black), no picture
-		sprite.ImageContent = Content.none
-		sprite.BackgroundColor3 = Color3.fromHex(layer.tint)
-	elseif content then
+	if content then
 		sprite.ImageContent = content
 	else
 		sprite.Image = CardActiveLook.Images[layer.tex]
@@ -177,7 +163,7 @@ local function acquire(layer: any, tint: Color3, label: string?): ImageLabel
 	sprite.ImageColor3 = if layer.tint == "card" then tint else Color3.fromHex(layer.tint)
 	sprite.ZIndex = layer.z
 	-- The part of the texture this layer shows; a mirrored layer reads it backwards.
-	local size = CardFxTiming.textures[layer.tex] or CardFxPass3.textures[layer.tex]
+	local size = CardFxTiming.textures[layer.tex]
 	local rect = layer.rect or (if layer.ticks then { 0, 0, 256, 256 } else { 0, 0, size[1], size[2] })
 	local x, y, w, h = rect[1], rect[2], rect[3], rect[4]
 	if layer.flipX then
@@ -206,7 +192,6 @@ end
 local function release(img: ImageLabel)
 	busy -= 1
 	img.Visible = false
-	img.BackgroundTransparency = 1
 	img:ClearAllChildren()
 	if #pool < POOL_MAX then
 		table.insert(pool, img)
@@ -316,7 +301,7 @@ local function draw(camera: Camera, g: Group, frame: number)
 	if g.view == "world" then -- avatar heights: px per stud at the character, times its height
 		local v = camera:WorldToViewportPoint(g.root.Position)
 		local above = camera:WorldToViewportPoint(g.root.Position + camera.CFrame.UpVector)
-		unit = (v.Y - above.Y) * AVATAR_STUDS * g.scale
+		unit = (v.Y - above.Y) * AVATAR_STUDS
 	end
 	local seconds = frame / g.rate
 	for j, layer in g.layers do
@@ -324,9 +309,6 @@ local function draw(camera: Camera, g: Group, frame: number)
 		-- A one-frame flash or smear that fell between two drawn frames still gets its frame.
 		if not g.drawn[j] and frame > layer.f1 and g.last < layer.f0 then
 			at = layer.f0
-		end
-		if layer.once then -- one rendered frame, whatever the frame rate
-			at = if CardFxModel.once(layer.f0, frame, g.drawn[j] == true) then layer.f0 else -1
 		end
 		local s = CardFxModel.sprite(layer, at, scratch)
 		if s == nil then -- not on screen this frame: its sprite goes back to the pool
@@ -341,7 +323,7 @@ local function draw(camera: Camera, g: Group, frame: number)
 		g.sprites[j] = img
 		local x, y, w, h, angle
 		if layer.full then
-			x, y, w, h, angle = viewport.X / 2, viewport.Y / 2, viewport.X, viewport.Y, 0
+			x, y, w, h, angle = viewport.X / 2, viewport.Y / 2, viewport.X * 1.5, viewport.Y * 1.5, 0
 		else
 			local ax, ay = socket(camera, g, layer, layer.a, seconds, unit)
 			if ax == nil then
@@ -392,9 +374,6 @@ local function draw(camera: Camera, g: Group, frame: number)
 		img.Size = UDim2.fromOffset(w, h)
 		img.Rotation = angle
 		img.ImageTransparency = 1 - s.alpha
-		if layer.solid then
-			img.BackgroundTransparency = 1 - s.alpha
-		end
 		img.Visible = true
 		g.drawn[j] = true
 	end
@@ -415,25 +394,14 @@ local function step()
 		return
 	end
 	local now = os.clock()
-	local finished: { () -> () }? = nil
 	for n = #live, 1, -1 do
 		local g = live[n]
 		local frame = math.floor((now - g.born) * g.rate) -- held frames, see CardFxModel.FPS
-		local done = g.loop == nil
-		if g.loop then
-			frame %= g.loop
-		end
-		-- An effect with something to follow it hands over on the frame after its last, so nothing blinks out
-		local past = if g.after then 1 else 2
+		local done = true
 		for _, layer in g.layers do
-			done = done and frame >= layer.f1 + past
+			done = done and frame >= layer.f1 + 2
 		end
 		if done or g.root.Parent == nil then
-			if done and g.after then
-				local list = finished or {}
-				table.insert(list, g.after)
-				finished = list
-			end
 			recycle(g)
 			table.remove(live, n)
 		elseif g.view == "own" or visible(camera, g) then
@@ -444,24 +412,17 @@ local function step()
 			end
 		end
 	end
-	if finished then -- after the sweep: a callback may start or replace plays, which are drawn this same frame
-		for _, after in finished do
-			after()
-		end
-		step()
-		return
-	end
 	if #live == 0 and connection then
 		connection:Disconnect()
 		connection = nil
 	end
 end
 
--- Plays `effect` (a CardFxTiming.effects or CardFxPass3.effects name) for `root`'s character as this client sees it. Returns whether
+-- Plays `effect` (a CardFxTiming.effects name) for `root`'s character as this client sees it. Returns whether
 -- anything started.
 function CardActiveLook.play(effect: string, view: View, root: BasePart, opts: Options?): boolean
 	local o: Options = opts or {}
-	local all = CardFxTiming.effects[effect] or CardFxPass3.effects[effect]
+	local all = CardFxTiming.effects[effect]
 	local camera = Workspace.CurrentCamera
 	if all == nil or root.Parent == nil or camera == nil then
 		return false
@@ -529,9 +490,6 @@ function CardActiveLook.play(effect: string, view: View, root: BasePart, opts: O
 		tint = o.tint or WHITE,
 		sockets = o.sockets or {},
 		alias = o.alias or {},
-		loop = o.loop,
-		scale = o.scale or 1,
-		after = o.after,
 	}
 	table.insert(live, g)
 	if connection == nil then
@@ -545,7 +503,7 @@ function CardActiveLook.cancel(root: BasePart, key: string)
 	remove(root, key)
 end
 
--- Ends every character's plays under `key` (the lasting looks at match end).
+-- Ends every character's plays under `key` (match end).
 function CardActiveLook.cancelAll(key: string)
 	for n = #live, 1, -1 do
 		if live[n].key == key then

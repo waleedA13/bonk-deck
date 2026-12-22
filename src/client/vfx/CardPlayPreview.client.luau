@@ -17,6 +17,7 @@ end
 
 local CardActiveFx = require(script.Parent.CardActiveFx)
 local CardActiveLook = require(script.Parent.CardActiveLook)
+local CardBurst = require(script.Parent.CardBurst)
 local CardFx = require(script.Parent.CardFx)
 local CardArt = require(script.Parent.Parent.ui.CardIcons.CardArt)
 local CardFxModel = require(script.Parent.CardFxModel)
@@ -38,6 +39,14 @@ if art then
 		local e = AssetService:CreateEditableImage({ Size = Vector2.new(a.w, a.h) })
 		e:WritePixelsBuffer(Vector2.zero, e.Size, px)
 		CardActiveLook.Content[m.Name] = Content.fromObject(e)
+	end
+end
+
+-- Particles can't draw a picture from memory, so theirs come from a folder of local files.
+local files = Workspace:GetAttribute("CardPlayPreviewFiles") -- "rbxasset://<folder in Studio's content>/"
+if type(files) == "string" then
+	for name in CardBurst.Images do
+		CardBurst.Images[name] = files .. name .. ".png"
 	end
 end
 
@@ -137,14 +146,16 @@ local ORDER = {
 	"SpamClicker",
 	"BiggerMag",
 }
--- Workspace attribute CardPlayPreviewOnly = "<card id>" or "PlayCard" loops that one moment.
+-- Workspace attribute CardPlayPreviewOnly = "PlayCard" loops every play moment, "Play:<card id>" one
+-- card's, "<card id>" one card's effect while it is active.
 while character.Parent do
 	local only = Workspace:GetAttribute("CardPlayPreviewOnly")
-	if only == nil or only == "PlayCard" then
-		for _, cardId in ORDER do -- each card's play moment, then two seconds of what it leaves behind
+	local one = if type(only) == "string" then string.match(only, "^Play:(%a+)$") else nil
+	for _, cardId in ORDER do -- each card's play moment, then what it leaves behind
+		if only == nil or only == "PlayCard" or one == cardId then
 			CardFx.play(cardId, me)
 			CardFx.play(cardId, them, other)
-			task.wait(3)
+			task.wait(4)
 		end
 	end
 	for _, cardId in ORDER do

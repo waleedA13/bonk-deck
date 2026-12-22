@@ -1,29 +1,27 @@
 --!strict
--- The card play moment (#138): `CardFx.play(cardId, playerId)`. On your own screen the card is pulled up from the
--- bottom edge, held face out beside the aim, one black and white impact frame, then the card turns into its own
--- power (CardFxPass3's "P3<card>": Zoomies tears into lightning, Bigger Mag inflates into a magazine...), the
--- power moves into your hand or gun along the bottom of the screen, and what it leaves there stays while the card
--- is the last one you played ("P3<card>Held"). Everyone else sees the main beats on that player's hands. A card
--- with no pass 3 look yet plays the older "PlayCard" burn (CardFxTiming, CardFxModel.heldCard).
--- Today CardPicked calls it; week 2's play-card event calls the same function.
--- The card is the real card face (UiKit.card + CardArt). Nothing here locks the gun: fire stays enabled throughout.
--- The hand that pulls the card is the viewmodel's (#138, not built yet): until Viewmodel.socket("off_hand") exists
--- the card and its effects sit at a fixed place beside the aim.
+-- The card play moment (#138): `CardFx.play(cardId, playerId)`. Viewmodel.playCard's hand pulls the card up and holds it
+-- (its real face, UiKit.card + CardArt, is a part on the "card" socket), one black and white impact frame lands on
+-- TIMES.activate (your own screen only, off with Reduce Motion), then the face burns away or splits while its power
+-- crosses to the gun or the arm as particles (CardBurst). With no weapon on screen (the draft) the card shows at the
+-- same place without the hand. Another player's card stands over their left hand.
+-- Until CardBurst's pictures are uploaded a card plays the older "PlayCard" burn (CardFxTiming, CardFxModel.heldCard).
+-- Today CardPicked calls it; week 2's play-card event calls the same function. Nothing here locks the gun.
 
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local CardActiveLook = require(script.Parent.CardActiveLook)
+local CardBurst = require(script.Parent.CardBurst)
 local CardArt = require(script.Parent.Parent.ui.CardIcons.CardArt)
 local CardFxModel = require(script.Parent.CardFxModel)
-local CardFxPass3 = require(script.Parent.CardFxPass3)
 local Cards = require(ReplicatedStorage.Shared.Cards)
+local Sfx = require(script.Parent.Parent.sfx.Sfx)
 local UiKit = require(script.Parent.Parent.ui.UiKit)
 local Viewmodel = require(script.Parent.Viewmodel.Viewmodel)
+local ViewmodelCard = require(script.Parent.Viewmodel.ViewmodelCard)
 
 local CardFx = {}
 
@@ -31,10 +29,18 @@ local CARD_ASPECT = 5 / 7
 -- The hand under the card, in screen heights from the aim: the ribbon, burn and streak are placed from it.
 local HAND = { -0.44, 0.21 }
 local CHARGE_FRAME = 42 -- PlayCard's frame where the charge reaches the gun (its "wrap" and "charge_glint" layers)
-local P3_CHARGE_FRAME = 17 -- pass 3: the frame a gun card's power lands in the gun
-local WORLD_SCALE = 1.7 -- another player's card play, drawn larger than life so it reads across the map
--- On a touch screen the lasting mark moves this far (screen heights) from the hand's place, off the movement stick
-local TOUCH_MARK = { 0.2, -0.08 }
+local FACE = Vector3.new(0.3, 0.42, 0.01) -- studs: the card in the hand, about 0.4 of the screen's height
+local FACE_PIXELS = Vector2.new(300, 420)
+local IMPACT_SECONDS = 0.03 -- under two frames at 60 a second
+local IMPACT_DEPTH = 3 -- studs: the black behind the gun and the hand
+local IMPACT_RAYS = 1.3 -- screen heights across
+-- The card's place with no weapon on screen: the viewmodel's own hold (ViewmodelCard.HOLD) at 16:9
+local NO_HAND = CFrame.new(-0.41, -0.17, -0.72) * CFrame.Angles(0, 0, math.rad(8))
+local FACE_STEP = "CardFxFace"
+local WORLD_FACE = 4.5 -- another player's card, this many times yours, so it reads across the map
+local WORLD_FACE_UP = Vector3.new(0, 0.9, 0) -- its middle above their hand
+local WORLD_FACE_GROWS = 0.12 -- s
+local BURN_AT = Vector3.new(-0.02, 0.06, 0) -- the burning card is drawn low in its picture: this lines it up
 local CARD_Z = 25 -- the card's face among the effect layers: lower ZIndex behind it, higher in front
 local MIN_X = 0.24 -- screen heights from the left edge: a narrow screen keeps the whole card on it
 
@@ -45,8 +51,99 @@ local holder: Frame? = nil
 local fade: Fade = {}
 local startedAt = 0
 local plays = 0 -- counts plays and stops, so a late gun kick knows it is stale
-local gone: number? = nil -- pass 3: the frame the card's face leaves the hand
 local connection: RBXScriptConnection? = nil
+-- The CardBurst cards' faces now up: yours under OWN, another player's under their root part
+type Face = {
+	part: Part,
+	groups: { CanvasGroup }, -- the whole card, or its two halves
+	cuts: { UIGradient },
+	from: number,
+	hitsAt: number, -- os.clock() of the impact frame
+	size: Vector3,
+	place: () -> CFrame?,
+	leaves: CardBurst.Face,
+}
+local OWN = "own"
+local faces: { [any]: Face } = {}
+
+-- The impact frame: black behind the gun and the hand, which turn into white outlines, and rays round the card.
+type Impact = { part: Part, rays: ImageLabel, outline: Highlight }
+local impact: Impact? = nil
+
+local function hideImpact()
+	if impact then
+		impact.part.Parent = nil
+		impact.outline.Enabled = false
+	end
+end
+
+local function showImpact(camera: Camera, at: Vector3)
+	local made = impact
+	if made == nil or made.outline.Parent == nil then
+		local part = Instance.new("Part")
+		part.Name = "CardImpact"
+		part.Transparency = 1
+		part.Anchored = true
+		part.CanCollide = false
+		part.CanQuery = false
+		part.CanTouch = false
+		part.CastShadow = false
+		local surface = Instance.new("SurfaceGui")
+		surface.Face = Enum.NormalId.Back
+		surface.LightInfluence = 0
+		surface.CanvasSize = Vector2.new(1280, 720)
+		surface.Parent = part
+		local black = Instance.new("Frame")
+		black.Size = UDim2.fromScale(1, 1)
+		black.BorderSizePixel = 0
+		black.BackgroundColor3 = Color3.new(0, 0, 0)
+		black.Parent = surface
+		local rays = Instance.new("ImageLabel")
+		rays.AnchorPoint = Vector2.new(0.5, 0.5)
+		rays.BackgroundTransparency = 1
+		rays.Image = CardBurst.Images.fb_burst
+		rays.Parent = black
+		local outline = Instance.new("Highlight")
+		outline.Name = "CardImpactOutline"
+		outline.FillColor = Color3.new(0, 0, 0)
+		outline.FillTransparency = 0
+		outline.OutlineColor = Color3.new(1, 1, 1)
+		outline.DepthMode = Enum.HighlightDepthMode.Occluded
+		outline.Enabled = false
+		outline.Parent = CardActiveLook.gui()
+		made = { part = part, rays = rays, outline = outline }
+		impact = made
+	end
+	local shown = made :: Impact
+	-- A little larger than the view at that depth, so the edges never show
+	local viewport = camera.ViewportSize
+	local height = 2 * IMPACT_DEPTH * math.tan(math.rad(camera.FieldOfView) / 2) * 1.2
+	local width = height * viewport.X / viewport.Y
+	shown.part.Size = Vector3.new(width, height, 0.01)
+	shown.part.CFrame = camera.CFrame * CFrame.new(0, 0, -IMPACT_DEPTH)
+	local seen = camera:WorldToViewportPoint(at)
+	shown.rays.Position =
+		UDim2.fromScale(0.5 + (seen.X / viewport.X - 0.5) / 1.2, 0.5 + (seen.Y / viewport.Y - 0.5) / 1.2)
+	local across = IMPACT_RAYS / 1.2
+	shown.rays.Size = UDim2.fromScale(across * viewport.Y / viewport.X, across)
+	shown.outline.Adornee = camera:FindFirstChildWhichIsA("Model")
+	shown.outline.Enabled = shown.outline.Adornee ~= nil
+	shown.part.Parent = Workspace
+end
+
+local function dropFace(key: any)
+	local held = faces[key]
+	if held then
+		held.part:Destroy()
+		faces[key] = nil
+		if key == OWN then
+			hideImpact()
+		end
+		if next(faces) == nil then
+			RunService:UnbindFromRenderStep(FACE_STEP)
+		end
+	end
+end
 
 local function clear()
 	if holder then
@@ -57,14 +154,25 @@ local function clear()
 		connection:Disconnect()
 		connection = nil
 	end
+	dropFace(OWN)
 end
 
-local function card(cardId: string)
+local function cardFace(cardId: string, parent: Instance): Frame
 	local c = Cards.get(cardId)
 	local info = {
 		name = if c then c.name else cardId,
 		tier = CardFxModel.tier(if c then c.rarity else "Mid"),
 	}
+	local frame = UiKit.card("Card", parent, info, { compact = true })
+	frame.Size = UDim2.fromScale(1, 1)
+	local art = frame:FindFirstChild("ArtWindow")
+	if art and art:IsA("GuiObject") then
+		CardArt.apply(art, cardId)
+	end
+	return frame
+end
+
+local function card(cardId: string)
 	-- A plain Frame, not a CanvasGroup: a CanvasGroup redraws the moving card late and clips its outline. Its parts
 	-- fade one by one instead.
 	local made = Instance.new("Frame")
@@ -74,12 +182,8 @@ local function card(cardId: string)
 	made.Visible = false
 	made.ZIndex = CARD_Z
 	made.Parent = CardActiveLook.gui()
-	local frame = UiKit.card("Card", made, info, { compact = true })
-	frame.Size = UDim2.fromScale(1, 1)
+	local frame = cardFace(cardId, made)
 	local art = frame:FindFirstChild("ArtWindow")
-	if art and art:IsA("GuiObject") then
-		CardArt.apply(art, cardId)
-	end
 	fade = {}
 	local function add(target: Instance, property: string, base: number)
 		table.insert(fade, { target = target, property = property, base = base })
@@ -107,10 +211,177 @@ local function handX(viewport: Vector2): number
 	return HAND[1] + shift
 end
 
+-- Where the played card is in your own view: in the hand, or at the same place with no weapon on screen. Nil while the
+-- hand has no card up (rising, let go, cut short by a swap or the scope).
+local function cardPlace(): CFrame?
+	local camera = Workspace.CurrentCamera
+	if Viewmodel.isShown() or camera == nil then
+		return Viewmodel.socketCFrame("card")
+	end
+	return camera.CFrame * NO_HAND
+end
+
+-- CardBurst's places in your own view.
+local function ownPlace(name: string): Vector3?
+	if name == "gun_body" then -- the viewmodel's own is the grip, under the hand: the middle of the gun reads better
+		local front, back = Viewmodel.socket("gun_muzzle"), Viewmodel.socket("gun_back")
+		return if front and back then front:Lerp(back, 0.5) else Viewmodel.socket(name)
+	elseif name == "between" then -- low enough that the sweep passes under the aim
+		local camera, hand, gun = Workspace.CurrentCamera, ownPlace("card"), ownPlace("gun_body")
+		return if camera and hand and gun then hand:Lerp(gun, 0.5) - camera.CFrame.UpVector * 0.2 else nil
+	elseif name ~= "card" then
+		return Viewmodel.socket(name)
+	end
+	local cf = cardPlace()
+	return if cf then cf * BURN_AT else nil
+end
+
+local function keys(list: { { number } }): NumberSequence
+	local made = {}
+	for i, k in list do
+		made[i] = NumberSequenceKeypoint.new(k[1], k[2])
+	end
+	return NumberSequence.new(made)
+end
+-- A burning card: gone above the edge, which its gradient's Offset slides down the card
+local BURN_FADE = keys({ { 0, 1 }, { 0.5, 1 }, { 0.51, 0 }, { 1, 0 } })
+-- Half a card, cut from corner to corner
+local HALF_FADE = keys({ { 0, 0 }, { 0.49, 0 }, { 0.5, 1 }, { 1, 1 } })
+local HALF_DRIFT, HALF_TURN = 0.17, 16 -- how far each half goes (surface widths, two cards) and turns (degrees)
+
+-- The edge the card burns or splits along, in its own colour: glowing, dark, charred, then the card's own.
+local function edge(cardId: string, split: boolean): ColorSequence
+	local recipe = CardBurst.Recipes[cardId]
+	local tint, white, black = Color3.fromHex(recipe.tint), Color3.new(1, 1, 1), Color3.new(0, 0, 0)
+	local glow = if recipe.face.glow then Color3.fromHex(recipe.face.glow) else tint:Lerp(white, 0.45)
+	local function k(at: number, color: Color3): ColorSequenceKeypoint
+		return ColorSequenceKeypoint.new(at, color)
+	end
+	if split then
+		return ColorSequence.new({ k(0, white), k(0.38, white), k(0.44, tint), k(0.5, glow), k(1, glow) })
+	end
+	return ColorSequence.new({
+		k(0, glow),
+		k(0.53, glow),
+		k(0.58, tint:Lerp(black, 0.25)),
+		k(0.66, tint:Lerp(black, 0.75)),
+		k(0.85, white),
+		k(1, white),
+	})
+end
+
+local function stepFaces()
+	local now = os.clock()
+	local camera = Workspace.CurrentCamera
+	for key, held in faces do
+		local since, leaves = now - held.hitsAt, held.leaves
+		local left = (since - leaves.at) / leaves.seconds -- 0 whole, 1 gone
+		local cf = held.place()
+		if left >= 1 or (cf == nil and key ~= OWN) then
+			dropFace(key)
+			continue
+		end
+		if left > 0 then
+			for i, group in held.groups do
+				held.cuts[i].Enabled = true
+				group.Visible = true
+				if leaves.ends == "burn" then
+					held.cuts[i].Offset = Vector2.new(0, left - 0.5)
+				else
+					local way = if i == 1 then -1 else 1
+					local far = way * HALF_DRIFT * (1 - (1 - left) ^ 2)
+					group.Position = UDim2.fromScale(0.5 + far, 0.5 + far)
+					group.Rotation = way * HALF_TURN * left
+					group.GroupTransparency = math.max(0, left * 2 - 1)
+				end
+			end
+		end
+		if key ~= OWN then -- yours comes up with the hand
+			held.part.Size = held.size * math.clamp((now - held.from) / WORLD_FACE_GROWS, 0.1, 1)
+		elseif cf and camera and since >= 0 and since < IMPACT_SECONDS and not GuiService.ReducedMotionEnabled then
+			showImpact(camera, cf.Position)
+		else
+			hideImpact()
+		end
+		if cf then
+			local up = (leaves.rise or 0) * held.size.Y * math.clamp(since / (leaves.at + leaves.seconds), 0, 1)
+			held.part.CFrame = cf * CFrame.new(0, up, 0)
+		end
+		held.part.Parent = if cf then Workspace else nil
+	end
+end
+
+-- Puts the card's face at `place` (nil: hidden, or gone for another player). The impact frame is `seconds` from now;
+-- the face leaves the hand its recipe's own way after it.
+local function holdFace(key: any, cardId: string, seconds: number, size: Vector3, place: () -> CFrame?)
+	dropFace(key)
+	local leaves = CardBurst.Recipes[cardId].face
+	local split = leaves.ends == "split"
+	local made = Instance.new("Part")
+	made.Name = "PlayedCard"
+	made.Size = size * 2 -- twice the card, so its halves have room to drift
+	made.Transparency = 1
+	made.Anchored = true
+	made.CanCollide = false
+	made.CanQuery = false
+	made.CanTouch = false
+	made.CastShadow = false
+	local surface = Instance.new("SurfaceGui")
+	surface.Face = Enum.NormalId.Back -- the "card" socket's -Z points away from you
+	surface.CanvasSize = FACE_PIXELS * 2
+	surface.LightInfluence = 0
+	surface.Parent = made
+	local groups: { CanvasGroup }, cuts: { UIGradient } = {}, {}
+	for i = 1, if split then 2 else 1 do
+		local whole = Instance.new("CanvasGroup") -- one picture, so the burn eats every part of the card at once
+		whole.AnchorPoint = Vector2.new(0.5, 0.5)
+		whole.Position = UDim2.fromScale(0.5, 0.5)
+		whole.Size = UDim2.fromScale(0.5, 0.5)
+		whole.BackgroundTransparency = 1
+		whole.Visible = i == 1 -- the first one is the whole card until it leaves
+		whole.Parent = surface
+		cardFace(cardId, whole)
+		local cut = Instance.new("UIGradient")
+		cut.Rotation = if not split then 90 elseif i == 1 then 45 else 225
+		cut.Color = edge(cardId, split)
+		cut.Transparency = if split then HALF_FADE else BURN_FADE
+		cut.Enabled = false
+		cut.Parent = whole
+		groups[i], cuts[i] = whole, cut
+	end
+	if next(faces) == nil then
+		-- After the viewmodel has moved this frame (it runs at Camera + 3), so the card never lags the hand
+		RunService:BindToRenderStep(FACE_STEP, Enum.RenderPriority.Camera.Value + 4, stepFaces)
+	end
+	local now = os.clock()
+	faces[key] = {
+		part = made,
+		groups = groups,
+		cuts = cuts,
+		from = now,
+		hitsAt = now + seconds,
+		size = size * 2,
+		place = place,
+		leaves = leaves,
+	}
+end
+
+-- Another player's card stands over their left hand and always faces you, so its picture reads from any side.
+local function worldPlace(root: BasePart): () -> CFrame?
+	return function()
+		local character, camera = root.Parent, Workspace.CurrentCamera
+		if character == nil or camera == nil then
+			return nil
+		end
+		local hand = character:FindFirstChild("LeftHand")
+		local at = (if hand and hand:IsA("BasePart") then hand.Position else root.Position) + WORLD_FACE_UP
+		return CFrame.lookAt(at, at * 2 - camera.CFrame.Position)
+	end
+end
+
 local function step()
 	local camera = Workspace.CurrentCamera
-	local frame = math.floor((os.clock() - startedAt) * CardFxModel.FPS)
-	local pose = if gone then CardFxModel.playedCard(frame, gone) else CardFxModel.heldCard(frame)
+	local pose = CardFxModel.heldCard(math.floor((os.clock() - startedAt) * CardFxModel.FPS))
 	local object = holder
 	if pose == nil or object == nil or camera == nil then
 		clear()
@@ -137,62 +408,50 @@ function CardFx.play(cardId: string, playerId: number, character: Model?)
 	local model = character or (player and player.Character)
 	local root = model and model:FindFirstChild("HumanoidRootPart")
 	local c = Cards.get(cardId)
-	local p3: { gone: number, loop: number }? = CardFxPass3.cards[cardId]
 	local gunCard = CardFxModel.GUN_CARDS[cardId] == true
-	local options: CardActiveLook.Options = { key = "CardPlay", tint = CardFxModel.tint(if c then c.rarity else "Mid") }
-	if own then
-		local camera = Workspace.CurrentCamera
-		options.sockets = { off_hand = { handX(if camera then camera.ViewportSize else Vector2.new(16, 9)), HAND[2] } }
-		options.screen = not GuiService.ReducedMotionEnabled
-	end
-	local view: CardActiveLook.View = if own then "own" else "world"
-	options.scale = WORLD_SCALE
+	local burst = CardBurst.ready(cardId)
 	if root and root:IsA("BasePart") then
-		CardActiveLook.cancel(root, "CardHeld") -- the last card's lasting look ends as the next card comes up
-		local started = false
-		local look = p3
-		if look then
-			-- shortcut: the lasting look is the last played card's only and ends with the character (a respawn
-			-- drops it), upgrade when the play-card event (week 2) says which cards are live.
-			options.after = function()
-				local sockets = options.sockets
-				if sockets and UserInputService.PreferredInput == Enum.PreferredInput.Touch then
-					local hand = sockets.off_hand
-					sockets = { off_hand = { hand[1] + TOUCH_MARK[1], hand[2] + TOUCH_MARK[2] } }
-				end
-				local held: CardActiveLook.Options = {
-					key = "CardHeld",
-					loop = look.loop,
-					sockets = sockets,
-					screen = options.screen,
-					scale = WORLD_SCALE,
-				}
-				CardActiveLook.play("P3" .. cardId .. "Held", view, root, held)
+		CardBurst.cancel(root) -- the last card's lasting mark ends as the next card comes up
+		if burst then
+			local activate = ViewmodelCard.TIMES.activate
+			if own then
+				clear()
+				activate = Viewmodel.playCard(cardId).activate - (Viewmodel.cardTime() or 0) -- gun and hand moves too
+				holdFace(OWN, cardId, activate, FACE, cardPlace)
+			elseif CardBurst.near(root) then
+				holdFace(root, cardId, activate, FACE * WORLD_FACE, worldPlace(root))
 			end
-			started = CardActiveLook.play("P3" .. cardId, view, root, options)
+			CardBurst.play(cardId, root, own, activate, if own then ownPlace else nil)
+		else
+			local options: CardActiveLook.Options = {
+				key = "CardPlay",
+				tint = CardFxModel.tint(if c then c.rarity else "Mid"),
+				-- A card that changes you and not the weapon charges the wrist
+				alias = if gunCard then nil else { gun_body = "wrist" },
+			}
+			if own then
+				local camera = Workspace.CurrentCamera
+				options.sockets =
+					{ off_hand = { handX(if camera then camera.ViewportSize else Vector2.new(16, 9)), HAND[2] } }
+				options.screen = not GuiService.ReducedMotionEnabled
+			end
+			CardActiveLook.play("PlayCard", if own then "own" else "world", root, options)
 		end
-		if not started then -- no pass 3 look (or its pictures are missing): the older burn
-			p3 = nil
-			options.after = nil
-			-- A card that changes you and not the weapon charges the wrist
-			options.alias = if gunCard then nil else { gun_body = "wrist" }
-			CardActiveLook.play("PlayCard", view, root, options)
-		end
-	else
-		p3 = nil
 	end
 	if own then
+		plays += 1
+		Sfx.play("CardPlay") -- silent until #181 adds the sound
+	end
+	if own and not burst then
 		clear()
 		card(cardId)
 		startedAt = os.clock()
-		gone = if p3 then p3.gone else nil
 		connection = RunService.RenderStepped:Connect(step)
 		-- A gun card jolts the weapon as its power lands (the viewmodel's own kick, unboosted so the last-shot
 		-- glow is left alone; no gun on screen, no kick).
-		plays += 1
 		local played = plays
 		if gunCard then
-			task.delay((if p3 then P3_CHARGE_FRAME else CHARGE_FRAME) / CardFxModel.FPS, function()
+			task.delay(CHARGE_FRAME / CardFxModel.FPS, function()
 				if plays == played then
 					Viewmodel.shot(false)
 				end
@@ -201,12 +460,15 @@ function CardFx.play(cardId: string, playerId: number, character: Model?)
 	end
 end
 
--- Ends the card in hand and every player's lasting look (match end).
+-- Ends the card in hand and every player's lasting mark (match end).
 function CardFx.stop()
 	plays += 1
 	clear()
+	for key in faces do
+		dropFace(key)
+	end
 	CardActiveLook.cancelAll("CardPlay")
-	CardActiveLook.cancelAll("CardHeld")
+	CardBurst.stop()
 end
 
 return CardFx
