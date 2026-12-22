@@ -2,23 +2,57 @@
 -- Card powers as particles (#138): which cards have one, and that six players of them fit the phone budget.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
+local Workspace = game:GetService("Workspace")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local CardBurst = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CardBurst)
 local ViewmodelCard = require(StarterPlayer.StarterPlayerScripts.Client.vfx.Viewmodel.ViewmodelCard)
 local VfxBudget = require(StarterPlayer.StarterPlayerScripts.Client.vfx.VfxBudget)
 
+local afterEach = JestGlobals.afterEach
 local describe = JestGlobals.describe
 local it = JestGlobals.it
 local expect = JestGlobals.expect
 
 describe("CardBurst", function()
-	it("is not ready for a card with no recipe, or while a picture is not uploaded", function()
+	local images = table.clone(CardBurst.Images)
+	local function upload()
+		for name in CardBurst.Images do
+			CardBurst.Images[name] = "rbxassetid://1"
+		end
+	end
+	afterEach(function()
+		CardBurst.stop()
+		for name, id in images do
+			CardBurst.Images[name] = id
+		end
+	end)
+
+	it("is ready only for a card with a recipe and every one of its pictures", function()
+		upload()
 		expect(CardBurst.ready("NoSuchCard")).toBe(false)
-		local id = CardBurst.Images.fb_ec_burn
+		expect(CardBurst.ready("ExtraCrispy")).toBe(true)
 		CardBurst.Images.fb_ec_burn = ""
 		expect(CardBurst.ready("ExtraCrispy")).toBe(false)
-		CardBurst.Images.fb_ec_burn = id
+		expect(CardBurst.ready("Zoomies")).toBe(true)
+	end)
+
+	it("draws nothing for a place that is not on screen, and stops at cancel", function()
+		upload()
+		local root = Instance.new("Part")
+		root.Anchored = true
+		root.Parent = Workspace
+		local onScreen = false
+		CardBurst.play("ExtraCrispy", root, true, 0, function(name): Vector3?
+			return if onScreen or name == "card" then Vector3.zero else nil
+		end)
+		local step = CardBurst.stepAt(root, 10) -- long after every beat: only the marks are left, all on the gun
+		expect(step).toBe(0)
+		onScreen = true
+		expect(CardBurst.stepAt(root, 20) > 0).toBe(true)
+		CardBurst.cancel(root)
+		expect(CardBurst.stepAt(root, 30)).toBe(0)
+		root:Destroy()
 	end)
 
 	it(

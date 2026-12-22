@@ -34,6 +34,7 @@ CardBurst.Images = {
 	fb_ms_moon = "",
 	fb_ms_ring = "",
 	fb_ms_rock = "",
+	fb_ms_float = "",
 	fb_tj_count = "",
 	fb_tj_slam = "",
 	fb_tj_orbit = "",
@@ -51,8 +52,9 @@ CardBurst.Images = {
 	fb_sc_hands = "",
 	fb_sc_click = "",
 	fb_sc_tap = "",
+	fb_bm_grow = "",
 	fb_bm_fly = "",
-	fb_bm_latch = "",
+	fb_bm_slam = "",
 	fb_bm_mag = "",
 } :: { [string]: string }
 
@@ -63,7 +65,10 @@ local SPARK = "rbxassetid://78038376839634" -- spark_streak
 -- view shrinks them; on another player they grow, so the mark reads at 30 studs.
 local OWN_SCALE = 0.36
 local WORLD_SCALE = 2.4
-local WORLD_RIGS = 6
+local WORLD_RIGS = 5 -- every other player in a full server
+-- On a phone your own card sits between the health bar, the thumbstick and the crosshair (CardFx.TOUCH_SHIFT), so what
+-- is drawn round it has to fit there; what is on the gun only stays off the jump button.
+local TOUCH_CARD, TOUCH_GUN = 0.6, 0.85
 local LIGHT = 1.5 -- the gun light's brightness at the hit
 local LIGHT_SECONDS = 0.14
 local STEP = "CardBurst"
@@ -216,7 +221,7 @@ local Recipes: { [string]: Recipe } = {
 		face = { ends = "split", at = 0.05, seconds = 0.42 },
 		life = 0.42,
 		layers = base("16EBD4", "gun_body", {
-			bolt = ink("card", "fb_zo_bolt", 1.75, 0.34),
+			bolt = ink("card", "fb_zo_bolt", 1.5, 0.34),
 			jump = ink("gun_body", "fb_zo_bolt", 1.35, 0.3, {
 				props = { Rotation = NumberRange.new(-80) }, -- along the gun
 			}),
@@ -245,25 +250,18 @@ local Recipes: { [string]: Recipe } = {
 		face = { ends = "burn", at = 0.28, seconds = 0.26, rise = 0.14 },
 		life = 0.5,
 		layers = base("AD62FF", "gun_body", {
-			moon = ink("card", "fb_ms_moon", 1.5, 0.6, { grid = false, props = { ZOffset = -0.15 } }),
-			ring = ink("card", "fb_ms_ring", 1.3, 0.6),
+			moon = ink("card", "fb_ms_moon", 1.05, 0.6, { grid = false, world = 1, props = { ZOffset = -0.15 } }),
+			ring = ink("card", "fb_ms_ring", 1.05, 0.6, { world = 0.9 }),
 			rocks = bits("card", "fb_ms_rock", 0.3, { WHITE }, {
 				world = CARD_WORLD,
 				life = { 0.6, 0.9 },
 				props = { Speed = NumberRange.new(1.5, 3), Acceleration = Vector3.new(0, 5, 0) },
 			}),
-			twinkle = lasting("gun_body", "fb_glint", 0.32, { WHITE, "AD62FF" }, {
-				life = { 0.7 },
-				props = { Speed = NumberRange.new(0.9, 1.5), SpreadAngle = Vector2.new(180, 180) },
-			}),
-			drift = lasting("gun_body", "fb_ms_rock", 0.2, { WHITE }, {
-				props = {
-					LightEmission = 0,
-					Brightness = 1,
-					Speed = NumberRange.new(0.5, 0.8),
-					SpreadAngle = Vector2.new(60, 60),
-					RotSpeed = NumberRange.new(-60, 60),
-				},
+			-- a crescent with stones circling it, over the gun
+			float = lasting("gun_body", "fb_ms_float", 0.8, { WHITE }, {
+				grid = true,
+				world = 1.5,
+				props = { LightEmission = 0.3, Brightness = 1 },
 			}),
 		}),
 		beats = {
@@ -271,13 +269,12 @@ local Recipes: { [string]: Recipe } = {
 			{ t = 0, emit = "moon", count = 1 },
 			{ t = 0, emit = "cardGlow", count = 1 },
 			{ t = 0.05, emit = "ring", count = 1 },
-			{ t = 0.08, emit = "rocks", count = 7 },
+			{ t = 0.08, emit = "rocks", count = 5 },
 			{ t = 0.4, emit = "landGlow", count = 1 },
 		},
 		mark = {
 			AURA,
-			{ emit = "twinkle", count = 1, every = 0.35 },
-			{ emit = "drift", count = 1, every = HALF },
+			{ emit = "float", count = 1, every = HALF },
 		},
 		light = { at = "gun_body", t = 0.4 },
 	},
@@ -345,7 +342,8 @@ local Recipes: { [string]: Recipe } = {
 		face = { ends = "burn", at = 0, seconds = 0.34, glow = "FFC21A" },
 		life = 0.45,
 		layers = base(ORANGE, "gun_body", {
-			burn = ink("card", "fb_ec_burn", 1.15, 0.42, {
+			burn = ink("card", "fb_ec_burn", 1, 0.42, {
+				world = 1, -- bigger on another player: they have to see who burns
 				props = { ZOffset = 0.15, Rotation = NumberRange.new(9) },
 			}),
 			cinders = bits("card", "fb_ec_cinder", 0.3, { HOT, ORANGE }, {
@@ -353,8 +351,14 @@ local Recipes: { [string]: Recipe } = {
 				life = { 0.4, 0.65 },
 				props = { SpreadAngle = Vector2.new(70, 70), Acceleration = Vector3.new(0, 4, 0), LightEmission = 0.4 },
 			}),
-			sweep = ink("between", "fb_ec_sweep", 1.35, 0.3),
-			coil = ink("gun_body", "fb_ec_coil", 1.25, 0.45, { props = { RotSpeed = NumberRange.new(30, 60) } }),
+			sweep = ink("between", "fb_ec_sweep", 1.1, 0.3, { world = 1.3 }),
+			coil = ink(
+				"gun_body",
+				"fb_ec_coil",
+				0.95,
+				0.45,
+				{ world = 1.4, props = { RotSpeed = NumberRange.new(30, 60) } }
+			),
 			cracks = lasting("gun_body", "fb_ec_cracks", 0.85, { HOT, ORANGE }, { world = 1.4 }),
 			flecks = bits("gun_body", "fb_ec_cinder", 0.16, { HOT, ORANGE }, {
 				life = { 0.7, 1.1 },
@@ -437,10 +441,11 @@ local Recipes: { [string]: Recipe } = {
 		face = { ends = "burn", at = 0, seconds = 0.14 },
 		life = 0.34,
 		layers = base("7FE31B", "gun_back", {
-			puff = ink("card", "fb_rn_puff", 1.25, 0.36),
+			puff = ink("card", "fb_rn_puff", 1.05, 0.36, { world = 0.9 }),
 			fly = ink("between", "fb_rn_fly", 1.9, 0.26),
 			jet = lasting("gun_back", "fb_rn_jet", 0.8, { WHITE }, {
 				grid = true,
+				world = 1.7,
 				props = { LightEmission = 0.2, Brightness = 1, Rotation = NumberRange.new(20) },
 			}),
 		}),
@@ -455,15 +460,15 @@ local Recipes: { [string]: Recipe } = {
 		mark = { AURA, { emit = "jet", count = 1, every = HALF } },
 		light = { at = "gun_back", t = 0.28 },
 	},
-	-- Cursors hammer the card from every side until it pops; one keeps tapping at the trigger.
+	-- Three big cursors punch the card in turn until it pops; one keeps tapping at the trigger.
 	SpamClicker = {
 		tint = "FFBE1E",
 		face = { ends = "burn", at = 0.33, seconds = 0.2 },
 		life = 0.5,
 		layers = base("FFBE1E", "gun_body", {
-			hands = ink("card", "fb_sc_hands", 1.4, 0.42),
+			hands = ink("card", "fb_sc_hands", 1.2, 0.42, { world = 0.9 }),
 			click = ink("card", "fb_sc_click", 0.8, 0.07, { grid = false, flash = true }),
-			pop = ink("card", "fb_sc_click", 1.35, 0.16, { grid = false, flash = true }),
+			pop = ink("card", "fb_sc_click", 1.1, 0.16, { grid = false, flash = true }),
 			tap = lasting(
 				"wrist",
 				"fb_sc_tap",
@@ -486,23 +491,27 @@ local Recipes: { [string]: Recipe } = {
 		mark = { AURA, { emit = "tap", count = 1, every = HALF } },
 		light = { at = "gun_body", t = 0.36 },
 	},
-	-- A big magazine spins out of the card, swings under the aim and slams into the gun, where it stays.
+	-- The card puffs up into a magazine that swings under the aim and slams into the gun, huge for a moment; a small one
+	-- stays there.
 	BiggerMag = {
 		tint = "FFBE1E",
 		face = { ends = "burn", at = 0, seconds = 0.16 },
-		life = 0.36,
+		life = 0.7,
 		layers = base("FFBE1E", "magazine", {
-			fly = ink("between", "fb_bm_fly", 1.5, 0.28),
-			latch = ink("magazine", "fb_bm_latch", 1, 0.3),
-			mag = lasting("magazine", "fb_bm_mag", 0.75, { WHITE }, {
-				props = { LightEmission = 0, Brightness = 1, ZOffset = 0 },
+			grow = ink("card", "fb_bm_grow", 0.8, 0.2),
+			fly = ink("between", "fb_bm_fly", 1.4, 0.2),
+			slam = ink("gun_body", "fb_bm_slam", 0.9, 0.6, { world = 1.2 }),
+			mag = lasting("magazine", "fb_bm_mag", 0.7, { WHITE }, {
+				world = 1.4,
+				props = { LightEmission = 0, Brightness = 1 },
 			}),
 		}),
 		beats = {
 			GLINT,
 			{ t = 0, emit = "cardGlow", count = 1 },
-			{ t = 0.02, emit = "fly", count = 1 },
-			{ t = 0.28, emit = "latch", count = 1 },
+			{ t = 0, emit = "grow", count = 1 },
+			{ t = 0.1, emit = "fly", count = 1 },
+			{ t = 0.28, emit = "slam", count = 1 },
 			{ t = 0.28, emit = "landGlow", count = 1 },
 			{ t = 0.28, emit = "sparks", count = 10 },
 		},
@@ -522,7 +531,11 @@ end
 local FADE = NumberSequence.new({ key(0, 0), key(0.75, 0), key(0.9, 0.5), key(1, 1) })
 local SOFT = NumberSequence.new({ key(0, 1), key(0.5, 0), key(1, 1) })
 
-local function emitter(name: string, layer: Layer, scale: number, own: boolean): ParticleEmitter
+local function emitter(name: string, layer: Layer, own: boolean, phone: boolean): ParticleEmitter
+	local scale = if own then OWN_SCALE else WORLD_SCALE
+	if own and phone then
+		scale *= if layer.at == "card" then TOUCH_CARD else TOUCH_GUN
+	end
 	local e = Instance.new("ParticleEmitter")
 	e.Name = name
 	e.Rate = 0
@@ -550,19 +563,6 @@ local function emitter(name: string, layer: Layer, scale: number, own: boolean):
 	e.Acceleration *= scale
 	e.ZOffset *= scale
 	return e
-end
-
--- Loads every picture, so a card's first play has them. Yields.
-function CardBurst.preload()
-	local list = {}
-	for _, id in CardBurst.Images do
-		if id ~= "" then
-			local label = Instance.new("ImageLabel") -- a bare id can report Failure (CardArt)
-			label.Image = id
-			table.insert(list, label)
-		end
-	end
-	ContentProvider:PreloadAsync(list)
 end
 
 -- Whether `cardId` has a recipe whose pictures can all be drawn.
@@ -612,6 +612,10 @@ local lights: { [Part]: PointLight } = {}
 local active: { [BasePart]: Active } = {}
 local stepping = false
 
+local function touch(): boolean
+	return UserInputService.PreferredInput == Enum.PreferredInput.Touch
+end
+
 local function pool(cardId: string, own: boolean): VfxPool.Pool
 	local parent = folder
 	if parent == nil or parent.Parent == nil then
@@ -624,13 +628,13 @@ local function pool(cardId: string, own: boolean): VfxPool.Pool
 		folder = made
 		parent = made
 	end
-	local name = cardId .. (if own then "Own" else "World")
+	local phone = own and touch()
+	local name = cardId .. (if phone then "OwnTouch" elseif own then "Own" else "World")
 	local found = pools[name]
 	if found then
 		return found
 	end
 	local recipe = Recipes[cardId]
-	local scale = if own then OWN_SCALE else WORLD_SCALE
 	local made = VfxPool.new(name, if own then 1 else WORLD_RIGS, function(attachment: Attachment)
 		local part = attachment.Parent :: Part
 		local at: { [string]: Attachment } = {}
@@ -640,7 +644,7 @@ local function pool(cardId: string, own: boolean): VfxPool.Pool
 			socket.Name = layer.at
 			socket.Parent = part
 			at[layer.at] = socket
-			local e = emitter(layerName, layer, scale, own)
+			local e = emitter(layerName, layer, own, phone)
 			e.Parent = socket
 			emitters[layerName] = e
 		end
@@ -669,8 +673,25 @@ local function pool(cardId: string, own: boolean): VfxPool.Pool
 	return made
 end
 
-local function touch(): boolean
-	return UserInputService.PreferredInput == Enum.PreferredInput.Touch
+-- Loads every picture and builds the effects, one a frame, so a card's first play has them. Yields.
+function CardBurst.preload()
+	local list = {}
+	for _, id in CardBurst.Images do
+		if id ~= "" then
+			local label = Instance.new("ImageLabel") -- a bare id can report Failure (CardArt)
+			label.Image = id
+			table.insert(list, label)
+		end
+	end
+	ContentProvider:PreloadAsync(list)
+	for cardId in Recipes do
+		if CardBurst.ready(cardId) then
+			pool(cardId, true)
+			task.wait()
+			pool(cardId, false)
+			task.wait()
+		end
+	end
 end
 
 -- Ends `root`'s burst and lasting mark.
@@ -694,51 +715,73 @@ function CardBurst.cancel(root: BasePart)
 	end
 end
 
+-- Moves and emits one play as of `now`; returns how many particles it emitted. A place that is not on screen (the gun
+-- put away, the card let go) draws nothing: its beats and marks pass by.
+local function advance(root: BasePart, a: Active, now: number): number
+	local camera = Workspace.CurrentCamera
+	local part, recipe, emitted = a.rig.part, a.recipe, 0
+	part.CFrame = if a.own and camera then camera.CFrame else root.CFrame
+	local seen: { [string]: boolean } = {}
+	for name, socket in places[part] do
+		local position = a.where(name)
+		if position then
+			socket.WorldPosition = position
+			seen[name] = true
+		end
+	end
+	local function emit(name: string, count: number)
+		if seen[recipe.layers[name].at] then
+			a.rig.emitters[name]:Emit(count)
+			emitted += count
+		end
+	end
+	local t = now - a.at
+	while a.beat <= #recipe.beats and t >= recipe.beats[a.beat].t do
+		local beat = recipe.beats[a.beat]
+		-- a beat long past (a stall) is dropped, not drawn late
+		if t - beat.t < 0.5 and not (a.calm and recipe.layers[beat.emit].flash) then
+			emit(beat.emit, VfxBudget.count(beat.count, a.detail))
+		end
+		a.beat += 1
+	end
+	local light, flash = lights[part], recipe.light
+	if light and flash then
+		local since = t - flash.t
+		light.Brightness = if a.calm
+				or not seen[flash.at]
+				or since < 0
+				or since > LIGHT_SECONDS
+			then 0
+			else LIGHT * (1 - since / LIGHT_SECONDS)
+	end
+	if t >= recipe.life then
+		local distance = if camera then (camera.CFrame.Position - root.Position).Magnitude else nil
+		local ok, detail = VfxBudget.decide(distance, a.own, VfxBudget.quality(touch()))
+		for i, mark in recipe.mark do
+			if now >= (a.marks[i] or 0) then
+				a.marks[i] = now + mark.every
+				if ok then
+					emit(mark.emit, VfxBudget.count(mark.count, detail))
+				end
+			end
+		end
+	end
+	return emitted
+end
+
+-- For the spec: one step of `root`'s play, `seconds` after its impact frame.
+function CardBurst.stepAt(root: BasePart, seconds: number): number
+	local a = active[root]
+	return if a then advance(root, a, a.at + seconds) else 0
+end
+
 local function step()
 	local now = os.clock()
-	local camera = Workspace.CurrentCamera
 	for root, a in active do
 		if root.Parent == nil then
 			CardBurst.cancel(root)
-			continue
-		end
-		local part = a.rig.part
-		part.CFrame = if a.own and camera then camera.CFrame else root.CFrame
-		for name, socket in places[part] do
-			local position = a.where(name)
-			if position then
-				socket.WorldPosition = position
-			end
-		end
-		local t = now - a.at
-		local recipe = a.recipe
-		while a.beat <= #recipe.beats and t >= recipe.beats[a.beat].t do
-			local beat = recipe.beats[a.beat]
-			if not (a.calm and recipe.layers[beat.emit].flash) then
-				a.rig.emitters[beat.emit]:Emit(VfxBudget.count(beat.count, a.detail))
-			end
-			a.beat += 1
-		end
-		local light, flash = lights[part], recipe.light
-		if light and flash then
-			local since = t - flash.t
-			light.Brightness = if a.calm
-					or since < 0
-					or since > LIGHT_SECONDS
-				then 0
-				else LIGHT * (1 - since / LIGHT_SECONDS)
-		end
-		if t >= recipe.life then
-			local distance = if camera then (camera.CFrame.Position - root.Position).Magnitude else nil
-			local ok, detail = VfxBudget.decide(distance, a.own, VfxBudget.quality(touch()))
-			for i, mark in recipe.mark do
-				if now >= (a.marks[i] or 0) then
-					a.marks[i] = now + mark.every
-					if ok then
-						a.rig.emitters[mark.emit]:Emit(VfxBudget.count(mark.count, detail))
-					end
-				end
-			end
+		else
+			advance(root, a, now)
 		end
 	end
 end
@@ -765,7 +808,8 @@ end
 -- from now. `where` gives each place in your own view (nil for a place that is not on screen); another player's
 -- are their hands.
 -- shortcut: the lasting mark is the last played card's and stays until the next card, cancel or stop; upgrade
--- when the play-card event (week 2) says which cards are still working.
+-- when the play-card event (week 2) says which cards are still working. A respawn drops it too, and a play too far away
+-- to draw leaves no mark.
 function CardBurst.play(cardId: string, root: BasePart, own: boolean, delay: number, where: ((string) -> Vector3?)?)
 	if not CardBurst.ready(cardId) then
 		return
@@ -805,7 +849,7 @@ function CardBurst.play(cardId: string, root: BasePart, own: boolean, delay: num
 			return if name == "card" then at + WORLD_CARD_UP else at
 		end,
 	}
-	if not stepping then
+	if not stepping and RunService:IsClient() then -- CI runs the spec on a server, which has no render steps
 		stepping = true
 		-- After the camera and the viewmodel have moved, so the particles sit on this frame's gun
 		RunService:BindToRenderStep(STEP, Enum.RenderPriority.Last.Value, step)

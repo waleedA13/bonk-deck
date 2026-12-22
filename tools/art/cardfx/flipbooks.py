@@ -65,6 +65,13 @@ def ink_lines(px):
     return (255 - px[..., 0].astype(int)) * inside // 255
 
 
+def tint_flat(px, color):
+    """One flat colour, no ink."""
+    out = light(fill_of(px) * 255, 1)
+    out[..., :3] = rgb(color)
+    return out
+
+
 def round_fade(px):
     y, x = np.mgrid[0:CELL, 0:CELL]
     px[..., 3] = px[..., 3] * np.clip((1.05 - np.hypot(x - MID, y - MID) / 105) * 3, 0, 1)
@@ -157,6 +164,19 @@ def moon_shoes():
             if 0 <= t <= 1:
                 put(frame, whole if t < 0.5 else broken, y=205 - 150 * t, size=0.5 + 0.5 * t, alpha=min(1, 3 - 3 * t))
     yield "ms_ring", frames(rings)
+    moon, stone = heat(cut(s, 0), PURPLE, 26), heat(cut(s, 3), STONE, 26)
+
+    def float_(frame, i):  # eight frames are a third of a turn: one stone takes the next one's place
+        at = [2 * math.pi * (k / 3 + i / 24) for k in range(3)]
+        rock = lambda a: put(frame, stone, MID + 92 * math.cos(a), MID + 26 * math.sin(a), 0.2 + 0.05 * math.sin(a), 120 * a)
+        for a in at:
+            if math.sin(a) <= 0:
+                rock(a)
+        put(frame, moon, y=MID + 5 * math.sin(2 * math.pi * i / 8), size=0.52, angle=-18)
+        for a in at:
+            if math.sin(a) > 0:
+                rock(a)
+    yield "ms_float", frames(float_)
 
 
 def triple_jump():
@@ -245,12 +265,11 @@ def spam_clicker():
     up, down = heat(cut(s, 0), WHITE), heat(cut(s, 1), WHITE)
     trails = [heat(cut(s, cell), GOLD) for cell in (5, 6)]
 
-    def hands(frame, i):  # cursors from all sides, half of them pressing at a time
-        for k in range(8):
-            press = (i // 2 + k) % 2 == 0
-            a = math.radians(45 * k + 20)
-            r = (78 if press else 90) + max(0, 2 - i) * 4
-            put(frame, down if press else up, MID + r * math.cos(a), MID + r * math.sin(a), 0.25, 45 * k + 20 - 90)
+    def hands(frame, i):  # each punches on its own click (CardBurst's 0.03, 0.15 and 0.27 s of 0.42)
+        for a, hit in ((-90, 1), (150, 6), (30, 10)):
+            press = hit <= i < hit + 3
+            r, a = 48 if press else 72, math.radians(a)
+            put(frame, down if press else up, MID + r * math.cos(a), MID + r * math.sin(a), 0.42, math.degrees(a) - 90)
 
     def tap(frame, i):  # one cursor keeps clicking, pointing along the gun (straight up reads as a rude sign)
         pressed = i % 4 >= 2
@@ -266,15 +285,29 @@ def bigger_mag():
     whole = Image.fromarray(heat(cut(s, 3), WHITE))
     whole.alpha_composite(Image.fromarray(heat(cut(s, 4), GOLD, 12)))
     whole = np.array(whole)
-    yield "bm_mag", whole
-    yield "bm_latch", held((heat(cut(s, 5), GOLD), 4), (heat(cut(s, 6), GOLD), 10), (None, 2))
+    puff = [heat(cut(s, cell), WHITE) for cell in (0, 1, 2)]
+    rays = tint_flat(cut("shared", 6), "FFBE1E")
+    small = Image.new("RGBA", (CELL, CELL))  # high in its cell: the gun's magazine place is near the screen's edge
+    put(small, whole, y=84, size=0.56)
+    yield "bm_mag", np.array(small)
 
-    def fly(frame, i):  # out of the card, round under the aim, up into the gun
+    def grow(frame, i):  # the card puffs up into the magazine
+        put(frame, (puff + [whole])[min(i // 3, 3)], size=(0.62, 0.72, 0.8, 0.78)[min(i // 3, 3)])
+
+    def fly(frame, i):  # out of the card, round under the aim, into the gun
         if i < 14:
             t = i / 13
-            x, y, _ = arc(t ** 1.3, (66, 100), (120, 196), (200, 120))
-            put(frame, whole, x, y, 0.5 - 0.1 * t, 360 * t - 20)
+            x, y, _ = arc(t ** 1.3, (66, 112), (125, 130), (196, 104))
+            put(frame, whole, x, y, 0.4 - 0.06 * t, 360 * t - 20)
+
+    def slam(frame, i):  # the big moment: hits huge, bounces, holds, then shrinks to the small one's size
+        if i < 5:
+            put(frame, rays, size=0.95 + 0.05 * min(i, 1), alpha=1 - i * 0.2)
+        size = (0.9, 0.62, 0.8, 0.72)[i] if i < 4 else 0.74 if i < 12 else 0.74 - 0.09 * (i - 11)
+        put(frame, whole, y=MID + (0 if i < 12 else 8 * (i - 11)), size=size, angle=(10, -6, 4, 0)[min(i, 3)])
+    yield "bm_grow", frames(grow)
     yield "bm_fly", frames(fly)
+    yield "bm_slam", frames(slam)
 
 
 def shared():

@@ -8,6 +8,7 @@
 -- connection while something plays. A texture with no uploaded id skips its layers; others' effects are culled by
 -- VfxBudget and hidden behind walls.
 
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -447,7 +448,8 @@ function CardActiveLook.play(effect: string, view: View, root: BasePart, opts: O
 			and (o.maxFrame == nil or layer.f0 <= o.maxFrame)
 			and (o.binding == nil or layer.binding == o.binding)
 			and (layer.group == nil or layer.group == "shot_1") -- the file's second shot is the same clip again
-			and (o.screen ~= false or view == "world" or (layer.a ~= "screen_centre" and not layer.flash))
+			and (o.screen ~= false or view == "world" or layer.a ~= "screen_centre")
+			and not (GuiService.ReducedMotionEnabled and layer.f0 == layer.f1) -- a one-frame flash
 			and (layer.label == nil or o.label ~= nil) -- a text tag with no text is not drawn
 		then
 			table.insert(layers, layer)

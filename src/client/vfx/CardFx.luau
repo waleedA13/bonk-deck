@@ -11,6 +11,7 @@ local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local CardActiveLook = require(script.Parent.CardActiveLook)
@@ -30,6 +31,10 @@ local CARD_ASPECT = 5 / 7
 local HAND = { -0.44, 0.21 }
 local CHARGE_FRAME = 42 -- PlayCard's frame where the charge reaches the gun (its "wrap" and "charge_glint" layers)
 local FACE = Vector3.new(0.3, 0.42, 0.01) -- studs: the card in the hand, about 0.4 of the screen's height
+-- A phone's health bar lies over the card's place and the thumbstick is under it: there the card is smaller and moved
+-- right and down (screen heights), into the gap between them and the crosshair.
+local TOUCH_FACE = 0.8
+local TOUCH_SHIFT = Vector2.new(0.21, 0.1)
 local FACE_PIXELS = Vector2.new(300, 420)
 local IMPACT_DEPTH = 3 -- studs: the black behind the gun and the hand
 local IMPACT_RAYS = 1.3 -- screen heights across
@@ -229,14 +234,25 @@ local function handX(viewport: Vector2): number
 	return HAND[1] + shift
 end
 
+local function touch(): boolean
+	return UserInputService.PreferredInput == Enum.PreferredInput.Touch
+end
+
 -- Where the played card is in your own view: in the hand, or at the same place with no weapon on screen. Nil while the
 -- hand has no card up (rising, let go, cut short by a swap or the scope).
+local inHand = false -- the play began with a weapon up: put away mid-play, the card goes too
 local function cardPlace(): CFrame?
 	local camera = Workspace.CurrentCamera
-	if Viewmodel.isShown() or camera == nil then
-		return Viewmodel.socketCFrame("card")
+	if camera == nil then
+		return nil
 	end
-	return camera.CFrame * NO_HAND
+	local cf = if inHand then Viewmodel.socketCFrame("card") else camera.CFrame * NO_HAND
+	if cf and touch() then
+		local depth = -camera.CFrame:PointToObjectSpace(cf.Position).Z
+		local shift = TOUCH_SHIFT * 2 * depth * math.tan(math.rad(camera.FieldOfView) / 2)
+		cf += camera.CFrame.RightVector * shift.X - camera.CFrame.UpVector * shift.Y
+	end
+	return cf
 end
 
 -- CardBurst's places in your own view.
@@ -434,15 +450,20 @@ function CardFx.play(cardId: string, playerId: number, character: Model?)
 	local c = Cards.get(cardId)
 	local gunCard = CardFxModel.GUN_CARDS[cardId] == true
 	local burst = CardBurst.ready(cardId)
+	local activate = ViewmodelCard.TIMES.activate
+	if own and burst then -- also with no body (between rounds)
+		clear()
+		inHand = Viewmodel.isShown()
+		activate = Viewmodel.playCard(cardId).activate - (Viewmodel.cardTime() or 0) -- gun and hand moves too
+		holdFace(OWN, cardId, activate, if touch() then FACE * TOUCH_FACE else FACE, cardPlace)
+	end
 	if root and root:IsA("BasePart") then
-		CardBurst.cancel(root) -- the last card's lasting mark ends as the next card comes up
+		-- The last card's look ends as the next card comes up
+		CardBurst.cancel(root)
+		CardActiveLook.cancel(root, "CardPlay")
+		dropFace(root)
 		if burst then
-			local activate = ViewmodelCard.TIMES.activate
-			if own then
-				clear()
-				activate = Viewmodel.playCard(cardId).activate - (Viewmodel.cardTime() or 0) -- gun and hand moves too
-				holdFace(OWN, cardId, activate, FACE, cardPlace)
-			elseif CardBurst.near(root) then
+			if not own and CardBurst.near(root) then
 				holdFace(root, cardId, activate, FACE * WORLD_FACE, worldPlace(root))
 			end
 			CardBurst.play(cardId, root, own, activate, if own then ownPlace else nil)
