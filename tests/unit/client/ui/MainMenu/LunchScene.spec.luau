@@ -186,3 +186,18 @@ describe("LunchScene", function()
 		end
 	end)
 end)
+
+describe("LunchScene.set", function()
+	it("builds the empty cafeteria for another screen: no Capy, food or rail, and it can be fitted", function()
+		local gui = Instance.new("ScreenGui")
+		local set = LunchScene.set(gui)
+		LunchScene.fit(set, Vector2.new(400, 100), 30)
+		expect(#set.images).toBe(7) -- the sunburst and six pictures
+		expect(gui:FindFirstChild("Hatch", true)).toBeNil()
+		expect(gui:FindFirstChild("Rail", true)).toBeNil()
+		expect(set.stage.Position).toEqual(UDim2.fromOffset(400, 100))
+		expect(set.stage.Size).toEqual(UDim2.fromOffset(480, 270))
+		expect(set.counter.Position).toEqual(UDim2.fromOffset(0, 130))
+		gui:Destroy()
+	end)
+end)

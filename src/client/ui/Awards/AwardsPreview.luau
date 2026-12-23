@@ -2,7 +2,7 @@
 -- Studio-only preview for the by-eye check of #25, like HudPreview: made-up match summaries fed to the awards
 -- screen until the server's MatchSummary event exists. Nothing reaches the server.
 -- Run from the Studio command bar or MCP in a Play client: require(this).show("full") (or "noWinner", "ties",
--- "noReward", "botWinner", "fewAwards", "noAwards", "longNames", "late"). Never runs on its own.
+-- "noReward", "botWinner", "fewAwards", "noAwards", "longNames", "levelUp", "youWin", "late"). Never runs on its own.
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -69,6 +69,9 @@ function AwardsPreview.summary(scenario: string, me: number, myName: string): Aw
 		end
 	elseif scenario == "noReward" then
 		reward = nil
+	elseif scenario == "youWin" then -- the only one with a real 3D winner outside a match with bots
+		winner = me
+		players[1].roundWins, players[3].roundWins = 1, 3
 	elseif scenario == "botWinner" then
 		winner = -1
 		players[1].roundWins, players[5].roundWins = 0, 3
@@ -82,9 +85,20 @@ function AwardsPreview.summary(scenario: string, me: number, myName: string): Aw
 			players[i] = line(l.id, l.name, { isBot = l.isBot, left = l.left })
 		end
 	elseif scenario == "longNames" then
-		for i, name in { "NoodleKingTheGreat20", "BeanBeanBeanBean2020" } do
-			players[i].name = name
-		end
+		-- Six people, six awards, six 20-letter names: the most the belt has to hold.
+		winner = 1
+		players = {
+			line(1, "NoodleKingTheGreat20", { roundWins = 3, knockouts = 6 }),
+			line(2, "BeanBeanBeanBean2020", { knockedOut = 5 }),
+			line(7, "xXDragonSlayer2012Xx", { cards = 7 }),
+			line(4, "CaptainMoonwalker_99", { selfOuts = 3 }),
+			line(5, "ProfessorPancakes123", { shots = 128, hits = 9 }),
+			line(6, "QueenOfTheCafeteria7", { dodges = 12 }),
+		}
+	elseif scenario == "levelUp" then
+		local levelled = table.clone(REWARD)
+		levelled.level, levelled.levelsGained, levelled.packsGained, levelled.levelXp = 5, 1, 1, 40
+		reward = levelled
 	end
 	return { matchId = "preview", winner = winner, rounds = 5, players = players, reward = reward }
 end

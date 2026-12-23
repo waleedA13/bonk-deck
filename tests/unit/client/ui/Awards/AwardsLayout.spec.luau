@@ -1,0 +1,185 @@
+--!strict
+-- The awards screen's layout (#25, "Order Up"): what goes where, in px of the safe area. Pure.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
+
+local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local AwardsLayout = require(StarterPlayer.StarterPlayerScripts.Client.ui.Awards.AwardsLayout)
+
+local describe = JestGlobals.describe
+local it = JestGlobals.it
+local expect = JestGlobals.expect
+
+-- Safe areas under the top bar. The first is the small phone from the brief (764 x 375, notch on the left).
+local SCREENS = {
+	Vector2.new(669, 317),
+	Vector2.new(640, 302),
+	Vector2.new(705, 280), -- Galaxy A06, measured in Studio
+	Vector2.new(844, 340),
+	Vector2.new(1024, 550),
+	Vector2.new(1366, 710),
+	Vector2.new(1920, 1022),
+}
+local LONG = {
+	"NoodleKingTheGreat20",
+	"BeanBeanBeanBean2020",
+	"xXDragonSlayer2012Xx",
+	"CaptainMoonwalker_99",
+	"ProfessorPancakes123",
+	"QueenOfTheCafeteria7",
+}
+
+local function first(list: { string }, count: number): { string }
+	return table.move(list, 1, count, 1, {})
+end
+
+local function inside(rect: Rect, safe: Vector2): boolean
+	return rect.Min.X >= 0 and rect.Min.Y >= 0 and rect.Max.X <= safe.X and rect.Max.Y <= safe.Y
+end
+
+local function overlap(a: Rect, b: Rect): boolean
+	return a.Min.X < b.Max.X and b.Min.X < a.Max.X and a.Min.Y < b.Max.Y and b.Min.Y < a.Max.Y
+end
+
+describe("AwardsLayout.split", function()
+	it("cuts a long name into two lines of about the same width, and loses no letter", function()
+		for _, name in LONG do
+			local text, em = AwardsLayout.split(name)
+			expect((string.gsub(text, "\n", ""))).toBe(name)
+			expect(#string.split(text, "\n")).toBe(2)
+			expect(em).toBeLessThan(AwardsLayout.em(name) * 0.6)
+		end
+	end)
+
+	it("leaves a short name on one line", function()
+		local text = AwardsLayout.split("Bean")
+		expect(text).toBe("Bean")
+	end)
+
+	it("cuts at a space when there is one near the middle", function()
+		local text = AwardsLayout.split("Captain Moonwalker")
+		expect(text).toBe("Captain\nMoonwalker")
+	end)
+
+	it("cuts before a capital rather than inside a word, when that is close to the middle", function()
+		local text = AwardsLayout.split("ProfessorPancakes123")
+		expect(text).toBe("Professor\nPancakes123")
+	end)
+
+	it("never cuts through a letter that takes more than one byte", function()
+		local text = AwardsLayout.split("ééééééééééééééé")
+		for _, part in string.split(text, "\n") do
+			expect(utf8.len(part) ~= nil).toBe(true)
+		end
+	end)
+end)
+
+describe("AwardsLayout.fit", function()
+	it("keeps everything on the screen, for one to six awards", function()
+		for _, safe in SCREENS do
+			for count = 0, 6 do
+				local l = AwardsLayout.fit(safe, first(LONG, count))
+				expect(#l.trays).toBe(count)
+				for _, rect in { l.winner, l.title, l.name, l.rewards, l.continue, l.solo, l.stats[1], l.stats[2] } do
+					expect(inside(rect, safe)).toBe(true)
+				end
+				for _, rect in l.trays do
+					expect(inside(rect, safe)).toBe(true)
+				end
+			end
+		end
+	end)
+
+	it("lets nothing cover a tray, the winner or CONTINUE", function()
+		for _, safe in SCREENS do
+			local l = AwardsLayout.fit(safe, LONG)
+			local apart = { l.winner, l.title, l.name, l.rewards, l.continue, l.stats[1], l.stats[2] }
+			for _, tray in l.trays do
+				table.insert(apart, tray)
+			end
+			for i = 1, #apart do
+				for j = i + 1, #apart do
+					expect(overlap(apart[i], apart[j])).toBe(false)
+				end
+			end
+		end
+	end)
+
+	it("keeps the tray shown alone off the winner's name", function()
+		for _, safe in SCREENS do
+			local l = AwardsLayout.fit(safe, LONG)
+			expect(overlap(l.solo, l.name)).toBe(false)
+		end
+	end)
+
+	it("shows six whole 20-letter names at a readable size on every screen", function()
+		for _, safe in SCREENS do
+			local l = AwardsLayout.fit(safe, LONG)
+			for i, name in LONG do
+				local _, em, lines = AwardsLayout.split(name)
+				local size = AwardsLayout.nameSize(l.trays[i], l.rows, name)
+				expect(size).toBeGreaterThanOrEqual(UiStyle.MinText)
+				expect(em * size).toBeLessThanOrEqual(l.trays[i].Width - 2 * UiStyle.Outline.Ui)
+				expect(lines * size * AwardsLayout.LINE).toBeLessThanOrEqual(l.trays[i].Height * l.rows.name[2])
+			end
+		end
+	end)
+
+	it("keeps six of the widest possible names on the belt and on their trays", function()
+		local widest = table.create(6, string.rep("W", 20))
+		for _, safe in { Vector2.new(568, 265), table.unpack(SCREENS) } do
+			local l = AwardsLayout.fit(safe, widest)
+			for _, tray in l.trays do
+				local _, em = AwardsLayout.split(widest[1])
+				expect(inside(tray, safe)).toBe(true)
+				expect(em * AwardsLayout.nameSize(tray, l.rows, widest[1])).toBeLessThanOrEqual(tray.Width)
+			end
+		end
+	end)
+
+	it("stands every trophy out over its tray, clear of the signs, its number and the next tray", function()
+		for _, safe in SCREENS do
+			local l = AwardsLayout.fit(safe, LONG)
+			for i, tray in l.trays do
+				local lift = AwardsLayout.LIFT * tray.Height -- the local player's tray stands higher
+				local raised = Rect.new(tray.Min.X, tray.Min.Y - lift, tray.Max.X, tray.Max.Y - lift)
+				local trophy = AwardsLayout.trophy(raised, l.rows)
+				expect(trophy.Min.Y).toBeLessThan(raised.Min.Y)
+				expect(trophy.Height).toBeGreaterThanOrEqual(52)
+				expect(trophy.Min.X).toBeGreaterThanOrEqual(tray.Min.X)
+				expect(tray.Max.X - trophy.Max.X).toBeGreaterThanOrEqual(0.3 * tray.Width) -- the number's room
+				for _, sign in { l.title, l.name, l.stats[1], l.stats[2], l.trays[i + 1] } do
+					expect(overlap(trophy, sign)).toBe(false)
+				end
+			end
+		end
+	end)
+
+	it("gives a longer name a wider tray", function()
+		local l = AwardsLayout.fit(SCREENS[1], { "YOU", LONG[1], "Bean", LONG[2], LONG[3], LONG[4] })
+		expect(l.trays[2].Width).toBeGreaterThan(l.trays[1].Width)
+		expect(l.trays[4].Width).toBeGreaterThan(l.trays[3].Width)
+	end)
+
+	it("keeps CONTINUE big enough for a thumb", function()
+		for _, safe in SCREENS do
+			local l = AwardsLayout.fit(safe, LONG)
+			expect(l.continue.Height).toBeGreaterThanOrEqual(UiStyle.MinTouch)
+			expect(l.continue.Width).toBeGreaterThanOrEqual(UiStyle.MinTouch)
+		end
+	end)
+
+	it("shows each award alone first only where the row has no room for its name", function()
+		expect(AwardsLayout.fit(SCREENS[1], LONG).detailed).toBe(false)
+		expect(AwardsLayout.fit(SCREENS[3], LONG).detailed).toBe(false)
+		expect(AwardsLayout.fit(SCREENS[7], LONG).detailed).toBe(true)
+	end)
+
+	it("stands the winner on the counter's far edge", function()
+		for _, safe in SCREENS do
+			local l = AwardsLayout.fit(safe, LONG)
+			expect(l.centre.Y + AwardsLayout.COUNTER_BACK * l.unit).toBeCloseTo(l.winner.Max.Y, 1)
+		end
+	end)
+end)

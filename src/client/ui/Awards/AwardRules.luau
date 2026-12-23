@@ -173,22 +173,21 @@ function AwardRules.compute(summary: Summary): Result
 	return { mvp = mvpOf(summary, present), awards = awards }
 end
 
--- The line under an award saying the stat behind it, short enough for one line on a small phone. `won`: the
--- player won the match.
-function AwardRules.statText(id: AwardId, value: number, won: boolean): string
+-- The word under an award's number, short enough for a tray on a small phone.
+function AwardRules.word(id: AwardId, value: number): string
 	local s = if value == 1 then "" else "s"
 	if id == "MostBonked" then
-		return `Knocked out {value}x`
+		return "knocked out"
 	elseif id == "CardGoblin" then
-		return if won then `{value} cards` else `{value} cards, still lost`
+		return `card{s}`
 	elseif id == "BonkMachine" then
-		return `{value} knockout{s}`
+		return `knockout{s}`
 	elseif id == "StormSnack" then
-		return `Storm or floor {value}x`
+		return `storm out{s}`
 	elseif id == "SprayAndPray" then
-		return `Missed {value} shots`
+		return "missed"
 	end
-	return `{value} dodge{s}`
+	return `dodge{s}`
 end
 
 -- "YOU" instead of the local player's own name: short, and readable without English. Other names stay whole (Roblox

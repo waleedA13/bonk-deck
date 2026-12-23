@@ -117,11 +117,21 @@ export type Button = {
 	label: TextLabel,
 }
 
-export type Scene = {
-	gui: ScreenGui,
+-- The empty cafeteria: tiled wall, hatch and counter.
+export type Set = {
+	wall: Frame,
 	stage: Frame,
 	counter: Frame,
 	images: { ImageLabel }, -- in the order worth loading them
+	sunburst: ImageLabel,
+}
+
+export type Scene = {
+	gui: ScreenGui,
+	wall: Frame,
+	stage: Frame,
+	counter: Frame,
+	images: { ImageLabel },
 	sunburst: ImageLabel,
 	capy: { ImageLabel },
 	rail: Frame,
@@ -190,7 +200,20 @@ function LunchScene.spring(hover: Hover, now: number): (number, number)
 	return hover.from * math.clamp(1 - t / 0.22, 0, 1), now - hover.since
 end
 
-function LunchScene.new(gui: ScreenGui): Scene
+local function picture(name: string, sheet: string, stage: Frame, images: { ImageLabel }): ImageLabel
+	local image = Instance.new("ImageLabel")
+	image.Name = name
+	image.BackgroundTransparency = 1
+	image.AnchorPoint = Vector2.new(0.5, 0.5)
+	image.Image = LunchScene.SHEETS[sheet]
+	image.Active = false
+	image.Parent = stage
+	table.insert(images, image)
+	return image
+end
+
+-- Only the set, for a screen that puts its own things in the cafeteria (the awards, #25). Place it with `fit`.
+function LunchScene.set(gui: ScreenGui): Set
 	local wall = frame("Wall", gui)
 	wall.BackgroundColor3 = WALL
 	wall.BackgroundTransparency = 0
@@ -204,25 +227,20 @@ function LunchScene.new(gui: ScreenGui): Scene
 	local stage = frame("Stage", gui)
 
 	local images: { ImageLabel } = {}
-	local function picture(name: string, sheet: string): ImageLabel
-		local image = Instance.new("ImageLabel")
-		image.Name = name
-		image.BackgroundTransparency = 1
-		image.AnchorPoint = Vector2.new(0.5, 0.5)
-		image.Image = LunchScene.SHEETS[sheet]
-		image.Active = false
-		image.Parent = stage
-		table.insert(images, image)
-		return image
-	end
-	local sunburst = picture("Sunburst", "Sunburst")
+	local sunburst = picture("Sunburst", "Sunburst", stage, images)
 	put(sunburst, STAGE, 0, -1.096, 12.002, 12.002)
 	local tileW, tileH = 26 / 3, 745 / (3072 / 26)
 	for i = 0, 5 do
 		-- a hair bigger than its share, so no gap shows between two pictures
 		local x, y = -13 + tileW * (i % 3 + 0.5), -6.9 + tileH * (i // 3 + 0.5)
-		put(picture(`Set{i + 1}`, `Set{i + 1}`), STAGE, x, y, tileW + 0.02, tileH + 0.02)
+		put(picture(`Set{i + 1}`, `Set{i + 1}`, stage, images), STAGE, x, y, tileW + 0.02, tileH + 0.02)
 	end
+	return { wall = wall, stage = stage, counter = counter, images = images, sunburst = sunburst }
+end
+
+function LunchScene.new(gui: ScreenGui): Scene
+	local set = LunchScene.set(gui)
+	local stage, images = set.stage, set.images
 
 	-- What moves inside the hatch is cut off at its frame. `inside` keeps stage units.
 	local hatch = frame("Hatch", stage)
@@ -252,7 +270,7 @@ function LunchScene.new(gui: ScreenGui): Scene
 
 	local capy = {}
 	for i = 1, 2 do
-		local pose = picture("Capy", `Capy{i}`)
+		local pose = picture("Capy", `Capy{i}`, stage, images)
 		pose.AnchorPoint = Vector2.new(0.5, 1)
 		pose.ImageRectSize = Vector2.new(CAPY.art, CAPY.art)
 		capy[i] = pose
@@ -270,10 +288,11 @@ function LunchScene.new(gui: ScreenGui): Scene
 
 	return {
 		gui = gui,
+		wall = set.wall,
 		stage = stage,
-		counter = counter,
+		counter = set.counter,
 		images = images,
-		sunburst = sunburst,
+		sunburst = set.sunburst,
 		capy = capy,
 		rail = rail,
 		held = held,
@@ -288,7 +307,7 @@ function LunchScene.new(gui: ScreenGui): Scene
 end
 
 -- Fits the stage: `unit` px a stage unit, `centre` in the full-screen gui's px.
-function LunchScene.fit(scene: Scene, centre: Vector2, unit: number)
+function LunchScene.fit(scene: Set | Scene, centre: Vector2, unit: number)
 	scene.stage.Position = UDim2.fromOffset(centre.X, centre.Y)
 	scene.stage.Size = UDim2.fromOffset(STAGE.X * unit, STAGE.Y * unit)
 	scene.counter.Position = UDim2.fromOffset(0, centre.Y + unit)

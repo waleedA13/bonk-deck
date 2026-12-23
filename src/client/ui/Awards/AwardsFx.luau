@@ -1,32 +1,21 @@
 --!strict
--- The moving pieces behind the awards screen's words (#25): the colour backdrop with rays and confetti, rays and
--- sparkles behind the MVP and each award, a shine that runs over them, bobbing art and the pop ring. Plain frames
--- and gradients, no textures and no particles (ParticleEmitter2D can't be published yet). One Heartbeat drives
--- everything and runs only while the screen shows; under reduced motion it never starts, and confetti, sparkles,
--- shines and rings are left out.
+-- The small moving pieces of the awards screen (#25) and the map vote: rays, sparkles, a shine, bobbing art, a
+-- breathing outline, the pop ring and the trophies' picture loops. No live 3D and no particles (ParticleEmitter2D
+-- can't be published yet). One Heartbeat drives everything and runs only while the screen shows; under reduced
+-- motion it never starts, and sparkles, shines and rings are left out.
 
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
-local UserInputService = game:GetService("UserInputService")
 
-local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
-
-local Colors = UiStyle.Colors
 local WHITE = Color3.new(1, 1, 1)
 local CENTRE = Vector2.new(0.5, 0.5)
 
-local CONFETTI_PC = 36
-local CONFETTI_TOUCH = 18
-local CONFETTI_COLORS = {
-	Colors.Action,
-	UiStyle.World.SkyTable,
-	UiStyle.World.BerryMilk,
-	UiStyle.World.CreamFloor,
-	UiStyle.Rarity.Epic.color,
-}
 local SHINE_EVERY = 3.2 -- s between two shines on one piece
 local SHINE_SECONDS = 0.7
+
+local FRAMES, RATE = 16, 12 -- a trophy's loop: pictures, and how many a second
+local TURN = 0.7 -- s until the next trophy starts, so two move at once and the others rest
+local ROUND = 6 * TURN
 
 local AwardsFx = {}
 AwardsFx.__index = AwardsFx
@@ -210,6 +199,28 @@ function AwardsFx.bob(self: AwardsFx, object: GuiObject, offset: number)
 	end)
 end
 
+-- A trophy's sheet: 4 x 4 pictures, left to right, top to bottom. The first is its calm pose.
+AwardsFx.CELL = Vector2.new(256, 256)
+
+-- Which picture (0 to 15) the trophy with this turn (0 to 5) shows `t` seconds in.
+function AwardsFx.frame(t: number, turn: number): number
+	local since = t - turn * TURN
+	local frame = if since < 0 then 0 else math.floor(since % ROUND * RATE)
+	return if frame < FRAMES then frame else 0
+end
+
+-- Plays a trophy's loop once every round, when it is its turn.
+function AwardsFx.play(self: AwardsFx, picture: ImageLabel, turn: number)
+	local shown = 0
+	table.insert(self._steps, function(t)
+		local frame = AwardsFx.frame(t, turn)
+		if frame ~= shown then
+			shown = frame
+			picture.ImageRectOffset = Vector2.new(frame % 4, frame // 4) * AwardsFx.CELL
+		end
+	end)
+end
+
 -- The local player's outline breathes.
 function AwardsFx.pulse(self: AwardsFx, stroke: UIStroke)
 	local rest = stroke.Thickness
@@ -242,52 +253,6 @@ function AwardsFx.ring(self: AwardsFx, object: GuiObject, color: Color3)
 		ring:Destroy()
 	end)
 	fade:Play()
-end
-
--- The full-screen colour behind everything: opaque, so the HUD and the grey world don't show through.
-function AwardsFx.backdrop(self: AwardsFx, parent: Instance)
-	local sky = Instance.new("Frame")
-	sky.Name = "Sky"
-	sky.Size = UDim2.fromScale(1, 1)
-	sky.BackgroundColor3 = WHITE
-	sky.BorderSizePixel = 0
-	sky.ClipsDescendants = true
-	sky.Active = true -- swallows taps meant for the world under it
-	local blue = UiStyle.Rarity.Rare.color
-	local gradient = Instance.new("UIGradient")
-	gradient.Color = ColorSequence.new(blue, UiStyle.Rarity.Epic.color:Lerp(Colors.Ink, 0.45))
-	gradient.Rotation = 60
-	gradient.Parent = sky
-	sky.Parent = parent
-	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
-	-- Phones get half the backdrop bars: they are the biggest blended area on the screen.
-	self:rays(sky, UDim2.fromScale(0.5, 0.5), 1.7, UiStyle.World.SkyTable, 0.6, if touch then 6 else 12)
-	if self.reduced then
-		return
-	end
-
-	local pieces = if touch then CONFETTI_TOUCH else CONFETTI_PC
-	for i = 1, pieces do
-		local piece = Instance.new("Frame")
-		piece.Name = "Confetti"
-		piece.AnchorPoint = CENTRE
-		piece.BorderSizePixel = 0
-		piece.BackgroundColor3 = CONFETTI_COLORS[i % #CONFETTI_COLORS + 1]
-		piece.Size = UDim2.fromOffset(0, 0)
-		rounded(piece, UDim.new(if i % 3 == 0 then 0.5 else 0.15, 0))
-		piece.Parent = sky
-		local x = self._random:NextNumber()
-		local start = self._random:NextNumber()
-		local speed = self._random:NextNumber(0.09, 0.2)
-		local width = self._random:NextNumber(8, 15)
-		table.insert(self._steps, function(t)
-			local y = (start + t * speed) % 1.1 - 0.05
-			piece.Position = UDim2.fromScale(x + math.sin(t * 1.3 + i) * 0.02, y)
-			piece.Rotation = (t * 90 + i * 40) % 360
-			-- Narrowing and widening reads as the piece tumbling.
-			piece.Size = UDim2.fromOffset(width * math.abs(math.cos(t * 3 + i)) + 2, width)
-		end)
-	end
 end
 
 function AwardsFx.start(self: AwardsFx)

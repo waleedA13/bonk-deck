@@ -274,7 +274,7 @@ function MapVoteScreen.show(screen: Screen, vote: MapVoteModel.Vote)
 			child:Destroy()
 		end
 	end
-	-- Phones get fewer bars: they are the biggest blended area on the screen (as AwardsFx.backdrop).
+	-- Phones get fewer bars: they are the biggest blended area on the screen.
 	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
 	fx:rays(screen.backdrop, UDim2.fromScale(0.5, 0.55), 1.6, Colors.Text, 0.9, if touch then 6 else 10)
 	for slot, card in screen.cards do
