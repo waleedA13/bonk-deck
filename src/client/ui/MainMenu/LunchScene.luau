@@ -322,8 +322,23 @@ function LunchScene.clearHovers(scene: Scene)
 	LunchScene.step(scene, if scene.runner then os.clock() else scene.started)
 end
 
--- `name` plays its hover while a pointer, a finger or a gamepad's selection is on `area`.
-local function watch(scene: Scene, name: string, area: GuiObject)
+LunchScene.SHOW_SECONDS = 2.5 -- long enough for the slowest show: the practice targets drop in and get hit
+
+-- Plays `name`'s whole show, however short the tap; another tap starts it over.
+function LunchScene.tap(scene: Scene, name: string)
+	hover(scene, name, false)
+	hover(scene, name, true)
+	local since = scene.hovers[name].since
+	task.delay(LunchScene.SHOW_SECONDS, function()
+		if scene.hovers[name].since == since then -- not tapped again, and the page didn't let go of it
+			hover(scene, name, false)
+		end
+	end)
+end
+
+-- `name` plays its hover while a pointer, a finger or a gamepad's selection is on `area`. A tap does nothing else on a
+-- `sign`, so there it plays the whole show.
+local function watch(scene: Scene, name: string, area: GuiObject, sign: boolean?)
 	local function enter()
 		hover(scene, name, true)
 	end
@@ -336,15 +351,23 @@ local function watch(scene: Scene, name: string, area: GuiObject)
 		end
 	end)
 	area.SelectionGained:Connect(enter)
-	area.MouseLeave:Connect(leave)
+	area.MouseLeave:Connect(function()
+		if not sign or UserInputService:GetLastInputType() ~= Enum.UserInputType.Touch then -- a tap can send this too
+			leave()
+		end
+	end)
 	area.SelectionLost:Connect(leave)
 	area.InputBegan:Connect(function(input: InputObject)
-		if input.UserInputType == Enum.UserInputType.Touch then
+		if input.UserInputType ~= Enum.UserInputType.Touch then
+			return
+		elseif sign then
+			LunchScene.tap(scene, name)
+		else
 			enter()
 		end
 	end)
 	area.InputEnded:Connect(function(input: InputObject)
-		if input.UserInputType == Enum.UserInputType.Touch then
+		if input.UserInputType == Enum.UserInputType.Touch and not sign then
 			leave() -- a finger never hovers
 		end
 	end)
@@ -445,8 +468,8 @@ function LunchScene.tray(scene: Scene, parent: Instance, name: string, text: str
 	return entry
 end
 
--- One hanging board, a game mode: lit when it is `open`, dark when not. A sign, not a button: a pointer sets off its
--- show, but only PLAY starts a mode. It swings from its chains, so its holder's middle is where they hang from.
+-- One hanging board, a game mode: lit when it is `open`, dark when not. A sign, not a button: a pointer or a tap sets
+-- off its show, but only PLAY starts a mode. It swings from its chains, so its holder's middle is where they hang from.
 function LunchScene.board(scene: Scene, parent: Instance, id: string, text: string, open: boolean): Button
 	local rect = MenuModel.BOARDS[id]
 	local space = Vector2.new(2.59, 4.2)
@@ -469,7 +492,7 @@ function LunchScene.board(scene: Scene, parent: Instance, id: string, text: stri
 	entry.button:Destroy()
 	local area = frame("Area", entry.holder) -- not an Interactable = false button: that one gets no MouseEnter
 	put(area, space, 0, rect.hitY, rect.hitW, rect.hitH)
-	watch(scene, id, area)
+	watch(scene, id, area, true)
 	entry.button = area :: any
 	return entry
 end
