@@ -25,7 +25,7 @@ describe("AimRules.pickTarget", function()
 
 	it("picks the target the crosshair is on, not one beside it", function()
 		local index, angle = AimRules.pickTarget(origin, look, {
-			Vector3.new(4, 0, -40), -- about 5.7 degrees off
+			Vector3.new(1.5, 0, -20), -- nearer, but half a stud past its body's edge
 			Vector3.new(0.5, 0, -40), -- about 0.7 degrees off
 		}, 200)
 		expect(index).toBe(2)
@@ -36,6 +36,10 @@ describe("AimRules.pickTarget", function()
 		local front, behind = Vector3.new(0.7, 0, -20), Vector3.new(0.7, 0, -60) -- 2 and 0.7 degrees off
 		expect((AimRules.pickTarget(origin, look, { front, behind }, 200))).toBe(1)
 		expect((AimRules.pickTarget(origin, look, { behind, front }, 200))).toBe(2)
+	end)
+
+	it("picks a body right in front, though its chest is well below the crosshair", function()
+		expect((AimRules.pickTarget(origin, look, { Vector3.new(0, -0.5, -4) }, 200))).toBe(1) -- 7 degrees down
 	end)
 
 	it("ignores targets outside the cone, behind, too far away or on top of the player", function()
