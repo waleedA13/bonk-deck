@@ -94,19 +94,33 @@ describe("AwardsScreen", function()
 		expect(text("Packs")).toBe("🎴 +1")
 	end)
 
-	it("stands a silent copy of the winner in the hatch", function()
+	-- The preview's bot in the arena, with one part.
+	local function standBot(partName: string): Part
 		local folder = Instance.new("Folder")
 		folder.Name = "Bots"
 		folder.Parent = Workspace
 		bots = folder
 		local bot = Instance.new("Model")
-		bot:SetAttribute("BotId", -1) -- the preview's bot
-		local head = Instance.new("Part")
-		head.Name = "Head"
-		head.Anchored = true
-		head.Parent = bot
-		Instance.new("Sound").Parent = head
+		bot:SetAttribute("BotId", -1)
+		local part = Instance.new("Part")
+		part.Name = partName
+		part.Anchored = true
+		part.Parent = bot
 		bot.Parent = folder
+		return part
+	end
+
+	it("shows a picture instead of a winner who has no head", function()
+		standBot("Torso")
+		show("botWinner")
+		local winner = screen.gui:FindFirstChild("Winner", true) :: Instance
+		expect(winner:FindFirstChildWhichIsA("Model", true)).toBeNil()
+		expect(text("Art", winner)).toBe("🤖")
+	end)
+
+	it("stands a silent copy of the winner in the hatch", function()
+		local head = standBot("Head")
+		Instance.new("Sound").Parent = head
 		show("botWinner")
 		local view = screen.gui:FindFirstChild("View", true) :: ViewportFrame
 		expect(view:FindFirstChildOfClass("Model")).never.toBeNil()
@@ -141,6 +155,40 @@ describe("AwardsScreen", function()
 		local picture = tray:FindFirstChild("Art", true) :: ImageLabel
 		expect(picture.ImageRectSize).toEqual(Vector2.new(256, 256))
 		expect(picture.ImageRectOffset).toEqual(Vector2.zero)
+	end)
+
+	it("ends the reveal with every tray on the belt and the XP bar filled", function()
+		screen:show(
+			AwardsPreview.summary("fewAwards", ME, "Me"),
+			ME,
+			Workspace:GetServerTimeNow() + AwardRules.SHOW_SECONDS
+		)
+		local body = screen.gui:FindFirstChild("Body") :: Instance
+		local trays = (body:FindFirstChild("Belt") :: Instance):GetChildren()
+		local fill = body:FindFirstChild("Fill", true) :: Frame
+		expect(#trays).toBe(3)
+		expect((trays[1] :: GuiObject).Visible).toBe(false)
+		task.wait(#trays * 0.5 + 0.4) -- each one alone first
+		for _, tray in trays do
+			expect((tray :: GuiObject).Visible).toBe(true)
+			expect(body:FindFirstChild(tray.Name)).toBeNil() -- the one shown alone is gone
+		end
+		expect(fill.Size.X.Scale).toBeCloseTo(310 / 500, 3)
+	end)
+
+	it("closes itself when the awards end, not a moment into the map vote", function()
+		screen:show(AwardsPreview.summary("full", ME, "Me"), ME, Workspace:GetServerTimeNow() + 0.3)
+		expect(screen.gui.Enabled).toBe(true)
+		task.wait(0.42)
+		expect(screen.gui.Enabled).toBe(false)
+		expect((parent:FindFirstChild("AwardsBackdrop") :: ScreenGui).Enabled).toBe(false)
+	end)
+
+	it("stays under the main menu, whose two layers start at 20", function()
+		expect(screen.gui.DisplayOrder).toBeLessThan(20)
+		expect((parent:FindFirstChild("AwardsBackdrop") :: ScreenGui).DisplayOrder).toBeLessThan(
+			screen.gui.DisplayOrder
+		)
 	end)
 
 	it("stops the reveal when it is closed half way", function()

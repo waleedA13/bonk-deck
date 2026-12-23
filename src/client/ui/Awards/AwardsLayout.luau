@@ -6,13 +6,12 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local LunchScene = require(script.Parent.Parent.MainMenu.LunchScene)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 
 local AwardsLayout = {}
 
 AwardsLayout.LINE = 1.21 -- FredokaOne's line height over its text size
-AwardsLayout.COUNTER_BACK = 0.714 -- stage units (LunchScene): the counter's far edge, where the winner stands
-local HATCH_TOP = -2.62 -- stage units: the hatch's upper edge
 local WORD_EM = 5.9 -- "knocked out", the longest word under a number
 local ONE_LINE_EM = 6.5 -- a longer name takes two lines
 local TRAY_PAD = 6 -- px a tray is wider than its name
@@ -113,9 +112,21 @@ function AwardsLayout.nameSize(tray: Rect, rows: Rows, name: string): number
 	return AwardsLayout.textSize(em, lines, tray.Width - 2 * UiStyle.Outline.Ui, tray.Height * rows.name[2])
 end
 
--- The square a tray's trophy fills: in the left half where that is wide enough, else against the left edge.
+-- The winner's name on its sign and its text size: in two lines only where one would be too small to read.
+function AwardsLayout.signName(sign: Rect, name: string): (string, number)
+	local width = sign.Width - 4 * UiStyle.Outline.Ui
+	local whole = AwardsLayout.textSize(AwardsLayout.em(name), 1, width, sign.Height)
+	if whole >= UiStyle.MinText then
+		return name, whole
+	end
+	local text, em, lines = AwardsLayout.split(name)
+	return text, AwardsLayout.textSize(em, lines, width, sign.Height)
+end
+
+-- The square a tray's trophy fills: in the left half where that is wide enough, else against the left edge. On a
+-- narrow, tall tray (4:3) it is smaller, so the number keeps its room.
 function AwardsLayout.trophy(tray: Rect, rows: Rows): Rect
-	local size = rows.trophy[2] * tray.Height
+	local size = math.min(rows.trophy[2] * tray.Height, 0.6 * tray.Width)
 	local x = tray.Min.X + math.max(0, 0.27 * tray.Width - size / 2)
 	local y = tray.Min.Y + rows.trophy[1] * tray.Height
 	return Rect.new(x, y, x + size, y + size)
@@ -164,11 +175,11 @@ function AwardsLayout.fit(safe: Vector2, names: { string }): Layout
 	local soloWidth = 1.05 * soloHeight
 	local barY = h - gap - bar
 	local continueWidth = math.max(150, 0.2 * w)
-	local unit = top / (AwardsLayout.COUNTER_BACK - HATCH_TOP)
+	local unit = top / (LunchScene.COUNTER_BACK - LunchScene.HATCH_TOP) -- the winner stands on the counter's far edge
 	local detailed = tray >= DETAILED_FROM
 	return {
 		unit = unit,
-		centre = Vector2.new(w / 2, top - AwardsLayout.COUNTER_BACK * unit),
+		centre = Vector2.new(w / 2, top - LunchScene.COUNTER_BACK * unit),
 		winner = Rect.new((w - winnerWidth) / 2, 0, (w + winnerWidth) / 2, top),
 		title = sign(left, 0.1, side, 0.42),
 		name = sign(left, 0.63, side, 0.3),

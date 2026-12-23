@@ -1,15 +1,16 @@
 --!strict
 -- Studio-only preview for the by-eye check of #25, like HudPreview: made-up match summaries fed to the awards
 -- screen until the server's MatchSummary event exists. Nothing reaches the server.
--- Run from the Studio command bar or MCP in a Play client: require(this).show("full") (or "noWinner", "ties",
--- "noReward", "botWinner", "fewAwards", "noAwards", "longNames", "levelUp", "youWin", "late"). Never runs on its own.
+-- Press PLAY first (it stays out of the main menu), then from the Studio command bar or MCP in a Play client:
+-- require(this).show("full") (or "noWinner", "ties", "noReward", "botWinner", "fewAwards", "noAwards", "longNames",
+-- "levelUp", "youWin", "late"). Never runs on its own.
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local AwardRules = require(script.Parent.AwardRules)
-local AwardsScreen = require(script.Parent.AwardsScreen)
+local AwardsController = require(script.Parent.AwardsController)
 
 local AwardsPreview = {}
 
@@ -102,18 +103,12 @@ function AwardsPreview.summary(scenario: string, me: number, myName: string): Aw
 	return { matchId = "preview", winner = winner, rounds = 5, players = players, reward = reward }
 end
 
-local screen: AwardsScreen.AwardsScreen? = nil
-
 function AwardsPreview.show(scenario: string)
 	assert(RunService:IsStudio() and RunService:IsClient(), "AwardsPreview runs only in a Studio Play client")
 	local player = Players.LocalPlayer
-	if not screen then
-		screen = AwardsScreen.new(player:WaitForChild("PlayerGui"), false)
-	end
-	local s = screen :: AwardsScreen.AwardsScreen
-	s:show(
+	task.spawn(
+		AwardsController.show,
 		AwardsPreview.summary(scenario, player.UserId, player.DisplayName),
-		player.UserId,
 		Workspace:GetServerTimeNow() + AwardRules.SHOW_SECONDS - (if scenario == "late" then 3 else 0)
 	)
 end

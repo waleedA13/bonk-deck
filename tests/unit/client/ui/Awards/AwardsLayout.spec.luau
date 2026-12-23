@@ -5,7 +5,9 @@ local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
-local AwardsLayout = require(StarterPlayer.StarterPlayerScripts.Client.ui.Awards.AwardsLayout)
+local ui = StarterPlayer.StarterPlayerScripts.Client.ui
+local AwardsLayout = require(ui.Awards.AwardsLayout)
+local LunchScene = require(ui.MainMenu.LunchScene)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -18,6 +20,7 @@ local SCREENS = {
 	Vector2.new(705, 280), -- Galaxy A06, measured in Studio
 	Vector2.new(844, 340),
 	Vector2.new(1024, 550),
+	Vector2.new(1024, 710), -- a 4:3 tablet: narrow, tall trays
 	Vector2.new(1366, 710),
 	Vector2.new(1920, 1022),
 }
@@ -71,6 +74,24 @@ describe("AwardsLayout.split", function()
 		local text = AwardsLayout.split("ééééééééééééééé")
 		for _, part in string.split(text, "\n") do
 			expect(utf8.len(part) ~= nil).toBe(true)
+		end
+	end)
+end)
+
+describe("AwardsLayout.signName", function()
+	it("keeps the winner's name readable on every screen, wide letters too, and inside its sign", function()
+		for _, safe in SCREENS do
+			local sign = AwardsLayout.fit(safe, LONG).name
+			for _, name in { "Bean", LONG[1], string.rep("한", 20) } do
+				local text, size = AwardsLayout.signName(sign, name)
+				local lines = string.split(text, "\n")
+				expect((string.gsub(text, "\n", ""))).toBe(name)
+				expect(size).toBeGreaterThanOrEqual(UiStyle.MinText)
+				expect(#lines * size * AwardsLayout.LINE).toBeLessThanOrEqual(sign.Height)
+				for _, line in lines do
+					expect(AwardsLayout.em(line) * size).toBeLessThanOrEqual(sign.Width)
+				end
+			end
 		end
 	end)
 end)
@@ -179,7 +200,7 @@ describe("AwardsLayout.fit", function()
 	it("stands the winner on the counter's far edge", function()
 		for _, safe in SCREENS do
 			local l = AwardsLayout.fit(safe, LONG)
-			expect(l.centre.Y + AwardsLayout.COUNTER_BACK * l.unit).toBeCloseTo(l.winner.Max.Y, 1)
+			expect(l.centre.Y + LunchScene.COUNTER_BACK * l.unit).toBeCloseTo(l.winner.Max.Y, 1)
 		end
 	end)
 end)

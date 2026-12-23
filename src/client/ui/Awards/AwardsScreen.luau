@@ -165,7 +165,7 @@ function AwardsScreen.new(parent: Instance, reducedMotion: boolean): AwardsScree
 	backdrop.ResetOnSpawn = false
 	backdrop.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	backdrop.ScreenInsets = Enum.ScreenInsets.None
-	backdrop.DisplayOrder = 19
+	backdrop.DisplayOrder = 17 -- over the HUD (10), under the main menu (20), like the map vote after it
 	backdrop.Enabled = false
 	local set = LunchScene.set(backdrop)
 	set.wall.Active = true -- swallows taps meant for the world under it
@@ -179,7 +179,7 @@ function AwardsScreen.new(parent: Instance, reducedMotion: boolean): AwardsScree
 	gui.ResetOnSpawn = false
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
-	gui.DisplayOrder = 20 -- over the HUD
+	gui.DisplayOrder = 18
 	gui.Enabled = false
 
 	local body = Instance.new("Frame")
@@ -347,9 +347,10 @@ local function drawSigns(
 
 	local nameFace, nameHolder = UiKit.sticker("NameSign", body, CREAM)
 	put(nameHolder, layout.name)
-	local text = if mvp then AwardRules.nameOf(mvp, localId) else "Nobody won a round"
-	local size =
-		AwardsLayout.textSize(AwardsLayout.em(text), 1, layout.name.Width - 4 * UiStyle.Outline.Ui, layout.name.Height)
+	local text, size = AwardsLayout.signName(
+		layout.name,
+		if mvp then AwardRules.nameOf(mvp, localId) else "No winner this time" -- who won rounds may have left
+	)
 	local name = nameLabel("Name", nameFace, text, math.min(size, 48))
 	name.Size = UDim2.fromScale(1, 1)
 
@@ -512,9 +513,7 @@ function AwardsScreen._draw(self: AwardsScreen, reveal: boolean)
 		inset.PaddingRight = UDim.new(0, if timed then 1.35 * across else 0.2 * across)
 	end
 
-	if not self.reducedMotion then
-		fx:start()
-	end
+	fx:start()
 	if not reveal then
 		if fill then
 			fill.Size = UDim2.fromScale(fraction, 1)
@@ -570,13 +569,13 @@ end
 
 local function countdown(self: AwardsScreen, endsAt: number)
 	while self.gui.Enabled and self._endsAt == endsAt do
-		local left = math.max(0, math.ceil(endsAt - Workspace:GetServerTimeNow()))
-		self._seconds.Text = tostring(left)
+		local left = endsAt - Workspace:GetServerTimeNow()
+		self._seconds.Text = tostring(math.max(0, math.ceil(left)))
 		if left <= 0 then
 			self:hide()
 			return
 		end
-		task.wait(0.25)
+		task.wait(math.min(left, 0.25)) -- the map vote opens on the dot
 	end
 end
 
@@ -595,8 +594,8 @@ function AwardsScreen.show(self: AwardsScreen, summary: AwardRules.Summary, loca
 	self._backdrop.Enabled = true
 	self.gui.Enabled = true
 	self:_draw(not late)
-	if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
-		GuiService.SelectedObject = self._continue
+	if GuiService.SelectedObject == nil and UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
+		GuiService.SelectedObject = self._continue -- never taken from Settings or another open menu
 	end
 	if endsAt > 0 then
 		task.spawn(countdown, self, endsAt)

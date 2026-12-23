@@ -15,6 +15,10 @@ local MenuModel = require(script.Parent.MenuModel)
 
 local LunchScene = {}
 
+-- y in stage units; the awards screen (#25) stands its winner there too
+LunchScene.HATCH_TOP = -2.62
+LunchScene.COUNTER_BACK = 0.714 -- the counter's far edge: Capy and friends stand behind it
+
 LunchScene.SHEETS = {
 	Set1 = "rbxassetid://96915905804208",
 	Set2 = "rbxassetid://97583821738556",
@@ -64,7 +68,6 @@ local WALL = Color3.fromRGB(117, 215, 213) -- the set's own tile and counter col
 local COUNTER = Color3.fromRGB(66, 163, 253)
 local STAGE = Vector2.new(16, 9)
 local SHUT = Color3.fromRGB(135, 135, 160) -- over a SOON board, so the lit ones are the modes open now
-local COUNTER_BACK = 0.714 -- y of the counter's far edge: Capy and friends stand behind it
 
 -- Capy's poses: nine per sheet, three a row. The first nine are the throw, the rest a look at each button.
 local CAPY = { x = -1.862, y = -2.795, size = 3.504, cell = 341, pad = 1, art = 339 }
@@ -128,7 +131,6 @@ export type Set = {
 
 export type Scene = {
 	gui: ScreenGui,
-	wall: Frame,
 	stage: Frame,
 	counter: Frame,
 	images: { ImageLabel },
@@ -245,9 +247,9 @@ function LunchScene.new(gui: ScreenGui): Scene
 	-- What moves inside the hatch is cut off at its frame. `inside` keeps stage units.
 	local hatch = frame("Hatch", stage)
 	hatch.ClipsDescendants = true
-	local hatchTop = -2.62
-	local hatchSize = Vector2.new(10.2, COUNTER_BACK - hatchTop)
-	local hatchY = (COUNTER_BACK + hatchTop) / 2
+	local top, bottom = LunchScene.HATCH_TOP, LunchScene.COUNTER_BACK
+	local hatchSize = Vector2.new(10.2, bottom - top)
+	local hatchY = (bottom + top) / 2
 	put(hatch, STAGE, 0, hatchY, hatchSize.X, hatchSize.Y)
 	local inside = frame("Inside", hatch)
 	put(inside, hatchSize, 0, -hatchY, STAGE.X, STAGE.Y)
@@ -288,7 +290,6 @@ function LunchScene.new(gui: ScreenGui): Scene
 
 	return {
 		gui = gui,
-		wall = set.wall,
 		stage = stage,
 		counter = set.counter,
 		images = images,
@@ -597,7 +598,8 @@ local function stepCapy(scene: Scene, t: number)
 	for i, image in scene.capy do
 		image.Visible = i == sheet
 		image.ImageRectOffset = Vector2.new(cell % 3, cell // 3) * CAPY.cell + Vector2.one * CAPY.pad
-		image.Position = UDim2.fromScale(0.5 + (CAPY.x + CAPY.size / 2) / STAGE.X, 0.5 + COUNTER_BACK / STAGE.Y)
+		image.Position =
+			UDim2.fromScale(0.5 + (CAPY.x + CAPY.size / 2) / STAGE.X, 0.5 + LunchScene.COUNTER_BACK / STAGE.Y)
 		image.Size = UDim2.fromScale(CAPY.size / STAGE.X, CAPY.size * breath / STAGE.Y)
 	end
 	-- What he throws: in his hand, then lobbed over the counter at the player. Burger to the left, milk to the right.
