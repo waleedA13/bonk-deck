@@ -1,5 +1,6 @@
 --!strict
--- Storm wall and off-screen warning math (#7). Pure: no services, no instances.
+-- Storm wall and off-screen warning math (#7). Pure: no services, makes no instances; screenArrow only
+-- reads the camera it is given.
 -- Spec: tests/unit/client/vfx/StormMath.spec.luau
 
 local StormMath = {}

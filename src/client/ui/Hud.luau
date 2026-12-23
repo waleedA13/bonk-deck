@@ -567,7 +567,7 @@ function Hud.setReducedMotion(hud: Hud, reduced: boolean)
 	end
 end
 
--- The off-screen storm warning. `at` is in viewport pixels, `angle` in degrees (0 = right).
+-- The off-screen storm warning. `at` is in whole-screen pixels, `angle` in degrees (0 = right).
 function Hud.setStormWarning(hud: Hud, visible: boolean, at: Vector2?, angle: number?)
 	hud.warning.Visible = visible
 	-- No point: the safe zone is on screen, so the band stays and the arrow goes (it would point nowhere).
