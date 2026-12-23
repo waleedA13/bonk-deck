@@ -39,6 +39,10 @@ describe("BotDraft.themeOf", function()
 		end
 	end)
 
+	it("counts a healing card as a Tank card (#105)", function()
+		expect(BotDraft.themeOf(card("HotSpring"))).toBe("Tank")
+	end)
+
 	it("gives a Curse no theme", function()
 		expect(BotDraft.themeOf(card("ButterFingers"))).toBeNil()
 	end)

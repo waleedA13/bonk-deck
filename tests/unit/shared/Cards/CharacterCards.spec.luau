@@ -51,23 +51,27 @@ describe("CharacterCards.forSkin", function()
 		expect(CharacterCards.forSkin("LilRizzler")).toBe("FingerGuns")
 	end)
 
-	it("gives nothing for a character with no card yet, an unknown skin or no skin", function()
-		expect(CharacterCards.forSkin("CapyBaraBa")).toBeNil() -- Hot Spring comes with the healing effect kind
+	it("gives Hot Spring to Capy Bara-Ba", function()
+		expect(CharacterCards.forSkin("CapyBaraBa")).toBe("HotSpring")
+	end)
+
+	it("gives nothing for an unknown skin or no skin", function()
 		expect(CharacterCards.forSkin("NotASkin")).toBeNil()
 		expect(CharacterCards.forSkin("")).toBeNil()
 		expect(CharacterCards.forSkin(nil)).toBeNil()
 	end)
 
-	it("knows the character of every skin in the picker", function()
+	it("has a character and a card for every skin in the picker", function()
 		for _, skin in SkinPickerModel.SKINS do
 			expect(`{skin.id} {CharacterCards.characterOf(skin.id) ~= nil}`).toBe(`{skin.id} true`)
+			expect(`{skin.id} {CharacterCards.forSkin(skin.id) ~= nil}`).toBe(`{skin.id} true`)
 		end
 	end)
 end)
 
 describe("character cards stay outside the deck, the packs and the draft", function()
 	it("has character cards to check", function()
-		expect(#characterCards >= 2).toBe(true)
+		expect(#characterCards >= 3).toBe(true)
 	end)
 
 	it("are refused by the deck rules, even when a save owns one", function()

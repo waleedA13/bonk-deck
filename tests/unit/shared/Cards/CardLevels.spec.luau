@@ -70,6 +70,14 @@ describe("CardLevels.effect", function()
 		end
 	end)
 
+	it("grows a heal's rate (#105), never its wait or what restarts it", function()
+		local heal: any = { kind = "heal", perSecond = 5, waitSeconds = 1, restartsOn = "Moving" }
+		local top = CardLevels.effect(heal, 5) :: any
+		expect(top.perSecond).toBeCloseTo(5.4, 9)
+		expect(top.waitSeconds).toBe(1)
+		expect(top.restartsOn).toBe("Moving")
+	end)
+
 	it("never changes the effect it is given, so the frozen catalog is safe", function()
 		for _, card in Cards.all() do
 			for _, effect in card.effects do
