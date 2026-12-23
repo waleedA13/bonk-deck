@@ -161,3 +161,27 @@ describe("BotFill.takesOver", function()
 		expect(takes({ participants = MAX + 1 })).toBe(false)
 	end)
 end)
+
+-- #168: when the lobby has a bot too many (a player joined), the bot that leaves.
+describe("BotFill.toRemove", function()
+	it("removes the bot with the fewest round wins", function()
+		expect(BotFill.toRemove({ { id = -1001, wins = 2 }, { id = -1002, wins = 0 }, { id = -1003, wins = 1 } })).toBe(
+			-1002
+		)
+	end)
+
+	it("removes the lowest id (the newest bot: ids count down) on a tie, whatever the list order", function()
+		expect(BotFill.toRemove({ { id = -1001, wins = 0 }, { id = -1003, wins = 0 }, { id = -1002, wins = 0 } })).toBe(
+			-1003
+		)
+		expect(BotFill.toRemove({ { id = -1003, wins = 0 }, { id = -1001, wins = 0 }, { id = -1002, wins = 0 } })).toBe(
+			-1003
+		)
+		-- fewest wins comes before the id: the newest bot holding a leaver's win stays
+		expect(BotFill.toRemove({ { id = -1003, wins = 1 }, { id = -1001, wins = 0 } })).toBe(-1001)
+	end)
+
+	it("removes nobody when there is no bot", function()
+		expect(BotFill.toRemove({})).toBe(nil)
+	end)
+end)

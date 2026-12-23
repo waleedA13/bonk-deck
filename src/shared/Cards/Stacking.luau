@@ -26,8 +26,8 @@ local function total(amount: number, copies: number): number
 end
 
 -- What the nth copy of a card adds through one Upgrade effect, in that effect's own unit: a stat's change (+25,
--- or 0.2 for x1.2), the heal fraction, whole air jumps, shield HP, the streak's bonus per step, or the dodge spin
--- (1st copy only). 0 means this copy adds nothing through this effect.
+-- or 0.2 for x1.2), the heal fraction, whole air jumps, shield HP, the streak's bonus per step, the dodge spin (1st
+-- copy only) or the weapon (1 for the 1st copy only, #177). 0 means this copy adds nothing through this effect.
 function Stacking.gain(effect: CardTypes.Effect, copy: number): number
 	local weight = Stacking.copyWeight(copy)
 	if effect.kind == "stat" then
@@ -42,6 +42,12 @@ function Stacking.gain(effect: CardTypes.Effect, copy: number): number
 		return effect.amount * weight
 	elseif effect.kind == "streak" then
 		return effect.bonus * weight
+	elseif effect.kind == "weapon" then
+		-- #177: the 1st copy puts the weapon in slot 2 (1: one weapon); a 2nd copy of the weapon you hold adds nothing.
+		-- Known gap: copies count per card id, but CardBuild.weapon takes the LATEST weapon card. Holding Blaster, then
+		-- Sniper, a 2nd Blaster reads "adds nothing" here though it would put the Blaster back in slot 2. Harmless while
+		-- the draft never re-offers a held card; revisit if hands (#105) let players replay a weapon card.
+		return if copy == 1 then 1 else 0
 	end
 	error(`Stacking.gain: {effect.kind} effects don't stack on their picker`)
 end
