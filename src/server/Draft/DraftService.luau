@@ -40,20 +40,6 @@ local Offers = require(script.Parent.Offers)
 
 local DraftService = {}
 
--- The cards the draft may offer (#205): the starter cards everyone owns, in the catalog's order. A card that only
--- packs give would otherwise be offered to players who don't own it.
-function DraftService.starterPool(catalog: { CardTypes.Card }): { CardTypes.Card }
-	local pool = {}
-	for _, card in catalog do
-		if table.find(Config.Deck.StarterCards, card.id) then
-			table.insert(pool, card)
-		end
-	end
-	return pool
-end
-
-DraftService.DefaultPool = table.freeze(DraftService.starterPool(Cards.all()))
-
 export type Reject = DraftSession.Reject | "RateLimited" | "BadPayload"
 
 -- Everything the service touches outside itself; specs pass fakes through `use`.
@@ -88,7 +74,7 @@ local deps: Deps = {
 	clock = function()
 		return workspace:GetServerTimeNow()
 	end,
-	pool = DraftService.DefaultPool,
+	pool = table.freeze(DraftRules.starterPool(Cards.all())), -- #205: never a card that only packs give
 	humans = function()
 		local ids = {}
 		for _, player in Players:GetPlayers() do
@@ -120,6 +106,8 @@ local deps: Deps = {
 		return if player then DataRuntime.cardLevels(player) else nil
 	end,
 }
+
+DraftService.Defaults = deps -- what a real match runs on, before any `use`; for the spec
 
 local session: DraftSession.Session? = nil -- the last draft; closed once its round starts
 local hidden: { Hidden } = {} -- picks in the open draft that not everyone has seen yet

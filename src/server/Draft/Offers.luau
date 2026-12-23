@@ -1,6 +1,6 @@
 --!strict
 -- One player's draft offers (#16): a draw without replacement, weighted by rarity tier. Pure: the caller passes
--- the pool (DraftService.DefaultPool, sorted by id, so one seed gives one list), the player's copies, the weights and a Random.
+-- the pool (DraftRules.starterPool, sorted by id, so one seed gives one list), the player's copies, the weights and a Random.
 -- Spec: tests/unit/server/Draft/Offers.spec.luau
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")

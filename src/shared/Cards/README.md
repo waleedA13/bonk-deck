@@ -20,7 +20,8 @@ Every card is one config file in `Definitions/`. No engine code changes to add o
 3. Pick each effect's `kind` from the table below and fill in its fields. Most cards are one `stat` effect; a card with an upside and a drawback has two.
 4. Don't write the effect text: the game generates it from the effects ("+20% move speed"), so it always matches the numbers and Roblox can translate it. You may add one optional `flavour` line.
 5. Add one spec for the card, `tests/unit/shared/Cards/Definitions/<Id>.spec.luau` (same path as the card, HANDOFF §5). Load it with `Cards.get("<Id>")`, check its effect through `CardBuild` (or `Curse` for a Curse) and its line through `CardText.effectLine`. Copy the style of `tests/unit/server/Cards/CardBuild.spec.luau` and `tests/unit/shared/Cards/CardText.spec.luau`.
-6. Run `jest-roblox`. A mistake fails with the card id and the field, for example `Card configs are broken (1): Zoomies: effects[1]: unknown field mull`.
+6. Decide who gets it. A card everyone owns from the start goes in `Config.Deck.StarterCards`, and only those are offered in the draft (#205). Any other card comes from packs, except a character card (`character`, below).
+7. Run `jest-roblox`. A mistake fails with the card id and the field, for example `Card configs are broken (1): Zoomies: effects[1]: unknown field mull`.
 
 Anything the format can't say (a new stat, a new kind of drop, a new curse mark, a new effect kind) is a one-line request to the programmer in your PR. Don't add it to `CardTypes.luau` yourself: each one needs server code, and new words need a line in `CardText.luau`.
 

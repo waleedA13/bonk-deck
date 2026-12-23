@@ -82,8 +82,8 @@ describe("CardPower.duel", function()
 	end)
 
 	it("needs two hits to down a full health fighter, however many damage cards are held (#205)", function()
-		-- Every shot hits the head. The fight stops after 0.3 s, before the Sniper's 2nd noodle and the pistol's 7th
-		-- dart, so only a one-shot could end it sooner.
+		-- Every shot hits the head. The fight stops after 0.3 s, before the Sniper's 2nd noodle and the pistol's
+		-- 5th dart, so only a one-shot could end it sooner.
 		local cards = {}
 		for _ = 1, 3 do
 			table.insert(cards, "ExtraCrispy")
