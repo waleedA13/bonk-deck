@@ -29,6 +29,9 @@ describe("BotDraft.themeOf", function()
 		expect(BotDraft.themeOf(card("MoonShoes"))).toBe("Mover")
 		expect(BotDraft.themeOf(card("TripleJump"))).toBe("Mover")
 		expect(BotDraft.themeOf(card("BananaDrop"))).toBe("Mover")
+		-- #177: the weapon cards go to the theme their weapon suits
+		expect(BotDraft.themeOf(card("ChickenBlaster"))).toBe("Spray")
+		expect(BotDraft.themeOf(card("NoodleSniper"))).toBe("Hitter")
 		for _, c in Cards.all() do
 			if c.type == "Upgrade" then
 				expect(BotDraft.themeOf(c) ~= nil).toBe(true)

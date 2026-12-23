@@ -341,7 +341,23 @@ local TUNING: { [string]: Tune } = {
 	},
 }
 
-local DEFAULT = "ChickenBlaster"
+-- #177: the starter pistol, every player's weapon at spawn: the Blaster's motion with its own snappy pop (more muzzle
+-- flip, less push back, settled well inside its 1/3 s between shots) and a lighter breath for the smaller gun.
+local PISTOL_KICK: { Key } = {
+	k(0),
+	k(0.028, C, 0.008, 0.03, 0.06, 5.0, -0.4, -1.2),
+	k(0.06, Q, 0.005, 0.016, 0.035, 2.6, -0.2, -0.6),
+	k(0.11, C, -0.002, -0.005, -0.008, -0.6, 0.1, 0.3),
+	k(0.17, Q),
+}
+local pistol = table.clone(TUNING.ChickenBlaster)
+pistol.idle = { period = 3.0, x = 0.004, y = 0.013, z = 0.005, pitch = 0.4, yaw = 0.14, roll = 0.3 }
+pistol.kick = PISTOL_KICK
+-- No boosted shot (lastShotMultiplier 1); the normal kick stands in if a card ever gives it one.
+pistol.kickBoosted = PISTOL_KICK
+TUNING.StarterPistol = pistol
+
+local DEFAULT = "StarterPistol"
 
 -- The motion for a weapon id; an unknown id gets the default weapon's, so a new weapon never errors mid-frame.
 function ViewmodelMath.tuning(weaponId: string?): Tune

@@ -22,10 +22,46 @@ local NUMBER_FIELDS = {
 }
 
 describe("WeaponConfig", function()
-	it("has the Rubber Chicken Blaster as the default weapon", function()
-		expect(WeaponConfig.DefaultWeaponId).toBe("ChickenBlaster")
-		expect(WeaponConfig.Weapons.ChickenBlaster).toBeDefined()
+	it("starts everyone on the starter pistol (#177); the Blaster and the Sniper come from weapon cards", function()
+		expect(WeaponConfig.DefaultWeaponId).toBe("StarterPistol")
+		expect(WeaponConfig.Weapons.StarterPistol).toBeDefined()
 		expect(WeaponConfig.Weapons.ChickenBlaster.displayName).toBe("Rubber Chicken Blaster")
+	end)
+
+	it("gives the starter pistol the issue's placeholder numbers (#177)", function()
+		local pistol = WeaponConfig.Weapons.StarterPistol
+		expect(pistol.placeholder).toBe(true)
+		expect(pistol.Damage).toBe(15)
+		expect(pistol.FireRate).toBe(3)
+		expect(pistol.ProjectileSpeed).toBe(140)
+		expect(pistol.MagSize).toBe(8)
+		expect(pistol.ReloadTime).toBe(1.3)
+		expect(pistol.maxRange).toBe(130)
+		expect(pistol.projectileGravity).toBe(0)
+		expect(pistol.headshotMultiplier).toBe(1.5)
+		expect(pistol.lastShotMultiplier).toBe(1)
+		expect(pistol.scopeFieldOfView).toBe(nil)
+	end)
+
+	it(
+		"makes the pistol the smallest hit and the shortest reach in the kit, so each card weapon is a step up",
+		function()
+			local pistol = WeaponConfig.Weapons.StarterPistol
+			for _, id in { "ChickenBlaster", "NoodleSniper" } do
+				local other = WeaponConfig.Weapons[id]
+				expect(`{id} hits harder={other.Damage > pistol.Damage}`).toBe(`{id} hits harder=true`)
+				expect(`{id} reaches further={other.maxRange > pistol.maxRange}`).toBe(`{id} reaches further=true`)
+			end
+			-- The Blaster also out-shoots it per second; the Sniper trades that for range and the 2x last noodle.
+			local blaster = WeaponConfig.Weapons.ChickenBlaster
+			expect(blaster.Damage * blaster.FireRate > pistol.Damage * pistol.FireRate).toBe(true)
+		end
+	)
+
+	it("marks only the pistol semi-automatic, the flag the client's fire input reads", function()
+		expect(WeaponConfig.Weapons.StarterPistol.semiAuto).toBe(true)
+		expect(WeaponConfig.Weapons.ChickenBlaster.semiAuto).toBe(nil)
+		expect(WeaponConfig.Weapons.NoodleSniper.semiAuto).toBe(nil)
 	end)
 
 	it("gives every weapon positive, finite stats and a whole-number magazine", function()
@@ -64,6 +100,7 @@ describe("WeaponConfig", function()
 	it("marks numbers the plan doesn't give as placeholders for the balance pass (#26)", function()
 		expect(WeaponConfig.Weapons.ChickenBlaster.placeholder).toBe(true)
 		expect(WeaponConfig.Weapons.NoodleSniper.placeholder).toBe(true)
+		expect(WeaponConfig.Weapons.StarterPistol.placeholder).toBe(true)
 	end)
 
 	it("has the Pool Noodle Sniper (#12): slow, hard-hitting noodles, longer range than the Blaster", function()
@@ -92,14 +129,19 @@ describe("WeaponConfig", function()
 		expect(WeaponConfig.Weapons.ChickenBlaster.scopeFieldOfView).toBe(nil)
 	end)
 
-	it("lists the weapons a player can pick, in pick order, each one in the config", function()
-		expect(#WeaponConfig.PickOrder).toBe(2)
-		expect(WeaponConfig.PickOrder[1]).toBe("ChickenBlaster")
-		expect(WeaponConfig.PickOrder[2]).toBe("NoodleSniper")
-		for _, id in WeaponConfig.PickOrder do
-			expect(`{id} known={WeaponConfig.Weapons[id] ~= nil}`).toBe(`{id} known=true`)
+	it("lists every weapon once, the pistol first: the Practice Range's keys 1 to 3 (#177)", function()
+		expect(WeaponConfig.Order).toEqual({ "StarterPistol", "ChickenBlaster", "NoodleSniper" })
+		local count = 0
+		for id in WeaponConfig.Weapons do
+			count += 1
+			expect(`{id} listed={table.find(WeaponConfig.Order, id) ~= nil}`).toBe(`{id} listed=true`)
 		end
+		expect(count).toBe(#WeaponConfig.Order)
 		expect(WeaponConfig.SwapSeconds > 0).toBe(true)
+	end)
+
+	it("has no pre-match pick list any more (#177): the card weapons come only from cards", function()
+		expect((WeaponConfig :: any).PickOrder).toBe(nil)
 	end)
 
 	it("is frozen all the way down, so no code changes weapon stats at runtime", function()
