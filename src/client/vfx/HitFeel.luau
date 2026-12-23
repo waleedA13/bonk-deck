@@ -24,6 +24,8 @@ export type Tier = {
 }
 
 local Tiers: { [string]: Tier } = {
+	-- Starter pistol (#178): the smallest hit, under the Chicken Blaster in every number.
+	Pop = { name = "Pop", stop = 0.03, marker = 1.15, burst = 0.6, ring = false, shake = 0, sound = "ChickenHit" },
 	-- Chicken Blaster: strength 0.3 to 0.45, seasoning only.
 	Light = { name = "Light", stop = 0.04, marker = 1.3, burst = 1, ring = false, shake = 0, sound = "ChickenHit" },
 	-- Noodle Sniper: strength 0.8 to 1.
@@ -45,6 +47,7 @@ end
 HitFeel.Tiers = table.freeze(Tiers)
 
 HitFeel.WEAPON_TIER = table.freeze({
+	StarterPistol = "Pop",
 	ChickenBlaster = "Light",
 	NoodleSniper = "Heavy",
 } :: { [string]: string })

@@ -14,6 +14,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local PistolFx = require(script.Parent.PistolFx)
 local VfxBudget = require(script.Parent.VfxBudget)
 local VfxPool = require(script.Parent.VfxPool)
 
@@ -367,6 +368,9 @@ function CombatFx.playHit(payload: any, localUserId: number, cameraPosition: Vec
 		position = cameraPosition + away.Unit * CombatFx.MIN_CAMERA_DISTANCE
 	end
 	local important = CombatFx.hitImportant(payload, localUserId)
+	if PistolFx.isPistol(payload.weaponId) then
+		return PistolFx.hit(position, important, cameraPosition) -- #178: its own small star, no foam burst
+	end
 	local played = play("Hit", CFrame.new(position), important, cameraPosition)
 	if played and heavy then
 		play("HitHeavy", CFrame.new(position), important, cameraPosition)

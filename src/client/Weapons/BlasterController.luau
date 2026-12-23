@@ -256,6 +256,7 @@ function BlasterController.start()
 			startedAt = now,
 			ignore = { character },
 			size = stats.projectileRadius * 2 * (if boosted then BOOSTED_SIZE else 1),
+			weaponId = weaponId,
 		})
 	end
 
@@ -301,6 +302,7 @@ function BlasterController.start()
 			startedAt = shot.startedAt,
 			ignore = if shooter and shooter.Character then { shooter.Character } else {},
 			size = config.projectileRadius * 2 * (if shot.boosted == true then BOOSTED_SIZE else 1),
+			weaponId = shot.weaponId,
 		})
 	end)
 end

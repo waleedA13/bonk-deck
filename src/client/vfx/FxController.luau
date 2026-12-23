@@ -19,6 +19,7 @@ local Sfx = require(script.Parent.Parent.sfx.Sfx)
 local CombatFx = require(script.Parent.CombatFx)
 local CurseFx = require(script.Parent.CurseFx)
 local HitFeedback = require(script.Parent.HitFeedback)
+local PistolFx = require(script.Parent.PistolFx)
 local Viewmodel = require(script.Parent.Viewmodel.Viewmodel)
 
 local FxController = {}
@@ -63,7 +64,13 @@ end
 function FxController.shotFired(payload: Types.FirePayload)
 	local boosted = Viewmodel.boostedNow(Players.LocalPlayer)
 	local muzzle = Viewmodel.shot(boosted)
-	CombatFx.playShot(payload, true, cameraPosition(), muzzle, boosted)
+	local weapon = Players.LocalPlayer:GetAttribute("Weapon")
+	if weapon == nil or PistolFx.isPistol(weapon) then -- the pistol until the server says (#177)
+		PistolFx.muzzle(Viewmodel.muzzle())
+		Sfx.play("PistolFire")
+	else
+		CombatFx.playShot(payload, true, cameraPosition(), muzzle, boosted)
+	end
 	local onShot = FxController.onShot
 	if onShot then
 		onShot(payload)
@@ -90,6 +97,7 @@ function FxController.stop()
 	end
 	table.clear(connections)
 	CombatFx.reset()
+	PistolFx.reset()
 	HitFeedback.stop()
 	CurseFx.stop()
 	Announcer.stop()
