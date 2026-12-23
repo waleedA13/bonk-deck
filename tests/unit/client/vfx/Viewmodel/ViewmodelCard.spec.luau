@@ -22,6 +22,15 @@ for _, module in ReplicatedStorage.Shared.Cards.Definitions:GetChildren() do
 	table.insert(CARD_IDS, module.Name)
 end
 table.sort(CARD_IDS)
+-- Character cards (#105) play the shared move until they get their own; nothing deals them yet. Every other card needs
+-- its own. Take a card off this list when its move is added to MOVES.
+local WAITS_FOR_MOVE: { [string]: boolean } = { FingerGuns = true, PaperPlateArmor = true }
+local OWN_MOVE_IDS = {} :: { string }
+for _, id in CARD_IDS do
+	if not WAITS_FOR_MOVE[id] then
+		table.insert(OWN_MOVE_IDS, id)
+	end
+end
 
 -- The crosshair box Astra's guide keeps clear: the centre 16% of the width and 20% of the height (NDC -1..1).
 local BOX_X, BOX_Y = 0.16, 0.2
@@ -140,7 +149,7 @@ local HITS: { [string]: { number } } = {
 describe("ViewmodelCard per-card moves", function()
 	it("has its own hand move and gun motion for every card (each card looks different)", function()
 		local seen: { [string]: string } = {}
-		for _, id in CARD_IDS do
+		for _, id in OWN_MOVE_IDS do
 			local move = ViewmodelCard.MOVES[id]
 			expect(move).toBeTruthy()
 			local key = ViewmodelCard.signature(move)
@@ -150,7 +159,7 @@ describe("ViewmodelCard per-card moves", function()
 	end)
 
 	it("starts every move at rest inside the activation window, and ends every gun move at rest", function()
-		for _, id in CARD_IDS do
+		for _, id in OWN_MOVE_IDS do
 			local move = ViewmodelCard.MOVES[id]
 			for _, keys in { move.hand, move.gun } do
 				expect(keys[1].t).toBe(0)
@@ -189,7 +198,7 @@ describe("ViewmodelCard per-card moves", function()
 	end)
 
 	it("keeps each gun motion inside the phone-safe box, so at rest the clamp never flattens it", function()
-		for _, id in CARD_IDS do
+		for _, id in OWN_MOVE_IDS do
 			for _, weapon in { "StarterPistol", "ChickenBlaster", "NoodleSniper" } do
 				local m = ViewmodelMath.tuning(weapon).limit
 				for _, k in ViewmodelCard.MOVES[id].gun do
@@ -201,6 +210,14 @@ describe("ViewmodelCard per-card moves", function()
 					expect(math.abs(k.roll or 0)).toBeLessThan(m.roll + 1e-6)
 				end
 			end
+		end
+	end)
+
+	it("plays the shared move for a card that waits for its own (#105)", function()
+		for id in WAITS_FOR_MOVE do
+			expect(table.find(CARD_IDS, id)).toBeTruthy()
+			expect(ViewmodelCard.MOVES[id]).toBeNil()
+			expect(ViewmodelCard.move(id)).toBe(ViewmodelCard.MOVES.Default)
 		end
 	end)
 
@@ -526,7 +543,7 @@ describe("ViewmodelCard arm and readability gates", function()
 
 	it("moves the hand far enough to read on a phone for every card (Vee)", function()
 		local p = ViewmodelMath.newPose()
-		for _, id in CARD_IDS do
+		for _, id in OWN_MOVE_IDS do
 			local keys = ViewmodelCard.MOVES[id].hand
 			local most = 0
 			for _, t in steps(0, keys[#keys].t, 120) do

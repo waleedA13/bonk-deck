@@ -73,6 +73,12 @@ describe("CardValidator.validate accepts", function()
 		expect(CardValidator.validate(card)).toEqual({})
 	end)
 
+	it("a character card (#105)", function()
+		local card = upgrade()
+		card.character = "SirYapsalot"
+		expect(CardValidator.validate(card)).toEqual({})
+	end)
+
 	it("a card with two stat effects (an upside and a drawback)", function()
 		local card = upgrade({
 			{ kind = "stat", stat = "FireRate", mul = 1.25 },
@@ -160,6 +166,14 @@ describe("CardValidator.validate rejects", function()
 			local card = upgrade()
 			card.image = image
 			expectProblem(card, "TestCard: image")
+		end
+	end)
+
+	it("a character that isn't one of ours (#105): a skin id, a typo or a wrong type", function()
+		for _, character in { "Forge", "sirYapsalot", "", true, 1 } :: { any } do
+			local card = upgrade()
+			card.character = character
+			expectProblem(card, "TestCard: character")
 		end
 	end)
 
@@ -275,6 +289,16 @@ describe("CardValidator.validateAll", function()
 		local problems = CardValidator.validateAll(entries)
 		expect(#problems).toBe(1)
 		expect(string.find(problems[1], "TestCard", 1, true) ~= nil).toBe(true)
+	end)
+
+	it("rejects two cards for the same character (#105): a skin gives one card", function()
+		local one, two = upgrade(), upgrade()
+		two.id = "OtherCard"
+		one.character, two.character = "SirYapsalot", "SirYapsalot"
+		local entries = { { fileName = "TestCard", card = one }, { fileName = "OtherCard", card = two } }
+		local problems = CardValidator.validateAll(entries)
+		expect(#problems).toBe(1)
+		expect(string.find(problems[1], "SirYapsalot", 1, true) ~= nil).toBe(true)
 	end)
 
 	it("reports the problems of every card, not just the first", function()
