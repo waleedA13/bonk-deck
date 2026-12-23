@@ -23,8 +23,8 @@ require(script.Skins.SkinService).start()
 -- Combat (#4): Fire handler, server projectile simulation and hits.
 require(script.Combat.CombatService).start()
 
--- Practice Range (#24): the range place runs only the above (first person, data, combat) and its own server, never
--- the round loop, draft, bots, maps or hazards below, so nothing there has rounds or pays out.
+-- Practice Range (#24): the range place runs only the above (first person, data, skins, combat) and its own server,
+-- never the round loop, draft, bots, maps or hazards below, so nothing there has rounds or pays out.
 local RangeService = require(script.Range.RangeService)
 if RangeService.isRange() then
 	RangeService.start()

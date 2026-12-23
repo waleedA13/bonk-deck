@@ -1,12 +1,16 @@
 --!strict
--- The Practice Range place's server (#24). `init.server.luau` starts only first person, player data and combat in
--- the range, then this, and nothing else: no round loop, draft, bots, maps or hazards, so there are no rounds and no
--- match can finish or pay out. The client (`src/client/Range/`, feel) runs the targets, dummies, lobs, test and
--- stats locally; this file only gives it a body, a gun and a way home.
---   Spawn     every player spawns at once (Players.CharacterAutoLoads off, LoadCharacterAsync), at the room's
---             SpawnLocation, holding RangeConfig.SpawnWeapon, and again RespawnSeconds after a fall off the room. A
---             load that throws is tried again (RangeRules.trySpawn); one that never works sends the player home, and
---             a player still with no body once that trip is over is asked to rejoin (kicked with a message).
+-- The Practice Range place's server (#24). `init.server.luau` starts only first person, player data, skins and
+-- combat in the range, then this, and nothing else: no round loop, draft, bots, maps or hazards, so there are no
+-- rounds and no match can finish or pay out. The client (`src/client/Range/`, feel) runs the targets, dummies,
+-- lobs, test and stats locally; this file only gives it a body, a gun and a way home.
+--   Spawn     every player spawns in their saved skin (SkinService.spawn, #182; Players.CharacterAutoLoads off) at
+--             the room's SpawnLocation, holding RangeConfig.SpawnWeapon: the first spawn waits for the save (at most
+--             RangeRules.FirstSpawnWaitSeconds) so the skin is the saved one, and a respawn comes RespawnSeconds after
+--             a fall off the room. A load that throws is tried again (RangeRules.trySpawn); one that never works
+--             sends the player home, and a player still with no body once that trip is over is asked to rejoin
+--             (kicked with a message).
+--   Weapons   CombatService.setAllHeld(true) (#177): every weapon is held, so the rack's picks and keys 1 to 3 work
+--             with no card. Only here: init.server.luau starts this file in the range place only.
 --   No damage every character gets RangeRules.shield (a hidden ForceField), so Humanoid:TakeDamage does nothing.
 --   Rack      each `RangeRack` part gets a wordless ProximityPrompt; using it hands out the next of
 --             RangeConfig.RackWeapons through CombatService.pickWeapon. The server checks its own cooldown and that
@@ -31,6 +35,7 @@ local WeaponStats = require(script.Parent.Parent.Combat.WeaponStats)
 local RangeConfig = require(script.Parent.RangeConfig)
 local RangeRules = require(script.Parent.RangeRules)
 local RangeTravel = require(script.Parent.RangeTravel)
+local SkinService = require(script.Parent.Parent.Skins.SkinService)
 
 local RangeService = {}
 
@@ -39,6 +44,7 @@ local PROMPT_NAME = "RackPrompt"
 local PROMPT_DISTANCE = 10
 local HOME_CHECK_SECONDS = 5
 local NO_BODY_MESSAGE = "Your character couldn't load. Please rejoin."
+local FIRST_SPAWN_POLL_SECONDS = 0.1
 
 local leaveLimits: { [Player]: RangeRules.Limit } = {}
 local rackLimits: { [Player]: RangeRules.Limit } = {}
@@ -68,7 +74,7 @@ end
 local function spawn(player: Player)
 	local result = RangeRules.trySpawn({
 		load = function()
-			player:LoadCharacterAsync()
+			SkinService.spawn(player) -- in the saved skin; passes a load error on, so trySpawn tries again
 		end,
 		wait = function(seconds: number)
 			task.wait(seconds)
@@ -118,11 +124,24 @@ local function playerAdded(player: Player)
 	if existing then
 		characterAdded(player, existing) -- spawned before start turned CharacterAutoLoads off
 	end
-	task.spawn(spawn, player)
+	-- SkinService's own whenLoaded (connected at its start, before this) sets EquippedSkin first
+	local settled = false
 	DataRuntime.whenLoaded(player, function(loaded: boolean)
+		settled = true
 		if loaded and player.Parent ~= nil then
 			DataRuntime.markWarmupSeen(player)
 			pcall(AnalyticsService.LogCustomEvent, AnalyticsService, player, "PracticeRangeVisit", 1)
+		end
+	end)
+	task.spawn(function()
+		local since = os.clock()
+		while
+			not RangeRules.firstSpawnReady(settled or player:GetAttribute("EquippedSkin") ~= nil, os.clock() - since)
+		do
+			task.wait(FIRST_SPAWN_POLL_SECONDS)
+		end
+		if needsBody(player) then
+			spawn(player)
 		end
 	end)
 end
@@ -193,6 +212,7 @@ function RangeService.start()
 	print("[Range] this server is the Practice Range")
 	workspace:SetAttribute(RangeConfig.StudioFlag, true)
 	Players.CharacterAutoLoads = false
+	CombatService.setAllHeld(true) -- the range place only (see the note at the function)
 	RangeTravel.start()
 
 	Remotes.LeavePracticeRange.OnServerEvent:Connect(function(player: Player, payload: unknown)

@@ -41,6 +41,7 @@ export type LeaveState = { startPlaceId: number, busy: boolean }
 RangeRules.CooldownSeconds = 0.5 -- two a second: room under the client's 1.1 s gap (Range.RangeEntry) for jitter
 RangeRules.SpawnTries = 3
 RangeRules.SpawnBackoff = table.freeze({ 1, 2 }) -- seconds before the 2nd and 3rd spawn try
+RangeRules.FirstSpawnWaitSeconds = 5 -- the first spawn waits this long at most for the save (the saved skin)
 
 local SHIELD_NAME = "RangeShield"
 local NO_PLACES: Places = table.freeze({ Start = 0, Range = 0 })
@@ -181,6 +182,16 @@ function RangeRules.shield(character: Model)
 	field.Name = SHIELD_NAME
 	field.Visible = false
 	field.Parent = character
+end
+
+-- Whether a player's first spawn can go ahead: once their save has loaded or failed (`settled`), so SkinService
+-- knows their saved skin, or after FirstSpawnWaitSeconds (`waited`, seconds) at most. A clock that isn't a finite
+-- number spawns at once rather than wait forever.
+function RangeRules.firstSpawnReady(settled: boolean, waited: number): boolean
+	if settled then
+		return true
+	end
+	return not (waited == waited and waited < RangeRules.FirstSpawnWaitSeconds)
 end
 
 return table.freeze(RangeRules)
