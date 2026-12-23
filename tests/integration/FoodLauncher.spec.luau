@@ -27,7 +27,7 @@ local afterEach = JestGlobals.afterEach
 local afterAll = JestGlobals.afterAll
 
 local C = Config.FoodLauncher
-local BLASTER = WeaponConfig.Weapons.ChickenBlaster
+local STARTER = WeaponConfig.Weapons[WeaponConfig.DefaultWeaponId] -- everyone spawns with it (#177)
 local BASE = Vector3.new(7000, 50, 0)
 local WEAPON = C.WeaponId
 
@@ -202,7 +202,7 @@ describe("CombatService.hazardHits", function()
 			{ shotId = 1, origin = BASE + Vector3.new(2, 0, 0), direction = Vector3.new(1, 0, 0), firedAt = now }
 		expect((CombatService.request(streaker, payload, now))).toBe(true)
 		CombatService.step(now + 1)
-		expect(100 - healthOf(dummy)).toBeCloseTo(BLASTER.Damage, 6)
+		expect(100 - healthOf(dummy)).toBeCloseTo(STARTER.Damage, 6)
 	end)
 
 	it("skips a target under spawn protection, knocked out or not tracked", function()

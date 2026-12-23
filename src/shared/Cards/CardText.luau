@@ -8,6 +8,7 @@
 
 local CardTypes = require(script.Parent.CardTypes)
 local Stacking = require(script.Parent.Stacking)
+local WeaponConfig = require(script.Parent.Parent.Weapons.WeaponConfig)
 
 local WORDS = table.freeze({
 	stats = table.freeze({
@@ -23,6 +24,12 @@ local WORDS = table.freeze({
 	drops = table.freeze({ BananaPeel = "banana peel" }),
 	marks = table.freeze({ SauceTrail = "leaves a sauce trail" }),
 	nothing = "No extra effect from another copy",
+	-- #177: "Weapon: 20 damage, 4 shots/s, 12 ammo". No name: it is the card's title, and repeating it didn't fit the box.
+	weapon = "Weapon",
+	weaponDamage = "damage",
+	weaponRate = "shots/s",
+	weaponAmmo = "ammo",
+	weaponLastShot = "last shot",
 })
 
 -- A number for display: whole numbers without decimals, others to 2 places without trailing zeros.
@@ -70,6 +77,24 @@ local function curseLine(effect: CardTypes.CurseEffect): string
 	return `{number(effect.seconds :: number)} s: the Leader {markWords}`
 end
 
+-- "Weapon: 35 damage, 0.8 shots/s, 4 ammo, last shot x2": the weapon's own base numbers (Vee),
+-- before any card or curse changes them.
+local function weaponLine(effect: CardTypes.WeaponEffect): string
+	local stats = WeaponConfig.Weapons[effect.weapon]
+	if not stats then
+		return `{WORDS.weapon}: {effect.weapon}`
+	end
+	local parts = {
+		`{number(stats.Damage)} {WORDS.weaponDamage}`,
+		`{number(stats.FireRate)} {WORDS.weaponRate}`,
+		`{number(stats.MagSize)} {WORDS.weaponAmmo}`,
+	}
+	if stats.lastShotMultiplier > 1 then
+		table.insert(parts, `{WORDS.weaponLastShot} x{number(stats.lastShotMultiplier)}`)
+	end
+	return `{WORDS.weapon}: {table.concat(parts, ", ")}`
+end
+
 -- One effect's words for the `copy`th copy, or nil when that copy adds nothing through it.
 local function effectPhrase(effect: CardTypes.Effect, copy: number): string?
 	if effect.kind == "curse" then
@@ -91,6 +116,8 @@ local function effectPhrase(effect: CardTypes.Effect, copy: number): string?
 	elseif effect.kind == "streak" then
 		local max = effect.maxBonus * Stacking.copyWeight(copy)
 		return `+{percent(gain)} damage per {number(effect.everySeconds)} s without being hit, max +{percent(max)}`
+	elseif effect.kind == "weapon" then
+		return weaponLine(effect)
 	end
 	return nil
 end
