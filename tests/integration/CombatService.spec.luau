@@ -659,8 +659,10 @@ describe("CombatService.request", function()
 			local _, target = combatant("Target", Vector3.new(distance * 100, 0, -distance), t)
 			local chest = Vector3.new(distance * 100, CombatConfig.ChestHeight, 0)
 			local face = chest + Vector3.new(0, 0, -(distance - 0.5))
-			CombatService.request(shooter, fireAt(1, chest, face, t), t)
-			CombatService.step(t + 1)
+			local now = t + 0.5 -- the target has been there longer than the rewind looks back
+			CombatService.sample(now)
+			CombatService.request(shooter, fireAt(1, chest, face, now), now)
+			CombatService.step(now + 1)
 			expect(`{distance} studs: {healthOf(target)}`).toBe(`{distance} studs: {100 - STARTER.Damage}`)
 		end
 	end)
