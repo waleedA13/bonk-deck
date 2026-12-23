@@ -5,6 +5,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local HitFeel = require(StarterPlayer.StarterPlayerScripts.Client.vfx.HitFeel)
+local SoundManifest = require(StarterPlayer.StarterPlayerScripts.Client.sfx.SoundManifest)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -194,6 +195,7 @@ describe("HitFeel.plan headshots", function()
 		expect(watched.sting).toBe(HitFeel.HEADSHOT_STING)
 		expect(still.sting).toBe(HitFeel.HEADSHOT_STING)
 		expect(body.sting).toBe(nil)
+		expect((SoundManifest.Sounds :: any)[HitFeel.HEADSHOT_STING]).toBeDefined() -- a renamed sound would play nothing
 	end)
 
 	it("tells the victim with a badge on their own screen, not with more shake", function()

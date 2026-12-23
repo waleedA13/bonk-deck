@@ -53,7 +53,7 @@ HitFeel.WEAPON_TIER = table.freeze({
 	NoodleSniper = "Heavy",
 } :: { [string]: string })
 
-HitFeel.HEADSHOT_STING = "BonkHeadshot" -- SoundManifest name (#181 adds it), played over the tier's hit sound
+HitFeel.HEADSHOT_STING = "BonkHeadshot" -- SoundManifest name (#181), played over the tier's hit sound
 
 HitFeel.MY_VOLUME = 1
 HitFeel.OTHER_VOLUME = 0.55 -- other players' hits sit under your own (lihfolk-sfx mix: onlookers about 0.5 to 0.7)
