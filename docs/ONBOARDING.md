@@ -502,7 +502,7 @@ Do these in order on an up-to-date `main`. Every box must pass before your first
 **Toolchain** (from the repo root)
 - [ ] `rokit install` and `wally install` finish without errors.
 - [ ] `stylua --check src tests tools jest.config.luau` and `selene src tests tools` pass.
-- [ ] `rojo build -o build.rbxl` writes the place.
+- [ ] `rojo build -o build.rbxl` writes the place. It has no map, so every fight in it ends in about 3 s: to playtest fights, see [CI.md, "Playtest a build that has the map"](CI.md#playtest-a-build-that-has-the-map).
 - [ ] `jest-roblox` passes every spec (about a minute; Studio must be signed in).
 - [ ] `rojo serve`, then Studio Plugins, Rojo, Connect shows `ServerScriptService.Server`, `StarterPlayerScripts.Client` and `ReplicatedStorage.Shared`.
 

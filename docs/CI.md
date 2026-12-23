@@ -61,6 +61,27 @@ rojo build -o build.rbxl
 jest-roblox
 ```
 
+### Playtest a build that has the map
+
+`build.rbxl` has **no map**: maps live in `BONK DECK Test`, not in the repo. Played as it is, everyone falls and every fight ends in about 3 s (#136), and the server log says `[Rounds] round 1 started with no Spawn pads`. Use it to check that the code builds, not to judge fights. To get a local place with the map:
+
+1. Open `BONK DECK Test` in Studio and, in Edit, run this through the Studio MCP's `execute_luau`. It only reads the map. Don't press Play, save or publish there.
+   ```lua
+   local map = game.ServerStorage.Maps.CafeteriaClash
+   local data = game:GetService("SerializationService"):SerializeInstancesAsync({ map })
+   local text = buffer.tostring(game:GetService("EncodingService"):Base64Encode(data))
+   local part = 1 -- run again with 2, 3... until the answer is empty
+   return string.sub(text, (part - 1) * 70000 + 1, part * 70000)
+   ```
+2. Join the parts, decode the Base64 and save the bytes as `build/CafeteriaClash.rbxm` (`build/` is git-ignored).
+3. Copy `default.project.json` to `build/playtest.project.json`. Put `../` in front of every path in the copy, and add this to its `tree`:
+   ```json
+   "Workspace": { "CafeteriaClash": { "$path": "CafeteriaClash.rbxm" } }
+   ```
+4. Run `rojo build build/playtest.project.json -o build/playtest.rbxl`, open that file and press Play. With no `ServerStorage.Maps`, the server plays the map in Workspace.
+
+This place has the map only: weapon models and skins from `BONK DECK Test` are missing, so stand-ins show.
+
 **Mac setup (once):** install [Rokit](https://github.com/rojo-rbx/rokit) with its install script, then restart the terminal:
 
 ```bash

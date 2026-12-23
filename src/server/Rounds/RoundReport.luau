@@ -67,4 +67,13 @@ function RoundReport.line(
 	)
 end
 
+-- The warning for a round that starts with `pads` spawn pads, or nil when there are any. A plain `rojo build` place
+-- has no map: with no pads everyone starts on one spot, and with no floor they fall out of the round (#136).
+function RoundReport.noPads(round: number, pads: number): string?
+	if pads > 0 then
+		return nil
+	end
+	return `[Rounds] round {round} started with no Spawn pads: this place most likely has no map, so everyone falls and the fight ends in about 3 s. Playtest in a build that has the map (docs/CI.md).`
+end
+
 return RoundReport
