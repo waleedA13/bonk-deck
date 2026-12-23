@@ -785,6 +785,14 @@ function AwardsScreen.select(self: AwardsScreen)
 	end
 end
 
+function AwardsScreen._moved(self: AwardsScreen)
+	self:_draw()
+end
+
+function AwardsScreen.skip(self: AwardsScreen)
+	self:hide()
+end
+
 function AwardsScreen.hide(self: AwardsScreen)
 	self._endsAt = 0
 	if self._connection then
