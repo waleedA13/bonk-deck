@@ -8,7 +8,6 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
-local Config = require(game:GetService("ReplicatedStorage").Shared.Config)
 local AwardRules = require(script.Parent.AwardRules)
 local AwardsScreen = require(script.Parent.AwardsScreen)
 
@@ -115,7 +114,7 @@ function AwardsPreview.show(scenario: string)
 	s:show(
 		AwardsPreview.summary(scenario, player.UserId, player.DisplayName),
 		player.UserId,
-		Workspace:GetServerTimeNow() + Config.Round.MatchEndSeconds - (if scenario == "late" then 3 else 0)
+		Workspace:GetServerTimeNow() + AwardRules.SHOW_SECONDS - (if scenario == "late" then 3 else 0)
 	)
 end
 

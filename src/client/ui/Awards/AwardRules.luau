@@ -5,7 +5,6 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Config = require(ReplicatedStorage.Shared.Config)
 local Types = require(ReplicatedStorage.Shared.Types)
 
 -- shortcut: these mirror the MatchSummary payload requested from the programmer on #25; move them to
@@ -96,8 +95,8 @@ local AWARDS: { Def } = {
 
 local AwardRules = {}
 
-AwardRules.SHOW_SECONDS = 6 -- PLACEHOLDER, not decided: the screen's whole time; the map vote shares the match end
-AwardRules.LATE_SECONDS = 1 -- a summary this long after the match end started skips the reveal
+AwardRules.SHOW_SECONDS = 6 -- the screen's whole time, agreed on #25; the map vote follows with its own 10
+AwardRules.LATE_SECONDS = 1 -- a summary this long after the awards started skips the reveal
 
 -- Ranks `a` before `b`: higher stat, then more round wins, then a human over a bot, then the lower id.
 local function before(stat: (StatLine) -> number): (StatLine, StatLine) -> boolean
@@ -196,14 +195,10 @@ function AwardRules.nameOf(line: StatLine, localId: number): string
 	return if line.id == localId then "YOU" else line.name
 end
 
--- When the screen closes (server time), and whether this player is too late for the reveal. `endsAt`: when MatchEnd
--- ends (RoundState), 0 for no countdown. Everyone gets the same closing time, whenever their summary arrived.
-function AwardRules.window(now: number, endsAt: number): (number, boolean)
-	if endsAt <= 0 then
-		return 0, false
-	end
-	local startedAt = endsAt - Config.Round.MatchEndSeconds
-	return math.min(startedAt + AwardRules.SHOW_SECONDS, endsAt), now - startedAt > AwardRules.LATE_SECONDS
+-- Whether this player comes too late for the reveal. `endsAt`: server time the awards end, the same for everyone; 0
+-- for no countdown.
+function AwardRules.isLate(now: number, endsAt: number): boolean
+	return endsAt > 0 and now > endsAt - AwardRules.SHOW_SECONDS + AwardRules.LATE_SECONDS
 end
 
 -- The XP bar's fill, 0 to 1.

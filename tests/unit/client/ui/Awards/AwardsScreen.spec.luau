@@ -5,8 +5,8 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
-local Config = require(ReplicatedStorage.Shared.Config)
 local Awards = StarterPlayer.StarterPlayerScripts.Client.ui.Awards
+local AwardRules = require(Awards.AwardRules)
 local AwardsPreview = require(Awards.AwardsPreview)
 local AwardsScreen = require(Awards.AwardsScreen)
 
@@ -39,7 +39,7 @@ describe("AwardsScreen", function()
 
 	-- Three seconds in: a late player sees the finished screen at once.
 	local function show(scenario: string)
-		local endsAt = Workspace:GetServerTimeNow() + Config.Round.MatchEndSeconds - 3
+		local endsAt = Workspace:GetServerTimeNow() + AwardRules.SHOW_SECONDS - 3
 		screen:show(AwardsPreview.summary(scenario, ME, "Me"), ME, endsAt)
 	end
 
@@ -115,6 +115,24 @@ describe("AwardsScreen", function()
 		expect(head:FindFirstChildOfClass("Sound")).never.toBeNil() -- the real one keeps its own
 	end)
 
+	it("gives each of the six trays its own stand-in while no trophy is uploaded", function()
+		local real = table.clone(AwardsScreen.Images)
+		for id in real do
+			AwardsScreen.Images[id] = ""
+		end
+		show("full")
+		for id, image in real do
+			AwardsScreen.Images[id] = image
+		end
+		local seen = {}
+		for _, tray in (screen.gui:FindFirstChild("Belt", true) :: Instance):GetChildren() do
+			local icon = text("Art", tray)
+			expect(icon).never.toBe("")
+			expect(seen[icon]).toBeNil()
+			seen[icon] = true
+		end
+	end)
+
 	it("shows only the calm pose of a trophy's sheet under Reduced Motion", function()
 		AwardsScreen.Images.CardGoblin = "rbxassetid://1"
 		show("full")
@@ -127,13 +145,18 @@ describe("AwardsScreen", function()
 
 	it("stops the reveal when it is closed half way", function()
 		local moving = AwardsScreen.new(parent, false)
-		local endsAt = Workspace:GetServerTimeNow() + Config.Round.MatchEndSeconds
+		local endsAt = Workspace:GetServerTimeNow() + AwardRules.SHOW_SECONDS
 		moving:show(AwardsPreview.summary("full", ME, "Me"), ME, endsAt)
 		local body = moving.gui:FindFirstChild("Body") :: Instance
 		expect(#body:GetChildren()).toBeGreaterThan(0)
 		moving:hide()
 		task.wait(0.7) -- past the next tray
 		expect(#body:GetChildren()).toBe(0)
+	end)
+
+	it("stays shut once the awards are over", function()
+		screen:show(AwardsPreview.summary("full", ME, "Me"), ME, Workspace:GetServerTimeNow() - 0.1)
+		expect(screen.gui.Enabled).toBe(false)
 	end)
 
 	it("closes both layers", function()

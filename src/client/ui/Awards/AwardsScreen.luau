@@ -580,17 +580,17 @@ local function countdown(self: AwardsScreen, endsAt: number)
 	end
 end
 
--- Shows one match summary. `localId`: this player's UserId (marks "YOU"). `endsAt`: server time MatchEnd ends
--- (RoundState), 0 for no countdown; AwardRules.window says when the screen closes itself. A player who comes late sees
--- the finished screen at once, or nothing once that time has passed.
+-- Shows one match summary. `localId`: this player's UserId (marks "YOU"). `endsAt`: server time the awards
+-- end and the screen closes itself (not the end of MatchEnd: the map vote comes after), 0 for no countdown. A player
+-- who comes late sees the finished screen at once, or nothing once that time has passed.
 function AwardsScreen.show(self: AwardsScreen, summary: AwardRules.Summary, localId: number, endsAt: number)
 	local now = Workspace:GetServerTimeNow()
-	local closesAt, late = AwardRules.window(now, endsAt)
-	if closesAt > 0 and now >= closesAt then
+	if endsAt > 0 and now >= endsAt then
 		self:hide() -- opening for one frame would take the gamepad selection from the map vote
 		return
 	end
-	self._summary, self._localId, self._endsAt = summary, localId, closesAt
+	local late = AwardRules.isLate(now, endsAt)
+	self._summary, self._localId, self._endsAt = summary, localId, endsAt
 	self._revealAt = if late then -math.huge else os.clock()
 	self._backdrop.Enabled = true
 	self.gui.Enabled = true
@@ -598,8 +598,8 @@ function AwardsScreen.show(self: AwardsScreen, summary: AwardRules.Summary, loca
 	if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
 		GuiService.SelectedObject = self._continue
 	end
-	if closesAt > 0 then
-		task.spawn(countdown, self, closesAt)
+	if endsAt > 0 then
+		task.spawn(countdown, self, endsAt)
 	end
 end
 

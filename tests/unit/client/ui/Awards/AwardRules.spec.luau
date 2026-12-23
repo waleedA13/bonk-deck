@@ -5,7 +5,6 @@ local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local AwardRules = require(StarterPlayer.StarterPlayerScripts.Client.ui.Awards.AwardRules)
-local Config = require(ReplicatedStorage.Shared.Config)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -237,37 +236,20 @@ describe("AwardRules.nameOf", function()
 	end)
 end)
 
-describe("AwardRules.window", function()
+describe("AwardRules.isLate", function()
 	local START = 1000
-	local ENDS = START + Config.Round.MatchEndSeconds
-	local CLOSES = START + math.min(AwardRules.SHOW_SECONDS, Config.Round.MatchEndSeconds)
+	local ENDS = START + AwardRules.SHOW_SECONDS
 
-	it("closes SHOW_SECONDS after the match end starts", function()
-		local closesAt, late = AwardRules.window(START, ENDS)
-		expect(closesAt).toBe(CLOSES)
-		expect(late).toBe(false)
+	it("gives the reveal to everyone who is there when the awards start, slow connections too", function()
+		expect(AwardRules.isLate(START, ENDS)).toBe(false)
+		expect(AwardRules.isLate(START + 0.4, ENDS)).toBe(false)
 	end)
 
-	it("never closes after the match end does", function()
-		local real = AwardRules.SHOW_SECONDS
-		AwardRules.SHOW_SECONDS = Config.Round.MatchEndSeconds + 5
-		local closesAt = AwardRules.window(START, ENDS)
-		AwardRules.SHOW_SECONDS = real
-		expect(closesAt).toBe(ENDS)
+	it("sends a late player straight to the finished screen", function()
+		expect(AwardRules.isLate(START + AwardRules.LATE_SECONDS + 0.1, ENDS)).toBe(true)
 	end)
 
-	it("keeps the same closing time for everyone, however late the summary comes", function()
-		local onTime, slow = AwardRules.window(START + 0.4, ENDS)
-		expect(onTime).toBe(CLOSES)
-		expect(slow).toBe(false) -- a slow connection still gets the reveal
-		local closesAt, late = AwardRules.window(START + AwardRules.LATE_SECONDS + 0.1, ENDS)
-		expect(closesAt).toBe(CLOSES)
-		expect(late).toBe(true) -- straight to the finished screen
-	end)
-
-	it("has no closing time without a match end time", function()
-		local closesAt, late = AwardRules.window(START, 0)
-		expect(closesAt).toBe(0)
-		expect(late).toBe(false)
+	it("is never late without an end time", function()
+		expect(AwardRules.isLate(START, 0)).toBe(false)
 	end)
 end)
