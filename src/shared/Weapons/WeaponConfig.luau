@@ -34,6 +34,10 @@ export type Stats = {
 	-- CombatConfig.MaxHitMultiplier. Shown here so the number is written on the weapon, not hidden.
 	headshotMultiplier: number,
 	scopeFieldOfView: number?, -- camera field of view while scoped (client only, the server never reads it); nil: no scope
+	-- #177: one shot per press on keyboard, mouse and gamepad (holding fire repeats on touch only, so phone players
+	-- aren't asked to tap-spam). Read by the client's fire input; the server paces every weapon by FireRate alike.
+	-- nil: holding fire repeats everywhere.
+	semiAuto: boolean?,
 }
 
 local function weapon(stats: Stats): Stats
@@ -43,18 +47,40 @@ end
 local CARD_STATS: { CardTypes.StatName } = { "Damage", "FireRate", "ProjectileSpeed", "MagSize", "ReloadTime" }
 
 return table.freeze({
-	DefaultWeaponId = "ChickenBlaster" :: WeaponId,
+	-- #177 (owner decision 2026-12-20): everyone spawns with the starter pistol, every round. The Chicken Blaster and
+	-- the Noodle Sniper come only from their weapon cards (`{ kind = "weapon" }` effects), never from a pick.
+	DefaultWeaponId = "StarterPistol" :: WeaponId,
 
 	-- The weapon stats a card can change, by their card engine names. #12 resolves each through
 	-- `CardBuild.stat(build, name, base[name])` inside WeaponStats.get.
 	CardStats = table.freeze(CARD_STATS),
 
-	-- The weapons a player can pick (#12), in the order the pick keys use (1, 2). Each one keeps its own magazine.
-	PickOrder = table.freeze({ "ChickenBlaster", "NoodleSniper" } :: { WeaponId }),
-	-- PLACEHOLDER (#26): after a pick, the new weapon can't fire for this long (no instant swap out of a reload).
+	-- Every weapon once, the starter first (#177). In a match a player holds the starter (key 1) and at most one card
+	-- weapon (key 2, shared/Weapons/WeaponSlots); the Practice Range holds all of them on keys 1 to 3 in this order.
+	-- Each weapon keeps its own magazine.
+	Order = table.freeze({ "StarterPistol", "ChickenBlaster", "NoodleSniper" } :: { WeaponId }),
+	-- PLACEHOLDER (#26): after a swap, the new weapon can't fire for this long (no instant swap out of a reload).
 	SwapSeconds = 0.5,
 
 	Weapons = table.freeze({
+		-- The starter (#177, working name "Foam Popper", the owner names it): a chunky toy pistol firing foam darts,
+		-- semi-automatic, the smallest weapon in the kit. Weaker than both card weapons, still able to win a fight.
+		-- Every number is the issue's placeholder for the balance pass (#26).
+		StarterPistol = weapon({
+			displayName = "Foam Popper",
+			placeholder = true,
+			Damage = 15, -- PLACEHOLDER: 7 darts to knock out
+			FireRate = 3, -- PLACEHOLDER: one dart per press, at most 3 a second
+			ProjectileSpeed = 140, -- PLACEHOLDER: a quick, light dart
+			MagSize = 8, -- PLACEHOLDER
+			ReloadTime = 1.3, -- PLACEHOLDER
+			projectileGravity = 0, -- PLACEHOLDER: no drop
+			projectileRadius = 0.5, -- PLACEHOLDER: a foam dart, as thin as the noodle (the Melon Head reach check needs 0.5)
+			maxRange = 130, -- PLACEHOLDER
+			lastShotMultiplier = 1,
+			headshotMultiplier = 1.5, -- PLACEHOLDER for #26
+			semiAuto = true,
+		}),
 		-- All-rounder: medium-speed squawking chickens (plan, "Weapons"). Alt fire comes in an update.
 		ChickenBlaster = weapon({
 			displayName = "Rubber Chicken Blaster",

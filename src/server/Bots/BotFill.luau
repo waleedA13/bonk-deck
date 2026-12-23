@@ -75,6 +75,20 @@ function BotFill.seatFor(bots: { SeatBot }, phase: string): number?
 	return if pick then pick.id else nil
 end
 
+export type Ranked = { id: number, wins: number } -- wins: round wins this match
+
+-- The bot to remove when the lobby has one too many (a player joined): the fewest round wins, then the lowest id
+-- (the newest, ids count down), so a bot holding a leaver's wins stays. nil with no bot.
+function BotFill.toRemove(bots: { Ranked }): number?
+	local pick: Ranked? = nil
+	for _, bot in bots do
+		if pick == nil or bot.wins < pick.wins or (bot.wins == pick.wins and bot.id < pick.id) then
+			pick = bot
+		end
+	end
+	return if pick then pick.id else nil
+end
+
 export type Leaving = {
 	phase: string,
 	participants: number, -- in the match, the leaver included

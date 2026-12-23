@@ -268,17 +268,18 @@ describe("DeckBuilderScreen", function()
 		end
 		expect(rows > 0).toBe(true)
 
-		-- a PC page holds 8 of the 15 cards; the arrows wrap past either end; a rarity chip filters
+		-- a PC page holds 8 of the 17 starter cards (15 launch cards and 2 weapon cards, #177): pages of 8, 8 and 1;
+		-- the arrows wrap past either end; a rarity chip filters
 		expect(#screen.shown).toBe(8)
-		screen.page = 2
-		DeckBuilderScreen.showPage(screen)
-		expect(#screen.shown).toBe(7)
 		screen.page = 3
+		DeckBuilderScreen.showPage(screen)
+		expect(#screen.shown).toBe(#Config.Deck.StarterCards - 16)
+		screen.page = 4
 		DeckBuilderScreen.showPage(screen)
 		expect(screen.page).toBe(1)
 		screen.page = 0
 		DeckBuilderScreen.showPage(screen)
-		expect(screen.page).toBe(2)
+		expect(screen.page).toBe(3)
 		screen.tier = "Epic"
 		DeckBuilderScreen.showPage(screen)
 		expect(#screen.shown).toBe(2) -- the two Goated launch cards

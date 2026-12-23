@@ -26,6 +26,12 @@ local CEILING = { Mid = 0.13, Based = 0.16, Goated = 0.25, AuraFarmer = 0.3, Bra
 -- An Upgrade may measure a little under zero (the duel underrates some), never clearly worse than no card.
 local FLOOR = -0.015
 
+-- #177: a weapon card swaps the starter pistol for a whole weapon, a deliberate power spike (TTV, Vee), so the duel
+-- prices it far above a stat card of its rarity. It is held to the floor only; its number goes in the vault.
+local function isWeaponCard(card: any): boolean
+	return card.effects[1] ~= nil and card.effects[1].kind == "weapon"
+end
+
 local values: { [string]: number } = {}
 for _, card in Cards.all() do
 	local value = CardPower.cardValue(card.id, Random.new(SEED), TRIALS)
@@ -56,7 +62,7 @@ describe("card balance (#26)", function()
 		for _, card in Cards.all() do
 			local value = values[card.id]
 			local ceiling = (CEILING :: any)[card.rarity]
-			if card.type == "Upgrade" and value and ceiling then
+			if card.type == "Upgrade" and value and ceiling and not isWeaponCard(card) then
 				expect(`{card.id} ok={value <= ceiling} ({string.format("%.3f", value)})`).toBe(
 					`{card.id} ok=true ({string.format("%.3f", value)})`
 				)
