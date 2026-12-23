@@ -31,7 +31,7 @@ export type Reject =
 	| "NotHeld" -- #177: a PickWeapon for a weapon the player holds no weapon card for
 
 -- A Fire payload after its shape and values were checked.
-export type Fire = { shotId: number, origin: Vector3, direction: Vector3, firedAt: number }
+export type Fire = { shotId: number, origin: Vector3, direction: Vector3, aim: Vector3?, firedAt: number }
 
 export type FireGate = { nextShotAt: number }
 export type Limit = { windowStart: number, count: number }
@@ -101,7 +101,11 @@ function ShotRules.parseFire(value: unknown): (Fire?, Reject?)
 		return nil, "BadTime"
 	end
 
-	return { shotId = shotId, origin = origin, direction = direction.Unit, firedAt = firedAt }, nil
+	return { shotId = shotId, origin = origin, direction = direction.Unit, aim = nil, firedAt = firedAt }, nil
+end
+
+function ShotRules.aimDirection(_chest: Vector3, direction: Vector3, _aim: Vector3?): Vector3
+	return direction
 end
 
 -- A shot id must be newer than the player's last accepted one, by at most MaxShotIdGap. With none accepted yet (nil:
