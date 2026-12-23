@@ -31,13 +31,18 @@ end
 -- Per weapon, in its own units from the grip. A rig hand's grip points the weapon along the hand's -Y, so with no
 -- bend the arm runs straight back from the grip; `wrist` and `elbow` tip it down (pitch) and out (roll).
 ViewmodelArms.POSES = table.freeze({
+	-- #177: the pistol's two-hand hold, the left hand cupped under the short body just ahead of the grip.
+	StarterPistol = {
+		Right = { grip = CFrame.new(0, 0.22, 0), wrist = deg(15, 0, -20), elbow = deg(30, 0, -10) },
+		Left = { grip = CFrame.new(0, 0.3, -0.75) * deg(0, 0, -60), wrist = deg(20, 0, 20), elbow = deg(30, 0, 10) },
+	},
 	ChickenBlaster = {
 		Right = { grip = CFrame.new(0, 0.22, 0), wrist = deg(15, 0, -20), elbow = deg(30, 0, -10) },
 		Left = { grip = CFrame.new(0, 0.68, -1.95) * deg(0, 0, -60), wrist = deg(20, 0, 20), elbow = deg(30, 0, 10) },
 	},
 	NoodleSniper = {
 		Right = { grip = CFrame.new(0, 0.22, 0), wrist = deg(15, 0, -20), elbow = deg(30, 0, -10) },
-		Left = { grip = CFrame.new(0, 0.45, -3) * deg(0, 0, -60), wrist = deg(20, 0, 20), elbow = deg(30, 0, 10) },
+		Left = { grip = CFrame.new(0, -0.35, -1.75) * deg(0, 0, -60), wrist = deg(20, 0, 20), elbow = deg(30, 0, 10) },
 	},
 }) :: { [string]: Pose }
 

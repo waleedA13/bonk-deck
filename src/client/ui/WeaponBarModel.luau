@@ -1,5 +1,5 @@
 --!strict
--- The weapon strip's logic (#82), pure: which slots show, which is held or locked, and the ammo text.
+-- The weapon strip's logic (#82), pure: which slots show and with which key, which is held, and the ammo text.
 -- WeaponBar draws what these return. Spec: tests/unit/client/ui/WeaponBarModel.spec.luau
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -8,15 +8,21 @@ local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 
 local WeaponBarModel = {}
 
-export type Slot = { id: string, key: string, held: boolean, locked: boolean }
+export type Slot = { id: string, key: string, held: boolean, shown: boolean }
 
--- One slot per weapon in pick order, keyed by its number key. Once picks close (#13, workspace `WeaponPicksOpen`
--- false) only the held weapon can be used, so the others lock; nil means open, as the combat controller reads it.
-function WeaponBarModel.slots(heldId: string?, picksOpen: boolean?): { Slot }
+-- One slot per weapon in WeaponConfig.Order (#177). A weapon in `heldList` (the held weapons in slot order, from
+-- shared/Weapons/WeaponSlots) is shown with its number key; the rest are hidden: the starter alone before a weapon
+-- card, the starter and the card weapon after one, all three in the Practice Range.
+function WeaponBarModel.slots(heldId: string?, heldList: { string }): { Slot }
 	local slots = {}
-	for i, id in WeaponConfig.PickOrder do
-		local held = id == heldId
-		table.insert(slots, { id = id, key = tostring(i), held = held, locked = not held and picksOpen == false })
+	for _, id in WeaponConfig.Order do
+		local index = table.find(heldList, id)
+		table.insert(slots, {
+			id = id,
+			key = if index then tostring(index) else "",
+			held = id == heldId,
+			shown = index ~= nil,
+		})
 	end
 	return slots
 end

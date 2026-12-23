@@ -3,6 +3,7 @@
 -- button open SettingsPanel over the game. While it is open the combat controls are off, the mouse is free (set
 -- every frame after the camera, because first person locks it again) and gamepad B closes it. On PC in first
 -- person the mouse is locked, so P is the way in there; the gear is for touch and for when the mouse is free.
+-- In a match the window also has BACK TO MENU, the way out on a gamepad (setLeave).
 -- Each value is a local Player attribute (SettingsModel.attribute) that the owning code reads: the HUD and draft
 -- screen read Meme Mode, Input reads sensitivity and auto-fire, #23 reads the volumes. Field of view
 -- and the mouse's sensitivity (UserInputService.MouseDeltaSensitivity) are applied here; touch and gamepad
@@ -27,6 +28,8 @@ local FREE_MOUSE = "BonkSettingsMouse"
 local opened = false
 local openFn: (() -> ())? = nil
 local closeFn: (() -> ())? = nil
+local opening: (() -> boolean)? = nil
+local leave: (() -> ())? = nil
 
 -- The current value of a setting (the local attribute, or its default).
 function SettingsController.get(id: string): number
@@ -47,6 +50,13 @@ function SettingsController.close()
 	if closeFn then
 		closeFn()
 	end
+end
+
+-- The main menu's side of BACK TO MENU: `onOpening` runs as the window opens and says whether the button shows (only
+-- in a match), `onLeave` goes to the menu once the window has closed.
+function SettingsController.setLeave(onOpening: () -> boolean, onLeave: () -> ())
+	opening = onOpening
+	leave = onLeave
 end
 
 local function apply(id: string, value: number)
@@ -107,6 +117,11 @@ function SettingsController.start()
 
 	local panel = SettingsPanel.new(backdrop, apply, function()
 		SettingsController.close()
+	end, function()
+		SettingsController.close()
+		if leave then
+			leave()
+		end
 	end)
 
 	local combat = CombatInput.get().Fire.Parent :: InputContext
@@ -139,7 +154,7 @@ function SettingsController.start()
 		for _, item in SettingsModel.ITEMS do
 			values[item.id] = SettingsController.get(item.id)
 		end
-		panel.show(values)
+		panel.show(values, opening ~= nil and opening())
 		backdrop.Visible = true
 		-- Turning combat off releases a held Scope too (checked in Studio), and the scope puts back the field of view
 		-- and sensitivity it saved, before any slider here can change them.

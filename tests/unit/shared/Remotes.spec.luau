@@ -14,8 +14,9 @@ local expect = JestGlobals.expect
 -- DeckSaveResult and DeckState (#104: saving a deck and the deck builder's data), and OpenPack, PackResult and
 -- PackState (#107: opening an earned pack, and the unopened count), and MapVote, MapVoteOpen, MapVoteTally and
 -- MapVoteResult (#128: the vote for the next map), and SetReady (#135: PLAY and the menu move a player in and out of
--- the match), and LauncherFired (#84: a food launcher's plate was stepped on, for the telegraph), and
--- OpenPracticeRange, LeavePracticeRange and RangeTeleportFailed (#24: the teleports to the Practice Range and back).
+-- the match), and LauncherFired (#84: a food launcher's plate was stepped on, for the telegraph), and EquipSkin (#182:
+-- the skin picker's pick), and OpenPracticeRange, LeavePracticeRange and RangeTeleportFailed (#24: the teleports to
+-- the Practice Range and back).
 local EXPECTED = {
 	"Fire",
 	"ShotFired",
@@ -44,6 +45,7 @@ local EXPECTED = {
 	"PackResult",
 	"PackState",
 	"LauncherFired",
+	"EquipSkin",
 	"OpenPracticeRange",
 	"LeavePracticeRange",
 	"RangeTeleportFailed",
