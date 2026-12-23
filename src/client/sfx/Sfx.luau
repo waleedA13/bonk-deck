@@ -74,6 +74,12 @@ local function root(): Folder
 	return created
 end
 
+-- The fader a source outside SoundManifest wires into (the pack machine's looping hum, #111).
+function Sfx.bus(name: string): AudioFader
+	root()
+	return faders[name]
+end
+
 local function takes(name: string, sound: SoundManifest.Sound): { AudioPlayer }
 	local cached = players[name]
 	if cached then
