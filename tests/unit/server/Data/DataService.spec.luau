@@ -424,8 +424,21 @@ describe("DataService sessions", function()
 		end
 	end)
 
-	-- What a Creator Hub shutdown does (#47): the player sees Roblox's own notice (Error Code 288), not our message.
-	it("kicks nobody when a shutdown ends the session after the player is gone", function()
+	-- The usual order (seen on a Studio stop, #171): PlayerRemoving first, so the leave saves and the shutdown finds no
+	-- session. The player can still be parented to Players while PlayerRemoving runs, so `left` stays unset here.
+	it("saves on the leave and kicks nobody when a shutdown makes the player leave first", function()
+		local s = setup()
+		local player = fakePlayer(12)
+		s.service:playerAdded(player)
+		s.service:playerRemoving(player)
+		expect(s.profiles.Player_12.ended).toBe(1)
+		s.profiles.Player_12:finish("Shutdown")
+		expect(s.kicked[player]).toBe(nil)
+		expect(s.service:loadedCount()).toBe(0)
+	end)
+
+	-- The race: the player is gone, but the shutdown ends the session before PlayerRemoving reaches DataService.
+	it("kicks nobody when a shutdown ends the session of a player who is already gone", function()
 		local s = setup()
 		local player = fakePlayer(12)
 		s.service:playerAdded(player)

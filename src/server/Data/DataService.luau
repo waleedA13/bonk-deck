@@ -9,9 +9,9 @@
 --            never be written over real data.
 --   refused  the session started but the data is from a newer version of the game or invalid: end the session
 --            without touching the data (ProfileStore writes back exactly what it loaded) and kick.
--- Sessions end on leave (EndSession saves and releases the lock) and, on shutdown, through ProfileStore's own
--- BindToClose, which saves every active profile in parallel. If another server takes the session, the player is
--- kicked here so two servers never both change their progress.
+-- Sessions end on leave (EndSession saves and releases the lock). On shutdown, ProfileStore's own BindToClose waits
+-- for those saves and saves every profile that is still active, in parallel. If another server
+-- takes the session, the player is kicked here so two servers never both change their progress.
 -- Decks (#104): saveDeck checks a deck with DeckRules before it replaces the saved one; deckFor gives the deck a match
 -- plays with, checked again, because the rules or the catalog may have changed since it was saved.
 -- Grants (awardMatch) are paid once per match id, only to a profile whose session is still active, and saved right
@@ -103,7 +103,7 @@ DataService.Messages = table.freeze({
 	NewerVersion = "This server is running an older version of the game. Please rejoin in a moment.",
 	NeedsRepair = "Your progress couldn't be loaded and needs a fix from the team. Please report this to us.",
 	SessionTaken = "Your progress was opened on another server. Please rejoin.",
-	-- A fallback (#171): on a Creator Hub shutdown players are already gone and see Roblox's own notice (Error Code 288).
+	-- A fallback (#171): on a Creator Hub shutdown or restart, players see Roblox's own notice (Error Code 288) instead.
 	-- Kept for a shutdown that still has players in the game: without it they'd be told another server took their save.
 	Shutdown = "This server is shutting down. Your progress is being saved. Please rejoin in a moment.",
 })
