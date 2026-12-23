@@ -9,6 +9,7 @@ local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local Cards = require(ReplicatedStorage.Shared.Cards)
 local CardText = require(ReplicatedStorage.Shared.Cards.CardText)
 local HudModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.HudModel)
+local TouchLayout = require(StarterPlayer.StarterPlayerScripts.Client.Input.TouchLayout)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -148,6 +149,69 @@ describe("HudModel.scale", function()
 		local phone = Vector2.new(667, 375)
 		local drawn = (HudModel.Sizes.Margin + HudModel.Sizes.Vitals.X) * HudModel.scale(phone)
 		expect(drawn <= phone.X / 2).toBe(true)
+	end)
+end)
+
+describe("HudModel.popBox", function()
+	-- Safe areas under Roblox's top bar: the smallest phone, the Galaxy A06, two common phones, a tablet and PC.
+	local SAFE = {
+		Vector2.new(568, 262),
+		Vector2.new(705, 280),
+		Vector2.new(667, 317),
+		Vector2.new(748, 332),
+		Vector2.new(1024, 710),
+		Vector2.new(1280, 662),
+		Vector2.new(1920, 1022),
+	}
+
+	it("sits beside the crosshair, level with it, where there is room under the round timer", function()
+		local safe = Vector2.new(1280, 662)
+		local s = HudModel.scale(safe)
+		local box = HudModel.popBox(safe)
+		expect(box.Min.X).toBeCloseTo(safe.X / 2 + HudModel.Sizes.PopGap * s, 3)
+		expect((box.Min.Y + box.Max.Y) / 2).toBeCloseTo(safe.Y / 2, 3)
+		expect(box.Width).toBeCloseTo(HudModel.Sizes.Pop.X * s, 3)
+	end)
+
+	it("never covers the round timer, the gear, the weapon strip or the middle of the screen", function()
+		for _, safe in SAFE do
+			local s = HudModel.scale(safe)
+			local box = HudModel.popBox(safe)
+			local timerRight = safe.X / 2 + HudModel.Sizes.Pill.X / 2 * s
+			local timerBottom = (HudModel.Sizes.Margin + HudModel.Sizes.Pill.Y) * s
+			expect(box.Min.X >= timerRight or box.Min.Y >= timerBottom).toBe(true)
+			expect(box.Min.X).toBeGreaterThan(safe.X / 2)
+			expect(box.Min.Y).toBeGreaterThanOrEqual(0)
+			expect(box.Max.Y).toBeLessThan(safe.Y - (HudModel.Sizes.Margin + 92) * s) -- 92: WeaponBar.SIZE.Y
+			local gear = TouchLayout.compute(safe, { left = 0, top = 0, right = 0, bottom = 0 }).Settings
+			expect(box.Max.X).toBeLessThan(gear.center.X - gear.size / 2)
+		end
+	end)
+
+	it("stays clear of the touch buttons, but for DODGE's rim on the smallest phone", function()
+		for _, safe in SAFE do
+			local box = HudModel.popBox(safe)
+			local buttons = TouchLayout.compute(safe, { left = 0, top = 0, right = 0, bottom = 0 })
+			for _, id in { "Fire", "Jump", "Dodge", "Gadget" } do
+				local b = buttons[id]
+				local under = box.Max.Y - (b.center.Y - b.size / 2)
+				if under > 0 and box.Max.X - (b.center.X - b.size / 2) > 0.01 then
+					expect(id).toBe("Dodge")
+					expect(safe.X).toBe(568)
+					expect(under).toBeLessThan(7)
+				end
+			end
+		end
+	end)
+
+	it("keeps the card tall enough for the phone minimum and wide enough for its effect line", function()
+		for _, safe in SAFE do
+			local box = HudModel.popBox(safe)
+			-- every text box on the card is at least a tenth of its height (UiKit.card)
+			expect(box.Height / 10).toBeGreaterThan(UiStyle.MinText)
+			-- "+20% move speed" is 99 px wide at 14 px (measured), in a box 0.92 of the card's width
+			expect(box.Width * 0.92).toBeGreaterThan(100)
+		end
 	end)
 end)
 

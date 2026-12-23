@@ -6,7 +6,8 @@
 --   top-left      fan of owned-card icons (style sheet: top-left on every device, clear of the move stick)
 --   corner        HP number and bar bottom-left, no panel behind them; on touch top-left under the owned cards
 --                 (the thumbstick is bottom-left). Ammo is #82's weapon strip, not this HUD.
---   beside centre card pop: one big card right of the crosshair for about a second (draft pick, Curse hit)
+--   beside centre card pop: one big card right of the crosshair for about a second (draft pick, Curse hit); on a
+--                 phone top right, clear of the timer and the weapon strip (HudModel.popBox)
 --   screen edge   storm warning: a danger-colour frame and an arrow toward the safe zone (own gui, viewport
 --                 coordinates, so the arrow lines up with Camera:WorldToViewportPoint)
 -- One UIScale fits the design sizes to the screen (HudModel.scale). Setters only write when given new values;
@@ -351,6 +352,9 @@ function Hud.applyScale(hud: Hud, safeArea: Vector2)
 	local s = HudModel.scale(safeArea)
 	hud.scale.Scale = s
 	hud.root.Size = UDim2.fromScale(1 / s, 1 / s)
+	local box = HudModel.popBox(safeArea)
+	hud.pop.Position = UDim2.fromOffset(math.round(box.Min.X / s), math.round((box.Min.Y + box.Max.Y) / 2 / s))
+	hud.pop.Size = UDim2.fromOffset(math.round(box.Width / s), math.round(box.Height / s))
 end
 
 function Hud.setRound(hud: Hud, round: number)

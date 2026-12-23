@@ -122,6 +122,21 @@ describe("Hud layout", function()
 		Hud.applyScale(hud, Vector2.new(1920, 1080))
 		expect(hud.scale.Scale).toBeCloseTo(HudModel.MAX_SCALE, 4)
 	end)
+
+	it("draws the card pop where HudModel.popBox puts it on every screen", function()
+		for _, safe in { Vector2.new(568, 262), Vector2.new(705, 280), Vector2.new(1280, 662) } do
+			Hud.applyScale(hud, safe)
+			local s, box = hud.scale.Scale, HudModel.popBox(safe)
+			local size, position = hud.pop.Size, hud.pop.Position
+			local function near(drawn: number, wanted: number)
+				expect(math.abs(drawn - wanted)).toBeLessThan(1) -- offsets are whole design px
+			end
+			near(size.X.Offset * s, box.Width)
+			near(size.Y.Offset * s, box.Height)
+			near(position.X.Offset * s, box.Min.X)
+			near((position.Y.Offset - size.Y.Offset / 2) * s, box.Min.Y)
+		end
+	end)
 end)
 
 describe("Hud setters", function()

@@ -1,7 +1,8 @@
 --!strict
 -- The kill feed (#17), look approved by shakoifish-dotcom on 2026-12-13 (feed A): navy pills top-right, newest on
 -- top, "attacker [weapon] victim"; lines with the local player get a yellow outline. Rules in KillFeedModel (spec).
--- Redrawn only when a line comes or goes (a Knockout, or prune once a second), never per frame.
+-- Redrawn only when a line comes or goes (a Knockout, or prune once a second) or the screen changes size, never per
+-- frame.
 -- Weapon icons are drawn from frames until #10's art exists.
 
 local Players = game:GetService("Players")
@@ -17,9 +18,8 @@ local KillFeedModel = require(script.Parent.KillFeedModel)
 local KillFeed = {}
 
 local Colors = UiStyle.Colors
-local LINE_HEIGHT = 30 -- px
+local LINE_HEIGHT = KillFeedModel.LINE_HEIGHT
 local ICON = 34 -- px wide
-local NAME_WIDTH = 104 -- px, fits NAME_MAX at 16 px on a phone
 local ICON_COLORS = table.freeze({
 	ChickenBlaster = UiStyle.World.RubberYellow,
 	NoodleSniper = UiStyle.World.BerryMilk,
@@ -32,6 +32,7 @@ export type Namer = (userId: number) -> string
 type State = {
 	feed: KillFeedModel.Feed,
 	list: Frame,
+	layout: KillFeedModel.Layout,
 	name: Namer,
 	running: boolean,
 	connections: { RBXScriptConnection },
@@ -55,12 +56,20 @@ local function stroke(object: GuiObject, color: Color3, thickness: number)
 	s.Parent = object
 end
 
-local function nameLabel(parent: Instance, text: string, order: number, align: Enum.TextXAlignment)
+local function nameLabel(parent: Instance, text: string, order: number, align: Enum.TextXAlignment, width: number)
 	local label = UiKit.label(`Name{order}`, parent, 16)
 	label.LayoutOrder = order
-	label.Size = UDim2.fromOffset(NAME_WIDTH, LINE_HEIGHT - 8)
+	label.Size = UDim2.fromOffset(width, LINE_HEIGHT - 8)
 	label.TextXAlignment = align
-	label.Text = KillFeedModel.name(text)
+	label.Text = if text == "" then "?" else text
+	-- One line at 16 px, or 14 when the name is long. Not TextScaled: it wraps, and wrapped text can lose its "...".
+	label.TextScaled = false
+	label.TextWrapped = false
+	label.TextSize = 16
+	if label.TextBounds.X > width then
+		label.TextSize = UiStyle.MinText
+	end
+	label.TextTruncate = Enum.TextTruncate.AtEnd
 end
 
 -- A small weapon badge: a coloured slab with an ink outline (Storm gets a jagged red bolt shape).
@@ -102,6 +111,9 @@ local function redraw(s: State)
 		end
 	end
 	for i, line in s.feed.lines do
+		if i > s.layout.lines then
+			break -- no room for the older ones on this screen
+		end
 		local pill = UiKit.panel(`Line{i}`, s.list)
 		pill.LayoutOrder = i
 		pill.AutomaticSize = Enum.AutomaticSize.X
@@ -120,10 +132,10 @@ local function redraw(s: State)
 		row.SortOrder = Enum.SortOrder.LayoutOrder
 		row.Parent = pill
 		if line.attacker then
-			nameLabel(pill, s.name(line.attacker), 1, Enum.TextXAlignment.Right)
+			nameLabel(pill, s.name(line.attacker), 1, Enum.TextXAlignment.Right, s.layout.nameWidth)
 		end
 		icon(pill, line.icon)
-		nameLabel(pill, s.name(line.victim), 3, Enum.TextXAlignment.Left)
+		nameLabel(pill, s.name(line.victim), 3, Enum.TextXAlignment.Left, s.layout.nameWidth)
 	end
 end
 
@@ -152,17 +164,33 @@ function KillFeed.start()
 	list.Name = "Lines"
 	list.BackgroundTransparency = 1
 	list.AnchorPoint = Vector2.new(1, 0)
-	list.Position = UDim2.new(1, -10, 0, 64) -- under the HUD's top row
-	list.Size = UDim2.fromOffset(2 * NAME_WIDTH + ICON + 40, KillFeedModel.MAX_LINES * (LINE_HEIGHT + 5))
 	local layout = Instance.new("UIListLayout")
 	layout.HorizontalAlignment = Enum.HorizontalAlignment.Right
-	layout.Padding = UDim.new(0, 5)
+	layout.Padding = UDim.new(0, KillFeedModel.LINE_GAP)
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
 	layout.Parent = list
 	list.Parent = gui
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
-	local s: State = { feed = KillFeedModel.new(), list = list, name = defaultName, running = true, connections = {} }
+	local s: State = {
+		feed = KillFeedModel.new(),
+		list = list,
+		layout = KillFeedModel.layout(gui.AbsoluteSize),
+		name = defaultName,
+		running = true,
+		connections = {},
+	}
 	state = s
+	local function fit()
+		s.layout = KillFeedModel.layout(gui.AbsoluteSize)
+		list.Position = UDim2.new(1, -KillFeedModel.RIGHT, 0, KillFeedModel.TOP)
+		list.Size = UDim2.fromOffset(
+			KillFeedModel.lineWidth(s.layout.nameWidth),
+			s.layout.lines * (LINE_HEIGHT + KillFeedModel.LINE_GAP)
+		)
+		redraw(s)
+	end
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit) -- dies with the gui
+	fit()
 	task.spawn(function()
 		while s.running do
 			task.wait(1)

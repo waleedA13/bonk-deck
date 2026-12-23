@@ -5,7 +5,7 @@
 --   bigger and lit with a yellow key; the others are dimmer. #177: only held weapons show (the starter pistol, the
 --   weapon card's weapon, all three in the Practice Range); #178 restyles the bar.
 -- On touch the strip sits left of #18's jump button (where the HUD's ammo used to be) and a tap on a weapon picks
--- it, through an InputBinding with its UIButton on CombatInput's Weapon action (the #18 pattern).
+-- it, through an InputBinding with its UIButton on CombatInput's Weapon action (the #18 pattern); no number keys there.
 -- Shows and hides with the first-person weapon (Viewmodel.isShown). Logic and its spec: WeaponBarModel.
 
 local Players = game:GetService("Players")
@@ -236,6 +236,12 @@ function WeaponBar.start()
 			strip.Position = UDim2.new(1, -clearRight / s, 1, -m)
 		else
 			strip.Position = UDim2.new(1, -m, 1, -m)
+		end
+		local keys = WeaponBarModel.showsKeys(UserInputService.PreferredInput)
+		for _, view in views do
+			view.key.Visible = keys
+			local icon = view.viewport.Parent :: Frame
+			icon.Position = UDim2.new(0.5, 0, 1, if keys then -WeaponBar.TEXT.Key - 2 else 0) -- down into the key's place
 		end
 		refresh()
 	end

@@ -1,9 +1,11 @@
 --!strict
--- The touch buttons show only on touch, even after another screen (the main menu) switches their ScreenGui back on.
+-- The touch buttons show only on touch, even after another screen (the main menu) switches their ScreenGui back on,
+-- and their words stay readable on the smallest button.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local TouchControls = require(StarterPlayer.StarterPlayerScripts.Client.Input.TouchControls)
 
 local describe = JestGlobals.describe
@@ -47,5 +49,18 @@ describe("TouchControls.showFor", function()
 		expect(pad.Visible).toBe(false)
 		TouchControls.showFor(gui, Enum.PreferredInput.Touch, false)
 		expect(pad.Visible).toBe(true)
+	end)
+end)
+
+describe("TouchControls.roundButton", function()
+	it("fits DODGE on the smallest button at the phone's smallest text size", function()
+		local button = TouchControls.roundButton("Dodge", Instance.new("Frame"), "DODGE", UiStyle.Colors.Curse)
+		local limit = button:FindFirstChildOfClass("UITextSizeConstraint")
+		local padding = button:FindFirstChildOfClass("UIPadding")
+		assert(limit and padding, "a round button has a text limit and padding")
+		expect(limit.MinTextSize).toBe(UiStyle.MinText)
+		-- 48 px: TouchLayout's smallest button. DODGE is 44 px wide in the house font at 14 px (measured in Studio).
+		expect(48 * (1 - padding.PaddingLeft.Scale - padding.PaddingRight.Scale)).toBeGreaterThan(44)
+		expect(48 * (1 - padding.PaddingTop.Scale - padding.PaddingBottom.Scale)).toBeGreaterThan(UiStyle.MinText)
 	end)
 end)
