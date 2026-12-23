@@ -26,6 +26,8 @@ require(script.Combat.CombatService).start()
 -- The draft between rounds (#16): listens to the round loop, so it starts first and sees the first Intermission.
 -- It also loads the card catalog, so a broken card file fails at server start.
 require(script.Draft.DraftService).start()
+-- #105: the PlayCard remote. Drops every request while Config.Hands.Enabled is false.
+require(script.Hands.HandService).start()
 -- #22: bots fill empty slots and take over leavers; listens to the round loop, so it starts before it.
 require(script.Bots.BotService).start()
 

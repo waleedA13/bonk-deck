@@ -105,6 +105,7 @@ local Config = table.freeze({
 		LaterDeal = 3, -- cards dealt in each later round, added to the ones kept
 		MaxCards = 10, -- deck cards held at most; the character card comes on top (owner, PR #148)
 		MaxRounds = 5, -- replaces Match.MaxRounds while hands are on
+		PlayRequestsPerSecond = 15, -- PLACEHOLDER: PlayCard rate limit (an honest client empties a full hand: 11)
 	}),
 
 	-- Earned card packs and card levels (#107; design: vault Ideas/Bonk Deck Hands, Decks and Character Cards.md).
