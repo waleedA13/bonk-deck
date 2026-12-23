@@ -48,7 +48,7 @@ end
 return table.freeze({
 	-- Combat (#4) ------------------------------------------------------------------------------------------------
 
-	-- Client to server: (Types.FirePayload). "I fired": shot id, origin, direction, time. The server rate limits it,
+	-- Client to server: (Types.FirePayload). "I fired": shot id, origin, direction, aimed point, time. The server rate limits it,
 	-- checks every field is the right type and finite, then fire rate, ammo and the origin against its own
 	-- buffered position before it records the shot. Hits never come from the client: the server simulates every
 	-- accepted shot itself (server/Combat). `shotId` and `firedAt` are the client's own claims and untrusted (see
