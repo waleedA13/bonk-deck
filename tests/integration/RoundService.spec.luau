@@ -246,6 +246,39 @@ describe("RoundService", function()
 		end)
 	end)
 
+	it("keeps a participant in the round while their new body loads, even with the old one gone (#170)", function()
+		local holding = false
+		local release = Instance.new("BindableEvent")
+		RoundService.addParticipant(-914, function(at: CFrame): Model?
+			if holding then
+				release.Event:Wait()
+			end
+			return rig(-914, at)
+		end)
+		RoundService.step(RoundService.snapshot().endsAt) -- a round with -914 in it
+		local old = RoundService.standing()[-914]
+		assert(old, "-914 has a body")
+		RoundService.step(RoundService.snapshot().endsAt) -- time up: the draft
+		expect(RoundService.snapshot().phase).toBe("Draft")
+
+		old:Destroy()
+		holding = true
+		local start = RoundService.snapshot().endsAt
+		RoundService.step(start) -- the next round: the new body is loading
+		RoundService.step(start + 0.1)
+		expect(RoundService.snapshot().phase).toBe("Round")
+		expect(RoundService.snapshot().knockoutOrder).toEqual({})
+
+		holding = false
+		release:Fire()
+		task.wait()
+		RoundService.step(start + 0.2)
+		expect(RoundService.standing()[-914] ~= nil).toBe(true)
+		RoundService.removeParticipant(-914)
+		release:Destroy()
+		RoundService.step(RoundService.snapshot().endsAt) -- time up: back to the draft
+	end)
+
 	it("tells the phase on its own, without a snapshot (#170)", function()
 		expect(RoundService.phase()).toBe("Draft")
 		RoundService.step(RoundService.snapshot().endsAt)
