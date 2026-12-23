@@ -6,13 +6,13 @@
 -- Specs: tests/unit/client/ui/Awards/
 
 local GuiService = game:GetService("GuiService")
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local Fighters = require(script.Parent.Parent.Parent.Fighters)
 local LunchSet = require(script.Parent.Parent.LunchSet)
 local UiKit = require(script.Parent.Parent.UiKit)
 local AwardRules = require(script.Parent.AwardRules)
@@ -240,20 +240,6 @@ function AwardsScreen.new(parent: Instance, reducedMotion: boolean): AwardsScree
 	return self
 end
 
-local function bodyOf(line: AwardRules.StatLine): Model?
-	if not line.isBot then
-		local player = Players:GetPlayerByUserId(line.id)
-		return if player then player.Character else nil
-	end
-	local bots = Workspace:FindFirstChild("Bots")
-	for _, model in if bots then bots:GetChildren() else {} do
-		if model:IsA("Model") and model:GetAttribute("BotId") == line.id then
-			return model
-		end
-	end
-	return nil
-end
-
 -- Stands a still copy of `body` in `view`, from the thighs up; false when there is no whole character to copy. A
 -- ViewportFrame with nothing moving in it draws once, so this costs nothing per frame.
 local function stand(view: ViewportFrame, body: Model): boolean
@@ -315,7 +301,7 @@ local function drawWinner(body: Frame, layout: AwardsLayout.Layout, mvp: AwardRu
 	view.LightColor = Color3.new(1, 1, 1)
 	view.Active = false
 	view.Parent = holder
-	local model = if mvp then bodyOf(mvp) else nil
+	local model = if mvp then Fighters.find(mvp.id) else nil
 	if not (model and stand(view, model)) then
 		local headshot = if mvp
 				and not mvp.isBot
