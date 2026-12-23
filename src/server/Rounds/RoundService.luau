@@ -159,6 +159,14 @@ local function aliveIds(): { number }
 	return list
 end
 
+local function aliveCount(): number
+	local n = 0
+	for _ in alive do
+		n += 1
+	end
+	return n
+end
+
 -- The humans in the match (DataRuntime takes Players).
 local function humans(only: { [number]: boolean }?): { Player }
 	local list = {}
@@ -168,6 +176,11 @@ local function humans(only: { [number]: boolean }?): { Player }
 		end
 	end
 	return list
+end
+
+-- The phase alone, for code that runs every frame: `snapshot` builds a new set of tables (#170).
+function RoundService.phase(): Types.RoundPhase
+	return phase
 end
 
 function RoundService.snapshot(): Snapshot
@@ -699,9 +712,17 @@ function RoundService.step(at: number?)
 		end
 	elseif phase == "Round" then
 		-- a character that went away without dying (a bot model destroyed, a failed load) is out too
-		for id in table.clone(alive) do
+		-- (collected first, because knockedOut changes `alive`; no table on a frame where everyone is still there, #170)
+		local gone: { Participant }? = nil
+		for id in alive do
 			local p = participants[id]
 			if p and not p.respawning and p.character ~= nil and humanoidOf(p) == nil then
+				gone = gone or {}
+				table.insert(gone :: { Participant }, p)
+			end
+		end
+		if gone then
+			for _, p in gone do
 				-- a Humanoid at 0 health is a death whose Died hasn't fired yet: its cause is the map mark or combat
 				local character = p.character :: Model
 				local humanoid = if character.Parent then character:FindFirstChildOfClass("Humanoid") else nil
@@ -710,9 +731,11 @@ function RoundService.step(at: number?)
 		end
 		stormTick(t)
 		local timedOut = t >= phaseEndsAt
-		local over, winner = MatchRules.roundOver(aliveIds(), timedOut)
-		if over then
-			finishRound(winner, t, timedOut)
+		if timedOut or aliveCount() <= 1 then -- otherwise MatchRules.roundOver can't be true: skip building its list
+			local over, winner = MatchRules.roundOver(aliveIds(), timedOut)
+			if over then
+				finishRound(winner, t, timedOut)
+			end
 		end
 	elseif t >= phaseEndsAt then
 		local nextPhase: Types.RoundPhase = RoundFlow.after(phase, { players = count(), matchOver = false })
