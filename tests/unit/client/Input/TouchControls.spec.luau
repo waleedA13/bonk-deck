@@ -60,4 +60,8 @@ describe("TouchControls.isPress", function()
 		expect(TouchControls.isPress(Enum.UserInputType.Touch, Enum.UserInputState.End)).toBe(false)
 		expect(TouchControls.isPress(Enum.UserInputType.MouseMovement, Enum.UserInputState.Change)).toBe(false)
 	end)
+
+	it("never takes the finger holding fire, whatever state it arrives in", function()
+		expect(TouchControls.isPress(Enum.UserInputType.Touch, Enum.UserInputState.Begin, true)).toBe(false)
+	end)
 end)

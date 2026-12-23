@@ -10,7 +10,7 @@ local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 local WeaponPicture = {}
 
 local ICON_FOV = 20 -- narrow, so the side view looks flat like a sticker
-local ASPECT = 16 / 9 -- the widest box it is drawn in: the whole weapon fits
+local ASPECT = 76 / 46 -- the narrowest box it is drawn in (the bar's held slot): the whole weapon fits them all
 
 -- A side-on picture of the weapon's real model, barrel to the left. Drawn once; the ViewportFrame only redraws
 -- when its contents change.

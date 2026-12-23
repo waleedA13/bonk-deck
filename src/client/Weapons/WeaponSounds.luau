@@ -10,6 +10,7 @@ local Workspace = game:GetService("Workspace")
 
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 local Sfx = require(script.Parent.Parent.sfx.Sfx)
+local Viewmodel = require(script.Parent.Parent.vfx.Viewmodel.Viewmodel)
 
 local WeaponSounds = {}
 
@@ -28,24 +29,39 @@ function WeaponSounds.forReload(weaponId: any, endsAt: any, now: number): string
 	return RELOAD[if typeof(weaponId) == "string" then weaponId else WeaponConfig.DefaultWeaponId]
 end
 
-local function play(name: string?)
-	if name then
-		Sfx.play(name)
-	end
+-- Plays them for `player`'s attributes. `gunShows`: a weapon also changes with no gun on screen (a new match, a card
+-- granted before the spawn, a pick while knocked out), and those stay silent.
+function WeaponSounds.watch(
+	player: Instance,
+	play: (name: string) -> (),
+	gunShows: () -> boolean
+): { RBXScriptConnection }
+	local before = player:GetAttribute("Weapon")
+	local heard: any = nil -- the end of the reload last played: it comes back when you swap away and back during it
+	return {
+		player:GetAttributeChangedSignal("Weapon"):Connect(function()
+			local after = player:GetAttribute("Weapon")
+			local name = WeaponSounds.forSwap(before, after)
+			before = after
+			if name and gunShows() then
+				play(name)
+			end
+		end),
+		player:GetAttributeChangedSignal("ReloadEndsAt"):Connect(function()
+			local endsAt = player:GetAttribute("ReloadEndsAt")
+			local name = WeaponSounds.forReload(player:GetAttribute("Weapon"), endsAt, Workspace:GetServerTimeNow())
+			if name and endsAt ~= heard then
+				heard = endsAt
+				play(name)
+			end
+		end),
+	}
 end
 
 function WeaponSounds.start()
-	local player = Players.LocalPlayer
-	local before = player:GetAttribute("Weapon")
-	player:GetAttributeChangedSignal("Weapon"):Connect(function()
-		local after = player:GetAttribute("Weapon")
-		play(WeaponSounds.forSwap(before, after))
-		before = after
-	end)
-	player:GetAttributeChangedSignal("ReloadEndsAt"):Connect(function()
-		local endsAt = player:GetAttribute("ReloadEndsAt")
-		play(WeaponSounds.forReload(player:GetAttribute("Weapon"), endsAt, Workspace:GetServerTimeNow()))
-	end)
+	WeaponSounds.watch(Players.LocalPlayer, function(name: string)
+		Sfx.play(name)
+	end, Viewmodel.isShown)
 end
 
 return WeaponSounds

@@ -40,9 +40,10 @@ function TouchControls.showFor(gui: ScreenGui, preferred: Enum.PreferredInput, w
 	(gui:FindFirstChild("Pad") :: Frame).Visible = preferred == Enum.PreferredInput.Touch and not watching
 end
 
--- Whether an input on a button is a new press on it. A finger already down that slides on arrives as Change.
-function TouchControls.isPress(inputType: Enum.UserInputType, state: Enum.UserInputState): boolean
-	return inputType == Enum.UserInputType.Touch and state == Enum.UserInputState.Begin
+-- Whether an input on a button is a new press on it. A finger already down that slides on arrives as Change
+-- (Studio, simulated touch); `holdsFire` rules out the finger on FIRE whatever a real phone sends.
+function TouchControls.isPress(inputType: Enum.UserInputType, state: Enum.UserInputState, holdsFire: boolean?): boolean
+	return inputType == Enum.UserInputType.Touch and state == Enum.UserInputState.Begin and not holdsFire
 end
 
 local function roundButton(name: string, parent: Instance, text: string, color: Color3): TextButton
@@ -220,6 +221,7 @@ function TouchControls.start()
 	swapPress.Name = "TouchSwap"
 	swapPress.Type = Enum.InputBindingType.Scriptable
 	swapPress.Parent = combat.NextWeapon
+	local held: InputObject? = nil -- the finger on FIRE
 	local swapFinger: InputObject? = nil
 	local function letGoSwap()
 		if swapFinger then
@@ -228,7 +230,7 @@ function TouchControls.start()
 		end
 	end
 	swap.InputBegan:Connect(function(input: InputObject)
-		if not swapFinger and TouchControls.isPress(input.UserInputType, input.UserInputState) then
+		if not swapFinger and TouchControls.isPress(input.UserInputType, input.UserInputState, input == held) then
 			swapFinger = input
 			swapPress:Fire(true)
 		end
@@ -264,7 +266,6 @@ function TouchControls.start()
 
 	-- Drag to aim while holding fire: the finger that pressed fire turns the camera as it slides.
 	local fire = buttons.Fire :: GuiButton
-	local held: InputObject? = nil
 	fire.InputBegan:Connect(function(input: InputObject)
 		if input.UserInputType == Enum.UserInputType.Touch and not held then
 			held = input

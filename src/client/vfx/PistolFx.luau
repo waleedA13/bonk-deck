@@ -38,6 +38,7 @@ local CANVAS = 64 -- px, room for the ring and the flying chips
 
 PistolFx.DART_SECONDS = 0.06 -- the ribbon's life
 local DART_WIDTH = 0.3 -- studs: about 4 px at 20 studs on the phone
+local DART_RIBBON = 2.3 -- studs: 32 px long at the same distance
 local DART_SIZE = Vector3.new(0.37, 0.37, 1.15) -- #176's dart, for places without the model
 
 export type Look = {
@@ -297,7 +298,7 @@ local function play(pool: { Rig }, important: boolean, adornee: Attachment?): Ri
 	end
 	draw(rig, rig.at(0, rig.still) :: Look)
 	rig.gui.Enabled = true
-	if not connection then
+	if not connection and RunService:IsClient() then -- CI runs the specs on a server, which has no RenderStepped
 		connection = RunService.RenderStepped:Connect(function()
 			PistolFx.step(os.clock())
 		end)
@@ -363,6 +364,7 @@ function PistolFx.dart(still: boolean): BasePart
 		ribbon.Attachment0 = ends[1]
 		ribbon.Attachment1 = ends[2]
 		ribbon.Lifetime = PistolFx.DART_SECONDS
+		ribbon.MaxLength = DART_RIBBON -- at 140 studs a second the lifetime alone would draw 8 studs
 		ribbon.FaceCamera = true
 		ribbon.LightInfluence = 0
 		ribbon.Color = ColorSequence.new(WHITE, PistolFx.TEAL)

@@ -2,6 +2,7 @@
 -- Which sound a weapon swap or a reload plays (#178). The sounds themselves are SoundManifest's (#181).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
+local Workspace = game:GetService("Workspace")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local client = StarterPlayer.StarterPlayerScripts.Client
@@ -26,6 +27,46 @@ describe("WeaponSounds", function()
 		expect(WeaponSounds.forReload("StarterPistol", 0, 10)).toBeNil()
 		expect(WeaponSounds.forReload("ChickenBlaster", 11.3, 10)).toBeNil()
 		expect(WeaponSounds.forReload("StarterPistol", "soon", 10)).toBeNil()
+	end)
+
+	it("follows the server's attributes: a reload sounds once, a swap only while a gun shows", function()
+		local player = Instance.new("Folder")
+		player:SetAttribute("Weapon", "StarterPistol")
+		player:SetAttribute("ReloadEndsAt", 0)
+		local heard: { string } = {}
+		local gunShows = true
+		local connections = WeaponSounds.watch(player, function(name: string)
+			table.insert(heard, name)
+		end, function()
+			return gunShows
+		end)
+		local function set(name: string, value: any)
+			player:SetAttribute(name, value)
+			task.wait()
+		end
+		local endsAt = Workspace:GetServerTimeNow() + 30
+		set("ReloadEndsAt", endsAt)
+		expect(table.concat(heard, " ")).toBe("PistolReload")
+
+		-- Away and back while the pistol reloads on: the same end time comes back, the sound doesn't.
+		set("Weapon", "ChickenBlaster")
+		set("ReloadEndsAt", 0)
+		set("Weapon", "StarterPistol")
+		set("ReloadEndsAt", endsAt)
+		expect(table.concat(heard, " ")).toBe("PistolReload WeaponSwap WeaponSwap")
+
+		set("ReloadEndsAt", 0)
+		set("ReloadEndsAt", endsAt + 5)
+		expect(heard[4]).toBe("PistolReload")
+
+		-- Between matches and before a spawn the weapon changes with no gun on screen.
+		gunShows = false
+		set("Weapon", "NoodleSniper")
+		expect(#heard).toBe(4)
+		for _, connection in connections do
+			connection:Disconnect()
+		end
+		player:Destroy()
 	end)
 
 	it("names sounds that exist", function()

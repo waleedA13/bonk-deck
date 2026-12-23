@@ -121,7 +121,7 @@ function ShotVisuals.spawn(s: Spawn)
 		travel = s.velocity.Unit,
 		params = params,
 	})
-	if not connection then
+	if not connection and RunService:IsClient() then -- CI runs the specs on a server, which has no RenderStepped
 		connection = RunService.RenderStepped:Connect(update)
 	end
 end

@@ -186,6 +186,9 @@ describe("PistolFx.dart", function()
 			if d:IsA("Trail") then
 				trails += 1
 				expect(d.Lifetime).toBeCloseTo(0.06, 3)
+				-- 32 px on a 390 px phone at 20 studs, however fast the dart flies (a Trail has no cap by default)
+				local pixelsPerStud = 390 / (2 * math.tan(math.rad(35)) * 20)
+				expect(math.abs(d.MaxLength * pixelsPerStud - 32) < 1).toBe(true)
 			elseif d:IsA("ParticleEmitter") then
 				emitters += 1
 			end
