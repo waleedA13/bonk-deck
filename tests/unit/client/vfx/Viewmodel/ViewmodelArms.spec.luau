@@ -161,7 +161,7 @@ describe("ViewmodelArms.build", function()
 	end)
 
 	it("has a pose for every weapon", function()
-		for _, id in require(ReplicatedStorage.Shared.Weapons.WeaponConfig).PickOrder do
+		for _, id in require(ReplicatedStorage.Shared.Weapons.WeaponConfig).Order do
 			expect(ViewmodelArms.POSES[id]).never.toBeNil()
 		end
 	end)

@@ -9,9 +9,9 @@
 --            never be written over real data.
 --   refused  the session started but the data is from a newer version of the game or invalid: end the session
 --            without touching the data (ProfileStore writes back exactly what it loaded) and kick.
--- Sessions end on leave (EndSession saves and releases the lock) and, on shutdown, through ProfileStore's own
--- BindToClose, which saves every active profile in parallel. If another server takes the session, the player is
--- kicked here so two servers never both change their progress.
+-- Sessions end on leave (EndSession saves and releases the lock). On shutdown, ProfileStore's own BindToClose waits
+-- for those saves and saves every profile that is still active, in parallel. If another server
+-- takes the session, the player is kicked here so two servers never both change their progress.
 -- Decks (#104): saveDeck checks a deck with DeckRules before it replaces the saved one; deckFor gives the deck a match
 -- plays with, checked again, because the rules or the catalog may have changed since it was saved.
 -- Grants (awardMatch) are paid once per match id, only to a profile whose session is still active, and saved right
@@ -103,6 +103,8 @@ DataService.Messages = table.freeze({
 	NewerVersion = "This server is running an older version of the game. Please rejoin in a moment.",
 	NeedsRepair = "Your progress couldn't be loaded and needs a fix from the team. Please report this to us.",
 	SessionTaken = "Your progress was opened on another server. Please rejoin.",
+	-- A fallback (#171): on a Creator Hub shutdown or restart, players see Roblox's own notice (Error Code 288) instead.
+	-- Kept for a shutdown that still has players in the game: without it they'd be told another server took their save.
 	Shutdown = "This server is shutting down. Your progress is being saved. Please rejoin in a moment.",
 })
 
@@ -378,6 +380,27 @@ function DataService.markWarmupSeen(self: DataService, player: Player): boolean
 		return false
 	end
 	profile.Data.seenWarmup = true
+	return true
+end
+
+-- The player's saved skin pick (#182): a skin id, or "" for no pick yet; nil when their data isn't loaded.
+-- SkinService decides what they wear from it (SkinRules.resolve).
+function DataService.equippedSkin(self: DataService, player: Player): string?
+	local profile = self._profiles[player]
+	return if profile then (profile.Data :: ProfileSchema.PlayerData).equippedSkin else nil
+end
+
+-- Saves the player's skin pick (#182) in their active session. SkinService checks ownership first; this only refuses
+-- what the save can't hold (ProfileSchema.isSkinId, "" included). Returns false and writes nothing without an active
+-- session, so a pick made before the save loads, or after another server took it, never reaches the DataStore.
+-- ProfileStore's autosave and the leave save write it: a cosmetic pick is not worth an extra DataStore write. Never
+-- yields.
+function DataService.setEquippedSkin(self: DataService, player: Player, id: string): boolean
+	local profile = activeProfile(self, player)
+	if not profile or not ProfileSchema.isSkinId(id) then
+		return false
+	end
+	(profile.Data :: ProfileSchema.PlayerData).equippedSkin = id
 	return true
 end
 

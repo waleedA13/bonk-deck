@@ -17,6 +17,8 @@ require(script.CameraLock).start()
 
 -- Player data (ProfileStore sessions, match rewards) and analytics (#21).
 DataRuntime.start()
+-- #182: skin picks (EquipSkin, the OwnedSkins and EquippedSkin attributes); RoundService spawns players through it.
+require(script.Skins.SkinService).start()
 
 -- Combat (#4): Fire handler, server projectile simulation and hits.
 require(script.Combat.CombatService).start()
