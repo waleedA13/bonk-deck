@@ -140,6 +140,14 @@ describe("AwardsLayout.fit", function()
 		end
 	end)
 
+	it("keeps the two tilted number signs apart", function()
+		for _, safe in SCREENS do
+			local l = AwardsLayout.fit(safe, LONG)
+			local slope = math.tan(math.rad(l.tilt.stats[1])) - math.tan(math.rad(l.tilt.stats[2]))
+			expect(l.stats[2].Min.Y - l.stats[1].Max.Y).toBeGreaterThan(l.stats[1].Width / 2 * math.abs(slope) + 1)
+		end
+	end)
+
 	it("keeps everything on the screen, for one to six awards", function()
 		for _, safe in SCREENS do
 			for count = 0, 6 do
@@ -212,6 +220,10 @@ describe("AwardsLayout.fit", function()
 				end
 				local height = l.trays[i].Height * l.rows.name[2] + 0.001 -- 18 px in two lines can fit to the last digit
 				expect(#lines * size * AwardsLayout.LINE).toBeLessThanOrEqual(height)
+				if not l.detailed then -- a phone shows it big first
+					local _, bigSize = AwardsLayout.trayName(l.big, AwardsLayout.DETAILED, name)
+					expect(bigSize).toBeGreaterThanOrEqual(UiStyle.MinText)
+				end
 			end
 		end
 	end)

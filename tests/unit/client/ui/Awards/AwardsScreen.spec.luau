@@ -245,7 +245,15 @@ describe("AwardsScreen", function()
 	end)
 
 	it("lays each award on its tray, the player's own on the one with the white rim, at any size", function()
+		local parts = AwardsScreen.Parts
+		local real = table.clone(parts)
+		for name in parts do
+			parts[name] = "rbxassetid://" .. #(name :: string) -- Tray, MyTray, NameSign, Title: all different
+		end
 		local moving, at, body = open("full")
+		for name, image in real do
+			parts[name] = image
+		end
 		local belt = find(body, "Belt")
 		at(AwardsMotion.ROW + 0.02) -- shrinking into the row: the corners shrink with it, or they would swell up
 		local mine = belt:FindFirstChild("CardGoblin")
@@ -255,8 +263,7 @@ describe("AwardsScreen", function()
 		expect(mine.Picture.SliceScale).toBeLessThan(early)
 		for _, tray in belt:GetChildren() do
 			expect(tray.Picture.SliceScale / tray.Size.Y.Offset).toBeCloseTo(1 / 434, 5)
-			local parts = AwardsScreen.Parts
-			expect(tray.Picture.Image).toBe(if tray == mine then parts.MyTray else parts.Tray)
+			expect(tray.Picture.Image).toBe(`rbxassetid://{if tray == mine then #"MyTray" else #"Tray"}`)
 		end
 		moving:hide()
 	end)
@@ -282,6 +289,23 @@ describe("AwardsScreen", function()
 			end
 			expect(chains).toBe(2)
 		end
+		moving:hide()
+	end)
+
+	it("leaves no gap between the belt and its rollers, on whole px", function()
+		for _, size in { PHONE, Vector2.new(669, 317), Vector2.new(844, 340), Vector2.new(1024, 550) } do
+			local moving = open("full", false, size)
+			local belt, rail = moving._belt, moving._rail
+			expect(belt.Position.Y.Offset + belt.Size.Y.Offset).toBeGreaterThanOrEqual(rail.Position.Y.Offset)
+			moving:hide()
+		end
+	end)
+
+	it("lets the title fill its plate on a big screen, where text stops growing at 100", function()
+		local moving, _, body = open("youWin", false, Vector2.new(2560, 1382))
+		local label = find(body, "Title")
+		expect(label.TextSize).toBeLessThanOrEqual(100)
+		expect(label.TextSize * label.UIScale.Scale).toBeGreaterThan(130)
 		moving:hide()
 	end)
 
