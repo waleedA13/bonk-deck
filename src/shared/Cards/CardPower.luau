@@ -1,7 +1,7 @@
 --!strict
 -- How much a card helps in a straight fight (#26): a seeded duel simulation on the real weapon stats, card stacking
 -- and hit multipliers. Two fighters face each other and fire as fast as their weapon allows; each shot hits with
--- `hitChance`, a hit is a headshot with `headChance`. Magazines, reloads, the 2x last noodle, the hit multiplier cap,
+-- `hitChance`, a hit is a headshot with `headChance`. Magazines, reloads, the 2x last noodle, the hit caps,
 -- health, shields, heal on hit, streaks and Butter Fingers are all counted. `fight` plays one fight and hands back what
 -- each fighter has left (shield, cursed reloads spent, time unhit, ammo), so a round of several fights doesn't refill them.
 --
@@ -63,8 +63,10 @@ export type Stats = {
 
 local BASE_HEALTH = 100 -- GDD
 local MAX_HIT_MULTIPLIER = 2.5 -- CombatConfig.MaxHitMultiplier (server); the spec checks they match
+local MAX_HIT_DAMAGE = 99 -- CombatConfig.MaxHitDamage (server, #205), checked the same way
 
 CardPower.MaxHitMultiplier = MAX_HIT_MULTIPLIER
+CardPower.MaxHitDamage = MAX_HIT_DAMAGE
 
 CardPower.Defaults = table.freeze({
 	hitChance = 0.5, -- a moving target at mid range; both fighters the same, so it shifts values only a little
@@ -253,9 +255,10 @@ local function shoot(shooter: Live, target: Live, t: number, rng: Random, option
 	local head = rng:NextNumber() < options.headChance
 	local multiplier = (if boosted then stats.lastShotMultiplier else 1)
 		* (if head then stats.headshotMultiplier else 1)
-	local damage = stats.Damage
+	local uncapped = stats.Damage
 		* math.min(multiplier, MAX_HIT_MULTIPLIER)
 		* streakMultiplier(stats, t - shooter.lastHitAt)
+	local damage = math.min(uncapped, MAX_HIT_DAMAGE)
 	local blocked = math.min(target.shield, damage)
 	target.shield -= blocked
 	target.health -= damage - blocked
