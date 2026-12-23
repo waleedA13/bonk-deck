@@ -9,11 +9,17 @@ local VfxWarm = require(StarterPlayer.StarterPlayerScripts.Client.vfx.VfxWarm)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
+local afterEach = JestGlobals.afterEach
 local expect = JestGlobals.expect
 
 local PICTURE = "rbxasset://textures/particles/sparkles_main.dds" -- ships with the engine: nothing to download
 
 describe("VfxWarm.start", function()
+	local usualWait = VfxWarm.WAIT
+	afterEach(function()
+		VfxWarm.WAIT = usualWait
+	end)
+
 	it("draws each label picture, too small and faint to see, and skips ids that aren't uploaded yet", function()
 		local home = Instance.new("Folder")
 		local stop = VfxWarm.start(home, { PICTURE, "" }, {})
@@ -29,6 +35,7 @@ describe("VfxWarm.start", function()
 	end)
 
 	it("draws particle pictures apart from labels, and leaves nothing behind when stopped", function()
+		VfxWarm.WAIT = 0.1 -- on the server in Studio's Play the download never ends
 		if Workspace.CurrentCamera == nil then
 			local new = Instance.new("Camera")
 			new.Parent = Workspace

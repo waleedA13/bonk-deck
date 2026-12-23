@@ -12,6 +12,8 @@ local VfxWarm = {}
 
 VfxWarm.GUI_NAME = "FxWarm"
 VfxWarm.SECONDS = 3 -- how long the sprites are drawn for
+-- shortcut: a picture that takes longer than this to download is drawn too early to help, raise it if slow phones show that
+VfxWarm.WAIT = 10
 local AHEAD = Vector3.new(0, 0, -5) -- studs from the camera: only what is in view gets drawn
 
 local function label(id: string): ImageLabel
@@ -60,7 +62,17 @@ function VfxWarm.start(playerGui: Instance, labels: { string }, sprites: { strin
 
 	local stopped = false
 	task.spawn(function()
-		ContentProvider:PreloadAsync(downloads)
+		-- PreloadAsync may never return (on the server in Studio's Play it doesn't), and one stuck picture must not cost
+		-- the others their warm-up.
+		local done = false
+		task.spawn(function()
+			ContentProvider:PreloadAsync(downloads)
+			done = true
+		end)
+		local giveUp = os.clock() + VfxWarm.WAIT
+		while not (done or stopped) and os.clock() < giveUp do
+			task.wait()
+		end
 		if stopped then
 			return
 		end
