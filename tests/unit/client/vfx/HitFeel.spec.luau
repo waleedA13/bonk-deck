@@ -144,7 +144,7 @@ describe("HitFeel.plan", function()
 	end)
 end)
 
--- #115: a headshot (`headshot = true` from the server, #114) gets its own marker ring, BONK! sticker, number and sound.
+-- #115: a headshot (`headshot = true` from the server, #114) gets its own X colour, sparks, number and sound.
 local function headshot(attacker: number, victim: number, weaponId: string, damage: number?): any
 	local payload = hit(attacker, victim, weaponId)
 	payload.headshot = true
@@ -163,19 +163,16 @@ describe("HitFeel.plan headshots", function()
 		expect(HitFeel.plan(junk, ME, HitFeel.newBudget(), 0, false).headshot).toBe(false)
 	end)
 
-	it(
-		"shows the BONK! sticker to the shooter and onlookers, never to the victim, who can't see their own head",
-		function()
-			local mine = HitFeel.plan(headshot(ME, THEM, "ChickenBlaster"), ME, HitFeel.newBudget(), 0, false)
-			local watched = HitFeel.plan(headshot(THEM, 3, "ChickenBlaster"), ME, HitFeel.newBudget(), 0, false)
-			local taken = HitFeel.plan(headshot(THEM, ME, "ChickenBlaster"), ME, HitFeel.newBudget(), 0, false)
-			local body = HitFeel.plan(hit(ME, THEM, "ChickenBlaster"), ME, HitFeel.newBudget(), 0, false)
-			expect(mine.sticker).toBe(true)
-			expect(watched.sticker).toBe(true)
-			expect(taken.sticker).toBe(false)
-			expect(body.sticker).toBe(false)
-		end
-	)
+	it("shows the sparks to the shooter and onlookers, never to the victim, who can't see their own head", function()
+		local mine = HitFeel.plan(headshot(ME, THEM, "ChickenBlaster"), ME, HitFeel.newBudget(), 0, false)
+		local watched = HitFeel.plan(headshot(THEM, 3, "ChickenBlaster"), ME, HitFeel.newBudget(), 0, false)
+		local taken = HitFeel.plan(headshot(THEM, ME, "ChickenBlaster"), ME, HitFeel.newBudget(), 0, false)
+		local body = HitFeel.plan(hit(ME, THEM, "ChickenBlaster"), ME, HitFeel.newBudget(), 0, false)
+		expect(mine.sparks).toBe(true)
+		expect(watched.sparks).toBe(true)
+		expect(taken.sparks).toBe(false)
+		expect(body.sparks).toBe(false)
+	end)
 
 	it("shows the damage number to the shooter only, and only with a real damage value", function()
 		local mine = HitFeel.plan(headshot(ME, THEM, "NoodleSniper", 30), ME, HitFeel.newBudget(), 0, false)
@@ -211,13 +208,11 @@ describe("HitFeel.plan headshots", function()
 end)
 
 describe("HitFeel.markerLook", function()
-	it("never shows a headshot with the same X as a body hit, unless the ring round it can tell them apart", function()
-		expect(HitFeel.markerLook(false, false, true)).toBe("Body")
-		expect(HitFeel.markerLook(false, true, true)).toBe("Headshot")
-		expect(HitFeel.markerLook(false, true, false)).toBe("Headshot")
-		expect(HitFeel.markerLook(true, false, false)).toBe("Gold")
-		expect(HitFeel.markerLook(true, true, true)).toBe("Gold")
-		expect(HitFeel.markerLook(true, true, false)).toBe("Headshot") -- no ring yet
+	it("never shows a headshot with the same X as a body hit, not even on the gold 2x noodle", function()
+		expect(HitFeel.markerLook(false, false)).toBe("Body")
+		expect(HitFeel.markerLook(true, false)).toBe("Gold")
+		expect(HitFeel.markerLook(false, true)).toBe("Headshot")
+		expect(HitFeel.markerLook(true, true)).toBe("Headshot")
 	end)
 end)
 

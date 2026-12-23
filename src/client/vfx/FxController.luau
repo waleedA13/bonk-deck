@@ -2,8 +2,8 @@
 -- Wires the fire, hit, curse and announcer feedback (#7, #23) to the server's events:
 --   HitLanded   -> HitFeedback (hitmarker, victim flash, hit-stop, shake; tuned per weapon by HitFeel),
 --                  CombatFx.playHit (burst, plus the heavy anime burst for the Noodle Sniper) and the hit sound;
---                  a headshot (#115) adds the marker ring, HeadshotFx's BONK! sticker and number, CombatFx's big
---                  burst behind the head, and the sting
+--                  a headshot (#115) turns the marker orange-red, swaps the burst for HeadshotFx's sparks and adds the
+--                  sting
 --   Knockout    -> Announcer (knockout, two-for-one, Leader down)
 --   RoundState  -> Announcer (round start, round winner or nobody, match win)
 --   CurseState  -> CurseFx (Sauce Trail splats, Butter Fingers icons) and the announcer's "Leader cursed" call
@@ -11,6 +11,7 @@
 --                             Remotes.Fire:FireServer, so your gun kicks and puffs at once
 -- Every sound and announcer call has a visual twin (marker, burst, icon, caption), so the game reads with sound off.
 
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -20,7 +21,6 @@ local Announcer = require(script.Parent.Parent.sfx.Announcer)
 local Sfx = require(script.Parent.Parent.sfx.Sfx)
 local CombatFx = require(script.Parent.CombatFx)
 local CurseFx = require(script.Parent.CurseFx)
-local HeadshotFx = require(script.Parent.HeadshotFx)
 local HitFeedback = require(script.Parent.HitFeedback)
 local MelonHead = require(script.Parent.MelonHead)
 local VfxWarm = require(script.Parent.VfxWarm)
@@ -43,12 +43,10 @@ function FxController.onHitLanded(payload: Types.HitLandedPayload)
 	if not CombatFx.validHit(payload) then
 		return
 	end
-	local plan = HitFeedback.onHit(payload)
-	if
-		CombatFx.playHit(payload, Players.LocalPlayer.UserId, cameraPosition(), plan.tier.ring)
-		or plan.marker
-		or plan.hurt
-	then
+	local plan, sparked = HitFeedback.onHit(payload)
+	local userId, still = Players.LocalPlayer.UserId, GuiService.ReducedMotionEnabled
+	local shown = CombatFx.playHit(payload, userId, cameraPosition(), plan.tier.ring, still, sparked)
+	if shown or plan.marker or plan.hurt then
 		Sfx.play(plan.tier.sound, plan.volume)
 		local sting = plan.sting
 		if sting then
@@ -87,8 +85,8 @@ local function prepare()
 	if connections ~= mine or #mine == 0 then
 		return -- stopped (and maybe started again) meanwhile
 	end
-	HitFeedback.start()
-	stopWarm = VfxWarm.start(playerGui, { HitFeedback.RING_IMAGE, HeadshotFx.STICKER_IMAGE }, { CombatFx.Images.Burst })
+	local images = CombatFx.Images
+	stopWarm = VfxWarm.start(playerGui, { HitFeedback.BADGE_IMAGE }, { images.Burst, images.Spark, images.HeadStar })
 end
 
 function FxController.start()

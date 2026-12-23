@@ -5,10 +5,10 @@
 -- any 0.6 s) keeps the 4-shots-a-second Chicken Blaster from feeling sticky.
 -- In first person the shooter's own view never freezes: the stop holds the VICTIM's pose (HitStop), the shooter
 -- gets the hitmarker pop, and only the player who got hit feels a shake.
--- Headshots (#115, `headshot = true` from #114's server): the shooter's marker turns orange-red inside a burst ring,
--- the shooter and onlookers see a BONK! sticker on the head (HeadshotFx), the shooter sees the damage number, the
--- victim gets a small BONK! badge on their own screen (never more shake), and everyone who hears the hit hears the
--- headshot sting on top of the weapon's sound.
+-- Headshots (#115, `headshot = true` from #114's server): the shooter's marker turns orange-red, the shooter and onlookers
+-- see hot sparks shoot up off the head (HeadshotFx), the shooter sees the damage number, the victim gets a small sparks
+-- badge on their own screen (never more shake), and everyone who hears the hit hears the headshot sting on top of the
+-- weapon's sound.
 -- Spec: tests/unit/client/vfx/HitFeel.spec.luau
 
 local HitFeel = {}
@@ -65,12 +65,12 @@ function HitFeel.tier(weaponId: string?, boosted: boolean?): Tier
 	return Tiers[HitFeel.WEAPON_TIER[weaponId or ""] or "Light"]
 end
 
--- The X's colour. The 2x finisher stays gold only when the ring round it can show the headshot instead.
-function HitFeel.markerLook(finisher: boolean, headshot: boolean, hasRing: boolean): "Gold" | "Headshot" | "Body"
-	if finisher and (hasRing or not headshot) then
-		return "Gold"
+-- The X's colour. A headshot wins over the 2x finisher's gold.
+function HitFeel.markerLook(finisher: boolean, headshot: boolean): "Gold" | "Headshot" | "Body"
+	if headshot then
+		return "Headshot"
 	end
-	return if headshot then "Headshot" else "Body"
+	return if finisher then "Gold" else "Body"
 end
 
 export type Budget = { stops: { { at: number, length: number } } }
@@ -105,8 +105,8 @@ export type Plan = {
 	shake: number, -- trauma for the local camera, 0 for none
 	volume: number,
 	headshot: boolean, -- the server judged it a headshot (#115)
-	sticker: boolean, -- BONK! on the victim's head: a headshot you landed or watched, never one you took
-	badge: boolean, -- the small BONK! on your own screen: a headshot you took
+	sparks: boolean, -- off the victim's head: a headshot you landed or watched, never one you took
+	badge: boolean, -- the small sparks picture on your own screen: a headshot you took
 	number: string?, -- the damage text on the victim's head: your own headshots, when the server sent the damage
 	sting: string?, -- SoundManifest name played over the hit sound on a headshot
 }
@@ -137,7 +137,7 @@ function HitFeel.plan(payload: any, localUserId: number, budget: Budget, now: nu
 		shake = if hurt and not reducedMotion then tier.shake else 0,
 		volume = if mine or hurt then HitFeel.MY_VOLUME else HitFeel.OTHER_VOLUME,
 		headshot = headshot,
-		sticker = headshot and not hurt,
+		sparks = headshot and not hurt,
 		badge = headshot and hurt,
 		number = if headshot and mine and not hurt then HitFeel.damageText(payload.damage) else nil,
 		sting = if headshot then HitFeel.HEADSHOT_STING else nil,

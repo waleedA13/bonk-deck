@@ -9,7 +9,7 @@ local VfxBudget = {}
 VfxBudget.QUALITY = 1
 VfxBudget.TOUCH_QUALITY = 0.6
 -- Live-particle caps. Not counted at run time: the effects stay under them by construction (pool sizes x burst
--- counts, checked by the CombatFx spec; worst case 359 at full quality, 233 at touch quality).
+-- counts, checked by the CombatFx spec; worst case 345 at full quality, 229 at touch quality).
 VfxBudget.MAX_LIVE = 900
 VfxBudget.TOUCH_MAX_LIVE = 360
 VfxBudget.CULL_DISTANCE = 220 -- studs from the camera

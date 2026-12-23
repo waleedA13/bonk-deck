@@ -1,15 +1,11 @@
 --!strict
--- Headshot pop on the victim's head (#115): Astra's BONK! sticker slaps on above the Head part, and for the shooter
--- the damage number rises beside it. World space (a BillboardGui on the Head), so the shooter and anyone watching or
--- clipping it see it; the victim never does (HitFeel.plan). It never gives away a head behind cover: not AlwaysOnTop,
--- and nothing is drawn when a wall hides the head at the hit, because the sticker floats above the head and would
--- peek over that wall.
--- Cheap by construction: a fixed pool of POOL billboards (one image and one text label each, no particles), one per
--- target (a repeat restarts it), gone past MAX_DISTANCE. The sticker's on-screen height is set once per hit so it
--- reads from point blank to across the map (stickerHeight). Reduce Motion keeps the sticker, number, tints and fades
--- but drops every scale, rotation and rise.
--- Look and timing: ChatGPT 6.3 Astra's sheet, vault Design/Bonk Deck Headshot Feedback (I-115).md. Positions in the
--- sheet are in H (the sticker's resting height in px), positive y down, from the canvas origin.
+-- Headshot feedback on the victim's head (#115): hot sparks shoot up off it (CombatFx's Headshot recipe) for the shooter
+-- and anyone watching or clipping it, and the shooter's damage number pops beside it. The victim never sees either
+-- (HitFeel.plan). Nothing is drawn when a wall hides the head at the hit, so it never gives away who is behind cover.
+-- Sized once per hit to read from point blank to across the map without filling the screen (sparkScale, MIN_TEXT to
+-- MAX_TEXT). The numbers are a fixed pool of POOL billboards, one per target (a repeat restarts it). Reduce Motion: one
+-- still star instead of the sparks, and a number that only fades.
+-- Look: vault Design/Bonk Deck Headshot Feedback (I-115).md.
 -- Spec: tests/unit/client/vfx/HeadshotFx.spec.luau
 
 local GuiService = game:GetService("GuiService")
@@ -26,61 +22,35 @@ local HeadshotFx = {}
 
 HeadshotFx.FOLDER_NAME = "BonkHeadshotFx"
 HeadshotFx.POOL = 3 -- billboards; a fourth target at once takes the oldest one's
--- Uploaded bonk_sticker.png id (white BONK! on a starburst, ink outline; 512x256). Empty: no sticker is drawn.
-HeadshotFx.STICKER_IMAGE = "rbxassetid://99250917215176"
-HeadshotFx.STICKER_STUDS = 1.5 -- the sticker's nominal height in the world (3 x 1.5 studs)
-HeadshotFx.MIN_HEIGHT = 64 -- px: the sticker's on-screen height is clamped to this range
-HeadshotFx.MAX_HEIGHT = 84
-HeadshotFx.HEAD_GAP = 0.18 -- studs from the top of the head to the canvas origin
+HeadshotFx.MIN_TEXT = 35 -- px: the number's height on screen is clamped to this range
+HeadshotFx.MAX_TEXT = 45
 HeadshotFx.MAX_DISTANCE = 130 -- studs
 HeadshotFx.INSIDE = 1.5 -- studs: a camera this close to the head is looking out of it
-HeadshotFx.LIFE = 0.74 -- s, the sticker's whole cue (the number's is 0.66)
-HeadshotFx.SHORT_SCREEN = 500 -- px: views shorter than this (phones) use the beside and badge layouts
-HeadshotFx.RING_PX = 108 -- the shooter's headshot ring at rest (HitFeedback); the sticker rises clear of it
-HeadshotFx.RING_REACH = 0.511 -- the ring picture's longest spike from its middle, as a share of its size
-HeadshotFx.RING_GAP = 4 -- px kept free between the ring and the round timer
-HeadshotFx.RING_MIN = 48 -- px: smaller than this the ring can't be read
+HeadshotFx.LIFE = 0.66 -- s, the number's whole cue
+-- How far the longest spark may reach on screen, as a share of the view's height. The least is for your own hits, so
+-- they show past the X from across the map.
+HeadshotFx.SPARK_MAX = 0.32
+HeadshotFx.SPARK_MIN = 0.165
+HeadshotFx.SPARK_MIN_PX = 80 -- the least stops growing here: the X is no bigger on a tall screen
 
--- The sticker's resting height in px for a head `depth` studs in front of a camera with a `viewportY` px tall view
--- and `fov` degrees of vertical field of view: STICKER_STUDS at its real projected size, clamped to MIN..MAX.
-function HeadshotFx.stickerHeight(viewportY: number, depth: number, fov: number): number
-	if not (depth > 0) or depth == math.huge then
-		return HeadshotFx.MIN_HEIGHT
-	end
-	local perStud = viewportY / (2 * depth * math.tan(math.rad(fov) / 2))
-	return math.clamp(
-		math.floor(HeadshotFx.STICKER_STUDS * perStud + 0.5),
-		HeadshotFx.MIN_HEIGHT,
-		HeadshotFx.MAX_HEIGHT
-	)
+-- Pixels a stud covers `depth` studs in front of the camera.
+local function pxPerStud(viewportY: number, depth: number, fov: number): number
+	return viewportY / (2 * depth * math.tan(math.rad(fov) / 2))
 end
 
--- How far right of the head your own sticker's centre sits, in px, for a `viewportY` px tall view: 0 is over the
--- head. On a phone the round timer is right above the crosshair, so the sticker goes beside the ring instead.
-function HeadshotFx.besideOffset(viewportY: number, h: number, mine: boolean, ringPop: number): number
-	if not mine or viewportY >= HeadshotFx.SHORT_SCREEN then
-		return 0
+-- How many times bigger than life to draw the sparks, so they never fill the screen up close and, for your own hits
+-- (`mine`), always show from across the map. In between, and for hits you only watch, they are life size.
+function HeadshotFx.sparkScale(viewportY: number, depth: number, fov: number, mine: boolean): number
+	if not (depth > 0 and viewportY > 0) or depth == math.huge then
+		return 1
 	end
-	return HeadshotFx.RING_PX * ringPop / 2 + 6 + h
-end
-
--- The shooter's ring for `room` px between the crosshair and the bottom of the round timer, and the weapon's `pop`:
--- its size, and the scales it starts and ends at. With room it pops in big like the X; on a phone it is smaller and
--- pops up from below its size instead, so its spikes never touch the timer.
-function HeadshotFx.ringFit(room: number, pop: number): (number, number, number)
-	local grow = 1.13
-	if room - HeadshotFx.RING_GAP >= HeadshotFx.RING_REACH * HeadshotFx.RING_PX * math.max(pop, grow) then
-		return HeadshotFx.RING_PX, pop, grow
-	end
-	-- 1.02: the pop's overshoot past its resting size
-	local size = math.floor((room - HeadshotFx.RING_GAP) / (HeadshotFx.RING_REACH * 1.02))
-	return math.clamp(size, HeadshotFx.RING_MIN, HeadshotFx.RING_PX), 0.8, 1
+	local px = CombatFx.SPARK_REACH * pxPerStud(viewportY, depth, fov)
+	local least = if mine then math.min(HeadshotFx.SPARK_MIN * viewportY, HeadshotFx.SPARK_MIN_PX) else 0
+	return math.min(math.max(px, least), HeadshotFx.SPARK_MAX * viewportY) / px
 end
 
 type Slot = {
 	gui: BillboardGui,
-	sticker: ImageLabel,
-	stickerScale: UIScale,
 	number: TextLabel,
 	numberScale: UIScale,
 	numberStroke: UIStroke,
@@ -103,16 +73,6 @@ local function newSlot(parent: Folder, i: number): Slot
 	gui.ResetOnSpawn = false
 	gui.Enabled = false
 
-	local sticker = Instance.new("ImageLabel")
-	sticker.Name = "Sticker"
-	sticker.BackgroundTransparency = 1
-	sticker.AnchorPoint = Vector2.new(0.5, 0.5)
-	sticker.Image = HeadshotFx.STICKER_IMAGE
-	sticker.ImageColor3 = UiStyle.Colors.Text -- white keeps the art's own white, grey and ink
-	local stickerScale = Instance.new("UIScale")
-	stickerScale.Parent = sticker
-	sticker.Parent = gui
-
 	local number = Instance.new("TextLabel")
 	number.Name = "Number"
 	number.BackgroundTransparency = 1
@@ -133,8 +93,6 @@ local function newSlot(parent: Folder, i: number): Slot
 	gui.Parent = parent
 	return {
 		gui = gui,
-		sticker = sticker,
-		stickerScale = stickerScale,
 		number = number,
 		numberScale = numberScale,
 		numberStroke = stroke,
@@ -199,7 +157,7 @@ end
 
 -- Whether the head shouldn't be decorated: the camera is inside it (you are spectating that player, so the effect
 -- would sit in your face), or anything solid but a fighter stands in between.
--- shortcut: checked at the hit only, so a target who ducks after it keeps the sticker for up to LIFE; check again
+-- shortcut: checked at the hit only, so a target who ducks after it keeps the number for up to LIFE; check again
 -- while it shows if players use that.
 local function hidden(camera: Camera, head: BasePart, character: Model): boolean
 	local params = RaycastParams.new()
@@ -224,139 +182,99 @@ end
 
 local S, D = Enum.EasingStyle, Enum.EasingDirection
 
--- Pops BONK! (and `number`, the shooter's damage text) above `character`'s Head. `mine`: the local player landed
--- it, so the sticker rises clear of their own headshot ring. Returns false when nothing was drawn.
-function HeadshotFx.play(character: Model, number: string?, mine: boolean, ringPop: number?): boolean
+-- Pops `number`, the shooter's damage text, just right of `character`'s Head, under the sparks. Returns whether it shows.
+function HeadshotFx.number(character: Model, number: string): boolean
 	local head = character:FindFirstChild("Head")
 	local camera = Workspace.CurrentCamera
-	if HeadshotFx.STICKER_IMAGE == "" or not (head and head:IsA("BasePart")) or camera == nil then
+	if not (head and head:IsA("BasePart")) or camera == nil then
 		return false
 	end
-	local depth = (head.Position - camera.CFrame.Position):Dot(camera.CFrame.LookVector)
-	local distance = (head.Position - camera.CFrame.Position).Magnitude
-	if depth <= 0 or distance > HeadshotFx.MAX_DISTANCE then
-		return false -- behind the camera or out of range: nobody would see it
-	end
-	if hidden(camera, head, character) then
+	local away = head.Position - camera.CFrame.Position
+	local depth = away:Dot(camera.CFrame.LookVector)
+	if depth <= 0 or away.Magnitude > HeadshotFx.MAX_DISTANCE or hidden(camera, head, character) then
 		return false
 	end
 	local still = GuiService.ReducedMotionEnabled
-	local viewportY = camera.ViewportSize.Y
-	local h = HeadshotFx.stickerHeight(viewportY, depth, camera.FieldOfView)
-	local perStud = viewportY / (2 * depth * math.tan(math.rad(camera.FieldOfView) / 2))
-	local top = head.Size.Y / 2 + HeadshotFx.HEAD_GAP -- the drawn head, after any Melon Head growth
+	local perStud = pxPerStud(camera.ViewportSize.Y, depth, camera.FieldOfView)
+	local size = math.clamp(math.floor(0.8 * perStud + 0.5), HeadshotFx.MIN_TEXT, HeadshotFx.MAX_TEXT)
 
 	local slot = slotFor(character)
 	slot.token += 1
 	slot.target = character
 	slot.usedAt = os.clock()
 	local token = slot.token
-	-- A running exit would fade out the new sticker too: it overwrites the values set below.
+	-- A running exit would fade out the new number too: it overwrites the values set below.
 	for _, tween in slot.tweens do
 		tween:Cancel()
 	end
 	table.clear(slot.tweens)
-	local gui = slot.gui
-	gui.Adornee = head
-	gui.StudsOffsetWorldSpace = Vector3.new(0, top, 0)
-	gui.Size = UDim2.fromOffset(12 * h, 4 * h) -- room for the sticker and number beside the ring
-	-- The shooter's ring sits on the crosshair, right over a head they just hit: lift the pair above it.
-	local pop = if still then 1 else (ringPop or 1)
-	local beside = HeadshotFx.besideOffset(viewportY, h, mine, pop)
-	local lift = if mine and beside == 0 then math.max(0, HeadshotFx.RING_PX * pop / 2 + 6 - top * perStud) else 0
-	local ox, oy = 6 * h + beside, 2 * h - lift
-	local function at(x: number, y: number): UDim2
-		return UDim2.fromOffset(ox + x, oy + y * h)
-	end
-
-	local sticker = slot.sticker
-	sticker.Size = UDim2.fromOffset(2 * h, h)
-	sticker.Position = at(0, -0.74)
-	sticker.ImageTransparency = 0
-	sticker.Rotation = if still then 0 else -8
-	slot.stickerScale.Scale = if still then 1 else 0.68
-	local exit: { [string]: any } = { ImageTransparency = 1 }
-	if not still then
-		exit.Rotation = 3
-		exit.Position = at(0, -0.86)
-		run(slot, token, sticker, {
-			{ at = 0, length = 0.09, style = S.Cubic, direction = D.Out, goal = { Rotation = 4 } },
-			{ at = 0.09, length = 0.07, style = S.Sine, direction = D.InOut, goal = { Rotation = -3 } },
-			{ at = 0.16, length = 0.07, style = S.Sine, direction = D.Out, goal = { Rotation = 0 } },
-		})
-		run(slot, token, slot.stickerScale, {
-			{ at = 0, length = 0.09, style = S.Cubic, direction = D.Out, goal = { Scale = 1.12 } },
-			{ at = 0.09, length = 0.07, style = S.Sine, direction = D.InOut, goal = { Scale = 0.98 } },
-			{ at = 0.16, length = 0.07, style = S.Sine, direction = D.Out, goal = { Scale = 1 } },
-			{ at = 0.59, length = 0.15, style = S.Quad, direction = D.In, goal = { Scale = 0.86 } },
-		})
-	end
-	run(slot, token, sticker, { { at = 0.59, length = 0.15, style = S.Quad, direction = D.In, goal = exit } })
 
 	local label = slot.number
-	label.Visible = number ~= nil
-	if number then
-		local stroke = if h < 76 then 3 else 4
-		local size = math.floor(0.54 * h + 0.5)
-		label.Text = number
-		label.TextSize = size
-		label.TextTransparency = 0
-		slot.numberStroke.Thickness = stroke
-		slot.numberStroke.Transparency = 0
-		local width = TextService:GetTextSize(number, size, Enum.Font.FredokaOne, Vector2.new(1000, 1000)).X
-			+ 2 * stroke
-			+ 4
-		label.Size = UDim2.fromOffset(width, size + 2 * stroke)
-		-- Right of the sticker, with a gap that holds at both labels' biggest pop.
-		local x = 1.22 * h + 6 + 1.12 * width / 2
-		local fade = { TextTransparency = 1 }
-		if still then
-			label.Position = at(x, -0.74)
-			slot.numberScale.Scale = 1
-		else
-			label.Position = at(x, -0.2)
-			slot.numberScale.Scale = 0.8
-			run(slot, token, label, {
-				{ at = 0, length = 0.08, style = S.Quad, direction = D.Out, goal = { Position = at(x, -0.47) } },
-				{ at = 0.08, length = 0.08, style = S.Sine, direction = D.Out, goal = { Position = at(x, -0.59) } },
-				{ at = 0.16, length = 0.34, style = S.Linear, direction = D.In, goal = { Position = at(x, -0.9) } },
-				{ at = 0.5, length = 0.16, style = S.Quad, direction = D.In, goal = { Position = at(x, -1.04) } },
-			})
-			run(slot, token, slot.numberScale, {
-				{ at = 0, length = 0.08, style = S.Quad, direction = D.Out, goal = { Scale = 1.12 } },
-				{ at = 0.08, length = 0.08, style = S.Sine, direction = D.Out, goal = { Scale = 1 } },
-			})
-		end
-		run(slot, token, label, { { at = 0.5, length = 0.16, style = S.Quad, direction = D.In, goal = fade } })
-		run(slot, token, slot.numberStroke, {
-			{ at = 0.5, length = 0.16, style = S.Quad, direction = D.In, goal = { Transparency = 1 } },
+	local stroke = if size < 41 then 3 else 4
+	label.Text = number
+	label.TextSize = size
+	label.TextTransparency = 0
+	slot.numberStroke.Thickness = stroke
+	slot.numberStroke.Transparency = 0
+	local width = TextService:GetTextSize(number, size, Enum.Font.FredokaOne, Vector2.new(1000, 1000)).X
+		+ 2 * stroke
+		+ 4
+	label.Size = UDim2.fromOffset(width, size + 2 * stroke)
+	-- Clear of the drawn head (after any Melon Head growth) and of the X on it, also at the number's biggest pop.
+	local x = math.max(head.Size.X / 2 * perStud, 26) + 8 + 1.12 * width / 2
+	local function at(y: number): UDim2
+		return UDim2.new(0.5, x, 0.5, y * size)
+	end
+	slot.gui.Adornee = head
+	slot.gui.Size = UDim2.fromOffset(2 * (x + width), 4 * size)
+
+	if still then
+		label.Position = at(0)
+		slot.numberScale.Scale = 1
+	else
+		label.Position = at(0.4)
+		slot.numberScale.Scale = 0.8
+		run(slot, token, label, {
+			{ at = 0, length = 0.08, style = S.Quad, direction = D.Out, goal = { Position = at(0.1) } },
+			{ at = 0.08, length = 0.08, style = S.Sine, direction = D.Out, goal = { Position = at(0) } },
+			{ at = 0.16, length = 0.34, style = S.Linear, direction = D.In, goal = { Position = at(-0.4) } },
+			{ at = 0.5, length = 0.16, style = S.Quad, direction = D.In, goal = { Position = at(-0.55) } },
+		})
+		run(slot, token, slot.numberScale, {
+			{ at = 0, length = 0.08, style = S.Quad, direction = D.Out, goal = { Scale = 1.12 } },
+			{ at = 0.08, length = 0.08, style = S.Sine, direction = D.Out, goal = { Scale = 1 } },
 		})
 	end
+	run(slot, token, label, {
+		{ at = 0.5, length = 0.16, style = S.Quad, direction = D.In, goal = { TextTransparency = 1 } },
+	})
+	run(slot, token, slot.numberStroke, {
+		{ at = 0.5, length = 0.16, style = S.Quad, direction = D.In, goal = { Transparency = 1 } },
+	})
 
-	gui.Enabled = true
+	slot.gui.Enabled = true
 	task.delay(HeadshotFx.LIFE, function()
 		if slot.token == token then
-			gui.Enabled = false
+			slot.gui.Enabled = false
 			slot.target = nil
 		end
 	end)
 	return true
 end
 
--- The big burst behind `character`'s Head (CombatFx's Headshot recipe), for the shooter (`mine`) and onlookers.
--- Never for a head behind cover: it is wide enough to show round the edge. An onlooker's burst more than 60 degrees
--- off the view is skipped: nobody sees it, and it would use up the flash limit your own next headshot needs.
--- Returns whether it played.
-function HeadshotFx.burst(character: Model, mine: boolean): boolean
+-- Shoots the sparks (CombatFx's Headshot recipe) up off `character`'s Head, for the shooter (`mine`) and onlookers. Never
+-- for a head behind cover: they would give away where a player hides. Returns whether they played.
+function HeadshotFx.sparks(character: Model, mine: boolean): boolean
 	local head = character:FindFirstChild("Head")
 	local camera = Workspace.CurrentCamera
 	if not (head and head:IsA("BasePart")) or camera == nil or hidden(camera, head, character) then
 		return false
 	end
-	if not mine and (head.Position - camera.CFrame.Position).Unit:Dot(camera.CFrame.LookVector) < 0.5 then
-		return false
-	end
-	return CombatFx.playHeadshot(head.Position, mine, camera.CFrame.Position, GuiService.ReducedMotionEnabled)
+	local from = camera.CFrame.Position
+	local depth = (head.Position - from):Dot(camera.CFrame.LookVector)
+	local scale = HeadshotFx.sparkScale(camera.ViewportSize.Y, depth, camera.FieldOfView, mine)
+	local top = head.Position + Vector3.new(0, 0.4 * head.Size.Y, 0) -- just under the crown, so the star overlaps it
+	return CombatFx.playHeadshot(top, mine, from, GuiService.ReducedMotionEnabled, scale)
 end
 
 function HeadshotFx.reset()
