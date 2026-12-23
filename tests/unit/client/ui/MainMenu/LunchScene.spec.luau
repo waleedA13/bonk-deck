@@ -95,6 +95,26 @@ describe("LunchScene", function()
 		expect((LunchScene.spring(hover(true, 0, 0.4), 0))).toBeCloseTo(0.4, 5)
 	end)
 
+	it("plays a sign's whole show on a tap, again from the start on the next one, then puts it away", function()
+		local full = LunchScene.SHOW_SECONDS
+		LunchScene.SHOW_SECONDS = 0.3
+		LunchScene.tap(scene, "CafeteriaClash")
+		local first = scene.hovers.CafeteriaClash.since
+		expect(reaction("CafeteriaClash")).toBeGreaterThan(0)
+		task.wait(0.2)
+		LunchScene.tap(scene, "CafeteriaClash")
+		task.wait(0.2) -- the first tap's time is up, the second one's isn't
+		local again = scene.hovers.CafeteriaClash
+		local onceMore = reaction("CafeteriaClash")
+		task.wait(0.3)
+		LunchScene.SHOW_SECONDS = full
+		expect(again.since).toBeGreaterThan(first)
+		expect(onceMore).toBeGreaterThan(0)
+		expect(scene.hovers.CafeteriaClash.on).toBe(false)
+		expect(scene.hovered).toBeNil()
+		expect(reaction("CafeteriaClash")).toBe(0)
+	end)
+
 	it("throws food only when Capy wound up for it", function()
 		local function flying(from: number): number
 			for _, p in { from, 1.8 } do
