@@ -11,12 +11,13 @@ local CombatConfig = require(ServerScriptService.Server.Combat.CombatConfig)
 local CombatService = require(ServerScriptService.Server.Combat.CombatService)
 local Config = require(ReplicatedStorage.Shared.Config)
 local RoundService = require(ServerScriptService.Server.Rounds.RoundService)
-local StormRules = require(ServerScriptService.Server.Rounds.StormRules)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
 local expect = JestGlobals.expect
 local afterEach = JestGlobals.afterEach
+local afterAll = JestGlobals.afterAll
+local beforeAll = JestGlobals.beforeAll
 
 local DT = 1 / CombatConfig.HistoryHz
 local TICK = CombatConfig.HealTickSeconds
@@ -86,7 +87,6 @@ local function hotSpring(): Cards.Card
 end
 
 afterEach(function()
-	CombatService.setHealPause(nil)
 	for _, entry in made do
 		CombatService.forget(entry.player)
 		CombatService.untrack(entry.id)
@@ -223,27 +223,15 @@ describe("healing over time (#105)", function()
 	end)
 end)
 
+-- These run a real round and never set the pause themselves, so they fail if RoundService stops handing it to combat.
 describe("the healing pause outside the Storm circle (#105, owner on #113)", function()
-	it("pauses outside, and heals again inside without a new wait for a card that moving doesn't restart", function()
-		local b = body({ SNACK }, 40)
-		local radius = 30
-		CombatService.setHealPause(function(position)
-			return StormRules.outside(position, BASE, radius)
-		end)
-		b.root.Position = BASE + Vector3.new(radius + 5, 0, 0)
-		run(6)
-		expect(b.humanoid.Health).toBe(40)
-		b.root.Position = BASE + Vector3.new(radius - 5, 0, 0)
-		run(1)
-		expect(b.humanoid.Health > 40).toBe(true)
-		expect(b.humanoid.Health <= 40 + 3 * (1 + TICK)).toBe(true) -- the seconds outside aren't paid back
-	end)
+	local ids = { -951, -952 }
+	local rigs: { Instance } = {}
+	local started, endsAt = 0, 0
+	local centre, spot = BASE, BASE
 
-	it("uses the round's own circle: a player it shrinks past stops healing on the spot", function()
-		CombatService.setHealPause(RoundService.outsideStorm)
-		local respawns = { [-951] = BASE, [-952] = BASE }
-		local rigs: { Instance } = {}
-		for id in respawns do
+	beforeAll(function()
+		for _, id in ids do
 			RoundService.addParticipant(id, function(at: CFrame): Model?
 				local model = Instance.new("Model")
 				local root = Instance.new("Part")
@@ -262,35 +250,49 @@ describe("the healing pause outside the Storm circle (#105, owner on #113)", fun
 		RoundService.step(clock)
 		RoundService.step(RoundService.snapshot().endsAt)
 		expect(RoundService.snapshot().phase).toBe("Round")
-		local endsAt = RoundService.snapshot().endsAt
-		local started = endsAt - Config.Round.RoundSeconds
-		local centre = RoundService.storm(started) :: Vector3
+		endsAt = RoundService.snapshot().endsAt
+		started = endsAt - Config.Round.RoundSeconds
+		centre = RoundService.storm(started) :: Vector3
+		-- halfway between the full circle and the last one: inside when the storm starts, outside from 47.5 s
+		spot = centre + Vector3.new((Config.Storm.StartRadius + Config.Storm.EndRadius) / 2, 0, 0)
+	end)
 
-		-- Halfway between the full circle and the last one: inside when the storm starts, outside at the end.
-		local spot = centre + Vector3.new((Config.Storm.StartRadius + Config.Storm.EndRadius) / 2, 0, 0)
-		clock = started
-		local b = body({ hotSpring() }, 1)
-		b.root.Position = spot
-		run(5)
-		local healed = b.humanoid.Health
-		expect(healed > 15).toBe(true)
-
-		clock = endsAt - 5
-		b.humanoid.Health = 1
-		run(4)
-		expect(RoundService.outsideStorm(spot, clock)).toBe(true)
-		expect(b.humanoid.Health).toBe(1)
-
-		b.root.Position = centre -- back in: moving restarts the second, then it heals
-		run(0.9)
-		expect(b.humanoid.Health).toBe(1)
-		for id in respawns do
+	afterAll(function()
+		for _, id in ids do
 			RoundService.removeParticipant(id)
 		end
 		for _, model in rigs do
 			model:Destroy()
 		end
 	end)
+
+	-- One timeline for both cards: a heal tick never runs backwards.
+	it(
+		"stops whoever the circle shrinks past; back inside, Hot Spring waits its second and Snack Break heals",
+		function()
+			clock = started
+			local b, snack = body({ hotSpring() }, 1), body({ SNACK }, 40)
+			b.root.Position, snack.root.Position = spot, spot
+			run(5)
+			expect(b.humanoid.Health > 15).toBe(true)
+			expect(snack.humanoid.Health > 40).toBe(true)
+
+			clock = endsAt - 10
+			b.humanoid.Health, snack.humanoid.Health = 1, 40
+			run(8)
+			expect(RoundService.outsideStorm(spot, clock)).toBe(true)
+			expect(b.humanoid.Health).toBe(1)
+			expect(snack.humanoid.Health).toBe(40)
+
+			b.root.Position, snack.root.Position = centre, centre -- moving restarts Hot Spring's second, not Snack Break's 3
+			run(0.9)
+			expect(b.humanoid.Health).toBe(1)
+			expect(snack.humanoid.Health > 40).toBe(true)
+			expect(snack.humanoid.Health <= 40 + 3 * (0.9 + TICK)).toBe(true) -- the seconds outside aren't paid back
+			run(1.1)
+			expect(b.humanoid.Health > 1).toBe(true)
+		end
+	)
 end)
 
 return nil

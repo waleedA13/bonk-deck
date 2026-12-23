@@ -1047,6 +1047,9 @@ local function join(player: Player)
 	catchUp(player)
 end
 
+-- When the module loads, not in start(), so the specs run on this wiring (tests/integration/HealOverTime.spec.luau).
+CombatService.setHealPause(RoundService.outsideStorm)
+
 function RoundService.start()
 	if started then
 		return
@@ -1066,7 +1069,6 @@ function RoundService.start()
 			markedCause[victim] = cause
 		end
 	end)
-	CombatService.setHealPause(RoundService.outsideStorm)
 	enter("Intermission", now())
 	Players.PlayerAdded:Connect(join)
 	for _, player in Players:GetPlayers() do
