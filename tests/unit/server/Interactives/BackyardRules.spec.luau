@@ -38,14 +38,14 @@ describe("trampoline", function()
 		-- at a high ping the server still sees the flying body on the mat
 		local free = 100 + T.DipSeconds + T.RebounceSeconds
 		expect(BackyardRules.bounce(mat, 7, free + 0.3)).toBeNil()
-		BackyardRules.watch(mat, AT, 7, AT + Vector3.new(0, STAND + 5, 0), free + 0.35)
+		BackyardRules.watch(mat, AT, 7, AT + Vector3.new(0, STAND + T.Rise - 1, 0), free + 0.35)
 		expect(BackyardRules.bounce(mat, 7, free + 0.4)).never.toBeNil()
 	end)
 
 	it("doesn't take a body back before RebounceSeconds, even off the mat and on it again", function()
 		local mat = BackyardRules.newMat()
 		BackyardRules.bounce(mat, 7, 100)
-		BackyardRules.watch(mat, AT, 7, AT + Vector3.new(0, STAND + 5, 0), 100 + T.DipSeconds + 0.1)
+		BackyardRules.watch(mat, AT, 7, AT + Vector3.new(0, STAND + T.Rise - 1, 0), 100 + T.DipSeconds + 0.1)
 		expect(BackyardRules.bounce(mat, 7, 100 + T.DipSeconds + T.RebounceSeconds - 0.01)).toBeNil()
 	end)
 
@@ -53,8 +53,8 @@ describe("trampoline", function()
 		local mat = BackyardRules.newMat()
 		local free = 100 + T.DipSeconds + T.RebounceSeconds
 		BackyardRules.bounce(mat, 7, 100)
-		BackyardRules.watch(mat, AT, 7, AT + Vector3.new(0, STAND + 5, 0), 100.1)
-		BackyardRules.watch(mat, AT, 7, AT + Vector3.new(T.PadRadius + 1, STAND, 0), 100.1)
+		BackyardRules.watch(mat, AT, 7, AT + Vector3.new(0, STAND + T.Rise - 1, 0), 100.1)
+		BackyardRules.watch(mat, AT, 7, AT + Vector3.new(0, STAND + 7.2, 0), 100 + T.DipSeconds) -- a base jump's top
 		BackyardRules.watch(mat, AT, 7, AT + Vector3.new(T.PadRadius + 1, STAND, 0), 100 + T.DipSeconds + 0.1)
 		expect(BackyardRules.bounce(mat, 7, free)).toBeNil()
 	end)
