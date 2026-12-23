@@ -53,7 +53,7 @@ export type Hud = {
 	popScale: UIScale,
 	popToken: number,
 	warning: Frame,
-	warningArrow: TextLabel,
+	warningArrow: Frame,
 	options: Options,
 	popSpin: Tween?, -- the pop's Brainrot rainbow spin, cancelled with the pop
 	popTween: Tween?, -- the pop's scale tween in or out
@@ -299,10 +299,7 @@ function Hud.new(parent: Instance, options: Options): Hud
 	edge.Thickness = 10
 	edge.Transparency = 0.35
 	edge.Parent = warning
-	local arrow = UiKit.number("Arrow", warning, 48)
-	arrow.Text = ">"
-	arrow.TextColor3 = Colors.Danger
-	arrow.AnchorPoint = Vector2.new(0.5, 0.5)
+	local arrow = UiKit.arrow("Arrow", warning, Colors.Danger)
 	arrow.Size = UDim2.fromOffset(56, 56)
 
 	local hud: Hud = {
