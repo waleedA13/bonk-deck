@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local Cards = require(ReplicatedStorage.Shared.Cards)
 local CardBuild = require(ServerScriptService.Server.Cards.CardBuild)
 local Config = require(ReplicatedStorage.Shared.Config)
 local HandRules = require(ServerScriptService.Server.Hands.HandRules)
@@ -29,6 +30,9 @@ local builds: { { id: number, build: CardBuild.Build, atOnce: boolean? } } = {}
 local states: { { id: number, payload: Types.HandStatePayload } } = {}
 local plays: { Types.CardPlayedPayload } = {}
 local order: { string } = {}
+local request = 0 -- the client numbers its requests
+local fakeCards: { [string]: Cards.Card } = {} -- cards the catalog doesn't have
+local cleared = 0 -- kept card weapons taken away
 
 local function player(id: number): any
 	return { UserId = id }
@@ -51,14 +55,16 @@ local function ask(id: number, payload: any, same: boolean?): (boolean, string?)
 end
 
 local function play(id: number, cardId: string, same: boolean?): (boolean, string?)
-	return ask(id, { cardId = cardId }, same)
+	request += 1
+	return ask(id, { cardId = cardId, request = request }, same)
 end
 
 beforeEach(function()
 	clock += 100
 	enabled = true
+	request, cleared = 0, 0
 	inRound, alive = { [ME] = true, [OTHER] = true }, { [ME] = true, [OTHER] = true }
-	for _, list in { held, levels, builds, states, plays, order } :: { any } do
+	for _, list in { fakeCards, held, levels, builds, states, plays, order } :: { any } do
 		table.clear(list)
 	end
 	HandService.use({
@@ -74,6 +80,9 @@ beforeEach(function()
 		alive = function(id)
 			return alive[id] == true
 		end,
+		cardOf = function(cardId)
+			return fakeCards[cardId] or Cards.get(cardId)
+		end,
 		cardWeapon = function(id)
 			return held[id]
 		end,
@@ -84,6 +93,9 @@ beforeEach(function()
 			table.insert(order, "build")
 			table.insert(builds, { id = id, build = build, atOnce = atOnce })
 			held[id] = CardBuild.weapon(build) or held[id]
+		end,
+		clearKept = function()
+			cleared += 1
 		end,
 		sendHand = function(id, payload)
 			table.insert(order, "hand")
@@ -120,7 +132,7 @@ describe("HandService playing a card", function()
 		table.clear(states)
 		table.clear(order)
 		expect((play(ME, "Zoomies"))).toBe(true)
-		expect(lastState()).toEqual({ cards = { "BiggerMag", "Zoomies" } })
+		expect(lastState()).toEqual({ cards = { "BiggerMag", "Zoomies" }, answers = 1 })
 		expect(plays).toEqual({ { playerId = ME, cardId = "Zoomies" } })
 		expect(#builds).toBe(1)
 		expect(builds[1].id).toBe(ME)
@@ -132,7 +144,7 @@ describe("HandService playing a card", function()
 	it("plays the character card once", function()
 		HandService.give(ME, hand({}, "PaperPlateArmor"))
 		expect((play(ME, "PaperPlateArmor"))).toBe(true)
-		expect(lastState()).toEqual({ cards = {} })
+		expect(lastState()).toEqual({ cards = {}, answers = 1 })
 		expect({ play(ME, "PaperPlateArmor") } :: { any }).toEqual({ false, "NotHeld" } :: { any })
 	end)
 
@@ -173,11 +185,42 @@ describe("HandService playing a card", function()
 		play(ME, "Zoomies")
 		expect(CardBuild.stat(builds[3].build, "MaxHealth", 100)).toBe(100)
 	end)
+
+	it("takes away the card weapons kept through MENU when the round ends, with or without a hand (#177)", function()
+		HandService.endRound()
+		expect(cleared).toBe(1)
+	end)
+end)
+
+describe("HandService answers (two quick plays)", function()
+	it("numbers each reply with the request it answers, also for two copies of one card", function()
+		HandService.give(ME, hand({ "Zoomies", "Zoomies", "BiggerMag" }))
+		expect(lastState().answers).toBeNil() -- a deal answers nothing
+		table.clear(states)
+		clock += 1
+		for i, cardId in { "Zoomies", "Zoomies", "Nope", "BiggerMag" } do
+			ask(ME, { cardId = cardId, request = 40 + i }, true)
+		end
+		local heard: { any } = {}
+		for _, s in states do
+			table.insert(heard, { s.payload.answers, #s.payload.cards, s.payload.refused or "played" })
+		end
+		expect(heard).toEqual(
+			{ { 41, 2, "played" }, { 42, 1, "played" }, { 43, 1, "NotHeld" }, { 44, 0, "played" } } :: { any }
+		)
+	end)
+
+	it("tells nobody else the number", function()
+		HandService.give(ME, hand({ "Zoomies" }))
+		play(ME, "Zoomies")
+		expect(plays).toEqual({ { playerId = ME, cardId = "Zoomies" } })
+	end)
 end)
 
 describe("HandService refusals: the card stays and nothing else happens", function()
 	-- Asks, then checks that no build, broadcast or hand change came of it.
 	local function refused(payload: any, reason: string)
+		local answers = if reason == "BadPayload" then nil else payload.request
 		HandService.give(ME, hand({ "ButterFingers", "ChickenBlaster", "Zoomies" }, "HotSpring"))
 		table.clear(states)
 		expect({ ask(ME, payload) } :: { any }).toEqual({ false, reason } :: { any })
@@ -190,11 +233,12 @@ describe("HandService refusals: the card stays and nothing else happens", functi
 				cards = { "ButterFingers", "ChickenBlaster", "Zoomies" },
 				character = "HotSpring",
 				refused = reason,
+				answers = answers,
 			},
 		} :: any)
 	end
 
-	it("anything but exactly { cardId = a short string }", function()
+	it("anything but exactly { cardId = a short string, request = a whole number }", function()
 		local bad: { any } = {
 			false,
 			5,
@@ -203,20 +247,32 @@ describe("HandService refusals: the card stays and nothing else happens", functi
 			"Zoomies",
 			Vector3.zero,
 			{},
-			{ "Zoomies" },
-			{ cardId = 5 },
-			{ cardId = 0 / 0 },
-			{ cardId = { "Zoomies" } },
-			{ cardId = "Zoomies", target = OTHER },
-			{ cardId = "Zoomies", playerId = OTHER },
-			{ cardId = string.rep("Z", 65) },
-			{ cardId = string.rep("Z", 200000) },
-			{ cardId = "\255\254" },
+			{ "Zoomies", 1 },
+			{ request = 1 },
+			{ cardId = 5, request = 1 },
+			{ cardId = 0 / 0, request = 1 },
+			{ cardId = { "Zoomies" }, request = 1 },
+			{ cardId = "Zoomies", request = 1, target = OTHER },
+			{ cardId = "Zoomies", request = 1, playerId = OTHER },
+			{ cardId = string.rep("Z", 65), request = 1 },
+			{ cardId = string.rep("Z", 200000), request = 1 },
+			{ cardId = "\255\254", request = 1 },
+			-- the request number: whole, from 1, small enough to stay exact
+			{ cardId = "Zoomies" },
+			{ cardId = "Zoomies", request = "1" },
+			{ cardId = "Zoomies", request = 0 },
+			{ cardId = "Zoomies", request = -1 },
+			{ cardId = "Zoomies", request = 1.5 },
+			{ cardId = "Zoomies", request = 0 / 0 },
+			{ cardId = "Zoomies", request = math.huge },
+			{ cardId = "Zoomies", request = 2 ^ 31 },
+			{ cardId = "Zoomies", request = { 1 } },
 			setmetatable({}, {
 				__index = function()
 					error("a metamethod ran")
 				end,
 			}),
+			setmetatable({ cardId = "Zoomies", request = 1 }, {}),
 		}
 		for _, payload in bad do
 			refused(payload, "BadPayload")
@@ -227,34 +283,98 @@ describe("HandService refusals: the card stays and nothing else happens", functi
 	end)
 
 	it("a card not in the hand, real or not", function()
-		refused({ cardId = "ThiccSkin" }, "NotHeld")
-		refused({ cardId = "FingerGuns" }, "NotHeld") -- another character's card
-		refused({ cardId = "FreeWin" }, "NotHeld")
-		refused({ cardId = "" }, "NotHeld")
+		refused({ cardId = "ThiccSkin", request = 7 }, "NotHeld")
+		refused({ cardId = "FingerGuns", request = 7 }, "NotHeld") -- another character's card
+		refused({ cardId = "FreeWin", request = 7 }, "NotHeld")
+		refused({ cardId = "", request = 7 }, "NotHeld")
 	end)
 
 	it("between rounds, and for someone who isn't in this round", function()
 		inRound[ME] = nil
-		refused({ cardId = "Zoomies" }, "NotInRound")
+		refused({ cardId = "Zoomies", request = 7 }, "NotInRound")
 	end)
 
 	it("a knocked-out player", function()
 		alive[ME] = nil
-		refused({ cardId = "Zoomies" }, "NotAlive")
+		refused({ cardId = "Zoomies", request = 7 }, "NotAlive")
 	end)
 
 	it("a Curse, until #106 gives it a target", function()
-		refused({ cardId = "ButterFingers" }, "NeedsTarget")
+		refused({ cardId = "ButterFingers", request = 7 }, "NeedsTarget")
 	end)
 
 	it("a weapon card for the weapon already held (#177)", function()
 		held[ME] = "ChickenBlaster"
-		refused({ cardId = "ChickenBlaster" }, "WeaponHeld")
+		refused({ cardId = "ChickenBlaster", request = 7 }, "WeaponHeld")
+	end)
+
+	it("a card that would add nothing: 2nd Banana Drop, 3rd Triple Jump (hatimthegoat-ui, 2026-12-23)", function()
+		for cardId, useful in { BananaDrop = 1, TripleJump = 2 } do
+			HandService.give(ME, hand({ cardId, cardId, cardId }))
+			for _ = 1, useful do
+				expect((play(ME, cardId))).toBe(true)
+			end
+			local built, shown = #builds, #plays
+			expect({ play(ME, cardId) } :: { any }).toEqual({ false, "AddsNothing" } :: { any })
+			expect(#builds).toBe(built)
+			expect(#plays).toBe(shown)
+			expect(lastState()).toEqual({
+				cards = table.create(3 - useful, cardId),
+				refused = "AddsNothing",
+				answers = request,
+			})
+			-- the next round it counts again
+			HandService.endRound()
+			expect((play(ME, cardId))).toBe(true)
+		end
 	end)
 
 	it("a player with no hand: no reply either", function()
 		expect({ play(ME, "Zoomies") } :: { any }).toEqual({ false, "NotHeld" } :: { any })
 		expect(#states).toBe(0)
+	end)
+end)
+
+describe("HandService takes every copy that still adds something", function()
+	it("a 3rd copy at half: stats, shield, streak, heal and lifesteal below 100%", function()
+		for _, cardId in { "ThiccSkin", "BubbleWrapArmor", "MewingStreak", "MoonShoes", "BiggerMag", "VampireFangs" } do
+			HandService.give(ME, hand({ cardId, cardId, cardId }))
+			for _ = 1, 3 do
+				expect(`{cardId} {play(ME, cardId)}`).toBe(`{cardId} true`)
+			end
+		end
+	end)
+
+	it("counts the copies played, not the ones held or what others played", function()
+		HandService.give(OTHER, hand({ "BananaDrop" }))
+		expect((play(OTHER, "BananaDrop"))).toBe(true)
+		HandService.give(ME, hand({ "BananaDrop", "BananaDrop", "BananaDrop" }))
+		expect((play(ME, "BananaDrop"))).toBe(true)
+	end)
+
+	it("a card with several effects while any one of them adds something", function()
+		local real = Cards.get
+		local mixed: any = {
+			id = "Mixed",
+			name = "Mixed",
+			rarity = "Mid",
+			type = "Upgrade",
+			target = "Self",
+			effects = {
+				{ kind = "onDodge", drop = "BananaPeel", spinSeconds = 1 }, -- nothing from the 2nd copy on
+				{ kind = "stat", stat = "MoveSpeed", mul = 1.1 },
+			},
+		}
+		fakeCards.Mixed = mixed
+		expect(real("Mixed")).toBeNil()
+		HandService.give(ME, hand({ "Mixed", "Mixed", "Mixed" }))
+		for _ = 1, 3 do
+			expect((play(ME, "Mixed"))).toBe(true)
+		end
+		mixed.effects[2] = nil
+		HandService.give(ME, hand({ "Mixed", "Mixed" }))
+		expect((play(ME, "Mixed"))).toBe(true)
+		expect({ play(ME, "Mixed") } :: { any }).toEqual({ false, "AddsNothing" } :: { any })
 	end)
 end)
 
@@ -285,7 +405,7 @@ describe("HandService under abuse", function()
 		table.clear(states)
 		clock += 1
 		for i = 1, 500 do
-			ask(ME, if i % 2 == 0 then { cardId = "Nope" } else "junk", true)
+			ask(ME, if i % 2 == 0 then { cardId = "Nope", request = i } else "junk", true)
 		end
 		expect(#states).toBe(limit)
 		expect({ play(ME, "Zoomies", true) } :: { any }).toEqual({ false, "RateLimited" } :: { any })

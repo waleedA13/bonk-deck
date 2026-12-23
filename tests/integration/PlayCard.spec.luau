@@ -9,6 +9,7 @@ local Cards = require(ReplicatedStorage.Shared.Cards)
 local CardBuild = require(ServerScriptService.Server.Cards.CardBuild)
 local CombatService = require(ServerScriptService.Server.Combat.CombatService)
 local HandService = require(ServerScriptService.Server.Hands.HandService)
+local RoundService = require(ServerScriptService.Server.Rounds.RoundService)
 local WeaponStats = require(ServerScriptService.Server.Combat.WeaponStats)
 
 local describe = JestGlobals.describe
@@ -20,6 +21,7 @@ local afterEach = JestGlobals.afterEach
 local BASE = Vector3.new(-3000, 50, 600)
 local clock = 200000
 local nextId = 710000
+local request = 0
 local made: { { player: any, model: Model } } = {}
 
 type Body = { id: number, player: any, model: Model, humanoid: Humanoid }
@@ -68,7 +70,8 @@ end
 
 local function play(b: Body, cardId: string): (boolean, string?)
 	clock += 1
-	return HandService.playCard(b.player, { cardId = cardId })
+	request += 1
+	return HandService.playCard(b.player, { cardId = cardId, request = request })
 end
 
 local function hurt(b: Body, damage: number)
@@ -87,7 +90,9 @@ beforeEach(function()
 			return true
 		end,
 		alive = CombatService.canFight,
+		cardOf = Cards.get,
 		cardWeapon = WeaponStats.cardWeapon,
+		clearKept = CombatService.newMatch,
 		levelsOf = function()
 			return nil
 		end,
@@ -188,6 +193,113 @@ describe("a weapon card played mid-round (#177)", function()
 		expect({ play(b, "ChickenBlaster") } :: { any }).toEqual({ false, "WeaponHeld" } :: { any })
 		HandService.endRound()
 		expect(b.player:GetAttribute("CardWeapon")).toBe("")
+	end)
+end)
+
+describe("a weapon card played, then MENU and PLAY (#162, #177)", function()
+	it("keeps the weapon for that round only, and its card can be played again in the next one", function()
+		local b = body({ "NoodleSniper", "NoodleSniper" })
+		expect((play(b, "NoodleSniper"))).toBe(true)
+		CombatService.forget(b.player, true) -- MENU
+		CombatService.track(b.id, b.model, b.player, clock) -- PLAY
+		expect(b.player:GetAttribute("CardWeapon")).toBe("NoodleSniper")
+		HandService.endRound()
+		expect(b.player:GetAttribute("CardWeapon")).toBe("")
+		expect(WeaponStats.cardWeapon(b.id)).toBeNil()
+		expect((play(b, "NoodleSniper"))).toBe(true)
+	end)
+end)
+
+-- What a real server runs on, with only the remotes and the player list replaced: a hand must never reach anyone but
+-- its owner, and "in the round" comes from the real round loop.
+describe("HandService.defaults", function()
+	local ID = -971
+	local owner: any = { UserId = ID }
+	local sent: { any } = {}
+	local function remote(name: string): any
+		return {
+			FireClient = function(_self, to: any, payload: any)
+				table.insert(sent, { name = name, to = to, payload = payload })
+			end,
+			FireAllClients = function(_self, payload: any)
+				table.insert(sent, { name = name, to = "everyone", payload = payload })
+			end,
+		}
+	end
+	local function defaults(): any
+		table.clear(sent)
+		return HandService.defaults({ HandState = remote("HandState"), CardPlayed = remote("CardPlayed") }, function(id)
+			return if id == ID then owner else nil
+		end)
+	end
+
+	it("sends a hand to its owner only, and to nobody when they are gone", function()
+		local deps = defaults()
+		deps.sendHand(ID, { cards = { "Zoomies" } })
+		expect(#sent).toBe(1)
+		expect(sent[1].name).toBe("HandState")
+		expect(sent[1].to).toBe(owner)
+		deps.sendHand(ID - 1, { cards = { "Zoomies" } })
+		expect(#sent).toBe(1)
+	end)
+
+	it("is off with the config's switch", function()
+		expect(defaults().enabled()).toBe(false)
+	end)
+
+	it("plays only while the real round loop runs a round, and shows everyone the card but not the hand", function()
+		local deps = defaults()
+		deps.enabled = function()
+			return true
+		end
+		HandService.use(deps)
+		local bodies: { Model } = {}
+		for _, id in { ID, ID - 1 } do
+			RoundService.addParticipant(id, function(at: CFrame): Model?
+				local model = newModel()
+				model:PivotTo(at)
+				table.insert(bodies, model)
+				CombatService.track(id, model)
+				return model
+			end)
+		end
+		HandService.give(ID, { deck = {}, pile = {}, cards = { "Zoomies", "BiggerMag" }, character = nil })
+		local function ask(cardId: string): { any }
+			return { HandService.play(ID, cardId) }
+		end
+		RoundService.step(workspace:GetServerTimeNow())
+		expect(RoundService.phase()).toBe("Intermission")
+		expect(ask("Zoomies")).toEqual({ false, "NotInRound" } :: { any })
+		for _ = 1, 3 do
+			if RoundService.phase() == "Intermission" then
+				RoundService.step(RoundService.snapshot().endsAt)
+			end
+		end
+		expect(RoundService.phase()).toBe("Round")
+		task.wait() -- spawns run after the listeners
+		table.clear(sent)
+		expect((HandService.play(ID, "Zoomies"))).toBe(true)
+		expect(#sent).toBe(2)
+		for _, s in sent do
+			expect(`{s.name} to {if s.to == owner then "owner" else s.to}`).toBe(
+				if s.name == "HandState" then "HandState to owner" else "CardPlayed to everyone"
+			)
+		end
+		HandService.give(ID - 5, { deck = {}, pile = {}, cards = { "Zoomies" }, character = nil })
+		expect({ HandService.play(ID - 5, "Zoomies") } :: { any }).toEqual({ false, "NotInRound" } :: { any }) -- a hand, but not in the match
+		RoundService.step(RoundService.snapshot().endsAt)
+		expect(RoundService.phase()).toBe("Draft")
+		expect(ask("BiggerMag")).toEqual({ false, "NotInRound" } :: { any })
+
+		HandService.forget(ID)
+		HandService.forget(ID - 5)
+		for _, id in { ID, ID - 1 } do
+			RoundService.removeParticipant(id)
+			CombatService.untrack(id)
+		end
+		for _, model in bodies do
+			model:Destroy()
+		end
 	end)
 end)
 
