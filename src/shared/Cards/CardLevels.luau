@@ -4,7 +4,7 @@
 -- starting balance. Each level after 1 adds Config.Packs.LevelBonus (2%) of the card's own effect: Zoomies' +20%
 -- move speed is +21.6% at level 5.
 -- What grows: stat changes (the change, not the stat: x1.2 becomes x1.216, x0.8 becomes x0.784, +25 becomes +27),
--- heals, shields and streak bonuses. What doesn't: whole air jumps (2% of a jump is no jump), the banana spin (more
+-- heals (a healing card's rate, never its wait), shields and streak bonuses. What doesn't: whole air jumps (2% of a jump is no jump), the banana spin (more
 -- control loss on other players is not an upgrade we want) and Curses (they hit other players).
 -- Pure and shared: the server builds with it (CardBuild), the UI can show a levelled card's numbers.
 -- Spec: tests/unit/shared/Cards/CardLevels.spec.luau
@@ -52,6 +52,14 @@ function CardLevels.effect(effect: CardTypes.Effect, level: number): CardTypes.E
 			everySeconds = streak.everySeconds,
 			bonus = streak.bonus * s,
 			maxBonus = streak.maxBonus * s,
+		}
+	elseif effect.kind == "heal" then
+		local heal = effect :: CardTypes.HealEffect
+		return {
+			kind = "heal",
+			perSecond = heal.perSecond * s,
+			waitSeconds = heal.waitSeconds,
+			restartsOn = heal.restartsOn,
 		}
 	end
 	return effect

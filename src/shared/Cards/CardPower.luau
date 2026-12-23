@@ -7,7 +7,8 @@
 --
 -- What it can't see: movement (Zoomies, Moon Shoes, Triple Jump), dodge drops (Banana Drop), projectile speed
 -- (Rocket Noodles: hit chance in a real fight), marks (Sauce Trail), ambushes (Mewing Streak: in a straight trade the
--- bonus is gone at the first hit taken), cover, the storm and more than two players.
+-- bonus is gone at the first hit taken), healing over time (Hot Spring: a duel doesn't know who stands still; Snack
+-- Break: nobody here stops shooting), cover, the storm and more than two players.
 -- `cardValue` says nil for a card that only does those things. Use it to rank cards against each other and to catch
 -- outliers, not as a promise of real win rates.
 --

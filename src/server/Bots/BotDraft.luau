@@ -37,6 +37,7 @@ local KIND_THEME: { [string]: Theme } = {
 	onHit = "Hitter",
 	streak = "Hitter",
 	shield = "Tank",
+	heal = "Tank",
 	jump = "Mover",
 	onDodge = "Mover",
 }

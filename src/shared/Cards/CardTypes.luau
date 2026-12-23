@@ -62,6 +62,12 @@ export type CurseEffect = {
 -- own, never scaled by card levels.
 export type WeaponEffect = { kind: "weapon", weapon: string }
 
+-- #105: heals `perSecond` HP a second once `waitSeconds` have passed since the last `restartsOn`: "Moving" (Hot
+-- Spring) or "Shooting" (an accepted shot; #205's Snack Break). Being hit doesn't restart it. The server heals in
+-- ticks, never above max health and never outside the Storm circle.
+export type HealRestart = "Moving" | "Shooting"
+export type HealEffect = { kind: "heal", perSecond: number, waitSeconds: number, restartsOn: HealRestart }
+
 export type Effect =
 	StatEffect
 	| OnHitEffect
@@ -71,6 +77,7 @@ export type Effect =
 	| StreakEffect
 	| CurseEffect
 	| WeaponEffect
+	| HealEffect
 
 export type Card = {
 	id: string, -- PascalCase, the same as the file name; this is the CardId everywhere else
@@ -106,6 +113,7 @@ return table.freeze({
 	}),
 	DodgeDrops = table.freeze({ "BananaPeel" }),
 	CurseMarks = table.freeze({ "SauceTrail" }),
+	HealRestarts = table.freeze({ "Moving", "Shooting" }),
 	CountedStats = table.freeze({ "ReloadTime" }), -- stats a `uses` curse can count
 	NameMaxLength = 28,
 	TextMaxLength = 80, -- flavour line and generated effect line
