@@ -95,7 +95,11 @@ local state = {
 	gunMoveId = nil :: string?, -- a card's gun motion on its own (gunMotion)
 	gunMoveAt = -math.huge,
 }
-local cardPose, handMove = ViewmodelMath.newPose(), ViewmodelMath.newPose()
+local cardPose = ViewmodelMath.newPose()
+-- What a cut or a replay dropped from the hand and the gun, faded out over ViewmodelCard.CARRY from carryAt.
+local carryHand, carryGun = ViewmodelMath.newPose(), ViewmodelMath.newPose()
+local carryAt = -math.huge
+local follow = ViewmodelMath.newPose() -- the gun's idle, sway, bob and landing this frame, for the held card
 local cardSocket: CFrame? = nil -- where the card sits this frame, while one is in the hand
 local layer: { [string]: number } = { idle = 1, sway = 1, bob = 1, landing = 1 }
 local swayPos, swayVel, swayTarget = ViewmodelMath.newPose(), ViewmodelMath.newPose(), ViewmodelMath.newPose()
@@ -364,34 +368,20 @@ local function poseOffHand(h: Held, camera: Camera, t: number, calm: boolean)
 		restoreOff(h)
 		return
 	end
-	local weight = ViewmodelCard.pull(t, calm, cardPose)
-	if t >= times.activate then
-		local keys = ViewmodelCard.move(state.cardId).hand
-		ViewmodelMath.add(cardPose, ViewmodelMath.sample(keys, t - times.activate, handMove))
-	end
-	local hold = ViewmodelCard.HOLD
+	local weight = ViewmodelCard.handAt(state.cardId, t, calm, cardPose)
+	local left = ViewmodelCard.carry(os.clock() - carryAt)
+	ViewmodelMath.add(cardPose, carryHand, left)
+	ViewmodelMath.add(cardPose, follow, ViewmodelCard.FOLLOW) -- the body's motion, so the card isn't pinned to the glass
 	local viewport = camera.ViewportSize
 	local aspect = if viewport.Y > 0 then viewport.X / viewport.Y else 16 / 9
-	local at = ViewmodelCard.toCamera(
-		hold.x + cardPose.x,
-		hold.y + cardPose.y,
-		(hold.depth - cardPose.z) * Viewmodel.VIEW_SCALE, -- -z is forward, as in the camera's axes
-		camera.FieldOfView,
-		aspect
-	)
-	local facing = camera.CFrame
-		* CFrame.new(at)
-		* CFrame.Angles(math.rad(cardPose.pitch), math.rad(cardPose.yaw), math.rad(cardPose.roll))
-	local handCard = facing * ViewmodelCard.HAND
-	-- The card faces the camera (its -Z along the view, tilted with the hand), in the fingers.
-	cardSocket = if ViewmodelCard.socketUp(t)
-		then facing * CFrame.new(ViewmodelCard.HAND:PointToWorldSpace(ViewmodelCard.CARD_ON_HAND * CARD_SCALE))
-		else nil
+	local hand, card = ViewmodelCard.place(cardPose, camera.FieldOfView, aspect, Viewmodel.VIEW_SCALE, CARD_SCALE)
+	local handCard = camera.CFrame * hand
+	cardSocket = if ViewmodelCard.socketUp(t, carryHand.x * left) then camera.CFrame * card else nil
 	local off = h.off
 	if not off then
 		return -- no arms yet: the card still has its place
 	end
-	local pose = (ViewmodelArms.POSES[h.id] or ViewmodelArms.POSES.ChickenBlaster).Left
+	local pose = (ViewmodelArms.POSES[h.id] or ViewmodelArms.POSES[WeaponConfig.DefaultWeaponId]).Left
 	local handAt = (h.model:GetPivot() * off.hold[1]):Lerp(handCard, weight)
 	local lowerAt, upperAt = ViewmodelArms.chain(
 		off.hand,
@@ -463,8 +453,17 @@ local function step(dt: number)
 		elseif kickT < kickKeys[#kickKeys].t then "firing"
 		else "normal"
 	-- A swap or the scope cuts a card play short: the hand lets go, drops out of view and goes back to the gun.
-	if swapping or state.scope > 0 then
-		state.cardAt = clock - ViewmodelCard.cutTo(clock - state.cardAt)
+	if ViewmodelCard.isCut(state.cardId, id, swapping, scoped) then
+		local t = clock - state.cardAt
+		local cut = ViewmodelCard.cutTo(t)
+		if cut ~= t then
+			local cutId = ViewmodelCard.cutId(state.cardId, t)
+			local left = ViewmodelCard.carry(clock - carryAt)
+			ViewmodelCard.jump(state.cardId, t, cutId, cut, calm, left, carryHand, carryGun)
+			carryAt = clock
+			state.cardId = cutId
+			state.cardAt = clock - cut
+		end
 	end
 	local target = ViewmodelMath.LAYERS[mode]
 	local rate = dt / ViewmodelMath.BLEND_SECONDS
@@ -519,6 +518,7 @@ local function step(dt: number)
 		ViewmodelMath.sample(drawTune.landing, clock - state.landAt, scratch),
 		layer.landing * state.landScale
 	)
+	ViewmodelMath.add(ViewmodelMath.clear(follow), ordinary)
 
 	-- One-shot motions.
 	if drawId == id then
@@ -527,10 +527,8 @@ local function step(dt: number)
 	if not calm then
 		ViewmodelMath.add(ordinary, ViewmodelMath.dodge(drawTune, dodgeT, state.dodgeSide, scratch))
 		-- A card's gun move (#138): from its play's activation, or on its own (gunMotion). Inside the limit box.
-		local cardT = clock - state.cardAt - ViewmodelCard.TIMES.activate
-		if cardT >= 0 and cardT < 1 then
-			ViewmodelMath.add(ordinary, ViewmodelMath.sample(ViewmodelCard.move(state.cardId).gun, cardT, scratch))
-		end
+		ViewmodelMath.add(ordinary, ViewmodelCard.gunAt(state.cardId, clock - state.cardAt, scratch))
+		ViewmodelMath.add(ordinary, carryGun, ViewmodelCard.carry(clock - carryAt))
 		local moveT = clock - state.gunMoveAt
 		if moveT >= 0 and moveT < 1 then
 			ViewmodelMath.add(ordinary, ViewmodelMath.sample(ViewmodelCard.move(state.gunMoveId).gun, moveT, scratch))
@@ -586,10 +584,18 @@ end
 -- Returns the timeline in seconds into the play; `cardTime()` right after the call says where the play starts (zero
 -- unless a card was already up). CardFx starts its frames at `pocket`, its card's own frames at `activate`.
 function Viewmodel.playCard(cardId: string): typeof(ViewmodelCard.TIMES)
-	-- A card played during another one carries on from where the hand is (ViewmodelCard.replayFrom).
-	local from = ViewmodelCard.replayFrom(Viewmodel.cardTime())
+	-- A card played during another one carries on from where the hand is (ViewmodelCard.replayFrom), and what the
+	-- jump drops from the old card's move fades out (ViewmodelCard.jump).
+	local clock = os.clock()
+	local t = Viewmodel.cardTime()
+	local from = ViewmodelCard.replayFrom(t)
+	if t then
+		local calm, left = GuiService.ReducedMotionEnabled, ViewmodelCard.carry(clock - carryAt)
+		ViewmodelCard.jump(state.cardId, t, cardId, from, calm, left, carryHand, carryGun)
+		carryAt = clock
+	end
 	state.cardId = cardId
-	state.cardAt = os.clock() - from
+	state.cardAt = clock - from
 	return ViewmodelCard.TIMES
 end
 
@@ -619,7 +625,8 @@ local SOCKET_PARTS = table.freeze({
 --   "wrist", "gun_forearm"    the right hand and forearm on the grip
 --   "gun_muzzle", "gun_body", "magazine", "gun_back"   the weapon's muzzle, pivot, under its middle and rear end
 -- Nil while the weapon is hidden (knocked out, draft, spectating), when the part is missing, or for "card" when no
--- card is up. Lasting marks pinned here move with every gun motion.
+-- card is up. Lasting marks pinned here move with every gun motion. They are written in the BIND_NAME render step
+-- (Camera + 4): read them from a later binding (Camera + 5 or after), or the art trails the hand by a frame.
 function Viewmodel.socketCFrame(name: string): CFrame?
 	local h = shown
 	if h == nil then
