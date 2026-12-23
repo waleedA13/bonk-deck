@@ -102,7 +102,7 @@ function AimController.start()
 			or not character
 			or not humanoid
 			or humanoid.Health <= 0
-			or SettingsController.isOpen()
+			or not (fire.Parent :: InputContext).Enabled -- Settings, LEAVE THE MATCH? or the menu is open
 		then
 			lastLook = nil
 			release()
