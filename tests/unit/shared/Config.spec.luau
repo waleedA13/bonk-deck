@@ -70,10 +70,18 @@ describe("Config", function()
 			seen[id] = true
 		end
 		expect(#Config.Deck.StarterCards).toBe(17)
-		expect(#Cards.all()).toBe(17)
+		expect(#Cards.all()).toBe(19) -- and the 2 character cards (#105), which nobody owns
 		-- #177: both weapon cards are free for everyone from the first join, never sold and never pack-locked
 		expect(table.find(Config.Deck.StarterCards, "ChickenBlaster") ~= nil).toBe(true)
 		expect(table.find(Config.Deck.StarterCards, "NoodleSniper") ~= nil).toBe(true)
+	end)
+
+	it("has the hand rules from the design note, switched off (#105)", function()
+		expect(Config.Hands.Enabled).toBe(false) -- today's draft until #108's playtest
+		expect(Config.Hands.FirstDeal).toBe(6)
+		expect(Config.Hands.LaterDeal).toBe(3)
+		expect(Config.Hands.MaxCards).toBe(10)
+		expect(Config.Hands.MaxRounds).toBe(5)
 	end)
 
 	it("gives every rarity pack odds that add up to 100, and the pack and level numbers (#107)", function()
