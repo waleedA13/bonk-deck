@@ -24,7 +24,7 @@ end
 table.sort(CARD_IDS)
 -- Character cards (#105) play the shared move until they get their own; nothing deals them yet. Every other card needs
 -- its own. Take a card off this list when its move is added to MOVES.
-local WAITS_FOR_MOVE: { [string]: boolean } = { FingerGuns = true, PaperPlateArmor = true }
+local WAITS_FOR_MOVE: { [string]: boolean } = { FingerGuns = true, HotSpring = true, PaperPlateArmor = true }
 local OWN_MOVE_IDS = {} :: { string }
 for _, id in CARD_IDS do
 	if not WAITS_FOR_MOVE[id] then
@@ -159,8 +159,8 @@ describe("ViewmodelCard per-card moves", function()
 	end)
 
 	it("starts every move at rest inside the activation window, and ends every gun move at rest", function()
-		for _, id in OWN_MOVE_IDS do
-			local move = ViewmodelCard.MOVES[id]
+		for _, id in CARD_IDS do
+			local move = ViewmodelCard.move(id)
 			for _, keys in { move.hand, move.gun } do
 				expect(keys[1].t).toBe(0)
 				atRest(ViewmodelMath.sample(keys, 0, ViewmodelMath.newPose()))
@@ -198,10 +198,10 @@ describe("ViewmodelCard per-card moves", function()
 	end)
 
 	it("keeps each gun motion inside the phone-safe box, so at rest the clamp never flattens it", function()
-		for _, id in OWN_MOVE_IDS do
+		for _, id in CARD_IDS do
 			for _, weapon in { "StarterPistol", "ChickenBlaster", "NoodleSniper" } do
 				local m = ViewmodelMath.tuning(weapon).limit
-				for _, k in ViewmodelCard.MOVES[id].gun do
+				for _, k in ViewmodelCard.move(id).gun do
 					expect(math.abs(k.x or 0)).toBeLessThan(m.x + 1e-6)
 					expect(k.y or 0).toBeLessThan(m.up + 1e-6)
 					expect(k.z or 0).toBeLessThan(m.back + 1e-6)
@@ -543,8 +543,8 @@ describe("ViewmodelCard arm and readability gates", function()
 
 	it("moves the hand far enough to read on a phone for every card (Vee)", function()
 		local p = ViewmodelMath.newPose()
-		for _, id in OWN_MOVE_IDS do
-			local keys = ViewmodelCard.MOVES[id].hand
+		for _, id in CARD_IDS do
+			local keys = ViewmodelCard.move(id).hand
 			local most = 0
 			for _, t in steps(0, keys[#keys].t, 120) do
 				ViewmodelMath.sample(keys, t, p)

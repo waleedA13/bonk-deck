@@ -2178,6 +2178,81 @@ describe("CombatService: headshots and the head-size hook (#114)", function()
 		end
 	end)
 
+	-- #205: fires a whole Noodle Sniper magazine built with `cards` at a target `offset` away, long enough after the
+	-- shooter spawned for a full Mewing Streak, and returns the health its last noodle took. The target starts a new life
+	-- at `health` before every shot; `targetCards` is its own build.
+	local HEAD_LEVEL = Vector3.new(0, 0, -30)
+	local CHEST_LEVEL = Vector3.new(0, CombatConfig.HeadOffset, -30)
+	local function lastNoodle(cards: { any }, offset: Vector3, health: number, targetCards: { any }?): number
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local targetPlayer, target = headedCombatant("Target", offset, t)
+		WeaponStats.setBuild(targetPlayer.UserId, CardBuild.new((targetCards or {}) :: any))
+		grant(shooter, "NoodleSniper", t, cards)
+		local stats = WeaponStats.get(shooter.UserId, "NoodleSniper")
+		assert(stats, "expected stats")
+		local now = t + 60
+		local took = 0
+		for id = 1, math.floor(stats.MagSize) do
+			now += 1 / stats.FireRate + 0.01
+			CombatService.track(targetPlayer.UserId, target, targetPlayer, now) -- a fresh life: a full shield again
+			CombatService.sample(now)
+			humanoidOf(target).MaxHealth = health
+			humanoidOf(target).Health = health
+			local ok = CombatService.request(shooter, fire(id, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), now), now)
+			expect(`shot {id} ok={ok}`).toBe(`shot {id} ok=true`)
+			CombatService.step(now + 1)
+			took = health - healthOf(target)
+		end
+		return took
+	end
+
+	it("leaves a full health player standing after a last noodle to the head with Extra Crispy (#205)", function()
+		-- 35 x 1.15 x 2.5 = 100.6 without the cap
+		expect(lastNoodle({ Cards.get("ExtraCrispy") }, HEAD_LEVEL, 100)).toBe(CombatConfig.MaxHitDamage)
+	end)
+
+	it("counts a full Mewing Streak inside the cap, on a body hit too (#205)", function()
+		-- 35 x 1.15 x 2 x 1.3 = 104.7 without the cap
+		local cards = { Cards.get("ExtraCrispy"), Cards.get("MewingStreak") }
+		expect(lastNoodle(cards, CHEST_LEVEL, 100)).toBe(CombatConfig.MaxHitDamage)
+	end)
+
+	it("holds for three copies of every Upgrade at once (#205)", function()
+		local cards = {}
+		for _, card in Cards.all() do
+			if card.type == "Upgrade" and card.effects[1].kind ~= "weapon" then
+				for _ = 1, 3 do
+					table.insert(cards, card)
+				end
+			end
+		end
+		expect(lastNoodle(cards, HEAD_LEVEL, 1000)).toBe(CombatConfig.MaxHitDamage)
+	end)
+
+	it("leaves a hit under the cap as it is (#205)", function()
+		expect(lastNoodle({ Cards.get("ExtraCrispy") }, CHEST_LEVEL, 100)).toBeCloseTo(SNIPER.Damage * 1.15 * 2, 3)
+	end)
+
+	it("caps the hit before the shield takes its part (#205)", function()
+		local bubble = Cards.get("BubbleWrapArmor") :: any
+		local shield = CardBuild.new({ bubble }).shield
+		expect(shield).toBeGreaterThan(0)
+		expect(lastNoodle({ Cards.get("ExtraCrispy") }, HEAD_LEVEL, 100, { bubble })).toBe(
+			CombatConfig.MaxHitDamage - shield
+		)
+	end)
+
+	it("doesn't cap a map hazard, which keeps its own damage (#205)", function()
+		local t = freshTime()
+		local victim, model = combatant("Victim", Vector3.new(0, 0, -30), t)
+		humanoidOf(model).MaxHealth = 1000
+		humanoidOf(model).Health = 1000
+		local damage = CombatConfig.MaxHitDamage + 50
+		CombatService.hazardHits("FoodLauncher", damage, BASE, t, { { victim = victim.UserId } } :: any)
+		expect(1000 - healthOf(model)).toBe(damage)
+	end)
+
 	it("setHeadScale ignores scales that aren't finite and clamps to 1..MaxHeadScale", function()
 		local t = freshTime()
 		local target, model = headedCombatant("Target", Vector3.new(0, 0, -30), t)
