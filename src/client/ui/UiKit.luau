@@ -272,7 +272,7 @@ local function pips(parent: Instance, count: number, height: UDim2, position: UD
 	row.Parent = parent
 end
 
-local loaded: { [string]: boolean } = {} -- pictures that have downloaded before, so a new card starts with its own
+local loaded: { [string]: boolean } = {} -- pictures drawn all session by warmPictures, so a new card starts with its own
 
 -- Swaps a full card's flat look for its picture, which has its own outline, art window and panels for the words.
 function UiKit.showPicture(card: Frame)
@@ -309,22 +309,27 @@ function UiKit.showPicture(card: Frame)
 	end
 end
 
--- Downloads a picture and has it drawn once at `transparency`: it is blank the first time. False if it never loads.
-local function load(picture: ImageLabel, transparency: number): boolean
-	local id, ready = picture.Image, false
+-- Downloads a picture: false if it never loads. On UiKit so a spec can stand in for the network.
+function UiKit.fetch(picture: ImageLabel): boolean
+	local ready = false
 	pcall(ContentProvider.PreloadAsync, ContentProvider, { picture }, function(_, status)
 		ready = ready or status == Enum.AssetFetchStatus.Success
 	end)
+	return ready
+end
+
+-- Downloads a picture and has it drawn, as good as unseen: it is blank the first time, and at 1 it wouldn't be drawn.
+local function load(picture: ImageLabel): boolean
+	local ready = UiKit.fetch(picture)
 	if ready then
-		picture.ImageTransparency = transparency
+		picture.ImageTransparency = 0.98
 		task.wait(0.1)
-		loaded[id] = true
 	end
 	return ready
 end
 
 -- Loads every tier's picture ahead of the first card, which else starts flat and changes on screen. They sit 2 px small
--- in their own gui, as the HUD's is off while the menu is open.
+-- in their own gui, as the HUD's is off while the menu is open, and stay there so the pictures stay in memory.
 function UiKit.warmPictures(parent: Instance)
 	if parent:FindFirstChild("CardPictures") then
 		return
@@ -343,7 +348,9 @@ function UiKit.warmPictures(parent: Instance)
 		picture.Size = UDim2.fromOffset(2, 2)
 		passive(picture)
 		picture.Parent = gui
-		task.spawn(load, picture, 0.98) -- as good as unseen; at 1 it wouldn't be drawn
+		task.spawn(function()
+			loaded[id] = load(picture)
+		end)
 	end
 end
 
@@ -364,7 +371,7 @@ local function dress(card: Frame, id: string)
 		return
 	end
 	task.spawn(function()
-		if load(picture, 0) and picture.Parent then -- a card pop can be gone by now
+		if load(picture) and picture.Parent then -- a card pop can be gone by now
 			UiKit.showPicture(card)
 		end
 	end)

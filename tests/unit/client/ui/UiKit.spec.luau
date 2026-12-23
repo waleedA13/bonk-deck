@@ -198,7 +198,7 @@ describe("UiKit.card", function()
 	end)
 
 	describe("with a picture for the tier", function()
-		local before = table.clone(UiKit.CARD_PICTURES)
+		local before, fetch = table.clone(UiKit.CARD_PICTURES), UiKit.fetch
 		beforeEach(function()
 			for tier in before do
 				UiKit.CARD_PICTURES[tier] = "rbxassetid://0"
@@ -208,7 +208,17 @@ describe("UiKit.card", function()
 			for tier, id in before do
 				UiKit.CARD_PICTURES[tier] = id
 			end
+			UiKit.fetch = fetch
 		end)
+
+		-- What a card shows: the picture alone, or the flat card with the picture too faint to see.
+		local function look(card: any): string
+			local seen = child(card, "Picture").ImageTransparency
+			if card.BackgroundTransparency == 1 then
+				return if seen == 0 then "picture" else "nothing"
+			end
+			return if seen >= 0.98 then "flat" else "both"
+		end
 
 		it("puts it behind a full Mid, Based or Goated card and keeps the name, the word and the pips", function()
 			for _, tier in { "Common", "Rare", "Epic" } do
@@ -294,6 +304,41 @@ describe("UiKit.card", function()
 				expect(picture.Image).toBe(id)
 				expect(picture.ImageTransparency >= 0.98).toBe(true)
 				expect(picture.Size).toEqual(UDim2.fromOffset(2, 2))
+			end
+		end)
+
+		it("starts a card with its picture once that is warm", function()
+			UiKit.CARD_PICTURES.Rare = "rbxassetid://1" -- what is warm stays so for the whole file: an id of its own
+			UiKit.fetch = function(picture)
+				return picture.Image == "rbxassetid://1"
+			end
+			UiKit.warmPictures(root)
+			expect(child(child(root, "CardPictures"), "Rare").ImageTransparency < 1).toBe(true) -- at 1 it isn't drawn
+			task.wait(0.2)
+			expect(look(UiKit.card("Card", root, { name = "X", tier = "Rare" }, {}))).toBe("picture")
+		end)
+
+		it("stays flat when its picture never loads", function()
+			UiKit.CARD_PICTURES.Rare = "rbxassetid://2"
+			UiKit.fetch = function()
+				return false
+			end
+			UiKit.warmPictures(root)
+			local card = UiKit.card("Card", root, { name = "X", tier = "Rare" }, {})
+			task.wait(0.2)
+			expect(look(card)).toBe("flat")
+		end)
+
+		it("goes from flat to its picture in one step, and does so for every card while nothing is warm", function()
+			UiKit.CARD_PICTURES.Rare = "rbxassetid://3"
+			UiKit.fetch = function()
+				return true
+			end
+			for _ = 1, 2 do
+				local card = UiKit.card("Card", root, { name = "X", tier = "Rare" }, {})
+				expect(look(card)).toBe("flat")
+				task.wait(0.2)
+				expect(look(card)).toBe("picture")
 			end
 		end)
 
