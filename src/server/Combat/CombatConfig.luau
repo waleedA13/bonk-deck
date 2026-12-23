@@ -39,6 +39,9 @@ return table.freeze({
 	ChestHeight = 1.5,
 	MuzzleForward = 2,
 	MaxOriginOffset = 25,
+	-- #221: the server aims at the client's aimed point only when it is at least this many studs ahead of its own chest
+	-- of the shooter. Closer than that the direction to it is meaningless, so the client's own direction is used.
+	MinAimDistance = 1,
 
 	-- Time: the client's `firedAt` may be at most half its round-trip ping plus this slack in the past.
 	FiredAtSlackSeconds = 0.05,

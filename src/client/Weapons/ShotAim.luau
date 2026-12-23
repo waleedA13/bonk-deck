@@ -4,8 +4,14 @@
 
 local ShotAim = {}
 
-function ShotAim.forward(chest: Vector3, aim: Vector3, _look: Vector3): Vector3
-	return (aim - chest).Unit
+-- Closer than this to the chest, the direction to the aimed point means nothing (it can even point sideways).
+local MIN_AIM_DISTANCE = 1
+
+-- From the chest to the aimed point, or the camera's `look` when that point is right at the chest: an enemy's body
+-- less than a stud away must not stop the shot.
+function ShotAim.forward(chest: Vector3, aim: Vector3, look: Vector3): Vector3
+	local toAim = aim - chest
+	return if toAim.Magnitude < MIN_AIM_DISTANCE then look else toAim.Unit
 end
 
 return table.freeze(ShotAim)

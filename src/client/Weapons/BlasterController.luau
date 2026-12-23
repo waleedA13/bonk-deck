@@ -30,6 +30,7 @@ local FxController = require(script.Parent.Parent.vfx.FxController)
 local PlayerAnimations = require(script.Parent.Parent.Animation.PlayerAnimations)
 local CombatInput = require(script.Parent.CombatInput)
 local FireGate = require(script.Parent.FireGate)
+local ShotAim = require(script.Parent.ShotAim)
 local ShotVisuals = require(script.Parent.ShotVisuals)
 
 -- The same muzzle the server builds (CombatConfig.ChestHeight and MuzzleForward): the server fires from its own,
@@ -54,11 +55,11 @@ local function isAlive(character: Model): boolean
 end
 
 -- Where the player is aiming: the crosshair at the screen centre (first person locks the mouse there), or the
--- mouse when it is free on keyboard and mouse (Studio's third-person test mode only).
-local function aimPoint(character: Model): Vector3?
+-- mouse when it is free on keyboard and mouse (Studio's third-person test mode only). Also the camera's direction there.
+local function aimPoint(character: Model): (Vector3?, Vector3)
 	local camera = workspace.CurrentCamera
 	if not camera then
-		return nil
+		return nil, Vector3.zAxis
 	end
 	local freeMouse = UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse
 		and UserInputService.MouseBehavior == Enum.MouseBehavior.Default
@@ -68,7 +69,7 @@ local function aimPoint(character: Model): Vector3?
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = { character }
 	local hit = workspace:Raycast(ray.Origin, ray.Direction * AIM_DISTANCE, params)
-	return if hit then hit.Position else ray.Origin + ray.Direction * AIM_DISTANCE
+	return if hit then hit.Position else ray.Origin + ray.Direction * AIM_DISTANCE, ray.Direction
 end
 
 function BlasterController.start()
@@ -223,12 +224,12 @@ function BlasterController.start()
 		local stats = WeaponConfig.Weapons[weaponId]
 		-- The last round in the magazine: the server makes it the boosted shot when the weapon has a multiplier.
 		local boosted = FireGate.ammo(gate, now, p) == 1 and stats.lastShotMultiplier > 1
-		local target = aimPoint(character)
+		local target, look = aimPoint(character)
 		local chest = root.Position + Vector3.new(0, CHEST_HEIGHT, 0)
-		if not target or (target - chest).Magnitude < 1 then
+		if not target then
 			return
 		end
-		local forward = (target - chest).Unit
+		local forward = ShotAim.forward(chest, target, look)
 
 		-- Start at the muzzle, but never on the far side of a wall the player is hugging.
 		local params = RaycastParams.new()
@@ -242,6 +243,7 @@ function BlasterController.start()
 			shotId = FireGate.take(gate, now, p),
 			origin = origin,
 			direction = direction,
+			aim = target,
 			firedAt = now,
 		}
 		Remotes.Fire:FireServer(payload)
