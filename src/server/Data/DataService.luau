@@ -103,6 +103,8 @@ DataService.Messages = table.freeze({
 	NewerVersion = "This server is running an older version of the game. Please rejoin in a moment.",
 	NeedsRepair = "Your progress couldn't be loaded and needs a fix from the team. Please report this to us.",
 	SessionTaken = "Your progress was opened on another server. Please rejoin.",
+	-- A fallback (#171): on a Creator Hub shutdown players are already gone and see Roblox's own notice (Error Code 288).
+	-- Kept for a shutdown that still has players in the game: without it they'd be told another server took their save.
 	Shutdown = "This server is shutting down. Your progress is being saved. Please rejoin in a moment.",
 })
 
