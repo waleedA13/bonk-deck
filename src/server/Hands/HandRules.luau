@@ -67,7 +67,7 @@ end
 
 -- Takes one copy of `cardId` out of the hand. False, with nothing changed, when it isn't there.
 function HandRules.play(hand: Hand, cardId: string): boolean
-	if hand.character == cardId then
+	if hand.character ~= nil and hand.character == cardId then
 		hand.character = nil
 		return true
 	end
