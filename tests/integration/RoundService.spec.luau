@@ -189,4 +189,100 @@ describe("RoundService", function()
 		RoundService.removeParticipant(-906)
 		release:Destroy()
 	end)
+
+	-- #170: the step reads who is standing without copying the list every frame.
+	describe("a body that goes away without dying", function()
+		local ids = { -911, -912, -913 }
+
+		-- Ends whatever phase the loop is in until a round with exactly `ids` starts.
+		local function startRound()
+			for _, id in RoundService.snapshot().participants do
+				RoundService.removeParticipant(id)
+			end
+			for _ = 1, 10 do
+				if RoundService.snapshot().phase == "Intermission" then
+					break
+				end
+				RoundService.step(RoundService.snapshot().endsAt)
+			end
+			for _, id in ids do
+				join(id)
+			end
+			RoundService.step(RoundService.snapshot().endsAt) -- waiting ends: the countdown starts
+			RoundService.step(RoundService.snapshot().endsAt) -- round 1
+			expect(RoundService.snapshot().phase).toBe("Round")
+		end
+
+		it("is out, and the round goes on while 2 are standing", function()
+			startRound()
+			local standing = RoundService.standing()
+			local t = RoundService.snapshot().endsAt - 1
+			standing[-911]:Destroy()
+			RoundService.step(t)
+			local snap = RoundService.snapshot()
+			expect(snap.phase).toBe("Round")
+			expect(snap.knockoutOrder).toEqual({ -911 })
+			RoundService.step(t)
+			expect(RoundService.snapshot().phase).toBe("Round")
+
+			standing[-912]:Destroy()
+			RoundService.step(t)
+			local draft = RoundService.snapshot()
+			expect(draft.phase).toBe("Draft")
+			expect(draft.winner).toBe(-913)
+			expect(draft.knockoutOrder).toEqual({ -911, -912 })
+		end)
+
+		it("gives the round no winner when everyone's goes in the same step", function()
+			startRound()
+			for _, model in RoundService.standing() do
+				model:Destroy()
+			end
+			RoundService.step(RoundService.snapshot().endsAt - 1)
+			local draft = RoundService.snapshot()
+			expect(draft.phase).toBe("Draft")
+			expect(draft.winner).toBeNil()
+			expect(#draft.knockoutOrder).toBe(3)
+		end)
+	end)
+
+	it("keeps a participant in the round while their new body loads, even with the old one gone (#170)", function()
+		local holding = false
+		local release = Instance.new("BindableEvent")
+		RoundService.addParticipant(-914, function(at: CFrame): Model?
+			if holding then
+				release.Event:Wait()
+			end
+			return rig(-914, at)
+		end)
+		RoundService.step(RoundService.snapshot().endsAt) -- a round with -914 in it
+		local old = RoundService.standing()[-914]
+		assert(old, "-914 has a body")
+		RoundService.step(RoundService.snapshot().endsAt) -- time up: the draft
+		expect(RoundService.snapshot().phase).toBe("Draft")
+
+		old:Destroy()
+		holding = true
+		local start = RoundService.snapshot().endsAt
+		RoundService.step(start) -- the next round: the new body is loading
+		RoundService.step(start + 0.1)
+		expect(RoundService.snapshot().phase).toBe("Round")
+		expect(RoundService.snapshot().knockoutOrder).toEqual({})
+
+		holding = false
+		release:Fire()
+		task.wait()
+		RoundService.step(start + 0.2)
+		expect(RoundService.standing()[-914]).never.toBeNil()
+		RoundService.removeParticipant(-914)
+		release:Destroy()
+		RoundService.step(RoundService.snapshot().endsAt) -- time up: back to the draft
+	end)
+
+	it("tells the phase on its own, without a snapshot (#170)", function()
+		expect(RoundService.phase()).toBe("Draft")
+		RoundService.step(RoundService.snapshot().endsAt)
+		expect(RoundService.phase()).toBe("Round")
+		expect(RoundService.phase()).toBe(RoundService.snapshot().phase)
+	end)
 end)
