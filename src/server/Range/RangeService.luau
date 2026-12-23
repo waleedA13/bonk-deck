@@ -15,8 +15,9 @@
 --   Rack      each `RangeRack` part gets a wordless ProximityPrompt; using it hands out the next of
 --             RangeConfig.RackWeapons through CombatService.pickWeapon. The server checks its own cooldown and that
 --             the player's root stands within RackReach of the rack (a prompt can be fired from anywhere).
---   SeenWarmup every visit saves the flag once the player's save loads (DataRuntime.markWarmupSeen; true after the
---             first), and logs one PracticeRangeVisit custom event, so the event counts visits.
+--   SeenWarmup every visit writes the flag to the loaded profile (DataRuntime.markWarmupSeen; true after the first;
+--             durable at the next autosave or the session end) and logs one PracticeRangeVisit custom event, so the
+--             event counts visits.
 --   Way home  LeavePracticeRange (the exit pad): RangeRules.leave, then a teleport to the experience's start place.
 --   Workspace attribute RangeConfig.StudioFlag (`PracticeRange`) is set true, so clients know where they are.
 -- Rules spec: tests/unit/server/Range/RangeRules.spec.luau. The wiring is checked in Studio with the flag set.
@@ -50,6 +51,10 @@ local leaveLimits: { [Player]: RangeRules.Limit } = {}
 -- characters already given the shield and the respawn hook, so one character never gets two respawns (a character
 -- from before start can reach characterAdded twice: the deferred CharacterAdded and the `existing` branch)
 local handled: { [Model]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+-- players being spawned now (one spawn at a time each, so a respawn and the first spawn never load twice), and
+-- players already set up (playerAdded runs once each, whether PlayerAdded or the start loop got there first)
+local spawning: { [Player]: boolean } = {}
+local joined: { [Player]: boolean } = {}
 local rackLimits: { [Player]: RangeRules.Limit } = {}
 local started = false
 
@@ -74,7 +79,7 @@ local function needsBody(player: Player): boolean
 	return not (humanoid and humanoid.Health > 0)
 end
 
-local function spawn(player: Player)
+local function spawnOnce(player: Player)
 	local result = RangeRules.trySpawn({
 		load = function()
 			SkinService.spawn(player) -- in the saved skin; passes a load error on, so trySpawn tries again
@@ -104,6 +109,22 @@ local function spawn(player: Player)
 	end
 end
 
+-- One spawn at a time per player: a second call while one runs does nothing, as the running one gives the body.
+local function spawn(player: Player)
+	if spawning[player] then
+		return
+	end
+	spawning[player] = true
+	local ok, err = pcall(function(): any
+		spawnOnce(player)
+		return nil
+	end)
+	spawning[player] = nil
+	if not ok then
+		warn(`[Range] spawn of {player.UserId} failed: {err}`)
+	end
+end
+
 local function characterAdded(player: Player, character: Model)
 	if handled[character] then
 		return
@@ -123,6 +144,10 @@ local function characterAdded(player: Player, character: Model)
 end
 
 local function playerAdded(player: Player)
+	if joined[player] then
+		return
+	end
+	joined[player] = true
 	WeaponStats.choose(player.UserId, RangeConfig.SpawnWeapon)
 	player.CharacterAdded:Connect(function(character: Model)
 		characterAdded(player, character)
@@ -249,6 +274,7 @@ function RangeService.start()
 	end
 	Players.PlayerRemoving:Connect(function(player: Player)
 		leaveLimits[player], rackLimits[player] = nil, nil
+		spawning[player], joined[player] = nil, nil
 	end)
 end
 
