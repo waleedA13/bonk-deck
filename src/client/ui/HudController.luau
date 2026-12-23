@@ -319,6 +319,11 @@ function HudController.start()
 		Hud.setTouch(hud, UserInputService.PreferredInput == Enum.PreferredInput.Touch)
 	end
 	fit()
+	local function showVitals()
+		hud.vitals.Visible = player:GetAttribute("Spectating") ~= true -- your own 0 health says nothing about who you watch
+	end
+	showVitals()
+	table.insert(s.connections, player:GetAttributeChangedSignal("Spectating"):Connect(showVitals))
 	table.insert(s.connections, hud.gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit))
 	table.insert(s.connections, UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(fit))
 
