@@ -5,7 +5,8 @@
 --   Knockout    -> Announcer (knockout, two-for-one, Leader down)
 --   RoundState  -> Announcer (round start, round winner or nobody, match win)
 --   CurseState  -> CurseFx (Sauce Trail splats, Butter Fingers icons) and the announcer's "Leader cursed" call
---   CardPicked  -> CardFx (#138): the card's play moment, on your screen for your own card, over the player for others;
+--   CardPicked  -> CardFx (#138): the card's play moment, on your screen for your own card, over the player for others,
+--                  once that player has respawned after the draft;
 --                  and CardActiveFx, the held cards' "while active" moments (also fed by hits and shots)
 --   shotFired(FirePayload) -> Viewmodel.shot + CombatFx.playShot: #4's client calls this next to
 --                             Remotes.Fire:FireServer, so your gun kicks and puffs at once
@@ -16,12 +17,14 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Types = require(ReplicatedStorage.Shared.Types)
+local PlayerAnimations = require(script.Parent.Parent.Animation.PlayerAnimations)
 local Announcer = require(script.Parent.Parent.sfx.Announcer)
 local Sfx = require(script.Parent.Parent.sfx.Sfx)
 local CombatFx = require(script.Parent.CombatFx)
 local CurseFx = require(script.Parent.CurseFx)
 local HitFeedback = require(script.Parent.HitFeedback)
 local Viewmodel = require(script.Parent.Viewmodel.Viewmodel)
+local ViewmodelCard = require(script.Parent.Viewmodel.ViewmodelCard)
 local CardActiveFx = require(script.Parent.CardActiveFx)
 local CardArt = require(script.Parent.Parent.ui.CardIcons.CardArt)
 local CardBurst = require(script.Parent.CardBurst)
@@ -32,8 +35,11 @@ local FxController = {}
 
 local connections: { RBXScriptConnection } = {}
 local cards = CardFxModel.new() -- who holds which card, for the active effects
-local startedAt = 0
-local JOIN_QUIET = 3 -- s: a joining player is sent every public card at once; those aren't plays, so no bursts
+local waiting = CardFxModel.newWaiting(nil) -- picks not played yet
+local HAND_WAIT = 2 -- s your card waits for the weapon to come up after a respawn, then it plays without the hand
+-- Each player's body once a card can play on it. `freeAt`: when the card playing on it is done.
+type Body = { character: Model, spawnedAt: number, freeAt: number }
+local bodies: { [number]: Body } = {}
 
 -- The Practice Range (#24) counts your real shots for its accuracy: RangeController sets this, nil elsewhere.
 FxController.onShot = nil :: ((Types.FirePayload) -> ())?
@@ -82,15 +88,63 @@ function FxController.shotFired(payload: Types.FirePayload)
 	end
 end
 
--- Week 2's play-card event calls this too (Hatim's ask in #138).
+-- Plays the cards this player's new body owes, one after the other.
+local function playDue(playerId: number)
+	local body = bodies[playerId]
+	if body == nil then
+		return
+	end
+	for _, cardId in CardFxModel.due(waiting, playerId, body.spawnedAt, os.clock()) do
+		local at = math.max(body.freeAt, os.clock())
+		body.freeAt = at + ViewmodelCard.TIMES.done
+		task.delay(at - os.clock(), function()
+			local humanoid = body.character:FindFirstChildOfClass("Humanoid")
+			local up = humanoid == nil or humanoid.Health > 0 -- nil: its Humanoid is still on its way
+			if up and bodies[playerId] == body and waiting.draft.phase == "Round" then
+				CardFx.play(cardId, playerId)
+			end
+		end)
+	end
+end
+
+local function onBody(player: Player, character: Model)
+	local spawnedAt = os.clock()
+	bodies[player.UserId] = nil
+	if not character:WaitForChild("HumanoidRootPart", PlayerAnimations.WaitSeconds) then
+		return
+	end
+	local giveUp = os.clock() + HAND_WAIT
+	while player == Players.LocalPlayer and not Viewmodel.isShown() and os.clock() < giveUp do
+		task.wait()
+	end
+	if #connections > 0 and player.Character == character then
+		bodies[player.UserId] = { character = character, spawnedAt = spawnedAt, freeAt = 0 }
+		playDue(player.UserId)
+	end
+end
+
+-- A body that is here already is from before any draft we saw, so it has nothing to play.
+local function watchPlayer(player: Player)
+	table.insert(
+		connections,
+		player.CharacterAdded:Connect(function(character)
+			onBody(player, character)
+		end)
+	)
+end
+
+local function roundPhase(): string?
+	local phase = Workspace:GetAttribute("RoundPhase")
+	return if typeof(phase) == "string" then phase else nil
+end
+
 function FxController.onCardPicked(payload: Types.CardPickedPayload)
 	if not CardFxModel.onPlayed(cards, payload) then
 		return
 	end
 	CardActiveFx.refresh(cards)
-	if os.clock() - startedAt > JOIN_QUIET then
-		CardFx.play(payload.cardId, payload.playerId)
-	end
+	CardFxModel.hold(waiting, payload.playerId, payload.cardId, os.clock())
+	playDue(payload.playerId) -- an auto-pick can arrive after the respawn
 end
 
 function FxController.start()
@@ -98,7 +152,7 @@ function FxController.start()
 		return
 	end
 	local Remotes = require(ReplicatedStorage.Shared.Remotes)
-	startedAt = os.clock()
+	waiting = CardFxModel.newWaiting(roundPhase())
 	CardArt.preload() -- so a played card (CardFx) never slams in with a blank picture
 	task.spawn(CardBurst.preload)
 	connections = {
@@ -119,11 +173,20 @@ function FxController.start()
 		end),
 		Remotes.CurseState.OnClientEvent:Connect(FxController.onCurseState),
 		Remotes.CardPicked.OnClientEvent:Connect(FxController.onCardPicked),
+		Workspace:GetAttributeChangedSignal("RoundPhase"):Connect(function()
+			CardFxModel.phase(waiting, roundPhase(), os.clock())
+		end),
+		Players.PlayerAdded:Connect(watchPlayer),
 		Players.PlayerRemoving:Connect(function(player)
+			bodies[player.UserId] = nil
+			waiting.picks[player.UserId] = nil
 			CardFxModel.remove(cards, player.UserId)
 			CardActiveFx.refresh(cards)
 		end),
 	}
+	for _, player in Players:GetPlayers() do
+		watchPlayer(player)
+	end
 	Sfx.preload()
 end
 
@@ -132,6 +195,7 @@ function FxController.stop()
 		c:Disconnect()
 	end
 	table.clear(connections)
+	table.clear(bodies)
 	CombatFx.reset()
 	HitFeedback.stop()
 	CurseFx.stop()

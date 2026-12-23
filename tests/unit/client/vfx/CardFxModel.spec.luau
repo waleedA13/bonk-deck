@@ -47,6 +47,66 @@ describe("CardFxModel.clear and remove", function()
 	end)
 end)
 
+-- A client that saw a draft open live at t = 0; it closes into the round at t = 10.
+local function openDraft(): CardFxModel.Waiting
+	local w = CardFxModel.newWaiting("Round")
+	CardFxModel.phase(w, "Draft", 0)
+	return w
+end
+
+describe("CardFxModel.due", function()
+	it("holds a pick for the body that spawns after the draft closes, then gives it once", function()
+		local w = openDraft()
+		CardFxModel.hold(w, 7, "Zoomies", 1)
+		expect(CardFxModel.due(w, 7, 1, 2)).toEqual({}) -- still picking
+		CardFxModel.phase(w, "Round", 10)
+		expect(CardFxModel.due(w, 7, 1, 10)).toEqual({}) -- the body from the round before
+		expect(CardFxModel.due(w, 7, nil, 10.2)).toEqual({}) -- no body yet
+		expect(CardFxModel.due(w, 8, 10.5, 11)).toEqual({}) -- somebody else
+		expect(CardFxModel.due(w, 7, 10.5, 11)).toEqual({ "Zoomies" })
+		expect(CardFxModel.due(w, 7, 10.5, 11)).toEqual({})
+	end)
+
+	it("keeps both cards of a last place, in the order they were picked", function()
+		local w = openDraft()
+		CardFxModel.hold(w, 7, "Zoomies", 1)
+		CardFxModel.hold(w, 7, "MoonShoes", 2)
+		CardFxModel.phase(w, "Round", 10)
+		expect(CardFxModel.due(w, 7, 10.5, 11)).toEqual({ "Zoomies", "MoonShoes" })
+	end)
+
+	it("plays an auto-pick heard just after the close, even once an earlier card has played", function()
+		local w = openDraft()
+		CardFxModel.hold(w, 7, "Zoomies", 1)
+		CardFxModel.phase(w, "Round", 10)
+		expect(CardFxModel.due(w, 7, 10.5, 10.6)).toEqual({ "Zoomies" })
+		CardFxModel.hold(w, 7, "MoonShoes", 10.7)
+		CardFxModel.hold(w, 8, "ThiccSkin", 10.7)
+		expect(CardFxModel.due(w, 7, 10.5, 10.7)).toEqual({ "MoonShoes" })
+		expect(CardFxModel.due(w, 8, 10.4, 10.7)).toEqual({ "ThiccSkin" })
+	end)
+
+	it("never plays the cards a joining player is sent", function()
+		local w = CardFxModel.newWaiting("Draft") -- open already: not seen opening
+		CardFxModel.hold(w, 7, "Zoomies", 1)
+		CardFxModel.phase(w, "Round", 10)
+		expect(CardFxModel.due(w, 7, 10.5, 11)).toEqual({})
+	end)
+
+	it("forgets picks when the match ends in the draft, when a new draft opens and when the player leaves", function()
+		local w = openDraft()
+		CardFxModel.hold(w, 7, "Zoomies", 1)
+		CardFxModel.phase(w, "MatchEnd", 5)
+		CardFxModel.phase(w, "Draft", 100)
+		CardFxModel.hold(w, 7, "MoonShoes", 101)
+		CardFxModel.hold(w, 8, "ThiccSkin", 101)
+		w.picks[8] = nil
+		CardFxModel.phase(w, "Round", 112)
+		expect(CardFxModel.due(w, 7, 112.5, 113)).toEqual({ "MoonShoes" })
+		expect(CardFxModel.due(w, 8, 112.5, 113)).toEqual({})
+	end)
+end)
+
 describe("CardFxModel.tint", function()
 	it("tints by rarity and never uses a reserved colour", function()
 		local reserved = { Color3.fromHex("FFDC5A"), Color3.fromHex("FF5532"), Color3.fromHex("8BE33B") }

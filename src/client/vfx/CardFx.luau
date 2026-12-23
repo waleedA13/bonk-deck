@@ -5,7 +5,8 @@
 -- crosses to the gun or the arm as particles (CardBurst). With no weapon on screen (the draft) the card shows at the
 -- same place without the hand. Another player's card stands over their left hand.
 -- Until CardBurst's pictures are uploaded a card plays the older "PlayCard" burn (CardFxTiming, CardFxModel.heldCard).
--- Today CardPicked calls it; week 2's play-card event calls the same function. Nothing here locks the gun.
+-- FxController calls it for each pick once its player has respawned; week 2's play-card event can call it directly.
+-- Nothing here locks the gun.
 
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
@@ -19,6 +20,7 @@ local CardBurst = require(script.Parent.CardBurst)
 local CardArt = require(script.Parent.Parent.ui.CardIcons.CardArt)
 local CardFxModel = require(script.Parent.CardFxModel)
 local Cards = require(ReplicatedStorage.Shared.Cards)
+local HudModel = require(script.Parent.Parent.ui.HudModel)
 local Sfx = require(script.Parent.Parent.sfx.Sfx)
 local UiKit = require(script.Parent.Parent.ui.UiKit)
 local Viewmodel = require(script.Parent.Viewmodel.Viewmodel)
@@ -180,13 +182,12 @@ local function clear()
 	dropFace(OWN)
 end
 
-local function cardFace(cardId: string, parent: Instance): Frame
-	local c = Cards.get(cardId)
-	local info = {
-		name = if c then c.name else cardId,
-		tier = CardFxModel.tier(if c then c.rarity else "Mid"),
-	}
-	local frame = UiKit.card("Card", parent, info, { compact = true })
+-- `compact`: only the picture and the pips, for the older flat card, whose pieces fade one by one.
+local function cardFace(cardId: string, parent: Instance, compact: boolean?): Frame
+	-- shortcut: always the first copy's line; count copies in CardFxModel if a 3rd copy's half value must show here
+	local info = HudModel.cardInfo(cardId, Cards.get(cardId), 1)
+	local memeMode = Players.LocalPlayer:GetAttribute("SettingMemeMode") ~= 0
+	local frame = UiKit.card("Card", parent, info, { compact = compact, memeMode = memeMode })
 	frame.Size = UDim2.fromScale(1, 1)
 	local art = frame:FindFirstChild("ArtWindow")
 	if art and art:IsA("GuiObject") then
@@ -205,7 +206,7 @@ local function card(cardId: string)
 	made.Visible = false
 	made.ZIndex = CARD_Z
 	made.Parent = CardActiveLook.gui()
-	local frame = cardFace(cardId, made)
+	local frame = cardFace(cardId, made, true)
 	local art = frame:FindFirstChild("ArtWindow")
 	fade = {}
 	local function add(target: Instance, property: string, base: number)
@@ -389,8 +390,8 @@ local function holdFace(key: any, cardId: string, seconds: number, size: Vector3
 		pieces[i] = { part = made, window = window, art = art, edge = edge }
 	end
 	if next(faces) == nil then
-		-- After the viewmodel has moved this frame (it runs at Camera + 3), so the card never lags the hand
-		RunService:BindToRenderStep(FACE_STEP, Enum.RenderPriority.Camera.Value + 4, stepFaces)
+		-- After the viewmodel has moved this frame (it runs at Camera + 4), so the card never lags the hand
+		RunService:BindToRenderStep(FACE_STEP, Enum.RenderPriority.Camera.Value + 5, stepFaces)
 	end
 	local camera = Workspace.CurrentCamera
 	if key == OWN and camera and not GuiService.ReducedMotionEnabled then
@@ -488,7 +489,7 @@ function CardFx.play(cardId: string, playerId: number, character: Model?)
 	end
 	if own then
 		plays += 1
-		Sfx.play("CardPlay") -- silent until #181 adds the sound
+		Sfx.play("CardPlay")
 	end
 	if own and not burst then
 		clear()

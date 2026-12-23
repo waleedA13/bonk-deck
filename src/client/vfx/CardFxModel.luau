@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Cards = require(ReplicatedStorage.Shared.Cards)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local PlayerAnimations = require(script.Parent.Parent.Animation.PlayerAnimations)
 
 local CardFxModel = {}
 
@@ -77,6 +78,50 @@ end
 
 function CardFxModel.clear(state: State)
 	table.clear(state.held)
+end
+
+-- Picks wait for the body their player spawns with after the draft closes (Waleed, 21 Dec), so the respawn never cuts
+-- them off. They wait on the card pose's own gate (PlayerAnimations.cardDue), one a player, so both start together.
+export type Waiting = {
+	draft: PlayerAnimations.CardGate, -- the phases so far, with nobody's pick
+	picks: { [number]: { gate: PlayerAnimations.CardGate, cards: { string } } },
+}
+
+-- `phase` is the RoundPhase already running.
+function CardFxModel.newWaiting(phase: string?): Waiting
+	return { draft = PlayerAnimations.newCardGate(phase), picks = {} }
+end
+
+-- RoundPhase changed at clock time `now`.
+function CardFxModel.phase(w: Waiting, phase: string?, now: number)
+	PlayerAnimations.cardPhase(w.draft, phase, now)
+	for playerId, pick in w.picks do
+		PlayerAnimations.cardPhase(pick.gate, phase, now)
+		if not pick.gate.picked then
+			w.picks[playerId] = nil
+		end
+	end
+end
+
+-- A pick was heard: kept only from a draft seen opening or just after its close, so never a joining player's cards.
+function CardFxModel.hold(w: Waiting, playerId: number, cardId: string, now: number)
+	local pick = w.picks[playerId] or { gate = table.clone(w.draft), cards = {} }
+	PlayerAnimations.cardPick(pick.gate, now)
+	if pick.gate.picked then
+		table.insert(pick.cards, cardId)
+		w.picks[playerId] = pick
+	end
+end
+
+-- The cards to play now on the body that spawned at `spawnedAt` (nil: none), in the order picked: last place has two.
+-- Each comes out once.
+function CardFxModel.due(w: Waiting, playerId: number, spawnedAt: number?, now: number): { string }
+	local pick = w.picks[playerId]
+	if pick == nil or not PlayerAnimations.cardDue(pick.gate, spawnedAt, now) then
+		return {}
+	end
+	w.picks[playerId] = nil
+	return pick.cards
 end
 
 -- The UiStyle tier of a card rarity (Mid..Brainrot); unknown falls back to Common.
