@@ -3,7 +3,7 @@
 -- log) shows why each round ended: how long it ran, who was left, whether the timer ran out, and every knockout in
 -- order with its cause.
 -- Causes: "weapon" (a combat knockout, marked from CombatService.onKnockout), "launcher" (a food launcher's
--- knockout, #84, marked the same way), "storm", "killFloor", "noCharacter"
+-- knockout, #84, marked the same way), "gnome" (the gnome turret's, #101), "storm", "killFloor", "noCharacter"
 -- (a spawn failed, or the body went away without dying), "left" (left the match while standing in the round with no
 -- bot taking the slot (quit the game or MENU), or a bot removed mid-round), "other" (any death
 -- nothing marked: Reset Character, a fall below FallenPartsDestroyHeight with no KillFloor, or a new damage source).
@@ -16,7 +16,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 
 local RoundReport = {}
 
-export type Cause = "weapon" | "launcher" | "storm" | "killFloor" | "noCharacter" | "left" | "other"
+export type Cause = "weapon" | "launcher" | "gnome" | "storm" | "killFloor" | "noCharacter" | "left" | "other"
 export type Knockout = { id: number, cause: Cause }
 
 -- The cause to log: a mark (weapon from onKnockout, storm or kill floor set just before the health drops) wins,
@@ -27,9 +27,12 @@ function RoundReport.cause(mark: Cause?, given: Cause?): Cause
 end
 
 -- The cause for a combat knockout with `weaponId` (from CombatService.onKnockout): "launcher" for a food launcher
--- (#84), "weapon" for anything else.
+-- (#84), "gnome" for the gnome turret (#101), "weapon" for anything else.
 function RoundReport.combatCause(weaponId: string?): Cause
-	return if weaponId == Config.FoodLauncher.WeaponId then "launcher" else "weapon"
+	return if weaponId == Config.FoodLauncher.WeaponId
+		then "launcher"
+		elseif weaponId == Config.GnomeTurret.WeaponId then "gnome"
+		else "weapon"
 end
 
 -- A combat knockout reported after its Died was already handled (signals firing immediately, not deferred): turns

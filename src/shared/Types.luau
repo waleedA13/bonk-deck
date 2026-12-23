@@ -53,8 +53,9 @@ export type ShotFiredPayload = {
 }
 
 -- HitLanded, server to all clients: a shot the server simulated hit someone. Clients play hit feedback.
--- #84: a food launcher's landing sends one per victim too, with `weaponId` "FoodLauncher" (Config.FoodLauncher), shotId
--- 0, and `attacker` the player credited (whoever stepped on the plate), or 0 when nobody is (they hit themselves).
+-- #84, #101: a food launcher's landing and the gnome turret's spray send one per victim too, with `weaponId`
+-- "FoodLauncher" or "GnomeTurret" (Config), shotId 0, and `attacker` the player credited (whoever stepped on the
+-- plate), or 0 when nobody is (they hit themselves).
 export type HitLandedPayload = {
 	shotId: number,
 	attacker: CombatantId,
@@ -77,7 +78,7 @@ export type HitLandedPayload = {
 export type KnockoutPayload = {
 	victim: CombatantId,
 	attacker: CombatantId?, -- nil when nobody did it (storm, kill floor; a food launcher hit on its own stepper)
-	weaponId: WeaponId?, -- nil when no weapon did it; "FoodLauncher" for a food launcher's landing (#84)
+	weaponId: WeaponId?, -- nil when no weapon did it; "FoodLauncher" (#84) and "GnomeTurret" (#101) for a map piece
 }
 
 -- PickWeapon, client to server (#12): "I want this weapon." Untrusted: the server checks it is a weapon id in the
@@ -147,6 +148,46 @@ export type LauncherFiredPayload = {
 	firesAt: number, -- the jelly leaves the launcher
 	landsAt: number, -- the jelly lands and hits everyone in the ring
 	readyAt: number, -- the plate works again (also the launcher's `ReadyAt` attribute)
+}
+
+-- The Backyard pieces (#101). Server times throughout; `pieceId` is the piece's Name in the loaded map (tag
+-- `Interactive`). The server owns every trigger, push and hit; these only draw them (#102).
+
+-- TrampolineBounced, server to all clients: someone stood on a trampoline, so the mat dips until they fly.
+export type TrampolineBouncedPayload = {
+	pieceId: string,
+	combatantId: CombatantId,
+	steppedAt: number,
+	launchesAt: number,
+}
+
+-- SprinklerBurst, server to all clients, Config.Sprinkler.WarnSeconds before each burst.
+export type SprinklerBurstPayload = {
+	pieceId: string,
+	centre: Vector3, -- the ring's middle, on the floor
+	radius: number,
+	burstsAt: number,
+}
+
+-- GnomeFired, server to all clients: someone stood on the gnome turret's plate. It locked onto `direction` and
+-- hits everyone in the wedge, out of tall cover, once at `spraysAt`.
+export type GnomeFiredPayload = {
+	pieceId: string,
+	origin: Vector3, -- the wedge's point: the gnome's base
+	direction: Vector3, -- flat unit vector, fixed from here on
+	range: number,
+	degrees: number, -- the wedge's full width
+	steppedAt: number,
+	spraysAt: number,
+	readyAt: number, -- the plate works again (also the gnome's `ReadyAt` attribute)
+}
+
+-- Pushed, server to ONE client: a piece pushes that player's body, and their own client does the move.
+export type PushedPayload = {
+	at: number, -- when it starts
+	speed: number, -- studs a second sideways
+	apexY: number, -- the height the root peaks at, so a jump never adds to it
+	direction: Vector3?, -- flat unit vector; nil: the way the player is moving at `at`, or straight up standing still
 }
 
 -- MapChosen, server to all clients (#98): the map this match plays. Also on workspace as the `MapId`, `MapName`

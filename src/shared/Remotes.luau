@@ -142,6 +142,23 @@ return table.freeze({
 	-- fire it.
 	LauncherFired = remoteEvent("LauncherFired"),
 
+	-- Backyard pieces (#101) -------------------------------------------------------------------------------------
+	-- No client to server remote: the server triggers every piece from positions it already has. Clients never fire
+	-- any of these.
+
+	-- Server to all clients: (Types.TrampolineBouncedPayload). A trampoline's mat dips under someone, then throws them.
+	TrampolineBounced = remoteEvent("TrampolineBounced"),
+
+	-- Server to all clients: (Types.SprinklerBurstPayload). The sprinkler's warning: its ring and when it bursts.
+	SprinklerBurst = remoteEvent("SprinklerBurst"),
+
+	-- Server to all clients: (Types.GnomeFiredPayload). The gnome turret locked on: its wedge and when it sprays.
+	GnomeFired = remoteEvent("GnomeFired"),
+
+	-- Server to ONE client: (Types.PushedPayload). A piece pushes that player. Server Authority is off, so their own
+	-- client moves the body; nothing the server judges depends on it doing so.
+	Pushed = remoteEvent("Pushed"),
+
 	-- Draft (#16) ------------------------------------------------------------------------------------------------
 
 	-- Server to ONE client: (Types.DraftOffersPayload). That player's private offers, how many they may pick and

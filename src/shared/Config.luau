@@ -159,6 +159,48 @@ local Config = table.freeze({
 		FallbackPlateDistance = 5,
 	}),
 
+	-- Pushes from map pieces (#101). The server decides them, the body's own client (or the server, for a bot) does
+	-- the move: shared/Movement/PushBody. MaxForce and the hold rules are measured in Studio, not balance.
+	Push = table.freeze({
+		StandHeight = 3, -- studs from the floor to a standing root; a push peaks at the piece + this + its Rise
+		MaxForce = 4000, -- holds the speed against a player steering back; 40000 pinned bodies to walls
+		GraceSeconds = 0.1, -- before a landing or a block can end the hold
+		BlockedShare = 0.5, -- under this share of the push's speed, something is in the way: let go
+		MaxSeconds = 2.5, -- the hold never outlasts this
+	}),
+
+	-- Grandma's Backyard's pieces (#101; design: the hatimthegoat-ui comment on #101, approved by the owner
+	-- 2026-12-22). All starting values for the first playtest (#26). Read by server/Interactives (BackyardRules,
+	-- BackyardService); the effects (#102) read them too.
+	Trampoline = table.freeze({
+		PadRadius = 4, -- studs: a standing root this close to the middle on the floor plane is on the mat
+		DipSeconds = 0.25, -- the mat sinks this long before the throw: the warning, and it hides the network delay
+		Rise = 14, -- studs, whatever the player's cards
+		Speed = 32, -- studs a second the way the player is moving; at walk speed nobody clears a 9-stud hedge
+		RebounceSeconds = 0.5, -- after take-off, before the same body, seen off the mat, can go again (0.75 in the air)
+	}),
+	Sprinkler = table.freeze({
+		Radius = 8, -- studs on the floor plane
+		WarnSeconds = 1.5,
+		EverySeconds = 10,
+		FirstBurstSeconds = 8, -- after the round starts, like the food launchers
+		Rise = 5, -- studs
+		Speed = 24, -- studs a second, straight away from the middle: about 11 studs
+		EffectRange = 30, -- studs: a client farther away skips the effect (#102)
+	}),
+	GnomeTurret = table.freeze({
+		Damage = 20, -- HP, once, to everyone in the wedge; no card changes it
+		Range = 36, -- studs; the nearest spawn pad is about 40 away
+		WedgeDegrees = 20, -- the wedge's full width
+		WarnSeconds = 1, -- from the lock to the spray; the direction doesn't follow anyone
+		CooldownSeconds = 12, -- from the spray
+		ArmDelaySeconds = 8, -- after the round starts, before the plate works
+		PlateCheckHz = 10, -- the plate's size and height rules are the food launcher's (LauncherRules.stepperOn)
+		SightHeight = 5, -- studs up: over Low cover (at most 3.5), into Full cover (at least 7.5)
+		CreditStepper = true, -- the knockout goes to whoever stepped on the plate, never to themself
+		WeaponId = "GnomeTurret", -- in HitLanded and Knockout, for the kill feed icon and the round report
+	}),
+
 	-- The vote for the next map (#128). It opens with the match end screen and closes when it ends
 	-- (Round.MatchEndSeconds); the winner loads at the start of the Intermission.
 	MapVote = table.freeze({
