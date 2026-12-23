@@ -422,14 +422,17 @@ function CombatService.request(player: Shooter, payload: unknown, now: number?):
 	-- The round that emptied the magazine: the Noodle Sniper's last noodle does lastShotMultiplier (2x).
 	local boosted = mag.ammo == 0 and stats.lastShotMultiplier > 1
 
-	local muzzle = muzzleFrom(chest, fire.direction, stats.projectileRadius)
+	-- Aim again from the server's chest (#221). When that chest is still behind cover the shooter has already left on
+	-- their own screen, the shot is accepted and ends on the cover.
+	local direction = ShotRules.aimDirection(chest, fire.direction, fire.aim)
+	local muzzle = muzzleFrom(chest, direction, stats.projectileRadius)
 	local rewind = ShotRules.targetRewind(ping, t, startedAt)
 	local shot = ProjectileSim.newShot({
 		shotId = fire.shotId,
 		attacker = id,
 		weaponId = weaponId,
 		origin = muzzle,
-		direction = fire.direction,
+		direction = direction,
 		speed = stats.ProjectileSpeed,
 		gravity = stats.projectileGravity,
 		radius = stats.projectileRadius,
@@ -445,7 +448,7 @@ function CombatService.request(player: Shooter, payload: unknown, now: number?):
 		shooterModel = combatant.model,
 	})
 	state.liveShots += 1
-	CombatStats.recordShot(state.stats, fire.direction, startedAt)
+	CombatStats.recordShot(state.stats, direction, startedAt)
 	DataRuntime.shotAccepted(player :: any)
 	CombatStats.recordTiming(state.stats, t - fire.firedAt - ping / 2, startedAt > fire.firedAt, rewind)
 
@@ -454,7 +457,7 @@ function CombatService.request(player: Shooter, payload: unknown, now: number?):
 		attacker = id,
 		weaponId = weaponId,
 		origin = muzzle,
-		direction = fire.direction,
+		direction = direction,
 		speed = stats.ProjectileSpeed,
 		startedAt = startedAt,
 		boosted = if boosted then true else nil,

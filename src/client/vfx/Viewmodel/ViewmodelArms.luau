@@ -42,7 +42,7 @@ ViewmodelArms.POSES = table.freeze({
 	},
 	NoodleSniper = {
 		Right = { grip = CFrame.new(0, 0.22, 0), wrist = deg(15, 0, -20), elbow = deg(30, 0, -10) },
-		Left = { grip = CFrame.new(0, 0.45, -3) * deg(0, 0, -60), wrist = deg(20, 0, 20), elbow = deg(30, 0, 10) },
+		Left = { grip = CFrame.new(0, -0.35, -1.75) * deg(0, 0, -60), wrist = deg(20, 0, 20), elbow = deg(30, 0, 10) },
 	},
 }) :: { [string]: Pose }
 

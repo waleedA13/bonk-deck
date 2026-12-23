@@ -28,6 +28,9 @@ export type FirePayload = {
 	-- chest, and the server fires the shot from its own muzzle (ShotFired carries that one).
 	origin: Vector3,
 	direction: Vector3, -- unit vector
+	-- #221: the point under the crosshair. The server's copy of a moving player trails their screen, so it aims at this
+	-- point from its own muzzle. nil (bots): it fires along `direction`.
+	aim: Vector3?,
 	-- workspace:GetServerTimeNow() on the client when it fired. Untrusted: a client can backdate it to widen its
 	-- own rewind window, so the server clamps it to its receive time minus a small window sized from ping.
 	firedAt: number,
