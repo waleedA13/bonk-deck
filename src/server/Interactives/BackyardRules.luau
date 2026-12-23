@@ -19,6 +19,9 @@ local STAND = Config.Push.StandHeight
 local STAND_SLACK = 1.5
 -- A thrown body the server never saw fly may try again this long after take-off: its push got lost.
 local LOST_SECONDS = 2
+-- Studs over standing that only a throw (Rise, 14) reaches, not a plain jump (7.2). Jump cards can reach it too, which
+-- only matters for a hop during the dip at a very high ping.
+local FLOWN_HEIGHT = 9
 local HALF_WEDGE = math.cos(math.rad(G.WedgeDegrees / 2))
 
 type Body = LauncherRules.Body
@@ -59,11 +62,11 @@ function BackyardRules.bounce(mat: Mat, id: number, t: number): number?
 	return launchesAt
 end
 
--- Where the server sees `id` at `t`. Only a body above the mat after take-off has flown: stepping off the edge or
+-- Where the server sees `id` at `t`. Only a body FLOWN_HEIGHT up after take-off has flown: stepping off the edge or
 -- hopping during the dip says nothing about the throw still to come.
 function BackyardRules.watch(mat: Mat, top: Vector3, id: number, position: Vector3, t: number)
 	local last = mat.thrown[id]
-	if last and t >= last.launchesAt and position.Y - top.Y > STAND + STAND_SLACK then
+	if last and t >= last.launchesAt and position.Y - top.Y > STAND + FLOWN_HEIGHT then
 		last.left = true
 	end
 end

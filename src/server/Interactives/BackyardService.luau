@@ -63,11 +63,13 @@ local function tell(name: EventName, payload: any, id: number?)
 	end
 end
 
--- Pieces already warned about, so a wrong one says so once per map and not every round.
-local warned: { [Instance]: boolean } = {}
+-- What was already said about each piece, so a wrong one says it once per map and not every round.
+local warned: { [Instance]: { [string]: boolean } } = {}
 local function warnOnce(instance: Instance, message: string)
-	if not warned[instance] then
-		warned[instance] = true
+	local said = warned[instance] or {}
+	warned[instance] = said
+	if not said[message] then
+		said[message] = true
 		warn(`[Backyard] {instance:GetFullName()}: {message}`)
 	end
 end
@@ -129,7 +131,7 @@ local function discover(t: number)
 			id = `{instance.Name}_{n}`
 		end
 		if n > 1 then
-			warnOnce(instance, `its name is taken, so clients know it as {id}`)
+			warnOnce(instance, `its name is taken, so its events say {id}, which no client can find; rename it`)
 		end
 		ids[id] = true
 		if kind == "Trampoline" then
