@@ -92,7 +92,7 @@ describe("AwardsScreen", function()
 		show("full")
 		expect(screen.gui:FindFirstChild("Packs", true)).toBeNil()
 		show("levelUp")
-		expect(text("Packs")).toBe("🎴 +1")
+		expect(text("Packs")).toBe("+1")
 	end)
 
 	-- The preview's bot in the arena, with one part.
@@ -244,6 +244,65 @@ describe("AwardsScreen", function()
 		expect(moving.gui.Enabled).toBe(false)
 	end)
 
+	it("lays each award on its tray, the player's own on the one with the white rim, at any size", function()
+		local moving, at, body = open("full")
+		local belt = find(body, "Belt")
+		at(AwardsMotion.ROW + 0.02) -- shrinking into the row: the corners shrink with it, or they would swell up
+		local mine = belt:FindFirstChild("CardGoblin")
+		local early = mine.Picture.SliceScale
+		expect(early / mine.Size.Y.Offset).toBeCloseTo(1 / 434, 5)
+		at(4)
+		expect(mine.Picture.SliceScale).toBeLessThan(early)
+		for _, tray in belt:GetChildren() do
+			expect(tray.Picture.SliceScale / tray.Size.Y.Offset).toBeCloseTo(1 / 434, 5)
+			local parts = AwardsScreen.Parts
+			expect(tray.Picture.Image).toBe(if tray == mine then parts.MyTray else parts.Tray)
+		end
+		moving:hide()
+	end)
+
+	it("hangs the signs from the very top of the screen", function()
+		local moving = AwardsScreen.new(parent, true)
+		local body = moving._body
+		local size = { AbsoluteSize = PHONE, AbsolutePosition = Vector2.new(0, 58), Enabled = false }
+		moving.gui = size :: any
+		moving._backdrop = { AbsoluteSize = PHONE + Vector2.new(0, 58), AbsolutePosition = Vector2.zero } :: any
+		moving:show(AwardsPreview.summary("full", ME, "Me"), ME, 0)
+		for side, names in { Left = { "NameSign" }, Right = { "RoundWins", "Knockouts" } } :: { [string]: { string } } do
+			local group = find(body, side)
+			local chains = 0
+			for _, chain in group:GetChildren() do
+				if chain.Name == "Chain" then
+					chains += 1
+					expect(chain.Position.Y.Offset).toBe(-58) -- above the safe area, behind the top bar
+					local lowest = find(group, names[#names])
+					local foot = chain.Position.Y.Offset + chain.Size.Y.Offset
+					expect(math.abs(foot - lowest.Position.Y.Offset)).toBeLessThan(lowest.Size.Y.Offset / 2) -- behind it
+				end
+			end
+			expect(chains).toBe(2)
+		end
+		moving:hide()
+	end)
+
+	it("runs the belt along with the trays, a picture wider than the screen", function()
+		local moving, at, body = open("full")
+		local belt, train = moving._slats, find(body, "Group1")
+		at(AwardsMotion.BELT + 0.05)
+		local beltFrom, trainFrom = belt.Position.X.Offset, train.Position.X.Offset
+		at(AwardsMotion.BELT + 0.06)
+		local tile = belt.TileSize.X.Offset
+		local slip = (belt.Position.X.Offset - beltFrom) - (train.Position.X.Offset - trainFrom)
+		expect(train.Position.X.Offset).toBeGreaterThan(trainFrom)
+		expect(math.abs((slip + tile / 2) % tile - tile / 2)).toBeLessThanOrEqual(2)
+		for step = 20, 80 do
+			at(step / 20)
+			expect(belt.Position.X.Offset).toBeLessThanOrEqual(0)
+			expect(belt.Position.X.Offset + belt.Size.X.Offset).toBeGreaterThanOrEqual(0)
+		end
+		moving:hide()
+	end)
+
 	it("brings one to three awards as one group", function()
 		local moving, _, body = open("fewAwards")
 		expect(#find(body, "Group1"):GetChildren()).toBe(3)
@@ -275,11 +334,11 @@ describe("AwardsScreen", function()
 		local moving, at, body = open("levelUp")
 		at(4)
 		expect(text("Level", body)).toBe("Lv 4")
-		expect(text("BrainCells", body)).toBe("🧠 +0")
+		expect(text("BrainCells", body)).toBe("+0")
 		expect(find(body, "Packs").Visible).toBe(false)
 		at(5.2)
 		expect(text("Level", body)).toBe("Lv 5!")
-		expect(text("BrainCells", body)).toBe("🧠 +35")
+		expect(text("BrainCells", body)).toBe("+35")
 		expect(find(body, "Packs").Visible).toBe(true)
 		expect(find(body, "Fill").Size.X.Scale).toBeCloseTo(40 / 500, 2)
 		moving:hide()

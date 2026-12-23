@@ -47,6 +47,9 @@ export type Layout = {
 	name: Rect,
 	stats: { Rect },
 	trays: { Rect },
+	belt: Rect,
+	rail: Rect,
+	tilt: { title: number, name: number, stats: { number } },
 	big: Rect, -- the middle tray of a group, before the row (when not `detailed`)
 	rewards: Rect,
 	continue: Rect,
@@ -121,6 +124,14 @@ function AwardsLayout.signName(sign: Rect, name: string): (string, number)
 	end
 	local text, em, lines = AwardsLayout.split(name)
 	return text, AwardsLayout.textSize(em, lines, width, sign.Height)
+end
+
+function AwardsLayout.face(sign: Rect): Rect
+	return sign
+end
+
+function AwardsLayout.trayName(tray: Rect, rows: Rows, name: string): (string, number)
+	return (AwardsLayout.split(name)), AwardsLayout.nameSize(tray, rows, name)
 end
 
 -- The square a tray's trophy fills: in the left half where that is wide enough, else against the left edge. On a
@@ -204,6 +215,9 @@ function AwardsLayout.fit(safe: Vector2, names: { string }): Layout
 			sign(right + half + gap, if detailed then 0.12 else 0.05, half, if detailed then 0.78 else 0.9),
 		},
 		trays = trays,
+		belt = Rect.new(0, 0, 0, 0),
+		rail = Rect.new(0, 0, 0, 0),
+		tilt = { title = 0, name = 0, stats = { 0, 0 } },
 		big = Rect.new((w - bigWidth) / 2, bigTop, (w + bigWidth) / 2, trayY + tray),
 		rewards = Rect.new(gap, barY, w - 2 * gap - continueWidth, barY + bar),
 		continue = Rect.new(w - gap - continueWidth, barY, w - gap, barY + bar),

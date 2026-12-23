@@ -57,6 +57,8 @@ AwardsScreen.Images = {
 	Slippery = "",
 } :: { [string]: string }
 
+AwardsScreen.Parts = { Tray = "", MyTray = "" }
+
 type Step = (t: number) -> () -- puts one piece where it belongs `t` seconds in
 
 export type AwardsScreen = typeof(setmetatable(
@@ -68,7 +70,7 @@ export type AwardsScreen = typeof(setmetatable(
 		_root: Frame, -- all of the content: these two roll in and drop out together
 		_set: LunchSet.LunchSet,
 		_belt: Frame,
-		_slats: Frame,
+		_slats: any,
 		_body: Frame, -- everything `draw` makes; emptied each time
 		_continue: TextButton,
 		_clock: Frame,
