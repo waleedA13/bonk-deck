@@ -110,7 +110,8 @@ function ShotRules.parseFire(value: unknown): (Fire?, Reject?)
 		return nil, "BadTime"
 	end
 
-	return { shotId = shotId, origin = origin, direction = direction.Unit, aim = aim, firedAt = firedAt }, nil
+	return { shotId = shotId, origin = origin, direction = direction.Unit, aim = aim :: Vector3?, firedAt = firedAt },
+		nil
 end
 
 -- The direction the server fires in (#221): from its own `chest` of the shooter to the point the client aimed at. Its
