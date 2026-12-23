@@ -341,6 +341,34 @@ function LunchScene.clearHovers(scene: Scene)
 	LunchScene.step(scene, if scene.runner then os.clock() else scene.started)
 end
 
+-- `name` plays its hover while a pointer, a finger or a gamepad's selection is on `area`.
+local function watch(scene: Scene, name: string, area: GuiObject)
+	local function enter()
+		hover(scene, name, true)
+	end
+	local function leave()
+		hover(scene, name, false)
+	end
+	area.MouseEnter:Connect(function()
+		if UserInputService:GetLastInputType() ~= Enum.UserInputType.Touch then -- a tap can send this after it ended
+			enter()
+		end
+	end)
+	area.SelectionGained:Connect(enter)
+	area.MouseLeave:Connect(leave)
+	area.SelectionLost:Connect(leave)
+	area.InputBegan:Connect(function(input: InputObject)
+		if input.UserInputType == Enum.UserInputType.Touch then
+			enter()
+		end
+	end)
+	area.InputEnded:Connect(function(input: InputObject)
+		if input.UserInputType == Enum.UserInputType.Touch then
+			leave() -- a finger never hovers
+		end
+	end)
+end
+
 -- The picture never moves its own tap area: only `body` does, so a lifted tray can't slip out from under a pointer.
 local function newButton(scene: Scene, name: string, parent: Instance, rect: MenuModel.Units, space: Vector2): Button
 	local holder = frame(name, parent)
@@ -367,30 +395,7 @@ local function newButton(scene: Scene, name: string, parent: Instance, rect: Men
 	local entry: Button = { holder = holder, button = button, body = body, halo = nil, extras = {}, label = label }
 	scene.buttons[name] = entry
 	scene.hovers[name] = table.clone(NO_HOVER)
-	local function enter()
-		hover(scene, name, true)
-	end
-	local function leave()
-		hover(scene, name, false)
-	end
-	button.MouseEnter:Connect(function()
-		if UserInputService:GetLastInputType() ~= Enum.UserInputType.Touch then -- a tap can send this after it ended
-			enter()
-		end
-	end)
-	button.SelectionGained:Connect(enter)
-	button.MouseLeave:Connect(leave)
-	button.SelectionLost:Connect(leave)
-	button.InputBegan:Connect(function(input: InputObject)
-		if input.UserInputType == Enum.UserInputType.Touch then
-			enter()
-		end
-	end)
-	button.InputEnded:Connect(function(input: InputObject)
-		if input.UserInputType == Enum.UserInputType.Touch then
-			leave() -- a finger never hovers
-		end
-	end)
+	watch(scene, name, button)
 	button.Parent = holder
 	return entry
 end
@@ -459,8 +464,8 @@ function LunchScene.tray(scene: Scene, parent: Instance, name: string, text: str
 	return entry
 end
 
--- One hanging board, a game mode: lit when it is `open`, dark when not. It swings from its chains, so its holder's
--- middle is where they hang from.
+-- One hanging board, a game mode: lit when it is `open`, dark when not. A sign, not a button: a pointer sets off its
+-- show, but only PLAY starts a mode. It swings from its chains, so its holder's middle is where they hang from.
 function LunchScene.board(scene: Scene, parent: Instance, id: string, text: string, open: boolean): Button
 	local rect = MenuModel.BOARDS[id]
 	local space = Vector2.new(2.59, 4.2)
@@ -480,6 +485,11 @@ function LunchScene.board(scene: Scene, parent: Instance, id: string, text: stri
 	entry.label.Parent = nil
 	entry.label.Parent = entry.body
 	put(entry.label, space, 0, rect.hitY, 2.12, 0.95)
+	entry.button:Destroy()
+	local area = frame("Area", entry.holder) -- not an Interactable = false button: that one gets no MouseEnter
+	put(area, space, 0, rect.hitY, rect.hitW, rect.hitH)
+	watch(scene, id, area)
+	entry.button = area :: any
 	return entry
 end
 
