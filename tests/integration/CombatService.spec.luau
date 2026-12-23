@@ -638,7 +638,7 @@ describe("CombatService.request", function()
 			["3 studs to the side (strafing)"] = Vector3.new(3, 0, 0),
 			["3.6 studs up (jumping)"] = Vector3.new(0, 3.6, 0),
 			["16 studs to the side (a dash)"] = Vector3.new(16, 0, 0),
-		}
+		} :: { [string]: Vector3 }
 	do
 		it(`hits what the shooter aimed at when their screen has them {name} of the server's copy`, function()
 			local t = freshTime()
