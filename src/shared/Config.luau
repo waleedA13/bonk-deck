@@ -72,15 +72,19 @@ local Config = table.freeze({
 		SaveRequestsPerSecond = 2, -- SaveDeck rate limit; the builder sends one save and waits for the reply
 		-- Owned by every player from the first join, so a new player can build a full deck. The cheapest legal
 		-- deck from them (every Mid x3 and 4 Based) is 29 Aura, so Auto Build always fits.
+		-- #177: the two weapon cards (ChickenBlaster, NoodleSniper) are starter cards too: never sold, never
+		-- pack-locked. Older saves get them on their next load (ProfileSchema step 3 -> 4).
 		StarterCards = table.freeze({
 			"BananaDrop",
 			"BiggerMag",
 			"BubbleWrapArmor",
 			"ButterFingers",
+			"ChickenBlaster",
 			"ExtraCrispy",
 			"FastHands",
 			"MewingStreak",
 			"MoonShoes",
+			"NoodleSniper",
 			"RocketNoodles",
 			"SauceTrail",
 			"SpamClicker",

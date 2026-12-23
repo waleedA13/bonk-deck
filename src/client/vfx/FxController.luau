@@ -124,6 +124,7 @@ function FxController.start()
 			CardActiveFx.refresh(cards)
 		end),
 	}
+	Sfx.preload()
 end
 
 function FxController.stop()

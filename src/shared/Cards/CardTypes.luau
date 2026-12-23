@@ -54,7 +54,20 @@ export type CurseEffect = {
 	uses: number?,
 }
 
-export type Effect = StatEffect | OnHitEffect | OnDodgeEffect | JumpEffect | ShieldEffect | StreakEffect | CurseEffect
+-- #177: puts `weapon` (a WeaponConfig id other than the starter) in the player's slot 2 and equips it with a full
+-- magazine. Another weapon card replaces it; a 2nd copy of the same one adds nothing. Its numbers are the weapon's
+-- own, never scaled by card levels.
+export type WeaponEffect = { kind: "weapon", weapon: string }
+
+export type Effect =
+	StatEffect
+	| OnHitEffect
+	| OnDodgeEffect
+	| JumpEffect
+	| ShieldEffect
+	| StreakEffect
+	| CurseEffect
+	| WeaponEffect
 
 export type Card = {
 	id: string, -- PascalCase, the same as the file name; this is the CardId everywhere else

@@ -13,6 +13,8 @@
 --   deckFor(player)               the hands (#105), at match start: the deck to deal from (the saved deck if the rules
 --                                 still accept it, else an Auto Build deck), or nil if the save isn't loaded
 --   cardLevels(player)            card builds (#107): the player's level for each owned card, or nil if not loaded
+--   equippedSkin(player)          skins (#182): the saved pick ("" for none), or nil if not loaded
+--   setEquippedSkin(player, id)   skins (#182): saves an ownership-checked pick; false if the save isn't loaded
 -- `start` also answers the SaveDeck remote (#104): DeckSaveResult to the sender for every request under the rate
 -- limit, and DeckState (owned cards and saved decks) when a save loads and after each accepted save. It also answers
 -- OpenPack (#107): PackResult for every request under the rate limit, then DeckState after an opened pack (and a
@@ -303,6 +305,17 @@ function DataRuntime.openPackRequest(player: Player, payload: unknown, now: numb
 		end
 		return ok, reason, cards, packs
 	end)
+end
+
+-- The player's saved skin pick (#182): a skin id or "" (no pick yet); nil if their save isn't loaded.
+function DataRuntime.equippedSkin(player: Player): string?
+	return if current then current.service:equippedSkin(player) else nil
+end
+
+-- Saves the player's skin pick (#182; SkinService checks ownership first). False, writing nothing, when their save
+-- isn't loaded.
+function DataRuntime.setEquippedSkin(player: Player, id: string): boolean
+	return if current then current.service:setEquippedSkin(player, id) else false
 end
 
 function DataRuntime.get(player: Player): ProfileSchema.PlayerData?
