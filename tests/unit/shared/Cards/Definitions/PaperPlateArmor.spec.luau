@@ -31,7 +31,7 @@ describe("Paper Plate Armor", function()
 			effects = {
 				{ kind = "stat", stat = "MaxHealth", add = 40 },
 				{ kind = "stat", stat = "MoveSpeed", mul = 0.9 },
-			},
+			} :: { any },
 		})
 	end)
 

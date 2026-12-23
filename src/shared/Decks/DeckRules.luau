@@ -28,7 +28,7 @@ function DeckRules.lookup(cardId: string): CardInfo?
 	if card == nil then
 		return nil
 	end
-	return { rarity = card.rarity, character = card.character }
+	return { rarity = card.rarity, character = card.character :: string? }
 end
 
 -- A rarity's Aura cost, nil for an unknown rarity.
