@@ -34,9 +34,10 @@ TouchControls.fireHeld = false
 -- The JUMP button's action (Touch.Jump), set by start(): AirJumpController spends air jumps on its presses (#66).
 TouchControls.jumpAction = nil :: InputAction?
 
--- Shows the buttons only on touch. Leaves gui.Enabled alone, so a screen that turns it back on can't show them on PC.
-function TouchControls.showFor(gui: ScreenGui, preferred: Enum.PreferredInput)
-	(gui:FindFirstChild("Pad") :: Frame).Visible = preferred == Enum.PreferredInput.Touch
+-- Shows the buttons only on touch, and not while `watching` after a knockout: they do nothing then. Leaves
+-- gui.Enabled alone, so a screen that turns it back on can't show them on PC.
+function TouchControls.showFor(gui: ScreenGui, preferred: Enum.PreferredInput, watching: boolean?)
+	(gui:FindFirstChild("Pad") :: Frame).Visible = preferred == Enum.PreferredInput.Touch and not watching
 end
 
 -- Whether an input on a button is a new press on it. A finger already down that slides on arrives as Change.
@@ -301,9 +302,10 @@ function TouchControls.start()
 		return UserInputService.PreferredInput == Enum.PreferredInput.Touch
 	end
 	local function showForDevice()
-		TouchControls.showFor(gui, UserInputService.PreferredInput)
+		TouchControls.showFor(gui, UserInputService.PreferredInput, player:GetAttribute("Spectating") == true)
 	end
 	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(showForDevice)
+	player:GetAttributeChangedSignal("Spectating"):Connect(showForDevice)
 	showForDevice()
 	hideDefaultJump(playerGui, onTouch)
 

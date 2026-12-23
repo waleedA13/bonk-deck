@@ -127,6 +127,35 @@ function UiKit.sticker(name: string, parent: Instance, fill: Color3, radius: UDi
 	return face, holder
 end
 
+-- A drawn arrow head pointing right: two round-ended bars over the same two in ink. Turn it with Rotation.
+function UiKit.arrow(name: string, parent: Instance, color: Color3): Frame
+	local arrow = Instance.new("Frame")
+	arrow.Name = name
+	arrow.BackgroundTransparency = 1
+	arrow.AnchorPoint = Vector2.new(0.5, 0.5)
+	passive(arrow)
+	local square = Instance.new("UIAspectRatioConstraint")
+	square.Parent = arrow
+	for layer, look in { { color = Colors.Ink, edge = 0.14 }, { color = color, edge = 0 } } do
+		for _, side in { -1, 1 } do
+			local bar = Instance.new("Frame")
+			bar.Name = if side < 0 then "Top" else "Bottom"
+			bar.BackgroundColor3 = look.color
+			bar.BorderSizePixel = 0
+			bar.AnchorPoint = Vector2.new(0.5, 0.5)
+			bar.Position = UDim2.fromScale(0.5, 0.5 + side * 0.19)
+			bar.Size = UDim2.fromScale(0.74 + look.edge, 0.2 + look.edge)
+			bar.Rotation = -45 * side
+			bar.ZIndex = layer
+			passive(bar)
+			rounded(bar, UDim.new(0.5, 0))
+			bar.Parent = arrow
+		end
+	end
+	arrow.Parent = parent
+	return arrow
+end
+
 -- The dark navy rounded frame every menu, bar and HUD pill sits on.
 function UiKit.panel(name: string, parent: Instance): Frame
 	local panel = Instance.new("Frame")
