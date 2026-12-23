@@ -22,6 +22,7 @@ local folder: Folder? = nil
 local faders: { [string]: AudioFader } = {}
 local players: { [string]: { AudioPlayer } } = {}
 local bags: { [string]: SoundManifest.Bag } = {}
+local cuts: { [string]: number } = {} -- times Sfx.cut stopped a sound, so its late layers know not to start
 local rng = Random.new()
 local connections: { RBXScriptConnection } = {}
 
@@ -130,6 +131,7 @@ function Sfx.play(name: string, scale: number?): boolean
 	if sound == nil then
 		return false
 	end
+	local cut = cuts[name]
 	for i, part in SoundManifest.parts(sound) do
 		local key = partKey(name, i)
 		-- The take is picked now even for a delayed layer: after Sfx.stop, takes() would build the mixer again.
@@ -138,7 +140,11 @@ function Sfx.play(name: string, scale: number?): boolean
 		local region, volume = SoundManifest.playback(part, take)
 		local delay = if i == 1 then 0 else part.delay or 0
 		if delay > 0 then
-			task.delay(delay, start, list[take], part, region, volume * (scale or 1))
+			task.delay(delay, function()
+				if cuts[name] == cut then
+					start(list[take], part, region, volume * (scale or 1))
+				end
+			end)
 		else
 			start(list[take], part, region, volume * (scale or 1))
 		end
@@ -146,11 +152,18 @@ function Sfx.play(name: string, scale: number?): boolean
 	return true
 end
 
--- Silences every take of one sound, for a show the player skipped. Sfx.stop takes the whole mixer down.
+-- Silences every take and layer of one sound, for a show the player skipped. Sfx.stop takes the whole mixer down.
 function Sfx.cut(name: string)
-	local list: { AudioPlayer } = players[name] or {}
-	for _, player in list do
-		player:Stop()
+	local sound = SoundManifest.Sounds[name]
+	if sound == nil then
+		return
+	end
+	cuts[name] = (cuts[name] or 0) + 1
+	for i in SoundManifest.parts(sound) do
+		local list: { AudioPlayer } = players[partKey(name, i)] or {}
+		for _, player in list do
+			player:Stop()
+		end
 	end
 end
 
