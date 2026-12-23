@@ -27,6 +27,8 @@ local CARD_RADIUS = UDim.new(0.115, 0) -- the tray art's own corner
 -- All player-facing words in one place for translation; map names come from the map's `DisplayName`.
 local WORDS = table.freeze({
 	title = "NEXT MAP?",
+	decided = "NEXT MAP",
+	tie = "TIE!",
 	versus = "VS",
 	next = "NEXT!",
 })
@@ -48,6 +50,7 @@ export type Screen = {
 	gui: ScreenGui,
 	backdrop: ScreenGui, -- its own gui: the dim runs under the top bar and notches, the cards stay clear of them
 	cards: { Card },
+	title: TextLabel,
 	timer: TextLabel,
 	clock: GuiObject,
 	versus: GuiObject,
@@ -222,7 +225,6 @@ function MapVoteScreen.new(parent: Instance, onTap: (slot: number) -> (), reduce
 	local title = UiKit.label("Title", gui, 64)
 	title.TextColor3 = GOLD
 	place(title, 0.5, 0.07, 0.6, 0.1)
-	title.Text = WORDS.title
 
 	local clock, clockHolder = UiKit.sticker("Timer", gui, Color3.new(1, 1, 1), UDim.new(0.5, 0))
 	place(clockHolder, 0.5, 0.18, 0.12, 0.12)
@@ -262,6 +264,7 @@ function MapVoteScreen.new(parent: Instance, onTap: (slot: number) -> (), reduce
 		gui = gui,
 		backdrop = backdrop,
 		cards = cards,
+		title = title,
 		timer = timer,
 		clock = clockHolder,
 		versus = versus,
@@ -322,6 +325,7 @@ function MapVoteScreen.show(screen: Screen, vote: MapVoteModel.Vote)
 			tween(card.scale, 0.45 + slot * 0.08, Enum.EasingStyle.Back, { Scale = 1 })
 		end
 	end
+	screen.title.Text = WORDS.title
 	screen.clock.Visible = true
 	screen.versus.Visible = true
 	screen.stamp.Visible = false
@@ -361,16 +365,17 @@ function MapVoteScreen.seconds(screen: Screen, left: number)
 	screen.timer.Text = tostring(left)
 end
 
--- The vote closed: the winner grows in gold with the NEXT! banner, the other card dims. No winner (the map that
--- loaded wasn't on the cards) dims nothing.
+-- The vote closed: the winner grows in gold with the NEXT! banner, the other card dims, and the title says when it
+-- was a tie (else the winner has no more votes than the card beside it, with no reason given).
 function MapVoteScreen.reveal(screen: Screen, vote: MapVoteModel.Vote)
 	MapVoteScreen.counts(screen, vote, true)
+	screen.title.Text = if MapVoteModel.tied(vote) then WORDS.tie else WORDS.decided
 	screen.clock.Visible = false
 	screen.versus.Visible = false
 	for slot, card in screen.cards do
 		card.button.Interactable = false
 		local won = vote.winner == slot
-		card.dim.Visible = vote.winner ~= nil and not won
+		card.dim.Visible = not won
 		if won then
 			card.you.Visible = false -- the banner lands where the face sits
 			card.stroke.Color = GOLD
