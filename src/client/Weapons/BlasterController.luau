@@ -237,7 +237,7 @@ function BlasterController.start()
 		params.FilterDescendantsInstances = { character }
 		local blocked = workspace:Raycast(chest, forward * MUZZLE_FORWARD, params)
 		local origin = if blocked then blocked.Position - forward * 0.1 else chest + forward * MUZZLE_FORWARD
-		local direction = if (target - origin).Magnitude > 1 then (target - origin).Unit else forward
+		local direction = ShotAim.direction(origin, target, forward)
 
 		local payload: Types.FirePayload = {
 			shotId = FireGate.take(gate, now, p),

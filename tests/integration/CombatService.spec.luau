@@ -652,20 +652,25 @@ describe("CombatService.request", function()
 		end)
 	end
 
-	it("hits an enemy standing right in front of the shooter (#221)", function()
-		for _, distance in { 1, 1.5, 2, 3 } do
-			local t = freshTime()
-			local shooter = combatant("Shooter", Vector3.new(distance * 100, 0, 0), t)
-			local _, target = combatant("Target", Vector3.new(distance * 100, 0, -distance), t)
-			local chest = Vector3.new(distance * 100, CombatConfig.ChestHeight, 0)
-			local face = chest + Vector3.new(0, 0, -(distance - 0.5))
-			local now = t + 0.5 -- the target has been there longer than the rewind looks back
-			CombatService.sample(now)
-			CombatService.request(shooter, fireAt(1, chest, face, now), now)
-			CombatService.step(now + 1)
-			expect(`{distance} studs: {healthOf(target)}`).toBe(`{distance} studs: {100 - STARTER.Damage}`)
-		end
-	end)
+	for name, trail in
+		{ ["standing still"] = 0, ["strafing, 3 studs ahead of the server's copy"] = 3 } :: { [string]: number }
+	do
+		it(`hits an enemy right in front of a shooter {name} (#221)`, function()
+			for _, distance in { 1, 1.5, 2, 3 } do
+				local t = freshTime()
+				local x = distance * 100
+				local shooter = combatant("Shooter", Vector3.new(x - trail, 0, 0), t)
+				local _, target = combatant("Target", Vector3.new(x, 0, -distance), t)
+				local chest = Vector3.new(x, CombatConfig.ChestHeight, 0)
+				local face = chest + Vector3.new(0, 0, -(distance - 0.5))
+				local now = t + 0.5 -- the target has been there longer than the rewind looks back
+				CombatService.sample(now)
+				CombatService.request(shooter, fireAt(1, chest, face, now), now)
+				CombatService.step(now + 1)
+				expect(`{distance} studs: {healthOf(target)}`).toBe(`{distance} studs: {100 - STARTER.Damage}`)
+			end
+		end)
+	end
 
 	it("does no damage over full cover with a raised muzzle and the target as the aimed point (#221)", function()
 		local t = freshTime()

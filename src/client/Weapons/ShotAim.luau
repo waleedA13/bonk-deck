@@ -14,4 +14,8 @@ function ShotAim.forward(chest: Vector3, aim: Vector3, look: Vector3): Vector3
 	return if toAim.Magnitude < MIN_AIM_DISTANCE then look else toAim.Unit
 end
 
+function ShotAim.direction(origin: Vector3, aim: Vector3, forward: Vector3): Vector3
+	return if (aim - origin).Magnitude > 1 then (aim - origin).Unit else forward
+end
+
 return table.freeze(ShotAim)

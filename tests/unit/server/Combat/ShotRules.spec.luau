@@ -143,10 +143,15 @@ describe("ShotRules.aimDirection (#221)", function()
 		expect(ShotRules.aimDirection(CHEST, FORWARD, nil)).toEqual(FORWARD)
 	end)
 
-	it("keeps the client's direction when the point is under 1 stud ahead, beside or behind the chest", function()
-		for _, offset in { Vector3.zero, Vector3.new(0, 0, -0.9), Vector3.new(3, 0, 0), Vector3.new(0, 0, 4) } do
+	it("keeps the client's direction when the point is under 1 stud from the chest", function()
+		for _, offset in { Vector3.zero, Vector3.new(0.5, 0, -0.8), Vector3.new(-0.9, 0, 0), Vector3.new(0, 0, 0.9) } do
 			expect(ShotRules.aimDirection(CHEST, FORWARD, CHEST + offset)).toEqual(FORWARD)
 		end
+	end)
+
+	it("points at a close enemy beside or behind the trailing chest", function()
+		expect(ShotRules.aimDirection(CHEST, FORWARD, CHEST + Vector3.new(3, 0, 0))).toEqual(Vector3.new(1, 0, 0))
+		expect(ShotRules.aimDirection(CHEST, FORWARD, CHEST + Vector3.new(0, 0, 4))).toEqual(Vector3.new(0, 0, 1))
 	end)
 end)
 

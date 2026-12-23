@@ -25,3 +25,16 @@ describe("ShotAim.forward", function()
 		end
 	end)
 end)
+
+describe("ShotAim.direction", function()
+	it("points from the muzzle to the aimed point", function()
+		expect(ShotAim.direction(CHEST, CHEST + Vector3.new(3, 0, -4), LOOK)).toEqual(Vector3.new(0.6, 0, -0.8))
+	end)
+
+	it("never fires back at the player when the aimed point is nearer than the muzzle", function()
+		local muzzle = CHEST + LOOK * 2
+		for _, ahead in { -0.4, 0, 0.5, 0.9, 1.5, 2.5 } do
+			expect(ShotAim.direction(muzzle, CHEST + LOOK * ahead, LOOK)).toEqual(LOOK)
+		end
+	end)
+end)
