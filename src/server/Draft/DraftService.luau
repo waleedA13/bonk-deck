@@ -38,6 +38,22 @@ local DraftRules = require(script.Parent.DraftRules)
 local DraftSession = require(script.Parent.DraftSession)
 local Offers = require(script.Parent.Offers)
 
+local DraftService = {}
+
+-- The cards the draft may offer (#205): the starter cards everyone owns, in the catalog's order. A card that only
+-- packs give would otherwise be offered to players who don't own it.
+function DraftService.starterPool(catalog: { CardTypes.Card }): { CardTypes.Card }
+	local pool = {}
+	for _, card in catalog do
+		if table.find(Config.Deck.StarterCards, card.id) then
+			table.insert(pool, card)
+		end
+	end
+	return pool
+end
+
+DraftService.DefaultPool = table.freeze(DraftService.starterPool(Cards.all()))
+
 export type Reject = DraftSession.Reject | "RateLimited" | "BadPayload"
 
 -- Everything the service touches outside itself; specs pass fakes through `use`.
@@ -72,7 +88,7 @@ local deps: Deps = {
 	clock = function()
 		return workspace:GetServerTimeNow()
 	end,
-	pool = Cards.all(),
+	pool = DraftService.DefaultPool,
 	humans = function()
 		local ids = {}
 		for _, player in Players:GetPlayers() do
@@ -190,8 +206,6 @@ local function record(id: number, cardId: string, auto: boolean)
 		`[Draft] pick round={draftRound} id={id} card={cardId} auto={auto} offers={table.concat(seat.offers, ",")} picks={seat.picks} lastPlace={id == lastPlace}`
 	)
 end
-
-local DraftService = {}
 
 function DraftService.use(fakes: Deps)
 	deps = fakes

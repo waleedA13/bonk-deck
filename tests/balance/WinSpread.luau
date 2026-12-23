@@ -22,6 +22,7 @@ local CardPower = require(ReplicatedStorage.Shared.Cards.CardPower)
 local Cards = require(ReplicatedStorage.Shared.Cards)
 local Config = require(ReplicatedStorage.Shared.Config)
 local DraftRules = require(ServerScriptService.Server.Draft.DraftRules)
+local DraftService = require(ServerScriptService.Server.Draft.DraftService)
 local MatchRules = require(ServerScriptService.Server.Rounds.MatchRules)
 local Offers = require(ServerScriptService.Server.Draft.Offers)
 
@@ -110,7 +111,7 @@ end
 function WinSpread.run(setup: Setup): Result
 	local rng = Random.new(setup.seed)
 	local values = setup.values or measuredValues(Random.new(setup.seed + 1))
-	local pool = Cards.all()
+	local pool = DraftService.starterPool(Cards.all())
 	local result: Result = {
 		matches = setup.matches,
 		wins = { 0, 0, 0, 0, 0, 0 },

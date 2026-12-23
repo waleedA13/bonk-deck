@@ -178,6 +178,25 @@ describe("DraftService.open", function()
 		end
 	)
 
+	it("offers only starter cards, so a card that only packs give never turns up in the draft (#205)", function()
+		local packOnly = table.clone(THICC) :: any
+		packOnly.id = "PackOnly"
+		local pool = DraftService.starterPool({ MAG, packOnly, THICC })
+		expect(#pool).toBe(2)
+		expect(pool[1]).toBe(MAG) -- the catalog's order is kept, so one seed still gives one list
+		expect(pool[2]).toBe(THICC)
+	end)
+
+	it("offers every starter card and nothing else by default (#205)", function()
+		local ids = {}
+		for _, c in DraftService.DefaultPool do
+			table.insert(ids, c.id)
+		end
+		local starters = table.clone(Config.Deck.StarterCards) :: { string }
+		table.sort(starters)
+		expect(ids).toEqual(starters)
+	end)
+
 	it("never deals to someone who joins mid-draft", function()
 		draft()
 		humans = { 1, 2, 3, 4 }
