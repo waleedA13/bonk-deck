@@ -177,7 +177,7 @@ local Config = table.freeze({
 		DipSeconds = 0.25, -- the mat sinks this long before the throw: the warning, and it hides the network delay
 		Rise = 14, -- studs, whatever the player's cards
 		Speed = 32, -- studs a second the way the player is moving; at walk speed nobody clears a 9-stud hedge
-		RebounceSeconds = 0.5, -- after take-off, before the same body, seen off the mat, can go again (0.75 in the air)
+		RebounceSeconds = 0.5, -- after take-off, before the same body, seen in the air, can go again (0.75 in the air)
 	}),
 	Sprinkler = table.freeze({
 		Radius = 8, -- studs on the floor plane

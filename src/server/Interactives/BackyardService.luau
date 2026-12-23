@@ -63,6 +63,15 @@ local function tell(name: EventName, payload: any, id: number?)
 	end
 end
 
+-- Pieces already warned about, so a wrong one says so once per map and not every round.
+local warned: { [Instance]: boolean } = {}
+local function warnOnce(instance: Instance, message: string)
+	if not warned[instance] then
+		warned[instance] = true
+		warn(`[Backyard] {instance:GetFullName()}: {message}`)
+	end
+end
+
 -- Half a part's size along the world's axes, whichever way it is turned.
 local function worldHalf(part: BasePart): Vector3
 	local cf, half = part.CFrame, part.Size / 2
@@ -111,7 +120,7 @@ local function discover(t: number)
 		end
 		local top, base = topAndBase(instance)
 		if not top or not base then
-			warn(`[Backyard] {instance:GetFullName()}: no part in it (use a part, or a Model with parts)`)
+			warnOnce(instance, "no part in it (use a part, or a Model with parts)")
 			continue
 		end
 		local id, n = instance.Name, 1
@@ -120,7 +129,7 @@ local function discover(t: number)
 			id = `{instance.Name}_{n}`
 		end
 		if n > 1 then
-			warn(`[Backyard] {instance:GetFullName()}: another piece has this name; clients can't tell them apart`)
+			warnOnce(instance, `its name is taken, so clients know it as {id}`)
 		end
 		ids[id] = true
 		if kind == "Trampoline" then
@@ -135,7 +144,7 @@ local function discover(t: number)
 				instance:SetAttribute("ReadyAt", state.readyAt)
 				table.insert(gnomes, { id = id, instance = instance, base = base, plate = plate, state = state })
 			else
-				warn(`[Backyard] {instance:GetFullName()}: no Plate child, so nobody can set it off`)
+				warnOnce(instance, "no Plate child, so nobody can set it off")
 			end
 		end
 	end
@@ -181,8 +190,9 @@ local function stepTrampoline(piece: Trampoline, t: number, bodies: { Body })
 	for _, body in bodies do
 		if isBot(body.id) then
 			continue
-		elseif not BackyardRules.onMat(piece.top, body.position) then
-			BackyardRules.offMat(piece.mat, body.id)
+		end
+		BackyardRules.watch(piece.mat, piece.top, body.id, body.position, t)
+		if not BackyardRules.onMat(piece.top, body.position) then
 			continue
 		end
 		local launchesAt = BackyardRules.bounce(piece.mat, body.id, t)
@@ -353,7 +363,10 @@ function BackyardService.start()
 			BackyardService.endRound()
 		end
 	end)
-	MapService.onLoaded(BackyardService.endRound)
+	MapService.onLoaded(function()
+		table.clear(warned)
+		BackyardService.endRound()
+	end)
 end
 
 return BackyardService

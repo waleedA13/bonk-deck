@@ -1,7 +1,7 @@
 --!strict
 -- The Backyard pieces' rules (#101), pure: no instances, no clock. Time is server time, passed in.
 --   Trampoline: whoever stands on the mat dips for DipSeconds, then flies. The same body can go again once the
---   server has seen it off the mat, and no sooner than RebounceSeconds after take-off.
+--   server has seen it fly, and no sooner than RebounceSeconds after take-off (or after LOST_SECONDS: a lost push).
 --   Sprinkler: a burst every EverySeconds, the first FirstBurstSeconds into the round, each with a WarnSeconds warning.
 --   Gnome turret: someone on the plate makes it lock onto the nearest body it can see (never them), warn for
 --   WarnSeconds, then spray a wedge once. The direction never follows anyone after the lock.
@@ -17,7 +17,7 @@ local STAND = Config.Push.StandHeight
 -- A root this far off its standing height still counts as standing: hip heights differ between skins, and the mat
 -- sinks. Under half a normal jump, so jumping over a mat doesn't set it off.
 local STAND_SLACK = 1.5
--- A thrown body the server never saw leave the mat may try again this long after take-off: its push got lost.
+-- A thrown body the server never saw fly may try again this long after take-off: its push got lost.
 local LOST_SECONDS = 2
 local HALF_WEDGE = math.cos(math.rad(G.WedgeDegrees / 2))
 
@@ -59,10 +59,11 @@ function BackyardRules.bounce(mat: Mat, id: number, t: number): number?
 	return launchesAt
 end
 
--- The server sees `id` off the mat.
-function BackyardRules.offMat(mat: Mat, id: number)
+-- Where the server sees `id` at `t`. Only a body above the mat after take-off has flown: stepping off the edge or
+-- hopping during the dip says nothing about the throw still to come.
+function BackyardRules.watch(mat: Mat, top: Vector3, id: number, position: Vector3, t: number)
 	local last = mat.thrown[id]
-	if last then
+	if last and t >= last.launchesAt and position.Y - top.Y > STAND + STAND_SLACK then
 		last.left = true
 	end
 end
