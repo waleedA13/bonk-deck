@@ -1,6 +1,6 @@
 --!strict
--- The weapon strip's logic (#82): one slot per weapon in pick order with its key, the held one marked, the others
--- locked once picks close, and the ammo split into the big count, the magazine size and the weapon's name.
+-- The weapon strip's logic (#82): one slot per weapon, shown with its key when held (#177), the held one marked, and
+-- the ammo split into the big count, the magazine size and the weapon's name.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
@@ -13,36 +13,35 @@ local it = JestGlobals.it
 local expect = JestGlobals.expect
 
 describe("WeaponBarModel.slots", function()
-	it("has one slot per weapon in pick order, keyed 1, 2, ...", function()
-		local slots = WeaponBarModel.slots("ChickenBlaster", true)
-		expect(#slots).toBe(#WeaponConfig.PickOrder)
-		for i, id in WeaponConfig.PickOrder do
+	it("has one slot per weapon in WeaponConfig.Order, showing only the held ones, keyed by slot (#177)", function()
+		local slots = WeaponBarModel.slots("StarterPistol", { "StarterPistol", "NoodleSniper" })
+		expect(#slots).toBe(#WeaponConfig.Order)
+		for i, id in WeaponConfig.Order do
 			expect(slots[i].id).toBe(id)
-			expect(slots[i].key).toBe(tostring(i))
 		end
+		expect(slots[1]).toEqual({ id = "StarterPistol", key = "1", held = true, shown = true })
+		expect(slots[2]).toEqual({ id = "ChickenBlaster", key = "", held = false, shown = false })
+		expect(slots[3]).toEqual({ id = "NoodleSniper", key = "2", held = false, shown = true })
 	end)
 
-	it("marks the held weapon and leaves the others open while picks are open", function()
-		local slots = WeaponBarModel.slots("NoodleSniper", true)
-		expect(slots[1].held).toBe(false)
-		expect(slots[1].locked).toBe(false)
+	it("shows the pistol alone before a weapon card", function()
+		local slots = WeaponBarModel.slots("StarterPistol", { "StarterPistol" })
+		expect(slots[1].shown).toBe(true)
+		expect(slots[2].shown).toBe(false)
+		expect(slots[3].shown).toBe(false)
+	end)
+
+	it("shows all three on keys 1 to 3 in the Practice Range", function()
+		local slots = WeaponBarModel.slots("ChickenBlaster", WeaponConfig.Order)
+		for i, slot in slots do
+			expect(slot.key).toBe(tostring(i))
+			expect(slot.shown).toBe(true)
+		end
 		expect(slots[2].held).toBe(true)
-		expect(slots[2].locked).toBe(false)
-	end)
-
-	it("locks every other weapon once picks close, never the held one", function()
-		local slots = WeaponBarModel.slots("NoodleSniper", false)
-		expect(slots[1].locked).toBe(true)
-		expect(slots[2].locked).toBe(false)
-	end)
-
-	it("treats a missing picks flag as open (the default before the round loop sets it)", function()
-		local slots = WeaponBarModel.slots("ChickenBlaster", nil)
-		expect(slots[2].locked).toBe(false)
 	end)
 
 	it("marks nothing held for an unknown weapon", function()
-		for _, slot in WeaponBarModel.slots(nil, true) do
+		for _, slot in WeaponBarModel.slots(nil, { "StarterPistol" }) do
 			expect(slot.held).toBe(false)
 		end
 	end)

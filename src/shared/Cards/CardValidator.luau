@@ -6,6 +6,7 @@
 local Config = require(script.Parent.Parent.Config)
 local CardText = require(script.Parent.CardText)
 local CardTypes = require(script.Parent.CardTypes)
+local WeaponSlots = require(script.Parent.Parent.Weapons.WeaponSlots)
 
 type Check = (value: any) -> string? -- a problem, or nil when the value is fine
 type FieldRule = { required: boolean, check: Check }
@@ -51,6 +52,11 @@ end
 
 local STAT = oneOf(CardTypes.Stats)
 
+-- #177: a weapon a card can give: in WeaponConfig, and not the starter everyone already holds.
+local function cardWeapon(value: any): string?
+	return if WeaponSlots.cardWeapon(value) then nil else "must be a weapon id from WeaponConfig other than the starter"
+end
+
 -- The fields of each effect kind, besides `kind`.
 local EFFECT_FIELDS: { [string]: { [string]: FieldRule } } = {
 	stat = { stat = required(STAT), add = optional(nonZero), mul = optional(multiplier) },
@@ -59,6 +65,7 @@ local EFFECT_FIELDS: { [string]: { [string]: FieldRule } } = {
 	jump = { airJumps = required(wholeNumber) },
 	shield = { amount = required(positive) },
 	streak = { everySeconds = required(positive), bonus = required(positive), maxBonus = required(positive) },
+	weapon = { weapon = required(cardWeapon) },
 	curse = {
 		stat = optional(STAT),
 		add = optional(nonZero),
@@ -142,7 +149,7 @@ local function validateEffect(problems: { string }, prefix: string, cardType: an
 	local fields = EFFECT_FIELDS[effect.kind]
 	local allowed = if cardType == "Curse" then effect.kind == "curse" else effect.kind ~= "curse"
 	if not fields or not allowed then
-		local kinds = if cardType == "Curse" then "curse" else "stat, onHit, onDodge, jump, shield, streak"
+		local kinds = if cardType == "Curse" then "curse" else "stat, onHit, onDodge, jump, shield, streak, weapon"
 		table.insert(problems, `{prefix}.kind must be one of {kinds} on a {cardType} card`)
 		return
 	end
