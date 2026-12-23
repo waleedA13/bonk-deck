@@ -1,7 +1,7 @@
 --!strict
--- The held weapon in first person (#82): our Chicken Blaster or Noodle Sniper held by the player's own arms, low and right
--- of the crosshair, moving with the curves in ViewmodelMath (idle, sway, walk bob, landing, kick, reload, swap,
--- dodge, scope tuck, 2x glow).
+-- The held weapon in first person (#82): our starter pistol (#177; a stand-in until #176's model lands), Chicken
+-- Blaster or Noodle Sniper held by the player's own arms, low and right of the crosshair, moving with the curves in
+-- ViewmodelMath (idle, sway, walk bob, landing, kick, reload, swap, dodge, scope tuck, 2x glow).
 --   * One model per weapon, cloned once from ReplicatedStorage.Weapons the first time it's held, then reused.
 --   * Lives under the camera, local only. Every part is anchored, shadowless and out of collisions and queries.
 --   * Drawn at VIEW_SCALE: half the distance and half the size gives the same picture with half the wall poke-through.
@@ -18,6 +18,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local StandInPistol = require(script.Parent.Parent.Parent.Weapons.StandInPistol)
 local ViewmodelArms = require(script.Parent.ViewmodelArms)
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 local ViewmodelMath = require(script.Parent.ViewmodelMath)
@@ -35,6 +36,7 @@ Viewmodel.GLOW_LIGHT_RANGE = 1.2 -- studs at view scale: lights the gun, not the
 Viewmodel.FIRST_PERSON_DISTANCE = 1.5 -- studs from the head; further means a third-person test camera
 -- The approved rest pose (Rivals-like): studs right, down and forward of the camera, then pitch, yaw, roll.
 Viewmodel.REST = table.freeze({
+	StarterPistol = Vector3.new(0.7, -0.76, -1.5), -- #177: the small gun sits a touch closer
 	ChickenBlaster = Vector3.new(0.74, -0.8, -1.6),
 	NoodleSniper = Vector3.new(0.72, -0.76, -1.6),
 }) :: { [string]: Vector3 }
@@ -87,10 +89,14 @@ local FIELDS = { "x", "y", "z", "pitch", "yaw", "roll" }
 local function build(id: string): Held?
 	local folder = ReplicatedStorage:FindFirstChild("Weapons")
 	local source = folder and folder:FindFirstChild(id)
-	if not source or not source:IsA("Model") then
+	local model: Model
+	if source and source:IsA("Model") then
+		model = source:Clone()
+	elseif id == WeaponConfig.DefaultWeaponId then
+		model = StandInPistol.model() -- #177: until #176's pistol is in ReplicatedStorage.Weapons
+	else
 		return nil
 	end
-	local model = source:Clone()
 	model.Name = "Viewmodel_" .. id
 	model:ScaleTo(model:GetScale() * Viewmodel.MODEL_SCALE * Viewmodel.VIEW_SCALE)
 	local parts: { BasePart } = {}
@@ -160,7 +166,7 @@ local function dress(h: Held, source: Model?)
 		h.arms = nil
 	end
 	h.parts = h.gunParts
-	local pose = ViewmodelArms.POSES[h.id] or ViewmodelArms.POSES.ChickenBlaster
+	local pose = ViewmodelArms.POSES[h.id] or ViewmodelArms.POSES[WeaponConfig.DefaultWeaponId]
 	local arms = source and ViewmodelArms.build(source, pose, Viewmodel.ARMS_SIZE)
 	local character = Players.LocalPlayer.Character
 	if not arms and character and source ~= character then
@@ -415,7 +421,7 @@ local function step(dt: number)
 	ViewmodelMath.add(extra, scratch)
 	ViewmodelMath.add(ordinary, extra)
 
-	local rest = Viewmodel.REST[drawId] or Viewmodel.REST.ChickenBlaster
+	local rest = Viewmodel.REST[drawId] or Viewmodel.REST[WeaponConfig.DefaultWeaponId]
 	local offset = (rest + Vector3.new(ordinary.x, ordinary.y, ordinary.z)) * Viewmodel.VIEW_SCALE
 	local rotation = CFrame.Angles(math.rad(ordinary.pitch), math.rad(ordinary.yaw), math.rad(ordinary.roll))
 	h.model:PivotTo(camera.CFrame * CFrame.new(offset) * rotation * REST_ROTATION)

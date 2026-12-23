@@ -60,7 +60,7 @@ end)
 
 describe("CardPower.duel", function()
 	it("gives two equal fighters an even fight", function()
-		for _, weapon in WeaponConfig.PickOrder do
+		for _, weapon in WeaponConfig.Order do
 			local share = CardPower.duel(fighter(weapon), fighter(weapon), Random.new(1), 3000)
 			expect(share).toBeGreaterThan(0.45)
 			expect(share).toBeLessThan(0.55)
@@ -160,5 +160,38 @@ describe("CardPower.cardValue", function()
 			local value = CardPower.cardValue(card.id, Random.new(6), 50)
 			expect(value == nil or typeof(value) == "number").toBe(true)
 		end
+	end)
+end)
+
+describe("CardPower weapon cards (#177)", function()
+	it("fires the latest weapon card's weapon, starting from the starter", function()
+		expect(CardPower.weaponOf(fighter("StarterPistol"))).toBe("StarterPistol")
+		expect(CardPower.weaponOf(fighter("StarterPistol", { "ChickenBlaster" }))).toBe("ChickenBlaster")
+		expect(CardPower.weaponOf(fighter("StarterPistol", { "ChickenBlaster", "ThiccSkin", "NoodleSniper" }))).toBe(
+			"NoodleSniper"
+		)
+		local stats = CardPower.stats(fighter("StarterPistol", { "NoodleSniper", "ExtraCrispy" }))
+		expect(stats.Damage).toBeCloseTo(35 * 1.15, 6)
+		expect(stats.lastShotMultiplier).toBe(2)
+	end)
+
+	it("measures both weapon cards", function()
+		for _, id in { "ChickenBlaster", "NoodleSniper" } do
+			expect(typeof(CardPower.cardValue(id, Random.new(7), 200))).toBe("number")
+		end
+	end)
+
+	-- At the default 0.5 aim only. At 0.65 aim the pistol v Blaster share is 0.047, under this bar (HANDOFF §7, #177);
+	-- left for the balance pass.
+	it("lets the pistol still win some straight fights against a card weapon (never useless, over 5%)", function()
+		local trials = 2000
+		local blaster = CardPower.duel(fighter("StarterPistol"), fighter("ChickenBlaster"), Random.new(11), trials)
+		local sniper = CardPower.duel(fighter("StarterPistol"), fighter("NoodleSniper"), Random.new(12), trials)
+		expect(`pistol vs Blaster {string.format("%.3f", blaster)} wins some={blaster > 0.05}`).toBe(
+			`pistol vs Blaster {string.format("%.3f", blaster)} wins some=true`
+		)
+		expect(`pistol vs Sniper {string.format("%.3f", sniper)} wins some={sniper > 0.05}`).toBe(
+			`pistol vs Sniper {string.format("%.3f", sniper)} wins some=true`
+		)
 	end)
 end)

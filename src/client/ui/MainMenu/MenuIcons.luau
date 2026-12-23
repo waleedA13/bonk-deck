@@ -70,4 +70,11 @@ function MenuIcons.mode(parent: Instance, id: string): ImageLabel
 	return icon
 end
 
+-- The Warm-Up card's robot, for a bot's face elsewhere (Fighters.headshot).
+MenuIcons.ROBOT = table.freeze({
+	image = MODE_SHEET,
+	offset = Vector2.new(MODE_CELL, 0),
+	size = Vector2.new(MODE_CELL, MODE_CELL),
+})
+
 return MenuIcons

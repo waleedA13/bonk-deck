@@ -86,9 +86,25 @@ local MIGRATIONS: { Migration } = {
 			data.packPity = 0
 		end
 	end,
+	-- 3 -> 4 (#177): the two weapon cards joined the starter set, so every save gets both at level 1. A card the save
+	-- already has keeps its level. The ids are written out (not read from Config) so this step never changes after
+	-- it ships. Owned cards of the wrong shape are left for validate to refuse, never overwritten. Decks are never
+	-- touched: a saved deck is kept as saved.
+	function(data)
+		local owned = data.ownedCards
+		if type(owned) == "table" then
+			for _, id in { "ChickenBlaster", "NoodleSniper" } do
+				if owned[id] == nil then
+					owned[id] = { level = 1, dupes = 0 }
+				end
+			end
+		end
+	end,
 }
 
 ProfileSchema.CURRENT = #MIGRATIONS + 1
+-- The real steps, read-only, so specs can run one step on its own.
+ProfileSchema.MIGRATIONS = table.freeze(table.clone(MIGRATIONS))
 
 local function newTemplate(): PlayerData
 	return {

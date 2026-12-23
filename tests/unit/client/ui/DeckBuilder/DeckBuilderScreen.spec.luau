@@ -108,8 +108,12 @@ describe("DeckBuilderScreen", function()
 			count += 1
 		end
 		expect(count).toBe(#Config.Deck.StarterCards)
-		expect(screen.counters.cards.value.Text).toBe(`{Config.Deck.MinCards}/{Config.Deck.MinCards}`)
+		local tick = screen.counters.cards.box:FindFirstChild("Icon") :: ImageLabel
+		expect(screen.counters.cards.value.Text).toBe(tostring(Config.Deck.MinCards)) -- enough cards: no "/25"
+		expect(tick.Visible).toBe(true)
+		expect(screen.counters.aura.value.Text).toBe(`{DeckBuilderModel.totals(b).aura}/{Config.Deck.MaxAura}`)
 		expect(screen.status.Text).toBe("READY TO SAVE")
+		expect(screen.statusFace:FindFirstChildOfClass("UIStroke")).toBeNil() -- a message, not a button
 		expect(screen.save.button.Interactable).toBe(true)
 		expect(DeckBuilderScreen.firstButton(screen)).never.toBeNil()
 		local rows = 0
@@ -118,17 +122,18 @@ describe("DeckBuilderScreen", function()
 		end
 		expect(rows > 0).toBe(true)
 
-		-- a PC page holds 8 of the 15 cards; the arrows wrap past either end; a rarity chip filters
+		-- a PC page holds 8 of the 17 starter cards (15 launch cards and 2 weapon cards, #177): pages of 8, 8 and 1;
+		-- the arrows wrap past either end; a rarity chip filters
 		expect(#screen.shown).toBe(8)
-		screen.page = 2
-		DeckBuilderScreen.showPage(screen)
-		expect(#screen.shown).toBe(7)
 		screen.page = 3
+		DeckBuilderScreen.showPage(screen)
+		expect(#screen.shown).toBe(#Config.Deck.StarterCards - 16)
+		screen.page = 4
 		DeckBuilderScreen.showPage(screen)
 		expect(screen.page).toBe(1)
 		screen.page = 0
 		DeckBuilderScreen.showPage(screen)
-		expect(screen.page).toBe(2)
+		expect(screen.page).toBe(3)
 		screen.tier = "Epic"
 		DeckBuilderScreen.showPage(screen)
 		expect(#screen.shown).toBe(2) -- the two Goated launch cards
@@ -165,6 +170,12 @@ describe("DeckBuilderScreen", function()
 		DeckBuilderScreen.draw(screen, b, { text = "ADD 3 MORE CARDS", kind = "Problem", canSave = false })
 		expect(screen.rows[id]).toBeNil()
 		expect(bar.Parent).toBeNil()
+		local left = DeckBuilderModel.totals(b).cards
+		expect(screen.counters.cards.value.Text).toBe(`{left}/{Config.Deck.MinCards}`) -- too few: how many it needs
+		expect(tick.Visible).toBe(false)
+		expect(screen.counters.cards.value.Size).toEqual(screen.counters.aura.value.Size) -- the full box again
+		expect(screen.counters.cards.value.TextXAlignment).toBe(Enum.TextXAlignment.Center)
+		expect(screen.counters.aura.box:FindFirstChild("Icon")).toBeNil() -- a maximum never gets a tick
 		expect(screen.save.button.Interactable).toBe(false)
 		expect(screen.statusFace.BackgroundColor3).toEqual(UiStyle.Colors.Danger)
 		gui:Destroy()

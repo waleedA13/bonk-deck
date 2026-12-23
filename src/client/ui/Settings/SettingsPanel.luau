@@ -8,6 +8,7 @@
 -- caller decides what a change does. Built at one design size and fitted to the screen with a UIScale.
 -- Rows, tabs and the X are 50 px at full size, so they stay at least 44 px for thumbs on a landscape phone, where the
 -- window shrinks to about 0.9. A toggle row is one button from edge to edge.
+-- In a match a BACK TO MENU slab stands beside the window, not in it: a sixth row would shrink the others on a phone.
 -- On gamepad the D-pad moves between rows, and left and right change the selected slider (hold to keep going).
 
 local GuiService = game:GetService("GuiService")
@@ -16,6 +17,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local UiKit = require(script.Parent.Parent.UiKit)
+local MenuIcons = require(script.Parent.Parent.MainMenu.MenuIcons)
 local SettingsModel = require(script.Parent.SettingsModel)
 
 local SettingsPanel = {}
@@ -33,6 +35,8 @@ local GAP = 4
 local BOTTOM = 14
 local SIDE = 14
 local KNOB = 28
+local BACK = 128 -- the BACK TO MENU slab is square
+local BACK_ROOM = BACK + 20 -- the slab, its gap to the window and its outline
 local REPEAT_AFTER = 0.35 -- seconds a D-pad press is held before it repeats
 local REPEAT_EVERY = 0.05
 
@@ -47,7 +51,7 @@ local LIP = ColorSequence.new({
 export type Panel = {
 	frame: Frame,
 	first: GuiObject, -- the first control, for GuiService.SelectedObject on gamepad
-	show: (values: { [string]: number }) -> (),
+	show: (values: { [string]: number }, canLeave: boolean) -> (), -- `canLeave`: BACK TO MENU shows
 }
 
 local function corner(parent: GuiObject, radius: UDim)
@@ -217,8 +221,13 @@ local function switch(row: Frame, onPress: () -> ()): (TextButton, (boolean) -> 
 end
 
 -- Builds the panel under `parent` with the default values until `show` is called. `onChange(id, value)` runs for
--- every change with the new value; `onClose` for the X.
-function SettingsPanel.new(parent: GuiObject, onChange: (string, number) -> (), onClose: () -> ()): Panel
+-- every change with the new value; `onClose` for the X, `onLeave` for BACK TO MENU.
+function SettingsPanel.new(
+	parent: GuiObject,
+	onChange: (string, number) -> (),
+	onClose: () -> (),
+	onLeave: () -> ()
+): Panel
 	-- The holder is the design-size box the UIScale shrinks; the hard shadow and the window sit in it.
 	local holder = Instance.new("Frame")
 	holder.Name = "Settings"
@@ -239,6 +248,10 @@ function SettingsPanel.new(parent: GuiObject, onChange: (string, number) -> (), 
 	light.Rotation = 90
 	light.Parent = frame
 	frame.Active = true -- a tap on the window never reaches the game behind it
+	frame.SelectionGroup = true -- and a gamepad can't wander to the weapon slots or the menu behind it
+	for _, side in { "Up", "Down", "Left", "Right" } do
+		(frame :: any)[`SelectionBehavior{side}`] = Enum.SelectionBehavior.Stop
+	end
 	frame.Size = UDim2.fromScale(1, 1)
 	corner(frame, UDim.new(0, 16))
 	outline(frame, 4)
@@ -277,6 +290,22 @@ function SettingsPanel.new(parent: GuiObject, onChange: (string, number) -> (), 
 	close.ZIndex = 3
 	close.Size = UDim2.fromOffset(ROW, ROW) -- 44 px or more after the phone fit
 
+	local back = UiKit.button("BackToMenu", frame, "", "Secondary", onLeave)
+	back.BackgroundColor3 = CREAM
+	back.Position = UDim2.new(1, BACK_ROOM - BACK - 4, 0, 60) -- under the X
+	back.Size = UDim2.fromOffset(BACK, BACK)
+	back.Visible = false
+	local backIcon = MenuIcons.add(back, "Home")
+	backIcon.AnchorPoint = Vector2.new(0.5, 0)
+	backIcon.Position = UDim2.fromScale(0.5, 0)
+	backIcon.Size = UDim2.fromScale(0.5, 0.5)
+	local backText = UiKit.label("Label", back, 20)
+	backText.Text = "Back to menu"
+	backText.TextWrapped = true
+	backText.Position = UDim2.fromScale(0.06, 0.52)
+	backText.Size = UDim2.fromScale(0.88, 0.48)
+	back.NextSelectionUp = close
+
 	local values = SettingsModel.defaults()
 	local draw: { [string]: () -> () } = {}
 	local function change(item: SettingsModel.Item, value: number)
@@ -308,7 +337,9 @@ function SettingsPanel.new(parent: GuiObject, onChange: (string, number) -> (), 
 		local screen = parent.AbsoluteSize
 		-- Room for the tag and tabs above (25) and the shadow below (7), plus a little air; never below 0.4, so a
 		-- zero-sized screen at Play start can't hide it.
-		fitScale.Scale = math.clamp(math.min((screen.X - 24) / WIDTH, (screen.Y - 38) / height), 0.4, 1)
+		local room = if back.Visible then BACK_ROOM else 0
+		fitScale.Scale = math.clamp(math.min((screen.X - 24) / (WIDTH + room), (screen.Y - 38) / height), 0.4, 1)
+		holder.Position = UDim2.new(0.5, -room / 2 * fitScale.Scale, 0.5, 0) -- window and slab centred together
 	end
 
 	local function openTab(name: string)
@@ -424,7 +455,10 @@ function SettingsPanel.new(parent: GuiObject, onChange: (string, number) -> (), 
 	return {
 		frame = holder,
 		first = tabs.Game.button,
-		show = function(new: { [string]: number })
+		show = function(new: { [string]: number }, canLeave: boolean)
+			back.Visible = canLeave
+			local x = close :: any -- the type checker refuses nil here, the engine does not
+			x.NextSelectionDown = if canLeave then back else nil
 			for id, value in new do
 				if draw[id] then
 					values[id] = value

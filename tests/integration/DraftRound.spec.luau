@@ -75,6 +75,7 @@ describe("the draft on the round loop", function()
 		setBuild = CombatService.setBuild,
 		refreshHeld = CombatService.refreshHeld,
 		log = function() end,
+		newMatch = CombatService.newMatch,
 	})
 
 	it("deals every participant at the draft and builds the picks into the next round's characters", function()

@@ -40,7 +40,6 @@ local THINK_EVERY = 1 / BotConfig.ThinkHz
 local FILL_EVERY = 0.5 -- seconds between fill checks
 local COVER_SECONDS = 2.5 -- how long a bot hides once in cover
 local COVER_COOLDOWN = 6 -- before it hides again
-local SNIPER_CHANCE = 0.3 -- bots that take the Noodle Sniper in the lobby
 local HISTORY = 8 -- position samples kept per combatant for tracking lag
 local FACING_DOT = math.cos(math.rad(3)) -- turn the facing only when it is off by more than this
 -- studs/s across the floor: far above any walk speed a card gives; up, 1.5 times this (Moon Shoes jumps reach
@@ -274,7 +273,7 @@ local function respawnFor(bot: Bot): RoundService.Respawn
 		bot.align = if align and align:IsA("AlignOrientation") then align else nil
 		bot.shooter.Character = model
 		resetMind(bot)
-		model:SetAttribute("InRound", RoundService.snapshot().phase == "Round")
+		model:SetAttribute("InRound", RoundService.phase() == "Round")
 		local health = humanoid.Health
 		table.insert(
 			bot.connections,
@@ -296,10 +295,9 @@ local function respawnFor(bot: Bot): RoundService.Respawn
 				bot.facing = nil
 			end)
 		)
+		-- #177: a bot spawns with the starter pistol like everyone; its weapon cards from the draft (BotDraft) give it
+		-- the Chicken Blaster or the Noodle Sniper through DraftService, the same way as a player's.
 		CombatService.track(bot.id, model, bot.shooter)
-		if workspace:GetAttribute("WeaponPicksOpen") == true and rng:NextNumber() < SNIPER_CHANCE then
-			CombatService.pickWeapon(bot.shooter, { weaponId = WeaponConfig.PickOrder[2] })
-		end
 		if old and old ~= model then
 			old:Destroy() -- last life's ragdoll; combat already dropped it for the new body
 		end
@@ -445,7 +443,7 @@ end
 local function draft(snap: RoundService.Snapshot)
 	for _, bot in bots do
 		task.delay(rng:NextNumber(1.5, 4.5), function()
-			if bots[bot.id] ~= bot or RoundService.snapshot().phase ~= "Draft" then
+			if bots[bot.id] ~= bot or RoundService.phase() ~= "Draft" then
 				return
 			end
 			local offered = DraftService.offersFor(bot.id)
@@ -805,12 +803,11 @@ local function step()
 		nextFillAt = t + FILL_EVERY
 		fill(t)
 	end
-	local phase: string? = nil -- read once a frame, only if a bot thinks
+	local phase = RoundService.phase()
 	for _, bot in bots do
 		if t >= bot.nextThinkAt then
 			bot.nextThinkAt = t + THINK_EVERY
-			phase = phase or RoundService.snapshot().phase
-			think(bot, t, phase :: string)
+			think(bot, t, phase)
 		end
 		face(bot)
 		unfling(bot)

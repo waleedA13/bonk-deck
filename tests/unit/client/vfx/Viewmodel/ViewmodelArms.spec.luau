@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local Viewmodel = require(StarterPlayer.StarterPlayerScripts.Client.vfx.Viewmodel.Viewmodel)
 local ViewmodelArms = require(StarterPlayer.StarterPlayerScripts.Client.vfx.Viewmodel.ViewmodelArms)
 
 local describe = JestGlobals.describe
@@ -160,8 +161,31 @@ describe("ViewmodelArms.build", function()
 		expect(ViewmodelArms.build(Instance.new("Model"), POSE, 1)).toBeNil()
 	end)
 
+	it("keeps the left arm off the Noodle Sniper's bare foam (#199)", function()
+		-- The bare foam in front of the receiver, from the model (tools/blender/weapons/noodle_sniper.py): the tube's
+		-- height over the grip, its radius, and how far ahead it starts and ends (its slight droop is left out).
+		-- This checks touching only; whether the noodle shows in first person is a look, checked in Studio.
+		local HEIGHT, RADIUS, FROM, TO = 0.77, 0.31, -2, -4.15
+		-- The stock R15 grip, turned as on a real hand: this file's own grips aren't, so their arm would run up, not back.
+		local rig = character()
+		child(child(rig, "LeftHand"), "LeftGripAttachment"):Destroy()
+		local arms = ViewmodelArms.build(rig, ViewmodelArms.POSES.NoodleSniper, Viewmodel.ARMS_SIZE)
+		assert(arms, "built")
+		for _, name in { "LeftHand", "LeftLowerArm", "LeftUpperArm" } do
+			local part = child(arms, name) :: BasePart
+			local half = part.Size / 2
+			local gap = math.huge
+			for step = 0, 20 do
+				local foam = Vector3.new(0, HEIGHT, FROM + (TO - FROM) * step / 20)
+				local at = part.CFrame:PointToObjectSpace(foam)
+				gap = math.min(gap, (at - at:Max(-half):Min(half)).Magnitude)
+			end
+			expect(gap).toBeGreaterThan(RADIUS)
+		end
+	end)
+
 	it("has a pose for every weapon", function()
-		for _, id in require(ReplicatedStorage.Shared.Weapons.WeaponConfig).PickOrder do
+		for _, id in require(ReplicatedStorage.Shared.Weapons.WeaponConfig).Order do
 			expect(ViewmodelArms.POSES[id]).never.toBeNil()
 		end
 	end)

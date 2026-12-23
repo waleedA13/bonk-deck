@@ -424,7 +424,32 @@ describe("DataService sessions", function()
 		end
 	end)
 
-	it("says the server is shutting down when the session ends for a shutdown", function()
+	-- The usual order (seen on a Studio stop, #171): PlayerRemoving first, so the leave saves and the shutdown finds no
+	-- session. The player can still be parented to Players while PlayerRemoving runs, so `left` stays unset here.
+	it("saves on the leave and kicks nobody when a shutdown makes the player leave first", function()
+		local s = setup()
+		local player = fakePlayer(12)
+		s.service:playerAdded(player)
+		s.service:playerRemoving(player)
+		expect(s.profiles.Player_12.ended).toBe(1)
+		s.profiles.Player_12:finish("Shutdown")
+		expect(s.kicked[player]).toBe(nil)
+		expect(s.service:loadedCount()).toBe(0)
+	end)
+
+	-- The race: the player is gone, but the shutdown ends the session before PlayerRemoving reaches DataService.
+	it("kicks nobody when a shutdown ends the session of a player who is already gone", function()
+		local s = setup()
+		local player = fakePlayer(12)
+		s.service:playerAdded(player)
+		s.left[player] = true
+		s.profiles.Player_12:finish("Shutdown")
+		expect(s.kicked[player]).toBe(nil)
+		expect(s.service:loadedCount()).toBe(0)
+	end)
+
+	-- The fallback (#171): not seen on a live server yet.
+	it("says the server is shutting down if a shutdown ends the session while the player is still in", function()
 		local s = setup()
 		local player = fakePlayer(12)
 		s.service:playerAdded(player)
