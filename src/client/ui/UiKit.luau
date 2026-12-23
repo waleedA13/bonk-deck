@@ -96,6 +96,39 @@ function UiKit.number(name: string, parent: Instance, textSize: number): TextLab
 	return label
 end
 
+-- The ink outline of a label, for words on a button.
+function UiKit.outlineText(button: TextButton)
+	stroke(button, UiStyle.Outline.TextStroke, false)
+end
+
+-- Logo lettering for a heading: the label itself becomes the thick ink outline and the deep bottom edge, and a copy
+-- of its words in `color` sits a little higher on top. Keep using the label: its text and alignment carry over.
+function UiKit.bubble(label: TextLabel, color: Color3)
+	local face = label:Clone()
+	face.Name = "Face"
+	face:ClearAllChildren()
+	local limit = label:FindFirstChildOfClass("UITextSizeConstraint")
+	if limit then
+		limit:Clone().Parent = face -- the same limits, so both copies scale to the same size
+	end
+	face.AnchorPoint = Vector2.zero
+	face.Position = UDim2.fromScale(0, -0.06)
+	face.Size = UDim2.fromScale(1, 1)
+	face.TextColor3 = color
+	local hue, saturation, value = color:ToHSV()
+	label.TextColor3 = Color3.fromHSV(hue, math.min(saturation * 1.7, 1), value * 0.85)
+	local line = label:FindFirstChildOfClass("UIStroke")
+	if line then
+		line.Thickness = UiStyle.Outline.CardFrame
+	end
+	for _, property in { "Text", "TextXAlignment" } do
+		label:GetPropertyChangedSignal(property):Connect(function()
+			(face :: any)[property] = (label :: any)[property]
+		end)
+	end
+	face.Parent = label
+end
+
 UiKit.SHADOW = Vector2.new(3, 5) -- px, the hard ink shadow under a sticker
 
 -- A sticker (comic look, the HUD timer and its tags): a flat fill in the 3 px ink outline over a hard ink shadow.

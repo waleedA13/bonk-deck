@@ -1,6 +1,7 @@
 --!strict
 -- The one settings screen (#18), in the main menu's cream look (the person's pick, 2026-12-15, replacing "arcade
--- navy"): a cream window lit from the top with ink pixel words, in a 4 px ink outline on a hard ink shadow; a yellow SETTINGS tag tilted over its top-left corner (like the draft's PICK tag), the yellow and white
+-- navy"): a cream window lit from the top with ink words, in a 4 px ink outline on a hard ink shadow; a yellow SETTINGS
+-- tag tilted over its top-left corner (like the draft's PICK tag), the yellow and white
 -- slab tabs on the top edge beside it and the red X over the top-right corner (all on the edge, so a phone's short
 -- screen fits five rows), then a sunk strip per SettingsModel row: a white slider track in an ink outline with a yellow fill and a chunky
 -- knob, or an ON/OFF switch whose live half is lit (gold ON, cream OFF; the word says which). Pressable things have a darker lip.
@@ -25,7 +26,6 @@ local CREAM = UiStyle.World.CreamFloor -- the window and every unchosen face, as
 local STRIP = CREAM:Lerp(Colors.Ink, 0.1) -- a row: a slot sunk into the window
 local PILL = CREAM:Lerp(Colors.Ink, 0.3) -- the switch's well
 local WINDOW = ColorSequence.new(Color3.new(1, 1, 1), Color3.new(0.92, 0.92, 0.92)) -- lit from the top
-local PIXEL_FONT = Font.fromEnum(Enum.Font.Arcade) -- the main menu's pixel words
 local WIDTH = 520 -- design size; a UIScale fits it to the screen
 local TOP = 36 -- the tabs' lower half and a gap: the tag and tabs sit on the top edge
 local ROW = 50
@@ -261,15 +261,9 @@ function SettingsPanel.new(parent: GuiObject, onChange: (string, number) -> (), 
 	tagFace.Size = UDim2.fromScale(1, 1)
 	corner(tagFace, UDim.new(0, 12))
 	outline(tagFace, 4)
-	local tagText = Instance.new("TextLabel")
-	tagText.Name = "Title"
-	tagText.BackgroundTransparency = 1
-	tagText.FontFace = UiStyle.Font
+	local tagText = UiKit.label("Title", tagFace, 30)
 	tagText.Text = "SETTINGS"
-	tagText.TextColor3 = Colors.Ink
-	tagText.TextSize = 30
 	tagText.Size = UDim2.fromScale(1, 1)
-	tagText.Parent = tagFace
 
 	local close = UiKit.closeButton(frame, onClose)
 	close.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -323,7 +317,7 @@ function SettingsPanel.new(parent: GuiObject, onChange: (string, number) -> (), 
 		local button = UiKit.button(tab, frame, string.upper(tab), "Secondary", function()
 			openTab(tab)
 		end)
-		button.TextColor3 = Colors.Ink
+		UiKit.outlineText(button)
 		button.AutoButtonColor = false -- hover would dull the yellow; the face still sinks when pressed
 		button.AnchorPoint = Vector2.new(0, 0.5)
 		button.Position = UDim2.fromOffset(214 + (index - 1) * 122, 0) -- on the top edge, right of the tag
@@ -360,7 +354,7 @@ function SettingsPanel.new(parent: GuiObject, onChange: (string, number) -> (), 
 			local label = UiKit.label("Label", row, 20)
 			label.Text = item.label
 			label.TextXAlignment = Enum.TextXAlignment.Left
-			-- The row's full height, so a long name in the wide pixel type wraps to two lines on a phone.
+			-- The row's full height, so a long name wraps to two lines on a phone.
 			label.Position = UDim2.fromOffset(12, 3)
 			label.Size = UDim2.new(0.4, -16, 1, -6)
 
@@ -399,20 +393,14 @@ function SettingsPanel.new(parent: GuiObject, onChange: (string, number) -> (), 
 	end
 	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(showRows)
 	parent:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
-	-- Every word in ink pixel capitals, as on the menu's cream buttons; the X keeps the kit's own look. The kit's
-	-- ink text outline is off: on ink pixel letters it fills the gaps and smears them into blobs.
-	for _, object in frame:GetDescendants() do
-		if
-			(object:IsA("TextLabel") or object:IsA("TextButton"))
-			and not object:IsDescendantOf(close)
-			and object ~= close
-		then
-			local text = object :: any -- the type checker can't assign through the two-class union
-			text.FontFace = PIXEL_FONT
-			text.TextColor3 = Colors.Ink
-			text.Text = string.upper(text.Text)
-			for _, line in object:GetChildren() do
-				if line:IsA("UIStroke") and line.ApplyStrokeMode == Enum.ApplyStrokeMode.Contextual then
+	-- The rows' small words are ink capitals without the kit's outline: they read best that way on cream.
+	for _, parts in tabs do
+		for _, object in parts.page:GetDescendants() do
+			if object:IsA("TextLabel") then
+				object.TextColor3 = Colors.Ink
+				object.Text = string.upper(object.Text)
+				local line = object:FindFirstChildOfClass("UIStroke")
+				if line then
 					line.Enabled = false
 				end
 			end

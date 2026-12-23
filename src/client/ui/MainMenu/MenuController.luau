@@ -6,9 +6,9 @@
 -- Preview: in Studio, set the Workspace attribute `MenuPreview = true` to see every piece filled with sample
 -- values. A live server never runs it.
 
+local ContentProvider = game:GetService("ContentProvider")
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
@@ -498,12 +498,8 @@ function MenuController.start()
 			MainMenu.setPlayer(m, player.DisplayName, image)
 		end
 	end)
-	-- The logo's weapon is the Pool Noodle Sniper (#8), which lives in the place, not in this repo.
-	local weapons = ReplicatedStorage:FindFirstChild("Weapons")
-	local sniper = weapons and weapons:FindFirstChild("NoodleSniper")
-	if sniper and sniper:IsA("Model") then
-		MainMenu.setLogoModel(m, sniper)
-	end
+	-- The logo first, then the mode cards, so PLAY doesn't open on blank cards. Their pictures load in the background.
+	task.spawn(ContentProvider.PreloadAsync, ContentProvider, { m.logo, m.modes } :: { Instance })
 	MainMenu.startIdle(m)
 	setHudVisible(false)
 	raiseSettings(m)

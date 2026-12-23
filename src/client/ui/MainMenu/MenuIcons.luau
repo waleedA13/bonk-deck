@@ -24,11 +24,12 @@ local ITEM_ORDER = {
 	"private_server",
 }
 
--- The mode cards' pictures: a third sheet, three square cells in a row, in MenuModel.MODES order. It was
--- uploaded at 1536 x 512 and Roblox stores it at 1024 wide, so a cell is a third of 1024.
-local MODE_SHEET = "rbxassetid://74085782859044"
-local MODE_CELL = 1024 / 3
-local MODE_ORDER = { "CafeteriaClash", "WarmUp", "PracticeRange" }
+-- The mode cards' art, by MenuModel.MODES id: a whole 3:4 card with its ink frame and an empty name band on top.
+local MODE_ART = {
+	CafeteriaClash = "rbxassetid://84498906946409",
+	WarmUp = "rbxassetid://133255385935081",
+	PracticeRange = "rbxassetid://101644649704663",
+}
 
 local MenuIcons = {}
 
@@ -60,14 +61,16 @@ function MenuIcons.item(parent: Instance, id: string): ImageLabel
 	return icon
 end
 
--- A mode card's picture in `parent`, by its MenuModel.MODES id; the caller places and sizes it.
+-- Fills `parent`, a mode card, with its art, by its MenuModel.MODES id.
 function MenuIcons.mode(parent: Instance, id: string): ImageLabel
-	local index = (assert(table.find(MODE_ORDER, id), id) :: number) - 1
-	local icon = MenuIcons.add(parent, "Play")
-	icon.Image = MODE_SHEET
-	icon.ImageRectOffset = Vector2.new(index * MODE_CELL, 0)
-	icon.ImageRectSize = Vector2.new(MODE_CELL, MODE_CELL)
-	return icon
+	local art = Instance.new("ImageLabel")
+	art.Name = "Art"
+	art.BackgroundTransparency = 1
+	art.Image = assert(MODE_ART[id], id)
+	art.Size = UDim2.fromScale(1, 1)
+	art.Active = false
+	art.Parent = parent
+	return art
 end
 
 return MenuIcons

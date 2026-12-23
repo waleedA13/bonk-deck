@@ -197,6 +197,21 @@ describe("UiKit.card", function()
 		expect(mid:FindFirstChild("Rainbow")).toBeNil()
 	end)
 
+	it("keeps a bubble heading's face on the same words and side as its label", function()
+		local label = UiKit.label("Title", root, 54)
+		label.Text = "STORE"
+		UiKit.bubble(label, UiStyle.World.BerryMilk)
+		local face = child(label, "Face")
+		expect(face.Text).toBe("STORE")
+		expect(face.TextColor3).toEqual(UiStyle.World.BerryMilk)
+		expect(label.TextColor3).never.toEqual(UiStyle.World.BerryMilk)
+		expect(#face:GetChildren()).toBe(1) -- the size limit only: the outline stays on the label below
+		label.Text = "ROOK"
+		label.TextXAlignment = Enum.TextXAlignment.Left
+		expect(face.Text).toBe("ROOK")
+		expect(face.TextXAlignment).toBe(Enum.TextXAlignment.Left)
+	end)
+
 	it("treats an unknown tier as Mid instead of erroring", function()
 		local card = UiKit.card("Card", root, { name = "X", tier = "Nope" }, {})
 		expect(card.BackgroundColor3).toEqual(UiStyle.Rarity.Common.color)

@@ -27,7 +27,6 @@ describe("MenuModel.MODES", function()
 			expect(seen[mode.id]).toBeNil()
 			seen[mode.id] = true
 			expect(#mode.name > 0).toBe(true)
-			expect((UiStyle.World :: any)[mode.color]).never.toBeNil()
 		end
 	end)
 end)
@@ -50,15 +49,13 @@ describe("MenuModel.defaultMode", function()
 	it("focuses the first enabled mode", function()
 		expect(MenuModel.defaultMode(MenuModel.MODES)).toBe(1)
 		local modes = table.clone(MenuModel.MODES)
-		modes[1] = { id = "x", name = "X", detail = "", color = "Steel", enabled = false }
-		modes[2] = { id = "y", name = "Y", detail = "", color = "Steel", enabled = true }
+		modes[1] = { id = "x", name = "X", detail = "", enabled = false }
+		modes[2] = { id = "y", name = "Y", detail = "", enabled = true }
 		expect(MenuModel.defaultMode(modes)).toBe(2)
 	end)
 
 	it("falls back to the first card when nothing can be played", function()
-		expect(MenuModel.defaultMode({ { id = "x", name = "X", detail = "", color = "Steel", enabled = false } })).toBe(
-			1
-		)
+		expect(MenuModel.defaultMode({ { id = "x", name = "X", detail = "", enabled = false } })).toBe(1)
 	end)
 end)
 

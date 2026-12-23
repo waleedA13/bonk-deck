@@ -379,6 +379,7 @@ function MenuPages.skins(
 	name.Position = UDim2.fromScale(0.67, 0.15)
 	name.Size = UDim2.fromScale(0.3, 0.13)
 	name.TextXAlignment = Enum.TextXAlignment.Left
+	UiKit.bubble(name, Colors.Action)
 	local card = Instance.new("Frame")
 	card.Name = "Card"
 	card.BackgroundColor3 = Colors.Text

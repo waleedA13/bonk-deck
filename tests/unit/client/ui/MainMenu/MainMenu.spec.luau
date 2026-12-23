@@ -105,29 +105,31 @@ describe("MainMenu", function()
 		expect(menu.home.Visible).toBe(false)
 	end)
 
-	it("draws the home buttons as cream blocks with ink words, the chosen one (PLAY at first) gold", function()
-		for _, name in { "Play", "Skins", "Settings", "Store" } do
-			local slab = menu.slabs[name]
-			expect(slab.button.BackgroundTransparency).toBe(0)
-			expect(slab.button.TextColor3).toBe(UiStyle.Colors.Ink)
-			expect(slab.holder.Position.X.Scale).toBe(0.5)
-			expect(slab.button.BackgroundColor3).toEqual(
-				if name == "Play" then UiStyle.Colors.Action else UiStyle.World.CreamFloor
-			)
+	it(
+		"draws the home buttons as cream blocks with white outlined words, the chosen one (PLAY at first) gold",
+		function()
+			for _, name in { "Play", "Skins", "Settings", "Store" } do
+				local slab = menu.slabs[name]
+				expect(slab.button.BackgroundTransparency).toBe(0)
+				expect(slab.button.TextColor3).toBe(UiStyle.Colors.Text)
+				expect(slab.holder.Position.X.Scale).toBe(0.5)
+				expect(slab.button.BackgroundColor3).toEqual(
+					if name == "Play" then UiStyle.Colors.Action else UiStyle.World.CreamFloor
+				)
+			end
+			expect(menu.back.button.BackgroundColor3).toEqual(UiStyle.World.CreamFloor)
 		end
-		expect(menu.back.button.BackgroundColor3).toEqual(UiStyle.World.CreamFloor)
+	)
+
+	it("writes every word in the rounded font", function()
+		for _, object: any in menu.gui:GetDescendants() do
+			if (object:IsA("TextLabel") or object:IsA("TextButton")) and object.Text ~= "" then
+				expect(`{object.Name} {object.FontFace.Family}`).toBe(`{object.Name} {UiStyle.Font.Family}`)
+			end
+		end
 	end)
 
-	it("shows a weapon behind the logo when given one, and the select hint only when asked", function()
-		expect(menu.logoView:FindFirstChildOfClass("Model")).toBeNil()
-		local model = Instance.new("Model")
-		local part = Instance.new("Part")
-		part.Parent = model
-		MainMenu.setLogoModel(menu, model)
-		expect(menu.logoView:FindFirstChildOfClass("Model")).never.toBeNil()
-		expect(menu.logoView.CurrentCamera).never.toBeNil()
-		MainMenu.setLogoModel(menu, nil)
-		expect(menu.logoView:FindFirstChildOfClass("Model")).toBeNil()
+	it("shows the select hint only when asked", function()
 		expect(menu.hint.Visible).toBe(false)
 		MainMenu.setHint(menu, true)
 		expect(menu.hint.Visible).toBe(true)
@@ -158,17 +160,17 @@ describe("MainMenu", function()
 		expect(shown).toBe(1)
 	end)
 
-	it("shows each mode's own icon in its art window, not placeholder text", function()
+	it("fills each mode card with its own art, undistorted", function()
 		local seen = {}
 		for _, card in menu.cards do
-			local window = card.button:FindFirstChild("ArtWindow") :: Frame
-			local icon = window:FindFirstChild("Icon") :: ImageLabel
-			expect(icon:IsA("ImageLabel")).toBe(true)
-			expect(icon.Image).never.toBe("")
-			expect(window:FindFirstChild("Art")).toBeNil()
-			local key = tostring(icon.ImageRectOffset)
-			expect(seen[key]).toBeNil()
-			seen[key] = true
+			local art = card.button:FindFirstChild("Art") :: ImageLabel
+			expect(art.Image).never.toBe("")
+			expect(seen[art.Image]).toBeNil()
+			seen[art.Image] = true
+		end
+		for _, compact in { false, true } do
+			local size = MenuModel.layout(compact).card
+			expect(size.X / size.Y).toBeCloseTo(0.75) -- the art's shape
 		end
 	end)
 

@@ -14,7 +14,6 @@ export type Mode = {
 	id: string, -- what the play hook receives
 	name: string,
 	detail: string, -- one exact line: what the mode is (Vee)
-	color: string, -- a UiStyle.World colour name: not a rarity colour, so a mode never reads as a card tier
 	enabled: boolean, -- false shows the card locked ("SOON")
 	newUntil: string?, -- a Player attribute: the card wears a NEW tag until the server sets it true
 }
@@ -25,21 +24,18 @@ MenuModel.MODES = table.freeze({
 		id = "CafeteriaClash",
 		name = "CAFETERIA CLASH",
 		detail = `{Config.Match.MaxPlayers} PLAYERS · FIRST TO {Config.Match.WinsNeeded}`,
-		color = "SkyTable",
 		enabled = true,
 	}),
 	table.freeze({
 		id = "WarmUp",
 		name = "WARM-UP",
 		detail = "YOU VS 1 BOT",
-		color = "BerryMilk",
 		enabled = false,
 	}),
 	table.freeze({
 		id = "PracticeRange", -- #24 opens it through Range.RangeEntry
 		name = "PRACTICE RANGE",
 		detail = "SOLO · TRY YOUR AIM",
-		color = "SlateCheck", -- saturated enough for the white words; ButterWall washed them out
 		enabled = true,
 		newUntil = "SeenWarmup",
 	}),
@@ -231,7 +227,7 @@ local WIDE: Layout = {
 	heroCard = Vector2.zero,
 	title = rect(0, 36, 520, 60),
 	back = rect(40, 28, 190, 62),
-	card = Vector2.new(230, 330),
+	card = Vector2.new(246, 328), -- 3:4, the shape of the card art
 	body = Vector2.new(980, 420),
 	bodyTop = 150,
 	cardTop = 110,
@@ -255,7 +251,7 @@ local COMPACT: Layout = {
 	heroCard = Vector2.zero,
 	title = rect(0, 16, 420, 50),
 	back = rect(20, 16, 130, 60),
-	card = Vector2.new(190, 262), -- three cards fit beside BACK on a 568 x 320 phone
+	card = Vector2.new(189, 252), -- 3:4; three cards fit beside BACK on a 568 x 320 phone
 	body = Vector2.new(720, 216),
 	bodyTop = 72,
 	cardTop = 78,

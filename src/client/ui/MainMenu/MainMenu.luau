@@ -48,9 +48,8 @@ export type Menu = {
 	scale: UIScale,
 	home: Frame,
 	modes: Frame,
-	logo: Frame,
-	logoView: ViewportFrame,
-	clouds: { Frame },
+	logo: ImageLabel,
+	pattern: ImageLabel?, -- the drawn backdrop's doodles; nil when the map is the backdrop
 	lit: ButtonName,
 	hint: Frame,
 	gamepad: boolean?, -- a gamepad is driving the menu: selection follows each page
@@ -153,17 +152,7 @@ local function pressed(menu: Menu, button: GuiObject)
 	end
 end
 
-local PIXEL_RADIUS = UDim.new(0, 6)
-local PIXEL_FONT = Font.fromEnum(Enum.Font.Arcade)
-
--- One pixel font for every word the menu draws.
-local function pixelText(root: Instance)
-	for _, object in root:GetDescendants() do
-		if object:IsA("TextLabel") or object:IsA("TextButton") then
-			(object :: any).FontFace = PIXEL_FONT -- the type checker can't assign through the two-class union
-		end
-	end
-end
+local SLAB_RADIUS = UDim.new(0, 14)
 
 -- Settings is no page: its tab opens the shared Settings window over the menu.
 local TABS: { { icon: MenuIcons.Name, page: PageName | "Settings" } } = {
@@ -199,7 +188,7 @@ local function slab(
 	shadow.Position = UDim2.fromOffset(5, 7)
 	shadow.Size = UDim2.fromScale(1, 1)
 	shadow.Active = false
-	corner(shadow, PIXEL_RADIUS)
+	corner(shadow, SLAB_RADIUS)
 	shadow.Parent = holder
 	local button: TextButton
 	button = UiKit.button("Button", holder, text, kind, function()
@@ -207,14 +196,14 @@ local function slab(
 		onPress()
 	end)
 	button.Size = UDim2.fromScale(1, 1)
-	-- The arcade look: every menu button is the same square cream block with ink pixel words, a pale shine
-	-- along the top and the kit's darker lip along the bottom. Gold marks only what is chosen or open.
+	-- Every menu button is the same cream block with white words in an ink outline (the logo's lettering), a pale
+	-- shine along the top and the kit's darker lip along the bottom. Gold marks only what is chosen or open.
 	button.BackgroundColor3 = CREAM
-	button.TextColor3 = Colors.Ink
-	button.FontFace = PIXEL_FONT
+	button.TextColor3 = Colors.Text
+	UiKit.outlineText(button)
 	local round = button:FindFirstChildOfClass("UICorner")
 	if round then
-		round.CornerRadius = PIXEL_RADIUS
+		round.CornerRadius = SLAB_RADIUS
 	end
 	local shine = Instance.new("Frame")
 	shine.Name = "Shine"
@@ -222,7 +211,7 @@ local function slab(
 	shine.BorderSizePixel = 0
 	shine.AnchorPoint = Vector2.new(0.5, 0)
 	shine.Position = UDim2.fromScale(0.5, 0)
-	shine.Size = UDim2.new(1, -14, 0, 5)
+	shine.Size = UDim2.new(1, -28, 0, 5) -- clear of the round corners
 	shine.Active = false
 	shine.Parent = button
 	if word then
@@ -250,7 +239,7 @@ local function slab(
 		end
 		-- The shine still spans the whole block, not just the padded part.
 		shine.Position = UDim2.fromScale(0.375, 0)
-		shine.Size = UDim2.new(1.25, -14, 0, 5)
+		shine.Size = UDim2.new(1.25, -28, 0, 5)
 		local icon = MenuIcons.add(button, iconName :: MenuIcons.Name)
 		icon.AnchorPoint = Vector2.new(0.5, 0.5)
 		icon.Position = UDim2.fromScale(-0.125, 0.5) -- the middle of that left fifth
@@ -267,6 +256,8 @@ local function slab(
 	return { holder = holder, button = button, scale = scale, soon = nil }
 end
 
+local MODE_RADIUS = UDim.new(0.045, 0) -- the card art's own rounded corners
+
 local function buildModeCard(menu: Menu, index: number, mode: MenuModel.Mode): ModeCard
 	local holder = empty(mode.id, menu.modes)
 	holder.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -277,45 +268,43 @@ local function buildModeCard(menu: Menu, index: number, mode: MenuModel.Mode): M
 	shadow.Position = UDim2.fromOffset(6, 8)
 	shadow.Size = UDim2.fromScale(1, 1)
 	shadow.Active = false
-	corner(shadow, UiKit.CARD_RADIUS)
+	corner(shadow, MODE_RADIUS)
 	shadow.Parent = holder
 
+	-- The art is the whole card, frame and name band included; the words sit on top of it.
 	local card = Instance.new("TextButton")
 	card.Name = "Card"
 	card.Text = ""
 	card.AutoButtonColor = false
-	card.BackgroundColor3 = if mode.enabled then (UiStyle.World :: any)[mode.color] else Colors.Disabled
+	card.BackgroundTransparency = 1
 	card.Size = UDim2.fromScale(1, 1)
 	card.Interactable = mode.enabled
-	corner(card, UiKit.CARD_RADIUS)
-	inkStroke(card, UiStyle.Outline.CardFrame)
 	card.Parent = holder
+	local art = MenuIcons.mode(card, mode.id)
+	if not mode.enabled then
+		art.ImageColor3 = Colors.DisabledText -- dulled, with the SOON tag as the second cue
+	end
 
 	local name = UiKit.label("Name", card, 30)
 	name.AnchorPoint = Vector2.new(0.5, 0)
-	name.Position = UDim2.fromScale(0.5, 0.03)
-	name.Size = UDim2.fromScale(0.92, 0.14)
+	name.Position = UDim2.fromScale(0.5, 0.022)
+	name.Size = UDim2.fromScale(0.9, 0.13)
 	name.Text = mode.name
 
-	local art = Instance.new("Frame")
-	art.Name = "ArtWindow"
-	art.BackgroundColor3 = Color3.new(1, 1, 1)
-	art.AnchorPoint = Vector2.new(0.5, 0)
-	art.Position = UDim2.fromScale(0.5, 0.19)
-	art.Size = UDim2.fromScale(0.8, 0.36)
-	art.Active = false
-	corner(art, UDim.new(0, 4))
-	inkStroke(art, UiStyle.Outline.ArtWindow)
-	art.Parent = card
-	local picture = MenuIcons.mode(art, mode.id)
-	picture.AnchorPoint = Vector2.new(0.5, 0.5)
-	picture.Position = UDim2.fromScale(0.5, 0.5)
-	picture.Size = UDim2.fromScale(0.92, 0.92) -- RelativeYY: square, 92 % of the window's height
-
-	local detail = UiKit.label("Detail", card, 20)
-	detail.AnchorPoint = Vector2.new(0.5, 0)
-	detail.Position = UDim2.fromScale(0.5, 0.56)
-	detail.Size = UDim2.fromScale(0.92, 0.16)
+	-- An ink strip along the bottom, so the line reads over any picture.
+	local strip = Instance.new("Frame")
+	strip.Name = "Strip"
+	strip.BackgroundColor3 = Colors.Ink
+	strip.AnchorPoint = Vector2.new(0.5, 1)
+	strip.Position = UDim2.fromScale(0.5, 1)
+	strip.Size = UDim2.fromScale(1, 0.18)
+	strip.Active = false
+	corner(strip, UDim.new(0.25, 0))
+	strip.Parent = card
+	local detail = UiKit.label("Detail", strip, 20)
+	detail.AnchorPoint = Vector2.new(0.5, 0.5)
+	detail.Position = UDim2.fromScale(0.5, 0.48)
+	detail.Size = UDim2.fromScale(0.92, 0.88)
 	detail.TextWrapped = true -- the phone card is too narrow for the line: it takes two rows there
 	detail.Text = mode.detail
 
@@ -325,8 +314,8 @@ local function buildModeCard(menu: Menu, index: number, mode: MenuModel.Mode): M
 		local play = slab(menu, "Play", card, "PLAY", "Primary", function()
 			menu.callbacks.play(mode.id)
 		end)
-		play.holder.Position = UDim2.fromScale(0.5, 0.84)
-		play.holder.Size = UDim2.fromScale(0.84, 0.22)
+		play.holder.Position = UDim2.fromScale(0.5, 0.705) -- above the strip: a phone has no room under the card
+		play.holder.Size = UDim2.fromScale(0.8, 0.21)
 		entry.play = play
 		if mode.newUntil then
 			soonTag(card, "NEW").Visible = false -- the controller shows it from the Player attribute
@@ -341,10 +330,10 @@ local function buildModeCard(menu: Menu, index: number, mode: MenuModel.Mode): M
 			end
 		end)
 	else
-		-- Where PLAY would be, so it never covers the mode's name.
+		-- Over the picture, so it never covers the mode's name.
 		local tag = soonTag(card)
 		tag.AnchorPoint = Vector2.new(0.5, 0.5)
-		tag.Position = UDim2.fromScale(0.5, 0.84)
+		tag.Position = UDim2.fromScale(0.5, 0.74)
 	end
 	return entry
 end
@@ -358,7 +347,7 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 	edgeGui.DisplayOrder = 20
 	edgeGui.Parent = parent
 	local onMap = Workspace:FindFirstChild(MenuModel.mapName()) ~= nil
-	local clouds = if onMap then {} else MenuTitle.backdrop(edgeGui)
+	local pattern = if onMap then nil else MenuTitle.backdrop(edgeGui)
 	local dim = Instance.new("Frame")
 	dim.Name = "Dim"
 	dim.BackgroundColor3 = Colors.Ink
@@ -397,7 +386,7 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 	heroCard.AnchorPoint = Vector2.new(0.5, 0.5)
 	heroCard.Rotation = 9
 
-	local logo, logoView = MenuTitle.logo(home)
+	local logo = MenuTitle.logo(home)
 	local logoScale = popScale(logo)
 	local hint = MenuTitle.hint(home)
 
@@ -437,7 +426,7 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 	local pillText = UiKit.label("Count", pill, 28)
 	pillText.TextColor3 = Colors.Ink -- gold would vanish on cream
 	for _, word in { playerName, pillName, pillText } do
-		-- No ink outline on ink pixel letters: it fills the gaps and smears them into blobs.
+		-- Small ink words on cream read best without the ink outline.
 		local line = word:FindFirstChildOfClass("UIStroke")
 		if line then
 			line.Enabled = false
@@ -498,9 +487,9 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 	end
 
 	local title = UiKit.label("Title", modesPage, 54)
-	title.TextColor3 = Colors.Action
 	title.AnchorPoint = Vector2.new(0.5, 0)
 	title.Text = "PICK A MODE"
+	UiKit.bubble(title, UiStyle.World.BerryMilk)
 
 	local menu: Menu = {
 		gui = gui,
@@ -510,8 +499,7 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 		home = home,
 		modes = modesPage,
 		logo = logo,
-		logoView = logoView,
-		clouds = clouds,
+		pattern = pattern,
 		lit = "Play",
 		hint = hint,
 		logoScale = logoScale,
@@ -602,8 +590,8 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 		menu.pages[name] = page
 		local heading_ = UiKit.label("Title", page, 54)
 		heading_.AnchorPoint = Vector2.new(0.5, 0)
-		heading_.TextColor3 = Colors.Action
 		heading_.Text = heading
+		UiKit.bubble(heading_, UiStyle.World.BerryMilk)
 		table.insert(menu.sideTitles, heading_)
 		local back = slab(menu, "Back", page, "BACK", "Secondary", function()
 			MainMenu.showPage(menu, "Home")
@@ -654,7 +642,7 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 		shadow.Position = UDim2.fromOffset(3, 5)
 		shadow.Size = UDim2.fromScale(1, 1)
 		shadow.Active = false
-		corner(shadow, PIXEL_RADIUS)
+		corner(shadow, SLAB_RADIUS)
 		shadow.Parent = holder
 		local tabFace = Instance.new("TextButton")
 		tabFace.Name = "Button"
@@ -662,7 +650,7 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 		tabFace.AutoButtonColor = false
 		tabFace.BackgroundColor3 = Colors.Text
 		tabFace.Size = UDim2.fromScale(1, 1)
-		corner(tabFace, PIXEL_RADIUS)
+		corner(tabFace, SLAB_RADIUS)
 		inkStroke(tabFace, UiStyle.Outline.Ui)
 		tabFace.Parent = holder
 		local icon = MenuIcons.add(tabFace, entry.icon)
@@ -682,7 +670,6 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 		end)
 		menu.tabFaces[entry.page] = tabFace
 	end
-	pixelText(gui)
 	return menu
 end
 
@@ -774,7 +761,6 @@ local function buildHeroCard(menu: Menu)
 			{ compact = menu.compact == true, memeMode = menu.memeMode }
 		)
 		card.Size = UDim2.fromScale(1, 1)
-		pixelText(card)
 	end
 end
 
@@ -910,18 +896,12 @@ function MainMenu.startIdle(menu: Menu)
 	if MenuMotion.reduced or #menu.loops > 0 then
 		return
 	end
-	-- The logo rocks a little and the clouds drift a little, each at its own pace.
+	-- The logo rocks a little and the backdrop's doodles drift by one tile and back.
 	menu.logo.Rotation = -1.5
 	table.insert(menu.loops, MenuMotion.loop(menu.logo, 2.8, 0, { Rotation = 1.5 }))
-	for i, cloud in menu.clouds do
-		local to = cloud.Position + UDim2.fromScale(0.05, 0)
-		table.insert(menu.loops, MenuMotion.loop(cloud, 9 + i * 2, 0, { Position = to }))
+	if menu.pattern then
+		table.insert(menu.loops, MenuMotion.loop(menu.pattern, 30, 0, { Position = UDim2.new() }))
 	end
-end
-
--- Puts a weapon model behind the logo's words (nil: none). The controller finds the model in the place.
-function MainMenu.setLogoModel(menu: Menu, model: Model?)
-	MenuTitle.setModel(menu.logoView, model)
 end
 
 -- The bottom-right "(A) SELECT" prompt: only gamepad players need it.
