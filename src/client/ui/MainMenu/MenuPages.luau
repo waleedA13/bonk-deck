@@ -10,6 +10,7 @@ local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local BurstIdle = require(script.Parent.BurstIdle)
 local MenuIcons = require(script.Parent.MenuIcons)
 local MenuModel = require(script.Parent.MenuModel)
+local SkinPickerModel = require(script.Parent.Parent.SkinPicker.SkinPickerModel)
 local UiKit = require(script.Parent.Parent.UiKit)
 
 local Colors = UiStyle.Colors
@@ -85,19 +86,16 @@ local function caption(parent: Instance, text: string): TextLabel
 	return label
 end
 
-export type SkinTile = { holder: Frame, button: TextButton, picked: Frame, face: ImageLabel? }
--- The big character in the middle of the page: `view` for a 3D skin, `face` for the player's own headshot.
+export type SkinTile = { holder: Frame, button: TextButton, picked: Frame }
+-- The big character in the middle of the page.
 export type SkinStage = {
 	view: ViewportFrame,
-	face: ImageLabel,
-	cardFace: ImageLabel, -- the same headshot, on the card
 	name: TextLabel,
 	blurb: TextLabel,
 	pick: TextButton,
 	idle: (on: boolean) -> (), -- runs or stops the burst's idle loop
 	show: (index: number) -> (), -- previews a character without picking it
 	setPicked: (index: number) -> (),
-	setAvatar: (character: Model?) -> (), -- your own character, shown for the Avatar entry (nil: the headshot)
 	-- Shows character `index`'s face in `holder` (the player badge); false when it has no 3D model to show.
 	setBadge: (holder: GuiObject, index: number) -> boolean,
 }
@@ -335,7 +333,7 @@ end
 function MenuPages.skins(
 	parts: Parts,
 	body: Frame,
-	skins: { MenuModel.Skin },
+	skins: { SkinPickerModel.Skin },
 	find: (id: string) -> Model?,
 	onPick: (id: string) -> ()
 ): ({ SkinTile }, SkinStage)
@@ -363,17 +361,6 @@ function MenuPages.skins(
 	local burstFx, idle = burst(stageFrame)
 	local view = viewport("View", stageFrame)
 	view.ZIndex = 2 -- over the burst's sparkles
-	local bigFace = Instance.new("ImageLabel")
-	bigFace.Name = "Face"
-	bigFace.BackgroundTransparency = 1
-	bigFace.AnchorPoint = Vector2.new(0.5, 0.5)
-	bigFace.Position = UDim2.fromScale(0.5, 0.48)
-	bigFace.Size = UDim2.fromScale(0.5, 0.5)
-	bigFace.SizeConstraint = Enum.SizeConstraint.RelativeYY
-	bigFace.ScaleType = Enum.ScaleType.Fit
-	bigFace.Active = false
-	bigFace.ZIndex = 2
-	bigFace.Parent = stageFrame
 
 	local name = UiKit.label("Name", body, 64)
 	name.Position = UDim2.fromScale(0.67, 0.15)
@@ -400,13 +387,6 @@ function MenuPages.skins(
 	local wall = layer("Backdrop", band, ART.CardBackdrop, Colors.Text)
 	wall.ScaleType = Enum.ScaleType.Crop
 	local bust = viewport("Bust", band)
-	local bustFace = Instance.new("ImageLabel")
-	bustFace.Name = "Face"
-	bustFace.BackgroundTransparency = 1
-	bustFace.Size = UDim2.fromScale(1, 1)
-	bustFace.ScaleType = Enum.ScaleType.Fit
-	bustFace.Active = false
-	bustFace.Parent = band
 	local blurb = UiKit.label("Blurb", card, 44)
 	blurb.Position = UDim2.fromScale(0.06, 0.6)
 	blurb.Size = UDim2.fromScale(0.88, 0.34)
@@ -440,9 +420,9 @@ function MenuPages.skins(
 	local tiles = {}
 	local stage: SkinStage
 	for i, skin in skins do
-		local model = if skin.portrait then nil else find(skin.id)
+		local model = find(skin.id)
 		models[i] = model
-		local open = skin.enabled and (skin.portrait or model ~= nil)
+		local open = model ~= nil
 		local color = if open then (UiStyle.World :: any)[skin.color] else Colors.Disabled
 		local column, row = (i - 1) % GRID_COLUMNS, (i - 1) // GRID_COLUMNS
 		local holder = tile(parts, skin.id, grid, (column + 0.5) / GRID_COLUMNS, 0.86 / GRID_COLUMNS, color)
@@ -454,17 +434,7 @@ function MenuPages.skins(
 		art.Position = UDim2.fromScale(0.08, 0.06)
 		art.Size = UDim2.fromScale(0.84, 0.88)
 		art.ClipsDescendants = true
-		local face: ImageLabel? = nil
-		if skin.portrait then
-			local image = Instance.new("ImageLabel")
-			image.Name = "Portrait"
-			image.BackgroundTransparency = 1
-			image.Size = UDim2.fromScale(1, 1)
-			image.ScaleType = Enum.ScaleType.Fit
-			image.Active = false
-			image.Parent = art
-			face = image
-		elseif model then
+		if model then
 			pose(viewport("Portrait", art), model, true)
 		else
 			local lock = MenuIcons.add(art, "Locked")
@@ -503,7 +473,7 @@ function MenuPages.skins(
 			button.Interactable = false
 			parts.soonTag(holder)
 		end
-		tiles[i] = { holder = holder, button = button, picked = picked, face = face }
+		tiles[i] = { holder = holder, button = button, picked = picked }
 	end
 
 	local function show(index: number)
@@ -516,14 +486,14 @@ function MenuPages.skins(
 		for _, image in burstFx do
 			image.ImageColor3 = tint:Lerp(Colors.Text, 0.5) -- the rings carry a pale wash of the character's colour
 		end
-		view.Visible, bigFace.Visible = model ~= nil, skin.portrait and model == nil
-		bust.Visible, bustFace.Visible = model ~= nil, skin.portrait and model == nil
+		view.Visible, bust.Visible = model ~= nil, model ~= nil
 		if model then
 			pose(view, model, false)
 			pose(bust, model, true)
 		end
 		pointer.Parent = tiles[index].holder
 		-- The word and the colour both say it: green PICKED is yours already, gold PICK is one tap away.
+		pick.holder.Visible = model ~= nil -- nothing to pick while the character is SOON
 		pick.button.Text = if index == chosen then "PICKED" else "PICK"
 		pick.button.BackgroundColor3 = if index == chosen then Colors.Curse else Colors.Action
 	end
@@ -536,8 +506,6 @@ function MenuPages.skins(
 	end)
 	stage = {
 		view = view,
-		face = bigFace,
-		cardFace = bustFace,
 		name = name,
 		blurb = blurb,
 		pick = pick.button,
@@ -547,19 +515,9 @@ function MenuPages.skins(
 			chosen = index
 			show(index)
 		end,
-		setAvatar = function(character: Model?)
-			for i, skin in skins do
-				if skin.portrait then
-					models[i] = character
-					if shown == i then
-						show(i)
-					end
-				end
-			end
-		end,
 		setBadge = function(holder: GuiObject, index: number): boolean
 			local badge = (holder:FindFirstChild("Skin") or viewport("Skin", holder)) :: ViewportFrame
-			local model = if skins[index].portrait then nil else models[index] -- your own face is the headshot
+			local model = models[index]
 			badge.Visible = model ~= nil
 			if model then
 				pose(badge, model, true)

@@ -20,6 +20,7 @@ local MenuModel = require(script.Parent.MenuModel)
 local MenuMotion = require(script.Parent.MenuMotion)
 local MenuPages = require(script.Parent.MenuPages)
 local MenuTitle = require(script.Parent.MenuTitle)
+local SkinPickerModel = require(script.Parent.Parent.SkinPicker.SkinPickerModel)
 
 local MainMenu = {}
 
@@ -634,7 +635,7 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 	menu.skinTiles, menu.skinStage = MenuPages.skins(
 		parts,
 		sidePage("Skins", "CHARACTERS"),
-		MenuModel.SKINS,
+		SkinPickerModel.SKINS,
 		findSkin,
 		function(id)
 			MainMenu.setSkin(menu, id)
@@ -643,7 +644,7 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 			end
 		end
 	)
-	MainMenu.setSkin(menu, MenuModel.SKINS[1].id)
+	MainMenu.setSkin(menu, nil)
 	menu.store = MenuPages.store(parts, sidePage("Store", "STORE"), MenuModel.SHELVES)
 	menu.parts = parts
 	menu.deckBody = sidePage("Deck", "DECK")
@@ -698,17 +699,30 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 	return menu
 end
 
--- Marks one character tile as picked.
-function MainMenu.setSkin(menu: Menu, id: string)
-	menu.skin = id
-	for i, skin in MenuModel.SKINS do
-		menu.skinTiles[i].picked.Visible = skin.id == id
-		if skin.id == id then
-			menu.skinStage.setPicked(i)
-			-- The badge wears the picked character's face; the Roblox headshot shows only for your own avatar.
-			menu.face.ImageTransparency = if menu.skinStage.setBadge(menu.face, i) then 1 else 0
+-- Marks `id`'s tile as picked, by the picker's own rule (#30): no pick yet, or a saved one that has no tile
+-- ("Avatar", the old YOUR AVATAR), shows as the default skin (what #30's server half spawns them in).
+function MainMenu.setSkin(menu: Menu, id: string?)
+	local folder = ReplicatedStorage:FindFirstChild("Skins")
+	local default = folder and folder:GetAttribute("DefaultSkin")
+	local index = SkinPickerModel.chosen(id, if type(default) == "string" then default else nil, function(skin)
+		for i, entry in SkinPickerModel.SKINS do
+			if entry.id == skin then
+				return menu.skinTiles[i].button.Interactable
+			end
 		end
+		return false
+	end, nil)
+	local chosen = SkinPickerModel.SKINS[index].id
+	if menu.skin == chosen then
+		return -- shown already: don't pull the stage off the character being looked at
 	end
+	menu.skin = chosen
+	for i, tile in menu.skinTiles do
+		tile.picked.Visible = i == index and tile.button.Interactable
+	end
+	menu.skinStage.setPicked(index)
+	-- The badge wears the picked character's face; the Roblox headshot shows only while no skin is in the game.
+	menu.face.ImageTransparency = if menu.skinStage.setBadge(menu.face, index) then 1 else 0
 end
 
 -- Meme Mode renames the tier on the card the character holds.
@@ -900,12 +914,6 @@ end
 function MainMenu.setPlayer(menu: Menu, name: string, image: string?)
 	menu.playerName.Text = name
 	menu.face.Image = image or ""
-	local own = menu.skinTiles[1]
-	if own and own.face then
-		own.face.Image = image or ""
-	end
-	menu.skinStage.face.Image = image or ""
-	menu.skinStage.cardFace.Image = image or ""
 end
 
 -- The "What's new" panel; nil hides it. It never shows on the phone layout, where PLAY owns that corner.
@@ -969,7 +977,6 @@ end
 function MainMenu.setHero(menu: Menu, character: Model?)
 	menu.hero:ClearAllChildren()
 	if not character then
-		menu.skinStage.setAvatar(nil)
 		return
 	end
 	local archivable = character.Archivable
@@ -986,7 +993,6 @@ function MainMenu.setHero(menu: Menu, character: Model?)
 	end
 	copy:PivotTo(CFrame.new()) -- frozen in the pose it was copied in: nothing simulates in a ViewportFrame
 	copy.Parent = menu.hero
-	menu.skinStage.setAvatar(copy) -- the copy, not the live body: a respawn destroys that
 	-- Cameras don't replicate into PlayerGui, so the menu makes its own. Characters face -Z: look from the front.
 	local camera = Instance.new("Camera")
 	camera.FieldOfView = 30
@@ -1082,7 +1088,12 @@ function MainMenu.firstButton(menu: Menu): GuiObject
 		local card = menu.cards[menu.focus]
 		return if card and card.play then card.play.button else menu.back.button
 	elseif menu.page == "Skins" then
-		return menu.skinTiles[1].button
+		for _, tile in menu.skinTiles do
+			if tile.picked.Visible then
+				return tile.button
+			end
+		end
+		return menu.sideBacks.Skins.button -- every tile is still SOON
 	elseif menu.page == "Store" then
 		return menu.sideBacks.Store.button
 	elseif menu.page == "Deck" then
