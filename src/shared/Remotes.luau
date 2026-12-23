@@ -67,9 +67,10 @@ return table.freeze({
 	-- storm or kill floor) and weaponId. Clients never fire it.
 	Knockout = remoteEvent("Knockout"),
 
-	-- Client to server: (Types.PickWeaponPayload). "I want this weapon" (#12). The server rate limits it, checks the
-	-- id is in the weapon config, then shows that weapon's own magazine (`Weapon`, `Ammo` attributes). A swap never
-	-- refills a magazine and holds the next shot for a moment.
+	-- Client to server: (Types.PickWeaponPayload). "Swap to this weapon" (#12, #177). The server rate limits it, checks
+	-- the id is in the weapon config and is one the player holds (the starter pistol, their weapon card's weapon, or
+	-- any in the Practice Range; anything else is refused with `NotHeld`), then shows that weapon's own magazine
+	-- (`Weapon`, `Ammo` attributes). A swap never refills a magazine and holds the next shot for a moment.
 	PickWeapon = remoteEvent("PickWeapon"),
 
 	-- Client to server: (Types.DodgePayload). "I dodged" (#12). The server rate limits it, checks the payload and

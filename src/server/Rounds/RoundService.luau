@@ -21,7 +21,8 @@
 -- `addParticipant` and their own respawn function. Other systems listen with `onPhase` (the draft, #16; bots, #22)
 -- and read `snapshot` (wins, the Leader, who was knocked out first this round, for #16's offers and last place).
 -- #21: matchStarted when round 1 starts, roundFinished after each round, matchFinished at MatchEnd.
--- #12: weapon picks open in the Intermission and close when round 1 starts (CombatService.setPicksOpen).
+-- #177: no weapon pick before a match any more: everyone spawns with the starter pistol, and weapon cards from the
+-- draft give the others (DraftService -> CombatService.setBuild). The draft's reset at a new match takes them away.
 -- #98: each match's Intermission starts by loading the next map (MapService), before anyone respawns, and the loop
 -- only uses the loaded map's `Spawn`, `StormCenter` and `KillFloor` parts.
 -- #136: outside a round a respawn takes the pad with the most room (SpawnRules); each player's new character gets
@@ -499,7 +500,6 @@ end
 local function startRound(t: number)
 	if match.round == 0 then
 		matchId = HttpService:GenerateGUID(false)
-		CombatService.setPicksOpen(false)
 		guarded("matchStarted", DataRuntime.matchStarted, humans())
 	end
 	table.clear(alive)
@@ -605,7 +605,6 @@ enter = function(next: Types.RoundPhase, t: number)
 		table.clear(alive)
 		table.clear(knockoutOrder)
 		publishLeader()
-		CombatService.setPicksOpen(true)
 		waiting = count() < Config.Match.MinPlayers
 		for _, p in participants do
 			setInRound(p.id, false)
