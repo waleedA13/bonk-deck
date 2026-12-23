@@ -148,10 +148,14 @@ local function render()
 		return
 	end
 	-- A gamepad needs a card selected, but never one behind Settings or LEAVE THE MATCH?: A would pick it unseen.
-	if
-		GuiService.SelectedObject == nil
+	local selected = GuiService.SelectedObject
+	if not (CombatInput.get().Fire.Parent :: InputContext).Enabled then -- off while either of them is open
+		if selected and selected:IsDescendantOf(s.screen.gui) then
+			GuiService.SelectedObject = nil
+		end
+	elseif
+		selected == nil
 		and s.freeing
-		and (CombatInput.get().Fire.Parent :: InputContext).Enabled -- off while either of them is open
 		and s.screen.slots[1]
 		and UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
 	then

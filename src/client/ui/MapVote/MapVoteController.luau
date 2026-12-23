@@ -80,16 +80,13 @@ local function followMenu(s: State)
 	local show = not menuOpen(s)
 	gui.Enabled = show
 	s.screen.backdrop.Enabled = show
+	local windowOpen = not (CombatInput.get().Fire.Parent :: InputContext).Enabled -- off while either of them is open
 	local selected = GuiService.SelectedObject
-	if not show then
+	if not show or windowOpen then
 		if selected and selected:IsDescendantOf(gui) then
 			GuiService.SelectedObject = nil
 		end
-	elseif
-		selected == nil
-		and (CombatInput.get().Fire.Parent :: InputContext).Enabled -- off while either of them is open
-		and UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
-	then
+	elseif selected == nil and UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
 		GuiService.SelectedObject = s.screen.cards[1].button
 	end
 end
