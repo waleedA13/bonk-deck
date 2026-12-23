@@ -1,7 +1,7 @@
 --!strict
 -- How copies of a card stack (#5), in one place for the server (ModifierStack, CardBuild), the card text and the
 -- draft (#16). The 1st and 2nd copy of a card count in full, later copies count half. Air jumps count whole jumps
--- only, a dodge drop counts once, and healing stops at 100% of the damage dealt.
+-- only, a dodge drop and an underdog bonus (#205) count once, and healing stops at 100% of the damage dealt.
 -- Pure. Spec: tests/unit/shared/Cards/Stacking.spec.luau
 
 local CardTypes = require(script.Parent.CardTypes)
@@ -44,6 +44,10 @@ function Stacking.gain(effect: CardTypes.Effect, copy: number): number
 		return effect.bonus * weight
 	elseif effect.kind == "heal" then
 		return effect.perSecond * weight
+	elseif effect.kind == "lastTwo" then
+		return effect.bonus * weight
+	elseif effect.kind == "underdog" then
+		return if copy == 1 then effect.bonus else 0
 	elseif effect.kind == "weapon" then
 		-- #177: the 1st copy puts the weapon in slot 2 (1: one weapon); a 2nd copy of the weapon you hold adds nothing.
 		-- Known gap: copies count per card id, but CardBuild.weapon takes the LATEST weapon card. Holding Blaster, then

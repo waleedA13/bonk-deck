@@ -83,6 +83,12 @@ function MatchRules.leader(match: Match): number?
 	return best
 end
 
+-- How many round wins `id` is behind the Leader (Underdog Arc, #205): 0 for the Leader and anyone tied with them.
+function MatchRules.winsBehind(match: Match, id: number): number
+	local leader = MatchRules.leader(match)
+	return if leader then MatchRules.winsOf(match, leader) - MatchRules.winsOf(match, id) else 0
+end
+
 -- Whether the match is over after the rounds played, and its winner (nil when nobody won a round).
 function MatchRules.matchOver(match: Match): (boolean, number?)
 	local leader = MatchRules.leader(match)

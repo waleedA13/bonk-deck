@@ -122,6 +122,10 @@ local function effectPhrase(effect: CardTypes.Effect, copy: number): string?
 	elseif effect.kind == "heal" then
 		local wait = WORDS.healWaits[effect.restartsOn]
 		return `+{number(gain)} HP per second after {number(effect.waitSeconds)} s {wait}`
+	elseif effect.kind == "lastTwo" then
+		return `+{percent(gain)} damage while only 2 players are left`
+	elseif effect.kind == "underdog" then
+		return `+{percent(gain)} damage and move speed per round behind, max +{percent(effect.maxBonus)}`
 	end
 	return nil
 end
@@ -152,6 +156,7 @@ function CardText.isHalfValue(card: CardTypes.Card, copy: number): boolean
 			or effect.kind == "shield"
 			or effect.kind == "streak"
 			or effect.kind == "heal"
+			or effect.kind == "lastTwo"
 		then
 			return true
 		end
