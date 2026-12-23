@@ -93,6 +93,7 @@ end)
 describe("RoundReport.combatCause", function()
 	it("calls a food launcher knockout launcher and any other combat knockout weapon", function()
 		expect(RoundReport.combatCause(Config.FoodLauncher.WeaponId)).toBe("launcher")
+		expect(RoundReport.combatCause(Config.GnomeTurret.WeaponId)).toBe("gnome") -- #101
 		expect(RoundReport.combatCause("ChickenBlaster")).toBe("weapon")
 		expect(RoundReport.combatCause(nil)).toBe("weapon")
 	end)

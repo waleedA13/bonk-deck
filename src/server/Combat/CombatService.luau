@@ -931,6 +931,16 @@ function CombatService.hazardHits(
 	return outcomes, sent
 end
 
+-- #101: may a map piece push `id` at server time `at`? Not with spawn protection, inside a dodge's i-frames, or
+-- knocked out: what a hazard hit misses, a push misses too.
+function CombatService.pushable(id: number, at: number): boolean
+	local combatant = combatants[id]
+	return combatant ~= nil
+		and fighter(combatant) ~= nil
+		and combatant.model:FindFirstChildOfClass("ForceField") == nil
+		and not DodgeRules.invulnerableAt(combatant.dodge, at)
+end
+
 -- Gives back dodge charges whose time is up and tells their HUDs. Once a dodge's i-frames are over, logs how far its
 -- character moved sideways meanwhile (evidence only: a client can claim a dodge without dashing).
 local function rechargeDodges(t: number)
