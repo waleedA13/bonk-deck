@@ -696,7 +696,8 @@ end
 
 -- Applies a server-confirmed hit that reached the target at server time `at`. Returns "Knockout" if it knocked
 -- the target out, "Dodged" if the target's i-frames took it (nothing happens), nil otherwise. A headshot (#114)
--- does the weapon's headshot multiplier, capped with the last-shot boost (ShotRules.hitMultiplier).
+-- does the weapon's headshot multiplier, capped with the last-shot boost (ShotRules.hitMultiplier). The whole hit is
+-- capped at CombatConfig.MaxHitDamage (#205).
 local function applyHit(
 	live: LiveShot,
 	targetId: number,
@@ -725,7 +726,8 @@ local function applyHit(
 	local streak = if attacker then CardBuild.streakMultiplier(attackerBuild, at - attacker.lastHitAt) else 1
 	local shieldBefore = combatant.shield
 	local damage = live.damage * ShotRules.hitMultiplier(live.weapon, live.boosted, headshot)
-	local toHealth, shieldLeft, dealt = CardBuild.absorb(shieldBefore, damage * streak)
+	local capped = math.min(damage * streak, CombatConfig.MaxHitDamage) -- #205: no one-shot at full health
+	local toHealth, shieldLeft, dealt = CardBuild.absorb(shieldBefore, capped)
 	combatant.shield = shieldLeft
 	combatant.lastHitAt = at
 	local before = humanoid.Health
