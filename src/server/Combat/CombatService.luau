@@ -963,7 +963,9 @@ local function healTick(t: number)
 		return
 	end
 	local tick = CombatConfig.HealTickSeconds
-	nextHealTick = t + tick
+	-- from the tick that was due, not from this frame, or every tick comes a little late and 5 HP a second is 4.8;
+	-- after a hitch the missed ticks are dropped
+	nextHealTick = if t - nextHealTick < tick then nextHealTick + tick else t + tick
 	for id, combatant in combatants do
 		local clock = combatant.heal
 		local heal = CardBuild.healTick(WeaponStats.buildOf(id), t - clock.movedAt, t - clock.shotAt, tick)

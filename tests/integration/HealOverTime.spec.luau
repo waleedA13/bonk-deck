@@ -54,7 +54,7 @@ local function body(cards: { any }, health: number, bot: boolean?): Body
 	humanoid.Parent = model
 	model.PrimaryPart = root
 	model.Parent = workspace
-	local player = {
+	local player: any = {
 		UserId = id,
 		Character = model,
 		GetNetworkPing = function(_self)
@@ -103,6 +103,28 @@ describe("healing over time (#105)", function()
 		expect(b.humanoid.Health).toBe(40)
 		run(4.05) -- 4 s of healing by now, given in ticks
 		expect(math.abs(b.humanoid.Health - 60) <= 5 * TICK + 0.5).toBe(true)
+	end)
+
+	it("keeps the full rate at a frame rate the tick doesn't divide into", function()
+		local b = body({ hotSpring() }, 5)
+		for _ = 1, 19 * 19 do
+			clock += 1 / 19
+			CombatService.sample(clock)
+			CombatService.step(clock)
+		end
+		-- 18 s past the wait: 90 HP, give or take the tick that is due (a tick a frame late each time loses 4.5)
+		expect(math.abs(b.humanoid.Health - 95) <= 5 * TICK).toBe(true)
+	end)
+
+	it("gives one tick after a server hitch, not every tick it missed", function()
+		local b = body({ hotSpring() }, 10)
+		run(3)
+		local before = b.humanoid.Health
+		clock += 6
+		CombatService.sample(clock)
+		CombatService.step(clock)
+		CombatService.step(clock + DT)
+		expect(b.humanoid.Health - before <= 5 * TICK + 1e-3).toBe(true)
 	end)
 
 	it("gives the health in ticks, never every frame", function()
