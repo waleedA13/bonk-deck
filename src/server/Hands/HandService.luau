@@ -143,7 +143,7 @@ function HandService.play(id: number, cardId: string, now: number?): (boolean, R
 		return false, "Off"
 	end
 	local seat = seats[id]
-	local reason, card = check(id, seat, cardId)
+	local reason: Reject?, card = check(id, seat, cardId)
 	if reason or card == nil then
 		return false, reason
 	end
@@ -172,7 +172,7 @@ function HandService.playCard(player: Player, payload: unknown): (boolean, Rejec
 		return false, "RateLimited"
 	end
 	local cardId = DraftSession.parsePick(payload) -- the same strict { cardId } as a draft pick
-	local ok, reason = false, "BadPayload" :: Reject?
+	local ok: boolean, reason: Reject? = false, "BadPayload"
 	if cardId then
 		ok, reason = HandService.play(id, cardId, now)
 	end
