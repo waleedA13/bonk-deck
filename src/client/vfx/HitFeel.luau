@@ -49,6 +49,12 @@ HitFeel.WEAPON_TIER = table.freeze({
 	NoodleSniper = "Heavy",
 } :: { [string]: string })
 
+-- The sound your own shot makes. The starter pistol's PistolFire waits for its client feel (#178).
+HitFeel.FIRE_SOUND = table.freeze({
+	ChickenBlaster = "ChickenFire",
+	NoodleSniper = "NoodleFire",
+} :: { [string]: string })
+
 HitFeel.MY_VOLUME = 1
 HitFeel.OTHER_VOLUME = 0.55 -- other players' hits sit under your own (lihfolk-sfx mix: onlookers about 0.5 to 0.7)
 

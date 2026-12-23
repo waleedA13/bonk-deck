@@ -3,7 +3,7 @@
 -- Input and projectile visuals only: feel owns the look, sound, HUD and touch layout. Calls into feel's modules
 -- (#7), all public functions they expose:
 --   HudController.setAmmo(current, max) whenever the predicted magazine changes
---   FxController.shotFired(payload)     next to Remotes.Fire:FireServer, for the local muzzle puff
+--   FxController.shotFired(payload, weaponId) next to Remotes.Fire:FireServer, for your muzzle puff and shot sound
 -- and PlayerAnimations.shotFired(weaponId) at the same spot, for the fire clip on your body (#158).
 -- First person (#60): the shot starts 2 studs in front of the camera's height and goes where the crosshair (the
 -- screen centre) points, so nothing here assumes a third-person camera. Studio's third-person test mode still
@@ -248,7 +248,7 @@ function BlasterController.start()
 		}
 		Remotes.Fire:FireServer(payload)
 		PlayerAnimations.shotFired(weaponId)
-		FxController.shotFired(payload)
+		FxController.shotFired(payload, weaponId)
 		showAmmo(now)
 		ShotVisuals.spawn({
 			origin = origin,

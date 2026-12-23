@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local SoundManifest = require(StarterPlayer.StarterPlayerScripts.Client.sfx.SoundManifest)
 local HitFeel = require(StarterPlayer.StarterPlayerScripts.Client.vfx.HitFeel)
 
 local describe = JestGlobals.describe
@@ -23,6 +24,15 @@ local function hit(attacker: number, victim: number, weaponId: string, boosted: 
 		boosted = boosted,
 	}
 end
+
+describe("HitFeel.FIRE_SOUND", function()
+	it("gives each food gun its own shot sound, and the starter pistol none yet (#181)", function()
+		expect(HitFeel.FIRE_SOUND).toEqual({ ChickenBlaster = "ChickenFire", NoodleSniper = "NoodleFire" })
+		for _, name in HitFeel.FIRE_SOUND do
+			expect(SoundManifest.Sounds[name]).toBeDefined()
+		end
+	end)
+end)
 
 describe("HitFeel.tier", function()
 	it("keeps the Chicken Blaster light: a short stop, no shake, no ring", function()
