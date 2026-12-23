@@ -67,9 +67,10 @@ return table.freeze({
 	-- storm or kill floor) and weaponId. Clients never fire it.
 	Knockout = remoteEvent("Knockout"),
 
-	-- Client to server: (Types.PickWeaponPayload). "I want this weapon" (#12). The server rate limits it, checks the
-	-- id is in the weapon config, then shows that weapon's own magazine (`Weapon`, `Ammo` attributes). A swap never
-	-- refills a magazine and holds the next shot for a moment.
+	-- Client to server: (Types.PickWeaponPayload). "Swap to this weapon" (#12, #177). The server rate limits it, checks
+	-- the id is in the weapon config and is one the player holds (the starter pistol, their weapon card's weapon, or
+	-- any in the Practice Range; anything else is refused with `NotHeld`), then shows that weapon's own magazine
+	-- (`Weapon`, `Ammo` attributes). A swap never refills a magazine and holds the next shot for a moment.
 	PickWeapon = remoteEvent("PickWeapon"),
 
 	-- Client to server: (Types.DodgePayload). "I dodged" (#12). The server rate limits it, checks the payload and
@@ -193,4 +194,13 @@ return table.freeze({
 	-- Server to ONE client: (Types.PackStatePayload). That player's unopened packs, when their save loads and when a
 	-- match grants packs. Clients never fire it.
 	PackState = remoteEvent("PackState"),
+
+	-- Skins (#182) -----------------------------------------------------------------------------------------------
+
+	-- Client to server: (Types.EquipSkinPayload). "I want to wear this skin" (the skin picker, #30, and the main
+	-- menu's Characters page). The server rate limits it (4 a second), checks it is a short string, then that the
+	-- player owns that skin (the Player attribute `OwnedSkins`) and that their save is loaded. It saves the pick and
+	-- sets the Player attribute `EquippedSkin`; the player spawns in it from their next spawn on, never mid-round. A
+	-- refused pick changes nothing and gets no reply, so the picker snaps back to `EquippedSkin`.
+	EquipSkin = remoteEvent("EquipSkin"),
 })
