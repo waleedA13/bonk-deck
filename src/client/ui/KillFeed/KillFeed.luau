@@ -22,7 +22,7 @@ local NAME_WIDTH = 104 -- px, fits NAME_MAX at 16 px on a phone
 local ICON_COLORS = table.freeze({
 	ChickenBlaster = UiStyle.World.RubberYellow,
 	NoodleSniper = UiStyle.World.BerryMilk,
-	FoodLauncher = UiStyle.World.BerryMilk, -- the jelly (LauncherFx.COLOR); its shape tells it from the sniper
+	FoodLauncher = UiStyle.World.BerryMilk, -- its ring and plate (LauncherFx.COLOR); its shape tells it from the sniper
 	Generic = UiStyle.World.Steel,
 	Storm = Colors.Danger,
 })

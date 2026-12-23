@@ -154,7 +154,7 @@ describe("LauncherGooModel.core", function()
 
 	it("stays low for a camera in the ring, and under Reduced Motion", function()
 		for step = 0, 40 do
-			expect(Goo.core(step / 40, Goo.view(5), false).size.Y).toBeLessThan(2.01)
+			expect(Goo.core(step / 40, Goo.view(5), false).size.Y).toBeLessThan(1.36)
 			expect(Goo.core(step / 40, FAR, true).size.Y).toBeLessThan(2.3)
 		end
 	end)

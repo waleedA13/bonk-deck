@@ -4,9 +4,10 @@
 -- same blast, a late client joins it half way, and nothing is simulated.
 --   wind-up  the jelly is pressed down three times, harder each time
 --   flight   it springs tall off the arm, turns over once and is upright again before it lands
---   0.00 s   the same jelly is squashed flat (0.03 s), jumps up (0.10 s) and sinks into the splat's mound
+--   0.00 s   the same jelly is squashed flat (0.03 s), swells back as the sheets fall (0.20 s) and stays as
+--            the splat's mound
 --   0.03 s   torn sheets shoot up round it, one much taller than the rest, and are gone by 0.36 s
---   0.10 s   heavy drops tear off, bridges of jelly stretching after them; five land as blobs round the splat
+--   0.12 s   heavy drops tear off, bridges of jelly stretching after them; five land as blobs round the splat
 --   1.20 s   everything rests (SETTLED), then shrinks away over the splat's last half second
 -- Sizes are studs for a ring of RADIUS; LauncherGoo scales them to the server's. Offsets are from the landing.
 -- `calm` is Reduced Motion: the same jelly and splat, no tumble, no sheets, nothing in the air.
@@ -148,12 +149,13 @@ LauncherGooModel.BRIDGES = 3 -- bridge i hangs between sheet i and drop i
 -- What a camera `within` so many studs of the landing is shown, so a player in the ring can still aim: how tall the jelly
 -- may stand, each sheet's share of its height on the camera's side, sideways and beyond the landing, which drops fly
 -- (up to this facing, see `flies`), and the most spray, sparks and flash.
+local FREE = math.huge
 local VIEWS: { View } = {
 	{ within = 3, core = 0.9, near = 0, side = 0, far = 0, drops = -2, spray = 0, sparks = 0, flash = 0 },
 	{ within = 8, core = 1.35, near = 0, side = 0.25, far = 0.5, drops = -0.25, spray = 2, sparks = 0, flash = 0 },
-	{ within = 12, core = 2.2, near = 0, side = 0.6, far = 0.85, drops = 0.25, spray = 3, sparks = 1, flash = 0 },
-	{ within = 16, core = 3.2, near = 0.35, side = 0.85, far = 1, drops = 2, spray = 4, sparks = 2, flash = 1 },
-	{ within = math.huge, core = 4.4, near = 1, side = 1, far = 1, drops = 2, spray = 99, sparks = 99, flash = 1 },
+	{ within = 12, core = FREE, near = 0, side = 0.6, far = 0.85, drops = 0.25, spray = 3, sparks = 1, flash = 0 },
+	{ within = 16, core = FREE, near = 0.35, side = 0.85, far = 1, drops = 2, spray = 4, sparks = 2, flash = 1 },
+	{ within = math.huge, core = FREE, near = 1, side = 1, far = 1, drops = 2, spray = 99, sparks = 99, flash = 1 },
 }
 
 local function around(degrees: number): Vector3

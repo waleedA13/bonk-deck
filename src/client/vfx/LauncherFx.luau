@@ -36,6 +36,7 @@ local LauncherFx = {}
 
 local FOOD = Config.FoodLauncher
 local UP = Vector3.yAxis
+local REACH = FOOD.HitRadius / LauncherGooModel.RADIUS -- the particle speeds below are for a ring of RADIUS
 
 LauncherFx.FOLDER_NAME = "LauncherFx"
 LauncherFx.TAG = "Interactive"
@@ -200,7 +201,7 @@ local function burstPool(): VfxPool.Pool
 					Size = NumberSequence.new(0.6, 0.15), -- fine spray round the solid drops
 					Transparency = NumberSequence.new(0, 1),
 					Lifetime = NumberRange.new(0.3, 0.5),
-					Speed = NumberRange.new(10, 15), -- times its life: inside the server's 8 stud ring
+					Speed = NumberRange.new(10 * REACH, 15 * REACH), -- times its life: inside the server's ring
 					SpreadAngle = Vector2.new(70, 70),
 					Acceleration = Vector3.new(0, -40, 0),
 				}),
@@ -210,7 +211,7 @@ local function burstPool(): VfxPool.Pool
 					Size = NumberSequence.new(1.6, 0.3),
 					LightEmission = 0.6,
 					Lifetime = NumberRange.new(0.12, 0.22),
-					Speed = NumberRange.new(36, 48), -- with its drag: inside the ring too
+					Speed = NumberRange.new(36 * REACH, 48 * REACH), -- with its drag: inside the ring too
 					SpreadAngle = Vector2.new(75, 75),
 					Drag = 5,
 					Orientation = Enum.ParticleOrientation.VelocityParallel,

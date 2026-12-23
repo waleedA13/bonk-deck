@@ -276,6 +276,19 @@ describe("LauncherFx", function()
 		goo.jelly:Destroy()
 	end)
 
+	it("gives the blast the player's own camera, so someone in the ring gets the low one", function()
+		if camera then
+			camera.CFrame = CFrame.new(1, 5, 41)
+		end
+		withMeshes(SHAPES, function()
+			LauncherFx.onFired(launch(), 100)
+		end)
+		local rig = LauncherFx.rigOf("SpecLauncher") :: any
+		LauncherFx.step(102.62)
+		expect(shown(rig.goo.sheets)).toBe(0)
+		expect(rig.jelly.Size.Y).toBeLessThan(1)
+	end)
+
 	it("draws the whole blast in the size of the server's ring", function()
 		local payload = launch()
 		payload.radius = Config.FoodLauncher.HitRadius / 2
