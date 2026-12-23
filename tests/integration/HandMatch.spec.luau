@@ -71,15 +71,19 @@ local function fakePlayer(id: number, skin: string?): any
 	return fake
 end
 
+-- Everything in an id's hand, the character card too.
+local function heldBy(id: number): number
+	local hand = HandService.handOf(id)
+	return if hand then #hand.cards + (if hand.character then 1 else 0) else 0
+end
+
 local function botRespawn(id: number): RoundService.Respawn
 	return function(at: CFrame): Model?
 		local model = rig(at)
 		CombatService.track(id, model)
-		local before = HandService.handOf(id)
-		local held = if before then #before.cards else 0
+		local held = heldBy(id)
 		HandRounds.playAll(id, "Tank") -- as BotService does
-		local after = HandService.handOf(id)
-		tally[id] = (tally[id] or 0) + held - (if after then #after.cards else 0)
+		tally[id] = (tally[id] or 0) + held - heldBy(id)
 		return model
 	end
 end
@@ -96,7 +100,8 @@ end
 
 -- Plays the first `n` cards of the hand the player was sent that stand.
 local function playSome(id: number, n: number)
-	for _, cardId in table.clone(hands[id].cards) do
+	local cards: { string } = table.clone(hands[id].cards)
+	for _, cardId in cards do
 		if n > 0 and (HandService.play(id, cardId)) then
 			n -= 1
 			tally[id] = (tally[id] or 0) + 1
@@ -242,7 +247,7 @@ describe("a match with hands on", function()
 		expect(hands[ME]).toEqual({ cards = {} })
 		expect(cardsOf(HEIR) >= 0).toBe(true)
 		expect(tally[HEIR] > 0).toBe(true)
-		expect(tally[HEIR] + cardsOf(HEIR)).toBe(FIRST - 2 + LATER - 1)
+		expect(tally[HEIR] + heldBy(HEIR)).toBe(FIRST - 2 + LATER - 1 + 1) -- and the leaver's character card
 	end)
 
 	it("ends with empty hands and every play counted once in the summary (#25)", function()
