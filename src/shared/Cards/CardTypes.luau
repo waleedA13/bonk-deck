@@ -12,6 +12,9 @@ export type CardType = "Upgrade" | "Curse"
 -- Who a card affects. Fixed by its type: Upgrade -> Self, Curse -> Leader.
 export type Target = "Self" | "Leader"
 
+-- The characters that have, or will have, a card of their own (#105). Skins map to them in CharacterCards.
+export type Character = "SirYapsalot" | "CapyBaraBa" | "LilRizzler"
+
 -- The stats a `stat` effect can change. Combat (#4, #12) reads each one through the modifier stack.
 export type StatName =
 	"MoveSpeed" -- walk speed
@@ -80,12 +83,16 @@ export type Card = {
 	flavour: string?,
 	-- Optional card picture (#10): an uploaded Image as "rbxassetid://<id>". The UI decides how to draw it.
 	image: string?,
+	-- Set on a character card only (#105): dealt free every round to players of this character. Never in a deck, a
+	-- pack, the draft or StarterCards.
+	character: Character?,
 	effects: { Effect },
 }
 
 return table.freeze({
 	Rarities = table.freeze({ "Mid", "Based", "Goated", "AuraFarmer", "Brainrot" }),
 	CardTypes = table.freeze({ "Upgrade", "Curse" }),
+	Characters = table.freeze({ "SirYapsalot", "CapyBaraBa", "LilRizzler" }),
 	TargetOf = table.freeze({ Upgrade = "Self", Curse = "Leader" }),
 	Stats = table.freeze({
 		"MoveSpeed",

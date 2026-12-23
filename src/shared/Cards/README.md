@@ -9,6 +9,7 @@ Every card is one config file in `Definitions/`. No engine code changes to add o
 | `CardValidator.luau` | Checks every card and names the card and field of each mistake. |
 | `CardText.luau` | Generates the effect line every card shows from its data (`CardText.effectLine(card, copy)`). |
 | `Stacking.luau` | How copies stack, and `Stacking.wouldAddNothing(card, ownedCopies)` for the draft. |
+| `CharacterCards.luau` | Which character card an equipped skin gives (`CharacterCards.forSkin(skinId)`, #105). A new skin gets a line here. |
 | `init.luau` | The catalog: `Cards.get(id)`, `Cards.has(id)`, `Cards.all()`. Loads and checks every file when first required; one broken card stops everything that loads the catalog, and the specs. |
 | `src/server/Cards/` | Server only: the modifier stack and one handler per effect kind (`CardBuild`, `Curse`). |
 
@@ -34,6 +35,7 @@ Anything the format can't say (a new stat, a new kind of drop, a new curse mark,
 | `target` | `"Self"` on an Upgrade, `"Leader"` on a Curse. |
 | `flavour` | Optional. One hand-written line of up to 80 characters, no line breaks: `"Fresh out of the fryer."`. Leave it out if the effect line says enough. |
 | `image` | Optional. The card's picture, an Image uploaded to the group, written as `"rbxassetid://<id>"` (the Image id, not the Decal id): `"rbxassetid://123456789"`. Upload it at 256 or 512 px, not 1024: each card's picture is its own texture, drawn at about 28 to 105 px. The validator checks the shape only: a Decal id passes but fails to load in game and leaves the plain window, and the id of #17's whole sheet (`CardArt.SHEET`) is ignored: the card keeps its sheet cell if it has one, else the plain window. Check each new id in Studio with the `DraftPreview` attribute on Workspace (draft cards and head icons). Leave it out until the picture is uploaded. |
+| `character` | Only on a character card (#105): `"SirYapsalot"`, `"CapyBaraBa"` or `"LilRizzler"`, one card each. The card is dealt free every round to players of that character. It can't go in a deck, never drops from a pack and is never offered by the draft; don't add it to `Config.Deck.StarterCards`. |
 | `effects` | A list of one or more effects. |
 
 ## Effect kinds
