@@ -1,10 +1,9 @@
 --!strict
 -- Combat on the server (#4). A client sends Remotes.Fire ("I fired"); this service checks it in this order:
 -- request limit, payload shape and values, shooter alive (and not knocked out this life), shot id newer, live
--- shot cap, the client's muzzle near the server's buffered chest of the shooter, chest in open space, the
--- client's muzzle not through a wall, reload, fire rate. An accepted shot is fired from the SERVER's muzzle (its
--- own chest of the shooter plus the aim, pulled back from a wall), broadcast (Remotes.ShotFired) and simulated
--- here from its clamped fire time (ProjectileSim): walls by a sphere cast the projectile's size, players where the
+-- shot cap, the client's muzzle near the server's buffered chest of the shooter, chest in open space, reload,
+-- fire rate. An accepted shot is fired from the SERVER's muzzle (its own chest of the shooter plus the aim, pulled
+-- back from a wall), broadcast (Remotes.ShotFired) and simulated here from its clamped fire time (ProjectileSim): walls by a sphere cast the projectile's size, players where the
 -- shooter saw them (position history, rewound by half its ping plus the interpolation delay, with the fire time
 -- backdate and the rewind capped together). A hit takes health off the target and fires HitLanded (and Knockout
 -- once per life). The client never claims a hit.
@@ -21,7 +20,9 @@
 -- window does nothing; Remotes.Dodged tells every client), card hooks on every hit (Damage and the other weapon
 -- stats through WeaponStats, the attacker's Mewing Streak, the victim's shield, Vampire Fangs healing from the
 -- damage dealt capped at the victim's shield plus health) and the knockout ragdoll (Ragdoll.luau).
--- State for the HUD is Player attributes: `Weapon`, `Ammo`, `MagSize`, `ReloadEndsAt`, `DodgeCharges`,
+-- #177: everyone starts with the starter pistol; a weapon card in the build (setBuild) grants slot 2 and equips it,
+-- and PickWeapon only swaps between held weapons (no pre-match pick any more). `CardWeapon` names slot 2.
+-- State for the HUD is Player attributes: `Weapon`, `CardWeapon`, `Ammo`, `MagSize`, `ReloadEndsAt`, `DodgeCharges`,
 -- `DodgeRechargeAt` (server time, 0 when full) and `Shield`; `FireRate`, `ProjectileSpeed` and `ReloadTime` (the held
 -- weapon's, with cards) are for the client's pacing.
 -- For the draft (#16): `setBuild` takes a player's new cards at any time, and `onKnockout` tells listeners the victim,
@@ -309,6 +310,8 @@ local function publishHeld(state: PlayerState, t: number)
 	local id = state.player.UserId
 	local weaponId = WeaponStats.equipped(id)
 	state.player:SetAttribute("Weapon", weaponId)
+	-- #177: the slot 2 weapon from a weapon card ("" for none), so the client knows what key 2 holds.
+	state.player:SetAttribute("CardWeapon", WeaponStats.cardWeapon(id) or "")
 	local stats = WeaponStats.get(id, weaponId, t)
 	if stats then
 		-- With cards, for the client's pacing and its own shot's speed (the server still checks every shot).
@@ -377,8 +380,9 @@ function CombatService.request(player: Shooter, payload: unknown, now: number?):
 	local startedAt = ShotRules.clampFiredAt(fire.firedAt, t, ping)
 
 	-- The client's muzzle is a sanity check only: near where the server had the shooter's chest between the
-	-- (clamped) fire time and now, and not through a wall from the chest. The shot itself starts at the server's
-	-- own muzzle, so a muzzle claimed over cover or round a corner gains nothing.
+	-- (clamped) fire time and now. The shot itself starts at the server's own muzzle, so a muzzle claimed over
+	-- cover, round a corner or past a wall gains nothing. No ray to the claimed muzzle (#214): a player who just
+	-- left cover is still behind it on the server, so the ray refused honest shots.
 	local chest = root.Position + CHEST_OFFSET
 	local distance = math.min(
 		(fire.origin - chest).Magnitude,
@@ -387,7 +391,7 @@ function CombatService.request(player: Shooter, payload: unknown, now: number?):
 	if not ShotRules.originOk(distance) then
 		return reject("OriginFar")
 	end
-	if not openAt(chest) or castWorld(chest, fire.origin - chest, 0) then
+	if not openAt(chest) then
 		return reject("OriginBlocked")
 	end
 
@@ -468,15 +472,25 @@ function CombatService.refreshHeld(id: number, now: number?)
 	end
 end
 
--- Weapon picks are open until #13 closes them (GDD: "pick 1 per match"). Mirrored on workspace's `WeaponPicksOpen`
--- attribute so clients don't ask while they're closed.
-local picksOpen = true
+-- A new match starts (#177; the draft's match reset calls it): nobody keeps a card weapon from the last match, cards
+-- or not, so everyone tracked falls back to the starter pistol unless a build gives them a weapon card again.
+function CombatService.newMatch(now: number?)
+	WeaponStats.clearKept()
+	local t = now or workspace:GetServerTimeNow()
+	for _, state in states do
+		publishHeld(state, t)
+	end
+end
 
--- #13 calls this: true when its pre-match or draft phase opens picks, false when the match's rounds start. Picks
--- made while open stick; a closed PickWeapon is refused and the weapon stays.
-function CombatService.setPicksOpen(open: boolean)
-	picksOpen = open
-	workspace:SetAttribute("WeaponPicksOpen", open)
+-- The Practice Range (#24, #177): every weapon held, on keys 1 to 3, no card needed. Mirrored on workspace's
+-- `AllWeaponsHeld` so the client's keys and weapon bar follow. Off in matches; the range server turns it on.
+-- Never call it in a match place: it hands every player every weapon with no card, for the whole server.
+function CombatService.setAllHeld(on: boolean)
+	WeaponStats.setAllHeld(on)
+	workspace:SetAttribute("AllWeaponsHeld", on)
+	for _, state in states do
+		publishHeld(state, workspace:GetServerTimeNow())
+	end
 end
 
 -- A player's cards changed (#16 calls this instead of WeaponStats.setBuild, at any time): the server uses the new
@@ -484,9 +498,18 @@ end
 -- the round-start shield still wait for the next character. A running reload keeps its end time and refills to the
 -- new size when it ends. `now` is server time (`workspace:GetServerTimeNow()`, the default; specs pass their own),
 -- never `os.clock()`: it is compared with reload end times in server time.
+-- #177: a new weapon card in the build (one the player didn't hold before) puts its weapon in slot 2 and equips it at
+-- once with a full magazine, holding the next shot for the swap time. A build with no weapon card leaves the starter
+-- only (WeaponStats.equipped falls back to it). This is the only way a card weapon is granted.
 function CombatService.setBuild(id: number, build: CardBuild.Build, now: number?)
 	local t = now or workspace:GetServerTimeNow()
+	local before = WeaponStats.cardWeapon(id)
 	WeaponStats.setBuild(id, build)
+	local granted = WeaponStats.cardWeapon(id)
+	local fresh = granted ~= nil and granted ~= before
+	if fresh then
+		WeaponStats.choose(id, granted :: string)
+	end
 	local combatant = combatants[id]
 	if combatant and combatant.humanoid then
 		-- Movement cards apply at once (#66), except during a banana peel spin, which ends on its own.
@@ -497,6 +520,11 @@ function CombatService.setBuild(id: number, build: CardBuild.Build, now: number?
 		return
 	end
 	state.player:SetAttribute("AirJumps", CharacterMovement.airJumps(build))
+	if fresh then
+		state.magazines[granted :: string] = nil -- a full magazine for the weapon the card just gave
+		state.gate.nextShotAt =
+			math.max(state.gate.nextShotAt, t + WeaponConfig.SwapSeconds + CombatConfig.FireRateGraceSeconds)
+	end
 	for weaponId, mag in state.magazines do
 		local stats = WeaponStats.get(id, weaponId, t)
 		if stats then
@@ -506,10 +534,12 @@ function CombatService.setBuild(id: number, build: CardBuild.Build, now: number?
 	publishHeld(state, t)
 end
 
--- Handles one PickWeapon request (#12). The pick holds the player's next shot for WeaponConfig.SwapSeconds and
--- shows that weapon's own magazine: a swap never refills one, and a reload keeps running while the weapon is put
--- away. Allowed alive or not (a pick between lives applies to the next character). Picking the held weapon is a
--- no-op. Returns true when the pick stands, or false and the reason.
+-- Handles one PickWeapon request (#12): a swap between the weapons the player holds (#177: the starter on key 1, the
+-- weapon card's weapon on key 2). A weapon the player holds no card for is refused (`NotHeld`), so no client can
+-- claim a card weapon. The pick holds the player's next shot for WeaponConfig.SwapSeconds and shows that weapon's
+-- own magazine: a swap never refills one, and a reload keeps running while the weapon is put away. Allowed alive or
+-- not (a pick between lives applies to the next character). Picking the held weapon is a no-op. Returns true when
+-- the pick stands, or false and the reason.
 function CombatService.pickWeapon(player: Shooter, payload: unknown, now: number?): (boolean, ShotRules.Reject?)
 	local t = now or workspace:GetServerTimeNow()
 	local state = stateOf(player)
@@ -528,10 +558,9 @@ function CombatService.pickWeapon(player: Shooter, payload: unknown, now: number
 	if WeaponStats.equipped(id) == weaponId then
 		return true, nil
 	end
-	if not picksOpen then
-		return reject("PicksClosed")
+	if not WeaponStats.choose(id, weaponId) then
+		return reject("NotHeld")
 	end
-	WeaponStats.choose(id, weaponId)
 	-- Plus the fire-rate grace allowShot gives, so the hold really is SwapSeconds.
 	state.gate.nextShotAt =
 		math.max(state.gate.nextShotAt, t + WeaponConfig.SwapSeconds + CombatConfig.FireRateGraceSeconds)
@@ -1139,8 +1168,9 @@ local function logSummary(id: number, summary: CombatStats.Summary)
 end
 
 -- Drops everything kept for a player (and their shots still in the air), logging their stats first. `keepPick`
--- (MENU mid-match, MatchEntryService) keeps the weapon pick: picks are closed mid-match, so dropping it would be a
--- swap through the menu (#162, HANDOFF §7). Cards always go. Leaving the server drops the pick too.
+-- (MENU mid-match, MatchEntryService): the cards go (a bot takes the slot with them), but the weapon the player's
+-- weapon card gave stays theirs for the rest of the match (#162, #177; decided by hatimthegoat-ui on 2026-12-21).
+-- Leaving the server drops that too; so does the next match (`newMatch`).
 function CombatService.forget(player: Shooter, keepPick: boolean?)
 	local id = player.UserId
 	local state = states[id]
@@ -1195,7 +1225,7 @@ local function watchCharacters(player: Player)
 end
 
 function CombatService.start()
-	workspace:SetAttribute("WeaponPicksOpen", picksOpen)
+	workspace:SetAttribute("AllWeaponsHeld", false)
 	Remotes.Fire.OnServerEvent:Connect(function(player: Player, payload: unknown)
 		if player.Parent == nil then
 			return -- arrived after the player left (forget already ran); keep no state for them

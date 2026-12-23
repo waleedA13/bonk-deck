@@ -28,7 +28,7 @@ export type Reject =
 	| "BadWeapon"
 	| "NoCharges"
 	| "TooSoon"
-	| "PicksClosed"
+	| "NotHeld" -- #177: a PickWeapon for a weapon the player holds no weapon card for
 
 -- A Fire payload after its shape and values were checked.
 export type Fire = { shotId: number, origin: Vector3, direction: Vector3, firedAt: number }

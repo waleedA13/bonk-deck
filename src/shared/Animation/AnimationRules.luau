@@ -83,12 +83,16 @@ AnimationRules.Playback = table.freeze({
 	CardPlay = playback(P.Action4, false, 0.05, 0.15, "upper", 0.55),
 } :: { [Slot]: Playback })
 
+-- #177: the starter pistol borrows the Blaster's fire and reload clips (a short toy gun held the same way) until it
+-- gets its own.
 local FIRE: { [string]: Slot } = table.freeze({
+	StarterPistol = "FireBlaster" :: Slot,
 	ChickenBlaster = "FireBlaster" :: Slot,
 	NoodleSniper = "FireSniper" :: Slot,
 })
 
 local RELOAD: { [string]: Slot } = table.freeze({
+	StarterPistol = "ReloadBlaster" :: Slot,
 	ChickenBlaster = "ReloadBlaster" :: Slot,
 	NoodleSniper = "ReloadSniper" :: Slot,
 })
