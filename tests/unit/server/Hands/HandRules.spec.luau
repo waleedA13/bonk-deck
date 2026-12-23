@@ -231,6 +231,33 @@ describe("HandRules.play", function()
 		expect(hand.cards).toEqual(before)
 		expect(hand.character).toBe("Hero")
 	end)
+
+	-- A missing id from a client must never count as playing the character card.
+	it("refuses a missing card id while a character card is held", function()
+		local rng = Random.new(13)
+		local hand = HandRules.new(deckOf(25), rng)
+		HandRules.startRound(hand, FIRST, "Hero", rng)
+		expect(HandRules.play(hand, nil :: any)).toBe(false)
+		expect(hand.character).toBe("Hero")
+		expect(#hand.cards).toBe(FIRST)
+	end)
+
+	it("refuses a missing card id when the player has no character card", function()
+		local rng = Random.new(14)
+		local hand = HandRules.new(deckOf(25), rng)
+		HandRules.startRound(hand, FIRST, nil, rng)
+		expect(HandRules.play(hand, nil :: any)).toBe(false)
+		expect(#hand.cards).toBe(FIRST)
+	end)
+
+	it("refuses a missing card id after the character card was played", function()
+		local rng = Random.new(15)
+		local hand = HandRules.new(deckOf(25), rng)
+		HandRules.startRound(hand, FIRST, "Hero", rng)
+		expect(HandRules.play(hand, "Hero")).toBe(true)
+		expect(HandRules.play(hand, nil :: any)).toBe(false)
+		expect(#hand.cards).toBe(FIRST)
+	end)
 end)
 
 return nil
