@@ -50,6 +50,8 @@ Anything the format can't say (a new stat, a new kind of drop, a new curse mark,
 | `shield` | `amount` (HP at round start) | `{ kind = "shield", amount = 30 }` (Bubble Wrap Armor): "+30 shield HP at round start" |
 | `streak` | `everySeconds`, `bonus`, `maxBonus` (0.05 = 5% damage) | `{ kind = "streak", everySeconds = 3, bonus = 0.05, maxBonus = 0.3 }` (Mewing Streak): "+5% damage per 3 s without being hit, max +30%" |
 | `heal` | `perSecond` (HP), `waitSeconds` (under 60), `restartsOn`: `"Moving"` or `"Shooting"` | `{ kind = "heal", perSecond = 5, waitSeconds = 1, restartsOn = "Moving" }` (Hot Spring): "+5 HP per second after 1 s standing still". Being hit doesn't restart the wait. It pauses outside the Storm circle and stops at max health. |
+| `lastTwo` | `bonus` (0.35 = 35% damage) | `{ kind = "lastTwo", bonus = 0.35 }` (Main Character Energy): "+35% damage while only 2 players are left". Bots count as players. The server counts when the shot lands. |
+| `underdog` | `bonus` and `maxBonus` (0.15 = 15% damage and move speed) | `{ kind = "underdog", bonus = 0.15, maxBonus = 0.3 }` (Underdog Arc): "+15% damage and move speed per round behind, max +30%". Round wins behind the Leader at the start of the round; it stays the same until the round ends. |
 | `curse` (Curse cards only) | `stat` with `add` or `mul`, and/or `mark` (`"SauceTrail"`); exactly one of `seconds` (60 at most) or `uses` (needs `stat = "ReloadTime"`: it counts reloads) | `{ kind = "curse", stat = "ReloadTime", mul = 2, uses = 2 }` (Butter Fingers): "+100% reload time on the Leader's next 2 reloads"; `{ kind = "curse", mark = "SauceTrail", seconds = 10 }` (Sauce Trail): "10 s: the Leader leaves a sauce trail" |
 
 Stats: `MoveSpeed`, `JumpHeight`, `Damage`, `MaxHealth`, `FireRate` (shots per second), `MagSize` (shown as "ammo"), `ReloadTime` (seconds), `ProjectileSpeed`.
@@ -60,8 +62,10 @@ Stats: `MoveSpeed`, `JumpHeight`, `Damage`, `MaxHealth`, `FireRate` (shots per s
 
 - A stat is `(base + every add) * every mul`, never below 0.
 - The 1st and 2nd copy of the same card count in full. Every copy after that counts half: `+25` becomes `+12.5`, `x1.2` becomes `x1.1`.
-- The same rule adds up heal, shield, air jumps (rounded down) and streak bonuses across copies.
+- The same rule adds up heal, shield, air jumps (rounded down), streak and `lastTwo` bonuses across copies.
+- Only the 1st copy of an `underdog` card counts.
 - Banana Drop's spin doesn't get longer with more copies: the longest copy wins, so nobody loses control for longer.
 - `CardText.effectLine(card, copy)` shows what that copy adds, halved numbers included ("+10% move speed" for a 3rd Zoomies), and `CardText.isHalfValue(card, copy)` tells the UI to mark it.
-- The draft never offers a copy that adds nothing (a 2nd Banana Drop, a 3rd Triple Jump): `Stacking.wouldAddNothing(card, ownedCopies)`.
+- The draft never offers a copy that adds nothing (a 2nd Banana Drop, a 3rd Triple Jump): `Stacking.wouldAddNothing(card, ownedCopies)`. With hands (#105) such a card can't be played either: it stays in the hand. There `ownedCopies` is the copies played this round, and the weapon held now goes in as the third argument, since a weapon card can be played again after the other one.
+- **A new effect kind needs its own rule in `Stacking.gain`.** Without one it throws, in the draft's offers and, with hands, inside the server's `PlayCard` handler.
 - Curse cards don't go into the picker's build. They run on the Leader through `Curse`. The same Curse again refreshes its timer or uses at the strength of one copy; it never stacks.
