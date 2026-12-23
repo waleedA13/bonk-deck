@@ -92,6 +92,9 @@ beforeEach(function()
 		clearKept = function()
 			cleared += 1
 		end,
+		winsBehind = function()
+			return 0
+		end,
 		levelsOf = function()
 			return nil
 		end,

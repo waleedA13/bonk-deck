@@ -25,6 +25,7 @@ local enabled = true
 local inRound: { [number]: boolean } = {}
 local alive: { [number]: boolean } = {}
 local held: { [number]: string } = {}
+local behind: { [number]: number } = {} -- round wins behind the Leader
 local levels: { [number]: { [string]: number } } = {}
 local builds: { { id: number, build: CardBuild.Build, atOnce: boolean? } } = {}
 local states: { { id: number, payload: Types.HandStatePayload } } = {}
@@ -66,7 +67,7 @@ beforeEach(function()
 	enabled = true
 	request, cleared = 0, 0
 	inRound, alive = { [ME] = true, [OTHER] = true }, { [ME] = true, [OTHER] = true }
-	for _, list in { fakeCards, held, levels, builds, states, plays, order, counted, toOne } :: { any } do
+	for _, list in { fakeCards, held, behind, levels, builds, states, plays, order, counted, toOne } :: { any } do
 		table.clear(list)
 	end
 	HandService.use({
@@ -87,6 +88,9 @@ beforeEach(function()
 		end,
 		cardWeapon = function(id)
 			return held[id]
+		end,
+		winsBehind = function(id)
+			return behind[id] or 0
 		end,
 		levelsOf = function(id)
 			return levels[id]
@@ -339,6 +343,15 @@ describe("HandService refusals: the card stays and nothing else happens", functi
 			HandService.endRound()
 			expect((play(ME, cardId))).toBe(true)
 		end
+	end)
+
+	it("an Underdog Arc while level with the Leader; one win behind it plays (#205)", function()
+		HandService.give(ME, hand({ "UnderdogArc" }))
+		expect({ play(ME, "UnderdogArc") } :: { any }).toEqual({ false, "AddsNothing" } :: { any })
+		expect(lastState().cards).toEqual({ "UnderdogArc" })
+		expect(#counted).toBe(0)
+		behind[ME] = 1
+		expect((play(ME, "UnderdogArc"))).toBe(true)
 	end)
 
 	it("a player with no hand: no reply either", function()

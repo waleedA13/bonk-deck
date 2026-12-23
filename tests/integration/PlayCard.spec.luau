@@ -93,6 +93,9 @@ beforeEach(function()
 		cardOf = Cards.get,
 		cardWeapon = WeaponStats.cardWeapon,
 		clearKept = CombatService.newMatch,
+		winsBehind = function()
+			return 0
+		end,
 		levelsOf = function()
 			return nil
 		end,
@@ -286,6 +289,9 @@ describe("HandService.defaults", function()
 				if s.name == "HandState" then "HandState to owner" else "CardPlayed to everyone"
 			)
 		end
+		-- nobody has won a round yet, so nobody is behind: the real loop's answer (#205)
+		HandService.give(ID, { deck = {}, pile = {}, cards = { "UnderdogArc", "BiggerMag" }, character = nil })
+		expect(ask("UnderdogArc")).toEqual({ false, "AddsNothing" } :: { any })
 		HandService.give(ID - 5, { deck = {}, pile = {}, cards = { "Zoomies" }, character = nil })
 		expect({ HandService.play(ID - 5, "Zoomies") } :: { any }).toEqual({ false, "NotInRound" } :: { any }) -- a hand, but not in the match
 		RoundService.step(RoundService.snapshot().endsAt)
