@@ -43,6 +43,12 @@ describe("BotDraft.themeOf", function()
 		expect(BotDraft.themeOf(card("HotSpring"))).toBe("Tank")
 	end)
 
+	it("counts the pack cards (#205) as Tank and Hitter cards", function()
+		expect(BotDraft.themeOf(card("SnackBreak"))).toBe("Tank")
+		expect(BotDraft.themeOf(card("MainCharacterEnergy"))).toBe("Hitter")
+		expect(BotDraft.themeOf(card("UnderdogArc"))).toBe("Hitter")
+	end)
+
 	it("gives a Curse no theme", function()
 		expect(BotDraft.themeOf(card("ButterFingers"))).toBeNil()
 	end)

@@ -22,9 +22,16 @@ for _, module in ReplicatedStorage.Shared.Cards.Definitions:GetChildren() do
 	table.insert(CARD_IDS, module.Name)
 end
 table.sort(CARD_IDS)
--- Character cards (#105) play the shared move until they get their own; nothing deals them yet. Every other card needs
--- its own. Take a card off this list when its move is added to MOVES.
-local WAITS_FOR_MOVE: { [string]: boolean } = { FingerGuns = true, HotSpring = true, PaperPlateArmor = true }
+-- Character cards (#105) and pack cards (#205) play the shared move until they get their own; nothing deals them yet.
+-- Every other card needs its own. Take a card off this list when its move is added to MOVES.
+local WAITS_FOR_MOVE: { [string]: boolean } = {
+	FingerGuns = true,
+	HotSpring = true,
+	PaperPlateArmor = true,
+	SnackBreak = true,
+	MainCharacterEnergy = true,
+	UnderdogArc = true,
+}
 local OWN_MOVE_IDS = {} :: { string }
 for _, id in CARD_IDS do
 	if not WAITS_FOR_MOVE[id] then

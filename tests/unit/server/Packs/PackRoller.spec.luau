@@ -146,6 +146,27 @@ describe("PackRoller.roll", function()
 		end
 	end)
 
+	it("can give each pack card (#205), and the first pity pack a Goated one the player doesn't own", function()
+		local starters = {}
+		for _, id in Config.Deck.StarterCards do
+			starters[id] = { level = 1, dupes = 0 }
+		end
+		local rng = Random.new(205)
+		local seen: { [string]: boolean } = {}
+		for _ = 1, 2000 do
+			for _, id in PackRoller.roll(starters, 0, rng) do
+				seen[id] = true
+			end
+		end
+		for _, id in { "SnackBreak", "MainCharacterEnergy", "UnderdogArc" } do
+			expect(`{id} {seen[id]}`).toBe(`{id} true`)
+		end
+		for _ = 1, 50 do
+			-- Underdog Arc is the only one so far; #205's other two and #206 add more
+			expect(PackRoller.roll(starters, LAST_BEFORE_PITY, rng)[1]).toBe("UnderdogArc")
+		end
+	end)
+
 	it("treats a count past the pity pack as the pity pack (Config.Packs.PityEvery lowered later)", function()
 		local _, nextPity = PackRoller.roll(allOwned(), Config.Packs.PityEvery + 5, Random.new(1))
 		expect(nextPity).toBe(0)
