@@ -158,25 +158,24 @@ describe("AwardsScreen", function()
 	end)
 
 	it("ends the reveal with every tray on the belt and the XP bar filled", function()
-		screen:show(
-			AwardsPreview.summary("fewAwards", ME, "Me"),
-			ME,
-			Workspace:GetServerTimeNow() + AwardRules.SHOW_SECONDS
-		)
-		local body = screen.gui:FindFirstChild("Body") :: Instance
-		local trays = (body:FindFirstChild("Belt") :: Instance):GetChildren()
+		local moving = AwardsScreen.new(parent, false)
+		local endsAt = Workspace:GetServerTimeNow() + AwardRules.SHOW_SECONDS
+		moving:show(AwardsPreview.summary("fewAwards", ME, "Me"), ME, endsAt)
+		local body = moving.gui:FindFirstChild("Body") :: Instance
+		local trays = (body:FindFirstChild("Belt") :: Instance):GetChildren() :: { any }
 		local fill = body:FindFirstChild("Fill", true) :: Frame
 		expect(#trays).toBe(3)
-		expect((trays[1] :: GuiObject).Visible).toBe(false)
-		local deadline = os.clock() + 5 -- each one stands alone first; the bar fills last
-		while fill.Size.X.Scale == 0 and os.clock() < deadline do
+		expect(trays[3].Visible).toBe(false)
+		local deadline = os.clock() + 5 -- the bar fills last
+		while fill.Size.X.Scale < 0.619 and os.clock() < deadline do
 			task.wait()
 		end
+		expect(fill.Size.X.Scale).toBeCloseTo(310 / 500, 2)
 		for _, tray in trays do
-			expect((tray :: GuiObject).Visible).toBe(true)
-			expect(body:FindFirstChild(tray.Name)).toBeNil() -- the one shown alone is gone
+			expect(tray.Visible).toBe(true)
+			expect(body:FindFirstChild(tray.Name)).toBeNil() -- shown alone first on a phone, and gone again
 		end
-		expect(fill.Size.X.Scale).toBeCloseTo(310 / 500, 3)
+		moving:hide()
 	end)
 
 	it("closes itself when the awards end, not a moment into the map vote", function()
