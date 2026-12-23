@@ -88,6 +88,10 @@ describe("PacksSounds.between", function()
 		end
 	end)
 
+	it("has no sound to start over while the machine waits: its hum loops in PacksController", function()
+		expect(PacksSounds.between("Idle", -1, 60, false)).toEqual({})
+	end)
+
 	it("starts the summary once and is quiet for rows it doesn't know", function()
 		expect(PacksSounds.between("Summary", -1, 60, false)).toEqual({ "Summary" })
 		expect(PacksSounds.between("Nope", -1, 60, false)).toEqual({})

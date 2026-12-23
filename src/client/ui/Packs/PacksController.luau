@@ -21,18 +21,56 @@ local PacksController = {}
 
 local ANSWER_TIMEOUT = 5 -- seconds; a lost answer must not lock the machine
 
+-- The machine's hum, here because a SoundManifest entry plays once and this one loops. Creator Store, Roblox-licensed
+-- (Pro Sound Effects, uploaded by ProSoundEffects): Transformer Hum 1 (SFX), 36 s; id checked 2026-12-22 (#181).
+local HUM = "rbxassetid://9112889082"
+local HUM_VOLUME = 0.15
+
 local screen: PacksScreen.Screen? = nil
 local send: () -> () = function() end
 local request = 0 -- counts presses, so a late timeout can't end a newer one
 local waiting = false
 local later: { { Types.PackCard } } = {} -- opened packs that answered too late to show at once
+local hum: AudioPlayer? = nil
+local humming = false
 
 local function refuse(s: PacksScreen.Screen, reason: Types.PackRefusal)
 	Sfx.play("Refused")
 	PacksScreen.refuse(s, PacksModel.refusal(reason))
 end
 
-local function cue(rows: string, from: number, to: number, levelUp: boolean)
+local function newHum(): AudioPlayer
+	local bus = Sfx.bus("Sfx")
+	local player = Instance.new("AudioPlayer")
+	player.Name = "MachineHum"
+	player.Asset = HUM
+	player.Volume = HUM_VOLUME
+	player.Looping = true
+	local wire = Instance.new("Wire")
+	wire.SourceInstance = player
+	wire.TargetInstance = bus
+	wire.Parent = player
+	player.Parent = bus.Parent
+	hum = player
+	return player
+end
+
+local function setHum(on: boolean)
+	if on == humming then
+		return
+	end
+	humming = on
+	local player = hum or newHum()
+	if on then
+		player:Play()
+	else
+		player:Stop()
+	end
+end
+
+-- Runs on every frame the screen is open, with the rows it draws.
+function PacksController.cue(rows: string, from: number, to: number, levelUp: boolean)
+	setHum(rows == "Idle")
 	for _, name in PacksSounds.between(rows, from, to, levelUp) do
 		Sfx.play(name)
 	end
@@ -126,11 +164,16 @@ function PacksController.start()
 		PacksModel.oddsRows(PackOdds.tiers(Cards.all())),
 		PacksModel.pity(),
 		GuiService.ReducedMotionEnabled,
-		{ vend = vend, idle = idle, skipped = skipped, cue = cue }
+		{ vend = vend, idle = idle, skipped = skipped, cue = PacksController.cue }
 	)
 	screen = s
 	GuiService:GetPropertyChangedSignal("ReducedMotionEnabled"):Connect(function()
 		PacksScreen.setReducedMotion(s, GuiService.ReducedMotionEnabled)
+	end)
+	s.gui:GetPropertyChangedSignal("Enabled"):Connect(function()
+		if not s.gui.Enabled then
+			setHum(false) -- a closed screen sends no more cues
+		end
 	end)
 
 	-- Remotes waits for the server's folder, so connect once the screen is up.

@@ -34,7 +34,7 @@ local FLIPS: { [string]: { [string]: string } } = table.freeze({
 
 local function build(rows: string): { Cue }
 	if rows == "Idle" then
-		return { { t = 0, name = "MachineHum" } }
+		return {} -- these rows start over every 2 s, so PacksController loops the hum instead
 	elseif rows == "Summary" then
 		return { { t = 0, name = "Summary" } }
 	end
@@ -67,7 +67,7 @@ local show: { string } = {}
 for rows in PacksTiming :: any do
 	CUES[rows] = build(rows)
 	for _, cue in CUES[rows] do
-		if rows ~= "Idle" and rows ~= "Summary" and not table.find(show, cue.name) then
+		if rows ~= "Summary" and not table.find(show, cue.name) then
 			table.insert(show, cue.name)
 		end
 	end
