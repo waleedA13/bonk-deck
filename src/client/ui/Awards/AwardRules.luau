@@ -96,7 +96,7 @@ local AWARDS: { Def } = {
 local AwardRules = {}
 
 AwardRules.SHOW_SECONDS = 6 -- the screen's whole time, agreed on #25; the map vote follows with its own 10
-AwardRules.LATE_SECONDS = 1 -- a summary this long after the awards started skips the reveal
+AwardRules.LATE_SECONDS = 0.5 -- a summary this long after the awards started skips the show (AwardsMotion)
 
 -- Ranks `a` before `b`: higher stat, then more round wins, then a human over a bot, then the lower id.
 local function before(stat: (StatLine) -> number): (StatLine, StatLine) -> boolean
@@ -207,6 +207,14 @@ function AwardRules.xpFraction(levelXp: number, xpToNext: number): number
 		return 0
 	end
 	return math.clamp(count(levelXp) / xpToNext, 0, 1)
+end
+
+-- The same before this match's XP came in.
+-- shortcut: after a level up the old level's own need is not in the reward, so the new one's (one step more) stands
+-- in for it; send it along if the bar must start exactly right
+function AwardRules.xpFractionBefore(reward: Reward): number
+	local full = if reward.levelsGained > 0 then reward.xpToNext else 0
+	return AwardRules.xpFraction(math.max(0, full + reward.levelXp - reward.xp), reward.xpToNext)
 end
 
 return AwardRules

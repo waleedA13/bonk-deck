@@ -12,6 +12,8 @@ local Workspace = game:GetService("Workspace")
 local AwardRules = require(script.Parent.AwardRules)
 local AwardsController = require(script.Parent.AwardsController)
 
+local BOT = -1001 -- the first id the server gives a bot; -1 to -8 are Studio's own test players
+
 local AwardsPreview = {}
 
 local function line(id: number, name: string, fields: { [string]: any }): AwardRules.StatLine
@@ -54,7 +56,7 @@ function AwardsPreview.summary(scenario: string, me: number, myName: string): Aw
 		line(2, "Bean", { roundWins = 1, knockedOut = 5, dodges = 12, shots = 25, hits = 9, cards = 4 }),
 		line(me, myName, { roundWins = 1, knockouts = 2, knockedOut = 4, cards = 7, shots = 30, hits = 12 }),
 		line(4, "Tofu", { knockouts = 1, knockedOut = 4, shots = 50, hits = 9, cards = 6 }),
-		line(-1, "Bot Gary", { isBot = true, knockedOut = 5, selfOuts = 3, shots = 20, hits = 6, cards = 6 }),
+		line(BOT, "Bot Gary", { isBot = true, knockedOut = 5, selfOuts = 3, shots = 20, hits = 6, cards = 6 }),
 		line(6, "Zoey_x", { left = true, knockedOut = 2, cards = 2 }),
 	}
 	local winner: number? = 1
@@ -73,7 +75,7 @@ function AwardsPreview.summary(scenario: string, me: number, myName: string): Aw
 		winner = me
 		players[1].roundWins, players[3].roundWins = 1, 3
 	elseif scenario == "botWinner" then
-		winner = -1
+		winner = BOT
 		players[1].roundWins, players[5].roundWins = 0, 3
 	elseif scenario == "fewAwards" then
 		for _, l in players do

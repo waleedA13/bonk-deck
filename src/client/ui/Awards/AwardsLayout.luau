@@ -47,7 +47,7 @@ export type Layout = {
 	name: Rect,
 	stats: { Rect },
 	trays: { Rect },
-	solo: Rect, -- one tray alone, big, before the row (when not `detailed`)
+	big: Rect, -- the middle tray of a group, before the row (when not `detailed`)
 	rewards: Rect,
 	continue: Rect,
 	detailed: boolean, -- the row's trays have room for the award's name
@@ -132,6 +132,17 @@ function AwardsLayout.trophy(tray: Rect, rows: Rows): Rect
 	return Rect.new(x, y, x + size, y + size)
 end
 
+-- Where a phone's group of big trays stands, side by side in the middle.
+function AwardsLayout.group(layout: Layout, count: number): { Rect }
+	local big = layout.big
+	local trays = {}
+	for i = 1, count do
+		local x = (i - (count + 1) / 2) * 1.06 * big.Width
+		trays[i] = Rect.new(big.Min.X + x, big.Min.Y, big.Max.X + x, big.Max.Y)
+	end
+	return trays
+end
+
 -- `safe`: the safe area's size. `names`: what stands on each tray, in order.
 function AwardsLayout.fit(safe: Vector2, names: { string }): Layout
 	local w, h = safe.X, safe.Y
@@ -141,11 +152,18 @@ function AwardsLayout.fit(safe: Vector2, names: { string }): Layout
 	local top = h - bar - tray - 3 * gap -- what the winner and the signs get
 	local trayY = top + gap
 
+	local detailed = tray >= DETAILED_FROM
+	local bigHeight = math.max(tray, DETAILED_FROM + 4)
+	local bigTop = trayY + tray - bigHeight
+	-- A phone's big trays reach up over the row, so its signs end above their trophies and fill what is left.
+	local above = AwardsLayout.LIFT - AwardsLayout.DETAILED.trophy[1]
+	local signs = if detailed then top else bigTop - above * bigHeight - 1
+
 	local winnerWidth = 1.2 * top
 	local side = math.min((w - winnerWidth) / 2 - 2 * gap, 1.9 * top)
 	local left, right = w / 2 - winnerWidth / 2 - gap - side, w / 2 + winnerWidth / 2 + gap
 	local function sign(x: number, y: number, width: number, height: number): Rect
-		return Rect.new(x, y * top, x + width, (y + height) * top)
+		return Rect.new(x, y * signs, x + width, (y + height) * signs)
 	end
 	local half = (side - gap) / 2
 
@@ -171,21 +189,22 @@ function AwardsLayout.fit(safe: Vector2, names: { string }): Layout
 		x += width + gap
 	end
 
-	local soloHeight = math.max(tray, DETAILED_FROM + 4)
-	local soloWidth = 1.05 * soloHeight
+	local bigWidth = 1.05 * bigHeight
 	local barY = h - gap - bar
 	local continueWidth = math.max(150, 0.2 * w)
 	local unit = top / (LunchSet.COUNTER_BACK - LunchSet.HATCH_TOP) -- the winner stands on the counter's far edge
-	local detailed = tray >= DETAILED_FROM
 	return {
 		unit = unit,
 		centre = Vector2.new(w / 2, top - LunchSet.COUNTER_BACK * unit),
 		winner = Rect.new((w - winnerWidth) / 2, 0, (w + winnerWidth) / 2, top),
-		title = sign(left, 0.1, side, 0.42),
-		name = sign(left, 0.63, side, 0.3),
-		stats = { sign(right, 0.12, half, 0.78), sign(right + half + gap, 0.12, half, 0.78) },
+		title = if detailed then sign(left, 0.1, side, 0.42) else sign(left, 0.03, side, 0.46),
+		name = if detailed then sign(left, 0.63, side, 0.3) else sign(left, 0.53, side, 0.47),
+		stats = {
+			sign(right, if detailed then 0.12 else 0.05, half, if detailed then 0.78 else 0.9),
+			sign(right + half + gap, if detailed then 0.12 else 0.05, half, if detailed then 0.78 else 0.9),
+		},
 		trays = trays,
-		solo = Rect.new((w - soloWidth) / 2, trayY + tray - soloHeight, (w + soloWidth) / 2, trayY + tray),
+		big = Rect.new((w - bigWidth) / 2, bigTop, (w + bigWidth) / 2, trayY + tray),
 		rewards = Rect.new(gap, barY, w - 2 * gap - continueWidth, barY + bar),
 		continue = Rect.new(w - gap - continueWidth, barY, w - gap, barY + bar),
 		detailed = detailed,

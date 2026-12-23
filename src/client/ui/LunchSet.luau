@@ -47,7 +47,7 @@ local function picture(name: string, stage: Frame, id: string, x: number, y: num
 	image.Parent = stage
 end
 
-function LunchSet.new(gui: ScreenGui): LunchSet
+function LunchSet.new(gui: Instance): LunchSet
 	local wall = frame("Wall", gui)
 	wall.BackgroundColor3 = WALL
 	local counter = frame("Counter", gui)

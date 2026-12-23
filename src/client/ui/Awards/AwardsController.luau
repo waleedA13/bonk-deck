@@ -7,6 +7,7 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
+local CombatInput = require(script.Parent.Parent.Parent.Weapons.CombatInput)
 local AwardRules = require(script.Parent.AwardRules)
 local AwardsScreen = require(script.Parent.AwardsScreen)
 
@@ -53,6 +54,10 @@ function AwardsController.show(summary: AwardRules.Summary, endsAt: number)
 	s.reducedMotion = GuiService.ReducedMotionEnabled
 	s:show(summary, player.UserId, endsAt)
 	while s.gui.Enabled and not menuOpen(playerGui) do
+		-- Settings and LEAVE THE MATCH? turn combat off while they are open, and clear the selection as they close.
+		if (CombatInput.get().Fire.Parent :: InputContext).Enabled then
+			s:select()
+		end
 		task.wait(0.2)
 	end
 	s:hide()

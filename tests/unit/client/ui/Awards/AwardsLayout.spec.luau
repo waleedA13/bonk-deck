@@ -102,7 +102,7 @@ describe("AwardsLayout.fit", function()
 			for count = 0, 6 do
 				local l = AwardsLayout.fit(safe, first(LONG, count))
 				expect(#l.trays).toBe(count)
-				for _, rect in { l.winner, l.title, l.name, l.rewards, l.continue, l.solo, l.stats[1], l.stats[2] } do
+				for _, rect in { l.winner, l.title, l.name, l.rewards, l.continue, l.stats[1], l.stats[2] } do
 					expect(inside(rect, safe)).toBe(true)
 				end
 				for _, rect in l.trays do
@@ -127,10 +127,26 @@ describe("AwardsLayout.fit", function()
 		end
 	end)
 
-	it("keeps the tray shown alone off the winner's name", function()
+	it("keeps a phone's group of big trays, trophies and all, on the screen and off every sign", function()
 		for _, safe in SCREENS do
 			local l = AwardsLayout.fit(safe, LONG)
-			expect(overlap(l.solo, l.name)).toBe(false)
+			for count = 1, if l.detailed then 0 else 3 do
+				local big = AwardsLayout.group(l, count)
+				expect(#big).toBe(count)
+				for i, tray in big do
+					local lift = AwardsLayout.LIFT * tray.Height
+					local raised = Rect.new(tray.Min.X, tray.Min.Y - lift, tray.Max.X, tray.Max.Y - lift)
+					local trophy = AwardsLayout.trophy(raised, AwardsLayout.DETAILED)
+					expect(inside(tray, safe)).toBe(true)
+					if i < count then
+						expect(overlap(tray, big[i + 1])).toBe(false)
+					end
+					for _, sign in { l.title, l.name, l.stats[1], l.stats[2] } do
+						expect(overlap(raised, sign)).toBe(false)
+						expect(overlap(trophy, sign)).toBe(false)
+					end
+				end
+			end
 		end
 	end)
 
@@ -191,7 +207,7 @@ describe("AwardsLayout.fit", function()
 		end
 	end)
 
-	it("shows each award alone first only where the row has no room for its name", function()
+	it("shows the awards big first only where the row has no room for their names", function()
 		expect(AwardsLayout.fit(SCREENS[1], LONG).detailed).toBe(false)
 		expect(AwardsLayout.fit(SCREENS[3], LONG).detailed).toBe(false)
 		expect(AwardsLayout.fit(SCREENS[7], LONG).detailed).toBe(true)

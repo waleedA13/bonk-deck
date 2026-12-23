@@ -221,6 +221,25 @@ describe("AwardRules.xpFraction", function()
 		expect(AwardRules.xpFraction(5, 0)).toBe(0)
 		expect(AwardRules.xpFraction(0 / 0, 100)).toBe(0)
 	end)
+
+	it("starts where the bar stood before the match", function()
+		local reward: AwardRules.Reward = {
+			xp = 70,
+			brainCells = 35,
+			won = false,
+			levelsGained = 0,
+			level = 4,
+			levelXp = 170,
+			xpToNext = 200,
+			brainCellsTotal = 410,
+			packsGained = 0,
+		}
+		expect(AwardRules.xpFractionBefore(reward)).toBe(0.5)
+		reward.levelsGained, reward.levelXp = 1, 20 -- 50 of the 70 filled the old level
+		expect(AwardRules.xpFractionBefore(reward)).toBe(0.75)
+		reward.xp = 900 -- more than a whole level
+		expect(AwardRules.xpFractionBefore(reward)).toBe(0)
+	end)
 end)
 
 describe("AwardRules.nameOf", function()
