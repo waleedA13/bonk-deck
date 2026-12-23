@@ -24,7 +24,7 @@ export type Builder = {
 
 export type Totals = { cards: number, aura: number, brainrot: number }
 
--- What the status line says, and how: a rule to fix (Danger), ready or saved (Action), or a save on its way.
+-- What the status line says, and how: a rule to fix, ready to save, saved, or a save on its way.
 export type Status = { text: string, kind: "Problem" | "Ready" | "Saved" | "Saving", canSave: boolean }
 
 local function cost(b: Builder, id: string): number?
@@ -141,10 +141,10 @@ function DeckBuilderModel.check(b: Builder): (boolean, Types.DeckRefusal?, strin
 	return DeckRules.check(DeckBuilderModel.cards(b), b.owned, b.lookup)
 end
 
--- A new DeckState while a deck is half built (a pack opened, say) keeps the player's unsaved edits.
+-- A new DeckState (a save's, or a pack opened while a deck is half built) keeps the deck on the page.
 function DeckBuilderModel.merge(old: Builder?, fresh: Builder): Builder
-	-- An empty deck is an edit too, unless there was no saved deck to empty.
-	if old and (next(old.counts) ~= nil or #old.saved > 0) and not DeckBuilderModel.isSaved(old) then
+	-- Only this page changes the saved deck, so what is on it stays. An empty deck too, unless none was ever saved.
+	if old and (next(old.counts) ~= nil or #old.saved > 0) then
 		fresh.counts = old.counts
 	end
 	return fresh
@@ -243,19 +243,19 @@ function DeckBuilderModel.status(
 	if saving then
 		return { text = "SAVING...", kind = "Saving", canSave = false }
 	end
-	if reply and not reply.ok then
-		return {
-			text = DeckBuilderModel.message(reply.reason or "BadPayload", reply.cardId, totals, memeMode),
-			kind = "Problem",
-			canSave = true,
-		}
-	end
 	local ok, reason, cardId = DeckBuilderModel.check(b)
 	if not ok then
 		return {
 			text = DeckBuilderModel.message(reason :: Types.DeckRefusal, cardId, totals, memeMode),
 			kind = "Problem",
 			canSave = false,
+		}
+	end
+	if reply and not reply.ok then
+		return {
+			text = DeckBuilderModel.message(reply.reason or "BadPayload", reply.cardId, totals, memeMode),
+			kind = "Problem",
+			canSave = true,
 		}
 	end
 	if DeckBuilderModel.isSaved(b) then

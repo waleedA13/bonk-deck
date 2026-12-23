@@ -17,7 +17,7 @@ export type Sound = {
 	source: string,
 	volume: number, -- 0..1 before the player's Sfx and Master sliders
 	pitch: { number }?, -- { min, max } PlaybackSpeed jitter
-	maxLength: number?, -- s from the take's start; a longer take stops here
+	maxLength: number?, -- s of the file from the take's start; a longer take stops here (heard for maxLength / pitch)
 	starts: { number }?, -- s of silence to skip, one per id, so the hit lands on the play call
 	gains: { number }?, -- times `volume`, one per id, so a quiet recording matches its family
 	rare: boolean?, -- plays seconds apart at most, so one take is enough
@@ -174,6 +174,262 @@ SoundManifest.Sounds = table.freeze({
 				volume = 0.3,
 				pitch = { 0.97, 1.03 },
 				delay = 0.18,
+			},
+		} :: { Sound },
+	},
+	-- Food launcher (#157), the wind-up: one ratchet turn for each of the three pulls that press the jelly down.
+	LauncherCrank = {
+		ids = {
+			"rbxassetid://9118043063",
+			"rbxassetid://9118043348",
+		},
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Ratchet Comic 1, 2 (SFX), 0.7 to 1.0 s; picked by shakoifish-dotcom 2026-12-23 (#181)",
+		volume = 0.4,
+		pitch = { 0.97, 1.03 },
+		maxLength = 0.28,
+		starts = { 0.09, 0.05 },
+		rare = true,
+		layers = {
+			{
+				ids = {
+					"rbxassetid://9118043063",
+					"rbxassetid://9118043348",
+				},
+				source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Ratchet Comic 1, 2 (SFX), 0.7 to 1.0 s; picked by shakoifish-dotcom 2026-12-23 (#181)",
+				volume = 0.4,
+				pitch = { 0.97, 1.03 },
+				maxLength = 0.28,
+				starts = { 0.09, 0.05 },
+				delay = 0.29,
+			},
+			{
+				ids = {
+					"rbxassetid://9118043063",
+					"rbxassetid://9118043348",
+				},
+				source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Ratchet Comic 1, 2 (SFX), 0.7 to 1.0 s; picked by shakoifish-dotcom 2026-12-23 (#181)",
+				volume = 0.4,
+				pitch = { 0.97, 1.03 },
+				maxLength = 0.28,
+				starts = { 0.09, 0.05 },
+				delay = 0.59,
+			},
+		} :: { Sound },
+	},
+	-- Food launcher, the jelly springs off the arm: a deep hollow pipe thump with a rubbery bounce, played lower, on top.
+	LauncherThump = {
+		ids = {
+			"rbxassetid://9114578351",
+			"rbxassetid://9114578152",
+			"rbxassetid://9114578275",
+		},
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Giant Pvc Pipe Big Rubber Mallet Hits 6, 3, 4 (SFX), 1.3 to 2.2 s; picked by shakoifish-dotcom 2026-12-23 (#181)",
+		volume = 0.6,
+		pitch = { 0.97, 1.03 },
+		maxLength = 0.45,
+		layers = {
+			{
+				ids = {
+					"rbxassetid://9113863528",
+					"rbxassetid://9113863785",
+				},
+				source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Comic Tube Bounce 2, 8 (SFX), 0.5 s; picked by shakoifish-dotcom 2026-12-23 (#181)",
+				volume = 0.45,
+				pitch = { 0.78, 0.84 },
+				starts = { 0.03, 0.005 },
+			},
+		} :: { Sound },
+	},
+	-- Food launcher, the flight: a slide whistle falling the whole way, slowed so its fall lasts the 1.5 s flight.
+	-- Listed twice, so a second launcher fired within the flight gets its own player and cuts nothing off.
+	LauncherWhistle = {
+		ids = {
+			"rbxassetid://9119198140",
+			"rbxassetid://9119198140",
+		},
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Slide Whistle 4 (SFX), 1.3 s; picked by shakoifish-dotcom 2026-12-23 (#181)",
+		volume = 0.8,
+		pitch = { 0.55, 0.55 },
+		maxLength = 0.825,
+		starts = { 0.08, 0.08 },
+		gains = { 4, 4 },
+		rare = true,
+	},
+	-- Vampire Fangs, your hit heals you: toy teeth snap once, then one toy piano key twice, the second a third higher.
+	VampireFangsHeal = {
+		ids = {
+			"rbxassetid://9119055161",
+			"rbxassetid://9119055963",
+			"rbxassetid://9119056218",
+		},
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Shark Bite Smaller Teeth Snaps 4, 7, 10 (SFX), 0.3 to 0.5 s; picked by shakoifish-dotcom 2026-12-23 (#181)",
+		volume = 0.4,
+		pitch = { 0.97, 1.05 },
+		starts = { 0.015, 0.011, 0.01 },
+		layers = {
+			{
+				ids = { "rbxassetid://9120218320" },
+				source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Toy Piano Grand Hitting Each Key 6 (SFX), 4 s; picked by shakoifish-dotcom 2026-12-23 (#181)",
+				volume = 0.9,
+				pitch = { 1, 1 },
+				maxLength = 0.22,
+				gains = { 1.5 },
+				delay = 0.08,
+			},
+			{
+				ids = { "rbxassetid://9120218320" },
+				source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Toy Piano Grand Hitting Each Key 6 (SFX), 4 s; picked by shakoifish-dotcom 2026-12-23 (#181)",
+				volume = 0.9,
+				pitch = { 1.26, 1.26 },
+				maxLength = 0.4,
+				gains = { 1.5 },
+				delay = 0.18,
+			},
+		} :: { Sound },
+	},
+	-- Thicc Skin, you are hit: a slap on a rubber raft, with a quiet wobble just behind it.
+	ThiccSkinHurt = {
+		ids = {
+			"rbxassetid://9118736023",
+			"rbxassetid://9118736388",
+			"rbxassetid://9118736375",
+			"rbxassetid://9118736386",
+		},
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Rubber Raft Slapping Punching 2, 4, 5, 3 (SFX), 1.7 to 2.4 s; picked by shakoifish-dotcom 2026-12-23 (#181)",
+		volume = 0.8,
+		pitch = { 0.95, 1.03 },
+		maxLength = 0.25,
+		starts = { 0.013, 0.366, 0.426, 0.361 },
+		gains = { 1.25, 1.2, 1.1, 0.75 },
+		layers = {
+			{
+				ids = {
+					"rbxassetid://9112752667",
+					"rbxassetid://9112752910",
+				},
+				source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Bubble Wobble Comic Bloops Slight Rhythm 2, 4 (SFX), 0.7 to 1.3 s; picked by shakoifish-dotcom 2026-12-23 (#181)",
+				volume = 0.25,
+				pitch = { 0.97, 1.03 },
+				maxLength = 0.18,
+				starts = { 0.125, 0.064 },
+				gains = { 0.6, 1 },
+				delay = 0.05,
+			},
+		} :: { Sound },
+	},
+	-- Extra Crispy, over your own hit: one celery crunch for the fried chicken bite, with a hint of sizzle.
+	ExtraCrispyHit = {
+		ids = {
+			"rbxassetid://9113734831",
+			"rbxassetid://9113734737",
+			"rbxassetid://9113734745",
+		},
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Celery Breaks 2, 1, 3 (SFX), 1.3 to 2.2 s; picked by shakoifish-dotcom 2026-12-23 (#181)",
+		volume = 0.75,
+		pitch = { 0.97, 1.03 },
+		maxLength = 0.16,
+		starts = { 0.503, 0.473, 0.443 },
+		gains = { 1, 1.8, 1 },
+		layers = {
+			{
+				ids = {
+					"rbxassetid://9119166425",
+					"rbxassetid://9119165650",
+				},
+				source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Sizzle Short And Explosive Sear 13, 4 (SFX), 1.4 s; picked by shakoifish-dotcom 2026-12-23 (#181)",
+				volume = 0.12,
+				pitch = { 0.97, 1.03 },
+				maxLength = 0.2,
+				starts = { 0.102, 0.207 },
+			},
+		} :: { Sound },
+	},
+	-- Moon Shoes, the jump: a hollow boink that bends up. The same takes as VoteTap, which only plays on the map vote.
+	MoonShoesJump = {
+		ids = {
+			"rbxassetid://9113537810",
+			"rbxassetid://9113537940",
+			"rbxassetid://9113537936",
+		},
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Boink Wet Suction Pop Blip Hollow 2, 4, 5 (SFX), 1.0 to 1.2 s; picked by shakoifish-dotcom 2026-12-23 (#181)",
+		volume = 0.45,
+		pitch = { 0.97, 1.04 },
+		maxLength = 0.3,
+		starts = { 0.055, 0.067, 0.354 },
+	},
+	-- Moon Shoes, the landing: a springy boink that bends down into a soft sofa thud.
+	MoonShoesLand = {
+		ids = {
+			"rbxassetid://9113854411",
+			"rbxassetid://9113854234",
+			"rbxassetid://9113854527",
+		},
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Comic Boinks 2, 1, 5 (SFX), 0.7 to 1.0 s; picked by shakoifish-dotcom 2026-12-23 (#181)",
+		volume = 0.9,
+		pitch = { 0.97, 1.03 },
+		maxLength = 0.3,
+		starts = { 0.009, 0.013, 0.014 },
+		gains = { 1.2, 1.1, 1 },
+		layers = {
+			{
+				ids = { "rbxassetid://9114457494" },
+				source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Fist Hit Sofa 1 (SFX), 0.4 s; picked by shakoifish-dotcom 2026-12-23 (#181)",
+				volume = 0.45,
+				pitch = { 0.95, 1.02 },
+				maxLength = 0.2,
+				delay = 0.05,
+			},
+		} :: { Sound },
+	},
+	-- Triple Jump, a jump in the air: a mouth-blown puff.
+	TripleJumpAir = {
+		ids = {
+			"rbxassetid://9117017471",
+			"rbxassetid://9117017335",
+			"rbxassetid://9117019318",
+		},
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Mouth Poof Blowing A Burst Of Air 2, 1, 10 (SFX), 0.7 to 1.0 s; picked by shakoifish-dotcom 2026-12-23 (#181)",
+		volume = 0.65,
+		pitch = { 0.97, 1.04 },
+		maxLength = 0.28,
+		starts = { 0.011, 0.035, 0.004 },
+		gains = { 1.9, 1.9, 1.5 },
+	},
+	-- Bigger Mag, the reload ends: a hollow plastic lid snaps shut, then one button click three times, a step higher each.
+	BiggerMagReload = {
+		ids = { "rbxassetid://9117531572" },
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Plastic Ice Chest 2 (SFX), 0.8 s; picked by shakoifish-dotcom 2026-12-23 (#181)",
+		volume = 0.4,
+		pitch = { 0.97, 1.03 },
+		maxLength = 0.27,
+		rare = true,
+		layers = {
+			{
+				ids = { "rbxassetid://9119716036" },
+				source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Switch Cassette Deck Dbx Buttons Clicks 9 (SFX), 0.4 s; picked by shakoifish-dotcom 2026-12-23 (#181)",
+				volume = 1,
+				pitch = { 1, 1 },
+				maxLength = 0.1,
+				starts = { 0.049 },
+				delay = 0.1,
+			},
+			{
+				ids = { "rbxassetid://9119716036" },
+				source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Switch Cassette Deck Dbx Buttons Clicks 9 (SFX), 0.4 s; picked by shakoifish-dotcom 2026-12-23 (#181)",
+				volume = 1,
+				pitch = { 1.12, 1.12 },
+				maxLength = 0.1,
+				starts = { 0.049 },
+				delay = 0.18,
+			},
+			{
+				ids = { "rbxassetid://9119716036" },
+				source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Switch Cassette Deck Dbx Buttons Clicks 9 (SFX), 0.4 s; picked by shakoifish-dotcom 2026-12-23 (#181)",
+				volume = 1,
+				pitch = { 1.26, 1.26 },
+				maxLength = 0.1,
+				starts = { 0.049 },
+				delay = 0.26,
 			},
 		} :: { Sound },
 	},
