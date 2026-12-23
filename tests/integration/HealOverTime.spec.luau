@@ -1,6 +1,7 @@
 --!strict
--- Healing cards (#105) through the real combat step: Hot Spring's card, the server's samples of the body, the ticks,
--- and the pause outside the Storm circle. Rigs and made-up times, so nothing waits.
+-- Healing cards through the real combat step: Hot Spring (#105) and Snack Break (#205), the server's samples of the
+-- body, the ticks, the `Healing` signal and the pause outside the Storm circle. Rigs and made-up times, so nothing
+-- waits.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
@@ -23,21 +24,11 @@ local DT = 1 / CombatConfig.HistoryHz
 local TICK = CombatConfig.HealTickSeconds
 local BASE = Vector3.new(-3000, 50, 0)
 
--- Snack Break's shape (#205), test only: the same kind, restarted by shooting.
-local SNACK: any = {
-	id = "TestSnack",
-	name = "Test Snack",
-	rarity = "Mid",
-	type = "Upgrade",
-	target = "Self",
-	effects = { { kind = "heal", perSecond = 3, waitSeconds = 3, restartsOn = "Shooting" } },
-}
-
 local clock = 80000
 local nextId = 700000
 local made: { { id: number, model: Model, player: any } } = {}
 
-type Body = { id: number, root: BasePart, humanoid: Humanoid, player: any }
+type Body = { id: number, root: BasePart, humanoid: Humanoid, player: any, attributes: { [string]: any } }
 
 -- A tracked rig with `cards`, at `health`. `bot`: a bot's negative id and no Player behind it.
 local function body(cards: { any }, health: number, bot: boolean?): Body
@@ -55,19 +46,22 @@ local function body(cards: { any }, health: number, bot: boolean?): Body
 	humanoid.Parent = model
 	model.PrimaryPart = root
 	model.Parent = workspace
+	local attributes: { [string]: any } = {}
 	local player: any = {
 		UserId = id,
 		Character = model,
 		GetNetworkPing = function(_self)
 			return 0
 		end,
-		SetAttribute = function(_self, _name, _value) end,
+		SetAttribute = function(_self, name, value)
+			attributes[name] = value
+		end,
 	}
 	CombatService.setBuild(id, CardBuild.new(cards))
 	CombatService.track(id, model, if bot then nil else player, clock)
 	humanoid.Health = health
 	table.insert(made, { id = id, model = model, player = player })
-	return { id = id, root = root, humanoid = humanoid, player = player }
+	return { id = id, root = root, humanoid = humanoid, player = player, attributes = attributes }
 end
 
 -- Runs combat for `seconds` at the sample rate, `each(secondsIn)` before every frame.
@@ -84,6 +78,17 @@ end
 
 local function hotSpring(): Cards.Card
 	return Cards.get("HotSpring") :: Cards.Card
+end
+
+local function snackBreak(): Cards.Card
+	return Cards.get("SnackBreak") :: Cards.Card
+end
+
+-- An accepted shot from where the body stands.
+local function shoot(b: Body, shotId: number)
+	local origin = b.root.Position + Vector3.new(0, CombatConfig.ChestHeight, 0)
+	local fire = { shotId = shotId, origin = origin, direction = Vector3.xAxis, firedAt = clock }
+	expect((CombatService.request(b.player, fire, clock))).toBe(true)
 end
 
 afterEach(function()
@@ -206,20 +211,79 @@ describe("healing over time (#105)", function()
 		expect(b.humanoid.Health > 45).toBe(true)
 	end)
 
-	it("restarts on shooting, not moving, for a card that says so (#205's Snack Break)", function()
-		local b = body({ SNACK }, 40)
+	it("restarts on shooting, not moving, for Snack Break (#205)", function()
+		local b = body({ snackBreak() }, 40)
 		run(4, function(s)
 			b.root.Position = BASE + Vector3.new(16 * s, 0, 0)
 		end)
 		local before = b.humanoid.Health
 		expect(before > 40).toBe(true)
-		local origin = b.root.Position + Vector3.new(0, CombatConfig.ChestHeight, 0)
-		local fire = { shotId = 1, origin = origin, direction = Vector3.xAxis, firedAt = clock }
-		expect((CombatService.request(b.player, fire, clock))).toBe(true)
+		shoot(b, 1)
 		run(2.9)
 		expect(b.humanoid.Health).toBe(before)
 		run(1)
 		expect(b.humanoid.Health > before).toBe(true)
+	end)
+
+	it("keeps Snack Break's wait going through a hit (#205, owner)", function()
+		local b = body({ snackBreak() }, 80)
+		run(2.5)
+		CombatService.hazardHits("FoodLauncher", 20, BASE, clock, { { victim = b.id } })
+		expect(b.humanoid.Health).toBe(60)
+		run(1.5)
+		expect(b.humanoid.Health > 60).toBe(true)
+	end)
+
+	it("says so in `Healing` while ticks raise health, and only then (#205, for the effects)", function()
+		local b = body({ snackBreak() }, 90)
+		expect(b.attributes.Healing).toBe(false)
+		run(2.9)
+		expect(b.attributes.Healing).toBe(false)
+		run(1.2)
+		expect(b.attributes.Healing).toBe(true)
+		shoot(b, 1)
+		run(2 * TICK)
+		expect(b.attributes.Healing).toBe(false)
+		run(10) -- full health again long before this
+		expect(b.humanoid.Health).toBe(b.humanoid.MaxHealth)
+		expect(b.attributes.Healing).toBe(false)
+	end)
+
+	it("sends `Healing` when it changes, not every tick", function()
+		local b = body({ snackBreak() }, 10)
+		local sent = 0
+		b.player.SetAttribute = function(_self, name, _value)
+			sent += if name == "Healing" then 1 else 0
+		end
+		run(10)
+		expect(sent).toBe(1)
+	end)
+
+	it("clears `Healing` when the body is knocked out, goes away or starts a new life", function()
+		local b = body({ snackBreak() }, 10)
+		run(4)
+		expect(b.attributes.Healing).toBe(true)
+		CombatService.hazardHits("FoodLauncher", 500, BASE, clock, { { victim = b.id } })
+		run(2 * TICK)
+		expect(b.attributes.Healing).toBe(false)
+
+		local gone = body({ snackBreak() }, 10)
+		run(4)
+		expect(gone.attributes.Healing).toBe(true)
+		CombatService.untrack(gone.id)
+		expect(gone.attributes.Healing).toBe(false)
+
+		local menu = body({ snackBreak() }, 10)
+		run(4)
+		expect(menu.attributes.Healing).toBe(true)
+		CombatService.forget(menu.player, true) -- MENU mid-match: the Player stays, and its attributes with it
+		expect(menu.attributes.Healing).toBe(false)
+
+		local again = body({ snackBreak() }, 10)
+		run(4)
+		expect(again.attributes.Healing).toBe(true)
+		CombatService.track(again.id, again.root.Parent :: Model, again.player, clock)
+		expect(again.attributes.Healing).toBe(false)
 	end)
 end)
 
@@ -271,7 +335,7 @@ describe("the healing pause outside the Storm circle (#105, owner on #113)", fun
 		"stops whoever the circle shrinks past; back inside, Hot Spring waits its second and Snack Break heals",
 		function()
 			clock = started
-			local b, snack = body({ hotSpring() }, 1), body({ SNACK }, 40)
+			local b, snack = body({ hotSpring() }, 1), body({ snackBreak() }, 40)
 			b.root.Position, snack.root.Position = spot, spot
 			run(5)
 			expect(b.humanoid.Health > 15).toBe(true)
@@ -283,6 +347,7 @@ describe("the healing pause outside the Storm circle (#105, owner on #113)", fun
 			expect(RoundService.outsideStorm(spot, clock)).toBe(true)
 			expect(b.humanoid.Health).toBe(1)
 			expect(snack.humanoid.Health).toBe(40)
+			expect(snack.attributes.Healing).toBe(false)
 
 			b.root.Position, snack.root.Position = centre, centre -- moving restarts Hot Spring's second, not Snack Break's 3
 			run(0.9)

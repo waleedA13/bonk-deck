@@ -2,10 +2,12 @@
 -- How much a card helps in a straight fight (#26): a seeded duel simulation on the real weapon stats, card stacking
 -- and hit multipliers. Two fighters face each other and fire as fast as their weapon allows; each shot hits with
 -- `hitChance`, a hit is a headshot with `headChance`. Magazines, reloads, the 2x last noodle, the hit caps,
--- health, shields, heal on hit, streaks and Butter Fingers are all counted. `fight` plays one fight and hands back what
--- each fighter has left (shield, cursed reloads spent, time unhit, ammo), so a round of several fights doesn't refill them.
+-- health, shields, heal on hit, streaks, Butter Fingers, Main Character Energy (a duel is the last two players, so it
+-- always counts: too much for a round of several fights) and Underdog Arc's damage (#205) are all counted. `fight`
+-- plays one fight and hands back what each fighter has left (shield, cursed reloads spent, time unhit, ammo), so a
+-- round of several fights doesn't refill them.
 --
--- What it can't see: movement (Zoomies, Moon Shoes, Triple Jump), dodge drops (Banana Drop), projectile speed
+-- What it can't see: movement (Zoomies, Moon Shoes, Triple Jump, Underdog Arc's speed), dodge drops (Banana Drop), projectile speed
 -- (Rocket Noodles: hit chance in a real fight), marks (Sauce Trail), ambushes (Mewing Streak: in a straight trade the
 -- bonus is gone at the first hit taken), healing over time (Hot Spring: a duel doesn't know who stands still; Snack
 -- Break: nobody here stops shooting), cover, the storm and more than two players.
@@ -26,6 +28,7 @@ export type Fighter = {
 	curses: { string }?, -- Curse card ids on this fighter (they are the Leader)
 	hitChance: number?, -- this fighter's aim, in place of Options.hitChance (a better or worse player)
 	carry: Carry?, -- what an earlier fight this round left them; nil: a fresh spawn
+	winsBehind: number?, -- round wins behind the Leader (Underdog Arc, #205); nil: 0
 }
 
 -- What a fighter has left after a fight, for their next fight in the same round. Health isn't kept: the plan's FFA
@@ -42,6 +45,7 @@ export type Options = {
 	headChance: number, -- share of hits that are headshots
 	streakSeconds: number, -- seconds each fighter has gone unhit when the duel starts (Mewing Streak)
 	maxSeconds: number, -- a duel still going after this long is a draw
+	winsBehind: number?, -- cardValue only: how far behind the Leader it prices a card; nil: MEASURED_WINS_BEHIND
 }
 
 -- A fighter's numbers once their cards are counted. The PascalCase fields are the card stats.
@@ -58,12 +62,15 @@ export type Stats = {
 	healFraction: number,
 	airJumps: number,
 	streaks: { { everySeconds: number, bonus: number, maxBonus: number, weight: number } },
+	damageBonus: number, -- Main Character Energy and Underdog Arc (#205): multiplies every hit, like a streak
 	reloadCurses: { { mul: number, uses: number } }, -- Butter Fingers style: the next `uses` reloads take x`mul`
 }
 
 local BASE_HEALTH = 100 -- GDD
 local MAX_HIT_MULTIPLIER = 2.5 -- CombatConfig.MaxHitMultiplier (server); the spec checks they match
 local MAX_HIT_DAMAGE = 99 -- CombatConfig.MaxHitDamage (server, #205), checked the same way
+
+local MEASURED_WINS_BEHIND = 2 -- where Underdog Arc reaches its max, so its rarity limit holds at its strongest
 
 CardPower.MaxHitMultiplier = MAX_HIT_MULTIPLIER
 CardPower.MaxHitDamage = MAX_HIT_DAMAGE
@@ -122,8 +129,10 @@ function CardPower.stats(fighter: Fighter): Stats
 		healFraction = 0,
 		airJumps = 0,
 		streaks = {},
+		damageBonus = 1,
 		reloadCurses = {},
 	}
+	local lastTwo, behind = 0, 0
 	for _, id in fighter.cards do
 		local card = Cards.get(id)
 		assert(card, `CardPower: unknown card {id}`)
@@ -152,9 +161,15 @@ function CardPower.stats(fighter: Fighter): Stats
 					maxBonus = streak.maxBonus,
 					weight = weight,
 				})
+			elseif effect.kind == "lastTwo" then
+				lastTwo += (effect :: CardTypes.LastTwoEffect).bonus * weight -- a duel is the last two
+			elseif effect.kind == "underdog" and copy == 1 then
+				local underdog = effect :: CardTypes.UnderdogEffect
+				behind += math.min((fighter.winsBehind or 0) * underdog.bonus, underdog.maxBonus)
 			end
 		end
 	end
+	stats.damageBonus = (1 + lastTwo) * (1 + behind)
 	local curses: { string } = fighter.curses or {}
 	local seen: { [string]: boolean } = {}
 	for _, id in curses do
@@ -258,6 +273,7 @@ local function shoot(shooter: Live, target: Live, t: number, rng: Random, option
 	local uncapped = stats.Damage
 		* math.min(multiplier, MAX_HIT_MULTIPLIER)
 		* streakMultiplier(stats, t - shooter.lastHitAt)
+		* stats.damageBonus
 	local damage = math.min(uncapped, MAX_HIT_DAMAGE)
 	local blocked = math.min(target.shield, damage)
 	target.shield -= blocked
@@ -342,6 +358,8 @@ function CardPower.measurable(card: CardTypes.Card): boolean
 			return true
 		elseif effect.kind == "curse" and (effect :: CardTypes.CurseEffect).stat ~= nil then
 			return true
+		elseif effect.kind == "lastTwo" or effect.kind == "underdog" then
+			return true -- #205: the damage; the duel can't see Underdog Arc's move speed
 		elseif effect.kind == "weapon" then
 			return true -- #177: the duel fires the card's weapon instead of the starter
 		end
@@ -353,6 +371,7 @@ end
 -- build without it, averaged over every weapon pairing (WeaponConfig.Order: the starter and both card weapons, #177).
 -- A weapon card (#177) is measured from the starter only: the same fighter with the starter against with the card's
 -- weapon, against every weapon. 0.1 means 50% becomes 60%. nil: the duel can't see it.
+-- Underdog Arc (#205) is priced 2 wins behind, its most, unless `options.winsBehind` says otherwise.
 -- `holding` is what the fighter already has (one copy each by default: none).
 function CardPower.cardValue(id: string, rng: Random, trials: number, holding: { string }?, options: Options?): number?
 	local card = Cards.get(id)
@@ -361,11 +380,12 @@ function CardPower.cardValue(id: string, rng: Random, trials: number, holding: {
 	end
 	local isWeapon = card.effects[1] ~= nil and card.effects[1].kind == "weapon"
 	local mineList: { string } = if isWeapon then { WeaponConfig.DefaultWeaponId } else WeaponConfig.Order
+	local winsBehind = (options and options.winsBehind) or MEASURED_WINS_BEHIND
 	local total, pairs = 0, 0
 	for _, mine in mineList do
 		for _, theirs in WeaponConfig.Order do
-			local base: Fighter = { weapon = mine, cards = table.clone(holding or {}) }
-			local with: Fighter = { weapon = mine, cards = table.clone(holding or {}) }
+			local base: Fighter = { weapon = mine, cards = table.clone(holding or {}), winsBehind = winsBehind }
+			local with: Fighter = { weapon = mine, cards = table.clone(holding or {}), winsBehind = winsBehind }
 			if card.type == "Curse" then
 				with.curses = { id }
 			else

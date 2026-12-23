@@ -44,6 +44,9 @@ require(script.Rounds.MenuFocus).start()
 -- #84: food launchers (plates, the jelly's ring and its damage), during rounds only; reads the round loop's phases.
 require(script.Interactives.FoodLauncherService).start()
 
+-- #101: Grandma's Backyard's trampolines, sprinkler and gnome turret, during rounds only, on a map that has them.
+require(script.Interactives.BackyardService).start()
+
 -- Banana Drop (#66): every round phase change clears the peels on the floor.
 local BananaPeels = require(script.Movement.BananaPeels)
 RoundService.onPhase(function()
