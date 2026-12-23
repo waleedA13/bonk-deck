@@ -29,6 +29,7 @@ describe("Rubber Chicken Blaster card", function()
 			type = "Upgrade",
 			target = "Self",
 			effects = { { kind = "weapon", weapon = "ChickenBlaster" } },
+			image = "rbxassetid://82845890041283",
 		})
 	end)
 
@@ -37,7 +38,7 @@ describe("Rubber Chicken Blaster card", function()
 	end)
 
 	it("shows the weapon and its numbers", function()
-		expect(CardText.effectLine(card())).toBe("Get the Rubber Chicken Blaster: 20 damage, 4 shots/s, 12 ammo")
+		expect(CardText.effectLine(card())).toBe("Weapon: 20 damage, 4 shots/s, 12 ammo")
 	end)
 
 	it("puts the Rubber Chicken Blaster in slot 2, and a 2nd copy is never offered", function()

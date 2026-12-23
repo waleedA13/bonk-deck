@@ -1060,6 +1060,22 @@ describe("CombatService: the starter pistol, weapon cards and swaps (#177)", fun
 		CombatService.forget(player)
 	end)
 
+	it("lets a newly drafted weapon card override the kept one and equips it", function()
+		local t = freshTime()
+		local player = combatant("Redraft", Vector3.zero, t)
+		grant(player, "NoodleSniper", t)
+		menuThenPlay(player, t + 60)
+		expect(player:GetAttribute("CardWeapon")).toBe("NoodleSniper")
+		grant(player, "ChickenBlaster", t + 61) -- the next draft closes with the other weapon card
+		expect(WeaponStats.cardWeapon(player.UserId)).toBe("ChickenBlaster")
+		expect(WeaponStats.equipped(player.UserId)).toBe("ChickenBlaster")
+		expect(player:GetAttribute("Weapon")).toBe("ChickenBlaster")
+		expect(player:GetAttribute("CardWeapon")).toBe("ChickenBlaster")
+		expect(player:GetAttribute("Ammo")).toBe(BLASTER.MagSize)
+		expect((pick(player, "NoodleSniper", t + 62))).toBe(false) -- slot 2 holds one weapon
+		CombatService.forget(player)
+	end)
+
 	it("drops the kept card weapon when the player leaves the server", function()
 		local t = freshTime()
 		local player = combatant("Leaver", Vector3.zero, t)

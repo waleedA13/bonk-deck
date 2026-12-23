@@ -24,8 +24,8 @@ local WORDS = table.freeze({
 	drops = table.freeze({ BananaPeel = "banana peel" }),
 	marks = table.freeze({ SauceTrail = "leaves a sauce trail" }),
 	nothing = "No extra effect from another copy",
-	-- #177: "Get the Rubber Chicken Blaster: 20 damage, 4 shots/s, 12 ammo". The weapon's name is its displayName.
-	weapon = "Get the %s",
+	-- #177: "Weapon: 20 damage, 4 shots/s, 12 ammo". No name: it is the card's title, and repeating it didn't fit the box.
+	weapon = "Weapon",
 	weaponDamage = "damage",
 	weaponRate = "shots/s",
 	weaponAmmo = "ammo",
@@ -77,12 +77,12 @@ local function curseLine(effect: CardTypes.CurseEffect): string
 	return `{number(effect.seconds :: number)} s: the Leader {markWords}`
 end
 
--- "Get the Pool Noodle Sniper: 35 damage, 0.8 shots/s, 4 ammo, last shot x2": the weapon's own base numbers (Vee),
+-- "Weapon: 35 damage, 0.8 shots/s, 4 ammo, last shot x2": the weapon's own base numbers (Vee),
 -- before any card or curse changes them.
 local function weaponLine(effect: CardTypes.WeaponEffect): string
 	local stats = WeaponConfig.Weapons[effect.weapon]
 	if not stats then
-		return string.format(WORDS.weapon, effect.weapon)
+		return `{WORDS.weapon}: {effect.weapon}`
 	end
 	local parts = {
 		`{number(stats.Damage)} {WORDS.weaponDamage}`,
@@ -92,7 +92,7 @@ local function weaponLine(effect: CardTypes.WeaponEffect): string
 	if stats.lastShotMultiplier > 1 then
 		table.insert(parts, `{WORDS.weaponLastShot} x{number(stats.lastShotMultiplier)}`)
 	end
-	return `{string.format(WORDS.weapon, stats.displayName)}: {table.concat(parts, ", ")}`
+	return `{WORDS.weapon}: {table.concat(parts, ", ")}`
 end
 
 -- One effect's words for the `copy`th copy, or nil when that copy adds nothing through it.

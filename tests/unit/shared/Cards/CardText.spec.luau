@@ -165,14 +165,12 @@ describe("CardText weapon cards (#177)", function()
 	end
 
 	it("names the weapon with its exact numbers from WeaponConfig, number first", function()
-		expect(CardText.effectLine(weaponCard("ChickenBlaster"))).toBe(
-			"Get the Rubber Chicken Blaster: 20 damage, 4 shots/s, 12 ammo"
-		)
+		expect(CardText.effectLine(weaponCard("ChickenBlaster"))).toBe("Weapon: 20 damage, 4 shots/s, 12 ammo")
 	end)
 
 	it("adds the last-shot multiplier when the weapon has one (the 2x last noodle)", function()
 		expect(CardText.effectLine(weaponCard("NoodleSniper"))).toBe(
-			"Get the Pool Noodle Sniper: 35 damage, 0.8 shots/s, 4 ammo, last shot x2"
+			"Weapon: 35 damage, 0.8 shots/s, 4 ammo, last shot x2"
 		)
 	end)
 

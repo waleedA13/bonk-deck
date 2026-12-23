@@ -2,7 +2,7 @@
 -- The round state machine (#13), pure: which phase follows which, and how long each lasts.
 --   Intermission (waits for Match.MinPlayers, then counts down) -> Round 1 -> Draft -> Round 2 -> ... -> MatchEnd ->
 --   Intermission. A won match goes from its last Round straight to MatchEnd; so does a match with too few players
---   left to play it. Weapon picks are open only in the Intermission (GDD: "pick 1 per match", #12).
+--   left to play it.
 -- Spec: tests/unit/server/Rounds/RoundFlow.spec.luau
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
