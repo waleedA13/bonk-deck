@@ -17,6 +17,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local Fighters = require(script.Parent.Parent.Fighters)
 local VfxBudget = require(script.Parent.VfxBudget)
 local VfxPool = require(script.Parent.VfxPool)
 local CombatFx = require(script.Parent.CombatFx)
@@ -311,8 +312,7 @@ end
 
 local connection: RBXScriptConnection? = nil
 
--- Plays every Remotes.Knockout on the victim's character. Bots (#22) have no Player yet; they get confetti once
--- #22 says how a client finds a bot's model.
+-- Plays every Remotes.Knockout on the victim's body, a player's or a bot's.
 function Knockout.start()
 	if connection then
 		return
@@ -323,11 +323,10 @@ function Knockout.start()
 		if not Knockout.valid(payload) then
 			return
 		end
-		local player = Players:GetPlayerByUserId(payload.victim)
 		local camera = Workspace.CurrentCamera
 		Knockout.play(
 			payload,
-			player and player.Character,
+			Fighters.find(payload.victim),
 			Players.LocalPlayer.UserId,
 			camera and camera.CFrame.Position
 		)
