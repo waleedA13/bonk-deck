@@ -83,6 +83,7 @@ describe("LeaveBox", function()
 	end)
 
 	it("lets both buttons be pressed: a sticker, and all that sits in it, can't be by default", function()
+		box.open()
 		for _, button in { box.stay :: Instance, box.gui:FindFirstChild("Leave", true) :: Instance } do
 			local object: Instance = button
 			while object ~= box.gui do
