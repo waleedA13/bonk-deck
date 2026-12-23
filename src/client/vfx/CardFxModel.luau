@@ -142,6 +142,26 @@ function CardFxModel.onHit(state: State, payload: { attacker: number, victim: nu
 	}
 end
 
+-- A held card's sound (#181) and the moment of its holder's it belongs to. "hit": they hit someone, "hurt": they are hit.
+CardFxModel.SOUNDS = table.freeze({
+	jump = { MoonShoes = "MoonShoesJump" },
+	land = { MoonShoes = "MoonShoesLand" },
+	airJump = { TripleJump = "TripleJumpAir" },
+	hit = { VampireFangs = "VampireFangsHeal", ExtraCrispy = "ExtraCrispyHit" },
+	hurt = { ThiccSkin = "ThiccSkinHurt" },
+	reload = { BiggerMag = "BiggerMagReload" },
+} :: { [string]: { [string]: string } })
+
+function CardFxModel.sounds(state: State, playerId: number, moment: string): { string }
+	local names: { string } = {}
+	for cardId, name in CardFxModel.SOUNDS[moment] do
+		if CardFxModel.holds(state, playerId, cardId) then
+			table.insert(names, name)
+		end
+	end
+	return names
+end
+
 -- Whether Zoomies' speed lines show: running near full speed on the ground. `wasOn` gives the gap between the on
 -- and off lines.
 function CardFxModel.zooming(wasOn: boolean, speed: number, walkSpeed: number, grounded: boolean): boolean

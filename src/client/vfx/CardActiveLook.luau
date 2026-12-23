@@ -412,7 +412,7 @@ local function step()
 		for _, layer in g.layers do
 			done = done and frame >= layer.f1 + 2
 		end
-		if done or g.root.Parent == nil then
+		if done or not g.root:IsDescendantOf(Workspace) then
 			recycle(g)
 			table.remove(live, n)
 		elseif g.view == "own" or visible(camera, g) then
@@ -435,7 +435,7 @@ function CardActiveLook.play(effect: string, view: View, root: BasePart, opts: O
 	local o: Options = opts or {}
 	local all = CardFxTiming.effects[effect]
 	local camera = Workspace.CurrentCamera
-	if all == nil or root.Parent == nil or camera == nil then
+	if all == nil or not root:IsDescendantOf(Workspace) or camera == nil then
 		return false
 	end
 	if view == "world" then

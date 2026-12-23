@@ -55,6 +55,24 @@ describe("CardBurst", function()
 		root:Destroy()
 	end)
 
+	it("ends the lasting mark when its body leaves the world", function()
+		upload()
+		local body = Instance.new("Model")
+		local root = Instance.new("Part")
+		root.Anchored = true
+		root.Parent = body
+		body.Parent = Workspace
+		CardBurst.play("ExtraCrispy", root, true, 0, function(): Vector3?
+			return Vector3.zero
+		end)
+		expect(CardBurst.stepAt(root, 10) > 0).toBe(true)
+		body.Parent = nil -- a respawn on the client: the old character is unparented, its parts still inside it
+		expect(CardBurst.stepAt(root, 20)).toBe(0)
+		body.Parent = Workspace
+		expect(CardBurst.stepAt(root, 30)).toBe(0) -- ended, not only hidden
+		body:Destroy()
+	end)
+
 	it(
 		"gives every card a beat order, layers and pictures that exist, and a face gone before the hand lets go",
 		function()

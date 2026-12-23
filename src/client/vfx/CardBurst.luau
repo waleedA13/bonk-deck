@@ -745,6 +745,10 @@ end
 -- Moves and emits one play as of `now`; returns how many particles it emitted. A place that is not on screen (the gun
 -- put away, the card let go) draws nothing: its beats and marks pass by.
 local function advance(root: BasePart, a: Active, now: number): number
+	if not root:IsDescendantOf(Workspace) then -- a respawned character is unparented with its parts still inside it
+		CardBurst.cancel(root)
+		return 0
+	end
 	local camera = Workspace.CurrentCamera
 	local part, recipe, emitted = a.rig.part, a.recipe, 0
 	local light, flash = lights[part], recipe.light
@@ -816,11 +820,7 @@ end
 local function step()
 	local now = os.clock()
 	for root, a in active do
-		if root.Parent == nil then
-			CardBurst.cancel(root)
-		else
-			advance(root, a, now)
-		end
+		advance(root, a, now)
 	end
 end
 

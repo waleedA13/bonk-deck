@@ -2,6 +2,7 @@
 -- When each held card's effect fires (#138), as moments and not auras: Zoomies while sprinting on the ground, Moon
 -- Shoes on jump and landing, Triple Jump on the air jump, Vampire Fangs / Extra Crispy on your shots and hits, Thicc
 -- Skin when you are hit, Rocket Noodles and Spam Clicker on shots and their hits, Bigger Mag as a reload finishes.
+-- Bots (#22) show theirs too. Only your own cards are heard: Sfx has no place in the world.
 -- Who holds what comes from CardFxModel (fed by CardPicked); the look is CardActiveLook's (CardFxTiming). Every
 -- client reads every holder's motion from the root's velocity, since other players' Humanoid states don't replicate
 -- and air jumps send no event. Nothing here waits on or changes gameplay: a hit's effect plays when the server
@@ -13,6 +14,8 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local Fighters = require(script.Parent.Parent.Fighters)
+local Sfx = require(script.Parent.Parent.sfx.Sfx)
 local CardActiveLook = require(script.Parent.CardActiveLook)
 local CardFxModel = require(script.Parent.CardFxModel)
 
@@ -36,20 +39,28 @@ local lastInk = 0
 local rayParams = RaycastParams.new()
 rayParams.FilterType = Enum.RaycastFilterType.Exclude
 
-local function rootOf(player: Player?): BasePart?
-	local character = player and player.Character
+local function rootOf(id: number): BasePart?
+	local character = Fighters.find(id)
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	return if root and root:IsA("BasePart") then root else nil
 end
 
 -- Your own effects in first person, everyone else's on their character. Reduced motion keeps the effects on the
 -- gun, hands and target and drops the ones that fill the screen.
-local function play(effect: string, player: Player, root: BasePart, opts: CardActiveLook.Options?): boolean
+local function play(effect: string, id: number, root: BasePart, opts: CardActiveLook.Options?): boolean
 	local o: CardActiveLook.Options = opts or {}
 	if GuiService.ReducedMotionEnabled then
 		o.screen = false
 	end
-	return CardActiveLook.play(effect, if player == Players.LocalPlayer then "own" else "world", root, o)
+	return CardActiveLook.play(effect, if id == Players.LocalPlayer.UserId then "own" else "world", root, o)
+end
+
+local function sound(s: CardFxModel.State, id: number, moment: string)
+	if id == Players.LocalPlayer.UserId then
+		for _, name in CardFxModel.sounds(s, id, moment) do
+			Sfx.play(name)
+		end
+	end
 end
 
 local function holdsAnyMotion(s: CardFxModel.State, id: number): boolean
@@ -73,8 +84,10 @@ local function step(dt: number)
 		return
 	end
 	local seen: { [Model]: boolean } = {}
-	for _, player in Players:GetPlayers() do
-		local character = player.Character
+	local bots = Fighters.bots()
+	for id in s.held do
+		local player = Players:GetPlayerByUserId(id)
+		local character = if player then player.Character else bots[id]
 		local root = character and character:FindFirstChild("HumanoidRootPart")
 		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 		if
@@ -83,7 +96,7 @@ local function step(dt: number)
 			or not root:IsA("BasePart")
 			or humanoid == nil
 			or humanoid.Health <= 0
-			or not holdsAnyMotion(s, player.UserId)
+			or not holdsAnyMotion(s, id)
 		then
 			continue
 		end
@@ -96,13 +109,15 @@ local function step(dt: number)
 		local v = root.AssemblyLinearVelocity
 		local onGround = grounded(character, root, humanoid)
 		local event = CardFxModel.motion(t.motion, v.Y, onGround, dt)
-		local id = player.UserId
+		if event then
+			sound(s, id, event)
+		end
 		if event == "jump" and CardFxModel.holds(s, id, "MoonShoes") then
-			play("MoonShoes", player, root)
+			play("MoonShoes", id, root)
 		elseif event == "land" and CardFxModel.holds(s, id, "MoonShoes") then
-			play("MoonShoes", player, root, { clock = "land" }) -- same key: an early landing ends the launch
+			play("MoonShoes", id, root, { clock = "land" }) -- same key: an early landing ends the launch
 		elseif event == "airJump" and CardFxModel.holds(s, id, "TripleJump") then
-			play("TripleJump", player, root)
+			play("TripleJump", id, root)
 		end
 		if CardFxModel.holds(s, id, "Zoomies") then
 			local flat = Vector3.new(v.X, 0, v.Z).Magnitude
@@ -111,7 +126,7 @@ local function step(dt: number)
 			t.stride += dt
 			if t.zooming and t.stride >= STRIDE then -- the loop restarts each stride while sprinting
 				t.stride = 0
-				play("Zoomies", player, root)
+				play("Zoomies", id, root)
 			elseif was and not t.zooming then -- takeoff or the sprint's end stops it at once
 				t.stride = STRIDE
 				CardActiveLook.cancel(root, "Zoomies")
@@ -135,10 +150,10 @@ function CardActiveFx.refresh(s: CardFxModel.State)
 		end
 	end
 	local any = false
-	for _, player in Players:GetPlayers() do
-		local id = player.UserId
+	for id in s.held do
 		any = any or holdsAnyMotion(s, id)
-		if CardFxModel.holds(s, id, "BiggerMag") and not reloadSignals[player] then
+		local player = Players:GetPlayerByUserId(id) -- a bot's reload isn't sent to clients
+		if player and CardFxModel.holds(s, id, "BiggerMag") and not reloadSignals[player] then
 			reloadSignals[player] = player:GetAttributeChangedSignal("ReloadEndsAt"):Connect(function()
 				local endsAt = player:GetAttribute("ReloadEndsAt")
 				if typeof(endsAt) ~= "number" then
@@ -149,16 +164,16 @@ function CardActiveFx.refresh(s: CardFxModel.State)
 				local lead = RELOAD_LEAD / CardFxModel.FPS
 				task.delay(math.max(endsAt - Workspace:GetServerTimeNow() - lead, 0), function()
 					local now = state -- cleared at match end: the watch stays, the effect doesn't
-					local held = now ~= nil and CardFxModel.holds(now, player.UserId, "BiggerMag")
-					local root = rootOf(player)
-					if held and player:GetAttribute("ReloadEndsAt") == endsAt and root then
-						play("BiggerMag", player, root, { at = -RELOAD_LEAD })
+					local held = now ~= nil and CardFxModel.holds(now, id, "BiggerMag")
+					local root = rootOf(id)
+					if now and held and player:GetAttribute("ReloadEndsAt") == endsAt and root then
+						play("BiggerMag", id, root, { at = -RELOAD_LEAD })
+						task.delay(lead, sound, now, id, "reload")
 					end
 				end)
 			end)
 		end
 	end
-	any = any and CardActiveLook.hasPictures() -- nothing to draw, nothing to watch for
 	if any and heartbeat == nil then
 		heartbeat = RunService.Heartbeat:Connect(step)
 	elseif not any and heartbeat then
@@ -169,11 +184,13 @@ end
 
 function CardActiveFx.onHit(s: CardFxModel.State, payload: { attacker: number, victim: number, position: Vector3 })
 	local fx = CardFxModel.onHit(s, payload)
-	local me = Players.LocalPlayer
-	local attacker, victim = Players:GetPlayerByUserId(payload.attacker), Players:GetPlayerByUserId(payload.victim)
+	local me = Players.LocalPlayer.UserId
+	local attacker, victim = payload.attacker, payload.victim
 	local attackerRoot, victimRoot = rootOf(attacker), rootOf(victim)
 	local hit = payload.position
-	if attacker and attackerRoot then
+	sound(s, attacker, "hit")
+	sound(s, victim, "hurt")
+	if attackerRoot then
 		if fx.fangs then
 			play("VampireFangs", attacker, attackerRoot, { hit = hit, minFrame = 0 })
 		end
@@ -194,7 +211,7 @@ function CardActiveFx.onHit(s: CardFxModel.State, payload: { attacker: number, v
 			play("SpamClicker", attacker, attackerRoot, o)
 		end
 	end
-	if fx.thicc and victim and victimRoot then
+	if fx.thicc and victimRoot then
 		local sockets = nil
 		if victim == me then -- the hit is on your own body: the plates brace on the side it came from
 			local camera = Workspace.CurrentCamera
@@ -209,27 +226,26 @@ end
 -- A shot by `attacker` from `origin` at `velocity` (studs/s): yours from FxController.shotFired, others' from
 -- Remotes.ShotFired.
 function CardActiveFx.onShot(s: CardFxModel.State, attacker: number, origin: Vector3, velocity: Vector3)
-	local player = Players:GetPlayerByUserId(attacker)
-	local root = rootOf(player)
-	if player == nil or root == nil or velocity.Magnitude < 0.001 then
+	local root = rootOf(attacker)
+	if root == nil or velocity.Magnitude < 0.001 then
 		return
 	end
 	if CardFxModel.holds(s, attacker, "RocketNoodles") then
 		play(
 			"RocketNoodles",
-			player,
+			attacker,
 			root,
 			{ clock = "flight", muzzle = origin, velocity = velocity, rate = FLIGHT_RATE }
 		)
 	end
 	if CardFxModel.holds(s, attacker, "SpamClicker") then
-		play("SpamClicker", player, root, { binding = "fire", muzzle = origin, velocity = velocity })
+		play("SpamClicker", attacker, root, { binding = "fire", muzzle = origin, velocity = velocity })
 	end
 	-- The hit cards' lead-in rides the shot itself; the bite and the crunch wait for the server's hit.
 	for _, cardId in { "VampireFangs", "ExtraCrispy" } do
 		if CardFxModel.holds(s, attacker, cardId) then
 			local o = { maxFrame = -1, at = -3, muzzle = origin, velocity = velocity, key = cardId .. "Shot" }
-			play(cardId, player, root, o)
+			play(cardId, attacker, root, o)
 		end
 	end
 end

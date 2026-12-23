@@ -6,6 +6,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local CardFxModel = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CardFxModel)
+local SoundManifest = require(StarterPlayer.StarterPlayerScripts.Client.sfx.SoundManifest)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -134,6 +135,34 @@ describe("CardFxModel.onHit", function()
 		expect(none.fangs).toBe(false)
 		expect(none.crispy).toBe(false)
 		expect(none.thicc).toBe(false)
+	end)
+end)
+
+describe("CardFxModel.sounds", function()
+	it("names the held card's sound for its moment, and none for anyone else or another moment", function()
+		local s = CardFxModel.new()
+		for _, cardId in { "MoonShoes", "TripleJump", "VampireFangs", "ExtraCrispy", "ThiccSkin", "BiggerMag" } do
+			CardFxModel.onPlayed(s, { playerId = 7, cardId = cardId })
+		end
+		expect(CardFxModel.sounds(s, 7, "jump")).toEqual({ "MoonShoesJump" })
+		expect(CardFxModel.sounds(s, 7, "land")).toEqual({ "MoonShoesLand" })
+		expect(CardFxModel.sounds(s, 7, "airJump")).toEqual({ "TripleJumpAir" })
+		expect(CardFxModel.sounds(s, 7, "hurt")).toEqual({ "ThiccSkinHurt" })
+		expect(CardFxModel.sounds(s, 7, "reload")).toEqual({ "BiggerMagReload" })
+		local hit = CardFxModel.sounds(s, 7, "hit")
+		table.sort(hit)
+		expect(hit).toEqual({ "ExtraCrispyHit", "VampireFangsHeal" })
+		expect(CardFxModel.sounds(s, 8, "jump")).toEqual({})
+		CardFxModel.clear(s)
+		expect(CardFxModel.sounds(s, 7, "jump")).toEqual({})
+	end)
+
+	it("only names sounds the manifest has", function()
+		for _, byCard in CardFxModel.SOUNDS do
+			for _, name in byCard do
+				expect(SoundManifest.Sounds[name]).never.toBeNil()
+			end
+		end
 	end)
 end)
 

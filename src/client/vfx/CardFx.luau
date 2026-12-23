@@ -15,6 +15,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
+local Fighters = require(script.Parent.Parent.Fighters)
 local CardActiveLook = require(script.Parent.CardActiveLook)
 local CardBurst = require(script.Parent.CardBurst)
 local CardArt = require(script.Parent.Parent.ui.CardIcons.CardArt)
@@ -313,7 +314,7 @@ local function stepFaces()
 		local since, leaves = now - held.hitsAt, held.leaves
 		local left = (since - leaves.at) / leaves.seconds -- 0 whole, 1 gone
 		local cf = held.place()
-		local respawned = key == OWN and ownRoot ~= nil and ownRoot.Parent == nil
+		local respawned = key == OWN and ownRoot ~= nil and not ownRoot:IsDescendantOf(Workspace)
 		if left >= 1 or (cf == nil and key ~= OWN) or respawned then
 			dropFace(key)
 			continue
@@ -442,13 +443,12 @@ local function step()
 	object.Visible = true
 end
 
--- Plays the card's moment for `playerId` (a Player.UserId). `character` overrides the player's own (the Studio
+-- Plays the card's moment for `playerId` (a Player.UserId, or a bot's id). `character` overrides the player's own (the Studio
 -- preview's stand-in), and is always seen from outside.
 function CardFx.play(cardId: string, playerId: number, character: Model?)
 	local me = Players.LocalPlayer
 	local own = playerId == me.UserId and character == nil
-	local player = Players:GetPlayerByUserId(playerId)
-	local model = character or (player and player.Character)
+	local model = character or Fighters.find(playerId)
 	local root = model and model:FindFirstChild("HumanoidRootPart")
 	local c = Cards.get(cardId)
 	local gunCard = CardFxModel.GUN_CARDS[cardId] == true

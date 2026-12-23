@@ -17,6 +17,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Types = require(ReplicatedStorage.Shared.Types)
+local Fighters = require(script.Parent.Parent.Fighters)
 local PlayerAnimations = require(script.Parent.Parent.Animation.PlayerAnimations)
 local Announcer = require(script.Parent.Parent.sfx.Announcer)
 local Sfx = require(script.Parent.Parent.sfx.Sfx)
@@ -37,7 +38,7 @@ local connections: { RBXScriptConnection } = {}
 local cards = CardFxModel.new() -- who holds which card, for the active effects
 local waiting = CardFxModel.newWaiting(nil) -- picks not played yet
 local HAND_WAIT = 2 -- s your card waits for the weapon to come up after a respawn, then it plays without the hand
--- Each player's body once a card can play on it. `freeAt`: when the card playing on it is done.
+-- Each player's and bot's body once a card can play on it. `freeAt`: when the card playing on it is done.
 type Body = { character: Model, spawnedAt: number, freeAt: number }
 local bodies: { [number]: Body } = {}
 
@@ -107,19 +108,19 @@ local function playDue(playerId: number)
 	end
 end
 
-local function onBody(player: Player, character: Model)
+local function onBody(id: number, character: Model)
 	local spawnedAt = os.clock()
-	bodies[player.UserId] = nil
+	bodies[id] = nil
 	if not character:WaitForChild("HumanoidRootPart", PlayerAnimations.WaitSeconds) then
 		return
 	end
 	local giveUp = os.clock() + HAND_WAIT
-	while player == Players.LocalPlayer and not Viewmodel.isShown() and os.clock() < giveUp do
+	while id == Players.LocalPlayer.UserId and not Viewmodel.isShown() and os.clock() < giveUp do
 		task.wait()
 	end
-	if #connections > 0 and player.Character == character then
-		bodies[player.UserId] = { character = character, spawnedAt = spawnedAt, freeAt = 0 }
-		playDue(player.UserId)
+	if #connections > 0 and Fighters.find(id) == character then
+		bodies[id] = { character = character, spawnedAt = spawnedAt, freeAt = 0 }
+		playDue(id)
 	end
 end
 
@@ -128,7 +129,7 @@ local function watchPlayer(player: Player)
 	table.insert(
 		connections,
 		player.CharacterAdded:Connect(function(character)
-			onBody(player, character)
+			onBody(player.UserId, character)
 		end)
 	)
 end
@@ -187,6 +188,9 @@ function FxController.start()
 	for _, player in Players:GetPlayers() do
 		watchPlayer(player)
 	end
+	Fighters.watchBots(connections, function(id, model)
+		task.spawn(onBody, id, model)
+	end)
 	Sfx.preload()
 end
 
