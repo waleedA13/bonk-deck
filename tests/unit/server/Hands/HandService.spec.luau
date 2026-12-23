@@ -250,7 +250,7 @@ describe("HandService refusals: the card stays and nothing else happens", functi
 			"Zoomies",
 			Vector3.zero,
 			{},
-			{ "Zoomies", 1 } :: any,
+			{ "Zoomies" },
 			{ request = 1 },
 			{ cardId = 5, request = 1 },
 			{ cardId = 0 / 0, request = 1 },
