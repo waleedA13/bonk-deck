@@ -263,8 +263,9 @@ function HitFeedback.shake(amount: number)
 	trauma = math.min(1, trauma + amount)
 	if not shaking then
 		shaking = true
-		-- After the camera scripts, so the roll applies to this frame's camera and never builds up.
-		RunService:BindToRenderStep(HitFeedback.SHAKE_BIND, Enum.RenderPriority.Camera.Value + 3, onShakeStep) -- after BonkAim (+1) and DodgeLean (+2)
+		-- After the camera scripts (BonkAim + 1, DodgeLean + 2), so the roll applies to this frame's camera and never
+		-- builds up, and before the viewmodel (+ 4, the full order is listed there), so the gun rolls with the view.
+		RunService:BindToRenderStep(HitFeedback.SHAKE_BIND, Enum.RenderPriority.Camera.Value + 3, onShakeStep)
 	end
 end
 
