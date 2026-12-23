@@ -63,7 +63,7 @@ local function buildGui(): (Frame, TextLabel, TextLabel)
 	screen.Name = Announcer.GUI_NAME
 	screen.ResetOnSpawn = false
 	screen.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
-	screen.DisplayOrder = 11
+	screen.DisplayOrder = 11 -- showCaption lifts MatchWin
 	local frame = Instance.new("Frame")
 	frame.Name = "Sticker"
 	frame.AnchorPoint = Vector2.new(0.5, 0)
@@ -137,7 +137,10 @@ local function showCaption(event: string, text: string, seconds: number)
 			top = crosshair + Announcer.CROSSHAIR_CLEAR
 		end
 	end
-	frame.Position = UDim2.new(0.5, 0, 0, top)
+	-- The map vote (#129) opens with MatchWin: over it (17 and 18), under the menus (20), between its countdown and VS.
+	local matchWin = event == "MatchWin"
+	screen.DisplayOrder = if matchWin then 19 else 11
+	frame.Position = if matchWin then UDim2.fromScale(0.5, 0.27) else UDim2.new(0.5, 0, 0, top)
 	frame.Visible = true
 	local scale = popScale :: UIScale
 	if GuiService.ReducedMotionEnabled then

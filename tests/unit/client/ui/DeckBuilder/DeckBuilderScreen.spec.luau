@@ -48,6 +48,18 @@ end
 local NO_OP = { add = function() end, remove = function() end, autoBuild = function() end, save = function() end }
 
 describe("DeckBuilderScreen", function()
+	it("centres the words of AUTO BUILD and SAVE DECK: as much room above as below", function()
+		local body = Instance.new("Frame")
+		body.Size = UDim2.fromOffset(1280, 720)
+		local screen = DeckBuilderScreen.new(body, parts(), NO_OP)
+		for _, slab in { screen.autoBuild, screen.save } do
+			local padding = slab.button:FindFirstChildOfClass("UIPadding") :: UIPadding
+			expect(padding.PaddingTop).toEqual(padding.PaddingBottom)
+		end
+		DeckBuilderScreen.destroy(screen)
+		body:Destroy()
+	end)
+
 	it("says it is loading, with SAVE off, before the first deck arrives", function()
 		local gui = Instance.new("ScreenGui")
 		local body = Instance.new("Frame")
@@ -59,6 +71,27 @@ describe("DeckBuilderScreen", function()
 		expect(screen.save.button.Interactable).toBe(false)
 		DeckBuilderScreen.destroy(screen)
 		expect(screen.content.Parent).toBeNil()
+		gui:Destroy()
+	end)
+
+	it("switches to the phone wording and taller deck names when a drawn deck becomes phone sized", function()
+		local gui = Instance.new("ScreenGui")
+		local body = Instance.new("Frame")
+		body.Size = UDim2.fromOffset(1280, 720)
+		body.Parent = gui
+		local screen = DeckBuilderScreen.new(body, parts(), NO_OP)
+		DeckBuilderScreen.draw(screen, builder(), { text = "READY TO SAVE", kind = "Ready", canSave = true })
+		local _, row = next(screen.rows)
+		local before = (row :: any).name.Size.Y.Scale
+		body.Size = UDim2.fromOffset(844, 390)
+		DeckBuilderScreen.fit(screen)
+		for _, tile in screen.tiles do
+			expect(string.find(tile.strip.Text, "ADD") == nil).toBe(true) -- the word pushed the count off the strip
+		end
+		expect((row :: any).name.Size.Y.Scale > before).toBe(true) -- room for two lines
+		local long, short = screen.tiles.VampireFangs, screen.tiles.BananaDrop
+		expect(long.name.Size.Y.Scale > short.name.Size.Y.Scale).toBe(true) -- three words, three lines
+		DeckBuilderScreen.destroy(screen)
 		gui:Destroy()
 	end)
 

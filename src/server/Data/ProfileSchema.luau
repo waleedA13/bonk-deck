@@ -36,6 +36,9 @@ export type PlayerData = {
 	decks: { Types.Deck },
 	packs: number, -- unopened card packs (#107): one per level gained, never sold
 	packPity: number, -- packs opened since the last pity pack (PackRoller)
+	-- The skin the player picked (#182): a skin id, or "" for no pick yet (then they wear the DefaultSkin). SkinService
+	-- checks it is still a skin they own first.
+	equippedSkin: string,
 }
 
 -- One migration step: changes `data` in place from schema N to N + 1. Must not yield.
@@ -117,7 +120,20 @@ local function newTemplate(): PlayerData
 		decks = {}, -- empty, so reconcile never fills into a saved deck; prepare adds the starter deck
 		packs = 0,
 		packPity = 0,
+		equippedSkin = "", -- added by #182 with no schema step: older saves get "" on their next load
 	}
+end
+
+-- The longest skin id a save holds (#182), in bytes; SkinRules.MaxIdLength matches it.
+ProfileSchema.MAX_SKIN_ID_LENGTH = 64
+
+-- Whether `value` can be saved as `equippedSkin`: valid UTF-8 of at most MAX_SKIN_ID_LENGTH bytes, and not empty
+-- unless `allowEmpty` ("" is "no pick yet", which only the defaults write).
+function ProfileSchema.isSkinId(value: unknown, allowEmpty: boolean?): boolean
+	if type(value) ~= "string" or #value > ProfileSchema.MAX_SKIN_ID_LENGTH or utf8.len(value) == nil then
+		return false
+	end
+	return allowEmpty == true or value ~= ""
 end
 
 -- A fresh copy of the defaults. Every player gets their own; there is no shared default table.
@@ -233,6 +249,9 @@ local function validate(data: { [string]: any }): string?
 	end
 	if not isWholeNumber(data.packPity, 0) then
 		return "packPity is not a whole number of 0 or more"
+	end
+	if not ProfileSchema.isSkinId(data.equippedSkin, true) then
+		return "equippedSkin is not a skin id"
 	end
 	return deckProblem(data.decks)
 end

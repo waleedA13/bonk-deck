@@ -273,21 +273,53 @@ describe("CombatService.request", function()
 		expect(ok).toBe(true)
 	end)
 
-	it("rejects an origin far from where the server had the shooter", function()
+	-- #214: a player moves their own character, so the server's copy trails what they see.
+	it("accepts a shot from a jumping player whose server copy is still lower", function()
 		local t = freshTime()
 		local shooter = combatant("Shooter", Vector3.zero, t)
-		local far = Vector3.new(0, 0, -(CombatConfig.MaxOriginOffset + 5))
-		local _, reason = CombatService.request(shooter, fire(1, far, Vector3.new(0, 0, -1), t), t)
-		expect(reason).toBe("OriginFar")
+		local muzzle = Vector3.new(0, 1.5 + 3.6, -2) -- 3.6 studs up on their own screen, about 0.08 s into a jump
+		local accepted, reason = CombatService.request(shooter, fire(1, muzzle, Vector3.new(0, 0, -1), t), t)
+		expect(reason).toBe(nil)
+		expect(accepted).toBe(true)
 	end)
 
-	it("rejects a muzzle pushed through a wall", function()
+	it("accepts a shot from a dashing player 16 studs ahead of the server's copy (measured in Studio)", function()
 		local t = freshTime()
 		local shooter = combatant("Shooter", Vector3.zero, t)
+		local muzzle = Vector3.new(0, 1.5, -16.1)
+		local _, reason = CombatService.request(shooter, fire(1, muzzle, Vector3.new(0, 0, -1), t), t)
+		expect(reason).toBe(nil)
+	end)
+
+	it("accepts a shot from a player who stepped out of cover the server still has them behind", function()
+		local t = freshTime()
+		-- Cover that ends at x = 1.5. On their own screen the player is already past its edge.
+		block(Vector3.new(-4.25, 0.75, -2), Vector3.new(11.5, 7.5, 1))
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local _, reason = CombatService.request(shooter, fire(1, Vector3.new(2, 1.5, -3), Vector3.new(0, 0, -1), t), t)
+		expect(reason).toBe(nil)
+	end)
+
+	it("rejects a muzzle claimed far from where the server had the shooter, and it does no damage", function()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local _, target = combatant("Target", Vector3.new(0, 0, -(CombatConfig.MaxOriginOffset + 8)), t)
+		local far = Vector3.new(0, 0, -(CombatConfig.MaxOriginOffset + 5))
+		local _, reason = CombatService.request(shooter, fire(1, far, Vector3.new(0, 0, -1), t), t)
+		CombatService.step(t + 1)
+		expect(reason).toBe("OriginFar")
+		expect(healthOf(target)).toBe(100)
+	end)
+
+	it("doesn't shoot through a wall with a muzzle claimed on its far side", function()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local _, target = combatant("Target", Vector3.new(0, 0, -20), t)
 		wall(Vector3.new(0, 0, -2))
-		local _, reason =
-			CombatService.request(shooter, fire(1, Vector3.new(0, 1.5, -3.5), Vector3.new(0, 0, -1), t), t)
-		expect(reason).toBe("OriginBlocked")
+		CombatService.request(shooter, fire(1, Vector3.new(0, 1.5, -3.5), Vector3.new(0, 0, -1), t), t)
+		local results = CombatService.step(t + 1)
+		expect(results[1].kind).toBe("Wall")
+		expect(healthOf(target)).toBe(100)
 	end)
 
 	it(
@@ -545,18 +577,17 @@ describe("CombatService.request", function()
 		expect(healthOf(target)).toBe(100 - STARTER.Damage)
 	end)
 
-	it("rejects a muzzle held up over full cover (periscope), measured from the chest", function()
+	it("does no damage with a muzzle held up over full cover (periscope): the shot leaves from the chest", function()
 		local t = freshTime()
 		-- Floor 3 below the root, 7.5-stud full cover 4 studs in front (top at root + 4.5).
 		block(Vector3.new(0, 0.75, -4), Vector3.new(20, 7.5, 1))
 		local shooter = combatant("Shooter", Vector3.zero, t)
 		local _, target = combatant("Target", Vector3.new(0, 0, -30), t)
-		local origin = Vector3.new(0, 6, 0)
+		local origin = Vector3.new(0, 8, 0) -- high enough that a shot from here would clear the cover and hit
 		local direction = (Vector3.new(0, 0, -30) - origin).Unit
-		local accepted, reason = CombatService.request(shooter, fire(1, origin, direction, t), t)
-		CombatService.step(t + 1)
-		expect(accepted).toBe(false)
-		expect(reason).toBe("OriginFar")
+		CombatService.request(shooter, fire(1, origin, direction, t), t)
+		local results = CombatService.step(t + 1)
+		expect(results[1].kind).toBe("Wall")
 		expect(healthOf(target)).toBe(100)
 	end)
 
@@ -1396,21 +1427,43 @@ describe("CombatService.onKnockout (#16 counts kills for the last-place tie-brea
 		expect(calls).toEqual({ { victim.UserId, shooter.UserId } })
 	end)
 
-	it("reports no knockout without an attacker (storm, kill floor), and nothing once disconnected", function()
+	it("gives nobody a knockout for shooting a body the storm took, and reports nothing once disconnected", function()
 		local calls, disconnect = listen()
 		local t = freshTime()
 		local shooter = combatant("Shooter", Vector3.zero, t)
 		local _, target = combatant("Target", Vector3.new(0, 0, -30), t)
-		local _, stormed = combatant("Stormed", Vector3.new(30, 0, 0), t)
-		humanoidOf(stormed).Health = 0
-		task.wait() -- Died may be deferred
+		local stormed, stormedModel = combatant("Stormed", Vector3.new(30, 0, 0), t)
+		-- #168: the storm (or kill floor) takes the body to 0 with no attacker. Nothing here waits for Died, which
+		-- never fires on a CI rig (HANDOFF Known issues). A shot fired at the body right after must pass through it:
+		-- turning that storm knockout into the shooter's kill would hand them a draft kill and a kill feed line.
+		humanoidOf(stormedModel).Health = 0
+		local accepted = CombatService.request(shooter, fire(1, Vector3.new(2, 0, 0), Vector3.new(1, 0, 0), t), t)
+		expect(accepted).toBe(true)
+		-- step past the shot's whole flight, so it has flown through the body to its full range
+		local flight = STARTER.maxRange / STARTER.ProjectileSpeed + 0.1
+		local expired = false
+		for _, result in CombatService.step(t + flight) do
+			expired = expired or (result.shotId == 1 and result.kind == "Expired")
+			expect(result.targetId).never.toBe(stormed.UserId)
+			expect(result.knockout).toBe(false)
+		end
+		expect(expired).toBe(true)
+		expect(healthOf(stormedModel)).toBe(0)
 		expect(#calls).toBe(0)
 
 		disconnect()
 		disconnect() -- a second call does nothing
 		humanoidOf(target).Health = STARTER.Damage
-		CombatService.request(shooter, fire(1, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), t), t)
-		expect(CombatService.step(t + 1)[1].knockout).toBe(true)
+		local later = t + flight + STARTER_INTERVAL
+		CombatService.sample(later)
+		local acceptedAgain =
+			CombatService.request(shooter, fire(2, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), later), later)
+		expect(acceptedAgain).toBe(true)
+		local knockedOut = false
+		for _, result in CombatService.step(later + 1) do
+			knockedOut = knockedOut or (result.shotId == 2 and result.knockout)
+		end
+		expect(knockedOut).toBe(true)
 		expect(#calls).toBe(0)
 	end)
 

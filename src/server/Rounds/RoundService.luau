@@ -27,6 +27,7 @@
 -- only uses the loaded map's `Spawn`, `StormCenter` and `KillFloor` parts.
 -- #136: outside a round a respawn takes the pad with the most room (SpawnRules); each player's new character gets
 -- `SpawnFacing` (the pad's look vector), which the client turns its first-person camera to.
+-- #182: players spawn through SkinService.spawn, in the skin they picked (a pick shows from the next spawn).
 -- Rules: MatchRules, StormRules, RoundFlow, SpawnRules, RoundReport (specs in tests/unit/server/Rounds/). The
 -- wiring is checked in Studio.
 
@@ -44,6 +45,7 @@ local DataRuntime = require(script.Parent.Parent.Data.DataRuntime)
 local MapService = require(script.Parent.Parent.Maps.MapService)
 local MapVoteService = require(script.Parent.Parent.Maps.MapVoteService)
 local MatchRules = require(script.Parent.MatchRules)
+local SkinService = require(script.Parent.Parent.Skins.SkinService)
 local RoundFlow = require(script.Parent.RoundFlow)
 local RoundReport = require(script.Parent.RoundReport)
 local SpawnRules = require(script.Parent.SpawnRules)
@@ -910,7 +912,11 @@ playerRespawn = function(player: Player): Respawn
 			return nil
 		end
 		loading[player] = true
-		local ok, err = pcall(player.LoadCharacterAsync, player)
+		-- #182: in the player's picked skin; SkinService runs one load at a time
+		local ok, err = pcall(function(): nil
+			SkinService.spawn(player)
+			return nil
+		end)
 		loading[player] = nil
 		if not ok then
 			error(err, 0)
