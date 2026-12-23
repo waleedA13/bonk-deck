@@ -125,6 +125,39 @@ describe("Config", function()
 		expect(f.WindUpSeconds + f.FlightSeconds >= 2).toBe(true)
 	end)
 
+	it("has the Backyard pieces' numbers from the #101 design", function()
+		local t, s, g = Config.Trampoline, Config.Sprinkler, Config.GnomeTurret
+		expect({ t.PadRadius, t.DipSeconds, t.Rise, t.Speed }).toEqual({ 4, 0.25, 14, 32 })
+		expect({ s.Radius, s.WarnSeconds, s.EverySeconds, s.FirstBurstSeconds, s.Rise, s.Speed }).toEqual({
+			8,
+			1.5,
+			10,
+			8,
+			5,
+			24,
+		})
+		expect({ g.Damage, g.Range, g.WedgeDegrees, g.WarnSeconds, g.CooldownSeconds, g.ArmDelaySeconds }).toEqual({
+			20,
+			36,
+			20,
+			1,
+			12,
+			8,
+		})
+		expect(g.WeaponId).toBe("GnomeTurret")
+		expect(g.CreditStepper).toBe(true)
+	end)
+
+	it("keeps every push under the bots' fling limit (75 across, 112 up) and the 18-stud jump cap", function()
+		local function check(speed: number, rise: number)
+			expect(speed < 75).toBe(true)
+			expect(rise < 18).toBe(true)
+			expect(math.sqrt(2 * 196.2 * rise) < 112).toBe(true)
+		end
+		check(Config.Trampoline.Speed, Config.Trampoline.Rise)
+		check(Config.Sprinkler.Speed, Config.Sprinkler.Rise)
+	end)
+
 	it("is frozen all the way down, so no code changes the rules at runtime", function()
 		expect(table.isfrozen(Config :: any)).toBe(true)
 		for name, section in Config :: any do
