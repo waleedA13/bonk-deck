@@ -179,14 +179,23 @@ describe("DeckBuilderModel.check", function()
 end)
 
 describe("DeckBuilderModel.merge", function()
-	it("keeps unsaved edits when a new DeckState arrives, and takes the server's deck otherwise", function()
-		local edits = builder(nil)
-		DeckBuilderModel.autoBuild(edits, Random.new(1))
-		local merged = DeckBuilderModel.merge(edits, builder(nil))
-		expect(DeckBuilderModel.totals(merged).cards).toBe(Config.Deck.MinCards)
-		local saved = builder(DeckBuilderModel.cards(edits))
-		expect(DeckBuilderModel.totals(DeckBuilderModel.merge(saved, builder(nil))).cards).toBe(0)
-		expect(DeckBuilderModel.totals(DeckBuilderModel.merge(nil, builder(nil))).cards).toBe(0)
+	it(
+		"keeps the deck on the page when a new DeckState arrives, and takes the server's deck when there is none",
+		function()
+			local edits = builder(nil)
+			DeckBuilderModel.autoBuild(edits, Random.new(1))
+			local merged = DeckBuilderModel.merge(edits, builder(nil))
+			expect(DeckBuilderModel.totals(merged).cards).toBe(Config.Deck.MinCards)
+			expect(DeckBuilderModel.totals(DeckBuilderModel.merge(nil, builder({ "Zoomies" }))).cards).toBe(1)
+			expect(DeckBuilderModel.totals(DeckBuilderModel.merge(builder(nil), builder({ "Zoomies" }))).cards).toBe(1)
+		end
+	)
+
+	it("keeps a card taken out again while its save was on the way", function()
+		local page = builder({ "Zoomies" }) -- { Zoomies, ThiccSkin } was sent, then ThiccSkin came out: as saved before
+		local merged = DeckBuilderModel.merge(page, builder({ "ThiccSkin", "Zoomies" }))
+		expect(DeckBuilderModel.cards(merged)).toEqual({ "Zoomies" })
+		expect(DeckBuilderModel.isSaved(merged)).toBe(false) -- so SAVE is there for it
 	end)
 
 	it("keeps a deck the player emptied", function()
@@ -258,6 +267,12 @@ describe("DeckBuilderModel.status", function()
 	end)
 
 	it("shows the server's refusal, and lets the player try again", function()
+		local short = legal()
+		DeckBuilderModel.remove(short, DeckBuilderModel.cards(short)[1])
+		-- a card taken out while the save was on its way: the rule to fix, not "try again"
+		local broken = DeckBuilderModel.status(short, false, { ok = false, reason = "BadPayload" }, true)
+		expect(broken.text).toBe("ADD 1 MORE CARD")
+		expect(broken.canSave).toBe(false)
 		local status = DeckBuilderModel.status(legal(), false, { ok = false, reason = "NotLoaded" }, true)
 		expect(status).toEqual({ text = "STILL LOADING: TRY AGAIN", kind = "Problem", canSave = true })
 	end)

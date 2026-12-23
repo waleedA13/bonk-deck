@@ -621,7 +621,7 @@ function DeckBuilderScreen.fit(screen: Screen)
 	screen.deck.Size = UDim2.fromScale(0.94, 0.975 - listTop)
 	-- A phone's deck bars are as tall as two whole ones in the list can be, up to the 44 px tap size.
 	local list = height * panel * (0.975 - listTop)
-	screen.barHeight = if compact then math.clamp((list - 2 * BAR_EDGE - BAR_GAP) // 2, 44, tap) else 46
+	screen.barHeight = if compact then math.clamp((list - 2 * BAR_EDGE - BAR_GAP) // 2, 44, tap) else math.max(46, tap)
 	for _, row in screen.rows do
 		fitRow(row, compact, screen.barHeight)
 	end
@@ -827,7 +827,8 @@ function DeckBuilderScreen.draw(
 end
 
 -- Before the first DeckState: say so, with nothing to press and no pages to turn.
-function DeckBuilderScreen.loading(screen: Screen)
+function DeckBuilderScreen.loading(screen: Screen, memeMode: boolean?)
+	screen.counters.brainrot.title.Text = DeckBuilderModel.brainrotWord(memeMode)
 	setStatus(screen, "Saving", "LOADING DECK...")
 	UiKit.setEnabled(screen.autoBuild.button, false)
 	UiKit.setEnabled(screen.save.button, false)

@@ -86,8 +86,9 @@ describe("DeckBuilderScreen", function()
 		body.Size = UDim2.fromOffset(1280, 720)
 		body.Parent = gui
 		local screen = DeckBuilderScreen.new(body, parts(), NO_OP)
-		DeckBuilderScreen.loading(screen)
+		DeckBuilderScreen.loading(screen, false)
 		expect(screen.status.Text).toBe("LOADING DECK...")
+		expect(screen.counters.brainrot.title.Text).toBe("MYTHIC") -- Meme Mode off, before there is a deck too
 		expect(screen.save.button.Interactable).toBe(false)
 		-- nothing on the page looks ready before there is a deck, and a gamepad has nothing to start on here
 		expect(screen.autoBuild.button.Interactable).toBe(false)
@@ -193,6 +194,17 @@ describe("DeckBuilderScreen", function()
 			expect(nameEnd <= 0.985 * wide - r.count.Size.Y.Scale * bar).toBe(true)
 			gui:Destroy()
 		end
+	end)
+
+	it("keeps the deck bars big enough to tap on a small tablet", function()
+		local size = Vector2.new(1024, 542) -- real px free under the top bar: the PC layout, drawn small
+		local gui, body = menuBody(size)
+		local screen = DeckBuilderScreen.new(body, parts(), NO_OP)
+		DeckBuilderScreen.draw(screen, builder(), { text = "READY TO SAVE", kind = "Ready", canSave = true })
+		expect(screen.compact).toBe(false)
+		local _, row = next(screen.rows)
+		expect((row :: any).button.Size.Y.Offset * HudModel.scale(size) >= 44).toBe(true)
+		gui:Destroy()
 	end)
 
 	it("spreads the cards over the whole row and uses a phone's spare height", function()
