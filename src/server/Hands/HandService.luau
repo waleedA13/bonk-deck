@@ -4,10 +4,14 @@
 --   A play stands when hands are on, the player is alive in a running round and the card is in their hand. It leaves
 --     the hand, joins their cards of this round (at the card levels they had at their first play of it, so a pack
 --     opened mid-round changes nothing) and goes into combat at once.
---   Refused, with the card kept: a Curse (#106 gives it a target) and a weapon card for the weapon already in
+--   Refused, with the card kept: a Curse (#106 gives it a target) and any card that would add nothing now
+--     (hatimthegoat-ui, 2026-12-23): a 2nd Banana Drop, a 3rd Triple Jump, a weapon card for the weapon already in
 --     slot 2 (#177). The other weapon's card replaces slot 2, also when it was played before.
 --   The owner alone hears their hand (HandState): after a deal, a play, and a refusal, since the client takes the
 --     card out of its bar before it asks. Over the rate limit there is no reply. Everyone hears CardPlayed.
+--   The client numbers its requests and each reply says which one it answers, so the bar can keep hiding the cards it
+--     is still waiting on. A card id couldn't: two copies of one card look the same, and a request over the limit
+--     gets no reply. The number is only echoed to its sender; nothing here trusts it.
 -- Nothing here yields, so a card can't be played twice between the check and the change.
 -- Not wired to the round loop yet: `give` (a dealt hand), `endRound` and bots' `play` are for the next part of #105.
 -- While Config.Hands.Enabled is false the remote is read and dropped.
@@ -39,7 +43,8 @@ export type Reject =
 	| "NotAlive"
 	| "NotHeld"
 	| "NeedsTarget"
-	| "WeaponHeld"
+	| "WeaponHeld" -- playable again once the other weapon is in slot 2
+	| "AddsNothing" -- no use again before the next round
 
 -- Everything the service touches outside itself; specs pass fakes through `use`.
 export type Deps = {
@@ -47,7 +52,9 @@ export type Deps = {
 	clock: () -> number, -- server time
 	inRound: (id: number) -> boolean, -- a round is running and they are in the match
 	alive: (id: number) -> boolean,
+	cardOf: (cardId: string) -> CardTypes.Card?,
 	cardWeapon: (id: number) -> string?, -- the weapon in slot 2
+	clearKept: (now: number) -> (), -- takes away the card weapons players kept through MENU
 	levelsOf: (id: number) -> CardBuild.Levels?, -- nil (bots, saves not loaded): every card at level 1
 	setBuild: (id: number, build: CardBuild.Build, now: number, atOnce: boolean?) -> (),
 	sendHand: (id: number, payload: Types.HandStatePayload) -> (),
@@ -61,55 +68,67 @@ type Seat = {
 	levels: CardBuild.Levels?, -- read at the first play of the round
 }
 
-local deps: Deps = {
-	enabled = function()
-		return Config.Hands.Enabled
-	end,
-	clock = function()
-		return workspace:GetServerTimeNow()
-	end,
-	inRound = function(id)
-		return RoundService.phase() == "Round" and table.find(RoundService.snapshot().participants, id) ~= nil
-	end,
-	alive = CombatService.canFight,
-	cardWeapon = WeaponStats.cardWeapon,
-	levelsOf = function(id)
-		local player = Players:GetPlayerByUserId(id)
-		return if player then DataRuntime.cardLevels(player) else nil
-	end,
-	setBuild = CombatService.setBuild,
-	sendHand = function(id, payload)
-		local player = Players:GetPlayerByUserId(id)
-		if player then
-			Remotes.HandState:FireClient(player, payload)
-		end
-	end,
-	sendPlayed = function(payload)
-		Remotes.CardPlayed:FireAllClients(payload)
-	end,
-	log = function(line)
-		print(line)
-	end,
-}
+local HandService = {}
+
+-- What a real server runs on. The remotes and the player list come in, so a spec can see who is sent what.
+function HandService.defaults(
+	remotes: { HandState: RemoteEvent, CardPlayed: RemoteEvent },
+	playerOf: (id: number) -> Player?
+): Deps
+	return {
+		enabled = function()
+			return Config.Hands.Enabled
+		end,
+		clock = function()
+			return workspace:GetServerTimeNow()
+		end,
+		inRound = function(id)
+			return RoundService.phase() == "Round" and table.find(RoundService.snapshot().participants, id) ~= nil
+		end,
+		alive = CombatService.canFight,
+		cardOf = Cards.get,
+		cardWeapon = WeaponStats.cardWeapon,
+		clearKept = CombatService.newMatch,
+		levelsOf = function(id)
+			local player = playerOf(id)
+			return if player then DataRuntime.cardLevels(player) else nil
+		end,
+		setBuild = CombatService.setBuild,
+		sendHand = function(id, payload)
+			local player = playerOf(id)
+			if player then
+				remotes.HandState:FireClient(player, payload) -- one client: hands are private
+			end
+		end,
+		sendPlayed = function(payload)
+			remotes.CardPlayed:FireAllClients(payload)
+		end,
+		log = function(line)
+			print(line)
+		end,
+	}
+end
+
+local deps: Deps = HandService.defaults(Remotes, function(id)
+	return Players:GetPlayerByUserId(id)
+end)
 
 local seats: { [number]: Seat } = {}
 local limits: { [number]: ShotRules.Limit } = {}
 local rejects: { [number]: number } = {}
 local started = false
 
-local HandService = {}
-
 function HandService.use(fakes: Deps)
 	deps = fakes
 end
 
 -- Sorted, as the card bar expects it (feel's DraftModel.handIds): equal cards sit together.
-local function send(id: number, refused: Reject?)
+local function send(id: number, answers: number?, refused: Reject?)
 	local seat = seats[id]
 	if seat then
 		local cards = table.clone(seat.hand.cards)
 		table.sort(cards)
-		deps.sendHand(id, { cards = cards, character = seat.hand.character, refused = refused })
+		deps.sendHand(id, { cards = cards, character = seat.hand.character, answers = answers, refused = refused })
 	end
 end
 
@@ -126,19 +145,50 @@ local function check(id: number, seat: Seat?, cardId: string): (Reject?, CardTyp
 	elseif not deps.alive(id) then
 		return "NotAlive", nil
 	end
-	local card = Cards.get(cardId)
+	local card = deps.cardOf(cardId)
 	if seat == nil or card == nil or (seat.hand.character ~= cardId and table.find(seat.hand.cards, cardId) == nil) then
 		return "NotHeld", nil
 	elseif card.type == "Curse" then
 		return "NeedsTarget", nil
-	elseif Stacking.wouldAddNothing(card, 0, deps.cardWeapon(id) or "") then
-		return "WeaponHeld", nil -- only a weapon card can add nothing on its 1st copy
+	end
+	local copies = 0 -- played this round, not held
+	for _, other in seat.played do
+		copies += if other.id == cardId then 1 else 0
+	end
+	if Stacking.wouldAddNothing(card, copies, deps.cardWeapon(id) or "") then
+		for _, effect in card.effects do
+			if effect.kind == "weapon" then
+				return "WeaponHeld", nil
+			end
+		end
+		return "AddsNothing", nil
 	end
 	return nil, card
 end
 
+-- The card id and request number from a PlayCard payload, or nil unless it is exactly { cardId, request }: the id as
+-- strict as a draft pick's, the number whole and from 1 to MAX_REQUEST. Never throws and runs no metamethod.
+local MAX_REQUEST = 2 ^ 31 - 1
+local function parse(payload: unknown): (string?, number?)
+	if typeof(payload) ~= "table" or getmetatable(payload :: any) ~= nil then
+		return nil, nil
+	end
+	for key in next, payload :: any do
+		if key ~= "cardId" and key ~= "request" then
+			return nil, nil
+		end
+	end
+	local request = (payload :: any).request
+	-- NaN and infinity fail the whole number test
+	if typeof(request) ~= "number" or request % 1 ~= 0 or request < 1 or request > MAX_REQUEST then
+		return nil, nil
+	end
+	return DraftSession.parsePick({ cardId = (payload :: any).cardId }), request
+end
+
 -- Plays a card for a participant (the remote below; bots call it in a later part). A refusal changes nothing.
-function HandService.play(id: number, cardId: string, now: number?): (boolean, Reject?)
+-- `request`: the client's number for this play, for the reply.
+function HandService.play(id: number, cardId: string, now: number?, request: number?): (boolean, Reject?)
 	if not deps.enabled() then
 		return false, "Off"
 	end
@@ -153,7 +203,7 @@ function HandService.play(id: number, cardId: string, now: number?): (boolean, R
 	end
 	table.insert(seat.played, card)
 	deps.setBuild(id, CardBuild.new(seat.played, seat.levels), now or deps.clock(), true)
-	send(id)
+	send(id, request)
 	deps.sendPlayed({ playerId = id, cardId = cardId })
 	return true, nil
 end
@@ -171,20 +221,21 @@ function HandService.playCard(player: Player, payload: unknown): (boolean, Rejec
 		rejects[id] = (rejects[id] or 0) + 1
 		return false, "RateLimited"
 	end
-	local cardId = DraftSession.parsePick(payload) -- the same strict { cardId } as a draft pick
+	local cardId, request = parse(payload)
 	local ok: boolean, reason: Reject? = false, "BadPayload"
 	if cardId then
-		ok, reason = HandService.play(id, cardId, now)
+		ok, reason = HandService.play(id, cardId, now, request)
 	end
 	if not ok then
 		rejects[id] = (rejects[id] or 0) + 1
-		send(id, reason)
+		send(id, if cardId then request else nil, reason)
 	end
 	return ok, reason
 end
 
 -- The round is over: the cards played in it are gone from every build. Unplayed cards stay in the hand. Bodies keep
--- their health until the next one, as in the draft.
+-- their health until the next one, as in the draft. A weapon card lasts the round (#177), so one kept through MENU
+-- (#162, the draft's rule) goes too, for players whose hand a bot has by now as well.
 function HandService.endRound()
 	local now = deps.clock()
 	for id, seat in seats do
@@ -194,6 +245,7 @@ function HandService.endRound()
 			deps.setBuild(id, CardBuild.new({}), now)
 		end
 	end
+	deps.clearKept(now)
 end
 
 -- A player left: nothing about them stays. Combat forgets their build itself.

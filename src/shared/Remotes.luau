@@ -208,7 +208,8 @@ return table.freeze({
 
 	-- Client to server: (Types.PlayCardPayload). "I play this card from my hand." The server drops it while
 	-- Config.Hands.Enabled is false, rate limits it (Config.Hands.PlayRequestsPerSecond), parses it strictly (exactly
-	-- { cardId }), then checks that a round is running, the player is alive in it and the card is in their hand.
+	-- { cardId, request }), then checks that a round is running, the player is alive in it, the card is in their hand
+	-- and it would add something.
 	PlayCard = remoteEvent("PlayCard"),
 
 	-- Server to ONE client: (Types.HandStatePayload). That player's whole hand after a deal, a play and a refused
