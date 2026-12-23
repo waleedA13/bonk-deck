@@ -80,6 +80,18 @@ describe("Stacking.wouldAddNothing", function()
 		expect(Stacking.wouldAddNothing(SNIPER, 2)).toBe(true)
 	end)
 
+	it(
+		"goes by the weapon in slot 2 when it is told (#105): any other weapon card adds one, whatever was played",
+		function()
+			expect(Stacking.gain(SNIPER.effects[1], 1, "NoodleSniper")).toBe(0)
+			expect(Stacking.gain(SNIPER.effects[1], 2, "ChickenBlaster")).toBe(1)
+			expect(Stacking.gain(SNIPER.effects[1], 2, "")).toBe(1) -- the CardWeapon attribute's "none"
+			expect(Stacking.wouldAddNothing(SNIPER, 0, "NoodleSniper")).toBe(true)
+			expect(Stacking.wouldAddNothing(SNIPER, 1, "ChickenBlaster")).toBe(false)
+			expect(Stacking.wouldAddNothing(ZOOMIES, 1, "NoodleSniper")).toBe(false)
+		end
+	)
+
 	it("adds up a heal's rate (#105): full for 2 copies, half from the 3rd", function()
 		local heal = upgrade({ { kind = "heal", perSecond = 3, waitSeconds = 3, restartsOn = "Shooting" } })
 		expect(Stacking.gain(heal.effects[1], 1)).toBe(3)

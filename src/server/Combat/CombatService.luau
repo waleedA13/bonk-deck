@@ -543,9 +543,13 @@ end
 -- #177: a new weapon card in the build (one the player didn't hold before) puts its weapon in slot 2 and equips it at
 -- once with a full magazine, holding the next shot for the swap time. A build with no weapon card leaves the starter
 -- only (WeaponStats.equipped falls back to it). This is the only way a card weapon is granted.
-function CombatService.setBuild(id: number, build: CardBuild.Build, now: number?)
+-- `atOnce` (#105, a card played from the hand; hatimthegoat-ui, 2026-12-22): max health and shield don't wait. A
+-- living body gets what this build has over the last one, so a later card never gives an earlier card's again.
+function CombatService.setBuild(id: number, build: CardBuild.Build, now: number?, atOnce: boolean?)
 	local t = now or workspace:GetServerTimeNow()
 	local before = WeaponStats.cardWeapon(id)
+	local maxBefore = WeaponStats.maxHealth(id)
+	local shieldBefore = CardBuild.roundStartShield(WeaponStats.buildOf(id))
 	WeaponStats.setBuild(id, build)
 	local granted = WeaponStats.cardWeapon(id)
 	local fresh = granted ~= nil and granted ~= before
@@ -558,6 +562,16 @@ function CombatService.setBuild(id: number, build: CardBuild.Build, now: number?
 		applyMovement(id, combatant.humanoid, combatant.spinEndsAt ~= nil)
 	end
 	local state = states[id]
+	local living = if atOnce and combatant then fighter(combatant) else nil
+	if living then
+		local maxHealth = WeaponStats.maxHealth(id)
+		living.MaxHealth = maxHealth
+		living.Health = math.min(living.Health + math.max(maxHealth - maxBefore, 0), maxHealth)
+		combatant.shield += math.max(CardBuild.roundStartShield(build) - shieldBefore, 0)
+		if state then
+			state.player:SetAttribute("Shield", combatant.shield)
+		end
+	end
 	if not state then
 		return
 	end
@@ -575,6 +589,12 @@ function CombatService.setBuild(id: number, build: CardBuild.Build, now: number?
 		end
 	end
 	publishHeld(state, t)
+end
+
+-- True while a combatant has a living body in the fight: from its spawn to the hit that knocks it out (#105).
+function CombatService.canFight(id: number): boolean
+	local combatant = combatants[id]
+	return combatant ~= nil and fighter(combatant) ~= nil
 end
 
 -- Handles one PickWeapon request (#12): a swap between the weapons the player holds (#177: the starter on key 1, the
