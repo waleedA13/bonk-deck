@@ -31,7 +31,7 @@ local ROUND = UDim.new(0.5, 0)
 local CELL = Vector2.new(256, 256) -- a trophy's sheet: 4 x 4 pictures, left to right, top to bottom
 local LIP = 0.03 -- of the screen's height
 local MAX_TEXT = 100 -- the engine's largest TextSize
--- The pictures' own px. A tray's has 24 px round it for the white rim, and 54 below for the tab it is held by.
+-- The pictures' own px. A tray's has 24 px round it for the white rim, and 54 below.
 local TRAY_HEIGHT, TRAY_MIDDLE = 434, Rect.new(104, 104, 408, 364)
 local SIGN_HEIGHT, SIGN_MIDDLE = 194, Rect.new(154, 89, 870, 105)
 local TITLE_ASPECT = 1012 / 232
@@ -339,8 +339,8 @@ local function stand(view: ViewportFrame, body: Model): boolean
 	local headTop = head.Position.Y + head.Size.Y / 2
 	-- Room for hair or a hat, but wings or a giant hat may leave the picture instead of shrinking the player.
 	local top = math.min(centre.Position.Y + size.Y / 2, headTop + head.Size.Y * 1.2)
-	top += head.Size.Y * 0.9 -- the crown
 	local bottom = floor + 0.3 * (headTop - floor)
+	top += 0.2 * (top - bottom) -- the crown: whatever the size of the head, it lands on it
 	local camera = Instance.new("Camera")
 	camera.FieldOfView = 30
 	local distance = (top - bottom) / 2 / math.tan(math.rad(15)) + size.Z / 2
@@ -628,7 +628,8 @@ local function drawTray(
 	dark(word)
 
 	local chip = plain("Chip", tray, if mine then Colors.Ink else CREAM)
-	local inset = 0.023 * h + 3 -- inside the border's dark line, its own outline too
+	-- Inside the painted border, its own outline too; a small tray only spares the border's dark line.
+	local inset = (if rows.award[2] > 0 then 0.036 else 0.023) * h + 3
 	chip.Position = UDim2.new(0, inset, rows.name[1], 0)
 	chip.Size = UDim2.new(1, -2 * inset, rows.name[2], 0)
 	round(chip, UDim.new(0.28, 0))
