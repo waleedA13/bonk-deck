@@ -8,6 +8,7 @@ local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local Client = StarterPlayer.StarterPlayerScripts.Client
 local MainMenu = require(Client.ui.MainMenu.MainMenu)
 local MenuModel = require(Client.ui.MainMenu.MenuModel)
+local SkinPickerModel = require(Client.ui.SkinPicker.SkinPickerModel)
 local MenuMotion = require(Client.ui.MainMenu.MenuMotion)
 
 local describe = JestGlobals.describe
@@ -245,47 +246,11 @@ describe("MainMenu", function()
 		expect(dim.BackgroundTransparency).toBeCloseTo(MenuModel.DIM_PAGE)
 	end)
 
-	it("keeps your character on the stage through a respawn, from the menu's own copy", function()
-		local character = Instance.new("Model")
-		character.Name = "Hero"
-		local head = Instance.new("Part")
-		head.Name = "Head"
-		head.Size = Vector3.new(2, 1, 1)
-		head.Parent = character
-		character.PrimaryPart = head
-		MainMenu.setSkin(menu, MenuModel.SKINS[1].id)
-		MainMenu.setHero(menu, character)
-		character:Destroy() -- the old body goes on respawn
-		MainMenu.setSkin(menu, MenuModel.SKINS[2].id)
-		MainMenu.setSkin(menu, MenuModel.SKINS[1].id)
-		expect(menu.skinStage.view:FindFirstChild("Head", true)).never.toBeNil()
-	end)
-
 	it("hides the player badge as soon as home slides away, so it never sits over the tabs", function()
 		MainMenu.showPage(menu, "Skins")
 		expect(menu.badge.Visible).toBe(false)
 		MainMenu.showHome(menu)
 		expect(menu.badge.Visible).toBe(true)
-	end)
-
-	it("stands your own character on the stage when there is one, the headshot only when there isn't", function()
-		local character = Instance.new("Model")
-		character.Name = "Hero"
-		local head = Instance.new("Part")
-		head.Name = "Head"
-		head.Size = Vector3.new(2, 1, 1)
-		head.Parent = character
-		character.PrimaryPart = head
-		MainMenu.setSkin(menu, MenuModel.SKINS[1].id)
-		local stage = menu.skinStage
-		expect(stage.face.Visible).toBe(true)
-		MainMenu.setHero(menu, character)
-		expect(stage.view:FindFirstChild("Hero", true)).never.toBeNil()
-		expect(stage.view.Visible).toBe(true)
-		expect(stage.face.Visible).toBe(false)
-		MainMenu.setHero(menu, nil)
-		expect(stage.face.Visible).toBe(true)
-		expect(stage.view.Visible).toBe(false)
 	end)
 
 	it("opens Deck, Characters and Store from home and comes back", function()
@@ -333,10 +298,11 @@ describe("MainMenu", function()
 		MainMenu.setMemeMode(menu, true)
 	end)
 
-	it("marks the picked character and locks the ones with no model yet", function()
-		expect(menu.skinTiles[1].picked.Visible).toBe(true)
-		expect(menu.skinTiles[2].button.Interactable).toBe(false)
-		expect(menu.skinTiles[2].holder:FindFirstChild("Soon")).never.toBeNil()
+	it("locks the characters with no model yet, and marks none of those as picked", function()
+		expect(menu.skinTiles[1].picked.Visible).toBe(false)
+		expect(menu.skinTiles[1].button.Interactable).toBe(false)
+		expect(menu.skinTiles[1].holder:FindFirstChild("Soon")).never.toBeNil()
+		expect((menu.skinStage.pick.Parent :: GuiObject).Visible).toBe(false) -- nothing to pick yet
 	end)
 
 	it("stands the whole character on the stage, feet and hat included", function()
@@ -358,7 +324,7 @@ describe("MainMenu", function()
 			settings = function() end,
 			sound = nil,
 		})
-		framed.skinStage.show(2)
+		framed.skinStage.show(1)
 		local view = framed.skinStage.view
 		local camera = view.CurrentCamera :: Camera
 		local copy = view:FindFirstChild("SirYapsalot", true) :: Model
@@ -398,12 +364,12 @@ describe("MainMenu", function()
 			sound = nil,
 		})
 		skins:Destroy()
-		expect(withModel.skinTiles[2].button.Interactable).toBe(true)
-		expect(withModel.skinTiles[2].holder:FindFirstChild("Soon")).toBeNil()
+		expect(withModel.skinTiles[1].button.Interactable).toBe(true)
+		expect(withModel.skinTiles[1].holder:FindFirstChild("Soon")).toBeNil()
 		MainMenu.setSkin(withModel, "SirYapsalot")
 		expect(withModel.skinStage.view:FindFirstChild("SirYapsalot")).never.toBeNil()
 		expect(withModel.skinStage.name.Text).toBe("SIR YAPSALOT")
-		expect(withModel.skinStage.blurb.Text).toBe(MenuModel.SKINS[2].blurb)
+		expect(withModel.skinStage.blurb.Text).toBe(SkinPickerModel.SKINS[1].blurb)
 		expect(withModel.skinStage.pick.Text).toBe("PICKED")
 		-- The badge shows the picked character's face in place of the Roblox headshot.
 		local badgeSkin = withModel.face:FindFirstChild("Skin") :: ViewportFrame
@@ -411,15 +377,52 @@ describe("MainMenu", function()
 		expect(badgeSkin:FindFirstChild("SirYapsalot", true)).never.toBeNil()
 		expect(withModel.face.ImageTransparency).toBe(1)
 		-- Looking at another character does not pick it: PICK does.
-		withModel.skinStage.show(1)
+		withModel.skinStage.show(2)
 		expect(withModel.skin).toBe("SirYapsalot")
 		expect(withModel.skinStage.pick.Text).toBe("PICK")
-		MainMenu.setSkin(withModel, "Avatar")
-		expect(withModel.skinStage.view.Visible).toBe(false)
-		expect(badgeSkin.Visible).toBe(false)
-		expect(withModel.face.ImageTransparency).toBe(0)
 		MainMenu.destroy(withModel)
 		other:Destroy()
+	end)
+
+	it("shows the default skin as picked for a player with no pick, or an old YOUR AVATAR one", function()
+		local skins = Instance.new("Folder")
+		skins.Name = "Skins"
+		skins:SetAttribute("DefaultSkin", "CapyBaraBa")
+		for _, id in { "SirYapsalot", "CapyBaraBa", "Gilt" } do
+			local model = Instance.new("Model")
+			model.Name = id
+			local head = Instance.new("Part")
+			head.Name = "Head"
+			head.Parent = model
+			model.Parent = skins
+		end
+		skins.Parent = ReplicatedStorage
+		local folder = Instance.new("Folder")
+		local fresh = MainMenu.new(folder, MenuModel.MODES, {
+			play = function() end,
+			skins = function() end,
+			settings = function() end,
+			sound = nil,
+		})
+		for _, tile in fresh.skinTiles do
+			expect(tile.holder.Name).never.toBe("Avatar")
+		end
+		expect(fresh.skin).toBe("CapyBaraBa") -- picked nothing yet
+		MainMenu.setSkin(fresh, "Gilt")
+		expect(fresh.skin).toBe("Gilt")
+		MainMenu.setSkin(fresh, "Avatar") -- saved before the tile was removed
+		expect(fresh.skin).toBe("CapyBaraBa")
+		expect(fresh.skinTiles[2].picked.Visible).toBe(true)
+		expect(fresh.skinTiles[4].picked.Visible).toBe(false)
+		MainMenu.showPage(fresh, "Skins")
+		expect(MainMenu.firstButton(fresh)).toBe(fresh.skinTiles[2].button) -- a gamepad starts on it
+		-- The server saying what the page already shows leaves the character you are looking at alone.
+		fresh.skinStage.show(1)
+		MainMenu.setSkin(fresh, "Avatar")
+		expect(fresh.skinStage.name.Text).toBe("SIR YAPSALOT")
+		MainMenu.destroy(fresh)
+		folder:Destroy()
+		skins:Destroy()
 	end)
 
 	it("keeps PLAY centred under the logo on a phone and on a wide screen", function()
