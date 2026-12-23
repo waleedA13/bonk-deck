@@ -7,7 +7,7 @@ local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local ui = StarterPlayer.StarterPlayerScripts.Client.ui
 local AwardsLayout = require(ui.Awards.AwardsLayout)
-local LunchScene = require(ui.MainMenu.LunchScene)
+local LunchSet = require(ui.LunchSet)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -200,7 +200,7 @@ describe("AwardsLayout.fit", function()
 	it("stands the winner on the counter's far edge", function()
 		for _, safe in SCREENS do
 			local l = AwardsLayout.fit(safe, LONG)
-			expect(l.centre.Y + LunchScene.COUNTER_BACK * l.unit).toBeCloseTo(l.winner.Max.Y, 1)
+			expect(l.centre.Y + LunchSet.COUNTER_BACK * l.unit).toBeCloseTo(l.winner.Max.Y, 1)
 		end
 	end)
 end)

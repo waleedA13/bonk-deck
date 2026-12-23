@@ -47,25 +47,6 @@ Made for this game with a script, not from the pack or any other source. They ar
 | 124041156294643 | Halftone halo, 512 px | `Halftone` decals on `Murals/HalftoneHalos/Halo_Donut` and `Halo_Carton` | Original, not from the pack (dot grid drawn with a script) |
 | 105878997227273 | Flat roughness, 64 px | RoughnessMap of all 4 variants | Generated, not from the pack (one flat grey value) |
 
-## Main menu lunch counter images (not from the pack)
-
-Rendered in Blender for this game from our own scene (#52), not from the pack or any other source. Uploaded 2026-12-21 as private Image assets, owned by the group 237084865. Used by `src/client/ui/MainMenu/LunchScene.luau` (`SHEETS`).
-
-| Asset id | Name |
-|---|---|
-| 96915905804208 | `BonkDeck_Lunch_Set1` |
-| 97583821738556 | `BonkDeck_Lunch_Set2` |
-| 122829025760471 | `BonkDeck_Lunch_Set3` |
-| 73311603795891 | `BonkDeck_Lunch_Set4` |
-| 135881244418389 | `BonkDeck_Lunch_Set5` |
-| 135296524130891 | `BonkDeck_Lunch_Set6` |
-| 81492679456127 | `BonkDeck_Lunch_Sunburst` |
-| 92033908203766 | `BonkDeck_Lunch_Trays` |
-| 97123544933272 | `BonkDeck_Lunch_Glow` |
-| 99432796016348 | `BonkDeck_Lunch_Food` |
-| 115995966141110 | `BonkDeck_Lunch_Capy1` |
-| 122734833509806 | `BonkDeck_Lunch_Capy2` |
-
 ## Original meshes (not from the pack)
 
 Modelled in Blender for this game from our own drawings, not from the pack or any other source (the picture references used while drawing were study only, HANDOFF rule 8). Uploaded as private Model assets, owned by the group 237084865. Flat vertex colours stored as sRGB, no textures.
@@ -76,3 +57,17 @@ Modelled in Blender for this game from our own drawings, not from the pack or an
 | 108652124188507 | 114529709476804 | BD_BoardNoodles_B3_sRGB | 1,772 | `Murals/MenuBoard_N/NoodlesB3` and its copy in `Props/SpawnScreens/MiniMenu_SpawnScreen6/TileIcon_noodles` |
 
 The first pizza upload (97120738442199) stored linear colours and showed too dark; it is not used and can be archived.
+
+## Cafeteria set images (not from the pack)
+
+Rendered in Blender for this game from our own scene (#52), not from the pack or any other source. Uploaded 2026-12-21 as private Image assets, owned by the group 237084865. Used by `src/client/ui/LunchSet.luau`.
+
+| Asset id | Name |
+|---|---|
+| 96915905804208 | `BonkDeck_Lunch_Set1` |
+| 97583821738556 | `BonkDeck_Lunch_Set2` |
+| 122829025760471 | `BonkDeck_Lunch_Set3` |
+| 73311603795891 | `BonkDeck_Lunch_Set4` |
+| 135881244418389 | `BonkDeck_Lunch_Set5` |
+| 135296524130891 | `BonkDeck_Lunch_Set6` |
+| 81492679456127 | `BonkDeck_Lunch_Sunburst` |

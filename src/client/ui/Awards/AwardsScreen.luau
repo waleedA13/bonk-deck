@@ -1,8 +1,8 @@
 --!strict
--- The match-end awards screen (#25, "Order Up"): the lunch menu's cafeteria with the winner standing in the hatch,
+-- The match-end awards screen (#25, "Order Up"): the cafeteria counter with the winner standing in the hatch,
 -- their name and two big numbers on signs, up to six award trays on the belt below, and this player's XP and Brain
 -- Cells along the bottom next to CONTINUE. AwardRules says who gets what, AwardsLayout says where it goes; this
--- draws it. The set is LunchScene's; the trays, signs and belt are plain frames until their pictures exist.
+-- draws it. The set is LunchSet's; the trays, signs and belt are plain frames until their pictures exist.
 -- Specs: tests/unit/client/ui/Awards/
 
 local GuiService = game:GetService("GuiService")
@@ -13,7 +13,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
-local LunchScene = require(script.Parent.Parent.MainMenu.LunchScene)
+local LunchSet = require(script.Parent.Parent.LunchSet)
 local UiKit = require(script.Parent.Parent.UiKit)
 local AwardRules = require(script.Parent.AwardRules)
 local AwardsFx = require(script.Parent.AwardsFx)
@@ -58,7 +58,7 @@ export type AwardsScreen = typeof(setmetatable(
 		gui: ScreenGui,
 		reducedMotion: boolean,
 		_backdrop: ScreenGui, -- its own gui: it runs under the top bar and notches, the content stays clear of them
-		_set: LunchScene.Set,
+		_set: LunchSet.LunchSet,
 		_belt: Frame,
 		_fx: AwardsFx.AwardsFx,
 		_body: Frame, -- everything `draw` makes; emptied each time
@@ -167,7 +167,7 @@ function AwardsScreen.new(parent: Instance, reducedMotion: boolean): AwardsScree
 	backdrop.ScreenInsets = Enum.ScreenInsets.None
 	backdrop.DisplayOrder = 17 -- over the HUD (10), under the main menu (20), like the map vote after it
 	backdrop.Enabled = false
-	local set = LunchScene.set(backdrop)
+	local set = LunchSet.new(backdrop)
 	set.wall.Active = true -- swallows taps meant for the world under it
 	local belt = plain("BeltTop", backdrop, UiStyle.World.SlateCheck)
 	local edge = plain("Edge", belt, PINK)
@@ -478,7 +478,7 @@ function AwardsScreen._draw(self: AwardsScreen, reveal: boolean)
 	local safe = self.gui.AbsoluteSize:Max(Vector2.new(480, 240)) -- a gui not laid out yet says 0
 	local layout = AwardsLayout.fit(safe, names)
 	local offset = self.gui.AbsolutePosition - self._backdrop.AbsolutePosition
-	LunchScene.fit(self._set, layout.centre + offset, layout.unit)
+	LunchSet.fit(self._set, layout.centre + offset, layout.unit)
 	local beltTop, beltEnd = layout.solo.Max.Y - 0.6 * layout.solo.Height, layout.rewards.Min.Y
 	self._belt.Position = UDim2.fromOffset(0, offset.Y + beltTop)
 	self._belt.Size = UDim2.new(1, 0, 0, beltEnd - beltTop)

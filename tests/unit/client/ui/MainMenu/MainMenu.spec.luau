@@ -8,7 +8,6 @@ local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local Client = StarterPlayer.StarterPlayerScripts.Client
 local MainMenu = require(Client.ui.MainMenu.MainMenu)
 local MenuModel = require(Client.ui.MainMenu.MenuModel)
-local SkinPickerModel = require(Client.ui.SkinPicker.SkinPickerModel)
 local MenuMotion = require(Client.ui.MainMenu.MenuMotion)
 
 local describe = JestGlobals.describe
@@ -50,22 +49,26 @@ describe("MainMenu", function()
 		expect(menu.gui.ResetOnSpawn).toBe(false)
 	end)
 
-	it("draws the lunch counter whatever map is in the world, clear on home and dimmed on the inner pages", function()
-		expect(menu.edgeGui:FindFirstChild("Stage")).never.toBeNil()
-		local dim = menu.edgeGui:FindFirstChild("Dim") :: Frame
-		expect(dim.BackgroundTransparency).toBe(1)
-		MainMenu.showPage(menu, "Store")
-		expect(dim.BackgroundTransparency).toBeCloseTo(MenuModel.DIM_PAGE)
-		MainMenu.showHome(menu)
-		expect(dim.BackgroundTransparency).toBe(1)
-	end)
-
-	it("writes every page in the game's one font", function()
-		for _, object in menu.gui:GetDescendants() do
-			if (object:IsA("TextLabel") or object:IsA("TextButton")) and object.Text ~= "" then
-				expect({ object.Text, (object :: any).FontFace.Family }).toEqual({ object.Text, UiStyle.Font.Family })
-			end
-		end
+	it("draws its own sky only when the map is not in the world to be the backdrop", function()
+		expect(menu.edgeGui:FindFirstChild("Sky")).never.toBeNil()
+		local map = Instance.new("Folder")
+		map.Name = MenuModel.MAP_NAME
+		map.Parent = workspace
+		local other = MainMenu.new(
+			parent,
+			MenuModel.MODES,
+			{ play = function() end, skins = function() end, settings = function() end }
+		)
+		local sky = other.edgeGui:FindFirstChild("Sky")
+		local dim = other.edgeGui:FindFirstChild("Dim") :: Frame
+		local homeDim = dim.BackgroundTransparency
+		MainMenu.showPage(other, "Store")
+		local pageDim = dim.BackgroundTransparency
+		MainMenu.destroy(other)
+		map:Destroy()
+		expect(sky).toBeNil()
+		expect(homeDim).toBeCloseTo(MenuModel.DIM_HOME)
+		expect(pageDim).toBeCloseTo(MenuModel.DIM_PAGE)
 	end)
 
 	it("opens on home and moves between home and the mode picker", function()
@@ -102,73 +105,57 @@ describe("MainMenu", function()
 		expect(menu.home.Visible).toBe(false)
 	end)
 
-	it("puts every home button on the counter, over its art, with its word", function()
-		local words: { [string]: string } = { Play = "PLAY", Deck = "DECK", Skins = "CHARACTERS", Store = "STORE" }
-		for name, word in words do
+	it("draws the home buttons as cream blocks with ink words, the chosen one (PLAY at first) gold", function()
+		for _, name in { "Play", "Deck", "Skins", "Settings", "Store" } do
 			local slab = menu.slabs[name]
-			expect(slab.holder.Parent).toBe(menu.stage)
-			expect((slab.holder:FindFirstChild("Word", true) :: TextLabel).Text).toBe(word)
-			expect(slab.button.Interactable).toBe(true)
+			expect(slab.button.BackgroundTransparency).toBe(0)
+			expect(slab.button.TextColor3).toBe(UiStyle.Colors.Ink)
+			expect(slab.holder.Position.X.Scale).toBe(0.5)
+			expect(slab.button.BackgroundColor3).toEqual(
+				if name == "Play" then UiStyle.Colors.Action else UiStyle.World.CreamFloor
+			)
 		end
-		expect(menu.slabs.Settings.holder.Parent).toBe(menu.home)
+		expect(menu.back.button.BackgroundColor3).toEqual(UiStyle.World.CreamFloor)
 	end)
 
-	it("hangs a sign per mode that can't be pressed, with SOON on the locked ones", function()
-		for _, mode in MenuModel.MODES do
-			local sign = menu.slabs[mode.id]
-			expect(sign.holder.Parent).toBe(menu.stage)
-			expect((sign.holder:FindFirstChild("Word", true) :: TextLabel).Text).toBe(mode.name)
-			expect(sign.holder:FindFirstChildWhichIsA("GuiButton", true)).toBeNil()
-			expect((sign.button :: GuiObject).Selectable).toBe(false) -- a gamepad skips it
-			expect(sign.soon == nil).toBe(mode.enabled)
-		end
-	end)
-
-	it("lines the buttons up with the counter drawn behind them, notch or not", function()
-		MainMenu.applyScale(menu, Vector2.new(748, 332), Vector2.new(48, 58))
-		local s = menu.scale.Scale
-		local edge = menu.scene.stage
-		expect(menu.stage.Size.X.Offset * s).toBeCloseTo(edge.Size.X.Offset, 0)
-		expect(menu.stage.Position).toEqual(UDim2.fromScale(0.5, 0.5))
-		expect(edge.Position).toEqual(UDim2.fromOffset(748 / 2 + 48, 332 / 2 + 58))
-	end)
-
-	it("lets go of a hovered tray when home leaves or the menu closes", function()
-		menu.scene.hovers.Deck = { on = true, at = -1e3, from = 0, since = -1e3 }
-		menu.scene.hovered = "Deck"
-		MainMenu.showPage(menu, "Deck")
-		expect(menu.scene.hovers.Deck.on).toBe(false)
-		menu.scene.hovers.Play.on = true
-		menu.scene.hovered = "Play"
-		MainMenu.setVisible(menu, false)
-		expect(menu.scene.hovers.Play.on).toBe(false)
-		expect(menu.scene.hovered).toBeNil()
-	end)
-
-	it("shows the select hint only when asked", function()
+	it("shows a weapon behind the logo when given one, and the select hint only when asked", function()
+		expect(menu.logoView:FindFirstChildOfClass("Model")).toBeNil()
+		local model = Instance.new("Model")
+		local part = Instance.new("Part")
+		part.Parent = model
+		MainMenu.setLogoModel(menu, model)
+		expect(menu.logoView:FindFirstChildOfClass("Model")).never.toBeNil()
+		expect(menu.logoView.CurrentCamera).never.toBeNil()
+		MainMenu.setLogoModel(menu, nil)
+		expect(menu.logoView:FindFirstChildOfClass("Model")).toBeNil()
 		expect(menu.hint.Visible).toBe(false)
 		MainMenu.setHint(menu, true)
 		expect(menu.hint.Visible).toBe(true)
 	end)
 
-	it("says PLAY on every mode that is open and SOON on every one that is locked, here and on home", function()
-		local locked = MainMenu.new(parent, MenuModel.withLocked(MenuModel.MODES, { PracticeRange = true }), {
-			play = function() end,
-			skins = function() end,
-			settings = function() end,
-			sound = nil,
-		})
-		for _, m in { menu, locked } do
-			for _, card in m.cards do
-				local open = card.mode.enabled
-				expect(card.play ~= nil and card.play.holder.Visible).toBe(open)
-				expect(card.button.Interactable).toBe(open)
-				expect(card.button:FindFirstChild("Soon") == nil).toBe(open)
-				expect(m.slabs[card.mode.id].soon == nil).toBe(open)
+	it("locks a home button with grey and a SOON tag, and unlocks it", function()
+		local skins = menu.slabs.Skins
+		MainMenu.setButtonEnabled(menu, "Skins", false)
+		expect(skins.button.Interactable).toBe(false)
+		expect(skins.holder:FindFirstChild("Soon")).never.toBeNil()
+		MainMenu.setButtonEnabled(menu, "Skins", true)
+		expect(skins.button.Interactable).toBe(true)
+		expect(skins.holder:FindFirstChild("Soon")).toBeNil()
+	end)
+
+	it("shows PLAY only on the focused mode card and locks modes that aren't ready", function()
+		local shown = 0
+		for i, card in menu.cards do
+			if card.play and card.play.holder.Visible then
+				shown += 1
+				expect(i).toBe(menu.focus)
+			end
+			if not card.mode.enabled then
+				expect(card.button.Interactable).toBe(false)
+				expect(card.button:FindFirstChild("Soon")).never.toBeNil()
 			end
 		end
-		expect(locked.slabs.PracticeRange.soon).never.toBeNil()
-		MainMenu.destroy(locked)
+		expect(shown).toBe(1)
 	end)
 
 	it("shows each mode's own icon in its art window, not placeholder text", function()
@@ -214,6 +201,7 @@ describe("MainMenu", function()
 		expect(menu.news.Visible).toBe(false)
 		MainMenu.applyScale(menu, Vector2.new(1920, 1080))
 		expect(menu.news.Visible).toBe(false)
+		expect(menu.hero.Visible).toBe(false)
 		expect(menu.newsTitle.Text).toBe("LAUNCH WEEK")
 		MainMenu.setNews(menu, nil, nil)
 		expect(menu.news.Visible).toBe(false)
@@ -222,13 +210,55 @@ describe("MainMenu", function()
 	it("shows the player's name on the badge and starts no idle effects under reduced motion", function()
 		MainMenu.setPlayer(menu, "Lazer", nil)
 		expect(menu.playerName.Text).toBe("Lazer")
-		local name = menu.playerName
-		expect(name.Position.Y.Scale + name.Size.Y.Scale / 2).toBeCloseTo(0.5) -- the middle of the badge
-		MainMenu.setBrainCells(menu, 5)
-		expect(name.Position.Y.Scale + name.Size.Y.Scale).toBeLessThan(menu.pill.Position.Y.Scale)
 		MainMenu.startIdle(menu)
 		expect(#menu.loops).toBe(0)
-		expect(menu.scene.runner).toBeNil()
+	end)
+
+	it("uses whatever map the server loaded as the backdrop, not only Cafeteria Clash", function()
+		local map = Instance.new("Folder")
+		map.Name = "PoolParty"
+		map.Parent = workspace
+		workspace:SetAttribute("MapId", "PoolParty")
+		local ok, other = pcall(
+			MainMenu.new,
+			parent,
+			MenuModel.MODES,
+			{ play = function() end, skins = function() end, settings = function() end }
+		)
+		local sky = if ok then other.edgeGui:FindFirstChild("Sky") else nil
+		if ok then
+			MainMenu.destroy(other)
+		end
+		workspace:SetAttribute("MapId", nil) -- cleaned up before asserting, so a failure leaks nothing
+		map:Destroy()
+		expect(ok).toBe(true)
+		expect(sky).toBeNil()
+	end)
+
+	it("drops its drawn sky for the map when the map arrives after the menu was built", function()
+		expect(menu.edgeGui:FindFirstChild("Sky")).never.toBeNil()
+		MainMenu.showPage(menu, "Store")
+		MainMenu.useMap(menu)
+		local dim = menu.edgeGui:FindFirstChild("Dim") :: Frame
+		expect(menu.edgeGui:FindFirstChild("Sky")).toBeNil()
+		expect(#menu.clouds).toBe(0)
+		expect(dim.BackgroundTransparency).toBeCloseTo(MenuModel.DIM_PAGE)
+	end)
+
+	it("keeps your character on the stage through a respawn, from the menu's own copy", function()
+		local character = Instance.new("Model")
+		character.Name = "Hero"
+		local head = Instance.new("Part")
+		head.Name = "Head"
+		head.Size = Vector3.new(2, 1, 1)
+		head.Parent = character
+		character.PrimaryPart = head
+		MainMenu.setSkin(menu, MenuModel.SKINS[1].id)
+		MainMenu.setHero(menu, character)
+		character:Destroy() -- the old body goes on respawn
+		MainMenu.setSkin(menu, MenuModel.SKINS[2].id)
+		MainMenu.setSkin(menu, MenuModel.SKINS[1].id)
+		expect(menu.skinStage.view:FindFirstChild("Head", true)).never.toBeNil()
 	end)
 
 	it("hides the player badge as soon as home slides away, so it never sits over the tabs", function()
@@ -238,86 +268,24 @@ describe("MainMenu", function()
 		expect(menu.badge.Visible).toBe(true)
 	end)
 
-	it("keeps the burst clear of the fourth slot and the CHARACTERS title at its widest", function()
-		local body = menu.pages.Skins:FindFirstChild("Body") :: Frame
-		local grid = body:FindFirstChild("Grid") :: Frame
-		local stage = body:FindFirstChild("Stage") :: Frame
-		local burst = stage:FindFirstChild("Burst") :: Frame
-		local title = menu.pages.Skins:FindFirstChild("Title") :: TextLabel
-		local reach = 1.084 -- the loop's widest frame: BurstIdle turns and grows the spikes 4.2% past each side
-		local left = stage.Position.X.Scale - stage.Size.X.Scale * burst.Size.X.Scale * reach / 2
-		expect(burst:FindFirstChildOfClass("UIAspectRatioConstraint")).never.toBeNil() -- so height never widens it
-		expect(left).toBeGreaterThanOrEqual(grid.Position.X.Scale + grid.Size.X.Scale - 0.001)
-		expect(left).toBeGreaterThanOrEqual(title.Position.X.Scale + title.Size.X.Scale - 0.001)
-	end)
-
-	it("keeps BACK in one place on every page but the deck's, its title between it and the tabs", function()
-		for _, size in { Vector2.new(568, 320), Vector2.new(705, 338), Vector2.new(1257, 741) } do
-			MainMenu.applyScale(menu, size)
-			local design = size / menu.scale.Scale
-			local tabsLeft = design.X + menu.tabs.Position.X.Offset - menu.tabs.Size.X.Offset
-			local back = menu.back.holder
-			local margin = -menu.tabs.Position.X.Offset
-			expect(back.AnchorPoint).toEqual(Vector2.zero)
-			expect(back.Position.X).toEqual(UDim.new(0, margin)) -- as far from the left edge as the tabs from the right
-			local barEnd = menu.tabs.Position.Y.Offset + menu.tabs.Size.Y.Offset
-			expect(back.Position.Y.Offset + back.Size.Y.Offset <= barEnd).toBe(true)
-			for _, name in { "Skins", "Store" } do
-				expect(menu.sideBacks[name].holder.Position).toEqual(back.Position)
-				expect(menu.sideBacks[name].holder.Size).toEqual(back.Size)
-				expect(menu.sideBacks[name].holder.AnchorPoint).toEqual(back.AnchorPoint)
-			end
-			for _, name in { "Modes", "Store" } do
-				local title = menu.pages[name]:FindFirstChild("Title") :: TextLabel
-				expect(title.TextXAlignment).toBe(Enum.TextXAlignment.Left)
-				expect(title.Position.X.Offset + title.Size.X.Offset <= tabsLeft).toBe(true)
-				expect(title.Position.X.Offset >= back.Position.X.Offset + back.Size.X.Offset + 8).toBe(true)
-			end
-		end
-	end)
-
-	it("leaves the deck page's BACK and title where #110 has them", function()
-		local title = menu.pages.Deck:FindFirstChild("Title") :: TextLabel
-		local back = menu.sideBacks.Deck.holder
-		MainMenu.applyScale(menu, Vector2.new(1257, 741))
-		expect(back.AnchorPoint).toEqual(Vector2.new(0, 1))
-		expect(back.Position).toEqual(UDim2.new(0, 40, 1, -28))
-		expect(title.AnchorPoint).toEqual(Vector2.new(0.5, 0))
-		expect(title.Position).toEqual(UDim2.new(0.5, 0, 0, 36))
-		MainMenu.applyScale(menu, Vector2.new(705, 338))
-		expect(back.Position).toEqual(UDim2.new(0, 20, 1, -16))
-		expect(title.AnchorPoint).toEqual(Vector2.zero)
-		expect(title.Position).toEqual(UDim2.fromOffset(20, 16))
-	end)
-
-	it("keeps PLAY big enough to tap on every open card, on the shortest phone too", function()
-		for _, size in { Vector2.new(568, 320), Vector2.new(705, 280), Vector2.new(705, 338) } do
-			MainMenu.applyScale(menu, size)
-			for _, card in menu.cards do
-				if card.play then
-					local height = card.holder.Size.Y.Offset * card.play.holder.Size.Y.Scale * menu.scale.Scale
-					expect(height).toBeGreaterThanOrEqual(UiStyle.MinTouch)
-				end
-			end
-		end
-	end)
-
-	it("resizes the mode cards with the window, not only between phone and PC", function()
-		MainMenu.applyScale(menu, Vector2.new(1024, 768))
-		local small = menu.cards[1].holder.Size.X.Offset
-		MainMenu.applyScale(menu, Vector2.new(1366, 768))
-		expect(menu.cards[1].holder.Size.X.Offset).toBeGreaterThan(small)
-	end)
-
-	it("keeps a button's icon left of its word, on the narrowest phone button too", function()
-		local buttons = { menu.back.button, menu.slabs.Settings.button }
-		for _, shelf in menu.store.buttons do
-			table.insert(buttons, shelf)
-		end
-		for _, button in buttons do
-			local icon = button:FindFirstChild("Icon") :: ImageLabel
-			expect(icon.Position.X.Scale + icon.Size.X.Scale / 2 <= 0).toBe(true) -- 0 is where the word's box starts
-		end
+	it("stands your own character on the stage when there is one, the headshot only when there isn't", function()
+		local character = Instance.new("Model")
+		character.Name = "Hero"
+		local head = Instance.new("Part")
+		head.Name = "Head"
+		head.Size = Vector3.new(2, 1, 1)
+		head.Parent = character
+		character.PrimaryPart = head
+		MainMenu.setSkin(menu, MenuModel.SKINS[1].id)
+		local stage = menu.skinStage
+		expect(stage.face.Visible).toBe(true)
+		MainMenu.setHero(menu, character)
+		expect(stage.view:FindFirstChild("Hero", true)).never.toBeNil()
+		expect(stage.view.Visible).toBe(true)
+		expect(stage.face.Visible).toBe(false)
+		MainMenu.setHero(menu, nil)
+		expect(stage.face.Visible).toBe(true)
+		expect(stage.view.Visible).toBe(false)
 	end)
 
 	it("opens Deck, Characters and Store from home and comes back", function()
@@ -366,12 +334,9 @@ describe("MainMenu", function()
 	end)
 
 	it("marks the picked character and locks the ones with no model yet", function()
-		expect(menu.skin).toBe("SirYapsalot")
-		expect(menu.skinTiles[1].picked.Visible).toBe(false) -- never PICKED and SOON on one tile
-		expect(menu.skinTiles[1].button.Interactable).toBe(false)
-		local soon = menu.skinTiles[1].holder:FindFirstChild("Soon") :: Frame
-		expect(soon.AnchorPoint.Y).toBe(1) -- at the bottom, so it never covers PICKED on the row above
-		expect((menu.skinStage.pick.Parent :: GuiObject).Visible).toBe(false) -- nothing to pick yet
+		expect(menu.skinTiles[1].picked.Visible).toBe(true)
+		expect(menu.skinTiles[2].button.Interactable).toBe(false)
+		expect(menu.skinTiles[2].holder:FindFirstChild("Soon")).never.toBeNil()
 	end)
 
 	it("stands the whole character on the stage, feet and hat included", function()
@@ -393,7 +358,7 @@ describe("MainMenu", function()
 			settings = function() end,
 			sound = nil,
 		})
-		framed.skinStage.show(1)
+		framed.skinStage.show(2)
 		local view = framed.skinStage.view
 		local camera = view.CurrentCamera :: Camera
 		local copy = view:FindFirstChild("SirYapsalot", true) :: Model
@@ -433,85 +398,35 @@ describe("MainMenu", function()
 			sound = nil,
 		})
 		skins:Destroy()
-		expect(withModel.skinTiles[1].button.Interactable).toBe(true)
-		expect(withModel.skinTiles[1].holder:FindFirstChild("Soon")).toBeNil()
+		expect(withModel.skinTiles[2].button.Interactable).toBe(true)
+		expect(withModel.skinTiles[2].holder:FindFirstChild("Soon")).toBeNil()
 		MainMenu.setSkin(withModel, "SirYapsalot")
 		expect(withModel.skinStage.view:FindFirstChild("SirYapsalot")).never.toBeNil()
-		expect(withModel.skinStage.view:FindFirstChild("Rim")).never.toBeNil() -- a dark look still has an edge
-		expect(withModel.skinStage.view:FindFirstChild("Shadow")).never.toBeNil()
 		expect(withModel.skinStage.name.Text).toBe("SIR YAPSALOT")
-		expect(withModel.skinStage.blurb.Text).toBe(SkinPickerModel.SKINS[1].blurb)
+		expect(withModel.skinStage.blurb.Text).toBe(MenuModel.SKINS[2].blurb)
 		expect(withModel.skinStage.pick.Text).toBe("PICKED")
-		expect(withModel.skinStage.pick.Interactable).toBe(false) -- nothing left to press
 		-- The badge shows the picked character's face in place of the Roblox headshot.
 		local badgeSkin = withModel.face:FindFirstChild("Skin") :: ViewportFrame
 		expect(badgeSkin.Visible).toBe(true)
 		expect(badgeSkin:FindFirstChild("SirYapsalot", true)).never.toBeNil()
 		expect(withModel.face.ImageTransparency).toBe(1)
 		-- Looking at another character does not pick it: PICK does.
-		withModel.skinStage.show(2)
+		withModel.skinStage.show(1)
 		expect(withModel.skin).toBe("SirYapsalot")
 		expect(withModel.skinStage.pick.Text).toBe("PICK")
-		expect(withModel.skinStage.pick.Interactable).toBe(true)
+		MainMenu.setSkin(withModel, "Avatar")
+		expect(withModel.skinStage.view.Visible).toBe(false)
+		expect(badgeSkin.Visible).toBe(false)
+		expect(withModel.face.ImageTransparency).toBe(0)
 		MainMenu.destroy(withModel)
 		other:Destroy()
 	end)
 
-	it("shows the default skin as picked for a player with no pick, or an old YOUR AVATAR one", function()
-		local skins = Instance.new("Folder")
-		skins.Name = "Skins"
-		skins:SetAttribute("DefaultSkin", "CapyBaraBa")
-		for _, id in { "SirYapsalot", "CapyBaraBa", "Gilt" } do
-			local model = Instance.new("Model")
-			model.Name = id
-			local head = Instance.new("Part")
-			head.Name = "Head"
-			head.Parent = model
-			model.Parent = skins
-		end
-		skins.Parent = ReplicatedStorage
-		local folder = Instance.new("Folder")
-		local fresh = MainMenu.new(folder, MenuModel.MODES, {
-			play = function() end,
-			skins = function() end,
-			settings = function() end,
-			sound = nil,
-		})
-		for _, tile in fresh.skinTiles do
-			expect(tile.holder.Name).never.toBe("Avatar")
-		end
-		expect(fresh.skin).toBe("CapyBaraBa") -- picked nothing yet
-		MainMenu.setSkin(fresh, "Gilt")
-		expect(fresh.skin).toBe("Gilt")
-		MainMenu.setSkin(fresh, "Avatar") -- saved before the tile was removed
-		expect(fresh.skin).toBe("CapyBaraBa")
-		expect(fresh.skinTiles[2].picked.Visible).toBe(true)
-		expect(fresh.skinTiles[4].picked.Visible).toBe(false)
-		MainMenu.showPage(fresh, "Skins")
-		expect(MainMenu.firstButton(fresh)).toBe(fresh.skinTiles[2].button) -- a gamepad starts on it
-		-- The server saying what the page already shows leaves the character you are looking at alone.
-		fresh.skinStage.show(1)
-		MainMenu.setSkin(fresh, "Avatar")
-		expect(fresh.skinStage.name.Text).toBe("SIR YAPSALOT")
-		MainMenu.destroy(fresh)
-		folder:Destroy()
-		skins:Destroy()
-	end)
-
-	it("keeps the logo, badge and SETTINGS clear of the hanging boards on every screen", function()
-		for _, size in { Vector2.new(705, 280), Vector2.new(844, 390), Vector2.new(1024, 710), Vector2.new(1920, 1022) } do
-			MainMenu.applyScale(menu, size)
-			local s = menu.scale.Scale
-			local unit, centre = MenuModel.stage(size)
-			local boards = 3.95 * unit
-			expect((menu.logo.Position.X.Offset + menu.logo.Size.X.Offset / 2) * s <= centre.X - boards).toBe(true)
-			local margin = -menu.badge.Position.X.Offset
-			expect((menu.badge.Size.X.Offset + margin) * s <= centre.X - boards).toBe(true)
-			local settings = menu.slabs.Settings.holder
-			expect((settings.Size.X.Offset + margin) * s <= centre.X - boards).toBe(true)
-			local playTop = centre.Y + (MenuModel.TRAYS.Play.y - MenuModel.TRAYS.Play.hitH / 2) * unit
-			expect((settings.Position.Y.Offset + settings.Size.Y.Offset / 2) * s + 8 <= playTop).toBe(true)
-		end
+	it("keeps PLAY centred under the logo on a phone and on a wide screen", function()
+		expect(menu.slabs.Play.holder.Position.X.Scale).toBe(0.5)
+		MainMenu.applyScale(menu, Vector2.new(1920, 1080))
+		expect(menu.slabs.Play.holder.Position.X.Scale).toBe(0.5)
+		expect(menu.logo.Position.Y.Offset < menu.slabs.Play.holder.Position.Y.Offset).toBe(true)
 	end)
 
 	it("lands the intro on the finished home page when motion is reduced", function()

@@ -6,7 +6,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local LunchScene = require(script.Parent.Parent.MainMenu.LunchScene)
+local LunchSet = require(script.Parent.Parent.LunchSet)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 
 local AwardsLayout = {}
@@ -175,11 +175,11 @@ function AwardsLayout.fit(safe: Vector2, names: { string }): Layout
 	local soloWidth = 1.05 * soloHeight
 	local barY = h - gap - bar
 	local continueWidth = math.max(150, 0.2 * w)
-	local unit = top / (LunchScene.COUNTER_BACK - LunchScene.HATCH_TOP) -- the winner stands on the counter's far edge
+	local unit = top / (LunchSet.COUNTER_BACK - LunchSet.HATCH_TOP) -- the winner stands on the counter's far edge
 	local detailed = tray >= DETAILED_FROM
 	return {
 		unit = unit,
-		centre = Vector2.new(w / 2, top - LunchScene.COUNTER_BACK * unit),
+		centre = Vector2.new(w / 2, top - LunchSet.COUNTER_BACK * unit),
 		winner = Rect.new((w - winnerWidth) / 2, 0, (w + winnerWidth) / 2, top),
 		title = sign(left, 0.1, side, 0.42),
 		name = sign(left, 0.63, side, 0.3),
