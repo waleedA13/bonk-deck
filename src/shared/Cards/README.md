@@ -63,5 +63,6 @@ Stats: `MoveSpeed`, `JumpHeight`, `Damage`, `MaxHealth`, `FireRate` (shots per s
 - The same rule adds up heal, shield, air jumps (rounded down) and streak bonuses across copies.
 - Banana Drop's spin doesn't get longer with more copies: the longest copy wins, so nobody loses control for longer.
 - `CardText.effectLine(card, copy)` shows what that copy adds, halved numbers included ("+10% move speed" for a 3rd Zoomies), and `CardText.isHalfValue(card, copy)` tells the UI to mark it.
-- The draft never offers a copy that adds nothing (a 2nd Banana Drop, a 3rd Triple Jump): `Stacking.wouldAddNothing(card, ownedCopies)`. With hands (#105) a weapon card can be played again, so pass the weapon held now as the third argument.
+- The draft never offers a copy that adds nothing (a 2nd Banana Drop, a 3rd Triple Jump): `Stacking.wouldAddNothing(card, ownedCopies)`. With hands (#105) such a card can't be played either: it stays in the hand. There `ownedCopies` is the copies played this round, and the weapon held now goes in as the third argument, since a weapon card can be played again after the other one.
+- **A new effect kind needs its own rule in `Stacking.gain`.** Without one it throws, in the draft's offers and, with hands, inside the server's `PlayCard` handler.
 - Curse cards don't go into the picker's build. They run on the Leader through `Curse`. The same Curse again refreshes its timer or uses at the strength of one copy; it never stacks.
