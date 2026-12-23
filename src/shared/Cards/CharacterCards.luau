@@ -32,8 +32,7 @@ function CharacterCards.characterOf(skinId: string?): CardTypes.Character?
 	return if skinId then CHARACTER_OF_SKIN[skinId] else nil
 end
 
--- The id of the card a skin gives each round; nil when its character has no card (Capy Bara-Ba until Hot Spring) or
--- the skin has no character.
+-- The id of the card a skin gives each round; nil when the skin has no character or the character has no card.
 function CharacterCards.forSkin(skinId: string?): string?
 	local character = CharacterCards.characterOf(skinId)
 	return if character then cardOf[character] else nil

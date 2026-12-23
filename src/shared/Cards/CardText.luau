@@ -30,6 +30,7 @@ local WORDS = table.freeze({
 	weaponRate = "shots/s",
 	weaponAmmo = "ammo",
 	weaponLastShot = "last shot",
+	healWaits = table.freeze({ Moving = "standing still", Shooting = "without shooting" }),
 })
 
 -- A number for display: whole numbers without decimals, others to 2 places without trailing zeros.
@@ -118,6 +119,9 @@ local function effectPhrase(effect: CardTypes.Effect, copy: number): string?
 		return `+{percent(gain)} damage per {number(effect.everySeconds)} s without being hit, max +{percent(max)}`
 	elseif effect.kind == "weapon" then
 		return weaponLine(effect)
+	elseif effect.kind == "heal" then
+		local wait = WORDS.healWaits[effect.restartsOn]
+		return `+{number(gain)} HP per second after {number(effect.waitSeconds)} s {wait}`
 	end
 	return nil
 end
@@ -142,7 +146,13 @@ function CardText.isHalfValue(card: CardTypes.Card, copy: number): boolean
 		return false
 	end
 	for _, effect in card.effects do
-		if effect.kind == "stat" or effect.kind == "onHit" or effect.kind == "shield" or effect.kind == "streak" then
+		if
+			effect.kind == "stat"
+			or effect.kind == "onHit"
+			or effect.kind == "shield"
+			or effect.kind == "streak"
+			or effect.kind == "heal"
+		then
 			return true
 		end
 	end

@@ -66,6 +66,11 @@ local EFFECT_FIELDS: { [string]: { [string]: FieldRule } } = {
 	shield = { amount = required(positive) },
 	streak = { everySeconds = required(positive), bonus = required(positive), maxBonus = required(positive) },
 	weapon = { weapon = required(cardWeapon) },
+	heal = {
+		perSecond = required(positive),
+		waitSeconds = required(positive),
+		restartsOn = required(oneOf(CardTypes.HealRestarts)),
+	},
 	curse = {
 		stat = optional(STAT),
 		add = optional(nonZero),
@@ -90,6 +95,12 @@ local CROSS_CHECKS: { [string]: (effect: any) -> { { string } } } = {
 			or type(effect.bonus) ~= "number"
 			or effect.maxBonus >= effect.bonus
 		return if ok then {} else { { ".maxBonus", "must be at least bonus" } }
+	end,
+	heal = function(effect)
+		local tooLong = type(effect.waitSeconds) == "number" and effect.waitSeconds >= Config.Round.RoundSeconds
+		return if tooLong
+			then { { ".waitSeconds", `must be under {Config.Round.RoundSeconds} (one round), or it never heals` } }
+			else {}
 	end,
 	curse = function(effect)
 		local problems = {}
@@ -149,7 +160,9 @@ local function validateEffect(problems: { string }, prefix: string, cardType: an
 	local fields = EFFECT_FIELDS[effect.kind]
 	local allowed = if cardType == "Curse" then effect.kind == "curse" else effect.kind ~= "curse"
 	if not fields or not allowed then
-		local kinds = if cardType == "Curse" then "curse" else "stat, onHit, onDodge, jump, shield, streak, weapon"
+		local kinds = if cardType == "Curse"
+			then "curse"
+			else "stat, onHit, onDodge, jump, shield, streak, weapon, heal"
 		table.insert(problems, `{prefix}.kind must be one of {kinds} on a {cardType} card`)
 		return
 	end

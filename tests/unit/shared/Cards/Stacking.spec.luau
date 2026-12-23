@@ -80,6 +80,14 @@ describe("Stacking.wouldAddNothing", function()
 		expect(Stacking.wouldAddNothing(SNIPER, 2)).toBe(true)
 	end)
 
+	it("adds up a heal's rate (#105): full for 2 copies, half from the 3rd", function()
+		local heal = upgrade({ { kind = "heal", perSecond = 3, waitSeconds = 3, restartsOn = "Shooting" } })
+		expect(Stacking.gain(heal.effects[1], 1)).toBe(3)
+		expect(Stacking.gain(heal.effects[1], 2)).toBe(3)
+		expect(Stacking.gain(heal.effects[1], 3)).toBe(1.5)
+		expect(Stacking.wouldAddNothing(heal, 5)).toBe(false)
+	end)
+
 	it("is false when any one effect of the card still adds something", function()
 		local mixed = upgrade({
 			{ kind = "onDodge", drop = "BananaPeel", spinSeconds = 1 },
