@@ -47,6 +47,7 @@ describe("AimRules.pickTarget", function()
 		expect((AimRules.pickTarget(origin, look, { Vector3.new(0, 0, 40) }, 200))).toBeNil()
 		expect((AimRules.pickTarget(origin, look, { Vector3.new(0, 0, -300) }, 200))).toBeNil()
 		expect((AimRules.pickTarget(origin, look, { Vector3.zero }, 200))).toBeNil()
+		expect((AimRules.pickTarget(origin, look, { Vector3.new(0, 0, -0.3) }, 200))).toBeNil()
 	end)
 end)
 
