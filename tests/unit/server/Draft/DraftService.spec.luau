@@ -37,6 +37,7 @@ local offerSends = 0
 local picked: { Picked } = {}
 local curseSends: { { to: number?, target: number?, count: number } } = {}
 local builds: { [number]: CardBuild.Build } = {}
+local newMatches = 0 -- #177: match resets passed to combat (kept card weapons cleared)
 local refreshed: { number } = {}
 local logs: { string } = {}
 local levels: { [number]: { [string]: number } } = {} -- each human's card levels (#107); bots have none
@@ -72,6 +73,9 @@ local function use(pool: { Cards.Card })
 		end,
 		levelsOf = function(id)
 			return levels[id]
+		end,
+		newMatch = function()
+			newMatches += 1
 		end,
 	})
 end
@@ -486,6 +490,54 @@ describe("DraftService card levels (#107)", function()
 		expect(maxHealth(2)).toBeCloseTo(100 + 15 * 1.04, 6)
 		expect(maxHealth(3)).toBe(115)
 		expect(maxHealth(BOT)).toBe(115)
+	end)
+end)
+
+describe("DraftService weapon cards (#177, the draft path)", function()
+	it("builds a picked weapon card into combat at the close, so it gives the weapon for the match", function()
+		use({ card("NoodleSniper") })
+		draft()
+		expect((DraftService.pick(1, "NoodleSniper"))).toBe(true)
+		expect(builds[1]).toBeNil() -- nothing replicated shows it during the draft
+		DraftService.phase("Round", snap("Round"))
+		expect(CardBuild.weapon(builds[1])).toBe("NoodleSniper")
+		-- the next draft keeps it in the build: it lasts the match
+		use({ THICC })
+		draft()
+		DraftService.pick(1, "ThiccSkin")
+		DraftService.phase("Round", snap("Round", { round = 2 }))
+		expect(CardBuild.weapon(builds[1])).toBe("NoodleSniper")
+		-- a new match takes it away
+		DraftService.phase("Intermission", snap("Intermission"))
+		expect(CardBuild.weapon(builds[1])).toBe(nil)
+	end)
+
+	it("never offers a 2nd copy of the weapon card a player already holds", function()
+		use({ card("NoodleSniper") })
+		draft()
+		DraftService.pick(1, "NoodleSniper")
+		DraftService.phase("Round", snap("Round"))
+		draft()
+		expect(DraftService.offersFor(1)).toEqual({})
+		expect(DraftService.offersFor(2)).toEqual({}) -- the close auto-picked it for 2 and 3 too
+	end)
+end)
+
+describe("DraftService weapon cards through MENU (#177, kept by hatimthegoat-ui on 2026-12-21)", function()
+	it("hands the leaver's weapon card to the takeover bot with the slot", function()
+		use({ card("NoodleSniper") })
+		draft()
+		DraftService.pick(1, "NoodleSniper")
+		DraftService.phase("Round", snap("Round"))
+		DraftService.forget(1) -- MENU
+		DraftService.adopt(1, BOT)
+		expect(CardBuild.weapon(builds[BOT])).toBe("NoodleSniper")
+	end)
+
+	it("tells combat a new match started, even when nobody holds cards", function()
+		newMatches = 0
+		DraftService.phase("Intermission", snap("Intermission"))
+		expect(newMatches).toBe(1)
 	end)
 end)
 
