@@ -21,6 +21,8 @@
 -- `addParticipant` and their own respawn function. Other systems listen with `onPhase` (the draft, #16; bots, #22)
 -- and read `snapshot` (wins, the Leader, who was knocked out first this round, for #16's offers and last place).
 -- #21: matchStarted when round 1 starts, roundFinished after each round, matchFinished at MatchEnd.
+-- #25: MatchStats counts what everyone does in the match; at MatchEnd each player gets it with their own reward
+-- (`MatchSummary`), after the RoundState.
 -- #177: no weapon pick before a match any more: everyone spawns with the starter pistol, and weapon cards from the
 -- draft give the others (DraftService -> CombatService.setBuild). The draft's reset at a new match takes them away.
 -- #98: each match's Intermission starts by loading the next map (MapService), before anyone respawns, and the loop
@@ -45,6 +47,7 @@ local DataRuntime = require(script.Parent.Parent.Data.DataRuntime)
 local MapService = require(script.Parent.Parent.Maps.MapService)
 local MapVoteService = require(script.Parent.Parent.Maps.MapVoteService)
 local MatchRules = require(script.Parent.MatchRules)
+local MatchStats = require(script.Parent.MatchStats)
 local SkinService = require(script.Parent.Parent.Skins.SkinService)
 local RoundFlow = require(script.Parent.RoundFlow)
 local RoundReport = require(script.Parent.RoundReport)
@@ -59,6 +62,7 @@ export type SeatMaker = (phase: Types.RoundPhase) -> boolean
 
 type Participant = {
 	id: number,
+	name: string, -- for the match summary (#25)
 	player: Player?,
 	respawn: Respawn,
 	character: Model?,
@@ -96,6 +100,7 @@ local phaseEndsAt = 0
 local waiting = true
 local match = MatchRules.newMatch()
 local matchId: string? = nil
+local summary: Types.MatchSummaryPayload? = nil -- the match that just ended (#25), during MatchEnd only
 local roundStartedAt = 0
 local alive: { [number]: boolean } = {}
 -- #205: how many round wins each participant is behind the Leader, as this round started (Underdog Arc): 0 for the
@@ -364,6 +369,7 @@ local function knockedOut(p: Participant, cause: RoundReport.Cause?)
 		alive[p.id] = nil
 		table.insert(knockoutOrder, p.id)
 		table.insert(knockouts, { id = p.id, cause = why })
+		MatchStats.knockedOut(p.id, why)
 		setInRound(p.id, false)
 	elseif phase == "Intermission" then
 		scheduleRespawn(p)
@@ -443,6 +449,7 @@ local function spawnAt(p: Participant, at: CFrame)
 	end
 	p.character = character
 	p.held = nil
+	MatchStats.spawned(p.id)
 	if p.player then
 		-- #136: the pad's facing, for the client to turn its camera to (in first person the body follows the
 		-- camera, which otherwise keeps whatever way it pointed before: at the sky, at a wall)
@@ -472,6 +479,7 @@ end
 -- Knocks out `p` from a storm or kill floor: no attacker, so combat fires no Knockout for it.
 local function knockOutByMap(p: Participant, humanoid: Humanoid, cause: RoundReport.Cause)
 	markedCause[p.id] = cause -- read by knockedOut when Died fires
+	MatchStats.knockedOut(p.id, cause)
 	humanoid.Health = 0
 	local payload: Types.KnockoutPayload = { victim = p.id, attacker = nil, weaponId = nil }
 	Remotes.Knockout:FireAllClients(payload)
@@ -488,16 +496,19 @@ local enter: (next: Types.RoundPhase, t: number) -> ()
 
 -- Calls a #21 hook without letting an error stop the loop (a throw mid-transition would leave the phase stuck and
 -- count the same round again on the next step).
-local function guarded<A>(name: string, hook: (A) -> any, arg: A)
-	local ok, err = pcall(hook, arg)
+-- Returns what the hook returned, or nil if it failed.
+local function guarded<A>(name: string, hook: (A) -> any, arg: A): any
+	local ok, result = pcall(hook, arg)
 	if not ok then
-		warn(`[Rounds] DataRuntime.{name} failed: {err}`)
+		warn(`[Rounds] DataRuntime.{name} failed: {result}`)
+		return nil
 	end
+	return result
 end
 
 local playerRespawn: (player: Player) -> Respawn
 
-local addParticipant: (id: number, respawn: Respawn, player: Player?, spawn: boolean) -> ()
+local addParticipant: (id: number, respawn: Respawn, player: Player?, spawn: boolean, name: string?) -> ()
 
 -- #135: seats players waiting to enter, while there is room. `free`: the seat maker may remove a bot for them (in
 -- the lobby, or at a phase start before anyone spawns or the draft deals). `atStart`: a phase is starting, and its
@@ -534,6 +545,7 @@ local function startRound(t: number)
 	if match.round == 0 then
 		matchId = HttpService:GenerateGUID(false)
 		guarded("matchStarted", DataRuntime.matchStarted, humans())
+		MatchStats.matchStarted()
 	end
 	table.clear(alive)
 	table.clear(roster)
@@ -543,6 +555,11 @@ local function startRound(t: number)
 	roundStartedAt = t
 	nextStormTick = t
 	stormCentre = StormRules.pickCentre(stormCentres(), rng)
+	local entrants: { MatchStats.Entrant } = {}
+	for id, p in participants do
+		table.insert(entrants, { id = id, name = p.name, isBot = p.player == nil })
+	end
+	MatchStats.roundStarted(entrants)
 	local pads = spawnPads()
 	-- shuffle the pads so nobody keeps the same corner
 	for i = #pads, 2, -1 do
@@ -566,6 +583,7 @@ end
 
 local function finishRound(winner: number?, t: number, timedOut: boolean)
 	MatchRules.recordRound(match, winner)
+	MatchStats.roundFinished()
 	-- #136: one line per round for the server console (F9), so a playtest shows why each round ended. Someone
 	-- whose health hit 0 this frame (Died not handled yet) is logged as down, not counted as alive; the round rule
 	-- itself is unchanged.
@@ -592,15 +610,54 @@ local function finishRound(winner: number?, t: number, timedOut: boolean)
 	enter(nextPhase, t)
 end
 
-local function finishMatch()
+-- Pays the match and sums it up (#25). Returns each player's reward.
+local function finishMatch(): { [Player]: Types.MatchReward }
+	local granted: { [Player]: Types.MatchReward }? = nil
 	if matchId then
 		local winnerPlayer = if lastWinner and participants[lastWinner] then participants[lastWinner].player else nil
-		guarded(
+		granted = guarded(
 			"matchFinished",
 			DataRuntime.matchFinished,
 			{ matchId = matchId, finishers = humans(), winner = winnerPlayer }
 		)
+		summary = {
+			matchId = matchId,
+			winner = lastWinner,
+			rounds = match.round,
+			players = MatchStats.lines(ids(), match.wins),
+		}
 		matchId = nil
+	end
+	return granted or {}
+end
+
+-- Who gets the match summary and how it is sent (#25); specs pass fakes through `useSummarySends`.
+export type SummarySends = {
+	players: () -> { Player },
+	send: (player: Player, payload: Types.MatchSummaryPayload) -> (),
+}
+local summarySends: SummarySends = {
+	players = function()
+		return Players:GetPlayers()
+	end,
+	send = function(player, payload)
+		Remotes.MatchSummary:FireClient(player, payload)
+	end,
+}
+
+-- Specs only. Returns a function that puts the real ones back.
+function RoundService.useSummarySends(fakes: SummarySends): () -> ()
+	local real = summarySends
+	summarySends = fakes
+	return function()
+		summarySends = real
+	end
+end
+
+-- #25: the summary of the match that just ended to one player, with their own reward. Nothing outside MatchEnd.
+function RoundService.sendSummaryTo(player: Player, reward: Types.MatchReward?)
+	if summary then
+		summarySends.send(player, MatchStats.withReward(summary, reward))
 	end
 end
 
@@ -633,6 +690,8 @@ enter = function(next: Types.RoundPhase, t: number)
 	end
 	phase = next
 	phaseEndsAt = t + RoundFlow.duration(next)
+	summary = nil
+	local rewards: { [Player]: Types.MatchReward } = {}
 	killFloorY = killFloorTop()
 	if next ~= "Round" then
 		for id in behind do
@@ -665,10 +724,14 @@ enter = function(next: Types.RoundPhase, t: number)
 			setInRound(id, false)
 		end
 		table.clear(alive)
-		finishMatch()
+		rewards = finishMatch()
 	end
 	publishRoundState()
 	if next == "MatchEnd" then
+		-- to everyone in the server, after the RoundState, so clients know when the screen ends
+		for _, player in summarySends.players() do
+			RoundService.sendSummaryTo(player, rewards[player])
+		end
 		-- the vote for the next map runs on the match end screen and closes when it ends (#128); after the
 		-- RoundState, so clients already know the screen is up when the vote arrives
 		local opened, err = pcall(MapVoteService.open, phaseEndsAt)
@@ -778,11 +841,17 @@ end
 
 -- Adds a participant: it plays from the next round (or now, in the Intermission). Bots (#22) pass their own
 -- respawn; players are added on join.
-addParticipant = function(id: number, respawn: Respawn, player: Player?, spawn: boolean)
+addParticipant = function(id: number, respawn: Respawn, player: Player?, spawn: boolean, name: string?)
 	if participants[id] then
 		return
 	end
-	local p: Participant = { id = id, player = player, respawn = respawn, respawning = false }
+	local p: Participant = {
+		id = id,
+		name = if player then player.DisplayName else name or "Bot",
+		player = player,
+		respawn = respawn,
+		respawning = false,
+	}
 	participants[id] = p
 	if player then
 		player:SetAttribute("RoundWins", 0)
@@ -793,8 +862,9 @@ addParticipant = function(id: number, respawn: Respawn, player: Player?, spawn: 
 	end
 end
 
-function RoundService.addParticipant(id: number, respawn: Respawn, player: Player?)
-	addParticipant(id, respawn, player, phase == "Intermission")
+-- `name`: a bot's name, for the match summary (#25); a player's is their DisplayName.
+function RoundService.addParticipant(id: number, respawn: Respawn, player: Player?, name: string?)
+	addParticipant(id, respawn, player, phase == "Intermission", name)
 end
 
 -- #84: the participants still standing in this round (players and bots), with their characters. Empty outside a
@@ -871,8 +941,8 @@ end
 -- standing where they were (`at`, else where their living character stands, or the pad a spawn still loading them
 -- was headed for); one knocked out stays out until the next round.
 -- In the Intermission the bot spawns like anyone who joins. Returns false if `fromId` isn't in the match or
--- `toId` is.
-function RoundService.handOver(fromId: number, toId: number, respawn: Respawn, at: CFrame?): boolean
+-- `toId` is. `name`: the bot's, for the match summary (#25), where it counts from zero and the leaver keeps their line.
+function RoundService.handOver(fromId: number, toId: number, respawn: Respawn, at: CFrame?, name: string?): boolean
 	local p = participants[fromId]
 	if not p or participants[toId] then
 		return false
@@ -887,7 +957,7 @@ function RoundService.handOver(fromId: number, toId: number, respawn: Respawn, a
 	if p.died then
 		p.died:Disconnect()
 	end
-	local bot: Participant = { id = toId, player = nil, respawn = respawn, respawning = false }
+	local bot: Participant = { id = toId, name = name or "Bot", player = nil, respawn = respawn, respawning = false }
 	participants[toId] = bot
 	MatchRules.handOver(match, fromId, toId)
 	for i, id in knockoutOrder do
@@ -897,6 +967,7 @@ function RoundService.handOver(fromId: number, toId: number, respawn: Respawn, a
 	end
 	if roster[fromId] then
 		roster[fromId], roster[toId] = nil, true
+		MatchStats.played({ id = toId, name = bot.name, isBot = true })
 	end
 	if lastWinner == fromId then
 		lastWinner = toId
@@ -933,6 +1004,7 @@ function RoundService.removeParticipant(id: number)
 		local down = not p.respawning and humanoid ~= nil and humanoid.Health <= 0
 		local cause: RoundReport.Cause = if down then RoundReport.cause(markedCause[id], nil) else "left"
 		table.insert(knockouts, { id = id, cause = cause })
+		MatchStats.knockedOut(id, cause)
 	end
 	alive[id] = nil
 	markedCause[id] = nil
@@ -1016,6 +1088,12 @@ local function catchUp(player: Player)
 	end
 	local payload: Types.LeaderChangedPayload = { leader = leader }
 	Remotes.LeaderChanged:FireClient(player, payload)
+	RoundService.sendSummaryTo(player) -- #25: joined during MatchEnd: the awards, no reward
+end
+
+-- #25: the summary of the match that just ended, without anyone's reward; nil outside MatchEnd.
+function RoundService.matchSummary(): Types.MatchSummaryPayload?
+	return summary
 end
 
 -- #135: whether `id` is in the match (a player who pressed PLAY, or a bot).

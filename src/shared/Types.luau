@@ -326,7 +326,7 @@ export type PackStatePayload = { packs: number }
 -- Match rewards (#21, #107) -------------------------------------------------------------------------------------
 
 -- One player's reward from one match, with their totals after it: what DataService.awardMatch grants. The awards
--- screen (#25) reads it as the `reward` of the MatchSummary event it asked for; that event isn't built yet.
+-- screen (#25) reads it as the `reward` of MatchSummary.
 export type MatchReward = {
 	xp: number,
 	brainCells: number,
@@ -337,6 +337,31 @@ export type MatchReward = {
 	xpToNext: number, -- XP that level needs for the next one
 	brainCellsTotal: number, -- Brain Cells after the match
 	packsGained: number, -- unopened packs granted for the levels gained (#107)
+}
+
+-- One player's or bot's counts in a match (#25). The awards screen picks the awards from these.
+export type MatchStatLine = {
+	id: CombatantId,
+	name: string, -- DisplayName for players, the bot's name for bots
+	isBot: boolean,
+	left: boolean, -- not in the match at its end
+	roundWins: number, -- 0 for a leaver: their wins go with them, or to the bot that took the slot
+	knockouts: number, -- knockouts they caused
+	knockedOut: number, -- times knocked out, any cause
+	selfOuts: number, -- of those, by the storm or the kill floor
+	cards: number, -- cards picked, auto-picks included
+	shots: number, -- shots the server accepted
+	hits: number, -- shots that hit someone
+	dodges: number, -- dodges the server accepted
+}
+
+-- MatchSummary, server to one client (#25): what happened in the match that just ended.
+export type MatchSummaryPayload = {
+	matchId: string,
+	winner: CombatantId?, -- nil when nobody won the match
+	rounds: number, -- rounds played
+	players: { MatchStatLine }, -- everyone who played a round, bots and leavers included, sorted by id
+	reward: MatchReward?, -- this player's own; nil when nothing was paid (or they joined after the match)
 }
 
 -- Skins (#182) ------------------------------------------------------------------------------------------------------
