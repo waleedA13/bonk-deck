@@ -112,6 +112,14 @@ local function fire(shotId: number, from: Vector3, direction: Vector3, firedAt: 
 	return { shotId = shotId, origin = BASE + from, direction = direction, firedAt = firedAt }
 end
 
+-- The request an honest client sends with its chest at `chest` and the crosshair on `aim` (#221).
+local function fireAt(shotId: number, chest: Vector3, aim: Vector3, firedAt: number): { [string]: any }
+	local direction = (aim - chest).Unit
+	local payload = fire(shotId, chest + direction * CombatConfig.MuzzleForward, direction, firedAt)
+	payload.aim = BASE + aim
+	return payload
+end
+
 local function humanoidOf(model: Model): Humanoid
 	local humanoid = model:FindFirstChildOfClass("Humanoid")
 	assert(humanoid, `{model.Name} has no Humanoid`)
@@ -620,6 +628,72 @@ describe("CombatService.request", function()
 			CombatService.request(shooter, fire(1, origin, direction, t), t)
 			local results = CombatService.step(t + 1)
 			expect(results[1].kind).toBe("Wall")
+			expect(healthOf(target)).toBe(100)
+		end
+	)
+
+	-- #221: the server's copy of a moving shooter trails their screen, so the aim has to be redone from there.
+	for name, ahead in
+		{
+			["3 studs to the side (strafing)"] = Vector3.new(3, 0, 0),
+			["3.6 studs up (jumping)"] = Vector3.new(0, 3.6, 0),
+			["16 studs to the side (a dash)"] = Vector3.new(16, 0, 0),
+		} :: { [string]: Vector3 }
+	do
+		it(`hits what the shooter aimed at when their screen has them {name} of the server's copy`, function()
+			local t = freshTime()
+			local shooter = combatant("Shooter", Vector3.zero, t)
+			local _, target = combatant("Target", Vector3.new(0, 0, -30), t)
+			local chest = Vector3.new(0, CombatConfig.ChestHeight, 0) + ahead
+			local _, reason = CombatService.request(shooter, fireAt(1, chest, Vector3.new(0, 0, -30), t), t)
+			expect(reason).toBe(nil)
+			CombatService.step(t + 1)
+			expect(healthOf(target)).toBe(100 - STARTER.Damage)
+		end)
+	end
+
+	for name, trail in
+		{ ["standing still"] = 0, ["strafing, 3 studs ahead of the server's copy"] = 3 } :: { [string]: number }
+	do
+		it(`hits an enemy right in front of a shooter {name} (#221)`, function()
+			for _, distance in { 1, 1.5, 2, 3 } do
+				local t = freshTime()
+				local x = distance * 100
+				local shooter = combatant("Shooter", Vector3.new(x - trail, 0, 0), t)
+				local _, target = combatant("Target", Vector3.new(x, 0, -distance), t)
+				local chest = Vector3.new(x, CombatConfig.ChestHeight, 0)
+				local face = chest + Vector3.new(0, 0, -(distance - 0.5))
+				local now = t + 0.5 -- the target has been there longer than the rewind looks back
+				CombatService.sample(now)
+				CombatService.request(shooter, fireAt(1, chest, face, now), now)
+				CombatService.step(now + 1)
+				expect(`{distance} studs: {healthOf(target)}`).toBe(`{distance} studs: {100 - STARTER.Damage}`)
+			end
+		end)
+	end
+
+	it("does no damage over full cover with a raised muzzle and the target as the aimed point (#221)", function()
+		local t = freshTime()
+		block(Vector3.new(0, 0.75, -4), Vector3.new(20, 7.5, 1))
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local _, target = combatant("Target", Vector3.new(0, 0, -30), t)
+		local _, reason = CombatService.request(shooter, fireAt(1, Vector3.new(0, 8, 0), Vector3.new(0, 0, -30), t), t)
+		expect(reason).toBe(nil)
+		expect(CombatService.step(t + 1)[1].kind).toBe("Wall")
+		expect(healthOf(target)).toBe(100)
+	end)
+
+	it(
+		"does no damage round a cover edge with a muzzle moved past it and the target as the aimed point (#221)",
+		function()
+			local t = freshTime()
+			block(Vector3.new(-4.25, 0.75, -4), Vector3.new(11.5, 7.5, 1))
+			local shooter = combatant("Shooter", Vector3.zero, t)
+			local _, target = combatant("Target", Vector3.new(3, 0, -30), t)
+			local _, reason =
+				CombatService.request(shooter, fireAt(1, Vector3.new(3, 1.5, -1), Vector3.new(3, 0, -30), t), t)
+			expect(reason).toBe(nil)
+			expect(CombatService.step(t + 1)[1].kind).toBe("Wall")
 			expect(healthOf(target)).toBe(100)
 		end
 	)
