@@ -50,3 +50,17 @@ describe("PacksMachine.new", function()
 		end
 	end)
 end)
+
+describe("PacksMachine.draw", function()
+	it("squashes the pack when the light changes colour, but not with reduced motion", function()
+		local machine = PacksMachine.new(Instance.new("Frame"), 1, 2)
+		local poses = PacksTimeline.sample(PacksTiming.VendGoated, 2.31, 0)
+		local function shape(reducedMotion: boolean): number
+			PacksMachine.draw(machine, poses, Color3.new(), 0, reducedMotion)
+			local size = machine.body.mesh.Scale
+			return size.X / size.Y
+		end
+		expect(shape(false) > 1.5).toBe(true)
+		expect(math.abs(shape(true) - 1) < 1e-3).toBe(true)
+	end)
+end)

@@ -80,6 +80,7 @@ Our own art for `src/client/ui/Packs/`: drawn for this game as concept sheets fr
 | 123953738382901 | Rays | light rays |
 | 104997851875582 | Ring | shockwave ring flipbook |
 | 99039079709181 | Shine | card shine |
+| 90352565549430 | Stickers | sticker plate in each rarity colour |
 | 126835890373871 | Streaks | speed streaks |
 | 136691049647755 | TrayLight | tray light |
 

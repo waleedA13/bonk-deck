@@ -36,6 +36,7 @@ local FACING = math.rad(29) -- shows the stickered side, as on the approved shee
 local TILT = math.rad(6)
 local SWAY = math.rad(3)
 local PACK_WIDTH = 2.53 -- studs, before scaling
+local SEAM = 1.39 -- from the middle of the pack up to where it tears
 local HANG_SCALE, TRAY_SCALE = 0.2, 0.27
 local HANGING = {
 	Vector3.new(-0.69, 3.2, 0.4),
@@ -220,16 +221,23 @@ function PacksMachine.draw(machine: Machine, poses: Poses, accent: Color3, t: nu
 	local fly: Pose? = poses.PackFly
 	machine.flight.Visible = fly ~= nil
 	if fly then
-		local far = math.clamp((fly.sx - 1) / 1.36, 0, 1)
+		-- Squashed, the pack holds on to its seam, where the light comes out. Reduced motion keeps its shape.
+		local even = math.sqrt(fly.sx * fly.sy)
+		local sx, sy = fly.sx, fly.sy
+		if reducedMotion then
+			sx, sy = even, even
+		end
+		local far = math.clamp((sx - 1) / 1.36, 0, 1)
 		local at = PacksMachine.TRAY + Vector2.new(fly.x, fly.y)
-		local wide = math.max(TRAY_SCALE, TRAY_SCALE + (168 * fly.sx / PX / PACK_WIDTH - TRAY_SCALE) * far)
+		local wide = math.max(TRAY_SCALE, TRAY_SCALE + (168 * sx / PX / PACK_WIDTH - TRAY_SCALE) * far)
 		local turn = if reducedMotion then 0 else far * 2 * math.pi
 		local charge: Pose?, strip: Pose? = poses.Charge, poses.Strip
 		local shake = if charge and not reducedMotion then charge.sx else 0
-		local frame = CFrame.new(world(at.X + math.sin(t * 71) * 7 * shake, at.Y + math.sin(t * 53) * 4 * shake))
-			* CFrame.Angles(0, 0, math.sin(t * 61) * 0.045 * shake - math.rad(fly.rotation))
+		local frame = CFrame.new(world(at.X + math.sin(t * 71) * 15 * shake, at.Y + math.sin(t * 53) * 9 * shake))
+			* CFrame.Angles(0, 0, math.sin(t * 61) * 0.08 * shake - math.rad(fly.rotation))
 			* CFrame.Angles(0, FACING * (1 - far) + turn, 0)
-		local size = Vector3.new(wide, wide * fly.sy / fly.sx, wide)
+			* CFrame.new(0, SEAM * wide * (even - sy) / sx, 0)
+		local size = Vector3.new(wide, wide * sy / sx, wide)
 		local torn = strip ~= nil or poses.Spread1 ~= nil
 		machine.flight.ImageTransparency = fly.transparency
 		for _, p in machine.flying do

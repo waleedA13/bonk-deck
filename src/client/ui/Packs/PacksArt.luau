@@ -35,6 +35,7 @@ return table.freeze({
 	OddsRow = "rbxassetid://98555804902994",
 	Emblems = "rbxassetid://80485522252185", -- one per tier, then the PACKS icon
 	Plates = "rbxassetid://124707360465607", -- gold up, gold down, navy up, navy down
+	Stickers = "rbxassetid://122856299341114", -- the gold plate in each tier's colour, in the order of Emblems
 	Arrow = "rbxassetid://108319546625233",
 	CardBack = "rbxassetid://94115274657310",
 	Burst = "rbxassetid://99046478392219",

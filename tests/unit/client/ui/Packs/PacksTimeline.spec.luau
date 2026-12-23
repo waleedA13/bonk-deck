@@ -152,6 +152,36 @@ describe("the pack's rip", function()
 			end
 		end
 	end)
+
+	it("knocks the pack and the screen at every new colour", function()
+		for name in VENDS do
+			local rows, seen = (PacksTiming :: any)[name] :: { PacksTiming.Row }, 0
+			for _, r in rows do
+				local hint = if r.layer == "Leak" then table.find(HINTS, r.tint :: string) or 0 else 0
+				if hint > seen then
+					seen = hint
+					local poses = PacksTimeline.sample(rows, r.t0, 0)
+					expect(poses.PackFly.sx > 1.3 * poses.PackFly.sy).toBe(true)
+					expect(math.abs(poses.ShakeRoot.y) >= 5).toBe(true)
+				end
+			end
+		end
+	end)
+
+	it("drops the torn pack out of the way before the first card lands", function()
+		for name in VENDS do
+			local rows = (PacksTiming :: any)[name] :: { PacksTiming.Row }
+			local landed = false
+			for t = first(rows, "Spread1"), PacksTimeline.length(rows) - 0.01, 0.01 do
+				local poses = PacksTimeline.sample(rows, t, 0)
+				landed = landed or (poses.Spread1.x == -552 and poses.Spread1.y >= 0)
+				if landed then
+					expect(poses.PackFly).toBeNil()
+				end
+			end
+			expect(landed).toBe(true)
+		end
+	end)
 end)
 
 -- One card's turn: Mid is quick, Based teases, the pack's best Goated card builds longest and hits hardest.
@@ -241,6 +271,13 @@ describe("a card's reveal", function()
 					{ 0.8, 0.8, 0.58, "slot" } :: { any }
 				)
 			end
+		end
+	end)
+
+	it("never charges the best Goated card in the dark", function()
+		for t = 0.6, 1.19, 0.01 do
+			local rays = PacksTimeline.sample(PacksTiming.FlipGoated, t, SLOT).Shafts
+			expect(rays ~= nil and rays.transparency <= 0.65 and rays.sx >= 0.75).toBe(true)
 		end
 	end)
 

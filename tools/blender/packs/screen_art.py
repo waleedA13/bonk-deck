@@ -272,6 +272,24 @@ def arrow(plate):
     return cut(im, grow(side, 6))
 
 
+def stickers(plate):
+    """The gold plate once per tier (UiStyle.Rarity, in order): only its paint changes, not the ink or the bare chips."""
+    a = arr(plate.convert("RGBA"))
+    value = a[..., :3].max(2, keepdims=True)
+    paint = np.clip((value - a[..., 2:3]) / np.maximum(value, 1) * 1.35 - 0.15, 0, 1)  # 1 on gold, 0 on cream and ink
+    paint *= np.clip(value / 40 - 0.6, 0, 1)
+    rainbow = np.array([[255, 77, 77], [255, 154, 46], [255, 224, 61], [76, 217, 100], [59, 140, 255], [162, 76, 255]]) / 255
+    across = np.linspace(0, len(rainbow) - 1, a.shape[1])
+    band = np.stack([np.interp(across, range(len(rainbow)), rainbow[:, c]) for c in range(3)], 1)[None]
+    cells = []
+    for color in ((154, 163, 173), (59, 140, 255), (162, 76, 255), (255, 176, 32), None):
+        tint = band if color is None else np.array(color)[None, None] / 255
+        out = a.copy()
+        out[..., :3] = a[..., :3] * (1 - paint) + tint * value * paint
+        cells.append(img(out))
+    return cells
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     screen, sheet, reveal = source("main_screen.png"), source("emblem_sheet.png"), source("reveal.png")
@@ -286,6 +304,7 @@ def main():
         "OddsRow": row_strip(screen),
         "Emblems": atlas(emblems, 3, 340, 340),
         "Plates": atlas([fit(paper_cut(sheet, b), 512, 180) for b in PLATES], 2, 512, 180),
+        "Stickers": atlas(stickers(fit(paper_cut(sheet, PLATES[0]), 512, 180)), 2, 512, 180),
         "Arrow": arrow(fit(paper_cut(sheet, PLATES[0]), 512, 180)),
         "Burst": burst(reveal, clear),
         "Bits": atlas([fit(trim(piece(clear, [s])), 256, 256, 0.94) for s in BITS], 4, 256, 256),

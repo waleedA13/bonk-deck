@@ -61,7 +61,7 @@ local TAG = { top = 835, w = 330, h = 100, words = 0.5 } -- `words` is the share
 local CLOSE = { x = 1777, margin = 20, scale = 2.8 } -- its left edge, and its gap to the screen's
 local RISE = 0.16 -- seconds the cards take to make room, as long as they swell
 
--- Cells of the Plates and Emblems pictures.
+-- Cells of the Plates picture, and of Emblems and Stickers.
 local GOLD, NAVY = 0, 2 -- each is followed by its pressed cell
 local PACK_ICON = 5
 local EMBLEM: { [string]: number } = { Common = 0, Rare = 1, Epic = 2, Legendary = 3, Mythic = 4 }
@@ -554,8 +554,8 @@ function PacksScreen.new(
 	reflection.ImageRectSize = Vector2.new(CARD.X, -300)
 	fade(reflection, 0.45)
 	local cracks = buildCracks(stage)
-	local sticker = picture("Sticker", stage, PacksArt.Plates, 17)
-	setCell(sticker, PacksArt.PlateCell, 2, GOLD)
+	local sticker = picture("Sticker", stage, PacksArt.Stickers, 17)
+	setCell(sticker, PacksArt.PlateCell, 2, 0)
 	local stickerWord = words("Word", sticker, 76, UDim2.fromScale(0.5, 0.42), UDim2.fromScale(0.72, 0.5))
 	local track = box("LevelTrack", stage, 17, Colors.Panel)
 	track.Position = UDim2.fromOffset(CENTER.X, 161)
@@ -981,6 +981,7 @@ local function drawSticker(screen: Screen, poses: Poses, shown: PacksModel.Shown
 	local pose: Pose? = poses.Sticker
 	screen.sticker.Visible = pose ~= nil and shown ~= nil
 	if pose and shown then
+		setCell(screen.sticker, PacksArt.PlateCell, 2, EMBLEM[shown.tier] or 0)
 		screen.sticker.Position = UDim2.fromOffset(CENTER.X, 90)
 		screen.sticker.Size = UDim2.fromOffset(480 * pose.sx, 169 * pose.sy)
 		screen.sticker.Rotation = pose.rotation
