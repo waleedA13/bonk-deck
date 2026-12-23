@@ -33,6 +33,7 @@ local LeaderCurses = require(script.Parent.Parent.Cards.LeaderCurses)
 local CombatService = require(script.Parent.Parent.Combat.CombatService)
 local ShotRules = require(script.Parent.Parent.Combat.ShotRules)
 local DataRuntime = require(script.Parent.Parent.Data.DataRuntime)
+local MatchStats = require(script.Parent.Parent.Rounds.MatchStats)
 local RoundService = require(script.Parent.Parent.Rounds.RoundService)
 local DraftRules = require(script.Parent.DraftRules)
 local DraftSession = require(script.Parent.DraftSession)
@@ -305,6 +306,7 @@ function DraftService.close(
 	local changed: { [number]: boolean } = {}
 	for _, p in hidden do
 		changed[p.id] = true
+		MatchStats.cardPicked(p.id)
 	end
 	for id in changed do
 		deps.setBuild(id, buildOf(id), now) -- CardBuild skips Curses: those go on the Leader

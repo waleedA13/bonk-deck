@@ -16,8 +16,8 @@ local expect = JestGlobals.expect
 -- MapVoteResult (#128: the vote for the next map), and SetReady (#135: PLAY and the menu move a player in and out of
 -- the match), and LauncherFired (#84: a food launcher's plate was stepped on, for the telegraph), and EquipSkin (#182:
 -- the skin picker's pick), TrampolineBounced, SprinklerBurst, GnomeFired and Pushed (#101: the Backyard pieces'
--- telegraphs, and the push one player's own client does), and PlayCard, HandState and CardPlayed (#105: playing a card
--- from the hand).
+-- telegraphs, and the push one player's own client does), and MatchSummary (#25: the match's counts and rewards, for
+-- the awards screen), and PlayCard, HandState and CardPlayed (#105: playing a card from the hand).
 local EXPECTED = {
 	"Fire",
 	"ShotFired",
@@ -51,6 +51,7 @@ local EXPECTED = {
 	"SprinklerBurst",
 	"GnomeFired",
 	"Pushed",
+	"MatchSummary",
 	"PlayCard",
 	"HandState",
 	"CardPlayed",
