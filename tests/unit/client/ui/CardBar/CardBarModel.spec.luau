@@ -246,7 +246,7 @@ describe("CardBarModel.layout, reading a full hand", function()
 				for _, place in places do
 					right = math.max(right, place.position.X + size.X)
 				end
-				for _, name in { "Fire", "Jump", "Dodge", "Gadget" } do
+				for _, name in { "Fire", "Jump", "Dodge", "Swap" } do
 					local button = buttons[name]
 					expect(right + CardBarModel.TOUCH_GAP <= button.center.X - button.size / 2).toBe(true)
 				end
