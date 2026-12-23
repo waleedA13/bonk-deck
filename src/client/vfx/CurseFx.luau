@@ -15,6 +15,7 @@ local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local Fighters = require(script.Parent.Parent.Fighters)
 local CurseModel = require(script.Parent.CurseModel)
 
 local CurseFx = {}
@@ -116,19 +117,7 @@ function CurseFx.characterOf(id: number?): Model?
 	if id == nil then
 		return nil
 	end
-	local player = Players:GetPlayerByUserId(id)
-	if player then
-		return player.Character
-	end
-	local bots = Workspace:FindFirstChild("Bots")
-	if bots then
-		for _, model in bots:GetChildren() do
-			if model:IsA("Model") and model:GetAttribute("BotId") == id then
-				return model
-			end
-		end
-	end
-	return nil
+	return Fighters.find(id)
 end
 
 local function targetCharacter(): Model?

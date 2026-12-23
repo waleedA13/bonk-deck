@@ -16,6 +16,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
+local CombatInput = require(script.Parent.Parent.Parent.Weapons.CombatInput)
 local Sfx = require(script.Parent.Parent.Parent.sfx.Sfx)
 local MapVoteModel = require(script.Parent.MapVoteModel)
 local MapVoteScreen = require(script.Parent.MapVoteScreen)
@@ -72,14 +73,16 @@ local function menuOpen(s: State): boolean
 end
 
 -- Hides the vote behind the main menu (its dim is see-through, and a player there is not in the match) and brings
--- it back, as DraftController does. A gamepad with nothing selected gets the first card.
+-- it back, as DraftController does. A gamepad with nothing selected gets the first card, but never behind Settings or
+-- LEAVE THE MATCH?: A would vote for a map the player can't see.
 local function followMenu(s: State)
 	local gui = s.screen.gui
 	local show = not menuOpen(s)
 	gui.Enabled = show
 	s.screen.backdrop.Enabled = show
+	local windowOpen = not (CombatInput.get().Fire.Parent :: InputContext).Enabled -- off while either of them is open
 	local selected = GuiService.SelectedObject
-	if not show then
+	if not show or windowOpen then
 		if selected and selected:IsDescendantOf(gui) then
 			GuiService.SelectedObject = nil
 		end
