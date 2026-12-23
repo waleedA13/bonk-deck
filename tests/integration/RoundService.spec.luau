@@ -189,4 +189,67 @@ describe("RoundService", function()
 		RoundService.removeParticipant(-906)
 		release:Destroy()
 	end)
+
+	-- #170: the step reads who is standing without copying the list every frame.
+	describe("a body that goes away without dying", function()
+		local ids = { -911, -912, -913 }
+
+		-- Ends whatever phase the loop is in until a round with exactly `ids` starts.
+		local function startRound()
+			for _, id in RoundService.snapshot().participants do
+				RoundService.removeParticipant(id)
+			end
+			for _ = 1, 10 do
+				if RoundService.snapshot().phase == "Intermission" then
+					break
+				end
+				RoundService.step(RoundService.snapshot().endsAt)
+			end
+			for _, id in ids do
+				join(id)
+			end
+			RoundService.step(RoundService.snapshot().endsAt) -- waiting ends: the countdown starts
+			RoundService.step(RoundService.snapshot().endsAt) -- round 1
+			expect(RoundService.snapshot().phase).toBe("Round")
+		end
+
+		it("is out, and the round goes on while 2 are standing", function()
+			startRound()
+			local standing = RoundService.standing()
+			local t = RoundService.snapshot().endsAt - 1
+			standing[-911]:Destroy()
+			RoundService.step(t)
+			local snap = RoundService.snapshot()
+			expect(snap.phase).toBe("Round")
+			expect(snap.knockoutOrder).toEqual({ -911 })
+			RoundService.step(t)
+			expect(RoundService.snapshot().phase).toBe("Round")
+
+			standing[-912]:Destroy()
+			RoundService.step(t)
+			local draft = RoundService.snapshot()
+			expect(draft.phase).toBe("Draft")
+			expect(draft.winner).toBe(-913)
+			expect(draft.knockoutOrder).toEqual({ -911, -912 })
+		end)
+
+		it("gives the round no winner when everyone's goes in the same step", function()
+			startRound()
+			for _, model in RoundService.standing() do
+				model:Destroy()
+			end
+			RoundService.step(RoundService.snapshot().endsAt - 1)
+			local draft = RoundService.snapshot()
+			expect(draft.phase).toBe("Draft")
+			expect(draft.winner).toBeNil()
+			expect(#draft.knockoutOrder).toBe(3)
+		end)
+	end)
+
+	it("tells the phase on its own, without a snapshot (#170)", function()
+		expect(RoundService.phase()).toBe("Draft")
+		RoundService.step(RoundService.snapshot().endsAt)
+		expect(RoundService.phase()).toBe("Round")
+		expect(RoundService.phase()).toBe(RoundService.snapshot().phase)
+	end)
 end)
