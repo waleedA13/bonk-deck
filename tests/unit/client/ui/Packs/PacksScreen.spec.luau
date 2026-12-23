@@ -1,9 +1,11 @@
 --!strict
--- The pack screen on small screens (#111): what a thumb presses is at least 44 px, and nothing it can press overlaps.
+-- The pack screen (#111). On small screens what a thumb presses is at least 44 px, and nothing it can press overlaps.
+-- A turned card stays in front of its own flash.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local Cards = require(ReplicatedStorage.Shared.Cards)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local Packs = StarterPlayer.StarterPlayerScripts.Client.ui.Packs
 local PacksModel = require(Packs.PacksModel)
@@ -93,5 +95,44 @@ describe("PacksScreen.layout", function()
 		PacksScreen.layout(screen, Vector2.new(1920, 1022))
 		expect(screen.lift).toBe(0)
 		expect(screen.done.button.Size).toEqual(UDim2.fromOffset(400, 126))
+	end)
+end)
+
+describe("PacksScreen.step", function()
+	-- The screen `t` seconds into opening a pack of Goated cards, or into its last card's reveal. The cards are plain
+	-- frames: PacksScreen.reveal needs a player, for Meme Mode.
+	local function at(t: number, revealing: boolean): PacksScreen.Screen
+		local goated = ""
+		for _, card in Cards.all() do
+			goated = if card.rarity == "Goated" then card.id else goated
+		end
+		local screen, cards = build(), {}
+		for i, slot in screen.slots do
+			cards[i] = { cardId = goated, level = 1, new = true, brainCells = 0 }
+			slot.shown, slot.face = PacksModel.reveal(cards[i]), Instance.new("Frame")
+		end
+		local clock = PacksModel.clock(cards)
+		screen.clock, screen.phase = clock, "Open"
+		screen.startedAt = os.clock() - t - (if revealing then clock.flips[3] else 0)
+		PacksScreen.step(screen)
+		return screen
+	end
+
+	it("flashes behind a turned card, and in front of the pack as it tears", function()
+		local hit = at(1.31, true)
+		local face = assert(hit.slots[3].face, "the third card has a face")
+		expect(hit.flash.Visible and face.Visible).toBe(true)
+		expect(hit.flash.ZIndex < hit.slots[3].edge.ZIndex and hit.flash.ZIndex < face.ZIndex).toBe(true)
+		local tear = at(3.15, false)
+		expect(tear.flash.Visible).toBe(true)
+		expect(tear.flash.ZIndex > tear.machine.flight.ZIndex).toBe(true)
+	end)
+
+	it("shows the card's back in the floor, and nothing there under a face", function()
+		local back = at(0.9, true).reflection
+		expect(back.ImageTransparency < 0.5).toBe(true)
+		local face = at(2.3, true).reflection
+		expect(face.ImageTransparency).toBe(1)
+		expect(face.BackgroundTransparency).toBe(1)
 	end)
 end)

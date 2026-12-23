@@ -141,7 +141,7 @@ export type Screen = {
 	flood: Frame,
 	flash: Frame,
 	pools: { [string]: { ImageLabel } },
-	reflection: ImageLabel, -- the revealed card in the floor
+	reflection: ImageLabel, -- the card's back in the floor, until it turns
 	cracks: Frame,
 	slots: { Slot },
 	sticker: ImageLabel,
@@ -428,7 +428,7 @@ local function buildCracks(stage: Frame): Frame
 			local along = b - a
 			local bolt = box("Bolt", cracks, 1, WHITE)
 			bolt.Position = UDim2.fromScale(0.5 + (a.X + b.X) / 2 / CARD.X, 0.5 + (a.Y + b.Y) / 2 / CARD.Y)
-			bolt.Size = UDim2.fromOffset(along.Magnitude + 6, 9 - k)
+			bolt.Size = UDim2.new((along.Magnitude + 6) / CARD.X, 0, 0, 9 - k) -- shrinks with the card
 			bolt.Rotation = math.deg(math.atan2(along.Y, along.X))
 			local glow = Instance.new("UIStroke")
 			glow.Thickness = 7
@@ -754,6 +754,7 @@ local function drawLayers(screen: Screen, poses: Poses, accent: Color3, flipping
 	screen.flash.Visible = flash ~= nil and not screen.reducedMotion
 	if flash then
 		screen.flash.BackgroundTransparency = flash.transparency
+		screen.flash.ZIndex = if flipping then 14 else 18 -- behind a turned card (15 up), over the torn pack
 	end
 	local shake: Pose? = poses.ShakeRoot
 	screen.stage.Position = if shake and not screen.reducedMotion
@@ -839,7 +840,7 @@ local function drawEdge(edge: Frame, place: Place, yaw: number, color: Color3)
 	edge.BackgroundColor3 = color:Lerp(WHITE, 0.25 + 0.6 * math.abs(depth) / THICK)
 end
 
--- The revealed card in the floor, and the lightning over it while it charges.
+-- The card's back in the floor until it turns, and the lightning over it while it charges.
 local function drawRevealed(screen: Screen, poses: Poses, card: PacksTimeline.CardPose?, wide: number, accent: Color3)
 	local reflection = screen.reflection
 	reflection.Visible = card ~= nil
@@ -855,8 +856,6 @@ local function drawRevealed(screen: Screen, poses: Poses, card: PacksTimeline.Ca
 	reflection.Size = UDim2.fromOffset(CARD.X * card.sx * wide, 300)
 	reflection.Rotation = -card.rotation
 	reflection.ImageTransparency = math.clamp(away, card.veil, 1)
-	reflection.BackgroundTransparency = math.clamp(away, 1 - card.veil, 1)
-	reflection.BackgroundColor3 = accent
 	if cracks and screen.cracks.Visible then
 		screen.cracks.Position = UDim2.fromOffset(CENTER.X + card.x, CENTER.Y + card.y)
 		screen.cracks.Size = UDim2.fromOffset(CARD.X * card.sx * wide, CARD.Y * card.sy)
@@ -1119,7 +1118,8 @@ function PacksScreen.reset(screen: Screen)
 	screen.callbacks.idle()
 end
 
-local function step(screen: Screen)
+-- One frame of the show.
+function PacksScreen.step(screen: Screen)
 	local elapsed = os.clock() - screen.startedAt
 	local clock = screen.clock
 	if screen.phase == "Closing" and clock and elapsed >= clock.summary + PacksTimeline.length(PacksTiming.Summary) then
@@ -1165,7 +1165,7 @@ function PacksScreen.show(screen: Screen)
 	table.insert(
 		screen.connections,
 		RunService.RenderStepped:Connect(function()
-			step(screen)
+			PacksScreen.step(screen)
 		end)
 	)
 	table.insert(

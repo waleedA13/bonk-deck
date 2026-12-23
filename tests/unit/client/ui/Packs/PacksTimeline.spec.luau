@@ -281,6 +281,35 @@ describe("a card's reveal", function()
 		end
 	end)
 
+	it("lets its rays go before the card is read, so the room comes back", function()
+		local ends: { [string]: number } = { FlipBased = 0.95, FlipGoated = 1.86, FlipGoatedQuick = 0.99 }
+		for name, gone in ends do
+			local rows = rowsOf(name, "Rays")
+			expect(math.abs(rows[#rows].t1 - gone) < 1e-6).toBe(true)
+			expect(rows[#rows].a1).toBe(1)
+		end
+	end)
+
+	it("pulls the best Goated card in small before it hits at full size", function()
+		for t = 1.05, 1.19, 0.01 do
+			expect(PacksTimeline.sample(PacksTiming.FlipGoated, t, SLOT).Card.sx <= 0.78 + 1e-6).toBe(true)
+		end
+		expect(PacksTimeline.sample(PacksTiming.FlipGoated, 1.3, SLOT).Card.sx).toBe(1.28)
+	end)
+
+	it("leans a Based card as it grows, then holds it still before the turn", function()
+		local peak = PacksTimeline.sample(PacksTiming.FlipBased, 0.2, SLOT).Card
+		expect(peak.sx).toBe(1.08)
+		expect(peak.rotation).toBe(7)
+		local held = PacksTimeline.sample(PacksTiming.FlipBased, 0.29, SLOT).Card
+		expect(held.sx < 1).toBe(true)
+		for t = 0.29, 0.34, 0.01 do
+			local poses = PacksTimeline.sample(PacksTiming.FlipBased, t, SLOT)
+			expect({ poses.Card.sx, poses.Card.y, poses.Card.rotation }).toEqual({ held.sx, held.y, held.rotation })
+			expect(poses.Turn.rotation).toBe(0)
+		end
+	end)
+
 	it("brightens its glow at most twice a card, the hit included", function()
 		for name in FLIPS do
 			local times, brighter = 0, false
