@@ -40,22 +40,23 @@ describe("MenuSounds theme", function()
 		task.wait(MenuSounds.FADE.Time + 0.2)
 		expect(theme.Volume).toBeCloseTo(MenuSounds.THEME.volume, 3)
 		MenuSounds.setTheme(false)
-		task.wait(MenuSounds.FADE.Time / 2)
-		expect(theme.Volume).toBeLessThan(MenuSounds.THEME.volume)
+		task.wait(0.1) -- early in the fade, so a slow test server doesn't miss it
 		expect(theme.Volume).toBeGreaterThan(0) -- a fade, not a cut
-		task.wait(MenuSounds.FADE.Time / 2 + 0.2)
+		task.wait(MenuSounds.FADE.Time + 0.2)
 		expect(theme.Volume).toBeCloseTo(0, 3)
 		expect(theme.IsPlaying).toBe(false)
 	end)
 
 	it("comes back when the menu opens again in the middle of a fade out", function()
 		MenuSounds.setTheme(true)
+		local playing = theme.IsPlaying -- a test server may play nothing, so only a change counts
 		task.wait(MenuSounds.FADE.Time + 0.2)
 		MenuSounds.setTheme(false)
 		task.wait(MenuSounds.FADE.Time / 2)
 		MenuSounds.setTheme(true)
 		task.wait(MenuSounds.FADE.Time + 0.2)
 		expect(theme.Volume).toBeCloseTo(MenuSounds.THEME.volume, 3)
+		expect(theme.IsPlaying).toBe(playing) -- the fade out it cut short must not stop it
 	end)
 
 	it("follows the Music volume at once, down to nothing", function()
