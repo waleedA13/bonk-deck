@@ -405,6 +405,7 @@ local function drawWinner(scene: Scene, mvp: AwardRules.StatLine?)
 	crown.AnchorPoint = Vector2.new(0.5, 1) -- pressed flat onto the head, not round its own middle
 	table.insert(scene.steps, function(t)
 		local drop, tilt, press = AwardsMotion.crown(t)
+		crown.Visible = t >= AwardsMotion.CROWN -- it waits above the screen, in sight while the counter rolls up
 		crown.Position = UDim2.fromScale(0.5, 0.23 + drop)
 		crown.Size = UDim2.fromScale(0.3 * (1 + press), 0.22 * (1 - press))
 		crown.Rotation = tilt
@@ -652,8 +653,11 @@ function AwardsScreen._draw(self: AwardsScreen)
 	if not summary then
 		return
 	end
+	local safe = self.gui.AbsoluteSize:Max(Vector2.new(480, 240)) -- a gui not laid out yet says 0
+	local offset = self.gui.AbsolutePosition - self._backdrop.AbsolutePosition
+	local width = math.max(self._backdrop.AbsoluteSize.X, safe.X)
 	local body, localId = self._body, self._localId
-	clear(body)
+	clear(body) -- after the sizes: reading one can fire its Changed, which draws the whole screen before this goes on
 
 	local result = AwardRules.compute(summary)
 	local mine: number? = nil
@@ -669,9 +673,7 @@ function AwardsScreen._draw(self: AwardsScreen)
 		awards[slot] = result.awards[i]
 		names[slot] = AwardRules.nameOf(awards[slot].player, localId)
 	end
-	local safe = self.gui.AbsoluteSize:Max(Vector2.new(480, 240)) -- a gui not laid out yet says 0
 	local layout = AwardsLayout.fit(safe, names)
-	local offset = self.gui.AbsolutePosition - self._backdrop.AbsolutePosition
 	LunchSet.fit(self._set, layout.centre + offset, layout.unit)
 	local beltTop, beltEnd = layout.big.Max.Y - 0.6 * layout.big.Height, layout.rewards.Min.Y
 	self._belt.Position = UDim2.fromOffset(0, offset.Y + beltTop)
@@ -684,7 +686,7 @@ function AwardsScreen._draw(self: AwardsScreen)
 		awards = awards,
 		plays = AwardsMotion.plays(#awards, last, roomy),
 		localId = localId,
-		width = math.max(self._backdrop.AbsoluteSize.X, safe.X),
+		width = width,
 		still = self.reducedMotion,
 		steps = {},
 	}
