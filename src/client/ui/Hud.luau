@@ -17,6 +17,8 @@ local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local Fighters = require(script.Parent.Parent.Fighters)
+local CardArt = require(script.Parent.CardIcons.CardArt)
 local HudModel = require(script.Parent.HudModel)
 local UiKit = require(script.Parent.UiKit)
 
@@ -412,10 +414,7 @@ function Hud.setRoster(hud: Hud, entries: { HudModel.RosterEntry })
 		local entry = entries[i]
 		face.Visible = entry ~= nil
 		if entry then
-			local image = `rbxthumb://type=AvatarHeadShot&id={entry.id}&w=48&h=48`
-			if face.Image ~= image then
-				face.Image = image
-			end
+			Fighters.headshot(face, entry.id, 48)
 			face.ImageColor3 = if entry.out then OUT_TINT else Color3.new(1, 1, 1)
 			local slash = face:FindFirstChild("Slash") :: GuiObject
 			slash.Visible = entry.out
@@ -465,9 +464,16 @@ local function layoutFan(hud: Hud)
 	end
 end
 
+local function drawArt(card: Frame, cardId: string?)
+	local art = card:FindFirstChild("ArtWindow")
+	if cardId and art and art:IsA("GuiObject") then
+		CardArt.apply(art, cardId)
+	end
+end
+
 -- A card the local player now owns joins the fan. Fan icons don't spin (cost); the pop does. The fan holds at
 -- most the cards one match can deal; past that (a missed new-match signal) the oldest goes.
-function Hud.addCard(hud: Hud, info: UiKit.CardInfo)
+function Hud.addCard(hud: Hud, info: UiKit.CardInfo, cardId: string?)
 	while #hud.fanCards >= HudModel.FAN_MAX_CARDS do
 		local oldest = table.remove(hud.fanCards, 1)
 		if oldest then
@@ -476,6 +482,7 @@ function Hud.addCard(hud: Hud, info: UiKit.CardInfo)
 	end
 	local card = UiKit.card(`Card{#hud.fanCards + 1}`, hud.fan, info, { compact = true })
 	card.Size = UDim2.fromOffset(Sizes.FanCard.X, Sizes.FanCard.Y)
+	drawArt(card, cardId)
 	table.insert(hud.fanCards, card)
 	layoutFan(hud)
 end
@@ -513,11 +520,12 @@ end
 
 -- One big card beside the crosshair for about a second. A new pop replaces the one showing. The hide is timed,
 -- not tied to the shrink tween finishing, so it always happens.
-function Hud.popCard(hud: Hud, info: UiKit.CardInfo)
+function Hud.popCard(hud: Hud, info: UiKit.CardInfo, cardId: string?)
 	Hud.hidePop(hud)
 	local token = hud.popToken
 	local card = UiKit.card("Card", hud.pop, info, { memeMode = hud.options.memeMode })
 	card.Size = UDim2.fromScale(1, 1)
+	drawArt(card, cardId)
 	spin(hud, card)
 	hud.pop.Visible = true
 	if hud.options.reducedMotion then
