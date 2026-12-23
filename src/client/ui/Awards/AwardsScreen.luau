@@ -514,7 +514,7 @@ local function drawSigns(scene: Scene, mvp: AwardRules.StatLine?, winner: number
 	title.Rotation = layout.tilt.title
 	local words = if not mvp then "NO WINNER" elseif mvp.id == winner then "WINNER!" else "MVP"
 	local plate = math.min(layout.title.Width, layout.title.Height * TITLE_ASPECT)
-	local letters = AwardsLayout.textSize(AwardsLayout.em(words), 1, 0.7 * plate, plate / TITLE_ASPECT)
+	local letters = AwardsLayout.textSize(AwardsLayout.em(words), 1, 0.88 * plate, plate / TITLE_ASPECT)
 	for _, look in { { "TitleShade", PINK_SHADE, 0.04 }, { "Title", PINK, -0.03 } } :: { { any } } do
 		local label = nameLabel(look[1], title, words, letters)
 		label.TextColor3 = look[2]
