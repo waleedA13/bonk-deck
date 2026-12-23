@@ -10,22 +10,28 @@ local AimRules = {}
 local PITCH_LIMIT = math.rad(80)
 
 AimRules.Config = table.freeze({
-	ConeDegrees = 6, -- targets further than this from the crosshair aren't checked for auto-fire
+	BodyWidth = 2, -- studs, an R15 character across, for auto-fire
 	SnapDegrees = 45, -- a bigger change in one frame (respawn, teleport) is left alone
 })
 
 local MOUSE = Enum.PreferredInput.KeyboardAndMouse
 
--- The target nearest the crosshair inside the cone and range: its index and how far off it is, in degrees.
+-- How far off the crosshair, in degrees, is still on a body `width` studs across.
+local function halfWidth(distance: number, width: number): number
+	return math.deg(math.atan(width / 2 / distance))
+end
+
+-- The nearest target in range whose body the crosshair is on (it hides any behind it): its index and how far off
+-- the crosshair it is, in degrees.
 function AimRules.pickTarget(origin: Vector3, look: Vector3, targets: { Vector3 }, maxRange: number): (number?, number)
-	local best, bestAngle = nil, math.huge
+	local best, bestAngle, bestDistance = nil, math.huge, maxRange
 	for i, position in targets do
 		local offset = position - origin
 		local distance = offset.Magnitude
-		if distance >= 0.5 and distance <= maxRange then
+		if distance >= 0.5 and distance <= bestDistance then
 			local angle = math.deg(math.acos(math.clamp(offset.Unit:Dot(look.Unit), -1, 1)))
-			if angle <= AimRules.Config.ConeDegrees and angle < bestAngle then
-				best, bestAngle = i, angle
+			if angle <= halfWidth(distance, AimRules.Config.BodyWidth) then
+				best, bestAngle, bestDistance = i, angle, distance
 			end
 		end
 	end
@@ -52,7 +58,7 @@ function AimRules.shouldAutoFire(
 	if device ~= Enum.PreferredInput.Touch or not enabled or not targetAngle or distance <= 0 then
 		return false
 	end
-	return targetAngle <= math.deg(math.atan(width / 2 / distance))
+	return targetAngle <= halfWidth(distance, width)
 end
 
 local function yawPitch(look: Vector3): (number, number)

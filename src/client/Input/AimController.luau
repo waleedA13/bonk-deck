@@ -8,8 +8,8 @@
 -- It works on the turn the camera already made (Roblox's camera reads its own CFrame each frame), so it needs no
 -- custom camera and never turns the mouse's view. Nothing here is sent to the server: the server still checks every
 -- shot, and a modified client gains nothing it couldn't do by moving its own camera.
--- Targets: other players' living characters that aren't ragdolled.
--- shortcut: bots (#22) are not targets until they have a character the client can find; add them then.
+-- Targets: other players' and bots' (#22) living characters that aren't ragdolled.
+-- Spec (targets): tests/unit/client/Input/AimController.spec.luau
 
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
@@ -19,13 +19,14 @@ local UserInputService = game:GetService("UserInputService")
 
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 local SpinRules = require(ReplicatedStorage.Shared.Movement.SpinRules)
+local Fighters = require(script.Parent.Parent.Fighters)
 local CombatInput = require(script.Parent.Parent.Weapons.CombatInput)
 local SettingsController = require(script.Parent.Parent.ui.Settings.SettingsController)
 local AimRules = require(script.Parent.AimRules)
 local TouchControls = require(script.Parent.TouchControls)
 
 local CHEST_HEIGHT = 1 -- above the root part: the point auto-fire checks on a target
-local BODY_WIDTH = 2 -- studs, an R15 character across, for auto-fire
+local BODY_WIDTH = AimRules.Config.BodyWidth
 local SCOPE_TOLERANCE = 0.5 -- degrees of field of view: scoped means at the weapon's scope zoom
 -- A mouse turned the camera last, even if PreferredInput still says Touch or Gamepad (a touch laptop, a pad
 -- plugged into a PC): no turn scaling and no auto-fire for it.
@@ -39,24 +40,31 @@ local MOUSE_INPUTS = {
 
 local AimController = {}
 
-local function targetsOf(me: Player): ({ Vector3 }, { Model })
+local function addTarget(positions: { Vector3 }, models: { Model }, character: Model?)
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if
+		character
+		and root
+		and root:IsA("BasePart")
+		and humanoid
+		and humanoid.Health > 0
+		and character:GetAttribute("Ragdolled") ~= true
+	then
+		table.insert(positions, root.Position + Vector3.new(0, CHEST_HEIGHT, 0))
+		table.insert(models, character)
+	end
+end
+
+function AimController.targetsOf(me: Player): ({ Vector3 }, { Model })
 	local positions, models = {}, {}
 	for _, other in Players:GetPlayers() do
-		local character = other.Character
-		local root = character and character:FindFirstChild("HumanoidRootPart")
-		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-		if
-			other ~= me
-			and character
-			and root
-			and root:IsA("BasePart")
-			and humanoid
-			and humanoid.Health > 0
-			and character:GetAttribute("Ragdolled") ~= true
-		then
-			table.insert(positions, root.Position + Vector3.new(0, CHEST_HEIGHT, 0))
-			table.insert(models, character)
+		if other ~= me then
+			addTarget(positions, models, other.Character)
 		end
+	end
+	for _, body in Fighters.bots() do
+		addTarget(positions, models, body)
 	end
 	return positions, models
 end
@@ -136,7 +144,8 @@ function AimController.start()
 		-- Auto-fire: only on touch with the setting on, so other devices never pay for the target search.
 		local auto = false
 		if device == Enum.PreferredInput.Touch and SettingsController.get("AutoFire") == 1 then
-			local positions, models = targetsOf(player)
+			local positions, models = AimController.targetsOf(player)
+			-- shortcut: a body behind cover hides a farther one in the open; pick again past it if players notice
 			local index, angle = AimRules.pickTarget(origin, look, positions, stats.maxRange)
 			if index then
 				sight.FilterDescendantsInstances = { character }
