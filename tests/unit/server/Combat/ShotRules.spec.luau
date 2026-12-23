@@ -97,6 +97,64 @@ describe("ShotRules.parseFire", function()
 	end)
 end)
 
+-- #221: the client's aimed point. The server aims at it from its own muzzle, which trails a moving player's.
+describe("ShotRules.parseFire with an aimed point (#221)", function()
+	it("returns the aimed point, and none when the shooter sent none (bots)", function()
+		local fire, reason = ShotRules.parseFire(payload({ aim = Vector3.new(1, 2, -30) }))
+		expect(reason).toBe(nil)
+		assert(fire, "expected a parsed shot")
+		expect(fire.aim).toEqual(Vector3.new(1, 2, -30))
+		local without = ShotRules.parseFire(payload())
+		assert(without, "expected a parsed shot")
+		expect(without.aim).toBe(nil)
+	end)
+
+	it("rejects an aimed point that isn't a finite Vector3 inside the world bounds", function()
+		for _, aim in
+			{
+				Vector3.new(NAN, 0, 0),
+				Vector3.new(0, -INF, 0),
+				Vector3.new(0, 0, CombatConfig.MaxCoordinate + 1),
+				{ X = 0, Y = 0, Z = 0 },
+				false,
+			} :: { any }
+		do
+			expect(select(2, ShotRules.parseFire(payload({ aim = aim })))).toBe("BadAim")
+		end
+	end)
+
+	it("still rejects an extra key, and an aimed point standing in for a missing field", function()
+		expect(select(2, ShotRules.parseFire(payload({ aim = Vector3.zero, damage = 1 })))).toBe("BadPayload")
+		local missing = payload({ aim = Vector3.zero })
+		missing.direction = nil
+		expect(select(2, ShotRules.parseFire(missing))).toBe("BadPayload")
+	end)
+end)
+
+describe("ShotRules.aimDirection (#221)", function()
+	local FORWARD = Vector3.new(0, 0, -1)
+	local CHEST = Vector3.new(0, 5, 0)
+
+	it("points from the server's chest to the aimed point", function()
+		expect(ShotRules.aimDirection(CHEST, FORWARD, CHEST + Vector3.new(3, 0, -4))).toEqual(Vector3.new(0.6, 0, -0.8))
+	end)
+
+	it("keeps the client's direction with no aimed point", function()
+		expect(ShotRules.aimDirection(CHEST, FORWARD, nil)).toEqual(FORWARD)
+	end)
+
+	it("keeps the client's direction when the point is under 1 stud from the chest", function()
+		for _, offset in { Vector3.zero, Vector3.new(0.5, 0, -0.8), Vector3.new(-0.9, 0, 0), Vector3.new(0, 0, 0.9) } do
+			expect(ShotRules.aimDirection(CHEST, FORWARD, CHEST + offset)).toEqual(FORWARD)
+		end
+	end)
+
+	it("points at a close enemy beside or behind the trailing chest", function()
+		expect(ShotRules.aimDirection(CHEST, FORWARD, CHEST + Vector3.new(3, 0, 0))).toEqual(Vector3.new(1, 0, 0))
+		expect(ShotRules.aimDirection(CHEST, FORWARD, CHEST + Vector3.new(0, 0, 4))).toEqual(Vector3.new(0, 0, 1))
+	end)
+end)
+
 describe("ShotRules.checkShotId", function()
 	it("accepts ids that increase by up to the allowed gap", function()
 		expect(ShotRules.checkShotId(0, 1)).toBe(true)

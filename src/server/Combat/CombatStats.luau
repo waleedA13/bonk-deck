@@ -2,7 +2,8 @@
 -- Per-player combat stats for later anti-cheat checks (#4): hit rate, snap speed (how fast the aim turned between
 -- consecutive shots) and reject counts by reason. LOG ONLY: good aim is a skill, so these numbers are compared
 -- against the population and reviewed by a person; nothing here punishes anyone (vault: Detecting Combat
--- Exploits, "Aim").
+-- Exploits, "Aim"). The turns are between the directions the server fired in (#221: re-aimed from its own copy of the
+-- shooter), so an honest player strafing near a target shows some extra snap.
 -- Spec: tests/unit/server/Combat/CombatStats.spec.luau
 
 local CombatStats = {}
