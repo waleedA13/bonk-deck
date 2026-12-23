@@ -549,6 +549,10 @@ local function startRound(t: number)
 		local j = rng:NextInteger(1, i)
 		pads[i], pads[j] = pads[j], pads[i]
 	end
+	local noPads = RoundReport.noPads(match.round + 1, #pads) -- #136: the match's map went in at its Intermission
+	if noPads then
+		warn(noPads)
+	end
 	for i, id in ids() do
 		local p = participants[id]
 		alive[id] = true
