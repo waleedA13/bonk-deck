@@ -1,10 +1,13 @@
 --!strict
--- The menu's button sounds (#52): one short click family, 2D, through the Audio API. Sound only doubles what
--- the pop and the ink splat already show, so nothing depends on it.
--- Ids: each came back from a Creator Store search on 2026-12-13 and is Roblox-licensed catalogue audio.
--- Never guess an id (same rule as shared/Audio/AudioConfig).
+-- The menu's button sounds and its theme (#52), 2D, through the Audio API. The buttons are one short click family.
+-- Sound only doubles what the pop and the ink splat already show, so nothing depends on it.
+-- Ids: each click came back from a Creator Store search on 2026-12-13 and is Roblox-licensed catalogue audio; the
+-- theme is our own upload. Never guess an id (same rule as shared/Audio/AudioConfig).
+-- The theme: AudioPlayer (its Volume does the fades) -> AudioFader "Music" (the settings) -> the output.
+-- Spec: tests/unit/client/ui/MainMenu/MenuSounds.spec.luau
 
 local SoundService = game:GetService("SoundService")
+local TweenService = game:GetService("TweenService")
 
 local MenuSounds = {}
 
@@ -28,9 +31,27 @@ MenuSounds.CUES = {
 	},
 } :: { [string]: Def }
 
+-- "Kitchen Band", looped while the menu shows. With an empty id nothing plays.
+MenuSounds.THEME = {
+	id = "",
+	source = "Original track, made from scratch without samples (vault: Assets/refs/bonk-deck/bonk-deck-menu-theme-full.mp3)",
+	volume = 0.5,
+}
+MenuSounds.FADE = TweenInfo.new(0.8, Enum.EasingStyle.Sine)
+
 local folder: Folder? = nil
 local players: { [string]: AudioPlayer } = {}
 local level = 1
+local theme: AudioPlayer? = nil
+local music: AudioFader? = nil
+local musicLevel = 1
+
+local function wire(source: Instance, target: Instance)
+	local new = Instance.new("Wire")
+	new.SourceInstance = source
+	new.TargetInstance = target
+	new.Parent = source
+end
 
 -- Builds the players. Safe to call twice.
 function MenuSounds.start()
@@ -48,11 +69,23 @@ function MenuSounds.start()
 		player.PlaybackSpeed = def.speed
 		player.Volume = def.volume * level
 		player.Parent = new
-		local wire = Instance.new("Wire")
-		wire.SourceInstance = player
-		wire.TargetInstance = output
-		wire.Parent = player
+		wire(player, output)
 		players[cue] = player
+	end
+	if MenuSounds.THEME.id ~= "" then
+		local fader = Instance.new("AudioFader")
+		fader.Name = "Music"
+		fader.Volume = musicLevel
+		fader.Parent = new
+		wire(fader, output)
+		local player = Instance.new("AudioPlayer")
+		player.Name = "Theme"
+		player.Asset = MenuSounds.THEME.id
+		player.Looping = true
+		player.Volume = 0
+		player.Parent = new
+		wire(player, fader)
+		theme, music = player, fader
 	end
 	new.Parent = SoundService
 	folder = new
@@ -64,6 +97,32 @@ function MenuSounds.setVolume(volume: number)
 	for cue, player in players do
 		player.Volume = MenuSounds.CUES[cue].volume * level
 	end
+end
+
+-- 0..1 from the Music setting; squared, as above.
+function MenuSounds.setMusicVolume(volume: number)
+	musicLevel = math.clamp(volume, 0, 1) ^ 2
+	if music then
+		music.Volume = musicLevel
+	end
+end
+
+-- Fades the theme in when the menu shows, and out when it closes into a match.
+function MenuSounds.setTheme(on: boolean)
+	local player = theme
+	if not player then
+		return
+	end
+	if on and not player.IsPlaying then
+		player:Play()
+	end
+	local fade = TweenService:Create(player, MenuSounds.FADE, { Volume = if on then MenuSounds.THEME.volume else 0 })
+	fade.Completed:Once(function(state)
+		if state == Enum.PlaybackState.Completed and not on then -- a newer fade cancels this one
+			player:Stop()
+		end
+	end)
+	fade:Play()
 end
 
 function MenuSounds.play(cue: Cue)
@@ -80,6 +139,7 @@ function MenuSounds.stop()
 		folder = nil
 	end
 	table.clear(players)
+	theme, music = nil, nil
 end
 
 return MenuSounds
