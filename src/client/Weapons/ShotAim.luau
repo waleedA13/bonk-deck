@@ -14,8 +14,11 @@ function ShotAim.forward(chest: Vector3, aim: Vector3, look: Vector3): Vector3
 	return if toAim.Magnitude < MIN_AIM_DISTANCE then look else toAim.Unit
 end
 
+-- From the muzzle to the aimed point, or straight on (`forward`) when that point isn't at least a stud past the muzzle
+-- (someone nearer than the muzzle): a point behind the muzzle would fire the shot back at the player.
 function ShotAim.direction(origin: Vector3, aim: Vector3, forward: Vector3): Vector3
-	return if (aim - origin).Magnitude > 1 then (aim - origin).Unit else forward
+	local toAim = aim - origin
+	return if toAim:Dot(forward) < MIN_AIM_DISTANCE then forward else toAim.Unit
 end
 
 return table.freeze(ShotAim)

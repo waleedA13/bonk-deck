@@ -117,10 +117,9 @@ end
 -- The direction the server fires in (#221): from its own `chest` of the shooter to the point the client aimed at. Its
 -- copy of a moving player trails their screen by a few studs, so the client's `direction` from there would pass beside
 -- the target by that gap. A client may already pick any direction, so picking a point gives it nothing new. The
--- client's `direction` stays when there is no point, or when the point isn't at least MinAimDistance ahead of the
--- chest along it (someone right in front, or already behind the trailing copy).
+-- client's `direction` stays when there is no point, or when it is within MinAimDistance of the chest.
 function ShotRules.aimDirection(chest: Vector3, direction: Vector3, aim: Vector3?): Vector3
-	if not aim or (aim - chest):Dot(direction) < CombatConfig.MinAimDistance then
+	if not aim or (aim - chest).Magnitude < CombatConfig.MinAimDistance then
 		return direction
 	end
 	return (aim - chest).Unit
