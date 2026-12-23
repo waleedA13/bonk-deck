@@ -793,6 +793,12 @@ function RoundService.storm(at: number?): (Vector3?, number?)
 	return payload.centre, payload.radius
 end
 
+-- Whether `position` is outside the storm circle at server time `at`; false outside a Round. Combat asks it before a
+-- healing card gives health (#105: healing pauses out there, owner on #113).
+function RoundService.outsideStorm(position: Vector3, at: number): boolean
+	return phase == "Round" and StormRules.outside(position, stormCentre, StormRules.radiusAt(at - roundStartedAt))
+end
+
 -- `callback(id)` runs when a player leaves, before the round loop removes them, so #22 can hand the slot to a bot:
 -- `DraftService.adopt` first (the cards), then `handOver`, so the bot's first life already has the leaver's build.
 -- It must not yield (one that does gets a warning, and the slot is removed without waiting). Returns a function
@@ -1060,6 +1066,7 @@ function RoundService.start()
 			markedCause[victim] = cause
 		end
 	end)
+	CombatService.setHealPause(RoundService.outsideStorm)
 	enter("Intermission", now())
 	Players.PlayerAdded:Connect(join)
 	for _, player in Players:GetPlayers() do

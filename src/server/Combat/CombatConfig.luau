@@ -55,6 +55,15 @@ return table.freeze({
 	HistoryHz = 30,
 	HistorySeconds = 1,
 
+	-- Healing cards (#105, HealClock). A body is standing still while every sample is within StillRadius studs of the
+	-- spot it stands on, up and down included. Measured in Studio (2026-12-22) on a default R15 body the server owns:
+	-- idle, turning and landed bodies drift 0.00, and one that stops walking coasts 0.1. 0.5 leaves room for a real
+	-- player's body, which reaches the server over the network, and over Hot Spring's 1 s wait it means slower than
+	-- 0.5 studs a second, which BotBody also draws as standing still.
+	StillRadius = 0.5,
+	-- How often healing cards give health: the Storm's tick (Config.Storm.TickSeconds), so neither runs ahead.
+	HealTickSeconds = 0.5,
+
 	-- Target hitbox: a vertical capsule around the root part. Hit reach is HitboxRadius plus the projectile's
 	-- radius (2 studs for the Chicken Blaster): generous on purpose for a casual feel, kept as a placeholder for
 	-- the balance pass (#26) and the 150 ms fairness check. Closest approach in each substep stands in for first
