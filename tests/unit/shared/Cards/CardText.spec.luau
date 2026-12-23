@@ -159,4 +159,25 @@ describe("CardText other curse shapes", function()
 	end)
 end)
 
+describe("CardText weapon cards (#177)", function()
+	local function weaponCard(weapon: string): any
+		return card(weapon, "Based", "Upgrade", { { kind = "weapon", weapon = weapon } })
+	end
+
+	it("names the weapon with its exact numbers from WeaponConfig, number first", function()
+		expect(CardText.effectLine(weaponCard("ChickenBlaster"))).toBe("Weapon: 20 damage, 4 shots/s, 12 ammo")
+	end)
+
+	it("adds the last-shot multiplier when the weapon has one (the 2x last noodle)", function()
+		expect(CardText.effectLine(weaponCard("NoodleSniper"))).toBe(
+			"Weapon: 35 damage, 0.8 shots/s, 4 ammo, last shot x2"
+		)
+	end)
+
+	it("says a 2nd copy adds nothing, never at half value", function()
+		expect(CardText.effectLine(weaponCard("NoodleSniper"), 2)).toBe("No extra effect from another copy")
+		expect(CardText.isHalfValue(weaponCard("NoodleSniper"), 3)).toBe(false)
+	end)
+end)
+
 return nil
