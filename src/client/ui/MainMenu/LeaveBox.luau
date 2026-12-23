@@ -73,22 +73,6 @@ function LeaveBox.new(parent: Instance, onChanged: (open: boolean) -> (), onLeav
 	gui.DisplayOrder = 23 -- over the draft, the map vote, the awards and Settings
 	gui.Enabled = false
 
-	local function set(open: boolean)
-		if gui.Enabled ~= open then
-			gui.Enabled = open
-			onChanged(open)
-		end
-	end
-	local function close()
-		set(false)
-	end
-	local function leave()
-		if gui.Enabled then
-			set(false)
-			onLeave()
-		end
-	end
-
 	local dim = Instance.new("Frame")
 	dim.Name = "Dim"
 	dim.Active = true -- takes the taps meant for the fight
@@ -101,8 +85,7 @@ function LeaveBox.new(parent: Instance, onChanged: (open: boolean) -> (), onLeav
 	dim.Parent = gui
 
 	local window, holder = UiKit.sticker("Window", gui, UiStyle.World.CreamFloor, UDim.new(0, 16))
-	window.Interactable = true -- a sticker is for looking at; this one holds the buttons
-	holder.Interactable = true
+	holder.Interactable = true -- a sticker is for looking at; this one holds the buttons
 	holder.AnchorPoint = Vector2.new(0.5, 0.5)
 	holder.Position = UDim2.fromScale(0.5, 0.5)
 	holder.Size = UDim2.fromOffset(420, 194)
@@ -110,6 +93,23 @@ function LeaveBox.new(parent: Instance, onChanged: (open: boolean) -> (), onLeav
 	window.SelectionGroup = true -- the D-pad stays on STAY and LEAVE
 	for _, side in { "Up", "Down", "Left", "Right" } do
 		(window :: any)[`SelectionBehavior{side}`] = Enum.SelectionBehavior.Stop
+	end
+
+	local function set(open: boolean)
+		if gui.Enabled ~= open then
+			window.Interactable = open -- a button that closes the box under the mouse would keep its hover shade
+			gui.Enabled = open
+			onChanged(open)
+		end
+	end
+	local function close()
+		set(false)
+	end
+	local function leave()
+		if gui.Enabled then
+			set(false)
+			onLeave()
+		end
 	end
 
 	local tag, tagHolder = UiKit.sticker("Tag", window, Colors.Action, UDim.new(0, 12))

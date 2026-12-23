@@ -58,6 +58,15 @@ describe("LeaveBox", function()
 		expect(log).toEqual({ "open", "closed", "left" })
 	end)
 
+	it("takes presses only while it is open, so no button keeps its hover shade", function()
+		local window = box.stay.Parent :: GuiObject
+		expect(window.Interactable).toBe(false)
+		box.open()
+		expect(window.Interactable).toBe(true)
+		box.close()
+		expect(window.Interactable).toBe(false)
+	end)
+
 	it("can't leave while it is closed", function()
 		box.leave()
 		expect(log).toEqual({})
