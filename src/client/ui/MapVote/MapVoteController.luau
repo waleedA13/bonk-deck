@@ -91,6 +91,7 @@ local function followMenu(s: State, vote: MapVoteModel.Vote)
 	if not show or windowOpen or vote.closed then
 		dropFocus(s)
 	elseif GuiService.SelectedObject == nil and UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
+		MapVoteModel.shown(vote, Workspace:GetServerTimeNow()) -- the A that closed a box over the vote is no vote
 		GuiService.SelectedObject = s.screen.cards[1].button
 	end
 end
