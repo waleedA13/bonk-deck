@@ -43,6 +43,8 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local CardBuild = require(script.Parent.Parent.Cards.CardBuild)
 local LeaderCurses = require(script.Parent.Parent.Cards.LeaderCurses)
 local DataRuntime = require(script.Parent.Parent.Data.DataRuntime)
+local MatchStats = require(script.Parent.Parent.Rounds.MatchStats)
+local RoundReport = require(script.Parent.Parent.Rounds.RoundReport)
 local CombatConfig = require(script.Parent.CombatConfig)
 local CombatStats = require(script.Parent.CombatStats)
 local Magazine = require(script.Parent.Magazine)
@@ -443,6 +445,7 @@ function CombatService.request(player: Shooter, payload: unknown, now: number?):
 	state.liveShots += 1
 	CombatStats.recordShot(state.stats, fire.direction, startedAt)
 	DataRuntime.shotAccepted(player :: any)
+	MatchStats.shot(id)
 	CombatStats.recordTiming(state.stats, t - fire.firedAt - ping / 2, startedAt > fire.firedAt, rewind)
 
 	local broadcast: Types.ShotFiredPayload = {
@@ -582,6 +585,7 @@ function CombatService.dodge(player: Shooter, payload: unknown, now: number?): (
 	if combatant.spinEndsAt then
 		combatant.spinDodges += 1 -- dodging out of a spin is allowed (#66); its dash isn't drift evidence
 	end
+	MatchStats.dodge(player.UserId)
 	dropPeels(player.UserId, combatant, t)
 	local dodged: Types.DodgedPayload = { combatantId = player.UserId, direction = parsed.direction, startedAt = t }
 	Remotes.Dodged:FireAllClients(dodged)
@@ -615,6 +619,7 @@ end
 
 -- Tells every onKnockout listener about one knockout.
 local function reportKnockout(victim: number, attacker: number?, weaponId: string)
+	MatchStats.knockedOut(victim, RoundReport.combatCause(weaponId), attacker)
 	-- A copy, so a listener that disconnects while being called doesn't make the loop skip the next one.
 	for _, connection in table.clone(knockoutListeners) do
 		if connection.connected then
@@ -704,6 +709,7 @@ local function applyHit(
 		end
 	end
 
+	MatchStats.hit(shot.attacker, targetId)
 	local attackerState = states[shot.attacker]
 	if attackerState then
 		CombatStats.recordHit(attackerState.stats)

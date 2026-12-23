@@ -10,6 +10,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local CardBuild = require(ServerScriptService.Server.Cards.CardBuild)
 local LeaderCurses = require(ServerScriptService.Server.Cards.LeaderCurses)
 local DraftService = require(ServerScriptService.Server.Draft.DraftService)
+local MatchStats = require(ServerScriptService.Server.Rounds.MatchStats)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -303,6 +304,33 @@ describe("DraftService close", function()
 		expect(#picked).toBe(0) -- no auto-picks, no reveal: the cards are cleared in the Intermission anyway
 		expect(builds[1]).toBeNil()
 		expect(builds[2]).toBeNil()
+	end)
+
+	it("counts each card in the match summary once the round starts, not one from a draft cut short (#25)", function()
+		MatchStats.matchStarted()
+		MatchStats.roundStarted({ { id = 1, name = "Ana", isBot = false }, { id = BOT, name = "Bot", isBot = true } })
+		local function cardsOf(id: number): number
+			for _, line in MatchStats.lines({ 1, BOT }, {}) do
+				if line.id == id then
+					return line.cards
+				end
+			end
+			error("no line")
+		end
+		use({ THICC, MAG, HANDS })
+		draft({ participants = { BOT, 1 } })
+		DraftService.pick(1, offers[1].offers[1])
+		expect(cardsOf(1)).toBe(0) -- still hidden
+		DraftService.phase("Round", snap("Round", { participants = { BOT, 1 } }))
+		local first, botCards = cardsOf(1), cardsOf(BOT)
+		expect(first >= 1).toBe(true)
+		expect(botCards >= 1).toBe(true) -- auto-picked at the close
+
+		DraftService.phase("Draft", snap("Draft", { round = 2, participants = { BOT, 1 } }))
+		DraftService.pick(1, offers[1].offers[1])
+		DraftService.phase("MatchEnd", snap("MatchEnd", { round = 2, participants = { BOT, 1 } }))
+		expect(cardsOf(1)).toBe(first)
+		MatchStats.matchStarted()
 	end)
 
 	it("refuses a pick after the close, and sets no curse at the match end", function()

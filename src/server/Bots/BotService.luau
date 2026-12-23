@@ -310,7 +310,7 @@ end
 local function addBot()
 	local bot = newBot()
 	bots[bot.id] = bot
-	RoundService.addParticipant(bot.id, respawnFor(bot))
+	RoundService.addParticipant(bot.id, respawnFor(bot), nil, bot.name)
 end
 
 local function removeBot(bot: Bot)
@@ -425,7 +425,7 @@ local function takeOver(leaverId: number)
 	local tookOver = BotTakeover.run(leaverId, bot.id, {
 		adopt = DraftService.adopt,
 		handOver = function(): boolean
-			return RoundService.handOver(leaverId, bot.id, respawnFor(bot))
+			return RoundService.handOver(leaverId, bot.id, respawnFor(bot), nil, bot.name)
 		end,
 		drop = function()
 			bots[bot.id] = nil

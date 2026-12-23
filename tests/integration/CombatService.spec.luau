@@ -18,6 +18,7 @@ local DodgeRules = require(ReplicatedStorage.Shared.Weapons.DodgeRules)
 local LeaderCurses = require(ServerScriptService.Server.Cards.LeaderCurses)
 local WeaponStats = require(ServerScriptService.Server.Combat.WeaponStats)
 local MatchActivity = require(ServerScriptService.Server.Data.MatchActivity)
+local MatchStats = require(ServerScriptService.Server.Rounds.MatchStats)
 local BananaPeels = require(ServerScriptService.Server.Movement.BananaPeels)
 
 local describe = JestGlobals.describe
@@ -149,6 +150,7 @@ afterEach(function()
 	DataRuntime.reset()
 	LeaderCurses.reset()
 	BananaPeels.clear()
+	MatchStats.matchStarted()
 	CombatService.setPicksOpen(true)
 	if #terrainBlocks > 0 then
 		for _, filled in terrainBlocks do
@@ -1056,6 +1058,77 @@ describe("CombatService: the Noodle Sniper and weapon picks (#12)", function()
 			end
 		end
 		expect(limited > 0).toBe(true)
+	end)
+end)
+
+describe("CombatService and the match summary's counts (#25)", function()
+	-- Puts these stand-ins in a running round, and reads one's line.
+	local function play(...: any)
+		local list = {}
+		for _, player in { ... } :: { any } do
+			table.insert(list, { id = player.UserId, name = "Stand-in", isBot = true })
+		end
+		MatchStats.matchStarted()
+		MatchStats.roundStarted(list)
+		for _, entrant in list do
+			MatchStats.spawned(entrant.id)
+		end
+	end
+	local function lineOf(player: any)
+		for _, line in MatchStats.lines({}, {}) do
+			if line.id == player.UserId then
+				return line
+			end
+		end
+		error("no line")
+	end
+
+	it("counts accepted shots, the hits that land and the knockout, for shooter and victim", function()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local victim, target = combatant("Target", Vector3.new(0, 0, -30), t)
+		play(shooter, victim)
+		humanoidOf(target).Health = BLASTER.Damage
+
+		CombatService.request(shooter, fire(1, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), t), t)
+		CombatService.request(shooter, fire(1, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), t), t) -- refused: same id
+		CombatService.step(t + 1)
+		local later = t + 1 + INTERVAL
+		CombatService.sample(later)
+		CombatService.request(shooter, fire(2, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), later), later) -- a miss
+		CombatService.step(later + 2)
+
+		expect(lineOf(shooter).shots).toBe(2)
+		expect(lineOf(shooter).hits).toBe(1)
+		expect(lineOf(shooter).knockouts).toBe(1)
+		expect(lineOf(victim).knockedOut).toBe(1)
+		expect(lineOf(victim).selfOuts).toBe(0)
+	end)
+
+	it("counts accepted dodges only, and no hit for a shot a dodge took", function()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local victim = combatant("Target", Vector3.new(0, 0, -30), t)
+		play(shooter, victim)
+		CombatService.request(shooter, fire(1, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), t), t)
+		CombatService.dodge(victim, { direction = Vector3.new(1, 0, 0) }, t + 0.05)
+		CombatService.dodge(victim, {}, t + 0.06) -- refused: bad payload
+		CombatService.step(t + 1)
+		expect(lineOf(victim).dodges).toBe(1)
+		expect(lineOf(shooter).hits).toBe(0)
+	end)
+
+	it("credits a map hazard's knockout but counts no shot or hit for it (#84)", function()
+		local t = freshTime()
+		local stepper = combatant("Stepper", Vector3.zero, t)
+		local victim, target = combatant("Target", Vector3.new(0, 0, -30), t)
+		play(stepper, victim)
+		CombatService.hazardHits("FoodLauncher", healthOf(target), BASE, t + 1, {
+			{ victim = victim.UserId, attacker = stepper.UserId },
+		})
+		expect(lineOf(stepper).knockouts).toBe(1)
+		expect(lineOf(stepper).hits).toBe(0)
+		expect(lineOf(victim).knockedOut).toBe(1)
 	end)
 end)
 

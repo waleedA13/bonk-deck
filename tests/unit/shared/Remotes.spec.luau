@@ -15,7 +15,7 @@ local expect = JestGlobals.expect
 -- PackState (#107: opening an earned pack, and the unopened count), and MapVote, MapVoteOpen, MapVoteTally and
 -- MapVoteResult (#128: the vote for the next map), and SetReady (#135: PLAY and the menu move a player in and out of
 -- the match), and LauncherFired (#84: a food launcher's plate was stepped on, for the telegraph), and EquipSkin (#182:
--- the skin picker's pick).
+-- the skin picker's pick), and MatchSummary (#25: the match's counts and rewards, for the awards screen).
 local EXPECTED = {
 	"Fire",
 	"ShotFired",
@@ -45,6 +45,7 @@ local EXPECTED = {
 	"PackState",
 	"LauncherFired",
 	"EquipSkin",
+	"MatchSummary",
 }
 
 -- The folder Remotes creates. Fails the test with a clear message if it is missing.

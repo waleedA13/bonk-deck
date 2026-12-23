@@ -103,6 +103,14 @@ return table.freeze({
 	-- the slot, the character is removed). The server's answer is the Player attribute `InMatch`. No reply event.
 	SetReady = remoteEvent("SetReady"),
 
+	-- Match end (#25) --------------------------------------------------------------------------------------------
+
+	-- Server to ONE client: (Types.MatchSummaryPayload). Everyone's counts for the match that just ended and this
+	-- player's own reward, for the awards screen. Sent once per match to every player in the server, in the menu too,
+	-- right after MatchEnd's RoundState; and, with no reward, to a player who joins during MatchEnd. Clients never
+	-- fire it.
+	MatchSummary = remoteEvent("MatchSummary"),
+
 	-- Maps (#98) -------------------------------------------------------------------------------------------------
 
 	-- Server to all clients: (Types.MapChosenPayload). The map now playing, sent when the server loads a different
