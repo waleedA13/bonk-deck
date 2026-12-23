@@ -21,6 +21,7 @@ local ME = 3
 describe("AwardsScreen", function()
 	local parent: Folder
 	local screen: AwardsScreen.AwardsScreen
+	local bots: Folder? = nil
 
 	beforeEach(function()
 		parent = Instance.new("Folder")
@@ -30,6 +31,10 @@ describe("AwardsScreen", function()
 	afterEach(function()
 		screen:hide()
 		parent:Destroy()
+		if bots then -- a folder left behind hides the next spec's own Bots
+			bots:Destroy()
+			bots = nil
+		end
 	end)
 
 	-- Three seconds in: a late player sees the finished screen at once.
@@ -90,9 +95,10 @@ describe("AwardsScreen", function()
 	end)
 
 	it("stands a silent copy of the winner in the hatch", function()
-		local bots = Workspace:FindFirstChild("Bots") or Instance.new("Folder")
-		bots.Name = "Bots"
-		bots.Parent = Workspace
+		local folder = Instance.new("Folder")
+		folder.Name = "Bots"
+		folder.Parent = Workspace
+		bots = folder
 		local bot = Instance.new("Model")
 		bot:SetAttribute("BotId", -1) -- the preview's bot
 		local head = Instance.new("Part")
@@ -100,14 +106,13 @@ describe("AwardsScreen", function()
 		head.Anchored = true
 		head.Parent = bot
 		Instance.new("Sound").Parent = head
-		bot.Parent = bots
+		bot.Parent = folder
 		show("botWinner")
 		local view = screen.gui:FindFirstChild("View", true) :: ViewportFrame
 		expect(view:FindFirstChildOfClass("Model")).never.toBeNil()
 		expect(view.CurrentCamera).never.toBeNil()
 		expect(view:FindFirstChildWhichIsA("Sound", true)).toBeNil()
 		expect(head:FindFirstChildOfClass("Sound")).never.toBeNil() -- the real one keeps its own
-		bot:Destroy()
 	end)
 
 	it("shows only the calm pose of a trophy's sheet under Reduced Motion", function()
