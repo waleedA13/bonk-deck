@@ -98,8 +98,8 @@ local match = MatchRules.newMatch()
 local matchId: string? = nil
 local roundStartedAt = 0
 local alive: { [number]: boolean } = {}
--- #205: who is behind the Leader on round wins, and by how many, as this round started (Underdog Arc). Empty outside a
--- round.
+-- #205: how many round wins each participant is behind the Leader, as this round started (Underdog Arc): 0 for the
+-- Leader and anyone tied with them. Empty outside a round.
 local behind: { [number]: number? } = {}
 local roster: { [number]: boolean } = {} -- who started this round (late joiners wait for the next one)
 -- The kill floor's top, read when each phase starts (not every frame). Cafeteria Clash has one slab under the
@@ -375,6 +375,12 @@ local function isOut(p: Participant): boolean
 	return not p.respawning and p.character ~= nil and humanoidOf(p) == nil
 end
 
+-- How many round wins `id` is behind the Leader now (#205): 0 for the Leader and anyone tied with them.
+local function winsBehind(id: number): number
+	local first = MatchRules.leader(match)
+	return if first then MatchRules.winsOf(match, first) - MatchRules.winsOf(match, id) else 0
+end
+
 -- Keeps a participant's round wins behind the Leader for this round (nil: none) and tells combat (#205).
 local function setBehind(id: number, wins: number?)
 	behind[id] = wins
@@ -548,7 +554,7 @@ local function startRound(t: number)
 		alive[id] = true
 		roster[id] = true
 		setInRound(id, true)
-		setBehind(id, MatchRules.winsBehind(match, id))
+		setBehind(id, winsBehind(id))
 		local at = if #pads > 0 then padCFrame(pads[(i - 1) % #pads + 1]) else anySpawn()
 		table.insert(pendingSpawns, { p = p, at = at })
 	end

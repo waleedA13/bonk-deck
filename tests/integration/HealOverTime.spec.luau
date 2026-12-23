@@ -273,6 +273,12 @@ describe("healing over time (#105)", function()
 		CombatService.untrack(gone.id)
 		expect(gone.attributes.Healing).toBe(false)
 
+		local menu = body({ snackBreak() }, 10)
+		run(4)
+		expect(menu.attributes.Healing).toBe(true)
+		CombatService.forget(menu.player, true) -- MENU mid-match: the Player stays, and its attributes with it
+		expect(menu.attributes.Healing).toBe(false)
+
 		local again = body({ snackBreak() }, 10)
 		run(4)
 		expect(again.attributes.Healing).toBe(true)

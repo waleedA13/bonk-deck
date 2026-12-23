@@ -26,7 +26,7 @@
 -- `DodgeRechargeAt` (server time, 0 when full) and `Shield`; `FireRate`, `ProjectileSpeed` and `ReloadTime` (the held
 -- weapon's, with cards) are for the client's pacing.
 -- #205, for the effects (#207): `Healing` (true while a healing card's ticks raise health) and `UnderdogBonus` (Underdog
--- Arc's bonus now, 0 without). BotBody puts both on a bot's model, because a bot has no Player.
+-- Arc's bonus now, 0 without). Both are nil until the first spawn: read that as false and 0. BotBody puts both on a bot's model, because a bot has no Player.
 -- For the draft (#16): `setBuild` takes a player's new cards at any time, and `onKnockout` tells listeners the victim,
 -- attacker and weapon of each weapon knockout (kill counts for the last-place tie-break). The Leader's curses (LeaderCurses)
 -- come in through WeaponStats.get; `request` spends a Butter Fingers use when a reload starts, and `refreshHeld`

@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local BananaPeels = require(ServerScriptService.Server.Movement.BananaPeels)
 local CardBuild = require(ServerScriptService.Server.Cards.CardBuild)
 local Cards = require(ReplicatedStorage.Shared.Cards)
 local CombatConfig = require(ServerScriptService.Server.Combat.CombatConfig)
@@ -153,6 +154,16 @@ local function shoot(by: number, inTheAir: (() -> ())?): number
 	return target.MaxHealth - target.Health
 end
 
+-- `id` slips on a peel C dropped, for a second. Returns when.
+local function slip(id: number): number
+	shotId += 1
+	local t = workspace:GetServerTimeNow() + shotId * 10
+	BananaPeels.drop(C, (models[id].PrimaryPart :: BasePart).Position, 1, t)
+	CombatService.sample(t)
+	CombatService.step(t)
+	return t
+end
+
 afterAll(function()
 	for id, shooter in shooters do
 		RoundService.removeParticipant(id)
@@ -265,6 +276,23 @@ describe("Underdog Arc in a match (#205)", function()
 		expect(shoot(A)).toBeCloseTo(DAMAGE * 1.3, 3)
 	end)
 
+	it("never takes a hit over the damage cap", function()
+		hold(A, { "UnderdogArc", "ExtraCrispy", "ExtraCrispy", "NoodleSniper" })
+		local most = 0
+		for _ = 1, WeaponConfig.Weapons.NoodleSniper.MagSize do
+			most = math.max(most, shoot(A))
+		end
+		expect(most).toBe(CombatConfig.MaxHitDamage)
+		hold(A, { "UnderdogArc" })
+	end)
+
+	it("gives the speed back when a banana spin ends", function()
+		local t = slip(A)
+		expect(humanoid(A).WalkSpeed).toBe(0)
+		CombatService.step(t + 1.1)
+		expect(humanoid(A).WalkSpeed).toBeCloseTo(16 * 1.3, 3)
+	end)
+
 	it("never helps the Leader", function()
 		hold(B, { "UnderdogArc" })
 		expect(bonusOf(B)).toBe(0)
@@ -286,6 +314,28 @@ describe("Underdog Arc in a match (#205)", function()
 	it("stays the same for the rest of the round when the Leader leaves", function()
 		RoundService.removeParticipant(B)
 		expect(bonusOf(BOT)).toBeCloseTo(0.3, 6)
+	end)
+
+	it("ends when its owner leaves the round, and a spinning body stays still until the spin is over", function()
+		local t = slip(BOT)
+		RoundService.removeParticipant(BOT)
+		expect(bonusOf(BOT)).toBe(0)
+		expect(humanoid(BOT).WalkSpeed).toBe(0)
+		CombatService.step(t + 1.1)
+		expect(humanoid(BOT).WalkSpeed).toBe(16)
+	end)
+
+	it("ends with the last round of a match", function()
+		newMatch()
+		hold(A, { "UnderdogArc" })
+		finishRound()
+		nextRound()
+		finishRound()
+		nextRound()
+		expect(bonusOf(A)).toBeCloseTo(0.3, 6)
+		finishRound() -- B's third win
+		expect(RoundService.snapshot().phase).toBe("MatchEnd")
+		expect(bonusOf(A)).toBe(0)
 	end)
 end)
 

@@ -22,7 +22,7 @@ local function card(id: string, rarity: string, character: string?): any
 	return { id = id, rarity = rarity, character = character }
 end
 
--- Every launch card owned at level 1, as every player has today.
+-- Every launch card owned at level 1, as a player with a full collection has.
 local function allOwned(): { [string]: { level: number, dupes: number } }
 	local owned = {}
 	for _, c in Cards.all() do
@@ -130,7 +130,7 @@ describe("PackRoller.roll", function()
 		end
 	end)
 
-	it("falls back to a Goated or better duplicate when the player owns every such card (today's catalog)", function()
+	it("falls back to a Goated or better duplicate when the player owns every such card", function()
 		local pool = Cards.all()
 		for seed = 1, 300 do
 			local cards, nextPity = PackRoller.roll(allOwned(), LAST_BEFORE_PITY, Random.new(seed))

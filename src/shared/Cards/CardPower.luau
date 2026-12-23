@@ -132,7 +132,7 @@ function CardPower.stats(fighter: Fighter): Stats
 		damageBonus = 1,
 		reloadCurses = {},
 	}
-	local lastTwo = 0
+	local lastTwo, behind = 0, 0
 	for _, id in fighter.cards do
 		local card = Cards.get(id)
 		assert(card, `CardPower: unknown card {id}`)
@@ -165,11 +165,11 @@ function CardPower.stats(fighter: Fighter): Stats
 				lastTwo += (effect :: CardTypes.LastTwoEffect).bonus * weight -- a duel is the last two
 			elseif effect.kind == "underdog" and copy == 1 then
 				local underdog = effect :: CardTypes.UnderdogEffect
-				stats.damageBonus *= 1 + math.min((fighter.winsBehind or 0) * underdog.bonus, underdog.maxBonus)
+				behind += math.min((fighter.winsBehind or 0) * underdog.bonus, underdog.maxBonus)
 			end
 		end
 	end
-	stats.damageBonus *= 1 + lastTwo
+	stats.damageBonus = (1 + lastTwo) * (1 + behind)
 	local curses: { string } = fighter.curses or {}
 	local seen: { [string]: boolean } = {}
 	for _, id in curses do
