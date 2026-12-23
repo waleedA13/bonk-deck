@@ -5,8 +5,9 @@
 --     the hand, joins their cards of this round (at the card levels they had at their first play of it, so a pack
 --     opened mid-round changes nothing) and goes into combat at once.
 --   Refused, with the card kept: a Curse (#106 gives it a target) and any card that would add nothing now
---     (hatimthegoat-ui, 2026-12-23): a 2nd Banana Drop, a 3rd Triple Jump, a weapon card for the weapon already in
---     slot 2 (#177). The other weapon's card replaces slot 2, also when it was played before.
+--     (hatimthegoat-ui, 2026-12-23): a 2nd Banana Drop, a 3rd Triple Jump, an Underdog Arc while level with the
+--     Leader (#205), a weapon card for the weapon already in slot 2 (#177). The other weapon's card replaces slot 2,
+--     also when it was played before.
 --   The owner alone hears their hand (HandState): after a deal, a play, and a refusal, since the client takes the
 --     card out of its bar before it asks. Over the rate limit there is no reply. Everyone hears CardPlayed.
 --   The client numbers its requests and each reply says which one it answers, so the bar can keep hiding the cards it
@@ -56,6 +57,7 @@ export type Deps = {
 	alive: (id: number) -> boolean,
 	cardOf: (cardId: string) -> CardTypes.Card?,
 	cardWeapon: (id: number) -> string?, -- the weapon in slot 2
+	winsBehind: (id: number) -> number, -- round wins behind the Leader, as this round started (#205)
 	clearKept: (now: number) -> (), -- takes away the card weapons players kept through MENU
 	levelsOf: (id: number) -> CardBuild.Levels?, -- nil (bots, saves not loaded): every card at level 1
 	setBuild: (id: number, build: CardBuild.Build, now: number, atOnce: boolean?) -> (),
@@ -91,6 +93,7 @@ function HandService.defaults(
 		alive = CombatService.canFight,
 		cardOf = Cards.get,
 		cardWeapon = WeaponStats.cardWeapon,
+		winsBehind = RoundService.winsBehind,
 		clearKept = CombatService.newMatch,
 		levelsOf = function(id)
 			local player = playerOf(id)
@@ -170,7 +173,7 @@ local function check(id: number, seat: Seat?, cardId: string): (Reject?, CardTyp
 	for _, other in seat.played do
 		copies += if other.id == cardId then 1 else 0
 	end
-	if Stacking.wouldAddNothing(card, copies, deps.cardWeapon(id) or "") then
+	if Stacking.wouldAddNothing(card, copies, deps.cardWeapon(id) or "", deps.winsBehind(id)) then
 		for _, effect in card.effects do
 			if effect.kind == "weapon" then
 				return "WeaponHeld", nil
