@@ -100,6 +100,19 @@ describe("Stacking.wouldAddNothing", function()
 		expect(Stacking.wouldAddNothing(heal, 5)).toBe(false)
 	end)
 
+	it("adds up the last two bonus (#205): full for 2 copies, half from the 3rd", function()
+		local finale = upgrade({ { kind = "lastTwo", bonus = 0.35 } })
+		expect(Stacking.gain(finale.effects[1], 2)).toBeCloseTo(0.35, 6)
+		expect(Stacking.gain(finale.effects[1], 3)).toBeCloseTo(0.175, 6)
+	end)
+
+	it("counts only the 1st copy of an underdog card (#205)", function()
+		local arc = upgrade({ { kind = "underdog", bonus = 0.15, maxBonus = 0.3 } })
+		expect(Stacking.gain(arc.effects[1], 1)).toBeCloseTo(0.15, 6)
+		expect(Stacking.wouldAddNothing(arc, 0)).toBe(false)
+		expect(Stacking.wouldAddNothing(arc, 1)).toBe(true)
+	end)
+
 	it("is false when any one effect of the card still adds something", function()
 		local mixed = upgrade({
 			{ kind = "onDodge", drop = "BananaPeel", spinSeconds = 1 },

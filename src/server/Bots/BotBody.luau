@@ -80,6 +80,10 @@ type Body = {
 
 local bodies: { [number]: Body } = {}
 
+-- Combat attributes that clients draw on other people's characters (#205, #207). On a player they are on the Player;
+-- a bot has none, so they go on its model.
+local MODEL_SIGNALS: { [string]: boolean } = { Healing = true, UnderdogBonus = true }
+
 local template: Model? = nil
 local building = false
 local folder: Folder? = nil
@@ -333,7 +337,9 @@ local function syncReload(body: Body, afterFire: boolean?)
 end
 
 local function onAttribute(body: Body, name: string, value: any)
-	if name == "Weapon" then
+	if MODEL_SIGNALS[name] then
+		body.model:SetAttribute(name, value)
+	elseif name == "Weapon" then
 		local weapon = if typeof(value) == "string" then value else nil
 		if weapon ~= body.weapon then
 			body.weapon = weapon
@@ -501,7 +507,7 @@ end
 
 -- BotService passes on every combat attribute it publishes to bot `id` (its stand-in shooter's SetAttribute): an
 -- Ammo drop that is a shot plays the weapon's fire clip, a ReloadEndsAt in the future plays its reload timed to end
--- with it. Never throws into the combat path that called it.
+-- with it. The card signals in MODEL_SIGNALS go on the model. Never throws into the combat path that called it.
 function BotBody.attributeChanged(id: number, name: string, value: any)
 	local body = bodies[id]
 	if not body then

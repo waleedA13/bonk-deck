@@ -56,6 +56,8 @@ describe("CardValidator.validate accepts", function()
 			weapon = upgrade({ { kind = "weapon", weapon = "NoodleSniper" } }),
 			heal = upgrade({ { kind = "heal", perSecond = 5, waitSeconds = 1, restartsOn = "Moving" } }),
 			healShooting = upgrade({ { kind = "heal", perSecond = 3, waitSeconds = 3, restartsOn = "Shooting" } }),
+			lastTwo = upgrade({ { kind = "lastTwo", bonus = 0.35 } }),
+			underdog = upgrade({ { kind = "underdog", bonus = 0.15, maxBonus = 0.3 } }),
 			curseUses = curse({ kind = "curse", stat = "ReloadTime", mul = 1.5, uses = 2 }),
 			curseSeconds = curse({ kind = "curse", mark = "SauceTrail", seconds = 10 }),
 		}
@@ -271,6 +273,16 @@ describe("CardValidator.validate rejects", function()
 			"effects[1].restartsOn is missing"
 		)
 		expectProblem(curse(heal({})), "effects[1].kind")
+	end)
+
+	it("a last two or underdog effect (#205) with a bad or missing bonus, or a max below one step", function()
+		expectProblem(upgrade({ { kind = "lastTwo", bonus = 0 } }), "effects[1].bonus")
+		expectProblem(upgrade({ { kind = "lastTwo" } }), "effects[1].bonus is missing")
+		expectProblem(upgrade({ { kind = "underdog", bonus = 0 / 0, maxBonus = 0.3 } }), "effects[1].bonus")
+		expectProblem(upgrade({ { kind = "underdog", bonus = 0.15 } }), "effects[1].maxBonus is missing")
+		expectProblem(upgrade({ { kind = "underdog", bonus = 0.15, maxBonus = 0.1 } }), "effects[1].maxBonus")
+		expectProblem(curse({ kind = "lastTwo", bonus = 0.35 }), "effects[1].kind")
+		expectProblem(curse({ kind = "underdog", bonus = 0.15, maxBonus = 0.3 }), "effects[1].kind")
 	end)
 
 	it("a curse effect on an Upgrade, and an Upgrade effect on a Curse", function()

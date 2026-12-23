@@ -103,6 +103,9 @@ local matchId: string? = nil
 local summary: Types.MatchSummaryPayload? = nil -- the match that just ended (#25), during MatchEnd only
 local roundStartedAt = 0
 local alive: { [number]: boolean } = {}
+-- #205: how many round wins each participant is behind the Leader, as this round started (Underdog Arc): 0 for the
+-- Leader and anyone tied with them. Empty outside a round.
+local behind: { [number]: number? } = {}
 local roster: { [number]: boolean } = {} -- who started this round (late joiners wait for the next one)
 -- The kill floor's top, read when each phase starts (not every frame). Cafeteria Clash has one slab under the
 -- whole map, so one height is enough; a map with kill floors at different heights needs a per-part test.
@@ -373,6 +376,23 @@ local function knockedOut(p: Participant, cause: RoundReport.Cause?)
 	end
 end
 
+-- Whether `p`'s body is down or gone though its Died may not be handled yet. A body still loading isn't.
+local function isOut(p: Participant): boolean
+	return not p.respawning and p.character ~= nil and humanoidOf(p) == nil
+end
+
+-- How many round wins `id` is behind the Leader now (#205): 0 for the Leader and anyone tied with them.
+local function winsBehind(id: number): number
+	local first = MatchRules.leader(match)
+	return if first then MatchRules.winsOf(match, first) - MatchRules.winsOf(match, id) else 0
+end
+
+-- Keeps a participant's round wins behind the Leader for this round (nil: none) and tells combat (#205).
+local function setBehind(id: number, wins: number?)
+	behind[id] = wins
+	CombatService.setWinsBehind(id, wins or 0)
+end
+
 -- Spawns `p` at `at` and watches the new character. A request while a spawn is loading only moves the target.
 local function spawnAt(p: Participant, at: CFrame)
 	p.spawnTarget = at
@@ -555,6 +575,7 @@ local function startRound(t: number)
 		alive[id] = true
 		roster[id] = true
 		setInRound(id, true)
+		setBehind(id, winsBehind(id))
 		local at = if #pads > 0 then padCFrame(pads[(i - 1) % #pads + 1]) else anySpawn()
 		table.insert(pendingSpawns, { p = p, at = at })
 	end
@@ -672,6 +693,11 @@ enter = function(next: Types.RoundPhase, t: number)
 	summary = nil
 	local rewards: { [Player]: Types.MatchReward } = {}
 	killFloorY = killFloorTop()
+	if next ~= "Round" then
+		for id in behind do
+			setBehind(id, nil) -- Underdog Arc ends with the round
+		end
+	end
 	if next ~= "MatchEnd" then
 		admit(true, true) -- before the round's pads, the draft's deal and the spawns below
 	end
@@ -783,7 +809,7 @@ function RoundService.step(at: number?)
 		local gone: { Participant }? = nil
 		for id in alive do
 			local p = participants[id]
-			if p and not p.respawning and p.character ~= nil and humanoidOf(p) == nil then
+			if p and isOut(p) then
 				gone = gone or {}
 				table.insert(gone :: { Participant }, p)
 			end
@@ -858,6 +884,22 @@ function RoundService.standing(): { [number]: Model }
 	return list
 end
 
+-- #205: how many are left in this round, bots and bodies still loading included; 0 outside a Round. Someone at 0 health
+-- is out at once, so a shot landing later in the same step already counts without them.
+function RoundService.playersLeft(): number
+	if phase ~= "Round" then
+		return 0
+	end
+	local left = 0
+	for id in alive do
+		local p = participants[id]
+		if p and not isOut(p) then
+			left += 1
+		end
+	end
+	return left
+end
+
 -- The storm circle now (#22's bots stay inside it): its centre and radius during a Round, nil otherwise.
 function RoundService.storm(at: number?): (Vector3?, number?)
 	if phase ~= "Round" then
@@ -930,6 +972,8 @@ function RoundService.handOver(fromId: number, toId: number, respawn: Respawn, a
 	if lastWinner == fromId then
 		lastWinner = toId
 	end
+	setBehind(toId, behind[fromId])
+	setBehind(fromId, nil)
 	local wasAlive = alive[fromId]
 	alive[fromId] = nil
 	markedCause[fromId] = nil
@@ -965,6 +1009,7 @@ function RoundService.removeParticipant(id: number)
 	alive[id] = nil
 	markedCause[id] = nil
 	roster[id] = nil
+	setBehind(id, nil)
 	MatchRules.remove(match, id)
 	publishLeader()
 	admit(false)
@@ -1129,8 +1174,10 @@ local function join(player: Player)
 	catchUp(player)
 end
 
--- When the module loads, not in start(), so the specs run on this wiring (tests/integration/HealOverTime.spec.luau).
+-- When the module loads, not in start(), so the specs run on this wiring (tests/integration/HealOverTime.spec.luau,
+-- PackCards.spec.luau).
 CombatService.setHealPause(RoundService.outsideStorm)
+CombatService.setPlayersLeft(RoundService.playersLeft)
 
 function RoundService.start()
 	if started then

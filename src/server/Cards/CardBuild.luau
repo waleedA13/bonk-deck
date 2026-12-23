@@ -3,7 +3,8 @@
 -- loop read. One server handler per effect kind (HANDLERS below, plus the query function under it). Curse cards are
 -- skipped here: they hit the Leader through Curse.luau.
 -- Stacking: every copy of a card adds its numbers, copies after the 2nd count half (ModifierStack.copyWeight). The
--- one exception is the onDodge spin, which takes the longest copy so more copies never mean longer control loss.
+-- exceptions are the onDodge spin, which takes the longest copy so more copies never mean longer control loss, and the
+-- underdog bonus (#205), which counts the 1st copy only.
 -- Card levels (#107): each card counts at the player's level for it (shared/Cards/CardLevels: +2% of the card's own
 -- effect per level past 1). Bots and leavers' slots pass no levels, so their cards count as written.
 -- Pure: no services, no state outside the build. Callers pass a list of cards from the catalog (Cards.get).
@@ -24,6 +25,8 @@ export type DodgeDrop = { drop: CardTypes.DodgeDrop, spinSeconds: number }
 
 type Heal = { perSecond: number, waitSeconds: number, restartsOn: CardTypes.HealRestart } -- weighted by copy
 
+type Underdog = { bonus: number, maxBonus: number }
+
 type Streak = { everySeconds: number, bonus: number, maxBonus: number, weight: number }
 
 export type Build = {
@@ -33,6 +36,8 @@ export type Build = {
 	shield: number,
 	streaks: { Streak },
 	heals: { Heal },
+	lastTwo: number, -- #205: the damage bonus while exactly 2 players are left, over every copy
+	underdogs: { Underdog }, -- #205: per round win behind the Leader; one per card, whatever its copies
 	drops: { [CardTypes.DodgeDrop]: number }, -- longest spin per drop
 	weapon: string?, -- #177: the slot 2 weapon from the latest weapon card; nil: the starter only
 }
@@ -85,13 +90,31 @@ local HANDLERS: { [string]: (build: Build, effect: CardTypes.Effect, copy: numbe
 			restartsOn = heal.restartsOn,
 		})
 	end,
+	lastTwo = function(build, effect, copy)
+		build.lastTwo += (effect :: CardTypes.LastTwoEffect).bonus * ModifierStack.copyWeight(copy)
+	end,
+	underdog = function(build, effect, copy)
+		if copy == 1 then
+			local underdog = effect :: CardTypes.UnderdogEffect
+			table.insert(build.underdogs, { bonus = underdog.bonus, maxBonus = underdog.maxBonus })
+		end
+	end,
 }
 
 local CardBuild = {}
 
 function CardBuild.new(cards: { Card }, levels: Levels?): Build
-	local build: Build =
-		{ stats = {}, healFraction = 0, airJumps = 0, shield = 0, streaks = {}, heals = {}, drops = {} }
+	local build: Build = {
+		stats = {},
+		healFraction = 0,
+		airJumps = 0,
+		shield = 0,
+		streaks = {},
+		heals = {},
+		lastTwo = 0,
+		underdogs = {},
+		drops = {},
+	}
 	local copiesSeen: { [string]: number } = {}
 	for _, card in cards do
 		if card.type ~= "Upgrade" then
@@ -164,6 +187,20 @@ function CardBuild.streakMultiplier(build: Build, secondsSinceHit: number): numb
 		bonus += math.min(steps * streak.bonus, streak.maxBonus) * streak.weight
 	end
 	return 1 + bonus
+end
+
+-- lastTwo (#205): the damage multiplier with `playersLeft` still in the round. Combat multiplies it on like a streak.
+function CardBuild.lastTwoMultiplier(build: Build, playersLeft: number): number
+	return if playersLeft == 2 then 1 + build.lastTwo else 1
+end
+
+-- underdog (#205): the damage and move speed bonus (0.15 = 15%) for a player `winsBehind` round wins behind the Leader.
+function CardBuild.underdogBonus(build: Build, winsBehind: number): number
+	local bonus = 0
+	for _, underdog in build.underdogs do
+		bonus += math.min(sane(winsBehind) * underdog.bonus, underdog.maxBonus)
+	end
+	return bonus
 end
 
 -- heal (#105): the HP one tick of `tickSeconds` gives back, from the seconds since the body last moved and last shot:
