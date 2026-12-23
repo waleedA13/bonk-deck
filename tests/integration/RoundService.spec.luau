@@ -273,7 +273,7 @@ describe("RoundService", function()
 		release:Fire()
 		task.wait()
 		RoundService.step(start + 0.2)
-		expect(RoundService.standing()[-914] ~= nil).toBe(true)
+		expect(RoundService.standing()[-914]).never.toBeNil()
 		RoundService.removeParticipant(-914)
 		release:Destroy()
 		RoundService.step(RoundService.snapshot().endsAt) -- time up: back to the draft
