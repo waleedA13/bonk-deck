@@ -31,6 +31,7 @@ export type Build = {
 	shield: number,
 	streaks: { Streak },
 	drops: { [CardTypes.DodgeDrop]: number }, -- longest spin per drop
+	weapon: string?, -- #177: the slot 2 weapon from the latest weapon card; nil: the starter only
 }
 
 -- A usable number for damage and times, or 0 for anything negative, NaN or infinite.
@@ -59,6 +60,10 @@ local HANDLERS: { [string]: (build: Build, effect: CardTypes.Effect, copy: numbe
 	end,
 	shield = function(build, effect, copy)
 		build.shield += (effect :: CardTypes.ShieldEffect).amount * ModifierStack.copyWeight(copy)
+	end,
+	-- #177: the later weapon card replaces slot 2 (cards come in the order they were picked or played).
+	weapon = function(build, effect, _copy)
+		build.weapon = (effect :: CardTypes.WeaponEffect).weapon
 	end,
 	streak = function(build, effect, copy)
 		local streak = effect :: CardTypes.StreakEffect
@@ -110,6 +115,12 @@ function CardBuild.dodgeDrops(build: Build): { DodgeDrop }
 		table.insert(drops, { drop = drop :: CardTypes.DodgeDrop, spinSeconds = spinSeconds })
 	end
 	return drops
+end
+
+-- weapon (#177): the card weapon in slot 2, or nil when the player holds only the starter. Combat checks it before it
+-- lets a player hold or pick that weapon.
+function CardBuild.weapon(build: Build): string?
+	return build.weapon
 end
 
 -- jump: extra jumps allowed in the air.

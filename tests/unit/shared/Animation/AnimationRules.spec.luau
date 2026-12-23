@@ -158,6 +158,7 @@ describe("AnimationRules.fireSlot", function()
 	it("picks the fire clip of each weapon", function()
 		expect(AnimationRules.fireSlot("ChickenBlaster")).toBe("FireBlaster")
 		expect(AnimationRules.fireSlot("NoodleSniper")).toBe("FireSniper")
+		expect(AnimationRules.fireSlot("StarterPistol")).toBe("FireBlaster") -- #177: the Blaster's clip until its own
 	end)
 
 	it("returns nil for an unknown or missing weapon", function()
@@ -171,6 +172,7 @@ describe("AnimationRules.reloadSlot", function()
 	it("picks the reload clip of each weapon", function()
 		expect(AnimationRules.reloadSlot("ChickenBlaster")).toBe("ReloadBlaster")
 		expect(AnimationRules.reloadSlot("NoodleSniper")).toBe("ReloadSniper")
+		expect(AnimationRules.reloadSlot("StarterPistol")).toBe("ReloadBlaster")
 	end)
 
 	it("returns nil for an unknown or missing weapon", function()
