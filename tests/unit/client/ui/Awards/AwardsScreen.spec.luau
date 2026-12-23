@@ -355,8 +355,10 @@ describe("AwardsScreen", function()
 		local moving, at, body = open("full")
 		at(AwardsMotion.ROW + 0.02)
 		moving:_draw()
-		expect(find(body, "Group2")).never.toBeNil()
-		expect(find(body, "Belt").Visible).toBe(false)
+		local tray = find(find(body, "Belt"), "CardGoblin")
+		local onTheWay = tray.Size.Y.Offset
+		at(4)
+		expect(onTheWay).toBeGreaterThan(tray.Size.Y.Offset) -- not in its small place already
 		moving:hide()
 	end)
 
