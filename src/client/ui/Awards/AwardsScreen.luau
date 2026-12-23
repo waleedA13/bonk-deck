@@ -30,6 +30,7 @@ local ROUND = UDim.new(0.5, 0)
 
 local CELL = Vector2.new(256, 256) -- a trophy's sheet: 4 x 4 pictures, left to right, top to bottom
 local LIP = 0.03 -- of the screen's height
+local MAX_TEXT = 100 -- the engine's largest TextSize
 -- The pictures' own px. A tray's has 24 px round it for the white rim, and 54 below for the tab it is held by.
 local TRAY_HEIGHT, TRAY_MIDDLE = 434, Rect.new(104, 104, 408, 364)
 local SIGN_HEIGHT, SIGN_MIDDLE = 194, Rect.new(154, 89, 870, 105)
@@ -253,6 +254,7 @@ function AwardsScreen.new(parent: Instance, reducedMotion: boolean): AwardsScree
 	gui.ResetOnSpawn = false
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+	gui.ClipToDeviceSafeArea = false -- what rides in comes from the screen's edge, like the belt under it
 	gui.DisplayOrder = 18
 	gui.Enabled = false
 
@@ -505,7 +507,7 @@ local function drawSigns(scene: Scene, mvp: AwardRules.StatLine?, winner: number
 		layout.name,
 		if mvp then AwardRules.nameOf(mvp, scene.localId) else "No winner this time" -- who won rounds may have left
 	)
-	local name = nameLabel("Name", nameFace, text, math.min(size, 48))
+	local name = nameLabel("Name", nameFace, text, math.min(size, math.max(48, 0.6 * layout.name.Height)))
 	name.Size = UDim2.fromScale(1, 1)
 	dark(name)
 
@@ -515,14 +517,17 @@ local function drawSigns(scene: Scene, mvp: AwardRules.StatLine?, winner: number
 	local words = if not mvp then "NO WINNER" elseif mvp.id == winner then "WINNER!" else "MVP"
 	local plate = math.min(layout.title.Width, layout.title.Height * TITLE_ASPECT)
 	local letters = AwardsLayout.textSize(AwardsLayout.em(words), 1, 0.88 * plate, plate / TITLE_ASPECT)
+	local grow = math.max(1, letters / MAX_TEXT)
 	for _, look in { { "TitleShade", PINK_SHADE, 0.04 }, { "Title", PINK, -0.03 } } :: { { any } } do
-		local label = nameLabel(look[1], title, words, letters)
+		local label = nameLabel(look[1], title, words, letters / grow)
 		label.TextColor3 = look[2]
-		label.Position = UDim2.fromOffset(0, look[3] * letters)
-		label.Size = UDim2.fromScale(1, 1)
+		label.AnchorPoint = CENTRE
+		label.Position = UDim2.new(0.5, 0, 0.5, look[3] * letters)
+		label.Size = UDim2.fromScale(1 / grow, 1 / grow)
+		scaleOf(label).Scale = grow
 		local stroke = label:FindFirstChildOfClass("UIStroke")
 		if stroke then
-			stroke.Thickness = 1 + 0.05 * letters
+			stroke.Thickness = (1 + 0.05 * letters) / grow
 		end
 	end
 	local titleScale = scaleOf(title)
@@ -603,7 +608,8 @@ local function drawTray(
 		table.insert(scene.steps, play)
 	end
 
-	local room = 0.95 * w - spot.Max.X
+	local side = 0.036 * h -- the painted border, which grows with the height
+	local room = w - side - spot.Max.X
 	-- A number that counts gets the size its last value has, so it does not shrink as its digits come.
 	local largest = if countFrom
 		then AwardsLayout.textSize(AwardsLayout.em(tostring(award.value)), 1, room, rows.number[2] * h)
@@ -617,12 +623,12 @@ local function drawTray(
 		end)
 	end
 	local word = UiKit.label("Word", tray, 30)
-	place(word, 0.04, rows.word[1], 0.92, rows.word[2])
+	place(word, side / w, rows.word[1], 1 - 2 * side / w, rows.word[2])
 	word.Text = AwardRules.word(award.id, award.value)
 	dark(word)
 
 	local chip = plain("Chip", tray, if mine then Colors.Ink else CREAM)
-	local inset = math.max(3, 0.035 * w)
+	local inset = 0.023 * h + 3 -- inside the border's dark line, its own outline too
 	chip.Position = UDim2.new(0, inset, rows.name[1], 0)
 	chip.Size = UDim2.new(1, -2 * inset, rows.name[2], 0)
 	round(chip, UDim.new(0.28, 0))
@@ -642,7 +648,7 @@ local function drawTray(
 	end
 	if rows.award[2] > 0 then
 		local title = UiKit.label("Award", tray, 26)
-		place(title, 0.05, rows.award[1], 0.9, rows.award[2])
+		place(title, side / w, rows.award[1], 1 - 2 * side / w, rows.award[2])
 		title.Text = look.name
 		dark(title)
 	end
@@ -834,7 +840,7 @@ function AwardsScreen._draw(self: AwardsScreen)
 	LunchSet.fit(self._set, layout.centre + offset, layout.unit)
 	local slats, apart = self._slats, BELT_ASPECT * layout.belt.Height
 	self._belt.Position = UDim2.fromOffset(0, offset.Y + layout.belt.Min.Y)
-	self._belt.Size = UDim2.new(1, 0, 0, layout.belt.Height)
+	self._belt.Size = UDim2.new(1, 0, 0, layout.belt.Height + 1) -- offsets are whole px: no gap over the rail
 	slats.Size = UDim2.new(1, apart, 1, 0) -- one picture wider than the screen, to run on without an end
 	slats.TileSize = UDim2.new(0, apart, 1, 0)
 	self._rail.Position = UDim2.fromOffset(0, offset.Y + layout.rail.Min.Y)

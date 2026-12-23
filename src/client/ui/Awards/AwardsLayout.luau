@@ -29,14 +29,14 @@ AwardsLayout.DETAILED = {
 	trophy = { -0.08, 0.48 },
 	number = { 0.03, 0.35 },
 	word = { 0.385, 0.14 },
-	name = { 0.54, 0.24 },
+	name = { 0.53, 0.265 }, -- two lines of MinText on a phone's big tray
 	award = { 0.795, 0.135 }, -- over the tray's lower lip
 }
 AwardsLayout.COMPACT = {
 	trophy = { -0.08, 0.5 },
 	number = { 0.03, 0.37 },
 	word = { 0.405, 0.16 },
-	name = { 0.575, 0.35 },
+	name = { 0.57, 0.335 },
 	award = { 0, 0 },
 }
 
@@ -218,7 +218,7 @@ function AwardsLayout.fit(safe: Vector2, names: { string }): Layout
 		name = sign(left, if detailed then 0.5 * signs else signs - nameHeight, nameHeight),
 		stats = if detailed
 			then { sign(right, 0.1 * signs, 0.3 * signs), sign(right, 0.47 * signs, 0.3 * signs) }
-			else { sign(right, 0.03 * signs, 0.45 * signs), sign(right, 0.52 * signs, 0.45 * signs) },
+			else { sign(right, 0.03 * signs, 0.43 * signs), sign(right, 0.54 * signs, 0.43 * signs) },
 		tilt = if detailed
 			then { title = -6, name = -4, stats = { 3, -2 } }
 			else { title = -3, name = -2, stats = { 1.5, -1 } },
