@@ -81,6 +81,7 @@ function FxController.start()
 		Remotes.RoundState.OnClientEvent:Connect(Callouts.onRoundState),
 		Remotes.CurseState.OnClientEvent:Connect(FxController.onCurseState),
 	}
+	Sfx.preload()
 end
 
 function FxController.stop()

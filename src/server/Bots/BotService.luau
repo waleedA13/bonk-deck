@@ -6,8 +6,9 @@
 -- JumpHeight (CombatService sets them from the build, a Banana spin included) and never drops peels. A bot that
 -- slips on a peel (#66) has no client to turn it, so this file turns its facing one full circle over the spin
 -- (SpinRules.track / lookAt) and holds its fire until the spin ends.
--- Rules are pure and specced: BotFill (when to add or remove), BotDraft (picks), BotAim (reaction and spread),
--- BotNav (routes and cover). This file is the wiring, checked in Studio.
+-- Rules are pure and specced: BotFill (when to add or remove, which bot goes), BotDraft (picks), BotAim (reaction and
+-- spread), BotNav (routes, cover, storm margin), BotTarget (who to shoot), BotTakeover (a leaver takeover and its
+-- undo). This file is the wiring, checked in Studio.
 -- Rewards: bots are never Players, so #21's 2-human guard and `winner = nil` for a bot need nothing here.
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -29,17 +30,16 @@ local BotConfig = require(script.Parent.BotConfig)
 local BotDraft = require(script.Parent.BotDraft)
 local BotFill = require(script.Parent.BotFill)
 local BotNav = require(script.Parent.BotNav)
+local BotTakeover = require(script.Parent.BotTakeover)
+local BotTarget = require(script.Parent.BotTarget)
 
 local AIM = BotConfig.Aim
 local MOVE = BotConfig.Move
 local CHEST = Vector3.new(0, CombatConfig.ChestHeight, 0)
 local THINK_EVERY = 1 / BotConfig.ThinkHz
 local FILL_EVERY = 0.5 -- seconds between fill checks
-local HEAR_RANGE = 25 -- studs: a bot notices someone this close whichever way it faces
-local STORM_MARGIN = 8 -- studs inside the circle a bot keeps to (a quarter of the circle once it is smaller)
 local COVER_SECONDS = 2.5 -- how long a bot hides once in cover
 local COVER_COOLDOWN = 6 -- before it hides again
-local SNIPER_CHANCE = 0.3 -- bots that take the Noodle Sniper in the lobby
 local HISTORY = 8 -- position samples kept per combatant for tracking lag
 local FACING_DOT = math.cos(math.rad(3)) -- turn the facing only when it is off by more than this
 -- studs/s across the floor: far above any walk speed a card gives; up, 1.5 times this (Moon Shoes jumps reach
@@ -93,7 +93,7 @@ type Bot = {
 	hereFrom: Vector3,
 }
 
-type Target = { id: number, model: Model, root: BasePart, position: Vector3 }
+type Target = BotTarget.Target
 
 local BotService = {}
 
@@ -295,10 +295,9 @@ local function respawnFor(bot: Bot): RoundService.Respawn
 				bot.facing = nil
 			end)
 		)
+		-- #177: a bot spawns with the starter pistol like everyone; its weapon cards from the draft (BotDraft) give it
+		-- the Chicken Blaster or the Noodle Sniper through DraftService, the same way as a player's.
 		CombatService.track(bot.id, model, bot.shooter)
-		if workspace:GetAttribute("WeaponPicksOpen") == true and rng:NextNumber() < SNIPER_CHANCE then
-			CombatService.pickWeapon(bot.shooter, { weaponId = WeaponConfig.PickOrder[2] })
-		end
 		if old and old ~= model then
 			old:Destroy() -- last life's ragdoll; combat already dropped it for the new body
 		end
@@ -324,17 +323,14 @@ local function removeBot(bot: Bot)
 	dropBody(bot)
 end
 
--- The bot to remove when room is needed: the one with the fewest round wins, the newest on a tie.
+-- The bot to remove when room is needed (BotFill.toRemove: the fewest round wins, the newest on a tie).
 local function botToRemove(wins: { [number]: number }): Bot?
-	local pick: Bot? = nil
+	local list: { BotFill.Ranked } = {}
 	for _, bot in bots do
-		local w = wins[bot.id] or 0
-		local best = if pick then wins[pick.id] or 0 else math.huge
-		if pick == nil or w < best or (w == best and bot.id < pick.id) then
-			pick = bot
-		end
+		table.insert(list, { id = bot.id, wins = wins[bot.id] or 0 })
 	end
-	return pick
+	local id = BotFill.toRemove(list)
+	return if id then bots[id] else nil
 end
 
 -- #135: a player pressed PLAY while the match is full. Removes the bot BotFill.seatFor picks to seat them; false
@@ -422,12 +418,22 @@ local function takeOver(leaverId: number)
 	local bot = newBot()
 	bot.takeover = true
 	bots[bot.id] = bot
-	DraftService.adopt(leaverId, bot.id)
-	if not RoundService.handOver(leaverId, bot.id, respawnFor(bot)) then
+	-- BotTakeover: cards first, then the slot; if the loop refuses, the bot goes, the cards go back to the leaver (so
+	-- the leaver's own removal ends them) and combat forgets the build the adopt gave the bot's id
+	local tookOver = BotTakeover.run(leaverId, bot.id, {
+		adopt = DraftService.adopt,
+		handOver = function(): boolean
+			return RoundService.handOver(leaverId, bot.id, respawnFor(bot))
+		end,
+		drop = function()
+			bots[bot.id] = nil
+		end,
+		forget = function()
+			CombatService.forget(bot.shooter)
+		end,
+	})
+	if not tookOver then
 		warn(`[Bots] couldn't take over {leaverId}'s slot`)
-		bots[bot.id] = nil
-		DraftService.adopt(bot.id, leaverId) -- give the cards and Curses back, so the leaver's own removal ends them
-		CombatService.forget(bot.shooter) -- the adopt built the cards into combat under the bot's id
 		return
 	end
 	replaced[leaverId] = true
@@ -506,7 +512,7 @@ local function refreshTargets(t: number)
 			local ring = histories[id] or PositionHistory.new(HISTORY)
 			histories[id] = ring
 			PositionHistory.push(ring, t, root.Position)
-			table.insert(targets, { id = id, model = model, root = root, position = root.Position })
+			table.insert(targets, { id = id, position = root.Position })
 		end
 	end
 	for _, player in Players:GetPlayers() do
@@ -546,29 +552,16 @@ local function flat(v: Vector3): Vector3
 	return Vector3.new(v.X, 0, v.Z)
 end
 
+-- BotTarget picks; the sight check is a Spherecast from the bot's chest to the target's.
 local function pickTarget(bot: Bot, root: BasePart): Target?
 	local eye = root.Position + CHEST
-	local look = root.CFrame.LookVector
-	local best: Target? = nil
-	local bestDistance = math.huge
-	for _, target in targets do
-		if target.id ~= bot.id then
-			local offset = target.position - root.Position
-			local distance = offset.Magnitude
-			local current = bot.aim.target == target.id
-			local inView = current or distance <= HEAR_RANGE or look:Dot(offset.Unit) >= AIM.ViewDot
-			if distance <= AIM.ViewRange and inView then
-				if clearShot(eye, target.position + CHEST) then
-					-- keep the current target unless someone is much closer
-					local score = if current then distance * 0.6 else distance
-					if score < bestDistance then
-						best, bestDistance = target, score
-					end
-				end
-			end
+	return BotTarget.pick(
+		{ id = bot.id, position = root.Position, look = root.CFrame.LookVector, current = bot.aim.target },
+		targets,
+		function(target: Target): boolean
+			return clearShot(eye, target.position + CHEST)
 		end
-	end
-	return best
+	)
 end
 
 local function shoot(bot: Bot, root: BasePart, target: Target, t: number)
@@ -588,13 +581,6 @@ local function shoot(bot: Bot, root: BasePart, target: Target, t: number)
 	local fireRate = bot.attributes.FireRate
 	local interval = 1 / (if typeof(fireRate) == "number" and fireRate > 0 then fireRate else 3)
 	bot.nextShotAt = t + interval * rng:NextNumber(1.05, 1.35) -- a little under the weapon's rate, like a person
-end
-
-local function insideStorm(position: Vector3, centre: Vector3?, radius: number?): boolean
-	if centre == nil or radius == nil then
-		return true
-	end
-	return (flat(position) - flat(centre)).Magnitude <= radius - math.min(STORM_MARGIN, radius * 0.25)
 end
 
 -- Can the bot walk straight from `position` to `node`? Checked at knee height, under the top of Low cover (3.5
@@ -643,7 +629,7 @@ local function move(bot: Bot, humanoid: Humanoid, root: BasePart, target: Target
 		return
 	end
 	local function safe(node: BotNav.Node): boolean
-		return insideStorm(node.position, centre, radius)
+		return BotNav.insideStorm(node.position, centre, radius)
 	end
 
 	local low = humanoid.Health < humanoid.MaxHealth * MOVE.CoverWhenHealthBelow
@@ -661,9 +647,9 @@ local function move(bot: Bot, humanoid: Humanoid, root: BasePart, target: Target
 			bot.coverUntil = t + COVER_SECONDS + (cover.position - position).Magnitude / 16
 			bot.coverReadyAt = bot.coverUntil + COVER_COOLDOWN
 		end
-	elseif centre and not insideStorm(position, centre, radius) then
+	elseif centre and not BotNav.insideStorm(position, centre, radius) then
 		local near = BotNav.nearest(g, centre)
-		if near and insideStorm(near.position, centre, radius) then
+		if near and BotNav.insideStorm(near.position, centre, radius) then
 			setGoal(bot, near, here, g, position)
 		else
 			-- the last circle has no node in it: walk straight in

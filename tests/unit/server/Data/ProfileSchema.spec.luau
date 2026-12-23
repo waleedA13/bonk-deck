@@ -15,7 +15,7 @@ local describe = JestGlobals.describe
 local it = JestGlobals.it
 local expect = JestGlobals.expect
 
--- The 15 launch cards, each owned at level 1 with no duplicates (#104).
+-- The starter cards (the 15 launch cards, #104, and the 2 weapon cards, #177), each owned at level 1 with no duplicates.
 local function starterOwned(): { [string]: { level: number, dupes: number } }
 	local owned = {}
 	for _, id in Config.Deck.StarterCards do
@@ -32,7 +32,7 @@ end
 describe("ProfileSchema.template", function()
 	it("starts a new player at level 1 with nothing earned, Meme Mode on and the warm-up not seen", function()
 		expect(ProfileSchema.template()).toEqual({
-			schema = 3,
+			schema = 4,
 			level = 1,
 			xp = 0,
 			brainCells = 0,
@@ -43,8 +43,9 @@ describe("ProfileSchema.template", function()
 			decks = {},
 			packs = 0,
 			packPity = 0,
+			equippedSkin = "",
 		})
-		expect(ProfileSchema.CURRENT).toBe(3)
+		expect(ProfileSchema.CURRENT).toBe(4)
 	end)
 
 	it("hands every player their own copy, nested tables included", function()
@@ -139,7 +140,7 @@ describe("ProfileSchema.prepare", function()
 		local ok, data = ProfileSchema.prepare({ schema = 1, level = 4, xp = 30, brainCells = 120, cosmetics = {} })
 		expect(ok).toBe(true)
 		expect(data).toEqual({
-			schema = 3,
+			schema = 4,
 			level = 4,
 			xp = 30,
 			brainCells = 120,
@@ -150,6 +151,7 @@ describe("ProfileSchema.prepare", function()
 			decks = { { cards = starterDeck() } },
 			packs = 3, -- one pack for each level gained before packs existed (#107)
 			packPity = 0,
+			equippedSkin = "", -- no pick yet (#182)
 		})
 		local ok2, data2 = ProfileSchema.prepare({ schema = 1, settings = { memeMode = false } })
 		expect(ok2).toBe(true)
@@ -313,13 +315,13 @@ describe("ProfileSchema packs (#107)", function()
 		}
 	end
 
-	it("moves a schema 2 save to schema 3 with one unopened pack for each level gained, keeping the rest", function()
+	it("moves a schema 2 save past schema 3 with one unopened pack for each level gained, keeping the rest", function()
 		local raw = schema2(6)
 		local before = ProfileSchema.copy(raw)
 		local ok, result = ProfileSchema.prepare(raw)
 		expect(ok).toBe(true)
 		local data = result :: ProfileSchema.PlayerData
-		expect(data.schema).toBe(3)
+		expect(data.schema).toBe(ProfileSchema.CURRENT)
 		expect(data.packs).toBe(5)
 		expect(data.packPity).toBe(0)
 		expect(data.ownedCards.Zoomies).toEqual({ level = 3, dupes = 2 })
@@ -379,6 +381,153 @@ describe("ProfileSchema packs (#107)", function()
 		local ok, _, kind = ProfileSchema.migrate(raw, knowsSchema2)
 		expect(ok).toBe(false)
 		expect(kind).toBe("newer")
+	end)
+end)
+
+describe("ProfileSchema weapon cards in older saves (#177)", function()
+	-- A real schema 3 save (#107): the 15 launch cards, some levelled, a saved deck, packs.
+	local function schema3(): { [string]: any }
+		local owned = {}
+		for _, id in Config.Deck.StarterCards do
+			if id ~= "ChickenBlaster" and id ~= "NoodleSniper" then
+				owned[id] = { level = 1, dupes = 0 }
+			end
+		end
+		owned.Zoomies = { level = 4, dupes = 3 }
+		return {
+			schema = 3,
+			level = 6,
+			xp = 12,
+			brainCells = 40,
+			cosmetics = { GoldenChicken = true },
+			settings = { memeMode = false },
+			seenWarmup = true,
+			ownedCards = owned,
+			decks = { { cards = { "Zoomies", "Zoomies", "ExtraCrispy" } } },
+			packs = 2,
+			packPity = 5,
+		}
+	end
+
+	it("gives a schema 3 save both weapon cards at level 1, touching nothing else", function()
+		local raw = schema3()
+		local before = ProfileSchema.copy(raw)
+		local ok, result = ProfileSchema.prepare(raw)
+		expect(ok).toBe(true)
+		local data = result :: ProfileSchema.PlayerData
+		expect(data.schema).toBe(4)
+		expect(data.ownedCards.ChickenBlaster).toEqual({ level = 1, dupes = 0 })
+		expect(data.ownedCards.NoodleSniper).toEqual({ level = 1, dupes = 0 })
+		expect(data.ownedCards.Zoomies).toEqual({ level = 4, dupes = 3 })
+		expect(data.decks).toEqual(before.decks) -- a saved deck is never changed on load
+		expect(data.packs).toBe(2)
+		expect(data.packPity).toBe(5)
+		expect(data.level).toBe(6)
+		expect(data.settings.memeMode).toBe(false)
+		expect(raw).toEqual(before) -- prepare never changes what ProfileStore loaded
+	end)
+
+	it("runs the step itself, not only the template fill, so the grant is versioned", function()
+		local ok, result = ProfileSchema.migrate(schema3(), {
+			function() end,
+			function() end,
+			ProfileSchema.MIGRATIONS[3],
+		})
+		expect(ok).toBe(true)
+		expect((result :: any).ownedCards.ChickenBlaster).toEqual({ level = 1, dupes = 0 })
+		expect((result :: any).ownedCards.NoodleSniper).toEqual({ level = 1, dupes = 0 })
+	end)
+
+	it("keeps a weapon card a save already has as it is", function()
+		local raw = schema3()
+		raw.ownedCards.NoodleSniper = { level = 2, dupes = 1 }
+		local ok, result = ProfileSchema.prepare(raw)
+		expect(ok).toBe(true)
+		expect((result :: ProfileSchema.PlayerData).ownedCards.NoodleSniper).toEqual({ level = 2, dupes = 1 })
+		expect((result :: ProfileSchema.PlayerData).ownedCards.ChickenBlaster).toEqual({ level = 1, dupes = 0 })
+	end)
+
+	it("gives schema 1, schema 2 and schema-less saves both weapon cards too", function()
+		local olds: { { [string]: any } } = {
+			{ schema = 1, level = 3, xp = 0, brainCells = 0, cosmetics = {} },
+			{ schema = 2, ownedCards = { Zoomies = { level = 2, dupes = 1 } }, decks = {} },
+			{ level = 2 },
+		}
+		for i, raw in olds do
+			local ok, result = ProfileSchema.prepare(raw)
+			expect(`{i} ok={ok}`).toBe(`{i} ok=true`)
+			local owned = (result :: ProfileSchema.PlayerData).ownedCards
+			expect(owned.ChickenBlaster).toEqual({ level = 1, dupes = 0 })
+			expect(owned.NoodleSniper).toEqual({ level = 1, dupes = 0 })
+		end
+	end)
+
+	it("leaves owned cards of the wrong shape for validate to refuse, never overwriting them", function()
+		local raw = schema3()
+		raw.ownedCards = "all"
+		local ok, _, kind = ProfileSchema.prepare(raw)
+		expect(ok).toBe(false)
+		expect(kind).toBe("invalid")
+	end)
+
+	it("makes a schema 3 server refuse a schema 4 save as newer, so a rollback can't drop the weapon cards", function()
+		local raw = schema3()
+		raw.schema = 4
+		local knowsSchema3: { ProfileSchema.Migration } = { function() end, function() end }
+		local ok, _, kind = ProfileSchema.migrate(raw, knowsSchema3)
+		expect(ok).toBe(false)
+		expect(kind).toBe("newer")
+	end)
+end)
+
+describe("ProfileSchema equipped skin (#182)", function()
+	-- Saves from before #182, one per schema that has shipped: none of them has `equippedSkin`.
+	local function oldSaves(): { { [string]: any } }
+		return {
+			{ level = 2 },
+			{ schema = 1, level = 3, xp = 0, brainCells = 10, cosmetics = {} },
+			{ schema = 2, level = 1, ownedCards = starterOwned(), decks = { { cards = starterDeck() } } },
+			{ schema = 3, level = 4, packs = 1, packPity = 2 },
+		}
+	end
+
+	it('loads every older save with no equippedSkin as "" (no pick: SkinService wears the DefaultSkin)', function()
+		for i, raw in oldSaves() do
+			local before = ProfileSchema.copy(raw)
+			local ok, result = ProfileSchema.prepare(raw)
+			expect(`{i} ok={ok}`).toBe(`{i} ok=true`)
+			local data = result :: ProfileSchema.PlayerData
+			expect(data.equippedSkin).toBe("")
+			expect(data.level).toBe(raw.level)
+			expect(raw).toEqual(before)
+		end
+	end)
+
+	it("keeps a saved pick as it is", function()
+		local ok, result = ProfileSchema.prepare({ schema = 3, equippedSkin = "CapyBaraBa" })
+		expect(ok).toBe(true)
+		expect((result :: ProfileSchema.PlayerData).equippedSkin).toBe("CapyBaraBa")
+	end)
+
+	it("needs no schema step of its own: schema 4 is the weapon cards' step (#177)", function()
+		expect(ProfileSchema.CURRENT).toBe(4)
+	end)
+
+	it("survives a server that doesn't know the field, so a rollback can't drop the pick", function()
+		local raw = { schema = 3, level = 2, equippedSkin = "CapyBaraBa" }
+		local knowsSchema3: { ProfileSchema.Migration } = { function() end, function() end }
+		local ok, result = ProfileSchema.migrate(raw, knowsSchema3)
+		expect(ok).toBe(true)
+		expect((result :: { [string]: any }).equippedSkin).toBe("CapyBaraBa")
+	end)
+
+	it("refuses an equippedSkin that isn't a short UTF-8 string instead of overwriting it", function()
+		local bad: { any } = { 5, true, {}, string.rep("a", 65), "\255" }
+		for i, value in bad do
+			local raw = { schema = 3, equippedSkin = value }
+			local ok, _, kind = ProfileSchema.prepare(raw)
+			expect(`{i} ok={ok} kind={kind}`).toBe(`{i} ok=false kind=invalid`)
+		end
 	end)
 end)
 

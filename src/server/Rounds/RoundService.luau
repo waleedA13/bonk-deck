@@ -21,11 +21,13 @@
 -- `addParticipant` and their own respawn function. Other systems listen with `onPhase` (the draft, #16; bots, #22)
 -- and read `snapshot` (wins, the Leader, who was knocked out first this round, for #16's offers and last place).
 -- #21: matchStarted when round 1 starts, roundFinished after each round, matchFinished at MatchEnd.
--- #12: weapon picks open in the Intermission and close when round 1 starts (CombatService.setPicksOpen).
+-- #177: no weapon pick before a match any more: everyone spawns with the starter pistol, and weapon cards from the
+-- draft give the others (DraftService -> CombatService.setBuild). The draft's reset at a new match takes them away.
 -- #98: each match's Intermission starts by loading the next map (MapService), before anyone respawns, and the loop
 -- only uses the loaded map's `Spawn`, `StormCenter` and `KillFloor` parts.
 -- #136: outside a round a respawn takes the pad with the most room (SpawnRules); each player's new character gets
 -- `SpawnFacing` (the pad's look vector), which the client turns its first-person camera to.
+-- #182: players spawn through SkinService.spawn, in the skin they picked (a pick shows from the next spawn).
 -- Rules: MatchRules, StormRules, RoundFlow, SpawnRules, RoundReport (specs in tests/unit/server/Rounds/). The
 -- wiring is checked in Studio.
 
@@ -43,6 +45,7 @@ local DataRuntime = require(script.Parent.Parent.Data.DataRuntime)
 local MapService = require(script.Parent.Parent.Maps.MapService)
 local MapVoteService = require(script.Parent.Parent.Maps.MapVoteService)
 local MatchRules = require(script.Parent.MatchRules)
+local SkinService = require(script.Parent.Parent.Skins.SkinService)
 local RoundFlow = require(script.Parent.RoundFlow)
 local RoundReport = require(script.Parent.RoundReport)
 local SpawnRules = require(script.Parent.SpawnRules)
@@ -497,7 +500,6 @@ end
 local function startRound(t: number)
 	if match.round == 0 then
 		matchId = HttpService:GenerateGUID(false)
-		CombatService.setPicksOpen(false)
 		guarded("matchStarted", DataRuntime.matchStarted, humans())
 	end
 	table.clear(alive)
@@ -603,7 +605,6 @@ enter = function(next: Types.RoundPhase, t: number)
 		table.clear(alive)
 		table.clear(knockoutOrder)
 		publishLeader()
-		CombatService.setPicksOpen(true)
 		waiting = count() < Config.Match.MinPlayers
 		for _, p in participants do
 			setInRound(p.id, false)
@@ -911,7 +912,11 @@ playerRespawn = function(player: Player): Respawn
 			return nil
 		end
 		loading[player] = true
-		local ok, err = pcall(player.LoadCharacterAsync, player)
+		-- #182: in the player's picked skin; SkinService runs one load at a time
+		local ok, err = pcall(function(): nil
+			SkinService.spawn(player)
+			return nil
+		end)
 		loading[player] = nil
 		if not ok then
 			error(err, 0)
