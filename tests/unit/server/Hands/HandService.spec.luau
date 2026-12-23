@@ -201,13 +201,16 @@ describe("HandService answers (two quick plays)", function()
 		for i, cardId in { "Zoomies", "Zoomies", "Nope", "BiggerMag" } do
 			ask(ME, { cardId = cardId, request = 40 + i }, true)
 		end
-		local heard: { any } = {}
+		local heard: { string } = {}
 		for _, s in states do
-			table.insert(heard, { s.payload.answers, #s.payload.cards, s.payload.refused or "played" })
+			table.insert(heard, `{s.payload.answers}: {#s.payload.cards} left, {s.payload.refused or "played"}`)
 		end
-		expect(heard).toEqual(
-			{ { 41, 2, "played" }, { 42, 1, "played" }, { 43, 1, "NotHeld" }, { 44, 0, "played" } } :: { any }
-		)
+		expect(heard).toEqual({
+			"41: 2 left, played",
+			"42: 1 left, played",
+			"43: 1 left, NotHeld",
+			"44: 0 left, played",
+		})
 	end)
 
 	it("tells nobody else the number", function()
@@ -247,7 +250,7 @@ describe("HandService refusals: the card stays and nothing else happens", functi
 			"Zoomies",
 			Vector3.zero,
 			{},
-			{ "Zoomies", 1 },
+			{ "Zoomies", 1 } :: any,
 			{ request = 1 },
 			{ cardId = 5, request = 1 },
 			{ cardId = 0 / 0, request = 1 },
@@ -309,7 +312,7 @@ describe("HandService refusals: the card stays and nothing else happens", functi
 	end)
 
 	it("a card that would add nothing: 2nd Banana Drop, 3rd Triple Jump (hatimthegoat-ui, 2026-12-23)", function()
-		for cardId, useful in { BananaDrop = 1, TripleJump = 2 } do
+		for cardId: string, useful: number in { BananaDrop = 1, TripleJump = 2 } :: { [string]: number } do
 			HandService.give(ME, hand({ cardId, cardId, cardId }))
 			for _ = 1, useful do
 				expect((play(ME, cardId))).toBe(true)
@@ -337,7 +340,9 @@ end)
 
 describe("HandService takes every copy that still adds something", function()
 	it("a 3rd copy at half: stats, shield, streak, heal and lifesteal below 100%", function()
-		for _, cardId in { "ThiccSkin", "BubbleWrapArmor", "MewingStreak", "MoonShoes", "BiggerMag", "VampireFangs" } do
+		for _, cardId in
+			{ "ThiccSkin", "BubbleWrapArmor", "MewingStreak", "HotSpring", "MoonShoes", "BiggerMag", "VampireFangs" }
+		do
 			HandService.give(ME, hand({ cardId, cardId, cardId }))
 			for _ = 1, 3 do
 				expect(`{cardId} {play(ME, cardId)}`).toBe(`{cardId} true`)
@@ -353,7 +358,6 @@ describe("HandService takes every copy that still adds something", function()
 	end)
 
 	it("a card with several effects while any one of them adds something", function()
-		local real = Cards.get
 		local mixed: any = {
 			id = "Mixed",
 			name = "Mixed",
@@ -363,10 +367,9 @@ describe("HandService takes every copy that still adds something", function()
 			effects = {
 				{ kind = "onDodge", drop = "BananaPeel", spinSeconds = 1 }, -- nothing from the 2nd copy on
 				{ kind = "stat", stat = "MoveSpeed", mul = 1.1 },
-			},
+			} :: { any },
 		}
 		fakeCards.Mixed = mixed
-		expect(real("Mixed")).toBeNil()
 		HandService.give(ME, hand({ "Mixed", "Mixed", "Mixed" }))
 		for _ = 1, 3 do
 			expect((play(ME, "Mixed"))).toBe(true)
