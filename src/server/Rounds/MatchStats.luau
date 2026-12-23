@@ -74,14 +74,16 @@ local function fighting(id: number): Types.MatchStatLine?
 	return if counting and inPlay[id] then stats[id] else nil
 end
 
-function MatchStats.shot(id: number)
+-- Returns whether the shot counted; combat reports a hit only for a shot that did, so hits never pass shots.
+function MatchStats.shot(id: number): boolean
 	local line = fighting(id)
 	if line then
 		line.shots += 1
 	end
+	return line ~= nil
 end
 
--- `attacker`'s shot hit `victim`.
+-- `attacker`'s counted shot hit `victim`.
 function MatchStats.hit(attacker: number, victim: number)
 	local line = fighting(attacker)
 	if line and inPlay[victim] then

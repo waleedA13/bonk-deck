@@ -131,6 +131,7 @@ type LiveShot = {
 	weapon: WeaponConfig.Stats,
 	boosted: boolean,
 	shooterModel: Model,
+	counted: boolean, -- #25: whether MatchStats counted it, so its hit counts too
 }
 
 local HISTORY_SIZE = math.ceil(CombatConfig.HistoryHz * CombatConfig.HistorySeconds) + 1
@@ -445,11 +446,11 @@ function CombatService.request(player: Shooter, payload: unknown, now: number?):
 		weapon = stats,
 		boosted = boosted,
 		shooterModel = combatant.model,
+		counted = MatchStats.shot(id),
 	})
 	state.liveShots += 1
 	CombatStats.recordShot(state.stats, fire.direction, startedAt)
 	DataRuntime.shotAccepted(player :: any)
-	MatchStats.shot(id)
 	CombatStats.recordTiming(state.stats, t - fire.firedAt - ping / 2, startedAt > fire.firedAt, rewind)
 
 	local broadcast: Types.ShotFiredPayload = {
@@ -738,7 +739,9 @@ local function applyHit(
 		end
 	end
 
-	MatchStats.hit(shot.attacker, targetId)
+	if live.counted then
+		MatchStats.hit(shot.attacker, targetId)
+	end
 	local attackerState = states[shot.attacker]
 	if attackerState then
 		CombatStats.recordHit(attackerState.stats)

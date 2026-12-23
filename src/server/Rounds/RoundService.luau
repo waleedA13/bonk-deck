@@ -950,6 +950,7 @@ function RoundService.removeParticipant(id: number)
 		local down = not p.respawning and humanoid ~= nil and humanoid.Health <= 0
 		local cause: RoundReport.Cause = if down then RoundReport.cause(markedCause[id], nil) else "left"
 		table.insert(knockouts, { id = id, cause = cause })
+		MatchStats.knockedOut(id, cause)
 	end
 	alive[id] = nil
 	markedCause[id] = nil

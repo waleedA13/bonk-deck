@@ -1217,6 +1217,25 @@ describe("CombatService and the match summary's counts (#25)", function()
 		expect(lineOf(victim).selfOuts).toBe(0)
 	end)
 
+	it(
+		"counts no hit for a shot that didn't count: fired from last round's body, landing after the new one is in",
+		function()
+			local t = freshTime()
+			local shooter = combatant("Shooter", Vector3.zero, t)
+			local victim, target = combatant("Target", Vector3.new(0, 0, -30), t)
+			local before = healthOf(target)
+			play(shooter, victim)
+			MatchStats.roundStarted({}) -- the next round: nobody's new body is in yet
+			CombatService.request(shooter, fire(1, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), t), t)
+			MatchStats.spawned(shooter.UserId)
+			MatchStats.spawned(victim.UserId)
+			CombatService.step(t + 1)
+			expect(healthOf(target) < before).toBe(true) -- it did land
+			expect(lineOf(shooter).shots).toBe(0)
+			expect(lineOf(shooter).hits).toBe(0)
+		end
+	)
+
 	it("counts accepted dodges only, and no hit for a shot a dodge took", function()
 		local t = freshTime()
 		local shooter = combatant("Shooter", Vector3.zero, t)

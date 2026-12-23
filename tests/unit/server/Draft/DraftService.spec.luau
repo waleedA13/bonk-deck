@@ -328,7 +328,9 @@ describe("DraftService close", function()
 		DraftService.phase("Round", snap("Round", { participants = { BOT, 1 } }))
 		local first, botCards = cardsOf(1), cardsOf(BOT)
 		expect(first >= 1).toBe(true)
+		expect(first).toBe(#DraftService.cardsOf(1))
 		expect(botCards >= 1).toBe(true) -- auto-picked at the close
+		expect(botCards).toBe(#DraftService.cardsOf(BOT))
 
 		DraftService.phase("Draft", snap("Draft", { round = 2, participants = { BOT, 1 } }))
 		DraftService.pick(1, offers[1].offers[1])

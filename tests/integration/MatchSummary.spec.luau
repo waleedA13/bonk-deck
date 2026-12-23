@@ -9,6 +9,8 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local DataRuntime = require(ServerScriptService.Server.Data.DataRuntime)
 local MatchActivity = require(ServerScriptService.Server.Data.MatchActivity)
 local MatchStats = require(ServerScriptService.Server.Rounds.MatchStats)
+local MapService = require(ServerScriptService.Server.Maps.MapService)
+local MapVoteService = require(ServerScriptService.Server.Maps.MapVoteService)
 local RoundService = require(ServerScriptService.Server.Rounds.RoundService)
 
 local describe = JestGlobals.describe
@@ -73,7 +75,15 @@ local REWARD: Types.MatchReward = {
 	brainCellsTotal = 30,
 	packsGained = 0,
 }
-local sends: { { to: any, payload: Types.MatchSummaryPayload } } = {}
+local sends: { { to: any, payload: Types.MatchSummaryPayload, phase: any, voteOpen: boolean } } = {}
+
+-- Two empty maps, so the vote for the next map opens at MatchEnd as it does in the game.
+local maps = Instance.new("Folder")
+for _, name in { "SummaryMapOne", "SummaryMapTwo" } do
+	local map = Instance.new("Model")
+	map.Name = name
+	map.Parent = maps
+end
 local function nothing() end
 DataRuntime.use(
 	{
@@ -89,7 +99,12 @@ local restoreSends = RoundService.useSummarySends({
 		return { PAID, UNPAID }
 	end,
 	send = function(player, payload)
-		table.insert(sends, { to = player, payload = payload })
+		table.insert(sends, {
+			to = player,
+			payload = payload,
+			phase = workspace:GetAttribute("RoundPhase"), -- set with the RoundState
+			voteOpen = MapVoteService.openPayload() ~= nil,
+		})
 	end,
 })
 
@@ -102,6 +117,9 @@ end)
 afterAll(function()
 	stopLeaving()
 	restoreSends()
+	MapVoteService.reset()
+	MapService.useFolder(nil)
+	maps:Destroy()
 	DataRuntime.reset()
 	for _, id in { A, B, C, BOT_C } do
 		RoundService.removeParticipant(id)
@@ -127,6 +145,7 @@ describe("RoundService.matchSummary", function()
 	end)
 
 	it("sums up everyone who played at MatchEnd: names, wins, knockouts, a leaver and the bot after them", function()
+		MatchStats.shot(A)
 		MatchStats.shot(C)
 		RoundService.playerLeaving(C) -- mid-round: BOT_C takes the slot
 		task.wait()
@@ -136,10 +155,12 @@ describe("RoundService.matchSummary", function()
 		RoundService.step(workspace:GetServerTimeNow()) -- A stands alone: the round is A's
 		expect(RoundService.snapshot().phase).toBe("Draft")
 		expect(RoundService.matchSummary()).toBeNil()
+		MatchStats.shot(A) -- between rounds: doesn't count
 
 		-- the others go before round 2, so the match is cut short
 		RoundService.removeParticipant(B)
 		RoundService.removeParticipant(BOT_C)
+		MapService.useFolder(maps)
 		nextPhase()
 		expect(RoundService.snapshot().phase).toBe("MatchEnd")
 
@@ -155,6 +176,7 @@ describe("RoundService.matchSummary", function()
 		expect(ana.name).toBe("Ana")
 		expect(ana.left).toBe(false)
 		expect(ana.roundWins).toBe(1)
+		expect(ana.shots).toBe(1)
 		expect(ana.isBot).toBe(true) -- no Player behind a stand-in
 		expect(ben.left).toBe(true)
 		expect(ben.knockedOut).toBe(1)
@@ -175,6 +197,16 @@ describe("RoundService.matchSummary", function()
 		expect(sends[2].payload.reward).toBeNil()
 	end)
 
+	it("sends it after the MatchEnd RoundState and before the map vote opens", function()
+		for _, sent in sends do
+			expect(sent.phase).toBe("MatchEnd")
+			expect(sent.voteOpen).toBe(false)
+		end
+		expect(MapVoteService.openPayload()).never.toBeNil() -- it did open, after them
+		MapVoteService.reset()
+		MapService.useFolder(nil)
+	end)
+
 	it("sends it with no reward to a player who joins during MatchEnd", function()
 		table.clear(sends)
 		RoundService.sendSummaryTo(PAID)
@@ -190,5 +222,27 @@ describe("RoundService.matchSummary", function()
 		table.clear(sends)
 		RoundService.sendSummaryTo(PAID) -- a player who joins now gets none
 		expect(#sends).toBe(0)
+	end)
+
+	it("starts the next match from zero, and counts a death in the same frame as leaving", function()
+		RoundService.addParticipant(B, respawnFor(B), nil, "Ben")
+		task.wait()
+		RoundService.step(workspace:GetServerTimeNow())
+		nextPhase()
+		expect(RoundService.snapshot().phase).toBe("Round")
+		local humanoid = models[B]:FindFirstChildOfClass("Humanoid") :: Humanoid
+		humanoid.Health = 0
+		RoundService.playerLeaving(B) -- before Died is handled, and nobody takes the slot
+		RoundService.step(workspace:GetServerTimeNow())
+		expect(RoundService.snapshot().phase).toBe("MatchEnd")
+
+		local summary = RoundService.matchSummary()
+		assert(summary, "expected a summary at MatchEnd")
+		expect(#summary.players).toBe(2) -- nobody from the last match
+		expect(lineOf(summary, A).shots).toBe(0)
+		expect(lineOf(summary, A).roundWins).toBe(1)
+		expect(lineOf(summary, B).left).toBe(true)
+		expect(lineOf(summary, B).knockedOut).toBe(1)
+		expect(#sends).toBe(2)
 	end)
 end)

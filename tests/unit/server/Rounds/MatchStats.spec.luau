@@ -153,6 +153,15 @@ describe("MatchStats", function()
 		expect(line(2).selfOuts).toBe(1)
 	end)
 
+	it("says whether a shot counted, so a hit from one that didn't isn't counted either", function()
+		MatchStats.roundStarted({ ANA, BEN, BOT })
+		expect(MatchStats.shot(1)).toBe(false) -- from last round's body
+		MatchStats.spawned(1)
+		expect(MatchStats.shot(1)).toBe(true)
+		MatchStats.roundFinished()
+		expect(MatchStats.shot(1)).toBe(false)
+	end)
+
 	it("counts no combat outside a round", function()
 		MatchStats.roundFinished()
 		MatchStats.shot(1)
