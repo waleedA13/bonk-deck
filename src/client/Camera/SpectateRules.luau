@@ -58,7 +58,7 @@ end
 
 export type Entry = { id: number, inRound: boolean }
 
--- Everyone else still standing in this round, in a stable order (by id).
+-- Everyone else still standing in this round, in a stable order: players by id, then bots (negative ids, #22).
 function SpectateRules.targets(entries: { Entry }, localId: number): { number }
 	local list = {}
 	for _, entry in entries do
@@ -66,7 +66,12 @@ function SpectateRules.targets(entries: { Entry }, localId: number): { number }
 			table.insert(list, entry.id)
 		end
 	end
-	table.sort(list)
+	table.sort(list, function(a, b)
+		if (a < 0) ~= (b < 0) then
+			return b < 0
+		end
+		return a < b
+	end)
 	return list
 end
 
