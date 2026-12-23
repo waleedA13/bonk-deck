@@ -163,7 +163,7 @@ function CalloutRules.place(event: string, fit: number, crosshair: number): (num
 	-- A short landscape phone has no room between the pill and the crosshair: the sticker goes just under the
 	-- crosshair instead, never over the hitmarker. The draft opens with a round's end and draws its cards over that
 	-- spot, up to DraftModel.CENTRE_GAP left of the centre, so what a round can end on starts beside them.
-	top = crosshair + CalloutRules.CROSSHAIR_CLEAR
+	top = math.ceil(crosshair + CalloutRules.CROSSHAIR_CLEAR) -- whole pixels: UDim offsets are integers
 	if event == "RoundWin" or event == "RoundNoWinner" or event == "LeaderDown" then
 		return 0, -CalloutRules.CROSSHAIR_CLEAR, UDim.new(0, top)
 	end
@@ -180,9 +180,13 @@ function CalloutRules.seconds(text: string): number
 	return math.max(CalloutRules.MIN_SECONDS, #text / CalloutRules.READ_SPEED)
 end
 
--- Whether `event` replaces the callout that is up. Only a knockout gives way (the kill feed shows it too): a round's
--- last knockout and its win come a moment apart, and the win shouldn't wait behind "Bonked!".
+-- Whether `event` replaces the callout that is up. A knockout gives way to anything bigger (the kill feed shows it
+-- too): a round's last knockout and its win come a moment apart, and the win shouldn't wait behind "Bonked!". The match
+-- win replaces anything: the map vote opens with it and covers what was up.
 function CalloutRules.givesWay(showing: string, event: string): boolean
+	if event == "MatchWin" then
+		return true
+	end
 	return (showing == "Knockout" or showing == "DoubleKnockout")
 		and (CalloutRules.PRIORITY[event] or 0) > CalloutRules.PRIORITY[showing]
 end

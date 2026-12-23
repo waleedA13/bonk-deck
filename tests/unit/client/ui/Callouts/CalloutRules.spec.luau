@@ -144,8 +144,13 @@ describe("CalloutRules.givesWay", function()
 		expect(CalloutRules.givesWay("DoubleKnockout", "Knockout")).toBe(false)
 	end)
 
+	it("lets the match win replace anything, because the map vote opens with it and covers what was up", function()
+		for showing in CalloutRules.PRIORITY do
+			expect(`{showing}: {CalloutRules.givesWay(showing, "MatchWin")}`).toBe(`{showing}: true`)
+		end
+	end)
+
 	it("lets every other callout be read to its end", function()
-		expect(CalloutRules.givesWay("RoundStart", "MatchWin")).toBe(false)
 		expect(CalloutRules.givesWay("LeaderCursed", "RoundStart")).toBe(false)
 		expect(CalloutRules.givesWay("LeaderDown", "RoundWin")).toBe(false)
 	end)
@@ -189,6 +194,13 @@ describe("CalloutRules.place", function()
 					expect(`{screen.name} {event}: {clear}`).toBe(`{screen.name} {event}: true`)
 				end
 			end
+		end
+	end)
+
+	it("puts the sticker on a whole pixel on every phone, because a UDim offset can't hold half of one", function()
+		for _, crosshair in { 138.5, 129.5, 121.25 } do
+			local _, _, y = CalloutRules.place("Knockout", 0.75, crosshair)
+			expect(y.Offset).toBe(math.ceil(crosshair + CalloutRules.CROSSHAIR_CLEAR))
 		end
 	end)
 
