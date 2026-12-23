@@ -33,8 +33,8 @@ MenuSounds.CUES = {
 
 -- "Kitchen Band", looped while the menu shows. With an empty id nothing plays.
 MenuSounds.THEME = {
-	id = "",
-	source = "Original track, made from scratch without samples (vault: Assets/refs/bonk-deck/bonk-deck-menu-theme-full.mp3)",
+	id = "rbxassetid://130220769509715",
+	source = "Original track, made from scratch without samples (vault: Assets/refs/bonk-deck/bonk-deck-menu-theme-full.mp3), uploaded privately by Risotto Games 2026-12-22",
 	volume = 0.5,
 }
 MenuSounds.FADE = TweenInfo.new(0.8, Enum.EasingStyle.Sine)
