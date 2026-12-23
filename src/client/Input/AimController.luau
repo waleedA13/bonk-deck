@@ -145,6 +145,7 @@ function AimController.start()
 		local auto = false
 		if device == Enum.PreferredInput.Touch and SettingsController.get("AutoFire") == 1 then
 			local positions, models = AimController.targetsOf(player)
+			-- shortcut: a body behind cover hides a farther one in the open; pick again past it if players notice
 			local index, angle = AimRules.pickTarget(origin, look, positions, stats.maxRange)
 			if index then
 				sight.FilterDescendantsInstances = { character }

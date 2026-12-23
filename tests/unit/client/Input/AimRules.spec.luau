@@ -42,7 +42,7 @@ describe("AimRules.pickTarget", function()
 		expect((AimRules.pickTarget(origin, look, { Vector3.new(0, -0.5, -4) }, 200))).toBe(1) -- 7 degrees down
 	end)
 
-	it("ignores targets outside the cone, behind, too far away or on top of the player", function()
+	it("ignores targets off the crosshair, behind, too far away or on top of the player", function()
 		expect((AimRules.pickTarget(origin, look, { Vector3.new(20, 0, -40) }, 200))).toBeNil()
 		expect((AimRules.pickTarget(origin, look, { Vector3.new(0, 0, 40) }, 200))).toBeNil()
 		expect((AimRules.pickTarget(origin, look, { Vector3.new(0, 0, -300) }, 200))).toBeNil()
