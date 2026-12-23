@@ -168,7 +168,10 @@ describe("AwardsScreen", function()
 		local fill = body:FindFirstChild("Fill", true) :: Frame
 		expect(#trays).toBe(3)
 		expect((trays[1] :: GuiObject).Visible).toBe(false)
-		task.wait(#trays * 0.5 + 0.4) -- each one alone first
+		local deadline = os.clock() + 5 -- each one stands alone first; the bar fills last
+		while fill.Size.X.Scale == 0 and os.clock() < deadline do
+			task.wait()
+		end
 		for _, tray in trays do
 			expect((tray :: GuiObject).Visible).toBe(true)
 			expect(body:FindFirstChild(tray.Name)).toBeNil() -- the one shown alone is gone
