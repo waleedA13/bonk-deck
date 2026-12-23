@@ -29,6 +29,8 @@
 -- attacker and weapon of each weapon knockout (kill counts for the last-place tie-break). The Leader's curses (LeaderCurses)
 -- come in through WeaponStats.get; `request` spends a Butter Fingers use when a reload starts, and `refreshHeld`
 -- republishes a player's pacing after the curses change.
+-- #105: healing cards (Hot Spring) give health in ticks (`healTick`): HealClock says how long a body has stood still or
+-- held its fire, and `setHealPause` is where RoundService says who is outside the Storm circle.
 -- #84: `hazardHits` is the one way map hazards (the food launchers) do damage: a flat amount through the victim's
 -- rules only (spawn protection, dodge i-frames, the card shield, the Mewing Streak restart), never the attacker's
 -- (no Damage cards, headshots, last-shot boost, Mewing Streak bonus or Vampire Fangs). Server code only.
@@ -47,6 +49,7 @@ local LeaderCurses = require(script.Parent.Parent.Cards.LeaderCurses)
 local DataRuntime = require(script.Parent.Parent.Data.DataRuntime)
 local CombatConfig = require(script.Parent.CombatConfig)
 local CombatStats = require(script.Parent.CombatStats)
+local HealClock = require(script.Parent.HealClock)
 local Magazine = require(script.Parent.Magazine)
 local PositionHistory = require(script.Parent.PositionHistory)
 local ProjectileSim = require(script.Parent.ProjectileSim)
@@ -105,6 +108,7 @@ type Combatant = {
 	spinStart: Vector3?, -- where the root was when it slipped, for the drift evidence
 	spinDodges: number, -- dodges accepted during the spin: each dash's reach comes off the drift evidence
 	slipImmuneUntil: number, -- no new slip before this (BananaPeels.Config.SlipGraceSeconds after a spin)
+	heal: HealClock.Clock, -- #105: when it last moved and shot, for healing cards
 	headScale: number, -- #114: the head zone's scale now (1; Melon Head grows it), sampled into `history`
 }
 
@@ -448,6 +452,7 @@ function CombatService.request(player: Shooter, payload: unknown, now: number?):
 		shooterModel = combatant.model,
 	})
 	state.liveShots += 1
+	HealClock.shot(combatant.heal, t)
 	CombatStats.recordShot(state.stats, direction, startedAt)
 	DataRuntime.shotAccepted(player :: any)
 	CombatStats.recordTiming(state.stats, t - fire.firedAt - ping / 2, startedAt > fire.firedAt, rewind)
@@ -691,7 +696,8 @@ end
 
 -- Applies a server-confirmed hit that reached the target at server time `at`. Returns "Knockout" if it knocked
 -- the target out, "Dodged" if the target's i-frames took it (nothing happens), nil otherwise. A headshot (#114)
--- does the weapon's headshot multiplier, capped with the last-shot boost (ShotRules.hitMultiplier).
+-- does the weapon's headshot multiplier, capped with the last-shot boost (ShotRules.hitMultiplier). The whole hit is
+-- capped at CombatConfig.MaxHitDamage (#205).
 local function applyHit(
 	live: LiveShot,
 	targetId: number,
@@ -720,7 +726,8 @@ local function applyHit(
 	local streak = if attacker then CardBuild.streakMultiplier(attackerBuild, at - attacker.lastHitAt) else 1
 	local shieldBefore = combatant.shield
 	local damage = live.damage * ShotRules.hitMultiplier(live.weapon, live.boosted, headshot)
-	local toHealth, shieldLeft, dealt = CardBuild.absorb(shieldBefore, damage * streak)
+	local capped = math.min(damage * streak, CombatConfig.MaxHitDamage) -- #205: no one-shot at full health
+	local toHealth, shieldLeft, dealt = CardBuild.absorb(shieldBefore, capped)
 	combatant.shield = shieldLeft
 	combatant.lastHitAt = at
 	local before = humanoid.Health
@@ -941,6 +948,37 @@ local function stepPeels(t: number)
 	end
 end
 
+-- Whether healing cards are paused for a body at `position` (#105): nil for never. RoundService sets it (the Storm).
+local healPaused: ((position: Vector3, t: number) -> boolean)? = nil
+local nextHealTick = 0
+
+-- Healing cards pause wherever `paused(position, server time)` is true, asked once per tick for each body that would
+-- heal. The waits keep counting. nil: healing never pauses (the Practice Range has no Storm).
+function CombatService.setHealPause(paused: ((position: Vector3, t: number) -> boolean)?)
+	healPaused = paused
+end
+
+-- Healing cards (#105, Hot Spring), every CombatConfig.HealTickSeconds: a tick of health for each living body whose
+-- cards are past their wait, never above max health.
+local function healTick(t: number)
+	if t < nextHealTick then
+		return
+	end
+	local tick = CombatConfig.HealTickSeconds
+	-- from the tick that was due, not from this frame, or every tick comes a little late and 5 HP a second is 4.8;
+	-- after a hitch the missed ticks are dropped
+	nextHealTick = if t - nextHealTick < tick then nextHealTick + tick else t + tick
+	for id, combatant in combatants do
+		local clock = combatant.heal
+		local heal = CardBuild.healTick(WeaponStats.buildOf(id), t - clock.movedAt, t - clock.shotAt, tick)
+		local humanoid = if heal > 0 then fighter(combatant) else nil
+		local root = if humanoid then rootOf(combatant.model) else nil
+		if humanoid and root and not (healPaused and healPaused(root.Position, t)) then
+			humanoid.Health = math.min(humanoid.Health + heal, humanoid.MaxHealth)
+		end
+	end
+end
+
 -- Finishes reloads whose time is up and tells their HUDs.
 local function finishReloads(t: number)
 	for _, state in states do
@@ -970,6 +1008,7 @@ function CombatService.step(now: number?): { StepResult }
 	finishReloads(t)
 	rechargeDodges(t)
 	stepPeels(t)
+	healTick(t)
 
 	local finished = NO_RESULTS
 	for i = #liveShots, 1, -1 do
@@ -1014,6 +1053,7 @@ function CombatService.sample(now: number?)
 		local root = rootOf(combatant.model)
 		if root then
 			PositionHistory.push(combatant.history, t, root.Position, combatant.headScale)
+			HealClock.sample(combatant.heal, root.Position, t)
 			local state = states[id]
 			if state and fighter(combatant) then -- a ragdoll's fling is no flight
 				MovementEvidence.heightAt(state.movement, root.Position.Y) -- each flight's peak (#66, evidence)
@@ -1072,6 +1112,7 @@ function CombatService.track(id: number, model: Model, player: Shooter?, now: nu
 		dodgedAt = nil,
 		spinDodges = 0,
 		slipImmuneUntil = -math.huge,
+		heal = HealClock.new(t),
 		headScale = 1,
 	}
 	local humanoid = combatant.humanoid
