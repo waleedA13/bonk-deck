@@ -70,7 +70,7 @@ describe("Config", function()
 			seen[id] = true
 		end
 		expect(#Config.Deck.StarterCards).toBe(17)
-		expect(#Cards.all()).toBe(19) -- and the 2 character cards (#105), which nobody owns
+		expect(#Cards.all()).toBe(20) -- and the 3 character cards (#105), which nobody owns
 		-- #177: both weapon cards are free for everyone from the first join, never sold and never pack-locked
 		expect(table.find(Config.Deck.StarterCards, "ChickenBlaster") ~= nil).toBe(true)
 		expect(table.find(Config.Deck.StarterCards, "NoodleSniper") ~= nil).toBe(true)

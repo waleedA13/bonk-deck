@@ -159,6 +159,24 @@ describe("CardText other curse shapes", function()
 	end)
 end)
 
+describe("CardText healing cards (#105)", function()
+	local function healCard(perSecond: number, waitSeconds: number, restartsOn: string): any
+		local effect = { kind = "heal", perSecond = perSecond, waitSeconds = waitSeconds, restartsOn = restartsOn }
+		return card("Heal", "Mid", "Upgrade", { effect })
+	end
+
+	it("starts with the rate and names the wait and what restarts it", function()
+		expect(CardText.effectLine(healCard(5, 1, "Moving"))).toBe("+5 HP per second after 1 s standing still")
+		expect(CardText.effectLine(healCard(3, 3, "Shooting"))).toBe("+3 HP per second after 3 s without shooting")
+	end)
+
+	it("halves the rate on a 3rd copy, never the wait", function()
+		local snack = healCard(3, 3, "Shooting")
+		expect(CardText.effectLine(snack, 3)).toBe("+1.5 HP per second after 3 s without shooting")
+		expect(CardText.isHalfValue(snack, 3)).toBe(true)
+	end)
+end)
+
 describe("CardText weapon cards (#177)", function()
 	local function weaponCard(weapon: string): any
 		return card(weapon, "Based", "Upgrade", { { kind = "weapon", weapon = weapon } })
