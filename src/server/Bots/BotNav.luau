@@ -2,6 +2,8 @@
 -- Routes for bots over the map's BotNode graph (#6, `BotNode` tag: `NodeId` and `Links`, a comma list of NodeIds
 -- with a clear corridor between them), pure. Bots walk node to node, so they stay on lines the map checked and
 -- never need PathfindingService. Spec: tests/unit/server/Bots/BotNav.spec.luau
+local BotConfig = require(script.Parent.BotConfig)
+
 export type Node = { id: string, position: Vector3, links: { Node } }
 export type Graph = { nodes: { Node }, byId: { [string]: Node } }
 export type NodeData = { id: string, position: Vector3, links: string }
@@ -152,6 +154,16 @@ function BotNav.wander(_graph: Graph, from: Node, rng: Random): Node?
 	end
 	local pool = if #far > 0 then far else near
 	return if #pool > 0 then pool[rng:NextInteger(1, #pool)] else nil
+end
+
+-- Is `position` safely inside the storm circle (#168)? Measured on the floor plane, StormMargin studs in, or a quarter
+-- of the circle once that is smaller (a fixed margin would leave the last circle no room). With no storm, anywhere is.
+function BotNav.insideStorm(position: Vector3, centre: Vector3?, radius: number?): boolean
+	if centre == nil or radius == nil then
+		return true
+	end
+	local margin = math.min(BotConfig.Move.StormMargin, radius * 0.25)
+	return (Vector3.new(position.X, 0, position.Z) - Vector3.new(centre.X, 0, centre.Z)).Magnitude <= radius - margin
 end
 
 return table.freeze(BotNav)

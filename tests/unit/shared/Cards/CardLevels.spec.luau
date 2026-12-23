@@ -63,6 +63,7 @@ describe("CardLevels.effect", function()
 			{ kind = "jump", airJumps = 1 },
 			{ kind = "onDodge", drop = "BananaPeel", spinSeconds = 1 },
 			{ kind = "curse", stat = "ReloadTime", mul = 1.5, uses = 2 },
+			{ kind = "weapon", weapon = "NoodleSniper" }, -- #177: a levelled weapon card is the same weapon
 		}
 		for _, effect in fixed do
 			expect(CardLevels.effect(effect, 5)).toEqual(effect)
