@@ -211,4 +211,20 @@ return table.freeze({
 	-- sets the Player attribute `EquippedSkin`; the player spawns in it from their next spawn on, never mid-round. A
 	-- refused pick changes nothing and gets no reply, so the picker snaps back to `EquippedSkin`.
 	EquipSkin = remoteEvent("EquipSkin"),
+
+	-- Hands (#105) -----------------------------------------------------------------------------------------------
+
+	-- Client to server: (Types.PlayCardPayload). "I play this card from my hand." The server drops it while
+	-- Config.Hands.Enabled is false, rate limits it (Config.Hands.PlayRequestsPerSecond), parses it strictly (exactly
+	-- { cardId, request }), then checks that a round is running, the player is alive in it, the card is in their hand
+	-- and it would add something.
+	PlayCard = remoteEvent("PlayCard"),
+
+	-- Server to ONE client: (Types.HandStatePayload). That player's whole hand after a deal, a play and a refused
+	-- play. Never fired to all clients: hands are private. Clients never fire it.
+	HandState = remoteEvent("HandState"),
+
+	-- Server to all clients: (Types.CardPlayedPayload). A player played a card, so clients can show it over them.
+	-- Clients never fire it.
+	CardPlayed = remoteEvent("CardPlayed"),
 })

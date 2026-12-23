@@ -206,6 +206,27 @@ export type CardPickedPayload = {
 	cardId: CardId,
 }
 
+-- PlayCard, client to server (#105): "I play this card from my hand." `request`: the client's own count of its plays
+-- (1, 2, 3...), a whole number.
+export type PlayCardPayload = {
+	cardId: CardId,
+	request: number,
+}
+
+-- CardPlayed, server to all clients (#105): the same shape as CardPicked, so the same card burst plays from it (#138).
+export type CardPlayedPayload = CardPickedPayload
+
+-- HandState, server to ONE client (#105): their whole hand each time, so a client never merges. `cards` is sorted and
+-- has one entry per copy; the character card comes apart. `answers`: the `request` this replies to; every later
+-- request is still on its way, so its card is still in `cards`. nil on a deal. `refused`: that play was refused, and
+-- why (HandService.Reject); the card is still in the hand.
+export type HandStatePayload = {
+	cards: { CardId },
+	character: CardId?,
+	answers: number?,
+	refused: string?,
+}
+
 -- CurseState, server to all clients (#16): the whole curse state each time, so a client never merges. Sent when
 -- the curse list or its target changes (a round starts, a Butter Fingers use is spent, a draft clears it) and to
 -- each joining player. `target` is the cursed Leader (nil for nobody). One entry per running curse effect; feel
