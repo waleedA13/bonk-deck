@@ -361,6 +361,26 @@ describe("UiKit.card", function()
 		end)
 	end)
 
+	it("draws an arrow in one colour over an ink edge, square, and lets taps through", function()
+		local arrow = UiKit.arrow("Arrow", root, UiStyle.Colors.Danger)
+		expect(arrow:FindFirstChildOfClass("UIAspectRatioConstraint")).never.toBeNil()
+		local fills, edges = 0, 0
+		for _, bar in arrow:GetChildren() do
+			if bar:IsA("Frame") then
+				expect(bar.Active).toBe(false)
+				if bar.BackgroundColor3 == UiStyle.Colors.Danger then
+					fills += 1
+					expect(bar.ZIndex).toBe(2) -- over both edges, so no seam at the tip
+				else
+					edges += 1
+					expect(bar.BackgroundColor3).toEqual(UiStyle.Colors.Ink)
+				end
+			end
+		end
+		expect(fills).toBe(2)
+		expect(edges).toBe(2)
+	end)
+
 	it("treats an unknown tier as Mid instead of erroring", function()
 		local card = UiKit.card("Card", root, { name = "X", tier = "Nope" }, {})
 		expect(card.BackgroundColor3).toEqual(UiStyle.Rarity.Common.color)

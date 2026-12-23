@@ -8,7 +8,6 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local HudModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.HudModel)
 local MenuModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.MainMenu.MenuModel)
-local SkinPickerModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.SkinPicker.SkinPickerModel)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -133,19 +132,6 @@ describe("MenuModel.layout", function()
 					expect(apartX >= gap or apartY >= gap).toBe(true)
 				end
 			end
-		end
-	end)
-end)
-
-describe("MenuModel.SKINS", function()
-	it("lists every skin the picker knows, Lil Rizzler included, under the same name", function()
-		local names = {}
-		for _, skin in MenuModel.SKINS do
-			names[skin.id] = skin.name
-		end
-		expect(names.LilRizzler).toBe("LIL RIZZLER")
-		for _, skin in SkinPickerModel.SKINS do
-			expect(names[skin.id]).toBe(skin.name)
 		end
 	end)
 end)

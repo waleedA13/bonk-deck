@@ -273,7 +273,7 @@ local function respawnFor(bot: Bot): RoundService.Respawn
 		bot.align = if align and align:IsA("AlignOrientation") then align else nil
 		bot.shooter.Character = model
 		resetMind(bot)
-		model:SetAttribute("InRound", RoundService.snapshot().phase == "Round")
+		model:SetAttribute("InRound", RoundService.phase() == "Round")
 		local health = humanoid.Health
 		table.insert(
 			bot.connections,
@@ -443,7 +443,7 @@ end
 local function draft(snap: RoundService.Snapshot)
 	for _, bot in bots do
 		task.delay(rng:NextNumber(1.5, 4.5), function()
-			if bots[bot.id] ~= bot or RoundService.snapshot().phase ~= "Draft" then
+			if bots[bot.id] ~= bot or RoundService.phase() ~= "Draft" then
 				return
 			end
 			local offered = DraftService.offersFor(bot.id)
@@ -803,12 +803,11 @@ local function step()
 		nextFillAt = t + FILL_EVERY
 		fill(t)
 	end
-	local phase: string? = nil -- read once a frame, only if a bot thinks
+	local phase = RoundService.phase()
 	for _, bot in bots do
 		if t >= bot.nextThinkAt then
 			bot.nextThinkAt = t + THINK_EVERY
-			phase = phase or RoundService.snapshot().phase
-			think(bot, t, phase :: string)
+			think(bot, t, phase)
 		end
 		face(bot)
 		unfling(bot)
