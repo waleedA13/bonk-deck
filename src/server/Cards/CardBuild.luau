@@ -22,6 +22,8 @@ export type Levels = { [string]: number }
 
 export type DodgeDrop = { drop: CardTypes.DodgeDrop, spinSeconds: number }
 
+type Heal = { perSecond: number, waitSeconds: number, restartsOn: CardTypes.HealRestart } -- weighted by copy
+
 type Streak = { everySeconds: number, bonus: number, maxBonus: number, weight: number }
 
 export type Build = {
@@ -30,6 +32,7 @@ export type Build = {
 	airJumps: number,
 	shield: number,
 	streaks: { Streak },
+	heals: { Heal },
 	drops: { [CardTypes.DodgeDrop]: number }, -- longest spin per drop
 	weapon: string?, -- #177: the slot 2 weapon from the latest weapon card; nil: the starter only
 }
@@ -74,12 +77,21 @@ local HANDLERS: { [string]: (build: Build, effect: CardTypes.Effect, copy: numbe
 			weight = ModifierStack.copyWeight(copy),
 		})
 	end,
+	heal = function(build, effect, copy)
+		local heal = effect :: CardTypes.HealEffect
+		table.insert(build.heals, {
+			perSecond = heal.perSecond * ModifierStack.copyWeight(copy),
+			waitSeconds = heal.waitSeconds,
+			restartsOn = heal.restartsOn,
+		})
+	end,
 }
 
 local CardBuild = {}
 
 function CardBuild.new(cards: { Card }, levels: Levels?): Build
-	local build: Build = { stats = {}, healFraction = 0, airJumps = 0, shield = 0, streaks = {}, drops = {} }
+	local build: Build =
+		{ stats = {}, healFraction = 0, airJumps = 0, shield = 0, streaks = {}, heals = {}, drops = {} }
 	local copiesSeen: { [string]: number } = {}
 	for _, card in cards do
 		if card.type ~= "Upgrade" then
@@ -152,6 +164,17 @@ function CardBuild.streakMultiplier(build: Build, secondsSinceHit: number): numb
 		bonus += math.min(steps * streak.bonus, streak.maxBonus) * streak.weight
 	end
 	return 1 + bonus
+end
+
+-- heal (#105): the HP one tick of `tickSeconds` gives back, from the seconds since the body last moved and last shot:
+-- each healing card counts the part of the tick after its own wait. 0 for bad times.
+function CardBuild.healTick(build: Build, sinceMoved: number, sinceShot: number, tickSeconds: number): number
+	local total = 0
+	for _, heal in build.heals do
+		local since = sane(if heal.restartsOn == "Moving" then sinceMoved else sinceShot)
+		total += heal.perSecond * math.clamp(since - heal.waitSeconds, 0, sane(tickSeconds))
+	end
+	return total
 end
 
 return table.freeze(CardBuild)

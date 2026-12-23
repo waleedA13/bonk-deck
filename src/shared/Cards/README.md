@@ -20,7 +20,8 @@ Every card is one config file in `Definitions/`. No engine code changes to add o
 3. Pick each effect's `kind` from the table below and fill in its fields. Most cards are one `stat` effect; a card with an upside and a drawback has two.
 4. Don't write the effect text: the game generates it from the effects ("+20% move speed"), so it always matches the numbers and Roblox can translate it. You may add one optional `flavour` line.
 5. Add one spec for the card, `tests/unit/shared/Cards/Definitions/<Id>.spec.luau` (same path as the card, HANDOFF §5). Load it with `Cards.get("<Id>")`, check its effect through `CardBuild` (or `Curse` for a Curse) and its line through `CardText.effectLine`. Copy the style of `tests/unit/server/Cards/CardBuild.spec.luau` and `tests/unit/shared/Cards/CardText.spec.luau`.
-6. Run `jest-roblox`. A mistake fails with the card id and the field, for example `Card configs are broken (1): Zoomies: effects[1]: unknown field mull`.
+6. Decide who gets it. A card everyone owns from the start goes in `Config.Deck.StarterCards`, and only those are offered in the draft (#205). Any other card comes from packs, except a character card (`character`, below).
+7. Run `jest-roblox`. A mistake fails with the card id and the field, for example `Card configs are broken (1): Zoomies: effects[1]: unknown field mull`.
 
 Anything the format can't say (a new stat, a new kind of drop, a new curse mark, a new effect kind) is a one-line request to the programmer in your PR. Don't add it to `CardTypes.luau` yourself: each one needs server code, and new words need a line in `CardText.luau`.
 
@@ -48,6 +49,7 @@ Anything the format can't say (a new stat, a new kind of drop, a new curse mark,
 | `jump` | `airJumps`, a whole number | `{ kind = "jump", airJumps = 1 }` (Triple Jump): "+1 air jump" |
 | `shield` | `amount` (HP at round start) | `{ kind = "shield", amount = 30 }` (Bubble Wrap Armor): "+30 shield HP at round start" |
 | `streak` | `everySeconds`, `bonus`, `maxBonus` (0.05 = 5% damage) | `{ kind = "streak", everySeconds = 3, bonus = 0.05, maxBonus = 0.3 }` (Mewing Streak): "+5% damage per 3 s without being hit, max +30%" |
+| `heal` | `perSecond` (HP), `waitSeconds` (under 60), `restartsOn`: `"Moving"` or `"Shooting"` | `{ kind = "heal", perSecond = 5, waitSeconds = 1, restartsOn = "Moving" }` (Hot Spring): "+5 HP per second after 1 s standing still". Being hit doesn't restart the wait. It pauses outside the Storm circle and stops at max health. |
 | `curse` (Curse cards only) | `stat` with `add` or `mul`, and/or `mark` (`"SauceTrail"`); exactly one of `seconds` (60 at most) or `uses` (needs `stat = "ReloadTime"`: it counts reloads) | `{ kind = "curse", stat = "ReloadTime", mul = 2, uses = 2 }` (Butter Fingers): "+100% reload time on the Leader's next 2 reloads"; `{ kind = "curse", mark = "SauceTrail", seconds = 10 }` (Sauce Trail): "10 s: the Leader leaves a sauce trail" |
 
 Stats: `MoveSpeed`, `JumpHeight`, `Damage`, `MaxHealth`, `FireRate` (shots per second), `MagSize` (shown as "ammo"), `ReloadTime` (seconds), `ProjectileSpeed`.
