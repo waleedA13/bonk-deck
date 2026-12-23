@@ -20,6 +20,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local Fighters = require(script.Parent.Parent.Fighters)
 local UiKit = require(script.Parent.Parent.ui.UiKit)
 local CardIcons = require(script.Parent.Parent.ui.CardIcons.CardIcons)
 local CardIconsModel = require(script.Parent.Parent.ui.CardIcons.CardIconsModel)
@@ -59,14 +60,13 @@ local function playerOf(id: number?): Player?
 	return if id then Players:GetPlayerByUserId(id) else nil
 end
 
--- Who can be watched and how to find them: real players by default. A Studio check swaps in stand-in bodies,
--- because one Studio client has no other real players.
+-- Who can be watched and how to find them: the match's players and bots by default. A Studio check swaps in
+-- stand-in bodies, because one Studio client has no other real players.
 export type Source = {
 	entries: () -> { SpectateRules.Entry },
 	character: (id: number) -> Model?,
 	name: (id: number) -> string,
 	user: (id: number) -> string, -- @username, "" if unknown
-	image: (id: number) -> string, -- avatar headshot
 }
 Spectate.source = {
 	entries = function()
@@ -74,22 +74,18 @@ Spectate.source = {
 		for _, player in Players:GetPlayers() do
 			table.insert(entries, { id = player.UserId, inRound = player:GetAttribute("InRound") == true })
 		end
+		for id, body in Fighters.bots() do
+			table.insert(entries, { id = id, inRound = body:GetAttribute("InRound") == true })
+		end
 		return entries
 	end,
-	character = function(id: number): Model?
-		local player = playerOf(id)
-		return player and player.Character
-	end,
+	character = Fighters.find,
 	name = function(id: number): string
-		local player = playerOf(id)
-		return if player then player.DisplayName else ""
+		return Fighters.name(id) or ""
 	end,
 	user = function(id: number): string
 		local player = playerOf(id)
 		return if player then "@" .. player.Name else ""
-	end,
-	image = function(id: number): string
-		return string.format("rbxthumb://type=AvatarHeadShot&id=%d&w=150&h=150", id)
 	end,
 } :: Source
 
@@ -144,7 +140,11 @@ end
 local function showName()
 	nameLabel.Text = if target then Spectate.source.name(target) else ""
 	userLabel.Text = if target then Spectate.source.user(target) else ""
-	headshot.Image = if target then Spectate.source.image(target) else ""
+	if target then
+		Fighters.headshot(headshot, target, 150)
+	else
+		headshot.Image = ""
+	end
 end
 
 local function watch(id: number?)
@@ -485,6 +485,10 @@ function Spectate.start()
 		watchPlayer(player)
 	end
 	table.insert(connections, Players.PlayerAdded:Connect(watchPlayer))
+	Fighters.watchBots(connections, function(_, body)
+		body:GetAttributeChangedSignal("InRound"):Connect(refreshSoon) -- goes with the body
+		refreshSoon()
+	end)
 	table.insert(
 		connections,
 		Players.PlayerRemoving:Connect(function(player: Player)
