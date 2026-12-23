@@ -47,6 +47,9 @@ local NO_BODY_MESSAGE = "Your character couldn't load. Please rejoin."
 local FIRST_SPAWN_POLL_SECONDS = 0.1
 
 local leaveLimits: { [Player]: RangeRules.Limit } = {}
+-- characters already given the shield and the respawn hook, so one character never gets two respawns (a character
+-- from before start can reach characterAdded twice: the deferred CharacterAdded and the `existing` branch)
+local handled: { [Model]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 local rackLimits: { [Player]: RangeRules.Limit } = {}
 local started = false
 
@@ -102,6 +105,10 @@ local function spawn(player: Player)
 end
 
 local function characterAdded(player: Player, character: Model)
+	if handled[character] then
+		return
+	end
+	handled[character] = true
 	RangeRules.shield(character)
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	if humanoid then
@@ -210,6 +217,12 @@ function RangeService.start()
 	end
 	started = true
 	print("[Range] this server is the Practice Range")
+	-- place content the Rojo build doesn't carry (HANDOFF Known issues): copied from the main place by hand
+	for _, name in { "Skins", "Weapons" } do
+		if not ReplicatedStorage:FindFirstChild(name) then
+			warn(`[Range] ReplicatedStorage.{name} is missing: copy it from the main place (HANDOFF, Practice Range)`)
+		end
+	end
 	workspace:SetAttribute(RangeConfig.StudioFlag, true)
 	Players.CharacterAutoLoads = false
 	CombatService.setAllHeld(true) -- the range place only (see the note at the function)
