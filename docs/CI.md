@@ -73,14 +73,23 @@ jest-roblox
    local part = 1 -- run again with 2, 3... until the answer is empty
    return string.sub(text, (part - 1) * 70000 + 1, part * 70000)
    ```
-2. Join the parts, decode the Base64 and save the bytes as `build/CafeteriaClash.rbxm` (`build/` is git-ignored).
+2. Save the parts one after the other in `build/map.txt` (`build/` is git-ignored), then decode it from the repo root into `build/CafeteriaClash.rbxm`.
+
+   Windows (PowerShell):
+   ```powershell
+   [IO.File]::WriteAllBytes("$PWD\build\CafeteriaClash.rbxm", [Convert]::FromBase64String((Get-Content build\map.txt -Raw)))
+   ```
+   Mac (Terminal):
+   ```bash
+   tr -d '\n' < build/map.txt | base64 -D > build/CafeteriaClash.rbxm
+   ```
 3. Copy `default.project.json` to `build/playtest.project.json`. Put `../` in front of every path in the copy, and add this to its `tree`:
    ```json
    "Workspace": { "CafeteriaClash": { "$path": "CafeteriaClash.rbxm" } }
    ```
-4. Run `rojo build build/playtest.project.json -o build/playtest.rbxl`, open that file and press Play. With no `ServerStorage.Maps`, the server plays the map in Workspace.
+4. Close `BONK DECK Test` first, so nothing runs in the Team Create place (HANDOFF §6). Then run `rojo build build/playtest.project.json -o build/playtest.rbxl`, open that file and press Play. With no `ServerStorage.Maps`, the server plays the map in Workspace.
 
-This place has the map only: weapon models and skins from `BONK DECK Test` are missing, so stand-ins show.
+This place has the map only. Weapon models and skins from `BONK DECK Test` are missing, so stand-ins show. Its Workspace, StarterPlayer, Players and Lighting settings are missing too (`StreamingEnabled` is on in Test), so don't judge streaming or the look here. The Lighting values are in HANDOFF §6 ("Lighting"). The others aren't written down: read them in Test's Properties panel.
 
 **Mac setup (once):** install [Rokit](https://github.com/rojo-rbx/rokit) with its install script, then restart the terminal:
 
