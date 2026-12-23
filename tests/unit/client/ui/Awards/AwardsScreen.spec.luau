@@ -158,13 +158,18 @@ describe("AwardsScreen", function()
 		expect(picture.ImageRectOffset).toEqual(Vector2.zero)
 	end)
 
-	-- A show on a phone (a stand-in for the gui's own size, which here is the test machine's), and a way to hold it at
-	-- a moment of its timeline.
+	-- A show on a phone or a screen of `size` (a stand-in for the guis' own size, which here is the test machine's), and
+	-- a way to hold it at a moment of its timeline.
 	local PHONE = Vector2.new(669, 317)
-	local function open(scenario: string, reduced: boolean?): (AwardsScreen.AwardsScreen, (seconds: number) -> (), any)
+	local function open(
+		scenario: string,
+		reduced: boolean?,
+		size: Vector2?
+	): (AwardsScreen.AwardsScreen, (seconds: number) -> (), any)
 		local moving = AwardsScreen.new(parent, reduced == true)
 		local body = moving._body
-		moving.gui = { AbsoluteSize = PHONE, AbsolutePosition = Vector2.zero, Enabled = false } :: any
+		local stand = { AbsoluteSize = size or PHONE, AbsolutePosition = Vector2.zero, Enabled = false }
+		moving.gui, moving._backdrop = stand :: any, table.clone(stand) :: any
 		moving:show(AwardsPreview.summary(scenario, ME, "Me"), ME, 0)
 		return moving, function(seconds)
 			moving._openedAt = os.clock() - seconds
@@ -195,6 +200,48 @@ describe("AwardsScreen", function()
 		expect(belt.Visible).toBe(true)
 		expect(#belt:GetChildren()).toBe(6)
 		moving:hide()
+	end)
+
+	it("brings a PC all six at once, counting up when they have landed", function()
+		local moving, at, body = open("full", false, Vector2.new(1366, 710))
+		local belt = find(body, "Belt")
+		at(AwardsMotion.BELT - 0.01)
+		expect(belt.Position.X.Offset).toBe(-1366) -- a whole screen away
+		at(AwardsMotion.ROOMY)
+		expect(belt.Position.X.Offset).toBe(0)
+		expect(text("Number", find(belt, "CardGoblin"))).toBe("0")
+		at(2)
+		expect(text("Number", find(belt, "CardGoblin"))).toBe("7")
+		expect(find(body, "Group1")).toBeNil()
+		moving:hide()
+	end)
+
+	it("rolls up and drops out whole, with nothing standing out above its pink edge", function()
+		local moving, at = open("full")
+		local under, root = moving._under, moving._root
+		-- the cafeteria's pictures reach far above the screen: uncut they cover half the fight at both ends
+		expect((find(under, "Stage").Parent :: Frame).ClipsDescendants).toBe(true)
+		expect(find(under, "Lip").Parent).toBe(under) -- the edge itself is over the top, and must not be cut
+		at(0)
+		expect(under.Position.Y.Offset).toBeGreaterThanOrEqual(PHONE.Y)
+		expect(root.Position).toEqual(under.Position)
+		at(1)
+		expect(under.Position.Y.Offset).toBe(0)
+		moving._endsAt = Workspace:GetServerTimeNow() -- its last moment
+		moving:_place()
+		expect(under.Position.Y.Offset).toBeGreaterThanOrEqual(PHONE.Y)
+		expect(root.Position).toEqual(under.Position)
+		moving:hide()
+	end)
+
+	it("takes no CONTINUE before the crown lands: that tap was meant for the fight", function()
+		local moving, at = open("full")
+		at(0.3)
+		moving:skip()
+		expect(moving.gui.Enabled).toBe(true)
+		at(AwardsMotion.HIT + 0.1)
+		moving:skip()
+		expect(moving.gui.Enabled).toBe(false)
 	end)
 
 	it("brings one to three awards as one group", function()
@@ -256,7 +303,7 @@ describe("AwardsScreen", function()
 			expect(twin.Name).toBe(piece.Name)
 			expect(twin.Position).toEqual(piece.Position)
 			expect(twin.Size).toEqual(piece.Size)
-			expect(twin.Rotation).toBe(piece.Rotation)
+			expect(twin.Rotation).toBeCloseTo(piece.Rotation, 3) -- 0 and -0 look the same
 			if piece:IsA("TextLabel") then
 				expect(twin.Text).toBe(piece.Text)
 			end
@@ -300,17 +347,50 @@ describe("AwardsScreen", function()
 		expect(find(body, "Winner").Rotation).toBeCloseTo(0, 1) -- risen
 		moving:_draw()
 		expect(find(body, "Winner").Rotation).toBeCloseTo(0, 1) -- not back under the counter
+		expect(find(body, "Belt").Visible).toBe(false) -- nor at the end of the show
 		moving:hide()
 	end)
 
-	it("never draws a piece twice", function()
-		local moving = AwardsScreen.new(parent, false)
-		moving:show(AwardsPreview.summary("full", ME, "Me"), ME, 0) -- its own size, whose first reading redraws
-		local names = {}
-		for _, piece in moving._body:GetChildren() do
-			expect(names[piece.Name]).toBeNil()
-			names[piece.Name] = true
+	it("still brings the big trays into the row when the screen changes size on their way", function()
+		local moving, at, body = open("full")
+		at(AwardsMotion.ROW + 0.02)
+		moving:_draw()
+		expect(find(body, "Group2")).never.toBeNil()
+		expect(find(body, "Belt").Visible).toBe(false)
+		moving:hide()
+	end)
+
+	it("draws once on opening and once for each new size, whenever the size's event comes", function()
+		local moving = AwardsScreen.new(parent, false) :: any
+		local draws, told, size = 0, false, PHONE
+		moving._draw = function(self)
+			draws += 1
+			AwardsScreen._draw(self)
 		end
+		moving._backdrop = { AbsoluteSize = PHONE, AbsolutePosition = Vector2.zero, Enabled = false }
+		moving.gui = setmetatable({ AbsolutePosition = Vector2.zero, Enabled = false }, {
+			__index = function(_, key)
+				if key == "AbsoluteSize" and not told then
+					told = true
+					moving:_moved() -- the first reading can fire the event on the spot
+				end
+				return if key == "AbsoluteSize" then size else nil
+			end,
+		})
+		moving:show(AwardsPreview.summary("full", ME, "Me"), ME, 0)
+		expect(draws).toBe(1)
+		moving:_moved() -- or it comes a moment later, with nothing new to say
+		expect(draws).toBe(1)
+		size = Vector2.new(800, 360)
+		moving:_moved() -- right after opening: the first layout, drawn at once
+		expect(draws).toBe(2)
+		moving._openedAt -= 1
+		size = PHONE
+		moving:_moved()
+		moving:_moved()
+		expect(draws).toBe(2)
+		task.wait(0.2)
+		expect(draws).toBe(3)
 		moving:hide()
 	end)
 
@@ -333,7 +413,7 @@ describe("AwardsScreen", function()
 		local moving = AwardsScreen.new(parent, false)
 		local endsAt = Workspace:GetServerTimeNow() + AwardRules.SHOW_SECONDS
 		moving:show(AwardsPreview.summary("full", ME, "Me"), ME, endsAt)
-		local body = moving.gui:FindFirstChild("Body") :: Instance
+		local body = moving._body
 		expect(#body:GetChildren()).toBeGreaterThan(0)
 		moving:hide()
 		task.wait(0.1)
