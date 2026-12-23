@@ -223,6 +223,7 @@ local function setActive(on: boolean)
 		return
 	end
 	active = on
+	localPlayer:SetAttribute("Spectating", on) -- this client only: the touch buttons and the health bar hide meanwhile
 	local g = gui
 	if g then
 		g.Enabled = on
