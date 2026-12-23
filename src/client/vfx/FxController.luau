@@ -87,6 +87,7 @@ function FxController.start()
 		end),
 	}
 	LauncherFx.start()
+	Sfx.preload()
 end
 
 function FxController.stop()

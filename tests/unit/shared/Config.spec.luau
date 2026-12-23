@@ -61,7 +61,7 @@ describe("Config", function()
 		expect(Config.Deck.SaveRequestsPerSecond).toBe(2)
 	end)
 
-	it("gives everyone the 15 launch cards as the starter set, each a real card once (#104)", function()
+	it("gives everyone the 15 launch cards and the 2 weapon cards as the starter set, each a real card once", function()
 		local Cards = require(ReplicatedStorage.Shared.Cards) :: any
 		local seen = {}
 		for _, id in Config.Deck.StarterCards do
@@ -69,8 +69,11 @@ describe("Config", function()
 			expect(`{id} repeated={seen[id] == true}`).toBe(`{id} repeated=false`)
 			seen[id] = true
 		end
-		expect(#Config.Deck.StarterCards).toBe(15)
-		expect(#Cards.all()).toBe(15)
+		expect(#Config.Deck.StarterCards).toBe(17)
+		expect(#Cards.all()).toBe(17)
+		-- #177: both weapon cards are free for everyone from the first join, never sold and never pack-locked
+		expect(table.find(Config.Deck.StarterCards, "ChickenBlaster") ~= nil).toBe(true)
+		expect(table.find(Config.Deck.StarterCards, "NoodleSniper") ~= nil).toBe(true)
 	end)
 
 	it("gives every rarity pack odds that add up to 100, and the pack and level numbers (#107)", function()

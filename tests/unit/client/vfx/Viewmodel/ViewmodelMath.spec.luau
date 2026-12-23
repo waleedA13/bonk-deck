@@ -58,8 +58,8 @@ describe("ViewmodelMath.sample", function()
 end)
 
 describe("ViewmodelMath tuning", function()
-	it("has motion for every weapon a player can pick", function()
-		for _, id in WeaponConfig.PickOrder do
+	it("has motion for every weapon, the starter pistol included (#177)", function()
+		for _, id in WeaponConfig.Order do
 			expect(ViewmodelMath.tuning(id)).toBeDefined()
 		end
 		-- An unknown id falls back to the default weapon instead of erroring mid-frame.
@@ -67,7 +67,7 @@ describe("ViewmodelMath tuning", function()
 	end)
 
 	it("starts and ends every one-shot motion at rest", function()
-		for _, id in WeaponConfig.PickOrder do
+		for _, id in WeaponConfig.Order do
 			local tune = ViewmodelMath.tuning(id)
 			local p = ViewmodelMath.newPose()
 			for _, keys in { tune.kick, tune.kickBoosted, tune.reload, tune.landing, tune.dodge } do
@@ -89,15 +89,24 @@ describe("ViewmodelMath tuning", function()
 		expect(lastT(sniper.kickBoosted)).toBeGreaterThan(lastT(sniper.kick))
 	end)
 
+	it("gives the starter pistol its own snappy pop: less push back and shorter than the Blaster's (#177)", function()
+		local pistol = ViewmodelMath.tuning("StarterPistol")
+		local blaster = ViewmodelMath.tuning("ChickenBlaster")
+		expect(pistol).never.toBe(blaster)
+		expect(peak(pistol.kick, "z")).toBeLessThan(peak(blaster.kick, "z"))
+		expect(lastT(pistol.kick)).toBeLessThan(lastT(blaster.kick))
+		expect(peak(pistol.kick, "pitch")).toBeGreaterThan(0) -- the muzzle flips up
+	end)
+
 	it("settles each kick before the next shot can fire", function()
-		for _, id in WeaponConfig.PickOrder do
+		for _, id in WeaponConfig.Order do
 			local interval = 1 / WeaponConfig.Weapons[id].FireRate
 			expect(lastT(ViewmodelMath.tuning(id).kick)).toBeLessThanOrEqual(interval)
 		end
 	end)
 
 	it("drops the old weapon out of view by the middle of the swap", function()
-		for _, id in WeaponConfig.PickOrder do
+		for _, id in WeaponConfig.Order do
 			local tune = ViewmodelMath.tuning(id)
 			expect(lastT(tune.swapOut)).toBeCloseTo(ViewmodelMath.SWAP_CHANGE)
 			expect(tune.swapOut[#tune.swapOut].y or 0).toBeLessThan(-0.8)
