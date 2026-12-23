@@ -99,6 +99,7 @@ beforeEach(function()
 		setBuild = CombatService.setBuild,
 		sendHand = function() end,
 		sendPlayed = function() end,
+		countPlay = function() end,
 		log = function() end,
 	})
 end)

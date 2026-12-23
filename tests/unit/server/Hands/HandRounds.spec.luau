@@ -1,0 +1,365 @@
+--!strict
+-- HandRounds (#105): when hands are dealt, driven through `phase` with hand-built snapshots, the real HandService and
+-- fakes for everything outside. The same on the real round loop: tests/integration/HandMatch.spec.luau.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
+
+local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local CardBuild = require(ServerScriptService.Server.Cards.CardBuild)
+local Cards = require(ReplicatedStorage.Shared.Cards)
+local Config = require(ReplicatedStorage.Shared.Config)
+local DeckRules = require(ReplicatedStorage.Shared.Decks.DeckRules)
+local HandRounds = require(ServerScriptService.Server.Hands.HandRounds)
+local HandService = require(ServerScriptService.Server.Hands.HandService)
+local Types = require(ReplicatedStorage.Shared.Types)
+
+local describe = JestGlobals.describe
+local it = JestGlobals.it
+local expect = JestGlobals.expect
+local beforeEach = JestGlobals.beforeEach
+local afterEach = JestGlobals.afterEach
+
+local ME, OTHER, LATE, BOT = 1, 2, 3, -1
+local IDS = { ME, OTHER, LATE, BOT }
+local FIRST, LATER = Config.Hands.FirstDeal, Config.Hands.LaterDeal
+
+local on = true
+local decks: { [number]: { string } } = {}
+local characters: { [number]: string } = {}
+local armed: { [number]: boolean } = {}
+local sent: { [number]: Types.HandStatePayload } = {} -- the last hand each id was sent
+local plays: { string } = {}
+local cleared = 0
+
+-- 25 upgrades, none twice in a row: enough for every deal of a match.
+local function upgrades(): { string }
+	local deck = {}
+	for i = 1, 25 do
+		table.insert(deck, ({ "Zoomies", "BiggerMag", "ThiccSkin", "FastHands", "ExtraCrispy" })[i % 5 + 1])
+	end
+	return deck
+end
+
+local function phase(name: any, round: number, participants: { number }?)
+	HandRounds.phase(
+		name,
+		{
+			phase = name,
+			endsAt = 0,
+			round = round,
+			wins = {},
+			knockoutOrder = {},
+			participants = participants or { ME, OTHER },
+		} :: any
+	)
+end
+
+local function count(id: number): number
+	local hand = HandService.handOf(id)
+	return if hand then #hand.cards else -1
+end
+
+local function character(id: number): string?
+	local hand = HandService.handOf(id)
+	return if hand then hand.character else nil
+end
+
+beforeEach(function()
+	on, cleared = true, 0
+	for _, list in { decks, characters, armed, sent, plays } :: { any } do
+		table.clear(list)
+	end
+	for _, id in IDS do
+		decks[id] = upgrades()
+	end
+	HandService.use({
+		enabled = function()
+			return on
+		end,
+		clock = function()
+			return 100
+		end,
+		inRound = function()
+			return true
+		end,
+		alive = function()
+			return true
+		end,
+		cardOf = Cards.get,
+		cardWeapon = function()
+			return nil
+		end,
+		clearKept = function()
+			cleared += 1
+		end,
+		levelsOf = function()
+			return nil
+		end,
+		setBuild = function(_id: number, _build: CardBuild.Build) end,
+		sendHand = function(id, payload)
+			sent[id] = payload
+		end,
+		sendPlayed = function(payload)
+			table.insert(plays, `{payload.playerId} {payload.cardId}`)
+		end,
+		countPlay = function() end,
+		log = function() end,
+	})
+	HandRounds.use({
+		enabled = function()
+			return on
+		end,
+		rng = Random.new(105),
+		deckOf = function(id)
+			return decks[id]
+		end,
+		characterOf = function(id)
+			return characters[id]
+		end,
+		armed = function(id)
+			return armed[id] == true
+		end,
+	})
+end)
+
+afterEach(function()
+	on = true
+	phase("Intermission", 0, {})
+	for _, id in IDS do
+		HandService.forget(id)
+	end
+	expect(HandService.trackedCount()).toBe(0)
+end)
+
+describe("HandRounds dealing", function()
+	it("deals 6 and the character card at the start of round 1, to everyone in the match", function()
+		characters[ME] = "HotSpring"
+		phase("Round", 0)
+		expect({ count(ME), count(OTHER) }).toEqual({ FIRST, FIRST })
+		expect(FIRST).toBe(6)
+		expect(#sent[ME].cards).toBe(FIRST)
+		expect(sent[ME].character).toBe("HotSpring")
+		expect(count(LATE)).toBe(-1)
+	end)
+
+	it("deals 3 more as the phase between rounds starts, so they show for all of it, and none at the round", function()
+		phase("Round", 0)
+		phase("Draft", 1)
+		expect(LATER).toBe(3)
+		expect(#sent[ME].cards).toBe(FIRST + LATER)
+		phase("Round", 1)
+		expect(count(ME)).toBe(FIRST + LATER)
+	end)
+
+	it("holds 10 at most however many rounds go by unplayed", function()
+		phase("Round", 0)
+		for round = 1, 4 do
+			phase("Draft", round)
+			phase("Round", round)
+		end
+		expect(count(ME)).toBe(Config.Hands.MaxCards)
+	end)
+
+	it("gives the character card back each round, played or not, never twice", function()
+		characters[ME] = "PaperPlateArmor"
+		phase("Round", 0)
+		expect((HandService.play(ME, "PaperPlateArmor"))).toBe(true)
+		expect(character(ME)).toBeNil()
+		phase("Draft", 1)
+		expect(character(ME)).toBe("PaperPlateArmor")
+		expect(count(ME)).toBe(FIRST + LATER)
+	end)
+
+	it("leaves Curses out of the deal (until #106 gives them a target)", function()
+		decks[ME] = { "ButterFingers", "SauceTrail", "Zoomies", "ButterFingers", "BiggerMag" }
+		phase("Round", 0)
+		expect(sent[ME].cards).toEqual({ "BiggerMag", "Zoomies" })
+		expect((HandService.handOf(ME) :: any).deck).toEqual({ "Zoomies", "BiggerMag" })
+		expect(#decks[ME]).toBe(5) -- the saved deck itself is not touched
+	end)
+
+	it("ends the round's cards at the next phase, and the kept weapons with them", function()
+		phase("Round", 0)
+		phase("Draft", 1)
+		expect(cleared).toBe(1)
+	end)
+end)
+
+describe("HandRounds joiners (hatimthegoat-ui)", function()
+	it("gives someone who joins during a round the full 6 at their first spawn, not before", function()
+		phase("Round", 0)
+		phase("Draft", 1, { ME, OTHER, LATE })
+		expect(count(LATE)).toBe(-1)
+		phase("Round", 1, { ME, OTHER, LATE })
+		expect(count(LATE)).toBe(FIRST)
+		expect(count(ME)).toBe(FIRST + LATER)
+		phase("Draft", 2, { ME, OTHER, LATE })
+		expect(count(LATE)).toBe(FIRST + LATER)
+	end)
+end)
+
+describe("HandRounds character card (hatimthegoat-ui)", function()
+	it("stays the first one when the skin changes mid-match, and follows the skin in the next match", function()
+		characters[ME] = "HotSpring"
+		phase("Round", 0)
+		characters[ME] = "PaperPlateArmor"
+		phase("Draft", 1)
+		expect(character(ME)).toBe("HotSpring")
+		phase("MatchEnd", 1)
+		phase("Intermission", 0)
+		phase("Round", 0)
+		expect(character(ME)).toBe("PaperPlateArmor")
+	end)
+
+	it("stays the first one through MENU and PLAY too", function()
+		characters[ME] = "HotSpring"
+		phase("Round", 0)
+		HandService.forget(ME)
+		characters[ME] = "PaperPlateArmor"
+		phase("Draft", 1)
+		phase("Round", 1)
+		expect(character(ME)).toBe("HotSpring")
+	end)
+
+	it("is none for the whole match for a skin without one, even if the skin changes", function()
+		phase("Round", 0)
+		characters[ME] = "HotSpring"
+		phase("Draft", 1)
+		expect(character(ME)).toBeNil()
+	end)
+end)
+
+describe("HandRounds at the match end", function()
+	it("empties every hand and tells its owner", function()
+		characters[ME] = "HotSpring"
+		phase("Round", 0)
+		phase("MatchEnd", 1)
+		expect(HandService.trackedCount()).toBe(0)
+		expect(sent[ME]).toEqual({ cards = {} })
+	end)
+end)
+
+describe("HandRounds takeover (#22)", function()
+	it("moves the leaver's hand and character card to the bot, which is dealt on from the same deck", function()
+		characters[ME] = "HotSpring"
+		characters[BOT] = "FingerGuns"
+		decks[ME] = table.create(25, "Zoomies")
+		phase("Round", 0)
+		HandRounds.adopt(ME, BOT)
+		expect(count(ME)).toBe(-1)
+		phase("Draft", 1, { BOT, OTHER })
+		expect(count(BOT)).toBe(FIRST + LATER)
+		expect(table.find((HandService.handOf(BOT) :: any).cards, "BiggerMag")).toBeNil()
+		expect(character(BOT)).toBe("HotSpring")
+	end)
+
+	it("keeps the leaver's character card locked if they come back in the same match", function()
+		characters[ME] = "HotSpring"
+		phase("Round", 0)
+		HandRounds.adopt(ME, BOT)
+		characters[ME] = "PaperPlateArmor"
+		phase("Round", 1, { ME, OTHER, BOT })
+		expect(character(ME)).toBe("HotSpring")
+	end)
+
+	it("deals the bot its own first hand when the leaver was never dealt one", function()
+		phase("Round", 0)
+		HandRounds.adopt(LATE, BOT)
+		expect(count(BOT)).toBe(-1)
+		phase("Round", 1, { ME, OTHER, BOT })
+		expect(count(BOT)).toBe(FIRST)
+	end)
+end)
+
+describe("HandRounds bots", function()
+	local function bot(cards: { string }, characterCard: string?)
+		HandService.give(BOT, { deck = {}, pile = {}, cards = cards, character = characterCard })
+	end
+
+	it("play every Upgrade in the hand, the character card too, and keep Curses", function()
+		bot({ "Zoomies", "ButterFingers", "ThiccSkin", "Zoomies" }, "HotSpring")
+		HandRounds.playAll(BOT, "Tank")
+		expect(#plays).toBe(4)
+		expect((HandService.handOf(BOT) :: any).cards).toEqual({ "ButterFingers" })
+		expect(character(BOT)).toBeNil()
+	end)
+
+	it("play one weapon card, their theme's, and keep the other for a later round", function()
+		bot({ "ChickenBlaster", "NoodleSniper" })
+		HandRounds.playAll(BOT, "Hitter")
+		expect(plays).toEqual({ `{BOT} NoodleSniper` })
+		bot({ "NoodleSniper", "ChickenBlaster" })
+		table.clear(plays)
+		HandRounds.playAll(BOT, "Spray")
+		expect(plays).toEqual({ `{BOT} ChickenBlaster` })
+	end)
+
+	it("play no weapon card over one the slot already has this round (a leaver's)", function()
+		armed[BOT] = true
+		bot({ "ChickenBlaster", "Zoomies" })
+		HandRounds.playAll(BOT, "Spray")
+		expect(plays).toEqual({ `{BOT} Zoomies` })
+	end)
+
+	it("do nothing without a hand", function()
+		HandRounds.playAll(BOT, "Spray")
+		expect(#plays).toBe(0)
+	end)
+end)
+
+describe("HandRounds while hands are off", function()
+	it("deals nothing, sends nothing and leaves combat alone in every phase", function()
+		on = false
+		for _, name in { "Round", "Draft", "Round", "MatchEnd", "Intermission" } do
+			phase(name, 1)
+			expect(HandService.trackedCount()).toBe(0)
+		end
+		expect((next(sent))).toBeNil()
+		expect(cleared).toBe(0)
+	end)
+end)
+
+describe("HandRounds.defaults", function()
+	local function defaults(player: any): any
+		return HandRounds.defaults(function(id)
+			return if id == ME then player else nil
+		end)
+	end
+	local function wearing(skin: any): any
+		return {
+			UserId = ME,
+			GetAttribute = function(_self: any, name: string): any
+				return if name == "EquippedSkin" then skin else nil
+			end,
+		}
+	end
+
+	it("is off with the config's switch", function()
+		expect(defaults(nil).enabled()).toBe(false)
+	end)
+
+	it("reads the character card from the skin the server says the player wears", function()
+		expect(defaults(wearing("CapyBaraBa")).characterOf(ME)).toBe("HotSpring")
+		expect(defaults(wearing("Forge")).characterOf(ME)).toBe("PaperPlateArmor")
+		expect(defaults(wearing("NoSuchSkin")).characterOf(ME)).toBeNil()
+		expect(defaults(wearing(nil)).characterOf(ME)).toBeNil()
+	end)
+
+	it("gives a bot no character card: bots wear no skin", function()
+		expect(defaults(nil).characterOf(BOT)).toBeNil()
+	end)
+
+	it("deals a bot, and a player whose save isn't loaded, a legal Auto Build deck of starter cards", function()
+		local owned: { [string]: Types.OwnedCard } = {}
+		for _, id in Config.Deck.StarterCards do
+			owned[id] = { level = 1, dupes = 0 }
+		end
+		for _, id in { BOT, ME } do
+			local deck = defaults(wearing(nil)).deckOf(id)
+			expect(#deck).toBe(Config.Deck.MinCards)
+			expect((DeckRules.check(deck, owned))).toBe(true)
+		end
+	end)
+end)
+
+return nil

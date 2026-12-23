@@ -30,9 +30,11 @@ local builds: { { id: number, build: CardBuild.Build, atOnce: boolean? } } = {}
 local states: { { id: number, payload: Types.HandStatePayload } } = {}
 local plays: { Types.CardPlayedPayload } = {}
 local order: { string } = {}
+local toOne: { { to: number, payload: Types.CardPlayedPayload } } = {} -- CardPlayed for one joining player
 local request = 0 -- the client numbers its requests
 local fakeCards: { [string]: Cards.Card } = {} -- cards the catalog doesn't have
 local cleared = 0 -- kept card weapons taken away
+local counted: { number } = {} -- plays counted for the match summary (#25)
 
 local function player(id: number): any
 	return { UserId = id }
@@ -64,7 +66,7 @@ beforeEach(function()
 	enabled = true
 	request, cleared = 0, 0
 	inRound, alive = { [ME] = true, [OTHER] = true }, { [ME] = true, [OTHER] = true }
-	for _, list in { fakeCards, held, levels, builds, states, plays, order } :: { any } do
+	for _, list in { fakeCards, held, levels, builds, states, plays, order, counted, toOne } :: { any } do
 		table.clear(list)
 	end
 	HandService.use({
@@ -101,9 +103,16 @@ beforeEach(function()
 			table.insert(order, "hand")
 			table.insert(states, { id = id, payload = payload })
 		end,
-		sendPlayed = function(payload)
+		sendPlayed = function(payload, to)
+			if to then
+				table.insert(toOne, { to = to, payload = payload })
+				return
+			end
 			table.insert(order, "played")
 			table.insert(plays, payload)
+		end,
+		countPlay = function(id)
+			table.insert(counted, id)
 		end,
 		log = function() end,
 	})
@@ -437,8 +446,8 @@ describe("HandService under abuse", function()
 
 	it("plays nothing for a player who has left", function()
 		HandService.give(ME, hand({ "Zoomies" }))
-		table.clear(states)
 		HandService.forget(ME)
+		table.clear(states)
 		expect({ play(ME, "Zoomies") } :: { any }).toEqual({ false, "NotHeld" } :: { any })
 		expect(#builds + #plays + #states).toBe(0)
 	end)
@@ -449,6 +458,102 @@ describe("HandService under abuse", function()
 		enabled = false
 		expect({ play(ME, "Zoomies") } :: { any }).toEqual({ false, "Off" } :: { any })
 		expect(#builds + #plays + #states).toBe(0)
+	end)
+end)
+
+describe("HandService counts for the match summary (#25)", function()
+	it("counts each play that stands once, and never a refused one", function()
+		HandService.give(ME, hand({ "Zoomies", "BananaDrop", "BananaDrop", "ButterFingers" }, "HotSpring"))
+		play(ME, "Zoomies")
+		play(ME, "HotSpring")
+		play(ME, "BananaDrop")
+		for _, id in { "BananaDrop", "ButterFingers", "ThiccSkin" } do -- AddsNothing, NeedsTarget, NotHeld
+			expect((play(ME, id))).toBe(false)
+		end
+		alive[ME] = nil
+		play(ME, "BananaDrop")
+		ask(ME, "junk")
+		expect(counted).toEqual({ ME, ME, ME })
+	end)
+
+	it("doesn't count a leaver's cards again for the bot that takes the slot", function()
+		HandService.give(ME, hand({ "Zoomies" }))
+		play(ME, "Zoomies")
+		HandService.adopt(ME, OTHER)
+		expect(counted).toEqual({ ME })
+	end)
+end)
+
+describe("HandService.adopt (#22)", function()
+	it("moves the hand and this round's cards to the bot, builds them in, and shows them under the bot", function()
+		levels[ME] = { ThiccSkin = 5 }
+		HandService.give(ME, hand({ "ThiccSkin", "Zoomies" }, "HotSpring"))
+		play(ME, "ThiccSkin")
+		table.clear(builds)
+		table.clear(plays)
+		HandService.adopt(ME, OTHER)
+		expect(HandService.handOf(ME)).toBeNil()
+		expect((HandService.handOf(OTHER) :: HandRules.Hand).cards).toEqual({ "Zoomies" })
+		expect((HandService.handOf(OTHER) :: HandRules.Hand).character).toBe("HotSpring")
+		expect(#builds).toBe(1)
+		expect(builds[1].id).toBe(OTHER)
+		expect(CardBuild.stat(builds[1].build, "MaxHealth", 100)).toBeCloseTo(115, 5) -- a bot has no card levels
+		expect(plays).toEqual({ { playerId = OTHER, cardId = "ThiccSkin" } })
+		expect((play(OTHER, "Zoomies"))).toBe(true)
+		expect(CardBuild.stat(builds[2].build, "MaxHealth", 100)).toBeCloseTo(115, 5)
+	end)
+
+	it("leaves the leaver nothing to play", function()
+		HandService.give(ME, hand({ "Zoomies" }))
+		HandService.adopt(ME, OTHER)
+		expect({ play(ME, "Zoomies") } :: { any }).toEqual({ false, "NotHeld" } :: { any })
+	end)
+
+	it("does nothing for someone with no hand", function()
+		HandService.adopt(ME, OTHER)
+		expect(#builds).toBe(0)
+		expect(HandService.trackedCount()).toBe(0)
+	end)
+end)
+
+describe("HandService clearing up", function()
+	it("empties the hand on the client of someone who goes to the menu, also after a bot took it", function()
+		HandService.give(ME, hand({ "Zoomies" }, "HotSpring"))
+		HandService.adopt(ME, OTHER)
+		table.clear(states)
+		HandService.forget(ME)
+		expect(states).toEqual({ { id = ME, payload = { cards = {} } } })
+	end)
+
+	it("clears every hand at once at the match end and tells the owners", function()
+		HandService.give(ME, hand({ "Zoomies" }))
+		HandService.give(OTHER, hand({ "BiggerMag" }))
+		table.clear(states)
+		HandService.clear()
+		expect(#states).toBe(2)
+		expect(states[1].payload).toEqual({ cards = {} })
+		expect(HandService.trackedCount()).toBe(0)
+	end)
+
+	it("sends nothing while hands are off, and leaves the weapon the draft keeps through MENU (#162)", function()
+		enabled = false
+		HandService.endRound()
+		HandService.forget(ME)
+		HandService.clear()
+		expect(cleared).toBe(0)
+		expect(#states).toBe(0)
+	end)
+end)
+
+describe("HandService.join", function()
+	it("tells a joining player, and only them, the cards already played this round", function()
+		HandService.give(OTHER, hand({ "Zoomies", "BiggerMag" }))
+		play(OTHER, "Zoomies")
+		HandService.join(ME)
+		expect(toOne).toEqual({ { to = ME, payload = { playerId = OTHER, cardId = "Zoomies" } } })
+		HandService.endRound()
+		HandService.join(ME)
+		expect(#toOne).toBe(1)
 	end)
 end)
 
