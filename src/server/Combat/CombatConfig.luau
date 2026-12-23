@@ -61,7 +61,7 @@ return table.freeze({
 	-- player's body, which reaches the server over the network, and over Hot Spring's 1 s wait it means slower than
 	-- 0.5 studs a second, which BotBody also draws as standing still.
 	StillRadius = 0.5,
-	-- How often healing cards give health: the Storm's tick (Config.Storm.TickSeconds), so neither runs ahead.
+	-- How often healing cards give health: the same step as the Storm's (Config.Storm.TickSeconds).
 	HealTickSeconds = 0.5,
 
 	-- Target hitbox: a vertical capsule around the root part. Hit reach is HitboxRadius plus the projectile's
