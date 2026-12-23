@@ -174,7 +174,7 @@ function AwardsLayout.fit(safe: Vector2, names: { string }): Layout
 	local bigTop = trayY + tray + (if detailed then 0 else 0.4 * rail) - bigHeight
 	-- A phone's big trays reach up over the row, so its signs end above their trophies and fill what is left.
 	local above = AwardsLayout.LIFT - AwardsLayout.DETAILED.trophy[1]
-	local signs = if detailed then top else bigTop - above * bigHeight - 1
+	local signs = if detailed then top else bigTop - above * bigHeight - 3 -- 3 px: a tilted corner
 
 	local winnerWidth = 1.2 * top
 	local side = math.min((w - winnerWidth) / 2 - 2 * gap, 1.9 * top)

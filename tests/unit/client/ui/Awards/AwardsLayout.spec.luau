@@ -210,7 +210,8 @@ describe("AwardsLayout.fit", function()
 				for _, line in lines do
 					expect(AwardsLayout.em(line) * size).toBeLessThanOrEqual(l.trays[i].Width - 2 * UiStyle.Outline.Ui)
 				end
-				expect(#lines * size * AwardsLayout.LINE).toBeLessThanOrEqual(l.trays[i].Height * l.rows.name[2])
+				local height = l.trays[i].Height * l.rows.name[2] + 0.001 -- 18 px in two lines can fit to the last digit
+				expect(#lines * size * AwardsLayout.LINE).toBeLessThanOrEqual(height)
 			end
 		end
 	end)
