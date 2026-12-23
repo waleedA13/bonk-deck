@@ -179,6 +179,16 @@ describe("DraftService.open", function()
 		end
 	)
 
+	it("deals from every starter card and nothing else in a real match (#205)", function()
+		local ids = {}
+		for _, c in DraftService.Defaults.pool do
+			table.insert(ids, c.id)
+		end
+		local starters = table.clone(Config.Deck.StarterCards) :: { string }
+		table.sort(starters)
+		expect(ids).toEqual(starters)
+	end)
+
 	it("never deals to someone who joins mid-draft", function()
 		draft()
 		humans = { 1, 2, 3, 4 }

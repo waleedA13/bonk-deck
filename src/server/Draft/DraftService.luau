@@ -39,6 +39,8 @@ local DraftRules = require(script.Parent.DraftRules)
 local DraftSession = require(script.Parent.DraftSession)
 local Offers = require(script.Parent.Offers)
 
+local DraftService = {}
+
 export type Reject = DraftSession.Reject | "RateLimited" | "BadPayload"
 
 -- Everything the service touches outside itself; specs pass fakes through `use`.
@@ -73,7 +75,7 @@ local deps: Deps = {
 	clock = function()
 		return workspace:GetServerTimeNow()
 	end,
-	pool = Cards.all(),
+	pool = table.freeze(DraftRules.starterPool(Cards.all())), -- #205: never a card that only packs give
 	humans = function()
 		local ids = {}
 		for _, player in Players:GetPlayers() do
@@ -105,6 +107,8 @@ local deps: Deps = {
 		return if player then DataRuntime.cardLevels(player) else nil
 	end,
 }
+
+DraftService.Defaults = deps -- what a real match runs on, before any `use`; for the spec
 
 local session: DraftSession.Session? = nil -- the last draft; closed once its round starts
 local hidden: { Hidden } = {} -- picks in the open draft that not everyone has seen yet
@@ -191,8 +195,6 @@ local function record(id: number, cardId: string, auto: boolean)
 		`[Draft] pick round={draftRound} id={id} card={cardId} auto={auto} offers={table.concat(seat.offers, ",")} picks={seat.picks} lastPlace={id == lastPlace}`
 	)
 end
-
-local DraftService = {}
 
 function DraftService.use(fakes: Deps)
 	deps = fakes

@@ -66,6 +66,11 @@ local EFFECT_FIELDS: { [string]: { [string]: FieldRule } } = {
 	shield = { amount = required(positive) },
 	streak = { everySeconds = required(positive), bonus = required(positive), maxBonus = required(positive) },
 	weapon = { weapon = required(cardWeapon) },
+	heal = {
+		perSecond = required(positive),
+		waitSeconds = required(positive),
+		restartsOn = required(oneOf(CardTypes.HealRestarts)),
+	},
 	curse = {
 		stat = optional(STAT),
 		add = optional(nonZero),
@@ -91,6 +96,12 @@ local CROSS_CHECKS: { [string]: (effect: any) -> { { string } } } = {
 			or effect.maxBonus >= effect.bonus
 		return if ok then {} else { { ".maxBonus", "must be at least bonus" } }
 	end,
+	heal = function(effect)
+		local tooLong = type(effect.waitSeconds) == "number" and effect.waitSeconds >= Config.Round.RoundSeconds
+		return if tooLong
+			then { { ".waitSeconds", `must be under {Config.Round.RoundSeconds} (one round), or it never heals` } }
+			else {}
+	end,
 	curse = function(effect)
 		local problems = {}
 		if effect.stat == nil and effect.mark == nil then
@@ -115,7 +126,7 @@ local CROSS_CHECKS: { [string]: (effect: any) -> { { string } } } = {
 	end,
 }
 
-local CARD_FIELDS = { "id", "name", "rarity", "type", "target", "flavour", "image", "effects" }
+local CARD_FIELDS = { "id", "name", "rarity", "type", "target", "flavour", "image", "character", "effects" }
 
 -- "rbxassetid://" and an asset id: digits only, not starting with 0, at most 19 (asset ids are int64).
 local function isAssetId(value: any): boolean
@@ -149,7 +160,9 @@ local function validateEffect(problems: { string }, prefix: string, cardType: an
 	local fields = EFFECT_FIELDS[effect.kind]
 	local allowed = if cardType == "Curse" then effect.kind == "curse" else effect.kind ~= "curse"
 	if not fields or not allowed then
-		local kinds = if cardType == "Curse" then "curse" else "stat, onHit, onDodge, jump, shield, streak, weapon"
+		local kinds = if cardType == "Curse"
+			then "curse"
+			else "stat, onHit, onDodge, jump, shield, streak, weapon, heal"
 		table.insert(problems, `{prefix}.kind must be one of {kinds} on a {cardType} card`)
 		return
 	end
@@ -211,6 +224,9 @@ function CardValidator.validate(card: unknown): { string }
 	if c.image ~= nil and not isAssetId(c.image) then
 		table.insert(problems, `{label}: image must be an "rbxassetid://<id>" string`)
 	end
+	if c.character ~= nil and not table.find(CardTypes.Characters, c.character) then
+		table.insert(problems, `{label}: character must be one of {table.concat(CardTypes.Characters, ", ")}`)
+	end
 	if not isArray(c.effects) or #c.effects == 0 then
 		table.insert(problems, `{label}: effects must be a list with at least one effect`)
 	else
@@ -235,10 +251,12 @@ end
 
 export type Entry = { fileName: string, card: unknown }
 
--- Every problem across all card files: each card's own, a file name that isn't its card's id, and repeated ids.
+-- Every problem across all card files: each card's own, a file name that isn't its card's id, repeated ids, and two
+-- cards for one character.
 function CardValidator.validateAll(entries: { Entry }): { string }
 	local problems: { string } = {}
 	local seen: { [string]: boolean } = {}
+	local cardOf: { [any]: any } = {} -- by character
 	for _, entry in entries do
 		for _, problem in CardValidator.validate(entry.card) do
 			table.insert(problems, problem)
@@ -252,6 +270,13 @@ function CardValidator.validateAll(entries: { Entry }): { string }
 				table.insert(problems, `{id}: two cards use this id`)
 			end
 			seen[id] = true
+			local character = (entry.card :: any).character
+			if character ~= nil then
+				if cardOf[character] then
+					table.insert(problems, `{id}: {character} already has a card ({cardOf[character]})`)
+				end
+				cardOf[character] = id
+			end
 		end
 	end
 	return problems
