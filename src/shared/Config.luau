@@ -96,6 +96,17 @@ local Config = table.freeze({
 		StarterSeed = 104, -- Auto Build seed for the starter deck, so every new player starts with the same deck
 	}),
 
+	-- Hands (#105; design: vault Ideas/Bonk Deck Hands, Decks and Character Cards.md, owner approved 2026-12-16).
+	-- Off: matches run today's draft. Read by server/Hands/HandRules; the round loop reads Enabled and MaxRounds once
+	-- hands are wired in (a later part of #105).
+	Hands = table.freeze({
+		Enabled = false, -- stays false until the hands playtest (#108)
+		FirstDeal = 6, -- cards dealt from the deck in round 1
+		LaterDeal = 3, -- cards dealt in each later round, added to the ones kept
+		MaxCards = 10, -- deck cards held at most; the character card comes on top (owner, PR #148)
+		MaxRounds = 5, -- replaces Match.MaxRounds while hands are on
+	}),
+
 	-- Earned card packs and card levels (#107; design: vault Ideas/Bonk Deck Hands, Decks and Character Cards.md).
 	-- Packs come only from levelling up: never sold, and no Robux product, pass or boost touches packs, cards or XP.
 	-- The client reads RarityOdds through shared/Cards/PackOdds to show the same odds the server rolls.
