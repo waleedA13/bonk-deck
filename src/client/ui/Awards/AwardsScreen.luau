@@ -79,6 +79,11 @@ export type AwardsScreen = typeof(setmetatable(
 		_openedAt: number, -- os.clock when the show began; far back when a late player sees it finished
 		_steps: { Step },
 		_drawnAt: number?, -- the time the steps last ran with
+		_size: Vector2?, -- the gui's size and corner in the last drawing
+		_corner: Vector2?,
+		_fall: number, -- px from its place to just out of sight, the pink edge included
+		_measuring: boolean,
+		_waiting: boolean, -- a redraw is on its way
 		_connection: RBXScriptConnection?,
 	},
 	AwardsScreen
@@ -184,7 +189,9 @@ function AwardsScreen.new(parent: Instance, reducedMotion: boolean): AwardsScree
 	backdrop.DisplayOrder = 17 -- over the HUD (10), under the main menu (20), like the map vote after it
 	backdrop.Enabled = false
 	local under = layer("Root", backdrop)
-	local set = LunchSet.new(under)
+	local room = layer("Set", under)
+	room.ClipsDescendants = true -- the pictures reach far above the screen, in sight while it rolls up and drops out
+	local set = LunchSet.new(room)
 	set.wall.Active = true -- swallows taps meant for the world under it
 	local belt = plain("BeltTop", under, UiStyle.World.SlateCheck)
 	local edge = plain("Edge", belt, PINK)
@@ -225,11 +232,16 @@ function AwardsScreen.new(parent: Instance, reducedMotion: boolean): AwardsScree
 		_openedAt = -math.huge,
 		_steps = {} :: { Step },
 		_drawnAt = nil :: number?,
+		_size = nil :: Vector2?,
+		_corner = nil :: Vector2?,
+		_fall = 0,
+		_measuring = false,
+		_waiting = false,
 		_connection = nil :: RBXScriptConnection?,
 	}, AwardsScreen)
 
 	self._continue = UiKit.button("Continue", root, "CONTINUE", "Primary", function()
-		self:hide()
+		self:skip()
 	end)
 	local clock = plain("Clock", root, Colors.Ink) -- over the button, not in it: the button's padding would move it
 	round(clock, ROUND)
@@ -237,22 +249,8 @@ function AwardsScreen.new(parent: Instance, reducedMotion: boolean): AwardsScree
 	place(seconds, 0.1, 0.1, 0.8, 0.8)
 	self._clock, self._seconds = clock, seconds
 
-	local waiting = false
 	local function moved()
-		if not gui.Enabled or waiting then
-			return
-		end
-		if os.clock() - self._openedAt < 0.3 then
-			self:_draw() -- right after opening it is only the first layout
-			return
-		end
-		waiting = true -- a window being dragged sends many: one redraw at its new size, at the same moment of the show
-		task.delay(0.1, function()
-			waiting = false
-			if gui.Enabled then
-				self:_draw()
-			end
-		end)
+		self:_moved()
 	end
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(moved)
 	gui:GetPropertyChangedSignal("AbsolutePosition"):Connect(moved) -- a phone turned round: its notch changes sides
@@ -600,7 +598,9 @@ local function drawRewards(scene: Scene, reward: AwardRules.Reward?)
 	local level = amount("Level", 0.2, 0.12, "", Colors.Text)
 	local brainCells = amount("BrainCells", if packs then 0.62 else 0.8, 0.18, "", Colors.Action)
 	if packs then
-		local pack = amount("Packs", 0.82, 0.16, `🎴 +{reward.packsGained}`, Colors.Action)
+		local pack = amount("Packs", 0.9, 0.16, `🎴 +{reward.packsGained}`, Colors.Action)
+		pack.AnchorPoint = CENTRE -- pops from its middle
+		pack.Position = UDim2.fromScale(0.9, 0.5)
 		local scale = scaleOf(pack)
 		table.insert(scene.steps, function(t)
 			pack.Visible = t >= AwardsMotion.PACK
@@ -642,9 +642,30 @@ function AwardsScreen._place(self: AwardsScreen)
 	end
 	local ends = self._endsAt > 0 and not self.reducedMotion
 	local left = if ends then self._endsAt - Workspace:GetServerTimeNow() else math.huge
-	local drop = AwardsMotion.shell(t, left) * (1 + LIP) * self._backdrop.AbsoluteSize.Y
+	local drop = AwardsMotion.shell(t, left) * self._fall
 	self._under.Position = UDim2.fromOffset(0, drop)
 	self._root.Position = UDim2.fromOffset(0, drop)
+end
+
+-- The gui has a new size or corner, or says so again.
+function AwardsScreen._moved(self: AwardsScreen)
+	if not self.gui.Enabled or self._waiting or self._measuring then
+		return
+	end
+	if self.gui.AbsoluteSize == self._size and self.gui.AbsolutePosition == self._corner then
+		return
+	end
+	if os.clock() - self._openedAt < 0.3 then
+		self:_draw() -- right after opening it is only the first layout
+		return
+	end
+	self._waiting = true -- a window being dragged sends many: one redraw at its new size, at the same moment of the show
+	task.delay(0.1, function()
+		self._waiting = false
+		if self.gui.Enabled then
+			self:_draw()
+		end
+	end)
 end
 
 -- Draws the last summary at the screen's size now, at the moment of the show it has reached.
@@ -653,11 +674,15 @@ function AwardsScreen._draw(self: AwardsScreen)
 	if not summary then
 		return
 	end
-	local safe = self.gui.AbsoluteSize:Max(Vector2.new(480, 240)) -- a gui not laid out yet says 0
-	local offset = self.gui.AbsolutePosition - self._backdrop.AbsolutePosition
-	local width = math.max(self._backdrop.AbsoluteSize.X, safe.X)
+	self._measuring = true -- reading a size can fire its Changed, which would draw the whole screen inside this one
+	local size, corner = self.gui.AbsoluteSize, self.gui.AbsolutePosition
+	local full, offset = self._backdrop.AbsoluteSize, corner - self._backdrop.AbsolutePosition
+	self._measuring = false
+	local safe = size:Max(Vector2.new(480, 240)) -- a gui not laid out yet says 0
+	local width = math.max(full.X, safe.X)
+	self._size, self._corner, self._fall = size, corner, (1 + LIP) * math.max(full.Y, safe.Y)
 	local body, localId = self._body, self._localId
-	clear(body) -- after the sizes: reading one can fire its Changed, which draws the whole screen before this goes on
+	clear(body)
 
 	local result = AwardRules.compute(summary)
 	local mine: number? = nil
@@ -703,7 +728,7 @@ function AwardsScreen._draw(self: AwardsScreen)
 		table.insert(scene.steps, function(t)
 			belt.Position = UDim2.fromOffset((AwardsMotion.belt(t, 1, true) - 1) * scene.width, 0)
 		end)
-	elseif os.clock() - self._openedAt < AwardsMotion.ROW then
+	elseif AwardsMotion.row(os.clock() - self._openedAt) < 1 then
 		drawGroups(scene, belt, row, last, groups)
 	end
 	drawRewards(scene, summary.reward)
@@ -766,6 +791,10 @@ function AwardsScreen.show(self: AwardsScreen, summary: AwardRules.Summary, loca
 	self._backdrop.Enabled = true
 	self.gui.Enabled = true
 	self:_draw()
+	if not late then
+		self._openedAt = os.clock() -- building it takes a cheap phone a moment, and the counter rolls up in 0.18 s
+		self:_place()
+	end
 	if not self._connection then
 		self._connection = RunService.Heartbeat:Connect(function()
 			debug.profilebegin("Awards")
@@ -785,12 +814,11 @@ function AwardsScreen.select(self: AwardsScreen)
 	end
 end
 
-function AwardsScreen._moved(self: AwardsScreen)
-	self:_draw()
-end
-
+-- CONTINUE. Until the crown lands a tap or a jump was still meant for the fight.
 function AwardsScreen.skip(self: AwardsScreen)
-	self:hide()
+	if os.clock() - self._openedAt >= AwardsMotion.HIT then
+		self:hide()
+	end
 end
 
 function AwardsScreen.hide(self: AwardsScreen)
