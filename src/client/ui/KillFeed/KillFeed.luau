@@ -182,7 +182,7 @@ function KillFeed.start()
 	state = s
 	local function fit()
 		s.layout = KillFeedModel.layout(gui.AbsoluteSize)
-		list.Position = UDim2.new(1, -KillFeedModel.RIGHT, 0, KillFeedModel.TOP)
+		list.Position = UDim2.new(1, -KillFeedModel.RIGHT, 0, s.layout.top)
 		list.Size = UDim2.fromOffset(
 			KillFeedModel.lineWidth(s.layout.nameWidth),
 			s.layout.lines * (LINE_HEIGHT + KillFeedModel.LINE_GAP)

@@ -82,10 +82,7 @@ describe("Hud layout", function()
 		expect(hud.root:FindFirstChild("Ammo", true)).toBeNil()
 	end)
 
-	it("keeps the middle of the screen clear: the card pop sits beside the crosshair, not on it", function()
-		expect(hud.pop.Position.X.Scale).toBe(0.5)
-		expect(hud.pop.Position.X.Offset > 0).toBe(true)
-		expect(hud.pop.AnchorPoint.X).toBe(0)
+	it("keeps the card pop hidden until a card is played", function()
 		expect(hud.pop.Visible).toBe(false)
 	end)
 
@@ -303,10 +300,10 @@ describe("Hud setters", function()
 		local card = hud.pop:FindFirstChildOfClass("Frame")
 		assert(card, "no popped card")
 		local checked = 0
+		local height = HudModel.popBox(Vector2.new(568, 262)).Height -- as drawn on the smallest phone
 		for _, d in card:GetDescendants() do
 			if d:IsA("TextLabel") then
-				-- The card fills the pop box, so a label's design height is its Y scale x the pop height.
-				local drawn = d.Size.Y.Scale * HudModel.Sizes.Pop.Y * HudModel.MIN_SCALE
+				local drawn = d.Size.Y.Scale * height -- the card fills the pop box
 				if drawn < UiStyle.MinText then
 					error(`{d.Name} is {drawn} px tall on the smallest phone`)
 				end

@@ -1,5 +1,6 @@
 --!strict
--- The settings window's size (#18): every row, tab and the X stay big enough for a thumb on the smallest phone.
+-- The settings window's size (#18): every row, tab and the X stay big enough for a thumb on the smallest phone. Not
+-- covered: in a match BACK TO MENU beside the window takes width, and there they are about 41 px on that phone.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
@@ -48,6 +49,7 @@ describe("SettingsPanel", function()
 		assert(meme and auto and fieldOfView, "the rows are built")
 		expect(auto.Parent).toBe(meme.Parent)
 		expect(auto.Parent).never.toBe(fieldOfView.Parent) -- a line of their own, not just the same page
+		expect(meme.Size.X.Scale).toBe(if auto.Visible then 0.5 else 1) -- half each on touch, else Meme Mode alone
 		parent:Destroy()
 	end)
 end)

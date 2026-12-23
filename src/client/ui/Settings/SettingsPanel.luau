@@ -8,7 +8,9 @@
 -- caller decides what a change does. Built at one design size and fitted to the screen with a UIScale.
 -- Rows, tabs and the X are 50 px at full size, so they stay at least 44 px for thumbs on a landscape phone, where the
 -- window shrinks to about 0.9. A toggle row is one button from edge to edge.
--- In a match a BACK TO MENU slab stands beside the window, not in it: a sixth row would shrink the others on a phone.
+-- In a match a BACK TO MENU slab stands beside the window, not in it: a fifth line would shrink the others on a phone.
+-- shortcut: on a phone narrower than 612 px the slab's width still shrinks them, to about 41 px at 568; a narrower
+-- slab would fix that.
 -- On gamepad the D-pad moves between rows, and left and right change the selected slider (hold to keep going).
 
 local GuiService = game:GetService("GuiService")

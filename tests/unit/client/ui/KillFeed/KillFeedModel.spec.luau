@@ -99,11 +99,19 @@ describe("KillFeedModel.layout", function()
 		expect(lines).toEqual({ 2, 3, 4, 4, 4, 4, 4 })
 	end)
 
+	it("starts right under the top bar on phones only: on a computer Roblox's player list opens there", function()
+		local tops = {}
+		for i, safe in SAFE do
+			tops[i] = KillFeedModel.layout(safe).top
+		end
+		expect(tops).toEqual({ 8, 8, 8, 8, 64, 64, 64 })
+	end)
+
 	it("keeps every line clear of the round timer and the touch buttons", function()
 		for _, safe in SAFE do
 			local l = KillFeedModel.layout(safe)
 			local left = safe.X - KillFeedModel.RIGHT - KillFeedModel.lineWidth(l.nameWidth)
-			local bottom = KillFeedModel.TOP + l.lines * (KillFeedModel.LINE_HEIGHT + KillFeedModel.LINE_GAP)
+			local bottom = l.top + l.lines * (KillFeedModel.LINE_HEIGHT + KillFeedModel.LINE_GAP)
 			local timerRight = safe.X / 2 + HudModel.Sizes.Pill.X / 2 * HudModel.scale(safe)
 			expect(left).toBeGreaterThanOrEqual(timerRight)
 			local buttons = TouchLayout.compute(safe, { left = 0, top = 0, right = 0, bottom = 0 })

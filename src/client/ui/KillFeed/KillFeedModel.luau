@@ -68,7 +68,8 @@ KillFeedModel.LINE_HEIGHT = 30 -- px
 KillFeedModel.LINE_GAP = 5
 KillFeedModel.NAME_WIDTH = 104 -- px, about 14 letters at 14 px
 KillFeedModel.RIGHT = 10 -- px from the safe area's right edge
-KillFeedModel.TOP = 8 -- px under Roblox's top bar
+local TOP = 64 -- px under Roblox's top bar: on a computer Roblox opens its player list in that corner
+local PHONE_TOP = 8
 local AROUND_NAMES = 66 -- px of a line that isn't a name: the icon (34), two gaps (6) and the padding (10 a side)
 local CLEAR = 8 -- px kept free between the feed and the round timer and the touch buttons
 
@@ -76,19 +77,25 @@ function KillFeedModel.lineWidth(nameWidth: number): number
 	return 2 * nameWidth + AROUND_NAMES
 end
 
-export type Layout = { lines: number, nameWidth: number }
+export type Layout = { top: number, lines: number, nameWidth: number }
 
--- The feed's lines in a safe area this size: right of the round timer, as many as end above the touch buttons. So a
--- short phone shows fewer lines at the same text size (after Friends vs Friends: the middle and the thumbs stay
--- free), and long names are cut shorter on the narrowest ones.
+-- The feed's lines in a safe area this size: right of the round timer, as many as end above the touch buttons. When
+-- they don't all fit from TOP (every phone), they start right under the top bar. A short phone still shows fewer
+-- lines at the same text size (after Friends vs Friends: the middle and the thumbs stay free), and long names are
+-- cut shorter on the narrowest ones.
 function KillFeedModel.layout(safe: Vector2): Layout
 	local buttons = TouchLayout.compute(safe, { left = 0, top = 0, right = 0, bottom = 0 })
 	local floor = buttons.Gadget.center.Y - buttons.Gadget.size / 2 - CLEAR
 	local step = KillFeedModel.LINE_HEIGHT + KillFeedModel.LINE_GAP
 	local timerRight = (safe.X + HudModel.Sizes.Pill.X * HudModel.scale(safe)) / 2
+	local function fits(top: number): number
+		return math.clamp((floor - top + KillFeedModel.LINE_GAP) // step, 1, KillFeedModel.MAX_LINES)
+	end
+	local top = if fits(TOP) == KillFeedModel.MAX_LINES then TOP else PHONE_TOP
 	local room = safe.X - KillFeedModel.RIGHT - timerRight - CLEAR - AROUND_NAMES
 	return {
-		lines = math.clamp((floor - KillFeedModel.TOP + KillFeedModel.LINE_GAP) // step, 1, KillFeedModel.MAX_LINES),
+		top = top,
+		lines = fits(top),
 		nameWidth = math.clamp(room // 2, 0, KillFeedModel.NAME_WIDTH),
 	}
 end
