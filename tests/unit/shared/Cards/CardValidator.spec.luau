@@ -52,6 +52,7 @@ describe("CardValidator.validate accepts", function()
 			jump = upgrade({ { kind = "jump", airJumps = 1 } }),
 			shield = upgrade({ { kind = "shield", amount = 30 } }),
 			streak = upgrade({ { kind = "streak", everySeconds = 3, bonus = 0.05, maxBonus = 0.3 } }),
+			weapon = upgrade({ { kind = "weapon", weapon = "NoodleSniper" } }),
 			curseUses = curse({ kind = "curse", stat = "ReloadTime", mul = 1.5, uses = 2 }),
 			curseSeconds = curse({ kind = "curse", mark = "SauceTrail", seconds = 10 }),
 		}
@@ -225,6 +226,14 @@ describe("CardValidator.validate rejects", function()
 	it("a streak whose max is below one step", function()
 		local effect = { kind = "streak", everySeconds = 3, bonus = 0.05, maxBonus = 0.01 }
 		expectProblem(upgrade({ effect }), "effects[1].maxBonus")
+	end)
+
+	it("a weapon card (#177) for a weapon that doesn't exist, for the starter, or with no weapon", function()
+		expectProblem(upgrade({ { kind = "weapon", weapon = "GoldenBazooka" } }), "effects[1].weapon")
+		expectProblem(upgrade({ { kind = "weapon", weapon = "StarterPistol" } }), "effects[1].weapon")
+		expectProblem(upgrade({ { kind = "weapon" } }), "effects[1].weapon is missing")
+		expectProblem(upgrade({ { kind = "weapon", weapon = "NoodleSniper", mul = 2 } }), "unknown field mul")
+		expectProblem(curse({ kind = "weapon", weapon = "NoodleSniper" }), "effects[1].kind")
 	end)
 
 	it("a curse effect on an Upgrade, and an Upgrade effect on a Curse", function()

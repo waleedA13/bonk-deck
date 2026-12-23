@@ -212,4 +212,31 @@ describe("card levels (#107)", function()
 	end)
 end)
 
+describe("weapon handler (#177)", function()
+	local BLASTER = upgrade("Blaster", { { kind = "weapon", weapon = "ChickenBlaster" } })
+	local SNIPER = upgrade("Sniper", { { kind = "weapon", weapon = "NoodleSniper" } })
+
+	it("holds no card weapon with no weapon card", function()
+		expect(CardBuild.weapon(CardBuild.new({}))).toBe(nil)
+		expect(CardBuild.weapon(CardBuild.new({ FANGS, WRAP }))).toBe(nil)
+	end)
+
+	it("puts a weapon card's weapon in slot 2", function()
+		expect(CardBuild.weapon(CardBuild.new({ SNIPER }))).toBe("NoodleSniper")
+		expect(CardBuild.weapon(CardBuild.new({ FANGS, BLASTER }))).toBe("ChickenBlaster")
+	end)
+
+	it("lets the later weapon card replace slot 2, and a 2nd copy change nothing", function()
+		expect(CardBuild.weapon(CardBuild.new({ BLASTER, SNIPER }))).toBe("NoodleSniper")
+		expect(CardBuild.weapon(CardBuild.new({ SNIPER, BLASTER }))).toBe("ChickenBlaster")
+		expect(CardBuild.weapon(CardBuild.new({ SNIPER, SNIPER }))).toBe("NoodleSniper")
+	end)
+
+	it("changes no stat: the weapon's own numbers come from WeaponConfig", function()
+		local build = CardBuild.new({ SNIPER }, { Sniper = 5 })
+		expect(CardBuild.stat(build, "Damage", 20)).toBe(20)
+		expect(CardBuild.weapon(build)).toBe("NoodleSniper")
+	end)
+end)
+
 return nil

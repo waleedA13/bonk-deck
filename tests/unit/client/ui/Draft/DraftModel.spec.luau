@@ -274,12 +274,15 @@ describe("draft card text fits when translated", function()
 		local size = DraftModel.place(3, Vector2.new(1280, 720))
 		local box = Vector2.new(size.X * DraftModel.TEXT_WIDTH, size.Y * DraftModel.EFFECT_HEIGHT)
 		for _, card in Cards.all() do
-			local info = DraftModel.cardInfo(card.id, { [card.id] = 1 })
-			local text = DraftModel.cardText(info)
-			local longer = text .. string.rep("x", math.ceil(#text * 0.3))
-			local drawn =
-				TextService:GetTextSize(longer, UiStyle.MinText, Enum.Font.FredokaOne, Vector2.new(box.X, 1e4))
-			expect(`{card.id} {drawn.Y}`).toBe(`{card.id} {math.min(drawn.Y, box.Y)}`)
+			-- The first copy too (#177): a weapon card's long line only shows there.
+			for copies = 0, 1 do
+				local info = DraftModel.cardInfo(card.id, { [card.id] = copies })
+				local text = DraftModel.cardText(info)
+				local longer = text .. string.rep("x", math.ceil(#text * 0.3))
+				local drawn =
+					TextService:GetTextSize(longer, UiStyle.MinText, Enum.Font.FredokaOne, Vector2.new(box.X, 1e4))
+				expect(`{card.id} {copies} {drawn.Y}`).toBe(`{card.id} {copies} {math.min(drawn.Y, box.Y)}`)
+			end
 		end
 	end)
 end)
