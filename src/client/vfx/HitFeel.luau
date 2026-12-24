@@ -16,6 +16,7 @@ local HitFeel = {}
 HitFeel.MAX_STOP = 0.12 -- s, never longer than this whatever the tier
 HitFeel.STOP_WINDOW = 0.6 -- s
 HitFeel.STOP_BUDGET = 0.14 -- s of stop allowed inside one window
+HitFeel.FLASH_GAP = 0.34 -- s between two white flashes: never more than three in any second (photosensitive players)
 
 export type Tier = {
 	name: string,
@@ -73,7 +74,7 @@ function HitFeel.markerLook(finisher: boolean, headshot: boolean): "Gold" | "Hea
 	return if finisher then "Gold" else "Body"
 end
 
-export type Budget = { stops: { { at: number, length: number } } }
+export type Budget = { stops: { { at: number, length: number } }, flashAt: number? }
 
 function HitFeel.newBudget(): Budget
 	return { stops = {} }
@@ -97,12 +98,22 @@ function HitFeel.allowStop(budget: Budget, now: number, length: number): boolean
 	return true
 end
 
+-- Whether the victim may flash white at `now`; records it when it may.
+function HitFeel.allowFlash(budget: Budget, now: number): boolean
+	local last = budget.flashAt
+	if last and now - last < HitFeel.FLASH_GAP then
+		return false
+	end
+	budget.flashAt = now
+	return true
+end
+
 export type Plan = {
 	tier: Tier,
 	marker: boolean, -- the local player landed it: pop the hitmarker
 	hurt: boolean, -- the local player took it
 	stop: number, -- s to hold the victim's pose, 0 for none
-	flash: boolean, -- the victim goes white for a moment
+	flash: boolean, -- the victim goes white for a moment: hits you land, never under Reduced Motion
 	shake: number, -- trauma for the local camera, 0 for none
 	volume: number,
 	headshot: boolean, -- the server judged it a headshot (#115)
@@ -126,7 +137,7 @@ function HitFeel.plan(payload: any, localUserId: number, budget: Budget, now: nu
 	local hurt = payload.victim == localUserId
 	local headshot = payload.headshot == true
 	local stop = 0
-	-- only hits you land freeze the victim, so only they spend the budget
+	-- only hits you land freeze the victim or flash it white, so only they spend the budget
 	if mine and not hurt and not reducedMotion and tier.stop > 0 and HitFeel.allowStop(budget, now, tier.stop) then
 		stop = math.min(tier.stop, HitFeel.MAX_STOP)
 	end
@@ -135,7 +146,7 @@ function HitFeel.plan(payload: any, localUserId: number, budget: Budget, now: nu
 		marker = mine,
 		hurt = hurt,
 		stop = stop,
-		flash = not hurt,
+		flash = mine and not hurt and not reducedMotion and HitFeel.allowFlash(budget, now),
 		shake = if hurt and not reducedMotion then tier.shake else 0,
 		volume = if mine or hurt then HitFeel.MY_VOLUME else HitFeel.OTHER_VOLUME,
 		headshot = headshot,

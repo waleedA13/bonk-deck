@@ -3,10 +3,11 @@
 --   hitmarker: an ink-outlined sticker X on the crosshair that squashes in and pops (shooter only; gold on the 2x
 --              last noodle), so a hit reads with sound off (Zoey) and the marker size says which weapon hit (Vee);
 --              a headshot (#115) turns the X orange-red and shoots sparks off the head (HeadshotFx)
---   flash:     the victim goes white for a moment (one reused Highlight; never red)
+--   flash:     the victim goes white for a moment when you hit it (one reused Highlight; never red), at most three
+--              times a second
 --   hit-stop:  the victim's animation tracks hold their pose for plan.stop seconds, then carry on
 --   shake:     camera roll for the player who took a heavy hit; roll only, so the aim point never moves
--- Hit-stop and shake are off under Reduced Motion (HitFeel.plan). Nothing here touches gameplay or the network.
+-- Flash, hit-stop and shake are off under Reduced Motion (HitFeel.plan). Nothing here touches gameplay or the network.
 
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
@@ -134,6 +135,10 @@ end
 
 function HitFeedback.showMarker(tier: HitFeel.Tier, headshot: boolean?)
 	local frame, scale = buildMarker()
+	-- The Chicken Blaster hits every 0.25 s and a marker lasts 0.26 s: a running fade would hide the new one.
+	for _, tween in markerFades do
+		tween:Cancel()
+	end
 	table.clear(markerFades)
 	local look = HitFeel.markerLook(tier.name == "Finisher", headshot == true)
 	local tint = if look == "Gold"
