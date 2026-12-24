@@ -514,6 +514,19 @@ describe("MainMenu", function()
 		end
 	end)
 
+	it("holds the intro on the logo until the counter's pictures are in, also when a tap skips it", function()
+		MenuMotion.reduced = false
+		menu.loaded = false
+		local skip = MainMenu.intro(menu)
+		skip()
+		local early = menu.slabs.Play.holder.Visible
+		menu.loaded = true
+		skip()
+		MenuMotion.reduced = true
+		expect(early).toBe(false)
+		expect(menu.slabs.Play.holder.Visible).toBe(true)
+	end)
+
 	it("lands the intro on the finished home page when motion is reduced", function()
 		MainMenu.intro(menu)
 		expect(menu.slabs.Play.holder.Visible).toBe(true)
