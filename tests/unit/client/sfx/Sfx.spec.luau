@@ -56,3 +56,56 @@ describe("Sfx.preload", function()
 		expect(#loadedAssets()).toBe(before)
 	end)
 end)
+
+describe("Sfx.cut", function()
+	afterEach(function()
+		Sfx.stop()
+	end)
+
+	-- Played at 0, so a player that started has volume 0 and one that never did still has the engine's 1.
+	local function look(): (number, number)
+		local started, playing = 0, 0
+		for _, child in (SoundService:FindFirstChild(Sfx.FOLDER_NAME) :: Instance):GetChildren() do
+			if child:IsA("AudioPlayer") then
+				started += if child.Volume == 0 then 1 else 0
+				playing += if child.IsPlaying then 1 else 0
+			end
+		end
+		return started, playing
+	end
+
+	-- CardPlay's slap and pop come 0.13 and 0.18 s after its whoosh, and last 0.3 and 0.4 s.
+	it("keeps the layers that still wait from starting", function()
+		Sfx.play("CardPlay", 0)
+		Sfx.cut("CardPlay")
+		task.wait(0.3)
+		local started, playing = look()
+		expect(started).toBe(1)
+		expect(playing).toBe(0)
+	end)
+
+	it("stops the later layers that are already playing", function()
+		Sfx.play("CardPlay", 0)
+		task.wait(0.25)
+		local started, playing = look()
+		expect(started).toBe(3)
+		expect(playing >= 2).toBe(true) -- the whoosh may be over
+		Sfx.cut("CardPlay")
+		task.wait()
+		local _, after = look()
+		expect(after).toBe(0)
+	end)
+
+	it("lets the next play have all its layers again", function()
+		Sfx.cut("CardPlay")
+		Sfx.play("CardPlay", 0)
+		task.wait(0.3)
+		expect((look())).toBe(3)
+	end)
+
+	it("has nothing to do for a sound that isn't in the manifest yet", function()
+		expect(function()
+			Sfx.cut("NotASound")
+		end).never.toThrow()
+	end)
+end)
