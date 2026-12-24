@@ -147,12 +147,12 @@ describe("HurtFlash.hit and level", function()
 		end
 	end)
 
-	it("holds that limit for the worst timing there is: a hit the moment the red starts to fade, or is gone", function()
-		for _, gaps in { { 3, 30, 30, 30 }, { 30, 3, 30, 3 }, { 30, 30, 3, 30 }, { 3, 29, 29, 29 } } do
-			local hits: { Hit }, frame = { { at = 0, strength = STRENGTHS[1] } }, 0
-			for i, gap in gaps do
+	it("holds that limit for the worst timing there is: each hit the moment it can flash again", function()
+		for _, gaps in { { 4, 27, 27 }, { 27, 27, 4 } } do -- frames; a shorter LINK fails the first, a shorter FADE the second
+			local hits: { Hit }, frame = { { at = 0, strength = 1 } }, 0
+			for _, gap in gaps do
 				frame += gap
-				table.insert(hits, { at = frame / 60, strength = STRENGTHS[i % 3 + 1] })
+				table.insert(hits, { at = frame / 60, strength = 1 })
 			end
 			expect(worstSecond(play(hits, 3)) <= 3).toBe(true)
 		end
@@ -196,6 +196,10 @@ describe("HurtFlash on screen", function()
 		HurtFlash.clear()
 		HurtFlash.show(folder, HurtFlash.STRENGTH.Light, false)
 		expect(edge().Size.X.Scale > 1.05).toBe(true) -- its outer part is off screen
+		HurtFlash.show(folder, 1, false)
+		expect(edge().Size).toEqual(UDim2.fromScale(1, 1))
+		HurtFlash.show(folder, HurtFlash.STRENGTH.Light, false)
+		expect(edge().Size).toEqual(UDim2.fromScale(1, 1)) -- no jump outward while the strong one still shows
 	end)
 
 	it("is softer under Reduced Motion", function()

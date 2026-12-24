@@ -17,9 +17,9 @@ HurtFlash.GUI_NAME = "BonkHurtFlash"
 HurtFlash.IMAGE = ""
 HurtFlash.STRENGTH = table.freeze({ Light = 0.6, Heavy = 0.8, Finisher = 1 } :: { [string]: number })
 HurtFlash.HOLD = 0.04 -- s at full after a single hit
-HurtFlash.LINK = 0.48 -- s held after a hit that lands on red
+HurtFlash.LINK = 0.5 -- s held after a hit that lands on red
 HurtFlash.FADE = 0.46 -- s
--- At most 3 in a second needs HOLD + 2 x LINK >= 1 (every hit on red) and HOLD + FADE >= 0.5 (every hit after it).
+-- At most 3 in a second: 4 of them take a HOLD and two of LINK or HOLD + FADE, so those two stay at 0.5 or more.
 HurtFlash.MAX_OPACITY = 0.8 -- so an enemy at the edge still shows through
 HurtFlash.REDUCED = 0.4 -- of that under Reduced Motion
 HurtFlash.SPREAD = 0.3 -- a weaker hit is drawn bigger, so its lines reach less far in: 1.12 x for a light one
@@ -95,11 +95,14 @@ function HurtFlash.show(parent: Instance, strength: number, reducedMotion: boole
 	if strength <= 0 then
 		return
 	end
+	local picture, fresh = build(parent), current == nil
 	local flash = HurtFlash.hit(current, strength, os.clock())
 	current = flash
 	softness = if reducedMotion then HurtFlash.REDUCED else 1
 	local size = 1 + HurtFlash.SPREAD * (1 - flash.peak)
-	build(parent).Size = UDim2.fromScale(size, size)
+	if fresh or size < picture.Size.X.Scale then -- the lines only reach further in while red shows, or they twitch
+		picture.Size = UDim2.fromScale(size, size)
+	end
 	if gui then
 		gui.Enabled = true
 	end
