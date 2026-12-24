@@ -53,6 +53,11 @@ function KillFeedModel.push(feed: Feed, payload: any, localId: number, now: numb
 	return true
 end
 
+-- What a line calls its victim and its attacker (nil for the storm), from `look`.
+function KillFeedModel.names(line: Line, look: (id: number) -> string): (string, string?)
+	return look(line.victim), if line.attacker then look(line.attacker) else nil
+end
+
 -- Drop lines older than LINE_SECONDS; true when any went.
 function KillFeedModel.prune(feed: Feed, now: number): boolean
 	local before = #feed.lines

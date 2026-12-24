@@ -98,6 +98,10 @@ function DraftController.onCardPicked(payload: Types.CardPickedPayload)
 	end
 end
 
+-- #135: you left the match (MENU): the server drops your open picks and your cards, so a PLAY again in the same match
+-- starts with neither.
+function DraftController.dropCards(_screen: DraftScreen.Screen, _owned: { [string]: number }) end
+
 -- For the preview: where picks go instead of the server.
 function DraftController.setSender(send: (cardId: string) -> ())
 	current().send = send
