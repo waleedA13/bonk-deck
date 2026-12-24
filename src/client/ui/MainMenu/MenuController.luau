@@ -24,6 +24,7 @@ local MenuModel = require(script.Parent.MenuModel)
 local MenuMotion = require(script.Parent.MenuMotion)
 local MenuIcons = require(script.Parent.MenuIcons)
 local MenuSounds = require(script.Parent.MenuSounds)
+local PacksController = require(script.Parent.Parent.Packs.PacksController)
 local SettingsController = require(script.Parent.Parent.Settings.SettingsController)
 local SkinPickerController = require(script.Parent.Parent.SkinPicker.SkinPickerController)
 local SettingsModel = require(script.Parent.Parent.Settings.SettingsModel)
@@ -57,7 +58,9 @@ end
 local function selectForGamepad(m: MainMenu.Menu)
 	local gamepad = UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
 	MainMenu.setHint(m, gamepad)
-	if gamepad then
+	if PacksController.isOpen() then -- it covers the menu (#111)
+		PacksController.refocus()
+	elseif gamepad then
 		GuiService.SelectedObject = MainMenu.firstButton(m)
 	end
 end
@@ -219,7 +222,7 @@ local function raiseSettings(m: MainMenu.Menu)
 	local playerGui = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
 	local gui = playerGui and playerGui:FindFirstChild("Settings")
 	if gui and gui:IsA("ScreenGui") then
-		gui.DisplayOrder = math.max(gui.DisplayOrder, m.gui.DisplayOrder + 1)
+		gui.DisplayOrder = math.max(gui.DisplayOrder, m.gui.DisplayOrder + 5) -- over the pack screen (25) too
 	end
 end
 
@@ -619,7 +622,8 @@ function MenuController.start()
 				skipIntro()
 				skipIntro = nil
 			end
-			if input.KeyCode == Enum.KeyCode.ButtonB and m.page ~= "Home" and not SettingsController.isOpen() then
+			local covered = SettingsController.isOpen() or PacksController.isOpen()
+			if input.KeyCode == Enum.KeyCode.ButtonB and m.page ~= "Home" and not covered then
 				MainMenu.showHome(m)
 				selectForGamepad(m)
 			end
@@ -652,6 +656,30 @@ function MenuController.start()
 			sound = nil,
 		})
 		MainMenu.setBrainCells(m, 1250)
+	end
+
+	-- PACKS (#111) is on the Store page (owner's call 2026-12-20), as tall as the page icons: left of them on a
+	-- phone, in the top left corner on a big screen, where the centred title needs the middle.
+	-- Packs are earned, never sold: the screen it opens says so.
+	local packs = PacksController.menuButton(m.pages.Store)
+	if packs then
+		local tabs = m.tabs
+		local function place()
+			local y = tabs.Position.Y.Offset
+			local title = m.pages.Store:FindFirstChild("Title") :: TextLabel
+			title.Visible = not m.compact -- no room beside PACKS on a phone, and the lit Store icon names the page
+			if m.compact then
+				packs.AnchorPoint = Vector2.new(1, 0)
+				packs.Position = UDim2.new(1, tabs.Position.X.Offset - tabs.Size.X.Offset - 44, 0, y)
+			else
+				packs.AnchorPoint = Vector2.zero
+				packs.Position = UDim2.fromOffset(-tabs.Position.X.Offset + 20, y) -- 20: the pack sticks out on the left
+			end
+			packs.Size = UDim2.fromOffset(170, tabs.Size.Y.Offset)
+		end
+		tabs:GetPropertyChangedSignal("Position"):Connect(place)
+		tabs:GetPropertyChangedSignal("Size"):Connect(place)
+		place()
 	end
 
 	MainMenu.setPlayer(m, player.DisplayName, nil)
