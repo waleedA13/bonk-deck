@@ -41,6 +41,7 @@ local KIND_THEME: { [string]: Theme } = {
 	shield = "Tank",
 	heal = "Tank",
 	jump = "Mover",
+	glide = "Mover", -- does nothing for a bot (the slow fall runs on a player's client), like Banana Drop
 	onDodge = "Mover",
 }
 
