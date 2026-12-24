@@ -119,6 +119,17 @@ describe("HandSync, a play that gets no answer", function()
 		expectShown(sync, { "B" }, nil)
 	end)
 
+	it("gives up only the play it is asked about, not a later one", function()
+		local sync = dealt({ "A", "B" })
+		HandSync.play(sync, "A")
+		HandSync.play(sync, "B")
+		HandSync.receive(sync, { cards = { "B" }, answers = 1 })
+		expect(HandSync.giveUp(sync, 1)).toBe(false) -- A's wait ends while B is still on its way
+		expectShown(sync, {}, nil)
+		expect(HandSync.giveUp(sync, 2)).toBe(true)
+		expectShown(sync, { "B" }, nil)
+	end)
+
 	it("takes a late answer as the server's word", function()
 		local sync = dealt({ "A", "B" })
 		HandSync.play(sync, "A")
