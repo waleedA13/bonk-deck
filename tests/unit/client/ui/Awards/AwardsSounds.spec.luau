@@ -13,7 +13,9 @@ local describe = JestGlobals.describe
 local it = JestGlobals.it
 local expect = JestGlobals.expect
 
-local function show(changes: { [string]: any }?): AwardsSounds.Show
+type Changes = { [string]: any }
+
+local function show(changes: Changes?): AwardsSounds.Show
 	local new: { [string]: any } = {
 		winner = true,
 		deals = AwardsMotion.deals(6, 3),
@@ -24,13 +26,13 @@ local function show(changes: { [string]: any }?): AwardsSounds.Show
 		packs = 0,
 		still = false,
 	}
-	for name, value in changes or {} do
+	for name, value in (changes or {}) :: Changes do
 		new[name] = if value == "none" then nil else value
 	end
 	return new :: any
 end
 
-local function all(changes: { [string]: any }?): { string }
+local function all(changes: Changes?): { string }
 	return AwardsSounds.between(AwardsSounds.cues(show(changes)), -1, 60)
 end
 
@@ -105,7 +107,7 @@ describe("AwardsSounds", function()
 			local sound = SoundManifest.Sounds[name]
 			expect(sound).toBeDefined()
 			for _, part in SoundManifest.parts(sound) do
-				expect(string.find(part.source, "Creator Store, Roblox-licensed", 1, true)).toBe(1)
+				expect((string.find(part.source, "Creator Store, Roblox-licensed", 1, true))).toBe(1)
 			end
 		end
 	end)

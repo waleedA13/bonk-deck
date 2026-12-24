@@ -58,34 +58,12 @@ Modelled in Blender for this game from our own drawings, not from the pack or an
 
 The first pizza upload (97120738442199) stored linear colours and showed too dark; it is not used and can be archived.
 
-## Cafeteria set images (not from the pack)
-
-Rendered in Blender for this game from our own scene (#52), not from the pack or any other source. Uploaded 2026-12-21 as private Image assets, owned by the group 237084865. Used by `src/client/ui/LunchSet.luau`.
-
-| Asset id | Name |
-|---|---|
-| 96915905804208 | `BonkDeck_Lunch_Set1` |
-| 97583821738556 | `BonkDeck_Lunch_Set2` |
-| 122829025760471 | `BonkDeck_Lunch_Set3` |
-| 73311603795891 | `BonkDeck_Lunch_Set4` |
-| 135881244418389 | `BonkDeck_Lunch_Set5` |
-| 135296524130891 | `BonkDeck_Lunch_Set6` |
-| 81492679456127 | `BonkDeck_Lunch_Sunburst` |
-
 ## Awards screen images (not from the pack)
 
 Drawn for this game (#25), not from the pack or any other source. Uploaded 2026-12-23 as private Image assets, owned by the group 237084865. Used by `src/client/ui/Awards/AwardsScreen.luau`.
 
 | Asset id | Name |
 |---|---|
-| 101758634785703 | `BonkDeck_Awards_Tray` |
-| 114695134311918 | `BonkDeck_Awards_MyTray` |
-| 126972848481839 | `BonkDeck_Awards_NameSign` |
-| 140267082739685 | `BonkDeck_Awards_StatSign` |
-| 128402234472970 | `BonkDeck_Awards_Title` |
-| 110302374228472 | `BonkDeck_Awards_Chain` |
-| 131376619577289 | `BonkDeck_Awards_Belt` |
-| 86150815763655 | `BonkDeck_Awards_Rail` |
 | 115828882840829 | `BonkDeck_Awards_Brain` |
 
 ## Card backgrounds (#111, original, not from the pack)

@@ -1,90 +1,123 @@
 --!strict
--- Where everything on the awards screen goes (#25, "Order Up"): the winner in the hatch between two sets of signs,
--- up to six award trays on the belt below, and the rewards strip with CONTINUE along the bottom. Pure: px of the
--- safe area in, px out, so the specs can check every screen size with the longest names.
+-- Where everything on the awards screen goes (#25, "Winning Hand"): the winner on one giant card in the middle, up to
+-- six award cards fanned out on both sides of them, the title, name and two numbers above those, and the rewards with
+-- CONTINUE in a bar along the bottom. Pure: px of the safe area in, px out, so the specs can check every screen size
+-- with the longest names.
 -- Spec: tests/unit/client/ui/Awards/AwardsLayout.spec.luau
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local LunchSet = require(script.Parent.Parent.LunchSet)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 
 local AwardsLayout = {}
 
 AwardsLayout.LINE = 1.21 -- FredokaOne's line height over its text size
-local WORD_EM = 5.9 -- "knocked out", the longest word under a number
+AwardsLayout.CARD_HEIGHT = 512 -- px of a card in its own picture: its corners and borders grow with card height / this
+local WORD_EM = 5.87 -- "knocked out", the longest word under a number
 local ONE_LINE_EM = 6.5 -- a longer name takes two lines
-local TRAY_PAD = 6 -- px a tray is wider than its name
-local DETAILED_FROM = 130 -- px of tray height that has room for the award's name too
--- A tray's name stays on one line while it comes out at least this big: in px, and in a share of the tray's height.
-local EASY, EASY_SHARE = 18, 0.1
+local COMPACT_UNDER = 340 -- px of stage height: a phone, with the signs in one row over the cards
+local EASY, EASY_SHARE = 18, 0.075 -- a name stays on one line while it comes out this big: px, share of card height
 
--- A row: where it starts and how tall it is, both a share of the tray's height.
-export type Rows = { trophy: { number }, number: { number }, word: { number }, name: { number }, award: { number } }
-
-AwardsLayout.LIFT = 0.03 -- of a tray's height: how much higher the local player's stands
-
--- The award's name needs its own row; a small tray gives that room to the player's name. The trophy stands out over
--- the tray's top edge: only there is it big enough on a phone to see it move.
-AwardsLayout.DETAILED = {
-	trophy = { -0.08, 0.48 },
-	number = { 0.03, 0.35 },
-	word = { 0.385, 0.14 },
-	name = { 0.53, 0.265 }, -- two lines of MinText on a phone's big tray
-	award = { 0.795, 0.135 }, -- over the tray's lower lip
+-- A row: where it starts and how tall it is, both a share of the card's height. `field`: how far down the colour goes.
+export type Rows = {
+	trophy: { number },
+	field: number,
+	number: { number },
+	word: { number },
+	name: { number },
+	award: { number },
 }
-AwardsLayout.COMPACT = {
-	trophy = { -0.08, 0.5 },
-	number = { 0.03, 0.37 },
-	word = { 0.405, 0.16 },
-	name = { 0.57, 0.335 },
-	award = { 0, 0 },
+
+-- The trophy stands out over the card's top edge; the number is in the dark bump under it. A small or narrow card
+-- gives two lines to the player's name and to the award's.
+local ROOMY: Rows = {
+	trophy = { -0.09, 0.5 },
+	field = 0.46,
+	number = { 0.375, 0.155 },
+	word = { 0.535, 0.075 },
+	name = { 0.635, 0.16 },
+	award = { 0.82, 0.08 },
 }
+local COMPACT: Rows = {
+	trophy = { -0.1, 0.385 },
+	field = 0.34,
+	number = { 0.255, 0.165 },
+	word = { 0.42, 0.115 },
+	name = { 0.54, 0.225 },
+	award = { 0.768, 0.215 },
+}
+
+-- `rect`: the card before it is turned by `tilt` degrees round its middle. `front`: the higher, the nearer to us.
+export type Card = { rect: Rect, tilt: number, front: number }
 
 export type Layout = {
-	unit: number, -- px a stage unit
-	centre: Vector2, -- the stage's middle
-	winner: Rect,
+	floor: number, -- where the bar along the bottom starts
+	winner: Rect, -- their whole body, crown included
+	big: Rect, -- the giant card behind them
 	title: Rect,
 	name: Rect,
 	stats: { Rect },
-	trays: { Rect },
-	belt: Rect, -- its top, behind the trays
-	rail: Rect, -- its rollers and striped edge
-	tilt: { title: number, name: number, stats: { number } }, -- degrees
-	big: Rect, -- the middle tray of a group, before the row (when not `detailed`)
+	tilt: { big: number, title: number, name: number, stats: number }, -- degrees
+	cards: { Card },
+	rows: Rows,
 	rewards: Rect,
 	continue: Rect,
-	detailed: boolean, -- the row's trays have room for the award's name
-	rows: Rows,
 }
 
--- The most a letter takes, in text sizes (measured from FredokaOne). Rounded up, so text never comes out wider.
-local function letterEm(letter: string): number
-	if #letter > 1 or letter == "W" then
-		return 1
-	elseif string.find(letter, "[MmQ_]") then
-		return 0.87
-	elseif string.find(letter, "[%uw]") then
-		return 0.8
-	elseif string.find(letter, "[ijl .!]") then
-		return 0.33
+-- How wide each letter is, in text sizes (measured from FredokaOne, rounded up, so text never comes out wider).
+local LETTERS: { [string]: number } = {}
+for em, letters in
+	{
+		[0.22] = "'|",
+		[0.24] = ",.:;",
+		[0.26] = "Iij ",
+		[0.28] = "!",
+		[0.34] = "l",
+		[0.36] = "[]",
+		[0.4] = "(){}",
+		[0.42] = "1",
+		[0.44] = '"-',
+		[0.46] = "frt",
+		[0.48] = "$=",
+		[0.5] = "s`",
+		[0.52] = "*?c",
+		[0.54] = "+/5\\^k",
+		[0.56] = "69J",
+		[0.58] = "7ex",
+		[0.6] = "48LSabdgopqz",
+		[0.62] = "023hnuy",
+		[0.64] = "<>EFKPRv",
+		[0.66] = "BZ~",
+		[0.68] = "C",
+		[0.7] = "HY",
+		[0.72] = "DGN",
+		[0.74] = "TU",
+		[0.76] = "#&X",
+		[0.78] = "AO",
+		[0.8] = "Vw",
+		[0.84] = "%Q_",
+		[0.86] = "m",
+		[0.88] = "M",
+		[0.92] = "@",
+	}
+do
+	for letter in string.gmatch(letters, ".") do
+		LETTERS[letter] = em
 	end
-	return 0.64
 end
 
--- How wide a text is on one line, in text sizes.
+-- How wide a text is on one line, in text sizes. W and every letter the font does not have count as a whole one.
 function AwardsLayout.em(text: string): number
 	local em = 0
 	for _, code in utf8.codes(text) do
-		em += letterEm(utf8.char(code))
+		em += LETTERS[utf8.char(code)] or 1
 	end
 	return em
 end
 
 -- A name ready to draw, how wide its widest line is (in text sizes) and how many lines it takes. A long one is cut
 -- in two where the halves are most alike, or at a space or a capital near there: a label would shrink it instead of
--- breaking it. Halves narrower than the tray's own word all count the same.
+-- breaking it. Halves narrower than the card's own word all count the same.
 function AwardsLayout.split(name: string): (string, number, number)
 	local whole = AwardsLayout.em(name)
 	if whole <= ONE_LINE_EM then
@@ -107,7 +140,7 @@ function AwardsLayout.split(name: string): (string, number, number)
 end
 
 -- The text size that fills a box without leaving it. It only drops under MinText for six long names on a screen
--- under 640 px wide, or six made of only the widest letters: small and whole beats running over the next tray.
+-- under 640 px wide, or six made of only the widest letters: small and whole beats running over the next card.
 function AwardsLayout.textSize(em: number, lines: number, width: number, height: number): number
 	return math.floor(math.min(width / em, height / (lines * AwardsLayout.LINE)))
 end
@@ -122,128 +155,189 @@ local function fitName(name: string, width: number, height: number, least: numbe
 	return text, AwardsLayout.textSize(em, lines, width, height)
 end
 
--- How far a tray's name box and its text stand from the tray's sides. The box stays inside the painted border, its own
--- outline too; a small tray only spares the border's dark line.
-function AwardsLayout.sides(tray: Rect, rows: Rows): (number, number)
-	local box = (if rows.award[2] > 0 then 0.036 else 0.023) * tray.Height + 3
-	return box, box + 0.03 * tray.Height
+-- How far a card's text stays from its sides: clear of the coloured border.
+function AwardsLayout.inset(card: Rect): number
+	return 12 / AwardsLayout.CARD_HEIGHT * card.Height + 2
 end
 
--- A name on a tray with these rows. A short one stops growing before it shouts louder than the number.
-function AwardsLayout.trayName(tray: Rect, rows: Rows, name: string): (string, number)
-	local height, easy = tray.Height * rows.name[2], math.max(EASY, EASY_SHARE * tray.Height)
-	local _, side = AwardsLayout.sides(tray, rows)
-	local text, size = fitName(name, tray.Width - 2 * side, height, easy)
-	if size < UiStyle.MinText then -- readable comes before roomy
-		text, size = fitName(name, tray.Width - 2 * UiStyle.Outline.Ui, height, easy)
+-- Text in one of a card's rows. Readable comes before roomy: too long for MinText, it may come nearer to the edge.
+local function cardText(card: Rect, row: { number }, text: string, easy: number): (string, number)
+	local height = row[2] * card.Height
+	local shown, size = fitName(text, card.Width - 2 * AwardsLayout.inset(card), height, easy)
+	if size < UiStyle.MinText then
+		shown, size = fitName(text, card.Width - 4, height, easy)
 		size = math.min(size, UiStyle.MinText)
 	end
-	return text, math.min(size, math.floor(tray.Width / 6))
+	return shown, size
 end
 
--- What a sign has for its words: between its two painted screws and above its lower lip.
-function AwardsLayout.face(sign: Rect): Rect
-	local h = sign.Height
-	return Rect.new(sign.Min.X + 0.36 * h, sign.Min.Y + 0.04 * h, sign.Max.X - 0.36 * h, sign.Min.Y + 0.87 * h)
+-- A player's name on their card. A short one stops growing before it shouts louder than the number.
+function AwardsLayout.cardName(card: Rect, rows: Rows, name: string): (string, number)
+	local text, size = cardText(card, rows.name, name, math.max(EASY, EASY_SHARE * card.Height))
+	return text, math.min(size, math.floor(card.Width / 6))
 end
 
--- The winner's name on its sign.
-function AwardsLayout.signName(sign: Rect, name: string): (string, number)
-	local face = AwardsLayout.face(sign)
-	return fitName(name, face.Width, face.Height, UiStyle.MinText)
+-- The award's name on a card, or the word under its number.
+function AwardsLayout.cardTitle(card: Rect, rows: Rows, title: string): (string, number)
+	return cardText(card, rows.award, title, UiStyle.MinText)
 end
 
--- The square a tray's trophy fills: in the left half where that is wide enough, else against the left edge. On a
--- narrow, tall tray (4:3) it is smaller, so the number keeps its room.
-function AwardsLayout.trophy(tray: Rect, rows: Rows): Rect
-	local size = math.min(rows.trophy[2] * tray.Height, 0.6 * tray.Width)
-	local x = tray.Min.X + math.max(0, 0.27 * tray.Width - size / 2)
-	local y = tray.Min.Y + rows.trophy[1] * tray.Height
+function AwardsLayout.cardWord(card: Rect, rows: Rows, word: string): number
+	local _, size = cardText(card, rows.word, word, 0)
+	return size
+end
+
+-- The winner's name on its plate.
+function AwardsLayout.plateName(plate: Rect, name: string): (string, number)
+	return fitName(name, plate.Width - 0.3 * plate.Height, plate.Height, UiStyle.MinText)
+end
+
+-- The square a card's trophy fills.
+function AwardsLayout.trophy(card: Rect, rows: Rows): Rect
+	local size = math.min(rows.trophy[2] * card.Height, card.Width)
+	local x, y = card.Min.X + (card.Width - size) / 2, card.Min.Y + rows.trophy[1] * card.Height
 	return Rect.new(x, y, x + size, y + size)
 end
 
--- Where a phone's group of big trays stands, side by side in the middle.
-function AwardsLayout.group(layout: Layout, count: number): { Rect }
-	local big = layout.big
-	local trays = {}
-	for i = 1, count do
-		local x = (i - (count + 1) / 2) * 1.06 * big.Width
-		trays[i] = Rect.new(big.Min.X + x, big.Min.Y, big.Max.X + x, big.Max.Y)
+-- Which award lies where, left to right: the player's own (`mine`) next to the winner, the others in their order.
+function AwardsLayout.order(count: number, mine: number?): { number }
+	local order = {}
+	for award = 1, count do
+		if award ~= mine then
+			table.insert(order, award)
+		end
 	end
-	return trays
+	if mine then
+		table.insert(order, math.ceil(count / 2), mine)
+	end
+	return order
 end
 
--- `safe`: the safe area's size. `names`: what stands on each tray, in order.
-function AwardsLayout.fit(safe: Vector2, names: { string }): Layout
+local function around(x: number, y: number, width: number, height: number): Rect
+	return Rect.new(x - width / 2, y - height / 2, x + width / 2, y + height / 2)
+end
+
+local function widest(text: string): number
+	local _, em = AwardsLayout.split(text)
+	return em
+end
+
+-- The award cards on both sides of the winner, and their rows. `head`: px over them that the signs keep.
+local function fan(
+	safe: Vector2,
+	stage: number,
+	gap: number,
+	head: number,
+	names: { string },
+	mine: number?
+): ({ Card }, Rows)
+	local compact = stage < COMPACT_UNDER
+	local tilts = if compact then { 1, 2.5, 4 } else { 1.5, 4, 8 }
+	local lead = if compact then 1 else 1.15 -- how much bigger the player's own is
+	local most = if compact then (stage - head - gap) / 1.1 else 0.55 * stage / lead
+	local column = (if compact then 0.36 else 0.4) * stage -- what the winner keeps between the two sides
+	local left = math.ceil(#names / 2)
+	local sides: { { number } } = { {}, {} }
+	for slot = left, 1, -1 do
+		table.insert(sides[1], slot)
+	end
+	for slot = left + 1, #names do
+		table.insert(sides[2], slot)
+	end
+	local function size(slot: number): number
+		return if slot == mine then lead else 1
+	end
+
+	-- Every card gets what its name needs, then its share of what is left. Too much for a side: all of it shrinks.
+	local widths: { number }, total, narrowest = {}, 0, math.huge
+	for _, slots in sides do
+		local room = (safe.X - column) / 2 - gap
+		if not compact then
+			room -= most / 2 * math.sin(math.rad(tilts[3])) -- the outer card leans out
+		end
+		local need, sizes = 0, 0
+		for _, slot in slots do
+			widths[slot] = math.max(widest(names[slot]), WORD_EM) * UiStyle.MinText + 6
+			need += widths[slot]
+			sizes += size(slot)
+		end
+		for _, slot in slots do
+			local width = widths[slot] * math.min(1, room / need) + math.max(0, room - need) * size(slot) / sizes
+			widths[slot] = math.min(width, (if compact then 0.72 else 0.6) * most * size(slot))
+			total += widths[slot]
+			narrowest = math.min(narrowest, widths[slot] / size(slot))
+		end
+	end
+	local height = if compact or #names == 0 then most else math.clamp(1.95 * total / #names, math.min(228, most), most) -- narrow cards are not left tall and empty
+
+	local cards: { Card } = {}
+	for side, slots in sides do
+		local out = if side == 1 then -1 else 1
+		local x = safe.X / 2 + out * column / 2
+		for turn, slot in slots do
+			local width, tall = widths[slot], height * size(slot)
+			if turn > 1 then -- a card leans over the next one by no more than its border
+				x += out * math.max(0, height / 2 * math.sin(math.rad(tilts[turn] - tilts[turn - 1])) - 0.04 * height)
+			end
+			local y: number
+			if compact then
+				y = stage - gap - height / 2 + ({ 0, -0.008, 0.012 })[turn] * height - (if slot == mine then 2 else 0)
+			else
+				y = (if slot == mine then 0.645 else 0.63 + ({ 0, -0.012, 0.045 })[turn]) * stage
+					+ 0.3 * (most - height)
+			end
+			cards[slot] = {
+				rect = around(x + out * width / 2, y, width, tall),
+				tilt = out * tilts[turn],
+				front = if slot == mine then 5 else 5 - turn,
+			}
+			x += out * width
+		end
+	end
+	return cards, if height >= 226 and narrowest >= 0.52 * height then ROOMY else COMPACT
+end
+
+-- `safe`: the safe area's size. `names`: what stands on each card, left to right. `mine`: which is the player's own.
+function AwardsLayout.fit(safe: Vector2, names: { string }, mine: number?): Layout
 	local w, h = safe.X, safe.Y
 	local gap = math.max(4, 0.013 * h)
-	local bar = math.max(48, 0.12 * h)
-	local rail = math.max(10, 0.035 * h) -- the striped half of the belt's edge, under the trays
-	local tray = math.max(106, 0.33 * h)
-	local top = h - bar - tray - rail - 3 * gap -- what the winner and the signs get
-	local trayY = top + gap
+	local bar = math.max(52, 0.11 * h)
+	local stage = h - bar
+	local compact = stage < COMPACT_UNDER
+	local head = math.max(46, 0.2 * stage) -- a phone's row of signs
+	local cards, rows = fan(safe, stage, gap, head, names, mine)
 
-	local detailed = tray >= DETAILED_FROM
-	local bigHeight = math.max(tray, 128)
-	local bigTop = trayY + tray + (if detailed then 0 else 0.4 * rail) - bigHeight
-	-- A phone's big trays reach up over the row, so its signs end above their trophies and fill what is left.
-	local above = AwardsLayout.LIFT - AwardsLayout.DETAILED.trophy[1]
-	local signs = if detailed then top else bigTop - above * bigHeight - 3 -- 3 px: a tilted corner
-
-	local winnerWidth = 1.2 * top
-	local side = math.min((w - winnerWidth) / 2 - 2 * gap, 1.9 * top)
-	local left, right = w / 2 - winnerWidth / 2 - gap - side, w / 2 + winnerWidth / 2 + gap
-	local nameHeight = if detailed then 0.24 * signs else math.max(0.45 * signs, 42) -- 42: two lines of MinText
-	local function sign(x: number, y: number, height: number): Rect
-		return Rect.new(x, y, x + side, y + height)
-	end
-
-	-- Every tray gets what its name needs, then an equal share of what is left. Too much for the belt: all shrink.
-	local need, total = {}, 0
-	for i, name in names do
-		local _, em = AwardsLayout.split(name)
-		need[i] = math.max(em, WORD_EM) * UiStyle.MinText + TRAY_PAD
-		total += need[i]
-	end
-	local room = w - 2 * gap - (#names - 1) * gap
-	local extra, shrink = math.max(0, room - total) / math.max(#names, 1), math.min(1, room / math.max(total, 1))
-	local widths, row = {}, (#names - 1) * gap
-	for i in names do
-		local least = need[i] * shrink
-		widths[i] = math.max(least, math.min(least + extra, 1.1 * tray))
-		row += widths[i]
-	end
-	local trays: { Rect } = {}
-	local x = (w - row) / 2
-	for i, width in widths do
-		trays[i] = Rect.new(x, trayY, x + width, trayY + tray)
-		x += width + gap
-	end
-
-	local bigWidth = 1.05 * bigHeight
-	local barY = h - gap - bar
-	local continueWidth = math.max(150, 0.2 * w)
-	local unit = top / (LunchSet.COUNTER_BACK - LunchSet.HATCH_TOP) -- the winner stands on the counter's far edge
+	local wide = math.min(w / 2 - 0.33 * stage, 1.15 * stage) -- the signs' room on each side of the winner
+	local left, right = w / 2 - 0.33 * stage - wide, w / 2 + 0.33 * stage
+	local bigHeight = (if compact then 1.04 else 0.94) * stage
+	local plate = math.max(0.09 * stage, 36) -- two lines of MinText
+	local barY, continueWidth = stage + bar / 2, math.max(150, 0.2 * w)
 	return {
-		unit = unit,
-		centre = Vector2.new(w / 2, top - LunchSet.COUNTER_BACK * unit),
-		winner = Rect.new((w - winnerWidth) / 2, 0, (w + winnerWidth) / 2, top),
-		title = if detailed then sign(left, 0.05 * signs, 0.4 * signs) else sign(left, 0, signs - nameHeight - 1),
-		name = sign(left, if detailed then 0.5 * signs else signs - nameHeight, nameHeight),
-		stats = if detailed
-			then { sign(right, 0.1 * signs, 0.3 * signs), sign(right, 0.47 * signs, 0.3 * signs) }
-			else { sign(right, 0.03 * signs, 0.43 * signs), sign(right, 0.54 * signs, 0.43 * signs) },
-		tilt = if detailed
-			then { title = -6, name = -4, stats = { 3, -2 } }
-			else { title = -3, name = -2, stats = { 1.5, -1 } },
-		trays = trays,
-		belt = Rect.new(0, trayY - gap / 2, w, trayY + tray - rail),
-		rail = Rect.new(0, trayY + tray - rail, w, trayY + tray + rail),
-		big = Rect.new((w - bigWidth) / 2, bigTop, (w + bigWidth) / 2, bigTop + bigHeight),
-		rewards = Rect.new(gap, barY, w - 2 * gap - continueWidth, barY + bar),
-		continue = Rect.new(w - gap - continueWidth, barY, w - gap, barY + bar),
-		detailed = detailed,
-		rows = if detailed then AwardsLayout.DETAILED else AwardsLayout.COMPACT,
+		floor = stage,
+		winner = Rect.new(w / 2 - 0.36 * stage, 0, w / 2 + 0.36 * stage, stage),
+		big = around(w / 2, (if compact then 0.48 else 0.5) * stage, 0.6 * bigHeight, bigHeight),
+		title = if compact
+			then around(left + 0.3 * wide, head / 2 + 1, 0.53 * wide, head - 8)
+			else around(left + 0.55 * wide, 0.16 * stage, 0.76 * wide, 0.16 * stage),
+		name = if compact
+			then around(left + 0.79 * wide, head / 2 + 1, 0.4 * wide, 38)
+			else around(left + 0.77 * wide, 0.245 * stage + plate / 2, 0.42 * wide, plate),
+		stats = if compact
+			then {
+				around(right + 0.25 * wide, head / 2 - 1, 0.47 * wide, 34),
+				around(right + 0.74 * wide, head / 2 + 2, 0.47 * wide, 34),
+			}
+			else {
+				around(right + 0.22 * wide, 0.19 * stage, 0.45 * wide, 0.095 * stage),
+				around(right + 0.68 * wide, 0.22 * stage, 0.45 * wide, 0.095 * stage),
+			},
+		tilt = if compact
+			then { big = 6, title = -5, name = -3, stats = 2 }
+			else { big = 6, title = -7, name = -5, stats = 6 },
+		cards = cards,
+		rows = rows,
+		rewards = Rect.new(gap, stage, w - 2 * gap - continueWidth, h),
+		continue = around(w - gap - continueWidth / 2, barY, continueWidth, math.max(46, 0.74 * bar)),
 	}
 end
 

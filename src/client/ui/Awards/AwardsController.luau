@@ -11,8 +11,10 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local CombatInput = require(script.Parent.Parent.Parent.Weapons.CombatInput)
+local Sfx = require(script.Parent.Parent.Parent.sfx.Sfx)
 local AwardRules = require(script.Parent.AwardRules)
 local AwardsScreen = require(script.Parent.AwardsScreen)
+local AwardsSounds = require(script.Parent.AwardsSounds)
 local Types = require(ReplicatedStorage.Shared.Types)
 
 local FREE_MOUSE = "AwardsFreeMouse"
@@ -28,6 +30,9 @@ end
 
 local function build(playerGui: Instance): AwardsScreen.AwardsScreen
 	local s = AwardsScreen.new(playerGui, false)
+	s.play = function(name)
+		Sfx.play(name)
+	end
 	local free = false
 	s.gui:GetPropertyChangedSignal("Enabled"):Connect(function()
 		if s.gui.Enabled == free then
@@ -40,6 +45,9 @@ local function build(playerGui: Instance): AwardsScreen.AwardsScreen
 			end)
 		else
 			RunService:UnbindFromRenderStep(FREE_MOUSE)
+			for _, name in AwardsSounds.NAMES do -- CONTINUE: none of it runs on into the map vote
+				Sfx.cut(name)
+			end
 		end
 	end)
 	return s
