@@ -29,6 +29,8 @@ local MOMENTS_PC, MOMENTS_PHONE = 12, 6 -- at once; the oldest goes first
 local CHEST = Vector3.new(0.68, 0.62, 0.48)
 
 type Moment = { cardId: string, from: number, own: boolean, root: BasePart, spot: CFrame, scale: number }
+local CONTACT_LEFT, CONTACT_NEAR = 0.35, 1.7 -- the gun's own studs (`contact`)
+
 type Made = { part: BasePart, name: string, offset: CFrame, size: Vector3, color: Color3, used: boolean }
 type Hit = { from: number, tint: string, pips: number }
 
@@ -47,12 +49,16 @@ function CardPieceFx.gun(): Model?
 	return if camera then camera:FindFirstChildWhichIsA("Model") else nil
 end
 
--- Where a card goes into your gun: on its body, between the grip and the muzzle. Nil with no gun up.
+-- Where a card goes into your gun: its left side, over the hand that holds the barrel, and out towards you so the gun
+-- does not hide the burst. Nil with no gun up.
 function CardPieceFx.contact(): Vector3?
 	local gun = CardPieceFx.gun()
 	local muzzle = gun and gun:FindFirstChild("Muzzle", true)
-	if gun and muzzle and muzzle:IsA("Attachment") then
-		return gun:GetPivot().Position:Lerp(muzzle.WorldPosition, 0.4)
+	local camera = Workspace.CurrentCamera
+	if gun and camera and muzzle and muzzle:IsA("Attachment") then
+		local s, pivot = gun:GetScale(), gun:GetPivot()
+		local at = pivot.Position:Lerp(muzzle.WorldPosition, 0.6) - pivot.RightVector * CONTACT_LEFT * s
+		return at + (camera.CFrame.Position - at).Unit * CONTACT_NEAR * s
 	end
 	return nil
 end

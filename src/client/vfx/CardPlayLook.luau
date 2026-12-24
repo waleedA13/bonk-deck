@@ -7,14 +7,15 @@ local CardPieces = require(script.Parent.CardPieces)
 
 local CardPlayLook = {}
 
-CardPlayLook.BREAK = 0.05 -- s before its power lands that the card comes apart
+CardPlayLook.BREAK = 0.07 -- s before its power lands that the card comes apart
 CardPlayLook.INK = "1A1A2E"
 local WIND = 0.14 -- s its edges take to charge
 local GLINT_FROM, GLINT_LONG = 0.12, 0.24 -- s after the face is up
-local FLY = 0.075 -- s a chunk flies
-local GAP = 0.007 -- s between one chunk and the next
+local FLY = 0.07 -- s a chunk flies
+local GAP = 0.005 -- s between one chunk and the next
 local SAG = 0.08 -- studs the chunks dip on the way, under the crosshair
 local BURST = 0.16
+local LAYERS = { 1, 0.84, 0.5 } -- the ink, colour and white star's size: the ink only shows as an outline
 
 -- A chunk's place on the card, in parts of it from its top left corner. Uneven, so it breaks and is not sliced.
 export type Cut = { x: number, y: number, w: number, h: number }
@@ -94,9 +95,9 @@ function CardPlayLook.burst(t: number, tint: string, pips: number, calm: boolean
 		return list
 	end
 	local part = t / BURST
-	local size = (0.78 + 0.07 * pips) * (if calm then 0.8 else CardPieces.at(STAR, part))
+	local size = (0.72 + 0.07 * pips) * (if calm then 0.8 else CardPieces.at(STAR, part))
 	for layer, color in { CardPlayLook.INK, tint, "FFFFFF" } do
-		local star = CardPieces.add(list, "Pop", `burst{layer}`, "hit", 0, 0, 0, size * (1.24 - 0.24 * layer))
+		local star = CardPieces.add(list, "Pop", `burst{layer}`, "hit", 0, 0, 0, size * LAYERS[layer])
 		star.color = color
 		star.roll = 12 -- a comic star stands a little askew
 		star.sz = size * (0.3 + 0.5 * layer) -- each stands out in front of the one round it
