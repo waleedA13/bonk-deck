@@ -233,11 +233,11 @@ describe("Hud setters", function()
 	end)
 
 	it("shortens the bar on a narrow phone and keeps the number on the end of the fill", function()
-		Hud.setHealth(hud, 90, 100)
+		Hud.setHealth(hud, 60, 100) -- not 90: that lands on half a pixel, and Scale is a 32-bit float
 		Hud.applyScale(hud, Vector2.new(568, 320))
 		expect(hud.vitals.Size.X.Offset).toBe(HudModel.vitalsWidth(Vector2.new(568, 320)))
 		expect(hud.vitals.Size.X.Offset < HudModel.Sizes.Vitals.X).toBe(true)
-		expect(hud.hpTag.Position.X.Offset).toBe(HudModel.hpRight(0.9, hud.hpTrack))
+		expect(hud.hpTag.Position.X.Offset).toBe(HudModel.hpRight(0.6, hud.hpTrack))
 		Hud.applyScale(hud, Vector2.new(1280, 720))
 		expect(hud.vitals.Size.X.Offset).toBe(HudModel.Sizes.Vitals.X)
 	end)
