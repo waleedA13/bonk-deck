@@ -107,6 +107,7 @@ function FxController.start()
 		Remotes.RoundState.OnClientEvent:Connect(HurtFlash.clear),
 		Players.LocalPlayer:GetAttributeChangedSignal("Spectating"):Connect(HurtFlash.clear),
 	}
+	Callouts.start()
 	Sfx.preload()
 	MelonHead.start()
 	task.spawn(prepare)
