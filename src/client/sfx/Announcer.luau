@@ -131,8 +131,10 @@ local function showCaption(event: string, text: string, seconds: number)
 	-- crosshair instead, never over the hitmarker.
 	local camera = Workspace.CurrentCamera
 	if camera then
-		-- GUI space starts under the top bar (GetGuiInset), the crosshair is the viewport's centre.
-		local crosshair = camera.ViewportSize.Y / 2 - GuiService:GetGuiInset().Y - screen.AbsolutePosition.Y
+		-- The crosshair is where the camera looks, in GUI space. Not the viewport's centre: that leaves out a phone's notch
+		-- and system bars (ShotAim.ray).
+		local look = camera:WorldToScreenPoint(camera.CFrame.Position + camera.CFrame.LookVector)
+		local crosshair = look.Y - screen.AbsolutePosition.Y
 		if top + Announcer.STICKER_HEIGHT * fit > crosshair - Announcer.CROSSHAIR_CLEAR then
 			top = crosshair + Announcer.CROSSHAIR_CLEAR
 		end
