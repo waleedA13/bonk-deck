@@ -32,7 +32,7 @@ HitFeedback.MARKER_IMAGE = ""
 HitFeedback.MARKER_HOLD = 0.16 -- s before the marker fades
 -- The victim's badge after a headshot (#115): id of headshot_badge.png once it is uploaded. Empty: no badge.
 HitFeedback.BADGE_IMAGE = ""
-HitFeedback.SHORT_SCREEN = 500 -- px: on views shorter than this (phones) the badge goes beside the round timer
+HitFeedback.SHORT_SCREEN = 500 -- px: on views shorter than this (phones) the badge goes right of the round timer
 HitFeedback.MAX_ROLL = math.rad(3.5) -- camera roll at full trauma
 HitFeedback.TRAUMA_DECAY = 1.8 -- per second
 HitFeedback.guiParent = nil :: Instance? -- set by the spec, which has no LocalPlayer; nil: the player's PlayerGui
@@ -283,8 +283,9 @@ function HitFeedback.showBadge()
 	end
 	local height = math.clamp(math.floor(0.1 * screen.AbsoluteSize.Y + 0.5), 40, 64)
 	b.Size = UDim2.fromOffset(2 * height, height)
-	-- Under the round timer, or beside it on a phone, where nothing fits between the timer and the crosshair.
-	b.Position = UDim2.fromScale(if screen.AbsoluteSize.Y < HitFeedback.SHORT_SCREEN then 0.68 else 0.5, 0.23)
+	-- Beside the round timer, never under it: the player row and the pop-up words are there. Left of it, clear of the
+	-- kill feed; right of it on a phone, where the menu buttons and the health bar are on the left.
+	b.Position = UDim2.fromScale(if screen.AbsoluteSize.Y < HitFeedback.SHORT_SCREEN then 0.68 else 0.3, 0.23)
 	b.ImageTransparency = 0.65
 	b.Visible = true
 	badgeToken += 1

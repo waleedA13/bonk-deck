@@ -39,9 +39,9 @@ describe("HeadshotFx.sparkScale", function()
 		end
 	end)
 
-	it("is life size in between, and far away for a hit you only watch", function()
-		expect(HeadshotFx.sparkScale(1080, 15, 70, true)).toBe(1)
-		expect(HeadshotFx.sparkScale(1080, 107, 70, false)).toBe(1)
+	it("is half again life size in between, and far away for a hit you only watch", function()
+		expect(HeadshotFx.sparkScale(1080, 15, 70, true)).toBeCloseTo(1.5)
+		expect(HeadshotFx.sparkScale(1080, 107, 70, false)).toBeCloseTo(1.5)
 	end)
 
 	it("falls back to life size for a head behind the camera or a broken view", function()

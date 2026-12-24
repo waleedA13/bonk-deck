@@ -27,8 +27,9 @@ HeadshotFx.MAX_TEXT = 45
 HeadshotFx.MAX_DISTANCE = 130 -- studs
 HeadshotFx.INSIDE = 1.5 -- studs: a camera this close to the head is looking out of it
 HeadshotFx.LIFE = 0.66 -- s, the number's whole cue
--- How far the longest spark may reach on screen, as a share of the view's height. The least is for your own hits, so
--- they show past the X from across the map.
+-- How far the longest spark may reach on screen, as a share of the view's height. The least, before SPARK_SIZE, is for
+-- your own hits, so they show past the X from across the map.
+HeadshotFx.SPARK_SIZE = 1.5 -- times life size: compared in Studio at 15, 40 and 107 studs, life size looked thin
 HeadshotFx.SPARK_MAX = 0.32
 HeadshotFx.SPARK_MIN = 0.165
 HeadshotFx.SPARK_MIN_PX = 80 -- the least stops growing here: the X is no bigger on a tall screen
@@ -39,14 +40,14 @@ local function pxPerStud(viewportY: number, depth: number, fov: number): number
 end
 
 -- How many times bigger than life to draw the sparks, so they never fill the screen up close and, for your own hits
--- (`mine`), always show from across the map. In between, and for hits you only watch, they are life size.
+-- (`mine`), always show from across the map. In between, and for hits you only watch, they are SPARK_SIZE.
 function HeadshotFx.sparkScale(viewportY: number, depth: number, fov: number, mine: boolean): number
 	if not (depth > 0 and viewportY > 0) or depth == math.huge then
 		return 1
 	end
 	local px = CombatFx.SPARK_REACH * pxPerStud(viewportY, depth, fov)
 	local least = if mine then math.min(HeadshotFx.SPARK_MIN * viewportY, HeadshotFx.SPARK_MIN_PX) else 0
-	return math.min(math.max(px, least), HeadshotFx.SPARK_MAX * viewportY) / px
+	return math.min(math.max(px, least) * HeadshotFx.SPARK_SIZE, HeadshotFx.SPARK_MAX * viewportY) / px
 end
 
 type Slot = {
