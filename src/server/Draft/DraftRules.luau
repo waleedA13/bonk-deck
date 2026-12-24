@@ -1,10 +1,11 @@
 --!strict
--- Who gets how many offers and picks in a draft (#16), from the plan's "Match format" (vault Ideas/Bonk Deck Merged
+-- Who gets how many offers and picks in a draft, and from which cards (#16), from the plan's "Match format" (vault Ideas/Bonk Deck Merged
 -- Plan.md). Pure: the caller passes the round loop's standing and a Random (unseeded in a match, seeded in specs).
 -- Spec: tests/unit/server/Draft/DraftRules.spec.luau
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local CardTypes = require(ReplicatedStorage.Shared.Cards.CardTypes)
 local Config = require(ReplicatedStorage.Shared.Config)
 
 -- From #13's phase snapshot, plus kills this match. `knockoutOrder` is this round's, first out first, and can hold
@@ -17,6 +18,18 @@ export type Standing = {
 }
 
 local DraftRules = {}
+
+-- The cards the draft may offer (#205): the starter cards everyone owns, in the catalog's order. A card that only
+-- packs give would otherwise be offered to players who don't own it.
+function DraftRules.starterPool(catalog: { CardTypes.Card }): { CardTypes.Card }
+	local pool = {}
+	for _, card in catalog do
+		if table.find(Config.Deck.StarterCards, card.id) then
+			table.insert(pool, card)
+		end
+	end
+	return pool
+end
 
 -- The ids in `ids` with the lowest `count[id]` (missing counts as 0), in the order given.
 local function fewest(ids: { number }, count: { [number]: number }): { number }
