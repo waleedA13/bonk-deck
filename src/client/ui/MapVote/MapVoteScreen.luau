@@ -201,7 +201,6 @@ function MapVoteScreen.new(parent: Instance, onTap: (slot: number) -> (), reduce
 	local dim = Instance.new("Frame")
 	dim.Name = "Dim"
 	dim.BackgroundColor3 = Color3.new(1, 1, 1) -- the gradient's colours show as they are
-	dim.BackgroundTransparency = 0.12
 	dim.BorderSizePixel = 0
 	dim.Size = UDim2.fromScale(1, 1)
 	dim.Active = true -- swallows taps meant for the world under it

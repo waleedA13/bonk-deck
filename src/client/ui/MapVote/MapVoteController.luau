@@ -98,7 +98,7 @@ end
 
 -- The countdown, then a safety close if the result never comes (the server failed to load a map). It keeps
 -- following the menu while the winner shows.
-local function countdown(s: State, shown: number, vote: MapVoteModel.Vote)
+function MapVoteController.countdown(s: State, shown: number, vote: MapVoteModel.Vote)
 	while s.shown == shown do
 		followMenu(s, vote)
 		if not vote.closed then
@@ -124,7 +124,7 @@ function MapVoteController.onOpen(payload: any)
 	s.screen.reducedMotion = GuiService.ReducedMotionEnabled
 	MapVoteScreen.show(s.screen, vote)
 	setFree(s, true)
-	task.spawn(countdown, s, s.shown, vote) -- hides it at once if the menu is open
+	task.spawn(MapVoteController.countdown, s, s.shown, vote) -- hides it at once if the menu is open
 end
 
 function MapVoteController.onTally(payload: any)
