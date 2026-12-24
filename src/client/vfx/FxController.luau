@@ -1,7 +1,9 @@
 --!strict
 -- Wires the fire, hit, curse and pop-up feedback (#7, #23) to the server's events:
 --   HitLanded   -> HitFeedback (hitmarker, victim flash, hit-stop, shake; tuned per weapon by HitFeel),
---                  CombatFx.playHit (burst, plus the heavy anime burst for the Noodle Sniper) and the hit sound
+--                  CombatFx.playHit (burst, plus the heavy anime burst for the Noodle Sniper) and the hit sound;
+--                  a headshot (#115) turns the marker orange-red, swaps the burst for HeadshotFx's sparks and adds the
+--                  sting
 --   Knockout    -> Callouts (knockout, two-for-one, Leader down)
 --   RoundState  -> Callouts (round start, round winner or nobody, match win)
 --   CurseState  -> CurseFx (Sauce Trail splats, Butter Fingers icons) and the "Leader cursed" callout
@@ -11,6 +13,7 @@
 --                             Remotes.Fire:FireServer, so your gun kicks and puffs at once
 -- Every sound has a visual twin (marker, burst, icon, pop-up), so the game reads with sound off.
 
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -24,6 +27,8 @@ local HudModel = require(script.Parent.Parent.ui.HudModel)
 local CombatFx = require(script.Parent.CombatFx)
 local CurseFx = require(script.Parent.CurseFx)
 local HitFeedback = require(script.Parent.HitFeedback)
+local MelonHead = require(script.Parent.MelonHead)
+local VfxWarm = require(script.Parent.VfxWarm)
 local Viewmodel = require(script.Parent.Viewmodel.Viewmodel)
 local ViewmodelCard = require(script.Parent.Viewmodel.ViewmodelCard)
 local CardActiveFx = require(script.Parent.CardActiveFx)
@@ -40,6 +45,7 @@ local HAND_WAIT = 2 -- s your card waits for the weapon to come up after a respa
 -- Each player's and bot's body once a card can play on it. `freeAt`: when the card playing on it is done.
 type Body = { character: Model, spawnedAt: number, freeAt: number }
 local bodies: { [number]: Body } = {}
+local stopWarm: (() -> ())? = nil
 
 -- The Practice Range (#24) counts your real shots for its accuracy: RangeController sets this, nil elsewhere.
 FxController.onShot = nil :: ((Types.FirePayload) -> ())?
@@ -53,13 +59,15 @@ function FxController.onHitLanded(payload: Types.HitLandedPayload)
 	if not CombatFx.validHit(payload) then
 		return
 	end
-	local plan = HitFeedback.onHit(payload)
-	if
-		CombatFx.playHit(payload, Players.LocalPlayer.UserId, cameraPosition(), plan.tier.ring)
-		or plan.marker
-		or plan.hurt
-	then
+	local plan, sparked = HitFeedback.onHit(payload)
+	local userId, still = Players.LocalPlayer.UserId, GuiService.ReducedMotionEnabled
+	local shown = CombatFx.playHit(payload, userId, cameraPosition(), plan.tier.ring, still, sparked)
+	if shown or plan.marker or plan.hurt then
 		Sfx.play(plan.tier.sound, plan.volume)
+		local sting = plan.sting
+		if sting then
+			Sfx.play(sting, plan.volume)
+		end
 	end
 	CardActiveFx.onHit(cards, payload)
 end
@@ -168,6 +176,17 @@ function FxController.onCardPicked(payload: Types.CardPickedPayload)
 	playDue(payload.playerId) -- an auto-pick can arrive after the respawn
 end
 
+-- Yields for PlayerGui, so start() runs it on its own thread.
+local function prepare()
+	local mine = connections
+	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+	if connections ~= mine or #mine == 0 then
+		return -- stopped (and maybe started again) meanwhile
+	end
+	local images = CombatFx.Images
+	stopWarm = VfxWarm.start(playerGui, { HitFeedback.BADGE_IMAGE }, { images.Burst, images.Spark, images.HeadStar })
+end
+
 function FxController.start()
 	if #connections > 0 then
 		return
@@ -209,6 +228,8 @@ function FxController.start()
 		task.spawn(onBody, id, model)
 	end)
 	Sfx.preload()
+	MelonHead.start()
+	task.spawn(prepare)
 end
 
 function FxController.stop()
@@ -217,8 +238,13 @@ function FxController.stop()
 	end
 	table.clear(connections)
 	table.clear(bodies)
+	if stopWarm then
+		stopWarm()
+		stopWarm = nil
+	end
 	CombatFx.reset()
 	HitFeedback.stop()
+	MelonHead.stop()
 	CurseFx.stop()
 	CardFx.stop()
 	CardActiveFx.stop()
