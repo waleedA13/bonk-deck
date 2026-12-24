@@ -570,6 +570,30 @@ describe("HandService.join", function()
 	end)
 end)
 
+describe("HandService.start", function()
+	it("forgets someone who leaves the server a step later, so a bot can take the hand first (#22)", function()
+		local handlers: { [string]: (player: any) -> () } = {}
+		local function signal(name: string): any
+			return {
+				Connect = function(_self: any, handler: (player: any) -> ())
+					handlers[name] = handler
+				end,
+			}
+		end
+		HandService.start({ PlayerAdded = signal("added"), PlayerRemoving = signal("removing") })
+		HandService.give(ME, hand({ "Zoomies" }))
+		HandService.give(OTHER, hand({ "BiggerMag" }))
+		handlers.removing({ UserId = ME })
+		expect(HandService.handOf(ME)).never.toBeNil()
+		task.wait()
+		expect(HandService.handOf(ME)).toBeNil()
+		expect(HandService.handOf(OTHER)).never.toBeNil()
+		play(OTHER, "BiggerMag")
+		handlers.added({ UserId = ME })
+		expect(#toOne).toBe(1)
+	end)
+end)
+
 describe("Config.Hands", function()
 	it("is still off, with a play limit that fits a full hand", function()
 		expect(Config.Hands.Enabled).toBe(false)

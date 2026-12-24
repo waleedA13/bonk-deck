@@ -1,0 +1,251 @@
+--!strict
+-- The real BotService with hands on (#105): its own fill, bodies, seat making and leaver takeover on the real round
+-- loop, so its calls into the hands can't go missing. Fake players; the loop is stepped by hand. One match, in order.
+-- A match told with stand-in bots: HandMatch.spec.luau.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
+
+local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local BotService = require(ServerScriptService.Server.Bots.BotService)
+local CombatService = require(ServerScriptService.Server.Combat.CombatService)
+local Config = require(ReplicatedStorage.Shared.Config)
+local DraftService = require(ServerScriptService.Server.Draft.DraftService)
+local HandRounds = require(ServerScriptService.Server.Hands.HandRounds)
+local HandService = require(ServerScriptService.Server.Hands.HandService)
+local MatchEntryService = require(ServerScriptService.Server.Rounds.MatchEntryService)
+local RoundService = require(ServerScriptService.Server.Rounds.RoundService)
+
+local describe = JestGlobals.describe
+local it = JestGlobals.it
+local expect = JestGlobals.expect
+local afterAll = JestGlobals.afterAll
+
+local ME, PAL = -9301, -9302
+local FIRST, LATER = Config.Hands.FirstDeal, Config.Hands.LaterDeal
+local FULL = Config.Match.MaxPlayers
+
+local enabled = true
+local players: { [number]: any } = {}
+local models: { Model } = {}
+local clock = os.clock() -- MatchEntryService limits requests: each one here comes 100 s after the last
+
+local function fakePlayer(id: number, skin: string?): any
+	local fake = { UserId = id, DisplayName = `P{id}`, Name = `P{id}`, Parent = workspace, Character = nil :: Model? }
+	local attributes: { [string]: any } = { EquippedSkin = skin }
+	function fake.SetAttribute(_self: any, key: string, value: any)
+		attributes[key] = value
+	end
+	function fake.GetAttribute(_self: any, key: string): any
+		return attributes[key]
+	end
+	function fake.GetNetworkPing(_self: any): number
+		return 0
+	end
+	function fake.IsDescendantOf(self: any): boolean
+		return self.Parent ~= nil
+	end
+	function fake.LoadCharacterAsync(self: any)
+		if self.Character then
+			self.Character:Destroy()
+		end
+		local model = Instance.new("Model")
+		local root = Instance.new("Part")
+		root.Name = "HumanoidRootPart"
+		root.Anchored = true
+		root.Parent = model
+		Instance.new("Humanoid").Parent = model
+		model.PrimaryPart = root
+		model:PivotTo(CFrame.new(0, 500, 0))
+		model.Parent = workspace
+		table.insert(models, model)
+		self.Character = model
+		CombatService.track(id, model, self)
+	end
+	players[id] = fake
+	return fake
+end
+
+local function playerOf(id: number): any
+	return players[id]
+end
+
+local function press(player: any, ready: boolean): string?
+	clock += 100
+	return (MatchEntryService.request(player, { ready = ready }, clock))
+end
+
+local function nextPhase()
+	RoundService.step(RoundService.snapshot().endsAt)
+	task.wait()
+end
+
+local function until_(done: () -> boolean): boolean
+	local stop = os.clock() + 10
+	while not done() and os.clock() < stop do
+		task.wait()
+	end
+	return done()
+end
+
+local function inMatch(): { [number]: boolean }
+	local set: { [number]: boolean } = {}
+	for _, id in RoundService.snapshot().participants do
+		set[id] = true
+	end
+	return set
+end
+
+-- Who is in `after` and not in `before`.
+local function added(before: { [number]: boolean }, after: { [number]: boolean }): { number }
+	local list = {}
+	for id in after do
+		if not before[id] then
+			table.insert(list, id)
+		end
+	end
+	return list
+end
+
+local function cardsOf(id: number): { string }
+	local hand = HandService.handOf(id)
+	return if hand then table.clone(hand.cards) else {}
+end
+
+local function characterOf(id: number): string?
+	local hand = HandService.handOf(id)
+	return if hand then hand.character else nil
+end
+
+local quiet: any = {
+	FireClient = function() end,
+	FireAllClients = function() end,
+}
+local serviceDeps: any = HandService.defaults({ HandState = quiet, CardPlayed = quiet }, playerOf)
+local roundDeps: any = HandRounds.defaults(playerOf)
+local draftDeps: any = table.clone(DraftService.Defaults)
+for _, deps in { serviceDeps, roundDeps } do
+	deps.enabled = function()
+		return enabled
+	end
+end
+draftDeps.handsOn = serviceDeps.enabled
+draftDeps.sendOffers = function() end
+HandService.use(serviceDeps)
+HandRounds.use(roundDeps)
+DraftService.use(draftDeps)
+
+local serverLeft: ((player: any) -> ())? = nil
+HandService.start({
+	PlayerAdded = { Connect = function() end } :: any,
+	PlayerRemoving = {
+		Connect = function(_self: any, handler: (player: any) -> ())
+			serverLeft = handler
+		end,
+	} :: any,
+})
+local stopDraft = RoundService.onPhase(DraftService.phase)
+HandRounds.start()
+BotService.start()
+
+afterAll(function()
+	for _, player in players do
+		press(player, false)
+	end
+	until_(function() -- no player left: BotService sends its bots home
+		return next(BotService.list()) == nil
+	end)
+	for _ = 1, 5 do
+		if RoundService.phase() ~= "Intermission" then
+			nextPhase()
+		end
+	end
+	enabled = false
+	stopDraft()
+	for _, model in models do
+		model:Destroy()
+	end
+end)
+
+describe("BotService with hands on", function()
+	local me, pal = fakePlayer(ME, "CapyBaraBa"), fakePlayer(PAL, "Forge")
+
+	it("fills the match with bots that play their cards as they spawn", function()
+		press(me, true)
+		press(pal, true)
+		RoundService.step(workspace:GetServerTimeNow())
+		expect(until_(function()
+			return #RoundService.snapshot().participants == FULL
+		end)).toBe(true)
+		nextPhase()
+		expect(RoundService.phase()).toBe("Round")
+		for id in BotService.list() do
+			expect(until_(function()
+				return #cardsOf(id) < FIRST
+			end)).toBe(true)
+		end
+		expect(#cardsOf(ME)).toBe(FIRST)
+	end)
+
+	it("moves a leaver's hand and character card to the bot that takes the slot", function()
+		nextPhase()
+		expect(RoundService.phase()).toBe("Draft")
+		local before, held = inMatch(), cardsOf(ME)
+		expect(#held).toBe(FIRST + LATER)
+		expect(press(me, false)).toBe("Leave")
+		local new = added(before, inMatch())
+		expect(#new).toBe(1)
+		expect(cardsOf(new[1])).toEqual(held)
+		expect(characterOf(new[1])).toBe("HotSpring")
+		expect(HandService.handOf(ME)).toBeNil()
+	end)
+
+	it("deals 3 to a player back from the menu, and drops the hand of the bot that made room", function()
+		local before = inMatch()
+		expect(press(me, true)).toBe("Join")
+		nextPhase()
+		expect(RoundService.phase()).toBe("Round")
+		expect(#cardsOf(ME)).toBe(LATER)
+		expect(characterOf(ME)).toBe("HotSpring")
+		local gone = added(inMatch(), before)
+		expect(#gone).toBe(1)
+		expect(HandService.handOf(gone[1])).toBeNil()
+	end)
+
+	it("adds no second bot for a player who is knocked out and leaves again with nothing won (#135)", function()
+		expect(RoundService.snapshot().wins[ME] or 0).toBe(0)
+		me.Character.Humanoid.Health = 0 -- knocked out, then the menu
+		expect(until_(function()
+			return table.find(RoundService.snapshot().knockoutOrder, ME) ~= nil
+		end)).toBe(true)
+		local before = inMatch()
+		expect(press(me, false)).toBe("Leave")
+		expect(added(before, inMatch())).toEqual({})
+		expect(#RoundService.snapshot().participants).toBe(FULL - 1)
+		expect(HandService.handOf(ME)).toBeNil()
+	end)
+
+	it("keeps the hand for the bot when the player leaves the server, and deals 3 on a rejoin", function()
+		expect(press(me, true)).toBe("Join") -- someone has to stay for a takeover
+		nextPhase()
+		expect(RoundService.phase()).toBe("Draft")
+		expect(HandService.handOf(ME)).toBeNil() -- no deal between rounds: theirs comes at the round start
+		local before, held = inMatch(), cardsOf(PAL)
+		pal.Parent = nil
+		assert(serverLeft, "HandService listens for leavers")(pal) -- the hands hear of it before the round loop does
+		RoundService.playerLeaving(PAL)
+		local new = added(before, inMatch())
+		expect(#new).toBe(1)
+		expect(cardsOf(new[1])).toEqual(held)
+		task.wait()
+		expect(HandService.handOf(PAL)).toBeNil()
+		local back = fakePlayer(PAL) -- the save isn't loaded yet; the character card is still theirs
+		expect(press(back, true)).toBe("Join")
+		nextPhase()
+		expect(RoundService.phase()).toBe("Round")
+		expect(#cardsOf(ME)).toBe(LATER)
+		expect(#cardsOf(PAL)).toBe(LATER)
+		expect(characterOf(PAL)).toBe("PaperPlateArmor")
+	end)
+end)
+
+return nil
