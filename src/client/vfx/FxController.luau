@@ -1,7 +1,8 @@
 --!strict
 -- Wires the fire, hit, curse and pop-up feedback (#7, #23) to the server's events:
 --   HitLanded   -> HitFeedback (hitmarker, victim flash, hit-stop, shake; tuned per weapon by HitFeel),
---                  CombatFx.playHit (burst, plus the heavy anime burst for the Noodle Sniper) and the hit sound;
+--                  CombatFx.playHit (burst, plus the heavy anime burst for the Noodle Sniper), the hit sound, and
+--                  HurtFlash (the red screen edge) when it hit you and your shield is not still up;
 --                  a headshot (#115) turns the marker orange-red, swaps the burst for HeadshotFx's sparks and adds the
 --                  sting
 --   Knockout    -> Callouts (knockout, two-for-one, Leader down)
@@ -22,6 +23,7 @@ local Sfx = require(script.Parent.Parent.sfx.Sfx)
 local CombatFx = require(script.Parent.CombatFx)
 local CurseFx = require(script.Parent.CurseFx)
 local HitFeedback = require(script.Parent.HitFeedback)
+local HurtFlash = require(script.Parent.HurtFlash)
 local MelonHead = require(script.Parent.MelonHead)
 local VfxWarm = require(script.Parent.VfxWarm)
 local Viewmodel = require(script.Parent.Viewmodel.Viewmodel)
@@ -44,7 +46,9 @@ function FxController.onHitLanded(payload: Types.HitLandedPayload)
 		return
 	end
 	local plan, sparked = HitFeedback.onHit(payload)
-	local userId, still = Players.LocalPlayer.UserId, GuiService.ReducedMotionEnabled
+	local localPlayer, still = Players.LocalPlayer, GuiService.ReducedMotionEnabled
+	local userId = localPlayer.UserId
+	HurtFlash.show(localPlayer:WaitForChild("PlayerGui"), HurtFlash.strength(payload, userId), still)
 	local shown = CombatFx.playHit(payload, userId, cameraPosition(), plan.tier.ring, still, sparked)
 	if shown or plan.marker or plan.hurt then
 		Sfx.play(plan.tier.sound, plan.volume)
@@ -99,6 +103,9 @@ function FxController.start()
 		Remotes.Knockout.OnClientEvent:Connect(FxController.onKnockout),
 		Remotes.RoundState.OnClientEvent:Connect(Callouts.onRoundState),
 		Remotes.CurseState.OnClientEvent:Connect(FxController.onCurseState),
+		-- The red edge never carries over into a new phase or onto the player you watch.
+		Remotes.RoundState.OnClientEvent:Connect(HurtFlash.clear),
+		Players.LocalPlayer:GetAttributeChangedSignal("Spectating"):Connect(HurtFlash.clear),
 	}
 	Callouts.start()
 	Sfx.preload()
@@ -117,6 +124,7 @@ function FxController.stop()
 	end
 	CombatFx.reset()
 	HitFeedback.stop()
+	HurtFlash.clear()
 	MelonHead.stop()
 	CurseFx.stop()
 	Callouts.stop()
