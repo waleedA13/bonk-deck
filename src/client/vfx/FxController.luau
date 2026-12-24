@@ -1,15 +1,15 @@
 --!strict
--- Wires the fire, hit, curse and announcer feedback (#7, #23) to the server's events:
+-- Wires the fire, hit, curse and pop-up feedback (#7, #23) to the server's events:
 --   HitLanded   -> HitFeedback (hitmarker, victim flash, hit-stop, shake; tuned per weapon by HitFeel),
 --                  CombatFx.playHit (burst, plus the heavy anime burst for the Noodle Sniper) and the hit sound;
 --                  a headshot (#115) turns the marker orange-red, swaps the burst for HeadshotFx's sparks and adds the
 --                  sting
---   Knockout    -> Announcer (knockout, two-for-one, Leader down)
---   RoundState  -> Announcer (round start, round winner or nobody, match win)
---   CurseState  -> CurseFx (Sauce Trail splats, Butter Fingers icons) and the announcer's "Leader cursed" call
+--   Knockout    -> Callouts (knockout, two-for-one, Leader down)
+--   RoundState  -> Callouts (round start, round winner or nobody, match win)
+--   CurseState  -> CurseFx (Sauce Trail splats, Butter Fingers icons) and the "Leader cursed" callout
 --   shotFired(FirePayload) -> Viewmodel.shot + CombatFx.playShot: #4's client calls this next to
 --                             Remotes.Fire:FireServer, so your gun kicks and puffs at once
--- Every sound and announcer call has a visual twin (marker, burst, icon, caption), so the game reads with sound off.
+-- Every sound has a visual twin (marker, burst, icon, pop-up), so the game reads with sound off.
 
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
@@ -17,7 +17,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Types = require(ReplicatedStorage.Shared.Types)
-local Announcer = require(script.Parent.Parent.sfx.Announcer)
+local Callouts = require(script.Parent.Parent.ui.Callouts.Callouts)
 local Sfx = require(script.Parent.Parent.sfx.Sfx)
 local CombatFx = require(script.Parent.CombatFx)
 local CurseFx = require(script.Parent.CurseFx)
@@ -57,12 +57,12 @@ end
 
 function FxController.onKnockout(payload: Types.KnockoutPayload)
 	local leader = Workspace:GetAttribute("Leader")
-	Announcer.onKnockout(payload, if typeof(leader) == "number" and leader ~= 0 then leader else nil)
+	Callouts.onKnockout(payload, if typeof(leader) == "number" and leader ~= 0 then leader else nil)
 end
 
 function FxController.onCurseState(payload: Types.CurseStatePayload)
 	if #CurseFx.onCurseState(payload) > 0 then
-		Announcer.call("LeaderCursed")
+		Callouts.call("LeaderCursed")
 	end
 end
 
@@ -97,7 +97,7 @@ function FxController.start()
 	connections = {
 		Remotes.HitLanded.OnClientEvent:Connect(FxController.onHitLanded),
 		Remotes.Knockout.OnClientEvent:Connect(FxController.onKnockout),
-		Remotes.RoundState.OnClientEvent:Connect(Announcer.onRoundState),
+		Remotes.RoundState.OnClientEvent:Connect(Callouts.onRoundState),
 		Remotes.CurseState.OnClientEvent:Connect(FxController.onCurseState),
 	}
 	Sfx.preload()
@@ -118,7 +118,7 @@ function FxController.stop()
 	HitFeedback.stop()
 	MelonHead.stop()
 	CurseFx.stop()
-	Announcer.stop()
+	Callouts.stop()
 	Sfx.stop()
 end
 
