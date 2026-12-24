@@ -66,15 +66,15 @@ AwardsScreen.Images = {
 
 -- The screen's own pictures (rbxassetid). Trays and signs stretch only in their middles.
 AwardsScreen.Parts = {
-	Tray = "",
-	MyTray = "", -- pink, in a white rim
-	NameSign = "",
-	StatSign = "",
-	Title = "",
-	Chain = "", -- repeats downwards
-	Belt = "", -- these two repeat sideways
-	Rail = "",
-	Brain = "",
+	Tray = "rbxassetid://101758634785703",
+	MyTray = "rbxassetid://114695134311918", -- pink, in a white rim
+	NameSign = "rbxassetid://126972848481839",
+	StatSign = "rbxassetid://140267082739685",
+	Title = "rbxassetid://128402234472970",
+	Chain = "rbxassetid://110302374228472", -- repeats downwards
+	Belt = "rbxassetid://131376619577289", -- these two repeat sideways
+	Rail = "rbxassetid://86150815763655",
+	Brain = "rbxassetid://115828882840829",
 }
 
 type Step = (t: number) -> () -- puts one piece where it belongs `t` seconds in
