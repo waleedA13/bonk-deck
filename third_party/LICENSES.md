@@ -57,3 +57,58 @@ Modelled in Blender for this game from our own drawings, not from the pack or an
 | 108652124188507 | 114529709476804 | BD_BoardNoodles_B3_sRGB | 1,772 | `Murals/MenuBoard_N/NoodlesB3` and its copy in `Props/SpawnScreens/MiniMenu_SpawnScreen6/TileIcon_noodles` |
 
 The first pizza upload (97120738442199) stored linear colours and showed too dark; it is not used and can be archived.
+
+## Card backgrounds (#111, original, not from the pack)
+
+Our own art for full cards (`UiKit.CARD_PICTURES`): drawn for this game from our own brief (image-generated, then cut out and recoloured with a script). References were study only (HANDOFF rule 8). Uploaded on 2026-12-22, private, owned by the group 237084865.
+
+| Decal id | Image id | Image | Use |
+|---|---|---|---|
+| 130391356674700 | 72975115583885 | BonkDeck_Card_Mid | background of a Mid card |
+| 74824384849294 | 86861387704772 | BonkDeck_Card_Based | background of a Based card |
+| 91451973910750 | 109933084793235 | BonkDeck_Card_Goated | background of a Goated card |
+
+## Pack opening screen (#111, original, not from the pack)
+
+Our own art for `src/client/ui/Packs/`: drawn for this game as concept sheets from our own brief (image-generated, then cut and cleaned with `tools/blender/packs/`), and models made in Blender from those sheets. References were study only (HANDOFF rule 8). Private, owned by the group 237084865, names starting `BonkDeck_Packs_`. The code uses the Image and mesh ids in `PacksArt.luau`; the Decal ids below are what the upload page shows.
+
+| Decal id | Image | Use |
+|---|---|---|
+| 123325751146175 | MachineCabinet | machine body texture |
+| 75130556723070 | MachineDetails | sign, bulbs, button, rail, straw and glass texture |
+| 81433096997912 | CardPack | card pack texture |
+| 86914627533882 | Arrow | arrow on the odds panel |
+| 131764196219312 | Backdrop | screen backdrop |
+| 90317533395382 | Bits | food bits and stars sheet |
+| 116149356215327 | Burst | zigzag burst behind a card |
+| 88873084679370 | CardBack | card back |
+| 140607148505872 | Emblems | rarity emblems and the PACKS icon |
+| 105607487652446 | Glow | soft glow |
+| 73324454973936 | OddsPanel | odds panel |
+| 72404090738504 | OddsRow | odds row strip |
+| 134983749801659 | Plates | button plates |
+| 123953738382901 | Rays | light rays |
+| 104997851875582 | Ring | shockwave ring flipbook |
+| 99039079709181 | Shine | card shine |
+| 90352565549430 | Stickers | sticker plate in each rarity colour |
+| 126835890373871 | Streaks | speed streaks |
+| 136691049647755 | TrayLight | tray light |
+
+Models, imported with Studio's 3D importer on 2026-12-20 (the importer names each one after its file in `tools/blender/packs/export/`):
+
+| Mesh id | File | Use |
+|---|---|---|
+| 76695132284275 | Cabinet.glb | machine body |
+| 121111561928464 | Sign.glb | sign |
+| 136873764038003 | BulbsA.glb | bulbs, first half |
+| 79743421975773 | BulbsB.glb | bulbs, second half |
+| 120951745839072 | Rail.glb | pack rail |
+| 120517384692936 | Shine.glb | glass shine |
+| 131672434179903 | Straw.glb | straw |
+| 74232197584291 | Button.glb | vend button |
+| 116154823123010 | Button_Outline.glb | button outline |
+| 125825961020629 | Machine_Outline.glb | machine outline |
+| 102238827688832 | CardPack.glb | card pack |
+| 115209604884510 | CardPack_Outline.glb | card pack outline |
+| 121520472166402 | PackStrip.glb | the strip torn off the pack (imported 2026-12-22) |
+| 98884379807177 | PackBody.glb | the pack after the tear (imported 2026-12-22) |
