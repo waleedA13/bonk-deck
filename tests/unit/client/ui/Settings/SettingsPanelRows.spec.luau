@@ -13,13 +13,14 @@ local describe = JestGlobals.describe
 local it = JestGlobals.it
 local expect = JestGlobals.expect
 
+local PHONE = Vector2.new(568, 262) -- 568x320 under the top bar
+
 describe("SettingsPanel", function()
 	it("keeps its rows at least 44 px tall on the smallest phone", function()
 		for _, tab in SettingsModel.TABS do
 			-- a touch-only toggle shares a line (below), so a keyboard's rows are every device's lines
 			local lines = #SettingsModel.itemsIn(tab, Enum.PreferredInput.KeyboardAndMouse)
-			-- 568x320 leaves 262 px under the top bar; 38 of them go to the tag, the tabs and the shadow
-			local scale = math.min(1, (262 - 38) / SettingsPanel.height(lines))
+			local scale = SettingsPanel.scale(PHONE, SettingsPanel.height(lines), 0)
 			expect(SettingsPanel.ROW * scale).toBeGreaterThanOrEqual(UiStyle.MinTouch)
 		end
 	end)
@@ -32,9 +33,11 @@ describe("SettingsPanel", function()
 		panel.show(SettingsModel.defaults(), false) -- fits it to the screen, which places it
 		local drop = panel.frame.Position.Y.Offset
 		local lines = #SettingsModel.itemsIn(SettingsModel.TABS[1], Enum.PreferredInput.KeyboardAndMouse)
-		local scale = (262 - 38) / SettingsPanel.height(lines)
-		expect(38 / 2 + drop).toBeGreaterThanOrEqual(SettingsPanel.ROW / 2 * scale) -- half a tab is above the window
-		expect(38 / 2 - drop).toBeGreaterThanOrEqual(7 * scale) -- the shadow is below it
+		local height = SettingsPanel.height(lines)
+		local scale = SettingsPanel.scale(PHONE, height, 0)
+		local free = (PHONE.Y - height * scale) / 2 -- above and below the window, before it moves down
+		expect(free + drop).toBeGreaterThanOrEqual(SettingsPanel.ROW / 2 * scale) -- half a tab is above the window
+		expect(free - drop).toBeGreaterThanOrEqual(7 * scale) -- the shadow is below it
 		parent:Destroy()
 	end)
 

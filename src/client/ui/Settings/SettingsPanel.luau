@@ -58,6 +58,12 @@ function SettingsPanel.height(lines: number): number
 	return TOP + lines * (ROW + GAP) - GAP + BOTTOM
 end
 
+-- How far a window that tall shrinks to fit `screen`, with `room` px beside it. Room for the tag and tabs above (25)
+-- and the shadow below (7), plus a little air; never below 0.4, so a zero-sized screen at Play start can't hide it.
+function SettingsPanel.scale(screen: Vector2, height: number, room: number): number
+	return math.clamp(math.min((screen.X - 24) / (WIDTH + room), (screen.Y - 38) / height), 0.4, 1)
+end
+
 export type Panel = {
 	frame: Frame,
 	first: GuiObject, -- the first control, for GuiService.SelectedObject on gamepad
@@ -344,11 +350,8 @@ function SettingsPanel.new(
 		end
 		local height = SettingsPanel.height(rows)
 		holder.Size = UDim2.fromOffset(WIDTH, height)
-		local screen = parent.AbsoluteSize
-		-- Room for the tag and tabs above (25) and the shadow below (7), plus a little air; never below 0.4, so a
-		-- zero-sized screen at Play start can't hide it.
 		local room = if back.Visible then BACK_ROOM else 0
-		fitScale.Scale = math.clamp(math.min((screen.X - 24) / (WIDTH + room), (screen.Y - 38) / height), 0.4, 1)
+		fitScale.Scale = SettingsPanel.scale(parent.AbsoluteSize, height, room)
 		-- Window and slab centred together, 6 px low: the tag and tabs stick out more above than the shadow below.
 		holder.Position = UDim2.new(0.5, -room / 2 * fitScale.Scale, 0.5, 6)
 	end
