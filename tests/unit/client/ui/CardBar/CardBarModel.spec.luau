@@ -185,7 +185,12 @@ describe("CardBarModel.value", function()
 	end)
 
 	it("shows each pack card's number on a stacked card (#205)", function()
-		local values: { [string]: string } = { SnackBreak = "+3", MainCharacterEnergy = "+35%", UnderdogArc = "+15%" }
+		local values: { [string]: string } = {
+			SnackBreak = "+3",
+			MainCharacterEnergy = "+35%",
+			UnderdogArc = "+15%",
+			GravityIsOptional = "-75%",
+		}
 		for id, value in values do
 			local card = Cards.get(id)
 			assert(card, `{id} is missing from the catalog`)

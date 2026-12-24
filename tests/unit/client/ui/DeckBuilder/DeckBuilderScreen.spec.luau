@@ -190,14 +190,19 @@ describe("DeckBuilderScreen", function()
 	end)
 
 	it("keeps the longest words of the pack cards whole on a phone", function()
-		-- CHARACTER is 72 px wide and UNDERDOG 65 at 14 px: at that size from the Galaxy A06 up, smaller below it
-		local words: { [string]: number } = { MainCharacterEnergy = 72, UnderdogArc = 65 }
+		-- CHARACTER is 72 px wide, UNDERDOG 65 and OPTIONAL 60 at 14 px: at that size from the Galaxy A06 up, smaller below it
+		local words: { [string]: number } = { MainCharacterEnergy = 72, UnderdogArc = 65, GravityIsOptional = 60 }
 		for size, smallest in { [Vector2.new(669, 280)] = 14, [Vector2.new(568, 262)] = 11 } do
 			local gui, body = menuBody(size)
 			local screen = DeckBuilderScreen.new(body, parts(), NO_OP)
 			local owned = { level = 1, dupes = 0 }
 			local b = DeckBuilderModel.new({
-				ownedCards = { MainCharacterEnergy = owned, UnderdogArc = owned, Zoomies = owned },
+				ownedCards = {
+					MainCharacterEnergy = owned,
+					UnderdogArc = owned,
+					GravityIsOptional = owned,
+					Zoomies = owned,
+				},
 				decks = {},
 			})
 			DeckBuilderScreen.draw(screen, b, { text = "ADD 25 MORE CARDS", kind = "Problem", canSave = false })
