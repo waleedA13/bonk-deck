@@ -46,20 +46,16 @@ HudModel.Sizes = table.freeze({
 
 HudModel.HP_SHADOW = 3 -- px, the hard ink shadow, down and right
 HudModel.HP_BORDER = 7 -- px, ink, white, ink: the die-cut border of the phone buttons
-HudModel.HP_MIN_RIGHT = 70 -- px, where the heart and number stop, with room for two digits
+HudModel.HP_TAG = 63 -- px, the heart and two digits
+local HP_GAP = 7 -- px, between them and the end of the fill
 
-export type HealthColors = { fill: Color3, empty: Color3 }
-
-local function healthStop(share: number, fill: string, empty: string)
-	return { share = share, colors = { fill = Color3.fromHex(fill), empty = Color3.fromHex(empty) } }
-end
 local HEALTH_STOPS = {
-	healthStop(1, "#61ED65", "#195939"),
-	healthStop(0.7, "#FFDB28", "#76561A"),
-	healthStop(0.45, "#FF9127", "#833A1F"),
-	healthStop(0.3, "#FF5E2D", "#802327"),
-	healthStop(0.2, "#FF393E", "#7C1D30"),
-	healthStop(0.05, "#F52239", "#621526"),
+	{ share = 1, color = Color3.fromHex("#61ED65") },
+	{ share = 0.7, color = Color3.fromHex("#FFDB28") },
+	{ share = 0.45, color = Color3.fromHex("#FF9127") },
+	{ share = 0.3, color = Color3.fromHex("#FF5E2D") },
+	{ share = 0.2, color = Color3.fromHex("#FF393E") },
+	{ share = 0.05, color = Color3.fromHex("#F52239") },
 }
 
 local function finite(n: number): boolean
@@ -174,18 +170,17 @@ function HudModel.health(current: number, max: number): (number, boolean)
 	return share, share <= HudModel.LOW_HEALTH
 end
 
--- The bar's fill and its empty part, green to yellow to orange to red (RIVALS' bar, our colours).
-function HudModel.healthColors(share: number): HealthColors
+-- The bar's fill, green to yellow to orange to red (RIVALS' bar, our colours).
+function HudModel.healthColor(share: number): Color3
 	local above = HEALTH_STOPS[1]
 	for _, below in HEALTH_STOPS do
 		if share >= below.share then
 			local t = if above == below then 0 else (above.share - share) / (above.share - below.share)
-			local a, b = above.colors, below.colors
-			return { fill = a.fill:Lerp(b.fill, t), empty = a.empty:Lerp(b.empty, t) }
+			return above.color:Lerp(below.color, t)
 		end
 		above = below
 	end
-	return above.colors
+	return above.color
 end
 
 -- How long the bar is, in design px: shorter on a narrow phone, where it would run into the round timer.
@@ -200,9 +195,12 @@ function HudModel.trackSize(width: number): Vector2
 	return Vector2.new(width - edges, HudModel.Sizes.Vitals.Y - edges)
 end
 
--- Where the heart and number end, in px from the track's left: inside the end of the fill, until they would run out.
+-- Where the heart and number end, in px from the track's left: inside the end of the fill, or beside it on the empty
+-- part once they don't fit, so they never cover how much is left.
 function HudModel.hpRight(share: number, track: number): number
-	return math.max(math.round(share * track) - 7, HudModel.HP_MIN_RIGHT)
+	local fillEnd = math.round(share * track)
+	local room = HudModel.HP_TAG + HP_GAP
+	return if fillEnd >= room + HP_GAP then fillEnd - HP_GAP else fillEnd + room
 end
 
 -- The health the readout shows. Real health only for this round's body: between fights, and while the body left

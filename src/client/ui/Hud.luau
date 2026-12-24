@@ -237,8 +237,7 @@ local function picture(name: string, image: string, parent: Instance): ImageLabe
 end
 
 -- The bar: RIVALS' long bar with the heart and number riding the end of the fill, in the die-cut sticker frame of our
--- phone buttons. The fill slides from green to red over a dark shade of the same colour, with a white damage chunk
--- behind it.
+-- phone buttons. The fill slides from green to red over ink, with a white damage chunk behind it.
 local function buildVitals(root: Frame)
 	local vitals = empty("Vitals", root)
 	local function pill(name: string, inset: number, color: Color3): Frame
@@ -511,7 +510,7 @@ local function setBeating(hud: Hud, on: boolean)
 	end
 end
 
--- The moment of a hit: the number pops, and a star breaks out where the lost part starts, if that is wide enough.
+-- The moment of a hit: the number pops, and a star breaks out past it and the fill, if the lost part is wide enough.
 local BURST_SIZE = 26 -- px
 local function burst(hud: Hud, share: number, lost: number)
 	hud.hpJolt.Scale = 1.18
@@ -520,7 +519,8 @@ local function burst(hud: Hud, share: number, lost: number)
 		return
 	end
 	local star = hud.hpBurst
-	star.Position = UDim2.new(share, BURST_SIZE / 2 + 2, 0.5, 0)
+	local past = math.max(share * hud.hpTrack, HudModel.hpRight(share, hud.hpTrack))
+	star.Position = UDim2.new(0, past + BURST_SIZE / 2 + 2, 0.5, 0)
 	star.Size = UDim2.fromOffset(BURST_SIZE, BURST_SIZE)
 	star.ImageTransparency = 0
 	star.Visible = true
@@ -542,15 +542,14 @@ function Hud.setHealth(hud: Hud, current: number, max: number)
 	hud.hpFill.Visible = share > 0
 	placeTag(hud);
 	(hud.hpTag:FindFirstChild("Heart") :: ImageLabel).Visible = share > 0
-	local colors = HudModel.healthColors(share)
-	local track, face = hud.hpFill.Parent :: Frame, hud.hpFill:FindFirstChild("Face") :: Frame
-	track.BackgroundColor3 = colors.empty
-	local shine = colors.fill:Lerp(Color3.new(1, 1, 1), 0.35);
+	local color = HudModel.healthColor(share)
+	local face = hud.hpFill:FindFirstChild("Face") :: Frame
+	local shine = color:Lerp(Color3.new(1, 1, 1), 0.35);
 	(face:FindFirstChildOfClass("UIGradient") :: UIGradient).Color = ColorSequence.new({ -- one hard band, no blend
 		ColorSequenceKeypoint.new(0, shine),
 		ColorSequenceKeypoint.new(0.3, shine),
-		ColorSequenceKeypoint.new(0.31, colors.fill),
-		ColorSequenceKeypoint.new(1, colors.fill),
+		ColorSequenceKeypoint.new(0.31, color),
+		ColorSequenceKeypoint.new(1, color),
 	})
 	setBeating(hud, low and share > 0 and not hud.options.reducedMotion)
 	local state = hud.chipTween and hud.chipTween.PlaybackState
