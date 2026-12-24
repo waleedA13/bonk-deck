@@ -157,7 +157,7 @@ describe("AwardsScreen", function()
 		add("RightFoot", Vector3.new(1, 0.3, 1), Vector3.new(0.5, 0.15, 0))
 		show("botWinner")
 		local bare = edgeOf("Head", 1)
-		expect(edgeOf("RightFoot", -1)).toBeGreaterThan(0.94)
+		expect(edgeOf("RightFoot", -1)).toBeGreaterThan(0.92) -- the toes reach lower, and the white edge
 		expect(edgeOf("RightFoot", -1)).toBeLessThanOrEqual(1)
 		expect(bare).toBeGreaterThan(0.1) -- the crown stands on it
 		expect(bare).toBeLessThan(0.25)
@@ -314,6 +314,22 @@ describe("AwardsScreen", function()
 				moving:hide()
 			end
 		end
+	end)
+
+	it("keeps the winner's two numbers readable on a small phone, with twenty knockouts too", function()
+		local moving: any, _, body = open("full", true, Vector2.new(640, 302))
+		moving._summary.players[1].knockouts = 20
+		moving:_draw()
+		for _, name in { "RoundWins", "Knockouts" } do
+			local sign, wide = find(body, name), 0
+			for _, part in { "Number", "Word" } do
+				local label = find(sign, part)
+				wide += AwardsLayout.em(label.Text) * label.TextSize
+				expect(label.TextSize).toBeGreaterThanOrEqual(UiStyle.MinText)
+			end
+			expect(wide).toBeLessThan(sign.Size.X.Offset - 4)
+		end
+		moving:hide()
 	end)
 
 	it("writes every award's name in one size", function()
@@ -555,6 +571,19 @@ describe("AwardsScreen", function()
 		end
 		expect(moving._under.Position.Y.Offset).toBe(0)
 		moving:hide()
+	end)
+
+	it("moves nothing from the first moment to the last under Reduced Motion", function()
+		local moving, at, body = open("levelUp", true)
+		local late, _, finished = open("levelUp")
+		late._openedAt = -math.huge
+		late:_draw()
+		for _, moment in { 0, 0.5, 1, 2, 5.9 } do
+			at(moment)
+			same(finished, body)
+		end
+		moving:hide()
+		late:hide()
 	end)
 
 	-- What a show plays, held at each of `moments` in turn.

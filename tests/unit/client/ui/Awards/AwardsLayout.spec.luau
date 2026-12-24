@@ -106,6 +106,22 @@ describe("AwardsLayout.split", function()
 		expect(text).toBe("Bean\nBean2020")
 	end)
 
+	it("cuts at a capital, a number or an underscore while the lines have room, and only then inside a word", function()
+		for _, name in
+			{
+				{ "BeanBeanBeanBean2020", "BeanBeanBean\nBean2020" },
+				{ "CaptainMoonwalker_99", "Captain\nMoonwalker_99" },
+				{ "moonwalker20202020", "moonwalker\n20202020" },
+				{ "long_moonwalker", "long_\nmoonwalker" },
+			}
+		do
+			expect((AwardsLayout.split(name[1], 8))).toBe(name[2])
+		end
+		local text, em = AwardsLayout.split("CaptainMoonwalker_99", 7)
+		expect(em).toBeLessThanOrEqual(7)
+		expect(#string.split(text, "\n")).toBe(2)
+	end)
+
 	it("never cuts through a letter that takes more than one byte", function()
 		local text = AwardsLayout.split("ééééééééééééééé")
 		for _, part in string.split(text, "\n") do
@@ -215,6 +231,22 @@ describe("AwardsLayout.fit", function()
 				end
 			end
 		end
+	end)
+
+	it("breaks no word of six 20-letter names on the Galaxy A06", function()
+		local l = AwardsLayout.fit(SCREENS[3], LONG, nil)
+		local shown = {}
+		for i, card in l.cards do
+			shown[i] = AwardsLayout.cardName(card.rect, l.rows, LONG[i])
+		end
+		expect(shown).toEqual({
+			"NoodleKing\nTheGreat20",
+			"BeanBeanBean\nBean2020",
+			"xXDragon\nSlayer2012Xx",
+			"Captain\nMoonwalker_99",
+			"Professor\nPancakes123",
+			"QueenOfThe\nCafeteria7",
+		})
 	end)
 
 	it("keeps six of the widest possible names on their cards", function()

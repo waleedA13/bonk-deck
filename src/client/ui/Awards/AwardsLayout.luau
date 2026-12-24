@@ -118,7 +118,7 @@ end
 -- A name ready to draw, how wide its widest line is (in text sizes) and how many lines it takes. A long one is cut
 -- in two where the halves are most alike, or at a space or a capital near there: a label would shrink it instead of
 -- breaking it. Halves narrower than the card's own word all count the same.
-function AwardsLayout.split(name: string): (string, number, number)
+function AwardsLayout.split(name: string, _room: number?): (string, number, number)
 	local whole = AwardsLayout.em(name)
 	if whole <= ONE_LINE_EM then
 		return name, whole, 1
