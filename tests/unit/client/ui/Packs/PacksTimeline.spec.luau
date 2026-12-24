@@ -262,6 +262,17 @@ describe("a card's reveal", function()
 		end
 	end)
 
+	it("grows the summary's cards from where the reveals leave them", function()
+		local start = PacksTimeline.sample(PacksTiming.Summary, 0, 0)
+		local held = PacksTimeline.sample(PacksTiming.Summary, 0.59, 0)
+		for i = 1, 3 do
+			local from, to = start[`Face{i}`], held[`Face{i}`]
+			expect({ from.sx, from.sy, from.x, from.y }).toEqual({ 0.82, 0.82, (i - 2) * 552, 0 })
+			expect({ to.sx, to.sy, to.x }).toEqual({ 0.98, 0.98, (i - 2) * 552 })
+			expect(start[`Halo{i}`].sx).toBe(0.8)
+		end
+	end)
+
 	it("ends its glow where the resting card's halo is, so nothing blinks between cards", function()
 		for name in FLIPS do
 			for _, layer in { "FocusGlow", "CalmGlow" } do
