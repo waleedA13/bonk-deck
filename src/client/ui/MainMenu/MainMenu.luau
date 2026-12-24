@@ -92,6 +92,7 @@ export type Menu = {
 	tabs: Frame, -- the icon tabs across the top of every page but Home
 	tabFaces: { [string]: TextButton }, -- by the page each one opens
 	compact: boolean?,
+	titleLeft: boolean?, -- page titles sit top left, clear of the page icons
 	introRunning: boolean, -- while true the intro owns the logo's position
 	callbacks: Callbacks,
 }
@@ -185,6 +186,22 @@ local CREAM = UiStyle.World.CreamFloor -- every menu button's face; gold (Colors
 local ICONS: { [string]: MenuIcons.Name } =
 	{ PLAY = "Play", DECK = "Cards", CHARACTERS = "Characters", SETTINGS = "Settings", STORE = "Store", BACK = "Back" }
 
+-- The icon takes the left `share` of a button and the word the rest, so neither covers the other.
+local function placeIcon(button: Instance, share: number, size: number)
+	local inner = 1 - share -- what the padding leaves: positions and sizes below are shares of that
+	local padding = button:FindFirstChildOfClass("UIPadding")
+	if padding then
+		padding.PaddingLeft = UDim.new(share, 0)
+	end
+	-- The shine still spans the whole block, not just the padded part.
+	local shine = button:FindFirstChild("Shine") :: Frame
+	shine.Position = UDim2.fromScale((0.5 - share) / inner, 0)
+	shine.Size = UDim2.new(1 / inner, -14, 0, 5)
+	local icon = button:FindFirstChild("Icon") :: ImageLabel
+	icon.Position = UDim2.fromScale((0.1 - share) / inner, 0.5) -- a tenth in from the block's left edge
+	icon.Size = UDim2.fromScale(size, size)
+end
+
 -- A kit button on a hard ink shadow, in a centred holder whose UIScale carries hover, press and pop.
 local function slab(
 	menu: Menu,
@@ -248,18 +265,9 @@ local function slab(
 	end
 	local iconName = ICONS[text]
 	if iconName then
-		-- The icon takes the left fifth of the button and the word the rest, so neither covers the other.
-		local padding = button:FindFirstChildOfClass("UIPadding")
-		if padding then
-			padding.PaddingLeft = UDim.new(0.2, 0)
-		end
-		-- The shine still spans the whole block, not just the padded part.
-		shine.Position = UDim2.fromScale(0.375, 0)
-		shine.Size = UDim2.new(1.25, -14, 0, 5)
 		local icon = MenuIcons.add(button, iconName :: MenuIcons.Name)
 		icon.AnchorPoint = Vector2.new(0.5, 0.5)
-		icon.Position = UDim2.fromScale(-0.125, 0.5) -- the middle of that left fifth
-		icon.Size = UDim2.fromScale(1.3, 1.3)
+		placeIcon(button, 0.2, 1.3)
 		icon.Rotation = -6
 		icon.ZIndex = 2
 	end
@@ -825,10 +833,16 @@ function MainMenu.applyScale(menu: Menu, safeArea: Vector2)
 		holder.Size = UDim2.fromOffset(rect.size.X, rect.size.Y)
 		holder.Position = UDim2.new(0.5, rect.position.X, 0, rect.position.Y + rect.size.Y / 2 + drop)
 	end
-	if compact == menu.compact then
+	-- The page icons take the top right, so page titles move to the top left where a centred one would run into them:
+	-- on phones, and on squarer screens such as an iPad.
+	local tab = if compact then 60 else 64 -- 60 design px is 45 px on the smallest phone
+	local tabsWidth = #TABS * tab + (#TABS - 1) * TAB_GAP
+	local besideTabs = safeArea.X / s / 2 - layout.back.position.X - tabsWidth
+	local titleLeft = compact or besideTabs < MenuModel.TITLE_HALF
+	if compact == menu.compact and titleLeft == menu.titleLeft then
 		return
 	end
-	menu.compact = compact
+	menu.compact, menu.titleLeft = compact, titleLeft
 	menu.logo.Size = UDim2.fromOffset(layout.logo.size.X, layout.logo.size.Y)
 	if not menu.introRunning then
 		-- Through the motion module, so a tween still carrying the logo to the old spot is replaced.
@@ -843,30 +857,32 @@ function MainMenu.applyScale(menu: Menu, safeArea: Vector2)
 	menu.heroCard.Size = UDim2.fromOffset(layout.heroCard.X, layout.heroCard.Y)
 	menu.heroCard.Position = UDim2.new(layout.heroX, layout.hero.X * 0.42, 0.52, 0)
 	buildHeroCard(menu)
-	-- On the phone the tabs take the top-right, so page titles move to the top-left.
 	local function placeTitle(heading: TextLabel)
-		heading.AnchorPoint = Vector2.new(if compact then 0 else 0.5, 0)
+		heading.AnchorPoint = Vector2.new(if titleLeft then 0 else 0.5, 0)
 		heading.Position = UDim2.new(
-			if compact then 0 else 0.5,
-			if compact then layout.back.position.X else 0,
+			if titleLeft then 0 else 0.5,
+			if titleLeft then layout.back.position.X else 0,
 			0,
 			layout.title.position.Y
 		)
 		heading.Size = UDim2.fromOffset(layout.title.size.X, layout.title.size.Y)
-		heading.TextXAlignment = if compact then Enum.TextXAlignment.Left else Enum.TextXAlignment.Center
+		heading.TextXAlignment = if titleLeft then Enum.TextXAlignment.Left else Enum.TextXAlignment.Center
 	end
 	placeTitle(menu.title)
-	local tab = if compact then 60 else 64 -- 60 design px is 45 px on the smallest phone
-	menu.tabs.Size = UDim2.fromOffset(#TABS * tab + (#TABS - 1) * TAB_GAP, tab)
+	menu.tabs.Size = UDim2.fromOffset(tabsWidth, tab)
 	menu.tabs.Position = UDim2.new(1, -layout.back.position.X, 0, if compact then 2 else layout.back.position.Y)
 	menu.back.holder.Size = UDim2.fromOffset(layout.back.size.X, layout.back.size.Y)
 	menu.back.holder.Position = UDim2.new(0, layout.back.position.X, 1, -layout.back.position.Y)
 	for _, heading in menu.sideTitles do
 		placeTitle(heading)
 	end
+	-- BACK is a short button on a phone: a smaller arrow with more room, or it covers the B.
+	local iconShare, iconSize = if compact then 0.3 else 0.2, if compact then 1 else 1.3
+	placeIcon(menu.back.button, iconShare, iconSize)
 	for _, back in menu.sideBacks do
 		back.holder.Size = menu.back.holder.Size
 		back.holder.Position = menu.back.holder.Position
+		placeIcon(back.button, iconShare, iconSize)
 	end
 	for _, body in menu.bodies do
 		body.Size = UDim2.fromOffset(layout.body.X, layout.body.Y)
