@@ -10,13 +10,14 @@ local function turn(x: number, y: number, z: number): CFrame
 	return CFrame.Angles(math.rad(x), math.rad(y), math.rad(z))
 end
 
--- By joint name; every other joint rests. The body faces -Z, so its right arm is on the picture's left.
+-- By joint name; every other joint rests. The body faces -Z, so its right arm is on the picture's left. Chosen on our
+-- seven skins and the bots' block body: the skins' arms are so short that a fist straight up ends in the face.
 local POSE: { [string]: CFrame } = {
 	Root = turn(0, 20, 0),
-	Waist = turn(-6, 4, 5),
-	Neck = turn(4, -22, 4), -- back to the camera
-	RightShoulder = turn(25, 0, 140),
-	RightElbow = turn(45, 0, 25),
+	Waist = turn(-6, 4, 8),
+	Neck = turn(4, -22, 2), -- back to the camera
+	RightShoulder = turn(30, 0, 142),
+	RightElbow = turn(0, 0, -20),
 	LeftShoulder = turn(15, -25, -12),
 	LeftElbow = turn(130, 0, 0),
 }

@@ -336,12 +336,11 @@ local function stand(view: ViewportFrame, body: Model): boolean
 	copy:PivotTo(CFrame.new()) -- characters face -Z
 	WinnerPose.apply(copy)
 	copy.Parent = view
-	-- Head and chest alone set the size: a hat or wings may leave the picture instead of shrinking the player.
+	-- Head and hips alone set the size: a hat or wings may leave the picture instead of shrinking the player. Not the
+	-- chest: on most skins that part reaches down to the end of the cape.
 	local top = head.Position.Y + head.Size.Y / 2
-	local chest = copy:FindFirstChild("UpperTorso")
-	local bottom = if chest and chest:IsA("BasePart")
-		then chest.Position.Y - 0.6 * chest.Size.Y
-		else top - 2.5 * head.Size.Y
+	local hips = copy:FindFirstChild("LowerTorso")
+	local bottom = if hips and hips:IsA("BasePart") then hips.Position.Y else top - 2.5 * head.Size.Y
 	top += 0.2 * (top - bottom) -- the raised fist and the crown: whatever the size of the head, it lands on it
 	local camera = Instance.new("Camera")
 	camera.FieldOfView = 30
@@ -453,7 +452,7 @@ local function drawWinner(scene: Scene, mvp: AwardRules.StatLine?)
 	table.insert(scene.steps, function(t)
 		local drop, tilt, press = AwardsMotion.crown(t)
 		crown.Visible = t >= AwardsMotion.CROWN -- it waits above the screen, in sight while the counter rolls up
-		crown.Position = UDim2.fromScale(0.5, 0.25 + drop)
+		crown.Position = UDim2.fromScale(0.5, 0.28 + drop)
 		crown.Size = UDim2.fromScale(0.28 * (1 + press), 0.32 * (1 - press)) -- a little wider than a head
 		crown.Rotation = tilt
 	end)
