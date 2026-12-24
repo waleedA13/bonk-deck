@@ -944,8 +944,23 @@ function AwardsScreen.show(self: AwardsScreen, summary: AwardRules.Summary, loca
 end
 
 -- Every picture the screen can show, to load before it opens.
-function AwardsScreen.pictures(_self: AwardsScreen): { Instance }
-	return {}
+function AwardsScreen.pictures(self: AwardsScreen): { Instance }
+	local pictures: { Instance } = {}
+	for _, object in self._backdrop:GetDescendants() do
+		if object:IsA("ImageLabel") and object.Image ~= "" then
+			table.insert(pictures, object)
+		end
+	end
+	for _, ids in { AwardsScreen.Parts :: { [string]: string }, AwardsScreen.Images } do -- most are drawn at each opening
+		for _, id in ids do
+			if id ~= "" then
+				local label = Instance.new("ImageLabel")
+				label.Image = id
+				table.insert(pictures, label)
+			end
+		end
+	end
+	return pictures
 end
 
 -- Gives a gamepad with nothing selected CONTINUE.
