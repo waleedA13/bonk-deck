@@ -28,6 +28,7 @@ local HudModel = require(script.Parent.HudModel)
 local UiKit = require(script.Parent.UiKit)
 local StormMath = require(script.Parent.Parent.vfx.StormMath)
 local StormWall = require(script.Parent.Parent.vfx.StormWall)
+local WeaponBar = require(script.Parent.WeaponBar)
 
 local HudController = {}
 
@@ -228,7 +229,13 @@ local function render(dt: number)
 	if centre and radius and root and root.Parent and camera then
 		if StormMath.outside(centre, radius, root.Position) then
 			local target = Vector3.new(centre.X, root.Position.Y, centre.Z)
-			local at, angle, onScreen = StormMath.screenArrow(camera, target, s.hud.edgeGui.AbsoluteSize, EDGE_MARGIN)
+			local at, angle, onScreen = StormMath.screenArrow(
+				camera,
+				target,
+				s.hud.arrowGui.AbsoluteSize,
+				EDGE_MARGIN,
+				Hud.arrowRoom(s.hud, WeaponBar.SIZE.Y)
+			)
 			if onScreen then
 				Hud.setStormWarning(s.hud, true, nil, nil) -- the safe zone is in view: band only, no arrow
 			else

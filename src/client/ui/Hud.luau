@@ -7,8 +7,8 @@
 --   corner        HP number and bar bottom-left, no panel behind them; on touch top-left under the owned cards
 --                 (the thumbstick is bottom-left). Ammo is #82's weapon strip, not this HUD.
 --   beside centre card pop: one big card right of the crosshair for about a second (draft pick, Curse hit)
---   screen edge   storm warning: a danger-colour frame and an arrow toward the safe zone (own gui over the whole
---                 screen, notch included; StormMath.screenArrow gives the arrow's place in its pixels)
+--   screen edge   storm warning: a danger-colour frame behind the HUD and, in front of it, an arrow toward the safe
+--                 zone (two guis over the whole screen, notch included; StormMath.screenArrow places the arrow)
 -- One UIScale fits the design sizes to the screen (HudModel.scale). Setters only write when given new values;
 -- HudController decides when to call them. Spec: tests/unit/client/ui/Hud.spec.luau
 
@@ -21,6 +21,7 @@ local Fighters = require(script.Parent.Parent.Fighters)
 local CardArt = require(script.Parent.CardIcons.CardArt)
 local HudModel = require(script.Parent.HudModel)
 local UiKit = require(script.Parent.UiKit)
+local StormMath = require(script.Parent.Parent.vfx.StormMath)
 
 local Hud = {}
 
@@ -32,6 +33,7 @@ export type Options = {
 export type Hud = {
 	gui: ScreenGui,
 	edgeGui: ScreenGui,
+	arrowGui: ScreenGui,
 	root: Frame, -- counter-sized by 1/scale so it stays exactly the safe area (Hud.applyScale)
 	scale: UIScale,
 	pill: Frame,
@@ -300,12 +302,18 @@ function Hud.new(parent: Instance, options: Options): Hud
 	edge.Thickness = 10
 	edge.Transparency = 0.35
 	edge.Parent = warning
-	local arrow = UiKit.arrow("Arrow", warning, Colors.Danger)
-	arrow.Size = UDim2.fromOffset(56, 56)
+	-- The arrow has its own layer in front of the HUD, the weapon strip and the touch buttons, which used to hide it
+	-- (#257). Nothing in it takes a tap. The band stays behind them.
+	local arrowGui = screenGui("StormArrow", Enum.ScreenInsets.None, 11, parent)
+	arrowGui.IgnoreGuiInset = true
+	local arrow = UiKit.arrow("Arrow", arrowGui, Colors.Danger)
+	arrow.Size = UDim2.fromOffset(StormMath.ARROW_SIZE, StormMath.ARROW_SIZE)
+	arrow.Visible = false
 
 	local hud: Hud = {
 		gui = gui,
 		edgeGui = edgeGui,
+		arrowGui = arrowGui,
 		root = root,
 		scale = scale,
 		pill = pill,
@@ -571,17 +579,27 @@ end
 function Hud.setStormWarning(hud: Hud, visible: boolean, at: Vector2?, angle: number?)
 	hud.warning.Visible = visible
 	-- No point: the safe zone is on screen, so the band stays and the arrow goes (it would point nowhere).
-	hud.warningArrow.Visible = at ~= nil and angle ~= nil
+	hud.warningArrow.Visible = visible and at ~= nil and angle ~= nil
 	if visible and at and angle then
 		hud.warningArrow.Position = UDim2.fromOffset(at.X, at.Y)
 		hud.warningArrow.Rotation = angle
 	end
 end
 
+-- Where the arrow may go right now, read off the drawn HUD, so a moved or resized health bar needs no change here.
+function Hud.arrowRoom(hud: Hud, strip: number): StormMath.ArrowRoom
+	local function onScreen(object: GuiObject): Rect
+		local corner = object.AbsolutePosition - hud.arrowGui.AbsolutePosition
+		return Rect.new(corner, corner + object.AbsoluteSize)
+	end
+	return HudModel.arrowRoom(onScreen(hud.root), onScreen(hud.vitals), strip)
+end
+
 function Hud.destroy(hud: Hud)
 	Hud.hidePop(hud)
 	hud.gui:Destroy()
 	hud.edgeGui:Destroy()
+	hud.arrowGui:Destroy()
 end
 
 return Hud

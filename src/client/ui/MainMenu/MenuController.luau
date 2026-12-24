@@ -100,7 +100,7 @@ end
 local function setHudVisible(visible: boolean)
 	GuiService.TouchControlsEnabled = visible
 	local playerGui = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
-	for _, name in { "Hud", "HudEdge", "TouchControls" } do
+	for _, name in { "Hud", "HudEdge", "StormArrow", "TouchControls" } do
 		local gui = playerGui and playerGui:FindFirstChild(name)
 		if gui and gui:IsA("ScreenGui") then
 			gui.Enabled = visible
