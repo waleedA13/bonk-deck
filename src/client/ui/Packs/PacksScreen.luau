@@ -79,7 +79,7 @@ local LAYERS: { [string]: LayerDef } = {
 	LeakCore = { art = PacksArt.Glow, x = 960, y = 302, w = 560, h = 46, z = 16 },
 	FocusGlow = { art = PacksArt.Glow, x = 960, y = 549, w = HALO.X, h = HALO.Y, z = 10 },
 	Burst = { art = PacksArt.Burst, x = 960, y = 549, w = 1500, h = 1500, z = 11 },
-	CalmGlow = { art = PacksArt.Glow, x = 960, y = 549, w = HALO.X, h = HALO.Y, z = 10 }, -- reduced motion's only light
+	CalmGlow = { art = PacksArt.Glow, x = 960, y = 549, w = HALO.X, h = HALO.Y, z = 10 }, -- reduced motion's light in a reveal
 	FloorGlow = { art = PacksArt.Glow, x = 960, y = FLOOR + 16, w = 1500, h = 250, z = 9 },
 	Pop = { art = PacksArt.Glow, x = 960, y = 549, w = 1100, h = 1200, z = 11 }, -- the white-hot middle of a hit
 	Ring = { art = PacksArt.Ring, x = 960, y = 549, w = 1670, h = 1670, z = 12 },
@@ -738,16 +738,15 @@ type Poses = { [string]: Pose }
 -- The part of a pose a card needs; resting cards have no row of their own.
 type Place = { sx: number, sy: number, rotation: number, transparency: number, x: number, y: number }
 
--- Reduced motion keeps the tray's light, then the pack's glow at one size and never brighter than `veil`.
-local STILL: { [string]: boolean } = { TrayHalo = true, TrayLight = true, FocusGlow = true }
+-- Reduced motion's glow behind the pack: one size, and never brighter than `veil`.
 local CALM = { scale = 1.15, veil = 0.5 }
 
--- Whether a layer may show. Reduced motion keeps only the soft light of a flip.
+-- Whether a layer may show. Reduced motion keeps one soft light: behind the pack, then in a flip.
 local function allowed(name: string, flipping: boolean, reducedMotion: boolean): boolean
 	if not reducedMotion then
 		return name ~= "CalmGlow"
 	end
-	return if flipping then name == "CalmGlow" else STILL[name] == true
+	return name == (if flipping then "CalmGlow" else "FocusGlow")
 end
 
 local function drawLayers(screen: Screen, poses: Poses, accent: Color3, flipping: boolean)
@@ -762,6 +761,7 @@ local function drawLayers(screen: Screen, poses: Poses, accent: Color3, flipping
 			image.Rotation = pose.rotation
 			image.ImageTransparency = pose.transparency
 			if screen.reducedMotion and name == "FocusGlow" then
+				image.Visible = image.Visible and pose.x == 0 -- not again at the best card's place
 				image.Size = UDim2.fromOffset(def.w * CALM.scale, def.h * CALM.scale)
 				image.ImageTransparency = math.max(pose.transparency, CALM.veil)
 			end
