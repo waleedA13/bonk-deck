@@ -105,9 +105,9 @@ local function spawnDummies(): { [number]: Model }
 	return models
 end
 
-local CHARACTER_CARD = "ThiccSkin" -- stands in for the character card #105 will deal each round
+local CHARACTER_CARD = "ThiccSkin" -- stands in for the character card #105 deals each round
 local hasCharacter = true
-local held: { [string]: number } = {} -- the preview's stand-in for the hand #105 will deal
+local held: { [string]: number } = {} -- the preview's stand-in for the hand #105 deals
 
 local function pick(id: number, cardId: string)
 	local payload = { playerId = id, cardId = cardId }
@@ -143,7 +143,7 @@ local function run()
 	CardBarController.start()
 	CardBarController.setSender(function(cardId: string)
 		print(`[DraftPreview] PlayCard {cardId} (not sent)`)
-		-- shortcut: the first play of this id counts as the character card, upgrade when #105 tells them apart
+		-- shortcut: the first play of this id counts as the character card, enough for a preview
 		if cardId == CHARACTER_CARD and hasCharacter then
 			hasCharacter = false
 			return
