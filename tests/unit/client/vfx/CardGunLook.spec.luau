@@ -13,26 +13,22 @@ local expect = JestGlobals.expect
 
 describe("CardGunLook", function()
 	it("goes straight from the plain gun to the changed one, never one flat colour", function()
-		for cardId in CardGunLook.TINT do
-			for frame = 0, 59 do
-				local look = CardGunLook.at(cardId, (frame + 0.5) / 60, false)
-				expect(look.skin).toBe(if frame < 13 then "normal" else "changed")
-			end
+		for frame = 0, 59 do
+			local look = CardGunLook.at((frame + 0.5) / 60, false)
+			expect(look.skin).toBe(if frame < 13 then "normal" else "changed")
 		end
 	end)
 
 	it("lights only the gun's rim as the card hits: full for 2 frames of 60, gone within 0.15 s", function()
-		for cardId in CardGunLook.TINT do
-			local full = 0
-			for frame = 0, 59 do
-				local rim = CardGunLook.at(cardId, (frame + 0.5) / 60, false).rim
-				full += if rim == 1 then 1 else 0
-				if frame < 11 or frame > 20 then
-					expect(rim).toBe(0)
-				end
+		local full = 0
+		for frame = 0, 59 do
+			local rim = CardGunLook.at((frame + 0.5) / 60, false).rim
+			full += if rim == 1 then 1 else 0
+			if frame < 11 or frame > 20 then
+				expect(rim).toBe(0)
 			end
-			expect(full).toBe(2)
 		end
+		expect(full).toBe(2)
 	end)
 
 	it("squashes the gun back as the card hits, springs past and settles", function()
@@ -51,7 +47,7 @@ describe("CardGunLook", function()
 
 	it("only swaps the finish with Reduce Motion: no rim", function()
 		for frame = 0, 59 do
-			local look = CardGunLook.at("ExtraCrispy", (frame + 0.5) / 60, true)
+			local look = CardGunLook.at((frame + 0.5) / 60, true)
 			expect(look.skin).toBe(if frame < 11 then "normal" else "changed")
 			expect(look.rim).toBe(0)
 		end
@@ -86,20 +82,10 @@ describe("CardGunLook", function()
 		expect(own.size).toBeGreaterThan(0.6) -- still a fire you can see
 	end)
 
-	it("leaves every other card's gun alone", function()
-		local look = CardGunLook.at("BananaDrop", 0.21, false)
-		expect(look.skin).toBe("normal")
-		expect(look.rim).toBe(0)
-	end)
-
-	it("has a colour for every card that is slammed onto the gun, and for no other", function()
-		for _, cardId in { "Zoomies", "MoonShoes", "TripleJump", "VampireFangs", "ExtraCrispy", "ThiccSkin" } do
+	it("has a colour only for cards that are slammed onto the gun", function()
+		for cardId, tint in CardGunLook.TINT do
 			expect(ViewmodelCard.slams(cardId)).toBe(true)
-			expect(#CardGunLook.TINT[cardId]).toBe(6)
-		end
-		for cardId in CardGunLook.TINT do
-			expect(ViewmodelCard.slams(cardId)).toBe(true)
-			expect(CardGunLook.at(cardId, CardGunLook.CONTACT, false).rim).toBe(1)
+			expect(#tint).toBe(6)
 		end
 	end)
 end)

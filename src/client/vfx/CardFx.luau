@@ -449,15 +449,20 @@ function CardFx.play(cardId: string, playerId: number)
 		ownRoot = root
 		activate = Viewmodel.playCard(cardId).activate - (Viewmodel.cardTime() or 0) -- gun and hand moves too
 	end
-	-- A gun card breaks just before its power hits the gun; the others as their moment comes out of them
-	local onGun = if ViewmodelCard.slams(cardId) then ViewmodelCard.SLAM.hit else nil
-	local hits = activate + (onGun or CardPlayLook.BREAK)
-	local breaks = hits - CardPlayLook.BREAK
+	-- A card breaks just before it hits the gun, a thrown one as its thing comes out of it
+	local onGun = ViewmodelCard.slams(cardId)
+	local hits = activate + (if onGun then ViewmodelCard.SLAM.hit else CardPlayLook.BREAK)
+	local breaks, zero = hits - CardPlayLook.BREAK, hits - CardGunLook.CONTACT -- `zero`: the gun look's clock
 	if own then
 		local size = if touch() then FACE * TOUCH_FACE else FACE
 		local rarity = holdFace(OWN, cardId, breaks, size, cardPlace, if onGun then intoGun else ahead)
-		if onGun and CardGunFx.ready(cardId) then
-			CardPieceFx.hit(CardGunLook.TINT[cardId], rarity.pips, hits)
+		if onGun then
+			local tint = CardGunLook.TINT[cardId] or rarity.color:ToHex()
+			CardPieceFx.hit(tint, rarity.pips, hits)
+			if CardGunFx.hits(cardId) then
+				-- shortcut: your own gun only, as no weapon shows on other bodies (#158); give theirs here once one does
+				CardGunFx.play(cardId, playerId, true, zero, CardPieceFx.gun, tint)
+			end
 		end
 	elseif root then
 		local camera = Workspace.CurrentCamera
@@ -468,14 +473,9 @@ function CardFx.play(cardId: string, playerId: number)
 			end)
 		end
 	end
-	local zero = hits - CardGunLook.CONTACT -- the gun look's clock
 	-- When what the card leaves or throws is first seen
 	local shows = if onGun then zero + CardGunLook.REVEAL else activate
 	if CardGunFx.ready(cardId) then
-		if own then
-			-- shortcut: your own gun only, as no weapon shows on other bodies (#158); give theirs here once one does
-			CardGunFx.play(cardId, playerId, true, zero, CardPieceFx.gun)
-		end
 		CardPieceFx.wear(playerId, cardId, own, shows)
 	elseif root then
 		CardPieceFx.moment(cardId, root, own, shows)

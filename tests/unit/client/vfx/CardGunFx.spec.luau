@@ -212,6 +212,22 @@ describe("CardGunFx", function()
 		expect(plain.Size).toBe(Vector3.one)
 	end)
 
+	it("gives the gun of a card that leaves nothing on it the same hit, in the colour it is given", function()
+		local gun = newGun()
+		CardGunFx.play("BubbleWrapArmor", WHO, true, 0, function()
+			return gun
+		end, "4FB2FF")
+		CardGunFx.stepAt(WHO, CardGunLook.CONTACT + 0.01)
+		local rim = gun:FindFirstChild("CardGunFlash") :: Highlight
+		expect(rim).never.toBeNil()
+		expect(rim.FillTransparency).toBe(1)
+		expect(rim.OutlineColor.B > rim.OutlineColor.R).toBe(true)
+		CardGunFx.stepAt(WHO, CardGunLook.DONE)
+		expect(gun:FindFirstChild("CardGunFlash")).toBeNil()
+		expect(CardGunFx.hits("BubbleWrapArmor")).toBe(true)
+		expect(CardGunFx.hits("ExtraCrispy")).toBe(CardGunFx.ready("ExtraCrispy"))
+	end)
+
 	it("leaves the arms where they are on a gun whose pivot hangs on one of its parts", function()
 		local gun = newGun()
 		local plain = gun:FindFirstChild("Mesh") :: BasePart

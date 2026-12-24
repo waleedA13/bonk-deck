@@ -76,6 +76,7 @@ local BURNS: { [string]: number } = { embers = CardGunLook.REVEAL, smoke = CardG
 
 type Change = {
 	cardId: string,
+	tint: string,
 	own: boolean,
 	calm: boolean,
 	from: number, -- os.clock() of the look's zero
@@ -123,6 +124,11 @@ function CardGunFx.ready(cardId: string): boolean
 		return template("BigMag") ~= nil
 	end
 	return template("ChickenBlasterFried") ~= nil and template("Flame") ~= nil
+end
+
+-- Whether this card's hit shows on the gun: always for a card that leaves nothing on it.
+function CardGunFx.hits(cardId: string): boolean
+	return NEEDS[cardId] == nil or CardGunFx.ready(cardId)
 end
 
 function CardGunFx.live(cardId: string, phone: boolean): number
@@ -371,7 +377,7 @@ local function drawRim(change: Change, gun: Model, rim: number)
 	if highlight == nil then
 		local made = Instance.new("Highlight")
 		made.Name = "CardGunFlash"
-		made.OutlineColor = Color3.fromHex(CardGunLook.TINT[change.cardId]):Lerp(Color3.new(1, 1, 1), 0.5)
+		made.OutlineColor = Color3.fromHex(change.tint):Lerp(Color3.new(1, 1, 1), 0.5)
 		made.FillTransparency = 1
 		made.DepthMode = Enum.HighlightDepthMode.Occluded
 		made.Adornee = gun
@@ -496,7 +502,7 @@ local function stepChange(change: Change, elapsed: number)
 		change.on = gun
 		change.plain = plainParts(gun)[1]
 	end
-	local look = CardGunLook.at(change.cardId, elapsed, change.calm)
+	local look = CardGunLook.at(elapsed, change.calm)
 	drawRim(change, gun, look.rim)
 	local k = CardGunLook.squash(elapsed, change.calm)
 	if k ~= 0 or next(change.shape) ~= nil then
@@ -616,8 +622,8 @@ local function step()
 end
 
 -- Changes the gun of player or bot `id` until it is cancelled, the look's zero `delay` seconds from now. `own`: your own
--- gun, drawn close to the camera. `gun` says which gun is up this frame (nil: none).
-function CardGunFx.play(cardId: string, id: number, own: boolean, delay: number, gun: () -> Model?)
+-- gun, drawn close to the camera. `gun` says which gun is up this frame (nil: none). `tint`: for a card with no TINT.
+function CardGunFx.play(cardId: string, id: number, own: boolean, delay: number, gun: () -> Model?, tint: string?)
 	local held = changes[id]
 	if held == nil then
 		held = {}
@@ -635,6 +641,7 @@ function CardGunFx.play(cardId: string, id: number, own: boolean, delay: number,
 	end
 	held[cardId] = {
 		cardId = cardId,
+		tint = tint or CardGunLook.TINT[cardId] or "FFFFFF",
 		own = own,
 		calm = GuiService.ReducedMotionEnabled,
 		from = os.clock() + delay,

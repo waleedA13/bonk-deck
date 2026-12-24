@@ -1,6 +1,6 @@
 --!strict
 -- Playing a card in first person (#138): the off hand pulls the card out of the pocket below the screen, shows its
--- face, slams it onto the gun or does that card's own move, then goes back to the gun. Fire is never locked
+-- face, slams it onto the gun or throws it, then goes back to the gun. Fire is never locked
 -- (nothing here touches input), the card stays out of the crosshair box at every field of view, and each card moves
 -- differently.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -18,17 +18,8 @@ local it = JestGlobals.it
 local expect = JestGlobals.expect
 
 local SLAM = ViewmodelCard.SLAM
-local SLAM_IDS = {
-	"Zoomies",
-	"MoonShoes",
-	"TripleJump",
-	"VampireFangs",
-	"ExtraCrispy",
-	"ThiccSkin",
-	"RocketNoodles",
-	"SpamClicker",
-	"BiggerMag",
-}
+-- Thrown at the floor or the Leader, so they never go into the gun
+local THROWN = { "BananaDrop", "ButterFingers", "SauceTrail" }
 local FIELDS = { "x", "y", "z", "pitch", "yaw", "roll" }
 local T = ViewmodelCard.TIMES
 local CARD_IDS = {} :: { string }
@@ -36,23 +27,6 @@ for _, module in ReplicatedStorage.Shared.Cards.Definitions:GetChildren() do
 	table.insert(CARD_IDS, module.Name)
 end
 table.sort(CARD_IDS)
--- Character cards (#105) and pack cards (#205) play the shared move until they get their own; nothing deals them yet.
--- Every other card needs its own. Take a card off this list when its move is added to MOVES.
-local WAITS_FOR_MOVE: { [string]: boolean } = {
-	FingerGuns = true,
-	HotSpring = true,
-	PaperPlateArmor = true,
-	SnackBreak = true,
-	MainCharacterEnergy = true,
-	UnderdogArc = true,
-}
-local OWN_MOVE_IDS = {} :: { string }
-for _, id in CARD_IDS do
-	if not WAITS_FOR_MOVE[id] and not ViewmodelCard.slams(id) then
-		table.insert(OWN_MOVE_IDS, id)
-	end
-end
-
 -- The crosshair box Astra's guide keeps clear: the centre 16% of the width and 20% of the height (NDC -1..1).
 local BOX_X, BOX_Y = 0.16, 0.2
 
@@ -162,15 +136,19 @@ local function where(t: number): (number, number)
 end
 
 describe("ViewmodelCard per-card moves", function()
-	it("has its own hand move and gun motion for every card (each card looks different)", function()
+	it("throws three cards, each its own way, and slams every other one", function()
 		local seen: { [string]: string } = {}
-		for _, id in OWN_MOVE_IDS do
-			local move = ViewmodelCard.MOVES[id]
-			expect(move).toBeTruthy()
-			local key = ViewmodelCard.signature(move)
+		for _, id in THROWN do
+			expect(table.find(CARD_IDS, id)).toBeTruthy()
+			local key = ViewmodelCard.signature(ViewmodelCard.move(id))
 			expect(seen[key]).toBeNil()
 			seen[key] = id
 		end
+		for _, id in CARD_IDS do
+			expect(ViewmodelCard.slams(id)).toBe(table.find(THROWN, id) == nil)
+		end
+		expect(ViewmodelCard.slams("ANewCard")).toBe(true)
+		expect(ViewmodelCard.slams(nil)).toBe(false)
 	end)
 
 	it("starts every move at rest inside the activation window, and ends every gun move at rest", function()
@@ -189,38 +167,35 @@ describe("ViewmodelCard per-card moves", function()
 		end
 	end)
 
-	it(
-		"slams every card that goes into the gun: back first, then onto the gun, whose kick starts as it lands",
-		function()
-			local p, g = ViewmodelMath.newPose(), ViewmodelMath.newPose()
-			for _, id in SLAM_IDS do
-				expect(ViewmodelCard.slams(id)).toBe(true)
-				expect(ViewmodelCard.handAt(id, T.activate + SLAM.wind, false, p)).toBe(1)
-				expect(p.x).toBeLessThan(-0.05) -- away from the gun
-				expect(p.z).toBeGreaterThan(0.1) -- and towards you
-				local last = 1
-				for _, at in steps(SLAM.wind, SLAM.hit, 10) do
-					local w = ViewmodelCard.handAt(id, T.activate + at, false, p)
-					expect(w).toBeLessThan(last + 1e-6)
-					last = w
-				end
-				expect(last).toBeCloseTo(0, 5)
-				expect(ViewmodelCard.handAt(id, T.activate + SLAM.hit + 0.1, false, p)).toBe(0) -- stays on the gun
-				local most = 0
-				for _, at in steps(0, SLAM.hit, 20) do
-					ViewmodelCard.gunAt(id, T.activate + at, g)
-					expect(math.abs(g.roll)).toBeLessThan(5)
-				end
-				for _, at in steps(SLAM.hit, SLAM.hit + 0.05, 10) do
-					ViewmodelCard.gunAt(id, T.activate + at, g)
-					most = math.max(most, math.abs(g.roll))
-				end
-				expect(most).toBeGreaterThan(10)
+	it("slams a card back first, then onto the gun, whose kick starts as it lands", function()
+		local p, g = ViewmodelMath.newPose(), ViewmodelMath.newPose()
+		for _, id in CARD_IDS do
+			if not ViewmodelCard.slams(id) then
+				continue
 			end
-			expect(ViewmodelCard.slams("BananaDrop")).toBe(false)
-			expect(ViewmodelCard.slams(nil)).toBe(false)
+			expect(ViewmodelCard.handAt(id, T.activate + SLAM.wind, false, p)).toBe(1)
+			expect(p.x).toBeLessThan(-0.05) -- away from the gun
+			expect(p.z).toBeGreaterThan(0.1) -- and towards you
+			local last = 1
+			for _, at in steps(SLAM.wind, SLAM.hit, 10) do
+				local w = ViewmodelCard.handAt(id, T.activate + at, false, p)
+				expect(w).toBeLessThan(last + 1e-6)
+				last = w
+			end
+			expect(last).toBeCloseTo(0, 5)
+			expect(ViewmodelCard.handAt(id, T.activate + SLAM.hit + 0.1, false, p)).toBe(0) -- stays on the gun
+			local most = 0
+			for _, at in steps(0, SLAM.hit, 20) do
+				ViewmodelCard.gunAt(id, T.activate + at, g)
+				expect(math.abs(g.roll)).toBeLessThan(5)
+			end
+			for _, at in steps(SLAM.hit, SLAM.hit + 0.05, 10) do
+				ViewmodelCard.gunAt(id, T.activate + at, g)
+				most = math.max(most, math.abs(g.roll))
+			end
+			expect(most).toBeGreaterThan(10)
 		end
-	)
+	end)
 
 	it("drops the hand out of view from wherever the card's move ended", function()
 		local p = ViewmodelMath.newPose()
@@ -253,17 +228,9 @@ describe("ViewmodelCard per-card moves", function()
 		end
 	end)
 
-	it("plays the shared move for a card that waits for its own (#105)", function()
-		for id in WAITS_FOR_MOVE do
-			expect(table.find(CARD_IDS, id)).toBeTruthy()
-			expect(ViewmodelCard.MOVES[id]).toBeNil()
-			expect(ViewmodelCard.move(id)).toBe(ViewmodelCard.MOVES.Default)
-		end
-	end)
-
-	it("gives an unknown card the shared move instead of erroring", function()
-		expect(ViewmodelCard.move("NotACard")).toBe(ViewmodelCard.MOVES.Default)
-		expect(ViewmodelCard.move(nil)).toBe(ViewmodelCard.MOVES.Default)
+	it("keeps hand and gun still with no card's move, which a cut play carries on with", function()
+		atRest(ViewmodelMath.sample(ViewmodelCard.move(nil).hand, 0.2, ViewmodelMath.newPose()))
+		atRest(ViewmodelMath.sample(ViewmodelCard.move(nil).gun, 0.2, ViewmodelMath.newPose()))
 	end)
 end)
 

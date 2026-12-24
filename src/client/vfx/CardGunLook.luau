@@ -13,7 +13,8 @@ CardGunLook.REVEAL = 13 * FRAME -- the changed gun, which then stays
 CardGunLook.LOCK = 16 * FRAME -- the magazine is up in the gun: sparks, and the bolts start turning
 CardGunLook.DONE = 28 * FRAME -- the rim is out and the gun is its own shape again
 
--- Each card's own colour, from its sheet: the card's edges and pieces, the burst and the gun's rim
+-- Each card's own colour, from its sheet: the card's edges and pieces, the burst and the gun's rim. Any other card has
+-- its rarity's.
 CardGunLook.TINT = table.freeze({
 	VampireFangs = "B45CFF",
 	MoonShoes = "A98BFF",
@@ -31,8 +32,8 @@ export type Look = { skin: "normal" | "changed", rim: number }
 
 local RIM_FADES = 0.1 -- s from full to out
 
-function CardGunLook.at(cardId: string, elapsed: number, reduceMotion: boolean): Look
-	if CardGunLook.TINT[cardId] == nil or elapsed < CardGunLook.CONTACT then
+function CardGunLook.at(elapsed: number, reduceMotion: boolean): Look
+	if elapsed < CardGunLook.CONTACT then
 		return { skin = "normal", rim = 0 }
 	elseif reduceMotion then
 		return { skin = "changed", rim = 0 }

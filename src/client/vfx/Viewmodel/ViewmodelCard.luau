@@ -4,9 +4,9 @@
 -- Viewmodel.socket("card").
 --   * Timeline: the left hand lets go of the gun and drops into the pocket below the screen (TIMES.pocket), comes up
 --     with the card already in its fingers, past the hold and back with a twist of the wrist (TIMES.up), and shows it,
---     drifting a little, long enough to read the picture (Zoey, Lucas). From TIMES.activate a card that goes into the gun
---     is slammed onto it (SLAM): the hand winds up and lands back on its own place on the gun, which kicks. Any other card
---     does its own move (MOVES) until TIMES.release, and the hand drops below the edge (TIMES.sunk) and slides back onto
+--     drifting a little, long enough to read the picture (Zoey, Lucas). From TIMES.activate the card is slammed onto the
+--     gun (SLAM): the hand winds up and lands back on its own place on the gun, which kicks. A card that is thrown at
+--     something does its own move (MOVES) until TIMES.release, and the hand drops below the edge (TIMES.sunk) and slides back onto
 --     the gun by TIMES.done. A second card mid-play carries on from where the hand is (replayFrom); a swap or the scope
 --     cuts the play short (cutTo).
 --   * Only the off hand moves. The gun stays in the right hand with every normal motion, so fire, reload and aim
@@ -159,24 +159,14 @@ local function riseAt(y: number): number
 	return best
 end
 
--- Cards that go into the gun (CardGunLook.HITS), all with one move: the hand draws back until `wind`, then swings from the
--- hold onto its own place on the gun and lands at `hit`, seconds after TIMES.activate. CardFx breaks the card on the way.
+-- Every card that is not thrown (MOVES) goes into the gun with one move: the hand draws back until `wind`, then swings
+-- from the hold onto its own place on the gun and lands at `hit`, seconds after TIMES.activate. CardFx breaks the card
+-- on the way.
 ViewmodelCard.SLAM = table.freeze({ wind = 0.12, hit = 0.25 })
 local SLAM = ViewmodelCard.SLAM
-local SLAMS: { [string]: boolean } = {
-	Zoomies = true,
-	MoonShoes = true,
-	TripleJump = true,
-	VampireFangs = true,
-	ExtraCrispy = true,
-	ThiccSkin = true,
-	RocketNoodles = true,
-	SpamClicker = true,
-	BiggerMag = true,
-}
 
 function ViewmodelCard.slams(cardId: string?): boolean
-	return cardId ~= nil and SLAMS[cardId] == true
+	return cardId ~= nil and ViewmodelCard.MOVES[cardId] == nil
 end
 
 -- How far the slamming hand is off the gun, `at` seconds after TIMES.activate: 1 at the hold, 0 once it has landed.
@@ -289,7 +279,7 @@ local SLAM_MOVE: Move = {
 	},
 }
 
--- Every other card's own move from TIMES.activate. `hand` is added to the held card's pose (NDC, studs with -z away from
+-- The thrown cards' own moves from TIMES.activate. `hand` is added to the held card's pose (NDC, studs with -z away from
 -- the camera, degrees); `gun` to the weapon's ordinary motion (studs before VIEW_SCALE, degrees; inside ViewmodelMath's
 -- phone-safe box). They play under CardFx's art for that card (vault: Design/Bonk Deck Card Effects, "Pass 3 plan,
 -- version 2").
@@ -310,28 +300,6 @@ ViewmodelCard.MOVES = table.freeze({
 			k(0.18, I, 0, -0.045, 0.01, -3.5, 0, 6),
 			k(0.25, Q, 0, 0.012, 0, 1, 0, -1),
 			k(0.36, Q),
-		},
-	},
-	-- The card is reached out, slapped flat to the chest (0.17 s), squeezed, and pops back off it. The gun jumps with the
-	-- pop.
-	BubbleWrapArmor = {
-		hand = {
-			k(0),
-			k(0.08, Q, -0.05, 0.07, -0.25, -8),
-			k(0.17, I, -0.05, -0.18, 0.32, 12, 0, -2),
-			k(0.22, L, -0.05, -0.2, 0.35, 14, 0, -3),
-			k(0.27, C, -0.04, 0.06, -0.12, -6, 0, 10),
-			k(0.33, Q, -0.02, -0.02, 0.03, 2, 0, -3),
-			k(0.45, Q),
-		},
-		gun = {
-			k(0),
-			k(0.12, Q),
-			k(0.17, I, -0.02, -0.02, 0.06, -2, 0, 4),
-			k(0.22, L, -0.02, -0.02, 0.06, -2, 0, 4),
-			k(0.26, C, 0.01, 0.04, -0.02, 4, 0, -7),
-			k(0.33, Q, 0, -0.01, 0.01, -1, 0, 2),
-			k(0.42, Q),
 		},
 	},
 	-- A Curse: the card slips, is caught, slips again, then the hand draws back and flicks it at the Leader. The gun
@@ -377,100 +345,12 @@ ViewmodelCard.MOVES = table.freeze({
 			k(0.42, Q),
 		},
 	},
-	-- A card trick: a little toss, the card flips one way at the top, back the other, and lands in the fingers. The gun
-	-- twirls with it.
-	FastHands = {
-		hand = {
-			k(0),
-			k(0.04, Q, -0.02, -0.06, 0, 0, 6, 6),
-			k(0.14, Q, -0.06, 0.1, 0, 0, -26, -28),
-			k(0.31, S, -0.02, 0.07, -0.05, 0, 26, 24),
-			k(0.43, S, -0.01, -0.07, 0, 6, -8, -8),
-			k(0.52, Q),
-		},
-		gun = {
-			k(0),
-			k(0.1, C, 0, 0.01, 0, 1, 0, -14),
-			k(0.24, S, 0, 0, 0, 0, 0, 10),
-			k(0.33, S, 0, 0, 0, 0, 0, -4),
-			k(0.43, Q),
-		},
-	},
-	-- The hand dips, sweeps up to the jaw line, strokes along it and holds there, proud. The gun tilts back with it.
-	MewingStreak = {
-		hand = {
-			k(0),
-			k(0.07, Q, -0.03, -0.1, 0, 6, 0, 6),
-			k(0.17, C, -0.12, 0.17, 0.08, -8, 16, 16),
-			k(0.31, S, -0.03, 0.13, 0.05, -8, -14, -8),
-			k(0.4, L, -0.03, 0.13, 0.05, -8, -14, -8),
-			k(0.54, S),
-		},
-		gun = {
-			k(0),
-			k(0.07, Q, 0, -0.012, 0, -1),
-			k(0.18, C, 0, 0.025, 0.02, 3, 0, -10),
-			k(0.4, L, 0, 0.025, 0.02, 3, 0, -10),
-			k(0.54, S),
-		},
-	},
-	-- The weapon card (#177) is a rubber chicken by the neck: a dip, two hard squeezes that wring it left and right, and a
-	-- shake-off. The gun clucks back with a peck on each squeeze.
-	ChickenBlaster = {
-		hand = {
-			k(0),
-			k(0.05, Q, -0.02, 0.06, 0, -6, 0, 5),
-			k(0.12, I, -0.05, -0.12, 0.12, 8, 14, 20),
-			k(0.17, Q, -0.04, -0.03, 0.04, 0, 4, 6),
-			k(0.24, I, -0.03, -0.17, 0.14, 10, -16, -20),
-			k(0.29, Q, -0.04, -0.06, 0.04, 0, -4, -6),
-			k(0.38, S, -0.04, 0.03, 0, -4, 0, 4),
-			k(0.52, S),
-		},
-		gun = {
-			k(0),
-			k(0.08, Q),
-			k(0.12, I, 0, 0.015, -0.03, -3, 0, -5),
-			k(0.18, Q),
-			k(0.2, L),
-			k(0.24, I, 0, 0.02, -0.04, -4, 0, 6),
-			k(0.31, Q, 0, -0.005, 0.01, 1, 0, -1),
-			k(0.42, Q),
-		},
-	},
-	-- The weapon card (#177) is a noodle pulled tight: a slow stretch back toward you while it tilts to aim, a held
-	-- breath, and a snap forward (0.33 s) with a wobble. The gun steadies, then recoils like one long shot.
-	NoodleSniper = {
-		hand = {
-			k(0),
-			k(0.2, S, -0.1, -0.1, 0.3, 4, 12, 14),
-			k(0.28, L, -0.11, -0.11, 0.32, 4, 13, 15),
-			k(0.33, I, -0.02, -0.02, -0.5, -10, -8, -4),
-			k(0.38, Q, -0.04, -0.05, -0.34, 4, 4, 5),
-			k(0.43, Q, -0.03, -0.02, -0.42, -4, -2, 0),
-			k(0.54, S),
-		},
-		gun = {
-			k(0),
-			k(0.2, S, -0.015, -0.01, 0.01, -0.6, 0, 3),
-			k(0.29, L, -0.015, -0.01, 0.01, -0.6, 0, 3),
-			k(0.33, I, 0, 0.035, 0.1, 4.6, 0, -2),
-			k(0.42, Q, 0, -0.01, 0, -1, 0, 0),
-			k(0.52, S),
-		},
-	},
-	-- Any card without its own move (a new card before it gets one): a short push forward.
-	Default = {
-		hand = { k(0), k(0.05, Q, 0, -0.04, 0.1, -4), k(0.11, I, 0, 0.04, -0.25, 8), k(0.3, Q) },
-		gun = { k(0), k(0.07, Q), k(0.11, I, 0, -0.015, 0.03, -1.5), k(0.22, Q) },
-	},
 }) :: { [string]: Move }
 
+local NO_MOVE: Move = { hand = {}, gun = {} }
+
 function ViewmodelCard.move(cardId: string?): Move
-	if ViewmodelCard.slams(cardId) then
-		return SLAM_MOVE
-	end
-	return (cardId and ViewmodelCard.MOVES[cardId]) or ViewmodelCard.MOVES.Default
+	return if cardId == nil then NO_MOVE else ViewmodelCard.MOVES[cardId] or SLAM_MOVE
 end
 
 local moveScratch, turnScratch = ViewmodelMath.newPose(), ViewmodelMath.newPose()
