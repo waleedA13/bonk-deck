@@ -162,10 +162,10 @@ describe("CalloutRules.layer", function()
 		expect(CalloutRules.layer("MatchWin")).toBeLessThan(20) -- MainMenu's
 	end)
 
-	it("keeps every other callout just over the HUD, so it never covers a vote, a draft or a menu", function()
+	it("keeps every other callout just over the HUD and the spectating bar, under a vote, a draft and a menu", function()
 		for event in CalloutRules.PRIORITY do
 			if event ~= "MatchWin" then
-				expect(`{event}: {CalloutRules.layer(event)}`).toBe(`{event}: 11`)
+				expect(`{event}: {CalloutRules.layer(event)}`).toBe(`{event}: 12`) -- the bar (Spectate) is on 11
 			end
 		end
 	end)
