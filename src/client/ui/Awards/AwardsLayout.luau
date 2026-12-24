@@ -121,9 +121,22 @@ local function fitName(name: string, width: number, height: number, least: numbe
 	return text, AwardsLayout.textSize(em, lines, width, height)
 end
 
+-- How far a tray's name box and its text stand from the tray's sides. The box stays inside the painted border, its own
+-- outline too; a small tray only spares the border's dark line.
+function AwardsLayout.sides(tray: Rect, rows: Rows): (number, number)
+	local box = (if rows.award[2] > 0 then 0.036 else 0.023) * tray.Height + 3
+	return box, box + 0.03 * tray.Height
+end
+
 -- A name on a tray with these rows. A short one stops growing before it shouts louder than the number.
 function AwardsLayout.trayName(tray: Rect, rows: Rows, name: string): (string, number)
-	local text, size = fitName(name, tray.Width - 2 * UiStyle.Outline.Ui, tray.Height * rows.name[2], EASY)
+	local height = tray.Height * rows.name[2]
+	local _, side = AwardsLayout.sides(tray, rows)
+	local text, size = fitName(name, tray.Width - 2 * side, height, EASY)
+	if size < UiStyle.MinText then -- readable comes before roomy
+		text, size = fitName(name, tray.Width - 2 * UiStyle.Outline.Ui, height, EASY)
+		size = math.min(size, UiStyle.MinText)
+	end
 	return text, math.min(size, math.floor(tray.Width / 6))
 end
 

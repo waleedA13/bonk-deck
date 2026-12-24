@@ -123,6 +123,11 @@ describe("AwardsLayout.trayName", function()
 		expect(text).toBe("BeanBean2020")
 		expect(size).toBeGreaterThanOrEqual(18)
 		expect((AwardsLayout.trayName(tray, AwardsLayout.DETAILED, LONG[1]))).toBe("NoodleKing\nTheGreat20")
+		-- A big screen's tray: two large lines rather than a small one in a tall box.
+		local big = Rect.new(0, 0, 303, 337)
+		text, size = AwardsLayout.trayName(big, AwardsLayout.DETAILED, LONG[1])
+		expect(text).toBe("NoodleKing\nTheGreat20")
+		expect(size).toBeGreaterThanOrEqual(30)
 	end)
 end)
 

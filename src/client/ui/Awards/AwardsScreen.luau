@@ -613,14 +613,15 @@ local function drawTray(
 			number.Text = tostring(AwardsMotion.count(t, countFrom, award.value))
 		end)
 	end
+	local inset, textSide = AwardsLayout.sides(rect, rows)
+	local detailed = rows.award[2] > 0
+	local wordSide = if detailed then textSide else side -- a small tray's word is short of room already
 	local word = UiKit.label("Word", tray, 30)
-	place(word, side / w, rows.word[1], 1 - 2 * side / w, rows.word[2])
+	place(word, wordSide / w, rows.word[1], 1 - 2 * wordSide / w, rows.word[2])
 	word.Text = AwardRules.word(award.id, award.value)
 	dark(word)
 
 	local chip = plain("Chip", tray, if mine then Colors.Ink else CREAM)
-	-- Inside the painted border, its own outline too; a small tray only spares the border's dark line.
-	local inset = (if rows.award[2] > 0 then 0.036 else 0.023) * h + 3
 	chip.Position = UDim2.new(0, inset, rows.name[1], 0)
 	chip.Size = UDim2.new(1, -2 * inset, rows.name[2], 0)
 	round(chip, UDim.new(0.28, 0))
@@ -638,9 +639,9 @@ local function drawTray(
 	else
 		dark(name)
 	end
-	if rows.award[2] > 0 then
+	if detailed then
 		local title = UiKit.label("Award", tray, 26)
-		place(title, side / w, rows.award[1], 1 - 2 * side / w, rows.award[2])
+		place(title, textSide / w, rows.award[1], 1 - 2 * textSide / w, rows.award[2])
 		title.Text = look.name
 		dark(title)
 	end
