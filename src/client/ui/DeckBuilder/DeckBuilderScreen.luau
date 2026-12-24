@@ -86,9 +86,9 @@ local COLUMNS = 4
 DeckBuilderScreen.CHIP_GAP = 0.03 -- of the chip row's width
 
 local BAR_GAP, BAR_EDGE = 5, 3 -- design px between two deck bars, and above the first for its outline
--- Real px at the smallest text: "(PLASTIC)", the longest word in most card names, and the two that are longer.
+-- Real px at the smallest text: "(PLASTIC)", the longest word in most card names, and the three that are longer.
 local LONGEST_WORD = 59
-local WIDER_WORDS: { [string]: number } = { UNDERDOG = 66, CHARACTER = 73 }
+local WIDER_WORDS: { [string]: number } = { OPTIONAL = 61, UNDERDOG = 66, CHARACTER = 73 }
 local PHONE_TEXT = 11 -- a name's smallest text on a phone: a whole word this small beats one broken in two at 14
 
 -- Rows of cards on a page.
