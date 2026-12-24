@@ -167,7 +167,7 @@ function KnockoutLayout.cardParts(size: Vector2): Parts
 		parts.Name = part(origin, square, row + 0.1, 0.12, gun - 0.05, 0.86)
 	else
 		parts.Tag = part(origin, square, 1.12, 0.06, 1.12 + 92 / height, 0.42)
-		parts.Name = part(origin, square, 1.12, 0.4, gun - 0.05, 0.88)
+		parts.Name = part(origin, square, 1.12, 0.42, gun - 0.05, 0.88)
 	end
 	parts.Words = inset(parts.Tag)
 	return parts

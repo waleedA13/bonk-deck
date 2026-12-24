@@ -27,19 +27,19 @@ local POP_UP_SECONDS = 0.97 -- slam and hold, before it leaves
 local FACE_VIEW = 1.5 -- heads high: room for a plume or a hat
 local BODY_VIEW = 2.6 -- heads high: head and shoulders
 
--- The drawn pieces (rbxassetid). An empty one draws nothing.
+-- The drawn pieces (rbxassetid).
 Knockouts.Images = {
-	Bonk = "",
-	Head = "",
-	Double = "",
-	Card = "", -- the yellow burst behind the character
-	Plate = "",
-	Slab = "",
-	Tag = "", -- white: takes its colour from the code
-	Lines = "",
-	Slashes = "",
-	Star = "",
-	Sparkle = "",
+	Bonk = "rbxassetid://140415370626650",
+	Head = "rbxassetid://134396655127264",
+	Double = "rbxassetid://106661361890001",
+	Card = "rbxassetid://123178137407194", -- the yellow burst behind the character
+	Plate = "rbxassetid://88286981498988",
+	Slab = "rbxassetid://139676842023892",
+	Tag = "rbxassetid://119508864058952", -- white: takes its colour from the code
+	Lines = "rbxassetid://134156616049798",
+	Slashes = "rbxassetid://91768454018180",
+	Star = "rbxassetid://109056359453106",
+	Sparkle = "rbxassetid://82581513437123",
 } :: { [string]: string }
 
 -- The plates' pixels. The middle half of each is plain, so it stretches and the ends don't.
