@@ -41,6 +41,7 @@ type State = {
 	builds: { [number]: CardIconsModel.Build },
 	entries: { [number]: Entry },
 	leader: number?,
+	watched: number?, -- whose cards the spectator bar shows; kept after spectating ends
 	wins: { [number]: number },
 	lastRound: number?,
 	resolve: Resolver,
@@ -270,7 +271,9 @@ end
 
 -- The same row in another frame (the spectator bar, #19); nil clears it. The frame brings its own layout.
 function CardIcons.drawInto(row: Frame, userId: number?)
-	drawRow(current(), userId or 0, row)
+	local s = current()
+	s.watched = userId
+	drawRow(s, userId or 0, row)
 end
 
 function CardIcons.onCardPicked(payload: Types.CardPickedPayload)
@@ -457,7 +460,10 @@ local function updateArrow(dt: number)
 	if view then
 		updatePill(s, view, dt)
 	end
-	local entry = if s.leader and s.leader ~= Players.LocalPlayer.UserId then s.entries[s.leader] else nil
+	local me = Players.LocalPlayer
+	local watched = if me:GetAttribute("Spectating") == true then s.watched else nil
+	local target = CardIconsModel.arrowTo(s.leader, me.UserId, watched)
+	local entry = if target then s.entries[target] else nil
 	local head = entry and entry.gui.Adornee
 	local camera = Workspace.CurrentCamera
 	if head == nil or not head:IsA("BasePart") or head.Parent == nil or camera == nil then
@@ -491,6 +497,7 @@ function CardIcons.start()
 		builds = {},
 		entries = {},
 		leader = nil,
+		watched = nil,
 		wins = {},
 		lastRound = nil,
 		resolve = Fighters.find,
@@ -578,15 +585,16 @@ function CardIcons.start()
 			s.watchers[player.UserId] = nil
 		end)
 	)
-	task.spawn(function()
-		local Remotes = require(ReplicatedStorage.Shared.Remotes)
-		if state ~= s then
-			return
-		end
-		table.insert(s.connections, Remotes.CardPicked.OnClientEvent:Connect(CardIcons.onCardPicked))
-		table.insert(s.connections, Remotes.LeaderChanged.OnClientEvent:Connect(CardIcons.onLeaderChanged))
-		table.insert(s.connections, Remotes.RoundState.OnClientEvent:Connect(CardIcons.onRoundState))
-	end)
+	-- Not in a task.spawn: these connect before start() returns, so before any other listener (see init.client).
+	local Remotes = require(ReplicatedStorage.Shared.Remotes)
+	table.insert(s.connections, Remotes.CardPicked.OnClientEvent:Connect(CardIcons.onCardPicked))
+	table.insert(s.connections, Remotes.LeaderChanged.OnClientEvent:Connect(CardIcons.onLeaderChanged))
+end
+
+-- Apart from start(): a late joiner's first RoundState goes to its first listener, which has to be the HUD.
+function CardIcons.followRounds()
+	local Remotes = require(ReplicatedStorage.Shared.Remotes)
+	table.insert(current().connections, Remotes.RoundState.OnClientEvent:Connect(CardIcons.onRoundState))
 end
 
 return CardIcons

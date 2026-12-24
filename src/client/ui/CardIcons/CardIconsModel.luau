@@ -66,8 +66,8 @@ end
 
 -- Who the edge arrow points at: the Leader, unless that is you (`me`) or the player you are watching, whose eyes you
 -- look through (their head is always off your screen).
-function CardIconsModel.arrowTo(leader: number?, me: number, _watched: number?): number?
-	return if leader ~= me then leader else nil
+function CardIconsModel.arrowTo(leader: number?, me: number, watched: number?): number?
+	return if leader ~= me and leader ~= watched then leader else nil
 end
 
 function CardIconsModel.winPips(wins: number, needed: number): number

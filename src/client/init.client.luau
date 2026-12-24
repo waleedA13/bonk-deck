@@ -7,14 +7,18 @@ local Config = require(ReplicatedStorage.Shared.Config)
 
 print(`[Client] {Config.GameName} loaded`)
 
+-- Events the server sent before anyone listened go to each event's first listener only. For a late joiner those are the
+-- other players' cards, which only the icons over their heads draw (#17), so they listen before the HUD.
+local CardIcons = require(script.ui.CardIcons.CardIcons)
+CardIcons.start()
 -- HUD, storm wall and placeholder fire and hit effects (#7). HudPreview only runs in Studio when asked to.
 require(script.ui.HudController).start()
 require(script.vfx.FxController).start()
 require(script.ui.HudPreview).start()
 
--- Draft screen, card icons with the Leader crown, and kill feed (#17). DraftPreview only runs in Studio when asked to.
+-- Draft screen, the card icons' rounds, and kill feed (#17). DraftPreview only runs in Studio when asked to.
 require(script.ui.Draft.DraftController).start()
-require(script.ui.CardIcons.CardIcons).start()
+CardIcons.followRounds() -- after the HUD, which needs a late joiner's first RoundState
 require(script.ui.KillFeed.KillFeed).start()
 require(script.ui.Draft.DraftPreview).start()
 -- The next-map vote on the match end screen (#129), drawn from #128's events.

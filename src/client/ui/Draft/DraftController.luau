@@ -4,6 +4,7 @@
 --   tap / click / gamepad A on a card -> PickCard { cardId }; the server (#16) decides whether it counts
 --   CardPicked (own) -> copies held, for the card's total line next draft
 --   RoundState  -> hide when the draft phase ends; a new match clears the copies
+--   InMatch     -> player attribute: out of the match (MENU), the open draft and the copies go
 -- While the main menu (#52) is open the draft stays hidden, and nothing on it can be picked; it comes back if the
 -- menu closes before the draft ends. The menu's gui is read by name, as the menu itself switches the HUD.
 
@@ -100,7 +101,11 @@ end
 
 -- #135: you left the match (MENU): the server drops your open picks and your cards, so a PLAY again in the same match
 -- starts with neither.
-function DraftController.dropCards(_screen: DraftScreen.Screen, _owned: { [string]: number }) end
+function DraftController.dropCards(screen: DraftScreen.Screen, owned: { [string]: number })
+	table.clear(owned)
+	DraftScreen.setHand(screen, owned)
+	DraftScreen.hide(screen)
+end
 
 -- For the preview: where picks go instead of the server.
 function DraftController.setSender(send: (cardId: string) -> ())
@@ -176,7 +181,8 @@ function DraftController.start()
 	if state then
 		return
 	end
-	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+	local player = Players.LocalPlayer
+	local playerGui = player:WaitForChild("PlayerGui")
 	local screen = DraftScreen.new(playerGui, pick, GuiService.ReducedMotionEnabled)
 	local s: State = {
 		screen = screen,
@@ -198,6 +204,14 @@ function DraftController.start()
 		s.connections,
 		GuiService:GetPropertyChangedSignal("ReducedMotionEnabled"):Connect(function()
 			screen.reducedMotion = GuiService.ReducedMotionEnabled
+		end)
+	)
+	table.insert(
+		s.connections,
+		player:GetAttributeChangedSignal("InMatch"):Connect(function()
+			if HudModel.dropsHand(player:GetAttribute("InMatch")) then
+				DraftController.dropCards(screen, s.owned)
+			end
 		end)
 	)
 	table.insert(s.connections, RunService.RenderStepped:Connect(render))

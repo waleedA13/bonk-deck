@@ -119,11 +119,12 @@ local function redraw(s: State)
 		row.Padding = UDim.new(0, 6)
 		row.SortOrder = Enum.SortOrder.LayoutOrder
 		row.Parent = pill
-		if line.attacker then
-			nameLabel(pill, s.name(line.attacker), 1, Enum.TextXAlignment.Right)
+		local victim, attacker = KillFeedModel.names(line, s.name)
+		if attacker then
+			nameLabel(pill, attacker, 1, Enum.TextXAlignment.Right)
 		end
 		icon(pill, line.icon)
-		nameLabel(pill, s.name(line.victim), 3, Enum.TextXAlignment.Left)
+		nameLabel(pill, victim, 3, Enum.TextXAlignment.Left)
 	end
 end
 
