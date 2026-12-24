@@ -28,7 +28,7 @@ describe("Banana Drop", function()
 			rarity = "Mid",
 			type = "Upgrade",
 			target = "Self",
-			image = "rbxassetid://120917486691500",
+			image = "rbxassetid://121228142647150",
 			effects = { { kind = "onDodge", drop = "BananaPeel", spinSeconds = 1 } },
 		})
 	end)

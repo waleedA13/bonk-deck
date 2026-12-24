@@ -26,7 +26,7 @@ describe("Rocket Noodles", function()
 			rarity = "Based",
 			type = "Upgrade",
 			target = "Self",
-			image = "rbxassetid://95551545236466",
+			image = "rbxassetid://97962165118761",
 			effects = { { kind = "stat", stat = "ProjectileSpeed", mul = 1.5 } },
 		})
 	end)
