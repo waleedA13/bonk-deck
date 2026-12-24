@@ -678,19 +678,20 @@ function CardGunFx.play(cardId: string, id: number, own: boolean, delay: number,
 	}
 end
 
--- The cards on their way into player `id`'s gun were taken away first: no hit, but what they leave still comes.
--- `elapsed`: as in `stepAt`; the clock when nil.
-function CardGunFx.miss(id: number, elapsed: number?)
+-- Player `id`'s card that was to break at `breaksAt` (os.clock time) was taken away first: no hit, but what it leaves
+-- still comes. One that broke before still hits.
+function CardGunFx.miss(id: number, breaksAt: number)
 	local held = changes[id]
 	if held == nil then
 		return
 	end
 	for _, change in held do
-		local at = elapsed or os.clock() - change.from
-		if change.again then
-			change.again = nil -- the first copy's look is on already
-		elseif at < CardGunLook.CONTACT then
-			change.done.missed = true
+		if change.from + (change.again or 0) + CardGunLook.CONTACT > breaksAt then
+			if change.again then
+				change.again = nil -- the first copy's look is on already
+			else
+				change.done.missed = true
+			end
 		end
 	end
 end

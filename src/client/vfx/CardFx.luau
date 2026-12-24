@@ -92,8 +92,8 @@ local function dropFace(key: any)
 	if held then
 		faces[key] = nil
 		if key == OWN then -- not broken yet (a broken one has another key), so it never gets to the gun
-			CardPieceFx.miss()
-			CardGunFx.miss(Players.LocalPlayer.UserId)
+			CardPieceFx.miss(held.breaksAt)
+			CardGunFx.miss(Players.LocalPlayer.UserId, held.breaksAt)
 		end
 		held.part:Destroy()
 		held.slab:Destroy()
@@ -586,7 +586,7 @@ function CardFx.stop()
 	for key in faces do
 		dropFace(key)
 	end
-	CardPieceFx.miss() -- one already broken still had its burst to come
+	CardPieceFx.miss(0) -- one already broken still had its burst to come
 	CardGunFx.stop()
 	CardPieceFx.clearWorn()
 end
