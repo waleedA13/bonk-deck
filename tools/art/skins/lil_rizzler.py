@@ -101,9 +101,9 @@ def load_body():
     return body, rig
 
 
-def cuff_faces(bm):
-    """Faces of the folded boot cuffs: separate shells that sit wholly above CUFF_Z and below the knee."""
-    seen, cuff = set(), set()
+def shells(bm):
+    """Yields each connected shell as a list of faces."""
+    seen = set()
     # glTF splits vertices at hard edges and UV seams, so shells are walked by position, not by shared vertex.
     at = collections.defaultdict(list)
     for f in bm.faces:
@@ -122,6 +122,13 @@ def cuff_faces(bm):
                     if g not in seen:
                         seen.add(g)
                         todo.append(g)
+        yield shell
+
+
+def cuff_faces(bm):
+    """Faces of the folded boot cuffs: separate shells that sit wholly above CUFF_Z and below the knee."""
+    cuff = set()
+    for shell in shells(bm):
         zs = [v.co.z for f in shell for v in f.verts]
         if min(zs) > CUFF_Z and max(zs) < 1.3:
             cuff.update(shell)
@@ -188,7 +195,12 @@ def drop_bones(rig):
 LITE = {"Foot": 0.45, "Shin": 0.4, "Forearm": 0.55, "UpperArm": 0.55, "Chest": 0.58, "Hips": 0.58}
 
 
-def lighten(body):
+def keep_whole(bm, region):
+    # The folded cuffs are thin rings: collapsing them leaves a toothed rim that shows from above (knee up in a run).
+    return cuff_faces(bm) if region == "Shin" else set()
+
+
+def lighten(body, lite=LITE, keep_whole=keep_whole):
     """Welds the body (the file splits it at every colour edge), keeps its hard edges, and collapses edges per region."""
     me = body.data
     gname = {g.index: g.name for g in body.vertex_groups}
@@ -220,14 +232,13 @@ def lighten(body):
     bpy.context.view_layer.objects.active = body
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_mode(type="FACE")
-    for region, keep in LITE.items():
+    for region, keep in lite.items():
         bm = bmesh.from_edit_mesh(me)
         dl = bm.verts.layers.deform.active
         for f in bm.faces:
             f.select_set(False)
         n = 0
-        # The folded cuffs are thin rings: collapsing them leaves a toothed rim that shows from above (knee up in a run).
-        whole = cuff_faces(bm) if region == "Shin" else set()
+        whole = keep_whole(bm, region)
         for f in bm.faces:
             score = collections.Counter()
             for v in f.verts:
@@ -662,4 +673,5 @@ def main():
     print("LR_DONE", report["tris"])
 
 
-main()
+if __name__ == "__main__":
+    main()
