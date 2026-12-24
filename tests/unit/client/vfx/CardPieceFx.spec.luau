@@ -17,6 +17,10 @@ local BOT = -7
 local made: { Instance } = {}
 
 local function models(names: { string })
+	local before = ReplicatedStorage:FindFirstChild("CardModels")
+	if before then
+		before:Destroy() -- a test's own set takes the place of beforeEach's
+	end
 	local folder = Instance.new("Folder")
 	folder.Name = "CardModels"
 	local pack = Instance.new("Model")
