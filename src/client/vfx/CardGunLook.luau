@@ -103,6 +103,10 @@ function CardGunLook.heat(elapsed: number): number
 	return along(HEAT, elapsed)
 end
 
+-- Your own flame next to the model's size, and its root off the muzzle in the gun's own studs: it burns round the end
+-- of the barrel, over the gun, so it does not hide an enemy beside the crosshair.
+CardGunLook.OWN_FLAME = table.freeze({ size = 0.7, down = 0.2, back = 0.45 })
+
 -- The solid flame's size as it bursts out of the beak, then 1. Reduce Motion: no burst.
 local FLARE = {
 	{ CardGunLook.REVEAL, 0.3 },

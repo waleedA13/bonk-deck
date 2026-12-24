@@ -31,13 +31,13 @@ CardGunFx.Images = {
 }
 
 local STEP = "CardGunFx"
-local WORLD_FLAME = 1.3 -- on another player's gun, this many times yours, so both read across the map
+local WORLD_FLAME = 1.3 -- on another player's gun, next to the model's size, so both read across the map
 local WORLD_MAGAZINE = 0.95
 -- Your own arm hides a magazine that hangs straight down (58% of it shows). In your own view it leans out to the left
 -- with its star towards you (88%), and stays under the crosshair.
 local OWN_FORWARD = 0.25
 local OWN_LEAN = CFrame.Angles(0, 0, math.rad(-35)) * CFrame.Angles(0, math.rad(30), 0)
-local EMBERS_UP = 1.1 -- the embers and the smoke leave the flame this many of the gun's own studs above its root
+local EMBERS_UP = 1.1 -- the embers and the smoke leave the flame this many of its model's studs above its root
 local HOTTEST = 6 -- the cracks' EmissiveStrength at full heat
 local BOLT_OUT = 0.4 -- studs a bolt starts out of its socket
 local TIP_RISE = 0.62 -- studs a loose tip flies
@@ -292,7 +292,9 @@ local function makeRig(change: Change, gun: Model)
 	for _, layer in LAYERS[change.cardId] do
 		local count = if phone then layer.phone else layer.pc
 		if count > 0 and not change.calm then
-			local e = emitter(layer.name, s, count, change)
+			-- Your own flame is smaller, and so are its embers and smoke
+			local size = if change.own and BURNS[layer.name] then s * CardGunLook.OWN_FLAME.size else s
+			local e = emitter(layer.name, size, count, change)
 			e.Parent = rig
 			change.emitters[layer.name] = e
 		end
@@ -482,6 +484,7 @@ local function stepChange(change: Change, elapsed: number)
 
 	local rig = change.rig :: Part
 	local s = gun:GetScale()
+	local flame = s * (if change.own then CardGunLook.OWN_FLAME.size else WORLD_FLAME)
 	local at, root = pivot.Position, pivot.Position
 	if change.cardId == "BiggerMag" then
 		local mesh = model and model:FindFirstChild("Mesh")
@@ -493,8 +496,12 @@ local function stepChange(change: Change, elapsed: number)
 		if muzzle and muzzle:IsA("Attachment") then
 			at = muzzle.WorldPosition
 		end
+		if change.own then
+			local own = CardGunLook.OWN_FLAME
+			at += pivot:VectorToWorldSpace(Vector3.new(0, -own.down, own.back) * s)
+		end
 		root = at
-		at += Vector3.yAxis * EMBERS_UP * s * (if change.own then 1 else WORLD_FLAME)
+		at += Vector3.yAxis * EMBERS_UP * flame
 	end
 	rig.CFrame = CFrame.new(at)
 	local camera = Workspace.CurrentCamera
@@ -506,7 +513,7 @@ local function stepChange(change: Change, elapsed: number)
 	local distance = if camera then (camera.CFrame.Position - at).Magnitude else nil
 	local plays = VfxBudget.decide(distance, change.own, 1) and fade < 0.5
 	if change.cardId == "ExtraCrispy" then
-		placeFlame(change, root, elapsed, s * (if change.own then 1 else WORLD_FLAME), if plays then fade else 1)
+		placeFlame(change, root, elapsed, flame, if plays then fade else 1)
 	end
 	for name, e in change.emitters do
 		local burns, burst = BURNS[name], BURSTS[change.cardId][name]

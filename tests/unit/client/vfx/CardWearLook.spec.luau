@@ -262,6 +262,17 @@ describe("CardWearLook", function()
 		end
 	)
 
+	it("a card that just landed leaves an enemy beside the crosshair in sight", function()
+		for gun, body in CardWearLook.GUNS do
+			for _, wing in CardWearLook.pieces("TripleJump", state({ t = 0.9, own = true, gun = gun })) do
+				expect(wing.y).toBeLessThan(body.top) -- on the gun's sides, not over it
+			end
+			local cup = CardWearLook.pieces("RocketNoodles", state({ t = 0.9, own = true, gun = gun }))[1]
+			expect(cup.sx).toBeLessThanOrEqual(1)
+			expect(cup.z).toBeGreaterThan(0.3) -- towards you, off the barrel's end
+		end
+	end)
+
 	it("settled cards sit on each gun's own top and sides, no two in one place", function()
 		for gun, body in CardWearLook.GUNS do
 			local spots: { [string]: any } = {}

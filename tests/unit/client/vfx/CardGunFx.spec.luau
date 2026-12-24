@@ -129,7 +129,7 @@ describe("CardGunFx", function()
 	end)
 
 	it(
-		"burns with a solid flame: it stands on the muzzle, the embers leave it higher up, and it goes with the card",
+		"burns with a solid flame round your muzzle, the embers leave it higher up, and it goes with the card",
 		function()
 			local gun = newGun()
 			CardGunFx.play("ExtraCrispy", WHO, true, 0, function()
@@ -140,15 +140,33 @@ describe("CardGunFx", function()
 			local flame = rig:FindFirstChild("Flame") :: Model
 			local muzzle = (gun:FindFirstChild("Muzzle", true) :: Attachment).WorldPosition
 			local core = flame:FindFirstChild("Core") :: BasePart
-			-- The test's core is 1 stud high with its middle on the model's root
+			local own = CardGunLook.OWN_FLAME
+			-- The test's core is 1 stud wide with its middle on the model's root
+			expect(core.Size.X).toBeCloseTo(own.size, 3)
 			expect(core.Position.X).toBeCloseTo(muzzle.X, 3)
-			expect(core.Position.Y).toBeCloseTo(muzzle.Y, 3)
+			expect(core.Position.Y).toBeCloseTo(muzzle.Y - own.down, 3)
+			expect(core.Position.Z).toBeCloseTo(muzzle.Z + own.back, 3)
 			expect(rig.Position.Y).toBeGreaterThan(muzzle.Y + 0.5)
 			expect((flame:FindFirstChild("Tongue1") :: BasePart).Size.Y).never.toBe(1)
 			CardGunFx.cancel(WHO)
 			expect(Workspace:FindFirstChild("CardGunFx")).toBeNil()
 		end
 	)
+
+	it("burns bigger on another player's gun, right on the muzzle", function()
+		local gun = newGun()
+		CardGunFx.play("ExtraCrispy", WHO, false, 0, function()
+			return gun
+		end)
+		CardGunFx.stepAt(WHO, 1)
+		local rig = Workspace:FindFirstChild("CardGunFx") :: BasePart
+		local core = (rig:FindFirstChild("Flame") :: Model):FindFirstChild("Core") :: BasePart
+		expect(core.Size.X).toBeGreaterThan(1)
+		expect((core.Position - (gun:FindFirstChild("Muzzle", true) :: Attachment).WorldPosition).Magnitude).toBeCloseTo(
+			0,
+			3
+		)
+	end)
 
 	it("keeps the look on through a second copy, until that copy's own flash covers the gun", function()
 		local gun = newGun()

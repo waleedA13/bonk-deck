@@ -136,7 +136,7 @@ local function tripleJump(list: { Piece }, s: State)
 		local name = if side < 0 then "WingL" else "WingR"
 		local wing = put(list, name, name, if s.own then "gun" else "Chest", (if s.own then 0.8 else 1.2) * grown(s))
 		if s.own then
-			wing.x, wing.y, wing.z, wing.yaw = 0.42 * side, 1.5, -0.6, -34 * back * side
+			wing.x, wing.y, wing.z, wing.yaw = 0.42 * side, 0.9, -0.1, -34 * back * side
 		else
 			wing.ax, wing.ay, wing.az, wing.z, wing.yaw = 0.35 * side, 0.3, 1, 0.22, -(6 + 20 * back) * side
 		end
@@ -153,16 +153,17 @@ local function rocketNoodles(list: { Piece }, s: State)
 	local cup = put(list, "NoodleCup", "cup", if s.own then "gun" else "RightUpperLeg", size)
 	local loops = put(list, "NoodleLoops", "loops", cup.at, size)
 	if s.own then
-		cup.y, cup.z, cup.pitch = 1.24, 0.1, -90 -- lying down round the chicken, its head out of the mouth
+		size *= 0.8 -- any bigger and it hides an enemy beside the crosshair
+		cup.y, cup.z, cup.pitch = 1.24, 0.4, -90 -- lying down round the chicken, its head out of the mouth
 		cup.sx, cup.sy, cup.sz = 1.2 * size, 1.2 * size, 1.2 * size
-		loops.y, loops.z = 1.86, -0.5
+		loops.y, loops.z = 1.74, -0.08
 		loops.sx, loops.sy, loops.sz = size * wide(tall), size * tall, size * wide(tall)
 		if not s.calm and s.did < s.t and s.did < 0.15 then
 			for i = 1, if s.phone then 2 else 3 do
-				local strand = put(list, "NoodleStrand", "strand" .. i, "gun", if s.phone then 1.6 else 1.25)
-				strand.x, strand.y, strand.z = 0.42 * i - 0.95, 1.9 - 0.3 * (i % 2), -1.1
+				local strand = put(list, "NoodleStrand", "strand" .. i, "gun", if s.phone then 1.28 else 1)
+				strand.x, strand.y, strand.z = 0.34 * i - 0.76, 1.77 - 0.24 * (i % 2), -0.56
 				strand.yaw, strand.pitch, strand.roll = 26 - 16 * i, 30, 90 * i -- up past the head, clear of the crosshair
-				strand.sz = 1.3 * at(STRAND, s.did) -- short: they pass close to the crosshair
+				strand.sz = 1.04 * at(STRAND, s.did) -- short: they pass close to the crosshair
 			end
 		end
 	else
@@ -293,7 +294,7 @@ local SPOTS: { [string]: Spot } = {
 	TripleJump = { size = 0.6, down = 0.16, z = -0.75, out = 0.02, pair = true },
 	VampireFangs = { size = 0.55, down = 0.45 },
 	MoonShoes = { size = 0.62, down = 0.62, z = 0.4, out = 0.12, pair = true },
-	RocketNoodles = { size = 0.42, down = 0.5, z = -1.05, out = 0.1 },
+	RocketNoodles = { size = 0.525, down = 0.5, z = -1.05, out = 0.1 },
 	ThiccSkin = { size = 0.5, down = 0.62, z = -0.25, out = 0.06 },
 	Zoomies = { size = 0.6, down = 0.4, z = -0.5, out = 0, pair = true },
 }

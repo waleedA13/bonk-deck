@@ -62,6 +62,28 @@ describe("CardGunLook", function()
 		end
 	end)
 
+	it("keeps your own flame's tips at the crosshair's height, so an enemy beside it stays in sight", function()
+		local own = CardGunLook.OWN_FLAME
+		-- Where each gun rests in view (Viewmodel.REST) and its muzzle from the grip, in the gun's own studs
+		local guns: { [string]: { y: number, z: number, up: number, out: number } } = {
+			StarterPistol = { y = -0.76, z = -1.5, up = 0.75, out = 1.8 },
+			ChickenBlaster = { y = -0.8, z = -1.6, up = 1.22, out = 2.16 },
+			NoodleSniper = { y = -0.76, z = -1.6, up = 0.65, out = 4.15 },
+		}
+		for _, at in guns do
+			local tallest = 0
+			for frame = 0, 60 do
+				local height = CardGunLook.tongue(frame / 60, 1, false)
+				tallest = math.max(tallest, height)
+			end
+			local gunStud = 0.34 -- next to the rest poses
+			local tip = at.y + gunStud * (at.up - own.down + 1.95 * tallest * own.size) -- the tall tongue's model height
+			local far = -at.z + gunStud * (at.out - own.back)
+			expect(tip / far / 0.7).toBeLessThan(0.05) -- of half the screen's height, at 70 degrees
+		end
+		expect(own.size).toBeGreaterThan(0.6) -- still a fire you can see
+	end)
+
 	it("leaves every other card's gun alone", function()
 		local look = CardGunLook.at("BananaDrop", 0.21, false)
 		expect(look.skin).toBe("normal")
