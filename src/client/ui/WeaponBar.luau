@@ -55,7 +55,7 @@ end
 
 -- A side-on picture of the weapon's real model, barrel to the left. Drawn once; the ViewportFrame only redraws
 -- when its contents change.
-local function picture(id: string, parent: Instance): ViewportFrame
+function WeaponBar.picture(id: string, parent: Instance): ViewportFrame
 	local viewport = Instance.new("ViewportFrame")
 	viewport.Name = "Picture"
 	viewport.BackgroundTransparency = 1
@@ -105,7 +105,7 @@ local function slotView(id: string, order: number, parent: Instance): SlotView
 	local frame = empty("Icon", button)
 	frame.AnchorPoint = Vector2.new(0.5, 1)
 	frame.Position = UDim2.new(0.5, 0, 1, -WeaponBar.TEXT.Key - 2)
-	local viewport = picture(id, frame)
+	local viewport = WeaponBar.picture(id, frame)
 	local key = UiKit.number("Key", button, WeaponBar.TEXT.Key)
 	key.AnchorPoint = Vector2.new(0.5, 1)
 	key.Position = UDim2.fromScale(0.5, 1)

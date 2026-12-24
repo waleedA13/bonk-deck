@@ -3,6 +3,10 @@
 -- knocked out. HitLanded reaches a client before the Knockout it caused, so the last hit tells a headshot.
 -- Spec: tests/unit/client/ui/Knockouts/KnockoutRules.spec.luau
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
+
 local KnockoutRules = {}
 
 KnockoutRules.DOUBLE_WINDOW = 3 -- s between your two knockouts for a double
@@ -62,6 +66,12 @@ function KnockoutRules.words(show: Show): string
 		return if #show.who > 0 or show.weaponId then "BONKED BY" else "KNOCKED OUT!"
 	end
 	return WORDS[show.kind]
+end
+
+-- A gun's name on the card. Map guns have no config with a name: their id is it, in words.
+function KnockoutRules.gun(weaponId: string): string
+	local stats = WeaponConfig.Weapons[weaponId]
+	return if stats then stats.displayName else (string.gsub(weaponId, "(%l)(%u)", "%1 %2"))
 end
 
 return table.freeze(KnockoutRules)

@@ -1,0 +1,98 @@
+--!strict
+-- What the knockout pop-up and card draw. How they look is checked by eye in Studio on PC and in the phone emulator.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
+local Workspace = game:GetService("Workspace")
+
+local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local Client = StarterPlayer.StarterPlayerScripts.Client
+local Knockouts = require(Client.ui.Knockouts.Knockouts)
+
+local describe = JestGlobals.describe
+local it = JestGlobals.it
+local expect = JestGlobals.expect
+local beforeEach = JestGlobals.beforeEach
+local afterEach = JestGlobals.afterEach
+
+local PC = Vector2.new(640, 220)
+local PHONE = Vector2.new(381, 37)
+
+local holder: Folder
+local bots: Folder
+
+beforeEach(function()
+	holder = Instance.new("Folder")
+	bots = Instance.new("Folder")
+	bots.Name = "Bots"
+	local bot = Instance.new("Model")
+	bot:SetAttribute("BotId", -3)
+	bot:SetAttribute("DisplayName", "GravyGoblin")
+	local head = Instance.new("Part")
+	head.Name = "Head"
+	head.Parent = bot
+	local script = Instance.new("LocalScript")
+	script.Parent = bot
+	bot.Parent = bots
+	bots.Parent = Workspace
+end)
+
+afterEach(function()
+	holder:Destroy()
+	bots:Destroy()
+end)
+
+local function text(frame: Instance, name: string): string?
+	local label = frame:FindFirstChild(name, true)
+	return if label and label:IsA("TextLabel") then label.Text else nil
+end
+
+describe("Knockouts.draw", function()
+	it("puts the face, the words and the name on your pop-up", function()
+		local frame = Knockouts.draw(holder, { kind = "Bonk", who = { -3 }, weaponId = "StarterPistol" }, PC)
+		expect(text(frame, "Words")).toBe("BONKED!")
+		expect(text(frame, "Name")).toBe("GravyGoblin")
+		local face = frame:FindFirstChild("Face1", true) :: Instance
+		expect(face:IsA("ViewportFrame")).toBe(true)
+		expect(face:FindFirstChild("Head", true)).never.toBeNil()
+		expect(face:FindFirstChildWhichIsA("LocalScript", true)).toBeNil()
+	end)
+
+	it("shows a picture instead of the body of somebody who left", function()
+		local frame = Knockouts.draw(holder, { kind = "Double", who = { -3, 12345 } }, PC)
+		expect((frame:FindFirstChild("Face1", true) :: Instance).ClassName).toBe("ViewportFrame")
+		expect((frame:FindFirstChild("Face2", true) :: Instance).ClassName).toBe("ImageLabel")
+		expect(text(frame, "Name")).toBeNil()
+	end)
+
+	it("puts who and which gun on the card, the gun's name only where it fits", function()
+		local show = { kind = "Card" :: "Card", who = { -3 }, weaponId = "StarterPistol" }
+		local pc = Knockouts.draw(holder, show, PC)
+		expect(text(pc, "Words")).toBe("BONKED BY")
+		expect(text(pc, "Name")).toBe("GravyGoblin")
+		expect(text(pc, "GunName")).toBe("Foam Popper")
+		local phone = Knockouts.draw(holder, show, PHONE)
+		expect(text(phone, "Name")).toBe("GravyGoblin")
+		expect(phone:FindFirstChild("Gun", true)).never.toBeNil()
+		expect(text(phone, "GunName")).toBeNil()
+	end)
+
+	it("names a map gun nobody shot, and nobody for the storm or a fall", function()
+		local launcher = Knockouts.draw(holder, { kind = "Card", who = {}, weaponId = "FoodLauncher" }, PC)
+		expect(text(launcher, "Words")).toBe("BONKED BY")
+		expect(text(launcher, "Name")).toBe("Food Launcher")
+		expect(text(launcher, "GunName")).toBeNil()
+		local storm = Knockouts.draw(holder, { kind = "Card", who = {} }, PC)
+		expect(text(storm, "Name")).toBe("KNOCKED OUT!")
+		expect(text(storm, "Words")).toBeNil()
+		expect(storm:FindFirstChild("Face1", true)).toBeNil()
+	end)
+
+	it("never takes a tap away from the thumbstick or a button", function()
+		local frame = Knockouts.draw(holder, { kind = "Card", who = { -3 }, weaponId = "StarterPistol" }, PC)
+		for _, item in frame:GetDescendants() do
+			if item:IsA("GuiObject") then
+				expect(`{item.Name} {item.Active}`).toBe(`{item.Name} false`)
+			end
+		end
+	end)
+end)

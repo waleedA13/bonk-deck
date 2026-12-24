@@ -28,7 +28,7 @@ end
 describe("KnockoutLayout.popUp", function()
 	it("stays right of the move stick and above the weapon strip on a phone", function()
 		for _, safe in PHONES do
-			local box = KnockoutLayout.popUp(safe)
+			local box = KnockoutLayout.popUp(safe, safe.X / 2)
 			expect(box.position.X).toBeGreaterThan(103) -- Roblox's stick ring: 29 to 103 px from the safe edge
 			local strip = (92 + HudModel.Sizes.Margin) * HudModel.scale(safe) -- WeaponBar.SIZE.Y
 			expect(box.position.Y + box.size.Y).toBeLessThan(safe.Y - strip)
@@ -37,7 +37,7 @@ describe("KnockoutLayout.popUp", function()
 
 	it("never covers a card in your hand, however many you hold", function()
 		for _, safe in ALL do
-			local box = KnockoutLayout.popUp(safe)
+			local box = KnockoutLayout.popUp(safe, safe.X / 2)
 			for count = 1, CardBarModel.MAX_SHOWN do
 				local size, places, lifted = CardBarModel.layout(count, count, safe)
 				local inset = Vector2.new(CardBarModel.MARGIN, 0)
@@ -51,14 +51,22 @@ describe("KnockoutLayout.popUp", function()
 
 	it("keeps the crosshair free", function()
 		for _, safe in ALL do
-			local box = KnockoutLayout.popUp(safe)
+			local box = KnockoutLayout.popUp(safe, safe.X / 2)
 			expect(box.position.X + box.size.X).toBeLessThanOrEqual(safe.X / 2 - CalloutRules.CROSSHAIR_CLEAR)
+		end
+	end)
+
+	it("follows the crosshair when a notch on one side moves it off the safe area's middle", function()
+		for _, safe in PHONES do
+			local crosshair = safe.X / 2 - 14
+			local box = KnockoutLayout.popUp(safe, crosshair)
+			expect(box.position.X + box.size.X).toBeLessThanOrEqual(crosshair - CalloutRules.CROSSHAIR_CLEAR)
 		end
 	end)
 
 	it("has room for a face and two lines of readable text on every phone", function()
 		for _, safe in ALL do
-			local box = KnockoutLayout.popUp(safe)
+			local box = KnockoutLayout.popUp(safe, safe.X / 2)
 			expect(box.size.X).toBeGreaterThanOrEqual(130)
 			expect(box.size.Y).toBeGreaterThanOrEqual(44)
 		end
@@ -97,9 +105,107 @@ end)
 
 describe("KnockoutLayout before the screen has a size", function()
 	it("never gives a negative size", function()
-		for _, box in { KnockoutLayout.popUp(Vector2.zero), KnockoutLayout.card(Vector2.zero) } do
+		for _, box in { KnockoutLayout.popUp(Vector2.zero, 0), KnockoutLayout.card(Vector2.zero) } do
 			expect(box.size.X).toBeGreaterThanOrEqual(0)
 			expect(box.size.Y).toBeGreaterThanOrEqual(0)
 		end
+	end)
+end)
+
+-- Every part that must be read lies inside `size` (the bursts' spikes may stick out).
+local function inside(parts: KnockoutLayout.Parts, size: Vector2, names: { string })
+	for _, name in names do
+		local part = parts[name]
+		local far = part.position + part.size
+		local ok = part.position.X >= 0 and part.position.Y >= 0 and far.X <= size.X + 0.01 and far.Y <= size.Y + 0.01
+		expect(`{name} at {size} {ok}`).toBe(`{name} at {size} true`)
+	end
+end
+
+local LONG = string.rep("n", 20) -- the longest name Roblox allows
+local MIN_TEXT = 14
+
+local function fits(text: string, part: KnockoutLayout.Box): boolean
+	return part.size.Y >= MIN_TEXT and utf8.len(text) :: number * KnockoutLayout.LETTER * MIN_TEXT <= part.size.X
+end
+
+describe("KnockoutLayout.popUpParts", function()
+	it("keeps the faces and words inside the box and readable on every screen", function()
+		for _, safe in ALL do
+			local size = KnockoutLayout.popUp(safe, safe.X / 2).size
+			local bonk = KnockoutLayout.popUpParts("Bonk", size)
+			inside(bonk, size, { "Face1", "Slab", "Words", "Tag", "Name" })
+			expect(fits("BONKED!", bonk.Words)).toBe(true)
+			expect(fits("PuddingPal", bonk.Name)).toBe(true)
+			local head = KnockoutLayout.popUpParts("Head", size)
+			inside(head, size, { "Face1", "Slab", "Words", "Tag", "Name" })
+			expect(fits("HEAD BONK!", head.Words)).toBe(true)
+			local double = KnockoutLayout.popUpParts("Double", size)
+			inside(double, size, { "Face1", "Face2", "Slab", "Words" })
+			expect(fits("DOUBLE BONK!", double.Words)).toBe(true)
+			expect(double.Name).toBeNil() -- two faces, no name
+		end
+	end)
+
+	it("makes a head bonk bigger than a bonk and a double the biggest, where there is room", function()
+		for _, safe in BIG do
+			local size = KnockoutLayout.popUp(safe, safe.X / 2).size
+			local bonk = KnockoutLayout.popUpParts("Bonk", size).Burst.size.X
+			local head = KnockoutLayout.popUpParts("Head", size).Burst.size.X
+			local double = KnockoutLayout.popUpParts("Double", size).Burst.size.X
+			expect(head).toBeGreaterThan(bonk * 1.1)
+			expect(double).toBeGreaterThan(head * 1.1)
+		end
+	end)
+end)
+
+describe("KnockoutLayout.cardParts", function()
+	it("fits the character, a 20 letter name and the gun on every screen", function()
+		for _, safe in ALL do
+			local size = KnockoutLayout.card(safe).size
+			local parts = KnockoutLayout.cardParts(size)
+			inside(parts, size, { "Face1", "Tag", "Words", "Name", "Gun" })
+			expect(fits(LONG, parts.Name)).toBe(true)
+			expect(fits("BONKED BY", parts.Words)).toBe(true)
+			expect(overlaps(parts.Gun, parts.Name.position, parts.Name.size)).toBe(false)
+			expect(overlaps(parts.Words, parts.Name.position, parts.Name.size)).toBe(false)
+		end
+	end)
+
+	it("names the gun where there is room for its plate", function()
+		for _, safe in BIG do
+			local parts = KnockoutLayout.cardParts(KnockoutLayout.card(safe).size)
+			expect(fits("Rubber Chicken Blaster", parts.GunName)).toBe(true)
+		end
+	end)
+end)
+
+describe("KnockoutLayout.tilt", function()
+	it("leans only where the leaning corners stay clear of the crosshair", function()
+		for _, safe in ALL do
+			local box = KnockoutLayout.popUp(safe, safe.X / 2)
+			local lean = math.rad(math.abs(KnockoutLayout.tilt(box.size)))
+			local width = box.size.X * math.cos(lean) + box.size.Y * math.sin(lean)
+			local right = box.position.X + (box.size.X + width) / 2
+			expect(right).toBeLessThanOrEqual(safe.X / 2 - CalloutRules.CROSSHAIR_CLEAR + 0.01)
+		end
+		expect(KnockoutLayout.tilt(Vector2.new(640, 220))).never.toBe(0)
+	end)
+end)
+
+describe("KnockoutLayout.textSize", function()
+	it("fills the height with a short name, shrinks a long one, never under 14 px", function()
+		local part = { position = Vector2.zero, size = Vector2.new(200, 40) }
+		expect(KnockoutLayout.textSize("Bo", part)).toBe(40)
+		local long = KnockoutLayout.textSize(LONG, part)
+		expect(long).toBeLessThan(40)
+		expect(20 * long * KnockoutLayout.LETTER).toBeLessThanOrEqual(200)
+		expect(KnockoutLayout.textSize(LONG, { position = Vector2.zero, size = Vector2.new(30, 40) })).toBe(MIN_TEXT)
+	end)
+
+	it("takes an empty or broken name", function()
+		local part = { position = Vector2.zero, size = Vector2.new(200, 40) }
+		expect(KnockoutLayout.textSize("", part)).toBe(40)
+		expect(KnockoutLayout.textSize("\255", part)).toBe(40)
 	end)
 end)
