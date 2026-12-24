@@ -25,6 +25,19 @@ describe("StormMath.valid", function()
 	end)
 end)
 
+describe("StormMath.warns", function()
+	local inside, outside = Vector3.new(5, 0, 0), Vector3.new(50, 0, 0)
+
+	it("warns only while your own body stands outside the circle", function()
+		expect(StormMath.warns(Vector3.zero, 10, outside, false)).toBe(true)
+		expect(StormMath.warns(Vector3.zero, 10, inside, false)).toBe(false)
+	end)
+
+	it("stays quiet while you watch someone else, wherever your knocked out body lies (#19)", function()
+		expect(StormMath.warns(Vector3.zero, 10, outside, true)).toBe(false)
+	end)
+end)
+
 describe("StormMath.segments", function()
 	it("rings the circle with panels at the radius, standing on the centre's height", function()
 		local centre = Vector3.new(10, 2, -5)
@@ -104,4 +117,84 @@ describe("StormMath.edgeArrow", function()
 			expect(pos.Y >= 40 - 0.01 and pos.Y <= 560 + 0.01).toBe(true)
 		end
 	end)
+end)
+
+-- A camera on a `screen` whose `safe` area (inside the notch and system bars) starts at `corner`. Like the engine, it
+-- draws on the whole screen, while ViewportSize and WorldToViewportPoint count from the safe area's corner.
+local function cameraOn(screen: Vector2, safe: Vector2, corner: Vector2, yaw: number): any
+	local cframe = CFrame.new(0, 4.5, 0) * CFrame.Angles(0, math.rad(yaw), 0)
+	local focal = screen.Y / 2 / math.tan(math.rad(70 / 2))
+	return {
+		CFrame = cframe,
+		ViewportSize = safe,
+		WorldToViewportPoint = function(_self, world: Vector3): Vector3
+			local p = cframe:PointToObjectSpace(world)
+			local at = screen / 2 + Vector2.new(p.X, -p.Y) * (focal / -p.Z) - corner
+			return Vector3.new(at.X, at.Y, -p.Z)
+		end,
+	}
+end
+
+describe("StormMath.screenArrow", function()
+	-- The safe zone is 60 studs ahead of yaw 0 and 1.5 studs under the camera. `screen`, `safe` and `corner` were read in
+	-- Studio's device emulator. The points are worked out by hand: from the middle of the whole screen (where the camera
+	-- looks) toward the safe zone, until 56 px inside the safe area.
+	local SAFE_ZONE = Vector3.new(0, 3, -60)
+	local SCREENS = {
+		{
+			name = "a PC window",
+			screen = Vector2.new(1041, 679),
+			safe = Vector2.new(1041, 679),
+			corner = Vector2.zero,
+			left = Vector2.new(56, 362.7),
+			right = Vector2.new(985, 362.7),
+			behind = Vector2.new(718.4, 623),
+		},
+		{
+			name = "a Galaxy A06",
+			screen = Vector2.new(799, 359),
+			safe = Vector2.new(705, 338),
+			corner = Vector2.new(47, 0),
+			left = Vector2.new(103, 194.3),
+			right = Vector2.new(696, 194.3),
+			behind = Vector2.new(471.1, 282),
+		},
+		{
+			name = "an iPhone 17 Pro",
+			screen = Vector2.new(874, 401),
+			safe = Vector2.new(750, 381),
+			corner = Vector2.new(62, 20),
+			left = Vector2.new(118, 216.4),
+			right = Vector2.new(756, 216.4),
+			behind = Vector2.new(537.9, 345),
+		},
+	}
+
+	for _, s in SCREENS do
+		local function arrow(yaw: number): (Vector2, number, boolean)
+			return StormMath.screenArrow(cameraOn(s.screen, s.safe, s.corner, yaw), SAFE_ZONE, s.screen, 56)
+		end
+
+		for _, case in
+			{
+				-- Behind and 30 degrees to a side: 1.5 down for every 30 across, so 2.9 degrees below level.
+				{ side = "left", yaw = -150, at = s.left, angle = 177.1 },
+				{ side = "right", yaw = 150, at = s.right, angle = 2.9 },
+				-- 1 degree off straight behind: 1.5 down for every 1.05 across, so at the bottom edge.
+				{ side = "bottom", yaw = 179, at = s.behind, angle = 55.1 },
+			}
+		do
+			it(`points from the {case.side} edge of the safe area on {s.name}`, function()
+				local at, angle, onScreen = arrow(case.yaw)
+				expect(onScreen).toBe(false)
+				expect((at - case.at).Magnitude).toBeLessThan(0.2)
+				expect(math.abs(angle - case.angle)).toBeLessThan(0.1)
+			end)
+		end
+
+		it(`needs no arrow when the safe zone is in view on {s.name}`, function()
+			local _, _, onScreen = arrow(10)
+			expect(onScreen).toBe(true)
+		end)
+	end
 end)

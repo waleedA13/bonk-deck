@@ -45,7 +45,7 @@ local PICKS: { [string]: string } = {
 	Summary = "9117042664 9117042664 9113562288 9117042664 9117042664 9117042664 9117042664 9117042664",
 }
 
--- Per sound, over all its takes and layers: volume as played (guns times 0.75, RevealGoatedBuild times 0.5), start,
+-- Per sound, over all its takes and layers: volume as played (guns times 0.75), start,
 -- both speeds, length and delay, each added up from the comment. Almost any wrong number in a recipe changes its row.
 local TOTALS: { [string]: { number } } = {
 	ChickenFire = { 4.498, 0.492, 10.4, 0.526, 0.06 },
@@ -62,7 +62,7 @@ local TOTALS: { [string]: { number } } = {
 	RevealMid = { 1.221, 1.614, 7.256, 0.557, 0 },
 	RevealBasedTease = { 1.176, 5.073, 5.752, 0.79, 0.43 },
 	RevealBased = { 2.773, 7.625, 20.706, 3.195, 0.73 },
-	RevealGoatedBuild = { 3.278, 7.672, 36.238, 5.075, 9.959 },
+	RevealGoatedBuild = { 5.213, 7.672, 36.238, 5.075, 9.959 },
 	RevealGoatedBuildShort = { 3.258, 6.263, 23.086, 2.359, 1.73 },
 	RevealGoatedSlam = { 6.53, 7.111, 24.948, 11.005, 1.245 },
 	Confetti = { 3.097, 0.102, 19.1, 0.476, 0.382 },
@@ -120,7 +120,7 @@ describe("PackSounds", function()
 		expect(ids).toEqual(PICKS)
 	end)
 
-	it("keeps every number of the recipes, and turns down only the three that were too loud", function()
+	it("keeps every number of the recipes, and turns down only the guns, which were too loud", function()
 		local sums = {}
 		for name, sound in PackSounds do
 			sums[name] = totals(sound)
