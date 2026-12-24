@@ -366,8 +366,8 @@ function MenuController.setCard(info: UiKit.CardInfo?)
 end
 
 function MenuController.start()
-	if menu then
-		return
+	if menu or Workspace:GetAttribute("PracticeRange") == true then
+		return -- #24: the Practice Range is its own place, and its exit pad leads back to the main place's menu
 	end
 	local player = Players.LocalPlayer
 	MenuMotion.reduced = GuiService.ReducedMotionEnabled
