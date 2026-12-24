@@ -179,14 +179,112 @@ describe("DeckBuilderModel.check", function()
 end)
 
 describe("DeckBuilderModel.merge", function()
-	it("keeps unsaved edits when a new DeckState arrives, and takes the server's deck otherwise", function()
+	it(
+		"keeps the deck on the page when a new DeckState arrives, and takes the server's deck when there is none",
+		function()
+			local edits = builder(nil)
+			DeckBuilderModel.autoBuild(edits, Random.new(1))
+			local merged = DeckBuilderModel.merge(edits, builder(nil))
+			expect(DeckBuilderModel.totals(merged).cards).toBe(Config.Deck.MinCards)
+			expect(DeckBuilderModel.totals(DeckBuilderModel.merge(nil, builder({ "Zoomies" }))).cards).toBe(1)
+			expect(DeckBuilderModel.totals(DeckBuilderModel.merge(builder(nil), builder({ "Zoomies" }))).cards).toBe(1)
+		end
+	)
+
+	it("keeps a card taken out again while its save was on the way", function()
+		local page = builder({ "Zoomies" }) -- { Zoomies, ThiccSkin } was sent, then ThiccSkin came out: as saved before
+		local merged = DeckBuilderModel.merge(page, builder({ "ThiccSkin", "Zoomies" }))
+		expect(DeckBuilderModel.cards(merged)).toEqual({ "Zoomies" })
+		expect(DeckBuilderModel.isSaved(merged)).toBe(false) -- so SAVE is there for it
+	end)
+
+	it("keeps a deck the player emptied", function()
 		local edits = builder(nil)
 		DeckBuilderModel.autoBuild(edits, Random.new(1))
-		local merged = DeckBuilderModel.merge(edits, builder(nil))
-		expect(DeckBuilderModel.totals(merged).cards).toBe(Config.Deck.MinCards)
-		local saved = builder(DeckBuilderModel.cards(edits))
-		expect(DeckBuilderModel.totals(DeckBuilderModel.merge(saved, builder(nil))).cards).toBe(0)
-		expect(DeckBuilderModel.totals(DeckBuilderModel.merge(nil, builder(nil))).cards).toBe(0)
+		local server = DeckBuilderModel.cards(edits)
+		local emptied = builder(server)
+		table.clear(emptied.counts)
+		expect(DeckBuilderModel.totals(DeckBuilderModel.merge(emptied, builder(server))).cards).toBe(0)
+	end)
+end)
+
+describe("DeckBuilderModel.new with a card that left the game", function()
+	it("leaves the card out, so the deck can be fixed and saved again", function()
+		local b = DeckBuilderModel.new(
+			{ ownedCards = fakeOwned(), decks = { { cards = { "Cheap", "Gone", "Hero" } } } },
+			fakeLookup
+		)
+		expect(DeckBuilderModel.totals(b).cards).toBe(1) -- Gone is unknown, Hero became a character card
+		expect(DeckBuilderModel.isSaved(b)).toBe(false)
+		expect(DeckBuilderModel.status(b, false, nil, true).text).toBe("ADD 24 MORE CARDS")
+	end)
+end)
+
+describe("DeckBuilderModel.nearest", function()
+	it("gives the next card in the deck list, or the one before when the last one left", function()
+		local b = builder({ "BananaDrop", "FastHands", "Zoomies" })
+		local inDeck = {}
+		for _, id in DeckBuilderModel.pool(b) do
+			if DeckBuilderModel.copies(b, id) > 0 then
+				table.insert(inDeck, id)
+			end
+		end
+		expect(#inDeck).toBe(3)
+		DeckBuilderModel.remove(b, inDeck[1])
+		expect(DeckBuilderModel.nearest(b, inDeck[1])).toBe(inDeck[2])
+		DeckBuilderModel.remove(b, inDeck[3])
+		expect(DeckBuilderModel.nearest(b, inDeck[3])).toBe(inDeck[2])
+		DeckBuilderModel.remove(b, inDeck[2])
+		expect(DeckBuilderModel.nearest(b, inDeck[2])).toBeNil() -- an empty deck has no bars
+	end)
+end)
+
+describe("DeckBuilderModel.status", function()
+	local function legal(): DeckBuilderModel.Builder
+		local b = builder(nil)
+		DeckBuilderModel.autoBuild(b, Random.new(1))
+		return b
+	end
+
+	it("says the deck can be saved, is being saved, then is saved", function()
+		local b = legal()
+		expect(DeckBuilderModel.status(b, false, nil, true)).toEqual({
+			text = "READY TO SAVE",
+			kind = "Ready",
+			canSave = true,
+		})
+		expect(DeckBuilderModel.status(b, true, nil, true)).toEqual({
+			text = "SAVING...",
+			kind = "Saving",
+			canSave = false,
+		})
+		b.saved = DeckBuilderModel.cards(b)
+		expect(DeckBuilderModel.status(b, false, nil, true)).toEqual({
+			text = "DECK SAVED",
+			kind = "Saved",
+			canSave = false,
+		})
+	end)
+
+	it("shows the server's refusal, and lets the player try again", function()
+		local short = legal()
+		DeckBuilderModel.remove(short, DeckBuilderModel.cards(short)[1])
+		-- a card taken out while the save was on its way: the rule to fix, not "try again"
+		local broken = DeckBuilderModel.status(short, false, { ok = false, reason = "BadPayload" }, true)
+		expect(broken.text).toBe("ADD 1 MORE CARD")
+		expect(broken.canSave).toBe(false)
+		local status = DeckBuilderModel.status(legal(), false, { ok = false, reason = "NotLoaded" }, true)
+		expect(status).toEqual({ text = "STILL LOADING: TRY AGAIN", kind = "Problem", canSave = true })
+	end)
+
+	it("names the broken rule of a saved deck that is no longer legal", function()
+		local b = builder({ "Zoomies" }) -- saved, then the rules changed: 25 cards at least
+		expect(DeckBuilderModel.isSaved(b)).toBe(true)
+		expect(DeckBuilderModel.status(b, false, nil, true)).toEqual({
+			text = "ADD 24 MORE CARDS",
+			kind = "Problem",
+			canSave = false,
+		})
 	end)
 end)
 
@@ -228,6 +326,7 @@ describe("DeckBuilderModel.message", function()
 		expect(DeckBuilderModel.message("NotOwned", "FastHands", totals)).toBe("NOT OWNED: FAST HANDS")
 		expect(DeckBuilderModel.message("CharacterCard", "Ghost", totals)).toBe("CAN'T USE: GHOST")
 		expect(DeckBuilderModel.message("TooManyBrainrot", "Zoomies", totals)).toBe("MAX 1 BRAINROT")
+		expect(DeckBuilderModel.message("TooManyBrainrot", "Zoomies", totals, false)).toBe("MAX 1 MYTHIC") -- Meme Mode off
 	end)
 
 	it("asks to try again when the save itself failed", function()
