@@ -93,7 +93,7 @@ local COLUMNS = 4
 DeckBuilderScreen.CHIP_GAP = 0.03 -- of the chip row's width
 
 local BAR_GAP, BAR_EDGE = 5, 3 -- design px between two deck bars, and for the outline above and below them
-local POINT_WAIT = 0.12 -- s on a card before its panel shows, so a mouse crossing the page doesn't flash panels
+local POINT_WAIT = 0.12 -- s on or off a card before its panel shows or goes, so a mouse crossing cards doesn't flash
 local HOLD_WAIT = 0.35 -- s a finger stays down before a tap is a hold
 -- Real px at the smallest text: "(PLASTIC)", the longest word in most card names, and the two that are longer.
 local LONGEST_WORD = 59
@@ -356,7 +356,7 @@ end
 -- Leaving one card can fire after entering the next, so it only counts for the card pointed at.
 function DeckBuilderScreen.leave(screen: Screen, cardId: string)
 	if screen.pointed == cardId then
-		DeckBuilderScreen.point(screen, nil, 0)
+		DeckBuilderScreen.point(screen, nil, POINT_WAIT)
 	end
 end
 

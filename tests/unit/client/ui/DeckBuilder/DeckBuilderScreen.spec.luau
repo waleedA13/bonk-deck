@@ -324,7 +324,7 @@ describe("DeckBuilderScreen", function()
 		DeckBuilderScreen.leave(screen, "Zoomies")
 		DeckBuilderScreen.press(screen, "Zoomies")
 		expect(#added).toBe(1)
-		task.wait(0.1)
+		task.wait(0.2)
 		expect(screen.info).toBeNil()
 		DeckBuilderScreen.press(screen, "Zoomies") -- a gamepad already on this card: only the letting go was skipped
 		expect(#added).toBe(2)
@@ -341,7 +341,14 @@ describe("DeckBuilderScreen", function()
 		task.wait(0.1)
 		expect(((screen.info :: Frame):FindFirstChild("Title") :: TextLabel).Text).toBe("THICC SKIN")
 		DeckBuilderScreen.leave(screen, "ThiccSkin")
-		task.wait(0.1)
+		DeckBuilderScreen.point(screen, "Zoomies", 0) -- across the gap to the next card
+		task.wait(0.2)
+		expect(((screen.info :: Frame):FindFirstChild("Title") :: TextLabel).Text).toBe("ZOOMIES")
+		DeckBuilderScreen.leave(screen, "Zoomies")
+		if task.wait() < 0.1 then -- a slow frame may already have closed it
+			expect(screen.info).never.toBeNil() -- between two cards MY DECK doesn't flash back
+		end
+		task.wait(0.2)
 		expect(screen.info).toBeNil()
 		DeckBuilderScreen.point(screen, "Zoomies", 0)
 		DeckBuilderScreen.showPage(screen)
