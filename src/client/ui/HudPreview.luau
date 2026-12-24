@@ -56,7 +56,7 @@ local function run()
 			FxController.onHitLanded({
 				shotId = i,
 				attacker = if i % 2 == 0 then me else 1,
-				victim = if i % 2 == 0 then 1 else 2,
+				victim = if i % 2 == 0 then 1 else me, -- yours show the red edge
 				weaponId = "Preview",
 				position = origin + forward * 12 + Vector3.new(0, 2, 0),
 			})
