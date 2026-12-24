@@ -137,7 +137,8 @@ end
 MenuModel.BACKDROP_EYE = MenuBackdrop.EYE
 MenuModel.BACKDROP_TARGET = MenuBackdrop.TARGET
 
--- Our camera spot on each map. A map without one, or a `MenuCamera` part of its own, keeps the drawn sky.
+-- Our camera spot on each map. A new map needs a line here: its own `MenuCamera` part wins if it is there in time, but a
+-- part can stream in after the menu has looked for it. A menu built on a map with neither keeps its drawn sky.
 local SHOTS: { [string]: CFrame } = {
 	[MenuModel.MAP_NAME] = CFrame.lookAt(MenuModel.BACKDROP_EYE, MenuModel.BACKDROP_TARGET),
 	-- Over spawn 4: the blossom tree and grandma's windows, the pool on the left, the shed on the right.

@@ -250,7 +250,7 @@ local function aimBackdrop(open: boolean)
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	local shot = if open then MenuModel.shot(Workspace:FindFirstChild(MenuModel.mapName())) else nil
 	if shot then
-		-- The drawn sky only goes once the camera has a shot of the map: a map with no spot keeps the sky.
+		-- The drawn sky goes, for good, once the camera has a shot of the map.
 		if menu then
 			MainMenu.useMap(menu)
 		end
