@@ -197,7 +197,7 @@ describe("CardPieceFx", function()
 		expect(CardPieceFx.hasMoment("MoonShoes")).toBe(false)
 	end)
 
-	it("bursts between the grip and the muzzle of the gun in your hands, painted, then leaves nothing", function()
+	it("bursts on the near side of the gun in your hands, painted, then leaves nothing", function()
 		models({ "Pop", "Tick" })
 		local camera = Workspace.CurrentCamera :: Camera
 		local gun = Instance.new("Model")
@@ -215,10 +215,12 @@ describe("CardPieceFx", function()
 		local now = os.clock()
 		CardPieceFx.step(now + 0.02)
 		local stars = shown().Pop
+		local side = Vector3.new(-0.35, 0.6, -3)
+		local at = side + (camera.CFrame.Position - side).Unit * 1.7
 		expect(#stars).toBe(3)
 		local inked = false
 		for _, star in stars do
-			expect((star.Position - Vector3.new(0, 0.4, -2)).Magnitude).toBeLessThan(0.01)
+			expect((star.Position - at).Magnitude).toBeLessThan(0.01)
 			inked = inked or star.Color == Color3.fromHex("1A1A2E")
 		end
 		expect(inked).toBe(true)

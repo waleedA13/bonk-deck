@@ -127,10 +127,17 @@ describe("CardPlayLook", function()
 				for _, piece in CardPlayLook.burst(frame / 60, "FF761C", pips, false) do
 					local half = math.max(piece.sx, piece.sy) -- the star is 2 studs across
 					expect(half).toBeLessThan(1.25)
-					-- In half screens: the gun is drawn at 0.17, about 0.92 studs away, its middle at (0.36, -0.31)
-					local top = (-0.31 + (piece.y + half) * 0.17) / (0.92 * TAN)
-					local left = (0.36 + (piece.x - half) * 0.17) / (0.92 * TAN * 16 / 9)
-					expect(top < -0.1 or left > 0.1).toBe(true)
+					-- The eight points of the star, where CardPieceFx.contact puts it on the Chicken Blaster: in studs from
+					-- your eyes, at the 0.17 the gun is drawn at
+					for point = 0, 7 do
+						local angle, out = math.rad(piece.roll + 45 * point), if piece.name == "Pop" then half else 0
+						local x = 0.256 + (piece.x + math.cos(angle) * out) * 0.17
+						local y = -0.207 + (piece.y + math.sin(angle) * out) * 0.17
+						local sx, sy = x / (0.733 * TAN * 16 / 9), y / (0.733 * TAN)
+						if math.abs(sx) < BOX_X and sy > -BOX_Y then
+							error(`{piece.id} of a {pips} pip card at frame {frame}: {sx}, {sy}`)
+						end
+					end
 				end
 			end
 		end
