@@ -253,6 +253,36 @@ describe("MainMenu", function()
 		expect(menu.badge.Visible).toBe(true)
 	end)
 
+	it("keeps the arrow on every BACK clear of its word, on phones too", function()
+		for _, screen in { Vector2.new(568, 320), Vector2.new(844, 390), Vector2.new(1920, 1080) } do
+			MainMenu.applyScale(menu, screen)
+			for page, back in menu.sideBacks do
+				local width, height = back.holder.Size.X.Offset, back.holder.Size.Y.Offset
+				local padding = back.button:FindFirstChildOfClass("UIPadding") :: UIPadding
+				local icon = back.button:FindFirstChild("Icon") :: ImageLabel
+				local left = padding.PaddingLeft.Scale
+				local room = height * (1 - padding.PaddingTop.Scale - padding.PaddingBottom.Scale)
+				local iconRight = (left + icon.Position.X.Scale * (1 - left)) * width + icon.Size.X.Scale * room / 2
+				if iconRight > left * width then
+					error(`{page} at {screen.X} wide: the arrow ends {iconRight - left * width} px into the word`)
+				end
+			end
+		end
+	end)
+
+	it("moves page titles to the left where the page icons would cover them, as on an iPad", function()
+		local function left(screen: Vector2): boolean
+			MainMenu.applyScale(menu, screen)
+			return menu.title.AnchorPoint.X == 0
+				and (menu.pages.Deck:FindFirstChild("Title") :: TextLabel).AnchorPoint.X == 0
+		end
+		expect(left(Vector2.new(1920, 1080))).toBe(false)
+		expect(left(Vector2.new(1280, 720))).toBe(false)
+		expect(left(Vector2.new(1024, 768))).toBe(true)
+		expect(left(Vector2.new(844, 390))).toBe(true)
+		expect(left(Vector2.new(1920, 1080))).toBe(false) -- a resized window goes back
+	end)
+
 	it("opens Deck, Characters and Store from home and comes back", function()
 		for _, name in { "Deck", "Skins", "Store" } do
 			MainMenu.showPage(menu, name :: any)

@@ -97,14 +97,21 @@ local function refreshMouse()
 	end
 end
 
-local function setHudVisible(visible: boolean)
-	GuiService.TouchControlsEnabled = visible
-	local playerGui = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
-	for _, name in { "Hud", "HudEdge", "TouchControls" } do
-		local gui = playerGui and playerGui:FindFirstChild(name)
+-- Everything the match draws over the world. They all exist by now: the menu starts last (init.client.luau).
+function MenuController.showMatch(playerGui: Instance, visible: boolean)
+	for _, name in { "Hud", "HudEdge", "TouchControls", "KillFeed", "LeaderArrow" } do
+		local gui = playerGui:FindFirstChild(name)
 		if gui and gui:IsA("ScreenGui") then
 			gui.Enabled = visible
 		end
+	end
+end
+
+local function setHudVisible(visible: boolean)
+	GuiService.TouchControlsEnabled = visible
+	local playerGui = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
+	if playerGui then
+		MenuController.showMatch(playerGui, visible)
 	end
 	-- The match's old settings gear (#18) stays hidden: SETTINGS sits in the top bar beside MENU instead.
 	local gear = playerGui and playerGui:FindFirstChild("Settings") and playerGui.Settings:FindFirstChild("Gear")
