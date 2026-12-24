@@ -68,6 +68,14 @@ export type WeaponEffect = { kind: "weapon", weapon: string }
 export type HealRestart = "Moving" | "Shooting"
 export type HealEffect = { kind: "heal", perSecond: number, waitSeconds: number, restartsOn: HealRestart }
 
+-- #205, Main Character Energy: +`bonus` damage (0.35 = 35%) while exactly 2 players (bots count) are left in the round,
+-- read when the shot lands.
+export type LastTwoEffect = { kind: "lastTwo", bonus: number }
+
+-- #205, Underdog Arc: +`bonus` damage and move speed for every round win behind the Leader at the start of the round,
+-- up to `maxBonus`, until the round ends. Only the 1st copy counts.
+export type UnderdogEffect = { kind: "underdog", bonus: number, maxBonus: number }
+
 export type Effect =
 	StatEffect
 	| OnHitEffect
@@ -78,6 +86,8 @@ export type Effect =
 	| CurseEffect
 	| WeaponEffect
 	| HealEffect
+	| LastTwoEffect
+	| UnderdogEffect
 
 export type Card = {
 	id: string, -- PascalCase, the same as the file name; this is the CardId everywhere else

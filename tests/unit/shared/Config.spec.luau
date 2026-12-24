@@ -70,7 +70,10 @@ describe("Config", function()
 			seen[id] = true
 		end
 		expect(#Config.Deck.StarterCards).toBe(17)
-		expect(#Cards.all()).toBe(20) -- and the 3 character cards (#105), which nobody owns
+		expect(#Cards.all()).toBe(23) -- and the 3 character cards (#105) and 3 pack cards (#205), which nobody starts with
+		for _, id in { "SnackBreak", "MainCharacterEnergy", "UnderdogArc" } do
+			expect(`{id} {table.find(Config.Deck.StarterCards, id)}`).toBe(`{id} nil`)
+		end
 		-- #177: both weapon cards are free for everyone from the first join, never sold and never pack-locked
 		expect(table.find(Config.Deck.StarterCards, "ChickenBlaster") ~= nil).toBe(true)
 		expect(table.find(Config.Deck.StarterCards, "NoodleSniper") ~= nil).toBe(true)
@@ -123,6 +126,39 @@ describe("Config", function()
 		expect(f.CooldownSeconds > f.FlightSeconds).toBe(true)
 		-- Enough warning to walk out of the ring from its centre (about 0.5 s at walk speed) at 150 ms ping.
 		expect(f.WindUpSeconds + f.FlightSeconds >= 2).toBe(true)
+	end)
+
+	it("has the Backyard pieces' numbers from the #101 design", function()
+		local t, s, g = Config.Trampoline, Config.Sprinkler, Config.GnomeTurret
+		expect({ t.PadRadius, t.DipSeconds, t.Rise, t.Speed }).toEqual({ 4, 0.25, 14, 32 })
+		expect({ s.Radius, s.WarnSeconds, s.EverySeconds, s.FirstBurstSeconds, s.Rise, s.Speed }).toEqual({
+			8,
+			1.5,
+			10,
+			8,
+			5,
+			24,
+		})
+		expect({ g.Damage, g.Range, g.WedgeDegrees, g.WarnSeconds, g.CooldownSeconds, g.ArmDelaySeconds }).toEqual({
+			20,
+			36,
+			20,
+			1,
+			12,
+			8,
+		})
+		expect(g.WeaponId).toBe("GnomeTurret")
+		expect(g.CreditStepper).toBe(true)
+	end)
+
+	it("keeps every push under the bots' fling limit (75 across, 112 up) and the 18-stud jump cap", function()
+		local function check(speed: number, rise: number)
+			expect(speed < 75).toBe(true)
+			expect(rise < 18).toBe(true)
+			expect(math.sqrt(2 * 196.2 * rise) < 112).toBe(true)
+		end
+		check(Config.Trampoline.Speed, Config.Trampoline.Rise)
+		check(Config.Sprinkler.Speed, Config.Sprinkler.Rise)
 	end)
 
 	it("is frozen all the way down, so no code changes the rules at runtime", function()

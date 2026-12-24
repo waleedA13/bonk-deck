@@ -170,10 +170,29 @@ describe("CardPower.cardValue", function()
 				"SauceTrail",
 				"MewingStreak",
 				"HotSpring",
+				"SnackBreak",
 			}
 		do
 			expect(CardPower.cardValue(id, Random.new(3), 200)).toBeNil()
 		end
+	end)
+
+	-- The design note measured these with its own copy of this model: 0.133, and 0.069 one win behind, 0.108 two.
+	it("counts Main Character Energy in full: a duel is the last two players (#205)", function()
+		local value = CardPower.cardValue("MainCharacterEnergy", Random.new(4), 2000) :: number
+		expect(math.abs(value - 0.133) < 0.025).toBe(true)
+	end)
+
+	it("counts Underdog Arc's damage by the wins behind, two unless told otherwise (#205)", function()
+		local function value(winsBehind: number?): number
+			local options: any = table.clone(CardPower.Defaults)
+			options.winsBehind = winsBehind
+			return CardPower.cardValue("UnderdogArc", Random.new(4), 2000, nil, options) :: number
+		end
+		expect(value(0)).toBe(0)
+		expect(math.abs(value(1) - 0.069) < 0.025).toBe(true)
+		expect(math.abs(value(2) - 0.108) < 0.025).toBe(true)
+		expect(value(nil)).toBe(value(2))
 	end)
 
 	it("is the extra share of duels a card wins against the same build without it", function()

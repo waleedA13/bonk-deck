@@ -104,6 +104,14 @@ return table.freeze({
 	-- the slot, the character is removed). The server's answer is the Player attribute `InMatch`. No reply event.
 	SetReady = remoteEvent("SetReady"),
 
+	-- Match end (#25) --------------------------------------------------------------------------------------------
+
+	-- Server to ONE client: (Types.MatchSummaryPayload). Everyone's counts for the match that just ended and this
+	-- player's own reward, for the awards screen. Sent once per match to every player in the server, in the menu too,
+	-- right after MatchEnd's RoundState; and, with no reward, to a player who joins during MatchEnd. Clients never
+	-- fire it.
+	MatchSummary = remoteEvent("MatchSummary"),
+
 	-- Maps (#98) -------------------------------------------------------------------------------------------------
 
 	-- Server to all clients: (Types.MapChosenPayload). The map now playing, sent when the server loads a different
@@ -141,6 +149,23 @@ return table.freeze({
 	-- `ReadyAt` attribute (server time; 0 outside a round) carries the ready state between events. Clients never
 	-- fire it.
 	LauncherFired = remoteEvent("LauncherFired"),
+
+	-- Backyard pieces (#101) -------------------------------------------------------------------------------------
+	-- No client to server remote: the server triggers every piece from positions it already has. Clients never fire
+	-- any of these.
+
+	-- Server to all clients: (Types.TrampolineBouncedPayload). A trampoline's mat dips under someone, then throws them.
+	TrampolineBounced = remoteEvent("TrampolineBounced"),
+
+	-- Server to all clients: (Types.SprinklerBurstPayload). The sprinkler's warning: its ring and when it bursts.
+	SprinklerBurst = remoteEvent("SprinklerBurst"),
+
+	-- Server to all clients: (Types.GnomeFiredPayload). The gnome turret locked on: its wedge and when it sprays.
+	GnomeFired = remoteEvent("GnomeFired"),
+
+	-- Server to ONE client: (Types.PushedPayload). A piece pushes that player. Server Authority is off, so their own
+	-- client moves the body; nothing the server judges depends on it doing so.
+	Pushed = remoteEvent("Pushed"),
 
 	-- Draft (#16) ------------------------------------------------------------------------------------------------
 
@@ -222,4 +247,20 @@ return table.freeze({
 	-- the player is in a match by then); in the range the player stays and can use the exit again. Spam, bad payloads
 	-- and repeats while a teleport is on its way get no answer. Clients never fire it.
 	RangeTeleportFailed = remoteEvent("RangeTeleportFailed"),
+
+	-- Hands (#105) -----------------------------------------------------------------------------------------------
+
+	-- Client to server: (Types.PlayCardPayload). "I play this card from my hand." The server drops it while
+	-- Config.Hands.Enabled is false, rate limits it (Config.Hands.PlayRequestsPerSecond), parses it strictly (exactly
+	-- { cardId, request }), then checks that a round is running, the player is alive in it, the card is in their hand
+	-- and it would add something.
+	PlayCard = remoteEvent("PlayCard"),
+
+	-- Server to ONE client: (Types.HandStatePayload). That player's whole hand after a deal, a play and a refused
+	-- play. Never fired to all clients: hands are private. Clients never fire it.
+	HandState = remoteEvent("HandState"),
+
+	-- Server to all clients: (Types.CardPlayedPayload). A player played a card, so clients can show it over them.
+	-- Clients never fire it.
+	CardPlayed = remoteEvent("CardPlayed"),
 })

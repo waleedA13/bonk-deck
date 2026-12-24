@@ -1,7 +1,7 @@
 --!strict
 -- How copies of a card stack (#5), in one place for the server (ModifierStack, CardBuild), the card text and the
 -- draft (#16). The 1st and 2nd copy of a card count in full, later copies count half. Air jumps count whole jumps
--- only, a dodge drop counts once, and healing stops at 100% of the damage dealt.
+-- only, a dodge drop and an underdog bonus (#205) count once, and healing stops at 100% of the damage dealt.
 -- Pure. Spec: tests/unit/shared/Cards/Stacking.spec.luau
 
 local CardTypes = require(script.Parent.CardTypes)
@@ -28,7 +28,9 @@ end
 -- What the nth copy of a card adds through one Upgrade effect, in that effect's own unit: a stat's change (+25,
 -- or 0.2 for x1.2), the heal fraction, whole air jumps, shield HP, the streak's bonus per step, a heal's HP a second,
 -- the dodge spin (1st copy only) or the weapon (1 for the 1st copy only, #177). 0 means this copy adds nothing through this effect.
-function Stacking.gain(effect: CardTypes.Effect, copy: number): number
+-- `heldWeapon` (#105): the weapon in slot 2, "" for none, as in the Player attribute `CardWeapon`. A hand can hold a
+-- weapon card again after the other one replaced it, so there the weapon held decides, not the copies.
+function Stacking.gain(effect: CardTypes.Effect, copy: number, heldWeapon: string?): number
 	local weight = Stacking.copyWeight(copy)
 	if effect.kind == "stat" then
 		return if effect.add then effect.add * weight else ((effect.mul or 1) - 1) * weight
@@ -44,11 +46,17 @@ function Stacking.gain(effect: CardTypes.Effect, copy: number): number
 		return effect.bonus * weight
 	elseif effect.kind == "heal" then
 		return effect.perSecond * weight
+	elseif effect.kind == "lastTwo" then
+		return effect.bonus * weight
+	elseif effect.kind == "underdog" then
+		return if copy == 1 then effect.bonus else 0
 	elseif effect.kind == "weapon" then
 		-- #177: the 1st copy puts the weapon in slot 2 (1: one weapon); a 2nd copy of the weapon you hold adds nothing.
-		-- Known gap: copies count per card id, but CardBuild.weapon takes the LATEST weapon card. Holding Blaster, then
-		-- Sniper, a 2nd Blaster reads "adds nothing" here though it would put the Blaster back in slot 2. Harmless while
-		-- the draft never re-offers a held card; revisit if hands (#105) let players replay a weapon card.
+		-- Copies alone can't tell which weapon is held now (the LATEST weapon card wins), so pass `heldWeapon` where a
+		-- weapon card can be played again. The draft never re-offers a held card, so it goes by copies.
+		if heldWeapon then
+			return if effect.weapon == heldWeapon then 0 else 1
+		end
 		return if copy == 1 then 1 else 0
 	end
 	error(`Stacking.gain: {effect.kind} effects don't stack on their picker`)
@@ -56,12 +64,13 @@ end
 
 -- True when one more copy of `card` would change nothing for a player who already has `ownedCopies` of it, so the
 -- draft (#16) doesn't offer it. Curse cards always do something: they land on the Leader.
-function Stacking.wouldAddNothing(card: CardTypes.Card, ownedCopies: number): boolean
+-- `heldWeapon`: as in `gain`.
+function Stacking.wouldAddNothing(card: CardTypes.Card, ownedCopies: number, heldWeapon: string?): boolean
 	if card.type ~= "Upgrade" then
 		return false
 	end
 	for _, effect in card.effects do
-		if Stacking.gain(effect, ownedCopies + 1) ~= 0 then
+		if Stacking.gain(effect, ownedCopies + 1, heldWeapon) ~= 0 then
 			return false
 		end
 	end
