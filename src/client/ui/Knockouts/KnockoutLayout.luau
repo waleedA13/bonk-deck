@@ -18,10 +18,12 @@ local STICK_RIGHT = 103 -- px from the safe edge: the ring of Roblox's DynamicTh
 local STRIP_HEIGHT = 92 -- design px, WeaponBar.SIZE.Y (that module builds instances, so it isn't required here)
 local POP_UP = Vector2.new(320, 150) -- design px where there is room
 
+-- Whole pixels, rounded inwards: UDim offsets can't hold half of one.
 local function box(left: number, top: number, right: number, bottom: number): Box
+	local position = Vector2.new(math.ceil(left), math.ceil(top))
 	return {
-		position = Vector2.new(left, top),
-		size = Vector2.new(math.max(0, right - left), math.max(0, bottom - top)),
+		position = position,
+		size = (Vector2.new(math.floor(right), math.floor(bottom)) - position):Max(Vector2.zero),
 	}
 end
 
