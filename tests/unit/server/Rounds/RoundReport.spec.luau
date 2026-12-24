@@ -33,6 +33,19 @@ describe("RoundReport.line", function()
 	end)
 end)
 
+describe("RoundReport.noPads", function()
+	it("warns when a round starts with no Spawn pads: what is wrong and what to do", function()
+		expect(RoundReport.noPads(2, 0)).toBe(
+			"[Rounds] round 2 started with no Spawn pads: this place most likely has no map, so everyone falls and the fight ends in about 3 s. Playtest in a build that has the map (docs/CI.md)."
+		)
+	end)
+
+	it("says nothing when the map has pads", function()
+		expect(RoundReport.noPads(1, 1)).toBeNil()
+		expect(RoundReport.noPads(1, 6)).toBeNil()
+	end)
+end)
+
 describe("RoundReport.cause", function()
 	it(
 		"lets a storm or kill-floor mark win over the cause the caller saw (the step can see the death first)",
@@ -80,6 +93,7 @@ end)
 describe("RoundReport.combatCause", function()
 	it("calls a food launcher knockout launcher and any other combat knockout weapon", function()
 		expect(RoundReport.combatCause(Config.FoodLauncher.WeaponId)).toBe("launcher")
+		expect(RoundReport.combatCause(Config.GnomeTurret.WeaponId)).toBe("gnome") -- #101
 		expect(RoundReport.combatCause("ChickenBlaster")).toBe("weapon")
 		expect(RoundReport.combatCause(nil)).toBe("weapon")
 	end)

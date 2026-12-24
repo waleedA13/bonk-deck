@@ -26,6 +26,8 @@ require(script.Combat.CombatService).start()
 -- The draft between rounds (#16): listens to the round loop, so it starts first and sees the first Intermission.
 -- It also loads the card catalog, so a broken card file fails at server start.
 require(script.Draft.DraftService).start()
+-- #105: the PlayCard remote. Drops every request while Config.Hands.Enabled is false.
+require(script.Hands.HandService).start()
 -- #22: bots fill empty slots and take over leavers; listens to the round loop, so it starts before it.
 require(script.Bots.BotService).start()
 
@@ -39,6 +41,9 @@ require(script.Rounds.MenuFocus).start()
 
 -- #84: food launchers (plates, the jelly's ring and its damage), during rounds only; reads the round loop's phases.
 require(script.Interactives.FoodLauncherService).start()
+
+-- #101: Grandma's Backyard's trampolines, sprinkler and gnome turret, during rounds only, on a map that has them.
+require(script.Interactives.BackyardService).start()
 
 -- Banana Drop (#66): every round phase change clears the peels on the floor.
 local BananaPeels = require(script.Movement.BananaPeels)
