@@ -92,6 +92,45 @@ describe("HudModel.health", function()
 	end)
 end)
 
+describe("HudModel.healthColors", function()
+	it("slides from green through yellow and orange to red", function()
+		expect(HudModel.healthColors(1).main:ToHex()).toBe("61ed65")
+		expect(HudModel.healthColors(0.7).main:ToHex()).toBe("ffdb28")
+		expect(HudModel.healthColors(0.45).main:ToHex()).toBe("ff9127")
+		expect(HudModel.healthColors(0.2).main:ToHex()).toBe("ff393e")
+		local between = HudModel.healthColors(0.85).main
+		expect(between.R > 0.6 and between.R < 0.8).toBe(true) -- half way from the green's 0.38 to the yellow's 1
+	end)
+
+	it("holds its last colours past the ends", function()
+		expect(HudModel.healthColors(0).main:ToHex()).toBe("f52239")
+		expect(HudModel.healthColors(2).main:ToHex()).toBe("61ed65")
+	end)
+
+	it("keeps the empty part much darker than the fill, so the end of the bar reads at a glance", function()
+		for step = 0, 20 do
+			local colors = HudModel.healthColors(step / 20)
+			local _, _, bright = colors.main:ToHSV()
+			local _, _, dark = colors.empty:ToHSV()
+			if bright < 1.8 * dark then
+				error(`too close at {step * 5} % health`)
+			end
+		end
+	end)
+end)
+
+describe("HudModel.hpRight", function()
+	it("rides the end of the fill", function()
+		expect(HudModel.hpRight(1)).toBe(HudModel.HP_TRACK - 8)
+		expect(HudModel.hpRight(0.5)).toBe(HudModel.HP_TRACK / 2 - 8)
+	end)
+
+	it("stops while the heart and two digits still fit inside the bar", function()
+		expect(HudModel.hpRight(0.2)).toBe(HudModel.HP_MIN_RIGHT)
+		expect(HudModel.hpRight(0)).toBe(HudModel.HP_MIN_RIGHT)
+	end)
+end)
+
 describe("HudModel.wins", function()
 	it("fills one pip per round win, up to the wins needed", function()
 		expect(HudModel.wins(0)).toEqual({ false, false, false })

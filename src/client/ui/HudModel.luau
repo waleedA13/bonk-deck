@@ -15,7 +15,7 @@ local HudModel = {}
 HudModel.DESIGN_SHORT_SIDE = 720
 HudModel.MIN_SCALE = 0.75 -- smallest phones: every design text size below still draws at 14 px or more
 HudModel.MAX_SCALE = 1.3 -- big monitors: stop growing so the HUD stays out of the clip
-HudModel.LOW_HEALTH = 0.3 -- at or below this share of max HP, HP turns the danger colour
+HudModel.LOW_HEALTH = 0.3 -- at or below this share of max HP, the bar's heart beats
 HudModel.FAN_MAX_TILT = 12 -- degrees, the outermost card in the owned-card fan
 HudModel.POP_SECONDS = 1 -- the card pop stays about a second (style sheet)
 -- The most cards one match can deal a player: a draft after every round but the last, at last place's picks.
@@ -36,13 +36,32 @@ HudModel.TextSizes = table.freeze(TextSizes)
 HudModel.Sizes = table.freeze({
 	Pill = Vector2.new(260, 124), -- the timer sticker, its round ribbon, win stars, storm tag and the faces row
 	Face = 28, -- one player's headshot under the timer
-	Vitals = Vector2.new(228, 48), -- the HP bar with its number inside, and room for its outline
+	Vitals = Vector2.new(300, 42), -- the HP bar with its heart and number inside, and room for its outline
 	Fan = Vector2.new(180, 76),
 	FanCard = Vector2.new(46, 64),
 	Pop = Vector2.new(150, 210),
 	Margin = 8,
 	PopGap = 48, -- from the screen centre (the crosshair) to the card pop's left edge
 })
+
+HudModel.HP_OUTLINE = 4 -- px, the card frame's ink weight
+HudModel.HP_TRACK = HudModel.Sizes.Vitals.X - 2 * HudModel.HP_OUTLINE -- px, the bar inside its outline
+HudModel.HP_MIN_RIGHT = 74 -- px, where the heart and number stop, with room for two digits
+
+export type HealthColors = { top: Color3, main: Color3, bottom: Color3, empty: Color3 }
+
+local function healthStop(share: number, top: string, main: string, bottom: string, empty: string)
+	local hex = Color3.fromHex
+	return { share = share, colors = { top = hex(top), main = hex(main), bottom = hex(bottom), empty = hex(empty) } }
+end
+local HEALTH_STOPS = {
+	healthStop(1, "#CEFF8C", "#61ED65", "#23B960", "#195939"),
+	healthStop(0.7, "#FFF69A", "#FFDB28", "#EFA217", "#76561A"),
+	healthStop(0.45, "#FFDA74", "#FF9127", "#F35920", "#833A1F"),
+	healthStop(0.3, "#FFB065", "#FF5E2D", "#E0382E", "#802327"),
+	healthStop(0.2, "#FF9582", "#FF393E", "#CA2345", "#7C1D30"),
+	healthStop(0.05, "#FF7C80", "#F52239", "#A91639", "#621526"),
+}
 
 local function finite(n: number): boolean
 	return n == n and n ~= math.huge and n ~= -math.huge
@@ -154,6 +173,30 @@ function HudModel.health(current: number, max: number): (number, boolean)
 	end
 	local share = math.clamp(current / max, 0, 1)
 	return share, share <= HudModel.LOW_HEALTH
+end
+
+-- The bar's three fill bands and its empty part, green to yellow to orange to red (RIVALS' bar, our colours).
+function HudModel.healthColors(share: number): HealthColors
+	local above = HEALTH_STOPS[1]
+	for _, below in HEALTH_STOPS do
+		if share >= below.share then
+			local t = if above == below then 0 else (above.share - share) / (above.share - below.share)
+			local a, b = above.colors, below.colors
+			return {
+				top = a.top:Lerp(b.top, t),
+				main = a.main:Lerp(b.main, t),
+				bottom = a.bottom:Lerp(b.bottom, t),
+				empty = a.empty:Lerp(b.empty, t),
+			}
+		end
+		above = below
+	end
+	return above.colors
+end
+
+-- Where the heart and number end, in px from the bar's left: inside the end of the fill, until they would run out.
+function HudModel.hpRight(share: number): number
+	return math.max(math.round(share * HudModel.HP_TRACK) - 8, HudModel.HP_MIN_RIGHT)
 end
 
 -- The health the readout shows. Real health only for this round's body: between fights, and while the body left
