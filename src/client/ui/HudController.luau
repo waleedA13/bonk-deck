@@ -226,7 +226,8 @@ local function render(dt: number)
 	local root = s.rootPart
 	local camera = Workspace.CurrentCamera
 	if centre and radius and root and root.Parent and camera then
-		if StormMath.outside(centre, radius, root.Position) then
+		local spectating = Players.LocalPlayer:GetAttribute("Spectating") == true
+		if StormMath.warns(centre, radius, root.Position, spectating) then
 			local target = Vector3.new(centre.X, root.Position.Y, centre.Z)
 			local at, angle, onScreen = StormMath.screenArrow(camera, target, s.hud.edgeGui.AbsoluteSize, EDGE_MARGIN)
 			if onScreen then
