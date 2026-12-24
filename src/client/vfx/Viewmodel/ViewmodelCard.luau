@@ -93,7 +93,7 @@ local RISE: { Key } = {
 -- One slow drift while the card is shown, out and back, so it never stands still: nearer, up and turning in the light.
 local DRIFT: { Key } = {
 	k(0, nil, 0, 0, 0, 0, 0, ROLL),
-	k(SHOW * 0.55, S, 0.012, 0.03, 0.05, 2, 9, 4),
+	k(SHOW * 0.55, S, 0.015, 0.035, 0.09, 4, 17, 2),
 	k(SHOW, S, 0, 0, 0, 0, 0, ROLL),
 }
 -- The way back down, accelerating out of view.
@@ -272,7 +272,7 @@ local SLAM_MOVE: Move = {
 		k(0),
 		k(SLAM.wind, S, -0.02, 0, 0.01, 0, 0.8, 4),
 		k(SLAM.hit, S, -0.02, 0, 0, 0, 0.8, 4),
-		k(SLAM.hit + 0.035, C, 0.06, -0.025, 0.1, -3, -2.5, -13),
+		k(SLAM.hit + 0.035, C, 0.07, -0.03, 0.115, -4, -3, -14),
 		k(SLAM.hit + 0.11, Q, -0.015, 0.02, 0.01, 2, 0.6, 4),
 		k(SLAM.hit + 0.19, S, 0.004, -0.004, 0, 0, 0, -1),
 		k(SLAM.hit + 0.26, S),

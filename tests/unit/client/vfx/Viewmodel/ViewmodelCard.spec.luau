@@ -94,7 +94,7 @@ describe("ViewmodelCard.pull", function()
 			most = math.max(most, math.abs(p.yaw))
 			expect(math.abs(p.x)).toBeLessThan(0.03)
 			expect(math.abs(p.y)).toBeLessThan(0.05)
-			expect(math.max(math.abs(p.pitch), math.abs(p.yaw), math.abs(p.roll))).toBeLessThan(12) -- still readable
+			expect(math.max(math.abs(p.pitch), math.abs(p.yaw), math.abs(p.roll))).toBeLessThan(20) -- still readable: 6 % narrower at most
 			ViewmodelCard.pull(t, true, p)
 			expect(p.y).toBeCloseTo(0, 4)
 			expect(p.yaw).toBeCloseTo(0, 4)
