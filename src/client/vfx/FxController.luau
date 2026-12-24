@@ -5,6 +5,7 @@
 --   Knockout    -> Callouts (knockout, two-for-one, Leader down)
 --   RoundState  -> Callouts (round start, round winner or nobody, match win)
 --   CurseState  -> CurseFx (Sauce Trail splats, Butter Fingers icons) and the "Leader cursed" callout
+--   TrampolineBounced, SprinklerBurst, GnomeFired -> BackyardFx (#102: each piece's warning, effect and sounds)
 --   shotFired(FirePayload) -> Viewmodel.shot + CombatFx.playShot: #4's client calls this next to
 --                             Remotes.Fire:FireServer, so your gun kicks and puffs at once
 -- Every sound has a visual twin (marker, burst, icon, pop-up), so the game reads with sound off.
@@ -16,6 +17,7 @@ local Workspace = game:GetService("Workspace")
 local Types = require(ReplicatedStorage.Shared.Types)
 local Callouts = require(script.Parent.Parent.ui.Callouts.Callouts)
 local Sfx = require(script.Parent.Parent.sfx.Sfx)
+local BackyardFx = require(script.Parent.BackyardFx)
 local CombatFx = require(script.Parent.CombatFx)
 local CurseFx = require(script.Parent.CurseFx)
 local HitFeedback = require(script.Parent.HitFeedback)
@@ -81,6 +83,7 @@ function FxController.start()
 		Remotes.RoundState.OnClientEvent:Connect(Callouts.onRoundState),
 		Remotes.CurseState.OnClientEvent:Connect(FxController.onCurseState),
 	}
+	BackyardFx.start()
 	Sfx.preload()
 end
 
@@ -89,6 +92,7 @@ function FxController.stop()
 		c:Disconnect()
 	end
 	table.clear(connections)
+	BackyardFx.stop()
 	CombatFx.reset()
 	HitFeedback.stop()
 	CurseFx.stop()
