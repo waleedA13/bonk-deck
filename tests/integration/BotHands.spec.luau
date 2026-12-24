@@ -80,7 +80,7 @@ local function nextPhase()
 end
 
 local function until_(done: () -> boolean): boolean
-	local stop = os.clock() + 10
+	local stop = os.clock() + 4 -- a spec gets 5 s
 	while not done() and os.clock() < stop do
 		task.wait()
 	end
@@ -218,9 +218,8 @@ describe("BotService with hands on", function()
 	it("adds no second bot for a player who is knocked out and leaves again with nothing won (#135)", function()
 		expect(RoundService.snapshot().wins[ME] or 0).toBe(0)
 		me.Character.Humanoid.Health = 0 -- knocked out, then the menu
-		expect(until_(function()
-			return table.find(RoundService.snapshot().knockoutOrder, ME) ~= nil
-		end)).toBe(true)
+		RoundService.step(workspace:GetServerTimeNow()) -- the round finds the body down; Died may not come in CI
+		expect(table.find(RoundService.snapshot().knockoutOrder, ME)).never.toBeNil()
 		local before = inMatch()
 		expect(press(me, false)).toBe("Leave")
 		expect(added(before, inMatch())).toEqual({})
