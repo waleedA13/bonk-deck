@@ -11,6 +11,7 @@ CardGunLook.CONTACT = 11 * FRAME -- the card touches the gun: flat in the card's
 CardGunLook.WHITE = 12 * FRAME -- gun and hands solid white, 3 frames
 CardGunLook.REVEAL = 15 * FRAME -- the changed gun, which then stays
 CardGunLook.LOCK = 18 * FRAME -- the magazine is up in the gun: sparks, and the bolts start turning
+CardGunLook.DONE = 30 * FRAME -- every outline is gone
 
 -- When each card's power reaches the gun, in seconds after ViewmodelCard.TIMES.activate: where that card's own move
 -- (ViewmodelCard.MOVES) knocks the gun, so the flash and the kick are one.
@@ -102,7 +103,7 @@ function CardGunLook.heat(elapsed: number): number
 	return along(HEAT, elapsed)
 end
 
--- The solid flame's size as it bursts out of the beak, then 1.
+-- The solid flame's size as it bursts out of the beak, then 1. Reduce Motion: no burst.
 local FLARE = {
 	{ CardGunLook.REVEAL, 0.3 },
 	{ CardGunLook.CONTACT + 0.1, 1.35 },
@@ -111,8 +112,8 @@ local FLARE = {
 	{ CardGunLook.CONTACT + 0.3, 1 },
 }
 
-function CardGunLook.flare(elapsed: number): number
-	return along(FLARE, elapsed)
+function CardGunLook.flare(elapsed: number, reduceMotion: boolean): number
+	return if reduceMotion then 1 else along(FLARE, elapsed)
 end
 
 -- One lick of a tongue, { share of its cycle, height, degrees it leans out }. Each tongue has its own cycle, so they

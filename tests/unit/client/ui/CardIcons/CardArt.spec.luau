@@ -155,8 +155,10 @@ describe("CardArt.preload", function()
 		for _ in images do
 			count += 1
 		end
-		-- Zoomies and FastHands started loading in the apply tests above, so they are not started again
-		expect(CardArt.preload()).toBe(count - 2)
+		-- Zoomies and FastHands started loading in the apply tests above: they start again only if that load failed
+		local started = CardArt.preload()
+		expect(started).toBeGreaterThanOrEqual(count - 2)
+		expect(started).toBeLessThanOrEqual(count)
 		expect(CardArt.preload()).toBe(0)
 	end)
 end)

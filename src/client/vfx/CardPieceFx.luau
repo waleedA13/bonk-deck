@@ -161,7 +161,14 @@ local function bodyPlace(character: Model, name: string): (CFrame?, Vector3)
 	return part.CFrame, part.Size / 2
 end
 
-local function drawWorn(key: string, piece: CardWearLook.Piece, character: Model, feet: CFrame, scale: number)
+local function drawWorn(
+	key: string,
+	piece: CardWearLook.Piece,
+	character: Model,
+	feet: CFrame,
+	scale: number,
+	fade: number
+)
 	local base, half = bodyPlace(character, piece.at)
 	if base == nil then
 		return
@@ -169,10 +176,11 @@ local function drawWorn(key: string, piece: CardWearLook.Piece, character: Model
 	local at = base * Vector3.new(piece.ax * half.X, piece.ay * half.Y, piece.az * half.Z)
 	local turn = if piece.level then feet.Rotation else base.Rotation
 	local size = if piece.fit then half / CHEST else Vector3.one * scale
-	place(key, piece, turn * CFrame.new(Vector3.new(piece.x, piece.y, piece.z) * scale) + at, size, 0)
+	place(key, piece, turn * CFrame.new(Vector3.new(piece.x, piece.y, piece.z) * scale) + at, size, fade)
 end
 
-local function draw(key: string, piece: CardPieces.Piece, base: CFrame, scale: number, camera: Camera)
+-- `faded`: how far the player's own body is hidden; a spectator's camera sits inside the one it watches.
+local function draw(key: string, piece: CardPieces.Piece, base: CFrame, scale: number, camera: Camera, faded: number)
 	local offset = Vector3.new(piece.x, piece.y, piece.z)
 	if piece.at == "gun" then
 		local gun = CardPieceFx.gun()
@@ -193,7 +201,7 @@ local function draw(key: string, piece: CardPieces.Piece, base: CFrame, scale: n
 		if piece.face then
 			at = CFrame.lookAt(at.Position, at.Position * 2 - camera.CFrame.Position)
 		end
-		place(key, piece, at, Vector3.one * scale, 0)
+		place(key, piece, at, Vector3.one * scale, faded)
 	end
 end
 
@@ -214,6 +222,9 @@ local function drawLooks(now: number, camera: Camera, calm: boolean, phone: bool
 		local pace = math.clamp((flat / math.max(if humanoid then humanoid.WalkSpeed else 16, 1) - 0.4) / 0.5, 0, 1)
 		local distance = (camera.CFrame.Position - root.Position).Magnitude
 		for cardId, look in held do
+			if look.again and now >= look.again then
+				look.from, look.again = look.again, nil
+			end
 			look.run = math.clamp(pace, look.run - dt / 0.12, look.run + dt / 0.1)
 			local plays, detail = VfxBudget.decide(distance, look.own, 1)
 			if not plays or not CardWearLook.shows(held, cardId, now) then
@@ -232,9 +243,9 @@ local function drawLooks(now: number, camera: Camera, calm: boolean, phone: bool
 			for _, piece in pieces do
 				local key = `{id}{cardId}{piece.id}`
 				if look.own then
-					draw(key, piece :: any, feet, scale, camera)
+					draw(key, piece :: any, feet, scale, camera, 0)
 				else
-					drawWorn(key, piece, character, feet, scale)
+					drawWorn(key, piece, character, feet, scale, root.LocalTransparencyModifier)
 				end
 			end
 		end
@@ -258,8 +269,9 @@ local function drawMoments(now: number, camera: Camera, calm: boolean, phone: bo
 		if pieces == nil then
 			table.remove(moments, i)
 		elseif VfxBudget.decide((camera.CFrame.Position - moment.spot.Position).Magnitude, moment.own, 1) then
+			local faded = if moment.own then 0 else moment.root.LocalTransparencyModifier
 			for _, piece in pieces do
-				draw(`{moment.from}{moment.cardId}{piece.id}`, piece, moment.spot, moment.scale, camera)
+				draw(`{moment.from}{moment.cardId}{piece.id}`, piece, moment.spot, moment.scale, camera, faded)
 			end
 		end
 	end
@@ -330,8 +342,14 @@ end
 -- A card lands on player or bot `id` in `delay` seconds and stays on them, through every respawn, until `clearWorn`.
 function CardPieceFx.wear(id: number, cardId: string, own: boolean, delay: number)
 	if CardPieceFx.hasWorn(cardId) then
-		worn[id] = worn[id] or {}
-		worn[id][cardId] = { from = os.clock() + delay, did = -math.huge, run = 0, own = own }
+		local held = worn[id] or {}
+		worn[id] = held
+		local look = held[cardId]
+		if look then
+			look.again = os.clock() + delay -- another copy: the look stays on, and lands again then
+		else
+			held[cardId] = { from = os.clock() + delay, again = nil, did = -math.huge, run = 0, own = own }
+		end
 		run()
 	end
 end

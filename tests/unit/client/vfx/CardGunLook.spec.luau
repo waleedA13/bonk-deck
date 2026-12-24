@@ -1,5 +1,5 @@
 --!strict
--- What the gun looks like while Extra Crispy or Bigger Mag lands on it (#138), from Astra's approved pose sheets.
+-- What the gun looks like while a card lands on it (#138), from Astra's approved pose sheets.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
@@ -52,6 +52,13 @@ describe("CardGunLook", function()
 			local look = CardGunLook.at("ExtraCrispy", (frame + 0.5) / 60, true)
 			expect(look.skin).toBe(if frame < 11 then "normal" else "changed")
 			expect(look.outline).toBe(0)
+		end
+	end)
+
+	it("bursts the flame out too big, but not with Reduce Motion", function()
+		expect(CardGunLook.flare(CardGunLook.CONTACT + 0.1, false)).toBeGreaterThan(1.3)
+		for frame = 15, 60 do
+			expect(CardGunLook.flare(frame / 60, true)).toBe(1)
 		end
 	end)
 

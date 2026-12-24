@@ -32,7 +32,7 @@ CardMomentLook.LONG = table.freeze({
 	MewingStreak = 0.7,
 }) :: { [string]: number }
 
--- The piece each moment is about: without its model the card keeps its older look
+-- The piece each moment is about: without its model the card just burns away
 CardMomentLook.FIRST = table.freeze({
 	BananaDrop = "Banana",
 	BubbleWrapArmor = "Bubble",

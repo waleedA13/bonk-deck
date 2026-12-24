@@ -222,14 +222,6 @@ local function worldPlace(root: BasePart): () -> CFrame?
 	end
 end
 
--- The gun player or bot `id` holds.
-local function worldGun(id: number): () -> Model?
-	return function()
-		local character = Fighters.find(id)
-		return if character then character:FindFirstChildWhichIsA("Model") else nil
-	end
-end
-
 -- Plays the card for `playerId` (a Player.UserId, or a bot's id).
 function CardFx.play(cardId: string, playerId: number)
 	local own = playerId == Players.LocalPlayer.UserId
@@ -259,7 +251,10 @@ function CardFx.play(cardId: string, playerId: number)
 	-- When what the card leaves or throws is first seen
 	local shows = if CardGunLook.HITS[cardId] then zero + CardGunLook.REVEAL else activate
 	if CardGunFx.ready(cardId) then
-		CardGunFx.play(cardId, playerId, own, zero, if own then CardPieceFx.gun else worldGun(playerId))
+		if own then
+			-- shortcut: your own gun only, as no weapon shows on other bodies (#158); give theirs here once one does
+			CardGunFx.play(cardId, playerId, true, zero, CardPieceFx.gun)
+		end
 		CardPieceFx.wear(playerId, cardId, own, shows)
 	elseif root then
 		CardPieceFx.moment(cardId, root, own, shows)
@@ -272,6 +267,17 @@ function CardFx.play(cardId: string, playerId: number)
 				Sfx.play(name)
 			end
 		end)
+	end
+end
+
+-- Gives `playerId` the card's lasting look with no play: they were knocked out before its turn came.
+function CardFx.keep(cardId: string, playerId: number)
+	if CardGunFx.ready(cardId) then
+		local own = playerId == Players.LocalPlayer.UserId
+		if own then
+			CardGunFx.play(cardId, playerId, true, -CardGunLook.DONE, CardPieceFx.gun)
+		end
+		CardPieceFx.wear(playerId, cardId, own, 0)
 	end
 end
 

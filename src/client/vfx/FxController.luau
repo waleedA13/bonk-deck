@@ -100,8 +100,12 @@ local function playDue(playerId: number)
 		task.delay(at - os.clock(), function()
 			local humanoid = body.character:FindFirstChildOfClass("Humanoid")
 			local up = humanoid == nil or humanoid.Health > 0 -- nil: its Humanoid is still on its way
-			if up and bodies[playerId] == body and waiting.draft.phase == "Round" then
+			if bodies[playerId] ~= body or waiting.draft.phase ~= "Round" then
+				return
+			elseif up then
 				CardFx.play(cardId, playerId)
+			else
+				CardFx.keep(cardId, playerId)
 			end
 		end)
 	end
@@ -126,6 +130,7 @@ end
 -- This player's cards are over: they left the server, or the match for the menu (#135).
 local function dropCards(playerId: number)
 	waiting.picks[playerId] = nil
+	bodies[playerId] = nil -- a card still waiting its turn is dropped too
 	CardFxModel.remove(cards, playerId)
 	CardFx.forget(playerId)
 	CardActiveFx.refresh(cards)
@@ -194,7 +199,6 @@ function FxController.start()
 		end),
 		Players.PlayerAdded:Connect(watchPlayer),
 		Players.PlayerRemoving:Connect(function(player)
-			bodies[player.UserId] = nil
 			dropCards(player.UserId)
 		end),
 	}

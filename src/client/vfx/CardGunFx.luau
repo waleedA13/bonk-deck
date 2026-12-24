@@ -1,8 +1,8 @@
 --!strict
 -- A played card changes the gun for as long as it works (#138): Extra Crispy fries it (crust, cooling cracks, a flame on
--- the muzzle), Bigger Mag bolts a fat magazine under it. The same change shows on your own gun and on other players', so
--- they can see what they are up against. The flame is solid pieces, so it has a front, a side and a back. CardGunLook has
--- the times; the kick is the Viewmodel's.
+-- the muzzle), Bigger Mag bolts a fat magazine under it. Only your own gun changes for now: no weapon shows on other
+-- bodies (#158), and CardFx asks for theirs once one does. The flame is solid pieces, so it has a front, a side and a
+-- back. CardGunLook has the times; the kick is the Viewmodel's.
 --   * Models come from ReplicatedStorage.CardModels: `<weapon>Fried` and `BigMag` (a part `Mesh`, and `Bolt1`...
 --     with +Y out of the socket), each with its pivot on the gun's grip; `Flame` (`Core`, `Tongue1` to `3` round it from
 --     +Z, `Tip1`, `Tip2`), its pivot at the root. Off (`ready`) without them or their pictures.
@@ -77,8 +77,10 @@ type Change = {
 	own: boolean,
 	calm: boolean,
 	from: number, -- os.clock() of the look's zero
+	again: number?, -- another copy of the card is on its way: its own zero, in seconds after `from`
 	gun: () -> Model?,
 	on: Model?, -- the gun it is on now
+	plain: BasePart?, -- one of that gun's own parts, to read its fade from
 	hidden: { [BasePart]: number }, -- the plain gun's parts under the fried one, and their own transparency
 	model: Model?,
 	rest: { [BasePart]: { cframe: CFrame, size: Vector3 } }, -- in the grip's space, at the gun's scale
@@ -238,7 +240,7 @@ local function takeOff(change: Change)
 			made:Destroy()
 		end
 	end
-	change.model, change.rig, change.highlight, change.light, change.on = nil, nil, nil, nil, nil
+	change.model, change.rig, change.highlight, change.light, change.on, change.plain = nil, nil, nil, nil, nil, nil
 	change.emitters, change.rest, change.flame, change.root = {}, {}, {}, nil
 end
 
@@ -289,7 +291,7 @@ local function makeRig(change: Change, gun: Model)
 	local s = gun:GetScale()
 	for _, layer in LAYERS[change.cardId] do
 		local count = if phone then layer.phone else layer.pc
-		if count > 0 and (not change.calm or layer.name == "dust") then
+		if count > 0 and not change.calm then
 			local e = emitter(layer.name, s, count, change)
 			e.Parent = rig
 			change.emitters[layer.name] = e
@@ -370,7 +372,7 @@ local function placeFlame(change: Change, root: Vector3, elapsed: number, scale:
 		whole *= CFrame.fromAxisAngle(Vector3.new(0, 1, 0):Cross(hang.Unit), hang.Magnitude)
 	end
 	whole *= CFrame.Angles(0, if change.calm then 0 else ROLL * elapsed, 0)
-	local size = scale * CardGunLook.flare(elapsed)
+	local size = scale * CardGunLook.flare(elapsed, change.calm)
 	local tops: { CFrame } = {}
 	for i = 0, 3 do
 		local piece = change.flame[if i == 0 then "Core" else `Tongue{i}`]
@@ -439,13 +441,27 @@ local function placeModel(change: Change, model: Model, pivot: CFrame, elapsed: 
 end
 
 local function stepChange(change: Change, elapsed: number)
+	local again = change.again
+	if again and elapsed >= again + CardGunLook.CONTACT then
+		-- What the first copy left stays on until this one's flash covers the gun
+		takeOff(change)
+		table.clear(change.done)
+		change.from += again
+		change.again = nil
+		elapsed -= again
+	end
 	local gun = change.gun()
-	if gun == nil or gun.Parent == nil then
+	if gun and gun.Parent == nil then
+		gun = nil
+	end
+	if change.on and change.on ~= gun then
 		takeOff(change)
+	end
+	if gun == nil then
 		return
-	elseif change.on ~= gun then
-		takeOff(change)
+	elseif change.on == nil then
 		change.on = gun
+		change.plain = plainParts(gun)[1]
 	end
 	local look = CardGunLook.at(change.cardId, elapsed, change.calm)
 	drawHighlight(change, gun, look)
@@ -457,7 +473,7 @@ local function stepChange(change: Change, elapsed: number)
 		makeRig(change, gun)
 	end
 	local pivot = gun:GetPivot()
-	local plain = plainParts(gun)[1]
+	local plain = change.plain
 	local fade = if plain then plain.LocalTransparencyModifier else 0
 	local model = change.model
 	if model then
@@ -536,9 +552,17 @@ end
 
 local function step()
 	local now = os.clock()
-	for _, held in changes do
-		for _, change in held do
+	for id, held in changes do
+		for cardId, change in held do
 			stepChange(change, now - change.from)
+			-- A card that only flashes the gun is finished here
+			if LAYERS[cardId] == nil and change.again == nil and now - change.from > CardGunLook.DONE then
+				takeOff(change)
+				held[cardId] = nil
+			end
+		end
+		if next(held) == nil then
+			CardGunFx.cancel(id)
 		end
 	end
 end
@@ -557,15 +581,19 @@ function CardGunFx.play(cardId: string, id: number, own: boolean, delay: number,
 	end
 	local before = held[cardId]
 	if before then
-		takeOff(before)
+		before.again = os.clock() + delay - before.from
+		before.gun = gun
+		return
 	end
 	held[cardId] = {
 		cardId = cardId,
 		own = own,
 		calm = GuiService.ReducedMotionEnabled,
 		from = os.clock() + delay,
+		again = nil,
 		gun = gun,
 		on = nil,
+		plain = nil,
 		hidden = {},
 		model = nil,
 		rest = {},

@@ -11,8 +11,7 @@ local it = JestGlobals.it
 local expect = JestGlobals.expect
 
 local function shown(cardId: string, t: number, more: { [string]: any }?): { any }
-	local s: { [string]: any } =
-		{ value = 1, was = 0, t = t, clock = 10, own = false, calm = false, phone = false, shot = false, aspect = 1.78 }
+	local s: { [string]: any } = { own = false, calm = false, phone = false, aspect = 1.78 }
 	local changes: { [string]: any } = more or {}
 	for key, value in changes do
 		s[key] = value

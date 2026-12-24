@@ -150,6 +150,25 @@ describe("CardGunFx", function()
 		end
 	)
 
+	it("keeps the look on through a second copy, until that copy's own flash covers the gun", function()
+		local gun = newGun()
+		local plain = gun:FindFirstChild("Mesh") :: BasePart
+		local function current(): Model?
+			return gun
+		end
+		CardGunFx.play("ExtraCrispy", WHO, true, 0, current)
+		CardGunFx.stepAt(WHO, 1)
+		CardGunFx.play("ExtraCrispy", WHO, true, 5, current)
+		CardGunFx.stepAt(WHO, 5)
+		expect(plain.Transparency).toBe(1)
+		expect(gun:FindFirstChild("CardChanged")).never.toBeNil()
+		-- Its flash: the plain gun under the card's colour, then the fried one again. Its clock starts over there.
+		CardGunFx.stepAt(WHO, 5 + CardGunLook.CONTACT + 0.04)
+		expect(gun:FindFirstChild("CardGunFlash")).never.toBeNil()
+		CardGunFx.stepAt(WHO, CardGunLook.REVEAL + 0.01)
+		expect(plain.Transparency).toBe(1)
+	end)
+
 	it("moves to the new gun after a weapon swap or a respawn, with no gun in between", function()
 		local first = newGun()
 		local second = newGun()

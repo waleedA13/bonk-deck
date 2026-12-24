@@ -1,5 +1,5 @@
 --!strict
--- What seven cards leave on you for the rest of the round (#138), from the approved sheets, and how it moves when the
+-- What seven cards leave on you for the rest of the match (#138), from the approved sheets, and how it moves when the
 -- card does its work: Vampire Fangs' toy jaws bite with every hit, Moon Shoes' boots squash on a jump, Triple Jump's
 -- wings flap in the air, Rocket Noodles' strands shoot out, Spam Clicker's finger hits its button, Zoomies' fins stretch
 -- as you run, Thicc Skin's padding dents. In your own view it sits on your gun, on everyone else on the body, each card
@@ -274,7 +274,7 @@ local DRAW: { [string]: (list: { Piece }, s: State) -> () } = {
 	ThiccSkin = thiccSkin,
 }
 
--- The cards with a look here, and the piece each one is about: without its model the card keeps its older look
+-- The cards with a look here, and the piece each one is about: without its model the card just burns away
 CardWearLook.CARDS = table.freeze({
 	VampireFangs = "FangTop",
 	MoonShoes = "MoonBoot",
@@ -321,8 +321,9 @@ local function settle(list: { Piece }, cardId: string, s: State)
 	end
 end
 
--- What a card left on a player: `from` is when the gun changed, `did` when the card last did its work.
-export type Worn = { from: number, did: number, run: number, own: boolean }
+-- What a card left on a player: `from` is when the gun changed, `did` when the card last did its work, `again` when
+-- another copy of the card lands.
+export type Worn = { from: number, again: number?, did: number, run: number, own: boolean }
 
 -- Your own gun has room for this many cards' looks before they pile up; a body has room for all of them.
 local OWN_ROOM = 2
