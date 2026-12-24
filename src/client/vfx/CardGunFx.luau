@@ -252,7 +252,8 @@ local function squash(change: Change, gun: Model, k: number)
 	for part, rest in change.shape do
 		local at, size = squashed(rest, k)
 		part.Size = size
-		part.CFrame = pivot * at
+		-- The gun's own pivot hangs on this part: moving it would push the arms off the gun a little every frame
+		part.CFrame = pivot * (if part == gun.PrimaryPart then rest.cframe else at)
 	end
 	if k == 0 then
 		table.clear(change.shape)

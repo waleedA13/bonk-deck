@@ -212,6 +212,28 @@ describe("CardGunFx", function()
 		expect(plain.Size).toBe(Vector3.one)
 	end)
 
+	it("leaves the arms where they are on a gun whose pivot hangs on one of its parts", function()
+		local gun = newGun()
+		local plain = gun:FindFirstChild("Mesh") :: BasePart
+		plain.PivotOffset = CFrame.new(0, 0, 2)
+		gun.PrimaryPart = plain
+		local arms = Instance.new("Model")
+		arms.Name = "Arms"
+		local hand = Instance.new("Part")
+		hand.Parent = arms
+		arms.Parent = gun
+		gun:PivotTo(CFrame.identity)
+		local rest = hand.CFrame
+		CardGunFx.play("Zoomies", WHO, true, 0, function()
+			return gun
+		end)
+		for frame = 0, 60 do
+			gun:PivotTo(CFrame.identity) -- as Viewmodel does every frame
+			CardGunFx.stepAt(WHO, frame / 60)
+			expect((hand.Position - rest.Position).Magnitude).toBeLessThan(1e-3)
+		end
+	end)
+
 	it("moves to the new gun after a weapon swap or a respawn, with no gun in between", function()
 		local first = newGun()
 		local second = newGun()
