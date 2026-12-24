@@ -1,5 +1,6 @@
 --!strict
--- The card icons over each player and the Leader marker (#17). Pure: every rule has a spec, CardIcons only draws.
+-- The card icons over each player and the Leader marker (#17). Every rule has a spec, CardIcons only draws. It
+-- touches no instances, except that leaderArrow reads the camera it is given.
 -- Enemy icons match the owned-card fan (style sheet): the compact UiKit card, one icon per card with a copy count.
 -- Spec: tests/unit/client/ui/CardIcons/CardIconsModel.spec.luau
 

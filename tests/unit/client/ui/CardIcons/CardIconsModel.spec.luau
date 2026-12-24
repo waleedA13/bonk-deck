@@ -118,9 +118,15 @@ end)
 
 -- A camera on a whole `screen`, 4.5 studs up. Like the engine, it looks at the middle of the whole screen, while
 -- WorldToScreenPoint counts from the corner of the area under the top bar (`corner`), where the arrow's layer starts.
-local function cameraOn(screen: Vector2, corner: Vector2, yaw: number): any
-	local cframe = CFrame.new(0, 4.5, 0) * CFrame.Angles(0, math.rad(yaw), 0)
-	local focal = screen.Y / 2 / math.tan(math.rad(70 / 2))
+local function focalOn(screen: Vector2): number
+	return screen.Y / 2 / math.tan(math.rad(70 / 2))
+end
+
+local function cameraOn(screen: Vector2, corner: Vector2, yaw: number, pitch: number?): any
+	local cframe = CFrame.new(0, 4.5, 0)
+		* CFrame.Angles(0, math.rad(yaw), 0)
+		* CFrame.Angles(math.rad(pitch or 0), 0, 0)
+	local focal = focalOn(screen)
 	return {
 		CFrame = cframe,
 		WorldToScreenPoint = function(_self, world: Vector3): (Vector3, boolean)
@@ -168,8 +174,8 @@ describe("CardIconsModel.leaderArrow", function()
 	}
 
 	for _, s in SCREENS do
-		local function arrow(yaw: number): (Vector2, number, boolean)
-			return CardIconsModel.leaderArrow(cameraOn(s.screen, s.corner, yaw), CROWN, Vector2.zero, s.size)
+		local function arrow(yaw: number, pitch: number?): (Vector2, number, boolean)
+			return CardIconsModel.leaderArrow(cameraOn(s.screen, s.corner, yaw, pitch), CROWN, Vector2.zero, s.size)
 		end
 
 		for _, case in
@@ -189,10 +195,33 @@ describe("CardIconsModel.leaderArrow", function()
 			end)
 		end
 
+		it(`points up at a Leader straight behind you, and down once you look down, on {s.name}`, function()
+			local middle = s.screen.X / 2 - s.corner.X
+			local level, up = arrow(180)
+			expect((level - Vector2.new(middle, 40)).Magnitude).toBeLessThan(0.2)
+			expect(math.abs(up - -90)).toBeLessThan(0.1)
+			local lowered, down = arrow(180, -5)
+			expect((lowered - Vector2.new(middle, s.size.Y - 40)).Magnitude).toBeLessThan(0.2)
+			expect(math.abs(down - 90)).toBeLessThan(0.1)
+		end)
+
+		it(`counts from the layer's own corner on {s.name}`, function()
+			local moved = Vector2.new(30, 10)
+			for _, yaw in { 10, 150, 179 } do
+				local at, angle = CardIconsModel.leaderArrow(cameraOn(s.screen, s.corner, yaw), CROWN, moved, s.size)
+				-- the same as a layer at 0, 0 on a screen whose corner is that much further in
+				local same = cameraOn(s.screen, s.corner + moved, yaw)
+				local expected, expectedAngle = CardIconsModel.leaderArrow(same, CROWN, Vector2.zero, s.size)
+				expect((at - expected).Magnitude).toBeLessThan(0.01)
+				expect(math.abs(angle - expectedAngle)).toBeLessThan(0.01)
+			end
+		end)
+
 		it(`says the Leader is on screen, near an edge too, on {s.name}`, function()
 			local _, _, ahead = arrow(10)
 			expect(ahead).toBe(true)
-			local at, _, nearEdge = arrow(math.deg(math.atan(math.tan(math.rad(35)) * s.screen.X / s.screen.Y)) - 1)
+			local inside = s.corner.X + s.size.X - 20 - s.screen.X / 2 -- 20 px inside the layer, clear of any notch
+			local at, _, nearEdge = arrow(math.deg(math.atan(inside / focalOn(s.screen))))
 			expect(at.X).toBeCloseTo(s.size.X - 40, 3) -- inside the margin, so edgeArrow alone would show it
 			expect(nearEdge).toBe(true)
 		end)
