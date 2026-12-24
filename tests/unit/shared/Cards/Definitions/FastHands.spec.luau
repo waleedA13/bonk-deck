@@ -27,7 +27,7 @@ describe("Fast Hands", function()
 			rarity = "Based",
 			type = "Upgrade",
 			target = "Self",
-			image = "rbxassetid://130754543171498",
+			image = "rbxassetid://102598016446071",
 			effects = { { kind = "stat", stat = "ReloadTime", mul = 0.5 } },
 		})
 	end)
