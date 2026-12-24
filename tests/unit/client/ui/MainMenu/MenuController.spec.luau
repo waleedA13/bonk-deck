@@ -4,7 +4,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local MainMenu = require(StarterPlayer.StarterPlayerScripts.Client.ui.MainMenu.MainMenu)
 local MenuController = require(StarterPlayer.StarterPlayerScripts.Client.ui.MainMenu.MenuController)
+local MenuModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.MainMenu.MenuModel)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -49,5 +51,31 @@ describe("MenuController.showMatch", function()
 			expect(`{gui.Name} {(gui :: ScreenGui).Enabled}`).toBe(`{gui.Name} true`)
 		end
 		playerGui:Destroy()
+	end)
+end)
+
+describe("MenuController.placePacks", function()
+	it("hides the STORE title wherever it would share the top left corner with PACKS", function()
+		local parent = Instance.new("Folder")
+		parent.Parent = workspace
+		local menu = MainMenu.new(
+			parent,
+			MenuModel.MODES,
+			{ play = function() end, skins = function() end, settings = function() end }
+		)
+		local title = menu.pages.Store:FindFirstChild("Title") :: TextLabel
+		local packs = Instance.new("Frame")
+		packs.Parent = menu.pages.Store
+		MainMenu.applyScale(menu, Vector2.new(1920, 1080))
+		MenuController.placePacks(menu, packs)
+		local seen = { title.Visible }
+		for _, screen in { Vector2.new(1024, 768), Vector2.new(1920, 1080), Vector2.new(844, 390) } do
+			MainMenu.applyScale(menu, screen)
+			task.wait() -- the property signals may be deferred
+			table.insert(seen, title.Visible)
+		end
+		MainMenu.destroy(menu)
+		parent:Destroy()
+		expect(seen).toEqual({ true, false, true, false })
 	end)
 end)

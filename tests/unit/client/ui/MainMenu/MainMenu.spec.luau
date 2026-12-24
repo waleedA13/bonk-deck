@@ -253,10 +253,14 @@ describe("MainMenu", function()
 		expect(menu.badge.Visible).toBe(true)
 	end)
 
-	it("keeps the arrow on every BACK clear of its word, on phones too", function()
-		for _, screen in { Vector2.new(568, 320), Vector2.new(844, 390), Vector2.new(1920, 1080) } do
+	it("keeps the arrow on every BACK clear of its word on phones, and as it was on a big screen", function()
+		MainMenu.applyScale(menu, Vector2.new(1920, 1080))
+		expect((menu.back.button:FindFirstChild("Icon") :: ImageLabel).Size.X.Scale).toBeCloseTo(1.3, 4)
+		for _, screen in { Vector2.new(568, 320), Vector2.new(844, 390) } do
 			MainMenu.applyScale(menu, screen)
-			for page, back in menu.sideBacks do
+			local backs = table.clone(menu.sideBacks) :: { [string]: any }
+			backs.Modes = menu.back
+			for page, back in backs do
 				local width, height = back.holder.Size.X.Offset, back.holder.Size.Y.Offset
 				local padding = back.button:FindFirstChildOfClass("UIPadding") :: UIPadding
 				local icon = back.button:FindFirstChild("Icon") :: ImageLabel

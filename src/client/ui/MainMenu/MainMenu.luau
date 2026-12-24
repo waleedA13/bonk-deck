@@ -186,6 +186,22 @@ local CREAM = UiStyle.World.CreamFloor -- every menu button's face; gold (Colors
 local ICONS: { [string]: MenuIcons.Name } =
 	{ PLAY = "Play", DECK = "Cards", CHARACTERS = "Characters", SETTINGS = "Settings", STORE = "Store", BACK = "Back" }
 
+-- The icon takes the left `share` of a button and the word the rest, so neither covers the other.
+local function placeIcon(button: Instance, share: number, size: number)
+	local inner = 1 - share -- what the padding leaves: positions and sizes below are shares of that
+	local padding = button:FindFirstChildOfClass("UIPadding")
+	if padding then
+		padding.PaddingLeft = UDim.new(share, 0)
+	end
+	-- The shine still spans the whole block, not just the padded part.
+	local shine = button:FindFirstChild("Shine") :: Frame
+	shine.Position = UDim2.fromScale((0.5 - share) / inner, 0)
+	shine.Size = UDim2.new(1 / inner, -14, 0, 5)
+	local icon = button:FindFirstChild("Icon") :: ImageLabel
+	icon.Position = UDim2.fromScale((0.1 - share) / inner, 0.5) -- a tenth in from the block's left edge
+	icon.Size = UDim2.fromScale(size, size)
+end
+
 -- A kit button on a hard ink shadow, in a centred holder whose UIScale carries hover, press and pop.
 local function slab(
 	menu: Menu,
@@ -249,22 +265,9 @@ local function slab(
 	end
 	local iconName = ICONS[text]
 	if iconName then
-		-- The icon takes the left fifth of the button and the word the rest, so neither covers the other. BACK is the
-		-- short one: a smaller arrow and more room for it, or the arrow covers the B on a phone.
-		local short = text == "BACK"
-		local share = if short then 0.3 else 0.2
-		local inner = 1 - share -- what the padding leaves: positions and sizes below are shares of that
-		local padding = button:FindFirstChildOfClass("UIPadding")
-		if padding then
-			padding.PaddingLeft = UDim.new(share, 0)
-		end
-		-- The shine still spans the whole block, not just the padded part.
-		shine.Position = UDim2.fromScale((0.5 - share) / inner, 0)
-		shine.Size = UDim2.new(1 / inner, -14, 0, 5)
 		local icon = MenuIcons.add(button, iconName :: MenuIcons.Name)
 		icon.AnchorPoint = Vector2.new(0.5, 0.5)
-		icon.Position = UDim2.fromScale((0.1 - share) / inner, 0.5) -- a tenth in from the block's left edge
-		icon.Size = if short then UDim2.fromScale(1, 1) else UDim2.fromScale(1.3, 1.3)
+		placeIcon(button, 0.2, 1.3)
 		icon.Rotation = -6
 		icon.ZIndex = 2
 	end
@@ -873,9 +876,13 @@ function MainMenu.applyScale(menu: Menu, safeArea: Vector2)
 	for _, heading in menu.sideTitles do
 		placeTitle(heading)
 	end
+	-- BACK is a short button on a phone: a smaller arrow with more room, or it covers the B.
+	local iconShare, iconSize = if compact then 0.3 else 0.2, if compact then 1 else 1.3
+	placeIcon(menu.back.button, iconShare, iconSize)
 	for _, back in menu.sideBacks do
 		back.holder.Size = menu.back.holder.Size
 		back.holder.Position = menu.back.holder.Position
+		placeIcon(back.button, iconShare, iconSize)
 	end
 	for _, body in menu.bodies do
 		body.Size = UDim2.fromOffset(layout.body.X, layout.body.Y)

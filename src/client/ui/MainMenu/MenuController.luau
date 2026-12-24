@@ -97,7 +97,7 @@ local function refreshMouse()
 	end
 end
 
--- Everything the match draws over the world. They all exist by now: the menu starts last (init.client.luau).
+-- What the match draws all the time, over the world. These exist by now: the menu starts last (init.client.luau).
 function MenuController.showMatch(playerGui: Instance, visible: boolean)
 	for _, name in { "Hud", "HudEdge", "TouchControls", "KillFeed", "LeaderArrow" } do
 		local gui = playerGui:FindFirstChild(name)
@@ -373,6 +373,31 @@ function MenuController.setCard(info: UiKit.CardInfo?)
 	if menu then
 		MainMenu.setCard(menu, info)
 	end
+end
+
+-- PACKS (#111) is on the Store page (owner's call 2026-12-20), as tall as the page icons: left of them on a
+-- phone, in the top left corner on a big screen, where the centred title needs the middle.
+-- Packs are earned, never sold: the screen it opens says so.
+function MenuController.placePacks(m: MainMenu.Menu, packs: GuiObject)
+	local tabs = m.tabs
+	local title = m.pages.Store:FindFirstChild("Title") :: TextLabel
+	local function place()
+		local y = tabs.Position.Y.Offset
+		-- No room for a title in the top left beside or under PACKS, and the lit Store icon names the page.
+		title.Visible = not m.titleLeft
+		if m.compact then
+			packs.AnchorPoint = Vector2.new(1, 0)
+			packs.Position = UDim2.new(1, tabs.Position.X.Offset - tabs.Size.X.Offset - 44, 0, y)
+		else
+			packs.AnchorPoint = Vector2.zero
+			packs.Position = UDim2.fromOffset(-tabs.Position.X.Offset + 20, y) -- 20: the pack sticks out on the left
+		end
+		packs.Size = UDim2.fromOffset(170, tabs.Size.Y.Offset)
+	end
+	tabs:GetPropertyChangedSignal("Position"):Connect(place)
+	tabs:GetPropertyChangedSignal("Size"):Connect(place)
+	title:GetPropertyChangedSignal("AnchorPoint"):Connect(place) -- a window made squarer moves only the titles
+	place()
 end
 
 function MenuController.start()
@@ -665,28 +690,9 @@ function MenuController.start()
 		MainMenu.setBrainCells(m, 1250)
 	end
 
-	-- PACKS (#111) is on the Store page (owner's call 2026-12-20), as tall as the page icons: left of them on a
-	-- phone, in the top left corner on a big screen, where the centred title needs the middle.
-	-- Packs are earned, never sold: the screen it opens says so.
 	local packs = PacksController.menuButton(m.pages.Store)
 	if packs then
-		local tabs = m.tabs
-		local function place()
-			local y = tabs.Position.Y.Offset
-			local title = m.pages.Store:FindFirstChild("Title") :: TextLabel
-			title.Visible = not m.compact -- no room beside PACKS on a phone, and the lit Store icon names the page
-			if m.compact then
-				packs.AnchorPoint = Vector2.new(1, 0)
-				packs.Position = UDim2.new(1, tabs.Position.X.Offset - tabs.Size.X.Offset - 44, 0, y)
-			else
-				packs.AnchorPoint = Vector2.zero
-				packs.Position = UDim2.fromOffset(-tabs.Position.X.Offset + 20, y) -- 20: the pack sticks out on the left
-			end
-			packs.Size = UDim2.fromOffset(170, tabs.Size.Y.Offset)
-		end
-		tabs:GetPropertyChangedSignal("Position"):Connect(place)
-		tabs:GetPropertyChangedSignal("Size"):Connect(place)
-		place()
+		MenuController.placePacks(m, packs)
 	end
 
 	MainMenu.setPlayer(m, player.DisplayName, nil)
