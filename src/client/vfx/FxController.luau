@@ -2,7 +2,7 @@
 -- Wires the fire, hit, curse and pop-up feedback (#7, #23) to the server's events:
 --   HitLanded   -> HitFeedback (hitmarker, victim flash, hit-stop, shake; tuned per weapon by HitFeel),
 --                  CombatFx.playHit (burst, plus the heavy anime burst for the Noodle Sniper) and the hit sound
---   Knockout    -> Callouts (knockout, two-for-one, Leader down)
+--   Knockout    -> Callouts (Leader down)
 --   RoundState  -> Callouts (round start, round winner or nobody, match win)
 --   CurseState  -> CurseFx (Sauce Trail splats, Butter Fingers icons) and the "Leader cursed" callout
 --   shotFired(FirePayload) -> Viewmodel.shot + CombatFx.playShot: #4's client calls this next to
