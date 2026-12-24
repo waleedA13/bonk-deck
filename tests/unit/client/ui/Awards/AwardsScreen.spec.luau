@@ -1,5 +1,5 @@
 --!strict
--- The awards screen (#25, "Order Up"): what it writes on the trays and signs for one match summary.
+-- The awards screen (#25, "Winning Hand"): what it writes on the cards and signs for one match summary.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
@@ -52,12 +52,12 @@ describe("AwardsScreen", function()
 		return label.Text
 	end
 
-	it("puts six whole 20-letter names on the trays", function()
+	it("puts six whole 20-letter names on the cards", function()
 		show("longNames")
-		local belt = screen.gui:FindFirstChild("Belt", true) :: Instance
+		local cards = screen.gui:FindFirstChild("Cards", true) :: Instance
 		local seen = {}
-		for _, tray in belt:GetChildren() do
-			local name = string.gsub(text("Player", tray), "\n", "")
+		for _, card in cards:GetChildren() do
+			local name = string.gsub(text("Player", card), "\n", "")
 			expect(#name).toBe(20)
 			seen[name] = true
 		end
@@ -68,12 +68,13 @@ describe("AwardsScreen", function()
 		expect(count).toBe(6)
 	end)
 
-	it("says YOU on the local player's tray", function()
+	it("says YOU on the local player's card, and what it is for", function()
 		show("full")
-		local tray = screen.gui:FindFirstChild("CardGoblin", true) :: Instance
-		expect(text("Player", tray)).toBe("YOU")
-		expect(text("Number", tray)).toBe("7")
-		expect(text("Word", tray)).toBe("cards")
+		local card = screen.gui:FindFirstChild("CardGoblin", true) :: Instance
+		expect(text("Player", card)).toBe("YOU")
+		expect(text("Number", card)).toBe("7")
+		expect(text("Word", card)).toBe("cards")
+		expect((string.gsub(text("Award", card), "\n", " "))).toBe("Card Goblin")
 	end)
 
 	it("names the winner and their two numbers", function()
@@ -121,7 +122,7 @@ describe("AwardsScreen", function()
 		expect(text("Art", winner)).toBe("🤖")
 	end)
 
-	it("stands a silent copy of the winner in the hatch", function()
+	it("stands a silent copy of the winner on the big card", function()
 		local head = standBot("Head")
 		Instance.new("Sound").Parent = head
 		show("botWinner")
@@ -132,15 +133,15 @@ describe("AwardsScreen", function()
 		expect(head:FindFirstChildOfClass("Sound")).never.toBeNil() -- the real one keeps its own
 	end)
 
-	it("shows the winner big, from the waist up, whatever hat, wings or cape they wear", function()
-		-- How much of the picture the head fills, top to bottom.
-		local function headShare(): number
+	it("shows the winner's whole body with room for the crown, whatever hat, wings or cape they wear", function()
+		-- Where a part's top (1) or bottom (-1) edge is in the picture: 0 at its top, 1 at its bottom.
+		local function edge(name: string, side: number): number
 			local view = screen.gui:FindFirstChild("View", true) :: ViewportFrame
-			local copy = view:FindFirstChildOfClass("Model") :: Model
-			local head = copy:FindFirstChild("Head") :: BasePart
+			local part = (view:FindFirstChildOfClass("Model") :: Model):FindFirstChild(name) :: BasePart
 			local camera = view.CurrentCamera :: Camera
-			local away = math.abs(camera.CFrame.Position.Z - head.Position.Z)
-			return head.Size.Y / (2 * away * math.tan(math.rad(camera.FieldOfView / 2)))
+			local away = math.abs(camera.CFrame.Position.Z - part.Position.Z)
+			local up = part.Position.Y + side * part.Size.Y / 2 - camera.CFrame.Position.Y
+			return 0.5 - up / (2 * away * math.tan(math.rad(camera.FieldOfView / 2)))
 		end
 		local head = standBot("Head")
 		local bot = head.Parent :: Model
@@ -151,21 +152,36 @@ describe("AwardsScreen", function()
 			part.Name, part.Size, part.Position, part.Anchored = name, size, position, true
 			part.Parent = bot
 		end
-		add("LowerTorso", Vector3.new(2, 0.4, 1), Vector3.new(0, 2.2, 0))
 		add("UpperTorso", Vector3.new(2, 1.6, 1), Vector3.new(0, 3.2, 0))
 		add("RightFoot", Vector3.new(1, 0.3, 1), Vector3.new(0.5, 0.15, 0))
 		show("botWinner")
-		local bare = headShare()
-		expect(bare).toBeGreaterThan(0.3)
+		local bare = edge("Head", 1)
+		expect(edge("RightFoot", -1)).toBeGreaterThan(0.94)
+		expect(edge("RightFoot", -1)).toBeLessThanOrEqual(1)
+		expect(bare).toBeGreaterThan(0.1) -- the crown stands on it
+		expect(bare).toBeLessThan(0.25)
 		add("Hat", Vector3.new(1, 3, 1), Vector3.new(0, 6.7, 0))
-		add("Wings", Vector3.new(8, 4, 3), Vector3.new(0, 4, 2))
+		add("Wings", Vector3.new(8, 9, 3), Vector3.new(0, 4, 2))
 		local chest = bot:FindFirstChild("UpperTorso") :: BasePart
-		chest.Size, chest.Position = Vector3.new(2, 3.2, 2), Vector3.new(0, 2.4, 0.4) -- a cape is part of the chest
+		chest.Size, chest.Position = Vector3.new(2, 4.2, 2), Vector3.new(0, 1.4, 0.4) -- a cape is part of the chest
 		show("botWinner")
-		expect(headShare()).toBeCloseTo(bare, 3)
+		expect(edge("Head", 1)).toBeCloseTo(bare, 3)
 	end)
 
-	it("gives each of the six trays its own stand-in while no trophy is uploaded", function()
+	it("sets the crown on the winner's head, as wide as that head", function()
+		local head = standBot("Head")
+		head.Size = Vector3.one * 1.2
+		show("botWinner")
+		local small = screen.gui:FindFirstChild("Crown", true) :: GuiObject
+		local before = small.Size.Y.Scale
+		local foot = Instance.new("Part")
+		foot.Name, foot.Size, foot.Position, foot.Anchored = "LeftFoot", Vector3.one, Vector3.new(0, -12, 0), true
+		foot.Parent = head.Parent -- a taller body in the same picture: a smaller head
+		show("botWinner")
+		expect((screen.gui:FindFirstChild("Crown", true) :: GuiObject).Size.Y.Scale).toBeLessThan(0.6 * before)
+	end)
+
+	it("gives each of the six cards its own stand-in while no trophy is uploaded", function()
 		local real = table.clone(AwardsScreen.Images)
 		for id in real do
 			AwardsScreen.Images[id] = ""
@@ -175,8 +191,8 @@ describe("AwardsScreen", function()
 			AwardsScreen.Images[id] = image
 		end
 		local seen = {}
-		for _, tray in (screen.gui:FindFirstChild("Belt", true) :: Instance):GetChildren() do
-			local icon = text("Art", tray)
+		for _, card in (screen.gui:FindFirstChild("Cards", true) :: Instance):GetChildren() do
+			local icon = text("Art", card)
 			expect(icon).never.toBe("")
 			expect(seen[icon]).toBeNil()
 			seen[icon] = true
@@ -187,8 +203,8 @@ describe("AwardsScreen", function()
 		AwardsScreen.Images.CardGoblin = "rbxassetid://1"
 		show("full")
 		AwardsScreen.Images.CardGoblin = ""
-		local tray = screen.gui:FindFirstChild("CardGoblin", true) :: Instance
-		local picture = tray:FindFirstChild("Art", true) :: ImageLabel
+		local card = screen.gui:FindFirstChild("CardGoblin", true) :: Instance
+		local picture = card:FindFirstChild("Art", true) :: ImageLabel
 		expect(picture.ImageRectSize).toEqual(Vector2.new(256, 256))
 		expect(picture.ImageRectOffset).toEqual(Vector2.zero)
 	end)
@@ -216,28 +232,19 @@ describe("AwardsScreen", function()
 		return from:FindFirstChild(name, true)
 	end
 
-	it("keeps names, words and award titles clear of the edges they stand between", function()
+	it("keeps every word on its card", function()
 		for _, size in { PHONE, Vector2.new(1024, 550), Vector2.new(1024, 710), Vector2.new(1920, 1022) } do
 			for _, scenario in { "full", "longNames" } do
 				local moving, at, body = open(scenario, true, size)
 				at(6)
-				for _, row in { "Group1", "Group2", "Belt" } do
-					local trays = body:FindFirstChild(row)
-					for _, tray in (if trays then trays:GetChildren() else {}) :: { any } do
-						local width, height = tray.Size.X.Offset, tray.Size.Y.Offset
-						local edge, name = find(tray, "Chip").Position.X.Offset, find(tray, "Player")
-						local em = 0
-						for _, line in string.split(name.Text, "\n") do
+				for _, card in find(body, "Cards"):GetChildren() do
+					for _, name in { "Number", "Word", "Player", "Award" } do
+						local label, em = find(card, name), 0
+						for _, line in string.split(label.Text, "\n") do
 							em = math.max(em, AwardsLayout.em(line))
 						end
-						-- Only a name that would get too small to read may come nearer.
-						local gap = if name.TextSize <= UiStyle.MinText then -edge else 0.03 * height - 1 -- 1: whole px
-						expect((width - em * name.TextSize) / 2 - edge).toBeGreaterThanOrEqual(gap)
-						local title = tray:FindFirstChild("Award")
-						for _, label in (if title then { title, find(tray, "Word") } else {}) :: { any } do
-							expect(label.Position.X.Scale * width).toBeGreaterThan(edge)
-							expect((label.Position.X.Scale + label.Size.X.Scale) * width).toBeLessThan(width - edge)
-						end
+						expect(em * label.TextSize).toBeLessThanOrEqual(card.Size.X.Offset - 4)
+						expect(label.TextSize).toBeGreaterThanOrEqual(UiStyle.MinText)
 					end
 				end
 				moving:hide()
@@ -245,52 +252,63 @@ describe("AwardsScreen", function()
 		end
 	end)
 
-	it("shows a phone the awards big in two groups, the player's own in the middle of the last", function()
+	it("deals the cards out from the bottom middle, the player's own last, on phone and PC alike", function()
+		for _, size in { PHONE, Vector2.new(1366, 710) } do
+			local moving, at, body = open("full", false, size)
+			local cards = find(body, "Cards")
+			local mine = cards:FindFirstChild("CardGoblin")
+			at(AwardsMotion.DEAL - 0.01)
+			for _, card in cards:GetChildren() do
+				expect(card.Visible).toBe(false)
+			end
+			at(AwardsMotion.DEAL + 0.02)
+			local flying = 0
+			for _, card in cards:GetChildren() do
+				if card.Visible then
+					flying += 1
+					expect(card.Position.Y.Offset).toBeGreaterThan(0.75 * size.Y)
+				end
+			end
+			expect(flying).toBe(2)
+			at(AwardsMotion.MINE - 0.01)
+			expect(mine.Visible).toBe(false)
+			at(AwardsMotion.MINE + AwardsMotion.DEAL_SECONDS)
+			expect(#cards:GetChildren()).toBe(6)
+			for _, card in cards:GetChildren() do
+				expect(card.Visible).toBe(true)
+				expect(card.Position.Y.Offset).toBeLessThan(0.75 * size.Y)
+				expect(math.abs(card.Rotation)).toBeGreaterThan(0.5)
+			end
+			expect(mine.ZIndex).toBeGreaterThan(cards:FindFirstChild("BonkMachine").ZIndex)
+			moving:hide()
+		end
+	end)
+
+	it("counts each number up as its card lands", function()
 		local moving, at, body = open("full")
-		local first, second, belt = find(body, "Group1"), find(body, "Group2"), find(body, "Belt")
-		at(1.8)
-		expect(first.Position.X.Offset).toBe(0)
-		expect(math.abs(second.Position.X.Offset)).toBeGreaterThanOrEqual(PHONE.X) -- a whole screen away
-		expect(belt.Visible).toBe(false)
-		at(3)
-		expect(math.abs(first.Position.X.Offset)).toBeGreaterThanOrEqual(PHONE.X)
-		expect(second.Position.X.Offset).toBe(0)
-		local mine = second:FindFirstChild("CardGoblin")
-		expect(math.abs(mine.Position.X.Offset - PHONE.X / 2)).toBeLessThanOrEqual(1)
-		expect(text("Award", mine)).toBe("Card Goblin")
+		local mine = find(body, "CardGoblin")
+		at(AwardsMotion.MINE + AwardsMotion.DEAL_SECONDS)
+		expect(text("Number", mine)).toBe("0")
+		at(AwardsMotion.MINE + AwardsMotion.DEAL_SECONDS + 0.25)
 		expect(text("Number", mine)).toBe("7")
-		at(4)
-		expect(second.Visible).toBe(false)
-		expect(belt.Visible).toBe(true)
-		expect(#belt:GetChildren()).toBe(6)
 		moving:hide()
 	end)
 
-	it("brings a PC all six at once, counting up when they have landed", function()
-		local moving, at, body = open("full", false, Vector2.new(1366, 710))
-		local belt = find(body, "Belt")
-		at(AwardsMotion.BELT - 0.01)
-		expect(belt.Position.X.Offset).toBe(-1366) -- a whole screen away
-		at(AwardsMotion.ROOMY)
-		expect(belt.Position.X.Offset).toBe(0)
-		expect(text("Number", find(belt, "CardGoblin"))).toBe("0")
-		at(2)
-		expect(text("Number", find(belt, "CardGoblin"))).toBe("7")
-		expect(find(body, "Group1")).toBeNil()
-		moving:hide()
-	end)
-
-	it("rolls up and drops out whole, with nothing standing out above its pink edge", function()
-		local moving, at = open("full")
+	it("rolls up over the fight and drops out whole, once the cards are back in their pile", function()
+		local moving, at, body = open("full")
 		local under, root = moving._under, moving._root
-		-- the cafeteria's pictures reach far above the screen: uncut they cover half the fight at both ends
-		expect((find(under, "Stage").Parent :: Frame).ClipsDescendants).toBe(true)
-		expect(find(under, "Lip").Parent).toBe(under) -- the edge itself is over the top, and must not be cut
 		at(0)
 		expect(under.Position.Y.Offset).toBeGreaterThanOrEqual(PHONE.Y)
 		expect(root.Position).toEqual(under.Position)
 		at(1)
 		expect(under.Position.Y.Offset).toBe(0)
+		at(5.8)
+		moving._endsAt = Workspace:GetServerTimeNow() + 0.2
+		moving:_place()
+		for _, card in find(body, "Cards"):GetChildren() do
+			expect(card.Visible).toBe(false)
+		end
+		expect(find(body, "Winner").Visible).toBe(true)
 		moving._endsAt = Workspace:GetServerTimeNow() -- its last moment
 		moving:_place()
 		expect(under.Position.Y.Offset).toBeGreaterThanOrEqual(PHONE.Y)
@@ -308,64 +326,41 @@ describe("AwardsScreen", function()
 		expect(moving.gui.Enabled).toBe(false)
 	end)
 
-	it("lays each award on its tray, the player's own on the one with the white rim, at any size", function()
+	it("gives the player's own card the white rim and every other one its award's colour, at any size", function()
 		local parts = AwardsScreen.Parts
-		local real = table.clone(parts)
-		for name in parts do
-			parts[name] = "rbxassetid://" .. #(name :: string) -- Tray, MyTray, NameSign, Title: all different
-		end
+		local rim, mineRim = parts.Rim, parts.MyRim
+		parts.Rim, parts.MyRim = "rbxassetid://1", "rbxassetid://2"
 		local moving, at, body = open("full")
-		for name, image in real do
-			parts[name] = image
-		end
-		local belt = find(body, "Belt")
-		at(AwardsMotion.ROW + 0.02) -- shrinking into the row: the corners shrink with it, or they would swell up
-		local mine = belt:FindFirstChild("CardGoblin")
-		local early = mine.Picture.SliceScale
-		expect(early / mine.Size.Y.Offset).toBeCloseTo(1 / 434, 5)
+		parts.Rim, parts.MyRim = rim, mineRim
 		at(4)
-		expect(mine.Picture.SliceScale).toBeLessThan(early)
-		for _, tray in belt:GetChildren() do
-			expect(tray.Picture.SliceScale / tray.Size.Y.Offset).toBeCloseTo(1 / 434, 5)
-			expect(tray.Picture.Image).toBe(`rbxassetid://{if tray == mine then #"MyTray" else #"Tray"}`)
+		local seen: { [string]: boolean } = {}
+		for _, card in find(body, "Cards"):GetChildren() do
+			local own, edge = card.Name == "CardGoblin", find(card, "Rim")
+			expect(edge.Image).toBe(if own then "rbxassetid://2" else "rbxassetid://1")
+			expect(edge.SliceScale / card.Size.Y.Offset).toBeCloseTo(1 / 512, 5) -- its corners shrink with it
+			local field = find(card, "Field").ImageColor3:ToHex()
+			expect(edge.ImageColor3:ToHex()).toBe(if own then "ffffff" else field)
+			expect(seen[field]).toBeNil()
+			seen[field] = true
 		end
 		moving:hide()
 	end)
 
-	it("hangs the signs from the very top of the screen", function()
+	it("runs the footer from edge to edge and to the very bottom, notch and home bar included", function()
 		local moving = AwardsScreen.new(parent, true)
 		local body = moving._body
-		local size = { AbsoluteSize = PHONE, AbsolutePosition = Vector2.new(0, 58), Enabled = false }
+		local size = { AbsoluteSize = Vector2.new(705, 280), AbsolutePosition = Vector2.new(35, 58), Enabled = false }
 		moving.gui = size :: any
-		moving._backdrop = { AbsoluteSize = PHONE + Vector2.new(0, 58), AbsolutePosition = Vector2.zero } :: any
+		moving._backdrop = { AbsoluteSize = Vector2.new(740, 360), AbsolutePosition = Vector2.zero } :: any
 		moving:show(AwardsPreview.summary("full", ME, "Me"), ME, 0)
-		for side, names in { Left = { "NameSign" }, Right = { "RoundWins", "Knockouts" } } :: { [string]: { string } } do
-			local group = find(body, side)
-			local chains = 0
-			for _, chain in group:GetChildren() do
-				if chain.Name == "Chain" then
-					chains += 1
-					expect(chain.Position.Y.Offset).toBe(-58) -- above the safe area, behind the top bar
-					local lowest = find(group, names[#names])
-					local foot = chain.Position.Y.Offset + chain.Size.Y.Offset
-					expect(math.abs(foot - lowest.Position.Y.Offset)).toBeLessThan(lowest.Size.Y.Offset / 2) -- behind it
-				end
-			end
-			expect(chains).toBe(2)
-		end
+		local footer = find(body, "Footer")
+		expect(footer.Position.X.Offset).toBeLessThanOrEqual(-35)
+		expect(footer.Position.X.Offset + footer.Size.X.Offset).toBeGreaterThanOrEqual(705)
+		expect(footer.Position.Y.Offset + footer.Size.Y.Offset).toBeGreaterThanOrEqual(360 - 58)
 		moving:hide()
 	end)
 
-	it("leaves no gap between the belt and its rollers, on whole px", function()
-		for _, size in { PHONE, Vector2.new(669, 317), Vector2.new(844, 340), Vector2.new(1024, 550) } do
-			local moving = open("full", false, size)
-			local belt, rail = moving._belt, moving._rail
-			expect(belt.Position.Y.Offset + belt.Size.Y.Offset).toBeGreaterThanOrEqual(rail.Position.Y.Offset)
-			moving:hide()
-		end
-	end)
-
-	it("lets the title fill its plate on a big screen, where text stops growing at 100", function()
+	it("lets the title grow on a big screen, where text stops growing at 100", function()
 		local moving, _, body = open("youWin", false, Vector2.new(2560, 1382))
 		local label = find(body, "Title")
 		expect(label.TextSize).toBeLessThanOrEqual(100)
@@ -373,58 +368,34 @@ describe("AwardsScreen", function()
 		moving:hide()
 	end)
 
-	it("runs the belt along with the trays, a picture wider than the screen", function()
-		local moving, at, body = open("full")
-		local belt, train = moving._slats, find(body, "Group1")
-		at(AwardsMotion.BELT + 0.05)
-		local beltFrom, trainFrom = belt.Position.X.Offset, train.Position.X.Offset
-		at(AwardsMotion.BELT + 0.06)
-		local tile = belt.TileSize.X.Offset
-		local slip = (belt.Position.X.Offset - beltFrom) - (train.Position.X.Offset - trainFrom)
-		expect(train.Position.X.Offset).toBeGreaterThan(trainFrom)
-		expect(math.abs((slip + tile / 2) % tile - tile / 2)).toBeLessThanOrEqual(2)
-		for step = 20, 80 do
-			at(step / 20)
-			expect(belt.Position.X.Offset).toBeLessThanOrEqual(0)
-			expect(belt.Position.X.Offset + belt.Size.X.Offset).toBeGreaterThanOrEqual(0)
-		end
-		moving:hide()
-	end)
-
-	it("brings one to three awards as one group", function()
+	it("shows as many cards as there are awards", function()
 		local moving, _, body = open("fewAwards")
-		expect(#find(body, "Group1"):GetChildren()).toBe(3)
-		expect(find(body, "Group2")).toBeNil()
+		expect(#find(body, "Cards"):GetChildren()).toBe(3)
 		moving:hide()
-	end)
-
-	it("counts a big tray's number up as it lands", function()
-		local moving, at, body = open("full")
-		local mine = find(body, "Group2"):FindFirstChild("CardGoblin")
-		at(AwardsMotion.SECOND)
-		expect(text("Number", mine)).toBe("0")
-		at(AwardsMotion.SECOND + 0.4)
-		expect(text("Number", mine)).toBe("7")
+		moving:show(AwardsPreview.summary("noAwards", ME, "Me"), ME, 0)
+		expect(#find(body, "Cards"):GetChildren()).toBe(0)
 		moving:hide()
 	end)
 
 	it("keeps the crown out of sight until it falls", function()
 		local moving, at, body = open("full")
-		at(0.1) -- the counter is still rolling up, and what waits above it would show over the fight
+		at(0.1) -- the screen is still rolling up, and what waits above it would show over the fight
 		expect(find(body, "Crown").Visible).toBe(false)
 		at(AwardsMotion.HIT)
 		expect(find(body, "Crown").Visible).toBe(true)
-		expect(find(body, "Crown").Position.Y.Scale).toBeCloseTo(0.28, 3)
+		local landed = find(body, "Crown").Position.Y.Scale
+		at(AwardsMotion.HIT - 0.05)
+		expect(find(body, "Crown").Position.Y.Scale).toBeLessThan(landed)
 		moving:hide()
 	end)
 
 	it("pays the rewards one after the other", function()
 		local moving, at, body = open("levelUp")
-		at(4)
+		at(AwardsMotion.XP)
 		expect(text("Level", body)).toBe("Lv 4")
 		expect(text("BrainCells", body)).toBe("+0")
 		expect(find(body, "Packs").Visible).toBe(false)
-		at(5.2)
+		at(AwardsMotion.PACK + 0.3)
 		expect(text("Level", body)).toBe("Lv 5!")
 		expect(text("BrainCells", body)).toBe("+35")
 		expect(find(body, "Packs").Visible).toBe(true)
@@ -435,7 +406,7 @@ describe("AwardsScreen", function()
 	local function pieces(from: Instance): { any }
 		local list = {}
 		for _, child in from:GetChildren() do
-			if child:IsA("GuiObject") and child.Visible then -- the big groups are gone by the end
+			if child:IsA("GuiObject") and child.Visible then
 				table.insert(list, child)
 			end
 		end
@@ -459,7 +430,7 @@ describe("AwardsScreen", function()
 	end
 
 	it("ends on the very picture a late player sees", function()
-		for _, scenario in { "full", "fewAwards", "levelUp", "noAwards", "noReward" } do
+		for _, scenario in { "full", "longNames", "fewAwards", "levelUp", "noAwards", "noReward" } do
 			local watched, at, seen = open(scenario)
 			for step = 0, 120 do -- through every moment, so nothing is left behind on the way
 				at(step / 20)
@@ -478,35 +449,88 @@ describe("AwardsScreen", function()
 			AwardsScreen.Images.CardGoblin = "rbxassetid://1"
 			local moving, at, body = open("full", reduced)
 			AwardsScreen.Images.CardGoblin = ""
-			local picture = find(find(body, "Group2"):FindFirstChild("CardGoblin"), "Art") :: ImageLabel
-			at(1.5)
+			local picture = find(find(body, "CardGoblin"), "Art") :: ImageLabel
+			at(AwardsMotion.TROPHIES)
 			expect(picture.ImageRectOffset).toEqual(Vector2.zero)
-			at(AwardsMotion.SECOND + 5.5 / 12) -- the sixth picture
+			at(AwardsMotion.TROPHIES + 5.5 / 12) -- the sixth picture
 			expect(picture.ImageRectOffset).toEqual(if reduced then Vector2.zero else Vector2.new(256, 256))
-			expect(find(body, "Group2").Position.X.Offset).toBe(0)
 			moving:hide()
 		end
 	end)
 
 	it("runs by itself, and goes on from the same moment when the screen changes size", function()
-		local moving, _, body = open("full")
+		local moving, at, body = open("full")
 		task.wait(0.6)
-		expect(find(body, "Winner").Rotation).toBeCloseTo(0, 1) -- risen
+		expect(find(body, "Winner").Visible).toBe(true) -- landed
+		at(AwardsMotion.MINE + 0.05) -- the own card is on its way, the others lie there
 		moving:_draw()
-		expect(find(body, "Winner").Rotation).toBeCloseTo(0, 1) -- not back under the counter
-		expect(find(body, "Belt").Visible).toBe(false) -- nor at the end of the show
+		local cards = find(body, "Cards")
+		expect(cards:FindFirstChild("BonkMachine").Visible).toBe(true) -- not dealt a second time
+		local onTheWay = cards:FindFirstChild("CardGoblin").Position.Y.Offset
+		at(4)
+		expect(cards:FindFirstChild("CardGoblin").Position.Y.Offset).toBeLessThan(onTheWay) -- nor there already
 		moving:hide()
 	end)
 
-	it("still brings the big trays into the row when the screen changes size on their way", function()
-		local moving, at, body = open("full")
-		at(AwardsMotion.ROW + 0.02)
-		moving:_draw()
-		local tray = find(find(body, "Belt"), "CardGoblin")
-		local onTheWay = tray.Size.Y.Offset
-		at(4)
-		expect(onTheWay).toBeGreaterThan(tray.Size.Y.Offset) -- not in its small place already
+	it("lies as a finished hand at once under Reduced Motion", function()
+		local moving, at, body = open("full", true)
+		at(0)
+		for _, card in find(body, "Cards"):GetChildren() do
+			expect(card.Visible).toBe(true)
+			expect(text("Number", card)).never.toBe("0")
+		end
+		expect(moving._under.Position.Y.Offset).toBe(0)
 		moving:hide()
+	end)
+
+	-- What a show plays, held at each of `moments` in turn.
+	local function hear(scenario: string, reduced: boolean, moments: { number }): { string }
+		local moving, at = open(scenario, reduced)
+		local heard: { string } = {}
+		moving.play = function(name)
+			table.insert(heard, name)
+		end
+		for _, moment in moments do
+			at(moment)
+			moving:_draw() -- a turned phone must not play anything again
+		end
+		moving:hide()
+		return heard
+	end
+
+	it("plays each sound once, as its piece lands", function()
+		local moments = {}
+		for step = 0, 120 do
+			moments[step + 1] = step / 20
+		end
+		local heard = hear("levelUp", false, moments)
+		expect(heard[1]).toBe("AwardsLand")
+		local count: { [string]: number } = {}
+		for _, name in heard do
+			count[name] = (count[name] or 0) + 1
+		end
+		expect(count).toEqual({
+			AwardsLand = 1,
+			AwardsWin = 1,
+			AwardsDeal = 4,
+			AwardsMine = 1,
+			AwardsXp = 1,
+			AwardsLevel = 1,
+			AwardsBrain = 2,
+		})
+		expect(hear("levelUp", true, moments)).toEqual({ "AwardsWin", "AwardsMine" })
+		expect(table.find(hear("noAwards", false, moments), "AwardsWin")).toBeNil()
+	end)
+
+	it("is silent for a late player, who sees the finished screen", function()
+		local heard = 0
+		screen.reducedMotion = false
+		screen.play = function()
+			heard += 1
+		end
+		show("levelUp")
+		task.wait(0.1)
+		expect(heard).toBe(0)
 	end)
 
 	it("draws once on opening and once for each new size, whenever the size's event comes", function()
@@ -576,16 +600,15 @@ describe("AwardsScreen", function()
 
 	it("lists every picture it can show, to load them before it opens", function()
 		local parts, images = AwardsScreen.Parts, AwardsScreen.Images
-		local tray, crown = parts.Tray, images.Mvp
-		parts.Tray, images.Mvp = "rbxassetid://1", "rbxassetid://2"
+		local card, crown = parts.Card, images.Mvp
+		parts.Card, images.Mvp = "rbxassetid://1", "rbxassetid://2"
 		local seen: { [string]: boolean } = {}
 		for _, object in screen:pictures() do
 			seen[(object :: ImageLabel).Image] = true
 		end
-		parts.Tray, images.Mvp = tray, crown
+		parts.Card, images.Mvp = card, crown
 		expect(seen["rbxassetid://1"]).toBe(true)
 		expect(seen["rbxassetid://2"]).toBe(true)
-		expect(seen["rbxassetid://81492679456127"]).toBe(true) -- the cafeteria behind them
 		expect(seen[""]).toBeNil() -- not uploaded yet
 	end)
 

@@ -1,5 +1,5 @@
 --!strict
--- The awards screen's layout (#25, "Order Up"): what goes where, in px of the safe area. Pure.
+-- The awards screen's layout (#25, "Winning Hand"): what goes where, in px of the safe area. Pure.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
@@ -7,7 +7,6 @@ local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local ui = StarterPlayer.StarterPlayerScripts.Client.ui
 local AwardsLayout = require(ui.Awards.AwardsLayout)
-local LunchSet = require(ui.LunchSet)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -20,9 +19,11 @@ local SCREENS = {
 	Vector2.new(705, 280), -- Galaxy A06, measured in Studio
 	Vector2.new(844, 340),
 	Vector2.new(1024, 550),
-	Vector2.new(1024, 710), -- a 4:3 tablet: narrow, tall trays
+	Vector2.new(900, 400), -- the least height with the title over the name
+	Vector2.new(1024, 710), -- a 4:3 tablet
 	Vector2.new(1366, 710),
 	Vector2.new(1920, 1022),
+	Vector2.new(2560, 1022), -- an ultrawide monitor
 }
 local LONG = {
 	"NoodleKingTheGreat20",
@@ -45,15 +46,32 @@ local function overlap(a: Rect, b: Rect): boolean
 	return a.Min.X < b.Max.X and b.Min.X < a.Max.X and a.Min.Y < b.Max.Y and b.Min.Y < a.Max.Y
 end
 
--- Whether `rect` lies below a tilted sign's lower edge, all along their common width.
-local function under(sign: Rect, degrees: number, rect: Rect): boolean
-	local middle, slope = (sign.Min.X + sign.Max.X) / 2, math.tan(math.rad(degrees))
-	for _, x in { math.max(sign.Min.X, rect.Min.X), math.min(sign.Max.X, rect.Max.X) } do
-		if rect.Min.X < sign.Max.X and sign.Min.X < rect.Max.X and sign.Max.Y + (x - middle) * slope > rect.Min.Y then
-			return false
+local function middle(rect: Rect): Vector2
+	return (rect.Min + rect.Max) / 2
+end
+
+local function turn(v: Vector2, degrees: number): Vector2
+	local a = math.rad(degrees)
+	return Vector2.new(v.X * math.cos(a) - v.Y * math.sin(a), v.X * math.sin(a) + v.Y * math.cos(a))
+end
+
+-- Where the ends of a text `width` px wide stand on the screen, in the row `row` of a tilted card.
+local function ends(card: AwardsLayout.Card, row: { number }, width: number): { Vector2 }
+	local points = {}
+	for _, y in { row[1], row[1] + row[2] } do
+		for _, x in { -width / 2, width / 2 } do
+			table.insert(points, middle(card.rect) + turn(Vector2.new(x, (y - 0.5) * card.rect.Height), card.tilt))
 		end
 	end
-	return true
+	return points
+end
+
+local function widest(text: string): number
+	local em = 0
+	for _, line in string.split(text, "\n") do
+		em = math.max(em, AwardsLayout.em(line))
+	end
+	return em
 end
 
 describe("AwardsLayout.split", function()
@@ -81,7 +99,7 @@ describe("AwardsLayout.split", function()
 		expect(text).toBe("Professor\nPancakes123")
 	end)
 
-	it("cuts before a capital rather than inside a word where the tray is wide enough anyway", function()
+	it("cuts before a capital rather than inside a word where the card is wide enough anyway", function()
 		local text = AwardsLayout.split("BeanBean2020")
 		expect(text).toBe("Bean\nBean2020")
 	end)
@@ -94,199 +112,223 @@ describe("AwardsLayout.split", function()
 	end)
 end)
 
-describe("AwardsLayout.signName", function()
-	it("keeps the winner's name readable on every screen, wide letters too, and between its screws", function()
-		for _, safe in SCREENS do
-			local sign = AwardsLayout.fit(safe, LONG).name
-			local face = AwardsLayout.face(sign)
-			expect(face.Min.X - sign.Min.X).toBeGreaterThanOrEqual(0.33 * sign.Height) -- a screw, as painted
-			expect(sign.Max.X - face.Max.X).toBeGreaterThanOrEqual(0.33 * sign.Height)
-			expect(sign.Max.Y - face.Max.Y).toBeGreaterThanOrEqual(0.125 * sign.Height) -- its lower lip
-			for _, name in { "Bean", LONG[1], string.rep("한", 20) } do
-				local text, size = AwardsLayout.signName(sign, name)
-				local lines = string.split(text, "\n")
-				expect((string.gsub(text, "\n", ""))).toBe(name)
-				expect(size).toBeGreaterThanOrEqual(UiStyle.MinText)
-				expect(#lines * size * AwardsLayout.LINE).toBeLessThanOrEqual(face.Height)
-				for _, line in lines do
-					expect(AwardsLayout.em(line) * size).toBeLessThanOrEqual(face.Width)
+describe("AwardsLayout.order", function()
+	it("puts the player's own award next to the winner, in front, and keeps the others in their order", function()
+		for count = 1, 6 do
+			for mine = 1, count do
+				local order = AwardsLayout.order(count, mine)
+				expect(#order).toBe(count)
+				expect(order[math.ceil(count / 2)]).toBe(mine)
+				local before = 0
+				for _, award in order do
+					if award ~= mine then
+						expect(award).toBeGreaterThan(before)
+						before = award
+					end
 				end
 			end
+			expect(AwardsLayout.order(count, nil)[count]).toBe(count)
 		end
-	end)
-end)
-
-describe("AwardsLayout.trayName", function()
-	it("keeps a name on one line where that is easy to read, and else takes two", function()
-		local tray = Rect.new(0, 0, 226, 215)
-		local text, size = AwardsLayout.trayName(tray, AwardsLayout.DETAILED, "BeanBean2020")
-		expect(text).toBe("BeanBean2020")
-		expect(size).toBeGreaterThanOrEqual(18)
-		expect((AwardsLayout.trayName(tray, AwardsLayout.DETAILED, LONG[1]))).toBe("NoodleKing\nTheGreat20")
-		-- A big screen's tray: two large lines rather than a small one in a tall box.
-		local big = Rect.new(0, 0, 303, 337)
-		text, size = AwardsLayout.trayName(big, AwardsLayout.DETAILED, LONG[1])
-		expect(text).toBe("NoodleKing\nTheGreat20")
-		expect(size).toBeGreaterThanOrEqual(30)
+		expect(AwardsLayout.order(0, nil)).toEqual({})
 	end)
 end)
 
 describe("AwardsLayout.fit", function()
-	it("runs the belt under every tray, its edge below them and clear of the rewards", function()
+	it("makes the winner the star: their whole body, at least four fifths of the height, on the giant card", function()
 		for _, safe in SCREENS do
-			local l = AwardsLayout.fit(safe, LONG)
-			expect(l.belt.Min.Y).toBeGreaterThanOrEqual(l.winner.Max.Y)
-			expect(l.belt.Max.Y).toBe(l.rail.Min.Y)
-			expect(l.rail.Max.Y).toBeLessThanOrEqual(l.rewards.Min.Y)
-			for _, tray in l.trays do
-				expect(tray.Min.Y).toBeGreaterThan(l.belt.Min.Y)
-				expect(l.rail.Max.Y - tray.Max.Y).toBeGreaterThanOrEqual(0.45 * l.rail.Height) -- the striped half
-			end
+			local l = AwardsLayout.fit(safe, LONG, nil)
+			expect(l.winner.Height).toBeGreaterThanOrEqual(0.8 * safe.Y)
+			expect(inside(l.winner, safe)).toBe(true)
+			expect(middle(l.winner).X).toBeCloseTo(safe.X / 2, 3)
+			expect(l.winner.Max.Y).toBeLessThanOrEqual(l.floor)
+			expect(l.big.Height).toBeGreaterThan(0.9 * l.winner.Height)
+			expect(math.abs(middle(l.big).X - safe.X / 2)).toBeLessThan(1)
 		end
 	end)
 
-	it("keeps the two tilted number signs apart", function()
-		for _, safe in SCREENS do
-			local l = AwardsLayout.fit(safe, LONG)
-			local slope = math.tan(math.rad(l.tilt.stats[1])) - math.tan(math.rad(l.tilt.stats[2]))
-			expect(l.stats[2].Min.Y - l.stats[1].Max.Y).toBeGreaterThan(l.stats[1].Width / 2 * math.abs(slope) + 1)
-		end
-	end)
-
-	it("keeps everything on the screen, for one to six awards", function()
+	it("fans the awards out round the winner, as many on each side, further out more tilted", function()
 		for _, safe in SCREENS do
 			for count = 0, 6 do
-				local l = AwardsLayout.fit(safe, first(LONG, count))
-				expect(#l.trays).toBe(count)
-				for _, rect in { l.winner, l.title, l.name, l.rewards, l.continue, l.stats[1], l.stats[2] } do
-					expect(inside(rect, safe)).toBe(true)
-				end
-				for _, rect in l.trays do
-					expect(inside(rect, safe)).toBe(true)
-				end
-			end
-		end
-	end)
-
-	it("lets nothing cover a tray, the winner or CONTINUE", function()
-		for _, safe in SCREENS do
-			local l = AwardsLayout.fit(safe, LONG)
-			local apart = { l.winner, l.title, l.name, l.rewards, l.continue, l.stats[1], l.stats[2] }
-			for _, tray in l.trays do
-				table.insert(apart, tray)
-			end
-			for i = 1, #apart do
-				for j = i + 1, #apart do
-					expect(overlap(apart[i], apart[j])).toBe(false)
-				end
-			end
-		end
-	end)
-
-	it("keeps a phone's group of big trays, trophies and all, on the screen and off every sign", function()
-		for _, safe in SCREENS do
-			local l = AwardsLayout.fit(safe, LONG)
-			for count = 1, if l.detailed then 0 else 3 do
-				local big = AwardsLayout.group(l, count)
-				expect(#big).toBe(count)
-				for i, tray in big do
-					local lift = AwardsLayout.LIFT * tray.Height
-					local raised = Rect.new(tray.Min.X, tray.Min.Y - lift, tray.Max.X, tray.Max.Y - lift)
-					local trophy = AwardsLayout.trophy(raised, AwardsLayout.DETAILED)
-					expect(inside(tray, safe)).toBe(true)
-					if i < count then
-						expect(overlap(tray, big[i + 1])).toBe(false)
-					end
-					local signs = {
-						{ l.title, l.tilt.title },
-						{ l.name, l.tilt.name },
-						{ l.stats[1], l.tilt.stats[1] },
-						{ l.stats[2], l.tilt.stats[2] },
-					} :: { { any } }
-					for _, sign in signs do
-						expect(under(sign[1], sign[2], raised)).toBe(true)
-						expect(under(sign[1], sign[2], trophy)).toBe(true)
+				local l = AwardsLayout.fit(safe, first(LONG, count), nil)
+				expect(#l.cards).toBe(count)
+				for i, card in l.cards do
+					local left = i <= math.ceil(count / 2)
+					expect(middle(card.rect).X < safe.X / 2).toBe(left)
+					expect(card.tilt < 0).toBe(left)
+					local after = l.cards[i + 1]
+					if after then
+						expect(after.tilt).toBeGreaterThan(card.tilt)
+						expect(middle(after.rect).X).toBeGreaterThan(middle(card.rect).X)
 					end
 				end
 			end
 		end
 	end)
 
-	it("shows six whole 20-letter names at a readable size on every screen", function()
+	it("keeps every card on the screen and off the rewards", function()
 		for _, safe in SCREENS do
-			local l = AwardsLayout.fit(safe, LONG)
-			for i, name in LONG do
-				local text, size = AwardsLayout.trayName(l.trays[i], l.rows, name)
-				local lines = string.split(text, "\n")
-				expect((string.gsub(text, "\n", ""))).toBe(name)
-				expect(size).toBeGreaterThanOrEqual(UiStyle.MinText)
-				for _, line in lines do
-					expect(AwardsLayout.em(line) * size).toBeLessThanOrEqual(l.trays[i].Width - 2 * UiStyle.Outline.Ui)
-				end
-				local height = l.trays[i].Height * l.rows.name[2] + 0.001 -- 18 px in two lines can fit to the last digit
-				expect(#lines * size * AwardsLayout.LINE).toBeLessThanOrEqual(height)
-				if not l.detailed then -- a phone shows it big first
-					local _, bigSize = AwardsLayout.trayName(l.big, AwardsLayout.DETAILED, name)
-					expect(bigSize).toBeGreaterThanOrEqual(UiStyle.MinText)
+			local l = AwardsLayout.fit(safe, LONG, 3)
+			for _, card in l.cards do
+				for _, corner in ends(card, { 0, 1 }, card.rect.Width) do
+					expect(corner.X).toBeGreaterThanOrEqual(-8) -- a small screen may cut a rounded corner
+					expect(corner.X).toBeLessThanOrEqual(safe.X + 8)
+					expect(corner.Y).toBeGreaterThan(0)
+					expect(corner.Y).toBeLessThanOrEqual(l.floor + 3)
 				end
 			end
 		end
 	end)
 
-	it("keeps six of the widest possible names on the belt and on their trays", function()
-		local widest = table.create(6, string.rep("W", 20))
+	it("shows six whole 20-letter names at a readable size on every screen, no word under the next card", function()
+		for _, safe in SCREENS do
+			for _, mine in { 0, 3 } do
+				local names = table.clone(LONG)
+				if mine > 0 then
+					names[mine] = "YOU"
+				end
+				local l = AwardsLayout.fit(safe, names, if mine > 0 then mine else nil)
+				for i, card in l.cards do
+					local text, size = AwardsLayout.cardName(card.rect, l.rows, names[i])
+					expect((string.gsub(text, "\n", ""))).toBe(names[i])
+					expect(size).toBeGreaterThanOrEqual(UiStyle.MinText)
+					local height = card.rect.Height * l.rows.name[2] + 0.001
+					expect(#string.split(text, "\n") * size * AwardsLayout.LINE).toBeLessThanOrEqual(height)
+					expect(widest(text) * size).toBeLessThanOrEqual(card.rect.Width - 4)
+					-- "knocked out" is the longest word, at its smallest
+					local word = AwardsLayout.em("knocked out") * UiStyle.MinText
+					expect(word).toBeLessThanOrEqual(card.rect.Width - 4)
+					local points = ends(card, l.rows.name, widest(text) * size)
+					table.move(ends(card, l.rows.word, word), 1, 4, 5, points)
+					local front = l.cards[if i <= 3 then i + 1 else i - 1] -- nearer to the winner is nearer to us
+					for _, point in points do
+						expect(point.X).toBeGreaterThanOrEqual(0)
+						expect(point.X).toBeLessThanOrEqual(safe.X)
+						if (i <= 3) == (front.tilt < 0) then
+							local p = turn(point - middle(front.rect), -front.tilt)
+							local under = math.abs(p.X) < front.rect.Width / 2 - 1
+								and math.abs(p.Y) < front.rect.Height / 2
+							expect(under).toBe(false)
+						end
+					end
+				end
+			end
+		end
+	end)
+
+	it("keeps six of the widest possible names on their cards", function()
+		local names = table.create(6, string.rep("W", 20))
 		for _, safe in { Vector2.new(568, 265), table.unpack(SCREENS) } do
-			local l = AwardsLayout.fit(safe, widest)
-			for _, tray in l.trays do
-				local text, size = AwardsLayout.trayName(tray, l.rows, widest[1])
-				expect(inside(tray, safe)).toBe(true)
-				expect(AwardsLayout.em(string.split(text, "\n")[1]) * size).toBeLessThanOrEqual(tray.Width)
+			local l = AwardsLayout.fit(safe, names, nil)
+			for _, card in l.cards do
+				local text, size = AwardsLayout.cardName(card.rect, l.rows, names[1])
+				expect(widest(text) * size).toBeLessThanOrEqual(card.rect.Width)
+				expect(card.rect.Min.X).toBeGreaterThanOrEqual(0)
+				expect(card.rect.Max.X).toBeLessThanOrEqual(safe.X)
 			end
 		end
 	end)
 
-	it("stands every trophy out over its tray, clear of the signs, its number and the next tray", function()
+	it("gives every trophy a size that reads, standing out over its card and clear of the number", function()
 		for _, safe in SCREENS do
-			local l = AwardsLayout.fit(safe, LONG)
-			for i, tray in l.trays do
-				local lift = AwardsLayout.LIFT * tray.Height -- the local player's tray stands higher
-				local raised = Rect.new(tray.Min.X, tray.Min.Y - lift, tray.Max.X, tray.Max.Y - lift)
-				local trophy = AwardsLayout.trophy(raised, l.rows)
-				expect(trophy.Min.Y).toBeLessThan(raised.Min.Y)
+			local l = AwardsLayout.fit(safe, LONG, nil)
+			for _, card in l.cards do
+				local trophy = AwardsLayout.trophy(card.rect, l.rows)
 				expect(trophy.Height).toBeGreaterThanOrEqual(52)
-				expect(trophy.Min.X).toBeGreaterThanOrEqual(tray.Min.X)
-				expect(tray.Max.X - trophy.Max.X).toBeGreaterThanOrEqual(0.3 * tray.Width) -- the number's room
-				for _, sign in { l.title, l.name, l.stats[1], l.stats[2], l.trays[i + 1] } do
-					expect(overlap(trophy, sign)).toBe(false)
+				expect(trophy.Width).toBe(trophy.Height)
+				expect(trophy.Min.Y).toBeLessThan(card.rect.Min.Y)
+				expect(trophy.Min.X).toBeGreaterThanOrEqual(card.rect.Min.X)
+				-- its foot may stand on the number's bump, the digits are lower
+				local digits = card.rect.Min.Y + (l.rows.number[1] + 0.2 * l.rows.number[2]) * card.rect.Height
+				expect(trophy.Min.Y + 0.9 * trophy.Height).toBeLessThanOrEqual(digits)
+			end
+		end
+	end)
+
+	it("has room for every award's title under the name, in two lines at most", function()
+		for _, safe in SCREENS do
+			local l = AwardsLayout.fit(safe, LONG, nil)
+			for _, card in l.cards do
+				for _, title in { "Spray and Pray", "Bonk Machine", "Slippery" } do
+					local text, size = AwardsLayout.cardTitle(card.rect, l.rows, title)
+					expect(size).toBeGreaterThanOrEqual(UiStyle.MinText)
+					expect(#string.split(text, "\n")).toBeLessThanOrEqual(2)
+					expect(widest(text) * size).toBeLessThanOrEqual(card.rect.Width - 4)
 				end
 			end
 		end
 	end)
 
-	it("gives a longer name a wider tray", function()
-		local l = AwardsLayout.fit(SCREENS[1], { "YOU", LONG[1], "Bean", LONG[2], LONG[3], LONG[4] })
-		expect(l.trays[2].Width).toBeGreaterThan(l.trays[1].Width)
-		expect(l.trays[4].Width).toBeGreaterThan(l.trays[3].Width)
+	it("keeps the player's own card in front and, where there is room, bigger", function()
+		for _, safe in SCREENS do
+			local l = AwardsLayout.fit(safe, LONG, 3)
+			for i, card in l.cards do
+				if i ~= 3 then
+					expect(l.cards[3].front).toBeGreaterThan(card.front)
+					expect(l.cards[3].rect.Height).toBeGreaterThanOrEqual(card.rect.Height)
+				end
+			end
+			expect(l.cards[2].front).toBeGreaterThan(l.cards[1].front)
+			expect(l.cards[4].front).toBeGreaterThan(l.cards[5].front)
+		end
+		local pc = AwardsLayout.fit(Vector2.new(1366, 710), LONG, 3)
+		expect(pc.cards[3].rect.Height).toBeGreaterThan(1.1 * pc.cards[2].rect.Height)
 	end)
 
-	it("keeps CONTINUE big enough for a thumb", function()
+	it("keeps the title, the name and the two numbers on the screen, apart, and off the trophies", function()
 		for _, safe in SCREENS do
-			local l = AwardsLayout.fit(safe, LONG)
+			local l = AwardsLayout.fit(safe, LONG, 3)
+			local signs = {
+				{ l.title, l.tilt.title },
+				{ l.name, l.tilt.name },
+				{ l.stats[1], l.tilt.stats },
+				{ l.stats[2], l.tilt.stats },
+			} :: { { any } }
+			for i, sign in signs do
+				expect(inside(sign[1], safe)).toBe(true)
+				for j = i + 1, #signs do
+					expect(overlap(sign[1], signs[j][1])).toBe(false)
+				end
+				for _, card in l.cards do
+					local trophy = AwardsLayout.trophy(card.rect, l.rows)
+					local low = sign[1].Max.Y
+						+ math.abs(math.sin(math.rad(sign[2]))) * math.min(sign[1].Width / 2, trophy.Width / 2)
+					if trophy.Min.X < sign[1].Max.X and sign[1].Min.X < trophy.Max.X then
+						expect(low).toBeLessThanOrEqual(trophy.Min.Y + 0.2 * trophy.Height) -- the cell's clear top
+					end
+				end
+			end
+		end
+	end)
+
+	it("keeps the winner's name readable on its plate, wide letters too", function()
+		for _, safe in SCREENS do
+			local plate = AwardsLayout.fit(safe, LONG, nil).name
+			for _, name in { "Bean", LONG[1], LONG[6], string.rep("한", 20) } do
+				local text, size = AwardsLayout.plateName(plate, name)
+				expect((string.gsub(text, "\n", ""))).toBe(name)
+				expect(size).toBeGreaterThanOrEqual(if #name > 20 then 8 else UiStyle.MinText)
+				expect(#string.split(text, "\n") * size * AwardsLayout.LINE).toBeLessThanOrEqual(plate.Height)
+				expect(widest(text) * size).toBeLessThanOrEqual(plate.Width)
+			end
+		end
+	end)
+
+	it("gives a longer name a wider card where room is short", function()
+		local l = AwardsLayout.fit(SCREENS[2], { "YOU", LONG[1], "Bean", LONG[2], LONG[6], "Bean" }, nil)
+		expect(l.cards[2].rect.Width).toBeGreaterThan(l.cards[1].rect.Width)
+		expect(l.cards[5].rect.Width).toBeGreaterThan(l.cards[6].rect.Width)
+	end)
+
+	it("keeps CONTINUE big enough for a thumb, on the bar and clear of the rewards", function()
+		for _, safe in SCREENS do
+			local l = AwardsLayout.fit(safe, LONG, nil)
 			expect(l.continue.Height).toBeGreaterThanOrEqual(UiStyle.MinTouch)
 			expect(l.continue.Width).toBeGreaterThanOrEqual(UiStyle.MinTouch)
-		end
-	end)
-
-	it("shows the awards big first only where the row has no room for their names", function()
-		expect(AwardsLayout.fit(SCREENS[1], LONG).detailed).toBe(false)
-		expect(AwardsLayout.fit(SCREENS[3], LONG).detailed).toBe(false)
-		expect(AwardsLayout.fit(SCREENS[7], LONG).detailed).toBe(true)
-	end)
-
-	it("stands the winner on the counter's far edge", function()
-		for _, safe in SCREENS do
-			local l = AwardsLayout.fit(safe, LONG)
-			expect(l.centre.Y + LunchSet.COUNTER_BACK * l.unit).toBeCloseTo(l.winner.Max.Y, 1)
+			expect(l.continue.Min.Y).toBeGreaterThanOrEqual(l.floor)
+			expect(l.rewards.Min.Y).toBeGreaterThanOrEqual(l.floor)
+			expect(inside(l.continue, safe)).toBe(true)
+			expect(inside(l.rewards, safe)).toBe(true)
+			expect(overlap(l.continue, l.rewards)).toBe(false)
 		end
 	end)
 end)
