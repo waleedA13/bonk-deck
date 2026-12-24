@@ -49,7 +49,7 @@ describe("Hud layout", function()
 		expect(gui.ZIndexBehavior).toBe(Enum.ZIndexBehavior.Sibling)
 	end)
 
-	it("draws the storm warning edge to edge in its own gui, in the camera's viewport coordinates", function()
+	it("draws the storm warning edge to edge in its own gui, over the whole screen", function()
 		local edge = hud.edgeGui
 		expect(edge.Parent).toBe(holder)
 		expect(edge.ScreenInsets).toBe(Enum.ScreenInsets.None)
