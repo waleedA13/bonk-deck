@@ -285,7 +285,9 @@ function HitFeedback.showBadge()
 	b.Size = UDim2.fromOffset(2 * height, height)
 	-- Beside the round timer, never under it: the player row and the pop-up words are there. Left of it, clear of the
 	-- kill feed; right of it on a phone, where the menu buttons and the health bar are on the left.
-	b.Position = UDim2.fromScale(if screen.AbsoluteSize.Y < HitFeedback.SHORT_SCREEN then 0.68 else 0.3, 0.23)
+	b.Position = if screen.AbsoluteSize.Y < HitFeedback.SHORT_SCREEN
+		then UDim2.fromScale(0.68, 0.23)
+		else UDim2.fromScale(0.3, 0.18) -- above the words: their longest lines reach this far left
 	b.ImageTransparency = 0.65
 	b.Visible = true
 	badgeToken += 1

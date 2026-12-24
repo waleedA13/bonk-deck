@@ -95,8 +95,7 @@ CombatFx.Images = {
 	Star = "", -- hit_star_flipbook.png, 2x2 flipbook
 	Ring = "", -- impact_ring.png
 	Burst = "rbxassetid://79375426061767", -- headshot_burst.png, our flat spiky shape
-	-- Not uploaded yet, the engine's sparkle stands in. First check in Studio which end of a VelocityParallel picture
-	-- leads (Roblox's docs don't say): if the sparks fly tail first, mirror headshot_spark.png.
+	-- A VelocityParallel particle flies with its picture's right edge first (Studio, 2026-12-23; the docs don't say).
 	Spark = "", -- headshot_spark.png, a hot dart with its point to the right
 	HeadStar = "", -- headshot_star.png, white with an ink edge
 }
