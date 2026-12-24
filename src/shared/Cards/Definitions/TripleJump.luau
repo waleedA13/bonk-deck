@@ -8,7 +8,7 @@ local card: CardTypes.Card = {
 	rarity = "Based",
 	type = "Upgrade",
 	target = "Self",
-	image = "rbxassetid://86631826286603",
+	image = "rbxassetid://134240813696396",
 	effects = {
 		{ kind = "jump", airJumps = 1 },
 	},

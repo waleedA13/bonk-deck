@@ -5,6 +5,7 @@
 -- The status line always says what the next step is: the rule to fix (the same check the server runs), ready to
 -- save, saving, saved, or the server's own refusal.
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -21,44 +22,23 @@ type State = {
 	screen: DeckBuilderScreen.Screen,
 	builder: DeckBuilderModel.Builder?,
 	saving: number?, -- os.clock() of the save in flight
-	sent: { string }?, -- the deck that save carries
 	reply: Types.DeckSaveResultPayload?, -- the server's last answer, shown until the deck changes
 	connections: { RBXScriptConnection },
 }
 
 local state: State? = nil
 
-local function status(s: State, b: DeckBuilderModel.Builder): DeckBuilderScreen.Status
-	local totals = DeckBuilderModel.totals(b)
-	if s.saving then
-		return { text = "SAVING...", kind = "Saving", canSave = false }
-	end
-	local reply = s.reply
-	if reply and not reply.ok then
-		return {
-			text = DeckBuilderModel.message(reply.reason or "BadPayload", reply.cardId, totals),
-			kind = "Problem",
-			canSave = true,
-		}
-	end
-	if DeckBuilderModel.isSaved(b) then
-		return { text = "DECK SAVED", kind = "Saved", canSave = false }
-	end
-	local ok, reason, cardId = DeckBuilderModel.check(b)
-	if not ok then
-		return {
-			text = DeckBuilderModel.message(reason :: Types.DeckRefusal, cardId, totals),
-			kind = "Problem",
-			canSave = false,
-		}
-	end
-	return { text = "READY TO SAVE", kind = "Ready", canSave = true }
-end
-
 local function redraw()
 	local s = state
-	if s and s.builder then
-		DeckBuilderScreen.draw(s.screen, s.builder, status(s, s.builder))
+	if s == nil then
+		return
+	end
+	local memeMode = Players.LocalPlayer:GetAttribute("SettingMemeMode") ~= 0 -- on until it's set, like the HUD
+	if s.builder then
+		local status = DeckBuilderModel.status(s.builder, s.saving ~= nil, s.reply, memeMode)
+		DeckBuilderScreen.draw(s.screen, s.builder, status, memeMode)
+	else
+		DeckBuilderScreen.loading(s.screen, memeMode)
 	end
 end
 
@@ -94,10 +74,8 @@ function DeckBuilderController.onSaveResult(payload: Types.DeckSaveResultPayload
 		return
 	end
 	s.saving = nil
+	-- An ok doesn't say which save it answers, so what is saved comes only from the DeckState sent right after it.
 	s.reply = if payload.ok then nil else payload
-	if payload.ok and s.builder and s.sent then
-		s.builder.saved = s.sent -- saved now, so SAVE can't send it twice before DeckState arrives
-	end
 	redraw()
 end
 
@@ -125,9 +103,7 @@ function DeckBuilderController.start(body: Frame, parts: MenuPages.Parts)
 			local now = os.clock()
 			s.saving = now
 			s.reply = nil
-			local cards = DeckBuilderModel.cards(b)
-			s.sent = cards
-			send(cards)
+			send(DeckBuilderModel.cards(b))
 			redraw()
 			task.delay(SAVE_TIMEOUT, function()
 				if state == s and s.saving == now then
@@ -138,9 +114,10 @@ function DeckBuilderController.start(body: Frame, parts: MenuPages.Parts)
 			end)
 		end,
 	})
-	s = { screen = screen, builder = nil, saving = nil, sent = nil, reply = nil, connections = {} }
-	DeckBuilderScreen.loading(screen)
+	s = { screen = screen, builder = nil, saving = nil, reply = nil, connections = {} }
 	state = s
+	redraw()
+	table.insert(s.connections, Players.LocalPlayer:GetAttributeChangedSignal("SettingMemeMode"):Connect(redraw))
 	-- Remotes waits for the server's folder, so connect off the menu's thread.
 	task.spawn(function()
 		local Remotes = require(ReplicatedStorage.Shared.Remotes)

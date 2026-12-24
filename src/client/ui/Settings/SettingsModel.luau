@@ -59,7 +59,6 @@ SettingsModel.ITEMS = {
 	slider("Master", "Audio", "Master volume", 0, 100, 5, 100),
 	slider("Music", "Audio", "Music", 0, 100, 5, 80),
 	slider("Sfx", "Audio", "Sound effects", 0, 100, 5, 80),
-	slider("Announcer", "Audio", "Announcer", 0, 100, 5, 80),
 } :: { Item }
 
 SettingsModel.TABS = { "Game", "Audio" }
