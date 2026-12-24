@@ -642,6 +642,9 @@ local function drawSigns(scene: Scene, mvp: AwardRules.StatLine?, winner: number
 		sign.Rotation = layout.tilt.stats
 		-- both the same size, whichever is the longer
 		local word = math.floor(math.min((rect.Width - 0.4 * rect.Height) / widest, 0.5 * rect.Height))
+		if word < UiStyle.MinText then -- readable comes before roomy
+			word = math.min(math.floor((rect.Width - 6) / widest), UiStyle.MinText)
+		end
 		local number = tostring(stat[2])
 		local first, second = 1.35 * AwardsLayout.em(number) * word, AwardsLayout.em(stat[3]) * word
 		local x = (rect.Width - first - second - 0.35 * word) / 2

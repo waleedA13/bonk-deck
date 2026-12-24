@@ -115,10 +115,20 @@ function AwardsLayout.em(text: string): number
 	return em
 end
 
--- A name ready to draw, how wide its widest line is (in text sizes) and how many lines it takes. A long one is cut
--- in two where the halves are most alike, or at a space or a capital near there: a label would shrink it instead of
--- breaking it. Halves narrower than the card's own word all count the same.
-function AwardsLayout.split(name: string, _room: number?): (string, number, number)
+-- Whether a name may be cut between these two letters without breaking a word or a number.
+local function between(last: string, next: string): boolean
+	if next == " " or last == "_" then
+		return true
+	end
+	local capital = string.find(next, "%u") ~= nil and string.find(last, "%u") == nil
+	return capital or (string.find(last, "%d") ~= nil) ~= (string.find(next, "%d") ~= nil) and next ~= "_"
+end
+
+-- A name ready to draw, how wide its widest line is (in text sizes) and how many lines it takes: a label would shrink
+-- a long one instead of breaking it. It is cut between two words while both halves are at most `room` wide; otherwise
+-- where the halves are most alike, or at a space or a capital near there. Halves narrower than the card's own word
+-- all count the same.
+function AwardsLayout.split(name: string, room: number?): (string, number, number)
 	local whole = AwardsLayout.em(name)
 	if whole <= ONE_LINE_EM then
 		return name, whole, 1
@@ -131,6 +141,9 @@ function AwardsLayout.split(name: string, _room: number?): (string, number, numb
 			local em = math.max(AwardsLayout.em(left), AwardsLayout.em(right))
 			local capital = string.find(string.sub(name, at - 1, at), "^%l%u$") ~= nil
 			local score = math.max(em, WORD_EM) + em / 100 - (if space then 1.5 elseif capital then 0.6 else 0)
+			if em <= (room or 0) and between(string.sub(name, at - 1, at - 1), string.sub(name, at, at)) then
+				score -= whole -- before any cut inside a word
+			end
 			if score < best then
 				text, widest, best = `{left}\n{right}`, em, score
 			end
@@ -145,13 +158,14 @@ function AwardsLayout.textSize(em: number, lines: number, width: number, height:
 	return math.floor(math.min(width / em, height / (lines * AwardsLayout.LINE)))
 end
 
--- A name and its text size in a box: in two lines only where one would come out smaller than `least`.
-local function fitName(name: string, width: number, height: number, least: number): (string, number)
+-- A name and its text size in a box: in two lines only where one would come out smaller than `least`. `room`: how
+-- wide a line may get, in text sizes, before a cut inside a word is better.
+local function fitName(name: string, width: number, height: number, least: number, room: number): (string, number)
 	local whole = AwardsLayout.textSize(AwardsLayout.em(name), 1, width, height)
 	if whole >= least then
 		return name, whole
 	end
-	local text, em, lines = AwardsLayout.split(name)
+	local text, em, lines = AwardsLayout.split(name, room)
 	return text, AwardsLayout.textSize(em, lines, width, height)
 end
 
@@ -163,9 +177,10 @@ end
 -- Text in one of a card's rows. Readable comes before roomy: too long for MinText, it may come nearer to the edge.
 local function cardText(card: Rect, row: { number }, text: string, easy: number): (string, number)
 	local height = row[2] * card.Height
-	local shown, size = fitName(text, card.Width - 2 * AwardsLayout.inset(card), height, easy)
+	local room = (card.Width - 4) / UiStyle.MinText
+	local shown, size = fitName(text, card.Width - 2 * AwardsLayout.inset(card), height, easy, room)
 	if size < UiStyle.MinText then
-		shown, size = fitName(text, card.Width - 4, height, easy)
+		shown, size = fitName(text, card.Width - 4, height, easy, room)
 		size = math.min(size, UiStyle.MinText)
 	end
 	return shown, size
@@ -190,7 +205,8 @@ end
 -- The winner's name on its plate: in two lines where one would leave most of a big plate empty.
 function AwardsLayout.plateName(plate: Rect, name: string): (string, number)
 	local least = math.max(UiStyle.MinText, 0.35 * plate.Height)
-	return fitName(name, plate.Width - 0.2 * plate.Height, plate.Height, least)
+	local width = plate.Width - 0.2 * plate.Height
+	return fitName(name, width, plate.Height, least, width / UiStyle.MinText)
 end
 
 -- The square a card's trophy fills.
@@ -218,9 +234,10 @@ local function around(x: number, y: number, width: number, height: number): Rect
 	return Rect.new(x - width / 2, y - height / 2, x + width / 2, y + height / 2)
 end
 
-local function widest(text: string): number
-	local _, em = AwardsLayout.split(text)
-	return em
+-- The least a card may be wide for its name, cut to lines of at most `room` text sizes where that can be.
+local function least(name: string, room: number): number
+	local _, em = AwardsLayout.split(name, room)
+	return math.max(em, WORD_EM) * UiStyle.MinText + 4.5
 end
 
 -- The award cards on both sides of the winner, and their rows. `head`: px over them that the signs keep.
@@ -236,6 +253,7 @@ local function fan(
 	local tilts = if compact then { 1, 2.5, 4 } else { 1.5, 4, 8 }
 	local lead = if compact then 1 else 1.15 -- how much bigger the player's own is
 	local most = if compact then (stage - head - gap) / 1.1 else 0.55 * stage / lead
+	local widest = (if compact then 0.72 else 0.6) * most -- of a card
 	local column = (if compact then 0.33 else 0.4) * stage -- what the winner keeps between the two sides
 	local left = math.ceil(#names / 2)
 	local sides: { { number } } = { {}, {} }
@@ -249,7 +267,8 @@ local function fan(
 		return if slot == mine then lead else 1
 	end
 
-	-- Every card gets what its name needs, then its share of what is left. Too much for a side: all of it shrinks.
+	-- Every card gets what its name needs, then its share of what is left. Too much for a side: the names that save
+	-- most are cut inside a word, and after that all of it shrinks.
 	local widths: { number }, total, narrowest = {}, 0, math.huge
 	for _, slots in sides do
 		local room = (safe.X - column) / 2 - gap
@@ -258,13 +277,27 @@ local function fan(
 		end
 		local need, sizes = 0, 0
 		for _, slot in slots do
-			widths[slot] = math.max(widest(names[slot]), WORD_EM) * UiStyle.MinText + 4.5
+			widths[slot] = least(names[slot], (widest * size(slot) - 4.5) / UiStyle.MinText)
 			need += widths[slot]
 			sizes += size(slot)
 		end
+		while need > room do
+			local saved, at = 0, 0
+			for _, slot in slots do
+				local less = widths[slot] - least(names[slot], 0)
+				if less > saved then
+					saved, at = less, slot
+				end
+			end
+			if at == 0 then
+				break
+			end
+			widths[at] -= saved
+			need -= saved
+		end
 		for _, slot in slots do
 			local width = widths[slot] * math.min(1, room / need) + math.max(0, room - need) * size(slot) / sizes
-			widths[slot] = math.min(width, (if compact then 0.72 else 0.6) * most * size(slot))
+			widths[slot] = math.min(width, widest * size(slot))
 			total += widths[slot]
 			narrowest = math.min(narrowest, widths[slot] / size(slot))
 		end
