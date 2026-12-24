@@ -156,9 +156,9 @@ describe("PacksScreen.step", function()
 
 	it("keeps the pack's light still with Reduce Motion", function()
 		local size = at(1.3, "Vend", true).layers.FocusGlow.Size
-		for t = 1.3, 3.5, 0.05 do
+		for t = 0.5, 4.4, 0.05 do -- the glow comes once, from the seam's first light until the pack has torn
 			for name, layer in at(t, "Vend", true).layers do
-				expect(layer.Visible).toBe(name == "FocusGlow")
+				expect(layer.Visible).toBe(name == "FocusGlow" and t > 1.28 and t < 3.52)
 				if layer.Visible then
 					expect(layer.Size).toEqual(size)
 					expect(layer.ImageTransparency >= 0.5).toBe(true)

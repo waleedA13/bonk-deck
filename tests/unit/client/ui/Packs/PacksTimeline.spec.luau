@@ -268,8 +268,9 @@ describe("a card's reveal", function()
 		for i = 1, 3 do
 			local from, to = start[`Face{i}`], held[`Face{i}`]
 			expect({ from.sx, from.sy, from.x, from.y }).toEqual({ 0.82, 0.82, (i - 2) * 552, 0 })
-			expect({ to.sx, to.sy, to.x }).toEqual({ 0.98, 0.98, (i - 2) * 552 })
-			expect(start[`Halo{i}`].sx).toBe(0.8)
+			expect({ to.sx, to.sy, to.x, to.y }).toEqual({ 0.98, 0.98, (i - 2) * 552, -58 })
+			local halo = start[`Halo{i}`]
+			expect({ halo.sx, halo.transparency }).toEqual({ 0.8, 0.58 }) -- as it rests beside a reveal
 		end
 	end)
 
