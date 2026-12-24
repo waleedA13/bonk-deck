@@ -90,6 +90,10 @@ local function dropFace(key: any)
 	local held = faces[key]
 	if held then
 		faces[key] = nil
+		if key == OWN then -- not broken yet (a broken one has another key), so it never gets to the gun
+			CardPieceFx.miss()
+			CardGunFx.miss(Players.LocalPlayer.UserId)
+		end
 		held.part:Destroy()
 		held.slab:Destroy()
 		if held.picture then
@@ -190,20 +194,23 @@ local function streakIn(tint: Color3): (Part, Beam)
 	return holder, beam
 end
 
--- Cuts the card into its chunks: each a thick block in the card's colour with its own part of the face on it.
-local function cutUp(held: Face)
+-- Cuts the card into its chunks: each a thick block in the card's colour with its own part of the face on it. On a phone
+-- other players' are plain: after a draft five of their cards can break at once, and each face is a whole card of UI.
+local function cutUp(held: Face, faced: boolean)
 	local cuts: { CardPlayLook.Cut } = if touch() then CardPlayLook.CUTS.phone else CardPlayLook.CUTS.pc
 	for i, cut in cuts do
 		local pixels = Vector2.new(cut.w * FACE_PIXELS.X, cut.h * FACE_PIXELS.Y)
 		local part = block("CardChunk", held.tint:Lerp(WHITE, 0.3), Enum.Material.SmoothPlastic) -- or an orange is red in shade
-		local window = Instance.new("Frame")
-		window.BackgroundTransparency = 1
-		window.ClipsDescendants = true
-		window.Size = UDim2.fromScale(1, 1)
-		window.Parent = screenOn(part, pixels)
-		local art = held.art:Clone()
-		art.Position = UDim2.fromOffset(-cut.x * FACE_PIXELS.X, -cut.y * FACE_PIXELS.Y)
-		art.Parent = window
+		if faced then
+			local window = Instance.new("Frame")
+			window.BackgroundTransparency = 1
+			window.ClipsDescendants = true
+			window.Size = UDim2.fromScale(1, 1)
+			window.Parent = screenOn(part, pixels)
+			local art = held.art:Clone()
+			art.Position = UDim2.fromOffset(-cut.x * FACE_PIXELS.X, -cut.y * FACE_PIXELS.Y)
+			art.Parent = window
+		end
 		local streak, beam = streakIn(held.tint)
 		held.chunks[i] = {
 			part = part,
@@ -296,13 +303,16 @@ local function stepFaces()
 		local cf = held.place()
 		local respawned = key == OWN and ownRoot ~= nil and not ownRoot:IsDescendantOf(Workspace)
 		local left = held.breaksAt - now
+		if cf == nil and key == OWN and left <= 0 and held.was[1] then
+			cf = held.space() * held.was[1].cframe -- a slow frame jumped past the break: it breaks where it last was
+		end
 		if respawned or (cf == nil and (key ~= OWN or left <= 0)) then
 			dropFace(key)
 			continue
 		end
 		local charge = CardPlayLook.charge(left)
 		if charge > 0 and #held.chunks == 0 then
-			cutUp(held) -- ahead of the break, which must not wait for it
+			cutUp(held, key == OWN or not touch()) -- ahead of the break, which must not wait for it
 		end
 		if cf and left <= 0 then
 			held.broke = held.space():ToObjectSpace(cf)
@@ -359,6 +369,7 @@ local function stepFaces()
 			for _, chunk in held.chunks do
 				chunk.part.Parent = nil
 			end
+			table.clear(held.was)
 		end
 	end
 end
@@ -575,6 +586,7 @@ function CardFx.stop()
 	for key in faces do
 		dropFace(key)
 	end
+	CardPieceFx.miss() -- one already broken still had its burst to come
 	CardGunFx.stop()
 	CardPieceFx.clearWorn()
 end

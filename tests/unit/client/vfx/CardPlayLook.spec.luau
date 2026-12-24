@@ -73,22 +73,29 @@ describe("CardPlayLook", function()
 	end)
 
 	it("keeps the chunks out of the crosshair box, whatever the screen", function()
-		for _, aspect in { 4 / 3, 16 / 9, 2.1, 21 / 9 } do
-			for i, cut in CardPlayLook.CUTS.pc do
-				-- The card is let go left of the crosshair and below it (ViewmodelCard)
-				local depth = 0.72
-				local x, y = -0.34 * depth * TAN * aspect, -0.3 * depth * TAN
+		local function check(cuts: { CardPlayLook.Cut }, tan: number, aspect: number)
+			-- The card is let go left of the crosshair and below it (ViewmodelCard)
+			local depth = 0.72
+			local x, y = -0.34 * depth * tan * aspect, -0.3 * depth * tan
+			local tx, ty = CardPlayLook.clear(0.36, -0.31, 0.92, tan, aspect, 0.17)
+			for i, cut in cuts do
 				local ox, oy = (cut.x + cut.w / 2 - 0.5) * 0.3, (0.5 - cut.y - cut.h / 2) * 0.42
 				for frame = 0, 48 do
 					local at =
-						CardPlayLook.flight(i, frame / 240, x, y, -depth, 0.36, -0.31, -0.92, ox * 0.5, oy * 0.5, false)
+						CardPlayLook.flight(i, frame / 240, x, y, -depth, tx, ty, -0.92, ox * 0.5, oy * 0.5, false)
 					if at then
-						local sx, sy = at.x / (-at.z * TAN * aspect), at.y / (-at.z * TAN)
+						local sx, sy = at.x / (-at.z * tan * aspect), at.y / (-at.z * tan)
 						if math.abs(sx) < BOX_X and sy > -BOX_Y then
-							error(`chunk {i} at {frame / 240} s on {aspect}: {sx}, {sy}`)
+							error(`chunk {i} at {frame / 240} s on {aspect}, {tan}: {sx}, {sy}`)
 						end
 					end
 				end
+			end
+		end
+		for _, tan in { TAN, math.tan(math.rad(55)) } do
+			for _, aspect in { 4 / 3, 16 / 9, 2.17, 21 / 9 } do
+				check(CardPlayLook.CUTS.pc, tan, aspect)
+				check(CardPlayLook.CUTS.phone, tan, aspect)
 			end
 		end
 	end)
@@ -129,6 +136,33 @@ describe("CardPlayLook", function()
 			end
 		end
 	)
+
+	it("moves the burst's place away from the crosshair box, only as far as it must", function()
+		-- Every place a gun's side can be, on a PC, a wide phone and a tall field of view
+		for _, tan in { TAN, math.tan(math.rad(55)) } do
+			for _, aspect in { 4 / 3, 16 / 9, 2.17 } do
+				for right = 0, 12 do
+					for down = 0, 12 do
+						local x0, y0 = right * 0.04, -down * 0.04
+						local x, y = CardPlayLook.clear(x0, y0, 0.7, tan, aspect, 0.17)
+						local bx, by = BOX_X * 0.7 * tan * aspect, -BOX_Y * 0.7 * tan
+						local reach = 1.07 * 0.17 -- the biggest star's own, 5 pips
+						for point = 0, 23 do
+							local angle = math.rad(point * 15)
+							local px, py = x + math.cos(angle) * reach, y + math.sin(angle) * reach
+							if px < bx - 1e-6 and py > by + 1e-6 then
+								error(`from {x0}, {y0} on {aspect}: {px}, {py} is in the box`)
+							end
+						end
+						if x0 > bx + reach or y0 < by - reach then
+							expect(x).toBe(x0)
+							expect(y).toBe(y0)
+						end
+					end
+				end
+			end
+		end
+	end)
 
 	it("keeps the burst off the crosshair and small enough to see past", function()
 		for pips = 1, 5 do

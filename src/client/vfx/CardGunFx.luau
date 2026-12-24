@@ -245,8 +245,20 @@ end
 local function squash(change: Change, gun: Model, k: number)
 	local pivot = gun:GetPivot()
 	if k ~= 0 and next(change.shape) == nil then
-		for _, part in plainParts(gun) do
-			change.shape[part] = { cframe = pivot:ToObjectSpace(part.CFrame), size = part.Size }
+		local first: Change? = nil -- another card has it squashed already: that one knows the gun's own shape
+		for _, held in changes do
+			for _, other in held do
+				if other.on == gun and next(other.shape) ~= nil then
+					first = other
+				end
+			end
+		end
+		if first then
+			change.shape = table.clone(first.shape)
+		else
+			for _, part in plainParts(gun) do
+				change.shape[part] = { cframe = pivot:ToObjectSpace(part.CFrame), size = part.Size }
+			end
 		end
 	end
 	for part, rest in change.shape do
@@ -497,14 +509,15 @@ local function stepChange(change: Change, elapsed: number)
 		change.plain = plainParts(gun)[1]
 	end
 	local look = CardGunLook.at(change.cardId, elapsed, change.calm)
-	drawRim(change, gun, look.rim)
-	local k = CardGunLook.squash(elapsed, change.calm)
+	local missed = change.done.missed == true
+	drawRim(change, gun, if missed then 0 else look.rim)
+	local k = if missed then 0 else CardGunLook.squash(elapsed, change.calm)
 	if k ~= 0 or next(change.shape) ~= nil then
 		squash(change, gun, k)
 	end
 	if elapsed >= CardGunLook.CONTACT and not change.done.nudge then
 		change.done.nudge = true
-		if change.own and not change.calm and elapsed < CardGunLook.DONE then
+		if change.own and not change.calm and not missed and elapsed < CardGunLook.DONE then
 			HitFeedback.shake(NUDGE)
 		end
 	end
@@ -571,7 +584,7 @@ local function stepChange(change: Change, elapsed: number)
 		elseif burst and elapsed >= burst and not change.done[name] then
 			change.done[name] = true
 			-- A gun put on again long after the play (a swap, a respawn) shows the change without the bang
-			if plays and elapsed < burst + 0.5 then
+			if plays and not missed and elapsed < burst + 0.5 then
 				for _, layer in LAYERS[change.cardId] do
 					if layer.name == name then
 						e:Emit(if touch() then layer.phone else layer.pc)
@@ -656,6 +669,23 @@ function CardGunFx.play(cardId: string, id: number, own: boolean, delay: number,
 		highlight = nil,
 		done = {},
 	}
+end
+
+-- The cards on their way into player `id`'s gun were taken away first: no hit, but what they leave still comes.
+-- `elapsed`: as in `stepAt`; the clock when nil.
+function CardGunFx.miss(id: number, elapsed: number?)
+	local held = changes[id]
+	if held == nil then
+		return
+	end
+	for _, change in held do
+		local at = elapsed or os.clock() - change.from
+		if change.again then
+			change.again = nil -- the first copy's look is on already
+		elseif at < CardGunLook.CONTACT then
+			change.done.missed = true
+		end
+	end
 end
 
 -- Gives player `id` the plain gun back (they left, or the match is over).
