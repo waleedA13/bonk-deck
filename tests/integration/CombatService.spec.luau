@@ -1939,6 +1939,25 @@ describe("CombatService: movement cards on the character (#66)", function()
 		expect(four:GetAttribute("AirJumps")).toBe(2)
 	end)
 
+	it(
+		"publishes Gravity Is Optional's slow fall (#205): on a pick, a new life, and 0 without it or after leaving",
+		function()
+			local t = freshTime()
+			local glider, model = combatant("Glider", Vector3.zero, t)
+			expect(glider:GetAttribute("FallSpeedCut")).toBe(0)
+			CombatService.setBuild(glider.UserId, CardBuild.new({ Cards.get("GravityIsOptional") } :: any), t + 1)
+			expect(glider:GetAttribute("FallSpeedCut")).toBe(0.75)
+			-- the 18 stud cap on a flight stays: nothing about the jump itself changes
+			expect(humanoidOf(model).JumpHeight).toBeCloseTo(7.2, 5)
+			CombatService.setBuild(glider.UserId, CardBuild.new({}), t + 2)
+			expect(glider:GetAttribute("FallSpeedCut")).toBe(0)
+			local born = carded("Born", Vector3.new(10, 0, 0), t, { Cards.get("GravityIsOptional") })
+			expect(born:GetAttribute("FallSpeedCut")).toBe(0.75)
+			CombatService.forget(born :: any)
+			expect(born:GetAttribute("FallSpeedCut")).toBe(0)
+		end
+	)
+
 	it("updates walk speed, jump height and air jumps at once on a mid-life setBuild", function()
 		local t = freshTime()
 		local player, model = combatant("Picker", Vector3.zero, t)
