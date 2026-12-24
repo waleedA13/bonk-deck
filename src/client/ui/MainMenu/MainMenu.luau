@@ -91,6 +91,7 @@ export type Menu = {
 	compact: boolean?,
 	design: Vector2, -- the safe area in design px, set by applyScale
 	introRunning: boolean, -- while true the intro owns the logo's position
+	loaded: boolean, -- the lunch counter's pictures are in (or took longer than LOAD_WAIT)
 	callbacks: Callbacks,
 }
 
@@ -167,6 +168,7 @@ local TABS: { { icon: MenuIcons.Name, page: PageName | "Settings" } } = {
 	{ icon = "Store", page = "Store" },
 }
 local TAB_GAP = 14
+local LOAD_WAIT = 6 -- s at most behind the plain wall while the lunch counter's pictures load
 local STAGE_HOVER = 1.05 -- a tray's hover: the usual 1.1 would cover its neighbour
 
 local CREAM = UiStyle.World.CreamFloor -- every kit button's face; gold (Colors.Action) marks the chosen one
@@ -523,6 +525,7 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 		compact = nil,
 		design = Vector2.new(1280, 720),
 		introRunning = false,
+		loaded = false,
 		callbacks = callbacks,
 	}
 
@@ -572,8 +575,20 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 	local settingsButton = menu.slabs.Settings.button
 	settingsButton.TextXAlignment = Enum.TextXAlignment.Right -- off the gear
 	LunchScene.step(scene, scene.started)
+	-- Until every picture is in, the scene stays behind the plain wall and counter: never half a kitchen.
+	scene.wall.ZIndex, scene.counter.ZIndex = 2, 2
 	task.spawn(function()
-		ContentProvider:PreloadAsync(scene.images)
+		local done = false
+		task.spawn(function()
+			ContentProvider:PreloadAsync(scene.images)
+			done = true
+		end)
+		local giveUp = os.clock() + LOAD_WAIT -- PreloadAsync may never return
+		while not done and os.clock() < giveUp do
+			task.wait()
+		end
+		scene.wall.ZIndex, scene.counter.ZIndex = 1, 1
+		menu.loaded = true
 	end)
 	menu.back = slab(menu, "Back", modesPage, "BACK", "Secondary", function()
 		MainMenu.showHome(menu)
@@ -1034,10 +1049,11 @@ function MainMenu.firstButton(menu: Menu): GuiObject
 	return menu.slabs.Play.button
 end
 
-local INTRO_HOLD = 1.1 -- s the logo holds centre stage before the buttons arrive
+local INTRO_HOLD = 1.1 -- s the logo holds centre stage before the buttons arrive, longer while pictures load
 
 -- The opening: the logo pops in big at the centre, then settles into its corner as the buttons pop in.
--- Returns a function that jumps to the end (any tap or key skips). Under reduced motion it is already the end.
+-- Returns a function that jumps to the end (any tap or key skips, once the pictures are in). Under reduced motion it is
+-- already the end.
 function MainMenu.intro(menu: Menu): () -> ()
 	local others = { menu.slabs.Play, menu.slabs.Deck, menu.slabs.Skins, menu.slabs.Store, menu.slabs.Settings }
 	for _, card in menu.cards do
@@ -1075,8 +1091,17 @@ function MainMenu.intro(menu: Menu): () -> ()
 	menu.logo.Position = UDim2.fromScale(0.5, 0.45)
 	menu.logoScale.Scale = 0.3
 	MenuMotion.to(menu.logoScale, "Pop", { Scale = 1.9 })
-	task.delay(INTRO_HOLD, finish)
-	return finish
+	task.delay(INTRO_HOLD, function()
+		while not menu.loaded do
+			task.wait()
+		end
+		finish()
+	end)
+	return function()
+		if menu.loaded then
+			finish()
+		end
+	end
 end
 
 function MainMenu.setVisible(menu: Menu, visible: boolean)

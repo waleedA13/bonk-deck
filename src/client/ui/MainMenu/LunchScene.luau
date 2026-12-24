@@ -119,6 +119,7 @@ export type Button = {
 
 export type Scene = {
 	gui: ScreenGui,
+	wall: Frame,
 	stage: Frame,
 	counter: Frame,
 	images: { ImageLabel }, -- in the order worth loading them
@@ -215,6 +216,11 @@ function LunchScene.new(gui: ScreenGui): Scene
 		table.insert(images, image)
 		return image
 	end
+	-- What shows only later: the trays and the capybara's second pose. A picture blinks in the first time it is drawn,
+	-- so these are drawn from the start, small, behind the sunburst.
+	for _, sheet in { "Trays", "Glow", "Capy2" } do
+		put(picture(sheet, sheet), STAGE, 0, -1, 1, 1)
+	end
 	local sunburst = picture("Sunburst", "Sunburst")
 	put(sunburst, STAGE, 0, -1.096, 12.002, 12.002)
 	local tileW, tileH = 26 / 3, 745 / (3072 / 26)
@@ -270,6 +276,7 @@ function LunchScene.new(gui: ScreenGui): Scene
 
 	return {
 		gui = gui,
+		wall = wall,
 		stage = stage,
 		counter = counter,
 		images = images,
