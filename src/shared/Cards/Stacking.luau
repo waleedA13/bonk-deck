@@ -1,7 +1,7 @@
 --!strict
 -- How copies of a card stack (#5), in one place for the server (ModifierStack, CardBuild), the card text and the
 -- draft (#16). The 1st and 2nd copy of a card count in full, later copies count half. Air jumps count whole jumps
--- only, a dodge drop and an underdog bonus (#205) count once, and healing stops at 100% of the damage dealt.
+-- only, a dodge drop, an underdog bonus and a slow fall (#205) count once, and healing stops at 100% of the damage dealt.
 -- Pure. Spec: tests/unit/shared/Cards/Stacking.spec.luau
 
 local CardTypes = require(script.Parent.CardTypes)
@@ -27,7 +27,7 @@ end
 
 -- What the nth copy of a card adds through one Upgrade effect, in that effect's own unit: a stat's change (+25,
 -- or 0.2 for x1.2), the heal fraction, whole air jumps, shield HP, the streak's bonus per step, a heal's HP a second,
--- the dodge spin (1st copy only) or the weapon (1 for the 1st copy only, #177). 0 means this copy adds nothing through this effect.
+-- the dodge spin and the slow fall's share (1st copy only) or the weapon (1 for the 1st copy only, #177). 0 means this copy adds nothing through this effect.
 -- `heldWeapon` (#105): the weapon in slot 2, "" for none, as in the Player attribute `CardWeapon`. A hand can hold a
 -- weapon card again after the other one replaced it, so there the weapon held decides, not the copies.
 -- `winsBehind` (#105, #205): the player's round wins behind the Leader; 0 makes an underdog bonus worth nothing. nil:
@@ -52,6 +52,8 @@ function Stacking.gain(effect: CardTypes.Effect, copy: number, heldWeapon: strin
 		return effect.bonus * weight
 	elseif effect.kind == "underdog" then
 		return if copy == 1 and winsBehind ~= 0 then effect.bonus else 0
+	elseif effect.kind == "glide" then
+		return if copy == 1 then effect.fallSpeedCut else 0
 	elseif effect.kind == "weapon" then
 		-- #177: the 1st copy puts the weapon in slot 2 (1: one weapon); a 2nd copy of the weapon you hold adds nothing.
 		-- Copies alone can't tell which weapon is held now (the LATEST weapon card wins), so pass `heldWeapon` where a
