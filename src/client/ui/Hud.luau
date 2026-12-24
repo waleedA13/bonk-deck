@@ -72,8 +72,8 @@ local POP_IN = TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Ou
 Hud.POP_OUT_SECONDS = 0.12
 local POP_OUT = TweenInfo.new(Hud.POP_OUT_SECONDS, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 -- The bar's pictures, drawn by tools/art/hud/hit_art.py.
-Hud.HP_HEART = ""
-Hud.HP_BURST = ""
+Hud.HP_HEART = "rbxassetid://89238625069368"
+Hud.HP_BURST = "rbxassetid://82479458159057"
 Hud.CHIP_SECONDS = 0.6 -- hold, then slide: the damage chunk's whole catch-up
 local CHIP = TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, false, Hud.CHIP_SECONDS - 0.35)
 local CHIP_FOLLOW = TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out) -- a hit while it moves: no new hold
