@@ -12,6 +12,7 @@ local Workspace = game:GetService("Workspace")
 
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local Fighters = require(script.Parent.Parent.Parent.Fighters)
+local VfxWarm = require(script.Parent.Parent.Parent.vfx.VfxWarm)
 local UiKit = require(script.Parent.Parent.UiKit)
 local WeaponBar = require(script.Parent.Parent.WeaponBar)
 local KnockoutLayout = require(script.Parent.KnockoutLayout)
@@ -282,6 +283,11 @@ function Knockouts.start()
 	screen.DisplayOrder = 11 -- over the HUD (10), under the pop-up words (12)
 	screen.Parent = player:WaitForChild("PlayerGui")
 	gui = screen
+	local pictures = {}
+	for _, id in Knockouts.Images do
+		table.insert(pictures, id)
+	end
+	VfxWarm.start(screen.Parent :: Instance, pictures, {}) -- a pop-up is over before a cold picture shows
 	local state = KnockoutRules.new()
 	player.CharacterAdded:Connect(Knockouts.hide) -- back in the game: the card must not cover it
 	task.spawn(function()
