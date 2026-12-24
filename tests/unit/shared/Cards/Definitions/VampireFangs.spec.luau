@@ -27,7 +27,7 @@ describe("Vampire Fangs (Plastic)", function()
 			rarity = "Based",
 			type = "Upgrade",
 			target = "Self",
-			image = "rbxassetid://109185419039419",
+			image = "rbxassetid://79358312385085",
 			effects = { { kind = "onHit", healFraction = 0.2 } },
 		})
 	end)
