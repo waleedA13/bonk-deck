@@ -277,8 +277,8 @@ local function watchHealth(s: State, character: Model)
 end
 
 function HudController.start()
-	if state then
-		return
+	if state or Workspace:GetAttribute("PracticeRange") == true then
+		return -- #24: no rounds, storm, cards or damage there, and the bar would cover the range's stats on phones
 	end
 	local player = Players.LocalPlayer
 	local playerGui = player:WaitForChild("PlayerGui")
