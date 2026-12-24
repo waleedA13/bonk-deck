@@ -144,10 +144,10 @@ function CalloutRules.line(state: State, event: string, memeMode: boolean): Line
 	return nil
 end
 
--- The sticker's DisplayOrder: over the HUD (10). The map vote (#129) opens with MatchWin, so that one goes over the
+-- The sticker's DisplayOrder: over the HUD (10) and the spectating bar (11). The map vote (#129) opens with MatchWin, so that one goes over the
 -- vote (17 and 18) and under the main menu (20).
 function CalloutRules.layer(event: string): number
-	return if event == "MatchWin" then 19 else 11
+	return if event == "MatchWin" then 19 else 12
 end
 
 -- Where the sticker goes: its left-right anchor, px from the screen's centre, and its top edge. `fit` is the HUD's
