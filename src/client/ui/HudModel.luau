@@ -6,7 +6,6 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local StormMath = require(script.Parent.Parent.vfx.StormMath)
 local CardText = require(ReplicatedStorage.Shared.Cards.CardText)
 local CardTypes = require(ReplicatedStorage.Shared.Cards.CardTypes)
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -75,13 +74,6 @@ end
 function HudModel.stormIn(endsAt: number, now: number): number
 	local stormAt = endsAt - Config.Round.RoundSeconds + Config.Round.StormStartSeconds
 	return stormAt - now
-end
-
--- Where the storm arrow may go (#257): above the weapon strip, which is `strip` design px high at the bottom of the
--- HUD's `safe` area, and clear of the health `bar`. All in whole-screen pixels.
-function HudModel.arrowRoom(safe: Rect, bar: Rect, strip: number): StormMath.ArrowRoom
-	local s = HudModel.scale(Vector2.new(safe.Width, safe.Height))
-	return { floor = safe.Max.Y - (HudModel.Sizes.Margin + strip) * s - StormMath.ARROW_REACH, bar = bar }
 end
 
 -- The storm chip's seconds: only during a round (the storm belongs to it), nil otherwise or when broken.

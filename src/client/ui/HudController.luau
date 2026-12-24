@@ -2,7 +2,7 @@
 -- Wires the HUD (#7) and the storm wall to the server's events. Every rule lives in HudModel, StormMath, Hud and
 -- StormWall (all with specs); this file only connects them, so it is checked by eye in Studio (PR checklist).
 --   RoundState  -> round, phase countdown, storm countdown; the wall hides outside a round
---   StormUpdate -> the wall (eased) and the off-screen warning when your body is outside the circle and you watch no one
+--   StormUpdate -> the wall (eased) and the red glow when your body is outside the circle and you watch no one
 --   CardPicked  -> the local player's own picks join the card fan and pop beside the crosshair
 --   local Humanoid -> HP
 --   the local player's RoundWins attribute -> the win stars (#13)
@@ -28,12 +28,10 @@ local HudModel = require(script.Parent.HudModel)
 local UiKit = require(script.Parent.UiKit)
 local StormMath = require(script.Parent.Parent.vfx.StormMath)
 local StormWall = require(script.Parent.Parent.vfx.StormWall)
-local WeaponBar = require(script.Parent.WeaponBar)
 
 local HudController = {}
 
 local RENDER_NAME = "BonkHud"
-local EDGE_MARGIN = 56 -- px from the safe area's edge for the warning arrow
 -- InRound changes are drawn this late: the server clears it for everyone (the winner too) a moment before it sends
 -- the Draft phase, so drawing at once would flash the winner grey. Same wait as the spectator (Spectate.luau).
 local ROSTER_DELAY = 0.5
@@ -145,7 +143,7 @@ function HudController.onRoundState(payload: Types.RoundStatePayload)
 	if payload.phase ~= "Round" then
 		StormWall.hide(s.wall)
 		s.stormCentre, s.stormRadius, s.pendingStorm = nil, nil, nil
-		Hud.setStormWarning(s.hud, false, nil, nil)
+		Hud.setStormWarning(s.hud, false)
 	elseif s.pendingStorm then
 		local pending = s.pendingStorm
 		s.pendingStorm = nil
@@ -222,32 +220,15 @@ local function render(dt: number)
 		StormWall.step(s.wall, dt)
 	end
 
-	-- Off-screen warning: the local player stands outside the safe circle.
+	-- The red glow: the local player stands outside the safe circle.
 	local centre, radius = s.stormCentre, s.wall.radius
 	local root = s.rootPart
-	local camera = Workspace.CurrentCamera
-	if centre and radius and root and root.Parent and camera then
+	local inStorm = false
+	if centre and radius and root and root.Parent then
 		local spectating = Players.LocalPlayer:GetAttribute("Spectating") == true
-		if StormMath.warns(centre, radius, root.Position, spectating) then
-			local target = Vector3.new(centre.X, root.Position.Y, centre.Z)
-			local at, angle, onScreen = StormMath.screenArrow(
-				camera,
-				target,
-				s.hud.arrowGui.AbsoluteSize,
-				EDGE_MARGIN,
-				Hud.arrowRoom(s.hud, WeaponBar.SIZE.Y)
-			)
-			if onScreen then
-				Hud.setStormWarning(s.hud, true, nil, nil) -- the safe zone is in view: band only, no arrow
-			else
-				Hud.setStormWarning(s.hud, true, at, angle)
-			end
-			return
-		end
+		inStorm = StormMath.warns(centre, radius, root.Position, spectating)
 	end
-	if s.hud.warning.Visible then
-		Hud.setStormWarning(s.hud, false, nil, nil)
-	end
+	Hud.setStormWarning(s.hud, inStorm)
 end
 
 local function watchCharacter(s: State, character: Model)
