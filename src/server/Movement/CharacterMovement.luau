@@ -1,8 +1,9 @@
 --!strict
 -- Movement cards on a character (#66): Zoomies (`MoveSpeed`), Moon Shoes (`JumpHeight`) and Underdog Arc's speed (#205)
--- through the card build, and Triple Jump's air jump allowance (published by CombatService as the Player attribute `AirJumps`; the client
--- spends it, see shared/Movement/AirJumpRules). CombatService calls `apply` on every new character and on every
--- `setBuild`, so a pick lands at once, mid-life included.
+-- through the card build, and the two allowances the client spends, published by CombatService as Player attributes:
+-- Triple Jump's `AirJumps` (shared/Movement/AirJumpRules) and Gravity Is Optional's `FallSpeedCut` (#205, GlideRules).
+-- CombatService calls `apply` on every new character and on every `setBuild`, so a pick lands at once, mid-life
+-- included.
 -- Jump height, not jump power: `UseJumpPower` is switched off on every character, so the Moon Shoes number is the
 -- studs it adds, whatever the place's StarterPlayer says (a Rojo-built place starts on JumpPower 50, about 6.4 studs).
 -- Server Authority is off (HANDOFF §7): the client owns its character, so a modified client can ignore these
@@ -11,6 +12,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local AirJumpRules = require(ReplicatedStorage.Shared.Movement.AirJumpRules)
+local GlideRules = require(ReplicatedStorage.Shared.Movement.GlideRules)
 local CardBuild = require(script.Parent.Parent.Cards.CardBuild)
 
 local CharacterMovement = {}
@@ -35,6 +37,11 @@ end
 -- Whole air jumps, capped at AirJumpRules.Config.MaxAirJumps.
 function CharacterMovement.airJumps(build: CardBuild.Build): number
 	return AirJumpRules.allowance(CardBuild.airJumps(build))
+end
+
+-- How much slower a fall is while jump is held, capped at GlideRules.Config.MaxCut.
+function CharacterMovement.fallSpeedCut(build: CardBuild.Build): number
+	return GlideRules.cut(CardBuild.fallSpeedCut(build))
 end
 
 -- Sets the character's walk speed and jump height from the build, or 0 and 0 while it spins on a banana peel.
