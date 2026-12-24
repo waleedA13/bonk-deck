@@ -164,6 +164,10 @@ afterAll(function()
 	for _, model in models do
 		model:Destroy()
 	end
+	local folder = workspace:FindFirstChild("Bots") -- BotBody's; other specs bring their own
+	if folder then
+		folder:Destroy()
+	end
 end)
 
 describe("BotService with hands on", function()
