@@ -64,6 +64,14 @@ Drawn (the trophies modelled in Blender) for this game (#25), not from the pack 
 
 | Asset id | Name |
 |---|---|
+| 108175905632573 | `BonkDeck_Awards_Burst` |
+| 112891011710961 | `BonkDeck_Awards_Hero` |
+| 94148028901448 | `BonkDeck_Awards_Card` |
+| 128648051067797 | `BonkDeck_Awards_Rim` |
+| 138670160186168 | `BonkDeck_Awards_MyRim` |
+| 77254328273328 | `BonkDeck_Awards_Field` |
+| 118587343046891 | `BonkDeck_Awards_Pill` |
+| 138113935826058 | `BonkDeck_Awards_Star` |
 | 115828882840829 | `BonkDeck_Awards_Brain` |
 | 79059991071986 | `BonkDeck_Awards_Trophy_Mvp` |
 | 131958084404305 | `BonkDeck_Awards_Trophy_MostBonked` |

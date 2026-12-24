@@ -181,12 +181,14 @@ describe("AwardsScreen", function()
 		expect((screen.gui:FindFirstChild("Crown", true) :: GuiObject).Size.Y.Scale).toBeLessThan(0.6 * before)
 	end)
 
-	it("has an uploaded trophy of its own for every award and for the winner", function()
+	it("has an uploaded picture of its own for every part, every award and the winner", function()
 		local seen = {}
-		for _, image in AwardsScreen.Images do
-			expect(image).toMatch("^rbxassetid://%d+$")
-			expect(seen[image]).toBeNil()
-			seen[image] = true
+		for _, images in { AwardsScreen.Images, AwardsScreen.Parts :: { [string]: string } } do
+			for _, image in images do
+				expect(image).toMatch("^rbxassetid://%d+$")
+				expect(seen[image]).toBeNil()
+				seen[image] = true
+			end
 		end
 		show("full")
 		for _, card in (screen.gui:FindFirstChild("Cards", true) :: Instance):GetChildren() do

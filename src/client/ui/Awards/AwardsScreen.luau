@@ -76,14 +76,14 @@ AwardsScreen.Images = {
 
 -- The screen's own pictures (rbxassetid). The white and grey ones take their colour from the code.
 AwardsScreen.Parts = {
-	Burst = "", -- the background
-	Hero = "", -- the giant card
-	Card = "",
-	Rim = "", -- of a card, in its award's colour
-	MyRim = "", -- thick and white: the player's own
-	Field = "", -- the coloured top of a card
-	Pill = "",
-	Star = "",
+	Burst = "rbxassetid://108175905632573", -- the background
+	Hero = "rbxassetid://112891011710961", -- the giant card
+	Card = "rbxassetid://94148028901448",
+	Rim = "rbxassetid://128648051067797", -- of a card, in its award's colour
+	MyRim = "rbxassetid://138670160186168", -- thick and white: the player's own
+	Field = "rbxassetid://77254328273328", -- the coloured top of a card
+	Pill = "rbxassetid://118587343046891",
+	Star = "rbxassetid://138113935826058",
 	Brain = "rbxassetid://115828882840829",
 }
 
