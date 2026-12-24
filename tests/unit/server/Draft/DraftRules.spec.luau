@@ -4,6 +4,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local Cards = require(ReplicatedStorage.Shared.Cards)
 local DraftRules = require(ServerScriptService.Server.Draft.DraftRules)
 
 local describe = JestGlobals.describe
@@ -18,6 +19,18 @@ local function standing(fields: { [string]: any }): DraftRules.Standing
 		kills = fields.kills or {},
 	}
 end
+
+describe("DraftRules.starterPool (#205)", function()
+	it("leaves out a card that only packs give, and keeps the catalog's order", function()
+		local mag, thicc = Cards.get("BiggerMag") :: Cards.Card, Cards.get("ThiccSkin") :: Cards.Card
+		local packOnly = table.clone(thicc) :: any
+		packOnly.id = "PackOnly"
+		local pool = DraftRules.starterPool({ mag, packOnly, thicc })
+		expect(#pool).toBe(2)
+		expect(pool[1]).toBe(mag)
+		expect(pool[2]).toBe(thicc)
+	end)
+end)
 
 describe("DraftRules.offerCount", function()
 	it("gives 4 offers to the 3 knocked out first and 3 to everyone else", function()

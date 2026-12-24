@@ -32,6 +32,12 @@ local function isWeaponCard(card: any): boolean
 	return card.effects[1] ~= nil and card.effects[1].kind == "weapon"
 end
 
+-- #105: a character card is free every round and its rarity is a placeholder, so the rarity limits don't price it. It
+-- is held to the floor only, like a weapon card.
+local function isCharacterCard(card: any): boolean
+	return card.character ~= nil
+end
+
 local values: { [string]: number } = {}
 for _, card in Cards.all() do
 	local value = CardPower.cardValue(card.id, Random.new(SEED), TRIALS)
@@ -62,7 +68,13 @@ describe("card balance (#26)", function()
 		for _, card in Cards.all() do
 			local value = values[card.id]
 			local ceiling = (CEILING :: any)[card.rarity]
-			if card.type == "Upgrade" and value and ceiling and not isWeaponCard(card) then
+			if
+				card.type == "Upgrade"
+				and value
+				and ceiling
+				and not isWeaponCard(card)
+				and not isCharacterCard(card)
+			then
 				expect(`{card.id} ok={value <= ceiling} ({string.format("%.3f", value)})`).toBe(
 					`{card.id} ok=true ({string.format("%.3f", value)})`
 				)
@@ -73,7 +85,7 @@ describe("card balance (#26)", function()
 	it("lets Bubble Wrap Armor, the Goated benchmark, beat every Mid card", function()
 		for _, card in Cards.all() do
 			local value = values[card.id]
-			if card.rarity == "Mid" and value then
+			if card.rarity == "Mid" and value and not isCharacterCard(card) then
 				expect(`{card.id} below={value < values.BubbleWrapArmor}`).toBe(`{card.id} below=true`)
 			end
 		end
