@@ -14,7 +14,7 @@ Two numbers from the plan (they go in `src/shared/Config.luau`) shape most of th
 - **Player profile:** Under 13 (age 9). iPad 7th gen, touch. Sessions of 15 to 25 minutes. F2P; maybe a 400 Robux gift card on her birthday.
 - **Play context:** After school at the kitchen table with the sound off. Plays alone, but joins a classmate when she sees them online.
 - **What hooks her:** A rubber chicken flying across the cafeteria and a confetti knockout, which are funny with no audio. Three fat touch buttons (fire, jump, dodge) and aim assist that lets her land a hit. A card with a big icon she can pick without reading, like Moon Shoes.
-- **Quit triggers:** A 12 s draft where every card is a line of small text and percentages. A first match of 6-player chaos with no warm-up, where she is knocked out before she finds the fire button. Curses or announcer calls she only notices with sound on. Touch buttons that sit under the HUD or the card icons.
+- **Quit triggers:** A 12 s draft where every card is a line of small text and percentages. A first match of 6-player chaos with no warm-up, where she is knocked out before she finds the fire button. Curses or round calls she only notices with sound on. Touch buttons that sit under the HUD or the card icons.
 - **Spending and progression:** Free things she can wear: a skin or knockout effect unlocked by levels, something to show her friend. If she spends anything in the week 2 shop, it's one skin she saw someone wear in the lobby.
 - **Discovery and sharing:** The home page "Recommended" row and what her classmates play. Never clips; tells friends about "the game where you shoot chickens".
 - **Chat:** `how do i play`
@@ -24,7 +24,7 @@ Two numbers from the plan (they go in `src/shared/Config.luau`) shape most of th
 - **Player profile:** Teen (15 to 16). PC with OBS or the Windows Game Bar. Sessions of 1 to 3 hours. Occasional spender (Friday allowance).
 - **Play context:** Late evenings and weekends with a 3 to 4 person Discord call. Plays to make TikTok and Shorts clips; a session with nothing funny on camera counts as wasted.
 - **What hooks them:** A stacked build the whole lobby laughs at (Triple Jump, Moon Shoes and Zoomies on one player). A Curse landing on the friend who was bragging, with Sauce Trail giving them away. The awards screen calling someone "Card Goblin" on camera.
-- **Quit triggers:** Hits that look wrong from the spectator camera or in the recording, so the clip looks laggy even when the shot felt clean. The draft and the awards screen pushing the next funny moment further away. A HUD and card icons that crowd the frame and can't be hidden. Announcer slang that already sounds old, with no Meme Mode toggle to turn it down.
+- **Quit triggers:** Hits that look wrong from the spectator camera or in the recording, so the clip looks laggy even when the shot felt clean. The draft and the awards screen pushing the next funny moment further away. A HUD and card icons that crowd the frame and can't be hidden. Pop-up slang that already sounds old, with no Meme Mode toggle to turn it down.
 - **Spending and progression:** Anything that makes the clip funnier: knockout effects, weapon skins like the Golden Chicken, card backs. A hide-HUD option and a good spectator camera keep them longer than any skin.
 - **Discovery and sharing:** TikTok and Shorts first, then Roblox search. Invites the whole call into a private server. Each posted clip is free acquisition, so this player is the most valuable per hour.
 - **Chat (voice):** "Nobody shoot him, I'm recording, curse him again, DO IT AGAIN."
@@ -62,9 +62,9 @@ Two numbers from the plan (they go in `src/shared/Config.luau`) shape most of th
 ## 6. `lucas_br2014`: the kid who plays in Portuguese
 
 - **Player profile:** Under 13 (age 12). Lives in Brazil and plays in Portuguese. A mid-range phone, touch. He plays far from the server, so 150 ms of ping is a normal match for him.
-- **Play context:** Roblox translates the text in labels into Portuguese for him. It leaves words inside images alone, and the announcer speaks English only (text to speech with auto-translate off). Slang card and tier names like Mewing Streak or Goated mean nothing once translated.
+- **Play context:** Roblox translates the text in labels into Portuguese for him. It leaves words inside images alone. Slang card and tier names like Mewing Streak or Goated mean nothing once translated.
 - **What hooks him:** A card he can pick from its icon and number inside the 12 s draft: a speed icon and +20% tell him what Zoomies does. Weapons he can tell apart by shape and colour. A skin picker and settings he works by tapping portraits and icons. A warm-up that teaches by doing.
-- **Quit triggers:** English words inside card art, map signs or thumbnails, which stay English. Translated text that runs about a third longer than the English and gets cut off in its label. An announcer call, a Curse or a round rule (the storm, a round with no winner, the tie rule) with no icon or number behind it. Hits that feel unfair at his ping. Award names that are slang jokes with no icon or stat beside them.
+- **Quit triggers:** English words inside card art, map signs or thumbnails, which stay English. Translated text that runs about a third longer than the English and gets cut off in its label. A pop-up, a Curse or a round rule (the storm, a round with no winner, the tie rule) with no icon or number behind it. Hits that feel unfair at his ping. Award names that are slang jokes with no icon or stat beside them.
 - **Spending and progression:** A level number and cosmetics he can see. In the week 2 shop, a fixed price next to a picture of the item tells him what he gets.
 - **Discovery and sharing:** Picks a game by its icon and thumbnails, so those have to work without English. He reads the description in translation, so it stays plain text.
 - **Chat:** `alguem fala portugues?`
@@ -90,7 +90,7 @@ Two numbers from the plan (they go in `src/shared/Config.luau`) shape most of th
 | xX_Kai_Xx | Low-end Android | Shooting within seconds | Queue wait, frame drops, lifeless bots | Fast bot fill, a mobile performance budget for projectiles and VFX, aim assist |
 | MegsPlaysWithMaya | Laptop + phone | Safe shared laughs with her kid | Toxic chat, slang she dislikes, unclear prices | Private servers, Meme Mode toggle, fixed-price cosmetics |
 | BigCheese_Bloxian | PC + phone | Status, wins, rare cosmetics | Over-punished Leader, bot lobbies, exploited hits | Server-side hit and pick checks, saved progress, the win-spread check |
-| lucas_br2014 | Mid-range phone, touch, high ping | Playing without reading English | English inside images, cut-off translated text, English-only announcer calls | Icon and number first on every card and cue, labels with room for longer text, hits that hold up at 150 ms |
+| lucas_br2014 | Mid-range phone, touch, high ping | Playing without reading English | English inside images, cut-off translated text | Icon and number first on every card and cue, labels with room for longer text, hits that hold up at 150 ms |
 | vee_stacks | PC | The draft: building a stack and countering others | Hidden rules, offers with no real choice, random bot drafts | Exact values on every card, distinct enemy card icons, written balance changes, Meme Mode off |
 
 Three changes help all seven: cut dead time (spectator camera for knocked-out players, fast bot fill, no long screens between rounds), make every card readable at a glance (icon, number and one line, visible on enemies), and check every hit and card pick on the server before it counts.
