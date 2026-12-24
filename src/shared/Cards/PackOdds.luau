@@ -12,7 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local CardTypes = require(script.Parent.CardTypes)
 local Config = require(ReplicatedStorage.Shared.Config)
 
--- What the odds need to know about a card. `character` is set on a character card (#105 adds it to the format).
+-- What the odds need to know about a card. `character` is set on a character card (#105).
 export type PoolCard = { id: string, rarity: CardTypes.Rarity, character: string? }
 
 -- One rarity tier: its chance for a slot (0 to 1; all tiers add up to 1) and its cards in the order given.
