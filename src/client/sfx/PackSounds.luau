@@ -1,6 +1,7 @@
 --!strict
 -- The food guns' shots, the pack opening (#111) and Refused (#181): shakoifish-dotcom's recipes from
--- https://github.com/waleedA13/bonk-deck/issues/181#issuecomment-7975208986, original Creator Store clips by id.
+-- https://github.com/waleedA13/bonk-deck/issues/181#issuecomment-7975208986, original Creator Store clips by id,
+-- with the bag layer of RevealGoatedBuild at 1.6 (shakoifish-dotcom's fix, issuecomment-8014942476).
 -- Fixed speeds are on purpose: most layers are tuned notes, or copies of one clip that step the volume down.
 -- The machine's hum is not here: it loops, so the pack screen plays it itself.
 -- A last number on a stack is its loudness: as written, the recipe goes over full scale with both sliders at 100.
@@ -136,14 +137,14 @@ local PackSounds: { [string]: SoundRecipe.Sound } = {
 		clip({ { 9117042664, 0.075, 0.816 } }, 1.121, 0.392, 0.635),
 		clip({ { 9113535217, 0.323, 0.028 } }, 1.15, 0.147, 0.66),
 		clip({ { 9117043866, 0.096, 0.586 } }, 0.839, 0.231, 0.734),
-		clip({ { 9117409728, 2.943, 0.1 } }, 1.05, 0.245, 0.78),
+		clip({ { 9117409728, 1.6, 0.1 } }, 1.05, 0.245, 0.78),
 		clip({ { 9113535217, 0.434, 0.028 } }, 1.2, 0.159, 0.79),
 		clip({ { 9117043866, 0.118, 0.586 } }, 0.998, 0.194, 0.817),
 		clip({ { 9117042092, 0.141, 0.175 } }, 0.794, 0.098, 0.886),
 		clip({ { 9113535217, 0.548, 0.028 } }, 1.25, 0.155, 0.89),
 		clip({ { 9117042092, 0.164, 0.175 } }, 0.891, 0.061, 0.943),
 		clip({ { 9113535217, 0.663, 0.028 } }, 1.3, 0.053, 0.97),
-	}, 0.5),
+	}),
 	RevealGoatedBuildShort = stack(clip({ { 9125626856, 0.296, 2.625 } }, 1, 0.423), true, {
 		clip({ { 9125805758, 0.435, 1.205 } }, 1, 0.429),
 		clip({ { 9117042664, 0.073, 0.799 } }, 1.121, 0.409),
