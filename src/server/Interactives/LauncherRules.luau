@@ -14,7 +14,7 @@ local C = Config.FoodLauncher
 -- A root below the plate by more than this is under the floor (falling), not on the plate.
 local BELOW_PLATE = 1
 
-export type Body = { id: number, position: Vector3 }
+export type Body = { id: number, position: Vector3, model: Model? } -- `model`: only BackyardService reads it, to push a bot
 
 export type Launch = {
 	stepper: number,
