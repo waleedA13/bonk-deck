@@ -1,14 +1,18 @@
 --!strict
 -- The card play moment (#138): `CardFx.play(cardId, playerId)`. Viewmodel.playCard's hand pulls the card up and holds it
--- (its real face, UiKit.card + CardArt, is a part on the "card" socket), then the face burns away as its power goes
---   * into the gun, which flashes and stays changed for the match (CardGunFx, CardPieceFx.wear): nine cards;
---   * or into one solid thing that comes out of it and does what the card does (CardPieceFx.moment): six cards.
--- A card with no look of its own yet, or whose models are not in ReplicatedStorage.CardModels, just burns away. With no
--- weapon on screen the card shows at the same place without the hand. Another player's stands over their left hand.
+-- (its real face, UiKit.card + CardArt, is a part on the "card" socket): a glint runs over it and its picture stands off
+-- it, then its edges charge up in the card's colour and it breaks into chunks (CardPlayLook) that go
+--   * into the gun, with a burst there; the gun kicks and stays changed for the match (CardGunFx, CardPieceFx.wear):
+--     nine cards;
+--   * or out in front of you, where one solid thing does what the card does (CardPieceFx.moment): six cards.
+-- A card with no look of its own yet, or whose models are not in ReplicatedStorage.CardModels, only breaks. With no
+-- weapon on screen the card shows at the same place without the hand. Another player's stands over their left hand and
+-- goes into them.
 -- FxController calls it for each pick once its player has respawned; a play-card event can call it directly. Nothing
 -- here locks the gun. Only your own card is heard.
 
 local ContentProvider = game:GetService("ContentProvider")
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -21,6 +25,7 @@ local CardFxModel = require(script.Parent.CardFxModel)
 local CardGunFx = require(script.Parent.CardGunFx)
 local CardGunLook = require(script.Parent.CardGunLook)
 local CardPieceFx = require(script.Parent.CardPieceFx)
+local CardPlayLook = require(script.Parent.CardPlayLook)
 local Cards = require(ReplicatedStorage.Shared.Cards)
 local HudModel = require(script.Parent.Parent.ui.HudModel)
 local Sfx = require(script.Parent.Parent.sfx.Sfx)
@@ -44,38 +49,64 @@ local FACE_STEP = "CardFxFace"
 local WORLD_FACE = 4.5 -- another player's card, this many times yours, so it reads across the map
 local WORLD_FACE_UP = Vector3.new(0, 0.9, 0) -- its middle above their hand
 local WORLD_FACE_GROWS = 0.12 -- s
-local BURN = 0.16 -- s the card takes to burn away; its power lands as the last of it goes
+local AHEAD = CFrame.new(-0.1, -0.5, -1.2) -- where a card that throws something goes, from your camera
+local THICK = 0.02 -- studs: the card is a slab, with ink edges until they charge up
+local GROWS = 0.07 -- parts of the card its edges stand out when it breaks
+local PICTURE_OFF = 0.035 -- studs its picture stands off it, and that much bigger it is
+local PICTURE_SIZE = 1.14
+local GHOSTS_PC, GHOSTS_PHONE = 2, 1 -- after-images behind a card swung fast
+local GHOST_GAP = 0.022 -- s from one to the next
+local GHOST_FROM = 0.05 -- studs a card has moved in that time before they show
+local STREAK = 0.03 -- s of its way a chunk's streak covers
 
 local plays = 0 -- counts plays and stops, so a late sound knows it is stale
 -- The cards' faces now up: yours under OWN, another player's under their root part
--- shortcut: cut by clipping, since a CanvasGroup's fade and gradient draw nothing on a SurfaceGui in the world (seen in
--- Studio 2026-12-21).
+type Chunk = { part: Part, streak: Part, size: Vector3, offset: Vector3, spin: Vector3 }
 type Face = {
-	part: Part,
-	window: Frame, -- shows what is left of the card
+	part: Part, -- see-through: the card's face is on its near side
+	slab: Part, -- the card's body behind it, whose edges charge up
+	picture: Part?, -- yours only: the drawing, standing off the card
+	glint: UIGradient,
 	art: Frame,
-	edge: Frame, -- the glowing line it burns away along
+	ghosts: { Part },
+	was: { { at: number, cframe: CFrame } }, -- where it has just been, in `space`
+	chunks: { Chunk },
+	tint: Color3,
 	from: number,
-	burnsAt: number, -- os.clock()
+	breaksAt: number, -- os.clock()
+	broke: CFrame?, -- where it broke, in `space`
 	size: Vector3,
 	place: () -> CFrame?,
+	target: () -> Vector3?, -- where its chunks go
+	space: () -> CFrame, -- what its way is measured in: your camera, so running does not leave it behind
 }
 local OWN = "own"
-local faces: { [any]: Face } = {}
+local faces: { [any]: Face } = {} -- a broken one goes by itself, so the next card can take its place
 
 local function dropFace(key: any)
 	local held = faces[key]
 	if held then
-		held.part:Destroy()
 		faces[key] = nil
+		held.part:Destroy()
+		held.slab:Destroy()
+		if held.picture then
+			held.picture:Destroy()
+		end
+		for _, ghost in held.ghosts do
+			ghost:Destroy()
+		end
+		for _, chunk in held.chunks do
+			chunk.part:Destroy()
+			chunk.streak:Destroy()
+		end
 		if next(faces) == nil then
 			RunService:UnbindFromRenderStep(FACE_STEP)
 		end
 	end
 end
 
--- Draws the card's face in `parent`. Returns its rarity's colour.
-local function cardFace(cardId: string, parent: Instance): Color3
+-- Draws the card's face in `parent`. Returns its rarity.
+local function cardFace(cardId: string, parent: Instance): UiStyle.Rarity
 	-- shortcut: always the first copy's line; count copies in CardFxModel if a 3rd copy's half value must show here
 	local info = HudModel.cardInfo(cardId, Cards.get(cardId), 1)
 	local memeMode = Players.LocalPlayer:GetAttribute("SettingMemeMode") ~= 0
@@ -85,7 +116,7 @@ local function cardFace(cardId: string, parent: Instance): Color3
 	if art and art:IsA("GuiObject") then
 		CardArt.apply(art, cardId)
 	end
-	return UiStyle.rarity(info.tier).color
+	return UiStyle.rarity(info.tier)
 end
 
 local function touch(): boolean
@@ -110,88 +141,241 @@ local function cardPlace(): CFrame?
 	return cf
 end
 
-local TEETH = 11
-local EDGE_INK = Color3.fromHex("2A1830") -- the drawings' outline
+local INK = Color3.fromHex(CardPlayLook.INK)
+local WHITE = Color3.new(1, 1, 1)
 
--- The glowing, jagged line the card burns away along.
-local function jagged(tint: Color3, parent: Instance): Frame
-	local edge = Instance.new("Frame")
-	edge.Name = "Edge"
-	edge.BackgroundTransparency = 1
-	edge.Visible = false
-	edge.Parent = parent
-	for layer, color in { EDGE_INK, tint, tint:Lerp(Color3.new(1, 1, 1), 0.45) } do -- each narrower, all wide enough to join up
-		for i = 1, TEETH do
-			local tooth = Instance.new("Frame")
-			local across = FACE_PIXELS.X / (TEETH - 1)
-			local size = across * (if i % 2 == 0 then 0.75 else 1) * (1.8 - layer * 0.3)
-			tooth.AnchorPoint = Vector2.new(0.5, 0.5)
-			tooth.Rotation = 45
-			tooth.BorderSizePixel = 0
-			tooth.BackgroundColor3 = color
-			tooth.ZIndex = layer
-			tooth.Size = UDim2.fromOffset(size, size)
-			tooth.Position = UDim2.fromOffset((i - 1) * across, 0)
-			tooth.Parent = edge
+local function block(name: string, color: Color3, material: Enum.Material): Part
+	local made = Instance.new("Part")
+	made.Name = name
+	made.Anchored = true
+	made.CanCollide, made.CanQuery, made.CanTouch, made.CastShadow = false, false, false, false
+	made.Color = color
+	made.Material = material
+	return made
+end
+
+local function screenOn(part: Part, size: Vector2): SurfaceGui
+	local surface = Instance.new("SurfaceGui")
+	surface.Face = Enum.NormalId.Back -- the "card" socket's -Z points away from you
+	surface.CanvasSize = size
+	surface.LightInfluence = 0
+	surface.Parent = part
+	return surface
+end
+
+-- Cuts the card into its chunks: each a thick block in the card's colour with its own part of the face on it.
+local function cutUp(held: Face)
+	local calm = GuiService.ReducedMotionEnabled
+	local cuts: { CardPlayLook.Cut } = if touch() then CardPlayLook.CUTS.phone else CardPlayLook.CUTS.pc
+	for i, cut in cuts do
+		local pixels = Vector2.new(cut.w * FACE_PIXELS.X, cut.h * FACE_PIXELS.Y)
+		local part = block("CardChunk", held.tint, Enum.Material.Neon)
+		local window = Instance.new("Frame")
+		window.BackgroundTransparency = 1
+		window.ClipsDescendants = true
+		window.Size = UDim2.fromScale(1, 1)
+		window.Parent = screenOn(part, pixels)
+		local art = held.art:Clone()
+		art.Position = UDim2.fromOffset(-cut.x * FACE_PIXELS.X, -cut.y * FACE_PIXELS.Y)
+		art.Parent = window
+		local streak = block("CardStreak", held.tint, Enum.Material.Neon)
+		streak.Transparency = if calm then 1 else 0.35
+		held.chunks[i] = {
+			part = part,
+			streak = streak,
+			size = Vector3.new(cut.w * held.size.X, cut.h * held.size.Y, 0.12 * held.size.X),
+			offset = Vector3.new(cut.x + cut.w / 2 - 0.5, 0.5 - cut.y - cut.h / 2, 0) * held.size,
+			spin = Vector3.new(1, if i % 3 == 0 then 0.6 else -0.4, if i % 2 == 0 then 0.8 else -0.8).Unit,
+		}
+	end
+end
+
+-- The broken card's chunks on their way. False once the last one is in.
+local function stepChunks(held: Face, broke: CFrame, now: number): boolean
+	local target, space = held.target(), held.space()
+	if target == nil then
+		return false
+	end
+	local calm = GuiService.ReducedMotionEnabled
+	local from, to, big = broke.Position, space:PointToObjectSpace(target), held.size.X / FACE.X
+	local flying = false
+	for i, chunk in held.chunks do
+		local own = broke:VectorToWorldSpace(chunk.offset)
+		local function at(s: number): CardPlayLook.Flight?
+			return CardPlayLook.flight(i, s, from.X, from.Y, from.Z, to.X, to.Y, to.Z, own.X, own.Y, calm)
+		end
+		local s = now - held.breaksAt
+		local spot, last = at(s), at(math.max(0, s - STREAK))
+		chunk.part.Parent = if spot then Workspace else nil
+		chunk.streak.Parent = if last and s > 0 then Workspace else nil
+		if spot then
+			flying = true
+			chunk.part.Size = chunk.size * spot.size
+			chunk.part.CFrame = space
+				* CFrame.new(spot.x, spot.y, spot.z)
+				* broke.Rotation
+				* CFrame.fromAxisAngle(chunk.spin, math.rad(spot.turn))
+		end
+		if last then -- a streak in the card's colour from where it was to where it is, until it is all in
+			flying = true
+			local tail = Vector3.new(last.x, last.y, last.z)
+			local head = if spot then Vector3.new(spot.x, spot.y, spot.z) else to
+			local way = head - tail
+			if way.Magnitude > 0.001 then
+				local thick = 0.045 * big * last.size
+				chunk.streak.Size = Vector3.new(thick, thick, way.Magnitude)
+				chunk.streak.CFrame = space * CFrame.lookAt((head + tail) / 2, head)
+			else
+				chunk.streak.Parent = nil
+			end
 		end
 	end
-	return edge
+	return flying
+end
+
+-- After-images where a fast card has just been.
+local function stepGhosts(held: Face, at: CFrame, now: number)
+	local space, was = held.space(), held.was
+	table.insert(was, 1, { at = now, cframe = at })
+	for i, ghost in held.ghosts do
+		local before: CFrame? = nil
+		for _, spot in was do
+			if now - spot.at >= i * GHOST_GAP then
+				before = spot.cframe
+				break
+			end
+		end
+		local shown = before ~= nil and (before.Position - at.Position).Magnitude > GHOST_FROM * i
+		ghost.Parent = if shown then Workspace else nil
+		if before and shown then
+			ghost.CFrame = space * before
+		end
+	end
+	while #was > 12 do
+		table.remove(was)
+	end
 end
 
 local function stepFaces()
 	local now = os.clock()
-	for key, held in faces do
-		local left = (now - held.burnsAt) / BURN -- 0 whole, 1 gone
+	for key, held in table.clone(faces) do
+		local broke = held.broke
+		if broke then
+			if not stepChunks(held, broke, now) then
+				dropFace(key)
+			end
+			continue
+		end
 		local cf = held.place()
 		local respawned = key == OWN and ownRoot ~= nil and not ownRoot:IsDescendantOf(Workspace)
-		if left >= 1 or (cf == nil and key ~= OWN) or respawned then
+		local left = held.breaksAt - now
+		if respawned or (cf == nil and (key ~= OWN or left <= 0)) then
 			dropFace(key)
 			continue
 		end
-		if left > 0 then -- the top edge slides down; the picture stays where it is
-			held.window.Position = UDim2.fromScale(0, left)
-			held.window.Size = UDim2.fromScale(1, 1 - left)
-			held.art.Position = UDim2.fromOffset(0, -left * FACE_PIXELS.Y)
-			held.edge.Position = UDim2.fromScale(0, left)
-			held.edge.Visible = true
+		local charge = CardPlayLook.charge(left)
+		if charge > 0 and #held.chunks == 0 then
+			cutUp(held) -- ahead of the break, which must not wait for it
+		end
+		if cf and left <= 0 then
+			held.broke = held.space():ToObjectSpace(cf)
+			faces[key] = nil
+			faces[held] = held
+			held.part.Parent, held.slab.Parent = nil, nil
+			if held.picture then
+				held.picture.Parent = nil
+			end
+			for _, ghost in held.ghosts do
+				ghost.Parent = nil
+			end
+			stepChunks(held, held.broke :: CFrame, now)
+			continue
 		end
 		-- Yours comes up with the hand
 		local grow = if key == OWN then 1 else math.clamp((now - held.from) / WORLD_FACE_GROWS, 0.1, 1)
-		held.part.Size = held.size * grow
+		local size = held.size * grow
+		held.part.Size = size
+		held.slab.Size =
+			Vector3.new(size.X * (0.96 + GROWS * charge), size.Y * (0.97 + GROWS * charge), THICK * size.X / FACE.X)
+		held.slab.Material = if charge > 0 then Enum.Material.Neon else Enum.Material.SmoothPlastic
+		held.slab.Color = INK:Lerp(held.tint, math.min(1, charge * 2)):Lerp(WHITE, math.max(0, charge - 0.5))
+		local glint = CardPlayLook.glint(now - held.from)
+		held.glint.Offset = Vector2.new(if glint then glint else -2, 0)
 		if cf then
 			held.part.CFrame = cf
+			held.slab.CFrame = cf * CFrame.new(0, 0, -held.slab.Size.Z / 2 - 0.004)
+			if held.picture then
+				held.picture.CFrame = cf * CFrame.new(0, 0.085 * size.Y, PICTURE_OFF * size.X / FACE.X)
+			end
+			stepGhosts(held, held.space():ToObjectSpace(cf), now)
 		end
-		held.part.Parent = if cf then Workspace else nil
+		for _, part in { held.part, held.slab, held.picture :: any } do
+			part.Parent = if cf then Workspace else nil
+		end
 	end
 end
 
--- Puts the card's face at `place` (nil: hidden, or gone for another player). It burns away `seconds` from now.
-local function holdFace(key: any, cardId: string, seconds: number, size: Vector3, place: () -> CFrame?)
+-- Puts the card's face at `place` (nil: hidden, or gone for another player). `seconds` from now it breaks, and its
+-- chunks go to `target`. Returns the card's rarity.
+local function holdFace(
+	key: any,
+	cardId: string,
+	seconds: number,
+	size: Vector3,
+	place: () -> CFrame?,
+	target: () -> Vector3?
+): UiStyle.Rarity
 	dropFace(key)
-	local made = Instance.new("Part")
-	made.Name = "PlayedCard"
-	made.Size = size
+	local made = block("PlayedCard", INK, Enum.Material.SmoothPlastic)
 	made.Transparency = 1
-	made.Anchored = true
-	made.CanCollide = false
-	made.CanQuery = false
-	made.CanTouch = false
-	made.CastShadow = false
-	local surface = Instance.new("SurfaceGui")
-	surface.Face = Enum.NormalId.Back -- the "card" socket's -Z points away from you
-	surface.CanvasSize = FACE_PIXELS
-	surface.LightInfluence = 0
-	surface.Parent = made
-	local window = Instance.new("Frame")
-	window.BackgroundTransparency = 1
-	window.ClipsDescendants = true
-	window.Size = UDim2.fromScale(1, 1)
-	window.Parent = surface
+	local surface = screenOn(made, FACE_PIXELS)
 	local art = Instance.new("Frame")
 	art.BackgroundTransparency = 1
 	art.Size = UDim2.fromOffset(FACE_PIXELS.X, FACE_PIXELS.Y)
-	art.Parent = window
-	local rarity, own = cardFace(cardId, art), CardGunLook.TINT[cardId]
+	art.Parent = surface
+	local rarity, hex = cardFace(cardId, art), CardGunLook.TINT[cardId]
+	local tint = if hex then Color3.fromHex(hex) else rarity.color
+
+	local shine = Instance.new("Frame")
+	shine.Size = UDim2.fromScale(1, 1)
+	shine.BorderSizePixel = 0
+	shine.ZIndex = 50
+	shine.Parent = surface
+	local glint = Instance.new("UIGradient")
+	glint.Rotation = 20
+	glint.Offset = Vector2.new(-2, 0)
+	glint.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.4, 1),
+		NumberSequenceKeypoint.new(0.47, 0.35),
+		NumberSequenceKeypoint.new(0.55, 0.35),
+		NumberSequenceKeypoint.new(0.6, 1),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	glint.Parent = shine
+
+	local own = key == OWN
+	local picture: Part? = nil
+	local window = art:FindFirstChild("ArtWindow", true)
+	local drawing = window and window:FindFirstChild("Art")
+	if own and drawing and drawing:IsA("ImageLabel") and drawing.Image ~= "" then
+		-- shortcut: the flat drawing under it stays, hidden by the bigger one; only its shadow side shows from the edge
+		local off = block("CardPicture", INK, Enum.Material.SmoothPlastic)
+		off.Transparency = 1
+		off.Size = Vector3.new(0.8 * size.X, 0.45 * size.Y, 0.001) * PICTURE_SIZE
+		local copy = drawing:Clone()
+		copy.Parent = screenOn(off, Vector2.new(0.8 * FACE_PIXELS.X, 0.45 * FACE_PIXELS.Y))
+		picture = off
+	end
+	local ghosts = {}
+	if own and not GuiService.ReducedMotionEnabled then
+		for i = 1, if touch() then GHOSTS_PHONE else GHOSTS_PC do
+			local ghost = block("CardGhost", tint, Enum.Material.Neon)
+			ghost.Size = Vector3.new(size.X * 0.92, size.Y * 0.92, 0.004)
+			ghost.Transparency = 0.35 + 0.25 * i
+			ghosts[i] = ghost
+		end
+	end
 	if next(faces) == nil then
 		-- After the viewmodel has moved this frame (it runs at Camera + 4), so the card never lags the hand
 		RunService:BindToRenderStep(FACE_STEP, Enum.RenderPriority.Camera.Value + 5, stepFaces)
@@ -199,14 +383,36 @@ local function holdFace(key: any, cardId: string, seconds: number, size: Vector3
 	local now = os.clock()
 	faces[key] = {
 		part = made,
-		window = window,
+		slab = block("CardSlab", INK, Enum.Material.SmoothPlastic),
+		picture = picture,
+		glint = glint,
 		art = art,
-		edge = jagged(if own then Color3.fromHex(own) else rarity, surface),
+		ghosts = ghosts,
+		was = {},
+		chunks = {},
+		tint = tint,
 		from = now,
-		burnsAt = now + seconds,
+		breaksAt = now + seconds,
+		broke = nil,
 		size = size,
 		place = place,
+		target = target,
+		space = function()
+			local camera = Workspace.CurrentCamera
+			return if own and camera then camera.CFrame else CFrame.identity
+		end,
 	}
+	return rarity
+end
+
+-- Your own card goes into your gun, or out in front of you when it throws something or no gun is up.
+local function ahead(): Vector3?
+	local camera = Workspace.CurrentCamera
+	return if camera then (camera.CFrame * AHEAD).Position else nil
+end
+
+local function intoGun(): Vector3?
+	return CardPieceFx.contact() or ahead()
 end
 
 -- Another player's card stands over their left hand and always faces you, so its picture reads from any side.
@@ -236,20 +442,28 @@ function CardFx.play(cardId: string, playerId: number)
 		ownRoot = root
 		activate = Viewmodel.playCard(cardId).activate - (Viewmodel.cardTime() or 0) -- gun and hand moves too
 	end
-	-- A gun card is gone as its power hits the gun; the others burn as their moment comes out of them
-	local hits = activate + (CardGunLook.HITS[cardId] or BURN)
+	-- A gun card breaks just before its power hits the gun; the others as their moment comes out of them
+	local onGun = CardGunLook.HITS[cardId]
+	local hits = activate + (onGun or CardPlayLook.BREAK)
+	local breaks = hits - CardPlayLook.BREAK
 	if own then
-		holdFace(OWN, cardId, hits - BURN, if touch() then FACE * TOUCH_FACE else FACE, cardPlace)
+		local size = if touch() then FACE * TOUCH_FACE else FACE
+		local rarity = holdFace(OWN, cardId, breaks, size, cardPlace, if onGun then intoGun else ahead)
+		if onGun and CardGunFx.ready(cardId) then
+			CardPieceFx.hit(CardGunLook.TINT[cardId], rarity.pips, hits)
+		end
 	elseif root then
 		local camera = Workspace.CurrentCamera
 		local distance = if camera then (camera.CFrame.Position - root.Position).Magnitude else nil
 		if VfxBudget.decide(distance, false, 1) then
-			holdFace(root, cardId, hits - BURN, FACE * WORLD_FACE, worldPlace(root))
+			holdFace(root, cardId, breaks, FACE * WORLD_FACE, worldPlace(root), function()
+				return if root.Parent then root.Position else nil
+			end)
 		end
 	end
 	local zero = hits - CardGunLook.CONTACT -- the gun look's clock
 	-- When what the card leaves or throws is first seen
-	local shows = if CardGunLook.HITS[cardId] then zero + CardGunLook.REVEAL else activate
+	local shows = if onGun then zero + CardGunLook.REVEAL else activate
 	if CardGunFx.ready(cardId) then
 		if own then
 			-- shortcut: your own gun only, as no weapon shows on other bodies (#158); give theirs here once one does

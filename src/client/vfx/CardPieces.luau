@@ -7,6 +7,7 @@ local CardPieces = {}
 -- Where a piece is measured from. Sizes multiply the model's own size.
 --   body    a 5-stud figure's feet, facing -Z, grown to the character's height
 --   gun     your gun's grip, in the gun's own studs
+--   hit     the point on your gun where a card goes in, seen flat on: x right, y up, in the gun's own studs
 --   screen  x, y as parts of the screen, sizes in screen heights
 export type Piece = {
 	name: string,
@@ -22,6 +23,7 @@ export type Piece = {
 	sy: number,
 	sz: number,
 	face: boolean, -- turned to the camera first
+	color: string?, -- paints the whole model this colour (hex)
 }
 
 export type Curve = { { number } }

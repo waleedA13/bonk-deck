@@ -1,7 +1,7 @@
 --!strict
 -- Draws the cards' solid looks (#138) from ReplicatedStorage.CardModels.PackCards, every piece placed every frame where
 -- the pure modules say: the play moments of six cards (CardMomentLook) and what seven cards leave on a player for the
--- match (CardWearLook). Players and bots go by combatant id (Fighters), so a look outlives the body.
+-- match (CardWearLook), and the burst on your gun as a card goes into it (CardPlayLook). Players and bots go by combatant id (Fighters), so a look outlives the body.
 --   * Pieces are used again and never touch the game (no collision, no queries). A missing model is skipped.
 --   * Your own view shows only what sits on your gun and at the screen's edges; the big pieces are for everyone else.
 --   * Culled and thinned by VfxBudget; phones get fewer bits; Reduce Motion stands still.
@@ -15,6 +15,7 @@ local Workspace = game:GetService("Workspace")
 local Fighters = require(script.Parent.Parent.Fighters)
 local CardMomentLook = require(script.Parent.CardMomentLook)
 local CardPieces = require(script.Parent.CardPieces)
+local CardPlayLook = require(script.Parent.CardPlayLook)
 local CardWearLook = require(script.Parent.CardWearLook)
 local VfxBudget = require(script.Parent.VfxBudget)
 
@@ -28,10 +29,12 @@ local MOMENTS_PC, MOMENTS_PHONE = 12, 6 -- at once; the oldest goes first
 local CHEST = Vector3.new(0.68, 0.62, 0.48)
 
 type Moment = { cardId: string, from: number, own: boolean, root: BasePart, spot: CFrame, scale: number }
-type Made = { part: BasePart, name: string, offset: CFrame, size: Vector3, used: boolean }
+type Made = { part: BasePart, name: string, offset: CFrame, size: Vector3, color: Color3, used: boolean }
+type Hit = { from: number, tint: string, pips: number }
 
 local worn: { [number]: { [string]: CardWearLook.Worn } } = {}
 local moments: { Moment } = {}
+local hits: { Hit } = {}
 local lastStep = 0
 local live: { [string]: Made } = {} -- by the piece's place and id
 local spare: { [string]: { Made } } = {}
@@ -42,6 +45,16 @@ local running = false
 function CardPieceFx.gun(): Model?
 	local camera = Workspace.CurrentCamera
 	return if camera then camera:FindFirstChildWhichIsA("Model") else nil
+end
+
+-- Where a card goes into your gun: on its body, between the grip and the muzzle. Nil with no gun up.
+function CardPieceFx.contact(): Vector3?
+	local gun = CardPieceFx.gun()
+	local muzzle = gun and gun:FindFirstChild("Muzzle", true)
+	if gun and muzzle and muzzle:IsA("Attachment") then
+		return gun:GetPivot().Position:Lerp(muzzle.WorldPosition, 0.4)
+	end
+	return nil
 end
 
 local function touch(): boolean
@@ -85,6 +98,7 @@ local function take(name: string): Made?
 		name = name,
 		offset = pack:GetPivot():ToObjectSpace(source.CFrame),
 		size = source.Size,
+		color = source.Color,
 		used = true,
 	}
 end
@@ -112,6 +126,7 @@ local function place(key: string, piece: CardPieces.Piece, frame: CFrame, stretc
 		shown.part.Transparency = 0
 	end
 	shown.used = true
+	shown.part.Color = if piece.color then Color3.fromHex(piece.color) else shown.color
 	local size = Vector3.new(piece.sx, piece.sy, piece.sz) * stretch
 	shown.part.Size = shown.size * size
 	shown.part.CFrame = frame
@@ -189,6 +204,14 @@ local function draw(key: string, piece: CardPieces.Piece, base: CFrame, scale: n
 			local mesh = gun:FindFirstChildWhichIsA("BasePart", true)
 			local fade = if mesh then mesh.LocalTransparencyModifier else 0
 			place(key, piece, gun:GetPivot() * CFrame.new(offset * s), Vector3.one * s, fade)
+		end
+	elseif piece.at == "hit" then
+		local gun, contact = CardPieceFx.gun(), CardPieceFx.contact()
+		if gun and contact then
+			local s = gun:GetScale()
+			-- Its -Z points away from you; a turned piece's X is the screen's right
+			local seen = camera.CFrame.Rotation + contact
+			place(key, piece, seen * CFrame.new(offset * s), Vector3.one * s, 0)
 		end
 	elseif piece.at == "screen" then
 		local view = camera.ViewportSize
@@ -277,6 +300,19 @@ local function drawMoments(now: number, camera: Camera, calm: boolean, phone: bo
 	end
 end
 
+local function drawHits(now: number, camera: Camera, calm: boolean)
+	for i = #hits, 1, -1 do
+		local hit = hits[i]
+		local pieces = CardPlayLook.burst(now - hit.from, hit.tint, hit.pips, calm)
+		if #pieces == 0 and now > hit.from then
+			table.remove(hits, i)
+		end
+		for _, piece in pieces do
+			draw(`{hit.from}{piece.id}`, piece, CFrame.identity, 1, camera, 0)
+		end
+	end
+end
+
 -- Draws everything as it is at `now` (os.clock time).
 function CardPieceFx.step(now: number)
 	local camera = Workspace.CurrentCamera
@@ -289,6 +325,7 @@ function CardPieceFx.step(now: number)
 	local calm, phone = GuiService.ReducedMotionEnabled, touch()
 	drawLooks(now, camera, calm, phone)
 	drawMoments(now, camera, calm, phone)
+	drawHits(now, camera, calm)
 	for key, item in live do
 		if not item.used then
 			live[key] = nil
@@ -303,7 +340,7 @@ local function run()
 		-- With the cards' other effects: after the viewmodel has moved this frame (it runs at Camera + 4)
 		RunService:BindToRenderStep(STEP, Enum.RenderPriority.Camera.Value + 5, function()
 			CardPieceFx.step(os.clock())
-			if next(worn) == nil and #moments == 0 and next(live) == nil then
+			if next(worn) == nil and #moments == 0 and #hits == 0 and next(live) == nil then
 				running = false
 				RunService:UnbindFromRenderStep(STEP)
 			end
@@ -330,6 +367,12 @@ function CardPieceFx.moment(cardId: string, root: BasePart, own: boolean, delay:
 		moments,
 		{ cardId = cardId, from = os.clock() + delay, own = own, root = root, spot = spot, scale = scale }
 	)
+	run()
+end
+
+-- A card goes into your gun in `delay` seconds: the burst there. `pips` is its rarity, 1 to 5.
+function CardPieceFx.hit(tint: string, pips: number, delay: number)
+	table.insert(hits, { from = os.clock() + delay, tint = tint, pips = pips })
 	run()
 end
 
@@ -378,6 +421,7 @@ end
 function CardPieceFx.stop()
 	table.clear(worn)
 	table.clear(moments)
+	table.clear(hits)
 	table.clear(live)
 	table.clear(spare)
 	if folder then

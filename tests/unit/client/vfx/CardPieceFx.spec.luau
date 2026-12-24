@@ -197,6 +197,35 @@ describe("CardPieceFx", function()
 		expect(CardPieceFx.hasMoment("MoonShoes")).toBe(false)
 	end)
 
+	it("bursts between the grip and the muzzle of the gun in your hands, painted, then leaves nothing", function()
+		models({ "Pop", "Tick" })
+		local camera = Workspace.CurrentCamera :: Camera
+		local gun = Instance.new("Model")
+		local barrel = Instance.new("Part")
+		barrel.Anchored = true
+		barrel.Parent = gun
+		local muzzle = Instance.new("Attachment")
+		muzzle.Name = "Muzzle"
+		muzzle.Position = Vector3.new(0, 1, -5)
+		muzzle.Parent = barrel
+		gun.WorldPivot = CFrame.identity
+		gun.Parent = camera
+		table.insert(made, gun)
+		CardPieceFx.hit("FF761C", 3, 0)
+		local now = os.clock()
+		CardPieceFx.step(now + 0.02)
+		local stars = shown().Pop
+		expect(#stars).toBe(3)
+		local inked = false
+		for _, star in stars do
+			expect((star.Position - Vector3.new(0, 0.4, -2)).Magnitude).toBeLessThan(0.01)
+			inked = inked or star.Color == Color3.fromHex("1A1A2E")
+		end
+		expect(inked).toBe(true)
+		CardPieceFx.step(now + 1)
+		expect(shown().Pop).toBeNil()
+	end)
+
 	it("draws nothing past the cull distance", function()
 		local camera = Workspace.CurrentCamera :: Camera
 		body(camera.CFrame.Position + Vector3.new(400, 0, 0))
