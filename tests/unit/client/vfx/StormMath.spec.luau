@@ -25,6 +25,19 @@ describe("StormMath.valid", function()
 	end)
 end)
 
+describe("StormMath.warns", function()
+	local inside, outside = Vector3.new(5, 0, 0), Vector3.new(50, 0, 0)
+
+	it("warns only while your own body stands outside the circle", function()
+		expect(StormMath.warns(Vector3.zero, 10, outside, false)).toBe(true)
+		expect(StormMath.warns(Vector3.zero, 10, inside, false)).toBe(false)
+	end)
+
+	it("stays quiet while you watch someone else, wherever your knocked out body lies (#19)", function()
+		expect(StormMath.warns(Vector3.zero, 10, outside, true)).toBe(false)
+	end)
+end)
+
 describe("StormMath.segments", function()
 	it("rings the circle with panels at the radius, standing on the centre's height", function()
 		local centre = Vector3.new(10, 2, -5)
