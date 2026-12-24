@@ -638,9 +638,9 @@ local function drawTray(
 		nameLabel("Player", tray, AwardsLayout.trayName(rect, rows, AwardRules.nameOf(award.player, scene.localId)))
 	place(name, 0, rows.name[1], 1, rows.name[2])
 	if mine then
-		for _, side in { 0.16, 0.84 } do
+		for _, share in { 0.16, 0.84 } do
 			local star = AwardsFx.glint(chip, CREAM)
-			star.Position = UDim2.fromScale(side, 0.5)
+			star.Position = UDim2.fromScale(share, 0.5)
 			star.Size = UDim2.fromScale(0.6, 0.6)
 			star.SizeConstraint = Enum.SizeConstraint.RelativeYY
 		end
@@ -941,6 +941,11 @@ function AwardsScreen.show(self: AwardsScreen, summary: AwardRules.Summary, loca
 	if endsAt > 0 then
 		task.spawn(countdown, self, endsAt)
 	end
+end
+
+-- Every picture the screen can show, to load before it opens.
+function AwardsScreen.pictures(_self: AwardsScreen): { Instance }
+	return {}
 end
 
 -- Gives a gamepad with nothing selected CONTINUE.

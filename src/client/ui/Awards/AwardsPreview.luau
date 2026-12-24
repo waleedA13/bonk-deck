@@ -1,6 +1,6 @@
 --!strict
 -- Studio-only preview for the by-eye check of #25, like HudPreview: made-up match summaries fed to the awards
--- screen until the server's MatchSummary event exists. Nothing reaches the server.
+-- screen. Nothing reaches the server.
 -- Press PLAY first (it stays out of the main menu), then from the Studio command bar or MCP in a Play client:
 -- require(this).show("full") (or "noWinner", "ties", "noReward", "botWinner", "fewAwards", "noAwards", "longNames",
 -- "levelUp", "youWin", "late"). Never runs on its own.

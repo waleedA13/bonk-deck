@@ -1,15 +1,19 @@
 --!strict
 -- The awards screen (#25) on this client: frees the mouse for CONTINUE and stays out of the main menu's way.
--- Not started from init.client.luau yet: it waits for the server's MatchSummary. Until then only AwardsPreview uses it.
+-- Shown by the server's MatchSummary, or by AwardsPreview.
 
+local ContentProvider = game:GetService("ContentProvider")
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
 
 local CombatInput = require(script.Parent.Parent.Parent.Weapons.CombatInput)
 local AwardRules = require(script.Parent.AwardRules)
 local AwardsScreen = require(script.Parent.AwardsScreen)
+local Types = require(ReplicatedStorage.Shared.Types)
 
 local FREE_MOUSE = "AwardsFreeMouse"
 
@@ -41,6 +45,12 @@ local function build(playerGui: Instance): AwardsScreen.AwardsScreen
 	return s
 end
 
+local function get(playerGui: Instance): AwardsScreen.AwardsScreen
+	local s = screen or build(playerGui)
+	screen = s
+	return s
+end
+
 -- Shows a match summary until the awards end (`endsAt`, server time), CONTINUE, or the main menu opens. Yields until
 -- then. A player in the main menu is not in the match and sees nothing.
 function AwardsController.show(summary: AwardRules.Summary, endsAt: number)
@@ -49,8 +59,7 @@ function AwardsController.show(summary: AwardRules.Summary, endsAt: number)
 	if menuOpen(playerGui) then
 		return
 	end
-	local s = screen or build(playerGui)
-	screen = s
+	local s = get(playerGui)
 	s.reducedMotion = GuiService.ReducedMotionEnabled
 	s:show(summary, player.UserId, endsAt)
 	while s.gui.Enabled and not menuOpen(playerGui) do
@@ -61,6 +70,28 @@ function AwardsController.show(summary: AwardRules.Summary, endsAt: number)
 		task.wait(0.2)
 	end
 	s:hide()
+end
+
+function AwardsController.start()
+	-- Roblox fetches none of the pictures while the screen is hidden, and the awards last only six seconds.
+	local function loadArt()
+		local round = Workspace:GetAttribute("Round")
+		if type(round) == "number" and round >= 2 then
+			ContentProvider:PreloadAsync(get(Players.LocalPlayer:WaitForChild("PlayerGui")):pictures())
+		end
+	end
+	Workspace:GetAttributeChangedSignal("Round"):Connect(loadArt)
+	task.spawn(loadArt)
+
+	-- Remotes waits for the server's folder.
+	task.spawn(function()
+		local Remotes = require(ReplicatedStorage.Shared.Remotes)
+		Remotes.MatchSummary.OnClientEvent:Connect(function(summary: Types.MatchSummaryPayload)
+			if summary.awardsEndAt then
+				AwardsController.show(summary, summary.awardsEndAt)
+			end
+		end)
+	end)
 end
 
 return AwardsController

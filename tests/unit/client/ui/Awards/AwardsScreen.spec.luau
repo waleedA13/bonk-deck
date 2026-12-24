@@ -510,6 +510,21 @@ describe("AwardsScreen", function()
 		expect(screen.gui.Enabled).toBe(false)
 	end)
 
+	it("lists every picture it can show, to load them before it opens", function()
+		local parts, images = AwardsScreen.Parts, AwardsScreen.Images
+		local tray, crown = parts.Tray, images.Mvp
+		parts.Tray, images.Mvp = "rbxassetid://1", "rbxassetid://2"
+		local seen: { [string]: boolean } = {}
+		for _, object in screen:pictures() do
+			seen[(object :: ImageLabel).Image] = true
+		end
+		parts.Tray, images.Mvp = tray, crown
+		expect(seen["rbxassetid://1"]).toBe(true)
+		expect(seen["rbxassetid://2"]).toBe(true)
+		expect(seen["rbxassetid://81492679456127"]).toBe(true) -- the cafeteria behind them
+		expect(seen[""]).toBeNil() -- not uploaded yet
+	end)
+
 	it("closes both layers", function()
 		show("full")
 		expect(screen.gui.Enabled).toBe(true)

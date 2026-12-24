@@ -7,32 +7,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Types = require(ReplicatedStorage.Shared.Types)
 
--- shortcut: these mirror the MatchSummary payload requested from the programmer on #25; move them to
--- shared/Types.luau when the server event lands.
-export type StatLine = {
-	id: number, -- CombatantId
-	name: string,
-	isBot: boolean,
-	left: boolean, -- left before MatchEnd: never gets an award or MVP
-	roundWins: number,
-	knockouts: number, -- knockouts they caused
-	knockedOut: number, -- times knocked out, any cause
-	selfOuts: number, -- storm or kill floor knockouts
-	cards: number,
-	shots: number,
-	hits: number,
-	dodges: number,
-}
-
+export type StatLine = Types.MatchStatLine
 export type Reward = Types.MatchReward
-
-export type Summary = {
-	matchId: string,
-	winner: number?,
-	rounds: number,
-	players: { StatLine },
-	reward: Reward?, -- this player's; nil when nothing was paid
-}
+export type Summary = Types.MatchSummaryPayload
 
 export type AwardId = "MostBonked" | "CardGoblin" | "BonkMachine" | "StormSnack" | "SprayAndPray" | "Slippery"
 

@@ -55,3 +55,6 @@ require(script.Range.RangeController).start()
 
 -- Main menu and mode picker (#52), on top of the HUD until PLAY is pressed. After Settings, so its defaults are set.
 require(script.ui.MainMenu.MenuController).start()
+
+-- The match-end awards (#25), after the menu: a player who joins during match end is in it and must not see them.
+require(script.ui.Awards.AwardsController).start()
