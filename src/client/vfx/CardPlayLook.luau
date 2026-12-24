@@ -9,12 +9,14 @@ local CardPlayLook = {}
 
 CardPlayLook.BREAK = 0.07 -- s before its power lands that the card comes apart
 CardPlayLook.INK = "1A1A2E"
+CardPlayLook.GLOWS = 0.22 -- how much darker a colour goes on a glowing part, or an orange comes out yellow
 local WIND = 0.14 -- s its edges take to charge
 local GLINT_FROM, GLINT_LONG = 0.12, 0.24 -- s after the face is up
 local FLY = 0.07 -- s a chunk flies
 local GAP = 0.005 -- s between one chunk and the next
 local SAG = 0.08 -- studs the chunks dip on the way, under the crosshair
 local BURST = 0.16
+local BEHIND = 0.15 -- studs an after-image stays behind the card, which tips towards you as it swings
 local LAYERS = { 1, 0.84, 0.5 } -- the ink, colour and white star's size: the ink only shows as an outline
 
 -- A chunk's place on the card, in parts of it from its top left corner. Uneven, so it breaks and is not sliced.
@@ -48,6 +50,12 @@ end
 -- How bright the card's edges burn with `left` seconds to go before it breaks: 0 ink, 1 white-hot.
 function CardPlayLook.charge(left: number): number
 	return math.clamp(1 - left / WIND, 0, 1) ^ 1.5
+end
+
+-- How many times further off, and so bigger, an after-image from `was` studs away is drawn: the same on screen, but behind
+-- the card, now `is` studs away.
+function CardPlayLook.behind(was: number, is: number): number
+	return math.max(1, (is + BEHIND) / was)
 end
 
 export type Flight = { x: number, y: number, z: number, turn: number, size: number }

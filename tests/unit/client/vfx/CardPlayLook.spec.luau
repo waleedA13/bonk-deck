@@ -93,6 +93,15 @@ describe("CardPlayLook", function()
 		end
 	end)
 
+	it("keeps an after-image behind the card, and no nearer than it was", function()
+		for _, was in { 0.45, 0.6, 0.74, 1.2 } do
+			local times = CardPlayLook.behind(was, 0.7)
+			expect(was * times).toBeGreaterThan(0.8)
+			expect(times).toBeGreaterThanOrEqual(1)
+		end
+		expect(CardPlayLook.behind(1.2, 0.7)).toBe(1)
+	end)
+
 	it("goes straight in with Reduce Motion: no turning, no spread", function()
 		local a = CardPlayLook.flight(2, 0.04, -0.4, -0.2, -0.7, 0.35, -0.3, -0.92, 0, 0, true)
 		assert(a, "still on its way")
