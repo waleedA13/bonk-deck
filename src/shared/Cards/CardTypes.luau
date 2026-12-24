@@ -12,6 +12,9 @@ export type CardType = "Upgrade" | "Curse"
 -- Who a card affects. Fixed by its type: Upgrade -> Self, Curse -> Leader.
 export type Target = "Self" | "Leader"
 
+-- The characters that have, or will have, a card of their own (#105). Skins map to them in CharacterCards.
+export type Character = "SirYapsalot" | "CapyBaraBa" | "LilRizzler"
+
 -- The stats a `stat` effect can change. Combat (#4, #12) reads each one through the modifier stack.
 export type StatName =
 	"MoveSpeed" -- walk speed
@@ -59,6 +62,24 @@ export type CurseEffect = {
 -- own, never scaled by card levels.
 export type WeaponEffect = { kind: "weapon", weapon: string }
 
+-- #105: heals `perSecond` HP a second once `waitSeconds` have passed since the last `restartsOn`: "Moving" (Hot
+-- Spring) or "Shooting" (an accepted shot; #205's Snack Break). Being hit doesn't restart it. The server heals in
+-- ticks, never above max health and never outside the Storm circle.
+export type HealRestart = "Moving" | "Shooting"
+export type HealEffect = { kind: "heal", perSecond: number, waitSeconds: number, restartsOn: HealRestart }
+
+-- #205, Main Character Energy: +`bonus` damage (0.35 = 35%) while exactly 2 players (bots count) are left in the round,
+-- read when the shot lands.
+export type LastTwoEffect = { kind: "lastTwo", bonus: number }
+
+-- #205, Underdog Arc: +`bonus` damage and move speed for every round win behind the Leader at the start of the round,
+-- up to `maxBonus`, until the round ends. Only the 1st copy counts.
+export type UnderdogEffect = { kind: "underdog", bonus: number, maxBonus: number }
+
+-- #205, Gravity Is Optional: a fall is `fallSpeedCut` slower (0.75 = 75%, so it takes 4 times as long) while jump is
+-- held. Only the 1st copy counts.
+export type GlideEffect = { kind: "glide", fallSpeedCut: number }
+
 export type Effect =
 	StatEffect
 	| OnHitEffect
@@ -68,6 +89,10 @@ export type Effect =
 	| StreakEffect
 	| CurseEffect
 	| WeaponEffect
+	| HealEffect
+	| LastTwoEffect
+	| UnderdogEffect
+	| GlideEffect
 
 export type Card = {
 	id: string, -- PascalCase, the same as the file name; this is the CardId everywhere else
@@ -80,12 +105,16 @@ export type Card = {
 	flavour: string?,
 	-- Optional card picture (#10): an uploaded Image as "rbxassetid://<id>". The UI decides how to draw it.
 	image: string?,
+	-- Set on a character card only (#105): dealt free every round to players of this character. Never in a deck, a
+	-- pack, the draft or StarterCards.
+	character: Character?,
 	effects: { Effect },
 }
 
 return table.freeze({
 	Rarities = table.freeze({ "Mid", "Based", "Goated", "AuraFarmer", "Brainrot" }),
 	CardTypes = table.freeze({ "Upgrade", "Curse" }),
+	Characters = table.freeze({ "SirYapsalot", "CapyBaraBa", "LilRizzler" }),
 	TargetOf = table.freeze({ Upgrade = "Self", Curse = "Leader" }),
 	Stats = table.freeze({
 		"MoveSpeed",
@@ -99,6 +128,7 @@ return table.freeze({
 	}),
 	DodgeDrops = table.freeze({ "BananaPeel" }),
 	CurseMarks = table.freeze({ "SauceTrail" }),
+	HealRestarts = table.freeze({ "Moving", "Shooting" }),
 	CountedStats = table.freeze({ "ReloadTime" }), -- stats a `uses` curse can count
 	NameMaxLength = 28,
 	TextMaxLength = 80, -- flavour line and generated effect line

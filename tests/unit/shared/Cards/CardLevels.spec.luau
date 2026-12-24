@@ -70,6 +70,30 @@ describe("CardLevels.effect", function()
 		end
 	end)
 
+	it("grows a heal's rate (#105), never its wait or what restarts it", function()
+		local heal: any = { kind = "heal", perSecond = 5, waitSeconds = 1, restartsOn = "Moving" }
+		local top = CardLevels.effect(heal, 5) :: any
+		expect(top.perSecond).toBeCloseTo(5.4, 9)
+		expect(top.waitSeconds).toBe(1)
+		expect(top.restartsOn).toBe("Moving")
+	end)
+
+	it("grows the last two and underdog bonuses (#205), and the underdog's max with them", function()
+		local lastTwo: any = { kind = "lastTwo", bonus = 0.35 }
+		expect((CardLevels.effect(lastTwo, 5) :: any).bonus).toBeCloseTo(0.378, 9)
+		local underdog: any = { kind = "underdog", bonus = 0.15, maxBonus = 0.3 }
+		local top = CardLevels.effect(underdog, 5) :: any
+		expect(top.kind).toBe("underdog")
+		expect(top.bonus).toBeCloseTo(0.162, 9)
+		expect(top.maxBonus).toBeCloseTo(0.324, 9)
+	end)
+
+	it("grows a slow fall (#205): -75% is -81% at level 5", function()
+		local top = CardLevels.effect({ kind = "glide", fallSpeedCut = 0.75 } :: any, 5) :: any
+		expect(top.kind).toBe("glide")
+		expect(top.fallSpeedCut).toBeCloseTo(0.81, 9)
+	end)
+
 	it("never changes the effect it is given, so the frozen catalog is safe", function()
 		for _, card in Cards.all() do
 			for _, effect in card.effects do

@@ -31,6 +31,17 @@ HitFeedback.MAX_ROLL = math.rad(3.5) -- camera roll at full trauma
 HitFeedback.TRAUMA_DECAY = 1.8 -- per second
 HitFeedback.SHAKE_HZ = 18 -- under 0.4 x a 60 fps frame rate (vault: shake frequency cap)
 
+-- The hitmarker's layer. It covers the whole screen, notch included, so its centre is where the camera looks and the
+-- shots go (ShotAim.ray).
+function HitFeedback.newScreen(): ScreenGui
+	local screen = Instance.new("ScreenGui")
+	screen.Name = HitFeedback.GUI_NAME
+	screen.ScreenInsets = Enum.ScreenInsets.None
+	screen.ResetOnSpawn = false
+	screen.DisplayOrder = 12
+	return screen
+end
+
 local budget = HitFeel.newBudget()
 local gui: ScreenGui? = nil
 local marker: Frame? = nil
@@ -50,11 +61,7 @@ local function buildMarker(): (Frame, UIScale)
 	if gui and gui.Parent and m and s then
 		return m, s
 	end
-	local screen = Instance.new("ScreenGui")
-	screen.Name = HitFeedback.GUI_NAME
-	screen.IgnoreGuiInset = true -- centred on the screen, where the crosshair is
-	screen.ResetOnSpawn = false
-	screen.DisplayOrder = 12
+	local screen = HitFeedback.newScreen()
 	local frame = Instance.new("Frame")
 	frame.Name = "Marker"
 	frame.AnchorPoint = Vector2.new(0.5, 0.5)

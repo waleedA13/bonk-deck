@@ -22,7 +22,7 @@ local function card(id: string, rarity: string, character: string?): any
 	return { id = id, rarity = rarity, character = character }
 end
 
--- Every launch card owned at level 1, as every player has today.
+-- Every launch card owned at level 1, as a player with a full collection has.
 local function allOwned(): { [string]: { level: number, dupes: number } }
 	local owned = {}
 	for _, c in Cards.all() do
@@ -130,7 +130,7 @@ describe("PackRoller.roll", function()
 		end
 	end)
 
-	it("falls back to a Goated or better duplicate when the player owns every such card (today's catalog)", function()
+	it("falls back to a Goated or better duplicate when the player owns every such card", function()
 		local pool = Cards.all()
 		for seed = 1, 300 do
 			local cards, nextPity = PackRoller.roll(allOwned(), LAST_BEFORE_PITY, Random.new(seed))
@@ -144,6 +144,29 @@ describe("PackRoller.roll", function()
 			end
 			expect(`seed {seed} Goated+={found}`).toBe(`seed {seed} Goated+=true`)
 		end
+	end)
+
+	it("can give each pack card (#205), and the first pity pack a Goated one the player doesn't own", function()
+		local starters = {}
+		for _, id in Config.Deck.StarterCards do
+			starters[id] = { level = 1, dupes = 0 }
+		end
+		local rng = Random.new(205)
+		local seen: { [string]: boolean } = {}
+		for _ = 1, 2000 do
+			for _, id in PackRoller.roll(starters, 0, rng) do
+				seen[id] = true
+			end
+		end
+		for _, id in { "SnackBreak", "MainCharacterEnergy", "UnderdogArc", "GravityIsOptional" } do
+			expect(`{id} {seen[id]}`).toBe(`{id} true`)
+		end
+		local first: { [string]: boolean } = {}
+		for _ = 1, 50 do
+			first[PackRoller.roll(starters, LAST_BEFORE_PITY, rng)[1]] = true
+		end
+		-- the two Goated pack cards so far; Perfect Dodge (#205) adds an Aura Farmer
+		expect(first).toEqual({ UnderdogArc = true, GravityIsOptional = true })
 	end)
 
 	it("treats a count past the pity pack as the pity pack (Config.Packs.PityEvery lowered later)", function()

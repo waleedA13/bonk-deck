@@ -15,6 +15,7 @@ local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local Fighters = require(script.Parent.Parent.Fighters)
 local CurseModel = require(script.Parent.CurseModel)
 
 local CurseFx = {}
@@ -116,19 +117,7 @@ function CurseFx.characterOf(id: number?): Model?
 	if id == nil then
 		return nil
 	end
-	local player = Players:GetPlayerByUserId(id)
-	if player then
-		return player.Character
-	end
-	local bots = Workspace:FindFirstChild("Bots")
-	if bots then
-		for _, model in bots:GetChildren() do
-			if model:IsA("Model") and model:GetAttribute("BotId") == id then
-				return model
-			end
-		end
-	end
-	return nil
+	return Fighters.find(id)
 end
 
 local function targetCharacter(): Model?
@@ -453,7 +442,7 @@ local function step()
 	end
 end
 
--- Applies a CurseState payload. Returns the curses that are new (the announcer calls "LeaderCursed" for them).
+-- Applies a CurseState payload. Returns the curses that are new (FxController shows the "LeaderCursed" callout for them).
 function CurseFx.onCurseState(payload: any): { string }
 	local nextState = CurseModel.read(payload)
 	local added = CurseModel.added(state, nextState)

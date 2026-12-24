@@ -184,6 +184,20 @@ describe("CardBarModel.value", function()
 		expect(CardBarModel.value("8 s: the Leader glows")).toBe("8 s")
 	end)
 
+	it("shows each pack card's number on a stacked card (#205)", function()
+		local values: { [string]: string } = {
+			SnackBreak = "+3",
+			MainCharacterEnergy = "+35%",
+			UnderdogArc = "+15%",
+			GravityIsOptional = "-75%",
+		}
+		for id, value in values do
+			local card = Cards.get(id)
+			assert(card, `{id} is missing from the catalog`)
+			expect(CardBarModel.value(CardText.effectLine(card, 1))).toBe(value)
+		end
+	end)
+
 	it("gives nothing for a line with no number in front, or no line", function()
 		expect(CardBarModel.value("No extra effect from another copy")).toBe("")
 		expect(CardBarModel.value(nil)).toBe("")

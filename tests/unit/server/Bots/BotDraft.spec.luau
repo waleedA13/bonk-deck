@@ -39,6 +39,17 @@ describe("BotDraft.themeOf", function()
 		end
 	end)
 
+	it("counts a healing card as a Tank card (#105)", function()
+		expect(BotDraft.themeOf(card("HotSpring"))).toBe("Tank")
+	end)
+
+	it("counts the pack cards (#205) as Tank, Hitter and Mover cards", function()
+		expect(BotDraft.themeOf(card("SnackBreak"))).toBe("Tank")
+		expect(BotDraft.themeOf(card("MainCharacterEnergy"))).toBe("Hitter")
+		expect(BotDraft.themeOf(card("UnderdogArc"))).toBe("Hitter")
+		expect(BotDraft.themeOf(card("GravityIsOptional"))).toBe("Mover")
+	end)
+
 	it("gives a Curse no theme", function()
 		expect(BotDraft.themeOf(card("ButterFingers"))).toBeNil()
 	end)

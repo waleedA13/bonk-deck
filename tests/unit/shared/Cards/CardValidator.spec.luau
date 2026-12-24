@@ -3,6 +3,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local Config = require(ReplicatedStorage.Shared.Config)
 local CardValidator = require(ReplicatedStorage.Shared.Cards.CardValidator)
 
 local describe = JestGlobals.describe
@@ -53,6 +54,11 @@ describe("CardValidator.validate accepts", function()
 			shield = upgrade({ { kind = "shield", amount = 30 } }),
 			streak = upgrade({ { kind = "streak", everySeconds = 3, bonus = 0.05, maxBonus = 0.3 } }),
 			weapon = upgrade({ { kind = "weapon", weapon = "NoodleSniper" } }),
+			heal = upgrade({ { kind = "heal", perSecond = 5, waitSeconds = 1, restartsOn = "Moving" } }),
+			healShooting = upgrade({ { kind = "heal", perSecond = 3, waitSeconds = 3, restartsOn = "Shooting" } }),
+			lastTwo = upgrade({ { kind = "lastTwo", bonus = 0.35 } }),
+			underdog = upgrade({ { kind = "underdog", bonus = 0.15, maxBonus = 0.3 } }),
+			glide = upgrade({ { kind = "glide", fallSpeedCut = 0.75 } }),
 			curseUses = curse({ kind = "curse", stat = "ReloadTime", mul = 1.5, uses = 2 }),
 			curseSeconds = curse({ kind = "curse", mark = "SauceTrail", seconds = 10 }),
 		}
@@ -70,6 +76,12 @@ describe("CardValidator.validate accepts", function()
 	it("a card with an image (#10)", function()
 		local card = upgrade()
 		card.image = "rbxassetid://123456789"
+		expect(CardValidator.validate(card)).toEqual({})
+	end)
+
+	it("a character card (#105)", function()
+		local card = upgrade()
+		card.character = "SirYapsalot"
 		expect(CardValidator.validate(card)).toEqual({})
 	end)
 
@@ -163,6 +175,14 @@ describe("CardValidator.validate rejects", function()
 		end
 	end)
 
+	it("a character that isn't one of ours (#105): a skin id, a typo or a wrong type", function()
+		for _, character in { "Forge", "sirYapsalot", "", true, 1 } :: { any } do
+			local card = upgrade()
+			card.character = character
+			expectProblem(card, "TestCard: character")
+		end
+	end)
+
 	it("a hand-written text field: the effect line is generated now", function()
 		local card = upgrade()
 		card.text = "+20% move speed"
@@ -236,6 +256,44 @@ describe("CardValidator.validate rejects", function()
 		expectProblem(curse({ kind = "weapon", weapon = "NoodleSniper" }), "effects[1].kind")
 	end)
 
+	it("a heal (#105) with a bad rate or wait, an unknown restart, or a wait no round is long enough for", function()
+		local function heal(changes: { [string]: any }): any
+			local effect: any = { kind = "heal", perSecond = 5, waitSeconds = 1, restartsOn = "Moving" }
+			for field, value in changes do
+				effect[field] = value
+			end
+			return effect
+		end
+		expectProblem(upgrade({ heal({ perSecond = 0 }) }), "effects[1].perSecond")
+		expectProblem(upgrade({ heal({ perSecond = 0 / 0 }) }), "effects[1].perSecond")
+		expectProblem(upgrade({ heal({ waitSeconds = 0 }) }), "effects[1].waitSeconds")
+		expectProblem(upgrade({ heal({ waitSeconds = Config.Round.RoundSeconds }) }), "effects[1].waitSeconds")
+		expectProblem(upgrade({ heal({ restartsOn = "Dancing" }) }), "effects[1].restartsOn")
+		expectProblem(
+			upgrade({ { kind = "heal", perSecond = 5, waitSeconds = 1 } }),
+			"effects[1].restartsOn is missing"
+		)
+		expectProblem(curse(heal({})), "effects[1].kind")
+	end)
+
+	it("a last two or underdog effect (#205) with a bad or missing bonus, or a max below one step", function()
+		expectProblem(upgrade({ { kind = "lastTwo", bonus = 0 } }), "effects[1].bonus")
+		expectProblem(upgrade({ { kind = "lastTwo" } }), "effects[1].bonus is missing")
+		expectProblem(upgrade({ { kind = "underdog", bonus = 0 / 0, maxBonus = 0.3 } }), "effects[1].bonus")
+		expectProblem(upgrade({ { kind = "underdog", bonus = 0.15 } }), "effects[1].maxBonus is missing")
+		expectProblem(upgrade({ { kind = "underdog", bonus = 0.15, maxBonus = 0.1 } }), "effects[1].maxBonus")
+		expectProblem(curse({ kind = "lastTwo", bonus = 0.35 }), "effects[1].kind")
+		expectProblem(curse({ kind = "underdog", bonus = 0.15, maxBonus = 0.3 }), "effects[1].kind")
+	end)
+
+	it("a glide effect (#205) with a bad or missing share, or one that stops the fall", function()
+		for _, bad in { 0, -0.75, 0 / 0, 1, 75 } do
+			expectProblem(upgrade({ { kind = "glide", fallSpeedCut = bad } }), "effects[1].fallSpeedCut")
+		end
+		expectProblem(upgrade({ { kind = "glide" } }), "effects[1].fallSpeedCut is missing")
+		expectProblem(curse({ kind = "glide", fallSpeedCut = 0.75 }), "effects[1].kind")
+	end)
+
 	it("a curse effect on an Upgrade, and an Upgrade effect on a Curse", function()
 		expectProblem(upgrade({ { kind = "curse", mark = "SauceTrail", seconds = 10 } }), "effects[1].kind")
 		expectProblem(curse({ kind = "stat", stat = "Damage", mul = 0.9 }), "effects[1].kind")
@@ -275,6 +333,16 @@ describe("CardValidator.validateAll", function()
 		local problems = CardValidator.validateAll(entries)
 		expect(#problems).toBe(1)
 		expect(string.find(problems[1], "TestCard", 1, true) ~= nil).toBe(true)
+	end)
+
+	it("rejects two cards for the same character (#105): a skin gives one card", function()
+		local one, two = upgrade(), upgrade()
+		two.id = "OtherCard"
+		one.character, two.character = "SirYapsalot", "SirYapsalot"
+		local entries = { { fileName = "TestCard", card = one }, { fileName = "OtherCard", card = two } }
+		local problems = CardValidator.validateAll(entries)
+		expect(#problems).toBe(1)
+		expect(string.find(problems[1], "SirYapsalot", 1, true) ~= nil).toBe(true)
 	end)
 
 	it("reports the problems of every card, not just the first", function()

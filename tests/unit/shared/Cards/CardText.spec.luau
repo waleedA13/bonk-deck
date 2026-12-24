@@ -159,6 +159,57 @@ describe("CardText other curse shapes", function()
 	end)
 end)
 
+describe("CardText healing cards (#105)", function()
+	local function healCard(perSecond: number, waitSeconds: number, restartsOn: string): any
+		local effect = { kind = "heal", perSecond = perSecond, waitSeconds = waitSeconds, restartsOn = restartsOn }
+		return card("Heal", "Mid", "Upgrade", { effect })
+	end
+
+	it("starts with the rate and names the wait and what restarts it", function()
+		expect(CardText.effectLine(healCard(5, 1, "Moving"))).toBe("+5 HP per second after 1 s standing still")
+		expect(CardText.effectLine(healCard(3, 3, "Shooting"))).toBe("+3 HP per second after 3 s without shooting")
+	end)
+
+	it("halves the rate on a 3rd copy, never the wait", function()
+		local snack = healCard(3, 3, "Shooting")
+		expect(CardText.effectLine(snack, 3)).toBe("+1.5 HP per second after 3 s without shooting")
+		expect(CardText.isHalfValue(snack, 3)).toBe(true)
+	end)
+end)
+
+describe("CardText round cards (#205)", function()
+	local finale = card("Finale", "Based", "Upgrade", { { kind = "lastTwo", bonus = 0.35 } })
+	local arc = card("Arc", "Goated", "Upgrade", { { kind = "underdog", bonus = 0.15, maxBonus = 0.3 } })
+
+	it("starts with the bonus and says when it counts", function()
+		expect(CardText.effectLine(finale)).toBe("+35% damage while only 2 players are left")
+		expect(CardText.effectLine(arc)).toBe("+15% damage and move speed per round behind, max +30%")
+	end)
+
+	it("halves the last two bonus on a 3rd copy", function()
+		expect(CardText.effectLine(finale, 3)).toBe("+17.5% damage while only 2 players are left")
+		expect(CardText.isHalfValue(finale, 3)).toBe(true)
+	end)
+
+	it("says a 2nd underdog copy adds nothing, never at half value", function()
+		expect(CardText.effectLine(arc, 2)).toBe("No extra effect from another copy")
+		expect(CardText.isHalfValue(arc, 3)).toBe(false)
+	end)
+end)
+
+describe("CardText slow fall cards (#205)", function()
+	local feather = card("Feather", "Goated", "Upgrade", { { kind = "glide", fallSpeedCut = 0.75 } })
+
+	it("starts with the number and says which button", function()
+		expect(CardText.effectLine(feather)).toBe("-75% fall speed while you hold jump")
+	end)
+
+	it("says a 2nd copy adds nothing, never at half value", function()
+		expect(CardText.effectLine(feather, 2)).toBe("No extra effect from another copy")
+		expect(CardText.isHalfValue(feather, 3)).toBe(false)
+	end)
+end)
+
 describe("CardText weapon cards (#177)", function()
 	local function weaponCard(weapon: string): any
 		return card(weapon, "Based", "Upgrade", { { kind = "weapon", weapon = weapon } })
