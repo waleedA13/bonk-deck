@@ -85,7 +85,7 @@ local TALL_ASPECT = 0.6 -- a screen with height to spare makes its cards up to t
 local COLUMNS = 4
 DeckBuilderScreen.CHIP_GAP = 0.03 -- of the chip row's width
 
-local BAR_GAP, BAR_EDGE = 5, 3 -- design px between two deck bars, and for the outline above and below them
+local BAR_GAP, BAR_EDGE = 5, 3 -- design px between two deck bars, and above the first for its outline
 -- Real px at the smallest text: "(PLASTIC)", the longest word in most card names, and the two that are longer.
 local LONGEST_WORD = 59
 local WIDER_WORDS: { [string]: number } = { UNDERDOG = 66, CHARACTER = 73 }
@@ -251,17 +251,15 @@ local function fitTile(tile: Tile, compact: boolean, cardWidth: number)
 	tile.strip.Size = UDim2.fromScale(0.94, 0.96 - strip)
 end
 
--- A deck bar's height and its name's box. A phone bar is narrow, so its name gets the height for two lines of the
--- smallest text ("VAMPIRE FANGS (PLASTIC)"); the cap keeps the one-line names at the size they had.
+-- A deck bar's height, its picture, count box and the name's text size.
 local function fitRow(row: Row, compact: boolean, height: number)
 	row.button.Size = UDim2.new(1, -14, 0, height)
 	-- The picture and the count box, of the bar's height: off the name on the narrowest phone's tallest bar.
 	local box = if compact then 0.62 else 0.8
 	row.window.Size = UDim2.fromScale(box, box)
 	row.count.Size = UDim2.fromScale(box, box)
-	local share = if compact then 0.94 else 0.6
-	row.name.Position = UDim2.fromScale(0.19, (1 - share) / 2)
-	row.name.Size = UDim2.fromScale(0.62, share)
+	row.name.Position = UDim2.fromScale(0.19, 0.03)
+	row.name.Size = UDim2.fromScale(0.62, 0.94) -- room for two lines: the longest names need them in a narrow window
 	local limit = row.name:FindFirstChildOfClass("UITextSizeConstraint")
 	if limit then
 		limit.MaxTextSize = if compact then 19 else 24
@@ -605,7 +603,7 @@ function DeckBuilderScreen.fit(screen: Screen)
 	screen.statusFace.Position = UDim2.new(0, left, 1, y - 6)
 	screen.statusFace.Size = UDim2.new(1, -(left + right), 0, f.height - 12)
 	-- On a phone the chip row and the counters take more of the short screen, so they stay big enough to tap
-	-- and read; the MY DECK heading goes, so two bars still show.
+	-- and read; the MY DECK heading goes, so more of the list shows.
 	local scale = HudModel.scale(screen.body.AbsoluteSize) -- the menu's own
 	local tap = math.ceil(UiStyle.MinTouch / scale) -- design px
 	local height = screen.body.AbsoluteSize.Y / scale - (f.top + bottom) -- the content's, design px
@@ -631,9 +629,7 @@ function DeckBuilderScreen.fit(screen: Screen)
 	local listTop = if compact then 0.04 else 0.135
 	screen.deck.Position = UDim2.fromScale(0.03, listTop)
 	screen.deck.Size = UDim2.fromScale(0.94, 0.975 - listTop)
-	-- A phone's deck bars are as tall as two whole ones in the list can be, up to the 44 px tap size.
-	local list = height * panel * (0.975 - listTop)
-	screen.barHeight = if compact then math.clamp((list - 2 * BAR_EDGE - BAR_GAP) // 2, 44, tap) else math.max(46, tap)
+	screen.barHeight = math.max(46, tap) -- on a short phone the second bar is cut off, which shows the list scrolls
 	for _, row in screen.rows do
 		fitRow(row, compact, screen.barHeight)
 	end

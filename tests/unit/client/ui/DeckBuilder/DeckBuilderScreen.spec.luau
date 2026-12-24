@@ -156,15 +156,8 @@ describe("DeckBuilderScreen", function()
 
 	it("keeps phone words whole and phone buttons big enough to tap", function()
 		-- real px free under the top bar: the smallest phone, the Galaxy A06, a taller one,
-		-- and the narrowest one with height to spare. Each with the least height of a deck bar there.
-		for size, least in
-			{
-				[Vector2.new(568, 262)] = 34,
-				[Vector2.new(705, 280)] = 39,
-				[Vector2.new(669, 338)] = 44,
-				[Vector2.new(568, 320)] = 44,
-			}
-		do
+		-- and the narrowest one with height to spare
+		for _, size in { Vector2.new(568, 262), Vector2.new(705, 280), Vector2.new(669, 338), Vector2.new(568, 320) } do
 			local gui, body = menuBody(size)
 			local scale = HudModel.scale(size)
 			local screen = DeckBuilderScreen.new(body, parts(), NO_OP)
@@ -182,12 +175,12 @@ describe("DeckBuilderScreen", function()
 			expect(screen.status.AbsoluteSize.Y >= 28).toBe(true)
 			local title = screen.counters.brainrot.title.AbsoluteSize
 			expect(title.X >= 60 and title.Y >= 14).toBe(true)
-			-- two whole deck bars, 44 px each where the list is tall enough, with nothing over the name
+			-- deck bars of 44 px with half of the second one in view, and nothing over the name
 			local _, row = next(screen.rows)
 			local r = row :: any
 			local bar = r.button.Size.Y.Offset
-			expect(3 + 2 * bar + 5 + 3 <= screen.deck.AbsoluteSize.Y / scale + 0.5).toBe(true)
-			expect(bar * scale >= least).toBe(true)
+			expect(3 + 1.5 * bar + 5 <= screen.deck.AbsoluteSize.Y / scale).toBe(true)
+			expect(bar * scale >= 44).toBe(true)
 			local wide = screen.deck.AbsoluteSize.X / scale - 14
 			expect(0.02 * wide + r.window.Size.Y.Scale * bar <= r.name.Position.X.Scale * wide).toBe(true)
 			local nameEnd = (r.name.Position.X.Scale + r.name.Size.X.Scale) * wide
@@ -226,7 +219,9 @@ describe("DeckBuilderScreen", function()
 		DeckBuilderScreen.draw(screen, builder(), { text = "READY TO SAVE", kind = "Ready", canSave = true })
 		expect(screen.compact).toBe(false)
 		local _, row = next(screen.rows)
-		expect((row :: any).button.Size.Y.Offset * HudModel.scale(size) >= 44).toBe(true)
+		local bar = (row :: any).button.Size.Y.Offset * HudModel.scale(size)
+		expect(bar >= 44).toBe(true)
+		expect((row :: any).name.Size.Y.Scale * bar >= 34).toBe(true) -- two lines of 14 px, for the longest names
 		gui:Destroy()
 	end)
 
@@ -254,15 +249,13 @@ describe("DeckBuilderScreen", function()
 		end
 	end)
 
-	it("switches to the phone wording and taller deck names when a drawn deck becomes phone sized", function()
+	it("switches to the phone wording when a drawn deck becomes phone sized", function()
 		local gui = Instance.new("ScreenGui")
 		local body = Instance.new("Frame")
 		body.Size = UDim2.fromOffset(1280, 720)
 		body.Parent = gui
 		local screen = DeckBuilderScreen.new(body, parts(), NO_OP)
 		DeckBuilderScreen.draw(screen, builder(), { text = "READY TO SAVE", kind = "Ready", canSave = true })
-		local _, row = next(screen.rows)
-		local before = (row :: any).name.Size.Y.Scale
 		local long, short = screen.tiles.VampireFangs, screen.tiles.BananaDrop
 		expect(long.name.Size.Y.Scale > short.name.Size.Y.Scale).toBe(true) -- a tablet's card is narrow too
 		body.Size = UDim2.fromOffset(844, 390)
@@ -270,7 +263,6 @@ describe("DeckBuilderScreen", function()
 		for _, tile in screen.tiles do
 			expect(string.find(tile.strip.Text, "ADD") == nil).toBe(true) -- the word pushed the count off the strip
 		end
-		expect((row :: any).name.Size.Y.Scale > before).toBe(true) -- room for two lines
 		expect(long.name.Size.Y.Scale > short.name.Size.Y.Scale).toBe(true) -- three words, three lines
 		DeckBuilderScreen.destroy(screen)
 		gui:Destroy()
