@@ -1,0 +1,127 @@
+--!strict
+-- The winner's victory pose (#25) on a small stand-in for an R15 body: the same pose whatever the body was doing.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
+
+local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local WinnerPose = require(StarterPlayer.StarterPlayerScripts.Client.ui.Awards.WinnerPose)
+
+local describe = JestGlobals.describe
+local it = JestGlobals.it
+local expect = JestGlobals.expect
+
+-- Each joint: its name, the two parts, and where it sits on them (a blocky R15 body's numbers).
+local JOINTS: { { any } } = {
+	{ "Root", "HumanoidRootPart", "LowerTorso", Vector3.new(0, -1, 0), Vector3.new(0, -0.2, 0) },
+	{ "Waist", "LowerTorso", "UpperTorso", Vector3.new(0, 0.2, 0), Vector3.new(0, -0.8, 0) },
+	{ "Neck", "UpperTorso", "Head", Vector3.new(0, 0.8, 0), Vector3.new(0, -0.6, 0) },
+	{ "RightShoulder", "UpperTorso", "RightUpperArm", Vector3.new(1, 0.56, 0), Vector3.new(-0.5, 0.39, 0) },
+	{ "RightElbow", "RightUpperArm", "RightLowerArm", Vector3.new(0, -0.33, 0), Vector3.new(0, 0.26, 0) },
+	{ "RightWrist", "RightLowerArm", "RightHand", Vector3.new(0, -0.5, 0), Vector3.new(0, 0.13, 0) },
+	{ "LeftShoulder", "UpperTorso", "LeftUpperArm", Vector3.new(-1, 0.56, 0), Vector3.new(0.5, 0.39, 0) },
+	{ "LeftElbow", "LeftUpperArm", "LeftLowerArm", Vector3.new(0, -0.33, 0), Vector3.new(0, 0.26, 0) },
+	{ "LeftWrist", "LeftLowerArm", "LeftHand", Vector3.new(0, -0.5, 0), Vector3.new(0, 0.13, 0) },
+	{ "RightHip", "LowerTorso", "RightUpperLeg", Vector3.new(0.5, -0.2, 0), Vector3.new(0, 0.42, 0) },
+}
+
+-- `upgraded`: with the joints avatars get from 2027 (AnimationConstraint between attachments).
+local function rig(upgraded: boolean?): Model
+	local body = Instance.new("Model")
+	local function part(name: string): BasePart
+		local found = body:FindFirstChild(name)
+		if found then
+			return found :: BasePart
+		end
+		local new = Instance.new("Part")
+		new.Name = name
+		new.Size = Vector3.one
+		new.Parent = body
+		return new
+	end
+	for _, joint in JOINTS do
+		local a, b = part(joint[2]), part(joint[3])
+		if upgraded then
+			local from, to = Instance.new("Attachment"), Instance.new("Attachment")
+			from.Position, to.Position = joint[4], joint[5]
+			from.Parent, to.Parent = a, b
+			local link = Instance.new("AnimationConstraint")
+			link.Name = joint[1]
+			link.Attachment0, link.Attachment1 = from, to
+			link.Parent = b
+		else
+			local link = Instance.new("Motor6D")
+			link.Name = joint[1]
+			link.C0, link.C1 = CFrame.new(joint[4]), CFrame.new(joint[5])
+			link.Part0, link.Part1 = a, b
+			link.Parent = b
+		end
+	end
+	return body
+end
+
+local function at(body: Model, name: string): Vector3
+	return (body:FindFirstChild(name) :: BasePart).Position
+end
+
+describe("WinnerPose.apply", function()
+	it("raises one fist beside the head and flexes the other at the shoulder", function()
+		local body = rig()
+		WinnerPose.apply(body)
+		local head, chest = at(body, "Head"), at(body, "UpperTorso")
+		expect(at(body, "RightHand").Y).toBeGreaterThan(head.Y + 0.4)
+		expect(at(body, "RightHand").X).toBeGreaterThan(head.X + 0.8) -- clear of the face
+		expect(at(body, "LeftHand").Y).toBeGreaterThan(chest.Y)
+		expect(at(body, "LeftHand").Y).toBeLessThan(head.Y)
+		expect(at(body, "LeftHand").Z).toBeLessThan(chest.Z) -- characters face -Z: in front of them
+		expect(head.Y).toBeGreaterThan(chest.Y + 1)
+	end)
+
+	it("is the same for a body that lies limp on the floor", function()
+		local standing, limp = rig(), rig()
+		for i, item in limp:GetDescendants() do
+			if item:IsA("Motor6D") then
+				item.Enabled = false
+			elseif item:IsA("BasePart") then
+				item.CFrame = CFrame.new(i % 3, 0, i % 5) * CFrame.Angles(i, 2 * i, 0)
+			end
+		end
+		WinnerPose.apply(standing)
+		WinnerPose.apply(limp)
+		for _, name in { "Head", "RightHand", "LeftHand", "RightUpperLeg" } do
+			local a = at(standing, name) - at(standing, "HumanoidRootPart")
+			local b = at(limp, name) - at(limp, "HumanoidRootPart")
+			expect((a - b).Magnitude).toBeLessThan(0.01)
+		end
+	end)
+
+	it("is the same on an avatar with the new joints", function()
+		local old, new = rig(), rig(true)
+		WinnerPose.apply(old)
+		WinnerPose.apply(new)
+		expect((at(old, "RightHand") - at(new, "RightHand")).Magnitude).toBeLessThan(0.01)
+		expect((at(old, "RightHand") - at(old, "Head")).Magnitude).toBeGreaterThan(0.8) -- and it is a pose
+	end)
+
+	it("keeps a hat on the head, also when its weld starts at the hat", function()
+		local body = rig()
+		local hat = Instance.new("Part")
+		hat.Name = "Handle"
+		hat.Parent = body
+		local weld = Instance.new("Weld")
+		weld.Part0, weld.Part1 = hat, body:FindFirstChild("Head") :: BasePart
+		weld.C1 = CFrame.new(0, 0.7, 0)
+		weld.Parent = hat
+		WinnerPose.apply(body)
+		local head = body:FindFirstChild("Head") :: BasePart
+		expect((head.CFrame:PointToObjectSpace(hat.Position) - Vector3.new(0, 0.7, 0)).Magnitude).toBeLessThan(0.01)
+	end)
+
+	it("leaves a body without a root alone", function()
+		local body = Instance.new("Model")
+		local head = Instance.new("Part")
+		head.Position = Vector3.new(1, 2, 3)
+		head.Parent = body
+		WinnerPose.apply(body)
+		expect(head.Position).toEqual(Vector3.new(1, 2, 3))
+	end)
+end)

@@ -130,6 +130,36 @@ describe("AwardsScreen", function()
 		expect(head:FindFirstChildOfClass("Sound")).never.toBeNil() -- the real one keeps its own
 	end)
 
+	it("shows the winner big, from the waist up, whatever hat or wings they wear", function()
+		-- How much of the picture the head fills, top to bottom.
+		local function headShare(): number
+			local view = screen.gui:FindFirstChild("View", true) :: ViewportFrame
+			local copy = view:FindFirstChildOfClass("Model") :: Model
+			local head = copy:FindFirstChild("Head") :: BasePart
+			local camera = view.CurrentCamera :: Camera
+			local away = math.abs(camera.CFrame.Position.Z - head.Position.Z)
+			return head.Size.Y / (2 * away * math.tan(math.rad(camera.FieldOfView / 2)))
+		end
+		local head = standBot("Head")
+		local bot = head.Parent :: Model
+		head.Size = Vector3.one * 1.2
+		head.Position = Vector3.new(0, 4.6, 0)
+		local function add(name: string, size: Vector3, position: Vector3)
+			local part = Instance.new("Part")
+			part.Name, part.Size, part.Position, part.Anchored = name, size, position, true
+			part.Parent = bot
+		end
+		add("UpperTorso", Vector3.new(2, 1.6, 1), Vector3.new(0, 3.2, 0))
+		add("RightFoot", Vector3.new(1, 0.3, 1), Vector3.new(0.5, 0.15, 0))
+		show("botWinner")
+		local bare = headShare()
+		expect(bare).toBeGreaterThan(0.3)
+		add("Hat", Vector3.new(1, 3, 1), Vector3.new(0, 6.7, 0))
+		add("Wings", Vector3.new(8, 4, 3), Vector3.new(0, 4, 2))
+		show("botWinner")
+		expect(headShare()).toBeCloseTo(bare, 3)
+	end)
+
 	it("gives each of the six trays its own stand-in while no trophy is uploaded", function()
 		local real = table.clone(AwardsScreen.Images)
 		for id in real do
@@ -350,7 +380,7 @@ describe("AwardsScreen", function()
 		expect(find(body, "Crown").Visible).toBe(false)
 		at(AwardsMotion.HIT)
 		expect(find(body, "Crown").Visible).toBe(true)
-		expect(find(body, "Crown").Position.Y.Scale).toBeCloseTo(0.23, 3)
+		expect(find(body, "Crown").Position.Y.Scale).toBeCloseTo(0.25, 3)
 		moving:hide()
 	end)
 
