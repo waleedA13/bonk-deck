@@ -7,9 +7,11 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local Cards = require(ReplicatedStorage.Shared.Cards)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local CalloutRules = require(StarterPlayer.StarterPlayerScripts.Client.ui.Callouts.CalloutRules)
 local CardArt = require(StarterPlayer.StarterPlayerScripts.Client.ui.CardIcons.CardArt)
 local Hud = require(StarterPlayer.StarterPlayerScripts.Client.ui.Hud)
 local HudModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.HudModel)
+local StormMath = require(StarterPlayer.StarterPlayerScripts.Client.vfx.StormMath)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -56,6 +58,20 @@ describe("Hud layout", function()
 		expect(edge.ResetOnSpawn).toBe(false)
 	end)
 
+	it("draws the storm arrow in front of the HUD, the weapon strip and the touch buttons, under the rest", function()
+		local layer = hud.warningArrow:FindFirstAncestorOfClass("ScreenGui") :: ScreenGui
+		expect(layer).never.toBeNil()
+		expect(layer.Name).toBe("StormArrow") -- MenuController hides it by this name
+		expect(layer.Parent).toBe(holder)
+		expect(layer.DisplayOrder).toBeGreaterThan(hud.gui.DisplayOrder) -- the strip and the buttons share the HUD's
+		-- The pop-up lines share its spot on a short phone, and people with the sound off read them. The map vote, the
+		-- draft and the menus are higher still.
+		expect(layer.DisplayOrder).toBeLessThan(CalloutRules.layer("Knockout"))
+		expect(layer.ScreenInsets).toBe(Enum.ScreenInsets.None)
+		expect(layer.ResetOnSpawn).toBe(false)
+		expect(hud.edgeGui.DisplayOrder).toBeLessThan(hud.gui.DisplayOrder) -- the red band stays behind
+	end)
+
 	it("puts the round pill top-centre, the owned cards top-left and HP bottom-left", function()
 		expect(hud.pill.AnchorPoint).toEqual(Vector2.new(0.5, 0))
 		expect(hud.pill.Position.X.Scale).toBe(0.5)
@@ -90,7 +106,7 @@ describe("Hud layout", function()
 	end)
 
 	it("has nothing that takes a tap, so the thumbstick and camera drag work everywhere", function()
-		for _, gui in { hud.gui, hud.edgeGui } do
+		for _, gui in holder:GetChildren() do
 			for _, d in gui:GetDescendants() do
 				if d:IsA("GuiObject") then
 					expect(d.Active).toBe(false)
@@ -258,6 +274,41 @@ describe("Hud setters", function()
 		expect(hud.warningArrow:IsA("TextLabel")).toBe(false) -- drawn, never a typed ">"
 		Hud.setStormWarning(hud, false, nil, nil)
 		expect(hud.warning.Visible).toBe(false)
+		expect(hud.warningArrow.Visible).toBe(false)
+	end)
+
+	it("takes the arrow away with the warning, even when told where it was", function()
+		Hud.setStormWarning(hud, true, Vector2.new(40, 300), 180)
+		Hud.setStormWarning(hud, false, Vector2.new(40, 300), 180)
+		expect(hud.warningArrow.Visible).toBe(false)
+	end)
+
+	it("reads the arrow's room off the drawn HUD, in the arrow layer's own pixels", function()
+		-- A Galaxy A06: the whole-screen layer starts 47 px left of and 58 px above the HUD's safe area.
+		local function drawn(x: number, y: number, width: number, height: number): any
+			return { AbsolutePosition = Vector2.new(x, y), AbsoluteSize = Vector2.new(width, height) }
+		end
+		local fake: any =
+			{ arrowGui = drawn(-47, -58, 799, 359), root = drawn(0, 0, 705, 280), vitals = drawn(6, 69, 225, 31.5) }
+		local room = Hud.arrowRoom(fake, 92)
+		expect(room.bar).toEqual(Rect.new(53, 127, 278, 158.5))
+		expect(room.floor).toBe(263 - StormMath.ARROW_REACH) -- the strip's top edge there is at 263
+	end)
+
+	it("knows how far the drawn arrow reaches from its middle, turned any way", function()
+		local reach = 0
+		for _, bar in hud.warningArrow:GetChildren() do
+			if bar:IsA("Frame") then
+				local half = Vector2.new(bar.Size.X.Scale, bar.Size.Y.Scale) / 2 -- a bar with round ends
+				local along = math.rad(bar.Rotation)
+				local tip = Vector2.new(math.cos(along), math.sin(along)) * (half.X - half.Y)
+				local middle = Vector2.new(bar.Position.X.Scale - 0.5, bar.Position.Y.Scale - 0.5)
+				reach = math.max(reach, (middle + tip).Magnitude + half.Y, (middle - tip).Magnitude + half.Y)
+			end
+		end
+		reach *= hud.warningArrow.Size.X.Offset
+		expect(reach).toBeGreaterThan(30)
+		expect(reach).toBeLessThanOrEqual(StormMath.ARROW_REACH)
 	end)
 
 	it("keeps the band but drops the arrow when the safe zone is on screen (nothing to point at)", function()
