@@ -26,7 +26,7 @@ Every piece of work is a GitHub issue. Each issue says **what order** it's done 
 | `status: in review` | A ready (non-draft) PR is open for it and waits for review or merge. Also on that PR. |
 | `needs: owner` | Only the owner (waleedA13) can do it: accounts, money, keys, posting |
 | `role: programmer` | Programmer, hatimthegoat-ui: server and shared gameplay scripts (weapons and hit validation, card engine, rounds, draft, Leader and Curses, bots), data saving, the shared remotes module, analytics, bug fixing, player animations, the first-person view (the held weapon's pose and its fire, reload, aim and swap motion), sound effects (finding, editing, uploading and wiring; feel picks), the Practice Range server |
-| `role: feel` | Feel / front end, shakoifish-dotcom: UI (HUD, draft screen, spectator camera, settings, awards screen), VFX, hit feedback, mobile layout and aim-assist tuning, character skins, announcer lines, music and ambience, picking every sound take that ships |
+| `role: feel` | Feel / front end, shakoifish-dotcom: UI (HUD, draft screen, spectator camera, settings, awards screen), VFX, hit feedback, mobile layout and aim-assist tuning, character skins, music and ambience, picking every sound take that ships |
 | `role: world & art` | World / art, waleedA13: Cafeteria Clash map and its interactive props, weapon models, card art icons, cosmetic shop items, store icon, thumbnails, trailer |
 
 Milestone: `Launch week (14 to 20 Dec)`. HANDOFF §2 has the full list of what each role owns.

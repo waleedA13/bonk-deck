@@ -4,8 +4,8 @@
 --   PC       mouse wheel switches, keys 3 to 7 jump to a card, F uses it (1 and 2 are the weapons, Q and E taken)
 --   Gamepad  D-pad left and right switch, D-pad up uses
 --   Touch    tap a card to switch to it, tap the lifted card to use it
--- Until #105's PlayCard remote exists nothing is sent: `setSender` is where it will plug in, and only the Studio
--- preview (DraftPreview) deals this bar a hand. The bar hides behind the main menu and the draft.
+-- It knows no remotes: HandClient (#105) deals it the server's hand and sends the plays, and the Studio preview
+-- (DraftPreview) stands in for both. The bar hides behind the main menu and the draft.
 
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
