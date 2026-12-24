@@ -304,12 +304,10 @@ function LauncherGooModel.bridge(i: number, t: number, share: number, flies: boo
 	return { offset = from + line.Unit * length / 2, size = Vector3.new(thin, thin, length), along = line.Unit }
 end
 
--- The puddle: layer 1 is the darker edge, layer 2 the pink on top of it, a little smaller.
-function LauncherGooModel.puddle(layer: number, t: number, calm: boolean): Blob
-	local wide = keyed(if calm then CALM_PUDDLE else PUDDLE, t, 2) * (if layer == 1 then 1 else 0.975)
-	local bottom = if layer == 1 then 0.015 else 0.075
-	local tall = (if layer == 1 then 0.5 else 0.6) * math.min(wide / 11, 1)
-	return { offset = UP * (bottom + tall / 2), size = Vector3.new(wide, tall, wide), along = Vector3.zAxis }
+function LauncherGooModel.puddle(t: number, calm: boolean): Blob
+	local wide = keyed(if calm then CALM_PUDDLE else PUDDLE, t, 2)
+	local tall = 0.5 * math.min(wide / 11, 1)
+	return { offset = UP * (0.015 + tall / 2), size = Vector3.new(wide, tall, wide), along = Vector3.zAxis }
 end
 
 -- The whole splat's scale over its last half second; `alpha` runs 1 to 0.

@@ -1,13 +1,13 @@
 --!strict
 -- Draws the jelly's blast and splat (#157) from LauncherGooModel's shapes: parts made once per launcher and reused, so a
--- launch creates nothing. Glossy and solid, not sprites: they take the map's light, which is what makes them look 3D.
--- The torn sheets and the puddle are the art's meshes (ReplicatedStorage.Weapons, white, tinted here, with one skin: a
--- SurfaceAppearance, deep where the jelly is thick). Without them the puddle is a flat ball and there are no sheets. No lights, no collisions, no queries.
+-- launch creates nothing. Every piece is one of the art's meshes (ReplicatedStorage.Weapons, white parts), which carries its
+-- own look: two flat pinks and a glint painted on, and an ink outline modelled round it (a slightly bigger shell, inside
+-- out). So nothing is tinted here. Without them a piece is a plain ball, and there are no sheets. No lights, no collisions,
+-- no queries.
 -- Spec: tests/unit/client/vfx/LauncherFx.spec.luau
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local LauncherFxModel = require(script.Parent.LauncherFxModel)
 local LauncherGooModel = require(script.Parent.LauncherGooModel)
 
@@ -16,31 +16,15 @@ local LauncherGoo = {}
 -- Models with one MeshPart `Mesh`, as the other projectiles. Base on the floor side, the sheet's curl towards its front.
 LauncherGoo.SHEET_PREFAB = "JellyFold"
 LauncherGoo.PUDDLE_PREFAB = "JellyPuddle"
-LauncherGoo.SHINE = 0.12 -- Reflectance: wet, not a mirror
+LauncherGoo.DROP_PREFAB = "JellyDrop" -- stretched, it is a strand too
 -- Deeper than the ring's BerryMilk, which reads as chewing gum on something this big. Not red: a red splat reads as blood.
-LauncherGoo.COLOR = Color3.fromHex("#FA5091")
-local SEE_THROUGH = 0.02 -- the least Transparency at which Roblox blends a skin's thin edges instead of cutting them off
+LauncherGoo.COLOR = Color3.fromHex("#FA5091") -- the light one of the two painted pinks: spray, sparks and stand-ins
 local THIN = 0.05 -- a part can't be thinner
-
--- One tint per piece, all from the one jelly pink: the thin sheets lighter (their skin darkens them again where they are
--- thick), what lies below and behind darker, so the blast has a light and a dark side before the map's light adds its own.
-local COLOR = LauncherGoo.COLOR
-local hue, saturation, value = COLOR:ToHSV()
-local function paler(share: number): Color3
-	return COLOR:Lerp(Color3.new(1, 1, 1), share)
-end
-local LIGHT, PALE = paler(0.18), paler(0.3)
-local DEEP = Color3.fromHSV(hue, math.min(1, saturation * 1.3), value * 0.8)
-local PAINT = UiStyle.World.BerryMilk -- what the flying jelly's mesh is painted; its part's colour multiplies that
-local REPAINT = Color3.new(COLOR.R / PAINT.R, COLOR.G / PAINT.G, COLOR.B / PAINT.B)
-local SHEET_TINTS = { PALE, paler(0.45), LIGHT, paler(0.12) }
-local BRIDGE_TINTS = { PALE, LIGHT, LIGHT }
-local DROP_TINTS = { COLOR, PALE, LIGHT, COLOR, LIGHT, PALE, COLOR }
 
 export type Goo = {
 	folder: Folder,
 	jelly: BasePart, -- the one that flew: it is the blast's middle, then the splat's mound
-	puddles: { BasePart },
+	puddle: BasePart,
 	sheets: { BasePart },
 	bridges: { BasePart },
 	drops: { BasePart },
@@ -68,8 +52,8 @@ local function meshOf(prefab: string): BasePart?
 	return if mesh and mesh:IsA("BasePart") then mesh else nil
 end
 
--- One piece of jelly: a copy of the art's mesh when the place has it, else a ball. No `tint`: the jelly that flies.
-function LauncherGoo.piece(name: string, prefab: string?, tint: Color3?): BasePart
+-- One piece of jelly: a copy of the art's mesh when the place has it, else a ball.
+function LauncherGoo.piece(name: string, prefab: string?): BasePart
 	local mesh = if prefab then meshOf(prefab) else nil
 	local part: BasePart
 	if mesh then
@@ -77,19 +61,10 @@ function LauncherGoo.piece(name: string, prefab: string?, tint: Color3?): BasePa
 	else
 		part = Instance.new("Part")
 		part.Size = LauncherGooModel.REST
+		part.Color = LauncherGoo.COLOR
 		local round = Instance.new("SpecialMesh") -- a Ball part can't be squashed
 		round.MeshType = Enum.MeshType.Sphere
 		round.Parent = part
-	end
-	if tint or not mesh then
-		part.Color = tint or COLOR
-		part.Reflectance = LauncherGoo.SHINE
-	else
-		part.Color = REPAINT
-	end
-	local skin = part:FindFirstChildOfClass("SurfaceAppearance")
-	if skin and tint then
-		skin.Color = tint -- a skin hides the part's own colour
 	end
 	part.Name = name
 	LauncherGoo.prop(part)
@@ -99,10 +74,10 @@ end
 function LauncherGoo.new(name: string, jelly: BasePart, counts: LauncherFxModel.Counts): Goo
 	local folder = Instance.new("Folder")
 	folder.Name = name
-	local function set(pieceName: string, tints: { Color3 }, count: number, prefab: string?): { BasePart }
+	local function set(pieceName: string, count: number, prefab: string): { BasePart }
 		local parts = {}
 		for i = 1, count do
-			local part = LauncherGoo.piece(`{pieceName}{i}`, prefab, tints[i])
+			local part = LauncherGoo.piece(`{pieceName}{i}`, prefab)
 			part.Transparency = 1
 			part.Parent = folder
 			table.insert(parts, part)
@@ -113,10 +88,10 @@ function LauncherGoo.new(name: string, jelly: BasePart, counts: LauncherFxModel.
 	return {
 		folder = folder,
 		jelly = jelly,
-		puddles = set("Puddle", { DEEP, paler(0.16) }, 2, LauncherGoo.PUDDLE_PREFAB),
-		sheets = set("Sheet", SHEET_TINTS, if torn then counts.sheets else 0, LauncherGoo.SHEET_PREFAB),
-		bridges = set("Bridge", BRIDGE_TINTS, if torn then counts.bridges else 0),
-		drops = set("Drop", DROP_TINTS, counts.drops),
+		puddle = set("Puddle", 1, LauncherGoo.PUDDLE_PREFAB)[1],
+		sheets = set("Sheet", if torn then counts.sheets else 0, LauncherGoo.SHEET_PREFAB),
+		bridges = set("Bridge", if torn then counts.bridges else 0, LauncherGoo.DROP_PREFAB),
+		drops = set("Drop", counts.drops, LauncherGoo.DROP_PREFAB),
 		at = CFrame.identity,
 		view = LauncherGooModel.view(math.huge),
 		shares = {},
@@ -125,13 +100,13 @@ function LauncherGoo.new(name: string, jelly: BasePart, counts: LauncherFxModel.
 	}
 end
 
-local function show(part: BasePart, at: CFrame, blob: LauncherGooModel.Blob?, scale: number, transparency: number?)
+local function show(part: BasePart, at: CFrame, blob: LauncherGooModel.Blob?, scale: number)
 	if blob == nil or math.min(blob.size.X, blob.size.Y, blob.size.Z) * scale < THIN then
 		part.Transparency = 1
 		return
 	end
 	local offset = blob.offset * scale
-	part.Transparency = transparency or 0
+	part.Transparency = 0
 	part.Size = blob.size * scale
 	part.CFrame = at * CFrame.lookAt(offset, offset + blob.along)
 end
@@ -182,11 +157,9 @@ function LauncherGoo.splat(goo: Goo, t: number, alpha: number, radius: number, c
 	goo.still = still
 	local at, scale = goo.at, radius / LauncherGooModel.RADIUS * LauncherGooModel.shrink(alpha)
 	show(goo.jelly, at, LauncherGooModel.core(t, goo.view, calm), scale)
-	for i, part in goo.puddles do
-		show(part, at, LauncherGooModel.puddle(i, t, calm), scale)
-	end
+	show(goo.puddle, at, LauncherGooModel.puddle(t, calm), scale)
 	for i, part in goo.sheets do
-		show(part, at, if calm then nil else LauncherGooModel.sheet(i, t, goo.shares[i]), scale, SEE_THROUGH)
+		show(part, at, if calm then nil else LauncherGooModel.sheet(i, t, goo.shares[i]), scale)
 	end
 	for i, part in goo.bridges do
 		show(part, at, if calm then nil else LauncherGooModel.bridge(i, t, goo.shares[i], goo.flying[i]), scale)

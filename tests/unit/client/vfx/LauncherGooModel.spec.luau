@@ -204,7 +204,7 @@ describe("LauncherGooModel.sheet", function()
 
 	it("stands in the puddle, not on the bare floor", function()
 		local tallest = Goo.sheet(1, 0.12, 1) :: any
-		expect(boxReach(tallest)).toBeLessThan(Goo.puddle(1, 0.12, false).size.X / 2)
+		expect(boxReach(tallest)).toBeLessThan(Goo.puddle(0.12, false).size.X / 2)
 	end)
 
 	it("is lower for a smaller share and gone at none", function()
@@ -350,20 +350,19 @@ describe("LauncherGooModel.bridge", function()
 end)
 
 describe("LauncherGooModel splat", function()
-	it("spreads out inside the ring, the pink on top a little smaller than the dark edge", function()
+	it("spreads out inside the ring, on the floor", function()
 		for _, calm in { false, true } do
 			for step = 0, 60 do
-				local low, high = Goo.puddle(1, step / 50, calm), Goo.puddle(2, step / 50, calm)
-				expect(low.size.X / 2).toBeLessThanOrEqual(RADIUS)
-				expect(high.size.X).toBeLessThan(low.size.X)
-				expect(high.offset.Y + high.size.Y / 2).toBeGreaterThan(low.offset.Y + low.size.Y / 2)
+				local puddle = Goo.puddle(step / 50, calm)
+				expect(puddle.size.X / 2).toBeLessThanOrEqual(RADIUS)
+				expect(puddle.offset.Y - puddle.size.Y / 2).toBeCloseTo(0.015, 5)
 			end
-			expect(Goo.puddle(1, Goo.SETTLED, calm).size.X).toBeGreaterThan(13)
+			expect(Goo.puddle(Goo.SETTLED, calm).size.X).toBeGreaterThan(13)
 		end
 	end)
 
 	it("has the jelly's own mound standing out of the middle", function()
-		local mound, puddle = Goo.core(Goo.SETTLED, FAR, false), Goo.puddle(2, Goo.SETTLED, false)
+		local mound, puddle = Goo.core(Goo.SETTLED, FAR, false), Goo.puddle(Goo.SETTLED, false)
 		expect(mound.offset.Y + mound.size.Y / 2).toBeGreaterThan(puddle.offset.Y + puddle.size.Y / 2 + 0.2)
 		expect(mound.size.X).toBeLessThan(puddle.size.X / 2)
 	end)
@@ -376,7 +375,7 @@ describe("LauncherGooModel splat", function()
 						return Goo.core(t, FAR, calm)
 					end,
 					function(t: number): any
-						return Goo.puddle(1, t, calm)
+						return Goo.puddle(t, calm)
 					end,
 					function(t: number): any
 						return Goo.drop(1, t, true, calm)
