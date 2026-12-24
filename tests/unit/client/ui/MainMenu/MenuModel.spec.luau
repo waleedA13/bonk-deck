@@ -150,6 +150,26 @@ describe("MenuModel.layout", function()
 	end)
 end)
 
+describe("MenuModel.shot", function()
+	it("takes a map's own MenuCamera part first, then our spot for that map, else nothing", function()
+		local map = Instance.new("Folder")
+		map.Name = "PoolParty"
+		expect(MenuModel.shot(nil)).toBeNil()
+		expect(MenuModel.shot(map)).toBeNil()
+		for _, name in { MenuModel.MAP_NAME, "GrandmasBackyard" } do
+			map.Name = name
+			local shot = MenuModel.shot(map) :: CFrame
+			expect(shot.Position.Y >= 10).toBe(true) -- over the heads of the players down there
+		end
+		local spot = Instance.new("Part")
+		spot.Name = "MenuCamera"
+		spot.CFrame = CFrame.new(1, 2, 3)
+		spot.Parent = map
+		expect(MenuModel.shot(map)).toEqual(CFrame.new(1, 2, 3))
+		map:Destroy()
+	end)
+end)
+
 describe("MenuModel.stagger", function()
 	it("delays each item by one step", function()
 		expect(MenuModel.stagger(3, 0.05)).toEqual({ 0, 0.05, 0.1 })

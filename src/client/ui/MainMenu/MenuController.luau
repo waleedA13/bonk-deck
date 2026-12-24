@@ -99,7 +99,7 @@ end
 
 -- What the match draws all the time, over the world. These exist by now: the menu starts last (init.client.luau).
 function MenuController.showMatch(playerGui: Instance, visible: boolean)
-	for _, name in { "Hud", "HudEdge", "TouchControls", "KillFeed", "LeaderArrow" } do
+	for _, name in { "Hud", "HudEdge", "TouchControls", "KillFeed", "LeaderArrow", "BonkCallouts" } do
 		local gui = playerGui:FindFirstChild(name)
 		if gui and gui:IsA("ScreenGui") then
 			gui.Enabled = visible
@@ -256,15 +256,7 @@ local function aimBackdrop(open: boolean)
 		camera.CameraType = Enum.CameraType.Custom
 		return
 	end
-	local map = Workspace:FindFirstChild(MenuModel.mapName())
-	-- A map can carry its own `MenuCamera` part; the fixed spot only fits Cafeteria Clash.
-	local spot = map and map:FindFirstChild("MenuCamera", true)
-	local from: CFrame = backdrop or camera.CFrame
-	if spot and spot:IsA("BasePart") then
-		from = spot.CFrame
-	elseif map and map.Name == MenuModel.MAP_NAME then
-		from = CFrame.lookAt(MenuModel.BACKDROP_EYE, MenuModel.BACKDROP_TARGET)
-	end
+	local from: CFrame = MenuModel.shot(Workspace:FindFirstChild(MenuModel.mapName())) or backdrop or camera.CFrame
 	backdrop = from
 	camera.CameraType = Enum.CameraType.Scriptable
 	camera.CFrame = CFrame.new(from.Position) * CFrame.Angles(math.rad(90), 0, 0)
