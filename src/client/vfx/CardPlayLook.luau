@@ -17,6 +17,7 @@ local GAP = 0.005 -- s between one chunk and the next
 local SAG = 0.08 -- studs the chunks dip on the way, under the crosshair
 local BURST = 0.16
 local BEHIND = 0.15 -- studs an after-image stays behind the card, which tips towards you as it swings
+local BOX_X, BOX_Y = 0.16, 0.2 -- the crosshair box that stays clear, in half screens
 local LAYERS = { 1, 0.84, 0.5 } -- the ink, colour and white star's size: the ink only shows as an outline
 
 -- A chunk's place on the card, in parts of it from its top left corner. Uneven, so it breaks and is not sliced.
@@ -91,6 +92,34 @@ function CardPlayLook.flight(
 	}
 end
 
+-- How big the ink star gets for a card of `pips`
+local function starSize(pips: number): number
+	return 0.72 + 0.07 * pips
+end
+
+-- (x, y), `depth` in front of your eyes, moved just far enough that the biggest burst there stays out of the crosshair
+-- box. `tan`: of half the field of view; `scale`: the gun's.
+function CardPlayLook.clear(
+	x: number,
+	y: number,
+	depth: number,
+	tan: number,
+	aspect: number,
+	scale: number
+): (number, number)
+	local reach = starSize(5) * scale
+	local nearX, nearY = math.min(x, BOX_X * depth * tan * aspect), math.max(y, -BOX_Y * depth * tan)
+	local dx, dy = x - nearX, y - nearY
+	local off = math.sqrt(dx * dx + dy * dy)
+	if off >= reach then
+		return x, y
+	elseif off < 1e-4 then -- in the box: out at its lower right corner
+		local corner = reach * math.sqrt(0.5)
+		return BOX_X * depth * tan * aspect + corner, -BOX_Y * depth * tan - corner
+	end
+	return nearX + dx / off * reach, nearY + dy / off * reach
+end
+
 local STAR: CardPieces.Curve = { { 0, 0.6 }, { 0.2, 1 }, { 0.5, 0.86 }, { 1, 0.05 } }
 -- Where the strokes round the star point, degrees from the right: none towards the crosshair, up and left of it
 local STROKES = { -20, 40, -75, 80, -130, 10, -100 }
@@ -103,7 +132,7 @@ function CardPlayLook.burst(t: number, tint: string, pips: number, calm: boolean
 		return list
 	end
 	local part = t / BURST
-	local size = (0.72 + 0.07 * pips) * (if calm then 0.8 else CardPieces.at(STAR, part))
+	local size = starSize(pips) * (if calm then 0.8 else CardPieces.at(STAR, part))
 	for layer, color in { CardPlayLook.INK, tint, "FFFFFF" } do
 		local star = CardPieces.add(list, "Pop", `burst{layer}`, "hit", 0, 0, 0, size * LAYERS[layer])
 		star.color = color

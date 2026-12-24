@@ -50,7 +50,7 @@ function CardPieceFx.gun(): Model?
 end
 
 -- Where a card goes into your gun: its left side, over the hand that holds the barrel, and out towards you so the gun
--- does not hide the burst. Nil with no gun up.
+-- does not hide the burst, and clear of the crosshair. Nil with no gun up.
 function CardPieceFx.contact(): Vector3?
 	local gun = CardPieceFx.gun()
 	local muzzle = gun and gun:FindFirstChild("Muzzle", true)
@@ -58,7 +58,10 @@ function CardPieceFx.contact(): Vector3?
 	if gun and camera and muzzle and muzzle:IsA("Attachment") then
 		local s, pivot = gun:GetScale(), gun:GetPivot()
 		local at = pivot.Position:Lerp(muzzle.WorldPosition, 0.6) - pivot.RightVector * CONTACT_LEFT * s
-		return at + (camera.CFrame.Position - at).Unit * CONTACT_NEAR * s
+		local seen = camera.CFrame:PointToObjectSpace(at + (camera.CFrame.Position - at).Unit * CONTACT_NEAR * s)
+		local view, tan = camera.ViewportSize, math.tan(math.rad(camera.FieldOfView) / 2)
+		local x, y = CardPlayLook.clear(seen.X, seen.Y, -seen.Z, tan, view.X / math.max(view.Y, 1), s)
+		return camera.CFrame * Vector3.new(x, y, seen.Z)
 	end
 	return nil
 end
@@ -381,6 +384,16 @@ function CardPieceFx.hit(tint: string, pips: number, delay: number)
 	local dim = Color3.fromHex(tint):Lerp(Color3.new(), CardPlayLook.GLOWS):ToHex()
 	table.insert(hits, { from = os.clock() + delay, tint = dim, pips = pips })
 	run()
+end
+
+-- The card on its way into your gun was taken away first: no burst.
+function CardPieceFx.miss()
+	local now = os.clock()
+	for i = #hits, 1, -1 do
+		if hits[i].from > now then
+			table.remove(hits, i)
+		end
+	end
 end
 
 -- Whether this card leaves a solid look on its player and its models are here.

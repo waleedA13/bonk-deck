@@ -215,6 +215,8 @@ describe("CardPieceFx", function()
 		gun.WorldPivot = CFrame.identity
 		gun.Parent = camera
 		table.insert(made, gun)
+		local before = camera.CFrame
+		camera.CFrame = CFrame.new(-4, 5, 4) -- the gun well under and right of the crosshair
 		CardPieceFx.hit("FF761C", 3, 0)
 		local now = os.clock()
 		CardPieceFx.step(now + 0.02)
@@ -230,6 +232,13 @@ describe("CardPieceFx", function()
 		expect(inked).toBe(true)
 		CardPieceFx.step(now + 1)
 		expect(shown().Pop).toBeNil()
+
+		-- A card that is taken away before it lands never bursts
+		CardPieceFx.hit("FF761C", 3, 0.5)
+		CardPieceFx.miss()
+		CardPieceFx.step(os.clock() + 0.52)
+		expect(shown().Pop).toBeNil()
+		camera.CFrame = before
 	end)
 
 	it("draws nothing past the cull distance", function()

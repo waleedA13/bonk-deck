@@ -228,6 +228,43 @@ describe("CardGunFx", function()
 		expect(CardGunFx.hits("ExtraCrispy")).toBe(CardGunFx.ready("ExtraCrispy"))
 	end)
 
+	it("gives the gun its own shape back after two different cards hit it together", function()
+		local gun = newGun()
+		local plain = gun:FindFirstChild("Mesh") :: BasePart
+		for _, cardId in { "Zoomies", "MoonShoes", "ThiccSkin" } do
+			CardGunFx.play(cardId, WHO, true, 0, function()
+				return gun
+			end)
+			CardGunFx.stepAt(WHO, CardGunLook.CONTACT + 0.03) -- the next one lands on a gun already squashed
+		end
+		expect(plain.Size.Z).toBeLessThan(0.9)
+		CardGunFx.stepAt(WHO, CardGunLook.DONE + 0.1)
+		expect(plain.Size).toBe(Vector3.one)
+		expect(plain.CFrame).toBe(CFrame.identity)
+	end)
+
+	it("does not hit the gun with a card that was taken away first, but keeps what it leaves", function()
+		local gun = newGun()
+		local plain = gun:FindFirstChild("Mesh") :: BasePart
+		CardGunFx.play("ExtraCrispy", WHO, true, 0, function()
+			return gun
+		end)
+		CardGunFx.miss(WHO, CardGunLook.CONTACT - 0.1)
+		CardGunFx.stepAt(WHO, CardGunLook.CONTACT + 0.03)
+		expect(gun:FindFirstChild("CardGunFlash")).toBeNil()
+		expect(plain.Size).toBe(Vector3.one)
+		CardGunFx.stepAt(WHO, 1)
+		expect(gun:FindFirstChild("CardChanged")).never.toBeNil()
+		-- One that has already hit goes on
+		CardGunFx.cancel(WHO)
+		CardGunFx.play("Zoomies", WHO, true, 0, function()
+			return gun
+		end)
+		CardGunFx.miss(WHO, CardGunLook.CONTACT + 0.01)
+		CardGunFx.stepAt(WHO, CardGunLook.CONTACT + 0.03)
+		expect(plain.Size.Z).toBeLessThan(0.9)
+	end)
+
 	it("leaves the arms where they are on a gun whose pivot hangs on one of its parts", function()
 		local gun = newGun()
 		local plain = gun:FindFirstChild("Mesh") :: BasePart
