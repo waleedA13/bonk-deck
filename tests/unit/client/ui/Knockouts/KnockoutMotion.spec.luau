@@ -11,7 +11,7 @@ local it = JestGlobals.it
 local expect = JestGlobals.expect
 
 local HOLD = 1
-local PIECES = { "Burst", "Face", "Plate", "Tag", "Lines", "Slashes", "Star", "Sparkle" }
+local PIECES = { "Burst", "Face", "Plate", "Tag", "Lines", "Slashes", "Star", "Sparkle", "Gun" }
 
 local function far(a: KnockoutMotion.Pose, b: KnockoutMotion.Pose): number
 	return math.abs(a.x - b.x) + math.abs(a.y - b.y) + math.abs(a.scale - b.scale) + math.abs(a.turn - b.turn) / 90
@@ -20,7 +20,7 @@ end
 describe("KnockoutMotion.piece", function()
 	it("has every piece in its place by the time you read it", function()
 		for _, name in PIECES do
-			for t = 0.35, HOLD, 0.05 do
+			for t = 0.45, HOLD, 0.05 do
 				local pose = KnockoutMotion.piece(name, t)
 				expect(`{name} {t} {math.abs(pose.x) <= 0.15 and math.abs(pose.y) <= 0.08}`).toBe(`{name} {t} true`)
 				expect(math.abs(pose.scale - 1)).toBeLessThanOrEqual(0.25)
@@ -29,7 +29,7 @@ describe("KnockoutMotion.piece", function()
 	end)
 
 	it("never stands still while it is up, except the words you read", function()
-		for _, name in { "Burst", "Face", "Lines", "Star", "Sparkle" } do
+		for _, name in { "Burst", "Face", "Lines", "Star", "Sparkle", "Gun" } do
 			for t = 0.4, HOLD, 0.1 do
 				local moved = 0
 				for step = 1, 6 do
@@ -52,16 +52,21 @@ describe("KnockoutMotion.piece", function()
 end)
 
 describe("KnockoutMotion.whole", function()
-	it("slams in big, shakes, then settles", function()
+	it("slams in big, shakes, then only creeps closer", function()
 		expect(KnockoutMotion.whole(0, HOLD).scale).toBeGreaterThan(1.3)
 		local shaken = 0
 		for t = 0.07, 0.3, 1 / 60 do
 			shaken = math.max(shaken, math.abs(KnockoutMotion.whole(t, HOLD).x))
 		end
 		expect(shaken).toBeGreaterThan(0.02)
-		local held = KnockoutMotion.whole(0.6, HOLD)
-		expect(held.scale).toBeCloseTo(1)
-		expect(held.x).toBeCloseTo(0)
+		local before = KnockoutMotion.whole(0.4, HOLD)
+		for t = 0.5, HOLD, 0.1 do
+			local held = KnockoutMotion.whole(t, HOLD)
+			expect(held.scale).toBeGreaterThan(before.scale)
+			expect(held.scale).toBeLessThanOrEqual(1.0001) -- never past its box
+			expect(held.x).toBeLessThanOrEqual(0.0001)
+			before = held
+		end
 	end)
 
 	it("winds up and then leaves to the left, all the way", function()

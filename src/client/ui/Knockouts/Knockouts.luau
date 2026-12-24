@@ -11,6 +11,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 local Fighters = require(script.Parent.Parent.Parent.Fighters)
 local VfxWarm = require(script.Parent.Parent.Parent.vfx.VfxWarm)
 local UiKit = require(script.Parent.Parent.UiKit)
@@ -26,9 +27,19 @@ Knockouts.GUI_NAME = "BonkKnockouts"
 local Colors = UiStyle.Colors
 local CENTRE = Vector2.new(0.5, 0.5)
 local POP_UP_SECONDS = 0.97 -- slam and hold, before it leaves
-local LOOSE = 0.17 -- a loose star's size, in bursts
-local FACE_VIEW = 1.5 -- heads high: room for a plume or a hat
+local LOOSE = 0.26 -- a loose star's size, in bursts
+local FACE_VIEW = 1.2 -- heads high: the head alone, a plume or a hat is part of it
 local BODY_VIEW = 2.6 -- heads high: head and shoulders
+local OUTLINE = 1.12 -- how much bigger the ink behind a character is
+
+-- R15's parts under the head: left out of a face, or it ends in a sliced off pair of shoulders.
+local BODY: { [string]: boolean } = {}
+for _, name in { "UpperTorso", "LowerTorso", "HumanoidRootPart" } do
+	BODY[name] = true
+end
+for _, name in { "UpperArm", "LowerArm", "Hand", "UpperLeg", "LowerLeg", "Foot" } do
+	BODY["Left" .. name], BODY["Right" .. name] = true, true
+end
 
 -- The drawn pieces (rbxassetid).
 Knockouts.Images = {
@@ -77,7 +88,7 @@ local MOVES: { [string]: { [string]: string } } = table.freeze({
 		Words = "Tag",
 		Slab = "Tag",
 		GunName = "Tag",
-		Gun = "Tag",
+		Gun = "Gun",
 		Star = "Star",
 		Sparkle = "Sparkle",
 	},
@@ -128,8 +139,8 @@ local function words(name: string, parent: Instance, text: string, box: Knockout
 	return label
 end
 
--- A still copy of their body from the front left, `heads` heads high; their picture when the body is gone. The camera
--- follows the head, so a body that is already falling over still shows its face.
+-- A still copy of their body from the front left with a thick ink outline, `heads` heads high; their picture when the
+-- body is gone. The camera follows the head, so a body that is already falling over still shows its face.
 local function portrait(name: string, parent: Instance, id: number, box: KnockoutLayout.Box, heads: number)
 	local model = Fighters.find(id)
 	if not (model and model:FindFirstChild("Head")) then
@@ -141,28 +152,39 @@ local function portrait(name: string, parent: Instance, id: number, box: Knockou
 	local copy = model:Clone()
 	model.Archivable = archivable
 	for _, item in copy:GetDescendants() do
-		if item:IsA("LuaSourceContainer") or item:IsA("ForceField") then
+		if item:IsA("LuaSourceContainer") or item:IsA("ForceField") or (heads == FACE_VIEW and BODY[item.Name]) then
 			item:Destroy()
 		end
 	end
-	local view = Instance.new("ViewportFrame")
-	view.Name = name
-	view.BackgroundTransparency = 1
-	view.Ambient = Color3.new(1, 1, 1) -- flat light: the skins are flat-coloured (style sheet)
-	view.LightColor = Color3.new(1, 1, 1)
-	put(view, box)
-	copy.Parent = view
 	local head = copy:FindFirstChild("Head") :: BasePart
-	local camera = Instance.new("Camera")
-	camera.FieldOfView = 30
+	local fieldOfView = 30
 	local tall = head.Size.Y * heads
-	local distance = tall / 2 / math.tan(math.rad(camera.FieldOfView / 2)) * 1.1
+	local distance = tall / 2 / math.tan(math.rad(fieldOfView / 2)) * 1.1
 	local focus = Vector3.new(0, -(heads - FACE_VIEW) / 2 * head.Size.Y, 0) -- lower when more than the head shows
-	local eye = focus + Vector3.new(-0.3, 0.1, -1).Unit * distance
-	camera.CFrame = head.CFrame * CFrame.lookAt(eye, focus)
-	camera.Parent = view
-	view.CurrentCamera = camera
-	view.Parent = parent
+	local towards = Vector3.new(-0.3, 0.1, -1).Unit * distance
+	local function view(body: Model, from: Vector3): ViewportFrame
+		local frame = Instance.new("ViewportFrame")
+		frame.Name = name
+		frame.BackgroundTransparency = 1
+		local camera = Instance.new("Camera")
+		camera.FieldOfView = fieldOfView
+		camera.CFrame = head.CFrame * CFrame.lookAt(focus + from, focus)
+		camera.Parent = frame
+		frame.CurrentCamera = camera
+		body.Parent = frame
+		return frame
+	end
+	local ink = view(copy:Clone(), towards / OUTLINE)
+	ink.ImageColor3 = Colors.Ink
+	put(ink, box)
+	local body = view(copy, towards)
+	body.Name = "Body"
+	body.Ambient = Color3.fromRGB(205, 205, 215) -- a little shade on one side, or the flat colours read as paper
+	body.LightColor = Color3.fromRGB(110, 110, 100)
+	body.LightDirection = head.CFrame:VectorToWorldSpace(Vector3.new(0.7, -0.8, 0.8))
+	body.Size = UDim2.fromScale(1, 1)
+	body.Parent = ink
+	ink.Parent = parent
 end
 
 local function nameOf(id: number): string
@@ -204,9 +226,11 @@ local function drawCard(frame: Frame, show: KnockoutRules.Show, size: Vector2)
 		plate("Tag", frame, parts.Tag).ImageColor3 = Colors.Danger
 		words("Words", frame, title, parts.Words, Colors.Ink)
 	end
+	if id and parts.GunPlate then
+		plate("Slab", frame, parts.GunPlate) -- the character stands behind it
+	end
 	if id and weaponId then
 		if parts.GunName then
-			plate("Slab", frame, parts.GunPlate)
 			words("GunName", frame, KnockoutRules.gun(weaponId), parts.GunName, Colors.Action)
 		end
 		local holder = Instance.new("Frame")
@@ -380,6 +404,15 @@ function Knockouts.start()
 		table.insert(pictures, id)
 	end
 	VfxWarm.start(screen.Parent :: Instance, pictures, {}) -- a pop-up is over before a cold picture shows
+	-- The guns too: the first card had an empty gun for a third of a second (seen in Studio). As good as unseen.
+	for id in WeaponConfig.Weapons do
+		local holder = Instance.new("Frame")
+		holder.Name = "Warm"
+		holder.BackgroundTransparency = 1
+		holder.Size = UDim2.fromOffset(2, 2)
+		holder.Parent = screen
+		WeaponBar.picture(id, holder).ImageTransparency = 0.98
+	end
 	local state = KnockoutRules.new()
 	player.CharacterAdded:Connect(leave)
 	task.spawn(function()

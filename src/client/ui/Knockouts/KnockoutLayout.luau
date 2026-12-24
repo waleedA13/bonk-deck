@@ -101,8 +101,8 @@ function KnockoutLayout.popUpParts(kind: string, size: Vector2): Parts
 		local slab = plate(0.24, 0.5, 0.96, 0)
 		return {
 			Burst = part(origin, square, -0.08, -0.06, 1.92, 0.94),
-			Face1 = part(origin, square, 0.72, 0, 1.34, 0.62),
-			Face2 = part(origin, square, 0.14, 0.04, 0.72, 0.62),
+			Face1 = part(origin, square, 0.76, 0, 1.34, 0.58),
+			Face2 = part(origin, square, 0.2, 0.02, 0.76, 0.58),
 			Slab = slab,
 			Words = inset(slab),
 			Slashes = plate(1.3, 0.9, 1.04, -0.02),
@@ -119,13 +119,14 @@ function KnockoutLayout.popUpParts(kind: string, size: Vector2): Parts
 		Words = inset(slab),
 		Tag = tag,
 		Name = inset(tag),
-		Slashes = plate(1.2, -0.04, 0.1, 0.3),
+		Slashes = plate(1.1, -0.12, 0.1, 0.2),
 		Star = part(origin, square, 0.02, -0.02, 0.24, 0.2),
 		Sparkle = part(origin, square, 0.86, 0.88, 1, 1.04),
 	}
 end
 
--- The big card: the character bursts out of a star at the left end of a torn plate. Anywhere low, a flat strip.
+-- The big card: the character bursts out of a star at the left end of a torn plate, behind a slab with their gun on
+-- it. Anywhere low, a flat strip.
 function KnockoutLayout.cardParts(size: Vector2): Parts
 	if size.Y >= STRIP_BELOW then
 		local width = math.min(size.X, size.Y * CARD_SHAPE, CARD_WIDTH)
@@ -133,18 +134,18 @@ function KnockoutLayout.cardParts(size: Vector2): Parts
 		-- At the bottom, over the spectating bar, raised by what the leaning left end and the burst's spikes hang down.
 		local hang = width / 2 * math.sin(math.rad(LEAN)) + scale.Y * 0.04
 		local origin = Vector2.new(0, size.Y - scale.Y - hang)
-		local tag, gunPlate = part(origin, scale, 0.4, 0.17, 0.6, 0.35), part(origin, scale, 0.4, 0.68, 0.82, 0.87)
+		local tag, gunPlate = part(origin, scale, 0.4, 0.17, 0.6, 0.35), part(origin, scale, 0.04, 0.74, 0.84, 0.95)
 		return {
 			Lines = part(origin, scale, -0.06, 0.19, 0.42, 0.7), -- its flat end runs off the screen
 			Plate = part(origin, scale, 0.13, 0.18, 1, 0.82),
 			Burst = part(origin, scale, 0.05, -0.02, 0.36, 1.03),
-			Face1 = part(origin, scale, 0.08, 0.02, 0.36, 0.96),
+			Face1 = part(origin, scale, 0.08, -0.02, 0.36, 0.9), -- its cut lower edge is behind the slab
 			Tag = tag,
 			Words = inset(tag),
 			Name = part(origin, scale, 0.4, 0.36, 0.86, 0.67),
 			GunPlate = gunPlate,
-			Gun = part(origin, scale, 0.38, 0.68, 0.5, 0.92),
-			GunName = part(origin, scale, 0.505, 0.7, 0.79, 0.85),
+			Gun = part(origin, scale, 0.05, 0.6, 0.41, 1.03),
+			GunName = part(origin, scale, 0.41, 0.765, 0.8, 0.925),
 			Star = part(origin, scale, 0.33, 0.12, 0.38, 0.29),
 			Sparkle = part(origin, scale, 0.83, 0.24, 0.87, 0.4),
 		}

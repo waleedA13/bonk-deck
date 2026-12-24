@@ -30,6 +30,9 @@ beforeEach(function()
 	local head = Instance.new("Part")
 	head.Name = "Head"
 	head.Parent = bot
+	local hand = Instance.new("Part")
+	hand.Name = "LeftHand"
+	hand.Parent = bot
 	local script = Instance.new("LocalScript")
 	script.Parent = bot
 	bot.Parent = bots
@@ -55,6 +58,7 @@ describe("Knockouts.draw", function()
 		expect(face:IsA("ViewportFrame")).toBe(true)
 		expect(face:FindFirstChild("Head", true)).never.toBeNil()
 		expect(face:FindFirstChildWhichIsA("LocalScript", true)).toBeNil()
+		expect(face:FindFirstChild("LeftHand", true)).toBeNil() -- the face alone
 	end)
 
 	it("shows a picture instead of the body of somebody who left", function()
@@ -125,7 +129,8 @@ describe("Knockouts.animate", function()
 					expect((item :: ImageLabel).Visible).toBe(false)
 				end
 			end
-			expect(frame.Position).toEqual(UDim2.fromOffset(400, 300))
+			expect(math.abs(frame.Position.X.Offset - centre.X)).toBeLessThan(12)
+			expect(frame.Position.Y.Offset).toBe(300)
 		end
 	end)
 
