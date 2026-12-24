@@ -28,6 +28,9 @@ local STRIP_MAX = 84 -- px, the strip's tallest
 local CARD_WIDTH = 1040 -- px, the big card's widest
 local CARD_SHAPE = 3.4 -- its width over its height
 
+local LEAN = 4 -- degrees
+local LEAN_FROM = 120 -- px: a lower box stays level, its corners would lean out over the crosshair's side or the timer
+
 KnockoutLayout.LETTER = 0.52 -- a FredokaOne letter's width over the text size, measured on names with capitals and _
 
 -- Whole pixels, rounded inwards: UDim offsets can't hold half of one.
@@ -53,8 +56,8 @@ function KnockoutLayout.popUp(safe: Vector2, crosshair: number): Box
 			safe.Y - (HudModel.Sizes.Margin + STRIP_HEIGHT) * scale - GAP
 		)
 	end
-	local bottom = hand.position.Y - 2 * GAP
 	local size = POP_UP * scale
+	local bottom = hand.position.Y - 2 * GAP - size.X / 2 * math.sin(math.rad(LEAN)) -- its leaning left end hangs
 	return box(DraftModel.MARGIN, bottom - size.Y, DraftModel.MARGIN + size.X, bottom)
 end
 
@@ -127,7 +130,9 @@ function KnockoutLayout.cardParts(size: Vector2): Parts
 	if size.Y >= STRIP_BELOW then
 		local width = math.min(size.X, size.Y * CARD_SHAPE, CARD_WIDTH)
 		local scale = Vector2.new(width, width / CARD_SHAPE)
-		local origin = Vector2.new(0, size.Y - scale.Y) -- at the bottom, over the spectating bar
+		-- At the bottom, over the spectating bar, raised by what the leaning left end and the burst's spikes hang down.
+		local hang = width / 2 * math.sin(math.rad(LEAN)) + scale.Y * 0.04
+		local origin = Vector2.new(0, size.Y - scale.Y - hang)
 		local tag, gunPlate = part(origin, scale, 0.4, 0.17, 0.6, 0.35), part(origin, scale, 0.4, 0.68, 0.79, 0.87)
 		return {
 			Lines = part(origin, scale, -0.02, 0.2, 0.42, 0.68),
@@ -138,7 +143,7 @@ function KnockoutLayout.cardParts(size: Vector2): Parts
 			Words = inset(tag),
 			Name = part(origin, scale, 0.4, 0.36, 0.86, 0.67),
 			GunPlate = gunPlate,
-			Gun = part(origin, scale, 0.38, 0.66, 0.5, 0.92),
+			Gun = part(origin, scale, 0.38, 0.68, 0.5, 0.92),
 			GunName = part(origin, scale, 0.51, 0.7, 0.77, 0.85),
 			Star = part(origin, scale, 0.33, 0.12, 0.38, 0.29),
 			Sparkle = part(origin, scale, 0.83, 0.24, 0.87, 0.4),
@@ -168,9 +173,9 @@ function KnockoutLayout.cardParts(size: Vector2): Parts
 	return parts
 end
 
--- Degrees the whole thing leans. A low one stays level: its corners would leave the box, over the crosshair's side.
+-- Degrees the whole thing leans, round its box's centre.
 function KnockoutLayout.tilt(size: Vector2): number
-	return if size.Y >= STRIP_BELOW / 2 then -4 else 0
+	return if size.Y >= LEAN_FROM then -LEAN else 0
 end
 
 -- The text size that fits `text` in one line of `into`, never under UiStyle.MinText.

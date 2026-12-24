@@ -191,6 +191,33 @@ describe("KnockoutLayout.tilt", function()
 		end
 		expect(KnockoutLayout.tilt(Vector2.new(640, 220))).never.toBe(0)
 	end)
+
+	-- How far the lowest corner of any part hangs under the box, leaning round the box's centre.
+	local function under(parts: KnockoutLayout.Parts, size: Vector2): number
+		local lean = math.rad(KnockoutLayout.tilt(size))
+		local lowest = -math.huge
+		for _, part in parts do
+			for _, x in { part.position.X, part.position.X + part.size.X } do
+				local corner = Vector2.new(x, part.position.Y + part.size.Y) - size / 2
+				lowest = math.max(lowest, corner.X * math.sin(lean) + corner.Y * math.cos(lean))
+			end
+		end
+		return lowest - size.Y / 2
+	end
+
+	it("never dips the card onto the spectating bar, or a pop-up onto your cards", function()
+		for _, safe in BIG do
+			local card = KnockoutLayout.card(safe).size
+			expect(under(KnockoutLayout.cardParts(card), card)).toBeLessThanOrEqual(0)
+			local popUp = KnockoutLayout.popUp(safe, safe.X / 2)
+			local _, _, hand = CardBarModel.layout(1, 1, safe)
+			local room = hand.position.Y - popUp.position.Y - popUp.size.Y
+			for _, kind in { "Bonk", "Head", "Double" } do
+				local hangs = under(KnockoutLayout.popUpParts(kind, popUp.size), popUp.size)
+				expect(hangs).toBeLessThanOrEqual(room)
+			end
+		end
+	end)
 end)
 
 describe("KnockoutLayout.textSize", function()
