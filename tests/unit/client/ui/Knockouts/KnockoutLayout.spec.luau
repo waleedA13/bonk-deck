@@ -71,7 +71,7 @@ describe("KnockoutLayout.card", function()
 			local box = KnockoutLayout.card(safe)
 			local spectate = SpectateRules.layout(safe)
 			local barTop = safe.Y - spectate.barOffset - spectate.barHeight
-			expect(box.position.Y + box.size.Y).toBeLessThanOrEqual(barTop - 23) -- the tag's top edge, see Spectate
+			expect(box.position.Y + box.size.Y).toBeLessThanOrEqual(barTop - 27) -- the tilted tag's top edge, see Spectate
 			local timer = (HudModel.Sizes.Margin + HudModel.Sizes.Pill.Y) * HudModel.scale(safe)
 			expect(box.position.Y).toBeGreaterThanOrEqual(timer)
 		end
