@@ -16,7 +16,8 @@ local WORD_EM = 5.9 -- "knocked out", the longest word under a number
 local ONE_LINE_EM = 6.5 -- a longer name takes two lines
 local TRAY_PAD = 6 -- px a tray is wider than its name
 local DETAILED_FROM = 130 -- px of tray height that has room for the award's name too
-local EASY = 18 -- px: a tray's name stays on one line while it comes out at least this big
+-- A tray's name stays on one line while it comes out at least this big: in px, and in a share of the tray's height.
+local EASY, EASY_SHARE = 18, 0.1
 
 -- A row: where it starts and how tall it is, both a share of the tray's height.
 export type Rows = { trophy: { number }, number: { number }, word: { number }, name: { number }, award: { number } }
@@ -130,11 +131,11 @@ end
 
 -- A name on a tray with these rows. A short one stops growing before it shouts louder than the number.
 function AwardsLayout.trayName(tray: Rect, rows: Rows, name: string): (string, number)
-	local height = tray.Height * rows.name[2]
+	local height, easy = tray.Height * rows.name[2], math.max(EASY, EASY_SHARE * tray.Height)
 	local _, side = AwardsLayout.sides(tray, rows)
-	local text, size = fitName(name, tray.Width - 2 * side, height, EASY)
+	local text, size = fitName(name, tray.Width - 2 * side, height, easy)
 	if size < UiStyle.MinText then -- readable comes before roomy
-		text, size = fitName(name, tray.Width - 2 * UiStyle.Outline.Ui, height, EASY)
+		text, size = fitName(name, tray.Width - 2 * UiStyle.Outline.Ui, height, easy)
 		size = math.min(size, UiStyle.MinText)
 	end
 	return text, math.min(size, math.floor(tray.Width / 6))
