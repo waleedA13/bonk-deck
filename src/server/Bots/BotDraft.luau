@@ -16,6 +16,12 @@ export type Context = {
 
 local THEMES: { Theme } = { "Spray", "Hitter", "Tank", "Mover" }
 
+-- #177: a weapon card's theme is its weapon's: the fast all-rounder sprays, the long-range noodle hits hard.
+local WEAPON_THEME: { [string]: Theme } = {
+	ChickenBlaster = "Spray",
+	NoodleSniper = "Hitter",
+}
+
 -- The theme of a card's main effect: its first one.
 local STAT_THEME: { [string]: Theme } = {
 	FireRate = "Spray",
@@ -30,7 +36,10 @@ local STAT_THEME: { [string]: Theme } = {
 local KIND_THEME: { [string]: Theme } = {
 	onHit = "Hitter",
 	streak = "Hitter",
+	lastTwo = "Hitter",
+	underdog = "Hitter",
 	shield = "Tank",
+	heal = "Tank",
 	jump = "Mover",
 	onDodge = "Mover",
 }
@@ -50,6 +59,8 @@ function BotDraft.themeOf(card: CardTypes.Card): Theme?
 	end
 	if first.kind == "stat" then
 		return STAT_THEME[(first :: CardTypes.StatEffect).stat]
+	elseif first.kind == "weapon" then
+		return WEAPON_THEME[(first :: CardTypes.WeaponEffect).weapon]
 	end
 	return KIND_THEME[first.kind]
 end

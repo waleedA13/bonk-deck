@@ -11,7 +11,6 @@
 local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
-local UserInputService = game:GetService("UserInputService")
 
 local Cards = require(ReplicatedStorage.Shared.Cards)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
@@ -258,6 +257,9 @@ end
 DraftScreen.card = comicCard -- the match hand (CardBar, #109) draws the same card
 
 local function clearSlots(screen: Screen)
+	if GuiService.SelectedObject and GuiService.SelectedObject:IsDescendantOf(screen.gui) then
+		GuiService.SelectedObject = nil -- before the selected button is destroyed
+	end
 	for _, slot in screen.slots do
 		slot.button:Destroy()
 	end
@@ -415,9 +417,6 @@ function DraftScreen.show(screen: Screen, draft: DraftModel.Draft, owned: { [str
 			end)
 		end
 	end
-	if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad and screen.slots[1] then
-		GuiService.SelectedObject = screen.slots[1].button
-	end
 end
 
 -- Every pick is used, so the row clears at once and the fight is back in view: the cards you passed on flip shut
@@ -504,9 +503,6 @@ end
 function DraftScreen.hide(screen: Screen)
 	screen.gui.Enabled = false
 	screen.draft = nil
-	if GuiService.SelectedObject and GuiService.SelectedObject:IsDescendantOf(screen.gui) then
-		GuiService.SelectedObject = nil -- before clearSlots destroys the selected button
-	end
 	clearSlots(screen)
 end
 

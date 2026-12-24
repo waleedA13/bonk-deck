@@ -48,7 +48,7 @@ end
 return table.freeze({
 	-- Combat (#4) ------------------------------------------------------------------------------------------------
 
-	-- Client to server: (Types.FirePayload). "I fired": shot id, origin, direction, time. The server rate limits it,
+	-- Client to server: (Types.FirePayload). "I fired": shot id, origin, direction, aimed point, time. The server rate limits it,
 	-- checks every field is the right type and finite, then fire rate, ammo and the origin against its own
 	-- buffered position before it records the shot. Hits never come from the client: the server simulates every
 	-- accepted shot itself (server/Combat). `shotId` and `firedAt` are the client's own claims and untrusted (see
@@ -67,9 +67,10 @@ return table.freeze({
 	-- storm or kill floor) and weaponId. Clients never fire it.
 	Knockout = remoteEvent("Knockout"),
 
-	-- Client to server: (Types.PickWeaponPayload). "I want this weapon" (#12). The server rate limits it, checks the
-	-- id is in the weapon config, then shows that weapon's own magazine (`Weapon`, `Ammo` attributes). A swap never
-	-- refills a magazine and holds the next shot for a moment.
+	-- Client to server: (Types.PickWeaponPayload). "Swap to this weapon" (#12, #177). The server rate limits it, checks
+	-- the id is in the weapon config and is one the player holds (the starter pistol, their weapon card's weapon, or
+	-- any in the Practice Range; anything else is refused with `NotHeld`), then shows that weapon's own magazine
+	-- (`Weapon`, `Ammo` attributes). A swap never refills a magazine and holds the next shot for a moment.
 	PickWeapon = remoteEvent("PickWeapon"),
 
 	-- Client to server: (Types.DodgePayload). "I dodged" (#12). The server rate limits it, checks the payload and
@@ -102,6 +103,14 @@ return table.freeze({
 	-- the Intermission, else from the next round); the menu leaves like a leaver (out for the round, a bot may take
 	-- the slot, the character is removed). The server's answer is the Player attribute `InMatch`. No reply event.
 	SetReady = remoteEvent("SetReady"),
+
+	-- Match end (#25) --------------------------------------------------------------------------------------------
+
+	-- Server to ONE client: (Types.MatchSummaryPayload). Everyone's counts for the match that just ended and this
+	-- player's own reward, for the awards screen. Sent once per match to every player in the server, in the menu too,
+	-- right after MatchEnd's RoundState; and, with no reward, to a player who joins during MatchEnd. Clients never
+	-- fire it.
+	MatchSummary = remoteEvent("MatchSummary"),
 
 	-- Maps (#98) -------------------------------------------------------------------------------------------------
 
@@ -140,6 +149,23 @@ return table.freeze({
 	-- `ReadyAt` attribute (server time; 0 outside a round) carries the ready state between events. Clients never
 	-- fire it.
 	LauncherFired = remoteEvent("LauncherFired"),
+
+	-- Backyard pieces (#101) -------------------------------------------------------------------------------------
+	-- No client to server remote: the server triggers every piece from positions it already has. Clients never fire
+	-- any of these.
+
+	-- Server to all clients: (Types.TrampolineBouncedPayload). A trampoline's mat dips under someone, then throws them.
+	TrampolineBounced = remoteEvent("TrampolineBounced"),
+
+	-- Server to all clients: (Types.SprinklerBurstPayload). The sprinkler's warning: its ring and when it bursts.
+	SprinklerBurst = remoteEvent("SprinklerBurst"),
+
+	-- Server to all clients: (Types.GnomeFiredPayload). The gnome turret locked on: its wedge and when it sprays.
+	GnomeFired = remoteEvent("GnomeFired"),
+
+	-- Server to ONE client: (Types.PushedPayload). A piece pushes that player. Server Authority is off, so their own
+	-- client moves the body; nothing the server judges depends on it doing so.
+	Pushed = remoteEvent("Pushed"),
 
 	-- Draft (#16) ------------------------------------------------------------------------------------------------
 
@@ -193,4 +219,29 @@ return table.freeze({
 	-- Server to ONE client: (Types.PackStatePayload). That player's unopened packs, when their save loads and when a
 	-- match grants packs. Clients never fire it.
 	PackState = remoteEvent("PackState"),
+
+	-- Skins (#182) -----------------------------------------------------------------------------------------------
+
+	-- Client to server: (Types.EquipSkinPayload). "I want to wear this skin" (the skin picker, #30, and the main
+	-- menu's Characters page). The server rate limits it (4 a second), checks it is a short string, then that the
+	-- player owns that skin (the Player attribute `OwnedSkins`) and that their save is loaded. It saves the pick and
+	-- sets the Player attribute `EquippedSkin`; the player spawns in it from their next spawn on, never mid-round. A
+	-- refused pick changes nothing and gets no reply, so the picker snaps back to `EquippedSkin`.
+	EquipSkin = remoteEvent("EquipSkin"),
+
+	-- Hands (#105) -----------------------------------------------------------------------------------------------
+
+	-- Client to server: (Types.PlayCardPayload). "I play this card from my hand." The server drops it while
+	-- Config.Hands.Enabled is false, rate limits it (Config.Hands.PlayRequestsPerSecond), parses it strictly (exactly
+	-- { cardId, request }), then checks that a round is running, the player is alive in it, the card is in their hand
+	-- and it would add something.
+	PlayCard = remoteEvent("PlayCard"),
+
+	-- Server to ONE client: (Types.HandStatePayload). That player's whole hand after a deal, a play and a refused
+	-- play. Never fired to all clients: hands are private. Clients never fire it.
+	HandState = remoteEvent("HandState"),
+
+	-- Server to all clients: (Types.CardPlayedPayload). A player played a card, so clients can show it over them.
+	-- Clients never fire it.
+	CardPlayed = remoteEvent("CardPlayed"),
 })

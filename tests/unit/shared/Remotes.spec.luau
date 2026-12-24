@@ -14,7 +14,10 @@ local expect = JestGlobals.expect
 -- DeckSaveResult and DeckState (#104: saving a deck and the deck builder's data), and OpenPack, PackResult and
 -- PackState (#107: opening an earned pack, and the unopened count), and MapVote, MapVoteOpen, MapVoteTally and
 -- MapVoteResult (#128: the vote for the next map), and SetReady (#135: PLAY and the menu move a player in and out of
--- the match), and LauncherFired (#84: a food launcher's plate was stepped on, for the telegraph).
+-- the match), and LauncherFired (#84: a food launcher's plate was stepped on, for the telegraph), and EquipSkin (#182:
+-- the skin picker's pick), TrampolineBounced, SprinklerBurst, GnomeFired and Pushed (#101: the Backyard pieces'
+-- telegraphs, and the push one player's own client does), and MatchSummary (#25: the match's counts and rewards, for
+-- the awards screen), and PlayCard, HandState and CardPlayed (#105: playing a card from the hand).
 local EXPECTED = {
 	"Fire",
 	"ShotFired",
@@ -43,6 +46,15 @@ local EXPECTED = {
 	"PackResult",
 	"PackState",
 	"LauncherFired",
+	"EquipSkin",
+	"TrampolineBounced",
+	"SprinklerBurst",
+	"GnomeFired",
+	"Pushed",
+	"MatchSummary",
+	"PlayCard",
+	"HandState",
+	"CardPlayed",
 }
 
 -- The folder Remotes creates. Fails the test with a clear message if it is missing.

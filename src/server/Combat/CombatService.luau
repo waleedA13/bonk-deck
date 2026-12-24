@@ -1,10 +1,9 @@
 --!strict
 -- Combat on the server (#4). A client sends Remotes.Fire ("I fired"); this service checks it in this order:
 -- request limit, payload shape and values, shooter alive (and not knocked out this life), shot id newer, live
--- shot cap, the client's muzzle near the server's buffered chest of the shooter, chest in open space, the
--- client's muzzle not through a wall, reload, fire rate. An accepted shot is fired from the SERVER's muzzle (its
--- own chest of the shooter plus the aim, pulled back from a wall), broadcast (Remotes.ShotFired) and simulated
--- here from its clamped fire time (ProjectileSim): walls by a sphere cast the projectile's size, players where the
+-- shot cap, the client's muzzle near the server's buffered chest of the shooter, chest in open space, reload,
+-- fire rate. An accepted shot is fired from the SERVER's muzzle (its own chest of the shooter plus the aim, pulled
+-- back from a wall), broadcast (Remotes.ShotFired) and simulated here from its clamped fire time (ProjectileSim): walls by a sphere cast the projectile's size, players where the
 -- shooter saw them (position history, rewound by half its ping plus the interpolation delay, with the fire time
 -- backdate and the rewind capped together). A hit takes health off the target and fires HitLanded (and Knockout
 -- once per life). The client never claims a hit.
@@ -21,13 +20,21 @@
 -- window does nothing; Remotes.Dodged tells every client), card hooks on every hit (Damage and the other weapon
 -- stats through WeaponStats, the attacker's Mewing Streak, the victim's shield, Vampire Fangs healing from the
 -- damage dealt capped at the victim's shield plus health) and the knockout ragdoll (Ragdoll.luau).
--- State for the HUD is Player attributes: `Weapon`, `Ammo`, `MagSize`, `ReloadEndsAt`, `DodgeCharges`,
+-- #177: everyone starts with the starter pistol; a weapon card in the build (setBuild) grants slot 2 and equips it,
+-- and PickWeapon only swaps between held weapons (no pre-match pick any more). `CardWeapon` names slot 2.
+-- State for the HUD is Player attributes: `Weapon`, `CardWeapon`, `Ammo`, `MagSize`, `ReloadEndsAt`, `DodgeCharges`,
 -- `DodgeRechargeAt` (server time, 0 when full) and `Shield`; `FireRate`, `ProjectileSpeed` and `ReloadTime` (the held
 -- weapon's, with cards) are for the client's pacing.
+-- #205, for the effects (#207): `Healing` (true while a healing card's ticks raise health) and `UnderdogBonus` (Underdog
+-- Arc's bonus now, 0 without). Both are nil until the first spawn: read that as false and 0. BotBody puts both on a bot's model, because a bot has no Player.
 -- For the draft (#16): `setBuild` takes a player's new cards at any time, and `onKnockout` tells listeners the victim,
 -- attacker and weapon of each weapon knockout (kill counts for the last-place tie-break). The Leader's curses (LeaderCurses)
 -- come in through WeaponStats.get; `request` spends a Butter Fingers use when a reload starts, and `refreshHeld`
 -- republishes a player's pacing after the curses change.
+-- #105: healing cards (Hot Spring) give health in ticks (`healTick`): HealClock says how long a body has stood still or
+-- held its fire, and `setHealPause` is where RoundService says who is outside the Storm circle.
+-- #205: RoundService also says how many are left (`setPlayersLeft`, asked when a Main Character Energy shot lands) and,
+-- at each round start and end, how many round wins each player is behind the Leader (`setWinsBehind`, Underdog Arc).
 -- #84: `hazardHits` is the one way map hazards (the food launchers) do damage: a flat amount through the victim's
 -- rules only (spawn protection, dodge i-frames, the card shield, the Mewing Streak restart), never the attacker's
 -- (no Damage cards, headshots, last-shot boost, Mewing Streak bonus or Vampire Fangs). Server code only.
@@ -44,8 +51,11 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local CardBuild = require(script.Parent.Parent.Cards.CardBuild)
 local LeaderCurses = require(script.Parent.Parent.Cards.LeaderCurses)
 local DataRuntime = require(script.Parent.Parent.Data.DataRuntime)
+local MatchStats = require(script.Parent.Parent.Rounds.MatchStats)
+local RoundReport = require(script.Parent.Parent.Rounds.RoundReport)
 local CombatConfig = require(script.Parent.CombatConfig)
 local CombatStats = require(script.Parent.CombatStats)
+local HealClock = require(script.Parent.HealClock)
 local Magazine = require(script.Parent.Magazine)
 local PositionHistory = require(script.Parent.PositionHistory)
 local ProjectileSim = require(script.Parent.ProjectileSim)
@@ -104,6 +114,8 @@ type Combatant = {
 	spinStart: Vector3?, -- where the root was when it slipped, for the drift evidence
 	spinDodges: number, -- dodges accepted during the spin: each dash's reach comes off the drift evidence
 	slipImmuneUntil: number, -- no new slip before this (BananaPeels.Config.SlipGraceSeconds after a spin)
+	heal: HealClock.Clock, -- #105: when it last moved and shot, for healing cards
+	healing: boolean, -- #205: the last heal tick raised its health; the `Healing` attribute
 	headScale: number, -- #114: the head zone's scale now (1; Melon Head grows it), sampled into `history`
 }
 
@@ -128,6 +140,7 @@ type LiveShot = {
 	weapon: WeaponConfig.Stats,
 	boosted: boolean,
 	shooterModel: Model,
+	counted: boolean, -- #25: whether MatchStats counted it, so its hit counts too
 }
 
 local HISTORY_SIZE = math.ceil(CombatConfig.HistoryHz * CombatConfig.HistorySeconds) + 1
@@ -143,6 +156,11 @@ local CombatService = {}
 local combatants: { [number]: Combatant } = {}
 local states: { [number]: PlayerState } = {}
 local liveShots: { LiveShot } = {}
+-- #205: round wins behind the Leader this round, from RoundService; no entry for 0. Kept apart from the body and the
+-- player state, because it is set before the round's bodies spawn.
+local winsBehind: { [number]: number? } = {}
+-- #205: how many are left in the round. nil: nobody counts (the Practice Range), so "the last two" never happens.
+local playersLeft: (() -> number)? = nil
 -- Every combatant's hitbox lookup, rebuilt only when one is tracked or untracked (never per step).
 local targets: { ProjectileSim.Target } = {}
 -- Character model to CombatantId, rebuilt with the targets (the peel check maps parts back to combatants).
@@ -309,6 +327,8 @@ local function publishHeld(state: PlayerState, t: number)
 	local id = state.player.UserId
 	local weaponId = WeaponStats.equipped(id)
 	state.player:SetAttribute("Weapon", weaponId)
+	-- #177: the slot 2 weapon from a weapon card ("" for none), so the client knows what key 2 holds.
+	state.player:SetAttribute("CardWeapon", WeaponStats.cardWeapon(id) or "")
 	local stats = WeaponStats.get(id, weaponId, t)
 	if stats then
 		-- With cards, for the client's pacing and its own shot's speed (the server still checks every shot).
@@ -377,8 +397,9 @@ function CombatService.request(player: Shooter, payload: unknown, now: number?):
 	local startedAt = ShotRules.clampFiredAt(fire.firedAt, t, ping)
 
 	-- The client's muzzle is a sanity check only: near where the server had the shooter's chest between the
-	-- (clamped) fire time and now, and not through a wall from the chest. The shot itself starts at the server's
-	-- own muzzle, so a muzzle claimed over cover or round a corner gains nothing.
+	-- (clamped) fire time and now. The shot itself starts at the server's own muzzle, so a muzzle claimed over
+	-- cover, round a corner or past a wall gains nothing. No ray to the claimed muzzle (#214): a player who just
+	-- left cover is still behind it on the server, so the ray refused honest shots.
 	local chest = root.Position + CHEST_OFFSET
 	local distance = math.min(
 		(fire.origin - chest).Magnitude,
@@ -387,7 +408,7 @@ function CombatService.request(player: Shooter, payload: unknown, now: number?):
 	if not ShotRules.originOk(distance) then
 		return reject("OriginFar")
 	end
-	if not openAt(chest) or castWorld(chest, fire.origin - chest, 0) then
+	if not openAt(chest) then
 		return reject("OriginBlocked")
 	end
 
@@ -418,14 +439,17 @@ function CombatService.request(player: Shooter, payload: unknown, now: number?):
 	-- The round that emptied the magazine: the Noodle Sniper's last noodle does lastShotMultiplier (2x).
 	local boosted = mag.ammo == 0 and stats.lastShotMultiplier > 1
 
-	local muzzle = muzzleFrom(chest, fire.direction, stats.projectileRadius)
+	-- Aim again from the server's chest (#221). When that chest is still behind cover the shooter has already left on
+	-- their own screen, the shot is accepted and ends on the cover.
+	local direction = ShotRules.aimDirection(chest, fire.direction, fire.aim)
+	local muzzle = muzzleFrom(chest, direction, stats.projectileRadius)
 	local rewind = ShotRules.targetRewind(ping, t, startedAt)
 	local shot = ProjectileSim.newShot({
 		shotId = fire.shotId,
 		attacker = id,
 		weaponId = weaponId,
 		origin = muzzle,
-		direction = fire.direction,
+		direction = direction,
 		speed = stats.ProjectileSpeed,
 		gravity = stats.projectileGravity,
 		radius = stats.projectileRadius,
@@ -439,9 +463,11 @@ function CombatService.request(player: Shooter, payload: unknown, now: number?):
 		weapon = stats,
 		boosted = boosted,
 		shooterModel = combatant.model,
+		counted = MatchStats.shot(id),
 	})
 	state.liveShots += 1
-	CombatStats.recordShot(state.stats, fire.direction, startedAt)
+	HealClock.shot(combatant.heal, t)
+	CombatStats.recordShot(state.stats, direction, startedAt)
 	DataRuntime.shotAccepted(player :: any)
 	CombatStats.recordTiming(state.stats, t - fire.firedAt - ping / 2, startedAt > fire.firedAt, rewind)
 
@@ -450,7 +476,7 @@ function CombatService.request(player: Shooter, payload: unknown, now: number?):
 		attacker = id,
 		weaponId = weaponId,
 		origin = muzzle,
-		direction = fire.direction,
+		direction = direction,
 		speed = stats.ProjectileSpeed,
 		startedAt = startedAt,
 		boosted = if boosted then true else nil,
@@ -468,15 +494,49 @@ function CombatService.refreshHeld(id: number, now: number?)
 	end
 end
 
--- Weapon picks are open until #13 closes them (GDD: "pick 1 per match"). Mirrored on workspace's `WeaponPicksOpen`
--- attribute so clients don't ask while they're closed.
-local picksOpen = true
+-- A new match starts (#177; the draft's match reset calls it): nobody keeps a card weapon from the last match, cards
+-- or not, so everyone tracked falls back to the starter pistol unless a build gives them a weapon card again.
+function CombatService.newMatch(now: number?)
+	WeaponStats.clearKept()
+	local t = now or workspace:GetServerTimeNow()
+	for _, state in states do
+		publishHeld(state, t)
+	end
+end
 
--- #13 calls this: true when its pre-match or draft phase opens picks, false when the match's rounds start. Picks
--- made while open stick; a closed PickWeapon is refused and the weapon stays.
-function CombatService.setPicksOpen(open: boolean)
-	picksOpen = open
-	workspace:SetAttribute("WeaponPicksOpen", open)
+-- The Practice Range (#24, #177): every weapon held, on keys 1 to 3, no card needed. Mirrored on workspace's
+-- `AllWeaponsHeld` so the client's keys and weapon bar follow. Off in matches; the range server turns it on.
+-- Never call it in a match place: it hands every player every weapon with no card, for the whole server.
+function CombatService.setAllHeld(on: boolean)
+	WeaponStats.setAllHeld(on)
+	workspace:SetAttribute("AllWeaponsHeld", on)
+	for _, state in states do
+		publishHeld(state, workspace:GetServerTimeNow())
+	end
+end
+
+-- Sets a body's walk speed and jump height from its cards and the round (#66, #205).
+local function applyMovement(id: number, humanoid: Humanoid, spinning: boolean?)
+	CharacterMovement.apply(humanoid, WeaponStats.buildOf(id), spinning, winsBehind[id])
+end
+
+local function publishUnderdog(id: number)
+	local state = states[id]
+	if state then
+		local bonus = CardBuild.underdogBonus(WeaponStats.buildOf(id), winsBehind[id] or 0)
+		state.player:SetAttribute("UnderdogBonus", bonus)
+	end
+end
+
+local function setHealing(id: number, combatant: Combatant, healing: boolean)
+	if combatant.healing == healing then
+		return
+	end
+	combatant.healing = healing
+	local state = states[id]
+	if state then
+		state.player:SetAttribute("Healing", healing)
+	end
 end
 
 -- A player's cards changed (#16 calls this instead of WeaponStats.setBuild, at any time): the server uses the new
@@ -484,19 +544,48 @@ end
 -- the round-start shield still wait for the next character. A running reload keeps its end time and refills to the
 -- new size when it ends. `now` is server time (`workspace:GetServerTimeNow()`, the default; specs pass their own),
 -- never `os.clock()`: it is compared with reload end times in server time.
-function CombatService.setBuild(id: number, build: CardBuild.Build, now: number?)
+-- #177: a new weapon card in the build (one the player didn't hold before) puts its weapon in slot 2 and equips it at
+-- once with a full magazine, holding the next shot for the swap time. A build with no weapon card leaves the starter
+-- only (WeaponStats.equipped falls back to it). This is the only way a card weapon is granted.
+-- `atOnce` (#105, a card played from the hand; hatimthegoat-ui, 2026-12-22): max health and shield don't wait. A
+-- living body gets what this build has over the last one, so a later card never gives an earlier card's again.
+function CombatService.setBuild(id: number, build: CardBuild.Build, now: number?, atOnce: boolean?)
 	local t = now or workspace:GetServerTimeNow()
+	local before = WeaponStats.cardWeapon(id)
+	local maxBefore = WeaponStats.maxHealth(id)
+	local shieldBefore = CardBuild.roundStartShield(WeaponStats.buildOf(id))
 	WeaponStats.setBuild(id, build)
+	local granted = WeaponStats.cardWeapon(id)
+	local fresh = granted ~= nil and granted ~= before
+	if fresh then
+		WeaponStats.choose(id, granted :: string)
+	end
 	local combatant = combatants[id]
 	if combatant and combatant.humanoid then
 		-- Movement cards apply at once (#66), except during a banana peel spin, which ends on its own.
-		CharacterMovement.apply(combatant.humanoid, build, combatant.spinEndsAt ~= nil)
+		applyMovement(id, combatant.humanoid, combatant.spinEndsAt ~= nil)
 	end
 	local state = states[id]
+	local living = if atOnce and combatant then fighter(combatant) else nil
+	if living then
+		local maxHealth = WeaponStats.maxHealth(id)
+		living.MaxHealth = maxHealth
+		living.Health = math.min(living.Health + math.max(maxHealth - maxBefore, 0), maxHealth)
+		combatant.shield += math.max(CardBuild.roundStartShield(build) - shieldBefore, 0)
+		if state then
+			state.player:SetAttribute("Shield", combatant.shield)
+		end
+	end
 	if not state then
 		return
 	end
 	state.player:SetAttribute("AirJumps", CharacterMovement.airJumps(build))
+	publishUnderdog(id)
+	if fresh then
+		state.magazines[granted :: string] = nil -- a full magazine for the weapon the card just gave
+		state.gate.nextShotAt =
+			math.max(state.gate.nextShotAt, t + WeaponConfig.SwapSeconds + CombatConfig.FireRateGraceSeconds)
+	end
 	for weaponId, mag in state.magazines do
 		local stats = WeaponStats.get(id, weaponId, t)
 		if stats then
@@ -506,10 +595,18 @@ function CombatService.setBuild(id: number, build: CardBuild.Build, now: number?
 	publishHeld(state, t)
 end
 
--- Handles one PickWeapon request (#12). The pick holds the player's next shot for WeaponConfig.SwapSeconds and
--- shows that weapon's own magazine: a swap never refills one, and a reload keeps running while the weapon is put
--- away. Allowed alive or not (a pick between lives applies to the next character). Picking the held weapon is a
--- no-op. Returns true when the pick stands, or false and the reason.
+-- True while a combatant has a living body in the fight: from its spawn to the hit that knocks it out (#105).
+function CombatService.canFight(id: number): boolean
+	local combatant = combatants[id]
+	return combatant ~= nil and fighter(combatant) ~= nil
+end
+
+-- Handles one PickWeapon request (#12): a swap between the weapons the player holds (#177: the starter on key 1, the
+-- weapon card's weapon on key 2). A weapon the player holds no card for is refused (`NotHeld`), so no client can
+-- claim a card weapon. The pick holds the player's next shot for WeaponConfig.SwapSeconds and shows that weapon's
+-- own magazine: a swap never refills one, and a reload keeps running while the weapon is put away. Allowed alive or
+-- not (a pick between lives applies to the next character). Picking the held weapon is a no-op. Returns true when
+-- the pick stands, or false and the reason.
 function CombatService.pickWeapon(player: Shooter, payload: unknown, now: number?): (boolean, ShotRules.Reject?)
 	local t = now or workspace:GetServerTimeNow()
 	local state = stateOf(player)
@@ -528,10 +625,9 @@ function CombatService.pickWeapon(player: Shooter, payload: unknown, now: number
 	if WeaponStats.equipped(id) == weaponId then
 		return true, nil
 	end
-	if not picksOpen then
-		return reject("PicksClosed")
+	if not WeaponStats.choose(id, weaponId) then
+		return reject("NotHeld")
 	end
-	WeaponStats.choose(id, weaponId)
 	-- Plus the fire-rate grace allowShot gives, so the hold really is SwapSeconds.
 	state.gate.nextShotAt =
 		math.max(state.gate.nextShotAt, t + WeaponConfig.SwapSeconds + CombatConfig.FireRateGraceSeconds)
@@ -582,6 +678,7 @@ function CombatService.dodge(player: Shooter, payload: unknown, now: number?): (
 	if combatant.spinEndsAt then
 		combatant.spinDodges += 1 -- dodging out of a spin is allowed (#66); its dash isn't drift evidence
 	end
+	MatchStats.dodge(player.UserId)
 	dropPeels(player.UserId, combatant, t)
 	local dodged: Types.DodgedPayload = { combatantId = player.UserId, direction = parsed.direction, startedAt = t }
 	Remotes.Dodged:FireAllClients(dodged)
@@ -615,6 +712,7 @@ end
 
 -- Tells every onKnockout listener about one knockout.
 local function reportKnockout(victim: number, attacker: number?, weaponId: string)
+	MatchStats.knockedOut(victim, RoundReport.combatCause(weaponId), attacker)
 	-- A copy, so a listener that disconnects while being called doesn't make the loop skip the next one.
 	for _, connection in table.clone(knockoutListeners) do
 		if connection.connected then
@@ -659,7 +757,8 @@ end
 
 -- Applies a server-confirmed hit that reached the target at server time `at`. Returns "Knockout" if it knocked
 -- the target out, "Dodged" if the target's i-frames took it (nothing happens), nil otherwise. A headshot (#114)
--- does the weapon's headshot multiplier, capped with the last-shot boost (ShotRules.hitMultiplier).
+-- does the weapon's headshot multiplier, capped with the last-shot boost (ShotRules.hitMultiplier). The whole hit is
+-- capped at CombatConfig.MaxHitDamage (#205).
 local function applyHit(
 	live: LiveShot,
 	targetId: number,
@@ -680,15 +779,24 @@ local function applyHit(
 		return "Dodged"
 	end
 
-	-- Card hooks: the attacker's Mewing Streak on the damage, then the victim's shield takes it first. Any hit,
-	-- even one the shield takes whole, restarts the victim's streak.
+	-- Card hooks: the attacker's Mewing Streak, Underdog Arc and Main Character Energy (#205) on the damage, then the
+	-- victim's shield takes it first. Any hit, even one the shield takes whole, restarts the victim's streak.
 	local current = combatants[shot.attacker]
 	local attacker = if current and current.model == live.shooterModel then current else nil
 	local attackerBuild = WeaponStats.buildOf(shot.attacker)
-	local streak = if attacker then CardBuild.streakMultiplier(attackerBuild, at - attacker.lastHitAt) else 1
+	local bonus = 1
+	if attacker then
+		bonus = CardBuild.streakMultiplier(attackerBuild, at - attacker.lastHitAt)
+			* (1 + CardBuild.underdogBonus(attackerBuild, winsBehind[shot.attacker] or 0))
+		-- a shooter who is already out isn't one of the last two
+		if playersLeft and attackerBuild.lastTwo > 0 and fighter(attacker) then
+			bonus *= CardBuild.lastTwoMultiplier(attackerBuild, playersLeft())
+		end
+	end
 	local shieldBefore = combatant.shield
 	local damage = live.damage * ShotRules.hitMultiplier(live.weapon, live.boosted, headshot)
-	local toHealth, shieldLeft, dealt = CardBuild.absorb(shieldBefore, damage * streak)
+	local capped = math.min(damage * bonus, CombatConfig.MaxHitDamage) -- #205: no one-shot at full health
+	local toHealth, shieldLeft, dealt = CardBuild.absorb(shieldBefore, capped)
 	combatant.shield = shieldLeft
 	combatant.lastHitAt = at
 	local before = humanoid.Health
@@ -704,6 +812,9 @@ local function applyHit(
 		end
 	end
 
+	if live.counted then
+		MatchStats.hit(shot.attacker, targetId)
+	end
 	local attackerState = states[shot.attacker]
 	if attackerState then
 		CombatStats.recordHit(attackerState.stats)
@@ -820,6 +931,16 @@ function CombatService.hazardHits(
 	return outcomes, sent
 end
 
+-- #101: may a map piece push `id` at server time `at`? Not with spawn protection, inside a dodge's i-frames, or
+-- knocked out: what a hazard hit misses, a push misses too.
+function CombatService.pushable(id: number, at: number): boolean
+	local combatant = combatants[id]
+	return combatant ~= nil
+		and fighter(combatant) ~= nil
+		and combatant.model:FindFirstChildOfClass("ForceField") == nil
+		and not DodgeRules.invulnerableAt(combatant.dodge, at)
+end
+
 -- Gives back dodge charges whose time is up and tells their HUDs. Once a dodge's i-frames are over, logs how far its
 -- character moved sideways meanwhile (evidence only: a client can claim a dodge without dashing).
 local function rechargeDodges(t: number)
@@ -881,7 +1002,7 @@ local function stepPeels(t: number)
 			combatant.slipImmuneUntil = endsAt + BananaPeels.Config.SlipGraceSeconds
 			local humanoid = fighter(combatant)
 			if humanoid then
-				CharacterMovement.apply(humanoid, WeaponStats.buildOf(id))
+				applyMovement(id, humanoid)
 			end
 			local state = states[id]
 			local root = rootOf(combatant.model)
@@ -903,9 +1024,60 @@ local function stepPeels(t: number)
 			combatant.spinStart = if root then root.Position else nil
 			combatant.spinDodges = 0
 			combatant.spinEndsAt = t + slip.spinSeconds
-			CharacterMovement.apply(humanoid, WeaponStats.buildOf(slip.victim), true)
+			applyMovement(slip.victim, humanoid, true)
 			combatant.model:SetAttribute("SpinEndsAt", t + slip.spinSeconds)
 		end
+	end
+end
+
+-- Whether healing cards are paused for a body at `position` (#105): nil for never. RoundService sets it (the Storm).
+local healPaused: ((position: Vector3, t: number) -> boolean)? = nil
+local nextHealTick = 0
+
+-- Healing cards pause wherever `paused(position, server time)` is true, asked once per tick for each body that would
+-- heal. The waits keep counting. nil: healing never pauses (the Practice Range has no Storm).
+function CombatService.setHealPause(paused: ((position: Vector3, t: number) -> boolean)?)
+	healPaused = paused
+end
+
+-- How many are still in the round, bots included (#205, Main Character Energy). RoundService sets it.
+function CombatService.setPlayersLeft(count: (() -> number)?)
+	playersLeft = count
+end
+
+-- How many round wins a combatant is behind the Leader (#205, Underdog Arc). RoundService sets it at the start of a
+-- round, before anyone spawns, and back to 0 when the round ends. The walk speed and `UnderdogBonus` follow at once.
+function CombatService.setWinsBehind(id: number, wins: number)
+	winsBehind[id] = if wins > 0 then wins else nil
+	local combatant = combatants[id]
+	if combatant and combatant.humanoid then
+		applyMovement(id, combatant.humanoid, combatant.spinEndsAt ~= nil)
+	end
+	publishUnderdog(id)
+end
+
+-- Healing cards (#105, Hot Spring), every CombatConfig.HealTickSeconds: a tick of health for each living body whose
+-- cards are past their wait, never above max health.
+local function healTick(t: number)
+	if t < nextHealTick then
+		return
+	end
+	local tick = CombatConfig.HealTickSeconds
+	-- from the tick that was due, not from this frame, or every tick comes a little late and 5 HP a second is 4.8;
+	-- after a hitch the missed ticks are dropped
+	nextHealTick = if t - nextHealTick < tick then nextHealTick + tick else t + tick
+	for id, combatant in combatants do
+		local clock = combatant.heal
+		local heal = CardBuild.healTick(WeaponStats.buildOf(id), t - clock.movedAt, t - clock.shotAt, tick)
+		local humanoid = if heal > 0 then fighter(combatant) else nil
+		local root = if humanoid then rootOf(combatant.model) else nil
+		local raised = false
+		if humanoid and root and not (healPaused and healPaused(root.Position, t)) then
+			local before = humanoid.Health
+			humanoid.Health = math.min(before + heal, humanoid.MaxHealth)
+			raised = humanoid.Health > before
+		end
+		setHealing(id, combatant, raised)
 	end
 end
 
@@ -938,6 +1110,7 @@ function CombatService.step(now: number?): { StepResult }
 	finishReloads(t)
 	rechargeDodges(t)
 	stepPeels(t)
+	healTick(t)
 
 	local finished = NO_RESULTS
 	for i = #liveShots, 1, -1 do
@@ -982,6 +1155,7 @@ function CombatService.sample(now: number?)
 		local root = rootOf(combatant.model)
 		if root then
 			PositionHistory.push(combatant.history, t, root.Position, combatant.headScale)
+			HealClock.sample(combatant.heal, root.Position, t)
 			local state = states[id]
 			if state and fighter(combatant) then -- a ragdoll's fling is no flight
 				MovementEvidence.heightAt(state.movement, root.Position.Y) -- each flight's peak (#66, evidence)
@@ -1001,6 +1175,7 @@ local function dropCombatant(id: number)
 		if jumpWatch then
 			jumpWatch:Disconnect()
 		end
+		setHealing(id, old, false)
 		combatants[id] = nil
 	end
 end
@@ -1040,13 +1215,15 @@ function CombatService.track(id: number, model: Model, player: Shooter?, now: nu
 		dodgedAt = nil,
 		spinDodges = 0,
 		slipImmuneUntil = -math.huge,
+		heal = HealClock.new(t),
+		healing = false,
 		headScale = 1,
 	}
 	local humanoid = combatant.humanoid
 	if humanoid then
 		humanoid.MaxHealth = WeaponStats.maxHealth(id)
 		humanoid.Health = humanoid.MaxHealth
-		CharacterMovement.apply(humanoid, WeaponStats.buildOf(id)) -- Zoomies, Moon Shoes (#66)
+		applyMovement(id, humanoid) -- Zoomies, Moon Shoes (#66), Underdog Arc (#205)
 		Ragdoll.prepare(model)
 		combatant.died = humanoid.Died:Connect(function()
 			combatant.knockedOut = true
@@ -1062,6 +1239,8 @@ function CombatService.track(id: number, model: Model, player: Shooter?, now: nu
 		publishDodge(state, combatant.dodge)
 		state.player:SetAttribute("Shield", combatant.shield)
 		state.player:SetAttribute("AirJumps", CharacterMovement.airJumps(WeaponStats.buildOf(id)))
+		state.player:SetAttribute("Healing", false)
+		publishUnderdog(id)
 		MovementEvidence.landed(state.movement) -- a new life starts on the ground (a death mid-air ends that flight)
 		if humanoid then
 			combatant.jumpWatch = MovementEvidence.watch(humanoid, state.movement, function()
@@ -1139,8 +1318,9 @@ local function logSummary(id: number, summary: CombatStats.Summary)
 end
 
 -- Drops everything kept for a player (and their shots still in the air), logging their stats first. `keepPick`
--- (MENU mid-match, MatchEntryService) keeps the weapon pick: picks are closed mid-match, so dropping it would be a
--- swap through the menu (#162, HANDOFF §7). Cards always go. Leaving the server drops the pick too.
+-- (MENU mid-match, MatchEntryService): the cards go (a bot takes the slot with them), but the weapon the player's
+-- weapon card gave stays theirs for the rest of the match (#162, #177; decided by hatimthegoat-ui on 2026-12-21).
+-- Leaving the server drops that too; so does the next match (`newMatch`).
 function CombatService.forget(player: Shooter, keepPick: boolean?)
 	local id = player.UserId
 	local state = states[id]
@@ -1155,9 +1335,11 @@ function CombatService.forget(player: Shooter, keepPick: boolean?)
 	if movement and (movement.jumps + movement.spins + movement.highFlights > 0 or movement.maxRise > 0) then
 		print(MovementEvidence.line(id, movement))
 	end
+	winsBehind[id] = nil
+	publishUnderdog(id) -- 0: MENU keeps the Player, and with it the attribute
+	CombatService.untrack(id)
 	states[id] = nil
 	WeaponStats.forget(id, keepPick)
-	CombatService.untrack(id)
 	for i = #liveShots, 1, -1 do
 		if liveShots[i].shot.attacker == id then
 			table.remove(liveShots, i)
@@ -1195,7 +1377,7 @@ local function watchCharacters(player: Player)
 end
 
 function CombatService.start()
-	workspace:SetAttribute("WeaponPicksOpen", picksOpen)
+	workspace:SetAttribute("AllWeaponsHeld", false)
 	Remotes.Fire.OnServerEvent:Connect(function(player: Player, payload: unknown)
 		if player.Parent == nil then
 			return -- arrived after the player left (forget already ran); keep no state for them

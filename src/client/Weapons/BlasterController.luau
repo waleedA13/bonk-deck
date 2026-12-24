@@ -8,8 +8,9 @@
 -- First person (#60): the shot starts 2 studs in front of the camera's height and goes where the crosshair (the
 -- screen centre) points, so nothing here assumes a third-person camera. Studio's third-person test mode still
 -- aims at the mouse.
--- Input is CombatInput's context (Fire, Scope, Weapon1, Weapon2, NextWeapon; bindings and the touch note there).
--- Holding Fire shoots at the held weapon's pace. Each shot is drawn at once and sent as Remotes.Fire; the server
+-- Input is CombatInput's context (Fire, Scope, Weapon1 to Weapon3, NextWeapon; bindings and the touch note there).
+-- Holding Fire shoots at the held weapon's pace; a semi-automatic weapon (#177, the starter pistol) fires once per
+-- press, except on touch where holding repeats (FireGate.wantsShot). Each shot is drawn at once and sent as Remotes.Fire; the server
 -- checks it, simulates it and decides hits (HitLanded, Knockout). Other players' shots arrive as Remotes.ShotFired.
 -- The held weapon is the server's `Weapon` attribute: a pick key sends Remotes.PickWeapon and waits for it, so the
 -- client never fires a weapon the server doesn't think it holds. Scope (Noodle Sniper only) narrows the camera's
@@ -23,11 +24,13 @@ local UserInputService = game:GetService("UserInputService")
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
+local WeaponSlots = require(ReplicatedStorage.Shared.Weapons.WeaponSlots)
 local HudController = require(script.Parent.Parent.ui.HudController)
 local FxController = require(script.Parent.Parent.vfx.FxController)
 local PlayerAnimations = require(script.Parent.Parent.Animation.PlayerAnimations)
 local CombatInput = require(script.Parent.CombatInput)
 local FireGate = require(script.Parent.FireGate)
+local ShotAim = require(script.Parent.ShotAim)
 local ShotVisuals = require(script.Parent.ShotVisuals)
 
 -- The same muzzle the server builds (CombatConfig.ChestHeight and MuzzleForward): the server fires from its own,
@@ -52,11 +55,11 @@ local function isAlive(character: Model): boolean
 end
 
 -- Where the player is aiming: the crosshair at the screen centre (first person locks the mouse there), or the
--- mouse when it is free on keyboard and mouse (Studio's third-person test mode only).
-local function aimPoint(character: Model): Vector3?
+-- mouse when it is free on keyboard and mouse (Studio's third-person test mode only). Also the camera's direction there.
+local function aimPoint(character: Model): (Vector3?, Vector3)
 	local camera = workspace.CurrentCamera
 	if not camera then
-		return nil
+		return nil, Vector3.zAxis
 	end
 	local freeMouse = UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse
 		and UserInputService.MouseBehavior == Enum.MouseBehavior.Default
@@ -66,7 +69,7 @@ local function aimPoint(character: Model): Vector3?
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = { character }
 	local hit = workspace:Raycast(ray.Origin, ray.Direction * AIM_DISTANCE, params)
-	return if hit then hit.Position else ray.Origin + ray.Direction * AIM_DISTANCE
+	return if hit then hit.Position else ray.Origin + ray.Direction * AIM_DISTANCE, ray.Direction
 end
 
 function BlasterController.start()
@@ -74,7 +77,7 @@ function BlasterController.start()
 	local gate = FireGate.new()
 	local input = CombatInput.get()
 
-	-- The held weapon: the server's `Weapon` attribute, the Chicken Blaster until it arrives.
+	-- The held weapon: the server's `Weapon` attribute, the starter pistol until it arrives.
 	local function heldId(): string
 		local id = player:GetAttribute("Weapon")
 		return if typeof(id) == "string" and WeaponConfig.Weapons[id] then id else WeaponConfig.DefaultWeaponId
@@ -142,30 +145,29 @@ function BlasterController.start()
 		task.spawn(watchCharacter, player.Character)
 	end
 
-	-- Weapon picks: ask the server, hold fire until its `Weapon` attribute answers (or FireGate.PickTimeoutSeconds
+	-- Weapon swaps: ask the server, hold fire until its `Weapon` attribute answers (or FireGate.PickTimeoutSeconds
 	-- passes, if it refused), then follow it. The new weapon's magazine is the server's at once, and the next shot
 	-- waits out the swap time like the server's.
-	-- While #13 has picks closed (workspace `WeaponPicksOpen` false) the keys do nothing and fire isn't held; closing
-	-- also ends a hold still waiting (a pick sent just before the close is refused with no answer).
-	local function pick(weaponId: string)
-		if weaponId ~= heldId() and workspace:GetAttribute("WeaponPicksOpen") ~= false then
+	-- #177: keys 1 to 3 are the held weapons in slot order: the starter pistol, then the weapon card's weapon (the
+	-- server's `CardWeapon` attribute); every weapon while the Practice Range has workspace `AllWeaponsHeld` on. A key
+	-- with nothing in its slot does nothing. The server refuses any weapon it didn't grant.
+	local function slots(): { string }
+		return WeaponSlots.list(player:GetAttribute("CardWeapon"), workspace:GetAttribute("AllWeaponsHeld") == true)
+	end
+	local function pick(weaponId: string?)
+		if weaponId and weaponId ~= heldId() then
 			local payload: Types.PickWeaponPayload = { weaponId = weaponId }
 			Remotes.PickWeapon:FireServer(payload)
 			FireGate.pickSent(gate, workspace:GetServerTimeNow())
 		end
 	end
-	workspace:GetAttributeChangedSignal("WeaponPicksOpen"):Connect(function()
-		FireGate.setPicksOpen(gate, workspace:GetAttribute("WeaponPicksOpen") ~= false)
-	end)
-	input.Weapon1.Pressed:Connect(function()
-		pick(WeaponConfig.PickOrder[1])
-	end)
-	input.Weapon2.Pressed:Connect(function()
-		pick(WeaponConfig.PickOrder[2])
-	end)
+	for key, action in { input.Weapon1, input.Weapon2, input.Weapon3 } do
+		action.Pressed:Connect(function()
+			pick(WeaponSlots.forKey(slots(), key))
+		end)
+	end
 	input.NextWeapon.Pressed:Connect(function()
-		local index = table.find(WeaponConfig.PickOrder, heldId()) or 0
-		pick(WeaponConfig.PickOrder[index % #WeaponConfig.PickOrder + 1])
+		pick(WeaponSlots.nextOf(slots(), heldId()))
 	end)
 	local shownWeapon: string? = player:GetAttribute("Weapon") :: string?
 	player:GetAttributeChangedSignal("Weapon"):Connect(function()
@@ -222,12 +224,12 @@ function BlasterController.start()
 		local stats = WeaponConfig.Weapons[weaponId]
 		-- The last round in the magazine: the server makes it the boosted shot when the weapon has a multiplier.
 		local boosted = FireGate.ammo(gate, now, p) == 1 and stats.lastShotMultiplier > 1
-		local target = aimPoint(character)
+		local target, look = aimPoint(character)
 		local chest = root.Position + Vector3.new(0, CHEST_HEIGHT, 0)
-		if not target or (target - chest).Magnitude < 1 then
+		if not target then
 			return
 		end
-		local forward = (target - chest).Unit
+		local forward = ShotAim.forward(chest, target, look)
 
 		-- Start at the muzzle, but never on the far side of a wall the player is hugging.
 		local params = RaycastParams.new()
@@ -235,12 +237,13 @@ function BlasterController.start()
 		params.FilterDescendantsInstances = { character }
 		local blocked = workspace:Raycast(chest, forward * MUZZLE_FORWARD, params)
 		local origin = if blocked then blocked.Position - forward * 0.1 else chest + forward * MUZZLE_FORWARD
-		local direction = if (target - origin).Magnitude > 1 then (target - origin).Unit else forward
+		local direction = ShotAim.direction(origin, target, forward)
 
 		local payload: Types.FirePayload = {
 			shotId = FireGate.take(gate, now, p),
 			origin = origin,
 			direction = direction,
+			aim = target,
 			firedAt = now,
 		}
 		Remotes.Fire:FireServer(payload)
@@ -259,9 +262,14 @@ function BlasterController.start()
 	end
 
 	local fire = input.Fire
-	fire.Pressed:Connect(tryFire)
+	fire.Pressed:Connect(function()
+		FireGate.pressed(gate, workspace:GetServerTimeNow())
+		tryFire()
+	end)
 	RunService.RenderStepped:Connect(function()
-		if fire:GetState() == true then
+		local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+		local semiAuto = heldStats().semiAuto == true
+		if FireGate.wantsShot(gate, workspace:GetServerTimeNow(), fire:GetState() == true, semiAuto, touch) then
 			tryFire()
 		end
 		local now = workspace:GetServerTimeNow()

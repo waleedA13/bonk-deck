@@ -10,6 +10,7 @@ local Workspace = game:GetService("Workspace")
 
 local Types = require(ReplicatedStorage.Shared.Types)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local Fighters = require(script.Parent.Parent.Parent.Fighters)
 local UiKit = require(script.Parent.Parent.UiKit)
 local KillFeedModel = require(script.Parent.KillFeedModel)
 
@@ -43,8 +44,7 @@ local function current(): State
 end
 
 local function defaultName(userId: number): string
-	local player = Players:GetPlayerByUserId(userId)
-	return if player then player.DisplayName else `Player`
+	return Fighters.name(userId) or "Player"
 end
 
 local function stroke(object: GuiObject, color: Color3, thickness: number)

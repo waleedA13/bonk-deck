@@ -33,10 +33,13 @@ local LeaderCurses = require(script.Parent.Parent.Cards.LeaderCurses)
 local CombatService = require(script.Parent.Parent.Combat.CombatService)
 local ShotRules = require(script.Parent.Parent.Combat.ShotRules)
 local DataRuntime = require(script.Parent.Parent.Data.DataRuntime)
+local MatchStats = require(script.Parent.Parent.Rounds.MatchStats)
 local RoundService = require(script.Parent.Parent.Rounds.RoundService)
 local DraftRules = require(script.Parent.DraftRules)
 local DraftSession = require(script.Parent.DraftSession)
 local Offers = require(script.Parent.Offers)
+
+local DraftService = {}
 
 export type Reject = DraftSession.Reject | "RateLimited" | "BadPayload"
 
@@ -54,6 +57,8 @@ export type Deps = {
 	log: (line: string) -> (),
 	-- #107: a human's card levels for their build (nil for bots, leavers and saves not loaded: every card at level 1)
 	levelsOf: ((id: number) -> CardBuild.Levels?)?,
+	-- #177: a new match started; combat drops every card weapon kept through MENU (players with no cards included)
+	newMatch: (now: number) -> (),
 }
 
 type Hidden = { id: number, cardId: string, auto: boolean }
@@ -70,7 +75,7 @@ local deps: Deps = {
 	clock = function()
 		return workspace:GetServerTimeNow()
 	end,
-	pool = Cards.all(),
+	pool = table.freeze(DraftRules.starterPool(Cards.all())), -- #205: never a card that only packs give
 	humans = function()
 		local ids = {}
 		for _, player in Players:GetPlayers() do
@@ -93,6 +98,7 @@ local deps: Deps = {
 	end,
 	setBuild = CombatService.setBuild,
 	refreshHeld = CombatService.refreshHeld,
+	newMatch = CombatService.newMatch,
 	log = function(line: string)
 		print(line)
 	end,
@@ -101,6 +107,8 @@ local deps: Deps = {
 		return if player then DataRuntime.cardLevels(player) else nil
 	end,
 }
+
+DraftService.Defaults = deps -- what a real match runs on, before any `use`; for the spec
 
 local session: DraftSession.Session? = nil -- the last draft; closed once its round starts
 local hidden: { Hidden } = {} -- picks in the open draft that not everyone has seen yet
@@ -187,8 +195,6 @@ local function record(id: number, cardId: string, auto: boolean)
 		`[Draft] pick round={draftRound} id={id} card={cardId} auto={auto} offers={table.concat(seat.offers, ",")} picks={seat.picks} lastPlace={id == lastPlace}`
 	)
 end
-
-local DraftService = {}
 
 function DraftService.use(fakes: Deps)
 	deps = fakes
@@ -300,6 +306,7 @@ function DraftService.close(
 	local changed: { [number]: boolean } = {}
 	for _, p in hidden do
 		changed[p.id] = true
+		MatchStats.cardPicked(p.id)
 	end
 	for id in changed do
 		deps.setBuild(id, buildOf(id), now) -- CardBuild skips Curses: those go on the Leader
@@ -350,6 +357,7 @@ function DraftService.reset(now: number)
 	table.clear(hidden)
 	session, lastPlace, round2Leader, draftLeader = nil, nil, nil, nil
 	LeaderCurses.clear()
+	deps.newMatch(now) -- #177: for everyone, not only the ids with cards above
 end
 
 -- The round loop's phase listener. Runs before anyone spawns for the phase and never yields.

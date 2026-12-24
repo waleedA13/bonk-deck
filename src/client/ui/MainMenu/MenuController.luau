@@ -3,6 +3,7 @@
 -- `play(modeId)` for the match loop (#13) or warm-up (#24), `skins` for the picker (#30), `settings` for #18.
 -- Until a hook is set, PLAY just closes the menu into the map, and SKINS and SETTINGS show "SOON".
 -- Brain Cells (#21) and the last-picked card arrive through setBrainCells and setCard; the menu never guesses.
+-- From a match, MENU in the top bar or M opens LeaveBox, and the Settings window has BACK TO MENU: two steps each.
 -- Preview: in Studio, set the Workspace attribute `MenuPreview = true` to see every piece filled with sample
 -- values. A live server never runs it.
 
@@ -14,13 +15,16 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local UiKit = require(script.Parent.Parent.UiKit)
 local DeckBuilderController = require(script.Parent.Parent.DeckBuilder.DeckBuilderController)
+local LeaveBox = require(script.Parent.LeaveBox)
 local MainMenu = require(script.Parent.MainMenu)
 local MenuModel = require(script.Parent.MenuModel)
 local MenuMotion = require(script.Parent.MenuMotion)
 local MenuIcons = require(script.Parent.MenuIcons)
 local MenuSounds = require(script.Parent.MenuSounds)
+local PacksController = require(script.Parent.Parent.Packs.PacksController)
 local SettingsController = require(script.Parent.Parent.Settings.SettingsController)
 local SkinPickerController = require(script.Parent.Parent.SkinPicker.SkinPickerController)
 local SettingsModel = require(script.Parent.Parent.Settings.SettingsModel)
@@ -54,7 +58,9 @@ end
 local function selectForGamepad(m: MainMenu.Menu)
 	local gamepad = UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
 	MainMenu.setHint(m, gamepad)
-	if gamepad then
+	if PacksController.isOpen() then -- it covers the menu (#111)
+		PacksController.refocus()
+	elseif gamepad then
 		GuiService.SelectedObject = MainMenu.firstButton(m)
 	end
 end
@@ -63,15 +69,18 @@ end
 -- Its guis are switched by name so HudController keeps running untouched. The thumbstick, jump button and the
 -- touch FIRE, JUMP and DODGE (#18) go with it: they would show through the dim and take touches meant for the menu.
 local FREE_MOUSE = "BonkMenuMouse"
+local LEAVE_KEY = Enum.KeyCode.M
 local mouseFreed = false
 local iconWas = true -- the mouse cursor's state before the menu freed it
-local freeFor = { menu = false, alt = false } -- the menu is open; Alt is held to reach a button in first person
+-- the menu is open; LEAVE THE MATCH? is open; Alt is held to reach a button in first person
+local freeFor = { menu = false, leave = false, alt = false }
 local menuButton: ScreenGui? = nil
+local leaveBox: LeaveBox.LeaveBox? = nil
 
--- First person locks the mouse to the centre again every frame, so while the menu is up or Alt is held it is
+-- First person locks the mouse to the centre again every frame, so while the menu or the box is up or Alt is held it is
 -- freed after the camera each frame (as SettingsController does), or no button could be clicked.
 local function refreshMouse()
-	local want = freeFor.menu or freeFor.alt
+	local want = freeFor.menu or freeFor.leave or freeFor.alt
 	if want == mouseFreed then
 		return
 	end
@@ -110,8 +119,15 @@ local function setHudVisible(visible: boolean)
 end
 
 -- MENU and SETTINGS in Roblox's top bar, right after its chat and voice buttons, round and 44 px like them.
--- First person locks the mouse, so on a computer they are clicked while holding Alt (see refreshMouse).
-local function topBarButton(row: Frame, name: string, icon: MenuIcons.Name, order: number, onPress: () -> ())
+-- First person locks the mouse, so on a computer each wears the key that does the same (or hold Alt and click).
+local function topBarButton(
+	row: Frame,
+	name: string,
+	icon: MenuIcons.Name,
+	order: number,
+	key: Enum.KeyCode,
+	onPress: () -> ()
+)
 	local button = Instance.new("ImageButton")
 	button.Name = name
 	button.LayoutOrder = order
@@ -127,7 +143,27 @@ local function topBarButton(row: Frame, name: string, icon: MenuIcons.Name, orde
 	image.AnchorPoint = Vector2.new(0.5, 0.5)
 	image.Position = UDim2.fromScale(0.5, 0.5)
 	image.Size = UDim2.fromScale(0.78, 0.78)
+	local hint, holder = UiKit.sticker("Key", button, UiStyle.Colors.Action, UDim.new(0, 6))
+	holder.AnchorPoint = Vector2.new(1, 1)
+	holder.Position = UDim2.fromScale(1.08, 1.04)
+	holder.Size = UDim2.fromOffset(20, 20)
+	local letter = UiKit.number("Letter", hint, 14)
+	letter.Size = UDim2.fromScale(1, 1)
+	letter.Text = UserInputService:GetStringForKeyCode(key)
+	local function show()
+		holder.Visible = UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse
+	end
+	show()
+	table.insert(connections, UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(show))
 	button.Activated:Connect(onPress)
+end
+
+-- Opens LEAVE THE MATCH? over whatever the match shows (the draft and the map vote too). Not over the menu itself.
+local function askToLeave()
+	if menu and leaveBox and not menu.gui.Enabled then
+		SettingsController.close() -- one window at a time; before the box, because closing it turns combat on
+		leaveBox.open()
+	end
 end
 
 local function newMenuButton(parent: Instance): ScreenGui
@@ -135,7 +171,7 @@ local function newMenuButton(parent: Instance): ScreenGui
 	gui.Name = "MenuButton"
 	gui.ResetOnSpawn = false
 	gui.ScreenInsets = Enum.ScreenInsets.TopbarSafeInsets
-	gui.DisplayOrder = 5
+	gui.DisplayOrder = 21 -- over the dim of the draft (20) and the map vote (18), so it can be tapped there too
 	gui.Enabled = false
 	local row = Instance.new("Frame")
 	row.Name = "Row"
@@ -151,10 +187,8 @@ local function newMenuButton(parent: Instance): ScreenGui
 	local lead = Instance.new("UIPadding")
 	lead.PaddingLeft = UDim.new(0, 6) -- the inset already starts about 2 px after the chat button
 	lead.Parent = row
-	topBarButton(row, "Menu", "Home", 1, function()
-		MenuController.open()
-	end)
-	topBarButton(row, "Settings", "Settings", 2, function()
+	topBarButton(row, "Menu", "Home", 1, LEAVE_KEY, askToLeave)
+	topBarButton(row, "Settings", "Settings", 2, Enum.KeyCode.P, function()
 		SettingsController.open()
 	end)
 	gui.Parent = parent
@@ -188,7 +222,7 @@ local function raiseSettings(m: MainMenu.Menu)
 	local playerGui = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
 	local gui = playerGui and playerGui:FindFirstChild("Settings")
 	if gui and gui:IsA("ScreenGui") then
-		gui.DisplayOrder = math.max(gui.DisplayOrder, m.gui.DisplayOrder + 1)
+		gui.DisplayOrder = math.max(gui.DisplayOrder, m.gui.DisplayOrder + 5) -- over the pack screen (25) too
 	end
 end
 
@@ -245,6 +279,9 @@ end
 -- Shows the menu on its home page (after a match, or from a "back to menu" button).
 function MenuController.open()
 	if menu then
+		if leaveBox then
+			leaveBox.close()
+		end
 		MainMenu.showHome(menu)
 		MainMenu.setVisible(menu, true)
 		Remotes.SetReady:FireServer({ ready = false }) -- #135: back in the menu is out of the match
@@ -283,14 +320,13 @@ local function followSettings(m: MainMenu.Menu)
 end
 
 -- The server's EquippedSkin is the truth (#30): the Characters page shows it, and a pick it turns down
--- snaps back after SNAP_BACK_SECONDS (as #30's own picker does). No EquippedSkin yet means your own avatar.
+-- snaps back after SNAP_BACK_SECONDS (as #30's own picker does). setSkin shows the default skin while there is none.
 local function followSkin(m: MainMenu.Menu)
 	local player = Players.LocalPlayer
 	local function update()
 		local id = player:GetAttribute("EquippedSkin")
-		local want = if type(id) == "string" then id else MenuModel.SKINS[1].id
-		if menu == m and m.skin ~= want then
-			MainMenu.setSkin(m, want)
+		if menu == m then
+			MainMenu.setSkin(m, if type(id) == "string" then id else nil)
 		end
 	end
 	snapBack = update
@@ -393,6 +429,22 @@ function MenuController.start()
 	DeckBuilderController.start(m.deckBody, m.parts)
 	m.deckFirst = DeckBuilderController.firstButton
 	menuButton = newMenuButton(m.gui.Parent :: Instance)
+	local box: LeaveBox.LeaveBox
+	box = LeaveBox.new(m.gui.Parent :: Instance, function(open: boolean)
+		freeFor.leave = open
+		refreshMouse()
+		setCombat(not open)
+		if open and UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
+			GuiService.SelectedObject = box.stay
+		elseif not open and GuiService.SelectedObject and GuiService.SelectedObject:IsDescendantOf(box.gui) then
+			GuiService.SelectedObject = nil
+		end
+	end, MenuController.open)
+	leaveBox = box
+	SettingsController.setLeave(function()
+		box.close()
+		return not m.gui.Enabled
+	end, MenuController.open)
 	MenuSounds.start()
 	followSettings(m)
 	followNewModes(m)
@@ -536,17 +588,25 @@ function MenuController.start()
 			if m.gui.Enabled then
 				selectForGamepad(m)
 				task.defer(setHudVisible, false) -- after TouchControls turns its buttons back on for the new device
+			elseif box.gui.Enabled and UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
+				GuiService.SelectedObject = box.stay
 			end
 		end)
 	)
 	table.insert(
 		connections,
-		UserInputService.InputBegan:Connect(function(input: InputObject)
+		UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
 			if input.KeyCode == Enum.KeyCode.LeftAlt then
 				freeFor.alt = true
 				refreshMouse()
 			end
 			if not m.gui.Enabled then
+				local leaveKey = input.KeyCode == LEAVE_KEY and not processed -- typing an M in the chat is `processed`
+				if box.gui.Enabled and (leaveKey or input.KeyCode == Enum.KeyCode.ButtonB) then
+					box.close()
+				elseif leaveKey then
+					askToLeave()
+				end
 				return
 			end
 			local t = input.UserInputType
@@ -562,7 +622,8 @@ function MenuController.start()
 				skipIntro()
 				skipIntro = nil
 			end
-			if input.KeyCode == Enum.KeyCode.ButtonB and m.page ~= "Home" and not SettingsController.isOpen() then
+			local covered = SettingsController.isOpen() or PacksController.isOpen()
+			if input.KeyCode == Enum.KeyCode.ButtonB and m.page ~= "Home" and not covered then
 				MainMenu.showHome(m)
 				selectForGamepad(m)
 			end
@@ -595,6 +656,30 @@ function MenuController.start()
 			sound = nil,
 		})
 		MainMenu.setBrainCells(m, 1250)
+	end
+
+	-- PACKS (#111) is on the Store page (owner's call 2026-12-20), as tall as the page icons: left of them on a
+	-- phone, in the top left corner on a big screen, where the centred title needs the middle.
+	-- Packs are earned, never sold: the screen it opens says so.
+	local packs = PacksController.menuButton(m.pages.Store)
+	if packs then
+		local tabs = m.tabs
+		local function place()
+			local y = tabs.Position.Y.Offset
+			local title = m.pages.Store:FindFirstChild("Title") :: TextLabel
+			title.Visible = not m.compact -- no room beside PACKS on a phone, and the lit Store icon names the page
+			if m.compact then
+				packs.AnchorPoint = Vector2.new(1, 0)
+				packs.Position = UDim2.new(1, tabs.Position.X.Offset - tabs.Size.X.Offset - 44, 0, y)
+			else
+				packs.AnchorPoint = Vector2.zero
+				packs.Position = UDim2.fromOffset(-tabs.Position.X.Offset + 20, y) -- 20: the pack sticks out on the left
+			end
+			packs.Size = UDim2.fromOffset(170, tabs.Size.Y.Offset)
+		end
+		tabs:GetPropertyChangedSignal("Position"):Connect(place)
+		tabs:GetPropertyChangedSignal("Size"):Connect(place)
+		place()
 	end
 
 	MainMenu.setPlayer(m, player.DisplayName, nil)
@@ -657,6 +742,11 @@ function MenuController.stop()
 	if menuButton then
 		menuButton:Destroy()
 		menuButton = nil
+	end
+	if leaveBox then
+		leaveBox.close()
+		leaveBox.gui:Destroy()
+		leaveBox = nil
 	end
 	freeFor.alt = false
 	refreshMouse()

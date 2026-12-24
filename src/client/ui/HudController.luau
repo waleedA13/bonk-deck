@@ -5,10 +5,10 @@
 --   StormUpdate -> the wall (eased) and the off-screen warning when the local player is outside the circle
 --   CardPicked  -> the local player's own picks join the card fan and pop beside the crosshair
 --   local Humanoid -> HP
---   each Player's InRound attribute -> the players-left faces under the timer (#19)
--- Not fed by any server event yet (requests to the programmer in PR #44): round wins
--- (setWins, for #13), a Curse hitting you (popCard, for #17). The handlers are public so HudPreview and those
--- issues can call them.
+--   the local player's RoundWins attribute -> the win stars (#13)
+--   each Player's and bot's InRound attribute -> the players-left faces under the timer (#19)
+-- Not fed by any server event yet: a Curse hitting you (popCard, for #17). The handlers are public so HudPreview and
+-- that issue can call them.
 -- One render-step function runs while the HUD lives: it rewrites text only when it changes, and moves the wall only
 -- while it eases. No world scans.
 
@@ -22,15 +22,17 @@ local Workspace = game:GetService("Workspace")
 
 local Cards = require(ReplicatedStorage.Shared.Cards)
 local Types = require(ReplicatedStorage.Shared.Types)
+local Fighters = require(script.Parent.Parent.Fighters)
 local Hud = require(script.Parent.Hud)
 local HudModel = require(script.Parent.HudModel)
+local UiKit = require(script.Parent.UiKit)
 local StormMath = require(script.Parent.Parent.vfx.StormMath)
 local StormWall = require(script.Parent.Parent.vfx.StormWall)
 
 local HudController = {}
 
 local RENDER_NAME = "BonkHud"
-local EDGE_MARGIN = 56 -- px from the screen edge for the warning arrow
+local EDGE_MARGIN = 56 -- px from the safe area's edge for the warning arrow
 -- InRound changes are drawn this late: the server clears it for everyone (the winner too) a moment before it sends
 -- the Draft phase, so drawing at once would flash the winner grey. Same wait as the spectator (Spectate.luau).
 local ROSTER_DELAY = 0.5
@@ -66,7 +68,7 @@ local function current(): State
 	return assert(state, "HudController.start() has not run")
 end
 
--- shortcut: counts Players only, so bots (#22) don't count yet; add them when the client can see bots.
+-- Counts Players only: bots (#22) fill the empty slots, nobody waits for them.
 local function refreshWaiting(s: State)
 	Hud.setWaiting(s.hud, if s.waiting then HudModel.waitingText(#Players:GetPlayers()) else nil)
 end
@@ -79,14 +81,20 @@ local function refreshRoster(s: State)
 		return
 	end
 	local inRound: { [number]: boolean } = {}
-	for _, player in Players:GetPlayers() do
-		if player:GetAttribute("InRound") == true then
-			inRound[player.UserId] = true
-			if not s.seen[player.UserId] then
-				s.seen[player.UserId] = true
-				table.insert(s.roundOrder, player.UserId)
+	local function count(id: number, fighter: Instance)
+		if fighter:GetAttribute("InRound") == true then
+			inRound[id] = true
+			if not s.seen[id] then
+				s.seen[id] = true
+				table.insert(s.roundOrder, id)
 			end
 		end
+	end
+	for _, player in Players:GetPlayers() do
+		count(player.UserId, player)
+	end
+	for id, body in Fighters.bots() do
+		count(id, body)
 	end
 	Hud.setRoster(s.hud, HudModel.roster(s.roundOrder, inRound))
 end
@@ -167,21 +175,21 @@ function HudController.onCardPicked(payload: Types.CardPickedPayload)
 	end
 	local card = Cards.get(payload.cardId)
 	if not HudModel.joinsHand(card) then
-		Hud.popCard(s.hud, HudModel.cardInfo(payload.cardId, card, 1)) -- a Curse: seen, but it goes on the Leader
+		Hud.popCard(s.hud, HudModel.cardInfo(payload.cardId, card, 1), payload.cardId) -- a Curse: seen, but it goes on the Leader
 		return
 	end
 	local copy = (s.copies[payload.cardId] or 0) + 1
 	s.copies[payload.cardId] = copy
 	local info = HudModel.cardInfo(payload.cardId, card, copy)
-	Hud.addCard(s.hud, info)
-	Hud.popCard(s.hud, info)
+	Hud.addCard(s.hud, info, payload.cardId)
+	Hud.popCard(s.hud, info, payload.cardId)
 end
 
 -- shortcut: does nothing, the ammo count is #82's weapon strip; kept because BlasterController still calls it.
 -- Delete it once BlasterController stops calling it.
 function HudController.setAmmo(_currentAmmo: number?, _maxAmmo: number?) end
 
--- For #13 until a server event carries round wins.
+-- For HudPreview; in a match the stars follow the RoundWins attribute.
 function HudController.setWins(wins: number)
 	Hud.setWins(current().hud, wins)
 end
@@ -219,8 +227,8 @@ local function render(dt: number)
 	local camera = Workspace.CurrentCamera
 	if centre and radius and root and root.Parent and camera then
 		if StormMath.outside(centre, radius, root.Position) then
-			local point = camera:WorldToViewportPoint(Vector3.new(centre.X, root.Position.Y, centre.Z))
-			local at, angle, onScreen = StormMath.edgeArrow(point, camera.ViewportSize, EDGE_MARGIN)
+			local target = Vector3.new(centre.X, root.Position.Y, centre.Z)
+			local at, angle, onScreen = StormMath.screenArrow(camera, target, s.hud.edgeGui.AbsoluteSize, EDGE_MARGIN)
 			if onScreen then
 				Hud.setStormWarning(s.hud, true, nil, nil) -- the safe zone is in view: band only, no arrow
 			else
@@ -273,6 +281,7 @@ function HudController.start()
 	end
 	local player = Players.LocalPlayer
 	local playerGui = player:WaitForChild("PlayerGui")
+	UiKit.warmPictures(playerGui)
 	local hud = Hud.new(playerGui, {
 		memeMode = player:GetAttribute("SettingMemeMode") ~= 0, -- the Meme Mode setting (#18); on until it's set
 		reducedMotion = GuiService.ReducedMotionEnabled,
@@ -312,6 +321,11 @@ function HudController.start()
 		Hud.setTouch(hud, UserInputService.PreferredInput == Enum.PreferredInput.Touch)
 	end
 	fit()
+	local function showVitals()
+		hud.vitals.Visible = player:GetAttribute("Spectating") ~= true -- your own 0 health says nothing about who you watch
+	end
+	showVitals()
+	table.insert(s.connections, player:GetAttributeChangedSignal("Spectating"):Connect(showVitals))
 	table.insert(s.connections, hud.gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit))
 	table.insert(s.connections, UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(fit))
 
@@ -345,6 +359,12 @@ function HudController.start()
 		watchPlayer(other)
 	end
 	table.insert(s.connections, Players.PlayerAdded:Connect(watchPlayer))
+	Fighters.watchBots(s.connections, function(_, body)
+		body:GetAttributeChangedSignal("InRound"):Connect(function() -- goes with the body
+			refreshRosterSoon(s)
+		end)
+		refreshRosterSoon(s)
+	end)
 	table.insert(
 		s.connections,
 		Players.PlayerRemoving:Connect(function(other)
@@ -370,6 +390,12 @@ function HudController.start()
 			end
 		end)
 	)
+	local function showWins()
+		local wins = player:GetAttribute("RoundWins") -- the server's count; it goes back to 0 for a new match
+		Hud.setWins(s.hud, if type(wins) == "number" then wins else 0)
+	end
+	showWins()
+	table.insert(s.connections, player:GetAttributeChangedSignal("RoundWins"):Connect(showWins))
 	table.insert(
 		s.connections,
 		player:GetAttributeChangedSignal("SettingMemeMode"):Connect(function()

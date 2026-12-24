@@ -24,6 +24,17 @@ local function moonShoes(copies: number): CardBuild.Build
 	return CardBuild.new(picks)
 end
 
+describe("CharacterMovement.walkSpeed", function()
+	local arc, zoomies = Cards.get("UnderdogArc") :: Cards.Card, Cards.get("Zoomies") :: Cards.Card
+
+	it("adds Underdog Arc's bonus for the wins behind (#205), on top of the other movement cards", function()
+		expect(CharacterMovement.walkSpeed(CardBuild.new({ arc }))).toBe(16)
+		expect(CharacterMovement.walkSpeed(CardBuild.new({ arc }), 1)).toBeCloseTo(16 * 1.15, 6)
+		expect(CharacterMovement.walkSpeed(CardBuild.new({ arc, zoomies }), 2)).toBeCloseTo(16 * 1.2 * 1.3, 6)
+		expect(CharacterMovement.walkSpeed(CardBuild.new({ zoomies }), 2)).toBeCloseTo(16 * 1.2, 6)
+	end)
+end)
+
 describe("CharacterMovement.jumpHeight", function()
 	it("is Roblox's default with no cards", function()
 		expect(CharacterMovement.jumpHeight(moonShoes(0))).toBeCloseTo(7.2, 6)

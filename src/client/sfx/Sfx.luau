@@ -2,7 +2,7 @@
 -- Client sound output (#23) on the Audio API: AudioPlayer -> Wire -> AudioFader (one per slider) -> AudioDeviceOutput.
 -- The Sfx and Announcer faders follow #18's sliders (local Player attributes SettingSfx, SettingAnnouncer, times
 -- SettingMaster), so a slider at 0 mutes them at once. Hit sounds are 2D: your own hits at full volume, other
--- players' quieter (HitFeel). One AudioPlayer per take, made on first use, so the instance count stays fixed.
+-- players' quieter (HitFeel). One AudioPlayer per take, made by Sfx.preload at start, so the instance count stays fixed.
 -- shortcut: other players' hits are 2D, not positional; add an AudioEmitter per hit if playtests miss direction.
 -- Every sound here is information with a visual twin (hitmarker, burst, kill feed, caption), so muting loses nothing.
 
@@ -22,6 +22,7 @@ local folder: Folder? = nil
 local faders: { [string]: AudioFader } = {}
 local players: { [string]: { AudioPlayer } } = {}
 local bags: { [string]: SoundManifest.Bag } = {}
+local cuts: { [string]: number } = {} -- times Sfx.cut stopped a sound, so its late layers know not to start
 local rng = Random.new()
 local connections: { RBXScriptConnection } = {}
 
@@ -33,7 +34,9 @@ local function wire(source: Instance, target: Instance, parent: Instance)
 end
 
 local function setting(id: string): number
-	return SettingsModel.read(id, Players.LocalPlayer:GetAttribute(SettingsModel.attribute(id)))
+	local player = Players.LocalPlayer
+	-- No LocalPlayer when CI runs the specs on a server: the defaults apply.
+	return SettingsModel.read(id, if player then player:GetAttribute(SettingsModel.attribute(id)) else nil)
 end
 
 local function applyVolumes()
@@ -62,9 +65,12 @@ local function root(): Folder
 	created.Parent = SoundService
 	folder = created
 	applyVolumes()
-	for _, id in { "Master", "Sfx", "Announcer" } do
-		local signal = Players.LocalPlayer:GetAttributeChangedSignal(SettingsModel.attribute(id))
-		table.insert(connections, signal:Connect(applyVolumes))
+	local localPlayer = Players.LocalPlayer
+	if localPlayer then
+		for _, id in { "Master", "Sfx", "Announcer" } do
+			local signal = localPlayer:GetAttributeChangedSignal(SettingsModel.attribute(id))
+			table.insert(connections, signal:Connect(applyVolumes))
+		end
 	end
 	return created
 end
@@ -95,28 +101,70 @@ local function takes(name: string, sound: SoundManifest.Sound): { AudioPlayer }
 	return list
 end
 
--- Plays one take of `name` at `scale` x its manifest volume. Returns whether it started.
+local function partKey(name: string, i: number): string
+	return if i == 1 then name else `{name}#{i}`
+end
+
+-- Makes every take now: an AudioPlayer loads its audio as soon as it exists, but one made on the first play is heard
+-- about 0.3 s late. Doesn't yield.
+function Sfx.preload()
+	for name, sound in SoundManifest.Sounds do
+		for i, part in SoundManifest.parts(sound) do
+			takes(partKey(name, i), part)
+		end
+	end
+end
+
+local function start(player: AudioPlayer, sound: SoundManifest.Sound, region: NumberRange, volume: number)
+	local pitch = sound.pitch
+	player.PlaybackSpeed = if pitch then rng:NextNumber(pitch[1], pitch[2]) else 1
+	player.Volume = volume
+	-- The engine stops at the region's end, even when the first play waits for the audio to load (a timer missed that).
+	player.PlaybackRegion = region
+	player.TimePosition = region.Min
+	player:Play()
+end
+
+-- Plays one take of `name` (and of each of its layers) at `scale` x the manifest volume. Returns whether it started.
 function Sfx.play(name: string, scale: number?): boolean
 	local sound = SoundManifest.Sounds[name]
 	if sound == nil then
 		return false
 	end
-	local list = takes(name, sound)
-	local player = list[SoundManifest.nextTake(bags[name], #list, rng)]
-	local pitch = sound.pitch
-	player.PlaybackSpeed = if pitch then rng:NextNumber(pitch[1], pitch[2]) else 1
-	player.Volume = sound.volume * (scale or 1)
-	player.TimePosition = 0
-	player:Play()
-	local maxLength = sound.maxLength
-	if maxLength then
-		task.delay(maxLength / player.PlaybackSpeed, function()
-			if player.IsPlaying and player.TimePosition >= maxLength - 0.05 then
-				player:Stop()
-			end
-		end)
+	local cut = cuts[name]
+	for i, part in SoundManifest.parts(sound) do
+		local key = partKey(name, i)
+		-- The take is picked now even for a delayed layer: after Sfx.stop, takes() would build the mixer again.
+		local list = takes(key, part)
+		local take = SoundManifest.nextTake(bags[key], #list, rng)
+		local region, volume = SoundManifest.playback(part, take)
+		local delay = if i == 1 then 0 else part.delay or 0
+		if delay > 0 then
+			task.delay(delay, function()
+				if cuts[name] == cut then
+					start(list[take], part, region, volume * (scale or 1))
+				end
+			end)
+		else
+			start(list[take], part, region, volume * (scale or 1))
+		end
 	end
 	return true
+end
+
+-- Silences every take and layer of one sound, for a show the player skipped. Sfx.stop takes the whole mixer down.
+function Sfx.cut(name: string)
+	local sound = SoundManifest.Sounds[name]
+	if sound == nil then
+		return
+	end
+	cuts[name] = (cuts[name] or 0) + 1
+	for i in SoundManifest.parts(sound) do
+		local list: { AudioPlayer } = players[partKey(name, i)] or {}
+		for _, player in list do
+			player:Stop()
+		end
+	end
 end
 
 function Sfx.stop()

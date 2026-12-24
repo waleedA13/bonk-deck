@@ -7,8 +7,8 @@
 --   corner        HP number and bar bottom-left, no panel behind them; on touch top-left under the owned cards
 --                 (the thumbstick is bottom-left). Ammo is #82's weapon strip, not this HUD.
 --   beside centre card pop: one big card right of the crosshair for about a second (draft pick, Curse hit)
---   screen edge   storm warning: a danger-colour frame and an arrow toward the safe zone (own gui, viewport
---                 coordinates, so the arrow lines up with Camera:WorldToViewportPoint)
+--   screen edge   storm warning: a danger-colour frame and an arrow toward the safe zone (own gui over the whole
+--                 screen, notch included; StormMath.screenArrow gives the arrow's place in its pixels)
 -- One UIScale fits the design sizes to the screen (HudModel.scale). Setters only write when given new values;
 -- HudController decides when to call them. Spec: tests/unit/client/ui/Hud.spec.luau
 
@@ -17,6 +17,8 @@ local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local Fighters = require(script.Parent.Parent.Fighters)
+local CardArt = require(script.Parent.CardIcons.CardArt)
 local HudModel = require(script.Parent.HudModel)
 local UiKit = require(script.Parent.UiKit)
 
@@ -51,7 +53,7 @@ export type Hud = {
 	popScale: UIScale,
 	popToken: number,
 	warning: Frame,
-	warningArrow: TextLabel,
+	warningArrow: Frame,
 	options: Options,
 	popSpin: Tween?, -- the pop's Brainrot rainbow spin, cancelled with the pop
 	popTween: Tween?, -- the pop's scale tween in or out
@@ -284,7 +286,8 @@ function Hud.new(parent: Instance, options: Options): Hud
 	local popScale = Instance.new("UIScale")
 	popScale.Parent = pop
 
-	-- Edge-to-edge storm warning: its own gui with no insets, so positions are camera viewport pixels.
+	-- Edge-to-edge storm warning: its own gui with no insets, so positions are whole-screen pixels. Not the camera's
+	-- viewport pixels: those start at the device safe area, past a phone's notch.
 	local edgeGui = screenGui("HudEdge", Enum.ScreenInsets.None, 9, parent)
 	edgeGui.IgnoreGuiInset = true
 	local warning = empty("StormWarning", edgeGui)
@@ -297,10 +300,7 @@ function Hud.new(parent: Instance, options: Options): Hud
 	edge.Thickness = 10
 	edge.Transparency = 0.35
 	edge.Parent = warning
-	local arrow = UiKit.number("Arrow", warning, 48)
-	arrow.Text = ">"
-	arrow.TextColor3 = Colors.Danger
-	arrow.AnchorPoint = Vector2.new(0.5, 0.5)
+	local arrow = UiKit.arrow("Arrow", warning, Colors.Danger)
 	arrow.Size = UDim2.fromOffset(56, 56)
 
 	local hud: Hud = {
@@ -412,10 +412,7 @@ function Hud.setRoster(hud: Hud, entries: { HudModel.RosterEntry })
 		local entry = entries[i]
 		face.Visible = entry ~= nil
 		if entry then
-			local image = `rbxthumb://type=AvatarHeadShot&id={entry.id}&w=48&h=48`
-			if face.Image ~= image then
-				face.Image = image
-			end
+			Fighters.headshot(face, entry.id, 48)
 			face.ImageColor3 = if entry.out then OUT_TINT else Color3.new(1, 1, 1)
 			local slash = face:FindFirstChild("Slash") :: GuiObject
 			slash.Visible = entry.out
@@ -465,9 +462,16 @@ local function layoutFan(hud: Hud)
 	end
 end
 
+local function drawArt(card: Frame, cardId: string?)
+	local art = card:FindFirstChild("ArtWindow")
+	if cardId and art and art:IsA("GuiObject") then
+		CardArt.apply(art, cardId)
+	end
+end
+
 -- A card the local player now owns joins the fan. Fan icons don't spin (cost); the pop does. The fan holds at
 -- most the cards one match can deal; past that (a missed new-match signal) the oldest goes.
-function Hud.addCard(hud: Hud, info: UiKit.CardInfo)
+function Hud.addCard(hud: Hud, info: UiKit.CardInfo, cardId: string?)
 	while #hud.fanCards >= HudModel.FAN_MAX_CARDS do
 		local oldest = table.remove(hud.fanCards, 1)
 		if oldest then
@@ -476,6 +480,7 @@ function Hud.addCard(hud: Hud, info: UiKit.CardInfo)
 	end
 	local card = UiKit.card(`Card{#hud.fanCards + 1}`, hud.fan, info, { compact = true })
 	card.Size = UDim2.fromOffset(Sizes.FanCard.X, Sizes.FanCard.Y)
+	drawArt(card, cardId)
 	table.insert(hud.fanCards, card)
 	layoutFan(hud)
 end
@@ -513,11 +518,12 @@ end
 
 -- One big card beside the crosshair for about a second. A new pop replaces the one showing. The hide is timed,
 -- not tied to the shrink tween finishing, so it always happens.
-function Hud.popCard(hud: Hud, info: UiKit.CardInfo)
+function Hud.popCard(hud: Hud, info: UiKit.CardInfo, cardId: string?)
 	Hud.hidePop(hud)
 	local token = hud.popToken
 	local card = UiKit.card("Card", hud.pop, info, { memeMode = hud.options.memeMode })
 	card.Size = UDim2.fromScale(1, 1)
+	drawArt(card, cardId)
 	spin(hud, card)
 	hud.pop.Visible = true
 	if hud.options.reducedMotion then
@@ -561,7 +567,7 @@ function Hud.setReducedMotion(hud: Hud, reduced: boolean)
 	end
 end
 
--- The off-screen storm warning. `at` is in viewport pixels, `angle` in degrees (0 = right).
+-- The off-screen storm warning. `at` is in whole-screen pixels, `angle` in degrees (0 = right).
 function Hud.setStormWarning(hud: Hud, visible: boolean, at: Vector2?, angle: number?)
 	hud.warning.Visible = visible
 	-- No point: the safe zone is on screen, so the band stays and the arrow goes (it would point nowhere).

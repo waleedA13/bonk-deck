@@ -5,7 +5,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local Cards = require(ReplicatedStorage.Shared.Cards)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local CardArt = require(StarterPlayer.StarterPlayerScripts.Client.ui.CardIcons.CardArt)
 local Hud = require(StarterPlayer.StarterPlayerScripts.Client.ui.Hud)
 local HudModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.HudModel)
 
@@ -47,7 +49,7 @@ describe("Hud layout", function()
 		expect(gui.ZIndexBehavior).toBe(Enum.ZIndexBehavior.Sibling)
 	end)
 
-	it("draws the storm warning edge to edge in its own gui, in the camera's viewport coordinates", function()
+	it("draws the storm warning edge to edge in its own gui, over the whole screen", function()
 		local edge = hud.edgeGui
 		expect(edge.Parent).toBe(holder)
 		expect(edge.ScreenInsets).toBe(Enum.ScreenInsets.None)
@@ -156,6 +158,8 @@ describe("Hud setters", function()
 		expect(faces[1].ImageColor3).toEqual(Color3.new(1, 1, 1))
 		expect(faces[2].ImageColor3).never.toEqual(Color3.new(1, 1, 1))
 		expect(faces[2]:IsDescendantOf(hud.pill)).toBe(true) -- inside the pill, so the card icons fade it too
+		Hud.setRoster(hud, { { id = -4, out = false } })
+		expect(string.sub(faces[1].Image, 1, 13)).toBe("rbxassetid://") -- a bot has no avatar: the robot
 		Hud.setRoster(hud, {})
 		for _, face in hud.faces do
 			expect(face.Visible).toBe(false)
@@ -215,6 +219,21 @@ describe("Hud setters", function()
 		expect(third.Position.X.Offset).toBe(slots[3].x)
 	end)
 
+	it("draws the card's picture in the hand and on the popped card", function()
+		local function shown(card: Instance): ImageLabel
+			return (card :: any).ArtWindow.Art
+		end
+		Hud.addCard(hud, { name = "Zoomies", tier = "Common" }, "Zoomies")
+		Hud.popCard(hud, { name = "Moon Shoes", tier = "Common" }, "MoonShoes")
+		local function check(label: ImageLabel, cardId: string)
+			local picture = assert(CardArt.picture(cardId, Cards.get(cardId)), cardId)
+			expect(label.Image).toBe(picture.image)
+			expect(label.ImageRectOffset).toEqual(picture.offset)
+		end
+		check(shown(hud.fanCards[1]), "Zoomies")
+		check(shown(hud.pop:FindFirstChildOfClass("Frame") :: Frame), "MoonShoes")
+	end)
+
 	it("clears the fan for a new match", function()
 		Hud.addCard(hud, { name = "Zoomies", tier = "Common" })
 		Hud.clearCards(hud)
@@ -236,6 +255,7 @@ describe("Hud setters", function()
 		expect(hud.warning.Visible).toBe(true)
 		expect(hud.warningArrow.Position).toEqual(UDim2.fromOffset(40, 300))
 		expect(hud.warningArrow.Rotation).toBe(180)
+		expect(hud.warningArrow:IsA("TextLabel")).toBe(false) -- drawn, never a typed ">"
 		Hud.setStormWarning(hud, false, nil, nil)
 		expect(hud.warning.Visible).toBe(false)
 	end)
