@@ -20,6 +20,7 @@ local AwardRules = require(script.Parent.AwardRules)
 local AwardsFx = require(script.Parent.AwardsFx)
 local AwardsLayout = require(script.Parent.AwardsLayout)
 local AwardsMotion = require(script.Parent.AwardsMotion)
+local WinnerPose = require(script.Parent.WinnerPose)
 
 local Colors = UiStyle.Colors
 local CREAM = Color3.fromRGB(255, 242, 206) -- the painted signs' own cream
@@ -308,7 +309,7 @@ function AwardsScreen.new(parent: Instance, reducedMotion: boolean): AwardsScree
 	return self
 end
 
--- Stands a still copy of `body` in `view`, from the thighs up; false when there is no whole character to copy. A
+-- Stands a still copy of `body` in `view`, posed, from the waist up; false when there is no whole character to copy. A
 -- ViewportFrame with nothing moving in it draws once, so this costs nothing per frame.
 local function stand(view: ViewportFrame, body: Model): boolean
 	local archivable = body.Archivable
@@ -333,18 +334,19 @@ local function stand(view: ViewportFrame, body: Model): boolean
 		end
 	end
 	copy:PivotTo(CFrame.new()) -- characters face -Z
+	WinnerPose.apply(copy)
 	copy.Parent = view
-	local centre, size = copy:GetBoundingBox()
-	local floor = centre.Position.Y - size.Y / 2
-	local headTop = head.Position.Y + head.Size.Y / 2
-	-- Room for hair or a hat, but wings or a giant hat may leave the picture instead of shrinking the player.
-	local top = math.min(centre.Position.Y + size.Y / 2, headTop + head.Size.Y * 1.2)
-	local bottom = floor + 0.3 * (headTop - floor)
-	top += 0.2 * (top - bottom) -- the crown: whatever the size of the head, it lands on it
+	-- Head and chest alone set the size: a hat or wings may leave the picture instead of shrinking the player.
+	local top = head.Position.Y + head.Size.Y / 2
+	local chest = copy:FindFirstChild("UpperTorso")
+	local bottom = if chest and chest:IsA("BasePart")
+		then chest.Position.Y - 0.6 * chest.Size.Y
+		else top - 2.5 * head.Size.Y
+	top += 0.2 * (top - bottom) -- the raised fist and the crown: whatever the size of the head, it lands on it
 	local camera = Instance.new("Camera")
 	camera.FieldOfView = 30
-	local distance = (top - bottom) / 2 / math.tan(math.rad(15)) + size.Z / 2
-	local focus = Vector3.new(head.Position.X, (top + bottom) / 2, centre.Position.Z)
+	local distance = (top - bottom) / 2 / math.tan(math.rad(15)) + head.Size.Z / 2
+	local focus = Vector3.new(head.Position.X, (top + bottom) / 2, head.Position.Z)
 	camera.CFrame = CFrame.lookAt(focus - Vector3.zAxis * distance, focus)
 	camera.Parent = view
 	view.CurrentCamera = camera
@@ -451,8 +453,8 @@ local function drawWinner(scene: Scene, mvp: AwardRules.StatLine?)
 	table.insert(scene.steps, function(t)
 		local drop, tilt, press = AwardsMotion.crown(t)
 		crown.Visible = t >= AwardsMotion.CROWN -- it waits above the screen, in sight while the counter rolls up
-		crown.Position = UDim2.fromScale(0.5, 0.23 + drop)
-		crown.Size = UDim2.fromScale(0.3 * (1 + press), 0.22 * (1 - press))
+		crown.Position = UDim2.fromScale(0.5, 0.25 + drop)
+		crown.Size = UDim2.fromScale(0.28 * (1 + press), 0.32 * (1 - press)) -- a little wider than a head
 		crown.Rotation = tilt
 	end)
 	if crown:IsA("ImageLabel") then
@@ -591,16 +593,6 @@ local function drawTray(
 	local look = AWARD_LOOK[award.id]
 	local w, h = rect.Width, rect.Height
 	local spot = AwardsLayout.trophy(Rect.new(0, 0, w, h), rows)
-	local shade = plain("Shade", tray, Colors.Ink) -- where the trophy stands
-	shade.BackgroundTransparency = 0.75
-	round(shade, ROUND)
-	place(
-		shade,
-		(spot.Min.X + 0.1 * spot.Width) / w,
-		(spot.Max.Y - 0.1 * spot.Height) / h,
-		0.8 * spot.Width / w,
-		0.14 * spot.Height / h
-	)
 	local prize = art(tray, look.icon, AwardsScreen.Images[award.id] or "")
 	place(prize, (spot.Min.X + spot.Width / 2) / w, (spot.Min.Y + spot.Height / 2) / h, spot.Width / w, spot.Height / h)
 	local play = trophy(prize, scene.plays[slot])
