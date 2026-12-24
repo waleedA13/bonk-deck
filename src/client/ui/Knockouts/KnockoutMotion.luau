@@ -45,6 +45,8 @@ function KnockoutMotion.piece(name: string, t: number): Pose
 		local p = pop(part(t, 0.04, 0.2), 3.5)
 		local nod = math.exp(-t * 3) * 10 + 2.5 -- dizzy at first, never quite still
 		return pose(0, 0.02 * math.sin(t * 9), p, nod * math.sin(t * 13))
+	elseif name == "Body" then -- the card's: hardly past its size, or the feet show under the slab
+		return pose(0, 0, pop(part(t, 0.04, 0.16), 1), (3 * math.exp(-t * 3) + 2) * math.sin(t * 9))
 	elseif name == "Plate" then
 		return pose(-0.7 * (1 - pop(part(t, 0.02, 0.15), 1.8)), 0, 1, 0)
 	elseif name == "Tag" then

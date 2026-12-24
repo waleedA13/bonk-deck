@@ -11,7 +11,7 @@ local it = JestGlobals.it
 local expect = JestGlobals.expect
 
 local HOLD = 1
-local PIECES = { "Burst", "Face", "Plate", "Tag", "Lines", "Slashes", "Star", "Sparkle", "Gun" }
+local PIECES = { "Burst", "Face", "Plate", "Tag", "Lines", "Slashes", "Star", "Sparkle", "Gun", "Body" }
 
 local function far(a: KnockoutMotion.Pose, b: KnockoutMotion.Pose): number
 	return math.abs(a.x - b.x) + math.abs(a.y - b.y) + math.abs(a.scale - b.scale) + math.abs(a.turn - b.turn) / 90
@@ -29,7 +29,7 @@ describe("KnockoutMotion.piece", function()
 	end)
 
 	it("never stands still while it is up, except the words you read", function()
-		for _, name in { "Burst", "Face", "Lines", "Star", "Sparkle", "Gun" } do
+		for _, name in { "Burst", "Face", "Lines", "Star", "Sparkle", "Gun", "Body" } do
 			for t = 0.4, HOLD, 0.1 do
 				local moved = 0
 				for step = 1, 6 do
@@ -42,6 +42,12 @@ describe("KnockoutMotion.piece", function()
 			end
 		end
 		expect(KnockoutMotion.piece("Plate", 0.5)).toEqual(KnockoutMotion.piece("Plate", 0.9))
+	end)
+
+	it("never lets the card's character grow past the slab it stands behind", function()
+		for t = 0, HOLD, 1 / 60 do
+			expect(KnockoutMotion.piece("Body", t).scale).toBeLessThanOrEqual(1.06)
+		end
 	end)
 
 	it("starts the face and the stars small, so they burst out", function()

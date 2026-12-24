@@ -79,7 +79,7 @@ local MOVES: { [string]: { [string]: string } } = table.freeze({
 	},
 	Card = {
 		Burst = "Burst",
-		Face1 = "Face",
+		Face1 = "Body",
 		Nobody = "Face",
 		Lines = "Lines",
 		Plate = "Plate",
