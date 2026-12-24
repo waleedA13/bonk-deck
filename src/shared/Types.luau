@@ -28,6 +28,9 @@ export type FirePayload = {
 	-- chest, and the server fires the shot from its own muzzle (ShotFired carries that one).
 	origin: Vector3,
 	direction: Vector3, -- unit vector
+	-- #221: the point under the crosshair. The server's copy of a moving player trails their screen, so it aims at this
+	-- point from its own muzzle. nil (bots): it fires along `direction`.
+	aim: Vector3?,
 	-- workspace:GetServerTimeNow() on the client when it fired. Untrusted: a client can backdate it to widen its
 	-- own rewind window, so the server clamps it to its receive time minus a small window sized from ping.
 	firedAt: number,
@@ -50,8 +53,9 @@ export type ShotFiredPayload = {
 }
 
 -- HitLanded, server to all clients: a shot the server simulated hit someone. Clients play hit feedback.
--- #84: a food launcher's landing sends one per victim too, with `weaponId` "FoodLauncher" (Config.FoodLauncher), shotId
--- 0, and `attacker` the player credited (whoever stepped on the plate), or 0 when nobody is (they hit themselves).
+-- #84, #101: a food launcher's landing and the gnome turret's spray send one per victim too, with `weaponId`
+-- "FoodLauncher" or "GnomeTurret" (Config), shotId 0, and `attacker` the player credited (whoever stepped on the
+-- plate), or 0 when nobody is (they hit themselves).
 export type HitLandedPayload = {
 	shotId: number,
 	attacker: CombatantId,
@@ -74,7 +78,7 @@ export type HitLandedPayload = {
 export type KnockoutPayload = {
 	victim: CombatantId,
 	attacker: CombatantId?, -- nil when nobody did it (storm, kill floor; a food launcher hit on its own stepper)
-	weaponId: WeaponId?, -- nil when no weapon did it; "FoodLauncher" for a food launcher's landing (#84)
+	weaponId: WeaponId?, -- nil when no weapon did it; "FoodLauncher" (#84) and "GnomeTurret" (#101) for a map piece
 }
 
 -- PickWeapon, client to server (#12): "I want this weapon." Untrusted: the server checks it is a weapon id in the
@@ -146,6 +150,46 @@ export type LauncherFiredPayload = {
 	readyAt: number, -- the plate works again (also the launcher's `ReadyAt` attribute)
 }
 
+-- The Backyard pieces (#101). Server times throughout; `pieceId` is the piece's Name in the loaded map (tag
+-- `Interactive`). The server owns every trigger, push and hit; these only draw them (#102).
+
+-- TrampolineBounced, server to all clients: someone stood on a trampoline, so the mat dips until they fly.
+export type TrampolineBouncedPayload = {
+	pieceId: string,
+	combatantId: CombatantId,
+	steppedAt: number,
+	launchesAt: number,
+}
+
+-- SprinklerBurst, server to all clients, Config.Sprinkler.WarnSeconds before each burst.
+export type SprinklerBurstPayload = {
+	pieceId: string,
+	centre: Vector3, -- the ring's middle, on the floor
+	radius: number,
+	burstsAt: number,
+}
+
+-- GnomeFired, server to all clients: someone stood on the gnome turret's plate. It locked onto `direction` and
+-- hits everyone in the wedge, out of tall cover, once at `spraysAt`.
+export type GnomeFiredPayload = {
+	pieceId: string,
+	origin: Vector3, -- the wedge's point: the gnome's base
+	direction: Vector3, -- flat unit vector, fixed from here on
+	range: number,
+	degrees: number, -- the wedge's full width
+	steppedAt: number,
+	spraysAt: number,
+	readyAt: number, -- the plate works again (also the gnome's `ReadyAt` attribute)
+}
+
+-- Pushed, server to ONE client: a piece pushes that player's body, and their own client does the move.
+export type PushedPayload = {
+	at: number, -- when it starts
+	speed: number, -- studs a second sideways
+	apexY: number, -- the height the root peaks at, so a jump never adds to it
+	direction: Vector3?, -- flat unit vector; nil: the way the player is moving at `at`, or straight up standing still
+}
+
 -- MapChosen, server to all clients (#98): the map this match plays. Also on workspace as the `MapId`, `MapName`
 -- and `MapIcon` attributes.
 export type MapChosenPayload = {
@@ -201,6 +245,27 @@ export type PickCardPayload = {
 export type CardPickedPayload = {
 	playerId: CombatantId,
 	cardId: CardId,
+}
+
+-- PlayCard, client to server (#105): "I play this card from my hand." `request`: the client's own count of its plays
+-- (1, 2, 3...), a whole number.
+export type PlayCardPayload = {
+	cardId: CardId,
+	request: number,
+}
+
+-- CardPlayed, server to all clients (#105): the same shape as CardPicked, so the same card burst plays from it (#138).
+export type CardPlayedPayload = CardPickedPayload
+
+-- HandState, server to ONE client (#105): their whole hand each time, so a client never merges. `cards` is sorted and
+-- has one entry per copy; the character card comes apart. `answers`: the `request` this replies to; every later
+-- request is still on its way, so its card is still in `cards`. nil on a deal. `refused`: that play was refused, and
+-- why (HandService.Reject); the card is still in the hand.
+export type HandStatePayload = {
+	cards: { CardId },
+	character: CardId?,
+	answers: number?,
+	refused: string?,
 }
 
 -- CurseState, server to all clients (#16): the whole curse state each time, so a client never merges. Sent when
@@ -302,7 +367,7 @@ export type PackStatePayload = { packs: number }
 -- Match rewards (#21, #107) -------------------------------------------------------------------------------------
 
 -- One player's reward from one match, with their totals after it: what DataService.awardMatch grants. The awards
--- screen (#25) reads it as the `reward` of the MatchSummary event it asked for; that event isn't built yet.
+-- screen (#25) reads it as the `reward` of MatchSummary.
 export type MatchReward = {
 	xp: number,
 	brainCells: number,
@@ -313,6 +378,31 @@ export type MatchReward = {
 	xpToNext: number, -- XP that level needs for the next one
 	brainCellsTotal: number, -- Brain Cells after the match
 	packsGained: number, -- unopened packs granted for the levels gained (#107)
+}
+
+-- One player's or bot's counts in a match (#25). The awards screen picks the awards from these.
+export type MatchStatLine = {
+	id: CombatantId,
+	name: string, -- DisplayName for players, the bot's name for bots
+	isBot: boolean,
+	left: boolean, -- not in the match at its end
+	roundWins: number, -- 0 for a leaver: their wins go with them, or to the bot that took the slot
+	knockouts: number, -- knockouts they caused
+	knockedOut: number, -- times knocked out, any cause
+	selfOuts: number, -- of those, by the storm or the kill floor
+	cards: number, -- cards picked, auto-picks included
+	shots: number, -- shots the server accepted
+	hits: number, -- shots that hit someone
+	dodges: number, -- dodges the server accepted
+}
+
+-- MatchSummary, server to one client (#25): what happened in the match that just ended.
+export type MatchSummaryPayload = {
+	matchId: string,
+	winner: CombatantId?, -- nil when nobody won the match
+	rounds: number, -- rounds played
+	players: { MatchStatLine }, -- everyone who played a round, bots and leavers included, sorted by id
+	reward: MatchReward?, -- this player's own; nil when nothing was paid (or they joined after the match)
 }
 
 -- Skins (#182) ------------------------------------------------------------------------------------------------------
