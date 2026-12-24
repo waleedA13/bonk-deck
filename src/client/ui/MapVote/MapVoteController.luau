@@ -88,6 +88,9 @@ local function followMenu(s: State, vote: MapVoteModel.Vote)
 	s.screen.gui.Enabled = show
 	s.screen.backdrop.Enabled = show
 	local windowOpen = not (CombatInput.get().Fire.Parent :: InputContext).Enabled -- off while either of them is open
+	if windowOpen then
+		MapVoteModel.shown(vote, Workspace:GetServerTimeNow()) -- a second tap on STAY lands on the card under it
+	end
 	if not show or windowOpen or vote.closed then
 		dropFocus(s)
 	elseif GuiService.SelectedObject == nil and UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
