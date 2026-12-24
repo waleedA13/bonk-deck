@@ -18,6 +18,11 @@ describe("RangeConfig", function()
 		expect(RangeConfig.Places[Config.Experiences.LiveUniverseId].Start).toBe(73151685891485)
 	end)
 
+	it("knows the range place of BONK DECK Test, and has none for Live yet", function()
+		expect(RangeConfig.Places[Config.Experiences.TestUniverseId].Range).toBe(73280510484346)
+		expect(RangeConfig.Places[Config.Experiences.LiveUniverseId].Range).toBe(0)
+	end)
+
 	it("holds whole, non-negative place ids (0: that place isn't made yet)", function()
 		for _, places in RangeConfig.Places do
 			for _, id in { places.Start, places.Range } do

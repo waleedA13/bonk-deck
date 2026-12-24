@@ -18,7 +18,7 @@ export type Places = { Start: number, Range: number }
 
 return table.freeze({
 	Places = table.freeze({
-		[Config.Experiences.TestUniverseId] = table.freeze({ Start = 101870048148986, Range = 0 }),
+		[Config.Experiences.TestUniverseId] = table.freeze({ Start = 101870048148986, Range = 73280510484346 }),
 		[Config.Experiences.LiveUniverseId] = table.freeze({ Start = 73151685891485, Range = 0 }),
 	}) :: { [number]: Places },
 
