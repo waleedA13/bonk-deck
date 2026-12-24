@@ -1,5 +1,6 @@
 --!strict
--- Storm wall and off-screen warning math (#7). Pure: no services, no instances.
+-- Storm wall and off-screen warning math (#7). Pure: no services, makes no instances; screenArrow only
+-- reads the camera it is given.
 -- Spec: tests/unit/client/vfx/StormMath.spec.luau
 
 local StormMath = {}
@@ -54,9 +55,15 @@ end
 
 -- Where to draw an edge arrow for a point the camera projected to `viewportPoint` (X, Y in pixels, Z = depth;
 -- Camera:WorldToViewportPoint). Returns the arrow's position, its rotation in degrees (0 = pointing right,
--- 90 = down) and whether the point is on screen (then no arrow is needed).
-function StormMath.edgeArrow(viewportPoint: Vector3, viewport: Vector2, margin: number): (Vector2, number, boolean)
-	local centre = viewport / 2
+-- 90 = down) and whether the point is on screen (then no arrow is needed). `look` is the pixel the camera looks at,
+-- which the arrow turns around; the viewport's middle if left out.
+function StormMath.edgeArrow(
+	viewportPoint: Vector3,
+	viewport: Vector2,
+	margin: number,
+	look: Vector2?
+): (Vector2, number, boolean)
+	local centre = look or viewport / 2
 	local point = Vector2.new(viewportPoint.X, viewportPoint.Y)
 	local behind = viewportPoint.Z < 0
 	local inside = point.X >= margin
@@ -73,12 +80,29 @@ function StormMath.edgeArrow(viewportPoint: Vector3, viewport: Vector2, margin: 
 	if direction.Magnitude < 1e-3 then
 		direction = Vector2.new(0, 1) -- straight behind: point down, toward "turn around"
 	end
-	local half = centre - Vector2.new(margin, margin)
-	-- Scale the direction until it touches the margin rectangle.
-	local sx = if math.abs(direction.X) > 1e-6 then half.X / math.abs(direction.X) else math.huge
-	local sy = if math.abs(direction.Y) > 1e-6 then half.Y / math.abs(direction.Y) else math.huge
+	-- Scale the direction until it touches the margin rectangle, on the side it points to.
+	local roomX = if direction.X > 0 then viewport.X - margin - centre.X else centre.X - margin
+	local roomY = if direction.Y > 0 then viewport.Y - margin - centre.Y else centre.Y - margin
+	local sx = if math.abs(direction.X) > 1e-6 then roomX / math.abs(direction.X) else math.huge
+	local sy = if math.abs(direction.Y) > 1e-6 then roomY / math.abs(direction.Y) else math.huge
 	local edge = centre + direction * math.min(sx, sy)
 	return edge, math.deg(math.atan2(direction.Y, direction.X)), false
+end
+
+-- edgeArrow toward `target`, in pixels of a layer that covers the whole `screen` (ScreenInsets.None). The camera's own
+-- pixels leave out a phone's notch and system bars, but it looks at the middle of the whole screen: that one point,
+-- known in both, lines them up. `margin` counts from the safe area, so the arrow stays clear of the notch.
+function StormMath.screenArrow(
+	camera: Camera,
+	target: Vector3,
+	screen: Vector2,
+	margin: number
+): (Vector2, number, boolean)
+	local ahead = camera:WorldToViewportPoint(camera.CFrame.Position + camera.CFrame.LookVector)
+	local look = Vector2.new(ahead.X, ahead.Y)
+	local at, angle, onScreen =
+		StormMath.edgeArrow(camera:WorldToViewportPoint(target), camera.ViewportSize, margin, look)
+	return at - look + screen / 2, angle, onScreen
 end
 
 return StormMath

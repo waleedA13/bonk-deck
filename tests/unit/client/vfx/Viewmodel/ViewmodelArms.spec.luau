@@ -190,3 +190,47 @@ describe("ViewmodelArms.build", function()
 		end
 	end)
 end)
+
+describe("ViewmodelArms.chain", function()
+	it(
+		"hangs the forearm and upper arm off a hand placed anywhere, joined at wrist and elbow (#138 card pull)",
+		function()
+			local arms = ViewmodelArms.build(character(), POSE, 1.5)
+			assert(arms, "built")
+			local hand = child(arms, "LeftHand") :: BasePart
+			local lower = child(arms, "LeftLowerArm") :: BasePart
+			local upper = child(arms, "LeftUpperArm") :: BasePart
+			local at = CFrame.new(3, -2, -4) * CFrame.Angles(0.3, 1.1, -0.4)
+			local bend = CFrame.Angles(math.rad(25), 0, math.rad(10))
+			local lowerAt, upperAt = ViewmodelArms.chain(hand, lower, upper, "Left", at, bend, bend)
+			hand.CFrame, lower.CFrame, upper.CFrame = at, lowerAt, upperAt
+			local function world(part: BasePart, name: string): Vector3
+				return (child(part, name) :: Attachment).WorldPosition
+			end
+			expect((world(hand, "LeftWristRigAttachment") - world(lower, "LeftWristRigAttachment")).Magnitude).toBeLessThan(
+				1e-3
+			)
+			expect((world(lower, "LeftElbowRigAttachment") - world(upper, "LeftElbowRigAttachment")).Magnitude).toBeLessThan(
+				1e-3
+			)
+		end
+	)
+
+	it("puts the arm back exactly on the gun pose after the viewmodel scales and moves the arms", function()
+		local arms = ViewmodelArms.build(character(), POSE, 1.5)
+		assert(arms, "built")
+		local lower = child(arms, "LeftLowerArm") :: BasePart
+		local upper = child(arms, "LeftUpperArm") :: BasePart
+		local hand = child(arms, "LeftHand") :: BasePart
+		arms:ScaleTo(arms:GetScale() * 0.17) -- as Viewmodel.dress does
+		arms:PivotTo(CFrame.new(5, 2, -3) * CFrame.Angles(0.2, -0.7, 0.1))
+		local lowerAt, upperAt =
+			ViewmodelArms.chain(hand, lower, upper, "Left", hand.CFrame, POSE.Left.wrist, POSE.Left.elbow)
+		for _, pair in { { lowerAt, lower.CFrame }, { upperAt, upper.CFrame } } do
+			local a, b = pair[1], pair[2]
+			expect((a.Position - b.Position).Magnitude).toBeLessThan(1e-4)
+			expect(a.LookVector:Dot(b.LookVector)).toBeGreaterThan(1 - 1e-5)
+			expect(a.UpVector:Dot(b.UpVector)).toBeGreaterThan(1 - 1e-5)
+		end
+	end)
+end)
