@@ -46,11 +46,37 @@ local function drawn(screen: PacksScreen.Screen, object: GuiObject, size: Vector
 	return { left = from.X, top = from.Y, right = to.X, bottom = to.Y }
 end
 
--- Where the summary's third card is drawn, `t` seconds in: the one nearest to X.
+-- The screen `t` seconds into opening a pack of Goated cards, into its last card's reveal or into the summary. The
+-- cards are plain frames: PacksScreen.reveal needs a player, for Meme Mode.
+local function at(t: number, part: "Vend" | "Reveal" | "Summary", reducedMotion: boolean?): PacksScreen.Screen
+	local goated = ""
+	for _, card in Cards.all() do
+		goated = if card.rarity == "Goated" then card.id else goated
+	end
+	local screen, cards = build(), {}
+	for i, slot in screen.slots do
+		cards[i] = { cardId = goated, level = 1, new = true, brainCells = 0 }
+		slot.shown, slot.face = PacksModel.reveal(cards[i]), Instance.new("Frame")
+	end
+	local clock = PacksModel.clock(cards)
+	screen.clock, screen.phase = clock, "Open"
+	screen.reducedMotion = reducedMotion == true
+	local from = if part == "Reveal" then clock.flips[3] elseif part == "Summary" then clock.summary else 0
+	screen.startedAt = os.clock() - t - from
+	PacksScreen.step(screen)
+	return screen
+end
+
+-- Where the summary's third card is drawn, `t` seconds in: the one nearest to X. Its place is read from the screen, its
+-- size from the timing (a real card brings its own UIScale).
 local function lastCard(screen: PacksScreen.Screen, t: number, size: Vector2): Drawn
+	local clock = assert(screen.clock, "a pack is open")
+	screen.startedAt = os.clock() - clock.summary - t
+	PacksScreen.step(screen)
+	local face = assert(screen.slots[3].face, "the third card has a face")
 	local pose = PacksTimeline.sample(PacksTiming.Summary, t, 0).Face3
 	local wide = Vector2.new(512 * pose.sx, 720 * pose.sy)
-	local from = Vector2.new(960 + pose.x, 549 + pose.y - screen.lift) - wide / 2
+	local from = Vector2.new(face.Position.X.Offset, face.Position.Y.Offset) - wide / 2
 	from = (from - STAGE / 2) * screen.scale.Scale + size / 2
 	local to = from + wide * screen.scale.Scale
 	return { left = from.X, top = from.Y, right = to.X, bottom = to.Y }
@@ -73,7 +99,7 @@ describe("PacksScreen.layout", function()
 	end)
 
 	it("keeps the summary's buttons, stickers and cards clear of each other on a phone", function()
-		local screen = build()
+		local screen = at(0, "Summary")
 		for _, size in PHONES do
 			PacksScreen.layout(screen, size)
 			local done, again = drawn(screen, screen.done.button, size), drawn(screen, screen.again.button, size)
@@ -93,14 +119,17 @@ describe("PacksScreen.layout", function()
 	end)
 
 	it("keeps X in the screen's corner, off the summary's cards", function()
-		local screen = build()
+		local screen = at(0, "Summary")
 		for _, size in
 			{ Vector2.new(480, 640), Vector2.new(1024, 710), Vector2.new(1920, 1080), Vector2.new(1920, 1022) }
 		do
 			PacksScreen.layout(screen, size)
-			local close, card = drawn(screen, screen.closeButton, size), lastCard(screen, 0.59, size)
+			local close = drawn(screen, screen.closeButton, size)
 			expect(size.X - close.right <= 13 and close.top <= 13).toBe(true)
-			expect(close.left >= card.right or close.bottom <= card.top).toBe(true)
+			for t = 0, 0.59, 0.01 do -- also while they swell
+				local card = lastCard(screen, t, size)
+				expect(close.left >= card.right or close.bottom <= card.top).toBe(true)
+			end
 		end
 	end)
 
@@ -123,27 +152,6 @@ describe("PacksScreen.layout", function()
 end)
 
 describe("PacksScreen.step", function()
-	-- The screen `t` seconds into opening a pack of Goated cards, into its last card's reveal or into the summary. The
-	-- cards are plain frames: PacksScreen.reveal needs a player, for Meme Mode.
-	local function at(t: number, part: "Vend" | "Reveal" | "Summary", reducedMotion: boolean?): PacksScreen.Screen
-		local goated = ""
-		for _, card in Cards.all() do
-			goated = if card.rarity == "Goated" then card.id else goated
-		end
-		local screen, cards = build(), {}
-		for i, slot in screen.slots do
-			cards[i] = { cardId = goated, level = 1, new = true, brainCells = 0 }
-			slot.shown, slot.face = PacksModel.reveal(cards[i]), Instance.new("Frame")
-		end
-		local clock = PacksModel.clock(cards)
-		screen.clock, screen.phase = clock, "Open"
-		screen.reducedMotion = reducedMotion == true
-		local from = if part == "Reveal" then clock.flips[3] elseif part == "Summary" then clock.summary else 0
-		screen.startedAt = os.clock() - t - from
-		PacksScreen.step(screen)
-		return screen
-	end
-
 	it("flashes behind a turned card, and in front of the pack as it tears", function()
 		local hit = at(1.31, "Reveal")
 		local face = assert(hit.slots[3].face, "the third card has a face")
@@ -161,7 +169,9 @@ describe("PacksScreen.step", function()
 				expect(layer.Visible).toBe(name == "FocusGlow" and t > 1.28 and t < 3.52)
 				if layer.Visible then
 					expect(layer.Size).toEqual(size)
-					expect(layer.ImageTransparency >= 0.5).toBe(true)
+					expect(if t < 3.2 then layer.ImageTransparency == 0.5 else layer.ImageTransparency >= 0.5).toBe(
+						true
+					)
 				end
 			end
 		end
@@ -175,6 +185,18 @@ describe("PacksScreen.step", function()
 		local grown = wide(0.5, false)
 		expect(wide(0, false) < grown).toBe(true)
 		expect(wide(0, true)).toBe(grown)
+	end)
+
+	it("puts the cards away at once with Reduce Motion", function()
+		local moving, still = at(1, "Summary", false), at(1, "Summary", true)
+		PacksScreen.finish(moving)
+		expect(moving.phase).toBe("Closing")
+		PacksScreen.finish(still)
+		PacksScreen.step(still)
+		expect(still.phase).toBe("Idle")
+		for _, slot in still.slots do
+			expect(assert(slot.face, "every card has a face").Visible).toBe(false)
+		end
 	end)
 
 	it("shows the card's back in the floor, and nothing there under a face", function()
