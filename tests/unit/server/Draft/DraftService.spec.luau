@@ -10,6 +10,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local CardBuild = require(ServerScriptService.Server.Cards.CardBuild)
 local LeaderCurses = require(ServerScriptService.Server.Cards.LeaderCurses)
 local DraftService = require(ServerScriptService.Server.Draft.DraftService)
+local MatchStats = require(ServerScriptService.Server.Rounds.MatchStats)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -178,6 +179,16 @@ describe("DraftService.open", function()
 		end
 	)
 
+	it("deals from every starter card and nothing else in a real match (#205)", function()
+		local ids = {}
+		for _, c in DraftService.Defaults.pool do
+			table.insert(ids, c.id)
+		end
+		local starters = table.clone(Config.Deck.StarterCards) :: { string }
+		table.sort(starters)
+		expect(ids).toEqual(starters)
+	end)
+
 	it("never deals to someone who joins mid-draft", function()
 		draft()
 		humans = { 1, 2, 3, 4 }
@@ -307,6 +318,35 @@ describe("DraftService close", function()
 		expect(#picked).toBe(0) -- no auto-picks, no reveal: the cards are cleared in the Intermission anyway
 		expect(builds[1]).toBeNil()
 		expect(builds[2]).toBeNil()
+	end)
+
+	it("counts each card in the match summary once the round starts, not one from a draft cut short (#25)", function()
+		MatchStats.matchStarted()
+		MatchStats.roundStarted({ { id = 1, name = "Ana", isBot = false }, { id = BOT, name = "Bot", isBot = true } })
+		local function cardsOf(id: number): number
+			for _, line in MatchStats.lines({ 1, BOT }, {}) do
+				if line.id == id then
+					return line.cards
+				end
+			end
+			error("no line")
+		end
+		use({ THICC, MAG, HANDS })
+		draft({ participants = { BOT, 1 } })
+		DraftService.pick(1, offers[1].offers[1])
+		expect(cardsOf(1)).toBe(0) -- still hidden
+		DraftService.phase("Round", snap("Round", { participants = { BOT, 1 } }))
+		local first, botCards = cardsOf(1), cardsOf(BOT)
+		expect(first >= 1).toBe(true)
+		expect(first).toBe(#DraftService.cardsOf(1))
+		expect(botCards >= 1).toBe(true) -- auto-picked at the close
+		expect(botCards).toBe(#DraftService.cardsOf(BOT))
+
+		DraftService.phase("Draft", snap("Draft", { round = 2, participants = { BOT, 1 } }))
+		DraftService.pick(1, offers[1].offers[1])
+		DraftService.phase("MatchEnd", snap("MatchEnd", { round = 2, participants = { BOT, 1 } }))
+		expect(cardsOf(1)).toBe(first)
+		MatchStats.matchStarted()
 	end)
 
 	it("refuses a pick after the close, and sets no curse at the match end", function()
