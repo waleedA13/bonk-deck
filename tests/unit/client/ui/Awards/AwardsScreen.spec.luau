@@ -133,16 +133,17 @@ describe("AwardsScreen", function()
 		expect(head:FindFirstChildOfClass("Sound")).never.toBeNil() -- the real one keeps its own
 	end)
 
+	-- Where a part's top (1) or bottom (-1) edge is in the picture: 0 at its top, 1 at its bottom.
+	local function edgeOf(name: string, side: number): number
+		local view = screen.gui:FindFirstChild("View", true) :: ViewportFrame
+		local part = (view:FindFirstChildOfClass("Model") :: Model):FindFirstChild(name) :: BasePart
+		local camera = view.CurrentCamera :: Camera
+		local away = math.abs(camera.CFrame.Position.Z - part.Position.Z)
+		local up = part.Position.Y + side * part.Size.Y / 2 - camera.CFrame.Position.Y
+		return 0.5 - up / (2 * away * math.tan(math.rad(camera.FieldOfView / 2)))
+	end
+
 	it("shows the winner's whole body with room for the crown, whatever hat, wings or cape they wear", function()
-		-- Where a part's top (1) or bottom (-1) edge is in the picture: 0 at its top, 1 at its bottom.
-		local function edge(name: string, side: number): number
-			local view = screen.gui:FindFirstChild("View", true) :: ViewportFrame
-			local part = (view:FindFirstChildOfClass("Model") :: Model):FindFirstChild(name) :: BasePart
-			local camera = view.CurrentCamera :: Camera
-			local away = math.abs(camera.CFrame.Position.Z - part.Position.Z)
-			local up = part.Position.Y + side * part.Size.Y / 2 - camera.CFrame.Position.Y
-			return 0.5 - up / (2 * away * math.tan(math.rad(camera.FieldOfView / 2)))
-		end
 		local head = standBot("Head")
 		local bot = head.Parent :: Model
 		head.Size = Vector3.one * 1.2
@@ -155,9 +156,9 @@ describe("AwardsScreen", function()
 		add("UpperTorso", Vector3.new(2, 1.6, 1), Vector3.new(0, 3.2, 0))
 		add("RightFoot", Vector3.new(1, 0.3, 1), Vector3.new(0.5, 0.15, 0))
 		show("botWinner")
-		local bare = edge("Head", 1)
-		expect(edge("RightFoot", -1)).toBeGreaterThan(0.94)
-		expect(edge("RightFoot", -1)).toBeLessThanOrEqual(1)
+		local bare = edgeOf("Head", 1)
+		expect(edgeOf("RightFoot", -1)).toBeGreaterThan(0.94)
+		expect(edgeOf("RightFoot", -1)).toBeLessThanOrEqual(1)
 		expect(bare).toBeGreaterThan(0.1) -- the crown stands on it
 		expect(bare).toBeLessThan(0.25)
 		add("Hat", Vector3.new(1, 3, 1), Vector3.new(0, 6.7, 0))
@@ -165,7 +166,56 @@ describe("AwardsScreen", function()
 		local chest = bot:FindFirstChild("UpperTorso") :: BasePart
 		chest.Size, chest.Position = Vector3.new(2, 4.2, 2), Vector3.new(0, 1.4, 0.4) -- a cape is part of the chest
 		show("botWinner")
-		expect(edge("Head", 1)).toBeCloseTo(bare, 3)
+		expect(edgeOf("Head", 1)).toBeCloseTo(bare, 3)
+	end)
+
+	it("cuts the winner out like a sticker: plain white copies behind them, on every side", function()
+		local head = standBot("Head")
+		Instance.new("Decal").Parent = head
+		show("botWinner")
+		local view = screen.gui:FindFirstChild("View", true) :: ViewportFrame
+		local eye = (view.CurrentCamera :: Camera).CFrame.Position
+		local winner = (view:FindFirstChildOfClass("Model") :: Model):FindFirstChild("Head") :: BasePart
+		local count, middle = 0, Vector3.zero
+		for _, model in view:GetChildren() do
+			if model.Name == "Edge" then
+				local part = model:FindFirstChild("Head") :: BasePart
+				count += 1
+				middle += part.Position
+				expect(part.Color).toEqual(Color3.new(1, 1, 1))
+				expect(part:FindFirstChildOfClass("Decal")).toBeNil()
+				expect(part.Size.Y).toBeCloseTo(2 * winner.Size.Y, 2) -- twice as big, twice as far: the same size
+				expect(math.abs(part.Position.Z - eye.Z)).toBeCloseTo(2 * math.abs(winner.Position.Z - eye.Z), 2)
+			end
+		end
+		expect(count).toBe(12)
+		expect(middle.X / count - eye.X).toBeCloseTo(2 * (winner.Position.X - eye.X), 2)
+		expect(winner:FindFirstChildOfClass("Decal")).never.toBeNil()
+	end)
+
+	it("puts the crown on the skull under a tall plume, and on top of a small tuft", function()
+		local head = standBot("Head")
+		head.Size = Vector3.one * 1.2
+		show("botWinner")
+		local bare = edgeOf("Head", 1)
+		local plume = Instance.new("Attachment")
+		plume.Name = "PlumeRigAttachment"
+		plume.Position = Vector3.new(0, 0.4, 0)
+		plume.Parent = head
+		show("botWinner")
+		expect(edgeOf("Head", 1)).toBeCloseTo(bare, 3)
+		plume.Position = Vector3.new(0, 0.1, 0)
+		show("botWinner")
+		expect(edgeOf("Head", 1)).toBeLessThan(bare - 0.03) -- the plume goes up behind the crown
+	end)
+
+	it("shows a winner who already left as a round picture", function()
+		show("full")
+		local portrait = screen.gui:FindFirstChild("Portrait", true) :: any
+		expect(portrait.Size.X.Offset).toBe(portrait.Size.Y.Offset)
+		for _, piece in { portrait, portrait:FindFirstChild("Art", true) :: Instance } do
+			expect((piece:FindFirstChildOfClass("UICorner") :: UICorner).CornerRadius.Scale).toBeGreaterThanOrEqual(0.5)
+		end
 	end)
 
 	it("sets the crown on the winner's head, as wide as that head", function()
@@ -263,6 +313,18 @@ describe("AwardsScreen", function()
 				end
 				moving:hide()
 			end
+		end
+	end)
+
+	it("writes every award's name in one size", function()
+		for _, size in { PHONE, Vector2.new(1920, 1022) } do
+			local moving, _, body = open("full", true, size)
+			local first: number? = nil
+			for _, card in find(body, "Cards"):GetChildren() do
+				first = first or find(card, "Award").TextSize
+				expect(find(card, "Award").TextSize).toBe(first)
+			end
+			moving:hide()
 		end
 	end)
 
