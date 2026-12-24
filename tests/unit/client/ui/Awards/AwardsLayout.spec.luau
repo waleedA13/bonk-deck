@@ -282,13 +282,23 @@ describe("AwardsLayout.fit", function()
 		for _, safe in SCREENS do
 			local l = AwardsLayout.fit(safe, LONG, nil)
 			for _, card in l.cards do
-				for _, title in { "Spray and Pray", "Bonk Machine", "Slippery" } do
+				for _, title in { "Most Bonked", "Storm Snack", "Spray and Pray", "Bonk Machine", "Slippery" } do
 					local text, size = AwardsLayout.cardTitle(card.rect, l.rows, title)
 					expect(size).toBeGreaterThanOrEqual(UiStyle.MinText)
 					expect(#string.split(text, "\n")).toBeLessThanOrEqual(2)
 					expect(widest(text) * size).toBeLessThanOrEqual(card.rect.Width - 4 + PIXEL)
+					expect(#string.split(text, "\n") * size * AwardsLayout.LINE).toBeLessThanOrEqual(
+						l.rows.award[2] * card.rect.Height + PIXEL
+					)
 				end
 			end
+		end
+	end)
+
+	it("keeps the big trophies on a PC, however long the names are", function()
+		local l = AwardsLayout.fit(Vector2.new(1366, 710), { LONG[1], LONG[2], "YOU", LONG[4], LONG[5], LONG[6] }, 3)
+		for _, card in l.cards do
+			expect(AwardsLayout.trophy(card.rect, l.rows).Width).toBeGreaterThan(140)
 		end
 	end)
 
