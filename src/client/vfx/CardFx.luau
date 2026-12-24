@@ -57,11 +57,13 @@ local PICTURE_SIZE = 1.14
 local GHOSTS_PC, GHOSTS_PHONE = 2, 1 -- after-images behind a card swung fast
 local GHOST_GAP = 0.022 -- s from one to the next
 local GHOST_FROM = 0.05 -- studs a card has moved in that time before they show
-local STREAK = 0.03 -- s of its way a chunk's streak covers
+local STREAK = 0.04 -- s of its way a chunk's streak covers
+local UNDRAWN = 3 -- frames until a card's picture is surely drawn: before that its body would show as a black card
+local WAITS = 0.03 -- studs behind the card that its after-images and chunks wait: their pictures take a frame or two to draw
 
 local plays = 0 -- counts plays and stops, so a late sound knows it is stale
 -- The cards' faces now up: yours under OWN, another player's under their root part
-type Chunk = { part: Part, streak: Part, size: Vector3, offset: Vector3, spin: Vector3 }
+type Chunk = { part: Part, streak: Part, beam: Beam, size: Vector3, offset: Vector3, spin: Vector3 }
 type Face = {
 	part: Part, -- see-through: the card's face is on its near side
 	slab: Part, -- the card's body behind it, whose edges charge up
@@ -163,13 +165,36 @@ local function screenOn(part: Part, size: Vector2): SurfaceGui
 	return surface
 end
 
+-- A streak in the card's colour, hot at its head and running out to nothing: a see-through part that holds it, so it can
+-- outlast its chunk.
+local function streakIn(tint: Color3): (Part, Beam)
+	local holder = block("CardStreak", tint, Enum.Material.SmoothPlastic)
+	holder.Transparency = 1
+	holder.Size = Vector3.one * 0.05
+	local beam = Instance.new("Beam")
+	beam.Color = ColorSequence.new(tint, tint:Lerp(WHITE, 0.15))
+	beam.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.8),
+		NumberSequenceKeypoint.new(0.4, 0.15),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	beam.LightInfluence = 0
+	beam.FaceCamera = true
+	beam.Segments = 1
+	beam.Width0 = 0
+	local tail, head = Instance.new("Attachment"), Instance.new("Attachment")
+	tail.Parent, head.Parent = holder, holder
+	beam.Attachment0, beam.Attachment1 = tail, head
+	beam.Parent = holder
+	return holder, beam
+end
+
 -- Cuts the card into its chunks: each a thick block in the card's colour with its own part of the face on it.
 local function cutUp(held: Face)
-	local calm = GuiService.ReducedMotionEnabled
 	local cuts: { CardPlayLook.Cut } = if touch() then CardPlayLook.CUTS.phone else CardPlayLook.CUTS.pc
 	for i, cut in cuts do
 		local pixels = Vector2.new(cut.w * FACE_PIXELS.X, cut.h * FACE_PIXELS.Y)
-		local part = block("CardChunk", held.tint, Enum.Material.Neon)
+		local part = block("CardChunk", held.tint:Lerp(WHITE, 0.3), Enum.Material.SmoothPlastic) -- or an orange is red in shade
 		local window = Instance.new("Frame")
 		window.BackgroundTransparency = 1
 		window.ClipsDescendants = true
@@ -178,11 +203,11 @@ local function cutUp(held: Face)
 		local art = held.art:Clone()
 		art.Position = UDim2.fromOffset(-cut.x * FACE_PIXELS.X, -cut.y * FACE_PIXELS.Y)
 		art.Parent = window
-		local streak = block("CardStreak", held.tint, Enum.Material.Neon)
-		streak.Transparency = if calm then 1 else 0.35
+		local streak, beam = streakIn(held.tint)
 		held.chunks[i] = {
 			part = part,
 			streak = streak,
+			beam = beam,
 			size = Vector3.new(cut.w * held.size.X, cut.h * held.size.Y, 0.12 * held.size.X),
 			offset = Vector3.new(cut.x + cut.w / 2 - 0.5, 0.5 - cut.y - cut.h / 2, 0) * held.size,
 			spin = Vector3.new(1, if i % 3 == 0 then 0.6 else -0.4, if i % 2 == 0 then 0.8 else -0.8).Unit,
@@ -207,7 +232,7 @@ local function stepChunks(held: Face, broke: CFrame, now: number): boolean
 		local s = now - held.breaksAt
 		local spot, last = at(s), at(math.max(0, s - STREAK))
 		chunk.part.Parent = if spot then Workspace else nil
-		chunk.streak.Parent = if last and s > 0 then Workspace else nil
+		chunk.streak.Parent = if last and s > 0 and not calm then Workspace else nil
 		if spot then
 			flying = true
 			chunk.part.Size = chunk.size * spot.size
@@ -220,22 +245,19 @@ local function stepChunks(held: Face, broke: CFrame, now: number): boolean
 			flying = true
 			local tail = Vector3.new(last.x, last.y, last.z)
 			local head = if spot then Vector3.new(spot.x, spot.y, spot.z) else to
-			local way = head - tail
-			if way.Magnitude > 0.001 then
-				local thick = 0.045 * big * last.size
-				chunk.streak.Size = Vector3.new(thick, thick, way.Magnitude)
-				chunk.streak.CFrame = space * CFrame.lookAt((head + tail) / 2, head)
-			else
-				chunk.streak.Parent = nil
-			end
+			chunk.streak.CFrame = space * CFrame.new(head)
+			local start = chunk.beam.Attachment0 :: Attachment
+			start.WorldPosition = space * tail
+			chunk.beam.Width1 = 0.09 * big * last.size
 		end
 	end
 	return flying
 end
 
--- After-images where a fast card has just been.
+-- After-images where a fast card has just been, behind it: they never cover its face.
 local function stepGhosts(held: Face, at: CFrame, now: number)
 	local space, was = held.space(), held.was
+	local waits = space * at * CFrame.new(0, 0, -WAITS)
 	table.insert(was, 1, { at = now, cframe = at })
 	for i, ghost in held.ghosts do
 		local before: CFrame? = nil
@@ -246,10 +268,14 @@ local function stepGhosts(held: Face, at: CFrame, now: number)
 			end
 		end
 		local shown = before ~= nil and (before.Position - at.Position).Magnitude > GHOST_FROM * i
-		ghost.Parent = if shown then Workspace else nil
+		local times = 0.9 -- small enough to be hidden while it waits
+		ghost.CFrame = waits
 		if before and shown then
-			ghost.CFrame = space * before
+			times = CardPlayLook.behind(-before.Position.Z, -at.Position.Z)
+			ghost.CFrame = space * (before.Rotation + before.Position * times)
 		end
+		ghost.Size = held.size * Vector3.new(times, times, 0.1)
+		ghost.Parent = Workspace
 	end
 	while #was > 12 do
 		table.remove(was)
@@ -297,8 +323,9 @@ local function stepFaces()
 		held.part.Size = size
 		held.slab.Size =
 			Vector3.new(size.X * (0.96 + GROWS * charge), size.Y * (0.97 + GROWS * charge), THICK * size.X / FACE.X)
-		held.slab.Material = if charge > 0 then Enum.Material.Neon else Enum.Material.SmoothPlastic
-		held.slab.Color = INK:Lerp(held.tint, math.min(1, charge * 2)):Lerp(WHITE, math.max(0, charge - 0.5))
+		held.slab.Material = if charge > 0.2 then Enum.Material.Neon else Enum.Material.SmoothPlastic
+		held.slab.Color = INK:Lerp(held.tint:Lerp(Color3.new(), CardPlayLook.GLOWS), math.min(1, charge * 5))
+			:Lerp(WHITE, math.max(0, charge - 0.5))
 		local glint = CardPlayLook.glint(now - held.from)
 		held.glint.Offset = Vector2.new(if glint then glint else -2, 0)
 		if cf then
@@ -314,9 +341,23 @@ local function stepFaces()
 					* CFrame.new(0, (0.5 - window.Position.Y.Scale - h / 2) * size.Y, PICTURE_OFF * size.X / FACE.X)
 			end
 			stepGhosts(held, held.space():ToObjectSpace(cf), now)
+			held.slab.Transparency = if #held.was > UNDRAWN then 0 else 1
+			for _, chunk in held.chunks do
+				chunk.part.Size = chunk.size * Vector3.new(0.9, 0.9, 0.1)
+				chunk.part.CFrame = cf * CFrame.new(chunk.offset * 0.9 - Vector3.zAxis * WAITS * size.X / FACE.X)
+				chunk.part.Parent = Workspace
+			end
 		end
 		for _, part in { held.part, held.slab, held.picture :: any } do
 			part.Parent = if cf then Workspace else nil
+		end
+		if cf == nil then -- let go or put away: nothing of it stays in the air
+			for _, ghost in held.ghosts do
+				ghost.Parent = nil
+			end
+			for _, chunk in held.chunks do
+				chunk.part.Parent = nil
+			end
 		end
 	end
 end
@@ -376,9 +417,17 @@ local function holdFace(
 	local ghosts = {}
 	if own and not GuiService.ReducedMotionEnabled then
 		for i = 1, if touch() then GHOSTS_PHONE else GHOSTS_PC do
-			local ghost = block("CardGhost", tint, Enum.Material.Neon)
-			ghost.Size = Vector3.new(size.X * 0.92, size.Y * 0.92, 0.004)
-			ghost.Transparency = 0.35 + 0.25 * i
+			local ghost = block("CardGhost", tint, Enum.Material.SmoothPlastic)
+			ghost.Transparency = 1
+			local back = screenOn(ghost, FACE_PIXELS)
+			back.Brightness = 2
+			local shade = Instance.new("ImageLabel") -- its frame alone, in its colour: a whole card would read as another one
+			shade.BackgroundTransparency = 1
+			shade.Size = UDim2.fromScale(1, 1)
+			shade.Image = UiKit.CARD_PICTURES[rarity.tier] or ""
+			shade.ImageColor3 = tint
+			shade.ImageTransparency = 0.2 + 0.25 * i
+			shade.Parent = back
 			ghosts[i] = ghost
 		end
 	end

@@ -378,7 +378,8 @@ end
 
 -- A card goes into your gun in `delay` seconds: the burst there. `pips` is its rarity, 1 to 5.
 function CardPieceFx.hit(tint: string, pips: number, delay: number)
-	table.insert(hits, { from = os.clock() + delay, tint = tint, pips = pips })
+	local dim = Color3.fromHex(tint):Lerp(Color3.new(), CardPlayLook.GLOWS):ToHex()
+	table.insert(hits, { from = os.clock() + delay, tint = dim, pips = pips })
 	run()
 end
 
