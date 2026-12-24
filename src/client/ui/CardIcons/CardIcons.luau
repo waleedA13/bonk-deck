@@ -595,6 +595,11 @@ end
 function CardIcons.followRounds()
 	local Remotes = require(ReplicatedStorage.Shared.Remotes)
 	table.insert(current().connections, Remotes.RoundState.OnClientEvent:Connect(CardIcons.onRoundState))
+	-- Whoever joins as a match ends still gets its cards: the round on Workspace clears them in the lobby. Deferred, so
+	-- it comes after those queued events.
+	task.defer(function()
+		CardIcons.onRoundState({ round = Workspace:GetAttribute("Round") } :: any)
+	end)
 end
 
 return CardIcons
