@@ -148,7 +148,9 @@ describe("HurtFlash.hit and level", function()
 	end)
 
 	it("holds that limit for the worst timing there is: each hit the moment it can flash again", function()
-		for _, gaps in { { 4, 27, 27 }, { 27, 27, 4 } } do -- frames; a shorter LINK fails the first, a shorter FADE the second
+		-- At any frame rate: 4 flashes take a HOLD and two of the shorter of these.
+		expect(HurtFlash.HOLD + 2 * math.min(HurtFlash.LINK, HurtFlash.HOLD + HurtFlash.FADE) >= 1).toBe(true)
+		for _, gaps in { { 4, 27, 27 }, { 27, 27, 4 } } do -- frames, at 60 a second
 			local hits: { Hit }, frame = { { at = 0, strength = 1 } }, 0
 			for _, gap in gaps do
 				frame += gap
@@ -198,6 +200,7 @@ describe("HurtFlash on screen", function()
 		expect(edge().Size.X.Scale > 1.05).toBe(true) -- its outer part is off screen
 		HurtFlash.show(folder, 1, false)
 		expect(edge().Size).toEqual(UDim2.fromScale(1, 1))
+		task.wait(0.55) -- past its hold: it is fading, not gone
 		HurtFlash.show(folder, HurtFlash.STRENGTH.Light, false)
 		expect(edge().Size).toEqual(UDim2.fromScale(1, 1)) -- no jump outward while the strong one still shows
 	end)

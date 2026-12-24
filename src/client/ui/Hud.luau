@@ -48,7 +48,7 @@ export type Hud = {
 	hpTrack: number, -- px, how long the bar's coloured part is
 	health: number, -- the last health shown
 	hpTag: Frame, -- the heart and the number, riding the end of the fill
-	hpBurst: ImageLabel, -- the starburst where a hit broke the bar
+	hpBurst: ImageLabel, -- the star that pops past the number on a hit
 	hpJolt: UIScale,
 	heartBeat: Tween?, -- runs while health is low
 	hpChip: Frame, -- white damage chunk behind the fill: shows what a hit took, then catches up
