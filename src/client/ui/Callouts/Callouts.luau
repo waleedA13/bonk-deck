@@ -169,6 +169,11 @@ local function showNext()
 	showCaption(event, line.text)
 end
 
+-- Built up front, empty, so the menu finds it to hide it (MenuController.showMatch).
+function Callouts.start()
+	buildGui()
+end
+
 -- Queue a callout (a CalloutRules.LINES event); it shows now if none is up, or if the one that is up gives way.
 function Callouts.call(event: string)
 	CalloutRules.offer(state, event, os.clock())

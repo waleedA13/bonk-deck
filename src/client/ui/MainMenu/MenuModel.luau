@@ -136,6 +136,22 @@ function MenuModel.mapName(): string
 end
 MenuModel.BACKDROP_EYE = MenuBackdrop.EYE
 MenuModel.BACKDROP_TARGET = MenuBackdrop.TARGET
+
+-- Our camera spot on each map. A map without one, or a `MenuCamera` part of its own, keeps the drawn sky.
+local SHOTS: { [string]: CFrame } = {
+	[MenuModel.MAP_NAME] = CFrame.lookAt(MenuModel.BACKDROP_EYE, MenuModel.BACKDROP_TARGET),
+	-- Over spawn 4: the blossom tree and grandma's windows, the pool on the left, the shed on the right.
+	GrandmasBackyard = CFrame.lookAt(Vector3.new(54, 10, 40), Vector3.new(22, 11, 2)),
+}
+
+function MenuModel.shot(map: Instance?): CFrame?
+	local spot = map and map:FindFirstChild("MenuCamera", true)
+	if spot and spot:IsA("BasePart") then
+		return spot.CFrame
+	end
+	return map and SHOTS[map.Name]
+end
+
 MenuModel.DIM_HOME = 0.78
 MenuModel.DIM_PAGE = 0.45
 MenuModel.COMPACT_BELOW = 500 -- drawn px of safe-area height: under this the phone layout is used

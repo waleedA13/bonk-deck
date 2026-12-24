@@ -99,7 +99,7 @@ end
 
 -- What the match draws all the time, over the world. These exist by now: the menu starts last (init.client.luau).
 function MenuController.showMatch(playerGui: Instance, visible: boolean)
-	for _, name in { "Hud", "HudEdge", "TouchControls", "KillFeed", "LeaderArrow" } do
+	for _, name in { "Hud", "HudEdge", "TouchControls", "KillFeed", "LeaderArrow", "BonkCallouts" } do
 		local gui = playerGui:FindFirstChild(name)
 		if gui and gui:IsA("ScreenGui") then
 			gui.Enabled = visible
@@ -248,16 +248,7 @@ local function aimBackdrop(open: boolean)
 	end
 	local character = Players.LocalPlayer.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
-	local map = if open then Workspace:FindFirstChild(MenuModel.mapName()) else nil
-	-- A map can carry its own `MenuCamera` part; the fixed spot only fits Cafeteria Clash.
-	local spot = map and map:FindFirstChild("MenuCamera", true)
-	local shot = if spot and spot:IsA("BasePart")
-		then spot.CFrame
-		elseif map and map.Name == MenuModel.MAP_NAME then CFrame.lookAt(
-			MenuModel.BACKDROP_EYE,
-			MenuModel.BACKDROP_TARGET
-		)
-		else nil
+	local shot = if open then MenuModel.shot(Workspace:FindFirstChild(MenuModel.mapName())) else nil
 	if shot then
 		-- The drawn sky only goes once the camera has a shot of the map: a map with no spot keeps the sky.
 		if menu then
