@@ -381,6 +381,8 @@ local function cancel(station: Station)
 		return -- this hit ended the round: `ReadyAt` 0 can arrive before the frame that draws the splat
 	end
 	hide(launch.rig)
+	Sfx.cut("LauncherCrank") -- every launcher's at once: the round is over for all of them
+	Sfx.cut("LauncherWhistle")
 	launches[id] = nil
 	local arm = station.arm
 	if arm then

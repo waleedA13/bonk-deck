@@ -4,6 +4,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local CollectionService = game:GetService("CollectionService")
+local SoundService = game:GetService("SoundService")
 local Workspace = game:GetService("Workspace")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
@@ -12,6 +13,7 @@ local beforeEach, afterEach = JestGlobals.beforeEach, JestGlobals.afterEach
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local Sfx = require(StarterPlayer.StarterPlayerScripts.Client.sfx.Sfx)
 local LauncherFx = require(StarterPlayer.StarterPlayerScripts.Client.vfx.LauncherFx)
 local LauncherFxModel = require(StarterPlayer.StarterPlayerScripts.Client.vfx.LauncherFxModel)
 local LauncherGoo = require(StarterPlayer.StarterPlayerScripts.Client.vfx.LauncherGoo)
@@ -343,6 +345,7 @@ describe("LauncherFx", function()
 
 		afterEach(function()
 			LauncherFx.stop()
+			Sfx.stop()
 			block:Destroy()
 		end)
 
@@ -368,6 +371,28 @@ describe("LauncherFx", function()
 			expect(rig.jelly.Parent).toBeNil()
 			expect(rig.goo.folder.Parent).toBeNil()
 			expect(part("Jelly").Transparency).toBe(1)
+		end)
+
+		it("stops the whistle and the crank turns still to come when the round ends mid-launch", function()
+			block:SetAttribute("ReadyAt", 113)
+			LauncherFx.start()
+			local now = Workspace:GetServerTimeNow()
+			LauncherFx.onFired(launch(now), now)
+			-- LauncherFx plays nothing on a server, where the specs run, so the two start here. At 0: a player that
+			-- started has volume 0, one that never did still has the engine's 1.
+			Sfx.play("LauncherCrank", 0)
+			Sfx.play("LauncherWhistle", 0)
+			block:SetAttribute("ReadyAt", 0)
+			task.wait(0.7) -- past the crank's last turn, inside the whistle
+			local started, playing = 0, 0
+			for _, child in (SoundService:FindFirstChild(Sfx.FOLDER_NAME) :: Instance):GetChildren() do
+				if child:IsA("AudioPlayer") then
+					started += if child.Volume == 0 then 1 else 0
+					playing += if child.IsPlaying then 1 else 0
+				end
+			end
+			expect(started).toBe(2)
+			expect(playing).toBe(0)
 		end)
 
 		it("still draws the splat of the hit that ended the round", function()
