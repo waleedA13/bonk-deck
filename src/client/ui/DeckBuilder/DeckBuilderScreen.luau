@@ -45,7 +45,7 @@ type Tile = {
 	strip: TextLabel,
 	outline: UIStroke,
 	tier: string,
-	held: boolean, -- a finger stayed down until the big card showed, so letting go is no tap
+	held: boolean, -- a finger stayed down for HOLD_WAIT, so letting go is no tap
 }
 type Counter = { value: TextLabel, box: Frame, title: TextLabel }
 type Row = { button: TextButton, window: Frame, name: TextLabel, count: TextLabel }
@@ -333,7 +333,7 @@ function DeckBuilderScreen.showInfo(screen: Screen, cardId: string?)
 end
 
 -- Shows a card (nil: MY DECK) once the pointer, or a finger, has stayed for `wait` seconds. A later ask wins.
-function DeckBuilderScreen.point(screen: Screen, cardId: string?, wait: number, finger: boolean?)
+function DeckBuilderScreen.point(screen: Screen, cardId: string?, wait: number)
 	local tile = if cardId then screen.tiles[cardId] else nil
 	if tile then
 		tile.held = false
@@ -344,9 +344,6 @@ function DeckBuilderScreen.point(screen: Screen, cardId: string?, wait: number, 
 	task.delay(wait, function()
 		if screen.asked == mine then
 			DeckBuilderScreen.showInfo(screen, cardId)
-			if tile then
-				tile.held = finger == true
-			end
 		end
 	end)
 end
@@ -355,6 +352,21 @@ end
 function DeckBuilderScreen.leave(screen: Screen, cardId: string)
 	if screen.pointed == cardId then
 		DeckBuilderScreen.point(screen, nil, POINT_WAIT)
+	end
+end
+
+-- A finger on a card: a hold after `wait` seconds, whatever other fingers do. Call the returned function when it lifts.
+function DeckBuilderScreen.touch(screen: Screen, cardId: string, wait: number): () -> ()
+	DeckBuilderScreen.point(screen, cardId, wait)
+	local tile, down = screen.tiles[cardId], true
+	task.delay(wait, function()
+		if down then
+			tile.held = true
+		end
+	end)
+	return function()
+		down = false
+		DeckBuilderScreen.leave(screen, cardId)
 	end
 end
 
@@ -387,13 +399,13 @@ local function bindInfo(screen: Screen, button: TextButton, cardId: string)
 		if input.UserInputType ~= Enum.UserInputType.Touch then
 			return
 		end
-		DeckBuilderScreen.point(screen, cardId, HOLD_WAIT, true)
+		local lift = DeckBuilderScreen.touch(screen, cardId, HOLD_WAIT)
 		local ended: RBXScriptConnection
 		ended = input:GetPropertyChangedSignal("UserInputState"):Connect(function() -- also when it lifts off the card
 			local s = input.UserInputState
 			if s == Enum.UserInputState.End or s == Enum.UserInputState.Cancel then
 				ended:Disconnect()
-				leave()
+				lift()
 			end
 		end)
 	end)
