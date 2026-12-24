@@ -282,6 +282,13 @@ function HudController.start()
 	if state then
 		return
 	end
+	-- The HUD's own HP replaces the default health bar (one HP readout, in the style sheet's look).
+	pcall(function()
+		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Health, false)
+	end)
+	if Workspace:GetAttribute("PracticeRange") == true then
+		return -- #24: no rounds, storm, cards or damage there, and the bar would cover the range's stats on phones
+	end
 	local player = Players.LocalPlayer
 	local playerGui = player:WaitForChild("PlayerGui")
 	UiKit.warmPictures(playerGui, { Hud.HP_HEART, Hud.HP_BURST, HurtFlash.IMAGE })
@@ -314,10 +321,6 @@ function HudController.start()
 		rosterQueued = false,
 	}
 	state = s
-	-- The HUD's own HP replaces the default health bar (one HP readout, in the style sheet's look).
-	pcall(function()
-		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Health, false)
-	end)
 
 	local function fit()
 		Hud.applyScale(hud, hud.gui.AbsoluteSize)
