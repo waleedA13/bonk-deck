@@ -93,6 +93,34 @@ describe("SoundManifest", function()
 		end
 	end)
 
+	it("has shakoifish-dotcom's batch 4 picks for the deck page and the menu (#181)", function()
+		local flick, tap = 9114035590, 9117558895
+		expectPicks({
+			DeckAdd = { { flick, 9114035348, 9114035710 }, { tap, 9117577553, 9117556699 } },
+			DeckRemove = { { 9118104432, 9118108368, 9118107443 } },
+			DeckBlocked = { { 9113895904, 9113895969 } },
+			DeckAutoBuild = { { flick }, { flick }, { flick }, { flick }, { flick }, { flick }, { flick }, { tap } },
+			DeckSaved = { { 9125482360 }, { 9117042092 }, { 9117042092 } },
+			DeckRefused = { { 9126267420, 9126267607, 9120885468 }, { 9126267420 } },
+			MenuPress = { { 9117848037, 9117848338, 9117848644 } },
+			MenuHover = { { 9113563366, 9113563538 } },
+		}, "2026-12-24")
+	end)
+
+	it("riffles Auto Build faster and faster, and ends on DeckAdd's tap (#181)", function()
+		local times = delays("DeckAutoBuild")
+		for i = 3, #times do
+			expect(times[i] - times[i - 1]).toBeGreaterThan(0)
+			expect(times[i] - times[i - 1] <= times[i - 1] - (times[i - 2] or 0)).toBe(true)
+		end
+	end)
+
+	it("stamps a saved deck, then dings twice, the second note higher (#181)", function()
+		local _, first, second = table.unpack(SoundManifest.parts(SoundManifest.Sounds.DeckSaved))
+		expect(second.delay or 0).toBeGreaterThan(first.delay or 0)
+		expect(fixedPitch(second)).toBeGreaterThan(fixedPitch(first))
+	end)
+
 	it("skips the silence before each late hit, take by take (#181)", function()
 		expect(SoundManifest.Sounds.ThiccSkinHurt.starts).toEqual({ 0.013, 0.366, 0.426, 0.361 })
 		expect(SoundManifest.Sounds.ExtraCrispyHit.starts).toEqual({ 0.503, 0.473, 0.443 })
