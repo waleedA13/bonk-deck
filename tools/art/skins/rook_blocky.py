@@ -1,0 +1,296 @@
+"""Builds the blocky Rook test model (issue #274): Rook's own head and hat on a new block body with 2 stud arms.
+
+Run headless (Blender 5.x), from the repo root:
+    blender -b --factory-startup --python-exit-code 1 --python tools/art/skins/rook_blocky.py -- <out dir>
+
+Writes <out dir>/RookBlocky.glb (convert it with skinned_to_r15.py) and review renders: view_*.jpg, stride_*.jpg and
+aim_*.jpg. The design is the vault note `Design/Bonk Deck Blocky Rook (Astra concept, 2026-12-23)`.
+
+What it does to tools/art/skins/source/Rook.glb:
+- keeps the head and the hat (faces led by the Head and Plume bones), 1.3 times larger, with their colours;
+- drops the old body and the cape, and moves the joints to the new proportions (same bone names, so
+  skinned_to_r15.py and the stock R15 animations still fit);
+- builds the body from flat-coloured blocks, each rigid on one bone: tailcoat with raised lapels, shirt, bow tie,
+  fan collar, a raised 67 on the back, split tails, cuffs, mitten hands, trousers that taper to the ankle, spats
+  and shoes. Every colour is a cell that Rook's own palette already has.
+The body is 2.4 studs wide with its arms, so it stays inside the shared hit capsule (CombatConfig: radius 1.25).
+1 Blender unit = 1 stud, Z up, the character faces -Y, his left is +X.
+"""
+import math
+import os
+import sys
+
+import bmesh
+import bpy
+from mathutils import Vector
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import lil_rizzler as lr  # noqa: E402  (its loader, piece and join helpers, checks and review camera)
+
+OUT = lr.OUT
+NAME = "RookBlocky"
+lr.SRC = os.path.join(HERE, "source", "Rook.glb")
+CAPSULE_R = 1.25  # CombatConfig's body capsule
+
+# Colours: (column, row from the top) of a cell in Rook's 8 x 8 palette, and the colour expected there.
+CELL = {"coat": (0, 2, "#252333"), "band": (6, 3, "#181424"), "white": (1, 3, "#EEEEEF"), "shirt": (3, 2, "#D6D8DE"),
+        "ink": (0, 5, "#120F1C"), "trousers": (3, 0, "#686578"), "hand": (0, 0, "#CCC6D1"), "sole": (1, 4, "#2D293A")}
+lr.CELLS = {k: (c, 7 - r) for k, (c, r, _) in CELL.items()}  # lr.piece reads cells as (column, row from the bottom)
+
+HEAD_SCALE = 1.3
+NECK = Vector((0, 0, 4.02))
+# Joint positions of the left side; the right side mirrors in x.
+JOINT = {"Hips": (0, 0, 2.0), "Chest": (0, 0, 2.42), "Head": NECK,
+         "Upper arm": (0.93, 0, 3.75), "Forearm": (0.93, 0, 2.95), "Hand": (0.93, 0, 2.27),
+         "Thigh": (0.33, 0, 2.0), "Shin": (0.33, 0, 1.25), "Foot": (0.33, 0, 0.36)}
+D = 0.43  # half the torso's depth: the front is the plane y = -D, the back y = D
+
+
+# ---------------------------------------------------------------- head and skeleton
+def check_palette(body):
+    img = next(n.image for n in body.data.materials[0].node_tree.nodes if n.type == "TEX_IMAGE" and "Color" in n.image.name)
+    w, h = img.size
+    px = img.pixels[:]
+    for name, (c, r) in lr.CELLS.items():
+        i = (int((r + 0.5) * h / 8) * w + int((c + 0.5) * w / 8)) * 4
+        got, want = px[i:i + 3], lr.hex_rgb(CELL[name][2])
+        assert max(abs(a - b) for a, b in zip(got, want)) < 0.03, f"palette cell {name}: found {got}, expected {want}"
+
+
+def keep_head(body, rig):
+    """Deletes every face not led by the head or the hat, and scales what is left about the neck onto the new neck."""
+    assert all(abs(o.matrix_world[i][j] - (i == j)) < 1e-6 for o in (body, rig) for i in range(4) for j in range(4))
+    old_neck = rig.data.bones["Head"].head_local.copy()
+    me = body.data
+    gname = {g.index: g.name for g in body.vertex_groups}
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    dl = bm.verts.layers.deform.active
+    drop = []
+    for f in bm.faces:
+        score = {}
+        for v in f.verts:
+            for gi, w in v[dl].items():
+                score[gname[gi]] = score.get(gname[gi], 0.0) + w
+        if max(score, key=score.get) not in ("Head", "Plume"):
+            drop.append(f)
+    bmesh.ops.delete(bm, geom=drop, context="FACES")
+    for v in bm.verts:
+        v.co = NECK + (v.co - old_neck) * HEAD_SCALE
+    bm.to_mesh(me)
+    bm.free()
+    return old_neck
+
+
+def move_joints(rig, old_neck):
+    bpy.context.view_layer.objects.active = rig
+    bpy.ops.object.mode_set(mode="EDIT")
+    eb = rig.data.edit_bones
+    for n in ("Cape hem", "Cape"):
+        eb.remove(eb[n])
+    for b in eb:
+        b.use_connect = False  # or moving a joint drags its parent's tail along
+    for b in eb:
+        base = b.name.split(".")[0]
+        head = Vector(b.head)
+        if b.name == "Plume":
+            head = NECK + (head - old_neck) * HEAD_SCALE
+        elif base in JOINT:
+            head = Vector(JOINT[base])
+            if b.name.endswith(".R"):
+                head.x = -head.x
+        b.head, b.tail, b.roll = head, head + Vector((0, 0, 0.2)), 0.0
+    bpy.ops.object.mode_set(mode="OBJECT")
+    rig.name = rig.data.name = NAME
+
+
+# ---------------------------------------------------------------- block pieces
+def side(bone, s):
+    return f"{bone}.{'L' if s > 0 else 'R'}"
+
+
+def ring(z, x0, x1, y0, y1):
+    return [(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)]
+
+
+def solid(name, pts, colour, bone, bevel=0.03, s=1):
+    """The convex block round pts (x is mirrored when s is -1), with its edges cut off by bevel."""
+    bm = bmesh.new()
+    for x, y, z in pts:
+        bm.verts.new((x * s, y, z))
+    bmesh.ops.convex_hull(bm, input=bm.verts)
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
+    bmesh.ops.dissolve_limit(bm, angle_limit=math.radians(1), verts=bm.verts, edges=bm.edges)  # the hull is triangles
+    if bevel:
+        bmesh.ops.bevel(bm, geom=list(bm.edges), offset=bevel, segments=1, affect="EDGES", profile=0.5, clamp_overlap=True)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return lr.piece(lr.mesh_from_bm(name, bm), colour, bone, smooth=False)
+
+
+def slab(name, contours, out, thick, colour, bone="Chest"):
+    """A flat raised shape on the torso's front (out = -1) or back (out = 1).
+
+    contours are lists of (x, z) points: the first is the outline, any others are holes. No back face: it is buried.
+    """
+    bm = bmesh.new()
+    yf, yb = out * (D + thick), out * (D - 0.02)
+    rim = []
+    for k, pts in enumerate(contours):
+        area = sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(pts, pts[1:] + pts[:1]))
+        if (area > 0) != (k == 0):
+            pts = pts[::-1]  # outline anticlockwise seen along +y, holes clockwise: the walls then wind the right way
+        front = [bm.verts.new((x, yf, z)) for x, z in pts]
+        back = [bm.verts.new((x, yb, z)) for x, z in pts]
+        for i in range(len(pts)):
+            j = (i + 1) % len(pts)
+            quad = (front[i], front[j], back[j], back[i])
+            bm.faces.new(quad if out > 0 else quad[::-1])
+            rim.append(bm.edges.get((front[i], front[j])))
+    for g in bmesh.ops.triangle_fill(bm, edges=rim, use_beauty=True)["geom"]:
+        if isinstance(g, bmesh.types.BMFace):
+            g.normal_update()
+            if g.normal.y * out < 0:
+                g.normal_flip()
+    return lr.piece(lr.mesh_from_bm(name, bm), colour, bone, smooth=False)
+
+
+def build_torso():
+    solid("Chest", ring(2.42, -0.52, 0.52, -D, D) + ring(3.85, -0.65, 0.65, -D, D) + ring(4.04, -0.6, 0.6, -0.4, 0.4),
+          "coat", "Chest", bevel=0.04)
+    solid("Hips", ring(2.44, -0.52, 0.52, -D, D) + ring(2.0, -0.62, 0.62, -0.44, 0.44), "coat", "Hips")
+    solid("Waistband", ring(2.38, -0.54, 0.54, -0.45, 0.45) + ring(2.46, -0.54, 0.54, -0.45, 0.45), "band", "Hips", bevel=0)
+    for s in (1, -1):
+        slab("Lapel", [[(0.02 * s, 2.58), (0.52 * s, 3.7), (0.42 * s, 3.86), (0.17 * s, 3.86), (0.02 * s, 2.95)]], -1, 0.07, "white")
+        # Tails: a pointed flap at the back and a shorter point at the front, each over a white lining that shows
+        # under its tip. They end 0.1 under the hip joint, above the seat, so a raised thigh never meets them.
+        back = [(0.04, 0.40, 2.40), (0.52, 0.40, 2.40), (0.04, 0.50, 2.40), (0.52, 0.50, 2.40), (0.04, 0.52, 2.12),
+                (0.56, 0.50, 2.15), (0.40, 0.55, 1.92), (0.40, 0.62, 1.92)]
+        front = [(0.10, -0.40, 2.40), (0.54, -0.40, 2.40), (0.10, -0.48, 2.40), (0.54, -0.48, 2.40),
+                 (0.56, -0.47, 2.18), (0.42, -0.46, 2.02), (0.42, -0.52, 2.02)]
+        for name, pts, tip_z, inward in (("Tail", back, 1.92, -0.03), ("Point", front, 2.02, 0.03)):
+            solid(name, pts, "coat", "Hips", bevel=0.015, s=s)
+            solid(name + "Lining", [(x, y + inward, z - (0.08 if z == tip_z else 0)) for x, y, z in pts], "white", "Hips", bevel=0, s=s)
+    slab("Shirt", [[(-0.17, 3.86), (0.17, 3.86), (0.02, 2.95), (-0.02, 2.95)]], -1, 0.025, "shirt")
+    for z in (3.55, 3.3):
+        solid("Button", ring(z - 0.035, -0.035, 0.035, -D - 0.06, -D) + ring(z + 0.035, -0.035, 0.035, -D - 0.06, -D), "ink", "Chest", bevel=0)
+    solid("Knot", ring(3.86, -0.06, 0.06, -0.57, -0.42) + ring(3.98, -0.06, 0.06, -0.57, -0.42), "ink", "Chest", bevel=0.015)
+    for s in (1, -1):
+        solid("Bow", [(0.05, y, z) for y in (-0.53, -0.44) for z in (3.885, 3.955)]
+              + [(0.28, y, z) for y in (-0.55, -0.43) for z in (3.8, 4.0)], "ink", "Chest", bevel=0.015, s=s)
+
+
+def build_collar():
+    """A stiff fan of six folds behind the head, standing on the shoulders and wide enough to show from the front."""
+    bm = bmesh.new()
+    rings, folds = [], 6
+    for k in range(folds + 1):
+        a = math.radians(-112 + 224 * k / folds)  # 0 is straight behind the head
+        r1, z1 = (1.0, 4.82) if k % 2 == 0 else (0.88, 4.66)  # ridges stand taller and wider than the folds between them
+        rings.append([bm.verts.new((r * math.sin(a), 0.06 + 0.9 * r * math.cos(a), z))
+                      for r, z in ((0.60, 3.88), (r1, z1), (r1 - 0.05, z1 - 0.01), (0.56, 3.88))])
+    for a, b in zip(rings, rings[1:]):
+        for i in range(4):
+            bm.faces.new((a[i], a[(i + 1) % 4], b[(i + 1) % 4], b[i]))
+    bm.faces.new(rings[0])
+    bm.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    lr.piece(lr.mesh_from_bm("Collar", bm), "white", "Chest", smooth=False)
+
+
+# Varsity digits in the reader's frame: u to the reader's right, v up, 0.5 wide and 0.8 tall.
+W, H, T, C = 0.5, 0.8, 0.16, 0.07  # width, height, stroke, corner cut
+SIX = [[(C, 0), (W - C, 0), (W, C), (W, 0.5 - C), (W - C, 0.5), (T, 0.5), (T, H - T), (W, H - T), (W, H - C), (W - C, H),
+        (C, H), (0, H - C), (0, C)],
+       [(T, T), (W - T, T), (W - T, 0.5 - T), (T, 0.5 - T)]]
+SEVEN = [[(0.12, 0), (0.30, 0), (W, 0.60), (W, H - C), (W - C, H), (C, H), (0, H - C), (0, H - T - 0.08), (0.14, H - T - 0.08),
+          (0.14, H - T), (0.31, H - T)]]
+
+
+def build_number():
+    k, left, z0 = 0.92, 0.5, 3.02  # seen from behind, the reader's left is +x
+    for name, glyph, u0 in (("Six", SIX, 0.0), ("Seven", SEVEN, W + 0.09)):
+        slab(name, [[(left - k * (u0 + u), z0 + k * v) for u, v in c] for c in glyph], 1, 0.04, "white")
+
+
+def build_limbs():
+    for s in (1, -1):
+        arm = lambda z, grow=0.0, y=0.31: ring(z, 0.67 - grow, 1.19 + grow, -y - grow, y + grow)  # noqa: E731
+        solid("UpperArm", arm(2.92) + arm(3.98, y=0.325), "coat", side("Upper arm", s), bevel=0.04, s=s)
+        solid("LowerArm", arm(2.45, -0.02) + arm(2.98, -0.02), "coat", side("Forearm", s), s=s)  # nests in the upper arm
+        solid("Cuff", arm(2.27, 0.01, 0.325) + arm(2.47, 0.01, 0.325), "white", side("Forearm", s), bevel=0.02, s=s)
+        solid("Hand", ring(1.95, 0.66, 1.19, -0.33, 0.33) + ring(2.29, 0.66, 1.19, -0.33, 0.33), "hand", side("Hand", s), bevel=0.06, s=s)
+
+        # Trousers: widest at the knee, then down to a thin ankle. The inner sides stay straight, so the legs never meet.
+        solid("UpperLeg", ring(2.02, 0.03, 0.60, -0.30, 0.30) + ring(1.25, 0.02, 0.72, -0.36, 0.36), "trousers", side("Thigh", s), s=s)
+        solid("LowerLeg", ring(1.27, 0.02, 0.72, -0.36, 0.36) + ring(0.95, 0.10, 0.58, -0.26, 0.26), "trousers", side("Shin", s), s=s)
+        solid("Ankle", ring(0.97, 0.17, 0.49, -0.17, 0.17) + ring(0.40, 0.17, 0.49, -0.17, 0.17), "ink", side("Shin", s), bevel=0, s=s)
+        solid("Spat", ring(0.75, 0.15, 0.51, -0.19, 0.19) + ring(0.30, 0.06, 0.60, -0.30, 0.28) + [(0.33, -0.21, 0.95)],
+              "white", side("Shin", s), bevel=0.015, s=s)
+        solid("Shoe", ring(0.34, 0.07, 0.59, -0.34, 0.30) + ring(0.10, 0.05, 0.61, -0.52, 0.32), "ink", side("Foot", s), s=s)
+        solid("Sole", ring(0.0, 0.04, 0.62, -0.55, 0.33) + ring(0.10, 0.04, 0.62, -0.55, 0.33), "sole", side("Foot", s), bevel=0, s=s)
+
+
+# ---------------------------------------------------------------- checks and renders
+def checks(body, rig):
+    report = lr.checks(body, rig)  # skin kept, every vertex on a bone, feet on the floor, 5,000 triangles at most
+    gname = {g.index: g.name for g in body.vertex_groups}
+    reach = {}
+    for v in body.data.vertices:
+        bone = gname[max(v.groups, key=lambda g: g.weight).group]
+        reach[bone] = max(reach.get(bone, 0.0), math.hypot(v.co.x, v.co.y))
+    missing = [b.name for b in rig.data.bones if b.name not in reach and b.name != "Root"]
+    assert not missing, f"no faces on {missing}"
+    widest = max(reach, key=reach.get)
+    assert reach[widest] <= CAPSULE_R, f"{widest} reaches {reach[widest]:.3f} from the centre line, outside the hit capsule"
+    xs, zs = [v.co.x for v in body.data.vertices], [v.co.z for v in body.data.vertices]
+    report.update(width=round(max(xs) - min(xs), 3), height=round(max(zs), 3), widest=widest, reach=round(reach[widest], 3))
+    print("LR_ROOK", report)
+    return report
+
+
+def pose(rig, forward):
+    """Turns bones forward by degrees (bones point straight up with no roll, so forward is a negative turn about x)."""
+    for b in rig.pose.bones:
+        b.rotation_mode = "XYZ"
+        b.rotation_euler = (-math.radians(forward.get(b.name, 0)), 0.0, 0.0)
+    bpy.context.view_layer.update()
+
+
+STRIDE = {"Thigh.L": 35, "Thigh.R": -35, "Shin.L": -45, "Shin.R": -10, "Upper arm.L": -40, "Upper arm.R": 40,
+          "Forearm.L": 20, "Forearm.R": 50}
+AIM = {"Upper arm.L": 75, "Forearm.L": 10, "Upper arm.R": 45, "Forearm.R": 60}  # both arms up, to see the joints open
+
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    body, rig = lr.load_body()
+    check_palette(body)
+    move_joints(rig, keep_head(body, rig))
+    build_torso()
+    build_collar()
+    build_number()
+    build_limbs()
+    lr.join_pieces(body)
+    body.name = body.data.name = NAME
+    report = checks(body, rig)
+
+    bpy.ops.object.select_all(action="DESELECT")
+    rig.select_set(True)
+    body.select_set(True)
+    bpy.context.view_layer.objects.active = rig
+    bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, NAME + ".glb"), export_format="GLB", use_selection=True,
+                              export_yup=True, export_animations=False, export_skins=True,
+                              export_draco_mesh_compression_enable=False)
+
+    cam = lr.setup_render()
+    for label, turns, angles in (("view", {}, (0, 35, 90, 180)), ("stride", STRIDE, (0, 90, 180)), ("aim", AIM, (35, 90))):
+        pose(rig, turns)
+        for ang in angles:
+            lr.shoot(cam, ang, os.path.join(OUT, f"{label}_{ang}.jpg"), height=3.0, scale=6.8)
+    pose(rig, {})
+    print("LR_DONE", report["tris"])
+
+
+if __name__ == "__main__":
+    main()
