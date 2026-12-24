@@ -30,8 +30,8 @@ HitFeedback.MARKER_SIZE = 34 -- px, the X at rest
 -- Uploaded hitmarker.png id (white spikes, ink outline; tinted gold on the finisher). Empty: four drawn bars.
 HitFeedback.MARKER_IMAGE = ""
 HitFeedback.MARKER_HOLD = 0.16 -- s before the marker fades
--- The victim's badge after a headshot (#115): id of headshot_badge.png once it is uploaded. Empty: no badge.
-HitFeedback.BADGE_IMAGE = ""
+-- The victim's badge after a headshot (#115): headshot_badge.png. Empty: no badge.
+HitFeedback.BADGE_IMAGE = "rbxassetid://100382756355525"
 HitFeedback.SHORT_SCREEN = 500 -- px: on views shorter than this (phones) the badge goes right of the round timer
 HitFeedback.MAX_ROLL = math.rad(3.5) -- camera roll at full trauma
 HitFeedback.TRAUMA_DECAY = 1.8 -- per second

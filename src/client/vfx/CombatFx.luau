@@ -96,8 +96,8 @@ CombatFx.Images = {
 	Ring = "", -- impact_ring.png
 	Burst = "rbxassetid://79375426061767", -- headshot_burst.png, our flat spiky shape
 	-- A VelocityParallel particle flies with its picture's right edge first (Studio, 2026-12-23; the docs don't say).
-	Spark = "", -- headshot_spark.png, a hot dart with its point to the right
-	HeadStar = "", -- headshot_star.png, white with an ink edge
+	Spark = "rbxassetid://126846866790435", -- headshot_spark.png, a hot dart with its point to the right
+	HeadStar = "rbxassetid://113966921457962", -- headshot_star.png, white with an ink edge
 }
 CombatFx.STAR_SPRITE = "rbxasset://textures/particles/sparkles_main.dds"
 CombatFx.RING_SPRITE = "rbxasset://textures/particles/explosion01_shockwave_main.dds"
