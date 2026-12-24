@@ -12,46 +12,48 @@ local it = JestGlobals.it
 local expect = JestGlobals.expect
 
 describe("CardGunLook", function()
-	it("goes normal, card colour, white, then stays changed", function()
-		for _, cardId in { "ExtraCrispy", "BiggerMag" } do
-			expect(CardGunLook.at(cardId, 0, false).skin).toBe("normal")
-			expect(CardGunLook.at(cardId, 0.17, false).skin).toBe("normal")
-			expect(CardGunLook.at(cardId, 0.19, false).skin).toBe("tint")
-			expect(CardGunLook.at(cardId, 0.21, false).skin).toBe("white")
-			expect(CardGunLook.at(cardId, 0.26, false).skin).toBe("changed")
-			expect(CardGunLook.at(cardId, 60, false).skin).toBe("changed")
-		end
-	end)
-
-	it("keeps the white flash to 3 frames of 60", function()
-		local white = 0
-		for frame = 0, 59 do
-			if CardGunLook.at("ExtraCrispy", (frame + 0.5) / 60, false).skin == "white" then
-				white += 1
+	it("goes straight from the plain gun to the changed one, never one flat colour", function()
+		for cardId in CardGunLook.TINT do
+			for frame = 0, 59 do
+				local look = CardGunLook.at(cardId, (frame + 0.5) / 60, false)
+				expect(look.skin).toBe(if frame < 13 then "normal" else "changed")
 			end
 		end
-		expect(white).toBe(3)
 	end)
 
-	it("has the fattest outline on the white frames, thinner every frame after, gone at 0.5 s", function()
-		expect(CardGunLook.at("BiggerMag", 0.19, false).outline).toBe(0)
-		expect(CardGunLook.at("BiggerMag", 0.21, false).outline).toBe(1)
-		for _, cardId in { "ExtraCrispy", "BiggerMag" } do
-			local last = 1
-			for frame = 15, 30 do
-				local outline = CardGunLook.at(cardId, (frame + 0.01) / 60, false).outline
-				expect(outline).toBeLessThan(last)
-				last = outline
+	it("lights only the gun's rim as the card hits: full for 2 frames of 60, gone within 0.15 s", function()
+		for cardId in CardGunLook.TINT do
+			local full = 0
+			for frame = 0, 59 do
+				local rim = CardGunLook.at(cardId, (frame + 0.5) / 60, false).rim
+				full += if rim == 1 then 1 else 0
+				if frame < 11 or frame > 20 then
+					expect(rim).toBe(0)
+				end
 			end
-			expect(CardGunLook.at(cardId, 0.51, false).outline).toBe(0)
+			expect(full).toBe(2)
 		end
 	end)
 
-	it("only swaps the finish with Reduce Motion: no colour, no white, no outline", function()
+	it("squashes the gun back as the card hits, springs past and settles", function()
+		expect(CardGunLook.squash(CardGunLook.CONTACT - 0.01, false)).toBe(0)
+		local least, most = 0, 0
+		for frame = 0, 60 do
+			local k = CardGunLook.squash(frame / 60, false)
+			least, most = math.min(least, k), math.max(most, k)
+			expect(CardGunLook.squash(frame / 60, true)).toBe(0) -- Reduce Motion
+		end
+		expect(least).toBeLessThan(-0.1)
+		expect(least).toBeGreaterThan(-0.25)
+		expect(most).toBeGreaterThan(0.03)
+		expect(CardGunLook.squash(CardGunLook.DONE, false)).toBe(0)
+	end)
+
+	it("only swaps the finish with Reduce Motion: no rim", function()
 		for frame = 0, 59 do
 			local look = CardGunLook.at("ExtraCrispy", (frame + 0.5) / 60, true)
 			expect(look.skin).toBe(if frame < 11 then "normal" else "changed")
-			expect(look.outline).toBe(0)
+			expect(look.rim).toBe(0)
 		end
 	end)
 
@@ -87,7 +89,7 @@ describe("CardGunLook", function()
 	it("leaves every other card's gun alone", function()
 		local look = CardGunLook.at("BananaDrop", 0.21, false)
 		expect(look.skin).toBe("normal")
-		expect(look.outline).toBe(0)
+		expect(look.rim).toBe(0)
 	end)
 
 	it(
@@ -100,7 +102,7 @@ describe("CardGunLook", function()
 				end
 				expect(knocks).toBe(true)
 				expect(#CardGunLook.TINT[cardId]).toBe(6)
-				expect(CardGunLook.at(cardId, CardGunLook.CONTACT, false).skin).toBe("tint")
+				expect(CardGunLook.at(cardId, CardGunLook.CONTACT, false).rim).toBe(1)
 			end
 		end
 	)

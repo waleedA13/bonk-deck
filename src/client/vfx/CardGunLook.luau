@@ -1,17 +1,17 @@
 --!strict
--- What the gun looks like while a card lands on it (#138), pure: seconds on its own clock in, which copy of the gun to
--- show and how fat its outline is out. The card's power reaches the gun at CONTACT, which CardFx puts on HITS.
+-- What the gun does while a card lands on it (#138), pure: seconds on its own clock in; which copy of the gun to show,
+-- how bright its rim is and how squashed it is out. The gun is never filled with one flat colour: it reads as a
+-- missing texture. The card's power reaches the gun at CONTACT, which CardFx puts on HITS.
 -- Times are Astra's approved pose sheets at 60 frames a second (vault: Design/Bonk Deck Card Effects.md).
 -- CardGunFx draws it.
 -- Spec: tests/unit/client/vfx/CardGunLook.spec.luau
 local CardGunLook = {}
 
 local FRAME = 1 / 60
-CardGunLook.CONTACT = 11 * FRAME -- the card touches the gun: flat in the card's colour for one frame
-CardGunLook.WHITE = 12 * FRAME -- gun and hands solid white, 3 frames
-CardGunLook.REVEAL = 15 * FRAME -- the changed gun, which then stays
-CardGunLook.LOCK = 18 * FRAME -- the magazine is up in the gun: sparks, and the bolts start turning
-CardGunLook.DONE = 30 * FRAME -- every outline is gone
+CardGunLook.CONTACT = 11 * FRAME -- the card hits the gun: its rim lights up for 2 frames, and it squashes back
+CardGunLook.REVEAL = 13 * FRAME -- the changed gun, which then stays
+CardGunLook.LOCK = 16 * FRAME -- the magazine is up in the gun: sparks, and the bolts start turning
+CardGunLook.DONE = 28 * FRAME -- the rim is out and the gun is its own shape again
 
 -- When each card's power reaches the gun, in seconds after ViewmodelCard.TIMES.activate: where that card's own move
 -- (ViewmodelCard.MOVES) knocks the gun, so the flash and the kick are one.
@@ -27,7 +27,7 @@ CardGunLook.HITS = table.freeze({
 	BiggerMag = 0.28,
 }) :: { [string]: number }
 
--- Each card's own colour, from its sheet: the gun's flash, and the edge the card burns away along
+-- Each card's own colour, from its sheet: the card's edges and pieces, the burst and the gun's rim
 CardGunLook.TINT = table.freeze({
 	VampireFangs = "B45CFF",
 	MoonShoes = "A98BFF",
@@ -40,40 +40,20 @@ CardGunLook.TINT = table.freeze({
 	BiggerMag = "FFBE1E",
 }) :: { [string]: string }
 
--- skin "tint" is the flat copy in the card's colour, "changed" the fried gun or the gun with its big magazine
-export type Look = { skin: "normal" | "tint" | "white" | "changed", outline: number }
+-- "changed" is the fried gun or the gun with its big magazine; `rim` how bright the line round the gun is, 0 to 1
+export type Look = { skin: "normal" | "changed", rim: number }
 
--- The outline after the white frames, { time, share of its fattest }, straight lines between.
-local OUTLINE: { [string]: { { number } } } = {
-	ExtraCrispy = { { 15 * FRAME, 23 / 28 }, { 21 * FRAME, 14 / 28 }, { 24 * FRAME, 9 / 28 }, { 30 * FRAME, 0 } },
-	BiggerMag = { { 15 * FRAME, 23 / 28 }, { 21 * FRAME, 14 / 28 }, { 26 * FRAME, 6 / 28 }, { 30 * FRAME, 0 } },
-	VampireFangs = { { 15 * FRAME, 23 / 28 }, { 21 * FRAME, 14 / 28 }, { 30 * FRAME, 0 } },
-	MoonShoes = { { 15 * FRAME, 23 / 28 }, { 21 * FRAME, 14 / 28 }, { 30 * FRAME, 0 } },
-	TripleJump = { { 15 * FRAME, 23 / 28 }, { 21 * FRAME, 14 / 28 }, { 30 * FRAME, 0 } },
-	RocketNoodles = { { 15 * FRAME, 23 / 28 }, { 21 * FRAME, 14 / 28 }, { 30 * FRAME, 0 } },
-	SpamClicker = { { 15 * FRAME, 23 / 28 }, { 21 * FRAME, 14 / 28 }, { 30 * FRAME, 0 } },
-	Zoomies = { { 15 * FRAME, 23 / 28 }, { 21 * FRAME, 14 / 28 }, { 30 * FRAME, 0 } },
-	ThiccSkin = { { 15 * FRAME, 23 / 28 }, { 21 * FRAME, 14 / 28 }, { 30 * FRAME, 0 } },
-}
+local RIM_FADES = 0.1 -- s from full to out
 
 function CardGunLook.at(cardId: string, elapsed: number, reduceMotion: boolean): Look
-	local keys = OUTLINE[cardId]
-	if keys == nil or elapsed < CardGunLook.CONTACT then
-		return { skin = "normal", outline = 0 }
+	if CardGunLook.TINT[cardId] == nil or elapsed < CardGunLook.CONTACT then
+		return { skin = "normal", rim = 0 }
 	elseif reduceMotion then
-		return { skin = "changed", outline = 0 }
-	elseif elapsed < CardGunLook.WHITE then
-		return { skin = "tint", outline = 0 }
+		return { skin = "changed", rim = 0 }
 	elseif elapsed < CardGunLook.REVEAL then
-		return { skin = "white", outline = 1 }
+		return { skin = "normal", rim = 1 }
 	end
-	for i = 2, #keys do
-		local from, to = keys[i - 1], keys[i]
-		if elapsed < to[1] then
-			return { skin = "changed", outline = math.map(elapsed, from[1], to[1], from[2], to[2]) }
-		end
-	end
-	return { skin = "changed", outline = 0 }
+	return { skin = "changed", rim = math.max(0, 0.75 - (elapsed - CardGunLook.REVEAL) / RIM_FADES) }
 end
 
 -- How hot the cracks in the fried crust glow, { time, share of the hottest }, straight lines between.
@@ -97,6 +77,20 @@ local function along(keys: { { number } }, elapsed: number): number
 		end
 	end
 	return keys[#keys][2]
+end
+
+-- The gun's length as the card hits it: -0.14 is 14% shorter (and half that fatter), then a spring past its own shape.
+local SQUASH = {
+	{ CardGunLook.CONTACT, 0 },
+	{ CardGunLook.CONTACT + 0.02, -0.14 },
+	{ CardGunLook.CONTACT + 0.05, -0.12 },
+	{ CardGunLook.CONTACT + 0.12, 0.06 },
+	{ CardGunLook.CONTACT + 0.18, -0.02 },
+	{ CardGunLook.CONTACT + 0.24, 0 },
+}
+
+function CardGunLook.squash(elapsed: number, reduceMotion: boolean): number
+	return if reduceMotion then 0 else along(SQUASH, elapsed)
 end
 
 function CardGunLook.heat(elapsed: number): number

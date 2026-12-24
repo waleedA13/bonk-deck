@@ -180,11 +180,36 @@ describe("CardGunFx", function()
 		CardGunFx.stepAt(WHO, 5)
 		expect(plain.Transparency).toBe(1)
 		expect(gun:FindFirstChild("CardChanged")).never.toBeNil()
-		-- Its flash: the plain gun under the card's colour, then the fried one again. Its clock starts over there.
-		CardGunFx.stepAt(WHO, 5 + CardGunLook.CONTACT + 0.04)
+		-- Its hit: the plain gun with a bright rim, then the fried one again. Its clock starts over there.
+		CardGunFx.stepAt(WHO, 5 + CardGunLook.CONTACT + 0.01)
 		expect(gun:FindFirstChild("CardGunFlash")).never.toBeNil()
 		CardGunFx.stepAt(WHO, CardGunLook.REVEAL + 0.01)
 		expect(plain.Transparency).toBe(1)
+	end)
+
+	it("never fills the gun with one flat colour, and gives it its own shape back after the squash", function()
+		local gun = newGun()
+		local plain = gun:FindFirstChild("Mesh") :: BasePart
+		CardGunFx.play("Zoomies", WHO, true, 0, function()
+			return gun
+		end)
+		local squashed = false
+		for frame = 0, 60 do
+			CardGunFx.stepAt(WHO, frame / 60)
+			local flash = gun:FindFirstChild("CardGunFlash")
+			if flash and flash:IsA("Highlight") then
+				expect(flash.FillTransparency).toBe(1)
+			end
+			squashed = squashed or plain.Size.Z < 0.9
+		end
+		expect(squashed).toBe(true)
+		expect(plain.Size).toBe(Vector3.one)
+		expect(plain.CFrame).toBe(CFrame.identity)
+		-- A swap in the middle of the squash
+		CardGunFx.stepAt(WHO, CardGunLook.CONTACT + 0.03)
+		expect(plain.Size.Z).toBeLessThan(0.9)
+		CardGunFx.cancel(WHO)
+		expect(plain.Size).toBe(Vector3.one)
 	end)
 
 	it("moves to the new gun after a weapon swap or a respawn, with no gun in between", function()
