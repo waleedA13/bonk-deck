@@ -339,4 +339,16 @@ describe("Underdog Arc in a match (#205)", function()
 	end)
 end)
 
+describe("Gravity Is Optional in a match (#205)", function()
+	it("does nothing to a bot that plays it, like any card it can't use", function()
+		newMatch()
+		RoundService.addParticipant(BOT, respawnFor(BOT))
+		hold(BOT, { "GravityIsOptional" })
+		nextRound()
+		expect(humanoid(BOT).WalkSpeed).toBe(16)
+		expect(humanoid(BOT).JumpHeight).toBeCloseTo(7.2, 3)
+		expect(shoot(BOT)).toBeCloseTo(DAMAGE, 3)
+	end)
+end)
+
 return nil

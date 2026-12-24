@@ -27,9 +27,6 @@ local LABEL_PAD = 0.16 -- of the footer buttons' height, the same above and belo
 
 local DeckBuilderScreen = {}
 
--- What the status line says, and how: a rule to fix (Danger), ready or saved (Action), or a save on its way.
-export type Status = { text: string, kind: "Problem" | "Ready" | "Saved" | "Saving", canSave: boolean }
-
 export type Actions = {
 	add: (cardId: string) -> (),
 	remove: (cardId: string) -> (),
@@ -46,9 +43,9 @@ type Tile = {
 	outline: UIStroke,
 	tier: string,
 }
-type Counter = { value: TextLabel, box: Frame }
-type Row = { button: TextButton, name: TextLabel, count: TextLabel }
-type Chip = { button: TextButton, edge: UIStroke, tier: string? }
+type Counter = { value: TextLabel, box: Frame, title: TextLabel }
+type Row = { button: TextButton, window: Frame, name: TextLabel, count: TextLabel }
+type Chip = { cell: Frame, button: TextButton, edge: UIStroke, tier: string? }
 
 export type Screen = {
 	body: Frame,
@@ -80,19 +77,23 @@ export type Screen = {
 	actions: Actions,
 	parts: MenuPages.Parts,
 	compact: boolean,
+	barHeight: number, -- a deck bar's, in design px
 }
 
 local CARD_ASPECT = 0.72 -- width over height of a card
+local TALL_ASPECT = 0.6 -- a screen with height to spare makes its cards up to this tall, for a bigger picture
 local COLUMNS = 4
+DeckBuilderScreen.CHIP_GAP = 0.03 -- of the chip row's width
 
--- Rows of cards on a page, and a deck bar's height in design px (44 is 33 px drawn on the smallest phone: under
--- the 44 px target, so the short phone list still shows two bars).
+local BAR_GAP, BAR_EDGE = 5, 3 -- design px between two deck bars, and above the first for its outline
+-- Real px at the smallest text: "(PLASTIC)", the longest word in most card names, and the three that are longer.
+local LONGEST_WORD = 59
+local WIDER_WORDS: { [string]: number } = { OPTIONAL = 61, UNDERDOG = 66, CHARACTER = 73 }
+local PHONE_TEXT = 11 -- a name's smallest text on a phone: a whole word this small beats one broken in two at 14
+
+-- Rows of cards on a page.
 local function rowsOf(compact: boolean): number
 	return if compact then 1 else 2
-end
-
-local function rowHeight(compact: boolean): number
-	return if compact then 44 else 46
 end
 
 -- Footer and top margins, in the menu's design px (MenuModel's WIDE and COMPACT `back` and `title`).
@@ -182,11 +183,12 @@ local function auraCost(cardId: string): number
 	return (if card then DeckRules.cost(card.rarity) else nil) or 0
 end
 
+-- A button with a fill darkens under the mouse or a press, all that Reduced Motion leaves of the feel; a card has no
+-- fill of its own and answers with its strip.
 local function plainButton(name: string, parent: Instance): TextButton
 	local button = Instance.new("TextButton")
 	button.Name = name
 	button.Text = ""
-	button.AutoButtonColor = false
 	button.BackgroundTransparency = 1
 	button.Selectable = true
 	button.Parent = parent
@@ -225,30 +227,43 @@ local function paint(object: GuiObject, rarity: UiStyle.Rarity)
 end
 
 -- A card top to bottom: picture, name (two lines: "ROCKET NOODLES"), and the strip that says a tap adds a copy.
--- At phone size two lines of the smallest text need more of the card, so the picture gives way, and again for the
--- third line of a three word name ("VAMPIRE FANGS (PLASTIC)").
-local function fitTile(tile: Tile, compact: boolean)
+-- At phone size two lines of the smallest text need more of the card, so the picture gives way, and again (on a
+-- tablet too) for the third line of a three word name ("VAMPIRE FANGS (PLASTIC)").
+-- `cardWidth` is in real px: on the narrowest phone the name takes the whole card, for its longest word.
+local function fitTile(tile: Tile, compact: boolean, cardWidth: number)
 	local long = #string.split(tile.name.Text, " ") >= 3
-	local split = if not compact then 0.55 elseif long then 0.32 else 0.42
-	local strip = if compact then 0.77 else 0.81
+	local split = if compact then (if long then 0.28 else 0.43) elseif long then 0.5 else 0.55
+	local strip = if compact then 0.79 else 0.81
+	local widest = LONGEST_WORD
+	for _, word in string.split(tile.name.Text, " ") do
+		widest = math.max(widest, WIDER_WORDS[word] or 0)
+	end
+	local wide = math.clamp(widest / cardWidth, 0.92, 1.07) -- past the card, but not past its outline
+	local limit = tile.name:FindFirstChildOfClass("UITextSizeConstraint")
+	if limit then
+		limit.MinTextSize = if compact then PHONE_TEXT else UiStyle.MinText
+	end
 	tile.window.Position = UDim2.fromScale(0.07, 0.05)
 	tile.window.Size = UDim2.fromScale(0.86, split - 0.05)
-	tile.name.Position = UDim2.fromScale(0.04, split + 0.015)
-	tile.name.Size = UDim2.fromScale(0.92, strip - split - (if long and compact then 0.02 else 0.03))
-	tile.strip.Position = UDim2.fromScale(0.06, strip)
-	tile.strip.Size = UDim2.fromScale(0.88, 0.96 - strip)
+	tile.name.Position = UDim2.fromScale((1 - wide) / 2, split + 0.015)
+	tile.name.Size = UDim2.fromScale(wide, strip - split - (if compact then 0.02 else 0.03))
+	tile.strip.Position = UDim2.fromScale(0.03, strip)
+	tile.strip.Size = UDim2.fromScale(0.94, 0.96 - strip)
 end
 
--- A deck bar's height and its name's box. A phone bar is narrow, so its name gets the height for two lines of the
--- smallest text ("VAMPIRE FANGS (PLASTIC)"); the cap keeps the one-line names at the size they had.
-local function fitRow(row: Row, compact: boolean)
-	row.button.Size = UDim2.new(1, -14, 0, rowHeight(compact))
-	local height = if compact then 0.94 else 0.6
-	row.name.Position = UDim2.fromScale(0.19, (1 - height) / 2)
-	row.name.Size = UDim2.fromScale(0.62, height)
+-- A deck bar's height, its picture, count box and the name's text size.
+local function fitRow(row: Row, compact: boolean, height: number)
+	row.button.Size = UDim2.new(1, -14, 0, height)
+	-- The picture and the count box, of the bar's height: off the name on the narrowest phone's tallest bar.
+	local box = if compact then 0.62 else 0.8
+	row.window.Size = UDim2.fromScale(box, box)
+	row.count.Size = UDim2.fromScale(box, box)
+	row.name.Position = UDim2.fromScale(0.19, 0.03)
+	row.name.Size = UDim2.fromScale(0.62, 0.94) -- room for two lines: the longest names need them in a narrow window
 	local limit = row.name:FindFirstChildOfClass("UITextSizeConstraint")
 	if limit then
 		limit.MaxTextSize = if compact then 19 else 24
+		limit.MinTextSize = if compact then PHONE_TEXT else UiStyle.MinText
 	end
 end
 
@@ -276,6 +291,8 @@ local function buildTile(screen: Screen, cardId: string, order: number): Tile
 	local cell = frame(cardId, screen.grid)
 	cell.LayoutOrder = order
 	local button = plainButton("Add", cell)
+	button.AnchorPoint = Vector2.new(0.5, 0.5) -- the hover and press feel scales it from here
+	button.Position = UDim2.fromScale(0.5, 0.5)
 	button.Size = UDim2.fromScale(1, 1)
 	local shadow = frame("Shadow", button)
 	shadow.BackgroundTransparency = 0
@@ -300,7 +317,7 @@ local function buildTile(screen: Screen, cardId: string, order: number): Tile
 	button.Activated:Connect(function()
 		screen.actions.add(cardId)
 	end)
-	local tile: Tile = {
+	return { -- fitGrid places the picture, name and strip
 		cell = cell,
 		button = button,
 		window = window,
@@ -309,8 +326,6 @@ local function buildTile(screen: Screen, cardId: string, order: number): Tile
 		outline = outline,
 		tier = card.tier,
 	}
-	fitTile(tile, screen.compact)
-	return tile
 end
 
 -- One counter: "now/limit" (CARDS: a tick once met) in a box over its name. The box turns red when the
@@ -319,16 +334,17 @@ local function buildCounter(parent: Instance, kind: string, x: number): Counter
 	local cell = region(kind, parent, x, 0, x + 1 / 3, 1)
 	local box = region("Box", cell, 0.06, 0.06, 0.94, 0.62)
 	box.BackgroundTransparency = 0
+	box.BackgroundColor3 = Colors.Ink
 	round(box, UDim.new(0.2, 0))
 	edge(box, 2, Colors.Action)
 	local value = UiKit.label("Value", box, 34)
 	value.Position = UDim2.fromScale(0.06, 0.12)
 	value.Size = UDim2.fromScale(0.88, 0.76)
 	local title = UiKit.label("Title", cell, 20)
-	title.Position = UDim2.fromScale(0, 0.66)
-	title.Size = UDim2.fromScale(1, 0.32)
+	title.Position = UDim2.fromScale(-0.05, 0.65) -- wider than its box: BRAINROT needs it on the narrowest phone
+	title.Size = UDim2.fromScale(1.1, 0.34)
 	title.Text = string.upper(kind)
-	return { value = value, box = box }
+	return { value = value, box = box, title = title }
 end
 
 -- The navy pill the list and counters sit on.
@@ -347,11 +363,20 @@ local function setFilter(screen: Screen, tier: string?)
 	DeckBuilderScreen.showPage(screen)
 end
 
+-- A chip's share of its row: four keep their size, more share the row, so none reaches the page number.
+function DeckBuilderScreen.chipWidth(count: number): number
+	return math.min(0.22, (1 - DeckBuilderScreen.CHIP_GAP * (count - 1)) / count)
+end
+
 -- A filter chip: ALL as a word, a rarity as its colour and pips.
-local function buildChip(screen: Screen, order: number, tier: string?): Chip
-	local button = plainButton(tier or "All", screen.chipRow)
-	button.LayoutOrder = order
-	button.Size = UDim2.fromScale(0.22, 1)
+local function buildChip(screen: Screen, order: number, tier: string?, width: number): Chip
+	local cell = frame(tier or "All", screen.chipRow) -- the row places the cell, so the button in it can grow
+	cell.LayoutOrder = order
+	cell.Size = UDim2.fromScale(width, 1)
+	local button = plainButton("Filter", cell)
+	button.AnchorPoint = Vector2.new(0.5, 0.5)
+	button.Position = UDim2.fromScale(0.5, 0.5)
+	button.Size = UDim2.fromScale(1, 1)
 	button.BackgroundTransparency = 0
 	button.BackgroundColor3 = Colors.Action
 	round(button, UDim.new(0.25, 0))
@@ -363,14 +388,15 @@ local function buildChip(screen: Screen, order: number, tier: string?): Chip
 		local list = Instance.new("UIListLayout")
 		list.FillDirection = Enum.FillDirection.Horizontal
 		list.HorizontalAlignment = Enum.HorizontalAlignment.Center
+		list.VerticalAlignment = Enum.VerticalAlignment.Center
 		list.Padding = UDim.new(0.06, 0)
 		list.Parent = dots
 		for _ = 1, rarity.pips do
 			local dot = frame("Pip", dots)
 			dot.BackgroundTransparency = 0
 			dot.BackgroundColor3 = Colors.Text
-			dot.Size = UDim2.fromScale(1, 1)
-			dot.SizeConstraint = Enum.SizeConstraint.RelativeYY
+			dot.Size = UDim2.fromScale((1 - 0.06 * (rarity.pips - 1)) / rarity.pips, 1)
+			square(dot) -- as big as the chip's height or its share of the width allows
 			round(dot, UDim.new(0.5, 0))
 			edge(dot, 2)
 		end
@@ -384,7 +410,7 @@ local function buildChip(screen: Screen, order: number, tier: string?): Chip
 	button.Activated:Connect(function()
 		setFilter(screen, tier)
 	end)
-	return { button = button, edge = stroke, tier = tier }
+	return { cell = cell, button = button, edge = stroke, tier = tier }
 end
 
 function DeckBuilderScreen.new(body: Frame, parts: MenuPages.Parts, actions: Actions): Screen
@@ -419,6 +445,7 @@ function DeckBuilderScreen.new(body: Frame, parts: MenuPages.Parts, actions: Act
 		actions = actions,
 		parts = parts,
 		compact = false,
+		barHeight = 46,
 	}
 
 	-- Left: the filter chips and the page number, then a page of cards between two arrows.
@@ -427,7 +454,7 @@ function DeckBuilderScreen.new(body: Frame, parts: MenuPages.Parts, actions: Act
 	local chipList = Instance.new("UIListLayout")
 	chipList.FillDirection = Enum.FillDirection.Horizontal
 	chipList.SortOrder = Enum.SortOrder.LayoutOrder
-	chipList.Padding = UDim.new(0.03, 0)
+	chipList.Padding = UDim.new(DeckBuilderScreen.CHIP_GAP, 0)
 	chipList.Parent = screen.chipRow
 	local pageLabel = UiKit.label("Page", sheet, 30)
 	pageLabel.TextXAlignment = Enum.TextXAlignment.Right
@@ -435,7 +462,7 @@ function DeckBuilderScreen.new(body: Frame, parts: MenuPages.Parts, actions: Act
 	screen.pageLabel = pageLabel
 	local function arrow(name: string, step: number): TextButton
 		local button = plainButton(name, sheet)
-		button.AnchorPoint = Vector2.new(0, 0.5)
+		button.AnchorPoint = Vector2.new(0.5, 0.5)
 		button.BackgroundTransparency = 0
 		button.BackgroundColor3 = UiStyle.World.CreamFloor
 		round(button, UDim.new(0, 10))
@@ -459,11 +486,11 @@ function DeckBuilderScreen.new(body: Frame, parts: MenuPages.Parts, actions: Act
 	local grid = Instance.new("UIGridLayout")
 	grid.SortOrder = Enum.SortOrder.LayoutOrder
 	grid.FillDirectionMaxCells = COLUMNS
-	grid.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	grid.HorizontalAlignment = Enum.HorizontalAlignment.Left -- a page with a few cards keeps them in place
 	grid.VerticalAlignment = Enum.VerticalAlignment.Top
 	grid.Parent = screen.grid
 	screen.gridLayout = grid
-	screen.grid:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+	sheet:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
 		DeckBuilderScreen.fitGrid(screen)
 	end)
 
@@ -498,10 +525,10 @@ function DeckBuilderScreen.new(body: Frame, parts: MenuPages.Parts, actions: Act
 	rows.Selectable = false
 	local rowList = Instance.new("UIListLayout")
 	rowList.SortOrder = Enum.SortOrder.LayoutOrder
-	rowList.Padding = UDim.new(0, 5)
+	rowList.Padding = UDim.new(0, BAR_GAP)
 	rowList.Parent = rows
 	local rowPad = Instance.new("UIPadding") -- room for the bars' outlines
-	rowPad.PaddingTop, rowPad.PaddingLeft = UDim.new(0, 3), UDim.new(0, 3)
+	rowPad.PaddingTop, rowPad.PaddingLeft = UDim.new(0, BAR_EDGE), UDim.new(0, 3)
 	rowPad.Parent = rows
 	rows.Parent = listArea
 	screen.deck = rows
@@ -527,8 +554,8 @@ function DeckBuilderScreen.new(body: Frame, parts: MenuPages.Parts, actions: Act
 	face.AnchorPoint = Vector2.new(0, 1)
 	screen.statusFace = face
 	local status = UiKit.label("Text", face, 26)
-	status.Position = UDim2.fromScale(0.04, 0.16)
-	status.Size = UDim2.fromScale(0.92, 0.68)
+	status.Position = UDim2.fromScale(0.04, 0.1)
+	status.Size = UDim2.fromScale(0.92, 0.8) -- two lines on the narrowest phone
 	screen.status = status
 	screen.autoBuild = parts.slab("AutoBuild", body, "AUTO BUILD", "Secondary", actions.autoBuild)
 	screen.save = parts.slab("Save", body, "SAVE DECK", "Primary", actions.save)
@@ -576,59 +603,65 @@ function DeckBuilderScreen.fit(screen: Screen)
 	screen.statusFace.Position = UDim2.new(0, left, 1, y - 6)
 	screen.statusFace.Size = UDim2.new(1, -(left + right), 0, f.height - 12)
 	-- On a phone the chip row and the counters take more of the short screen, so they stay big enough to tap
-	-- and read; the MY DECK heading goes, so two bars still show.
-	local chips = if compact then 0.24 else 0.12
+	-- and read; the MY DECK heading goes, so more of the list shows.
+	local scale = HudModel.scale(screen.body.AbsoluteSize) -- the menu's own
+	local tap = math.ceil(UiStyle.MinTouch / scale) -- design px
+	local height = screen.body.AbsoluteSize.Y / scale - (f.top + bottom) -- the content's, design px
+	local chips = if compact then math.clamp(tap / height, 0.15, 0.35) else 0.12
 	screen.chipRow.Position = UDim2.fromScale(0, 0)
 	screen.chipRow.Size = UDim2.fromScale(0.72, chips)
 	screen.pageLabel.Position = UDim2.fromScale(0.74, chips * 0.15)
 	screen.pageLabel.Size = UDim2.fromScale(0.26, chips * 0.7)
 	local top = chips + 0.04
-	local tall = (1 - top) * (if compact then 0.5 else 0.26) -- about as tall as wide on PC
+	local tall = (1 - top) * (if compact then 0.52 else 0.26) -- about as tall as wide on PC
 	local wide, out = if compact then 15 else 0, if compact then 10 else 0 -- px past the sheet: 44 on a phone
-	screen.prev.Position = UDim2.new(0, -out, (top + 1) / 2, 0)
+	screen.prev.Position = UDim2.new(0.05, wide / 2 - out, (top + 1) / 2, 0)
 	screen.prev.Size = UDim2.new(0.1, wide, tall, 0)
-	screen.next.Position = UDim2.new(0.9, out - wide, (top + 1) / 2, 0)
+	screen.next.Position = UDim2.new(0.95, out - wide / 2, (top + 1) / 2, 0)
 	screen.next.Size = UDim2.new(0.1, wide, tall, 0)
-	screen.grid.Position = UDim2.fromScale(0.115, top)
-	screen.grid.Size = UDim2.fromScale(0.77, 1 - top)
+	screen.grid.Size = UDim2.fromScale(0.77, 1 - top) -- fitGrid places it
 	local counters = if compact then 0.36 else 0.2
 	screen.countersArea.Position = UDim2.fromScale(0.655, 1 - counters)
 	screen.countersArea.Size = UDim2.fromScale(0.345, counters)
-	screen.deckPanel.Size = UDim2.fromScale(0.345, 1 - counters - 0.03)
+	local panel = 1 - counters - 0.03
+	screen.deckPanel.Size = UDim2.fromScale(0.345, panel)
 	screen.deckHeading.Visible = not compact
 	local listTop = if compact then 0.04 else 0.135
 	screen.deck.Position = UDim2.fromScale(0.03, listTop)
 	screen.deck.Size = UDim2.fromScale(0.94, 0.975 - listTop)
+	screen.barHeight = math.max(46, tap) -- on a short phone the second bar is cut off, which shows the list scrolls
+	for _, row in screen.rows do
+		fitRow(row, compact, screen.barHeight)
+	end
 	if changed then
-		for _, tile in screen.tiles do
-			fitTile(tile, compact)
-		end
-		for _, row in screen.rows do
-			fitRow(row, compact)
-		end
 		drawStrips(screen)
 		DeckBuilderScreen.showPage(screen) -- a phone page holds one row of cards, a PC page two
 	end
 	DeckBuilderScreen.fitGrid(screen)
 end
 
--- The biggest cards that fit a full page in the grid's box, in Scale so the menu's UIScale doesn't matter.
+-- The biggest cards that fit a full page in the grid's box, in Scale so the menu's UIScale doesn't matter. A full
+-- row always reaches both sides, and height left over goes half above the cards, level with the arrows.
 function DeckBuilderScreen.fitGrid(screen: Screen)
-	local size = screen.grid.AbsoluteSize
+	-- Measured on the sheet, not the grid: moving the grid can round its AbsoluteSize, which would call this again.
+	local share = screen.grid.Size
+	local size = (screen.grid.Parent :: Frame).AbsoluteSize * Vector2.new(share.X.Scale, share.Y.Scale)
 	if size.X <= 0 or size.Y <= 0 then
 		return
 	end
 	local rows = rowsOf(screen.compact)
 	local gap = size.X * 0.035
 	local w = (size.X - gap * (COLUMNS - 1)) / COLUMNS
-	local h = w / CARD_ASPECT
-	local maxH = (size.Y - gap * (rows - 1)) / rows
-	if h > maxH then
-		h = maxH
-		w = h * CARD_ASPECT
-	end
+	local h = math.min(w / TALL_ASPECT, (size.Y - gap * (rows - 1)) / rows)
+	w = math.min(w, h * CARD_ASPECT)
+	local across = (size.X - 1 - w * COLUMNS) / (COLUMNS - 1) -- 1 px spare, so rounding can't wrap the fourth card
 	screen.gridLayout.CellSize = UDim2.fromScale(w / size.X, h / size.Y)
-	screen.gridLayout.CellPadding = UDim2.fromScale(gap / size.X, gap / size.Y)
+	screen.gridLayout.CellPadding = UDim2.fromScale(across / size.X, gap / size.Y)
+	local free = 1 - (h * rows + gap * (rows - 1)) / size.Y
+	screen.grid.Position = UDim2.fromScale(0.115, 1 - share.Y.Scale * (1 - free / 2))
+	for _, tile in screen.tiles do
+		fitTile(tile, screen.compact, w)
+	end
 end
 
 -- Shows the page in view of the cards the chip in use lets through, and marks that chip.
@@ -657,6 +690,7 @@ function DeckBuilderScreen.showPage(screen: Screen)
 	end
 	screen.prev.Visible = pages > 1
 	screen.next.Visible = pages > 1
+	screen.pageLabel.Visible = pages > 1
 	screen.pageLabel.Text = `{screen.page}/{pages}`
 	for _, chip in screen.chips do
 		chip.edge.Color = if chip.tier == screen.tier then Colors.Text else Colors.Ink
@@ -674,11 +708,9 @@ local function deckRow(screen: Screen, cardId: string, order: number): Row
 	button.Activated:Connect(function()
 		screen.actions.remove(cardId)
 	end)
-	screen.parts.bind(button, button)
 	local window = artWindow(button, cardId, 5)
 	window.AnchorPoint = Vector2.new(0, 0.5)
 	window.Position = UDim2.fromScale(0.02, 0.5)
-	window.Size = UDim2.fromScale(0.8, 0.8)
 	window.SizeConstraint = Enum.SizeConstraint.RelativeYY
 	local name = UiKit.label("Name", button, 24)
 	name.TextXAlignment = Enum.TextXAlignment.Left
@@ -689,11 +721,11 @@ local function deckRow(screen: Screen, cardId: string, order: number): Row
 	count.TextColor3 = Colors.Action
 	count.AnchorPoint = Vector2.new(1, 0.5)
 	count.Position = UDim2.fromScale(0.985, 0.5)
-	count.Size = UDim2.fromScale(0.8, 0.8)
 	count.SizeConstraint = Enum.SizeConstraint.RelativeYY
 	round(count, UDim.new(0.25, 0))
-	local row: Row = { button = button, name = name, count = count }
-	fitRow(row, screen.compact)
+	screen.parts.bind(button, count) -- only the count box pops: the list would clip a bar that grows
+	local row: Row = { button = button, window = window, name = name, count = count }
+	fitRow(row, screen.compact, screen.barHeight)
 	return row
 end
 
@@ -727,14 +759,19 @@ end
 
 -- Draws the builder: tiles and chips (rebuilt only when the owned cards change), copies, the deck, counters and
 -- status.
-function DeckBuilderScreen.draw(screen: Screen, b: DeckBuilderModel.Builder, status: Status)
+function DeckBuilderScreen.draw(
+	screen: Screen,
+	b: DeckBuilderModel.Builder,
+	status: DeckBuilderModel.Status,
+	memeMode: boolean?
+)
 	local pool = DeckBuilderModel.pool(b)
 	if table.concat(pool, ",") ~= table.concat(screen.pool, ",") then
 		for _, tile in screen.tiles do
 			tile.cell:Destroy()
 		end
 		for _, chip in screen.chips do
-			chip.button:Destroy()
+			chip.cell:Destroy()
 		end
 		for _, row in screen.rows do
 			row.button:Destroy()
@@ -751,9 +788,10 @@ function DeckBuilderScreen.draw(screen: Screen, b: DeckBuilderModel.Builder, sta
 				table.insert(tiers, tile.tier) -- the pool is cheapest first, so the chips are too
 			end
 		end
-		table.insert(screen.chips, buildChip(screen, 0, nil))
+		local width = DeckBuilderScreen.chipWidth(#tiers + 1)
+		table.insert(screen.chips, buildChip(screen, 0, nil, width))
 		for i, tier in tiers do
-			table.insert(screen.chips, buildChip(screen, i, tier))
+			table.insert(screen.chips, buildChip(screen, i, tier, width))
 		end
 		if screen.tier and not table.find(tiers, screen.tier) then
 			screen.tier = nil
@@ -777,7 +815,9 @@ function DeckBuilderScreen.draw(screen: Screen, b: DeckBuilderModel.Builder, sta
 			row.count.Text = tostring(n)
 		elseif row then
 			if GuiService.SelectedObject == row.button then
-				GuiService.SelectedObject = DeckBuilderScreen.firstButton(screen) -- a gamepad keeps a selection
+				local near = DeckBuilderModel.nearest(b, id) -- a gamepad stays in the deck list
+				local bar = if near then screen.rows[near] else nil
+				GuiService.SelectedObject = if bar then bar.button else DeckBuilderScreen.firstButton(screen)
 			end
 			row.button:Destroy()
 			screen.rows[id] = nil
@@ -788,14 +828,19 @@ function DeckBuilderScreen.draw(screen: Screen, b: DeckBuilderModel.Builder, sta
 	setCounter(screen.counters.cards, totals.cards, rules.MinCards, totals.cards >= rules.MinCards)
 	setCounter(screen.counters.aura, totals.aura, rules.MaxAura, totals.aura <= rules.MaxAura)
 	setCounter(screen.counters.brainrot, totals.brainrot, rules.MaxBrainrot, totals.brainrot <= rules.MaxBrainrot)
+	screen.counters.brainrot.title.Text = DeckBuilderModel.brainrotWord(memeMode)
 	setStatus(screen, status.kind, status.text)
+	UiKit.setEnabled(screen.autoBuild.button, true)
 	UiKit.setEnabled(screen.save.button, status.canSave)
 end
 
--- Before the first DeckState: say so, and keep SAVE off.
-function DeckBuilderScreen.loading(screen: Screen)
+-- Before the first DeckState: say so, with nothing to press and no pages to turn.
+function DeckBuilderScreen.loading(screen: Screen, memeMode: boolean?)
+	screen.counters.brainrot.title.Text = DeckBuilderModel.brainrotWord(memeMode)
 	setStatus(screen, "Saving", "LOADING DECK...")
+	UiKit.setEnabled(screen.autoBuild.button, false)
 	UiKit.setEnabled(screen.save.button, false)
+	DeckBuilderScreen.showPage(screen)
 end
 
 function DeckBuilderScreen.destroy(screen: Screen)
@@ -807,10 +852,13 @@ function DeckBuilderScreen.destroy(screen: Screen)
 	end
 end
 
--- The first control for a gamepad: the first card on the page.
+-- The first control for a gamepad: the first card on the page. Nil while the deck loads, so the menu picks BACK.
 function DeckBuilderScreen.firstButton(screen: Screen): GuiObject?
 	local first = screen.shown[1]
-	return if first then screen.tiles[first].button else screen.autoBuild.button
+	if first then
+		return screen.tiles[first].button
+	end
+	return if screen.builder then screen.autoBuild.button else nil
 end
 
 return DeckBuilderScreen
