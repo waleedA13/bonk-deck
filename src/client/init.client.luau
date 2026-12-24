@@ -41,6 +41,8 @@ require(script.Animation.DodgeLean).start(require(ReplicatedStorage.Shared.Remot
 -- TouchControls and AimController.
 require(script.Movement.AirJumpController).start()
 require(script.Movement.SpinController).start()
+-- Pushes from map pieces (#101): the server decides them, this client moves its own body.
+require(script.Movement.PushController).start()
 -- Skin picker (#30): the main menu mounts it; SkinPickerPreview shows it alone in Studio when asked to.
 require(script.ui.SkinPicker.SkinPickerController).start()
 -- The held weapon in first person and its motion (#82).
