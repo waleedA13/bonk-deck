@@ -135,10 +135,9 @@ function MapVoteController.onTally(payload: any)
 	end
 end
 
-function MapVoteController.onResult(payload: any)
-	local s = state
-	local vote = if s then s.vote else nil
-	if s == nil or vote == nil or vote.closed then
+function MapVoteController.result(s: State, payload: any)
+	local vote = s.vote
+	if vote == nil or vote.closed then
 		return
 	end
 	if MapVoteModel.finish(vote, payload) == nil then
@@ -156,6 +155,12 @@ function MapVoteController.onResult(payload: any)
 			close(s)
 		end
 	end)
+end
+
+function MapVoteController.onResult(payload: any)
+	if state then
+		MapVoteController.result(state, payload)
+	end
 end
 
 local function tap(slot: number)

@@ -1,10 +1,13 @@
 --!strict
--- The map vote's loop (#129) on a stand-in screen: CI has no local player, so the combat input is a stand-in too.
+-- The map vote behind the menu and other windows (#129), on a stand-in screen: CI has no local player, so the combat
+-- input and the sounds are stand-ins too.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
+local Workspace = game:GetService("Workspace")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local describe, it, expect, jest = JestGlobals.describe, JestGlobals.it, JestGlobals.expect, JestGlobals.jest
+local beforeEach, afterEach = JestGlobals.beforeEach, JestGlobals.afterEach
 
 local Client = StarterPlayer.StarterPlayerScripts.Client
 jest.mock(Client.Weapons.CombatInput, function()
@@ -12,39 +15,108 @@ jest.mock(Client.Weapons.CombatInput, function()
 	local fire = Instance.new("InputAction")
 	fire.Parent = context
 	return {
+		context = context, -- the spec's own, so it can be switched and isn't collected
 		get = function()
 			return { Fire = fire }
 		end,
 	}
 end)
+jest.mock(Client.sfx.Sfx, function()
+	return { play = jest.fn() }
+end)
 
+local combat: InputContext = (require(Client.Weapons.CombatInput) :: any).context
+local play = (require(Client.sfx.Sfx) :: any).play
 local MapVoteController = require(Client.ui.MapVote.MapVoteController)
 local MapVoteModel = require(Client.ui.MapVote.MapVoteModel)
 
-describe("MapVoteController.countdown", function()
-	it("hides the winner behind the menu a player opens after the vote closed", function()
-		local playerGui = Instance.new("Folder")
-		local menu = Instance.new("ScreenGui")
+describe("MapVoteController", function()
+	local playerGui: Folder
+	local menu: ScreenGui
+	local state: any
+	local vote: MapVoteModel.Vote
+	local function noop() end
+
+	beforeEach(function()
+		play.mockClear()
+		combat.Enabled = true
+		playerGui = Instance.new("Folder")
+		menu = Instance.new("ScreenGui")
 		menu.Name = "MainMenu"
 		menu.Enabled = false
 		menu.Parent = playerGui
 		local gui, backdrop = Instance.new("ScreenGui"), Instance.new("ScreenGui")
-		local state: any = { screen = { gui = gui, backdrop = backdrop, cards = {} }, playerGui = playerGui, shown = 1 }
+		gui.Parent, backdrop.Parent = playerGui, playerGui
+		local sign = Instance.new("TextLabel")
+		sign.Parent = gui
+		local screen = {
+			gui = gui,
+			backdrop = backdrop,
+			cards = {},
+			title = sign,
+			clock = sign,
+			timer = sign,
+			versus = sign,
+			fx = { stop = noop },
+		}
+		local now = Workspace:GetServerTimeNow()
 		local choices = { { id = "CafeteriaClash" }, { id = "GrandmasBackyard" } }
-		local vote = assert(MapVoteModel.new({ choices = choices, endsAt = 10 }, 0))
-		MapVoteModel.finish(vote, { id = "CafeteriaClash", counts = { 2, 1 } })
+		vote = assert(MapVoteModel.new({ choices = choices, endsAt = now + 60 }, now - 10)) -- opened long ago
+		state = { screen = screen, playerGui = playerGui, vote = vote, shown = 1, freeing = false }
+	end)
 
+	afterEach(function()
+		state.shown += 1 -- ends the loop and the close timer
+		playerGui:Destroy()
+	end)
+
+	local function result(id: string)
+		MapVoteController.result(state, { id = id, counts = { 2, 1 } })
+	end
+
+	it("hides the winner behind the menu a player opens after the vote closed", function()
+		MapVoteModel.finish(vote, { id = "CafeteriaClash", counts = { 2, 1 } })
 		task.spawn(MapVoteController.countdown, state, 1, vote)
-		local shownFirst = gui.Enabled and backdrop.Enabled
+		expect(state.screen.gui.Enabled and state.screen.backdrop.Enabled).toBe(true)
 		menu.Enabled = true -- M, then LEAVE, while NEXT! shows
 		task.wait(0.5)
-		local hidden = not gui.Enabled and not backdrop.Enabled
-		state.shown = 2 -- ends the loop
-		playerGui:Destroy()
-		gui:Destroy()
-		backdrop:Destroy()
+		expect(state.screen.gui.Enabled).toBe(false)
+		expect(state.screen.backdrop.Enabled).toBe(false)
+	end)
 
-		expect(shownFirst).toBe(true)
-		expect(hidden).toBe(true)
+	it("makes taps wait again once the menu over the cards closes", function()
+		menu.Enabled = true
+		task.spawn(MapVoteController.countdown, state, 1, vote)
+		menu.Enabled = false
+		local closed = Workspace:GetServerTimeNow()
+		task.wait(0.5)
+		expect(vote.readyAt).toBeGreaterThanOrEqual(closed + MapVoteModel.OPEN_SECONDS)
+	end)
+
+	it("takes no vote from the second tap on the button that closes a box over the cards", function()
+		combat.Enabled = false -- LEAVE THE MATCH? or Settings is open
+		task.spawn(MapVoteController.countdown, state, 1, vote)
+		combat.Enabled = true -- STAY
+		local now = Workspace:GetServerTimeNow()
+		expect(MapVoteModel.choose(vote, 1, now)).toBeNil()
+		expect(MapVoteModel.choose(vote, 1, now + 2 * MapVoteModel.OPEN_SECONDS)).toBe("CafeteriaClash")
+	end)
+
+	it("plays the win sound with the winner", function()
+		result("CafeteriaClash")
+		expect(play).toHaveBeenCalledWith("VoteWin")
+	end)
+
+	it("plays no win sound behind the menu", function()
+		menu.Enabled = true
+		result("CafeteriaClash")
+		expect(play).never.toHaveBeenCalled()
+		expect(state.screen.gui.Enabled).toBe(false)
+	end)
+
+	it("closes at once when neither card plays next", function()
+		result("SomeOtherMap")
+		expect(state.vote).toBeNil()
+		expect(state.screen.gui.Enabled).toBe(false)
 	end)
 end)
