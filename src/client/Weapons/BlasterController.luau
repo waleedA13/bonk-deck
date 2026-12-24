@@ -63,13 +63,12 @@ local function aimPoint(character: Model): (Vector3?, Vector3)
 	end
 	local freeMouse = UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse
 		and UserInputService.MouseBehavior == Enum.MouseBehavior.Default
-	local screen = if freeMouse then UserInputService:GetMouseLocation() else camera.ViewportSize / 2
-	local ray = camera:ViewportPointToRay(screen.X, screen.Y)
+	local from, look = ShotAim.ray(camera, if freeMouse then UserInputService:GetMouseLocation() else nil)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = { character }
-	local hit = workspace:Raycast(ray.Origin, ray.Direction * AIM_DISTANCE, params)
-	return if hit then hit.Position else ray.Origin + ray.Direction * AIM_DISTANCE, ray.Direction
+	local hit = workspace:Raycast(from, look * AIM_DISTANCE, params)
+	return if hit then hit.Position else from + look * AIM_DISTANCE, look
 end
 
 function BlasterController.start()

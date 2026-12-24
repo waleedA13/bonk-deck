@@ -26,7 +26,7 @@ describe("Thicc Skin", function()
 			rarity = "Mid",
 			type = "Upgrade",
 			target = "Self",
-			image = "rbxassetid://98828196336292",
+			image = "rbxassetid://134123750903239",
 			effects = { { kind = "stat", stat = "MaxHealth", add = 15 } },
 		})
 	end)
