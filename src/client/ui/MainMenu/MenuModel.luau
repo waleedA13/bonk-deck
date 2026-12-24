@@ -108,7 +108,7 @@ MenuModel.SHELVES = {
 	},
 	{
 		id = "CardBacks",
-		name = "CARD BACKS",
+		name = "CARD PACKS",
 		color = "Steel",
 		items = {
 			{ id = "cardback_lunch_tray", name = "LUNCH TRAY" },
