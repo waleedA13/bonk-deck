@@ -24,7 +24,7 @@ local ANSWER_TIMEOUT = 5 -- seconds; a lost answer must not lock the machine
 -- The machine's hum, here because a SoundManifest entry plays once and this one loops. Creator Store, Roblox-licensed
 -- (Pro Sound Effects, uploaded by ProSoundEffects): Transformer Hum 1 (SFX), 36 s; id checked 2026-12-22 (#181).
 local HUM = "rbxassetid://9112889082"
-local HUM_VOLUME = 0.15
+local HUM_VOLUME = 2.5 -- the clip is very quiet; measured in game, this sits about 24 dB under the Goated hit
 
 local screen: PacksScreen.Screen? = nil
 local send: () -> () = function() end
