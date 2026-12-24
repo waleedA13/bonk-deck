@@ -3,7 +3,7 @@
 
 The weapon every player spawns with: a compact foam dart pistol, the smallest shape in the kit (2.53 studs long
 against 3.31 and 5.33). Concept A "long slide" from the #269 concepts, picked by the owner: the player sees this
-model from behind in first person, so the triangles go to the back of the slide, the rear sight and the grooves.
+model from behind in first person, so the detail goes to the back of the slide, the rear sight and the grooves.
 Concept picture: vault Assets/refs/bonk-deck/bonk-deck-i269-concept-a-long-slide.jpg.
 
 Three levels of detail:
