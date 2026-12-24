@@ -24,8 +24,18 @@ local JOINTS: { { any } } = {
 	{ "RightHip", "LowerTorso", "RightUpperLeg", Vector3.new(0.5, -0.2, 0), Vector3.new(0, 0.42, 0) },
 }
 
+-- Sir Yapsalot's numbers. Our skins have narrow shoulders and short arms, and the cape is part of the chest.
+local SKIN: { { any } } = {
+	{ "Root", "HumanoidRootPart", "LowerTorso", Vector3.new(0, -1, 0), Vector3.new(0.02, -0.07, 0.04) },
+	{ "Waist", "LowerTorso", "UpperTorso", Vector3.new(0.02, 0.24, 0.04), Vector3.new(0.05, -0.04, -0.33) },
+	{ "Neck", "UpperTorso", "Head", Vector3.new(0.05, 1.03, -0.33), Vector3.new(0.14, -0.71, -0.1) },
+	{ "RightShoulder", "UpperTorso", "RightUpperArm", Vector3.new(0.51, 0.73, -0.33), Vector3.new(-0.15, 0.25, 0) },
+	{ "RightElbow", "RightUpperArm", "RightLowerArm", Vector3.new(0.16, -0.25, 0), Vector3.new(-0.05, 0.17, 0) },
+	{ "RightWrist", "RightLowerArm", "RightHand", Vector3.new(0.06, -0.16, -0.08), Vector3.new(-0.07, 0.27, 0.05) },
+}
+
 -- `upgraded`: with the joints avatars get from 2027 (AnimationConstraint between attachments).
-local function rig(upgraded: boolean?): Model
+local function rig(upgraded: boolean?, joints: { { any } }?): Model
 	local body = Instance.new("Model")
 	local function part(name: string): BasePart
 		local found = body:FindFirstChild(name)
@@ -38,7 +48,7 @@ local function rig(upgraded: boolean?): Model
 		new.Parent = body
 		return new
 	end
-	for _, joint in JOINTS do
+	for _, joint in joints or JOINTS do
 		local a, b = part(joint[2]), part(joint[3])
 		if upgraded then
 			local from, to = Instance.new("Attachment"), Instance.new("Attachment")
@@ -74,6 +84,14 @@ describe("WinnerPose.apply", function()
 		expect(at(body, "LeftHand").Y).toBeLessThan(head.Y)
 		expect(at(body, "LeftHand").Z).toBeLessThan(chest.Z) -- characters face -Z: in front of them
 		expect(head.Y).toBeGreaterThan(chest.Y + 1)
+	end)
+
+	it("keeps the fist clear of the face on our skins, whose arms are short", function()
+		local body = rig(false, SKIN)
+		WinnerPose.apply(body)
+		local fist, head = at(body, "RightHand"), at(body, "Head")
+		expect(fist.X - head.X).toBeGreaterThan(0.9) -- half a head and half a fist are 0.8
+		expect(fist.Y).toBeGreaterThan(head.Y)
 	end)
 
 	it("is the same for a body that lies limp on the floor", function()

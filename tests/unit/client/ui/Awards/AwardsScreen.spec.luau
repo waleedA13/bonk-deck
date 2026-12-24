@@ -130,7 +130,7 @@ describe("AwardsScreen", function()
 		expect(head:FindFirstChildOfClass("Sound")).never.toBeNil() -- the real one keeps its own
 	end)
 
-	it("shows the winner big, from the waist up, whatever hat or wings they wear", function()
+	it("shows the winner big, from the waist up, whatever hat, wings or cape they wear", function()
 		-- How much of the picture the head fills, top to bottom.
 		local function headShare(): number
 			local view = screen.gui:FindFirstChild("View", true) :: ViewportFrame
@@ -149,6 +149,7 @@ describe("AwardsScreen", function()
 			part.Name, part.Size, part.Position, part.Anchored = name, size, position, true
 			part.Parent = bot
 		end
+		add("LowerTorso", Vector3.new(2, 0.4, 1), Vector3.new(0, 2.2, 0))
 		add("UpperTorso", Vector3.new(2, 1.6, 1), Vector3.new(0, 3.2, 0))
 		add("RightFoot", Vector3.new(1, 0.3, 1), Vector3.new(0.5, 0.15, 0))
 		show("botWinner")
@@ -156,6 +157,8 @@ describe("AwardsScreen", function()
 		expect(bare).toBeGreaterThan(0.3)
 		add("Hat", Vector3.new(1, 3, 1), Vector3.new(0, 6.7, 0))
 		add("Wings", Vector3.new(8, 4, 3), Vector3.new(0, 4, 2))
+		local chest = bot:FindFirstChild("UpperTorso") :: BasePart
+		chest.Size, chest.Position = Vector3.new(2, 3.2, 2), Vector3.new(0, 2.4, 0.4) -- a cape is part of the chest
 		show("botWinner")
 		expect(headShare()).toBeCloseTo(bare, 3)
 	end)
@@ -380,7 +383,7 @@ describe("AwardsScreen", function()
 		expect(find(body, "Crown").Visible).toBe(false)
 		at(AwardsMotion.HIT)
 		expect(find(body, "Crown").Visible).toBe(true)
-		expect(find(body, "Crown").Position.Y.Scale).toBeCloseTo(0.25, 3)
+		expect(find(body, "Crown").Position.Y.Scale).toBeCloseTo(0.28, 3)
 		moving:hide()
 	end)
 
