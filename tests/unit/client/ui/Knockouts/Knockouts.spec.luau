@@ -96,3 +96,43 @@ describe("Knockouts.draw", function()
 		end
 	end)
 end)
+
+describe("Knockouts.animate", function()
+	local HOLD = 1
+	local centre = Vector2.new(400, 300)
+
+	it("holds every plate and word where it was drawn, with the loose stars gone", function()
+		for _, kind in { "Bonk", "Double", "Card" } do
+			local who = if kind == "Double" then { -3, -3 } else { -3 }
+			local frame = Knockouts.draw(holder, { kind = kind :: any, who = who, weaponId = "StarterPistol" }, PC)
+			local at: { [Instance]: Vector2 } = {}
+			for _, item in frame:GetChildren() do
+				if item:IsA("GuiObject") and item.Name ~= "Loose" then
+					at[item] = Vector2.new(item.Position.X.Offset, item.Position.Y.Offset)
+				end
+			end
+			local move = Knockouts.animate(frame, PC, centre)
+			move(0, HOLD)
+			move(0.85, HOLD)
+			for item, home in at do
+				if item:IsA("TextLabel") then
+					local position = Vector2.new(item.Position.X.Scale, item.Position.Y.Scale) * PC
+					expect(`{kind} {item.Name} {(position - home).Magnitude < 1}`).toBe(`{kind} {item.Name} true`)
+				end
+			end
+			for _, item in frame:GetChildren() do
+				if item.Name == "Loose" then
+					expect((item :: ImageLabel).Visible).toBe(false)
+				end
+			end
+			expect(frame.Position).toEqual(UDim2.fromOffset(400, 300))
+		end
+	end)
+
+	it("throws it off the left edge at the end", function()
+		local frame = Knockouts.draw(holder, { kind = "Card", who = { -3 }, weaponId = "StarterPistol" }, PC)
+		Knockouts.animate(frame, PC, centre)(HOLD + 0.22, HOLD)
+		local scale = (frame:FindFirstChildOfClass("UIScale") :: UIScale).Scale
+		expect(frame.Position.X.Offset + PC.X / 2 * scale).toBeLessThan(0)
+	end)
+end)

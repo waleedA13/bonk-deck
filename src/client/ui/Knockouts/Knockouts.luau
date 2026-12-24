@@ -1,13 +1,13 @@
 --!strict
 -- The knockout pop-up and the "bonked by" card (#278, look "Comic Slam", picked by shakoifish-dotcom 2026-12-23):
 -- your own knockout slams in with their face and name, and when you are out a card shows who did it and their gun.
--- KnockoutRules says what shows and KnockoutLayout where. Rebuilt for each knockout, nothing runs in between. No voice
--- and no flash. Spec: tests/unit/client/ui/Knockouts/Knockouts.spec.luau
+-- KnockoutRules says what shows, KnockoutLayout where and KnockoutMotion how it moves. Rebuilt for each knockout,
+-- nothing runs in between. No voice and no flash. Spec: tests/unit/client/ui/Knockouts/Knockouts.spec.luau
 
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
@@ -16,6 +16,7 @@ local VfxWarm = require(script.Parent.Parent.Parent.vfx.VfxWarm)
 local UiKit = require(script.Parent.Parent.UiKit)
 local WeaponBar = require(script.Parent.Parent.WeaponBar)
 local KnockoutLayout = require(script.Parent.KnockoutLayout)
+local KnockoutMotion = require(script.Parent.KnockoutMotion)
 local KnockoutRules = require(script.Parent.KnockoutRules)
 
 local Knockouts = {}
@@ -25,6 +26,7 @@ Knockouts.GUI_NAME = "BonkKnockouts"
 local Colors = UiStyle.Colors
 local CENTRE = Vector2.new(0.5, 0.5)
 local POP_UP_SECONDS = 0.97 -- slam and hold, before it leaves
+local LOOSE = 0.17 -- a loose star's size, in bursts
 local FACE_VIEW = 1.5 -- heads high: room for a plume or a hat
 local BODY_VIEW = 2.6 -- heads high: head and shoulders
 
@@ -50,11 +52,46 @@ local PLATES: { [string]: Vector2 } = table.freeze({
 	Tag = Vector2.new(640, 128),
 })
 
+-- Which of KnockoutMotion's moves each piece makes. What sits on a plate moves with it.
+local MOVES: { [string]: { [string]: string } } = table.freeze({
+	PopUp = {
+		Burst = "Burst",
+		Face1 = "Face",
+		Face2 = "Face",
+		Slab = "Plate",
+		Words = "Plate",
+		Tag = "Tag",
+		Name = "Tag",
+		Slashes = "Slashes",
+		Star = "Star",
+		Sparkle = "Sparkle",
+	},
+	Card = {
+		Burst = "Burst",
+		Face1 = "Face",
+		Nobody = "Face",
+		Lines = "Lines",
+		Plate = "Plate",
+		Name = "Plate",
+		Tag = "Tag",
+		Words = "Tag",
+		Slab = "Tag",
+		GunName = "Tag",
+		Gun = "Tag",
+		Star = "Star",
+		Sparkle = "Sparkle",
+	},
+})
+
+type Showing = { frame: Frame, started: number, hold: number, step: RBXScriptConnection? }
+
 local gui: ScreenGui? = nil
-local showing: Frame? = nil
+local showing: Showing? = nil
 
 local function put(object: GuiObject, box: KnockoutLayout.Box)
-	object.Position = UDim2.fromOffset(box.position.X, box.position.Y)
+	local centre = box.position + box.size / 2 -- pieces grow and turn round their middle
+	object.AnchorPoint = CENTRE
+	object.Position = UDim2.fromOffset(centre.X, centre.Y)
 	object.Size = UDim2.fromOffset(box.size.X, box.size.Y)
 end
 
@@ -206,11 +243,78 @@ function Knockouts.draw(parent: Instance, show: KnockoutRules.Show, size: Vector
 	return frame
 end
 
+-- Sets a drawn pop-up or card in motion. The result places every piece as it is `t` seconds after the slam, when it
+-- leaves at `hold`; the frame itself moves round `centre`.
+function Knockouts.animate(frame: Frame, size: Vector2, centre: Vector2): (t: number, hold: number) -> ()
+	local moves = if frame.Name == "Card" then MOVES.Card else MOVES.PopUp
+	local burst = frame:FindFirstChild("Burst") :: ImageLabel
+	local unit = burst.Size.Y.Offset
+	local pieces: { { object: GuiObject, move: string, late: number, at: Vector2, size: Vector2 } } = {}
+	for _, object in frame:GetChildren() do
+		local move = moves[object.Name]
+		if move and object:IsA("GuiObject") then
+			table.insert(pieces, {
+				object = object,
+				move = move,
+				late = if object.Name == "Face2" then 0.09 else 0,
+				at = Vector2.new(object.Position.X.Offset, object.Position.Y.Offset),
+				size = Vector2.new(object.Size.X.Offset, object.Size.Y.Offset),
+			})
+		end
+	end
+	-- Shares of the frame, as pixels in a UDim2 are whole and slow moves would stutter.
+	local function place(object: GuiObject, at: Vector2, objectSize: Vector2, pose: KnockoutMotion.Pose)
+		local position, grown = (at + unit * Vector2.new(pose.x, pose.y)) / size, objectSize * pose.scale / size
+		object.Position = UDim2.fromScale(position.X, position.Y)
+		object.Size = UDim2.fromScale(grown.X, grown.Y)
+		object.Rotation = pose.turn
+	end
+	local loose: { ImageLabel } = {}
+	local middle = Vector2.new(burst.Position.X.Offset, burst.Position.Y.Offset)
+	for i = 1, KnockoutMotion.FLYING do
+		local image = if i % 2 == 0 then Knockouts.Images.Sparkle else Knockouts.Images.Star
+		loose[i] = picture("Loose", frame, image, { position = middle, size = Vector2.zero })
+		loose[i].ZIndex = 0 -- out from behind the burst
+	end
+	local scale = Instance.new("UIScale")
+	scale.Parent = frame
+	local lean = frame.Rotation
+
+	return function(t: number, hold: number)
+		for _, piece in pieces do
+			place(piece.object, piece.at, piece.size, KnockoutMotion.piece(piece.move, t - piece.late))
+		end
+		for i, star in loose do
+			star.Visible = t < KnockoutMotion.FLY_SECONDS
+			if star.Visible then
+				place(star, middle, Vector2.one * unit * LOOSE, KnockoutMotion.flying(i, t))
+			end
+		end
+		local whole = KnockoutMotion.whole(t, hold)
+		local x = centre.X + (-0.6 * size.X - centre.X) * whole.away
+		frame.Position = UDim2.fromOffset(x + unit * whole.x, centre.Y + unit * whole.y)
+		frame.Rotation = lean + whole.turn
+		scale.Scale = whole.scale
+	end
+end
+
 function Knockouts.hide()
-	local frame = showing
+	local old = showing
 	showing = nil
-	if frame then
-		frame:Destroy()
+	if old then
+		if old.step then
+			old.step:Disconnect()
+		end
+		old.frame:Destroy()
+	end
+end
+
+-- Back in the game: the card must not cover it, so it leaves now.
+local function leave()
+	if showing and showing.step then
+		showing.hold = math.min(showing.hold, os.clock() - showing.started)
+	else
+		Knockouts.hide()
 	end
 end
 
@@ -230,43 +334,31 @@ local function slam(screen: ScreenGui, show: KnockoutRules.Show)
 		box = KnockoutLayout.popUp(safe, crosshair)
 	end
 	local frame = Knockouts.draw(screen, show, box.size)
-	showing = frame
 	local centre = box.position + box.size / 2
 	frame.Position = UDim2.fromOffset(centre.X, centre.Y)
-	local seconds = if show.kind == "Card" then KnockoutRules.CARD_SECONDS else POP_UP_SECONDS
+	local new: Showing = {
+		frame = frame,
+		started = os.clock(),
+		hold = if show.kind == "Card" then KnockoutRules.CARD_SECONDS else POP_UP_SECONDS,
+	}
+	showing = new
 	if GuiService.ReducedMotionEnabled then
-		task.delay(seconds, function()
-			if showing == frame then
+		task.delay(new.hold, function()
+			if showing == new then
 				Knockouts.hide()
 			end
 		end)
 		return
 	end
-	local scale = Instance.new("UIScale")
-	scale.Scale = 1.5
-	scale.Parent = frame
-	local slammed = TweenService:Create(
-		scale,
-		TweenInfo.new(0.07, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
-		{ Scale = 0.92 }
-	)
-	slammed.Completed:Once(function()
-		TweenService:Create(scale, TweenInfo.new(0.12, Enum.EasingStyle.Back), { Scale = 1 }):Play()
-	end)
-	slammed:Play()
-	task.delay(seconds, function()
-		if showing ~= frame then
-			return
+	local move = Knockouts.animate(frame, box.size, centre)
+	move(0, new.hold)
+	new.step = RunService.PreRender:Connect(function()
+		local t = os.clock() - new.started
+		if t >= new.hold + KnockoutMotion.OUT_SECONDS then
+			Knockouts.hide()
+		else
+			move(t, new.hold)
 		end
-		local out = TweenInfo.new(0.11, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-		TweenService:Create(scale, out, { Scale = 0.6 }):Play()
-		local left = TweenService:Create(frame, out, { Position = UDim2.fromOffset(-box.size.X / 2, centre.Y) })
-		left.Completed:Once(function()
-			if showing == frame then
-				Knockouts.hide()
-			end
-		end)
-		left:Play()
 	end)
 end
 
@@ -289,7 +381,7 @@ function Knockouts.start()
 	end
 	VfxWarm.start(screen.Parent :: Instance, pictures, {}) -- a pop-up is over before a cold picture shows
 	local state = KnockoutRules.new()
-	player.CharacterAdded:Connect(Knockouts.hide) -- back in the game: the card must not cover it
+	player.CharacterAdded:Connect(leave)
 	task.spawn(function()
 		local Remotes = require(ReplicatedStorage.Shared.Remotes)
 		Remotes.HitLanded.OnClientEvent:Connect(function(payload: unknown)
