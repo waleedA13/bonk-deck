@@ -181,7 +181,21 @@ describe("AwardsScreen", function()
 		expect((screen.gui:FindFirstChild("Crown", true) :: GuiObject).Size.Y.Scale).toBeLessThan(0.6 * before)
 	end)
 
-	it("gives each of the six cards its own stand-in while no trophy is uploaded", function()
+	it("has an uploaded trophy of its own for every award and for the winner", function()
+		local seen = {}
+		for _, image in AwardsScreen.Images do
+			expect(image).toMatch("^rbxassetid://%d+$")
+			expect(seen[image]).toBeNil()
+			seen[image] = true
+		end
+		show("full")
+		for _, card in (screen.gui:FindFirstChild("Cards", true) :: Instance):GetChildren() do
+			local picture = card:FindFirstChild("Art", true) :: ImageLabel
+			expect(picture.Image).toBe(AwardsScreen.Images[card.Name])
+		end
+	end)
+
+	it("gives each of the six cards its own stand-in when a trophy has no picture", function()
 		local real = table.clone(AwardsScreen.Images)
 		for id in real do
 			AwardsScreen.Images[id] = ""
@@ -200,9 +214,7 @@ describe("AwardsScreen", function()
 	end)
 
 	it("shows only the calm pose of a trophy's sheet under Reduced Motion", function()
-		AwardsScreen.Images.CardGoblin = "rbxassetid://1"
 		show("full")
-		AwardsScreen.Images.CardGoblin = ""
 		local card = screen.gui:FindFirstChild("CardGoblin", true) :: Instance
 		local picture = card:FindFirstChild("Art", true) :: ImageLabel
 		expect(picture.ImageRectSize).toEqual(Vector2.new(256, 256))
@@ -446,9 +458,7 @@ describe("AwardsScreen", function()
 
 	it("turns a trophy's pictures in its own time, and never under Reduced Motion", function()
 		for _, reduced in { false, true } do
-			AwardsScreen.Images.CardGoblin = "rbxassetid://1"
 			local moving, at, body = open("full", reduced)
-			AwardsScreen.Images.CardGoblin = ""
 			local picture = find(find(body, "CardGoblin"), "Art") :: ImageLabel
 			at(AwardsMotion.TROPHIES)
 			expect(picture.ImageRectOffset).toEqual(Vector2.zero)

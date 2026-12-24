@@ -62,16 +62,16 @@ local AWARD_LOOK: { [AwardRules.AwardId]: { name: string, icon: string, color: C
 local AwardsScreen = {}
 AwardsScreen.__index = AwardsScreen
 
--- Each trophy's sheet of pictures (rbxassetid, 4 x 4 of CELL) once it is uploaded; while one is empty, that award
--- shows its emoji. The winner wears Mvp, so that crown has no foot.
+-- Each trophy's sheet of pictures (rbxassetid, 4 x 4 of CELL). All sixteen are the calm pose for now, so nothing moves
+-- until a moving sheet takes its place. One left empty shows an emoji. The winner wears Mvp, so that crown has no foot.
 AwardsScreen.Images = {
-	Mvp = "",
-	MostBonked = "",
-	CardGoblin = "",
-	BonkMachine = "",
-	StormSnack = "",
-	SprayAndPray = "",
-	Slippery = "",
+	Mvp = "rbxassetid://79059991071986",
+	MostBonked = "rbxassetid://131958084404305",
+	CardGoblin = "rbxassetid://70842551451743",
+	BonkMachine = "rbxassetid://106833935556746",
+	StormSnack = "rbxassetid://134711025473130",
+	SprayAndPray = "rbxassetid://100391546171305",
+	Slippery = "rbxassetid://99247570953297",
 } :: { [string]: string }
 
 -- The screen's own pictures (rbxassetid). The white and grey ones take their colour from the code.
