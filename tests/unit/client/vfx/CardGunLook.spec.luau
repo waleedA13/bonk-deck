@@ -5,6 +5,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local CardGunLook = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CardGunLook)
+local ViewmodelCard = require(StarterPlayer.StarterPlayerScripts.Client.vfx.Viewmodel.ViewmodelCard)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -55,8 +56,23 @@ describe("CardGunLook", function()
 	end)
 
 	it("leaves every other card's gun alone", function()
-		local look = CardGunLook.at("Zoomies", 0.21, false)
+		local look = CardGunLook.at("BananaDrop", 0.21, false)
 		expect(look.skin).toBe("normal")
 		expect(look.outline).toBe(0)
 	end)
+
+	it(
+		"lands each card's power on the gun just as the card's own move knocks it, with a colour for the flash",
+		function()
+			for cardId, at in CardGunLook.HITS do
+				local knocks = false
+				for _, key in ViewmodelCard.MOVES[cardId].gun do
+					knocks = knocks or key.t == at
+				end
+				expect(knocks).toBe(true)
+				expect(#CardGunLook.TINT[cardId]).toBe(6)
+				expect(CardGunLook.at(cardId, CardGunLook.CONTACT, false).skin).toBe("tint")
+			end
+		end
+	)
 end)

@@ -5,9 +5,8 @@
 --   Knockout    -> Announcer (knockout, two-for-one, Leader down)
 --   RoundState  -> Announcer (round start, round winner or nobody, match win)
 --   CurseState  -> CurseFx (Sauce Trail splats, Butter Fingers icons) and the announcer's "Leader cursed" call
---   CardPicked  -> CardFx (#138): the card's play moment, on your screen for your own card, over the player for others,
---                  once that player has respawned after the draft;
---                  and CardActiveFx, the held cards' "while active" moments (also fed by hits and shots)
+--   CardPicked  -> CardFx (#138): the card is played, in your hand or over the other player's, once that player has
+--                  respawned after the draft; and CardActiveFx, a held card at work (also fed by hits and shots)
 --   shotFired(FirePayload) -> Viewmodel.shot + CombatFx.playShot: #4's client calls this next to
 --                             Remotes.Fire:FireServer, so your gun kicks and puffs at once
 -- Every sound and announcer call has a visual twin (marker, burst, icon, caption), so the game reads with sound off.
@@ -21,6 +20,7 @@ local Fighters = require(script.Parent.Parent.Fighters)
 local PlayerAnimations = require(script.Parent.Parent.Animation.PlayerAnimations)
 local Announcer = require(script.Parent.Parent.sfx.Announcer)
 local Sfx = require(script.Parent.Parent.sfx.Sfx)
+local HudModel = require(script.Parent.Parent.ui.HudModel)
 local CombatFx = require(script.Parent.CombatFx)
 local CurseFx = require(script.Parent.CurseFx)
 local HitFeedback = require(script.Parent.HitFeedback)
@@ -28,7 +28,6 @@ local Viewmodel = require(script.Parent.Viewmodel.Viewmodel)
 local ViewmodelCard = require(script.Parent.Viewmodel.ViewmodelCard)
 local CardActiveFx = require(script.Parent.CardActiveFx)
 local CardArt = require(script.Parent.Parent.ui.CardIcons.CardArt)
-local CardBurst = require(script.Parent.CardBurst)
 local CardFx = require(script.Parent.CardFx)
 local CardFxModel = require(script.Parent.CardFxModel)
 
@@ -82,7 +81,7 @@ function FxController.shotFired(payload: Types.FirePayload)
 	local boosted = Viewmodel.boostedNow(Players.LocalPlayer)
 	local muzzle = Viewmodel.shot(boosted)
 	CombatFx.playShot(payload, true, cameraPosition(), muzzle, boosted)
-	CardActiveFx.onShot(cards, Players.LocalPlayer.UserId, payload.origin, payload.direction) -- own view: screen only
+	CardActiveFx.onShot(Players.LocalPlayer.UserId)
 	local onShot = FxController.onShot
 	if onShot then
 		onShot(payload)
@@ -124,12 +123,28 @@ local function onBody(id: number, character: Model)
 	end
 end
 
+-- This player's cards are over: they left the server, or the match for the menu (#135).
+local function dropCards(playerId: number)
+	waiting.picks[playerId] = nil
+	CardFxModel.remove(cards, playerId)
+	CardFx.forget(playerId)
+	CardActiveFx.refresh(cards)
+end
+
 -- A body that is here already is from before any draft we saw, so it has nothing to play.
 local function watchPlayer(player: Player)
 	table.insert(
 		connections,
 		player.CharacterAdded:Connect(function(character)
 			onBody(player.UserId, character)
+		end)
+	)
+	table.insert(
+		connections,
+		player:GetAttributeChangedSignal("InMatch"):Connect(function()
+			if HudModel.dropsHand(player:GetAttribute("InMatch")) then
+				dropCards(player.UserId)
+			end
 		end)
 	)
 end
@@ -155,7 +170,7 @@ function FxController.start()
 	local Remotes = require(ReplicatedStorage.Shared.Remotes)
 	waiting = CardFxModel.newWaiting(roundPhase())
 	CardArt.preload() -- so a played card (CardFx) never slams in with a blank picture
-	task.spawn(CardBurst.preload)
+	task.spawn(CardFx.preload)
 	connections = {
 		Remotes.HitLanded.OnClientEvent:Connect(FxController.onHitLanded),
 		Remotes.Knockout.OnClientEvent:Connect(FxController.onKnockout),
@@ -169,7 +184,7 @@ function FxController.start()
 		end),
 		Remotes.ShotFired.OnClientEvent:Connect(function(shot: Types.ShotFiredPayload)
 			if shot.attacker ~= Players.LocalPlayer.UserId then -- your own shots come through shotFired
-				CardActiveFx.onShot(cards, shot.attacker, shot.origin, shot.direction * shot.speed)
+				CardActiveFx.onShot(shot.attacker)
 			end
 		end),
 		Remotes.CurseState.OnClientEvent:Connect(FxController.onCurseState),
@@ -180,9 +195,7 @@ function FxController.start()
 		Players.PlayerAdded:Connect(watchPlayer),
 		Players.PlayerRemoving:Connect(function(player)
 			bodies[player.UserId] = nil
-			waiting.picks[player.UserId] = nil
-			CardFxModel.remove(cards, player.UserId)
-			CardActiveFx.refresh(cards)
+			dropCards(player.UserId)
 		end),
 	}
 	for _, player in Players:GetPlayers() do

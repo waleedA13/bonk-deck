@@ -3,7 +3,8 @@
 -- StormWall (all with specs); this file only connects them, so it is checked by eye in Studio (PR checklist).
 --   RoundState  -> round, phase countdown, storm countdown; the wall hides outside a round
 --   StormUpdate -> the wall (eased) and the off-screen warning when the local player is outside the circle
---   CardPicked  -> the local player's own picks join the card fan and pop beside the crosshair
+--   CardPicked  -> the local player's own picks join the card fan; CardFx (#138) shows the card as it is played, so no
+--                  pop covers it
 --   local Humanoid -> HP
 --   the local player's RoundWins attribute -> the win stars (#13)
 --   each Player's and bot's InRound attribute -> the players-left faces under the timer (#19)
@@ -174,14 +175,11 @@ function HudController.onCardPicked(payload: Types.CardPickedPayload)
 	end
 	local card = Cards.get(payload.cardId)
 	if not HudModel.joinsHand(card) then
-		Hud.popCard(s.hud, HudModel.cardInfo(payload.cardId, card, 1), payload.cardId) -- a Curse: seen, but it goes on the Leader
 		return
 	end
 	local copy = (s.copies[payload.cardId] or 0) + 1
 	s.copies[payload.cardId] = copy
-	local info = HudModel.cardInfo(payload.cardId, card, copy)
-	Hud.addCard(s.hud, info, payload.cardId)
-	Hud.popCard(s.hud, info, payload.cardId)
+	Hud.addCard(s.hud, HudModel.cardInfo(payload.cardId, card, copy), payload.cardId)
 end
 
 -- shortcut: does nothing, the ammo count is #82's weapon strip; kept because BlasterController still calls it.
@@ -193,7 +191,7 @@ function HudController.setWins(wins: number)
 	Hud.setWins(current().hud, wins)
 end
 
--- For #17's Curse hit (the same pop as a draft pick, style sheet).
+-- For #17's Curse hit (style sheet).
 function HudController.popCard(info: { name: string, tier: string, effect: string? })
 	Hud.popCard(current().hud, info)
 end

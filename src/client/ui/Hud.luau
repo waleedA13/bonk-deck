@@ -6,7 +6,7 @@
 --   top-left      fan of owned-card icons (style sheet: top-left on every device, clear of the move stick)
 --   corner        HP number and bar bottom-left, no panel behind them; on touch top-left under the owned cards
 --                 (the thumbstick is bottom-left). Ammo is #82's weapon strip, not this HUD.
---   beside centre card pop: one big card right of the crosshair for about a second (draft pick, Curse hit)
+--   beside centre card pop: one big card right of the crosshair for about a second (a Curse hit, #17)
 --   screen edge   storm warning: a danger-colour frame and an arrow toward the safe zone (own gui, viewport
 --                 coordinates, so the arrow lines up with Camera:WorldToViewportPoint)
 -- One UIScale fits the design sizes to the screen (HudModel.scale). Setters only write when given new values;
