@@ -12,8 +12,8 @@ local Cards = require(ReplicatedStorage.Shared.Cards)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Types = require(ReplicatedStorage.Shared.Types)
 
--- What the rules need to know about a card. `character` is set on a character card (#105 adds the field to the
--- card format); such cards are dealt free each round and never go in a deck.
+-- What the rules need to know about a card. `character` is set on a character card (#105); such cards
+-- are dealt free each round and never go in a deck.
 export type CardInfo = { rarity: CardTypes.Rarity, character: string? }
 export type Lookup = (cardId: string) -> CardInfo?
 
@@ -28,7 +28,7 @@ function DeckRules.lookup(cardId: string): CardInfo?
 	if card == nil then
 		return nil
 	end
-	return { rarity = card.rarity, character = (card :: any).character }
+	return { rarity = card.rarity, character = card.character :: string? }
 end
 
 -- A rarity's Aura cost, nil for an unknown rarity.

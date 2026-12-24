@@ -65,7 +65,11 @@ describe("PackOdds.tiers", function()
 		expect(byRarity.Based).toBeCloseTo(odds.Based / live, 9)
 		expect(byRarity.Goated).toBeCloseTo(odds.Goated / live, 9)
 		expect(total(tiers)).toBeCloseTo(1, 9)
-		expect(#tiers[1].cards + #tiers[2].cards + #tiers[3].cards).toBe(#Cards.all())
+		local droppable = 0
+		for _, c in Cards.all() do
+			droppable += if c.character == nil then 1 else 0
+		end
+		expect(#tiers[1].cards + #tiers[2].cards + #tiers[3].cards).toBe(droppable)
 	end)
 
 	it("leaves out cards the filter refuses, and a tier with none left", function()

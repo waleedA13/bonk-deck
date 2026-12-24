@@ -80,6 +80,39 @@ describe("Stacking.wouldAddNothing", function()
 		expect(Stacking.wouldAddNothing(SNIPER, 2)).toBe(true)
 	end)
 
+	it(
+		"goes by the weapon in slot 2 when it is told (#105): any other weapon card adds one, whatever was played",
+		function()
+			expect(Stacking.gain(SNIPER.effects[1], 1, "NoodleSniper")).toBe(0)
+			expect(Stacking.gain(SNIPER.effects[1], 2, "ChickenBlaster")).toBe(1)
+			expect(Stacking.gain(SNIPER.effects[1], 2, "")).toBe(1) -- the CardWeapon attribute's "none"
+			expect(Stacking.wouldAddNothing(SNIPER, 0, "NoodleSniper")).toBe(true)
+			expect(Stacking.wouldAddNothing(SNIPER, 1, "ChickenBlaster")).toBe(false)
+			expect(Stacking.wouldAddNothing(ZOOMIES, 1, "NoodleSniper")).toBe(false)
+		end
+	)
+
+	it("adds up a heal's rate (#105): full for 2 copies, half from the 3rd", function()
+		local heal = upgrade({ { kind = "heal", perSecond = 3, waitSeconds = 3, restartsOn = "Shooting" } })
+		expect(Stacking.gain(heal.effects[1], 1)).toBe(3)
+		expect(Stacking.gain(heal.effects[1], 2)).toBe(3)
+		expect(Stacking.gain(heal.effects[1], 3)).toBe(1.5)
+		expect(Stacking.wouldAddNothing(heal, 5)).toBe(false)
+	end)
+
+	it("adds up the last two bonus (#205): full for 2 copies, half from the 3rd", function()
+		local finale = upgrade({ { kind = "lastTwo", bonus = 0.35 } })
+		expect(Stacking.gain(finale.effects[1], 2)).toBeCloseTo(0.35, 6)
+		expect(Stacking.gain(finale.effects[1], 3)).toBeCloseTo(0.175, 6)
+	end)
+
+	it("counts only the 1st copy of an underdog card (#205)", function()
+		local arc = upgrade({ { kind = "underdog", bonus = 0.15, maxBonus = 0.3 } })
+		expect(Stacking.gain(arc.effects[1], 1)).toBeCloseTo(0.15, 6)
+		expect(Stacking.wouldAddNothing(arc, 0)).toBe(false)
+		expect(Stacking.wouldAddNothing(arc, 1)).toBe(true)
+	end)
+
 	it("is false when any one effect of the card still adds something", function()
 		local mixed = upgrade({
 			{ kind = "onDodge", drop = "BananaPeel", spinSeconds = 1 },
