@@ -960,6 +960,10 @@ local function followSelection(menu: Menu)
 		return
 	end
 	menu.selected = MainMenu.firstButton(menu)
+	local now = GuiService.SelectedObject
+	if now and not now:IsDescendantOf(menu.gui) then
+		return -- Settings or another screen opened over the menu, for example while the opening still loads
+	end
 	if menu.gui:FindFirstAncestorOfClass("PlayerGui") then -- the engine refuses a selection outside a PlayerGui
 		GuiService.SelectedObject = menu.selected
 	end

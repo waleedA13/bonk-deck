@@ -621,8 +621,7 @@ function MenuController.start()
 					or t == Enum.UserInputType.Gamepad1
 				)
 			then
-				skipIntro()
-				skipIntro = nil
+				skipIntro() -- does nothing while the pictures load, or once the opening is over
 			end
 			local covered = SettingsController.isOpen() or PacksController.isOpen()
 			if input.KeyCode == Enum.KeyCode.ButtonB and m.page ~= "Home" and not covered then
