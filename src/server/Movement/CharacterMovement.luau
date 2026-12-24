@@ -1,6 +1,6 @@
 --!strict
--- Movement cards on a character (#66): Zoomies (`MoveSpeed`) and Moon Shoes (`JumpHeight`) through the card build,
--- and Triple Jump's air jump allowance (published by CombatService as the Player attribute `AirJumps`; the client
+-- Movement cards on a character (#66): Zoomies (`MoveSpeed`), Moon Shoes (`JumpHeight`) and Underdog Arc's speed (#205)
+-- through the card build, and Triple Jump's air jump allowance (published by CombatService as the Player attribute `AirJumps`; the client
 -- spends it, see shared/Movement/AirJumpRules). CombatService calls `apply` on every new character and on every
 -- `setBuild`, so a pick lands at once, mid-life included.
 -- Jump height, not jump power: `UseJumpPower` is switched off on every character, so the Moon Shoes number is the
@@ -19,8 +19,10 @@ local CharacterMovement = {}
 CharacterMovement.BaseWalkSpeed = 16
 CharacterMovement.BaseJumpHeight = 7.2
 
-function CharacterMovement.walkSpeed(build: CardBuild.Build): number
-	return math.max(CardBuild.stat(build, "MoveSpeed", CharacterMovement.BaseWalkSpeed), 0)
+-- `winsBehind`: round wins behind the Leader, for Underdog Arc (#205); nil is 0.
+function CharacterMovement.walkSpeed(build: CardBuild.Build, winsBehind: number?): number
+	local speed = CardBuild.stat(build, "MoveSpeed", CharacterMovement.BaseWalkSpeed)
+	return math.max(speed * (1 + CardBuild.underdogBonus(build, winsBehind or 0)), 0)
 end
 
 -- Capped at MaxJumpRise like the rest of a flight: stacked Moon Shoes copies (4 or more) stop adding height there,
@@ -36,9 +38,9 @@ function CharacterMovement.airJumps(build: CardBuild.Build): number
 end
 
 -- Sets the character's walk speed and jump height from the build, or 0 and 0 while it spins on a banana peel.
-function CharacterMovement.apply(humanoid: Humanoid, build: CardBuild.Build, spinning: boolean?)
+function CharacterMovement.apply(humanoid: Humanoid, build: CardBuild.Build, spinning: boolean?, winsBehind: number?)
 	humanoid.UseJumpPower = false
-	humanoid.WalkSpeed = if spinning then 0 else CharacterMovement.walkSpeed(build)
+	humanoid.WalkSpeed = if spinning then 0 else CharacterMovement.walkSpeed(build, winsBehind)
 	humanoid.JumpHeight = if spinning then 0 else CharacterMovement.jumpHeight(build)
 end
 
