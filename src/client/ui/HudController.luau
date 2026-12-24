@@ -2,7 +2,7 @@
 -- Wires the HUD (#7) and the storm wall to the server's events. Every rule lives in HudModel, StormMath, Hud and
 -- StormWall (all with specs); this file only connects them, so it is checked by eye in Studio (PR checklist).
 --   RoundState  -> round, phase countdown, storm countdown; the wall hides outside a round
---   StormUpdate -> the wall (eased) and the off-screen warning when the local player is outside the circle
+--   StormUpdate -> the wall (eased) and the off-screen warning when your body is outside the circle and you watch no one
 --   CardPicked  -> the local player's own picks join the card fan and pop beside the crosshair
 --   local Humanoid -> HP
 --   the local player's RoundWins attribute -> the win stars (#13)
@@ -227,7 +227,8 @@ local function render(dt: number)
 	local root = s.rootPart
 	local camera = Workspace.CurrentCamera
 	if centre and radius and root and root.Parent and camera then
-		if StormMath.outside(centre, radius, root.Position) then
+		local spectating = Players.LocalPlayer:GetAttribute("Spectating") == true
+		if StormMath.warns(centre, radius, root.Position, spectating) then
 			local target = Vector3.new(centre.X, root.Position.Y, centre.Z)
 			local at, angle, onScreen = StormMath.screenArrow(
 				camera,

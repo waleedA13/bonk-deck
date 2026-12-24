@@ -49,6 +49,11 @@ function StormMath.outside(centre: Vector3, radius: number, position: Vector3): 
 	return dx * dx + dz * dz > radius * radius
 end
 
+-- Whether the storm warning shows: your own body is outside the circle, and you aren't watching someone else (#19).
+function StormMath.warns(centre: Vector3, radius: number, position: Vector3, spectating: boolean): boolean
+	return not spectating and StormMath.outside(centre, radius, position)
+end
+
 -- Eases `current` toward `target`, frame-rate independent, never past it, snapping when close.
 function StormMath.approach(current: number, target: number, dt: number): number
 	local nextValue = current + (target - current) * (1 - math.exp(-StormMath.EASE_RATE * math.max(dt, 0)))
