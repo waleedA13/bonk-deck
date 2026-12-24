@@ -58,7 +58,7 @@ local VEND = { x = 1300, y = 962, w = 700, h = 246 }
 local DONE = { x = 890, y = 1067, w = 400, h = 126 } -- its right end
 local AGAIN = { x = 960, y = 1067, w = 500, h = 130 } -- its left end
 local TAG = { top = 835, w = 330, h = 100, words = 0.5 } -- `words` is the share of its height its line gets
-local CLOSE = { x = 0, y = 0, w = 146, h = 126, margin = 12 } -- in the screen's corner; `margin` is its gap to it
+local CLOSE = { x = 0, y = 0, w = 132, h = 126, margin = 12 } -- in the screen's corner, clear of a card at its biggest
 local RISE = 0.2 -- seconds the cards take to make room, as long as they swell
 
 -- Cells of the Plates picture, and of Emblems and Stickers.
@@ -306,8 +306,8 @@ local function plate(
 	return made
 end
 
--- X in the other buttons' style: the gold plate's two ends side by side, tinted red. The cut falls where their hatching
--- lines up.
+-- X in the other buttons' style: the gold plate's two ends side by side, tinted red. The cut falls where the two
+-- match best.
 local LEFT_END, RIGHT_END = 121, 88
 local function closePlate(stage: Frame, onPress: () -> ()): ImageButton
 	local made = plate("Close", stage, GOLD, "X", CLOSE, 20, onPress)
@@ -631,6 +631,9 @@ function PacksScreen.new(
 	end)
 	again.button.AnchorPoint = Vector2.new(0, 1)
 	local closeButton = closePlate(stage, function()
+		if screen.phase == "Open" and fresh(screen) then
+			return
+		end
 		PacksScreen.hide(screen)
 	end)
 
@@ -1332,6 +1335,10 @@ end
 function PacksScreen.finish(screen: Screen)
 	local clock = screen.clock
 	if screen.phase == "Open" and clock and not fresh(screen) then
+		if screen.reducedMotion then
+			PacksScreen.reset(screen)
+			return
+		end
 		screen.phase = "Closing"
 		screen.startedAt = os.clock() - clock.summary - SUMMARY_HOLD
 	end
