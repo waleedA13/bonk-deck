@@ -1,5 +1,5 @@
 --!strict
--- The hitmarker under steady fire (#23, #115). Who sees which cue is HitFeel's spec.
+-- The hitmarker (#23, #115): it sits where the shots go and stays solid under steady fire. Who sees which cue is HitFeel's spec.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
@@ -21,6 +21,29 @@ afterEach(function()
 		parent:Destroy()
 		parent = nil
 	end
+end)
+
+describe("HitFeedback.newScreen", function()
+	it("covers the whole screen, notch included, so its centre is where the camera looks", function()
+		local screen = HitFeedback.newScreen()
+		expect(screen.ScreenInsets).toBe(Enum.ScreenInsets.None)
+		screen:Destroy()
+	end)
+end)
+
+describe("HitFeedback.showBadge", function()
+	it("keeps the badge in the safe area beside the round timer, and stop() takes it away", function()
+		local folder = Instance.new("Folder")
+		folder.Parent = workspace
+		parent = folder
+		HitFeedback.guiParent = folder
+		HitFeedback.showBadge()
+		local screen = folder:FindFirstChild(HitFeedback.BADGE_GUI_NAME) :: ScreenGui
+		expect(screen.ScreenInsets).toBe(Enum.ScreenInsets.DeviceSafeInsets)
+		expect((screen:FindFirstChild("Badge") :: ImageLabel).Visible).toBe(true)
+		HitFeedback.stop()
+		expect(#folder:GetChildren()).toBe(0)
+	end)
 end)
 
 describe("HitFeedback.showMarker", function()

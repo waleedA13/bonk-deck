@@ -24,7 +24,8 @@
 -- and PickWeapon only swaps between held weapons (no pre-match pick any more). `CardWeapon` names slot 2.
 -- State for the HUD is Player attributes: `Weapon`, `CardWeapon`, `Ammo`, `MagSize`, `ReloadEndsAt`, `DodgeCharges`,
 -- `DodgeRechargeAt` (server time, 0 when full) and `Shield`; `FireRate`, `ProjectileSpeed` and `ReloadTime` (the held
--- weapon's, with cards) are for the client's pacing.
+-- weapon's, with cards) are for the client's pacing. `FallSpeedCut` (#205, 0 without Gravity Is Optional) is for
+-- client/Movement/GlideController.
 -- #205, for the effects (#207): `Healing` (true while a healing card's ticks raise health) and `UnderdogBonus` (Underdog
 -- Arc's bonus now, 0 without). Both are nil until the first spawn: read that as false and 0. BotBody puts both on a bot's model, because a bot has no Player.
 -- For the draft (#16): `setBuild` takes a player's new cards at any time, and `onKnockout` tells listeners the victim,
@@ -580,6 +581,7 @@ function CombatService.setBuild(id: number, build: CardBuild.Build, now: number?
 		return
 	end
 	state.player:SetAttribute("AirJumps", CharacterMovement.airJumps(build))
+	state.player:SetAttribute("FallSpeedCut", CharacterMovement.fallSpeedCut(build))
 	publishUnderdog(id)
 	if fresh then
 		state.magazines[granted :: string] = nil -- a full magazine for the weapon the card just gave
@@ -1239,6 +1241,7 @@ function CombatService.track(id: number, model: Model, player: Shooter?, now: nu
 		publishDodge(state, combatant.dodge)
 		state.player:SetAttribute("Shield", combatant.shield)
 		state.player:SetAttribute("AirJumps", CharacterMovement.airJumps(WeaponStats.buildOf(id)))
+		state.player:SetAttribute("FallSpeedCut", CharacterMovement.fallSpeedCut(WeaponStats.buildOf(id)))
 		state.player:SetAttribute("Healing", false)
 		publishUnderdog(id)
 		MovementEvidence.landed(state.movement) -- a new life starts on the ground (a death mid-air ends that flight)
@@ -1337,6 +1340,9 @@ function CombatService.forget(player: Shooter, keepPick: boolean?)
 	end
 	winsBehind[id] = nil
 	publishUnderdog(id) -- 0: MENU keeps the Player, and with it the attribute
+	if state then
+		state.player:SetAttribute("FallSpeedCut", 0)
+	end
 	CombatService.untrack(id)
 	states[id] = nil
 	WeaponStats.forget(id, keepPick)

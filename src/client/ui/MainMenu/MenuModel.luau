@@ -139,6 +139,7 @@ MenuModel.BACKDROP_TARGET = MenuBackdrop.TARGET
 MenuModel.DIM_HOME = 0.78
 MenuModel.DIM_PAGE = 0.45
 MenuModel.COMPACT_BELOW = 500 -- drawn px of safe-area height: under this the phone layout is used
+MenuModel.TITLE_HALF = 188 -- design px: half of PICK A MODE, the widest page title (184 in Studio), and a little air
 MenuModel.FOCUS_SCALE = 1.12 -- the focused mode card
 MenuModel.REST_SCALE = 0.92 -- the other mode cards
 

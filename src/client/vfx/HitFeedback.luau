@@ -24,6 +24,7 @@ local HitFeel = require(script.Parent.HitFeel)
 local HitFeedback = {}
 
 HitFeedback.GUI_NAME = "BonkHitMarker"
+HitFeedback.BADGE_GUI_NAME = "BonkHeadshotBadge"
 HitFeedback.FLASH_NAME = "BonkHitFlash"
 HitFeedback.SHAKE_BIND = "BonkHitShake"
 HitFeedback.MARKER_SIZE = 34 -- px, the X at rest
@@ -38,12 +39,24 @@ HitFeedback.TRAUMA_DECAY = 1.8 -- per second
 HitFeedback.guiParent = nil :: Instance? -- set by the spec, which has no LocalPlayer; nil: the player's PlayerGui
 HitFeedback.SHAKE_HZ = 18 -- under 0.4 x a 60 fps frame rate (vault: shake frequency cap)
 
+-- The hitmarker's layer. It covers the whole screen, notch included, so its centre is where the camera looks and the
+-- shots go (ShotAim.ray).
+function HitFeedback.newScreen(): ScreenGui
+	local screen = Instance.new("ScreenGui")
+	screen.Name = HitFeedback.GUI_NAME
+	screen.ScreenInsets = Enum.ScreenInsets.None
+	screen.ResetOnSpawn = false
+	screen.DisplayOrder = 12
+	return screen
+end
+
 local budget = HitFeel.newBudget()
 local gui: ScreenGui? = nil
 local marker: Frame? = nil
 local markerScale: UIScale? = nil
 local bars: { Frame } = {}
 local markerImage: ImageLabel? = nil
+local badgeGui: ScreenGui? = nil
 local badge: ImageLabel? = nil
 local badgeToken = 0
 local markerToken = 0
@@ -64,11 +77,7 @@ local function buildMarker(): (Frame, UIScale)
 	if gui and gui.Parent and m and s then
 		return m, s
 	end
-	local screen = Instance.new("ScreenGui")
-	screen.Name = HitFeedback.GUI_NAME
-	screen.IgnoreGuiInset = true -- centred on the screen, where the crosshair is
-	screen.ResetOnSpawn = false
-	screen.DisplayOrder = 12
+	local screen = HitFeedback.newScreen()
 	local frame = Instance.new("Frame")
 	frame.Name = "Marker"
 	frame.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -112,15 +121,20 @@ local function buildMarker(): (Frame, UIScale)
 		bar.Parent = frame
 		table.insert(bars, bar)
 	end
-	-- The victim's badge (#115): small and high on their own screen, clear of the crosshair.
+	-- The victim's badge (#115): small and high on their own screen, clear of the crosshair. Its own layer, inside a
+	-- phone's safe area like the round timer it sits beside: the marker's runs on under the notch.
+	local badgeScreen = HitFeedback.newScreen()
+	badgeScreen.Name = HitFeedback.BADGE_GUI_NAME
+	badgeScreen.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
 	local badgeImage = Instance.new("ImageLabel")
 	badgeImage.Name = "Badge"
 	badgeImage.BackgroundTransparency = 1
 	badgeImage.Image = HitFeedback.BADGE_IMAGE
 	badgeImage.AnchorPoint = Vector2.new(0.5, 0.5)
 	badgeImage.Visible = false
-	badgeImage.Parent = screen
-	badge = badgeImage
+	badgeImage.Parent = badgeScreen
+	badgeScreen.Parent = playerGui
+	badgeGui, badge = badgeScreen, badgeImage
 	frame.Parent = screen
 	screen.Parent = playerGui
 	gui, marker, markerScale = screen, frame, scale
@@ -277,7 +291,7 @@ end
 function HitFeedback.showBadge()
 	buildMarker()
 	local b = badge
-	local screen = gui
+	local screen = badgeGui
 	if b == nil or screen == nil or HitFeedback.BADGE_IMAGE == "" then
 		return
 	end
@@ -346,13 +360,13 @@ function HitFeedback.stop()
 		track:AdjustSpeed(held.speed)
 	end
 	table.clear(holds)
-	for _, instance in { gui :: Instance?, flash :: Instance? } do
+	for _, instance in { gui :: Instance?, badgeGui :: Instance?, flash :: Instance? } do
 		if instance then
 			instance:Destroy()
 		end
 	end
 	gui, marker, markerScale, flash, flashTween = nil, nil, nil, nil, nil
-	badge = nil
+	badgeGui, badge = nil, nil
 	HeadshotFx.reset()
 	table.clear(bars)
 	markerImage = nil

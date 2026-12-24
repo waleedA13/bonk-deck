@@ -29,7 +29,7 @@ describe("Rubber Chicken Blaster card", function()
 			type = "Upgrade",
 			target = "Self",
 			effects = { { kind = "weapon", weapon = "ChickenBlaster" } },
-			image = "rbxassetid://82845890041283",
+			image = "rbxassetid://88473924311751",
 		})
 	end)
 
