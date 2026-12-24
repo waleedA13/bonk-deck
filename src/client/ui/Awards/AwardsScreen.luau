@@ -49,6 +49,8 @@ local STARS = {
 }
 -- Of the width of the winner's head: the crown's picture, and the room over the head it needs.
 local CROWN, CROWN_ROOM = 1.6, 1.05
+local EDGE, EDGE_COPIES = 0.01, 12 -- the white edge round the winner, a share of the picture's height
+local PORTRAIT = 0.4 -- the round picture of a winner who already left, a share of the same height
 
 local AWARD_LOOK: { [AwardRules.AwardId]: { name: string, icon: string, color: Color3 } } = {
 	MostBonked = { name = "Most Bonked", icon = "💫", color = Color3.fromRGB(106, 43, 224) },
@@ -336,6 +338,47 @@ local function reach(part: BasePart, side: number): number
 			) * half.Z)
 end
 
+-- The white sticker edge round the winner: white copies of `copy` further back in the picture, each a little to one
+-- side. Twice as far away and twice as big looks the same size, so only that edge shows.
+local function sticker(view: ViewportFrame, copy: Model, eye: Vector3, width: number)
+	local white = copy:Clone()
+	for _, item in white:GetDescendants() do
+		if
+			item:IsA("SurfaceAppearance")
+			or item:IsA("Decal")
+			or item:IsA("Clothing")
+			or item:IsA("ShirtGraphic")
+			or item:IsA("BodyColors")
+			or item:IsA("Humanoid") -- puts the clothes back on
+		then
+			item:Destroy()
+		elseif item:IsA("BasePart") then
+			item.Color = WHITE
+			item.Material = Enum.Material.Neon
+			if item:IsA("MeshPart") then
+				item.TextureID = ""
+			end
+		elseif item:IsA("SpecialMesh") then
+			item.TextureId = ""
+		end
+	end
+	local at = copy:GetPivot()
+	white:ScaleTo(2 * copy:GetScale())
+	for i = 1, EDGE_COPIES do
+		local angle = 2 * math.pi * i / EDGE_COPIES
+		local one = if i == EDGE_COPIES then white else white:Clone()
+		one.Name = "Edge"
+		one:PivotTo(
+			at
+				- at.Position
+				+ eye
+				+ 2 * (at.Position - eye)
+				+ 2 * width * Vector3.new(math.cos(angle), math.sin(angle), 0)
+		)
+		one.Parent = view
+	end
+end
+
 -- Stands a still copy of `body` in `view`, posed, from the feet up to where the crown goes. Returns how far down the
 -- picture the top of the head is and how wide the head is, both a share of its height; nil when there is no whole
 -- character to copy. A ViewportFrame with nothing moving in it draws once, so this costs nothing per frame.
@@ -367,6 +410,14 @@ local function stand(view: ViewportFrame, body: Model): (number?, number)
 	-- Head and feet alone set the size: a hat or wings may leave the picture instead of shrinking the player. Not the
 	-- chest: on most skins that part reaches down to the end of the cape.
 	local crown = reach(head, 1)
+	-- A tall plume (Sir Yapsalot) would hold the crown up in the air: it goes on the skull, where the plume starts.
+	local plume = head:FindFirstChild("PlumeRigAttachment")
+	if plume and plume:IsA("Attachment") then
+		local skull = (head.CFrame * plume.CFrame).Y
+		if crown - skull > 0.25 * head.Size.Y then
+			crown = skull
+		end
+	end
 	local bottom = math.huge
 	for _, part in copy:GetChildren() do
 		if part:IsA("BasePart") and (string.find(part.Name, "Foot$") or string.find(part.Name, "Leg$")) then
@@ -377,6 +428,7 @@ local function stand(view: ViewportFrame, body: Model): (number?, number)
 		bottom = crown - 5 * head.Size.Y
 	end
 	local top = crown + CROWN_ROOM * head.Size.X
+	bottom -= 0.05 * (top - bottom) -- toes stand nearer than the feet, so they reach lower; and the white edge
 	local camera = Instance.new("Camera")
 	camera.FieldOfView = 30
 	local distance = (top - bottom) / 2 / math.tan(math.rad(15)) + head.Size.Z / 2
@@ -385,6 +437,7 @@ local function stand(view: ViewportFrame, body: Model): (number?, number)
 	camera.Parent = view
 	view.CurrentCamera = camera
 	local seen = 2 * distance * math.tan(math.rad(15)) -- studs from the picture's top to its bottom
+	sticker(view, copy, camera.CFrame.Position, EDGE * seen)
 	return 0.5 - (crown - focus.Y) / seen, head.Size.X / seen
 end
 
@@ -472,14 +525,27 @@ local function drawWinner(scene: Scene, mvp: AwardRules.StatLine?)
 				and mvp.id > 0
 			then `rbxthumb://type=AvatarHeadShot&id={mvp.id}&w=420&h=420`
 			else ""
-		place(art(holder, if mvp then "🤖" else "🤷", headshot), 0.5, 0.6, 0.86, 0.62)
+		if mvp then
+			-- their body is gone: a round picture, so the photo's cut edge doesn't show
+			local frame = plain("Portrait", holder, Colors.Ink)
+			frame.AnchorPoint = CENTRE
+			frame.Position = UDim2.fromScale(0.5, 0.52)
+			frame.Size = UDim2.fromOffset(PORTRAIT * h, PORTRAIT * h)
+			round(frame, ROUND)
+			outline(frame, WHITE, math.max(3, EDGE * h))
+			local photo = art(frame, "🤖", headshot)
+			place(photo, 0.5, 0.5, 1, 1)
+			round(photo, ROUND)
+		else
+			place(art(holder, "🤷", ""), 0.5, 0.6, 0.86, 0.62)
+		end
 	end
 	if not mvp then
 		return
 	end
 
-	local size = if headTop then CROWN * headWidth else 0.34
-	local foot = (headTop or 0.36) + 0.26 * size -- the picture is clear under the crown, and its band goes round the head
+	local size = if headTop then CROWN * headWidth else 0.26
+	local foot = (headTop or 0.52 - 0.46 * PORTRAIT) + 0.3 * size -- the picture is clear under the crown, and its band goes round the head
 	sparks(scene, holder, UDim2.fromScale(0.5, foot - size / 2), 0.3 * h, AwardsMotion.HIT)
 	local crown = art(holder, "👑", AwardsScreen.Images.Mvp)
 	crown.Name = "Crown"
@@ -665,7 +731,12 @@ local function drawCard(scene: Scene, parent: Instance, slot: number)
 			star.SizeConstraint = Enum.SizeConstraint.RelativeYY
 		end
 	end
+	-- one size for every award's name, the longest one's
 	local titleText, titleSize = AwardsLayout.cardTitle(rect, rows, look.name)
+	for i, other in scene.awards do
+		local _, needs = AwardsLayout.cardTitle(scene.layout.cards[i].rect, rows, AWARD_LOOK[other.id].name)
+		titleSize = math.min(titleSize, needs)
+	end
 	row("Award", rows.award, titleText, math.min(26, titleSize)).TextColor3 = WHITE:Lerp(look.color, 0.22)
 
 	-- Dealt from under the bar along the bottom, and back there before the screen drops out.
