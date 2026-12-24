@@ -26,7 +26,7 @@ describe("Moon Shoes", function()
 			rarity = "Mid",
 			type = "Upgrade",
 			target = "Self",
-			image = "rbxassetid://99115730219567",
+			image = "rbxassetid://94763276522030",
 			effects = { { kind = "stat", stat = "JumpHeight", mul = 1.4 } },
 		})
 	end)
