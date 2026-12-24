@@ -38,13 +38,13 @@ local ViewmodelCard = require(script.Parent.Viewmodel.ViewmodelCard)
 local CardFx = {}
 
 local FACE = Vector3.new(0.3, 0.42, 0.01) -- studs: the card in the hand, about 0.4 of the screen's height
--- A phone's health bar lies over the card's place and the thumbstick is under it: there the card is smaller and moved
--- right and down (screen heights), into the gap between them and the crosshair.
+-- A phone's health bar and thumbstick are close to the card's place: there the card is smaller, and the hand that holds
+-- it moves into the gap between them and the crosshair (ViewmodelCard.TOUCH).
 local TOUCH_FACE = 0.8
-local TOUCH_SHIFT = Vector2.new(0.1, 0.03)
 local FACE_PIXELS = Vector2.new(300, 420)
--- The card's place with no weapon on screen: the viewmodel's own hold (ViewmodelCard.HOLD) at 16:9
-local NO_HAND = CFrame.new(-0.41, -0.17, -0.72) * CFrame.Angles(0, 0, math.rad(8))
+-- The card's place with no weapon on screen: where the hand holds it (ViewmodelCard.HOLD) at 16:9, and a phone's
+local NO_HAND = CFrame.new(-0.44, -0.09, -0.74) * CFrame.Angles(0, 0, math.rad(8))
+local NO_HAND_TOUCH = CFrame.new(0.03, -0.07, 0) * NO_HAND
 local FACE_STEP = "CardFxFace"
 local WORLD_FACE = 4.5 -- another player's card, this many times yours, so it reads across the map
 local WORLD_FACE_UP = Vector3.new(0, 0.9, 0) -- its middle above their hand
@@ -132,13 +132,12 @@ local function cardPlace(): CFrame?
 	if camera == nil then
 		return nil
 	end
-	local cf = if inHand then Viewmodel.socketCFrame("card") else camera.CFrame * NO_HAND
-	if cf and touch() then
-		local depth = -camera.CFrame:PointToObjectSpace(cf.Position).Z
-		local shift = TOUCH_SHIFT * 2 * depth * math.tan(math.rad(camera.FieldOfView) / 2)
-		cf += camera.CFrame.RightVector * shift.X - camera.CFrame.UpVector * shift.Y
+	if not inHand then
+		return camera.CFrame * (if touch() then NO_HAND_TOUCH else NO_HAND)
 	end
-	return cf
+	local cf = Viewmodel.socketCFrame("card")
+	-- The smaller card slides down in the fingers, so its bottom edge stays in them
+	return if cf and touch() then cf * CFrame.new(0, (TOUCH_FACE - 1) / 2 * FACE.Y, 0) else cf
 end
 
 local INK = Color3.fromHex(CardPlayLook.INK)
@@ -443,7 +442,7 @@ function CardFx.play(cardId: string, playerId: number)
 		activate = Viewmodel.playCard(cardId).activate - (Viewmodel.cardTime() or 0) -- gun and hand moves too
 	end
 	-- A gun card breaks just before its power hits the gun; the others as their moment comes out of them
-	local onGun = CardGunLook.HITS[cardId]
+	local onGun = if ViewmodelCard.slams(cardId) then ViewmodelCard.SLAM.hit else nil
 	local hits = activate + (onGun or CardPlayLook.BREAK)
 	local breaks = hits - CardPlayLook.BREAK
 	if own then

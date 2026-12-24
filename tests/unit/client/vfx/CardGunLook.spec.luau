@@ -92,18 +92,14 @@ describe("CardGunLook", function()
 		expect(look.rim).toBe(0)
 	end)
 
-	it(
-		"lands each card's power on the gun just as the card's own move knocks it, with a colour for the flash",
-		function()
-			for cardId, at in CardGunLook.HITS do
-				local knocks = false
-				for _, key in ViewmodelCard.MOVES[cardId].gun do
-					knocks = knocks or key.t == at
-				end
-				expect(knocks).toBe(true)
-				expect(#CardGunLook.TINT[cardId]).toBe(6)
-				expect(CardGunLook.at(cardId, CardGunLook.CONTACT, false).rim).toBe(1)
-			end
+	it("has a colour for every card that is slammed onto the gun, and for no other", function()
+		for _, cardId in { "Zoomies", "MoonShoes", "TripleJump", "VampireFangs", "ExtraCrispy", "ThiccSkin" } do
+			expect(ViewmodelCard.slams(cardId)).toBe(true)
+			expect(#CardGunLook.TINT[cardId]).toBe(6)
 		end
-	)
+		for cardId in CardGunLook.TINT do
+			expect(ViewmodelCard.slams(cardId)).toBe(true)
+			expect(CardGunLook.at(cardId, CardGunLook.CONTACT, false).rim).toBe(1)
+		end
+	end)
 end)

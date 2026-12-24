@@ -1,7 +1,7 @@
 --!strict
 -- What the gun does while a card lands on it (#138), pure: seconds on its own clock in; which copy of the gun to show,
 -- how bright its rim is and how squashed it is out. The gun is never filled with one flat colour: it reads as a
--- missing texture. The card's power reaches the gun at CONTACT, which CardFx puts on HITS.
+-- missing texture. The card reaches the gun at CONTACT, which CardFx puts on ViewmodelCard.SLAM.hit.
 -- Times are Astra's approved pose sheets at 60 frames a second (vault: Design/Bonk Deck Card Effects.md).
 -- CardGunFx draws it.
 -- Spec: tests/unit/client/vfx/CardGunLook.spec.luau
@@ -12,20 +12,6 @@ CardGunLook.CONTACT = 11 * FRAME -- the card hits the gun: its rim lights up for
 CardGunLook.REVEAL = 13 * FRAME -- the changed gun, which then stays
 CardGunLook.LOCK = 16 * FRAME -- the magazine is up in the gun: sparks, and the bolts start turning
 CardGunLook.DONE = 28 * FRAME -- the rim is out and the gun is its own shape again
-
--- When each card's power reaches the gun, in seconds after ViewmodelCard.TIMES.activate: where that card's own move
--- (ViewmodelCard.MOVES) knocks the gun, so the flash and the kick are one.
-CardGunLook.HITS = table.freeze({
-	Zoomies = 0.16,
-	MoonShoes = 0.45,
-	TripleJump = 0.33,
-	VampireFangs = 0.28,
-	ExtraCrispy = 0.3,
-	ThiccSkin = 0.3,
-	RocketNoodles = 0.28,
-	SpamClicker = 0.36,
-	BiggerMag = 0.28,
-}) :: { [string]: number }
 
 -- Each card's own colour, from its sheet: the card's edges and pieces, the burst and the gun's rim
 CardGunLook.TINT = table.freeze({
