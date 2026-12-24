@@ -1,0 +1,50 @@
+--!strict
+-- The machine's hum (#111): one sound that loops while the machine waits for a press, and only then.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local SoundService = game:GetService("SoundService")
+local StarterPlayer = game:GetService("StarterPlayer")
+
+local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local Client = StarterPlayer.StarterPlayerScripts.Client
+local PacksController = require(Client.ui.Packs.PacksController)
+local Sfx = require(Client.sfx.Sfx)
+
+local afterAll = JestGlobals.afterAll
+local describe = JestGlobals.describe
+local it = JestGlobals.it
+local expect = JestGlobals.expect
+
+describe("the machine's hum", function()
+	afterAll(function()
+		Sfx.stop()
+	end)
+
+	local function hums(): { AudioPlayer }
+		local found = {}
+		for _, child in (SoundService:FindFirstChild(Sfx.FOLDER_NAME) :: Instance):GetChildren() do
+			if child:IsA("AudioPlayer") and child.Name == "MachineHum" then
+				table.insert(found, child)
+			end
+		end
+		return found
+	end
+
+	it("is one looping sound, also when the idle rows start over", function()
+		PacksController.cue("Idle", -1, 0, false)
+		PacksController.cue("Idle", 0, 1.9, false)
+		PacksController.cue("Idle", -1, 0.1, false)
+		local found = hums()
+		expect(#found).toBe(1)
+		expect(found[1].Looping).toBe(true)
+		expect(found[1].IsPlaying).toBe(true)
+	end)
+
+	it("stops when the machine starts a pack, and comes back with the machine", function()
+		PacksController.cue("Idle", -1, 0, false)
+		PacksController.cue("VendMid", 0, 0, false)
+		expect(hums()[1].IsPlaying).toBe(false)
+		PacksController.cue("Idle", -1, 0, false)
+		expect(#hums()).toBe(1)
+		expect(hums()[1].IsPlaying).toBe(true)
+	end)
+end)

@@ -2,7 +2,8 @@
 -- The UI kit: the only pieces the HUD and menus are built from, so every screen matches without hand-fixing.
 -- Ported from ragdoll-meme-party's reviewed UiKit (src/client/ui/UiKit.luau, #140; vault Design/UI Kit.md) and
 -- restyled to BONK DECK's style sheet (src/shared/UiStyle.luau): ink #1A1A2E, 3 px outlines on buttons and panels,
--- 2.5 px bevelled text strokes, FredokaOne. Drawn in code (UICorner, UIStroke), so phones load no textures.
+-- 2.5 px bevelled text strokes, FredokaOne. Drawn in code (UICorner, UIStroke), so phones load no textures
+-- (except the pictures behind full cards).
 -- Provenance, kept from the RMP kit's header: its buttons follow the slab construction of the licensed rmp-kit UI
 -- ("Ink and Candy", ragdoll-meme-party third_party/rmp-kit/code/ui, licensed there, see its third_party/LICENSES.md)
 -- and the folk-stud-ui skill: a lit face on a darker lip with a solid ink outline, flat when it can't be pressed.
@@ -13,6 +14,7 @@
 -- line, so clicks stay silent until one is (#18 or #23); sound is never the only cue anyway.
 -- Spec: tests/unit/client/ui/UiKit.spec.luau
 
+local ContentProvider = game:GetService("ContentProvider")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
@@ -34,6 +36,13 @@ export type CardOptions = {
 
 UiKit.RADIUS = UDim.new(0.3, 0) -- scale, so pieces stay round at any size
 UiKit.CARD_RADIUS = UDim.new(0, 8)
+-- The designed card backgrounds (approved by waleedA13, 2026-12-21), one whole-card picture per tier. An empty id
+-- keeps the flat fill. Aura Farmer and Brainrot have none yet.
+UiKit.CARD_PICTURES = {
+	Common = "rbxassetid://72975115583885",
+	Rare = "rbxassetid://86861387704772",
+	Epic = "rbxassetid://109933084793235",
+} :: { [string]: string }
 UiKit.LIP = 0.17 -- share of a button's height that is its darker lip
 
 local Colors = UiStyle.Colors
@@ -292,13 +301,120 @@ local function pips(parent: Instance, count: number, height: UDim2, position: UD
 	row.Parent = parent
 end
 
--- The comic card frame (style sheet "Cards and HUD"): a flat rarity-colour fill in a 4 px ink outline, a white
--- art window with a 3 px outline, the name on a top banner, and the tier word with 1 to 5 pips at the bottom.
+local loaded: { [string]: boolean } = {} -- pictures drawn all session by warmPictures, so a new card starts with its own
+
+-- Swaps a full card's flat look for its picture, which has its own outline, art window and panels for the words.
+function UiKit.showPicture(card: Frame)
+	local picture = card:FindFirstChild("Picture") :: ImageLabel
+	local art = card:FindFirstChild("ArtWindow") :: Frame
+	local banner, effect = card:FindFirstChild("Banner") :: TextLabel, card:FindFirstChild("Effect") :: TextLabel
+	picture.ImageTransparency = 0
+	card.BackgroundTransparency = 1
+	for _, piece in { card, art } do
+		local edge = piece:FindFirstChildOfClass("UIStroke")
+		if edge then
+			edge:Destroy()
+		end
+	end
+	-- CardArt fills the window white again while its icon loads; a clear gradient hides any fill.
+	local clear = Instance.new("UIGradient")
+	clear.Transparency = NumberSequence.new(1)
+	clear.Parent = art
+	art.Size = UDim2.fromScale(0.8, 0.4)
+	banner.Size = UDim2.fromScale(0.84, 0.13)
+	effect.Position, effect.Size = UDim2.fromScale(0.5, 0.6), UDim2.fromScale(0.84, 0.18)
+	-- The picture's badge fills the middle of the bottom: the rank word goes on its left, the pips on its right.
+	local tier, row = card:FindFirstChild("Tier") :: TextLabel, card:FindFirstChild("Pips") :: Frame
+	tier.AnchorPoint, row.AnchorPoint = Vector2.new(0.5, 0.5), Vector2.new(0.5, 0.5)
+	tier.Position, tier.Size = UDim2.fromScale(0.19, 0.88), UDim2.fromScale(0.26, 0.1)
+	row.Position, row.Size = UDim2.fromScale(0.81, 0.88), UDim2.fromScale(0.26, 0.045)
+	-- shortcut: below MinText on a small phone, as the draft cards (owner's call 2026-12-15). The rank also shows in the
+	-- badge, the frame and the pips, so its word may go smallest; so may the effect, as its panel must never be empty.
+	for line, smallest in { [banner] = 8, [effect] = 8, [tier] = 7 } do
+		local limit = line:FindFirstChildOfClass("UITextSizeConstraint")
+		if limit then
+			limit.MinTextSize = smallest
+		end
+	end
+end
+
+-- Downloads a picture: false if it never loads. On UiKit so a spec can stand in for the network.
+function UiKit.fetch(picture: ImageLabel): boolean
+	local ready = false
+	pcall(ContentProvider.PreloadAsync, ContentProvider, { picture }, function(_, status)
+		ready = ready or status == Enum.AssetFetchStatus.Success
+	end)
+	return ready
+end
+
+-- Downloads a picture and has it drawn, as good as unseen: it is blank the first time, and at 1 it wouldn't be drawn.
+local function load(picture: ImageLabel): boolean
+	local ready = UiKit.fetch(picture)
+	if ready then
+		picture.ImageTransparency = 0.98
+		task.wait(0.1)
+	end
+	return ready
+end
+
+-- Loads every tier's picture ahead of the first card, which else starts flat and changes on screen. They sit 2 px small
+-- in their own gui, as the HUD's is off while the menu is open, and stay there so the pictures stay in memory.
+function UiKit.warmPictures(parent: Instance)
+	if parent:FindFirstChild("CardPictures") then
+		return
+	end
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "CardPictures"
+	gui.ResetOnSpawn = false
+	gui.DisplayOrder = -100
+	gui.Parent = parent
+	for tier, id in UiKit.CARD_PICTURES do
+		local picture = Instance.new("ImageLabel")
+		picture.Name = tier
+		picture.BackgroundTransparency = 1
+		picture.Image = id
+		picture.ImageTransparency = 1
+		picture.Size = UDim2.fromOffset(2, 2)
+		passive(picture)
+		picture.Parent = gui
+		task.spawn(function()
+			loaded[id] = load(picture)
+		end)
+	end
+end
+
+-- Puts a tier's picture behind everything on a full card, unseen until it has loaded: a slow or failed load leaves
+-- the flat card.
+local function dress(card: Frame, id: string)
+	local picture = Instance.new("ImageLabel")
+	picture.Name = "Picture"
+	picture.BackgroundTransparency = 1
+	picture.Image = id
+	picture.ImageTransparency = 1
+	picture.Size = UDim2.fromScale(1, 1)
+	picture.ZIndex = 0
+	passive(picture)
+	picture.Parent = card
+	if loaded[id] then
+		UiKit.showPicture(card)
+		return
+	end
+	task.spawn(function()
+		if load(picture) and picture.Parent then -- a card pop can be gone by now
+			UiKit.showPicture(card)
+		end
+	end)
+end
+
+-- The comic card frame (style sheet "Cards and HUD"): the tier's picture, or a flat rarity-colour fill in a 4 px ink
+-- outline on small cards and tiers without one; a white art window with a 3 px outline, the name on a top banner, and
+-- the tier word with 1 to 5 pips at the bottom.
 -- Brainrot gets the rainbow as a UIGradient named "Rainbow" (callers may spin it). Art comes from #10: until then
 -- the window stays white. The caller sizes and places the card.
 function UiKit.card(name: string, parent: Instance, info: CardInfo, options: CardOptions): Frame
 	local rarity = UiStyle.rarity(info.tier)
 	local compact = options.compact == true
+	local picture = if compact then "" else UiKit.CARD_PICTURES[rarity.tier] or ""
 	local card = Instance.new("Frame")
 	card.Name = name
 	card.BackgroundColor3 = rarity.color
@@ -352,6 +468,9 @@ function UiKit.card(name: string, parent: Instance, info: CardInfo, options: Car
 		tier.Size = UDim2.fromScale(0.92, 0.1)
 		tier.Text = UiStyle.tierName(rarity.tier, options.memeMode ~= false)
 		pips(card, rarity.pips, UDim2.fromScale(0.9, 0.08), UDim2.fromScale(0.5, 0.98))
+	end
+	if picture ~= "" then
+		dress(card, picture)
 	end
 	card.Parent = parent
 	return card
