@@ -38,7 +38,7 @@ local FLOOR = 934 -- where the room's floor meets a card standing on it
 local THICK = 40 -- how deep a card is, seen edge-on
 local LIP = 13 -- the part of its edge that shows under a card facing you
 local SLOT_GAP = 552 -- between resting cards
-local REST = 0.82 -- a resting card's scale
+local REST = 0.82 -- a resting card's scale during the reveals; PacksTiming.Summary grows them after
 local HALO = Vector2.new(990, 1060)
 local SHINE_WIDTH = 820
 local CARD_SCALE = 2.4 -- UiKit.card is built at 1 / this, so its words and outlines grow with it
@@ -58,8 +58,8 @@ local VEND = { x = 1300, y = 962, w = 700, h = 246 }
 local DONE = { x = 890, y = 1067, w = 400, h = 126 } -- its right end
 local AGAIN = { x = 960, y = 1067, w = 500, h = 130 } -- its left end
 local TAG = { top = 835, w = 330, h = 100, words = 0.5 } -- `words` is the share of its height its line gets
-local CLOSE = { x = 1777, margin = 20, scale = 2.8 } -- its left edge, and its gap to the screen's
-local RISE = 0.16 -- seconds the cards take to make room, as long as they swell
+local CLOSE = { x = 0, y = 0, w = 146, h = 126, margin = 12 } -- in the screen's corner; `margin` is its gap to it
+local RISE = 0.2 -- seconds the cards take to make room, as long as they swell
 
 -- Cells of the Plates picture, and of Emblems and Stickers.
 local GOLD, NAVY = 0, 2 -- each is followed by its pressed cell
@@ -152,8 +152,7 @@ export type Screen = {
 	stock: ImageLabel, -- the pack icon the count sits on
 	vend: Plate,
 	skipButton: TextButton,
-	closeButton: TextButton,
-	closeScale: UIScale,
+	closeButton: ImageButton,
 	lift: number, -- how far the summary's cards rise, so bigger buttons and stickers fit under them
 	done: Plate,
 	again: Plate,
@@ -305,6 +304,37 @@ local function plate(
 	sink(made, false)
 	button.Parent = parent
 	return made
+end
+
+-- X in the other buttons' style: the gold plate's two ends side by side, tinted red. The cut falls where their hatching
+-- lines up.
+local LEFT_END, RIGHT_END = 121, 88
+local function closePlate(stage: Frame, onPress: () -> ()): ImageButton
+	local made = plate("Close", stage, GOLD, "X", CLOSE, 20, onPress)
+	local button = made.button
+	button.AnchorPoint = Vector2.new(1, 0)
+	button.ImageTransparency = 1 -- it only says which cell, up or pressed
+	made.word.Size = UDim2.fromScale(0.72, 0.45)
+	made.word.ZIndex = 2
+	fillBox(made.word)
+	local share = LEFT_END / (LEFT_END + RIGHT_END)
+	local function half(name: string, x: number, w: number, from: number, px: number)
+		local image = picture(name, button, PacksArt.Plates, 1)
+		image.AnchorPoint = Vector2.zero
+		image.ImageColor3 = Colors.Danger
+		image.ImageRectSize = Vector2.new(px, PacksArt.PlateCell.Y)
+		image.Position = UDim2.fromScale(x, 0)
+		image.Size = UDim2.fromScale(w, 1)
+		image.Visible = true
+		local function follow()
+			image.ImageRectOffset = button.ImageRectOffset + Vector2.new(from, 0)
+		end
+		button:GetPropertyChangedSignal("ImageRectOffset"):Connect(follow)
+		follow()
+	end
+	half("Left", 0, share, 0, LEFT_END)
+	half("Right", share, 1 - share, PacksArt.PlateCell.X - RIGHT_END, RIGHT_END)
+	return button
 end
 
 local tint = PacksModel.tint
@@ -600,12 +630,9 @@ function PacksScreen.new(
 		callbacks.vend()
 	end)
 	again.button.AnchorPoint = Vector2.new(0, 1)
-	local closeButton = UiKit.closeButton(stage, function()
+	local closeButton = closePlate(stage, function()
 		PacksScreen.hide(screen)
 	end)
-	closeButton.ZIndex = 20
-	fillBox(closeButton)
-	local closeScale = grow(closeButton, CLOSE.scale)
 
 	local odds, note, rename = buildOdds(stage, rows, pity)
 	screen = {
@@ -636,7 +663,6 @@ function PacksScreen.new(
 		vend = vendPlate,
 		skipButton = skipButton,
 		closeButton = closeButton,
-		closeScale = closeScale,
 		lift = 0,
 		done = done,
 		again = again,
@@ -698,13 +724,9 @@ function PacksScreen.layout(screen: Screen, size: Vector2)
 			slot.tag.Position = UDim2.fromOffset(CENTER.X + slotX(i), TAG.top - screen.lift)
 			slot.tag.Size = UDim2.fromOffset(TAG.w * tags, TAG.h * tags)
 		end
-		-- X grows into the room beside the stage, away from the cards.
-		-- shortcut: in a window under about 560 px wide there is none, and it covers the odds panel's "x1"; move it up
-		-- if phones ever play upright
-		screen.closeScale.Scale = math.max(CLOSE.scale, 1 / scale)
-		local right = CLOSE.x + UiStyle.MinTouch * screen.closeScale.Scale
-		local edge = (STAGE.X + size.X / scale) / 2 - CLOSE.margin
-		screen.closeButton.Position = UDim2.fromOffset(math.min(right, edge), CLOSE.margin)
+		screen.closeButton.Size = UDim2.fromOffset(CLOSE.w * buttons, math.ceil(CLOSE.h * buttons))
+		local topRight = (STAGE + Vector2.new(size.X, -size.Y) / scale) / 2 -- the screen's, in stage px
+		screen.closeButton.Position = UDim2.fromOffset(topRight.X - CLOSE.margin, topRight.Y + CLOSE.margin)
 	end
 end
 
@@ -716,12 +738,16 @@ type Poses = { [string]: Pose }
 -- The part of a pose a card needs; resting cards have no row of their own.
 type Place = { sx: number, sy: number, rotation: number, transparency: number, x: number, y: number }
 
+-- Reduced motion keeps the tray's light, then the pack's glow at one size and never brighter than `veil`.
+local STILL: { [string]: boolean } = { TrayHalo = true, TrayLight = true, FocusGlow = true }
+local CALM = { scale = 1.15, veil = 0.5 }
+
 -- Whether a layer may show. Reduced motion keeps only the soft light of a flip.
 local function allowed(name: string, flipping: boolean, reducedMotion: boolean): boolean
 	if not reducedMotion then
 		return name ~= "CalmGlow"
 	end
-	return if flipping then name == "CalmGlow" else name ~= "Streaks"
+	return if flipping then name == "CalmGlow" else STILL[name] == true
 end
 
 local function drawLayers(screen: Screen, poses: Poses, accent: Color3, flipping: boolean)
@@ -733,10 +759,12 @@ local function drawLayers(screen: Screen, poses: Poses, accent: Color3, flipping
 			image.Position = UDim2.fromOffset(def.x + pose.x, def.y + pose.y + lift)
 			local reach = if name == "Streaks" then screen.reach else 1
 			image.Size = UDim2.fromOffset(def.w * pose.sx * reach, def.h * pose.sy * reach)
-			image.Rotation = if screen.reducedMotion and (name == "Rays" or name == "Shafts" or name == "Burst")
-				then 0
-				else pose.rotation
+			image.Rotation = pose.rotation
 			image.ImageTransparency = pose.transparency
+			if screen.reducedMotion and name == "FocusGlow" then
+				image.Size = UDim2.fromOffset(def.w * CALM.scale, def.h * CALM.scale)
+				image.ImageTransparency = math.max(pose.transparency, CALM.veil)
+			end
 			image.ImageColor3 = tint(pose.tint, accent)
 		end
 	end
@@ -1039,7 +1067,7 @@ local function draw(screen: Screen, elapsed: number)
 	if clock and (screen.phase == "Open" or screen.phase == "Closing") then
 		phase, rows, t, flip = moment(clock, elapsed)
 		if phase == "Summary" and screen.phase == "Open" then
-			t = math.min(t, SUMMARY_HOLD - 0.01)
+			t = if screen.reducedMotion then SUMMARY_HOLD - 0.01 else math.min(t, SUMMARY_HOLD - 0.01)
 		end
 	end
 	local active: Slot? = screen.slots[flip]
@@ -1058,7 +1086,7 @@ local function draw(screen: Screen, elapsed: number)
 	if phase == "Vend" and poses.Rays then
 		poses.Burst = burst(poses.Rays)
 	elseif phase == "Summary" then
-		local rise = screen.lift * (if screen.reducedMotion then 1 else math.sin(math.min(t / RISE, 1) * math.pi / 2))
+		local rise = screen.lift * math.sin(math.min(t / RISE, 1) * math.pi / 2)
 		for i = 1, SLOTS do
 			for _, name in { `Face{i}`, `Halo{i}` } do
 				local pose: Pose? = poses[name]
