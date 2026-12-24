@@ -110,7 +110,7 @@ end
 function WinSpread.run(setup: Setup): Result
 	local rng = Random.new(setup.seed)
 	local values = setup.values or measuredValues(Random.new(setup.seed + 1))
-	local pool = Cards.all()
+	local pool = DraftRules.starterPool(Cards.all())
 	local result: Result = {
 		matches = setup.matches,
 		wins = { 0, 0, 0, 0, 0, 0 },

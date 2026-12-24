@@ -7,8 +7,8 @@
 --   corner        HP number and bar bottom-left, no panel behind them; on touch top-left under the owned cards
 --                 (the thumbstick is bottom-left). Ammo is #82's weapon strip, not this HUD.
 --   beside centre card pop: one big card right of the crosshair for about a second (draft pick, Curse hit)
---   screen edge   storm warning: a danger-colour frame and an arrow toward the safe zone (own gui, viewport
---                 coordinates, so the arrow lines up with Camera:WorldToViewportPoint)
+--   screen edge   storm warning: a danger-colour frame and an arrow toward the safe zone (own gui over the whole
+--                 screen, notch included; StormMath.screenArrow gives the arrow's place in its pixels)
 -- One UIScale fits the design sizes to the screen (HudModel.scale). Setters only write when given new values;
 -- HudController decides when to call them. Spec: tests/unit/client/ui/Hud.spec.luau
 
@@ -286,7 +286,8 @@ function Hud.new(parent: Instance, options: Options): Hud
 	local popScale = Instance.new("UIScale")
 	popScale.Parent = pop
 
-	-- Edge-to-edge storm warning: its own gui with no insets, so positions are camera viewport pixels.
+	-- Edge-to-edge storm warning: its own gui with no insets, so positions are whole-screen pixels. Not the camera's
+	-- viewport pixels: those start at the device safe area, past a phone's notch.
 	local edgeGui = screenGui("HudEdge", Enum.ScreenInsets.None, 9, parent)
 	edgeGui.IgnoreGuiInset = true
 	local warning = empty("StormWarning", edgeGui)
@@ -566,7 +567,7 @@ function Hud.setReducedMotion(hud: Hud, reduced: boolean)
 	end
 end
 
--- The off-screen storm warning. `at` is in viewport pixels, `angle` in degrees (0 = right).
+-- The off-screen storm warning. `at` is in whole-screen pixels, `angle` in degrees (0 = right).
 function Hud.setStormWarning(hud: Hud, visible: boolean, at: Vector2?, angle: number?)
 	hud.warning.Visible = visible
 	-- No point: the safe zone is on screen, so the band stays and the arrow goes (it would point nowhere).

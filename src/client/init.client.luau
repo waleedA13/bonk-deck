@@ -41,6 +41,8 @@ require(script.Animation.DodgeLean).start(require(ReplicatedStorage.Shared.Remot
 -- TouchControls and AimController.
 require(script.Movement.AirJumpController).start()
 require(script.Movement.SpinController).start()
+-- Pushes from map pieces (#101): the server decides them, this client moves its own body.
+require(script.Movement.PushController).start()
 -- Skin picker (#30): the main menu mounts it; SkinPickerPreview shows it alone in Studio when asked to.
 require(script.ui.SkinPicker.SkinPickerController).start()
 -- The held weapon in first person and its motion (#82).
@@ -50,6 +52,9 @@ require(script.ui.WeaponBar).start()
 
 -- Practice Range (#24): targets, dummies and the stats board; runs only in the range place.
 require(script.Range.RangeController).start()
+
+-- Pack opening (#111). Before the menu, which mounts its PACKS button.
+require(script.ui.Packs.PacksController).start()
 
 -- Main menu and mode picker (#52), on top of the HUD until PLAY is pressed. After Settings, so its defaults are set.
 require(script.ui.MainMenu.MenuController).start()
