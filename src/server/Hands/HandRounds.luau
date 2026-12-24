@@ -4,12 +4,15 @@
 -- takes the place of the draft's offers (DraftService deals none).
 --   Round: anyone in the match without a hand gets the first deal (6), before their body for this round spawns. That
 --     is everyone in round 1, and later whoever joined since the last round started (hatimthegoat-ui: a joiner gets
---     the full 6, at their first spawn).
+--     the full 6, at their first spawn). Someone who already had their first hand this match and comes back, from
+--     the menu or after leaving the server, gets a later deal (3) instead: their old hand stays with the bot that
+--     took it (hatimthegoat-ui).
 --   Draft (the 12 s between rounds): the round's cards leave every build, then 3 more and the character card for
 --     everyone with a hand, so the deal is on screen for the whole phase.
 --   MatchEnd: every hand goes.
 -- The character card is the one of the skin worn at the first deal, for the whole match (hatimthegoat-ui: a skin
--- change mid-match changes the look only). It is kept through MENU and by a bot that takes the slot.
+-- change mid-match changes the look only). It is kept through MENU and by a bot that takes the slot. A player whose
+-- save hasn't loaded by then has no known skin: the first deal after it loads brings the card.
 -- Curses are left out of the deal until #106 gives them a target.
 -- Bots play every Upgrade they hold as they spawn (design note), one weapon card a round.
 -- Specs: tests/unit/server/Hands/HandRounds.spec.luau (fakes through `use`), tests/integration/HandMatch.spec.luau.
@@ -35,7 +38,7 @@ export type Deps = {
 	enabled: () -> boolean,
 	rng: Random,
 	deckOf: (id: number) -> { string }, -- a legal deck, Curses included
-	characterOf: (id: number) -> string?, -- the character card of the skin they wear now
+	characterOf: (id: number) -> string?, -- the character card of the skin they wear now, "" for none; nil: not known yet
 	armed: (id: number) -> boolean, -- a card weapon is in slot 2
 }
 
@@ -61,10 +64,13 @@ function HandRounds.defaults(playerOf: (id: number) -> Player?): Deps
 		end,
 		characterOf = function(id)
 			local player = playerOf(id)
-			-- A bot gets the card of the skin it wears (hatimthegoat-ui). BotBody dresses bots in no skin today, so
-			-- they get none; a bot skin has to be read here.
-			local skin = if player then player:GetAttribute("EquippedSkin") else nil
-			return CharacterCards.forSkin(if type(skin) == "string" then skin else nil)
+			if player == nil then
+				-- A bot gets the card of the skin it wears (hatimthegoat-ui). BotBody dresses bots in no skin today,
+				-- so they get none; a bot skin has to be read here.
+				return ""
+			end
+			local skin = player:GetAttribute("EquippedSkin") -- set once the save has loaded (SkinService)
+			return if type(skin) == "string" then CharacterCards.forSkin(skin) or "" else nil
 		end,
 		armed = function(id)
 			return WeaponStats.cardWeapon(id) ~= nil
@@ -76,8 +82,9 @@ local deps: Deps = HandRounds.defaults(function(id)
 	return Players:GetPlayerByUserId(id)
 end)
 
--- Each id's character card this match ("": none), fixed at their first deal.
+-- Each id's character card this match ("": none), fixed at the first deal that knows their skin.
 local characters: { [number]: string } = {}
+local dealtBefore: { [number]: boolean } = {} -- who had their first deal this match, also after they left
 local started = false
 
 function HandRounds.use(fakes: Deps)
@@ -85,10 +92,10 @@ function HandRounds.use(fakes: Deps)
 end
 
 local function deal(id: number, hand: HandRules.Hand, count: number)
-	if characters[id] == nil then
-		characters[id] = deps.characterOf(id) or ""
+	local character = characters[id] or deps.characterOf(id)
+	if character then
+		characters[id] = character
 	end
-	local character = characters[id]
 	HandRules.startRound(hand, count, if character ~= "" then character else nil, deps.rng)
 	HandService.give(id, hand)
 end
@@ -112,7 +119,8 @@ function HandRounds.phase(phase: Types.RoundPhase, snapshot: RoundService.Snapsh
 	if phase == "Round" then
 		for _, id in snapshot.participants do
 			if HandService.handOf(id) == nil then
-				deal(id, newHand(id), HandRules.dealSize(1))
+				deal(id, newHand(id), HandRules.dealSize(if dealtBefore[id] then snapshot.round + 1 else 1))
+				dealtBefore[id] = true
 			end
 		end
 		return
@@ -128,6 +136,7 @@ function HandRounds.phase(phase: Types.RoundPhase, snapshot: RoundService.Snapsh
 	else
 		HandService.clear()
 		table.clear(characters)
+		table.clear(dealtBefore)
 	end
 end
 

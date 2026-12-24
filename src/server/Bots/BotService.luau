@@ -414,10 +414,9 @@ local function takeOver(leaverId: number)
 			participants = #snap.participants,
 			othersLeft = othersLeft,
 			replacedBefore = replaced[leaverId] == true,
-			hasStake = (snap.wins[leaverId] or 0) > 0
-				or snap.leader == leaverId
-				or #DraftService.cardsOf(leaverId) > 0
-				or HandService.handOf(leaverId) ~= nil, -- #105
+			-- a dealt hand (#105) is no stake: everyone always has one, so the limit of one bot per player would
+			-- never hold
+			hasStake = (snap.wins[leaverId] or 0) > 0 or snap.leader == leaverId or #DraftService.cardsOf(leaverId) > 0,
 		})
 	then
 		return

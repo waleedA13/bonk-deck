@@ -326,21 +326,23 @@ function HandService.trackedCount(): number
 	return count
 end
 
--- Connected while hands are off too: Roblox queues events for a remote nobody listens to.
-function HandService.start()
+-- Connected while hands are off too: Roblox queues events for a remote nobody listens to. `players`: the Players
+-- service; the specs pass a stand-in.
+function HandService.start(players: { PlayerAdded: RBXScriptSignal, PlayerRemoving: RBXScriptSignal }?)
 	if started then
 		return
 	end
 	started = true
+	local from = players or Players
 	Remotes.PlayCard.OnServerEvent:Connect(function(player: Player, payload: unknown)
 		if player.Parent ~= nil then -- an event can arrive after the player left
 			HandService.playCard(player, payload)
 		end
 	end)
-	Players.PlayerAdded:Connect(function(player)
+	from.PlayerAdded:Connect(function(player)
 		HandService.join(player.UserId)
 	end)
-	Players.PlayerRemoving:Connect(function(player)
+	from.PlayerRemoving:Connect(function(player)
 		-- deferred, so a bot taking the slot (RoundService.onLeaving, #22) gets the hand first, whatever order the
 		-- PlayerRemoving handlers run in
 		task.defer(HandService.forget, player.UserId)
