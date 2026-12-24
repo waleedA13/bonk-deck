@@ -194,7 +194,20 @@ end
 
 -- The award's name on a card, or the word under its number.
 function AwardsLayout.cardTitle(card: Rect, rows: Rows, title: string): (string, number)
-	return cardText(card, rows.award, title, UiStyle.MinText)
+	local text, size = cardText(card, rows.award, title, UiStyle.MinText)
+	if size < UiStyle.MinText and not string.find(text, "\n") then -- too short for `split`, too long for this card
+		local two = string.gsub(title, " ", "\n", 1)
+		local em = 0
+		for _, line in string.split(two, "\n") do
+			em = math.max(em, AwardsLayout.em(line))
+		end
+		local height = rows.award[2] * card.Height
+		local bigger = AwardsLayout.textSize(em, 2, card.Width - 2 * AwardsLayout.inset(card), height)
+		if bigger > size then
+			return two, bigger
+		end
+	end
+	return text, size
 end
 
 function AwardsLayout.cardWord(card: Rect, rows: Rows, word: string): number
@@ -277,7 +290,8 @@ local function fan(
 		end
 		local need, sizes = 0, 0
 		for _, slot in slots do
-			widths[slot] = least(names[slot], (widest * size(slot) - 4.5) / UiStyle.MinText)
+			-- a big screen has room for a good break without wider cards
+			widths[slot] = least(names[slot], if compact then (widest - 4.5) / UiStyle.MinText else 0)
 			need += widths[slot]
 			sizes += size(slot)
 		end

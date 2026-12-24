@@ -582,7 +582,7 @@ describe("AwardsScreen", function()
 			at(moment)
 			same(finished, body)
 		end
-		moving._endsAt = workspace:GetServerTimeNow() + 0.05 -- where the others fold up and drop out
+		moving._endsAt = Workspace:GetServerTimeNow() + 0.05 -- where the others fold up and drop out
 		moving:_place()
 		same(finished, body)
 		expect(moving._under.Position.Y.Offset).toBe(0)
