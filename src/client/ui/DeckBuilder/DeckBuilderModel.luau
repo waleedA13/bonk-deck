@@ -11,6 +11,7 @@ local Cards = require(ReplicatedStorage.Shared.Cards)
 local Config = require(ReplicatedStorage.Shared.Config)
 local DeckRules = require(ReplicatedStorage.Shared.Decks.DeckRules)
 local Types = require(ReplicatedStorage.Shared.Types)
+local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 
 local DeckBuilderModel = {}
 
@@ -23,8 +24,17 @@ export type Builder = {
 
 export type Totals = { cards: number, aura: number, brainrot: number }
 
+-- What the status line says, and how: a rule to fix, ready to save, saved, or a save on its way.
+export type Status = { text: string, kind: "Problem" | "Ready" | "Saved" | "Saving", canSave: boolean }
+
+local function cost(b: Builder, id: string): number?
+	local info = b.lookup(id)
+	return if info and info.character == nil then DeckRules.cost(info.rarity) else nil
+end
+
 -- The builder for a DeckState payload: the deck in slot 1 (the only slot, Config.Deck.MaxSavedDecks). Copies
--- what it keeps, so the payload is never changed. `lookup` is for specs; the catalog by default.
+-- what it keeps, so the payload is never changed. A saved card that can't be in a deck any more is left out: it has
+-- no bar to tap, so it would block SAVE for good. `lookup` is for specs; the catalog by default.
 function DeckBuilderModel.new(state: Types.DeckStatePayload, lookup: DeckRules.Lookup?): Builder
 	local deck = state.decks[1]
 	local saved: { string } = {}
@@ -32,16 +42,13 @@ function DeckBuilderModel.new(state: Types.DeckStatePayload, lookup: DeckRules.L
 		table.insert(saved, id)
 	end
 	table.sort(saved)
-	local counts = {}
+	local b: Builder = { owned = state.ownedCards, counts = {}, saved = saved, lookup = lookup or DeckRules.lookup }
 	for _, id in saved do
-		counts[id] = (counts[id] or 0) + 1
+		if cost(b, id) ~= nil then
+			b.counts[id] = (b.counts[id] or 0) + 1
+		end
 	end
-	return { owned = state.ownedCards, counts = counts, saved = saved, lookup = lookup or DeckRules.lookup }
-end
-
-local function cost(b: Builder, id: string): number?
-	local info = b.lookup(id)
-	return if info and info.character == nil then DeckRules.cost(info.rarity) else nil
+	return b
 end
 
 -- Every card the player can put in a deck, once each, cheapest first, then by id. A card already in the deck is
@@ -134,9 +141,10 @@ function DeckBuilderModel.check(b: Builder): (boolean, Types.DeckRefusal?, strin
 	return DeckRules.check(DeckBuilderModel.cards(b), b.owned, b.lookup)
 end
 
--- A new DeckState while a deck is half built (a pack opened, say) keeps the player's unsaved edits.
+-- A new DeckState (a save's, or a pack opened while a deck is half built) keeps the deck on the page.
 function DeckBuilderModel.merge(old: Builder?, fresh: Builder): Builder
-	if old and next(old.counts) ~= nil and not DeckBuilderModel.isSaved(old) then
+	-- Only this page changes the saved deck, so what is on it stays. An empty deck too, unless none was ever saved.
+	if old and (next(old.counts) ~= nil or #old.saved > 0) then
 		fresh.counts = old.counts
 	end
 	return fresh
@@ -156,6 +164,24 @@ function DeckBuilderModel.isSaved(b: Builder): boolean
 	return true
 end
 
+-- The card whose deck bar takes over a gamepad's selection when the last copy of `id` leaves: the next one in the
+-- list, else the one before.
+function DeckBuilderModel.nearest(b: Builder, id: string): string?
+	local before: string? = nil
+	local passed = false
+	for _, card in DeckBuilderModel.pool(b) do
+		if card == id then
+			passed = true
+		elseif DeckBuilderModel.copies(b, card) > 0 then
+			if passed then
+				return card
+			end
+			before = card
+		end
+	end
+	return before
+end
+
 -- Replaces the deck with an Auto Build deck from the owned cards. False, deck untouched, if they can't make one.
 function DeckBuilderModel.autoBuild(b: Builder, rng: Random): boolean
 	local cards = AutoBuild.build(b.owned, "balanced", rng, b.lookup)
@@ -169,13 +195,23 @@ function DeckBuilderModel.autoBuild(b: Builder, rng: Random): boolean
 	return true
 end
 
+-- The top tier's name on this screen: MYTHIC when the player turned Meme Mode off.
+function DeckBuilderModel.brainrotWord(memeMode: boolean?): string
+	return string.upper(UiStyle.tierName("Mythic", memeMode ~= false))
+end
+
 local function cardName(id: string): string
 	local card = Cards.get(id)
 	return string.upper(if card then card.name else id)
 end
 
 -- The words shown for a refusal: short, in capitals like every menu word, with the number or card that fixes it.
-function DeckBuilderModel.message(reason: Types.DeckRefusal, cardId: string?, totals: Totals): string
+function DeckBuilderModel.message(
+	reason: Types.DeckRefusal,
+	cardId: string?,
+	totals: Totals,
+	memeMode: boolean?
+): string
 	local rules = Config.Deck
 	if reason == "TooFewCards" then
 		local need = rules.MinCards - totals.cards
@@ -185,7 +221,7 @@ function DeckBuilderModel.message(reason: Types.DeckRefusal, cardId: string?, to
 	elseif reason == "TooManyCopies" then
 		return `MAX {rules.MaxCopies} {cardName(cardId or "?")}`
 	elseif reason == "TooManyBrainrot" then
-		return `MAX {rules.MaxBrainrot} BRAINROT`
+		return `MAX {rules.MaxBrainrot} {DeckBuilderModel.brainrotWord(memeMode)}`
 	elseif reason == "NotOwned" then
 		return `NOT OWNED: {cardName(cardId or "?")}`
 	elseif reason == "UnknownCard" or reason == "CharacterCard" then
@@ -194,6 +230,38 @@ function DeckBuilderModel.message(reason: Types.DeckRefusal, cardId: string?, to
 		return "STILL LOADING: TRY AGAIN"
 	end
 	return "NOT SAVED: TRY AGAIN"
+end
+
+-- The status line. A broken rule comes before "saved": a deck saved under older rules can be both.
+function DeckBuilderModel.status(
+	b: Builder,
+	saving: boolean,
+	reply: Types.DeckSaveResultPayload?,
+	memeMode: boolean?
+): Status
+	local totals = DeckBuilderModel.totals(b)
+	if saving then
+		return { text = "SAVING...", kind = "Saving", canSave = false }
+	end
+	local ok, reason, cardId = DeckBuilderModel.check(b)
+	if not ok then
+		return {
+			text = DeckBuilderModel.message(reason :: Types.DeckRefusal, cardId, totals, memeMode),
+			kind = "Problem",
+			canSave = false,
+		}
+	end
+	if reply and not reply.ok then
+		return {
+			text = DeckBuilderModel.message(reply.reason or "BadPayload", reply.cardId, totals, memeMode),
+			kind = "Problem",
+			canSave = true,
+		}
+	end
+	if DeckBuilderModel.isSaved(b) then
+		return { text = "DECK SAVED", kind = "Saved", canSave = false }
+	end
+	return { text = "READY TO SAVE", kind = "Ready", canSave = true }
 end
 
 return table.freeze(DeckBuilderModel)
