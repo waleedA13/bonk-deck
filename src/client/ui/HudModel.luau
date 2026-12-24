@@ -220,7 +220,8 @@ function HudModel.popBox(safeArea: Vector2): Rect
 	if y < sizes.Pill.Y * s + 2 * margin then
 		local buttons = TouchLayout.compute(safeArea, { left = 0, top = 0, right = 0, bottom = 0 })
 		local floor = buttons.Dodge.center.Y - buttons.Dodge.size / 2
-		local wall = buttons.Gadget.center.X - buttons.Gadget.size / 2
+		local highest = TouchLayout.highest(buttons)
+		local wall = highest.center.X - highest.size / 2
 		height = math.clamp(floor - margin, POP_MIN, height)
 		x = math.min((safeArea.X + sizes.Pill.X * s) / 2 + margin, wall - width)
 		y = math.clamp(floor - height, 0, margin)

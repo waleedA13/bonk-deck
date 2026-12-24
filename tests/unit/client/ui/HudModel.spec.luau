@@ -192,7 +192,7 @@ describe("HudModel.popBox", function()
 		for _, safe in SAFE do
 			local box = HudModel.popBox(safe)
 			local buttons = TouchLayout.compute(safe, { left = 0, top = 0, right = 0, bottom = 0 })
-			for _, id in { "Fire", "Jump", "Dodge", "Gadget" } do
+			for _, id in TouchLayout.BUTTONS do
 				local b = buttons[id]
 				local under = box.Max.Y - (b.center.Y - b.size / 2)
 				if under > 0 and box.Max.X - (b.center.X - b.size / 2) > 0.01 then

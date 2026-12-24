@@ -115,9 +115,8 @@ describe("KillFeedModel.layout", function()
 			local timerRight = safe.X / 2 + HudModel.Sizes.Pill.X / 2 * HudModel.scale(safe)
 			expect(left).toBeGreaterThanOrEqual(timerRight)
 			local buttons = TouchLayout.compute(safe, { left = 0, top = 0, right = 0, bottom = 0 })
-			for _, id in { "Fire", "Jump", "Dodge", "Gadget" } do
-				expect(bottom).toBeLessThan(buttons[id].center.Y - buttons[id].size / 2)
-			end
+			local highest = TouchLayout.highest(buttons)
+			expect(bottom).toBeLessThan(highest.center.Y - highest.size / 2)
 		end
 	end)
 

@@ -84,8 +84,8 @@ export type Layout = { top: number, lines: number, nameWidth: number }
 -- lines at the same text size (after Friends vs Friends: the middle and the thumbs stay free), and long names are
 -- cut shorter on the narrowest ones.
 function KillFeedModel.layout(safe: Vector2): Layout
-	local buttons = TouchLayout.compute(safe, { left = 0, top = 0, right = 0, bottom = 0 })
-	local floor = buttons.Gadget.center.Y - buttons.Gadget.size / 2 - CLEAR
+	local button = TouchLayout.highest(TouchLayout.compute(safe, { left = 0, top = 0, right = 0, bottom = 0 }))
+	local floor = button.center.Y - button.size / 2 - CLEAR
 	local step = KillFeedModel.LINE_HEIGHT + KillFeedModel.LINE_GAP
 	local timerRight = (safe.X + HudModel.Sizes.Pill.X * HudModel.scale(safe)) / 2
 	local function fits(top: number): number
