@@ -281,7 +281,8 @@ describe("MainMenu", function()
 				and (menu.pages.Deck:FindFirstChild("Title") :: TextLabel).AnchorPoint.X == 0
 		end
 		expect(left(Vector2.new(1920, 1080))).toBe(false)
-		expect(left(Vector2.new(1280, 720))).toBe(false)
+		expect(left(Vector2.new(1366, 710))).toBe(false) -- a 1366 x 768 laptop, less the top bar
+		expect(left(Vector2.new(1680, 992))).toBe(true) -- a 16:10 monitor: PICK A MODE is 184 to each side
 		expect(left(Vector2.new(1024, 768))).toBe(true)
 		expect(left(Vector2.new(844, 390))).toBe(true)
 		expect(left(Vector2.new(1920, 1080))).toBe(false) -- a resized window goes back
