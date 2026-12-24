@@ -189,20 +189,20 @@ describe("Hud setters", function()
 	end)
 
 	it(
-		"shows HP as a number inside a bar that slides from green to red, over a dark shade of the same colour",
+		"shows HP as a number on a bar that slides from green to red, with the empty part in ink at any health",
 		function()
 			local track = hud.hpFill.Parent :: Frame
 			Hud.setHealth(hud, 100, 100)
 			expect(hud.hp.Text).toBe("100")
 			expect(hud.hp:IsDescendantOf(track)).toBe(true)
 			expect(hud.hpFill.Size.X.Scale).toBe(1)
-			expect(track.BackgroundColor3).toEqual(HudModel.healthColors(1).empty)
+			expect(track.BackgroundColor3).toEqual(UiStyle.Colors.Ink)
 			local color = hud.hpFill:FindFirstChildWhichIsA("UIGradient", true) :: UIGradient
 			local full = color.Color
 			Hud.setHealth(hud, 20, 100)
 			expect(hud.hp.Text).toBe("20")
 			expect(hud.hpFill.Size.X.Scale).toBeCloseTo(0.2, 4)
-			expect(track.BackgroundColor3).toEqual(HudModel.healthColors(0.2).empty)
+			expect(track.BackgroundColor3).toEqual(UiStyle.Colors.Ink)
 			expect(color.Color).never.toEqual(full)
 		end
 	)
@@ -213,6 +213,8 @@ describe("Hud setters", function()
 		expect(hud.hpTag.Position.X.Offset).toBe(HudModel.hpRight(1, hud.hpTrack))
 		Hud.setHealth(hud, 60, 100)
 		expect(hud.hpTag.Position.X.Offset).toBe(HudModel.hpRight(0.6, hud.hpTrack))
+		Hud.setHealth(hud, 20, 100)
+		expect(hud.hpTag.Position.X.Offset).toBe(HudModel.hpRight(0.2, hud.hpTrack))
 		expect(hud.hpFill.Visible).toBe(true)
 		expect(heart.Visible).toBe(true)
 		Hud.setHealth(hud, 0, 100)
@@ -422,6 +424,15 @@ describe("Hud motion (Reduced Motion off)", function()
 		Hud.setHealth(moving, 76, 130)
 		expect(moving.hpBurst.Visible).toBe(false)
 		expect(moving.hpJolt.Scale > 1).toBe(true) -- the number still pops
+	end)
+
+	it("bursts past the end of the fill, and past the heart and number when they sit there", function()
+		Hud.setHealth(moving, 100, 100)
+		Hud.setHealth(moving, 60, 100)
+		expect(moving.hpBurst.Position.X.Offset > 0.6 * moving.hpTrack).toBe(true)
+		Hud.setHealth(moving, 100, 100)
+		Hud.setHealth(moving, 20, 100)
+		expect(moving.hpBurst.Position.X.Offset > HudModel.hpRight(0.2, moving.hpTrack)).toBe(true)
 	end)
 
 	it("lets a new burst finish when it takes over from an old one", function()

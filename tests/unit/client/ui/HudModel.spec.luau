@@ -9,6 +9,7 @@ local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local Cards = require(ReplicatedStorage.Shared.Cards)
 local CardText = require(ReplicatedStorage.Shared.Cards.CardText)
 local HudModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.HudModel)
+local CurseModel = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CurseModel)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -92,28 +93,25 @@ describe("HudModel.health", function()
 	end)
 end)
 
-describe("HudModel.healthColors", function()
+describe("HudModel.healthColor", function()
 	it("slides from green through yellow and orange to red", function()
-		expect(HudModel.healthColors(1).fill:ToHex()).toBe("61ed65")
-		expect(HudModel.healthColors(0.7).fill:ToHex()).toBe("ffdb28")
-		expect(HudModel.healthColors(0.45).fill:ToHex()).toBe("ff9127")
-		expect(HudModel.healthColors(0.2).fill:ToHex()).toBe("ff393e")
-		local between = HudModel.healthColors(0.85).fill
+		expect(HudModel.healthColor(1):ToHex()).toBe("61ed65")
+		expect(HudModel.healthColor(0.7):ToHex()).toBe("ffdb28")
+		expect(HudModel.healthColor(0.45):ToHex()).toBe("ff9127")
+		expect(HudModel.healthColor(0.2):ToHex()).toBe("ff393e")
+		local between = HudModel.healthColor(0.85)
 		expect(between.R > 0.6 and between.R < 0.8).toBe(true) -- half way from the green's 0.38 to the yellow's 1
 	end)
 
 	it("holds its last colours past the ends", function()
-		expect(HudModel.healthColors(0).fill:ToHex()).toBe("f52239")
-		expect(HudModel.healthColors(2).fill:ToHex()).toBe("61ed65")
+		expect(HudModel.healthColor(0):ToHex()).toBe("f52239")
+		expect(HudModel.healthColor(2):ToHex()).toBe("61ed65")
 	end)
 
-	it("keeps the empty part much darker than the fill, so the end of the bar reads at a glance", function()
-		for step = 0, 20 do
-			local colors = HudModel.healthColors(step / 20)
-			local _, _, bright = colors.fill:ToHSV()
-			local _, _, dark = colors.empty:ToHSV()
-			if bright < 1.8 * dark then
-				error(`too close at {step * 5} % health`)
+	it("stands out from the ink of the empty part at every health, so the end of the bar reads at a glance", function()
+		for hp = 0, 100, 5 do
+			if CurseModel.contrast(HudModel.healthColor(hp / 100), UiStyle.Colors.Ink) < 4 then
+				error(`too close to the ink at {hp} health`)
 			end
 		end
 	end)
@@ -125,10 +123,24 @@ describe("HudModel.hpRight", function()
 		expect(HudModel.hpRight(0.5, 283)).toBe(135)
 	end)
 
-	it("stops while the heart and two digits still fit inside the bar", function()
-		expect(HudModel.hpRight(0.2, 283)).toBe(HudModel.HP_MIN_RIGHT)
-		expect(HudModel.hpRight(0, 283)).toBe(HudModel.HP_MIN_RIGHT)
-	end)
+	it(
+		"never covers the end of the fill: beside it, on the empty part, once the heart and number don't fit in it",
+		function()
+			expect(HudModel.hpRight(0.2, 283) - HudModel.HP_TAG).toBe(64) -- the fill ends at 57
+			for _, track in { 283, 183 } do -- a full bar, and the shortest one
+				for hp = 1, 100 do
+					local fillEnd = math.round(hp / 100 * track)
+					local right = HudModel.hpRight(hp / 100, track)
+					local left = right - HudModel.HP_TAG
+					local inside = left >= 7 and right <= fillEnd - 7
+					local beside = left >= fillEnd + 7 and right <= track - 7
+					if not (inside or beside) then
+						error(`{left} to {right} at {hp} health, where the fill ends at {fillEnd} of {track}`)
+					end
+				end
+			end
+		end
+	)
 end)
 
 describe("HudModel.vitalsWidth", function()
