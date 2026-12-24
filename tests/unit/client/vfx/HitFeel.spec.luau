@@ -209,6 +209,37 @@ describe("HitFeel.plan headshots", function()
 	end)
 end)
 
+describe("HitFeel.plan flash", function()
+	it("flashes the player you hit at most three times in any second, however fast you fire", function()
+		for _, rate in { 3, 4, 8 } do -- the pistol, the Chicken Blaster, and it with fire rate cards
+			local budget = HitFeel.newBudget()
+			local flashes = {}
+			for i = 0, 3 * rate do
+				if HitFeel.plan(hit(ME, THEM, "ChickenBlaster"), ME, budget, i / rate, false).flash then
+					table.insert(flashes, i / rate)
+				end
+			end
+			expect(flashes[1]).toBe(0) -- the first hit always flashes
+			expect(#flashes >= 4).toBe(true) -- and it keeps flashing
+			for i, at in flashes do
+				local fourth = flashes[i + 3]
+				expect(fourth == nil or fourth - at > 1).toBe(true)
+			end
+		end
+	end)
+
+	it("never flashes under Reduced Motion", function()
+		expect(HitFeel.plan(hit(ME, THEM, "NoodleSniper"), ME, HitFeel.newBudget(), 0, true).flash).toBe(false)
+	end)
+
+	it("flashes only for hits you land, and other players' hits never use yours up", function()
+		local budget = HitFeel.newBudget()
+		expect(HitFeel.plan(hit(THEM, 3, "ChickenBlaster"), ME, budget, 0, false).flash).toBe(false)
+		expect(HitFeel.plan(hit(THEM, ME, "ChickenBlaster"), ME, budget, 0.01, false).flash).toBe(false)
+		expect(HitFeel.plan(hit(ME, THEM, "ChickenBlaster"), ME, budget, 0.02, false).flash).toBe(true)
+	end)
+end)
+
 describe("HitFeel.markerLook", function()
 	it("never shows a headshot with the same X as a body hit, not even on the gold 2x noodle", function()
 		expect(HitFeel.markerLook(false, false)).toBe("Body")

@@ -34,6 +34,7 @@ HitFeedback.BADGE_IMAGE = ""
 HitFeedback.SHORT_SCREEN = 500 -- px: on views shorter than this (phones) the badge goes beside the round timer
 HitFeedback.MAX_ROLL = math.rad(3.5) -- camera roll at full trauma
 HitFeedback.TRAUMA_DECAY = 1.8 -- per second
+HitFeedback.guiParent = nil :: Instance? -- set by the spec, which has no LocalPlayer; nil: the player's PlayerGui
 HitFeedback.SHAKE_HZ = 18 -- under 0.4 x a 60 fps frame rate (vault: shake frequency cap)
 
 local budget = HitFeel.newBudget()
@@ -56,7 +57,8 @@ local holdToken = 0
 local S, D = Enum.EasingStyle, Enum.EasingDirection
 
 local function buildMarker(): (Frame, UIScale)
-	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui") -- first: a hit or stop() can come while it yields
+	-- First: a hit or stop() can come while it yields.
+	local playerGui = HitFeedback.guiParent or Players.LocalPlayer:WaitForChild("PlayerGui")
 	local m, s = marker, markerScale
 	if gui and gui.Parent and m and s then
 		return m, s
@@ -132,10 +134,6 @@ end
 
 function HitFeedback.showMarker(tier: HitFeel.Tier, headshot: boolean?)
 	local frame, scale = buildMarker()
-	-- The Chicken Blaster hits every 0.25 s and a marker lasts 0.26 s: a running fade would hide the new one.
-	for _, tween in markerFades do
-		tween:Cancel()
-	end
 	table.clear(markerFades)
 	local look = HitFeel.markerLook(tier.name == "Finisher", headshot == true)
 	local tint = if look == "Gold"
@@ -319,7 +317,9 @@ function HitFeedback.onHit(payload: any): (HitFeel.Plan, boolean)
 		end
 	end
 	if character and character ~= localPlayer.Character then
-		flashCharacter(character)
+		if plan.flash then
+			flashCharacter(character)
+		end
 		if plan.stop > 0 then
 			holdPose(character, plan.stop)
 		end

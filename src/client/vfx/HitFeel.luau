@@ -102,6 +102,7 @@ export type Plan = {
 	marker: boolean, -- the local player landed it: pop the hitmarker
 	hurt: boolean, -- the local player took it
 	stop: number, -- s to hold the victim's pose, 0 for none
+	flash: boolean, -- the victim goes white for a moment
 	shake: number, -- trauma for the local camera, 0 for none
 	volume: number,
 	headshot: boolean, -- the server judged it a headshot (#115)
@@ -134,6 +135,7 @@ function HitFeel.plan(payload: any, localUserId: number, budget: Budget, now: nu
 		marker = mine,
 		hurt = hurt,
 		stop = stop,
+		flash = not hurt,
 		shake = if hurt and not reducedMotion then tier.shake else 0,
 		volume = if mine or hurt then HitFeel.MY_VOLUME else HitFeel.OTHER_VOLUME,
 		headshot = headshot,
