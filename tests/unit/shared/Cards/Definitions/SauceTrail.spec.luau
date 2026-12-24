@@ -27,7 +27,7 @@ describe("Sauce Trail", function()
 			rarity = "Based",
 			type = "Curse",
 			target = "Leader",
-			image = "rbxassetid://123445015134550",
+			image = "rbxassetid://125574828348657",
 			effects = { { kind = "curse", mark = "SauceTrail", seconds = 10 } },
 		})
 	end)
