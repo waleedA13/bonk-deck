@@ -31,7 +31,7 @@ local CARD_SHAPE = 3.4 -- its width over its height
 local LEAN = 4 -- degrees
 local LEAN_FROM = 120 -- px: a lower box stays level, its corners would lean out over the crosshair's side or the timer
 
-KnockoutLayout.LETTER = 0.52 -- a FredokaOne letter's width over the text size, measured on names with capitals and _
+KnockoutLayout.LETTER = 0.56 -- a FredokaOne letter's width over the text size: 0.52 in capitals, and some air
 
 -- Whole pixels, rounded inwards: UDim offsets can't hold half of one.
 local function box(left: number, top: number, right: number, bottom: number): Box
@@ -133,9 +133,9 @@ function KnockoutLayout.cardParts(size: Vector2): Parts
 		-- At the bottom, over the spectating bar, raised by what the leaning left end and the burst's spikes hang down.
 		local hang = width / 2 * math.sin(math.rad(LEAN)) + scale.Y * 0.04
 		local origin = Vector2.new(0, size.Y - scale.Y - hang)
-		local tag, gunPlate = part(origin, scale, 0.4, 0.17, 0.6, 0.35), part(origin, scale, 0.4, 0.68, 0.79, 0.87)
+		local tag, gunPlate = part(origin, scale, 0.4, 0.17, 0.6, 0.35), part(origin, scale, 0.4, 0.68, 0.82, 0.87)
 		return {
-			Lines = part(origin, scale, -0.02, 0.2, 0.42, 0.68),
+			Lines = part(origin, scale, -0.06, 0.19, 0.42, 0.7), -- its flat end runs off the screen
 			Plate = part(origin, scale, 0.13, 0.18, 1, 0.82),
 			Burst = part(origin, scale, 0.05, -0.02, 0.36, 1.03),
 			Face1 = part(origin, scale, 0.08, 0.02, 0.36, 0.96),
@@ -144,7 +144,7 @@ function KnockoutLayout.cardParts(size: Vector2): Parts
 			Name = part(origin, scale, 0.4, 0.36, 0.86, 0.67),
 			GunPlate = gunPlate,
 			Gun = part(origin, scale, 0.38, 0.68, 0.5, 0.92),
-			GunName = part(origin, scale, 0.51, 0.7, 0.77, 0.85),
+			GunName = part(origin, scale, 0.505, 0.7, 0.79, 0.85),
 			Star = part(origin, scale, 0.33, 0.12, 0.38, 0.29),
 			Sparkle = part(origin, scale, 0.83, 0.24, 0.87, 0.4),
 		}
@@ -162,12 +162,12 @@ function KnockoutLayout.cardParts(size: Vector2): Parts
 	local gun = tail - 0.98
 	parts.Gun = part(origin, square, gun, 0.2, tail, 0.76)
 	if height < 50 then -- one row
-		local row = 1.08 + 80 / height -- room for the words at 14 px
+		local row = 1.08 + 92 / height -- room for the words at 14 px
 		parts.Tag = part(origin, square, 1.08, 0.2, row, 0.78)
 		parts.Name = part(origin, square, row + 0.1, 0.12, gun - 0.05, 0.86)
 	else
-		parts.Tag = part(origin, square, 1.12, 0.06, 1.12 + 80 / height, 0.42)
-		parts.Name = part(origin, square, 1.12, 0.42, gun - 0.05, 0.92)
+		parts.Tag = part(origin, square, 1.12, 0.06, 1.12 + 92 / height, 0.42)
+		parts.Name = part(origin, square, 1.12, 0.4, gun - 0.05, 0.88)
 	end
 	parts.Words = inset(parts.Tag)
 	return parts
