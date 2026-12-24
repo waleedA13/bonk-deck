@@ -9,7 +9,7 @@ local card: CardTypes.Card = {
 	type = "Upgrade",
 	target = "Self",
 	flavour = "Fresh out of the fryer.", -- optional: one hand-written line; the effect line is generated
-	image = "rbxassetid://131710422547449",
+	image = "rbxassetid://122853805634311",
 	effects = {
 		{ kind = "stat", stat = "Damage", mul = 1.15 },
 	},
