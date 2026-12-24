@@ -31,13 +31,18 @@ end
 -- Per weapon, in its own units from the grip. A rig hand's grip points the weapon along the hand's -Y, so with no
 -- bend the arm runs straight back from the grip; `wrist` and `elbow` tip it down (pitch) and out (roll).
 ViewmodelArms.POSES = table.freeze({
+	-- #177: the pistol's two-hand hold, the left hand cupped under the short body just ahead of the grip.
+	StarterPistol = {
+		Right = { grip = CFrame.new(0, 0.22, 0), wrist = deg(15, 0, -20), elbow = deg(30, 0, -10) },
+		Left = { grip = CFrame.new(0, 0.3, -0.75) * deg(0, 0, -60), wrist = deg(20, 0, 20), elbow = deg(30, 0, 10) },
+	},
 	ChickenBlaster = {
 		Right = { grip = CFrame.new(0, 0.22, 0), wrist = deg(15, 0, -20), elbow = deg(30, 0, -10) },
 		Left = { grip = CFrame.new(0, 0.68, -1.95) * deg(0, 0, -60), wrist = deg(20, 0, 20), elbow = deg(30, 0, 10) },
 	},
 	NoodleSniper = {
 		Right = { grip = CFrame.new(0, 0.22, 0), wrist = deg(15, 0, -20), elbow = deg(30, 0, -10) },
-		Left = { grip = CFrame.new(0, 0.45, -3) * deg(0, 0, -60), wrist = deg(20, 0, 20), elbow = deg(30, 0, 10) },
+		Left = { grip = CFrame.new(0, -0.35, -1.75) * deg(0, 0, -60), wrist = deg(20, 0, 20), elbow = deg(30, 0, 10) },
 	},
 }) :: { [string]: Pose }
 
@@ -76,17 +81,32 @@ local function grip(hand: BasePart, side: string): CFrame
 	return CFrame.new(0, -hand.Size.Y / 4, 0) * CFrame.Angles(math.rad(-90), 0, 0)
 end
 
+-- Where the forearm and upper arm go for a hand at `handAt`, hung through the rig's wrist and elbow attachments and
+-- bent by `wrist` and `elbow`. Viewmodel uses it every frame of a card play (#138) to move the off hand on its own.
+function ViewmodelArms.chain(
+	hand: BasePart,
+	lower: BasePart,
+	upper: BasePart,
+	side: string,
+	handAt: CFrame,
+	wrist: CFrame,
+	elbow: CFrame
+): (CFrame, CFrame)
+	local lowerAt = handAt
+		* attachment(hand, side .. "WristRigAttachment")
+		* wrist
+		* attachment(lower, side .. "WristRigAttachment"):Inverse()
+	local upperAt = lowerAt
+		* attachment(lower, side .. "ElbowRigAttachment")
+		* elbow
+		* attachment(upper, side .. "ElbowRigAttachment"):Inverse()
+	return lowerAt, upperAt
+end
+
 -- Hand on its grip, then forearm and upper arm through the wrist and elbow attachments.
 local function pose(hand: BasePart, lower: BasePart, upper: BasePart, side: string, at: Side)
 	hand.CFrame = at.grip * grip(hand, side):Inverse()
-	lower.CFrame = hand.CFrame
-		* attachment(hand, side .. "WristRigAttachment")
-		* at.wrist
-		* attachment(lower, side .. "WristRigAttachment"):Inverse()
-	upper.CFrame = lower.CFrame
-		* attachment(lower, side .. "ElbowRigAttachment")
-		* at.elbow
-		* attachment(upper, side .. "ElbowRigAttachment"):Inverse()
+	lower.CFrame, upper.CFrame = ViewmodelArms.chain(hand, lower, upper, side, hand.CFrame, at.wrist, at.elbow)
 end
 
 -- Copies `character`'s arms, `size` times their own size, posed by `at` and pivoted at the grip (the origin).

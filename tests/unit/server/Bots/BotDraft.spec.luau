@@ -29,11 +29,24 @@ describe("BotDraft.themeOf", function()
 		expect(BotDraft.themeOf(card("MoonShoes"))).toBe("Mover")
 		expect(BotDraft.themeOf(card("TripleJump"))).toBe("Mover")
 		expect(BotDraft.themeOf(card("BananaDrop"))).toBe("Mover")
+		-- #177: the weapon cards go to the theme their weapon suits
+		expect(BotDraft.themeOf(card("ChickenBlaster"))).toBe("Spray")
+		expect(BotDraft.themeOf(card("NoodleSniper"))).toBe("Hitter")
 		for _, c in Cards.all() do
 			if c.type == "Upgrade" then
 				expect(BotDraft.themeOf(c) ~= nil).toBe(true)
 			end
 		end
+	end)
+
+	it("counts a healing card as a Tank card (#105)", function()
+		expect(BotDraft.themeOf(card("HotSpring"))).toBe("Tank")
+	end)
+
+	it("counts the pack cards (#205) as Tank and Hitter cards", function()
+		expect(BotDraft.themeOf(card("SnackBreak"))).toBe("Tank")
+		expect(BotDraft.themeOf(card("MainCharacterEnergy"))).toBe("Hitter")
+		expect(BotDraft.themeOf(card("UnderdogArc"))).toBe("Hitter")
 	end)
 
 	it("gives a Curse no theme", function()

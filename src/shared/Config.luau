@@ -72,15 +72,19 @@ local Config = table.freeze({
 		SaveRequestsPerSecond = 2, -- SaveDeck rate limit; the builder sends one save and waits for the reply
 		-- Owned by every player from the first join, so a new player can build a full deck. The cheapest legal
 		-- deck from them (every Mid x3 and 4 Based) is 29 Aura, so Auto Build always fits.
+		-- #177: the two weapon cards (ChickenBlaster, NoodleSniper) are starter cards too: never sold, never
+		-- pack-locked. Older saves get them on their next load (ProfileSchema step 3 -> 4).
 		StarterCards = table.freeze({
 			"BananaDrop",
 			"BiggerMag",
 			"BubbleWrapArmor",
 			"ButterFingers",
+			"ChickenBlaster",
 			"ExtraCrispy",
 			"FastHands",
 			"MewingStreak",
 			"MoonShoes",
+			"NoodleSniper",
 			"RocketNoodles",
 			"SauceTrail",
 			"SpamClicker",
@@ -90,6 +94,18 @@ local Config = table.freeze({
 			"Zoomies",
 		}),
 		StarterSeed = 104, -- Auto Build seed for the starter deck, so every new player starts with the same deck
+	}),
+
+	-- Hands (#105; design: vault Ideas/Bonk Deck Hands, Decks and Character Cards.md, owner approved 2026-12-16).
+	-- Off: matches run today's draft. Read by server/Hands/HandRules; the round loop reads Enabled and MaxRounds once
+	-- hands are wired in (a later part of #105).
+	Hands = table.freeze({
+		Enabled = false, -- stays false until the hands playtest (#108)
+		FirstDeal = 6, -- cards dealt from the deck in round 1
+		LaterDeal = 3, -- cards dealt in each later round, added to the ones kept
+		MaxCards = 10, -- deck cards held at most; the character card comes on top (owner, PR #148)
+		MaxRounds = 5, -- replaces Match.MaxRounds while hands are on
+		PlayRequestsPerSecond = 15, -- PLACEHOLDER: PlayCard rate limit (an honest client empties a full hand: 11)
 	}),
 
 	-- Earned card packs and card levels (#107; design: vault Ideas/Bonk Deck Hands, Decks and Character Cards.md).
@@ -142,6 +158,48 @@ local Config = table.freeze({
 		-- front of the launcher, toward its target, on its floor.
 		FallbackTargetOffset = Vector3.new(0, 0, 45),
 		FallbackPlateDistance = 5,
+	}),
+
+	-- Pushes from map pieces (#101). The server decides them, the body's own client (or the server, for a bot) does
+	-- the move: shared/Movement/PushBody. MaxForce and the hold rules are measured in Studio, not balance.
+	Push = table.freeze({
+		StandHeight = 3, -- studs from the floor to a standing root; a push peaks at the piece + this + its Rise
+		MaxForce = 4000, -- holds the speed against a player steering back; 40000 pinned bodies to walls
+		GraceSeconds = 0.1, -- before a landing or a block can end the hold
+		BlockedShare = 0.5, -- under this share of the push's speed, something is in the way: let go
+		MaxSeconds = 2.5, -- the hold never outlasts this
+	}),
+
+	-- Grandma's Backyard's pieces (#101; design: the hatimthegoat-ui comment on #101, approved by the owner
+	-- 2026-12-22). All starting values for the first playtest (#26). Read by server/Interactives (BackyardRules,
+	-- BackyardService); the effects (#102) read them too.
+	Trampoline = table.freeze({
+		PadRadius = 4, -- studs: a standing root this close to the middle on the floor plane is on the mat
+		DipSeconds = 0.25, -- the mat sinks this long before the throw: the warning, and it hides the network delay
+		Rise = 14, -- studs, whatever the player's cards
+		Speed = 32, -- studs a second the way the player is moving; at walk speed nobody clears a 9-stud hedge
+		RebounceSeconds = 0.5, -- after take-off, before the same body, seen in the air, can go again (0.75 in the air)
+	}),
+	Sprinkler = table.freeze({
+		Radius = 8, -- studs on the floor plane
+		WarnSeconds = 1.5,
+		EverySeconds = 10,
+		FirstBurstSeconds = 8, -- after the round starts, like the food launchers
+		Rise = 5, -- studs
+		Speed = 24, -- studs a second, straight away from the middle: about 11 studs
+		EffectRange = 30, -- studs: a client farther away skips the effect (#102)
+	}),
+	GnomeTurret = table.freeze({
+		Damage = 20, -- HP, once, to everyone in the wedge; no card changes it
+		Range = 36, -- studs; the nearest spawn pad is about 40 away
+		WedgeDegrees = 20, -- the wedge's full width
+		WarnSeconds = 1, -- from the lock to the spray; the direction doesn't follow anyone
+		CooldownSeconds = 12, -- from the spray
+		ArmDelaySeconds = 8, -- after the round starts, before the plate works
+		PlateCheckHz = 10, -- the plate's size and height rules are the food launcher's (LauncherRules.stepperOn)
+		SightHeight = 5, -- studs up: over Low cover (at most 3.5), into Full cover (at least 7.5)
+		CreditStepper = true, -- the knockout goes to whoever stepped on the plate, never to themself
+		WeaponId = "GnomeTurret", -- in HitLanded and Knockout, for the kill feed icon and the round report
 	}),
 
 	-- The vote for the next map (#128). It opens with the match end screen and closes when it ends

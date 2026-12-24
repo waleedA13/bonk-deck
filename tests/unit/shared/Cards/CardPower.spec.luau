@@ -56,11 +56,17 @@ describe("CardPower.stats", function()
 		local CombatConfig = require(ServerScriptService.Server.Combat.CombatConfig) :: any
 		expect(CardPower.MaxHitMultiplier).toBe(CombatConfig.MaxHitMultiplier)
 	end)
+
+	it("caps a hit's damage like the server does (#205)", function()
+		local CombatConfig = require(ServerScriptService.Server.Combat.CombatConfig) :: any
+		expect(CombatConfig.MaxHitDamage).toBe(99) -- the owner's number (#113), under a card-free 100 HP
+		expect(CardPower.MaxHitDamage).toBe(CombatConfig.MaxHitDamage)
+	end)
 end)
 
 describe("CardPower.duel", function()
 	it("gives two equal fighters an even fight", function()
-		for _, weapon in WeaponConfig.PickOrder do
+		for _, weapon in WeaponConfig.Order do
 			local share = CardPower.duel(fighter(weapon), fighter(weapon), Random.new(1), 3000)
 			expect(share).toBeGreaterThan(0.45)
 			expect(share).toBeLessThan(0.55)
@@ -73,6 +79,23 @@ describe("CardPower.duel", function()
 		local b =
 			CardPower.duel(fighter("ChickenBlaster", { "FastHands" }), fighter("NoodleSniper"), Random.new(9), 500)
 		expect(a).toBe(b)
+	end)
+
+	it("needs two hits to down a full health fighter, however many damage cards are held (#205)", function()
+		-- Every shot hits the head. The fight stops after 0.3 s, before the Sniper's 2nd noodle and the pistol's
+		-- 5th dart, so only a one-shot could end it sooner.
+		local cards = {}
+		for _ = 1, 3 do
+			table.insert(cards, "ExtraCrispy")
+			table.insert(cards, "MewingStreak")
+		end
+		local sniper = fighter("NoodleSniper", cards)
+		sniper.carry = { shield = 0, reloads = 0, sinceHit = 60, ammo = 1 } -- the boosted last noodle is loaded
+		local options = { hitChance = 1, headChance = 1, streakSeconds = 60, maxSeconds = 0.3 }
+		for seed = 1, 20 do
+			local result = CardPower.fight(sniper, fighter("StarterPistol"), Random.new(seed), options :: any)
+			expect(result).toBe(0.5) -- time is up and nobody is down
+		end
 	end)
 
 	it("lets a fighter's own hit chance override the shared one", function()
@@ -136,12 +159,40 @@ describe("CardPower.edge", function()
 end)
 
 describe("CardPower.cardValue", function()
-	it("is nil for a card the duel can't measure (movement, aim, dodge drops, marks, streaks)", function()
+	it("is nil for a card the duel can't measure (movement, aim, dodge drops, marks, streaks, heals)", function()
 		for _, id in
-			{ "MoonShoes", "Zoomies", "TripleJump", "BananaDrop", "RocketNoodles", "SauceTrail", "MewingStreak" }
+			{
+				"MoonShoes",
+				"Zoomies",
+				"TripleJump",
+				"BananaDrop",
+				"RocketNoodles",
+				"SauceTrail",
+				"MewingStreak",
+				"HotSpring",
+				"SnackBreak",
+			}
 		do
 			expect(CardPower.cardValue(id, Random.new(3), 200)).toBeNil()
 		end
+	end)
+
+	-- The design note measured these with its own copy of this model: 0.133, and 0.069 one win behind, 0.108 two.
+	it("counts Main Character Energy in full: a duel is the last two players (#205)", function()
+		local value = CardPower.cardValue("MainCharacterEnergy", Random.new(4), 2000) :: number
+		expect(math.abs(value - 0.133) < 0.025).toBe(true)
+	end)
+
+	it("counts Underdog Arc's damage by the wins behind, two unless told otherwise (#205)", function()
+		local function value(winsBehind: number?): number
+			local options: any = table.clone(CardPower.Defaults)
+			options.winsBehind = winsBehind
+			return CardPower.cardValue("UnderdogArc", Random.new(4), 2000, nil, options) :: number
+		end
+		expect(value(0)).toBe(0)
+		expect(math.abs(value(1) - 0.069) < 0.025).toBe(true)
+		expect(math.abs(value(2) - 0.108) < 0.025).toBe(true)
+		expect(value(nil)).toBe(value(2))
 	end)
 
 	it("is the extra share of duels a card wins against the same build without it", function()
@@ -160,5 +211,38 @@ describe("CardPower.cardValue", function()
 			local value = CardPower.cardValue(card.id, Random.new(6), 50)
 			expect(value == nil or typeof(value) == "number").toBe(true)
 		end
+	end)
+end)
+
+describe("CardPower weapon cards (#177)", function()
+	it("fires the latest weapon card's weapon, starting from the starter", function()
+		expect(CardPower.weaponOf(fighter("StarterPistol"))).toBe("StarterPistol")
+		expect(CardPower.weaponOf(fighter("StarterPistol", { "ChickenBlaster" }))).toBe("ChickenBlaster")
+		expect(CardPower.weaponOf(fighter("StarterPistol", { "ChickenBlaster", "ThiccSkin", "NoodleSniper" }))).toBe(
+			"NoodleSniper"
+		)
+		local stats = CardPower.stats(fighter("StarterPistol", { "NoodleSniper", "ExtraCrispy" }))
+		expect(stats.Damage).toBeCloseTo(35 * 1.15, 6)
+		expect(stats.lastShotMultiplier).toBe(2)
+	end)
+
+	it("measures both weapon cards", function()
+		for _, id in { "ChickenBlaster", "NoodleSniper" } do
+			expect(typeof(CardPower.cardValue(id, Random.new(7), 200))).toBe("number")
+		end
+	end)
+
+	-- At the default 0.5 aim only. At 0.65 aim the pistol v Blaster share is 0.047, under this bar (HANDOFF §7, #177);
+	-- left for the balance pass.
+	it("lets the pistol still win some straight fights against a card weapon (never useless, over 5%)", function()
+		local trials = 2000
+		local blaster = CardPower.duel(fighter("StarterPistol"), fighter("ChickenBlaster"), Random.new(11), trials)
+		local sniper = CardPower.duel(fighter("StarterPistol"), fighter("NoodleSniper"), Random.new(12), trials)
+		expect(`pistol vs Blaster {string.format("%.3f", blaster)} wins some={blaster > 0.05}`).toBe(
+			`pistol vs Blaster {string.format("%.3f", blaster)} wins some=true`
+		)
+		expect(`pistol vs Sniper {string.format("%.3f", sniper)} wins some={sniper > 0.05}`).toBe(
+			`pistol vs Sniper {string.format("%.3f", sniper)} wins some=true`
+		)
 	end)
 end)

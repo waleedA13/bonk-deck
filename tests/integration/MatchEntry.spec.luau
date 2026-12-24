@@ -194,21 +194,23 @@ describe("Menu ready state (#135)", function()
 		expect(RoundService.entered(E)).toBe(false)
 	end)
 
-	-- #162, HANDOFF §7: MENU mid-match drops the cards but keeps the weapon pick (picks are closed mid-match).
-	it("keeps the weapon pick through MENU and drops the cards", function()
+	-- #162, #177, HANDOFF §7: MENU mid-match drops the cards but keeps the weapon the weapon card gave (decided by
+	-- hatimthegoat-ui on 2026-12-21).
+	it("keeps the card weapon through MENU and drops the cards (#162, #177)", function()
 		local id = -9121
 		local p = fakePlayer(id)
 		table.insert(fakes, p)
-		WeaponStats.choose(id, "NoodleSniper")
-		local spam = Cards.get("SpamClicker")
-		assert(spam, "expected Spam Clicker")
-		WeaponStats.setBuild(id, CardBuild.new({ spam }))
-		expect(WeaponStats.get(id, "ChickenBlaster")).never.toBe(WeaponConfig.Weapons.ChickenBlaster) -- cards on
+		local spam, sniper = Cards.get("SpamClicker"), Cards.get("NoodleSniper")
+		assert(spam and sniper, "expected Spam Clicker and the Noodle Sniper card")
+		WeaponStats.setBuild(id, CardBuild.new({ spam, sniper }))
+		expect(WeaponStats.choose(id, "NoodleSniper")).toBe(true)
+		expect(WeaponStats.get(id, "NoodleSniper")).never.toBe(WeaponConfig.Weapons.NoodleSniper) -- cards on
 		local c = os.clock() + 200 -- a window of its own
 		expect((MatchEntryService.request(p, { ready = true }, c))).toBe("Join")
 		expect((MatchEntryService.request(p, { ready = false }, c + 0.01))).toBe("Leave")
 		expect(WeaponStats.equipped(id)).toBe("NoodleSniper")
-		expect(WeaponStats.get(id, "ChickenBlaster")).toBe(WeaponConfig.Weapons.ChickenBlaster) -- cards gone
+		expect(WeaponStats.cardWeapon(id)).toBe("NoodleSniper")
+		expect(WeaponStats.get(id, "NoodleSniper")).toBe(WeaponConfig.Weapons.NoodleSniper) -- cards gone
 		WeaponStats.forget(id)
 	end)
 

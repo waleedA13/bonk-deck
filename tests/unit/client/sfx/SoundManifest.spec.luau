@@ -10,6 +10,41 @@ local describe = JestGlobals.describe
 local it = JestGlobals.it
 local expect = JestGlobals.expect
 
+type Picks = { [string]: { { number } } } -- sound name -> its parts -> the ids of each part
+
+local function expectPicks(picks: Picks, date: string)
+	for name, parts in picks do
+		local sound = SoundManifest.Sounds[name]
+		expect(sound).toBeDefined()
+		local list = SoundManifest.parts(sound)
+		expect(#list).toBe(#parts)
+		for i, ids in parts do
+			local expected: { string } = {}
+			for _, id in ids do
+				table.insert(expected, `rbxassetid://{id}`)
+			end
+			expect(list[i].ids).toEqual(expected)
+			local picked = string.find(list[i].source, `picked by shakoifish-dotcom {date}`, 1, true)
+			expect(picked ~= nil).toBe(true)
+		end
+	end
+end
+
+local function delays(name: string): { number }
+	local list: { number } = {}
+	for i, part in SoundManifest.parts(SoundManifest.Sounds[name]) do
+		list[i] = part.delay or 0
+	end
+	return list
+end
+
+-- The one speed of a part that is a tune or a fixed length: no jitter.
+local function fixedPitch(part: SoundManifest.Sound): number
+	local pitch = part.pitch or { 1, 1 }
+	expect(pitch[1]).toBe(pitch[2])
+	return pitch[1]
+end
+
 describe("SoundManifest", function()
 	it("ships with no problems", function()
 		expect(SoundManifest.check(SoundManifest.Sounds)).toEqual({})
@@ -18,6 +53,82 @@ describe("SoundManifest", function()
 	it("has a sound for both weapons' hits", function()
 		expect(SoundManifest.Sounds.ChickenHit).toBeDefined()
 		expect(SoundManifest.Sounds.NoodleHit).toBeDefined()
+	end)
+
+	it("has shakoifish-dotcom's batch 1 picks, take by take, with the pick on each source line (#181)", function()
+		expectPicks({
+			BonkHeadshot = {
+				{ 9125782351, 9125782023, 9125781216 },
+				{ 9120917438, 9120917609, 9120917604, 9120917605, 9120917794 },
+				{ 9113564874, 9113574140, 9113568839 },
+			},
+			PistolFire = { { 9119669380, 9119669532, 9119669618 } },
+			PistolReload = { { 9118138684, 9118138693, 9118139174 } },
+			WeaponSwap = { { 9114633396 } },
+			CardPlay = { { 9126047581 }, { 9113562288 }, { 9113263649 } },
+		}, "2026-12-21")
+	end)
+
+	it("has shakoifish-dotcom's batch 2 picks, take by take, with the pick on each source line (#181)", function()
+		local ratchet = { 9118043063, 9118043348 }
+		expectPicks({
+			LauncherCrank = { ratchet, ratchet, ratchet },
+			LauncherThump = { { 9114578351, 9114578152, 9114578275 }, { 9113863528, 9113863785 } },
+			LauncherWhistle = { { 9119198140, 9119198140 } }, -- twice: two launchers can fly at once
+			VampireFangsHeal = { { 9119055161, 9119055963, 9119056218 }, { 9120218320 }, { 9120218320 } },
+			ThiccSkinHurt = { { 9118736023, 9118736388, 9118736375, 9118736386 }, { 9112752667, 9112752910 } },
+			ExtraCrispyHit = { { 9113734831, 9113734737, 9113734745 }, { 9119166425, 9119165650 } },
+			MoonShoesJump = { { 9113537810, 9113537940, 9113537936 } },
+			MoonShoesLand = { { 9113854411, 9113854234, 9113854527 }, { 9114457494 } },
+			TripleJumpAir = { { 9117017471, 9117017335, 9117019318 } },
+			BiggerMagReload = { { 9117531572 }, { 9119716036 }, { 9119716036 }, { 9119716036 } },
+		}, "2026-12-23")
+	end)
+
+	it("cranks once per pull of the food launcher's wind-up (#157), each turn over before the next", function()
+		expect(delays("LauncherCrank")).toEqual({ 0, 0.29, 0.59 })
+		for _, part in SoundManifest.parts(SoundManifest.Sounds.LauncherCrank) do
+			local slowest = if part.pitch then part.pitch[1] else 1
+			expect((part.maxLength or math.huge) / slowest).toBeLessThan(0.29)
+		end
+	end)
+
+	it("skips the silence before each late hit, take by take (#181)", function()
+		expect(SoundManifest.Sounds.ThiccSkinHurt.starts).toEqual({ 0.013, 0.366, 0.426, 0.361 })
+		expect(SoundManifest.Sounds.ExtraCrispyHit.starts).toEqual({ 0.503, 0.473, 0.443 })
+		expect(SoundManifest.Sounds.MoonShoesJump.starts).toEqual({ 0.055, 0.067, 0.354 })
+	end)
+
+	it("whistles for the jelly's whole 1.5 s flight and stops as it lands (#157)", function()
+		local whistle = SoundManifest.Sounds.LauncherWhistle
+		expect((whistle.maxLength or 0) / fixedPitch(whistle)).toBeCloseTo(1.5, 3)
+	end)
+
+	it("plays Vampire Fangs' two notes and Bigger Mag's three clicks rising, one after the other", function()
+		for _, name in { "VampireFangsHeal", "BiggerMagReload" } do
+			local parts = SoundManifest.parts(SoundManifest.Sounds[name])
+			for i = 3, #parts do
+				expect(fixedPitch(parts[i])).toBeGreaterThan(fixedPitch(parts[i - 1]))
+				expect(parts[i].delay or 0).toBeGreaterThan(parts[i - 1].delay or 0)
+			end
+		end
+	end)
+
+	it("plays CardPlay's slap and pop at the times shakoifish-dotcom gave (#181)", function()
+		local parts = SoundManifest.parts(SoundManifest.Sounds.CardPlay)
+		expect(parts[2].delay).toBe(0.13)
+		expect(parts[3].delay).toBe(0.18)
+	end)
+
+	it("flags a delay on the sound itself, only extra layers can wait", function()
+		expect(SoundManifest.check({
+			Late = {
+				ids = { "rbxassetid://1", "rbxassetid://2", "rbxassetid://3" },
+				source = "s",
+				volume = 0.5,
+				delay = 0.1,
+			},
+		} :: any)).toEqual({ "Late: only an extra layer can have a delay" })
 	end)
 
 	it("flags a real id with no source, a bad id, too few takes and a bad volume", function()
@@ -33,6 +144,114 @@ describe("SoundManifest", function()
 			"NoSource: real ids with no source",
 			`OneTake: needs at least {SoundManifest.MIN_TAKES} takes`,
 		})
+	end)
+
+	it("lets a rare sound ship with one take", function()
+		expect(SoundManifest.check({
+			Reload = { ids = { "rbxassetid://1" }, source = "s", volume = 0.5, rare = true },
+		} :: any)).toEqual({})
+	end)
+
+	it("needs only one take per extra layer, the first layer keeps the take rule", function()
+		expect(SoundManifest.check({
+			Bonk = {
+				ids = { "rbxassetid://1", "rbxassetid://2", "rbxassetid://3" },
+				source = "s",
+				volume = 0.5,
+				layers = { { ids = { "rbxassetid://4" }, source = "s", volume = 0.4, delay = 0.05 } },
+			},
+		} :: any)).toEqual({})
+	end)
+
+	it("checks every extra layer's ids, source, volume, takes, delay and nesting", function()
+		local problems = SoundManifest.check({
+			Bonk = {
+				ids = { "rbxassetid://1", "rbxassetid://2", "rbxassetid://3" },
+				source = "s",
+				volume = 0.5,
+				layers = {
+					{ ids = { "x" }, source = "", volume = 2, delay = -1 },
+					{ ids = {}, source = "s", volume = 0.5 },
+					{
+						ids = { "rbxassetid://5" },
+						source = "s",
+						volume = 0.5,
+						layers = { { ids = { "rbxassetid://6" }, source = "s", volume = 0.5 } },
+					},
+				} :: { any },
+			},
+		} :: any)
+		expect(problems).toEqual({
+			"Bonk layer 2: delay must be 0 or more",
+			"Bonk layer 2: id 1 is not rbxassetid://<number>",
+			"Bonk layer 2: real ids with no source",
+			"Bonk layer 2: volume must be 0..1",
+			"Bonk layer 3: needs at least 1 take",
+			"Bonk layer 4: a layer can't have layers",
+		})
+	end)
+end)
+
+describe("SoundManifest per-take starts and gains", function()
+	local ids = { "rbxassetid://1", "rbxassetid://2", "rbxassetid://3" }
+
+	it("accepts one start and one gain per take", function()
+		expect(SoundManifest.check({
+			Fine = { ids = ids, source = "s", volume = 0.5, starts = { 0, 0.02, 0.2 }, gains = { 1, 1.4, 3.9 } },
+		} :: any)).toEqual({})
+	end)
+
+	it("flags a list that misses a take, a negative start and a gain outside 0 to 10", function()
+		expect(SoundManifest.check({
+			Counts = { ids = ids, source = "s", volume = 0.5, starts = { 0 }, gains = { 1, 1 } },
+			Values = { ids = ids, source = "s", volume = 0.5, starts = { 0, -1, 0 }, gains = { 0, 1, 11 } },
+		} :: any)).toEqual({
+			"Counts: needs one gain per take",
+			"Counts: needs one start per take",
+			"Values: gain 1 must be above 0 and at most 10",
+			"Values: gain 3 must be above 0 and at most 10",
+			"Values: start 2 must be 0 or more",
+		})
+	end)
+
+	it("plays a take from after its silence, for maxLength, at its own level", function()
+		local sound = {
+			ids = ids,
+			source = "s",
+			volume = 0.5,
+			maxLength = 0.25,
+			starts = { 0, 0.02, 0.5 },
+			gains = { 1, 2, 4 },
+		} :: any
+		local region, volume = SoundManifest.playback(sound, 3)
+		expect(region).toEqual(NumberRange.new(0.5, 0.75))
+		expect(volume).toBe(2)
+	end)
+
+	it("plays the whole take at the sound's own volume without them", function()
+		local region, volume = SoundManifest.playback({ ids = ids, source = "s", volume = 0.5 } :: any, 2)
+		expect(region).toEqual(NumberRange.new(0, SoundManifest.WHOLE_TAKE))
+		expect(volume).toBe(0.5)
+	end)
+end)
+
+describe("SoundManifest.parts", function()
+	it("is the sound itself when it has no layers", function()
+		local sound = { ids = { "rbxassetid://1" }, source = "s", volume = 0.5 } :: any
+		local parts = SoundManifest.parts(sound)
+		expect(#parts).toBe(1)
+		expect(parts[1]).toBe(sound)
+	end)
+
+	it("lists the sound first, then its layers in order", function()
+		local a = { ids = { "rbxassetid://2" }, source = "s", volume = 0.5 }
+		local b = { ids = { "rbxassetid://3" }, source = "s", volume = 0.5 }
+		local sound = { ids = { "rbxassetid://1" }, source = "s", volume = 0.5, layers = { a, b } } :: any
+		local parts = SoundManifest.parts(sound)
+		expect(#parts).toBe(3)
+		expect(parts[1]).toBe(sound)
+		expect(parts[2]).toBe(a)
+		expect(parts[3]).toBe(b)
 	end)
 end)
 

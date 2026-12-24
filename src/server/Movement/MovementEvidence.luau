@@ -12,7 +12,7 @@
 -- Spins: the server sets walk speed and jump height to 0 for the spin, which a modified client can ignore, so it logs
 -- how far each spinner moved sideways meanwhile, less the reach of each dodge it made (dodging out is allowed).
 -- A spin that starts in the air keeps the momentum it had (a fall off a ledge, an air jump), so an honest spinner can
--- count as moved: read movedSpins with whether the slip was near a ledge or mid-jump.
+-- count as moved, and so can one a map piece pushes (#101): read movedSpins with where the slip was.
 -- Logged once when the player leaves, with the combat stats (a flight still open then is scored first).
 -- Spec: tests/unit/server/Movement/MovementEvidence.spec.luau
 

@@ -18,6 +18,7 @@ local Cards = require(ReplicatedStorage.Shared.Cards)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Types = require(ReplicatedStorage.Shared.Types)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local Fighters = require(script.Parent.Parent.Parent.Fighters)
 local UiKit = require(script.Parent.Parent.UiKit)
 local HudModel = require(script.Parent.Parent.HudModel)
 local StormMath = require(script.Parent.Parent.Parent.vfx.StormMath)
@@ -58,11 +59,6 @@ local state: State? = nil
 
 local function current(): State
 	return assert(state, "CardIcons.start() has not run")
-end
-
-local function defaultResolve(userId: number): Model?
-	local player = Players:GetPlayerByUserId(userId)
-	return if player then player.Character else nil
 end
 
 local function stroke(object: GuiObject, thickness: number)
@@ -150,12 +146,14 @@ local function buildCrown(parent: Instance): Frame
 	return crown
 end
 
-local function setPips(crown: Frame, wins: number)
-	local lit = CardIconsModel.winPips(wins, Config.Match.WinsNeeded)
+-- No `wins` (a bot: the server only publishes players' RoundWins) shows no pips, not zero wins.
+local function setPips(crown: Frame, wins: number?)
 	local pips = crown:FindFirstChild("Pips")
-	if pips == nil then
+	if pips == nil or not pips:IsA("Frame") then
 		return
 	end
+	pips.Visible = wins ~= nil
+	local lit = CardIconsModel.winPips(wins or 0, Config.Match.WinsNeeded)
 	for i = 1, Config.Match.WinsNeeded do
 		local pip = pips:FindFirstChild(`Pip{i}`)
 		if pip and pip:IsA("Frame") then
@@ -255,11 +253,11 @@ local function redraw(s: State, userId: number)
 	if isLeader then
 		local crown = entry.crown or buildCrown(entry.gui)
 		entry.crown = crown
-		setPips(crown, s.wins[userId] or 0)
+		setPips(crown, s.wins[userId])
 		crown.Visible = true
 		local mark = s.arrow:FindFirstChild("Crown")
 		if mark and mark:IsA("Frame") then
-			setPips(mark, s.wins[userId] or 0) -- the edge arrow shows the same crown
+			setPips(mark, s.wins[userId]) -- the edge arrow shows the same crown
 		end
 	elseif entry.crown then
 		entry.crown:Destroy()
@@ -313,7 +311,12 @@ function CardIcons.onRoundState(payload: Types.RoundStatePayload)
 		end
 		table.clear(s.builds)
 		for _, id in ids do
-			redraw(s, id)
+			if id < 0 and s.resolve(id) == nil then -- a bot that left with the last match
+				s.entries[id].gui:Destroy()
+				s.entries[id] = nil
+			else
+				redraw(s, id)
+			end
 		end
 	end
 	s.lastRound = payload.round
@@ -490,7 +493,7 @@ function CardIcons.start()
 		leader = nil,
 		wins = {},
 		lastRound = nil,
-		resolve = defaultResolve,
+		resolve = Fighters.find,
 		playerGui = playerGui,
 		arrow = arrow,
 		arrowGui = arrowGui,
@@ -547,6 +550,15 @@ function CardIcons.start()
 		watch(player)
 	end
 	table.insert(s.connections, Players.PlayerAdded:Connect(watch))
+	-- Each new bot body gets its row back, and so does one whose Head comes after it.
+	Fighters.watchBots(s.connections, function(id, body)
+		body.ChildAdded:Connect(function(child) -- goes with the body
+			if child.Name == "Head" and state == s then
+				redraw(s, id)
+			end
+		end)
+		task.defer(redraw, s, id)
+	end)
 	table.insert(
 		s.connections,
 		Players.PlayerRemoving:Connect(function(player: Player)

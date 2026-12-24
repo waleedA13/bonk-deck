@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local BotConfig = require(ServerScriptService.Server.Bots.BotConfig)
 local BotNav = require(ServerScriptService.Server.Bots.BotNav)
 
 local describe = JestGlobals.describe
@@ -128,5 +129,35 @@ describe("BotNav.wander", function()
 		local a = BotNav.wander(g, g.byId["1"], Random.new(5)) :: BotNav.Node
 		local b = BotNav.wander(g, g.byId["1"], Random.new(5)) :: BotNav.Node
 		expect(a.id).toBe(b.id)
+	end)
+end)
+
+-- #168: a bot keeps a margin inside the storm circle (StormMargin, a quarter of the circle once it is smaller).
+describe("BotNav.insideStorm", function()
+	local MARGIN = BotConfig.Move.StormMargin
+	local CENTRE = Vector3.new(10, 0, 10)
+
+	it("counts everywhere as inside when there is no storm", function()
+		expect(BotNav.insideStorm(Vector3.new(1000, 0, 1000), nil, nil)).toBe(true)
+		expect(BotNav.insideStorm(Vector3.new(1000, 0, 1000), CENTRE, nil)).toBe(true)
+		expect(BotNav.insideStorm(Vector3.new(1000, 0, 1000), nil, 50)).toBe(true)
+	end)
+
+	it("keeps StormMargin studs inside a big circle", function()
+		local radius = 100
+		expect(BotNav.insideStorm(CENTRE + Vector3.new(radius - MARGIN, 0, 0), CENTRE, radius)).toBe(true)
+		expect(BotNav.insideStorm(CENTRE + Vector3.new(radius - MARGIN + 0.1, 0, 0), CENTRE, radius)).toBe(false)
+		expect(BotNav.insideStorm(CENTRE + Vector3.new(0, 0, -(radius - MARGIN + 0.1)), CENTRE, radius)).toBe(false)
+	end)
+
+	it("keeps a quarter of a small circle as the margin, so the last circle still has room in it", function()
+		local radius = 10 -- the last circle: 8 studs of margin would leave only 2
+		expect(BotNav.insideStorm(CENTRE + Vector3.new(radius * 0.75, 0, 0), CENTRE, radius)).toBe(true)
+		expect(BotNav.insideStorm(CENTRE + Vector3.new(radius * 0.75 + 0.1, 0, 0), CENTRE, radius)).toBe(false)
+	end)
+
+	it("measures on the floor plane, so height never puts a bot outside", function()
+		expect(BotNav.insideStorm(CENTRE + Vector3.new(0, 500, 0), CENTRE, 20)).toBe(true)
+		expect(BotNav.insideStorm(CENTRE + Vector3.new(5, -40, 0), CENTRE + Vector3.new(0, 30, 0), 20)).toBe(true)
 	end)
 end)

@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local Viewmodel = require(StarterPlayer.StarterPlayerScripts.Client.vfx.Viewmodel.Viewmodel)
 local ViewmodelArms = require(StarterPlayer.StarterPlayerScripts.Client.vfx.Viewmodel.ViewmodelArms)
 
 local describe = JestGlobals.describe
@@ -160,9 +161,76 @@ describe("ViewmodelArms.build", function()
 		expect(ViewmodelArms.build(Instance.new("Model"), POSE, 1)).toBeNil()
 	end)
 
+	it("keeps the left arm off the Noodle Sniper's bare foam (#199)", function()
+		-- The bare foam in front of the receiver, from the model (tools/blender/weapons/noodle_sniper.py): the tube's
+		-- height over the grip, its radius, and how far ahead it starts and ends (its slight droop is left out).
+		-- This checks touching only; whether the noodle shows in first person is a look, checked in Studio.
+		local HEIGHT, RADIUS, FROM, TO = 0.77, 0.31, -2, -4.15
+		-- The stock R15 grip, turned as on a real hand: this file's own grips aren't, so their arm would run up, not back.
+		local rig = character()
+		child(child(rig, "LeftHand"), "LeftGripAttachment"):Destroy()
+		local arms = ViewmodelArms.build(rig, ViewmodelArms.POSES.NoodleSniper, Viewmodel.ARMS_SIZE)
+		assert(arms, "built")
+		for _, name in { "LeftHand", "LeftLowerArm", "LeftUpperArm" } do
+			local part = child(arms, name) :: BasePart
+			local half = part.Size / 2
+			local gap = math.huge
+			for step = 0, 20 do
+				local foam = Vector3.new(0, HEIGHT, FROM + (TO - FROM) * step / 20)
+				local at = part.CFrame:PointToObjectSpace(foam)
+				gap = math.min(gap, (at - at:Max(-half):Min(half)).Magnitude)
+			end
+			expect(gap).toBeGreaterThan(RADIUS)
+		end
+	end)
+
 	it("has a pose for every weapon", function()
-		for _, id in require(ReplicatedStorage.Shared.Weapons.WeaponConfig).PickOrder do
+		for _, id in require(ReplicatedStorage.Shared.Weapons.WeaponConfig).Order do
 			expect(ViewmodelArms.POSES[id]).never.toBeNil()
+		end
+	end)
+end)
+
+describe("ViewmodelArms.chain", function()
+	it(
+		"hangs the forearm and upper arm off a hand placed anywhere, joined at wrist and elbow (#138 card pull)",
+		function()
+			local arms = ViewmodelArms.build(character(), POSE, 1.5)
+			assert(arms, "built")
+			local hand = child(arms, "LeftHand") :: BasePart
+			local lower = child(arms, "LeftLowerArm") :: BasePart
+			local upper = child(arms, "LeftUpperArm") :: BasePart
+			local at = CFrame.new(3, -2, -4) * CFrame.Angles(0.3, 1.1, -0.4)
+			local bend = CFrame.Angles(math.rad(25), 0, math.rad(10))
+			local lowerAt, upperAt = ViewmodelArms.chain(hand, lower, upper, "Left", at, bend, bend)
+			hand.CFrame, lower.CFrame, upper.CFrame = at, lowerAt, upperAt
+			local function world(part: BasePart, name: string): Vector3
+				return (child(part, name) :: Attachment).WorldPosition
+			end
+			expect((world(hand, "LeftWristRigAttachment") - world(lower, "LeftWristRigAttachment")).Magnitude).toBeLessThan(
+				1e-3
+			)
+			expect((world(lower, "LeftElbowRigAttachment") - world(upper, "LeftElbowRigAttachment")).Magnitude).toBeLessThan(
+				1e-3
+			)
+		end
+	)
+
+	it("puts the arm back exactly on the gun pose after the viewmodel scales and moves the arms", function()
+		local arms = ViewmodelArms.build(character(), POSE, 1.5)
+		assert(arms, "built")
+		local lower = child(arms, "LeftLowerArm") :: BasePart
+		local upper = child(arms, "LeftUpperArm") :: BasePart
+		local hand = child(arms, "LeftHand") :: BasePart
+		arms:ScaleTo(arms:GetScale() * 0.17) -- as Viewmodel.dress does
+		arms:PivotTo(CFrame.new(5, 2, -3) * CFrame.Angles(0.2, -0.7, 0.1))
+		local lowerAt, upperAt =
+			ViewmodelArms.chain(hand, lower, upper, "Left", hand.CFrame, POSE.Left.wrist, POSE.Left.elbow)
+		for _, pair in { { lowerAt, lower.CFrame }, { upperAt, upper.CFrame } } do
+			local a, b = pair[1], pair[2]
+			expect((a.Position - b.Position).Magnitude).toBeLessThan(1e-4)
+			expect(a.LookVector:Dot(b.LookVector)).toBeGreaterThan(1 - 1e-5)
+			expect(a.UpVector:Dot(b.UpVector)).toBeGreaterThan(1 - 1e-5)
 		end
 	end)
 end)

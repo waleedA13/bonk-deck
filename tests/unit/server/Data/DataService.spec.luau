@@ -424,7 +424,32 @@ describe("DataService sessions", function()
 		end
 	end)
 
-	it("says the server is shutting down when the session ends for a shutdown", function()
+	-- The usual order (seen on a Studio stop, #171): PlayerRemoving first, so the leave saves and the shutdown finds no
+	-- session. The player can still be parented to Players while PlayerRemoving runs, so `left` stays unset here.
+	it("saves on the leave and kicks nobody when a shutdown makes the player leave first", function()
+		local s = setup()
+		local player = fakePlayer(12)
+		s.service:playerAdded(player)
+		s.service:playerRemoving(player)
+		expect(s.profiles.Player_12.ended).toBe(1)
+		s.profiles.Player_12:finish("Shutdown")
+		expect(s.kicked[player]).toBe(nil)
+		expect(s.service:loadedCount()).toBe(0)
+	end)
+
+	-- The race: the player is gone, but the shutdown ends the session before PlayerRemoving reaches DataService.
+	it("kicks nobody when a shutdown ends the session of a player who is already gone", function()
+		local s = setup()
+		local player = fakePlayer(12)
+		s.service:playerAdded(player)
+		s.left[player] = true
+		s.profiles.Player_12:finish("Shutdown")
+		expect(s.kicked[player]).toBe(nil)
+		expect(s.service:loadedCount()).toBe(0)
+	end)
+
+	-- The fallback (#171): not seen on a live server yet.
+	it("says the server is shutting down if a shutdown ends the session while the player is still in", function()
 		local s = setup()
 		local player = fakePlayer(12)
 		s.service:playerAdded(player)
@@ -1001,6 +1026,58 @@ describe("DataService packs (#107)", function()
 		levels.Zoomies = 1
 		expect((s.service:cardLevels(player) :: any).Zoomies).toBe(4)
 		expect(s.service:cardLevels(fakePlayer(2))).toBe(nil)
+	end)
+end)
+
+-- Skins (#182) ----------------------------------------------------------------------------------------------------
+
+describe("DataService equipped skin (#182)", function()
+	it('reads "" for a new player and for a save from before #182, and the pick once one is saved', function()
+		local s = setup()
+		local new = fakePlayer(1)
+		s.service:playerAdded(new)
+		expect(s.service:equippedSkin(new)).toBe("")
+		local old = fakePlayer(2)
+		s.saved.Player_2 = { schema = 3, level = 2, xp = 0, brainCells = 0, cosmetics = {} }
+		s.service:playerAdded(old)
+		expect(s.service:equippedSkin(old)).toBe("")
+		local picked = fakePlayer(3)
+		s.saved.Player_3 = { schema = 3, level = 1, equippedSkin = "CapyBaraBa" }
+		s.service:playerAdded(picked)
+		expect(s.service:equippedSkin(picked)).toBe("CapyBaraBa")
+	end)
+
+	it("writes the pick into the active session, where the autosave and the leave save keep it", function()
+		local s = setup()
+		local player = fakePlayer(1)
+		s.service:playerAdded(player)
+		expect(s.service:setEquippedSkin(player, "CapyBaraBa")).toBe(true)
+		expect(s.service:equippedSkin(player)).toBe("CapyBaraBa")
+		expect(s.profiles.Player_1.Data.equippedSkin).toBe("CapyBaraBa")
+		s.service:playerRemoving(player)
+		expect(s.profiles.Player_1.ended).toBe(1)
+		expect(s.profiles.Player_1.Data.equippedSkin).toBe("CapyBaraBa")
+	end)
+
+	it("writes nothing without an active session, and reads nil", function()
+		local s = setup()
+		local player = fakePlayer(1)
+		expect(s.service:setEquippedSkin(player, "CapyBaraBa")).toBe(false)
+		expect(s.service:equippedSkin(player)).toBe(nil)
+		s.service:playerAdded(player)
+		local profile = s.profiles.Player_1
+		profile.active = false -- another server took the session
+		expect(s.service:setEquippedSkin(player, "CapyBaraBa")).toBe(false)
+		expect(profile.Data.equippedSkin).toBe("")
+	end)
+
+	it("refuses an id the save can't hold, so a bad write never blocks the next load", function()
+		local s = setup()
+		local player = fakePlayer(1)
+		s.service:playerAdded(player)
+		expect(s.service:setEquippedSkin(player, string.rep("a", 65))).toBe(false)
+		expect(s.service:setEquippedSkin(player, "")).toBe(false)
+		expect(s.service:equippedSkin(player)).toBe("")
 	end)
 end)
 

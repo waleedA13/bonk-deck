@@ -1,8 +1,9 @@
 --!strict
 -- Netcode tolerances for server hit validation (#4). These are not weapon balance (that is src/shared/Weapons/):
 -- they say how much the server forgives latency and jitter. Every value is a STARTING VALUE picked from the vault's
--- rules of thumb (Projectiles and Ballistics, Detecting Combat Exploits), not measured on our game yet. Tune them
--- from the reject counts CombatService logs, and re-check after any change to character size or weapon speed.
+-- rules of thumb (Projectiles and Ballistics, Detecting Combat Exploits), not measured on our game yet, except
+-- MaxOriginOffset (#214). Tune them from the reject counts CombatService logs, and re-check after any change to
+-- character size or weapon speed.
 -- Server only: clients never need these numbers.
 -- Spec: tests/unit/server/Combat/ShotRules.spec.luau
 
@@ -30,12 +31,17 @@ return table.freeze({
 	-- first-person camera sits (#60): the default camera follows the root plus 1.5 studs for an R15 character with
 	-- automatic scaling (PlayerModule BaseCamera, R15_HEAD_OFFSET), so the shot leaves from the player's eye line.
 	-- The client's claimed muzzle is only a sanity check: it must be within MaxOriginOffset of where the server had
-	-- the chest around the shot (an honest muzzle is MuzzleForward out; the history window already covers
-	-- movement). A chest inside geometry (a character pushed into a wall, which Automatic mode allows) drops the
-	-- shot.
+	-- the chest around the shot. No shot starts there, so a wide bound gains a cheater nothing. It has to be wide
+	-- (#214): a player moves their own character and the server's copy trails it, still 0.17 to 0.25 s behind when
+	-- the shot arrives (measured in Studio with 0.3 s of replication lag). Honest muzzles were up to 7 studs away
+	-- running, 10 running and jumping, and 16 in a dash; a dash in a Moon Shoes jump works out at about 22.
+	-- A chest inside geometry (a character pushed into a wall, which Automatic mode allows) drops the shot.
 	ChestHeight = 1.5,
 	MuzzleForward = 2,
-	MaxOriginOffset = 4,
+	MaxOriginOffset = 25,
+	-- #221: the server aims at the client's aimed point only when it is at least this many studs from its own chest of
+	-- the shooter. Closer than that the direction to it is meaningless, so the client's own direction is used.
+	MinAimDistance = 1,
 
 	-- Time: the client's `firedAt` may be at most half its round-trip ping plus this slack in the past.
 	FiredAtSlackSeconds = 0.05,
@@ -48,6 +54,15 @@ return table.freeze({
 	-- Position history kept per combatant for the rewind.
 	HistoryHz = 30,
 	HistorySeconds = 1,
+
+	-- Healing cards (#105, HealClock). A body is standing still while every sample is within StillRadius studs of the
+	-- spot it stands on, up and down included. Measured in Studio (2026-12-22) on a default R15 body the server owns:
+	-- idle, turning and landed bodies drift 0.00, and one that stops walking coasts 0.1. 0.5 leaves room for a real
+	-- player's body, which reaches the server over the network, and over Hot Spring's 1 s wait it means slower than
+	-- 0.5 studs a second, which BotBody also draws as standing still.
+	StillRadius = 0.5,
+	-- How often healing cards give health: the same step as the Storm's (Config.Storm.TickSeconds).
+	HealTickSeconds = 0.5,
 
 	-- Target hitbox: a vertical capsule around the root part. Hit reach is HitboxRadius plus the projectile's
 	-- radius (2 studs for the Chicken Blaster): generous on purpose for a casual feel, kept as a placeholder for
@@ -80,9 +95,12 @@ return table.freeze({
 
 	-- The most a weapon's own multipliers can do to one hit together (#114): the last-shot boost times the
 	-- headshot multiplier. PLACEHOLDER for #26: 2.5 keeps a card-free 2x last noodle to the head (2 x 1.5 = 3, 105
-	-- damage) at 87.5, under a full 100 HP. It is not a one-shot guarantee: Damage cards (Extra Crispy x1.15) change
-	-- the weapon's Damage before it, so one copy already makes that shot 100.6. Mewing Streak applies after it.
+	-- damage) at 87.5. Damage cards (Extra Crispy x1.15) and Mewing Streak still go on top; MaxHitDamage stops those.
 	MaxHitMultiplier = 2.5,
+	-- The most one weapon shot can do (#205; owner, 2026-12-21, #113): headshot, last shot, every card and Mewing
+	-- Streak included, before the victim's shield. Under the 100 HP everyone has at least, so no single shot takes out
+	-- a player at full health. Food launchers and the Storm keep their own numbers.
+	MaxHitDamage = 99,
 
 	-- Projectile simulation: targets are checked in steps of at most this long, so a fast catch-up segment
 	-- (a backdated shot) still meets targets where they were at that moment.

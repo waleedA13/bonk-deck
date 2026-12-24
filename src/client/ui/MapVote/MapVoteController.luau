@@ -1,12 +1,14 @@
 --!strict
 -- Wires the map vote screen (#129) to the server's vote (#128). Rules live in MapVoteModel (spec); this file only
 -- connects.
+--   Workspace.Round -> from round 2, load the art: Roblox fetches none of it while the screen is hidden
 --   MapVoteOpen   -> show both maps, the counts and the countdown (also sent to a player who joins while it's open)
 --   tap / click / gamepad A on a card -> MapVote { mapId }; the server decides whether it counts
 --   MapVoteTally  -> the counts, each bumping when it changes
 --   MapVoteResult -> the winner for MapVoteModel.RESULT_SECONDS, then the screen closes
 -- A short tap and win sound play with the visible change, never instead of it.
 
+local ContentProvider = game:GetService("ContentProvider")
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -14,6 +16,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
+local CombatInput = require(script.Parent.Parent.Parent.Weapons.CombatInput)
 local Sfx = require(script.Parent.Parent.Parent.sfx.Sfx)
 local MapVoteModel = require(script.Parent.MapVoteModel)
 local MapVoteScreen = require(script.Parent.MapVoteScreen)
@@ -70,14 +73,16 @@ local function menuOpen(s: State): boolean
 end
 
 -- Hides the vote behind the main menu (its dim is see-through, and a player there is not in the match) and brings
--- it back, as DraftController does. A gamepad with nothing selected gets the first card.
+-- it back, as DraftController does. A gamepad with nothing selected gets the first card, but never behind Settings or
+-- LEAVE THE MATCH?: A would vote for a map the player can't see.
 local function followMenu(s: State)
 	local gui = s.screen.gui
 	local show = not menuOpen(s)
 	gui.Enabled = show
 	s.screen.backdrop.Enabled = show
+	local windowOpen = not (CombatInput.get().Fire.Parent :: InputContext).Enabled -- off while either of them is open
 	local selected = GuiService.SelectedObject
-	if not show then
+	if not show or windowOpen then
 		if selected and selected:IsDescendantOf(gui) then
 			GuiService.SelectedObject = nil
 		end
@@ -171,6 +176,16 @@ function MapVoteController.start()
 		send = function() end,
 	}
 	state = s
+
+	-- The attribute, not RoundState: a late joiner's catch-up event goes to the HUD only (see Spectate).
+	local function loadArt()
+		local round = Workspace:GetAttribute("Round")
+		if type(round) == "number" and round >= 2 then
+			ContentProvider:PreloadAsync(MapVoteScreen.pictures(s.screen))
+		end
+	end
+	Workspace:GetAttributeChangedSignal("Round"):Connect(loadArt)
+	task.spawn(loadArt)
 
 	-- Remotes waits for the server's folder, so connect once the screen is up.
 	task.spawn(function()
