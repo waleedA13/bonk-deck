@@ -43,21 +43,22 @@ describe("HurtFlash.strength", function()
 		expect(HurtFlash.strength(hit(ME, "FoodLauncher"), ME)).toBe(light)
 	end)
 
-	it("skips a hit the shield takes whole, and shows the one that breaks it", function()
+	it("skips a hit that leaves your shield up, and shows the one that breaks it", function()
 		expect(HurtFlash.strength(hit(ME, "NoodleSniper", { shieldLeft = 5 }), ME)).toBe(0)
 		expect(HurtFlash.strength(hit(ME, "NoodleSniper", { shieldLeft = 0 }), ME) > 0).toBe(true)
 	end)
 end)
 
--- Plays hits (times in seconds, all of one strength) through the rule at 60 fps and returns the level per frame.
-local function play(times: { number }, strength: number, seconds: number): { number }
+-- Plays hits (time in seconds -> strength) through the rule at 60 fps and returns the level per frame.
+type Hit = { at: number, strength: number }
+local function play(hits: { Hit }, seconds: number): { number }
 	local levels = {}
 	local flash: HurtFlash.Flash? = nil
 	local nextHit = 1
 	for frame = 0, math.floor(seconds * 60) do
 		local now = frame / 60
-		while times[nextHit] and times[nextHit] <= now do
-			flash = HurtFlash.hit(flash, strength, now)
+		while hits[nextHit] and hits[nextHit].at <= now do
+			flash = HurtFlash.hit(flash, hits[nextHit].strength, now)
 			nextHit += 1
 		end
 		table.insert(levels, if flash then HurtFlash.level(flash, now) else 0)
@@ -65,24 +66,24 @@ local function play(times: { number }, strength: number, seconds: number): { num
 	return levels
 end
 
--- How often the red visibly brightens inside the worst single second.
+-- How often the red comes back after fading, however little, inside the worst single second.
 local function worstSecond(levels: { number }): number
-	local rises: { number } = {}
-	local low = 0
+	local flashes: { number } = {}
+	local before, faded = 0, true
 	for frame, level in levels do
-		low = math.min(low, level)
-		if level - low > 0.1 then
-			table.insert(rises, frame)
-			low = level
-		elseif level < (levels[frame - 1] or 0) then
-			low = level
+		if level < before then
+			faded = true
+		elseif level > before and faded then
+			table.insert(flashes, frame)
+			faded = false
 		end
+		before = level
 	end
 	local worst = 0
-	for i, first in rises do
+	for i, first in flashes do
 		local count = 0
-		for j = i, #rises do
-			if rises[j] - first < 60 then
+		for j = i, #flashes do
+			if flashes[j] - first < 60 then
 				count += 1
 			end
 		end
@@ -91,13 +92,15 @@ local function worstSecond(levels: { number }): number
 	return worst
 end
 
+local STRENGTHS = { HurtFlash.STRENGTH.Light, HurtFlash.STRENGTH.Heavy, HurtFlash.STRENGTH.Finisher }
+
 describe("HurtFlash.hit and level", function()
-	it("is strongest at the hit, about half gone after 0.2 s and gone within half a second", function()
+	it("is strongest at the hit, about half gone after a quarter second and gone within half a second", function()
 		local flash = HurtFlash.hit(nil, 0.8, 10)
 		expect(HurtFlash.level(flash, 10)).toBeCloseTo(0.8, 4)
-		expect(HurtFlash.level(flash, 10.2) < 0.5).toBe(true)
-		expect(HurtFlash.level(flash, 10.2) > 0.25).toBe(true)
-		expect(HurtFlash.level(flash, 10.5)).toBe(0)
+		expect(HurtFlash.level(flash, 10.25) < 0.5).toBe(true)
+		expect(HurtFlash.level(flash, 10.25) > 0.25).toBe(true)
+		expect(HurtFlash.level(flash, 10.501)).toBe(0)
 	end)
 
 	it("never dims a strong flash because a weaker hit follows", function()
@@ -106,41 +109,52 @@ describe("HurtFlash.hit and level", function()
 	end)
 
 	it("holds steady under fast fire instead of blinking", function()
-		local times = {}
+		local hits: { Hit } = {}
 		for shot = 0, 11 do
-			table.insert(times, shot * 0.25) -- the Chicken Blaster's 4 a second
+			table.insert(hits, { at = shot * 0.25, strength = 0.55 }) -- the Chicken Blaster's 4 a second
 		end
-		local levels = play(times, 0.55, 3)
+		local levels = play(hits, 3)
 		for frame = 31, 165 do -- from the third hit to the last one
 			expect(levels[frame]).toBeCloseTo(0.55, 4)
 		end
 	end)
 
-	it("never brightens more than 3 times in a second, whatever the rate of fire", function()
+	it("flashes at most 3 times in a second, whatever the rate of fire and the mix of weapons", function()
 		for gap = 0.05, 1, 0.01 do
-			local times = {}
+			local hits: { Hit } = {}
 			for shot = 0, math.floor(4 / gap) do
-				table.insert(times, shot * gap)
+				table.insert(hits, { at = shot * gap, strength = STRENGTHS[shot % 3 + 1] })
 			end
-			local worst = worstSecond(play(times, 1, 5))
+			local worst = worstSecond(play(hits, 5))
 			if worst > 3 then
-				error(`a hit every {gap} s brightens {worst} times in one second`)
+				error(`a hit every {gap} s flashes {worst} times in one second`)
 			end
 		end
 	end)
 
-	it("never brightens more than 3 times in a second for uneven hits", function()
+	it("flashes at most 3 times in a second for uneven hits", function()
 		local rng = Random.new(23)
 		for _ = 1, 200 do
-			local times, at = {}, 0
+			local hits: { Hit }, at = {}, 0
 			while at < 6 do
-				table.insert(times, at)
+				table.insert(hits, { at = at, strength = STRENGTHS[rng:NextInteger(1, 3)] })
 				at += if rng:NextNumber() < 0.3 then 0.09 else rng:NextNumber(0.03, 0.7)
 			end
-			local worst = worstSecond(play(times, 1, 7))
+			local worst = worstSecond(play(hits, 7))
 			if worst > 3 then
-				error(`{worst} brightenings in one second for hits at {table.concat(times, ", ")}`)
+				error(`{worst} flashes in one second`)
 			end
+		end
+	end)
+
+	it("holds that limit for the worst timing there is: a hit the moment the red starts to fade, or is gone", function()
+		for _, gaps in { { 3, 30, 30, 30 }, { 30, 3, 30, 3 }, { 30, 30, 3, 30 }, { 3, 29, 29, 29 } } do
+			local hits: { Hit }, frame = { { at = 0, strength = STRENGTHS[1] } }, 0
+			for i, gap in gaps do
+				frame += gap
+				table.insert(hits, { at = frame / 60, strength = STRENGTHS[i % 3 + 1] })
+			end
+			expect(worstSecond(play(hits, 3)) <= 3).toBe(true)
 		end
 	end)
 end)

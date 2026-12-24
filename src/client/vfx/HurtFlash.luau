@@ -1,9 +1,9 @@
 --!strict
--- The red screen edge when you are hit (#7, #23): strongest on the hit, half gone after 0.2 s, gone in under half a second.
--- Only for hits that cost you health: a hit your shield takes whole has its own blue pop, and the storm has its own
--- steady edge and arrow, so this always means "someone hit you".
--- Never strobes: hits that land while it is still on screen hold the red instead of flashing again, so it brightens at
--- most 3 times in any second. The middle of the screen stays clear, and it sits under the HUD and takes no taps.
+-- The red screen edge when you are hit (#7, #23): strongest on the hit, gone in half a second.
+-- Not for a hit that leaves your shield up (its blue pop shows that), and not for the storm (its own steady edge and
+-- arrow do), so this always means "something just hit you".
+-- Never strobes: a hit that lands while it still shows holds the red instead of flashing again, so it comes back at most
+-- 3 times in any second. The middle of the screen stays clear, and it sits under the HUD and takes no taps.
 -- Spec: tests/unit/client/vfx/HurtFlash.spec.luau
 
 local RunService = game:GetService("RunService")
@@ -17,15 +17,16 @@ HurtFlash.GUI_NAME = "BonkHurtFlash"
 HurtFlash.IMAGE = ""
 HurtFlash.STRENGTH = table.freeze({ Light = 0.6, Heavy = 0.8, Finisher = 1 } :: { [string]: number })
 HurtFlash.HOLD = 0.04 -- s at full after a single hit
-HurtFlash.LINK = 0.42 -- s held after a hit that lands on red; under 0.42 uneven hits could brighten it a 4th time a second
-HurtFlash.FADE = 0.4 -- s
-HurtFlash.MAX_OPACITY = 0.84 -- so an enemy at the edge still shows through
+HurtFlash.LINK = 0.48 -- s held after a hit that lands on red
+HurtFlash.FADE = 0.46 -- s
+-- At most 3 in a second needs HOLD + 2 x LINK >= 1 (every hit on red) and HOLD + FADE >= 0.5 (every hit after it).
+HurtFlash.MAX_OPACITY = 0.8 -- so an enemy at the edge still shows through
 HurtFlash.REDUCED = 0.4 -- of that under Reduced Motion
 HurtFlash.SPREAD = 0.3 -- a weaker hit is drawn bigger, so its lines reach less far in: 1.12 x for a light one
 
 export type Flash = { peak: number, at: number, hold: number }
 
--- 0 when this hit is not yours or cost you no health, up to 1 for the biggest hit.
+-- 0 when this hit is not yours or your shield is still up, else up to 1 for the biggest hit.
 function HurtFlash.strength(payload: any, localUserId: number): number
 	if payload.victim ~= localUserId or (payload.shieldLeft or 0) > 0 then
 		return 0

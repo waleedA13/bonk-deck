@@ -2,7 +2,7 @@
 -- Wires the fire, hit, curse and announcer feedback (#7, #23) to the server's events:
 --   HitLanded   -> HitFeedback (hitmarker, victim flash, hit-stop, shake; tuned per weapon by HitFeel),
 --                  CombatFx.playHit (burst, plus the heavy anime burst for the Noodle Sniper), the hit sound, and
---                  HurtFlash (the red screen edge) when the hit cost you health
+--                  HurtFlash (the red screen edge) when it hit you and your shield is not still up
 --   Knockout    -> Announcer (knockout, two-for-one, Leader down)
 --   RoundState  -> Announcer (round start, round winner or nobody, match win)
 --   CurseState  -> CurseFx (Sauce Trail splats, Butter Fingers icons) and the announcer's "Leader cursed" call

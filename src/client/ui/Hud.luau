@@ -44,7 +44,9 @@ export type Hud = {
 	faces: { ImageLabel }, -- the players-left row under the timer
 	vitals: Frame,
 	hp: TextLabel,
-	hpFill: Frame,
+	hpFill: Frame, -- its width is the share of health left
+	hpTrack: number, -- px, how long the bar's coloured part is
+	health: number, -- the last health shown
 	hpTag: Frame, -- the heart and the number, riding the end of the fill
 	hpBurst: ImageLabel, -- the starburst where a hit broke the bar
 	hpJolt: UIScale,
@@ -72,11 +74,10 @@ local POP_OUT = TweenInfo.new(Hud.POP_OUT_SECONDS, Enum.EasingStyle.Quad, Enum.E
 -- The bar's pictures, drawn by tools/art/hud/hit_art.py.
 Hud.HP_HEART = ""
 Hud.HP_BURST = ""
-Hud.HP_DOTS = ""
 Hud.CHIP_SECONDS = 0.6 -- hold, then slide: the damage chunk's whole catch-up
 local CHIP = TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, false, Hud.CHIP_SECONDS - 0.35)
 local CHIP_FOLLOW = TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out) -- a hit while it moves: no new hold
-local BURST = TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+local BURST = TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 local JOLT = TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 local BEAT = TweenInfo.new(0.4, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
 local SPIN = TweenInfo.new(UiStyle.BrainrotSpinSeconds, Enum.EasingStyle.Linear, Enum.EasingDirection.In, -1)
@@ -235,65 +236,49 @@ local function picture(name: string, image: string, parent: Instance): ImageLabe
 	return label
 end
 
--- The bar (RIVALS' long pill in our ink and colours): a fill that slides from green to red over a dark shade of the
--- same colour, a white damage chunk behind it, and a heart and the HP number riding the end of the fill.
+-- The bar: RIVALS' long bar with the heart and number riding the end of the fill, in the die-cut sticker frame of our
+-- phone buttons. The fill slides from green to red over a dark shade of the same colour, with a white damage chunk
+-- behind it.
 local function buildVitals(root: Frame)
 	local vitals = empty("Vitals", root)
-	vitals.Size = UDim2.fromOffset(Sizes.Vitals.X, Sizes.Vitals.Y)
+	local function pill(name: string, inset: number, color: Color3): Frame
+		local frame = empty(name, vitals)
+		frame.Position = UDim2.fromOffset(inset, inset)
+		frame.Size = UDim2.new(1, -HudModel.HP_SHADOW - 2 * inset, 1, -HudModel.HP_SHADOW - 2 * inset)
+		frame.BackgroundTransparency = 0
+		frame.BackgroundColor3 = color
+		roundOff(frame)
+		return frame
+	end
+	local shadow = pill("Shadow", 0, Colors.Ink)
+	shadow.Position = UDim2.fromOffset(HudModel.HP_SHADOW, HudModel.HP_SHADOW)
+	pill("Outline", 0, Colors.Ink).ZIndex = 2
+	pill("Border", 2, Color3.new(1, 1, 1)).ZIndex = 3
+	pill("Rim", 5, Colors.Ink).ZIndex = 4
+	local track = pill("HpTrack", HudModel.HP_BORDER, Colors.Ink)
+	track.ZIndex = 5
 
-	local track = empty("HpTrack", vitals)
-	track.AnchorPoint = Vector2.new(0, 0.5) -- a jolt grows it away from the screen's edge
-	track.Position = UDim2.new(0, HudModel.HP_OUTLINE, 0.5, 0)
-	track.Size = UDim2.new(1, -2 * HudModel.HP_OUTLINE, 1, -2 * HudModel.HP_OUTLINE)
-	track.BackgroundTransparency = 0
-	roundOff(track)
-	local outline = Instance.new("UIStroke")
-	outline.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	outline.Color = Colors.Ink
-	outline.Thickness = HudModel.HP_OUTLINE
-	outline.Parent = track
-	local jolt = Instance.new("UIScale")
-	jolt.Parent = track
-
-	local chip = empty("HpChip", track)
-	chip.BackgroundTransparency = 0
-	chip.BackgroundColor3 = Colors.Text
-	chip.Size = UDim2.fromScale(1, 1)
-	roundOff(chip)
-
-	local fill = empty("HpFill", track)
-	fill.BackgroundTransparency = 0
-	fill.BackgroundColor3 = Color3.new(1, 1, 1) -- its gradient colours it (Hud.setHealth)
-	fill.Size = UDim2.fromScale(1, 1)
-	fill.ZIndex = 2
-	roundOff(fill)
-	local least = Instance.new("UISizeConstraint") -- narrower than it is high, its corners would poke past the outline
-	least.MinSize = Vector2.new(Sizes.Vitals.Y - 2 * HudModel.HP_OUTLINE, 0)
-	least.Parent = fill
-	local bands = Instance.new("UIGradient")
-	bands.Rotation = 90
-	bands.Parent = fill
-	local dots = picture("Dots", Hud.HP_DOTS, fill)
-	dots.Size = UDim2.fromScale(1, 1)
-	dots.ScaleType = Enum.ScaleType.Tile
-	dots.TileSize = UDim2.fromOffset(8, 8)
-	dots.ImageTransparency = 0.87
-	roundOff(dots)
-	local fade = Instance.new("UIGradient") -- halftone: thicker towards the end of the fill
-	fade.Transparency = NumberSequence.new(1, 0)
-	fade.Parent = dots
-	local shine = empty("Shine", fill)
-	shine.BackgroundTransparency = 0.3
-	shine.BackgroundColor3 = Color3.new(1, 1, 1)
-	shine.Position = UDim2.fromOffset(12, 5)
-	shine.Size = UDim2.new(1, -112, 0, 3)
-	roundOff(shine)
-	local shortest = Instance.new("UISizeConstraint")
-	shortest.MinSize = Vector2.new(9, 3)
-	shortest.Parent = shine
+	-- A window onto a pill as long as the track: narrowing it cuts the pill, so its round end never pokes out.
+	local function part(name: string, zIndex: number): (Frame, Frame)
+		local window = empty(name, track)
+		window.ClipsDescendants = true
+		window.Size = UDim2.fromScale(1, 1)
+		window.ZIndex = zIndex
+		local face = empty("Face", window)
+		face.BackgroundTransparency = 0
+		face.BackgroundColor3 = Color3.new(1, 1, 1)
+		roundOff(face)
+		return window, face
+	end
+	local chip = part("HpChip", 1)
+	local fill, face = part("HpFill", 2)
+	local cel = Instance.new("UIGradient") -- colours the fill (Hud.setHealth)
+	cel.Rotation = 90
+	cel.Parent = face
 
 	local burst = picture("Burst", Hud.HP_BURST, track)
 	burst.AnchorPoint = Vector2.new(0.5, 0.5)
+	burst.ImageColor3 = Colors.Action
 	burst.Rotation = -8
 	burst.ZIndex = 3
 	burst.Visible = false
@@ -302,32 +287,44 @@ local function buildVitals(root: Frame)
 	tag.AnchorPoint = Vector2.new(1, 0.5)
 	tag.Size = UDim2.new(0, 110, 1, 0)
 	tag.ZIndex = 4
+	local jolt = Instance.new("UIScale")
+	jolt.Parent = tag
 	local row = Instance.new("UIListLayout")
 	row.FillDirection = Enum.FillDirection.Horizontal
 	row.HorizontalAlignment = Enum.HorizontalAlignment.Right
 	row.VerticalAlignment = Enum.VerticalAlignment.Center
-	row.Padding = UDim.new(0, 3)
+	row.Padding = UDim.new(0, 2)
 	row.SortOrder = Enum.SortOrder.LayoutOrder
 	row.Parent = tag
 	local heart = picture("Heart", Hud.HP_HEART, tag)
-	heart.Size = UDim2.fromOffset(28, 28)
+	heart.Size = UDim2.fromOffset(25, 25)
 	heart.LayoutOrder = 1
 	local beat = Instance.new("UIScale")
 	beat.Parent = heart
 	local hp = UiKit.number("Hp", tag, Text.Hp)
 	hp.AutomaticSize = Enum.AutomaticSize.X
 	hp.Size = UDim2.fromScale(0, 1)
+	hp.TextXAlignment = Enum.TextXAlignment.Left
 	hp.LayoutOrder = 2
+	local twoDigits = Instance.new("UISizeConstraint") -- so the heart doesn't jump when 10 becomes 9
+	twoDigits.MinSize = Vector2.new(36, 0)
+	twoDigits.Parent = hp
 
-	return {
-		vitals = vitals,
-		fill = fill,
-		chip = chip,
-		burst = burst,
-		jolt = jolt,
-		tag = tag,
-		hp = hp,
-	}
+	return { vitals = vitals, fill = fill, chip = chip, burst = burst, jolt = jolt, tag = tag, hp = hp }
+end
+
+local function placeTag(hud: Hud)
+	hud.hpTag.Position = UDim2.new(0, HudModel.hpRight(hud.hpFill.Size.X.Scale, hud.hpTrack), 0.5, 0)
+end
+
+local function fitBar(hud: Hud, width: number)
+	local track = HudModel.trackSize(width)
+	hud.hpTrack = track.X
+	hud.vitals.Size = UDim2.fromOffset(width, Sizes.Vitals.Y)
+	for _, window in { hud.hpFill, hud.hpChip } do
+		(window:FindFirstChild("Face") :: Frame).Size = UDim2.fromOffset(track.X, track.Y)
+	end
+	placeTag(hud)
 end
 
 function Hud.new(parent: Instance, options: Options): Hud
@@ -390,6 +387,8 @@ function Hud.new(parent: Instance, options: Options): Hud
 		vitals = bar.vitals,
 		hp = bar.hp,
 		hpFill = bar.fill,
+		hpTrack = 0,
+		health = 0,
 		hpTag = bar.tag,
 		hpBurst = bar.burst,
 		hpJolt = bar.jolt,
@@ -408,6 +407,7 @@ function Hud.new(parent: Instance, options: Options): Hud
 		chipTween = nil,
 	}
 	Hud.setTouch(hud, false)
+	fitBar(hud, Sizes.Vitals.X)
 	Hud.setHealth(hud, 100, 100)
 	return hud
 end
@@ -428,6 +428,7 @@ function Hud.applyScale(hud: Hud, safeArea: Vector2)
 	local s = HudModel.scale(safeArea)
 	hud.scale.Scale = s
 	hud.root.Size = UDim2.fromScale(1 / s, 1 / s)
+	fitBar(hud, HudModel.vitalsWidth(safeArea))
 end
 
 function Hud.setRound(hud: Hud, round: number)
@@ -510,38 +511,46 @@ local function setBeating(hud: Hud, on: boolean)
 	end
 end
 
-local function burst(hud: Hud, share: number)
+-- The moment of a hit: the number pops, and a star breaks out where the lost part starts, if that is wide enough.
+local BURST_SIZE = 26 -- px
+local function burst(hud: Hud, share: number, lost: number)
+	hud.hpJolt.Scale = 1.18
+	TweenService:Create(hud.hpJolt, JOLT, { Scale = 1 }):Play()
+	if lost * hud.hpTrack < BURST_SIZE then
+		return
+	end
 	local star = hud.hpBurst
-	star.Position = UDim2.new(share, 6, 0.5, 0)
-	star.Size = UDim2.fromOffset(58, 58)
+	star.Position = UDim2.new(share, BURST_SIZE / 2 + 2, 0.5, 0)
+	star.Size = UDim2.fromOffset(BURST_SIZE, BURST_SIZE)
 	star.ImageTransparency = 0
 	star.Visible = true
-	local shrink = TweenService:Create(star, BURST, { Size = UDim2.fromOffset(36, 36), ImageTransparency = 1 })
-	shrink.Completed:Once(function()
-		star.Visible = false
+	local shrink = TweenService:Create(star, BURST, { Size = UDim2.fromOffset(18, 18), ImageTransparency = 1 })
+	shrink.Completed:Once(function(state)
+		if state == Enum.PlaybackState.Completed then -- not when a newer burst took over
+			star.Visible = false
+		end
 	end)
 	shrink:Play()
-	hud.hpJolt.Scale = 1.06
-	TweenService:Create(hud.hpJolt, JOLT, { Scale = 1 }):Play()
 end
 
 function Hud.setHealth(hud: Hud, current: number, max: number)
 	local share, low = HudModel.health(current, max)
-	local colors = HudModel.healthColors(share)
+	local hit = current < hud.health -- a raised max HP shrinks the share too, but nothing hurt
+	hud.health = current
 	hud.hp.Text = HudModel.hpText(current)
-	hud.hpTag.Position = UDim2.new(0, HudModel.hpRight(share), 0.5, 0)
 	hud.hpFill.Size = UDim2.fromScale(share, 1)
 	hud.hpFill.Visible = share > 0
-	local track = hud.hpFill.Parent :: Frame
+	placeTag(hud);
+	(hud.hpTag:FindFirstChild("Heart") :: ImageLabel).Visible = share > 0
+	local colors = HudModel.healthColors(share)
+	local track, face = hud.hpFill.Parent :: Frame, hud.hpFill:FindFirstChild("Face") :: Frame
 	track.BackgroundColor3 = colors.empty
-	local bands = hud.hpFill:FindFirstChildOfClass("UIGradient") :: UIGradient
-	bands.Color = ColorSequence.new({ -- three flat comic bands, not a blend
-		ColorSequenceKeypoint.new(0, colors.top),
-		ColorSequenceKeypoint.new(0.13, colors.top),
-		ColorSequenceKeypoint.new(0.14, colors.main),
-		ColorSequenceKeypoint.new(0.76, colors.main),
-		ColorSequenceKeypoint.new(0.77, colors.bottom),
-		ColorSequenceKeypoint.new(1, colors.bottom),
+	local shine = colors.fill:Lerp(Color3.new(1, 1, 1), 0.35);
+	(face:FindFirstChildOfClass("UIGradient") :: UIGradient).Color = ColorSequence.new({ -- one hard band, no blend
+		ColorSequenceKeypoint.new(0, shine),
+		ColorSequenceKeypoint.new(0.3, shine),
+		ColorSequenceKeypoint.new(0.31, colors.fill),
+		ColorSequenceKeypoint.new(1, colors.fill),
 	})
 	setBeating(hud, low and share > 0 and not hud.options.reducedMotion)
 	local state = hud.chipTween and hud.chipTween.PlaybackState
@@ -552,15 +561,16 @@ function Hud.setHealth(hud: Hud, current: number, max: number)
 	end
 	-- A heal or Reduced Motion snaps the chunk; a hit leaves it showing the loss, then it slides down. Under steady
 	-- fire each hit retargets the moving chunk with no new hold, so it never freezes until the shooting stops.
-	if hud.options.reducedMotion or share >= hud.hpChip.Size.X.Scale then
+	local lost = hud.hpChip.Size.X.Scale - share
+	if hud.options.reducedMotion or lost <= 0 then
 		hud.hpChip.Size = UDim2.fromScale(share, 1)
 	else
 		local tween =
 			TweenService:Create(hud.hpChip, if moving then CHIP_FOLLOW else CHIP, { Size = UDim2.fromScale(share, 1) })
 		hud.chipTween = tween
 		tween:Play()
-		if not moving then
-			burst(hud, share) -- once per burst of fire, so it never flashes more than 3 times a second
+		if hit and not moving then
+			burst(hud, share, lost) -- once per burst of fire, so it never flashes more than 3 times a second
 		end
 	end
 end
@@ -703,6 +713,7 @@ end
 
 function Hud.destroy(hud: Hud)
 	Hud.hidePop(hud)
+	setBeating(hud, false)
 	hud.gui:Destroy()
 	hud.edgeGui:Destroy()
 end

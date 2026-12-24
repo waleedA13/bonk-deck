@@ -1,4 +1,4 @@
-"""Draws the health bar and hit flash pictures (#7, #23): heart, starburst, halftone tile, speed-line screen edge.
+"""Draws the health bar and hit flash pictures (#7, #23): heart, starburst, speed-line screen edge.
 
     python tools/art/hud/hit_art.py <out folder>
 
@@ -64,34 +64,24 @@ def starburst():
     return im.resize((256, 256), Image.LANCZOS)
 
 
-def dots():
-    """One repeat of a staggered dot grid, drawn 8 px wide: 2.7 px dots, 5.7 px apart."""
-    size, r = 64, 64 * 2.7 / 8 / 2
-    im = Image.new("L", (size * SS, size * SS))
-    d = ImageDraw.Draw(im)
-    for x, y in [(0, 0), (size, 0), (0, size), (size, size), (size / 2, size / 2)]:
-        d.ellipse([v * SS for v in (x - r, y - r, x + r, y + r)], fill=255)
-    out = Image.new("RGBA", (size, size), INK)
-    out.putalpha(im.resize((size, size), Image.LANCZOS))
-    return out
-
-
 def rgba(colour, alpha):
     return (*bytes.fromhex(colour[1:]), round(255 * alpha))
 
 
-def hurt_edge(width=1024, height=576, reach=0.192, seed=23):
-    """The red screen edge: a soft wash, then speed lines aimed at the centre. The middle 60 % is empty."""
+def hurt_edge(width=1024, height=576, seed=23):
+    """The red screen edge: a soft wash, then speed lines aimed at the centre. The middle 60 % is empty.
+
+    The side lines are short and faint in the middle third of the height, where enemies stand.
+    """
     rng = np.random.default_rng(seed)
     w, h = width * 2, height * 2
     x = np.minimum(np.arange(w) + 0.5, w - np.arange(w) - 0.5) / w
     y = np.minimum(np.arange(h) + 0.5, h - np.arange(h) - 0.5) / h
-    at, alpha = [0, 0.0422, 0.0883, 0.1498, reach], [0.76, 0.58, 0.30, 0.07, 0]
+    at, alpha = [0, 0.035, 0.08, 0.14, 0.18], [0.88, 0.66, 0.36, 0.10, 0]
     side, top = np.interp(x, at, alpha)[None, :], np.interp(y, at, alpha)[:, None]
-    wash = 1 - (1 - side) * (1 - top)
     im = np.zeros((h, w, 4), np.uint8)
     im[..., :3] = rgba("#FF092E", 1)[:3]
-    im[..., 3] = np.round(255 * wash)
+    im[..., 3] = np.round(255 * (1 - (1 - side) * (1 - top)))
     im = Image.fromarray(im, "RGBA")
     centre = np.array([w / 2, h / 2])
 
@@ -101,40 +91,37 @@ def hurt_edge(width=1024, height=576, reach=0.192, seed=23):
         im.alpha_composite(layer)
 
     count = 0
-    for edge, slots in (("top", 27), ("bottom", 27), ("left", 15), ("right", 15)):
+    for edge, slots, reach in (("top", 23, 0.19), ("bottom", 23, 0.19), ("left", 13, 0.17), ("right", 13, 0.17)):
         flat = edge in ("top", "bottom")
         along, deep = (w, h) if flat else (h, w)
         slot = along / slots
-        third = int(rng.integers(3))
         for k in range(slots):
             mid = (k + 0.5 + rng.uniform(-0.25, 0.25)) * slot
-            long = (k + third) % 3 == 0
-            length = deep * (rng.uniform(0.14, 0.186) if long else rng.uniform(0.054, 0.13))
-            base = 2 * rng.uniform(10, 35) * (1 if long else 0.8)
+            eye_level = not flat and 0.3 < mid / along < 0.7
+            length = deep * (0.06 if eye_level else reach * (rng.uniform(0.8, 1) if k % 2 else rng.uniform(0.4, 0.65)))
+            base = slot * rng.uniform(0.4, 0.75)
             wall = 0 if edge in ("top", "left") else deep
+            strong = 0.6 if eye_level else 1
 
             def on_edge(v):
                 return np.array([v, wall] if flat else [wall, v], float)
 
-            a, b = on_edge(mid - base / 2), on_edge(mid + base / 2)
-            aim = centre - on_edge(mid)
+            a, m, b = on_edge(mid - base / 2), on_edge(mid), on_edge(mid + base / 2)
+            aim = centre - m
             inward = abs(aim[1] if flat else aim[0])
 
             def tip(from_, depth):
-                return from_ + aim * (min(depth, reach * deep) / inward)
+                return from_ + aim * (depth / inward)
 
-            m = on_edge(mid)
-            wedge(a, b, tip(m, length), "#FF092E", 0.76)
-            wedge(a, a + (b - a) * 0.68, tip(a + (b - a) * 0.34, length * 0.64), "#CA0023", 0.50)
-            s = b + (b - a) / base * 7
-            wedge(s, s + (b - a) * 0.15, tip(s, length * 1.17), "#FF092E", 0.82)
-            if count % 3 != 2:
-                c = a + (b - a) * 0.74
-                wedge(c, c + (b - a) * 0.15, tip(c, length * 0.62), "#FFADA3", 0.76)
+            wedge(a, b, tip(m, length), "#FF092E", 0.72 * strong)
+            wedge(a, a + (b - a) * 0.6, tip(a + (b - a) * 0.3, length * 0.62), "#CA0023", 0.45 * strong)
+            if count % 3 == 1:  # a few pale cuts, for the comic look
+                c = a + (b - a) * 0.72
+                wedge(c, c + (b - a) * 0.12, tip(c, length * 0.6), "#FFADA3", 0.8 * strong)
             count += 1
 
     out = np.array(im.resize((width, height), Image.LANCZOS))
-    out[..., 3] = np.minimum(out[..., 3], round(255 * 0.9))
+    out[..., 3] = np.minimum(out[..., 3], round(255 * 0.88))
     out[round(height * 0.2) : round(height * 0.8), round(width * 0.2) : round(width * 0.8), 3] = 0
     out[out[..., 3] == 0] = (*rgba("#FF092E", 1)[:3], 0)  # red under the clear pixels, so scaling makes no dark rim
     return Image.fromarray(out, "RGBA")
@@ -146,7 +133,6 @@ if __name__ == "__main__":
     for name, picture in {
         "hp_heart": heart(),
         "hp_burst": starburst(),
-        "hp_dots": dots(),
         "hurt_edge": hurt_edge(),
     }.items():
         picture.save(folder / f"{name}.png")

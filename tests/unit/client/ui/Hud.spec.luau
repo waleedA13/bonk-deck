@@ -197,24 +197,49 @@ describe("Hud setters", function()
 			expect(hud.hp:IsDescendantOf(track)).toBe(true)
 			expect(hud.hpFill.Size.X.Scale).toBe(1)
 			expect(track.BackgroundColor3).toEqual(HudModel.healthColors(1).empty)
-			local full = (hud.hpFill:FindFirstChildOfClass("UIGradient") :: UIGradient).Color
+			local color = hud.hpFill:FindFirstChildWhichIsA("UIGradient", true) :: UIGradient
+			local full = color.Color
 			Hud.setHealth(hud, 20, 100)
 			expect(hud.hp.Text).toBe("20")
 			expect(hud.hpFill.Size.X.Scale).toBeCloseTo(0.2, 4)
 			expect(track.BackgroundColor3).toEqual(HudModel.healthColors(0.2).empty)
-			expect((hud.hpFill:FindFirstChildOfClass("UIGradient") :: UIGradient).Color).never.toEqual(full)
+			expect(color.Color).never.toEqual(full)
 		end
 	)
 
 	it("moves the heart and number with the end of the fill, and empties the bar at 0", function()
+		local heart = hud.hpTag:FindFirstChild("Heart") :: ImageLabel
 		Hud.setHealth(hud, 100, 100)
-		expect(hud.hpTag.Position.X.Offset).toBe(HudModel.hpRight(1))
+		expect(hud.hpTag.Position.X.Offset).toBe(HudModel.hpRight(1, hud.hpTrack))
 		Hud.setHealth(hud, 60, 100)
-		expect(hud.hpTag.Position.X.Offset).toBe(HudModel.hpRight(0.6))
+		expect(hud.hpTag.Position.X.Offset).toBe(HudModel.hpRight(0.6, hud.hpTrack))
 		expect(hud.hpFill.Visible).toBe(true)
+		expect(heart.Visible).toBe(true)
 		Hud.setHealth(hud, 0, 100)
 		expect(hud.hpFill.Visible).toBe(false)
+		expect(heart.Visible).toBe(false)
 		expect(hud.hp.Text).toBe("0")
+	end)
+
+	it("cuts one full-length pill for the fill and the damage chunk, so nothing pokes out at low health", function()
+		for _, window in { hud.hpFill, hud.hpChip } do
+			expect(window.ClipsDescendants).toBe(true)
+			local face = window:FindFirstChild("Face") :: Frame
+			for _, health in { 100, 5, 1 } do
+				Hud.setHealth(hud, health, 100)
+				expect(face.Size.X.Offset).toBe(hud.hpTrack)
+			end
+		end
+	end)
+
+	it("shortens the bar on a narrow phone and keeps the number on the end of the fill", function()
+		Hud.setHealth(hud, 90, 100)
+		Hud.applyScale(hud, Vector2.new(568, 320))
+		expect(hud.vitals.Size.X.Offset).toBe(HudModel.vitalsWidth(Vector2.new(568, 320)))
+		expect(hud.vitals.Size.X.Offset < HudModel.Sizes.Vitals.X).toBe(true)
+		expect(hud.hpTag.Position.X.Offset).toBe(HudModel.hpRight(0.9, hud.hpTrack))
+		Hud.applyScale(hud, Vector2.new(1280, 720))
+		expect(hud.vitals.Size.X.Offset).toBe(HudModel.Sizes.Vitals.X)
 	end)
 
 	it("keeps the bar still under Reduced Motion: no burst, no jolt, no heartbeat", function()
@@ -384,6 +409,28 @@ describe("Hud motion (Reduced Motion off)", function()
 		task.wait(0.5)
 		Hud.setHealth(moving, 100, 100) -- a heal is no hit
 		expect(moving.hpBurst.Visible).toBe(false)
+	end)
+
+	it("doesn't burst when only the maximum went up, or when too little was lost to fit the star", function()
+		Hud.setHealth(moving, 80, 100)
+		task.wait(0.8) -- the chunk has caught up
+		moving.hpBurst.Visible = false
+		Hud.setHealth(moving, 80, 130)
+		expect(moving.hpBurst.Visible).toBe(false)
+		expect(moving.hpJolt.Scale).toBeCloseTo(1, 3)
+		task.wait(0.8)
+		Hud.setHealth(moving, 76, 130)
+		expect(moving.hpBurst.Visible).toBe(false)
+		expect(moving.hpJolt.Scale > 1).toBe(true) -- the number still pops
+	end)
+
+	it("lets a new burst finish when it takes over from an old one", function()
+		Hud.setHealth(moving, 100, 100)
+		Hud.setHealth(moving, 80, 100)
+		Hud.setHealth(moving, 100, 100) -- healed at once: the chunk is back, the first star still shrinking
+		Hud.setHealth(moving, 80, 100)
+		task.wait()
+		expect(moving.hpBurst.Visible).toBe(true)
 	end)
 
 	it("beats the heart while health is low, and stops on a heal, at 0 and with Reduced Motion", function()
