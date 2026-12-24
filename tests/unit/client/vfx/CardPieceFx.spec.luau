@@ -235,9 +235,15 @@ describe("CardPieceFx", function()
 
 		-- A card that is taken away before it lands never bursts
 		CardPieceFx.hit("FF761C", 3, 0.5)
-		CardPieceFx.miss()
+		CardPieceFx.miss(os.clock() + 0.4)
 		CardPieceFx.step(os.clock() + 0.52)
 		expect(shown().Pop).toBeNil()
+		-- One that broke before the card that was taken away still does
+		CardPieceFx.hit("FF761C", 3, 0.5)
+		CardPieceFx.miss(os.clock() + 1)
+		CardPieceFx.step(os.clock() + 0.52)
+		expect(#shown().Pop).toBe(3)
+		CardPieceFx.step(os.clock() + 2)
 		camera.CFrame = before
 	end)
 

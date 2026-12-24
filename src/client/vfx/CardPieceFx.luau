@@ -386,11 +386,10 @@ function CardPieceFx.hit(tint: string, pips: number, delay: number)
 	run()
 end
 
--- The card on its way into your gun was taken away first: no burst.
-function CardPieceFx.miss()
-	local now = os.clock()
+-- The card that was to break at `breaksAt` (os.clock time) was taken away first: no burst. One that broke before keeps its.
+function CardPieceFx.miss(breaksAt: number)
 	for i = #hits, 1, -1 do
-		if hits[i].from > now then
+		if hits[i].from > breaksAt then
 			table.remove(hits, i)
 		end
 	end

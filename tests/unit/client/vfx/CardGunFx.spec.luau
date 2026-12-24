@@ -213,18 +213,22 @@ describe("CardGunFx", function()
 	end)
 
 	it("gives the gun its own shape back after two different cards hit it together", function()
-		local gun = newGun()
-		local plain = gun:FindFirstChild("Mesh") :: BasePart
-		for _, cardId in { "Zoomies", "MoonShoes", "ThiccSkin" } do
-			CardGunFx.play(cardId, WHO, true, 0, function()
-				return gun
-			end)
-			CardGunFx.stepAt(WHO, CardGunLook.CONTACT + 0.03) -- the next one lands on a gun already squashed
+		-- Both ways round: the card that lands second must also be the one that lets go last, in one of them
+		for _, order in { { "Zoomies", "MoonShoes" }, { "MoonShoes", "Zoomies" } } do
+			local gun = newGun()
+			local plain = gun:FindFirstChild("Mesh") :: BasePart
+			for _, cardId in order do
+				CardGunFx.play(cardId, WHO, true, 0, function()
+					return gun
+				end)
+				CardGunFx.stepAt(WHO, CardGunLook.CONTACT + 0.03) -- the next one lands on a gun already squashed
+			end
+			expect(plain.Size.Z).toBeLessThan(0.9)
+			CardGunFx.stepAt(WHO, CardGunLook.DONE + 0.1)
+			expect(plain.Size).toBe(Vector3.one)
+			expect(plain.CFrame).toBe(CFrame.identity)
+			CardGunFx.cancel(WHO)
 		end
-		expect(plain.Size.Z).toBeLessThan(0.9)
-		CardGunFx.stepAt(WHO, CardGunLook.DONE + 0.1)
-		expect(plain.Size).toBe(Vector3.one)
-		expect(plain.CFrame).toBe(CFrame.identity)
 	end)
 
 	it("does not hit the gun with a card that was taken away first, but keeps what it leaves", function()
@@ -233,7 +237,7 @@ describe("CardGunFx", function()
 		CardGunFx.play("ExtraCrispy", WHO, true, 0, function()
 			return gun
 		end)
-		CardGunFx.miss(WHO, CardGunLook.CONTACT - 0.1)
+		CardGunFx.miss(WHO, os.clock() + CardGunLook.CONTACT - 0.1)
 		CardGunFx.stepAt(WHO, CardGunLook.CONTACT + 0.03)
 		expect(gun:FindFirstChild("CardGunFlash")).toBeNil()
 		expect(plain.Size).toBe(Vector3.one)
@@ -244,7 +248,7 @@ describe("CardGunFx", function()
 		CardGunFx.play("Zoomies", WHO, true, 0, function()
 			return gun
 		end)
-		CardGunFx.miss(WHO, CardGunLook.CONTACT + 0.01)
+		CardGunFx.miss(WHO, os.clock() + CardGunLook.CONTACT + 0.05)
 		CardGunFx.stepAt(WHO, CardGunLook.CONTACT + 0.03)
 		expect(plain.Size.Z).toBeLessThan(0.9)
 	end)
