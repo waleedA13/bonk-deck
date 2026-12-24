@@ -17,6 +17,7 @@ export type Reject =
 	| "BadShotId"
 	| "BadOrigin"
 	| "BadDirection"
+	| "BadAim"
 	| "BadTime"
 	| "ShotIdNotNewer"
 	| "NotAlive"
@@ -31,13 +32,13 @@ export type Reject =
 	| "NotHeld" -- #177: a PickWeapon for a weapon the player holds no weapon card for
 
 -- A Fire payload after its shape and values were checked.
-export type Fire = { shotId: number, origin: Vector3, direction: Vector3, firedAt: number }
+export type Fire = { shotId: number, origin: Vector3, direction: Vector3, aim: Vector3?, firedAt: number }
 
 export type FireGate = { nextShotAt: number }
 export type Limit = { windowStart: number, count: number }
 
 local FIRE_KEYS = { shotId = true, origin = true, direction = true, firedAt = true }
-local FIRE_KEY_COUNT = 4
+local FIRE_KEY_COUNT = 4 -- `aim` (#221) comes on top and may be left out: bots aim from their real position
 
 local function isFinite(n: number): boolean
 	return n == n and n ~= math.huge and n ~= -math.huge
@@ -47,14 +48,21 @@ local function isFiniteVector(v: Vector3): boolean
 	return isFinite(v.X) and isFinite(v.Y) and isFinite(v.Z)
 end
 
--- True when `value` is a table with exactly the Fire keys. Stops counting past the expected number, so a huge
--- table costs no more than a small one.
+local function insideWorld(v: Vector3): boolean
+	local limit = CombatConfig.MaxCoordinate
+	return math.abs(v.X) <= limit and math.abs(v.Y) <= limit and math.abs(v.Z) <= limit
+end
+
+-- True when `value` is a table with exactly the Fire keys, `aim` or not. Stops counting past the expected number, so
+-- a huge table costs no more than a small one.
 local function hasFireKeys(value: { [any]: any }): boolean
 	local count = 0
 	for key in value do
-		count += 1
-		if count > FIRE_KEY_COUNT or not FIRE_KEYS[key] then
-			return false
+		if key ~= "aim" then
+			count += 1
+			if count > FIRE_KEY_COUNT or not FIRE_KEYS[key] then
+				return false
+			end
 		end
 	end
 	return count == FIRE_KEY_COUNT
@@ -79,11 +87,7 @@ function ShotRules.parseFire(value: unknown): (Fire?, Reject?)
 	end
 
 	local origin = t.origin
-	if typeof(origin) ~= "Vector3" or not isFiniteVector(origin) then
-		return nil, "BadOrigin"
-	end
-	local limit = CombatConfig.MaxCoordinate
-	if math.abs(origin.X) > limit or math.abs(origin.Y) > limit or math.abs(origin.Z) > limit then
+	if typeof(origin) ~= "Vector3" or not isFiniteVector(origin) or not insideWorld(origin) then
 		return nil, "BadOrigin"
 	end
 
@@ -96,12 +100,29 @@ function ShotRules.parseFire(value: unknown): (Fire?, Reject?)
 		return nil, "BadDirection"
 	end
 
+	local aim = t.aim
+	if aim ~= nil and (typeof(aim) ~= "Vector3" or not isFiniteVector(aim) or not insideWorld(aim)) then
+		return nil, "BadAim"
+	end
+
 	local firedAt = t.firedAt
 	if typeof(firedAt) ~= "number" or not isFinite(firedAt) then
 		return nil, "BadTime"
 	end
 
-	return { shotId = shotId, origin = origin, direction = direction.Unit, firedAt = firedAt }, nil
+	return { shotId = shotId, origin = origin, direction = direction.Unit, aim = aim :: Vector3?, firedAt = firedAt },
+		nil
+end
+
+-- The direction the server fires in (#221): from its own `chest` of the shooter to the point the client aimed at. Its
+-- copy of a moving player trails their screen by a few studs, so the client's `direction` from there would pass beside
+-- the target by that gap. A client may already pick any direction, so picking a point gives it nothing new. The
+-- client's `direction` stays when there is no point, or when it is within MinAimDistance of the chest.
+function ShotRules.aimDirection(chest: Vector3, direction: Vector3, aim: Vector3?): Vector3
+	if not aim or (aim - chest).Magnitude < CombatConfig.MinAimDistance then
+		return direction
+	end
+	return (aim - chest).Unit
 end
 
 -- A shot id must be newer than the player's last accepted one, by at most MaxShotIdGap. With none accepted yet (nil:

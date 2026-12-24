@@ -59,6 +59,16 @@ describe("SpectateRules.targets", function()
 		expect(list).toEqual({ 10, 30 })
 	end)
 
+	it("lists players before bots, so you watch a player first", function()
+		local list = SpectateRules.targets({
+			{ id = -1001, inRound = true },
+			{ id = 30, inRound = true },
+			{ id = -1002, inRound = true },
+			{ id = 10, inRound = true },
+		}, ME)
+		expect(list).toEqual({ 10, 30, -1002, -1001 })
+	end)
+
 	it("is empty when nobody else is standing", function()
 		expect(#SpectateRules.targets({ { id = ME, inRound = false } }, ME)).toBe(0)
 	end)
