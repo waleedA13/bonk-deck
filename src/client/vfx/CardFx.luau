@@ -66,6 +66,7 @@ type Face = {
 	part: Part, -- see-through: the card's face is on its near side
 	slab: Part, -- the card's body behind it, whose edges charge up
 	picture: Part?, -- yours only: the drawing, standing off the card
+	window: GuiObject?, -- the drawing's place on the card, which changes once the card's frame has loaded
 	glint: UIGradient,
 	art: Frame,
 	ghosts: { Part },
@@ -303,8 +304,14 @@ local function stepFaces()
 		if cf then
 			held.part.CFrame = cf
 			held.slab.CFrame = cf * CFrame.new(0, 0, -held.slab.Size.Z / 2 - 0.004)
-			if held.picture then
-				held.picture.CFrame = cf * CFrame.new(0, 0.085 * size.Y, PICTURE_OFF * size.X / FACE.X)
+			local picture, window = held.picture, held.window
+			if picture and window then
+				local w, h = window.Size.X.Scale, window.Size.Y.Scale
+				local surface = picture:FindFirstChildOfClass("SurfaceGui") :: SurfaceGui
+				surface.CanvasSize = Vector2.new(w * FACE_PIXELS.X, h * FACE_PIXELS.Y)
+				picture.Size = Vector3.new(w * size.X, h * size.Y, 0.001) * PICTURE_SIZE
+				picture.CFrame = cf
+					* CFrame.new(0, (0.5 - window.Position.Y.Scale - h / 2) * size.Y, PICTURE_OFF * size.X / FACE.X)
 			end
 			stepGhosts(held, held.space():ToObjectSpace(cf), now)
 		end
@@ -355,15 +362,15 @@ local function holdFace(
 
 	local own = key == OWN
 	local picture: Part? = nil
-	local window = art:FindFirstChild("ArtWindow", true)
+	local found = art:FindFirstChild("ArtWindow", true)
+	local window = if found and found:IsA("GuiObject") then found else nil
 	local drawing = window and window:FindFirstChild("Art")
 	if own and drawing and drawing:IsA("ImageLabel") and drawing.Image ~= "" then
 		-- shortcut: the flat drawing under it stays, hidden by the bigger one; only its shadow side shows from the edge
 		local off = block("CardPicture", INK, Enum.Material.SmoothPlastic)
 		off.Transparency = 1
-		off.Size = Vector3.new(0.8 * size.X, 0.45 * size.Y, 0.001) * PICTURE_SIZE
 		local copy = drawing:Clone()
-		copy.Parent = screenOn(off, Vector2.new(0.8 * FACE_PIXELS.X, 0.45 * FACE_PIXELS.Y))
+		copy.Parent = screenOn(off, FACE_PIXELS)
 		picture = off
 	end
 	local ghosts = {}
@@ -384,6 +391,7 @@ local function holdFace(
 		part = made,
 		slab = block("CardSlab", INK, Enum.Material.SmoothPlastic),
 		picture = picture,
+		window = window,
 		glint = glint,
 		art = art,
 		ghosts = ghosts,
