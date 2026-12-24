@@ -130,7 +130,7 @@ function AwardsLayout.split(name: string): (string, number, number)
 			local left, right = string.sub(name, 1, at - 1), string.sub(name, if space then at + 1 else at)
 			local em = math.max(AwardsLayout.em(left), AwardsLayout.em(right))
 			local capital = string.find(string.sub(name, at - 1, at), "^%l%u$") ~= nil
-			local score = math.max(em, WORD_EM) + em / 100 - (if space then 1.5 elseif capital then 1 else 0)
+			local score = math.max(em, WORD_EM) + em / 100 - (if space then 1.5 elseif capital then 0.6 else 0)
 			if score < best then
 				text, widest, best = `{left}\n{right}`, em, score
 			end
@@ -187,9 +187,10 @@ function AwardsLayout.cardWord(card: Rect, rows: Rows, word: string): number
 	return size
 end
 
--- The winner's name on its plate.
+-- The winner's name on its plate: in two lines where one would leave most of a big plate empty.
 function AwardsLayout.plateName(plate: Rect, name: string): (string, number)
-	return fitName(name, plate.Width - 0.3 * plate.Height, plate.Height, UiStyle.MinText)
+	local least = math.max(UiStyle.MinText, 0.35 * plate.Height)
+	return fitName(name, plate.Width - 0.2 * plate.Height, plate.Height, least)
 end
 
 -- The square a card's trophy fills.
@@ -235,7 +236,7 @@ local function fan(
 	local tilts = if compact then { 1, 2.5, 4 } else { 1.5, 4, 8 }
 	local lead = if compact then 1 else 1.15 -- how much bigger the player's own is
 	local most = if compact then (stage - head - gap) / 1.1 else 0.55 * stage / lead
-	local column = (if compact then 0.36 else 0.4) * stage -- what the winner keeps between the two sides
+	local column = (if compact then 0.33 else 0.4) * stage -- what the winner keeps between the two sides
 	local left = math.ceil(#names / 2)
 	local sides: { { number } } = { {}, {} }
 	for slot = left, 1, -1 do
@@ -257,7 +258,7 @@ local function fan(
 		end
 		local need, sizes = 0, 0
 		for _, slot in slots do
-			widths[slot] = math.max(widest(names[slot]), WORD_EM) * UiStyle.MinText + 6
+			widths[slot] = math.max(widest(names[slot]), WORD_EM) * UiStyle.MinText + 4.5
 			need += widths[slot]
 			sizes += size(slot)
 		end
@@ -317,11 +318,11 @@ function AwardsLayout.fit(safe: Vector2, names: { string }, mine: number?): Layo
 		winner = Rect.new(w / 2 - 0.36 * stage, 0, w / 2 + 0.36 * stage, stage),
 		big = around(w / 2, (if compact then 0.48 else 0.5) * stage, 0.6 * bigHeight, bigHeight),
 		title = if compact
-			then around(left + 0.3 * wide, head / 2 + 1, 0.53 * wide, head - 8)
-			else around(left + 0.55 * wide, 0.16 * stage, 0.76 * wide, 0.16 * stage),
+			then around(left + 0.29 * wide, head / 2 + 1, 0.52 * wide, head - 8)
+			else around(left + 0.55 * wide, 0.157 * stage, 0.76 * wide, 0.16 * stage),
 		name = if compact
-			then around(left + 0.79 * wide, head / 2 + 1, 0.4 * wide, 38)
-			else around(left + 0.77 * wide, 0.245 * stage + plate / 2, 0.42 * wide, plate),
+			then around(left + 0.78 * wide, head / 2 + 1, 0.42 * wide, 38)
+			else around(left + 0.77 * wide, 0.243 * stage + plate / 2, 0.42 * wide, plate),
 		stats = if compact
 			then {
 				around(right + 0.25 * wide, head / 2 - 1, 0.47 * wide, 34),

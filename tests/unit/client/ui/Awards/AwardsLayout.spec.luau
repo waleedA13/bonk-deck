@@ -34,6 +34,8 @@ local LONG = {
 	"QueenOfTheCafeteria7",
 }
 
+local PIXEL = 0.01 -- a Rect keeps 32-bit numbers, so equal edges come out a hair apart
+
 local function first(list: { string }, count: number): { string }
 	return table.move(list, 1, count, 1, {})
 end
@@ -140,7 +142,7 @@ describe("AwardsLayout.fit", function()
 			expect(l.winner.Height).toBeGreaterThanOrEqual(0.8 * safe.Y)
 			expect(inside(l.winner, safe)).toBe(true)
 			expect(middle(l.winner).X).toBeCloseTo(safe.X / 2, 3)
-			expect(l.winner.Max.Y).toBeLessThanOrEqual(l.floor)
+			expect(l.winner.Max.Y).toBeLessThanOrEqual(l.floor + PIXEL)
 			expect(l.big.Height).toBeGreaterThan(0.9 * l.winner.Height)
 			expect(math.abs(middle(l.big).X - safe.X / 2)).toBeLessThan(1)
 		end
@@ -191,9 +193,9 @@ describe("AwardsLayout.fit", function()
 					local text, size = AwardsLayout.cardName(card.rect, l.rows, names[i])
 					expect((string.gsub(text, "\n", ""))).toBe(names[i])
 					expect(size).toBeGreaterThanOrEqual(UiStyle.MinText)
-					local height = card.rect.Height * l.rows.name[2] + 0.001
+					local height = card.rect.Height * l.rows.name[2] + PIXEL
 					expect(#string.split(text, "\n") * size * AwardsLayout.LINE).toBeLessThanOrEqual(height)
-					expect(widest(text) * size).toBeLessThanOrEqual(card.rect.Width - 4)
+					expect(widest(text) * size).toBeLessThanOrEqual(card.rect.Width - 4 + PIXEL)
 					-- "knocked out" is the longest word, at its smallest
 					local word = AwardsLayout.em("knocked out") * UiStyle.MinText
 					expect(word).toBeLessThanOrEqual(card.rect.Width - 4)
@@ -234,12 +236,12 @@ describe("AwardsLayout.fit", function()
 			for _, card in l.cards do
 				local trophy = AwardsLayout.trophy(card.rect, l.rows)
 				expect(trophy.Height).toBeGreaterThanOrEqual(52)
-				expect(trophy.Width).toBe(trophy.Height)
+				expect(trophy.Width).toBeCloseTo(trophy.Height, 2)
 				expect(trophy.Min.Y).toBeLessThan(card.rect.Min.Y)
-				expect(trophy.Min.X).toBeGreaterThanOrEqual(card.rect.Min.X)
+				expect(trophy.Min.X).toBeGreaterThanOrEqual(card.rect.Min.X - PIXEL)
 				-- its foot may stand on the number's bump, the digits are lower
 				local digits = card.rect.Min.Y + (l.rows.number[1] + 0.2 * l.rows.number[2]) * card.rect.Height
-				expect(trophy.Min.Y + 0.9 * trophy.Height).toBeLessThanOrEqual(digits)
+				expect(trophy.Min.Y + 0.9 * trophy.Height).toBeLessThanOrEqual(digits + PIXEL)
 			end
 		end
 	end)
@@ -252,7 +254,7 @@ describe("AwardsLayout.fit", function()
 					local text, size = AwardsLayout.cardTitle(card.rect, l.rows, title)
 					expect(size).toBeGreaterThanOrEqual(UiStyle.MinText)
 					expect(#string.split(text, "\n")).toBeLessThanOrEqual(2)
-					expect(widest(text) * size).toBeLessThanOrEqual(card.rect.Width - 4)
+					expect(widest(text) * size).toBeLessThanOrEqual(card.rect.Width - 4 + PIXEL)
 				end
 			end
 		end
@@ -264,7 +266,7 @@ describe("AwardsLayout.fit", function()
 			for i, card in l.cards do
 				if i ~= 3 then
 					expect(l.cards[3].front).toBeGreaterThan(card.front)
-					expect(l.cards[3].rect.Height).toBeGreaterThanOrEqual(card.rect.Height)
+					expect(l.cards[3].rect.Height).toBeGreaterThanOrEqual(card.rect.Height - PIXEL)
 				end
 			end
 			expect(l.cards[2].front).toBeGreaterThan(l.cards[1].front)
@@ -311,6 +313,10 @@ describe("AwardsLayout.fit", function()
 				expect(widest(text) * size).toBeLessThanOrEqual(plate.Width)
 			end
 		end
+		-- on a PC it fills its plate
+		local plate = AwardsLayout.fit(Vector2.new(1366, 710), LONG, nil).name
+		local _, size = AwardsLayout.plateName(plate, LONG[1])
+		expect(size).toBeGreaterThanOrEqual(20)
 	end)
 
 	it("gives a longer name a wider card where room is short", function()

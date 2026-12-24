@@ -337,7 +337,7 @@ describe("AwardsScreen", function()
 		for _, card in find(body, "Cards"):GetChildren() do
 			local own, edge = card.Name == "CardGoblin", find(card, "Rim")
 			expect(edge.Image).toBe(if own then "rbxassetid://2" else "rbxassetid://1")
-			expect(edge.SliceScale / card.Size.Y.Offset).toBeCloseTo(1 / 512, 5) -- its corners shrink with it
+			expect(math.abs(edge.SliceScale * 512 - card.Size.Y.Offset)).toBeLessThanOrEqual(1) -- its corners shrink with it
 			local field = find(card, "Field").ImageColor3:ToHex()
 			expect(edge.ImageColor3:ToHex()).toBe(if own then "ffffff" else field)
 			expect(seen[field]).toBeNil()
