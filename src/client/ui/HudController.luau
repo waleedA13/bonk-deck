@@ -32,7 +32,7 @@ local StormWall = require(script.Parent.Parent.vfx.StormWall)
 local HudController = {}
 
 local RENDER_NAME = "BonkHud"
-local EDGE_MARGIN = 56 -- px from the screen edge for the warning arrow
+local EDGE_MARGIN = 56 -- px from the safe area's edge for the warning arrow
 -- InRound changes are drawn this late: the server clears it for everyone (the winner too) a moment before it sends
 -- the Draft phase, so drawing at once would flash the winner grey. Same wait as the spectator (Spectate.luau).
 local ROSTER_DELAY = 0.5
@@ -224,8 +224,8 @@ local function render(dt: number)
 	local camera = Workspace.CurrentCamera
 	if centre and radius and root and root.Parent and camera then
 		if StormMath.outside(centre, radius, root.Position) then
-			local point = camera:WorldToViewportPoint(Vector3.new(centre.X, root.Position.Y, centre.Z))
-			local at, angle, onScreen = StormMath.edgeArrow(point, camera.ViewportSize, EDGE_MARGIN)
+			local target = Vector3.new(centre.X, root.Position.Y, centre.Z)
+			local at, angle, onScreen = StormMath.screenArrow(camera, target, s.hud.edgeGui.AbsoluteSize, EDGE_MARGIN)
 			if onScreen then
 				Hud.setStormWarning(s.hud, true, nil, nil) -- the safe zone is in view: band only, no arrow
 			else
