@@ -3,6 +3,8 @@
 -- Enemy icons match the owned-card fan (style sheet): the compact UiKit card, one icon per card with a copy count.
 -- Spec: tests/unit/client/ui/CardIcons/CardIconsModel.spec.luau
 
+local StormMath = require(script.Parent.Parent.Parent.vfx.StormMath)
+
 local CardIconsModel = {}
 
 CardIconsModel.MAX_ICONS = 5 -- past this, the last slot becomes a "+n" chip
@@ -10,6 +12,7 @@ CardIconsModel.ICON = Vector2.new(30, 42) -- px, fixed so icons read the same at
 CardIconsModel.GAP = 3 -- px between icons
 CardIconsModel.FADE = 0.75 -- how far the round timer fades while icons are behind it
 CardIconsModel.MAX_DISTANCE = 120 -- studs; past this the billboard hides (clutter and cost)
+CardIconsModel.ARROW_MARGIN = 40 -- px from the edge of the Leader arrow's layer
 
 export type Icon = { cardId: string, count: number }
 export type Build = { order: { string }, counts: { [string]: number } }
@@ -78,6 +81,24 @@ function CardIconsModel.overlaps(rect: Rect, position: Vector2, size: Vector2): 
 	local a, b = rect.position, rect.position + rect.size
 	local c, d = position, position + size
 	return c.X < b.X and d.X > a.X and c.Y < b.Y and d.Y > a.Y
+end
+
+-- Where the Leader arrow goes in its layer (`corner`: the layer's AbsolutePosition), its rotation in degrees (0 =
+-- pointing right, 90 = down) and whether `target` is really on screen, not just clear of the margin. The arrow turns
+-- around the point the camera looks at: the middle of the whole screen, not of the layer, which starts under the top bar.
+function CardIconsModel.leaderArrow(
+	camera: Camera,
+	target: Vector3,
+	corner: Vector2,
+	size: Vector2
+): (Vector2, number, boolean)
+	local offset = Vector3.new(corner.X, corner.Y, 0)
+	-- screen space, under the top bar like the GUI
+	local point, onScreen = camera:WorldToScreenPoint(target)
+	local ahead = camera:WorldToScreenPoint(camera.CFrame.Position + camera.CFrame.LookVector) - offset
+	local look = Vector2.new(ahead.X, ahead.Y)
+	local at, angle = StormMath.edgeArrow(point - offset, size, CardIconsModel.ARROW_MARGIN, look)
+	return at, angle, onScreen
 end
 
 -- A transparency faded by `amount` (0 to 1) of FADE toward invisible.
