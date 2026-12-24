@@ -5,8 +5,10 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local Awards = StarterPlayer.StarterPlayerScripts.Client.ui.Awards
 local AwardRules = require(Awards.AwardRules)
+local AwardsLayout = require(Awards.AwardsLayout)
 local AwardsMotion = require(Awards.AwardsMotion)
 local AwardsPreview = require(Awards.AwardsPreview)
 local AwardsScreen = require(Awards.AwardsScreen)
@@ -213,6 +215,35 @@ describe("AwardsScreen", function()
 	local function find(from: Instance, name: string): any
 		return from:FindFirstChild(name, true)
 	end
+
+	it("keeps names, words and award titles clear of the edges they stand between", function()
+		for _, size in { PHONE, Vector2.new(1024, 550), Vector2.new(1024, 710), Vector2.new(1920, 1022) } do
+			for _, scenario in { "full", "longNames" } do
+				local moving, at, body = open(scenario, true, size)
+				at(6)
+				for _, row in { "Group1", "Group2", "Belt" } do
+					local trays = body:FindFirstChild(row)
+					for _, tray in (if trays then trays:GetChildren() else {}) :: { any } do
+						local width, height = tray.Size.X.Offset, tray.Size.Y.Offset
+						local edge, name = find(tray, "Chip").Position.X.Offset, find(tray, "Player")
+						local em = 0
+						for _, line in string.split(name.Text, "\n") do
+							em = math.max(em, AwardsLayout.em(line))
+						end
+						-- Only a name that would get too small to read may come nearer.
+						local gap = if name.TextSize <= UiStyle.MinText then -edge else 0.03 * height - 1 -- 1: whole px
+						expect((width - em * name.TextSize) / 2 - edge).toBeGreaterThanOrEqual(gap)
+						local title = tray:FindFirstChild("Award")
+						for _, label in (if title then { title, find(tray, "Word") } else {}) :: { any } do
+							expect(label.Position.X.Scale * width).toBeGreaterThan(edge)
+							expect((label.Position.X.Scale + label.Size.X.Scale) * width).toBeLessThan(width - edge)
+						end
+					end
+				end
+				moving:hide()
+			end
+		end
+	end)
 
 	it("shows a phone the awards big in two groups, the player's own in the middle of the last", function()
 		local moving, at, body = open("full")
