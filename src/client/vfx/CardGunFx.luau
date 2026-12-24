@@ -9,7 +9,7 @@
 --   * Seven more cards only flash the gun here; what they leave on it is CardPieceFx's (CardWearLook).
 --   * Nothing here moves or blocks the gun: it follows `gun()`, asked every frame, through swaps and respawns. Players
 --     and bots go by combatant id (Fighters), so a change outlives the body.
---   * Phones get no smoke, steam, light or soft fire and fewer bits. Reduce Motion: no white frames, no bits, a calm flame.
+--   * Phones get no smoke, steam or light and fewer bits. Reduce Motion: no white frames, no bits, a calm flame.
 -- Spec: tests/unit/client/vfx/CardGunFx.spec.luau
 local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -25,7 +25,6 @@ local CardGunFx = {}
 
 -- Empty until uploaded: a card with an empty picture stays off.
 CardGunFx.Images = {
-	flame = "", -- 4 x 4 flipbook, one 0.8 s loop
 	puff = "",
 	crumb = "",
 	spark = "",
@@ -38,9 +37,7 @@ local WORLD_MAGAZINE = 0.95
 -- with its star towards you (88%), and stays under the crosshair.
 local OWN_FORWARD = 0.25
 local OWN_LEAN = CFrame.Angles(0, 0, math.rad(-35)) * CFrame.Angles(0, math.rad(30), 0)
-local FLAME = 1.6 -- the soft fire's Size, in the gun's own studs
--- The fire's root is 0.38 of the picture under its middle, and Studio draws a particle twice its Size across (measured)
-local FLAME_ROOT = 0.76
+local EMBERS_UP = 1.1 -- the embers and the smoke leave the flame this many of the gun's own studs above its root
 local HOTTEST = 6 -- the cracks' EmissiveStrength at full heat
 local BOLT_OUT = 0.4 -- studs a bolt starts out of its socket
 local TIP_RISE = 0.62 -- studs a loose tip flies
@@ -53,8 +50,6 @@ local WARM = Color3.fromHex("FF9A3C")
 type Layer = { name: string, pc: number, phone: number }
 local LAYERS: { [string]: { Layer } } = {
 	ExtraCrispy = {
-		{ name = "flame", pc = 3, phone = 0 }, -- soft fire over the solid one
-		{ name = "whoosh", pc = 1, phone = 0 },
 		{ name = "embers", pc = 14, phone = 6 },
 		{ name = "smoke", pc = 5, phone = 0 },
 		{ name = "crumbs", pc = 12, phone = 6 },
@@ -65,19 +60,17 @@ local LAYERS: { [string]: { Layer } } = {
 		{ name = "dust", pc = 4, phone = 3 },
 	},
 }
-local NEEDS = { ExtraCrispy = { "flame", "puff", "crumb", "spark" }, BiggerMag = { "puff", "spark" } }
+local NEEDS = { ExtraCrispy = { "puff", "crumb", "spark" }, BiggerMag = { "puff", "spark" } }
 -- One-shot layers and when they go off
 local BURSTS: { [string]: { [string]: number } } = {
 	ExtraCrispy = {
-		whoosh = CardGunLook.REVEAL,
 		crumbs = CardGunLook.CONTACT + 0.1,
 		steam = CardGunLook.CONTACT + 0.25,
 	},
 	BiggerMag = { sparks = CardGunLook.LOCK, dust = CardGunLook.CONTACT + 0.25 },
 }
--- Layers that burn on, and from when (the whoosh covers the start)
-local BURNS: { [string]: number } =
-	{ flame = CardGunLook.REVEAL + 0.25, embers = CardGunLook.REVEAL, smoke = CardGunLook.REVEAL + 0.25 }
+-- Layers that burn on, and from when
+local BURNS: { [string]: number } = { embers = CardGunLook.REVEAL, smoke = CardGunLook.REVEAL + 0.25 }
 
 type Change = {
 	cardId: string,
@@ -158,35 +151,16 @@ local function emitter(name: string, s: number, count: number, change: Change): 
 		end
 		e.Size = curve(table.unpack(keys))
 	end
-	if name == "flame" or name == "whoosh" then
-		local whoosh = name == "whoosh"
-		e.LockedToPart = true
-		e.Orientation = Enum.ParticleOrientation.FacingCameraWorldUp
-		e.Speed = NumberRange.new(0)
-		e.LightEmission = 0.35
-		e.Lifetime = NumberRange.new(0.8)
-		e.Texture = CardGunFx.Images.flame
-		e.FlipbookLayout = Enum.ParticleFlipbookLayout.Grid4x4
-		e.FlipbookMode = Enum.ParticleFlipbookMode.Loop
-		e.FlipbookFramerate = NumberRange.new(20)
-		local big = FLAME * (if change.own then 1 else WORLD_FLAME)
-		if whoosh then
-			size({ 0, big * 0.3 }, { 0.2, big * 1.3 }, { 0.5, big }, { 1, big })
-			e.Transparency = curve({ 0, 0.4 }, { 0.6, 0.6 }, { 1, 1 })
-		else
-			size({ 0, big }, { 1, big })
-			e.Transparency = curve({ 0, 1 }, { 0.3, 0.7 }, { 0.7, 0.7 }, { 1, 1 })
-		end
-	elseif name == "embers" then
+	if name == "embers" then
 		e.Texture = CardGunFx.Images.spark
-		e.Color = ColorSequence.new(Color3.fromHex("FFE07A"), Color3.fromHex("FF5A12"))
-		e.LightEmission = 1
+		e.Color = ColorSequence.new(Color3.fromHex("FFD24A"), Color3.fromHex("E8741C"))
+		e.LightEmission = 0.2 -- added light washes them out against a pale wall
 		e.Lifetime = NumberRange.new(0.5, 0.9)
 		e.Speed = NumberRange.new(1.6 * s, 3.2 * s)
 		e.SpreadAngle = Vector2.new(28, 28)
 		e.Drag = 1.5
 		e.Orientation = Enum.ParticleOrientation.VelocityParallel
-		size({ 0, 0.16 }, { 1, 0 })
+		size({ 0, 0.2 }, { 1, 0 })
 	elseif name == "smoke" or name == "steam" then
 		local steam = name == "steam"
 		e.Texture = CardGunFx.Images.puff
@@ -504,7 +478,7 @@ local function stepChange(change: Change, elapsed: number)
 			at = muzzle.WorldPosition
 		end
 		root = at
-		at += Vector3.yAxis * FLAME * FLAME_ROOT * s * (if change.own then 1 else WORLD_FLAME)
+		at += Vector3.yAxis * EMBERS_UP * s * (if change.own then 1 else WORLD_FLAME)
 	end
 	rig.CFrame = CFrame.new(at)
 	local camera = Workspace.CurrentCamera

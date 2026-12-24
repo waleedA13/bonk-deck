@@ -72,7 +72,7 @@ describe("CardWearLook", function()
 					return CardWearLook.pieces(cardId, state({ t = t, own = own }))[1].sx
 				end
 				expect(size(0.07)).toBeGreaterThan(size(0.45))
-				expect(size(0.45)).toBeCloseTo(size(5))
+				expect(size(0.45)).toBeCloseTo(size(0.9))
 			end
 		end
 	end)
@@ -242,6 +242,41 @@ describe("CardWearLook", function()
 		expect(CardWearLook.shows(held, "Zoomies", 3)).toBe(true)
 		held.VampireFangs.own = false
 		expect(CardWearLook.shows(held, "VampireFangs", 3)).toBe(true)
+	end)
+
+	it(
+		"on your own gun a card lands big for a second, then settles small; on other players it keeps its size",
+		function()
+			for cardId in CardWearLook.CARDS do
+				local function size(t: number, own: boolean): number
+					return CardWearLook.pieces(cardId, state({ t = t, own = own }))[1].sx
+				end
+				expect(size(1, true)).toBeCloseTo(size(0.5, true))
+				expect(size(1.4, true)).toBeLessThan(size(1, true) * 0.7)
+				expect(size(60, true)).toBeCloseTo(size(1.4, true))
+				expect(size(60, false)).toBeCloseTo(size(0.5, false))
+				expect(CardWearLook.pieces(cardId, state({ t = 0, own = true, calm = true }))[1].sx).toBeCloseTo(
+					size(60, true)
+				)
+			end
+		end
+	)
+
+	it("settled cards sit on each gun's own top and sides, no two in one place", function()
+		for gun, body in CardWearLook.GUNS do
+			local spots: { [string]: any } = {}
+			for cardId in CardWearLook.CARDS do
+				local piece = CardWearLook.pieces(cardId, state({ own = true, gun = gun }))[1]
+				expect(piece.y).toBeLessThanOrEqual(body.stand)
+				expect(piece.y).toBeGreaterThan(body.top - 0.8)
+				expect(math.abs(piece.x)).toBeLessThan(body.side + 0.3)
+				for _, other in spots do
+					local far = (piece.x - other.x) ^ 2 + (piece.y - other.y) ^ 2 + (piece.z - other.z) ^ 2
+					expect(far).toBeGreaterThan(0.3 ^ 2)
+				end
+				spots[cardId] = piece
+			end
+		end
 	end)
 
 	it("gives every piece its own id and a sound size at every moment", function()

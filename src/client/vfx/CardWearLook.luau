@@ -3,7 +3,8 @@
 -- card does its work: Vampire Fangs' toy jaws bite with every hit, Moon Shoes' boots squash on a jump, Triple Jump's
 -- wings flap in the air, Rocket Noodles' strands shoot out, Spam Clicker's finger hits its button, Zoomies' fins stretch
 -- as you run, Thicc Skin's padding dents. In your own view it sits on your gun, on everyone else on the body, each card
--- in a place of its own, since one player can hold several. CardPieceFx draws the list.
+-- in a place of its own, since one player can hold several. On your gun it lands big, then settles to a small charm, so
+-- the gun stays in sight. CardPieceFx draws the list.
 -- Pure. Spec: tests/unit/client/vfx/CardWearLook.spec.luau
 
 local CardPieces = require(script.Parent.CardPieces)
@@ -29,7 +30,21 @@ export type State = {
 	own: boolean,
 	calm: boolean, -- Reduce Motion: everything stands still, only the fangs still nip a little
 	phone: boolean,
+	gun: string?, -- the weapon id of the gun it sits on; nil counts as the starter pistol
 }
+
+-- Measured on the models, in the gun's own studs: the body's top and side near the grip, the highest place something can
+-- stand on there (the Noodle's scope), and the back end that faces you
+type Gun = { top: number, side: number, stand: number, back: number }
+CardWearLook.GUNS = table.freeze({
+	StarterPistol = { top = 1.19, side = 0.31, stand = 1.19, back = 0.73 },
+	ChickenBlaster = { top = 1.62, side = 0.6, stand = 1.62, back = 0.73 },
+	NoodleSniper = { top = 1.15, side = 0.34, stand = 2, back = 1.2 },
+}) :: { [string]: Gun }
+
+local function gunOf(s: State): Gun
+	return CardWearLook.GUNS[s.gun or "StarterPistol"] or CardWearLook.GUNS.StarterPistol
+end
 
 local GROW: Curve = { { 0, 0.65 }, { 0.07, 1.15 }, { 0.15, 0.97 }, { 0.25, 1.03 }, { 0.4, 1 } }
 local INFLATE: Curve = { { 0, 0.4 }, { 0.09, 1.22 }, { 0.18, 0.93 }, { 0.29, 1.04 }, { 0.4, 1 } }
@@ -80,7 +95,7 @@ local function vampireFangs(list: { Piece }, s: State)
 	for _, name in { "FangTop", "FangLow" } do
 		local jaw = put(list, name, name, if s.own then "gun" else "LowerTorso", size * grown(s))
 		if s.own then
-			jaw.x, jaw.y, jaw.z, jaw.yaw = -0.04, 0.62, 0.5, 164
+			jaw.x, jaw.y, jaw.z, jaw.yaw = -0.04, 0.62, gunOf(s).back - 0.23, 164
 		else
 			jaw.ax, jaw.ay, jaw.az, jaw.yaw = -0.8, -0.1, -1.05, 34
 		end
@@ -270,6 +285,42 @@ CardWearLook.CARDS = table.freeze({
 	ThiccSkin = "PuffBall",
 }) :: { [string]: string }
 
+-- Where a card's charm sits once it is small: `out` studs from the gun's side on the left (nil: in the middle),
+-- `down` studs under its top (nil: standing on it), `z` along it (nil: on its back end). `pair`: one on each side.
+type Spot = { size: number, down: number?, z: number?, out: number?, pair: boolean? }
+local SPOTS: { [string]: Spot } = {
+	SpamClicker = { size = 0.5, z = 0.1 },
+	TripleJump = { size = 0.6, down = 0.16, z = -0.75, out = 0.02, pair = true },
+	VampireFangs = { size = 0.55, down = 0.45 },
+	MoonShoes = { size = 0.62, down = 0.62, z = 0.4, out = 0.12, pair = true },
+	RocketNoodles = { size = 0.42, down = 0.5, z = -1.05, out = 0.1 },
+	ThiccSkin = { size = 0.5, down = 0.62, z = -0.25, out = 0.06 },
+	Zoomies = { size = 0.6, down = 0.4, z = -0.5, out = 0, pair = true },
+}
+
+-- 0 big, 1 small and in its spot
+local SETTLE: Curve = { { 1, 0 }, { 1.22, 1.08 }, { 1.32, 1 } }
+
+local function settle(list: { Piece }, cardId: string, s: State)
+	local part = if s.calm then 1 else at(SETTLE, s.t)
+	if part == 0 then
+		return
+	end
+	local spot, gun = SPOTS[cardId], gunOf(s)
+	local size = 1 + (spot.size - 1) * part
+	local y, z = if spot.down then gun.top - spot.down else gun.stand, spot.z or gun.back
+	local first = { x = list[1].x, y = list[1].y, z = list[1].z }
+	for _, piece in list do
+		local from = if spot.pair then { x = piece.x, y = piece.y, z = piece.z } else first
+		local side = if spot.pair and piece.x > 0 then 1 else -1
+		local x = if spot.out then (gun.side + spot.out) * side else 0
+		piece.x = from.x + (x - from.x) * part + (piece.x - from.x) * size
+		piece.y = from.y + (y - from.y) * part + (piece.y - from.y) * size
+		piece.z = from.z + (z - from.z) * part + (piece.z - from.z) * size
+		piece.sx, piece.sy, piece.sz = piece.sx * size, piece.sy * size, piece.sz * size
+	end
+end
+
 -- What a card left on a player: `from` is when the gun changed, `did` when the card last did its work.
 export type Worn = { from: number, did: number, run: number, own: boolean }
 
@@ -292,6 +343,9 @@ function CardWearLook.pieces(cardId: string, s: State): { Piece }
 	local list: { Piece } = {}
 	if s.t >= 0 then
 		DRAW[cardId](list, s)
+		if s.own then
+			settle(list, cardId, s)
+		end
 	end
 	return list
 end

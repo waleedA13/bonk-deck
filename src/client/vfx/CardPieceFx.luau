@@ -199,6 +199,8 @@ end
 
 local function drawLooks(now: number, camera: Camera, calm: boolean, phone: boolean)
 	local dt = math.clamp(now - lastStep, 0, 0.1)
+	local gun = CardPieceFx.gun()
+	local weapon = if gun then string.gsub(gun.Name, "^Viewmodel_", "") else nil
 	lastStep = now
 	for id, held in worn do
 		local character = Fighters.find(id)
@@ -225,6 +227,7 @@ local function drawLooks(now: number, camera: Camera, calm: boolean, phone: bool
 				own = look.own,
 				calm = calm,
 				phone = phone or detail < 1,
+				gun = weapon,
 			})
 			for _, piece in pieces do
 				local key = `{id}{cardId}{piece.id}`
