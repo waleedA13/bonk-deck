@@ -151,9 +151,9 @@
     },
     "StarterPistol": {
       "name": "StarterPistol",
-      "tris": 1496,
-      "verts": 808,
-      "shells": 30,
+      "tris": 1284,
+      "verts": 690,
+      "shells": 26,
       "non_manifold_edges": 0,
       "loose_verts": 0,
       "loose_edges": 0,
@@ -187,15 +187,15 @@
         0.335
       ],
       "colour_area_share": {
-        "white": 0.245,
-        "sky_deep": 0.18,
-        "ink": 0.138,
-        "teal": 0.131,
-        "sky_dark": 0.125,
-        "teal_dark": 0.08,
-        "beak": 0.079,
-        "beak_dark": 0.015,
-        "hud": 0.007
+        "teal": 0.293,
+        "ink": 0.25,
+        "sky_deep": 0.172,
+        "beak": 0.073,
+        "white": 0.071,
+        "sky_dark": 0.069,
+        "teal_dark": 0.051,
+        "beak_dark": 0.013,
+        "hud": 0.008
       },
       "budget_tris": 1500,
       "within_budget": true,
@@ -217,7 +217,7 @@
       ],
       "clean": true,
       "export": {
-        "StarterPistol.glb": 95096
+        "StarterPistol.glb": 84160
       },
       "mesh_count": 1
     },
