@@ -87,7 +87,7 @@ function AwardsPreview.summary(scenario: string, me: number, myName: string): Aw
 			players[i] = line(l.id, l.name, { isBot = l.isBot, left = l.left })
 		end
 	elseif scenario == "longNames" then
-		-- Six people, six awards, six 20-letter names: the most the belt has to hold.
+		-- Six people, six awards, six 20-letter names: the most the cards have to hold.
 		winner = 1
 		players = {
 			line(1, "NoodleKingTheGreat20", { roundWins = 3, knockouts = 6 }),
