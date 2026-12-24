@@ -95,7 +95,10 @@ DeckBuilderScreen.CHIP_GAP = 0.03 -- of the chip row's width
 local BAR_GAP, BAR_EDGE = 5, 3 -- design px between two deck bars, and for the outline above and below them
 local POINT_WAIT = 0.12 -- s on a card before its panel shows, so a mouse crossing the page doesn't flash panels
 local HOLD_WAIT = 0.35 -- s a finger stays down before a tap is a hold
-local LONGEST_WORD = 59 -- real px: "(PLASTIC)", the longest word in a card's name, at the smallest text
+-- Real px at the smallest text: "(PLASTIC)", the longest word in most card names, and the two that are longer.
+local LONGEST_WORD = 59
+local WIDER_WORDS: { [string]: number } = { UNDERDOG = 66, CHARACTER = 73 }
+local PHONE_TEXT = 11 -- a name's smallest text on a phone: a whole word this small beats one broken in two at 14
 
 -- Rows of cards on a page.
 local function rowsOf(compact: boolean): number
@@ -239,7 +242,15 @@ local function fitTile(tile: Tile, compact: boolean, cardWidth: number)
 	local long = #string.split(tile.name.Text, " ") >= 3
 	local split = if compact then (if long then 0.28 else 0.43) elseif long then 0.5 else 0.55
 	local strip = if compact then 0.79 else 0.81
-	local wide = math.clamp(LONGEST_WORD / cardWidth, 0.92, 1.03)
+	local widest = LONGEST_WORD
+	for _, word in string.split(tile.name.Text, " ") do
+		widest = math.max(widest, WIDER_WORDS[word] or 0)
+	end
+	local wide = math.clamp(widest / cardWidth, 0.92, 1.07) -- past the card, but not past its outline
+	local limit = tile.name:FindFirstChildOfClass("UITextSizeConstraint")
+	if limit then
+		limit.MinTextSize = if compact then PHONE_TEXT else UiStyle.MinText
+	end
 	tile.window.Position = UDim2.fromScale(0.07, 0.05)
 	tile.window.Size = UDim2.fromScale(0.86, split - 0.05)
 	tile.name.Position = UDim2.fromScale((1 - wide) / 2, split + 0.015)
@@ -262,6 +273,7 @@ local function fitRow(row: Row, compact: boolean, height: number)
 	local limit = row.name:FindFirstChildOfClass("UITextSizeConstraint")
 	if limit then
 		limit.MaxTextSize = if compact then 19 else 24
+		limit.MinTextSize = if compact then PHONE_TEXT else UiStyle.MinText
 	end
 end
 

@@ -196,6 +196,29 @@ describe("DeckBuilderScreen", function()
 		end
 	end)
 
+	it("keeps the longest words of the pack cards whole on a phone", function()
+		-- CHARACTER is 72 px wide and UNDERDOG 65 at 14 px: at that size from the Galaxy A06 up, smaller below it
+		local words: { [string]: number } = { MainCharacterEnergy = 72, UnderdogArc = 65 }
+		for size, smallest in { [Vector2.new(669, 280)] = 14, [Vector2.new(568, 262)] = 11 } do
+			local gui, body = menuBody(size)
+			local screen = DeckBuilderScreen.new(body, parts(), NO_OP)
+			local owned = { level = 1, dupes = 0 }
+			local b = DeckBuilderModel.new({
+				ownedCards = { MainCharacterEnergy = owned, UnderdogArc = owned, Zoomies = owned },
+				decks = {},
+			})
+			DeckBuilderScreen.draw(screen, b, { text = "ADD 25 MORE CARDS", kind = "Problem", canSave = false })
+			local card = screen.grid.AbsoluteSize.X * screen.gridLayout.CellSize.X.Scale
+			for id, word in words do
+				local name = screen.tiles[id].name
+				expect(name.Size.X.Scale * card >= word * smallest / 14).toBe(true)
+				expect((name:FindFirstChildOfClass("UITextSizeConstraint") :: any).MinTextSize <= smallest).toBe(true)
+			end
+			expect(screen.tiles.Zoomies.name.Size.X.Scale < 1.03).toBe(true) -- the other names keep their room
+			gui:Destroy()
+		end
+	end)
+
 	it("keeps the deck bars big enough to tap on a small tablet", function()
 		local size = Vector2.new(1024, 542) -- real px free under the top bar: the PC layout, drawn small
 		local gui, body = menuBody(size)
