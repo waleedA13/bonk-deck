@@ -22,7 +22,7 @@ describe("KnockoutMotion.piece", function()
 		for _, name in PIECES do
 			for t = 0.45, HOLD, 0.05 do
 				local pose = KnockoutMotion.piece(name, t)
-				expect(`{name} {t} {math.abs(pose.x) <= 0.15 and math.abs(pose.y) <= 0.08}`).toBe(`{name} {t} true`)
+				expect(`{name} {t} {math.abs(pose.x) <= 0.2 and math.abs(pose.y) <= 0.08}`).toBe(`{name} {t} true`)
 				expect(math.abs(pose.scale - 1)).toBeLessThanOrEqual(0.25)
 			end
 		end

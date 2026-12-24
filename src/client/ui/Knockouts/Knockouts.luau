@@ -28,7 +28,7 @@ local Colors = UiStyle.Colors
 local CENTRE = Vector2.new(0.5, 0.5)
 local POP_UP_SECONDS = 0.97 -- slam and hold, before it leaves
 local LOOSE = 0.26 -- a loose star's size, in bursts
-local FACE_VIEW = 1.2 -- heads high: the head alone, a plume or a hat is part of it
+local FACE_VIEW = 1.35 -- heads high: the head alone, a plume or a hat is part of it
 local BODY_VIEW = 2.6 -- heads high: head and shoulders
 local OUTLINE = 1.12 -- how much bigger the ink behind a character is
 

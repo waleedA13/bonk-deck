@@ -70,7 +70,7 @@ function KnockoutLayout.card(safe: Vector2): Box
 	return box(
 		0,
 		(sizes.Margin + sizes.Pill.Y) * scale,
-		(safe.X + sizes.Pill.X * scale) / 2,
+		(safe.X + sizes.Pill.X * scale) / 2 - 3 * GAP, -- the feed's lines start right there on a phone
 		safe.Y - spectate.barOffset - spectate.barHeight - SpectateRules.CARD_GAP
 	)
 end
@@ -144,7 +144,7 @@ function KnockoutLayout.cardParts(size: Vector2): Parts
 			Words = inset(tag),
 			Name = part(origin, scale, 0.4, 0.36, 0.86, 0.67),
 			GunPlate = gunPlate,
-			Gun = part(origin, scale, 0.05, 0.6, 0.41, 1.03),
+			Gun = part(origin, scale, 0.04, 0.6, 0.39, 1.03),
 			GunName = part(origin, scale, 0.41, 0.765, 0.8, 0.925),
 			Star = part(origin, scale, 0.33, 0.12, 0.38, 0.29),
 			Sparkle = part(origin, scale, 0.83, 0.24, 0.87, 0.4),
