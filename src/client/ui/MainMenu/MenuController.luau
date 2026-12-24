@@ -24,6 +24,7 @@ local MenuModel = require(script.Parent.MenuModel)
 local MenuMotion = require(script.Parent.MenuMotion)
 local MenuIcons = require(script.Parent.MenuIcons)
 local MenuSounds = require(script.Parent.MenuSounds)
+local PacksController = require(script.Parent.Parent.Packs.PacksController)
 local SettingsController = require(script.Parent.Parent.Settings.SettingsController)
 local SkinPickerController = require(script.Parent.Parent.SkinPicker.SkinPickerController)
 local SettingsModel = require(script.Parent.Parent.Settings.SettingsModel)
@@ -57,7 +58,9 @@ end
 local function selectForGamepad(m: MainMenu.Menu)
 	local gamepad = UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
 	MainMenu.setHint(m, gamepad)
-	if gamepad then
+	if PacksController.isOpen() then -- it covers the menu (#111)
+		PacksController.refocus()
+	elseif gamepad then
 		GuiService.SelectedObject = MainMenu.firstButton(m)
 	end
 end
@@ -94,14 +97,21 @@ local function refreshMouse()
 	end
 end
 
-local function setHudVisible(visible: boolean)
-	GuiService.TouchControlsEnabled = visible
-	local playerGui = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
-	for _, name in { "Hud", "HudEdge", "TouchControls" } do
-		local gui = playerGui and playerGui:FindFirstChild(name)
+-- What the match draws all the time, over the world. These exist by now: the menu starts last (init.client.luau).
+function MenuController.showMatch(playerGui: Instance, visible: boolean)
+	for _, name in { "Hud", "HudEdge", "TouchControls", "KillFeed", "LeaderArrow" } do
+		local gui = playerGui:FindFirstChild(name)
 		if gui and gui:IsA("ScreenGui") then
 			gui.Enabled = visible
 		end
+	end
+end
+
+local function setHudVisible(visible: boolean)
+	GuiService.TouchControlsEnabled = visible
+	local playerGui = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
+	if playerGui then
+		MenuController.showMatch(playerGui, visible)
 	end
 	-- The match's old settings gear (#18) stays hidden: SETTINGS sits in the top bar beside MENU instead.
 	local gear = playerGui and playerGui:FindFirstChild("Settings") and playerGui.Settings:FindFirstChild("Gear")
@@ -219,7 +229,7 @@ local function raiseSettings(m: MainMenu.Menu)
 	local playerGui = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
 	local gui = playerGui and playerGui:FindFirstChild("Settings")
 	if gui and gui:IsA("ScreenGui") then
-		gui.DisplayOrder = math.max(gui.DisplayOrder, m.gui.DisplayOrder + 1)
+		gui.DisplayOrder = math.max(gui.DisplayOrder, m.gui.DisplayOrder + 5) -- over the pack screen (25) too
 	end
 end
 
@@ -365,9 +375,34 @@ function MenuController.setCard(info: UiKit.CardInfo?)
 	end
 end
 
+-- PACKS (#111) is on the Store page (owner's call 2026-12-20), as tall as the page icons: left of them on a
+-- phone, in the top left corner on a big screen, where the centred title needs the middle.
+-- Packs are earned, never sold: the screen it opens says so.
+function MenuController.placePacks(m: MainMenu.Menu, packs: GuiObject)
+	local tabs = m.tabs
+	local title = m.pages.Store:FindFirstChild("Title") :: TextLabel
+	local function place()
+		local y = tabs.Position.Y.Offset
+		-- No room for a title in the top left beside or under PACKS, and the lit Store icon names the page.
+		title.Visible = not m.titleLeft
+		if m.compact then
+			packs.AnchorPoint = Vector2.new(1, 0)
+			packs.Position = UDim2.new(1, tabs.Position.X.Offset - tabs.Size.X.Offset - 44, 0, y)
+		else
+			packs.AnchorPoint = Vector2.zero
+			packs.Position = UDim2.fromOffset(-tabs.Position.X.Offset + 20, y) -- 20: the pack sticks out on the left
+		end
+		packs.Size = UDim2.fromOffset(170, tabs.Size.Y.Offset)
+	end
+	tabs:GetPropertyChangedSignal("Position"):Connect(place)
+	tabs:GetPropertyChangedSignal("Size"):Connect(place)
+	title:GetPropertyChangedSignal("AnchorPoint"):Connect(place) -- a window made squarer moves only the titles
+	place()
+end
+
 function MenuController.start()
-	if menu then
-		return
+	if menu or Workspace:GetAttribute("PracticeRange") == true then
+		return -- #24: the Practice Range is its own place, and its exit pad leads back to the main place's menu
 	end
 	local player = Players.LocalPlayer
 	MenuMotion.reduced = GuiService.ReducedMotionEnabled
@@ -619,7 +654,8 @@ function MenuController.start()
 				skipIntro()
 				skipIntro = nil
 			end
-			if input.KeyCode == Enum.KeyCode.ButtonB and m.page ~= "Home" and not SettingsController.isOpen() then
+			local covered = SettingsController.isOpen() or PacksController.isOpen()
+			if input.KeyCode == Enum.KeyCode.ButtonB and m.page ~= "Home" and not covered then
 				MainMenu.showHome(m)
 				selectForGamepad(m)
 			end
@@ -652,6 +688,11 @@ function MenuController.start()
 			sound = nil,
 		})
 		MainMenu.setBrainCells(m, 1250)
+	end
+
+	local packs = PacksController.menuButton(m.pages.Store)
+	if packs then
+		MenuController.placePacks(m, packs)
 	end
 
 	MainMenu.setPlayer(m, player.DisplayName, nil)
