@@ -1,10 +1,10 @@
 --!strict
 -- Client sound output (#23) on the Audio API: AudioPlayer -> Wire -> AudioFader (one per slider) -> AudioDeviceOutput.
--- The Sfx and Announcer faders follow #18's sliders (local Player attributes SettingSfx, SettingAnnouncer, times
--- SettingMaster), so a slider at 0 mutes them at once. Hit sounds are 2D: your own hits at full volume, other
+-- The Sfx fader follows #18's slider (local Player attributes SettingSfx times SettingMaster), so a slider at 0
+-- mutes it at once. Hit sounds are 2D: your own hits at full volume, other
 -- players' quieter (HitFeel). One AudioPlayer per take, made by Sfx.preload at start, so the instance count stays fixed.
 -- shortcut: other players' hits are 2D, not positional; add an AudioEmitter per hit if playtests miss direction.
--- Every sound here is information with a visual twin (hitmarker, burst, kill feed, caption), so muting loses nothing.
+-- Every sound here is information with a visual twin (hitmarker, burst), so muting loses nothing.
 
 local Players = game:GetService("Players")
 local SoundService = game:GetService("SoundService")
@@ -15,13 +15,14 @@ local SoundManifest = require(script.Parent.SoundManifest)
 local Sfx = {}
 
 Sfx.FOLDER_NAME = "BonkSfx"
-local BUSES: { [string]: string } = table.freeze({ Sfx = "Sfx", Announcer = "Announcer" })
+local BUSES: { [string]: string } = table.freeze({ Sfx = "Sfx" })
 Sfx.BUSES = BUSES
 
 local folder: Folder? = nil
 local faders: { [string]: AudioFader } = {}
 local players: { [string]: { AudioPlayer } } = {}
 local bags: { [string]: SoundManifest.Bag } = {}
+local cuts: { [string]: number } = {} -- times Sfx.cut stopped a sound, so its late layers know not to start
 local rng = Random.new()
 local connections: { RBXScriptConnection } = {}
 
@@ -66,7 +67,7 @@ local function root(): Folder
 	applyVolumes()
 	local localPlayer = Players.LocalPlayer
 	if localPlayer then
-		for _, id in { "Master", "Sfx", "Announcer" } do
+		for _, id in { "Master", "Sfx" } do
 			local signal = localPlayer:GetAttributeChangedSignal(SettingsModel.attribute(id))
 			table.insert(connections, signal:Connect(applyVolumes))
 		end
@@ -74,7 +75,7 @@ local function root(): Folder
 	return created
 end
 
--- The fader a source should wire into (the Announcer wires its speech here).
+-- The fader a source outside SoundManifest wires into (the pack machine's looping hum, #111).
 function Sfx.bus(name: string): AudioFader
 	root()
 	return faders[name]
@@ -130,6 +131,7 @@ function Sfx.play(name: string, scale: number?): boolean
 	if sound == nil then
 		return false
 	end
+	local cut = cuts[name]
 	for i, part in SoundManifest.parts(sound) do
 		local key = partKey(name, i)
 		-- The take is picked now even for a delayed layer: after Sfx.stop, takes() would build the mixer again.
@@ -138,12 +140,31 @@ function Sfx.play(name: string, scale: number?): boolean
 		local region, volume = SoundManifest.playback(part, take)
 		local delay = if i == 1 then 0 else part.delay or 0
 		if delay > 0 then
-			task.delay(delay, start, list[take], part, region, volume * (scale or 1))
+			task.delay(delay, function()
+				if cuts[name] == cut then
+					start(list[take], part, region, volume * (scale or 1))
+				end
+			end)
 		else
 			start(list[take], part, region, volume * (scale or 1))
 		end
 	end
 	return true
+end
+
+-- Silences every take and layer of one sound, for a show the player skipped. Sfx.stop takes the whole mixer down.
+function Sfx.cut(name: string)
+	local sound = SoundManifest.Sounds[name]
+	if sound == nil then
+		return
+	end
+	cuts[name] = (cuts[name] or 0) + 1
+	for i in SoundManifest.parts(sound) do
+		local list: { AudioPlayer } = players[partKey(name, i)] or {}
+		for _, player in list do
+			player:Stop()
+		end
+	end
 end
 
 function Sfx.stop()
