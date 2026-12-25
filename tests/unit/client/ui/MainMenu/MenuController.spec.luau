@@ -55,13 +55,12 @@ describe("MenuController.rangeEntry", function()
 end)
 
 describe("MenuController.followNewModes", function()
-	-- Whether the Practice Range card wears NEW for each value of the player's SeenWarmup.
-	local function newTags(locked: boolean): { boolean }
+	it("tags the Practice Range NEW only once the save says you have not been there", function()
 		local parent = Instance.new("Folder")
 		parent.Parent = workspace
 		local menu = MainMenu.new(
 			parent,
-			MenuModel.withLocked(MenuModel.MODES, { PracticeRange = locked }),
+			MenuModel.MODES,
 			{ play = function() end, skins = function() end, settings = function() end }
 		)
 		local tag: GuiObject
@@ -81,15 +80,7 @@ describe("MenuController.followNewModes", function()
 		MenuController.stop()
 		MainMenu.destroy(menu)
 		parent:Destroy()
-		return seen
-	end
-
-	it("tags the Practice Range NEW only once the save says you have not been there", function()
-		expect(newTags(false)).toEqual({ false, true, false })
-	end)
-
-	it("never tags a SOON card NEW", function()
-		expect(newTags(true)).toEqual({ false, false, false })
+		expect(seen).toEqual({ false, true, false })
 	end)
 end)
 

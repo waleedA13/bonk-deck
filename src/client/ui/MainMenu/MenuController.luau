@@ -333,13 +333,12 @@ local function followSkin(m: MainMenu.Menu)
 	table.insert(connections, player:GetAttributeChangedSignal("EquippedSkin"):Connect(update))
 end
 
--- Each open mode card with `newUntil` wears NEW while that Player attribute is false (#24 sets SeenWarmup). Unset means
+-- Each mode card with `newUntil` wears NEW while that Player attribute is false (#24 sets SeenWarmup). Unset means
 -- the save is still loading, so no tag yet.
 function MenuController.followNewModes(m: MainMenu.Menu, player: Instance)
-	for _, card in m.cards do
-		local mode = card.mode
+	for _, mode in MenuModel.MODES do
 		local attribute = mode.newUntil
-		if attribute and mode.enabled then
+		if attribute then
 			local function update()
 				MainMenu.setModeNew(m, mode.id, player:GetAttribute(attribute) == false)
 			end
