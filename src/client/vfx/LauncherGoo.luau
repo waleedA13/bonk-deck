@@ -2,7 +2,7 @@
 -- Draws the jelly's blast and splat (#157) from LauncherGooModel's shapes: parts made once per launcher and reused, so a
 -- launch creates nothing. Every piece is one of the art's meshes (ReplicatedStorage.Weapons, white parts), which carries its
 -- own look: two flat pinks and a glint painted on, and an ink outline modelled round it (a slightly bigger shell, inside
--- out). So nothing is tinted here. Without them a piece is a plain ball, and there are no sheets. No lights, no collisions,
+-- out). So nothing is tinted here. Without them a piece is a plain ball, and there is no wave. No lights, no collisions,
 -- no queries.
 -- Spec: tests/unit/client/vfx/LauncherFx.spec.luau
 
@@ -13,10 +13,10 @@ local LauncherGooModel = require(script.Parent.LauncherGooModel)
 
 local LauncherGoo = {}
 
--- Models with one MeshPart `Mesh`, as the other projectiles. Base on the floor side, the sheet's curl towards its front.
-LauncherGoo.SHEET_PREFAB = "JellyFold"
+-- Models with one MeshPart `Mesh`, as the other projectiles. Base on the floor side, the wave's curl towards its front.
+LauncherGoo.WAVE_PREFAB = "JellyFold"
 LauncherGoo.PUDDLE_PREFAB = "JellyPuddle"
-LauncherGoo.DROP_PREFAB = "JellyDrop" -- stretched, it is a strand too
+LauncherGoo.DROP_PREFAB = "JellyDrop" -- its heavy end to the front
 -- Deeper than the ring's BerryMilk, which reads as chewing gum on something this big. Not red: a red splat reads as blood.
 LauncherGoo.COLOR = Color3.fromHex("#FA5091") -- the light one of the two painted pinks: spray, sparks and stand-ins
 local THIN = 0.05 -- a part can't be thinner
@@ -25,13 +25,12 @@ export type Goo = {
 	folder: Folder,
 	jelly: BasePart, -- the one that flew: it is the blast's middle, then the splat's mound
 	puddle: BasePart,
-	sheets: { BasePart },
-	bridges: { BasePart },
+	wave: BasePart?,
 	drops: { BasePart },
 	-- Set once at the landing, so nothing pops while the camera moves.
 	at: CFrame,
 	view: LauncherGooModel.View,
-	shares: { number },
+	share: number, -- of the wave
 	flying: { boolean },
 	still: boolean, -- the splat has settled and isn't shrinking yet: nothing to move
 }
@@ -84,17 +83,17 @@ function LauncherGoo.new(name: string, jelly: BasePart, counts: LauncherFxModel.
 		end
 		return parts
 	end
-	local torn = meshOf(LauncherGoo.SHEET_PREFAB) ~= nil -- a ball that tall is no torn sheet: better none
+	-- A ball that tall is no wave: better none.
+	local wave = if meshOf(LauncherGoo.WAVE_PREFAB) then set("Wave", 1, LauncherGoo.WAVE_PREFAB)[1] else nil
 	return {
 		folder = folder,
 		jelly = jelly,
 		puddle = set("Puddle", 1, LauncherGoo.PUDDLE_PREFAB)[1],
-		sheets = set("Sheet", if torn then counts.sheets else 0, LauncherGoo.SHEET_PREFAB),
-		bridges = set("Bridge", if torn then counts.bridges else 0, LauncherGoo.DROP_PREFAB),
+		wave = wave,
 		drops = set("Drop", counts.drops, LauncherGoo.DROP_PREFAB),
 		at = CFrame.identity,
 		view = LauncherGooModel.view(math.huge),
-		shares = {},
+		share = 1,
 		flying = {},
 		still = false,
 	}
@@ -140,9 +139,7 @@ function LauncherGoo.land(goo: Goo, at: CFrame, camera: Vector3?)
 	local toward = if away.Magnitude > 0.01 then away.Unit else Vector3.zero
 	goo.at = at
 	goo.view = LauncherGooModel.view(if camera then away.Magnitude else math.huge)
-	for i in goo.sheets do
-		goo.shares[i] = LauncherGooModel.share(goo.view, i, toward)
-	end
+	goo.share = LauncherGooModel.share(goo.view, toward)
 	for i in goo.drops do
 		goo.flying[i] = LauncherGooModel.flies(goo.view, i, toward)
 	end
@@ -158,11 +155,8 @@ function LauncherGoo.splat(goo: Goo, t: number, alpha: number, radius: number, c
 	local at, scale = goo.at, radius / LauncherGooModel.RADIUS * LauncherGooModel.shrink(alpha)
 	show(goo.jelly, at, LauncherGooModel.core(t, goo.view, calm), scale)
 	show(goo.puddle, at, LauncherGooModel.puddle(t, calm), scale)
-	for i, part in goo.sheets do
-		show(part, at, if calm then nil else LauncherGooModel.sheet(i, t, goo.shares[i]), scale)
-	end
-	for i, part in goo.bridges do
-		show(part, at, if calm then nil else LauncherGooModel.bridge(i, t, goo.shares[i], goo.flying[i]), scale)
+	if goo.wave then
+		show(goo.wave, at, if calm then nil else LauncherGooModel.wave(t, goo.share), scale)
 	end
 	for i, part in goo.drops do
 		show(part, at, LauncherGooModel.drop(i, t, goo.flying[i], calm), scale)

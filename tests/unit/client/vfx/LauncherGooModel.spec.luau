@@ -14,19 +14,6 @@ local ORIGIN, LANDING = Vector3.new(0, 6, 0), Vector3.new(0, 0, 40)
 local PAYLOAD = { origin = ORIGIN, landing = LANDING }
 local FAR = Goo.view(40)
 
--- How far from the landing a shape's footprint reaches over the floor: its box for a mesh, its curve for a ball.
-local function boxReach(blob: any): number
-	local axes = CFrame.lookAt(Vector3.zero, blob.along)
-	local side = axes.RightVector * blob.size.X / 2
-	local front = axes.LookVector * blob.size.Z / 2
-	local furthest = 0
-	for _, corner in { side + front, side - front, front - side, -side - front } do
-		local at = blob.offset + corner
-		furthest = math.max(furthest, Vector3.new(at.X, 0, at.Z).Magnitude)
-	end
-	return furthest
-end
-
 -- A ball's width along each of the world's axes, however it is turned.
 local function spans(blob: any): Vector3
 	local axes = CFrame.lookAt(Vector3.zero, blob.along)
@@ -160,76 +147,110 @@ describe("LauncherGooModel.core", function()
 	end)
 end)
 
-describe("LauncherGooModel.sheet", function()
-	it("throws up one tall sheet and lower ones, all over in 0.36 s", function()
-		local tallest = {}
-		for i = 1, Goo.SHEETS do
-			expect(Goo.sheet(i, 0, 1)).toBeNil()
-			expect(Goo.sheet(i, 0.36, 1)).toBeNil()
-			local top = 0
-			for step = 0, 360 do
-				local blob = Goo.sheet(i, step / 1000, 1)
-				top = math.max(top, if blob then blob.size.Y else 0)
+describe("LauncherGooModel.wave", function()
+	-- The box round the wave, as the corners that are not under the floor.
+	local function corners(blob: any): { Vector3 }
+		if blob == nil then
+			return {}
+		end
+		local axes = CFrame.lookAt(Vector3.zero, blob.along)
+		local found = {}
+		for x = -1, 1, 2 do
+			for y = -1, 1, 2 do
+				for z = -1, 1, 2 do
+					local at = blob.offset + axes:VectorToWorldSpace(Vector3.new(x, y, z) * blob.size / 2)
+					if at.Y > -0.01 then
+						table.insert(found, at)
+					end
+				end
 			end
-			table.insert(tallest, top)
 		end
-		expect(tallest[1]).toBeGreaterThan(9)
-		for i = 2, #tallest do
-			expect(tallest[i]).toBeLessThan(tallest[1] * 0.75)
+		return found
+	end
+
+	local function top(t: number): number
+		local blob = Goo.wave(t, 1)
+		local highest = 0
+		for _, at in corners(blob) do
+			highest = math.max(highest, at.Y)
 		end
+		return highest
+	end
+
+	it("shoots up to its full height by 0.12 s and is all gone by 0.36 s", function()
+		expect(Goo.wave(0, 1)).toBeNil()
+		expect(Goo.wave(0.36, 1)).toBeNil()
+		expect(top(0.12)).toBeGreaterThan(9)
+		expect(top(0.05)).toBeLessThan(top(0.12) * 0.6)
+		expect(top(0.2)).toBeLessThan(6.6)
+		expect(top(0.28)).toBeLessThan(2.6) -- of its box: the wave in it is lower
+	end)
+
+	it("falls by tipping its lip over into the puddle, not by getting shorter where it stands", function()
+		local before = -1
+		for step = 12, 35 do
+			local blob = Goo.wave(step / 100, 1) :: any
+			expect(-blob.along.Y).toBeGreaterThan(before)
+			before = -blob.along.Y
+		end
+		expect((Goo.wave(0.05, 1) :: any).along.Y).toBeGreaterThan(0.1) -- stretched up and back before it curls
+		expect((Goo.wave(0.12, 1) :: any).along.Y).toBeCloseTo(0, 5)
+		expect((Goo.wave(0.24, 1) :: any).along.Y).toBeLessThan(-0.8)
+	end)
+
+	it("keeps its foot planted in the puddle all the way", function()
+		local planted: Vector3? = nil
+		for step = 4, 35 do
+			local blob = Goo.wave(step / 100, 1) :: any
+			local axes = CFrame.lookAt(Vector3.zero, blob.along)
+			local foot = blob.offset + axes:VectorToWorldSpace(Goo.FOOT * blob.size)
+			expect(foot.Y).toBeCloseTo(0, 4)
+			expect((foot - (planted or foot)).Magnitude).toBeCloseTo(0, 4)
+			planted = foot
+		end
+		expect((planted :: Vector3).Magnitude).toBeLessThan(2)
 	end)
 
 	it("stands taller than a player for under 0.2 s", function()
 		local tall = 0
 		for step = 0, 360 do
-			for i = 1, Goo.SHEETS do
-				local blob = Goo.sheet(i, step / 1000, 1)
-				if blob and blob.size.Y > 5.5 then
-					tall += 1
-					break
-				end
-			end
+			tall += if top(step / 1000) > 5.5 then 1 else 0
 		end
 		expect(tall).toBeLessThan(200)
 	end)
 
 	it("never reaches past the server's ring", function()
-		for i = 1, Goo.SHEETS do
-			for step = 0, 72 do
-				local blob = Goo.sheet(i, step / 200, 1)
-				expect(if blob then boxReach(blob) else 0).toBeLessThanOrEqual(RADIUS)
+		for step = 0, 72 do
+			local blob = Goo.wave(step / 200, 1)
+			for _, at in corners(blob) do
+				expect(Vector3.new(at.X, 0, at.Z).Magnitude).toBeLessThanOrEqual(RADIUS)
 			end
 		end
 	end)
 
-	it("stands in the puddle, not on the bare floor", function()
-		local tallest = Goo.sheet(1, 0.12, 1) :: any
-		expect(boxReach(tallest)).toBeLessThan(Goo.puddle(0.12, false).size.X / 2)
-	end)
-
 	it("is lower for a smaller share and gone at none", function()
-		expect((Goo.sheet(1, 0.12, 0.5) :: any).size.Y).toBeLessThan((Goo.sheet(1, 0.12, 1) :: any).size.Y * 0.6)
-		expect(Goo.sheet(1, 0.12, 0)).toBeNil()
+		expect((Goo.wave(0.12, 0.5) :: any).size.Y).toBeLessThan((Goo.wave(0.12, 1) :: any).size.Y * 0.6)
+		expect(Goo.wave(0.12, 0)).toBeNil()
 	end)
 end)
 
 describe("LauncherGooModel.view", function()
-	-- Which way sheet 1 and drop 1 stand, so the camera can be put in front of or behind them.
-	local sheet = (Goo.sheet(1, 0.12, 1) :: any).offset
+	-- Which way the wave and drop 1 stand, so the camera can be put in front of or behind them.
+	local wave = (Goo.wave(0.12, 1) :: any).offset
 	local drop = (Goo.drop(1, 1.2, true, false) :: any).offset
-	local toSheet, toDrop = Vector3.new(sheet.X, 0, sheet.Z).Unit, drop.Unit
+	local toWave, toDrop = Vector3.new(wave.X, 0, wave.Z).Unit, drop.Unit
 
 	it("hides what stands between a near camera and the landing, and shows everything from far away", function()
 		for _, distance in { 0, 5, 10 } do
-			expect(Goo.share(Goo.view(distance), 1, toSheet)).toBe(0)
+			expect(Goo.share(Goo.view(distance), toWave)).toBe(0)
 			expect(Goo.flies(Goo.view(distance), 1, toDrop)).toBe(false)
 		end
-		local beyond = Goo.share(Goo.view(5), 1, -toSheet)
+		local beyond = Goo.share(Goo.view(5), -toWave)
 		expect(beyond).toBeGreaterThan(0)
 		expect(beyond).toBeLessThan(1)
 		expect(Goo.flies(Goo.view(5), 1, -toDrop)).toBe(true)
 		expect(Goo.flies(Goo.view(1), 1, -toDrop)).toBe(false)
-		expect(Goo.share(FAR, 1, toSheet)).toBe(1)
+		expect(Goo.share(FAR, toWave)).toBe(1)
 		expect(Goo.flies(FAR, 1, toDrop)).toBe(true)
 	end)
 
@@ -246,7 +267,7 @@ describe("LauncherGooModel.view", function()
 end)
 
 describe("LauncherGooModel.burst", function()
-	local most = { sheets = 3, bridges = 2, drops = 5, spray = 6, sparks = 3 }
+	local most = { drops = 9, spray = 6, sparks = 3 }
 
 	it("never goes over the device's counts, nor over what a near camera may see", function()
 		expect(Goo.burst(most, Goo.view(100), false)).toEqual({ Splat = 6, Spark = 3, Flash = 1 })
@@ -272,28 +293,45 @@ describe("LauncherGooModel.drop", function()
 	it("is drawn out along its path, more the faster it goes, not hung upright like an egg", function()
 		for i = 1, Goo.DROPS do
 			local longest, shortest = 0, math.huge
-			for step = 260, 660 do
+			for step = 80, 660 do
 				local blob = Goo.drop(i, step / 1000, true, false) :: any
 				local later = Goo.drop(i, step / 1000 + 0.001, true, false) :: any
-				if later == nil or later.offset.Y < 0.01 then
+				if blob and (later == nil or later.offset.Y < 0.01) then
 					break -- on the floor
+				elseif blob then
+					local path = (later.offset - blob.offset).Unit
+					expect(blob.along:Dot(path)).toBeGreaterThan(0.99)
+					local long = blob.size.Z / blob.size.X
+					longest, shortest = math.max(longest, long), math.min(shortest, long)
 				end
-				local path = (later.offset - blob.offset).Unit
-				expect(blob.along:Dot(path)).toBeGreaterThan(0.99)
-				longest, shortest = math.max(longest, blob.size.Z), math.min(shortest, blob.size.Z)
 			end
-			expect(longest).toBeGreaterThan(shortest * 1.3)
+			expect(longest).toBeGreaterThan(shortest * 1.2)
 		end
 	end)
 
-	it("tears the first one off under the wave's lip while that stands: on its face it looks like an eye", function()
-		for step = 0, 30 do
-			local t = step / 200
-			local drop, wave = Goo.drop(1, t, true, false), Goo.sheet(1, t, 1)
-			if drop and wave then
-				expect(drop.offset.Y).toBeLessThan(wave.offset.Y + wave.size.Y * 0.1)
-			end
+	it("throws none across the wave's face: a drop in front of it looks like an eye", function()
+		local face = (Goo.wave(0.12, 1) :: any).along
+		for i = 1, Goo.DROPS do
+			local down = (Goo.drop(i, 0.21, true, false) or Goo.drop(i, 0.25, true, false)) :: any
+			expect(Vector3.new(down.offset.X, 0, down.offset.Z).Unit:Dot(face)).toBeLessThan(0.75)
 		end
+	end)
+
+	it("comes in three sizes, long rather than round, and some still fall when the wave is down", function()
+		local widths, late = {}, 0
+		for i = 1, Goo.DROPS do
+			local blob = Goo.drop(i, 0.24, true, false) :: any
+			expect(blob.size.Z).toBeGreaterThan(blob.size.X * 1.4)
+			widths[math.round(blob.size.X * 100)] = true
+			local then_ = Goo.drop(i, 0.36, true, false)
+			late += if then_ and then_.offset.Y > 1 then 1 else 0
+		end
+		local sizes = 0
+		for _ in widths do
+			sizes += 1
+		end
+		expect(sizes).toBe(3)
+		expect(late).toBeGreaterThan(2)
 	end)
 
 	it("moves smoothly from tearing off to the floor", function()
@@ -331,34 +369,6 @@ describe("LauncherGooModel.drop", function()
 			end
 			local shown, flown = Goo.drop(1, 1.2, calm, calm) :: any, Goo.drop(1, 1.2, true, false) :: any
 			expect((shown.offset - flown.offset).Magnitude).toBeCloseTo(0, 5)
-		end
-	end)
-end)
-
-describe("LauncherGooModel.bridge", function()
-	it("hangs between a sheet and its drop, inside the ring, and only while both are there", function()
-		local seen = 0
-		for i = 1, Goo.BRIDGES do
-			for step = 0, 120 do
-				local t = step / 200
-				local blob = Goo.bridge(i, t, 1, true)
-				if blob then
-					seen += 1
-					expect(Goo.sheet(i, t, 1)).never.toBeNil()
-					expect(Goo.drop(i, t, true, false)).never.toBeNil()
-					expect(ballReach(blob)).toBeLessThanOrEqual(RADIUS)
-				end
-				expect(Goo.bridge(i, t, 1, false)).toBeNil()
-				expect(Goo.bridge(i, t, 0.35, true)).toBeNil()
-			end
-		end
-		expect(seen).toBeGreaterThan(10)
-	end)
-
-	it("snaps before the drops fly clear, so they never look like eyes on stalks", function()
-		for i = 1, Goo.BRIDGES do
-			expect(Goo.bridge(i, 0.15, 1, true)).never.toBeNil()
-			expect(Goo.bridge(i, 0.181, 1, true)).toBeNil()
 		end
 	end)
 end)

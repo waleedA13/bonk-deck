@@ -74,7 +74,7 @@ local function withMeshes(sizes: { [string]: Vector3 }, body: () -> ())
 end
 
 local SHAPES = {
-	[LauncherGoo.SHEET_PREFAB] = Vector3.new(8.4, 9.4, 4.8),
+	[LauncherGoo.WAVE_PREFAB] = Vector3.new(11.6, 9.4, 7.2),
 	[LauncherGoo.PUDDLE_PREFAB] = Vector3.new(13.8, 0.3, 13.8),
 	[LauncherGoo.DROP_PREFAB] = Vector3.one,
 }
@@ -176,7 +176,7 @@ describe("LauncherFx", function()
 		end)
 		local goo = (LauncherFx.rigOf("SpecLauncher") :: any).goo
 		LauncherFx.step(102.62)
-		expect(goo.sheets[1].Transparency).toBe(0)
+		expect(goo.wave.Transparency).toBe(0)
 		expect(goo.puddle.Transparency).toBe(0)
 		for _, part in goo.folder:GetChildren() do
 			expect(part.Color).toEqual(PAINTED)
@@ -200,11 +200,10 @@ describe("LauncherFx", function()
 		expect(rig.jelly.Size.Y).toBeLessThan(0.7)
 		expect(rig.jelly.Position.Z).toBeCloseTo(40, 4)
 		LauncherFx.step(102.66)
-		expect(shown(goo.sheets)).toBe(#goo.sheets)
+		expect(goo.wave.Transparency).toBe(0)
 		expect(shown(goo.drops)).toBeGreaterThan(1)
-		expect(shown(goo.bridges)).toBeGreaterThan(0)
 		LauncherFx.step(104)
-		expect(shown(goo.sheets) + shown(goo.bridges)).toBe(0)
+		expect(goo.wave.Transparency).toBe(1)
 		expect(shown(goo.drops)).toBe(5)
 		expect(goo.puddle.Transparency).toBe(0)
 		local puddle = goo.puddle
@@ -224,16 +223,15 @@ describe("LauncherFx", function()
 		LauncherFx.onFired(launch(200), 201.2) -- the same parts again: the jelly is back, nothing of the splat is
 		expect(rig.jelly.Parent).never.toBeNil()
 		expect(rig.jelly.Transparency).toBe(0)
-		expect(shown(goo.sheets)).toBe(0)
+		expect(goo.wave.Transparency).toBe(1)
 		expect(goo.puddle.Transparency).toBe(1)
 	end)
 
-	it("throws no sheets while the place has no mesh for them, rather than a stand-in", function()
+	it("throws no wave while the place has no mesh for it, rather than a stand-in", function()
 		LauncherFx.onFired(launch(), 100)
 		local goo = (LauncherFx.rigOf("SpecLauncher") :: any).goo
 		LauncherFx.step(102.62)
-		expect(#goo.sheets).toBe(0)
-		expect(shown(goo.bridges)).toBe(0)
+		expect(goo.wave).toBeNil()
 		expect(goo.puddle.Transparency).toBe(0)
 	end)
 
@@ -244,7 +242,8 @@ describe("LauncherFx", function()
 		end)
 		LauncherGoo.land(goo, CFrame.new(0, 0, 40), Vector3.new(1, 5, 41))
 		LauncherGoo.splat(goo, 0.12, 1, 8, false)
-		expect(shown(goo.sheets) + shown(goo.drops)).toBe(0)
+		expect(goo.wave.Transparency).toBe(1)
+		expect(shown(goo.drops)).toBe(0)
 		expect(goo.jelly.Size.Y).toBeLessThan(1)
 		LauncherGoo.splat(goo, 1.5, 1, 8, false)
 		expect(shown(goo.drops)).toBe(5)
@@ -252,10 +251,11 @@ describe("LauncherFx", function()
 		-- From across the hall the same moment stands tall.
 		LauncherGoo.land(goo, CFrame.new(0, 0, 40), Vector3.new(0, 5, 0))
 		LauncherGoo.splat(goo, 0.12, 1, 8, false)
-		expect(shown(goo.sheets)).toBe(4)
+		expect(goo.wave.Transparency).toBe(0)
 		-- Reduced Motion: the splat, and nothing in the air.
 		LauncherGoo.splat(goo, 0.12, 1, 8, true)
-		expect(shown(goo.sheets) + shown(goo.bridges) + shown(goo.drops)).toBe(0)
+		expect(goo.wave.Transparency).toBe(1)
+		expect(shown(goo.drops)).toBe(0)
 		expect(goo.puddle.Transparency).toBe(0)
 		LauncherGoo.flight(goo, launch(), 0.3, 0.2, 18, false)
 		expect(shown(goo.drops)).toBeGreaterThan(2)
@@ -263,14 +263,14 @@ describe("LauncherFx", function()
 		expect(shown(goo.drops)).toBe(0)
 		-- A splat is turned by its landing time: what gives way is still what stands on the camera's own side.
 		local at = CFrame.new(0, 0, 40) * CFrame.Angles(0, 2, 0)
-		local sheet = (LauncherGooModel.sheet(1, 0.12, 1) :: any).offset
-		local out = at:VectorToWorldSpace(Vector3.new(sheet.X, 0, sheet.Z).Unit)
+		local wave = (LauncherGooModel.wave(0.12, 1) :: any).offset
+		local out = at:VectorToWorldSpace(Vector3.new(wave.X, 0, wave.Z).Unit)
 		LauncherGoo.land(goo, at, at.Position + out * 10)
 		LauncherGoo.splat(goo, 0.12, 1, 8, false)
-		expect(goo.sheets[1].Transparency).toBe(1)
+		expect(goo.wave.Transparency).toBe(1)
 		LauncherGoo.land(goo, at, at.Position - out * 10)
 		LauncherGoo.splat(goo, 0.12, 1, 8, false)
-		expect(goo.sheets[1].Transparency).toBeLessThan(0.05)
+		expect(goo.wave.Transparency).toBeLessThan(0.05)
 		goo.folder:Destroy()
 		goo.jelly:Destroy()
 	end)
@@ -284,7 +284,7 @@ describe("LauncherFx", function()
 		end)
 		local rig = LauncherFx.rigOf("SpecLauncher") :: any
 		LauncherFx.step(102.62)
-		expect(shown(rig.goo.sheets)).toBe(0)
+		expect(rig.goo.wave.Transparency).toBe(1)
 		expect(rig.jelly.Size.Y).toBeLessThan(1)
 	end)
 

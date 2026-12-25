@@ -197,7 +197,7 @@ end)
 describe("LauncherFxModel.counts", function()
 	it("stays under the phone cap per launch on touch, solid pieces included", function()
 		local counts = LauncherFxModel.counts(true)
-		local all = 3 -- the jelly itself, the puddle and the flash
+		local all = 4 -- the jelly itself, the puddle, the wave and the flash
 		for _, count in counts :: any do
 			expect(count >= 1).toBe(true)
 			all += count

@@ -4,13 +4,14 @@
 -- same blast, a late client joins it half way, and nothing is simulated.
 --   wind-up  the jelly is pressed down three times, harder each time
 --   flight   it springs tall off the arm, turns over once and is upright again before it lands
---   0.00 s   the same jelly is squashed flat (0.03 s), swells back as the sheets fall (0.20 s) and stays as
+--   0.00 s   the same jelly is squashed flat (0.03 s), swells back as the wave falls (0.20 s) and stays as
 --            the splat's mound
---   0.03 s   torn sheets shoot up round it, one much taller than the rest, and are gone by 0.36 s
---   0.12 s   heavy drops tear off, bridges of jelly stretching after them; five land as blobs round the splat
+--   0.03 s   one breaking wave tears up out of it, stands tallest at 0.12 s, tips its heavy lip over into the
+--            puddle and is gone by 0.36 s
+--   0.08 s   stretched drops of three sizes tear off; five land as blobs round the splat
 --   1.20 s   everything rests (SETTLED), then shrinks away over the splat's last half second
 -- Sizes are studs for a ring of RADIUS; LauncherGoo scales them to the server's. Offsets are from the landing.
--- `calm` is Reduced Motion: the same jelly and splat, no tumble, no sheets, nothing in the air.
+-- `calm` is Reduced Motion: the same jelly and splat, no tumble, no wave, nothing in the air.
 -- Spec: tests/unit/client/vfx/LauncherGooModel.spec.luau
 
 local LauncherFxModel = require(script.Parent.LauncherFxModel)
@@ -96,7 +97,7 @@ local CALM_CORE = { { 0, 3, 2 }, { 0.1, 4.5, 0.85 }, { 0.35, 5.5, 2.2 }, { 0.7, 
 local PUDDLE = {
 	{ 0.000, 2.0 },
 	{ 0.033, 4.8 },
-	{ 0.100, 12.6 }, -- wide enough by now for the tallest sheet to stand in
+	{ 0.100, 12.6 }, -- wide enough by now for the wave to stand in
 	{ 0.200, 13.2 },
 	{ 0.350, 13.8 },
 	{ 0.700, 13.4 },
@@ -106,48 +107,48 @@ local PUDDLE = {
 }
 local CALM_PUDDLE = { { 0, 2 }, { 0.7, 13.5 } }
 
--- The torn sheets, uneven on purpose (evenly spaced ones look like a tulip): direction and extra turn in degrees, size,
--- the seconds it starts and stands tallest, and how far out it stands at the start, at its tallest and at the end.
-local SHEETS = {
-	{
-		turn = -42,
-		yaw = 0,
-		size = Vector3.new(8.4, 9.4, 4.8),
-		from = 0.033,
-		peak = 0.125,
-		r0 = 1.2,
-		r1 = 2.2,
-		r2 = 2.6,
-	},
-	{ turn = 62, yaw = 24, size = Vector3.new(5.8, 6.4, 3.4), from = 0.05, peak = 0.15, r0 = 1.4, r1 = 2.7, r2 = 3.2 },
-	{ turn = 150, yaw = -20, size = Vector3.new(5, 4.4, 2.8), from = 0.067, peak = 0.16, r0 = 1.6, r1 = 3.1, r2 = 3.4 },
-	{ turn = -135, yaw = 0, size = Vector3.new(4.4, 5.2, 2.6), from = 0.06, peak = 0.14, r0 = 1.6, r1 = 3.0, r2 = 3.2 },
+-- The wave: { seconds, width, height, depth, how far its lip has tipped over in degrees }. It turns about its foot, so it
+-- stretches up and back, rolls forward to the full wave, then folds over instead of only getting shorter.
+local WAVE = {
+	{ 0.033, 3.0, 0.5, 2.0, -14 },
+	{ 0.050, 5.5, 3.8, 3.2, -14 },
+	{ 0.085, 9.0, 8.0, 5.2, -9 },
+	{ 0.120, 11.6, 9.4, 7.2, 0 }, -- the mesh's own size
+	{ 0.160, 10.6, 8.4, 6.2, 14 },
+	{ 0.200, 10.0, 6.8, 5.4, 31 },
+	{ 0.240, 9.0, 5.9, 4.8, 57 },
+	{ 0.280, 8.4, 5.8, 4.2, 74 },
+	{ 0.320, 8.0, 5.6, 2.6, 81 },
+	{ 0.360, 7.0, 4.6, 0.2, 84 },
 }
--- How tall any sheet may still be: { seconds, studs }. They all come down on this, so nobody is hidden for long.
-local FALL = { { 0.133, 9.4 }, { 0.167, 7.6 }, { 0.2, 5.8 }, { 0.25, 3 }, { 0.3, 1.4 }, { 0.36, 0 } }
-local GONE = 0.36
+local WAVE_TURN, WAVE_BACK = -42, 1.2 -- which way it breaks, and how far behind the landing its foot stands
+LauncherGooModel.FOOT = Vector3.new(0, -0.5, 0.3) -- the foot's middle in the mesh's box, whose front is the curl
 
 -- The heavy drops: direction, the seconds it tears off and lands, where it starts, how high it gets, how far out it
--- lands, its share of the full size. The first DOLLOPS stay as blobs, the rest fall into the splat.
+-- lands, its share of the full size (three sizes, in uneven groups). None flies across the wave's face. The first DOLLOPS
+-- stay as blobs, the rest fall into the splat. A phone gets the first ones only.
 local DROPS = {
-	{ turn = -64, from = 0.13, lands = 0.58, r0 = 5.0, start = 4.6, apex = 5.8, r1 = 6.45, share = 1 },
-	{ turn = 66, from = 0.12, lands = 0.66, r0 = 4.4, start = 4.6, apex = 7.0, r1 = 5.8, share = 0.85 },
-	{ turn = 146, from = 0.14, lands = 0.52, r0 = 4.4, start = 3.2, apex = 5.0, r1 = 6.85, share = 0.95 },
-	{ turn = 8, from = 0.15, lands = 0.48, r0 = 3.2, start = 3.1, apex = 4.4, r1 = 6.15, share = 0.8 },
-	{ turn = -132, from = 0.17, lands = 0.62, r0 = 4.2, start = 4.0, apex = 5.8, r1 = 6.6, share = 0.9 },
-	{ turn = 30, from = 0.13, lands = 0.54, r0 = 2.6, start = 3.7, apex = 5.1, r1 = 4.5, share = 0.7 },
-	{ turn = -95, from = 0.18, lands = 0.65, r0 = 2.2, start = 5.0, apex = 6.0, r1 = 4.1, share = 0.6 },
+	{ turn = 55, from = 0.085, lands = 0.50, r0 = 2.6, start = 8.4, apex = 10.6, r1 = 6.3, share = 1 },
+	{ turn = 150, from = 0.100, lands = 0.46, r0 = 2.2, start = 5.0, apex = 9.4, r1 = 6.6, share = 1 },
+	{ turn = -120, from = 0.130, lands = 0.42, r0 = 2.5, start = 4.0, apex = 7.6, r1 = 6.8, share = 0.7 },
+	{ turn = 20, from = 0.145, lands = 0.42, r0 = 3.0, start = 4.0, apex = 6.6, r1 = 6.6, share = 0.7 },
+	{ turn = -170, from = 0.150, lands = 0.40, r0 = 2.4, start = 4.5, apex = 7.0, r1 = 5.6, share = 0.7 },
+	{ turn = -95, from = 0.140, lands = 0.52, r0 = 3.0, start = 6.5, apex = 9.8, r1 = 5.0, share = 1 },
+	{ turn = 75, from = 0.130, lands = 0.33, r0 = 3.2, start = 2.5, apex = 4.6, r1 = 6.9, share = 0.48 },
+	{ turn = 125, from = 0.110, lands = 0.32, r0 = 3.0, start = 2.5, apex = 4.8, r1 = 6.8, share = 0.48 },
+	{ turn = -145, from = 0.120, lands = 0.30, r0 = 3.4, start = 2.0, apex = 3.6, r1 = 7.0, share = 0.48 },
+	{ turn = 100, from = 0.160, lands = 0.42, r0 = 2.4, start = 5.0, apex = 8.0, r1 = 5.0, share = 0.7 },
+	{ turn = 38, from = 0.170, lands = 0.35, r0 = 3.0, start = 3.4, apex = 5.4, r1 = 5.2, share = 0.48 },
+	{ turn = -110, from = 0.180, lands = 0.36, r0 = 3.4, start = 3.0, apex = 4.6, r1 = 6.9, share = 0.48 },
 }
-local WIDTH, STRETCH, FAST = 1.3, 0.55, 36 -- a drop is drawn out by up to STRETCH of its width at FAST studs a second
+local WIDTH, LONG, STRETCH, FAST = 1.1, 1.4, 0.75, 40 -- a drop is LONG times its width, and up to STRETCH more at FAST studs/s
 local LANDED = Vector3.new(1.9, 0.9, 1.5) -- half of its height is under the floor
 
-LauncherGooModel.SHEETS = #SHEETS
 LauncherGooModel.DROPS = #DROPS
 LauncherGooModel.DOLLOPS = 5
-LauncherGooModel.BRIDGES = 3 -- bridge i hangs between sheet i and drop i
 
 -- What a camera `within` so many studs of the landing is shown, so a player in the ring can still aim: how tall the jelly
--- may stand, each sheet's share of its height on the camera's side, sideways and beyond the landing, which drops fly
+-- may stand, the wave's share of its size on the camera's side, sideways and beyond the landing, which drops fly
 -- (up to this facing, see `flies`), and the most spray, sparks and flash.
 local FREE = math.huge
 local VIEWS: { View } = {
@@ -213,9 +214,9 @@ function LauncherGooModel.view(distance: number): View
 	return VIEWS[#VIEWS]
 end
 
--- Sheet `i`'s share of its height; `toward` points from the landing to the camera.
-function LauncherGooModel.share(view: View, i: number, toward: Vector3): number
-	local facingCamera = around(SHEETS[i].turn):Dot(toward)
+-- The wave's share of its size; `toward` points from the landing to the camera.
+function LauncherGooModel.share(view: View, toward: Vector3): number
+	local facingCamera = around(WAVE_TURN):Dot(toward)
 	return if facingCamera > 0.25 then view.near elseif facingCamera < -0.25 then view.far else view.side
 end
 
@@ -243,21 +244,19 @@ function LauncherGooModel.core(t: number, view: View, calm: boolean): Blob
 	return { offset = UP * (bottom + tall / 2), size = Vector3.new(wide, tall, wide), along = Vector3.zAxis }
 end
 
--- Torn sheet `i`, at `share` of its height.
-function LauncherGooModel.sheet(i: number, t: number, share: number): Blob?
-	local spec = SHEETS[i]
-	if t <= spec.from or t >= GONE or share <= 0 then
+-- The wave, at `share` of its height and depth.
+function LauncherGooModel.wave(t: number, share: number): Blob?
+	if t <= WAVE[1][1] or t >= WAVE[#WAVE][1] or share <= 0 then
 		return nil
 	end
-	local rise = easeOut(math.min((t - spec.from) / (spec.peak - spec.from), 1))
-	local fall = math.max((t - spec.peak) / (GONE - spec.peak), 0)
-	local tall = math.min(spec.size.Y * share * (0.05 + 0.95 * rise), keyed(FALL, t, 2))
-	local wide = (0.25 + 0.75 * rise) * (1 - 0.5 * fall)
-	local out = spec.r0 + (spec.r1 - spec.r0) * rise + (spec.r2 - spec.r1) * fall
+	local size = Vector3.new(keyed(WAVE, t, 2), keyed(WAVE, t, 3) * share, keyed(WAVE, t, 4) * share)
+	local ahead, tip = around(WAVE_TURN), math.rad(keyed(WAVE, t, 5))
+	local along = ahead * math.cos(tip) - UP * math.sin(tip)
+	local axes = CFrame.lookAt(Vector3.zero, along)
 	return {
-		offset = around(spec.turn) * out + UP * tall / 2,
-		size = Vector3.new(spec.size.X * wide, tall, spec.size.Z * wide),
-		along = around(spec.turn + spec.yaw),
+		offset = -ahead * WAVE_BACK - axes:VectorToWorldSpace(LauncherGooModel.FOOT * size),
+		size = size,
+		along = along,
 	}
 end
 
@@ -282,7 +281,7 @@ function LauncherGooModel.drop(i: number, t: number, flies: boolean, calm: boole
 			height, climb = spec.apex * (1 - down ^ 2), -spec.apex * 2 * down / 0.68
 		end
 		local velocity = (out * (spec.r1 - spec.r0) * 2 * (1 - k) + UP * climb) / (spec.lands - spec.from)
-		local long = 1 + STRETCH * math.min(velocity.Magnitude / FAST, 1) ^ 2
+		local long = LONG + STRETCH * math.min(velocity.Magnitude / FAST, 1) ^ 2
 		local grown = WIDTH * spec.share * math.min(0.4 + 4 * k, 1) -- small as it tears off
 		return { offset = out * place + UP * height, size = Vector3.new(1, 1, long) * grown, along = velocity.Unit }
 	end
@@ -292,27 +291,9 @@ function LauncherGooModel.drop(i: number, t: number, flies: boolean, calm: boole
 	local since = t - spec.lands
 	local flat = easeOut(math.min(since / 0.15, 1))
 	local wobble = 1 + 0.25 * math.exp(-7 * since) * math.sin(22 * since)
-	local fallen = Vector3.new(1, 1 + STRETCH, 1) * WIDTH -- as it came down, on end
+	local fallen = Vector3.new(1, LONG + STRETCH, 1) * WIDTH -- as it came down, on end
 	local size = if flies then fallen:Lerp(LANDED, flat) else LANDED * flat
 	return { offset = out * spec.r1, size = size * Vector3.new(1, wobble, 1) * spec.share, along = out }
-end
-
--- The stretching strand between sheet `i` and the drop it lost. It thins, then snaps back to the sheet. None to a sheet
--- the camera sees cut down, or to a drop that isn't shown.
-function LauncherGooModel.bridge(i: number, t: number, share: number, flies: boolean): Blob?
-	local sheet, drop = LauncherGooModel.sheet(i, t, share), LauncherGooModel.drop(i, t, flies, false)
-	if sheet == nil or drop == nil or share < 0.85 or t > 0.18 then
-		return nil
-	end
-	local from = sheet.offset + sheet.along * sheet.size.Z * 0.4 + UP * sheet.size.Y * 0.26 -- its lip
-	local snap = math.max((t - 0.14) / 0.04, 0)
-	local line = drop.offset:Lerp(from, snap) - from
-	local length = math.min(line.Magnitude, 4.2)
-	if length < 0.2 then
-		return nil
-	end
-	local thin = 0.36 - 0.12 * math.clamp((t - 0.1) / 0.08, 0, 1) - 0.18 * snap
-	return { offset = from + line.Unit * length / 2, size = Vector3.new(thin, thin, length), along = line.Unit }
 end
 
 function LauncherGooModel.puddle(t: number, calm: boolean): Blob
