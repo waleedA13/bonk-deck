@@ -25,6 +25,13 @@ local AwardsController = {}
 local screen: AwardsScreen.AwardsScreen? = nil
 local stopWarm: (() -> ())? = nil
 
+local function cool()
+	if stopWarm then
+		stopWarm()
+		stopWarm = nil
+	end
+end
+
 local function menuOpen(playerGui: Instance): boolean
 	local menu = playerGui:FindFirstChild("MainMenu")
 	return menu ~= nil and menu:IsA("ScreenGui") and menu.Enabled
@@ -67,6 +74,7 @@ function AwardsController.show(summary: AwardRules.Summary, endsAt: number)
 	local player = Players.LocalPlayer
 	local playerGui = player:WaitForChild("PlayerGui")
 	if menuOpen(playerGui) then
+		cool()
 		return
 	end
 	local s = get(playerGui)
@@ -80,10 +88,7 @@ function AwardsController.show(summary: AwardRules.Summary, endsAt: number)
 		task.wait(0.2)
 	end
 	s:hide()
-	if stopWarm then
-		stopWarm()
-		stopWarm = nil
-	end
+	cool()
 end
 
 function AwardsController.start()
@@ -112,6 +117,8 @@ function AwardsController.start()
 		Remotes.MatchSummary.OnClientEvent:Connect(function(summary: Types.MatchSummaryPayload)
 			if summary.awardsEndAt then
 				AwardsController.show(summary, summary.awardsEndAt)
+			else
+				cool()
 			end
 		end)
 	end)

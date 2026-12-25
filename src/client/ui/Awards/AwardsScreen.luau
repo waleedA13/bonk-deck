@@ -248,7 +248,16 @@ local function pill(name: string, parent: Instance, color: Color3, radius: numbe
 	return new
 end
 
+-- Grows a placed piece from its middle: a UIScale grows it from its anchor.
 local function scaleOf(object: GuiObject): UIScale
+	local size, off = object.Size, CENTRE - object.AnchorPoint
+	object.Position += UDim2.new(
+		size.X.Scale * off.X,
+		size.X.Offset * off.X,
+		size.Y.Scale * off.Y,
+		size.Y.Offset * off.Y
+	)
+	object.AnchorPoint = CENTRE
 	local scale = Instance.new("UIScale")
 	scale.Parent = object
 	return scale
@@ -579,7 +588,7 @@ local function drawWinner(scene: Scene, mvp: AwardRules.StatLine?)
 		shine(scene, glass, 2.95)
 	end
 	table.insert(scene.steps, function(t, out)
-		hero.Position = home + UDim2.fromOffset(h * AwardsMotion.shake(t), 0)
+		hero.Position = home + UDim2.fromOffset(if mvp or t < AwardsMotion.HIT then h * AwardsMotion.shake(t) else 0, 0)
 		local above, tilt, grown, flat = AwardsMotion.slam(t)
 		local gone = AwardsMotion.leave(out, "Big")
 		card.Position = cardHome + UDim2.fromOffset(1.2 * gone * scene.safe.X, -1.25 * above * h)
@@ -861,6 +870,7 @@ local function drawCard(scene: Scene, parent: Instance, slot: number)
 	local spin = if spot.tilt < 0 then -25 else 25
 	local cardSize, prizeSize, numberSize = scaleOf(card), scaleOf(prize), scaleOf(number)
 	local counted = lands + AwardsMotion.COUNT_SECONDS
+	local written = -1
 	table.insert(scene.steps, function(t, out)
 		local there = AwardsMotion.card(t, start)
 		card.Visible = there > 0
@@ -875,7 +885,11 @@ local function drawCard(scene: Scene, parent: Instance, slot: number)
 		card.Rotation = (spin + (spot.tilt - spin) * there) * (1 - 0.6 * fold) + 0.7 * rock + 20 * sweep
 		cardSize.Scale = (0.65 + 0.35 * there + (if mine then 0.13 else 0.05) * AwardsMotion.flash(t, lands))
 			* (1 - 0.2 * fold)
-		number.Text = tostring(AwardsMotion.count(t, lands, award.value))
+		local count = AwardsMotion.count(t, lands, award.value)
+		if count ~= written then
+			written = count
+			number.Text = tostring(count)
+		end
 		numberSize.Scale = 1 + 0.16 * AwardsMotion.flash(t, counted)
 		prizeSize.Scale = 0.3 + 0.7 * AwardsMotion.pop(t, lands)
 		prize.Position = UDim2.fromScale(
@@ -941,9 +955,7 @@ local function drawRewards(scene: Scene, bar: Frame, reward: AwardRules.Reward?)
 	end
 	local brainCells = amount("BrainCells", brainAt + 0.085, 0.1, "", Colors.Action)
 	if packs then
-		local pack = amount("Packs", 0.94, 0.08, `+{reward.packsGained}`, Colors.Action)
-		pack.AnchorPoint = CENTRE -- pops from its middle
-		pack.Position = UDim2.fromScale(0.94, 0.5)
+		local pack = amount("Packs", 0.9, 0.08, `+{reward.packsGained}`, Colors.Action)
 		local wrap = plain("Pack", pack, PUNCH)
 		wrap.AnchorPoint = Vector2.new(1, 0.5)
 		wrap.Position = UDim2.fromScale(-0.05, 0.5)
@@ -1098,13 +1110,19 @@ function AwardsScreen._draw(self: AwardsScreen)
 	}
 	-- The background turns a little one way and back, bigger than the screen so its corners never show.
 	local burst, turn = self._burst, math.rad(DRIFT)
+	local crowned = if result.mvp then 1 else 0 -- nobody won: no crown lands, so nothing feels it
 	local w, h = full.X, offset.Y + layout.floor
 	local cover = Vector2.new(w * math.cos(turn) + h * math.sin(turn), h * math.cos(turn) + w * math.sin(turn))
 	table.insert(scene.steps, function(t)
 		local now = cover
-			* (1 + 0.05 * AwardsMotion.flash(t, AwardsMotion.LAND) + 0.08 * AwardsMotion.flash(t, AwardsMotion.HIT))
+			* (
+				1
+				+ 0.05 * AwardsMotion.flash(t, AwardsMotion.LAND)
+				+ 0.08 * crowned * AwardsMotion.flash(t, AwardsMotion.HIT)
+			)
 		burst.Size = UDim2.fromOffset(now.X, now.Y)
-		burst.Position = UDim2.new(0.5, -h * AwardsMotion.shake(t), 0.5, 0)
+		burst.Position =
+			UDim2.new(0.5, -h * (if result.mvp or t < AwardsMotion.HIT then AwardsMotion.shake(t) else 0), 0.5, 0)
 		burst.Rotation = AwardsMotion.drift(t)
 	end)
 	for _, id in AwardsScreen.Images do -- a picture is some 0.3 s late the first time it is drawn, loaded or not
@@ -1120,7 +1138,7 @@ function AwardsScreen._draw(self: AwardsScreen)
 		local across = 2 * spot[3] * layout.floor
 		table.insert(scene.steps, function(t)
 			local twinkle = AwardsMotion.sway(t, AwardsMotion.LAND, 1.1 + 0.11 * i, 0.19 * i)
-			local now = across * (1 + 0.3 * twinkle + 0.7 * AwardsMotion.flash(t, AwardsMotion.HIT))
+			local now = across * (1 + 0.3 * twinkle + 0.7 * crowned * AwardsMotion.flash(t, AwardsMotion.HIT))
 			star.Size = UDim2.fromOffset(now, now)
 			star.ImageTransparency = 0.55 * math.max(0, -twinkle)
 			star.Rotation = 14 * twinkle
