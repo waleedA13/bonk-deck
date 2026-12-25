@@ -88,6 +88,12 @@ describe("CardLevels.effect", function()
 		expect(top.maxBonus).toBeCloseTo(0.324, 9)
 	end)
 
+	it("grows a slow fall (#205): -75% is -81% at level 5", function()
+		local top = CardLevels.effect({ kind = "glide", fallSpeedCut = 0.75 } :: any, 5) :: any
+		expect(top.kind).toBe("glide")
+		expect(top.fallSpeedCut).toBeCloseTo(0.81, 9)
+	end)
+
 	it("never changes the effect it is given, so the frozen catalog is safe", function()
 		for _, card in Cards.all() do
 			for _, effect in card.effects do

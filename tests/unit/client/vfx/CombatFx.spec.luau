@@ -1,11 +1,14 @@
 --!strict
 -- Placeholder fire and hit effects (#7): which event plays what, the all-ages colours and the phone budget.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
+local CombatConfig = require(ServerScriptService.Server.Combat.CombatConfig)
 local CombatFx = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CombatFx)
 local VfxBudget = require(StarterPlayer.StarterPlayerScripts.Client.vfx.VfxBudget)
 
@@ -153,6 +156,40 @@ describe("CombatFx event to effect", function()
 		expect(CombatFx.lastRig("HitHeavy")).toBeNil()
 	end)
 
+	it(
+		"shoots bold lines out on a heavy hit, but keeps them still under Reduce Motion: only the star and ring",
+		function()
+			CombatFx.reset()
+			CombatFx.playHit(hit(ME, OTHER, Vector3.zero), ME, nil, true)
+			expect(CombatFx.lastRig("HitLines")).never.toBeNil()
+			CombatFx.reset()
+			CombatFx.playHit(hit(ME, OTHER, Vector3.zero), ME, nil, true, true)
+			expect(CombatFx.lastRig("HitHeavy")).never.toBeNil()
+			expect(CombatFx.lastRig("HitLines")).toBeNil()
+			CombatFx.playHit(hit(ME, OTHER, Vector3.zero), ME, nil)
+			expect(CombatFx.lastRig("HitLines")).toBeNil() -- a light hit has none
+		end
+	)
+
+	it("draws the heavy hit's lines behind the body, so they never cross the target", function()
+		-- The server's hit point is where the noodle first touches the wide body hitbox, this far before its middle.
+		local ahead = CombatConfig.HitboxRadius + WeaponConfig.Weapons.NoodleSniper.projectileRadius
+		for _, burst in CombatFx.Recipes.HitLines.bursts do
+			expect(burst.props.ZOffset + ahead < 0).toBe(true)
+		end
+	end)
+
+	it(
+		"lets a headshot's sparks stand in for the hit's foam and glow: only the heavy hit's lines stay (#115)",
+		function()
+			CombatFx.reset()
+			expect(CombatFx.playHit(hit(ME, OTHER, Vector3.zero), ME, nil, true, false, true)).toBe(true) -- true: it still sounds
+			expect(CombatFx.lastRig("Hit")).toBeNil()
+			expect(CombatFx.lastRig("HitHeavy")).toBeNil()
+			expect(CombatFx.lastRig("HitLines")).never.toBeNil()
+		end
+	)
+
 	it("draws the heavy burst's star and ring with built-in sprites until the drawn textures are uploaded", function()
 		local textures = {}
 		for _, burst in CombatFx.Recipes.HitHeavy.bursts do
@@ -172,6 +209,117 @@ describe("CombatFx event to effect", function()
 		expect(star.Texture).toBe("rbxassetid://1")
 		expect(star.FlipbookLayout).toBe(Enum.ParticleFlipbookLayout.Grid2x2)
 		expect(star.Lifetime.Max <= CombatFx.Recipes.HitHeavy.life).toBe(true)
+	end)
+
+	it("puts the headshot sparks where it is told, fanned out toward whoever watches (#115)", function()
+		CombatFx.reset()
+		local top, camera = Vector3.new(4, 5, -20), Vector3.new(24, 9, -20) -- seen from the side
+		expect(CombatFx.playHeadshot(top, true, camera, false)).toBe(true)
+		local part = (CombatFx.lastRig("Headshot") :: any).part :: BasePart
+		expect((part.Position - top).Magnitude < 0.01).toBe(true)
+		expect(part.CFrame.UpVector.Y > 0.999).toBe(true) -- up is up, even seen from above
+		expect(part.CFrame.RightVector.Z < -0.999).toBe(true) -- the fan's right is the screen's right
+		CombatFx.reset()
+		expect(CombatFx.playHeadshot(top, true, top + Vector3.new(0, 9, 0), false)).toBe(true) -- from right above
+	end)
+
+	it("shoots every spark upward, off to both sides, never two along the same line", function()
+		CombatFx.reset()
+		CombatFx.playHeadshot(Vector3.new(0, 5, -20), true, Vector3.new(0, 5, 0), false)
+		local rig = CombatFx.lastRig("Headshot") :: any
+		local sides: { number } = {}
+		for _, burst in CombatFx.Recipes.Headshot.bursts do
+			if burst.tilt then
+				local up = (rig.emitters[burst.name].Parent :: Attachment).WorldCFrame.UpVector
+				expect(up.Y > 0.3 and math.abs(up.Z) < 0.001).toBe(true)
+				expect(math.abs(up.X - math.sin(math.rad(burst.tilt))) < 0.001).toBe(true)
+				table.insert(sides, up.X)
+			end
+		end
+		table.sort(sides)
+		expect(#sides).toBe(8)
+		expect(sides[1] < -0.7 and sides[8] > 0.7).toBe(true)
+		for i = 2, #sides do
+			expect(sides[i] - sides[i - 1] > 0.1).toBe(true)
+		end
+	end)
+
+	it("draws the sparks at the scale they are given, and at life size again on the next hit", function()
+		local top, camera = Vector3.new(0, 5, -20), Vector3.new(0, 5, 0)
+		local first = CombatFx.Recipes.Headshot.bursts[1]
+		local peak = (first.props.Size :: NumberSequence).Keypoints[2].Value
+		CombatFx.reset()
+		local rigs = {}
+		for i, scale in { 2.5, 0.4, 1 } do -- the first rig is free again each time; the last hit leaves the scale out
+			if i > 1 then
+				task.wait(CombatFx.Recipes.Headshot.life + 0.05)
+			end
+			expect(CombatFx.playHeadshot(top, true, camera, false, if scale == 1 then nil else scale)).toBe(true)
+			rigs[i] = CombatFx.lastRig("Headshot") :: any
+			local emitter = rigs[i].emitters[first.name]
+			expect(math.abs(emitter.Size.Keypoints[2].Value - peak * scale) < 0.001).toBe(true)
+			expect(math.abs(emitter.Speed.Max - first.props.Speed.Max * scale) < 0.01).toBe(true)
+		end
+		expect(rigs[3]).toBe(rigs[1])
+	end)
+
+	it("knows how far the longest spark really reaches, which its on-screen size is worked out from", function()
+		local far = 0
+		for _, burst in CombatFx.Recipes.Headshot.bursts do
+			if burst.tilt then
+				local size: NumberSequence, squash: NumberSequence = burst.props.Size, burst.props.Squash
+				local slow = burst.props.Drag * math.log(2) -- Drag: speed halves that many times a second
+				for i, key in size.Keypoints do
+					local flown = burst.props.Speed.Max * (1 - math.exp(-slow * key.Time * burst.lifetime.Max)) / slow
+					far = math.max(far, flown + key.Value * (1 - squash.Keypoints[i].Value))
+				end
+			end
+		end
+		expect(math.abs(far - CombatFx.SPARK_REACH) < 0.05).toBe(true)
+	end)
+
+	it("calms a headshot under Reduce Motion: one star that never moves or grows", function()
+		local calm = 0
+		for _, burst in CombatFx.Recipes.Headshot.bursts do
+			if burst.still then
+				calm += burst.count
+				expect(burst.props.Speed.Max).toBe(0)
+				local size: NumberSequence = burst.props.Size
+				for _, key in size.Keypoints do
+					expect(key.Value).toBe(size.Keypoints[1].Value)
+				end
+			end
+		end
+		expect(calm).toBe(1)
+		expect(CombatFx.plays({ still = true } :: any, true)).toBe(true)
+		expect(CombatFx.plays({ still = true } :: any, false)).toBe(false)
+		expect(CombatFx.plays({} :: any, true)).toBe(false)
+		expect(CombatFx.plays({} :: any, false)).toBe(true)
+	end)
+
+	it("clears a headshot's sparks away in a quarter of a second, by shrinking", function()
+		for _, burst in CombatFx.Recipes.Headshot.bursts do
+			expect(burst.lifetime.Max <= 0.25).toBe(true)
+			if not burst.still then
+				local size = (burst.props.Size :: NumberSequence).Keypoints
+				expect(size[#size].Value < size[2].Value / 2).toBe(true)
+			end
+		end
+	end)
+
+	it("stretches every flying line along its flight, not across it", function()
+		local seen = 0
+		for _, recipe in CombatFx.Recipes do
+			for _, burst in recipe.bursts do
+				if burst.props.Orientation == Enum.ParticleOrientation.VelocityParallel then
+					seen += 1
+					for _, key in (burst.props.Squash :: NumberSequence).Keypoints do
+						expect(key.Value < 0).toBe(true) -- Roblox's particle guide: negative with VelocityParallel
+					end
+				end
+			end
+		end
+		expect(seen).toBe(10) -- the headshot's eight sparks and the heavy hit's two colours of lines
 	end)
 
 	it("ignores broken payloads without erroring", function()
@@ -214,17 +362,20 @@ describe("CombatFx recipes", function()
 		return false
 	end
 
-	it("uses only style-sheet foam and confetti colours: no red, no reserved danger, curse or reward hues", function()
-		for name, recipe in CombatFx.Recipes do
-			for _, burst in recipe.bursts do
-				for _, color in burst.colors do
-					if not isAllowed(color) then
-						error(`{name}.{burst.name} uses {color:ToHex()}, which isn't a foam or confetti colour`)
+	it(
+		"tints with style-sheet foam and confetti colours only: no red, no reserved danger, curse or reward hues",
+		function()
+			for name, recipe in CombatFx.Recipes do
+				for _, burst in recipe.bursts do
+					for _, color in burst.colors do
+						if not isAllowed(color) then
+							error(`{name}.{burst.name} uses {color:ToHex()}, which isn't a foam or confetti colour`)
+						end
 					end
 				end
 			end
 		end
-	end)
+	)
 
 	it("keeps every particle's life inside its effect's life, so a reused rig never cuts one short", function()
 		for name, recipe in CombatFx.Recipes do
