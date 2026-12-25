@@ -509,7 +509,7 @@ local function stand(view: ViewportFrame, height: number, body: Model): (Dance?,
 		local up = head.CFrame.UpVector
 		return math.deg(math.atan2(-up.X, up.Y)) -- the camera looks along +Z: the picture's right is -X
 	end
-	local straight = lean()
+	local straight = if rig then lean() else 0
 	return function(t, out)
 		if rig then
 			WinnerPose.place(rig, t, out)

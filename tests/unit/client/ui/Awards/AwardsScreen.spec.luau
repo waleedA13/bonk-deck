@@ -427,7 +427,13 @@ describe("AwardsScreen", function()
 		head.Size, head.Position = Vector3.one * 1.2, Vector3.new(0, 5, 0)
 		local bot = head.Parent :: Model
 		local before = head
-		for _, one in { { "UpperTorso", 3.6, "Neck", 4.4 }, { "HumanoidRootPart", 2.8, "Waist", 2.8 } } :: { { any } } do
+		for _, one in
+			{
+				{ "UpperTorso", 3.6, "Neck", 4.4 },
+				{ "LowerTorso", 2.6, "Waist", 2.8 },
+				{ "HumanoidRootPart", 3, "Root", 2.6 },
+			} :: { { any } }
+		do
 			local part = Instance.new("Part")
 			part.Name, part.Size, part.Anchored = one[1], Vector3.new(2, 1.6, 1), true
 			part.Position = Vector3.new(0, one[2], 0)
@@ -466,7 +472,7 @@ describe("AwardsScreen", function()
 				expect((eye - band):Dot(down) / size).toBeGreaterThan(0)
 			end
 			local top = seen(Vector3.new(0, 0.6, 0))
-			expect(math.abs((top - band):Dot(Vector2.new(down.Y, -down.X))) / size).toBeLessThan(0.12)
+			expect(math.abs((top - band):Dot(Vector2.new(down.Y, -down.X))) / size).toBeLessThan(0.07)
 		end
 		moving:hide()
 	end)
