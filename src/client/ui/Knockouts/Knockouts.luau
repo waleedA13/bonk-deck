@@ -31,9 +31,9 @@ local POP_UP_SECONDS = 0.97 -- slam and hold, before it leaves
 local FACE_VIEW = 1.35 -- heads high: the head alone, a plume or a hat is part of it
 local BODY_VIEW = 2.1 -- heads high: head, shoulders and the gun they hold up
 local WIDE_VIEW = 0.9 -- shoulder widths high, at least: a plain body has a small head on wide shoulders
-local HEM = 0.97 -- how much of its height a body fills: the ink under it closes the outline where it is cut
+local HEM = 0.98 -- how much of its height a body fills: the ink under it closes the outline where it is cut
 local STROKE = 0.08 -- the killer's name: its ink outline, in text sizes
-local OUTLINE = 0.028 -- how thick the ink round a character is, of the height it fills
+local OUTLINE = 0.018 -- how thick the ink round a character is, of the height it fills; never under a pixel
 
 -- R15's parts under the head: left out of a face, or it ends in a sliced off pair of shoulders.
 local BODY: { [string]: boolean } = {}
@@ -66,7 +66,8 @@ local PLATES: { [string]: Vector2 } = table.freeze({
 	Tag = Vector2.new(640, 128),
 })
 
--- Which of KnockoutMotion's moves each piece makes. What sits on a plate moves with it.
+-- Which of KnockoutMotion's moves each piece makes. What sits on a plate moves with it. The card's plates, words and
+-- gun have none of their own: on the way in the gun crossed its name and the tag the killer's face.
 local MOVES: { [string]: { [string]: string } } = table.freeze({
 	PopUp = {
 		Burst = "Burst",
@@ -86,13 +87,6 @@ local MOVES: { [string]: { [string]: string } } = table.freeze({
 		Face1 = "Body",
 		Nobody = "Face",
 		Lines = "Lines",
-		Plate = "Plate",
-		Name = "Plate",
-		Tag = "Tag",
-		Words = "Tag",
-		Slab = "Tag",
-		GunName = "Tag",
-		Gun = "Gun",
 		Star = "Star",
 		Sparkle = "Sparkle",
 	},
@@ -215,7 +209,7 @@ local function portrait(
 		return frame
 	end
 	local shadow = copy:Clone()
-	thicken(shadow, OUTLINE * tall)
+	thicken(shadow, math.max(OUTLINE, 1 / math.max(box.size.Y, 1)) * tall)
 	local ink = view(shadow)
 	ink.ImageColor3 = Colors.Ink
 	put(ink, box)
@@ -267,7 +261,7 @@ local function drawCard(frame: Frame, show: KnockoutRules.Show, size: Vector2)
 	if id and weaponId then
 		plate("Slab", frame, parts.GunPlate) -- the character stands in front of it
 	end
-	if id then
+	if id and parts.Face1 then
 		portrait(
 			"Face1",
 			frame,
@@ -276,7 +270,7 @@ local function drawCard(frame: Frame, show: KnockoutRules.Show, size: Vector2)
 			if parts.GunName then BODY_VIEW else FACE_VIEW,
 			parts.GunName and weaponId
 		)
-	else
+	elseif parts.Face1 then
 		picture("Nobody", frame, Knockouts.Images.Star, parts.Face1)
 	end
 	local title = KnockoutRules.words(show)

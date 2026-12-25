@@ -111,7 +111,7 @@ describe("Knockouts.draw", function()
 			end
 		end
 		local more = heads[false].Size - heads[true].Size
-		expect(more.X).toBeGreaterThan(0.1)
+		expect(more.X).toBeGreaterThan(0.05)
 		expect(math.abs(more.X - more.Y) + math.abs(more.X - more.Z)).toBeLessThan(0.001)
 		expect(heads[false].Position).toEqual(heads[true].Position)
 		-- Where a point is drawn, from the top of the ink's frame: the same in both, or the body sits off its ink.
@@ -125,6 +125,16 @@ describe("Knockouts.draw", function()
 			local point = heads[true].CFrame * Vector3.new(0, up * heads[true].Size.Y, 0)
 			local off = drawn(ink, 1, point) - drawn(body, body.Size.Y.Scale, point)
 			expect(math.abs(off)).toBeLessThan(0.004)
+		end
+	end)
+
+	it("draws the lowest strip without a face", function()
+		for _, who in { { -3 }, {} } do
+			local low =
+				Knockouts.draw(holder, { kind = "Card", who = who, weaponId = "FoodLauncher" }, Vector2.new(360, 18))
+			expect(low:FindFirstChild("Face1")).toBeNil()
+			expect(low:FindFirstChild("Nobody")).toBeNil()
+			expect(text(low, "Words")).toBe("BONKED BY")
 		end
 	end)
 
@@ -177,6 +187,19 @@ describe("Knockouts.animate", function()
 			end
 			expect(math.abs(frame.Position.X.Offset - centre.X)).toBeLessThan(12)
 			expect(frame.Position.Y.Offset).toBe(300)
+		end
+	end)
+
+	it("slams the card in as one sticker: its plates, words and gun never move on their own", function()
+		local frame = Knockouts.draw(holder, { kind = "Card", who = { -3 }, weaponId = "StarterPistol" }, PC)
+		local move = Knockouts.animate(frame, PC, centre)
+		for _, name in { "Plate", "Slab", "Tag", "Words", "Name", "GunName", "Gun" } do
+			local item = frame:FindFirstChild(name) :: GuiObject
+			local position, size = item.Position, item.Size
+			for _, t in { 0, 0.05, 0.1, 0.5 } do
+				move(t, HOLD)
+				expect(`{name} {t} {item.Position == position and item.Size == size}`).toBe(`{name} {t} true`)
+			end
 		end
 	end)
 

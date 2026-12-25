@@ -159,22 +159,38 @@ function KnockoutLayout.cardParts(size: Vector2): Parts
 	local origin = Vector2.new(0, (size.Y - height) / 2)
 	local square = Vector2.one * height
 	local ends = size.X / height -- the strip's length in heights
+	-- How high the tag, the name, the gun's plate and the gun are. In a very low strip they fill it, and in the lowest
+	-- the face is a speck: it goes, the name says who it was.
+	local tag, name, gunPlate, gun = 0.58, 0.74, 0.74, 0.62
+	local faceless = height < 22
+	if faceless then
+		tag, name, gunPlate, gun = 1, 0.82, 1, 0.94
+	elseif height < 30 then
+		tag, name, gunPlate, gun = 0.9, 0.78, 0.96, 0.88
+	end
+	local function row(left: number, share: number, right: number): Box
+		return part(origin, square, left, (1 - share) / 2, right, (1 + share) / 2)
+	end
 	local parts: Parts = {
 		Plate = part(origin, square, 0.45, 0.04, ends, 0.96),
 		Burst = part(origin, square, -0.05, -0.08, 1.1, 1.08),
-		Face1 = part(origin, square, 0.08, 0.04, 1, 0.96),
 	}
-	local tail = ends - 0.75 -- where the torn end starts
-	local gun = tail - 1.02
-	parts.Gun = part(origin, square, tail - 0.78, 0.18, tail + 0.2, 0.8)
-	parts.GunPlate = part(origin, square, gun, 0.12, tail + 0.48, 0.86) -- twice its height: room for both slanted ends
+	if not faceless then
+		parts.Face1 = part(origin, square, 0.08, 0.04, 1, 0.96)
+	end
+	local gunRight = ends - 0.27 -- on the torn end
+	local gunLeft = gunRight - 2 * gunPlate - 0.02 -- twice its height: room for both slanted ends
+	local middle = (gunLeft + gunRight) / 2
+	parts.Gun = row(middle - 0.79 * gun, gun, middle + 0.79 * gun)
+	parts.GunPlate = row(gunLeft, gunPlate, gunRight)
 	if height < 50 then -- one row
-		local row = 1.08 + 92 / height -- room for the words at 14 px
-		parts.Tag = part(origin, square, 1.08, 0.2, row, 0.78)
-		parts.Name = part(origin, square, row + 0.1, 0.12, gun - 0.01, 0.86)
+		local left = if faceless then 0.5 else 1.08 -- the burst stays behind the tag
+		local right = left + 92 / height -- room for the words at 14 px
+		parts.Tag = row(left, tag, right)
+		parts.Name = row(right + 0.1, name, gunLeft - 0.01)
 	else
 		parts.Tag = part(origin, square, 1.12, 0.06, 1.12 + 92 / height, 0.42)
-		parts.Name = part(origin, square, 1.12, 0.42, gun - 0.01, 0.88)
+		parts.Name = part(origin, square, 1.12, 0.42, gunLeft - 0.01, 0.88)
 	end
 	parts.Words = inset(parts.Tag)
 	return parts

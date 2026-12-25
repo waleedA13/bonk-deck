@@ -174,6 +174,21 @@ describe("KnockoutLayout.cardParts", function()
 		end
 	end)
 
+	it("fills a very low strip with the words and the gun, without a face in the lowest", function()
+		for height = 18, 40 do
+			local size = Vector2.new(360, height)
+			local parts = KnockoutLayout.cardParts(size)
+			inside(parts, size, { "Tag", "Words", "Name", "Gun", "GunPlate" })
+			expect(`{height} {parts.Face1 ~= nil}`).toBe(`{height} {height >= 22}`)
+			expect(parts.Gun.size.Y).toBeGreaterThanOrEqual(16)
+			expect(parts.GunPlate.size.X).toBeGreaterThanOrEqual(2 * parts.GunPlate.size.Y)
+			expect(fits("BONKED BY", parts.Words)).toBe(true)
+			expect(fits(LONG, parts.Name)).toBe(true)
+			expect(overlaps(parts.GunPlate, parts.Name.position, parts.Name.size)).toBe(false)
+			expect(overlaps(parts.Tag, parts.Name.position, parts.Name.size)).toBe(false)
+		end
+	end)
+
 	it("names the gun where there is room for its plate", function()
 		for _, safe in BIG do
 			local parts = KnockoutLayout.cardParts(KnockoutLayout.card(safe).size)

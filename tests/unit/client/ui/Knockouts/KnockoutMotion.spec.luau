@@ -11,7 +11,7 @@ local it = JestGlobals.it
 local expect = JestGlobals.expect
 
 local HOLD = 1
-local PIECES = { "Burst", "Face", "Plate", "Tag", "Lines", "Slashes", "Star", "Sparkle", "Gun", "Body" }
+local PIECES = { "Burst", "Face", "Plate", "Lines", "Slashes", "Star", "Sparkle", "Body" }
 
 local function far(a: KnockoutMotion.Pose, b: KnockoutMotion.Pose): number
 	return math.abs(a.x - b.x) + math.abs(a.y - b.y) + math.abs(a.scale - b.scale) + math.abs(a.turn - b.turn) / 90
@@ -29,7 +29,7 @@ describe("KnockoutMotion.piece", function()
 	end)
 
 	it("never stands still while it is up, except the words you read", function()
-		for _, name in { "Burst", "Face", "Lines", "Star", "Sparkle", "Gun", "Body" } do
+		for _, name in { "Burst", "Face", "Lines", "Star", "Sparkle", "Body" } do
 			for t = 0.4, HOLD, 0.1 do
 				local moved = 0
 				for step = 1, 6 do
@@ -58,8 +58,8 @@ describe("KnockoutMotion.piece", function()
 end)
 
 describe("KnockoutMotion.whole", function()
-	it("hits with the character and the gun already there", function()
-		for _, name in { "Face", "Body", "Gun" } do
+	it("hits with the character already there", function()
+		for _, name in { "Face", "Body" } do
 			expect(KnockoutMotion.piece(name, 0.075).scale).toBeGreaterThan(0.9)
 		end
 	end)

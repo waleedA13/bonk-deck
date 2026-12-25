@@ -54,10 +54,6 @@ function KnockoutMotion.piece(name: string, t: number): Pose
 		return pose(0, 0, pop(part(t, 0, 0.1), 1), (3 * math.exp(-t * 3) + 2) * math.sin(t * 9))
 	elseif name == "Plate" then
 		return pose(-0.35 * (1 - pop(part(t, 0.02, 0.12), 1.8)), 0, 1, 0)
-	elseif name == "Tag" then
-		return pose(-0.7 * (1 - pop(part(t, 0.09, 0.17), 1.8)), 0, 1, 0)
-	elseif name == "Gun" then -- lands with the hit, or its plate stands there empty, then rocks as if it could go off
-		return pose(0, 0, pop(part(t, 0.03, 0.15), 3), 5 * math.sin(t * 7))
 	elseif name == "Lines" then
 		return pose(-1.2 * (1 - part(t, 0, 0.1)) - 0.1 * (1 + math.sin(t * 18)), 0.015 * math.sin(t * 29), 1, 0)
 	elseif name == "Slashes" then
