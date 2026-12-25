@@ -8,7 +8,6 @@ local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local Client = StarterPlayer.StarterPlayerScripts.Client
 local Crosshair = require(Client.ui.Crosshair)
-local MapVoteScreen = require(Client.ui.MapVote.MapVoteScreen)
 local HitFeedback = require(Client.vfx.HitFeedback)
 
 local describe = JestGlobals.describe
@@ -46,12 +45,16 @@ describe("Crosshair.shows", function()
 end)
 
 describe("Crosshair.voting", function()
-	it("is true only while the real map vote screen is up", function()
+	it("is true only while the map vote screen is up", function()
 		local playerGui = Instance.new("Folder")
 		expect(Crosshair.voting(playerGui)).toBe(false)
-		local vote = MapVoteScreen.new(playerGui, function() end, true)
+		-- A stand-in with MapVoteScreen's name: the real one needs a LocalPlayer, which a test server doesn't have.
+		local vote = Instance.new("ScreenGui")
+		vote.Name = "MapVote"
+		vote.Enabled = false
+		vote.Parent = playerGui
 		expect(Crosshair.voting(playerGui)).toBe(false)
-		vote.gui.Enabled = true
+		vote.Enabled = true
 		expect(Crosshair.voting(playerGui)).toBe(true)
 		playerGui:Destroy()
 	end)
