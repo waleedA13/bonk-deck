@@ -1,6 +1,6 @@
 --!strict
 -- Wires the draft screen (#17) to the server's events. Rules live in DraftModel (spec); this file only connects.
---   DraftOffers -> show this player's private offers (3 or 4) with the timer
+--   DraftOffers -> show this player's private offers (3 or 4)
 --   tap / click / gamepad A on a card -> PickCard { cardId }; the server (#16) decides whether it counts
 --   CardPicked (own) -> copies held, for the card's total line next draft
 --   RoundState  -> hide when the draft phase ends; a new match clears the copies
@@ -24,7 +24,7 @@ local DraftScreen = require(script.Parent.DraftScreen)
 local DraftController = {}
 
 local FREE_MOUSE = "BonkDraftMouse"
-local CLOSE_GRACE = 0.6 -- seconds the screen stays after the timer ends, so the last pick's pop is seen
+local CLOSE_GRACE = 0.6 -- seconds the screen stays after the draft's end, so a late pick is seen flying
 
 type State = {
 	screen: DraftScreen.Screen,
@@ -142,7 +142,7 @@ local function render()
 	if s.screen.draft then
 		followMenu(s)
 	end
-	-- Only while there is a pick to make: a locked-in player is back in the fight (owner playtest, 16 Dec).
+	-- Only while there is a pick to make: a player who has picked is back in the fight (owner playtest, 16 Dec).
 	setFree(s, s.screen.draft ~= nil and s.screen.gui.Enabled and not DraftModel.done(s.screen.draft))
 	if s.screen.draft == nil then
 		return
@@ -162,7 +162,6 @@ local function render()
 		GuiService.SelectedObject = s.screen.slots[1].button
 	end
 	local now = Workspace:GetServerTimeNow()
-	DraftScreen.update(s.screen, now)
 	if now > s.screen.draft.endsAt + CLOSE_GRACE then
 		DraftScreen.hide(s.screen)
 	end

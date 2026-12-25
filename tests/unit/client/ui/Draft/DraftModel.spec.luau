@@ -1,5 +1,5 @@
 --!strict
--- The draft screen's rules (#17): the timer, which taps count as picks, the card row layout and the card text.
+-- The draft screen's rules (#17, #256): which taps count as picks, the card row layout and the card text.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local TextService = game:GetService("TextService")
@@ -15,6 +15,8 @@ local it = JestGlobals.it
 local expect = JestGlobals.expect
 
 local NOW = 1000
+-- The room between a phone's top bar and its notch: 568 x 320 (the smallest), iPhone 7, Galaxy A06, iPhone 17 Pro.
+local PHONES = { Vector2.new(568, 262), Vector2.new(667, 317), Vector2.new(705, 280), Vector2.new(750, 323) }
 
 local function offers(ids: { string }, picks: number): DraftModel.Draft
 	return assert(DraftModel.new({ offers = ids, picks = picks, endsAt = NOW + Config.Draft.Seconds }))
@@ -47,27 +49,6 @@ describe("DraftModel.new", function()
 		expect(d and DraftModel.picksLeft(d)).toBe(3)
 		local z = DraftModel.new({ offers = { "a", "b", "c" }, picks = 0, endsAt = NOW })
 		expect(z and DraftModel.picksLeft(z)).toBe(1)
-	end)
-end)
-
-describe("DraftModel timer", function()
-	it("counts the seconds left down to zero, never below", function()
-		local d = offers({ "a", "b", "c" }, 1)
-		expect(DraftModel.secondsLeft(d, NOW)).toBe(Config.Draft.Seconds)
-		expect(DraftModel.secondsLeft(d, NOW + 4.5)).toBe(Config.Draft.Seconds - 4.5)
-		expect(DraftModel.secondsLeft(d, NOW + 99)).toBe(0)
-	end)
-
-	it("fills the bar from full to empty over the draft's 12 s", function()
-		local d = offers({ "a", "b", "c" }, 1)
-		expect(DraftModel.fraction(d, NOW)).toBe(1)
-		expect(DraftModel.fraction(d, NOW + Config.Draft.Seconds / 2)).toBeCloseTo(0.5)
-		expect(DraftModel.fraction(d, NOW + 99)).toBe(0)
-	end)
-
-	it("keeps the bar full when the server's clock is ahead (a late join or a long draft)", function()
-		local d = offers({ "a", "b", "c" }, 1)
-		expect(DraftModel.fraction(d, NOW - 5)).toBe(1)
 	end)
 end)
 
@@ -133,13 +114,11 @@ describe("DraftModel.layout", function()
 end)
 
 describe("DraftModel.signText", function()
-	it("counts the picks left, then says LOCKED IN once every pick is used", function()
+	it("counts the picks left", function()
 		local draft = offers({ "Zoomies", "MoonShoes", "ThiccSkin" }, 2)
 		expect(DraftModel.signText(draft)).toBe("PICK 2")
 		DraftModel.pick(draft, 1, NOW)
 		expect(DraftModel.signText(draft)).toBe("PICK 1")
-		DraftModel.pick(draft, 2, NOW)
-		expect(DraftModel.signText(draft)).toBe("LOCKED IN")
 	end)
 end)
 
@@ -188,13 +167,17 @@ end)
 
 describe("DraftModel.place", function()
 	it("puts the picks above the hand on PC, shrinking them on a short window", function()
-		for _, screen in { Vector2.new(1280, 720), Vector2.new(1920, 1080), Vector2.new(1274, 542) } do
+		-- 1024 x 710: an iPad, whose cards keep the PC look
+		for _, screen in
+			{ Vector2.new(1280, 720), Vector2.new(1920, 1080), Vector2.new(1274, 542), Vector2.new(1024, 710) }
+		do
 			for _, count in { 3, 4 } do
-				local size, gap, top, showHand = DraftModel.place(count, screen)
+				local size, gap, top, showHand, left = DraftModel.place(count, screen)
+				expect(left).toBe(DraftModel.MARGIN)
 				local handSize = DraftModel.fan(1, screen)
 				expect(showHand).toBe(true)
 				expect(top >= DraftModel.CHIP_ROOM).toBe(true)
-				expect(top + size.Y + DraftModel.BAR_ROOM <= screen.Y - handSize.Y + 0.5).toBe(true)
+				expect(top + size.Y + DraftModel.HAND_GAP <= screen.Y - handSize.Y + 0.5).toBe(true)
 				expect(size.X >= UiStyle.MinTouch).toBe(true)
 				expect(size.X / size.Y).toBeCloseTo(DraftModel.CARD_ASPECT)
 				expect(size.X * count + gap * (count - 1) <= screen.X * DraftModel.ROW_WIDTH + 0.5).toBe(true)
@@ -207,20 +190,35 @@ describe("DraftModel.place", function()
 			{ Vector2.new(667, 320), Vector2.new(844, 390), Vector2.new(1280, 720), Vector2.new(1920, 1080) }
 		do
 			for _, count in { 3, 4 } do
-				local size, gap = DraftModel.place(count, screen)
-				local right = DraftModel.MARGIN + size.X * count + gap * (count - 1)
-				expect(right <= screen.X / 2 - DraftModel.CENTRE_GAP + 0.5).toBe(true)
+				local size, gap, _, _, left = DraftModel.place(count, screen)
+				local right = left + size.X * count + gap * (count - 1)
+				local clear = if screen.Y < DraftModel.HAND_MIN_HEIGHT
+					then DraftModel.PHONE_CENTRE_GAP
+					else DraftModel.CENTRE_GAP
+				expect(right <= screen.X / 2 - clear + 0.5).toBe(true)
 				expect(size.X >= UiStyle.MinTouch).toBe(true)
 			end
 		end
 	end)
 
-	it("drops the hand and centres the picks top to bottom on a phone", function()
-		for _, phone in { Vector2.new(667, 320), Vector2.new(844, 390) } do
-			local size, _, top, showHand = DraftModel.place(4, phone)
-			expect(showHand).toBe(false)
-			expect(top).toBeCloseTo((phone.Y - size.Y) / 2)
+	it("drops the hand on a phone and stands taller cards between the sign and the screen's edge", function()
+		for _, phone in PHONES do
+			for _, count in { 3, 4 } do
+				local size, _, top, showHand = DraftModel.place(count, phone)
+				expect(showHand).toBe(false)
+				expect(size.Y).toBeGreaterThan(size.X / DraftModel.CARD_ASPECT)
+				expect(size.Y <= size.X * DraftModel.PHONE_TALLEST + 0.01).toBe(true)
+				expect(top >= DraftModel.PHONE_TOP).toBe(true)
+				expect(top + size.Y <= phone.Y - DraftModel.PHONE_MARGIN + 0.01).toBe(true)
+				-- a card held by a gamepad stays lifted, and must not lose its last line
+				expect(top + size.Y * DraftModel.face("Zoomies", size).lift <= phone.Y).toBe(true)
+			end
 		end
+	end)
+
+	it("never gives a card no size, even before the screen has one", function()
+		local size = DraftModel.place(3, Vector2.zero)
+		expect(size.X >= UiStyle.MinTouch and size.Y >= UiStyle.MinTouch).toBe(true)
 	end)
 end)
 
@@ -265,18 +263,104 @@ describe("DraftModel.cardInfo", function()
 	end)
 end)
 
--- Lucas plays in Portuguese: translated lines run about 30% longer. Every card's effect and total lines together,
--- 30% longer, must still fit their box at the smallest text size on a 1280 x 720 window with the usual 3 offers.
--- Picks stay left of the crosshair (the owner's call), so a phone's cards and a 4-offer row (the first knocked out)
--- are smaller, and there the text may shrink below 14 px.
+-- The largest lines a card can hold: its name in the banner, and its effect with the total under it. `room` makes
+-- every word longer by that share. Returns what does not fit at `textSize`, by card id.
+local function cutOff(size: Vector2, textSize: number, room: number): { string }
+	local cut = {}
+	local function check(id: string, what: string, text: string, box: Vector2)
+		if room > 0 then
+			text = string.gsub(text, "%a+", function(word)
+				return word .. string.rep("e", math.round(#word * room))
+			end)
+		end
+		local font = Enum.Font.FredokaOne
+		local tall = TextService:GetTextSize(text, textSize, font, Vector2.new(box.X, 1e4)).Y > box.Y
+		for word in string.gmatch(text, "%S+") do
+			tall = tall or TextService:GetTextSize(word, textSize, font, Vector2.new(1e4, 1e4)).X > box.X
+		end
+		if tall then
+			table.insert(cut, `{id} {what}`)
+		end
+	end
+	for _, card in Cards.all() do
+		-- The first copy too (#177): a weapon card's long line only shows there.
+		for copies = 0, 1 do
+			local info = DraftModel.cardInfo(card.id, { [card.id] = copies })
+			local face = DraftModel.face(info.name, size)
+			check(card.id, `name {copies}`, info.name, face.name * size)
+			check(card.id, `effect {copies}`, DraftModel.cardText(info), face.effect * size)
+		end
+	end
+	return cut
+end
+
+describe("draft card text on a phone (#256)", function()
+	for _, phone in PHONES do
+		for _, count in { 3, 4 } do
+			it(`shows every card's whole name and effect at {phone.X} x {phone.Y} with {count} cards`, function()
+				expect(cutOff(DraftModel.place(count, phone), DraftModel.SMALL_TEXT, 0)).toEqual({})
+			end)
+
+			-- Lucas plays in Portuguese: translated words run about 30% longer. Four cards on the smallest phone are
+			-- 58 px wide, too narrow for the longest word of two cards ("Character", "projectile").
+			it(`still does when translated, at {phone.X} x {phone.Y} with {count} cards`, function()
+				local known = if count == 4 and phone.X == 568
+					then {
+						"MainCharacterEnergy name 0",
+						"MainCharacterEnergy name 1",
+						"RocketNoodles effect 0",
+						"RocketNoodles effect 1",
+					}
+					else {}
+				expect(cutOff(DraftModel.place(count, phone), DraftModel.SMALL_TEXT, 0.3)).toEqual(known)
+			end)
+		end
+	end
+
+	it("sees the words the old card shape lost", function()
+		expect(#cutOff(Vector2.new(53, 53 / DraftModel.CARD_ASPECT), DraftModel.SMALL_TEXT, 0)).toBeGreaterThan(20)
+	end)
+end)
+
+describe("DraftModel.face", function()
+	it("keeps the PC card and the match hand's card as they were", function()
+		local size = Vector2.new(170, 170 / DraftModel.CARD_ASPECT)
+		local short, long = DraftModel.face("Zoomies", size), DraftModel.face("Vampire Fangs (Plastic)", size)
+		expect(short.tall).toBe(false)
+		expect(short.lift).toBe(1.12)
+		expect(short.artTop).toBe(0.07)
+		expect(short.artHeight).toBe(0.4)
+		expect(short.bannerMiddle).toBe(0.53)
+		expect(short.bannerHeight).toBe(0.148)
+		expect(long.bannerMiddle).toBe(0.51)
+		expect(long.bannerHeight).toBe(0.2)
+		expect(short.effectTop).toBe(0.61)
+		expect(short.effect).toEqual(Vector2.new(0.79, 0.3))
+	end)
+
+	it("stacks picture, name and text without overlap on a phone's taller card", function()
+		for _, phone in PHONES do
+			for _, count in { 3, 4 } do
+				local size = DraftModel.place(count, phone)
+				local face = DraftModel.face("Vampire Fangs (Plastic)", size)
+				expect(face.tall).toBe(true)
+				expect(face.effectTop).toBeGreaterThan(face.bannerMiddle + face.bannerHeight / 2)
+				expect(face.effectTop + face.effect.Y).toBeLessThan(1)
+				expect(face.bannerMiddle - face.bannerHeight / 2).toBeGreaterThan(face.artTop + face.artHeight - 0.02)
+			end
+		end
+	end)
+end)
+
+-- Lucas again, on PC: every card's effect and total lines together, 30% longer, at the smallest text size on a
+-- 1280 x 720 window with the usual 3 offers.
 describe("draft card text fits when translated", function()
 	it("fits every card's lines at 14 px on a 1280 x 720 window", function()
 		local size = DraftModel.place(3, Vector2.new(1280, 720))
-		local box = Vector2.new(size.X * DraftModel.TEXT_WIDTH, size.Y * DraftModel.EFFECT_HEIGHT)
 		for _, card in Cards.all() do
-			-- The first copy too (#177): a weapon card's long line only shows there.
 			for copies = 0, 1 do
 				local info = DraftModel.cardInfo(card.id, { [card.id] = copies })
+				local box = DraftModel.face(info.name, size).effect * size
 				local text = DraftModel.cardText(info)
 				local longer = text .. string.rep("x", math.ceil(#text * 0.3))
 				local drawn =
