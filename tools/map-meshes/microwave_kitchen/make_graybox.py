@@ -440,7 +440,7 @@ local function main(storage: Instance, world: Instance): string
 		if #others > 0 then
 			table.sort(others)
 			local some = table.concat(others, ", ", 1, math.min(#others, 5))
-			stop(`The old Model holds {{#others}} things this script did not make: {{some}}. Rename that Model to build a new one.`)
+			stop(`The old Model holds {{#others}} things this version does not make (art, a change by hand, or a piece the layout dropped): {{some}}. Rename that Model to build a new one.`)
 		end
 		old.Name = `{{NAME}}_backup_{{DateTime.now():FormatUniversalTime("YYYY-MM-DD_HHmmss", "en-us")}}`
 		kept = `, the last build is now {{old.Name}}`

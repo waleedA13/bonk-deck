@@ -6,7 +6,12 @@
 
 local storage = game:GetService("ServerStorage")
 local wip, maps = storage:FindFirstChild("_WIP_MicrowaveKitchen"), storage:FindFirstChild("Maps")
-local map = (wip and wip:FindFirstChild("MicrowaveKitchen")) or (maps and maps:FindFirstChild("MicrowaveKitchen"))
+local draft, real = wip and wip:FindFirstChild("MicrowaveKitchen"), maps and maps:FindFirstChild("MicrowaveKitchen")
+assert(
+	not (draft and real),
+	"Microwave Kitchen glow: the map is in _WIP_MicrowaveKitchen and in Maps, nothing was changed"
+)
+local map = draft or real
 local dressing = map and map:FindFirstChild("04_Dressing")
 assert(dressing, "Microwave Kitchen glow: no 04_Dressing to put it in, nothing was changed")
 
@@ -79,9 +84,10 @@ for _, x in { -235, -95, 45 } do
 	light("SunPatch", Vector3.new(90, 0.1, 62), CFrame.new(floor), "908470", 0.5)
 end
 
-local old = dressing:FindFirstChild("Glow")
-if old then
-	old:Destroy()
+for _, old in dressing:GetChildren() do
+	if old.Name == "Glow" then
+		old:Destroy()
+	end
 end
 glow.Parent = dressing
 print(`Microwave Kitchen glow: {#glow:GetChildren()} parts in {glow:GetFullName()}. Not saved.`)

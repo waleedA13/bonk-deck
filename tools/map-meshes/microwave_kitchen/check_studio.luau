@@ -1,21 +1,39 @@
 --!strict
--- Microwave Kitchen (I-100): repeats the layout gate (plan/gate.py) in Studio with real raycasts and overlap queries.
--- Run it in Studio (Edit) after any change to the shell, cover or hooks. It puts the Model in Workspace, checks it against
--- its own parts only, puts it back where it was, and returns one line per rule. It changes nothing.
+-- Microwave Kitchen (I-100): the layout rules of plan/gate.py that need real geometry, with raycasts and overlap queries,
+-- and the tags and parts the game reads. Run it in Studio (Edit) after any change to the shell, cover or hooks. It checks a
+-- copy in Workspace against its own parts only, removes the copy and returns one line per rule. The Model never moves. If a
+-- run is cut off, the copy (`_KitchenCheck`) stays in Workspace: the next run removes it, or delete it by hand.
 -- MASKS = true also returns the walkable grids (0.5 studs, bodies of 0 and 1.2) for plan/studio_masks.py, which runs the
 -- minimum cuts on them.
 
 local MASKS = false
-local PROBE = "_KitchenProbe"
+local PROBE, COPY = "_KitchenProbe", "_KitchenCheck"
 local EYE, EYE_LOW = 4.7, 8.2
 local X, Z = 65, 50
 local CAVITY = { x0 = -6.5, x1 = 24.5, z0 = -10.5, z1 = 23.5, top = 22 }
+local FRIDGE = { x0 = -74, x1 = -65, z0 = 0, z1 = 18, top = 24 }
+local MOUTHS = { { name = "north", z = CAVITY.z0, out = -1 }, { name = "south", z = CAVITY.z1, out = 1 } }
 
+local HOOKS = { Spawn = true, StormCenter = true, BotNode = true, KillFloor = true, Interactive = true }
+
+local NAME = "MicrowaveKitchen"
 local storage = game:GetService("ServerStorage")
-local found = storage:FindFirstChild("MicrowaveKitchen", true) :: Instance?
-assert(found ~= nil and found:IsA("Model"), "MicrowaveKitchen is not in ServerStorage")
-local map = found :: Model
-local home = map.Parent
+local models: { Model } = {}
+for _, d in storage:GetDescendants() do
+	if d.Name == NAME and d:IsA("Model") then
+		table.insert(models, d)
+	end
+end
+if #models ~= 1 then
+	local stray = workspace:FindFirstChild(NAME) ~= nil
+	error(
+		`{#models} Models named {NAME} in ServerStorage, want 1. Nothing was checked.{if stray
+			then " One is in Workspace: move it back to ServerStorage first."
+			else ""}`,
+		0
+	)
+end
+local original = models[1]
 local out: { string } = {}
 
 local function say(name: string, limit: string, ok: boolean, got: string)
@@ -27,13 +45,28 @@ end
 local function f1(n: number): string
 	return string.format("%.1f", n)
 end
+local function need(root: Instance, name: string): Instance
+	local child = root:FindFirstChild(name, true)
+	return child or error(`{name} is missing in {root.Name}`, 0)
+end
 
-local function run()
+local function cleanUp()
+	for _, root in { workspace, workspace.CurrentCamera } :: { Instance } do
+		for _, c in root:GetChildren() do
+			if c.Name == PROBE or c.Name == COPY then
+				c:Destroy()
+			end
+		end
+	end
+end
+
+local function run(map: Model): string?
 	local rays = RaycastParams.new()
 	rays.FilterType = Enum.RaycastFilterType.Include
 	rays.FilterDescendantsInstances = { map }
 	local near = OverlapParams.new()
 	near.FilterType = Enum.RaycastFilterType.Include
+	local hooks = need(map, "03_Hooks")
 	local cover, full, low, solid = {} :: { BasePart }, {} :: { BasePart }, {} :: { BasePart }, {} :: { BasePart }
 	for _, d in map:GetDescendants() do
 		if d:IsA("BasePart") then
@@ -47,8 +80,10 @@ local function run()
 			end
 		end
 	end
-	near.FilterDescendantsInstances = cover
-	local toaster = map:FindFirstChild("Toaster", true) :: BasePart
+	near.FilterDescendantsInstances = cover :: { any }
+	local toaster = need(hooks, "Toaster") :: BasePart
+	local plate = need(hooks, "SpinningPlate") :: BasePart
+	local fridge = need(hooks, "FridgeDoor") :: BasePart
 	local function open(a: Vector3, b: Vector3): boolean
 		return workspace:Raycast(a, b - a, rays) == nil
 	end
@@ -81,26 +116,54 @@ local function run()
 
 	-- 1 contract
 	local tags = {}
+	for name in HOOKS do
+		tags[name] = 0
+	end
 	local pads, storms, nodes = {} :: { BasePart }, {} :: { BasePart }, {} :: { [number]: BasePart }
-	local kinds, loose, primaries = {}, {}, 0
+	local kinds, loose, primaries, padIds, ids, killTop = {}, {}, 0, 0, 0, math.huge
 	for _, d in map:GetDescendants() do
 		for _, tag in d:GetTags() do
-			tags[tag] = (tags[tag] or 0) + 1
-		end
-		if d:HasTag("Spawn") then
-			pads[d:GetAttribute("SpawnIndex") :: number] = d :: BasePart
-		elseif d:HasTag("StormCenter") then
-			table.insert(storms, d :: BasePart)
-			primaries += if d:GetAttribute("Primary") == true then 1 else 0
-		elseif d:HasTag("BotNode") then
-			nodes[d:GetAttribute("NodeId") :: number] = d :: BasePart
-		elseif d:HasTag("Interactive") then
-			table.insert(kinds, tostring(d:GetAttribute("Kind")))
+			if HOOKS[tag] then
+				tags[tag] += 1
+				if not d:IsA("BasePart") then -- the game skips those
+					table.insert(loose, `{d.Name} ({tag} on a {d.ClassName})`)
+				end
+			end
 		end
 		if d:IsA("BasePart") then
-			local dressing = string.find(d:GetFullName(), "04_Dressing", 1, true) ~= nil
+			local spawnIndex, nodeId = d:GetAttribute("SpawnIndex"), d:GetAttribute("NodeId")
+			if d:HasTag("Spawn") and typeof(spawnIndex) == "number" then
+				padIds += if pads[spawnIndex] then 0 else 1
+				pads[spawnIndex] = d
+			elseif d:HasTag("StormCenter") then
+				table.insert(storms, d)
+				primaries += if d:GetAttribute("Primary") == true then 1 else 0
+			elseif d:HasTag("BotNode") and typeof(nodeId) == "number" then
+				ids += if nodes[nodeId] then 0 else 1
+				nodes[nodeId] = d
+			elseif d:HasTag("Interactive") then
+				table.insert(kinds, tostring(d:GetAttribute("Kind")))
+			elseif d:HasTag("KillFloor") then
+				killTop = top(d)
+			end
+			local path = d:GetFullName()
+			local dressing = string.find(path, "04_Dressing", 1, true) ~= nil
 			if not d.Anchored or (dressing and (d.CanCollide or d.CanQuery or d.CanTouch)) then
 				table.insert(loose, d.Name)
+			end
+			-- a body has to stop at the shell, the cover, the toaster and the plate; everything else that is solid is cover
+			local shell = string.find(path, "01_Shell", 1, true) ~= nil
+			local piece = shell or string.find(path, "02_Cover", 1, true) ~= nil or d == toaster or d == plate
+			local kind = d:GetAttribute("CoverType")
+			if piece and not d.CanCollide then
+				table.insert(loose, `{d.Name} (not solid)`)
+			elseif
+				d.CanCollide
+				and not (shell or d == plate or d:HasTag("Spawn"))
+				and kind ~= "Full"
+				and kind ~= "Low"
+			then
+				table.insert(loose, `{d.Name} (CoverType {kind})`)
 			end
 		end
 		if d:IsA("LuaSourceContainer") or d:IsA("UnionOperation") or d:IsA("Terrain") then
@@ -109,47 +172,74 @@ local function run()
 			-- the art: only in the dressing and on the plate, on Box collision, and nothing that plays
 			local path = d:GetFullName()
 			local place = string.find(path, "04_Dressing", 1, true) or string.find(path, "SpinningPlate", 1, true)
-			local plays = d.CanCollide or d.CanQuery or d.CanTouch
-			if not place or plays or d.CollisionFidelity ~= Enum.CollisionFidelity.Box then
+			if not place or d.CanCollide or d.CanQuery or d.CanTouch then
 				table.insert(loose, path)
 			end
 		end
 	end
+	for _, d in original:GetDescendants() do -- a copy may lose its CollisionFidelity
+		if d:IsA("MeshPart") and d.CollisionFidelity ~= Enum.CollisionFidelity.Box then
+			table.insert(loose, `{d.Name} ({d.CollisionFidelity.Name} collision)`)
+		end
+	end
 	table.sort(kinds)
+	local kindList = table.concat(kinds, ", ")
 	say(
 		"tags",
-		"6 Spawn, 3 StormCenter with 1 Primary, 1 KillFloor, 3 Interactive, BotNode",
+		"6 Spawn, 3 StormCenter with 1 Primary, 1 KillFloor under the worktop, the 3 Interactive, BotNode with its own id each",
 		tags.Spawn == 6
-			and #pads == 6
+			and padIds == 6
 			and tags.StormCenter == 3
 			and primaries == 1
 			and tags.KillFloor == 1
-			and tags.Interactive == 3,
-		`Spawn {tags.Spawn}, StormCenter {tags.StormCenter} ({primaries} Primary), KillFloor {tags.KillFloor}, Interactive {tags.Interactive} ({table.concat(
-			kinds,
-			", "
-		)}), BotNode {tags.BotNode} (ids 1 to {#nodes})`
+			and killTop < -4
+			and tags.Interactive == 3
+			and kindList == "FridgeDoor, SpinningPlate, Toaster"
+			and ids > 0
+			and ids == tags.BotNode,
+		`Spawn {tags.Spawn}, StormCenter {tags.StormCenter} ({primaries} Primary), KillFloor {tags.KillFloor} (top {f1(
+			killTop
+		)}), Interactive {tags.Interactive} ({kindList}), BotNode {tags.BotNode} ({ids} ids)`
 	)
 	say(
-		"anchored parts; art and dressing without collide, query or touch",
+		"anchored parts; solid shell and cover, each cover piece Full or Low; art and dressing without collide, query or touch",
 		"0 others",
 		#loose == 0,
 		`{#loose} {table.concat(loose, ", ")}`
 	)
+	for i = 1, 6 do
+		if not pads[i] then
+			error(`no Spawn part has SpawnIndex {i}`, 0)
+		end
+	end
 	-- The menu reads the part's CFrame. 64 studs is the least Roblox keeps streamed in round the map's centre, where a
 	-- player in the menu is; Y 10 is over the heads on the counter.
-	local menu = map:FindFirstChild("MenuCamera", true)
+	local menu = hooks:FindFirstChild("MenuCamera", true)
 	local menuOk, menuGot = false, "none"
 	if menu and menu:IsA("BasePart") then
 		local far = (menu.Position - map:GetPivot().Position).Magnitude
 		local hidden = menu.Transparency == 1 and not (menu.CanCollide or menu.CanQuery or menu.CanTouch)
 		near.FilterDescendantsInstances = { map }
 		local clear = #workspace:GetPartBoundsInRadius(menu.Position, 3, near) == 0
-		near.FilterDescendantsInstances = cover
+		near.FilterDescendantsInstances = cover :: { any }
+		local art = OverlapParams.new() -- art has CanQuery off, so only a brute-force look finds it, by bounding box
+		art.FilterType = Enum.RaycastFilterType.Include
+		art.FilterDescendantsInstances = { map }
+		art.BruteForceAllSlow = true
+		local boxes = {}
+		for _, p in workspace:GetPartBoundsInRadius(menu.Position, 3, art) do
+			if p ~= menu then
+				table.insert(boxes, p.Name)
+			end
+		end
 		menuOk = hidden and clear and far < 64 and menu.Position.Y >= 10
-		menuGot = `{f1(far)} studs from the centre, Y {f1(menu.Position.Y)}, hidden {hidden}, clear {clear}`
+		menuGot =
+			`{f1(far)} studs from the centre, Y {f1(menu.Position.Y)}, hidden {hidden}, clear {clear}; boxes of art within 3 studs, look at these: {if #boxes
+					== 0
+				then "none"
+				else table.concat(boxes, ", ")}`
 	end
-	say("MenuCamera", "hidden, clear, Y 10 or more, under 64 studs from the centre", menuOk, menuGot)
+	say("MenuCamera", "hidden, clear of solid parts, Y 10 or more, under 64 studs from the centre", menuOk, menuGot)
 	local lowest, highest, outside = 99, 0, {}
 	for _, p in cover do
 		local h = top(p)
@@ -169,15 +259,16 @@ local function run()
 	say(
 		"cover heights",
 		"Full 7.5 or more, Low 3.5 or less",
-		lowest >= 7.5 and highest <= 3.5 + 1e-3,
+		#full > 0 and #low > 0 and lowest >= 7.5 and highest <= 3.5 + 1e-3,
 		`{#full} Full from {f1(lowest)}, {#low} Low to {f1(highest)}`
 	)
 	say("every piece inside the counter", "none sticks out", #outside == 0, `{#outside} {table.concat(outside, ", ")}`)
 	-- Low tops (3.5 or less) and 10-stud tops are meant to be stood on; anything between 10 and 31 is a sniper ledge.
-	local ledges = {}
+	local ledges, holes = {}, 0
 	for x = -X + 0.5, X - 0.5 do
 		for z = -Z + 0.5, Z - 0.5 do
-			local hit = workspace:Raycast(Vector3.new(x, 59, z), Vector3.new(0, -59.5, 0), rays)
+			local hit = workspace:Raycast(Vector3.new(x + 0.01, 59, z + 0.01), Vector3.new(0, -59.5, 0), rays) -- off the seams
+			holes += if hit then 0 else 1
 			if hit and hit.Position.Y > 10.05 and hit.Position.Y < 30.95 then
 				ledges[hit.Instance.Name] = (ledges[hit.Instance.Name] or 0) + 1
 			end
@@ -222,7 +313,7 @@ local function run()
 	local function gap(a: BasePart, b: BasePart): number
 		local p = Vector3.new(b.Position.X, 1, b.Position.Z)
 		local q = p
-		for _ = 1, 60 do
+		for _ = 1, 200 do -- 60 came out 0.15 too wide between two long faces that are nearly parallel
 			q = a:GetClosestPointOnSurface(Vector3.new(p.X, 1, p.Z))
 			p = b:GetClosestPointOnSurface(Vector3.new(q.X, 1, q.Z))
 		end
@@ -254,7 +345,7 @@ local function run()
 				small, who = d, `{a.Name}, edge`
 			end
 		end
-		breathe(8000)
+		breathe(20000)
 	end
 	say("narrowest gap", "4 or more", small >= 4, `{string.format("%.2f", small)} ({who})`)
 	say(
@@ -264,7 +355,7 @@ local function run()
 		`{f1(jump)} ({jumper})`
 	)
 
-	-- 4 floor points, 2 studs apart, 1.2 clear of everything
+	-- 4 floor points, 2 studs apart, 1.2 clear of all cover
 	local floor = {} :: { Vector3 }
 	for z = -Z + 1.5, Z - 1.5, 2 do
 		for x = -X + 1.5, X - 1.5, 2 do
@@ -277,7 +368,7 @@ local function run()
 	local n = #floor
 	-- openness counts the spots on low cover too, as the gate does
 	local stand = {} :: { Vector3 }
-	near.FilterDescendantsInstances = full
+	near.FilterDescendantsInstances = full :: { any }
 	for z = -Z + 1.5, Z - 1.5, 2 do
 		for x = -X + 1.5, X - 1.5, 2 do
 			if not blocked(x, z, 1.2) then
@@ -286,7 +377,7 @@ local function run()
 		end
 		breathe(3000)
 	end
-	near.FilterDescendantsInstances = cover
+	near.FilterDescendantsInstances = cover :: { any }
 	local standing = #stand
 	local hits = table.create(standing, 1)
 	for i = 1, standing do
@@ -368,16 +459,17 @@ local function run()
 	end
 	say("longest open line over a pad centre", "110 or less", through <= 110, table.concat(padLines, ", "))
 
-	-- 6 tops of the 10-stud pieces
+	-- 6 tops people can stand on: under 31 and without a blocker (`Barrier_<name>`) above
 	local best, bestName, padViews = 0, "", {}
 	for _, p in full do
-		if math.abs(top(p) - 10) > 0.01 then
+		if top(p) >= 30.95 or map:FindFirstChild(`Barrier_{p.Name}`, true) then
 			continue
 		end
 		local cyl = (p :: Part).Shape == Enum.PartType.Cylinder
 		local s = if cyl then Vector3.new(p.Size.Z, 0, p.Size.Z) else p.Size
 		local hx, hz = s.X / 2 - 0.5, s.Z / 2 - 0.5
-		local flat = CFrame.new(p.Position.X, 14.7, p.Position.Z) * (if cyl then CFrame.identity else p.CFrame.Rotation)
+		local flat = CFrame.new(p.Position.X, top(p) + EYE, p.Position.Z)
+			* (if cyl then CFrame.identity else p.CFrame.Rotation)
 		local mostPads = 0
 		for u = -hx, hx + 1e-6, 2 * hx / math.max(2, math.floor(hx)) do
 			for v = -hz, hz + 1e-6, 2 * hz / math.max(2, math.floor(hz)) do
@@ -403,18 +495,20 @@ local function run()
 		table.insert(padViews, `{p.Name} {mostPads}`)
 	end
 	say(
-		"best 10-stud top, share of the floor it sees",
+		"best top anyone can stand on, share of the floor it sees",
 		"40% or less",
-		100 * best / n <= 40,
-		`{f1(100 * best / n)}% ({bestName})`
+		#padViews > 0 and 100 * best / n <= 40,
+		`{f1(100 * best / n)}% ({bestName}), {#padViews} tops`
 	)
-	info("most pads seen from one spot on a 10-stud top", table.concat(padViews, ", "))
+	info("most pads seen from one spot on each of those tops", table.concat(padViews, ", "))
 
 	-- 7 toaster: a body 4 wide and 5 tall along every arc, tray spot to landing spot
 	local body = Instance.new("Part")
 	body.Anchored, body.CanCollide, body.CanQuery, body.CanTouch = true, false, false, false
 	body.Name = PROBE
 	body.Shape = Enum.PartType.Cylinder
+	-- 1 stud of extra room all round and above: the plan asks for that much clearance
+	body.Size = Vector3.new(6, 6, 6)
 	body.Parent = workspace.CurrentCamera
 	local others = {} :: { BasePart }
 	for _, p in solid do
@@ -424,13 +518,13 @@ local function run()
 	end
 	local clear = OverlapParams.new()
 	clear.FilterType = Enum.RaycastFilterType.Include
-	clear.FilterDescendantsInstances = others
-	local tray = (toaster:FindFirstChild("Plate") :: Attachment).WorldPosition
+	clear.FilterDescendantsInstances = others :: { any }
+	local tray = (need(toaster, "Plate") :: Attachment).WorldPosition
 	local up = math.sqrt(2 * workspace.Gravity * 14)
 	local time = 2 * up / workspace.Gravity
 	local touched, land = {}, 999
 	for _, name in { "Target", "Target2", "Target3", "Target4", "Target5" } do
-		local target = (toaster:FindFirstChild(name) :: Attachment).WorldPosition
+		local target = (need(toaster, name) :: Attachment).WorldPosition
 		for _, pad in pads do
 			land = math.min(land, ((pad.Position - target) * Vector3.new(1, 0, 1)).Magnitude)
 		end
@@ -441,8 +535,6 @@ local function run()
 					local t = k / 40
 					local y = up * time * t - 0.5 * workspace.Gravity * (time * t) ^ 2
 					local at = from:Lerp(target, t)
-					-- 1 stud of extra room all round and above: the plan asks for that much clearance
-					body.Size = Vector3.new(6, 6, 6)
 					body.CFrame = CFrame.new(at.X, y + 3.05, at.Z) * CFrame.Angles(0, 0, math.pi / 2)
 					for _, p in workspace:GetPartsInPart(body, clear) do
 						touched[p.Name] = (touched[p.Name] or 0) + 1
@@ -465,12 +557,10 @@ local function run()
 	say("toaster landing to the nearest pad", "25 or more", land >= 25, f1(land))
 	body:Destroy()
 
-	local blast = (map:FindFirstChild("Blast", true) :: Attachment).WorldCFrame.LookVector
+	local blast = (need(fridge, "Blast") :: Attachment).WorldCFrame.LookVector
 	say("the fridge's Blast faces out of the fridge", "east", blast:Dot(Vector3.xAxis) > 0.999, tostring(blast))
 
 	-- 8 triggers and centres
-	local fridge = map:FindFirstChild("FridgeDoor", true) :: BasePart
-	local plate = map:FindFirstChild("SpinningPlate", true) :: BasePart
 	local trig = { 999, 999, 999 }
 	for _, pad in pads do
 		local p = pad.Position
@@ -586,8 +676,8 @@ local function run()
 	end
 
 	-- 9 mouths
-	for _, m in { { "north", CAVITY.z0, -1 }, { "south", CAVITY.z1, 1 } } do
-		local z0, o = m[2] :: number, m[3] :: number
+	for _, m in MOUTHS do
+		local z0, o = m.z, m.out
 		local look, c = 0, 0
 		for x = CAVITY.x0 + 0.05, CAVITY.x1, 0.1 do
 			c += 1
@@ -615,7 +705,7 @@ local function run()
 			end
 		end
 		say(
-			`{m[1]} mouth: clear width to 12 studs out`,
+			`{m.name} mouth: clear width to 12 studs out`,
 			"12 in one, or two of 8",
 			ok,
 			`narrowest {f1(worst)} at {f1(at)}, {math.round(100 * look / c)}% looks out 12 or more`
@@ -649,12 +739,12 @@ local function run()
 					end
 				end
 				if math.abs(sx) <= 0.75 then
-					for _, m in { { CAVITY.z0, -1 }, { CAVITY.z1, 1 } } do
-						local t = (m[1] - eye.Z) / d.Z
+					for _, m in MOUTHS do
+						local t = (m.z - eye.Z) / d.Z
 						local at = eye.Position + d * t
 						if
 							t > 0
-							and d.Z * m[2] < 0
+							and d.Z * m.out < 0
 							and at.X > CAVITY.x0
 							and at.X < CAVITY.x1
 							and at.Y > 0
@@ -684,7 +774,24 @@ local function run()
 	say("first frames looking into the lit cavity", "3 or more of 6", heroes >= 3, tostring(heroes))
 	info("frames", table.concat(frames, "; "))
 
-	-- 11 edges: nobody leaves the counter below 40 studs
+	-- 11 edges: nobody leaves the counter below 40 studs, the fridge room or the floor. `holes` has the open worktop so far;
+	-- the microwave's floor lies under its roof, and the west rays pass the fridge room's sides on their way to its back.
+	for x = CAVITY.x0 + 0.5, CAVITY.x1 - 0.5 do
+		for z = CAVITY.z0 + 0.5, CAVITY.z1 - 0.5 do
+			holes += if open(Vector3.new(x, 5, z), Vector3.new(x, -0.5, z)) then 1 else 0
+		end
+	end
+	for x = FRIDGE.x0 + 0.5, FRIDGE.x1 - 0.5 do
+		local mid = (FRIDGE.z0 + FRIDGE.z1) / 2
+		for y = 1, FRIDGE.top - 1, 2 do
+			holes += if open(Vector3.new(x, y, mid), Vector3.new(x, y, FRIDGE.z0 - 3)) then 1 else 0
+			holes += if open(Vector3.new(x, y, mid), Vector3.new(x, y, FRIDGE.z1 + 3)) then 1 else 0
+		end
+		for z = FRIDGE.z0 + 0.5, FRIDGE.z1 - 0.5 do
+			holes += if open(Vector3.new(x, 5, z), Vector3.new(x, -0.5, z)) then 1 else 0
+			holes += if open(Vector3.new(x, 5, z), Vector3.new(x, FRIDGE.top + 3, z)) then 1 else 0
+		end
+	end
 	local leaks, tried = 0, 0
 	for y = 1, 39, 2 do
 		for s = -49, 49, 1 do
@@ -698,23 +805,32 @@ local function run()
 			leaks += if open(Vector3.new(s, y, 49.9), Vector3.new(s, y, 80)) then 1 else 0
 		end
 	end
-	say("shell closed on all four sides to 39 studs", "0 gaps", leaks == 0, `{leaks} of {tried} rays`)
+	say(
+		"shell closed on all four sides to 39 studs, floor and fridge room closed",
+		"0 gaps",
+		leaks == 0 and holes == 0,
+		`{leaks} of {tried} rays, {holes} holes in the floor and the fridge room`
+	)
 
-	-- 12 bot links, against everything solid in the Model
+	-- 12 bot links, against everything solid in the Model. A cast misses what it starts inside, so it runs
+	-- both ways and each node gets an overlap test.
+	near.FilterDescendantsInstances = solid :: { any }
 	local links, long, bad, oneWay = 0, 0, {}, 0
 	for id, node in nodes do
-		for _, text in string.split(node:GetAttribute("Links") :: string, ",") do
+		if blocked(node.Position.X, node.Position.Z, 1.2) then
+			table.insert(bad, tostring(id))
+		end
+		for _, text in string.split(tostring(node:GetAttribute("Links")), ",") do
 			local other = nodes[tonumber(text) :: number]
-			if
-				other == nil or not table.find(string.split(other:GetAttribute("Links") :: string, ","), tostring(id))
-			then
+			if not other or not table.find(string.split(tostring(other:GetAttribute("Links")), ","), tostring(id)) then
 				oneWay += 1
 			elseif id < (tonumber(text) :: number) then
 				links += 1
 				local v = other.Position - node.Position
 				long = math.max(long, v.Magnitude)
 				if
-					workspace:Spherecast(node.Position, 1.2, v, rays) or blocked(node.Position.X, node.Position.Z, 1.2)
+					workspace:Spherecast(node.Position, 1.2, v, rays)
+					or workspace:Spherecast(other.Position, 1.2, -v, rays)
 				then
 					table.insert(bad, `{id}-{text}`)
 				end
@@ -724,9 +840,11 @@ local function run()
 	say(
 		"bot links: both ways, 30 or less, a 1.2 sphere passes",
 		"0 blocked",
-		#bad == 0 and oneWay == 0 and long <= 30,
-		`{#nodes} nodes, {links} links, {oneWay} one-way, {#bad} blocked {table.concat(bad, " ")}, longest {f1(long)}`
+		links > 0 and #bad == 0 and oneWay == 0 and long <= 30,
+		`{ids} nodes, {links} links, {oneWay} one-way, {#bad} blocked {table.concat(bad, " ")}, longest {f1(long)}`
 	)
+
+	near.FilterDescendantsInstances = cover :: { any }
 
 	-- 13 grids for the minimum cuts
 	if MASKS then
@@ -749,18 +867,17 @@ local function run()
 		end
 	end
 	probe:Destroy()
+	return nil
 end
 
-map.Parent = workspace
-local ok, err = pcall(run)
-map.Parent = home
-for _, c in workspace.CurrentCamera:GetChildren() do
-	if c.Name == PROBE then
-		c:Destroy()
-	end
-end
+cleanUp() -- what a run that was cut off left behind
+local copy = original:Clone()
+copy.Name = COPY
+copy.Parent = workspace
+local ok, err = pcall(run, copy)
+cleanUp()
 if not ok then
 	table.insert(out, `FAIL | the check stopped | {err}`)
 end
-table.insert(out, `INFO | the Model is back in {home and home:GetFullName()}`)
+table.insert(out, `INFO | checked a copy of {original:GetFullName()}, the copy is gone again`)
 return table.concat(out, "\n")
