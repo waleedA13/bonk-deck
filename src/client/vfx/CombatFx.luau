@@ -370,8 +370,7 @@ local function buildPool(name: string, recipe: Recipe, parent: Folder): VfxPool.
 			end
 			local from = attachment
 			if burst.tilt then
-				from = Instance.new("Attachment")
-				from.CFrame = CFrame.Angles(0, 0, -math.rad(burst.tilt))
+				from = Instance.new("Attachment") -- play turns it
 				from.Parent = attachment.Parent
 			end
 			emitter.Parent = from
@@ -428,15 +427,23 @@ local function scaled(sizes: NumberSequence, by: number): NumberSequence
 	return NumberSequence.new(keys)
 end
 
+-- A tilt for a short screen, where the player row sits right above the aimed head: the fan opened into two wings, from
+-- just above level to a little below, so no spark goes up behind the row.
+function CombatFx.wideTilt(tilt: number): number
+	return math.sign(tilt) * (72 + 0.6 * math.abs(tilt))
+end
+
 -- Plays `name` at `cframe` if the budget lets it. `still`: the recipe's calm version. `scale`: draws it that many times
--- bigger; a recipe that passes it must do so on every play, since its rigs are reused. Returns whether it played.
+-- bigger; a recipe that passes it must do so on every play, since its rigs are reused. `wide`: tilted bursts fly out to
+-- the sides (CombatFx.wideTilt). Returns whether it played.
 local function play(
 	name: string,
 	cframe: CFrame,
 	important: boolean,
 	cameraPosition: Vector3?,
 	still: boolean?,
-	scale: number?
+	scale: number?,
+	wide: boolean?
 ): boolean
 	local distance = if cameraPosition then (cameraPosition - cframe.Position).Magnitude else nil
 	local ok, detail = VfxBudget.decide(distance, important, VfxBudget.quality(touch()))
@@ -452,6 +459,10 @@ local function play(
 	for _, burst in recipe.bursts do
 		if CombatFx.plays(burst, still == true) then
 			local emitter = rig.emitters[burst.name]
+			if burst.tilt then
+				local tilt = if wide then CombatFx.wideTilt(burst.tilt) else burst.tilt;
+				(emitter.Parent :: Attachment).CFrame = CFrame.Angles(0, 0, -math.rad(tilt))
+			end
 			if scale then
 				local speed: NumberRange = burst.props.Speed
 				emitter.Size = scaled(burst.props.Size, scale)
@@ -527,21 +538,22 @@ function CombatFx.playHit(
 end
 
 -- The headshot sparks (#115) from `top`, the top of a head, fanned out to face the camera. `mine`: the local player landed
--- it, so the budget never skips it. `still`: Reduce Motion. `scale`: HeadshotFx.sparkScale. The caller leaves them out for
--- the victim and for a head behind cover (HeadshotFx.sparks).
+-- it, so the budget never skips it. `still`: Reduce Motion. `scale`: HeadshotFx.sparkScale. `wide`: a short screen. The
+-- caller leaves them out for the victim and for a head behind cover (HeadshotFx.sparks).
 function CombatFx.playHeadshot(
 	top: Vector3,
 	mine: boolean,
 	cameraPosition: Vector3?,
 	still: boolean,
-	scale: number?
+	scale: number?,
+	wide: boolean?
 ): boolean
 	if not finiteVector(top) then
 		return false
 	end
 	local away = if cameraPosition then (top - cameraPosition) * Vector3.new(1, 0, 1) else Vector3.zero
 	local cframe = if away.Magnitude > 1e-3 then CFrame.lookAt(top, top + away) else CFrame.new(top)
-	return play("Headshot", cframe, mine, cameraPosition, still, scale or 1)
+	return play("Headshot", cframe, mine, cameraPosition, still, scale or 1, wide)
 end
 
 -- `mine`: the local player's own shot (never skipped). `muzzle`: where the held weapon's muzzle is (#82), if it shows.

@@ -33,7 +33,6 @@ HitFeedback.MARKER_IMAGE = ""
 HitFeedback.MARKER_HOLD = 0.16 -- s before the marker fades
 -- The victim's badge after a headshot (#115): headshot_badge.png. Empty: no badge.
 HitFeedback.BADGE_IMAGE = "rbxassetid://100382756355525"
-HitFeedback.SHORT_SCREEN = 500 -- px: on views shorter than this (phones) the badge goes right of the round timer
 HitFeedback.MAX_ROLL = math.rad(3.5) -- camera roll at full trauma
 HitFeedback.TRAUMA_DECAY = 1.8 -- per second
 HitFeedback.guiParent = nil :: Instance? -- set by the spec, which has no LocalPlayer; nil: the player's PlayerGui
@@ -122,7 +121,7 @@ local function buildMarker(): (Frame, UIScale)
 		table.insert(bars, bar)
 	end
 	-- The victim's badge (#115): small and high on their own screen, clear of the crosshair. Its own layer, inside a
-	-- phone's safe area like the round timer it sits beside: the marker's runs on under the notch.
+	-- phone's safe area, as the round timer it sits beside is: the marker's runs on under the notch.
 	local badgeScreen = HitFeedback.newScreen()
 	badgeScreen.Name = HitFeedback.BADGE_GUI_NAME
 	badgeScreen.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
@@ -299,7 +298,7 @@ function HitFeedback.showBadge()
 	b.Size = UDim2.fromOffset(2 * height, height)
 	-- Beside the round timer, never under it: the player row and the pop-up words are there. Left of it, clear of the
 	-- kill feed; right of it on a phone, where the menu buttons and the health bar are on the left.
-	b.Position = if screen.AbsoluteSize.Y < HitFeedback.SHORT_SCREEN
+	b.Position = if screen.AbsoluteSize.Y < HeadshotFx.SHORT_SCREEN
 		then UDim2.fromScale(0.68, 0.23)
 		else UDim2.fromScale(0.3, 0.18) -- above the words: their longest lines reach this far left
 	b.ImageTransparency = 0.65
