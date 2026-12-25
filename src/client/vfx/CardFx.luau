@@ -374,12 +374,12 @@ local function stepFaces()
 	end
 end
 
--- Puts the card's face at `place` (nil: hidden, or gone for another player). `seconds` from now it breaks, and its
--- chunks go to `target`. Returns the card's rarity.
+-- Puts the card's face at `place` (nil: hidden, or gone for another player). At `breaksAt` (os.clock time) it breaks,
+-- and its chunks go to `target`. Returns the card's rarity.
 local function holdFace(
 	key: any,
 	cardId: string,
-	seconds: number,
+	breaksAt: number,
 	size: Vector3,
 	place: () -> CFrame?,
 	target: () -> Vector3?
@@ -447,7 +447,6 @@ local function holdFace(
 		-- After the viewmodel has moved this frame (it runs at Camera + 4), so the card never lags the hand
 		RunService:BindToRenderStep(FACE_STEP, Enum.RenderPriority.Camera.Value + 5, stepFaces)
 	end
-	local now = os.clock()
 	faces[key] = {
 		part = made,
 		slab = block("CardSlab", INK, Enum.Material.SmoothPlastic),
@@ -459,8 +458,8 @@ local function holdFace(
 		was = {},
 		chunks = {},
 		tint = tint,
-		from = now,
-		breaksAt = now + seconds,
+		from = os.clock(),
+		breaksAt = breaksAt,
 		broke = nil,
 		size = size,
 		place = place,
@@ -503,6 +502,10 @@ function CardFx.play(cardId: string, playerId: number)
 	local found = model and model:FindFirstChild("HumanoidRootPart")
 	local root = if found and found:IsA("BasePart") then found else nil
 	local activate = ViewmodelCard.TIMES.activate
+	local began = os.clock() -- the hand's clock: building the card takes time, and nothing may run late against the hand
+	local function left(at: number): number
+		return began + at - os.clock()
+	end
 	if own then
 		plays += 1
 		Sfx.play("CardPlay")
@@ -516,20 +519,20 @@ function CardFx.play(cardId: string, playerId: number)
 	local breaks, zero = hits - CardPlayLook.BREAK, hits - CardGunLook.CONTACT -- `zero`: the gun look's clock
 	if own then
 		local size = if touch() then FACE * TOUCH_FACE else FACE
-		local rarity = holdFace(OWN, cardId, breaks, size, cardPlace, if onGun then intoGun else ahead)
+		local rarity = holdFace(OWN, cardId, began + breaks, size, cardPlace, if onGun then intoGun else ahead)
 		if onGun then
 			local tint = CardGunLook.TINT[cardId] or rarity.color:ToHex()
-			CardPieceFx.hit(tint, rarity.pips, hits)
+			CardPieceFx.hit(tint, rarity.pips, left(hits))
 			if CardGunFx.hits(cardId) then
 				-- shortcut: your own gun only, as no weapon shows on other bodies (#158); give theirs here once one does
-				CardGunFx.play(cardId, playerId, true, zero, CardPieceFx.gun, tint)
+				CardGunFx.play(cardId, playerId, true, left(zero), CardPieceFx.gun, tint)
 			end
 		end
 	elseif root then
 		local camera = Workspace.CurrentCamera
 		local distance = if camera then (camera.CFrame.Position - root.Position).Magnitude else nil
 		if VfxBudget.decide(distance, false, 1) then
-			holdFace(root, cardId, breaks, FACE * WORLD_FACE, worldPlace(root), function()
+			holdFace(root, cardId, began + breaks, FACE * WORLD_FACE, worldPlace(root), function()
 				return if root.Parent then root.Position else nil
 			end)
 		end
@@ -537,14 +540,14 @@ function CardFx.play(cardId: string, playerId: number)
 	-- When what the card leaves or throws is first seen
 	local shows = if onGun then zero + CardGunLook.REVEAL else activate
 	if CardGunFx.ready(cardId) then
-		CardPieceFx.wear(playerId, cardId, own, shows)
+		CardPieceFx.wear(playerId, cardId, own, left(shows))
 	elseif root then
-		CardPieceFx.moment(cardId, root, own, shows)
+		CardPieceFx.moment(cardId, root, own, left(shows))
 	end
 	local name = CardFxModel.SOUNDS.play[cardId]
 	if own and name then
 		local played = plays
-		task.delay(shows, function()
+		task.delay(left(shows), function()
 			if plays == played then
 				Sfx.play(name)
 			end
