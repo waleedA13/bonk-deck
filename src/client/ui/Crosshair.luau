@@ -29,7 +29,7 @@ end
 -- The map vote's winner stays up for 3 s of the next warm-up, when the weapon already shows again behind its dim.
 function Crosshair.voting(playerGui: Instance): boolean
 	local vote = playerGui:FindFirstChild("MapVote")
-	return vote ~= nil and false
+	return vote ~= nil and vote:IsA("ScreenGui") and vote.Enabled
 end
 
 function Crosshair.build(): ScreenGui
