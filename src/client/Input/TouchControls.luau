@@ -1,24 +1,31 @@
 --!strict
--- Touch buttons (#18, layout A): fire, jump and dodge on an arc under the right thumb, with an empty fourth slot
--- kept for week 2's Gadget. Shown only while the player is on touch (UserInputService.PreferredInput): the device
+-- Touch buttons (#18, layout A): fire, jump and dodge on an arc under the right thumb, and weapon swap above fire
+-- (#178), which shows the weapon it swaps to and hides while there is none. Shown only while the player is on touch (UserInputService.PreferredInput): the device
 -- decides the "Pad" frame they sit in, never the ScreenGui's Enabled, which other screens (the main menu) switch.
 -- On the Input Action System, as CombatInput asks: an InputBinding with its UIButton on Combat.Fire and
 -- Combat.Dodge, and Jump in a small "Touch" context of its own. Holding fire and sliding the finger also turns the
 -- camera, so a player can shoot and aim with one thumb (the held button would otherwise swallow the drag).
+-- Swap takes no InputBinding: only a finger that lands on it swaps, never one that slides over from fire.
 -- The default jump button is hidden while ours shows (Roblox's thumbstick stays).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
 
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
+local WeaponSlots = require(ReplicatedStorage.Shared.Weapons.WeaponSlots)
 local CombatInput = require(script.Parent.Parent.Weapons.CombatInput)
+local WeaponBarModel = require(script.Parent.Parent.ui.WeaponBarModel)
+local WeaponPicture = require(script.Parent.Parent.ui.WeaponPicture)
 local TouchLayout = require(script.Parent.TouchLayout)
 
 -- Degrees the camera turns per pixel dragged on the fire button (about the default camera's touch rate on a
 -- phone). The Sensitivity setting scales it afterwards in AimController, like any other touch turn.
 local DRAG_DEGREES_PER_PIXEL = 0.25
+local ARROW_RING = 0.8 -- the swap arrows' ring, as a share of the button
 
 local TouchControls = {}
 
@@ -31,6 +38,12 @@ TouchControls.jumpAction = nil :: InputAction?
 -- gui.Enabled alone, so a screen that turns it back on can't show them on PC.
 function TouchControls.showFor(gui: ScreenGui, preferred: Enum.PreferredInput, watching: boolean?)
 	(gui:FindFirstChild("Pad") :: Frame).Visible = preferred == Enum.PreferredInput.Touch and not watching
+end
+
+-- Whether an input on a button is a new press on it. A finger already down that slides on arrives as Change
+-- (Studio, simulated touch); `holdsFire` rules out the finger on FIRE whatever a real phone sends.
+function TouchControls.isPress(inputType: Enum.UserInputType, state: Enum.UserInputState, holdsFire: boolean?): boolean
+	return inputType == Enum.UserInputType.Touch and state == Enum.UserInputState.Begin and not holdsFire
 end
 
 function TouchControls.roundButton(name: string, parent: Instance, text: string, color: Color3): TextButton
@@ -61,6 +74,67 @@ function TouchControls.roundButton(name: string, parent: Instance, text: string,
 	limit.Parent = button
 	button.Parent = parent
 	return button
+end
+
+-- The swap button's face: the other weapon inside two curved arrows. Returns a function that shows a weapon.
+local function swapFace(button: TextButton): (id: string) -> ()
+	local padding = button:FindFirstChildOfClass("UIPadding")
+	if padding then
+		padding:Destroy() -- it is there for a word
+	end
+	local ring = Instance.new("Frame")
+	ring.Name = "Arrows"
+	ring.AnchorPoint = Vector2.new(0.5, 0.5)
+	ring.BackgroundTransparency = 1
+	ring.Position = UDim2.fromScale(0.5, 0.5)
+	ring.Size = UDim2.fromScale(ARROW_RING, ARROW_RING)
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0.5, 0)
+	corner.Parent = ring
+	local line = Instance.new("UIStroke")
+	line.Color = UiStyle.Colors.Text
+	line.Thickness = 2
+	line.Parent = ring
+	-- One ring with its left and right sides see-through: an arc over the weapon and one under it.
+	local gap = Instance.new("UIGradient")
+	gap.Rotation = 90
+	gap.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0),
+		NumberSequenceKeypoint.new(0.24, 0),
+		NumberSequenceKeypoint.new(0.25, 1),
+		NumberSequenceKeypoint.new(0.75, 1),
+		NumberSequenceKeypoint.new(0.76, 0),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	gap.Parent = line
+	for _, side in { 1, -1 } do -- the arcs end 30 degrees above and below the middle, pointing clockwise
+		local head = Instance.new("TextLabel")
+		head.Name = "Head"
+		head.AnchorPoint = Vector2.new(0.5, 0.5)
+		head.BackgroundTransparency = 1
+		head.FontFace = UiStyle.Font
+		head.Position = UDim2.fromScale(0.5 + side * 0.433, 0.5 - side * 0.25)
+		head.Rotation = if side > 0 then 60 else 240
+		head.Size = UDim2.fromScale(0.36, 0.36)
+		head.Text = ">"
+		head.TextColor3 = UiStyle.Colors.Text
+		head.TextScaled = true
+		head.Parent = ring
+	end
+	ring.Parent = button
+	local pictures: { [string]: ViewportFrame } = {}
+	for _, id in WeaponConfig.Order do
+		local picture = WeaponPicture.new(id, button)
+		picture.AnchorPoint = Vector2.new(0.5, 0.5)
+		picture.Position = UDim2.fromScale(0.5, 0.5)
+		picture.Size = UDim2.fromScale(0.7, 0.4)
+		pictures[id] = picture
+	end
+	return function(shown: string)
+		for id, picture in pictures do
+			picture.Visible = id == shown
+		end
+	end
 end
 
 local function bindButton(action: InputAction, button: GuiButton)
@@ -112,22 +186,8 @@ function TouchControls.start()
 		Fire = TouchControls.roundButton("Fire", pad, "FIRE", colors.Danger),
 		Jump = TouchControls.roundButton("Jump", pad, "JUMP", colors.Action),
 		Dodge = TouchControls.roundButton("Dodge", pad, "DODGE", colors.Curse),
+		Swap = TouchControls.roundButton("Swap", pad, "", colors.PanelLight),
 	}
-	-- The kept-free 4th slot: an empty dashed-looking ring, not tappable, for week 2's Gadget.
-	local gadget = Instance.new("Frame")
-	gadget.Name = "Gadget"
-	gadget.AnchorPoint = Vector2.new(0.5, 0.5)
-	gadget.BackgroundTransparency = 1
-	local ring = Instance.new("UIStroke")
-	ring.Color = colors.Text
-	ring.Transparency = 0.6
-	ring.Thickness = 2
-	ring.Parent = gadget
-	local round = Instance.new("UICorner")
-	round.CornerRadius = UDim.new(0.5, 0)
-	round.Parent = gadget
-	gadget.Parent = pad
-	buttons.Gadget = gadget
 
 	local function place()
 		local layout = TouchLayout.compute(gui.AbsoluteSize, { left = 0, top = 0, right = 0, bottom = 0 })
@@ -141,6 +201,49 @@ function TouchControls.start()
 
 	bindButton(combat.Fire, buttons.Fire :: GuiButton)
 	bindButton(combat.Dodge, buttons.Dodge :: GuiButton)
+
+	-- Swap presses NextWeapon, the same action as gamepad Y, while the finger that landed on it stays down.
+	local swap = buttons.Swap :: TextButton
+	local showSwap = swapFace(swap)
+	local function refreshSwap()
+		local held = player:GetAttribute("Weapon")
+		local list =
+			WeaponSlots.list(player:GetAttribute("CardWeapon"), Workspace:GetAttribute("AllWeaponsHeld") == true)
+		local other = if typeof(held) == "string" then WeaponBarModel.swapTo(held, list) else nil
+		swap.Visible = other ~= nil
+		if other then
+			showSwap(other)
+		end
+	end
+	for _, attribute in { "Weapon", "CardWeapon" } do
+		player:GetAttributeChangedSignal(attribute):Connect(refreshSwap)
+	end
+	Workspace:GetAttributeChangedSignal("AllWeaponsHeld"):Connect(refreshSwap)
+	refreshSwap()
+	local swapPress = Instance.new("InputBinding")
+	swapPress.Name = "TouchSwap"
+	swapPress.Type = Enum.InputBindingType.Scriptable
+	swapPress.Parent = combat.NextWeapon
+	local held: InputObject? = nil -- the finger on FIRE
+	local swapFinger: InputObject? = nil
+	local function letGoSwap()
+		if swapFinger then
+			swapFinger = nil
+			swapPress:Fire(false)
+		end
+	end
+	swap.InputBegan:Connect(function(input: InputObject)
+		if not swapFinger and TouchControls.isPress(input.UserInputType, input.UserInputState, input == held) then
+			swapFinger = input
+			swapPress:Fire(true)
+		end
+	end)
+	UserInputService.TouchEnded:Connect(function(input: InputObject)
+		if input == swapFinger then
+			letGoSwap()
+		end
+	end)
+	UserInputService.WindowFocusReleased:Connect(letGoSwap)
 	local touch = Instance.new("InputContext")
 	touch.Name = "Touch"
 	local jump = Instance.new("InputAction")
@@ -166,7 +269,6 @@ function TouchControls.start()
 
 	-- Drag to aim while holding fire: the finger that pressed fire turns the camera as it slides.
 	local fire = buttons.Fire :: GuiButton
-	local held: InputObject? = nil
 	fire.InputBegan:Connect(function(input: InputObject)
 		if input.UserInputType == Enum.UserInputType.Touch and not held then
 			held = input

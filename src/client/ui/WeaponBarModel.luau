@@ -5,8 +5,19 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
+local WeaponSlots = require(ReplicatedStorage.Shared.Weapons.WeaponSlots)
+local HudModel = require(script.Parent.HudModel)
 
 local WeaponBarModel = {}
+
+-- Slot sizes (#178), design px: the agreed sizes are on a phone's screen, where the HUD draws at MIN_SCALE.
+WeaponBarModel.HELD_SLOT = Vector2.new(76, 46) / HudModel.MIN_SCALE
+WeaponBarModel.SLOT = Vector2.new(60, 36) / HudModel.MIN_SCALE
+WeaponBarModel.KEY_TEXT = 19 -- design px, the number key under a slot
+WeaponBarModel.KEY_GAP = 3
+WeaponBarModel.CARD_SLOT = 2 -- the slot a weapon card fills
+WeaponBarModel.FLY_SECONDS = 0.18 -- a new card weapon's card flies into its slot
+WeaponBarModel.SETTLE_SECONDS = 0.08 -- then the slot settles
 
 export type Slot = { id: string, key: string, held: boolean, shown: boolean }
 
@@ -25,6 +36,31 @@ function WeaponBarModel.slots(heldId: string?, heldList: { string }): { Slot }
 		})
 	end
 	return slots
+end
+
+-- What a tap picks the slot on: the slot and the key under it.
+function WeaponBarModel.tapSize(held: boolean): Vector2
+	local slot = if held then WeaponBarModel.HELD_SLOT else WeaponBarModel.SLOT
+	return slot + Vector2.new(0, WeaponBarModel.KEY_GAP + WeaponBarModel.KEY_TEXT)
+end
+
+-- Whether slot 2 is drawn as an empty outline: nothing but the starter is held.
+function WeaponBarModel.emptySlot(heldList: { string }): boolean
+	return #heldList < WeaponBarModel.CARD_SLOT
+end
+
+-- The weapon whose card flies into slot 2 now, and what to pass as `seen` next time. Ask only while the bar shows:
+-- a weapon card is picked in the draft, with the bar hidden, so it flies in when the round starts.
+function WeaponBarModel.arrival(seen: string, cardWeapon: unknown, allHeld: boolean): (string?, string)
+	local weapon = WeaponSlots.cardWeapon(cardWeapon)
+	local fly = if weapon and weapon ~= seen and not allHeld then weapon else nil
+	return fly, weapon or ""
+end
+
+-- The weapon the swap button (and gamepad Y) picks, or nil when there is no other one.
+function WeaponBarModel.swapTo(heldId: string, heldList: { string }): string?
+	local id = WeaponSlots.nextOf(heldList, heldId)
+	return if id ~= heldId then id else nil
 end
 
 local function rounds(n: unknown): string
@@ -52,6 +88,11 @@ end
 -- The number keys under the weapons: not on touch, where you tap the weapon.
 function WeaponBarModel.showsKeys(input: Enum.PreferredInput): boolean
 	return input ~= Enum.PreferredInput.Touch
+end
+
+-- Design px a slot sits lower than usual: without number keys (touch) it stands in their place.
+function WeaponBarModel.drop(input: Enum.PreferredInput): number
+	return if WeaponBarModel.showsKeys(input) then 0 else WeaponBarModel.KEY_GAP + WeaponBarModel.KEY_TEXT
 end
 
 return WeaponBarModel

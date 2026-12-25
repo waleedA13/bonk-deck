@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local HitFeel = require(StarterPlayer.StarterPlayerScripts.Client.vfx.HitFeel)
 local HurtFlash = require(StarterPlayer.StarterPlayerScripts.Client.vfx.HurtFlash)
 
 local describe = JestGlobals.describe
@@ -28,11 +29,23 @@ describe("HurtFlash.strength", function()
 		expect(HurtFlash.strength(hit(THEM, "NoodleSniper"), ME)).toBe(0)
 	end)
 
-	it("grows with the hit: blaster, then sniper, then the 2x last noodle", function()
+	it("has a strength for every hit tier, the starter pistol's too", function()
+		for name in HitFeel.Tiers do
+			local strength = HurtFlash.STRENGTH[name]
+			if strength == nil or strength <= 0 or strength > 1 then
+				error(`the {name} tier has no strength from 0 to 1: {strength}`)
+			end
+		end
+		expect(HurtFlash.strength(hit(ME, "StarterPistol"), ME)).toBe(HurtFlash.STRENGTH.Pop)
+	end)
+
+	it("grows with the hit: pistol, then blaster, then sniper, then the 2x last noodle", function()
+		local pop = HurtFlash.strength(hit(ME, "StarterPistol"), ME)
 		local light = HurtFlash.strength(hit(ME, "ChickenBlaster"), ME)
 		local heavy = HurtFlash.strength(hit(ME, "NoodleSniper"), ME)
 		local finisher = HurtFlash.strength(hit(ME, "NoodleSniper", { boosted = true }), ME)
-		expect(light > 0.3).toBe(true) -- still easy to see
+		expect(pop > 0.3).toBe(true) -- still easy to see
+		expect(light > pop).toBe(true)
 		expect(heavy > light).toBe(true)
 		expect(finisher > heavy).toBe(true)
 		expect(finisher).toBe(1)
@@ -92,7 +105,12 @@ local function worstSecond(levels: { number }): number
 	return worst
 end
 
-local STRENGTHS = { HurtFlash.STRENGTH.Light, HurtFlash.STRENGTH.Heavy, HurtFlash.STRENGTH.Finisher }
+local STRENGTHS = {
+	HurtFlash.STRENGTH.Pop,
+	HurtFlash.STRENGTH.Light,
+	HurtFlash.STRENGTH.Heavy,
+	HurtFlash.STRENGTH.Finisher,
+}
 
 describe("HurtFlash.hit and level", function()
 	it("is strongest at the hit, about half gone after a quarter second and gone within half a second", function()
@@ -123,7 +141,7 @@ describe("HurtFlash.hit and level", function()
 		for gap = 0.05, 1, 0.01 do
 			local hits: { Hit } = {}
 			for shot = 0, math.floor(4 / gap) do
-				table.insert(hits, { at = shot * gap, strength = STRENGTHS[shot % 3 + 1] })
+				table.insert(hits, { at = shot * gap, strength = STRENGTHS[shot % #STRENGTHS + 1] })
 			end
 			local worst = worstSecond(play(hits, 5))
 			if worst > 3 then
@@ -137,7 +155,7 @@ describe("HurtFlash.hit and level", function()
 		for _ = 1, 200 do
 			local hits: { Hit }, at = {}, 0
 			while at < 6 do
-				table.insert(hits, { at = at, strength = STRENGTHS[rng:NextInteger(1, 3)] })
+				table.insert(hits, { at = at, strength = STRENGTHS[rng:NextInteger(1, #STRENGTHS)] })
 				at += if rng:NextNumber() < 0.3 then 0.09 else rng:NextNumber(0.03, 0.7)
 			end
 			local worst = worstSecond(play(hits, 7))
