@@ -101,7 +101,7 @@ describe("DraftScreen", function()
 			expect(banner.Size.Y.Scale * name.Size.Y.Scale).toBeCloseTo(face.name.Y)
 			expect(effect.Size.X.Scale).toBeCloseTo(face.effect.X)
 			expect(effect.Size.Y.Scale).toBeCloseTo(face.effect.Y)
-			-- the cream reaches under the rim, whose thinnest side is 0.068 of the card's width
+			-- the cream reaches under the rim, whose thinner end, the top, is 0.068 of the card's width
 			local cream = card:FindFirstChild("Face") :: Frame
 			expect((1 - cream.Size.Y.Scale) / 2 * size.Y).toBeLessThan(0.06 * size.X)
 		end

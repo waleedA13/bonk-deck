@@ -302,7 +302,8 @@ describe("draft card text on a phone (#256)", function()
 			end)
 
 			-- Lucas plays in Portuguese: translated words run about 30% longer. Four cards on the smallest phone are
-			-- 58 px wide, too narrow for the longest word of two cards ("Character", "projectile").
+			-- 57 px wide: too narrow for the longest word of two cards ("Character", "projectile"), and Underdog Arc's
+			-- effect needs a ninth line. Their translations have to be shorter.
 			it(`still does when translated, at {phone.X} x {phone.Y} with {count} cards`, function()
 				local known = if count == 4 and phone.X == 568
 					then {
@@ -310,6 +311,7 @@ describe("draft card text on a phone (#256)", function()
 						"MainCharacterEnergy name 1",
 						"RocketNoodles effect 0",
 						"RocketNoodles effect 1",
+						"UnderdogArc effect 0",
 					}
 					else {}
 				expect(cutOff(DraftModel.place(count, phone), DraftModel.SMALL_TEXT, 0.3)).toEqual(known)
