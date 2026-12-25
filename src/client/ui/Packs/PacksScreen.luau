@@ -62,7 +62,8 @@ local CLOSE = { x = 0, y = 0, w = 132, h = 126, margin = 12 } -- in the screen's
 local AIR = 40 -- the whole summary stands this much higher where there is room, or its buttons touch the screen's edge
 local RISE = 0.2 -- seconds the cards take to make room, as long as they swell
 -- The pack's one best card stands bigger and higher than the others. It grows away from X: its right edge stays put.
-local BEST = { grow = 0.05, raise = 22, left = 13 }
+-- `raise` is the most that fits under the top of a 568 x 320 phone at the peak of the swell.
+local BEST = { grow = 0.05, raise = 18, left = 13 }
 -- The gold sheet behind it comes out as it settles, cut a little crooked: the corner by X leans away from X.
 local SHEET = { hidden = -12, past = 6, tilt = -2, line = 5, seconds = 0.16 }
 
@@ -1019,7 +1020,7 @@ local function drawCards(screen: Screen, phase: string, poses: Poses, flip: numb
 			slot.halo.ImageTransparency = halo.transparency
 		end
 		slot.tag.Visible = phase == "Summary" and card ~= nil and card.Visible
-		if slot.tag.Visible and face then
+		if slot.tag.Visible and face and screen.phase == "Open" then
 			slot.tag.Position = UDim2.fromOffset(CENTER.X + face.x, slot.tag.Position.Y.Offset)
 		end
 	end

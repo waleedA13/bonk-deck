@@ -206,7 +206,7 @@ describe("PacksScreen.step", function()
 			expect(best.X / other.X).toBeCloseTo(1.05, 1.5)
 			local face = assert(screen.slots[3].face, "the third card has a face")
 			local beside = assert(screen.slots[2].face, "the second card has a face")
-			expect(beside.Position.Y.Offset - face.Position.Y.Offset).toBe(22)
+			expect(beside.Position.Y.Offset - face.Position.Y.Offset).toBe(18)
 			local sheet = screen.sheet
 			expect(sheet.Visible and sheet.ZIndex < face.ZIndex).toBe(true)
 			expect(sheet.Size.X.Offset > best.X and sheet.Size.Y.Offset > best.Y).toBe(true)
