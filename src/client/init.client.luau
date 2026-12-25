@@ -17,6 +17,11 @@ require(script.ui.Draft.DraftController).start()
 require(script.ui.CardIcons.CardIcons).start()
 require(script.ui.KillFeed.KillFeed).start()
 require(script.ui.Draft.DraftPreview).start()
+-- The match hand (#105, #109): the card bar on the server's hand. Nothing while hands are off, or while the
+-- Studio preview above deals its own cards to the same bar.
+require(script.ui.CardBar.HandClient).start(
+	Config.Hands.Enabled and not require(script.ui.Draft.DraftPreview).enabled()
+)
 -- The next-map vote on the match end screen (#129), drawn from #128's events.
 require(script.ui.MapVote.MapVoteController).start()
 
@@ -30,6 +35,8 @@ require(script.Animation.PlayerAnimations).start()
 
 -- Weapon input and placeholder shots (#4, #12). Started after the HUD and effects it calls into.
 require(script.Weapons.BlasterController).start()
+-- Weapon swap and pistol reload sounds (#178).
+require(script.Weapons.WeaponSounds).start()
 -- Dodge input and the local dash (#12).
 require(script.Weapons.DodgeController).start()
 -- Settings, touch buttons, aim on touch and gamepad, and the dodge animation (#18). After combat input exists.
@@ -41,6 +48,8 @@ require(script.Animation.DodgeLean).start(require(ReplicatedStorage.Shared.Remot
 -- TouchControls and AimController.
 require(script.Movement.AirJumpController).start()
 require(script.Movement.SpinController).start()
+-- The slow fall for Gravity Is Optional (#205), while jump is held.
+require(script.Movement.GlideController).start()
 -- Pushes from map pieces (#101): the server decides them, this client moves its own body.
 require(script.Movement.PushController).start()
 -- Skin picker (#30): the main menu mounts it; SkinPickerPreview shows it alone in Studio when asked to.
