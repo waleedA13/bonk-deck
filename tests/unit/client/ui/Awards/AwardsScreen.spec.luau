@@ -400,6 +400,77 @@ describe("AwardsScreen", function()
 		moving:hide()
 	end)
 
+	it("fills the round picture with the robot of a bot whose body is gone, on a big screen too", function()
+		standBot("Torso")
+		local moving, at, body = open("botWinner", true, Vector2.new(1920, 1022))
+		at(6)
+		local portrait = body:FindFirstChild("Portrait", true) :: any
+		local robot = portrait:FindFirstChild("Art", true) :: any
+		expect(portrait.Size.Y.Offset * robot.Size.Y.Scale).toBeLessThanOrEqual(100) -- scaled text stops growing there
+		expect(robot.Size.Y.Scale * robot:FindFirstChildOfClass("UIScale").Scale).toBeGreaterThan(0.6)
+		moving:hide()
+	end)
+
+	it("shows a big dark crown nobody wears when nobody won", function()
+		local moving, at, body = open("noAwards")
+		at(4)
+		expect(find(body, "Crown")).toBeNil()
+		local shadow = find(body, "NobodysCrown")
+		expect(shadow.Image).toBe(AwardsScreen.Images.Mvp)
+		expect(shadow.ImageColor3).toEqual(UiStyle.Colors.Ink)
+		expect(shadow.Size.Y.Scale).toBeGreaterThan(0.4)
+		moving:hide()
+	end)
+
+	it("keeps the crown over a bare head and off its eyes, however the winner cheers", function()
+		local head = standBot("Head")
+		head.Size, head.Position = Vector3.one * 1.2, Vector3.new(0, 5, 0)
+		local bot = head.Parent :: Model
+		local before = head
+		for _, one in { { "UpperTorso", 3.6, "Neck", 4.4 }, { "HumanoidRootPart", 2.8, "Waist", 2.8 } } :: { { any } } do
+			local part = Instance.new("Part")
+			part.Name, part.Size, part.Anchored = one[1], Vector3.new(2, 1.6, 1), true
+			part.Position = Vector3.new(0, one[2], 0)
+			part.Parent = bot
+			local joint = Instance.new("Motor6D")
+			joint.Name, joint.Part0, joint.Part1 = one[3], part, before
+			joint.C0 = CFrame.new(0, one[4] - part.Position.Y, 0)
+			joint.C1 = CFrame.new(0, one[4] - before.Position.Y, 0)
+			joint.Parent = part
+			before = part
+		end
+		local moving, at, body = open("botWinner")
+		local view = find(body, "View")
+		local camera = view.CurrentCamera :: Camera
+		local copy = find(view:FindFirstChildOfClass("Model"), "Head") :: BasePart
+		local crown = find(body, "Crown")
+		local hero = find(body, "Hero").Size
+		local w, h = hero.X.Offset, hero.Y.Offset
+		-- a point of the head in the picture, in px
+		local function seen(at_: Vector3): Vector2
+			local p = camera.CFrame:PointToObjectSpace(copy.CFrame * at_)
+			local px = h / 2 / math.tan(math.rad(camera.FieldOfView / 2)) / -p.Z
+			return Vector2.new(w / 2 + p.X * px, h / 2 - p.Y * px)
+		end
+		for t = AwardsMotion.HIT + 0.5, 5.4, 0.1 do
+			at(t)
+			local turn, size = math.rad(crown.Rotation), crown.Size.Y.Scale * h
+			local down = Vector2.new(-math.sin(turn), math.cos(turn))
+			local middle = Vector2.new(
+				crown.Position.X.Scale * w,
+				crown.Position.Y.Scale * h + (0.5 - crown.AnchorPoint.Y) * size -- it turns round its middle
+			)
+			local band = middle + down * size * (0.5 - 0.117) -- the picture is clear under the band
+			for _, x in { -0.18, 0.18 } do
+				local eye = seen(Vector3.new(x, 0.17, -0.6))
+				expect((eye - band):Dot(down) / size).toBeGreaterThan(0)
+			end
+			local top = seen(Vector3.new(0, 0.6, 0))
+			expect(math.abs((top - band):Dot(Vector2.new(down.Y, -down.X))) / size).toBeLessThan(0.12)
+		end
+		moving:hide()
+	end)
+
 	it("has no crown to feel when nobody won", function()
 		local moving, at = open("noAwards")
 		at(AwardsMotion.HIT - 0.01)
