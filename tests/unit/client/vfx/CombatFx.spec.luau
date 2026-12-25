@@ -293,6 +293,8 @@ describe("CombatFx event to effect", function()
 			local emitter = rigs[i].emitters[first.name]
 			expect(math.abs(emitter.Size.Keypoints[2].Value - peak * scale) < 0.001).toBe(true)
 			expect(math.abs(emitter.Speed.Max - first.props.Speed.Max * scale) < 0.01).toBe(true)
+			local from = emitter.Parent :: Attachment -- starts that far out, along its own flight
+			expect((from.Position - from.CFrame.UpVector * (first.start or 0) * scale).Magnitude < 0.001).toBe(true)
 		end
 		expect(rigs[3]).toBe(rigs[1])
 	end)

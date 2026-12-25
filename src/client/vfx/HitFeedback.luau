@@ -28,7 +28,7 @@ HitFeedback.BADGE_GUI_NAME = "BonkHeadshotBadge"
 HitFeedback.FLASH_NAME = "BonkHitFlash"
 HitFeedback.SHAKE_BIND = "BonkHitShake"
 HitFeedback.MARKER_SIZE = 34 -- px, the X at rest
-HitFeedback.SHORT_MARKER = 0.7 -- times that on a phone, where the full X covers a far target's head
+HitFeedback.SHORT_MARKER = 0.7 -- times that on a phone, where the full X hides more of a far target
 -- Uploaded hitmarker.png id (white spikes, ink outline; tinted gold on the finisher). Empty: four drawn bars.
 HitFeedback.MARKER_IMAGE = ""
 HitFeedback.MARKER_HOLD = 0.16 -- s before the marker fades
@@ -180,7 +180,8 @@ function HitFeedback.showMarker(tier: HitFeel.Tier, headshot: boolean?)
 	frame.Visible = true
 	markerToken += 1
 	local token = markerToken
-	local rest = HitFeedback.markerScale((gui :: ScreenGui).AbsoluteSize.Y)
+	local camera = Workspace.CurrentCamera -- not the gui: it has no size yet on the first hit
+	local rest = HitFeedback.markerScale(if camera then camera.ViewportSize.Y else HeadshotFx.SHORT_SCREEN)
 	if GuiService.ReducedMotionEnabled then
 		scale.Scale = rest
 	else

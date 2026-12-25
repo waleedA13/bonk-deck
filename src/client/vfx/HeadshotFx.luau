@@ -192,7 +192,7 @@ end
 local S, D = Enum.EasingStyle, Enum.EasingDirection
 
 -- Pops `number`, the shooter's damage text, just right of `character`'s Head. Returns whether it shows.
--- shortcut: on a short screen the wide sparks' right wing crosses it for 0.15 s, move it once the server sends `damage`.
+-- shortcut: on a short screen the wide sparks' right wing crosses it for 0.17 s, move it once the server sends `damage`.
 function HeadshotFx.number(character: Model, number: string): boolean
 	local head = character:FindFirstChild("Head")
 	local camera = Workspace.CurrentCamera
