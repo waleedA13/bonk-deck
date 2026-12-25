@@ -36,6 +36,13 @@ end
 
 local WHO = -7 -- a combatant id
 
+-- Draws a few frames at `elapsed`, past the ones the plain gun stays under a fried one
+local function settle(elapsed: number)
+	for _ = 1, 4 do
+		CardGunFx.stepAt(WHO, elapsed)
+	end
+end
+
 local function newGun(): Model
 	local gun = model("ChickenBlaster", { "Mesh" }, Workspace)
 	local muzzle = Instance.new("Attachment")
@@ -100,11 +107,24 @@ describe("CardGunFx", function()
 		CardGunFx.stepAt(WHO, CardGunLook.REVEAL + 0.01)
 		expect(gun:FindFirstChild("CardChanged")).never.toBeNil()
 		expect(plain.Transparency).toBe(0) -- a phone draws a new mesh a frame late: the hand must not be empty
-		CardGunFx.stepAt(WHO, CardGunLook.REVEAL + 0.07)
+		CardGunFx.stepAt(WHO, CardGunLook.REVEAL + 1) -- a slow frame later it still might
+		expect(plain.Transparency).toBe(0)
+		settle(CardGunLook.REVEAL + 1)
 		expect(plain.Transparency).toBe(1)
 		CardGunFx.cancel(WHO)
 		expect(plain.Transparency).toBe(0)
 		expect(gun:FindFirstChild("CardChanged")).toBeNil()
+	end)
+
+	it("leaves a gun visible that has no fried model, and sets the flame on it", function()
+		local gun = newGun()
+		gun.Name = "NoodleSniper"
+		CardGunFx.play("ExtraCrispy", WHO, true, 0, function()
+			return gun
+		end)
+		settle(1)
+		expect((gun:FindFirstChild("Mesh") :: BasePart).Transparency).toBe(0)
+		expect((Workspace:FindFirstChild("CardGunFx") :: BasePart):FindFirstChild("Flame")).never.toBeNil()
 	end)
 
 	it("hangs the magazine on the plain gun, which stays visible", function()
@@ -193,17 +213,17 @@ describe("CardGunFx", function()
 			return gun
 		end
 		CardGunFx.play("ExtraCrispy", WHO, true, 0, current)
-		CardGunFx.stepAt(WHO, 1)
-		CardGunFx.stepAt(WHO, 1.06)
+		settle(1)
 		CardGunFx.play("ExtraCrispy", WHO, true, 5, current)
 		CardGunFx.stepAt(WHO, 5)
 		expect(plain.Transparency).toBe(1)
 		expect(gun:FindFirstChild("CardChanged")).never.toBeNil()
 		-- Its hit: the plain gun with a bright rim, then the fried one again. Its clock starts over there.
-		CardGunFx.stepAt(WHO, 5 + CardGunLook.CONTACT + 0.01)
+		CardGunFx.stepAt(WHO, 5 + CardGunLook.CONTACT + 0.025)
 		expect(gun:FindFirstChild("CardGunFlash")).never.toBeNil()
 		CardGunFx.stepAt(WHO, CardGunLook.REVEAL + 0.01)
-		CardGunFx.stepAt(WHO, CardGunLook.REVEAL + 0.07)
+		expect(plain.Transparency).toBe(0)
+		settle(CardGunLook.REVEAL + 0.01)
 		expect(plain.Transparency).toBe(1)
 	end)
 
@@ -323,7 +343,8 @@ describe("CardGunFx", function()
 		CardGunFx.stepAt(WHO, 1.05)
 		current = second
 		CardGunFx.stepAt(WHO, 1.1)
-		CardGunFx.stepAt(WHO, 1.16)
+		expect((second:FindFirstChild("Mesh") :: BasePart).Transparency).toBe(0)
+		settle(1.1)
 		expect((first:FindFirstChild("Mesh") :: BasePart).Transparency).toBe(0)
 		expect(first:FindFirstChild("CardChanged")).toBeNil()
 		expect((second:FindFirstChild("Mesh") :: BasePart).Transparency).toBe(1)

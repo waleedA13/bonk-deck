@@ -80,8 +80,12 @@ describe("CardGunLook", function()
 		local seen = { false, false }
 		for frame = 0, 90 do
 			for index = 1, 2 do
-				if CardGunLook.tip(frame / 60, index) then
+				local flown = CardGunLook.tip(frame / 60, index)
+				if flown then
 					expect(frame / 60).toBeGreaterThan(CardGunLook.REVEAL + 0.12)
+					if not seen[index] then
+						expect(flown).toBeLessThan(0.1) -- it leaves its tongue, not thin air
+					end
 					seen[index] = true
 				end
 			end
@@ -101,7 +105,7 @@ describe("CardGunLook", function()
 		local yaw, pitch = math.rad(13), math.rad(7) -- of the resting gun
 		for _, at in guns do
 			-- The flame's root in view, then its left edge and the tall tongue's tip as shares of half the screen's height
-			local out, up = at.out - own.back, at.up + own.up
+			local out, up = at.out - CardGunLook.flameBack(at.out), at.up + own.up
 			local along = out * math.cos(pitch) - up * math.sin(pitch)
 			local x = at.x - gunStud * along * math.sin(yaw)
 			local y = at.y + gunStud * (up * math.cos(pitch) + out * math.sin(pitch))
@@ -110,7 +114,12 @@ describe("CardGunLook", function()
 				local elapsed = frame / 60
 				local size = own.size * CardGunLook.flare(elapsed, false) * gunStud
 				local left = (x - 0.53 * size) / far / 0.7 -- the model reaches 0.53 studs left of its root
-				expect(left).toBeGreaterThan(0.16 * 16 / 9)
+				expect(left).toBeGreaterThan(0.16 * 21 / 9)
+				-- Its tall tongue leaning all the way back as you strafe
+				local swept = (x - 2 * math.sin(math.rad(16)) * size) / far / 0.7
+				for _, aspect in { 16 / 9, 2.17, 21 / 9 } do
+					expect(swept).toBeGreaterThan(0.16 * aspect)
+				end
 				if elapsed > 1.2 then
 					local height = CardGunLook.tongue(elapsed, 1, false)
 					local tip = (y + 2 * height * size) / far / 0.7 -- the tall tongue is 2 studs in the model

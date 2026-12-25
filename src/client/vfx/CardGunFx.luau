@@ -88,7 +88,7 @@ type Change = {
 	shape: { [BasePart]: { cframe: CFrame, size: Vector3 } }, -- the plain gun's parts while it is squashed, in its pivot's space
 	hidden: { [BasePart]: number }, -- the plain gun's parts under the fried one, and their own transparency
 	model: Model?,
-	since: number, -- when, on the look's clock, the model went on
+	drawn: number, -- frames the model has been on
 	rest: { [BasePart]: { cframe: CFrame, size: Vector3 } }, -- in the grip's space, at the gun's scale
 	rig: Part?,
 	flame: { [string]: { part: BasePart, at: Vector3, size: Vector3 } }, -- the solid flame, from its root
@@ -101,9 +101,9 @@ type Change = {
 	done: { [string]: boolean },
 }
 local changes: { [number]: { [string]: Change } } = {} -- by combatant id
--- The plain gun stays under the fried one this long: a new mesh misses its first frame on a phone, and the hand would be empty
--- shortcut: three frames, raise it if the gun still blinks on a real phone
-local OVERLAP = 0.05
+-- Frames the plain gun stays under the fried one: a new mesh misses its first on a phone, and the hand would be empty
+-- shortcut: a guess from an emulator, raise it if the gun still blinks on a real phone
+local OVERLAP = 3
 
 local function touch(): boolean
 	return UserInputService.PreferredInput == Enum.PreferredInput.Touch
@@ -536,14 +536,10 @@ local function stepChange(change: Change, elapsed: number)
 	if change.rig == nil then
 		putOn(change, gun)
 		makeRig(change, gun)
-		change.since = elapsed
+		change.drawn = 0
 	end
-	if
-		change.cardId == "ExtraCrispy"
-		and change.model
-		and next(change.hidden) == nil
-		and elapsed - change.since >= OVERLAP
-	then
+	change.drawn += 1
+	if change.cardId == "ExtraCrispy" and change.model and next(change.hidden) == nil and change.drawn > OVERLAP then
 		for _, part in plainParts(gun) do
 			change.hidden[part] = part.Transparency
 			part.Transparency = 1
@@ -573,7 +569,8 @@ local function stepChange(change: Change, elapsed: number)
 		end
 		if change.own then
 			local own = CardGunLook.OWN_FLAME
-			at += pivot:VectorToWorldSpace(Vector3.new(0, own.up, own.back) * s)
+			local back = CardGunLook.flameBack(-pivot:PointToObjectSpace(at).Z / s)
+			at += pivot:VectorToWorldSpace(Vector3.new(0, own.up, back) * s)
 		end
 		root = at
 		at += Vector3.yAxis * EMBERS_UP * flame
@@ -680,7 +677,7 @@ function CardGunFx.play(cardId: string, id: number, own: boolean, delay: number,
 		shape = {},
 		hidden = {},
 		model = nil,
-		since = 0,
+		drawn = 0,
 		rest = {},
 		rig = nil,
 		flame = {},

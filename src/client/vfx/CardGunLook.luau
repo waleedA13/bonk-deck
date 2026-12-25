@@ -87,6 +87,13 @@ end
 -- Your own flame next to the model's size, and its root off the muzzle in the gun's own studs: it stands on top of the
 -- gun, behind the chicken's head and away from the crosshair, so you see all of it and it hides no enemy.
 CardGunLook.OWN_FLAME = table.freeze({ size = 0.36, up = 0.35, back = 2 })
+local AHEAD = 0.5
+
+-- How far behind the muzzle your own flame stands on a gun whose muzzle is `out` studs from its grip: never more than
+-- AHEAD in front of the grip, or a long barrel would carry it to the crosshair on a wide phone.
+function CardGunLook.flameBack(out: number): number
+	return math.max(CardGunLook.OWN_FLAME.back, out - AHEAD)
+end
 
 -- The solid flame's size as it bursts out of the gun, then 1. Reduce Motion: no burst.
 local FLARE = {
@@ -132,10 +139,11 @@ end
 -- How far loose tip `index` has flown from its tongue: 0 just off, 1 burnt out, nil while there is none. The
 -- first ones break off once their tongue is up.
 function CardGunLook.tip(elapsed: number, index: number): number?
-	if elapsed < CardGunLook.REVEAL + 0.07 + 0.06 * index then
+	local since = elapsed - (CardGunLook.REVEAL + 0.07 + 0.06 * index)
+	if since < 0 then
 		return nil
 	end
-	local at = (elapsed / (0.35 + 0.07 * index) + 0.45 * index) % 1 / 0.62
+	local at = since / (0.35 + 0.07 * index) % 1 / 0.62
 	return if at < 1 then at else nil
 end
 

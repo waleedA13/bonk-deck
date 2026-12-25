@@ -88,10 +88,10 @@ describe("CardPlayLook", function()
 	end)
 
 	it("keeps the chunks out of the crosshair box, whatever the screen", function()
-		local function check(cuts: { CardPlayLook.Cut }, tan: number, aspect: number)
-			-- The card is let go left of the crosshair and below it (ViewmodelCard)
+		local function check(cuts: { CardPlayLook.Cut }, tan: number, aspect: number, low: number)
+			-- The card breaks left of the crosshair, anywhere from just below it to under the screen's edge (ViewmodelCard)
 			local depth = 0.72
-			local x, y = -0.34 * depth * tan * aspect, -0.3 * depth * tan
+			local x, y = -0.34 * depth * tan * aspect, low * depth * tan
 			local tx, ty = CardPlayLook.clear(0.36, -0.31, 0.92, tan, aspect, 0.17)
 			for i, cut in cuts do
 				local ox, oy = (cut.x + cut.w / 2 - 0.5) * 0.3, (0.5 - cut.y - cut.h / 2) * 0.42
@@ -109,8 +109,10 @@ describe("CardPlayLook", function()
 		end
 		for _, tan in { TAN, math.tan(math.rad(55)) } do
 			for _, aspect in { 4 / 3, 16 / 9, 2.17, 21 / 9 } do
-				check(CardPlayLook.CUTS.pc, tan, aspect)
-				check(CardPlayLook.CUTS.phone, tan, aspect)
+				for _, low in { -0.3, -0.7, -1.1 } do
+					check(CardPlayLook.CUTS.pc, tan, aspect, low)
+					check(CardPlayLook.CUTS.phone, tan, aspect, low)
+				end
 			end
 		end
 	end)
