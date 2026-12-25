@@ -244,6 +244,34 @@ describe("CombatFx event to effect", function()
 		end
 	end)
 
+	it(
+		"opens the fan into two wings on a short screen, clear of the player row above, and closes it on the next hit",
+		function()
+			local top, camera = Vector3.new(0, 5, -20), Vector3.new(0, 5, 0)
+			CombatFx.reset()
+			for i, wide in { true, false, true } do -- the same rig each time
+				if i > 1 then
+					task.wait(CombatFx.Recipes.Headshot.life + 0.05)
+				end
+				CombatFx.playHeadshot(top, true, camera, false, 1, wide)
+				local rig = CombatFx.lastRig("Headshot") :: any
+				local highest, left, right = 0, 0, 0
+				for _, burst in CombatFx.Recipes.Headshot.bursts do
+					if burst.tilt then
+						local up = (rig.emitters[burst.name].Parent :: Attachment).WorldCFrame.UpVector
+						highest = math.max(highest, up.Y)
+						left += if up.X < -0.85 then 1 else 0
+						right += if up.X > 0.85 then 1 else 0
+					end
+				end
+				-- Galaxy A06: the row ends 17 px above the head's top and the longest spark is 108 px, so 0.16 is level with it;
+				-- past the row's end (about 70 px out) a spark may go higher.
+				expect(highest < 0.25).toBe(wide)
+				expect(left == 4 and right == 4).toBe(wide)
+			end
+		end
+	)
+
 	it("draws the sparks at the scale they are given, and at life size again on the next hit", function()
 		local top, camera = Vector3.new(0, 5, -20), Vector3.new(0, 5, 0)
 		local first = CombatFx.Recipes.Headshot.bursts[1]
@@ -413,12 +441,18 @@ describe("CombatFx recipes", function()
 		expect(string.sub(CombatFx.SOFT_SPRITE, 1, 9)).toBe("rbxasset:") -- ships with the engine: no upload, no licence
 	end)
 
-	it("puts enough dark flecks in a hit to read on the cream floor, even at touch quality", function()
-		for _, burst in CombatFx.Recipes.Hit.bursts do
-			if burst.name == "Ink" then
-				expect(VfxBudget.count(burst.count, VfxBudget.TOUCH_QUALITY) >= 2).toBe(true)
+	it("gives every piece of a hit's confetti the ink edge that reads on the cream floor", function()
+		local pieces = 0
+		for _, recipe in { CombatFx.Recipes.Hit, CombatFx.Recipes.HitHeavy } do
+			for _, burst in recipe.bursts do
+				if not table.find({ "Flash", "Foam", "Star", "Ring" }, burst.name) then
+					expect(burst.image).toBe("HeadStar")
+					expect(burst.colors).never.toContain(UiStyle.Colors.Ink) -- a dark speck reads as dirt
+					pieces += burst.count
+				end
 			end
 		end
+		expect(pieces).toBe(17) -- 10 on every hit, 7 more on a heavy one
 	end)
 
 	it("is short: placeholders flash and clear inside half a second", function()
