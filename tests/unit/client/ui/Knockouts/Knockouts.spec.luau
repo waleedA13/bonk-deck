@@ -92,6 +92,11 @@ describe("Knockouts.draw", function()
 		local face = Knockouts.draw(holder, show, PC):FindFirstChild("Face1") :: Instance
 		local body = (face:FindFirstChild("LeftUpperArm", true) :: Instance).Parent :: Instance
 		expect(body:FindFirstChildOfClass("Model")).never.toBeNil()
+		-- and the view is wide enough for their shoulders, however small the head
+		local head = body:FindFirstChild("Head") :: BasePart
+		local camera = face:FindFirstChildOfClass("Camera") :: Camera
+		local far = (camera.CFrame.Position - head.Position).Magnitude
+		expect(2 * far * math.tan(math.rad(camera.FieldOfView / 2))).toBeGreaterThan(2.5)
 	end)
 
 	it("names a map gun nobody shot, and nobody for the storm or a fall", function()

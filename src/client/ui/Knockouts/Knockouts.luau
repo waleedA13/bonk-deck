@@ -30,6 +30,7 @@ local CENTRE = Vector2.new(0.5, 0.5)
 local POP_UP_SECONDS = 0.97 -- slam and hold, before it leaves
 local FACE_VIEW = 1.35 -- heads high: the head alone, a plume or a hat is part of it
 local BODY_VIEW = 2.1 -- heads high: head, shoulders and the gun they hold up
+local WIDE_VIEW = 0.9 -- shoulder widths high, at least: a plain body has a small head on wide shoulders
 local HEM = 0.97 -- how much of its height a body fills: the ink under it closes the outline where it is cut
 local STROKE = 0.08 -- the killer's name: its ink outline, in text sizes
 local OUTLINE = 1.12 -- how much bigger the ink behind a character is
@@ -180,9 +181,9 @@ local function portrait(
 		gun:Destroy()
 	end
 	local fieldOfView = 30
-	local tall = head.Size.Y * heads
+	local tall = math.max(head.Size.Y * heads, KnockoutPose.shoulders(copy) * WIDE_VIEW)
 	local distance = tall / 2 / math.tan(math.rad(fieldOfView / 2)) * 1.1
-	local focus = Vector3.new(0, -(heads - FACE_VIEW) / 2 * head.Size.Y, 0) -- lower when more than the head shows
+	local focus = Vector3.new(0, (head.Size.Y * FACE_VIEW - tall) / 2, 0) -- lower when more than the head shows
 	local towards = Vector3.new(if heads == FACE_VIEW then 0.3 else 0.5, 0.1, -1).Unit * distance
 	local function view(body: Model, from: Vector3): ViewportFrame
 		local frame = Instance.new("ViewportFrame")

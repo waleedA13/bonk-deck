@@ -98,9 +98,23 @@ describe("KnockoutPose.hold", function()
 			expect(grip.Position.Z).toBeLessThan(-0.5) -- in front of the chest
 			expect(grip.LookVector:Dot(KnockoutPose.BARREL)).toBeGreaterThan(0.99)
 			local _, size = held:GetBoundingBox()
-			expect(math.abs(size.Z - 1.38)).toBeLessThan(0.05)
+			expect(math.abs(size.Z - 2)).toBeLessThan(0.05) -- half the shoulders' width
 			expect(held:IsDescendantOf(body)).toBe(true) -- so the ink outline goes round it too
 		end
+	end)
+
+	it("holds the gun under the chin of a face that sticks out past it, not behind the face", function()
+		local body, head = fighter()
+		local held = gun(1)
+		KnockoutPose.hold(body, held, head)
+		expect(held:GetPivot().Position.Y).toBeGreaterThan(0.5) -- a flat face: up at the shoulders
+		local snouted, long = fighter()
+		long.Size = Vector3.new(1.2, 1.2, 3.4)
+		local under = gun(1)
+		KnockoutPose.hold(snouted, under, long)
+		local middle, size = under:GetBoundingBox()
+		expect(middle.Position.Y + size.Y / 2).toBeLessThan(long.Position.Y - long.Size.Y / 2)
+		expect((at(snouted, "RightHand") - under:GetPivot().Position).Magnitude).toBeLessThan(0.3)
 	end)
 
 	it("takes a welded glove along", function()

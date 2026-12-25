@@ -11,6 +11,9 @@ local SUPPORT = 0.6 -- how far along the barrel the left hand is
 local UNDER = 0.2 -- and how far under it
 local REACH = 1.7 -- studs, shoulder to hand
 local GUN_LENGTH = 1.15 -- heads, so a long sniper fits the card as well as a pistol
+local GUN_WIDE = 0.5 -- shoulder widths, at least: a plain body's thick arms hid a gun sized by its small head
+local SNOUT = 0.3 -- how far a face may stick out past the grip before the gun goes under the chin
+local LOWEST = 1.2 -- and how far down it may go, or the arms don't reach it
 
 type Arm = { upper: BasePart, lower: BasePart, hand: BasePart, shoulder: Vector3, long: number, short: number }
 
@@ -45,6 +48,12 @@ local function arm(body: Model, torso: BasePart, side: string): Arm?
 		short = (joint(lower, side .. "Elbow", 0.4) - joint(lower, side .. "Wrist", -0.4)).Magnitude
 			+ joint(hand, side .. "Wrist", 0.4).Magnitude,
 	}
+end
+
+-- How wide the body is, arm to arm; 0 without its arms.
+function KnockoutPose.shoulders(body: Model): number
+	local torso, upper = part(body, "UpperTorso"), part(body, "RightUpperArm")
+	return if torso and upper then torso.Size.X + 2 * upper.Size.X else 0
 end
 
 -- Where the elbow and the hand go to reach for `target`, the elbow towards `pole`. Too far: a straight arm.
@@ -112,8 +121,16 @@ function KnockoutPose.hold(body: Model, gun: Model, head: BasePart): boolean
 	local grip = (right.shoulder + left.shoulder) / 2 + facing * GRIP * unit
 	local barrel = facing * KnockoutPose.BARREL
 	local _, size = gun:GetBoundingBox()
-	gun:ScaleTo(gun:GetScale() * GUN_LENGTH * head.Size.Y / math.max(size.Z, 0.01))
+	local long = math.max(GUN_LENGTH * head.Size.Y, GUN_WIDE * KnockoutPose.shoulders(body))
+	gun:ScaleTo(gun:GetScale() * long / math.max(size.Z, 0.01))
 	gun:PivotTo(CFrame.lookAlong(grip, barrel, facing.UpVector))
+	if head.Size.Z / 2 - (grip - head.Position):Dot(facing.LookVector) > SNOUT * unit then
+		local middle, box = gun:GetBoundingBox()
+		local up = middle:VectorToObjectSpace(facing.UpVector):Abs()
+		local top = (middle.Position - head.Position):Dot(facing.UpVector) + up:Dot(box) / 2
+		grip -= facing.UpVector * math.clamp(top + head.Size.Y / 2, 0, LOWEST * unit)
+		gun:PivotTo(CFrame.lookAlong(grip, barrel, facing.UpVector))
+	end
 	gun.Parent = body
 
 	local arms: { [string]: Arm } = { Right = right, Left = left }
