@@ -598,6 +598,21 @@ describe("AwardsScreen", function()
 		moving:hide()
 	end)
 
+	it("draws every trophy once from the start, too small to see, so none is late on its card", function()
+		local moving, at, body = open("full")
+		at(0)
+		local drawn: { [string]: boolean } = {}
+		for _, object in body:GetDescendants() do
+			if object:IsA("ImageLabel") and object.Visible and object.Size == UDim2.fromOffset(2, 2) then
+				drawn[object.Image] = true
+			end
+		end
+		for name, id in AwardsScreen.Images do
+			expect(if drawn[id] then name else `{name} is late`).toBe(name)
+		end
+		moving:hide()
+	end)
+
 	it("lets a late player in when everything is dealt, and it still moves for them", function()
 		screen.reducedMotion = false
 		show("full")
