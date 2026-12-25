@@ -442,7 +442,7 @@ local function step()
 	end
 end
 
--- Applies a CurseState payload. Returns the curses that are new (the announcer calls "LeaderCursed" for them).
+-- Applies a CurseState payload. Returns the curses that are new (FxController shows the "LeaderCursed" callout for them).
 function CurseFx.onCurseState(payload: any): { string }
 	local nextState = CurseModel.read(payload)
 	local added = CurseModel.added(state, nextState)
