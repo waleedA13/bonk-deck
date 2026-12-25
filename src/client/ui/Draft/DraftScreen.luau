@@ -51,6 +51,7 @@ local SIGN_PLATE = 52 -- px, the sign's plate under the chains
 -- The corners a taller card's drawn parts keep, px in DraftArt's sheet.
 local FRAME_CORNER = Vector2.new(60, 70)
 local BANNER_CORNER = Vector2.new(34, 20)
+local TALL_RIM = 0.75 -- a taller card's rim is this much of the PC one, so DraftModel.face's text box stays inside it
 
 export type Screen = {
 	gui: ScreenGui,
@@ -194,7 +195,7 @@ function DraftScreen.arrange(card: Frame, name: string, size: Vector2)
 		stamp.Position = UDim2.fromScale(0.5, face.artTop + face.artHeight / 2 - 0.01)
 		stamp.Size = UDim2.fromScale(0.62, 0.62 * aspect)
 	end
-	slice(find("Rim"), face.tall, "frame", FRAME_CORNER, size.X / DraftArt.PARTS.frame.Width)
+	slice(find("Rim"), face.tall, "frame", FRAME_CORNER, TALL_RIM * size.X / DraftArt.PARTS.frame.Width)
 	slice(banner, face.tall, "banner", BANNER_CORNER, size.Y * face.bannerHeight / 2 / DraftArt.PARTS.banner.Height)
 end
 

@@ -234,7 +234,7 @@ function DraftModel.face(name: string, size: Vector2): Face
 			bannerHeight = banner,
 			name = Vector2.new(BANNER_WIDTH * 0.86, banner * 0.88), -- up to three lines
 			effectTop = effectTop,
-			effect = Vector2.new(0.84, 1 - effectTop - 0.115 * aspect), -- the rim is as thick as the card is wide
+			effect = Vector2.new(0.86, 1 - effectTop - 0.115 * aspect), -- the rim is as thick as the card is wide
 		}
 	end
 	local long = #name > LONG_NAME -- two lines in a taller band
