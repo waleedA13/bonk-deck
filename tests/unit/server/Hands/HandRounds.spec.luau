@@ -13,6 +13,7 @@ local DeckRules = require(ReplicatedStorage.Shared.Decks.DeckRules)
 local HandRounds = require(ServerScriptService.Server.Hands.HandRounds)
 local HandService = require(ServerScriptService.Server.Hands.HandService)
 local Types = require(ReplicatedStorage.Shared.Types)
+local WeaponStats = require(ServerScriptService.Server.Combat.WeaponStats)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -671,6 +672,14 @@ describe("HandRounds.defaults", function()
 
 	it("gives a bot no character card: bots wear no skin", function()
 		expect(defaults(nil).characterOf(BOT)).toBe("")
+	end)
+
+	it("sees a card weapon already in slot 2, so a bot keeps its own weapon card", function()
+		local armedNow = defaults(nil).armed
+		expect(armedNow(BOT)).toBe(false)
+		WeaponStats.setBuild(BOT, CardBuild.new({ Cards.get("NoodleSniper") :: any })) -- the leaver's
+		expect(armedNow(BOT)).toBe(true)
+		WeaponStats.forget(BOT)
 	end)
 
 	it("deals a player from the deck they saved", function()
