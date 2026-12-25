@@ -38,6 +38,7 @@ local WHITE = Color3.new(1, 1, 1)
 local INK = UiStyle.Colors.Ink
 local UP = Vector3.yAxis
 local SIDES: { [string]: number } = table.freeze({ Left = -1, Right = 1 }) -- of the wedge
+local FLOOR_STUDS = 0.2 -- over the floor: a map's flat marks (paving, stones) are up to 0.16 high (HANDOFF §6)
 
 BackyardFx.FOLDER_NAME = "BackyardFx"
 BackyardFx.HURT = UiStyle.World.BerryMilk
@@ -162,7 +163,7 @@ local function flat(
 	s.InnerRadius = math.clamp(inner, 0, s.Radius)
 	s.Transparency = if onTop then 0 else BackyardFx.PAINT_TRANSPARENCY
 	s.Angle = if from and to then to - from else 360
-	s.CFrame = CFrame.new(0, 0.06 + layer * 0.02, 0)
+	s.CFrame = CFrame.new(0, FLOOR_STUDS + layer * 0.02, 0)
 		* CFrame.Angles(0, if to then -math.rad(to) else 0, 0)
 		* CFrame.Angles(-math.pi / 2, 0, 0)
 		* CFrame.Angles(0, 0, math.pi / 2)
@@ -182,7 +183,8 @@ local function bar(
 )
 	local s = adorn(rig, "BoxHandleAdornment", name, layer, color, true)
 	s.Size = Vector3.new(width, 0.02, math.max(far - near, 0.05))
-	s.CFrame = CFrame.Angles(0, -math.rad(degrees), 0) * CFrame.new(aside, 0.06 + layer * 0.02, -(near + far) / 2)
+	s.CFrame = CFrame.Angles(0, -math.rad(degrees), 0)
+		* CFrame.new(aside, FLOOR_STUDS + layer * 0.02, -(near + far) / 2)
 end
 
 -- A standing ring whose foot is `up` studs over the floor: a flat-coloured wall between an ink foot and a `cap`.

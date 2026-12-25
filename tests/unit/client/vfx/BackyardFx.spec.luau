@@ -166,6 +166,14 @@ describe("BackyardFx sprinkler", function()
 		expect(found.Wave.Radius).toBeCloseTo(8)
 	end)
 
+	it("lies over the flat marks on a map's floor: paving 0.16 studs high would hide its colour", function()
+		sprinkler(100)
+		BackyardFx.step(99)
+		for _, shape in shapes("Sprinkler") do
+			expect(shape.CFrame.Y - shape.Height / 2).toBeGreaterThan(0.16)
+		end
+	end)
+
 	it("gives every drop of water an ink edge", function()
 		sprinkler(100)
 		BackyardFx.step(100.01)
