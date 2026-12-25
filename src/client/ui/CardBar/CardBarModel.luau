@@ -209,7 +209,7 @@ CardBarModel.REASON_GAP = 6 -- px between it and the raised card
 -- phone hangs at the same height.
 function CardBarModel.reasonPlace(count: number, selected: number, screen: Vector2): Lifted
 	local _, _, lifted = CardBarModel.layout(count, selected, screen)
-	local right = screen.X / 2 - HudModel.Sizes.Pill.X * HudModel.scale(screen) / 2
+	local right = math.floor(screen.X / 2 - HudModel.Sizes.Pill.X * HudModel.scale(screen) / 2)
 	local size = Vector2.new(math.min(CardBarModel.REASON.X, right - CardBarModel.MARGIN), CardBarModel.REASON.Y)
 	local left = CardBarModel.MARGIN + lifted.position.X + (lifted.size.X - size.X) / 2 -- centred on the card
 	return {
