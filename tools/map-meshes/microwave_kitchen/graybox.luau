@@ -303,6 +303,11 @@ local function hooks(root: Instance)
 	kill.CanTouch = true
 	kill.Transparency = 1
 	kill:AddTag("KillFloor")
+	-- Where the main menu's camera stands (MenuModel.shot finds it by name).
+	local shot = CFrame.lookAt(Vector3.new(36, 24, 45), Vector3.new(2, 11, -4))
+	local menu = part("Part", "MenuCamera", Vector3.one, shot, "FFFFFF", dir)
+	ghost(menu)
+	menu.Transparency = 1
 
 	-- The three interactive pieces: placed and tagged here, scripted in #244 (until then their Kind is skipped).
 	local size, cf = upright(Vector3.new(25, 1, 25), CFrame.new(9, -0.35, 6.5))

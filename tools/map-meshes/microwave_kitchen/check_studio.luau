@@ -136,6 +136,20 @@ local function run()
 		#loose == 0,
 		`{#loose} {table.concat(loose, ", ")}`
 	)
+	-- The menu reads the part's CFrame. 64 studs is the least Roblox keeps streamed in round the map's centre, where a
+	-- player in the menu is; Y 10 is over the heads on the counter.
+	local menu = map:FindFirstChild("MenuCamera", true)
+	local menuOk, menuGot = false, "none"
+	if menu and menu:IsA("BasePart") then
+		local far = (menu.Position - map:GetPivot().Position).Magnitude
+		local hidden = menu.Transparency == 1 and not (menu.CanCollide or menu.CanQuery or menu.CanTouch)
+		near.FilterDescendantsInstances = { map }
+		local clear = #workspace:GetPartBoundsInRadius(menu.Position, 3, near) == 0
+		near.FilterDescendantsInstances = cover
+		menuOk = hidden and clear and far < 64 and menu.Position.Y >= 10
+		menuGot = `{f1(far)} studs from the centre, Y {f1(menu.Position.Y)}, hidden {hidden}, clear {clear}`
+	end
+	say("MenuCamera", "hidden, clear, Y 10 or more, under 64 studs from the centre", menuOk, menuGot)
 	local lowest, highest, outside = 99, 0, {}
 	for _, p in cover do
 		local h = top(p)

@@ -85,8 +85,11 @@ The importer recentres each mesh on its bounding box; `placements.json` already 
 
 Every upload is the owner's decision. A changed kit needs a new upload and a new id.
 
+- 2026-12-25, the map vote picture, 1536 x 896 (Risotto Games group, moderation Approved): Image `136471189789046`, md5
+  `f96b199184960ebf3dea6b4d92cf6276`, set as the Model's `Icon`.
+
 - 2026-12-24, all four files after the two detail rounds (Risotto Games group, moderation Approved), placed as 184 MeshParts in
-  `ServerStorage._WIP_MicrowaveKitchen.MicrowaveKitchen`, not published (place version 370): 90 meshes, 344,224 triangles.
+  `ServerStorage._WIP_MicrowaveKitchen.MicrowaveKitchen`, not published (place version 372): 90 meshes, 344,224 triangles.
 
   | File | Asset id | md5 |
   |---|---|---|

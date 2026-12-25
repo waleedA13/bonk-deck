@@ -61,6 +61,8 @@ add('PopcornDrift', 'Toast', 8.25, -22, 7, 3, 7, 'Low', shape='cyl')
 
 SPAWNS = [  # index, x, z, facing
     (1, -59, -28, 136), (2, -4, -45, 193), (3, 56.5, -35, 206), (4, 54, 44, 276), (5, -4, 45, 22), (6, -59, 44, 99)]
+# the main menu's camera (MenuCamera): eye and target. Within 64 studs of the centre, so it is always streamed in
+MENU_CAMERA = ((36, 24, 45), (2, 11, -4))
 STORMS = [('StormCenter_Main', -43, 8.5, True), ('StormCenter_E', 45.5, -3.5, False), ('StormCenter_SW', -18, 15, False)]
 
 # ---- Interactive pieces (placed and tagged here, scripted in #244) ---------------------------------------------------

@@ -208,6 +208,7 @@ L += ['}', '', '-- x, z, links (node ids are the row numbers)', 'local NODES: { 
 L += [f'\t{{ {n(p[0])}, {n(p[1])}, "{",".join(str(k) for k in sorted(links[i + 1]))}" }},' for i, p in enumerate(nodes)]
 L += ['}', '']
 PCOL = rgb(BLUE[2])
+v3 = lambda v: ', '.join(n(c) for c in v)
 att = lambda name, x, y, z: f'\tattachment(toaster, "{name}", CFrame.new({n(x)}, {n(y)}, {n(z)}))'
 L.append(f'''local PAD_COLOR = "{rgb(TEAL[0])}"
 
@@ -290,6 +291,11 @@ local function hooks(root: Instance)
 	kill.CanTouch = true
 	kill.Transparency = 1
 	kill:AddTag("KillFloor")
+	-- Where the main menu's camera stands (MenuModel.shot finds it by name).
+	local shot = CFrame.lookAt(Vector3.new({v3(MENU_CAMERA[0])}), Vector3.new({v3(MENU_CAMERA[1])}))
+	local menu = part("Part", "MenuCamera", Vector3.one, shot, "FFFFFF", dir)
+	ghost(menu)
+	menu.Transparency = 1
 
 	-- The three interactive pieces: placed and tagged here, scripted in #244 (until then their Kind is skipped).
 	local size, cf = upright(Vector3.new({n(2 * pr)}, 1, {n(2 * pr)}), CFrame.new({n(px)}, {n(py - 0.5)}, {n(pz)}))
