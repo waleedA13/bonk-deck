@@ -99,29 +99,33 @@ local function banana(list: { Piece }, t: number, s: State)
 	end
 end
 
+-- Where your own bubbles stick, half off the screen: { x, y, size }. Clear of the touch buttons, the thumbstick, the
+-- weapon bar and your hand of cards, which fills the bottom left on a PC and the top left on a phone. The kill feed is
+-- top right: clear of it on a PC, under it on a phone.
+local EDGE: { [string]: { { number } } } = {
+	pc = { { 0, 0.12, 0.15 }, { 1, 0.42, 0.15 }, { 0, 0.3, 0.18 }, { 1, 0.57, 0.18 }, { 1, 0.73, 0.15 } },
+	phone = { { 0, 0.62, 0.15 }, { 1, 0.28, 0.13 }, { 0, 0.79, 0.13 }, { 1, 0.43, 0.13 }, { 0, 0.94, 0.15 } },
+}
+
 -- Bubbles fly in from all sides and stick round the player from the feet up, then the whole wrap pulls tight.
 local function bubbles(list: { Piece }, t: number, s: State)
 	local tight = if s.calm then 0 else math.clamp((t - 0.52) / 0.17, 0, 1)
 	if s.own then
-		local count = if s.phone then 6 else 10
-		for i = 1, count do
+		for i, spot in if s.phone then EDGE.phone else EDGE.pc do
 			local u = if s.calm then 1 else t - 0.018 * (i - 1)
 			if u < 0 then
 				continue
 			end
-			-- Along the bottom and up both sides, every second one a little further in
-			local part = (i - 1) / (count - 1)
-			local angle = math.pi * (1 - part)
-			local out = 1 + 0.5 * math.max(0, 1 - u / 0.08) - 0.06 * (i % 2) + 0.25 * tight
+			local out = 0.25 * math.max(0, 1 - u / 0.08) + 0.12 * tight
 			local bubble = add(
 				list,
 				"Bubble",
 				"bubble" .. i,
 				"screen",
-				0.5 + 0.5 * out * math.cos(angle),
-				0.6 + 0.42 * out * math.sin(angle),
+				if spot[1] == 0 then -out else 1 + out,
+				spot[2],
 				0,
-				(0.15 + 0.03 * (i % 3)) * at(GROW, u) * (1 - 0.9 * tight)
+				spot[3] * at(GROW, u) * (1 - 0.9 * tight)
 			)
 			bubble.pitch = 90
 		end
