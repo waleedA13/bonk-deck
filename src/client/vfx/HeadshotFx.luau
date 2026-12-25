@@ -26,7 +26,7 @@ HeadshotFx.MIN_TEXT = 35 -- px: the number's height on screen is clamped to this
 HeadshotFx.MAX_TEXT = 45
 HeadshotFx.MAX_DISTANCE = 130 -- studs
 HeadshotFx.INSIDE = 1.5 -- studs: a camera this close to the head is looking out of it
-HeadshotFx.SHORT_SCREEN = 500 -- px: views shorter than this (phones) have the round timer right above the crosshair
+HeadshotFx.SHORT_SCREEN = 500 -- px: views shorter than this (phones) get the wide sparks and the badge's own place
 HeadshotFx.LIFE = 0.66 -- s, the number's whole cue
 -- How far the longest spark may reach on screen, as a share of the view's height. The least, before SPARK_SIZE, is for
 -- your own hits, so they show past the X from across the map.
@@ -184,7 +184,8 @@ end
 
 local S, D = Enum.EasingStyle, Enum.EasingDirection
 
--- Pops `number`, the shooter's damage text, just right of `character`'s Head, under the sparks. Returns whether it shows.
+-- Pops `number`, the shooter's damage text, just right of `character`'s Head. Returns whether it shows.
+-- shortcut: on a short screen the wide sparks' right wing crosses it for 0.2 s, move it once the server sends `damage`.
 function HeadshotFx.number(character: Model, number: string): boolean
 	local head = character:FindFirstChild("Head")
 	local camera = Workspace.CurrentCamera

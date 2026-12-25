@@ -534,8 +534,8 @@ function CombatFx.playHit(
 end
 
 -- The headshot sparks (#115) from `top`, the top of a head, fanned out to face the camera. `mine`: the local player landed
--- it, so the budget never skips it. `still`: Reduce Motion. `scale`: HeadshotFx.sparkScale. `wide`: a short screen. The caller leaves them out for
--- the victim and for a head behind cover (HeadshotFx.sparks).
+-- it, so the budget never skips it. `still`: Reduce Motion. `scale`: HeadshotFx.sparkScale. `wide`: a short screen. The
+-- caller leaves them out for the victim and for a head behind cover (HeadshotFx.sparks).
 function CombatFx.playHeadshot(
 	top: Vector3,
 	mine: boolean,

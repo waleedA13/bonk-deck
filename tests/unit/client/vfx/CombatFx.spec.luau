@@ -249,7 +249,7 @@ describe("CombatFx event to effect", function()
 		function()
 			local top, camera = Vector3.new(0, 5, -20), Vector3.new(0, 5, 0)
 			CombatFx.reset()
-			for i, wide in { true, false, true } do -- the third hit is on the first one's rig again, or the second's
+			for i, wide in { true, false, true } do -- the same rig each time
 				if i > 1 then
 					task.wait(CombatFx.Recipes.Headshot.life + 0.05)
 				end
@@ -265,7 +265,7 @@ describe("CombatFx event to effect", function()
 					end
 				end
 				-- Galaxy A06: the row ends 17 px above the head's top and the longest spark is 108 px, so 0.16 is level with it;
-				-- past the row's end (65 px out) a spark may go higher.
+				-- past the row's end (about 70 px out) a spark may go higher.
 				expect(highest < 0.25).toBe(wide)
 				expect(left == 4 and right == 4).toBe(wide)
 			end
