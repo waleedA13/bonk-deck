@@ -44,7 +44,7 @@ describe("KnockoutMotion.piece", function()
 		expect(KnockoutMotion.piece("Plate", 0.5)).toEqual(KnockoutMotion.piece("Plate", 0.9))
 	end)
 
-	it("never lets the card's character grow past the slab it stands behind", function()
+	it("never lets the card's character grow much, it is cut at the hips", function()
 		for t = 0, HOLD, 1 / 60 do
 			expect(KnockoutMotion.piece("Body", t).scale).toBeLessThanOrEqual(1.06)
 		end
@@ -58,11 +58,15 @@ describe("KnockoutMotion.piece", function()
 end)
 
 describe("KnockoutMotion.whole", function()
-	it("slams in big, shakes, then only creeps closer", function()
-		expect(KnockoutMotion.whole(0, HOLD).scale).toBeGreaterThan(1.3)
+	it("slams past its size, freezes, shakes, then only creeps closer", function()
+		local hit, frozen = KnockoutMotion.whole(0.075, HOLD), KnockoutMotion.whole(0.1, HOLD)
+		expect(hit.scale).toBeGreaterThan(KnockoutMotion.whole(0, HOLD).scale * 1.4)
+		expect(hit.scale).toBeGreaterThan(1.05)
+		expect(frozen).toEqual(hit)
+		expect(hit.x).toBeLessThan(-0.1) -- it grows away from the crosshair
 		local shaken = 0
-		for t = 0.07, 0.3, 1 / 60 do
-			shaken = math.max(shaken, math.abs(KnockoutMotion.whole(t, HOLD).x))
+		for t = 0.12, 0.3, 1 / 60 do
+			shaken = math.max(shaken, math.abs(KnockoutMotion.whole(t, HOLD).y))
 		end
 		expect(shaken).toBeGreaterThan(0.02)
 		local before = KnockoutMotion.whole(0.4, HOLD)
@@ -80,17 +84,5 @@ describe("KnockoutMotion.whole", function()
 		local gone = KnockoutMotion.whole(HOLD + KnockoutMotion.OUT_SECONDS, HOLD)
 		expect(gone.away).toBeCloseTo(1)
 		expect(gone.away).toBeGreaterThan(KnockoutMotion.whole(HOLD + KnockoutMotion.WIND_UP, HOLD).away)
-	end)
-end)
-
-describe("KnockoutMotion.flying", function()
-	it("throws the loose stars out of the burst, never far to the right where the crosshair is", function()
-		for i = 1, KnockoutMotion.FLYING do
-			expect(far(KnockoutMotion.flying(i, 0.4), KnockoutMotion.flying(i, 0.1))).toBeGreaterThan(0.2)
-			for t = 0, KnockoutMotion.FLY_SECONDS, 0.05 do
-				expect(KnockoutMotion.flying(i, t).x).toBeLessThanOrEqual(0.7)
-			end
-			expect(KnockoutMotion.flying(i, KnockoutMotion.FLY_SECONDS).scale).toBeCloseTo(0)
-		end
 	end)
 end)

@@ -164,7 +164,8 @@ describe("KnockoutLayout.cardParts", function()
 		for _, safe in ALL do
 			local size = KnockoutLayout.card(safe).size
 			local parts = KnockoutLayout.cardParts(size)
-			inside(parts, size, { "Face1", "Tag", "Words", "Name", "Gun" })
+			inside(parts, size, { "Face1", "Tag", "Words", "Name", "Gun", "GunPlate" })
+			expect(overlaps(parts.GunPlate, parts.Name.position, parts.Name.size)).toBe(false)
 			expect(fits(LONG, parts.Name)).toBe(true)
 			expect(fits("BONKED BY", parts.Words)).toBe(true)
 			expect(overlaps(parts.Gun, parts.Name.position, parts.Name.size)).toBe(false)
@@ -184,17 +185,17 @@ describe("KnockoutLayout.tilt", function()
 	it("leans only where the leaning corners stay clear of the crosshair", function()
 		for _, safe in ALL do
 			local box = KnockoutLayout.popUp(safe, safe.X / 2)
-			local lean = math.rad(math.abs(KnockoutLayout.tilt(box.size)))
+			local lean = math.rad(math.abs(KnockoutLayout.tilt("Bonk", box.size)))
 			local width = box.size.X * math.cos(lean) + box.size.Y * math.sin(lean)
 			local right = box.position.X + (box.size.X + width) / 2
 			expect(right).toBeLessThanOrEqual(safe.X / 2 - CalloutRules.CROSSHAIR_CLEAR + 0.01)
 		end
-		expect(KnockoutLayout.tilt(Vector2.new(640, 220))).never.toBe(0)
+		expect(KnockoutLayout.tilt("Card", Vector2.new(640, 220))).never.toBe(0)
 	end)
 
 	-- How far the lowest corner of any part hangs under the box, leaning round the box's centre.
-	local function under(parts: KnockoutLayout.Parts, size: Vector2): number
-		local lean = math.rad(KnockoutLayout.tilt(size))
+	local function under(kind: string, parts: KnockoutLayout.Parts, size: Vector2): number
+		local lean = math.rad(KnockoutLayout.tilt(kind, size))
 		local lowest = -math.huge
 		for _, part in parts do
 			for _, x in { part.position.X, part.position.X + part.size.X } do
@@ -208,12 +209,12 @@ describe("KnockoutLayout.tilt", function()
 	it("never dips the card onto the spectating bar, or a pop-up onto your cards", function()
 		for _, safe in BIG do
 			local card = KnockoutLayout.card(safe).size
-			expect(under(KnockoutLayout.cardParts(card), card)).toBeLessThanOrEqual(0)
+			expect(under("Card", KnockoutLayout.cardParts(card), card)).toBeLessThanOrEqual(0)
 			local popUp = KnockoutLayout.popUp(safe, safe.X / 2)
 			local _, _, hand = CardBarModel.layout(1, 1, safe)
 			local room = hand.position.Y - popUp.position.Y - popUp.size.Y
 			for _, kind in { "Bonk", "Head", "Double" } do
-				local hangs = under(KnockoutLayout.popUpParts(kind, popUp.size), popUp.size)
+				local hangs = under(kind, KnockoutLayout.popUpParts(kind, popUp.size), popUp.size)
 				expect(hangs).toBeLessThanOrEqual(room)
 			end
 		end

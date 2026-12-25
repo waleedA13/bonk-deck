@@ -13,14 +13,19 @@ export type Pose = {
 	away: number, -- 0 to 1: how far it has left the screen
 }
 
-KnockoutMotion.WIND_UP = 0.08 -- seconds it leans back before it leaves
-KnockoutMotion.OUT_SECONDS = 0.22 -- the wind-up and the way out
-KnockoutMotion.FLYING = 7 -- loose stars thrown out of the burst
-KnockoutMotion.FLY_SECONDS = 0.75
+KnockoutMotion.WIND_UP = 0.055 -- seconds it leans back before it leaves
+KnockoutMotion.OUT_SECONDS = 0.205 -- the wind-up and the way out
 
-local SLAM = 0.07
 local CREEP = 0.05
-local SPLASH = { 200, 235, 265, 110, 145, 170, 80 } -- degrees, y up: left, up and down, not at the crosshair
+-- The slam: seconds, scale, turn, and how it gets there (the power of an ease out). It hits, freezes, then settles.
+local SLAM = table.freeze({
+	{ 0, 0.72, 8, 1 },
+	{ 0.075, 1.12, -4, 3 },
+	{ 0.105, 1.12, -4, 1 },
+	{ 0.165, 0.97, 1, 2 },
+	{ 0.225, 1, 0, 2 },
+})
+local HIT = SLAM[3][1] -- it shakes from here
 
 local function pose(x: number, y: number, scale: number, turn: number, away: number?): Pose
 	return { x = x, y = y, scale = scale, turn = turn, away = away or 0 }
@@ -40,15 +45,15 @@ end
 function KnockoutMotion.piece(name: string, t: number): Pose
 	if name == "Burst" then
 		local p = pop(part(t, 0, 0.18), 3)
-		return pose(0, 0, 0.35 + 0.65 * p + 0.045 * math.sin(t * 11), -40 * (1 - p) + 5 * math.sin(t * 6))
+		return pose(0, 0, 0.35 + 0.65 * p + 0.045 * math.sin(t * 11), -40 * (1 - p) - 3 + 5 * math.sin(t * 6))
 	elseif name == "Face" then
 		local p = pop(part(t, 0.04, 0.2), 3.5)
 		local nod = math.exp(-t * 3) * 10 + 2.5 -- dizzy at first, never quite still
 		return pose(0, 0.02 * math.sin(t * 9), p, nod * math.sin(t * 13))
-	elseif name == "Body" then -- the card's: hardly past its size, or the feet show under the slab
+	elseif name == "Body" then -- the card's: hardly past its size, it is cut at the hips
 		return pose(0, 0, pop(part(t, 0.04, 0.16), 1), (3 * math.exp(-t * 3) + 2) * math.sin(t * 9))
 	elseif name == "Plate" then
-		return pose(-0.7 * (1 - pop(part(t, 0.02, 0.15), 1.8)), 0, 1, 0)
+		return pose(-0.35 * (1 - pop(part(t, 0.02, 0.12), 1.8)), 0, 1, 0)
 	elseif name == "Tag" then
 		return pose(-0.7 * (1 - pop(part(t, 0.09, 0.17), 1.8)), 0, 1, 0)
 	elseif name == "Gun" then -- lands last, then rocks as if it could go off
@@ -71,35 +76,30 @@ function KnockoutMotion.piece(name: string, t: number): Pose
 	)
 end
 
--- The whole thing: slams in over the screen, shakes, keeps creeping closer while you read it, leans back and is
--- thrown out to the left.
+-- The whole thing: slams in, freezes, shakes, keeps creeping closer while you read it, leans back and is thrown out
+-- to the left. Past its size it grows to the left, away from the crosshair.
 function KnockoutMotion.whole(t: number, hold: number): Pose
 	local far = 1 - part(math.min(t, hold), 0.25, hold - 0.25) -- it creeps up to its full size, never past its box
 	if t > hold then
 		local back = part(t, hold, KnockoutMotion.WIND_UP)
-		local out = part(t, hold + KnockoutMotion.WIND_UP, KnockoutMotion.OUT_SECONDS - KnockoutMotion.WIND_UP) ^ 2
-		return pose(0.08 * back, 0, 1 + 0.07 * back - 0.3 * out, 3 * back - 14 * out, out)
+		local out = part(t, hold + KnockoutMotion.WIND_UP, KnockoutMotion.OUT_SECONDS - KnockoutMotion.WIND_UP) ^ 3
+		return pose(0.08 * back, 0, 1 + 0.07 * back - 0.3 * out, 3 * back - 12 * out, out)
 	end
-	local scale = if t < SLAM then 1.45 - 0.55 * (t / SLAM) ^ 2 else 0.9 + 0.1 * pop(part(t, SLAM, 0.16), 3)
-	local shake = if t < SLAM then 0 else (1 - part(t, SLAM, 0.3)) ^ 2
+	local scale, turn = 1, 0
+	for i = 2, #SLAM do
+		local from, to = SLAM[i - 1], SLAM[i]
+		if t < to[1] then
+			local p = 1 - (1 - part(t, from[1], to[1] - from[1])) ^ to[4]
+			scale, turn = from[2] + (to[2] - from[2]) * p, from[3] + (to[3] - from[3]) * p
+			break
+		end
+	end
+	local shake = if t < HIT then 0 else (1 - part(t, HIT, 0.25)) ^ 2
 	return pose(
-		0.07 * shake * math.cos((t - SLAM) * 75) - 0.05 * far,
-		0.05 * shake * math.sin((t - SLAM) * 90),
-		scale - CREEP * far,
-		3.5 * shake * math.sin((t - SLAM) * 60)
-	)
-end
-
--- A loose star, from the middle of the burst: out fast, slower, then down and gone.
-function KnockoutMotion.flying(index: number, t: number): Pose
-	local angle = math.rad(SPLASH[(index - 1) % #SPLASH + 1])
-	local p = part(t, 0.05, KnockoutMotion.FLY_SECONDS - 0.05)
-	local out = (1 + 0.14 * (index % 3)) * (1 - (1 - p) ^ 3)
-	return pose(
-		math.cos(angle) * out,
-		-math.sin(angle) * out + 0.45 * p ^ 2,
-		if p <= 0 then 0 else (1 - p ^ 3) * (0.75 + 0.2 * (index % 2)),
-		(if index % 2 == 0 then 1 else -1) * 420 * p
+		-0.05 * shake * math.sin((t - HIT) * 75) - 0.05 * far - 1.1 * math.max(scale - 1, 0),
+		0.05 * shake * math.sin((t - HIT) * 90),
+		scale * (1 - CREEP * far),
+		turn + 2 * shake * math.sin((t - HIT) * 60)
 	)
 end
 

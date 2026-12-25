@@ -28,7 +28,8 @@ local STRIP_MAX = 84 -- px, the strip's tallest
 local CARD_WIDTH = 1040 -- px, the big card's widest
 local CARD_SHAPE = 3.4 -- its width over its height
 
-local LEAN = 4 -- degrees
+local LEAN = 4 -- degrees: the card
+local POP_UP_LEAN = 6
 local LEAN_FROM = 120 -- px: a lower box stays level, its corners would lean out over the crosshair's side or the timer
 
 KnockoutLayout.LETTER = 0.53 -- a FredokaOne letter's width over the text size: 0.52 in capitals
@@ -58,7 +59,7 @@ function KnockoutLayout.popUp(safe: Vector2, crosshair: number): Box
 		)
 	end
 	local size = POP_UP * scale
-	local bottom = hand.position.Y - 2 * GAP - size.X / 2 * math.sin(math.rad(LEAN)) -- its leaning left end hangs
+	local bottom = hand.position.Y - 2 * GAP - size.X / 2 * math.sin(math.rad(POP_UP_LEAN)) -- its leaning left end hangs
 	return box(DraftModel.MARGIN, bottom - size.Y, DraftModel.MARGIN + size.X, bottom)
 end
 
@@ -108,7 +109,8 @@ function KnockoutLayout.popUpParts(kind: string, size: Vector2): Parts
 			Words = inset(slab),
 			Slashes = plate(1.3, 0.9, 1.04, -0.02),
 			Star = part(origin, square, 1.5, -0.04, 1.74, 0.2),
-			Sparkle = part(origin, square, -0.04, 0, 0.14, 0.2),
+			Star2 = part(origin, square, -0.04, 0.02, 0.1, 0.16),
+			Sparkle = part(origin, square, 1.76, 0.22, 1.9, 0.38),
 		}
 	end
 	local head = kind == "Head"
@@ -122,12 +124,13 @@ function KnockoutLayout.popUpParts(kind: string, size: Vector2): Parts
 		Name = inset(tag),
 		Slashes = plate(1.1, -0.12, 0.1, 0.2),
 		Star = part(origin, square, 0.02, -0.02, 0.24, 0.2),
+		Star2 = part(origin, square, 0.68, -0.06, 0.82, 0.08),
 		Sparkle = part(origin, square, 0.86, 0.88, 1, 1.04),
 	}
 end
 
--- The big card: the character bursts out of a star at the left end of a torn plate, behind a slab with their gun on
--- it. Anywhere low, a flat strip.
+-- The big card: the character bursts out of a star at the left end of a torn plate, in front of a slab that starts at
+-- their side with their gun on its end. Anywhere low, a flat strip.
 function KnockoutLayout.cardParts(size: Vector2): Parts
 	if size.Y >= STRIP_BELOW then
 		local width = math.min(size.X, size.Y * CARD_SHAPE, CARD_WIDTH)
@@ -135,17 +138,17 @@ function KnockoutLayout.cardParts(size: Vector2): Parts
 		-- At the bottom, over the spectating bar, raised by what the leaning left end and the burst's spikes hang down.
 		local hang = width / 2 * math.sin(math.rad(LEAN)) + scale.Y * 0.04
 		local origin = Vector2.new(0, size.Y - scale.Y - hang)
-		local tag, gunPlate = part(origin, scale, 0.4, 0.09, 0.63, 0.31), part(origin, scale, 0.04, 0.74, 0.92, 0.97)
+		local tag, gunPlate = part(origin, scale, 0.4, 0.09, 0.63, 0.31), part(origin, scale, 0.36, 0.74, 0.92, 0.97)
 		return {
 			Lines = part(origin, scale, -0.06, 0.19, 0.42, 0.7), -- its flat end runs off the screen
 			Plate = part(origin, scale, 0.13, 0.18, 1, 0.82),
 			Burst = part(origin, scale, 0.05, -0.02, 0.36, 1.03),
-			Face1 = part(origin, scale, 0.02, -0.04, 0.45, 0.94), -- its cut lower edge is behind the slab
+			Face1 = part(origin, scale, 0.02, -0.04, 0.45, 0.94),
 			Tag = tag,
 			Words = inset(tag),
 			Name = part(origin, scale, 0.4, 0.32, 0.92, 0.71),
 			GunPlate = gunPlate,
-			Gun = part(origin, scale, 0.31, 0.72, 0.46, 1),
+			Gun = part(origin, scale, 0.3, 0.71, 0.45, 1),
 			GunName = part(origin, scale, 0.47, 0.765, 0.89, 0.945),
 			Star = part(origin, scale, 0.33, 0.12, 0.38, 0.29),
 			Sparkle = part(origin, scale, 0.83, 0.24, 0.87, 0.4),
@@ -162,7 +165,8 @@ function KnockoutLayout.cardParts(size: Vector2): Parts
 	}
 	local tail = ends - 0.75 -- where the torn end starts
 	local gun = tail - 0.98
-	parts.Gun = part(origin, square, gun, 0.2, tail, 0.76)
+	parts.Gun = part(origin, square, gun, 0.18, tail, 0.8)
+	parts.GunPlate = part(origin, square, gun - 0.04, 0.12, tail + 0.12, 0.86)
 	if height < 50 then -- one row
 		local row = 1.08 + 92 / height -- room for the words at 14 px
 		parts.Tag = part(origin, square, 1.08, 0.2, row, 0.78)
@@ -176,8 +180,8 @@ function KnockoutLayout.cardParts(size: Vector2): Parts
 end
 
 -- Degrees the whole thing leans, round its box's centre.
-function KnockoutLayout.tilt(size: Vector2): number
-	return if size.Y >= LEAN_FROM then -LEAN else 0
+function KnockoutLayout.tilt(kind: string, size: Vector2): number
+	return if size.Y < LEAN_FROM then 0 elseif kind == "Card" then -LEAN else -POP_UP_LEAN
 end
 
 -- The text size that fits `text` in one line of `into`, never under UiStyle.MinText.

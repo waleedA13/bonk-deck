@@ -119,13 +119,13 @@ describe("Knockouts.animate", function()
 	local HOLD = 1
 	local centre = Vector2.new(400, 300)
 
-	it("holds every plate and word where it was drawn, with the loose stars gone", function()
+	it("holds every plate and word where it was drawn", function()
 		for _, kind in { "Bonk", "Double", "Card" } do
 			local who = if kind == "Double" then { -3, -3 } else { -3 }
 			local frame = Knockouts.draw(holder, { kind = kind :: any, who = who, weaponId = "StarterPistol" }, PC)
 			local at: { [Instance]: Vector2 } = {}
 			for _, item in frame:GetChildren() do
-				if item:IsA("GuiObject") and item.Name ~= "Loose" then
+				if item:IsA("GuiObject") then
 					at[item] = Vector2.new(item.Position.X.Offset, item.Position.Y.Offset)
 				end
 			end
@@ -137,11 +137,6 @@ describe("Knockouts.animate", function()
 					local now = (item :: GuiObject).Position
 					local position = Vector2.new(now.X.Scale, now.Y.Scale) * PC
 					expect(`{kind} {item.Name} {(position - home).Magnitude < 1}`).toBe(`{kind} {item.Name} true`)
-				end
-			end
-			for _, item in frame:GetChildren() do
-				if item.Name == "Loose" then
-					expect((item :: ImageLabel).Visible).toBe(false)
 				end
 			end
 			expect(math.abs(frame.Position.X.Offset - centre.X)).toBeLessThan(12)

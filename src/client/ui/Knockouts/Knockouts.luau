@@ -28,9 +28,9 @@ Knockouts.GUI_NAME = "BonkKnockouts"
 local Colors = UiStyle.Colors
 local CENTRE = Vector2.new(0.5, 0.5)
 local POP_UP_SECONDS = 0.97 -- slam and hold, before it leaves
-local LOOSE = 0.26 -- a loose star's size, in bursts
 local FACE_VIEW = 1.35 -- heads high: the head alone, a plume or a hat is part of it
 local BODY_VIEW = 2.1 -- heads high: head, shoulders and the gun they hold up
+local HEM = 0.97 -- how much of its height a body fills: the ink under it closes the outline where it is cut
 local STROKE = 0.08 -- the killer's name: its ink outline, in text sizes
 local OUTLINE = 1.12 -- how much bigger the ink behind a character is
 
@@ -73,10 +73,11 @@ local MOVES: { [string]: { [string]: string } } = table.freeze({
 		Face2 = "Face",
 		Slab = "Plate",
 		Words = "Plate",
-		Tag = "Tag",
-		Name = "Tag",
+		Tag = "Plate",
+		Name = "Plate",
 		Slashes = "Slashes",
 		Star = "Star",
+		Star2 = "Star",
 		Sparkle = "Sparkle",
 	},
 	Card = {
@@ -95,6 +96,9 @@ local MOVES: { [string]: { [string]: string } } = table.freeze({
 		Sparkle = "Sparkle",
 	},
 })
+
+-- What twinkles on the sticker, and its picture.
+local TWINKLES: { [string]: string } = table.freeze({ Star = "Star", Star2 = "Star", Sparkle = "Sparkle" })
 
 type Showing = { frame: Frame, started: number, hold: number, step: RBXScriptConnection? }
 
@@ -200,7 +204,7 @@ local function portrait(
 	body.Ambient = Color3.fromRGB(225, 225, 235) -- a little shade on one side, or the flat colours read as paper
 	body.LightColor = Color3.fromRGB(150, 150, 140) -- strong: a dark helmet read as a blob on the burst
 	body.LightDirection = head.CFrame:VectorToWorldSpace(Vector3.new(-0.7, -0.8, 0.8))
-	body.Size = UDim2.fromScale(1, 1)
+	body.Size = UDim2.fromScale(1, if heads == BODY_VIEW then HEM else 1)
 	body.Parent = ink
 	ink.Parent = parent
 end
@@ -232,6 +236,9 @@ local function drawCard(frame: Frame, show: KnockoutRules.Show, size: Vector2)
 	end
 	plate("Plate", frame, parts.Plate)
 	picture("Burst", frame, Knockouts.Images.Card, parts.Burst)
+	if id and weaponId then
+		plate("Slab", frame, parts.GunPlate) -- the character stands in front of it
+	end
 	if id then
 		portrait(
 			"Face1",
@@ -254,9 +261,6 @@ local function drawCard(frame: Frame, show: KnockoutRules.Show, size: Vector2)
 	if id or weaponId then
 		plate("Tag", frame, parts.Tag).ImageColor3 = Colors.Danger
 		words("Words", frame, title, parts.Words, Colors.Ink)
-	end
-	if id and parts.GunPlate then
-		plate("Slab", frame, parts.GunPlate) -- the character stands behind it
 	end
 	if id and weaponId then
 		if parts.GunName then
@@ -286,10 +290,10 @@ function Knockouts.draw(parent: Instance, show: KnockoutRules.Show, size: Vector
 		drawPopUp(frame, show, size)
 		parts = KnockoutLayout.popUpParts(show.kind, size)
 	end
-	frame.Rotation = KnockoutLayout.tilt(size)
-	for _, name in { "Star", "Sparkle" } do
+	frame.Rotation = KnockoutLayout.tilt(show.kind, size)
+	for name, image in TWINKLES do
 		if parts[name] then
-			picture(name, frame, Knockouts.Images[name], parts[name])
+			picture(name, frame, Knockouts.Images[image], parts[name])
 		end
 	end
 	frame.Parent = parent
@@ -309,7 +313,7 @@ function Knockouts.animate(frame: Frame, size: Vector2, centre: Vector2): (t: nu
 			table.insert(pieces, {
 				object = object,
 				move = move,
-				late = if object.Name == "Face2" then 0.09 else 0,
+				late = if object.Name == "Face2" then 0.09 elseif object.Name == "Star2" then 0.06 else 0,
 				at = Vector2.new(object.Position.X.Offset, object.Position.Y.Offset),
 				size = Vector2.new(object.Size.X.Offset, object.Size.Y.Offset),
 			})
@@ -322,13 +326,6 @@ function Knockouts.animate(frame: Frame, size: Vector2, centre: Vector2): (t: nu
 		object.Size = UDim2.fromScale(grown.X, grown.Y)
 		object.Rotation = pose.turn
 	end
-	local loose: { ImageLabel } = {}
-	local middle = Vector2.new(burst.Position.X.Offset, burst.Position.Y.Offset)
-	for i = 1, KnockoutMotion.FLYING do
-		local image = if i % 2 == 0 then Knockouts.Images.Sparkle else Knockouts.Images.Star
-		loose[i] = picture("Loose", frame, image, { position = middle, size = Vector2.zero })
-		loose[i].ZIndex = 0 -- out from behind the burst
-	end
 	local scale = Instance.new("UIScale")
 	scale.Parent = frame
 	local lean = frame.Rotation
@@ -336,12 +333,6 @@ function Knockouts.animate(frame: Frame, size: Vector2, centre: Vector2): (t: nu
 	return function(t: number, hold: number)
 		for _, piece in pieces do
 			place(piece.object, piece.at, piece.size, KnockoutMotion.piece(piece.move, t - piece.late))
-		end
-		for i, star in loose do
-			star.Visible = t < KnockoutMotion.FLY_SECONDS
-			if star.Visible then
-				place(star, middle, Vector2.one * unit * LOOSE, KnockoutMotion.flying(i, t))
-			end
 		end
 		local whole = KnockoutMotion.whole(t, hold)
 		local x = centre.X + (-0.6 * size.X - centre.X) * whole.away
