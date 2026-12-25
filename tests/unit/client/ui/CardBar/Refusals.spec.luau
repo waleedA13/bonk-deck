@@ -13,19 +13,24 @@ local expect = JestGlobals.expect
 
 describe("Refusals.blocked", function()
 	it("lets you play only while a round runs and you are in it", function()
-		expect(Refusals.blocked("Round", true)).toBeNil()
-		expect(Refusals.blocked("Round", false)).toBe("NotAlive")
+		expect(Refusals.blocked("Round", true, true)).toBeNil()
+		expect(Refusals.blocked("Round", false, true)).toBe("NotAlive")
+		expect(Refusals.blocked("Round", false, false)).toBe("NotAlive")
+	end)
+
+	it("waits for your body when the round has you but you haven't spawned yet", function()
+		expect(Refusals.blocked("Round", true, false)).toBe("NotSpawned")
 	end)
 
 	it("waits for the next round in every other phase, also for someone still marked as in", function()
 		for _, phase in { "Intermission", "Draft", "MatchEnd" } do
-			expect(Refusals.blocked(phase, true)).toBe("NotInRound")
-			expect(Refusals.blocked(phase, false)).toBe("NotInRound")
+			expect(Refusals.blocked(phase, true, true)).toBe("NotInRound")
+			expect(Refusals.blocked(phase, false, false)).toBe("NotInRound")
 		end
 	end)
 
 	it("waits while the phase isn't known yet", function()
-		expect(Refusals.blocked(nil, true)).toBe("NotInRound")
+		expect(Refusals.blocked(nil, true, true)).toBe("NotInRound")
 	end)
 end)
 
@@ -33,8 +38,9 @@ describe("Refusals.text", function()
 	it("says why, for each reason a player can meet", function()
 		expect(Refusals.text("NotInRound")).toBe("Wait for the next round")
 		expect(Refusals.text("NotAlive")).toBe("You're out this round")
+		expect(Refusals.text("NotSpawned")).toBe("Wait until you spawn")
 		expect(Refusals.text("NeedsTarget")).toBe("Needs a target")
-		expect(Refusals.text("WeaponHeld")).toBe("You already hold this weapon")
+		expect(Refusals.text("WeaponHeld")).toBe("You have this weapon")
 		expect(Refusals.text("AddsNothing")).toBe("Adds nothing right now")
 		expect(Refusals.text("NotHeld")).toBe("That card is gone")
 	end)

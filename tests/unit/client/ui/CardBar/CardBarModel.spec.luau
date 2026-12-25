@@ -8,6 +8,7 @@ local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local Cards = require(ReplicatedStorage.Shared.Cards)
 local CardText = require(ReplicatedStorage.Shared.Cards.CardText)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local HudModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.HudModel)
 local CardBarModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.CardBar.CardBarModel)
 local TouchLayout = require(StarterPlayer.StarterPlayerScripts.Client.Input.TouchLayout)
 
@@ -245,7 +246,7 @@ describe("CardBarModel.giveBack", function()
 		CardBarModel.use(hand)
 		CardBarModel.setHand(hand, { "A", "B", "C" })
 		expect(hand.ids[hand.selected]).toBe("B")
-		CardBarModel.giveBack(hand, "A")
+		expect(CardBarModel.giveBack(hand, "A")).toBe(true) -- so the bar says why above this card
 		expect(hand.ids[hand.selected]).toBe("A")
 	end)
 
@@ -283,7 +284,7 @@ describe("CardBarModel.giveBack", function()
 			CardBarModel.use(hand)
 			switch(hand)
 			CardBarModel.setHand(hand, { "A", "B", "C" })
-			CardBarModel.giveBack(hand, "A")
+			expect(CardBarModel.giveBack(hand, "A")).toBe(false) -- the reason isn't about the raised card
 			expect(hand.ids[hand.selected]).toBe("C")
 		end
 	end)
@@ -320,7 +321,7 @@ describe("CardBarModel.giveBack", function()
 end)
 
 describe("CardBarModel.reasonPlace", function()
-	it("sits above the raised card, on screen and left of the crosshair", function()
+	it("sits above the raised card, on screen and left of the round timer", function()
 		local screens = {
 			Vector2.new(1920, 1080),
 			Vector2.new(1366, 768),
@@ -336,9 +337,10 @@ describe("CardBarModel.reasonPlace", function()
 				local name = `{screen.X} {count}`
 				expect(`{name} {box.position.X >= CardBarModel.MARGIN and box.position.Y >= 0}`).toBe(`{name} true`)
 				expect(`{name} {corner.Y <= lifted.position.Y}`).toBe(`{name} true`)
-				expect(`{name} {corner.X <= screen.X / 2 - CardBarModel.CROSSHAIR_GAP}`).toBe(`{name} true`)
-				-- the longest line and a third more, on one line at the smallest text size
-				expect(`{name} {box.size.X >= 250 and box.size.Y >= 20}`).toBe(`{name} true`)
+				local timer = screen.X / 2 - HudModel.Sizes.Pill.X * HudModel.scale(screen) / 2
+				expect(`{name} {corner.X <= timer}`).toBe(`{name} true`)
+				-- two lines at the smallest text size: room for a longer language
+				expect(`{name} {box.size.X >= 220 and box.size.Y >= 2 * UiStyle.MinText + 4}`).toBe(`{name} true`)
 			end
 		end
 	end)

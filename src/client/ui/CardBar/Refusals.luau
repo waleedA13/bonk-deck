@@ -16,7 +16,7 @@ local TEXT: { [string]: string } = {
 }
 
 -- `phase`: workspace's RoundPhase. `inRound`: the player's own InRound.
-function Refusals.blocked(phase: string?, inRound: boolean): string?
+function Refusals.blocked(phase: string?, inRound: boolean, _alive: boolean): string?
 	if phase ~= "Round" then
 		return "NotInRound"
 	end

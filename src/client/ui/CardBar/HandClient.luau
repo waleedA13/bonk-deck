@@ -49,7 +49,11 @@ function HandClient.start(enabled: boolean)
 	local player = Players.LocalPlayer
 	local function block()
 		CardBarController.setBlocked(
-			Refusals.blocked(Workspace:GetAttribute("RoundPhase") :: string?, player:GetAttribute("InRound") == true)
+			Refusals.blocked(
+				Workspace:GetAttribute("RoundPhase") :: string?,
+				player:GetAttribute("InRound") == true,
+				true
+			)
 		)
 	end
 	Workspace:GetAttributeChangedSignal("RoundPhase"):Connect(block)

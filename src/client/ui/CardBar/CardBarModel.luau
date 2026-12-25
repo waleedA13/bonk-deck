@@ -153,11 +153,12 @@ end
 
 -- After the server refused `id`: back to that card, unless you switched since you used it.
 -- Without it the selection stays on the next card, and a second press spends that one.
-function CardBarModel.giveBack(hand: Hand, id: string)
+function CardBarModel.giveBack(hand: Hand, id: string): boolean
 	local place = table.find(hand.ids, id)
 	if place and hand.used[id] == hand.switches then
 		hand.selected = place
 	end
+	return false
 end
 
 -- Stack card size (px), where each of `count` cards sits, and the selected card's bigger copy above its place.
