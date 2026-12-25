@@ -59,6 +59,8 @@ export type Deps = {
 	levelsOf: ((id: number) -> CardBuild.Levels?)?,
 	-- #177: a new match started; combat drops every card weapon kept through MENU (players with no cards included)
 	newMatch: (now: number) -> (),
+	-- #105: hands replace the offers (HandRounds deals); the rest of the match reset stays here. nil: off
+	handsOn: (() -> boolean)?,
 }
 
 type Hidden = { id: number, cardId: string, auto: boolean }
@@ -105,6 +107,9 @@ local deps: Deps = {
 	levelsOf = function(id: number)
 		local player = Players:GetPlayerByUserId(id)
 		return if player then DataRuntime.cardLevels(player) else nil
+	end,
+	handsOn = function()
+		return Config.Hands.Enabled
 	end,
 }
 
@@ -206,6 +211,9 @@ function DraftService.open(snapshot: RoundService.Snapshot)
 	draftLeader = snapshot.leader
 	if snapshot.round == 2 then
 		round2Leader = snapshot.leader
+	end
+	if deps.handsOn and deps.handsOn() then
+		return -- no session: no offers, no picks and no auto-picks
 	end
 	local s = DraftSession.new(snapshot.endsAt)
 	session = s

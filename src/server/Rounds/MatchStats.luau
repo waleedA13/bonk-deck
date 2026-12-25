@@ -1,7 +1,8 @@
 --!strict
 -- What everyone did in the current match (#25), for the awards screen's MatchSummary. One match runs per server.
 -- Counted only from server state: combat reports accepted shots and dodges, landed hits and its knockouts, the round
--- loop the storm, the kill floor and any other death, and the draft each card at the draft's close.
+-- loop the storm, the kill floor and any other death, and the draft each card at the draft's close (with hands on,
+-- #105, HandService each card played).
 -- Only players and bots who started a round, or a bot that took such a slot mid-round, have a line; calls for anyone
 -- else do nothing, so the lobby, the menu and specs need no checks. Combat counts only while a round runs, and only
 -- once someone's new body for it is in (`spawned`): the round loop ignores the death of last round's body too (#136).

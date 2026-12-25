@@ -87,6 +87,11 @@ describe("Config", function()
 		expect(Config.Hands.MaxRounds).toBe(5)
 	end)
 
+	it("plays today's 7 rounds with hands off, and 5 with them on (#105)", function()
+		-- one number for the match rules and the HUD ("ROUND 1/7"), so they can't disagree about the last round
+		expect(Config.Match.MaxRounds).toBe(if Config.Hands.Enabled then Config.Hands.MaxRounds else 7)
+	end)
+
 	it("gives every rarity pack odds that add up to 100, and the pack and level numbers (#107)", function()
 		local packs = Config.Packs
 		local sum = 0
