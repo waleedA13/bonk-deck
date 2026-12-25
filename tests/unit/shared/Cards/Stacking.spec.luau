@@ -113,6 +113,13 @@ describe("Stacking.wouldAddNothing", function()
 		expect(Stacking.wouldAddNothing(arc, 1)).toBe(true)
 	end)
 
+	it("counts only the 1st copy of a glide card (#205)", function()
+		local feather = upgrade({ { kind = "glide", fallSpeedCut = 0.75 } })
+		expect(Stacking.gain(feather.effects[1], 1)).toBe(0.75)
+		expect(Stacking.wouldAddNothing(feather, 0)).toBe(false)
+		expect(Stacking.wouldAddNothing(feather, 1)).toBe(true)
+	end)
+
 	it("is false when any one effect of the card still adds something", function()
 		local mixed = upgrade({
 			{ kind = "onDodge", drop = "BananaPeel", spinSeconds = 1 },

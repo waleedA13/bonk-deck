@@ -371,7 +371,7 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 	edgeGui.IgnoreGuiInset = true
 	edgeGui.DisplayOrder = 20
 	edgeGui.Parent = parent
-	local onMap = Workspace:FindFirstChild(MenuModel.mapName()) ~= nil
+	local onMap = MenuModel.shot(Workspace:FindFirstChild(MenuModel.mapName())) ~= nil
 	local clouds = if onMap then {} else MenuTitle.backdrop(edgeGui)
 	local dim = Instance.new("Frame")
 	dim.Name = "Dim"
