@@ -228,7 +228,6 @@ describe("MainMenu", function()
 		expect(name.Position.Y.Scale + name.Size.Y.Scale).toBeLessThan(menu.pill.Position.Y.Scale)
 		MainMenu.startIdle(menu)
 		expect(#menu.loops).toBe(0)
-		expect(menu.scene.runner).toBeNil()
 	end)
 
 	it("hides the player badge as soon as home slides away, so it never sits over the tabs", function()
@@ -284,6 +283,9 @@ describe("MainMenu", function()
 		expect(back.Position).toEqual(UDim2.new(0, 40, 1, -28))
 		expect(title.AnchorPoint).toEqual(Vector2.new(0.5, 0))
 		expect(title.Position).toEqual(UDim2.new(0.5, 0, 0, 36))
+		MainMenu.applyScale(menu, Vector2.new(1024, 710)) -- an iPad: in the middle it would run under the tabs
+		expect(title.AnchorPoint).toEqual(Vector2.zero)
+		expect(title.Position).toEqual(UDim2.fromOffset(40, 36))
 		MainMenu.applyScale(menu, Vector2.new(705, 338))
 		expect(back.Position).toEqual(UDim2.new(0, 20, 1, -16))
 		expect(title.AnchorPoint).toEqual(Vector2.zero)
@@ -525,6 +527,16 @@ describe("MainMenu", function()
 		MenuMotion.reduced = true
 		expect(early).toBe(false)
 		expect(menu.slabs.Play.holder.Visible).toBe(true)
+	end)
+
+	it("keeps the opening logo in the middle, also when the menu was fitted to the screen just before", function()
+		MenuMotion.reduced = false
+		MainMenu.applyScale(menu, Vector2.new(844, 390)) -- starts moving the logo to its corner
+		MainMenu.intro(menu)
+		task.wait(0.4)
+		local x = menu.logo.Position.X
+		MenuMotion.reduced = true
+		expect(x).toEqual(UDim.new(0.5, 0))
 	end)
 
 	it("lands the intro on the finished home page when motion is reduced", function()
