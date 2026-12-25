@@ -22,12 +22,14 @@ local OUTLINE = 1.5
 local MARK = 2 * (GAP + LENGTH)
 
 -- Touch only. Gamepad stays off until Studio shows whether Roblox draws its own dot there (#254, step 1).
-function Crosshair.shows(input: Enum.PreferredInput, weaponShown: boolean, shooting: boolean, _voting: boolean): boolean
-	return input == Enum.PreferredInput.Touch and weaponShown and shooting
+function Crosshair.shows(input: Enum.PreferredInput, weaponShown: boolean, shooting: boolean, voting: boolean): boolean
+	return input == Enum.PreferredInput.Touch and weaponShown and shooting and not voting
 end
 
-function Crosshair.voting(_playerGui: Instance): boolean
-	return false
+-- The map vote's winner stays up for 3 s of the next warm-up, when the weapon already shows again behind its dim.
+function Crosshair.voting(playerGui: Instance): boolean
+	local vote = playerGui:FindFirstChild("MapVote")
+	return vote ~= nil and vote:IsA("ScreenGui") and vote.Enabled
 end
 
 function Crosshair.build(): ScreenGui
@@ -48,7 +50,7 @@ function Crosshair.build(): ScreenGui
 	mark.Parent = gui
 
 	for _, side in { Vector2.new(1, 0), Vector2.new(0, 1), Vector2.new(-1, 0), Vector2.new(0, -1) } do
-		-- Shares of the mark, not offsets: an offset is whole px only.
+		-- Shares of the mark: an offset is whole px only. A 1x screen still draws whole px, so judge 2.5 on a phone.
 		local middle = side * (GAP + LENGTH / 2) / MARK
 		local size = if side.X ~= 0 then Vector2.new(LENGTH, WIDTH) else Vector2.new(WIDTH, LENGTH)
 		local bar = Instance.new("Frame")
@@ -69,11 +71,17 @@ end
 
 function Crosshair.start()
 	local gui = Crosshair.build()
-	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+	gui.Parent = playerGui
 	-- Off behind the main menu, Settings and LEAVE THE MATCH?.
 	local combat = CombatInput.get().Fire.Parent :: InputContext
 	RunService.Heartbeat:Connect(function()
-		local on = Crosshair.shows(UserInputService.PreferredInput, Viewmodel.isShown(), combat.Enabled, false)
+		local on = Crosshair.shows(
+			UserInputService.PreferredInput,
+			Viewmodel.isShown(),
+			combat.Enabled,
+			Crosshair.voting(playerGui)
+		)
 		if gui.Enabled ~= on then
 			gui.Enabled = on
 		end
