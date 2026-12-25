@@ -90,28 +90,29 @@ describe("MenuController.placePacks", function()
 end)
 
 describe("MenuController.followTheme", function()
-	local id = MenuSounds.THEME.id
+	local id, fade = MenuSounds.THEME.id, MenuSounds.FADE
 
 	afterEach(function()
 		MenuController.stop()
 		MenuSounds.stop()
-		MenuSounds.THEME.id = id
+		MenuSounds.THEME.id, MenuSounds.FADE = id, fade
 	end)
 
 	it("plays the theme only while the menu shows, whatever switches it", function()
 		MenuSounds.THEME.id = MenuSounds.CUES.Press.id -- any sound does: the spec never listens
+		MenuSounds.FADE = TweenInfo.new(0.1) -- the suite has 60 s on the test server
 		MenuSounds.start()
 		local theme = (SoundService :: any).MenuSounds.Theme :: AudioPlayer
 		local gui = Instance.new("ScreenGui")
 		gui.Enabled = false
 		MenuController.followTheme(gui)
-		task.wait(MenuSounds.FADE.Time + 0.2)
+		task.wait(0.3)
 		expect(theme.Volume).toBe(0)
 		gui.Enabled = true
-		task.wait(MenuSounds.FADE.Time + 0.2)
+		task.wait(0.3)
 		expect(theme.Volume).toBeCloseTo(MenuSounds.THEME.volume, 3)
 		gui.Enabled = false
-		task.wait(MenuSounds.FADE.Time + 0.2)
+		task.wait(0.3)
 		expect(theme.Volume).toBeCloseTo(0, 3)
 	end)
 end)
