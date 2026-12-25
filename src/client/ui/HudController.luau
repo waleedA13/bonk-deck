@@ -27,6 +27,7 @@ local Fighters = require(script.Parent.Parent.Fighters)
 local Hud = require(script.Parent.Hud)
 local HudModel = require(script.Parent.HudModel)
 local UiKit = require(script.Parent.UiKit)
+local HurtFlash = require(script.Parent.Parent.vfx.HurtFlash)
 local StormMath = require(script.Parent.Parent.vfx.StormMath)
 local StormWall = require(script.Parent.Parent.vfx.StormWall)
 
@@ -54,7 +55,7 @@ type State = {
 	rootPart: BasePart?, -- the local character's root, cached per character (no per-frame lookup)
 	healthConnections: { RBXScriptConnection }, -- the current character's Humanoid, dropped on respawn and stop
 	humanoid: Humanoid?, -- the body the readout follows
-	staleBody: boolean, -- that body was knocked out before this round began: its 0 is not this fight's health
+	staleBody: boolean, -- that body is left from the last round: its health is not this fight's
 	refreshHealth: (() -> ())?,
 	connections: { RBXScriptConnection },
 	roundOrder: { number }, -- UserIds in the order they were first seen in this round
@@ -123,7 +124,8 @@ function HudController.onRoundState(payload: Types.RoundStatePayload)
 		table.clear(s.roundOrder)
 	end
 	if payload.phase == "Round" and s.phase ~= "Round" then
-		s.staleBody = s.humanoid ~= nil and s.humanoid.Health <= 0 -- the new body is still loading
+		-- The new body is still loading. A hurt winner's old one would play a hit nobody made.
+		s.staleBody = s.humanoid ~= nil and s.humanoid.Health < s.humanoid.MaxHealth
 	end
 	s.phase = payload.phase
 	if s.refreshHealth then
@@ -278,9 +280,16 @@ function HudController.start()
 	if state then
 		return
 	end
+	-- The HUD's own HP replaces the default health bar (one HP readout, in the style sheet's look).
+	pcall(function()
+		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Health, false)
+	end)
+	if Workspace:GetAttribute("PracticeRange") == true then
+		return -- #24: no rounds, storm, cards or damage there, and the bar would cover the range's stats on phones
+	end
 	local player = Players.LocalPlayer
 	local playerGui = player:WaitForChild("PlayerGui")
-	UiKit.warmPictures(playerGui)
+	UiKit.warmPictures(playerGui, { Hud.HP_HEART, Hud.HP_BURST, HurtFlash.IMAGE })
 	local hud = Hud.new(playerGui, {
 		memeMode = player:GetAttribute("SettingMemeMode") ~= 0, -- the Meme Mode setting (#18); on until it's set
 		reducedMotion = GuiService.ReducedMotionEnabled,
@@ -310,10 +319,6 @@ function HudController.start()
 		rosterQueued = false,
 	}
 	state = s
-	-- The HUD's own HP replaces the default health bar (one HP readout, in the style sheet's look).
-	pcall(function()
-		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Health, false)
-	end)
 
 	local function fit()
 		Hud.applyScale(hud, hud.gui.AbsoluteSize)
