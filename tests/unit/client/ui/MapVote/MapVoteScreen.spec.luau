@@ -22,8 +22,7 @@ describe("MapVoteScreen.pictures", function()
 			label.Parent = gui
 		end
 		Instance.new("ImageLabel").Parent = gui -- an empty picture has nothing to load
-		for _, picture in MapVoteScreen.pictures({ gui = gui } :: any) do
-			local id = (picture :: ImageLabel).Image
+		for _, id in MapVoteScreen.pictures({ gui = gui } :: any) do
 			expect(id).never.toBe("")
 			found[id] = true
 		end
