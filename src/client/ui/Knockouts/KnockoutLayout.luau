@@ -84,8 +84,8 @@ local function part(origin: Vector2, scale: Vector2, left: number, top: number, 
 end
 
 -- A plate's inside, clear of its slanted ends.
-local function inset(plate: Box): Box
-	local edge = Vector2.new(plate.size.Y * 0.2, plate.size.Y * 0.04)
+local function inset(plate: Box, side: number?): Box
+	local edge = Vector2.new(plate.size.Y * (side or 0.2), plate.size.Y * 0.04)
 	return { position = plate.position + edge, size = (plate.size - 2 * edge):Max(Vector2.zero) }
 end
 
@@ -107,7 +107,7 @@ function KnockoutLayout.popUpParts(kind: string, size: Vector2): Parts
 			Face1 = part(origin, square, 0.72, 0, 1.38, 0.66), -- their chins are behind the slab
 			Face2 = part(origin, square, 0.1, 0.02, 0.72, 0.64),
 			Slab = slab,
-			Words = inset(slab),
+			Words = inset(slab, 0.3), -- or the "!" touches the slanted end
 			Slashes = plate(1.3, 0.9, 1.04, -0.02),
 			Star = part(origin, square, 1.5, -0.04, 1.74, 0.2),
 			Star2 = part(origin, square, -0.04, 0.02, 0.1, 0.16),
@@ -120,7 +120,7 @@ function KnockoutLayout.popUpParts(kind: string, size: Vector2): Parts
 		Burst = if head then part(origin, square, -0.1, -0.06, 1.25, 1.02) else part(origin, square, -0.06, 0, 1.09, 1),
 		Face1 = part(origin, square, 0, 0, 1, 1),
 		Slab = slab,
-		Words = inset(slab),
+		Words = inset(slab, 0.3), -- or the "!" touches the slanted end
 		Tag = tag,
 		Name = inset(tag),
 		Slashes = plate(1.1, -0.12, 0.1, 0.2),

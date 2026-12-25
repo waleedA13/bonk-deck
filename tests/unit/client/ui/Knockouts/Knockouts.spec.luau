@@ -101,6 +101,21 @@ describe("Knockouts.draw", function()
 		expect(2 * far * math.tan(math.rad(camera.FieldOfView / 2))).toBeGreaterThan(2.5)
 	end)
 
+	it("draws the ink round a character equally thick on every side", function()
+		local frame = Knockouts.draw(holder, { kind = "Card", who = { -3 }, weaponId = "StarterPistol" }, PC)
+		local ink = frame:FindFirstChild("Face1") :: Instance
+		local heads: { [boolean]: BasePart } = {}
+		for _, item in ink:GetDescendants() do
+			if item.Name == "Head" and item:IsA("BasePart") then
+				heads[item:FindFirstAncestor("Body") ~= nil] = item
+			end
+		end
+		local more = heads[false].Size - heads[true].Size
+		expect(more.X).toBeGreaterThan(0.1)
+		expect(math.abs(more.X - more.Y) + math.abs(more.X - more.Z)).toBeLessThan(0.001)
+		expect(heads[false].Position).toEqual(heads[true].Position)
+	end)
+
 	it("names a map gun nobody shot, and nobody for the storm or a fall", function()
 		local launcher = Knockouts.draw(holder, { kind = "Card", who = {}, weaponId = "FoodLauncher" }, PC)
 		expect(text(launcher, "Words")).toBe("BONKED BY")

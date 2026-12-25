@@ -1,6 +1,6 @@
 --!strict
--- The killer's pose on the "bonked by" card (#278): both hands on their gun, raised in front of the shoulders and
--- pointing at their name. Only for a still copy in a ViewportFrame: it takes the copy's joints out and places the arms
+-- The killer's pose on the "bonked by" card (#278): both hands on their gun, held under the eyes and pointing at
+-- their name. Only for a still copy in a ViewportFrame: it takes the copy's joints out and places the arms
 -- itself, whatever the body was doing. Spec: tests/unit/client/ui/Knockouts/KnockoutPose.spec.luau
 
 local KnockoutPose = {}
@@ -12,8 +12,9 @@ local UNDER = 0.2 -- and how far under it
 local REACH = 1.7 -- studs, shoulder to hand
 local GUN_LENGTH = 1.15 -- heads, so a long sniper fits the card as well as a pistol
 local GUN_WIDE = 0.5 -- shoulder widths, at least: a plain body's thick arms hid a gun sized by its small head
-local SNOUT = 0.3 -- how far a face may stick out past the grip before the gun goes under the chin
-local LOWEST = 1.2 -- and how far down it may go, or the arms don't reach it
+local LOWER = 0.4 -- how far down the gun may go to clear the face: any further and a plain body's thick arms hide it
+local SNOUT = 0.3 -- how far a face may stick out past the grip before it hides the gun
+local LOWEST = 1.2 -- so then it goes down this far, or the arms don't reach it
 
 type Arm = { upper: BasePart, lower: BasePart, hand: BasePart, shoulder: Vector3, long: number, short: number }
 
@@ -124,13 +125,12 @@ function KnockoutPose.hold(body: Model, gun: Model, head: BasePart): boolean
 	local long = math.max(GUN_LENGTH * head.Size.Y, GUN_WIDE * KnockoutPose.shoulders(body))
 	gun:ScaleTo(gun:GetScale() * long / math.max(size.Z, 0.01))
 	gun:PivotTo(CFrame.lookAlong(grip, barrel, facing.UpVector))
-	if head.Size.Z / 2 - (grip - head.Position):Dot(facing.LookVector) > SNOUT * unit then
-		local middle, box = gun:GetBoundingBox()
-		local up = middle:VectorToObjectSpace(facing.UpVector):Abs()
-		local top = (middle.Position - head.Position):Dot(facing.UpVector) + up:Dot(box) / 2
-		grip -= facing.UpVector * math.clamp(top + head.Size.Y / 2, 0, LOWEST * unit)
-		gun:PivotTo(CFrame.lookAlong(grip, barrel, facing.UpVector))
-	end
+	local snout = head.Size.Z / 2 - (grip - head.Position):Dot(facing.LookVector) > SNOUT * unit
+	local middle, box = gun:GetBoundingBox()
+	local up = middle:VectorToObjectSpace(facing.UpVector):Abs()
+	local top = (middle.Position - head.Position):Dot(facing.UpVector) + up:Dot(box) / 2
+	grip -= facing.UpVector * math.clamp(top + head.Size.Y / 2, 0, (if snout then LOWEST else LOWER) * unit)
+	gun:PivotTo(CFrame.lookAlong(grip, barrel, facing.UpVector))
 	gun.Parent = body
 
 	local arms: { [string]: Arm } = { Right = right, Left = left }

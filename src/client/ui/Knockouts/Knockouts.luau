@@ -33,7 +33,7 @@ local BODY_VIEW = 2.1 -- heads high: head, shoulders and the gun they hold up
 local WIDE_VIEW = 0.9 -- shoulder widths high, at least: a plain body has a small head on wide shoulders
 local HEM = 0.97 -- how much of its height a body fills: the ink under it closes the outline where it is cut
 local STROKE = 0.08 -- the killer's name: its ink outline, in text sizes
-local OUTLINE = 1.12 -- how much bigger the ink behind a character is
+local OUTLINE = 0.028 -- how thick the ink round a character is, of the height it fills
 
 -- R15's parts under the head: left out of a face, or it ends in a sliced off pair of shoulders.
 local BODY: { [string]: boolean } = {}
@@ -149,6 +149,20 @@ local function words(name: string, parent: Instance, text: string, box: Knockout
 	return label
 end
 
+-- Every part `line` studs bigger on each side, so the ink is as thick at an elbow or a muzzle as it is at the head.
+local function thicken(body: Model, line: number)
+	for _, item in body:GetDescendants() do
+		if item:IsA("BasePart") then
+			local size = item.Size + Vector3.one * 2 * line
+			local mesh = item:FindFirstChildOfClass("SpecialMesh")
+			if mesh and mesh.MeshType == Enum.MeshType.FileMesh then
+				mesh.Scale *= size / item.Size -- it doesn't follow its part's size
+			end
+			item.Size = size
+		end
+	end
+end
+
 -- A still copy of their body from their front right, so they look at the words, with a thick ink outline, `heads` heads
 -- high and with `weaponId` in their hands; their picture when the body is gone. The camera follows the head, so a body that is already falling over still shows its face.
 local function portrait(
@@ -188,22 +202,24 @@ local function portrait(
 	local distance = tall / 2 / math.tan(math.rad(fieldOfView / 2)) * 1.1
 	local focus = Vector3.new(0, (head.Size.Y * FACE_VIEW - tall) / 2, 0) -- lower when more than the head shows
 	local towards = Vector3.new(if heads == FACE_VIEW then 0.3 else 0.5, 0.1, -1).Unit * distance
-	local function view(body: Model, from: Vector3): ViewportFrame
+	local function view(body: Model): ViewportFrame
 		local frame = Instance.new("ViewportFrame")
 		frame.Name = name
 		frame.BackgroundTransparency = 1
 		local camera = Instance.new("Camera")
 		camera.FieldOfView = fieldOfView
-		camera.CFrame = head.CFrame * CFrame.lookAt(focus + from, focus)
+		camera.CFrame = head.CFrame * CFrame.lookAt(focus + towards, focus)
 		camera.Parent = frame
 		frame.CurrentCamera = camera
 		body.Parent = frame
 		return frame
 	end
-	local ink = view(copy:Clone(), towards / OUTLINE)
+	local shadow = copy:Clone()
+	thicken(shadow, OUTLINE * tall)
+	local ink = view(shadow)
 	ink.ImageColor3 = Colors.Ink
 	put(ink, box)
-	local body = view(copy, towards)
+	local body = view(copy)
 	body.Name = "Body"
 	body.Ambient = Color3.fromRGB(225, 225, 235) -- a little shade on one side, or the flat colours read as paper
 	body.LightColor = Color3.fromRGB(150, 150, 140) -- strong: a dark helmet read as a blob on the burst

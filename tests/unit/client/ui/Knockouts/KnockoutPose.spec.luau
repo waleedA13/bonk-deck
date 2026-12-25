@@ -86,7 +86,7 @@ describe("KnockoutPose.hold", function()
 		expect((at(body, "RightHand") - held:GetPivot().Position).Magnitude).toBeLessThan(0.3)
 	end)
 
-	it("raises both hands to the gun in front of the shoulders, whatever the gun's length", function()
+	it("raises both hands to the gun in front of the chest, whatever the gun's length", function()
 		for _, length in { 1, 6 } do
 			local body, head = fighter()
 			local held = gun(length)
@@ -103,11 +103,13 @@ describe("KnockoutPose.hold", function()
 		end
 	end)
 
-	it("holds the gun under the chin of a face that sticks out past it, not behind the face", function()
+	it("holds the gun under the eyes, and right under the chin of a face that sticks out past it", function()
 		local body, head = fighter()
 		local held = gun(1)
 		KnockoutPose.hold(body, held, head)
-		expect(held:GetPivot().Position.Y).toBeGreaterThan(0.5) -- a flat face: up at the shoulders
+		local height = held:GetPivot().Position.Y
+		expect(height).toBeLessThan(0.5) -- up at the shoulders (0.6) it hid the eyes
+		expect(height).toBeGreaterThan(0.1) -- and right under the chin the arms hid it
 		local snouted, long = fighter()
 		long.Size = Vector3.new(1.2, 1.2, 3.4)
 		local under = gun(1)
