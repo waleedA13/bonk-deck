@@ -7,7 +7,7 @@
 -- plays one fight and hands back what each fighter has left (shield, cursed reloads spent, time unhit, ammo), so a
 -- round of several fights doesn't refill them.
 --
--- What it can't see: movement (Zoomies, Moon Shoes, Triple Jump, Underdog Arc's speed), dodge drops (Banana Drop), projectile speed
+-- What it can't see: movement (Zoomies, Moon Shoes, Triple Jump, Gravity Is Optional, Underdog Arc's speed), dodge drops (Banana Drop), projectile speed
 -- (Rocket Noodles: hit chance in a real fight), marks (Sauce Trail), ambushes (Mewing Streak: in a straight trade the
 -- bonus is gone at the first hit taken), healing over time (Hot Spring: a duel doesn't know who stands still; Snack
 -- Break: nobody here stops shooting), cover, the storm and more than two players.

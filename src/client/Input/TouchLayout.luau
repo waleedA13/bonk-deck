@@ -1,7 +1,7 @@
 --!strict
 -- Where the touch buttons go (#18, layout A "thumb arc", picked 2026-12-14): one big fire button under the right
--- thumb, jump, dodge and week 2's Gadget slot on an arc around it, the settings gear in the top right. Pure: give
--- it the ScreenGui's size and safe insets in pixels, it returns centres and sizes in pixels.
+-- thumb, jump and dodge on an arc around it, weapon swap straight above it (#178; a Gadget button gets its own spot
+-- later), the settings gear in the top right. Pure: give it the ScreenGui's size and safe insets in pixels, it returns centres and sizes in pixels.
 -- Sizes follow the screen's short side so a small phone and a tablet both get thumb-sized buttons, never under
 -- 44 px (vault Research/UI-UX/Roblox UI Conventions).
 -- Spec: tests/unit/client/Input/TouchLayout.spec.luau
@@ -12,9 +12,10 @@ export type Insets = { left: number, top: number, right: number, bottom: number 
 export type Button = { center: Vector2, size: number }
 export type Layout = { [string]: Button }
 
-TouchLayout.BUTTONS = { "Fire", "Jump", "Dodge", "Gadget", "Settings" }
+TouchLayout.BUTTONS = { "Fire", "Jump", "Dodge", "Swap", "Settings" }
 
 local GAP = 16 -- between fire and the arc
+local SWAP_GAP = 24 -- between fire and swap: wider, so nobody swaps by accident while shooting (#178)
 local GEAR = 44
 
 function TouchLayout.compute(size: Vector2, insets: Insets): Layout
@@ -25,6 +26,7 @@ function TouchLayout.compute(size: Vector2, insets: Insets): Layout
 	local right = size.X - insets.right
 	local fireCenter = Vector2.new(right - margin - fire / 2, size.Y - insets.bottom - margin - fire / 2)
 	local radius = fire / 2 + small / 2 + GAP
+	local swapUp = fire / 2 + small / 2 + SWAP_GAP
 	local function onArc(degrees: number): Button
 		local a = math.rad(degrees)
 		return { center = fireCenter + Vector2.new(math.cos(a), -math.sin(a)) * radius, size = small }
@@ -33,7 +35,7 @@ function TouchLayout.compute(size: Vector2, insets: Insets): Layout
 		Fire = { center = fireCenter, size = fire },
 		Jump = onArc(180),
 		Dodge = onArc(135),
-		Gadget = onArc(90), -- kept free: drawn empty until week 2's Gadget card
+		Swap = { center = fireCenter - Vector2.new(0, swapUp), size = small },
 		Settings = { center = Vector2.new(right - margin - GEAR / 2, insets.top + margin + GEAR / 2), size = GEAR },
 	}
 end

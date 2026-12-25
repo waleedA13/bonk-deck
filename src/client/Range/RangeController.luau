@@ -273,7 +273,7 @@ end
 
 -- `round` and `shotTest` are the stats and test when the shot was fired: a shot still flying when the player
 -- resets is dropped, and only shots fired after a test started count toward it.
-local function landHit(target: Target, at: Vector3, round: RangeRules.Stats, shotTest: RangeRules.Test?)
+local function landHit(target: Target, at: Vector3, weaponId: any, round: RangeRules.Stats, shotTest: RangeRules.Test?)
 	if round ~= stats then
 		return
 	end
@@ -281,7 +281,7 @@ local function landHit(target: Target, at: Vector3, round: RangeRules.Stats, sho
 	stats.hits += 1
 	local camera = Workspace.CurrentCamera
 	CombatFx.playHit(
-		{ attacker = player.UserId, victim = 0, position = at } :: any,
+		{ attacker = player.UserId, victim = 0, weaponId = weaponId, position = at } :: any,
 		player.UserId,
 		if camera then camera.CFrame.Position else nil
 	)
@@ -342,7 +342,7 @@ local function onShot(payload: Types.FirePayload)
 					return
 				end
 				landed = true
-				landHit(target, payload.origin + payload.direction.Unit * d, round, shotTest)
+				landHit(target, payload.origin + payload.direction.Unit * d, id, round, shotTest)
 			end)
 		end
 	end

@@ -171,6 +171,35 @@ describe("CalloutRules.layer", function()
 	end)
 end)
 
+describe("CalloutRules.crosshair", function()
+	-- The screen's height, the safe area's height and top (inside the notch and system bars) and the top bar, read in
+	-- Studio's device emulator. Like the engine, ViewportSize is the safe area and the camera looks at the whole
+	-- screen's centre; GUI space starts under the top bar, inside the safe area.
+	local SCREENS = {
+		{ name = "PC", height = 679, safe = 679, top = 0, bar = 58 },
+		{ name = "Galaxy A06", height = 359, safe = 338, top = 0, bar = 58 },
+		{ name = "iPhone 17 Pro", height = 401, safe = 381, top = 20, bar = 58 },
+	}
+
+	it("is where the camera looks, on a screen with or without a notch", function()
+		for _, screen in SCREENS do
+			local cframe = CFrame.new(10, 5, 10) * CFrame.Angles(math.rad(10), math.rad(25), 0)
+			local focal = screen.height / 2 / math.tan(math.rad(70 / 2))
+			local camera: any = {
+				CFrame = cframe,
+				ViewportSize = Vector2.new(800, screen.safe),
+				WorldToScreenPoint = function(_self, at: Vector3): Vector3
+					local p = cframe:PointToObjectSpace(at)
+					return Vector3.new(400, screen.height / 2 + p.Y / p.Z * focal - screen.top - screen.bar, -p.Z)
+				end,
+			}
+			local y = CalloutRules.crosshair(camera, 5) -- a layer that starts 5 px down
+			local expected = screen.height / 2 - screen.top - screen.bar - 5
+			expect(`{screen.name}: {math.round(y * 10) / 10}`).toBe(`{screen.name}: {expected}`)
+		end
+	end)
+end)
+
 describe("CalloutRules.place", function()
 	-- viewport sizes; GUI space starts under a 58 px top bar
 	local SCREENS = {

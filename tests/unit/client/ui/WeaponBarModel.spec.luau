@@ -6,6 +6,8 @@ local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
+local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local HudModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.HudModel)
 local WeaponBarModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.WeaponBarModel)
 
 local describe = JestGlobals.describe
@@ -44,6 +46,69 @@ describe("WeaponBarModel.slots", function()
 		for _, slot in WeaponBarModel.slots(nil, { "StarterPistol" }) do
 			expect(slot.held).toBe(false)
 		end
+	end)
+end)
+
+describe("WeaponBarModel sizes (#178, in screen px on a phone)", function()
+	it("draws the held slot 76 x 46 and the others 60 x 36", function()
+		local held = WeaponBarModel.HELD_SLOT * HudModel.MIN_SCALE
+		local other = WeaponBarModel.SLOT * HudModel.MIN_SCALE
+		expect(held.X).toBeCloseTo(76, 1)
+		expect(held.Y).toBeCloseTo(46, 1)
+		expect(other.X).toBeCloseTo(60, 1)
+		expect(other.Y).toBeCloseTo(36, 1)
+	end)
+
+	it("gives every slot a tap area at least 44 px high", function()
+		for _, held in { true, false } do
+			local tap = WeaponBarModel.tapSize(held) * HudModel.MIN_SCALE
+			expect(tap.X).toBeGreaterThanOrEqual(UiStyle.MinTouch)
+			expect(tap.Y).toBeGreaterThanOrEqual(UiStyle.MinTouch)
+		end
+	end)
+end)
+
+describe("WeaponBarModel.emptySlot", function()
+	it("shows slot 2 as empty until a weapon card fills it", function()
+		expect(WeaponBarModel.emptySlot({ "StarterPistol" })).toBe(true)
+		expect(WeaponBarModel.emptySlot({ "StarterPistol", "NoodleSniper" })).toBe(false)
+		expect(WeaponBarModel.emptySlot(WeaponConfig.Order)).toBe(false)
+	end)
+end)
+
+describe("WeaponBarModel.arrival", function()
+	it("flies in a card weapon the bar has not shown yet, once", function()
+		local fly, seen = WeaponBarModel.arrival("", "NoodleSniper", false)
+		expect(fly).toBe("NoodleSniper")
+		fly, seen = WeaponBarModel.arrival(seen, "NoodleSniper", false)
+		expect(fly).toBeNil()
+	end)
+
+	it("flies in the weapon that replaces another", function()
+		expect((WeaponBarModel.arrival("NoodleSniper", "ChickenBlaster", false))).toBe("ChickenBlaster")
+	end)
+
+	it("forgets the weapon when the slot empties, so the next match flies it in again", function()
+		local fly, seen = WeaponBarModel.arrival("NoodleSniper", "", false)
+		expect(fly).toBeNil()
+		expect((WeaponBarModel.arrival(seen, "NoodleSniper", false))).toBe("NoodleSniper")
+	end)
+
+	it("flies nothing in the Practice Range or for a weapon that isn't one", function()
+		expect((WeaponBarModel.arrival("", "NoodleSniper", true))).toBeNil()
+		expect((WeaponBarModel.arrival("", "Nope", false))).toBeNil()
+		expect((WeaponBarModel.arrival("", nil, false))).toBeNil()
+	end)
+end)
+
+describe("WeaponBarModel.swapTo", function()
+	it("is the weapon the swap button would pick", function()
+		expect(WeaponBarModel.swapTo("StarterPistol", { "StarterPistol", "NoodleSniper" })).toBe("NoodleSniper")
+		expect(WeaponBarModel.swapTo("NoodleSniper", { "StarterPistol", "NoodleSniper" })).toBe("StarterPistol")
+	end)
+
+	it("is nothing with one weapon, so the button hides", function()
+		expect(WeaponBarModel.swapTo("StarterPistol", { "StarterPistol" })).toBeNil()
 	end)
 end)
 

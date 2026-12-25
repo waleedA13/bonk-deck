@@ -165,6 +165,7 @@ describe("CardPower.cardValue", function()
 				"MoonShoes",
 				"Zoomies",
 				"TripleJump",
+				"GravityIsOptional",
 				"BananaDrop",
 				"RocketNoodles",
 				"SauceTrail",

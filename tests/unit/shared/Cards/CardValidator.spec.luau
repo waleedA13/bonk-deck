@@ -58,6 +58,7 @@ describe("CardValidator.validate accepts", function()
 			healShooting = upgrade({ { kind = "heal", perSecond = 3, waitSeconds = 3, restartsOn = "Shooting" } }),
 			lastTwo = upgrade({ { kind = "lastTwo", bonus = 0.35 } }),
 			underdog = upgrade({ { kind = "underdog", bonus = 0.15, maxBonus = 0.3 } }),
+			glide = upgrade({ { kind = "glide", fallSpeedCut = 0.75 } }),
 			curseUses = curse({ kind = "curse", stat = "ReloadTime", mul = 1.5, uses = 2 }),
 			curseSeconds = curse({ kind = "curse", mark = "SauceTrail", seconds = 10 }),
 		}
@@ -283,6 +284,14 @@ describe("CardValidator.validate rejects", function()
 		expectProblem(upgrade({ { kind = "underdog", bonus = 0.15, maxBonus = 0.1 } }), "effects[1].maxBonus")
 		expectProblem(curse({ kind = "lastTwo", bonus = 0.35 }), "effects[1].kind")
 		expectProblem(curse({ kind = "underdog", bonus = 0.15, maxBonus = 0.3 }), "effects[1].kind")
+	end)
+
+	it("a glide effect (#205) with a bad or missing share, or one that stops the fall", function()
+		for _, bad in { 0, -0.75, 0 / 0, 1, 75 } do
+			expectProblem(upgrade({ { kind = "glide", fallSpeedCut = bad } }), "effects[1].fallSpeedCut")
+		end
+		expectProblem(upgrade({ { kind = "glide" } }), "effects[1].fallSpeedCut is missing")
+		expectProblem(curse({ kind = "glide", fallSpeedCut = 0.75 }), "effects[1].kind")
 	end)
 
 	it("a curse effect on an Upgrade, and an Upgrade effect on a Curse", function()

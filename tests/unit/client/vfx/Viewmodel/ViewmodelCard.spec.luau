@@ -31,6 +31,7 @@ local WAITS_FOR_MOVE: { [string]: boolean } = {
 	SnackBreak = true,
 	MainCharacterEnergy = true,
 	UnderdogArc = true,
+	GravityIsOptional = true,
 }
 local OWN_MOVE_IDS = {} :: { string }
 for _, id in CARD_IDS do

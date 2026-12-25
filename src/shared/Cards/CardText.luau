@@ -126,6 +126,8 @@ local function effectPhrase(effect: CardTypes.Effect, copy: number): string?
 		return `+{percent(gain)} damage while only 2 players are left`
 	elseif effect.kind == "underdog" then
 		return `+{percent(gain)} damage and move speed per round behind, max +{percent(effect.maxBonus)}`
+	elseif effect.kind == "glide" then
+		return `-{percent(gain)} fall speed while you hold jump`
 	end
 	return nil
 end

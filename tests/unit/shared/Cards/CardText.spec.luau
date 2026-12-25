@@ -197,6 +197,19 @@ describe("CardText round cards (#205)", function()
 	end)
 end)
 
+describe("CardText slow fall cards (#205)", function()
+	local feather = card("Feather", "Goated", "Upgrade", { { kind = "glide", fallSpeedCut = 0.75 } })
+
+	it("starts with the number and says which button", function()
+		expect(CardText.effectLine(feather)).toBe("-75% fall speed while you hold jump")
+	end)
+
+	it("says a 2nd copy adds nothing, never at half value", function()
+		expect(CardText.effectLine(feather, 2)).toBe("No extra effect from another copy")
+		expect(CardText.isHalfValue(feather, 3)).toBe(false)
+	end)
+end)
+
 describe("CardText weapon cards (#177)", function()
 	local function weaponCard(weapon: string): any
 		return card(weapon, "Based", "Upgrade", { { kind = "weapon", weapon = weapon } })

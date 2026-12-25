@@ -4,7 +4,7 @@
 -- skipped here: they hit the Leader through Curse.luau.
 -- Stacking: every copy of a card adds its numbers, copies after the 2nd count half (ModifierStack.copyWeight). The
 -- exceptions are the onDodge spin, which takes the longest copy so more copies never mean longer control loss, and the
--- underdog bonus (#205), which counts the 1st copy only.
+-- underdog bonus and the slow fall (#205), which count the 1st copy only.
 -- Card levels (#107): each card counts at the player's level for it (shared/Cards/CardLevels: +2% of the card's own
 -- effect per level past 1). Bots and leavers' slots pass no levels, so their cards count as written.
 -- Pure: no services, no state outside the build. Callers pass a list of cards from the catalog (Cards.get).
@@ -38,6 +38,7 @@ export type Build = {
 	heals: { Heal },
 	lastTwo: number, -- #205: the damage bonus while exactly 2 players are left, over every copy
 	underdogs: { Underdog }, -- #205: per round win behind the Leader; one per card, whatever its copies
+	fallSpeedCut: number, -- #205: how much slower a fall is while jump is held; the 1st copy only
 	drops: { [CardTypes.DodgeDrop]: number }, -- longest spin per drop
 	weapon: string?, -- #177: the slot 2 weapon from the latest weapon card; nil: the starter only
 }
@@ -99,6 +100,11 @@ local HANDLERS: { [string]: (build: Build, effect: CardTypes.Effect, copy: numbe
 			table.insert(build.underdogs, { bonus = underdog.bonus, maxBonus = underdog.maxBonus })
 		end
 	end,
+	glide = function(build, effect, copy)
+		if copy == 1 then
+			build.fallSpeedCut = math.max(build.fallSpeedCut, (effect :: CardTypes.GlideEffect).fallSpeedCut)
+		end
+	end,
 }
 
 local CardBuild = {}
@@ -113,6 +119,7 @@ function CardBuild.new(cards: { Card }, levels: Levels?): Build
 		heals = {},
 		lastTwo = 0,
 		underdogs = {},
+		fallSpeedCut = 0,
 		drops = {},
 	}
 	local copiesSeen: { [string]: number } = {}
@@ -201,6 +208,11 @@ function CardBuild.underdogBonus(build: Build, winsBehind: number): number
 		bonus += math.min(sane(winsBehind) * underdog.bonus, underdog.maxBonus)
 	end
 	return bonus
+end
+
+-- glide (#205): how much slower a fall is while jump is held (0.75 = 75%).
+function CardBuild.fallSpeedCut(build: Build): number
+	return build.fallSpeedCut
 end
 
 -- heal (#105): the HP one tick of `tickSeconds` gives back, from the seconds since the body last moved and last shot:

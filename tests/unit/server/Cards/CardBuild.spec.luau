@@ -247,6 +247,20 @@ describe("underdog handler (#205)", function()
 	end)
 end)
 
+describe("glide handler (#205)", function()
+	local FEATHER = upgrade("Feather", { { kind = "glide", fallSpeedCut = 0.75 } })
+
+	it("is 0 with no card, and the card's share with it", function()
+		expect(CardBuild.fallSpeedCut(CardBuild.new({}))).toBe(0)
+		expect(CardBuild.fallSpeedCut(CardBuild.new({ FEATHER }))).toBe(0.75)
+	end)
+
+	it("counts only the 1st copy, and grows with the level", function()
+		expect(CardBuild.fallSpeedCut(CardBuild.new(copies(FEATHER, 3)))).toBe(0.75)
+		expect(CardBuild.fallSpeedCut(CardBuild.new({ FEATHER }, { Feather = 5 }))).toBeCloseTo(0.81, 6)
+	end)
+end)
+
 describe("streak handler", function()
 	it("is x1 with no card or before the first step", function()
 		expect(CardBuild.streakMultiplier(CardBuild.new({}), 60)).toBe(1)

@@ -150,6 +150,12 @@ function CalloutRules.layer(event: string): number
 	return if event == "MatchWin" then 19 else 12
 end
 
+-- The crosshair's y on a layer whose top is at `top`, in GUI space: where the camera looks. Not the viewport's centre:
+-- that leaves out a phone's notch and system bars (ShotAim.ray).
+function CalloutRules.crosshair(camera: Camera, top: number): number
+	return camera:WorldToScreenPoint(camera.CFrame.Position + camera.CFrame.LookVector).Y - top
+end
+
 -- Where the sticker goes: its left-right anchor, px from the screen's centre, and its top edge. `fit` is the HUD's
 -- scale and `crosshair` the crosshair's y in GUI space.
 function CalloutRules.place(event: string, fit: number, crosshair: number): (number, number, UDim)

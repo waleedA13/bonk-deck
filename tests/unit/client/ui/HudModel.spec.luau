@@ -9,6 +9,7 @@ local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local Cards = require(ReplicatedStorage.Shared.Cards)
 local CardText = require(ReplicatedStorage.Shared.Cards.CardText)
 local HudModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.HudModel)
+local CurseModel = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CurseModel)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -89,6 +90,71 @@ describe("HudModel.health", function()
 		expect(HudModel.hpText(0.3)).toBe("1")
 		expect(HudModel.hpText(0)).toBe("0")
 		expect(HudModel.hpText(-4)).toBe("0")
+	end)
+end)
+
+describe("HudModel.healthColor", function()
+	it("slides from green through yellow and orange to red", function()
+		expect(HudModel.healthColor(1):ToHex()).toBe("61ed65")
+		expect(HudModel.healthColor(0.7):ToHex()).toBe("ffdb28")
+		expect(HudModel.healthColor(0.45):ToHex()).toBe("ff9127")
+		expect(HudModel.healthColor(0.2):ToHex()).toBe("ff393e")
+		local between = HudModel.healthColor(0.85)
+		expect(between.R > 0.6 and between.R < 0.8).toBe(true) -- half way from the green's 0.38 to the yellow's 1
+	end)
+
+	it("holds its last colours past the ends", function()
+		expect(HudModel.healthColor(0):ToHex()).toBe("f52239")
+		expect(HudModel.healthColor(2):ToHex()).toBe("61ed65")
+	end)
+
+	it("stands out from the ink of the empty part at every health, so the end of the bar reads at a glance", function()
+		for hp = 0, 100, 5 do
+			if CurseModel.contrast(HudModel.healthColor(hp / 100), UiStyle.Colors.Ink) < 4 then
+				error(`too close to the ink at {hp} health`)
+			end
+		end
+	end)
+end)
+
+describe("HudModel.hpRight", function()
+	it("rides the end of the fill, inside it", function()
+		expect(HudModel.hpRight(1, 283)).toBe(276)
+		expect(HudModel.hpRight(0.5, 283)).toBe(135)
+	end)
+
+	it(
+		"never covers the end of the fill: beside it, on the empty part, once the heart and number don't fit in it",
+		function()
+			expect(HudModel.hpRight(0.2, 283) - HudModel.HP_TAG).toBe(64) -- the fill ends at 57
+			for _, track in { 283, 183 } do -- a full bar, and the shortest one
+				for hp = 1, 100 do
+					local fillEnd = math.round(hp / 100 * track)
+					local right = HudModel.hpRight(hp / 100, track)
+					local left = right - HudModel.HP_TAG
+					local inside = left >= 7 and right <= fillEnd - 7
+					local beside = left >= fillEnd + 7 and right <= track - 7
+					if not (inside or beside) then
+						error(`{left} to {right} at {hp} health, where the fill ends at {fillEnd} of {track}`)
+					end
+				end
+			end
+		end
+	)
+end)
+
+describe("HudModel.vitalsWidth", function()
+	it("is full length on a computer and on a Galaxy A06", function()
+		for _, screen in { Vector2.new(1920, 1080), Vector2.new(1280, 720), Vector2.new(670, 302) } do
+			expect(HudModel.vitalsWidth(screen)).toBe(HudModel.Sizes.Vitals.X)
+		end
+	end)
+
+	it("stays clear of the round timer in the middle of the narrowest phone", function()
+		local phone = Vector2.new(568, 320)
+		local scale = HudModel.scale(phone)
+		local barEnds = (HudModel.Sizes.Margin + HudModel.vitalsWidth(phone)) * scale
+		expect(barEnds <= phone.X / 2 - HudModel.Sizes.Pill.X / 2 * scale).toBe(true)
 	end)
 end)
 

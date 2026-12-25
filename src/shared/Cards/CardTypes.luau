@@ -76,6 +76,10 @@ export type LastTwoEffect = { kind: "lastTwo", bonus: number }
 -- up to `maxBonus`, until the round ends. Only the 1st copy counts.
 export type UnderdogEffect = { kind: "underdog", bonus: number, maxBonus: number }
 
+-- #205, Gravity Is Optional: a fall is `fallSpeedCut` slower (0.75 = 75%, so it takes 4 times as long) while jump is
+-- held. Only the 1st copy counts.
+export type GlideEffect = { kind: "glide", fallSpeedCut: number }
+
 export type Effect =
 	StatEffect
 	| OnHitEffect
@@ -88,6 +92,7 @@ export type Effect =
 	| HealEffect
 	| LastTwoEffect
 	| UnderdogEffect
+	| GlideEffect
 
 export type Card = {
 	id: string, -- PascalCase, the same as the file name; this is the CardId everywhere else
