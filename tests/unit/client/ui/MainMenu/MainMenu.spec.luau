@@ -304,25 +304,47 @@ describe("MainMenu", function()
 		end
 	end)
 
-	it("lets the tag, badge or button set the size of its word on a big screen, not a limit made for phones", function()
+	local function most(word: Instance): number
+		return (word:FindFirstChildOfClass("UITextSizeConstraint") :: UITextSizeConstraint).MaxTextSize
+	end
+
+	it("lets a tag or the badge set the size of its word on a big screen, not a limit made for phones", function()
 		MainMenu.applyScale(menu, Vector2.new(1920, 1080))
 		local s = menu.scale.Scale
-		local function most(word: Instance): number
-			return (word:FindFirstChildOfClass("UITextSizeConstraint") :: UITextSizeConstraint).MaxTextSize
-		end
 		expect(most(menu.playerName)).toBeGreaterThanOrEqual(
 			menu.badge.Size.Y.Offset * menu.playerName.Size.Y.Scale * s
 		)
 		for _, card in menu.cards do
-			local face = card.holder:FindFirstChild("Card") :: TextButton
-			expect(most(face:FindFirstChild("Detail") :: TextLabel)).toBeGreaterThanOrEqual(36)
-			if card.play then
-				expect(most(card.play.button)).toBeGreaterThanOrEqual(72)
-			else
-				local tag = face:FindFirstChild("Soon") :: Frame
+			local tag = card.button:FindFirstChild("Soon") :: Frame?
+			if tag then
 				expect(most(tag:FindFirstChild("Word") :: TextLabel)).toBeGreaterThanOrEqual(tag.Size.Y.Offset * s)
 			end
 		end
+	end)
+
+	it("grows a mode card's words with the card, but never so far that its line breaks in two", function()
+		local function words(size: Vector2): { [string]: number }
+			MainMenu.applyScale(menu, size)
+			local card = menu.cards[1]
+			local detail = card.button:FindFirstChild("Detail") :: TextLabel
+			local resting = menu.cards[3].holder.Size.X.Offset * menu.scale.Scale
+			return {
+				detail = most(detail),
+				play = most((card.play :: any).button),
+				room = resting * detail.Size.X.Scale,
+			}
+		end
+		local ipad = words(Vector2.new(1080, 810))
+		for _, size in { Vector2.new(1080, 810), Vector2.new(1366, 768), Vector2.new(1920, 1080) } do
+			local at = words(size)
+			expect(at.detail * 9.6).toBeLessThanOrEqual(at.room) -- "6 PLAYERS · FIRST TO 3" is that much wider than its text size
+		end
+		local pc = words(Vector2.new(1920, 1080))
+		expect(pc.detail).toBeGreaterThan(ipad.detail * 1.4)
+		expect(pc.play).toBeGreaterThan(ipad.play * 1.4)
+		local phone = words(Vector2.new(705, 338))
+		expect(phone.detail).toBe(24)
+		expect(phone.play).toBe(40)
 	end)
 
 	it("resizes the mode cards with the window, not only between phone and PC", function()
@@ -631,6 +653,18 @@ describe("MainMenu", function()
 		local x = menu.logo.Position.X
 		MenuMotion.reduced = true
 		expect(x).toEqual(UDim.new(0.5, 0))
+	end)
+
+	it("hides the words while the trays are still too small for them, so none shows cut off", function()
+		MenuMotion.reduced = false
+		menu.loaded = true
+		MainMenu.intro(menu)()
+		local word = (menu.slabs.Deck.holder:FindFirstChild("Body") :: Frame):FindFirstChild("Word") :: TextLabel
+		local early = word.Visible
+		task.wait(0.8)
+		MenuMotion.reduced = true
+		expect(early).toBe(false)
+		expect(word.Visible).toBe(true)
 	end)
 
 	it("lands the intro on the finished home page when motion is reduced", function()
