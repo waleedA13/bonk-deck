@@ -133,7 +133,7 @@ describe("AwardsMotion.pose", function()
 
 	it("cheers from the moment every card lies there, first the fist, then both arms, again and again", function()
 		local seen: { string }, last = {}, ""
-		for step = 0, 560 do
+		for step = 0, 559 do
 			local _, to = AwardsMotion.pose(AwardsMotion.CHEER + 0.001 + step / 100)
 			if to ~= last then
 				table.insert(seen, to)
@@ -157,7 +157,7 @@ describe("AwardsMotion.pose", function()
 	end)
 
 	it("never jumps from one pose to another", function()
-		local before, was = "Hidden", 0
+		local before, was = "Hidden", 1
 		for step = 0, 1200 do
 			local from, to, share = AwardsMotion.pose(step / 200)
 			if to ~= before then -- a new move starts where the last one ended

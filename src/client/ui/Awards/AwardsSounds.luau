@@ -40,16 +40,12 @@ function AwardsSounds.cues(show: Show): { Cue }
 		add(AwardsMotion.HIT, "AwardsWin")
 	end
 	if show.own then
-		add(AwardsMotion.MINE + AwardsMotion.DEAL_SECONDS, "AwardsMine")
+		add(show.deals[show.own] + AwardsMotion.DEAL_SECONDS, "AwardsMine")
 	end
 	if not show.still then
 		add(AwardsMotion.LAND, "AwardsLand")
-		local dealt: { [number]: boolean } = {}
 		for _, start in show.deals do
-			if not dealt[start] then -- a pair is one flick
-				dealt[start] = true
-				add(start, "AwardsDeal")
-			end
+			add(start, "AwardsDeal")
 		end
 		if show.xp > 0 then
 			add(AwardsMotion.XP, "AwardsXp")
