@@ -285,7 +285,9 @@ function MapVoteScreen.pictures(screen: Screen): { string }
 		end
 	end
 	for _, id in MapVoteArt.Maps do
-		table.insert(pictures, id)
+		if not table.find(pictures, id) then -- a card still holds the last vote's
+			table.insert(pictures, id)
+		end
 	end
 	return pictures
 end
