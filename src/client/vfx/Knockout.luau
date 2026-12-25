@@ -83,13 +83,13 @@ local Recipe: CombatFx.Recipe = {
 		{
 			name = "Puff",
 			count = 6,
-			lifetime = NumberRange.new(0.3, 0.45),
+			lifetime = NumberRange.new(0.18, 0.24), -- puffs open and are gone, so the stars read
 			colors = { Colors.Text, W.CreamFloor },
 			props = {
 				Speed = NumberRange.new(6, 12),
 				SpreadAngle = Vector2.new(180, 180),
 				Drag = 6,
-				Size = ns(1.4, 0.2),
+				Size = ns(0.6, 1.6),
 				Texture = CombatFx.SOFT_SPRITE,
 				Transparency = FADE,
 			},
