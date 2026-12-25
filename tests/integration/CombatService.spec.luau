@@ -1536,6 +1536,35 @@ describe("CombatService: the count of dodges under fire (#205)", function()
 		expect(counted("under fire:")).toBe("0 of 0")
 	end)
 
+	it("doesn't count a shot that hit their cover at an angle, a bit past them", function()
+		round(2)
+		wall(Vector3.new(25, 0, -22))
+		local t, shooter, dodger = duel(Vector3.new(25, 0, -25))
+		expect((dodge(dodger, t))).toBe(true)
+		local slanted = fireAt(1, Vector3.zero, Vector3.new(30, 1.5, -21.5), t) -- closest to them before it lands
+		expect((CombatService.request(shooter, slanted, t))).toBe(true)
+		expect(counted("under fire:")).toBe("0 of 0")
+	end)
+
+	it("doesn't count a shot that flew past on the other side of a wall", function()
+		round(2)
+		block(Vector3.new(3, 0, -30), Vector3.new(1, 20, 20)) -- along the shot's path, 2.5 studs beside it
+		local t, shooter, dodger = duel(Vector3.new(6, 0, -30))
+		expect((dodge(dodger, t))).toBe(true)
+		shoot(shooter, 1, t)
+		expect(counted("under fire:")).toBe("0 of 0")
+	end)
+
+	it("counts a shot past someone in the open, whatever stands near the wall it ends at", function()
+		round(2)
+		wall(Vector3.new(0, 0, -60))
+		block(Vector3.new(2, 0, -40), Vector3.new(2, 20, 2)) -- a pillar behind them, between them and that end
+		local t, shooter, dodger = duel(Vector3.new(3, 0, -30))
+		expect((dodge(dodger, t))).toBe(true)
+		shoot(shooter, 1, t)
+		expect(counted("under fire:")).toBe("0 of 1")
+	end)
+
 	it("counts a shot that hit the floor in front of the dodger's feet", function()
 		round(2)
 		block(Vector3.new(0, -4, -15), Vector3.new(20, 1, 50))
