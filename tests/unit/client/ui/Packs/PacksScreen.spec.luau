@@ -143,10 +143,14 @@ describe("PacksScreen.layout", function()
 		end
 	end)
 
-	it("lifts nothing where the buttons are big enough already", function()
-		local screen = build()
-		PacksScreen.layout(screen, Vector2.new(1920, 1022))
-		expect(screen.lift).toBe(0)
+	it("keeps the summary's buttons off the screen's edge where they are big enough already", function()
+		local screen, size = build(), Vector2.new(1920, 1022)
+		PacksScreen.layout(screen, size)
+		local done, again = drawn(screen, screen.done.button, size), drawn(screen, screen.again.button, size)
+		expect(size.Y - math.max(done.bottom, again.bottom) >= 48).toBe(true)
+		for _, slot in screen.slots do
+			expect(drawn(screen, slot.tag, size).bottom <= math.min(done.top, again.top)).toBe(true)
+		end
 		expect(screen.done.button.Size).toEqual(UDim2.fromOffset(400, 126))
 	end)
 end)

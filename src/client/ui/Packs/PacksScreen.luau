@@ -59,6 +59,7 @@ local DONE = { x = 890, y = 1067, w = 400, h = 126 } -- its right end
 local AGAIN = { x = 960, y = 1067, w = 500, h = 130 } -- its left end
 local TAG = { top = 835, w = 330, h = 100, words = 0.5 } -- `words` is the share of its height its line gets
 local CLOSE = { x = 0, y = 0, w = 132, h = 126, margin = 12 } -- in the screen's corner, clear of a card at its biggest
+local AIR = 40 -- the whole summary stands this much higher where there is room, or its buttons touch the screen's edge
 local RISE = 0.2 -- seconds the cards take to make room, as long as they swell
 
 -- Cells of the Plates picture, and of Emblems and Stickers.
@@ -718,7 +719,11 @@ function PacksScreen.layout(screen: Screen, size: Vector2)
 		-- MinText (1 px over, for rounding), and the cards rise by what that takes.
 		local buttons = math.max(1, UiStyle.MinTouch / (DONE.h * scale))
 		local tags = math.max(1, (UiStyle.MinText + 1) / (TAG.words * TAG.h * scale))
-		screen.lift = AGAIN.h * (buttons - 1) + TAG.h * (tags - 1)
+		local grown = AGAIN.h * (buttons - 1) + TAG.h * (tags - 1)
+		local air = math.max(0, AIR - grown)
+		screen.lift = grown + air
+		screen.done.button.Position = UDim2.fromOffset(DONE.x, DONE.y - air)
+		screen.again.button.Position = UDim2.fromOffset(AGAIN.x, AGAIN.y - air)
 		-- rounded up: Roblox cuts an offset to a whole number, which would leave them just short
 		screen.done.button.Size = UDim2.fromOffset(DONE.w * buttons, math.ceil(DONE.h * buttons))
 		screen.again.button.Size = UDim2.fromOffset(AGAIN.w * buttons, math.ceil(AGAIN.h * buttons))
