@@ -1,6 +1,6 @@
 --!strict
 -- A played card changes the gun for as long as it works (#138): Extra Crispy fries it (crust, cooling cracks, a flame on
--- the muzzle), Bigger Mag bolts a fat magazine under it. Only your own gun changes for now: no weapon shows on other
+-- top), Bigger Mag bolts a fat magazine under it. Only your own gun changes for now: no weapon shows on other
 -- bodies (#158), and CardFx asks for theirs once one does. The flame is solid pieces, so it has a front, a side and a
 -- back. CardGunLook has the times; the kick is the Viewmodel's.
 --   * Models come from ReplicatedStorage.CardModels: `<weapon>Fried` and `BigMag` (a part `Mesh`, and `Bolt1`...
@@ -33,17 +33,18 @@ CardGunFx.Images = {
 }
 
 local STEP = "CardGunFx"
-local WORLD_FLAME = 1.3 -- on another player's gun, next to the model's size, so both read across the map
+local WORLD_FLAME = 1.1 -- on another player's gun, next to the model's size, so both read across the map
 local WORLD_MAGAZINE = 0.95
 -- Your own arm hides a magazine that hangs straight down (58% of it shows). In your own view it leans out to the left
 -- with its star towards you (88%), and stays under the crosshair.
 local OWN_FORWARD = 0.25
 local OWN_LEAN = CFrame.Angles(0, 0, math.rad(-35)) * CFrame.Angles(0, math.rad(30), 0)
-local EMBERS_UP = 1.1 -- the embers and the smoke leave the flame this many of its model's studs above its root
+local EMBERS_UP = 1.4 -- the embers and the smoke leave the flame this many of its model's studs above its root
 local HOTTEST = 6 -- the cracks' EmissiveStrength at full heat
 local BOLT_OUT = 0.4 -- studs a bolt starts out of its socket
-local TIP_RISE = 0.62 -- studs a loose tip flies
-local ROLL = math.rad(60) -- the tongues' turn round the core, a second
+local TIP_RISE = 0.75 -- studs a loose tip flies up, and to the side, away from the crosshair
+local TIP_SIDE = { 0.42, 0.2 }
+local SWAY = math.rad(22) -- how far the flame turns from its good side and back
 local NUDGE = 0.32 -- the camera shake's strength, about a heavy hit's
 local TRAIL = math.rad(16) -- the furthest the flame hangs back when the gun moves
 local WARM = Color3.fromHex("FF9A3C")
@@ -52,7 +53,7 @@ local WARM = Color3.fromHex("FF9A3C")
 type Layer = { name: string, pc: number, phone: number }
 local LAYERS: { [string]: { Layer } } = {
 	ExtraCrispy = {
-		{ name = "embers", pc = 14, phone = 6 },
+		{ name = "embers", pc = 4, phone = 3 },
 		{ name = "smoke", pc = 5, phone = 0 },
 		{ name = "crumbs", pc = 12, phone = 6 },
 		{ name = "steam", pc = 3, phone = 0 },
@@ -87,6 +88,7 @@ type Change = {
 	shape: { [BasePart]: { cframe: CFrame, size: Vector3 } }, -- the plain gun's parts while it is squashed, in its pivot's space
 	hidden: { [BasePart]: number }, -- the plain gun's parts under the fried one, and their own transparency
 	model: Model?,
+	since: number, -- when, on the look's clock, the model went on
 	rest: { [BasePart]: { cframe: CFrame, size: Vector3 } }, -- in the grip's space, at the gun's scale
 	rig: Part?,
 	flame: { [string]: { part: BasePart, at: Vector3, size: Vector3 } }, -- the solid flame, from its root
@@ -99,6 +101,9 @@ type Change = {
 	done: { [string]: boolean },
 }
 local changes: { [number]: { [string]: Change } } = {} -- by combatant id
+-- The plain gun stays under the fried one this long: a new mesh misses its first frame on a phone, and the hand would be empty
+-- shortcut: three frames, raise it if the gun still blinks on a real phone
+local OVERLAP = 0.05
 
 local function touch(): boolean
 	return UserInputService.PreferredInput == Enum.PreferredInput.Touch
@@ -310,7 +315,6 @@ local function putOn(change: Change, gun: Model)
 	if source == nil then
 		return -- a weapon without a fried model still gets its flame
 	end
-	local plain = plainParts(gun)
 	local model = source:Clone()
 	model.Name = "CardChanged"
 	model:ScaleTo(model:GetScale() * gun:GetScale())
@@ -319,12 +323,6 @@ local function putOn(change: Change, gun: Model)
 		if part:IsA("BasePart") then
 			ghost(part, change.own)
 			change.rest[part] = { cframe = pivot:ToObjectSpace(part.CFrame), size = part.Size }
-		end
-	end
-	if fried then
-		for _, part in plain do
-			change.hidden[part] = part.Transparency
-			part.Transparency = 1
 		end
 	end
 	model.Parent = gun
@@ -400,9 +398,9 @@ local function drawRim(change: Change, gun: Model, rim: number)
 	(highlight :: Highlight).OutlineTransparency = 1 - rim
 end
 
--- The solid flame on `root`: the tongues lick out of step and roll round the core, and the whole flame hangs back when
--- the gun moves. `fade` 1 hides it.
-local function placeFlame(change: Change, root: Vector3, elapsed: number, scale: number, fade: number)
+-- The solid flame on `root`: the tongues lick out of step, and the whole flame turns with the gun, so you see its good
+-- side, and hangs back when the gun moves. `right` is the gun's right, `fade` 1 hides it.
+local function placeFlame(change: Change, root: Vector3, right: Vector3, elapsed: number, scale: number, fade: number)
 	local last, dt = change.root, elapsed - change.seen
 	if change.calm then
 		change.hang = Vector3.zero
@@ -420,19 +418,24 @@ local function placeFlame(change: Change, root: Vector3, elapsed: number, scale:
 	if hang.Magnitude > 0.001 then
 		whole *= CFrame.fromAxisAngle(Vector3.new(0, 1, 0):Cross(hang.Unit), hang.Magnitude)
 	end
-	whole *= CFrame.Angles(0, if change.calm then 0 else ROLL * elapsed, 0)
+	local flat = right * Vector3.new(1, 0, 1)
+	if flat.Magnitude > 0.01 then
+		whole *= CFrame.fromMatrix(Vector3.zero, flat.Unit, Vector3.yAxis)
+	end
+	whole *= CFrame.Angles(0, if change.calm then 0 else SWAY * math.sin(2.1 * elapsed), 0)
 	local size = scale * CardGunLook.flare(elapsed, change.calm)
 	local tops: { CFrame } = {}
 	for i = 0, 3 do
 		local piece = change.flame[if i == 0 then "Core" else `Tongue{i}`]
 		if piece then
 			local height, lean = CardGunLook.tongue(elapsed, math.max(i, 1), change.calm)
+			height *= CardGunLook.rises(elapsed, math.max(i, 1), change.calm)
 			local at = whole
 			if i > 0 then
 				local round = (i - 1) * 2 * math.pi / 3
 				at *= CFrame.Angles(0, round, 0) * CFrame.Angles(lean, 0, 0) * CFrame.Angles(0, -round, 0)
 			else
-				height = 1 + (height - 1) * 0.5
+				height = math.min(1, height) -- never out of the tongues
 			end
 			local stretch = Vector3.new(1, height, 1) * size
 			piece.part.Size = piece.size * stretch
@@ -448,7 +451,7 @@ local function placeFlame(change: Change, root: Vector3, elapsed: number, scale:
 			piece.part.LocalTransparencyModifier = if up and tops[i] then fade else 1
 			if up and tops[i] then
 				piece.part.Size = piece.size * math.max(0.02, 1 - up * up) * size
-				piece.part.CFrame = tops[i] * CFrame.new(0, (up * TIP_RISE + 0.1) * size, 0)
+				piece.part.CFrame = tops[i] * CFrame.new(TIP_SIDE[i] * up * size, (up * TIP_RISE - 0.08) * size, 0)
 			end
 		end
 	end
@@ -533,6 +536,18 @@ local function stepChange(change: Change, elapsed: number)
 	if change.rig == nil then
 		putOn(change, gun)
 		makeRig(change, gun)
+		change.since = elapsed
+	end
+	if
+		change.cardId == "ExtraCrispy"
+		and change.model
+		and next(change.hidden) == nil
+		and elapsed - change.since >= OVERLAP
+	then
+		for _, part in plainParts(gun) do
+			change.hidden[part] = part.Transparency
+			part.Transparency = 1
+		end
 	end
 	local pivot = gun:GetPivot()
 	local plain = change.plain
@@ -558,7 +573,7 @@ local function stepChange(change: Change, elapsed: number)
 		end
 		if change.own then
 			local own = CardGunLook.OWN_FLAME
-			at += pivot:VectorToWorldSpace(Vector3.new(0, -own.down, own.back) * s)
+			at += pivot:VectorToWorldSpace(Vector3.new(0, own.up, own.back) * s)
 		end
 		root = at
 		at += Vector3.yAxis * EMBERS_UP * flame
@@ -573,7 +588,7 @@ local function stepChange(change: Change, elapsed: number)
 	local distance = if camera then (camera.CFrame.Position - at).Magnitude else nil
 	local plays = VfxBudget.decide(distance, change.own, 1) and fade < 0.5
 	if change.cardId == "ExtraCrispy" then
-		placeFlame(change, root, elapsed, flame, if plays then fade else 1)
+		placeFlame(change, root, pivot.RightVector, elapsed, flame, if plays then fade else 1)
 	end
 	for name, e in change.emitters do
 		local burns, burst = BURNS[name], BURSTS[change.cardId][name]
@@ -665,6 +680,7 @@ function CardGunFx.play(cardId: string, id: number, own: boolean, delay: number,
 		shape = {},
 		hidden = {},
 		model = nil,
+		since = 0,
 		rest = {},
 		rig = nil,
 		flame = {},

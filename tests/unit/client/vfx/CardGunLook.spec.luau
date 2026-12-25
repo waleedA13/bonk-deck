@@ -56,33 +56,69 @@ describe("CardGunLook", function()
 		end
 	end)
 
-	it("bursts the flame out too big, but not with Reduce Motion", function()
-		expect(CardGunLook.flare(CardGunLook.CONTACT + 0.1, false)).toBeGreaterThan(1.3)
-		for frame = 15, 60 do
+	it("bursts the flame out big, then settles it small; Reduce Motion has the small one at once", function()
+		local most = 0
+		for frame = 13, 90 do
+			most = math.max(most, CardGunLook.flare(frame / 60, false))
 			expect(CardGunLook.flare(frame / 60, true)).toBe(1)
 		end
+		expect(most).toBeGreaterThan(1.6)
+		expect(most).toBeLessThan(1.8)
+		expect(CardGunLook.flare(CardGunLook.REVEAL, false)).toBeLessThan(0.75) -- it grows out of the gun
+		expect(CardGunLook.flare(CardGunLook.CONTACT + 0.8, false)).toBe(1)
 	end)
 
-	it("keeps your own flame's tips at the crosshair's height, so an enemy beside it stays in sight", function()
+	it("shoots the tongues up one after the other, and breaks no tip off before they are up", function()
+		local at = CardGunLook.REVEAL + 0.07
+		local first, last = CardGunLook.rises(at, 1, false), CardGunLook.rises(at, 3, false)
+		expect(first).toBeGreaterThan(last + 0.1)
+		for index = 1, 3 do
+			expect(CardGunLook.rises(CardGunLook.REVEAL, index, false)).toBeLessThan(0.4)
+			expect(CardGunLook.rises(CardGunLook.REVEAL + 0.2, index, false)).toBe(1)
+			expect(CardGunLook.rises(CardGunLook.REVEAL, index, true)).toBe(1) -- Reduce Motion
+		end
+		local seen = { false, false }
+		for frame = 0, 90 do
+			for index = 1, 2 do
+				if CardGunLook.tip(frame / 60, index) then
+					expect(frame / 60).toBeGreaterThan(CardGunLook.REVEAL + 0.12)
+					seen[index] = true
+				end
+			end
+		end
+		expect(seen[1] and seen[2]).toBe(true)
+	end)
+
+	it("keeps your own flame out of the crosshair's box and beside it no higher than an enemy's head", function()
 		local own = CardGunLook.OWN_FLAME
 		-- Where each gun rests in view (Viewmodel.REST) and its muzzle from the grip, in the gun's own studs
-		local guns: { [string]: { y: number, z: number, up: number, out: number } } = {
-			StarterPistol = { y = -0.76, z = -1.5, up = 0.75, out = 1.8 },
-			ChickenBlaster = { y = -0.8, z = -1.6, up = 1.22, out = 2.16 },
-			NoodleSniper = { y = -0.76, z = -1.6, up = 0.65, out = 4.15 },
+		local guns: { [string]: { x: number, y: number, z: number, up: number, out: number } } = {
+			StarterPistol = { x = 0.7, y = -0.76, z = -1.5, up = 0.75, out = 1.8 },
+			ChickenBlaster = { x = 0.74, y = -0.8, z = -1.6, up = 1.22, out = 2.16 },
+			NoodleSniper = { x = 0.72, y = -0.76, z = -1.6, up = 0.65, out = 4.15 },
 		}
+		local gunStud = 0.34 -- next to the rest poses
+		local yaw, pitch = math.rad(13), math.rad(7) -- of the resting gun
 		for _, at in guns do
-			local tallest = 0
-			for frame = 0, 60 do
-				local height = CardGunLook.tongue(frame / 60, 1, false)
-				tallest = math.max(tallest, height)
+			-- The flame's root in view, then its left edge and the tall tongue's tip as shares of half the screen's height
+			local out, up = at.out - own.back, at.up + own.up
+			local along = out * math.cos(pitch) - up * math.sin(pitch)
+			local x = at.x - gunStud * along * math.sin(yaw)
+			local y = at.y + gunStud * (up * math.cos(pitch) + out * math.sin(pitch))
+			local far = -at.z + gunStud * along * math.cos(yaw)
+			for frame = 13, 120 do
+				local elapsed = frame / 60
+				local size = own.size * CardGunLook.flare(elapsed, false) * gunStud
+				local left = (x - 0.53 * size) / far / 0.7 -- the model reaches 0.53 studs left of its root
+				expect(left).toBeGreaterThan(0.16 * 16 / 9)
+				if elapsed > 1.2 then
+					local height = CardGunLook.tongue(elapsed, 1, false)
+					local tip = (y + 2 * height * size) / far / 0.7 -- the tall tongue is 2 studs in the model
+					expect(tip).toBeLessThan(0.08)
+				end
 			end
-			local gunStud = 0.34 -- next to the rest poses
-			local tip = at.y + gunStud * (at.up - own.down + 1.95 * tallest * own.size) -- the tall tongue's model height
-			local far = -at.z + gunStud * (at.out - own.back)
-			expect(tip / far / 0.7).toBeLessThan(0.05) -- of half the screen's height, at 70 degrees
 		end
-		expect(own.size).toBeGreaterThan(0.6) -- still a fire you can see
+		expect(own.size).toBeGreaterThan(0.35) -- still a fire you can see
 	end)
 
 	it("has a colour only for cards that are slammed onto the gun", function()
