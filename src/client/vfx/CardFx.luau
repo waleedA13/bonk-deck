@@ -291,7 +291,7 @@ local function stepGhosts(held: Face, at: CFrame, now: number)
 end
 
 local function stepFaces()
-	local now = os.clock()
+	local now, calm = os.clock(), GuiService.ReducedMotionEnabled
 	for key, held in table.clone(faces) do
 		local broke = held.broke
 		if broke then
@@ -328,16 +328,17 @@ local function stepFaces()
 			stepChunks(held, held.broke :: CFrame, now)
 			continue
 		end
+		local glow = if calm then 0 else charge
 		-- Yours comes up with the hand
 		local grow = if key == OWN then 1 else math.clamp((now - held.from) / WORLD_FACE_GROWS, 0.1, 1)
 		local size = held.size * grow
 		held.part.Size = size
 		held.slab.Size =
-			Vector3.new(size.X * (0.96 + GROWS * charge), size.Y * (0.97 + GROWS * charge), THICK * size.X / FACE.X)
-		held.slab.Material = if charge > 0.2 then Enum.Material.Neon else Enum.Material.SmoothPlastic
-		held.slab.Color = INK:Lerp(held.tint:Lerp(Color3.new(), CardPlayLook.GLOWS), math.min(1, charge * 5))
-			:Lerp(WHITE, math.max(0, charge - 0.5))
-		local glint = CardPlayLook.glint(now - held.from)
+			Vector3.new(size.X * (0.96 + GROWS * glow), size.Y * (0.97 + GROWS * glow), THICK * size.X / FACE.X)
+		held.slab.Material = if glow > 0.2 then Enum.Material.Neon else Enum.Material.SmoothPlastic
+		held.slab.Color = INK:Lerp(held.tint:Lerp(Color3.new(), CardPlayLook.GLOWS), math.min(1, glow * 5))
+			:Lerp(WHITE, math.max(0, glow - 0.5))
+		local glint = if calm then nil else CardPlayLook.glint(now - held.from)
 		held.glint.Offset = Vector2.new(if glint then glint else -2, 0)
 		if cf then
 			held.part.CFrame = cf

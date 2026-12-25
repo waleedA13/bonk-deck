@@ -250,7 +250,7 @@ local SCREENS = {
 }
 
 local ARM_SCALE = Viewmodel.ARMS_SIZE * Viewmodel.MODEL_SCALE * Viewmodel.VIEW_SCALE
-local GUNS: { string } = { "StarterPistol", "ChickenBlaster", "NoodleSniper" }
+local GUNS = { "StarterPistol", "ChickenBlaster", "NoodleSniper" }
 -- The left hand on `gun`, in the camera's axes, as the card's own gun move leaves it (stock R15 hand, no sway)
 local function onGun(gun: string, moved: ViewmodelMath.Pose): CFrame
 	local grip = ViewmodelArms.POSES[gun].Left.grip * CFrame.Angles(math.rad(90), 0, 0)
@@ -300,7 +300,7 @@ describe("ViewmodelCard crosshair (TTV)", function()
 			for _, t in steps(T.pocket, gone(id), 80) do
 				local weight = ViewmodelCard.handAt(id, t, false, p)
 				ViewmodelCard.gunAt(id, t, moved)
-				for _, gun in if weight < 1 then GUNS else { GUNS[1] } do
+				for _, gun in GUNS do
 					local hit = inBox(p, weight, onGun(gun, moved))
 					if hit then
 						error(`{id} at {t} with the {gun}: the card reaches the crosshair box, {hit}`)

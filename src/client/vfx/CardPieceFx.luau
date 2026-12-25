@@ -7,6 +7,7 @@
 --   * Culled and thinned by VfxBudget; phones get fewer bits; Reduce Motion stands still.
 -- Spec: tests/unit/client/vfx/CardPieceFx.spec.luau
 local GuiService = game:GetService("GuiService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
@@ -23,6 +24,7 @@ local CardPieceFx = {}
 
 local STEP = "CardPieceFx"
 local DEPTH = 0.5 -- studs in front of the camera for the screen's pieces: nearer than the gun
+local BEHIND = 12 -- studs: a body this far behind the camera shows nothing, wings and all
 local STANCE = 3 -- a 5-stud figure's HumanoidRootPart above its feet
 local MOMENTS_PC, MOMENTS_PHONE = 12, 6 -- at once; the oldest goes first
 -- Half the chest Thicc Skin's padding is modelled round; a piece that fits is stretched from it
@@ -242,8 +244,11 @@ local function drawLooks(now: number, camera: Camera, calm: boolean, phone: bool
 	local gun = CardPieceFx.gun()
 	local weapon = if gun then string.gsub(gun.Name, "^Viewmodel_", "") else nil
 	lastStep = now
+	local bots = Fighters.bots() -- once a frame, not once a wearer
+	local eye = camera.CFrame
 	for id, held in worn do
-		local character = Fighters.find(id)
+		local player = Players:GetPlayerByUserId(id)
+		local character = if player then player.Character else bots[id]
 		local root = character and character:FindFirstChild("HumanoidRootPart")
 		if character == nil or not (root and root:IsA("BasePart")) then
 			continue -- between two bodies
@@ -252,14 +257,16 @@ local function drawLooks(now: number, camera: Camera, calm: boolean, phone: bool
 		local humanoid = character:FindFirstChildOfClass("Humanoid")
 		local flat = (root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)).Magnitude
 		local pace = math.clamp((flat / math.max(if humanoid then humanoid.WalkSpeed else 16, 1) - 0.4) / 0.5, 0, 1)
-		local distance = (camera.CFrame.Position - root.Position).Magnitude
+		local away = root.Position - eye.Position
+		local distance = away.Magnitude
+		local behind = distance > BEHIND and away:Dot(eye.LookVector) < 0
 		for cardId, look in held do
 			if look.again and now >= look.again then
 				look.from, look.again = look.again, nil
 			end
 			look.run = math.clamp(pace, look.run - dt / 0.12, look.run + dt / 0.1)
 			local plays, detail = VfxBudget.decide(distance, look.own, 1)
-			if not plays or not CardWearLook.shows(held, cardId, now) then
+			if not plays or (behind and not look.own) or not CardWearLook.shows(held, cardId, now) then
 				continue
 			end
 			local pieces = CardWearLook.pieces(cardId, {
