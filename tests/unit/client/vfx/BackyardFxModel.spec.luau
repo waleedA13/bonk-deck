@@ -21,12 +21,51 @@ describe("BackyardFxModel.progress", function()
 	end)
 end)
 
-describe("BackyardFxModel.pop", function()
-	it("is nothing before the act, whole at it, and gone after POP_SECONDS", function()
-		expect(BackyardFxModel.pop(10, 9.99)).toBe(0)
-		expect(BackyardFxModel.pop(10, 10)).toBe(1)
-		expect(BackyardFxModel.pop(10, 10 + BackyardFxModel.POP_SECONDS / 2)).toBeCloseTo(0.5)
-		expect(BackyardFxModel.pop(10, 10 + BackyardFxModel.POP_SECONDS)).toBe(0)
+describe("BackyardFxModel.sweep", function()
+	it("wipes the floor from the piece to the edge, fast then slow", function()
+		local whole = BackyardFxModel.SWEEP_SECONDS
+		expect(BackyardFxModel.sweep(0)).toBe(0)
+		expect(BackyardFxModel.sweep(whole / 3)).toBeGreaterThan(0.5)
+		expect(BackyardFxModel.sweep(whole)).toBe(1)
+		expect(BackyardFxModel.sweep(5)).toBe(1)
+	end)
+end)
+
+describe("BackyardFxModel.wave", function()
+	it("stands until it reaches the edge, then falls flat", function()
+		expect(BackyardFxModel.wave(-0.01)).toBe(0)
+		expect(BackyardFxModel.wave(0.1)).toBeCloseTo(BackyardFxModel.WAVE_STUDS)
+		expect(BackyardFxModel.wave(BackyardFxModel.SWEEP_SECONDS)).toBeCloseTo(BackyardFxModel.WAVE_STUDS)
+		expect(BackyardFxModel.wave(BackyardFxModel.SPLASH_SECONDS)).toBe(0)
+	end)
+end)
+
+describe("BackyardFxModel.hoop", function()
+	it("shoots up from the mat as high as the throw goes, closes in and thins away", function()
+		local up, share, tall = BackyardFxModel.hoop(1, 14, 0)
+		expect(up).toBe(0)
+		expect(share).toBe(1)
+		expect(tall).toBeGreaterThan(0.5)
+		local halfway = BackyardFxModel.hoop(1, 14, BackyardFxModel.HOOP_SECONDS / 2)
+		expect(halfway).toBeGreaterThan(10) -- fast, then slow
+		local top, narrow, thin = BackyardFxModel.hoop(1, 14, BackyardFxModel.HOOP_SECONDS * 0.99)
+		expect(top).toBeCloseTo(14, 1)
+		expect(narrow).toBeLessThan(0.7)
+		expect(thin).toBeLessThan(0.1)
+	end)
+
+	it("sends the hoops one after another, and none before the throw or once it is over", function()
+		local first = BackyardFxModel.hoop(1, 14, 0.1)
+		local second = BackyardFxModel.hoop(2, 14, 0.1)
+		local third = BackyardFxModel.hoop(3, 14, 0.1)
+		expect(first).toBeGreaterThan(second)
+		expect(second).toBeGreaterThan(third)
+		for i = 1, BackyardFxModel.HOOPS do
+			local _, _, before = BackyardFxModel.hoop(i, 14, -0.01)
+			local _, _, after = BackyardFxModel.hoop(i, 14, BackyardFxModel.SPRING_SECONDS)
+			expect(before).toBe(0)
+			expect(after).toBe(0)
+		end
 	end)
 end)
 
@@ -88,6 +127,18 @@ describe("BackyardFxModel.slices", function()
 	end)
 end)
 
+describe("BackyardFxModel.sliceAt", function()
+	it("finds the slice a direction falls in, its outer edges included", function()
+		local slices = BackyardFxModel.slices(36, 20, function()
+			return 36
+		end)
+		expect(BackyardFxModel.sliceAt(slices, -10)).toBe(slices[1])
+		expect(BackyardFxModel.sliceAt(slices, 0)).toBe(slices[3])
+		expect(BackyardFxModel.sliceAt(slices, 5)).toBe(slices[4])
+		expect(BackyardFxModel.sliceAt(slices, 10)).toBe(slices[5])
+	end)
+end)
+
 describe("BackyardFxModel.plate", function()
 	it("is off outside a round, cooling until ReadyAt, then ready", function()
 		expect(BackyardFxModel.plate(nil, 5)).toBe("Off")
@@ -115,6 +166,15 @@ describe("BackyardFxModel.drop", function()
 		end
 	end)
 
+	it("bursts: every lump is more than half way out after a third of its flight", function()
+		for i = 1, 12 do
+			local early = BackyardFxModel.drop(i, 12, 8, 1 / 3)
+			local landed = BackyardFxModel.drop(i, 12, 8, 1)
+			local out, whole = Vector3.new(early.X, 0, early.Z).Magnitude, Vector3.new(landed.X, 0, landed.Z).Magnitude
+			expect(out).toBeGreaterThan(whole / 2)
+		end
+	end)
+
 	it("stays landed after the end, where the drawing looks for the way a lump is flying", function()
 		local landed = BackyardFxModel.drop(5, 12, 8, 1)
 		local past = BackyardFxModel.drop(5, 12, 8, 1.02)
@@ -123,20 +183,95 @@ describe("BackyardFxModel.drop", function()
 end)
 
 describe("BackyardFxModel.foam", function()
-	it("flies from the nozzle to the end of its slice and no further, so none comes out behind a hedge", function()
-		for _, length in { 5, 36 } do
-			for i = 1, 3 do
-				local farthest = 0
-				for step = 0, 40 do
-					local distance, _, size = BackyardFxModel.foam(i, 3, length, step / 40)
+	local N = 11
+
+	it("stays in its lane's length, so none comes out behind a hedge, and is gone at the end", function()
+		for _, length in { 1, 5, 36 } do
+			for i = 1, N do
+				for step = 0, 50 do
+					local since = step / 50 * BackyardFxModel.FOAM_SECONDS
+					local distance, height, size = BackyardFxModel.foam(i, N, length, since)
 					expect(distance).toBeGreaterThanOrEqual(0)
-					expect(distance + size / 2).toBeLessThanOrEqual(length + 0.001)
-					farthest = math.max(farthest, distance)
+					expect(distance + size.Z / 2).toBeLessThanOrEqual(length + 0.001)
+					-- A player standing in the lane keeps their view: their eyes are 4.5 studs up.
+					expect(height + size.Y / 2).toBeLessThan(4)
 				end
-				expect(farthest).toBeGreaterThan(length * 0.7)
-				local _, _, last = BackyardFxModel.foam(i, 3, length, 1)
-				expect(last).toBeCloseTo(0)
+				local _, _, last = BackyardFxModel.foam(i, N, length, BackyardFxModel.FOAM_SECONDS)
+				expect(last.Magnitude).toBeCloseTo(0)
 			end
+		end
+	end)
+
+	it("covers the lane at once, end to end: the server hits everyone in it at the spray", function()
+		local tenths = {}
+		for i = 1, N do
+			local distance = BackyardFxModel.foam(i, N, 36, 0.1)
+			tenths[math.floor(distance / 3.6)] = true
+		end
+		for tenth = 1, 8 do
+			expect(tenths[tenth]).toBe(true)
+		end
+	end)
+
+	it("fans out over the wedge and never past its sides", function()
+		local left, right = 0, 0
+		for i = 1, N do
+			local side = BackyardFxModel.side(i, 20)
+			expect(math.abs(side)).toBeLessThan(10)
+			left, right = math.min(left, side), math.max(right, side)
+		end
+		expect(left).toBeLessThan(-6)
+		expect(right).toBeGreaterThan(6)
+	end)
+
+	it("lands flat", function()
+		local _, _, flying = BackyardFxModel.foam(6, N, 36, 0.08)
+		local _, height, landed = BackyardFxModel.foam(6, N, 36, 0.24)
+		expect(landed.Y / landed.X).toBeLessThan(flying.Y / flying.X * 0.6)
+		expect(height).toBeCloseTo(landed.Y / 2)
+	end)
+end)
+
+describe("BackyardFxModel.outline", function()
+	-- How far along a ray from `eye` an egg starts; nil when the ray misses it.
+	local function enters(eye: Vector3, direction: Vector3, cframe: CFrame, size: Vector3): number?
+		local from = cframe:PointToObjectSpace(eye) / (size / 2)
+		local along = cframe:VectorToObjectSpace(direction) / (size / 2)
+		local a, b, c = along:Dot(along), from:Dot(along), from:Dot(from) - 1
+		local d = b * b - a * c
+		return if d < 0 then nil else (-b - math.sqrt(d)) / a
+	end
+
+	it("stays behind its lump and shows as a rim all round it, from near and far", function()
+		local cframe = CFrame.new(3, 2, 1) * CFrame.Angles(0.4, 0.9, 0.2)
+		for _, size in { Vector3.new(0.8, 0.8, 1.5), Vector3.new(3.6, 1.35, 3.6), Vector3.one * 1.8 } do
+			for _, away in { 5, 12, 40 } do
+				local eye = cframe.Position + Vector3.new(0.5, 0.6, 0.62).Unit * away
+				local behind, bigger = BackyardFxModel.outline(cframe, size, eye)
+				local view = CFrame.lookAt(eye, cframe.Position)
+				for turn = 0, 300, 60 do
+					local rim = 0
+					for step = 0, 80 do
+						local across = Vector3.new(step / 80 * 4 / away, 0, -1)
+						local direction = view:VectorToWorldSpace(CFrame.Angles(0, 0, math.rad(turn)) * across).Unit
+						local body, ink = enters(eye, direction, cframe, size), enters(eye, direction, behind, bigger)
+						if body and ink then
+							expect(ink).toBeGreaterThan(body - 0.01)
+						elseif ink then
+							rim += 1
+						end
+					end
+					expect(rim).toBeGreaterThan(0)
+				end
+			end
+		end
+	end)
+
+	it("is left out when the camera is almost on the lump, where it would fill the screen", function()
+		for _, away in { 0, 0.5, 1 } do
+			local cframe, size = BackyardFxModel.outline(CFrame.new(0, 0, away), Vector3.one * 1.5, Vector3.zero)
+			expect(size.Magnitude).toBe(0)
+			expect(cframe.X == cframe.X and cframe.Z == cframe.Z).toBe(true) -- not NaN
 		end
 	end)
 end)
@@ -155,7 +290,7 @@ describe("BackyardFxModel.counts", function()
 	it("keeps every piece inside the 30 particles a phone gets for one effect, solid lumps included", function()
 		local phone = BackyardFxModel.counts(true)
 		expect(phone.Puff).toBeLessThanOrEqual(30)
-		expect(phone.Drops + phone.Spray).toBeLessThanOrEqual(30)
-		expect(phone.FoamPerSlice * BackyardFxModel.SLICES + 1).toBeLessThanOrEqual(30) -- 1: the bubble
+		expect(2 * phone.Drops + phone.Spray).toBeLessThanOrEqual(30) -- 2: a lump and its ink edge
+		expect(2 * (phone.Foam + 1) + phone.Spray).toBeLessThanOrEqual(30) -- 1: the bubble
 	end)
 end)
