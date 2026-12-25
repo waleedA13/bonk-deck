@@ -44,7 +44,7 @@ describe("KnockoutMotion.piece", function()
 		expect(KnockoutMotion.piece("Plate", 0.5)).toEqual(KnockoutMotion.piece("Plate", 0.9))
 	end)
 
-	it("never lets the card's character grow much, it is cut at the hips", function()
+	it("never lets the card's character grow much, it is cut off below the chest", function()
 		for t = 0, HOLD, 1 / 60 do
 			expect(KnockoutMotion.piece("Body", t).scale).toBeLessThanOrEqual(1.06)
 		end

@@ -50,7 +50,7 @@ function KnockoutMotion.piece(name: string, t: number): Pose
 		local p = pop(part(t, 0.04, 0.2), 3.5)
 		local nod = math.exp(-t * 3) * 10 + 2.5 -- dizzy at first, never quite still
 		return pose(0, 0.02 * math.sin(t * 9), p, nod * math.sin(t * 13))
-	elseif name == "Body" then -- the card's: hardly past its size, it is cut at the hips
+	elseif name == "Body" then -- the card's: hardly past its size, it is cut off below the chest
 		return pose(0, 0, pop(part(t, 0.04, 0.16), 1), (3 * math.exp(-t * 3) + 2) * math.sin(t * 9))
 	elseif name == "Plate" then
 		return pose(-0.35 * (1 - pop(part(t, 0.02, 0.12), 1.8)), 0, 1, 0)
@@ -64,7 +64,7 @@ function KnockoutMotion.piece(name: string, t: number): Pose
 		local p = part(t, 0.1, 0.12)
 		return pose(-0.9 * (1 - p) + 0.03 * math.sin(t * 16), 0, 0.3 + 0.7 * p, 0)
 	end
-	-- Star and Sparkle: spin out of the burst, then twinkle, never together.
+	-- The stars, then the sparkle: spin out of the burst, then twinkle in turns.
 	local late = if name == "Star" then 0.1 else 0.18
 	local p = pop(part(t, late, 0.22), 2.6)
 	local beat = t * 8 + late * 30

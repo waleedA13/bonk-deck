@@ -166,6 +166,7 @@ describe("KnockoutLayout.cardParts", function()
 			local parts = KnockoutLayout.cardParts(size)
 			inside(parts, size, { "Face1", "Tag", "Words", "Name", "Gun", "GunPlate" })
 			expect(overlaps(parts.GunPlate, parts.Name.position, parts.Name.size)).toBe(false)
+			expect(parts.GunPlate.size.X).toBeGreaterThanOrEqual(2 * parts.GunPlate.size.Y) -- or its ends are squeezed
 			expect(fits(LONG, parts.Name)).toBe(true)
 			expect(fits("BONKED BY", parts.Words)).toBe(true)
 			expect(overlaps(parts.Gun, parts.Name.position, parts.Name.size)).toBe(false)

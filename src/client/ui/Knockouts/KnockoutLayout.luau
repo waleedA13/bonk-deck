@@ -59,7 +59,8 @@ function KnockoutLayout.popUp(safe: Vector2, crosshair: number): Box
 		)
 	end
 	local size = POP_UP * scale
-	local bottom = hand.position.Y - 2 * GAP - size.X / 2 * math.sin(math.rad(POP_UP_LEAN)) -- its leaning left end hangs
+	-- Its leaning left end hangs, and the slam makes it bigger than its box for a moment.
+	local bottom = hand.position.Y - 5 * GAP - size.X / 2 * math.sin(math.rad(POP_UP_LEAN))
 	return box(DraftModel.MARGIN, bottom - size.Y, DraftModel.MARGIN + size.X, bottom)
 end
 
@@ -164,16 +165,16 @@ function KnockoutLayout.cardParts(size: Vector2): Parts
 		Face1 = part(origin, square, 0.08, 0.04, 1, 0.96),
 	}
 	local tail = ends - 0.75 -- where the torn end starts
-	local gun = tail - 0.98
-	parts.Gun = part(origin, square, gun, 0.18, tail, 0.8)
-	parts.GunPlate = part(origin, square, gun - 0.04, 0.12, tail + 0.12, 0.86)
+	local gun = tail - 1.02
+	parts.Gun = part(origin, square, tail - 0.78, 0.18, tail + 0.2, 0.8)
+	parts.GunPlate = part(origin, square, gun, 0.12, tail + 0.48, 0.86) -- twice its height: room for both slanted ends
 	if height < 50 then -- one row
 		local row = 1.08 + 92 / height -- room for the words at 14 px
 		parts.Tag = part(origin, square, 1.08, 0.2, row, 0.78)
-		parts.Name = part(origin, square, row + 0.1, 0.12, gun - 0.05, 0.86)
+		parts.Name = part(origin, square, row + 0.1, 0.12, gun - 0.01, 0.86)
 	else
 		parts.Tag = part(origin, square, 1.12, 0.06, 1.12 + 92 / height, 0.42)
-		parts.Name = part(origin, square, 1.12, 0.42, gun - 0.05, 0.88)
+		parts.Name = part(origin, square, 1.12, 0.42, gun - 0.01, 0.88)
 	end
 	parts.Words = inset(parts.Tag)
 	return parts
