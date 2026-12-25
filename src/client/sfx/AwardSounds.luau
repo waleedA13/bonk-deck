@@ -70,7 +70,7 @@ return table.freeze({
 		note("G4", 0.5, 0.9, 0.3),
 		note("C5", 0.55, 0.9, 0.42),
 	}),
-	-- Up to four times in half a second: three takes and a little jitter.
+	-- Up to six times in half a second: three takes and a little jitter.
 	AwardsDeal = {
 		ids = { "rbxassetid://9114348888", "rbxassetid://9113250227", "rbxassetid://9113248780" },
 		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Envelope Slam Down 16, Bag Grab Quick 11, Bag Grab Quick 2 (SFX); found by search 2026-12-23 (#181), picked for #25",
