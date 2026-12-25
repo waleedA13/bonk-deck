@@ -1517,22 +1517,33 @@ describe("CombatService: the count of dodges under fire (#205)", function()
 
 	it("looks where the server had the dodger when the shot was fired, not where they dodged", function()
 		round(2)
-		local t, shooter, dodger, model = duel(Vector3.new(16, 0, -30))
+		local t, shooter, dodger, model = duel(Vector3.new(16, 0, -30), 0.05)
 		expect((dodge(dodger, t))).toBe(true)
 		shoot(shooter, 1, t) -- passes 16 studs beside them
 		expect(counted("under fire:")).toBe("0 of 0")
 		moveTo(model, Vector3.new(0, 0, -30), t + 0.2) -- the dash took them into the line of fire
 		shoot(shooter, 2, t + STARTER_INTERVAL)
 		expect(counted("under fire:")).toBe("0 of 1")
+		expect(counted("ping")).toBe("0 of 0") -- 50 ms isn't lag
 	end)
 
-	it("ends a shot's line at a wall of the map", function()
+	it("doesn't count a shot that hit the dodger's cover, however close", function()
 		round(2)
-		wall(Vector3.new(0, 0, -15))
+		wall(Vector3.new(0, 0, -27))
 		local t, shooter, dodger = duel(Vector3.new(0, 0, -30))
 		expect((dodge(dodger, t))).toBe(true)
 		shoot(shooter, 1, t)
 		expect(counted("under fire:")).toBe("0 of 0")
+	end)
+
+	it("counts a shot that hit the floor in front of the dodger's feet", function()
+		round(2)
+		block(Vector3.new(0, -4, -15), Vector3.new(20, 1, 50))
+		local t, shooter, dodger = duel(Vector3.new(0, 0, -30))
+		expect((dodge(dodger, t))).toBe(true)
+		local low = fireAt(1, Vector3.zero, Vector3.new(0, -3.5, -30), t) -- aimed at their feet: ends 4 studs short
+		expect((CombatService.request(shooter, low, t))).toBe(true)
+		expect(counted("under fire:")).toBe("0 of 1")
 	end)
 
 	it("doesn't count a map hazard that a dodge took (#84)", function()

@@ -24,10 +24,10 @@ local function noWalls(_from: Vector3, _displacement: Vector3, _radius: number):
 	return nil
 end
 
--- A wall across the shot's path at z = wallZ.
+-- A wall across the shot's path at z = wallZ. Like the real cast, it returns where the shot's centre first touches it.
 local function wallAt(wallZ: number)
-	return function(from: Vector3, displacement: Vector3, _radius: number): Vector3?
-		local fraction = (from.Z - wallZ) / -displacement.Z
+	return function(from: Vector3, displacement: Vector3, radius: number): Vector3?
+		local fraction = (wallZ - from.Z) / displacement.Z - radius / math.abs(displacement.Z)
 		return if fraction >= 0 and fraction <= 1 then from + displacement * fraction else nil
 	end
 end
@@ -42,8 +42,8 @@ local function standing(id: number, position: Vector3): ProjectileSim.Target
 end
 
 -- An accepted shot from (0, 0, 0) along -Z, 130 studs of range, fired at `at` by someone who sees others 0.1 s ago.
-local function fire(attacker: number, at: number, target: ProjectileSim.Target, raycast: ProjectileSim.Raycast?)
-	local shot = ProjectileSim.newShot({
+local function shotBy(attacker: number, at: number): ProjectileSim.Shot
+	return ProjectileSim.newShot({
 		shotId = 1,
 		attacker = attacker,
 		weaponId = "StarterPistol",
@@ -56,7 +56,9 @@ local function fire(attacker: number, at: number, target: ProjectileSim.Target, 
 		startedAt = at,
 		rewind = 0.1,
 	})
-	DodgeCount.shot(shot, raycast or noWalls, { target })
+end
+local function fire(attacker: number, at: number, target: ProjectileSim.Target, raycast: ProjectileSim.Raycast?)
+	DodgeCount.shot(shotBy(attacker, at), raycast or noWalls, { target })
 end
 
 -- "met of counted" in the log line.
@@ -144,11 +146,39 @@ describe("DodgeCount: a dodge under fire", function()
 	it("needs a shot that gets there: not stopped by a wall, out of range or fired the other way", function()
 		DodgeCount.dodge(DODGER, T, PING)
 		fire(SHOOTER, T, standing(DODGER, AHEAD), wallAt(-40))
+		fire(SHOOTER, T, standing(DODGER, AHEAD), wallAt(-48)) -- their cover: the shot ends near them, but can't get there
 		fire(SHOOTER, T, standing(DODGER, Vector3.new(0, 0, -140)))
 		fire(SHOOTER, T, standing(DODGER, Vector3.new(0, 0, 10)))
 		expect(underFire()).toBe("0 of 0")
-		fire(SHOOTER, T, standing(DODGER, AHEAD), wallAt(-60)) -- the wall behind them stops nothing
+		fire(SHOOTER, T, standing(DODGER, AHEAD), wallAt(-51)) -- the wall behind them stops nothing
 		expect(underFire()).toBe("0 of 1")
+	end)
+
+	it("follows the same rules when the shot comes first", function()
+		local wide = standing(DODGER, AHEAD + Vector3.new(8.1, 0, 0))
+		local dashedIn: ProjectileSim.Target = {
+			id = DODGER,
+			positionAt = function(t: number): Vector3?
+				return if t < T - 0.25 then ASIDE else AHEAD
+			end,
+		}
+		fire(SHOOTER, T - 0.2, wide)
+		fire(SHOOTER, T - 0.2, dashedIn)
+		fire(SHOOTER, T - 0.2, standing(DODGER, AHEAD), wallAt(-40))
+		fire(DODGER, T - 0.2, standing(DODGER, AHEAD))
+		fire(SHOOTER, T - 0.2, standing(OTHER, AHEAD))
+		DodgeCount.dodge(DODGER, T, PING)
+		expect(underFire()).toBe("0 of 0")
+		DodgeCount.dodge(OTHER, T, PING)
+		expect(underFire()).toBe("0 of 1")
+	end)
+
+	it("is every dodge within 1 s of the shot, by everyone near its line", function()
+		DodgeCount.dodge(DODGER, T, PING)
+		DodgeCount.dodge(OTHER, T + 0.1, PING)
+		DodgeCount.dodge(DODGER, T + 0.4, PING)
+		DodgeCount.shot(shotBy(SHOOTER, T + 0.5), noWalls, { standing(DODGER, AHEAD), standing(OTHER, AHEAD) })
+		expect(underFire()).toBe("0 of 3")
 	end)
 
 	it("is only the dodger's: a shot at someone else changes nothing", function()
@@ -209,14 +239,14 @@ describe("DodgeCount.line", function()
 			local id = if i % 2 == 0 then DODGER else OTHER
 			fire(SHOOTER, at, standing(id, AHEAD))
 			DodgeCount.dodge(id, at, if i <= 2 then 0.141 else 0.139)
-			if i == 1 then
+			if i == 3 then
 				DodgeCount.met(id, at + 0.2)
 			end
 		end
-		DodgeCount.dodge(SHOOTER, T + 100, PING) -- not under fire, so not one of the players either
+		DodgeCount.dodge(SHOOTER, T + 100, 0.15) -- not under fire, so not one of the players or the lagged ones either
 		DodgeCount.met(SHOOTER, T + 100.1)
 		expect(DodgeCount.line()).toBe(
-			"[Combat] dodges under fire: 1 of 6 met a shot (16%), at 140+ ms ping 1 of 2 (50%); all dodges 2 of 7 (28%); 2 players"
+			"[Combat] dodges under fire: 1 of 6 met a shot (16%), at 140+ ms ping 0 of 2 (0%); all dodges 2 of 7 (28%); 2 players"
 		)
 	end)
 end)
