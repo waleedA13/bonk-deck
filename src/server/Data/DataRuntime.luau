@@ -150,6 +150,7 @@ function DataRuntime.start()
 			analytics:playerAdded(player, isNew)
 			sendDeckState(player)
 			sendPackState(player)
+			DataRuntime.publishWarmup(player) -- #24: the Practice Range card's NEW tag
 		end,
 		onBrainCellsEarned = function(
 			player: Player,
@@ -251,6 +252,10 @@ function DataRuntime.matchFinished(result: DataService.MatchResult): { [Player]:
 			end
 		end
 	end
+	-- #24: finishing a match counts as having warmed up, paid or not.
+	for _, player in result.finishers do
+		DataRuntime.markWarmupSeen(player)
+	end
 	return granted
 end
 
@@ -264,8 +269,29 @@ function DataRuntime.whenLoaded(player: Player, callback: (loaded: boolean) -> (
 	end
 end
 
+-- SeenWarmup (#24) ------------------------------------------------------------------------------------------------
+-- The Player attribute `SeenWarmup` mirrors the saved `seenWarmup`: the main menu's Practice Range card wears NEW
+-- while it isn't true. It is set when the save loads (unset until then, and for good if it never loads) and
+-- turns true when the flag is written to the loaded profile (durable at the next autosave or the session end): on the
+-- first Practice Range visit (RangeService) or the first finished match (matchFinished). It grants nothing.
+local WARMUP_ATTRIBUTE = "SeenWarmup"
+
+-- Sets the `SeenWarmup` attribute from the player's save; does nothing while the save isn't loaded.
+function DataRuntime.publishWarmup(player: Player)
+	local data = if current then current.service:get(player) else nil
+	if data then
+		player:SetAttribute(WARMUP_ATTRIBUTE, data.seenWarmup)
+	end
+end
+
+-- Writes that the player has warmed up to their loaded profile (saved at the next autosave or the session end) and
+-- shows it (`SeenWarmup` true). False, writing nothing, if their save isn't loaded.
 function DataRuntime.markWarmupSeen(player: Player): boolean
-	return if current then current.service:markWarmupSeen(player) else false
+	local saved = if current then current.service:markWarmupSeen(player) else false
+	if saved then
+		player:SetAttribute(WARMUP_ATTRIBUTE, true)
+	end
+	return saved
 end
 
 -- The deck `player` plays this match with (#105 calls it at match start), or nil if their save isn't loaded.
