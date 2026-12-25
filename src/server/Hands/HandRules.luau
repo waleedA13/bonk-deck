@@ -1,8 +1,8 @@
 --!strict
 -- One player's hand in a match (#105), after the design note (vault Ideas/Bonk Deck Hands, Decks and Character
 -- Cards.md): cards are dealt from the player's own shuffled deck, unplayed cards carry over, played cards are gone.
--- Pure: no services, and the caller passes the server's Random. Numbers live in Config.Hands. HandService
--- plays cards with it; the round wiring that deals them is a later part of #105.
+-- Pure: no services, and the caller passes the server's Random. Numbers live in Config.Hands. HandService plays cards
+-- with it, HandRounds deals them as the rounds go on.
 -- Spec: tests/unit/server/Hands/HandRules.spec.luau
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
