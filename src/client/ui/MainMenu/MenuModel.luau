@@ -124,8 +124,7 @@ MenuModel.SHELVES = {
 } :: { Shelf }
 
 -- The menu backdrop (#52): when this map folder is in the world, the camera stands at EYE, past the salad bar,
--- and looks north at the menu board over the serving counter; the drawn sky is left out and an ink dim pushes
--- the map back, further on the inner pages, whose small labels sit over the wall pictures. The spot lives in
+-- and looks north at the menu board over the serving counter, behind the lunch counter the menu draws. The spot lives in
 -- Shared.MenuBackdrop, so the server streams the same place for a player with no character (#135).
 MenuModel.MAP_NAME = MenuBackdrop.MAP_NAME
 
@@ -136,8 +135,25 @@ function MenuModel.mapName(): string
 end
 MenuModel.BACKDROP_EYE = MenuBackdrop.EYE
 MenuModel.BACKDROP_TARGET = MenuBackdrop.TARGET
-MenuModel.DIM_HOME = 0.78
-MenuModel.DIM_PAGE = 0.45
+
+-- Our camera spot on each map. A new map needs a line here: its own `MenuCamera` part wins if it is there in time, but a
+-- part can stream in after the menu has looked for it. Without either, closing the menu
+-- leaves the camera where it was.
+local SHOTS: { [string]: CFrame } = {
+	[MenuModel.MAP_NAME] = CFrame.lookAt(MenuModel.BACKDROP_EYE, MenuModel.BACKDROP_TARGET),
+	-- Over spawn 4: the blossom tree and grandma's windows, the pool on the left, the shed on the right.
+	GrandmasBackyard = CFrame.lookAt(Vector3.new(54, 10, 40), Vector3.new(22, 11, 2)),
+}
+
+function MenuModel.shot(map: Instance?): CFrame?
+	local spot = map and map:FindFirstChild("MenuCamera", true)
+	if spot and spot:IsA("BasePart") then
+		return spot.CFrame
+	end
+	return map and SHOTS[map.Name]
+end
+
+MenuModel.DIM_PAGE = 0.4 -- how clear the ink over the lunch counter is on the inner pages
 MenuModel.COMPACT_BELOW = 500 -- drawn px of safe-area height: under this the phone layout is used
 MenuModel.FOCUS_SCALE = 1.12 -- the focused mode card
 MenuModel.REST_SCALE = 0.92 -- the other mode cards
@@ -149,21 +165,20 @@ end
 export type Rect = { position: Vector2, size: Vector2 }
 
 export type Layout = {
-	logo: Rect,
-	buttons: { Play: Rect, Deck: Rect, Skins: Rect, Settings: Rect, Store: Rect },
-	hero: Vector2, -- size of the character window
-	heroX: number, -- its centre, as a share of the width
+	logo: Vector2, -- top-left; MainMenu shrinks it to the room beside the hanging boards
+	settings: Vector2, -- size of SETTINGS, under the player badge
+	heroX: number, -- the held card's centre, as a share of the width
 	badge: Vector2, -- the player badge, top-right
 	news: Vector2, -- the "What's new" panel, bottom-right; zero on the phone, where PLAY owns that corner
-	heroCard: Vector2, -- the card beside the character
-	title: Rect, -- "PICK A MODE": x is ignored, it is centred
-	back: Rect, -- position is the margin from the bottom-left corner
-	card: Vector2, -- a mode card
-	body: Vector2, -- the content box of a side page (Characters, Settings, Store), centred under the title
-	bodyTop: number,
-	cardTop: number, -- where the focused card's top edge sits
-	cardGap: number, -- between card centres
-	rowShift: number, -- the card row's centre, right of the screen's middle (clear of BACK on phones)
+	heroCard: Vector2, -- the last card picked
+	title: Rect, -- a page title, level with the tabs; its y is the deck page's: its title, and where its lists start
+	back: Rect, -- position is the margin from the corner on the deck page; elsewhere BACK is level with the tabs
+	tab: number, -- a page tab's side
+	tabsY: number,
+	cardGap: number, -- clear room between mode cards, and between the tabs and the row; the ink outlines use 4 px each
+	cardFoot: number, -- kept free under the row
+	body: Vector2, -- the Store's content box; the other pages use the whole page
+	bodyTop: number, -- where it starts on a phone; on PC it sits in the middle
 }
 
 local function rect(x: number, y: number, w: number, h: number): Rect
@@ -171,59 +186,116 @@ local function rect(x: number, y: number, w: number, h: number): Rect
 end
 
 local WIDE: Layout = {
-	logo = rect(0, 10, 560, 244),
-	-- The home screen is one centred column: a button's x is its offset from the screen's middle.
-	buttons = {
-		Play = rect(0, 262, 360, 60),
-		Deck = rect(0, 334, 360, 60),
-		Skins = rect(0, 406, 360, 60),
-		Settings = rect(0, 478, 360, 60),
-		Store = rect(0, 550, 360, 60),
-	},
+	logo = Vector2.new(330, 165),
+	settings = Vector2.new(210, 60),
 	-- The title screen shows no character, held card or news panel: a zero size switches each off.
-	hero = Vector2.zero,
 	heroX = 0.2,
 	badge = Vector2.new(330, 84),
 	news = Vector2.zero,
 	heroCard = Vector2.zero,
 	title = rect(0, 36, 520, 60),
 	back = rect(40, 28, 190, 62),
-	card = Vector2.new(230, 330),
+	tab = 64,
+	tabsY = 28,
+	cardGap = 20,
+	cardFoot = 40,
 	body = Vector2.new(980, 420),
 	bodyTop = 150,
-	cardTop = 110,
-	cardGap = 292,
-	rowShift = 0,
 }
 
--- Phone: the logo on top and the five words as a row of three over a row of two, so the logo keeps half the
--- screen (a third row would fall off a Galaxy A06).
+-- Phone: the same picture, smaller corners.
 local COMPACT: Layout = {
-	logo = rect(-60, 4, 330, 188), -- x is an offset from the middle: left of it, clear of the player badge
-	buttons = {
-		Play = rect(-204, 204, 190, 60),
-		Deck = rect(0, 204, 190, 60),
-		Skins = rect(204, 204, 190, 60),
-		Settings = rect(-102, 276, 190, 60),
-		Store = rect(102, 276, 190, 60),
-	},
-	hero = Vector2.zero,
+	logo = Vector2.new(210, 105),
+	settings = Vector2.new(190, 60),
 	heroX = 0.18,
 	badge = Vector2.new(310, 72),
 	news = Vector2.zero,
 	heroCard = Vector2.zero,
 	title = rect(0, 16, 420, 50),
 	back = rect(20, 16, 130, 60),
-	card = Vector2.new(190, 262), -- three cards fit beside BACK on a 568 x 320 phone
+	tab = 60, -- 45 px on the smallest phone
+	tabsY = 2,
+	cardGap = 14,
+	cardFoot = 14,
 	body = Vector2.new(720, 216),
 	bodyTop = 72,
-	cardTop = 78,
-	cardGap = 196,
-	rowShift = 75, -- half of BACK's right edge: the row centres in the space right of it
 }
+
+-- The home screen's buttons (#52), in stage units (LunchScene): 16 x 9 round the middle of the hatch, x right, y down.
+-- (x, y) is the middle of the picture; the tap area is `hitW` x `hitH`, `hitY` below it. A board's middle is the
+-- point it hangs from.
+export type Units = { x: number, y: number, hitY: number, hitW: number, hitH: number }
+
+MenuModel.TRAYS = {
+	Deck = { x = -5.644, y = 2.918, hitY = 0, hitW = 2.95, hitH = 2.2 },
+	Skins = { x = -2.53, y = 2.918, hitY = 0, hitW = 2.75, hitH = 2.2 },
+	Store = { x = 0.648, y = 2.918, hitY = 0, hitW = 2.69, hitH = 2.2 },
+	Play = { x = 4.761, y = 2.943, hitY = 0, hitW = 4.86, hitH = 2.75 },
+} :: { [string]: Units }
+
+-- A phone's screen is wider than the counter needs, so there the three small trays are bigger and the row is wider.
+-- The pictures are wider than the tap areas and tilted: 12 px between tap areas leaves about 4 px between trays.
+-- PLAY can't grow: its top is at the counter's edge and its bottom at the safe area's.
+MenuModel.PHONE_TRAYS = {
+	Deck = { x = -6.193, y = 2.918, hitY = 0, hitW = 3.304, hitH = 2.464 },
+	Skins = { x = -2.587, y = 2.918, hitY = 0, hitW = 3.08, hitH = 2.464 },
+	Store = { x = 1.068, y = 2.918, hitY = 0, hitW = 3.013, hitH = 2.464 },
+	Play = { x = 5.492, y = 2.943, hitY = 0, hitW = 4.86, hitH = 2.75 },
+} :: { [string]: Units }
+
+MenuModel.BOARDS = {
+	WarmUp = { x = -2.654, y = -4.964, hitY = 1.36, hitW = 2.38, hitH = 1.5 },
+	CafeteriaClash = { x = 0, y = -4.964, hitY = 1.36, hitW = 2.38, hitH = 1.5 },
+	PracticeRange = { x = 2.654, y = -4.964, hitY = 1.36, hitW = 2.38, hitH = 1.5 },
+} :: { [string]: Units }
+
+local CONTENT = Vector2.new(15, 8.85) -- everything that must stay in the safe area: boards' tops to PLAY's bottom
+
+-- How big a stage unit is, in px, and where the stage's middle goes in the safe area.
+function MenuModel.stage(safeArea: Vector2): (number, Vector2)
+	local unit = math.max(math.min(safeArea.X / CONTENT.X, safeArea.Y / CONTENT.Y), 1)
+	return unit, safeArea / 2
+end
+
+-- Where the trays go on a safe area of this size.
+function MenuModel.trays(safeArea: Vector2): { [string]: Units }
+	local unit = MenuModel.stage(safeArea)
+	local row = 2 * (MenuModel.PHONE_TRAYS.Play.x + MenuModel.PHONE_TRAYS.Play.hitW / 2)
+	local room = safeArea.X >= row * unit + 16 -- 8 px at each end
+	return if MenuModel.compact(safeArea) and room then MenuModel.PHONE_TRAYS else MenuModel.TRAYS
+end
 
 function MenuModel.layout(compact: boolean): Layout
 	return if compact then COMPACT else WIDE
+end
+
+MenuModel.CARD_LEAN = 2 -- degrees, left and right in turn
+MenuModel.CARD_HOVER = 1.03 -- the cards are big: more would push one into the tabs and its neighbour
+MenuModel.CARD_RATIO = 0.72 -- a mode card's width over its height
+MenuModel.CARD_MAX = 380 -- design px wide: the UI stops scaling on big monitors, so the cards stop too
+
+-- The mode cards for a page of this size (design px): as big as the room under the tabs allows, centred in it.
+-- `size` is a card before FOCUS_SCALE and REST_SCALE, `step` goes from centre to centre, `y` is the centres' height.
+function MenuModel.cards(page: Vector2, layout: Layout, count: number): { size: Vector2, step: number, y: number }
+	-- What a leaning card covers, for each px of its width; the focused one can be hovered too.
+	local lean = math.rad(MenuModel.CARD_LEAN)
+	local wide = math.cos(lean) + math.sin(lean) / MenuModel.CARD_RATIO
+	local tall = math.sin(lean) + math.cos(lean) / MenuModel.CARD_RATIO
+	local focus, rest = MenuModel.FOCUS_SCALE * MenuModel.CARD_HOVER, MenuModel.REST_SCALE
+	local top = layout.tabsY + layout.tab + layout.cardGap
+	local height = page.Y - top - layout.cardFoot
+	local stride = (focus + rest) / 2 * wide -- card widths from a focused card's centre to its neighbour's
+	local across = page.X - 2 * layout.back.position.X - (count - 1) * layout.cardGap
+	local width = math.min(
+		MenuModel.CARD_MAX,
+		height / (focus * tall),
+		across / ((count - 1) * stride + focus * wide) -- either end can be the focused one
+	)
+	return {
+		size = Vector2.new(width, width / MenuModel.CARD_RATIO),
+		step = width * stride + layout.cardGap,
+		y = top + height / 2,
+	}
 end
 
 MenuModel.MAX_STAGGER = 0.4 -- s: the longest any staggered entrance may take to start its last item

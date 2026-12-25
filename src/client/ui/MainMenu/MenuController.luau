@@ -44,11 +44,9 @@ local hooks: Hooks = {}
 local menu: MainMenu.Menu? = nil
 local connections: { RBXScriptConnection } = {}
 local skipIntro: (() -> ())? = nil
-local heroWatch: RBXScriptConnection? = nil
 local snapBack: (() -> ())? = nil -- shows the server's EquippedSkin again; set by followSkin
 local lastPick: string? = nil -- only the latest pick may snap back
 local SNAP_BACK_SECONDS = 2 -- how long a pick waits for the server before the page shows its answer
-local retakeHero: (() -> ())? = nil -- copies the character into the menu; skipped while the menu is hidden
 
 -- Fire, scope, dodge and jump stay off behind the menu, as they do behind Settings (#18).
 local function setCombat(on: boolean)
@@ -60,8 +58,12 @@ local function selectForGamepad(m: MainMenu.Menu)
 	MainMenu.setHint(m, gamepad)
 	if PacksController.isOpen() then -- it covers the menu (#111)
 		PacksController.refocus()
+	elseif gamepad and SettingsController.isOpen() then
+		return -- so does Settings: A must not press a button behind it
 	elseif gamepad then
 		GuiService.SelectedObject = MainMenu.firstButton(m)
+	elseif GuiService.SelectedObject and GuiService.SelectedObject:IsDescendantOf(m.gui) then
+		GuiService.SelectedObject = nil -- else its button stays lit beside the one under the mouse or finger
 	end
 end
 
@@ -97,14 +99,21 @@ local function refreshMouse()
 	end
 end
 
-local function setHudVisible(visible: boolean)
-	GuiService.TouchControlsEnabled = visible
-	local playerGui = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
-	for _, name in { "Hud", "HudEdge", "TouchControls" } do
-		local gui = playerGui and playerGui:FindFirstChild(name)
+-- What the match draws all the time, over the world. These exist by now: the menu starts last (init.client.luau).
+function MenuController.showMatch(playerGui: Instance, visible: boolean)
+	for _, name in { "Hud", "HudEdge", "TouchControls", "KillFeed", "LeaderArrow", "BonkCallouts" } do
+		local gui = playerGui:FindFirstChild(name)
 		if gui and gui:IsA("ScreenGui") then
 			gui.Enabled = visible
 		end
+	end
+end
+
+local function setHudVisible(visible: boolean)
+	GuiService.TouchControlsEnabled = visible
+	local playerGui = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
+	if playerGui then
+		MenuController.showMatch(playerGui, visible)
 	end
 	-- The match's old settings gear (#18) stays hidden: SETTINGS sits in the top bar beside MENU instead.
 	local gear = playerGui and playerGui:FindFirstChild("Settings") and playerGui.Settings:FindFirstChild("Gear")
@@ -231,39 +240,28 @@ local function openSettings(m: MainMenu.Menu)
 	SettingsController.open()
 end
 
--- While the menu is open the camera shows the map: from its fixed backdrop spot when the map is in the world,
--- else from where the player stands, looking ahead, so the map is
--- the backdrop and the player's own character (shown in the menu instead) is behind the lens.
+local backdrop: CFrame? = nil -- where the camera goes back to when the menu closes
+
+-- The lunch counter covers the whole screen, so while the menu is open the camera looks straight up: a phone then
+-- draws the sky, not a map nobody sees. Closing turns it to the map's backdrop spot, for the wait until you spawn.
+-- (The server streams that spot in through Shared.MenuBackdrop, wherever the camera looks.)
 local function aimBackdrop(open: boolean)
 	local camera = Workspace.CurrentCamera
 	if not camera then
 		return
 	end
-	local character = Players.LocalPlayer.Character
-	local root = character and character:FindFirstChild("HumanoidRootPart")
-	local map = if open then Workspace:FindFirstChild(MenuModel.mapName()) else nil
-	-- A map can carry its own `MenuCamera` part; the fixed spot only fits Cafeteria Clash.
-	local spot = map and map:FindFirstChild("MenuCamera", true)
-	local shot = if spot and spot:IsA("BasePart")
-		then spot.CFrame
-		elseif map and map.Name == MenuModel.MAP_NAME then CFrame.lookAt(
-			MenuModel.BACKDROP_EYE,
-			MenuModel.BACKDROP_TARGET
-		)
-		else nil
-	if shot then
-		-- The drawn sky only goes once the camera has a shot of the map: a map with no spot keeps the sky.
-		if menu then
-			MainMenu.useMap(menu)
+	if not open then
+		if backdrop then
+			camera.CFrame = backdrop
+			backdrop = nil
 		end
-		camera.CameraType = Enum.CameraType.Scriptable
-		camera.CFrame = shot
-	elseif open and root and root:IsA("BasePart") then
-		camera.CameraType = Enum.CameraType.Scriptable
-		camera.CFrame = root.CFrame * CFrame.new(0, 4, -2) * CFrame.Angles(math.rad(-10), 0, 0)
-	elseif not open then
 		camera.CameraType = Enum.CameraType.Custom
+		return
 	end
+	local from: CFrame = MenuModel.shot(Workspace:FindFirstChild(MenuModel.mapName())) or backdrop or camera.CFrame
+	backdrop = from
+	camera.CameraType = Enum.CameraType.Scriptable
+	camera.CFrame = CFrame.new(from.Position) * CFrame.Angles(math.rad(90), 0, 0)
 end
 
 function MenuController.close()
@@ -289,9 +287,6 @@ function MenuController.open()
 		setHudVisible(false)
 		setCombat(false)
 		selectForGamepad(menu)
-		if retakeHero then
-			retakeHero()
-		end
 	end
 end
 
@@ -368,9 +363,31 @@ function MenuController.setCard(info: UiKit.CardInfo?)
 	end
 end
 
+-- PACKS (#111) is on the Store page (owner's call 2026-12-20), as tall as the page icons and left of them, since
+-- BACK has the top left corner (#52). Packs are earned, never sold: the screen it opens says so.
+function MenuController.placePacks(m: MainMenu.Menu, packs: GuiObject)
+	local tabs, page = m.tabs, m.pages.Store
+	local title = page:FindFirstChild("Title") :: TextLabel
+	local function place()
+		local back = MenuModel.layout(m.compact == true).back
+		local right = tabs.Position.X.Offset - tabs.Size.X.Offset - 28 -- the count badge sticks out on the right
+		local left = back.position.X + back.size.X + 45 -- and the pack picture 35 on the left
+		local width = math.min(170, m.design.X + right - left)
+		packs.AnchorPoint = Vector2.new(1, 0)
+		packs.Position = UDim2.new(1, right, 0, tabs.Position.Y.Offset)
+		packs.Size = UDim2.fromOffset(width, tabs.Size.Y.Offset)
+		-- No room for the word on a phone or a square window: the lit Store icon names the page.
+		title.Visible = not m.compact and m.design.X + right - width - 45 >= title.Position.X.Offset + 180
+	end
+	tabs:GetPropertyChangedSignal("Size"):Connect(place)
+	title:GetPropertyChangedSignal("Size"):Connect(place) -- its width follows the window
+	page:GetPropertyChangedSignal("AbsoluteSize"):Connect(place)
+	place()
+end
+
 function MenuController.start()
-	if menu then
-		return
+	if menu or Workspace:GetAttribute("PracticeRange") == true then
+		return -- #24: the Practice Range is its own place, and its exit pad leads back to the main place's menu
 	end
 	local player = Players.LocalPlayer
 	MenuMotion.reduced = GuiService.ReducedMotionEnabled
@@ -451,48 +468,25 @@ function MenuController.start()
 	followSkin(m)
 
 	local function fit()
-		MainMenu.applyScale(m, m.gui.AbsoluteSize)
+		MainMenu.applyScale(m, m.gui.AbsoluteSize, m.gui.AbsolutePosition - m.edgeGui.AbsolutePosition)
 	end
 	fit()
-	table.insert(connections, m.gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit))
+	for _, gui in { m.gui, m.edgeGui } do
+		table.insert(connections, gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit))
+		table.insert(connections, gui:GetPropertyChangedSignal("AbsolutePosition"):Connect(fit))
+	end
 
-	-- The character arrives empty, then its body, then clothes and accessories, with no single "done" signal
-	-- that holds on every client. So the copy is retaken shortly after the last piece lands.
-	local heroToken = 0
-	local function hero(character: Model)
-		if heroWatch then
-			heroWatch:Disconnect()
-		end
-		local retake: () -> ()
-		function retake()
-			if not m.gui.Enabled then
-				return -- a dodge mid-match would clone the whole character for nothing; open() retakes
-			end
-			heroToken += 1
-			local token = heroToken
-			task.delay(0.5, function()
-				if token ~= heroToken or menu ~= m or player.Character ~= character then
-					return
-				end
-				local humanoid = character:FindFirstChildOfClass("Humanoid")
-				if humanoid and humanoid:GetState() == Enum.HumanoidStateType.Freefall then
-					retake() -- still dropping in from the spawn: wait for a standing pose
-				else
-					MainMenu.setHero(m, character)
-					if m.gui.Enabled then
-						aimBackdrop(true) -- the character has landed: this is where the backdrop looks from
-					end
+	-- The engine hands the camera to a body that spawns: take it back while the menu is open.
+	table.insert(
+		connections,
+		player.CharacterAdded:Connect(function()
+			task.defer(function()
+				if menu == m and m.gui.Enabled then
+					aimBackdrop(true)
 				end
 			end)
-		end
-		heroWatch = character.DescendantAdded:Connect(retake)
-		retakeHero = retake
-		retake()
-	end
-	table.insert(connections, player.CharacterAdded:Connect(hero))
-	if player.Character then
-		task.spawn(hero, player.Character)
-	end
+		end)
+	)
 	-- #135: MENU mid-round while spectating: the spectator camera holds the view until the server answers (InMatch
 	-- false), then lets go; aim at the backdrop again after it
 	table.insert(
@@ -507,7 +501,7 @@ function MenuController.start()
 			end
 		end)
 	)
-	-- #135: a player who joins has no character, so nothing above aims the camera: aim it now (after the default
+	-- #135: a player who joins has no character, so nothing above has aimed the camera yet: aim it now (after the default
 	-- camera scripts start), and again whenever a new map arrives while the menu is open (#98)
 	task.defer(function()
 		if menu == m and m.gui.Enabled then
@@ -571,6 +565,8 @@ function MenuController.start()
 		connections,
 		GuiService:GetPropertyChangedSignal("ReducedMotionEnabled"):Connect(function()
 			MenuMotion.reduced = GuiService.ReducedMotionEnabled
+			MainMenu.startIdle(m) -- the first time, if the menu was built with Reduced Motion on
+			MainMenu.setVisible(m, m.gui.Enabled) -- starts or stops what moves by itself, now
 		end)
 	)
 	table.insert(
@@ -619,8 +615,7 @@ function MenuController.start()
 					or t == Enum.UserInputType.Gamepad1
 				)
 			then
-				skipIntro()
-				skipIntro = nil
+				skipIntro() -- does nothing while the pictures load, or once the opening is over
 			end
 			local covered = SettingsController.isOpen() or PacksController.isOpen()
 			if input.KeyCode == Enum.KeyCode.ButtonB and m.page ~= "Home" and not covered then
@@ -658,28 +653,9 @@ function MenuController.start()
 		MainMenu.setBrainCells(m, 1250)
 	end
 
-	-- PACKS (#111) is on the Store page (owner's call 2026-12-20), as tall as the page icons: left of them on a
-	-- phone, in the top left corner on a big screen, where the centred title needs the middle.
-	-- Packs are earned, never sold: the screen it opens says so.
 	local packs = PacksController.menuButton(m.pages.Store)
 	if packs then
-		local tabs = m.tabs
-		local function place()
-			local y = tabs.Position.Y.Offset
-			local title = m.pages.Store:FindFirstChild("Title") :: TextLabel
-			title.Visible = not m.compact -- no room beside PACKS on a phone, and the lit Store icon names the page
-			if m.compact then
-				packs.AnchorPoint = Vector2.new(1, 0)
-				packs.Position = UDim2.new(1, tabs.Position.X.Offset - tabs.Size.X.Offset - 44, 0, y)
-			else
-				packs.AnchorPoint = Vector2.zero
-				packs.Position = UDim2.fromOffset(-tabs.Position.X.Offset + 20, y) -- 20: the pack sticks out on the left
-			end
-			packs.Size = UDim2.fromOffset(170, tabs.Size.Y.Offset)
-		end
-		tabs:GetPropertyChangedSignal("Position"):Connect(place)
-		tabs:GetPropertyChangedSignal("Size"):Connect(place)
-		place()
+		MenuController.placePacks(m, packs)
 	end
 
 	MainMenu.setPlayer(m, player.DisplayName, nil)
@@ -695,12 +671,6 @@ function MenuController.start()
 			MainMenu.setPlayer(m, player.DisplayName, image)
 		end
 	end)
-	-- The logo's weapon is the Pool Noodle Sniper (#8), which lives in the place, not in this repo.
-	local weapons = ReplicatedStorage:FindFirstChild("Weapons")
-	local sniper = weapons and weapons:FindFirstChild("NoodleSniper")
-	if sniper and sniper:IsA("Model") then
-		MainMenu.setLogoModel(m, sniper)
-	end
 	MainMenu.startIdle(m)
 	setHudVisible(false)
 	raiseSettings(m)
@@ -725,11 +695,6 @@ function MenuController.stop()
 		connection:Disconnect()
 	end
 	table.clear(connections)
-	if heroWatch then
-		heroWatch:Disconnect()
-		heroWatch = nil
-		retakeHero = nil
-	end
 	snapBack = nil
 	if menu then
 		DeckBuilderController.stop()

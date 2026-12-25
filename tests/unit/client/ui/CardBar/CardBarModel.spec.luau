@@ -185,7 +185,12 @@ describe("CardBarModel.value", function()
 	end)
 
 	it("shows each pack card's number on a stacked card (#205)", function()
-		local values: { [string]: string } = { SnackBreak = "+3", MainCharacterEnergy = "+35%", UnderdogArc = "+15%" }
+		local values: { [string]: string } = {
+			SnackBreak = "+3",
+			MainCharacterEnergy = "+35%",
+			UnderdogArc = "+15%",
+			GravityIsOptional = "-75%",
+		}
 		for id, value in values do
 			local card = Cards.get(id)
 			assert(card, `{id} is missing from the catalog`)
@@ -255,7 +260,7 @@ describe("CardBarModel.layout, reading a full hand", function()
 				for _, place in places do
 					right = math.max(right, place.position.X + size.X)
 				end
-				for _, name in { "Fire", "Jump", "Dodge", "Gadget" } do
+				for _, name in { "Fire", "Jump", "Dodge", "Swap" } do
 					local button = buttons[name]
 					expect(right + CardBarModel.TOUCH_GAP <= button.center.X - button.size / 2).toBe(true)
 				end
