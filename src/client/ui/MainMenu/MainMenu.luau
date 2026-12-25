@@ -792,6 +792,8 @@ local function buildHeroCard(menu: Menu)
 	end
 end
 
+local DECK_HALF = 90 -- design px: half of the word DECK as a page title, and a little air
+
 local function logoRest(menu: Menu): UDim2
 	local margin = MenuModel.layout(menu.compact == true).back.position.X
 	return UDim2.fromOffset(margin + menu.logoSize.X / 2, 8 + menu.logoSize.Y / 2)
@@ -861,13 +863,15 @@ function MainMenu.applyScale(menu: Menu, safeArea: Vector2, offset: Vector2?)
 		heading.Size = UDim2.fromOffset(width, layout.title.size.Y)
 		heading.TextXAlignment = Enum.TextXAlignment.Left
 	end
-	-- The deck page's title stays where #110 has it: the middle on PC, the left edge on a phone.
+	-- The deck page's title stays where #110 has it: the middle on PC, the left edge on a phone and wherever the
+	-- tabs leave no room for it, such as an iPad.
 	local deckTitle = menu.pages.Deck:FindFirstChild("Title") :: TextLabel
-	local deckX = if compact then UDim.new(0, margin) else UDim.new(0.5, 0)
+	local deckLeft = compact or menu.design.X / 2 - margin - tabsWidth < DECK_HALF
+	local deckX = if deckLeft then UDim.new(0, margin) else UDim.new(0.5, 0)
 	deckTitle.AnchorPoint = Vector2.new(deckX.Scale, 0)
 	deckTitle.Position = UDim2.new(deckX, UDim.new(0, layout.title.position.Y))
 	deckTitle.Size = UDim2.fromOffset(layout.title.size.X, layout.title.size.Y)
-	deckTitle.TextXAlignment = if compact then Enum.TextXAlignment.Left else Enum.TextXAlignment.Center
+	deckTitle.TextXAlignment = if deckLeft then Enum.TextXAlignment.Left else Enum.TextXAlignment.Center
 	-- Characters uses the whole page: its heading over the grid, the body edge to edge.
 	local skinsTitle = menu.pages.Skins:FindFirstChild("Title") :: TextLabel
 	local skinsBody = menu.pages.Skins:FindFirstChild("Body") :: Frame
@@ -1093,6 +1097,8 @@ function MainMenu.intro(menu: Menu): () -> ()
 	end
 	menu.heroCard.Visible = false
 	menu.logo.Position = UDim2.fromScale(0.5, 0.45)
+	-- applyScale may still be moving it to its corner: only a newer tween stops that.
+	MenuMotion.to(menu.logo, "Hover", { Position = menu.logo.Position })
 	menu.logoScale.Scale = 0.3
 	MenuMotion.to(menu.logoScale, "Pop", { Scale = 1.9 })
 	task.delay(INTRO_HOLD, function()

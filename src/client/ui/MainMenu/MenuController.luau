@@ -58,6 +58,8 @@ local function selectForGamepad(m: MainMenu.Menu)
 	MainMenu.setHint(m, gamepad)
 	if PacksController.isOpen() then -- it covers the menu (#111)
 		PacksController.refocus()
+	elseif gamepad and SettingsController.isOpen() then
+		return -- so does Settings: A must not press a button behind it
 	elseif gamepad then
 		GuiService.SelectedObject = MainMenu.firstButton(m)
 	elseif GuiService.SelectedObject and GuiService.SelectedObject:IsDescendantOf(m.gui) then

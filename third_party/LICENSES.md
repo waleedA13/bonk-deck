@@ -47,6 +47,14 @@ Made for this game with a script, not from the pack or any other source. They ar
 | 124041156294643 | Halftone halo, 512 px | `Halftone` decals on `Murals/HalftoneHalos/Halo_Donut` and `Halo_Carton` | Original, not from the pack (dot grid drawn with a script) |
 | 105878997227273 | Flat roughness, 64 px | RoughnessMap of all 4 variants | Generated, not from the pack (one flat grey value) |
 
+## Main menu logo (not from the pack)
+
+Our own logo: drawn for this game (#52) from our own brief (image-generated, then recoloured). References were study only (HANDOFF rule 8). Uploaded 2026-12-16 as a private Image asset, owned by the group 237084865. Used by `src/client/ui/MainMenu/MenuTitle.luau` (`LOGO`).
+
+| Asset id | Name |
+|---|---|
+| 105109586476161 | `BonkDeck_Menu_Logo` |
+
 ## Main menu lunch counter images (not from the pack)
 
 Rendered in Blender for this game from our own scene (#52), not from the pack or any other source. Uploaded 2026-12-21 as private Image assets, owned by the group 237084865. Used by `src/client/ui/MainMenu/LunchScene.luau` (`SHEETS`).
