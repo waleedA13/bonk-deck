@@ -79,7 +79,7 @@ describe("MenuController.showMatch", function()
 end)
 
 describe("MenuController.placePacks", function()
-	it("hides the STORE title wherever it would share the top left corner with PACKS", function()
+	it("hides the STORE title wherever PACKS leaves it no room, and keeps PACKS clear of BACK", function()
 		local parent = Instance.new("Folder")
 		parent.Parent = workspace
 		local menu = MainMenu.new(
@@ -97,6 +97,9 @@ describe("MenuController.placePacks", function()
 			MainMenu.applyScale(menu, screen)
 			task.wait() -- the property signals may be deferred
 			table.insert(seen, title.Visible)
+			local left = menu.design.X + packs.Position.X.Offset - packs.Size.X.Offset
+			local back = menu.sideBacks.Store.holder
+			expect(left).toBeGreaterThan(back.Position.X.Offset + back.Size.X.Offset)
 		end
 		MainMenu.destroy(menu)
 		parent:Destroy()

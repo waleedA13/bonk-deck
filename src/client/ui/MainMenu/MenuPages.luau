@@ -3,6 +3,7 @@
 -- part builders, so every page gets the same slabs, outlines and press feel. Everything here is laid out in
 -- Scale inside the page's body frame, which MainMenu sizes for PC or phone.
 
+local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
@@ -68,7 +69,7 @@ end
 local function window(parts: Parts, parent: Instance): Frame
 	local art = Instance.new("Frame")
 	art.Name = "Art"
-	art.BackgroundColor3 = Colors.Text
+	art.BackgroundColor3 = UiStyle.World.CreamFloor -- bare white looks unfinished beside the kit's cream
 	art.Position = UDim2.fromScale(0.1, 0.08)
 	art.Size = UDim2.fromScale(0.8, 0.56)
 	art.Active = false
@@ -104,7 +105,39 @@ export type SkinStage = {
 -- Four across keeps eight skins to two rows, so a tile stays over UiStyle.MinTouch on the smallest phone.
 local GRID_COLUMNS = 4
 local GRID_WIDTH = 0.34 -- share of the page the tile grid takes, on the left
-local BURST_WIDTH = 0.83 -- of the stage's width: the burst ends just short of the grid (stage 0.36 to 0.66)
+local BURST_WIDTH = 0.83 -- of the stage's width: the burst ends inside the backdrop (stage 0.368 to 0.668)
+
+local RIM_PUSH = 1.5 -- how much further from the lens the rim stands than the character
+
+-- A white sticker edge round `copy`, so a dark look never sinks into the page: a fatter all-white copy behind it,
+-- pushed away from the lens and grown to match, which draws at the same size.
+local function rim(copy: Model, lens: Vector3, width: number)
+	local edge = copy:Clone()
+	edge.Name = "Rim"
+	for _, item in edge:GetDescendants() do
+		if
+			item:IsA("Decal")
+			or item:IsA("SurfaceAppearance")
+			or item:IsA("Clothing")
+			or item:IsA("ShirtGraphic")
+			or item:IsA("BodyColors")
+		then
+			item:Destroy()
+		elseif item:IsA("BasePart") then
+			item.Size += Vector3.one * width
+			item.Color, item.Material = Colors.Text, Enum.Material.SmoothPlastic
+			if item:IsA("MeshPart") then
+				item.TextureID = ""
+			end
+		elseif item:IsA("SpecialMesh") then
+			item.TextureId, item.VertexColor = "", Vector3.one
+			item.Scale *= 1.06 -- a file mesh ignores its part's size
+		end
+	end
+	edge:ScaleTo(edge:GetScale() * RIM_PUSH)
+	edge:PivotTo(CFrame.new(lens * (1 - RIM_PUSH))) -- `copy` stands at the origin
+	edge.Parent = copy.Parent
+end
 
 -- Stands a still copy of `model` in `view`, seen from its front left. `bust` frames the head only.
 -- A ViewportFrame with nothing moving in it draws once, so a page of these costs nothing per frame.
@@ -148,6 +181,18 @@ local function pose(view: ViewportFrame, model: Model, bust: boolean)
 		end
 	end
 	camera.CFrame = CFrame.lookAt(focus + back * distance, focus)
+	if not bust then
+		rim(copy, camera.CFrame.Position, size.Y * 0.022)
+		local shadow = Instance.new("Part") -- a round one on the floor, so the character stands on something
+		shadow.Name = "Shadow"
+		shadow.Shape = Enum.PartType.Cylinder
+		shadow.Material = Enum.Material.SmoothPlastic
+		shadow.Color, shadow.Transparency = Colors.Ink, 0.45
+		local across = math.max(size.X, size.Z) * 0.7 -- wider would reach past the backdrop's bottom edge
+		shadow.Size = Vector3.new(0.05, across, across)
+		shadow.CFrame = CFrame.new(focus.X, focus.Y - size.Y / 2, focus.Z) * CFrame.Angles(0, 0, math.pi / 2)
+		shadow.Parent = view
+	end
 	camera.Parent = view
 	view.CurrentCamera = camera
 end
@@ -341,7 +386,7 @@ function MenuPages.skins(
 	local grid = Instance.new("Frame")
 	grid.Name = "Grid"
 	grid.BackgroundTransparency = 1
-	grid.Position = UDim2.fromScale(0.035, 0.33)
+	grid.Position = UDim2.fromScale(0.027, 0.33)
 	grid.Size = UDim2.fromScale(GRID_WIDTH, 0.52)
 	-- The grid takes the shape of its tiles (0.8 wide each), so the rows sit together on any screen.
 	local rows = math.ceil(#skins / GRID_COLUMNS)
@@ -350,28 +395,42 @@ function MenuPages.skins(
 	gridShape.Parent = grid
 	grid.Parent = body
 
-	-- The character stands in the middle on a comic burst; its name, a card and PICK sit on the right.
+	-- The character stands in the middle on a comic burst, on its own backdrop so the counter's bustle stays out of
+	-- it; its name, a card and PICK sit on the right.
+	local backdrop = Instance.new("Frame")
+	backdrop.Name = "Backdrop"
+	backdrop.AnchorPoint = Vector2.new(0.5, 0)
+	backdrop.Position = UDim2.fromScale(0.518, 0.2) -- clear of the page tabs on the shortest phone
+	backdrop.Size = UDim2.fromScale(0.27, 0.735) -- down to PICK's bottom edge
+	backdrop.ClipsDescendants = true
+	backdrop.Active = false
+	parts.corner(backdrop, UDim.new(0, 6))
+	parts.inkStroke(backdrop, UiStyle.Outline.CardFrame)
+	backdrop.Parent = body
+	local backWall = layer("Wall", backdrop, ART.CardBackdrop, Colors.Text)
+	backWall.ScaleType = Enum.ScaleType.Crop
 	local stageFrame = Instance.new("Frame")
 	stageFrame.Name = "Stage"
 	stageFrame.BackgroundTransparency = 1
 	stageFrame.AnchorPoint = Vector2.new(0.5, 0.5)
-	stageFrame.Position = UDim2.fromScale(0.51, 0.56)
-	stageFrame.Size = UDim2.fromScale(0.3, 0.84)
+	stageFrame.Position = UDim2.fromScale(0.518, 0.555)
+	stageFrame.Size = UDim2.fromScale(0.3, 0.8)
 	stageFrame.Active = false
 	stageFrame.Parent = body
 	local burstFx, idle = burst(stageFrame)
 	local view = viewport("View", stageFrame)
 	view.ZIndex = 2 -- over the burst's sparkles
 
-	local name = UiKit.label("Name", body, 64)
-	name.Position = UDim2.fromScale(0.67, 0.15)
-	name.Size = UDim2.fromScale(0.3, 0.13)
+	local name = UiKit.label("Name", body, 54) -- the page's own heading, level with CHARACTERS (MainMenu)
+	name.TextColor3 = Colors.Action
+	name.Position = UDim2.fromScale(0.678, 0.21)
+	name.Size = UDim2.fromScale(0.295, 0.1)
 	name.TextXAlignment = Enum.TextXAlignment.Left
 	local card = Instance.new("Frame")
 	card.Name = "Card"
 	card.BackgroundColor3 = Colors.Text
-	card.Position = UDim2.fromScale(0.67, 0.3)
-	card.Size = UDim2.fromScale(0.295, 0.42)
+	card.Position = UDim2.fromScale(0.678, 0.33)
+	card.Size = UDim2.fromScale(0.295, 0.39)
 	card.Active = false
 	parts.corner(card, UDim.new(0, 6))
 	parts.inkStroke(card, UiStyle.Outline.CardFrame)
@@ -403,8 +462,12 @@ function MenuPages.skins(
 	local pick = parts.slab("Pick", body, "PICK", "Primary", function()
 		onPick(skins[shown].id)
 	end)
-	pick.holder.Position = UDim2.fromScale(0.8175, 0.85)
+	pick.holder.Position = UDim2.fromScale(0.8255, 0.85)
 	pick.holder.Size = UDim2.fromScale(0.295, 0.17) -- 47 px tall on the smallest phone
+	local tick = MenuIcons.add(pick.button, "Picked")
+	tick.AnchorPoint = Vector2.new(0.5, 0.5)
+	tick.Position = UDim2.fromScale(-0.16, 0.5) -- in the room `show` makes left of the word
+	tick.Size = UDim2.fromScale(0.75, 0.75)
 	local pointer = Instance.new("Frame")
 	pointer.Name = "Pointer"
 	pointer.BackgroundColor3 = Colors.Action
@@ -446,8 +509,8 @@ function MenuPages.skins(
 		local picked = Instance.new("Frame")
 		picked.Name = "Picked"
 		picked.BackgroundColor3 = Colors.Curse
-		picked.AnchorPoint = Vector2.new(0.5, 0)
-		picked.Position = UDim2.fromScale(0.5, -0.14)
+		picked.AnchorPoint = Vector2.new(0.5, 1)
+		picked.Position = UDim2.fromScale(0.5, 1.1) -- on the bottom edge, under the face
 		picked.Size = UDim2.fromScale(1.15, 0.32) -- wider than the tile, so the word fits at the smallest text size
 		picked.Rotation = -4
 		picked.ZIndex = 3
@@ -456,15 +519,10 @@ function MenuPages.skins(
 		parts.corner(picked, UDim.new(0.3, 0))
 		parts.inkStroke(picked, UiStyle.Outline.Ui)
 		picked.Parent = holder
-		local word = UiKit.label("Word", picked, 22)
+		local word = UiKit.label("Word", picked, 100) -- the tag sets the size
 		word.Size = UDim2.fromScale(1, 1)
 		word.Text = "PICKED"
 		word.ZIndex = 3
-		local check = MenuIcons.add(picked, "Picked")
-		check.AnchorPoint = Vector2.new(0.85, 0.5) -- off the left end, clear of the word
-		check.Position = UDim2.fromScale(0, 0.5)
-		check.Size = UDim2.fromScale(1.3, 1.3)
-		check.ZIndex = 4
 		if open then
 			parts.bind(button, holder)
 			button.Activated:Connect(function()
@@ -472,7 +530,10 @@ function MenuPages.skins(
 			end)
 		else
 			button.Interactable = false
-			parts.soonTag(holder)
+			local soon = parts.soonTag(holder)
+			soon.AnchorPoint = Vector2.new(0.5, 1)
+			soon.Position = UDim2.fromScale(0.5, 1.06) -- on the bottom edge like PICKED, clear of the row above
+			soon.Rotation = -4
 		end
 		tiles[i] = { holder = holder, button = button, picked = picked }
 	end
@@ -484,6 +545,7 @@ function MenuPages.skins(
 		blurb.Text = skin.blurb
 		local tint = (UiStyle.World :: any)[skin.color]
 		band.BackgroundColor3, wall.ImageColor3 = tint, tint
+		backdrop.BackgroundColor3, backWall.ImageColor3 = tint, tint
 		for _, image in burstFx do
 			image.ImageColor3 = tint:Lerp(Colors.Text, 0.5) -- the rings carry a pale wash of the character's colour
 		end
@@ -493,10 +555,21 @@ function MenuPages.skins(
 			pose(bust, model, true)
 		end
 		pointer.Parent = tiles[index].holder
-		-- The word and the colour both say it: green PICKED is yours already, gold PICK is one tap away.
+		-- Gold PICK is one tap away; PICKED is yours already, so it is a flat white label with a tick, not a button.
+		local mine = index == chosen
+		if mine and GuiService.SelectedObject == pick.button then
+			GuiService.SelectedObject = tiles[index].button -- a gamepad can't stay on a button that just switched off
+		end
+		UiKit.setEnabled(pick.button, not mine)
 		pick.holder.Visible = model ~= nil -- nothing to pick while the character is SOON
-		pick.button.Text = if index == chosen then "PICKED" else "PICK"
-		pick.button.BackgroundColor3 = if index == chosen then Colors.Curse else Colors.Action
+		pick.button.Text = if mine then "PICKED" else "PICK"
+		pick.button.BackgroundColor3 = if mine then Colors.Text else Colors.Action
+		pick.button.TextColor3 = Colors.Ink
+		tick.Visible = mine
+		pick.button.UIPadding.PaddingLeft = UDim.new(if mine then 0.25 else 0, 0)
+		for _, raised in { pick.holder.Shadow, pick.button.Shine } do
+			raised.Visible = not mine
+		end
 	end
 	-- The page is built before layout, so the first fit uses a stale size: fit again once the stage has its own.
 	view:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
@@ -539,6 +612,8 @@ export type Store = {
 local SHELF_GAP = 0.04 -- of the column's height, between shelf buttons
 local SHELF_HOVER = 1.03 -- the usual 1.1 grows a wide shelf button past its column
 local PHONE_SHELF = 60 -- design px, the phone's shelf row height
+local PHONE_SHELF_GAP = 34 -- under it: a leaning card's SOON tag stands this far over the card's top
+local STORE_LEAN = 3 -- degrees, left and right in turn
 
 -- Store (#52): shelf buttons down the left, the open shelf's item cards on the right. A showcase for launch
 -- week: every card is marked SOON and none can be pressed, so there are no prices and no buy buttons.
@@ -575,8 +650,12 @@ function MenuPages.store(parts: Parts, body: Frame, shelves: { MenuModel.Shelf }
 			grid.CellPadding = UDim2.fromScale(gap, gap)
 			grid.CellSize = UDim2.fromScale((1 - gap * (columns - 1)) / columns, (1 - gap * (count - 1)) / count)
 			for _, row in rows do
-				row.Position = if compact then UDim2.fromOffset(0, PHONE_SHELF + 16) else UDim2.fromScale(0.4, 0)
-				row.Size = if compact then UDim2.new(1, 0, 1, -(PHONE_SHELF + 16)) else UDim2.fromScale(0.56, 1)
+				row.Position = if compact
+					then UDim2.fromOffset(0, PHONE_SHELF + PHONE_SHELF_GAP)
+					else UDim2.fromScale(0.4, 0)
+				row.Size = if compact
+					then UDim2.new(1, 0, 1, -(PHONE_SHELF + PHONE_SHELF_GAP))
+					else UDim2.fromScale(0.56, 1)
 			end
 		end,
 	}
@@ -587,15 +666,16 @@ function MenuPages.store(parts: Parts, body: Frame, shelves: { MenuModel.Shelf }
 		slab.holder.AnchorPoint = Vector2.zero
 		slab.holder.LayoutOrder = i
 		local button = slab.button :: TextButton
-		-- Same as the home words: the icon takes the left fifth, the word the rest.
+		-- Same as the menu's other icon buttons: the icon takes the left fifth, the word the rest, short of the edge.
 		local padding = button:FindFirstChildOfClass("UIPadding")
 		if padding then
-			padding.PaddingLeft = UDim.new(0.2, 0)
+			padding.PaddingLeft, padding.PaddingRight = UDim.new(0.2, 0), UDim.new(0.05, 0)
 		end
 		local icon = MenuIcons.item(button, shelf.items[1].id)
 		icon.AnchorPoint = Vector2.new(0.5, 0.5)
-		icon.Position = UDim2.fromScale(-0.125, 0.5)
-		icon.Size = UDim2.fromScale(1.2, 1.2)
+		icon.Position = UDim2.fromScale(-0.1 / 0.75, 0.5)
+		icon.SizeConstraint = Enum.SizeConstraint.RelativeXY -- on a narrow phone button the width caps it, clear of the word
+		icon.Size = UDim2.fromScale(0.26, 1.2)
 		icon.ZIndex = 2
 		store.buttons[shelf.id] = button
 
@@ -606,10 +686,12 @@ function MenuPages.store(parts: Parts, body: Frame, shelves: { MenuModel.Shelf }
 		row.Parent = body
 		-- Cards are sized as if there were at least two, so a lone card is not a giant; the row stays centred.
 		local step = 1 / math.max(#shelf.items, 2)
+		local width = step * (if #shelf.items > 2 then 0.8 else 0.9) -- leaning cards and their tags need more room in three
 		local left = (1 - step * #shelf.items) / 2
 		local color = (UiStyle.World :: any)[shelf.color]
 		for j, item in shelf.items do
-			local holder = tile(parts, item.id, row, left + step * (j - 0.5), step * 0.9, color)
+			local holder = tile(parts, item.id, row, left + step * (j - 0.5), width, color)
+			holder.Rotation = if j % 2 == 1 then -STORE_LEAN else STORE_LEAN
 			local face = holder:FindFirstChild("Face") :: TextButton
 			face.Interactable = false
 			local art = window(parts, face)
