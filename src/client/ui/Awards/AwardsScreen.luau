@@ -253,8 +253,8 @@ local function scaleOf(object: GuiObject): UIScale
 	return scale
 end
 
--- A band of light that runs over a piece now and then: a white picture of its shape, clear but for the band.
-local function shine(scene: { steps: { Step }, still: boolean }, glass: ImageLabel, from: number)
+-- A band of light that runs over a piece now and then: `glass` is white and has its shape, clear but for the band.
+local function shine(scene: { steps: { Step }, still: boolean }, glass: GuiObject, from: number)
 	glass.Name = "Shine"
 	glass.Visible = false
 	local band = Instance.new("UIGradient")
@@ -570,12 +570,11 @@ local function drawWinner(scene: Scene, mvp: AwardRules.StatLine?)
 	local cardHome = UDim2.fromScale(0.5, (big.Min.Y + big.Height / 2 - rect.Min.Y) / h)
 	local size = Vector2.new(big.Width, big.Height) * BIG_SCALE
 	if not scene.still then
-		local glass = picture("Shine", card, AwardsScreen.Parts.Card, Enum.ScaleType.Slice)
-		local scale = big.Height / AwardsLayout.CARD_HEIGHT
-		glass.SliceCenter, glass.SliceScale = CARD_MIDDLE, scale
+		local glass = plain("Shine", card, WHITE)
 		glass.AnchorPoint = CENTRE
 		glass.Position = UDim2.fromScale(0.5, 0.5)
-		glass.Size = UDim2.new(1 / BIG_SCALE.X, 2 * CARD_MARGIN * scale, 1 / BIG_SCALE.Y, 2 * CARD_MARGIN * scale)
+		glass.Size = UDim2.fromScale(0.96 / BIG_SCALE.X, 0.97 / BIG_SCALE.Y)
+		round(glass, UDim.new(0.06, 0))
 		shine(scene, glass, 2.95)
 	end
 	table.insert(scene.steps, function(t, out)
@@ -666,7 +665,9 @@ local function drawSigns(scene: Scene, mvp: AwardRules.StatLine?, winner: number
 	local signs = layer("Signs", scene.body)
 	signs.ZIndex = 3
 	table.insert(scene.steps, function(_, out)
-		signs.Position = UDim2.fromOffset(0, -0.7 * scene.safe.Y * AwardsMotion.leave(out, "Signs"))
+		local gone = AwardsMotion.leave(out, "Signs")
+		signs.Visible = gone < 1 -- or they come back down with the screen
+		signs.Position = UDim2.fromOffset(0, -0.7 * scene.safe.Y * gone)
 	end)
 
 	local title = layer("TitleSign", signs)
@@ -919,7 +920,7 @@ local function drawRewards(scene: Scene, bar: Frame, reward: AwardRules.Reward?)
 	brain.Position, brain.Size = brainHome, UDim2.fromScale(0.08, 0.6)
 	local brainSize = scaleOf(brain)
 	if reward.brainCells > 0 and not scene.still then
-		for i = 0, BRAINS - 1 do -- fly into the counter
+		for i = 0, BRAINS - 1 do -- fly into the counter, low enough to stay off the cards
 			local one = picture("Flying", strip, AwardsScreen.Parts.Brain, Enum.ScaleType.Fit)
 			one.AnchorPoint = CENTRE
 			one.Size = UDim2.fromScale(0.07, 0.52)
@@ -931,7 +932,7 @@ local function drawRewards(scene: Scene, bar: Frame, reward: AwardRules.Reward?)
 					one.Position = brainHome
 						+ UDim2.fromScale(
 							(share - 1) * (0.2 - 0.05 * i),
-							-1.1 * math.sin(math.pi * share) * (1 - 0.3 * i)
+							-0.45 * math.sin(math.pi * share) * (1 - 0.3 * i)
 						)
 					one.Rotation = 200 * (share - 1)
 				end

@@ -30,9 +30,9 @@ WinnerPose.POSES = {
 		Neck = Vector3.new(4, -22, 2), -- back to the camera
 		RightShoulder = Vector3.new(30, 0, 142),
 		RightElbow = Vector3.new(0, 0, -20),
-		LeftShoulder = Vector3.new(15, -25, -12),
-		LeftElbow = Vector3.new(130, 0, 0),
-	}, 2, 4),
+		LeftShoulder = Vector3.new(35, -10, -32),
+		LeftElbow = Vector3.new(92, 0, 0),
+	}, 8, 5),
 	Hidden = legs({
 		Root = Vector3.new(0, 20, 0),
 		Waist = Vector3.new(-24, 0, 0),
@@ -75,15 +75,15 @@ WinnerPose.POSES = {
 	}, 18, 6),
 	Punch = legs({ -- and up into the air
 		Root = Vector3.new(0, 12, 0),
-		Waist = Vector3.new(4, -2, 13),
+		Waist = Vector3.new(6, -4, 17),
 		Neck = Vector3.new(8, -14, -12),
 		RightShoulder = Vector3.new(22, 0, 138),
 		RightElbow = Vector3.new(0, 0, -26),
-		LeftShoulder = Vector3.new(5, -30, -24),
-		LeftElbow = Vector3.new(140, 0, 0),
+		LeftShoulder = Vector3.new(10, 0, -62),
+		LeftElbow = Vector3.new(80, 0, 0),
 		Cape = Vector3.new(-14, 0, 4),
 		Capehem = Vector3.new(-8, 0, 0),
-	}, 0, 4),
+	}, 8, 9),
 	Coil = legs({ -- both arms down
 		Root = Vector3.new(0, 14, 0),
 		Waist = Vector3.new(-14, 0, 0),
@@ -104,7 +104,7 @@ WinnerPose.POSES = {
 		LeftElbow = Vector3.new(0, 0, -58),
 		Cape = Vector3.new(-14, 0, 0),
 		Capehem = Vector3.new(-8, 0, 0),
-	}, 4, 8),
+	}, 8, 9),
 } :: { [string]: Pose }
 
 -- Seconds a joint comes behind the hips.
@@ -120,18 +120,27 @@ local LATE: { [string]: number } = {
 	Plume = 0.1,
 }
 
--- What moves between the cheers, breathing above all: how far, how long one swing takes, and where in it it starts.
+-- Between the cheers they dance on the spot, down in the knees on every beat: how far, how long one swing takes, and where in it it starts.
+local BEAT = 0.7 -- seconds; two to a cheer
 local ALIVE: { [string]: { turn: Vector3, period: number, phase: number } } = {
-	Waist = { turn = Vector3.new(2, 0, 0.8), period = 1.86, phase = 0 },
-	Neck = { turn = Vector3.new(-1.5, 4, 0), period = 3.1, phase = 0.2 },
-	RightShoulder = { turn = Vector3.new(0, 0, 4), period = 1.86, phase = -0.1 },
-	LeftShoulder = { turn = Vector3.new(4, 0, 0), period = 1.86, phase = -0.15 },
-	Cape = { turn = Vector3.new(-5, 0, 3), period = 1.55, phase = 0 },
-	Capehem = { turn = Vector3.new(-7, 0, 4), period = 1.55, phase = -0.2 },
+	RightHip = { turn = Vector3.new(7, 0, 0), period = BEAT, phase = 0 },
+	RightKnee = { turn = Vector3.new(-14, 0, 0), period = BEAT, phase = 0 },
+	RightAnkle = { turn = Vector3.new(7, 0, 0), period = BEAT, phase = 0 },
+	LeftHip = { turn = Vector3.new(7, 0, 0), period = BEAT, phase = 0 },
+	LeftKnee = { turn = Vector3.new(-14, 0, 0), period = BEAT, phase = 0 },
+	LeftAnkle = { turn = Vector3.new(7, 0, 0), period = BEAT, phase = 0 },
+	Waist = { turn = Vector3.new(0, 5, 5), period = 2 * BEAT, phase = 0 },
+	Neck = { turn = Vector3.new(0, -4, -6), period = 2 * BEAT, phase = -0.06 },
+	RightShoulder = { turn = Vector3.new(0, 0, 10), period = BEAT, phase = -0.1 },
+	RightElbow = { turn = Vector3.new(0, 0, -12), period = BEAT, phase = -0.2 },
+	LeftShoulder = { turn = Vector3.new(10, 0, 0), period = BEAT, phase = 0.4 },
+	LeftElbow = { turn = Vector3.new(12, 0, 0), period = BEAT, phase = 0.3 },
+	Cape = { turn = Vector3.new(-7, 0, 6), period = 2 * BEAT, phase = -0.12 },
+	Capehem = { turn = Vector3.new(-9, 0, 8), period = 2 * BEAT, phase = -0.25 },
 	Plume = { turn = Vector3.new(6, 0, 5), period = 1.3, phase = 0.4 },
 }
 
-local HOP = 0.05 -- a jump, of the body's height
+local HOP = 0.12 -- a jump, of the body's height
 
 type Copy = { part: BasePart, offset: Vector3 }
 type Link = { -- part = parent * before * the joint's turn * after
