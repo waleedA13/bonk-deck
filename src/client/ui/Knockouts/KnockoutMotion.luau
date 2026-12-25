@@ -1,7 +1,7 @@
 --!strict
 -- How the knockout pop-up and card move, pure: where each piece is `t` seconds after the slam. Offsets are in heights of
--- the thing, turns in degrees. The words stand still once they are in, all the rest stays alive until it leaves.
--- Reduced Motion never asks. Spec: tests/unit/client/ui/Knockouts/KnockoutMotion.spec.luau
+-- the thing, turns in degrees. The words, the plates and the card's gun stand still, all the rest stays alive until it
+-- leaves. Reduced Motion never asks. Spec: tests/unit/client/ui/Knockouts/KnockoutMotion.spec.luau
 
 local KnockoutMotion = {}
 

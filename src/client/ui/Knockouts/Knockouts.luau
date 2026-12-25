@@ -209,7 +209,7 @@ local function portrait(
 		return frame
 	end
 	local shadow = copy:Clone()
-	thicken(shadow, math.max(OUTLINE, 1 / math.max(box.size.Y, 1)) * tall)
+	thicken(shadow, math.max(OUTLINE, 1.1 / math.max(box.size.Y, 1)) * tall) -- 1.1: the room round the body
 	local ink = view(shadow)
 	ink.ImageColor3 = Colors.Ink
 	put(ink, box)

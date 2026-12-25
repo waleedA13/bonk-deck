@@ -128,6 +128,20 @@ describe("Knockouts.draw", function()
 		end
 	end)
 
+	it("never draws the ink thinner than a pixel, however small the face", function()
+		local frame = Knockouts.draw(holder, { kind = "Card", who = { -3 }, weaponId = "StarterPistol" }, PHONE)
+		local ink = frame:FindFirstChild("Face1") :: ViewportFrame
+		local body = ink:FindFirstChild("Body") :: ViewportFrame
+		local inked = ink:FindFirstChildOfClass("Model") :: Model
+		local shown = body:FindFirstChildOfClass("Model") :: Model
+		local head = inked:FindFirstChild("Head") :: BasePart
+		local line = (head.Size.Y - (shown:FindFirstChild("Head") :: BasePart).Size.Y) / 2
+		local camera = ink.CurrentCamera :: Camera
+		local far = (camera.CFrame.Position - head.Position).Magnitude
+		local seen = 2 * far * math.tan(math.rad(camera.FieldOfView / 2)) -- studs from the top to the bottom
+		expect(line / seen * ink.Size.Y.Offset).toBeGreaterThan(0.95)
+	end)
+
 	it("draws the lowest strip without a face", function()
 		for _, who in { { -3 }, {} } do
 			local low =
@@ -182,6 +196,7 @@ describe("Knockouts.animate", function()
 				if item:IsA("TextLabel") or item.Name == "Plate" or item.Name == "Slab" or item.Name == "Tag" then
 					local now = (item :: GuiObject).Position
 					local position = Vector2.new(now.X.Scale, now.Y.Scale) * PC
+						+ Vector2.new(now.X.Offset, now.Y.Offset)
 					expect(`{kind} {item.Name} {(position - home).Magnitude < 1}`).toBe(`{kind} {item.Name} true`)
 				end
 			end
