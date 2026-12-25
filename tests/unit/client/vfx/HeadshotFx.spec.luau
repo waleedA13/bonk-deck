@@ -1,0 +1,143 @@
+--!strict
+-- Headshots (#115): the sparks' size on screen, and when the sparks and the damage number are left out.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
+
+local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local CombatFx = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CombatFx)
+local HeadshotFx = require(StarterPlayer.StarterPlayerScripts.Client.vfx.HeadshotFx)
+local HitFeedback = require(StarterPlayer.StarterPlayerScripts.Client.vfx.HitFeedback)
+
+local describe = JestGlobals.describe
+local it = JestGlobals.it
+local expect = JestGlobals.expect
+local afterEach = JestGlobals.afterEach
+
+describe("HeadshotFx.sparkScale", function()
+	-- How far the longest spark reaches from the top of the head, in px.
+	local function reach(viewportY: number, depth: number, mine: boolean, fov: number?): number
+		local degrees = fov or 70
+		local perStud = viewportY / (2 * depth * math.tan(math.rad(degrees) / 2))
+		return HeadshotFx.sparkScale(viewportY, depth, degrees, mine) * CombatFx.SPARK_REACH * perStud
+	end
+
+	it("never fills the screen, however close the head is", function()
+		for _, viewportY in { 320, 338, 736, 1080 } do
+			for _, depth in { 0.5, 1.6, 3, 6, 15, 107 } do
+				expect(reach(viewportY, depth, true) <= 0.321 * viewportY).toBe(true)
+			end
+		end
+	end)
+
+	it("shows your own hit past the X from across the map (107 studs is 30 m), scoped or not", function()
+		for _, depth in { 25, 50, 107, 200 } do
+			for _, fov in { 35, 70 } do
+				for _, viewportY in { 338, 390, 430, 1080 } do
+					expect(reach(viewportY, depth, true, fov) > 1.5 * HitFeedback.MARKER_SIZE).toBe(true)
+				end
+			end
+		end
+	end)
+
+	it("is half again life size in between, and far away for a hit you only watch", function()
+		expect(HeadshotFx.sparkScale(1080, 15, 70, true)).toBeCloseTo(1.5)
+		expect(HeadshotFx.sparkScale(1080, 107, 70, false)).toBeCloseTo(1.5)
+	end)
+
+	it("falls back to life size for a head behind the camera or a broken view", function()
+		for _, depth in { 0, -5, 0 / 0, math.huge } do
+			expect(HeadshotFx.sparkScale(1080, depth, 70, true)).toBe(1)
+		end
+		expect(HeadshotFx.sparkScale(0, 20, 70, true)).toBe(1)
+	end)
+end)
+
+describe("HeadshotFx on a head", function()
+	local made: { Instance } = {}
+	local cameraHome: CFrame? = nil
+
+	local function target(): Model
+		if workspace.CurrentCamera == nil then
+			local new = Instance.new("Camera")
+			new.Parent = workspace
+			local world: any = workspace
+			world.CurrentCamera = new
+		end
+		local camera = workspace.CurrentCamera :: Camera
+		cameraHome = cameraHome or camera.CFrame
+		camera.CFrame = CFrame.new(0, 5000, 0) -- clear of the map
+		local model = Instance.new("Model")
+		local head = Instance.new("Part")
+		head.Name = "Head"
+		head.Anchored = true
+		head.CFrame = camera.CFrame * CFrame.new(0, 0, -20)
+		head.Parent = model
+		model.Parent = workspace
+		table.insert(made, model)
+		return model
+	end
+
+	afterEach(function()
+		HeadshotFx.reset()
+		CombatFx.reset()
+		if cameraHome then
+			-- Every spec shares this camera: left up here, effects that skip far targets drew nothing (ShieldPopFx).
+			(workspace.CurrentCamera :: Camera).CFrame = cameraHome
+			cameraHome = nil
+		end
+		for _, thing in made do
+			thing:Destroy()
+		end
+		table.clear(made)
+	end)
+
+	it("starts the sparks at the top of the head, so they grow with a Melon Head", function()
+		local model = target()
+		local head = (model :: any).Head :: BasePart
+		head.Size = Vector3.new(2.4, 2.4, 2.4)
+		expect(HeadshotFx.sparks(model, true)).toBe(true)
+		local at = (CombatFx.lastRig("Headshot") :: any).part.Position - head.Position
+		expect(at.Y > 0.8 and at.Y < 1.2).toBe(true)
+	end)
+
+	it("draws nothing over a head hidden behind cover, so it never gives away where a player hides", function()
+		local model = target()
+		local wall = Instance.new("Part")
+		wall.Anchored = true
+		wall.Size = Vector3.new(6, 6, 1)
+		wall.CFrame = (workspace.CurrentCamera :: Camera).CFrame * CFrame.new(0, 0, -10)
+		wall.Parent = workspace
+		table.insert(made, wall)
+		task.wait()
+		expect(HeadshotFx.number(model, "30")).toBe(false)
+		expect(HeadshotFx.sparks(model, false)).toBe(false)
+		wall:Destroy()
+		task.wait()
+		expect(HeadshotFx.sparks(model, false)).toBe(true) -- the same head in the open
+	end)
+
+	it("draws nothing when the camera is inside the head: you are spectating the player who got hit", function()
+		local model = target()
+		local head = (model :: any).Head :: BasePart
+		head.CFrame = (workspace.CurrentCamera :: Camera).CFrame * CFrame.new(0, 0, -0.3) -- they moved since that frame
+		expect(HeadshotFx.number(model, "30")).toBe(false)
+		expect(HeadshotFx.sparks(model, false)).toBe(false)
+	end)
+
+	it("restarts on the same target, even while the last number is fading out", function()
+		local model = target()
+		expect(HeadshotFx.number(model, "30")).toBe(true)
+		task.wait(0.55) -- the exit runs from 0.5 to 0.66 s
+		expect(HeadshotFx.number(model, "30")).toBe(true)
+		task.wait(0.2) -- past the first exit's end, well before the second's start
+		local folder = workspace:FindFirstChild(HeadshotFx.FOLDER_NAME) :: Folder
+		local shown = 0
+		for _, gui in folder:GetChildren() do
+			if (gui :: BillboardGui).Enabled then
+				shown += 1
+				expect(((gui :: any).Number :: TextLabel).TextTransparency).toBe(0)
+			end
+		end
+		expect(shown).toBe(1)
+	end)
+end)

@@ -105,6 +105,14 @@ describe("PistolFx hits", function()
 		expect(#shown("Hit")).toBe(0)
 	end)
 
+	it("leaves a headshot to its sparks (#115), and shows the star only when they could not play", function()
+		local head = hit("StarterPistol", ME, OTHER, Vector3.new(0, 5, -40))
+		expect(CombatFx.playHit(head, ME, Vector3.zero, false, false, true)).toBe(true) -- true: it still sounds
+		expect(#shown("Hit")).toBe(0)
+		expect(CombatFx.playHit(head, ME, Vector3.zero, false, false, false)).toBe(true) -- a wall hides the head
+		expect(#shown("Hit")).toBe(1)
+	end)
+
 	it("draws the star in screen pixels, so it is the same size at 130 studs as up close", function()
 		local sizes = {}
 		for _, distance in { 5, 130 } do
