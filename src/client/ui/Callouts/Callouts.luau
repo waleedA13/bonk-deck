@@ -119,8 +119,7 @@ local function showCaption(event: string, text: string)
 	local crosshair = math.huge
 	local camera = Workspace.CurrentCamera
 	if camera then
-		-- GUI space starts under the top bar (GetGuiInset), the crosshair is the viewport's centre.
-		crosshair = camera.ViewportSize.Y / 2 - GuiService:GetGuiInset().Y - screen.AbsolutePosition.Y
+		crosshair = CalloutRules.crosshair(camera, screen.AbsolutePosition.Y)
 	end
 	local anchor, x, top = CalloutRules.place(event, fit, crosshair)
 	frame.AnchorPoint = Vector2.new(anchor, 0)
@@ -167,6 +166,11 @@ local function showNext()
 		showNext()
 	end)
 	showCaption(event, line.text)
+end
+
+-- Built up front, empty, so the menu finds it to hide it (MenuController.showMatch).
+function Callouts.start()
+	buildGui()
 end
 
 -- Queue a callout (a CalloutRules.LINES event); it shows now if none is up, or if the one that is up gives way.
