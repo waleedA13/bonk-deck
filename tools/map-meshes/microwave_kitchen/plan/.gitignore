@@ -1,0 +1,3 @@
+# made by all.sh; bots.json next to it is kept, because make_graybox.py reads it
+__pycache__/
+out/
