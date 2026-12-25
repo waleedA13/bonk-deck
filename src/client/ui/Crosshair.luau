@@ -22,8 +22,12 @@ local OUTLINE = 1.5
 local MARK = 2 * (GAP + LENGTH)
 
 -- Touch only. Gamepad stays off until Studio shows whether Roblox draws its own dot there (#254, step 1).
-function Crosshair.shows(input: Enum.PreferredInput, weaponShown: boolean, shooting: boolean): boolean
+function Crosshair.shows(input: Enum.PreferredInput, weaponShown: boolean, shooting: boolean, _voting: boolean): boolean
 	return input == Enum.PreferredInput.Touch and weaponShown and shooting
+end
+
+function Crosshair.voting(_playerGui: Instance): boolean
+	return false
 end
 
 function Crosshair.build(): ScreenGui
@@ -69,7 +73,7 @@ function Crosshair.start()
 	-- Off behind the main menu, Settings and LEAVE THE MATCH?.
 	local combat = CombatInput.get().Fire.Parent :: InputContext
 	RunService.Heartbeat:Connect(function()
-		local on = Crosshair.shows(UserInputService.PreferredInput, Viewmodel.isShown(), combat.Enabled)
+		local on = Crosshair.shows(UserInputService.PreferredInput, Viewmodel.isShown(), combat.Enabled, false)
 		if gui.Enabled ~= on then
 			gui.Enabled = on
 		end

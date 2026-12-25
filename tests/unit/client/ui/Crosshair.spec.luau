@@ -8,6 +8,7 @@ local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local Client = StarterPlayer.StarterPlayerScripts.Client
 local Crosshair = require(Client.ui.Crosshair)
+local MapVoteScreen = require(Client.ui.MapVote.MapVoteScreen)
 local HitFeedback = require(Client.vfx.HitFeedback)
 
 local describe = JestGlobals.describe
@@ -20,23 +21,39 @@ local Input = Enum.PreferredInput
 
 describe("Crosshair.shows", function()
 	it("shows on touch while the held weapon shows and shooting is on", function()
-		expect(Crosshair.shows(Input.Touch, true, true)).toBe(true)
+		expect(Crosshair.shows(Input.Touch, true, true, false)).toBe(true)
 	end)
 
 	it("hides with the held weapon: knocked out, ragdolled, draft, match end, spectating", function()
-		expect(Crosshair.shows(Input.Touch, false, true)).toBe(false)
+		expect(Crosshair.shows(Input.Touch, false, true, false)).toBe(false)
 	end)
 
 	it("hides while shooting is off: main menu, Settings, LEAVE THE MATCH?", function()
-		expect(Crosshair.shows(Input.Touch, true, false)).toBe(false)
+		expect(Crosshair.shows(Input.Touch, true, false, false)).toBe(false)
+	end)
+
+	it("hides behind the map vote, whose winner stays up after the next warm-up has begun", function()
+		expect(Crosshair.shows(Input.Touch, true, true, true)).toBe(false)
 	end)
 
 	it("never shows on mouse and keyboard, where the cursor does this job", function()
-		expect(Crosshair.shows(Input.KeyboardAndMouse, true, true)).toBe(false)
+		expect(Crosshair.shows(Input.KeyboardAndMouse, true, true, false)).toBe(false)
 	end)
 
 	it("stays off on gamepad until Studio shows whether Roblox draws its own dot there", function()
-		expect(Crosshair.shows(Input.Gamepad, true, true)).toBe(false)
+		expect(Crosshair.shows(Input.Gamepad, true, true, false)).toBe(false)
+	end)
+end)
+
+describe("Crosshair.voting", function()
+	it("is true only while the real map vote screen is up", function()
+		local playerGui = Instance.new("Folder")
+		expect(Crosshair.voting(playerGui)).toBe(false)
+		local vote = MapVoteScreen.new(playerGui, function() end, true)
+		expect(Crosshair.voting(playerGui)).toBe(false)
+		vote.gui.Enabled = true
+		expect(Crosshair.voting(playerGui)).toBe(true)
+		playerGui:Destroy()
 	end)
 end)
 
