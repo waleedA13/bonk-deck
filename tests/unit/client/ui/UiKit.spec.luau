@@ -307,6 +307,17 @@ describe("UiKit.card", function()
 			end
 		end)
 
+		it("warms the pictures that show for a moment too, and skips one with no id yet", function()
+			UiKit.warmPictures(root, { "rbxassetid://4", "" })
+			local moments = {}
+			for _, piece in child(root, "CardPictures"):GetChildren() do
+				if piece.Name == "Moment" then
+					table.insert(moments, (piece :: ImageLabel).Image)
+				end
+			end
+			expect(moments).toEqual({ "rbxassetid://4" })
+		end)
+
 		it("starts a card with its picture once that is warm", function()
 			UiKit.CARD_PICTURES.Rare = "rbxassetid://1" -- what is warm stays so for the whole file: an id of its own
 			UiKit.fetch = function(picture)
