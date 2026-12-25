@@ -230,6 +230,14 @@ describe("KnockoutLayout.textSize", function()
 		expect(KnockoutLayout.textSize(LONG, { position = Vector2.zero, size = Vector2.new(30, 40) })).toBe(MIN_TEXT)
 	end)
 
+	it("shrinks a name in wide letters more than one in narrow letters", function()
+		local part = { position = Vector2.zero, size = Vector2.new(200, 40) }
+		for _, wide in { "WWWWWWWW", string.rep(utf8.char(0x6F22), 8) } do
+			expect(8 * KnockoutLayout.textSize(wide, part)).toBeLessThanOrEqual(200) -- they are about as wide as high
+		end
+		expect(KnockoutLayout.textSize("nnnnnnn", part)).toBe(40)
+	end)
+
 	it("takes an empty or broken name", function()
 		local part = { position = Vector2.zero, size = Vector2.new(200, 40) }
 		expect(KnockoutLayout.textSize("", part)).toBe(40)

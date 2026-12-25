@@ -53,6 +53,26 @@ local function empty(name: string, parent: Instance): Frame
 	return frame
 end
 
+-- A copy of weapon `id` to show, without its scripts. Nil: nothing to show for that id.
+function WeaponBar.model(id: string): Model?
+	local folder = ReplicatedStorage:FindFirstChild("Weapons")
+	local source = folder and folder:FindFirstChild(id)
+	local model: Model
+	if source and source:IsA("Model") then
+		model = source:Clone()
+	elseif id == WeaponConfig.DefaultWeaponId then
+		model = StandInPistol.model() -- #177: until #176's pistol is in ReplicatedStorage.Weapons
+	else
+		return nil
+	end
+	for _, d in model:GetDescendants() do
+		if d:IsA("BaseScript") then
+			d:Destroy()
+		end
+	end
+	return model
+end
+
 -- A side-on picture of the weapon's real model, barrel to the left. Drawn once; the ViewportFrame only redraws
 -- when its contents change.
 function WeaponBar.picture(id: string, parent: Instance): ViewportFrame
@@ -64,20 +84,9 @@ function WeaponBar.picture(id: string, parent: Instance): ViewportFrame
 	viewport.LightColor = Color3.new(1, 1, 1)
 	viewport.LightDirection = Vector3.new(0.4, -1, -0.6)
 	viewport.Parent = parent
-	local folder = ReplicatedStorage:FindFirstChild("Weapons")
-	local source = folder and folder:FindFirstChild(id)
-	local model: Model
-	if source and source:IsA("Model") then
-		model = source:Clone()
-	elseif id == WeaponConfig.DefaultWeaponId then
-		model = StandInPistol.model() -- #177: until #176's pistol is in ReplicatedStorage.Weapons
-	else
+	local model = WeaponBar.model(id)
+	if not model then
 		return viewport
-	end
-	for _, d in model:GetDescendants() do
-		if d:IsA("BaseScript") then
-			d:Destroy()
-		end
 	end
 	model.Parent = viewport
 	local box, size = model:GetBoundingBox()

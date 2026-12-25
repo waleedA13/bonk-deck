@@ -18,6 +18,7 @@ local UiKit = require(script.Parent.Parent.UiKit)
 local WeaponBar = require(script.Parent.Parent.WeaponBar)
 local KnockoutLayout = require(script.Parent.KnockoutLayout)
 local KnockoutMotion = require(script.Parent.KnockoutMotion)
+local KnockoutPose = require(script.Parent.KnockoutPose)
 local KnockoutRules = require(script.Parent.KnockoutRules)
 
 local Knockouts = {}
@@ -29,7 +30,8 @@ local CENTRE = Vector2.new(0.5, 0.5)
 local POP_UP_SECONDS = 0.97 -- slam and hold, before it leaves
 local LOOSE = 0.26 -- a loose star's size, in bursts
 local FACE_VIEW = 1.35 -- heads high: the head alone, a plume or a hat is part of it
-local BODY_VIEW = 2.6 -- heads high: head and shoulders
+local BODY_VIEW = 2.1 -- heads high: head, shoulders and the gun they hold up
+local STROKE = 0.08 -- the killer's name: its ink outline, in text sizes
 local OUTLINE = 1.12 -- how much bigger the ink behind a character is
 
 -- R15's parts under the head: left out of a face, or it ends in a sliced off pair of shoulders.
@@ -139,9 +141,16 @@ local function words(name: string, parent: Instance, text: string, box: Knockout
 	return label
 end
 
--- A still copy of their body from the front left with a thick ink outline, `heads` heads high; their picture when the
--- body is gone. The camera follows the head, so a body that is already falling over still shows its face.
-local function portrait(name: string, parent: Instance, id: number, box: KnockoutLayout.Box, heads: number)
+-- A still copy of their body from their front right, so they look at the words, with a thick ink outline, `heads` heads
+-- high and with `weaponId` in their hands; their picture when the body is gone. The camera follows the head, so a body that is already falling over still shows its face.
+local function portrait(
+	name: string,
+	parent: Instance,
+	id: number,
+	box: KnockoutLayout.Box,
+	heads: number,
+	weaponId: string?
+)
 	local model = Fighters.find(id)
 	if not (model and model:FindFirstChild("Head")) then
 		Fighters.headshot(picture(name, parent, "", box), id, 150)
@@ -152,16 +161,25 @@ local function portrait(name: string, parent: Instance, id: number, box: Knockou
 	local copy = model:Clone()
 	model.Archivable = archivable
 	for _, item in copy:GetDescendants() do
-		if item:IsA("LuaSourceContainer") or item:IsA("ForceField") or (heads == FACE_VIEW and BODY[item.Name]) then
+		if
+			item:IsA("LuaSourceContainer")
+			or item:IsA("ForceField")
+			or item:IsA("Sound")
+			or (heads == FACE_VIEW and BODY[item.Name])
+		then
 			item:Destroy()
 		end
 	end
 	local head = copy:FindFirstChild("Head") :: BasePart
+	local gun = if weaponId then WeaponBar.model(weaponId) else nil
+	if gun and not KnockoutPose.hold(copy, gun, head) then
+		gun:Destroy()
+	end
 	local fieldOfView = 30
 	local tall = head.Size.Y * heads
 	local distance = tall / 2 / math.tan(math.rad(fieldOfView / 2)) * 1.1
 	local focus = Vector3.new(0, -(heads - FACE_VIEW) / 2 * head.Size.Y, 0) -- lower when more than the head shows
-	local towards = Vector3.new(-0.3, 0.1, -1).Unit * distance
+	local towards = Vector3.new(if heads == FACE_VIEW then 0.3 else 0.5, 0.1, -1).Unit * distance
 	local function view(body: Model, from: Vector3): ViewportFrame
 		local frame = Instance.new("ViewportFrame")
 		frame.Name = name
@@ -179,9 +197,9 @@ local function portrait(name: string, parent: Instance, id: number, box: Knockou
 	put(ink, box)
 	local body = view(copy, towards)
 	body.Name = "Body"
-	body.Ambient = Color3.fromRGB(205, 205, 215) -- a little shade on one side, or the flat colours read as paper
-	body.LightColor = Color3.fromRGB(110, 110, 100)
-	body.LightDirection = head.CFrame:VectorToWorldSpace(Vector3.new(0.7, -0.8, 0.8))
+	body.Ambient = Color3.fromRGB(225, 225, 235) -- a little shade on one side, or the flat colours read as paper
+	body.LightColor = Color3.fromRGB(150, 150, 140) -- strong: a dark helmet read as a blob on the burst
+	body.LightDirection = head.CFrame:VectorToWorldSpace(Vector3.new(-0.7, -0.8, 0.8))
 	body.Size = UDim2.fromScale(1, 1)
 	body.Parent = ink
 	ink.Parent = parent
@@ -215,13 +233,24 @@ local function drawCard(frame: Frame, show: KnockoutRules.Show, size: Vector2)
 	plate("Plate", frame, parts.Plate)
 	picture("Burst", frame, Knockouts.Images.Card, parts.Burst)
 	if id then
-		portrait("Face1", frame, id, parts.Face1, if parts.GunName then BODY_VIEW else FACE_VIEW)
+		portrait(
+			"Face1",
+			frame,
+			id,
+			parts.Face1,
+			if parts.GunName then BODY_VIEW else FACE_VIEW,
+			parts.GunName and weaponId
+		)
 	else
 		picture("Nobody", frame, Knockouts.Images.Star, parts.Face1)
 	end
 	local title = KnockoutRules.words(show)
 	local name = if id then nameOf(id) elseif weaponId then KnockoutRules.gun(weaponId) else title
-	words("Name", frame, name, parts.Name, Colors.Text)
+	local label = words("Name", frame, name, parts.Name, Colors.Text)
+	local stroke = label:FindFirstChildOfClass("UIStroke")
+	if stroke then
+		stroke.Thickness = math.max(stroke.Thickness, label.TextSize * STROKE)
+	end
 	if id or weaponId then
 		plate("Tag", frame, parts.Tag).ImageColor3 = Colors.Danger
 		words("Words", frame, title, parts.Words, Colors.Ink)
@@ -342,6 +371,12 @@ local function leave()
 	end
 end
 
+-- The menu turns the Hud off.
+local function behindMenu(): boolean
+	local hud = Players.LocalPlayer.PlayerGui:FindFirstChild("Hud")
+	return hud ~= nil and hud:IsA("ScreenGui") and not hud.Enabled
+end
+
 -- Slams `show` in, over whatever is up. Reduced Motion: it is just there, for as long.
 local function slam(screen: ScreenGui, show: KnockoutRules.Show)
 	Knockouts.hide()
@@ -378,7 +413,7 @@ local function slam(screen: ScreenGui, show: KnockoutRules.Show)
 	move(0, new.hold)
 	new.step = RunService.PreRender:Connect(function()
 		local t = os.clock() - new.started
-		if t >= new.hold + KnockoutMotion.OUT_SECONDS then
+		if t >= new.hold + KnockoutMotion.OUT_SECONDS or behindMenu() then
 			Knockouts.hide()
 		else
 			move(t, new.hold)
@@ -422,9 +457,8 @@ function Knockouts.start()
 		end)
 		Remotes.Knockout.OnClientEvent:Connect(function(payload: unknown)
 			local show = KnockoutRules.knockout(state, payload, player.UserId, os.clock())
-			-- Rules first, so a knockout behind the menu still counts for a double. The menu turns the Hud off.
-			local hud = player.PlayerGui:FindFirstChild("Hud")
-			if show and not (hud and hud:IsA("ScreenGui") and not hud.Enabled) then
+			-- Rules first, so a knockout behind the menu still counts for a double.
+			if show and not behindMenu() then
 				slam(screen, show)
 			end
 		end)

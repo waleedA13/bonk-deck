@@ -119,8 +119,9 @@ describe("Knockouts.animate", function()
 			move(0, HOLD)
 			move(0.85, HOLD)
 			for item, home in at do
-				if item:IsA("TextLabel") then
-					local position = Vector2.new(item.Position.X.Scale, item.Position.Y.Scale) * PC
+				if item:IsA("TextLabel") or item.Name == "Plate" or item.Name == "Slab" or item.Name == "Tag" then
+					local now = (item :: GuiObject).Position
+					local position = Vector2.new(now.X.Scale, now.Y.Scale) * PC
 					expect(`{kind} {item.Name} {(position - home).Magnitude < 1}`).toBe(`{kind} {item.Name} true`)
 				end
 			end

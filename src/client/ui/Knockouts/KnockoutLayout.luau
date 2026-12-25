@@ -31,7 +31,8 @@ local CARD_SHAPE = 3.4 -- its width over its height
 local LEAN = 4 -- degrees
 local LEAN_FROM = 120 -- px: a lower box stays level, its corners would lean out over the crosshair's side or the timer
 
-KnockoutLayout.LETTER = 0.56 -- a FredokaOne letter's width over the text size: 0.52 in capitals, and some air
+KnockoutLayout.LETTER = 0.53 -- a FredokaOne letter's width over the text size: 0.52 in capitals
+local WIDE = 1.9 -- letters: how much an M, a W or a Chinese, Japanese or Korean character takes
 
 -- Whole pixels, rounded inwards: UDim offsets can't hold half of one.
 local function box(left: number, top: number, right: number, bottom: number): Box
@@ -101,8 +102,8 @@ function KnockoutLayout.popUpParts(kind: string, size: Vector2): Parts
 		local slab = plate(0.24, 0.5, 0.96, 0)
 		return {
 			Burst = part(origin, square, -0.08, -0.06, 1.92, 0.94),
-			Face1 = part(origin, square, 0.76, 0, 1.34, 0.58),
-			Face2 = part(origin, square, 0.2, 0.02, 0.76, 0.58),
+			Face1 = part(origin, square, 0.72, 0, 1.38, 0.66), -- their chins are behind the slab
+			Face2 = part(origin, square, 0.1, 0.02, 0.72, 0.64),
 			Slab = slab,
 			Words = inset(slab),
 			Slashes = plate(1.3, 0.9, 1.04, -0.02),
@@ -114,7 +115,7 @@ function KnockoutLayout.popUpParts(kind: string, size: Vector2): Parts
 	local slab, tag = plate(0.8, 0.08, 0.56, 0), plate(0.88, 0.55, 0.97, 0.08)
 	return {
 		Burst = if head then part(origin, square, -0.1, -0.06, 1.25, 1.02) else part(origin, square, -0.06, 0, 1.09, 1),
-		Face1 = part(origin, square, 0.1, 0.1, 0.9, 0.9),
+		Face1 = part(origin, square, 0, 0, 1, 1),
 		Slab = slab,
 		Words = inset(slab),
 		Tag = tag,
@@ -134,18 +135,18 @@ function KnockoutLayout.cardParts(size: Vector2): Parts
 		-- At the bottom, over the spectating bar, raised by what the leaning left end and the burst's spikes hang down.
 		local hang = width / 2 * math.sin(math.rad(LEAN)) + scale.Y * 0.04
 		local origin = Vector2.new(0, size.Y - scale.Y - hang)
-		local tag, gunPlate = part(origin, scale, 0.4, 0.17, 0.6, 0.35), part(origin, scale, 0.04, 0.74, 0.84, 0.95)
+		local tag, gunPlate = part(origin, scale, 0.4, 0.09, 0.63, 0.31), part(origin, scale, 0.04, 0.74, 0.92, 0.97)
 		return {
 			Lines = part(origin, scale, -0.06, 0.19, 0.42, 0.7), -- its flat end runs off the screen
 			Plate = part(origin, scale, 0.13, 0.18, 1, 0.82),
 			Burst = part(origin, scale, 0.05, -0.02, 0.36, 1.03),
-			Face1 = part(origin, scale, 0.08, -0.02, 0.36, 0.9), -- its cut lower edge is behind the slab
+			Face1 = part(origin, scale, 0.02, -0.04, 0.42, 0.94), -- its cut lower edge is behind the slab
 			Tag = tag,
 			Words = inset(tag),
-			Name = part(origin, scale, 0.4, 0.36, 0.86, 0.67),
+			Name = part(origin, scale, 0.4, 0.32, 0.92, 0.71),
 			GunPlate = gunPlate,
-			Gun = part(origin, scale, 0.04, 0.6, 0.39, 1.03),
-			GunName = part(origin, scale, 0.41, 0.765, 0.8, 0.925),
+			Gun = part(origin, scale, 0.31, 0.72, 0.46, 1),
+			GunName = part(origin, scale, 0.47, 0.765, 0.89, 0.945),
 			Star = part(origin, scale, 0.33, 0.12, 0.38, 0.29),
 			Sparkle = part(origin, scale, 0.83, 0.24, 0.87, 0.4),
 		}
@@ -181,7 +182,15 @@ end
 
 -- The text size that fits `text` in one line of `into`, never under UiStyle.MinText.
 function KnockoutLayout.textSize(text: string, into: Box): number
-	local letters = math.max(utf8.len(text) or #text, 1)
+	local letters = 0
+	if utf8.len(text) then
+		for _, code in utf8.codes(text) do
+			letters += if code > 0x2E7F or string.find("MWmw", utf8.char(code), 1, true) then WIDE else 1
+		end
+	else
+		letters = #text
+	end
+	letters = math.max(letters, 1)
 	return math.floor(math.max(math.min(into.size.Y, into.size.X / letters / KnockoutLayout.LETTER), UiStyle.MinText))
 end
 
