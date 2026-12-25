@@ -4,7 +4,7 @@
 --   Join:  DraftService.enter (a fresh start, no leftover cards), then RoundService.enterMatch (spawns now in the
 --          Intermission, else plays from the next round).
 --   Leave: RoundService.leaveMatch (the leaving listeners hand the slot to a bot first, #22, then the character
---          goes), then the draft and combat forget the player, as they do on PlayerRemoving.
+--          goes), then the draft, the hands and combat forget the player, as they do on PlayerRemoving.
 -- A refusal sends nothing back. Refusals other than repeats are counted per player and logged once on leave. The
 -- client learns the result from the Player attribute `InMatch`. A valid request over the rate limit isn't lost: the
 -- latest one is kept and applied once the player's window reopens (still at most RequestsPerSecond changes a
@@ -17,6 +17,7 @@ local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
 local CombatService = require(script.Parent.Parent.Combat.CombatService)
 local DraftService = require(script.Parent.Parent.Draft.DraftService)
+local HandService = require(script.Parent.Parent.Hands.HandService)
 local MatchEntry = require(script.Parent.MatchEntry)
 local RoundService = require(script.Parent.RoundService)
 
@@ -55,6 +56,7 @@ function MatchEntryService.request(
 	elseif action == "Leave" then
 		RoundService.leaveMatch(player)
 		DraftService.forget(player.UserId)
+		HandService.forget(player.UserId)
 		CombatService.forget(player :: any, true) -- keeps the card weapon for this match (#162, #177)
 	elseif reason == "BadPayload" or reason == "RateLimited" then
 		-- counted apart: a bad payload is never an honest client, a burst over the limit can be
