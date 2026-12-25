@@ -28,6 +28,7 @@ HitFeedback.BADGE_GUI_NAME = "BonkHeadshotBadge"
 HitFeedback.FLASH_NAME = "BonkHitFlash"
 HitFeedback.SHAKE_BIND = "BonkHitShake"
 HitFeedback.MARKER_SIZE = 34 -- px, the X at rest
+HitFeedback.SHORT_MARKER = 0.7 -- times that on a phone, where the full X covers a far target's head
 -- Uploaded hitmarker.png id (white spikes, ink outline; tinted gold on the finisher). Empty: four drawn bars.
 HitFeedback.MARKER_IMAGE = ""
 HitFeedback.MARKER_HOLD = 0.16 -- s before the marker fades
@@ -146,6 +147,11 @@ local function fadeMarker(instance: Instance, info: TweenInfo, goal: { [string]:
 	tween:Play()
 end
 
+-- The X's size at rest on a view this many px tall.
+function HitFeedback.markerScale(viewportY: number): number
+	return if viewportY < HeadshotFx.SHORT_SCREEN then HitFeedback.SHORT_MARKER else 1
+end
+
 function HitFeedback.showMarker(tier: HitFeel.Tier, headshot: boolean?)
 	local frame, scale = buildMarker()
 	-- The Chicken Blaster hits every 0.25 s and a marker lasts 0.26 s: a running fade would hide the new one.
@@ -174,13 +180,14 @@ function HitFeedback.showMarker(tier: HitFeel.Tier, headshot: boolean?)
 	frame.Visible = true
 	markerToken += 1
 	local token = markerToken
+	local rest = HitFeedback.markerScale((gui :: ScreenGui).AbsoluteSize.Y)
 	if GuiService.ReducedMotionEnabled then
-		scale.Scale = 1
+		scale.Scale = rest
 	else
 		-- Squash in big, then pop back to rest (Back ease overshoots a touch: the sticker "slap").
-		scale.Scale = tier.marker
-		TweenService:Create(scale, TweenInfo.new(0.12, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 })
-			:Play()
+		scale.Scale = tier.marker * rest
+		local pop = TweenInfo.new(0.12, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+		TweenService:Create(scale, pop, { Scale = rest }):Play()
 	end
 	task.delay(HitFeedback.MARKER_HOLD, function()
 		if token ~= markerToken then
