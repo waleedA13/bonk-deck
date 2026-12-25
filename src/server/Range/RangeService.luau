@@ -259,8 +259,7 @@ function RangeService.start()
 		end
 	end)
 	Remotes.OpenPracticeRange.OnServerEvent:Connect(function() end) -- already here: dropped
-	-- There is no match here: the main menu (which still opens in the range, HANDOFF Known issues) sends SetReady on
-	-- open and PLAY. Dropped, so the requests don't queue.
+	-- No match and no main menu here (#258): only a changed client sends SetReady. Dropped, so requests don't queue.
 	Remotes.SetReady.OnServerEvent:Connect(function() end)
 
 	for _, rack in CollectionService:GetTagged(RACK_TAG) do

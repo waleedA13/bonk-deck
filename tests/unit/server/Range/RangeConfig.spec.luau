@@ -31,6 +31,11 @@ describe("RangeConfig", function()
 		end
 	end)
 
+	it("sets the flag the client reads to keep the main menu and the match HUD closed", function()
+		-- MenuController, HudController and RangeEntry each spell this Workspace attribute out
+		expect(RangeConfig.StudioFlag).toBe("PracticeRange")
+	end)
+
 	it("spawns players with the default weapon, so the starter pistol (#177) takes over by itself", function()
 		expect(RangeConfig.SpawnWeapon).toBe(WeaponConfig.DefaultWeaponId)
 	end)
