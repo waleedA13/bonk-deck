@@ -232,6 +232,7 @@ describe("LauncherFx", function()
 		local goo = (LauncherFx.rigOf("SpecLauncher") :: any).goo
 		LauncherFx.step(102.62)
 		expect(goo.wave).toBeNil()
+		expect(goo.share).toBe(0) -- so the drops tear off the mound, not out of the air
 		expect(goo.puddle.Transparency).toBe(0)
 	end)
 

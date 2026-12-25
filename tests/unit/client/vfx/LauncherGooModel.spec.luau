@@ -209,6 +209,10 @@ describe("LauncherGooModel.wave", function()
 			planted = foot
 		end
 		expect((planted :: Vector3).Magnitude).toBeLessThan(2)
+		for step = 5, 20 do -- and no wider than the puddle it stands in
+			local wide = (Goo.wave(step / 100, 1) :: any).size.X
+			expect(wide).toBeLessThan(Goo.puddle(step / 100, false).size.X)
+		end
 	end)
 
 	it("stands taller than a player for under 0.2 s", function()
@@ -237,7 +241,7 @@ end)
 describe("LauncherGooModel.view", function()
 	-- Which way the wave and drop 1 stand, so the camera can be put in front of or behind them.
 	local wave = (Goo.wave(0.12, 1) :: any).offset
-	local drop = (Goo.drop(1, 1.2, true, false) :: any).offset
+	local drop = (Goo.drop(1, 1.2, true, false, 1) :: any).offset
 	local toWave, toDrop = Vector3.new(wave.X, 0, wave.Z).Unit, drop.Unit
 
 	it("hides what stands between a near camera and the landing, and shows everything from far away", function()
@@ -284,7 +288,7 @@ describe("LauncherGooModel.drop", function()
 	it("never reaches past the server's ring", function()
 		for i = 1, Goo.DROPS do
 			for step = 0, 120 do
-				local blob = Goo.drop(i, step / 100, true, false)
+				local blob = Goo.drop(i, step / 100, true, false, 1)
 				expect(if blob then ballReach(blob) else 0).toBeLessThanOrEqual(RADIUS)
 			end
 		end
@@ -294,8 +298,8 @@ describe("LauncherGooModel.drop", function()
 		for i = 1, Goo.DROPS do
 			local longest, shortest = 0, math.huge
 			for step = 80, 660 do
-				local blob = Goo.drop(i, step / 1000, true, false) :: any
-				local later = Goo.drop(i, step / 1000 + 0.001, true, false) :: any
+				local blob = Goo.drop(i, step / 1000, true, false, 1) :: any
+				local later = Goo.drop(i, step / 1000 + 0.001, true, false, 1) :: any
 				if blob and (later == nil or later.offset.Y < 0.01) then
 					break -- on the floor
 				elseif blob then
@@ -312,7 +316,7 @@ describe("LauncherGooModel.drop", function()
 	it("throws none across the wave's face: a drop in front of it looks like an eye", function()
 		local face = (Goo.wave(0.12, 1) :: any).along
 		for i = 1, Goo.DROPS do
-			local down = (Goo.drop(i, 0.21, true, false) or Goo.drop(i, 0.25, true, false)) :: any
+			local down = (Goo.drop(i, 0.21, true, false, 1) or Goo.drop(i, 0.25, true, false, 1)) :: any
 			expect(Vector3.new(down.offset.X, 0, down.offset.Z).Unit:Dot(face)).toBeLessThan(0.75)
 		end
 	end)
@@ -320,10 +324,10 @@ describe("LauncherGooModel.drop", function()
 	it("comes in three sizes, long rather than round, and some still fall when the wave is down", function()
 		local widths, late = {}, 0
 		for i = 1, Goo.DROPS do
-			local blob = Goo.drop(i, 0.24, true, false) :: any
+			local blob = Goo.drop(i, 0.24, true, false, 1) :: any
 			expect(blob.size.Z).toBeGreaterThan(blob.size.X * 1.4)
 			widths[math.round(blob.size.X * 100)] = true
-			local then_ = Goo.drop(i, 0.36, true, false)
+			local then_ = Goo.drop(i, 0.36, true, false, 1)
 			late += if then_ and then_.offset.Y > 1 then 1 else 0
 		end
 		local sizes = 0
@@ -334,14 +338,44 @@ describe("LauncherGooModel.drop", function()
 		expect(late).toBeGreaterThan(2)
 	end)
 
+	it("hits the floor flat: the turned pear never stands up on it", function()
+		for i = 1, Goo.DOLLOPS do
+			local landed: any = nil
+			for step = 80, 1200 do
+				local blob = Goo.drop(i, step / 1000, true, false, 1) :: any
+				if blob and blob.along.Y == 0 then
+					landed = landed or blob
+					expect(blob.size.Y).toBeLessThan(math.min(blob.size.X, blob.size.Z))
+				end
+			end
+			expect(landed.size.Y).toBeLessThan(landed.size.X * 0.6)
+		end
+	end)
+
+	it("tears off the wave the camera sees, not out of empty air above a cut-down one", function()
+		for i = 1, Goo.DROPS do
+			for _, share in { 0, 0.25, 0.5 } do
+				for step = 80, 200 do
+					local blob = Goo.drop(i, step / 1000, true, false, share) :: any
+					if blob then
+						expect(blob.offset.Y).toBeLessThan(math.max(9.4 * share, 1.01))
+						break
+					end
+				end
+			end
+		end
+	end)
+
 	it("moves smoothly from tearing off to the floor", function()
 		for i = 1, Goo.DROPS do
 			local before: any = nil
 			for step = 0, 1200 do
-				local blob = Goo.drop(i, step / 1000, true, false) :: any
+				local blob = Goo.drop(i, step / 1000, true, false, 1) :: any
 				if before and blob then
 					expect((blob.offset - before.offset).Magnitude).toBeLessThan(0.1)
-					expect((spans(blob) - spans(before)).Magnitude).toBeLessThan(0.1)
+					if (before.along.Y == 0) == (blob.along.Y == 0) then -- hitting the floor is one hard change, see below
+						expect((spans(blob) - spans(before)).Magnitude).toBeLessThan(0.1)
+					end
 				end
 				before = blob
 			end
@@ -350,7 +384,7 @@ describe("LauncherGooModel.drop", function()
 
 	it("leaves five low blobs round the splat; the others fall into it", function()
 		for i = 1, Goo.DROPS do
-			local rest = Goo.drop(i, Goo.SETTLED, true, false)
+			local rest = Goo.drop(i, Goo.SETTLED, true, false, 1)
 			expect(rest ~= nil).toBe(i <= Goo.DOLLOPS)
 			if rest then
 				expect(rest.offset.Y).toBeCloseTo(0, 5)
@@ -363,11 +397,11 @@ describe("LauncherGooModel.drop", function()
 		for _, calm in { false, true } do
 			for i = 1, Goo.DROPS do
 				for step = 0, 120 do
-					local blob = Goo.drop(i, step / 100, calm, calm)
+					local blob = Goo.drop(i, step / 100, calm, calm, 1)
 					expect(if blob then blob.offset.Y else 0).toBeCloseTo(0, 5)
 				end
 			end
-			local shown, flown = Goo.drop(1, 1.2, calm, calm) :: any, Goo.drop(1, 1.2, true, false) :: any
+			local shown, flown = Goo.drop(1, 1.2, calm, calm, 1) :: any, Goo.drop(1, 1.2, true, false, 1) :: any
 			expect((shown.offset - flown.offset).Magnitude).toBeCloseTo(0, 5)
 		end
 	end)
@@ -402,7 +436,7 @@ describe("LauncherGooModel splat", function()
 						return Goo.puddle(t, calm)
 					end,
 					function(t: number): any
-						return Goo.drop(1, t, true, calm)
+						return Goo.drop(1, t, true, calm, 1)
 					end,
 				}
 			do

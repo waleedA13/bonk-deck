@@ -139,7 +139,7 @@ function LauncherGoo.land(goo: Goo, at: CFrame, camera: Vector3?)
 	local toward = if away.Magnitude > 0.01 then away.Unit else Vector3.zero
 	goo.at = at
 	goo.view = LauncherGooModel.view(if camera then away.Magnitude else math.huge)
-	goo.share = LauncherGooModel.share(goo.view, toward)
+	goo.share = if goo.wave then LauncherGooModel.share(goo.view, toward) else 0
 	for i in goo.drops do
 		goo.flying[i] = LauncherGooModel.flies(goo.view, i, toward)
 	end
@@ -159,7 +159,7 @@ function LauncherGoo.splat(goo: Goo, t: number, alpha: number, radius: number, c
 		show(goo.wave, at, if calm then nil else LauncherGooModel.wave(t, goo.share), scale)
 	end
 	for i, part in goo.drops do
-		show(part, at, LauncherGooModel.drop(i, t, goo.flying[i], calm), scale)
+		show(part, at, LauncherGooModel.drop(i, t, goo.flying[i], calm, goo.share), scale)
 	end
 end
 

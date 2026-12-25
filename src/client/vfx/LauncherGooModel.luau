@@ -148,7 +148,7 @@ LauncherGooModel.DROPS = #DROPS
 LauncherGooModel.DOLLOPS = 5
 
 -- What a camera `within` so many studs of the landing is shown, so a player in the ring can still aim: how tall the jelly
--- may stand, the wave's share of its size on the camera's side, sideways and beyond the landing, which drops fly
+-- may stand, the wave's share of its size if it breaks towards the camera, sideways or away from it, which drops fly
 -- (up to this facing, see `flies`), and the most spray, sparks and flash.
 local FREE = math.huge
 local VIEWS: { View } = {
@@ -260,8 +260,8 @@ function LauncherGooModel.wave(t: number, share: number): Blob?
 	}
 end
 
--- Heavy drop `i`: through the air if `flies`, then a low blob on the floor.
-function LauncherGooModel.drop(i: number, t: number, flies: boolean, calm: boolean): Blob?
+-- Heavy drop `i`: through the air if `flies`, then a low blob on the floor. It tears off as high as the wave's `share` is.
+function LauncherGooModel.drop(i: number, t: number, flies: boolean, calm: boolean, share: number): Blob?
 	t = math.min(t, LauncherGooModel.SETTLED)
 	local spec = DROPS[i]
 	local out = around(spec.turn)
@@ -272,10 +272,11 @@ function LauncherGooModel.drop(i: number, t: number, flies: boolean, calm: boole
 			return nil
 		end
 		local place = spec.r0 + (spec.r1 - spec.r0) * (1 - (1 - k) ^ 2)
+		local start = math.max(spec.start * share, 1) -- without a wave: out of the mound
 		local height, climb -- and how fast it changes over the drop's own time
 		if k < 0.32 then
 			local left = 1 - k / 0.32
-			height, climb = spec.apex - (spec.apex - spec.start) * left ^ 2, (spec.apex - spec.start) * 2 * left / 0.32
+			height, climb = spec.apex - (spec.apex - start) * left ^ 2, (spec.apex - start) * 2 * left / 0.32
 		else
 			local down = (k - 0.32) / 0.68
 			height, climb = spec.apex * (1 - down ^ 2), -spec.apex * 2 * down / 0.68
@@ -291,7 +292,7 @@ function LauncherGooModel.drop(i: number, t: number, flies: boolean, calm: boole
 	local since = t - spec.lands
 	local flat = easeOut(math.min(since / 0.15, 1))
 	local wobble = 1 + 0.25 * math.exp(-7 * since) * math.sin(22 * since)
-	local fallen = Vector3.new(1, LONG + STRETCH, 1) * WIDTH -- as it came down, on end
+	local fallen = Vector3.new(1.3, 0.5, 1.3) * WIDTH -- hits flat, then swells: it fell more than its length in a frame
 	local size = if flies then fallen:Lerp(LANDED, flat) else LANDED * flat
 	return { offset = out * spec.r1, size = size * Vector3.new(1, wobble, 1) * spec.share, along = out }
 end
