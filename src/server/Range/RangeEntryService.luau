@@ -59,7 +59,6 @@ function RangeEntryService.start()
 		return
 	end
 	started = true
-	workspace:SetAttribute(RangeConfig.StudioFlag, false) -- not the range: the client's range code stays off
 	RangeTravel.start()
 	Remotes.OpenPracticeRange.OnServerEvent:Connect(function(player: Player, payload: unknown)
 		if player.Parent ~= nil then

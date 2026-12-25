@@ -26,6 +26,7 @@ require(script.Combat.CombatService).start()
 -- Practice Range (#24): the range place runs only the above (first person, data, skins, combat) and its own server,
 -- never the round loop, draft, bots, maps or hazards below, so nothing there has rounds or pays out.
 local RangeService = require(script.Range.RangeService)
+RangeService.tellClients() -- which place this is, before any player joins
 if RangeService.isRange() then
 	RangeService.start()
 	return

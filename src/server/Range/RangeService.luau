@@ -19,7 +19,6 @@
 --             durable at the next autosave or the session end) and logs one PracticeRangeVisit custom event, so the
 --             event counts visits.
 --   Way home  LeavePracticeRange (the exit pad): RangeRules.leave, then a teleport to the experience's start place.
---   Workspace attribute RangeConfig.StudioFlag (`PracticeRange`) is set true, so clients know where they are.
 -- Rules spec: tests/unit/server/Range/RangeRules.spec.luau. The wiring is checked in Studio with the flag set.
 
 local AnalyticsService = game:GetService("AnalyticsService")
@@ -67,6 +66,11 @@ function RangeService.isRange(): boolean
 		RunService:IsStudio(),
 		workspace:GetAttribute(RangeConfig.StudioFlag)
 	)
+end
+
+-- Tells clients which place this is, in the range and in the main place alike (init.server.luau, before either starts).
+function RangeService.tellClients()
+	RangeRules.tellClients(workspace, RangeConfig.Places, game.GameId, RangeService.isRange())
 end
 
 -- Whether `player` is still here with no living character (so a spawn is still needed).
@@ -248,7 +252,6 @@ function RangeService.start()
 			warn(`[Range] ReplicatedStorage.{name} is missing: copy it from the main place (HANDOFF, Practice Range)`)
 		end
 	end
-	workspace:SetAttribute(RangeConfig.StudioFlag, true)
 	Players.CharacterAutoLoads = false
 	CombatService.setAllHeld(true) -- the range place only (see the note at the function)
 	RangeTravel.start()

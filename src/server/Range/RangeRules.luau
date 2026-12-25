@@ -1,8 +1,10 @@
 --!strict
--- The Practice Range's rules (#24), pure apart from `shield`. The range is its own place in the experience, reached
--- by teleport from the main menu's Practice Range card and left through its exit pad.
+-- The Practice Range's rules (#24), pure apart from `shield` and `tellClients`. The range is its own place in the
+-- experience, reached by teleport from the main menu's Practice Range card and left through its exit pad.
 --   isRange   which server this is: the experience's configured range place, or a Studio session with the Workspace
 --             flag set (teleports can't reach an unpublished file, so Studio tests the range server this way).
+--   tellClients  the two Workspace attributes clients read: `PracticeRange`, whether this is the range (no main menu
+--             and no match HUD there), and `PracticeRangeOpen`, whether there is a range place to go to.
 --   open      OpenPracticeRange: rate limit first, then an empty payload, then no teleport already on its way, the
 --             range place made (NotReady), and the player in the main menu: not in the match nor waiting for a seat
 --             (InMatch).
@@ -41,7 +43,9 @@ export type LeaveState = { startPlaceId: number, busy: boolean }
 RangeRules.CooldownSeconds = 0.5 -- two a second: room under the client's 1.1 s gap (Range.RangeEntry) for jitter
 RangeRules.SpawnTries = 3
 RangeRules.SpawnBackoff = table.freeze({ 1, 2 }) -- seconds before the 2nd and 3rd spawn try
-RangeRules.FirstSpawnWaitSeconds = 5 -- the first spawn waits this long at most for the save (the saved skin)
+-- The first spawn waits this long at most for the save (the saved skin). Over 5: a save the last server still held is
+-- read again after ProfileStore's 5 s pause (FIRST_LOAD_REPEAT), so a shorter wait would always miss it.
+RangeRules.FirstSpawnWaitSeconds = 8
 
 local SHIELD_NAME = "RangeShield"
 local NO_PLACES: Places = table.freeze({ Start = 0, Range = 0 })
@@ -65,6 +69,13 @@ function RangeRules.isRange(
 	end
 	local rangeId = RangeRules.placesFor(places, gameId).Range
 	return rangeId > 0 and placeId == rangeId
+end
+
+-- Sets what clients are told about the place they are in, on `world` (Workspace). Clients read `PracticeRange` once,
+-- when they start, so it has to be set before the first player joins.
+function RangeRules.tellClients(world: Instance, places: { [number]: Places }, gameId: number, inRange: boolean)
+	world:SetAttribute("PracticeRange", inRange)
+	world:SetAttribute("PracticeRangeOpen", RangeRules.placesFor(places, gameId).Range > 0)
 end
 
 -- Both requests carry nothing: the client fires them with no arguments.

@@ -50,6 +50,34 @@ describe("RangeRules.isRange", function()
 	end)
 end)
 
+describe("RangeRules.tellClients", function()
+	-- `PracticeRange` is the name HudController, MenuController and RangeEntry spell out
+	local function told(gameId: number, inRange: boolean): (unknown, unknown)
+		local world = Instance.new("Folder")
+		RangeRules.tellClients(world, PLACES, gameId, inRange)
+		return world:GetAttribute("PracticeRange"), world:GetAttribute("PracticeRangeOpen")
+	end
+
+	it("tells the range's clients where they are, so the main menu and the match HUD stay closed", function()
+		local inRange = told(100, true)
+		expect(inRange).toBe(true)
+	end)
+
+	it("tells the main place's clients they are not in the range, and that there is one to go to", function()
+		local inRange, open = told(100, false)
+		expect(inRange).toBe(false)
+		expect(open).toBe(true)
+	end)
+
+	it("says there is none where the range place isn't made (Live for now, a local file)", function()
+		for _, gameId in { 200, 999, 0 } do
+			local inRange, open = told(gameId, false)
+			expect(inRange).toBe(false)
+			expect(open).toBe(false)
+		end
+	end)
+end)
+
 describe("RangeRules.parse", function()
 	it("takes only an empty request (the client fires with no arguments)", function()
 		expect(RangeRules.parse(nil)).toBe(true)
@@ -292,9 +320,12 @@ describe("RangeRules.firstSpawnReady", function()
 		expect(RangeRules.firstSpawnReady(true, 0)).toBe(true)
 	end)
 
-	it("never waits longer than FirstSpawnWaitSeconds, at most 5", function()
-		expect(RangeRules.FirstSpawnWaitSeconds <= 5).toBe(true)
-		expect(RangeRules.firstSpawnReady(false, RangeRules.FirstSpawnWaitSeconds)).toBe(true)
+	it("outlasts ProfileStore's 5 s pause before it reads again a save the last server still held", function()
+		expect(RangeRules.firstSpawnReady(false, 6.5)).toBe(false)
+	end)
+
+	it("never waits longer than 8 s", function()
+		expect(RangeRules.firstSpawnReady(false, 8)).toBe(true)
 	end)
 
 	it("spawns on a clock that isn't a finite number, rather than wait forever", function()

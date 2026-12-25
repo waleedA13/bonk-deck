@@ -31,8 +31,7 @@ describe("RangeConfig", function()
 		end
 	end)
 
-	it("sets the flag the client reads to keep the main menu and the match HUD closed", function()
-		-- MenuController, HudController and RangeEntry each spell this Workspace attribute out
+	it("uses the attribute the client reads as its Studio flag, so a local range is one for both sides", function()
 		expect(RangeConfig.StudioFlag).toBe("PracticeRange")
 	end)
 

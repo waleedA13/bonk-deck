@@ -271,7 +271,7 @@ end
 
 -- SeenWarmup (#24) ------------------------------------------------------------------------------------------------
 -- The Player attribute `SeenWarmup` mirrors the saved `seenWarmup`: the main menu's Practice Range card wears NEW
--- while it isn't true. It is set when the save loads (left unset if it never loads, so the menu doesn't guess) and
+-- while it isn't true. It is set when the save loads (unset until then, and for good if it never loads) and
 -- turns true when the flag is written to the loaded profile (durable at the next autosave or the session end): on the
 -- first Practice Range visit (RangeService) or the first finished match (matchFinished). It grants nothing.
 local WARMUP_ATTRIBUTE = "SeenWarmup"

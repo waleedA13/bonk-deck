@@ -41,6 +41,11 @@ local function reopenMenu()
 			return
 		end
 	end
+	local playerGui = player and player:FindFirstChildOfClass("PlayerGui")
+	local menuGui = playerGui and playerGui:FindFirstChild("MainMenu")
+	if menuGui and menuGui:IsA("ScreenGui") and menuGui.Enabled then
+		return -- back in the menu already (its MENU button): opening it again would throw them off the page they are on
+	end
 	local mainMenu = script.Parent.Parent:FindFirstChild("ui")
 	local controller = mainMenu and mainMenu:FindFirstChild("MainMenu")
 	local module = controller and controller:FindFirstChild("MenuController")
