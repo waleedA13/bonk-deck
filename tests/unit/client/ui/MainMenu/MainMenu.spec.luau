@@ -360,6 +360,49 @@ describe("MainMenu", function()
 		store.open(first.id)
 	end)
 
+	it("leans the Store's cards, with every SOON tag clear of the phone's shelf row", function()
+		local body = menu.pages.Store:FindFirstChild("Body") :: Frame
+		local shelves = body:FindFirstChild("Shelves") :: Frame
+		for _, screen in { Vector2.new(705, 280), Vector2.new(844, 390), Vector2.new(1100, 499) } do
+			MainMenu.applyScale(menu, screen)
+			for _, row in menu.store.shelves do
+				for _, card in row:GetChildren() do
+					local holder = card :: Frame
+					local tag = holder:FindFirstChild("Soon") :: Frame
+					expect(math.abs(holder.Rotation)).toBeGreaterThan(1)
+					local tall = body.Size.Y.Offset + row.Size.Y.Offset
+					local wide = math.min(tall * 0.8, body.Size.X.Offset * holder.Size.X.Scale)
+					-- how far the tag's top corner stands over the row: its own offset, the card's lean and its own
+					local over = -tag.Position.Y.Offset
+						+ wide / 2 * math.sin(math.rad(math.abs(holder.Rotation)))
+						+ tag.Size.X.Offset / 2 * math.sin(math.rad(tag.Rotation))
+					expect(row.Position.Y.Offset - shelves.Size.Y.Offset).toBeGreaterThan(over)
+				end
+			end
+		end
+	end)
+
+	it("puts pictures and page tabs on the kit's cream, never on bare white", function()
+		local wells: { GuiObject } = {}
+		MainMenu.showPage(menu, "Store")
+		for page, face in menu.tabFaces do
+			if page ~= "Store" then -- the open page's tab is gold
+				table.insert(wells, face)
+			end
+		end
+		for _, page in { menu.modes, menu.pages.Store, menu.pages.Skins } do
+			for _, object in page:GetDescendants() do
+				if object:IsA("Frame") and (object.Name == "Art" or object.Name == "ArtWindow") then
+					table.insert(wells, object)
+				end
+			end
+		end
+		expect(#wells).toBeGreaterThan(12)
+		for _, well in wells do
+			expect(well.BackgroundColor3).toEqual(UiStyle.World.CreamFloor)
+		end
+	end)
+
 	it("leaves Settings to the shared window: SETTINGS only asks the controller, with no page of its own", function()
 		expect(menu.pages.Settings).toBeNil()
 		MainMenu.setMemeMode(menu, false)

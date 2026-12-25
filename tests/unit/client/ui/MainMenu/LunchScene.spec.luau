@@ -6,6 +6,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local LunchScene = require(StarterPlayer.StarterPlayerScripts.Client.ui.MainMenu.LunchScene)
+local MenuModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.MainMenu.MenuModel)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -177,6 +178,21 @@ describe("LunchScene", function()
 		LunchScene.step(scene, scene.started)
 		expect({ deck.holder.Position, deck.button.Position, deck.button.Size }).toEqual(before)
 		expect(deck.body.Position).never.toEqual(UDim2.fromScale(0.5, 0.5))
+	end)
+
+	it("sets the trays down at their own small tilts, clear of each other, with level tap areas", function()
+		LunchScene.step(scene, scene.started)
+		local reach = -math.huge -- the right edge of the tray before, in stage units
+		for _, name in { "Deck", "Skins", "Store", "Play" } do
+			local tray, rect = scene.buttons[name], MenuModel.TRAYS[name]
+			local lean = math.rad(math.abs(tray.body.Rotation))
+			expect(math.deg(lean)).toBeGreaterThan(0.5)
+			expect(math.deg(lean)).toBeLessThan(4)
+			expect(tray.holder.Rotation + tray.button.Rotation).toBe(0)
+			local half = rect.hitW / 2 * math.cos(lean) + rect.hitH / 2 * math.sin(lean)
+			expect(rect.x - half).toBeGreaterThan(reach)
+			reach = rect.x + half
+		end
 	end)
 
 	it("shows one Capy pose at a time through a whole throw", function()
