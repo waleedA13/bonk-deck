@@ -53,15 +53,26 @@ function CardFxModel.clear(state: State)
 end
 
 -- Picks wait for the body their player spawns with after the draft closes (Waleed, 21 Dec), so the respawn never cuts
--- them off. They wait on the card pose's own gate (PlayerAnimations.cardDue), one a player, so both start together.
+-- them off. They wait on the card pose's own gate (PlayerAnimations.cardDue), one a player, so it starts with the first.
 export type Waiting = {
 	draft: PlayerAnimations.CardGate, -- the phases so far, with nobody's pick
 	picks: { [number]: { gate: PlayerAnimations.CardGate, cards: { string } } },
+	seen: { [number]: boolean }, -- who had a body here
 }
 
 -- `phase` is the RoundPhase already running.
 function CardFxModel.newWaiting(phase: string?): Waiting
-	return { draft = PlayerAnimations.newCardGate(phase), picks = {} }
+	return { draft = PlayerAnimations.newCardGate(phase), picks = {}, seen = {} }
+end
+
+function CardFxModel.body(w: Waiting, id: number)
+	w.seen[id] = true
+end
+
+-- Whether a card heard for `id` is not a pick but a leaver's, sent again under the bot (its id is negative) that takes
+-- their slot: the server hands the cards over before that bot's first body (BotTakeover).
+function CardFxModel.inherits(w: Waiting, id: number): boolean
+	return id < 0 and not w.seen[id]
 end
 
 -- RoundPhase changed at clock time `now`.

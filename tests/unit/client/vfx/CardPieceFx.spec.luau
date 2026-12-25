@@ -174,7 +174,8 @@ describe("CardPieceFx", function()
 		CardPieceFx.wear(BOT, "MoonShoes", false, 5)
 		CardPieceFx.step(now + 4)
 		expect(shown().MoonBoot[1].Size.Y).toBeCloseTo(tall, 3)
-		CardPieceFx.step(now + 5.1)
+		CardPieceFx.step(now + 5.08)
+		expect(shown().MoonBoot[1].Size.Y).toBeGreaterThan(tall * 1.04) -- landing
 		CardPieceFx.step(now + 7)
 		expect(shown().MoonBoot[1].Size.Y).toBeCloseTo(tall, 3)
 	end)
@@ -253,6 +254,20 @@ describe("CardPieceFx", function()
 		CardPieceFx.wear(BOT, "MoonShoes", false, 0)
 		CardPieceFx.step(os.clock() + 1)
 		expect(next(shown()) == nil).toBe(true)
+	end)
+
+	it("draws nothing on a body well behind the camera, and all of it once you turn round", function()
+		local camera = Workspace.CurrentCamera :: Camera
+		local before = camera.CFrame
+		body(Vector3.zero)
+		CardPieceFx.wear(BOT, "MoonShoes", false, 0)
+		camera.CFrame = CFrame.lookAt(Vector3.new(0, 3, 40), Vector3.new(0, 3, 80))
+		CardPieceFx.step(os.clock() + 1)
+		expect(next(shown()) == nil).toBe(true)
+		camera.CFrame = CFrame.lookAt(Vector3.new(0, 3, 40), Vector3.new(0, 3, 0))
+		CardPieceFx.step(os.clock() + 1.1)
+		expect(#shown().MoonBoot).toBe(1)
+		camera.CFrame = before
 	end)
 
 	it("puts your own looks on the gun the camera holds, and on nothing while there is none", function()

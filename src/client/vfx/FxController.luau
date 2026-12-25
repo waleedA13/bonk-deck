@@ -132,6 +132,7 @@ end
 
 local function onBody(id: number, character: Model)
 	local spawnedAt = os.clock()
+	CardFxModel.body(waiting, id)
 	bodies[id] = nil
 	if not character:WaitForChild("HumanoidRootPart", PlayerAnimations.WaitSeconds) then
 		return
@@ -183,6 +184,10 @@ function FxController.onCardPicked(payload: Types.CardPickedPayload)
 		return
 	end
 	CardActiveFx.refresh(cards)
+	if CardFxModel.inherits(waiting, payload.playerId) then
+		CardFx.keep(payload.cardId, payload.playerId)
+		return
+	end
 	CardFxModel.hold(waiting, payload.playerId, payload.cardId, os.clock())
 	playDue(payload.playerId) -- an auto-pick can arrive after the respawn
 end
