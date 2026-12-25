@@ -315,6 +315,27 @@ describe("CardIconsModel.clearOf", function()
 		end)
 	end
 
+	it("takes the place it gets from leaderArrow, which is only as good as its rounding", function()
+		local screen, corner, size = Vector2.new(799, 359), Vector2.new(47, 58), Vector2.new(705, 280) -- a Galaxy A06
+		local boxes = hud(size, true)
+		local off = 0
+		local function check(from: Vector2)
+			local at = CardIconsModel.clearOf(from, size, boxes)
+			local room = math.min(at.X, at.Y, size.X - at.X, size.Y - at.Y)
+			off += if math.abs(room - EDGE) > 0.01 or covered(at, boxes) then 1 else 0
+		end
+		check(Vector2.new(336.63, EDGE + 0.00001)) -- behind the timer, a hair under the top edge
+		check(Vector2.new(EDGE + 0.00001, 90))
+		for yaw = 30, 330, 0.5 do
+			local camera = cameraOn(screen, corner, yaw)
+			local from, _, onScreen = CardIconsModel.leaderArrow(camera, Vector3.new(0, 7.1, -60), Vector2.zero, size)
+			if not onScreen then
+				check(from)
+			end
+		end
+		expect(off).toBe(0)
+	end)
+
 	it("sits just under the HP bar with the Leader beside you on a phone", function()
 		local size = Vector2.new(705, 280)
 		local boxes = hud(size, true)
