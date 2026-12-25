@@ -310,7 +310,9 @@ describe("MainMenu", function()
 		local function most(word: Instance): number
 			return (word:FindFirstChildOfClass("UITextSizeConstraint") :: UITextSizeConstraint).MaxTextSize
 		end
-		expect(most(menu.playerName)).toBeGreaterThanOrEqual(menu.badge.Size.Y.Offset * menu.playerName.Size.Y.Scale * s)
+		expect(most(menu.playerName)).toBeGreaterThanOrEqual(
+			menu.badge.Size.Y.Offset * menu.playerName.Size.Y.Scale * s
+		)
 		for _, card in menu.cards do
 			local face = card.holder:FindFirstChild("Card") :: TextButton
 			expect(most(face:FindFirstChild("Detail") :: TextLabel)).toBeGreaterThanOrEqual(36)
