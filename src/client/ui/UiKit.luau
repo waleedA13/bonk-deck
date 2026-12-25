@@ -359,7 +359,8 @@ end
 
 -- Loads every tier's picture ahead of the first card, which else starts flat and changes on screen. They sit 2 px small
 -- in their own gui, as the HUD's is off while the menu is open, and stay there so the pictures stay in memory.
-function UiKit.warmPictures(parent: Instance)
+-- `more`: other pictures that show for a moment only, so they can't load while they show ("" is skipped).
+function UiKit.warmPictures(parent: Instance, more: { string }?)
 	if parent:FindFirstChild("CardPictures") then
 		return
 	end
@@ -368,9 +369,9 @@ function UiKit.warmPictures(parent: Instance)
 	gui.ResetOnSpawn = false
 	gui.DisplayOrder = -100
 	gui.Parent = parent
-	for tier, id in UiKit.CARD_PICTURES do
+	local function warm(name: string, id: string)
 		local picture = Instance.new("ImageLabel")
-		picture.Name = tier
+		picture.Name = name
 		picture.BackgroundTransparency = 1
 		picture.Image = id
 		picture.ImageTransparency = 1
@@ -380,6 +381,15 @@ function UiKit.warmPictures(parent: Instance)
 		task.spawn(function()
 			loaded[id] = load(picture)
 		end)
+	end
+	for tier, id in UiKit.CARD_PICTURES do
+		warm(tier, id)
+	end
+	local moments: { string } = more or {}
+	for _, id in moments do
+		if id ~= "" then
+			warm("Moment", id)
+		end
 	end
 end
 
