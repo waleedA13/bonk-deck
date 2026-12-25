@@ -29,6 +29,9 @@ dense = next((v for k, v in DENSE.items() if NAME.startswith(k)), 1.0)  # the fi
 RATIO = {k: min(1.0, v * dense) for k, v in RATIO.items()}
 if dense < 1.0:  # the parts the others keep whole are as dense as the rest here: bring them to the others' count
     RATIO.update({"Hand": dense, "Cape": dense, "Cape hem": dense})
+# Picked from the pictures (#264): lower ratios flatten his ringed sleeves, dent the helmet and square the chest dots.
+TUNED = {"Sir_Yapsalot": {"Head": 0.45, "Plume": 0.3, "Chest": 0.42, "Forearm": 0.8, "UpperArm": 0.45}}
+RATIO.update(next((v for k, v in TUNED.items() if NAME.startswith(k)), {}))
 for a in ARGS[2:]:  # ratios given on the command line are taken as they are
     k, v = a.split("=")
     RATIO[k] = float(v)
