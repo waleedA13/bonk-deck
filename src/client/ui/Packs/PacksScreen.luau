@@ -720,7 +720,7 @@ function PacksScreen.layout(screen: Screen, size: Vector2)
 		local buttons = math.max(1, UiStyle.MinTouch / (DONE.h * scale))
 		local tags = math.max(1, (UiStyle.MinText + 1) / (TAG.words * TAG.h * scale))
 		local grown = AGAIN.h * (buttons - 1) + TAG.h * (tags - 1)
-		local air = math.max(0, AIR - grown)
+		local air = if buttons > 1 then 0 else math.max(0, AIR - grown) -- in a tiny window the last card would reach X
 		screen.lift = grown + air
 		screen.done.button.Position = UDim2.fromOffset(DONE.x, DONE.y - air)
 		screen.again.button.Position = UDim2.fromOffset(AGAIN.x, AGAIN.y - air)
