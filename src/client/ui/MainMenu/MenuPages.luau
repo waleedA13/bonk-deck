@@ -611,7 +611,7 @@ export type Store = {
 local SHELF_GAP = 0.04 -- of the column's height, between shelf buttons
 local SHELF_HOVER = 1.03 -- the usual 1.1 grows a wide shelf button past its column
 local PHONE_SHELF = 60 -- design px, the phone's shelf row height
-local PHONE_SHELF_GAP = 28 -- under it: a leaning card's SOON tag stands this far over the card's top
+local PHONE_SHELF_GAP = 34 -- under it: a leaning card's SOON tag stands this far over the card's top
 local STORE_LEAN = 3 -- degrees, left and right in turn
 
 -- Store (#52): shelf buttons down the left, the open shelf's item cards on the right. A showcase for launch
@@ -685,10 +685,11 @@ function MenuPages.store(parts: Parts, body: Frame, shelves: { MenuModel.Shelf }
 		row.Parent = body
 		-- Cards are sized as if there were at least two, so a lone card is not a giant; the row stays centred.
 		local step = 1 / math.max(#shelf.items, 2)
+		local width = step * (if #shelf.items > 2 then 0.8 else 0.9) -- leaning cards and their tags need more room in three
 		local left = (1 - step * #shelf.items) / 2
 		local color = (UiStyle.World :: any)[shelf.color]
 		for j, item in shelf.items do
-			local holder = tile(parts, item.id, row, left + step * (j - 0.5), step * 0.9, color)
+			local holder = tile(parts, item.id, row, left + step * (j - 0.5), width, color)
 			holder.Rotation = if j % 2 == 1 then -STORE_LEAN else STORE_LEAN
 			local face = holder:FindFirstChild("Face") :: TextButton
 			face.Interactable = false

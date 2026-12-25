@@ -227,9 +227,9 @@ local COMPACT: Layout = {
 export type Units = { x: number, y: number, hitY: number, hitW: number, hitH: number }
 
 MenuModel.TRAYS = {
-	Deck = { x = -5.594, y = 2.918, hitY = 0, hitW = 2.95, hitH = 2.2 },
-	Skins = { x = -2.48, y = 2.918, hitY = 0, hitW = 2.75, hitH = 2.2 },
-	Store = { x = 0.698, y = 2.918, hitY = 0, hitW = 2.69, hitH = 2.2 },
+	Deck = { x = -5.644, y = 2.918, hitY = 0, hitW = 2.95, hitH = 2.2 },
+	Skins = { x = -2.53, y = 2.918, hitY = 0, hitW = 2.75, hitH = 2.2 },
+	Store = { x = 0.648, y = 2.918, hitY = 0, hitW = 2.69, hitH = 2.2 },
 	Play = { x = 4.761, y = 2.943, hitY = 0, hitW = 4.86, hitH = 2.75 },
 } :: { [string]: Units }
 
