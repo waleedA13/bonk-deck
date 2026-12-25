@@ -27,8 +27,10 @@ end)
 
 local combat: InputContext = (require(Client.Weapons.CombatInput) :: any).context
 local play = (require(Client.sfx.Sfx) :: any).play
+local MapVoteArt = require(Client.ui.MapVote.MapVoteArt)
 local MapVoteController = require(Client.ui.MapVote.MapVoteController)
 local MapVoteModel = require(Client.ui.MapVote.MapVoteModel)
+local VfxWarm = require(Client.vfx.VfxWarm)
 
 describe("MapVoteController", function()
 	local playerGui: Folder
@@ -118,5 +120,27 @@ describe("MapVoteController", function()
 		result("SomeOtherMap")
 		expect(state.vote).toBeNil()
 		expect(state.screen.gui.Enabled).toBe(false)
+	end)
+
+	-- A picture that is only downloaded still takes about 0.3 s to appear the first time it is drawn.
+	it("draws every picture once before the first vote opens, and lets them go when it closes", function()
+		local tray = Instance.new("ImageLabel")
+		tray.Image = MapVoteArt.CardFrame
+		tray.Parent = state.screen.gui
+		tray:Clone().Parent = state.screen.gui -- one per card
+		MapVoteController.warm(state) -- round 2
+		MapVoteController.warm(state) -- round 3
+		local drawn: { string } = {}
+		for _, object in playerGui:GetDescendants() do
+			if object:IsA("ImageLabel") and object.Parent and object.Parent.Name == VfxWarm.GUI_NAME then
+				table.insert(drawn, object.Image)
+			end
+		end
+		table.sort(drawn)
+		local wanted = { MapVoteArt.CardFrame, MapVoteArt.Maps.CafeteriaClash, MapVoteArt.Maps.GrandmasBackyard }
+		table.sort(wanted)
+		expect(drawn).toEqual(wanted)
+		result("SomeOtherMap") -- closes at once
+		expect(playerGui:FindFirstChild(VfxWarm.GUI_NAME)).toBeNil()
 	end)
 end)

@@ -180,6 +180,13 @@ local function tap(slot: number)
 	end
 end
 
+-- Gets the vote's pictures ready before it opens.
+function MapVoteController.warm(s: State)
+	task.spawn(function()
+		ContentProvider:PreloadAsync(MapVoteScreen.pictures(s.screen))
+	end)
+end
+
 function MapVoteController.start()
 	if state then
 		return
@@ -200,7 +207,7 @@ function MapVoteController.start()
 	local function loadArt()
 		local round = Workspace:GetAttribute("Round")
 		if type(round) == "number" and round >= 2 then
-			ContentProvider:PreloadAsync(MapVoteScreen.pictures(s.screen))
+			MapVoteController.warm(s)
 		end
 	end
 	Workspace:GetAttributeChangedSignal("Round"):Connect(loadArt)
