@@ -107,6 +107,16 @@ describe("CardFxModel.due", function()
 	end)
 end)
 
+describe("CardFxModel.inherits", function()
+	it("knows a leaver's cards sent again under the bot that takes their slot, before its first body", function()
+		local w = openDraft()
+		expect(CardFxModel.inherits(w, -1001)).toBe(true)
+		CardFxModel.body(w, -1001)
+		expect(CardFxModel.inherits(w, -1001)).toBe(false) -- from now on its cards are its own picks
+		expect(CardFxModel.inherits(w, 7)).toBe(false) -- a player only gets cards by picking them
+	end)
+end)
+
 describe("CardFxModel.sounds", function()
 	it("names the held card's sound for its moment, and none for anyone else or another moment", function()
 		local s = CardFxModel.new()

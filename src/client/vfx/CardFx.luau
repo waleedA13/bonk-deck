@@ -291,7 +291,7 @@ local function stepGhosts(held: Face, at: CFrame, now: number)
 end
 
 local function stepFaces()
-	local now = os.clock()
+	local now, calm = os.clock(), GuiService.ReducedMotionEnabled
 	for key, held in table.clone(faces) do
 		local broke = held.broke
 		if broke then
@@ -328,16 +328,17 @@ local function stepFaces()
 			stepChunks(held, held.broke :: CFrame, now)
 			continue
 		end
+		local glow = if calm then 0 else charge
 		-- Yours comes up with the hand
 		local grow = if key == OWN then 1 else math.clamp((now - held.from) / WORLD_FACE_GROWS, 0.1, 1)
 		local size = held.size * grow
 		held.part.Size = size
 		held.slab.Size =
-			Vector3.new(size.X * (0.96 + GROWS * charge), size.Y * (0.97 + GROWS * charge), THICK * size.X / FACE.X)
-		held.slab.Material = if charge > 0.2 then Enum.Material.Neon else Enum.Material.SmoothPlastic
-		held.slab.Color = INK:Lerp(held.tint:Lerp(Color3.new(), CardPlayLook.GLOWS), math.min(1, charge * 5))
-			:Lerp(WHITE, math.max(0, charge - 0.5))
-		local glint = CardPlayLook.glint(now - held.from)
+			Vector3.new(size.X * (0.96 + GROWS * glow), size.Y * (0.97 + GROWS * glow), THICK * size.X / FACE.X)
+		held.slab.Material = if glow > 0.2 then Enum.Material.Neon else Enum.Material.SmoothPlastic
+		held.slab.Color = INK:Lerp(held.tint:Lerp(Color3.new(), CardPlayLook.GLOWS), math.min(1, glow * 5))
+			:Lerp(WHITE, math.max(0, glow - 0.5))
+		local glint = if calm then nil else CardPlayLook.glint(now - held.from)
 		held.glint.Offset = Vector2.new(if glint then glint else -2, 0)
 		if cf then
 			held.part.CFrame = cf
@@ -374,12 +375,12 @@ local function stepFaces()
 	end
 end
 
--- Puts the card's face at `place` (nil: hidden, or gone for another player). `seconds` from now it breaks, and its
--- chunks go to `target`. Returns the card's rarity.
+-- Puts the card's face at `place` (nil: hidden, or gone for another player). At `breaksAt` (os.clock time) it breaks,
+-- and its chunks go to `target`. Returns the card's rarity.
 local function holdFace(
 	key: any,
 	cardId: string,
-	seconds: number,
+	breaksAt: number,
 	size: Vector3,
 	place: () -> CFrame?,
 	target: () -> Vector3?
@@ -447,7 +448,6 @@ local function holdFace(
 		-- After the viewmodel has moved this frame (it runs at Camera + 4), so the card never lags the hand
 		RunService:BindToRenderStep(FACE_STEP, Enum.RenderPriority.Camera.Value + 5, stepFaces)
 	end
-	local now = os.clock()
 	faces[key] = {
 		part = made,
 		slab = block("CardSlab", INK, Enum.Material.SmoothPlastic),
@@ -459,8 +459,8 @@ local function holdFace(
 		was = {},
 		chunks = {},
 		tint = tint,
-		from = now,
-		breaksAt = now + seconds,
+		from = os.clock(),
+		breaksAt = breaksAt,
 		broke = nil,
 		size = size,
 		place = place,
@@ -503,6 +503,10 @@ function CardFx.play(cardId: string, playerId: number)
 	local found = model and model:FindFirstChild("HumanoidRootPart")
 	local root = if found and found:IsA("BasePart") then found else nil
 	local activate = ViewmodelCard.TIMES.activate
+	local began = os.clock() -- the hand's clock: building the card takes time, and nothing may run late against the hand
+	local function left(at: number): number
+		return began + at - os.clock()
+	end
 	if own then
 		plays += 1
 		Sfx.play("CardPlay")
@@ -516,20 +520,20 @@ function CardFx.play(cardId: string, playerId: number)
 	local breaks, zero = hits - CardPlayLook.BREAK, hits - CardGunLook.CONTACT -- `zero`: the gun look's clock
 	if own then
 		local size = if touch() then FACE * TOUCH_FACE else FACE
-		local rarity = holdFace(OWN, cardId, breaks, size, cardPlace, if onGun then intoGun else ahead)
+		local rarity = holdFace(OWN, cardId, began + breaks, size, cardPlace, if onGun then intoGun else ahead)
 		if onGun then
 			local tint = CardGunLook.TINT[cardId] or rarity.color:ToHex()
-			CardPieceFx.hit(tint, rarity.pips, hits)
+			CardPieceFx.hit(tint, rarity.pips, left(hits))
 			if CardGunFx.hits(cardId) then
 				-- shortcut: your own gun only, as no weapon shows on other bodies (#158); give theirs here once one does
-				CardGunFx.play(cardId, playerId, true, zero, CardPieceFx.gun, tint)
+				CardGunFx.play(cardId, playerId, true, left(zero), CardPieceFx.gun, tint)
 			end
 		end
 	elseif root then
 		local camera = Workspace.CurrentCamera
 		local distance = if camera then (camera.CFrame.Position - root.Position).Magnitude else nil
 		if VfxBudget.decide(distance, false, 1) then
-			holdFace(root, cardId, breaks, FACE * WORLD_FACE, worldPlace(root), function()
+			holdFace(root, cardId, began + breaks, FACE * WORLD_FACE, worldPlace(root), function()
 				return if root.Parent then root.Position else nil
 			end)
 		end
@@ -537,14 +541,14 @@ function CardFx.play(cardId: string, playerId: number)
 	-- When what the card leaves or throws is first seen
 	local shows = if onGun then zero + CardGunLook.REVEAL else activate
 	if CardGunFx.ready(cardId) then
-		CardPieceFx.wear(playerId, cardId, own, shows)
+		CardPieceFx.wear(playerId, cardId, own, left(shows))
 	elseif root then
-		CardPieceFx.moment(cardId, root, own, shows)
+		CardPieceFx.moment(cardId, root, own, left(shows))
 	end
 	local name = CardFxModel.SOUNDS.play[cardId]
 	if own and name then
 		local played = plays
-		task.delay(shows, function()
+		task.delay(left(shows), function()
 			if plays == played then
 				Sfx.play(name)
 			end

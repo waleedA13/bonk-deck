@@ -633,6 +633,7 @@ local function step()
 	local now = os.clock()
 	for id, held in changes do
 		for cardId, change in held do
+			change.calm = GuiService.ReducedMotionEnabled -- it can be switched during the match
 			stepChange(change, now - change.from)
 			-- A card that leaves nothing on the gun here is finished
 			if LAYERS[cardId] == nil and change.again == nil and now - change.from > CardGunLook.DONE then

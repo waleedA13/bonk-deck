@@ -45,7 +45,7 @@ Viewmodel.REST = table.freeze({
 	ChickenBlaster = Vector3.new(0.74, -0.8, -1.6),
 	NoodleSniper = Vector3.new(0.72, -0.76, -1.6),
 }) :: { [string]: Vector3 }
-local REST_ROTATION = CFrame.Angles(0, 0, math.rad(-4))
+Viewmodel.REST_ROTATION = CFrame.Angles(0, 0, math.rad(-4))
 	* CFrame.Angles(0, math.rad(13), 0)
 	* CFrame.Angles(math.rad(7), 0, 0)
 
@@ -564,7 +564,7 @@ local function step(dt: number)
 	local rest = Viewmodel.REST[drawId] or Viewmodel.REST[WeaponConfig.DefaultWeaponId]
 	local offset = (rest + Vector3.new(ordinary.x, ordinary.y, ordinary.z)) * Viewmodel.VIEW_SCALE
 	local rotation = CFrame.Angles(math.rad(ordinary.pitch), math.rad(ordinary.yaw), math.rad(ordinary.roll))
-	h.model:PivotTo(camera.CFrame * CFrame.new(offset) * rotation * REST_ROTATION)
+	h.model:PivotTo(camera.CFrame * CFrame.new(offset) * rotation * Viewmodel.REST_ROTATION)
 	poseOffHand(h, camera, clock - state.cardAt, calm)
 
 	if math.abs(fade - hiddenFade) > 0.01 then

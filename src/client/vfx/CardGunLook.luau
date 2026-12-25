@@ -86,6 +86,7 @@ end
 
 -- Your own flame next to the model's size, and its root off the muzzle in the gun's own studs: it stands on top of the
 -- gun, behind the chicken's head and away from the crosshair, so you see all of it and it hides no enemy.
+-- shortcut: clear of the crosshair box at the default field of view; very wide ones let it in, after the barrel itself
 CardGunLook.OWN_FLAME = table.freeze({ size = 0.36, up = 0.35, back = 2 })
 local AHEAD = 0.5
 
