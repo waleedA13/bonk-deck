@@ -15,7 +15,8 @@ local HurtFlash = {}
 HurtFlash.GUI_NAME = "BonkHurtFlash"
 -- hurt_edge.png from tools/art/hud/hit_art.py: speed lines over a soft wash, in a true red, not the storm's red-orange.
 HurtFlash.IMAGE = "rbxassetid://81704139270230"
-HurtFlash.STRENGTH = table.freeze({ Light = 0.6, Heavy = 0.8, Finisher = 1 } :: { [string]: number })
+-- One for every HitFeel tier (spec): a hit whose tier has none would stop with an error, before its burst and sound.
+HurtFlash.STRENGTH = table.freeze({ Pop = 0.5, Light = 0.6, Heavy = 0.8, Finisher = 1 } :: { [string]: number })
 HurtFlash.HOLD = 0.04 -- s at full after a single hit
 HurtFlash.LINK = 0.5 -- s held after a hit that lands on red
 HurtFlash.FADE = 0.46 -- s
