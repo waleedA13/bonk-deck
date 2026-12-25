@@ -70,18 +70,18 @@ span('FridgeRoom_Ceiling', a['x0'], X0 - 2, top, top + 2, a['z0'] - 2, a['z1'] +
 span('Guard_S', X0, X1, 0, 15, Z1, Z1 + 0.4, '#DDF3F2', 'sng')
 # The tiled walls are solid to y 60, so only the open south side needs an invisible one (over the guard, to y 40).
 span('Barrier_S', X0 - 2, X1 + 2, 15, BARRIER_TOP, Z1, Z1 + 4, '#FFFFFF', 'sni')
-# The toaster (19 tall) is the one top between 10 and 31, and a full jump off low cover gets there: fill the air above it.
-toaster = next(c for c in COVER if c['name'] == 'Toaster')
-add_row('01_Shell', 'Barrier_Toaster', 'box', toaster['cx'], toaster['sy'], toaster['cz'], toaster['sx'], BARRIER_TOP - toaster['sy'],
-        toaster['sz'], '#FFFFFF', 0, 'sni')
+# The toaster (19 tall) and the jam jar (12.2) are the only tops between 10 and 31, and jump cards get there: fill the air above them.
+for c in COVER:
+    if c['name'] in BLOCKED:
+        add_row('01_Shell', f"Barrier_{c['name']}", c['shape'], c['cx'], c['sy'], c['cz'], c['sx'], BARRIER_TOP - c['sy'], c['sz'], '#FFFFFF', 0, 'sni')
 for c in COVER:
     if c['kind'] == 'Roof':
         shell(c['name'], c['cx'], c['y0'], c['cz'], c['sx'], c['sy'], c['sz'], ENAMEL[1], 's')
 
 # ---- 02_Cover: one Part per piece -------------------------------------------------------------------------------------
 COLORS = dict(Microwave_Wall=ENAMEL[1], Microwave_Controls=ENAMEL[1], Fridge_Door=ENAMEL[0], Tins=BLUE[0], PopcornBag=APRICOT[1],
-              Loaf=BREAD[1], MilkCarton=ENAMEL[0], TeaBox=BLUE[1], CerealBox=APRICOT[1], BowlStack=ENAMEL[1], PastaJar=BREAD[2],
-              SaltShaker=ENAMEL[1], JamJar=APRICOT[2], Sponge=APRICOT[0], Butter=POPCORN[2], TunaTin=TEAL[0], CookieStack=BREAD[1],
+              Loaf=BREAD[1], MilkCarton=ENAMEL[0], TeaBox=BLUE[1], CerealBox=APRICOT[1], BowlStack=ENAMEL[1], JamJar=APRICOT[2],
+              SaltShaker=ENAMEL[1], SaltShakerWest=ENAMEL[1], Sponge=APRICOT[0], Butter=POPCORN[2], TunaTin=TEAL[0], CookieStack=BREAD[1],
               RollingPin=BREAD[2], Brownie=COCOA[1], ChoppingBoard=BREAD[0], SugarCubes=POPCORN[0], PopcornDrift=POPCORN[1])
 for c in COVER:
     if c['kind'] != 'Roof' and c['name'] != 'Toaster':
@@ -339,18 +339,18 @@ local function look(root: Instance)
 	grade.Enabled = true
 	grade.Parent = config
 	local air = Instance.new("Atmosphere")
-	air.Density = 0.1
+	air.Density = 0.2
 	air.Offset = 0
 	air.Haze = 0
 	air.Glare = 0
-	air.Color = Color3.fromHex("FFF4E6")
-	air.Decay = Color3.fromHex("E8D8C4")
+	air.Color = Color3.fromHex("FFC98C")
+	air.Decay = Color3.fromHex("FFB878")
 	air.Parent = config
 	local bloom = Instance.new("BloomEffect")
 	bloom.Name = "KitchenBloom"
-	bloom.Intensity = 0.5
-	bloom.Size = 22
-	bloom.Threshold = 1.3
+	bloom.Intensity = 1
+	bloom.Size = 40
+	bloom.Threshold = 2.2
 	bloom.Enabled = true
 	bloom.Parent = config
 	config.Parent = root

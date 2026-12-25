@@ -54,15 +54,15 @@ fr=flow.free(G,1.2)&(np.abs(flow.gx)<=63.8)&(np.abs(flow.gz)<=48.8); lab,n=ndima
 st=min((poly_dist(poly(a,48),poly(c,48)),a['name'],c['name']) for a in L for c in F if a['sy']+BASE_JUMP>=c['sy']); rule('plain jump onto a Full top','8.2 or more from every low top that would allow it',st[0]>=8.2,f'{st[0]:.1f} ({st[1]} to {st[2]})')
 gx,gz=grid(2.0); tp=[]
 for c in F:
-    if c['sy']!=10: continue
+    if c['sy']>=31 or c['name'] in BLOCKED: continue
     hx,hz=c['sx']/2-.5,c['sz']/2-.5; a=math.radians(c['yaw'])
     for u in np.linspace(-hx,hx,max(3,int(hx)+1)):
         for v in np.linspace(-hz,hz,max(3,int(hz)+1)):
             if c['shape']=='cyl' and math.hypot(u,v)>c['sx']/2-.5: continue
-            p=(c['cx']+u*math.cos(a)-v*math.sin(a),14.7,c['cz']+u*math.sin(a)+v*math.cos(a)); o=np.ones(len(gx),bool)
+            p=(c['cx']+u*math.cos(a)-v*math.sin(a),c['sy']+4.7,c['cz']+u*math.sin(a)+v*math.cos(a)); o=np.ones(len(gx),bool)
             for q in COVER: o&=~hit3(q,p,gx,np.full(len(gx),4.0),gz)
             tp.append((100*o.mean(),c['name']))
-INFO['tops']={n:round(max(v for v,m in tp if m==n),1) for n in {m for _,m in tp}}; rule('best 10-stud top, share of the floor it sees','40% or less',max(tp)[0]<=40,f'{max(tp)[0]:.1f}% ({max(tp)[1]})')
+INFO['tops']={n:round(max(v for v,m in tp if m==n),1) for n in {m for _,m in tp}}; rule('best top anyone can stand on, share of the floor it sees','40% or less',max(tp)[0]<=40,f'{max(tp)[0]:.1f}% ({max(tp)[1]})')
 # 5 toaster
 hx,hz=TO['tray']; tw=TO['trayw']/2; vy=math.sqrt(2*GRAVITY*TO['rise']); T=2*vy/GRAVITY; worst=(99,'',0); roof=99; spots=getattr(layout,'LANDINGS',None) or [TO['target']]
 for tx,tz in spots:

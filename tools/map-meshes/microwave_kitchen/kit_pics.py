@@ -65,7 +65,7 @@ def puff_line(grow=0.0, n=4):
 def popcorn(n=10):
     """about 2 across, n corners to a lobe: every lobe has its own shade, the husk sticks out of two creases. No spots in pairs over a
     middle mark: that is a face"""
-    k = 5 if n > 10 else 4 if n > 8 else 3 if n > 7 else 2
+    k = 9 if n > 16 else 5 if n > 10 else 4 if n > 8 else 3 if n > 7 else 2
     out = [(puff_line(.1, k), D[1]), ([(x + .02, y + .05) for x, y in puff_line(0, k)], P[1])]
     if n > 7:
         for i in (5, 4, 3, 2, 1, 0) if n > 10 else (2, 1, 0):   # small pictures: the three big lobes

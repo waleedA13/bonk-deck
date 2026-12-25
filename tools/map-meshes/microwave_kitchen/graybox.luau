@@ -31,6 +31,7 @@ local PARTS: { Row } = {
 	{ "01_Shell", "Guard_S", "box", 0, 7.5, 50.2, 130, 15, 0.4, 0, "DDF3F2", "sng", "" },
 	{ "01_Shell", "Barrier_S", "box", 0, 27.5, 52, 134, 25, 4, 0, "FFFFFF", "sni", "" },
 	{ "01_Shell", "Barrier_Toaster", "box", 19, 29.5, -41.5, 27, 21, 17, 0, "FFFFFF", "sni", "" },
+	{ "01_Shell", "Barrier_JamJar", "cyl", -6, 26.1, -21.25, 11, 27.8, 11, 0, "FFFFFF", "sni", "" },
 	{ "01_Shell", "Microwave_Roof", "box", 13.5, 27, 6.5, 46, 10, 34, 0, "F2E8D8", "s", "" },
 	{ "02_Cover", "Microwave_Wall", "box", -8, 16, 6.5, 3, 32, 34, 0, "F2E8D8", "s", "Full" },
 	{ "02_Cover", "Microwave_Controls", "box", 30.5, 16, 6.5, 12, 32, 34, 0, "F2E8D8", "s", "Full" },
@@ -42,9 +43,9 @@ local PARTS: { Row } = {
 	{ "02_Cover", "TeaBox", "box", 19.5, 5, 42.92, 9, 10, 14, -1, "7F8BDB", "s", "Full" },
 	{ "02_Cover", "CerealBox", "box", -16, 16.5, 40.68, 8, 33, 18, 5, "F0A78C", "s", "Full" },
 	{ "02_Cover", "BowlStack", "cyl", 57.5, 5, -8, 15, 10, 15, 0, "F2E8D8", "s", "Full" },
-	{ "02_Cover", "PastaJar", "cyl", -6, 16, -21.25, 11, 32, 11, 0, "B0855A", "s", "Full" },
+	{ "02_Cover", "JamJar", "cyl", -6, 6.1, -21.25, 11, 12.2, 11, 0, "D08C66", "s", "Full" },
 	{ "02_Cover", "SaltShaker", "cyl", 60.5, 5, 33, 9, 10, 9, 0, "F2E8D8", "s", "Full" },
-	{ "02_Cover", "JamJar", "cyl", -36.75, 5, -1.25, 9, 10, 9, 0, "D08C66", "s", "Full" },
+	{ "02_Cover", "SaltShakerWest", "cyl", -36.75, 5, -1.25, 9, 10, 9, 0, "F2E8D8", "s", "Full" },
 	{ "02_Cover", "Sponge", "box", 0, 1.25, 36, 11, 2.5, 7, 4, "FFD0B0", "s", "Low" },
 	{ "02_Cover", "Butter", "box", 36, 1.75, 34.25, 10, 3.5, 7, 74, "EBDCB8", "s", "Low" },
 	{ "02_Cover", "TunaTin", "cyl", -55.5, 1.75, -6.5, 8.5, 3.5, 8.5, 0, "9AD0CC", "s", "Low" },
@@ -133,10 +134,10 @@ local PARTS: { Row } = {
 
 -- index, x, z, facing (0 = north, 90 = east)
 local SPAWNS: { Row } = {
-	{ 1, -59, -28, 156 },
+	{ 1, -59, -28, 136 },
 	{ 2, -4, -45, 193 },
 	{ 3, 56.5, -35, 206 },
-	{ 4, 54, 44, 264 },
+	{ 4, 54, 44, 276 },
 	{ 5, -4, 45, 22 },
 	{ 6, -59, 44, 99 },
 }
@@ -354,18 +355,18 @@ local function look(root: Instance)
 	grade.Enabled = true
 	grade.Parent = config
 	local air = Instance.new("Atmosphere")
-	air.Density = 0.1
+	air.Density = 0.2
 	air.Offset = 0
 	air.Haze = 0
 	air.Glare = 0
-	air.Color = Color3.fromHex("FFF4E6")
-	air.Decay = Color3.fromHex("E8D8C4")
+	air.Color = Color3.fromHex("FFC98C")
+	air.Decay = Color3.fromHex("FFB878")
 	air.Parent = config
 	local bloom = Instance.new("BloomEffect")
 	bloom.Name = "KitchenBloom"
-	bloom.Intensity = 0.5
-	bloom.Size = 22
-	bloom.Threshold = 1.3
+	bloom.Intensity = 1
+	bloom.Size = 40
+	bloom.Threshold = 2.2
 	bloom.Enabled = true
 	bloom.Parent = config
 	config.Parent = root

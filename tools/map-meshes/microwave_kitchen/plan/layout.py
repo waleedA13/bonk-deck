@@ -45,9 +45,9 @@ add('MilkCarton', 'West lane', -21.75, -5.25, 10, 10, 23, 'Full', yaw=2)
 add('TeaBox', 'South edge', 19.5, 42.92, 9, 10, 14, 'Full', yaw=-1)
 add('CerealBox', 'South edge', -16, 40.68, 8, 33, 18, 'Full', yaw=5)
 add('BowlStack', 'Breakfast', 57.5, -8, 15, 10, 15, 'Full', shape='cyl')
-add('PastaJar', 'Baking', -6, -21.25, 11, 32, 11, 'Full', shape='cyl')
+add('JamJar', 'Baking', -6, -21.25, 11, 12.2, 11, 'Full', shape='cyl')   # low, so pad 2 sees the microwave over it; it keeps pads 2 and 5 apart
 add('SaltShaker', 'Breakfast', 60.5, 33, 9, 10, 9, 'Full', shape='cyl')
-add('JamJar', 'Fridge corner', -36.75, -1.25, 9, 10, 9, 'Full', shape='cyl')
+add('SaltShakerWest', 'Fridge corner', -36.75, -1.25, 9, 10, 9, 'Full', shape='cyl')
 
 add('Sponge', 'South edge', 0, 36, 11, 2.5, 7, 'Low', yaw=4)
 add('Butter', 'Breakfast', 36, 34.25, 10, 3.5, 7, 'Low', yaw=74)
@@ -60,12 +60,13 @@ add('SugarCubes', 'Baking', -10.5, -37, 7, 3.5, 7, 'Low', yaw=0)
 add('PopcornDrift', 'Toast', 8.25, -22, 7, 3, 7, 'Low', shape='cyl')
 
 SPAWNS = [  # index, x, z, facing
-    (1, -59, -28, 156), (2, -4, -45, 193), (3, 56.5, -35, 206), (4, 54, 44, 264), (5, -4, 45, 22), (6, -59, 44, 99)]
+    (1, -59, -28, 136), (2, -4, -45, 193), (3, 56.5, -35, 206), (4, 54, 44, 276), (5, -4, 45, 22), (6, -59, 44, 99)]
 STORMS = [('StormCenter_Main', -43, 8.5, True), ('StormCenter_E', 45.5, -3.5, False), ('StormCenter_SW', -18, 15, False)]
 
 # ---- Interactive pieces (placed and tagged here, scripted in #244) ---------------------------------------------------
 KINDS = dict(plate='SpinningPlate', toaster='Toaster', fridge='FridgeDoor')
 BARRIER_TOP = 40.0
+BLOCKED = ('Toaster', 'JamJar')   # tops nobody may stand on: an invisible part fills the air over them, up to BARRIER_TOP
 MAX_JUMP_RISE, BASE_JUMP, WALK, GRAVITY = 18.0, 7.2, 16.0, 196.2
 
 # ---- Look -----------------------------------------------------------------------------------------------------------

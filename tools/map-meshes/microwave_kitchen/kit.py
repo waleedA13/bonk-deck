@@ -10,11 +10,18 @@ from kit_lib import hx  # noqa: E402
 from kit_bake import Item, Place  # noqa: E402
 import kit_cover, kit_ground, kit_microwave, kit_room  # noqa: E402
 
-# Neon sends about fifteen times its colour to the camera (kit_bake.LOOK_FIT), so these are much darker than what you see in the game: warm
-# lamp light, apricot coils, pale blue windows. A bright value turns pure white with a wide halo, as on the graybox.
-NEON = dict(MicrowaveLamp='#8E7D5D', MicrowaveWindow='#8E7D5D', ToasterGlow='#8C4F44', FridgeLight='#6F8088', CabinetLight='#8A7E66', WindowSky='#7A8C92', PendantBulb='#96865F')
+# Neon sends about fifteen times its colour to the camera (kit_bake.LOOK_FIT), so these are darker than what you see in the game. The lamps go
+# past white on purpose: only light over the bloom's threshold (Look, 2.2) gets a halo, and sunlit white stays under it. The coils, the oven
+# window and the sky stay below. glow.luau adds what the lamps light: the oven's ceiling, the shades and the sun from the windows.
+# Measured on the finished map in Studio (place version 343), channel by channel, stored to shown: 68 to 35, 79 to 70, 93 to 116, 105 to 163,
+# 112 to 183, 125 to 219, 140 to 246. The curve is steep, so a glow comes out far more saturated than its stored colour looks.
+NEON = dict(MicrowaveLamp='#C89E88', MicrowaveWindow='#8C8070', ToasterGlow='#A86460', FridgeLight='#7C98B4', CabinetLight='#BC967C', WindowSky='#88989C', PendantBulb='#CC9C80')
+TINT = dict(RoomBox='#FFF5EB')   # Part colour over the painted colours: a slightly warmer room, as warm as the reserved colours allow. No upload needed
 BUILD = {**kit_cover.COVER_MESH, **kit_microwave.PARTS, **kit_room.PARTS, **kit_ground.PARTS}
 C = {c['name']: c for c in COVER}
+SCALE = dict(JamJar=11 / 9)   # modelled 9 across and 10 tall, stands 11 across
+REFINE = dict(TeaBox=(.05, .9, 3), Tins=(.06, 1.2, 2), MilkCarton=(.05, .9, 3), BowlStack=(.05, .9, 3))   # finer painted shade beside what is raised on flat walls, or it streaks
+TWIN = dict(SaltShakerWest='SaltShaker')   # a second place of the same mesh, in a box of the same size: the cover rules measure the first
 P = Place
 
 
@@ -31,10 +38,12 @@ def items(only=None):
     # ---- cover, one mesh in its box
     for c in COVER:
         if c['name'] in kit_cover.COVER_MESH:
-            put(c['name'], [P(c['cx'], c['cz'], c['yaw'], c['y0'])], 'Cover', cover=c['name'])
+            same = [c] + [t for t in COVER if TWIN.get(t['name']) == c['name']]
+            put(c['name'], [P(t['cx'], t['cz'], t['yaw'], t['y0'], s=SCALE.get(t['name'], 1)) for t in same], 'Cover', cover=c['name'], **({'refine': REFINE[c['name']]} if c['name'] in REFINE else {}))
     put('MicrowaveBody', group='Microwave', cover='Microwave', refine=(.10, 2.2, 1))
     for n in ('MicrowaveLamp', 'MicrowaveWindow'):
         put(n, group='Microwave', cast=False)
+    put('MicrowaveTrim', group='Microwave', cast=False)
     put('MicrowaveTray', group='Microwave'), put('MicrowaveTowel', group='Microwave', cast=False)
     put('Plate', [P(PLATE['cx'], PLATE['cz'])], 'Plate', cast=False, refine=(.07, 1.2, 2))
     put('Toaster', [P(TO['cx'], TO['cz'])], 'Toaster', cover='Toaster')
@@ -58,27 +67,27 @@ def items(only=None):
         put(n, pl, 'Walls', cast=False, solo='ground', refine=(.08, 3, 1))
     put('TileCap', [P(-52 + 26 * i, -50) for i in range(5)] + [P(65, -36.25 + 26 * i, 90) for i in range(4)], 'Walls', cast=False, solo=True)
     w = ALCOVE['z0'] - 3
-    put('LarderA', [P(-65, z, -90) for z in (w - 7.73, w - 38.57, 43.13)], 'Walls', cast=False, solo='ground')
-    put('LarderB', [P(-65, z, -90) for z in (w - 23.15, 27.71)], 'Walls', cast=False, solo='ground')
-    put('LarderTop', [P(-65, ALCOVE['z0'] + 8.47, -90)], 'Walls', cast=False, solo=True), put('Drawing', [P(-64.62, -11, -90, 10.6)], 'Walls', cast=False, solo=True)
-    put('Cabinet', [P(-52 + 26 * i, -50) for i in range(5)] + [P(-65, -21.0 + 26.02 * i, -90) for i in range(3)], 'Walls', cast=False, solo=True)
+    put('LarderA', [P(-65, z, -90) for z in (w - 7.73, w - 38.57, 43.13)], 'Walls', cast=False, solo='ground', refine=(.25, 5, 1))
+    put('LarderB', [P(-65, z, -90) for z in (w - 23.15, 27.71)], 'Walls', cast=False, solo='ground', refine=(.25, 5, 1))
+    put('LarderTop', [P(-65, ALCOVE['z0'] + 8.47, -90)], 'Walls', cast=False, solo=True, refine=(.25, 5, 1)), put('Drawing', [P(-64.62, -11, -90, 10.6)], 'Walls', cast=False, solo=True)
+    put('Cabinet', [P(-52 + 26 * i, -50) for i in range(5)] + [P(-65, -21.0 + 26.02 * i, -90) for i in range(3)], 'Walls', cast=False, solo=True, refine=(.25, 6, 1))
     put('CabinetLight', [P(-52 + 26 * i, -50) for i in range(5)], 'Walls', cast=False)
-    put('PotShelf', [P(65, 5.2, 90)], 'Walls', cast=False, refine=(.12, 3, 1))
+    put('PotShelf', [P(65, 5.2, 90)], 'Walls', cast=False, refine=(.2, 4, 1))
     put('Utensils', [P(-26, -49.7)], 'Walls', cast=False), put('Pans', [P(64.7, -16, 90)], 'Walls', cast=False)
     put('HangingCloth', [P(-54, -49.7), P(64.7, 24, 90)], 'Walls', cast=False, solo=True)
     put('BlownPanel', [P(52.6, -49.7)], 'Walls', cast=False), put('Socket', [P(39.4, -49.67)], 'Walls', cast=False)
-    put('GuardRail', [P(-48.24 + 32.27 * i, 50) for i in range(4)], 'Guard', solo='ground'), put('GuardPost', [P(x, 50) for x in (-62.9, -32.1, .16, 32.43, 63.28)], 'Guard', solo='ground')
+    put('GuardRail', [P(-48.24 + 32.27 * i, 50) for i in range(4)], 'Guard', solo='ground'), put('GuardPost', [P(x, 50) for x in (-62.9, -32.1, .16, 32.43, 63.28)], 'Guard', solo='ground', refine=(.2, 3, 1))
     # ---- the kitchen behind the glass
     wx = (-235, -95, 45)
-    put('RoomBox', group='Room', cast=False, ao=0), put('RoomUnits', group='Room', cast=False, refine=(.12, 8, 1)), put('RoomTable', group='Room', cast=False, refine=(.12, 6, 1))
-    put('WindowFrame', [P(x, 328, 0) for x in wx], 'Room', cast=False, solo=True, ao=.35, refine=(.3, 9, 0)), put('WindowSky', [P(x, 328, 0) for x in wx], 'Room', cast=False)
+    put('RoomBox', group='Room', cast=False, ao=0), put('RoomUnits', group='Room', cast=False, refine=(.2, 9, 1)), put('RoomTable', group='Room', cast=False, refine=(.12, 6, 1)), put('LostDoor', group='Room', cast=False, refine=(.12, 3, 1))
+    put('WindowFrame', [P(x, 328, 0) for x in wx], 'Room', cast=False, solo=True, ao=.35, refine=(.3, 9, 0)), put('WindowSky', [P(x, 328, 0) for x in wx], 'Room', cast=False), put('WindowGarden', group='Room', cast=False, ao=0)
     put('Plant', [P(-139, 297, 20, .3, s=1.3), P(-47, 299, 140, .3, s=.85), P(198, 298, 250, .3, s=1.35)], 'Room', cast=False, solo=True)
-    put('RoomChair', [P(-118, 250, 0, -89.7), P(-60, 251, 5, -89.7), P(-2, 249, -4, -89.7)], 'Room', cast=False, solo=True)
+    put('RoomChair', [P(-118, 250, 0, -89.7), P(-60, 251, 5, -89.7), P(-2, 249, -4, -89.7)], 'Room', cast=False, solo=True, refine=(.3, 9, 1))
     lamps = [P(x, z, 0, 180, s=1.35) for x, z in ((-150, 190), (30, 190), (190, 230), (-240, 130))]
-    put('Pendant', lamps, 'Room', cast=False, solo=True), put('PendantBulb', lamps, 'Room', cast=False)
-    put('PotRack', [P(-60, 200, 0, 180, s=.72)], 'Room', cast=False, solo=True), put('Pictures', [P(264, 329, 0, 128, s=.8), P(-309, 118, 90, 78)], 'Room', cast=False, solo=True)
-    put('RoomFridge', [P(269.5, 296, 0, -89.7)], 'Room', cast=False, solo=True), put('RoomShelf', [P(170, 329, 0, 62), P(-309, 220, 90, 40)], 'Room', cast=False, solo=True, refine=(.15, 6, 1))
-    put('RoomClock', [P(170, 329, 0, 142, s=.8)], 'Room', cast=False), put('RoomDoor', [P(309, 170, 90, -90)], 'Room', cast=False)
+    put('Pendant', lamps, 'Room', cast=False, solo=True, refine=(.3, 9, 0)), put('PendantBulb', lamps, 'Room', cast=False)
+    put('PotRack', [P(-60, 200, 0, 180, s=.72)], 'Room', cast=False, solo=True, refine=(.3, 9, 0)), put('Pictures', [P(264, 329, 0, 128, s=.8), P(-309, 118, 90, 78)], 'Room', cast=False, solo=True)
+    put('RoomFridge', [P(269.5, 296, 0, -89.7)], 'Room', cast=False, solo=True, refine=(.3, 12, 0)), put('RoomShelf', [P(170, 329, 0, 62), P(-309, 220, 90, 40)], 'Room', cast=False, solo=True, refine=(.3, 8, 0))
+    put('RoomClock', [P(170, 329, 0, 142, s=.8)], 'Room', cast=False), put('RoomDoor', [P(309, 170, 90, -90)], 'Room', cast=False, refine=(.2, 9, 1))
     # ---- loose bits
     for name, pl in LOOSE.items():
         put(name, [P(*q) for q in pl], 'Loose', solo='ground', cast=True, refine=(.12, .6, 1))

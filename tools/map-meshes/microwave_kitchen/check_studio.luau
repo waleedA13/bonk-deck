@@ -103,8 +103,16 @@ local function run()
 				table.insert(loose, d.Name)
 			end
 		end
-		if d:IsA("LuaSourceContainer") or d:IsA("UnionOperation") or d:IsA("MeshPart") or d:IsA("Terrain") then
+		if d:IsA("LuaSourceContainer") or d:IsA("UnionOperation") or d:IsA("Terrain") then
 			table.insert(loose, d:GetFullName())
+		elseif d:IsA("MeshPart") then
+			-- the art: only in the dressing and on the plate, on Box collision, and nothing that plays
+			local path = d:GetFullName()
+			local place = string.find(path, "04_Dressing", 1, true) or string.find(path, "SpinningPlate", 1, true)
+			local plays = d.CanCollide or d.CanQuery or d.CanTouch
+			if not place or plays or d.CollisionFidelity ~= Enum.CollisionFidelity.Box then
+				table.insert(loose, path)
+			end
 		end
 	end
 	table.sort(kinds)
@@ -123,7 +131,7 @@ local function run()
 		)}), BotNode {tags.BotNode} (ids 1 to {#nodes})`
 	)
 	say(
-		"plain anchored parts, dressing without collide, query or touch",
+		"anchored parts; art and dressing without collide, query or touch",
 		"0 others",
 		#loose == 0,
 		`{#loose} {table.concat(loose, ", ")}`

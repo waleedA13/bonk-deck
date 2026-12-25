@@ -6,6 +6,7 @@ import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 import check_shots
+from kit import TINT
 from kit_bake import LOOK_FIT, SHADE, grade, lin, neon_light
 from kit_lib import Frame, hx, key
 from kit_pics import R as RASP
@@ -208,7 +209,7 @@ def colours(its):
             d = np.linalg.norm(s[:, None] - RV[None], axis=2)
             worst[(it.name, 'Neon as seen')] = (d.min(), list(res)[d.argmin() % len(res)])
             continue
-        c = np.unique(np.round(np.array([k for row in it.mesh.C for k in row]), 3), axis=0)
+        c = np.unique(np.round(np.array([k for row in it.mesh.C for k in row]) * hx(TINT.get(it.name, '#FFFFFF')), 3), axis=0)
         # raspberry itself, darkened by painted shade or not, is what marks the lines
         keep = np.ones(len(c), bool)
         for r in RASP:
@@ -287,7 +288,7 @@ def layers(its):
 
 FLAT = GROUND
 # pairs that are built into each other on purpose: (a, b) and what they are
-JOINED = {('MicrowaveBody', 'MicrowaveLamp'), ('MicrowaveBody', 'MicrowaveWindow'), ('MicrowaveBody', 'MicrowaveTray'), ('MicrowaveBody', 'MicrowaveTowel'), ('MicrowaveTowel', 'MicrowaveTray'), ('Toaster', 'ToasterGlow'),
+JOINED = {('MicrowaveBody', 'MicrowaveLamp'), ('MicrowaveBody', 'MicrowaveWindow'), ('MicrowaveBody', 'MicrowaveTray'), ('MicrowaveBody', 'MicrowaveTowel'), ('MicrowaveTowel', 'MicrowaveTray'), ('MicrowaveBody', 'MicrowaveTrim'), ('Toaster', 'ToasterGlow'),
           ('FridgeDoor', 'FridgeRoom'), ('FridgeLight', 'FridgeRoom'), ('Cabinet', 'CabinetLight'), ('GuardPost', 'GuardRail'), ('Pendant', 'PendantBulb'), ('Socket', 'Toaster')}   # the last one is the plug cord
 
 

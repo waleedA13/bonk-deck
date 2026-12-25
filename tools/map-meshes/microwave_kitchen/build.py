@@ -72,7 +72,7 @@ def export(its, out):
             man.append(dict(name=name, set=num, tris=len(d['PI']) // 3, size=[round(b - a, 4) for a, b in zip(lo, hi)], centre_from_origin=[round((a + b) / 2, 4) for a, b in zip(lo, hi)]))
             for q in kit_bake.placed(it):
                 places.append(dict(mesh=name, folder='03_Hooks/SpinningPlate' if it.group == 'Plate' else '04_Dressing/' + it.group, material='Neon' if it.neon else 'SmoothPlastic',
-                                   color=kit.NEON.get(it.name, '#FFFFFF'), shadow=bool(it.cast and not it.neon), **q))
+                                   color=kit.NEON.get(it.name) or kit.TINT.get(it.name, '#FFFFFF'), shadow=bool(it.cast and not it.neon), **q))
         size = write_glb(os.path.join(out, f'microwave_kitchen_map_meshes_{num}.glb'), rows)
         print(f'GLB {num}: {len(rows)} meshes, {size / 1e6:.2f} MB', groups)
     json.dump(man, open(os.path.join(out, 'manifest.json'), 'w'), indent=1)

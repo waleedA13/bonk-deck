@@ -4,7 +4,8 @@ An Item is one unique mesh with one or more places on the map. bake() darkens th
 (ambient occlusion, computed on the whole assembled map), so props stay grounded on phones that draw no shadows.
 render() draws the assembly with the map's Look: the numbers in LOOK_FIT were fitted to about 13,000 points of six Studio captures that
 show file 03 on the graybox (place version 340), where every colour, normal, shadow and piece of open sky is known. RMS error on the
-meshes 3.6 of 255 in the sun and 4.3 in shade. Nothing here bounces light: a surface glows for the camera only, as in the engine."""
+meshes 3.6 of 255 in the sun and 4.3 in shade. The warmer air, the stronger bloom, glow.luau and the room's tint (place version 355 on) came
+after that fit and are not in the renders: judge glow and the far room in Studio. Nothing here bounces light: a surface glows for the camera only, as in the engine."""
 import json, math, os, struct, zlib
 import bpy
 import numpy as np
@@ -13,10 +14,10 @@ from mathutils.bvhtree import BVHTree
 from kit_lib import Mesh, key, mix
 
 # amb: light in shade under open sky, room: under a roof, roof: how fast the one turns into the other, sun; then the tone curve; haze and
-# fade: what distance adds. neon: a Neon part shows its colour this many times, with neon_sat applied to the light itself (measured on the
-# graybox's toaster vent and on the lanterns of Grandma's Backyard, not yet on a mesh of this kit).
+# fade: what distance adds. neon, neon_pow and neon_sat: a Neon part shows neon x (its linear colour ^ neon_pow), with neon_sat applied to the
+# light itself (fitted to seven colours measured on the finished map in Studio, place version 343, about 5 of 255 off per channel).
 LOOK_FIT = dict(amb=(1.979, 2.099, 2.766), room=(1.052, .959, 1.2), roof=2.33, sun=(4.102, 3.636, 3.256), knee=.804, contrast=.696, pivot=1.031, sat=.07, toe=.22,
-                haze=(1.55, 2.57, 2.52), fade=.00042, neon=15.0, neon_sat=.1)
+                haze=(1.55, 2.57, 2.52), fade=.00042, neon=80.6, neon_pow=2.16, neon_sat=-.02)
 SHADE = (0.28, 0.31, 0.31)   # what full painted shade multiplies a colour by
 REACH, MOST = 5.4, .75   # contact shade ends this far from the next surface (studs); it never gets darker than this share of SHADE, so a gap
 # behind a jar stays a colour. Nothing broad: the engine's own shade is already dark, so paint only grounds what touches
@@ -317,7 +318,7 @@ def stronger(x, s):
 
 def neon_light(rgb):
     """what a Neon part of this colour sends to the camera"""
-    return np.maximum(stronger(lin(rgb) * LOOK_FIT['neon'], LOOK_FIT['neon_sat']), 0)
+    return np.maximum(stronger(LOOK_FIT['neon'] * lin(rgb) ** LOOK_FIT['neon_pow'], LOOK_FIT['neon_sat']), 0)
 
 
 def as_seen(rgb, sun=1.0, up=1.0, indoor=0.0, neon=False):

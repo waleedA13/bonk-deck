@@ -47,6 +47,26 @@ def knob(m, fr, prof, cols, n=20, u=0.0, v=0.0):
     return m.lathe(prof, None, n, cx=u, cz=-v, xf=fr, cols=cols)
 
 
+def keep(m, fn):
+    """only the faces whose middle fn wants"""
+    ok = [k for k, f in enumerate(m.F) if fn(*(sum(m.V[i][a] for i in f) / len(f) for a in range(3)))]
+    m.F, m.C, m.S = ([L[k] for k in ok] for L in (m.F, m.C, m.S))
+    return m
+
+
+def skin(side, x, y, z):
+    """one flat side as f(u, v, h): u to the right and v up as you look at it, h = studs over it"""
+    fr = face(side, x, y, z)
+    return lambda u, v, h=0.0: fr((u, h, -v))
+
+
+def screw(m, fr, u, v, r=.4, deg=30.0, h=.16, c=None):
+    """a domed head with a slot"""
+    c = c or S
+    knob(m, fr, [(r, 0), (r, h * .5), (r * .6, h), (.01, h)], [c[2], c[0], c[1]], 10, u, v)
+    m.add([fr((x, h + .04, -y)) for x, y in turn(rect(-r * .6, -r * .14, r * .6, r * .14), deg, u, v)], [(0, 1, 2, 3)], c[3], False)
+
+
 def button(m, fr, u, v, w, h, icon, s, col=None, edge=None):
     plaque(m, fr, rrect(u - w / 2, v - h / 2, u + w / 2, v + h / 2, .35, 2), .24, col or E[0], E[2], .12, edge or E[1], at(icon, u, v, s))
 
@@ -74,8 +94,9 @@ def jag(pts, r, lo, hi, step):
     return out
 
 
-def flap(m, a, b, out, up, l, curl, w1=.35, tone=0, seg=3, th=.16):
-    """A torn strip of steel skin: rooted on the line a to b, leaving along `out`, bending toward `up`, l long, w1 = width of the tip."""
+def flap(m, a, b, out, up, l, curl, w1=.35, tone=0, seg=3, th=.16, burnt=None):
+    """A torn strip of steel skin: rooted on the line a to b, leaving along `out`, bending toward `up`, l long, w1 = width of the tip,
+    burnt = colour of the inside of its first piece."""
     from mathutils import Vector
     a, b, out, up = Vector(a), Vector(b), Vector(out).normalized(), Vector(up).normalized()
     mid, half = (a + b) / 2, (b - a) / 2
@@ -96,9 +117,12 @@ def flap(m, a, b, out, up, l, curl, w1=.35, tone=0, seg=3, th=.16):
         for k, c in ((0, ins), (1, S[2]), (2, outs), (3, S[2])):
             j = (k + 1) % 4
             Fc.append((q + k, q + j, q + 4 + j, q + 4 + k))
-            Cc.append(c)
+            Cc.append([burnt, burnt, c, c] if burnt and i == 0 and k == 0 else c)
     Fc.append(tuple(4 * seg + k for k in range(4)))
     Cc.append(S[2])
+    if burnt:   # its root shows from inside the hole: closed too
+        Fc.append((0, 1, 2, 3))
+        Cc.append(burnt)
     t = Mesh().add([tuple(v) for v in V], Fc, Cc, False)
     # turn every face outwards by looking at the strip's own middle
     F2 = []
@@ -125,7 +149,7 @@ def outline():
     return arc(X1 - 3, TOP - 3, 3, 0, 5) + arc(X0 + 3, TOP - 3, 3, 90, 5) + [(X0, 0), (X1, 0)]
 
 
-SLOT = lambda x0, x1, y, h=.62: [(rrect(x0, y, x1, y + h, .3, 2), G[3]), (rrect(x0 + .1, y - .16, x1 - .1, y + .1, .1, 1), E[0])]
+SLOT = lambda x0, x1, y, h=.62: [(rrect(x0, y, x1, y + h, .3, 2), G[3])]   # the pressed hoods over the slots are in trim()
 
 
 def slots(cu, y0, w, k, step=1.45):
@@ -188,25 +212,69 @@ def ribbon(pts, w):
     return L + R_[::-1]
 
 
-def big_bowl(x, y, w, c, band, steam, high):
-    """a steaming bowl w wide, foot at y, steam up to high"""
+def steam(x, y, w, high):
+    """One wide veil that rises off the whole mouth of the bowl, with three streaks of different length in it that all lean the same way.
+    Loose wavy lines are out: side by side they read as letters and digits."""
+    H = high - y
+    sway = lambda t: .05 * w * math.sin(5.2 * t + .4)
+    edge = lambda sg, k: [(x + sg * w * (.4 - .1 * t) * k + sway(t), y + H * t * (.8 if sg < 0 else .7)) for t in (i / 8 for i in range(9))]
+    veil = lambda k: edge(1, k) + [(x + .24 * w * k + sway(.9), y + H * .83), (x + .12 * w * k, y + H * .9), (x + .03 * w, y + H * .99), (x - .1 * w * k, y + H * .98), (x - .2 * w * k, y + H * .89)] + edge(-1, k)[::-1]
+    out = [(veil(1), lambda c: mix(c, E[0], .34)), (veil(.72), lambda c: mix(c, E[0], .34))]
+    for k, l, b in ((-.2, .62, .07), (.02, .84, .085), (.22, .5, .06)):
+        t = [i / 9 for i in range(10)]
+        mid_ = [(x + k * w + .09 * w * math.sin(2.6 * q), y - .02 * H + l * H * q) for q in t]
+        wide = [b * w * .5 * (1 - q) ** .7 * min(1, .35 + 3 * q) for q in t]
+        out.append(([(a + c, b_) for (a, b_), c in zip(mid_, wide)] + [(a - c, b_) for (a, b_), c in zip(mid_[:-1], wide)][::-1], E[0]))
+    return out
+
+
+def big_bowl(x, y, w, c, band, high):
+    """a bowl w wide, foot at y; high = how far up it steams (None: a shade throws none)"""
     h = .38 * w
     top = y + .06 * w + h
     arc = [(x - w / 2 + w * i / 18, y + .06 * w + h * (1 - math.sin(math.pi * i / 18) ** .62)) for i in range(19)]
     out = [([(x - .2 * w, y + .09 * w), (x + .2 * w, y + .09 * w), (x + .23 * w, y), (x - .23 * w, y)], c), (arc[::-1], c)]
     if band:
-        out.append(([(x - .487 * w, top - .08 * w), (x + .487 * w, top - .08 * w), (x + .45 * w, top - .18 * w), (x - .45 * w, top - .18 * w)], band))
-    for k in (-1, 0, 1):
-        y0, y1 = top + .75, high - (0 if k == 0 else 1.6)
-        line = [(x + k * .28 * w + .07 * w * math.sin(t * .8 + (0 if k else math.pi)), y0 + (y1 - y0) * t / 10) for t in range(11)]
-        out.append((ribbon(line, .11 * w), steam))
-    return out
+        out.append((clip(arc[::-1], x - w, top - .18 * w, x + w, top - .08 * w), band))   # cut from the bowl, so it ends where the bowl ends
+    return (steam(x, top - .1, w, high) if high else []) + out
 
 
 def sign(x0, y0, x1, y1, main, rim, dark, pic):
     """an outer wall painted in its own colour, with one huge picture and the shade that picture throws. pic(dx, dy, colour)"""
-    out = [(rrect(x0 - .3, y0 - .3, x1 + .3, y1 + .3, 2.2, 4), E[3]), (rrect(x0 - .22, y0 - .12, x1 + .22, y1 + .3, 2.1, 4), E[0]), (rrect(x0, y0, x1, y1, 1.9, 4), rim), (rrect(x0 + .75, y0 + .75, x1 - .75, y1 - .75, 1.4, 4), main)]
+    out = [(rrect(x0, y0, x1, y1, 1.9, 4), rim), (rrect(x0 + .75, y0 + .75, x1 - .75, y1 - .75, 1.4, 4), main)]   # its raised frame is in trim()
     return out + pic(.38, -.42, dark) + pic(0, 0, None)
+
+
+HINGES = (3.6, 18.6)   # the door's two torn arms have the same heights over its lower edge (kit_room.py)
+RAILS = (8.2, 14.6)
+AIR = [(-20.0, 4.0 + 2.05 * i) for i in range(4)]
+LAMP_AT = (9, 6.5)
+
+
+def glow(x, y, z, c):
+    """the lamp's light on the walls: a bright pool under it, then a clear step down to toasted corners"""
+    d = math.sqrt(((x - LAMP_AT[0]) / 1.35) ** 2 + ((y - 21.5) * 1.1) ** 2 + ((z - LAMP_AT[1]) * .92) ** 2)
+    k = max(0.0, min(1.0, 1 - (d - 11) / 15))
+    k = k * k * (3 - 2 * k)
+    c = mix(mix(c, mix(D[1], D[2], .3), (1 - k) * .18), GLOWC, .8 * k)
+    return mix(c, A[0], .5 * max(0, 1 - y / 7) * max(0, 1 - abs(z - LAMP_AT[1]) / 12)) if y < 7 else c   # the lit floor shines back up
+
+
+HOLE, DEEP = (2.0, 6.7), 1.2   # the blown hole in the east wall, in (-z, y), and how far its dark back lies behind the skin
+_r = rng(77)
+TORN = [(HOLE[0] + (4.6 if i % 2 else 3.35) * _r.uniform(.88, 1.12) * math.cos(TAU * i / 22), HOLE[1] + (3.7 if i % 2 else 2.7) * _r.uniform(.88, 1.1) * math.sin(TAU * i / 22)) for i in range(22)]
+around = lambda p, k: [(HOLE[0] + (x - HOLE[0]) * k, HOLE[1] + (y - HOLE[1]) * k) for x, y in p]
+
+
+def blast(p, c):
+    """soot round the hole: dark at the edge, gone after a few studs, in uneven plumes that rise. No edge anywhere"""
+    if c in (S[0], E[1]) or c[2] > c[0] or p[1] < 2.69:
+        return c
+    x, y = (p[0] - HOLE[0]) / 4.2, (p[1] - HOLE[1]) / 3.5
+    a = math.atan2(y, x)
+    d = math.hypot(x, y) / (1.0 + .16 * math.sin(3 * a + .8) + .12 * math.sin(7 * a + 2) + .2 * max(0, math.sin(a)))
+    k = max(0.0, min(1.0, 1.9 - .92 * d))
+    return mix(c, mix(C[1], C[2], .25), .66 * k * k * (3 - 2 * k))
 
 
 def body():
@@ -261,37 +329,29 @@ def body():
     west = [(rect(a, 0, b, hh), E[1])] + foot(a, b) + sign(a + 1.3, 2.7, b - 1.3, 24.0, B[1], B[0], B[2], lambda dx, dy, c: [])
     west += [([(x + .35, y - .4) for x, y in burst(12.6, 8.4, (bx[0], bx[1] + .4, bx[2] - .35, bx[3]), 13, 13.5, rng(42), 7)], B[2]), (burst(12.6, 8.4, bx, 13, 13.5, rng(42), 7), A[1]), (burst(12.6, 8.2, (4, 4.6, 20.2, 18), 11, 8.6, r2, 21), A[0])]
     for x, y, s_, g in ((12.4, 7.6, 3.5, -8), (4.2, 13.4, 1.7, 24), (18.6, 15.8, 1.75, -30), (10.6, 19.4, 2.1, 12), (-3.6, 7.4, 1.5, 40), (.6, 19.9, 1.3, -20)):
-        west += at([(popcorn(12 if s_ > 3 else 8)[0][0], B[2])], x + .12 * s_, y - .14 * s_, s_, g) + at(popcorn(12 if s_ > 3 else 8), x, y, s_, g)
+        west += at([(popcorn(20 if s_ > 3 else 8)[0][0], B[2])], x + .12 * s_, y - .14 * s_, s_, g) + at(popcorn(20 if s_ > 3 else 8), x, y, s_, g)
     for x, y, g in ((-4.6, 13.6, 30), (20.0, 20.2, -40), (5.4, 21.6, 70), (-6.0, 4.8, -20), (3.4, 5.6, 15)):   # seeds that did not pop
         west += [(leaf(x + .1, y - .12, 1.5, .95, g), B[2]), (leaf(x, y, 1.5, .95, g), D[2]), (leaf(x - .1, y + .1, .8, .4, g), D[0])]
     west += band(a, b)
     m.sheet(west, (X0, 0, 0), (0, 0, 1), (0, 1, 0), even(a, b))
     # ---- east side: coordinates (-z, y)
-    bowl_ = lambda dx, dy, c: big_bowl(-6.5 + dx, 13.1 + dy, 10.6, c or E[0], None if c else T[1], c or E[0], 23.0 + dy)
+    bowl_ = lambda dx, dy, c: big_bowl(-6.5 + dx, 13.1 + dy, 10.6, c or E[0], None if c else T[1], None if c else 23.0)
     east = [(rect(-b, 0, -a, hh), E[1])] + foot(-b, -a) + sign(-b + 1.3, 2.7, -a - 1.3, 24.0, mix(A[0], A[1], .62), A[0], A[2], bowl_)
-    for i in range(4):   # big air slots; the last one hangs off its left end
-        g, x_, y_ = (-13, -20.0, 5.6) if i == 0 else (0, -20.0, 4.0 + 2.05 * i)
-        f_ = lambda p: turn([(x - x_, y - y_) for x, y in p], g, x_, y_)
-        east += [(f_(rrect(x_, y_ - .1, x_ + 11.4, y_ + 1.25, .5, 3)), G[2]), (f_(rrect(x_ + .1, y_ - .45, x_ + 11.3, y_ + .3, .3, 2)), A[0]), (f_(rrect(x_ + .1, y_ - .45, x_ + 11.3, y_ - .18, .12, 2)), A[2])]
-    # the hole: soot, a bright torn edge, and what sits behind it, so it reads as broken and never as open
-    HOLE = (2.0, 6.7)
-    r3 = rng(77)
-    east += [(burst(*HOLE, (-8.2, 2.9, 10.0, 13.6), 11, 9.0, r3, 12), lambda c: mix(c, C[1], .34)), (burst(*HOLE, (-6.4, 3.0, 10.0, 12.6), 10, 6.9, r3, 30), lambda c: mix(c, C[2], .5))]
-    torn = [(HOLE[0] + (4.6 if i % 2 else 3.35) * r3.uniform(.88, 1.12) * math.cos(TAU * i / 22), HOLE[1] + (3.7 if i % 2 else 2.7) * r3.uniform(.88, 1.1) * math.sin(TAU * i / 22)) for i in range(22)]
-    sm = lambda p, k: [(HOLE[0] + (x - HOLE[0]) * k, HOLE[1] + (y - HOLE[1]) * k) for x, y in p]
-    east += [(torn, S[0]), (sm(torn, .9), S[2]), (sm(torn, .82), G[2])]
-    guts = [(rrect(-.2, 7.0, 4.2, 9.2, .2, 2), T[2]), (rrect(.0, 7.2, 4.0, 9.0, .2, 2), T[1])] + [(circle(x, y, .22, 7), A[0]) for x, y in ((.6, 7.7), (1.5, 8.5), (3.4, 7.7))] + [(rrect(1.9, 7.6, 3.0, 8.4, .1, 1), G[2])]
-    for k_, pts in ((A[1], [(-.6, 6.2), (.8, 6.9), (2.2, 5.6), (4.6, 6.2)]), (E[0], [(-.2, 5.2), (1.4, 5.9), (3.0, 4.9), (4.6, 5.3)]), (B[0], [(1.0, 9.0), (.2, 7.4), (-.9, 7.9)])):
-        guts.append((ribbon(smooth(pts, 2), .32), k_))
-    east += guts
-    for x, y, s_, g in ((3.9, 5.6, 1.25, 15), (.5, 5.2, .95, -25)):   # popcorn blew in
-        east += at([(popcorn(9)[0][0], C[2])], x + .12, y - .14, s_, g) + at(popcorn(9), x, y, s_, g)
+    for i in range(4):   # big air slots; the hoods over them are in trim(), and the last one hangs off its left end
+        x_, y_ = AIR[i]
+        east += [(rrect(x_, y_ - .1, x_ + 11.4, y_ + 1.25, .5, 3), G[2])]
+    # the hole: a real one, DEEP into the hollow control block, with a dark box behind the skin, so nobody looks or shoots into the oven. What hangs
+    # in it (board, wires, a popcorn) and the skin peeled back round it are in trim()
+    for k in (1.2, 1.5, 1.85, 2.3):   # corners for the soot, which has no edge
+        east.append((clip(circle(*HOLE, 4.2 * k, 22, 3.5 * k, TAU / 44), -b + 1.3, 2.7, 9.2, 24.0), lambda c: c))
+    east += [(TORN, mix(S[2], C[1], .3)), (around(TORN, .88), S[0]), (around(TORN, .84), None)]
     east += band(-b, -a)
-    m.sheet(east, (X1, 0, 0), (0, 0, -1), (0, 1, 0), even(-b, -a))
-    for k, (g, w_, l) in enumerate(((20, 1.9, 2.3), (78, 1.6, 1.9), (128, 2.0, 2.6), (196, 1.7, 2.2), (252, 1.8, 1.7), (318, 1.9, 2.1))):   # skin peeled back round the hole, never more than half a stud out
-        c_, s_ = math.cos(math.radians(g)), math.sin(math.radians(g))
-        u, v = HOLE[0] + 3.75 * c_, HOLE[1] + 3.0 * s_
-        flap(m, (X1 + .13, v + w_ / 2 * c_, -(u - w_ / 2 * s_)), (X1 + .13, v - w_ / 2 * c_, -(u + w_ / 2 * s_)), (.03, s_, -c_), (1, 0, 0), l, 17, (.2, .35, .15, .3, .25, .2)[k], k, 2)
+    m.sheet(east, (X1, 0, 0), (0, 0, -1), (0, 1, 0), even(-b, -a), shade=blast)
+    fe = lambda u, v, h=0.0: (X1 + h, v, -u)
+    rim_, pit_ = around(TORN, .84), rrect(HOLE[0] - 4.6, HOLE[1] - 3.75, HOLE[0] + 4.5, HOLE[1] + 3.6, 1.2, 2)
+    m.loft([[fe(u, v, h) for u, v in rim_] for h in (0, -.2)], S[2], False)   # the cut edge of the sheet
+    m.loft([[fe(u, v, h) for u, v in pit_] for h in (-.2, -DEEP)], [[[S[3], S[3], G[3], G[3]]] * len(pit_)], True)
+    m.sheet([(pit_, G[2]), (rrect(-1.6, 3.9, 5.5, 9.4, .6, 2), G[1]), (rrect(-1.3, 4.2, 5.2, 9.1, .5, 2), G[2]), (rect(-1.3, 6.5, 5.2, 6.75), G[1])], fe(0, 0, -DEEP), (0, 0, -1), (0, 1, 0))
     # ---- roof
     m.sheet([(rect(X0 + 3, -(Z1 - ch), X1 - 3, -(Z0 + ch)), E[1])], (0, TOP, 0), (1, 0, 0), (0, 0, -1))
     # ---- front: a trim band round the mouth, stubs of the hinges, the control panel
@@ -300,15 +360,13 @@ def body():
     pan = rrect(25.55, 1.5, 35.6, 27.2, 1.2, 3)
     front = [(qi, E[1])] + foot(X0, X1) + [(band(1.35), E[0]), (band(1.1), B[1]), (band(.5), B[0]), (band(.28), S[2]), (rrect(25.35, 1.3, 35.8, 27.4, 1.3, 3), E[3]), (pan, None), (hole, None)]
     front += slots(6.0, 25.0, 13, 2, 1.5)
-    # torn enamel where the hinges were
-    for y in (3.6, 18.6):
-        front.insert(-2, (wobble(-8.15, y, 1.15, r, 11, .25, 1.7), S[2]))
-        front.insert(-2, (wobble(-8.15, y, .8, r, 9, .25, 1.3), S[3]))
+    rh = rng(43)
+    for _ in range(40):   # r goes on where it always did: it shapes the torn back edge
+        r.uniform(0, 1)
+    for y in HINGES:   # torn enamel round the hinges; what is left of the hinges is in trim()
+        front.insert(-2, (wobble(-7.95, y, 1.6, rh, 13, .2, 3.05), mix(E[1], C[1], .45)))   # scorched, not steel: the grey leaf has to stand out from it
+        front.insert(-2, (wobble(-8.0, y, 1.35, rh, 11, .16, 2.55), C[2]))
     m.sheet(front, (0, 0, Z1), (1, 0, 0), (0, 1, 0))
-    fs = face('S', 0, 0, Z1)
-    for y in (3.6, 18.6):
-        m.rbox(-8.15, y - .8, Z1 - .1, .9, 1.6, .5, S[1], .12, 1, .1, S[0], S[0], foot=False)
-        m.tube([(-8.15, y - 1.15, Z1 + .12), (-8.15, y + 1.15, Z1 + .12)], .3, S[1], 8)
     # control panel: sunk 0.3, dark glass
     wall_strip(m, [(x, y) for x, y in pan], lambda p: (p[0], p[1], Z1), lambda p: (p[0], p[1], Z1 - .3), G[3])
     m.sheet([(pan, G[2]), (rrect(26.05, 2.0, 35.1, 26.7, .9, 3), G[1]), (rrect(26.25, 2.2, 34.9, 26.5, .8, 3), G[2])], (0, 0, Z1 - .3), (1, 0, 0), (0, 1, 0))
@@ -383,23 +441,15 @@ def body():
         flap(m, (CX0 - .15, ya, Z0), (CX0 - .15, yb, Z0), (0, 0, -1), (-1, 0, 0), l, cu, .3, k + 1)
         flap(m, (CX1 + .15, yb - .6, Z0), (CX1 + .15, ya - .3, Z0), (0, 0, -1), (1, 0, 0), l * .9, cu, .4, k)
     # ---- inside
-    lampx, lampz = 9, 6.5
-
-    def glow(x, y, z, c):
-        """the lamp's light on the walls: a bright pool under it, then a clear step down to toasted corners"""
-        d = math.sqrt(((x - lampx) / 1.35) ** 2 + ((y - 21.5) * 1.1) ** 2 + ((z - lampz) * .92) ** 2)
-        k = max(0.0, min(1.0, 1 - (d - 11) / 15))
-        k = k * k * (3 - 2 * k)
-        c = mix(mix(c, mix(D[1], D[2], .3), (1 - k) * .18), GLOWC, .8 * k)
-        return mix(c, A[0], .5 * max(0, 1 - y / 7) * max(0, 1 - abs(z - lampz) / 12)) if y < 7 else c   # the lit floor shines back up
+    lampz = LAMP_AT[1]
     inner = D[0]
-    gl = [((u_, 0), (u_, CY)) for u_ in range(-23, 24, 3)] + [((-30, v_), (30, v_)) for v_ in (2.5, 5, 7.5, 10, 12.5, 15, 17, 19, 20.5)]
+    gl = [((u_, 0), (u_, CY)) for u_ in range(-23, 24, 3)] + [((-30, v_), (30, v_)) for v_ in (2.5, 5, 7.0, 7.95, 9.6, 10.6, 12.5, 14.35, 16.0, 17, 19, 20.5)]   # some close to the shelf rails, for their shade
 
     def side(sgn, x):
         k = lambda p: [(sgn * z, y) for z, y in p]   # pictures drawn in (z, y)
         pol = [(k(rect(Z0, 0, Z1, CY)), inner), (k(rect(Z0, 0, Z1, .8)), D[2])]
-        for y in (8.2, 14.6):
-            pol += [(k(rrect(-8.5, y, 21.5, y + 1.1, .5, 2)), D[2]), (k(rrect(-8.5, y + .35, 21.5, y + 1.2, .45, 2)), P[1])]
+        for y in RAILS:   # the shade under the shelf rails
+            pol.append((k(rrect(-8.4, y - .3, 21.4, y + .5, .3, 2)), D[2]))
         for _ in range(10):
             z, y, q = r.uniform(-6, 21), r.uniform(1.6, 13), r.uniform(.25, .8)
             c = r.choice((D[2], C[0], mix(D[2], D[3], .5), D[2]))   # browns only: the colour guard turns apricot and carrot red here, and red splats are blood
@@ -419,7 +469,6 @@ def body():
     ps = side(-1, CX0)
     m.sheet(ps, (CX0, 0, 0), (0, 0, -1), (0, 1, 0), gl, shade=lambda p, c: glow(CX0, p[1], -p[0], c))
     ps = side(1, CX1)
-    ps += [(rrect(1.5, 9.8, 11.5, 14.0, .5, 2), E[3])] + [(circle(2.6 + 1.13 * i, 10.8 + 1.1 * j, .33, 7), G[3]) for i in range(8) for j in range(3)]
     m.sheet(ps, (CX1, 0, 0), (0, 0, 1), (0, 1, 0), gl, shade=lambda p, c: glow(CX1, p[1], p[0], c))
     ce = [(rect(CX0, Z0, CX1, Z1), D[0]), (rrect(-2.4, 2.2, 20.4, 10.8, 1.0, 3), D[2]), (rrect(-2.0, 2.6, 20.0, 10.4, .8, 3), GLOWC)]
     gc = [((x, Z0), (x, Z1)) for x in range(-3, 24, 3)] + [((CX0, z), (CX1, z)) for z in range(-8, 23, 3)]
@@ -459,38 +508,200 @@ def window():
     return Mesh().sheet([(base, (1., 1., 1.))] + cut + dots, (0, 0, Z1 - .3 + .27), (1, 0, 0), (0, 1, 0)).thicken((0, 0, 1))
 
 
-def roof_tray():
-    """an oven tray on top, with a folded cloth: never a place to stand, it only gives the roof a finish"""
+def bead(m, f, o, w, h, cols, closed=True):
+    """a raised rib along an outline on a skin f(u, v, h): up, flat, down"""
+    o = o if area2(o) > 0 else o[::-1]
+    prof = ((0, 0), (w * .22, h), (w * .7, h), (w, 0))
+    ring_ = lambda d: inset(o, d) if d else o
+    return m.loft([[f(u, v, k) for u, v in ring_(d)] for d, k in prof], list(cols), True, closed=closed)
+
+
+def hood(m, f, x0, x1, y0, y1, h, c, sag=0.0):
+    """a slot's lip pressed out of the sheet: rooted at y1, its free edge h out at y0. sag: how far the right end hangs"""
+    q = lambda x, y, k: f(x, y - sag * (x - x0) / (x1 - x0), k)
+    e = min(.3, (x1 - x0) * .1)
+    P_ = [q(x0, y1, 0), q(x1, y1, 0), q(x1 - e, y0 + .16, h), q(x0 + e, y0 + .16, h), q(x1 - e, y0, h * .86), q(x0 + e, y0, h * .86), q(x1 - .05, y0 + .3, 0), q(x0 + .05, y0 + .3, 0)]
+    m.add(P_, [(3, 2, 1, 0), (5, 4, 2, 3), (7, 6, 4, 5), (0, 7, 5, 3), (2, 4, 6, 1)], [c[0], c[1], c[2], c[0], c[0]], False)
+
+
+def blown(m):
+    """what the hole in the east wall shows: a circuit board that hangs askew, wires torn off it, a popcorn stuck in the lower edge, and the skin
+    peeled outward round it, never more than half a stud"""
+    from kit_cover import bloom
+    f = skin('E', X1 - DEEP, 0, 0)
+
+    def fb(p):
+        """the board's own axes: middle at 0, turned 12 degrees, its upper edge leaning out"""
+        u, o, v = p[0], p[1], -p[2]
+        c, s = math.cos(math.radians(-12)), math.sin(math.radians(-12))
+        return f(2.3 + u * c - v * s, 8.15 + u * s + v * c, .3 + o + .11 * (v + 1.1))
+    snapped = [(-2.1, -1.1), (1.0, -1.1), (1.25, -.75), (1.6, -.8), (1.7, -.35), (2.1, -.2), (2.1, 1.1), (-2.1, 1.1)]
+    lines = [([(-1.7, -.6), (-1.0, -.6), (-.6, -.2)], .12), ([(-1.7, .2), (-.6, .2)], .12), ([(.75, .1), (1.2, .1), (1.7, .6)], .12), ([(-1.7, .75), (-.9, .75), (-.6, .5)], .12)]
+    pic = [(q, T[0]) for p, w in lines for q in stroke(p, w)[:len(p) - 1]] + [(circle(x, y, .19, 7), A[0]) for x, y in ((-1.7, -.6), (-1.7, .2), (-1.7, .75), (1.7, .6))]
+    plaque(m, fb, snapped, .25, T[1], T[2], .05, T[0], pic)
+    cbox(m, .08, .25, -.15, 1.1, .3, .84, G[2], .07, G[0], skip='B', xf=fb)
+    for sg in (-1, 1):   # the chip's legs
+        for u in (-.28, .08, .44):
+            z = -.15 + sg * .42
+            m.add([fb(q) for q in ((u - .08, .42, z), (u + .08, .42, z), (u + .08, .4, z + sg * .16), (u - .08, .4, z + sg * .16), (u + .08, .26, z + sg * .2), (u - .08, .26, z + sg * .2))],
+                  [(0, 1, 2, 3)[::sg], (3, 2, 4, 5)[::sg]], S[0], False)
+    for c, pts in ((A[1], [(-.6, 9.6, .3), (-1.5, 8.2, .75), (-1.2, 6.2, .95), (.2, 5.3, 1.0), (1.2, 5.9, 1.15), (1.5, 6.6, 1.3)]), (E[0], [(.7, 7.6, .6), (.45, 6.4, .85), (.6, 5.2, .9), (1.5, 4.6, .95), (2.2, 5.0, 1.25)]),
+                   (B[0], [(3.9, 9.4, .4), (5.0, 8.3, .7), (5.0, 6.9, .8), (4.2, 6.3, 1.05), (3.6, 6.7, 1.3)])):
+        q = smooth(pts, 2)
+        m.tube([f(*p) for p in q], .16, c, 6)
+        d = [b_ - a_ for a_, b_ in zip(q[-2], q[-1])]
+        l = math.hypot(*d)
+        m.tube([f(*q[-1]), f(*(b_ + .34 * k / l for b_, k in zip(q[-1], d)))], [.08, .07], S[0], 5)
+    m.join(bloom(4, .84, 1), lambda p: (lambda q: f(3.72 + q[0], 4.85 + q[1], DEEP - .52 + q[2]))(rot(p, 48, 0, 50)))
+    # the skin, torn along the spikes of the hole: every tongue is rooted on the edge between two of them
+    for i, w, l in ((2, 1.7, 1.35), (4, 1.3, 1.15), (8, 1.6, 1.4), (12, 1.7, 1.3), (14, 1.2, 1.1), (16, 1.5, 1.35), (20, 1.8, 1.4)):
+        u, v = around(TORN, .84)[i]
+        a, e = TORN[(i + 1) % 22], TORN[i - 1]
+        d = math.dist(a, e)
+        t = ((a[0] - e[0]) / d, (a[1] - e[1]) / d)   # along the edge
+        flap(m, f(u - t[0] * w / 2, v - t[1] * w / 2, DEEP + .02), f(u + t[0] * w / 2, v + t[1] * w / 2, DEEP + .02), (0, -t[0], -t[1]), (1, 0, 0), l, 45, (.3, .2, .35, .25)[i % 4], 0, 4, .2, mix(S[0], C[2], .72))
+
+
+def trim():
+    """Everything that stands out of the case, in a mesh of its own because the body is near the 20,000 of one upload: what the blast left of the
+    door's hinges, the latch slots, the frames of the two outer walls, hoods over the air slots, feet, and inside the shelf rails and the cover
+    of the wave guide. World axes. Nothing stands further out than .55."""
     m = Mesh()
-    m.rbox(13.5, TOP, 6.5, 41, 2.5, 29, S[1], 2.0, 2, .4, S[0], S[2], base=S[2], base_h=.7)
-    for x in (-7.6, 34.6):
-        m.rbox(x, TOP + 1.7, 6.5, 2.2, .5, 9, S[2], .8, 2, .12, S[0], bottom=True)
+    r = rng(61)
+    on = lambda *a: (face(*a), skin(*a))
+    # ---- front: two torn hinges on the west jamb, a steel lip round the mouth, two latch slots on the east jamb
+    fr, f = on('S', 0, 0, Z1)
+    lip = [(CX1 + .5, 0), (CX1 + .5, CY + .45), (CX0 - .5, CY + .45), (CX0 - .5, 0)]
+    into = [(CX1, 0), (CX1, CY), (CX0, CY), (CX0, 0)]
+    mid_ = lambda t: [(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t) for a, b in zip(lip, into)]
+    m.loft([[f(*p, h) for p in mid_(t)] for t, h in ((0, 0), (.2, .16), (.62, .16), (1, .05))], [S[2], S[0], S[1]], False, closed=False)
+    for k, y in enumerate(HINGES):   # the other half of the door's hinge: the same leaf, screws, barrel and pin (lost_door in kit_room.py has the two outer knuckles)
+        x, z = -8.86, Z1 - .2
+        n0, gone = len(m.F), circle(-7.72, y - 1.25, .28, 10)
+        plaque(m, fr, rrect(x, y - 2, -6.62, y + 2, .4, 1), .3, S[0], S[3], .12, S[2], [(gone, None)] if k else [])
+        for u, v in ((-7.72, 1.25), (-7.12, 0), (-7.72, -1.25))[:3 - k]:   # one bolt of the upper hinge flew off
+            knob(m, fr, [(.42, .25), (.42, .42), (.34, .5), (.19, .5), (.17, .36), (.01, .36)], [S[3], S[2], S[1], G[3], G[3]], 10, u, y + v)
+        if k:
+            m.loft([[f(u, v, h) for u, v in gone] for h in (.3, .04)], [G[3]], True, (None, None))
+            m.sheet([(gone, G[3])], f(0, 0, .04), (1, 0, 0), (0, 1, 0))
+        t = Mesh().lathe([(.34, y - .72), (.6, y - .6), (.6, y + .6), (.34, y + .72)], None, 14, (S[3], S[3]), cx=x, cz=z, cols=[S[0], S[1], S[0]])
+        m.join(t.drop_facing((0, 0, -1), .75))
+        up = (1, -1)[k]   # the pin: snapped off at one end, bent out at the other
+        m.tube([(x, y - 1.5 * up, z), (x, y + 1.0 * up, z), (x + .1, y + 1.6 * up, z + .02), (x + .5, y + 2.3 * up, z + .04), (x + 1.1, y + 2.8 * up, z + .05)], .3, S[2], 7)
+        flap(m, (x - .3, y - .5, z + .3), (x - .3, y + .5, z + .3), (-1, 0, .02), (0, up, .02), (.6, .5)[k], (80, 100)[k], .4, k, 3, .22)
+        for a_, b_, l, g in ((-7.0, 2.75, .8, 60), (-7.9, -2.9, .7, -80)):   # enamel that came away with it
+            g = math.radians(g)
+            flap(m, (a_ - .35 * math.sin(g), y + b_ + .35 * math.cos(g), Z1 + .02), (a_ + .35 * math.sin(g), y + b_ - .35 * math.cos(g), Z1 + .02), (math.cos(g), math.sin(g), .05), (0, 0, 1), l * .8, 40, .3, k, 2, .1)
+        m.thin(n0)   # no painted shade from bolts and pin on the leaf: it lay there as diagonal wedges
+    for y in LATCH:
+        o, i = rrect(24.56, y - 1.45, 25.5, y + 1.45, .2, 2), rrect(24.8, y - .95, 25.26, y + .95, .16, 2)
+        m.loft([[f(*p, h) for p in (inset(o, d) if d else o)] for d, h in ((0, 0), (0, .2), (.05, .27))], [S[2], S[0]], True)
+        m.wrap([(inset(o, .05), S[1]), (i, None)], lambda u, v: f(u, v, .27))
+        m.loft([[f(*p, h) for p in i] for h in (.27, .05)], [G[2]], True)
+        m.wrap([(i, G[3]), (rect(24.7, y - .75, 25.3, y - .25), S[2])], lambda u, v: f(u, v, .05))
+        for v in (-1.2, 1.2):
+            knob(m, fr, [(.13, .27), (.09, .33), (.01, .33)], [S[2], S[3]], 7, 25.03, y + v)
+    # the slots over the mouth, a pressed lip over each
+    for y in (25.0, 26.5):
+        hood(m, f, -.35, 12.35, y + .12, y + .82, .3, (E[0], E[1], E[3]))
+    # ---- the two outer walls: a pressed frame with screws in its corners, hoods over the slots
+    wide = mix(A[0], A[1], .62)
+    for side, x, sg in (('W', X0, 1), ('E', X1, -1)):
+        fr, f = on(side, x, 0, 0)
+        a, b = sorted((sg * (Z0 + 1.85), sg * (Z1 - 1.85)))
+        bead(m, f, rrect(a - .32, 2.38, b + .32, 24.32, 2.2, 5), .72, .2, [E[2], E[0], E[1]])
+        for u in (a - .06, b + .06):
+            for v in (1.98, 24.6):
+                if side == 'W' and u < 0 and v > 9:   # under the tea towel
+                    continue
+                screw(m, fr, u, v, .3, r.uniform(0, 180), .16)
+        if side == 'E':
+            for i, (x_, y_) in enumerate(AIR):
+                hood(m, f, x_ + (.25 if i else 4.3), x_ + 11.2, y_ + .2, y_ + 1.3, .34, (mix(A[0], A[1], .3), A[0], A[2]))   # the lowest one tore off its left end
+                if i == 0:
+                    q = lambda p, x_=x_, y_=y_: turn([(p[0], p[1])], 24, x_ + 4.3, y_ + 1.2)[0]
+                    hood(m, lambda u, v, h=0.0: f(*q((u - x_ - 4.3, v - y_ - 1.2)), h + .05), x_ + .1, x_ + 3.9, y_ + .2, y_ + 1.3, .34, (mix(A[0], A[1], .3), A[0], A[2]))
+    blown(m)
+    # ---- feet: rubber, one under every corner, wrapped round it
+    for x, z in ((X0 + 1.35, Z1 - 1.35), (X1 - 1.35, Z1 - 1.35), (X0 + 1.35, Z0 + 1.35), (X1 - 1.35, Z0 + 1.35)):
+        t = Mesh().lathe([(1.55, 0), (1.68, .1), (1.68, .28), (1.61, .35), (1.68, .42), (1.68, .62), (1.55, .76), (1.2, .78)], None, 22, cx=x, cz=z, cols=[G[3], G[2], G[3], G[3], G[2], G[1], G[1]])
+        keep(t, lambda a, _, c: not (X0 + .02 < a < X1 - .02 and Z0 + .02 < c < Z1 - .02))   # what is inside the case never shows
+        m.join(t)
+    # ---- inside: four shelf rails, pressed out of the walls, and the plate over the wave guide
+    for side, x, sg in (('E', CX0, -1), ('W', CX1, 1)):
+        fr, f = on(side, x, 0, 0)
+        for y in RAILS:
+            a, b = sorted((sg * -8.5, sg * 21.5))
+            prof = ((0, .0), (.28, .3), (.78, .3), (1.15, .0))
+            us = [a, a + .7] + [a + .7 + (b - a - 1.4) * i / 8 for i in range(1, 8)] + [b - .7, b]
+            V_ = [f(u, y + (v if a < u < b else .35 + .4 * v), h if a < u < b else 0) for u in us for v, h in prof]
+            Fc, Cc = [], []
+            for i in range(len(us) - 1):
+                for j in range(3):
+                    q = 4 * i + j
+                    Fc.append((q, q + 4, q + 5, q + 1))
+                    c = (D[1], mix(P[1], E[1], .5), P[1])[j]
+                    Cc.append([glow(*V_[k], c) for k in Fc[-1]])
+            m.add(V_, Fc, Cc, True)
+    fr, f = on('W', CX1, 0, 0)
+    shade = lambda p, c: glow(CX1, p[1], p[0], c)
+    o = rrect(1.5, 9.75, 11.5, 14.05, .5, 2)
+    lit = lambda c: [[glow(CX1, (o[i][1] + o[(i + 1) % len(o)][1]) / 2, o[i][0], c)][0] for i in range(len(o))]
+    m.loft([[f(*p, h) for p in (inset(o, d) if d else o)] for d, h in ((0, 0), (0, .18), (.12, .26))], [lit(S[2]), lit(S[0])], True)
+    slots_ = [(rrect(3.05 + 1.02 * i, 10.75, 3.6 + 1.02 * i, 13.05, .27, 2), G[3]) for i in range(7)]
+    m.wrap([(inset(o, .12), S[1]), (rrect(2.6, 10.4, 10.4, 13.4, .4, 2), S[2]), (rrect(2.7, 10.4, 10.4, 13.3, .4, 2), mix(S[1], S[0], .4))] + slots_ + [(circle(10.95, 10.3, .22, 9), G[3])], lambda u, v: f(u, v, .26), [((u, 9), (u, 15)) for u in (4.5, 6.5, 8.5)], shade=shade)
+    for u, v in ((2.05, 10.3), (2.05, 13.5), (10.95, 13.5)):   # the fourth one is on the floor somewhere
+        screw(m, lambda p: fr((p[0], p[1] + .26, p[2])), u, v, .27, r.uniform(0, 180), .12)
+    return m
+
+
+LATCH = (9.0, 20.3)   # where the hooks on the door's free edge go in (lost_door)
+
+
+def roof_tray():
+    """an oven tray on the roof, hollow, with a rolled rim and two wire handles: never a place to stand, it only gives the roof a finish"""
+    m = Mesh()
+    o = [(x, -z) for x, z in rrect(-20.5, -14.5, 20.5, 14.5, 2.2, 3)]
+    o = [(x + 13.5, z + 6.5) for x, z in (o if area2(o) < 0 else o[::-1])]   # counter-clockwise from above
+    prof = ((1.0, 0, S[2]), (.75, .25, S[2]), (.32, 1.55, S[1]), (.3, 1.85, S[0]), (0, 2.05, S[0]), (0, 2.35, S[0]), (.3, 2.5, S[1]), (.62, 2.35, S[2]), (.85, 1.1, S[3]))
+    m.loft([[(x, TOP + y, z) for x, z in (inset(o, d) if d else o)] for d, y, _ in prof], [c for _, _, c in prof[1:]], True)
+    m.sheet([([(x, -z) for x, z in inset(o, .85)], S[2]), ([(x, -z) for x, z in inset(o, 2.2)], S[1])], (0, TOP + 1.1, 0), (1, 0, 0), (0, 0, -1))
+    for sg in (-1, 1):
+        x = 13.5 + sg * 20.2
+        m.tube([(x, TOP + 1.9, 2.2), (x + sg * 1.3, TOP + 2.0, 2.5), (x + sg * 2.0, TOP + 2.05, 3.6), (x + sg * 2.0, TOP + 2.05, 9.4), (x + sg * 1.3, TOP + 2.0, 10.5), (x, TOP + 1.9, 10.8)], .32, S[0], 7, False)
+        for z in (2.2, 10.8):
+            m.ball((x + sg * .1, TOP + 1.85, z), .55, S[1], 1, scale=(.7, .9, 1.1))
     return m
 
 
 def towel():
-    """hangs from under the tray over the west side"""
+    """hangs from under the tray over the west side: folds that grow downwards, a stitched hem, a fringe"""
     m = Mesh()
-    r = rng(3)
-    n, k = 12, 7
+    n = 18
     za, zb = -8.6, -.4
-    ytop, ylow = TOP + .3, 11.4
-    fold = lambda i, y: .16 * math.sin(i * 1.7) * min(1, (ytop - y) / 5)
-    V, Fc, Cc = [], [], []
-    rows = [(X0 + 3.4, TOP + .22), (X0 + 1.6, TOP + .1), (X0 + .25, TOP - 1.4), (X0 - .28, TOP - 3.2), (X0 - .3, 22), (X0 - .3, 18.5), (X0 - .3, 15), (X0 - .3, 13.2), (X0 - .3, 12.7), (X0 - .3, ylow)]
-    for x, y in rows:
-        for i in range(n + 1):
-            z = za + (zb - za) * i / n
-            V.append((x + (fold(i, y) if y < TOP - 2 else 0), y - (.35 * math.sin(i * .8) if y == ylow else 0), z))
+    ylow = 12.3
+    XT = X0 - .4   # the raised frame of the wall is under it
+    fold = lambda i, y: .115 * math.sin(i * 1.25 + .4) * min(1, (TOP - y) / 7)
+    rows = [(X0 + 3.4, TOP + .22), (X0 + 1.6, TOP + .1), (X0 + .15, TOP - 1.4), (XT + .02, TOP - 3.2), (XT, 22), (XT, 19.0), (XT, 16.4), (XT, 15.6), (XT, 14.6), (XT, 13.9), (XT, 13.0), (XT - .03, 12.9), (XT - .03, ylow)]
+    z_ = lambda i: za + (zb - za) * i / n
+    low = lambda i: .16 * math.sin(i * .55)
+    V = [(x + (fold(i, y) if y < TOP - 2 else 0), y - (low(i) if y < 14 else 0), z_(i)) for x, y in rows for i in range(n + 1)]
+    Fc, Cc = [], []
     for j in range(len(rows) - 1):
         for i in range(n):
             q = j * (n + 1) + i
             Fc.append((q, q + n + 1, q + n + 2, q + 1))
-            band = j in (6,) or i in (1, n - 2)
-            Cc.append(T[1] if j == 7 else B[1] if (j == 5 or i in (2, n - 3)) else E[0] if (i + j) % 2 else E[0])
+            Cc.append(E[0] if j >= 10 else T[1] if j == 8 else B[1] if (j == 6 or i in (2, 3, n - 4, n - 3)) else E[0] if i % 4 < 2 else E[1])
     m.add(V, Fc, Cc, True)
-    # hem and sides so it is a cloth, not a film
+    x = lambda i, y: XT - .03 + fold(i, y)
+    for i in range(1, n, 2):   # stitches over the hem
+        m.add([(x(i, 13) - .05, 12.78 - low(i), z_(i)), (x(i, 13) - .05, 12.62 - low(i), z_(i)), (x(i, 13) - .05, 12.62 - low(i), z_(i) + .3), (x(i, 13) - .05, 12.78 - low(i), z_(i) + .3)], [(0, 1, 2, 3)], B[1], False)
+    r = rng(3)
+    for i in range(2 * n):   # the fringe: little tails with a knot of colour every third one
+        a, l = i / 2 + .06, r.uniform(.72, 1.0)
+        z0, z1, zm, y = z_(a), z_(a + .38), z_(a + .19 + r.uniform(-.1, .1)), ylow - low(a) + .02
+        m.add([(x(a, 12), y, z0), (x(a, 12) - .04, y - .6 * l, z0 + .02), (x(a, 12), y - l, zm), (x(a, 12) - .04, y - .6 * l, z1 - .02), (x(a, 12), y, z1)], [(0, 1, 3, 4), (1, 2, 3)], [T[1] if i % 3 == 0 else E[0], T[2] if i % 3 == 0 else E[1]], False)
     return m
 
 
-PARTS = dict(MicrowaveBody=body, MicrowaveLamp=lamp, MicrowaveWindow=window, MicrowaveTray=roof_tray, MicrowaveTowel=towel)
+PARTS = dict(MicrowaveBody=body, MicrowaveTrim=trim, MicrowaveLamp=lamp, MicrowaveWindow=window, MicrowaveTray=roof_tray, MicrowaveTowel=towel)

@@ -21,7 +21,8 @@ blender -b --factory-startup --python tools/map-meshes/check_glb.py -- <out dir>
   `storm-main-n`, `storm-e`, `storm-e-s`, `storm-e-n`, `storm-sw`, `storm-sw-n`, `tray`,
   `tray-n`, `inside-n`, `inside-s`, `overview`, `overview-n`. `--noshadow` adds each pad as a phone on
   low quality shows it. The light copies the map's `Look`, fitted to Studio captures of the graybox with file 03 on it
-  (`LOOK_FIT`; about 4 of 255 off, in the sun and in shade). It is a preview, not Studio.
+  (`LOOK_FIT`; about 4 of 255 off, in the sun and in shade). It is a preview, not Studio: the warmer air, the stronger bloom, the
+  room's tint and `glow.luau` (place version 355 on) came after the fit and are not in it. Judge lamps in Studio only.
 - `export` runs the checks, then writes `microwave_kitchen_map_meshes_01.glb` to `_04.glb`, `manifest.json`
   (what `check_glb.py` and the upload read) and `placements.json` (mesh, folder, colour, shadow, position,
   rotation and size of every MeshPart, for the Studio placer). Do not upload when it exits with an error.
@@ -35,10 +36,11 @@ blender -b --factory-startup --python tools/map-meshes/check_glb.py -- <out dir>
 | `kit_pics.py` | the colour ramps and the wordless pictures |
 | `kit_bake.py` | painted shade, the colour guard, the light copy, the renderer |
 | `kit_cover.py`, `kit_microwave.py`, `kit_room.py`, `kit_ground.py` | the pieces |
-| `kit.py` | the list of pieces and where they stand |
+| `kit.py` | the list of pieces and where they stand; `SCALE` sets a cover mesh larger than it was modelled, `TWIN` puts one cover mesh in two places |
 | `check_kit.py` | every rule |
 | `check_shots.py` | the rules about players and bullets, called by `check_kit.py`: air beside cover from 36 sides, shots stopped by air (standing and jumping), bodies behind art that has no collision, two faces in one plane, paint that ran out of its shape |
 | `build.py` | the command above |
+| `glow.luau` | what the lamps and windows light, as 37 see-through Neon Parts in `04_Dressing/Glow`; run it in Studio (Edit) after the meshes are placed |
 
 ## Rules the kit follows
 
@@ -59,6 +61,9 @@ blender -b --factory-startup --python tools/map-meshes/check_glb.py -- <out dir>
   mesh becomes `Transparency` 1 and keeps the collision and the `CoverType`.
 - `MicrowaveKitchenPlate` is one mesh centred on the plate's axis. It replaces the `PlateRing_` and
   `PlateMark_` parts, so #244 turns two things together: the disc and this mesh.
+- A lamp reads as lit when three things are there: its Neon goes past white (stored colours look dull, see `NEON`), only light that strong
+  gets a halo (bloom `Threshold` 2.2; at 1.3 the crumbs glowed too), and the surface next to it is lit (`glow.luau`). The last one is all a
+  phone without bloom shows, so never leave it out.
 - Lamp light is painted: `glow` on the cavity walls, `lamp` on the cavity floor, `soft` on the worktop. A lit plank turns warmer, but
   `bake` puts a soft ceiling on every plank at a luminance of 0.168 (`lit` in `kit.py`), so a Danger mark keeps a contrast of 1.5 on it. The
   cold zone's floor gets neither light nor frost: only the frozen state (#102, #244) may look frozen.
@@ -73,14 +78,33 @@ blender -b --factory-startup --python tools/map-meshes/check_glb.py -- <out dir>
 
 ## Upload
 
-Not done. As in `../README.md` step 4 once the owner agrees: one Model asset per GLB, owned by the group.
+As in `../README.md` step 4 once the owner agrees: one Model asset per GLB, owned by the group.
 The importer recentres each mesh on its bounding box; `placements.json` already gives the centres.
 
 ## Uploads
 
 Every upload is the owner's decision. A changed kit needs a new upload and a new id.
 
-- 2026-12-23, test of file 03: Model `MicrowaveKitchenMapMeshes03`, asset id `89318075964893` (Risotto Games group,
+- 2026-12-24, all four files after the two detail rounds (Risotto Games group, moderation Approved), placed as 184 MeshParts in
+  `ServerStorage._WIP_MicrowaveKitchen.MicrowaveKitchen`, not published (place version 370): 90 meshes, 344,224 triangles.
+
+  | File | Asset id | md5 |
+  |---|---|---|
+  | 01 | `81206342088438` | `4c7facc7ea7580c4c7892ec3acc97aa8` |
+  | 02 | `91905552529309` | `f4e00c726b4d34c251f3eb85d22a56c4` |
+  | 03 | `79982362048225` | `88fadea8d28e13226ce7f5c6576be00c` |
+  | 04 | `122676980325634` | `8320a0be6939788a293089318a931fa9` |
+
+  Set `CollisionFidelity` to Box after the MeshParts are in the DataModel: on a detached Model it is lost without an
+  error. Glow colours (`NEON` in `kit.py`), the room's tint (`TINT`) and everything in `glow.luau` are Part properties, so changing one
+  needs no upload.
+
+  File 02 is the second upload of that day. The first, `78550286242527`, is no longer used: the cereal box's glue flap hung up to 0.27
+  studs off the slanted corner, found in Studio. A new export changes every file's md5, because the painted shade comes out up to
+  5 of 255 different (`ToasterTray` 28, on a few corners). The shapes in 01, 03 and 04 are the same, so those stayed as they were.
+- 2026-12-23, the first full set, replaced by the row above: 01 `125848208181498`, 02 `90147949000898`, 03 `80185993733287`,
+  04 `87983426648977`. Placed in version 346, changed in 350 (the jam jar took the pasta jar's spot) and 355 (glow, no upload).
+- 2026-12-23, test of file 03, replaced since: Model `MicrowaveKitchenMapMeshes03`, asset id `89318075964893` (Risotto Games group,
   moderation Approved), 23 meshes, 64,806 triangles, md5 `1863f536a24f3b1f3e28681331b861e0`. Placed from
   `placements.json` as 50 MeshParts in `ServerStorage._WIP_MicrowaveKitchen.Set03_Placed`, place version 340, not
   published. Use the row's position, rotation and size as they are: the GLB is written pre-turned.
