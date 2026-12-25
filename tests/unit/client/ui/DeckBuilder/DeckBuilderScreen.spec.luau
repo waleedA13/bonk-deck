@@ -273,6 +273,120 @@ describe("DeckBuilderScreen", function()
 		gui:Destroy()
 	end)
 
+	it("shows what a card does over MY DECK, then gives MY DECK back", function()
+		local gui, body = menuBody(Vector2.new(1280, 662))
+		local screen = DeckBuilderScreen.new(body, parts(), NO_OP)
+		DeckBuilderScreen.draw(screen, builder(), { text = "READY TO SAVE", kind = "Ready", canSave = true })
+		DeckBuilderScreen.showInfo(screen, "ThiccSkin")
+		local first = screen.info :: Frame
+		DeckBuilderScreen.showInfo(screen, "VampireFangs") -- straight from one card to the next
+		expect(first.Parent).toBeNil()
+		local info = screen.info :: Frame
+		expect((info:FindFirstChild("Title") :: TextLabel).Text).toBe("VAMPIRE FANGS (PLASTIC)")
+		expect((info:FindFirstChild("Effect", true) :: TextLabel).Text).toBe("20% of the damage you deal heals you")
+		expect(info:FindFirstChild("ArtWindow")).never.toBeNil()
+		expect(info.AbsoluteSize).toEqual(screen.deckPanel.AbsoluteSize)
+		expect(info.Active).toBe(true) -- a second finger can't take out a card it can't see
+		for _, object in info:GetDescendants() do -- the menu layers by ZIndex alone, so a lower one hides behind the face
+			if object:IsA("GuiObject") then
+				expect(object.ZIndex >= info.ZIndex).toBe(true)
+			end
+		end
+		DeckBuilderScreen.showInfo(screen, nil)
+		expect(info.Parent).toBeNil()
+		expect(screen.info).toBeNil()
+		DeckBuilderScreen.showInfo(screen, "Zoomies")
+		DeckBuilderScreen.showPage(screen) -- the card pointed at may be gone from the page
+		expect(screen.info).toBeNil()
+		gui:Destroy()
+	end)
+
+	it("adds a card on a tap, never when a hold is let go", function()
+		local gui, body = menuBody(Vector2.new(705, 280))
+		local added: { string } = {}
+		local actions = table.clone(NO_OP) :: any
+		actions.add = function(cardId: string)
+			table.insert(added, cardId)
+		end
+		local screen = DeckBuilderScreen.new(body, parts(), actions)
+		DeckBuilderScreen.draw(screen, builder(), { text = "READY TO SAVE", kind = "Ready", canSave = true })
+		local lift = DeckBuilderScreen.touch(screen, "Zoomies", 0)
+		DeckBuilderScreen.press(screen, "Zoomies") -- lifted before the panel showed: a tap, however slow the phone
+		lift()
+		expect(#added).toBe(1)
+		task.wait(0.1)
+		expect(screen.info).toBeNil() -- MY DECK stays, so the player sees the card go in
+		lift = DeckBuilderScreen.touch(screen, "Zoomies", 0)
+		task.wait(0.1)
+		expect(screen.info).never.toBeNil()
+		lift()
+		DeckBuilderScreen.press(screen, "Zoomies")
+		expect(#added).toBe(1)
+		task.wait(0.2)
+		expect(screen.info).toBeNil()
+		DeckBuilderScreen.press(screen, "Zoomies") -- a gamepad already on this card: only the letting go was skipped
+		expect(#added).toBe(2)
+
+		-- two fingers: a second one on another card takes the panel, but the first is still a hold
+		local liftFirst = DeckBuilderScreen.touch(screen, "Zoomies", 0)
+		local liftSecond = DeckBuilderScreen.touch(screen, "ThiccSkin", 0)
+		task.wait(0.1)
+		liftFirst()
+		DeckBuilderScreen.press(screen, "Zoomies")
+		task.wait(0.2)
+		expect(#added).toBe(2)
+		expect(((screen.info :: Frame):FindFirstChild("Title") :: TextLabel).Text).toBe("THICC SKIN")
+		liftSecond()
+		DeckBuilderScreen.press(screen, "ThiccSkin")
+		expect(#added).toBe(2)
+		gui:Destroy()
+	end)
+
+	it("follows the pointer from card to card, and drops an ask that is called off", function()
+		local gui, body = menuBody(Vector2.new(1280, 662))
+		local screen = DeckBuilderScreen.new(body, parts(), NO_OP)
+		DeckBuilderScreen.draw(screen, builder(), { text = "READY TO SAVE", kind = "Ready", canSave = true })
+		DeckBuilderScreen.point(screen, "Zoomies", 0)
+		DeckBuilderScreen.point(screen, "ThiccSkin", 0)
+		DeckBuilderScreen.leave(screen, "Zoomies") -- can come after the next card's enter
+		task.wait(0.1)
+		expect(((screen.info :: Frame):FindFirstChild("Title") :: TextLabel).Text).toBe("THICC SKIN")
+		DeckBuilderScreen.leave(screen, "ThiccSkin")
+		DeckBuilderScreen.point(screen, "Zoomies", 0) -- across the gap to the next card
+		task.wait(0.2)
+		expect(((screen.info :: Frame):FindFirstChild("Title") :: TextLabel).Text).toBe("ZOOMIES")
+		DeckBuilderScreen.leave(screen, "Zoomies")
+		if task.wait() < 0.1 then -- a slow frame may already have closed it
+			expect(screen.info).never.toBeNil() -- between two cards MY DECK doesn't flash back
+		end
+		task.wait(0.2)
+		expect(screen.info).toBeNil()
+		DeckBuilderScreen.point(screen, "Zoomies", 0)
+		DeckBuilderScreen.showPage(screen)
+		task.wait(0.1)
+		expect(screen.info).toBeNil()
+		DeckBuilderScreen.point(screen, "Zoomies", 0)
+		DeckBuilderScreen.destroy(screen)
+		task.wait(0.1)
+		expect(screen.info).toBeNil()
+		gui:Destroy()
+	end)
+
+	it("keeps room for the longest name and effect on the smallest phone", function()
+		local gui, body = menuBody(Vector2.new(568, 262))
+		local screen = DeckBuilderScreen.new(body, parts(), NO_OP)
+		DeckBuilderScreen.draw(screen, builder(), { text = "READY TO SAVE", kind = "Ready", canSave = true })
+		DeckBuilderScreen.showInfo(screen, "BananaDrop")
+		local info = screen.info :: Frame
+		expect(info:FindFirstChild("ArtWindow")).toBeNil() -- the finger is on the picture already
+		-- at the smallest text, 14 px: one line of "VAMPIRE FANGS (PLASTIC)", three of the banana peel's effect
+		local title = (info:FindFirstChild("Title") :: TextLabel).AbsoluteSize
+		local effect = (info:FindFirstChild("Effect", true) :: TextLabel).AbsoluteSize
+		expect(title.X >= 157 and title.Y >= 14).toBe(true)
+		expect(effect.X >= 115 and effect.Y >= 42).toBe(true)
+		gui:Destroy()
+	end)
+
 	it("draws a card per owned card, the deck list, the counters and the status", function()
 		local gui = Instance.new("ScreenGui")
 		local body = Instance.new("Frame")
