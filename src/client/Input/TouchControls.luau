@@ -81,18 +81,18 @@ function TouchControls.roundButton(
 	face.BackgroundColor3 = color
 	face.Size = UDim2.new(1, 0, 1, -LIP)
 	round(face)
-	local shine = Instance.new("Frame")
-	shine.Name = "Shine"
-	shine.Active = false
-	shine.AnchorPoint = Vector2.new(0.5, 0)
-	shine.BackgroundColor3 = UiStyle.World.CreamFloor
-	shine.BackgroundTransparency = 0.25
-	shine.BorderSizePixel = 0
-	shine.Position = UDim2.fromScale(0.5, 0.09)
-	shine.Size = UDim2.new(0.4, 0, 0, 3)
-	round(shine)
-	shine.Parent = face
 	if text ~= "" then
+		local shine = Instance.new("Frame")
+		shine.Name = "Shine"
+		shine.Active = false
+		shine.AnchorPoint = Vector2.new(0.5, 0)
+		shine.BackgroundColor3 = UiStyle.World.CreamFloor
+		shine.BackgroundTransparency = 0.25
+		shine.BorderSizePixel = 0
+		shine.Position = UDim2.fromScale(0.5, 0.09)
+		shine.Size = UDim2.new(0.4, 0, 0, 3)
+		round(shine)
+		shine.Parent = face
 		local word = Instance.new("TextLabel")
 		word.Name = "Word"
 		word.Active = false
@@ -114,22 +114,26 @@ function TouchControls.roundButton(
 	end
 	face.Parent = button
 
-	local function press(down: boolean)
-		face.Position = UDim2.fromOffset(0, if down then LIP - 1 else 0)
-		face.BackgroundColor3 = if down then color:Lerp(UiStyle.Colors.Ink, 0.15) else color
+	-- The face follows the finger that pressed it, even when that finger slides off (dragging FIRE to aim).
+	local finger: InputObject? = nil
+	local function press(input: InputObject?)
+		finger = input
+		face.Position = UDim2.fromOffset(0, if input then LIP - 1 else 0)
+		face.BackgroundColor3 = if input then color:Lerp(UiStyle.Colors.Ink, 0.15) else color
 	end
 	button.InputBegan:Connect(function(input: InputObject)
-		if input.UserInputType == Enum.UserInputType.Touch then
-			press(true)
+		if not finger and TouchControls.isPress(input.UserInputType, input.UserInputState) then
+			press(input)
 		end
 	end)
-	-- However the press ends: lifted here, slid off, or the button was hidden under the finger.
-	local function lift()
-		press(false)
-	end
-	button.InputEnded:Connect(lift)
-	button.MouseLeave:Connect(lift)
-	button:GetPropertyChangedSignal("Visible"):Connect(lift)
+	UserInputService.TouchEnded:Connect(function(input: InputObject)
+		if input == finger then
+			press(nil)
+		end
+	end)
+	UserInputService.WindowFocusReleased:Connect(function()
+		press(nil) -- TouchEnded never comes for a finger that was down then
+	end)
 	button.Parent = parent
 	return button
 end
