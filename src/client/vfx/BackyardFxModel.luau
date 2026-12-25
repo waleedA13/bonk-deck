@@ -73,6 +73,7 @@ end
 -- Lump `i` of `n` of the sprinkler's water at `k` (0 the burst, 1 landed): its offset from the middle of the ring and
 -- its size. The first third goes nearly straight up; the rest fly out, the biggest ones to the edge.
 function BackyardFxModel.drop(i: number, n: number, radius: number, k: number): (Vector3, number)
+	k = math.min(k, 1) -- the drawing looks a little ahead for the way a lump flies
 	local up = i <= n / 3
 	local reach = if up then 0.1 + 0.2 * vary(i, 1) else 0.5 + 0.35 * vary(i, 1)
 	local angle = (i + 0.7 * vary(i, 2)) * 2.4 -- the golden angle: spread evenly, never in a ring

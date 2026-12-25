@@ -59,6 +59,7 @@ type Act = {
 	ends: number,
 	acted: boolean,
 	committed: boolean, -- happens even if the round ends first
+	warning: string?, -- the sound that plays until it acts
 	draw: (now: number) -> (),
 	burst: () -> (),
 	finish: () -> (), -- puts the art model's own parts back
@@ -301,7 +302,7 @@ end
 local function begin(act: Act, now: number)
 	local before = acts[act.id]
 	if before then
-		if before.committed and not before.acted then
+		if before.committed and not before.acted and now - before.at <= BackyardFx.LATE_SECONDS then
 			before.burst() -- a second player on the mat: the first still flies, so their puff comes a moment early
 		end
 		before.finish()
@@ -410,6 +411,7 @@ function BackyardFx.onSprinkler(payload: Types.SprinklerBurstPayload, now: numbe
 		ends = at + BackyardFxModel.SPLASH_SECONDS,
 		acted = false,
 		committed = false,
+		warning = "SprinklerHiss",
 		draw = function(t)
 			if not near() then
 				hide(payload.pieceId)
@@ -452,7 +454,7 @@ function BackyardFx.onSprinkler(payload: Types.SprinklerBurstPayload, now: numbe
 		end,
 		finish = nothing,
 	}, now)
-	if near() then
+	if now < at and near() then
 		sound("SprinklerHiss", centre)
 	end
 end
@@ -522,6 +524,7 @@ function BackyardFx.onGnome(payload: Types.GnomeFiredPayload, now: number)
 		ends = ends,
 		acted = false,
 		committed = false,
+		warning = "GnomeLock",
 		draw = function(t)
 			local out = BackyardFxModel.progress(from, from + BackyardFx.TURN_SECONDS, t)
 			local back = BackyardFxModel.progress(ends - BackyardFx.TURN_SECONDS, ends, t)
@@ -569,7 +572,9 @@ function BackyardFx.onGnome(payload: Types.GnomeFiredPayload, now: number)
 		end,
 		finish = undo,
 	}, now)
-	sound("GnomeLock", origin)
+	if now < at then
+		sound("GnomeLock", origin)
+	end
 end
 
 -- The round is over: the server drops a warning that hasn't acted yet, so show no act. One that was due by `now` stays:
@@ -581,6 +586,9 @@ function BackyardFx.onRoundState(payload: { phase: string }, now: number)
 	for _, act in table.clone(acts) do
 		if not act.committed and now < act.at then
 			drop(act)
+			if act.warning then
+				Sfx.cut(act.warning)
+			end
 		end
 	end
 end
