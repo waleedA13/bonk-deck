@@ -5,9 +5,9 @@
 -- back to the main place's menu.
 -- A trip that won't happen comes back as RangeTeleportFailed (the range place isn't made yet, the player pressed
 -- PLAY, or the teleport failed; a tap while a trip is already on its way gets no answer: the menu stays closed while
--- it lands). The card closed the menu, so in the main place the
--- menu opens again, unless the player is in a match by then (`InMatch`); in the range the player stays and can step
--- on the exit again. The Workspace attribute `PracticeRange` (set by the server) says which place this is.
+-- it lands). The card closed the menu, so in the main place the menu opens again, unless the player is in a match by
+-- then (`InMatch`) or has opened the menu already; in the range the player stays and can step on the exit again. The
+-- Workspace attribute `PracticeRange` (set by the server) says which place this is.
 -- Requests are sent at most once per SEND_GAP: the server drops faster ones without an answer (its two a second
 -- limit), which would leave the card's closed menu shut. A quicker tap is sent once the gap has passed.
 
