@@ -6,8 +6,9 @@
 --   GnomeFired        -> a pink wedge that opens from its middle to both sides until the spray, so everyone in it sees
 --                        the time left; then foam covers it. Tall cover shortens it, as it does the spray
 --   `ReadyAt`         -> the gnome's `Plate` pulses while it works and is dark while it cools
--- Pink hurts, blue pushes. The floor's colour lies under whoever stands on it. The Ink rim and the white line that shows
--- the time draw over everything, like the food launcher's (#157). Solid shapes have an ink edge.
+-- Pink hurts, blue pushes. The floor's colour lies under whoever stands on it. The Ink rims (the sprinkler's with a blue
+-- band) and the white lines that show the time draw over everything, like the food launcher's (#157). Solid shapes have
+-- an ink edge.
 -- Optional children the art model may have (HANDOFF §6): `Mat` on a trampoline (moves only if its CanCollide is off),
 -- `Body` on the gnome (turns to its target).
 -- Idle costs next to nothing: shapes are made once per piece, bursts are pooled, and the one Heartbeat connection lives
@@ -43,7 +44,7 @@ local FLOOR_STUDS = 0.2 -- over the floor: a map's flat marks (paving, stones) a
 BackyardFx.FOLDER_NAME = "BackyardFx"
 BackyardFx.HURT = UiStyle.World.BerryMilk
 BackyardFx.PUSH = UiStyle.World.SkyTable
-BackyardFx.ON_TOP = true -- rims and lines: a bench or a bush must not hide a warning
+BackyardFx.ON_TOP = true -- rims, band and lines: a bench or a bush must not hide a warning
 BackyardFx.PAINT_TRANSPARENCY = 0.15 -- the floor's colour
 BackyardFx.RIM = 0.4 -- studs, inside the server's edge
 BackyardFx.BAND = 0.7 -- solid blue inside the sprinkler's rim: see-through blue turns green on grass
@@ -126,7 +127,7 @@ local function tint(i: number, color: Color3): Color3
 	return if i % 2 == 0 then color:Lerp(WHITE, 0.7) else color
 end
 
--- Shape `name` of a rig, made once. `onTop` draws it through everything, so only thin lines are: a filled shape would
+-- Shape `name` of a rig, made once. `onTop` draws it through everything, so only narrow shapes are: a filled one would
 -- hide the player behind it.
 local function adorn(rig: Rig, class: string, name: string, layer: number, color: Color3, onTop: boolean): any
 	local shape = rig.shapes[name] :: any
@@ -521,7 +522,7 @@ function BackyardFx.onSprinkler(payload: Types.SprinklerBurstPayload, now: numbe
 			end
 			clearFloor(rig)
 			local since = t - at
-			local wiped = if since < 0 then 0 else radius * BackyardFxModel.sweep(since)
+			local wiped = radius * BackyardFxModel.sweep(since)
 			if wiped < radius then
 				local reach = radius * BackyardFxModel.progress(from, at, t)
 				local flash = since >= 0 and since < BackyardFxModel.FLASH_SECONDS
@@ -529,7 +530,9 @@ function BackyardFx.onSprinkler(payload: Types.SprinklerBurstPayload, now: numbe
 				local inside = radius - BackyardFx.RIM
 				flat(rig, "Base", 0, BackyardFx.PUSH:Lerp(WHITE, 0.6), false, radius, wiped)
 				flat(rig, "Fill", 1, color, false, reach, wiped)
-				flat(rig, "Band", 2, color, true, inside, math.max(inside - BackyardFx.BAND, wiped))
+				if wiped < inside then
+					flat(rig, "Band", 2, color, true, inside, math.max(inside - BackyardFx.BAND, wiped))
+				end
 				flat(rig, "Rim", 3, INK, true, radius, math.max(inside, wiped))
 				if since < 0 then
 					flat(rig, "Line", 4, WHITE, true, reach, reach - BackyardFx.LINE)
@@ -656,7 +659,7 @@ function BackyardFx.onGnome(payload: Types.GnomeFiredPayload, now: number)
 				lump(rig, 1 + i, tint(i, BackyardFx.HURT), aim * place, size)
 			end
 			clearFloor(rig)
-			local wiped = if since < 0 then 0 else BackyardFxModel.sweep(since)
+			local wiped = BackyardFxModel.sweep(since)
 			if wiped >= 1 then
 				return
 			end
