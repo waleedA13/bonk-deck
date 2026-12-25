@@ -6,13 +6,15 @@
 --     is everyone in round 1, and later whoever joined since the last round started (hatimthegoat-ui: a joiner gets
 --     the full 6, at their first spawn). Someone who already had their first hand this match and comes back, from
 --     the menu or after leaving the server, gets a later deal (3) instead: their old hand stays with the bot that
---     took it (hatimthegoat-ui).
+--     took it (hatimthegoat-ui). Leaving is no way to other cards: the 3 are the ones they saw between these rounds,
+--     or else the next ones of their deck, which is never shuffled or read again in a match (hatimthegoat-ui).
 --   Draft (the 12 s between rounds): the round's cards leave every build, then 3 more and the character card for
 --     everyone with a hand, so the deal is on screen for the whole phase.
 --   MatchEnd: every hand goes.
 -- The character card is the one of the skin worn at the first deal, for the whole match (hatimthegoat-ui: a skin
 -- change mid-match changes the look only). It is kept through MENU and by a bot that takes the slot. A player whose
--- save hasn't loaded by then has no known skin: the first deal after it loads brings the card.
+-- save hasn't loaded by then has no known skin: the skin it loads with counts, not one picked after seeing that hand
+-- (hatimthegoat-ui), and the next deal brings the card.
 -- Curses are left out of the deal until #106 gives them a target.
 -- Bots play every Upgrade they hold as they spawn (design note), one weapon card a round.
 -- Specs: tests/unit/server/Hands/HandRounds.spec.luau (fakes through `use`), tests/integration/HandMatch.spec.luau.
@@ -82,21 +84,35 @@ local deps: Deps = HandRounds.defaults(function(id)
 	return Players:GetPlayerByUserId(id)
 end)
 
--- Each id's character card this match ("": none), fixed at the first deal that knows their skin.
+-- Each id's character card this match ("": none), fixed at their first deal, or by a save that loads after it.
 local characters: { [number]: string } = {}
-local dealtBefore: { [number]: boolean } = {} -- who had their first deal this match, also after they left
+-- Each id's own deck this match, from their first deal on, also while they are away. The bot in their slot plays on
+-- with the hand itself, so its draws don't move this one.
+type Own = {
+	deck: { string },
+	pile: { string }, -- cards left to draw
+	dealt: { string }?, -- what they were dealt since the last round started; nil: nothing yet
+}
+local own: { [number]: Own } = {}
 local started = false
 
 function HandRounds.use(fakes: Deps)
 	deps = fakes
 end
 
-local function deal(id: number, hand: HandRules.Hand, count: number)
+-- Fixes this match's character card for `id` if it isn't yet and their skin is known. Nil: not known.
+local function lockCharacter(id: number): string?
 	local character = characters[id] or deps.characterOf(id)
 	if character then
 		characters[id] = character
 	end
-	HandRules.startRound(hand, count, if character ~= "" then character else nil, deps.rng)
+	return character
+end
+
+local function deal(id: number, hand: HandRules.Hand, count: number)
+	local character = lockCharacter(id)
+	local drawn = HandRules.startRound(hand, count, if character ~= "" then character else nil, deps.rng)
+	own[id] = { deck = hand.deck, pile = table.clone(hand.pile), dealt = drawn }
 	HandService.give(id, hand)
 end
 
@@ -111,6 +127,24 @@ local function newHand(id: number): HandRules.Hand
 	return HandRules.new(deck, deps.rng)
 end
 
+-- A round starts and `id` has no hand: their first deal this match, or a smaller one if they come back.
+local function dealIn(id: number, round: number)
+	local mine = own[id]
+	if mine == nil then
+		deal(id, newHand(id), HandRules.dealSize(1))
+	else
+		local hand = { deck = mine.deck, pile = mine.pile, cards = mine.dealt or {}, character = nil }
+		deal(id, hand, if mine.dealt then 0 else HandRules.dealSize(round + 1))
+	end
+end
+
+-- A player's save has loaded, so their skin is known. Before their first deal nothing is fixed yet.
+function HandRounds.skinKnown(id: number)
+	if own[id] then
+		lockCharacter(id)
+	end
+end
+
 -- The round loop's phase listener. Runs before anyone spawns for the phase and never yields.
 function HandRounds.phase(phase: Types.RoundPhase, snapshot: RoundService.Snapshot)
 	if not deps.enabled() then
@@ -119,9 +153,11 @@ function HandRounds.phase(phase: Types.RoundPhase, snapshot: RoundService.Snapsh
 	if phase == "Round" then
 		for _, id in snapshot.participants do
 			if HandService.handOf(id) == nil then
-				deal(id, newHand(id), HandRules.dealSize(if dealtBefore[id] then snapshot.round + 1 else 1))
-				dealtBefore[id] = true
+				dealIn(id, snapshot.round)
 			end
+		end
+		for _, mine in own do
+			mine.dealt = nil -- whoever is still away missed these
 		end
 		return
 	end
@@ -136,7 +172,7 @@ function HandRounds.phase(phase: Types.RoundPhase, snapshot: RoundService.Snapsh
 	else
 		HandService.clear()
 		table.clear(characters)
-		table.clear(dealtBefore)
+		table.clear(own)
 	end
 end
 
@@ -182,12 +218,24 @@ function HandRounds.playAll(id: number, theme: BotDraft.Theme)
 	end
 end
 
-function HandRounds.start()
+-- `players`: the Players service; the specs pass a stand-in.
+function HandRounds.start(players: { GetPlayers: (any) -> { Player }, PlayerAdded: RBXScriptSignal }?)
 	if started then
 		return
 	end
 	started = true
 	RoundService.onPhase(HandRounds.phase)
+	local function watch(player: Player)
+		local id = player.UserId -- the listener holds no Player, so one who left can be freed
+		player:GetAttributeChangedSignal("EquippedSkin"):Once(function() -- SkinService sets it as the save loads
+			HandRounds.skinKnown(id)
+		end)
+	end
+	local from: any = players or Players
+	from.PlayerAdded:Connect(watch)
+	for _, player in from:GetPlayers() do
+		watch(player)
+	end
 end
 
 return HandRounds

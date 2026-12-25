@@ -304,6 +304,15 @@ describe("HandRounds coming back in the same match (hatimthegoat-ui)", function(
 		expect(cardsOf(ME)).toEqual(drawnByBot) -- the next 3 for both: neither draw moved the other's deck
 	end)
 
+	it("shuffles their own deck again when it has run out", function()
+		decks[ME] = { "Zoomies", "BiggerMag", "ThiccSkin", "FastHands" }
+		phase("Round", 0) -- all of it
+		leave(ME)
+		phase("Draft", 1)
+		phase("Round", 1)
+		expect(count(ME)).toBe(LATER)
+	end)
+
 	it("keeps the deck they started the match with: one saved since then counts in the next match", function()
 		decks[ME] = table.create(25, "Zoomies")
 		phase("Round", 0)
@@ -432,6 +441,17 @@ describe("HandRounds character card (hatimthegoat-ui)", function()
 		characters[ME] = "HotSpring"
 		HandRounds.skinKnown(ME)
 		characters[ME] = "PaperPlateArmor"
+		phase("Draft", 1)
+		phase("Round", 1)
+		expect(character(ME)).toBe("HotSpring")
+	end)
+
+	it("isn't changed by the save loading again after a rejoin", function()
+		characters[ME] = "HotSpring"
+		phase("Round", 0)
+		HandService.forget(ME)
+		characters[ME] = "PaperPlateArmor"
+		HandRounds.skinKnown(ME)
 		phase("Draft", 1)
 		phase("Round", 1)
 		expect(character(ME)).toBe("HotSpring")
