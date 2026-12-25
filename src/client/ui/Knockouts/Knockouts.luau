@@ -138,7 +138,8 @@ local function words(name: string, parent: Instance, text: string, box: Knockout
 	put(label, box)
 	label.Text = text
 	label.TextColor3 = color
-	if name == "Name" then -- the rest always fits, but lost its end while the slam was still small
+	-- Only a name too long even at the smallest text is cut. The rest fits, but lost its end while the slam was small.
+	if name == "Name" and label.TextSize <= UiStyle.MinText then
 		label.TextTruncate = Enum.TextTruncate.AtEnd
 	end
 	local stroke = label:FindFirstChildOfClass("UIStroke")

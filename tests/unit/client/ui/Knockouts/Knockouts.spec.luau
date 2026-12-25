@@ -82,6 +82,8 @@ describe("Knockouts.draw", function()
 
 	it("puts their gun in the hands of a killer with arms", function()
 		local bot = bots:FindFirstChildOfClass("Model") :: Model
+		local small = bot:FindFirstChild("Head") :: BasePart
+		small.Size = Vector3.one
 		for _, name in { "UpperTorso", "RightUpperArm", "RightLowerArm", "RightHand", "LeftUpperArm", "LeftLowerArm" } do
 			local part = Instance.new("Part")
 			part.Name = name
@@ -108,6 +110,8 @@ describe("Knockouts.draw", function()
 		expect(text(storm, "Name")).toBe("KNOCKED OUT!")
 		expect(text(storm, "Words")).toBeNil()
 		expect(storm:FindFirstChild("Face1", true)).toBeNil()
+		local title = storm:FindFirstChild("Name", true) :: TextLabel
+		expect(title.TextTruncate).toBe(Enum.TextTruncate.None) -- or the slam cuts its end off
 	end)
 
 	it("never takes a tap away from the thumbstick or a button", function()
