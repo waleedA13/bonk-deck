@@ -138,7 +138,9 @@ local function words(name: string, parent: Instance, text: string, box: Knockout
 	put(label, box)
 	label.Text = text
 	label.TextColor3 = color
-	label.TextTruncate = Enum.TextTruncate.AtEnd
+	if name == "Name" then -- the rest always fits, but lost its end while the slam was still small
+		label.TextTruncate = Enum.TextTruncate.AtEnd
+	end
 	local stroke = label:FindFirstChildOfClass("UIStroke")
 	if stroke and color == Colors.Ink then
 		stroke.Enabled = false -- ink on ink only makes the letters fat
