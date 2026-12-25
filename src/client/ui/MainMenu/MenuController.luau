@@ -205,11 +205,10 @@ end
 -- The Practice Range (#24) opens through that tab's Range.RangeEntry module. It ships in its own PR, so it is
 -- looked up, not required. #135: a player has no body until PLAY, so until both the module and the server's
 -- `OpenPracticeRange` remote are in the game the card stays locked (SOON) rather than closing the menu onto nothing.
-local function rangeEntry(): ModuleScript?
+function MenuController.rangeEntry(event: unknown): ModuleScript?
 	local client = script.Parent.Parent.Parent
 	local range = client:FindFirstChild("Range")
 	local entry = range and range:FindFirstChild("RangeEntry")
-	local event = (Remotes :: any).OpenPracticeRange
 	if entry and entry:IsA("ModuleScript") and typeof(event) == "Instance" and event:IsA("RemoteEvent") then
 		return entry
 	end
@@ -217,7 +216,7 @@ local function rangeEntry(): ModuleScript?
 end
 
 local function openRange()
-	local entry = rangeEntry()
+	local entry = MenuController.rangeEntry((Remotes :: any).OpenPracticeRange)
 	if entry then
 		(require :: any)(entry).open()
 	end
@@ -333,8 +332,7 @@ local function followSkin(m: MainMenu.Menu)
 end
 
 -- Each mode card with `newUntil` wears NEW while that Player attribute is not true (#24 sets SeenWarmup).
-local function followNewModes(m: MainMenu.Menu)
-	local player = Players.LocalPlayer
+function MenuController.followNewModes(m: MainMenu.Menu, player: Instance)
 	for _, mode in MenuModel.MODES do
 		local attribute = mode.newUntil
 		if attribute then
@@ -397,11 +395,12 @@ function MenuController.start()
 	end
 	local player = Players.LocalPlayer
 	MenuMotion.reduced = GuiService.ReducedMotionEnabled
-	local modes = MenuModel.withLocked(MenuModel.MODES, { PracticeRange = rangeEntry() == nil })
+	local event = (Remotes :: any).OpenPracticeRange
+	local modes = MenuModel.withLocked(MenuModel.MODES, { PracticeRange = MenuController.rangeEntry(event) == nil })
 	local m = MainMenu.new(player:WaitForChild("PlayerGui"), modes, {
 		play = function(modeId: string)
 			if modeId == "PracticeRange" then
-				if rangeEntry() then -- a locked card can't be pressed; this keeps the menu open if it ever is
+				if MenuController.rangeEntry(event) then -- a locked card can't be pressed; this keeps the menu open if it ever is
 					MenuController.close()
 					openRange()
 				end
@@ -470,7 +469,7 @@ function MenuController.start()
 	end, MenuController.open)
 	MenuSounds.start()
 	followSettings(m)
-	followNewModes(m)
+	MenuController.followNewModes(m, player)
 	followSkin(m)
 
 	local function fit()
