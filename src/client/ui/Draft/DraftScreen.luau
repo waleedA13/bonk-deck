@@ -177,6 +177,8 @@ function DraftScreen.arrange(card: Frame, name: string, size: Vector2)
 	local function find(child: string): any
 		return card:FindFirstChild(child)
 	end
+	-- The cream ends under the rim, which is as thick as the card is wide.
+	find("Face").Size = UDim2.fromScale(0.9, if face.tall then 1 - 0.1 * aspect else 0.92)
 	find("Burst").Position = UDim2.fromScale(0.5, face.artTop - 0.02)
 	find("Burst").Size = UDim2.fromScale(0.89, face.artHeight + 0.1)
 	find("ArtWindow").Position = UDim2.fromScale(0.5, face.artTop)

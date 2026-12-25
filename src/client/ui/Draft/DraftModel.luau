@@ -222,9 +222,9 @@ function DraftModel.face(name: string, size: Vector2): Face
 	local aspect = size.X / size.Y
 	if aspect < DraftModel.CARD_ASPECT - 0.01 then
 		-- The picture is square and 0.8 of the card wide, so a narrow card leaves the height it can't use to the text.
-		local art, banner = math.min(0.32, 0.8 * aspect + 0.01), 0.22
-		local bannerMiddle = 0.03 + art + 0.105
-		local effectTop = bannerMiddle + 0.12
+		local art, banner = math.min(0.32, 0.8 * aspect + 0.01), 0.2
+		local bannerMiddle = 0.03 + art + 0.095
+		local effectTop = bannerMiddle + 0.11
 		return {
 			tall = true,
 			lift = 1.03,
@@ -234,7 +234,7 @@ function DraftModel.face(name: string, size: Vector2): Face
 			bannerHeight = banner,
 			name = Vector2.new(BANNER_WIDTH * 0.86, banner * 0.88), -- up to three lines
 			effectTop = effectTop,
-			effect = Vector2.new(0.86, 1 - effectTop - 0.115 * aspect), -- the rim is as thick as the card is wide
+			effect = Vector2.new(0.86, 1 - effectTop - 0.09 * aspect), -- ends above the rim
 		}
 	end
 	local long = #name > LONG_NAME -- two lines in a taller band
