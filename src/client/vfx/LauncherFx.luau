@@ -62,7 +62,7 @@ LauncherFx.Images = {
 LauncherFx.PLATE_RISE = 0.3 -- studs the plate stands proud while ready
 LauncherFx.CRANK_DEGREES = 50 -- how far the art model's Arm leans back at the end of the wind-up
 LauncherFx.PULSE_SECONDS = 0.6
-LauncherFx.LATE_SECONDS = 0.3 -- a landing handled later than this shows only the splat on the floor
+LauncherFx.LATE_SECONDS = 0.3 -- a launch handled later than this is silent, a landing shows only the splat on the floor
 
 type Station = {
 	instance: Instance,
@@ -369,27 +369,6 @@ local function hide(rig: Rig)
 	rig.goo.folder.Parent = nil
 end
 
--- `ReadyAt` 0 = the round is over and the server dropped the launch: nobody gets hit, so show no hit. A splat that
--- already landed stays.
-local function cancel(station: Station)
-	local id = station.instance.Name
-	local launch = launches[id]
-	if station.instance:GetAttribute("ReadyAt") ~= 0 or launch == nil or launch.landed then
-		return
-	end
-	if Workspace:GetServerTimeNow() >= launch.payload.landsAt then
-		return -- this hit ended the round: `ReadyAt` 0 can arrive before the frame that draws the splat
-	end
-	hide(launch.rig)
-	Sfx.cut("LauncherCrank") -- every launcher's at once: the round is over for all of them
-	Sfx.cut("LauncherWhistle")
-	launches[id] = nil
-	local arm = station.arm
-	if arm then
-		arm:PivotTo(station.armPivot)
-	end
-end
-
 local function attach(instance: Instance)
 	if stations[instance] or instance:GetAttribute("Kind") ~= "FoodLauncher" then
 		return
@@ -478,7 +457,6 @@ local function attach(instance: Instance)
 	table.insert(
 		station.connections,
 		instance:GetAttributeChangedSignal("ReadyAt"):Connect(function()
-			cancel(station)
 			refresh(station)
 		end)
 	)
@@ -494,7 +472,7 @@ local function attach(instance: Instance)
 end
 
 -- The jelly leaves: the arm snaps back, the station goes to its cooldown look, the flying jelly appears.
-local function fire(launch: Launch, quiet: boolean)
+local function fire(launch: Launch, now: number)
 	launch.fired = true
 	local payload = launch.payload
 	local station = stationOf(payload.launcherId)
@@ -505,9 +483,9 @@ local function fire(launch: Launch, quiet: boolean)
 		end
 		refresh(station)
 	end
-	if not quiet then
-		launch.rig.jelly.Parent = root()
-		launch.rig.goo.folder.Parent = root()
+	launch.rig.jelly.Parent = root()
+	launch.rig.goo.folder.Parent = root()
+	if now - payload.firesAt <= LauncherFx.LATE_SECONDS then -- later, the whistle would run on past the splat
 		sound("LauncherThump", payload.origin)
 		sound("LauncherWhistle", payload.landing)
 	end
@@ -515,13 +493,11 @@ end
 
 local function land(launch: Launch, now: number)
 	if not launch.fired then
-		fire(launch, true) -- handled after the launch: no thump
+		fire(launch, now)
 	end
 	launch.landed = true
 	local rig, landing = launch.rig, launch.payload.landing
 	rig.ring.Parent = nil -- the warning is over; the goo is real parts, so unlike the ring it never draws through a player
-	rig.jelly.Parent = root()
-	rig.goo.folder.Parent = root()
 	local camera = Workspace.CurrentCamera
 	LauncherGoo.land(
 		rig.goo,
@@ -532,14 +508,7 @@ local function land(launch: Launch, now: number)
 	if now - launch.payload.landsAt > LauncherFx.LATE_SECONDS then
 		return -- a burst and a splat sound now would claim a hit that is long over
 	end
-	if not GuiService.ReducedMotionEnabled then
-		local most, view = counts(), rig.goo.view
-		burst(landing + UP, {
-			Splat = math.min(most.spray, view.spray),
-			Spark = math.min(most.sparks, view.sparks),
-			Flash = view.flash,
-		})
-	end
+	burst(landing + UP, LauncherGooModel.burst(counts(), rig.goo.view, GuiService.ReducedMotionEnabled))
 	sound("LauncherSplat", landing)
 end
 
@@ -550,7 +519,7 @@ local function draw(id: string, launch: Launch, now: number)
 	if phase == "Done" then
 		launches[id] = nil
 		if not launch.fired then
-			fire(launch, true) -- a client that froze through the launch: put the station right
+			fire(launch, now) -- a client that froze through the launch: put the station right
 		end
 		hide(rig)
 		return
@@ -586,7 +555,7 @@ local function draw(id: string, launch: Launch, now: number)
 		return
 	end
 	if not launch.fired then
-		fire(launch, false)
+		fire(launch, now)
 	end
 	local t = LauncherFxModel.flight(payload, now)
 	local cframe, scale = LauncherGooModel.flight(payload, t, FOOD.ArcApexStuds, calm)
@@ -647,6 +616,31 @@ function LauncherFx.onFired(payload: any, now: number?): boolean
 		end)
 	end
 	return true
+end
+
+-- The server drops what is still in the air when a round ends: nobody gets hit, so show no hit. From RoundState, not the
+-- launcher's `ReadyAt`, so it also works for a launcher that isn't streamed in.
+function LauncherFx.onRoundState(payload: Types.RoundStatePayload)
+	if payload.phase == "Round" then
+		return
+	end
+	local now = Workspace:GetServerTimeNow()
+	for id, launch in launches do
+		if now < launch.payload.landsAt then -- else it hit, maybe ending the round: its splat stays
+			hide(launch.rig)
+			launches[id] = nil
+			local station = stationOf(id)
+			if station then
+				local arm = station.arm
+				if arm then
+					arm:PivotTo(station.armPivot)
+				end
+				refresh(station)
+			end
+			Sfx.cut("LauncherCrank")
+			Sfx.cut("LauncherWhistle")
+		end
+	end
 end
 
 -- The live rig of a launcher, for the spec.

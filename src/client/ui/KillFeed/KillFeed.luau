@@ -2,7 +2,7 @@
 -- The kill feed (#17), look approved by shakoifish-dotcom on 2026-12-13 (feed A): navy pills top-right, newest on
 -- top, "attacker [weapon] victim"; lines with the local player get a yellow outline. Rules in KillFeedModel (spec).
 -- Redrawn only when a line comes or goes (a Knockout, or prune once a second), never per frame.
--- Weapon icons are drawn from frames until #10's art exists.
+-- Weapon icons are drawn from frames until #10's art exists; the launcher's is a picture (KillFeed.Images).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -27,8 +27,8 @@ local ICON_COLORS = table.freeze({
 	Generic = UiStyle.World.Steel,
 	Storm = Colors.Danger,
 })
--- Uploaded icon art by icon kind (#157: launcher_killfeed_icon.png, vault note for I-157). Empty: the badge
--- drawn from frames below is used, so nothing breaks before the upload.
+-- Uploaded icon art by icon kind (#157: launcher_killfeed_icon.png, vault note for I-157). A kind that isn't here gets
+-- the badge drawn from frames below.
 KillFeed.Images = {
 	FoodLauncher = "rbxassetid://76120731644584",
 }

@@ -117,6 +117,7 @@ function FxController.start()
 		Remotes.LauncherFired.OnClientEvent:Connect(function(payload)
 			LauncherFx.onFired(payload)
 		end),
+		Remotes.RoundState.OnClientEvent:Connect(LauncherFx.onRoundState),
 		-- The red edge never carries over into a new phase or onto the player you watch.
 		Remotes.RoundState.OnClientEvent:Connect(HurtFlash.clear),
 		Players.LocalPlayer:GetAttributeChangedSignal("Spectating"):Connect(HurtFlash.clear),

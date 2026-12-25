@@ -33,6 +33,10 @@ local function launch(at: number?): any
 	}
 end
 
+local function roundState(phase: any): any
+	return { phase = phase, round = 1, endsAt = 0 }
+end
+
 local PAINTED = Color3.new(1, 1, 1) -- the art's parts are white: a tint would show through their picture
 
 -- Puts stand-ins for the art's meshes in ReplicatedStorage.Weapons, runs `body`, then takes them out again.
@@ -313,6 +317,18 @@ describe("LauncherFx", function()
 		expect(after.ring.Parent).never.toBeNil()
 	end)
 
+	it("drops a launch when the round ends, also when its launcher isn't on this client", function()
+		local now = Workspace:GetServerTimeNow()
+		LauncherFx.onFired(launch(now - 1.5), now)
+		local rig = LauncherFx.rigOf("SpecLauncher") :: any
+		LauncherFx.onRoundState(roundState("Round"))
+		expect(LauncherFx.rigOf("SpecLauncher")).never.toBeNil()
+		LauncherFx.onRoundState(roundState("Draft"))
+		expect(LauncherFx.rigOf("SpecLauncher")).toBeNil()
+		expect(rig.ring.Parent).toBeNil()
+		expect(rig.jelly.Parent).toBeNil()
+	end)
+
 	it("shows a part-filled ring when the event is handled mid-flight", function()
 		expect(LauncherFx.onFired(launch(), 101.75)).toBe(true)
 		local rig = LauncherFx.rigOf("SpecLauncher") :: any
@@ -358,6 +374,7 @@ describe("LauncherFx", function()
 			LauncherFx.onFired(launch(now - 1.5), now)
 			local rig = LauncherFx.rigOf("SpecLauncher") :: any
 			block:SetAttribute("ReadyAt", 0)
+			LauncherFx.onRoundState(roundState("Draft"))
 			task.wait()
 			expect(LauncherFx.rigOf("SpecLauncher")).toBeNil()
 			expect(rig.ring.Parent).toBeNil()
@@ -376,6 +393,7 @@ describe("LauncherFx", function()
 			Sfx.play("LauncherCrank", 0)
 			Sfx.play("LauncherWhistle", 0)
 			block:SetAttribute("ReadyAt", 0)
+			LauncherFx.onRoundState(roundState("Draft"))
 			task.wait(0.7) -- past the crank's last turn, inside the whistle
 			local started, playing = 0, 0
 			for _, child in (SoundService:FindFirstChild(Sfx.FOLDER_NAME) :: Instance):GetChildren() do
@@ -394,6 +412,7 @@ describe("LauncherFx", function()
 			local payload = launch(Workspace:GetServerTimeNow() - 2.6) -- landed on the server, not yet drawn here
 			LauncherFx.onFired(payload, payload.landsAt - 0.1)
 			block:SetAttribute("ReadyAt", 0)
+			LauncherFx.onRoundState(roundState("Draft"))
 			task.wait()
 			local rig = LauncherFx.rigOf("SpecLauncher") :: any
 			expect(rig).never.toBeNil()
@@ -404,8 +423,10 @@ describe("LauncherFx", function()
 		it("keeps a splat that already landed when the round ends", function()
 			block:SetAttribute("ReadyAt", 113)
 			LauncherFx.start()
-			LauncherFx.onFired(launch(), 102.6)
+			local now = Workspace:GetServerTimeNow()
+			LauncherFx.onFired(launch(now - 2.6), now)
 			block:SetAttribute("ReadyAt", 0)
+			LauncherFx.onRoundState(roundState("Draft"))
 			task.wait()
 			expect(LauncherFx.rigOf("SpecLauncher")).never.toBeNil()
 		end)

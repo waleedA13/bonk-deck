@@ -8,8 +8,8 @@ local LauncherFxModel = {}
 
 LauncherFxModel.FADE_SECONDS = 0.5 -- the splat goes over its last half second
 LauncherFxModel.REDUCED_MOTION = 0.25 -- the ready pulse's scale under GuiService.ReducedMotionEnabled
--- Everything one launch may have flying or bursting, solid pieces too though they aren't particles; add one for the jelly
--- and one for the flash. The spec holds the phone's total under Config.FoodLauncher.MaxPhoneParticles (30).
+-- Everything one launch may have flying or bursting, solid pieces too though they aren't particles; add one each for
+-- the jelly, the puddle and the flash. The spec holds the phone's total under Config.FoodLauncher.MaxPhoneParticles (30).
 export type Counts = { sheets: number, bridges: number, drops: number, spray: number, sparks: number }
 local PHONE: Counts = { sheets = 3, bridges = 2, drops = 5, spray = 6, sparks = 3 }
 local FULL: Counts = { sheets = 4, bridges = 3, drops = 7, spray = 12, sparks = 6 }

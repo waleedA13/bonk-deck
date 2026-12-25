@@ -245,6 +245,20 @@ describe("LauncherGooModel.view", function()
 	end)
 end)
 
+describe("LauncherGooModel.burst", function()
+	local most = { sheets = 3, bridges = 2, drops = 5, spray = 6, sparks = 3 }
+
+	it("never goes over the device's counts, nor over what a near camera may see", function()
+		expect(Goo.burst(most, Goo.view(100), false)).toEqual({ Splat = 6, Spark = 3, Flash = 1 })
+		expect(Goo.burst(most, Goo.view(10), false)).toEqual({ Splat = 3, Spark = 1, Flash = 0 })
+		expect(Goo.burst(most, Goo.view(1), false)).toEqual({ Splat = 0, Spark = 0, Flash = 0 })
+	end)
+
+	it("is nothing at all under Reduced Motion", function()
+		expect(Goo.burst(most, Goo.view(100), true)).toEqual({})
+	end)
+end)
+
 describe("LauncherGooModel.drop", function()
 	it("never reaches past the server's ring", function()
 		for i = 1, Goo.DROPS do

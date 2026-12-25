@@ -224,6 +224,17 @@ function LauncherGooModel.flies(view: View, i: number, toward: Vector3): boolean
 	return around(DROPS[i].turn):Dot(toward) <= view.drops
 end
 
+-- How many particles the landing throws: at most the device's `most` and what the camera's `view` allows.
+function LauncherGooModel.burst(most: LauncherFxModel.Counts, view: View, calm: boolean): { [string]: number }
+	return if calm
+		then {}
+		else {
+			Splat = math.min(most.spray, view.spray),
+			Spark = math.min(most.sparks, view.sparks),
+			Flash = view.flash,
+		}
+end
+
 -- The jelly itself from the landing on: squashed, jumping up, then the mound in the splat.
 function LauncherGooModel.core(t: number, view: View, calm: boolean): Blob
 	local keys = if calm then CALM_CORE else CORE
