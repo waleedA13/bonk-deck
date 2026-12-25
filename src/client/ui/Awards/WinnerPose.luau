@@ -71,4 +71,12 @@ function WinnerPose.apply(body: Model)
 	end
 end
 
+-- STUBS
+export type Rig = { eye: Vector3, copies: { [BasePart]: { { part: BasePart, offset: Vector3 } } } }
+WinnerPose.POSES = {} :: { [string]: { [string]: Vector3 } }
+function WinnerPose.rig(_body: Model): Rig?
+	return { eye = Vector3.zero, copies = {} }
+end
+function WinnerPose.place(_rig: Rig, _t: number, _out: number) end
+
 return WinnerPose

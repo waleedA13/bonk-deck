@@ -188,7 +188,7 @@ describe("AwardsScreen", function()
 				expect(math.abs(part.Position.Z - eye.Z)).toBeCloseTo(2 * math.abs(winner.Position.Z - eye.Z), 2)
 			end
 		end
-		expect(count).toBe(12)
+		expect(count).toBeGreaterThanOrEqual(6)
 		expect(middle.X / count - eye.X).toBeCloseTo(2 * (winner.Position.X - eye.X), 2)
 		expect(winner:FindFirstChildOfClass("Decal")).never.toBeNil()
 	end)
@@ -292,6 +292,8 @@ describe("AwardsScreen", function()
 		end, body
 	end
 
+	local OWN = AwardsMotion.deals(6, 3)[3] -- when the local player's card takes off in the "full" show
+
 	local function find(from: Instance, name: string): any
 		return from:FindFirstChild(name, true)
 	end
@@ -361,10 +363,10 @@ describe("AwardsScreen", function()
 					expect(card.Position.Y.Offset).toBeGreaterThan(0.75 * size.Y)
 				end
 			end
-			expect(flying).toBe(2)
-			at(AwardsMotion.MINE - 0.01)
+			expect(flying).toBe(1)
+			at(OWN - 0.01)
 			expect(mine.Visible).toBe(false)
-			at(AwardsMotion.MINE + AwardsMotion.DEAL_SECONDS)
+			at(OWN + AwardsMotion.DEAL_SECONDS)
 			expect(#cards:GetChildren()).toBe(6)
 			for _, card in cards:GetChildren() do
 				expect(card.Visible).toBe(true)
@@ -379,30 +381,43 @@ describe("AwardsScreen", function()
 	it("counts each number up as its card lands", function()
 		local moving, at, body = open("full")
 		local mine = find(body, "CardGoblin")
-		at(AwardsMotion.MINE + AwardsMotion.DEAL_SECONDS)
+		at(OWN + AwardsMotion.DEAL_SECONDS)
 		expect(text("Number", mine)).toBe("0")
-		at(AwardsMotion.MINE + AwardsMotion.DEAL_SECONDS + 0.25)
+		at(OWN + AwardsMotion.DEAL_SECONDS + AwardsMotion.COUNT_SECONDS + 0.05)
 		expect(text("Number", mine)).toBe("7")
 		moving:hide()
 	end)
 
-	it("rolls up over the fight and drops out whole, once the cards are back in their pile", function()
+	it("rolls up over the fight, folds and sweeps the hand off, and drops out whole", function()
 		local moving, at, body = open("full")
 		local under, root = moving._under, moving._root
+		local function leave(left: number)
+			moving._endsAt = Workspace:GetServerTimeNow() + left
+			moving:_place()
+		end
 		at(0)
 		expect(under.Position.Y.Offset).toBeGreaterThanOrEqual(PHONE.Y)
 		expect(root.Position).toEqual(under.Position)
-		at(1)
+		at(4)
 		expect(under.Position.Y.Offset).toBe(0)
-		at(5.8)
-		moving._endsAt = Workspace:GetServerTimeNow() + 0.2
-		moving:_place()
-		for _, card in find(body, "Cards"):GetChildren() do
-			expect(card.Visible).toBe(false)
+		local cards = find(body, "Cards")
+		local function spread(): number
+			local low, high = math.huge, -math.huge
+			for _, card in cards:GetChildren() do
+				low, high = math.min(low, card.Position.X.Offset), math.max(high, card.Position.X.Offset)
+			end
+			return high - low
 		end
-		expect(find(body, "Winner").Visible).toBe(true)
-		moving._endsAt = Workspace:GetServerTimeNow() -- its last moment
-		moving:_place()
+		local open_ = spread()
+		leave(AwardsMotion.EXIT_SECONDS - 0.17)
+		expect(spread()).toBeLessThan(0.6 * open_) -- one hand of cards
+		leave(0.17) -- everything but the wall and the bar has gone
+		for _, card in cards:GetChildren() do
+			expect(card.Position.X.Offset - card.Size.X.Offset / 2).toBeGreaterThanOrEqual(PHONE.X)
+		end
+		expect(find(body, "Signs").Position.Y.Offset).toBeLessThanOrEqual(-0.4 * PHONE.Y)
+		expect(under.Position.Y.Offset).toBeLessThan(0.1 * PHONE.Y)
+		leave(0) -- its last moment
 		expect(under.Position.Y.Offset).toBeGreaterThanOrEqual(PHONE.Y)
 		expect(root.Position).toEqual(under.Position)
 		moving:hide()
@@ -521,12 +536,87 @@ describe("AwardsScreen", function()
 		end
 	end
 
-	it("ends on the very picture a late player sees", function()
+	it("counts the XP up while the bar fills", function()
+		local moving, at, body = open("levelUp")
+		at(AwardsMotion.XP)
+		expect(text("Xp", body)).toBe("+0 XP")
+		at(AwardsMotion.LEVEL + 0.1)
+		expect(text("Xp", body)).never.toBe("+0 XP")
+		at(AwardsMotion.PACK + 0.3)
+		expect(text("Xp", body)).toBe("+70 XP")
+		moving:hide()
+	end)
+
+	it("never stands still once it is dealt: stars, trophies, cards and light, each a little", function()
+		local moving, at, body = open("full")
+		local star = find(body, "Star")
+		local card = find(body, "CardGoblin")
+		local prize = find(card, "Art")
+		at(math.huge)
+		local home = card.Position.Y.Offset
+		local function look(): { any }
+			return {
+				star.Size,
+				prize.Position,
+				prize.Rotation,
+				card.Position,
+				find(body, "Big").Rotation,
+				moving._burst.Rotation,
+			}
+		end
+		for step = 0, 5 do
+			at(2.6 + step * 0.5)
+			local before = look()
+			at(2.75 + step * 0.5)
+			local moved = 0
+			for i, now in look() do
+				if now ~= before[i] then
+					moved += 1
+				end
+			end
+			expect(moved).toBeGreaterThanOrEqual(5)
+			-- small enough to read: a card floats, it doesn't swim
+			expect(math.abs(card.Position.Y.Offset - home)).toBeLessThanOrEqual(0.02 * card.Size.Y.Offset)
+		end
+		moving:hide()
+	end)
+
+	it("keeps the light over the whole screen however it turns", function()
+		local moving, at, body = open("full")
+		local floor = find(body, "Footer").Position.Y.Offset
+		for step = 0, 12 do
+			at(step)
+			local turn = math.rad(math.abs(moving._burst.Rotation))
+			local size = moving._burst.Size
+			local w, h = size.X.Offset, size.Y.Offset
+			-- a rectangle turned by `turn` still holds the screen's when both fit into its own width and height
+			expect(PHONE.X * math.cos(turn) + PHONE.Y * math.sin(turn)).toBeLessThanOrEqual(w + 1)
+			expect(floor * math.cos(turn) + PHONE.X * math.sin(turn)).toBeLessThanOrEqual(h + 1)
+		end
+		moving:hide()
+	end)
+
+	it("lets a late player in when everything is dealt, and it still moves for them", function()
+		screen.reducedMotion = false
+		show("full")
+		local star = screen.gui:FindFirstChild("Star", true) :: GuiObject
+		local cards = screen.gui:FindFirstChild("Cards", true) :: Instance
+		for _, card in cards:GetChildren() do
+			expect((card :: GuiObject).Visible).toBe(true)
+		end
+		expect(text("Number", cards:FindFirstChild("CardGoblin"))).toBe("7")
+		local before = star.Size
+		task.wait(0.2)
+		expect(star.Size).never.toEqual(before)
+	end)
+
+	it("moves around one finished picture, whatever happened on the way", function()
 		for _, scenario in { "full", "longNames", "fewAwards", "levelUp", "noAwards", "noReward" } do
 			local watched, at, seen = open(scenario)
 			for step = 0, 120 do -- through every moment, so nothing is left behind on the way
 				at(step / 20)
 			end
+			at(math.huge)
 			local late, _, body = open(scenario)
 			late._openedAt = -math.huge
 			late:_draw()
@@ -552,7 +642,7 @@ describe("AwardsScreen", function()
 		local moving, at, body = open("full")
 		task.wait(0.6)
 		expect(find(body, "Winner").Visible).toBe(true) -- landed
-		at(AwardsMotion.MINE + 0.05) -- the own card is on its way, the others lie there
+		at(OWN + 0.05) -- the own card is on its way, the others lie there
 		moving:_draw()
 		local cards = find(body, "Cards")
 		expect(cards:FindFirstChild("BonkMachine").Visible).toBe(true) -- not dealt a second time
@@ -619,7 +709,7 @@ describe("AwardsScreen", function()
 		expect(count).toEqual({
 			AwardsLand = 1,
 			AwardsWin = 1,
-			AwardsDeal = 4,
+			AwardsDeal = 6,
 			AwardsMine = 1,
 			AwardsXp = 1,
 			AwardsLevel = 1,

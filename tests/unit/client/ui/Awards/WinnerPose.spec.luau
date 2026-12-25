@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local AwardsMotion = require(StarterPlayer.StarterPlayerScripts.Client.ui.Awards.AwardsMotion)
 local WinnerPose = require(StarterPlayer.StarterPlayerScripts.Client.ui.Awards.WinnerPose)
 
 local describe = JestGlobals.describe
@@ -132,6 +133,51 @@ describe("WinnerPose.apply", function()
 		WinnerPose.apply(body)
 		local head = body:FindFirstChild("Head") :: BasePart
 		expect((head.CFrame:PointToObjectSpace(hat.Position) - Vector3.new(0, 0.7, 0)).Magnitude).toBeLessThan(0.01)
+	end)
+
+	it("moves the arms, the head and the cape while it cheers, and puts its feet back where they stood", function()
+		local body = rig()
+		local shin = Instance.new("Part")
+		shin.Name, shin.Size, shin.Parent = "RightFoot", Vector3.one, body
+		local ankle = Instance.new("Motor6D")
+		ankle.Name = "RightAnkle"
+		ankle.C0, ankle.C1 = CFrame.new(0, -1, 0), CFrame.new()
+		ankle.Part0, ankle.Part1, ankle.Parent = body:FindFirstChild("RightUpperLeg") :: BasePart, shin, shin
+		local cape = Instance.new("Bone")
+		cape.Name = "Cape"
+		cape.Parent = body:FindFirstChild("UpperTorso")
+		local dancer = WinnerPose.rig(body) :: WinnerPose.Rig
+		WinnerPose.place(dancer, math.huge, 0)
+		local rest = at(body, "RightHand")
+		local ground = at(body, "RightFoot").Y
+		expect(cape.Transform).toEqual(CFrame.identity)
+		WinnerPose.place(dancer, AwardsMotion.CHEER + 0.3, 0)
+		expect((at(body, "RightHand") - rest).Magnitude).toBeGreaterThan(0.1)
+		expect(cape.Transform).never.toEqual(CFrame.identity)
+		WinnerPose.place(dancer, 1.5, 0)
+		expect(math.abs(at(body, "RightFoot").Y - ground)).toBeLessThan(0.05)
+		WinnerPose.place(dancer, math.huge, 0)
+		expect((at(body, "RightHand") - rest).Magnitude).toBeLessThan(0.001) -- exactly back
+	end)
+
+	it("moves the white copies with the body, twice as far away", function()
+		local body = rig()
+		local dancer = WinnerPose.rig(body) :: WinnerPose.Rig
+		local white = Instance.new("Part")
+		local head = body:FindFirstChild("Head") :: BasePart
+		local eye, side = Vector3.new(0, 1, -9), Vector3.new(0.2, 0, 0)
+		dancer.eye = eye
+		dancer.copies[head] = { { part = white, offset = side } }
+		WinnerPose.place(dancer, AwardsMotion.CHEER + 0.3, 0)
+		expect((white.Position - (2 * head.Position - eye + side)).Magnitude).toBeLessThan(0.001)
+	end)
+
+	it("knows every pose AwardsMotion asks for", function()
+		for step = 0, 600 do
+			local from, to = AwardsMotion.pose(step / 100)
+			expect(WinnerPose.POSES[from]).toBeDefined()
+			expect(WinnerPose.POSES[to]).toBeDefined()
+		end
 	end)
 
 	it("leaves a body without a root alone", function()

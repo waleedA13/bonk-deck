@@ -53,7 +53,7 @@ describe("AwardsSounds", function()
 			{
 				{ AwardsMotion.LAND, "AwardsLand" },
 				{ AwardsMotion.HIT, "AwardsWin" },
-				{ AwardsMotion.MINE + AwardsMotion.DEAL_SECONDS, "AwardsMine" },
+				{ AwardsMotion.deals(6, 3)[3] + AwardsMotion.DEAL_SECONDS, "AwardsMine" },
 				{ AwardsMotion.XP, "AwardsXp" },
 				{ AwardsMotion.BRAIN, "AwardsBrain" },
 			} :: { { any } }
@@ -63,9 +63,9 @@ describe("AwardsSounds", function()
 		end
 	end)
 
-	it("flicks once for each pair of cards, and for the player's own", function()
-		expect(count(all(), "AwardsDeal")).toBe(4)
-		expect(count(all({ deals = AwardsMotion.deals(6, nil), own = "none" }), "AwardsDeal")).toBe(3)
+	it("flicks once for each card", function()
+		expect(count(all(), "AwardsDeal")).toBe(6)
+		expect(count(all({ deals = AwardsMotion.deals(6, nil), own = "none" }), "AwardsDeal")).toBe(6)
 		expect(count(all({ deals = {}, own = "none" }), "AwardsDeal")).toBe(0)
 	end)
 

@@ -111,8 +111,8 @@ function AwardsMotion.deals(count: number, own: number?): { number }
 end
 
 -- How far a card that took off at `start` is from the pile (0) to its place (1). `fold`: how far it is back.
-function AwardsMotion.card(t: number, start: number, fold: number): number
-	return ease(t, start, AwardsMotion.DEAL_SECONDS, Style.Back, Out) * (1 - fold)
+function AwardsMotion.card(t: number, start: number, fold: number?): number
+	return ease(t, start, AwardsMotion.DEAL_SECONDS, Style.Back, Out) * (1 - (fold or 0))
 end
 
 function AwardsMotion.count(t: number, from: number, value: number): number
@@ -147,6 +147,42 @@ function AwardsMotion.xp(t: number, before: number, after: number, levelled: boo
 		return before + (1 - before) * ease(t, AwardsMotion.XP, 0.32, Style.Sine, InOut)
 	end
 	return after * ease(t, AwardsMotion.LEVEL, 0.18, Style.Quad, Out)
+end
+
+-- STUBS
+AwardsMotion.RISE, AwardsMotion.BAR, AwardsMotion.CHEER, AwardsMotion.COUNT_SECONDS = 0, 0, 0, 0
+function AwardsMotion.sway(_t: number, _from: number, _period: number, _phase: number): number
+	return 0
+end
+function AwardsMotion.pose(_t: number): (string, string, number)
+	return "Victory", "Victory", 0
+end
+function AwardsMotion.hop(_t: number): number
+	return 0
+end
+function AwardsMotion.flash(_t: number, _at: number): number
+	return 0
+end
+function AwardsMotion.shine(_t: number, _from: number): number?
+	return nil
+end
+function AwardsMotion.out(_left: number): number
+	return 0
+end
+function AwardsMotion.leave(_out: number, _piece: string): number
+	return 0
+end
+function AwardsMotion.slam(_t: number): (number, number, number, number)
+	return 0, 0, 1, 0
+end
+function AwardsMotion.rise(_t: number): number
+	return 0
+end
+function AwardsMotion.stamp(_t: number, _from: number): number
+	return 1
+end
+function AwardsMotion.shake(_t: number): number
+	return 0
 end
 
 return AwardsMotion

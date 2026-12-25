@@ -14,48 +14,76 @@ local expect = JestGlobals.expect
 
 local EXIT = AwardRules.SHOW_SECONDS - AwardsMotion.EXIT_SECONDS
 
-describe("AwardsMotion.deals", function()
-	it("deals both sides at once from the winner outwards, the player's own award last", function()
-		local deals = AwardsMotion.deals(6, 3)
-		expect(deals[2]).toBe(deals[4])
-		expect(deals[1]).toBe(deals[5])
-		expect(deals[2]).toBeLessThan(deals[1])
-		expect(deals[1]).toBeLessThan(deals[6])
-		for slot, start in deals do
-			if slot ~= 3 then
-				expect(start + AwardsMotion.DEAL_SECONDS).toBeLessThan(deals[3] + AwardsMotion.DEAL_SECONDS)
-			end
+describe("AwardsMotion's beats", function()
+	it("gives every beat a moment of its own, the crown the first big one", function()
+		local before = 0
+		for _, moment in
+			{ "LAND", "RISE", "HIT", "TITLE", "NAME", "STATS", "DEAL", "BAR", "XP", "LEVEL", "BRAIN", "PACK" }
+		do
+			local at = (AwardsMotion :: any)[moment]
+			expect(at - before).toBeGreaterThanOrEqual(0.05)
+			before = at
 		end
+		expect(AwardsMotion.CROWN).toBeGreaterThan(AwardsMotion.LAND)
 	end)
 
-	it("has every award on the table within about a second, however many there are", function()
-		for count = 0, 6 do
-			for own = 0, count do
-				local deals = AwardsMotion.deals(count, if own > 0 then own else nil)
-				expect(#deals).toBe(count)
-				for _, start in deals do
-					expect(start).toBeGreaterThanOrEqual(AwardsMotion.DEAL)
-					expect(start + AwardsMotion.DEAL_SECONDS).toBeLessThanOrEqual(AwardsMotion.TROPHIES)
+	it("shows the giant card at once: no empty screen", function()
+		expect(AwardsMotion.LAND).toBeLessThanOrEqual(0.25)
+	end)
+
+	it(
+		"has every name and number readable within 2.6 seconds, a late start time included before the way out",
+		function()
+			for count = 1, 6 do
+				for own = 0, count do
+					for _, start in AwardsMotion.deals(count, if own > 0 then own else nil) do
+						expect(start + AwardsMotion.DEAL_SECONDS + AwardsMotion.COUNT_SECONDS).toBeLessThan(2.6)
+					end
 				end
 			end
+			expect(AwardsMotion.PACK + 0.3 + AwardRules.LATE_SECONDS).toBeLessThanOrEqual(EXIT)
 		end
+	)
+end)
+
+describe("AwardsMotion.deals", function()
+	it("deals one card at a time from the outside in, the player's own last", function()
+		local function order(count: number, own: number?): { number }
+			local starts = AwardsMotion.deals(count, own)
+			local slots = {}
+			for slot in starts do
+				table.insert(slots, slot)
+			end
+			table.sort(slots, function(a, b)
+				return starts[a] < starts[b]
+			end)
+			return slots
+		end
+		expect(order(6, 3)).toEqual({ 1, 6, 2, 5, 4, 3 })
+		expect(order(6, 4)).toEqual({ 1, 6, 2, 5, 3, 4 })
+		expect(order(6, nil)).toEqual({ 1, 6, 2, 5, 3, 4 })
+		expect(order(3, nil)).toEqual({ 1, 3, 2 })
+		expect(order(1, 1)).toEqual({ 1 })
+		expect(AwardsMotion.deals(0, nil)).toEqual({})
+	end)
+
+	it("leaves the same beat between two cards", function()
+		local starts = AwardsMotion.deals(6, 3)
+		table.sort(starts)
+		expect(starts[1]).toBe(AwardsMotion.DEAL)
+		for i = 2, 6 do
+			expect(starts[i] - starts[i - 1]).toBeCloseTo(0.11, 5)
+		end
+		expect(starts[6] + AwardsMotion.DEAL_SECONDS).toBeLessThan(AwardsMotion.XP)
 	end)
 end)
 
 describe("AwardsMotion.card", function()
 	it("flies from the pile to its place and stays", function()
-		expect(AwardsMotion.card(0.4, 0.5, 0)).toBe(0)
-		expect(AwardsMotion.card(0.6, 0.5, 0)).toBeGreaterThan(0.3)
-		expect(AwardsMotion.card(0.5 + AwardsMotion.DEAL_SECONDS, 0.5, 0)).toBe(1)
-		expect(AwardsMotion.card(math.huge, 0.5, 0)).toBe(1)
-	end)
-
-	it("goes back to the pile before the screen drops out", function()
-		expect(AwardsMotion.fold(math.huge)).toBe(0) -- no countdown: it waits for CONTINUE
-		expect(AwardsMotion.fold(AwardsMotion.EXIT_SECONDS)).toBe(0)
-		expect(AwardsMotion.fold(0.2)).toBe(1)
-		expect(AwardsMotion.card(math.huge, 0.5, 1)).toBe(0)
-		expect(AwardsMotion.shell(5.8, 0.2)).toBe(0) -- still up when the last card is gone
+		expect(AwardsMotion.card(0.4, 0.5)).toBe(0)
+		expect(AwardsMotion.card(0.6, 0.5)).toBeGreaterThan(0.3)
+		expect(AwardsMotion.card(0.5 + AwardsMotion.DEAL_SECONDS, 0.5)).toBe(1)
+		expect(AwardsMotion.card(math.huge, 0.5)).toBe(1)
 	end)
 end)
 
@@ -69,9 +97,94 @@ describe("AwardsMotion.count", function()
 				expect(now).toBeGreaterThanOrEqual(before)
 				before = now
 			end
-			expect(AwardsMotion.count(1.21, 1, value)).toBe(value)
+			expect(AwardsMotion.count(1.01 + AwardsMotion.COUNT_SECONDS, 1, value)).toBe(value)
 			expect(AwardsMotion.count(math.huge, 1, value)).toBe(value)
 		end
+	end)
+end)
+
+describe("AwardsMotion.sway", function()
+	it("starts and ends in the calm place, never further out than its size", function()
+		expect(AwardsMotion.sway(1, 1, 2, 0.3)).toBe(0)
+		expect(AwardsMotion.sway(0.2, 1, 2, 0.3)).toBe(0)
+		expect(AwardsMotion.sway(math.huge, 1, 2, 0.3)).toBe(0) -- Reduced Motion, and the finished picture
+		local low, high, before = 0, 0, 0
+		for step = 0, 600 do
+			local now = AwardsMotion.sway(1 + step / 100, 1, 2, 0.3)
+			expect(math.abs(now - before)).toBeLessThan(0.08) -- no jump
+			low, high, before = math.min(low, now), math.max(high, now), now
+		end
+		expect(low).toBeLessThan(-0.99)
+		expect(high).toBeGreaterThan(0.99)
+		expect(math.max(-low, high)).toBeLessThanOrEqual(1)
+	end)
+end)
+
+describe("AwardsMotion.pose", function()
+	it("hides the winner, pops them up, lands them and strikes the pose", function()
+		expect((AwardsMotion.pose(0))).toBe("Hidden")
+		local _, to = AwardsMotion.pose(AwardsMotion.RISE + 0.05)
+		expect(to).toBe("Pop")
+		local from, rest, share = AwardsMotion.pose(1.5)
+		expect(from).toBe("Victory")
+		expect(rest).toBe("Victory")
+		expect(share).toBe(0)
+	end)
+
+	it("cheers from the moment every card lies there, first the fist, then both arms, again and again", function()
+		local seen: { string }, last = {}, ""
+		for step = 0, 560 do
+			local _, to = AwardsMotion.pose(AwardsMotion.CHEER + 0.001 + step / 100)
+			if to ~= last then
+				table.insert(seen, to)
+				last = to
+			end
+		end
+		expect(seen).toEqual({
+			"Wind",
+			"Punch",
+			"Victory",
+			"Coil",
+			"Flex",
+			"Victory",
+			"Wind",
+			"Punch",
+			"Victory",
+			"Coil",
+			"Flex",
+			"Victory",
+		})
+	end)
+
+	it("never jumps from one pose to another", function()
+		local before, was = "Hidden", 0
+		for step = 0, 1200 do
+			local from, to, share = AwardsMotion.pose(step / 200)
+			if to ~= before then -- a new move starts where the last one ended
+				expect(from == before or from == "Victory").toBe(true)
+				expect(share).toBeLessThan(0.35)
+				expect(was).toBeGreaterThan(0.85)
+			end
+			before, was = to, if from == to then 1 else share
+		end
+	end)
+
+	it("rests in the victory pose under Reduced Motion", function()
+		local from, to, share = AwardsMotion.pose(math.huge)
+		expect({ from, to }).toEqual({ "Victory", "Victory" })
+		expect(share).toBe(0)
+		expect(AwardsMotion.hop(math.huge)).toBe(0)
+	end)
+
+	it("hops with each cheer and lands again", function()
+		expect(AwardsMotion.hop(1.5)).toBe(0)
+		local highest = 0
+		for step = 0, 280 do
+			local up = AwardsMotion.hop(AwardsMotion.CHEER + step / 100)
+			expect(up).toBeGreaterThanOrEqual(0)
+			highest = math.max(highest, up)
+		end
+		expect(highest).toBeCloseTo(1, 1)
 	end)
 end)
 
@@ -94,7 +207,7 @@ describe("AwardsMotion.frame", function()
 end)
 
 describe("AwardsMotion.plays", function()
-	it("gives every trophy one whole turn before the rest, never more than two at once", function()
+	it("gives every trophy one whole turn before the way out, never more than three at once", function()
 		for count = 1, 6 do
 			local starts = AwardsMotion.plays(count, nil)
 			expect(#starts).toBe(count)
@@ -105,11 +218,11 @@ describe("AwardsMotion.plays", function()
 						moving += 1
 					end
 				end
-				expect(moving).toBeLessThanOrEqual(2)
+				expect(moving).toBeLessThanOrEqual(3)
 			end
 			for _, start in starts do
 				expect(start).toBeGreaterThanOrEqual(AwardsMotion.TROPHIES)
-				expect(start + AwardsMotion.PLAY).toBeLessThanOrEqual(AwardsMotion.DONE + 1e-6)
+				expect(start + AwardsMotion.PLAY).toBeLessThanOrEqual(EXIT)
 			end
 		end
 	end)
@@ -135,22 +248,82 @@ describe("AwardsMotion.xp", function()
 		expect(AwardsMotion.xp(AwardsMotion.LEVEL, 0.8, 0.1, true)).toBeCloseTo(0, 5)
 		expect(AwardsMotion.xp(math.huge, 0.8, 0.1, true)).toBeCloseTo(0.1, 5)
 	end)
+
+	it("flashes once as something lands", function()
+		expect(AwardsMotion.flash(1.99, 2)).toBe(0)
+		expect(AwardsMotion.flash(2, 2)).toBe(1)
+		expect(AwardsMotion.flash(2.1, 2)).toBeLessThan(0.7)
+		expect(AwardsMotion.flash(math.huge, 2)).toBe(0)
+	end)
+end)
+
+describe("AwardsMotion.shine", function()
+	it("runs across every few seconds and is gone in between", function()
+		local passes, before = 0, false
+		for step = 0, 600 do
+			local at = AwardsMotion.shine(step / 100, 2.9)
+			if at then
+				expect(math.abs(at)).toBeLessThanOrEqual(1)
+			end
+			if at and not before then
+				passes += 1
+			end
+			before = at ~= nil
+		end
+		expect(passes).toBe(2)
+		expect(AwardsMotion.shine(math.huge, 2.9)).toBeNil()
+	end)
+end)
+
+describe("AwardsMotion's way out", function()
+	it("has no end while there is no countdown", function()
+		expect(AwardsMotion.out(math.huge)).toBe(0)
+		expect(AwardsMotion.out(AwardsMotion.EXIT_SECONDS + 1)).toBe(0)
+		expect(AwardsMotion.out(0)).toBe(AwardsMotion.EXIT_SECONDS)
+		expect(AwardsMotion.out(-1)).toBe(AwardsMotion.EXIT_SECONDS)
+	end)
+
+	it("folds the hand, sweeps it off, and has the screen leave last", function()
+		for _, piece in { "Fold", "Sweep", "Signs", "Winner", "Big" } do
+			expect(AwardsMotion.leave(0, piece)).toBe(0)
+			expect(AwardsMotion.leave(AwardsMotion.EXIT_SECONDS - 0.16, piece)).toBe(1) -- all gone before the wall drops
+		end
+		expect(AwardsMotion.leave(0.17, "Fold")).toBeGreaterThan(0.6)
+		expect(AwardsMotion.leave(0.17, "Sweep")).toBeLessThan(0.1)
+		expect(AwardsMotion.shell(5.7, 0.2)).toBe(0)
+	end)
 end)
 
 describe("AwardsMotion", function()
-	it("drops the winner in on their card, from out of sight", function()
-		expect((AwardsMotion.hero(0))).toBeGreaterThanOrEqual(1) -- of the stage's height, above it
-		local drop, tilt = AwardsMotion.hero(AwardsMotion.LAND)
-		expect(drop).toBeCloseTo(0, 5)
+	it("slams the giant card in from out of sight, flat for a moment as it lands", function()
+		local above, _, size = AwardsMotion.slam(0)
+		expect(above).toBeGreaterThanOrEqual(1) -- of the stage's height
+		expect(size).toBeGreaterThan(1)
+		local there, tilt = AwardsMotion.slam(AwardsMotion.LAND)
+		expect(there).toBeCloseTo(0, 5)
 		expect(tilt).toBeCloseTo(0, 5)
-		expect((AwardsMotion.hero(math.huge))).toBeCloseTo(0, 5)
+		local _, _, _, flat = AwardsMotion.slam(AwardsMotion.LAND + 0.05)
+		expect(flat).toBeGreaterThan(0.05)
+		local a, b, c, d = AwardsMotion.slam(math.huge)
+		expect({ a, b, c, d }).toEqual({ 0, 0, 1, 0 })
 	end)
 
-	it("drops the crown on their head at the one big hit, where the burst starts", function()
+	it("brings the winner up from behind the bar, a little too far for a moment", function()
+		expect(AwardsMotion.rise(AwardsMotion.RISE)).toBe(1)
+		local least = 1
+		for step = 0, 40 do
+			least = math.min(least, AwardsMotion.rise(AwardsMotion.RISE + step / 100))
+		end
+		expect(least).toBeLessThan(-0.01)
+		expect(AwardsMotion.rise(AwardsMotion.HIT)).toBeCloseTo(0, 5) -- the head is there for the crown
+		expect(AwardsMotion.rise(math.huge)).toBeCloseTo(0, 5)
+	end)
+
+	it("drops the crown on their head at the one big hit, bounces it once, and lets the burst fly", function()
 		expect((AwardsMotion.crown(0))).toBeLessThan(-0.4) -- out of the picture above
-		local drop = AwardsMotion.crown(AwardsMotion.HIT)
-		expect(drop).toBeCloseTo(0, 5)
-		expect(AwardsMotion.CROWN).toBeGreaterThan(AwardsMotion.LAND) -- a head has to be there
+		expect((AwardsMotion.crown(AwardsMotion.HIT))).toBeCloseTo(0, 5)
+		expect((AwardsMotion.crown(AwardsMotion.HIT + 0.12))).toBeLessThan(-0.02)
+		expect((AwardsMotion.crown(AwardsMotion.HIT + 0.3))).toBeCloseTo(0, 5)
 		local _, before = AwardsMotion.burst(AwardsMotion.HIT - 0.01, AwardsMotion.HIT)
 		local _, after = AwardsMotion.burst(AwardsMotion.HIT + 0.1, AwardsMotion.HIT)
 		expect(before).toBe(0)
@@ -159,16 +332,22 @@ describe("AwardsMotion", function()
 		expect(over).toBe(0)
 	end)
 
-	it("tells who won and what everyone got inside the first second and a half", function()
-		for _, moment in { "TITLE", "NAME", "STATS", "HIT", "MINE" } do
-			expect((AwardsMotion :: any)[moment]).toBeLessThan(1)
-		end
-		expect(AwardsMotion.XP).toBeLessThan(1.5)
+	it("stamps the title: big first, then a little too small, then right", function()
+		expect(AwardsMotion.stamp(AwardsMotion.TITLE, AwardsMotion.TITLE)).toBeGreaterThan(1.5)
+		expect(AwardsMotion.stamp(AwardsMotion.TITLE + 0.12, AwardsMotion.TITLE)).toBeLessThan(0.95)
+		expect(AwardsMotion.stamp(math.huge, AwardsMotion.TITLE)).toBe(1)
 	end)
 
-	it("leaves a late start time to finish before the way out", function()
-		expect(AwardsMotion.DONE + AwardRules.LATE_SECONDS).toBeLessThanOrEqual(EXIT)
-		expect(AwardsMotion.PACK + 0.3).toBeLessThanOrEqual(AwardsMotion.DONE)
+	it("shakes on the two hits only, and softly", function()
+		expect(AwardsMotion.shake(AwardsMotion.LAND - 0.01)).toBe(0)
+		local most = 0
+		for step = 0, 600 do
+			most = math.max(most, math.abs(AwardsMotion.shake(step / 100)))
+		end
+		expect(most).toBeGreaterThan(0.002)
+		expect(most).toBeLessThan(0.012) -- of the stage's height
+		expect(AwardsMotion.shake(1.2)).toBe(0)
+		expect(AwardsMotion.shake(math.huge)).toBe(0)
 	end)
 
 	it("covers the fight at once, holds, and drops out just before the end", function()
