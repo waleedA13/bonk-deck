@@ -145,6 +145,17 @@ describe("MenuModel.layout", function()
 		end
 	end)
 
+	it("keeps the bigger phone trays far enough apart that their tilted pictures don't touch", function()
+		for _, phone in { Vector2.new(705, 280), Vector2.new(748, 332), Vector2.new(568, 262) } do
+			local unit, trays = MenuModel.stage(phone), MenuModel.trays(phone)
+			for i, name in { "Skins", "Store", "Play" } do
+				local left, right = trays[({ "Deck", "Skins", "Store" })[i]], trays[name]
+				local gap = (right.x - right.hitW / 2) - (left.x + left.hitW / 2)
+				expect(gap * unit).toBeGreaterThanOrEqual(12)
+			end
+		end
+	end)
+
 	it("makes the small trays bigger on a phone, where the screen is wider than the counter", function()
 		for _, phone in { Vector2.new(705, 280), Vector2.new(748, 332), Vector2.new(568, 262) } do
 			expect(MenuModel.trays(phone)).toBe(MenuModel.PHONE_TRAYS)

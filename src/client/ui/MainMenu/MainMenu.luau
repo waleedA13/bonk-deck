@@ -762,7 +762,7 @@ function MainMenu.focusMode(menu: Menu, index: number)
 end
 
 -- A word's largest text: `least`, or this part of a resting card's width in real px, which is what the limit counts.
--- One size for all three cards, and small enough that no line breaks in two on an iPad or a monitor.
+-- Small enough that no line breaks in two on an iPad or a monitor.
 local function limitWord(word: Instance?, least: number, width: number, part: number)
 	local limit = word and word:FindFirstChildOfClass("UITextSizeConstraint")
 	if limit then
@@ -955,7 +955,7 @@ end
 
 local OFF_LEFT, OFF_RIGHT, CENTRE = UDim2.fromScale(-1, 0), UDim2.fromScale(1, 0), UDim2.fromScale(0, 0)
 
-local WORD_WAIT = 0.15 -- s into a pop: the picture is at 95 % of its size
+local WORD_WAIT = 0.15 -- s into a pop: the picture is past 95 % of its size
 
 -- Hides the words in something that pops in until they fit: text stops shrinking at its smallest size, so on a tiny
 -- tray it would show cut off.

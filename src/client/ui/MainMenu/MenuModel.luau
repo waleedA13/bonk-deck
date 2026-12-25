@@ -234,12 +234,13 @@ MenuModel.TRAYS = {
 } :: { [string]: Units }
 
 -- A phone's screen is wider than the counter needs, so there the three small trays are bigger and the row is wider.
+-- The pictures are wider than the tap areas and tilted: 12 px between tap areas leaves about 4 px between trays.
 -- PLAY can't grow: its top is at the counter's edge and its bottom at the safe area's.
 MenuModel.PHONE_TRAYS = {
-	Deck = { x = -5.968, y = 2.918, hitY = 0, hitW = 3.304, hitH = 2.464 },
-	Skins = { x = -2.512, y = 2.918, hitY = 0, hitW = 3.08, hitH = 2.464 },
-	Store = { x = 0.993, y = 2.918, hitY = 0, hitW = 3.013, hitH = 2.464 },
-	Play = { x = 5.267, y = 2.943, hitY = 0, hitW = 4.86, hitH = 2.75 },
+	Deck = { x = -6.193, y = 2.918, hitY = 0, hitW = 3.304, hitH = 2.464 },
+	Skins = { x = -2.587, y = 2.918, hitY = 0, hitW = 3.08, hitH = 2.464 },
+	Store = { x = 1.068, y = 2.918, hitY = 0, hitW = 3.013, hitH = 2.464 },
+	Play = { x = 5.492, y = 2.943, hitY = 0, hitW = 4.86, hitH = 2.75 },
 } :: { [string]: Units }
 
 MenuModel.BOARDS = {
