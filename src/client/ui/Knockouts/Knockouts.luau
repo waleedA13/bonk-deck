@@ -224,7 +224,15 @@ local function portrait(
 	body.Ambient = Color3.fromRGB(225, 225, 235) -- a little shade on one side, or the flat colours read as paper
 	body.LightColor = Color3.fromRGB(150, 150, 140) -- strong: a dark helmet read as a blob on the burst
 	body.LightDirection = head.CFrame:VectorToWorldSpace(Vector3.new(-0.7, -0.8, 0.8))
-	body.Size = UDim2.fromScale(1, if heads == BODY_VIEW then HEM else 1)
+	if heads == BODY_VIEW then
+		body.Size = UDim2.fromScale(1, HEM)
+		-- The lower frame shows less at the same scale, or the body shrinks and its ink is thin above and thick below.
+		local camera = body.CurrentCamera :: Camera
+		camera.FieldOfView = 2 * math.deg(math.atan(HEM * math.tan(math.rad(fieldOfView / 2))))
+		camera.CFrame *= CFrame.new(0, (1 - HEM) * distance * math.tan(math.rad(fieldOfView / 2)), 0)
+	else
+		body.Size = UDim2.fromScale(1, 1)
+	end
 	body.Parent = ink
 	ink.Parent = parent
 end

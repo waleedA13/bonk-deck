@@ -103,7 +103,7 @@ describe("Knockouts.draw", function()
 
 	it("draws the ink round a character equally thick on every side", function()
 		local frame = Knockouts.draw(holder, { kind = "Card", who = { -3 }, weaponId = "StarterPistol" }, PC)
-		local ink = frame:FindFirstChild("Face1") :: Instance
+		local ink = frame:FindFirstChild("Face1") :: ViewportFrame
 		local heads: { [boolean]: BasePart } = {}
 		for _, item in ink:GetDescendants() do
 			if item.Name == "Head" and item:IsA("BasePart") then
@@ -114,6 +114,18 @@ describe("Knockouts.draw", function()
 		expect(more.X).toBeGreaterThan(0.1)
 		expect(math.abs(more.X - more.Y) + math.abs(more.X - more.Z)).toBeLessThan(0.001)
 		expect(heads[false].Position).toEqual(heads[true].Position)
+		-- Where a point is drawn, from the top of the ink's frame: the same in both, or the body sits off its ink.
+		local function drawn(view: ViewportFrame, share: number, point: Vector3): number
+			local camera = view.CurrentCamera :: Camera
+			local seen = camera.CFrame:PointToObjectSpace(point)
+			return share * (0.5 - seen.Y / -seen.Z / 2 / math.tan(math.rad(camera.FieldOfView / 2)))
+		end
+		local body = ink:FindFirstChild("Body") :: ViewportFrame
+		for _, up in { 0.5, -1 } do
+			local point = heads[true].CFrame * Vector3.new(0, up * heads[true].Size.Y, 0)
+			local off = drawn(ink, 1, point) - drawn(body, body.Size.Y.Scale, point)
+			expect(math.abs(off)).toBeLessThan(0.004)
+		end
 	end)
 
 	it("names a map gun nobody shot, and nobody for the storm or a fall", function()

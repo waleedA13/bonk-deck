@@ -116,6 +116,7 @@ describe("KnockoutPose.hold", function()
 		KnockoutPose.hold(snouted, under, long)
 		local middle, size = under:GetBoundingBox()
 		expect(middle.Position.Y + size.Y / 2).toBeLessThan(long.Position.Y - long.Size.Y / 2)
+		expect(under:GetPivot().Position.Y).toBeLessThan(0.1) -- lower than for a flat face
 		expect((at(snouted, "RightHand") - under:GetPivot().Position).Magnitude).toBeLessThan(0.3)
 	end)
 
