@@ -58,7 +58,7 @@ local PICTURE_SIZE = 1.14
 local GHOSTS_PC, GHOSTS_PHONE = 2, 1 -- after-images behind a card swung fast
 local GHOST_GAP = 0.022 -- s from one to the next
 local GHOST_FROM = 0.05 -- studs a card has moved in that time before they show
-local STREAK = 0.04 -- s of its way a chunk's streak covers
+local STREAK = 0.015 -- s of its way a chunk's streak covers
 local UNDRAWN = 3 -- frames until a card's picture is surely drawn: before that its body would show as a black card
 local WAITS = 0.03 -- studs behind the card that its after-images and chunks wait: their pictures take a frame or two to draw
 
@@ -179,9 +179,9 @@ local function streakIn(tint: Color3): (Part, Beam)
 	local beam = Instance.new("Beam")
 	beam.Color = ColorSequence.new(tint, tint:Lerp(WHITE, 0.15))
 	beam.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.8),
-		NumberSequenceKeypoint.new(0.4, 0.15),
-		NumberSequenceKeypoint.new(1, 0),
+		NumberSequenceKeypoint.new(0, 0.9),
+		NumberSequenceKeypoint.new(0.4, 0.55),
+		NumberSequenceKeypoint.new(1, 0.45),
 	})
 	beam.LightInfluence = 0
 	beam.FaceCamera = true
@@ -438,7 +438,7 @@ local function holdFace(
 			shade.Size = UDim2.fromScale(1, 1)
 			shade.Image = UiKit.CARD_PICTURES[rarity.tier] or ""
 			shade.ImageColor3 = tint
-			shade.ImageTransparency = 0.2 + 0.25 * i
+			shade.ImageTransparency = 0.74 + 0.08 * i -- faint: the real card is the one to look at
 			shade.Parent = back
 			ghosts[i] = ghost
 		end

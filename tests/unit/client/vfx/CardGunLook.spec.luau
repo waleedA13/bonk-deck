@@ -1,5 +1,5 @@
 --!strict
--- What the gun looks like while a card lands on it (#138), from Astra's approved pose sheets.
+-- What the gun looks like while a card lands on it (#138), from the approved pose sheets.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
@@ -19,13 +19,15 @@ describe("CardGunLook", function()
 		end
 	end)
 
-	it("lights only the gun's rim as the card hits: full for 2 frames of 60, gone within 0.15 s", function()
+	it("lights only the gun's rim as the card hits: full for 2 frames of 60, then out over 0.2 s", function()
 		local full = 0
 		for frame = 0, 59 do
 			local rim = CardGunLook.at((frame + 0.5) / 60, false).rim
 			full += if rim == 1 then 1 else 0
-			if frame < 11 or frame > 20 then
+			if frame < 11 or frame > 23 then
 				expect(rim).toBe(0)
+			else
+				expect(rim).toBeGreaterThan(0)
 			end
 		end
 		expect(full).toBe(2)
@@ -39,7 +41,8 @@ describe("CardGunLook", function()
 			least, most = math.min(least, k), math.max(most, k)
 			expect(CardGunLook.squash(frame / 60, true)).toBe(0) -- Reduce Motion
 		end
-		expect(least).toBeLessThan(-0.1)
+		expect(least).toBeLessThan(-0.15)
+		expect(CardGunLook.squash(CardGunLook.CONTACT + 0.06, false)).toBeLessThan(-0.15) -- long enough for a 30 fps phone
 		expect(least).toBeGreaterThan(-0.25)
 		expect(most).toBeGreaterThan(0.03)
 		expect(CardGunLook.squash(CardGunLook.DONE, false)).toBe(0)

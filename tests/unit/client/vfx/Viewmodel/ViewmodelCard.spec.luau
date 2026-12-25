@@ -194,6 +194,8 @@ describe("ViewmodelCard per-card moves", function()
 				most = math.max(most, math.abs(g.roll))
 			end
 			expect(most).toBeGreaterThan(10)
+			ViewmodelCard.gunAt(id, T.activate + SLAM.hit + 0.08, g) -- held long enough for a 30 fps phone
+			expect(math.abs(g.roll)).toBeGreaterThan(0.8 * most)
 		end
 	end)
 
@@ -256,18 +258,24 @@ local ON_GUN = CFrame.new(Viewmodel.REST.ChickenBlaster * Viewmodel.VIEW_SCALE)
 		return grip.Rotation + grip.Position * Viewmodel.MODEL_SCALE * Viewmodel.VIEW_SCALE
 	end)()
 
+type Screen = { fov: number, aspect: number, size: number }
+
+-- The drawn card in the camera's axes, for a composed pose `weight` off the gun.
+local function drawn(pose: ViewmodelMath.Pose, weight: number, screen: Screen): CFrame
+	local seen = table.clone(pose)
+	if screen.size < 1 then -- a touch screen
+		seen.x += ViewmodelCard.TOUCH.x
+		seen.y += ViewmodelCard.TOUCH.y
+	end
+	local hand = ViewmodelCard.place(seen, screen.fov, screen.aspect, Viewmodel.VIEW_SCALE)
+	return ViewmodelCard.cardOn(ON_GUN:Lerp(hand, weight), ARM_SCALE)
+		* CFrame.new(0, ViewmodelCard.CARD.Y * (screen.size - 1) / 2, 0)
+end
+
 -- The point of the drawn card inside the crosshair box, if any, for a composed pose `weight` off the gun.
 local function inBox(pose: ViewmodelMath.Pose, weight: number): string?
 	for _, screen in SCREENS do
-		local seen = table.clone(pose)
-		if screen.size < 1 then -- a touch screen
-			seen.x += ViewmodelCard.TOUCH.x
-			seen.y += ViewmodelCard.TOUCH.y
-		end
-		local hand = ViewmodelCard.place(seen, screen.fov, screen.aspect, Viewmodel.VIEW_SCALE)
-		local size = ViewmodelCard.CARD * screen.size
-		local card = ViewmodelCard.cardOn(ON_GUN:Lerp(hand, weight), ARM_SCALE)
-			* CFrame.new(0, (size.Y - ViewmodelCard.CARD.Y) / 2, 0)
+		local card, size = drawn(pose, weight, screen), ViewmodelCard.CARD * screen.size
 		local tan = math.tan(math.rad(screen.fov) / 2)
 		for i = 0, 10 do
 			for j = 0, 10 do
@@ -291,6 +299,19 @@ describe("ViewmodelCard crosshair (TTV)", function()
 				local hit = inBox(p, weight)
 				if hit then
 					error(`{id} at {t}: the card reaches the crosshair box, {hit}`)
+				end
+			end
+		end
+	end)
+
+	it("keeps at least half of a slammed card in sight until it breaks on the gun", function()
+		local p = ViewmodelMath.newPose()
+		for _, screen in SCREENS do
+			for _, t in steps(T.up, gone("ExtraCrispy"), 60) do
+				local middle = drawn(p, ViewmodelCard.handAt("ExtraCrispy", t, false, p), screen) * Vector3.zero
+				local y = middle.Y / (-middle.Z * math.tan(math.rad(screen.fov) / 2))
+				if y < -1 then
+					error(`at {t} the middle of the card is below the screen, {y}, at field of view {screen.fov}`)
 				end
 			end
 		end

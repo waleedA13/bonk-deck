@@ -2,7 +2,7 @@
 -- What the gun does while a card lands on it (#138), pure: seconds on its own clock in; which copy of the gun to show,
 -- how bright its rim is and how squashed it is out. The gun is never filled with one flat colour: it reads as a
 -- missing texture. The card reaches the gun at CONTACT, which CardFx puts on ViewmodelCard.SLAM.hit.
--- Times are Astra's approved pose sheets at 60 frames a second (vault: Design/Bonk Deck Card Effects.md).
+-- Times are from the approved pose sheets, 60 frames a second (vault: Design/Bonk Deck Card Effects.md).
 -- CardGunFx draws it.
 -- Spec: tests/unit/client/vfx/CardGunLook.spec.luau
 local CardGunLook = {}
@@ -30,7 +30,7 @@ CardGunLook.TINT = table.freeze({
 -- "changed" is the fried gun or the gun with its big magazine; `rim` how bright the line round the gun is, 0 to 1
 export type Look = { skin: "normal" | "changed", rim: number }
 
-local RIM_FADES = 0.1 -- s from full to out
+local RIM_FADES = 0.25 -- s from full to out
 
 function CardGunLook.at(elapsed: number, reduceMotion: boolean): Look
 	if elapsed < CardGunLook.CONTACT then
@@ -66,14 +66,14 @@ local function along(keys: { { number } }, elapsed: number): number
 	return keys[#keys][2]
 end
 
--- The gun's length as the card hits it: -0.14 is 14% shorter (and half that fatter), then a spring past its own shape.
+-- The gun's length as the card hits it: -0.19 is 19% shorter (and half that fatter), then a spring past its own shape.
 local SQUASH = {
 	{ CardGunLook.CONTACT, 0 },
-	{ CardGunLook.CONTACT + 0.02, -0.14 },
-	{ CardGunLook.CONTACT + 0.05, -0.12 },
-	{ CardGunLook.CONTACT + 0.12, 0.06 },
-	{ CardGunLook.CONTACT + 0.18, -0.02 },
-	{ CardGunLook.CONTACT + 0.24, 0 },
+	{ CardGunLook.CONTACT + 0.025, -0.19 },
+	{ CardGunLook.CONTACT + 0.065, -0.17 },
+	{ CardGunLook.CONTACT + 0.145, 0.08 },
+	{ CardGunLook.CONTACT + 0.215, -0.03 },
+	{ CardGunLook.CONTACT + 0.28, 0 },
 }
 
 function CardGunLook.squash(elapsed: number, reduceMotion: boolean): number
