@@ -88,7 +88,7 @@ local function confetti(name: string, color: Color3, count: number): Burst
 end
 
 -- A soft round puff that ships with the engine (no upload, no licence), so foam reads as foam, not the default
--- sparkle. A custom foam and confetti texture replaces it later.
+-- sparkle. A custom foam texture replaces it later.
 CombatFx.SOFT_SPRITE = "rbxasset://textures/particles/smoke_main.dds"
 -- The heavy hit's anime layers (#23) use the engine's own star and shock-ring sprites until the drawn textures
 -- (hit_star_flipbook, impact_ring) are approved and uploaded.

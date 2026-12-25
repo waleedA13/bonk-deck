@@ -415,14 +415,16 @@ describe("CombatFx recipes", function()
 
 	it("gives every piece of a hit's confetti the ink edge that reads on the cream floor", function()
 		local pieces = 0
-		for _, burst in CombatFx.Recipes.Hit.bursts do
-			if burst.name ~= "Flash" and burst.name ~= "Foam" then
-				expect(burst.image).toBe("HeadStar")
-				expect(burst.colors).never.toContain(UiStyle.Colors.Ink) -- a dark speck reads as dirt
-				pieces += burst.count
+		for _, recipe in { CombatFx.Recipes.Hit, CombatFx.Recipes.HitHeavy } do
+			for _, burst in recipe.bursts do
+				if not table.find({ "Flash", "Foam", "Star", "Ring" }, burst.name) then
+					expect(burst.image).toBe("HeadStar")
+					expect(burst.colors).never.toContain(UiStyle.Colors.Ink) -- a dark speck reads as dirt
+					pieces += burst.count
+				end
 			end
 		end
-		expect(pieces).toBe(10)
+		expect(pieces).toBe(17) -- 10 on every hit, 7 more on a heavy one
 	end)
 
 	it("is short: placeholders flash and clear inside half a second", function()

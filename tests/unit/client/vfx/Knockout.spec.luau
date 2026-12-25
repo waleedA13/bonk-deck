@@ -70,18 +70,24 @@ describe("Knockout.play", function()
 		expect(Knockout.play({ victim = OTHER }, Instance.new("Model"), ME, nil)).toBe(false)
 	end)
 
-	it("doesn't burst in your own face in first person, but does for somebody that close", function()
-		Knockout.reset()
-		local eye = Vector3.new(0, 1.65, 0) -- a head over the root
-		local mine, theirs, outside = body(Vector3.zero), body(Vector3.zero), body(Vector3.zero)
-		expect(Knockout.play({ victim = ME }, mine, ME, eye)).toBe(false)
-		expect((Knockout.lastStars() :: BillboardGui).Adornee).toBe(mine:FindFirstChild("Head"))
-		expect(Knockout.play({ victim = ME }, outside, ME, Vector3.new(0, 2, 12))).toBe(true) -- seen from outside
-		expect(Knockout.play({ victim = OTHER }, theirs, ME, eye)).toBe(true)
-		mine:Destroy()
-		theirs:Destroy()
-		outside:Destroy()
-	end)
+	it(
+		"doesn't burst in the face you look out of (yours, or the one you spectate), but does for somebody that close",
+		function()
+			Knockout.reset()
+			local eye = Vector3.new(0, 1.65, 0) -- a head over the root
+			local mine, theirs, outside = body(Vector3.zero), body(Vector3.zero), body(Vector3.zero)
+			expect(Knockout.play({ victim = ME }, mine, ME, eye)).toBe(false)
+			expect((Knockout.lastStars() :: BillboardGui).Adornee).toBe(mine:FindFirstChild("Head"))
+			expect(Knockout.play({ victim = ME }, outside, ME, Vector3.new(0, 2, 12))).toBe(true) -- seen from outside
+			expect(Knockout.play({ victim = OTHER }, theirs, ME, eye)).toBe(true)
+			local seen = body(Vector3.zero)
+			expect(Knockout.play({ victim = OTHER }, seen, ME, eye, OTHER)).toBe(false)
+			seen:Destroy()
+			mine:Destroy()
+			theirs:Destroy()
+			outside:Destroy()
+		end
+	)
 
 	it("puts dizzy stars over the head", function()
 		Knockout.reset()
@@ -99,6 +105,7 @@ describe("Knockout look and budget", function()
 	it(
 		"is never red (all ages, Danger is reserved) and every piece has the ink edge that reads on the cream floor",
 		function()
+			local pieces = 0
 			for _, burst in Knockout.Recipe.bursts do
 				for _, color in burst.colors do
 					expect(color).never.toEqual(UiStyle.Colors.Danger)
@@ -107,10 +114,12 @@ describe("Knockout look and budget", function()
 					expect(red).toBe(false)
 					expect(color).never.toEqual(UiStyle.Colors.Ink) -- a dark speck reads as dirt
 				end
-				if burst.props.Squash then
+				if burst.name ~= "Flash" and burst.name ~= "Puff" then
 					expect(burst.props.Texture).toBe(CombatFx.Images.HeadStar)
+					pieces += 1
 				end
 			end
+			expect(pieces > 0).toBe(true)
 		end
 	)
 

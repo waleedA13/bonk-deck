@@ -270,8 +270,15 @@ local function touch(): boolean
 	return UserInputService.PreferredInput == Enum.PreferredInput.Touch
 end
 
--- Plays the knockout on `model` (the victim's character). Returns whether the confetti played.
-function Knockout.play(payload: any, model: Model?, localUserId: number, cameraPosition: Vector3?): boolean
+-- Plays the knockout on `model` (the victim's character). `watched`: whose eyes you spectate through, if any.
+-- Returns whether the confetti played.
+function Knockout.play(
+	payload: any,
+	model: Model?,
+	localUserId: number,
+	cameraPosition: Vector3?,
+	watched: number?
+): boolean
 	if not Knockout.valid(payload) or model == nil or model:GetAttribute(PLAYED) then
 		return false
 	end
@@ -287,8 +294,9 @@ function Knockout.play(payload: any, model: Model?, localUserId: number, cameraP
 	end
 	ensure()
 	local head = model:FindFirstChild("Head")
-	if payload.victim == localUserId and distance and distance < CombatFx.MIN_CAMERA_DISTANCE then
-		-- your own body in first person: the pieces would fly right through the camera. The stars stay for spectating.
+	local yours = payload.victim == localUserId or payload.victim == watched
+	if yours and distance and distance < CombatFx.MIN_CAMERA_DISTANCE then
+		-- the body you look out of: the pieces would fly right through the camera. The stars stay for the next view.
 		model:SetAttribute(PLAYED, true)
 		if head and head:IsA("BasePart") then
 			showStars(head, important)
@@ -320,6 +328,7 @@ function Knockout.start()
 	end
 	local Players = game:GetService("Players")
 	local Remotes = require(ReplicatedStorage.Shared.Remotes)
+	local Spectate = require(script.Parent.Parent.Camera.Spectate)
 	connection = Remotes.Knockout.OnClientEvent:Connect(function(payload: any)
 		if not Knockout.valid(payload) then
 			return
@@ -329,7 +338,8 @@ function Knockout.start()
 			payload,
 			Fighters.find(payload.victim),
 			Players.LocalPlayer.UserId,
-			camera and camera.CFrame.Position
+			camera and camera.CFrame.Position,
+			Spectate.watched()
 		)
 	end)
 end
