@@ -419,4 +419,13 @@ export type SkinId = string
 -- event); the Player attribute `OwnedSkins` lists the ids the player owns, joined by commas.
 export type EquipSkinPayload = SkinId
 
+-- Practice Range (#24) ---------------------------------------------------------------------------------------------
+
+-- Why a teleport to or from the Practice Range won't happen: the range place isn't made yet (NotReady), the player
+-- pressed PLAY (InMatch), or Roblox's teleport failed after the server's retries (Failed).
+export type RangeTeleportRefusal = "NotReady" | "InMatch" | "Failed"
+
+-- RangeTeleportFailed, server to ONE client. OpenPracticeRange and LeavePracticeRange carry nothing.
+export type RangeTeleportFailedPayload = { reason: RangeTeleportRefusal }
+
 return nil
