@@ -6,8 +6,9 @@
 --     is everyone in round 1, and later whoever joined since the last round started (hatimthegoat-ui: a joiner gets
 --     the full 6, at their first spawn). Someone who already had their first hand this match and comes back, from
 --     the menu or after leaving the server, gets a later deal (3) instead: their old hand stays with the bot that
---     took it (hatimthegoat-ui). Leaving is no way to other cards: the 3 are the ones they saw between these rounds,
---     or else the next ones of their deck, which is never shuffled or read again in a match (hatimthegoat-ui).
+--     took it (hatimthegoat-ui). If they were dealt cards since the last round started, the 3 are those same ones
+--     (hatimthegoat-ui). Otherwise they are the next ones of their own deck, which is fixed at their first deal (build
+--     choice): leaving never puts played cards back in, and a deck saved meanwhile counts from the next match.
 --   Draft (the 12 s between rounds): the round's cards leave every build, then 3 more and the character card for
 --     everyone with a hand, so the deal is on screen for the whole phase.
 --   MatchEnd: every hand goes.
