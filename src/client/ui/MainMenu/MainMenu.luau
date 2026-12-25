@@ -138,7 +138,7 @@ local function soonTag(parent: Instance, text: string?): Frame
 	tag.Active = false
 	corner(tag, UDim.new(0.3, 0))
 	inkStroke(tag, UiStyle.Outline.Ui)
-	local word = UiKit.label("Word", tag, 22)
+	local word = UiKit.label("Word", tag, 100) -- the tag sets the size, on every screen
 	word.Size = UDim2.fromScale(1, 1)
 	word.Text = text or "SOON"
 	word.ZIndex = 3
@@ -291,7 +291,7 @@ local function buildModeCard(menu: Menu, index: number, mode: MenuModel.Mode): M
 	picture.Position = UDim2.fromScale(0.5, 0.5)
 	picture.Size = UDim2.fromScale(0.92, 0.92) -- RelativeYY: square, 92 % of the window's height
 
-	local detail = UiKit.label("Detail", card, 24)
+	local detail = UiKit.label("Detail", card, 36)
 	detail.AnchorPoint = Vector2.new(0.5, 0)
 	detail.Position = UDim2.fromScale(0.5, 0.525)
 	detail.Size = UDim2.fromScale(0.92, 0.17)
@@ -306,6 +306,10 @@ local function buildModeCard(menu: Menu, index: number, mode: MenuModel.Mode): M
 		end)
 		play.holder.Position = UDim2.fromScale(0.5, 0.84)
 		play.holder.Size = UDim2.fromScale(0.84, 0.27) -- 44 px on the shortest phone, unfocused
+		local limit = play.button:FindFirstChildOfClass("UITextSizeConstraint")
+		if limit then
+			limit.MaxTextSize = 72 -- the kit's 40 looks lost on a big screen's card
+		end
 		entry.play = play
 		if mode.newUntil then
 			soonTag(card, "NEW").Visible = false -- the controller shows it from the Player attribute
@@ -394,7 +398,7 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 	corner(face, UDim.new(0.25, 0))
 	inkStroke(face, UiStyle.Outline.Ui)
 	face.Parent = badge
-	local playerName = UiKit.label("Name", badge, 26)
+	local playerName = UiKit.label("Name", badge, 48)
 	playerName.TextXAlignment = Enum.TextXAlignment.Right
 	playerName.TextColor3 = Colors.Ink
 	playerName.TextTruncate = Enum.TextTruncate.AtEnd -- a long name on the smallest phone

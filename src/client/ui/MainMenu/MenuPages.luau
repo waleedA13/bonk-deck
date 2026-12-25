@@ -518,7 +518,7 @@ function MenuPages.skins(
 		parts.corner(picked, UDim.new(0.3, 0))
 		parts.inkStroke(picked, UiStyle.Outline.Ui)
 		picked.Parent = holder
-		local word = UiKit.label("Word", picked, 22)
+		local word = UiKit.label("Word", picked, 100) -- the tag sets the size
 		word.Size = UDim2.fromScale(1, 1)
 		word.Text = "PICKED"
 		word.ZIndex = 3

@@ -397,7 +397,7 @@ local function newButton(scene: Scene, name: string, parent: Instance, rect: Men
 	quiet.BackgroundTransparency = 1
 	button.SelectionImageObject = quiet
 	quiet.Parent = button
-	local label = UiKit.label("Word", body, 90)
+	local label = UiKit.label("Word", body, 130)
 	label.AnchorPoint = Vector2.new(0.5, 0.5)
 	local limit = label:FindFirstChildOfClass("UITextSizeConstraint")
 	if limit then
