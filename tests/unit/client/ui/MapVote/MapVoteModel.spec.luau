@@ -11,6 +11,7 @@ local it = JestGlobals.it
 local expect = JestGlobals.expect
 
 local NOW = 1000
+local OPENED = NOW - 1 -- the vote has been up for a second, so taps count
 
 local function payload(): any
 	return {
@@ -24,7 +25,7 @@ local function payload(): any
 end
 
 local function open(): MapVoteModel.Vote
-	return assert(MapVoteModel.new(payload()))
+	return assert(MapVoteModel.new(payload(), OPENED))
 end
 
 describe("MapVoteModel.new", function()
@@ -40,26 +41,26 @@ describe("MapVoteModel.new", function()
 	end)
 
 	it("drops a payload that is not a vote between two maps", function()
-		expect(MapVoteModel.new(nil)).toBeNil()
+		expect(MapVoteModel.new(nil, OPENED)).toBeNil()
 		local one = payload()
 		table.remove(one.choices)
-		expect(MapVoteModel.new(one)).toBeNil()
+		expect(MapVoteModel.new(one, OPENED)).toBeNil()
 		local three = payload()
 		table.insert(three.choices, { id = "Third", name = "Third" })
-		expect(MapVoteModel.new(three)).toBeNil()
+		expect(MapVoteModel.new(three, OPENED)).toBeNil()
 		local noId = payload()
 		noId.choices[1].id = ""
-		expect(MapVoteModel.new(noId)).toBeNil()
+		expect(MapVoteModel.new(noId, OPENED)).toBeNil()
 		local nanEnd = payload()
 		nanEnd.endsAt = 0 / 0
-		expect(MapVoteModel.new(nanEnd)).toBeNil()
+		expect(MapVoteModel.new(nanEnd, OPENED)).toBeNil()
 	end)
 
 	it("falls back to the id for a missing name, and drops an icon that is not an image id", function()
 		local p = payload()
 		p.choices[1].name = nil
 		p.choices[1].icon = "javascript:1"
-		local vote = assert(MapVoteModel.new(p))
+		local vote = assert(MapVoteModel.new(p, OPENED))
 		expect(vote.choices[1].name).toBe("CafeteriaClash")
 		expect(vote.choices[1].icon).toBeNil()
 	end)
@@ -67,7 +68,7 @@ describe("MapVoteModel.new", function()
 	it("starts from zero when the counts are missing or wrong", function()
 		local p = payload()
 		p.counts = { -1, "2" :: any }
-		local vote = assert(MapVoteModel.new(p))
+		local vote = assert(MapVoteModel.new(p, OPENED))
 		expect(vote.counts[1]).toBe(0)
 		expect(vote.counts[2]).toBe(0)
 	end)
@@ -120,6 +121,20 @@ describe("MapVoteModel.choose", function()
 		expect(MapVoteModel.choose(vote, 2, NOW + MapVoteModel.TAP_SECONDS * 2)).toBe("GrandmasBackyard")
 	end)
 
+	it("sends nothing for a tap just as the vote opens: a thumb still on JUMP or DODGE is over a card", function()
+		local vote = assert(MapVoteModel.new(payload(), NOW))
+		expect(MapVoteModel.choose(vote, 2, NOW + MapVoteModel.OPEN_SECONDS / 2)).toBeNil()
+		expect(vote.mine).toBeNil()
+		expect(MapVoteModel.choose(vote, 2, NOW + MapVoteModel.OPEN_SECONDS * 2)).toBe("GrandmasBackyard")
+	end)
+
+	it("waits again when the cards come back from behind the menu", function()
+		local vote = open()
+		MapVoteModel.shown(vote, NOW)
+		expect(MapVoteModel.choose(vote, 2, NOW + MapVoteModel.OPEN_SECONDS / 2)).toBeNil()
+		expect(MapVoteModel.choose(vote, 2, NOW + MapVoteModel.OPEN_SECONDS * 2)).toBe("GrandmasBackyard")
+	end)
+
 	it("sends nothing once the time is up, after the result, or for a slot that isn't a card", function()
 		local vote = open()
 		expect(MapVoteModel.choose(vote, 1, NOW + 10)).toBeNil()
@@ -156,6 +171,18 @@ describe("MapVoteModel.finish", function()
 		expect(MapVoteModel.finish(vote, { id = "Elsewhere", byVote = false, counts = { 0, 0 } })).toBeNil()
 		expect(vote.closed).toBe(true)
 		expect(MapVoteModel.finish(vote, nil)).toBeNil()
+	end)
+end)
+
+describe("MapVoteModel.tied", function()
+	it("is true only when both maps have the same votes, and at least one each", function()
+		local vote = open()
+		MapVoteModel.finish(vote, { id = "CafeteriaClash", byVote = false, counts = { 2, 2 } })
+		expect(MapVoteModel.tied(vote)).toBe(true)
+		vote.counts = { 0, 0 }
+		expect(MapVoteModel.tied(vote)).toBe(false)
+		vote.counts = { 1, 2 }
+		expect(MapVoteModel.tied(vote)).toBe(false)
 	end)
 end)
 
