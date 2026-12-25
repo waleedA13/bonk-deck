@@ -44,7 +44,7 @@ local SHINE_WIDTH = 820
 local CARD_SCALE = 2.4 -- UiKit.card is built at 1 / this, so its words and outlines grow with it
 local SUMMARY_HOLD = 0.6 -- the summary waits here for the player; after it the timeline closes
 local SLOTS = 3 -- shortcut: the timeline spreads exactly three cards, retime it if Config.Packs.CardsPerPack changes
-local TAP_GUARD = 0.4 -- seconds a new button ignores presses, so a double tap on VEND can't skip the show or open another
+local TAP_GUARD = 0.5 -- seconds a new button ignores presses, so a double tap on VEND can't skip the show or open another
 local CELLS = Config.Packs.MaxCardLevel
 local CELL_STEP = 58
 
@@ -314,8 +314,8 @@ local function plate(
 end
 
 -- X in the other buttons' style: the gold plate's two ends side by side, tinted red. The cut falls where the two
--- match best.
-local LEFT_END, RIGHT_END = 121, 88
+-- match best, and the right end fades in over the left one before it, or the scratches and shine stop at a line.
+local LEFT_END, RIGHT_END, BLEND = 121, 88, 40
 local function closePlate(stage: Frame, onPress: () -> ()): ImageButton
 	local made = plate("Close", stage, GOLD, "X", CLOSE, 20, onPress)
 	local button = made.button
@@ -324,23 +324,32 @@ local function closePlate(stage: Frame, onPress: () -> ()): ImageButton
 	made.word.Size = UDim2.fromScale(0.72, 0.45)
 	made.word.ZIndex = 2
 	fillBox(made.word)
-	local share = LEFT_END / (LEFT_END + RIGHT_END)
-	local function half(name: string, x: number, w: number, from: number, px: number)
+	local whole = LEFT_END + RIGHT_END
+	local function half(name: string, x: number, from: number, px: number): ImageLabel
 		local image = picture(name, button, PacksArt.Plates, 1)
 		image.AnchorPoint = Vector2.zero
 		image.ImageColor3 = Colors.Danger
 		image.ImageRectSize = Vector2.new(px, PacksArt.PlateCell.Y)
-		image.Position = UDim2.fromScale(x, 0)
-		image.Size = UDim2.fromScale(w, 1)
+		image.Position = UDim2.fromScale(x / whole, 0)
+		image.Size = UDim2.fromScale(px / whole, 1)
 		image.Visible = true
 		local function follow()
 			image.ImageRectOffset = button.ImageRectOffset + Vector2.new(from, 0)
 		end
 		button:GetPropertyChangedSignal("ImageRectOffset"):Connect(follow)
 		follow()
+		return image
 	end
-	half("Left", 0, share, 0, LEFT_END)
-	half("Right", share, 1 - share, PacksArt.PlateCell.X - RIGHT_END, RIGHT_END)
+	half("Left", 0, 0, LEFT_END)
+	local wide = BLEND + RIGHT_END
+	local right = half("Right", LEFT_END - BLEND, PacksArt.PlateCell.X - wide, wide) -- made last, so it is on top
+	local fade = Instance.new("UIGradient")
+	fade.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(BLEND / wide, 0),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	fade.Parent = right
 	return button
 end
 
