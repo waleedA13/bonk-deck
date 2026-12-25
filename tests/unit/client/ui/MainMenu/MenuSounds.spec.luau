@@ -37,6 +37,7 @@ describe("MenuSounds theme", function()
 
 	it("fades in with the menu and out to nothing when it closes", function()
 		MenuSounds.setTheme(true)
+		expect(theme.IsPlaying).toBe(true) -- playing, or about to once the track is loaded
 		task.wait(MenuSounds.FADE.Time + 0.2)
 		expect(theme.Volume).toBeCloseTo(MenuSounds.THEME.volume, 3)
 		MenuSounds.setTheme(false)

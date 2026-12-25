@@ -1,6 +1,7 @@
 --!strict
 -- The Practice Range is its own place with no main menu (#24): its server sets the Workspace attribute PracticeRange.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local SoundService = game:GetService("SoundService")
 local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
@@ -8,6 +9,7 @@ local Callouts = require(StarterPlayer.StarterPlayerScripts.Client.ui.Callouts.C
 local MainMenu = require(StarterPlayer.StarterPlayerScripts.Client.ui.MainMenu.MainMenu)
 local MenuController = require(StarterPlayer.StarterPlayerScripts.Client.ui.MainMenu.MenuController)
 local MenuModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.MainMenu.MenuModel)
+local MenuSounds = require(StarterPlayer.StarterPlayerScripts.Client.ui.MainMenu.MenuSounds)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -84,5 +86,32 @@ describe("MenuController.placePacks", function()
 		MainMenu.destroy(menu)
 		parent:Destroy()
 		expect(seen).toEqual({ true, false, true, false })
+	end)
+end)
+
+describe("MenuController.followTheme", function()
+	local id = MenuSounds.THEME.id
+
+	afterEach(function()
+		MenuController.stop()
+		MenuSounds.stop()
+		MenuSounds.THEME.id = id
+	end)
+
+	it("plays the theme only while the menu shows, whatever switches it", function()
+		MenuSounds.THEME.id = MenuSounds.CUES.Press.id -- any sound does: the spec never listens
+		MenuSounds.start()
+		local theme = (SoundService :: any).MenuSounds.Theme :: AudioPlayer
+		local gui = Instance.new("ScreenGui")
+		gui.Enabled = false
+		MenuController.followTheme(gui)
+		task.wait(MenuSounds.FADE.Time + 0.2)
+		expect(theme.Volume).toBe(0)
+		gui.Enabled = true
+		task.wait(MenuSounds.FADE.Time + 0.2)
+		expect(theme.Volume).toBeCloseTo(MenuSounds.THEME.volume, 3)
+		gui.Enabled = false
+		task.wait(MenuSounds.FADE.Time + 0.2)
+		expect(theme.Volume).toBeCloseTo(0, 3)
 	end)
 end)
