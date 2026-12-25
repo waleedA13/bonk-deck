@@ -104,7 +104,7 @@ end
 -- top right: clear of it on a PC, under it on a phone.
 local EDGE: { [string]: { { number } } } = {
 	pc = { { 0, 0.12, 0.15 }, { 1, 0.42, 0.15 }, { 0, 0.3, 0.18 }, { 1, 0.57, 0.18 }, { 1, 0.73, 0.15 } },
-	phone = { { 0, 0.62, 0.15 }, { 1, 0.28, 0.13 }, { 0, 0.79, 0.13 }, { 1, 0.43, 0.13 }, { 0, 0.94, 0.15 } },
+	phone = { { 0, 0.62, 0.15 }, { 1, 0.28, 0.12 }, { 0, 0.79, 0.13 }, { 1, 0.4, 0.12 }, { 0, 0.94, 0.15 } },
 }
 
 -- Bubbles fly in from all sides and stick round the player from the feet up, then the whole wrap pulls tight.
