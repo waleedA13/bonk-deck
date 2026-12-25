@@ -60,7 +60,7 @@ blender -b --factory-startup --python tools/map-meshes/check_glb.py -- <out dir>
   `CollisionFidelity` Box set after it is parented, and collide, query and touch off. The cover part under a
   mesh becomes `Transparency` 1 and keeps the collision and the `CoverType`.
 - `MicrowaveKitchenPlate` is one mesh centred on the plate's axis. It replaces the `PlateRing_` and
-  `PlateMark_` parts, so #244 turns two things together: the disc and this mesh.
+  `PlateMark_` parts, so #244 turns this mesh only: the disc under it stays still.
 - A lamp reads as lit when three things are there: its Neon goes past white (stored colours look dull, see `NEON`), only light that strong
   gets a halo (bloom `Threshold` 2.2; at 1.3 the crumbs glowed too), and the surface next to it is lit (`glow.luau`). The last one is all a
   phone without bloom shows, so never leave it out.
