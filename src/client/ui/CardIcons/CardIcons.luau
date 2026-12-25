@@ -446,6 +446,22 @@ local function updatePill(s: State, camera: Camera, dt: number)
 	end
 end
 
+-- What the HUD draws over the Leader arrow at the screen's edge, in the arrow's layer. `origin`: that layer's place.
+local function hudBoxes(playerGui: Instance, origin: Vector2): { CardIconsModel.Rect }
+	local boxes = {}
+	local hud = playerGui:FindFirstChild("Hud")
+	local root = hud and hud:FindFirstChild("Root")
+	for _, name in { "Vitals", "OwnedCards", "RoundPill" } do -- Hud.luau's names
+		local piece = root and root:FindFirstChild(name)
+		if piece and piece:IsA("GuiObject") and piece.Visible then
+			if name ~= "OwnedCards" or piece:FindFirstChildWhichIsA("GuiObject") then -- no cards yet: nothing there
+				table.insert(boxes, { position = piece.AbsolutePosition - origin, size = piece.AbsoluteSize })
+			end
+		end
+	end
+	return boxes
+end
+
 local function updateArrow(dt: number)
 	local s = state
 	if s == nil then
@@ -467,7 +483,9 @@ local function updateArrow(dt: number)
 		CardIconsModel.leaderArrow(camera, head.Position + HEAD_OFFSET, layer.AbsolutePosition, layer.AbsoluteSize)
 	s.arrow.Visible = not onScreen
 	if not onScreen then
-		s.arrow.Position = UDim2.fromOffset(edge.X, edge.Y)
+		local last = Vector2.new(s.arrow.Position.X.Offset, s.arrow.Position.Y.Offset)
+		local at = CardIconsModel.clearOf(edge, layer.AbsoluteSize, hudBoxes(s.playerGui, layer.AbsolutePosition), last)
+		s.arrow.Position = UDim2.fromOffset(at.X, at.Y)
 		local tip = s.arrow:FindFirstChild("Tip")
 		if tip and tip:IsA("Frame") then
 			local r = math.rad(angle)
