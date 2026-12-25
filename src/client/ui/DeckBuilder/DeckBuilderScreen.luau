@@ -6,9 +6,12 @@
 -- four big cards a row with an arrow on each side, MY DECK on the right as coloured bars with a count box and the
 -- counters under it, the status between BACK and the two footer buttons. Tapping (or pressing A on) a card adds a
 -- copy; tapping a deck bar takes one out. Every control is a Selectable button, so a D-pad moves between them.
+-- Pointing at a card, selecting it with a gamepad or holding a finger on it shows it big over MY DECK, with what it
+-- does, like that screen's INFO (waleedA13's yes, 2026-12-22).
 
 local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
 
 local Cards = require(ReplicatedStorage.Shared.Cards)
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -42,6 +45,7 @@ type Tile = {
 	strip: TextLabel,
 	outline: UIStroke,
 	tier: string,
+	held: boolean, -- a finger stayed down for HOLD_WAIT, so letting go is no tap
 }
 type Counter = { value: TextLabel, box: Frame, title: TextLabel }
 type Row = { button: TextButton, window: Frame, name: TextLabel, count: TextLabel }
@@ -78,6 +82,9 @@ export type Screen = {
 	parts: MenuPages.Parts,
 	compact: boolean,
 	barHeight: number, -- a deck bar's, in design px
+	info: Frame?, -- the big card over MY DECK
+	pointed: string?, -- the card last pointed at, selected or held
+	asked: number, -- counts the asks for that big card, so only the last one is answered
 }
 
 local CARD_ASPECT = 0.72 -- width over height of a card
@@ -86,6 +93,8 @@ local COLUMNS = 4
 DeckBuilderScreen.CHIP_GAP = 0.03 -- of the chip row's width
 
 local BAR_GAP, BAR_EDGE = 5, 3 -- design px between two deck bars, and above the first for its outline
+local POINT_WAIT = 0.12 -- s on or off a card before its panel shows or goes, so a mouse crossing cards doesn't flash
+local HOLD_WAIT = 0.35 -- s a finger stays down before a tap is a hold
 -- Real px at the smallest text: "(PLASTIC)", the longest word in most card names, and the three that are longer.
 local LONGEST_WORD = 59
 local WIDER_WORDS: { [string]: number } = { OPTIONAL = 61, UNDERDOG = 66, CHARACTER = 73 }
@@ -173,9 +182,8 @@ local function coin(parent: Instance, text: string, size: UDim2, position: UDim2
 	return disc
 end
 
-local function info(cardId: string): { name: string, tier: string }
-	local card = HudModel.cardInfo(cardId, Cards.get(cardId), 1)
-	return { name = card.name, tier = card.tier }
+local function info(cardId: string): { name: string, tier: string, effect: string? }
+	return HudModel.cardInfo(cardId, Cards.get(cardId), 1)
 end
 
 local function auraCost(cardId: string): number
@@ -284,6 +292,128 @@ local function drawStrips(screen: Screen)
 	end
 end
 
+-- Shows the card big over MY DECK, or nil for MY DECK itself. A phone leaves out the picture: the words need the
+-- room, and the finger is on the picture already.
+function DeckBuilderScreen.showInfo(screen: Screen, cardId: string?)
+	screen.asked += 1 -- nothing asked for earlier may still come
+	if screen.info then
+		screen.info:Destroy()
+		screen.info = nil
+	end
+	if cardId == nil then
+		return
+	end
+	local card = info(cardId)
+	local face = frame("Info", screen.deckPanel)
+	face.Active = true -- the bars under it can't be pressed
+	face.Size = UDim2.fromScale(1, 1)
+	paint(face, UiStyle.rarity(card.tier))
+	round(face, UDim.new(0, 14))
+	edge(face, UiStyle.Outline.Ui)
+	local title = UiKit.label("Title", face, 30)
+	title.Text = string.upper(card.name)
+	title.Position = UDim2.fromScale(0.04, if screen.compact then 0.05 else 0.03)
+	title.Size = UDim2.fromScale(0.92, if screen.compact then 0.25 else 0.11)
+	if not screen.compact then
+		local window = artWindow(face, cardId, 8)
+		window.Position = UDim2.fromScale(0.04, 0.16)
+		window.Size = UDim2.fromScale(0.92, 0.49)
+	end
+	local strip = if screen.compact
+		then region("Strip", face, 0.03, 0.35, 0.97, 0.95)
+		else region("Strip", face, 0.04, 0.68, 0.96, 0.96)
+	strip.BackgroundTransparency = 0
+	strip.BackgroundColor3 = Colors.Ink
+	round(strip, UDim.new(0, 8))
+	local effect = UiKit.label("Effect", strip, 26)
+	effect.Text = card.effect or ""
+	effect.Position = UDim2.fromScale(0.025, 0.04)
+	effect.Size = UDim2.fromScale(0.95, 0.92)
+	screen.info = face
+end
+
+-- Shows a card (nil: MY DECK) once the pointer, or a finger, has stayed for `wait` seconds. A later ask wins.
+function DeckBuilderScreen.point(screen: Screen, cardId: string?, wait: number)
+	local tile = if cardId then screen.tiles[cardId] else nil
+	if tile then
+		tile.held = false
+	end
+	screen.pointed = cardId
+	screen.asked += 1
+	local mine = screen.asked
+	task.delay(wait, function()
+		if screen.asked == mine then
+			DeckBuilderScreen.showInfo(screen, cardId)
+		end
+	end)
+end
+
+-- Leaving one card can fire after entering the next, so it only counts for the card pointed at.
+function DeckBuilderScreen.leave(screen: Screen, cardId: string)
+	if screen.pointed == cardId then
+		DeckBuilderScreen.point(screen, nil, POINT_WAIT)
+	end
+end
+
+-- A finger on a card: a hold after `wait` seconds, whatever other fingers do. Call the returned function when it lifts.
+function DeckBuilderScreen.touch(screen: Screen, cardId: string, wait: number): () -> ()
+	DeckBuilderScreen.point(screen, cardId, wait)
+	local tile, down = screen.tiles[cardId], true
+	task.delay(wait, function()
+		if down then
+			tile.held = true
+		end
+	end)
+	return function()
+		down = false
+		DeckBuilderScreen.leave(screen, cardId)
+	end
+end
+
+-- Adds a copy and brings MY DECK back, so the player sees it go in. Letting go of a hold does neither.
+function DeckBuilderScreen.press(screen: Screen, cardId: string)
+	local tile = screen.tiles[cardId]
+	if tile.held then
+		tile.held = false
+		return
+	end
+	DeckBuilderScreen.showInfo(screen, nil)
+	screen.actions.add(cardId)
+end
+
+-- Mouse, gamepad and finger on a card.
+local function bindInfo(screen: Screen, button: TextButton, cardId: string)
+	local function enter()
+		if UserInputService:GetLastInputType() ~= Enum.UserInputType.Touch then -- a finger also "enters"
+			DeckBuilderScreen.point(screen, cardId, POINT_WAIT)
+		end
+	end
+	local function leave()
+		DeckBuilderScreen.leave(screen, cardId)
+	end
+	button.MouseEnter:Connect(enter)
+	button.MouseLeave:Connect(leave)
+	button.SelectionGained:Connect(enter)
+	button.SelectionLost:Connect(leave)
+	button.InputBegan:Connect(function(input: InputObject)
+		if input.UserInputType ~= Enum.UserInputType.Touch then
+			return
+		end
+		local lift = DeckBuilderScreen.touch(screen, cardId, HOLD_WAIT)
+		local ended: RBXScriptConnection
+		ended = input:GetPropertyChangedSignal("UserInputState"):Connect(function() -- also when it lifts off the card
+			local s = input.UserInputState
+			if s == Enum.UserInputState.End or s == Enum.UserInputState.Cancel then
+				ended:Disconnect()
+				lift()
+			end
+		end)
+	end)
+	button.Activated:Connect(function() -- fires when a finger lifts, however long it was down
+		DeckBuilderScreen.press(screen, cardId)
+	end)
+end
+
 -- One owned card: a rarity-coloured card on a hard shadow with its picture and name, the Aura coin on its corner
 -- and the add strip. A card with a copy in the deck wears a white outline.
 local function buildTile(screen: Screen, cardId: string, order: number): Tile
@@ -314,9 +444,7 @@ local function buildTile(screen: Screen, cardId: string, order: number): Tile
 	strip.BackgroundColor3 = Colors.Ink
 	round(strip, UDim.new(0.3, 0))
 	screen.parts.bind(button, button)
-	button.Activated:Connect(function()
-		screen.actions.add(cardId)
-	end)
+	bindInfo(screen, button, cardId)
 	return { -- fitGrid places the picture, name and strip
 		cell = cell,
 		button = button,
@@ -325,6 +453,7 @@ local function buildTile(screen: Screen, cardId: string, order: number): Tile
 		strip = strip,
 		outline = outline,
 		tier = card.tier,
+		held = false,
 	}
 end
 
@@ -446,6 +575,9 @@ function DeckBuilderScreen.new(body: Frame, parts: MenuPages.Parts, actions: Act
 		parts = parts,
 		compact = false,
 		barHeight = 46,
+		info = nil,
+		pointed = nil,
+		asked = 0,
 	}
 
 	-- Left: the filter chips and the page number, then a page of cards between two arrows.
@@ -498,6 +630,9 @@ function DeckBuilderScreen.new(body: Frame, parts: MenuPages.Parts, actions: Act
 	local listArea = region("DeckList", content, 0.655, 0, 1, 0.77)
 	pill("Panel", listArea, Colors.Action)
 	screen.deckPanel = listArea
+	listArea.MouseEnter:Connect(function() -- a mouse here has left the cards, even if MouseLeave never fired
+		DeckBuilderScreen.showInfo(screen, nil)
+	end)
 	local heading = region("Heading", listArea, 0.03, 0.025, 0.97, 0.115)
 	heading.BackgroundTransparency = 0
 	heading.BackgroundColor3 = Colors.Action
@@ -666,6 +801,7 @@ end
 
 -- Shows the page in view of the cards the chip in use lets through, and marks that chip.
 function DeckBuilderScreen.showPage(screen: Screen)
+	DeckBuilderScreen.showInfo(screen, nil) -- its card may be gone from the page
 	local passing = {}
 	for _, id in screen.pool do
 		if screen.tier == nil or screen.tiles[id].tier == screen.tier then
@@ -847,6 +983,7 @@ function DeckBuilderScreen.destroy(screen: Screen)
 	if screen.resized then
 		screen.resized:Disconnect()
 	end
+	DeckBuilderScreen.showInfo(screen, nil)
 	for _, object in { screen.content, screen.statusFace, screen.autoBuild.holder, screen.save.holder } do
 		object:Destroy()
 	end

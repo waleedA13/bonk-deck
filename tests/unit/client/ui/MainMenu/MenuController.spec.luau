@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local Callouts = require(StarterPlayer.StarterPlayerScripts.Client.ui.Callouts.Callouts)
 local MainMenu = require(StarterPlayer.StarterPlayerScripts.Client.ui.MainMenu.MainMenu)
 local MenuController = require(StarterPlayer.StarterPlayerScripts.Client.ui.MainMenu.MenuController)
 local MenuModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.MainMenu.MenuModel)
@@ -35,27 +36,30 @@ describe("MenuController.start", function()
 end)
 
 describe("MenuController.showMatch", function()
-	it("hides everything the match draws while the menu is up, the kill feed and Leader arrow too", function()
-		local playerGui = Instance.new("Folder")
-		for _, name in { "Hud", "HudEdge", "TouchControls", "KillFeed", "LeaderArrow" } do
-			local gui = Instance.new("ScreenGui")
-			gui.Name = name
-			gui.Parent = playerGui
+	it(
+		"hides everything the match draws while the menu is up, the kill feed, Leader arrow and pop-up words too",
+		function()
+			local playerGui = Instance.new("Folder")
+			for _, name in { "Hud", "HudEdge", "TouchControls", "KillFeed", "LeaderArrow", Callouts.GUI_NAME } do
+				local gui = Instance.new("ScreenGui")
+				gui.Name = name
+				gui.Parent = playerGui
+			end
+			MenuController.showMatch(playerGui, false)
+			for _, gui in playerGui:GetChildren() do
+				expect(`{gui.Name} {(gui :: ScreenGui).Enabled}`).toBe(`{gui.Name} false`)
+			end
+			MenuController.showMatch(playerGui, true)
+			for _, gui in playerGui:GetChildren() do
+				expect(`{gui.Name} {(gui :: ScreenGui).Enabled}`).toBe(`{gui.Name} true`)
+			end
+			playerGui:Destroy()
 		end
-		MenuController.showMatch(playerGui, false)
-		for _, gui in playerGui:GetChildren() do
-			expect(`{gui.Name} {(gui :: ScreenGui).Enabled}`).toBe(`{gui.Name} false`)
-		end
-		MenuController.showMatch(playerGui, true)
-		for _, gui in playerGui:GetChildren() do
-			expect(`{gui.Name} {(gui :: ScreenGui).Enabled}`).toBe(`{gui.Name} true`)
-		end
-		playerGui:Destroy()
-	end)
+	)
 end)
 
 describe("MenuController.placePacks", function()
-	it("hides the STORE title wherever it would share the top left corner with PACKS", function()
+	it("hides the STORE title wherever PACKS leaves it no room, and keeps PACKS clear of BACK", function()
 		local parent = Instance.new("Folder")
 		parent.Parent = workspace
 		local menu = MainMenu.new(
@@ -73,6 +77,9 @@ describe("MenuController.placePacks", function()
 			MainMenu.applyScale(menu, screen)
 			task.wait() -- the property signals may be deferred
 			table.insert(seen, title.Visible)
+			local left = menu.design.X + packs.Position.X.Offset - packs.Size.X.Offset
+			local back = menu.sideBacks.Store.holder
+			expect(left).toBeGreaterThan(back.Position.X.Offset + back.Size.X.Offset)
 		end
 		MainMenu.destroy(menu)
 		parent:Destroy()
