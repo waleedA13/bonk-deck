@@ -6,11 +6,11 @@
 local KnockoutPose = {}
 
 KnockoutPose.BARREL = Vector3.new(-0.75, 0.25, -0.6).Unit -- from the head: to their left, a little up and forward
-local GRIP = Vector3.new(0.1, -0.15, -0.95) -- from between the shoulders, for arms REACH long
+local GRIP = Vector3.new(0.1, 0.05, -0.95) -- from between the shoulders, for arms REACH long
 local SUPPORT = 0.6 -- how far along the barrel the left hand is
 local UNDER = 0.2 -- and how far under it
 local REACH = 1.7 -- studs, shoulder to hand
-local GUN_LENGTH = 1.3 -- heads, so a long sniper fits the card as well as a pistol
+local GUN_LENGTH = 1.15 -- heads, so a long sniper fits the card as well as a pistol
 
 type Arm = { upper: BasePart, lower: BasePart, hand: BasePart, shoulder: Vector3, long: number, short: number }
 

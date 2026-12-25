@@ -140,7 +140,7 @@ function KnockoutLayout.cardParts(size: Vector2): Parts
 			Lines = part(origin, scale, -0.06, 0.19, 0.42, 0.7), -- its flat end runs off the screen
 			Plate = part(origin, scale, 0.13, 0.18, 1, 0.82),
 			Burst = part(origin, scale, 0.05, -0.02, 0.36, 1.03),
-			Face1 = part(origin, scale, 0.02, -0.04, 0.42, 0.94), -- its cut lower edge is behind the slab
+			Face1 = part(origin, scale, 0.02, -0.04, 0.45, 0.94), -- its cut lower edge is behind the slab
 			Tag = tag,
 			Words = inset(tag),
 			Name = part(origin, scale, 0.4, 0.32, 0.92, 0.71),

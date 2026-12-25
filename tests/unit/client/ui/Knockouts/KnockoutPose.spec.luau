@@ -98,7 +98,7 @@ describe("KnockoutPose.hold", function()
 			expect(grip.Position.Z).toBeLessThan(-0.5) -- in front of the chest
 			expect(grip.LookVector:Dot(KnockoutPose.BARREL)).toBeGreaterThan(0.99)
 			local _, size = held:GetBoundingBox()
-			expect(math.abs(size.Z - 1.56)).toBeLessThan(0.05)
+			expect(math.abs(size.Z - 1.38)).toBeLessThan(0.05)
 			expect(held:IsDescendantOf(body)).toBe(true) -- so the ink outline goes round it too
 		end
 	end)
