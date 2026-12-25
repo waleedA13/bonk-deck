@@ -286,16 +286,19 @@ local function now(): number
 	return Workspace:GetServerTimeNow()
 end
 
+-- The held gun's muzzle, or nil when no gun shows (or a scope covers it).
+function Viewmodel.muzzle(): Attachment?
+	local h = shown
+	return if h and h.model.Parent and state.scope < 0.5 then h.muzzle else nil
+end
+
 -- The local player fired. Starts the kick and returns where the muzzle is (for the puff), or nil when no gun shows.
 function Viewmodel.shot(boosted: boolean): Vector3?
 	state.kickAt = os.clock()
 	state.kickBoosted = boosted
 	state.boostSpent = state.boostSpent or boosted
-	local h = shown
-	if h and h.muzzle and h.model.Parent and state.scope < 0.5 then
-		return h.muzzle.WorldPosition
-	end
-	return nil
+	local muzzle = Viewmodel.muzzle()
+	return if muzzle then muzzle.WorldPosition else nil
 end
 
 local function boostedNow(player: Player): boolean
