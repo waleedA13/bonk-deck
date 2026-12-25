@@ -902,6 +902,11 @@ function RoundService.playersLeft(): number
 	return left
 end
 
+-- #105: how many round wins `id` was behind the Leader as this round started; 0 outside a round.
+function RoundService.winsBehind(id: number): number
+	return behind[id] or 0
+end
+
 -- The storm circle now (#22's bots stay inside it): its centre and radius during a Round, nil otherwise.
 function RoundService.storm(at: number?): (Vector3?, number?)
 	if phase ~= "Round" then

@@ -8,6 +8,7 @@ local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local Cards = require(ReplicatedStorage.Shared.Cards)
 local CardBuild = require(ServerScriptService.Server.Cards.CardBuild)
 local CombatService = require(ServerScriptService.Server.Combat.CombatService)
+local DataRuntime = require(ServerScriptService.Server.Data.DataRuntime)
 local HandService = require(ServerScriptService.Server.Hands.HandService)
 local RoundService = require(ServerScriptService.Server.Rounds.RoundService)
 local WeaponStats = require(ServerScriptService.Server.Combat.WeaponStats)
@@ -78,29 +79,27 @@ local function hurt(b: Body, damage: number)
 	CombatService.hazardHits("FoodLauncher", damage, BASE, clock, { { victim = b.id } })
 end
 
+-- What a real server runs on, so a lost link to combat or saved data fails here. Stand-ins: the remotes, the switch, the
+-- clock and "in the round".
 beforeEach(function()
-	HandService.use({
-		enabled = function()
-			return true
-		end,
-		clock = function()
-			return clock
-		end,
-		inRound = function()
-			return true
-		end,
-		alive = CombatService.canFight,
-		cardOf = Cards.get,
-		cardWeapon = WeaponStats.cardWeapon,
-		clearKept = CombatService.newMatch,
-		levelsOf = function()
-			return nil
-		end,
-		setBuild = CombatService.setBuild,
-		sendHand = function() end,
-		sendPlayed = function() end,
-		log = function() end,
-	})
+	local quiet: any = { FireClient = function() end, FireAllClients = function() end }
+	local deps: any = HandService.defaults({ HandState = quiet, CardPlayed = quiet }, function(id)
+		for _, entry in made do
+			if entry.player.UserId == id then
+				return entry.player
+			end
+		end
+		return nil
+	end)
+	deps.enabled = function()
+		return true
+	end
+	deps.inRound = deps.enabled
+	deps.clock = function()
+		return clock
+	end
+	deps.log = function() end
+	HandService.use(deps)
 end)
 
 afterEach(function()
@@ -111,6 +110,7 @@ afterEach(function()
 	end
 	table.clear(made)
 	clock += 1000
+	DataRuntime.reset()
 end)
 
 describe("a max health card played mid-round", function()
@@ -149,6 +149,27 @@ describe("a max health card played mid-round", function()
 		play(b, "Zoomies")
 		expect(humanoid.MaxHealth).toBe(100)
 		nextModel:Destroy()
+	end)
+end)
+
+describe("a card the player has leveled up (#107)", function()
+	it("plays at their own level, and at level 1 for someone whose save isn't loaded", function()
+		local owner, other = body({ "ThiccSkin" }), body({ "ThiccSkin" })
+		DataRuntime.use(
+			{
+				cardLevels = function(_self: any, player: any): { [string]: number }?
+					return if player == owner.player then { ThiccSkin = 5 } else nil
+				end,
+			} :: any,
+			{} :: any,
+			{} :: any
+		)
+		play(owner, "ThiccSkin")
+		play(other, "ThiccSkin")
+		local leveled = CardBuild.new({ Cards.get("ThiccSkin") :: Cards.Card }, { ThiccSkin = 5 })
+		expect(owner.humanoid.MaxHealth).toBeCloseTo(CardBuild.stat(leveled, "MaxHealth", 100), 3)
+		expect(owner.humanoid.MaxHealth > 115).toBe(true)
+		expect(other.humanoid.MaxHealth).toBeCloseTo(115, 3)
 	end)
 end)
 
@@ -285,6 +306,9 @@ describe("HandService.defaults", function()
 				if s.name == "HandState" then "HandState to owner" else "CardPlayed to everyone"
 			)
 		end
+		-- nobody has won a round yet, so nobody is behind: the real loop's answer (#205)
+		HandService.give(ID, { deck = {}, pile = {}, cards = { "UnderdogArc", "BiggerMag" }, character = nil })
+		expect(ask("UnderdogArc")).toEqual({ false, "AddsNothing" } :: { any })
 		HandService.give(ID - 5, { deck = {}, pile = {}, cards = { "Zoomies" }, character = nil })
 		expect({ HandService.play(ID - 5, "Zoomies") } :: { any }).toEqual({ false, "NotInRound" } :: { any }) -- a hand, but not in the match
 		RoundService.step(RoundService.snapshot().endsAt)
