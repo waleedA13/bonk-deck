@@ -1,6 +1,6 @@
 --!strict
 -- The one settings screen (#18), in the main menu's cream look (the person's pick, 2026-12-15, replacing "arcade
--- navy"): a cream window lit from the top with ink pixel words, in a 4 px ink outline on a hard ink shadow; a yellow SETTINGS tag tilted over its top-left corner (like the draft's PICK tag), the yellow and white
+-- navy"): a cream window lit from the top with ink words, in a 4 px ink outline on a hard ink shadow; a yellow SETTINGS tag tilted over its top-left corner (like the draft's PICK tag), the yellow and white
 -- slab tabs on the top edge beside it and the red X over the top-right corner (all on the edge, so a phone's short
 -- screen fits four lines), then a sunk strip per SettingsModel row: a white slider track in an ink outline with a yellow fill and a chunky
 -- knob, or an ON/OFF switch whose live half is lit (gold ON, cream OFF; the word says which). Pressable things have a darker lip.
@@ -29,7 +29,6 @@ local CREAM = UiStyle.World.CreamFloor -- the window and every unchosen face, as
 local STRIP = CREAM:Lerp(Colors.Ink, 0.1) -- a row: a slot sunk into the window
 local PILL = CREAM:Lerp(Colors.Ink, 0.3) -- the switch's well
 local WINDOW = ColorSequence.new(Color3.new(1, 1, 1), Color3.new(0.92, 0.92, 0.92)) -- lit from the top
-local PIXEL_FONT = Font.fromEnum(Enum.Font.Arcade) -- the main menu's pixel words
 local WIDTH = 520 -- design size; a UIScale fits it to the screen
 local TOP = 34 -- the tabs' lower half and a gap: the tag and tabs sit on the top edge
 local ROW = 50
@@ -416,7 +415,7 @@ function SettingsPanel.new(
 			local label = UiKit.label("Label", row, 20)
 			label.Text = item.label
 			label.TextXAlignment = Enum.TextXAlignment.Left
-			-- The row's full height, so a long name in the wide pixel type wraps to two lines on a phone.
+			-- The row's full height, so a long name wraps to two lines on a phone.
 			label.Position = UDim2.fromOffset(12, 3)
 			label.Size = UDim2.new(0.4, -16, 1, -6)
 
@@ -459,8 +458,8 @@ function SettingsPanel.new(
 	end
 	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(showRows)
 	parent:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
-	-- Every word in ink pixel capitals, as on the menu's cream buttons; the X keeps the kit's own look. The kit's
-	-- ink text outline is off: on ink pixel letters it fills the gaps and smears them into blobs.
+	-- Every word in ink capitals, as on the menu's cream buttons; the X keeps the kit's own look. The kit's
+	-- ink text outline is off: on ink letters it fills the gaps and smears them into blobs.
 	for _, object in frame:GetDescendants() do
 		if
 			(object:IsA("TextLabel") or object:IsA("TextButton"))
@@ -468,7 +467,6 @@ function SettingsPanel.new(
 			and object ~= close
 		then
 			local text = object :: any -- the type checker can't assign through the two-class union
-			text.FontFace = PIXEL_FONT
 			text.TextColor3 = Colors.Ink
 			text.Text = string.upper(text.Text)
 			for _, line in object:GetChildren() do

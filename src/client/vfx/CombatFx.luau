@@ -33,7 +33,7 @@ CombatFx.GUN_SIDE = Vector3.new(0.9, -0.7, 0) -- studs right and down from the c
 CombatFx.BOOSTED_DISTANCE = 2.2 -- studs
 
 -- How far a headshot's longest spark gets from the top of the head (spec): HeadshotFx.sparkScale fits it to the screen.
-CombatFx.SPARK_REACH = 2.7 -- studs
+CombatFx.SPARK_REACH = 2.87 -- studs
 
 export type Burst = {
 	name: string,
@@ -41,6 +41,8 @@ export type Burst = {
 	image: string?, -- key in CombatFx.Images: once that id is set it replaces props.Texture (with imageProps)
 	imageProps: { [string]: any }?,
 	tilt: number?, -- shoots out this many degrees right of straight up
+	wing: number?, -- the tilt on a short screen, where a fan would go up behind the player row
+	start: number?, -- studs along the tilt that it starts from
 	count: number, -- particles at full quality
 	lifetime: NumberRange,
 	colors: { Color3 }, -- one colour, or a start and end colour over the particle's life
@@ -129,10 +131,20 @@ local function streak(name: string, color: Color3, count: number, size: number, 
 end
 
 -- One of a headshot's sparks: `reach` times the usual length and speed. The picture is a long thin dart stored square;
--- Squash pulls it back out along the flight. It brings its own colours, hence the white.
-local function spark(name: string, tilt: number, reach: number, life: number): Burst
+-- Squash pulls it back out along the flight. It brings its own colours, hence the white. Longest a frame in, then it
+-- shrinks to nothing: a slow end left bits hanging in the air.
+local function spark(name: string, tilt: number, wing: number, reach: number, life: number): Burst
 	local size, squash = {}, {}
-	for i, key in { { 0, 0.7, 1 }, { 0.2, 1, 1 }, { 0.6, 0.72, 0.85 }, { 1, 0.2, 0.4 } } do
+	for i, key in
+		{
+			{ 0, 0.72, 0.95 },
+			{ 0.11, 1.1, 1.05 },
+			{ 0.27, 1, 1 },
+			{ 0.45, 0.92, 0.98 },
+			{ 0.7, 0.55, 0.85 },
+			{ 1, 0.05, 0.1 },
+		}
+	do
 		local long, high = 1.6 * reach * key[2], 0.27 * key[3] -- studs
 		-- Squash -s draws a VelocityParallel particle 1 + s times longer and thinner.
 		size[i] = NumberSequenceKeypoint.new(key[1], math.sqrt(long * high) / 2)
@@ -142,12 +154,14 @@ local function spark(name: string, tilt: number, reach: number, life: number): B
 		name = name,
 		image = "Spark",
 		tilt = tilt,
+		wing = wing,
+		start = 0.45 * reach, -- already out of the head on the first frame
 		count = 1,
 		lifetime = NumberRange.new(life),
 		colors = { WHITE },
 		props = {
 			Speed = NumberRange.new(25 * reach),
-			SpreadAngle = Vector2.new(4, 4), -- no two hits quite the same
+			SpreadAngle = Vector2.new(2, 2), -- no two hits quite the same
 			Drag = 16,
 			Orientation = Enum.ParticleOrientation.VelocityParallel,
 			Size = NumberSequence.new(size),
@@ -289,27 +303,29 @@ local Recipes: { [string]: Recipe } = {
 		life = 0.25,
 		pool = 2,
 		bursts = {
-			spark("Spark1", -70, 0.62, 0.18),
-			spark("Spark2", -50, 1, 0.21),
-			spark("Spark3", -30, 0.8, 0.19),
-			spark("Spark4", -9, 1.14, 0.23),
-			spark("Spark5", 12, 0.86, 0.2),
-			spark("Spark6", 33, 1.06, 0.22),
-			spark("Spark7", 51, 0.78, 0.19),
-			spark("Spark8", 68, 0.6, 0.18),
+			-- The wings (third number) are uneven on purpose, a long spark next to a short one: matching sides read as a
+			-- winged badge. None rises more than 14 degrees, to stay under the player row.
+			spark("Spark1", -70, -104, 0.62, 0.115),
+			spark("Spark2", -50, -119, 1, 0.14),
+			spark("Spark3", -30, -76, 0.8, 0.15),
+			spark("Spark4", -9, -89, 1.14, 0.165),
+			spark("Spark5", 12, 79, 0.86, 0.15),
+			spark("Spark6", 33, 94, 1.06, 0.165),
+			spark("Spark7", 51, 121, 0.78, 0.14),
+			spark("Spark8", 68, 108, 0.6, 0.115),
 			{
 				name = "Star",
 				image = "HeadStar",
 				count = 1,
-				lifetime = NumberRange.new(0.1),
+				lifetime = NumberRange.new(0.08),
 				colors = { WHITE },
 				props = {
 					Speed = NumberRange.new(0),
-					Size = NumberSequence.new({
-						NumberSequenceKeypoint.new(0, 0.36),
-						NumberSequenceKeypoint.new(0.3, 0.62),
-						NumberSequenceKeypoint.new(0.6, 0.56),
-						NumberSequenceKeypoint.new(1, 0.1),
+					Size = NumberSequence.new({ -- biggest at once, gone before the sparks
+						NumberSequenceKeypoint.new(0, 0.6),
+						NumberSequenceKeypoint.new(0.3, 0.52),
+						NumberSequenceKeypoint.new(0.7, 0.32),
+						NumberSequenceKeypoint.new(1, 0.05),
 					}),
 					ZOffset = 1.2,
 				},
@@ -428,15 +444,9 @@ local function scaled(sizes: NumberSequence, by: number): NumberSequence
 	return NumberSequence.new(keys)
 end
 
--- A tilt for a short screen, where the player row sits right above the aimed head: the fan opened into two wings, from
--- just above level to a little below, so no spark goes up behind the row.
-function CombatFx.wideTilt(tilt: number): number
-	return math.sign(tilt) * (72 + 0.6 * math.abs(tilt))
-end
-
 -- Plays `name` at `cframe` if the budget lets it. `still`: the recipe's calm version. `scale`: draws it that many times
 -- bigger; a recipe that passes it must do so on every play, since its rigs are reused. `wide`: tilted bursts fly out to
--- the sides (CombatFx.wideTilt). Returns whether it played.
+-- the sides (Burst.wing). Returns whether it played.
 local function play(
 	name: string,
 	cframe: CFrame,
@@ -461,8 +471,9 @@ local function play(
 		if CombatFx.plays(burst, still == true) then
 			local emitter = rig.emitters[burst.name]
 			if burst.tilt then
-				local tilt = if wide then CombatFx.wideTilt(burst.tilt) else burst.tilt;
-				(emitter.Parent :: Attachment).CFrame = CFrame.Angles(0, 0, -math.rad(tilt))
+				local tilt = if wide then burst.wing or burst.tilt else burst.tilt
+				local start = (burst.start or 0) * (scale or 1);
+				(emitter.Parent :: Attachment).CFrame = CFrame.Angles(0, 0, -math.rad(tilt)) * CFrame.new(0, start, 0)
 			end
 			if scale then
 				local speed: NumberRange = burst.props.Speed

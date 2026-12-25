@@ -33,7 +33,8 @@ describe("HeadshotFx.sparkScale", function()
 		for _, depth in { 25, 50, 107, 200 } do
 			for _, fov in { 35, 70 } do
 				for _, viewportY in { 338, 390, 430, 1080 } do
-					expect(reach(viewportY, depth, true, fov) > 1.5 * HitFeedback.MARKER_SIZE).toBe(true)
+					local x = HitFeedback.MARKER_SIZE * HitFeedback.markerScale(viewportY)
+					expect(reach(viewportY, depth, true, fov) > 1.5 * x).toBe(true)
 				end
 			end
 		end
@@ -42,6 +43,10 @@ describe("HeadshotFx.sparkScale", function()
 	it("is half again life size in between, and far away for a hit you only watch", function()
 		expect(HeadshotFx.sparkScale(1080, 15, 70, true)).toBeCloseTo(1.5)
 		expect(HeadshotFx.sparkScale(1080, 107, 70, false)).toBeCloseTo(1.5)
+	end)
+
+	it("draws them smaller on a far target than on a near one on a phone (Galaxy A06, 338 px)", function()
+		expect(reach(338, 35, true) < 0.8 * reach(338, 12, true)).toBe(true)
 	end)
 
 	it("falls back to life size for a head behind the camera or a broken view", function()
