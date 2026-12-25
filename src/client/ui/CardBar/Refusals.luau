@@ -6,12 +6,25 @@
 
 local Refusals = {}
 
-function Refusals.blocked(_phase: string?, _inRound: boolean): string?
-	return nil
+local TEXT: { [string]: string } = {
+	NotInRound = "Wait for the next round",
+	NotAlive = "You're out this round",
+	NeedsTarget = "Needs a target",
+	WeaponHeld = "You already hold this weapon",
+	AddsNothing = "Adds nothing right now",
+	NotHeld = "That card is gone",
+}
+
+-- `phase`: workspace's RoundPhase. `inRound`: the player's own InRound.
+function Refusals.blocked(phase: string?, inRound: boolean): string?
+	if phase ~= "Round" then
+		return "NotInRound"
+	end
+	return if inRound then nil else "NotAlive"
 end
 
-function Refusals.text(_reason: string?): string
-	return ""
+function Refusals.text(reason: string?): string
+	return TEXT[reason or ""] or "Didn't work, try again"
 end
 
 return Refusals
