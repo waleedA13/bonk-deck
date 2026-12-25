@@ -401,21 +401,16 @@ local function slam(screen: ScreenGui, show: KnockoutRules.Show)
 		hold = if show.kind == "Card" then KnockoutRules.CARD_SECONDS else POP_UP_SECONDS,
 	}
 	showing = new
-	if GuiService.ReducedMotionEnabled then
-		task.delay(new.hold, function()
-			if showing == new then
-				Knockouts.hide()
-			end
-		end)
-		return
+	local move = if GuiService.ReducedMotionEnabled then nil else Knockouts.animate(frame, box.size, centre)
+	if move then
+		move(0, new.hold)
 	end
-	local move = Knockouts.animate(frame, box.size, centre)
-	move(0, new.hold)
+	local out = if move then KnockoutMotion.OUT_SECONDS else 0
 	new.step = RunService.PreRender:Connect(function()
 		local t = os.clock() - new.started
-		if t >= new.hold + KnockoutMotion.OUT_SECONDS or behindMenu() then
+		if t >= new.hold + out or behindMenu() then
 			Knockouts.hide()
-		else
+		elseif move then
 			move(t, new.hold)
 		end
 	end)

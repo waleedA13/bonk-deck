@@ -41,7 +41,51 @@ local function at(body: Model, name: string): Vector3
 	return (body:FindFirstChild(name) :: BasePart).Position
 end
 
+-- Joints as far off the arm's own axis as on a real R15 body and our skins.
+local function jointed(): (Model, Part)
+	local body, head = fighter()
+	local function joint(on: string, name: string, position: Vector3)
+		local attachment = Instance.new("Attachment")
+		attachment.Name = name .. "RigAttachment"
+		attachment.Position = position
+		attachment.Parent = body:FindFirstChild(on)
+	end
+	local sides: { [string]: number } = { Right = 1, Left = -1 }
+	for side, out in sides do
+		joint("UpperTorso", side .. "Shoulder", Vector3.new(out, 0.55, 0))
+		joint(side .. "UpperArm", side .. "Shoulder", Vector3.new(-0.5 * out, 0.4, 0))
+		joint(side .. "UpperArm", side .. "Elbow", Vector3.new(0, -0.37, 0))
+		joint(side .. "LowerArm", side .. "Elbow", Vector3.new(0, 0.3, 0.1))
+		joint(side .. "LowerArm", side .. "Wrist", Vector3.new(0.2 * out, -0.5, 0))
+		joint(side .. "Hand", side .. "Wrist", Vector3.new(0, 0.13, 0))
+	end
+	return body, head
+end
+
 describe("KnockoutPose.hold", function()
+	it("keeps shoulders, elbows and wrists together, with no gap in an arm", function()
+		local body, head = jointed()
+		local held = gun(1)
+		expect(KnockoutPose.hold(body, held, head)).toBe(true)
+		local function place(on: string, name: string): Vector3
+			local limb = body:FindFirstChild(on) :: BasePart
+			return limb.CFrame * (limb:FindFirstChild(name .. "RigAttachment") :: Attachment).Position
+		end
+		for _, side in { "Right", "Left" } do
+			for _, pair in
+				{
+					{ "UpperTorso", side .. "UpperArm", side .. "Shoulder" },
+					{ side .. "UpperArm", side .. "LowerArm", side .. "Elbow" },
+					{ side .. "LowerArm", side .. "Hand", side .. "Wrist" },
+				}
+			do
+				local gap = (place(pair[1], pair[3]) - place(pair[2], pair[3])).Magnitude
+				expect(`{pair[3]} {gap < 0.01}`).toBe(`{pair[3]} true`)
+			end
+		end
+		expect((at(body, "RightHand") - held:GetPivot().Position).Magnitude).toBeLessThan(0.3)
+	end)
+
 	it("raises both hands to the gun in front of the shoulders, whatever the gun's length", function()
 		for _, length in { 1, 6 } do
 			local body, head = fighter()

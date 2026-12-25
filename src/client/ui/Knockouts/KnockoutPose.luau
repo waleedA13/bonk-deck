@@ -56,16 +56,17 @@ function KnockoutPose.reach(
 	pole: Vector3
 ): (Vector3, Vector3)
 	local way = target - from
-	local length = math.clamp(way.Magnitude, math.abs(long - short) + 0.01, (long + short) * 0.999)
+	local length = math.min(math.max(way.Magnitude, math.abs(long - short) + 0.01), (long + short) * 0.999)
 	local along = (long * long - short * short + length * length) / (2 * length)
 	local bend = math.sqrt(math.max(long * long - along * along, 0))
 	local aim = way.Unit
 	return from + aim * along + (pole - aim * pole:Dot(aim)).Unit * bend, from + aim * length
 end
 
--- Hangs `limb` by its point `top` from `from`, its length towards `to`.
-local function hang(limb: BasePart, top: Vector3, from: Vector3, to: Vector3, facing: CFrame)
-	local turn = CFrame.fromRotationBetweenVectors(-facing.UpVector, (to - from).Unit)
+-- Hangs `limb` by its point `top` from `from`, with its point `bottom` towards `to`. The line between the two is up to
+-- 33 degrees off the limb's own axis (R15 shoulders sit inside the arm).
+local function hang(limb: BasePart, top: Vector3, bottom: Vector3, from: Vector3, to: Vector3, facing: CFrame)
+	local turn = CFrame.fromRotationBetweenVectors(facing * (bottom - top).Unit, (to - from).Unit)
 	limb.CFrame = CFrame.new(from) * turn * facing.Rotation * CFrame.new(-top)
 end
 
@@ -120,9 +121,18 @@ function KnockoutPose.hold(body: Model, gun: Model, head: BasePart): boolean
 		local target = if name == "Right" then grip else grip + (barrel * SUPPORT - facing.UpVector * UNDER) * unit
 		local pole = facing * Vector3.new(if name == "Right" then 0.6 else -0.6, -1, 0.1)
 		local elbow, hand = KnockoutPose.reach(side.shoulder, target, side.long, side.short, pole)
-		hang(side.upper, joint(side.upper, name .. "Shoulder", 0.4), side.shoulder, elbow, facing)
-		hang(side.lower, joint(side.lower, name .. "Elbow", 0.4), elbow, hand, facing)
-		hang(side.hand, Vector3.zero, hand, hand + (hand - elbow), facing)
+		local lowerTop, lowerEnd = joint(side.lower, name .. "Elbow", 0.4), joint(side.lower, name .. "Wrist", -0.4)
+		local wrist = elbow + (hand - elbow).Unit * (lowerEnd - lowerTop).Magnitude
+		hang(
+			side.upper,
+			joint(side.upper, name .. "Shoulder", 0.4),
+			joint(side.upper, name .. "Elbow", -0.4),
+			side.shoulder,
+			elbow,
+			facing
+		)
+		hang(side.lower, lowerTop, lowerEnd, elbow, wrist, facing)
+		hang(side.hand, joint(side.hand, name .. "Wrist", 0.4), Vector3.zero, wrist, hand, facing)
 	end
 	for _, extra in extras do
 		extra.item.CFrame = extra.on.CFrame * extra.offset

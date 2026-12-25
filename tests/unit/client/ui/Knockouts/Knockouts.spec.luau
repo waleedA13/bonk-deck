@@ -80,6 +80,20 @@ describe("Knockouts.draw", function()
 		expect(text(phone, "GunName")).toBeNil()
 	end)
 
+	it("puts their gun in the hands of a killer with arms", function()
+		local bot = bots:FindFirstChildOfClass("Model") :: Model
+		for _, name in { "UpperTorso", "RightUpperArm", "RightLowerArm", "RightHand", "LeftUpperArm", "LeftLowerArm" } do
+			local part = Instance.new("Part")
+			part.Name = name
+			part.Size = Vector3.one
+			part.Parent = bot
+		end
+		local show = { kind = "Card" :: "Card", who = { -3 }, weaponId = "StarterPistol" }
+		local face = Knockouts.draw(holder, show, PC):FindFirstChild("Face1") :: Instance
+		local body = (face:FindFirstChild("LeftUpperArm", true) :: Instance).Parent :: Instance
+		expect(body:FindFirstChildOfClass("Model")).never.toBeNil()
+	end)
+
 	it("names a map gun nobody shot, and nobody for the storm or a fall", function()
 		local launcher = Knockouts.draw(holder, { kind = "Card", who = {}, weaponId = "FoodLauncher" }, PC)
 		expect(text(launcher, "Words")).toBe("BONKED BY")
