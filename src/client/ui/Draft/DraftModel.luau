@@ -206,35 +206,42 @@ export type Face = {
 	tall: boolean, -- a phone's stretched card: its drawn frame and banner keep their corners
 	lift: number, -- scale while pointed at; it grows down, and a tall card has only PHONE_MARGIN under it
 	artTop: number,
+	artWidth: number,
 	artHeight: number,
+	bannerWidth: number,
 	bannerMiddle: number,
 	bannerHeight: number,
 	name: Vector2, -- the name's box, inside the banner
 	effectTop: number,
 	effect: Vector2, -- the effect's box, inside the drawn rim
+	effectMost: number, -- px, the effect's biggest text
 }
 
 local LONG_NAME = 16 -- characters a name may have on one line of the PC card
-local BANNER_WIDTH = 1.06
-DraftModel.BANNER_WIDTH = BANNER_WIDTH
+local NAME_WIDTH = 1.06 * 0.86
 
 function DraftModel.face(name: string, size: Vector2): Face
 	local aspect = size.X / size.Y
 	if aspect < DraftModel.CARD_ASPECT - 0.01 then
-		-- The picture is square and 0.8 of the card wide, so a narrow card leaves the height it can't use to the text.
-		local art, banner = math.min(0.32, 0.8 * aspect + 0.01), 0.2
-		local bannerMiddle = 0.03 + art + 0.095
+		-- The picture is square, so a narrow card leaves the height it can't use to the text. It tucks a little under
+		-- the banner, so its size costs no text.
+		local banner = 0.2
+		local bannerMiddle = math.min(0.32, 0.8 * aspect + 0.01) + 0.125
 		local effectTop = bannerMiddle + 0.11
 		return {
 			tall = true,
 			lift = 1.03,
-			artTop = 0.03,
-			artHeight = art,
+			artTop = 0.02,
+			artWidth = 0.9,
+			artHeight = math.min(0.34, 0.9 * aspect),
+			bannerWidth = 1, -- no wider than the card, so the row's banners don't join into one strip
 			bannerMiddle = bannerMiddle,
 			bannerHeight = banner,
-			name = Vector2.new(BANNER_WIDTH * 0.86, banner * 0.88), -- up to three lines
+			name = Vector2.new(NAME_WIDTH, banner * 0.88), -- up to three lines
 			effectTop = effectTop,
 			effect = Vector2.new(0.86, 1 - effectTop - 0.09 * aspect), -- ends above the rim
+			-- a short effect isn't drawn much bigger than a long one beside it
+			effectMost = math.max(DraftModel.SMALL_TEXT, math.floor(0.07 * size.Y)),
 		}
 	end
 	local long = #name > LONG_NAME -- two lines in a taller band
@@ -243,13 +250,16 @@ function DraftModel.face(name: string, size: Vector2): Face
 		tall = false,
 		lift = 1.12,
 		artTop = 0.07,
+		artWidth = 0.8,
 		artHeight = 0.4,
+		bannerWidth = 1.06,
 		bannerMiddle = if long then 0.51 else 0.53,
 		bannerHeight = banner,
-		name = Vector2.new(BANNER_WIDTH * 0.86, banner * 0.74),
+		name = Vector2.new(NAME_WIDTH, banner * 0.74),
 		effectTop = 0.61,
 		-- room for up to five lines at 14 px, so long and translated lines still fit
 		effect = Vector2.new(0.79, 0.3),
+		effectMost = 24,
 	}
 end
 

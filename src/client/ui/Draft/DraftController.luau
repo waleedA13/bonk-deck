@@ -153,13 +153,8 @@ local function render()
 		if selected and selected:IsDescendantOf(s.screen.gui) then
 			GuiService.SelectedObject = nil
 		end
-	elseif
-		selected == nil
-		and s.freeing
-		and s.screen.slots[1]
-		and UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
-	then
-		GuiService.SelectedObject = s.screen.slots[1].button
+	elseif selected == nil and s.freeing and UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
+		GuiService.SelectedObject = DraftScreen.openButton(s.screen)
 	end
 	local now = Workspace:GetServerTimeNow()
 	if now > s.screen.draft.endsAt + CLOSE_GRACE then

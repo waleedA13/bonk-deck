@@ -5,9 +5,9 @@
 -- 2026-12-16): a rim and a comic burst in the tier's colour, the picture, a name banner, a cream text area and a
 -- tier badge (a Curse shows the slime skull instead). Every rule is in DraftModel; this file only draws and animates.
 -- Motion (phone budget: tweens on UIScale and Position only, no particles): cards slide up with a small
--- overshoot, staggered; they grow on hover and on touch or gamepad focus, press down while held, and the picked
--- card pops. Reduced Motion skips the slide and the pop. A phone's cards are taller (DraftModel.place, #256).
--- The last pick closes the screen at once, and no timer is drawn (owner's call, 2026-12-24).
+-- overshoot, staggered; they grow on hover and on touch or gamepad focus, press down while held, and a picked card
+-- snaps up and flies to the hand. Reduced Motion skips the slide and the flight. A phone's cards are taller
+-- (DraftModel.place, #256). The last pick closes the screen at once, and no timer is drawn (owner's call, 2026-12-24).
 
 local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -29,12 +29,16 @@ local DEAL = TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out
 local STAGGER = 0.06
 local HOVER = TweenInfo.new(0.15, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 local PRESS = TweenInfo.new(0.07, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-local POP = TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 local HOVER_DIM = 0.4 -- the cards you are not pointing at darken (the pick feel of ROUNDS, owner's call 2026-12-17)
 local FLIP = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-local FLY = TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+-- A picked card: snap up with a white edge, then fly to the hand, 0.3 s together.
+local SNAP = TweenInfo.new(0.05, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+local FLY = TweenInfo.new(0.25, Enum.EasingStyle.Cubic, Enum.EasingDirection.In)
+local FLASH = TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local PUNCH = TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local PRESS_SCALE = 0.93
-local POP_SCALE = 1.14
+local SNAP_LIFT = 1.06 -- of the scale it has while pointed at
+local PUNCH_SCALE = 1.07
 
 type Slot = {
 	button: TextButton,
@@ -61,6 +65,7 @@ export type Screen = {
 	handIds: { string },
 	sign: ImageLabel,
 	signText: TextLabel,
+	signScale: UIScale,
 	slots: { Slot },
 	draft: DraftModel.Draft?,
 	reducedMotion: boolean,
@@ -129,6 +134,8 @@ function DraftScreen.new(parent: Instance, onPick: (slot: number) -> (), reduced
 	signText.Position = UDim2.fromScale(0.5, 0.7) -- the plate's middle, between the chain rings
 	signText.Size = UDim2.fromScale(0.62, 0.44)
 	inkText(signText)
+	local signScale = Instance.new("UIScale")
+	signScale.Parent = sign
 
 	gui.Parent = parent
 	return {
@@ -139,6 +146,7 @@ function DraftScreen.new(parent: Instance, onPick: (slot: number) -> (), reduced
 		handIds = {},
 		sign = sign,
 		signText = signText,
+		signScale = signScale,
 		slots = {},
 		draft = nil,
 		reducedMotion = reducedMotion,
@@ -182,20 +190,25 @@ function DraftScreen.arrange(card: Frame, name: string, size: Vector2)
 	find("Burst").Position = UDim2.fromScale(0.5, face.artTop - 0.02)
 	find("Burst").Size = UDim2.fromScale(0.89, face.artHeight + 0.1)
 	find("ArtWindow").Position = UDim2.fromScale(0.5, face.artTop)
-	find("ArtWindow").Size = UDim2.fromScale(0.8, face.artHeight)
+	find("ArtWindow").Size = UDim2.fromScale(face.artWidth, face.artHeight)
 	local banner = find("Banner")
 	banner.Position = UDim2.fromScale(0.5, face.bannerMiddle)
-	banner.Size = UDim2.fromScale(DraftModel.BANNER_WIDTH, face.bannerHeight)
+	banner.Size = UDim2.fromScale(face.bannerWidth, face.bannerHeight)
 	banner:FindFirstChild("Name").Size =
-		UDim2.fromScale(face.name.X / DraftModel.BANNER_WIDTH, face.name.Y / face.bannerHeight)
+		UDim2.fromScale(face.name.X / face.bannerWidth, face.name.Y / face.bannerHeight)
 	find("Effect").Position = UDim2.fromScale(0.5, face.effectTop)
 	find("Effect").Size = UDim2.fromScale(face.effect.X, face.effect.Y)
+	find("Effect"):FindFirstChildOfClass("UITextSizeConstraint").MaxTextSize = face.effectMost
 	find("Badge").Position = UDim2.fromScale(0.12, 0.08 * aspect / DraftModel.CARD_ASPECT)
 	find("Badge").Size = UDim2.fromScale(0.36, 0.36 * aspect)
 	local stamp = find("Picked")
 	if stamp then
 		stamp.Position = UDim2.fromScale(0.5, face.artTop + face.artHeight / 2 - 0.01)
 		stamp.Size = UDim2.fromScale(0.62, 0.62 * aspect)
+	end
+	local shadow = find("Shadow")
+	if shadow then
+		shadow.Visible = face.tall
 	end
 	slice(find("Rim"), face.tall, "frame", FRAME_CORNER, TALL_RIM * size.X / DraftArt.PARTS.frame.Width)
 	slice(banner, face.tall, "banner", BANNER_CORNER, size.Y * face.bannerHeight / 2 / DraftArt.PARTS.banner.Height)
@@ -344,7 +357,9 @@ function DraftScreen.layout(screen: Screen)
 		DraftScreen.arrange(slot.card, slot.name, size)
 	end
 	-- Just over the row; on a short screen the chains run off the top, but the plate stays inside the safe area.
-	screen.sign.Position = UDim2.fromOffset(left, math.max(top - 8, SIGN_PLATE))
+	-- A phone centres it over the row, clear of the first card's badge.
+	local signLeft = if DraftModel.face("", size).tall then left + (rowWidth - SIGN.X) / 2 else left
+	screen.sign.Position = UDim2.fromOffset(signLeft, math.max(top - 8, SIGN_PLATE))
 end
 
 -- How far a card grows while pointed at, for the size layout gave it.
@@ -356,7 +371,7 @@ end
 local function wireSlot(screen: Screen, slot: Slot, index: number)
 	local button = slot.button
 	local function rest()
-		-- picked cards keep their pop, and once picks are done the others stay dimmed and small
+		-- a picked card is flying, and once picks are done the others are leaving
 		if screen.draft and (DraftModel.isPicked(screen.draft, index) or DraftModel.done(screen.draft)) then
 			return
 		end
@@ -366,10 +381,12 @@ local function wireSlot(screen: Screen, slot: Slot, index: number)
 		end
 	end
 	local function lift()
-		if screen.draft and not DraftModel.done(screen.draft) then
+		if screen.draft and not DraftModel.done(screen.draft) and not DraftModel.isPicked(screen.draft, index) then
 			tween(slot.scale, HOVER, { Scale = liftOf(slot) })
-			for _, other in screen.slots do
-				tween(other.shade, HOVER, { BackgroundTransparency = if other == slot then 1 else HOVER_DIM })
+			for i, other in screen.slots do
+				if not DraftModel.isPicked(screen.draft, i) then
+					tween(other.shade, HOVER, { BackgroundTransparency = if other == slot then 1 else HOVER_DIM })
+				end
 			end
 		end
 	end
@@ -413,6 +430,13 @@ function DraftScreen.show(screen: Screen, draft: DraftModel.Draft, owned: { [str
 		scale.Parent = button
 		local info = DraftModel.cardInfo(id, owned)
 		local card = comicCard(button, id, info, true)
+		local shadow = frame("Shadow", card) -- a phone's cards stand close together; this sets them apart
+		shadow.Position = UDim2.fromScale(0.035, 0.018)
+		shadow.Size = UDim2.fromScale(1, 1)
+		shadow.BackgroundColor3 = Colors.Ink
+		shadow.BackgroundTransparency = 0.25
+		shadow.ZIndex = 0
+		corner(shadow, UDim.new(0.09, 0))
 		local shade = frame("Shade", card)
 		shade.AnchorPoint = Vector2.new(0.5, 0.5)
 		shade.Position = UDim2.fromScale(0.5, 0.5)
@@ -447,62 +471,97 @@ function DraftScreen.show(screen: Screen, draft: DraftModel.Draft, owned: { [str
 	end
 end
 
--- Every pick is used, so the fight is back in view: the cards you passed on flip shut and drop while the ones you
--- took fly to your hand in the corner, FLY.Time long.
+-- A card leaves the row: one you took snaps up and flies to your hand in the corner, one you passed on flips shut and
+-- drops.
 local function leave(screen: Screen, slot: Slot, picked: boolean)
 	local button = slot.button
 	local size = button.AbsoluteSize
-	if picked then
-		-- the hand's corner, in the row's own coordinates (the button's parent)
-		local spot = screen.gui.AbsolutePosition + Vector2.new(MARGIN, screen.gui.AbsoluteSize.Y - size.Y / 2)
-		local at = spot - screen.row.AbsolutePosition
-		tween(button, FLY, { Position = UDim2.fromOffset(at.X, at.Y) })
-		tween(slot.scale, FLY, { Scale = 0.3 })
-	else
+	if not picked then
 		tween(slot.shade, FLIP, { BackgroundTransparency = HOVER_DIM })
 		tween(button, FLIP, {
 			Size = UDim2.fromOffset(0, size.Y),
 			Position = slot.home + UDim2.fromOffset(size.X / 2, size.Y * 0.15),
 		})
 		task.delay(FLIP.Time, function()
-			if button.Parent then
-				button.Visible = false
-			end
+			button.Visible = false
 		end)
+		return
 	end
+	button.ZIndex = 2 -- over the cards it flies past, without taking their taps
+	button.Active = false
+	button.Interactable = false
+	local edge = Instance.new("UIStroke")
+	edge.Color = Colors.Text
+	edge.Thickness = math.max(2, 0.045 * size.X)
+	edge.Parent = slot.shade
+	tween(edge, FLASH, { Transparency = 1 })
+	tween(slot.scale, SNAP, { Scale = liftOf(slot) * SNAP_LIFT })
+	task.delay(SNAP.Time, function()
+		if button.Parent == nil then
+			return
+		end
+		-- the hand's corner, in the row's own coordinates (the button's parent)
+		local spot = screen.gui.AbsolutePosition + Vector2.new(MARGIN, screen.gui.AbsoluteSize.Y - size.Y / 2)
+		local at = spot - screen.row.AbsolutePosition
+		tween(button, FLY, { Position = UDim2.fromOffset(at.X, at.Y), Rotation = -12 })
+		tween(slot.scale, FLY, { Scale = 0.3 })
+		task.wait(FLY.Time)
+		button.Visible = false
+	end)
 end
 
--- The card in `index` was taken: stamp and pop it; the last pick closes the screen (leave).
+-- The first card still on offer, for a gamepad to stand on.
+function DraftScreen.openButton(screen: Screen): TextButton?
+	for i, slot in screen.slots do
+		if screen.draft and not DraftModel.isPicked(screen.draft, i) then
+			return slot.button
+		end
+	end
+	return nil
+end
+
+-- The card in `index` was taken: it goes to your hand at once. The last pick clears the others too and closes the
+-- screen; before that they stay where they are, ready for the next tap.
 function DraftScreen.markPicked(screen: Screen, index: number)
 	local slot = screen.slots[index]
 	local draft = screen.draft
 	if slot == nil or draft == nil then
 		return
 	end
-	(slot.card:FindFirstChild("Picked") :: ImageLabel).Visible = true
+	local done = DraftModel.done(draft)
 	setSign(screen)
-	if not DraftModel.done(draft) then
-		if screen.reducedMotion then
-			slot.scale.Scale = 1
-		else
-			slot.scale.Scale = POP_SCALE
-			tween(slot.scale, POP, { Scale = math.min(1.04, liftOf(slot)) })
-		end
-		return
-	end
-	if screen.reducedMotion then
+	if screen.reducedMotion and done then
 		DraftScreen.hide(screen)
 		return
 	end
+	(slot.card:FindFirstChild("Picked") :: ImageLabel).Visible = true
 	for i, other in screen.slots do
-		other.button.Selectable = false
-		other.button.Modal = false -- give the mouse back to the fight
-		leave(screen, other, DraftModel.isPicked(draft, i))
+		if done or i == index then
+			other.button.Selectable = false
+			other.button.Modal = false -- after the last pick the mouse goes back to the fight
+		else
+			tween(other.shade, if screen.reducedMotion then TweenInfo.new(0) else HOVER, { BackgroundTransparency = 1 })
+		end
 	end
 	if GuiService.SelectedObject and GuiService.SelectedObject:IsDescendantOf(screen.gui) then
-		GuiService.SelectedObject = nil
+		GuiService.SelectedObject = if done then nil else DraftScreen.openButton(screen)
 	end
-	task.delay(FLY.Time, function()
+	if screen.reducedMotion then
+		slot.button.Visible = false
+		return
+	end
+	leave(screen, slot, true)
+	if not done then
+		screen.signScale.Scale = PUNCH_SCALE
+		tween(screen.signScale, PUNCH, { Scale = 1 })
+		return
+	end
+	for i, other in screen.slots do
+		if not DraftModel.isPicked(draft, i) then
+			leave(screen, other, false)
+		end
+	end
+	task.delay(SNAP.Time + FLY.Time, function()
 		if screen.draft == draft then -- not a newer draft
 			DraftScreen.hide(screen)
 		end

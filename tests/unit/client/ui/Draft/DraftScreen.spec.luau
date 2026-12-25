@@ -72,8 +72,36 @@ describe("DraftScreen", function()
 		take(s, draft, 1)
 		expect(s.gui.Enabled).toBe(true)
 		expect(s.signText.Text).toBe("PICK 1")
+		expect(s.slots[1].button.Visible).toBe(false)
+		expect(s.slots[2].button.Visible).toBe(true)
 		take(s, draft, 3)
 		expect(s.gui.Enabled).toBe(false)
+	end)
+
+	it("sends last place's first card to the hand and leaves the others where they are", function()
+		local s, draft = open(2, false)
+		task.wait(0.6) -- dealt
+		local second = s.slots[2]
+		expect(DraftScreen.openButton(s)).toBe(s.slots[1].button)
+		second.shade.BackgroundTransparency = 0.4 -- darkened while the first was pointed at
+		take(s, draft, 1)
+		expect(s.slots[1].button.Selectable).toBe(false)
+		expect(DraftScreen.openButton(s)).toBe(second.button) -- where a gamepad goes next
+		task.wait(0.5)
+		expect(s.gui.Enabled).toBe(true)
+		expect(s.slots[1].button.Visible).toBe(false)
+		expect(second.button.Visible and second.button.Selectable and second.button.Modal).toBe(true)
+		expect(second.button.Position).toEqual(second.home)
+		expect(second.shade.BackgroundTransparency).toBeCloseTo(1)
+	end)
+
+	it("shows the drop shadow on a phone's taller card only", function()
+		local s = open(1, true)
+		local card = s.slots[1].card
+		DraftScreen.arrange(card, "Zoomies", Vector2.new(58, 175))
+		expect((card:FindFirstChild("Shadow") :: Frame).Visible).toBe(true)
+		DraftScreen.arrange(card, "Zoomies", Vector2.new(170, 170 / DraftModel.CARD_ASPECT))
+		expect((card:FindFirstChild("Shadow") :: Frame).Visible).toBe(false)
 	end)
 
 	it("leaves a new draft alone when the last one's card is still flying", function()

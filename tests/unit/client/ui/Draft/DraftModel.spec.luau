@@ -338,6 +338,22 @@ describe("DraftModel.face", function()
 		expect(long.bannerHeight).toBe(0.2)
 		expect(short.effectTop).toBe(0.61)
 		expect(short.effect).toEqual(Vector2.new(0.79, 0.3))
+		expect(short.effectMost).toBe(24)
+		expect(short.artWidth).toBe(0.8)
+		expect(short.bannerWidth).toBe(1.06)
+	end)
+
+	it("gives a phone's card a bigger picture and evener text, and keeps the banners apart", function()
+		for _, phone in PHONES do
+			for _, count in { 3, 4 } do
+				local size, gap = DraftModel.place(count, phone)
+				local face = DraftModel.face("Zoomies", size)
+				local picture = math.min(face.artWidth * size.X, face.artHeight * size.Y)
+				expect(picture >= math.min(0.89 * size.X, 0.335 * size.Y)).toBe(true)
+				expect(face.effectMost >= DraftModel.SMALL_TEXT and face.effectMost <= 17).toBe(true)
+				expect(size.X + gap - face.bannerWidth * size.X >= 0.055 * size.X).toBe(true)
+			end
+		end
 	end)
 
 	it("stacks picture, name and text without overlap on a phone's taller card", function()
@@ -348,7 +364,7 @@ describe("DraftModel.face", function()
 				expect(face.tall).toBe(true)
 				expect(face.effectTop).toBeGreaterThan(face.bannerMiddle + face.bannerHeight / 2)
 				expect(face.effectTop + face.effect.Y).toBeLessThan(1)
-				expect(face.bannerMiddle - face.bannerHeight / 2).toBeGreaterThan(face.artTop + face.artHeight - 0.02)
+				expect(face.bannerMiddle - face.bannerHeight / 2).toBeGreaterThan(face.artTop + face.artHeight - 0.025)
 			end
 		end
 	end)
