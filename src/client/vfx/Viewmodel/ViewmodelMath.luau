@@ -5,7 +5,8 @@
 -- Each motion returns a Pose: an offset in studs and angles in degrees, in the camera's axes
 -- (+X right, +Y up, -Z forward; pitch about X tips the barrel up, yaw about Y, roll about Z).
 -- +Z is toward the player, so a kick is +z. Numbers: TUNING below, the motion design approved for #82 (vault note
--- Design/Bonk Deck Weapon Viewmodel (I-82)). One-shot motions are keys; loops (idle, bob) are waves.
+-- Design/Bonk Deck Weapon Viewmodel (I-82)); the dodge rows are #296's. One-shot motions are keys; loops (idle, bob)
+-- are waves.
 -- Spec: tests/unit/client/vfx/Viewmodel/ViewmodelMath.spec.luau
 
 local ViewmodelMath = {}
@@ -160,6 +161,7 @@ end
 
 export type Wave = { period: number, x: number, y: number, z: number, pitch: number, yaw: number, roll: number }
 export type Axes = { x: number, y: number, pitch: number, yaw: number, roll: number }
+export type Dodge = { right: { Key }, left: { Key }, forward: { Key }, back: { Key } }
 export type Tune = {
 	idle: Wave,
 	sway: { per: Axes, cap: Axes, hz: number, zeta: number },
@@ -170,7 +172,7 @@ export type Tune = {
 	reload: { Key }, -- normalised: t runs 0..1 over the real reload
 	swapOut: { Key }, -- 0..SWAP_CHANGE, the old weapon
 	swapIn: { Key }, -- SWAP_CHANGE..SwapSeconds, the new one
-	dodge: { Key }, -- written for a dash to the right; `dodge` mirrors it
+	dodge: Dodge, -- one motion for each way a dash can go; `dodge` mixes two of them on a diagonal
 	limit: { x: number, up: number, back: number, pitch: number, yaw: number, roll: number },
 }
 
@@ -183,6 +185,7 @@ ViewmodelMath.GLOW_MAX = 1.45
 ViewmodelMath.SCOPE_IN = 0.12 -- seconds to tuck the gun away when the scope goes up
 ViewmodelMath.SCOPE_OUT = 0.16
 ViewmodelMath.BLEND_SECONDS = 0.06
+ViewmodelMath.DODGE_SECONDS = 0.32 -- from the press; the dash itself takes 0.2 (DodgeRules DashSeconds)
 
 -- How much of each always-on layer is kept while something else plays (phones: never stack every motion at once).
 export type Layers = { idle: number, sway: number, bob: number, landing: number }
@@ -208,6 +211,19 @@ local function k(
 	return table.freeze({ t = t, ease = ease, x = x, y = y, z = z, pitch = pitch, yaw = yaw, roll = roll })
 end
 local Q: Ease, C: Ease, L: Ease = "outQuad", "outCubic", "linear"
+
+-- One way to dodge. Every gun and every way keeps this beat: the gun is left `behind` the dash, swings `through`, is
+-- home at 0.27 and goes a little `over`, so it never holds still. Each pose is x, y, z, pitch, yaw, roll.
+local function dodgeKeys(behind: { number }, through: { number }, over: { number }): { Key }
+	return {
+		k(0),
+		k(0.05, C, table.unpack(behind)),
+		k(0.18, "inOutQuad", table.unpack(through)),
+		k(0.27, "inOutQuad"),
+		k(0.295, Q, table.unpack(over)),
+		k(ViewmodelMath.DODGE_SECONDS, "inOutQuad"),
+	}
+end
 
 local BLASTER_KICK: { Key } = {
 	k(0),
@@ -265,11 +281,26 @@ local TUNING: { [string]: Tune } = {
 			k(0.5, Q),
 		},
 		dodge = {
-			k(0),
-			k(0.06, C, 0.055, -0.095, 0.045, -5, -2, -12),
-			k(0.2, L, 0.055, -0.095, 0.045, -5, -2, -12),
-			k(0.28, C, -0.004, 0.006, -0.004, 0.5, 0, 1),
-			k(0.32, Q),
+			right = dodgeKeys(
+				{ -0.035, -0.08, 0.02, -2, 2, -9 },
+				{ 0.03, -0.035, 0.01, 0, -1, -4 },
+				{ -0.004, 0.009, 0, 0, 0, 1.2 }
+			),
+			left = dodgeKeys(
+				{ 0.06, -0.06, 0.02, -2, -2, 9 },
+				{ -0.02, -0.03, 0.01, 0, 1, 4 },
+				{ 0.004, 0.009, 0, 0, 0, -1.2 }
+			),
+			forward = dodgeKeys(
+				{ 0, -0.08, 0.1, 4, 0, 0 },
+				{ 0, -0.02, -0.04, -1.6, 0, 0 },
+				{ 0, 0.009, 0.01, 0.6, 0, 0 }
+			),
+			back = dodgeKeys(
+				{ 0, -0.05, -0.06, -3, 0, 0 },
+				{ 0, -0.025, 0.04, 1.2, 0, 0 },
+				{ 0, 0.006, -0.008, -0.4, 0, 0 }
+			),
 		},
 		limit = { x = 0.075, up = 0.045, back = 0.115, pitch = 5, yaw = 3, roll = 14 },
 	},
@@ -331,11 +362,26 @@ local TUNING: { [string]: Tune } = {
 			k(0.5, Q),
 		},
 		dodge = {
-			k(0),
-			k(0.06, C, 0.045, -0.115, 0.055, -6, -1.5, -10),
-			k(0.2, L, 0.045, -0.115, 0.055, -6, -1.5, -10),
-			k(0.29, C, -0.003, 0.004, -0.003, 0.3, 0, 0.6),
-			k(0.32, Q),
+			right = dodgeKeys(
+				{ -0.03, -0.09, 0.01, 0, 1.5, -8 },
+				{ 0.02, -0.035, 0, 0, -1, -4 },
+				{ -0.003, 0.008, 0, 0, 0, 1 }
+			),
+			left = dodgeKeys(
+				{ 0.05, -0.07, 0.01, 0, -1.5, 8 },
+				{ -0.015, -0.03, 0, 0, 1, 4 },
+				{ 0.003, 0.008, 0, 0, 0, -1 }
+			),
+			forward = dodgeKeys(
+				{ 0, -0.1, 0.1, 3, 0, -3 },
+				{ 0, -0.03, -0.04, -1.2, 0, 1 },
+				{ 0, 0.009, 0.01, 0.6, 0, 0 }
+			),
+			back = dodgeKeys(
+				{ 0, -0.06, -0.08, -3, 0, 3 },
+				{ 0, -0.025, 0.04, 1.2, 0, -1 },
+				{ 0, 0.006, -0.008, -0.4, 0, 0 }
+			),
 		},
 		limit = { x = 0.075, up = 0.05, back = 0.21, pitch = 7.5, yaw = 3, roll = 14 },
 	},
@@ -391,6 +437,12 @@ function ViewmodelMath.swayTarget(tune: Tune, h: number, v: number, out: Pose): 
 	return out
 end
 
+-- How much of the walk bob shows, 0 to 1. `walking` is whether you are steering the body: sliding on after a dodge or
+-- a push is no walk, and the gun has to settle there.
+function ViewmodelMath.walk(grounded: boolean, walking: boolean, speed: number): number
+	return if grounded and walking then math.clamp(speed / ViewmodelMath.FULL_WALK_SPEED, 0, 1) else 0
+end
+
 -- The walk bob at stride `phase` (radians, advancing 2*pi*tune.bob.hz per second), scaled by `weight` 0..1.
 function ViewmodelMath.bob(tune: Tune, phase: number, weight: number, out: Pose): Pose
 	local a = tune.bob.amp
@@ -400,13 +452,31 @@ function ViewmodelMath.bob(tune: Tune, phase: number, weight: number, out: Pose)
 	return out
 end
 
--- The dodge at `t` seconds, `side` +1 for a dash to the right, -1 left, 0 straight (dip only).
-function ViewmodelMath.dodge(tune: Tune, t: number, side: number, out: Pose): Pose
-	ViewmodelMath.sample(tune.dodge, t, out)
-	out.x *= side
-	out.yaw *= side
-	out.roll *= side
+-- How far a dash along `direction` goes to the right and ahead of the view, each -1 to 1. `right` is the camera's
+-- RightVector: it stays level however far up or down you look, so that never changes which way a dash counts as.
+function ViewmodelMath.dashParts(right: Vector3, direction: Vector3): (number, number)
+	local up: Vector3 = Vector3.yAxis
+	return right:Dot(direction), up:Cross(right):Dot(direction)
+end
+
+local otherWay = ViewmodelMath.newPose()
+
+-- The dodge at `t` seconds, for a dash that goes `side` to the right and `ahead` (`dashParts`; left and back are
+-- negative). A diagonal is the mix of its two ways, by how far the dash goes each way.
+function ViewmodelMath.dodge(tune: Tune, t: number, side: number, ahead: number, out: Pose): Pose
+	ViewmodelMath.sample(if side < 0 then tune.dodge.left else tune.dodge.right, t, out)
+	ViewmodelMath.sample(if ahead < 0 then tune.dodge.back else tune.dodge.forward, t, otherWay)
+	local total = math.abs(side) + math.abs(ahead)
+	local w = if total > 0 then math.abs(side) / total else 0
+	for _, f in FIELDS do
+		(out :: any)[f] = (out :: any)[f] * w + (otherWay :: any)[f] * (1 - w)
+	end
 	return out
+end
+
+-- How much of the dodge shows: a shot since the press and a running reload have to stay readable through it.
+function ViewmodelMath.dodgeKeep(shotSince: boolean, reloading: boolean): number
+	return (if shotSince then 0.35 else 1) * (if reloading then 0.5 else 1)
 end
 
 -- How far through the reload we are (0..1), timed to the real reload so a slower one (Butter Fingers) stretches the

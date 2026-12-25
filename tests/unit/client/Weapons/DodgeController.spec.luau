@@ -3,17 +3,22 @@
 -- sideways speed off the body, so the ragdoll drops where it is instead of sliding on. Physics doesn't run in CI,
 -- so these check the stop rule, the push's removal and the velocities set; the slide itself is a Studio check.
 -- Humanoid.Died never fires in these runs (no humanoid stepping), so the Died path is checked in Studio.
+-- The gun's dodge and the view's tilt start with the push, on the press.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local DodgeRules = require(ReplicatedStorage.Shared.Weapons.DodgeRules)
-local DodgeController = require(StarterPlayer.StarterPlayerScripts.Client.Weapons.DodgeController)
+local Client = StarterPlayer.StarterPlayerScripts.Client
+local DodgeController = require(Client.Weapons.DodgeController)
+local DodgeLean = require(Client.Animation.DodgeLean)
+local Viewmodel = require(Client.vfx.Viewmodel.Viewmodel)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
 local expect = JestGlobals.expect
 local afterEach = JestGlobals.afterEach
+local beforeEach = JestGlobals.beforeEach
 
 describe("DodgeController.pushMayRun", function()
 	it("lets the push run on a live body", function()
@@ -152,5 +157,52 @@ describe("DodgeController.dash", function()
 		DodgeController.dash(model, humanoid, root, Vector3.xAxis)
 		expect(root:FindFirstChild("DodgePush")).toBeNil()
 		expect(root:FindFirstChild("DodgeAttachment")).toBeNil()
+	end)
+end)
+
+describe("DodgeController.dash on your own screen", function()
+	local realGun, realView = Viewmodel.dodge, DodgeLean.rollCamera
+	local gun: { Vector3 }, view: { Vector3 } = {}, {}
+	local model: Model
+
+	beforeEach(function()
+		gun, view = {}, {}
+		Viewmodel.dodge = function(direction: Vector3)
+			table.insert(gun, direction)
+		end
+		DodgeLean.rollCamera = function(direction: Vector3)
+			table.insert(view, direction)
+		end
+		model = Instance.new("Model")
+	end)
+
+	afterEach(function()
+		Viewmodel.dodge, DodgeLean.rollCamera = realGun, realView
+		model:Destroy()
+	end)
+
+	local function dash(direction: Vector3): BasePart
+		local root = Instance.new("Part")
+		root.Anchored = true
+		root.Parent = model
+		local humanoid = Instance.new("Humanoid")
+		humanoid.Parent = model
+		DodgeController.dash(model, humanoid, root, direction)
+		return root
+	end
+
+	it("starts the gun's dodge and the view's tilt with the push, along the dash", function()
+		local direction = Vector3.new(0.6, 0, -0.8)
+		-- Nothing waits here: the gun and the view have to be moving by the time the push is there.
+		expect(dash(direction):FindFirstChild("DodgePush")).never.toBeNil()
+		expect(gun).toEqual({ direction })
+		expect(view).toEqual({ direction })
+	end)
+
+	it("starts neither on a body that is already ragdolled", function()
+		model:SetAttribute("Ragdolled", true)
+		dash(Vector3.xAxis)
+		expect(#gun).toBe(0)
+		expect(#view).toBe(0)
 	end)
 end)
