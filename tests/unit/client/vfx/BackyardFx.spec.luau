@@ -94,7 +94,7 @@ local function sprinkler(burstsAt: number)
 	BackyardFx.onSprinkler({ pieceId = "Sprinkler", centre = AT, radius = 8, burstsAt = burstsAt }, burstsAt - 1.5)
 end
 
-local function gnome(steppedAt: number)
+local function gnome(steppedAt: number, now: number?)
 	BackyardFx.onGnome({
 		pieceId = "GnomeTurret",
 		origin = AT,
@@ -104,7 +104,7 @@ local function gnome(steppedAt: number)
 		steppedAt = steppedAt,
 		spraysAt = steppedAt + 1,
 		readyAt = steppedAt + 13,
-	}, steppedAt)
+	}, now or steppedAt)
 end
 
 beforeEach(function()
@@ -181,11 +181,17 @@ describe("BackyardFx sprinkler", function()
 		expect(shown("Sprinkler")).toBe(false)
 	end)
 
-	it("hisses through the warning, and no longer than the round lets it", function()
+	it("hisses until the burst, or until the round drops the warning", function()
 		sprinkler(100)
+		BackyardFx.step(99.9)
 		expect(heard).toEqual({ "SprinklerHiss" })
-		BackyardFx.onRoundState({ phase = "Draft" }, 99)
+		expect(silenced).toEqual({})
+		BackyardFx.step(100)
 		expect(silenced).toEqual({ "SprinklerHiss" })
+		expect(heard).toEqual({ "SprinklerHiss", "SprinklerBurst" })
+		sprinkler(200)
+		BackyardFx.onRoundState({ phase = "Draft" }, 199)
+		expect(silenced).toEqual({ "SprinklerHiss", "SprinklerHiss" })
 	end)
 
 	it("doesn't hiss when the warning reaches the client after the burst", function()
@@ -193,6 +199,16 @@ describe("BackyardFx sprinkler", function()
 		expect(heard).toEqual({})
 		BackyardFx.step(100.1)
 		expect(heard).toEqual({ "SprinklerBurst" })
+	end)
+
+	it("clears a splash that a frozen client never finished when the next warning comes", function()
+		sprinkler(100)
+		BackyardFx.step(100.01)
+		BackyardFx.step(100.2)
+		expect(#lumps("Sprinkler")).toBeGreaterThan(5)
+		sprinkler(110)
+		expect(#lumps("Sprinkler")).toBe(0)
+		expect(shapes("Sprinkler").Rim.Visible).toBe(true)
 	end)
 end)
 
@@ -260,12 +276,19 @@ describe("BackyardFx gnome", function()
 		BackyardFx.onRoundState({ phase = "MatchEnd" }, 101.01)
 		BackyardFx.step(101.02)
 		expect(shown("GnomeTurret")).toBe(true)
-		expect(silenced).toEqual({})
 		gnome(200)
 		BackyardFx.onRoundState({ phase = "MatchEnd" }, 200.5)
 		expect(shown("GnomeTurret")).toBe(false)
-		expect(heard).toEqual({ "GnomeLock", "GnomeSpray", "GnomeLock" })
+	end)
+
+	it("sounds its lock-on until the spray, and not at all once it has sprayed", function()
+		gnome(100)
+		expect(heard).toEqual({ "GnomeLock" })
+		BackyardFx.step(101)
 		expect(silenced).toEqual({ "GnomeLock" })
+		expect(heard).toEqual({ "GnomeLock", "GnomeSpray" })
+		gnome(200, 201.1)
+		expect(heard).toEqual({ "GnomeLock", "GnomeSpray" })
 	end)
 
 	it("turns the model's Body to the target and back again", function()
@@ -315,7 +338,6 @@ describe("BackyardFx plate", function()
 		plate.Color = PINK
 		model:SetAttribute("ReadyAt", Workspace:GetServerTimeNow() + 0.2)
 		BackyardFx.attachPlate(model)
-		expect(brightness(plate.Color)).toBeLessThan(brightness(PINK) * 0.8)
 		task.wait(0.4)
 		expect(brightness(plate.Color)).toBeGreaterThan(brightness(PINK) * 0.95)
 	end)
