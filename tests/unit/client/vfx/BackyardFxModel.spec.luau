@@ -114,6 +114,12 @@ describe("BackyardFxModel.drop", function()
 			end
 		end
 	end)
+
+	it("stays landed after the end, where the drawing looks for the way a lump is flying", function()
+		local landed = BackyardFxModel.drop(5, 12, 8, 1)
+		local past = BackyardFxModel.drop(5, 12, 8, 1.02)
+		expect((past - landed).Magnitude).toBeCloseTo(0)
+	end)
 end)
 
 describe("BackyardFxModel.foam", function()
@@ -132,6 +138,16 @@ describe("BackyardFxModel.foam", function()
 				expect(last).toBeCloseTo(0)
 			end
 		end
+	end)
+end)
+
+describe("BackyardFxModel.loudness", function()
+	it("is full close by, fades across the garden and ends in silence", function()
+		expect(BackyardFxModel.loudness(0)).toBe(1)
+		expect(BackyardFxModel.loudness(20)).toBe(1)
+		expect(BackyardFxModel.loudness(45)).toBeCloseTo(0.5)
+		expect(BackyardFxModel.loudness(70)).toBe(0)
+		expect(BackyardFxModel.loudness(500)).toBe(0)
 	end)
 end)
 

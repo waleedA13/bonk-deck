@@ -88,6 +88,11 @@ local function touch(): boolean
 	return UserInputService.PreferredInput == Enum.PreferredInput.Touch
 end
 
+-- Reduced Motion. A field, so the spec can switch it on.
+function BackyardFx.still(): boolean
+	return GuiService.ReducedMotionEnabled
+end
+
 local function distanceTo(position: Vector3): number
 	local camera = Workspace.CurrentCamera
 	return if camera then (camera.CFrame.Position - position).Magnitude else 0
@@ -236,7 +241,7 @@ local POOL_SIZE = { Trampoline = 2, Sprinkler = 1 }
 
 -- Whether a burst at `position` is drawn. Reduced Motion keeps the flash and drops everything that flies.
 local function flies(position: Vector3, important: boolean): boolean
-	if GuiService.ReducedMotionEnabled then
+	if BackyardFx.still() then
 		return false
 	end
 	return (VfxBudget.decide(distanceTo(position), important, VfxBudget.quality(touch())))
@@ -256,11 +261,9 @@ local function emit(kind: string, name: string, position: Vector3, count: number
 end
 
 local function sound(name: string, position: Vector3)
-	if RunService:IsClient() then -- the specs run on the server, where Sfx has no player
-		local volume = BackyardFxModel.loudness(distanceTo(position))
-		if volume > 0 then
-			Sfx.play(name, volume)
-		end
+	local volume = BackyardFxModel.loudness(distanceTo(position))
+	if volume > 0 then
+		Sfx.play(name, volume)
 	end
 end
 
@@ -356,7 +359,7 @@ function BackyardFx.onTrampoline(payload: Types.TrampolineBouncedPayload, now: n
 	local rest = if moving then moving.CFrame else CFrame.identity
 	local rig = rigOf(id, CFrame.new(top))
 	local radius = Config.Trampoline.PadRadius
-	local calm = if GuiService.ReducedMotionEnabled then 0.25 else 1
+	local calm = if BackyardFx.still() then 0.25 else 1
 	local mine = RunService:IsClient() and payload.combatantId == Players.LocalPlayer.UserId
 	begin({
 		id = id,
@@ -617,7 +620,7 @@ function BackyardFx.attachPlate(instance: Instance)
 		local state = BackyardFxModel.plate(readyAt, now)
 		local target = plate :: BasePart
 		if state == "Ready" then
-			local calm = if GuiService.ReducedMotionEnabled then 0.25 else 1
+			local calm = if BackyardFx.still() then 0.25 else 1
 			local info =
 				TweenInfo.new(BackyardFx.PULSE_SECONDS, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
 			local pulse = TweenService:Create(target, info, { Color = color:Lerp(WHITE, 0.6 * calm) })

@@ -9,12 +9,16 @@ local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local describe, it, expect, beforeEach, afterEach =
 	JestGlobals.describe, JestGlobals.it, JestGlobals.expect, JestGlobals.beforeEach, JestGlobals.afterEach
 
+local Sfx = require(StarterPlayer.StarterPlayerScripts.Client.sfx.Sfx)
 local BackyardFx = require(StarterPlayer.StarterPlayerScripts.Client.vfx.BackyardFx)
 local BackyardFxModel = require(StarterPlayer.StarterPlayerScripts.Client.vfx.BackyardFxModel)
 
 local AT = Vector3.new(1500, 200, 1500) -- away from any map
 local made: { Instance } = {}
 local cameraBefore: CFrame
+local heard: { string } = {} -- the sounds asked for
+local silenced: { string } = {} -- the sounds cut short
+local play, cut, still = Sfx.play, Sfx.cut, BackyardFx.still
 
 local function part(name: string, size: Vector3, position: Vector3, parent: Instance): Part
 	local p = Instance.new("Part")
@@ -52,6 +56,11 @@ local function shapes(id: string): { [string]: CylinderHandleAdornment }
 		end
 	end
 	return found
+end
+
+local function puffed(): boolean
+	local folder = Workspace:FindFirstChild(BackyardFx.FOLDER_NAME) :: Folder
+	return folder:FindFirstChildWhichIsA("ParticleEmitter", true) ~= nil
 end
 
 -- The solid lumps (water, foam, the gnome's bubble) that are in the world now.
@@ -101,10 +110,20 @@ end
 beforeEach(function()
 	cameraBefore = (Workspace.CurrentCamera :: Camera).CFrame
 	camera(AT + Vector3.new(0, 5, 10))
+	Sfx.play = function(name: string): boolean
+		table.insert(heard, name)
+		return true
+	end
+	Sfx.cut = function(name: string)
+		table.insert(silenced, name)
+	end
 end)
 
 afterEach(function()
-	BackyardFx.stop();
+	BackyardFx.stop()
+	Sfx.play, Sfx.cut, BackyardFx.still = play, cut, still
+	table.clear(heard)
+	table.clear(silenced);
 	(Workspace.CurrentCamera :: Camera).CFrame = cameraBefore
 	for _, instance in made do
 		instance:Destroy()
@@ -160,6 +179,20 @@ describe("BackyardFx sprinkler", function()
 		expect(shown("Sprinkler")).toBe(false)
 		BackyardFx.step(100.01)
 		expect(shown("Sprinkler")).toBe(false)
+	end)
+
+	it("hisses through the warning, and no longer than the round lets it", function()
+		sprinkler(100)
+		expect(heard).toEqual({ "SprinklerHiss" })
+		BackyardFx.onRoundState({ phase = "Draft" }, 99)
+		expect(silenced).toEqual({ "SprinklerHiss" })
+	end)
+
+	it("doesn't hiss when the warning reaches the client after the burst", function()
+		BackyardFx.onSprinkler({ pieceId = "Sprinkler", centre = AT, radius = 8, burstsAt = 100 }, 100.1)
+		expect(heard).toEqual({})
+		BackyardFx.step(100.1)
+		expect(heard).toEqual({ "SprinklerBurst" })
 	end)
 end)
 
@@ -227,9 +260,12 @@ describe("BackyardFx gnome", function()
 		BackyardFx.onRoundState({ phase = "MatchEnd" }, 101.01)
 		BackyardFx.step(101.02)
 		expect(shown("GnomeTurret")).toBe(true)
+		expect(silenced).toEqual({})
 		gnome(200)
 		BackyardFx.onRoundState({ phase = "MatchEnd" }, 200.5)
 		expect(shown("GnomeTurret")).toBe(false)
+		expect(heard).toEqual({ "GnomeLock", "GnomeSpray", "GnomeLock" })
+		expect(silenced).toEqual({ "GnomeLock" })
 	end)
 
 	it("turns the model's Body to the target and back again", function()
@@ -271,6 +307,17 @@ describe("BackyardFx plate", function()
 		expect(brightness(plate.Color)).toBeLessThan(brightness(PINK) * 0.8)
 		BackyardFx.stop()
 		expect(plate.Color:ToHex()).toBe(PINK:ToHex())
+	end)
+
+	it("lights up again by itself when the cooldown is over", function()
+		local model = piece("GnomeTurret", "GnomeTurret")
+		local plate = part("Plate", Vector3.new(5, 0.2, 5), AT, model)
+		plate.Color = PINK
+		model:SetAttribute("ReadyAt", Workspace:GetServerTimeNow() + 0.2)
+		BackyardFx.attachPlate(model)
+		expect(brightness(plate.Color)).toBeLessThan(brightness(PINK) * 0.8)
+		task.wait(0.4)
+		expect(brightness(plate.Color)).toBeGreaterThan(brightness(PINK) * 0.95)
 	end)
 
 	it("works on a plate that arrives after its gnome, as streaming can do", function()
@@ -328,10 +375,6 @@ describe("BackyardFx trampoline", function()
 	it("gives the first of two players their puff when the second steps on during the dip", function()
 		local model = piece("Trampoline", "Trampoline_A")
 		part("Pad", Vector3.new(8, 1, 8), AT, model)
-		local function puffed(): boolean
-			local folder = Workspace:FindFirstChild(BackyardFx.FOLDER_NAME) :: Folder
-			return folder:FindFirstChildWhichIsA("ParticleEmitter", true) ~= nil
-		end
 		bounce("Trampoline_A")
 		BackyardFx.step(100.1)
 		expect(puffed()).toBe(false)
@@ -340,6 +383,17 @@ describe("BackyardFx trampoline", function()
 			100.1
 		)
 		expect(puffed()).toBe(true)
+	end)
+
+	it("gives no puff for a first throw that is long over, after a client froze", function()
+		local model = piece("Trampoline", "Trampoline_A")
+		part("Pad", Vector3.new(8, 1, 8), AT, model)
+		bounce("Trampoline_A")
+		BackyardFx.onTrampoline(
+			{ pieceId = "Trampoline_A", combatantId = 2, steppedAt = 101, launchesAt = 101.25 },
+			101
+		)
+		expect(puffed()).toBe(false)
 	end)
 
 	it("finishes a dip that the round's end interrupts: the server still throws", function()
@@ -367,5 +421,41 @@ describe("BackyardFx trampoline", function()
 	it("does nothing for a piece this client doesn't have", function()
 		bounce("Nowhere")
 		expect(shown("Nowhere")).toBe(false)
+	end)
+end)
+
+describe("BackyardFx under Reduced Motion", function()
+	it("keeps the warnings and the flash, and drops everything that flies", function()
+		BackyardFx.still = function()
+			return true
+		end
+		sprinkler(100)
+		gnome(99)
+		BackyardFx.step(99.9)
+		expect(shapes("Sprinkler").Line.Visible).toBe(true)
+		expect(shapes("GnomeTurret").Line1.Visible).toBe(true)
+		BackyardFx.step(100.01)
+		BackyardFx.step(100.1)
+		expect(shapes("Sprinkler").Fill.Visible).toBe(true)
+		expect(shapes("GnomeTurret").Fill1.Visible).toBe(true)
+		expect(#lumps("Sprinkler")).toBe(0)
+		expect(#lumps("GnomeTurret")).toBe(0)
+		expect(puffed()).toBe(false)
+	end)
+
+	it("sinks the mat a quarter as far, and puffs nothing", function()
+		BackyardFx.still = function()
+			return true
+		end
+		local model = piece("Trampoline", "Trampoline_A")
+		local mat = part("Mat", Vector3.new(7, 0.2, 7), AT, model)
+		mat.CanCollide = false
+		BackyardFx.onTrampoline(
+			{ pieceId = "Trampoline_A", combatantId = 1, steppedAt = 100, launchesAt = 100.25 },
+			100
+		)
+		BackyardFx.step(100.25)
+		expect(mat.Position.Y).toBeCloseTo(AT.Y - BackyardFxModel.DIP_STUDS / 4, 2)
+		expect(puffed()).toBe(false)
 	end)
 end)
