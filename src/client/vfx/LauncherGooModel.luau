@@ -122,7 +122,7 @@ local WAVE = {
 	{ 0.360, 7.0, 4.6, 0.2, 84 },
 }
 local WAVE_TURN, WAVE_BACK = -42, 1.2 -- which way it breaks, and how far behind the landing its foot stands
-LauncherGooModel.FOOT = Vector3.new(0, -0.5, 0.3) -- the foot's middle in the mesh's box, whose front is the curl
+LauncherGooModel.FOOT = Vector3.new(0, -0.5, 0.3) -- the back of its foot in the mesh's box, whose front is the curl
 
 -- The heavy drops: direction, the seconds it tears off and lands, where it starts, how high it gets, how far out it
 -- lands, its share of the full size (three sizes, in uneven groups). None flies across the wave's face. The first DOLLOPS
