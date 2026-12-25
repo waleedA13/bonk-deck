@@ -100,6 +100,21 @@ describe("HeadshotFx on a head", function()
 		expect(at.Y > 0.8 and at.Y < 1.2).toBe(true)
 	end)
 
+	it("opens the sparks wide on a short view only", function()
+		expect(HeadshotFx.sparks(target(), true)).toBe(true)
+		local rig = CombatFx.lastRig("Headshot") :: any
+		local highest = 0
+		for _, burst in CombatFx.Recipes.Headshot.bursts do
+			if burst.tilt then
+				local up = (rig.emitters[burst.name].Parent :: Attachment).WorldCFrame.UpVector
+				highest = math.max(highest, up.Y)
+			end
+		end
+		-- A view's size can't be set from a script, so this checks the side of the limit the test runs on.
+		local height = (workspace.CurrentCamera :: Camera).ViewportSize.Y
+		expect(highest < 0.25).toBe(height < HeadshotFx.SHORT_SCREEN)
+	end)
+
 	it("draws nothing over a head hidden behind cover, so it never gives away where a player hides", function()
 		local model = target()
 		local wall = Instance.new("Part")

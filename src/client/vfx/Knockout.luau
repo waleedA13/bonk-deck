@@ -4,7 +4,7 @@
 -- The server already ragdolls the body (#12, `Ragdolled`); nothing here touches it. CombatFx plays only on
 -- HitLanded and ShotFired, never on Knockout, so the killing hit's foam and this burst don't double up, and a
 -- body bursts once per character even if a second Knockout arrives for it.
--- All ages: confetti only, never red. Dark ink pieces and ink outlines keep it readable on the cream floor and
+-- All ages: confetti only, never red. Ink outlines keep it readable on the cream floor and
 -- the Berry walls (HANDOFF Known issues, #7 confetti). Cheap by construction: one fixed pool (VfxPool), bursts
 -- only, the phone budget (VfxBudget), and the spec keeps this pool plus CombatFx's under the phone's live cap.
 -- Stars are a small BillboardGui pool turned by one RenderStepped connection that runs only while stars show
@@ -25,9 +25,7 @@ local CombatFx = require(script.Parent.CombatFx)
 local Knockout = {}
 
 Knockout.FOLDER_NAME = "BonkKnockoutFx"
--- Original white-layer textures (tinted by Color). Empty until uploaded: confetti falls back to the engine's
--- default sprite and the stars to a drawn star glyph with an ink stroke.
-Knockout.CONFETTI_TEXTURE = "" -- 2x2 flipbook of confetti pieces
+-- Original white-layer texture (tinted). Empty until uploaded: a drawn star glyph with an ink stroke.
 Knockout.STAR_TEXTURE = ""
 Knockout.STAR_COUNT = 3
 Knockout.STAR_SECONDS = 2.5
@@ -60,7 +58,8 @@ local function confetti(name: string, color: Color3, count: number): CombatFx.Bu
 			SpreadAngle = Vector2.new(55, 55), -- a fountain up from the body, then it tumbles down
 			Acceleration = Vector3.new(0, -30, 0),
 			Drag = 1.6,
-			Size = ns(0.7, 0.55),
+			Size = ns(0.5, 0.35),
+			Texture = CombatFx.Images.HeadStar, -- white with an ink edge, tinted
 			Squash = ns(0.5, -0.4), -- flat pieces that flutter
 			Rotation = NumberRange.new(0, 360),
 			RotSpeed = NumberRange.new(-480, 480),
@@ -69,7 +68,7 @@ local function confetti(name: string, color: Color3, count: number): CombatFx.Bu
 	}
 end
 
--- Saturated pieces that differ from the map's cream floor and butter walls, plus ink pieces for contrast.
+-- Saturated pieces that differ from the map's cream floor and butter walls.
 local Recipe: CombatFx.Recipe = {
 	life = 1.5,
 	pool = 3,
@@ -84,13 +83,13 @@ local Recipe: CombatFx.Recipe = {
 		{
 			name = "Puff",
 			count = 6,
-			lifetime = NumberRange.new(0.3, 0.45),
+			lifetime = NumberRange.new(0.18, 0.24), -- puffs open and are gone, so the stars read
 			colors = { Colors.Text, W.CreamFloor },
 			props = {
 				Speed = NumberRange.new(6, 12),
 				SpreadAngle = Vector2.new(180, 180),
 				Drag = 6,
-				Size = ns(1.4, 0.2),
+				Size = ns(0.6, 1.6),
 				Texture = CombatFx.SOFT_SPRITE,
 				Transparency = FADE,
 			},
@@ -99,7 +98,6 @@ local Recipe: CombatFx.Recipe = {
 		confetti("Sky", W.SkyTable, 5),
 		confetti("Berry", W.BerryMilk, 5),
 		confetti("Curse", Colors.Curse, 4),
-		confetti("Ink", Colors.Ink, 5),
 	},
 }
 Knockout.Recipe = Recipe
@@ -172,11 +170,6 @@ local function build()
 			emitter.LightInfluence = 0
 			for key, value in burst.props do
 				(emitter :: any)[key] = value
-			end
-			if Knockout.CONFETTI_TEXTURE ~= "" and burst.props.Squash then
-				emitter.Texture = Knockout.CONFETTI_TEXTURE
-				emitter.FlipbookLayout = Enum.ParticleFlipbookLayout.Grid2x2
-				emitter.FlipbookMode = Enum.ParticleFlipbookMode.Random
 			end
 			emitter.Parent = attachment
 			emitters[burst.name] = emitter
@@ -277,8 +270,15 @@ local function touch(): boolean
 	return UserInputService.PreferredInput == Enum.PreferredInput.Touch
 end
 
--- Plays the knockout on `model` (the victim's character). Returns whether the confetti played.
-function Knockout.play(payload: any, model: Model?, localUserId: number, cameraPosition: Vector3?): boolean
+-- Plays the knockout on `model` (the victim's character). `watched`: whose eyes you spectate through, if any.
+-- Returns whether the confetti played.
+function Knockout.play(
+	payload: any,
+	model: Model?,
+	localUserId: number,
+	cameraPosition: Vector3?,
+	watched: number?
+): boolean
 	if not Knockout.valid(payload) or model == nil or model:GetAttribute(PLAYED) then
 		return false
 	end
@@ -293,6 +293,16 @@ function Knockout.play(payload: any, model: Model?, localUserId: number, cameraP
 		return false
 	end
 	ensure()
+	local head = model:FindFirstChild("Head")
+	local yours = payload.victim == localUserId or payload.victim == watched
+	if yours and distance and distance < CombatFx.MIN_CAMERA_DISTANCE then
+		-- the body you look out of: the pieces would fly right through the camera. The stars stay for the next view.
+		model:SetAttribute(PLAYED, true)
+		if head and head:IsA("BasePart") then
+			showStars(head, important)
+		end
+		return false
+	end
 	local rig = VfxPool.acquire(pool :: VfxPool.Pool, os.clock(), Recipe.life, important)
 	if rig == nil then
 		return false
@@ -303,7 +313,6 @@ function Knockout.play(payload: any, model: Model?, localUserId: number, cameraP
 		rig.emitters[burst.name]:Emit(VfxBudget.count(burst.count, detail))
 	end
 	lastRig = rig
-	local head = model:FindFirstChild("Head")
 	if head and head:IsA("BasePart") then
 		showStars(head, important)
 	end
@@ -319,6 +328,7 @@ function Knockout.start()
 	end
 	local Players = game:GetService("Players")
 	local Remotes = require(ReplicatedStorage.Shared.Remotes)
+	local Spectate = require(script.Parent.Parent.Camera.Spectate)
 	connection = Remotes.Knockout.OnClientEvent:Connect(function(payload: any)
 		if not Knockout.valid(payload) then
 			return
@@ -328,7 +338,8 @@ function Knockout.start()
 			payload,
 			Fighters.find(payload.victim),
 			Players.LocalPlayer.UserId,
-			camera and camera.CFrame.Position
+			camera and camera.CFrame.Position,
+			Spectate.watched()
 		)
 	end)
 end
