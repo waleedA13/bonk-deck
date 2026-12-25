@@ -413,12 +413,16 @@ describe("CombatFx recipes", function()
 		expect(string.sub(CombatFx.SOFT_SPRITE, 1, 9)).toBe("rbxasset:") -- ships with the engine: no upload, no licence
 	end)
 
-	it("puts enough dark flecks in a hit to read on the cream floor, even at touch quality", function()
+	it("gives every piece of a hit's confetti the ink edge that reads on the cream floor", function()
+		local pieces = 0
 		for _, burst in CombatFx.Recipes.Hit.bursts do
-			if burst.name == "Ink" then
-				expect(VfxBudget.count(burst.count, VfxBudget.TOUCH_QUALITY) >= 2).toBe(true)
+			if burst.name ~= "Flash" and burst.name ~= "Foam" then
+				expect(burst.image).toBe("HeadStar")
+				expect(burst.colors).never.toContain(UiStyle.Colors.Ink) -- a dark speck reads as dirt
+				pieces += burst.count
 			end
 		end
+		expect(pieces).toBe(10)
 	end)
 
 	it("is short: placeholders flash and clear inside half a second", function()

@@ -65,9 +65,11 @@ local FADE = NumberSequence.new({
 	NumberSequenceKeypoint.new(1, 1),
 })
 
+-- Little stars with an ink edge, which reads on the cream floor. The engine's default sparkle in ink looked like hairs.
 local function confetti(name: string, color: Color3, count: number): Burst
 	return {
 		name = name,
+		image = "HeadStar",
 		count = count,
 		lifetime = NumberRange.new(0.35, 0.5),
 		colors = { color },
@@ -210,8 +212,7 @@ local Recipes: { [string]: Recipe } = {
 			},
 			confetti("Sky", W.SkyTable, 3),
 			confetti("Berry", W.BerryMilk, 3),
-			confetti("Butter", W.ButterWall, 3),
-			confetti("Ink", UiStyle.Colors.Ink, 4), -- dark flecks so the burst still reads on the cream floor (2 on touch)
+			confetti("Butter", W.ButterWall, 4),
 		},
 	} :: Recipe,
 	-- Noodle Sniper and the 2x last noodle (#23): played on top of Hit. An anime impact frame in three values: a

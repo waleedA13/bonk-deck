@@ -70,6 +70,17 @@ describe("Knockout.play", function()
 		expect(Knockout.play({ victim = OTHER }, Instance.new("Model"), ME, nil)).toBe(false)
 	end)
 
+	it("doesn't burst in your own face in first person, but does for somebody that close", function()
+		Knockout.reset()
+		local eye = Vector3.new(0, 1.65, 0) -- a head over the root
+		local mine, theirs = body(Vector3.zero), body(Vector3.zero)
+		expect(Knockout.play({ victim = ME }, mine, ME, eye)).toBe(false)
+		expect(Knockout.play({ victim = ME }, mine, ME, Vector3.new(0, 2, 12))).toBe(true) -- seen from outside
+		expect(Knockout.play({ victim = OTHER }, theirs, ME, eye)).toBe(true)
+		mine:Destroy()
+		theirs:Destroy()
+	end)
+
 	it("puts dizzy stars over the head", function()
 		Knockout.reset()
 		local model = body(Vector3.zero)
@@ -83,21 +94,23 @@ describe("Knockout.play", function()
 end)
 
 describe("Knockout look and budget", function()
-	it("is never red (all ages, Danger is reserved) and keeps dark pieces so it reads on the cream floor", function()
-		local dark = false
-		for _, burst in Knockout.Recipe.bursts do
-			for _, color in burst.colors do
-				expect(color).never.toEqual(UiStyle.Colors.Danger)
-				local h, s = color:ToHSV()
-				local red = (h < 0.04 or h > 0.96) and s > 0.5
-				expect(red).toBe(false)
-				if color == UiStyle.Colors.Ink then
-					dark = true
+	it(
+		"is never red (all ages, Danger is reserved) and every piece has the ink edge that reads on the cream floor",
+		function()
+			for _, burst in Knockout.Recipe.bursts do
+				for _, color in burst.colors do
+					expect(color).never.toEqual(UiStyle.Colors.Danger)
+					local h, s = color:ToHSV()
+					local red = (h < 0.04 or h > 0.96) and s > 0.5
+					expect(red).toBe(false)
+					expect(color).never.toEqual(UiStyle.Colors.Ink) -- a dark speck reads as dirt
+				end
+				if burst.props.Squash then
+					expect(burst.props.Texture).toBe(CombatFx.Images.HeadStar)
 				end
 			end
 		end
-		expect(dark).toBe(true)
-	end)
+	)
 
 	it("fits every burst's life inside the rig's busy time", function()
 		for _, burst in Knockout.Recipe.bursts do
