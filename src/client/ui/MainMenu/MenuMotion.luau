@@ -80,6 +80,7 @@ function MenuMotion.bind(button: GuiButton, scale: UIScale, onHover: (() -> ())?
 	button.MouseLeave:Connect(leave)
 	button.SelectionLost:Connect(leave)
 	button:GetPropertyChangedSignal("Visible"):Connect(leave)
+	button:GetPropertyChangedSignal("Interactable"):Connect(leave) -- PICK switches itself off under the pointer
 	button.InputBegan:Connect(function(input: InputObject)
 		local t = input.UserInputType
 		if button.Interactable and (t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Touch) then

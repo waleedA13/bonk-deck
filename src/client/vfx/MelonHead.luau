@@ -17,7 +17,7 @@ local MelonHead = {}
 
 MelonHead.ATTRIBUTE = "HeadScale"
 MelonHead.MAX_SCALE = 2 -- CombatConfig.MaxHeadScale (#114, server only); update both together
--- Astra's timing: grow in 0.2 s, shrink back in 0.24 s, no squash or overshoot. Reduce Motion keeps both (the size
+-- Timing: grow in 0.2 s, shrink back in 0.24 s, no squash or overshoot. Reduce Motion keeps both (the size
 -- is gameplay) but eases both with Sine InOut.
 MelonHead.GROW = TweenInfo.new(0.2, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out)
 MelonHead.SHRINK = TweenInfo.new(0.24, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)

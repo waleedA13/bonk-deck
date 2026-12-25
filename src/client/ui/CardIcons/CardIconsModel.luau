@@ -8,6 +8,10 @@ local StormMath = require(script.Parent.Parent.Parent.vfx.StormMath)
 
 local CardIconsModel = {}
 
+local CLEAR = Vector2.new(28, 28) -- px round the Leader arrow's middle: its disc, rim and a small gap
+local TOUCH = Vector2.new(27, 27) -- a little less, so rounding never finds it still touching what it just cleared
+local HOLD = 16 -- px of way the arrow gives up before it changes to the other end of what it slid off
+
 CardIconsModel.MAX_ICONS = 5 -- past this, the last slot becomes a "+n" chip
 CardIconsModel.ICON = Vector2.new(30, 42) -- px, fixed so icons read the same at any distance (phone check)
 CardIconsModel.GAP = 3 -- px between icons
@@ -100,6 +104,64 @@ function CardIconsModel.leaderArrow(
 	local look = Vector2.new(ahead.X, ahead.Y)
 	local at, angle = StormMath.edgeArrow(point - offset, size, CardIconsModel.ARROW_MARGIN, look)
 	return at, angle, onScreen
+end
+
+-- From `at` on the margin line round the layer (`low` to `high`), clockwise (`turn` 1) or the other way (-1), to the
+-- first place clear of every box, and how far that is. nil: there is none.
+local function slide(at: Vector2, low: Vector2, high: Vector2, boxes: { Rect }, turn: number): (Vector2?, number)
+	local far = 0
+	for _ = 1, 4 * (#boxes + 1) do -- each step ends at a box's end or a corner
+		local hit: Rect? = nil
+		for _, box in boxes do
+			if CardIconsModel.overlaps(box, at - TOUCH, 2 * TOUCH) then
+				hit = box
+				break
+			end
+		end
+		if hit == nil then
+			return at, far
+		end
+		local first, last = hit.position - CLEAR, hit.position + hit.size + CLEAR
+		local ahead = turn > 0
+		local to: Vector2
+		if at.Y <= low.Y and (if ahead then at.X < high.X else at.X > low.X) then -- along the top
+			to = Vector2.new(if ahead then math.min(last.X, high.X) else math.max(first.X, low.X), at.Y)
+		elseif at.X >= high.X and (if ahead then at.Y < high.Y else at.Y > low.Y) then -- the right
+			to = Vector2.new(at.X, if ahead then math.min(last.Y, high.Y) else math.max(first.Y, low.Y))
+		elseif at.Y >= high.Y and (if ahead then at.X > low.X else at.X < high.X) then -- the bottom
+			to = Vector2.new(if ahead then math.max(first.X, low.X) else math.min(last.X, high.X), at.Y)
+		else -- the left
+			to = Vector2.new(at.X, if ahead then math.max(first.Y, low.Y) else math.min(last.Y, high.Y))
+		end
+		far += (to - at).Magnitude
+		at = to
+	end
+	return nil, math.huge
+end
+
+-- `n` itself, or the edge line it is a rounding error away from.
+local function snap(n: number, low: number, high: number): number
+	return if math.abs(n - low) < 0.01 then low elseif math.abs(n - high) < 0.01 then high else n
+end
+
+-- Where the Leader arrow goes so that none of the `boxes` covers its disc: `at` (from leaderArrow) if it is clear of
+-- them all, or else the nearest clear place along the edge of its `layer`. `last` is where it was drawn before: between
+-- two ends as near as each other it stays at the one it is at.
+function CardIconsModel.clearOf(at: Vector2, layer: Vector2, boxes: { Rect }, last: Vector2?): Vector2
+	local low = Vector2.new(CardIconsModel.ARROW_MARGIN, CardIconsModel.ARROW_MARGIN)
+	local high = layer - low
+	at = Vector2.new(snap(at.X, low.X, high.X), snap(at.Y, low.Y, high.Y))
+	local ahead, there = slide(at, low, high, boxes, 1)
+	local back, thither = slide(at, low, high, boxes, -1)
+	if ahead == nil or back == nil then
+		return at
+	end
+	if last and (last - ahead).Magnitude < 1 then
+		there -= HOLD
+	elseif last and (last - back).Magnitude < 1 then
+		thither -= HOLD
+	end
+	return if there <= thither then ahead else back
 end
 
 -- A transparency faded by `amount` (0 to 1) of FADE toward invisible.

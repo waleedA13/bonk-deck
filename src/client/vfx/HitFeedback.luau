@@ -28,12 +28,12 @@ HitFeedback.BADGE_GUI_NAME = "BonkHeadshotBadge"
 HitFeedback.FLASH_NAME = "BonkHitFlash"
 HitFeedback.SHAKE_BIND = "BonkHitShake"
 HitFeedback.MARKER_SIZE = 34 -- px, the X at rest
+HitFeedback.SHORT_MARKER = 0.7 -- times that on a phone, where the full X hides more of a far target
 -- Uploaded hitmarker.png id (white spikes, ink outline; tinted gold on the finisher). Empty: four drawn bars.
 HitFeedback.MARKER_IMAGE = ""
 HitFeedback.MARKER_HOLD = 0.16 -- s before the marker fades
 -- The victim's badge after a headshot (#115): headshot_badge.png. Empty: no badge.
 HitFeedback.BADGE_IMAGE = "rbxassetid://100382756355525"
-HitFeedback.SHORT_SCREEN = 500 -- px: on views shorter than this (phones) the badge goes right of the round timer
 HitFeedback.MAX_ROLL = math.rad(3.5) -- camera roll at full trauma
 HitFeedback.TRAUMA_DECAY = 1.8 -- per second
 HitFeedback.guiParent = nil :: Instance? -- set by the spec, which has no LocalPlayer; nil: the player's PlayerGui
@@ -122,7 +122,7 @@ local function buildMarker(): (Frame, UIScale)
 		table.insert(bars, bar)
 	end
 	-- The victim's badge (#115): small and high on their own screen, clear of the crosshair. Its own layer, inside a
-	-- phone's safe area like the round timer it sits beside: the marker's runs on under the notch.
+	-- phone's safe area, as the round timer it sits beside is: the marker's runs on under the notch.
 	local badgeScreen = HitFeedback.newScreen()
 	badgeScreen.Name = HitFeedback.BADGE_GUI_NAME
 	badgeScreen.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
@@ -145,6 +145,11 @@ local function fadeMarker(instance: Instance, info: TweenInfo, goal: { [string]:
 	local tween = TweenService:Create(instance, info, goal)
 	table.insert(markerFades, tween)
 	tween:Play()
+end
+
+-- The X's size at rest on a view this many px tall.
+function HitFeedback.markerScale(viewportY: number): number
+	return if viewportY < HeadshotFx.SHORT_SCREEN then HitFeedback.SHORT_MARKER else 1
 end
 
 function HitFeedback.showMarker(tier: HitFeel.Tier, headshot: boolean?)
@@ -175,13 +180,15 @@ function HitFeedback.showMarker(tier: HitFeel.Tier, headshot: boolean?)
 	frame.Visible = true
 	markerToken += 1
 	local token = markerToken
+	local camera = Workspace.CurrentCamera -- not the gui: it has no size yet on the first hit
+	local rest = HitFeedback.markerScale(if camera then camera.ViewportSize.Y else HeadshotFx.SHORT_SCREEN)
 	if GuiService.ReducedMotionEnabled then
-		scale.Scale = 1
+		scale.Scale = rest
 	else
 		-- Squash in big, then pop back to rest (Back ease overshoots a touch: the sticker "slap").
-		scale.Scale = tier.marker
-		TweenService:Create(scale, TweenInfo.new(0.12, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 })
-			:Play()
+		scale.Scale = tier.marker * rest
+		local pop = TweenInfo.new(0.12, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+		TweenService:Create(scale, pop, { Scale = rest }):Play()
 	end
 	task.delay(HitFeedback.MARKER_HOLD, function()
 		if token ~= markerToken then
@@ -299,7 +306,7 @@ function HitFeedback.showBadge()
 	b.Size = UDim2.fromOffset(2 * height, height)
 	-- Beside the round timer, never under it: the player row and the pop-up words are there. Left of it, clear of the
 	-- kill feed; right of it on a phone, where the menu buttons and the health bar are on the left.
-	b.Position = if screen.AbsoluteSize.Y < HitFeedback.SHORT_SCREEN
+	b.Position = if screen.AbsoluteSize.Y < HeadshotFx.SHORT_SCREEN
 		then UDim2.fromScale(0.68, 0.23)
 		else UDim2.fromScale(0.3, 0.18) -- above the words: their longest lines reach this far left
 	b.ImageTransparency = 0.65
