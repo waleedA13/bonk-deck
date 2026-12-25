@@ -17,7 +17,7 @@ export type Mode = {
 	detail: string, -- one exact line: what the mode is (Vee)
 	color: string, -- a UiStyle.World colour name: not a rarity colour, so a mode never reads as a card tier
 	enabled: boolean, -- false shows the card locked ("SOON")
-	newUntil: string?, -- a Player attribute: the card wears a NEW tag until the server sets it true
+	newUntil: string?, -- a Player attribute: the card wears a NEW tag while the server has it false
 }
 
 -- Launch has one playlist (plan: one 6-player FFA). Warm-up unlocks when #24 lands.
