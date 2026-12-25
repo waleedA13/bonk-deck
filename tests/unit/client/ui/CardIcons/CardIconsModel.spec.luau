@@ -5,6 +5,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local CardIconsModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.CardIcons.CardIconsModel)
+local HudModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.HudModel)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -243,4 +244,129 @@ describe("CardIconsModel.leaderArrow", function()
 			expect(nearEdge).toBe(true)
 		end)
 	end
+end)
+
+-- The arrow is a 46 px disc with a 3 px rim, in a layer over the HUD's own area. The HP bar, the owned cards and the
+-- round timer are where Hud.luau puts them: on touch the bar lies under the cards, on PC at the bottom left.
+describe("CardIconsModel.clearOf", function()
+	local EDGE = CardIconsModel.ARROW_MARGIN
+	local ARROW = Vector2.new(52, 52)
+	local SCREENS = {
+		{ name = "a PC window", size = Vector2.new(1041, 621), touch = false },
+		{ name = "a full HD screen", size = Vector2.new(1920, 1022), touch = false },
+		{ name = "an iPhone 7", size = Vector2.new(667, 317), touch = true },
+		{ name = "a Galaxy A06", size = Vector2.new(705, 280), touch = true },
+		{ name = "an iPhone 17 Pro", size = Vector2.new(750, 323), touch = true },
+	}
+
+	local function hud(size: Vector2, touch: boolean): { CardIconsModel.Rect }
+		local scale, sizes = HudModel.scale(size), HudModel.Sizes
+		local margin = sizes.Margin * scale
+		local bar = Vector2.new(HudModel.vitalsWidth(size), sizes.Vitals.Y) * scale
+		local top = if touch then 2 * margin + sizes.Fan.Y * scale else size.Y - margin - bar.Y
+		local pill = sizes.Pill * scale
+		return {
+			{ position = Vector2.new(margin, top), size = bar },
+			{ position = Vector2.new(margin, margin), size = sizes.Fan * scale },
+			{ position = Vector2.new((size.X - pill.X) / 2, margin), size = pill },
+		}
+	end
+
+	-- `share` 0 to 1: once round the edge the arrow moves on, clockwise from the top left corner.
+	local function along(size: Vector2, share: number): Vector2
+		local room = size - 2 * Vector2.new(EDGE, EDGE)
+		local way = share * 2 * (room.X + room.Y)
+		if way <= room.X then
+			return Vector2.new(EDGE + way, EDGE)
+		elseif way <= room.X + room.Y then
+			return Vector2.new(size.X - EDGE, EDGE + way - room.X)
+		elseif way <= 2 * room.X + room.Y then
+			return Vector2.new(size.X - EDGE - (way - room.X - room.Y), size.Y - EDGE)
+		end
+		return Vector2.new(EDGE, size.Y - EDGE - (way - 2 * room.X - room.Y))
+	end
+
+	local function covered(at: Vector2, boxes: { CardIconsModel.Rect }): boolean
+		for _, box in boxes do
+			if CardIconsModel.overlaps(box, at - ARROW / 2, ARROW) then
+				return true
+			end
+		end
+		return false
+	end
+
+	for _, s in SCREENS do
+		local boxes = hud(s.size, s.touch)
+
+		it(`keeps the whole arrow clear of the HUD, and on the edge, wherever the Leader is, on {s.name}`, function()
+			local moved, hidden, off = 0, 0, 0
+			for i = 0, 400 do
+				local from = along(s.size, i / 400)
+				local at = CardIconsModel.clearOf(from, s.size, boxes)
+				local room = math.min(at.X, at.Y, s.size.X - at.X, s.size.Y - at.Y)
+				hidden += if covered(at, boxes) then 1 else 0
+				off += if math.abs(room - EDGE) > 0.01 then 1 else 0
+				moved += if at ~= from then 1 else 0
+			end
+			expect(hidden).toBe(0)
+			expect(off).toBe(0)
+			expect(moved).toBeGreaterThan(0)
+			expect(moved).toBeLessThan(150) -- it stays where it points for most of the way round
+		end)
+
+		it(`takes the short way, and doesn't flicker where both are as short, on {s.name}`, function()
+			local turns = 0
+			local before, was = along(s.size, 0), nil :: Vector2?
+			for i = 1, 1000 do
+				local from = along(s.size, i / 1000)
+				local at = CardIconsModel.clearOf(from, s.size, boxes)
+				if was and at ~= from and was ~= before and (at - was).Magnitude > 20 then
+					turns += 1 -- it changed from one end to the other: a Leader on the line between them holds it
+					expect(CardIconsModel.clearOf(from, s.size, boxes, was)).toEqual(was)
+					expect(CardIconsModel.clearOf(before, s.size, boxes, at)).toEqual(at)
+				end
+				before, was = from, at
+			end
+			expect(turns).toBeGreaterThan(0)
+			expect(turns).toBeLessThanOrEqual(3) -- once for each piece
+		end)
+	end
+
+	it("takes the place it gets from leaderArrow, which is only as good as its rounding", function()
+		local screen, corner, size = Vector2.new(799, 359), Vector2.new(47, 58), Vector2.new(705, 280) -- a Galaxy A06
+		local boxes = hud(size, true)
+		local off = 0
+		local function check(from: Vector2)
+			local at = CardIconsModel.clearOf(from, size, boxes)
+			local room = math.min(at.X, at.Y, size.X - at.X, size.Y - at.Y)
+			off += if math.abs(room - EDGE) > 0.01 or covered(at, boxes) then 1 else 0
+		end
+		check(Vector2.new(336.63, EDGE + 0.00001)) -- behind the timer, a hair under the top edge
+		check(Vector2.new(EDGE + 0.00001, 90))
+		for yaw = 30, 330, 0.5 do
+			local camera = cameraOn(screen, corner, yaw)
+			local from, _, onScreen = CardIconsModel.leaderArrow(camera, Vector3.new(0, 7.1, -60), Vector2.zero, size)
+			if not onScreen then
+				check(from)
+			end
+		end
+		expect(off).toBe(0)
+	end)
+
+	it("sits just under the HP bar with the Leader beside you on a phone", function()
+		local size = Vector2.new(705, 280)
+		local boxes = hud(size, true)
+		local at = CardIconsModel.clearOf(Vector2.new(EDGE, 94.4), size, boxes)
+		expect(at.X).toBe(EDGE)
+		local gap = at.Y - ARROW.Y / 2 - (boxes[1].position.Y + boxes[1].size.Y)
+		expect(gap).toBeGreaterThan(0)
+		expect(gap).toBeLessThan(10)
+	end)
+
+	it("leaves the arrow alone with nothing in the way, or no way round", function()
+		local size = Vector2.new(705, 280)
+		local from = Vector2.new(EDGE, 100)
+		expect(CardIconsModel.clearOf(from, size, {})).toEqual(from)
+		expect(CardIconsModel.clearOf(from, size, { { position = Vector2.zero, size = size } })).toEqual(from)
+	end)
 end)
