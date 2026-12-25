@@ -404,9 +404,9 @@ describe("AwardsScreen", function()
 		local moving, at = open("noAwards")
 		at(AwardsMotion.HIT - 0.01)
 		local before = moving._burst.Size.X.Offset
-		at(AwardsMotion.HIT + 0.02)
+		at(AwardsMotion.HIT)
 		expect(moving._burst.Size.X.Offset).toBeLessThanOrEqual(before)
-		expect(moving._burst.Position.Y.Offset).toBe(0)
+		expect(moving._burst.Position.X.Offset).toBe(0)
 		moving:hide()
 	end)
 

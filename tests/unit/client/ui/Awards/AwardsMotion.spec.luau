@@ -286,7 +286,7 @@ describe("AwardsMotion's way out", function()
 	it("folds the hand, sweeps it off, and has the screen leave last", function()
 		for _, piece in { "Fold", "Sweep", "Signs", "Winner", "Big" } do
 			expect(AwardsMotion.leave(0, piece)).toBe(0)
-			expect(AwardsMotion.leave(AwardsMotion.EXIT_SECONDS - 0.16, piece)).toBe(1) -- all gone before the wall drops
+			expect(AwardsMotion.leave(AwardsMotion.EXIT_SECONDS - 0.16, piece)).toBe(1) -- all gone while the wall drops
 		end
 		expect(AwardsMotion.leave(0.17, "Fold")).toBeGreaterThan(0.6)
 		expect(AwardsMotion.leave(0.17, "Sweep")).toBeLessThan(0.1)
