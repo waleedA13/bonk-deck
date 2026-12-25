@@ -158,13 +158,15 @@ describe("PackRoller.roll", function()
 				seen[id] = true
 			end
 		end
-		for _, id in { "SnackBreak", "MainCharacterEnergy", "UnderdogArc" } do
+		for _, id in { "SnackBreak", "MainCharacterEnergy", "UnderdogArc", "GravityIsOptional" } do
 			expect(`{id} {seen[id]}`).toBe(`{id} true`)
 		end
+		local first: { [string]: boolean } = {}
 		for _ = 1, 50 do
-			-- Underdog Arc is the only one so far; #205's other two and #206 add more
-			expect(PackRoller.roll(starters, LAST_BEFORE_PITY, rng)[1]).toBe("UnderdogArc")
+			first[PackRoller.roll(starters, LAST_BEFORE_PITY, rng)[1]] = true
 		end
+		-- the two Goated pack cards so far; Perfect Dodge (#205) adds an Aura Farmer
+		expect(first).toEqual({ UnderdogArc = true, GravityIsOptional = true })
 	end)
 
 	it("treats a count past the pity pack as the pity pack (Config.Packs.PityEvery lowered later)", function()
