@@ -554,7 +554,10 @@ function PacksScreen.new(
 	end
 	setCell(layers.Ring, PacksArt.RingCell, 4, 0)
 
-	local vendPlate = plate("Vend", stage, GOLD, PacksModel.WORDS.vend, VEND, 5, callbacks.vend)
+	local screen: Screen
+	local vendPlate = plate("Vend", stage, GOLD, PacksModel.WORDS.vend, VEND, 5, function()
+		PacksScreen.vend(screen)
+	end)
 	local stock = emblem("Stock", stage, PACK_ICON, 5)
 	stock.Position = UDim2.fromOffset(1765, 955)
 	stock.Size = UDim2.fromOffset(200, 200)
@@ -601,7 +604,6 @@ function PacksScreen.new(
 		table.insert(cells, cell)
 	end
 
-	local screen: Screen
 	local skipButton = Instance.new("TextButton")
 	skipButton.Name = "Skip"
 	skipButton.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -631,10 +633,7 @@ function PacksScreen.new(
 	end)
 	again.button.AnchorPoint = Vector2.new(0, 1)
 	local closeButton = closePlate(stage, function()
-		if screen.phase == "Open" and fresh(screen) then
-			return
-		end
-		PacksScreen.hide(screen)
+		PacksScreen.close(screen)
 	end)
 
 	local odds, note, rename = buildOdds(stage, rows, pity)
@@ -1183,6 +1182,20 @@ end
 -- Whether a press on VEND may ask the server now.
 function PacksScreen.ready(screen: Screen): boolean
 	return screen.gui.Enabled and screen.phase == "Idle"
+end
+
+-- VEND. DONE puts a gamepad's focus here, so a double press of it must not open another pack.
+function PacksScreen.vend(screen: Screen)
+	if os.clock() - screen.startedAt >= TAP_GUARD then
+		screen.callbacks.vend()
+	end
+end
+
+-- X. A double tap that skips to the summary must not close it too.
+function PacksScreen.close(screen: Screen)
+	if not (screen.phase == "Open" and fresh(screen)) then
+		PacksScreen.hide(screen)
+	end
 end
 
 function PacksScreen.show(screen: Screen)

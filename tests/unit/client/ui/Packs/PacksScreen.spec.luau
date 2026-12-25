@@ -199,6 +199,27 @@ describe("PacksScreen.step", function()
 		end
 	end)
 
+	it("ignores a double press: DONE's on VEND, and a skip's on X", function()
+		local screen, vends = at(1, "Summary", true), 0
+		screen.callbacks.vend = function()
+			vends += 1
+		end
+		PacksScreen.finish(screen)
+		PacksScreen.vend(screen)
+		expect(vends).toBe(0)
+		screen.startedAt -= 0.5
+		PacksScreen.vend(screen)
+		expect(vends).toBe(1)
+
+		local skipped = at(0.1, "Summary")
+		skipped.gui.Enabled = true
+		PacksScreen.close(skipped)
+		expect(skipped.gui.Enabled).toBe(true)
+		skipped.startedAt -= 0.5
+		PacksScreen.close(skipped)
+		expect(skipped.gui.Enabled).toBe(false)
+	end)
+
 	it("shows the card's back in the floor, and nothing there under a face", function()
 		local back = at(0.9, "Reveal").reflection
 		expect(back.ImageTransparency < 0.5).toBe(true)
