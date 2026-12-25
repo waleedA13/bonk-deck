@@ -184,7 +184,7 @@ function FxController.onCardPicked(payload: Types.CardPickedPayload)
 		return
 	end
 	CardActiveFx.refresh(cards)
-	if CardFxModel.inherits(waiting, payload.playerId) then
+	if CardFxModel.inherits(waiting, payload.playerId, os.clock()) then
 		CardFx.keep(payload.cardId, payload.playerId)
 		return
 	end

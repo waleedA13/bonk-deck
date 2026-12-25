@@ -110,10 +110,17 @@ end)
 describe("CardFxModel.inherits", function()
 	it("knows a leaver's cards sent again under the bot that takes their slot, before its first body", function()
 		local w = openDraft()
-		expect(CardFxModel.inherits(w, -1001)).toBe(true)
+		expect(CardFxModel.inherits(w, -1001, 1)).toBe(true)
 		CardFxModel.body(w, -1001)
-		expect(CardFxModel.inherits(w, -1001)).toBe(false) -- from now on its cards are its own picks
-		expect(CardFxModel.inherits(w, 7)).toBe(false) -- a player only gets cards by picking them
+		expect(CardFxModel.inherits(w, -1001, 1)).toBe(false) -- from now on its cards are its own picks
+		expect(CardFxModel.inherits(w, 7, 1)).toBe(false) -- a player only gets cards by picking them
+	end)
+
+	it("plays the own pick of a bot that took a knocked-out leaver's slot, so it had no body yet", function()
+		local w = openDraft()
+		CardFxModel.phase(w, "Round", 10)
+		expect(CardFxModel.inherits(w, -1001, 10.1)).toBe(false) -- everyone's picks are shown at the close
+		expect(CardFxModel.inherits(w, -1001, 14)).toBe(true) -- a takeover during the round
 	end)
 end)
 

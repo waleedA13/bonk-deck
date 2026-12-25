@@ -11,6 +11,8 @@ local PlayerAnimations = require(script.Parent.Parent.Animation.PlayerAnimations
 
 local CardFxModel = {}
 
+local REVEAL = 1 -- s after a draft's close in which everyone's picks arrive
+
 export type State = { held: { [number]: { [string]: boolean } } }
 
 local function finite(n: any): boolean
@@ -70,9 +72,12 @@ function CardFxModel.body(w: Waiting, id: number)
 end
 
 -- Whether a card heard for `id` is not a pick but a leaver's, sent again under the bot (its id is negative) that takes
--- their slot: the server hands the cards over before that bot's first body (BotTakeover).
-function CardFxModel.inherits(w: Waiting, id: number): boolean
-	return id < 0 and not w.seen[id]
+-- their slot: the server hands the cards over before that bot's first body (BotTakeover). A knocked-out leaver's bot has
+-- none until the next round, so what comes with the draft's close is its own pick.
+-- shortcut: a takeover right after a close plays the leaver's cards again; CardPicked would have to say it is one
+function CardFxModel.inherits(w: Waiting, id: number, now: number): boolean
+	local closedAt = w.draft.closedAt
+	return id < 0 and not w.seen[id] and not (closedAt ~= nil and now - closedAt < REVEAL)
 end
 
 -- RoundPhase changed at clock time `now`.
