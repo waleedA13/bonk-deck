@@ -32,7 +32,7 @@ describe("HitFeedback.newScreen", function()
 end)
 
 describe("HitFeedback.showBadge", function()
-	it("keeps the badge in the safe area beside the round timer, and stop() takes it away", function()
+	it("keeps the badge in the safe area, and stop() takes it away", function()
 		local folder = Instance.new("Folder")
 		folder.Parent = workspace
 		parent = folder
