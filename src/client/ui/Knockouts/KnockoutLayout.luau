@@ -148,7 +148,7 @@ function KnockoutLayout.cardParts(size: Vector2): Parts
 			Words = inset(tag),
 			Name = part(origin, scale, 0.4, 0.32, 0.92, 0.71),
 			GunPlate = gunPlate,
-			Gun = part(origin, scale, 0.3, 0.71, 0.45, 1),
+			Gun = part(origin, scale, 0.3, 0.72, 0.45, 1),
 			GunName = part(origin, scale, 0.47, 0.765, 0.89, 0.945),
 			Star = part(origin, scale, 0.33, 0.12, 0.38, 0.29),
 			Sparkle = part(origin, scale, 0.83, 0.24, 0.87, 0.4),
