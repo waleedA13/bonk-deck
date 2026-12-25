@@ -7,7 +7,7 @@ Writes <out dir>/RookBlocky.glb (convert it with skinned_to_r15.py) and review r
 aim_*.jpg. The design is the vault note `Design/Bonk Deck Blocky Rook (Astra concept, 2026-12-23)`.
 
 What it does to tools/art/skins/source/Rook.glb:
-- keeps the head and the hat (faces led by the Head and Plume bones), 1.4 times larger, with their colours;
+- keeps the head and the hat (faces led by the Head and Plume bones), 1.55 times larger, with their colours;
 - drops the old body and the cape, and moves the joints to the new proportions (same bone names, so
   skinned_to_r15.py and the stock R15 animations still fit);
 - builds the body from flat-coloured blocks, each rigid on one bone: tailcoat with raised lapels, shirt, bow tie,
@@ -40,11 +40,11 @@ CELL = {"coat": (0, 2, "#252333"), "band": (6, 3, "#181424"), "white": (1, 3, "#
         "ink": (0, 5, "#120F1C"), "trousers": (3, 0, "#686578"), "hand": (0, 0, "#CCC6D1"), "sole": (1, 4, "#2D293A")}
 lr.CELLS = {k: (c, 7 - r) for k, (c, r, _) in CELL.items()}  # lr.piece reads cells as (column, row from the bottom)
 
-HEAD_SCALE = 1.4
+HEAD_SCALE = 1.55
 NECK = Vector((0, 0, 4.0))
 # Joint positions of the left side; the right side mirrors in x.
 JOINT = {"Hips": (0, 0, 2.0), "Chest": (0, 0, 2.4), "Head": NECK,
-         "Upper arm": (1.5, 0, 3.75), "Forearm": (1.5, 0, 2.95), "Hand": (1.5, 0, 2.3),
+         "Upper arm": (1.0, 0, 3.75), "Forearm": (1.5, 0, 2.95), "Hand": (1.5, 0, 2.3),
          "Thigh": (0.5, 0, 2.0), "Shin": (0.5, 0, 1.2), "Foot": (0.5, 0, 0.35)}
 D = 0.5  # half the torso's depth: the front is the plane y = -D, the back y = D
 
@@ -173,6 +173,9 @@ def build_torso():
             solid(name, pts, "coat", "Hips", bevel=0.02, s=s)
             solid(name + "Lining", [(x, y + inward, z - (0.09 if z == tip_z else 0)) for x, y, z in pts], "white", "Hips", bevel=0, s=s)
     slab("Shirt", [[(-0.26, 3.9), (0.26, 3.9), (0.03, 2.95), (-0.03, 2.95)]], -1, 0.03, "shirt")
+    slab("PocketSquare", [[(0.62, 3.4), (0.9, 3.4), (0.87, 3.52), (0.78, 3.46), (0.69, 3.54)]], -1, 0.03, "white")  # on his left
+    for x in (-0.14, 0.14):  # the two buttons at the top of a tailcoat's tails
+        solid("BackButton", ring(2.24, x - 0.05, x + 0.05, 0.57, 0.63) + ring(2.34, x - 0.05, x + 0.05, 0.57, 0.63), "white", "Hips", bevel=0)
     for z in (3.5, 3.2):
         solid("Button", ring(z - 0.05, -0.05, 0.05, -D - 0.07, -D) + ring(z + 0.05, -0.05, 0.05, -D - 0.07, -D), "ink", "Chest", bevel=0)
     solid("Knot", ring(3.8, -0.09, 0.09, -D - 0.16, -D + 0.01) + ring(3.98, -0.09, 0.09, -D - 0.16, -D + 0.01), "ink", "Chest", bevel=0.02)
@@ -183,20 +186,15 @@ def build_torso():
 
 def build_collar():
     """A stiff fan of six folds behind the head, standing on the shoulders and wider than the head, so it shows from the front."""
-    bm = bmesh.new()
     rings, folds = [], 6
     for k in range(folds + 1):
-        a = math.radians(-112 + 224 * k / folds)  # 0 is straight behind the head
-        r1, z1 = (1.25, 4.95) if k % 2 == 0 else (1.1, 4.76)  # ridges stand taller and wider than the folds between them
-        rings.append([bm.verts.new((r * math.sin(a), 0.06 + 0.8 * r * math.cos(a), z))
-                      for r, z in ((0.68, 3.9), (r1, z1), (r1 - 0.06, z1 - 0.01), (0.62, 3.9))])
-    for a, b in zip(rings, rings[1:]):
-        for i in range(4):
-            bm.faces.new((a[i], a[(i + 1) % 4], b[(i + 1) % 4], b[i]))
-    bm.faces.new(rings[0])
-    bm.faces.new(rings[-1])
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    lr.piece(lr.mesh_from_bm("Collar", bm), "white", "Chest", smooth=False)
+        a = math.radians(-105 + 210 * k / folds)  # 0 is straight behind the head
+        r1, z1 = (1.32, 4.9) if k % 2 == 0 else (1.08, 4.62)  # ridges stand taller and wider than the folds between them
+        rings.append([(r * math.sin(a), 0.06 + 0.8 * r * math.cos(a), z)
+                      for r, z in ((0.78, 3.9), (r1, z1), (r1 - 0.06, z1 - 0.01), (0.72, 3.9))])
+    # Each fold is its own closed wedge, white and light grey in turn, so the pleats read from far away.
+    for k, (a, b) in enumerate(zip(rings, rings[1:])):
+        solid("Collar", a + b, "white" if k % 2 == 0 else "shirt", "Chest", bevel=0)
 
 
 # Varsity digits in the reader's frame: u to the reader's right, v up, 0.5 wide and 0.8 tall.
@@ -225,6 +223,8 @@ def build_limbs():
         leg = lambda z, grow=0.0: ring(z, 0.01 - grow, 0.99 + grow, -0.49 - grow, 0.49 + grow)  # noqa: E731
         solid("UpperLeg", leg(1.18) + leg(2.02), "trousers", side("Thigh", s), bevel=0.04, s=s)
         solid("LowerLeg", leg(0.62, -0.015) + leg(1.24, -0.015), "trousers", side("Shin", s), s=s)  # nests in the upper leg
+        for bone, z0, z1, x in (("Thigh", 1.2, 2.0, 0.99), ("Shin", 0.66, 1.2, 0.975)):  # the dark stripe down a dress trouser
+            solid("Stripe", ring(z0, x - 0.02, x + 0.025, -0.11, 0.11) + ring(z1, x - 0.02, x + 0.025, -0.11, 0.11), "band", side(bone, s), bevel=0, s=s)
         # The spat is a white band round the bottom of the leg with a point up the front.
         solid("Spat", leg(0.3, 0.005) + leg(0.66, 0.005) + [(0.5, -0.5, 0.92)], "white", side("Shin", s), bevel=0.02, s=s)
         solid("Shoe", ring(0.1, 0.01, 0.99, -0.62, 0.5) + ring(0.34, 0.01, 0.99, -0.5, 0.5), "ink", side("Foot", s), s=s)
@@ -273,6 +273,10 @@ def main():
     build_number()
     build_limbs()
     lr.join_pieces(body)
+    for p in body.data.polygons:  # join puts the pieces, which had no material, on a new empty slot
+        p.material_index = 0
+    while len(body.data.materials) > 1:
+        body.data.materials.pop()
     body.name = body.data.name = NAME
     report = checks(body, rig)
 
