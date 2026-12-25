@@ -6,6 +6,6 @@ return {
 	jestPath = "ReplicatedStorage/DevPackages/Jest",
 	-- One Open Cloud task runs every test. Roblox stops a task after 5 minutes.
 	timeout = 240000,
-	-- How long the specs may take inside that task. The default, 60 s, cut off slow runs: the suite needs 44 to 53 s.
+	-- How long the specs may take inside that task, loading them included. The default, 60 s, is too short (docs/CI.md).
 	test = { projectTimeout = 180000 },
 }
