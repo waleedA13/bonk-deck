@@ -130,6 +130,14 @@ function CardBarModel.tap(hand: Hand, place: number): string?
 	return nil
 end
 
+-- After the server refused `id`: back to that card, unless you switched since you used it.
+function CardBarModel.giveBack(_hand: Hand, _id: string) end
+
+-- Where the line that says why a card can't be played goes.
+function CardBarModel.reasonPlace(_count: number, _selected: number, _screen: Vector2): Lifted
+	return { position = Vector2.zero, size = Vector2.zero }
+end
+
 -- Stack card size (px), where each of `count` cards sits, and the selected card's bigger copy above its place.
 -- A held pile, as in Friends vs Friends: the selected card stands big and upright at the pile's right end, always
 -- in the same spot, and the other cards sit behind it as leaning strips in hand order. Spacing comes from the
