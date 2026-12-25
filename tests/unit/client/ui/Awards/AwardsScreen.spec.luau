@@ -538,8 +538,10 @@ describe("AwardsScreen", function()
 
 	it("counts the XP up while the bar fills", function()
 		local moving, at, body = open("levelUp")
-		at(AwardsMotion.XP)
+		at(AwardsMotion.XP - 0.05)
 		expect(text("Xp", body)).toBe("+0 XP")
+		at(AwardsMotion.XP + 0.02) -- a first part of it, with the first note
+		expect(text("Xp", body)).toBe("+17 XP")
 		at(AwardsMotion.LEVEL + 0.1)
 		expect(text("Xp", body)).never.toBe("+0 XP")
 		at(AwardsMotion.PACK + 0.3)
@@ -581,7 +583,7 @@ describe("AwardsScreen", function()
 		moving:hide()
 	end)
 
-	it("keeps the light over the whole screen however it turns", function()
+	it("keeps the light over everything above the bar however it turns", function()
 		local moving, at, body = open("full")
 		local floor = find(body, "Footer").Position.Y.Offset
 		for step = 0, 12 do
@@ -589,8 +591,8 @@ describe("AwardsScreen", function()
 			local turn = math.rad(math.abs(moving._burst.Rotation))
 			local size = moving._burst.Size
 			local w, h = size.X.Offset, size.Y.Offset
-			-- a rectangle turned by `turn` still holds the screen's when both fit into its own width and height
-			expect(PHONE.X * math.cos(turn) + PHONE.Y * math.sin(turn)).toBeLessThanOrEqual(w + 1)
+			-- a rectangle turned by `turn` still holds that area when both fit into its own width and height
+			expect(PHONE.X * math.cos(turn) + floor * math.sin(turn)).toBeLessThanOrEqual(w + 1)
 			expect(floor * math.cos(turn) + PHONE.X * math.sin(turn)).toBeLessThanOrEqual(h + 1)
 		end
 		moving:hide()

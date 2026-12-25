@@ -984,7 +984,7 @@ local function drawRewards(scene: Scene, bar: Frame, reward: AwardRules.Reward?)
 				shown = tick
 			end
 		end
-		xp.Text = `+{math.floor(reward.xp * (if t > AwardsMotion.XP then shown else 0) / XP_TICKS)} XP`
+		xp.Text = `+{math.floor(reward.xp * shown / XP_TICKS)} XP`
 		xpSize.Scale = 1
 			+ (if shown > 0 then 0.12 * AwardsMotion.flash(t, AwardsMotion.XP + XP_STEP * (shown - 1)) else 0)
 		if levelled then
