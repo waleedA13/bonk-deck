@@ -11,6 +11,7 @@ local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 local CombatConfig = require(ServerScriptService.Server.Combat.CombatConfig)
 local CombatService = require(ServerScriptService.Server.Combat.CombatService)
+local DodgeCount = require(ServerScriptService.Server.Combat.DodgeCount)
 local DataRuntime = require(ServerScriptService.Server.Data.DataRuntime)
 local CardBuild = require(ServerScriptService.Server.Cards.CardBuild)
 local Cards = require(ReplicatedStorage.Shared.Cards)
@@ -160,6 +161,8 @@ afterEach(function()
 	LeaderCurses.reset()
 	BananaPeels.clear()
 	MatchStats.matchStarted()
+	DodgeCount.reset()
+	CombatService.setPlayersLeft(nil)
 	CombatService.setAllHeld(false)
 	if #terrainBlocks > 0 then
 		for _, filled in terrainBlocks do
@@ -1463,6 +1466,84 @@ describe("CombatService: dodge charges and i-frames (#12)", function()
 		player.Character = respawned
 		CombatService.track(player.UserId, respawned)
 		expect(player:GetAttribute("DodgeCharges")).toBe(DODGE.MaxCharges)
+	end)
+end)
+
+describe("CombatService: the count of dodges under fire (#205)", function()
+	-- What RoundService says is left in the round: 0 outside one.
+	local function round(left: number)
+		CombatService.setPlayersLeft(function()
+			return left
+		end)
+	end
+	-- A shooter and a dodger at `offset`, both in place for 1 s at the time returned (a shot looks 0.1 s back).
+	local function duel(offset: Vector3, ping: number?): (number, any, any, Model)
+		local start = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, start)
+		local dodger, model = combatant("Dodger", offset, start, ping)
+		CombatService.sample(start + 1)
+		return start + 1, shooter, dodger, model
+	end
+	local function shoot(shooter: any, shotId: number, now: number)
+		local shot = fire(shotId, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), now)
+		expect((CombatService.request(shooter, shot, now))).toBe(true)
+	end
+	local function counted(what: string): string?
+		return (string.match(DodgeCount.line(), what .. " (%d+ of %d+)"))
+	end
+
+	it("counts a dodge that a weapon shot met, with the dodger's ping", function()
+		round(2)
+		local t, shooter, dodger = duel(Vector3.new(0, 0, -30), 0.15)
+		shoot(shooter, 1, t)
+		expect((dodge(dodger, t + 0.05))).toBe(true)
+		CombatService.step(t + 1)
+		expect(counted("under fire:")).toBe("1 of 1")
+		expect(counted("ping")).toBe("1 of 1")
+		expect(counted("all dodges")).toBe("1 of 1")
+	end)
+
+	it("counts nothing outside a round, and no dodge the server refused", function()
+		local t, _, dodger = duel(Vector3.new(0, 0, -30))
+		expect((dodge(dodger, t))).toBe(true) -- the Practice Range: nobody says how many are left
+		round(0)
+		expect((dodge(dodger, t + DODGE.GapSeconds))).toBe(true)
+		round(2)
+		expect((dodge(dodger, t + 2 * DODGE.GapSeconds))).toBe(false) -- no charge left
+		expect(counted("all dodges")).toBe("0 of 0")
+		expect((dodge(dodger, t + DODGE.RechargeSeconds))).toBe(true)
+		expect(counted("all dodges")).toBe("0 of 1")
+	end)
+
+	it("looks where the server had the dodger when the shot was fired, not where they dodged", function()
+		round(2)
+		local t, shooter, dodger, model = duel(Vector3.new(16, 0, -30))
+		expect((dodge(dodger, t))).toBe(true)
+		shoot(shooter, 1, t) -- passes 16 studs beside them
+		expect(counted("under fire:")).toBe("0 of 0")
+		moveTo(model, Vector3.new(0, 0, -30), t + 0.2) -- the dash took them into the line of fire
+		shoot(shooter, 2, t + STARTER_INTERVAL)
+		expect(counted("under fire:")).toBe("0 of 1")
+	end)
+
+	it("ends a shot's line at a wall of the map", function()
+		round(2)
+		wall(Vector3.new(0, 0, -15))
+		local t, shooter, dodger = duel(Vector3.new(0, 0, -30))
+		expect((dodge(dodger, t))).toBe(true)
+		shoot(shooter, 1, t)
+		expect(counted("under fire:")).toBe("0 of 0")
+	end)
+
+	it("doesn't count a map hazard that a dodge took (#84)", function()
+		round(2)
+		local t, _, dodger = duel(Vector3.new(0, 0, -30))
+		expect((dodge(dodger, t))).toBe(true)
+		local outcomes = CombatService.hazardHits("FoodLauncher", 20, BASE, t + 0.1, {
+			{ victim = dodger.UserId, attacker = nil },
+		})
+		expect(outcomes[dodger.UserId]).toBe("Dodged")
+		expect(counted("all dodges")).toBe("0 of 1")
 	end)
 end)
 
