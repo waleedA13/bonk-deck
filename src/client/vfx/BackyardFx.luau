@@ -59,7 +59,7 @@ type Act = {
 	ends: number,
 	acted: boolean,
 	committed: boolean, -- happens even if the round ends first
-	warning: string?, -- the sound that plays until it acts
+	warning: string?, -- the sound that plays until it acts. Cut by name: the map has one sprinkler and one gnome
 	draw: (now: number) -> (),
 	burst: () -> (),
 	finish: () -> (), -- puts the art model's own parts back
@@ -270,6 +270,12 @@ end
 
 -- Acts --------------------------------------------------------------------------------------------------------------
 
+local function silence(act: Act)
+	if act.warning then
+		Sfx.cut(act.warning)
+	end
+end
+
 local function drop(act: Act)
 	act.finish()
 	hide(act.id)
@@ -281,17 +287,18 @@ end
 -- Draws every piece at server time `now`. Public for the spec.
 function BackyardFx.step(now: number)
 	for _, act in acts do
-		if now >= act.ends then
-			drop(act)
-			continue
-		end
 		if not act.acted and now >= act.at then
 			act.acted = true
+			silence(act) -- it began as late as its event came, so it can still be playing
 			if now - act.at <= BackyardFx.LATE_SECONDS then
 				act.burst()
 			end
 		end
-		act.draw(now)
+		if now >= act.ends then
+			drop(act)
+		else
+			act.draw(now)
+		end
 	end
 	if next(acts) == nil and stepping then
 		stepping:Disconnect()
@@ -306,6 +313,7 @@ local function begin(act: Act, now: number)
 			before.burst() -- a second player on the mat: the first still flies, so their puff comes a moment early
 		end
 		before.finish()
+		hide(act.id) -- a client that froze in the splash still has its water in the air
 	end
 	acts[act.id] = act
 	act.draw(now)
@@ -586,9 +594,7 @@ function BackyardFx.onRoundState(payload: { phase: string }, now: number)
 	for _, act in table.clone(acts) do
 		if not act.committed and now < act.at then
 			drop(act)
-			if act.warning then
-				Sfx.cut(act.warning)
-			end
+			silence(act)
 		end
 	end
 end
