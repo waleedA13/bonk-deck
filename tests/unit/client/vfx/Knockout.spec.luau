@@ -73,12 +73,14 @@ describe("Knockout.play", function()
 	it("doesn't burst in your own face in first person, but does for somebody that close", function()
 		Knockout.reset()
 		local eye = Vector3.new(0, 1.65, 0) -- a head over the root
-		local mine, theirs = body(Vector3.zero), body(Vector3.zero)
+		local mine, theirs, outside = body(Vector3.zero), body(Vector3.zero), body(Vector3.zero)
 		expect(Knockout.play({ victim = ME }, mine, ME, eye)).toBe(false)
-		expect(Knockout.play({ victim = ME }, mine, ME, Vector3.new(0, 2, 12))).toBe(true) -- seen from outside
+		expect((Knockout.lastStars() :: BillboardGui).Adornee).toBe(mine:FindFirstChild("Head"))
+		expect(Knockout.play({ victim = ME }, outside, ME, Vector3.new(0, 2, 12))).toBe(true) -- seen from outside
 		expect(Knockout.play({ victim = OTHER }, theirs, ME, eye)).toBe(true)
 		mine:Destroy()
 		theirs:Destroy()
+		outside:Destroy()
 	end)
 
 	it("puts dizzy stars over the head", function()

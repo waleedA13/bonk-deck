@@ -8,7 +8,7 @@
 -- picture (the headshot's spark) brings its own colours.
 -- Cheap by construction: two fixed pools (VfxPool), bursts only, short lives, the phone budget (VfxBudget), and
 -- the worst case (every rig busy at full quality) is under the phone's live-particle cap (spec).
--- Particles use the engine's default sprite; a soft foam or square confetti texture is a later upload.
+-- Foam and puffs use a soft sprite of the engine, confetti our outlined star, the flashes the engine's default sprite.
 -- Spec: tests/unit/client/vfx/CombatFx.spec.luau
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")

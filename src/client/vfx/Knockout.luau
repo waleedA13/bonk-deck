@@ -281,14 +281,20 @@ function Knockout.play(payload: any, model: Model?, localUserId: number, cameraP
 	end
 	local important = Knockout.important(payload, localUserId)
 	local distance = if cameraPosition then (cameraPosition - root.Position).Magnitude else nil
-	if payload.victim == localUserId and distance and distance < CombatFx.MIN_CAMERA_DISTANCE then
-		return false -- your own body in first person: the pieces would fly right through the camera
-	end
 	local ok, detail = VfxBudget.decide(distance, important, VfxBudget.quality(touch()))
 	if not ok then
 		return false
 	end
 	ensure()
+	local head = model:FindFirstChild("Head")
+	if payload.victim == localUserId and distance and distance < CombatFx.MIN_CAMERA_DISTANCE then
+		-- your own body in first person: the pieces would fly right through the camera. The stars stay for spectating.
+		model:SetAttribute(PLAYED, true)
+		if head and head:IsA("BasePart") then
+			showStars(head, important)
+		end
+		return false
+	end
 	local rig = VfxPool.acquire(pool :: VfxPool.Pool, os.clock(), Recipe.life, important)
 	if rig == nil then
 		return false
@@ -299,7 +305,6 @@ function Knockout.play(payload: any, model: Model?, localUserId: number, cameraP
 		rig.emitters[burst.name]:Emit(VfxBudget.count(burst.count, detail))
 	end
 	lastRig = rig
-	local head = model:FindFirstChild("Head")
 	if head and head:IsA("BasePart") then
 		showStars(head, important)
 	end
