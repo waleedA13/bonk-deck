@@ -447,8 +447,8 @@ local function updatePill(s: State, camera: Camera, dt: number)
 	end
 end
 
--- What the Leader arrow must not sit under, in the arrow's layer: the HP bar, the owned cards, the round timer and the
--- buff icons by the bar. `origin`: that layer's place.
+-- What the Leader arrow must not sit under, in the arrow's layer: the HP bar, the owned cards, the round timer, the
+-- kill feed and the buff icons by the bar. `origin`: that layer's place.
 function CardIcons.hudBoxes(playerGui: Instance, origin: Vector2): { CardIconsModel.Rect }
 	local boxes = {}
 	local function add(piece: Instance?)
@@ -465,6 +465,11 @@ function CardIcons.hudBoxes(playerGui: Instance, origin: Vector2): { CardIconsMo
 		if cards and cards:FindFirstChildWhichIsA("GuiObject") then -- no cards yet: nothing there
 			add(cards)
 		end
+	end
+	local feed = playerGui:FindFirstChild("KillFeed")
+	local lines = feed and feed:FindFirstChild("Lines")
+	if lines and lines:FindFirstChildWhichIsA("GuiObject") then -- only while it shows a line
+		add(lines)
 	end
 	for _, name in BuffRow.ORDER do
 		local chip = playerGui:FindFirstChild(name)
