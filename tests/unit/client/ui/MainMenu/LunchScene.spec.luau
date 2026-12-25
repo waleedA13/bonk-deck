@@ -180,7 +180,7 @@ describe("LunchScene", function()
 		expect(deck.body.Position).never.toEqual(UDim2.fromScale(0.5, 0.5))
 	end)
 
-	it("sets the trays down at their own small tilts, clear of each other, with level tap areas", function()
+	it("rests every tray at its own small tilt, hovered too, with its tap area level", function()
 		LunchScene.step(scene, scene.started)
 		local reach = -math.huge -- the right edge of the tray before, in stage units
 		for _, name in { "Deck", "Skins", "Store", "Play" } do
@@ -192,6 +192,10 @@ describe("LunchScene", function()
 			local half = rect.hitW / 2 * math.cos(lean) + rect.hitH / 2 * math.sin(lean)
 			expect(rect.x - half).toBeGreaterThan(reach)
 			reach = rect.x + half
+			local rest = tray.body.Rotation
+			scene.hovers[name] = hover(true, -1e3)
+			LunchScene.step(scene, scene.started)
+			expect(math.abs(tray.body.Rotation - rest)).toBeLessThan(1.5) -- the wobble plays round the tilt
 		end
 	end)
 

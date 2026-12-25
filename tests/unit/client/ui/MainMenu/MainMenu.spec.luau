@@ -382,6 +382,36 @@ describe("MainMenu", function()
 		end
 	end)
 
+	it("keeps leaning Store cards and their SOON tags off the card beside them", function()
+		local body = menu.pages.Store:FindFirstChild("Body") :: Frame
+		for _, screen in
+			{ Vector2.new(705, 338), Vector2.new(844, 390), Vector2.new(1024, 710), Vector2.new(1920, 1080) }
+		do
+			MainMenu.applyScale(menu, screen)
+			for _, shelf in MenuModel.SHELVES do
+				local row = menu.store.shelves[shelf.id]
+				local across = body.Size.X.Offset * row.Size.X.Scale
+				local tall = body.Size.Y.Offset * row.Size.Y.Scale + row.Size.Y.Offset
+				for i = 2, #shelf.items do
+					local left = row:FindFirstChild(shelf.items[i - 1].id) :: Frame
+					local right = row:FindFirstChild(shelf.items[i].id) :: Frame
+					local wide = math.min(tall * 0.8, across * left.Size.X.Scale)
+					local gap = across * (right.Position.X.Scale - left.Position.X.Scale)
+						- wide
+						- 2 * UiStyle.Outline.CardFrame
+					-- what leaning adds between the tops, and takes from between the bottoms
+					local fan = wide
+						/ 0.8
+						/ 2
+						* (math.sin(math.rad(right.Rotation)) - math.sin(math.rad(left.Rotation)))
+					local tag = left:FindFirstChild("Soon") :: Frame
+					expect(gap + fan - tag.Position.X.Offset).toBeGreaterThan(0)
+					expect(gap - fan).toBeGreaterThan(0)
+				end
+			end
+		end
+	end)
+
 	it("puts pictures and page tabs on the kit's cream, never on bare white", function()
 		local wells: { GuiObject } = {}
 		MainMenu.showPage(menu, "Store")
