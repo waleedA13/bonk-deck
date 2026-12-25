@@ -102,6 +102,10 @@ function CardIconsModel.leaderArrow(
 	return at, angle, onScreen
 end
 
+function CardIconsModel.clearOf(at: Vector2, _layer: Vector2, _boxes: { Rect }, _last: Vector2?): Vector2
+	return at
+end
+
 -- A transparency faded by `amount` (0 to 1) of FADE toward invisible.
 function CardIconsModel.faded(original: number, amount: number): number
 	return original + (1 - original) * CardIconsModel.FADE * amount
