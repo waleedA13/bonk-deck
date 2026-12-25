@@ -77,7 +77,7 @@ describe("MenuModel.layout", function()
 		local design = safeArea / scale
 		local layout = MenuModel.layout(MenuModel.compact(safeArea))
 		local unit, centre = MenuModel.stage(safeArea)
-		for _, list in { MenuModel.TRAYS, MenuModel.BOARDS } do
+		for _, list in { MenuModel.trays(safeArea), MenuModel.BOARDS } do
 			for _, rect in list do
 				expect(rect.hitW * unit >= UiStyle.MinTouch).toBe(true)
 				expect(rect.hitH * unit >= UiStyle.MinTouch).toBe(true)
@@ -135,11 +135,27 @@ describe("MenuModel.layout", function()
 		local unit = MenuModel.stage(Vector2.new(705, 280))
 		for _, names in { { "Deck", "Skins", "Store", "Play" }, { "WarmUp", "CafeteriaClash", "PracticeRange" } } do
 			for i = 2, #names do
-				local left = MenuModel.TRAYS[names[i - 1]] or MenuModel.BOARDS[names[i - 1]]
-				local right = MenuModel.TRAYS[names[i]] or MenuModel.BOARDS[names[i]]
-				local gap = (right.x - right.hitW / 2) - (left.x + left.hitW / 2)
-				expect(gap * unit).toBeGreaterThanOrEqual(8)
+				for _, trays in { MenuModel.TRAYS, MenuModel.PHONE_TRAYS } do
+					local left = trays[names[i - 1]] or MenuModel.BOARDS[names[i - 1]]
+					local right = trays[names[i]] or MenuModel.BOARDS[names[i]]
+					local gap = (right.x - right.hitW / 2) - (left.x + left.hitW / 2)
+					expect(gap * unit).toBeGreaterThanOrEqual(8)
+				end
 			end
+		end
+	end)
+
+	it("makes the small trays bigger on a phone, where the screen is wider than the counter", function()
+		for _, phone in { Vector2.new(705, 280), Vector2.new(748, 332), Vector2.new(568, 262) } do
+			expect(MenuModel.trays(phone)).toBe(MenuModel.PHONE_TRAYS)
+		end
+		for _, other in { Vector2.new(568, 320), Vector2.new(1080, 752), Vector2.new(1920, 1022) } do
+			expect(MenuModel.trays(other)).toBe(MenuModel.TRAYS)
+		end
+		local trays = MenuModel.PHONE_TRAYS
+		for _, name in { "Deck", "Skins", "Store" } do
+			expect(trays[name].hitW).toBeGreaterThan(MenuModel.TRAYS[name].hitW * 1.1)
+			expect(trays[name].hitW * trays[name].hitH).toBeLessThan(trays.Play.hitW * trays.Play.hitH) -- PLAY stays the biggest
 		end
 	end)
 

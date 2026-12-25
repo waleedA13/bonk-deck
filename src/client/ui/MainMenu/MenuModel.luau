@@ -233,6 +233,15 @@ MenuModel.TRAYS = {
 	Play = { x = 4.761, y = 2.943, hitY = 0, hitW = 4.86, hitH = 2.75 },
 } :: { [string]: Units }
 
+-- A phone's screen is wider than the counter needs, so there the three small trays are bigger and the row is wider.
+-- PLAY can't grow: its top is at the counter's edge and its bottom at the safe area's.
+MenuModel.PHONE_TRAYS = {
+	Deck = { x = -5.968, y = 2.918, hitY = 0, hitW = 3.304, hitH = 2.464 },
+	Skins = { x = -2.512, y = 2.918, hitY = 0, hitW = 3.08, hitH = 2.464 },
+	Store = { x = 0.993, y = 2.918, hitY = 0, hitW = 3.013, hitH = 2.464 },
+	Play = { x = 5.267, y = 2.943, hitY = 0, hitW = 4.86, hitH = 2.75 },
+} :: { [string]: Units }
+
 MenuModel.BOARDS = {
 	WarmUp = { x = -2.654, y = -4.964, hitY = 1.36, hitW = 2.38, hitH = 1.5 },
 	CafeteriaClash = { x = 0, y = -4.964, hitY = 1.36, hitW = 2.38, hitH = 1.5 },
@@ -245,6 +254,14 @@ local CONTENT = Vector2.new(15, 8.85) -- everything that must stay in the safe a
 function MenuModel.stage(safeArea: Vector2): (number, Vector2)
 	local unit = math.max(math.min(safeArea.X / CONTENT.X, safeArea.Y / CONTENT.Y), 1)
 	return unit, safeArea / 2
+end
+
+-- Where the trays go on a safe area of this size.
+function MenuModel.trays(safeArea: Vector2): { [string]: Units }
+	local unit = MenuModel.stage(safeArea)
+	local row = 2 * (MenuModel.PHONE_TRAYS.Play.x + MenuModel.PHONE_TRAYS.Play.hitW / 2)
+	local room = safeArea.X >= row * unit + 16 -- 8 px at each end
+	return if MenuModel.compact(safeArea) and room then MenuModel.PHONE_TRAYS else MenuModel.TRAYS
 end
 
 function MenuModel.layout(compact: boolean): Layout

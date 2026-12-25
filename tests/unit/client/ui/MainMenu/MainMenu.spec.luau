@@ -347,6 +347,18 @@ describe("MainMenu", function()
 		expect(phone.play).toBe(40)
 	end)
 
+	it("puts the bigger trays on a phone's stage, tap area and picture alike, and back on a PC", function()
+		local deck = menu.slabs.Deck.holder
+		MainMenu.applyScale(menu, Vector2.new(1920, 1080))
+		local size, x = deck.Size, deck.Position.X.Scale
+		MainMenu.applyScale(menu, Vector2.new(705, 280))
+		expect(deck.Size.X.Scale / size.X.Scale).toBeCloseTo(1.12)
+		expect(deck.Size.Y.Scale / size.Y.Scale).toBeCloseTo(1.12)
+		expect(deck.Position.X.Scale).toBeLessThan(x)
+		MainMenu.applyScale(menu, Vector2.new(1920, 1080))
+		expect(deck.Size).toEqual(size)
+	end)
+
 	it("resizes the mode cards with the window, not only between phone and PC", function()
 		MainMenu.applyScale(menu, Vector2.new(1024, 768))
 		local small = menu.cards[1].holder.Size.X.Offset

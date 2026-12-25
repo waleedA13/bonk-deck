@@ -291,7 +291,7 @@ local function buildModeCard(menu: Menu, index: number, mode: MenuModel.Mode): M
 	picture.Position = UDim2.fromScale(0.5, 0.5)
 	picture.Size = UDim2.fromScale(0.92, 0.92) -- RelativeYY: square, 92 % of the window's height
 
-	local detail = UiKit.label("Detail", card, 36)
+	local detail = UiKit.label("Detail", card, 24)
 	detail.AnchorPoint = Vector2.new(0.5, 0)
 	detail.Position = UDim2.fromScale(0.5, 0.525)
 	detail.Size = UDim2.fromScale(0.92, 0.17)
@@ -306,10 +306,6 @@ local function buildModeCard(menu: Menu, index: number, mode: MenuModel.Mode): M
 		end)
 		play.holder.Position = UDim2.fromScale(0.5, 0.84)
 		play.holder.Size = UDim2.fromScale(0.84, 0.27) -- 44 px on the shortest phone, unfocused
-		local limit = play.button:FindFirstChildOfClass("UITextSizeConstraint")
-		if limit then
-			limit.MaxTextSize = 72 -- the kit's 40 looks lost on a big screen's card
-		end
 		entry.play = play
 		if mode.newUntil then
 			soonTag(card, "NEW").Visible = false -- the controller shows it from the Player attribute
@@ -765,11 +761,24 @@ function MainMenu.focusMode(menu: Menu, index: number)
 	MainMenu.layoutCards(menu)
 end
 
+-- A word's largest text: `least`, or this part of a resting card's width in real px, which is what the limit counts.
+-- One size for all three cards, and small enough that no line breaks in two on an iPad or a monitor.
+local function limitWord(word: Instance?, least: number, width: number, part: number)
+	local limit = word and word:FindFirstChildOfClass("UITextSizeConstraint")
+	if limit then
+		limit.MaxTextSize = math.max(least, width * part)
+	end
+end
+
 -- Card sizes follow focus through Size, not the pop UIScale, so hover and press still spring on top of it.
 function MainMenu.layoutCards(menu: Menu)
 	local count = #menu.cards
 	local row = MenuModel.cards(menu.design, MenuModel.layout(menu.compact == true), count)
+	local resting = row.size.X * MenuModel.REST_SCALE * menu.scale.Scale
 	for i, card in menu.cards do
+		limitWord(card.button:FindFirstChild("Name"), 48, resting, 0.14)
+		limitWord(card.button:FindFirstChild("Detail"), 24, resting, 0.09)
+		limitWord(card.play and card.play.button, 40, resting, 0.15)
 		local size = row.size * if i == menu.focus then MenuModel.FOCUS_SCALE else MenuModel.REST_SCALE
 		local goal = {
 			Size = UDim2.fromOffset(size.X, size.Y),
@@ -813,6 +822,7 @@ function MainMenu.applyScale(menu: Menu, safeArea: Vector2, offset: Vector2?)
 	local layout = MenuModel.layout(compact)
 	local unit, centre = MenuModel.stage(safeArea)
 	LunchScene.fit(menu.scene, centre + (offset or Vector2.zero), unit)
+	LunchScene.placeTrays(menu.scene, MenuModel.trays(safeArea))
 	menu.stage.Position = UDim2.fromScale(0.5, 0.5) -- `centre`, without rounding it to a pixel twice
 	menu.stage.Size = UDim2.fromOffset(16 * unit / s, 9 * unit / s)
 	-- The corners get what the hanging boards leave: the logo on the left, the badge and SETTINGS on the right.
@@ -945,6 +955,32 @@ end
 
 local OFF_LEFT, OFF_RIGHT, CENTRE = UDim2.fromScale(-1, 0), UDim2.fromScale(1, 0), UDim2.fromScale(0, 0)
 
+local WORD_WAIT = 0.15 -- s into a pop: the picture is at 95 % of its size
+
+-- Hides the words in something that pops in until they fit: text stops shrinking at its smallest size, so on a tiny
+-- tray it would show cut off.
+local function holdWords(parent: Instance, wait: number)
+	local words: { TextLabel | TextButton } = {}
+	for _, word in parent:GetDescendants() do
+		if word:IsA("TextLabel") and word.Visible then
+			word.Visible = false
+			table.insert(words, word)
+		elseif word:IsA("TextButton") and word.TextTransparency == 0 then
+			word.TextTransparency = 1 -- the button itself stays: a gamepad may be on it
+			table.insert(words, word)
+		end
+	end
+	task.delay(wait, function()
+		for _, word in words do
+			if word:IsA("TextLabel") then
+				word.Visible = true
+			else
+				word.TextTransparency = 0
+			end
+		end
+	end)
+end
+
 -- Pops `items` in one after another from small.
 local function popIn(items: { UIScale }, step: number)
 	if MenuMotion.reduced then
@@ -956,6 +992,7 @@ local function popIn(items: { UIScale }, step: number)
 	for i, delay in MenuModel.stagger(#items, step) do
 		local scale = items[i]
 		scale.Scale = 0.3
+		holdWords(scale.Parent :: Instance, delay + WORD_WAIT)
 		task.delay(delay, function()
 			MenuMotion.to(scale, "Pop", { Scale = 1 })
 		end)

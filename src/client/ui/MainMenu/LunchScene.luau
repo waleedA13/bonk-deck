@@ -411,6 +411,14 @@ local function newButton(scene: Scene, name: string, parent: Instance, rect: Men
 	return entry
 end
 
+-- Puts the trays where MenuModel.trays says, each as much bigger as its tap area.
+function LunchScene.placeTrays(scene: Scene, rects: { [string]: MenuModel.Units })
+	for name, rect in rects do
+		local art, grow = SPRITES[`tray{name}`], rect.hitW / MenuModel.TRAYS[name].hitW
+		put(scene.buttons[name].holder, STAGE, rect.x, rect.y, art[6] * grow, art[7] * grow)
+	end
+end
+
 -- One lunch tray button. `parent` is a frame fitted to the stage.
 function LunchScene.tray(scene: Scene, parent: Instance, name: string, text: string): Button
 	local rect = MenuModel.TRAYS[name]
