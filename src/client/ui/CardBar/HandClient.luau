@@ -47,8 +47,10 @@ function HandClient.start(enabled: boolean)
 		end
 	end)
 	local player = Players.LocalPlayer
+	local leaving: Model? = nil -- the last round's body while it goes: it is still player.Character
 	local function alive(): boolean
-		local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+		local character = player.Character
+		local humanoid = character and character ~= leaving and character:FindFirstChildOfClass("Humanoid")
 		return humanoid ~= nil and humanoid.Health > 0
 	end
 	local function block()
@@ -71,6 +73,10 @@ function HandClient.start(enabled: boolean)
 		end
 	end
 	player.CharacterAdded:Connect(watch)
+	player.CharacterRemoving:Connect(function(character)
+		leaving = character
+		block()
+	end)
 	if player.Character then
 		task.spawn(watch, player.Character)
 	end
