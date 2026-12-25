@@ -114,7 +114,8 @@ function TouchControls.roundButton(
 	end
 	face.Parent = button
 
-	-- The face follows the finger that pressed it, even when that finger slides off (dragging FIRE to aim).
+	-- The face follows the last finger that pressed it, even when that finger slides off (dragging FIRE to aim).
+	-- A new press always takes over, so a lift the game never heard of can't leave the face stuck down.
 	local finger: InputObject? = nil
 	local function press(input: InputObject?)
 		finger = input
@@ -122,7 +123,7 @@ function TouchControls.roundButton(
 		face.BackgroundColor3 = if input then color:Lerp(UiStyle.Colors.Ink, 0.15) else color
 	end
 	button.InputBegan:Connect(function(input: InputObject)
-		if not finger and TouchControls.isPress(input.UserInputType, input.UserInputState) then
+		if TouchControls.isPress(input.UserInputType, input.UserInputState) then
 			press(input)
 		end
 	end)
@@ -147,6 +148,7 @@ local function swapFace(button: TextButton): (id: string) -> ()
 	ring.BackgroundTransparency = 1
 	ring.Position = UDim2.fromScale(0.5, 0.5)
 	ring.Size = UDim2.fromScale(ARROW_RING, ARROW_RING)
+	ring.SizeConstraint = Enum.SizeConstraint.RelativeYY -- a circle: the face is less tall than wide
 	local corner = Instance.new("UICorner")
 	corner.CornerRadius = UDim.new(0.5, 0)
 	corner.Parent = ring
