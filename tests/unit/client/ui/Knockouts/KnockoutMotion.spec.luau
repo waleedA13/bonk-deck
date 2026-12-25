@@ -58,8 +58,8 @@ describe("KnockoutMotion.piece", function()
 end)
 
 describe("KnockoutMotion.whole", function()
-	it("hits with the character already there", function()
-		for _, name in { "Face", "Body" } do
+	it("hits with the character and the gun already there", function()
+		for _, name in { "Face", "Body", "Gun" } do
 			expect(KnockoutMotion.piece(name, 0.075).scale).toBeGreaterThan(0.9)
 		end
 	end)
