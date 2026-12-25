@@ -215,25 +215,38 @@ describe("MainMenu", function()
 		expect(#menu.loops).toBe(0)
 	end)
 
-	it("uses whatever map the server loaded as the backdrop, not only Cafeteria Clash", function()
+	-- Whether a menu built while the server plays this map draws its own sky.
+	local function drawsSky(mapId: string, camera: BasePart?): boolean
 		local map = Instance.new("Folder")
-		map.Name = "PoolParty"
+		map.Name = mapId
+		if camera then
+			camera.Parent = map
+		end
 		map.Parent = workspace
-		workspace:SetAttribute("MapId", "PoolParty")
+		workspace:SetAttribute("MapId", mapId)
 		local ok, other = pcall(
 			MainMenu.new,
 			parent,
 			MenuModel.MODES,
 			{ play = function() end, skins = function() end, settings = function() end }
 		)
-		local sky = if ok then other.edgeGui:FindFirstChild("Sky") else nil
-		if ok then
-			MainMenu.destroy(other)
-		end
 		workspace:SetAttribute("MapId", nil) -- cleaned up before asserting, so a failure leaks nothing
 		map:Destroy()
-		expect(ok).toBe(true)
-		expect(sky).toBeNil()
+		assert(ok, other)
+		local sky = other.edgeGui:FindFirstChild("Sky")
+		MainMenu.destroy(other)
+		return sky ~= nil
+	end
+
+	it("uses whatever map the server loaded as the backdrop, not only Cafeteria Clash", function()
+		local spot = Instance.new("Part")
+		spot.Name = "MenuCamera"
+		expect(drawsSky("PoolParty", spot)).toBe(false)
+		expect(drawsSky("GrandmasBackyard")).toBe(false)
+	end)
+
+	it("keeps its drawn sky on a map the camera has no spot for, instead of a wall or plain grass", function()
+		expect(drawsSky("PoolParty")).toBe(true)
 	end)
 
 	it("drops its drawn sky for the map when the map arrives after the menu was built", function()
@@ -251,6 +264,41 @@ describe("MainMenu", function()
 		expect(menu.badge.Visible).toBe(false)
 		MainMenu.showHome(menu)
 		expect(menu.badge.Visible).toBe(true)
+	end)
+
+	it("keeps the arrow on every BACK clear of its word on phones, and as it was on a big screen", function()
+		MainMenu.applyScale(menu, Vector2.new(1920, 1080))
+		expect((menu.back.button:FindFirstChild("Icon") :: ImageLabel).Size.X.Scale).toBeCloseTo(1.3, 4)
+		for _, screen in { Vector2.new(568, 320), Vector2.new(844, 390) } do
+			MainMenu.applyScale(menu, screen)
+			local backs = table.clone(menu.sideBacks) :: { [string]: any }
+			backs.Modes = menu.back
+			for page, back in backs do
+				local width, height = back.holder.Size.X.Offset, back.holder.Size.Y.Offset
+				local padding = back.button:FindFirstChildOfClass("UIPadding") :: UIPadding
+				local icon = back.button:FindFirstChild("Icon") :: ImageLabel
+				local left = padding.PaddingLeft.Scale
+				local room = height * (1 - padding.PaddingTop.Scale - padding.PaddingBottom.Scale)
+				local iconRight = (left + icon.Position.X.Scale * (1 - left)) * width + icon.Size.X.Scale * room / 2
+				if iconRight > left * width then
+					error(`{page} at {screen.X} wide: the arrow ends {iconRight - left * width} px into the word`)
+				end
+			end
+		end
+	end)
+
+	it("moves page titles to the left where the page icons would cover them, as on an iPad", function()
+		local function left(screen: Vector2): boolean
+			MainMenu.applyScale(menu, screen)
+			return menu.title.AnchorPoint.X == 0
+				and (menu.pages.Deck:FindFirstChild("Title") :: TextLabel).AnchorPoint.X == 0
+		end
+		expect(left(Vector2.new(1920, 1080))).toBe(false)
+		expect(left(Vector2.new(1366, 710))).toBe(false) -- a 1366 x 768 laptop, less the top bar
+		expect(left(Vector2.new(1680, 992))).toBe(true) -- a 16:10 monitor: PICK A MODE is 184 to each side
+		expect(left(Vector2.new(1024, 768))).toBe(true)
+		expect(left(Vector2.new(844, 390))).toBe(true)
+		expect(left(Vector2.new(1920, 1080))).toBe(false) -- a resized window goes back
 	end)
 
 	it("opens Deck, Characters and Store from home and comes back", function()

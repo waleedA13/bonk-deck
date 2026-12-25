@@ -14,7 +14,7 @@ The most important points:
 - Edit scripts in `src/` only, never in Studio.
 - Write the failing test first, then the code.
 - Run `stylua src tests tools jest.config.luau`, `selene src tests tools`, `rojo build -o build.rbxl` and `jest-roblox` before pushing (once the toolchain from ragdoll-meme-party is copied in on day 1).
-- **No AI visible to players.** Tool names are fine in this repo, its docs and settings. Nothing a player can see may mention AI: game title, description, store page, thumbnails, in-game text, credits, badge and pass names, announcer lines, and no watermarks or generator artifacts in art. Check before every publish.
+- **No AI visible to players.** Tool names are fine in this repo, its docs and settings. Nothing a player can see may mention AI: game title, description, store page, thumbnails, in-game text, credits, badge and pass names, pop-up lines, and no watermarks or generator artifacts in art. Check before every publish.
 - Update HANDOFF.md §3 and §7 in the same PR as your change. **Review your own PR with agents, not a teammate** (HANDOFF §1 rule 2, and "Reviewing your own PR" below), then merge it with a regular merge commit. Agents merge only after their person says to merge that PR.
 
 ## Reviewing your own PR
