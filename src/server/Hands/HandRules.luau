@@ -49,20 +49,24 @@ end
 
 -- Deals `count` cards onto the ones kept and puts the character card in the hand (nil: this player has none). There
 -- is only ever one: an unplayed one from the last round is the same card. Cards past MaxCards are drawn and lost.
-function HandRules.startRound(hand: Hand, count: number, characterCard: string?, rng: Random)
+-- Returns every card it drew, the lost ones too.
+function HandRules.startRound(hand: Hand, count: number, characterCard: string?, rng: Random): { string }
 	hand.character = characterCard
+	local drawn = {}
 	for _ = 1, count do
 		if #hand.pile == 0 then
 			hand.pile = shuffled(notHeld(hand), rng)
 		end
 		local id = table.remove(hand.pile)
 		if id == nil then
-			return -- the whole deck is in the hand
+			break -- the whole deck is in the hand
 		end
+		table.insert(drawn, id)
 		if #hand.cards < Config.Hands.MaxCards then
 			table.insert(hand.cards, id)
 		end
 	end
+	return drawn
 end
 
 -- Takes one copy of `cardId` out of the hand. False, with nothing changed, when it isn't there.
