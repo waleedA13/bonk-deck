@@ -313,12 +313,12 @@ local function followSettings(m: MainMenu.Menu)
 end
 
 -- The theme plays while the menu shows, whatever opened or closed it.
-local function followTheme(m: MainMenu.Menu)
+function MenuController.followTheme(gui: ScreenGui)
 	local function update()
-		MenuSounds.setTheme(m.gui.Enabled)
+		MenuSounds.setTheme(gui.Enabled)
 	end
 	update()
-	table.insert(connections, m.gui:GetPropertyChangedSignal("Enabled"):Connect(update))
+	table.insert(connections, gui:GetPropertyChangedSignal("Enabled"):Connect(update))
 end
 
 -- The server's EquippedSkin is the truth (#30): the Characters page shows it, and a pick it turns down
@@ -471,7 +471,7 @@ function MenuController.start()
 	end, MenuController.open)
 	MenuSounds.start()
 	followSettings(m)
-	followTheme(m)
+	MenuController.followTheme(m.gui)
 	followNewModes(m)
 	followSkin(m)
 
