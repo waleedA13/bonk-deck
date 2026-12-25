@@ -160,6 +160,9 @@ describe("BackyardFx sprinkler", function()
 		expect(found.Base.InnerRadius).toBeCloseTo(found.Wave.Radius)
 		expect(found.Rim.Visible).toBe(true) -- solid until the wave is there
 		expect(found.Rim.Transparency).toBe(0)
+		BackyardFx.step(100.2) -- the wave is past the band and on the rim
+		expect(visible("Sprinkler", "Band")).toBe(false)
+		expect(visible("Sprinkler", "Rim")).toBe(true)
 		BackyardFx.step(100 + BackyardFxModel.SWEEP_SECONDS + 0.01)
 		expect(visible("Sprinkler", "Rim")).toBe(false)
 		expect(found.Wave.Visible).toBe(true)
@@ -171,6 +174,16 @@ describe("BackyardFx sprinkler", function()
 		BackyardFx.step(99)
 		for _, shape in shapes("Sprinkler") do
 			expect(shape.CFrame.Y - shape.Height / 2).toBeGreaterThan(0.16)
+		end
+	end)
+
+	it("draws rims, band and line over everything, but not the colour that would hide who stands on it", function()
+		sprinkler(100)
+		gnome(100)
+		for _, id in { "Sprinkler", "GnomeTurret" } do
+			for name, shape in shapes(id) do
+				expect(shape.AlwaysOnTop).toBe(not (name:find("^Base") or name:find("^Fill")))
+			end
 		end
 	end)
 
@@ -211,6 +224,12 @@ describe("BackyardFx sprinkler", function()
 		camera(AT + Vector3.new(20, 0, 0))
 		BackyardFx.step(99)
 		expect(shown("Sprinkler")).toBe(true)
+		BackyardFx.step(100.01)
+		BackyardFx.step(100.1)
+		expect(#lumps("Sprinkler")).toBeGreaterThan(5)
+		camera(AT + Vector3.new(31, 0, 0)) -- thrown out of range in the middle of the splash
+		BackyardFx.step(100.15)
+		expect(shown("Sprinkler")).toBe(false)
 	end)
 
 	it("is dropped when the round ends before the burst", function()
@@ -277,12 +296,18 @@ describe("BackyardFx gnome", function()
 		expect(shapes("GnomeTurret").Base1.Radius).toBeCloseTo(36)
 		BackyardFx.step(100.5)
 		expect(filled()).toBeCloseTo(10)
+		expect(visible("GnomeTurret", "Fill3")).toBe(true) -- the middle first
+		expect(visible("GnomeTurret", "Fill1")).toBe(false)
+		expect(visible("GnomeTurret", "Fill5")).toBe(false)
 		for _, name in { "LineLeft", "LineRight" } do
 			expect(shapes("GnomeTurret")[name].Visible).toBe(true)
 			expect(shapes("GnomeTurret")[name].Size.Z).toBeGreaterThan(34) -- near and far players see the time left
 		end
 		BackyardFx.step(100.999)
 		expect(filled()).toBeCloseTo(20, 1)
+		local side = math.sin(math.rad(10))
+		expect(shapes("GnomeTurret").LineLeft.CFrame.LookVector.X).toBeCloseTo(-side, 2)
+		expect(shapes("GnomeTurret").LineRight.CFrame.LookVector.X).toBeCloseTo(side, 2)
 	end)
 
 	it("pops its bubble white at the spray, and the foam covers the lane at once", function()
@@ -295,6 +320,8 @@ describe("BackyardFx gnome", function()
 		expect(bubble.Color).toBe(Color3.new(1, 1, 1))
 		BackyardFx.step(101.1)
 		expect(bubble.Transparency).toBe(1)
+		expect(puffed()).toBe(true) -- the spatter at the nozzle
+		expect(#lumps("GnomeTurret", "Edge")).toBe(#lumps("GnomeTurret"))
 		local nearest, farthest = math.huge, 0
 		for _, lump in lumps("GnomeTurret") do
 			local out = lump.Position.X - AT.X
@@ -465,6 +492,14 @@ describe("BackyardFx trampoline", function()
 		expect(mat.Position.Y).toBeCloseTo(rest, 3)
 	end)
 
+	it("closes a ring on the middle of the mat by the throw", function()
+		part("Pad", Vector3.new(8, 1, 8), AT, piece("Trampoline", "Trampoline_A"))
+		bounce("Trampoline_A")
+		expect(shapes("Trampoline_A").Line.Radius).toBeCloseTo(Config.Trampoline.PadRadius)
+		BackyardFx.step(100.125)
+		expect(shapes("Trampoline_A").Line.Radius).toBeCloseTo(Config.Trampoline.PadRadius / 2)
+	end)
+
 	it("shoots its hoops up at the throw, to the height the throw goes, and never before it", function()
 		part("Pad", Vector3.new(8, 1, 8), AT, piece("Trampoline", "Trampoline_A"))
 		bounce("Trampoline_A")
@@ -474,6 +509,14 @@ describe("BackyardFx trampoline", function()
 		BackyardFx.step(100.26)
 		expect(visible("Trampoline_A", "Hoop1")).toBe(true)
 		expect(visible("Trampoline_A", "Line")).toBe(false)
+		expect(visible("Trampoline_A", "Flash")).toBe(true)
+		expect(shapes("Trampoline_A").Flash.AlwaysOnTop).toBe(false)
+		BackyardFx.step(100.4)
+		expect(visible("Trampoline_A", "Flash")).toBe(false)
+		local all = shapes("Trampoline_A")
+		expect(all.Hoop1.CFrame.Y).toBeGreaterThan(all.Hoop2.CFrame.Y)
+		expect(all.Hoop2.CFrame.Y).toBeGreaterThan(all.Hoop3.CFrame.Y)
+		expect(all.Hoop3.Visible).toBe(true)
 		BackyardFx.step(100.53)
 		local hoop = shapes("Trampoline_A").Hoop1
 		expect(hoop.CFrame.Y).toBeGreaterThan(Config.Trampoline.Rise * 0.9)
@@ -495,7 +538,11 @@ describe("BackyardFx trampoline", function()
 		expect(visible("Trampoline_A", "Line")).toBe(true) -- the second player's own warning
 		local before = shapes("Trampoline_A").Hoop1.CFrame.Y
 		BackyardFx.step(100.4)
-		expect(shapes("Trampoline_A").Hoop1.CFrame.Y).toBeGreaterThan(before)
+		local first = shapes("Trampoline_A").Hoop1.CFrame.Y
+		expect(first).toBeGreaterThan(before)
+		BackyardFx.step(100.57) -- the second player's own throw
+		expect(visible("Trampoline_A", "Hoop1")).toBe(true)
+		expect(shapes("Trampoline_A").Hoop1.CFrame.Y).toBeLessThan(first)
 	end)
 
 	it("never moves a mat players stand on: it would drop them", function()
@@ -605,6 +652,7 @@ describe("BackyardFx under Reduced Motion", function()
 		BackyardFx.step(100.25)
 		expect(mat.Position.Y).toBeCloseTo(AT.Y - BackyardFxModel.DIP_STUDS / 4, 2)
 		BackyardFx.step(100.3)
+		expect(visible("Trampoline_A", "Flash")).toBe(true)
 		expect(puffed()).toBe(false)
 		expect(visible("Trampoline_A", "Hoop1")).toBe(false)
 	end)

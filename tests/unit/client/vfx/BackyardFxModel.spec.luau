@@ -24,6 +24,7 @@ end)
 describe("BackyardFxModel.sweep", function()
 	it("wipes the floor from the piece to the edge, fast then slow", function()
 		local whole = BackyardFxModel.SWEEP_SECONDS
+		expect(BackyardFxModel.sweep(-1)).toBe(0) -- still warning
 		expect(BackyardFxModel.sweep(0)).toBe(0)
 		expect(BackyardFxModel.sweep(whole / 3)).toBeGreaterThan(0.5)
 		expect(BackyardFxModel.sweep(whole)).toBe(1)
