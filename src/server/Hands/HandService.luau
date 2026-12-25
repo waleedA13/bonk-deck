@@ -5,16 +5,18 @@
 --     the hand, joins their cards of this round (at the card levels they had at their first play of it, so a pack
 --     opened mid-round changes nothing) and goes into combat at once.
 --   Refused, with the card kept: a Curse (#106 gives it a target) and any card that would add nothing now
---     (hatimthegoat-ui, 2026-12-23): a 2nd Banana Drop, a 3rd Triple Jump, a weapon card for the weapon already in
---     slot 2 (#177). The other weapon's card replaces slot 2, also when it was played before.
+--     (hatimthegoat-ui, 2026-12-23): a 2nd Banana Drop, a 3rd Triple Jump, an Underdog Arc while level with the
+--     Leader (#205), a weapon card for the weapon already in slot 2 (#177). The other weapon's card replaces slot 2,
+--     also when it was played before.
 --   The owner alone hears their hand (HandState): after a deal, a play, and a refusal, since the client takes the
 --     card out of its bar before it asks. Over the rate limit there is no reply. Everyone hears CardPlayed.
 --   The client numbers its requests and each reply says which one it answers, so the bar can keep hiding the cards it
 --     is still waiting on. A card id couldn't: two copies of one card look the same, and a request over the limit
 --     gets no reply. The number is only echoed to its sender; nothing here trusts it.
 -- Nothing here yields, so a card can't be played twice between the check and the change.
--- Not wired to the round loop yet: `give` (a dealt hand), `endRound` and bots' `play` are for the next part of #105.
--- While Config.Hands.Enabled is false the remote is read and dropped.
+-- HandRounds deals the hands and ends the rounds. A bot that takes a leaver's slot (#22) gets their hand through
+-- `adopt`; everyone else who leaves the match goes through `forget`.
+-- While Config.Hands.Enabled is false the remote is read and dropped, and nothing else here does anything.
 -- Specs: tests/unit/server/Hands/HandService.spec.luau (fakes through `use`), tests/integration/PlayCard.spec.luau.
 
 local Players = game:GetService("Players")
@@ -32,6 +34,7 @@ local ShotRules = require(script.Parent.Parent.Combat.ShotRules)
 local WeaponStats = require(script.Parent.Parent.Combat.WeaponStats)
 local DataRuntime = require(script.Parent.Parent.Data.DataRuntime)
 local DraftSession = require(script.Parent.Parent.Draft.DraftSession)
+local MatchStats = require(script.Parent.Parent.Rounds.MatchStats)
 local RoundService = require(script.Parent.Parent.Rounds.RoundService)
 local HandRules = require(script.Parent.HandRules)
 
@@ -54,11 +57,13 @@ export type Deps = {
 	alive: (id: number) -> boolean,
 	cardOf: (cardId: string) -> CardTypes.Card?,
 	cardWeapon: (id: number) -> string?, -- the weapon in slot 2
+	winsBehind: (id: number) -> number, -- round wins behind the Leader, as this round started (#205)
 	clearKept: (now: number) -> (), -- takes away the card weapons players kept through MENU
 	levelsOf: (id: number) -> CardBuild.Levels?, -- nil (bots, saves not loaded): every card at level 1
 	setBuild: (id: number, build: CardBuild.Build, now: number, atOnce: boolean?) -> (),
 	sendHand: (id: number, payload: Types.HandStatePayload) -> (),
-	sendPlayed: (payload: Types.CardPlayedPayload) -> (),
+	sendPlayed: (payload: Types.CardPlayedPayload, to: number?) -> (), -- nil: everyone
+	countPlay: (id: number) -> (), -- the match summary's card count (#25)
 	log: (line: string) -> (),
 }
 
@@ -88,6 +93,7 @@ function HandService.defaults(
 		alive = CombatService.canFight,
 		cardOf = Cards.get,
 		cardWeapon = WeaponStats.cardWeapon,
+		winsBehind = RoundService.winsBehind,
 		clearKept = CombatService.newMatch,
 		levelsOf = function(id)
 			local player = playerOf(id)
@@ -100,9 +106,15 @@ function HandService.defaults(
 				remotes.HandState:FireClient(player, payload) -- one client: hands are private
 			end
 		end,
-		sendPlayed = function(payload)
-			remotes.CardPlayed:FireAllClients(payload)
+		sendPlayed = function(payload, to)
+			local player = if to then playerOf(to) else nil
+			if player then
+				remotes.CardPlayed:FireClient(player, payload)
+			elseif to == nil then
+				remotes.CardPlayed:FireAllClients(payload)
+			end
 		end,
+		countPlay = MatchStats.cardPicked,
 		log = function(line)
 			print(line)
 		end,
@@ -138,6 +150,12 @@ function HandService.give(id: number, hand: HandRules.Hand)
 	send(id)
 end
 
+-- The hand itself, for HandRounds to deal onto and bots to read; nil for someone who has none.
+function HandService.handOf(id: number): HandRules.Hand?
+	local seat = seats[id]
+	return if seat then seat.hand else nil
+end
+
 -- Why `cardId` can't be played now, or nil and the card. #106: a Curse with a valid target passes here.
 local function check(id: number, seat: Seat?, cardId: string): (Reject?, CardTypes.Card?)
 	if not deps.inRound(id) then
@@ -155,7 +173,7 @@ local function check(id: number, seat: Seat?, cardId: string): (Reject?, CardTyp
 	for _, other in seat.played do
 		copies += if other.id == cardId then 1 else 0
 	end
-	if Stacking.wouldAddNothing(card, copies, deps.cardWeapon(id) or "") then
+	if Stacking.wouldAddNothing(card, copies, deps.cardWeapon(id) or "", deps.winsBehind(id)) then
 		for _, effect in card.effects do
 			if effect.kind == "weapon" then
 				return "WeaponHeld", nil
@@ -186,7 +204,7 @@ local function parse(payload: unknown): (string?, number?)
 	return DraftSession.parsePick({ cardId = (payload :: any).cardId }), request
 end
 
--- Plays a card for a participant (the remote below; bots call it in a later part). A refusal changes nothing.
+-- Plays a card for a participant (the remote below, and bots through HandRounds). A refusal changes nothing.
 -- `request`: the client's number for this play, for the reply.
 function HandService.play(id: number, cardId: string, now: number?, request: number?): (boolean, Reject?)
 	if not deps.enabled() then
@@ -205,6 +223,7 @@ function HandService.play(id: number, cardId: string, now: number?, request: num
 	deps.setBuild(id, CardBuild.new(seat.played, seat.levels), now or deps.clock(), true)
 	send(id, request)
 	deps.sendPlayed({ playerId = id, cardId = cardId })
+	deps.countPlay(id)
 	return true, nil
 end
 
@@ -235,8 +254,12 @@ end
 
 -- The round is over: the cards played in it are gone from every build. Unplayed cards stay in the hand. Bodies keep
 -- their health until the next one, as in the draft. A weapon card lasts the round (#177), so one kept through MENU
--- (#162, the draft's rule) goes too, for players whose hand a bot has by now as well.
+-- (#162, the draft's rule) goes too, for players whose hand a bot has by now as well. Nothing while hands are off:
+-- the draft keeps that weapon for the whole match.
 function HandService.endRound()
+	if not deps.enabled() then
+		return
+	end
 	local now = deps.clock()
 	for id, seat in seats do
 		if #seat.played > 0 then
@@ -248,12 +271,48 @@ function HandService.endRound()
 	deps.clearKept(now)
 end
 
--- A player left: nothing about them stays. Combat forgets their build itself.
+-- #22: a bot takes a leaver's slot: their hand, and the cards they played this round (counted for the leaver
+-- already, #25). Clients drop a leaver's cards, so they hear them again under the bot. A bot has no card levels.
+function HandService.adopt(fromId: number, toId: number)
+	local seat = seats[fromId]
+	if seat == nil then
+		return
+	end
+	seats[fromId], seats[toId] = nil, seat
+	seat.levels = nil
+	deps.setBuild(toId, CardBuild.new(seat.played), deps.clock())
+	for _, card in seat.played do
+		deps.sendPlayed({ playerId = toId, cardId = card.id })
+	end
+end
+
+-- A player joined the server: the cards already played this round, as the draft does with its picks.
+function HandService.join(id: number)
+	for owner, seat in seats do
+		for _, card in seat.played do
+			deps.sendPlayed({ playerId = owner, cardId = card.id }, id)
+		end
+	end
+end
+
+-- The match is over: no hands, and every owner hears it.
+function HandService.clear()
+	for id in seats do
+		deps.sendHand(id, { cards = {} })
+	end
+	table.clear(seats)
+end
+
+-- Someone left the match (the server, or to the menu): nothing about them stays, and a client still here empties its
+-- card bar, also when a bot has the hand by now. Combat forgets their build itself.
 function HandService.forget(id: number)
 	if rejects[id] then
 		deps.log(`[Hands] rejects id={id} count={rejects[id]}`)
 	end
 	seats[id], limits[id], rejects[id] = nil, nil, nil
+	if deps.enabled() then
+		deps.sendHand(id, { cards = {} })
+	end
 end
 
 -- Entries kept per player, for leak specs.
@@ -267,19 +326,26 @@ function HandService.trackedCount(): number
 	return count
 end
 
--- Connected while hands are off too: Roblox queues events for a remote nobody listens to.
-function HandService.start()
+-- Connected while hands are off too: Roblox queues events for a remote nobody listens to. `players`: the Players
+-- service; the specs pass a stand-in.
+function HandService.start(players: { PlayerAdded: RBXScriptSignal, PlayerRemoving: RBXScriptSignal }?)
 	if started then
 		return
 	end
 	started = true
+	local from = players or Players
 	Remotes.PlayCard.OnServerEvent:Connect(function(player: Player, payload: unknown)
 		if player.Parent ~= nil then -- an event can arrive after the player left
 			HandService.playCard(player, payload)
 		end
 	end)
-	Players.PlayerRemoving:Connect(function(player)
-		HandService.forget(player.UserId)
+	from.PlayerAdded:Connect(function(player)
+		HandService.join(player.UserId)
+	end)
+	from.PlayerRemoving:Connect(function(player)
+		-- deferred, so a bot taking the slot (RoundService.onLeaving, #22) gets the hand first, whatever order the
+		-- PlayerRemoving handlers run in
+		task.defer(HandService.forget, player.UserId)
 	end)
 end
 
