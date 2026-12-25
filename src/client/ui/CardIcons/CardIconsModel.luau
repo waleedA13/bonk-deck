@@ -139,12 +139,18 @@ local function slide(at: Vector2, low: Vector2, high: Vector2, boxes: { Rect }, 
 	return nil, math.huge
 end
 
--- Where the Leader arrow goes so that no piece of the HUD covers it: `at` (from leaderArrow) if it is clear of all
--- `boxes`, or else the nearest clear place along the edge of its `layer`. `last` is where it was drawn before: between
+-- `n` itself, or the edge line it is a rounding error away from.
+local function snap(n: number, low: number, high: number): number
+	return if math.abs(n - low) < 0.01 then low elseif math.abs(n - high) < 0.01 then high else n
+end
+
+-- Where the Leader arrow goes so that none of the `boxes` covers its disc: `at` (from leaderArrow) if it is clear of
+-- them all, or else the nearest clear place along the edge of its `layer`. `last` is where it was drawn before: between
 -- two ends as near as each other it stays at the one it is at.
 function CardIconsModel.clearOf(at: Vector2, layer: Vector2, boxes: { Rect }, last: Vector2?): Vector2
 	local low = Vector2.new(CardIconsModel.ARROW_MARGIN, CardIconsModel.ARROW_MARGIN)
 	local high = layer - low
+	at = Vector2.new(snap(at.X, low.X, high.X), snap(at.Y, low.Y, high.Y))
 	local ahead, there = slide(at, low, high, boxes, 1)
 	local back, thither = slide(at, low, high, boxes, -1)
 	if ahead == nil or back == nil then
