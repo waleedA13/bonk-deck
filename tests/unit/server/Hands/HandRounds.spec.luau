@@ -8,6 +8,7 @@ local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local CardBuild = require(ServerScriptService.Server.Cards.CardBuild)
 local Cards = require(ReplicatedStorage.Shared.Cards)
 local Config = require(ReplicatedStorage.Shared.Config)
+local DataRuntime = require(ServerScriptService.Server.Data.DataRuntime)
 local DeckRules = require(ReplicatedStorage.Shared.Decks.DeckRules)
 local HandRounds = require(ServerScriptService.Server.Hands.HandRounds)
 local HandService = require(ServerScriptService.Server.Hands.HandService)
@@ -453,6 +454,23 @@ describe("HandRounds.defaults", function()
 
 	it("gives a bot no character card: bots wear no skin", function()
 		expect(defaults(nil).characterOf(BOT)).toBe("")
+	end)
+
+	it("deals a player from the deck they saved", function()
+		local player = wearing("Forge")
+		local saved = { "Zoomies", "ThiccSkin", "ThiccSkin" }
+		DataRuntime.use(
+			{
+				deckFor = function(_self: any, who: any): { string }?
+					return if who == player then saved else nil
+				end,
+			} :: any,
+			{} :: any,
+			{} :: any
+		)
+		local deck = defaults(player).deckOf(ME)
+		DataRuntime.reset()
+		expect(deck).toEqual(saved)
 	end)
 
 	it("deals a bot, and a player whose save isn't loaded, a legal Auto Build deck of starter cards", function()

@@ -239,7 +239,8 @@ return table.freeze({
 
 	-- Server to ONE client: (Types.HandStatePayload). That player's whole hand after a deal, a play and a refused
 	-- play, and an empty one when the match ends or they leave it. Deals come as round 1 starts and as each phase
-	-- between rounds starts. Never fired to all clients: hands are private. Clients never fire it.
+	-- between rounds starts; for someone who joins or comes back mid-match, as their next round starts. Never fired to
+	-- all clients: hands are private. Clients never fire it.
 	HandState = remoteEvent("HandState"),
 
 	-- Server to all clients: (Types.CardPlayedPayload). A player played a card, so clients can show it over them.
