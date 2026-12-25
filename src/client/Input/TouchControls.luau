@@ -26,6 +26,7 @@ local TouchLayout = require(script.Parent.TouchLayout)
 -- phone). The Sensitivity setting scales it afterwards in AimController, like any other touch turn.
 local DRAG_DEGREES_PER_PIXEL = 0.25
 local ARROW_RING = 0.8 -- the swap arrows' ring, as a share of the button
+local LIP = 4 -- px of darker edge under a button's face; it sinks into it while held
 
 local TouchControls = {}
 
@@ -46,42 +47,96 @@ function TouchControls.isPress(inputType: Enum.UserInputType, state: Enum.UserIn
 	return inputType == Enum.UserInputType.Touch and state == Enum.UserInputState.Begin and not holdsFire
 end
 
-function TouchControls.roundButton(name: string, parent: Instance, text: string, color: Color3): TextButton
+local function round(object: GuiObject)
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0.5, 0)
+	corner.Parent = object
+end
+
+-- A round sticker button: a coloured face on a darker lip in the ink outline, its word at a small `tilt`. The face
+-- sinks into the lip while a finger is on it. The button itself never moves or turns, so its tap area doesn't either.
+function TouchControls.roundButton(
+	name: string,
+	parent: Instance,
+	text: string,
+	color: Color3,
+	tilt: number?
+): TextButton
 	local button = Instance.new("TextButton")
 	button.Name = name
 	button.AnchorPoint = Vector2.new(0.5, 0.5)
-	button.AutoButtonColor = true
-	button.BackgroundColor3 = color
-	button.BackgroundTransparency = 0.15
-	button.FontFace = UiStyle.Font
-	button.Text = text
-	button.TextColor3 = UiStyle.Colors.Ink
-	button.TextScaled = true
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0.5, 0)
-	corner.Parent = button
+	button.AutoButtonColor = false -- it would tint only the lip
+	button.BackgroundColor3 = color:Lerp(UiStyle.Colors.Ink, 0.4)
+	button.Text = ""
+	round(button)
 	local stroke = Instance.new("UIStroke")
 	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	stroke.Color = UiStyle.Colors.Ink
 	stroke.Thickness = UiStyle.Outline.Ui
 	stroke.Parent = button
-	local padding = Instance.new("UIPadding")
-	padding.PaddingTop, padding.PaddingBottom = UDim.new(0.3, 0), UDim.new(0.3, 0)
-	padding.PaddingLeft, padding.PaddingRight = UDim.new(0.03, 0), UDim.new(0.03, 0) -- DODGE at 14 px just fits 48 px
-	padding.Parent = button
-	local limit = Instance.new("UITextSizeConstraint")
-	limit.MinTextSize = UiStyle.MinText
-	limit.Parent = button
+
+	local face = Instance.new("Frame")
+	face.Name = "Face"
+	face.Active = false
+	face.BackgroundColor3 = color
+	face.Size = UDim2.new(1, 0, 1, -LIP)
+	round(face)
+	local shine = Instance.new("Frame")
+	shine.Name = "Shine"
+	shine.Active = false
+	shine.AnchorPoint = Vector2.new(0.5, 0)
+	shine.BackgroundColor3 = UiStyle.World.CreamFloor
+	shine.BackgroundTransparency = 0.25
+	shine.BorderSizePixel = 0
+	shine.Position = UDim2.fromScale(0.5, 0.09)
+	shine.Size = UDim2.new(0.4, 0, 0, 3)
+	round(shine)
+	shine.Parent = face
+	if text ~= "" then
+		local word = Instance.new("TextLabel")
+		word.Name = "Word"
+		word.Active = false
+		word.BackgroundTransparency = 1
+		word.FontFace = UiStyle.Font
+		word.Rotation = tilt or 0
+		word.Size = UDim2.fromScale(1, 1)
+		word.Text = text
+		word.TextColor3 = UiStyle.Colors.Ink
+		word.TextScaled = true
+		local padding = Instance.new("UIPadding")
+		padding.PaddingTop, padding.PaddingBottom = UDim.new(0.3, 0), UDim.new(0.3, 0)
+		padding.PaddingLeft, padding.PaddingRight = UDim.new(0.03, 0), UDim.new(0.03, 0) -- DODGE at 14 px just fits 48 px
+		padding.Parent = word
+		local limit = Instance.new("UITextSizeConstraint")
+		limit.MinTextSize = UiStyle.MinText
+		limit.Parent = word
+		word.Parent = face
+	end
+	face.Parent = button
+
+	local function press(down: boolean)
+		face.Position = UDim2.fromOffset(0, if down then LIP - 1 else 0)
+		face.BackgroundColor3 = if down then color:Lerp(UiStyle.Colors.Ink, 0.15) else color
+	end
+	button.InputBegan:Connect(function(input: InputObject)
+		if input.UserInputType == Enum.UserInputType.Touch then
+			press(true)
+		end
+	end)
+	-- However the press ends: lifted here, slid off, or the button was hidden under the finger.
+	local function lift()
+		press(false)
+	end
+	button.InputEnded:Connect(lift)
+	button.MouseLeave:Connect(lift)
+	button:GetPropertyChangedSignal("Visible"):Connect(lift)
 	button.Parent = parent
 	return button
 end
 
 -- The swap button's face: the other weapon inside two curved arrows. Returns a function that shows a weapon.
 local function swapFace(button: TextButton): (id: string) -> ()
-	local padding = button:FindFirstChildOfClass("UIPadding")
-	if padding then
-		padding:Destroy() -- it is there for a word
-	end
+	local face = button:FindFirstChild("Face") :: Frame
 	local ring = Instance.new("Frame")
 	ring.Name = "Arrows"
 	ring.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -121,10 +176,10 @@ local function swapFace(button: TextButton): (id: string) -> ()
 		head.TextScaled = true
 		head.Parent = ring
 	end
-	ring.Parent = button
+	ring.Parent = face
 	local pictures: { [string]: ViewportFrame } = {}
 	for _, id in WeaponConfig.Order do
-		local picture = WeaponPicture.new(id, button)
+		local picture = WeaponPicture.new(id, face)
 		picture.AnchorPoint = Vector2.new(0.5, 0.5)
 		picture.Position = UDim2.fromScale(0.5, 0.5)
 		picture.Size = UDim2.fromScale(0.7, 0.4)
@@ -183,9 +238,9 @@ function TouchControls.start()
 	pad.Parent = gui
 
 	local buttons: { [string]: GuiObject } = {
-		Fire = TouchControls.roundButton("Fire", pad, "FIRE", colors.Danger),
-		Jump = TouchControls.roundButton("Jump", pad, "JUMP", colors.Action),
-		Dodge = TouchControls.roundButton("Dodge", pad, "DODGE", colors.Curse),
+		Fire = TouchControls.roundButton("Fire", pad, "FIRE", colors.Danger, 3),
+		Jump = TouchControls.roundButton("Jump", pad, "JUMP", colors.Action, -4),
+		Dodge = TouchControls.roundButton("Dodge", pad, "DODGE", colors.Curse, 4),
 		Swap = TouchControls.roundButton("Swap", pad, "", colors.PanelLight),
 	}
 
