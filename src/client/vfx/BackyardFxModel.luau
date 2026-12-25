@@ -4,20 +4,36 @@
 
 local BackyardFxModel = {}
 
-BackyardFxModel.POP_SECONDS = 0.3 -- the flash when a piece acts
+BackyardFxModel.FLASH_SECONDS = 0.06 -- white, the moment a piece acts
+BackyardFxModel.SWEEP_SECONDS = 0.22 -- the burst wipes its warning off the floor
+BackyardFxModel.WAVE_STUDS = 1.7 -- the wall of water on the front of the sprinkler's sweep
 BackyardFxModel.DIP_STUDS = 0.5 -- how far a trampoline's mat sinks
 BackyardFxModel.SPRING_SECONDS = 0.7 -- how long the mat swings after the throw
+BackyardFxModel.HOOPS = 3 -- rings a throw shoots up
+BackyardFxModel.HOOP_SECONDS = 0.3
+BackyardFxModel.HOOP_GAP = 0.045 -- seconds between two hoops
 BackyardFxModel.SPLASH_SECONDS = 0.55 -- the sprinkler's water in the air
-BackyardFxModel.FOAM_SECONDS = 0.5 -- the gnome's foam, nozzle to the end
+BackyardFxModel.FOAM_SECONDS = 0.5 -- the gnome's foam, from the spray until it has shrunk away
 BackyardFxModel.SLICES = 5 -- the gnome's wedge, so tall cover can shorten part of it
+BackyardFxModel.EDGE = 0.13 -- studs of ink round a solid lump
 
 export type Slice = { from: number, to: number, length: number } -- degrees from the middle; studs
 export type Plate = "Off" | "Cooling" | "Ready"
--- Puff and Spray are particles; Drops and FoamPerSlice are solid lumps.
-export type Counts = { Puff: number, Drops: number, Spray: number, FoamPerSlice: number }
+-- Puff and Spray are particles; Drops and Foam are solid lumps, each with a second part for its ink edge.
+export type Counts = { Puff: number, Drops: number, Spray: number, Foam: number }
 
-local PHONE: Counts = table.freeze({ Puff = 10, Drops = 12, Spray = 8, FoamPerSlice = 3 })
-local FULL: Counts = table.freeze({ Puff = 16, Drops = 18, Spray = 14, FoamPerSlice = 5 })
+local PHONE: Counts = table.freeze({ Puff = 10, Drops = 11, Spray = 6, Foam = 11 })
+local FULL: Counts = table.freeze({ Puff = 16, Drops = 16, Spray = 12, Foam = 20 })
+
+-- Fast, then slow: 0 at 0, 1 at 1.
+local function ease(k: number): number
+	return 1 - (1 - math.clamp(k, 0, 1)) ^ 2.5
+end
+
+-- A fixed, uneven number in 0..1 for lump `i`, so no two fly alike and every client draws the same splash.
+local function vary(i: number, salt: number): number
+	return (i * 0.618034 + salt * 0.37) % 1
+end
 
 -- 0 at `from`, 1 at `at`: full exactly when the server acts.
 function BackyardFxModel.progress(from: number, at: number, now: number): number
@@ -27,12 +43,18 @@ function BackyardFxModel.progress(from: number, at: number, now: number): number
 	return math.clamp((now - from) / (at - from), 0, 1)
 end
 
--- How much of the flash is left: 1 at `at`, 0 before it and POP_SECONDS after it.
-function BackyardFxModel.pop(at: number, now: number): number
-	if now < at then
+-- How far the burst has wiped the floor clean, `since` seconds after the act: 0 the piece, 1 the edge.
+function BackyardFxModel.sweep(since: number): number
+	return ease(since / BackyardFxModel.SWEEP_SECONDS)
+end
+
+-- How high the wall of water on that sweep stands: up at once, flat soon after it reaches the edge.
+function BackyardFxModel.wave(since: number): number
+	if since < 0 then
 		return 0
 	end
-	return math.max(0, 1 - (now - at) / BackyardFxModel.POP_SECONDS)
+	local fallen = math.clamp((since - BackyardFxModel.SWEEP_SECONDS) / 0.12, 0, 1)
+	return BackyardFxModel.WAVE_STUDS * math.min(1, 0.4 + 8 * since) * (1 - fallen ^ 2)
 end
 
 -- Studs the mat is off its rest height: down to the throw, then a spring that dies out.
@@ -46,6 +68,17 @@ function BackyardFxModel.matOffset(steppedAt: number, launchesAt: number, now: n
 		return 0
 	end
 	return -BackyardFxModel.DIP_STUDS * math.cos(k * math.pi * 5) * (1 - k) ^ 2
+end
+
+-- Hoop `i` of a trampoline's throw: studs over the mat, radius as a share of the mat's, studs tall (0: not there).
+-- Each shoots up as high as the throw goes, closing in on the way, and thins away at the top.
+function BackyardFxModel.hoop(i: number, rise: number, since: number): (number, number, number)
+	local k = (since - (i - 1) * BackyardFxModel.HOOP_GAP) / BackyardFxModel.HOOP_SECONDS
+	if k < 0 or k >= 1 then
+		return 0, 1, 0
+	end
+	local up = ease(k)
+	return rise * up, 1 - 0.4 * up, 1.1 * (1 - k ^ 2)
 end
 
 -- The wedge in SLICES parts. `reach(degrees)` is how far the spray gets that way. A slice takes the longest of its two
@@ -65,9 +98,14 @@ function BackyardFxModel.slices(range: number, degrees: number, reach: (number) 
 	return slices
 end
 
--- A fixed, uneven number in 0..1 for lump `i`, so no two fly alike and every client draws the same splash.
-local function vary(i: number, salt: number): number
-	return (i * 0.618034 + salt * 0.37) % 1
+-- The slice that `degrees` from the middle falls in.
+function BackyardFxModel.sliceAt(slices: { Slice }, degrees: number): Slice
+	for _, slice in slices do
+		if degrees <= slice.to then
+			return slice
+		end
+	end
+	return slices[#slices]
 end
 
 -- Lump `i` of `n` of the sprinkler's water at `k` (0 the burst, 1 landed): its offset from the middle of the ring and
@@ -78,22 +116,55 @@ function BackyardFxModel.drop(i: number, n: number, radius: number, k: number): 
 	local reach = if up then 0.1 + 0.2 * vary(i, 1) else 0.5 + 0.35 * vary(i, 1)
 	local angle = (i + 0.7 * vary(i, 2)) * 2.4 -- the golden angle: spread evenly, never in a ring
 	local size = (if up then 1 + 0.6 * vary(i, 3) else 0.5 + 0.9 * reach) * (1 - k ^ 3)
-	local out = radius * reach * (1 - (1 - k) ^ 1.5)
+	local out = radius * reach * (1 - (1 - k) ^ 3)
 	local height = (if up then 20 + 8 * vary(i, 4) else 7 + 6 * vary(i, 4)) * k * (1 - k) + 1 - k
 	return Vector3.new(math.cos(angle) * out, height, math.sin(angle) * out), size
 end
 
--- Lump `i` of `n` in one slice of the gnome's foam at `k` (0 the spray, 1 over): studs along the slice, height over the
--- floor, size. They leave one after another, grow on the way and shrink away before the end of the slice.
-function BackyardFxModel.foam(i: number, n: number, length: number, k: number): (number, number, number)
-	local wait = (i - 1) / n * 0.4
-	local own = math.clamp((k - wait) / (1 - 0.4), 0, 1)
-	if own == 0 then
-		return 0, 0, 0
+-- Degrees from the middle of the wedge that lump `i` of the foam flies: spread evenly, never past a side.
+function BackyardFxModel.side(i: number, degrees: number): number
+	return degrees * 0.85 * (vary(i, 2) - 0.5)
+end
+
+-- Lump `i` of `n` of the foam, `since` seconds after the spray, where it can fly `length` studs: studs from the gnome,
+-- its middle's height over the floor, its size. They leave together and cover the whole lane in about 0.1 s, because the
+-- server hits everyone in it at the spray. Small near the nozzle, big far out; they land flat and shrink away.
+function BackyardFxModel.foam(i: number, n: number, length: number, since: number): (number, number, Vector3)
+	local share = (i - 0.5) / n
+	local out = ease(since / (0.12 + 0.05 * vary(i, 1)))
+	local gone = math.clamp((since - 0.24) / (BackyardFxModel.FOAM_SECONDS - 0.24), 0, 1)
+	local grown = math.min(1, 0.35 + 0.65 * since / 0.12) * (1 - gone ^ 2)
+	local flat = math.clamp((since - 0.12) / 0.1, 0, 1)
+	local size = Vector3.new(0.85 + 0.35 * flat, 0.85 - 0.4 * flat, 1.4 - 0.2 * flat)
+		* math.min((0.9 + 2.1 * share) * (0.8 + 0.4 * vary(i, 3)), length / 2)
+		* grown
+	local distance = math.min(length * (0.1 + 0.84 * share), length - size.Z / 2) * out
+	local height = 2.2 * (1 - out) + size.Y / 2 * out + out * (1 - out) * (1 + 2 * vary(i, 4))
+	return distance, height, size
+end
+
+-- The ink edge of a lump: a bigger dark egg, pushed away from `eye` until it meets the lump's outline from behind, so
+-- only its rim shows. Size zero when the eye is almost on the lump, where the rim would fill the screen.
+function BackyardFxModel.outline(cframe: CFrame, size: Vector3, eye: Vector3): (CFrame, Vector3)
+	local half = size / 2
+	local away = cframe.Position - eye
+	local distance = away.Magnitude
+	local thinnest = math.min(half.X, half.Y, half.Z)
+	if distance < 0.01 or thinnest < 0.025 then
+		return cframe, Vector3.zero
 	end
-	local grown = (0.7 + 1.9 * own) * (0.75 + 0.5 * vary(i, 5))
-	local size = math.min(grown, length / 2) * math.min(1, (1 - own) / 0.2)
-	return (length - size / 2) * own, 2.2 - 0.9 * own, size
+	-- Worked out where the lump is a ball of radius 1: the eye is `1 / near` away, the dark ball `grow` as big (squared).
+	local perStud = (cframe:VectorToObjectSpace(away / distance) / half).Magnitude
+	local near = 1 / (distance * perStud)
+	local grow = (1 + BackyardFxModel.EDGE / thinnest) ^ 2
+	local room = 1 - grow * near ^ 2
+	if room < 0.4 then
+		return cframe, Vector3.zero
+	end
+	local more = grow - 1
+	local behind = (near * more + math.sqrt((near * more) ^ 2 + room * more)) / room / perStud
+	local bigger = (size + Vector3.one * 2 * BackyardFxModel.EDGE) * (1 + behind / distance)
+	return cframe + away / distance * behind, bigger
 end
 
 -- The foam bubble on the gnome's nozzle, by how far the warning is.
