@@ -287,16 +287,18 @@ end)
 describe("LauncherGooModel.drop", function()
 	it("never reaches past the server's ring", function()
 		for i = 1, Goo.DROPS do
+			local reach = 0
 			for step = 0, 120 do
 				local blob = Goo.drop(i, step / 100, true, false, 1)
-				expect(if blob then ballReach(blob) else 0).toBeLessThanOrEqual(RADIUS)
+				reach = math.max(reach, if blob then ballReach(blob) else 0)
 			end
+			expect(reach).toBeLessThanOrEqual(RADIUS)
 		end
 	end)
 
 	it("is drawn out along its path, more the faster it goes, not hung upright like an egg", function()
 		for i = 1, Goo.DROPS do
-			local longest, shortest = 0, math.huge
+			local longest, shortest, worst = 0, math.huge, 1
 			for step = 80, 660 do
 				local blob = Goo.drop(i, step / 1000, true, false, 1) :: any
 				local later = Goo.drop(i, step / 1000 + 0.001, true, false, 1) :: any
@@ -304,11 +306,12 @@ describe("LauncherGooModel.drop", function()
 					break -- on the floor
 				elseif blob then
 					local path = (later.offset - blob.offset).Unit
-					expect(blob.along:Dot(path)).toBeGreaterThan(0.99)
+					worst = math.min(worst, blob.along:Dot(path))
 					local long = blob.size.Z / blob.size.X
 					longest, shortest = math.max(longest, long), math.min(shortest, long)
 				end
 			end
+			expect(worst).toBeGreaterThan(0.99)
 			expect(longest).toBeGreaterThan(shortest * 1.2)
 		end
 	end)
@@ -340,14 +343,15 @@ describe("LauncherGooModel.drop", function()
 
 	it("hits the floor flat: the turned pear never stands up on it", function()
 		for i = 1, Goo.DOLLOPS do
-			local landed: any = nil
+			local landed: any, tallest = nil, 0 -- as a share of its narrower side
 			for step = 80, 1200 do
 				local blob = Goo.drop(i, step / 1000, true, false, 1) :: any
 				if blob and blob.along.Y == 0 then
 					landed = landed or blob
-					expect(blob.size.Y).toBeLessThan(math.min(blob.size.X, blob.size.Z))
+					tallest = math.max(tallest, blob.size.Y / math.min(blob.size.X, blob.size.Z))
 				end
 			end
+			expect(tallest).toBeLessThan(1)
 			expect(landed.size.Y).toBeLessThan(landed.size.X * 0.6)
 		end
 	end)
@@ -368,17 +372,19 @@ describe("LauncherGooModel.drop", function()
 
 	it("moves smoothly from tearing off to the floor", function()
 		for i = 1, Goo.DROPS do
-			local before: any = nil
+			local before: any, moved, changed = nil, 0, 0
 			for step = 0, 1200 do
 				local blob = Goo.drop(i, step / 1000, true, false, 1) :: any
 				if before and blob then
-					expect((blob.offset - before.offset).Magnitude).toBeLessThan(0.1)
+					moved = math.max(moved, (blob.offset - before.offset).Magnitude)
 					if (before.along.Y == 0) == (blob.along.Y == 0) then -- hitting the floor is one hard change, see below
-						expect((spans(blob) - spans(before)).Magnitude).toBeLessThan(0.1)
+						changed = math.max(changed, (spans(blob) - spans(before)).Magnitude)
 					end
 				end
 				before = blob
 			end
+			expect(moved).toBeLessThan(0.1)
+			expect(changed).toBeLessThan(0.1)
 		end
 	end)
 
@@ -396,10 +402,12 @@ describe("LauncherGooModel.drop", function()
 	it("grows its blob out of the floor when it isn't shown flying, and under Reduced Motion", function()
 		for _, calm in { false, true } do
 			for i = 1, Goo.DROPS do
+				local highest = 0
 				for step = 0, 120 do
 					local blob = Goo.drop(i, step / 100, calm, calm, 1)
-					expect(if blob then blob.offset.Y else 0).toBeCloseTo(0, 5)
+					highest = math.max(highest, if blob then math.abs(blob.offset.Y) else 0)
 				end
+				expect(highest).toBeCloseTo(0, 5)
 			end
 			local shown, flown = Goo.drop(1, 1.2, calm, calm, 1) :: any, Goo.drop(1, 1.2, true, false, 1) :: any
 			expect((shown.offset - flown.offset).Magnitude).toBeCloseTo(0, 5)
