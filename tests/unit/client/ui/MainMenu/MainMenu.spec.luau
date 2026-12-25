@@ -304,6 +304,25 @@ describe("MainMenu", function()
 		end
 	end)
 
+	it("lets the tag, badge or button set the size of its word on a big screen, not a limit made for phones", function()
+		MainMenu.applyScale(menu, Vector2.new(1920, 1080))
+		local s = menu.scale.Scale
+		local function most(word: Instance): number
+			return (word:FindFirstChildOfClass("UITextSizeConstraint") :: UITextSizeConstraint).MaxTextSize
+		end
+		expect(most(menu.playerName)).toBeGreaterThanOrEqual(menu.badge.Size.Y.Offset * menu.playerName.Size.Y.Scale * s)
+		for _, card in menu.cards do
+			local face = card.holder:FindFirstChild("Card") :: TextButton
+			expect(most(face:FindFirstChild("Detail") :: TextLabel)).toBeGreaterThanOrEqual(36)
+			if card.play then
+				expect(most(card.play.button)).toBeGreaterThanOrEqual(72)
+			else
+				local tag = face:FindFirstChild("Soon") :: Frame
+				expect(most(tag:FindFirstChild("Word") :: TextLabel)).toBeGreaterThanOrEqual(tag.Size.Y.Offset * s)
+			end
+		end
+	end)
+
 	it("resizes the mode cards with the window, not only between phone and PC", function()
 		MainMenu.applyScale(menu, Vector2.new(1024, 768))
 		local small = menu.cards[1].holder.Size.X.Offset
