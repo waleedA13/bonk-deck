@@ -27,6 +27,8 @@ local CARD_RADIUS = UDim.new(0.115, 0) -- the tray art's own corner
 -- All player-facing words in one place for translation; map names come from the map's `DisplayName`.
 local WORDS = table.freeze({
 	title = "NEXT MAP?",
+	decided = "NEXT MAP",
+	tie = "TIE!",
 	versus = "VS",
 	next = "NEXT!",
 })
@@ -48,6 +50,7 @@ export type Screen = {
 	gui: ScreenGui,
 	backdrop: ScreenGui, -- its own gui: the dim runs under the top bar and notches, the cards stay clear of them
 	cards: { Card },
+	title: TextLabel,
 	timer: TextLabel,
 	clock: GuiObject,
 	versus: GuiObject,
@@ -200,7 +203,6 @@ function MapVoteScreen.new(parent: Instance, onTap: (slot: number) -> (), reduce
 	local dim = Instance.new("Frame")
 	dim.Name = "Dim"
 	dim.BackgroundColor3 = Color3.new(1, 1, 1) -- the gradient's colours show as they are
-	dim.BackgroundTransparency = 0.12
 	dim.BorderSizePixel = 0
 	dim.Size = UDim2.fromScale(1, 1)
 	dim.Active = true -- swallows taps meant for the world under it
@@ -224,7 +226,6 @@ function MapVoteScreen.new(parent: Instance, onTap: (slot: number) -> (), reduce
 	local title = UiKit.label("Title", gui, 64)
 	title.TextColor3 = GOLD
 	place(title, 0.5, 0.07, 0.6, 0.1)
-	title.Text = WORDS.title
 
 	local clock, clockHolder = UiKit.sticker("Timer", gui, Color3.new(1, 1, 1), UDim.new(0.5, 0))
 	place(clockHolder, 0.5, 0.18, 0.12, 0.12)
@@ -264,6 +265,7 @@ function MapVoteScreen.new(parent: Instance, onTap: (slot: number) -> (), reduce
 		gui = gui,
 		backdrop = backdrop,
 		cards = cards,
+		title = title,
 		timer = timer,
 		clock = clockHolder,
 		versus = versus,
@@ -273,19 +275,19 @@ function MapVoteScreen.new(parent: Instance, onTap: (slot: number) -> (), reduce
 	}
 end
 
--- Every picture a vote can show, for the controller to load ahead: labels, because preloading a bare id fails
--- (CardArt). A map with its own `Icon` isn't known until the vote opens.
-function MapVoteScreen.pictures(screen: Screen): { Instance }
-	local pictures: { Instance } = {}
+-- Every picture a vote can show, once each, for the controller to get ready ahead. A map with its own `Icon` isn't
+-- known until the vote opens.
+function MapVoteScreen.pictures(screen: Screen): { string }
+	local pictures: { string } = {}
 	for _, object in screen.gui:GetDescendants() do
-		if object:IsA("ImageLabel") and object.Image ~= "" then
-			table.insert(pictures, object)
+		if object:IsA("ImageLabel") and object.Image ~= "" and not table.find(pictures, object.Image) then
+			table.insert(pictures, object.Image)
 		end
 	end
 	for _, id in MapVoteArt.Maps do
-		local label = Instance.new("ImageLabel")
-		label.Image = id
-		table.insert(pictures, label)
+		if not table.find(pictures, id) then -- a card still holds the last vote's
+			table.insert(pictures, id)
+		end
 	end
 	return pictures
 end
@@ -324,6 +326,7 @@ function MapVoteScreen.show(screen: Screen, vote: MapVoteModel.Vote)
 			tween(card.scale, 0.45 + slot * 0.08, Enum.EasingStyle.Back, { Scale = 1 })
 		end
 	end
+	screen.title.Text = WORDS.title
 	screen.clock.Visible = true
 	screen.versus.Visible = true
 	screen.stamp.Visible = false
@@ -363,16 +366,17 @@ function MapVoteScreen.seconds(screen: Screen, left: number)
 	screen.timer.Text = tostring(left)
 end
 
--- The vote closed: the winner grows in gold with the NEXT! banner, the other card dims. No winner (the map that
--- loaded wasn't on the cards) dims nothing.
+-- The vote closed: the winner grows in gold with the NEXT! banner, the other card dims, and the title says when it
+-- was a tie (else the winner has no more votes than the card beside it, with no reason given).
 function MapVoteScreen.reveal(screen: Screen, vote: MapVoteModel.Vote)
 	MapVoteScreen.counts(screen, vote, true)
+	screen.title.Text = if MapVoteModel.tied(vote) then WORDS.tie else WORDS.decided
 	screen.clock.Visible = false
 	screen.versus.Visible = false
 	for slot, card in screen.cards do
 		card.button.Interactable = false
 		local won = vote.winner == slot
-		card.dim.Visible = vote.winner ~= nil and not won
+		card.dim.Visible = not won
 		if won then
 			card.you.Visible = false -- the banner lands where the face sits
 			card.stroke.Color = GOLD
