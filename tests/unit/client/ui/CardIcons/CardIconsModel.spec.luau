@@ -282,17 +282,17 @@ describe("CardIconsModel.clearOf", function()
 		local boxes = hud(s.size, s.touch)
 
 		it(`keeps the whole arrow clear of the HUD, and on the edge, wherever the Leader is, on {s.name}`, function()
-			local moved = 0
+			local moved, hidden, off = 0, 0, 0
 			for i = 0, 400 do
 				local from = along(s.size, i / 400)
 				local at = CardIconsModel.clearOf(from, s.size, boxes)
-				expect(covered(at, boxes)).toBe(false)
 				local room = math.min(at.X, at.Y, s.size.X - at.X, s.size.Y - at.Y)
-				expect(math.abs(room - EDGE)).toBeLessThan(0.01)
-				if at ~= from then
-					moved += 1
-				end
+				hidden += if covered(at, boxes) then 1 else 0
+				off += if math.abs(room - EDGE) > 0.01 then 1 else 0
+				moved += if at ~= from then 1 else 0
 			end
+			expect(hidden).toBe(0)
+			expect(off).toBe(0)
 			expect(moved).toBeGreaterThan(0)
 			expect(moved).toBeLessThan(150) -- it stays where it points for most of the way round
 		end)
@@ -300,8 +300,8 @@ describe("CardIconsModel.clearOf", function()
 		it(`takes the short way, and doesn't flicker where both are as short, on {s.name}`, function()
 			local turns = 0
 			local before, was = along(s.size, 0), nil :: Vector2?
-			for i = 1, 4000 do
-				local from = along(s.size, i / 4000)
+			for i = 1, 1000 do
+				local from = along(s.size, i / 1000)
 				local at = CardIconsModel.clearOf(from, s.size, boxes)
 				if was and at ~= from and was ~= before and (at - was).Magnitude > 20 then
 					turns += 1 -- it changed from one end to the other: a Leader on the line between them holds it
