@@ -10,8 +10,6 @@ local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local Packs = StarterPlayer.StarterPlayerScripts.Client.ui.Packs
 local PacksModel = require(Packs.PacksModel)
 local PacksScreen = require(Packs.PacksScreen)
-local PacksTimeline = require(Packs.PacksTimeline)
-local PacksTiming = require(Packs.PacksTiming)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -46,16 +44,22 @@ local function drawn(screen: PacksScreen.Screen, object: GuiObject, size: Vector
 	return { left = from.X, top = from.Y, right = to.X, bottom = to.Y }
 end
 
--- The screen `t` seconds into opening a pack of Goated cards, into its last card's reveal or into the summary. The
--- cards are plain frames: PacksScreen.reveal needs a player, for Meme Mode.
-local function at(t: number, part: "Vend" | "Reveal" | "Summary", reducedMotion: boolean?): PacksScreen.Screen
-	local goated = ""
+-- The screen `t` seconds into opening a pack, into its last card's reveal or into the summary: two Mid cards and a
+-- Goated one, or three cards of `only`. The cards are plain frames: PacksScreen.reveal needs a player, for Meme Mode.
+local function at(
+	t: number,
+	part: "Vend" | "Reveal" | "Summary",
+	reducedMotion: boolean?,
+	only: string?
+): PacksScreen.Screen
+	local ids: { [string]: string } = {}
 	for _, card in Cards.all() do
-		goated = if card.rarity == "Goated" then card.id else goated
+		ids[card.rarity] = card.id
 	end
 	local screen, cards = build(), {}
 	for i, slot in screen.slots do
-		cards[i] = { cardId = goated, level = 1, new = true, brainCells = 0 }
+		local rarity = only or (if i == #screen.slots then "Goated" else "Mid")
+		cards[i] = { cardId = ids[rarity], level = 1, new = true, brainCells = 0 }
 		slot.shown, slot.face = PacksModel.reveal(cards[i]), Instance.new("Frame")
 	end
 	local clock = PacksModel.clock(cards)
@@ -67,15 +71,19 @@ local function at(t: number, part: "Vend" | "Reveal" | "Summary", reducedMotion:
 	return screen
 end
 
--- Where the summary's third card is drawn, `t` seconds in: the one nearest to X. Its place is read from the screen, its
--- size from the timing (a real card brings its own UIScale).
+-- A summary card's size in stage px: a real card brings its own UIScale of 2.4.
+local function cardSize(screen: PacksScreen.Screen, i: number): Vector2
+	local face = assert(screen.slots[i].face, "every card has a face")
+	return Vector2.new(face.Size.X.Offset, face.Size.Y.Offset) * 2.4
+end
+
+-- Where the summary's third card is drawn, `t` seconds in: the best one, and the one nearest to X.
 local function lastCard(screen: PacksScreen.Screen, t: number, size: Vector2): Drawn
 	local clock = assert(screen.clock, "a pack is open")
 	screen.startedAt = os.clock() - clock.summary - t
 	PacksScreen.step(screen)
 	local face = assert(screen.slots[3].face, "the third card has a face")
-	local pose = PacksTimeline.sample(PacksTiming.Summary, t, 0).Face3
-	local wide = Vector2.new(512 * pose.sx, 720 * pose.sy)
+	local wide = cardSize(screen, 3)
 	local from = Vector2.new(face.Position.X.Offset, face.Position.Y.Offset) - wide / 2
 	from = (from - STAGE / 2) * screen.scale.Scale + size / 2
 	local to = from + wide * screen.scale.Scale
@@ -189,6 +197,33 @@ describe("PacksScreen.step", function()
 		local grown = wide(0.5, false)
 		expect(wide(0, false) < grown).toBe(true)
 		expect(wide(0, true)).toBe(grown)
+	end)
+
+	it("makes the pack's one best card stand out in the summary, at once with Reduce Motion", function()
+		for _, reducedMotion in { false, true } do
+			local screen = at(if reducedMotion then 0 else 0.5, "Summary", reducedMotion)
+			local best, other = cardSize(screen, 3), cardSize(screen, 2)
+			expect(best.X / other.X).toBeCloseTo(1.05, 1.5)
+			local face = assert(screen.slots[3].face, "the third card has a face")
+			local beside = assert(screen.slots[2].face, "the second card has a face")
+			expect(beside.Position.Y.Offset - face.Position.Y.Offset).toBe(22)
+			local sheet = screen.sheet
+			expect(sheet.Visible and sheet.ZIndex < face.ZIndex).toBe(true)
+			expect(sheet.Size.X.Offset > best.X and sheet.Size.Y.Offset > best.Y).toBe(true)
+			expect(screen.slots[3].tag.Position.X.Offset).toBe(face.Position.X.Offset)
+		end
+		local start = at(0, "Summary")
+		expect(start.sheet.Visible).toBe(false)
+		expect(cardSize(start, 3)).toEqual(cardSize(start, 2))
+	end)
+
+	it("lets no card stand out where the two best are equal, nor before the summary", function()
+		for _, only in { "Mid", "Goated" } do
+			local screen = at(0.5, "Summary", false, only)
+			expect(screen.sheet.Visible).toBe(false)
+			expect(cardSize(screen, 3)).toEqual(cardSize(screen, 2))
+		end
+		expect(at(2, "Reveal").sheet.Visible).toBe(false)
 	end)
 
 	it("puts the cards away at once with Reduce Motion", function()

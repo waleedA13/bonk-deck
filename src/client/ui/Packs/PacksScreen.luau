@@ -61,6 +61,10 @@ local TAG = { top = 835, w = 330, h = 100, words = 0.5 } -- `words` is the share
 local CLOSE = { x = 0, y = 0, w = 132, h = 126, margin = 12 } -- in the screen's corner, clear of a card at its biggest
 local AIR = 40 -- the whole summary stands this much higher where there is room, or its buttons touch the screen's edge
 local RISE = 0.2 -- seconds the cards take to make room, as long as they swell
+-- The pack's one best card stands bigger and higher than the others. It grows away from X: its right edge stays put.
+local BEST = { grow = 0.05, raise = 22, left = 13 }
+-- The gold sheet behind it comes out as it settles, cut a little crooked: the corner by X leans away from X.
+local SHEET = { hidden = -12, past = 6, tilt = -2, line = 5, seconds = 0.16 }
 
 -- Cells of the Plates picture, and of Emblems and Stickers.
 local GOLD, NAVY = 0, 2 -- each is followed by its pressed cell
@@ -145,6 +149,7 @@ export type Screen = {
 	reflection: ImageLabel, -- the card's back in the floor, until it turns
 	cracks: Frame,
 	slots: { Slot },
+	sheet: Frame, -- behind the summary's best card
 	sticker: ImageLabel,
 	stickerWord: TextLabel,
 	track: Frame,
@@ -581,6 +586,12 @@ function PacksScreen.new(
 	for i = 1, SLOTS do
 		table.insert(slots, buildSlot(stage, i))
 	end
+	local sheet = box("Sheet", stage, 6, Colors.Action)
+	corner(sheet, UDim.new(0, 10))
+	local ink = Instance.new("UIStroke")
+	ink.Color = Colors.Ink
+	ink.Thickness = SHEET.line
+	ink.Parent = sheet
 
 	local reflection = picture("Reflection", stage, PacksArt.CardBack, 9)
 	reflection.AnchorPoint = Vector2.new(0.5, 0)
@@ -657,6 +668,7 @@ function PacksScreen.new(
 		reflection = reflection,
 		cracks = cracks,
 		slots = slots,
+		sheet = sheet,
 		sticker = sticker,
 		stickerWord = stickerWord,
 		track = track,
@@ -1007,7 +1019,34 @@ local function drawCards(screen: Screen, phase: string, poses: Poses, flip: numb
 			slot.halo.ImageTransparency = halo.transparency
 		end
 		slot.tag.Visible = phase == "Summary" and card ~= nil and card.Visible
+		if slot.tag.Visible and face then
+			slot.tag.Position = UDim2.fromOffset(CENTER.X + face.x, slot.tag.Position.Y.Offset)
+		end
 	end
+end
+
+-- Whether the last card is rarer than the one before it: cards lie in reveal order, so it is the only best one.
+local function standsOut(slots: { Slot }): boolean
+	local last, before = slots[SLOTS].shown, slots[SLOTS - 1].shown
+	return last ~= nil and before ~= nil and last.tier ~= before.tier
+end
+
+-- `t` seconds into the summary the pack's best card is bigger and higher, with the sheet behind it.
+local function drawBest(screen: Screen, face: Pose, halo: Pose, t: number)
+	local grown = math.sin(math.min(t / RISE, 1) * math.pi / 2)
+	for _, pose in { face, halo } do
+		pose.sx *= 1 + BEST.grow * grown
+		pose.sy *= 1 + BEST.grow * grown
+		pose.x -= BEST.left * grown
+		pose.y -= BEST.raise * grown
+	end
+	local sheet = screen.sheet
+	local out = math.clamp((t - RISE) / SHEET.seconds, 0, 1)
+	sheet.Visible = out > 0 and face.transparency < 0.5
+	local past = 2 * (SHEET.hidden + (SHEET.past - SHEET.hidden) * out)
+	sheet.Position = UDim2.fromOffset(CENTER.X + face.x, CENTER.Y + face.y)
+	sheet.Size = UDim2.fromOffset(CARD.X * face.sx + past, CARD.Y * face.sy + past)
+	sheet.Rotation = face.rotation + SHEET.tilt * out
 end
 
 -- The sticker slams on every card (NEW, LEVEL 3, or the Brain Cells of a maxed copy); the bar only on a level up.
@@ -1102,6 +1141,11 @@ local function draw(screen: Screen, elapsed: number)
 				end
 			end
 		end
+	end
+	screen.sheet.Visible = false
+	local bestFace: Pose?, bestHalo: Pose? = poses[`Face{SLOTS}`], poses[`Halo{SLOTS}`]
+	if phase == "Summary" and bestFace and bestHalo and standsOut(screen.slots) then
+		drawBest(screen, bestFace, bestHalo, t)
 	end
 	drawLayers(screen, poses, accent, phase == "Flip")
 	PacksMachine.draw(screen.machine, poses, accent, os.clock() % 600, screen.reducedMotion)
