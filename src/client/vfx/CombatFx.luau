@@ -8,7 +8,7 @@
 -- picture (the headshot's spark) brings its own colours.
 -- Cheap by construction: two fixed pools (VfxPool), bursts only, short lives, the phone budget (VfxBudget), and
 -- the worst case (every rig busy at full quality) is under the phone's live-particle cap (spec).
--- Particles use the engine's default sprite; a soft foam or square confetti texture is a later upload.
+-- Foam and puffs use a soft sprite of the engine, confetti our outlined star, the flashes the engine's default sprite.
 -- Spec: tests/unit/client/vfx/CombatFx.spec.luau
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -68,9 +68,11 @@ local FADE = NumberSequence.new({
 	NumberSequenceKeypoint.new(1, 1),
 })
 
+-- Little stars with an ink edge, which reads on the cream floor. The engine's default sparkle in ink looked like hairs.
 local function confetti(name: string, color: Color3, count: number): Burst
 	return {
 		name = name,
+		image = "HeadStar",
 		count = count,
 		lifetime = NumberRange.new(0.35, 0.5),
 		colors = { color },
@@ -89,7 +91,7 @@ local function confetti(name: string, color: Color3, count: number): Burst
 end
 
 -- A soft round puff that ships with the engine (no upload, no licence), so foam reads as foam, not the default
--- sparkle. A custom foam and confetti texture replaces it later.
+-- sparkle. A custom foam texture replaces it later.
 CombatFx.SOFT_SPRITE = "rbxasset://textures/particles/smoke_main.dds"
 -- The heavy hit's anime layers (#23) use the engine's own star and shock-ring sprites until the drawn textures
 -- (hit_star_flipbook, impact_ring) are approved and uploaded.
@@ -225,8 +227,7 @@ local Recipes: { [string]: Recipe } = {
 			},
 			confetti("Sky", W.SkyTable, 3),
 			confetti("Berry", W.BerryMilk, 3),
-			confetti("Butter", W.ButterWall, 3),
-			confetti("Ink", UiStyle.Colors.Ink, 4), -- dark flecks so the burst still reads on the cream floor (2 on touch)
+			confetti("Butter", W.ButterWall, 4),
 		},
 	} :: Recipe,
 	-- Noodle Sniper and the 2x last noodle (#23): played on top of Hit. An anime impact frame in three values: a
