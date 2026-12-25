@@ -172,6 +172,7 @@ end)
 
 describe("BotService with hands on", function()
 	local me, pal = fakePlayer(ME, "CapyBaraBa"), fakePlayer(PAL, "Forge")
+	local dealt: { string } = {} -- the 3 cards ME saw before going to the menu
 
 	it("fills the match with bots that play their cards as they spawn", function()
 		press(me, true)
@@ -195,6 +196,7 @@ describe("BotService with hands on", function()
 		expect(RoundService.phase()).toBe("Draft")
 		local before, held = inMatch(), cardsOf(ME)
 		expect(#held).toBe(FIRST + LATER)
+		dealt = table.move(held, FIRST + 1, FIRST + LATER, 1, {})
 		expect(press(me, false)).toBe("Leave")
 		local new = added(before, inMatch())
 		expect(#new).toBe(1)
@@ -203,12 +205,12 @@ describe("BotService with hands on", function()
 		expect(HandService.handOf(ME)).toBeNil()
 	end)
 
-	it("deals 3 to a player back from the menu, and drops the hand of the bot that made room", function()
+	it("gives a player back from the menu the same 3, and drops the hand of the bot that made room", function()
 		local before = inMatch()
 		expect(press(me, true)).toBe("Join")
 		nextPhase()
 		expect(RoundService.phase()).toBe("Round")
-		expect(#cardsOf(ME)).toBe(LATER)
+		expect(cardsOf(ME)).toEqual(dealt)
 		expect(characterOf(ME)).toBe("HotSpring")
 		local gone = added(inMatch(), before)
 		expect(#gone).toBe(1)
@@ -227,12 +229,17 @@ describe("BotService with hands on", function()
 		expect(HandService.handOf(ME)).toBeNil()
 	end)
 
-	it("keeps the hand for the bot when the player leaves the server, and deals 3 on a rejoin", function()
+	it("keeps the hand for the bot when the player leaves the server, and gives the same 3 on a rejoin", function()
 		expect(press(me, true)).toBe("Join") -- someone has to stay for a takeover
+		for _, id in cardsOf(PAL) do
+			HandService.play(PAL, id) -- makes room, so all 3 new cards fit in the hand
+		end
+		local kept = #cardsOf(PAL)
 		nextPhase()
 		expect(RoundService.phase()).toBe("Draft")
 		expect(HandService.handOf(ME)).toBeNil() -- no deal between rounds: theirs comes at the round start
 		local before, held = inMatch(), cardsOf(PAL)
+		expect(#held).toBe(kept + LATER)
 		pal.Parent = nil
 		assert(serverLeft, "HandService listens for leavers")(pal) -- the hands hear of it before the round loop does
 		RoundService.playerLeaving(PAL)
@@ -246,7 +253,7 @@ describe("BotService with hands on", function()
 		nextPhase()
 		expect(RoundService.phase()).toBe("Round")
 		expect(#cardsOf(ME)).toBe(LATER)
-		expect(#cardsOf(PAL)).toBe(LATER)
+		expect(cardsOf(PAL)).toEqual(table.move(held, kept + 1, kept + LATER, 1, {}))
 		expect(characterOf(PAL)).toBe("PaperPlateArmor")
 	end)
 end)
