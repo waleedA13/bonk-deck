@@ -290,7 +290,7 @@ describe("AwardsMotion's way out", function()
 		end
 		expect(AwardsMotion.leave(0.17, "Fold")).toBeGreaterThan(0.6)
 		expect(AwardsMotion.leave(0.17, "Sweep")).toBeLessThan(0.1)
-		expect(AwardsMotion.shell(5.7, 0.2)).toBe(0)
+		expect(AwardsMotion.shell(5.7, 0.3)).toBe(0)
 	end)
 end)
 

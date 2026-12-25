@@ -66,7 +66,7 @@ end
 
 -- How far below its place the whole screen is, in screen heights. `left`: seconds to its end.
 function AwardsMotion.shell(t: number, left: number): number
-	return 1 - ease(t, 0, 0.12, Style.Quart, Out) + ease(-left, -0.17, 0.15, Style.Quad, In)
+	return 1 - ease(t, 0, 0.12, Style.Quart, Out) + ease(-left, -0.27, 0.25, Style.Quad, In)
 end
 
 -- The giant card: how far above its place (in stage heights), its extra tilt, its size, and how flat it is pressed.

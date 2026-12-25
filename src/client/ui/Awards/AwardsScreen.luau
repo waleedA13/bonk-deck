@@ -51,6 +51,7 @@ local STARS = {
 -- Of the width of the winner's head: the crown's picture, and the room over the head it needs.
 local CROWN, CROWN_ROOM = 1.6, 1.05
 local EDGE, EDGE_COPIES = 0.01, 8 -- the white edge round the winner, a share of the picture's height
+local EDGE_PX = 4 -- but at least this wide: dark skins need it on a phone
 local PORTRAIT = 0.4 -- the round picture of a winner who already left, a share of the same height
 
 local BRAINS, BRAIN_STEP, BRAIN_FLIGHT = 3, 0.08, 0.24 -- that fly into the counter, seconds between two, and in the air
@@ -429,10 +430,10 @@ end
 -- shares of the picture's height, and how far it tilts it.
 type Dance = (t: number, out: number) -> (number, number, number)
 
--- Stands a copy of `body` in `view`, posed, from the feet up to where the crown goes. Returns how far down the
+-- Stands a copy of `body` in `view`, `height` px high, posed, from the feet up to where the crown goes. Returns how far down the
 -- picture the top of the head is and how wide the head is, both a share of its height, and what makes it dance; nil
 -- when there is no whole character to copy.
-local function stand(view: ViewportFrame, body: Model): (number?, number, Dance?)
+local function stand(view: ViewportFrame, height: number, body: Model): (number?, number, Dance?)
 	local archivable = body.Archivable
 	body.Archivable = true
 	local copy = body:Clone()
@@ -491,7 +492,7 @@ local function stand(view: ViewportFrame, body: Model): (number?, number, Dance?
 	view.CurrentCamera = camera
 	local eye = camera.CFrame.Position
 	local seen = 2 * distance * math.tan(math.rad(15)) -- studs from the picture's top to its bottom
-	sticker(view, copy, eye, EDGE * seen, rig)
+	sticker(view, copy, eye, math.max(EDGE, EDGE_PX / height) * seen, rig)
 	local headTop = 0.5 - (crown - focus.Y) / seen
 	if not rig then
 		return headTop, head.Size.X / seen, nil
@@ -601,7 +602,7 @@ local function drawWinner(scene: Scene, mvp: AwardRules.StatLine?)
 	local model = if mvp then Fighters.find(mvp.id) else nil
 	local headTop: number?, headWidth, dance = nil, 0, nil :: Dance?
 	if model then
-		headTop, headWidth, dance = stand(view, model)
+		headTop, headWidth, dance = stand(view, h, model)
 	end
 	if not headTop then
 		local headshot = if mvp

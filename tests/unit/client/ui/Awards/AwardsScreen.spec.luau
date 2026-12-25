@@ -388,6 +388,28 @@ describe("AwardsScreen", function()
 		moving:hide()
 	end)
 
+	it("grows every piece from its middle, so no number jumps sideways as it lands", function()
+		local moving, at, body = open("levelUp")
+		at(3)
+		for _, scale in body:GetDescendants() do
+			if scale:IsA("UIScale") then
+				local piece = scale.Parent :: GuiObject
+				expect(`{piece.Name} {piece.AnchorPoint}`).toBe(`{piece.Name} {Vector2.new(0.5, 0.5)}`)
+			end
+		end
+		moving:hide()
+	end)
+
+	it("has no crown to feel when nobody won", function()
+		local moving, at = open("noAwards")
+		at(AwardsMotion.HIT - 0.01)
+		local before = moving._burst.Size.X.Offset
+		at(AwardsMotion.HIT + 0.02)
+		expect(moving._burst.Size.X.Offset).toBeLessThanOrEqual(before)
+		expect(moving._burst.Position.Y.Offset).toBe(0)
+		moving:hide()
+	end)
+
 	it("rolls up over the fight, folds and sweeps the hand off, and drops out whole", function()
 		local moving, at, body = open("full")
 		local under, root = moving._under, moving._root
@@ -416,7 +438,7 @@ describe("AwardsScreen", function()
 			expect(card.Position.X.Offset - card.Size.X.Offset / 2).toBeGreaterThanOrEqual(PHONE.X)
 		end
 		expect(find(body, "Signs").Position.Y.Offset).toBeLessThanOrEqual(-0.4 * PHONE.Y)
-		expect(under.Position.Y.Offset).toBeLessThan(0.1 * PHONE.Y)
+		expect(under.Position.Y.Offset).toBeLessThan(0.25 * PHONE.Y) -- on its way: no empty wall
 		leave(0) -- its last moment
 		expect(under.Position.Y.Offset).toBeGreaterThanOrEqual(PHONE.Y)
 		expect(root.Position).toEqual(under.Position)
