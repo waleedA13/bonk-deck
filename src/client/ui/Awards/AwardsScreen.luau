@@ -48,8 +48,10 @@ local STARS = {
 	{ 0.6, 0.93, 0.05 },
 	{ 0.55, 0.08, 0.035 },
 }
--- Of the width of the winner's head: the crown's picture, and the room over the head it needs.
+-- Of the width of the winner's head: the crown's picture, the room over the head it needs, and where its foot is: under
+-- the top of the head, and in front of its middle, so the band stays off the eyes when the head tips back.
 local CROWN, CROWN_ROOM = 1.6, 1.05
+local CROWN_DEEP, CROWN_FRONT = 0.4, 0.33
 local EDGE, EDGE_COPIES = 0.01, 8 -- the white edge round the winner, a share of the picture's height
 local EDGE_PX = 4 -- but at least this wide: dark skins need it on a phone
 local PORTRAIT = 0.4 -- the round picture of a winner who already left, a share of the same height
@@ -435,14 +437,13 @@ local function sticker(view: ViewportFrame, copy: Model, eye: Vector3, width: nu
 	end
 end
 
--- Moves the winner to `t` and `out`. Returns how far that takes the crown's place on the head, right and down, as
--- shares of the picture's height, and how far it tilts it.
+-- Moves the winner to `t` and `out`. Returns where the crown's foot is then, right of the picture's middle and down from
+-- its top, as shares of the picture's height, and how far the head tilts from the calm pose.
 type Dance = (t: number, out: number) -> (number, number, number)
 
--- Stands a copy of `body` in `view`, `height` px high, posed, from the feet up to where the crown goes. Returns how far down the
--- picture the top of the head is and how wide the head is, both a share of its height, and what makes it dance; nil
--- when there is no whole character to copy.
-local function stand(view: ViewportFrame, height: number, body: Model): (number?, number, Dance?)
+-- Stands a copy of `body` in `view`, `height` px high, posed, from the feet up to where the crown goes. Returns what makes
+-- it dance and how wide the head is, a share of the picture's height; nil when there is no whole character to copy.
+local function stand(view: ViewportFrame, height: number, body: Model): (Dance?, number)
 	local archivable = body.Archivable
 	body.Archivable = true
 	local copy = body:Clone()
@@ -450,7 +451,7 @@ local function stand(view: ViewportFrame, height: number, body: Model): (number?
 	local head = copy:FindFirstChild("Head")
 	if not (head and head:IsA("BasePart")) then
 		copy:Destroy()
-		return nil, 0, nil
+		return nil, 0
 	end
 	for _, item in copy:GetDescendants() do
 		if
@@ -473,12 +474,13 @@ local function stand(view: ViewportFrame, height: number, body: Model): (number?
 	-- Head and feet alone set the size: a hat or wings may leave the picture instead of shrinking the player. Not the
 	-- chest: on most skins that part reaches down to the end of the cape.
 	local crown = WinnerPose.reach(head.CFrame, head.Size, 1)
+	local tip = head.Size.Y / 2
 	-- A tall plume (Sir Yapsalot) would hold the crown up in the air: it goes on the skull, where the plume starts.
 	local plume = head:FindFirstChild("PlumeRigAttachment")
 	if plume and plume:IsA("Attachment") then
 		local skull = (head.CFrame * plume.CFrame).Y
 		if crown - skull > 0.25 * head.Size.Y then
-			crown = skull
+			crown, tip = skull, plume.CFrame.Y
 		end
 	end
 	local bottom = math.huge
@@ -502,24 +504,21 @@ local function stand(view: ViewportFrame, height: number, body: Model): (number?
 	local eye = camera.CFrame.Position
 	local seen = 2 * distance * math.tan(math.rad(15)) -- studs from the picture's top to its bottom
 	sticker(view, copy, eye, math.max(EDGE, EDGE_PX / height) * seen, rig)
-	local headTop = 0.5 - (crown - focus.Y) / seen
-	if not rig then
-		return headTop, head.Size.X / seen, nil
-	end
-	local seat = head.CFrame:PointToObjectSpace(Vector3.new(head.Position.X, crown, head.Position.Z))
+	local seat = Vector3.new(0, tip, 0) - Vector3.new(0, CROWN_DEEP, CROWN_FRONT) * head.Size.X
 	local function lean(): number
 		local up = head.CFrame.UpVector
 		return math.deg(math.atan2(-up.X, up.Y)) -- the camera looks along +Z: the picture's right is -X
 	end
 	local straight = lean()
-	return headTop,
-		head.Size.X / seen,
-		function(t, out)
+	return function(t, out)
+		if rig then
 			WinnerPose.place(rig, t, out)
-			local at = head.CFrame * seat
-			local near = seen * (at.Z - eye.Z) / distance
-			return (focus.X - at.X) / near, 0.5 - (at.Y - focus.Y) / near - headTop, lean() - straight
 		end
+		local at = head.CFrame * seat
+		local near = seen * (at.Z - eye.Z) / distance
+		return (focus.X - at.X) / near, 0.5 - (at.Y - focus.Y) / near, lean() - straight
+	end,
+		head.Size.X / seen
 end
 
 -- One summary being drawn.
@@ -609,11 +608,11 @@ local function drawWinner(scene: Scene, mvp: AwardRules.StatLine?)
 	view.Active = false
 	view.Parent = holder
 	local model = if mvp then Fighters.find(mvp.id) else nil
-	local headTop: number?, headWidth, dance = nil, 0, nil :: Dance?
+	local dance: Dance?, headWidth = nil, 0
 	if model then
-		headTop, headWidth, dance = stand(view, h, model)
+		dance, headWidth = stand(view, h, model)
 	end
-	if not headTop then
+	if not dance then
 		local headshot = if mvp
 				and not mvp.isBot
 				and mvp.id > 0
@@ -628,30 +627,43 @@ local function drawWinner(scene: Scene, mvp: AwardRules.StatLine?)
 			round(frame, ROUND)
 			outline(frame, WHITE, math.max(3, EDGE * h))
 			local photo = art(frame, "🤖", headshot)
-			place(photo, 0.5, 0.5, 1, 1)
-			round(photo, ROUND)
+			if headshot == "" then
+				place(photo, 0.5, 0.5, 0.18, 0.18) -- small and scaled up: text stops growing at 100 px
+				scaleOf(photo).Scale = 4
+			else
+				place(photo, 0.5, 0.5, 1, 1)
+				round(photo, ROUND)
+			end
 		else
-			place(art(holder, "🤷", ""), 0.5, 0.6, 0.86, 0.62)
+			local left = art(holder, "👑", AwardsScreen.Images.Mvp) -- the crown nobody won, as a shadow on the card
+			left.Name = "NobodysCrown"
+			place(left, 0.5, 0.52, 0.5 * h / w, 0.5)
+			trophy(left, 0)
+			if left:IsA("ImageLabel") then
+				left.ImageColor3 = Colors.Ink
+			end
 		end
 	end
 	if not mvp then
 		return
 	end
 
-	local wide = if headTop then CROWN * headWidth else 0.26
-	local foot = (headTop or 0.52 - 0.46 * PORTRAIT) + 0.3 * wide -- the picture is clear under the crown, and its band goes round the head
+	local wide = if dance then CROWN * headWidth else 0.26
+	local worn: Dance = dance
+		or function() -- on the round picture; the crown's own picture is clear under its band
+			return 0, 0.52 - 0.46 * PORTRAIT + 0.3 * wide, 0
+		end
+	local _, foot = worn(math.huge, 0)
 	sparks(scene, holder, UDim2.fromScale(0.5, foot - wide / 2), 0.3 * h, AwardsMotion.HIT)
 	local crown = art(holder, "👑", AwardsScreen.Images.Mvp)
 	crown.Name = "Crown"
-	crown.AnchorPoint = Vector2.new(0.5, 1) -- pressed flat onto the head, not round its own middle
 	table.insert(scene.steps, function(t, out)
 		local drop, tilt, press = AwardsMotion.crown(t)
-		local right, down, lean = 0, 0, 0
-		if dance then
-			right, down, lean = dance(t, out)
-		end
+		local right, down, lean = worn(t, out)
+		local turn, half = math.rad(tilt + lean), wide * (1 - press) / 2 -- it turns round its middle, half its height over the foot
 		crown.Visible = t >= AwardsMotion.CROWN -- it waits above the screen, in sight while that rolls up
-		crown.Position = UDim2.fromScale(0.5 + right * h / w, foot + down + drop)
+		crown.Position =
+			UDim2.fromScale(0.5 + (right + half * math.sin(turn)) * h / w, down + drop - half * math.cos(turn))
 		crown.Size = UDim2.fromScale(wide * h / w * (1 + press), wide * (1 - press))
 		crown.Rotation = tilt + lean
 	end)
