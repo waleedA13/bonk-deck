@@ -71,5 +71,11 @@ describe("HitFeedback.showMarker", function()
 			task.wait()
 		end
 		expect(solid).toBe(true)
+
+		task.wait(0.1) -- its pop ends 0.12 s in
+		local camera = workspace.CurrentCamera
+		local rest = if camera then HitFeedback.markerScale(camera.ViewportSize.Y) else 1
+		local scale = marker:FindFirstChildOfClass("UIScale") :: UIScale
+		expect(math.abs(scale.Scale - rest) < 0.001).toBe(true) -- smaller on a phone
 	end)
 end)
