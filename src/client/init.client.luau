@@ -39,6 +39,8 @@ require(script.Animation.PlayerAnimations).start()
 
 -- Weapon input and placeholder shots (#4, #12). Started after the HUD and effects it calls into.
 require(script.Weapons.BlasterController).start()
+-- Weapon swap and pistol reload sounds (#178).
+require(script.Weapons.WeaponSounds).start()
 -- Dodge input and the local dash (#12).
 require(script.Weapons.DodgeController).start()
 -- Settings, touch buttons, aim on touch and gamepad, and the dodge animation (#18). After combat input exists.

@@ -215,25 +215,38 @@ describe("MainMenu", function()
 		expect(#menu.loops).toBe(0)
 	end)
 
-	it("uses whatever map the server loaded as the backdrop, not only Cafeteria Clash", function()
+	-- Whether a menu built while the server plays this map draws its own sky.
+	local function drawsSky(mapId: string, camera: BasePart?): boolean
 		local map = Instance.new("Folder")
-		map.Name = "PoolParty"
+		map.Name = mapId
+		if camera then
+			camera.Parent = map
+		end
 		map.Parent = workspace
-		workspace:SetAttribute("MapId", "PoolParty")
+		workspace:SetAttribute("MapId", mapId)
 		local ok, other = pcall(
 			MainMenu.new,
 			parent,
 			MenuModel.MODES,
 			{ play = function() end, skins = function() end, settings = function() end }
 		)
-		local sky = if ok then other.edgeGui:FindFirstChild("Sky") else nil
-		if ok then
-			MainMenu.destroy(other)
-		end
 		workspace:SetAttribute("MapId", nil) -- cleaned up before asserting, so a failure leaks nothing
 		map:Destroy()
-		expect(ok).toBe(true)
-		expect(sky).toBeNil()
+		assert(ok, other)
+		local sky = other.edgeGui:FindFirstChild("Sky")
+		MainMenu.destroy(other)
+		return sky ~= nil
+	end
+
+	it("uses whatever map the server loaded as the backdrop, not only Cafeteria Clash", function()
+		local spot = Instance.new("Part")
+		spot.Name = "MenuCamera"
+		expect(drawsSky("PoolParty", spot)).toBe(false)
+		expect(drawsSky("GrandmasBackyard")).toBe(false)
+	end)
+
+	it("keeps its drawn sky on a map the camera has no spot for, instead of a wall or plain grass", function()
+		expect(drawsSky("PoolParty")).toBe(true)
 	end)
 
 	it("drops its drawn sky for the map when the map arrives after the menu was built", function()

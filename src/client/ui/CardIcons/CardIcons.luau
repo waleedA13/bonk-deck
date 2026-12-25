@@ -21,7 +21,6 @@ local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local Fighters = require(script.Parent.Parent.Parent.Fighters)
 local UiKit = require(script.Parent.Parent.UiKit)
 local HudModel = require(script.Parent.Parent.HudModel)
-local StormMath = require(script.Parent.Parent.Parent.vfx.StormMath)
 local CardIconsModel = require(script.Parent.CardIconsModel)
 local CardArt = require(script.Parent.CardArt)
 
@@ -31,7 +30,6 @@ local Colors = UiStyle.Colors
 local GOLD = UiStyle.rarity("Legendary").color
 local CROWN = Vector2.new(44, 30) -- px
 local PIP = 9 -- px
-local ARROW_MARGIN = 40 -- px from the safe area's edge
 local HEAD_OFFSET = Vector3.new(0, 2.6, 0)
 
 type Entry = { gui: BillboardGui, row: Frame, crown: Frame? } -- crown built only while this player leads
@@ -470,12 +468,9 @@ local function updateArrow(dt: number)
 		s.arrow.Visible = false
 		return
 	end
-	-- screen space, under the top bar like the GUI
-	local point, onScreen = camera:WorldToScreenPoint(head.Position + HEAD_OFFSET)
-	local inset = s.arrowGui.AbsolutePosition
-	-- The margin only places the arrow; it shows only when the Leader is really off screen, not just near an edge.
-	local edge, angle =
-		StormMath.edgeArrow(point - Vector3.new(inset.X, inset.Y, 0), s.arrowGui.AbsoluteSize, ARROW_MARGIN)
+	local layer = s.arrowGui
+	local edge, angle, onScreen =
+		CardIconsModel.leaderArrow(camera, head.Position + HEAD_OFFSET, layer.AbsolutePosition, layer.AbsoluteSize)
 	s.arrow.Visible = not onScreen
 	if not onScreen then
 		s.arrow.Position = UDim2.fromOffset(edge.X, edge.Y)
