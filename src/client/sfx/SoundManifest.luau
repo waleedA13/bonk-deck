@@ -4,7 +4,11 @@
 -- Each sound has several takes, played round robin with small pitch jitter so 4 hits a second never grate.
 -- A sound can stack extra `layers` (#181: the BONK's pan ring, hollow bonk and thump), each its own round robin,
 -- started together (or `delay` s later). A `rare` sound (a weapon swap, a card play) may ship with one take.
+-- Sounds built from many layers have their own files in the short form of SoundRecipe (#181): PackSounds.
 -- Spec: tests/unit/client/sfx/SoundManifest.spec.luau
+
+local PackSounds = require(script.Parent.PackSounds)
+local SoundRecipe = require(script.Parent.SoundRecipe)
 
 local SoundManifest = {}
 
@@ -12,20 +16,9 @@ SoundManifest.MIN_TAKES = 3
 SoundManifest.MAX_GAIN = 10 -- AudioPlayer.Volume stops at 10
 SoundManifest.WHOLE_TAKE = 60000 -- s, the end of a new AudioPlayer's PlaybackRegion: plays to the end of the file
 
-export type Sound = {
-	ids: { string },
-	source: string,
-	volume: number, -- 0..1 before the player's Sfx and Master sliders
-	pitch: { number }?, -- { min, max } PlaybackSpeed jitter
-	maxLength: number?, -- s of the file from the take's start; a longer take stops here (heard for maxLength / pitch)
-	starts: { number }?, -- s of silence to skip, one per id, so the hit lands on the play call
-	gains: { number }?, -- times `volume`, one per id, so a quiet recording matches its family
-	rare: boolean?, -- plays seconds apart at most, so one take is enough
-	delay: number?, -- s after the play call; extra layers only
-	layers: { Sound }?, -- played with this one; one take each is enough, variety comes from the first layer
-}
+export type Sound = SoundRecipe.Sound
 
-SoundManifest.Sounds = table.freeze({
+local Sounds: { [string]: Sound } = {
 	-- Rubber Chicken Blaster: a squeaky rubber toy hit, light and fast.
 	ChickenHit = {
 		ids = {
@@ -433,7 +426,9 @@ SoundManifest.Sounds = table.freeze({
 			},
 		} :: { Sound },
 	},
-} :: { [string]: Sound })
+}
+
+SoundManifest.Sounds = table.freeze(SoundRecipe.join(Sounds, PackSounds))
 
 local function checkPart(problems: { string }, label: string, sound: Sound, minTakes: number)
 	for i, id in sound.ids do

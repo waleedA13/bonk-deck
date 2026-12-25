@@ -57,6 +57,20 @@ HitFeel.WEAPON_TIER = table.freeze({
 	NoodleSniper = "Heavy",
 } :: { [string]: string })
 
+-- The sound your own shot makes.
+HitFeel.FIRE_SOUND = table.freeze({
+	ChickenBlaster = "ChickenFire",
+	NoodleSniper = "NoodleFire",
+	StarterPistol = "PistolFire",
+} :: { [string]: string })
+
+-- The gun a shot came from: the one the caller names, else the `Weapon` attribute the server sets on you, else the
+-- starter pistol (#177).
+function HitFeel.shotWeapon(weaponId: string?, player: Instance?): string
+	local held = player and player:GetAttribute("Weapon")
+	return weaponId or (if typeof(held) == "string" then held else "StarterPistol")
+end
+
 HitFeel.HEADSHOT_STING = "BonkHeadshot" -- SoundManifest name (#181), played over the tier's hit sound
 
 HitFeel.MY_VOLUME = 1

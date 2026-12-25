@@ -4,8 +4,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
-local HitFeel = require(StarterPlayer.StarterPlayerScripts.Client.vfx.HitFeel)
 local SoundManifest = require(StarterPlayer.StarterPlayerScripts.Client.sfx.SoundManifest)
+local HitFeel = require(StarterPlayer.StarterPlayerScripts.Client.vfx.HitFeel)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -24,6 +24,32 @@ local function hit(attacker: number, victim: number, weaponId: string, boosted: 
 		boosted = boosted,
 	}
 end
+
+describe("HitFeel.FIRE_SOUND", function()
+	it("gives every gun its own shot sound (#181)", function()
+		expect(HitFeel.FIRE_SOUND).toEqual({
+			ChickenBlaster = "ChickenFire",
+			NoodleSniper = "NoodleFire",
+			StarterPistol = "PistolFire",
+		})
+		for _, name in HitFeel.FIRE_SOUND do
+			expect(SoundManifest.Sounds[name]).toBeDefined()
+		end
+	end)
+end)
+
+describe("HitFeel.shotWeapon", function()
+	it("takes the gun the shot names, then the one the server says you hold, then the starter pistol (#177)", function()
+		local player = Instance.new("Folder")
+		expect(HitFeel.shotWeapon("NoodleSniper", player)).toBe("NoodleSniper")
+		expect(HitFeel.shotWeapon(nil, player)).toBe("StarterPistol")
+		player:SetAttribute("Weapon", "ChickenBlaster")
+		expect(HitFeel.shotWeapon(nil, player)).toBe("ChickenBlaster")
+		expect(HitFeel.shotWeapon("NoodleSniper", player)).toBe("NoodleSniper")
+		expect(HitFeel.shotWeapon(nil, nil)).toBe("StarterPistol")
+		player:Destroy()
+	end)
+end)
 
 describe("HitFeel.tier", function()
 	it("keeps the Chicken Blaster light: a short stop, no shake, no ring", function()
