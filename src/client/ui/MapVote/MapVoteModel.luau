@@ -10,6 +10,7 @@ MapVoteModel.CHOICES = 2 -- the screen draws two cards (#128 always offers two)
 MapVoteModel.RESULT_SECONDS = 3 -- the winner stays up this long after MapVoteResult
 -- The server takes 4 requests a second and drops the rest unanswered; a slower tap rate keeps the shown pick true.
 MapVoteModel.TAP_SECONDS = 0.3
+MapVoteModel.OPEN_SECONDS = 0.6 -- no taps this long after the cards show: on a phone JUMP and DODGE are under one
 MapVoteModel.WAIT_SECONDS = 4 -- with no result this long after the end time, the screen closes by itself
 
 export type Choice = { id: string, name: string, icon: string? }
@@ -19,7 +20,7 @@ export type Vote = {
 	counts: { number },
 	endsAt: number,
 	mine: number?, -- the slot this player last voted for
-	sentAt: number, -- when that vote was sent
+	readyAt: number, -- taps before this send nothing
 	winner: number?, -- the slot that plays next, once the result is in
 	closed: boolean,
 }
@@ -65,8 +66,9 @@ local function readChoice(raw: any): Choice?
 	return { id = raw.id, name = name, icon = icon }
 end
 
--- A MapVoteOpen payload as a vote, or nil when it isn't a vote between two maps (the screen then shows nothing).
-function MapVoteModel.new(payload: any): Vote?
+-- A MapVoteOpen payload that came at `now` as a vote, or nil when it isn't a vote between two maps (the screen then
+-- shows nothing).
+function MapVoteModel.new(payload: any, now: number): Vote?
 	if type(payload) ~= "table" or type(payload.choices) ~= "table" or not finite(payload.endsAt) then
 		return nil
 	end
@@ -86,7 +88,7 @@ function MapVoteModel.new(payload: any): Vote?
 		counts = readCounts(payload.counts, #choices) or table.create(#choices, 0),
 		endsAt = payload.endsAt,
 		mine = nil,
-		sentAt = -math.huge,
+		readyAt = now + MapVoteModel.OPEN_SECONDS,
 		winner = nil,
 		closed = false,
 	}
@@ -104,18 +106,23 @@ function MapVoteModel.tally(vote: Vote, payload: any): boolean
 	return true
 end
 
+-- The cards are back on screen (the main menu over them closed): taps wait again, as when the vote opened.
+function MapVoteModel.shown(vote: Vote, now: number)
+	vote.readyAt = math.max(vote.readyAt, now + MapVoteModel.OPEN_SECONDS)
+end
+
 -- The map id to send for a tap on card `slot`, or nil when nothing should be sent (time up, already closed, not a
--- card, the same map as this player's last vote, or too soon after it).
+-- card, the same map as this player's last vote, or too soon after it or after the vote opened).
 function MapVoteModel.choose(vote: Vote, slot: number, now: number): string?
 	local choice = vote.choices[slot]
 	if choice == nil or vote.closed or now >= vote.endsAt or vote.mine == slot then
 		return nil
 	end
-	if now - vote.sentAt < MapVoteModel.TAP_SECONDS then
+	if now < vote.readyAt then
 		return nil
 	end
 	vote.mine = slot
-	vote.sentAt = now
+	vote.readyAt = now + MapVoteModel.TAP_SECONDS
 	return choice.id
 end
 
@@ -134,6 +141,11 @@ function MapVoteModel.finish(vote: Vote, payload: any): number?
 		end
 	end
 	return nil
+end
+
+-- Both maps got the same votes, so the rotation picked (0 to 0 is nobody voting, not a tie).
+function MapVoteModel.tied(vote: Vote): boolean
+	return vote.counts[1] > 0 and vote.counts[1] == vote.counts[2]
 end
 
 function MapVoteModel.secondsLeft(vote: Vote, now: number): number
