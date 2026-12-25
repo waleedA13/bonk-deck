@@ -16,6 +16,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local PistolFx = require(script.Parent.PistolFx)
 local VfxBudget = require(script.Parent.VfxBudget)
 local VfxPool = require(script.Parent.VfxPool)
 
@@ -490,7 +491,7 @@ end
 
 -- `heavy`: the Noodle Sniper's tier (HitFeel), which adds the HitHeavy anime burst and, unless `still` (Reduce Motion),
 -- its speed lines. `sparked`: a headshot's sparks played (HeadshotFx), so only those lines join them: the foam, flecks and
--- glow would blur them. Returns whether the hit showed.
+-- glow would blur them, and the pistol's own star would sit on theirs. Returns whether the hit showed.
 function CombatFx.playHit(
 	payload: any,
 	localUserId: number,
@@ -511,6 +512,9 @@ function CombatFx.playHit(
 		position = cameraPosition + away.Unit * CombatFx.MIN_CAMERA_DISTANCE
 	end
 	local important = CombatFx.hitImportant(payload, localUserId)
+	if PistolFx.isPistol(payload.weaponId) then
+		return sparked or PistolFx.hit(position, important, cameraPosition) -- #178: its own small star, no foam burst
+	end
 	local played = sparked or play("Hit", CFrame.new(position), important, cameraPosition)
 	if played and heavy then
 		if not sparked then
