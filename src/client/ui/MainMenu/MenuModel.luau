@@ -153,7 +153,7 @@ function MenuModel.shot(map: Instance?): CFrame?
 	return map and SHOTS[map.Name]
 end
 
-MenuModel.DIM_PAGE = 0.45 -- the ink over the lunch counter on the inner pages
+MenuModel.DIM_PAGE = 0.4 -- how clear the ink over the lunch counter is on the inner pages
 MenuModel.COMPACT_BELOW = 500 -- drawn px of safe-area height: under this the phone layout is used
 MenuModel.FOCUS_SCALE = 1.12 -- the focused mode card
 MenuModel.REST_SCALE = 0.92 -- the other mode cards

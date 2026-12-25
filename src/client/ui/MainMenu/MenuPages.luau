@@ -68,7 +68,7 @@ end
 local function window(parts: Parts, parent: Instance): Frame
 	local art = Instance.new("Frame")
 	art.Name = "Art"
-	art.BackgroundColor3 = Colors.Text
+	art.BackgroundColor3 = UiStyle.World.CreamFloor -- bare white looks unfinished beside the kit's cream
 	art.Position = UDim2.fromScale(0.1, 0.08)
 	art.Size = UDim2.fromScale(0.8, 0.56)
 	art.Active = false
@@ -611,6 +611,8 @@ export type Store = {
 local SHELF_GAP = 0.04 -- of the column's height, between shelf buttons
 local SHELF_HOVER = 1.03 -- the usual 1.1 grows a wide shelf button past its column
 local PHONE_SHELF = 60 -- design px, the phone's shelf row height
+local PHONE_SHELF_GAP = 28 -- under it: a leaning card's SOON tag stands this far over the card's top
+local STORE_LEAN = 3 -- degrees, left and right in turn
 
 -- Store (#52): shelf buttons down the left, the open shelf's item cards on the right. A showcase for launch
 -- week: every card is marked SOON and none can be pressed, so there are no prices and no buy buttons.
@@ -647,8 +649,12 @@ function MenuPages.store(parts: Parts, body: Frame, shelves: { MenuModel.Shelf }
 			grid.CellPadding = UDim2.fromScale(gap, gap)
 			grid.CellSize = UDim2.fromScale((1 - gap * (columns - 1)) / columns, (1 - gap * (count - 1)) / count)
 			for _, row in rows do
-				row.Position = if compact then UDim2.fromOffset(0, PHONE_SHELF + 16) else UDim2.fromScale(0.4, 0)
-				row.Size = if compact then UDim2.new(1, 0, 1, -(PHONE_SHELF + 16)) else UDim2.fromScale(0.56, 1)
+				row.Position = if compact
+					then UDim2.fromOffset(0, PHONE_SHELF + PHONE_SHELF_GAP)
+					else UDim2.fromScale(0.4, 0)
+				row.Size = if compact
+					then UDim2.new(1, 0, 1, -(PHONE_SHELF + PHONE_SHELF_GAP))
+					else UDim2.fromScale(0.56, 1)
 			end
 		end,
 	}
@@ -683,6 +689,7 @@ function MenuPages.store(parts: Parts, body: Frame, shelves: { MenuModel.Shelf }
 		local color = (UiStyle.World :: any)[shelf.color]
 		for j, item in shelf.items do
 			local holder = tile(parts, item.id, row, left + step * (j - 0.5), step * 0.9, color)
+			holder.Rotation = if j % 2 == 1 then -STORE_LEAN else STORE_LEAN
 			local face = holder:FindFirstChild("Face") :: TextButton
 			face.Interactable = false
 			local art = window(parts, face)

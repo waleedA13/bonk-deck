@@ -278,7 +278,7 @@ local function buildModeCard(menu: Menu, index: number, mode: MenuModel.Mode): M
 
 	local art = Instance.new("Frame")
 	art.Name = "ArtWindow"
-	art.BackgroundColor3 = Color3.new(1, 1, 1)
+	art.BackgroundColor3 = CREAM
 	art.AnchorPoint = Vector2.new(0.5, 0)
 	art.Position = UDim2.fromScale(0.5, 0.18)
 	art.Size = UDim2.fromScale(0.8, 0.33)
@@ -685,7 +685,7 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 		tabFace.Name = "Button"
 		tabFace.Text = ""
 		tabFace.AutoButtonColor = false
-		tabFace.BackgroundColor3 = Colors.Text
+		tabFace.BackgroundColor3 = CREAM
 		tabFace.Size = UDim2.fromScale(1, 1)
 		corner(tabFace, BLOCK_RADIUS)
 		inkStroke(tabFace, UiStyle.Outline.Ui)
@@ -1002,7 +1002,7 @@ function MainMenu.showPage(menu: Menu, name: PageName)
 	local dim = menu.edgeGui:FindFirstChild("Dim") :: Frame
 	MenuMotion.to(dim, "SlideIn", { BackgroundTransparency = if name == "Home" then 1 else MenuModel.DIM_PAGE })
 	for page, face in menu.tabFaces do
-		face.BackgroundColor3 = if page == name then Colors.Action else Colors.Text
+		face.BackgroundColor3 = if page == name then Colors.Action else CREAM
 		face.Size = if page == name then UDim2.fromScale(1.12, 1.12) else UDim2.fromScale(1, 1)
 		face.Position = if page == name then UDim2.fromScale(-0.06, -0.06) else UDim2.fromScale(0, 0)
 	end

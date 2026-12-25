@@ -87,13 +87,13 @@ local LOOK = {
 	PracticeRange = 16,
 }
 
--- Each tray's icon and word, in stage units from the tray's middle: x, y, width, height. The icon stands over the
--- word on the small trays, where CHARACTERS already takes the whole width, and before it on PLAY.
-local TRAY_FACE: { [string]: { icon: MenuIcons.Name, at: { number }, word: { number } } } = {
-	Deck = { icon = "Cards", at = { 0, -0.3, 1.3, 1.3 }, word = { 0, 0.53, 2.68, 0.55 } },
-	Skins = { icon = "Characters", at = { 0, -0.3, 1.3, 1.3 }, word = { 0, 0.53, 2.7, 0.55 } },
-	Store = { icon = "Store", at = { 0, -0.3, 1.3, 1.3 }, word = { 0, 0.53, 2.47, 0.55 } },
-	Play = { icon = "Play", at = { -1.6, -0.05, 1.5, 1.5 }, word = { 0.75, -0.05, 2.65, 1.35 } },
+-- Each tray's tilt in degrees, and its icon and word, in stage units from its middle: x, y, width, height. The icon
+-- stands over the word on the small trays, where CHARACTERS already takes the whole width, and before it on PLAY.
+local TRAY_FACE: { [string]: { tilt: number, icon: MenuIcons.Name, at: { number }, word: { number } } } = {
+	Deck = { tilt = -3, icon = "Cards", at = { 0, -0.3, 1.3, 1.3 }, word = { 0, 0.53, 2.68, 0.55 } },
+	Skins = { tilt = 1, icon = "Characters", at = { 0, -0.3, 1.3, 1.3 }, word = { 0, 0.53, 2.7, 0.55 } },
+	Store = { tilt = -2, icon = "Store", at = { 0, -0.3, 1.3, 1.3 }, word = { 0, 0.53, 2.47, 0.55 } },
+	Play = { tilt = 2, icon = "Play", at = { -1.6, -0.05, 1.5, 1.5 }, word = { 0.75, -0.05, 2.65, 1.35 } },
 }
 
 local POTS =
@@ -514,7 +514,7 @@ local function stepButtons(scene: Scene, now: number, t: number)
 		local halo = entry.halo
 		if halo then
 			entry.body.Position = UDim2.fromScale(0.5, 0.5 - 0.2 * k / halo.space.Y)
-			entry.body.Rotation = math.deg(0.025 * math.sin(u * 6)) * k
+			entry.body.Rotation = TRAY_FACE[name].tilt + math.deg(0.025 * math.sin(u * 6)) * k
 			draw(halo, 0, 0, if k > 0.3 then 0.98 + 0.02 * k else 0)
 		else
 			-- boards: always a slow swing; an open one's bulbs take turns, and chase while it is hovered
