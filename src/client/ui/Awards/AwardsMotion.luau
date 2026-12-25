@@ -174,7 +174,7 @@ function AwardsMotion.shine(t: number, from: number): number?
 end
 
 -- The winner's pose (WinnerPose.POSES): the one they come from, the one they go to, and how far they are. A fist
--- pumped into the air and both arms flexed take turns.
+-- pumped into the air and both fists high take turns.
 function AwardsMotion.pose(t: number): (string, string, number)
 	local rise = AwardsMotion.RISE
 	if t < AwardsMotion.CHEER then
@@ -252,8 +252,8 @@ local LEAVE: { [string]: { number } } = { -- from, seconds
 	Signs = { 0.02, 0.2 },
 	Fold = { 0.02, 0.18 }, -- the cards into one hand
 	Winner = { 0.06, 0.22 },
-	Sweep = { 0.16, 0.2 }, -- that hand off the screen
-	Big = { 0.18, 0.2 },
+	Sweep = { 0.17, 0.2 }, -- that hand off the screen, and the giant card with it
+	Big = { 0.17, 0.2 },
 }
 
 -- How far one piece has left, 0 to 1.

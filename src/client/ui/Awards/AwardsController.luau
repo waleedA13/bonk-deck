@@ -16,12 +16,14 @@ local AwardRules = require(script.Parent.AwardRules)
 local AwardsScreen = require(script.Parent.AwardsScreen)
 local AwardsSounds = require(script.Parent.AwardsSounds)
 local Types = require(ReplicatedStorage.Shared.Types)
+local VfxWarm = require(script.Parent.Parent.Parent.vfx.VfxWarm)
 
 local FREE_MOUSE = "AwardsFreeMouse"
 
 local AwardsController = {}
 
 local screen: AwardsScreen.AwardsScreen? = nil
+local stopWarm: (() -> ())? = nil
 
 local function menuOpen(playerGui: Instance): boolean
 	local menu = playerGui:FindFirstChild("MainMenu")
@@ -78,14 +80,27 @@ function AwardsController.show(summary: AwardRules.Summary, endsAt: number)
 		task.wait(0.2)
 	end
 	s:hide()
+	if stopWarm then
+		stopWarm()
+		stopWarm = nil
+	end
 end
 
 function AwardsController.start()
-	-- Roblox fetches none of the pictures while the screen is hidden, and the awards last only six seconds.
+	-- Roblox fetches none of the pictures while the screen is hidden, and the awards last only six seconds. The
+	-- screen's own ones show in its first moments, so they are kept drawn until then; it draws the trophies itself.
 	local function loadArt()
 		local round = Workspace:GetAttribute("Round")
 		if type(round) == "number" and round >= 2 then
-			ContentProvider:PreloadAsync(get(Players.LocalPlayer:WaitForChild("PlayerGui")):pictures())
+			local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+			if not stopWarm then
+				local parts: { string } = {}
+				for _, id in AwardsScreen.Parts :: { [string]: string } do
+					table.insert(parts, id)
+				end
+				stopWarm = VfxWarm.start(playerGui, parts, {})
+			end
+			ContentProvider:PreloadAsync(get(playerGui):pictures())
 		end
 	end
 	Workspace:GetAttributeChangedSignal("Round"):Connect(loadArt)

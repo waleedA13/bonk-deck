@@ -94,17 +94,17 @@ WinnerPose.POSES = {
 		LeftElbow = Vector3.new(60, 0, 0),
 		Cape = Vector3.new(8, 0, 0),
 	}, 18, 6),
-	Flex = legs({ -- and both flexed
-		Root = Vector3.new(0, 10, 0),
-		Waist = Vector3.new(4, 0, 0),
-		Neck = Vector3.new(2, -10, -6),
-		RightShoulder = Vector3.new(30, 0, 84),
-		RightElbow = Vector3.new(0, 0, 58),
-		LeftShoulder = Vector3.new(30, 0, -84),
-		LeftElbow = Vector3.new(0, 0, -58),
+	Flex = legs({ -- and both fists high: a V, as straight up they end behind a big head
+		Root = Vector3.new(0, 6, 0),
+		Waist = Vector3.new(9, 0, 0),
+		Neck = Vector3.new(0, -6, -8),
+		RightShoulder = Vector3.new(15, 0, 136),
+		RightElbow = Vector3.new(0, 0, -26),
+		LeftShoulder = Vector3.new(15, 0, -128),
+		LeftElbow = Vector3.new(0, 0, 24),
 		Cape = Vector3.new(-14, 0, 0),
 		Capehem = Vector3.new(-8, 0, 0),
-	}, 8, 9),
+	}, 8, 11),
 } :: { [string]: Pose }
 
 -- Seconds a joint comes behind the hips.
@@ -129,8 +129,8 @@ local ALIVE: { [string]: { turn: Vector3, period: number, phase: number } } = {
 	LeftHip = { turn = Vector3.new(7, 0, 0), period = BEAT, phase = 0 },
 	LeftKnee = { turn = Vector3.new(-14, 0, 0), period = BEAT, phase = 0 },
 	LeftAnkle = { turn = Vector3.new(7, 0, 0), period = BEAT, phase = 0 },
-	Waist = { turn = Vector3.new(0, 5, 5), period = 2 * BEAT, phase = 0 },
-	Neck = { turn = Vector3.new(0, -4, -6), period = 2 * BEAT, phase = -0.06 },
+	Waist = { turn = Vector3.new(0, 11, 8), period = 2 * BEAT, phase = 0 },
+	Neck = { turn = Vector3.new(0, -9, -8), period = 2 * BEAT, phase = -0.06 },
 	RightShoulder = { turn = Vector3.new(0, 0, 10), period = BEAT, phase = -0.1 },
 	RightElbow = { turn = Vector3.new(0, 0, -12), period = BEAT, phase = -0.2 },
 	LeftShoulder = { turn = Vector3.new(10, 0, 0), period = BEAT, phase = 0.4 },

@@ -869,7 +869,7 @@ local function drawCard(scene: Scene, parent: Instance, slot: number)
 		local fold, sweep = AwardsMotion.leave(out, "Fold"), AwardsMotion.leave(out, "Sweep")
 		local float = AwardsMotion.sway(t, lands, 2.3 + 0.13 * slot, 0.17 * slot)
 		local rock = AwardsMotion.sway(t, lands, 3 + 0.17 * slot, 0.21 * slot)
-		card.Position = pile:Lerp(home, there):Lerp(hand, 0.8 * fold)
+		card.Position = pile:Lerp(home, there):Lerp(hand, 0.92 * fold)
 			+ UDim2.fromOffset(1.25 * sweep * scene.safe.X, 0.013 * h * float)
 		card.Rotation = (spin + (spot.tilt - spin) * there) * (1 - 0.6 * fold) + 0.7 * rock + 20 * sweep
 		cardSize.Scale = (0.65 + 0.35 * there + (if mine then 0.13 else 0.05) * AwardsMotion.flash(t, lands))
@@ -884,8 +884,7 @@ local function drawCard(scene: Scene, parent: Instance, slot: number)
 		prize.Rotation = 4 * AwardsMotion.sway(t, lands + 0.24, 1.7 + 0.09 * slot, 0.16 * slot)
 	end)
 	if mine then
-		local middle = UDim2.fromOffset(rect.Min.X + w / 2, rect.Min.Y + h / 2)
-		sparks(scene, scene.body, middle, 0.62 * h, lands)
+		sparks(scene, scene.body, UDim2.fromOffset(rect.Min.X + w / 2, rect.Min.Y + prizeY * h), 0.36 * h, lands)
 	end
 end
 
@@ -1107,6 +1106,11 @@ function AwardsScreen._draw(self: AwardsScreen)
 		burst.Position = UDim2.new(0.5, -h * AwardsMotion.shake(t), 0.5, 0)
 		burst.Rotation = AwardsMotion.drift(t)
 	end)
+	for _, id in AwardsScreen.Images do -- a picture is some 0.3 s late the first time it is drawn, loaded or not
+		local early = picture("Early", body, id, Enum.ScaleType.Fit)
+		early.Size = UDim2.fromOffset(2, 2)
+		early.ImageTransparency = 0.99
+	end
 	local stars = layer("Stars", body)
 	for i, spot in STARS do
 		local star = picture("Star", stars, AwardsScreen.Parts.Star, Enum.ScaleType.Fit)
