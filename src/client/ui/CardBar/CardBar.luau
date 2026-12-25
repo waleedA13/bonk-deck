@@ -250,6 +250,7 @@ function CardBar.render(bar: Bar, hand: CardBarModel.Hand)
 		UDim2.fromOffset(MARGIN + lifted.position.X + lifted.size.X + KEY / 2, lifted.position.Y + KEY + 8)
 	if stamp ~= bar.liftedId then
 		bar.liftedId = stamp
+		bar.reason.Visible = false -- it was about the card before
 		local old = bar.lifted:FindFirstChild("Card")
 		if old then
 			old:Destroy()

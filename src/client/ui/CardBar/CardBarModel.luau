@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local DraftModel = require(script.Parent.Parent.Draft.DraftModel)
+local HudModel = require(script.Parent.Parent.HudModel)
 
 local CardBarModel = {}
 
@@ -152,11 +153,12 @@ function CardBarModel.tap(hand: Hand, place: number): string?
 end
 
 -- After the server refused `id`: back to that card, unless you switched since you used it.
--- Without it the selection stays on the next card, and a second press spends that one.
+-- Without it the selection stays on the next card, and a second press spends that one. True when it went back.
 function CardBarModel.giveBack(hand: Hand, id: string): boolean
 	local place = table.find(hand.ids, id)
 	if place and hand.used[id] == hand.switches then
 		hand.selected = place
+		return true
 	end
 	return false
 end
@@ -199,18 +201,20 @@ function CardBarModel.layout(count: number, selected: number, screen: Vector2): 
 	return size, places, lifted
 end
 
-CardBarModel.REASON = Vector2.new(260, 28) -- px, the line that says why a card can't be played
+-- px, the line that says why a card can't be played: two lines of the smallest text, for a longer language
+CardBarModel.REASON = Vector2.new(224, 34)
 CardBarModel.REASON_GAP = 6 -- px between it and the raised card
 
--- Where that line goes: above the raised card, from the hand's left edge to the crosshair's gap at most.
+-- Where that line goes: above the raised card, between the hand's left edge and the HUD's round timer, which on a
+-- phone hangs at the same height.
 function CardBarModel.reasonPlace(count: number, selected: number, screen: Vector2): Lifted
 	local _, _, lifted = CardBarModel.layout(count, selected, screen)
-	local size = CardBarModel.REASON
+	local right = screen.X / 2 - HudModel.Sizes.Pill.X * HudModel.scale(screen) / 2
+	local size = Vector2.new(math.min(CardBarModel.REASON.X, right - CardBarModel.MARGIN), CardBarModel.REASON.Y)
 	local left = CardBarModel.MARGIN + lifted.position.X + (lifted.size.X - size.X) / 2 -- centred on the card
-	local most = screen.X / 2 - CardBarModel.CROSSHAIR_GAP - size.X
 	return {
 		position = Vector2.new(
-			math.max(CardBarModel.MARGIN, math.min(left, most)),
+			math.max(CardBarModel.MARGIN, math.min(left, right - size.X)),
 			math.max(0, lifted.position.Y - CardBarModel.REASON_GAP - size.Y)
 		),
 		size = size,

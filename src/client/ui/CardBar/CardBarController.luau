@@ -112,12 +112,14 @@ function CardBarController.setBlocked(reason: string?)
 end
 
 -- The server refused `id` (nil reason: it never answered). Call it after setHand, with the card back in the hand.
+-- Says why only when that card is raised again: over another card the line would be wrong.
 function CardBarController.giveBack(id: string, reason: string?)
 	local s = state
 	if s then
-		CardBarModel.giveBack(s.hand, id)
-		redraw(s)
-		CardBar.say(s.bar, Refusals.text(reason))
+		if CardBarModel.giveBack(s.hand, id) then
+			redraw(s)
+			CardBar.say(s.bar, Refusals.text(reason))
+		end
 	end
 end
 

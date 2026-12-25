@@ -47,17 +47,33 @@ function HandClient.start(enabled: boolean)
 		end
 	end)
 	local player = Players.LocalPlayer
+	local function alive(): boolean
+		local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+		return humanoid ~= nil and humanoid.Health > 0
+	end
 	local function block()
 		CardBarController.setBlocked(
 			Refusals.blocked(
 				Workspace:GetAttribute("RoundPhase") :: string?,
 				player:GetAttribute("InRound") == true,
-				true
+				alive()
 			)
 		)
 	end
 	Workspace:GetAttributeChangedSignal("RoundPhase"):Connect(block)
 	player:GetAttributeChangedSignal("InRound"):Connect(block)
+	local function watch(character: Model)
+		block()
+		local humanoid = character:WaitForChild("Humanoid", 10)
+		if humanoid and humanoid:IsA("Humanoid") then
+			humanoid.HealthChanged:Connect(block) -- goes with the body
+			block()
+		end
+	end
+	player.CharacterAdded:Connect(watch)
+	if player.Character then
+		task.spawn(watch, player.Character)
+	end
 	block()
 end
 

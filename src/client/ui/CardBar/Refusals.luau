@@ -9,18 +9,23 @@ local Refusals = {}
 local TEXT: { [string]: string } = {
 	NotInRound = "Wait for the next round",
 	NotAlive = "You're out this round",
+	NotSpawned = "Wait until you spawn", -- the bar's own: the server says NotAlive for this too
 	NeedsTarget = "Needs a target",
-	WeaponHeld = "You already hold this weapon",
+	WeaponHeld = "You have this weapon",
 	AddsNothing = "Adds nothing right now",
 	NotHeld = "That card is gone",
 }
 
--- `phase`: workspace's RoundPhase. `inRound`: the player's own InRound.
-function Refusals.blocked(phase: string?, inRound: boolean, _alive: boolean): string?
+-- `phase`: workspace's RoundPhase. `inRound`: the player's own InRound, true a moment before their body is there.
+-- `alive`: a body with health left.
+function Refusals.blocked(phase: string?, inRound: boolean, alive: boolean): string?
 	if phase ~= "Round" then
 		return "NotInRound"
 	end
-	return if inRound then nil else "NotAlive"
+	if not inRound then
+		return "NotAlive"
+	end
+	return if alive then nil else "NotSpawned"
 end
 
 function Refusals.text(reason: string?): string
