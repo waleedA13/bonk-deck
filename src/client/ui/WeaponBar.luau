@@ -1,29 +1,35 @@
 --!strict
 -- The weapon strip (#82), Rivals-style, bottom right while the weapon is in your hands:
 --   the ammo count big with the magazine size small beside it and the weapon's name under it, then one slot per
---   held weapon (a side-on picture of the real model in a ViewportFrame) with its number key. The held weapon is
---   bigger and lit with a yellow key; the others are dimmer. #177: only held weapons show (the starter pistol, the
---   weapon card's weapon, all three in the Practice Range); #178 restyles the bar.
+--   held weapon (WeaponPicture, the real model side on) with its number key. #177: only held weapons show (the
+--   starter pistol, the weapon card's weapon, all three in the Practice Range).
+-- The look (#178, agreed 2026-12-22): the held slot is bigger, cream and lit with a yellow key; the others are blue
+-- and faded; slot 2 is a dashed outline until a weapon card fills it. That card then flies into the slot, which
+-- settles; with Reduced Motion the slot changes at once.
 -- On touch the strip sits left of #18's jump button (where the HUD's ammo used to be) and a tap on a weapon picks
 -- it, through an InputBinding with its UIButton on CombatInput's Weapon action (the #18 pattern).
 -- Shows and hides with the first-person weapon (Viewmodel.isShown). Logic and its spec: WeaponBarModel.
 
 local Players = game:GetService("Players")
+local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
+local Cards = require(ReplicatedStorage.Shared.Cards)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local WeaponSlots = require(ReplicatedStorage.Shared.Weapons.WeaponSlots)
 local CombatInput = require(script.Parent.Parent.Weapons.CombatInput)
 local HudModel = require(script.Parent.HudModel)
 local TouchLayout = require(script.Parent.Parent.Input.TouchLayout)
 local UiKit = require(script.Parent.UiKit)
-local StandInPistol = require(script.Parent.Parent.Weapons.StandInPistol)
+local CardArt = require(script.Parent.CardIcons.CardArt)
 local Viewmodel = require(script.Parent.Parent.vfx.Viewmodel.Viewmodel)
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 local WeaponBarModel = require(script.Parent.WeaponBarModel)
+local WeaponPicture = require(script.Parent.WeaponPicture)
 
 local Colors = UiStyle.Colors
 
@@ -31,14 +37,21 @@ local WeaponBar = {}
 
 -- Design sizes (px at HUD scale 1, like HudModel.Sizes); text stays at UiStyle.MinText or more at MIN_SCALE.
 WeaponBar.SIZE = Vector2.new(360, 92)
-WeaponBar.HELD_ICON = Vector2.new(96, 54)
-WeaponBar.ICON = Vector2.new(74, 42)
-WeaponBar.TEXT = table.freeze({ Count = 46, Mag = 19, Name = 19, Key = 19 })
-local DIM = Color3.fromRGB(150, 150, 166) -- a weapon you can swap to
-local ICON_FOV = 20 -- narrow, so the side view looks flat like a sticker
+WeaponBar.TEXT = table.freeze({ Count = 46, Mag = 19, Name = 19 })
+local FADED = 0.4 -- transparency of a weapon you can swap to
+local RADIUS = 10
+local DASH, DASH_THICK, DASH_STEP = 9, 3, 15 -- the empty slot's outline
+-- The card that flies into slot 2, and where it starts from the slot's middle: up and left, where your cards are.
+local CARD_SIZE = Vector2.new(48, 66)
+local CARD_FROM = Vector2.new(-150, -70)
+local FLY = TweenInfo.new(WeaponBarModel.FLY_SECONDS, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local SETTLE = TweenInfo.new(WeaponBarModel.SETTLE_SECONDS, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local SETTLE_FROM = 1.15
 
 type SlotView = {
 	button: TextButton,
+	face: Frame,
+	settle: UIScale,
 	viewport: ViewportFrame,
 	key: TextLabel,
 	tap: InputBinding, -- the tap on touch, moved to the Weapon<key> action of the slot the weapon is in
@@ -53,53 +66,10 @@ local function empty(name: string, parent: Instance): Frame
 	return frame
 end
 
--- A copy of weapon `id` to show, without its scripts. Nil: nothing to show for that id.
-function WeaponBar.model(id: string): Model?
-	local folder = ReplicatedStorage:FindFirstChild("Weapons")
-	local source = folder and folder:FindFirstChild(id)
-	local model: Model
-	if source and source:IsA("Model") then
-		model = source:Clone()
-	elseif id == WeaponConfig.DefaultWeaponId then
-		model = StandInPistol.model() -- #177: until #176's pistol is in ReplicatedStorage.Weapons
-	else
-		return nil
-	end
-	for _, d in model:GetDescendants() do
-		if d:IsA("BaseScript") then
-			d:Destroy()
-		end
-	end
-	return model
-end
-
--- A side-on picture of the weapon's real model, barrel to the left. Drawn once; the ViewportFrame only redraws
--- when its contents change.
-function WeaponBar.picture(id: string, parent: Instance): ViewportFrame
-	local viewport = Instance.new("ViewportFrame")
-	viewport.Name = "Picture"
-	viewport.BackgroundTransparency = 1
-	viewport.Size = UDim2.fromScale(1, 1)
-	viewport.Ambient = Color3.fromRGB(190, 190, 200)
-	viewport.LightColor = Color3.new(1, 1, 1)
-	viewport.LightDirection = Vector3.new(0.4, -1, -0.6)
-	viewport.Parent = parent
-	local model = WeaponBar.model(id)
-	if not model then
-		return viewport
-	end
-	model.Parent = viewport
-	local box, size = model:GetBoundingBox()
-	local camera = Instance.new("Camera")
-	camera.FieldOfView = ICON_FOV
-	local aspect = WeaponBar.HELD_ICON.X / WeaponBar.HELD_ICON.Y
-	local half = math.max(size.Y / 2, size.Z / 2 / aspect) * 1.08
-	local distance = half / math.tan(math.rad(ICON_FOV / 2)) + size.X / 2
-	-- From the weapon's left (-X) looking right: its barrel (-Z) points left on screen, like Rivals' icons.
-	camera.CFrame = CFrame.lookAt((box * CFrame.new(-distance, 0, 0)).Position, box.Position, box.UpVector)
-	camera.Parent = viewport
-	viewport.CurrentCamera = camera
-	return viewport
+local function rounded(object: GuiObject, radius: number)
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, radius)
+	corner.Parent = object
 end
 
 local function slotView(id: string, order: number, parent: Instance): SlotView
@@ -109,21 +79,70 @@ local function slotView(id: string, order: number, parent: Instance): SlotView
 	button.AutoButtonColor = false
 	button.BackgroundTransparency = 1
 	button.LayoutOrder = order
-	button.Size = UDim2.fromOffset(WeaponBar.ICON.X, WeaponBar.SIZE.Y)
 	button.Parent = parent
-	local frame = empty("Icon", button)
-	frame.AnchorPoint = Vector2.new(0.5, 1)
-	frame.Position = UDim2.new(0.5, 0, 1, -WeaponBar.TEXT.Key - 2)
-	local viewport = WeaponBar.picture(id, frame)
-	local key = UiKit.number("Key", button, WeaponBar.TEXT.Key)
+	local face = empty("Face", button)
+	face.AnchorPoint = Vector2.new(0.5, 0.5)
+	rounded(face, RADIUS)
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Colors.Ink
+	stroke.Thickness = UiStyle.Outline.Ui
+	stroke.Parent = face
+	local settle = Instance.new("UIScale")
+	settle.Parent = face
+	local viewport = WeaponPicture.new(id, face)
+	viewport.AnchorPoint = Vector2.new(0.5, 0.5)
+	viewport.Position = UDim2.fromScale(0.5, 0.5)
+	viewport.Size = UDim2.fromScale(0.88, 0.88)
+	local key = UiKit.number("Key", button, WeaponBarModel.KEY_TEXT)
 	key.AnchorPoint = Vector2.new(0.5, 1)
 	key.Position = UDim2.fromScale(0.5, 1)
-	key.Size = UDim2.new(1, 0, 0, WeaponBar.TEXT.Key)
+	key.Size = UDim2.new(1, 0, 0, WeaponBarModel.KEY_TEXT)
 	key.Text = tostring(order)
 	local tap = Instance.new("InputBinding")
 	tap.Name = "WeaponBarTap"
 	tap.UIButton = button
-	return { button = button, viewport = viewport, key = key, tap = tap }
+	return { button = button, face = face, settle = settle, viewport = viewport, key = key, tap = tap }
+end
+
+-- Slot 2 before a weapon card (#178): a dashed outline with a faint card in it. Not a button: there is nothing to pick.
+local function emptyView(parent: Instance): Frame
+	local size = WeaponBarModel.SLOT
+	local view = empty("Empty", parent)
+	view.LayoutOrder = #WeaponConfig.Order + 1
+	view.Size = UDim2.fromOffset(size.X, WeaponBarModel.tapSize(false).Y)
+	local face = empty("Face", view)
+	face.Size = UDim2.fromOffset(size.X, size.Y)
+	local function dash(x: number, y: number, w: number, h: number)
+		local mark = empty("Dash", face)
+		mark.BackgroundColor3 = Colors.Text
+		mark.BackgroundTransparency = 0.35
+		mark.AnchorPoint = Vector2.new(0.5, 0.5)
+		mark.Position = UDim2.fromOffset(x, y)
+		mark.Size = UDim2.fromOffset(w, h)
+	end
+	for _, across in { true, false } do
+		local length = if across then size.X else size.Y
+		local count = math.floor(length / DASH_STEP)
+		for i = 1, count do
+			local at = length * (i - 0.5) / count
+			if across then
+				dash(at, 0, DASH, DASH_THICK)
+				dash(at, size.Y, DASH, DASH_THICK)
+			else
+				dash(0, at, DASH_THICK, DASH)
+				dash(size.X, at, DASH_THICK, DASH)
+			end
+		end
+	end
+	local card = empty("Card", face)
+	card.AnchorPoint = Vector2.new(0.5, 0.5)
+	card.Position = UDim2.fromScale(0.5, 0.5)
+	card.Size = UDim2.fromOffset(22, 30)
+	card.Rotation = 8
+	card.BackgroundColor3 = Colors.Text
+	card.BackgroundTransparency = 0.65
+	rounded(card, 4)
+	return view
 end
 
 local started = false
@@ -182,6 +201,9 @@ function WeaponBar.start()
 	for i, slot in WeaponBarModel.slots(nil, {}) do
 		views[slot.id] = slotView(slot.id, i, slotsFrame)
 	end
+	local emptySlot = emptyView(slotsFrame)
+	local flying: string? = nil -- the weapon whose card is on its way: its slot still looks empty
+	local seen = "" -- the card weapon the bar last showed
 
 	-- Count, magazine size and name, right-aligned against the slots.
 	local info = empty("Info", strip)
@@ -211,17 +233,22 @@ function WeaponBar.start()
 			WeaponSlots.list(player:GetAttribute("CardWeapon"), Workspace:GetAttribute("AllWeaponsHeld") == true)
 		for _, slot in WeaponBarModel.slots(heldId, heldList) do
 			local view = views[slot.id]
-			view.button.Visible = slot.shown
+			local shown = slot.shown and slot.id ~= flying
+			view.button.Visible = shown
 			view.key.Text = slot.key
-			view.tap.Parent = if slot.shown then actions["Weapon" .. slot.key] else nil
-			local size = if slot.held then WeaponBar.HELD_ICON else WeaponBar.ICON
-			view.button.Size = UDim2.fromOffset(size.X, WeaponBar.SIZE.Y)
-			local icon = view.viewport.Parent :: Frame
-			icon.Size = UDim2.fromOffset(size.X, size.Y)
-			view.viewport.ImageColor3 = if slot.held then Color3.new(1, 1, 1) else DIM
+			view.tap.Parent = if shown then actions["Weapon" .. slot.key] else nil
+			local size = if slot.held then WeaponBarModel.HELD_SLOT else WeaponBarModel.SLOT
+			local tapSize = WeaponBarModel.tapSize(slot.held)
+			view.button.Size = UDim2.fromOffset(tapSize.X, tapSize.Y)
+			view.face.Size = UDim2.fromOffset(size.X, size.Y)
+			view.face.Position = UDim2.fromOffset(size.X / 2, size.Y / 2)
+			view.face.BackgroundColor3 = if slot.held then UiStyle.World.RubberYellow else UiStyle.World.SlateCheck
+			view.face.BackgroundTransparency = if slot.held then 0 else FADED
+			view.viewport.ImageTransparency = if slot.held then 0 else FADED
 			view.key.TextColor3 = if slot.held then Colors.Action else Colors.Text
-			view.button.Active = slot.shown
+			view.button.Active = shown
 		end
+		emptySlot.Visible = flying ~= nil or WeaponBarModel.emptySlot(heldList)
 		local ammo, magSize = player:GetAttribute("Ammo"), player:GetAttribute("MagSize")
 		local countText, magText = WeaponBarModel.ammo(ammo, magSize)
 		count.Text = countText
@@ -230,6 +257,55 @@ function WeaponBar.start()
 		name.Text = WeaponBarModel.name(heldId)
 		-- The info block sits just left of the slots, however wide they are.
 		info.Position = UDim2.new(1, -slotsFrame.AbsoluteSize.X / scale.Scale - 14, 1, -2)
+	end
+
+	-- The weapon card flies into the empty slot, then the weapon shows and settles. Each arrival checks it is still
+	-- the one on its way, so a quick second card never leaves the slot empty.
+	local function flyIn(weaponId: string)
+		flying = weaponId
+		refresh()
+		RunService.Heartbeat:Wait() -- the empty slot has its place after this frame's layout
+		local slot = emptySlot:FindFirstChild("Face") :: Frame
+		local s = scale.Scale
+		local target = (slot.AbsolutePosition + slot.AbsoluteSize / 2 - strip.AbsolutePosition) / s
+		local cardInfo = HudModel.cardInfo(weaponId, Cards.get(weaponId), 1) -- a weapon card has its weapon's id
+		local card = UiKit.card("FlyingCard", strip, cardInfo, { compact = true })
+		CardArt.apply(card:FindFirstChild("ArtWindow") :: GuiObject, weaponId)
+		card.AnchorPoint = Vector2.new(0.5, 0.5)
+		card.Size = UDim2.fromOffset(CARD_SIZE.X, CARD_SIZE.Y)
+		card.Position = UDim2.fromOffset(target.X + CARD_FROM.X, target.Y + CARD_FROM.Y)
+		card.Rotation = -25
+		TweenService:Create(card, FLY, { Position = UDim2.fromOffset(target.X, target.Y), Rotation = 8 }):Play()
+		task.wait(WeaponBarModel.FLY_SECONDS)
+		card:Destroy()
+		if flying ~= weaponId then
+			return
+		end
+		flying = nil
+		refresh()
+		local settle = views[weaponId].settle
+		settle.Scale = SETTLE_FROM
+		TweenService:Create(settle, SETTLE, { Scale = 1 }):Play()
+	end
+
+	-- Call while the bar shows: flies in a card weapon it has not shown yet.
+	local function checkArrival()
+		if not gui.Enabled then
+			return
+		end
+		local fly
+		fly, seen = WeaponBarModel.arrival(
+			seen,
+			player:GetAttribute("CardWeapon"),
+			Workspace:GetAttribute("AllWeaponsHeld") == true
+		)
+		if seen == "" then
+			flying = nil -- the slot emptied with its card on the way
+			refresh()
+		end
+		if fly and not GuiService.ReducedMotionEnabled then
+			task.spawn(flyIn, fly)
+		end
 	end
 
 	local function fit()
@@ -253,6 +329,7 @@ function WeaponBar.start()
 		player:GetAttributeChangedSignal(attribute):Connect(refresh)
 	end
 	Workspace:GetAttributeChangedSignal("AllWeaponsHeld"):Connect(refresh)
+	player:GetAttributeChangedSignal("CardWeapon"):Connect(checkArrival)
 	slotsFrame:GetPropertyChangedSignal("AbsoluteSize"):Connect(refresh)
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(fit)
@@ -263,6 +340,7 @@ function WeaponBar.start()
 		local on = Viewmodel.isShown()
 		if gui.Enabled ~= on then
 			gui.Enabled = on
+			checkArrival()
 		end
 	end)
 end

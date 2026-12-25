@@ -15,7 +15,7 @@ local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 local Fighters = require(script.Parent.Parent.Parent.Fighters)
 local VfxWarm = require(script.Parent.Parent.Parent.vfx.VfxWarm)
 local UiKit = require(script.Parent.Parent.UiKit)
-local WeaponBar = require(script.Parent.Parent.WeaponBar)
+local WeaponPicture = require(script.Parent.Parent.WeaponPicture)
 local KnockoutLayout = require(script.Parent.KnockoutLayout)
 local KnockoutMotion = require(script.Parent.KnockoutMotion)
 local KnockoutPose = require(script.Parent.KnockoutPose)
@@ -178,7 +178,7 @@ local function portrait(
 		end
 	end
 	local head = copy:FindFirstChild("Head") :: BasePart
-	local gun = if weaponId then WeaponBar.model(weaponId) else nil
+	local gun = if weaponId then WeaponPicture.model(weaponId) else nil
 	if gun and not KnockoutPose.hold(copy, gun, head) then
 		gun:Destroy()
 	end
@@ -274,7 +274,7 @@ local function drawCard(frame: Frame, show: KnockoutRules.Show, size: Vector2)
 		holder.BackgroundTransparency = 1
 		put(holder, parts.Gun)
 		holder.Parent = frame
-		WeaponBar.picture(weaponId, holder)
+		WeaponPicture.new(weaponId, holder)
 	end
 end
 
@@ -435,7 +435,7 @@ function Knockouts.start()
 		holder.BackgroundTransparency = 1
 		holder.Size = UDim2.fromOffset(2, 2)
 		holder.Parent = screen
-		WeaponBar.picture(id, holder).ImageTransparency = 0.98
+		WeaponPicture.new(id, holder).ImageTransparency = 0.98
 	end
 	local state = KnockoutRules.new()
 	player.CharacterAdded:Connect(leave)
