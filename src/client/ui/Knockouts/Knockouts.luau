@@ -324,8 +324,14 @@ function Knockouts.draw(parent: Instance, show: KnockoutRules.Show, size: Vector
 end
 
 -- Sets a drawn pop-up or card in motion. The result places every piece as it is `t` seconds after the slam, when it
--- leaves at `hold`; the frame itself moves round `centre`.
-function Knockouts.animate(frame: Frame, size: Vector2, centre: Vector2): (t: number, hold: number) -> ()
+-- leaves at `hold`; the frame itself moves round `centre`. It grows and leaves to the left, away from the crosshair; one
+-- that sits right of it gets the screen's width as `right` and does both to the right.
+function Knockouts.animate(
+	frame: Frame,
+	size: Vector2,
+	centre: Vector2,
+	right: number?
+): (t: number, hold: number) -> ()
 	local moves = if frame.Name == "Card" then MOVES.Card else MOVES.PopUp
 	local burst = frame:FindFirstChild("Burst") :: ImageLabel
 	local unit = burst.Size.Y.Offset
@@ -352,14 +358,16 @@ function Knockouts.animate(frame: Frame, size: Vector2, centre: Vector2): (t: nu
 	local scale = Instance.new("UIScale")
 	scale.Parent = frame
 	local lean = frame.Rotation
+	local side = if right then -1 else 1
+	local gone = if right then right + 0.6 * size.X else -0.6 * size.X
 
 	return function(t: number, hold: number)
 		for _, piece in pieces do
 			place(piece.object, piece.at, piece.size, KnockoutMotion.piece(piece.move, t - piece.late))
 		end
 		local whole = KnockoutMotion.whole(t, hold)
-		local x = centre.X + (-0.6 * size.X - centre.X) * whole.away
-		frame.Position = UDim2.fromOffset(x + unit * whole.x, centre.Y + unit * whole.y)
+		local x = centre.X + (gone - centre.X) * whole.away
+		frame.Position = UDim2.fromOffset(x + side * unit * whole.x, centre.Y + unit * whole.y)
 		frame.Rotation = lean + whole.turn
 		scale.Scale = whole.scale
 	end
@@ -415,7 +423,8 @@ local function slam(screen: ScreenGui, show: KnockoutRules.Show)
 		hold = if show.kind == "Card" then KnockoutRules.CARD_SECONDS else POP_UP_SECONDS,
 	}
 	showing = new
-	local move = if GuiService.ReducedMotionEnabled then nil else Knockouts.animate(frame, box.size, centre)
+	local right = if centre.X > safe.X / 2 then safe.X else nil
+	local move = if GuiService.ReducedMotionEnabled then nil else Knockouts.animate(frame, box.size, centre, right)
 	if move then
 		move(0, new.hold)
 	end

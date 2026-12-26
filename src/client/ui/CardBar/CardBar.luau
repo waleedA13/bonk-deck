@@ -191,8 +191,9 @@ function CardBar.setKey(bar: Bar, text: string?)
 	bar.keyText.Text = text or ""
 end
 
--- Draw `hand`: the stack when its cards changed, then the lifted copy of the selected card. `touch`: played by touch.
-function CardBar.render(bar: Bar, hand: CardBarModel.Hand, touch: boolean?)
+-- Draw `hand`: the stack when its cards changed, then the lifted copy of the selected card. `edge`: see
+-- CardBarModel.layout.
+function CardBar.render(bar: Bar, hand: CardBarModel.Hand, edge: boolean?)
 	local count = #hand.ids -- the model caps it
 	local key = `{bar.blocked}:{hand.character}:{table.concat(hand.ids, ",")}`
 	if key ~= bar.shown then
@@ -227,7 +228,7 @@ function CardBar.render(bar: Bar, hand: CardBarModel.Hand, touch: boolean?)
 		return
 	end
 	local selected = hand.selected
-	local size, places, lifted = CardBarModel.layout(count, selected, bar.gui.AbsoluteSize, touch)
+	local size, places, lifted = CardBarModel.layout(count, selected, bar.gui.AbsoluteSize, edge)
 	-- the pile's left end: its first card behind the selected one
 	local left = if count > 1 then places[if selected == 1 then 2 else 1].position.X else lifted.position.X
 	-- how much of each card behind shows before the next one covers it
@@ -250,7 +251,7 @@ function CardBar.render(bar: Bar, hand: CardBarModel.Hand, touch: boolean?)
 	bar.count.Visible = count > 1 -- one card needs no count, and it would sit on the card
 	-- just above the pile's back corner
 	bar.count.Position = UDim2.fromOffset(MARGIN + left, lifted.position.Y + lifted.size.Y - size.Y - 34)
-	local reason = CardBarModel.reasonPlace(count, selected, bar.gui.AbsoluteSize, touch)
+	local reason = CardBarModel.reasonPlace(count, selected, bar.gui.AbsoluteSize, edge)
 	bar.reason.Position = UDim2.fromOffset(reason.position.X, reason.position.Y)
 	bar.reason.Size = UDim2.fromOffset(reason.size.X, reason.size.Y)
 	local id = hand.ids[selected]

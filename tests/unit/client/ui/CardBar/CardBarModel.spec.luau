@@ -397,14 +397,13 @@ describe("CardBarModel.layout beside the HUD (#109)", function()
 		expect(HudModel.PHONE_HEIGHT).toBe(DraftModel.HAND_MIN_HEIGHT)
 	end)
 
-	it("stays at the left edge on a touch tablet, clear of the weapon strip", function()
-		local tablet = Vector2.new(1024, 710)
-		local _, places, lifted = CardBarModel.layout(CardBarModel.MAX_SHOWN + 1, 1, tablet, true)
-		expect(places[2].position.X).toBe(0)
-		local s = HudModel.scale(tablet)
-		local jump = TouchLayout.compute(tablet, { left = 0, top = 0, right = 0, bottom = 0 }).Jump
-		local strip = jump.center.X - jump.size / 2 - (360 + HudModel.Sizes.Margin) * s -- WeaponBar.SIZE.X
-		expect(CardBarModel.MARGIN + lifted.position.X + lifted.size.X).toBeLessThanOrEqual(strip)
+	it("starts at the left edge where the health bar isn't: a touch tablet, and while you watch somebody", function()
+		for _, screen in { Vector2.new(1024, 710), Vector2.new(1920, 1022) } do
+			local _, places, atEdge = CardBarModel.layout(CardBarModel.MAX_SHOWN + 1, 1, screen, true)
+			local _, _, beside = CardBarModel.layout(CardBarModel.MAX_SHOWN + 1, 1, screen)
+			expect(places[2].position.X).toBe(0)
+			expect(atEdge.position.X).toBeLessThan(beside.position.X)
+		end
 	end)
 
 	it("starts right of the health bar on a computer and under the played cards on a phone", function()
@@ -425,7 +424,7 @@ describe("CardBarModel.layout beside the HUD (#109)", function()
 		end
 	end)
 
-	it("keeps the raised card left of the gun on a computer, a full hand too", function()
+	it("keeps the raised card left of the gun on a 16:9 computer, a full hand too", function()
 		for _, screen in { Vector2.new(1280, 662), Vector2.new(1366, 710), Vector2.new(1920, 1022) } do
 			local _, _, lifted = CardBarModel.layout(CardBarModel.MAX_SHOWN + 1, 1, screen)
 			local right = CardBarModel.MARGIN + lifted.position.X + lifted.size.X

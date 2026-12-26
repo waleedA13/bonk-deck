@@ -23,7 +23,9 @@ CardBarModel.CROSSHAIR_GAP = 24 -- px a phone's full hand keeps free left of the
 CardBarModel.TOUCH_GAP = 24 -- px kept between the stack and the fire, jump and dodge buttons
 CardBarModel.PHONE_GAP = 8 -- px between a phone's raised card and the HUD's played cards above it
 CardBarModel.BAR_GAP = 12 -- px between the health bar and the hand beside it on a computer
-CardBarModel.PC_RIGHT = 0.54 -- share of the width where a computer's full hand ends, so it stays off the gun
+-- Share of the width where a computer's full hand ends, so it stays off the gun: on 16:9. On a narrower window PEEK
+-- wins, and it ends further right.
+CardBarModel.PC_RIGHT = 0.54
 
 -- selected: a place in ids, 0 with no cards. character: ids[1] is your character card (#105 deals one a round); it
 -- always sits first, so it is found without looking.
@@ -169,13 +171,13 @@ end
 -- A held pile, as in Friends vs Friends: the selected card stands big and upright at the pile's right end, always
 -- in the same spot, and the other cards sit behind it as leaning strips in hand order. Spacing comes from the
 -- draft's hand fan (DraftModel.fan). On a computer the pile starts right of the health bar; on a phone it hangs under
--- the HUD's played cards. A touch tablet has health on top and its weapon strip where the pile would end, so there it
--- stays at the left edge (`touch`).
+-- the HUD's played cards. `edge`: no health bar in that corner, so it starts at the left edge (a touch tablet, or
+-- while you watch somebody, when the spectating bar is in the middle).
 function CardBarModel.layout(
 	count: number,
 	selected: number,
 	screen: Vector2,
-	touch: boolean?
+	edge: boolean?
 ): (Vector2, { Place }, Lifted)
 	local size, places = DraftModel.fan(count, screen)
 	local phone = screen.Y < DraftModel.HAND_MIN_HEIGHT
@@ -186,7 +188,7 @@ function CardBarModel.layout(
 	local big = size * (if phone then CardBarModel.PHONE_LIFT_SCALE else CardBarModel.LIFT_SCALE)
 	local bottom = if phone then HudModel.playedBottom(screen) + CardBarModel.PHONE_GAP + big.Y else screen.Y
 	local left = 0
-	if not phone and not touch then
+	if not phone and not edge then
 		local bar = (HudModel.Sizes.Margin + HudModel.vitalsWidth(screen, true)) * HudModel.scale(screen)
 		left = bar + CardBarModel.BAR_GAP - CardBarModel.MARGIN
 	end
@@ -197,7 +199,7 @@ function CardBarModel.layout(
 			-- a full hand spreads up to the crosshair so each strip has room for its value
 			local right = screen.X / 2 - CardBarModel.CROSSHAIR_GAP - CardBarModel.MARGIN
 			step = math.max(step, math.min(CardBarModel.MIN_STRIP, (right - big.X) / behind))
-		elseif not touch then
+		elseif not edge then
 			local right = screen.X * CardBarModel.PC_RIGHT - CardBarModel.MARGIN
 			step = math.min(step, math.max(size.X * CardBarModel.PEEK, (right - left - big.X) / behind))
 		end
@@ -223,8 +225,8 @@ CardBarModel.REASON_GAP = 6 -- px between it and the raised card
 
 -- Where that line goes: above the raised card. On a phone that is over the played cards, for the moment it shows, and
 -- left of the HUD's round timer, which hangs at the same height.
-function CardBarModel.reasonPlace(count: number, selected: number, screen: Vector2, touch: boolean?): Lifted
-	local _, _, lifted = CardBarModel.layout(count, selected, screen, touch)
+function CardBarModel.reasonPlace(count: number, selected: number, screen: Vector2, edge: boolean?): Lifted
+	local _, _, lifted = CardBarModel.layout(count, selected, screen, edge)
 	local right = screen.X
 	if screen.Y < DraftModel.HAND_MIN_HEIGHT then
 		right = math.floor(screen.X / 2 - HudModel.Sizes.Pill.X * HudModel.scale(screen) / 2)
