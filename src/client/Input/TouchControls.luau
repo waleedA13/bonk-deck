@@ -46,7 +46,7 @@ function TouchControls.isPress(inputType: Enum.UserInputType, state: Enum.UserIn
 	return inputType == Enum.UserInputType.Touch and state == Enum.UserInputState.Begin and not holdsFire
 end
 
-local function roundButton(name: string, parent: Instance, text: string, color: Color3): TextButton
+function TouchControls.roundButton(name: string, parent: Instance, text: string, color: Color3): TextButton
 	local button = Instance.new("TextButton")
 	button.Name = name
 	button.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -67,8 +67,11 @@ local function roundButton(name: string, parent: Instance, text: string, color: 
 	stroke.Parent = button
 	local padding = Instance.new("UIPadding")
 	padding.PaddingTop, padding.PaddingBottom = UDim.new(0.3, 0), UDim.new(0.3, 0)
-	padding.PaddingLeft, padding.PaddingRight = UDim.new(0.12, 0), UDim.new(0.12, 0)
+	padding.PaddingLeft, padding.PaddingRight = UDim.new(0.03, 0), UDim.new(0.03, 0) -- DODGE at 14 px just fits 48 px
 	padding.Parent = button
+	local limit = Instance.new("UITextSizeConstraint")
+	limit.MinTextSize = UiStyle.MinText
+	limit.Parent = button
 	button.Parent = parent
 	return button
 end
@@ -180,10 +183,10 @@ function TouchControls.start()
 	pad.Parent = gui
 
 	local buttons: { [string]: GuiObject } = {
-		Fire = roundButton("Fire", pad, "FIRE", colors.Danger),
-		Jump = roundButton("Jump", pad, "JUMP", colors.Action),
-		Dodge = roundButton("Dodge", pad, "DODGE", colors.Curse),
-		Swap = roundButton("Swap", pad, "", colors.PanelLight),
+		Fire = TouchControls.roundButton("Fire", pad, "FIRE", colors.Danger),
+		Jump = TouchControls.roundButton("Jump", pad, "JUMP", colors.Action),
+		Dodge = TouchControls.roundButton("Dodge", pad, "DODGE", colors.Curse),
+		Swap = TouchControls.roundButton("Swap", pad, "", colors.PanelLight),
 	}
 
 	local function place()

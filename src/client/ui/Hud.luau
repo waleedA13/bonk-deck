@@ -11,6 +11,7 @@
 --                 screen, notch included; StormMath.screenArrow gives the arrow's place in its pixels)
 -- One UIScale fits the design sizes to the screen (HudModel.scale). Setters only write when given new values;
 -- HudController decides when to call them. Spec: tests/unit/client/ui/Hud.spec.luau
+-- On a phone the card pop goes top right instead, clear of the timer and the weapon strip (HudModel.popBox).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
@@ -427,6 +428,9 @@ function Hud.applyScale(hud: Hud, safeArea: Vector2)
 	local s = HudModel.scale(safeArea)
 	hud.scale.Scale = s
 	hud.root.Size = UDim2.fromScale(1 / s, 1 / s)
+	local box = HudModel.popBox(safeArea)
+	hud.pop.Position = UDim2.fromOffset(math.round(box.Min.X / s), math.round((box.Min.Y + box.Max.Y) / 2 / s))
+	hud.pop.Size = UDim2.fromOffset(math.round(box.Width / s), math.round(box.Height / s))
 	fitBar(hud, HudModel.vitalsWidth(safeArea))
 end
 
