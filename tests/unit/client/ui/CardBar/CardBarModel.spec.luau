@@ -491,6 +491,27 @@ describe("CardBarModel.layout", function()
 		end
 	end)
 
+	it(
+		"keeps a phone's raised card off the round timer and its faces row, and a long hand off the thumbstick",
+		function()
+			for _, screen in { PHONE, Vector2.new(568, 262), Vector2.new(705, 280), Vector2.new(667, 317) } do
+				local s = HudModel.scale(screen)
+				local pill = {
+					left = (screen.X - HudModel.Sizes.Pill.X * s) / 2,
+					bottom = (HudModel.Sizes.Margin + HudModel.Sizes.Pill.Y) * s,
+				}
+				for count = 1, CardBarModel.MAX_SHOWN + 1 do
+					local _, _, lifted = CardBarModel.layout(count, 1, screen)
+					local left = CardBarModel.MARGIN + lifted.position.X
+					local name = `{screen.X} {count}`
+					local beside = left + lifted.size.X <= pill.left
+					expect(`{name} {beside or lifted.position.Y >= pill.bottom}`).toBe(`{name} true`)
+					expect(`{name} {beside or left > 103}`).toBe(`{name} true`) -- Roblox's stick ring ends there
+				end
+			end
+		end
+	)
+
 	it("ends above the thumbstick at rest on a phone", function()
 		for _, screen in { PHONE, Vector2.new(705, 280), Vector2.new(667, 317), Vector2.new(748, 332) } do
 			local size, places, lifted = CardBarModel.layout(5, 1, screen)

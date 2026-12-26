@@ -29,7 +29,7 @@ function BuffRow.spot(screen: Vector2, barPosition: Vector2?, barSize: Vector2?,
 	elseif barPosition.Y + barSize.Y / 2 > screen.Y / 2 then
 		return { position = Vector2.new(barPosition.X, barPosition.Y - BuffRow.GAP), anchor = Vector2.new(0, 1) }
 	elseif hands and screen.Y < HudModel.PHONE_HEIGHT then
-		local _, _, hand = CardBarModel.layout(1, 1, screen)
+		local _, _, hand = CardBarModel.layout(CardBarModel.MAX_SHOWN + 1, 1, screen) -- a full one hangs lowest
 		local under = hand.position.Y + hand.size.Y + BuffRow.GAP
 		return { position = Vector2.new(STICK_RIGHT, under), anchor = Vector2.zero }
 	elseif hands then

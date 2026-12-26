@@ -216,6 +216,11 @@ function CardBarModel.layout(
 		end
 	end
 	local lifted = { position = Vector2.new(left + behind * step, math.max(0, bottom - big.Y)), size = big }
+	local s = HudModel.scale(screen)
+	if phone and CardBarModel.MARGIN + lifted.position.X + big.X > (screen.X - HudModel.Sizes.Pill.X * s) / 2 then
+		-- it reaches under the round timer and its faces row, so it starts below them
+		lifted.position = Vector2.new(lifted.position.X, (HudModel.Sizes.Margin + HudModel.Sizes.Pill.Y) * s)
+	end
 	return size, places, lifted
 end
 
