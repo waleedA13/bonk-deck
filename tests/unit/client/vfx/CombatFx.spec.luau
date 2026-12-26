@@ -329,9 +329,11 @@ describe("CombatFx event to effect", function()
 			if i > 1 then
 				task.wait(CombatFx.Recipes.Headshot.life + 0.05)
 			end
-			expect(CombatFx.playHeadshot(top, true, camera, false, if scale == 1 then nil else scale)).toBe(true)
+			local size = if scale == 1 then nil else scale
+			expect(CombatFx.playHeadshot(top, true, camera, false, size, i == 1)).toBe(true) -- a short screen, then tall
 			rigs[i] = CombatFx.lastRig("Headshot") :: any
 			local emitter = rigs[i].emitters[first.name]
+			expect(emitter.Brightness).toBe(if i == 1 then CombatFx.SHORT_BRIGHT else 1)
 			expect(math.abs(emitter.Size.Keypoints[2].Value - peak * scale) < 0.001).toBe(true)
 			expect(math.abs(emitter.Speed.Max - first.props.Speed.Max * scale) < 0.01).toBe(true)
 			local from = emitter.Parent :: Attachment -- starts that far out, along its own flight
