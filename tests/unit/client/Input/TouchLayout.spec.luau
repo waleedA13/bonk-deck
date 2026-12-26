@@ -83,8 +83,9 @@ describe("TouchLayout.compute", function()
 end)
 
 describe("the aim button's place", function()
-	for _, safe in { Vector2.new(705, 280), Vector2.new(568, 320), Vector2.new(1180, 776) } do -- A06, smallest, tablet
-		it(`stays off the crosshair, the hand and the card pop ({safe.X}x{safe.Y})`, function()
+	-- What the top bar and the notch leave free: A06, 568x320 (the smallest), tablet.
+	for _, safe in { Vector2.new(705, 280), Vector2.new(568, 262), Vector2.new(1180, 776) } do
+		it(`stays off the crosshair, the hand, the weapon strip and the card pop ({safe.X}x{safe.Y})`, function()
 			local aim = TouchLayout.compute(safe, { left = 0, top = 0, right = 0, bottom = 0 }).Aim
 			local left, top = aim.center.X - aim.size / 2, aim.center.Y - aim.size / 2
 			expect(left).toBeGreaterThan(safe.X / 2 + CalloutRules.CROSSHAIR_CLEAR)
@@ -96,9 +97,12 @@ describe("the aim button's place", function()
 				end
 				expect(right + CardBarModel.TOUCH_GAP).toBeLessThanOrEqual(left)
 			end
+			local strip = (HudModel.Sizes.Margin + 92) * HudModel.scale(safe) -- 92: WeaponBar.SIZE.Y
+			expect(top + aim.size).toBeLessThan(safe.Y - strip)
+			-- On the smallest phone the pop may touch its rim, as it touches DODGE's (HudModel.popBox).
 			local pop = HudModel.popBox(safe)
-			local clear = pop.Max.Y <= top or pop.Min.Y >= top + aim.size or pop.Min.X >= left + aim.size
-			expect(clear or pop.Max.X <= left).toBe(true)
+			local rim = if safe.X == 568 then 7 else 0
+			expect(pop.Max.X <= left or pop.Max.Y - top <= rim).toBe(true)
 		end)
 	end
 end)

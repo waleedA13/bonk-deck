@@ -206,7 +206,7 @@ local function swapFace(button: TextButton): (id: string) -> ()
 end
 
 -- The aim button shows only with a weapon that zooms: the Noodle Sniper (#313).
-function TouchControls.canZoom(weaponId: any): boolean
+function TouchControls.canZoom(weaponId: any, _humanoid: Humanoid?): boolean
 	local stats = WeaponConfig.Weapons[weaponId or ""]
 	return stats ~= nil and stats.scopeFieldOfView ~= nil
 end
@@ -411,7 +411,7 @@ function TouchControls.start()
 	end)
 	-- No finger holds the zoom, so everything that ends it has to say so: a swap, a knockout, a round's start and end.
 	local function refreshAim()
-		aim.Visible = TouchControls.canZoom(player:GetAttribute("Weapon"))
+		aim.Visible = TouchControls.canZoom(player:GetAttribute("Weapon"), nil)
 		zoomOut()
 	end
 	player:GetAttributeChangedSignal("Weapon"):Connect(refreshAim)

@@ -111,15 +111,26 @@ describe("TouchControls.isPress", function()
 end)
 
 describe("TouchControls.canZoom", function()
+	local function body(health: number): Humanoid
+		local humanoid = Instance.new("Humanoid")
+		humanoid.Health = health
+		return humanoid
+	end
+
 	it("is true for the sniper only", function()
 		for _, id in WeaponConfig.Order do
-			expect(TouchControls.canZoom(id)).toBe(id == "NoodleSniper")
+			expect(TouchControls.canZoom(id, body(100))).toBe(id == "NoodleSniper")
 		end
 	end)
 
 	it("is false before the server has said which weapon you hold", function()
-		expect(TouchControls.canZoom(nil)).toBe(false)
-		expect(TouchControls.canZoom("NotAWeapon")).toBe(false)
+		expect(TouchControls.canZoom(nil, body(100))).toBe(false)
+		expect(TouchControls.canZoom("NotAWeapon", body(100))).toBe(false)
+	end)
+
+	it("is false while you are knocked out or have no body, because the scope ignores you then", function()
+		expect(TouchControls.canZoom("NoodleSniper", body(0))).toBe(false)
+		expect(TouchControls.canZoom("NoodleSniper", nil)).toBe(false)
 	end)
 end)
 
