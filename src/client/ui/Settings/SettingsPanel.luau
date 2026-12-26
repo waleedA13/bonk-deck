@@ -1,14 +1,16 @@
 --!strict
 -- The one settings screen (#18), in the main menu's cream look (the person's pick, 2026-12-15, replacing "arcade
--- navy"): a cream window lit from the top with ink pixel words, in a 4 px ink outline on a hard ink shadow; a yellow SETTINGS tag tilted over its top-left corner (like the draft's PICK tag), the yellow and white
+-- navy"): a cream window lit from the top with ink words, in a 4 px ink outline on a hard ink shadow; a yellow SETTINGS tag tilted over its top-left corner (like the draft's PICK tag), the yellow and white
 -- slab tabs on the top edge beside it and the red X over the top-right corner (all on the edge, so a phone's short
--- screen fits five rows), then a sunk strip per SettingsModel row: a white slider track in an ink outline with a yellow fill and a chunky
+-- screen fits four lines), then a sunk strip per SettingsModel row: a white slider track in an ink outline with a yellow fill and a chunky
 -- knob, or an ON/OFF switch whose live half is lit (gold ON, cream OFF; the word says which). Pressable things have a darker lip.
 -- The match HUD's gear (SettingsController) and the main menu's Settings page (#52) both show this panel; the
 -- caller decides what a change does. Built at one design size and fitted to the screen with a UIScale.
 -- Rows, tabs and the X are 50 px at full size, so they stay at least 44 px for thumbs on a landscape phone, where the
 -- window shrinks to about 0.9. A toggle row is one button from edge to edge.
--- In a match a BACK TO MENU slab stands beside the window, not in it: a sixth row would shrink the others on a phone.
+-- In a match a BACK TO MENU slab stands beside the window, not in it: a fifth line would shrink the others on a phone.
+-- shortcut: on a phone narrower than 612 px the slab's width still shrinks them, to about 41 px at 568; a narrower
+-- slab would fix that.
 -- On gamepad the D-pad moves between rows, and left and right change the selected slider (hold to keep going).
 
 local GuiService = game:GetService("GuiService")
@@ -27,12 +29,11 @@ local CREAM = UiStyle.World.CreamFloor -- the window and every unchosen face, as
 local STRIP = CREAM:Lerp(Colors.Ink, 0.1) -- a row: a slot sunk into the window
 local PILL = CREAM:Lerp(Colors.Ink, 0.3) -- the switch's well
 local WINDOW = ColorSequence.new(Color3.new(1, 1, 1), Color3.new(0.92, 0.92, 0.92)) -- lit from the top
-local PIXEL_FONT = Font.fromEnum(Enum.Font.Arcade) -- the main menu's pixel words
 local WIDTH = 520 -- design size; a UIScale fits it to the screen
-local TOP = 36 -- the tabs' lower half and a gap: the tag and tabs sit on the top edge
+local TOP = 34 -- the tabs' lower half and a gap: the tag and tabs sit on the top edge
 local ROW = 50
-local GAP = 4
-local BOTTOM = 14
+local GAP = 3
+local BOTTOM = 10
 local SIDE = 14
 local KNOB = 28
 local BACK = 128 -- the BACK TO MENU slab is square
@@ -47,6 +48,20 @@ local LIP = ColorSequence.new({
 	ColorSequenceKeypoint.new(0.78, Color3.new(0.62, 0.62, 0.62)),
 	ColorSequenceKeypoint.new(1, Color3.new(0.62, 0.62, 0.62)),
 })
+
+SettingsPanel.ROW = ROW
+
+-- The window's design height for its longest tab. TOP, GAP and BOTTOM are as tight as four lines need to stay 44 px
+-- tall on a 568x320 phone (spec).
+function SettingsPanel.height(lines: number): number
+	return TOP + lines * (ROW + GAP) - GAP + BOTTOM
+end
+
+-- How far a window that tall shrinks to fit `screen`, with `room` px beside it. Room for the tag and tabs above (25)
+-- and the shadow below (7), plus a little air; never below 0.4, so a zero-sized screen at Play start can't hide it.
+function SettingsPanel.scale(screen: Vector2, height: number, room: number): number
+	return math.clamp(math.min((screen.X - 24) / (WIDTH + room), (screen.Y - 38) / height), 0.4, 1)
+end
 
 export type Panel = {
 	frame: Frame,
@@ -326,20 +341,18 @@ function SettingsPanel.new(
 		for _, parts in tabs do
 			local shown = 0
 			for _, row in parts.page:GetChildren() do
-				if row:IsA("Frame") and row.Visible then
+				if row:IsA("Frame") then
 					shown += 1
 				end
 			end
 			rows = math.max(rows, shown)
 		end
-		local height = TOP + rows * (ROW + GAP) - GAP + BOTTOM
+		local height = SettingsPanel.height(rows)
 		holder.Size = UDim2.fromOffset(WIDTH, height)
-		local screen = parent.AbsoluteSize
-		-- Room for the tag and tabs above (25) and the shadow below (7), plus a little air; never below 0.4, so a
-		-- zero-sized screen at Play start can't hide it.
 		local room = if back.Visible then BACK_ROOM else 0
-		fitScale.Scale = math.clamp(math.min((screen.X - 24) / (WIDTH + room), (screen.Y - 38) / height), 0.4, 1)
-		holder.Position = UDim2.new(0.5, -room / 2 * fitScale.Scale, 0.5, 0) -- window and slab centred together
+		fitScale.Scale = SettingsPanel.scale(parent.AbsoluteSize, height, room)
+		-- Window and slab centred together, 6 px low: the tag and tabs stick out more above than the shadow below.
+		holder.Position = UDim2.new(0.5, -room / 2 * fitScale.Scale, 0.5, 6)
 	end
 
 	local function openTab(name: string)
@@ -377,21 +390,32 @@ function SettingsPanel.new(
 		list.Padding = UDim.new(0, GAP)
 		list.Parent = page
 
-		-- Every row a device could show; touch-only rows hide on the others (showRows).
+		-- Every row a device could show; touch-only rows hide on the others (showRows). They share the line of the
+		-- toggle before them, so a phone's short screen never needs a fifth line.
+		local line: Frame
 		for order, item in SettingsModel.itemsIn(tab, Enum.PreferredInput.Touch) do
-			local row = box(item.id, page, STRIP)
-			row.LayoutOrder = order
-			row.Size = UDim2.new(1, 0, 0, ROW)
+			if not item.touchOnly then
+				line = Instance.new("Frame")
+				line.Name = `Line{order}`
+				line.BackgroundTransparency = 1
+				line.LayoutOrder = order
+				line.Size = UDim2.new(1, 0, 0, ROW)
+				line.Parent = page
+			end
+			local row = box(item.id, line, STRIP)
+			row.Size = UDim2.fromScale(1, 1)
 			corner(row, UDim.new(0, 10))
 			outline(row, 3)
 			if item.touchOnly then
+				row.AnchorPoint = Vector2.new(1, 0)
+				row.Position = UDim2.fromScale(1, 0)
 				table.insert(touchRows, row)
 			end
 
 			local label = UiKit.label("Label", row, 20)
 			label.Text = item.label
 			label.TextXAlignment = Enum.TextXAlignment.Left
-			-- The row's full height, so a long name in the wide pixel type wraps to two lines on a phone.
+			-- The row's full height, so a long name wraps to two lines on a phone.
 			label.Position = UDim2.fromOffset(12, 3)
 			label.Size = UDim2.new(0.4, -16, 1, -6)
 
@@ -423,15 +447,19 @@ function SettingsPanel.new(
 	end
 
 	local function showRows()
+		local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
 		for _, row in touchRows do
-			row.Visible = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+			row.Visible = touch
+			for _, half in (row.Parent :: Frame):GetChildren() do
+				(half :: Frame).Size = if touch then UDim2.new(0.5, -5, 1, 0) else UDim2.fromScale(1, 1)
+			end
 		end
 		fit()
 	end
 	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(showRows)
 	parent:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
-	-- Every word in ink pixel capitals, as on the menu's cream buttons; the X keeps the kit's own look. The kit's
-	-- ink text outline is off: on ink pixel letters it fills the gaps and smears them into blobs.
+	-- Every word in ink capitals, as on the menu's cream buttons; the X keeps the kit's own look. The kit's
+	-- ink text outline is off: on ink letters it fills the gaps and smears them into blobs.
 	for _, object in frame:GetDescendants() do
 		if
 			(object:IsA("TextLabel") or object:IsA("TextButton"))
@@ -439,7 +467,6 @@ function SettingsPanel.new(
 			and object ~= close
 		then
 			local text = object :: any -- the type checker can't assign through the two-class union
-			text.FontFace = PIXEL_FONT
 			text.TextColor3 = Colors.Ink
 			text.Text = string.upper(text.Text)
 			for _, line in object:GetChildren() do

@@ -2,11 +2,13 @@
 -- The kill feed's lines (#17): newest on top, at most MAX_LINES, each gone after LINE_SECONDS. Pure; KillFeed
 -- draws what this holds. Spec: tests/unit/client/ui/KillFeed/KillFeedModel.spec.luau
 
+local HudModel = require(script.Parent.Parent.HudModel)
+local TouchLayout = require(script.Parent.Parent.Parent.Input.TouchLayout)
+
 local KillFeedModel = {}
 
 KillFeedModel.MAX_LINES = 4
 KillFeedModel.LINE_SECONDS = 5
-KillFeedModel.NAME_MAX = 14 -- characters; a long display name would push the line off a phone screen
 
 -- Weapons with their own icon (ids from the weapon config, #4). Anything else draws the plain icon.
 local WEAPON_ICONS = table.freeze({ ChickenBlaster = true, NoodleSniper = true })
@@ -75,13 +77,40 @@ function KillFeedModel.prune(feed: Feed, now: number): boolean
 	return #feed.lines ~= before
 end
 
-function KillFeedModel.name(name: string): string
-	if name == "" then
-		return "?"
+KillFeedModel.LINE_HEIGHT = 30 -- px
+KillFeedModel.LINE_GAP = 5
+KillFeedModel.NAME_WIDTH = 104 -- px, about 14 letters at 14 px
+KillFeedModel.RIGHT = 10 -- px from the safe area's right edge
+local TOP = 64 -- px under Roblox's top bar: on a computer Roblox opens its player list in that corner
+local PHONE_TOP = 8
+local AROUND_NAMES = 66 -- px of a line that isn't a name: the icon (34), two gaps (6) and the padding (10 a side)
+local CLEAR = 8 -- px kept free between the feed and the round timer and the touch buttons
+
+function KillFeedModel.lineWidth(nameWidth: number): number
+	return 2 * nameWidth + AROUND_NAMES
+end
+
+export type Layout = { top: number, lines: number, nameWidth: number }
+
+-- The feed's lines in a safe area this size: right of the round timer, as many as end above the touch buttons. When
+-- they don't all fit from TOP (every phone), they start right under the top bar. A short phone still shows fewer
+-- lines at the same text size (after Friends vs Friends: the middle and the thumbs stay free), and long names are
+-- cut shorter on the narrowest ones.
+function KillFeedModel.layout(safe: Vector2): Layout
+	local button = TouchLayout.highest(TouchLayout.compute(safe, { left = 0, top = 0, right = 0, bottom = 0 }))
+	local floor = button.center.Y - button.size / 2 - CLEAR
+	local step = KillFeedModel.LINE_HEIGHT + KillFeedModel.LINE_GAP
+	local timerRight = (safe.X + HudModel.Sizes.Pill.X * HudModel.scale(safe)) / 2
+	local function fits(top: number): number
+		return math.clamp((floor - top + KillFeedModel.LINE_GAP) // step, 1, KillFeedModel.MAX_LINES)
 	end
-	-- utf8.offset finds where the character after NAME_MAX starts, so the cut never splits a character.
-	local stop = utf8.offset(name, KillFeedModel.NAME_MAX + 1)
-	return if stop then string.sub(name, 1, stop - 1) else name
+	local top = if fits(TOP) == KillFeedModel.MAX_LINES then TOP else PHONE_TOP
+	local room = safe.X - KillFeedModel.RIGHT - timerRight - CLEAR - AROUND_NAMES
+	return {
+		top = top,
+		lines = fits(top),
+		nameWidth = math.clamp(room // 2, 0, KillFeedModel.NAME_WIDTH),
+	}
 end
 
 return table.freeze(KillFeedModel)

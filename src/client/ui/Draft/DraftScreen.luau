@@ -98,7 +98,7 @@ function DraftScreen.new(parent: Instance, onPick: (slot: number) -> (), reduced
 	gui.ResetOnSpawn = false
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
-	gui.DisplayOrder = 20 -- over the HUD (its card pop still shows after the draft closes)
+	gui.DisplayOrder = 20 -- over the HUD
 	gui.Enabled = false
 
 	-- Dims the match behind; oversized so it also covers the notch and the top bar outside the safe area.

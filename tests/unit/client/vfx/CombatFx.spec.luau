@@ -256,18 +256,24 @@ describe("CombatFx event to effect", function()
 				CombatFx.playHeadshot(top, true, camera, false, 1, wide)
 				local rig = CombatFx.lastRig("Headshot") :: any
 				local highest, left, right = 0, 0, 0
+				local heights: { number }, even = {}, false
 				for _, burst in CombatFx.Recipes.Headshot.bursts do
 					if burst.tilt then
 						local up = (rig.emitters[burst.name].Parent :: Attachment).WorldCFrame.UpVector
 						highest = math.max(highest, up.Y)
 						left += if up.X < -0.85 then 1 else 0
 						right += if up.X > 0.85 then 1 else 0
+						for _, other in heights do
+							even = even or math.abs(other - up.Y) < 0.02
+						end
+						table.insert(heights, up.Y)
 					end
 				end
 				-- Galaxy A06: the row ends 17 px above the head's top and the longest spark is 108 px, so 0.16 is level with it;
 				-- past the row's end (about 70 px out) a spark may go higher.
 				expect(highest < 0.25).toBe(wide)
 				expect(left == 4 and right == 4).toBe(wide)
+				expect(wide and even).toBe(false) -- no two sparks of the wings mirror each other
 			end
 		end
 	)
@@ -287,6 +293,8 @@ describe("CombatFx event to effect", function()
 			local emitter = rigs[i].emitters[first.name]
 			expect(math.abs(emitter.Size.Keypoints[2].Value - peak * scale) < 0.001).toBe(true)
 			expect(math.abs(emitter.Speed.Max - first.props.Speed.Max * scale) < 0.01).toBe(true)
+			local from = emitter.Parent :: Attachment -- starts that far out, along its own flight
+			expect((from.Position - from.CFrame.UpVector * (first.start or 0) * scale).Magnitude < 0.001).toBe(true)
 		end
 		expect(rigs[3]).toBe(rigs[1])
 	end)
@@ -299,7 +307,7 @@ describe("CombatFx event to effect", function()
 				local slow = burst.props.Drag * math.log(2) -- Drag: speed halves that many times a second
 				for i, key in size.Keypoints do
 					local flown = burst.props.Speed.Max * (1 - math.exp(-slow * key.Time * burst.lifetime.Max)) / slow
-					far = math.max(far, flown + key.Value * (1 - squash.Keypoints[i].Value))
+					far = math.max(far, burst.start + flown + key.Value * (1 - squash.Keypoints[i].Value))
 				end
 			end
 		end
@@ -325,10 +333,11 @@ describe("CombatFx event to effect", function()
 		expect(CombatFx.plays({} :: any, false)).toBe(true)
 	end)
 
-	it("clears a headshot's sparks away in a quarter of a second, by shrinking", function()
+	it("clears a headshot's sparks away before the pistol's next shot could hit, by shrinking", function()
 		for _, burst in CombatFx.Recipes.Headshot.bursts do
-			expect(burst.lifetime.Max <= 0.25).toBe(true)
+			expect(burst.lifetime.Max <= CombatFx.Recipes.Headshot.life).toBe(true)
 			if not burst.still then
+				expect(burst.lifetime.Max <= 0.17).toBe(true)
 				local size = (burst.props.Size :: NumberSequence).Keypoints
 				expect(size[#size].Value < size[2].Value / 2).toBe(true)
 			end
