@@ -184,13 +184,27 @@ describe("SkinRules.modelProblem", function()
 		end
 	end)
 
-	it("warns, without refusing, when the head or the root sits more than 0.5 studs off the hit zones", function()
+	it("warns, without refusing, when the root stands more than 0.5 studs off the hit zones", function()
 		expect(SkinRules.fitWarnings(facts())).toEqual({})
-		expect(#SkinRules.fitWarnings(facts({ headOffset = CombatConfig.HeadOffset + 0.45 }))).toBe(0)
-		expect(#SkinRules.fitWarnings(facts({ headOffset = CombatConfig.HeadOffset + 0.6 }))).toBe(1)
+		expect(#SkinRules.fitWarnings(facts({ rootHeight = SkinRules.DefaultRootHeight - 0.45 }))).toBe(0)
 		expect(#SkinRules.fitWarnings(facts({ rootHeight = SkinRules.DefaultRootHeight - 0.6 }))).toBe(1)
-		expect(#SkinRules.fitWarnings(facts({ headOffset = 0, rootHeight = 9 }))).toBe(2)
 		expect(SkinRules.modelProblem(facts({ headOffset = 0, rootHeight = 9 }))).toBe(nil)
+	end)
+
+	-- #307: the head zone follows each skin's head, so a head that is only lower or higher than the default is fine.
+	it("doesn't warn for any skin in the game, whose heads sit 0.75 to 1.05 above the root", function()
+		for _, head in { 1.04, 1.03, 1.05, 0.93, 0.94, 0.92, 0.75, 2.11 } do
+			expect(`{head}: {#SkinRules.fitWarnings(facts({ headOffset = head, rootHeight = 3 }))}`).toBe(`{head}: 0`)
+		end
+	end)
+
+	it("warns when the head can't be measured or its zone doesn't fit the body capsule", function()
+		local unmeasured = facts()
+		unmeasured.headOffset = nil
+		expect(#SkinRules.fitWarnings(unmeasured)).toBe(1)
+		for _, head in { 0 / 0, math.huge, 0.5, -1, 2.5 } do
+			expect(`{head}: {#SkinRules.fitWarnings(facts({ headOffset = head }))}`).toBe(`{head}: 1`)
+		end
 	end)
 end)
 

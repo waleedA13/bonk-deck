@@ -3,6 +3,7 @@
 -- wide and narrows while the bot keeps the target, down to a floor; being hit widens it again. Shots are sampled
 -- inside the error cone, so bots miss more at range, like players. Numbers in BotConfig.Aim.
 -- Spec: tests/unit/server/Bots/BotAim.spec.luau
+local CombatConfig = require(script.Parent.Parent.Combat.CombatConfig)
 local BotConfig = require(script.Parent.BotConfig)
 
 local AIM = BotConfig.Aim
@@ -48,6 +49,33 @@ end
 -- The bot was hit.
 function BotAim.disturb(aim: Aim)
 	aim.errorDeg = math.max(aim.errorDeg, AIM.HitErrorDeg)
+end
+
+-- The point a bot standing at `from` aims at on a target (#307), from its root and its head's height above that: just
+-- under the neck, so a bot's normal shots are body shots on every skin. 0.9 above the root on the default body.
+-- When Low cover in front leaves no room for a shot at the body, the bot aims at OverCover. `isClear` says whether a shot
+-- of `radius` gets from `from` to a point. It is asked for a line that ends CoverMargin under the aim point, because a
+-- bot's shots spread, and only up to where the shot meets the body, so cover the target leans on, behind or beside it,
+-- doesn't count.
+function BotAim.aimPoint(
+	from: Vector3,
+	root: Vector3,
+	headOffset: number,
+	radius: number,
+	isClear: (to: Vector3) -> boolean
+): Vector3
+	local height = headOffset - CombatConfig.HeadRadius - AIM.UnderNeck
+	local body = root + Vector3.new(0, height, 0)
+	if height >= AIM.OverCover then
+		return body
+	end
+	local path = body - from
+	local flight = path.Magnitude - CombatConfig.HitboxRadius - radius
+	local low = path - Vector3.new(0, AIM.CoverMargin, 0)
+	if flight <= 0 or isClear(from + low.Unit * flight) then
+		return body
+	end
+	return root + Vector3.new(0, AIM.OverCover, 0)
 end
 
 -- A unit direction from `from` toward `at`, off by up to `errorDeg` (uniform over the cone's disk).
