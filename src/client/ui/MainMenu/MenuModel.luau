@@ -158,6 +158,9 @@ MenuModel.DIM_PAGE = 0.4 -- how clear the ink over the lunch counter is on the i
 MenuModel.COMPACT_BELOW = 500 -- drawn px of safe-area height: under this the phone layout is used
 MenuModel.FOCUS_SCALE = 1.12 -- the focused mode card
 MenuModel.REST_SCALE = 0.92 -- the other mode cards
+-- px: how far a sign's, tray's or mode card's words may shrink. A 568 px phone can't fit CAFETERIA or a card's name at
+-- the usual 14, and Roblox then breaks the word or drops the second row.
+MenuModel.SMALL_TEXT = 9
 
 function MenuModel.compact(safeArea: Vector2): boolean
 	return safeArea.Y < MenuModel.COMPACT_BELOW

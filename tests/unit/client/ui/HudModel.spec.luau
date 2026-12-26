@@ -416,6 +416,20 @@ describe("HudModel hand rules", function()
 	end)
 end)
 
+describe("HudModel.matchCount", function()
+	-- #135: the server's match starts on the players who pressed PLAY, so the count on screen must be the same ones
+	it("counts the players who pressed PLAY, not the ones in the main menu", function()
+		local function player(inMatch: boolean?): Instance
+			local stand = Instance.new("Folder")
+			stand:SetAttribute("InMatch", inMatch)
+			return stand
+		end
+		expect(HudModel.matchCount({ player(true), player(false), player(nil) })).toBe(1)
+		expect(HudModel.matchCount({ player(true), player(true) })).toBe(2)
+		expect(HudModel.matchCount({})).toBe(0)
+	end)
+end)
+
 describe("HudModel.waitingText", function()
 	local need = Config.Match.MinPlayers
 

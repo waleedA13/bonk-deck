@@ -59,7 +59,7 @@ type State = {
 	connections: { RBXScriptConnection },
 	roundOrder: { number }, -- UserIds in the order they were first seen in this round
 	seen: { [number]: boolean },
-	watchers: { [Player]: RBXScriptConnection }, -- each player's InRound watch, dropped when they leave
+	watchers: { [Player]: RBXScriptConnection }, -- each player's InRound and InMatch watch, dropped when they leave
 	rosterQueued: boolean,
 }
 
@@ -71,7 +71,7 @@ end
 
 -- Counts Players only: bots (#22) fill the empty slots, nobody waits for them.
 local function refreshWaiting(s: State)
-	Hud.setWaiting(s.hud, if s.waiting then HudModel.waitingText(#Players:GetPlayers()) else nil)
+	Hud.setWaiting(s.hud, if s.waiting then HudModel.waitingText(HudModel.matchCount(Players:GetPlayers())) else nil)
 end
 
 -- The players-left row: everyone seen in the round so far, and who is still in it.
@@ -342,8 +342,12 @@ function HudController.start()
 	)
 
 	local function watchPlayer(other: Player)
-		s.watchers[other] = other:GetAttributeChangedSignal("InRound"):Connect(function()
-			refreshRosterSoon(s)
+		s.watchers[other] = other.AttributeChanged:Connect(function(name)
+			if name == "InMatch" then
+				refreshWaiting(s) -- at once: the HUD comes up with PLAY, and must not say 0/2 first
+			elseif name == "InRound" then
+				refreshRosterSoon(s)
+			end
 		end)
 		refreshRosterSoon(s)
 	end
