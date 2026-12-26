@@ -45,6 +45,15 @@ HudModel.Sizes = table.freeze({
 	PopGap = 48, -- from the screen centre (the crosshair) to the card pop's left edge
 })
 
+HudModel.PHONE_HEIGHT = 480 -- px; a shorter safe area is a phone (DraftModel.HAND_MIN_HEIGHT, which requires this file)
+-- With hands on (#109) the health bar sits beside the hand on a computer, so it is shorter, and the cards you played
+-- this round stand in one straight row.
+HudModel.HANDS_VITALS = 228
+HudModel.PLAYED_MAX = Config.Hands.MaxCards + 1 -- a full hand and the character card
+local PLAYED_PHONE = Vector2.new(35, 48)
+local PLAYED_STEP = 0.86 -- of a card's width, where there is room
+HudModel.PLAYED_GAP = 5 -- between the health bar on top and the row under it
+
 HudModel.HP_SHADOW = 3 -- px, the hard ink shadow, down and right
 HudModel.HP_BORDER = 7 -- px, ink, white, ink: the die-cut border of the phone buttons
 HudModel.HP_TAG = 63 -- px, the heart and two digits
@@ -195,10 +204,30 @@ function HudModel.healthColor(share: number): Color3
 	return above.color
 end
 
--- How long the bar is, in design px: shorter on a narrow phone, where it would run into the round timer.
-function HudModel.vitalsWidth(safeArea: Vector2): number
+-- How long the bar is, in design px: shorter on a narrow phone, where it would run into the round timer, and beside
+-- the hand on a computer (`hands`).
+function HudModel.vitalsWidth(safeArea: Vector2, hands: boolean?): number
 	local room = safeArea.X / HudModel.scale(safeArea) / 2 - HudModel.Sizes.Pill.X / 2 - 2 * HudModel.Sizes.Margin
-	return math.clamp(math.floor(room), 200, HudModel.Sizes.Vitals.X)
+	local most = if hands and safeArea.Y >= HudModel.PHONE_HEIGHT
+		then HudModel.HANDS_VITALS
+		else HudModel.Sizes.Vitals.X
+	return math.clamp(math.floor(room), 200, most)
+end
+
+-- The row of played cards, in design px: a card's size and the step to the next one, so that all PLAYED_MAX end left
+-- of the round timer.
+function HudModel.playedRow(safeArea: Vector2): (Vector2, number)
+	local card = if safeArea.Y < HudModel.PHONE_HEIGHT then PLAYED_PHONE else HudModel.Sizes.FanCard
+	local timer = safeArea.X / HudModel.scale(safeArea) / 2 - HudModel.Sizes.Pill.X / 2
+	local room = timer - 2 * HudModel.Sizes.Margin - card.X
+	return card, math.min(card.X * PLAYED_STEP, room / (HudModel.PLAYED_MAX - 1))
+end
+
+-- Where that row ends on touch, under the health bar: px from the safe area's top.
+function HudModel.playedBottom(safeArea: Vector2): number
+	local sizes = HudModel.Sizes
+	local card = HudModel.playedRow(safeArea)
+	return (sizes.Margin + sizes.Vitals.Y + HudModel.PLAYED_GAP + card.Y) * HudModel.scale(safeArea)
 end
 
 -- The coloured part of a bar that long: inside the border, beside the shadow.

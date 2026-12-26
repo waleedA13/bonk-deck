@@ -5,6 +5,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local CalloutRules = require(StarterPlayer.StarterPlayerScripts.Client.ui.Callouts.CalloutRules)
+local CardBarModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.CardBar.CardBarModel)
 local DraftModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.Draft.DraftModel)
 local HudModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.HudModel)
 local TouchLayout = require(StarterPlayer.StarterPlayerScripts.Client.Input.TouchLayout)
@@ -242,6 +243,23 @@ describe("CalloutRules.place", function()
 			end
 		end
 	)
+
+	it("starts every line right of your hand on a phone with hands on (#109)", function()
+		for _, screen in SCREENS do
+			if screen.phone then
+				local area = screen.size - Vector2.new(0, BAR)
+				local _, _, hand = CardBarModel.layout(CardBarModel.MAX_SHOWN + 1, 1, area)
+				local handEnds = CardBarModel.MARGIN + hand.position.X + hand.size.X
+				for event in CalloutRules.PRIORITY do
+					if event ~= "MatchWin" then
+						local anchor, x = CalloutRules.place(event, HudModel.scale(area), screen.size.Y / 2 - BAR, true)
+						expect(anchor).toBe(0)
+						expect(area.X / 2 + x).toBeGreaterThanOrEqual(handEnds - 0.01)
+					end
+				end
+			end
+		end
+	end)
 
 	it("centres everything else, and everything on a screen with room under the round pill", function()
 		local beside = { RoundWin = true, RoundNoWinner = true, LeaderDown = true }

@@ -57,7 +57,8 @@ local function redraw(s: State)
 			then UserInputService:GetStringForKeyCode(USE[1])
 			else nil
 	)
-	CardBar.render(s.bar, s.hand)
+	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+	CardBar.render(s.bar, s.hand, touch or Players.LocalPlayer:GetAttribute("Spectating") == true)
 	local open = s.bar.gui.Enabled and not (playerGui and covered(playerGui))
 	s.bar.gui.Enabled = open
 	s.context.Enabled = open
@@ -197,6 +198,7 @@ function CardBarController.start()
 	)
 	watch(s.bar.gui:GetPropertyChangedSignal("AbsoluteSize"))
 	watch(UserInputService:GetPropertyChangedSignal("PreferredInput"))
+	watch(Players.LocalPlayer:GetAttributeChangedSignal("Spectating"))
 	table.insert(
 		s.connections,
 		GuiService:GetPropertyChangedSignal("ReducedMotionEnabled"):Connect(function()
