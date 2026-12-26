@@ -43,6 +43,7 @@ export type Burst = {
 	tilt: number?, -- shoots out this many degrees right of straight up
 	wing: number?, -- the tilt on a short screen, where a fan would go up behind the player row
 	start: number?, -- studs along the tilt that it starts from
+	short: boolean?, -- true: plays only on a short screen
 	count: number, -- particles at full quality
 	lifetime: NumberRange,
 	colors: { Color3 }, -- one colour, or a start and end colour over the particle's life
@@ -161,7 +162,7 @@ local function spark(name: string, tilt: number, wing: number, reach: number, li
 		colors = { WHITE },
 		props = {
 			Speed = NumberRange.new(25 * reach),
-			SpreadAngle = Vector2.new(2, 2), -- no two hits quite the same
+			SpreadAngle = Vector2.zero, -- exactly along the tilt, so its dark edge stays behind it
 			Drag = 16,
 			Orientation = Enum.ParticleOrientation.VelocityParallel,
 			Size = NumberSequence.new(size),
@@ -169,6 +170,29 @@ local function spark(name: string, tilt: number, wing: number, reach: number, li
 			ZOffset = 1,
 		},
 	}
+end
+
+-- The dark edge behind a spark on a short screen: the same picture in ink, wider and a little longer, on the same flight.
+-- Its own ink is about 1 px there, and it blended into the garden's hedge at 35 studs (Studio, Galaxy A06).
+CombatFx.EDGE_WIDE = 1.6 -- times the spark's width
+CombatFx.EDGE_LONG = 1.12 -- times its length
+local function edge(of: Burst): Burst
+	local size, squash = {}, {}
+	local flat: NumberSequence = of.props.Squash
+	for i, key in (of.props.Size :: NumberSequence).Keypoints do
+		size[i] = NumberSequenceKeypoint.new(key.Time, key.Value * math.sqrt(CombatFx.EDGE_LONG * CombatFx.EDGE_WIDE))
+		local long = (1 - flat.Keypoints[i].Value) * math.sqrt(CombatFx.EDGE_LONG / CombatFx.EDGE_WIDE)
+		squash[i] = NumberSequenceKeypoint.new(key.Time, 1 - long)
+	end
+	local burst = table.clone(of)
+	burst.name = `{of.name}Edge`
+	burst.short = true
+	burst.colors = { UiStyle.Colors.Ink }
+	burst.props = table.clone(of.props)
+	burst.props.Size = NumberSequence.new(size)
+	burst.props.Squash = NumberSequence.new(squash)
+	burst.props.ZOffset = of.props.ZOffset - 0.1 -- behind every spark, so no spark is covered by its neighbour's edge
+	return burst
 end
 
 local Recipes: { [string]: Recipe } = {
@@ -351,6 +375,11 @@ local Recipes: { [string]: Recipe } = {
 		},
 	} :: Recipe,
 }
+for _, burst in table.clone(Recipes.Headshot.bursts) do
+	if burst.tilt then
+		table.insert(Recipes.Headshot.bursts, edge(burst))
+	end
+end
 CombatFx.Recipes = Recipes
 
 local pools: { [string]: VfxPool.Pool } = {}
@@ -446,7 +475,7 @@ end
 
 -- Plays `name` at `cframe` if the budget lets it. `still`: the recipe's calm version. `scale`: draws it that many times
 -- bigger; a recipe that passes it must do so on every play, since its rigs are reused. `wide`: tilted bursts fly out to
--- the sides (Burst.wing). Returns whether it played.
+-- the sides (Burst.wing), and short-screen bursts play too. Returns whether it played.
 local function play(
 	name: string,
 	cframe: CFrame,
@@ -468,7 +497,7 @@ local function play(
 	end
 	rig.part.CFrame = cframe
 	for _, burst in recipe.bursts do
-		if CombatFx.plays(burst, still == true) then
+		if CombatFx.plays(burst, still == true) and (wide or not burst.short) then
 			local emitter = rig.emitters[burst.name]
 			if burst.tilt then
 				local tilt = if wide then burst.wing or burst.tilt else burst.tilt
