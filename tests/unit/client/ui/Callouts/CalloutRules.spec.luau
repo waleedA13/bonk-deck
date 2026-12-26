@@ -273,14 +273,12 @@ describe("CalloutRules.slide", function()
 end)
 
 describe("CalloutRules.room", function()
-	local PHONES = { Vector2.new(568, 262), Vector2.new(667, 317), Vector2.new(671, 302), Vector2.new(815, 335) }
+	local PHONES = { Vector2.new(568, 262), Vector2.new(667, 317), Vector2.new(705, 280), Vector2.new(750, 323) }
 	local NONE = { left = 0, top = 0, right = 0, bottom = 0 }
 
 	it("ends a long line before the thumb buttons beside it", function()
 		for _, area in PHONES do
 			local fit, half = HudModel.scale(area), area.X / 2
-			local _, x, y = CalloutRules.place("LeaderDown", fit, area.Y / 2 - 10)
-			local bottom = y.Offset + CalloutRules.STICKER_HEIGHT * fit * CalloutRules.POP
 			local buttons = {}
 			for name, button in TouchLayout.compute(area, NONE) do
 				if name ~= "Settings" then
@@ -288,12 +286,17 @@ describe("CalloutRules.room", function()
 					table.insert(buttons, Rect.new(button.center - reach, button.center + reach))
 				end
 			end
-			local width = 330 * fit -- the longest line there, measured in Studio
-			local left = half + CalloutRules.slide(x, width, CalloutRules.room(half, buttons, y.Offset, bottom))
-			expect(left).toBeGreaterThan(0)
-			for _, button in buttons do
-				local covers = button.Min.X < left + width and button.Min.Y < bottom and button.Max.Y > y.Offset
-				expect(`{area}: covers {covers}`).toBe(`{area}: covers false`)
+			local width = 385 * fit -- the longest line, on a Galaxy A06 in Studio
+			for _, event in { "LeaderDown", "LeaderCursed" } do -- starts beside the draft cards, and centred
+				local anchor, x, y = CalloutRules.place(event, fit, area.Y / 2 - 18)
+				local bottom = y.Offset + CalloutRules.STICKER_HEIGHT * fit * CalloutRules.POP
+				local room = CalloutRules.room(half, buttons, y.Offset, bottom)
+				local right = half + CalloutRules.slide(x, width * (1 - anchor), room) + width * (1 - anchor)
+				expect(right - width).toBeGreaterThan(0)
+				for _, button in buttons do
+					local covers = button.Min.X < right and button.Min.Y < bottom and button.Max.Y > y.Offset
+					expect(`{area} {event}: covers {covers}`).toBe(`{area} {event}: covers false`)
+				end
 			end
 		end
 	end)

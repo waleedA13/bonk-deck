@@ -156,22 +156,25 @@ local function showCaption(event: string, text: string)
 			:Create(scale, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = fit })
 			:Play()
 	end
-	if anchor == 0 then
-		local pad = thumbPad()
-		local bottom = top.Offset + CalloutRules.STICKER_HEIGHT * fit * CalloutRules.POP
-		-- The width is only known once the text is laid out (and translated).
-		local function slide()
-			local width = frame.AbsoluteSize.X / scale.Scale * fit -- settled, not mid-pop
-			local buttons = thumbButtons(pad, screen.AbsolutePosition)
-			local room = CalloutRules.room(screen.AbsoluteSize.X / 2, buttons, top.Offset, bottom)
-			frame.Position = UDim2.new(UDim.new(0.5, CalloutRules.slide(x, width, room)), top)
-		end
-		table.insert(sliding, frame:GetPropertyChangedSignal("AbsoluteSize"):Connect(slide))
-		if pad then -- the buttons go while you pick a card and come back after it
-			table.insert(sliding, pad:GetPropertyChangedSignal("Visible"):Connect(slide))
-		end
-		slide()
+	local pad = thumbPad()
+	-- The width is only known once the text is laid out (and translated).
+	local function slide()
+		local width = frame.AbsoluteSize.X / scale.Scale * fit -- settled, not mid-pop
+		local y = top.Scale * screen.AbsoluteSize.Y + top.Offset
+		local bottom = y + CalloutRules.STICKER_HEIGHT * fit * CalloutRules.POP
+		local buttons = thumbButtons(pad, screen.AbsolutePosition)
+		local room = CalloutRules.room(screen.AbsoluteSize.X / 2, buttons, y, bottom)
+		-- what is right of the anchor has to fit
+		frame.Position = UDim2.new(UDim.new(0.5, CalloutRules.slide(x, width * (1 - anchor), room)), top)
 	end
+	table.insert(sliding, frame:GetPropertyChangedSignal("AbsoluteSize"):Connect(slide))
+	if pad then -- the buttons go while you pick a card, and aim comes with the sniper
+		table.insert(sliding, pad:GetPropertyChangedSignal("Visible"):Connect(slide))
+		for _, button in pad:GetChildren() do
+			table.insert(sliding, (button :: GuiObject):GetPropertyChangedSignal("Visible"):Connect(slide))
+		end
+	end
+	slide()
 end
 
 -- Shows the waiting callout in place of the one that is up, then the next one, until none is waiting.
