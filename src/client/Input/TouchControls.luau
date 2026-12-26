@@ -418,6 +418,7 @@ function TouchControls.start()
 		zoomOut()
 	end
 	player:GetAttributeChangedSignal("Weapon"):Connect(refreshAim)
+	player:GetPropertyChangedSignal("Character"):Connect(refreshAim) -- leaving a match takes your body, not your weapon
 	refreshAim()
 	player:GetAttributeChangedSignal("InRound"):Connect(zoomOut)
 	local function watchBody(character: Model)

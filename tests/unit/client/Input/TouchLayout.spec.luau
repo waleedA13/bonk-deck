@@ -101,7 +101,7 @@ describe("the aim button's place", function()
 			expect(top + aim.size).toBeLessThan(safe.Y - strip)
 			-- On the smallest phone the pop may touch its rim, as it touches DODGE's (HudModel.popBox).
 			local pop = HudModel.popBox(safe)
-			local rim = if safe.X == 568 then 7 else 0
+			local rim = if safe.X == 568 then 6 else 0
 			expect(pop.Max.X <= left or pop.Max.Y - top <= rim).toBe(true)
 		end)
 	end
