@@ -19,6 +19,8 @@ export type Line = {
 	icon: string, -- a weapon id from WEAPON_ICONS, "Generic", or "Storm" when no weapon did it
 	mine: boolean, -- the local player knocked someone out or was knocked out
 	at: number,
+	victimName: string?, -- both looked up once, by `names`
+	attackerName: string?,
 }
 export type Feed = { lines: { Line } }
 
@@ -53,6 +55,17 @@ function KillFeedModel.push(feed: Feed, payload: any, localId: number, now: numb
 		table.remove(feed.lines)
 	end
 	return true
+end
+
+-- What a line calls its victim and its attacker (nil for the storm). Asks `look` only the first time, so someone who
+-- leaves while the line is up keeps their name.
+function KillFeedModel.names(line: Line, look: (id: number) -> string): (string, string?)
+	local victim = line.victimName or look(line.victim)
+	line.victimName = victim
+	if line.attacker and line.attackerName == nil then
+		line.attackerName = look(line.attacker)
+	end
+	return victim, line.attackerName
 end
 
 -- Drop lines older than LINE_SECONDS; true when any went.
