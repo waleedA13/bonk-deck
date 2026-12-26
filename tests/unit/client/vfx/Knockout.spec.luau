@@ -101,6 +101,38 @@ describe("Knockout.play", function()
 	end)
 end)
 
+describe("Knockout with Reduce Motion", function()
+	it("throws nothing: only stars that stand still over the head", function()
+		Knockout.reset()
+		local model = body(Vector3.zero)
+		expect(Knockout.play({ victim = OTHER }, model, ME, nil, nil, true)).toBe(false)
+		expect(Knockout.lastRig()).toBeNil()
+		local stars = Knockout.lastStars() :: BillboardGui
+		expect(stars.Enabled).toBe(true)
+		expect(stars.Adornee).toBe(model:FindFirstChild("Head"))
+		model:Destroy()
+	end)
+
+	it("turns the stars only without it", function()
+		-- Whether a ring has moved by the time the next knockout draws every ring again.
+		local function moves(still: boolean): boolean
+			Knockout.reset()
+			local first, second = body(Vector3.zero), body(Vector3.zero)
+			Knockout.play({ victim = OTHER }, first, ME, nil, nil, still)
+			local star = (Knockout.lastStars() :: BillboardGui):FindFirstChildWhichIsA("GuiObject") :: GuiObject
+			local at = star.Position
+			task.wait(0.05)
+			Knockout.play({ victim = OTHER }, second, ME, nil, nil, still)
+			local moved = star.Position ~= at
+			first:Destroy()
+			second:Destroy()
+			return moved
+		end
+		expect(moves(false)).toBe(true)
+		expect(moves(true)).toBe(false)
+	end)
+end)
+
 describe("Knockout look and budget", function()
 	it(
 		"is never red (all ages, Danger is reserved) and every piece has the ink edge that reads on the cream floor",
