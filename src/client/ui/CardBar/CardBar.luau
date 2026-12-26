@@ -21,6 +21,10 @@ local MARGIN = CardBarModel.MARGIN
 local RISE = TweenInfo.new(0.14, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 local BURST = TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local KEY = 30 -- px, the use key's cap
+local SHAKE = TweenInfo.new(0.2, Enum.EasingStyle.Elastic, Enum.EasingDirection.Out)
+local SHAKE_ANGLE = 4 -- degrees
+local REASON_SECONDS = 1.6
+local SHADE = 0.4 -- transparency of the ink over cards you can't play now, as the draft dims a card
 local PORTRAIT = 0.4 -- of the card's width, the character card's portrait corner
 
 export type Bar = {
@@ -33,6 +37,10 @@ export type Bar = {
 	count: TextLabel,
 	shown: string, -- the hand drawn in the stack, to redraw only on a change
 	liftedId: string?,
+	reason: Frame,
+	reasonText: TextLabel,
+	reasonId: number, -- counts the lines, so an old one's timer can't hide a newer one
+	blocked: boolean, -- no card can be played now: they are dimmed
 	reducedMotion: boolean,
 	onTap: (place: number) -> (),
 }
@@ -67,6 +75,22 @@ local function portrait(card: Instance, inStack: boolean)
 	ring.Color = Colors.Ink
 	ring.Thickness = 2
 	ring.Parent = image
+end
+
+-- Ink over a card that can't be played now.
+local function shade(card: Instance)
+	local cover = Instance.new("Frame")
+	cover.Name = "Shade"
+	cover.AnchorPoint = Vector2.new(0.5, 0.5)
+	cover.Position = UDim2.fromScale(0.5, 0.5)
+	cover.Size = UDim2.fromScale(0.98, 0.98)
+	cover.BackgroundColor3 = Colors.Ink
+	cover.BackgroundTransparency = SHADE
+	cover.ZIndex = 7 -- over the portrait
+	local round = Instance.new("UICorner")
+	round.CornerRadius = UDim.new(0.09, 0) -- follows the rim's cut corners
+	round.Parent = cover
+	cover.Parent = card
 end
 
 function CardBar.new(parent: Instance, onTap: (place: number) -> (), reducedMotion: boolean): Bar
@@ -115,6 +139,22 @@ function CardBar.new(parent: Instance, onTap: (place: number) -> (), reducedMoti
 	count.TextXAlignment = Enum.TextXAlignment.Left
 	count.ZIndex = 3
 
+	-- Why a card can't be played, for a moment.
+	local reason = Instance.new("Frame")
+	reason.Name = "Reason"
+	reason.BackgroundColor3 = Colors.Ink
+	reason.Visible = false
+	reason.ZIndex = 4
+	reason.Parent = gui
+	local reasonRound = Instance.new("UICorner")
+	reasonRound.CornerRadius = UDim.new(0.25, 0)
+	reasonRound.Parent = reason
+	local reasonText = UiKit.label("Text", reason, 18)
+	reasonText.AnchorPoint = Vector2.new(0.5, 0.5)
+	reasonText.Position = UDim2.fromScale(0.5, 0.5)
+	reasonText.Size = UDim2.new(1, -12, 1, -4)
+	reasonText.ZIndex = 4
+
 	gui.Parent = parent
 	return {
 		gui = gui,
@@ -126,6 +166,10 @@ function CardBar.new(parent: Instance, onTap: (place: number) -> (), reducedMoti
 		count = count,
 		shown = "",
 		liftedId = nil,
+		reason = reason,
+		reasonText = reasonText,
+		reasonId = 0,
+		blocked = false,
 		reducedMotion = reducedMotion,
 		onTap = onTap,
 	}
@@ -140,7 +184,7 @@ end
 -- Draw `hand`: the stack when its cards changed, then the lifted copy of the selected card.
 function CardBar.render(bar: Bar, hand: CardBarModel.Hand)
 	local count = #hand.ids -- the model caps it
-	local key = `{hand.character}:{table.concat(hand.ids, ",")}`
+	local key = `{bar.blocked}:{hand.character}:{table.concat(hand.ids, ",")}`
 	if key ~= bar.shown then
 		bar.shown = key
 		bar.stack:ClearAllChildren()
@@ -158,6 +202,9 @@ function CardBar.render(bar: Bar, hand: CardBarModel.Hand)
 			value.ZIndex = 5
 			if CardBarModel.isCharacter(hand, i) then
 				portrait(card, true)
+			end
+			if bar.blocked then
+				shade(card)
 			end
 			holder.Activated:Connect(function()
 				bar.onTap(i)
@@ -191,6 +238,9 @@ function CardBar.render(bar: Bar, hand: CardBarModel.Hand)
 	bar.count.Visible = count > 1 -- one card needs no count, and it would sit on the card
 	-- just above the pile's back corner
 	bar.count.Position = UDim2.fromOffset(MARGIN, lifted.position.Y + lifted.size.Y - size.Y - 34)
+	local reason = CardBarModel.reasonPlace(count, selected, bar.gui.AbsoluteSize)
+	bar.reason.Position = UDim2.fromOffset(reason.position.X, reason.position.Y)
+	bar.reason.Size = UDim2.fromOffset(reason.size.X, reason.size.Y)
 	local id = hand.ids[selected]
 	local stamp = `{id}#{selected}#{hand.character}`
 	bar.lifted.Position = UDim2.fromOffset(MARGIN + lifted.position.X, lifted.position.Y)
@@ -200,6 +250,7 @@ function CardBar.render(bar: Bar, hand: CardBarModel.Hand)
 		UDim2.fromOffset(MARGIN + lifted.position.X + lifted.size.X + KEY / 2, lifted.position.Y + KEY + 8)
 	if stamp ~= bar.liftedId then
 		bar.liftedId = stamp
+		bar.reason.Visible = false -- it was about the card before
 		local old = bar.lifted:FindFirstChild("Card")
 		if old then
 			old:Destroy()
@@ -208,10 +259,30 @@ function CardBar.render(bar: Bar, hand: CardBarModel.Hand)
 		if CardBarModel.isCharacter(hand, selected) then
 			portrait(card, false)
 		end
+		if bar.blocked then
+			shade(card)
+		end
 		if not bar.reducedMotion then
 			bar.liftScale.Scale = 0.8
 			TweenService:Create(bar.liftScale, RISE, { Scale = 1 }):Play()
 		end
+	end
+end
+
+-- Say why the raised card can't be played, and shake it.
+function CardBar.say(bar: Bar, text: string)
+	bar.reasonId += 1
+	local id = bar.reasonId
+	bar.reasonText.Text = text
+	bar.reason.Visible = true
+	task.delay(REASON_SECONDS, function()
+		if bar.reasonId == id then
+			bar.reason.Visible = false
+		end
+	end)
+	if not bar.reducedMotion then
+		bar.lifted.Rotation = SHAKE_ANGLE
+		TweenService:Create(bar.lifted, SHAKE, { Rotation = 0 }):Play()
 	end
 end
 
