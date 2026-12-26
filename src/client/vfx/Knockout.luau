@@ -9,8 +9,10 @@
 -- only, the phone budget (VfxBudget), and the spec keeps this pool plus CombatFx's under the phone's live cap.
 -- Stars are a small BillboardGui pool turned by one RenderStepped connection that runs only while stars show
 -- (on a client only: the specs also run on a server in CI).
+-- Reduced Motion: nothing flies, only the stars, standing still.
 -- Spec: tests/unit/client/vfx/Knockout.spec.luau
 
+local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
@@ -102,7 +104,7 @@ local Recipe: CombatFx.Recipe = {
 }
 Knockout.Recipe = Recipe
 
-type Stars = { gui: BillboardGui, labels: { GuiObject }, startedAt: number, busyUntil: number }
+type Stars = { gui: BillboardGui, labels: { GuiObject }, startedAt: number, busyUntil: number, still: boolean }
 
 local pool: VfxPool.Pool? = nil
 local folder: Folder? = nil
@@ -190,7 +192,10 @@ local function build()
 			table.insert(labels, starLabel(gui))
 		end
 		gui.Parent = created
-		table.insert(stars, { gui = gui, labels = labels, startedAt = -math.huge, busyUntil = -math.huge })
+		table.insert(
+			stars,
+			{ gui = gui, labels = labels, startedAt = -math.huge, busyUntil = -math.huge, still = false }
+		)
 	end
 	created.Parent = Workspace
 	folder = created
@@ -215,7 +220,8 @@ local function turn()
 				s.gui.Adornee = nil :: any
 			else
 				any = true
-				local t = (now - s.startedAt) * Knockout.STAR_TURN * math.pi * 2
+				-- still: a quarter turn, or two of the three stand in one column
+				local t = if s.still then math.pi / 2 else (now - s.startedAt) * Knockout.STAR_TURN * math.pi * 2
 				for i, label in s.labels do
 					local a = t + (i - 1) * (math.pi * 2 / #s.labels)
 					local depth = math.sin(a) -- toward the viewer when positive
@@ -233,7 +239,7 @@ local function turn()
 	end
 end
 
-local function showStars(head: BasePart, important: boolean)
+local function showStars(head: BasePart, important: boolean, still: boolean)
 	local now = os.clock()
 	local chosen: Stars? = nil
 	local oldest: Stars? = nil
@@ -254,6 +260,7 @@ local function showStars(head: BasePart, important: boolean)
 		return
 	end
 	s.startedAt = now
+	s.still = still
 	s.busyUntil = now + Knockout.STAR_SECONDS
 	s.gui.Adornee = head
 	s.gui.Enabled = true
@@ -271,13 +278,15 @@ local function touch(): boolean
 end
 
 -- Plays the knockout on `model` (the victim's character). `watched`: whose eyes you spectate through, if any.
+-- `still`: Reduced Motion.
 -- Returns whether the confetti played.
 function Knockout.play(
 	payload: any,
 	model: Model?,
 	localUserId: number,
 	cameraPosition: Vector3?,
-	watched: number?
+	watched: number?,
+	still: boolean?
 ): boolean
 	if not Knockout.valid(payload) or model == nil or model:GetAttribute(PLAYED) then
 		return false
@@ -295,11 +304,12 @@ function Knockout.play(
 	ensure()
 	local head = model:FindFirstChild("Head")
 	local yours = payload.victim == localUserId or payload.victim == watched
-	if yours and distance and distance < CombatFx.MIN_CAMERA_DISTANCE then
-		-- the body you look out of: the pieces would fly right through the camera. The stars stay for the next view.
+	if still or (yours and distance and distance < CombatFx.MIN_CAMERA_DISTANCE) then
+		-- Reduced Motion, or the body you look out of: the pieces would fly right through the camera. The stars stay
+		-- for the next view.
 		model:SetAttribute(PLAYED, true)
 		if head and head:IsA("BasePart") then
-			showStars(head, important)
+			showStars(head, important, still == true)
 		end
 		return false
 	end
@@ -314,7 +324,7 @@ function Knockout.play(
 	end
 	lastRig = rig
 	if head and head:IsA("BasePart") then
-		showStars(head, important)
+		showStars(head, important, false)
 	end
 	return true
 end
@@ -339,7 +349,8 @@ function Knockout.start()
 			Fighters.find(payload.victim),
 			Players.LocalPlayer.UserId,
 			camera and camera.CFrame.Position,
-			Spectate.watched()
+			Spectate.watched(),
+			GuiService.ReducedMotionEnabled
 		)
 	end)
 end
