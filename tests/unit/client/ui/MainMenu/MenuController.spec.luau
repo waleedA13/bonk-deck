@@ -35,6 +35,55 @@ describe("MenuController.start", function()
 	end)
 end)
 
+describe("MenuController.rangeEntry", function()
+	afterEach(function()
+		workspace:SetAttribute("PracticeRangeOpen", nil)
+	end)
+
+	it("opens the Practice Range only where there is a range place, with its remote in the game", function()
+		local event = Instance.new("RemoteEvent")
+		local function opens(isOpen: boolean?, remote: unknown): boolean
+			workspace:SetAttribute("PracticeRangeOpen", isOpen)
+			return MenuController.rangeEntry(remote) ~= nil
+		end
+		expect(opens(true, event)).toBe(true)
+		expect(opens(false, event)).toBe(false) -- Live before its range place exists
+		expect(opens(nil, event)).toBe(false)
+		expect(opens(true, nil)).toBe(false)
+		event:Destroy()
+	end)
+end)
+
+describe("MenuController.followNewModes", function()
+	it("tags the Practice Range NEW only once the save says you have not been there", function()
+		local parent = Instance.new("Folder")
+		parent.Parent = workspace
+		local menu = MainMenu.new(
+			parent,
+			MenuModel.MODES,
+			{ play = function() end, skins = function() end, settings = function() end }
+		)
+		local tag: GuiObject
+		for _, card in menu.cards do
+			if card.mode.id == "PracticeRange" then
+				tag = card.button:FindFirstChild("New") :: GuiObject
+			end
+		end
+		local player = Instance.new("Folder")
+		MenuController.followNewModes(menu, player)
+		local seen = { tag.Visible } -- no attribute yet: the save is still loading
+		for _, value in { false, true } do
+			player:SetAttribute("SeenWarmup", value)
+			task.wait() -- the attribute signal may be deferred
+			table.insert(seen, tag.Visible)
+		end
+		MenuController.stop()
+		MainMenu.destroy(menu)
+		parent:Destroy()
+		expect(seen).toEqual({ false, true, false })
+	end)
+end)
+
 describe("MenuController.showMatch", function()
 	it(
 		"hides everything the match draws while the menu is up, the kill feed, Leader arrow and pop-up words too",
