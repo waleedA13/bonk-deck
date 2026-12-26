@@ -1,0 +1,77 @@
+--!strict
+-- Knockout rules, pure: which pop-up your own knockout makes, and who is on the "bonked by" card when you are the one
+-- knocked out. HitLanded reaches a client before the Knockout it caused, so the last hit tells a headshot.
+-- Spec: tests/unit/client/ui/Knockouts/KnockoutRules.spec.luau
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
+
+local KnockoutRules = {}
+
+KnockoutRules.DOUBLE_WINDOW = 3 -- s between your two knockouts for a double
+KnockoutRules.CARD_SECONDS = 2.5 -- how long the card stays up
+
+local WORDS = table.freeze({ Bonk = "BONKED!", Head = "HEAD BONK!", Double = "DOUBLE BONK!" })
+
+export type Show = {
+	kind: "Bonk" | "Head" | "Double" | "Card",
+	who: { number }, -- pop-up: who you knocked out, newest first; card: who did it, empty when nobody did
+	weaponId: string?,
+}
+export type State = {
+	heads: { [number]: boolean }, -- victim -> whether your last hit on them was a headshot
+	last: { victim: number, at: number }?, -- your last knockout
+	outAt: number?, -- when you were last knocked out
+}
+
+function KnockoutRules.new(): State
+	return { heads = {} }
+end
+
+-- Remember a HitLanded payload.
+function KnockoutRules.hit(state: State, payload: any, me: number)
+	if type(payload) == "table" and payload.attacker == me and type(payload.victim) == "number" then
+		state.heads[payload.victim] = payload.headshot == true
+	end
+end
+
+-- What a Knockout payload shows on your screen; nil when it isn't about you (the feed has those) or isn't one.
+function KnockoutRules.knockout(state: State, payload: any, me: number, now: number): Show?
+	if type(payload) ~= "table" or type(payload.victim) ~= "number" then
+		return nil
+	end
+	local victim, attacker = payload.victim, payload.attacker
+	if victim == me then
+		state.outAt = now
+		local who = if type(attacker) == "number" and attacker ~= me then { attacker } else {}
+		return { kind = "Card", who = who, weaponId = payload.weaponId }
+	elseif attacker ~= me then
+		return nil
+	end
+	local head, last, outAt = state.heads[victim], state.last, state.outAt
+	state.heads[victim] = nil
+	state.last = { victim = victim, at = now }
+	if outAt and now - outAt < KnockoutRules.CARD_SECONDS then
+		return nil -- your last shot landed after you were out: the card has the screen
+	elseif last and now - last.at <= KnockoutRules.DOUBLE_WINDOW then
+		return { kind = "Double", who = { victim, last.victim }, weaponId = payload.weaponId }
+	end
+	return { kind = if head then "Head" else "Bonk", who = { victim }, weaponId = payload.weaponId }
+end
+
+-- The words over it. The storm and a fall off the map send the same payload, so the card names neither.
+function KnockoutRules.words(show: Show): string
+	if show.kind == "Card" then
+		return if #show.who > 0 or show.weaponId then "BONKED BY" else "KNOCKED OUT!"
+	end
+	return WORDS[show.kind]
+end
+
+-- A gun's name on the card. Map guns have no config with a name: their id is it, in words.
+function KnockoutRules.gun(weaponId: string): string
+	local stats = WeaponConfig.Weapons[weaponId]
+	return if stats then stats.displayName else (string.gsub(weaponId, "(%l)(%u)", "%1 %2"))
+end
+
+return table.freeze(KnockoutRules)

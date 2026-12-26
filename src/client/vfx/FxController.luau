@@ -5,7 +5,7 @@
 --                  HurtFlash (the red screen edge) when it hit you and your shield is not still up;
 --                  a headshot (#115) turns the marker orange-red, swaps the burst for HeadshotFx's sparks and adds the
 --                  sting
---   Knockout    -> Callouts (knockout, two-for-one, Leader down)
+--   Knockout    -> Callouts (Leader down)
 --   RoundState  -> Callouts (round start, round winner or nobody, match win)
 --   CurseState  -> CurseFx (Sauce Trail splats, Butter Fingers icons) and the "Leader cursed" callout
 --   CardPicked  -> CardFx (#138): the card is played, in your hand or over the other player's, once that player has

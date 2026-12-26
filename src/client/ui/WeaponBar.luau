@@ -7,7 +7,7 @@
 -- and faded; slot 2 is a dashed outline until a weapon card fills it. That card then flies into the slot, which
 -- settles; with Reduced Motion the slot changes at once.
 -- On touch the strip sits left of #18's jump button (where the HUD's ammo used to be) and a tap on a weapon picks
--- it, through an InputBinding with its UIButton on CombatInput's Weapon action (the #18 pattern).
+-- it, through an InputBinding with its UIButton on CombatInput's Weapon action (the #18 pattern); no number keys there.
 -- Shows and hides with the first-person weapon (Viewmodel.isShown). Logic and its spec: WeaponBarModel.
 
 local Players = game:GetService("Players")
@@ -227,6 +227,7 @@ function WeaponBar.start()
 	name.TextXAlignment = Enum.TextXAlignment.Right
 
 	local function refresh()
+		local drop = WeaponBarModel.drop(UserInputService.PreferredInput)
 		local held = player:GetAttribute("Weapon")
 		local heldId = if typeof(held) == "string" then held else nil
 		local heldList =
@@ -241,13 +242,15 @@ function WeaponBar.start()
 			local tapSize = WeaponBarModel.tapSize(slot.held)
 			view.button.Size = UDim2.fromOffset(tapSize.X, tapSize.Y)
 			view.face.Size = UDim2.fromOffset(size.X, size.Y)
-			view.face.Position = UDim2.fromOffset(size.X / 2, size.Y / 2)
+			view.face.Position = UDim2.fromOffset(size.X / 2, drop + size.Y / 2)
 			view.face.BackgroundColor3 = if slot.held then UiStyle.World.RubberYellow else UiStyle.World.SlateCheck
 			view.face.BackgroundTransparency = if slot.held then 0 else FADED
 			view.viewport.ImageTransparency = if slot.held then 0 else FADED
 			view.key.TextColor3 = if slot.held then Colors.Action else Colors.Text
 			view.button.Active = shown
 		end
+		local emptyFace = emptySlot:FindFirstChild("Face") :: Frame
+		emptyFace.Position = UDim2.fromOffset(0, drop)
 		emptySlot.Visible = flying ~= nil or WeaponBarModel.emptySlot(heldList)
 		local ammo, magSize = player:GetAttribute("Ammo"), player:GetAttribute("MagSize")
 		local countText, magText = WeaponBarModel.ammo(ammo, magSize)
@@ -321,6 +324,10 @@ function WeaponBar.start()
 			strip.Position = UDim2.new(1, -clearRight / s, 1, -m)
 		else
 			strip.Position = UDim2.new(1, -m, 1, -m)
+		end
+		local keys = WeaponBarModel.showsKeys(UserInputService.PreferredInput)
+		for _, view in views do
+			view.key.Visible = keys
 		end
 		refresh()
 	end
