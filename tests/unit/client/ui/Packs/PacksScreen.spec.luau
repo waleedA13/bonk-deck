@@ -226,7 +226,7 @@ describe("PacksScreen.step", function()
 		expect(at(2, "Reveal").sheet.Visible).toBe(false)
 	end)
 
-	it("throws stars when a pack tears open, and nothing at all with Reduce Motion", function()
+	it("throws stars when a pack tears open, and no specks at all with Reduce Motion", function()
 		local function thrown(reducedMotion: boolean): { [string]: boolean }
 			local screen, seen = at(0, "Vend", reducedMotion), {}
 			for t = 0, assert(screen.clock, "a pack is open").summary, 0.1 do
