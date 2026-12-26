@@ -1,9 +1,11 @@
 --!strict
--- The touch buttons show only on touch, even after another screen (the main menu) switches their ScreenGui back on.
+-- The touch buttons show only on touch, even after another screen (the main menu) switches their ScreenGui back on,
+-- and their words stay readable on the smallest button.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local TouchControls = require(StarterPlayer.StarterPlayerScripts.Client.Input.TouchControls)
 
 local describe = JestGlobals.describe
@@ -47,6 +49,47 @@ describe("TouchControls.showFor", function()
 		expect(pad.Visible).toBe(false)
 		TouchControls.showFor(gui, Enum.PreferredInput.Touch, false)
 		expect(pad.Visible).toBe(true)
+	end)
+end)
+
+describe("TouchControls.roundButton", function()
+	local function parts(text: string): (TextButton, Frame, TextLabel)
+		local button = TouchControls.roundButton("Dodge", Instance.new("Frame"), text, UiStyle.Colors.Curse, 4)
+		local face = button:FindFirstChild("Face") :: Frame
+		return button, face, face:FindFirstChild("Word") :: TextLabel
+	end
+
+	it("fits DODGE on the smallest button at the phone's smallest text size", function()
+		local _, face, word = parts("DODGE")
+		local limit = word:FindFirstChildOfClass("UITextSizeConstraint")
+		local padding = word:FindFirstChildOfClass("UIPadding")
+		assert(limit and padding, "the word has a text limit and padding")
+		expect(limit.MinTextSize).toBe(UiStyle.MinText)
+		-- 48 px: TouchLayout's smallest button. DODGE is 44 px wide in the house font at 14 px (measured in Studio).
+		expect(48 * (1 - padding.PaddingLeft.Scale - padding.PaddingRight.Scale)).toBeGreaterThan(44)
+		local tall = 48 * face.Size.Y.Scale + face.Size.Y.Offset
+		expect(tall * (1 - padding.PaddingTop.Scale - padding.PaddingBottom.Scale)).toBeGreaterThan(UiStyle.MinText)
+	end)
+
+	it("stands on a darker lip in its own colour, with a leaning word, and keeps the whole button to press", function()
+		local button, face, word = parts("DODGE")
+		expect(face.BackgroundColor3).toEqual(UiStyle.Colors.Curse)
+		expect(face.Size.Y.Offset).toBeLessThan(0) -- the lip shows under it
+		local lip, top = button.BackgroundColor3, face.BackgroundColor3
+		expect(lip.R + lip.G + lip.B).toBeLessThan(top.R + top.G + top.B)
+		expect(word.Text).toBe("DODGE")
+		expect(word.Rotation).toBe(4)
+		expect(button.Rotation).toBe(0)
+		for _, object in button:GetDescendants() do
+			if object:IsA("GuiObject") then
+				expect(if object.Active then object.Name else "").toBe("") -- it would swallow the finger
+			end
+		end
+	end)
+
+	it("leaves the swap button's face free for its picture", function()
+		local _, _, word = parts("")
+		expect(word).toBeNil()
 	end)
 end)
 

@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local DraftModel = require(script.Parent.Parent.Draft.DraftModel)
+local HudModel = require(script.Parent.Parent.HudModel)
 
 local CardBarModel = {}
 
@@ -24,7 +25,14 @@ CardBarModel.PHONE_BOTTOM = 0.5 -- on a phone the stack ends here (share of the 
 
 -- selected: a place in ids, 0 with no cards. character: ids[1] is your character card (#105 deals one a round); it
 -- always sits first, so it is found without looking.
-export type Hand = { ids: { string }, selected: number, character: boolean }
+-- switches: how often you moved to another card. used: that count when you used each card (giveBack).
+export type Hand = {
+	ids: { string },
+	selected: number,
+	character: boolean,
+	switches: number,
+	used: { [string]: number },
+}
 export type Place = { position: Vector2, rotation: number } -- position: top-left, from the screen's top-left
 export type Lifted = { position: Vector2, size: Vector2 }
 
@@ -39,7 +47,13 @@ local function clamp(hand: Hand)
 end
 
 function CardBarModel.new(ids: { string }, character: string?): Hand
-	local hand = { ids = capped(ids, character), selected = 1, character = character ~= nil }
+	local hand: Hand = {
+		ids = capped(ids, character),
+		selected = 1,
+		character = character ~= nil,
+		switches = 0,
+		used = {},
+	}
 	clamp(hand)
 	return hand
 end
@@ -60,10 +74,17 @@ function CardBarModel.setHand(hand: Hand, ids: { string }, character: string?)
 	end
 end
 
+local function switchTo(hand: Hand, place: number)
+	if place ~= hand.selected then
+		hand.selected = place
+		hand.switches += 1
+	end
+end
+
 -- Step to the next (+) or previous (-) card, wrapping round.
 function CardBarModel.scroll(hand: Hand, steps: number)
 	if #hand.ids > 0 then
-		hand.selected = (hand.selected - 1 + steps) % #hand.ids + 1
+		switchTo(hand, (hand.selected - 1 + steps) % #hand.ids + 1)
 	end
 end
 
@@ -71,7 +92,7 @@ function CardBarModel.select(hand: Hand, place: number): boolean
 	if place % 1 ~= 0 or hand.ids[place] == nil then
 		return false
 	end
-	hand.selected = place
+	switchTo(hand, place)
 	return true
 end
 
@@ -116,7 +137,8 @@ function CardBarModel.use(hand: Hand): string?
 	if CardBarModel.isCharacter(hand, hand.selected) then
 		hand.character = false
 	end
-	local id = table.remove(hand.ids, hand.selected)
+	local id = table.remove(hand.ids, hand.selected) :: string
+	hand.used[id] = hand.switches
 	clamp(hand)
 	return id
 end
@@ -128,6 +150,17 @@ function CardBarModel.tap(hand: Hand, place: number): string?
 	end
 	CardBarModel.select(hand, place)
 	return nil
+end
+
+-- After the server refused `id`: back to that card, unless you switched since you used it.
+-- Without it the selection stays on the next card, and a second press spends that one. True when it went back.
+function CardBarModel.giveBack(hand: Hand, id: string): boolean
+	local place = table.find(hand.ids, id)
+	if place and hand.used[id] == hand.switches then
+		hand.selected = place
+		return true
+	end
+	return false
 end
 
 -- Stack card size (px), where each of `count` cards sits, and the selected card's bigger copy above its place.
@@ -166,6 +199,26 @@ function CardBarModel.layout(count: number, selected: number, screen: Vector2): 
 	end
 	local lifted = { position = Vector2.new(behind * step, math.max(0, bottom - big.Y)), size = big }
 	return size, places, lifted
+end
+
+-- px, the line that says why a card can't be played: two lines of the smallest text, for a longer language
+CardBarModel.REASON = Vector2.new(224, 34)
+CardBarModel.REASON_GAP = 6 -- px between it and the raised card
+
+-- Where that line goes: above the raised card, between the hand's left edge and the HUD's round timer, which on a
+-- phone hangs at the same height.
+function CardBarModel.reasonPlace(count: number, selected: number, screen: Vector2): Lifted
+	local _, _, lifted = CardBarModel.layout(count, selected, screen)
+	local right = math.floor(screen.X / 2 - HudModel.Sizes.Pill.X * HudModel.scale(screen) / 2)
+	local size = Vector2.new(math.min(CardBarModel.REASON.X, right - CardBarModel.MARGIN), CardBarModel.REASON.Y)
+	local left = CardBarModel.MARGIN + lifted.position.X + (lifted.size.X - size.X) / 2 -- centred on the card
+	return {
+		position = Vector2.new(
+			math.max(CardBarModel.MARGIN, math.min(left, right - size.X)),
+			math.max(0, lifted.position.Y - CardBarModel.REASON_GAP - size.Y)
+		),
+		size = size,
+	}
 end
 
 return CardBarModel
