@@ -345,7 +345,9 @@ function HudController.start()
 
 	local function watchPlayer(other: Player)
 		s.watchers[other] = other.AttributeChanged:Connect(function(name)
-			if name == "InRound" or name == "InMatch" then -- InMatch moves the waiting count
+			if name == "InMatch" then
+				refreshWaiting(s) -- at once: the HUD comes up with PLAY, and must not say 0/2 first
+			elseif name == "InRound" then
 				refreshRosterSoon(s)
 			end
 		end)
