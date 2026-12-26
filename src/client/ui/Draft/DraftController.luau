@@ -1,7 +1,8 @@
 --!strict
 -- Wires the draft screen (#17) to the server's events. Rules live in DraftModel (spec); this file only connects.
 --   DraftOffers -> show this player's private offers (3 or 4)
---   tap / click / gamepad A on a card -> PickCard { cardId }; the server (#16) decides whether it counts
+--   tap / click / gamepad A on a card, not in the first half second -> PickCard { cardId }; the server (#16) decides
+--   whether it counts
 --   CardPicked (own) -> copies held, for the card's total line next draft
 --   RoundState  -> hide when the draft phase ends; a new match clears the copies
 -- While the main menu (#52) is open the draft stays hidden, and nothing on it can be picked; it comes back if the
@@ -53,6 +54,7 @@ local function followMenu(s: State)
 	end
 	screen.gui.Enabled = show
 	if show then
+		screen.shownAt = os.clock() -- the tap that closed the menu takes no card
 		DraftScreen.layout(screen)
 	elseif GuiService.SelectedObject and GuiService.SelectedObject:IsDescendantOf(screen.gui) then
 		GuiService.SelectedObject = nil
@@ -150,13 +152,20 @@ local function render()
 	-- A gamepad needs a card selected, but never one behind Settings or LEAVE THE MATCH?: A would pick it unseen.
 	local selected = GuiService.SelectedObject
 	if not (CombatInput.get().Fire.Parent :: InputContext).Enabled then -- off while either of them is open
+		s.screen.shownAt = os.clock() -- a second tap on STAY lands on the card under it
 		if selected and selected:IsDescendantOf(s.screen.gui) then
 			GuiService.SelectedObject = nil
 		end
-	elseif selected == nil and s.freeing and UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
+	elseif
+		selected == nil
+		and s.freeing
+		and UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
+		and DraftModel.tapCounts(s.screen.shownAt, os.clock()) -- the A of a jump, held as the cards came, takes none
+	then
 		GuiService.SelectedObject = DraftScreen.openButton(s.screen)
 	end
 	local now = Workspace:GetServerTimeNow()
+	DraftScreen.setCount(s.screen, now)
 	if now > s.screen.draft.endsAt + CLOSE_GRACE then
 		DraftScreen.hide(s.screen)
 	end

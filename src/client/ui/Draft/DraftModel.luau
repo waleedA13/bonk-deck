@@ -99,6 +99,24 @@ function DraftModel.signText(draft: Draft): string
 	return `PICK {DraftModel.picksLeft(draft)}`
 end
 
+DraftModel.TAP_GUARD = 0.5 -- seconds; taps don't count this long after the cards show (owner's call, 2026-12-25)
+DraftModel.COUNT_FROM = 3 -- seconds left when the sign starts to count (owner's call, 2026-12-25)
+
+-- Whether a tap on a card counts: `pressedAt` is when its press began on that card, nil if it never did (a thumb that
+-- was down before the cards came, or slid on).
+function DraftModel.tapCounts(shownAt: number, pressedAt: number?): boolean
+	return pressedAt ~= nil and pressedAt - shownAt >= DraftModel.TAP_GUARD
+end
+
+-- 3, 2, 1 before the server picks for you; nil when there is nothing to count.
+function DraftModel.countdown(draft: Draft, now: number): number?
+	local left = draft.endsAt - now
+	if DraftModel.done(draft) or left <= 0 or left > DraftModel.COUNT_FROM then
+		return nil
+	end
+	return math.ceil(left)
+end
+
 -- Take the card in `slot`; returns its id to send with PickCard, or nil when the tap doesn't count.
 function DraftModel.pick(draft: Draft, slot: number, now: number): string?
 	local id = draft.offers[slot]

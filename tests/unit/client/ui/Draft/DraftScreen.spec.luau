@@ -1,5 +1,6 @@
 --!strict
--- The draft screen itself: a pick closes it at once and no timer is drawn (owner's call, 2026-12-24).
+-- The draft screen itself: a pick closes it at once, a tap in the first half second does nothing, and only the last
+-- 3 seconds are counted (owners' calls, 2026-12-24 and 25).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
@@ -16,8 +17,12 @@ local afterEach = JestGlobals.afterEach
 local NOW = 1000
 local screen: DraftScreen.Screen? = nil
 
-local function open(picks: number, reducedMotion: boolean): (DraftScreen.Screen, DraftModel.Draft)
-	local s = DraftScreen.new(Instance.new("Folder"), function() end, reducedMotion)
+local function open(
+	picks: number,
+	reducedMotion: boolean,
+	onPick: ((slot: number) -> ())?
+): (DraftScreen.Screen, DraftModel.Draft)
+	local s = DraftScreen.new(Instance.new("Folder"), onPick or function() end, reducedMotion)
 	screen = s
 	local draft = assert(DraftModel.new({
 		offers = { "Zoomies", "VampireFangs", "BananaDrop", "MoonShoes" },
@@ -41,10 +46,38 @@ afterEach(function()
 end)
 
 describe("DraftScreen", function()
-	it("draws no timer", function()
-		local s = open(1, true)
-		expect(s.gui:FindFirstChild("Timer", true)).toBeNil()
-		expect(s.gui:FindFirstChild("Seconds", true)).toBeNil()
+	it("counts only the last 3 seconds, on the sign, with and without Reduced Motion", function()
+		for _, reducedMotion in { true, false } do
+			local s, draft = open(1, reducedMotion)
+			expect(s.count:IsDescendantOf(s.sign)).toBe(true)
+			DraftScreen.setCount(s, NOW)
+			expect(s.count.Visible).toBe(false)
+			DraftScreen.setCount(s, draft.endsAt - 2.5)
+			expect(s.count.Visible).toBe(true)
+			expect(s.countText.Text).toBe("3")
+			DraftScreen.setCount(s, draft.endsAt - 0.5)
+			expect(s.countText.Text).toBe("1")
+			DraftScreen.show(s, draft, {}) -- a new draft doesn't start with the old number
+			expect(s.count.Visible).toBe(false)
+			DraftScreen.destroy(s)
+		end
+	end)
+
+	it("takes a card only for a press that began on it after the first half second", function()
+		local taken: { number } = {}
+		local s = open(1, true, function(slot: number)
+			table.insert(taken, slot)
+		end)
+		local touch, shown = Enum.UserInputType.Touch, s.shownAt
+		DraftScreen.release(s, 1, touch, shown + 2) -- a thumb that was down before the cards came
+		DraftScreen.press(s, 1, shown + 0.4)
+		DraftScreen.release(s, 1, touch, shown + 0.6) -- began too early, lifted later
+		DraftScreen.release(s, 2, Enum.UserInputType.Gamepad1, shown + 0.4)
+		expect(#taken).toBe(0)
+		DraftScreen.press(s, 3, shown + 0.6)
+		DraftScreen.release(s, 3, touch, shown + 0.7)
+		DraftScreen.release(s, 2, Enum.UserInputType.Gamepad1, shown + 0.8) -- a gamepad's A has no press on the card
+		expect(taken).toEqual({ 3, 2 })
 	end)
 
 	it("clears the sign and the dimming on the last pick, and closes once the card has flown", function()

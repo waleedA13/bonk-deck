@@ -6,8 +6,9 @@
 -- tier badge (a Curse shows the slime skull instead). Every rule is in DraftModel; this file only draws and animates.
 -- Motion (phone budget: tweens on UIScale and Position only, no particles): cards slide up with a small
 -- overshoot, staggered; they grow on hover and on touch or gamepad focus, press down while held, and a picked card
--- snaps up and flies to the hand. Reduced Motion skips the slide and the flight. A phone's cards are taller
--- (DraftModel.place, #256). The last pick closes the screen at once, and no timer is drawn (owner's call, 2026-12-24).
+-- snaps up and flies to your cards. Reduced Motion skips the slide and the flight. A phone's cards are taller
+-- (DraftModel.place, #256). The last pick closes the screen at once (owner's call, 2026-12-24). Taps don't count for
+-- the first half second, and the sign counts the last 3 seconds (owner's call, 2026-12-25).
 
 local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -48,11 +49,13 @@ type Slot = {
 	name: string,
 	shade: Frame,
 	home: UDim2,
+	pressedAt: number?, -- os.clock() when a finger or the mouse last went down on it
 }
 
 local MARGIN = DraftModel.MARGIN
 local SIGN = Vector2.new(170, 77) -- px, the hanging sign with its chains
 local SIGN_PLATE = 52 -- px, the sign's plate under the chains
+local COUNT = 22 -- px, the 3, 2, 1 on the plate, right of its text
 -- The corners a taller card's drawn parts keep, px in DraftArt's sheet.
 local FRAME_CORNER = Vector2.new(60, 70)
 local BANNER_CORNER = Vector2.new(34, 20)
@@ -67,8 +70,11 @@ export type Screen = {
 	sign: ImageLabel,
 	signText: TextLabel,
 	signScale: UIScale,
+	count: Frame,
+	countText: TextLabel,
 	slots: { Slot },
 	draft: DraftModel.Draft?,
+	shownAt: number, -- os.clock() when the cards could last be tapped from (DraftModel.tapCounts)
 	reducedMotion: boolean,
 	onPick: (slot: number) -> (),
 }
@@ -137,6 +143,15 @@ function DraftScreen.new(parent: Instance, onPick: (slot: number) -> (), reduced
 	inkText(signText)
 	local signScale = Instance.new("UIScale")
 	signScale.Parent = sign
+	local count = frame("Count", sign)
+	count.AnchorPoint = Vector2.new(0.5, 0.5)
+	count.Position = UDim2.fromScale(0.87, 0.7)
+	count.Size = UDim2.fromOffset(COUNT, COUNT)
+	count.BackgroundColor3 = Colors.Ink
+	count.Visible = false
+	corner(count, UDim.new(0.5, 0))
+	local countText = UiKit.number("Text", count, UiStyle.MinText)
+	countText.Size = UDim2.fromScale(1, 1)
 
 	gui.Parent = parent
 	return {
@@ -148,8 +163,11 @@ function DraftScreen.new(parent: Instance, onPick: (slot: number) -> (), reduced
 		sign = sign,
 		signText = signText,
 		signScale = signScale,
+		count = count,
+		countText = countText,
 		slots = {},
 		draft = nil,
+		shownAt = 0,
 		reducedMotion = reducedMotion,
 		onPick = onPick,
 	}
@@ -165,6 +183,13 @@ local function setSign(screen: Screen)
 	screen.sign.Visible = open
 	screen.dim.Visible = open
 	screen.signText.Text = if draft then DraftModel.signText(draft) else ""
+end
+
+-- The last seconds before the server picks for you, on the sign; no motion, so Reduced Motion needs no other way.
+function DraftScreen.setCount(screen: Screen, now: number)
+	local left = if screen.draft then DraftModel.countdown(screen.draft, now) else nil
+	screen.count.Visible = left ~= nil
+	screen.countText.Text = if left then tostring(left) else ""
 end
 
 -- Stretch a drawn part but keep its corners, drawn at `scale` screen px per sheet px.
@@ -369,6 +394,29 @@ local function liftOf(slot: Slot): number
 	return DraftModel.face(slot.name, Vector2.new(size.X.Offset, size.Y.Offset)).lift
 end
 
+local function isPointer(inputType: Enum.UserInputType): boolean
+	return inputType == Enum.UserInputType.MouseButton1 or inputType == Enum.UserInputType.Touch
+end
+
+-- A finger or the mouse button went down on a card.
+function DraftScreen.press(screen: Screen, index: number, now: number)
+	local slot = screen.slots[index]
+	local draft = screen.draft
+	slot.pressedAt = now
+	local open = draft and not DraftModel.done(draft) and not DraftModel.isPicked(draft, index)
+	if open and DraftModel.tapCounts(screen.shownAt, now) then
+		tween(slot.scale, PRESS, { Scale = PRESS_SCALE })
+	end
+end
+
+-- A card was activated: a finger or mouse counts from when it went down, a gamepad's A or a key from now.
+function DraftScreen.release(screen: Screen, index: number, inputType: Enum.UserInputType, now: number)
+	local pressedAt = if isPointer(inputType) then screen.slots[index].pressedAt else now
+	if DraftModel.tapCounts(screen.shownAt, pressedAt) then
+		screen.onPick(index)
+	end
+end
+
 local function wireSlot(screen: Screen, slot: Slot, index: number)
 	local button = slot.button
 	local function rest()
@@ -396,21 +444,18 @@ local function wireSlot(screen: Screen, slot: Slot, index: number)
 	button.SelectionGained:Connect(lift)
 	button.SelectionLost:Connect(rest)
 	button.InputBegan:Connect(function(input: InputObject)
-		local t = input.UserInputType
-		local draft = screen.draft
-		local open = draft and not DraftModel.done(draft) and not DraftModel.isPicked(draft, index)
-		if open and (t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Touch) then
-			tween(slot.scale, PRESS, { Scale = PRESS_SCALE })
+		-- a finger already down that slides on arrives as Change (TouchControls.isPress)
+		if isPointer(input.UserInputType) and input.UserInputState == Enum.UserInputState.Begin then
+			DraftScreen.press(screen, index, os.clock())
 		end
 	end)
 	button.InputEnded:Connect(function(input: InputObject)
-		local t = input.UserInputType
-		if t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Touch then
+		if isPointer(input.UserInputType) then
 			rest()
 		end
 	end)
-	button.Activated:Connect(function()
-		screen.onPick(index)
+	button.Activated:Connect(function(input: InputObject)
+		DraftScreen.release(screen, index, input.UserInputType, os.clock())
 	end)
 end
 
@@ -457,6 +502,8 @@ function DraftScreen.show(screen: Screen, draft: DraftModel.Draft, owned: { [str
 		wireSlot(screen, slot, i)
 	end
 	screen.gui.Enabled = true -- before layout, which reads the screen's size
+	screen.shownAt = os.clock()
+	screen.count.Visible = false
 	DraftScreen.layout(screen)
 	setSign(screen)
 	for i, slot in screen.slots do
