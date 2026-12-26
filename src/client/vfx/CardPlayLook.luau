@@ -7,12 +7,12 @@ local CardPieces = require(script.Parent.CardPieces)
 
 local CardPlayLook = {}
 
-CardPlayLook.BREAK = 0.07 -- s before its power lands that the card comes apart
+CardPlayLook.BREAK = 0.035 -- s before its power lands that the card comes apart
 CardPlayLook.INK = "1A1A2E"
 CardPlayLook.GLOWS = 0.22 -- how much darker a colour goes on a glowing part, or an orange comes out yellow
 local WIND = 0.14 -- s its edges take to charge
 local GLINT_FROM, GLINT_LONG = 0.12, 0.24 -- s after the face is up
-local FLY = 0.07 -- s a chunk flies
+local FLY = 0.045 -- s a chunk flies
 local GAP = 0.005 -- s between one chunk and the next
 local SAG = 0.08 -- studs the chunks dip on the way, under the crosshair
 local BURST = 0.16
@@ -120,7 +120,7 @@ function CardPlayLook.clear(
 	return nearX + dx / off * reach, nearY + dy / off * reach
 end
 
-local STAR: CardPieces.Curve = { { 0, 0.6 }, { 0.2, 1 }, { 0.5, 0.86 }, { 1, 0.05 } }
+local STAR: CardPieces.Curve = { { 0, 0.6 }, { 0.12, 1 }, { 0.35, 1 }, { 0.85, 0.1 }, { 1, 0.05 } }
 -- Where the strokes round the star point, degrees from the right: none towards the crosshair, up and left of it
 local STROKES = { -20, 40, -75, 80, -130, 10, -100 }
 

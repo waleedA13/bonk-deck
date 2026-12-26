@@ -9,8 +9,8 @@
 --   * Roblox's reduced motion setting turns off the idle, sway, bob, landing and dodge motion; kick, reload, swap and
 --     scope stay.
 -- Shots: FxController.shotFired calls `shot`, which starts the kick and says where the muzzle is for the puff.
--- Cards (#138): `playCard` pulls the card out of the pocket with the off hand, shows its face, plays that card's hand
--- and gun move and puts the hand back (ViewmodelCard). Only the off hand moves, so firing never waits. `socket` and
+-- Cards (#138): `playCard` pulls the card out of the pocket with the off hand, shows its face, slams it onto the gun or
+-- plays that card's own hand and gun move, and puts the hand back (ViewmodelCard). Only the off hand moves, so firing never waits. `socket` and
 -- `socketCFrame` say where the card, hands, forearm, magazine and gun are, for CardFx's art.
 -- Pure motion and its spec: ViewmodelMath, ViewmodelCard.
 
@@ -18,6 +18,7 @@ local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
@@ -44,7 +45,7 @@ Viewmodel.REST = table.freeze({
 	ChickenBlaster = Vector3.new(0.74, -0.8, -1.6),
 	NoodleSniper = Vector3.new(0.72, -0.76, -1.6),
 }) :: { [string]: Vector3 }
-local REST_ROTATION = CFrame.Angles(0, 0, math.rad(-4))
+Viewmodel.REST_ROTATION = CFrame.Angles(0, 0, math.rad(-4))
 	* CFrame.Angles(0, math.rad(13), 0)
 	* CFrame.Angles(math.rad(7), 0, 0)
 
@@ -375,17 +376,25 @@ local function poseOffHand(h: Held, camera: Camera, t: number, calm: boolean)
 	local left = ViewmodelCard.carry(os.clock() - carryAt)
 	ViewmodelMath.add(cardPose, carryHand, left)
 	ViewmodelMath.add(cardPose, follow, ViewmodelCard.FOLLOW) -- the body's motion, so the card isn't pinned to the glass
+	if UserInputService.PreferredInput == Enum.PreferredInput.Touch then
+		cardPose.x += ViewmodelCard.TOUCH.x
+		cardPose.y += ViewmodelCard.TOUCH.y
+	end
 	local viewport = camera.ViewportSize
 	local aspect = if viewport.Y > 0 then viewport.X / viewport.Y else 16 / 9
-	local hand, card = ViewmodelCard.place(cardPose, camera.FieldOfView, aspect, Viewmodel.VIEW_SCALE, CARD_SCALE)
-	local handCard = camera.CFrame * hand
-	cardSocket = if ViewmodelCard.socketUp(t, carryHand.x * left) then camera.CFrame * card else nil
+	local handAt = camera.CFrame * ViewmodelCard.place(cardPose, camera.FieldOfView, aspect, Viewmodel.VIEW_SCALE)
 	local off = h.off
+	if off then
+		handAt = (h.model:GetPivot() * off.hold[1]):Lerp(handAt, weight)
+	end
+	-- In the fingers all the way, the swing onto the gun too
+	cardSocket = if weight > 0 and ViewmodelCard.socketUp(t, carryHand, left)
+		then ViewmodelCard.cardOn(handAt, CARD_SCALE)
+		else nil
 	if not off then
 		return -- no arms yet: the card still has its place
 	end
 	local pose = (ViewmodelArms.POSES[h.id] or ViewmodelArms.POSES[WeaponConfig.DefaultWeaponId]).Left
-	local handAt = (h.model:GetPivot() * off.hold[1]):Lerp(handCard, weight)
 	local lowerAt, upperAt = ViewmodelArms.chain(
 		off.hand,
 		off.lower,
@@ -458,7 +467,7 @@ local function step(dt: number)
 	-- A swap or the scope cuts a card play short: the hand lets go, drops out of view and goes back to the gun.
 	if ViewmodelCard.isCut(state.cardId, id, swapping, scoped) then
 		local t = clock - state.cardAt
-		local cut = ViewmodelCard.cutTo(t)
+		local cut = ViewmodelCard.cutTo(t, state.cardId)
 		if cut ~= t then
 			local cutId = ViewmodelCard.cutId(state.cardId, t)
 			local left = ViewmodelCard.carry(clock - carryAt)
@@ -555,7 +564,7 @@ local function step(dt: number)
 	local rest = Viewmodel.REST[drawId] or Viewmodel.REST[WeaponConfig.DefaultWeaponId]
 	local offset = (rest + Vector3.new(ordinary.x, ordinary.y, ordinary.z)) * Viewmodel.VIEW_SCALE
 	local rotation = CFrame.Angles(math.rad(ordinary.pitch), math.rad(ordinary.yaw), math.rad(ordinary.roll))
-	h.model:PivotTo(camera.CFrame * CFrame.new(offset) * rotation * REST_ROTATION)
+	h.model:PivotTo(camera.CFrame * CFrame.new(offset) * rotation * Viewmodel.REST_ROTATION)
 	poseOffHand(h, camera, clock - state.cardAt, calm)
 
 	if math.abs(fade - hiddenFade) > 0.01 then
@@ -591,7 +600,7 @@ function Viewmodel.playCard(cardId: string): typeof(ViewmodelCard.TIMES)
 	-- jump drops from the old card's move fades out (ViewmodelCard.jump).
 	local clock = os.clock()
 	local t = Viewmodel.cardTime()
-	local from = ViewmodelCard.replayFrom(t)
+	local from = ViewmodelCard.replayFrom(t, state.cardId)
 	if t then
 		local calm, left = GuiService.ReducedMotionEnabled, ViewmodelCard.carry(clock - carryAt)
 		ViewmodelCard.jump(state.cardId, t, cardId, from, calm, left, carryHand, carryGun)

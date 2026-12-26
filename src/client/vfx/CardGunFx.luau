@@ -7,7 +7,7 @@
 --     with +Y out of the socket), each with its pivot on the gun's grip; `Flame` (`Core`, `Tongue1` to `3` round it from
 --     +Z, `Tip1`, `Tip2`), its pivot at the root. Off (`ready`) without them or their pictures.
 --   * As the card hits, the gun's rim lights up, the gun squashes back and the view nudges (none with Reduce Motion).
---   * Seven more cards do only that here; what they leave on it is CardPieceFx's (CardWearLook).
+--   * Every other slammed card does only that here; what seven of them leave on it is CardPieceFx's (CardWearLook).
 --   * Nothing here moves or blocks the gun: it follows `gun()`, asked every frame, through swaps and respawns. Players
 --     and bots go by combatant id (Fighters), so a change outlives the body.
 --   * Phones get no smoke, steam or light and fewer bits. Reduce Motion: no rim, squash or bits, a calm flame.
@@ -76,6 +76,7 @@ local BURNS: { [string]: number } = { embers = CardGunLook.REVEAL, smoke = CardG
 
 type Change = {
 	cardId: string,
+	tint: string,
 	own: boolean,
 	calm: boolean,
 	from: number, -- os.clock() of the look's zero
@@ -123,6 +124,11 @@ function CardGunFx.ready(cardId: string): boolean
 		return template("BigMag") ~= nil
 	end
 	return template("ChickenBlasterFried") ~= nil and template("Flame") ~= nil
+end
+
+-- Whether this card's hit shows on the gun: always for a card that leaves nothing on it.
+function CardGunFx.hits(cardId: string): boolean
+	return NEEDS[cardId] == nil or CardGunFx.ready(cardId)
 end
 
 function CardGunFx.live(cardId: string, phone: boolean): number
@@ -383,7 +389,7 @@ local function drawRim(change: Change, gun: Model, rim: number)
 	if highlight == nil then
 		local made = Instance.new("Highlight")
 		made.Name = "CardGunFlash"
-		made.OutlineColor = Color3.fromHex(CardGunLook.TINT[change.cardId]):Lerp(Color3.new(1, 1, 1), 0.5)
+		made.OutlineColor = Color3.fromHex(change.tint):Lerp(Color3.new(1, 1, 1), 0.5)
 		made.FillTransparency = 1
 		made.DepthMode = Enum.HighlightDepthMode.Occluded
 		made.Adornee = gun
@@ -508,7 +514,7 @@ local function stepChange(change: Change, elapsed: number)
 		change.on = gun
 		change.plain = plainParts(gun)[1]
 	end
-	local look = CardGunLook.at(change.cardId, elapsed, change.calm)
+	local look = CardGunLook.at(elapsed, change.calm)
 	local missed = change.done.missed == true
 	drawRim(change, gun, if missed then 0 else look.rim)
 	local k = if missed then 0 else CardGunLook.squash(elapsed, change.calm)
@@ -630,8 +636,8 @@ local function step()
 end
 
 -- Changes the gun of player or bot `id` until it is cancelled, the look's zero `delay` seconds from now. `own`: your own
--- gun, drawn close to the camera. `gun` says which gun is up this frame (nil: none).
-function CardGunFx.play(cardId: string, id: number, own: boolean, delay: number, gun: () -> Model?)
+-- gun, drawn close to the camera. `gun` says which gun is up this frame (nil: none). `tint`: for a card with no TINT.
+function CardGunFx.play(cardId: string, id: number, own: boolean, delay: number, gun: () -> Model?, tint: string?)
 	local held = changes[id]
 	if held == nil then
 		held = {}
@@ -649,6 +655,7 @@ function CardGunFx.play(cardId: string, id: number, own: boolean, delay: number,
 	end
 	held[cardId] = {
 		cardId = cardId,
+		tint = tint or CardGunLook.TINT[cardId] or "FFFFFF",
 		own = own,
 		calm = GuiService.ReducedMotionEnabled,
 		from = os.clock() + delay,
