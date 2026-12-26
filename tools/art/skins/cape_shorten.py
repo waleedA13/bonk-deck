@@ -16,7 +16,7 @@ import sys
 import numpy as np
 
 CAPE = ("Cape", "Cape hem")
-KEEP = 0.66  # share of the cape's length that stays: the hem ends at hip height (1.75 studs) instead of the knees
+KEEP = 0.66  # share of the cape's length that stays: the hem ends near hip height (1.79 studs on Sir Yapsalot) instead of the knees
 CT = {5121: "B", 5123: "H", 5126: "f"}
 
 
