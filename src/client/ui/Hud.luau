@@ -7,10 +7,10 @@
 --   corner        HP number and bar bottom-left, no panel behind them; on touch top-left under the owned cards
 --                 (the thumbstick is bottom-left). Ammo is #82's weapon strip, not this HUD.
 --   beside centre card pop: one big card right of the crosshair for about a second (a Curse hit, #17)
---   screen edge   storm warning: a danger-colour frame and an arrow toward the safe zone (own gui over the whole
---                 screen, notch included; StormMath.screenArrow gives the arrow's place in its pixels)
+--   screen edge   a soft red glow while you stand in the storm (own gui over the whole screen, notch included)
 -- One UIScale fits the design sizes to the screen (HudModel.scale). Setters only write when given new values;
 -- HudController decides when to call them. Spec: tests/unit/client/ui/Hud.spec.luau
+-- On a phone the card pop goes top right instead, clear of the timer and the weapon strip (HudModel.popBox).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
@@ -58,8 +58,8 @@ export type Hud = {
 	pop: Frame,
 	popScale: UIScale,
 	popToken: number,
-	warning: Frame,
-	warningArrow: Frame,
+	warning: Frame, -- the storm glow: one Frame per side of the screen
+	inStorm: boolean, -- whether the glow is on or fading in
 	options: Options,
 	popSpin: Tween?, -- the pop's Brainrot rainbow spin, cancelled with the pop
 	popTween: Tween?, -- the pop's scale tween in or out
@@ -101,6 +101,34 @@ local function empty(name: string, parent: Instance): Frame
 	frame.Interactable = false
 	frame.Parent = parent
 	return frame
+end
+
+-- The storm glow: a true red, because the storm wall's red-orange (Danger) looks orange over the pale floors. 45% red at
+-- the glass and about 70% in the corners, where two sides meet, so a fighter at the edge still shows. Steady: a glow
+-- that blinks would read as a hit.
+Hud.STORM_RED = Color3.fromHex("#FF2A1F")
+Hud.GLOW_SECONDS = 0.35
+local GLOW_FADE = TweenInfo.new(Hud.GLOW_SECONDS, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local GLOW_DEPTH = 0.26 -- of the screen's height; the sides reach as far on a 16:9 screen
+local GLOW_SOFTNESS = NumberSequence.new({
+	NumberSequenceKeypoint.new(0, 0.55), -- at the glass
+	NumberSequenceKeypoint.new(0.35, 0.81),
+	NumberSequenceKeypoint.new(0.7, 0.955),
+	NumberSequenceKeypoint.new(1, 1),
+})
+
+-- One side of the storm glow, clear until Hud.setStormWarning fades it in. `rotation` turns the gradient so it starts
+-- at the glass.
+local function glowSide(name: string, parent: Instance, position: UDim2, size: UDim2, rotation: number)
+	local side = empty(name, parent)
+	side.BackgroundColor3 = Hud.STORM_RED
+	side.BorderSizePixel = 0
+	side.Position = position
+	side.Size = size
+	local fade = Instance.new("UIGradient")
+	fade.Transparency = GLOW_SOFTNESS
+	fade.Rotation = rotation
+	fade.Parent = side
 end
 
 -- The round timer, comic sticker style (vault Design/Bonk Deck Spectate and Knockout Confetti (I-19).md): the
@@ -353,22 +381,17 @@ function Hud.new(parent: Instance, options: Options): Hud
 	local popScale = Instance.new("UIScale")
 	popScale.Parent = pop
 
-	-- Edge-to-edge storm warning: its own gui with no insets, so positions are whole-screen pixels. Not the camera's
-	-- viewport pixels: those start at the device safe area, past a phone's notch.
-	local edgeGui = screenGui("HudEdge", Enum.ScreenInsets.None, 9, parent)
+	-- The storm glow, in its own gui with no insets, so it reaches the glass past a phone's notch. Under everything
+	-- else you see in a fight (the kill feed is 4), so the red never tints a line you need to read.
+	local edgeGui = screenGui("HudEdge", Enum.ScreenInsets.None, 2, parent)
 	edgeGui.IgnoreGuiInset = true
 	local warning = empty("StormWarning", edgeGui)
 	warning.Size = UDim2.fromScale(1, 1)
-	warning.Visible = false
-	local edge = Instance.new("UIStroke")
-	edge.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	edge.BorderStrokePosition = Enum.BorderStrokePosition.Inner -- the whole band on screen, not half off the edge
-	edge.Color = Colors.Danger
-	edge.Thickness = 10
-	edge.Transparency = 0.35
-	edge.Parent = warning
-	local arrow = UiKit.arrow("Arrow", warning, Colors.Danger)
-	arrow.Size = UDim2.fromOffset(56, 56)
+	glowSide("Top", warning, UDim2.new(), UDim2.fromScale(1, GLOW_DEPTH), 90)
+	glowSide("Bottom", warning, UDim2.fromScale(0, 1 - GLOW_DEPTH), UDim2.fromScale(1, GLOW_DEPTH), -90)
+	local across = GLOW_DEPTH * 9 / 16
+	glowSide("Left", warning, UDim2.new(), UDim2.fromScale(across, 1), 0)
+	glowSide("Right", warning, UDim2.fromScale(1 - across, 0), UDim2.fromScale(across, 1), 180)
 
 	local hud: Hud = {
 		gui = gui,
@@ -399,7 +422,7 @@ function Hud.new(parent: Instance, options: Options): Hud
 		popScale = popScale,
 		popToken = 0,
 		warning = warning,
-		warningArrow = arrow,
+		inStorm = false,
 		options = options,
 		popSpin = nil,
 		popTween = nil,
@@ -427,6 +450,9 @@ function Hud.applyScale(hud: Hud, safeArea: Vector2)
 	local s = HudModel.scale(safeArea)
 	hud.scale.Scale = s
 	hud.root.Size = UDim2.fromScale(1 / s, 1 / s)
+	local box = HudModel.popBox(safeArea)
+	hud.pop.Position = UDim2.fromOffset(math.round(box.Min.X / s), math.round((box.Min.Y + box.Max.Y) / 2 / s))
+	hud.pop.Size = UDim2.fromOffset(math.round(box.Width / s), math.round(box.Height / s))
 	fitBar(hud, HudModel.vitalsWidth(safeArea))
 end
 
@@ -699,14 +725,14 @@ function Hud.setReducedMotion(hud: Hud, reduced: boolean)
 	end
 end
 
--- The off-screen storm warning. `at` is in whole-screen pixels, `angle` in degrees (0 = right).
-function Hud.setStormWarning(hud: Hud, visible: boolean, at: Vector2?, angle: number?)
-	hud.warning.Visible = visible
-	-- No point: the safe zone is on screen, so the band stays and the arrow goes (it would point nowhere).
-	hud.warningArrow.Visible = at ~= nil and angle ~= nil
-	if visible and at and angle then
-		hud.warningArrow.Position = UDim2.fromOffset(at.X, at.Y)
-		hud.warningArrow.Rotation = angle
+-- You stand in the storm, or no longer do: the red glow fades in or out. Safe to call every frame.
+function Hud.setStormWarning(hud: Hud, inStorm: boolean)
+	if inStorm == hud.inStorm then
+		return
+	end
+	hud.inStorm = inStorm
+	for _, side in hud.warning:GetChildren() do
+		TweenService:Create(side, GLOW_FADE, { BackgroundTransparency = if inStorm then 0 else 1 }):Play()
 	end
 end
 
