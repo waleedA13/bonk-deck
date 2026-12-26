@@ -1,6 +1,6 @@
 --!strict
 -- A side-on picture of a weapon's real model in a ViewportFrame (#82): the weapon bar's slots and the touch swap
--- button (#178) show the same one.
+-- button (#178) show the same one, and the knockout card (#278) too.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -11,6 +11,26 @@ local WeaponPicture = {}
 
 local ICON_FOV = 20 -- narrow, so the side view looks flat like a sticker
 local ASPECT = 76 / 46 -- the narrowest box it is drawn in (the bar's held slot): the whole weapon fits them all
+
+-- A copy of weapon `id` to show, without its scripts. Nil: nothing to show for that id.
+function WeaponPicture.model(id: string): Model?
+	local folder = ReplicatedStorage:FindFirstChild("Weapons")
+	local source = folder and folder:FindFirstChild(id)
+	local model: Model
+	if source and source:IsA("Model") then
+		model = source:Clone()
+	elseif id == WeaponConfig.DefaultWeaponId then
+		model = StandInPistol.model() -- #177: until #176's pistol is in ReplicatedStorage.Weapons
+	else
+		return nil
+	end
+	for _, d in model:GetDescendants() do
+		if d:IsA("BaseScript") then
+			d:Destroy()
+		end
+	end
+	return model
+end
 
 -- A side-on picture of the weapon's real model, barrel to the left. Drawn once; the ViewportFrame only redraws
 -- when its contents change.
@@ -23,20 +43,9 @@ function WeaponPicture.new(id: string, parent: Instance): ViewportFrame
 	viewport.LightColor = Color3.new(1, 1, 1)
 	viewport.LightDirection = Vector3.new(0.4, -1, -0.6)
 	viewport.Parent = parent
-	local folder = ReplicatedStorage:FindFirstChild("Weapons")
-	local source = folder and folder:FindFirstChild(id)
-	local model: Model
-	if source and source:IsA("Model") then
-		model = source:Clone()
-	elseif id == WeaponConfig.DefaultWeaponId then
-		model = StandInPistol.model() -- #177: until #176's pistol is in ReplicatedStorage.Weapons
-	else
+	local model = WeaponPicture.model(id)
+	if not model then
 		return viewport
-	end
-	for _, d in model:GetDescendants() do
-		if d:IsA("BaseScript") then
-			d:Destroy()
-		end
 	end
 	model.Parent = viewport
 	local box, size = model:GetBoundingBox()
