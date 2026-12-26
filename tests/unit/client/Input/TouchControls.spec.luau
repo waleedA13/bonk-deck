@@ -147,14 +147,17 @@ describe("TouchControls.toggle", function()
 		expect(last).toBe(true)
 	end)
 
-	it("lifts the press again even when it was already out", function()
-		local lifts = 0
-		local _, out = TouchControls.toggle(function(on)
-			lifts += if on then 0 else 1
+	it("lets go only of a zoom it made, so a right mouse button holding the scope on PC keeps it", function()
+		local said = {}
+		local tap, out = TouchControls.toggle(function(on)
+			table.insert(said, on)
 		end)
-		out() -- the controls go off
-		out() -- and on again: a lift sent while they were off may be lost
-		expect(lifts).toBe(2)
+		out()
+		expect(#said).toBe(0)
+		tap()
+		out()
+		out()
+		expect(said).toEqual({ true, false })
 	end)
 end)
 
