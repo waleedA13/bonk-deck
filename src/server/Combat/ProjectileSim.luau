@@ -40,6 +40,8 @@ export type Target = {
 	-- #114: the target's head scale at server time t (1: a normal head, more under Melon Head). A nil function or
 	-- a nil answer: the target has no head zone (no Head part right now), so it can't take a headshot.
 	headScaleAt: ((t: number) -> number?)?,
+	-- #307: how high the target's head centre sits above its root (`headOffset` below); nil: the default body's.
+	headOffset: number?,
 }
 
 -- Casts the world along one substep with the shot's radius (the projectile's own size, so it can't slip past a wall
@@ -66,9 +68,19 @@ local function positionAt(shot: Shot, t: number): Vector3
 	return ProjectileMath.positionAt(shot.origin, shot.velocity, shot.gravity, t - shot.startedAt)
 end
 
+-- The height of a body's head zone above its root (#307), from the height measured on its model: the default body's
+-- when that isn't a finite number, and never outside MinHeadOffset..MaxHeadOffset.
+function ProjectileSim.headOffset(measured: unknown): number
+	if type(measured) ~= "number" or measured ~= measured or math.abs(measured) == math.huge then
+		return CombatConfig.HeadOffset
+	end
+	return math.clamp(measured, CombatConfig.MinHeadOffset, CombatConfig.MaxHeadOffset)
+end
+
 -- A target's head zone at time `seenAt` as (centre, radius), or nil when it has none. Melon Head grows it up from
 -- the neck: the radius scales and the centre rises by the growth, so the bottom of the zone stays put. The scale is
--- clamped to MaxHeadScale here too, because the head stays inside the body capsule's reach only up to it (spec).
+-- clamped to MaxHeadScale here too, because the head stays inside the body capsule's reach only up to it (spec, for
+-- heads up to CombatConfig.HeadOffset above the root; see nearestTarget).
 local function headZone(target: Target, root: Vector3, seenAt: number): (Vector3?, number)
 	local scaleAt = target.headScaleAt
 	local scale = if scaleAt then scaleAt(seenAt) else nil
@@ -79,11 +91,13 @@ local function headZone(target: Target, root: Vector3, seenAt: number): (Vector3
 		scale = 1 -- NaN or a shrink never makes the head smaller than normal
 	end
 	local radius = CombatConfig.HeadRadius * math.min(scale, CombatConfig.MaxHeadScale)
-	return root + Vector3.new(0, CombatConfig.HeadOffset + radius - CombatConfig.HeadRadius, 0), radius
+	local height = target.headOffset or CombatConfig.HeadOffset
+	return root + Vector3.new(0, height + radius - CombatConfig.HeadRadius, 0), radius
 end
 
 -- The nearest target whose body capsule the segment pa-pb meets at time `seenAt`, as (fraction along the segment,
--- the target, its root then). The head zone isn't tested here: even the biggest Melon Head stays inside the body
+-- the target, its root then). The head zone isn't tested here: for heads up to CombatConfig.HeadOffset above the root
+-- (#307: every skin in the game; not the blocky Rook, #274) even the biggest Melon Head stays inside the body
 -- capsule's reach for every weapon (spec), so a shot that can reach the head always meets the body capsule too.
 local function nearestTarget(
 	shot: Shot,
@@ -198,7 +212,7 @@ local function isHeadshot(
 	if not headAt then
 		return false
 	end
-	local neck = root.Y + CombatConfig.HeadOffset - CombatConfig.HeadRadius
+	local neck = head.Y - headRadius -- the zone's bottom: Melon Head grows it up from there
 	local torsoAt = cylinderEntry(pa, p1, root, CombatConfig.TorsoRadius, root.Y + CombatConfig.HitboxAxisBottom, neck)
 	if torsoAt ~= nil and torsoAt < headAt then
 		return false

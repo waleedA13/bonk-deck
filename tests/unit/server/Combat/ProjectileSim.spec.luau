@@ -167,9 +167,16 @@ local HEAD = CombatConfig.HeadOffset
 local HEAD_R = CombatConfig.HeadRadius
 
 -- A target with a head standing still at `position`; `scaleAt` gives its head scale at a time (1 when nil).
-local function headed(id: number, position: Vector3, scaleAt: ((t: number) -> number?)?): ProjectileSim.Target
+-- `headOffset` is its head's height above the root (nil: the default body's).
+local function headed(
+	id: number,
+	position: Vector3,
+	scaleAt: ((t: number) -> number?)?,
+	headOffset: number?
+): ProjectileSim.Target
 	return {
 		id = id,
+		headOffset = headOffset,
 		positionAt = function(_t: number): Vector3?
 			return position
 		end,
@@ -341,6 +348,102 @@ describe("ProjectileSim.step: headshots (#114)", function()
 		local seenAfter = stepAt(above, target, 0)
 		assert(seenAfter and seenAfter.kind == "Target", "expected a hit")
 		expect(seenAfter.headshot).toBe(false)
+	end)
+end)
+
+-- #307: the head zone sits at each body's own head height; its size is the same for all. Heights are studs above the
+-- root, measured in Studio on ReplicatedStorage.Skins and the bots' body (2026-12-25): the Head part's bottom, centre
+-- and top, and the middle of the UpperTorso.
+local BODIES: { [string]: { bottom: number, centre: number, top: number, chest: number } } = {
+	SirYapsalot = { bottom = 0.33, centre = 1.04, top = 1.74, chest = -0.70 },
+	Iris = { bottom = 0.32, centre = 1.03, top = 1.73, chest = -0.70 },
+	Rook = { bottom = 0.32, centre = 1.05, top = 1.77, chest = -0.70 },
+	Gilt = { bottom = 0.32, centre = 0.93, top = 1.55, chest = -0.70 },
+	Forge = { bottom = 0.32, centre = 0.94, top = 1.56, chest = -0.70 },
+	LilRizzler = { bottom = 0.19, centre = 0.92, top = 1.64, chest = -0.19 },
+	CapyBaraBa = { bottom = -0.02, centre = 0.75, top = 1.52, chest = -0.18 },
+	BlockyRook = { bottom = 1.51, centre = 2.11, top = 2.71, chest = 0.20 }, -- #274, not in the game yet
+	Bot = { bottom = 1.09, centre = 1.67, top = 2.25, chest = 0.20 },
+}
+
+describe("ProjectileSim.step: a head zone at each body's own height (#307)", function()
+	local function headshotAt(height: number, headOffset: number?, s: number?): string
+		local result = stepAt(height, function(p)
+			return headed(2, p, scale(s or 1), headOffset)
+		end)
+		return if result and result.kind == "Target" then tostring(result.headshot) else "miss"
+	end
+
+	it("gives a headshot at the middle of every body's head, and none at the middle of its chest", function()
+		for name, body in BODIES do
+			expect(`{name} head {headshotAt(body.centre, body.centre)}`).toBe(`{name} head true`)
+			expect(`{name} chest {headshotAt(body.chest, body.centre)}`).toBe(`{name} chest false`)
+		end
+	end)
+
+	it("gives no headshot through the air over a body's head", function()
+		for name, body in BODIES do
+			expect(`{name} {headshotAt(body.top + 0.05, body.centre)}`).toBe(`{name} false`)
+		end
+	end)
+
+	it("keeps the zone the same size at every height", function()
+		for name, body in BODIES do
+			local edges = {}
+			for _, off in { -HEAD_R - 0.02, -HEAD_R + 0.02, HEAD_R - 0.02, HEAD_R + 0.02 } do
+				table.insert(edges, headshotAt(body.centre + off, body.centre))
+			end
+			expect(`{name} {table.concat(edges, " ")}`).toBe(`{name} false true true false`)
+		end
+	end)
+
+	it("puts the neck under the lower head: a shot rising through a skin's collarbone is a body shot", function()
+		local root = Vector3.new(0, 0, -20)
+		local collarbone = root + Vector3.new(0, BODIES.CapyBaraBa.centre - HEAD_R - 0.05, 0)
+		local s = aimed(collarbone + Vector3.new(0, -12, 20), collarbone)
+		local target = headed(2, root, nil, BODIES.CapyBaraBa.centre)
+		local result = ProjectileSim.step(s, 10.5, noWalls, { target })
+		assert(result and result.kind == "Target", "expected a hit")
+		expect(result.headshot).toBe(false)
+	end)
+
+	it("counts a steep shot (35 degrees) straight at a low head: the torso ends at that head's own neck", function()
+		local root = Vector3.new(0, 0, -20)
+		local head = root + Vector3.new(0, BODIES.CapyBaraBa.centre, 0)
+		local s = aimed(head + Vector3.new(0, -20 * math.tan(math.rad(35)), 20), head)
+		local target = headed(2, root, nil, BODIES.CapyBaraBa.centre)
+		local result = ProjectileSim.step(s, 10.5, noWalls, { target })
+		assert(result and result.kind == "Target", "expected a hit")
+		expect(result.headshot).toBe(true)
+	end)
+
+	it("Melon Head grows a low head up from its own neck", function()
+		local low = BODIES.CapyBaraBa.centre
+		expect(headshotAt(low + 1.5 * HEAD_R, low, 1)).toBe("false")
+		expect(headshotAt(low + 1.5 * HEAD_R, low, 2)).toBe("true")
+		expect(headshotAt(low - HEAD_R - 0.05, low, 2)).toBe("false") -- the neck stays where it was
+	end)
+end)
+
+describe("ProjectileSim.headOffset (#307)", function()
+	it("is the measured height of the skin's head", function()
+		expect(ProjectileSim.headOffset(0.75)).toBe(0.75)
+		expect(ProjectileSim.headOffset(2.11)).toBe(2.11)
+	end)
+
+	it("is the default body's when the head can't be measured", function()
+		expect(ProjectileSim.headOffset(nil)).toBe(CombatConfig.HeadOffset)
+		expect(ProjectileSim.headOffset(0 / 0)).toBe(CombatConfig.HeadOffset)
+		expect(ProjectileSim.headOffset(math.huge)).toBe(CombatConfig.HeadOffset)
+	end)
+
+	it("keeps the zone inside the body capsule, above the root's centre", function()
+		expect(ProjectileSim.headOffset(-3)).toBe(CombatConfig.MinHeadOffset)
+		expect(ProjectileSim.headOffset(9)).toBe(CombatConfig.MaxHeadOffset)
+		expect(CombatConfig.MinHeadOffset - CombatConfig.HeadRadius).toBeGreaterThanOrEqual(0)
+		expect(CombatConfig.MaxHeadOffset + CombatConfig.HeadRadius).toBeLessThanOrEqual(
+			CombatConfig.HitboxAxisTop + CombatConfig.HitboxRadius
+		)
 	end)
 end)
 
