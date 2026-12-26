@@ -347,10 +347,9 @@ describe("MainMenu", function()
 		expect(phone.play).toBe(40)
 	end)
 
-	-- Text that can't shrink enough breaks inside a word or loses its second row. Widths are in text sizes, measured in
-	-- FredokaOne; a row is 1.21 text sizes high.
+	-- Text that can't shrink enough breaks inside a word or loses its second row. Widths are in text sizes, measured with
+	-- GetTextBoundsAsync at 9 px, where the letters come out widest; a row is one text size high.
 	it("lets every word on the signs and mode cards fit whole on the smallest phones", function()
-		local ROW = 1.21
 		local function least(word: Instance): number
 			return (word:FindFirstChildOfClass("UITextSizeConstraint") :: UITextSizeConstraint).MinTextSize
 		end
@@ -358,16 +357,16 @@ describe("MainMenu", function()
 			MainMenu.applyScale(menu, size)
 			local unit = MenuModel.stage(size)
 			local sign = least(menu.scene.buttons.CafeteriaClash.label)
-			expect(sign * 5.74).toBeLessThanOrEqual(2.12 * unit) -- "CAFETERIA"
-			expect(sign * 2 * ROW).toBeLessThanOrEqual(0.95 * unit)
-			local longest = { CafeteriaClash = 9.31, WarmUp = 5.06, PracticeRange = 8.73 } :: { [string]: number }
+			expect(sign * 5.22).toBeLessThanOrEqual(2.12 * unit) -- "CAFETERIA"
+			expect(sign * 2).toBeLessThanOrEqual(0.95 * unit)
+			local longest = { CafeteriaClash = 8.56, WarmUp = 4.67, PracticeRange = 8 } :: { [string]: number }
 			for _, card in menu.cards do
 				local name = card.button:FindFirstChild("Name") :: TextLabel
 				local detail = card.button:FindFirstChild("Detail") :: TextLabel
 				local px = card.holder.Size
 				local wide, tall = px.X.Offset * menu.scale.Scale, px.Y.Offset * menu.scale.Scale
 				expect(least(name) * longest[card.mode.id]).toBeLessThanOrEqual(name.Size.X.Scale * wide)
-				expect(least(detail) * 2 * ROW).toBeLessThanOrEqual(detail.Size.Y.Scale * tall)
+				expect(least(detail) * 2).toBeLessThanOrEqual(detail.Size.Y.Scale * tall)
 			end
 		end
 	end)
