@@ -23,11 +23,22 @@ require(script.Skins.SkinService).start()
 -- Combat (#4): Fire handler, server projectile simulation and hits.
 require(script.Combat.CombatService).start()
 
+-- Practice Range (#24): the range place runs only the above (first person, data, skins, combat) and its own server,
+-- never the round loop, draft, bots, maps or hazards below, so nothing there has rounds or pays out.
+local RangeService = require(script.Range.RangeService)
+RangeService.tellClients() -- which place this is: clients read it once, so set it before anything here can wait
+if RangeService.isRange() then
+	RangeService.start()
+	return
+end
+
 -- The draft between rounds (#16): listens to the round loop, so it starts first and sees the first Intermission.
 -- It also loads the card catalog, so a broken card file fails at server start.
 require(script.Draft.DraftService).start()
--- #105: the PlayCard remote. Drops every request while Config.Hands.Enabled is false.
+-- #105: the PlayCard remote, and the hands dealt each round in place of the draft's offers. Both do nothing while
+-- Config.Hands.Enabled is false.
 require(script.Hands.HandService).start()
+require(script.Hands.HandRounds).start()
 -- #22: bots fill empty slots and take over leavers; listens to the round loop, so it starts before it.
 require(script.Bots.BotService).start()
 
@@ -38,6 +49,9 @@ RoundService.start()
 require(script.Rounds.MatchEntryService).start()
 -- #135: a player with no character streams the map round the menu backdrop (after the first map has loaded).
 require(script.Rounds.MenuFocus).start()
+
+-- #24: the main menu's Practice Range card (OpenPracticeRange) teleports a player in the menu to the range place.
+require(script.Range.RangeEntryService).start()
 
 -- #84: food launchers (plates, the jelly's ring and its damage), during rounds only; reads the round loop's phases.
 require(script.Interactives.FoodLauncherService).start()
