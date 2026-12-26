@@ -72,7 +72,18 @@ function HudModel.clock(seconds: number): string
 	return string.format("%d:%02d", whole // 60, whole % 60)
 end
 
--- "1/2": players in the server out of Config.Match.MinPlayers, while the intermission waits for enough.
+-- #135: how many of these players pressed PLAY. The ones in the main menu are in the server, not in the match.
+function HudModel.matchCount(players: { Instance }): number
+	local n = 0
+	for _, player in players do
+		if player:GetAttribute("InMatch") == true then
+			n += 1
+		end
+	end
+	return n
+end
+
+-- "1/2": players in the match out of Config.Match.MinPlayers, while the intermission waits for enough.
 function HudModel.waitingText(players: number): string
 	local need = Config.Match.MinPlayers
 	return `{math.clamp(players, 0, need)}/{need}`
@@ -259,7 +270,7 @@ local POP_MIN = 141 -- px: the card pop's shortest, so its text boxes (a tenth o
 -- Where the card pop draws, in px of the safe area: beside the crosshair, level with it. A phone has no room there
 -- (it covered the round timer and the weapon strip), so it goes top right, beside the timer and above DODGE, over
 -- the kill feed for its second: shorter, but as wide as before, so the effect line still fits. shortcut: on a 568x320 phone it still touches
--- DODGE's rim by 6 px; shorter would cut its words.
+-- the rim of DODGE and the sniper's aim button (#313) by 6 px; shorter would cut its words.
 function HudModel.popBox(safeArea: Vector2): Rect
 	local s, sizes = HudModel.scale(safeArea), HudModel.Sizes
 	local margin, width, height = sizes.Margin * s, sizes.Pop.X * s, sizes.Pop.Y * s
