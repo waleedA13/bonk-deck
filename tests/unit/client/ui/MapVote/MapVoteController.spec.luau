@@ -1,0 +1,146 @@
+--!strict
+-- The map vote behind the menu and other windows (#129), on a stand-in screen: CI has no local player, so the combat
+-- input and the sounds are stand-ins too.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
+local Workspace = game:GetService("Workspace")
+
+local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local describe, it, expect, jest = JestGlobals.describe, JestGlobals.it, JestGlobals.expect, JestGlobals.jest
+local beforeEach, afterEach = JestGlobals.beforeEach, JestGlobals.afterEach
+
+local Client = StarterPlayer.StarterPlayerScripts.Client
+jest.mock(Client.Weapons.CombatInput, function()
+	local context = Instance.new("InputContext")
+	local fire = Instance.new("InputAction")
+	fire.Parent = context
+	return {
+		context = context, -- the spec's own, so it can be switched and isn't collected
+		get = function()
+			return { Fire = fire }
+		end,
+	}
+end)
+jest.mock(Client.sfx.Sfx, function()
+	return { play = jest.fn() }
+end)
+
+local combat: InputContext = (require(Client.Weapons.CombatInput) :: any).context
+local play = (require(Client.sfx.Sfx) :: any).play
+local MapVoteArt = require(Client.ui.MapVote.MapVoteArt)
+local MapVoteController = require(Client.ui.MapVote.MapVoteController)
+local MapVoteModel = require(Client.ui.MapVote.MapVoteModel)
+local VfxWarm = require(Client.vfx.VfxWarm)
+
+describe("MapVoteController", function()
+	local playerGui: Folder
+	local menu: ScreenGui
+	local state: any
+	local vote: MapVoteModel.Vote
+	local function noop() end
+
+	beforeEach(function()
+		play.mockClear()
+		combat.Enabled = true
+		playerGui = Instance.new("Folder")
+		menu = Instance.new("ScreenGui")
+		menu.Name = "MainMenu"
+		menu.Enabled = false
+		menu.Parent = playerGui
+		local gui, backdrop = Instance.new("ScreenGui"), Instance.new("ScreenGui")
+		gui.Parent, backdrop.Parent = playerGui, playerGui
+		local sign = Instance.new("TextLabel")
+		sign.Parent = gui
+		local screen = {
+			gui = gui,
+			backdrop = backdrop,
+			cards = {},
+			title = sign,
+			clock = sign,
+			timer = sign,
+			versus = sign,
+			fx = { stop = noop },
+		}
+		local now = Workspace:GetServerTimeNow()
+		local choices = { { id = "CafeteriaClash" }, { id = "GrandmasBackyard" } }
+		vote = assert(MapVoteModel.new({ choices = choices, endsAt = now + 60 }, now - 10)) -- opened long ago
+		state = { screen = screen, playerGui = playerGui, vote = vote, shown = 1, freeing = false }
+	end)
+
+	afterEach(function()
+		state.shown += 1 -- ends the loop and the close timer
+		playerGui:Destroy()
+	end)
+
+	local function result(id: string)
+		MapVoteController.result(state, { id = id, counts = { 2, 1 } })
+	end
+
+	it("hides the winner behind the menu a player opens after the vote closed", function()
+		MapVoteModel.finish(vote, { id = "CafeteriaClash", counts = { 2, 1 } })
+		task.spawn(MapVoteController.countdown, state, 1, vote)
+		expect(state.screen.gui.Enabled and state.screen.backdrop.Enabled).toBe(true)
+		menu.Enabled = true -- M, then LEAVE, while NEXT! shows
+		task.wait(0.5)
+		expect(state.screen.gui.Enabled).toBe(false)
+		expect(state.screen.backdrop.Enabled).toBe(false)
+	end)
+
+	it("makes taps wait again once the menu over the cards closes", function()
+		menu.Enabled = true
+		task.spawn(MapVoteController.countdown, state, 1, vote)
+		menu.Enabled = false
+		local closed = Workspace:GetServerTimeNow()
+		task.wait(0.5)
+		expect(vote.readyAt).toBeGreaterThanOrEqual(closed + MapVoteModel.OPEN_SECONDS)
+	end)
+
+	it("takes no vote from the second tap on the button that closes a box over the cards", function()
+		combat.Enabled = false -- LEAVE THE MATCH? or Settings is open
+		task.spawn(MapVoteController.countdown, state, 1, vote)
+		combat.Enabled = true -- STAY
+		local now = Workspace:GetServerTimeNow()
+		expect(MapVoteModel.choose(vote, 1, now)).toBeNil()
+		expect(MapVoteModel.choose(vote, 1, now + 2 * MapVoteModel.OPEN_SECONDS)).toBe("CafeteriaClash")
+	end)
+
+	it("plays the win sound with the winner", function()
+		result("CafeteriaClash")
+		expect(play).toHaveBeenCalledWith("VoteWin")
+	end)
+
+	it("plays no win sound behind the menu", function()
+		menu.Enabled = true
+		result("CafeteriaClash")
+		expect(play).never.toHaveBeenCalled()
+		expect(state.screen.gui.Enabled).toBe(false)
+	end)
+
+	it("closes at once when neither card plays next", function()
+		result("SomeOtherMap")
+		expect(state.vote).toBeNil()
+		expect(state.screen.gui.Enabled).toBe(false)
+	end)
+
+	-- A picture that is only downloaded still takes about 0.3 s to appear the first time it is drawn.
+	it("draws every picture once before the first vote opens, and lets them go when it closes", function()
+		local tray = Instance.new("ImageLabel")
+		tray.Image = MapVoteArt.CardFrame
+		tray.Parent = state.screen.gui
+		tray:Clone().Parent = state.screen.gui -- one per card
+		MapVoteController.warm(state) -- round 2
+		MapVoteController.warm(state) -- round 3
+		local drawn: { string } = {}
+		for _, object in playerGui:GetDescendants() do
+			if object:IsA("ImageLabel") and object.Parent and object.Parent.Name == VfxWarm.GUI_NAME then
+				table.insert(drawn, object.Image)
+			end
+		end
+		table.sort(drawn)
+		local wanted = { MapVoteArt.CardFrame, MapVoteArt.Maps.CafeteriaClash, MapVoteArt.Maps.GrandmasBackyard }
+		table.sort(wanted)
+		expect(drawn).toEqual(wanted)
+		result("SomeOtherMap") -- closes at once
+		expect(playerGui:FindFirstChild(VfxWarm.GUI_NAME)).toBeNil()
+	end)
+end)
