@@ -205,10 +205,11 @@ local function swapFace(button: TextButton): (id: string) -> ()
 	end
 end
 
--- The aim button shows only with a weapon that zooms: the Noodle Sniper (#313).
-function TouchControls.canZoom(weaponId: any, _humanoid: Humanoid?): boolean
+-- The aim button shows only with a weapon that zooms, the Noodle Sniper (#313), and only while you are up: the scope
+-- ignores a knocked out player, so the button would show a zoom that isn't there.
+function TouchControls.canZoom(weaponId: any, humanoid: Humanoid?): boolean
 	local stats = WeaponConfig.Weapons[weaponId or ""]
-	return stats ~= nil and stats.scopeFieldOfView ~= nil
+	return stats ~= nil and stats.scopeFieldOfView ~= nil and humanoid ~= nil and humanoid.Health > 0
 end
 
 -- Tap to zoom in, tap again to zoom out. Returns the tap, and the way out for whatever else ends a zoom. The way out
@@ -411,17 +412,19 @@ function TouchControls.start()
 	end)
 	-- No finger holds the zoom, so everything that ends it has to say so: a swap, a knockout, a round's start and end.
 	local function refreshAim()
-		aim.Visible = TouchControls.canZoom(player:GetAttribute("Weapon"), nil)
+		local character = player.Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		aim.Visible = TouchControls.canZoom(player:GetAttribute("Weapon"), humanoid)
 		zoomOut()
 	end
 	player:GetAttributeChangedSignal("Weapon"):Connect(refreshAim)
 	refreshAim()
 	player:GetAttributeChangedSignal("InRound"):Connect(zoomOut)
 	local function watchBody(character: Model)
-		zoomOut()
 		local humanoid = character:WaitForChild("Humanoid", 10)
+		refreshAim()
 		if humanoid and humanoid:IsA("Humanoid") then
-			humanoid.Died:Connect(zoomOut)
+			humanoid.Died:Connect(refreshAim)
 		end
 	end
 	player.CharacterAdded:Connect(watchBody)
