@@ -143,6 +143,7 @@ local SHOTS: { [string]: CFrame } = {
 	[MenuModel.MAP_NAME] = CFrame.lookAt(MenuModel.BACKDROP_EYE, MenuModel.BACKDROP_TARGET),
 	-- Over spawn 4: the blossom tree and grandma's windows, the pool on the left, the shed on the right.
 	GrandmasBackyard = CFrame.lookAt(Vector3.new(54, 10, 40), Vector3.new(22, 11, 2)),
+	MicrowaveKitchen = CFrame.lookAt(Vector3.new(36, 24, 45), Vector3.new(2, 11, -4)), -- where its own part stands (#100)
 }
 
 function MenuModel.shot(map: Instance?): CFrame?
