@@ -284,20 +284,4 @@ describe("CardPieceFx", function()
 		CardPieceFx.step(os.clock() + 1.1)
 		expect((shown().SpeedFin[1].Position - Vector3.new(0, 50, 0)).Magnitude).toBeLessThan(5)
 	end)
-
-	it("hides the looks on your gun with it behind the scope, which leaves the noodle's own glow alone", function()
-		body(Vector3.zero)
-		CardPieceFx.wear(BOT, "Zoomies", true, 0)
-		local gun = Instance.new("Model")
-		for _, name in { "NoodleGlow", "Mesh" } do
-			local part = Instance.new("Part")
-			part.Name = name
-			part.LocalTransparencyModifier = if name == "Mesh" then 1 else 0
-			part.Parent = gun
-		end
-		gun.Parent = Workspace.CurrentCamera
-		table.insert(made, gun)
-		CardPieceFx.step(os.clock() + 1)
-		expect(shown().SpeedFin[1].LocalTransparencyModifier).toBe(1)
-	end)
 end)

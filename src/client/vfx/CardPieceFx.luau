@@ -205,16 +205,6 @@ local function drawWorn(
 	place(key, piece, turn * CFrame.new(Vector3.new(piece.x, piece.y, piece.z) * scale) + at, size, fade)
 end
 
--- How far the scope hides your gun: Viewmodel fades every part but the last noodle's glow.
-local function hidden(gun: Model): number
-	for _, part in gun:GetDescendants() do
-		if part:IsA("BasePart") and part.Name ~= "NoodleGlow" then
-			return part.LocalTransparencyModifier
-		end
-	end
-	return 0
-end
-
 -- `faded`: how far the player's own body is hidden; a spectator's camera sits inside the one it watches.
 local function draw(key: string, piece: CardPieces.Piece, base: CFrame, scale: number, camera: Camera, faded: number)
 	local offset = Vector3.new(piece.x, piece.y, piece.z)
@@ -222,7 +212,9 @@ local function draw(key: string, piece: CardPieces.Piece, base: CFrame, scale: n
 		local gun = CardPieceFx.gun()
 		if gun then
 			local s = gun:GetScale()
-			place(key, piece, gun:GetPivot() * CFrame.new(offset * s), Vector3.one * s, hidden(gun))
+			local mesh = gun:FindFirstChildWhichIsA("BasePart", true)
+			local fade = if mesh then mesh.LocalTransparencyModifier else 0
+			place(key, piece, gun:GetPivot() * CFrame.new(offset * s), Vector3.one * s, fade)
 		end
 	elseif piece.at == "hit" then
 		local gun, contact = CardPieceFx.gun(), CardPieceFx.contact()
