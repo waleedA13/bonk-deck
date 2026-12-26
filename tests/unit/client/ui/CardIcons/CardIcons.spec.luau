@@ -1,92 +1,215 @@
 --!strict
--- What the Leader arrow keeps clear of (#266): the kill feed too, which starts right beside the round timer on a phone
--- (#18). The pieces are stand-ins with the real names, where KillFeedModel and Hud.luau put them.
+-- The Leader's name in gold over their icons (#266), in place of Roblox's own white tag, and the tag back when the lead
+-- goes. Where it sits over a moving player is a Studio check.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
+local Workspace = game:GetService("Workspace")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local describe, it, expect = JestGlobals.describe, JestGlobals.it, JestGlobals.expect
+local afterEach = JestGlobals.afterEach
 
+local Config = require(ReplicatedStorage.Shared.Config)
+local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local ui = StarterPlayer.StarterPlayerScripts.Client.ui
 local CardIcons = require(ui.CardIcons.CardIcons)
 local CardIconsModel = require(ui.CardIcons.CardIconsModel)
-local HudModel = require(ui.HudModel)
-local KillFeedModel = require(ui.KillFeed.KillFeedModel)
 
-local ARROW = Vector2.new(52, 52)
-local EDGE = CardIconsModel.ARROW_MARGIN
+local Kinds = Enum.HumanoidDisplayDistanceType
 
-local function frame(name: string, position: Vector2, size: Vector2, parent: Instance): Frame
-	local piece = Instance.new("Frame")
-	piece.Name = name
-	piece.Position = UDim2.fromOffset(position.X, position.Y)
-	piece.Size = UDim2.fromOffset(size.X, size.Y)
-	piece.Parent = parent
-	return piece
-end
+local guis: { Instance } = {}
 
--- A phone with the round timer and an empty feed. `place`: where the arrow goes from `from`.
-local function phone(size: Vector2)
-	local playerGui = Instance.new("Folder")
-	local hud = Instance.new("ScreenGui")
-	hud.Name = "Hud"
-	hud.Parent = playerGui
-	local root = frame("Root", Vector2.zero, size, hud)
-	local pill = HudModel.Sizes.Pill * HudModel.scale(size)
-	frame("RoundPill", Vector2.new((size.X - pill.X) / 2, 6), pill, root)
-
-	local feed = Instance.new("ScreenGui")
-	feed.Name = "KillFeed"
-	feed.Parent = playerGui
-	local layout = KillFeedModel.layout(size)
-	local width = KillFeedModel.lineWidth(layout.nameWidth)
-	local at = Vector2.new(size.X - KillFeedModel.RIGHT - width, layout.top)
-	local room = layout.lines * (KillFeedModel.LINE_HEIGHT + KillFeedModel.LINE_GAP)
-	local lines = frame("Lines", at, Vector2.new(width, room), feed)
-	local line = Vector2.new(width, KillFeedModel.LINE_HEIGHT)
+-- A fighter's body and their billboard. `gold`: the names in it; `tag`: whether Roblox's white one shows.
+local function fighter(name: string, displayName: string)
+	local model = Instance.new("Model")
+	model.Name = name
+	local humanoid = Instance.new("Humanoid")
+	humanoid.DisplayName = displayName
+	humanoid.Parent = model
+	local gui = Instance.new("BillboardGui")
+	gui.Parent = Workspace -- text has no measured width outside the world
+	table.insert(guis, gui)
 	return {
-		line = { position = at, size = line },
-		knockout = function()
-			frame("Line1", Vector2.zero, line, lines)
+		humanoid = humanoid,
+		entry = { gui = gui, row = Instance.new("Frame"), crown = nil, name = nil } :: any,
+		gold = function(): { string }
+			local texts = {}
+			for _, child in gui:GetChildren() do
+				table.insert(texts, (child :: TextLabel).Text)
+			end
+			return texts
 		end,
-		place = function(from: Vector2): Vector2
-			return CardIconsModel.clearOf(from, size, CardIcons.hudBoxes(playerGui, root.AbsolutePosition))
-		end,
-		destroy = function()
-			playerGui:Destroy()
+		tag = function(): boolean
+			return humanoid.DisplayDistanceType == Kinds.Viewer or humanoid.NameDisplayDistance > 0
 		end,
 	}
 end
 
-describe("CardIcons.hudBoxes", function()
-	for _, s in
-		{
-			-- `level`: how far down the arrow is for a Leader level with you, to your right
-			{ name = "a Galaxy A06", size = Vector2.new(705, 280), level = 98 },
-			{ name = "the smallest phone, 568 x 320", size = Vector2.new(568, 262), level = 86 },
-		}
-	do
-		it(`keeps the arrow off the kill feed with the Leader straight behind you, on {s.name}`, function()
-			local screen = phone(s.size)
-			local behind = Vector2.new(s.size.X / 2 + 1, EDGE) -- over the round timer
-			local function overFeed(): boolean
-				return CardIconsModel.overlaps(screen.line, screen.place(behind) - ARROW / 2, ARROW)
-			end
-			local empty = overFeed()
-			screen.knockout()
-			local showing = overFeed()
-			screen.destroy()
-			expect(empty).toBe(true) -- no line: the arrow takes the short way, as before
-			expect(showing).toBe(false)
-		end)
+describe("CardIcons.markName", function()
+	afterEach(function()
+		for _, gui in guis do
+			gui:Destroy()
+		end
+		table.clear(guis)
+	end)
 
-		it(`leaves the arrow above the SWAP button while one line shows, on {s.name}`, function()
-			local screen = phone(s.size)
-			local right = Vector2.new(s.size.X - EDGE, s.level)
-			screen.knockout()
-			local place = screen.place(right)
-			screen.destroy()
-			expect(place).toEqual(right) -- not pushed down past lines that aren't there
-		end)
+	it("gives the Leader their name in the crown's gold and hides the white one", function()
+		local bot = fighter("Bot3", "Sir Clucks")
+		CardIcons.markName(bot.entry, bot.humanoid, true)
+		CardIcons.markName(bot.entry, bot.humanoid, true) -- drawn again: a card, a win
+		expect(bot.gold()).toEqual({ "Sir Clucks" })
+		expect(bot.tag()).toBe(false)
+		local label = bot.entry.name :: TextLabel
+		expect(label.TextColor3).toBe(UiStyle.rarity("Legendary").color)
+		expect(label.TextSize).toBeGreaterThanOrEqual(UiStyle.MinText)
+	end)
+
+	it("gives the white name back when someone else takes the lead", function()
+		local bot = fighter("Bot3", "Sir Clucks")
+		CardIcons.markName(bot.entry, bot.humanoid, true)
+		CardIcons.markName(bot.entry, bot.humanoid, false)
+		expect(bot.gold()).toEqual({})
+		expect(bot.tag()).toBe(true)
+	end)
+
+	it("gives it back too when their body was away as the lead went", function()
+		local bot = fighter("Bot3", "Sir Clucks")
+		CardIcons.markName(bot.entry, bot.humanoid, true)
+		CardIcons.markName(bot.entry, nil, false)
+		expect(bot.gold()).toEqual({})
+		CardIcons.markName(bot.entry, bot.humanoid, false) -- the body is back
+		expect(bot.tag()).toBe(true)
+	end)
+
+	it("waits for a body that comes in later", function()
+		local bot = fighter("Bot3", "Sir Clucks")
+		CardIcons.markName(bot.entry, nil, true)
+		expect(bot.gold()).toEqual({})
+		CardIcons.markName(bot.entry, bot.humanoid, true)
+		expect(bot.gold()).toEqual({ "Sir Clucks" })
+	end)
+
+	it("leaves everyone else's white name and the Leader's health bar alone", function()
+		local bot, leader = fighter("Bot1", "Gravy Goblin"), fighter("Bot3", "Sir Clucks")
+		local distance, kind = leader.humanoid.HealthDisplayDistance, leader.humanoid.HealthDisplayType
+		CardIcons.markName(bot.entry, bot.humanoid, false)
+		CardIcons.markName(leader.entry, leader.humanoid, true)
+		expect(bot.gold()).toEqual({})
+		expect(bot.tag()).toBe(true)
+		expect(leader.humanoid.DisplayDistanceType).never.toBe(Kinds.None) -- None hides the health bar as well
+		expect(leader.humanoid.HealthDisplayDistance).toBe(distance)
+		expect(leader.humanoid.HealthDisplayType).toBe(kind)
+	end)
+
+	it("uses the body's name when there is no display name, as Roblox's tag does", function()
+		local dummy = fighter("Dummy", "")
+		CardIcons.markName(dummy.entry, dummy.humanoid, true)
+		expect(dummy.gold()).toEqual({ "Dummy" })
+	end)
+
+	it("puts the name on a solid ink tag, so it reads in front of any wall", function()
+		local bot = fighter("Bot3", "Sir Clucks")
+		CardIcons.markName(bot.entry, bot.humanoid, true)
+		local tag = bot.entry.name :: TextLabel
+		expect(tag.BackgroundTransparency).toBe(0)
+		expect(tag.BackgroundColor3).toBe(UiStyle.Colors.Ink)
+	end)
+
+	it("measures the name in a billboard that is still hidden: a Leader without cards", function()
+		local bot, hidden = fighter("Bot3", "Sir Clucks"), fighter("Bot4", "Sir Clucks")
+		hidden.entry.gui.Enabled = false
+		CardIcons.markName(bot.entry, bot.humanoid, true)
+		CardIcons.markLeader(hidden.entry, hidden.humanoid, true, nil, 0)
+		expect(hidden.entry.name.Size.X.Offset).toBe(bot.entry.name.Size.X.Offset)
+		expect(hidden.entry.gui.Enabled).toBe(true)
+	end)
+
+	it("keeps the tag wider than the crown's foot, however short the name", function()
+		local bot = fighter("Bot3", "Al")
+		CardIcons.markName(bot.entry, bot.humanoid, true)
+		expect(bot.entry.name.Size.X.Offset).toBeGreaterThanOrEqual(60)
+	end)
+
+	it("fits the tag round the name, up to a full row of icons", function()
+		local widths = {}
+		for i, name in { "Mayo Max", "Sir Clucks Jr", "WWWWWWWWWWWWWWWWWWWW" } do
+			local bot = fighter("Bot1", name)
+			CardIcons.markName(bot.entry, bot.humanoid, true)
+			local tag = bot.entry.name :: TextLabel
+			widths[i] = tag.Size.X.Offset
+			if i < 3 then
+				expect(widths[i]).toBeGreaterThan(tag.TextBounds.X)
+				expect(widths[i] - tag.TextBounds.X).toBeLessThan(24)
+				expect(tag.TextFits).toBe(true)
+			end
+		end
+		expect(widths[1]).toBeLessThan(widths[2])
+		expect(widths[2]).toBeLessThan(widths[3])
+		expect(widths[3]).toBeLessThanOrEqual(CardIconsModel.width(CardIconsModel.MAX_ICONS, 0) + 20)
+	end)
+
+	it("keeps the longest name on one line, in smaller letters, and ends it with dots", function()
+		local bot = fighter("Bot1", "WWWWWWWWWWWWWWWWWWWW") -- 20 letters, the most Roblox allows
+		CardIcons.markName(bot.entry, bot.humanoid, true)
+		local label = bot.entry.name :: TextLabel
+		expect(label.TextSize).toBe(UiStyle.MinText)
+		expect(label.TextWrapped).toBe(false)
+		expect(label.TextScaled).toBe(false)
+		expect(label.TextTruncate).toBe(Enum.TextTruncate.AtEnd)
+	end)
+end)
+
+describe("CardIcons.markLeader", function()
+	local M = CardIconsModel
+
+	afterEach(function()
+		for _, gui in guis do
+			gui:Destroy()
+		end
+		table.clear(guis)
+	end)
+
+	local function won(entry: any): { boolean }
+		local out = {}
+		for i = 1, Config.Match.WinsNeeded do
+			out[i] = entry.crown.Pips[`Pip{i}`].Win.BackgroundColor3 == UiStyle.rarity("Legendary").color
+		end
+		return out
 	end
+
+	it("puts the crown, the name, the win dots and the icons where the model says", function()
+		local leader = fighter("Bot3", "Sir Clucks")
+		local entry = leader.entry
+		CardIcons.markLeader(entry, leader.humanoid, true, 2, 30)
+		local at = M.marker(true, true)
+		expect(entry.crown.Picture.Image).toBe(CardIcons.CROWN_PICTURE)
+		expect(entry.name.Position.Y.Offset).toBe(at.name)
+		expect(entry.crown.Pips.Position.Y.Offset).toBe(at.dots)
+		expect(entry.crown.Pips.Visible).toBe(true)
+		expect(won(entry)).toEqual({ true, true, false })
+		expect(entry.gui.Size.Y.Offset).toBe(at.height)
+		expect(math.abs(entry.gui.SizeOffset.Y - at.lift)).toBeLessThan(0.001)
+		expect(entry.gui.Size.X.Offset).toBeGreaterThanOrEqual(entry.name.Size.X.Offset)
+	end)
+
+	it("follows a win, and shows a bot no dots", function()
+		local leader = fighter("Bot3", "Sir Clucks")
+		CardIcons.markLeader(leader.entry, leader.humanoid, true, 1, 30)
+		CardIcons.markLeader(leader.entry, leader.humanoid, true, 2, 30)
+		expect(won(leader.entry)).toEqual({ true, true, false })
+		CardIcons.markLeader(leader.entry, leader.humanoid, true, nil, 30)
+		expect(leader.entry.crown.Pips.Visible).toBe(false)
+	end)
+
+	it("takes it all off when the lead goes, and hides a billboard with nothing left in it", function()
+		local bot = fighter("Bot3", "Sir Clucks")
+		CardIcons.markLeader(bot.entry, bot.humanoid, true, 2, 30)
+		CardIcons.markLeader(bot.entry, bot.humanoid, false, 2, 30)
+		expect(#bot.entry.gui:GetChildren()).toBe(0)
+		expect(bot.entry.gui.Size).toEqual(UDim2.fromOffset(30 + 8, M.HEIGHT))
+		expect(bot.entry.gui.SizeOffset).toEqual(Vector2.zero)
+		expect(bot.entry.gui.Enabled).toBe(true)
+		CardIcons.markLeader(bot.entry, bot.humanoid, false, 2, 0)
+		expect(bot.entry.gui.Enabled).toBe(false)
+	end)
 end)

@@ -9,6 +9,7 @@ local describe, it, expect, afterEach = JestGlobals.describe, JestGlobals.it, Je
 
 local CurseFx = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CurseFx)
 local CurseModel = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CurseModel)
+local CardIconsModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.CardIcons.CardIconsModel)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 
 describe("CurseFx.characterOf", function()
@@ -38,6 +39,27 @@ describe("CurseFx.characterOf", function()
 	it("returns nil for no target or an unknown id", function()
 		expect(CurseFx.characterOf(nil)).toBeNil()
 		expect(CurseFx.characterOf(-99)).toBeNil()
+	end)
+end)
+
+describe("CurseFx.hangBeside (#266)", function()
+	it("moves the curse card next to its target's icons, and back over the head without them", function()
+		local screens = Instance.new("Folder")
+		local icon = Instance.new("BillboardGui")
+		icon.Size = UDim2.fromOffset(44, 58)
+		CurseFx.hangBeside(icon, screens, -5)
+		expect(icon.SizeOffset).toEqual(Vector2.zero)
+		local icons = Instance.new("BillboardGui")
+		icons.Name = CardIconsModel.guiName(-5)
+		icons.Size = UDim2.fromOffset(116, 108)
+		icons.Parent = screens
+		CurseFx.hangBeside(icon, screens, -4) -- someone else's
+		expect(icon.SizeOffset).toEqual(Vector2.zero)
+		CurseFx.hangBeside(icon, screens, -5)
+		expect(icon.SizeOffset.X).toBeCloseTo(CurseModel.beside(116, 44), 4)
+		icons.Enabled = false
+		CurseFx.hangBeside(icon, screens, -5)
+		expect(icon.SizeOffset).toEqual(Vector2.zero)
 	end)
 end)
 

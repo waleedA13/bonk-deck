@@ -3,7 +3,7 @@
 --   Sauce Trail:    flat curse-green splats with an Ink ring (#145: they read by brightness on any floor) every few
 --                   steps behind the Leader (pooled, fading over 3 s) plus a drip off their body, so everyone can
 --                   follow them while it lasts
---   Butter Fingers: a curse-green card icon with one pip per slowed reload, over the Leader's head for everyone,
+--   Butter Fingers: a curse-green card icon with one pip per slowed reload, beside the Leader's icons for everyone,
 --                   and on the Leader's own screen beside the ammo, with a butter-yellow bar while a slowed reload
 --                   runs. The card icon says which card caused it (Vee) and reads without words (Lucas).
 -- Splats and drips are cosmetic: anchored, no collision, no queries, no shadows. Nothing changes gameplay here.
@@ -16,6 +16,7 @@ local Workspace = game:GetService("Workspace")
 
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local Fighters = require(script.Parent.Parent.Fighters)
+local CardIconsModel = require(script.Parent.Parent.ui.CardIcons.CardIconsModel)
 local CurseModel = require(script.Parent.CurseModel)
 
 local CurseFx = {}
@@ -38,6 +39,7 @@ local splats: { BasePart } = {}
 local nextSplat = 1
 local lastDrop: CurseModel.Drop? = nil
 local drip: ParticleEmitter? = nil
+local HEAD_CARD = 44 -- px, the width of the card over the cursed Leader
 local headIcon: BillboardGui? = nil
 local selfIcon: GuiObject? = nil
 local selfGui: ScreenGui? = nil
@@ -299,6 +301,13 @@ local function selfParent(): Instance
 	return anchor
 end
 
+-- Puts the card next to the icons and name over its target, which hang from the same spot (#266).
+function CurseFx.hangBeside(icon: BillboardGui, screens: Instance?, target: number?)
+	local icons = if screens and target then screens:FindFirstChild(CardIconsModel.guiName(target)) else nil
+	local width = if icons and icons:IsA("BillboardGui") and icons.Enabled then icons.Size.X.Offset else 0
+	icon.SizeOffset = Vector2.new(CurseModel.beside(width, HEAD_CARD), 0)
+end
+
 local function showButter(character: Model?, usesLeft: number)
 	local pips = CurseModel.pips(usesLeft)
 	local head = character and character:FindFirstChild("Head")
@@ -311,18 +320,20 @@ local function showButter(character: Model?, usesLeft: number)
 			end
 			local made = Instance.new("BillboardGui")
 			made.Name = CurseFx.ICON_NAME
-			made.Size = UDim2.fromOffset(44, 58)
-			made.StudsOffset = Vector3.new(0, 2.6, 0)
-			made.MaxDistance = 140
+			made.Size = UDim2.fromOffset(HEAD_CARD, 58)
+			made.StudsOffsetWorldSpace = CardIconsModel.HEAD_OFFSET
+			made.MaxDistance = CardIconsModel.MAX_DISTANCE
 			made.AlwaysOnTop = false -- no wallhack: the icon shows only where the Leader can be seen
 			made.ResetOnSpawn = false
-			card(made, 44)
+			card(made, HEAD_CARD)
 			made.Adornee = head
 			made.Parent = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
 			headIcon = made
 			billboard = made
 		end
-		setPips(billboard :: BillboardGui, pips)
+		local icon = billboard :: BillboardGui
+		CurseFx.hangBeside(icon, icon.Parent, state.target)
+		setPips(icon, pips)
 	end
 	if isMe then
 		local icon = selfIcon

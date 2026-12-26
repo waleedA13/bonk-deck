@@ -148,3 +148,17 @@ describe("CurseModel.contrast (#145)", function()
 		expect(CurseModel.contrast(ink, hex("#59BC07"))).toBeGreaterThanOrEqual(CurseModel.MIN_CONTRAST)
 	end)
 end)
+
+describe("CurseModel.beside", function()
+	it("puts the curse card right next to the Leader's icons and name, not behind them (#266)", function()
+		for _, marker in { 38, 116, 188 } do -- px: one icon, a middling name, the widest name
+			local left = CurseModel.beside(marker, 44) * 44 - 22 -- its left edge from the head's middle
+			expect(left).toBeGreaterThanOrEqual(marker / 2)
+			expect(left).toBeLessThanOrEqual(marker / 2 + 8)
+		end
+	end)
+
+	it("stays over the head when nothing else is there", function()
+		expect(CurseModel.beside(0, 44)).toBe(0)
+	end)
+end)

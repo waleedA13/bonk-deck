@@ -87,26 +87,23 @@ describe("MenuController.followNewModes", function()
 end)
 
 describe("MenuController.showMatch", function()
-	it(
-		"hides everything the match draws while the menu is up, the kill feed, Leader arrow and pop-up words too",
-		function()
-			local playerGui = Instance.new("Folder")
-			for _, name in { "Hud", "HudEdge", "TouchControls", "KillFeed", "LeaderArrow", Callouts.GUI_NAME } do
-				local gui = Instance.new("ScreenGui")
-				gui.Name = name
-				gui.Parent = playerGui
-			end
-			MenuController.showMatch(playerGui, false)
-			for _, gui in playerGui:GetChildren() do
-				expect(`{gui.Name} {(gui :: ScreenGui).Enabled}`).toBe(`{gui.Name} false`)
-			end
-			MenuController.showMatch(playerGui, true)
-			for _, gui in playerGui:GetChildren() do
-				expect(`{gui.Name} {(gui :: ScreenGui).Enabled}`).toBe(`{gui.Name} true`)
-			end
-			playerGui:Destroy()
+	it("hides everything the match draws while the menu is up, the kill feed and pop-up words too", function()
+		local playerGui = Instance.new("Folder")
+		for _, name in { "Hud", "HudEdge", "TouchControls", "KillFeed", Callouts.GUI_NAME } do
+			local gui = Instance.new("ScreenGui")
+			gui.Name = name
+			gui.Parent = playerGui
 		end
-	)
+		MenuController.showMatch(playerGui, false)
+		for _, gui in playerGui:GetChildren() do
+			expect(`{gui.Name} {(gui :: ScreenGui).Enabled}`).toBe(`{gui.Name} false`)
+		end
+		MenuController.showMatch(playerGui, true)
+		for _, gui in playerGui:GetChildren() do
+			expect(`{gui.Name} {(gui :: ScreenGui).Enabled}`).toBe(`{gui.Name} true`)
+		end
+		playerGui:Destroy()
+	end)
 end)
 
 describe("MenuController.placePacks", function()
