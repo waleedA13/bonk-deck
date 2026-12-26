@@ -156,8 +156,8 @@ function HudModel.dropsHand(inMatch: unknown): boolean
 	return inMatch ~= true
 end
 
--- Whether a picked card joins your own hand (the fan and the copy count). A Curse goes on the Leader, so it pops
--- but is not yours; an id the config does not know still shows, as itself.
+-- Whether a picked card joins your own hand (the fan and the copy count). A Curse goes on the Leader, so it is
+-- not yours; an id the config does not know still shows, as itself.
 function HudModel.joinsHand(card: CardTypes.Card?): boolean
 	return card == nil or card.type ~= "Curse"
 end

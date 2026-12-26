@@ -6,7 +6,7 @@
 --   top-left      fan of owned-card icons (style sheet: top-left on every device, clear of the move stick)
 --   corner        HP number and bar bottom-left, no panel behind them; on touch top-left under the owned cards
 --                 (the thumbstick is bottom-left). Ammo is #82's weapon strip, not this HUD.
---   beside centre card pop: one big card right of the crosshair for about a second (draft pick, Curse hit)
+--   beside centre card pop: one big card right of the crosshair for about a second (a Curse hit, #17)
 --   screen edge   a soft red glow while you stand in the storm (own gui over the whole screen, notch included)
 -- One UIScale fits the design sizes to the screen (HudModel.scale). Setters only write when given new values;
 -- HudController decides when to call them. Spec: tests/unit/client/ui/Hud.spec.luau
