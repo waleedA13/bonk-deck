@@ -3,7 +3,7 @@
 -- top, "attacker [weapon] victim"; lines with the local player get a yellow outline. Rules in KillFeedModel (spec).
 -- Redrawn only when a line comes or goes (a Knockout, or prune once a second) or the screen changes size, never per
 -- frame.
--- Weapon icons are drawn from frames until #10's art exists.
+-- Weapon icons are drawn from frames until #10's art exists; the launcher's is a picture (KillFeed.Images).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -23,9 +23,15 @@ local ICON = 34 -- px wide
 local ICON_COLORS = table.freeze({
 	ChickenBlaster = UiStyle.World.RubberYellow,
 	NoodleSniper = UiStyle.World.BerryMilk,
+	FoodLauncher = UiStyle.World.BerryMilk, -- its ring and plate (LauncherFx.COLOR); its shape tells it from the sniper
 	Generic = UiStyle.World.Steel,
 	Storm = Colors.Danger,
 })
+-- Uploaded icon art by icon kind (#157: launcher_killfeed_icon.png, vault note for I-157). A kind that isn't here gets
+-- the badge drawn from frames below.
+KillFeed.Images = {
+	FoodLauncher = "rbxassetid://76120731644584",
+}
 
 export type Namer = (userId: number) -> string
 
@@ -72,26 +78,53 @@ local function nameLabel(parent: Instance, text: string, order: number, align: E
 	label.TextTruncate = Enum.TextTruncate.AtEnd
 end
 
--- A small weapon badge: a coloured slab with an ink outline (Storm gets a jagged red bolt shape).
+-- A small weapon badge: a coloured slab with an ink outline (Storm gets a jagged red bolt shape, the food
+-- launcher a round jelly on a plate).
 local function icon(parent: Instance, kind: string)
 	local holder = Instance.new("Frame")
 	holder.Name = `Icon{kind}`
 	holder.LayoutOrder = 2
 	holder.BackgroundTransparency = 1
 	holder.Size = UDim2.fromOffset(ICON, LINE_HEIGHT - 8)
+	local image = KillFeed.Images[kind]
+	if image and image ~= "" then
+		local picture = Instance.new("ImageLabel")
+		picture.Name = "Picture"
+		picture.BackgroundTransparency = 1
+		picture.AnchorPoint = Vector2.new(0.5, 0.5)
+		picture.Position = UDim2.fromScale(0.5, 0.5)
+		picture.Size = UDim2.fromOffset(LINE_HEIGHT - 4, LINE_HEIGHT - 4)
+		picture.ScaleType = Enum.ScaleType.Fit
+		picture.Image = image
+		picture.Parent = holder
+		holder.Parent = parent
+		return
+	end
 	local body = Instance.new("Frame")
 	body.Name = "Body"
 	body.AnchorPoint = Vector2.new(0.5, 0.5)
 	body.Position = UDim2.fromScale(0.5, 0.5)
 	body.BackgroundColor3 = ICON_COLORS[kind] or ICON_COLORS.Generic
-	body.Size = if kind == "Storm" then UDim2.fromOffset(14, 14) else UDim2.fromOffset(ICON - 6, 10)
+	body.Size = if kind == "Storm"
+		then UDim2.fromOffset(14, 14)
+		elseif kind == "FoodLauncher" then UDim2.fromOffset(16, 16)
+		else UDim2.fromOffset(ICON - 6, 10)
 	body.Rotation = if kind == "Storm" then 45 else 0
 	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(0, 3)
+	c.CornerRadius = if kind == "FoodLauncher" then UDim.new(0.5, 0) else UDim.new(0, 3)
 	c.Parent = body
 	stroke(body, Colors.Ink, 2)
 	body.Parent = holder
-	if kind ~= "Storm" then
+	if kind == "FoodLauncher" then
+		local plate = Instance.new("Frame")
+		plate.Name = "Plate"
+		plate.AnchorPoint = Vector2.new(0.5, 0)
+		plate.Position = UDim2.new(0.5, 0, 0.5, 6)
+		plate.Size = UDim2.fromOffset(ICON - 8, 4)
+		plate.BackgroundColor3 = ICON_COLORS.Generic
+		stroke(plate, Colors.Ink, 2)
+		plate.Parent = holder
+	elseif kind ~= "Storm" then
 		local grip = Instance.new("Frame")
 		grip.Name = "Grip"
 		grip.AnchorPoint = Vector2.new(0, 0)

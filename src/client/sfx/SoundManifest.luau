@@ -53,6 +53,17 @@ SoundManifest.Sounds = table.freeze({
 		pitch = { 0.96, 1.03 },
 		maxLength = 0.6,
 	},
+	-- Food launcher (#157), the jelly lands: a low, heavy wet splat.
+	LauncherSplat = {
+		ids = {
+			"rbxassetid://9113663566",
+			"rbxassetid://9113663393",
+			"rbxassetid://9113663473",
+		},
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Cake Wet Splats 2, 3, 4 (SFX), 0.9 to 1.5 s, the NoodleHit takes played lower and in full; picked by the user 2026-12-20 (#157)",
+		volume = 0.8,
+		pitch = { 0.8, 0.88 },
+	},
 	-- Map vote (#129), a tap on a card: a small wet cartoon pop.
 	VoteTap = {
 		ids = {
