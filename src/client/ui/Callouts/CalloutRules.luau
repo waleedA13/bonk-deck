@@ -139,9 +139,10 @@ end
 -- scale and `crosshair` the crosshair's y in GUI space.
 function CalloutRules.place(event: string, fit: number, crosshair: number): (number, number, UDim)
 	if event == "MatchWin" then
-		-- Right of the map vote's countdown and level with it (0.18), above the cards. 100: clear of the circle on 4K,
+		-- Right of the map vote's countdown and level with it (0.18), above the cards. 105: clear of the circle on 4K,
 		-- where the HUD has stopped growing.
-		return 0, 100 * fit, UDim.new(0.18, math.round(-CalloutRules.STICKER_HEIGHT / 2 * fit))
+		-- shortcut: a translation a third longer slides over the countdown on the smallest phones, shorten it there
+		return 0, 105 * fit, UDim.new(0.18, math.round(-CalloutRules.STICKER_HEIGHT / 2 * fit))
 	end
 	local top = (HudModel.Sizes.Margin + HudModel.Sizes.Pill.Y + 6) * fit -- under the HUD's round pill
 	if top + CalloutRules.STICKER_HEIGHT * fit <= crosshair - CalloutRules.CROSSHAIR_CLEAR then
