@@ -110,6 +110,14 @@ describe("Knockout with Reduce Motion", function()
 		local stars = Knockout.lastStars() :: BillboardGui
 		expect(stars.Enabled).toBe(true)
 		expect(stars.Adornee).toBe(model:FindFirstChild("Head"))
+		local across: { number } = {}
+		for _, star in stars:GetChildren() do
+			table.insert(across, (star :: GuiObject).Position.X.Offset)
+		end
+		table.sort(across)
+		for i = 2, #across do
+			expect(across[i] - across[i - 1] > 20).toBe(true) -- side by side, none behind another
+		end
 		model:Destroy()
 	end)
 

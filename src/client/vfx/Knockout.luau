@@ -220,7 +220,8 @@ local function turn()
 				s.gui.Adornee = nil :: any
 			else
 				any = true
-				local t = if s.still then 0 else (now - s.startedAt) * Knockout.STAR_TURN * math.pi * 2
+				-- still: a quarter turn, or two of the three stand in one column
+				local t = if s.still then math.pi / 2 else (now - s.startedAt) * Knockout.STAR_TURN * math.pi * 2
 				for i, label in s.labels do
 					local a = t + (i - 1) * (math.pi * 2 / #s.labels)
 					local depth = math.sin(a) -- toward the viewer when positive
