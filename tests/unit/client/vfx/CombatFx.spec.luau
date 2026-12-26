@@ -299,6 +299,8 @@ describe("CombatFx event to effect", function()
 					else
 						expect(dark.Parent.CFrame).toEqual(CFrame.identity) -- never played
 					end
+					expect(light.Brightness).toBe(if wide then CombatFx.SHORT_BRIGHT else 1)
+					expect(dark.Brightness).toBe(1) -- ink stays ink
 					expect(dark.Lifetime).toEqual(light.Lifetime)
 					expect(dark.Drag).toBe(light.Drag)
 					expect(dark.SpreadAngle).toEqual(Vector2.zero) -- a random turn would part them

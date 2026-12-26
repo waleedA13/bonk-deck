@@ -174,8 +174,9 @@ end
 
 -- The dark edge behind a spark on a short screen: the same picture in ink, wider and a little longer, on the same flight.
 -- Its own ink is about 1 px there, and it blended into the garden's hedge at 35 studs (Studio, Galaxy A06).
-CombatFx.EDGE_WIDE = 1.6 -- times the spark's width
+CombatFx.EDGE_WIDE = 1.3 -- times the spark's width: at 1.6 the hit looked black (Studio, Galaxy A06)
 CombatFx.EDGE_LONG = 1.12 -- times its length
+CombatFx.SHORT_BRIGHT = 2 -- the spark's brightness on a short screen, where its few pixels average out to tan
 local function edge(of: Burst): Burst
 	local size, squash = {}, {}
 	local flat: NumberSequence = of.props.Squash
@@ -505,6 +506,7 @@ local function play(
 				local tilt = if wide then burst.wing or burst.tilt else burst.tilt
 				local start = (burst.start or 0) * (scale or 1);
 				(emitter.Parent :: Attachment).CFrame = CFrame.Angles(0, 0, -math.rad(tilt)) * CFrame.new(0, start, 0)
+				emitter.Brightness = if wide and not burst.short then CombatFx.SHORT_BRIGHT else 1
 			end
 			if scale then
 				local speed: NumberRange = burst.props.Speed
