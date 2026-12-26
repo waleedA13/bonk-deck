@@ -222,6 +222,27 @@ describe("DraftModel.place", function()
 	end)
 end)
 
+describe("a picked card's way to your cards", function()
+	it("flies to the top left on a phone, where the HUD keeps your cards, and to the hand below on PC", function()
+		for _, screen in { Vector2.new(568, 262), Vector2.new(705, 280), Vector2.new(1280, 662) } do
+			local size, _, _, showHand = DraftModel.place(4, screen)
+			local spot = DraftModel.flyTo(screen, size.Y, showHand)
+			expect(spot.X < screen.X / 4).toBe(true)
+			expect(spot.Y > screen.Y / 2).toBe(showHand)
+		end
+	end)
+
+	it("snaps up without leaving a phone's screen at the bottom", function()
+		for _, screen in { Vector2.new(568, 262), Vector2.new(705, 280) } do
+			local size, _, top = DraftModel.place(4, screen)
+			local scale = 1.1
+			local shift = DraftModel.snapShift(size, scale)
+			expect(top + shift.Y + size.Y * scale <= screen.Y).toBe(true)
+			expect(shift.X + size.X * scale / 2).toBeCloseTo(size.X / 2) -- stays over its place in the row
+		end
+	end)
+end)
+
 describe("DraftModel.cardText", function()
 	it("puts the total on its own line under the effect", function()
 		expect(DraftModel.cardText({ name = "Z", tier = "Common", effect = "+20% move speed" })).toBe("+20% move speed")

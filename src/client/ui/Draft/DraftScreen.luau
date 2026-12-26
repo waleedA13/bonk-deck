@@ -31,9 +31,10 @@ local HOVER = TweenInfo.new(0.15, Enum.EasingStyle.Back, Enum.EasingDirection.Ou
 local PRESS = TweenInfo.new(0.07, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local HOVER_DIM = 0.4 -- the cards you are not pointing at darken (the pick feel of ROUNDS, owner's call 2026-12-17)
 local FLIP = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
--- A picked card: snap up with a white edge, then fly to the hand, 0.3 s together.
+-- A picked card: snap up with a white edge, then fly to your cards, 0.3 s together. It leaves fast and lands softly:
+-- a slow start read as a wait before the pick counted.
 local SNAP = TweenInfo.new(0.05, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
-local FLY = TweenInfo.new(0.25, Enum.EasingStyle.Cubic, Enum.EasingDirection.In)
+local FLY = TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local FLASH = TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local PUNCH = TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local PRESS_SCALE = 0.93
@@ -471,7 +472,7 @@ function DraftScreen.show(screen: Screen, draft: DraftModel.Draft, owned: { [str
 	end
 end
 
--- A card leaves the row: one you took snaps up and flies to your hand in the corner, one you passed on flips shut and
+-- A card leaves the row: one you took snaps up and flies to your cards, one you passed on flips shut and
 -- drops.
 local function leave(screen: Screen, slot: Slot, picked: boolean)
 	local button = slot.button
@@ -495,14 +496,20 @@ local function leave(screen: Screen, slot: Slot, picked: boolean)
 	edge.Thickness = math.max(2, 0.045 * size.X)
 	edge.Parent = slot.shade
 	tween(edge, FLASH, { Transparency = 1 })
-	tween(slot.scale, SNAP, { Scale = liftOf(slot) * SNAP_LIFT })
+	local snap = liftOf(slot) * SNAP_LIFT
+	tween(slot.scale, SNAP, { Scale = snap })
+	local full = Vector2.new(button.Size.X.Offset, button.Size.Y.Offset)
+	if DraftModel.face(slot.name, full).tall then
+		local shift = DraftModel.snapShift(full, snap)
+		tween(button, SNAP, { Position = slot.home + UDim2.fromOffset(shift.X, shift.Y) })
+	end
 	task.delay(SNAP.Time, function()
 		if button.Parent == nil then
 			return
 		end
-		-- the hand's corner, in the row's own coordinates (the button's parent)
-		local spot = screen.gui.AbsolutePosition + Vector2.new(MARGIN, screen.gui.AbsoluteSize.Y - size.Y / 2)
-		local at = spot - screen.row.AbsolutePosition
+		-- in the row's own coordinates (the button's parent)
+		local spot = DraftModel.flyTo(screen.gui.AbsoluteSize, size.Y, screen.hand.Visible)
+		local at = screen.gui.AbsolutePosition + spot - screen.row.AbsolutePosition
 		tween(button, FLY, { Position = UDim2.fromOffset(at.X, at.Y), Rotation = -12 })
 		tween(slot.scale, FLY, { Scale = 0.3 })
 		task.wait(FLY.Time)

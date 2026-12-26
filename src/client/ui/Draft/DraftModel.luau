@@ -201,6 +201,21 @@ function DraftModel.place(count: number, screen: Vector2): (Vector2, number, num
 	return size, width * DraftModel.GAP, centred, false, DraftModel.MARGIN
 end
 
+-- Where a picked card flies, from the screen's top-left: your hand in the bottom-left corner, or without it (a phone)
+-- the HUD's owned cards at the top left.
+function DraftModel.flyTo(screen: Vector2, cardHeight: number, showHand: boolean): Vector2
+	if showHand then
+		return Vector2.new(DraftModel.MARGIN, screen.Y - cardHeight / 2)
+	end
+	return Vector2.new(DraftModel.PHONE_MARGIN, DraftModel.PHONE_MARGIN)
+end
+
+-- How far a tall card moves as it snaps up to `scale`, so it grows upwards: under it is only PHONE_MARGIN before the
+-- safe area cuts it off.
+function DraftModel.snapShift(size: Vector2, scale: number): Vector2
+	return Vector2.new(-size.X / 2, -size.Y) * (scale - 1)
+end
+
 -- Where a full card's parts sit, as shares of the card.
 export type Face = {
 	tall: boolean, -- a phone's stretched card: its drawn frame and banner keep their corners
