@@ -148,7 +148,7 @@ function CalloutRules.place(event: string, fit: number, crosshair: number, hands
 	end
 	-- A short landscape phone has no room between the pill and the crosshair: the sticker goes just under the
 	-- crosshair instead, never over the hitmarker. The draft opens with a round's end and draws its cards over that
-	-- spot, up to DraftModel.CENTRE_GAP left of the centre, so what a round can end on starts beside them.
+	-- spot, up to DraftModel.PHONE_CENTRE_GAP left of the centre, so what a round can end on starts beside them.
 	top = math.ceil(crosshair + CalloutRules.CROSSHAIR_CLEAR) -- whole pixels: UDim offsets are integers
 	if hands then -- your hand hangs there, up to CROSSHAIR_GAP left of the centre
 		return 0, -CardBarModel.CROSSHAIR_GAP, UDim.new(0, top)

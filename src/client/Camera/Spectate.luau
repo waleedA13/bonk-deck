@@ -345,12 +345,17 @@ local function build()
 	local tagFace, tag = UiKit.sticker("Tag", holder, UiStyle.World.BerryMilk, UDim.new(0, 6))
 	tag.AnchorPoint = Vector2.new(1, 0.5)
 	tag.Position = UDim2.new(1, -6, 0, -12) -- wholly above the plate, so it never covers the name
-	tag.Size = UDim2.fromOffset(104, 22)
 	tag.Rotation = -4
 	tag.ZIndex = 2
 	local tagText = UiKit.label("Spectating", tagFace, 15)
 	tagText.Size = UDim2.fromScale(1, 1)
-	tagText.Text = "SPECTATING"
+	local function showTag()
+		local shown = SpectateRules.tag(localPlayer:GetAttribute("MatchQueued"))
+		tagText.Text = shown.text
+		tag.Size = UDim2.fromOffset(shown.width, 22)
+	end
+	showTag()
+	table.insert(connections, localPlayer:GetAttributeChangedSignal("MatchQueued"):Connect(showTag))
 
 	-- Who you are watching, like any spectate bar: their avatar headshot bursting out of the plate's left edge,
 	-- display name and @username in ink.

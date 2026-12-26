@@ -8,7 +8,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Cards = require(ReplicatedStorage.Shared.Cards)
 local CardTypes = require(ReplicatedStorage.Shared.Cards.CardTypes)
-local Config = require(ReplicatedStorage.Shared.Config)
 local Stacking = require(ReplicatedStorage.Shared.Cards.Stacking)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local HudModel = require(script.Parent.Parent.HudModel)
@@ -21,10 +20,6 @@ DraftModel.ROW_WIDTH = 0.96 -- share of the screen width the card row may use
 DraftModel.CARD_HEIGHT = 0.7 -- share of the screen height a card may use
 DraftModel.MAX_CARD_WIDTH = 170 -- px; small enough on PC to see the match past the picks, big enough to read
 DraftModel.GAP = 0.06 -- gap between cards, as a share of a card's width
--- The draft card's effect box, as shares of the card: a smaller art window than the fan's card leaves room for up
--- to five lines at 14 px, so long and translated lines still fit on a small phone (spec).
-DraftModel.TEXT_WIDTH = 0.79 -- inside the drawn rim
-DraftModel.EFFECT_HEIGHT = 0.3
 -- Your hand, fanned in the bottom-left corner while you pick (option A, 2026-12-15, after Friends vs Friends).
 DraftModel.HAND_WIDTH = 0.34 -- share of the screen width the fan may use
 DraftModel.HAND_HEIGHT = 0.22 -- share of the screen height a hand card may use
@@ -83,15 +78,6 @@ function DraftModel.new(payload: any): Draft?
 	}
 end
 
-function DraftModel.secondsLeft(draft: Draft, now: number): number
-	return math.max(0, draft.endsAt - now)
-end
-
--- The timer bar's fill, 1 to 0 over the draft's length.
-function DraftModel.fraction(draft: Draft, now: number): number
-	return math.clamp(DraftModel.secondsLeft(draft, now) / Config.Draft.Seconds, 0, 1)
-end
-
 function DraftModel.picksLeft(draft: Draft): number
 	local used = 0
 	for _ in draft.picked do
@@ -108,9 +94,27 @@ function DraftModel.done(draft: Draft): boolean
 	return DraftModel.picksLeft(draft) <= 0
 end
 
--- The sign over the picks: how many are left, then LOCKED IN so a player who picked knows they're waiting.
+-- The sign over the picks: how many are left.
 function DraftModel.signText(draft: Draft): string
-	return if DraftModel.done(draft) then "LOCKED IN" else `PICK {DraftModel.picksLeft(draft)}`
+	return `PICK {DraftModel.picksLeft(draft)}`
+end
+
+DraftModel.TAP_GUARD = 0.5 -- seconds; taps don't count this long after the cards show (owner's call, 2026-12-25)
+DraftModel.COUNT_FROM = 3 -- seconds left when the sign starts to count (owner's call, 2026-12-25)
+
+-- Whether a tap on a card counts: `pressedAt` is when its press began on that card, nil if it never did (a thumb that
+-- was down before the cards came, or slid on).
+function DraftModel.tapCounts(shownAt: number, pressedAt: number?): boolean
+	return pressedAt ~= nil and pressedAt - shownAt >= DraftModel.TAP_GUARD
+end
+
+-- 3, 2, 1 before the server picks for you; nil when there is nothing to count.
+function DraftModel.countdown(draft: Draft, now: number): number?
+	local left = draft.endsAt - now
+	if DraftModel.done(draft) or left <= 0 or left > DraftModel.COUNT_FROM then
+		return nil
+	end
+	return math.ceil(left)
 end
 
 -- Take the card in `slot`; returns its id to send with PickCard, or nil when the tap doesn't count.
@@ -163,38 +167,133 @@ function DraftModel.fan(count: number, screen: Vector2): (Vector2, { FanPlace })
 end
 
 DraftModel.CHIP_ROOM = 70 -- px above the card row for the PICK chip
-DraftModel.BAR_ROOM = 48 -- px under the card row for the timer bar
+DraftModel.HAND_GAP = 48 -- px between the card row and your hand under it
 
 DraftModel.MARGIN = 24 -- px from the safe area's left edge to the first pick card
 DraftModel.CENTRE_GAP = 40 -- px the picks stay clear of the screen's centre, so the crosshair stays in view
 DraftModel.HAND_MIN_HEIGHT = 480 -- px; shorter is a phone, where the bottom-left corner is the thumbstick's
 DraftModel.MIN_CARD_WIDTH = 140 -- px; a pick card is never shrunk below this to make room for the hand
+-- A phone's cards (#256) use the height the hand leaves free, so every name and effect fits at SMALL_TEXT.
+DraftModel.SMALL_TEXT = 10 -- px, under MinText on a phone's narrow cards (owner's call, 2026-12-15)
+DraftModel.PHONE_TOP = 60 -- px, under the PICK sign's plate
+DraftModel.PHONE_MARGIN = 8 -- px from the safe area's left and bottom edges
+DraftModel.PHONE_CENTRE_GAP = 36 -- px clear of the centre; a round's callout starts at 34 (CalloutRules)
+DraftModel.PHONE_TALLEST = 3.4 -- height / width
 
--- Card size, gap, the row's top edge (px) and whether your hand fans under it. The row sits above the hand,
--- shrunk if it must be; a screen too short for that (a phone) keeps full-size cards centred and hides the hand,
--- because the picks matter more than a look at your own cards.
-function DraftModel.place(count: number, screen: Vector2): (Vector2, number, number, boolean)
+-- A phone's row: as wide as the half left of the crosshair allows, and as tall as fits, up to the biggest PC card.
+local function placePhone(count: number, screen: Vector2): (Vector2, number, number, boolean, number)
+	local spread = count + DraftModel.GAP * (count - 1)
+	local leftHalf = (screen.X / 2 - DraftModel.PHONE_CENTRE_GAP - DraftModel.PHONE_MARGIN) / spread
+	local width = math.max(UiStyle.MinTouch, math.min(leftHalf, DraftModel.MAX_CARD_WIDTH))
+	local room = screen.Y - DraftModel.PHONE_TOP - DraftModel.PHONE_MARGIN
+	local tallest = math.min(width * DraftModel.PHONE_TALLEST, DraftModel.MAX_CARD_WIDTH / DraftModel.CARD_ASPECT)
+	local height = math.max(UiStyle.MinTouch, math.min(room, tallest))
+	local top = DraftModel.PHONE_TOP + math.max(0, (room - height) / 2)
+	return Vector2.new(width, height), width * DraftModel.GAP, top, false, DraftModel.PHONE_MARGIN
+end
+
+-- Card size, gap, the row's top edge (px), whether your hand fans under it, and the row's left edge (px). The row
+-- sits above the hand, shrunk if it must be; a screen too short for that (a phone) hides the hand and gives its room
+-- to the cards, because the picks matter more than a look at your own cards.
+function DraftModel.place(count: number, screen: Vector2): (Vector2, number, number, boolean, number)
+	if screen.Y < DraftModel.HAND_MIN_HEIGHT then
+		return placePhone(count, screen)
+	end
 	local full = DraftModel.layout(count, screen)
-	-- The whole row stays left of the centre (owner's call, 2026-12-15: a phone shoots through the middle; on a
-	-- small phone that shrinks the effect text below MinText, see the spec).
+	-- The whole row stays left of the centre (owner's call, 2026-12-15: a phone shoots through the middle).
 	local spread = count + DraftModel.GAP * (count - 1)
 	local leftHalf = (screen.X / 2 - DraftModel.CENTRE_GAP - DraftModel.MARGIN) / spread
 	local width = math.max(UiStyle.MinTouch, math.min(full.X, leftHalf))
 	local size = Vector2.new(width, width / DraftModel.CARD_ASPECT)
 	local centred = (screen.Y - size.Y) / 2
 	local handTop = screen.Y - screen.Y * DraftModel.HAND_HEIGHT
-	local room = handTop - DraftModel.BAR_ROOM - DraftModel.CHIP_ROOM
-	if screen.Y < DraftModel.HAND_MIN_HEIGHT then
-		return size, width * DraftModel.GAP, centred, false
-	end
+	local room = handTop - DraftModel.HAND_GAP - DraftModel.CHIP_ROOM
 	if room >= size.Y then
-		return size, width * DraftModel.GAP, math.min(centred, handTop - DraftModel.BAR_ROOM - size.Y), true
+		local top = math.min(centred, handTop - DraftModel.HAND_GAP - size.Y)
+		return size, width * DraftModel.GAP, top, true, DraftModel.MARGIN
 	end
 	local shrunk = room * DraftModel.CARD_ASPECT
 	if shrunk >= DraftModel.MIN_CARD_WIDTH then
-		return Vector2.new(shrunk, room), shrunk * DraftModel.GAP, DraftModel.CHIP_ROOM, true
+		return Vector2.new(shrunk, room), shrunk * DraftModel.GAP, DraftModel.CHIP_ROOM, true, DraftModel.MARGIN
 	end
-	return size, width * DraftModel.GAP, centred, false
+	return size, width * DraftModel.GAP, centred, false, DraftModel.MARGIN
+end
+
+-- Where a picked card flies, from the screen's top-left: your hand in the bottom-left corner, or without it (a phone)
+-- the HUD's owned cards at the top left.
+function DraftModel.flyTo(screen: Vector2, cardHeight: number, showHand: boolean): Vector2
+	if showHand then
+		return Vector2.new(DraftModel.MARGIN, screen.Y - cardHeight / 2)
+	end
+	return Vector2.new(DraftModel.PHONE_MARGIN, DraftModel.PHONE_MARGIN)
+end
+
+-- How far a tall card moves as it snaps up to `scale`, so it grows upwards: under it is only PHONE_MARGIN before the
+-- safe area cuts it off.
+function DraftModel.snapShift(size: Vector2, scale: number): Vector2
+	return Vector2.new(-size.X / 2, -size.Y) * (scale - 1)
+end
+
+-- Where a full card's parts sit, as shares of the card.
+export type Face = {
+	tall: boolean, -- a phone's stretched card: its drawn frame and banner keep their corners
+	lift: number, -- scale while pointed at; it grows down, and a tall card has only PHONE_MARGIN under it
+	artTop: number,
+	artWidth: number,
+	artHeight: number,
+	bannerWidth: number,
+	bannerMiddle: number,
+	bannerHeight: number,
+	name: Vector2, -- the name's box, inside the banner
+	effectTop: number,
+	effect: Vector2, -- the effect's box, inside the drawn rim
+	effectMost: number, -- px, the effect's biggest text
+}
+
+local LONG_NAME = 16 -- characters a name may have on one line of the PC card
+local NAME_WIDTH = 1.06 * 0.86
+
+function DraftModel.face(name: string, size: Vector2): Face
+	local aspect = size.X / size.Y
+	if aspect < DraftModel.CARD_ASPECT - 0.01 then
+		-- The picture is square, so a narrow card leaves the height it can't use to the text. It tucks a little under
+		-- the banner, so its size costs no text.
+		local banner = 0.2
+		local bannerMiddle = math.min(0.32, 0.8 * aspect + 0.01) + 0.125
+		local effectTop = bannerMiddle + 0.11
+		return {
+			tall = true,
+			lift = 1.03,
+			artTop = 0.02,
+			artWidth = 0.9,
+			artHeight = math.min(0.34, 0.9 * aspect),
+			bannerWidth = 1, -- no wider than the card, so the row's banners don't join into one strip
+			bannerMiddle = bannerMiddle,
+			bannerHeight = banner,
+			name = Vector2.new(NAME_WIDTH, banner * 0.88), -- up to three lines
+			effectTop = effectTop,
+			effect = Vector2.new(0.86, 1 - effectTop - 0.09 * aspect), -- ends above the rim
+			-- a short effect isn't drawn much bigger than a long one beside it
+			effectMost = math.max(DraftModel.SMALL_TEXT, math.floor(0.07 * size.Y)),
+		}
+	end
+	local long = #name > LONG_NAME -- two lines in a taller band
+	local banner = if long then 0.2 else 0.148
+	return {
+		tall = false,
+		lift = 1.12,
+		artTop = 0.07,
+		artWidth = 0.8,
+		artHeight = 0.4,
+		bannerWidth = 1.06,
+		bannerMiddle = if long then 0.51 else 0.53,
+		bannerHeight = banner,
+		name = Vector2.new(NAME_WIDTH, banner * 0.74),
+		effectTop = 0.61,
+		-- room for up to five lines at 14 px, so long and translated lines still fit
+		effect = Vector2.new(0.79, 0.3),
+		effectMost = 24,
+	}
 end
 
 local function number(value: number): string

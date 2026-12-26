@@ -133,7 +133,7 @@ function CardBar.new(parent: Instance, onTap: (place: number) -> (), reducedMoti
 	keyText.Size = UDim2.fromScale(1, 1)
 	keyText.ZIndex = 3
 
-	-- How many cards you hold, as the draft's timer shows its seconds: a number in the ink outline.
+	-- How many cards you hold: a number in the ink outline.
 	local count = UiKit.number("Count", gui, 28)
 	count.AnchorPoint = Vector2.new(0, 0)
 	count.Size = UDim2.fromOffset(40, 30)
