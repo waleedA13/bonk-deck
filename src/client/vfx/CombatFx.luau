@@ -43,6 +43,7 @@ export type Burst = {
 	tilt: number?, -- shoots out this many degrees right of straight up
 	wing: number?, -- the tilt on a short screen, where a fan would go up behind the player row
 	start: number?, -- studs along the tilt that it starts from
+	short: boolean?, -- true: plays only on a short screen
 	count: number, -- particles at full quality
 	lifetime: NumberRange,
 	colors: { Color3 }, -- one colour, or a start and end colour over the particle's life
@@ -101,7 +102,7 @@ CombatFx.Images = {
 	Ring = "", -- impact_ring.png
 	Burst = "rbxassetid://79375426061767", -- headshot_burst.png, our flat spiky shape
 	-- A VelocityParallel particle flies with its picture's right edge first (Studio, 2026-12-23; the docs don't say).
-	Spark = "rbxassetid://126846866790435", -- headshot_spark.png, a hot dart with its point to the right
+	Spark = "rbxassetid://135674992235632", -- headshot_spark_sharper.png, a bright dart with its point to the right
 	HeadStar = "rbxassetid://113966921457962", -- headshot_star.png, white with an ink edge
 }
 CombatFx.STAR_SPRITE = "rbxasset://textures/particles/sparkles_main.dds"
@@ -145,7 +146,7 @@ local function spark(name: string, tilt: number, wing: number, reach: number, li
 			{ 1, 0.05, 0.1 },
 		}
 	do
-		local long, high = 1.6 * reach * key[2], 0.27 * key[3] -- studs
+		local long, high = 1.6 * reach * key[2], 0.32 * key[3] -- studs
 		-- Squash -s draws a VelocityParallel particle 1 + s times longer and thinner.
 		size[i] = NumberSequenceKeypoint.new(key[1], math.sqrt(long * high) / 2)
 		squash[i] = NumberSequenceKeypoint.new(key[1], 1 - math.sqrt(long / high))
@@ -161,7 +162,7 @@ local function spark(name: string, tilt: number, wing: number, reach: number, li
 		colors = { WHITE },
 		props = {
 			Speed = NumberRange.new(25 * reach),
-			SpreadAngle = Vector2.new(2, 2), -- no two hits quite the same
+			SpreadAngle = Vector2.zero, -- exactly along the tilt, so its dark edge stays behind it
 			Drag = 16,
 			Orientation = Enum.ParticleOrientation.VelocityParallel,
 			Size = NumberSequence.new(size),
@@ -169,6 +170,32 @@ local function spark(name: string, tilt: number, wing: number, reach: number, li
 			ZOffset = 1,
 		},
 	}
+end
+
+-- The dark edge behind a spark on a short screen: the same picture in ink, wider and a little longer, on the same flight.
+-- Its own ink is about 1 px there, and it blended into the garden's hedge at 35 studs (Studio, Galaxy A06).
+CombatFx.EDGE_WIDE = 1.3 -- times the spark's width: at 1.6 the hit looked black (Studio, Galaxy A06)
+CombatFx.EDGE_LONG = 1.12 -- times its length
+CombatFx.SHORT_BRIGHT = 2 -- the spark's brightness on a short screen, where its few pixels average out to tan
+local function edge(of: Burst): Burst
+	local size, squash = {}, {}
+	local flat: NumberSequence = of.props.Squash
+	for i, key in (of.props.Size :: NumberSequence).Keypoints do
+		size[i] = NumberSequenceKeypoint.new(key.Time, key.Value * math.sqrt(CombatFx.EDGE_LONG * CombatFx.EDGE_WIDE))
+		local long = (1 - flat.Keypoints[i].Value) * math.sqrt(CombatFx.EDGE_LONG / CombatFx.EDGE_WIDE)
+		squash[i] = NumberSequenceKeypoint.new(key.Time, 1 - long)
+	end
+	local burst = table.clone(of)
+	burst.name = `{of.name}Edge`
+	burst.short = true
+	burst.colors = { UiStyle.Colors.Ink }
+	burst.props = table.clone(of.props)
+	burst.props.Size = NumberSequence.new(size)
+	burst.props.Squash = NumberSequence.new(squash)
+	-- Behind the neighbours too: from above or below, one spark's edge is nearer than the next spark (worked out for the
+	-- Galaxy A06 at 35 studs: a gap of 0.1 let edges cover over half a spark at 15 degrees, 0.8 nothing up to 25).
+	burst.props.ZOffset = of.props.ZOffset - 0.8
+	return burst
 end
 
 local Recipes: { [string]: Recipe } = {
@@ -297,7 +324,7 @@ local Recipes: { [string]: Recipe } = {
 			streak("Ink", UiStyle.Colors.Ink, 6, 0.85, -3.1),
 		},
 	} :: Recipe,
-	-- A headshot (#115): eight hot sparks shoot up off the head from a small white star. They light about 1.4% of the
+	-- A headshot (#115): eight hot sparks shoot up off the head from a small white star. They light about 1.5% of the
 	-- screen at most, far under what counts as a flash for the seizure rule, so every headshot gets them.
 	Headshot = {
 		life = 0.25,
@@ -351,6 +378,11 @@ local Recipes: { [string]: Recipe } = {
 		},
 	} :: Recipe,
 }
+for _, burst in table.clone(Recipes.Headshot.bursts) do
+	if burst.tilt then
+		table.insert(Recipes.Headshot.bursts, edge(burst))
+	end
+end
 CombatFx.Recipes = Recipes
 
 local pools: { [string]: VfxPool.Pool } = {}
@@ -446,7 +478,7 @@ end
 
 -- Plays `name` at `cframe` if the budget lets it. `still`: the recipe's calm version. `scale`: draws it that many times
 -- bigger; a recipe that passes it must do so on every play, since its rigs are reused. `wide`: tilted bursts fly out to
--- the sides (Burst.wing). Returns whether it played.
+-- the sides (Burst.wing), and short-screen bursts play too. Returns whether it played.
 local function play(
 	name: string,
 	cframe: CFrame,
@@ -468,12 +500,13 @@ local function play(
 	end
 	rig.part.CFrame = cframe
 	for _, burst in recipe.bursts do
-		if CombatFx.plays(burst, still == true) then
+		if CombatFx.plays(burst, still == true) and (wide or not burst.short) then
 			local emitter = rig.emitters[burst.name]
 			if burst.tilt then
 				local tilt = if wide then burst.wing or burst.tilt else burst.tilt
 				local start = (burst.start or 0) * (scale or 1);
 				(emitter.Parent :: Attachment).CFrame = CFrame.Angles(0, 0, -math.rad(tilt)) * CFrame.new(0, start, 0)
+				emitter.Brightness = if wide and not burst.short then CombatFx.SHORT_BRIGHT else 1
 			end
 			if scale then
 				local speed: NumberRange = burst.props.Speed

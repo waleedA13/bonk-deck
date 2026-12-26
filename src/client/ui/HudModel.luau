@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local CardText = require(ReplicatedStorage.Shared.Cards.CardText)
 local CardTypes = require(ReplicatedStorage.Shared.Cards.CardTypes)
 local Config = require(ReplicatedStorage.Shared.Config)
+local TouchLayout = require(script.Parent.Parent.Input.TouchLayout)
 
 local HudModel = {}
 
@@ -155,8 +156,8 @@ function HudModel.dropsHand(inMatch: unknown): boolean
 	return inMatch ~= true
 end
 
--- Whether a picked card joins your own hand (the fan and the copy count). A Curse goes on the Leader, so it pops
--- but is not yours; an id the config does not know still shows, as itself.
+-- Whether a picked card joins your own hand (the fan and the copy count). A Curse goes on the Leader, so it is
+-- not yours; an id the config does not know still shows, as itself.
 function HudModel.joinsHand(card: CardTypes.Card?): boolean
 	return card == nil or card.type ~= "Curse"
 end
@@ -251,6 +252,28 @@ function HudModel.scale(safeArea: Vector2): number
 		return HudModel.MIN_SCALE
 	end
 	return math.clamp(short / HudModel.DESIGN_SHORT_SIDE, HudModel.MIN_SCALE, HudModel.MAX_SCALE)
+end
+
+local POP_MIN = 141 -- px: the card pop's shortest, so its text boxes (a tenth of it, UiKit.card) hold MinText
+
+-- Where the card pop draws, in px of the safe area: beside the crosshair, level with it. A phone has no room there
+-- (it covered the round timer and the weapon strip), so it goes top right, beside the timer and above DODGE, over
+-- the kill feed for its second: shorter, but as wide as before, so the effect line still fits. shortcut: on a 568x320 phone it still touches
+-- DODGE's rim by 6 px; shorter would cut its words.
+function HudModel.popBox(safeArea: Vector2): Rect
+	local s, sizes = HudModel.scale(safeArea), HudModel.Sizes
+	local margin, width, height = sizes.Margin * s, sizes.Pop.X * s, sizes.Pop.Y * s
+	local x, y = safeArea.X / 2 + sizes.PopGap * s, (safeArea.Y - height) / 2
+	if y < sizes.Pill.Y * s + 2 * margin then
+		local buttons = TouchLayout.compute(safeArea, { left = 0, top = 0, right = 0, bottom = 0 })
+		local floor = buttons.Dodge.center.Y - buttons.Dodge.size / 2
+		local highest = TouchLayout.highest(buttons)
+		local wall = highest.center.X - highest.size / 2
+		height = math.clamp(floor - margin, POP_MIN, height)
+		x = math.min((safeArea.X + sizes.Pill.X * s) / 2 + margin, wall - width)
+		y = math.clamp(floor - height, 0, margin)
+	end
+	return Rect.new(x, y, x + width, y + height)
 end
 
 export type FanSlot = { x: number, rotation: number }

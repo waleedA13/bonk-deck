@@ -22,6 +22,7 @@ local Fighters = require(script.Parent.Parent.Parent.Fighters)
 local UiKit = require(script.Parent.Parent.UiKit)
 local HudModel = require(script.Parent.Parent.HudModel)
 local CardIconsModel = require(script.Parent.CardIconsModel)
+local KillFeedModel = require(script.Parent.Parent.KillFeed.KillFeedModel)
 local BuffRow = require(script.Parent.Parent.Parent.vfx.BuffRow)
 local CardArt = require(script.Parent.CardArt)
 
@@ -40,6 +41,7 @@ type State = {
 	builds: { [number]: CardIconsModel.Build },
 	entries: { [number]: Entry },
 	leader: number?,
+	watched: number?, -- whose cards the spectator bar shows; kept after spectating ends
 	wins: { [number]: number },
 	lastRound: number?,
 	resolve: Resolver,
@@ -269,7 +271,9 @@ end
 
 -- The same row in another frame (the spectator bar, #19); nil clears it. The frame brings its own layout.
 function CardIcons.drawInto(row: Frame, userId: number?)
-	drawRow(current(), userId or 0, row)
+	local s = current()
+	s.watched = userId
+	drawRow(s, userId or 0, row)
 end
 
 function CardIcons.onCardPicked(payload: Types.CardPickedPayload)
@@ -447,9 +451,9 @@ local function updatePill(s: State, camera: Camera, dt: number)
 	end
 end
 
--- What the Leader arrow must not sit under, in the arrow's layer: the HP bar, the owned cards, the round timer and the
--- buff icons by the bar. `origin`: that layer's place.
-local function hudBoxes(playerGui: Instance, origin: Vector2): { CardIconsModel.Rect }
+-- What the Leader arrow must not sit under, in the arrow's layer: the HP bar, the owned cards, the round timer, the
+-- kill feed and the buff icons by the bar. `origin`: that layer's place.
+function CardIcons.hudBoxes(playerGui: Instance, origin: Vector2): { CardIconsModel.Rect }
 	local boxes = {}
 	local function add(piece: Instance?)
 		if piece and piece:IsA("GuiObject") and piece.Visible then
@@ -464,6 +468,23 @@ local function hudBoxes(playerGui: Instance, origin: Vector2): { CardIconsModel.
 		local cards = root:FindFirstChild("OwnedCards")
 		if cards and cards:FindFirstChildWhichIsA("GuiObject") then -- no cards yet: nothing there
 			add(cards)
+		end
+	end
+	local feed = playerGui:FindFirstChild("KillFeed")
+	local lines = feed and feed:FindFirstChild("Lines")
+	if lines and lines:IsA("GuiObject") then
+		local shown = 0
+		for _, line in lines:GetChildren() do
+			shown += if line:IsA("GuiObject") then 1 else 0
+		end
+		if shown > 0 then -- its frame has room for more lines: all of it would push the arrow under the SWAP button
+			table.insert(boxes, {
+				position = lines.AbsolutePosition - origin,
+				size = Vector2.new(
+					lines.AbsoluteSize.X,
+					shown * (KillFeedModel.LINE_HEIGHT + KillFeedModel.LINE_GAP) - KillFeedModel.LINE_GAP
+				),
+			})
 		end
 	end
 	for _, name in BuffRow.ORDER do
@@ -482,7 +503,10 @@ local function updateArrow(dt: number)
 	if view then
 		updatePill(s, view, dt)
 	end
-	local entry = if s.leader and s.leader ~= Players.LocalPlayer.UserId then s.entries[s.leader] else nil
+	local me = Players.LocalPlayer
+	local watched = if me:GetAttribute("Spectating") == true then s.watched else nil
+	local target = CardIconsModel.arrowTo(s.leader, me.UserId, watched)
+	local entry = if target then s.entries[target] else nil
 	local head = entry and entry.gui.Adornee
 	local camera = Workspace.CurrentCamera
 	if head == nil or not head:IsA("BasePart") or head.Parent == nil or camera == nil then
@@ -495,7 +519,12 @@ local function updateArrow(dt: number)
 	s.arrow.Visible = not onScreen
 	if not onScreen then
 		local last = Vector2.new(s.arrow.Position.X.Offset, s.arrow.Position.Y.Offset)
-		local at = CardIconsModel.clearOf(edge, layer.AbsoluteSize, hudBoxes(s.playerGui, layer.AbsolutePosition), last)
+		local at = CardIconsModel.clearOf(
+			edge,
+			layer.AbsoluteSize,
+			CardIcons.hudBoxes(s.playerGui, layer.AbsolutePosition),
+			last
+		)
 		s.arrow.Position = UDim2.fromOffset(at.X, at.Y)
 		local tip = s.arrow:FindFirstChild("Tip")
 		if tip and tip:IsA("Frame") then
@@ -515,6 +544,7 @@ function CardIcons.start()
 		builds = {},
 		entries = {},
 		leader = nil,
+		watched = nil,
 		wins = {},
 		lastRound = nil,
 		resolve = Fighters.find,
@@ -557,9 +587,10 @@ function CardIcons.start()
 				watchCharacter(player, character)
 			end),
 			player:GetAttributeChangedSignal("RoundWins"):Connect(readWins),
-			-- #135: MENU mid-match: the server hands their cards to a bot or ends them, so their build goes too
+			-- #135: MENU mid-match: the server hands their cards to a bot or ends them, so their build goes too. On PLAY as
+			-- well: they start with none, and whoever was still loading at MENU got their old cards after it.
 			player:GetAttributeChangedSignal("InMatch"):Connect(function()
-				if HudModel.dropsHand(player:GetAttribute("InMatch")) and s.builds[player.UserId] then
+				if s.builds[player.UserId] then
 					s.builds[player.UserId] = nil
 					redraw(s, player.UserId)
 				end
@@ -602,14 +633,20 @@ function CardIcons.start()
 			s.watchers[player.UserId] = nil
 		end)
 	)
-	task.spawn(function()
-		local Remotes = require(ReplicatedStorage.Shared.Remotes)
-		if state ~= s then
-			return
-		end
-		table.insert(s.connections, Remotes.CardPicked.OnClientEvent:Connect(CardIcons.onCardPicked))
-		table.insert(s.connections, Remotes.LeaderChanged.OnClientEvent:Connect(CardIcons.onLeaderChanged))
-		table.insert(s.connections, Remotes.RoundState.OnClientEvent:Connect(CardIcons.onRoundState))
+	-- Not in a task.spawn: these connect before start() returns, so before any other listener (see init.client).
+	local Remotes = require(ReplicatedStorage.Shared.Remotes)
+	table.insert(s.connections, Remotes.CardPicked.OnClientEvent:Connect(CardIcons.onCardPicked))
+	table.insert(s.connections, Remotes.LeaderChanged.OnClientEvent:Connect(CardIcons.onLeaderChanged))
+end
+
+-- Apart from start(): a late joiner's first RoundState goes to its first listener, which has to be the HUD.
+function CardIcons.followRounds()
+	local Remotes = require(ReplicatedStorage.Shared.Remotes)
+	table.insert(current().connections, Remotes.RoundState.OnClientEvent:Connect(CardIcons.onRoundState))
+	-- Whoever joins as a match ends still gets its cards: the round on Workspace clears them in the lobby. Deferred, so
+	-- it comes after those queued events.
+	task.defer(function()
+		CardIcons.onRoundState({ round = Workspace:GetAttribute("Round") } :: any)
 	end)
 end
 

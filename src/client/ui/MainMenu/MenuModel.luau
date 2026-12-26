@@ -17,7 +17,7 @@ export type Mode = {
 	detail: string, -- one exact line: what the mode is (Vee)
 	color: string, -- a UiStyle.World colour name: not a rarity colour, so a mode never reads as a card tier
 	enabled: boolean, -- false shows the card locked ("SOON")
-	newUntil: string?, -- a Player attribute: the card wears a NEW tag until the server sets it true
+	newUntil: string?, -- a Player attribute: the card wears a NEW tag while the server has it false
 }
 
 -- Launch has one playlist (plan: one 6-player FFA). Warm-up unlocks when #24 lands.
@@ -143,6 +143,7 @@ local SHOTS: { [string]: CFrame } = {
 	[MenuModel.MAP_NAME] = CFrame.lookAt(MenuModel.BACKDROP_EYE, MenuModel.BACKDROP_TARGET),
 	-- Over spawn 4: the blossom tree and grandma's windows, the pool on the left, the shed on the right.
 	GrandmasBackyard = CFrame.lookAt(Vector3.new(54, 10, 40), Vector3.new(22, 11, 2)),
+	MicrowaveKitchen = CFrame.lookAt(Vector3.new(36, 24, 45), Vector3.new(2, 11, -4)), -- where its own part stands (#100)
 }
 
 function MenuModel.shot(map: Instance?): CFrame?

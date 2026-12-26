@@ -108,6 +108,23 @@ describe("CardIconsModel.overlaps", function()
 	end)
 end)
 
+describe("CardIconsModel.arrowTo", function()
+	it("points at the Leader, also while you watch someone else", function()
+		expect(CardIconsModel.arrowTo(5, 7, nil)).toBe(5)
+		expect(CardIconsModel.arrowTo(5, 7, 6)).toBe(5)
+		expect(CardIconsModel.arrowTo(-2, 7, nil)).toBe(-2) -- a bot leads
+	end)
+
+	it("points at nobody when nobody leads or you lead", function()
+		expect(CardIconsModel.arrowTo(nil, 7, nil)).toBeNil()
+		expect(CardIconsModel.arrowTo(7, 7, nil)).toBeNil()
+	end)
+
+	it("points at nobody while you watch the Leader", function()
+		expect(CardIconsModel.arrowTo(5, 7, 5)).toBeNil()
+	end)
+end)
+
 describe("CardIconsModel.faded", function()
 	it("fades toward invisible by FADE, keeping what was already see-through", function()
 		expect(CardIconsModel.faded(0, 0)).toBe(0)
