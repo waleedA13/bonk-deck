@@ -6,6 +6,8 @@
 -- started together (or `delay` s later). A `rare` sound (a weapon swap, a card play) may ship with one take.
 -- Spec: tests/unit/client/sfx/SoundManifest.spec.luau
 
+local AwardSounds = require(script.Parent.AwardSounds)
+
 local SoundManifest = {}
 
 SoundManifest.MIN_TAKES = 3
@@ -86,6 +88,14 @@ SoundManifest.Sounds = table.freeze({
 		volume = 0.5,
 		maxLength = 2,
 	},
+	-- The awards screen (#25), in its own file: many layers each.
+	AwardsLand = AwardSounds.AwardsLand,
+	AwardsWin = AwardSounds.AwardsWin,
+	AwardsDeal = AwardSounds.AwardsDeal,
+	AwardsMine = AwardSounds.AwardsMine,
+	AwardsXp = AwardSounds.AwardsXp,
+	AwardsLevel = AwardSounds.AwardsLevel,
+	AwardsBrain = AwardSounds.AwardsBrain,
 	-- BONK! headshot (#115), over the weapon's own hit: a pan ring, a hollow bonk and a low thump at once. The bonk is
 	-- the loudest layer and sits where phone speakers can play it; the thump is for headphones.
 	BonkHeadshot = {
