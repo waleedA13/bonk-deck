@@ -60,6 +60,7 @@ require(script.ui.SkinPicker.SkinPickerController).start()
 require(script.vfx.Viewmodel.Viewmodel).start(require(ReplicatedStorage.Shared.Remotes).Dodged)
 -- The Rivals-style weapon strip: ammo, weapon name and the weapon slots, shown with the held weapon (#82).
 require(script.ui.WeaponBar).start()
+require(script.ui.Crosshair).start() -- on touch, where the next shot goes (#254)
 
 -- Practice Range (#24): targets, dummies and the stats board; runs only in the range place.
 require(script.Range.RangeController).start()
