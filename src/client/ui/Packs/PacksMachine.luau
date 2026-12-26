@@ -246,14 +246,14 @@ function PacksMachine.draw(machine: Machine, poses: Poses, accent: Color3, t: nu
 		end
 		machine.body.part.Transparency = if torn then 0 else 1
 		place(machine.body, frame * CFrame.new(machine.body.at * size), size)
-		machine.strip.part.Transparency = if strip then 0 else 1
+		-- Past 46 px it is torn off and flies away. Reduced motion: it is just gone.
+		machine.strip.part.Transparency = if strip and not (reducedMotion and strip.x > 46) then 0 else 1
 		if strip then
-			local spin = if reducedMotion then math.min(strip.rotation, 24) else strip.rotation
 			place(
 				machine.strip,
 				frame
 					* CFrame.new(machine.strip.at * size + Vector3.new(strip.x, -strip.y, 0) / PX)
-					* CFrame.Angles(0, 0, -math.rad(spin)),
+					* CFrame.Angles(0, 0, -math.rad(strip.rotation)),
 				size * strip.sx
 			)
 		end
