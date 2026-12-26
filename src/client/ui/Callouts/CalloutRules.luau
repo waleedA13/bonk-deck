@@ -3,6 +3,7 @@
 -- one at a time. Callouts draws them.
 -- Spec: tests/unit/client/ui/Callouts/CalloutRules.spec.luau
 
+local CardBarModel = require(script.Parent.Parent.CardBar.CardBarModel)
 local HudModel = require(script.Parent.Parent.HudModel)
 
 local CalloutRules = {}
@@ -136,8 +137,8 @@ function CalloutRules.crosshair(camera: Camera, top: number): number
 end
 
 -- Where the sticker goes: its left-right anchor, px from the screen's centre, and its top edge. `fit` is the HUD's
--- scale and `crosshair` the crosshair's y in GUI space.
-function CalloutRules.place(event: string, fit: number, crosshair: number): (number, number, UDim)
+-- scale and `crosshair` the crosshair's y in GUI space. `hands`: hands are on (#109).
+function CalloutRules.place(event: string, fit: number, crosshair: number, hands: boolean?): (number, number, UDim)
 	if event == "MatchWin" then
 		-- Right of the map vote's countdown and level with it (0.18), above the cards. 105: clear of the circle on 4K,
 		-- where the HUD has stopped growing.
@@ -152,6 +153,9 @@ function CalloutRules.place(event: string, fit: number, crosshair: number): (num
 	-- crosshair instead, never over the hitmarker. The draft opens with a round's end and draws its cards over that
 	-- spot, up to DraftModel.PHONE_CENTRE_GAP left of the centre, so what a round can end on starts beside them.
 	top = math.ceil(crosshair + CalloutRules.CROSSHAIR_CLEAR) -- whole pixels: UDim offsets are integers
+	if hands then -- your hand hangs there, up to CROSSHAIR_GAP left of the centre
+		return 0, -CardBarModel.CROSSHAIR_GAP, UDim.new(0, top)
+	end
 	if event == "RoundWin" or event == "RoundNoWinner" or event == "LeaderDown" then
 		return 0, -CalloutRules.CROSSHAIR_CLEAR, UDim.new(0, top)
 	end
