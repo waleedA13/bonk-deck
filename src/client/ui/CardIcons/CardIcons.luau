@@ -22,6 +22,7 @@ local Fighters = require(script.Parent.Parent.Parent.Fighters)
 local UiKit = require(script.Parent.Parent.UiKit)
 local HudModel = require(script.Parent.Parent.HudModel)
 local CardIconsModel = require(script.Parent.CardIconsModel)
+local KillFeedModel = require(script.Parent.Parent.KillFeed.KillFeedModel)
 local BuffRow = require(script.Parent.Parent.Parent.vfx.BuffRow)
 local CardArt = require(script.Parent.CardArt)
 
@@ -468,8 +469,20 @@ function CardIcons.hudBoxes(playerGui: Instance, origin: Vector2): { CardIconsMo
 	end
 	local feed = playerGui:FindFirstChild("KillFeed")
 	local lines = feed and feed:FindFirstChild("Lines")
-	if lines and lines:FindFirstChildWhichIsA("GuiObject") then -- only while it shows a line
-		add(lines)
+	if lines and lines:IsA("GuiObject") then
+		local shown = 0
+		for _, line in lines:GetChildren() do
+			shown += if line:IsA("GuiObject") then 1 else 0
+		end
+		if shown > 0 then -- its frame has room for more lines: all of it would push the arrow under the SWAP button
+			table.insert(boxes, {
+				position = lines.AbsolutePosition - origin,
+				size = Vector2.new(
+					lines.AbsoluteSize.X,
+					shown * (KillFeedModel.LINE_HEIGHT + KillFeedModel.LINE_GAP) - KillFeedModel.LINE_GAP
+				),
+			})
+		end
 	end
 	for _, name in BuffRow.ORDER do
 		local chip = playerGui:FindFirstChild(name)
