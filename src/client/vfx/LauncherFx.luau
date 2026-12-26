@@ -14,6 +14,7 @@
 -- Specs: tests/unit/client/vfx/LauncherFxModel.spec.luau, LauncherFx.spec.luau
 
 local CollectionService = game:GetService("CollectionService")
+local ContentProvider = game:GetService("ContentProvider")
 local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -661,6 +662,8 @@ function LauncherFx.start()
 			end
 		end),
 	}
+	-- The wave is gone after 0.36 s: without this the first blast plays before its shapes are there.
+	task.spawn(pcall, ContentProvider.PreloadAsync, ContentProvider, { ReplicatedStorage:FindFirstChild("Weapons") })
 	for _, instance in CollectionService:GetTagged(LauncherFx.TAG) do
 		attach(instance)
 	end
