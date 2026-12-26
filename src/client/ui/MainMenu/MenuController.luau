@@ -296,23 +296,30 @@ function MenuController.setHooks(new: Hooks)
 end
 
 -- The menu follows the settings SettingsController (#18) keeps as Player attributes: its sounds the
--- sound-effects and master volumes, the hero card Meme Mode.
+-- sound-effects and master volumes, its theme the music and master ones, the hero card Meme Mode.
 local function followSettings(m: MainMenu.Menu)
 	local player = Players.LocalPlayer
 	local function get(id: string): number
 		return SettingsController.get(id)
 	end
-	MenuSounds.setVolume(SettingsModel.volume(get("Sfx"), get("Master")))
-	MainMenu.setMemeMode(m, get("MemeMode") ~= 0)
-	for _, id in { "Sfx", "Master", "MemeMode" } do
-		table.insert(
-			connections,
-			player:GetAttributeChangedSignal(SettingsModel.attribute(id)):Connect(function()
-				MenuSounds.setVolume(SettingsModel.volume(get("Sfx"), get("Master")))
-				MainMenu.setMemeMode(m, get("MemeMode") ~= 0)
-			end)
-		)
+	local function update()
+		MenuSounds.setVolume(SettingsModel.volume(get("Sfx"), get("Master")))
+		MenuSounds.setMusicVolume(SettingsModel.volume(get("Music"), get("Master")))
+		MainMenu.setMemeMode(m, get("MemeMode") ~= 0)
 	end
+	update()
+	for _, id in { "Sfx", "Music", "Master", "MemeMode" } do
+		table.insert(connections, player:GetAttributeChangedSignal(SettingsModel.attribute(id)):Connect(update))
+	end
+end
+
+-- The theme plays while the menu shows, whatever opened or closed it.
+function MenuController.followTheme(gui: ScreenGui)
+	local function update()
+		MenuSounds.setTheme(gui.Enabled)
+	end
+	update()
+	table.insert(connections, gui:GetPropertyChangedSignal("Enabled"):Connect(update))
 end
 
 -- The server's EquippedSkin is the truth (#30): the Characters page shows it, and a pick it turns down
@@ -466,6 +473,7 @@ function MenuController.start()
 	end, MenuController.open)
 	MenuSounds.start()
 	followSettings(m)
+	MenuController.followTheme(m.gui)
 	MenuController.followNewModes(m, player)
 	followSkin(m)
 
