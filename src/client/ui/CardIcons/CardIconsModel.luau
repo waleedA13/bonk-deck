@@ -41,7 +41,10 @@ end
 
 -- Whether every build ends on a RoundState. Drafted cards last the match. With hands on (#109) played cards last their
 -- round, and a running round clears nothing: a joiner may get its cards before its RoundState.
-function CardIconsModel.clears(_hands: boolean, _phase: string?, lastRound: number?, round: number): boolean
+function CardIconsModel.clears(hands: boolean, phase: string?, lastRound: number?, round: number): boolean
+	if hands then
+		return phase ~= nil and phase ~= "Round"
+	end
 	return HudModel.clearsHand(lastRound, round)
 end
 
