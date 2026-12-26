@@ -1209,6 +1209,9 @@ function CombatService.track(id: number, model: Model, player: Shooter?, now: nu
 				hasHead = hasHead or model:FindFirstChild("Head") ~= nil
 				return if hasHead then PositionHistory.headScaleAt(history, at) else nil
 			end,
+			-- #307: the head height SkinService measured on the skin's model. Read once, here; never the live head,
+			-- which the player's client moves. A body with none (bots, the fallback body) gets the default.
+			headOffset = ProjectileSim.headOffset(model:GetAttribute("HeadOffset")),
 		},
 		died = nil,
 		dodge = DodgeRules.new(),
@@ -1266,6 +1269,12 @@ function CombatService.setHeadScale(id: number, scale: number)
 	local clamped = math.clamp(scale, 1, CombatConfig.MaxHeadScale)
 	combatant.headScale = clamped
 	combatant.model:SetAttribute("HeadScale", clamped)
+end
+
+-- How high combatant `id`'s head zone sits above its root (#307), for the bots' aim; the default for nobody.
+function CombatService.headOffset(id: number): number
+	local combatant = combatants[id]
+	return combatant and combatant.target.headOffset or CombatConfig.HeadOffset
 end
 
 function CombatService.untrack(id: number)

@@ -551,10 +551,10 @@ local function clearLine(from: Vector3, to: Vector3): boolean
 	return workspace:Raycast(from, to - from, rayParams) == nil
 end
 
--- Room for a shot from `from` to `to`: a sphere as wide as the chunkiest projectile, so a bot never fires along a
--- gap that only a thin ray gets through (the shot would hit the edge every time).
-local function clearShot(from: Vector3, to: Vector3): boolean
-	return workspace:Spherecast(from, SHOT_RADIUS, to - from, rayParams) == nil
+-- Room for a shot from `from` to `to`: a sphere as wide as the chunkiest projectile (or `radius`), so a bot never
+-- fires along a gap that only a thin ray gets through (the shot would hit the edge every time).
+local function clearShot(from: Vector3, to: Vector3, radius: number?): boolean
+	return workspace:Spherecast(from, radius or SHOT_RADIUS, to - from, rayParams) == nil
 end
 
 local function flat(v: Vector3): Vector3
@@ -584,7 +584,18 @@ local function shoot(bot: Bot, root: BasePart, target: Target, t: number)
 	local ring = histories[target.id]
 	local seenAt = (ring and PositionHistory.at(ring, t - AIM.TrackingLagSeconds)) or target.position
 	local origin = root.Position + CHEST
-	local direction = BotAim.direction(origin, seenAt + CHEST * 0.6, bot.aim.errorDeg, rng)
+	local held = WeaponConfig.Weapons[bot.attributes.Weapon]
+	local radius = if held then held.projectileRadius else SHOT_RADIUS
+	local aimAt = BotAim.aimPoint(
+		origin,
+		seenAt,
+		CombatService.headOffset(target.id),
+		radius,
+		function(to: Vector3): boolean
+			return clearShot(origin, to, radius)
+		end
+	)
+	local direction = BotAim.direction(origin, aimAt, bot.aim.errorDeg, rng)
 	bot.shotId += 1
 	CombatService.request(bot.shooter, { shotId = bot.shotId, origin = origin, direction = direction, firedAt = t })
 	local fireRate = bot.attributes.FireRate

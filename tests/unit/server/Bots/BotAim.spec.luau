@@ -7,6 +7,8 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local BotAim = require(ServerScriptService.Server.Bots.BotAim)
 local BotConfig = require(ServerScriptService.Server.Bots.BotConfig)
+local CombatConfig = require(ServerScriptService.Server.Combat.CombatConfig)
+local ProjectileSim = require(ServerScriptService.Server.Combat.ProjectileSim)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -104,5 +106,109 @@ describe("BotAim.direction", function()
 	it("aims straight at a point with no error", function()
 		local dir = BotAim.direction(Vector3.zero, Vector3.new(0, 0, -10), 0, Random.new(8))
 		expect((dir - Vector3.new(0, 0, -1)).Magnitude < 1e-6).toBe(true)
+	end)
+end)
+
+-- #307: skins' heads sit lower than the default body's, and bots' normal shots must stay body shots on all of them.
+describe("BotAim.aimPoint", function()
+	local HEADS = { 1.04, 1.03, 1.05, 0.93, 0.94, 0.92, 0.75, 2.11, CombatConfig.HeadOffset }
+
+	local PISTOL_RADIUS = 0.5
+	local CHICKEN_RADIUS = 0.75
+	local CHEST = Vector3.new(0, CombatConfig.ChestHeight, 0)
+
+	local function open(_to: Vector3): boolean
+		return true
+	end
+
+	it("is where bots always aimed on the default body, 0.9 above the root", function()
+		local root = Vector3.new(3, 5, -7)
+		local up = BotAim.aimPoint(Vector3.zero, root, CombatConfig.HeadOffset, PISTOL_RADIUS, open) - root
+		expect((up - Vector3.new(0, 0.9, 0)).Magnitude < 1e-5).toBe(true)
+	end)
+
+	it("never aims lower at a high head than its neck, cover or not", function()
+		local root = Vector3.new(3, 5, -7)
+		local function blocked(_to: Vector3): boolean
+			return false
+		end
+		local clear = BotAim.aimPoint(Vector3.zero, root, 2.11, PISTOL_RADIUS, open)
+		expect(BotAim.aimPoint(Vector3.zero, root, 2.11, PISTOL_RADIUS, blocked)).toBe(clear)
+	end)
+
+	-- Real Low cover (3.5 studs high) and real casts. Only the head of a skin shows over cover in front of it: a bot that
+	-- shot at the body would hit the cover forever, so it aims 0.9 above the root, as before #307. Cover the player only
+	-- leans on hides nothing, so the bot still aims under the neck.
+	it("aims over Low cover only when the cover is in front of the target", function()
+		local GROUND = Vector3.new(4000, 600, 4000) -- away from anything else in the place
+		local root = GROUND + Vector3.new(0, 3, 0)
+		local cover = Instance.new("Part")
+		cover.Anchored = true
+		cover.Size = Vector3.new(4, 3.5, 4)
+		cover.Parent = workspace
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Include
+		params.FilterDescendantsInstances = { cover }
+
+		-- the bot stands at -Z of the target; offsets are from the target to the cover's middle (half of it is 2 studs)
+		local CASES = {
+			{ name = "in front", offset = Vector3.new(0, 1.75, -3.5), radius = PISTOL_RADIUS, over = true },
+			{ name = "behind", offset = Vector3.new(0, 1.75, 2.55), radius = CHICKEN_RADIUS, over = false },
+			{ name = "beside", offset = Vector3.new(2.62, 1.75, 0), radius = PISTOL_RADIUS, over = false },
+		}
+		local got, expected = {}, {}
+		for _, case in CASES do
+			cover.CFrame = CFrame.new(GROUND + case.offset)
+			for _, head in { 1.04, 0.92, 0.75 } do
+				for _, distance in { 10, 25 } do
+					local from = root + CHEST - Vector3.new(0, 0, distance)
+					local at = BotAim.aimPoint(from, root, head, case.radius, function(to: Vector3): boolean
+						return workspace:Spherecast(from, case.radius, to - from, params) == nil
+					end)
+					local label = `{case.name}, head {head}, {distance} studs: over = `
+					table.insert(got, label .. tostring(math.abs(at.Y - root.Y - 0.9) < 1e-3))
+					table.insert(expected, label .. tostring(case.over))
+				end
+			end
+		end
+		cover:Destroy()
+		expect(table.concat(got, "\n")).toBe(table.concat(expected, "\n"))
+	end)
+
+	it("makes a dead-on shot a body shot on every skin, near and far", function()
+		for _, head in HEADS do
+			for _, distance in { 8, 30, 80 } do
+				local root = Vector3.new(0, 0, -distance)
+				local target = {
+					id = 2,
+					headOffset = head,
+					positionAt = function(_t: number): Vector3?
+						return root
+					end,
+					headScaleAt = function(_t: number): number?
+						return 1
+					end,
+				}
+				local at = BotAim.aimPoint(CHEST, root, head, PISTOL_RADIUS, open)
+				local shot = ProjectileSim.newShot({
+					shotId = 1,
+					attacker = 1,
+					weaponId = "StarterPistol",
+					origin = CHEST,
+					direction = BotAim.direction(CHEST, at, 0, Random.new(1)),
+					speed = 120,
+					gravity = 0,
+					radius = PISTOL_RADIUS,
+					maxRange = 160,
+					startedAt = 0,
+					rewind = 0,
+				})
+				local result = ProjectileSim.step(shot, 2, function()
+					return nil
+				end, { target })
+				local got = if result and result.kind == "Target" then tostring(result.headshot) else "miss"
+				expect(`{head} at {distance}: {got}`).toBe(`{head} at {distance}: false`)
+			end
+		end
 	end)
 end)
