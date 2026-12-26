@@ -12,6 +12,14 @@ CardIconsModel.GAP = 3 -- px between icons
 CardIconsModel.FADE = 0.75 -- how far the round timer fades while icons are behind it
 CardIconsModel.MAX_DISTANCE = 120 -- studs; past this the billboard hides (clutter and cost)
 
+CardIconsModel.HEIGHT = CardIconsModel.ICON.Y + 6 -- px, a billboard with icons only; the 6 is room for their "x2"
+
+-- The Leader's marker over their icons, px (look A, 2026-12-25): the crown on the name's ink tag, then the win dots.
+CardIconsModel.CROWN = Vector2.new(64, 44)
+CardIconsModel.TUCK = 8 -- of the crown's foot, behind the tag
+CardIconsModel.TAG = 24
+CardIconsModel.DOT = 11
+
 export type Icon = { cardId: string, count: number }
 export type Build = { order: { string }, counts: { [string]: number } }
 
@@ -63,6 +71,24 @@ function CardIconsModel.leader(payload: any): number?
 		return nil
 	end
 	return payload.leader
+end
+
+-- The name of a fighter's billboard in PlayerGui; CurseFx hangs its card next to it.
+function CardIconsModel.guiName(userId: number): string
+	return `Icons{userId}`
+end
+
+export type Marker = { name: number, dots: number, height: number, lift: number }
+
+-- Where the marker's parts start, px from the billboard's top, and the whole height with the icons. A part that isn't
+-- there takes no room: `cards` is false before their first pick, `dots` for a bot, whose wins nobody sends. `lift` is
+-- the SizeOffset that keeps the billboard's foot where everyone's is, so it grows up only.
+function CardIconsModel.marker(cards: boolean, dots: boolean): Marker
+	local name = CardIconsModel.CROWN.Y - CardIconsModel.TUCK
+	local below = name + CardIconsModel.TAG
+	local height = (if dots then below + 1 + CardIconsModel.DOT else below)
+		+ (if cards then CardIconsModel.HEIGHT else 0)
+	return { name = name, dots = below + 1, height = height, lift = 0.5 - CardIconsModel.HEIGHT / 2 / height }
 end
 
 function CardIconsModel.winPips(wins: number, needed: number): number

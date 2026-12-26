@@ -9,9 +9,11 @@ local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local describe, it, expect = JestGlobals.describe, JestGlobals.it, JestGlobals.expect
 local afterEach = JestGlobals.afterEach
 
+local Config = require(ReplicatedStorage.Shared.Config)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local ui = StarterPlayer.StarterPlayerScripts.Client.ui
 local CardIcons = require(ui.CardIcons.CardIcons)
+local CardIconsModel = require(ui.CardIcons.CardIconsModel)
 
 local Kinds = Enum.HumanoidDisplayDistanceType
 
@@ -105,6 +107,47 @@ describe("CardIcons.markName", function()
 		expect(dummy.gold()).toEqual({ "Dummy" })
 	end)
 
+	it("puts the name on a solid ink tag, so it reads in front of any wall", function()
+		local bot = fighter("Bot3", "Sir Clucks")
+		CardIcons.markName(bot.entry, bot.humanoid, true)
+		local tag = bot.entry.name :: TextLabel
+		expect(tag.BackgroundTransparency).toBe(0)
+		expect(tag.BackgroundColor3).toBe(UiStyle.Colors.Ink)
+	end)
+
+	it("measures the name in a billboard that is still hidden: a Leader without cards", function()
+		local bot, hidden = fighter("Bot3", "Sir Clucks"), fighter("Bot4", "Sir Clucks")
+		hidden.entry.gui.Enabled = false
+		CardIcons.markName(bot.entry, bot.humanoid, true)
+		CardIcons.markLeader(hidden.entry, hidden.humanoid, true, nil, 0)
+		expect(hidden.entry.name.Size.X.Offset).toBe(bot.entry.name.Size.X.Offset)
+		expect(hidden.entry.gui.Enabled).toBe(true)
+	end)
+
+	it("keeps the tag wider than the crown's foot, however short the name", function()
+		local bot = fighter("Bot3", "Al")
+		CardIcons.markName(bot.entry, bot.humanoid, true)
+		expect(bot.entry.name.Size.X.Offset).toBeGreaterThanOrEqual(60)
+	end)
+
+	it("fits the tag round the name, up to a full row of icons", function()
+		local widths = {}
+		for i, name in { "Mayo Max", "Sir Clucks Jr", "WWWWWWWWWWWWWWWWWWWW" } do
+			local bot = fighter("Bot1", name)
+			CardIcons.markName(bot.entry, bot.humanoid, true)
+			local tag = bot.entry.name :: TextLabel
+			widths[i] = tag.Size.X.Offset
+			if i < 3 then
+				expect(widths[i]).toBeGreaterThan(tag.TextBounds.X)
+				expect(widths[i] - tag.TextBounds.X).toBeLessThan(24)
+				expect(tag.TextFits).toBe(true)
+			end
+		end
+		expect(widths[1]).toBeLessThan(widths[2])
+		expect(widths[2]).toBeLessThan(widths[3])
+		expect(widths[3]).toBeLessThanOrEqual(CardIconsModel.width(CardIconsModel.MAX_ICONS, 0) + 20)
+	end)
+
 	it("keeps the longest name on one line, in smaller letters, and ends it with dots", function()
 		local bot = fighter("Bot1", "WWWWWWWWWWWWWWWWWWWW") -- 20 letters, the most Roblox allows
 		CardIcons.markName(bot.entry, bot.humanoid, true)
@@ -113,5 +156,60 @@ describe("CardIcons.markName", function()
 		expect(label.TextWrapped).toBe(false)
 		expect(label.TextScaled).toBe(false)
 		expect(label.TextTruncate).toBe(Enum.TextTruncate.AtEnd)
+	end)
+end)
+
+describe("CardIcons.markLeader", function()
+	local M = CardIconsModel
+
+	afterEach(function()
+		for _, gui in guis do
+			gui:Destroy()
+		end
+		table.clear(guis)
+	end)
+
+	local function won(entry: any): { boolean }
+		local out = {}
+		for i = 1, Config.Match.WinsNeeded do
+			out[i] = entry.crown.Pips[`Pip{i}`].Win.BackgroundColor3 == UiStyle.rarity("Legendary").color
+		end
+		return out
+	end
+
+	it("puts the crown, the name, the win dots and the icons where the model says", function()
+		local leader = fighter("Bot3", "Sir Clucks")
+		local entry = leader.entry
+		CardIcons.markLeader(entry, leader.humanoid, true, 2, 30)
+		local at = M.marker(true, true)
+		expect(entry.crown.Picture.Image).toBe(CardIcons.CROWN_PICTURE)
+		expect(entry.name.Position.Y.Offset).toBe(at.name)
+		expect(entry.crown.Pips.Position.Y.Offset).toBe(at.dots)
+		expect(entry.crown.Pips.Visible).toBe(true)
+		expect(won(entry)).toEqual({ true, true, false })
+		expect(entry.gui.Size.Y.Offset).toBe(at.height)
+		expect(math.abs(entry.gui.SizeOffset.Y - at.lift)).toBeLessThan(0.001)
+		expect(entry.gui.Size.X.Offset).toBeGreaterThanOrEqual(entry.name.Size.X.Offset)
+	end)
+
+	it("follows a win, and shows a bot no dots", function()
+		local leader = fighter("Bot3", "Sir Clucks")
+		CardIcons.markLeader(leader.entry, leader.humanoid, true, 1, 30)
+		CardIcons.markLeader(leader.entry, leader.humanoid, true, 2, 30)
+		expect(won(leader.entry)).toEqual({ true, true, false })
+		CardIcons.markLeader(leader.entry, leader.humanoid, true, nil, 30)
+		expect(leader.entry.crown.Pips.Visible).toBe(false)
+	end)
+
+	it("takes it all off when the lead goes, and hides a billboard with nothing left in it", function()
+		local bot = fighter("Bot3", "Sir Clucks")
+		CardIcons.markLeader(bot.entry, bot.humanoid, true, 2, 30)
+		CardIcons.markLeader(bot.entry, bot.humanoid, false, 2, 30)
+		expect(#bot.entry.gui:GetChildren()).toBe(0)
+		expect(bot.entry.gui.Size).toEqual(UDim2.fromOffset(30 + 8, M.HEIGHT))
+		expect(bot.entry.gui.SizeOffset).toEqual(Vector2.zero)
+		expect(bot.entry.gui.Enabled).toBe(true)
+		CardIcons.markLeader(bot.entry, bot.humanoid, false, 2, 0)
+		expect(bot.entry.gui.Enabled).toBe(false)
 	end)
 end)

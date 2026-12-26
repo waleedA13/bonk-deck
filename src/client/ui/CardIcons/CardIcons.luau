@@ -1,8 +1,8 @@
 --!strict
 -- Card icons over every player and the Leader crown (#17), look approved by shakoifish-dotcom on 2026-12-13
 -- (icons A, Leader A): a row of compact UiKit cards over the head, "x2" on repeats, "+n" past MAX_ICONS; the Leader
--- gets a gold crown (Aura Farmer) with win pips above the row, and their name in the same gold under it (#266, in
--- place of an arrow at the screen edge).
+-- gets a gold crown (Aura Farmer) on an ink tag with their name in the same gold, and win pips under it (#266, look A
+-- of 2026-12-25, in place of an arrow at the screen edge).
 -- Rules in CardIconsModel (spec). One BillboardGui per player, fixed px size and MaxDistance, redrawn only when
 -- that player's build or the Leader changes; the per-frame work is fading the round timer.
 --   CardPicked    -> that player's build (a Curse is skipped: it lands on the Leader, not the picker)
@@ -27,11 +27,13 @@ local CardArt = require(script.Parent.CardArt)
 
 local CardIcons = {}
 
+CardIcons.CROWN_PICTURE = "rbxassetid://129089197962555" -- group-owned Image, drawn by tools/art/hud/leader_crown.py
+
 local Colors = UiStyle.Colors
 local GOLD = UiStyle.rarity("Legendary").color
-local CROWN = Vector2.new(44, 30) -- px
-local PIP = 9 -- px
-local NAME = Vector2.new(CardIconsModel.width(CardIconsModel.MAX_ICONS, 0), 20) -- px, as wide as a full row of icons
+local NAME_WIDTH = CardIconsModel.width(CardIconsModel.MAX_ICONS, 0) -- px, the longest name: a full row of icons
+local TAG_PADDING = 9 -- px, either side of the name
+local TAG_MIN = 60 -- px, so the corners of the crown's foot never stick out
 local HEAD_OFFSET = Vector3.new(0, 2.6, 0)
 
 -- crown and name built only while this player leads
@@ -88,56 +90,46 @@ local function badge(parent: Instance, text: string, color: Color3, size: Vector
 	return tag
 end
 
--- The gold crown with win pips under it, drawn from frames until #10's art exists.
+-- The gold crown with its win pips. The holder is as big as the billboard; redraw puts the pips under the name.
 local function buildCrown(parent: Instance): Frame
 	local crown = Instance.new("Frame")
 	crown.Name = "Crown"
 	crown.BackgroundTransparency = 1
-	crown.Size = UDim2.fromOffset(CROWN.X, CROWN.Y + PIP + 4)
-	crown.AnchorPoint = Vector2.new(0.5, 0)
-	crown.Position = UDim2.fromScale(0.5, 0)
-	crown.Visible = false
-	local band = Instance.new("Frame")
-	band.Name = "Band"
-	band.BackgroundColor3 = GOLD
-	band.Position = UDim2.fromOffset(0, CROWN.Y * 0.45)
-	band.Size = UDim2.fromOffset(CROWN.X, CROWN.Y * 0.55)
-	band.ZIndex = 2
-	corner(band, UDim.new(0, 4))
-	stroke(band, 3)
-	band.Parent = crown
-	for i, x in { 0.12, 0.5, 0.88 } do
-		local spike = Instance.new("Frame")
-		spike.Name = `Spike{i}`
-		spike.BackgroundColor3 = GOLD
-		spike.AnchorPoint = Vector2.new(0.5, 0.5)
-		spike.Position = UDim2.new(x, 0, 0, CROWN.Y * 0.42)
-		spike.Size = UDim2.fromOffset(CROWN.Y * 0.42, CROWN.Y * 0.42)
-		spike.Rotation = 45
-		spike.ZIndex = 1
-		stroke(spike, 3)
-		spike.Parent = crown
-	end
+	crown.Size = UDim2.fromScale(1, 1)
+	local picture = Instance.new("ImageLabel")
+	picture.Name = "Picture"
+	picture.BackgroundTransparency = 1
+	picture.Image = CardIcons.CROWN_PICTURE
+	picture.AnchorPoint = Vector2.new(0.5, 0)
+	picture.Position = UDim2.fromScale(0.5, 0)
+	picture.Size = UDim2.fromOffset(CardIconsModel.CROWN.X, CardIconsModel.CROWN.Y)
+	picture.Parent = crown
 	local pips = Instance.new("Frame")
 	pips.Name = "Pips"
 	pips.BackgroundTransparency = 1
-	pips.AnchorPoint = Vector2.new(0.5, 1)
-	pips.Position = UDim2.fromScale(0.5, 1)
-	pips.Size = UDim2.fromOffset(CROWN.X + 20, PIP)
+	pips.Size = UDim2.new(1, 0, 0, CardIconsModel.DOT)
 	local list = Instance.new("UIListLayout")
 	list.FillDirection = Enum.FillDirection.Horizontal
 	list.HorizontalAlignment = Enum.HorizontalAlignment.Center
-	list.Padding = UDim.new(0, 3)
+	list.Padding = UDim.new(0, 2)
 	list.SortOrder = Enum.SortOrder.LayoutOrder
 	list.Parent = pips
 	for i = 1, Config.Match.WinsNeeded do
-		local pip = Instance.new("Frame")
+		local pip = Instance.new("Frame") -- an ink disc with the win in it
 		pip.Name = `Pip{i}`
 		pip.LayoutOrder = i
-		pip.Size = UDim2.fromOffset(PIP, PIP)
-		pip.BackgroundColor3 = Colors.Panel
+		pip.Size = UDim2.fromOffset(CardIconsModel.DOT, CardIconsModel.DOT)
+		pip.BackgroundColor3 = Colors.Ink
 		corner(pip, UDim.new(0.5, 0))
-		stroke(pip, 1.5)
+		local win = Instance.new("Frame")
+		win.Name = "Win"
+		win.AnchorPoint = Vector2.new(0.5, 0.5)
+		win.Position = UDim2.fromScale(0.5, 0.5)
+		win.Size = UDim2.fromOffset(CardIconsModel.DOT - 5, CardIconsModel.DOT - 5)
+		win.ZIndex = 2
+		corner(win, UDim.new(0.5, 0))
+		stroke(win, 1)
+		win.Parent = pip
 		pip.Parent = pips
 	end
 	pips.Parent = crown
@@ -145,35 +137,41 @@ local function buildCrown(parent: Instance): Frame
 	return crown
 end
 
--- No `wins` (a bot: the server only publishes players' RoundWins) shows no pips, not zero wins.
-local function setPips(crown: Frame, wins: number?)
-	local pips = crown:FindFirstChild("Pips")
-	if pips == nil or not pips:IsA("Frame") then
-		return
-	end
+-- Puts the pips at `y`: gold for a win, a white ring for one still to get. No `wins` (a bot: the server only publishes
+-- players' RoundWins) shows no pips, not zero wins.
+local function setPips(crown: Frame, wins: number?, y: number)
+	local pips = crown:FindFirstChild("Pips") :: Frame
 	pips.Visible = wins ~= nil
+	pips.Position = UDim2.fromOffset(0, y)
 	local lit = CardIconsModel.winPips(wins or 0, Config.Match.WinsNeeded)
 	for i = 1, Config.Match.WinsNeeded do
-		local pip = pips:FindFirstChild(`Pip{i}`)
-		if pip and pip:IsA("Frame") then
-			pip.BackgroundColor3 = if i <= lit then GOLD else Colors.Panel
-		end
+		local win = (pips:FindFirstChild(`Pip{i}`) :: Frame):FindFirstChild("Win") :: Frame
+		win.BackgroundColor3 = if i <= lit then GOLD else Colors.Ink
+		local ring = win:FindFirstChildOfClass("UIStroke") :: UIStroke
+		ring.Color = if i <= lit then GOLD else Colors.Text
 	end
 end
 
--- The name Roblox's own tag over `humanoid` shows, in gold and under the crown.
+-- The name Roblox's own tag over `humanoid` shows, in gold on an ink tag that fits round it.
 local function goldName(parent: Instance, humanoid: Humanoid): TextLabel
 	local label = UiKit.number("Name", parent, 16)
 	label.AnchorPoint = Vector2.new(0.5, 0)
-	label.Position = UDim2.new(0.5, 0, 0, CROWN.Y + PIP + 5)
-	label.Size = UDim2.fromOffset(NAME.X, NAME.Y)
+	label.BackgroundColor3 = Colors.Ink
+	label.BackgroundTransparency = 0
 	label.TextColor3 = GOLD
 	label.TextWrapped = false
+	label.ZIndex = 2 -- over the crown's foot
+	corner(label, UDim.new(0.5, 0))
+	local padding = Instance.new("UIPadding")
+	padding.PaddingLeft, padding.PaddingRight = UDim.new(0, TAG_PADDING), UDim.new(0, TAG_PADDING)
+	padding.Parent = label
 	local body = humanoid.Parent
 	label.Text = if humanoid.DisplayName == "" and body then body.Name else humanoid.DisplayName
-	if label.TextBounds.X > NAME.X then
+	if label.TextBounds.X > NAME_WIDTH then
 		label.TextSize = UiStyle.MinText
 	end
+	local width = math.min(math.ceil(label.TextBounds.X) + 1, NAME_WIDTH) + 2 * TAG_PADDING
+	label.Size = UDim2.fromOffset(math.max(width, TAG_MIN), CardIconsModel.TAG)
 	label.TextTruncate = Enum.TextTruncate.AtEnd -- after TextBounds, which is the cut text's once this is on
 	return label
 end
@@ -195,6 +193,33 @@ function CardIcons.markName(entry: Entry, humanoid: Humanoid?, leads: boolean)
 	end
 end
 
+-- Fits the billboard round its icons (`rowWidth` px, 0 for none) and, while they lead, the marker over them.
+function CardIcons.markLeader(entry: Entry, humanoid: Humanoid?, leads: boolean, wins: number?, rowWidth: number)
+	local gui = entry.gui
+	gui.Enabled = leads or rowWidth > 0 -- before the name is measured
+	CardIcons.markName(entry, humanoid, leads)
+	if leads then
+		local crown = entry.crown or buildCrown(gui)
+		entry.crown = crown
+		local at = CardIconsModel.marker(rowWidth > 0, wins ~= nil)
+		setPips(crown, wins, at.dots)
+		local width = math.max(rowWidth, CardIconsModel.CROWN.X)
+		if entry.name then
+			entry.name.Position = UDim2.new(0.5, 0, 0, at.name)
+			width = math.max(width, entry.name.Size.X.Offset)
+		end
+		gui.Size = UDim2.fromOffset(width + 8, at.height)
+		gui.SizeOffset = Vector2.new(0, at.lift)
+		return
+	end
+	if entry.crown then
+		entry.crown:Destroy()
+		entry.crown = nil
+	end
+	gui.Size = UDim2.fromOffset(rowWidth + 8, CardIconsModel.HEIGHT)
+	gui.SizeOffset = Vector2.zero
+end
+
 local function entryFor(s: State, userId: number): Entry?
 	-- Your own cards are in the HUD fan, and in first person (#60) a row over your head would sit above the camera.
 	if userId == Players.LocalPlayer.UserId then
@@ -213,7 +238,7 @@ local function entryFor(s: State, userId: number): Entry?
 		existing.gui:Destroy()
 	end
 	local gui = Instance.new("BillboardGui")
-	gui.Name = `Icons{userId}`
+	gui.Name = CardIconsModel.guiName(userId)
 	gui.Adornee = head
 	gui.StudsOffsetWorldSpace = HEAD_OFFSET
 	gui.LightInfluence = 0
@@ -281,25 +306,9 @@ local function redraw(s: State, userId: number)
 		return
 	end
 	local icons, overflow = drawRow(s, userId, entry.row)
-	local width = math.max(CardIconsModel.width(icons, overflow), CROWN.X + 20)
-	local isLeader = s.leader == userId
-	if isLeader then
-		local crown = entry.crown or buildCrown(entry.gui)
-		entry.crown = crown
-		setPips(crown, s.wins[userId])
-		crown.Visible = true
-	elseif entry.crown then
-		entry.crown:Destroy()
-		entry.crown = nil
-	end
 	local model = s.resolve(userId)
-	CardIcons.markName(entry, if model then model:FindFirstChildOfClass("Humanoid") else nil, isLeader)
-	local nameHeight = if entry.name then NAME.Y else 0
-	local height = CardIconsModel.ICON.Y + (if isLeader then CROWN.Y + PIP + 8 else 0) + nameHeight + 6
-	entry.gui.Size = UDim2.fromOffset(math.max(width, if entry.name then NAME.X else 0) + 8, height)
-	-- The name makes the billboard grow up only: down would put the icons over more of the Leader's body.
-	entry.gui.SizeOffset = Vector2.new(0, nameHeight / 2 / height)
-	entry.gui.Enabled = icons > 0 or isLeader
+	local humanoid = if model then model:FindFirstChildOfClass("Humanoid") else nil
+	CardIcons.markLeader(entry, humanoid, s.leader == userId, s.wins[userId], CardIconsModel.width(icons, overflow))
 end
 
 -- The same row in another frame (the spectator bar, #19); nil clears it. The frame brings its own layout.

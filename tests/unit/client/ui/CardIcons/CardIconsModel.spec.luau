@@ -107,6 +107,38 @@ describe("CardIconsModel.overlaps", function()
 	end)
 end)
 
+describe("CardIconsModel.marker", function()
+	local M = CardIconsModel
+
+	it("sets the crown on the name's tag, with its foot behind it", function()
+		local at = M.marker(true, true)
+		expect(at.name).toBeLessThan(M.CROWN.Y)
+		expect(at.name).toBeGreaterThan(M.CROWN.Y * 0.7) -- the points show
+	end)
+
+	it("leaves no hole where the win dots would be when nobody knows the wins (a bot)", function()
+		local with, without = M.marker(true, true), M.marker(true, false)
+		expect(with.dots).toBeGreaterThanOrEqual(with.name + M.TAG)
+		expect(with.height - without.height).toBe(with.dots + M.DOT - (with.name + M.TAG))
+		expect(without.height - M.HEIGHT).toBe(without.name + M.TAG)
+	end)
+
+	it("leaves no hole over the head of a Leader without cards", function()
+		local at = M.marker(false, false)
+		expect(at.height).toBe(at.name + M.TAG)
+	end)
+
+	it("grows up only, so the Leader's cards hang where everyone's do", function()
+		for _, cards in { true, false } do
+			for _, dots in { true, false } do
+				local at = M.marker(cards, dots)
+				local bottom = at.height * (0.5 - at.lift) -- px under the point the billboard hangs from
+				expect(math.abs(bottom - M.HEIGHT / 2)).toBeLessThan(0.001)
+			end
+		end
+	end)
+end)
+
 describe("CardIconsModel.faded", function()
 	it("fades toward invisible by FADE, keeping what was already see-through", function()
 		expect(CardIconsModel.faded(0, 0)).toBe(0)

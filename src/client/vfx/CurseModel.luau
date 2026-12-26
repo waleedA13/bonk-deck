@@ -105,4 +105,10 @@ function CurseModel.pips(usesLeft: number?): number
 	return math.clamp(math.floor(usesLeft), 0, CurseModel.MAX_PIPS)
 end
 
+-- The SizeOffset that hangs a curse card `size` px wide next to the Leader's icons and name (`marker` px wide), which
+-- hang from the same spot over their head (#266).
+function CurseModel.beside(marker: number, size: number): number
+	return if marker > 0 then (marker / 2 + 4) / size + 0.5 else 0
+end
+
 return CurseModel
