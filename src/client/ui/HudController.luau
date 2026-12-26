@@ -4,7 +4,7 @@
 --   RoundState  -> round, phase countdown, storm countdown; the wall hides outside a round
 --   StormUpdate -> the wall (eased) and the red glow when your body is outside the circle and you watch no one
 --   CardPicked  -> the local player's own picks join the card fan; CardFx (#138) shows the card as it is played, so no
---                  pop covers it
+--                  pop covers it. With hands on (#109) CardPlayed instead: the fan is then this round's played cards
 --   local Humanoid -> HP
 --   the local player's RoundWins attribute -> the win stars (#13)
 --   each Player's and bot's InRound attribute -> the players-left faces under the timer (#19)
@@ -22,6 +22,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Cards = require(ReplicatedStorage.Shared.Cards)
+local Config = require(ReplicatedStorage.Shared.Config)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Fighters = require(script.Parent.Parent.Fighters)
 local Hud = require(script.Parent.Hud)
@@ -144,6 +145,10 @@ function HudController.onRoundState(payload: Types.RoundStatePayload)
 		s.lastRound = payload.round
 	end
 	if payload.phase ~= "Round" then
+		if Config.Hands.Enabled then -- the row is this round's plays; the win stars stay
+			Hud.clearCards(s.hud)
+			table.clear(s.copies)
+		end
 		StormWall.hide(s.wall)
 		s.stormCentre, s.stormRadius, s.pendingStorm = nil, nil, nil
 		Hud.setStormWarning(s.hud, false)
@@ -281,6 +286,7 @@ function HudController.start()
 	local hud = Hud.new(playerGui, {
 		memeMode = player:GetAttribute("SettingMemeMode") ~= 0, -- the Meme Mode setting (#18); on until it's set
 		reducedMotion = GuiService.ReducedMotionEnabled,
+		hands = Config.Hands.Enabled,
 	})
 	local s: State = {
 		hud = hud,
@@ -396,7 +402,9 @@ function HudController.start()
 	)
 	table.insert(s.connections, Remotes.RoundState.OnClientEvent:Connect(HudController.onRoundState))
 	table.insert(s.connections, Remotes.StormUpdate.OnClientEvent:Connect(HudController.onStormUpdate))
-	table.insert(s.connections, Remotes.CardPicked.OnClientEvent:Connect(HudController.onCardPicked))
+	-- With hands on a pick goes into the hand, and joins the row once it is played (the payload is the same).
+	local joins = if Config.Hands.Enabled then Remotes.CardPlayed else Remotes.CardPicked
+	table.insert(s.connections, joins.OnClientEvent:Connect(HudController.onCardPicked))
 
 	RunService:BindToRenderStep(RENDER_NAME, Enum.RenderPriority.Camera.Value + 1, render)
 end

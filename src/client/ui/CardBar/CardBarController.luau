@@ -57,7 +57,7 @@ local function redraw(s: State)
 			then UserInputService:GetStringForKeyCode(USE[1])
 			else nil
 	)
-	CardBar.render(s.bar, s.hand)
+	CardBar.render(s.bar, s.hand, UserInputService.PreferredInput == Enum.PreferredInput.Touch)
 	local open = s.bar.gui.Enabled and not (playerGui and covered(playerGui))
 	s.bar.gui.Enabled = open
 	s.context.Enabled = open

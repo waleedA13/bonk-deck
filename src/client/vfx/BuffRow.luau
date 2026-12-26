@@ -2,7 +2,17 @@
 -- Where the card buff icons sit (#15): in one row by the HUD's health bar (`Vitals` in the `Hud` ScreenGui), the way
 -- shooters keep buffs beside health so both read at one glance. Above the bar when it sits low on the screen (PC),
 -- under it when it sits high (phones put it under the owned cards). No HUD (tests, previews): bottom-left.
+-- With hands on (#109) the played cards are under the bar on touch, so there the icons go under the cards: on a phone
+-- under the hand too, right of the thumbstick.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local CardBarModel = require(script.Parent.Parent.ui.CardBar.CardBarModel)
+local HudModel = require(script.Parent.Parent.ui.HudModel)
+
 local BuffRow = {}
+
+local STICK_RIGHT = 111 -- px: Roblox's thumbstick ring at rest ends at 103 (KnockoutLayout)
 
 BuffRow.GAP = 6 -- between the bar and the row
 BuffRow.SPACING = 10 -- between two icons
@@ -12,12 +22,19 @@ BuffRow.ORDER = table.freeze({ "StreakChip", "ShieldChip" }) -- left to right
 export type Spot = { position: Vector2, anchor: Vector2 }
 
 -- Where the row's corner goes, in the chip ScreenGui's space: `screen` is that gui's size, `barPosition` and
--- `barSize` the health bar in the same space (nil without a HUD).
-function BuffRow.spot(screen: Vector2, barPosition: Vector2?, barSize: Vector2?): Spot
+-- `barSize` the health bar in the same space (nil without a HUD), `hands` whether hands are on.
+function BuffRow.spot(screen: Vector2, barPosition: Vector2?, barSize: Vector2?, hands: boolean?): Spot
 	if not (barPosition and barSize) then
 		return { position = Vector2.new(BuffRow.MARGIN, screen.Y - BuffRow.MARGIN), anchor = Vector2.new(0, 1) }
 	elseif barPosition.Y + barSize.Y / 2 > screen.Y / 2 then
 		return { position = Vector2.new(barPosition.X, barPosition.Y - BuffRow.GAP), anchor = Vector2.new(0, 1) }
+	elseif hands and screen.Y < HudModel.PHONE_HEIGHT then
+		local _, _, hand = CardBarModel.layout(1, 1, screen)
+		local under = hand.position.Y + hand.size.Y + BuffRow.GAP
+		return { position = Vector2.new(STICK_RIGHT, under), anchor = Vector2.zero }
+	elseif hands then
+		local under = HudModel.playedBottom(screen) + BuffRow.GAP
+		return { position = Vector2.new(barPosition.X, under), anchor = Vector2.zero }
 	end
 	return { position = Vector2.new(barPosition.X, barPosition.Y + barSize.Y + BuffRow.GAP), anchor = Vector2.zero }
 end
@@ -49,7 +66,8 @@ function BuffRow.attach(gui: ScreenGui, holder: GuiObject, parent: Instance, key
 		local spot = BuffRow.spot(
 			gui.AbsoluteSize,
 			if vitals then vitals.AbsolutePosition - origin else nil,
-			if vitals then vitals.AbsoluteSize else nil
+			if vitals then vitals.AbsoluteSize else nil,
+			Config.Hands.Enabled
 		)
 		local x = spot.position.X
 		for _, name in BuffRow.ORDER do

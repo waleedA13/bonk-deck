@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local Config = require(ReplicatedStorage.Shared.Config)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 local Fighters = require(script.Parent.Parent.Parent.Fighters)
@@ -403,7 +404,7 @@ local function slam(screen: ScreenGui, show: KnockoutRules.Show)
 		local crosshair = if camera
 			then camera:WorldToScreenPoint(camera.CFrame.Position + camera.CFrame.LookVector).X - screen.AbsolutePosition.X
 			else safe.X / 2
-		box = KnockoutLayout.popUp(safe, crosshair)
+		box = KnockoutLayout.popUp(safe, crosshair, Config.Hands.Enabled)
 	end
 	local frame = Knockouts.draw(screen, show, box.size)
 	local centre = box.position + box.size / 2
