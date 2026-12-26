@@ -84,27 +84,42 @@ function CardGunLook.heat(elapsed: number): number
 	return along(HEAT, elapsed)
 end
 
--- Your own flame next to the model's size, and its root off the muzzle in the gun's own studs: it burns round the end
--- of the barrel, over the gun, so it does not hide an enemy beside the crosshair.
-CardGunLook.OWN_FLAME = table.freeze({ size = 0.7, down = 0.2, back = 0.45 })
+-- Your own flame next to the model's size, and its root off the muzzle in the gun's own studs: it stands on top of the
+-- gun, behind the chicken's head and away from the crosshair, so you see all of it and it hides no enemy.
+-- shortcut: clear of the crosshair box at the default field of view; very wide ones let it in, after the barrel itself
+CardGunLook.OWN_FLAME = table.freeze({ size = 0.36, up = 0.35, back = 2 })
+local AHEAD = 0.5
 
--- The solid flame's size as it bursts out of the beak, then 1. Reduce Motion: no burst.
+-- How far behind the muzzle your own flame stands on a gun whose muzzle is `out` studs from its grip: never more than
+-- AHEAD in front of the grip, or a long barrel would carry it to the crosshair on a wide phone.
+function CardGunLook.flameBack(out: number): number
+	return math.max(CardGunLook.OWN_FLAME.back, out - AHEAD)
+end
+
+-- The solid flame's size as it bursts out of the gun, then 1. Reduce Motion: no burst.
 local FLARE = {
-	{ CardGunLook.REVEAL, 0.3 },
-	{ CardGunLook.CONTACT + 0.1, 1.35 },
-	{ CardGunLook.CONTACT + 0.15, 1.25 },
-	{ CardGunLook.CONTACT + 0.22, 1.05 },
-	{ CardGunLook.CONTACT + 0.3, 1 },
+	{ CardGunLook.REVEAL, 0.67 },
+	{ CardGunLook.REVEAL + 0.045, 1.44 },
+	{ CardGunLook.REVEAL + 0.105, 1.73 },
+	{ CardGunLook.REVEAL + 0.235, 1.67 },
+	{ CardGunLook.REVEAL + 0.48, 1.35 },
+	{ CardGunLook.REVEAL + 0.7, 1 },
 }
 
 function CardGunLook.flare(elapsed: number, reduceMotion: boolean): number
 	return if reduceMotion then 1 else along(FLARE, elapsed)
 end
 
+-- How far tongue `index` has shot up as the flame bursts out, one after the other: a share of its height.
+function CardGunLook.rises(elapsed: number, index: number, reduceMotion: boolean): number
+	local from, to = CardGunLook.REVEAL + 0.025 + 0.03 * (index - 1), CardGunLook.REVEAL + 0.105 + 0.025 * (index - 1)
+	return if reduceMotion then 1 else math.map(math.clamp(elapsed, from, to), from, to, 0.3, 1)
+end
+
 -- One lick of a tongue, { share of its cycle, height, degrees it leans out }. Each tongue has its own cycle, so they
 -- never move as one.
-local LICK = { { 0, 0.78, -10 }, { 0.35, 1.12, 14 }, { 0.7, 0.94, 5 }, { 1, 0.78, -10 } }
-local CYCLE = { 0.38, 0.46, 0.33 }
+local LICK = { { 0, 0.86, -7 }, { 0.35, 1.16, 9 }, { 0.7, 0.97, 2 }, { 1, 0.86, -7 } }
+local CYCLE = { 0.37, 0.31, 0.23 }
 
 -- Tongue `index`'s height (1 is as modelled) and lean away from the middle in radians. Reduce Motion: it only breathes.
 function CardGunLook.tongue(elapsed: number, index: number, reduceMotion: boolean): (number, number)
@@ -122,9 +137,14 @@ function CardGunLook.tongue(elapsed: number, index: number, reduceMotion: boolea
 	return LICK[1][2], math.rad(LICK[1][3])
 end
 
--- How far loose tip `index` has flown from its tongue: 0 just off, 1 burnt out, nil while there is none.
+-- How far loose tip `index` has flown from its tongue: 0 just off, 1 burnt out, nil while there is none. The
+-- first ones break off once their tongue is up.
 function CardGunLook.tip(elapsed: number, index: number): number?
-	local at = (elapsed / (0.25 + 0.06 * index) + 0.4 * index) % 1 / 0.6
+	local since = elapsed - (CardGunLook.REVEAL + 0.07 + 0.06 * index)
+	if since < 0 then
+		return nil
+	end
+	local at = since / (0.35 + 0.07 * index) % 1 / 0.62
 	return if at < 1 then at else nil
 end
 
