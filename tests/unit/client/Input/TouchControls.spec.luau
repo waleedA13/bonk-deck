@@ -1,11 +1,12 @@
 --!strict
 -- The touch buttons show only on touch, even after another screen (the main menu) switches their ScreenGui back on,
--- and their words stay readable on the smallest button.
+-- and their words stay readable on the smallest button. The aim button (#313) shows only with a weapon that zooms.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 local TouchControls = require(StarterPlayer.StarterPlayerScripts.Client.Input.TouchControls)
 
 local describe = JestGlobals.describe
@@ -106,5 +107,83 @@ describe("TouchControls.isPress", function()
 
 	it("never takes the finger holding fire, whatever state it arrives in", function()
 		expect(TouchControls.isPress(Enum.UserInputType.Touch, Enum.UserInputState.Begin, true)).toBe(false)
+	end)
+end)
+
+describe("TouchControls.canZoom", function()
+	it("is true for the sniper only", function()
+		for _, id in WeaponConfig.Order do
+			expect(TouchControls.canZoom(id)).toBe(id == "NoodleSniper")
+		end
+	end)
+
+	it("is false before the server has said which weapon you hold", function()
+		expect(TouchControls.canZoom(nil)).toBe(false)
+		expect(TouchControls.canZoom("NotAWeapon")).toBe(false)
+	end)
+end)
+
+describe("TouchControls.toggle", function()
+	it("zooms in on a tap and out on the next", function()
+		local said = {}
+		local tap = TouchControls.toggle(function(on)
+			table.insert(said, on)
+		end)
+		tap()
+		tap()
+		tap()
+		expect(said).toEqual({ true, false, true })
+	end)
+
+	it("zooms in on the first tap after something else ended the zoom", function()
+		local last: boolean? = nil
+		local tap, out = TouchControls.toggle(function(on)
+			last = on
+		end)
+		tap()
+		out() -- a swap, a knockout, a menu
+		expect(last).toBe(false)
+		tap()
+		expect(last).toBe(true)
+	end)
+
+	it("lifts the press again even when it was already out", function()
+		local lifts = 0
+		local _, out = TouchControls.toggle(function(on)
+			lifts += if on then 0 else 1
+		end)
+		out() -- the controls go off
+		out() -- and on again: a lift sent while they were off may be lost
+		expect(lifts).toBe(2)
+	end)
+end)
+
+describe("TouchControls.aimFace", function()
+	local function parts()
+		local button = TouchControls.roundButton("Aim", Instance.new("Frame"), "", UiStyle.World.SkyTable)
+		local show = TouchControls.aimFace(button)
+		local function seen(name: string): boolean
+			return (button:FindFirstChild(name, true) :: GuiObject).Visible
+		end
+		return button, show, seen
+	end
+
+	it("shows the arrows until you zoom, then the minus and the white ring", function()
+		local _, show, seen = parts()
+		expect({ seen("Arrows"), seen("Minus"), seen("Ring") }).toEqual({ true, false, false })
+		show(true)
+		expect({ seen("Arrows"), seen("Minus"), seen("Ring") }).toEqual({ false, true, true })
+		show(false)
+		expect({ seen("Arrows"), seen("Minus"), seen("Ring") }).toEqual({ true, false, false })
+	end)
+
+	it("needs no words, and nothing in it swallows the finger", function()
+		local button = parts()
+		for _, object in button:GetDescendants() do
+			expect(object:IsA("TextLabel")).toBe(false)
+			if object:IsA("GuiObject") then
+				expect(if object.Active then object.Name else "").toBe("")
+			end
+		end
 	end)
 end)

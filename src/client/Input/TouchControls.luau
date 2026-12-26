@@ -198,6 +198,18 @@ local function swapFace(button: TextButton): (id: string) -> ()
 	end
 end
 
+function TouchControls.canZoom(_weaponId: any): boolean
+	return false
+end
+
+function TouchControls.toggle(_set: (on: boolean) -> ()): (() -> (), () -> ())
+	return function() end, function() end
+end
+
+function TouchControls.aimFace(_button: TextButton): (zoomed: boolean) -> ()
+	return function() end
+end
+
 local function bindButton(action: InputAction, button: GuiButton)
 	local binding = Instance.new("InputBinding")
 	binding.Name = "Touch"
