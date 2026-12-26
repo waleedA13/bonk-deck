@@ -76,7 +76,7 @@ end
 function HudModel.matchCount(players: { Instance }): number
 	local n = 0
 	for _, player in players do
-		if player then
+		if player:GetAttribute("InMatch") == true then
 			n += 1
 		end
 	end
