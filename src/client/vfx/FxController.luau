@@ -3,6 +3,7 @@
 --   HitLanded   -> HitFeedback (hitmarker, victim flash, hit-stop, shake; tuned per weapon by HitFeel),
 --                  CombatFx.playHit (burst, plus the heavy anime burst for the Noodle Sniper), the hit sound, and
 --                  HurtFlash (the red screen edge) when it hit you and your shield is not still up;
+--                  HitSide points to where a hit on you came from;
 --                  a headshot (#115) turns the marker orange-red, swaps the burst for HeadshotFx's sparks and adds the
 --                  sting; a hit on a card shield ripples or breaks it (ShieldPopFx)
 --   Shield      -> ShieldPopFx: your own shield's number by the health bar (a player attribute, not an event)
@@ -29,6 +30,7 @@ local HudModel = require(script.Parent.Parent.ui.HudModel)
 local CombatFx = require(script.Parent.CombatFx)
 local CurseFx = require(script.Parent.CurseFx)
 local HitFeedback = require(script.Parent.HitFeedback)
+local HitSide = require(script.Parent.HitSide)
 local HurtFlash = require(script.Parent.HurtFlash)
 local MelonHead = require(script.Parent.MelonHead)
 local PistolFx = require(script.Parent.PistolFx)
@@ -91,7 +93,12 @@ function FxController.onHitLanded(payload: Types.HitLandedPayload)
 	local plan, sparked = HitFeedback.onHit(payload)
 	local localPlayer, still = Players.LocalPlayer, GuiService.ReducedMotionEnabled
 	local userId = localPlayer.UserId
-	HurtFlash.show(localPlayer:WaitForChild("PlayerGui"), HurtFlash.strength(payload, userId), still)
+	local playerGui = localPlayer:WaitForChild("PlayerGui")
+	HurtFlash.show(playerGui, HurtFlash.strength(payload, userId), still)
+	local source = HitSide.source(payload, userId)
+	if source then
+		HitSide.show(playerGui, payload.attacker, source, (payload.shieldLeft or 0) > 0, still)
+	end
 	local shown = CombatFx.playHit(payload, userId, cameraPosition(), plan.tier.ring, still, sparked)
 	if shown or plan.marker or plan.hurt then
 		Sfx.play(plan.tier.sound, plan.volume)
@@ -245,6 +252,11 @@ local function prepare()
 	stopWarm = VfxWarm.start(playerGui, { HitFeedback.BADGE_IMAGE }, { images.Burst, images.Spark, images.HeadStar })
 end
 
+local function clearHurt()
+	HurtFlash.clear()
+	HitSide.clear()
+end
+
 function FxController.start()
 	if #connections > 0 then
 		return
@@ -281,9 +293,9 @@ function FxController.start()
 		Players.PlayerRemoving:Connect(function(player)
 			dropCards(player.UserId)
 		end),
-		-- The red edge never carries over into a new phase or onto the player you watch.
-		Remotes.RoundState.OnClientEvent:Connect(HurtFlash.clear),
-		Players.LocalPlayer:GetAttributeChangedSignal("Spectating"):Connect(HurtFlash.clear),
+		-- What a hit left on screen never carries over into a new phase or onto the player you watch.
+		Remotes.RoundState.OnClientEvent:Connect(clearHurt),
+		Players.LocalPlayer:GetAttributeChangedSignal("Spectating"):Connect(clearHurt),
 	}
 	for _, player in Players:GetPlayers() do
 		watchPlayer(player)
@@ -310,7 +322,7 @@ function FxController.stop()
 	CombatFx.reset()
 	PistolFx.reset()
 	HitFeedback.stop()
-	HurtFlash.clear()
+	clearHurt()
 	local body = Players.LocalPlayer.Character
 	if body then
 		ShieldPopFx.clear(body)

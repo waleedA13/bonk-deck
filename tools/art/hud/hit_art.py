@@ -1,4 +1,4 @@
-"""Draws the health bar and hit flash pictures (#7, #23): heart, starburst, speed-line screen edge.
+"""Draws the health bar and hit flash pictures (#7, #23): heart, starburst, speed-line screen edge, hit side.
 
     python tools/art/hud/hit_art.py <out folder>
 
@@ -127,6 +127,35 @@ def hurt_edge(width=1024, height=576, seed=23):
     return Image.fromarray(out, "RGBA")
 
 
+def spike(body, shade, shine):
+    """The mark for the side a hit came from (HitSide.luau): points up, its base bends round the crosshair below it."""
+    width, height, r = 256, 128, 164
+    im = Image.new("RGBA", (width * SS, height * SS))
+    draw = ImageDraw.Draw(im)
+
+    def on(turn, reach):
+        a = np.radians(turn)
+        return ((width / 2 + reach * np.sin(a)) * SS, (243 - reach * np.cos(a)) * SS)
+
+    side = [(37, 2), (27, 17), (23.5, 13), (15, 36), (10.5, 27), (0, 72)]  # degrees, px above the base
+    base = [on(a, r) for a in range(36, -37, -2)]
+    outline = [on(-a, r + up) for a, up in side] + [on(a, r + up) for a, up in side[-2::-1]] + base
+    stroke(draw, outline + outline[:1], 20, INK)
+    draw.polygon(outline, fill=body)
+    half = [(0, 66), (9.5, 25), (15, 32), (23, 11), (27, 14), (35, 3)]
+    draw.polygon([on(a, r + up) for a, up in half] + [on(a, r + 2) for a in range(34, 3, -2)], fill=shade)
+    draw.polygon([on(-1.5, r + 58), on(-7, r + 24), on(-4, r + 22)], fill=shine)
+    return im.resize((width, height), Image.LANCZOS)
+
+
+def hit_side():
+    """Red for a hit that hurt, then blue for one the shield took."""
+    sheet = Image.new("RGBA", (512, 128))
+    sheet.paste(spike("#FF1F3D", "#C2002A", "#FFD0C8"), (0, 0))
+    sheet.paste(spike("#46CFFF", "#258BFF", "#E0FCFF"), (256, 0))
+    return sheet
+
+
 if __name__ == "__main__":
     folder = Path(sys.argv[1])
     folder.mkdir(parents=True, exist_ok=True)
@@ -134,6 +163,7 @@ if __name__ == "__main__":
         "hp_heart": heart(),
         "hp_burst": starburst(),
         "hurt_edge": hurt_edge(),
+        "hit_side": hit_side(),
     }.items():
         picture.save(folder / f"{name}.png")
         print(name, picture.size)
