@@ -4,6 +4,7 @@
 -- Enemy icons match the owned-card fan (style sheet): the compact UiKit card, one icon per card with a copy count.
 -- Spec: tests/unit/client/ui/CardIcons/CardIconsModel.spec.luau
 
+local HudModel = require(script.Parent.Parent.HudModel)
 local StormMath = require(script.Parent.Parent.Parent.vfx.StormMath)
 
 local CardIconsModel = {}
@@ -36,6 +37,12 @@ function CardIconsModel.add(build: Build, cardId: string, cardType: string?): bo
 	end
 	build.counts[cardId] = (build.counts[cardId] or 0) + 1
 	return true
+end
+
+-- Whether every build ends on a RoundState. Drafted cards last the match. With hands on (#109) played cards last their
+-- round, and a running round clears nothing: a joiner may get its cards before its RoundState.
+function CardIconsModel.clears(_hands: boolean, _phase: string?, lastRound: number?, round: number): boolean
+	return HudModel.clearsHand(lastRound, round)
 end
 
 -- The icons to draw, in pick order, and how many more cards hide behind the "+n" chip.
