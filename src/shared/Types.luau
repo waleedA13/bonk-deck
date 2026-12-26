@@ -259,8 +259,12 @@ export type CardPlayedPayload = CardPickedPayload
 
 -- HandState, server to ONE client (#105): their whole hand each time, so a client never merges. `cards` is sorted and
 -- has one entry per copy; the character card comes apart. `answers`: the `request` this replies to; every later
--- request is still on its way, so its card is still in `cards`. nil on a deal. `refused`: that play was refused, and
--- why (HandService.Reject); the card is still in the hand.
+-- request is still on its way, so its card is still in `cards`. nil on a deal, and when the hand is empty because the
+-- match ended or the player left it. `refused`: that play was refused, and why (HandService.Reject); the card is
+-- still in the hand.
+-- While it waits for an answer the client hides the card it played. It must forget every waiting play when a
+-- HandState comes without `answers` (a deal), and any single one after about 2 seconds: a request over the rate limit,
+-- or from someone with no hand, never gets an answer, and its card would stay hidden.
 export type HandStatePayload = {
 	cards: { CardId },
 	character: CardId?,
@@ -390,7 +394,7 @@ export type MatchStatLine = {
 	knockouts: number, -- knockouts they caused
 	knockedOut: number, -- times knocked out, any cause
 	selfOuts: number, -- of those, by the storm or the kill floor
-	cards: number, -- cards picked, auto-picks included
+	cards: number, -- cards picked, auto-picks included; with hands on (#105), cards played
 	shots: number, -- shots the server accepted
 	hits: number, -- shots that hit someone
 	dodges: number, -- dodges the server accepted
@@ -417,5 +421,14 @@ export type SkinId = string
 -- string of 1 to 64 bytes, then that the player owns it. The answer is the Player attribute `EquippedSkin` (no reply
 -- event); the Player attribute `OwnedSkins` lists the ids the player owns, joined by commas.
 export type EquipSkinPayload = SkinId
+
+-- Practice Range (#24) ---------------------------------------------------------------------------------------------
+
+-- Why a teleport to or from the Practice Range won't happen: the range place isn't made yet (NotReady), the player
+-- pressed PLAY (InMatch), or Roblox's teleport failed after the server's retries (Failed).
+export type RangeTeleportRefusal = "NotReady" | "InMatch" | "Failed"
+
+-- RangeTeleportFailed, server to ONE client. OpenPracticeRange and LeavePracticeRange carry nothing.
+export type RangeTeleportFailedPayload = { reason: RangeTeleportRefusal }
 
 return nil
