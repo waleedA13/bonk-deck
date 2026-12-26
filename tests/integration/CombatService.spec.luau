@@ -8,6 +8,23 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local Types = require(ReplicatedStorage.Shared.Types)
+
+local jest = JestGlobals.jest
+
+-- What every client is sent for a hit: a spec has no client to receive HitLanded, so this one keeps the payloads. Every
+-- other remote is the real one. It has to be set before CombatService is required.
+local landed: { Types.HitLandedPayload } = {}
+jest.mock(ReplicatedStorage.Shared.Remotes, function()
+	local remotes = table.clone(jest.requireActual(ReplicatedStorage.Shared.Remotes))
+	remotes.HitLanded = {
+		FireAllClients = function(_self, payload: Types.HitLandedPayload)
+			table.insert(landed, payload)
+		end,
+	}
+	return table.freeze(remotes)
+end)
+
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 local CombatConfig = require(ServerScriptService.Server.Combat.CombatConfig)
 local CombatService = require(ServerScriptService.Server.Combat.CombatService)
@@ -176,6 +193,7 @@ afterEach(function()
 		model:Destroy()
 	end
 	table.clear(models)
+	table.clear(landed)
 end)
 
 describe("CombatService.request", function()
@@ -2362,6 +2380,47 @@ describe("CombatService: headshots and the head-size hook (#114)", function()
 		local damage = CombatConfig.MaxHitDamage + 50
 		CombatService.hazardHits("FoodLauncher", damage, BASE, t, { { victim = victim.UserId } } :: any)
 		expect(1000 - healthOf(model)).toBe(damage)
+	end)
+
+	-- #115: HitLanded carries the damage, so the shooter's client can pop a headshot's number.
+	it("sends a headshot's damage with the hit (#115)", function()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		headedCombatant("Target", HEAD_LEVEL, t)
+		shootLevel(shooter, t + STARTER_INTERVAL)
+		expect(#landed).toBe(1)
+		expect(landed[1].headshot).toBe(true)
+		expect(landed[1].damage).toBe(STARTER.Damage * STARTER.headshotMultiplier)
+	end)
+
+	it("sends a body hit's damage too, with the shooter's Mewing Streak in it (#115)", function()
+		local t = freshTime()
+		local shooter = carded("Shooter", Vector3.zero, t, { STREAK })
+		headedCombatant("Target", CHEST_LEVEL, t)
+		local now = t + 6 -- 6 s unhit: +10%
+		CombatService.sample(now)
+		shootLevel(shooter, now)
+		expect(#landed).toBe(1)
+		expect(landed[1].headshot).toBe(nil)
+		expect(landed[1].damage).toBeCloseTo(STARTER.Damage * 1.1, 6)
+	end)
+
+	it("sends the capped damage, the part the victim's shield took included (#115)", function()
+		-- 35 x 1.15 x 2.5 = 100.6 without the cap, and the health loses less: Bubble Wrap Armor takes its part first
+		lastNoodle({ Cards.get("ExtraCrispy") }, HEAD_LEVEL, 100, { Cards.get("BubbleWrapArmor") })
+		local last = landed[#landed]
+		expect(last.shieldLeft).toBe(0)
+		expect(last.damage).toBe(CombatConfig.MaxHitDamage)
+	end)
+
+	it("sends the whole hit on a knockout, not only the health that was left (#115)", function()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local _, target = headedCombatant("Target", HEAD_LEVEL, t)
+		humanoidOf(target).Health = 1
+		local results = shootLevel(shooter, t + STARTER_INTERVAL)
+		expect(results[1].knockout).toBe(true)
+		expect(landed[1].damage).toBe(STARTER.Damage * STARTER.headshotMultiplier)
 	end)
 
 	it("setHeadScale ignores scales that aren't finite and clamps to 1..MaxHeadScale", function()

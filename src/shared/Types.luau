@@ -69,6 +69,10 @@ export type HitLandedPayload = {
 	-- #114: true when the server judged the hit a headshot (the weapon's headshotMultiplier applied, #115 draws it);
 	-- nil otherwise.
 	headshot: boolean?,
+	-- #115: the damage of the whole hit, for the number a headshot shows: headshot, last shot, cards and Mewing Streak
+	-- counted, capped at 99 (#205). The part a shield took and any overkill are in it, so the health lost can be less.
+	-- nil for a map piece's hit (food launcher, gnome turret).
+	damage: number?,
 	-- #158: where the hit came from (the shooter's chest behind the muzzle, or a hazard's landing ring centre), so the victim flinches
 	-- away from that side. `position` is checked where the victim was a rewind ago, so it can't give the side.
 	from: Vector3?,
