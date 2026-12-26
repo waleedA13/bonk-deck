@@ -40,6 +40,56 @@ local function count(parent: Instance, className: string): number
 	return n
 end
 
+describe("Hud with hands on (#109)", function()
+	local HANDS = { memeMode = true, reducedMotion = true, hands = true }
+	local PHONE = Vector2.new(705, 280) -- the Galaxy A06's safe area
+	local hands: Hud.Hud
+
+	beforeEach(function()
+		hands = Hud.new(holder, HANDS)
+	end)
+
+	afterEach(function()
+		Hud.destroy(hands)
+	end)
+
+	it("puts health on top on touch, with the played cards right under it", function()
+		Hud.applyScale(hands, PHONE)
+		Hud.setTouch(hands, true)
+		expect(hands.vitals.AnchorPoint).toEqual(Vector2.zero)
+		expect(hands.vitals.Position).toEqual(UDim2.fromOffset(HudModel.Sizes.Margin, HudModel.Sizes.Margin))
+		local under = hands.vitals.Position.Y.Offset + hands.vitals.Size.Y.Offset
+		expect(hands.fan.Position.Y.Offset).toBeGreaterThan(under)
+		local bottom = (hands.fan.Position.Y.Offset + hands.fan.Size.Y.Offset) * hands.scale.Scale
+		expect(bottom).toBeCloseTo(HudModel.playedBottom(PHONE), 3)
+	end)
+
+	it("keeps health in the corner on a computer, shorter, and the played cards top left", function()
+		Hud.applyScale(hands, Vector2.new(1280, 662))
+		Hud.setTouch(hands, false)
+		expect(hands.vitals.AnchorPoint).toEqual(Vector2.new(0, 1))
+		expect(hands.vitals.Size.X.Offset).toBe(HudModel.HANDS_VITALS)
+		expect(hands.fan.Position).toEqual(UDim2.fromOffset(HudModel.Sizes.Margin, HudModel.Sizes.Margin))
+	end)
+
+	it("lays the played cards in one straight row, every one of a full hand, and refits it to the screen", function()
+		Hud.applyScale(hands, PHONE)
+		for i = 1, HudModel.PLAYED_MAX + 2 do
+			Hud.addCard(hands, { name = `C{i}`, tier = "Common" })
+		end
+		expect(#hands.fanCards).toBe(HudModel.PLAYED_MAX)
+		for _, screen in { PHONE, Vector2.new(1920, 1022) } do
+			Hud.applyScale(hands, screen)
+			local card, step = HudModel.playedRow(screen)
+			for i, frame in hands.fanCards do
+				expect(frame.Rotation).toBe(0)
+				expect(frame.Size).toEqual(UDim2.fromOffset(card.X, card.Y))
+				expect(frame.Position.X.Offset).toBe(math.round((i - 1) * step))
+			end
+		end
+	end)
+end)
+
 describe("Hud layout", function()
 	it("draws inside the safe area and survives respawns", function()
 		local gui = hud.gui

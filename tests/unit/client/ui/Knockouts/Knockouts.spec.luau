@@ -224,4 +224,19 @@ describe("Knockouts.animate", function()
 		local scale = (frame:FindFirstChildOfClass("UIScale") :: UIScale).Scale
 		expect(frame.Position.X.Offset + PC.X / 2 * scale).toBeLessThan(0)
 	end)
+
+	it("throws one that sits right of the crosshair off the right edge, and never crosses over (#109)", function()
+		local width = 705
+		local at = Vector2.new(578, 62)
+		local size = Vector2.new(240, 112)
+		local frame = Knockouts.draw(holder, { kind = "Bonk", who = { -3 }, weaponId = "StarterPistol" }, size)
+		local move = Knockouts.animate(frame, size, at, width)
+		for _, t in { 0, 0.05, 0.1, 0.5, HOLD, HOLD + 0.1, HOLD + 0.15 } do
+			move(t, HOLD)
+			expect(`{t} {frame.Position.X.Offset > width / 2 + 100}`).toBe(`{t} true`)
+		end
+		move(HOLD + 0.22, HOLD)
+		local scale = (frame:FindFirstChildOfClass("UIScale") :: UIScale).Scale
+		expect(frame.Position.X.Offset - size.X / 2 * scale).toBeGreaterThan(width)
+	end)
 end)

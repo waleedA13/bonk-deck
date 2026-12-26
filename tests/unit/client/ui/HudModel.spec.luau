@@ -159,6 +159,30 @@ describe("HudModel.vitalsWidth", function()
 	end)
 end)
 
+describe("HudModel with hands on (#109)", function()
+	it("shortens the bar on a computer, where the hand sits beside it, and keeps a phone's", function()
+		for _, screen in { Vector2.new(1920, 1022), Vector2.new(1280, 662) } do
+			expect(HudModel.vitalsWidth(screen, true)).toBe(HudModel.HANDS_VITALS)
+		end
+		for _, screen in { Vector2.new(568, 262), Vector2.new(705, 280) } do
+			expect(HudModel.vitalsWidth(screen, true)).toBe(HudModel.vitalsWidth(screen))
+		end
+	end)
+
+	it("fits every card you can play in a round left of the round timer", function()
+		expect(HudModel.PLAYED_MAX).toBe(Config.Hands.MaxCards + 1) -- a full hand and the character card
+		for _, screen in
+			{ Vector2.new(568, 262), Vector2.new(705, 280), Vector2.new(1024, 710), Vector2.new(1920, 1022) }
+		do
+			local card, step = HudModel.playedRow(screen)
+			local right = HudModel.Sizes.Margin + step * (HudModel.PLAYED_MAX - 1) + card.X
+			local timer = screen.X / HudModel.scale(screen) / 2 - HudModel.Sizes.Pill.X / 2
+			expect(`{screen.X} {right < timer}`).toBe(`{screen.X} true`)
+			expect(`{screen.X} {step >= card.X / 2}`).toBe(`{screen.X} true`) -- half of each picture shows
+		end
+	end)
+end)
+
 describe("HudModel.wins", function()
 	it("fills one pip per round win, up to the wins needed", function()
 		expect(HudModel.wins(0)).toEqual({ false, false, false })
