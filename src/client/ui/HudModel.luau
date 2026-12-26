@@ -72,7 +72,18 @@ function HudModel.clock(seconds: number): string
 	return string.format("%d:%02d", whole // 60, whole % 60)
 end
 
--- "1/2": players in the server out of Config.Match.MinPlayers, while the intermission waits for enough.
+-- #135: how many of these players pressed PLAY. The ones in the main menu are in the server, not in the match.
+function HudModel.matchCount(players: { Instance }): number
+	local n = 0
+	for _, player in players do
+		if player:GetAttribute("InMatch") == true then
+			n += 1
+		end
+	end
+	return n
+end
+
+-- "1/2": players in the match out of Config.Match.MinPlayers, while the intermission waits for enough.
 function HudModel.waitingText(players: number): string
 	local need = Config.Match.MinPlayers
 	return `{math.clamp(players, 0, need)}/{need}`
