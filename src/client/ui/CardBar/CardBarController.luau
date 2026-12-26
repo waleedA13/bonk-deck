@@ -22,7 +22,7 @@ local STEPS: { [string]: { any } } = {
 	Previous = { -1, Enum.KeyCode.DPadLeft },
 }
 local JUMP = { Enum.KeyCode.Three, Enum.KeyCode.Four, Enum.KeyCode.Five, Enum.KeyCode.Six, Enum.KeyCode.Seven }
-local COVERS = { "MainMenu", "Draft", "MapVote", "LeaveBox" } -- ScreenGuis the bar hides behind while they are on
+local COVERS = { "MainMenu", "Draft", "MapVote", "Awards", "LeaveBox" } -- ScreenGuis the bar hides behind while they are on
 local SETTINGS, SETTINGS_PANEL = "Settings", "Backdrop" -- its gui is always on; its backdrop shows while it is open
 
 type State = {

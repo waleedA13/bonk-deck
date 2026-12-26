@@ -85,6 +85,29 @@ Modelled in Blender for this game from our own drawings, not from the pack or an
 
 The first pizza upload (97120738442199) stored linear colours and showed too dark; it is not used and can be archived.
 
+## Awards screen images (not from the pack)
+
+Drawn (the trophies modelled in Blender) for this game (#25), not from the pack or any other source. Uploaded 2026-12-23 as private Image assets, owned by the group 237084865. Used by `src/client/ui/Awards/AwardsScreen.luau`.
+
+| Asset id | Name |
+|---|---|
+| 108175905632573 | `BonkDeck_Awards_Burst` |
+| 112891011710961 | `BonkDeck_Awards_Hero` |
+| 94148028901448 | `BonkDeck_Awards_Card` |
+| 128648051067797 | `BonkDeck_Awards_Rim` |
+| 138670160186168 | `BonkDeck_Awards_MyRim` |
+| 77254328273328 | `BonkDeck_Awards_Field` |
+| 118587343046891 | `BonkDeck_Awards_Pill` |
+| 138113935826058 | `BonkDeck_Awards_Star` |
+| 115828882840829 | `BonkDeck_Awards_Brain` |
+| 79059991071986 | `BonkDeck_Awards_Trophy_Mvp` |
+| 131958084404305 | `BonkDeck_Awards_Trophy_MostBonked` |
+| 70842551451743 | `BonkDeck_Awards_Trophy_CardGoblin` |
+| 106833935556746 | `BonkDeck_Awards_Trophy_BonkMachine` |
+| 134711025473130 | `BonkDeck_Awards_Trophy_StormSnack` |
+| 100391546171305 | `BonkDeck_Awards_Trophy_SprayAndPray` |
+| 99247570953297 | `BonkDeck_Awards_Trophy_Slippery` |
+
 ## Card backgrounds (#111, original, not from the pack)
 
 Our own art for full cards (`UiKit.CARD_PICTURES`): drawn for this game from our own brief (image-generated, then cut out and recoloured with a script). References were study only (HANDOFF rule 8). Uploaded on 2026-12-22, private, owned by the group 237084865.
