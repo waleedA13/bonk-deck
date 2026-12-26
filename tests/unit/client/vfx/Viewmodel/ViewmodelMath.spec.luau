@@ -1,11 +1,12 @@
 --!strict
 -- The first-person weapon's motion curves (#82): every curve starts and ends at rest, the Sniper kicks harder and
 -- slower than the Blaster, the 2x last noodle kicks hardest, a reload stretches with its duration, a swap changes
--- model at its middle, and the gun only shows when it should.
+-- model at its middle, a dodge moves the gun its own way in each direction, and the gun only shows when it should.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local DodgeRules = require(ReplicatedStorage.Shared.Weapons.DodgeRules)
 local ViewmodelMath = require(StarterPlayer.StarterPlayerScripts.Client.vfx.Viewmodel.ViewmodelMath)
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 
@@ -70,7 +71,7 @@ describe("ViewmodelMath tuning", function()
 		for _, id in WeaponConfig.Order do
 			local tune = ViewmodelMath.tuning(id)
 			local p = ViewmodelMath.newPose()
-			for _, keys in { tune.kick, tune.kickBoosted, tune.reload, tune.landing, tune.dodge } do
+			for _, keys in { tune.kick, tune.kickBoosted, tune.reload, tune.landing } do
 				atRest(ViewmodelMath.sample(keys, 0, p))
 				atRest(ViewmodelMath.sample(keys, lastT(keys), p))
 			end
@@ -143,18 +144,6 @@ describe("ViewmodelMath motions", function()
 		expect(math.abs(big.pitch)).toBeCloseTo(tune.sway.cap.pitch)
 	end)
 
-	it("mirrors the dodge lean with the dash side and keeps the dip on a straight dodge", function()
-		local tune = ViewmodelMath.tuning("ChickenBlaster")
-		local right = ViewmodelMath.dodge(tune, 0.1, 1, ViewmodelMath.newPose())
-		local left = ViewmodelMath.dodge(tune, 0.1, -1, ViewmodelMath.newPose())
-		local straight = ViewmodelMath.dodge(tune, 0.1, 0, ViewmodelMath.newPose())
-		expect(right.x).toBeCloseTo(-left.x)
-		expect(right.roll).toBeCloseTo(-left.roll)
-		expect(right.y).toBeCloseTo(left.y)
-		expect(straight.y).toBeLessThan(0)
-		expect(straight.roll).toBeCloseTo(0)
-	end)
-
 	it("stretches the reload to its real length (Butter Fingers)", function()
 		expect(ViewmodelMath.reloadAlpha(10, 10, 11.6)).toBeCloseTo(0)
 		expect(ViewmodelMath.reloadAlpha(10.8, 10, 11.6)).toBeCloseTo(0.5)
@@ -222,6 +211,189 @@ describe("ViewmodelMath motions", function()
 		expect(cf.Position.Z).toBeCloseTo(3)
 		local tipped = ViewmodelMath.toCFrame({ x = 0, y = 0, z = 0, pitch = 10, yaw = 0, roll = 0 })
 		expect(tipped.LookVector.Y).toBeGreaterThan(0) -- positive pitch tips the barrel up
+	end)
+end)
+
+describe("ViewmodelMath.walk", function()
+	it("is how fast you walk, up to the full bob at a full walk", function()
+		expect(ViewmodelMath.walk(true, true, 0)).toBe(0)
+		expect(ViewmodelMath.walk(true, true, 8)).toBeCloseTo(0.5)
+		expect(ViewmodelMath.walk(true, true, 16)).toBe(1)
+		expect(ViewmodelMath.walk(true, true, 60)).toBe(1)
+	end)
+
+	it("is nothing in the air", function()
+		expect(ViewmodelMath.walk(false, true, 16)).toBe(0)
+	end)
+
+	it("is nothing while you slide without walking, so a dodge ends still (#296)", function()
+		expect(ViewmodelMath.walk(true, false, 40)).toBe(0)
+	end)
+end)
+
+-- #296: a dodge starts on the press and moves the gun its own way in each direction.
+describe("ViewmodelMath.dodge", function()
+	-- The four plain ways to dash, as `dashParts` gives them: how far to the right and how far ahead.
+	local WAYS = {
+		{ side = 1, ahead = 0 },
+		{ side = -1, ahead = 0 },
+		{ side = 0, ahead = 1 },
+		{ side = 0, ahead = -1 },
+	}
+	local function at(id: string, t: number, side: number, ahead: number): ViewmodelMath.Pose
+		return ViewmodelMath.dodge(ViewmodelMath.tuning(id), t, side, ahead, ViewmodelMath.newPose())
+	end
+
+	it("starts and ends at rest, whichever way the dash goes", function()
+		for _, id in WeaponConfig.Order do
+			for _, way in WAYS do
+				atRest(at(id, 0, way.side, way.ahead))
+				atRest(at(id, ViewmodelMath.DODGE_SECONDS, way.side, way.ahead))
+			end
+		end
+	end)
+
+	it("is at rest before the first dodge, which has no direction yet", function()
+		for _, id in WeaponConfig.Order do
+			atRest(at(id, math.huge, 0, 0))
+		end
+	end)
+
+	it("leaves the gun behind its own way: right, left, forward and back", function()
+		for _, id in WeaponConfig.Order do
+			local right, left = at(id, 0.05, 1, 0), at(id, 0.05, -1, 0)
+			local forward, back = at(id, 0.05, 0, 1), at(id, 0.05, 0, -1)
+			expect(right.x).toBeLessThan(-0.02)
+			expect(right.roll).toBeLessThan(-5)
+			expect(left.x).toBeGreaterThan(0.02)
+			expect(left.roll).toBeGreaterThan(5)
+			expect(forward.z).toBeGreaterThan(0.02) -- toward you
+			expect(back.z).toBeLessThan(-0.02) -- away from you
+			for _, p in { right, left, forward, back } do
+				expect(p.y).toBeLessThan(-0.02) -- down, never up into the crosshair
+			end
+		end
+	end)
+
+	it("swings through to the other side on its way home", function()
+		-- Forward and back do it in depth: the next spec.
+		for _, id in WeaponConfig.Order do
+			expect(at(id, 0.18, 1, 0).x).toBeGreaterThan(0.01)
+			expect(at(id, 0.18, -1, 0).x).toBeLessThan(-0.01)
+		end
+	end)
+
+	it("goes a little over before it settles, whichever way the dash goes", function()
+		for _, id in WeaponConfig.Order do
+			for _, way in WAYS do
+				expect(at(id, 0.295, way.side, way.ahead).y).toBeGreaterThan(0.004)
+			end
+		end
+	end)
+
+	it("tells forward from back by size: the gun grows on one and shrinks on the other", function()
+		-- Less depth than this and both look like the same dip (seen on the Sniper with 0.03 studs and no pitch).
+		for _, id in WeaponConfig.Order do
+			local forward, back = at(id, 0.05, 0, 1), at(id, 0.05, 0, -1)
+			expect(forward.z - back.z).toBeGreaterThan(0.15)
+			expect(forward.pitch).toBeGreaterThan(2)
+			expect(back.pitch).toBeLessThan(-2)
+			forward, back = at(id, 0.18, 0, 1), at(id, 0.18, 0, -1) -- and the other way round as it swings through
+			expect(back.z - forward.z).toBeGreaterThan(0.07)
+		end
+	end)
+
+	it("never moves the arms away without dropping them, which would show where they are cut off", function()
+		for _, id in WeaponConfig.Order do
+			for _, way in WAYS do
+				for t = 0, ViewmodelMath.DODGE_SECONDS, 0.005 do
+					local p = at(id, t, way.side, way.ahead)
+					expect(-p.z + p.y).toBeLessThan(0.025) -- studs away, less studs down
+				end
+			end
+		end
+	end)
+
+	it("never holds still before it is home", function()
+		for _, id in WeaponConfig.Order do
+			for _, way in WAYS do
+				local before = at(id, 0, way.side, way.ahead)
+				for frame = 1, 16 do -- 60 a second, home at 0.27
+					local p = at(id, frame / 60, way.side, way.ahead)
+					local most = 0
+					for _, f in FIELDS do
+						most = math.max(most, math.abs((p :: any)[f] - (before :: any)[f]))
+					end
+					expect(most).toBeGreaterThan(0.01) -- studs or degrees
+					before = p
+				end
+			end
+		end
+	end)
+
+	it("mixes two ways by how far the dash goes each way", function()
+		for _, id in WeaponConfig.Order do
+			local p = at(id, 0.05, 0.6, -0.8)
+			local right, back = at(id, 0.05, 1, 0), at(id, 0.05, 0, -1)
+			for _, f in FIELDS do
+				expect((p :: any)[f]).toBeCloseTo(((right :: any)[f] * 3 + (back :: any)[f] * 4) / 7, 6)
+			end
+		end
+	end)
+
+	it("is over before the next dodge can start", function()
+		expect(ViewmodelMath.DODGE_SECONDS).toBeLessThan(DodgeRules.Config.GapSeconds)
+	end)
+
+	it("fits the phone-safe box, so no part of it is cut off", function()
+		for _, id in WeaponConfig.Order do
+			local tune = ViewmodelMath.tuning(id)
+			for _, way in WAYS do
+				for t = 0, ViewmodelMath.DODGE_SECONDS, 0.005 do
+					local p = at(id, t, way.side, way.ahead)
+					local limited = ViewmodelMath.limit(tune, table.clone(p))
+					for _, f in FIELDS do
+						expect((limited :: any)[f]).toBe((p :: any)[f])
+					end
+				end
+			end
+		end
+	end)
+
+	it("shows less of itself after a shot and in a reload, so you still see those", function()
+		expect(ViewmodelMath.dodgeKeep(false, false)).toBe(1)
+		expect(ViewmodelMath.dodgeKeep(true, false)).toBeCloseTo(0.35)
+		expect(ViewmodelMath.dodgeKeep(false, true)).toBeCloseTo(0.5)
+		expect(ViewmodelMath.dodgeKeep(true, true)).toBeCloseTo(0.175)
+	end)
+end)
+
+describe("ViewmodelMath.dashParts", function()
+	local function parts(camera: CFrame, direction: Vector3): (number, number)
+		return ViewmodelMath.dashParts(camera.RightVector, direction)
+	end
+
+	it("says how far a dash goes to the right and ahead of the way you face", function()
+		-- An unturned camera looks along -Z with +X on its right.
+		local side, ahead = parts(CFrame.identity, Vector3.xAxis)
+		expect(side).toBeCloseTo(1, 6)
+		expect(ahead).toBeCloseTo(0, 6)
+		side, ahead = parts(CFrame.identity, -Vector3.zAxis)
+		expect(side).toBeCloseTo(0, 6)
+		expect(ahead).toBeCloseTo(1, 6)
+		-- Turned a quarter to the left it looks along -X, so the same dash along -Z now goes to the right.
+		side, ahead = parts(CFrame.Angles(0, math.rad(90), 0), -Vector3.zAxis)
+		expect(side).toBeCloseTo(1, 6)
+		expect(ahead).toBeCloseTo(0, 6)
+	end)
+
+	it("gives the same answer while you look far down or up", function()
+		for _, pitch in { -80, 80 } do
+			local camera = CFrame.Angles(0, math.rad(30), 0) * CFrame.Angles(math.rad(pitch), 0, 0)
+			local side, ahead = parts(camera, CFrame.Angles(0, math.rad(30), 0) * Vector3.new(-0.6, 0, -0.8))
+			expect(side).toBeCloseTo(-0.6, 5)
+			expect(ahead).toBeCloseTo(0.8, 5)
+		end
 	end)
 end)
 

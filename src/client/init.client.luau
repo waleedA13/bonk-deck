@@ -55,7 +55,7 @@ require(script.Movement.PushController).start()
 -- Skin picker (#30): the main menu mounts it; SkinPickerPreview shows it alone in Studio when asked to.
 require(script.ui.SkinPicker.SkinPickerController).start()
 -- The held weapon in first person and its motion (#82).
-require(script.vfx.Viewmodel.Viewmodel).start(require(ReplicatedStorage.Shared.Remotes).Dodged)
+require(script.vfx.Viewmodel.Viewmodel).start()
 -- The Rivals-style weapon strip: ammo, weapon name and the weapon slots, shown with the held weapon (#82).
 require(script.ui.WeaponBar).start()
 

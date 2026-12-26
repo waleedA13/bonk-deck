@@ -8,6 +8,7 @@
 --   * Hidden when knocked out, ragdolled, spectating (#19), in the draft or at match end, or out of first person.
 --   * Roblox's reduced motion setting turns off the idle, sway, bob, landing and dodge motion; kick, reload, swap and
 --     scope stay.
+-- Dodges (#296): DodgeController calls `dodge` on the press, so ping never delays the gun.
 -- Shots: FxController.shotFired calls `shot`, which starts the kick and says where the muzzle is for the puff.
 -- Cards (#138): `playCard` pulls the card out of the pocket with the off hand, shows its face, plays that card's hand
 -- and gun move and puts the hand back (ViewmodelCard). Only the off hand moves, so firing never waits. `socket` and
@@ -81,7 +82,9 @@ local state = {
 	reloadStart = 0,
 	reloadEnd = 0,
 	dodgeAt = -math.huge,
-	dodgeSide = 0,
+	dodgeSide = 0, -- how far the dash goes to the right and ahead (ViewmodelMath.dashParts)
+	dodgeAhead = 0,
+	dodgeKeep = 1, -- how much of the dodge shows (ViewmodelMath.dodgeKeep), blended
 	landAt = -math.huge,
 	landScale = 0,
 	fallSpeed = 0,
@@ -300,6 +303,21 @@ function Viewmodel.shot(boosted: boolean): Vector3?
 	return if muzzle then muzzle.WorldPosition else nil
 end
 
+-- The local player dodged along `direction` (level, length 1): starts the gun's motion for that way.
+function Viewmodel.dodge(direction: Vector3)
+	local camera = Workspace.CurrentCamera
+	if camera then
+		state.dodgeSide, state.dodgeAhead = ViewmodelMath.dashParts(camera.CFrame.RightVector, direction)
+		state.dodgeAt = os.clock()
+		state.dodgeKeep = 1
+	end
+end
+
+-- How far the scope is up, 0 to 1 (the dodge's view tilt gives way to it).
+function Viewmodel.scopeAmount(): number
+	return state.scope
+end
+
 local function boostedNow(player: Player): boolean
 	local id = state.weapon
 	local config = id and WeaponConfig.Weapons[id]
@@ -416,7 +434,6 @@ local function step(dt: number)
 	end
 	local clock = os.clock()
 	local serverNow = now()
-	local tune = ViewmodelMath.tuning(id)
 	local calm = GuiService.ReducedMotionEnabled
 
 	-- Which weapon shows: the old one for the first half of a swap, then the new one.
@@ -451,7 +468,7 @@ local function step(dt: number)
 	local mode = if state.scope > 0
 		then "scoped"
 		elseif swapping then "swapping"
-		elseif dodgeT < tune.dodge[#tune.dodge].t then "dodging"
+		elseif dodgeT < ViewmodelMath.DODGE_SECONDS then "dodging"
 		elseif reloadAlpha then "reloading"
 		elseif kickT < kickKeys[#kickKeys].t then "firing"
 		else "normal"
@@ -501,7 +518,7 @@ local function step(dt: number)
 		local velocity = root.AssemblyLinearVelocity
 		local grounded = humanoid.FloorMaterial ~= Enum.Material.Air
 		local speed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
-		local want = if grounded then math.clamp(speed / ViewmodelMath.FULL_WALK_SPEED, 0, 1) else 0
+		local want = ViewmodelMath.walk(grounded, humanoid.MoveDirection.Magnitude > 0, speed)
 		local blend = if want > state.bobWeight then drawTune.bob.blendIn else drawTune.bob.blendOut
 		state.bobWeight = approach(state.bobWeight, want, dt / blend)
 		if state.bobWeight > 0 then
@@ -528,7 +545,12 @@ local function step(dt: number)
 		ViewmodelMath.add(ordinary, ViewmodelMath.sample(kickKeys, kickT, scratch))
 	end
 	if not calm then
-		ViewmodelMath.add(ordinary, ViewmodelMath.dodge(drawTune, dodgeT, state.dodgeSide, scratch))
+		if dodgeT < ViewmodelMath.DODGE_SECONDS then
+			local keep = ViewmodelMath.dodgeKeep(state.kickAt > state.dodgeAt, reloadAlpha ~= nil)
+			state.dodgeKeep = approach(state.dodgeKeep, keep, rate)
+			ViewmodelMath.dodge(drawTune, dodgeT, state.dodgeSide, state.dodgeAhead, scratch)
+			ViewmodelMath.add(ordinary, scratch, state.dodgeKeep)
+		end
 		-- A card's gun move (#138): from its play's activation, or on its own (gunMotion). Inside the limit box.
 		ViewmodelMath.add(ordinary, ViewmodelCard.gunAt(state.cardId, clock - state.cardAt, scratch))
 		ViewmodelMath.add(ordinary, carryGun, ViewmodelCard.carry(clock - carryAt))
@@ -664,8 +686,8 @@ end
 
 local started = false
 
--- `dodged` is Remotes.Dodged. Call once from the client entry point.
-function Viewmodel.start(dodged: RemoteEvent)
+-- Call once from the client entry point.
+function Viewmodel.start()
 	if started then
 		return
 	end
@@ -706,20 +728,6 @@ function Viewmodel.start(dodged: RemoteEvent)
 		else
 			state.reloadEnd = 0
 		end
-	end)
-
-	dodged.OnClientEvent:Connect(function(payload: any)
-		if typeof(payload) ~= "table" or payload.combatantId ~= player.UserId then
-			return
-		end
-		local camera = Workspace.CurrentCamera
-		local direction = payload.direction
-		if not camera or typeof(direction) ~= "Vector3" or direction.Magnitude < 1e-3 then
-			return
-		end
-		local side = camera.CFrame.RightVector:Dot(direction.Unit)
-		state.dodgeSide = if math.abs(side) < 0.3 then 0 else math.sign(side)
-		state.dodgeAt = os.clock()
 	end)
 
 	-- Last of the camera binds, so the gun is placed from the final view and rolls with it (#165). Binds at the same
