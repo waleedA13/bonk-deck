@@ -191,7 +191,9 @@ local function edge(of: Burst): Burst
 	burst.props = table.clone(of.props)
 	burst.props.Size = NumberSequence.new(size)
 	burst.props.Squash = NumberSequence.new(squash)
-	burst.props.ZOffset = of.props.ZOffset - 0.1 -- behind every spark, so no spark is covered by its neighbour's edge
+	-- Behind the neighbours too: from above or below, one spark's edge is nearer than the next spark (worked out for the
+	-- Galaxy A06 at 35 studs: a gap of 0.1 let edges cover over half a spark at 15 degrees, 0.8 nothing up to 25).
+	burst.props.ZOffset = of.props.ZOffset - 0.8
 	return burst
 end
 

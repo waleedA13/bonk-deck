@@ -303,7 +303,7 @@ describe("CombatFx event to effect", function()
 					expect(dark.Drag).toBe(light.Drag)
 					expect(dark.SpreadAngle).toEqual(Vector2.zero) -- a random turn would part them
 					expect(light.SpreadAngle).toEqual(Vector2.zero)
-					expect(dark.ZOffset < light.ZOffset).toBe(true)
+					expect(light.ZOffset - dark.ZOffset > 0.7).toBe(true) -- behind the next sparks too, seen from above
 					expect(burst.colors).toEqual({ UiStyle.Colors.Ink })
 					for i, key in burst.props.Size.Keypoints do
 						local s, q = of.props.Size.Keypoints[i].Value, 1 - of.props.Squash.Keypoints[i].Value
