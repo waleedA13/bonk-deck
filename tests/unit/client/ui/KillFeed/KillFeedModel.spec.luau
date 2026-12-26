@@ -4,7 +4,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local HudModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.HudModel)
 local KillFeedModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.KillFeed.KillFeedModel)
+local TouchLayout = require(StarterPlayer.StarterPlayerScripts.Client.Input.TouchLayout)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -78,17 +80,55 @@ describe("KillFeedModel.prune", function()
 	end)
 end)
 
-describe("KillFeedModel.name", function()
-	it("shortens long names so a line fits on a phone", function()
-		expect(KillFeedModel.name("Pickle")).toBe("Pickle")
-		expect(#KillFeedModel.name(string.rep("a", 40))).toBe(KillFeedModel.NAME_MAX)
-		expect(KillFeedModel.name("")).toBe("?")
+describe("KillFeedModel.layout", function()
+	-- Safe areas under Roblox's top bar: the smallest phone, the Galaxy A06, two common phones, a tablet and PC.
+	local SAFE = {
+		Vector2.new(568, 262),
+		Vector2.new(705, 280),
+		Vector2.new(667, 317),
+		Vector2.new(748, 332),
+		Vector2.new(1024, 710),
+		Vector2.new(1280, 662),
+		Vector2.new(1920, 1022),
+	}
+
+	it("shows two or three lines on short phones and all four on bigger screens", function()
+		local lines = {}
+		for i, safe in SAFE do
+			lines[i] = KillFeedModel.layout(safe).lines
+		end
+		expect(lines).toEqual({ 2, 3, 4, 4, 4, 4, 4 })
 	end)
 
-	it("cuts by characters, never through one, so non-Latin names stay whole", function()
-		local long = string.rep("ж", 20) -- 2 bytes each
-		local cut = KillFeedModel.name(long)
-		expect((utf8.len(cut))).toBe(KillFeedModel.NAME_MAX) -- parentheses keep only the first return value
-		expect(KillFeedModel.name("João")).toBe("João")
+	it("starts right under the top bar on phones only: on a computer Roblox's player list opens there", function()
+		local tops = {}
+		for i, safe in SAFE do
+			tops[i] = KillFeedModel.layout(safe).top
+		end
+		expect(tops).toEqual({ 8, 8, 8, 8, 64, 64, 64 })
+	end)
+
+	it("keeps every line clear of the round timer and the touch buttons", function()
+		for _, safe in SAFE do
+			local l = KillFeedModel.layout(safe)
+			local left = safe.X - KillFeedModel.RIGHT - KillFeedModel.lineWidth(l.nameWidth)
+			local bottom = l.top + l.lines * (KillFeedModel.LINE_HEIGHT + KillFeedModel.LINE_GAP)
+			local timerRight = safe.X / 2 + HudModel.Sizes.Pill.X / 2 * HudModel.scale(safe)
+			expect(left).toBeGreaterThanOrEqual(timerRight)
+			local buttons = TouchLayout.compute(safe, { left = 0, top = 0, right = 0, bottom = 0 })
+			local highest = TouchLayout.highest(buttons)
+			expect(bottom).toBeLessThan(highest.center.Y - highest.size / 2)
+		end
+	end)
+
+	it("gives names their full width wherever there is room, and about six letters on the smallest phone", function()
+		expect(KillFeedModel.layout(Vector2.new(1280, 662)).nameWidth).toBe(KillFeedModel.NAME_WIDTH)
+		expect(KillFeedModel.layout(Vector2.new(568, 262)).nameWidth).toBeGreaterThan(48)
+	end)
+
+	it("never goes below one line or a negative width before the screen has a size", function()
+		local l = KillFeedModel.layout(Vector2.zero)
+		expect(l.lines).toBe(1)
+		expect(l.nameWidth).toBeGreaterThanOrEqual(0)
 	end)
 end)
