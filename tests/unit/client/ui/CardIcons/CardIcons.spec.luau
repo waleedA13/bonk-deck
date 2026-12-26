@@ -192,6 +192,18 @@ describe("CardIcons.markLeader", function()
 		expect(entry.gui.Size.X.Offset).toBeGreaterThanOrEqual(entry.name.Size.X.Offset)
 	end)
 
+	it("is as wide as a full row of icons, and closes up when the cards end with their round", function()
+		local leader = fighter("Bot3", "Sir Clucks")
+		local entry = leader.entry
+		local full = M.width(M.MAX_ICONS, 0)
+		CardIcons.markLeader(entry, leader.humanoid, true, 2, full)
+		expect(entry.gui.Size.X.Offset).toBeGreaterThanOrEqual(full)
+		CardIcons.markLeader(entry, leader.humanoid, true, 2, 0)
+		expect(entry.gui.Size.Y.Offset).toBe(M.marker(false, true).height)
+		expect(entry.gui.Enabled).toBe(true)
+		expect(entry.name.Text).toBe("Sir Clucks")
+	end)
+
 	it("follows a win, and shows a bot no dots", function()
 		local leader = fighter("Bot3", "Sir Clucks")
 		CardIcons.markLeader(leader.entry, leader.humanoid, true, 1, 30)
