@@ -12,7 +12,7 @@ CalloutRules.READ_SPEED = 14 -- characters a second; slower than subtitles (abou
 CalloutRules.STALE = 3 -- s a waiting callout may wait before it is dropped
 CalloutRules.STICKER_HEIGHT = 44 -- px at HUD scale 1
 CalloutRules.CROSSHAIR_CLEAR = 34 -- px kept free around the crosshair for the hitmarker's pop
-CalloutRules.EDGE = 8 -- px kept free at the screen's right edge
+CalloutRules.EDGE = 8 -- px kept free at the screen's right edge, or before a thumb button
 CalloutRules.POP = 1.35 -- a sticker pops in this much bigger, then settles
 
 -- Higher wins the one waiting slot.
@@ -155,15 +155,21 @@ function CalloutRules.place(event: string, fit: number, crosshair: number): (num
 	return 0.5, 0, UDim.new(0, top)
 end
 
--- `x` for a sticker that starts there, moved left if its `width` would run off the screen (`half` its width, px).
-function CalloutRules.slide(x: number, width: number, half: number): number
-	return math.min(x, half - CalloutRules.EDGE - width)
+-- `x` for a sticker that starts there, moved left if its `width` would run past its `room` (px).
+function CalloutRules.slide(x: number, width: number, room: number): number
+	return math.min(x, room - CalloutRules.EDGE - width)
 end
 
 -- How far right of the centre (px) a sticker between `top` and `bottom` may reach: `half` the screen, or the first of
 -- the thumb `buttons` beside it. All in the sticker's own layer.
-function CalloutRules.room(half: number, _buttons: { Rect }, _top: number, _bottom: number): number
-	return half
+function CalloutRules.room(half: number, buttons: { Rect }, top: number, bottom: number): number
+	local room = half
+	for _, button in buttons do
+		if button.Min.Y < bottom and button.Max.Y > top then
+			room = math.min(room, button.Min.X - half)
+		end
+	end
+	return room
 end
 
 -- How long a line stays up: long enough to read it.

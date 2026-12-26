@@ -35,7 +35,7 @@ local sticker: Frame? = nil
 local icon: TextLabel? = nil
 local caption: TextLabel? = nil
 local popScale: UIScale? = nil
-local sliding: RBXScriptConnection? = nil -- keeps a long line on the screen
+local sliding: { RBXScriptConnection } = {} -- keeps a long line on the screen and off the thumb buttons
 
 local function memeMode(): boolean
 	return Players.LocalPlayer:GetAttribute("SettingMemeMode") ~= 0
@@ -101,12 +101,36 @@ local function buildGui(): (Frame, TextLabel, TextLabel)
 	return frame, iconLabel, captionLabel
 end
 
+local function stopSliding()
+	for _, connection in sliding do
+		connection:Disconnect()
+	end
+	table.clear(sliding)
+end
+
+-- The thumb buttons' frame (Input/TouchControls), nil before it is built.
+local function thumbPad(): GuiObject?
+	local touch = Players.LocalPlayer.PlayerGui:FindFirstChild("TouchControls")
+	return touch and touch:FindFirstChild("Pad") :: GuiObject?
+end
+
+-- Where the buttons that show are, in the layer that starts at `origin`.
+local function thumbButtons(pad: GuiObject?, origin: Vector2): { Rect }
+	local rects = {}
+	if pad and pad.Visible then
+		for _, button in pad:GetChildren() do
+			if button:IsA("GuiButton") and button.Visible then
+				local at = button.AbsolutePosition - origin
+				table.insert(rects, Rect.new(at, at + button.AbsoluteSize))
+			end
+		end
+	end
+	return rects
+end
+
 local function showCaption(event: string, text: string)
 	local frame, iconLabel, captionLabel = buildGui()
-	if sliding then -- before the sticker changes, or the last pop-up's slide could move this one
-		sliding:Disconnect()
-		sliding = nil
-	end
+	stopSliding() -- before the sticker changes, or the last pop-up's slide could move this one
 	iconLabel.Text = Callouts.GLYPHS[CalloutRules.ICONS[event]] or ""
 	captionLabel.Text = text
 	-- Same fit as the HUD (HudModel.scale), so on a phone the sticker shrinks with the round pill and stays clear of
@@ -133,12 +157,19 @@ local function showCaption(event: string, text: string)
 			:Play()
 	end
 	if anchor == 0 then
+		local pad = thumbPad()
+		local bottom = top.Offset + CalloutRules.STICKER_HEIGHT * fit * CalloutRules.POP
 		-- The width is only known once the text is laid out (and translated).
 		local function slide()
 			local width = frame.AbsoluteSize.X / scale.Scale * fit -- settled, not mid-pop
-			frame.Position = UDim2.new(UDim.new(0.5, CalloutRules.slide(x, width, screen.AbsoluteSize.X / 2)), top)
+			local buttons = thumbButtons(pad, screen.AbsolutePosition)
+			local room = CalloutRules.room(screen.AbsoluteSize.X / 2, buttons, top.Offset, bottom)
+			frame.Position = UDim2.new(UDim.new(0.5, CalloutRules.slide(x, width, room)), top)
 		end
-		sliding = frame:GetPropertyChangedSignal("AbsoluteSize"):Connect(slide)
+		table.insert(sliding, frame:GetPropertyChangedSignal("AbsoluteSize"):Connect(slide))
+		if pad then -- the buttons go while you pick a card and come back after it
+			table.insert(sliding, pad:GetPropertyChangedSignal("Visible"):Connect(slide))
+		end
 		slide()
 	end
 end
@@ -199,11 +230,12 @@ function Callouts.stop()
 		task.cancel(timer)
 	end
 	showing, hideTimer = nil, nil
+	stopSliding()
 	local g = gui
 	if g then
 		g:Destroy()
 	end
-	gui, sticker, icon, caption, popScale, sliding = nil, nil, nil, nil, nil, nil -- Destroy disconnected it
+	gui, sticker, icon, caption, popScale = nil, nil, nil, nil, nil
 	state = CalloutRules.new()
 end
 
