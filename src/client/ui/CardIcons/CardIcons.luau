@@ -1,11 +1,12 @@
 --!strict
 -- Card icons over every player and the Leader crown (#17), look approved by shakoifish-dotcom on 2026-12-13
 -- (icons A, Leader A): a row of compact UiKit cards over the head, "x2" on repeats, "+n" past MAX_ICONS; the Leader
--- gets a gold crown (Aura Farmer) with win pips above the row, and an arrow at the screen edge while off screen.
+-- gets a gold crown (Aura Farmer) with win pips above the row, and their name in the same gold under it (#266, in
+-- place of an arrow at the screen edge).
 -- Rules in CardIconsModel (spec). One BillboardGui per player, fixed px size and MaxDistance, redrawn only when
--- that player's build or the Leader changes; the per-frame work is the one edge arrow.
+-- that player's build or the Leader changes; the per-frame work is fading the round timer.
 --   CardPicked    -> that player's build (a Curse is skipped: it lands on the Leader, not the picker)
---   LeaderChanged -> move the crown
+--   LeaderChanged -> move the crown and the gold name
 --   RoundState    -> a new match clears every build
 --   RoundWins     -> player attribute: the Leader's win pips
 
@@ -22,8 +23,6 @@ local Fighters = require(script.Parent.Parent.Parent.Fighters)
 local UiKit = require(script.Parent.Parent.UiKit)
 local HudModel = require(script.Parent.Parent.HudModel)
 local CardIconsModel = require(script.Parent.CardIconsModel)
-local KillFeedModel = require(script.Parent.Parent.KillFeed.KillFeedModel)
-local BuffRow = require(script.Parent.Parent.Parent.vfx.BuffRow)
 local CardArt = require(script.Parent.CardArt)
 
 local CardIcons = {}
@@ -32,22 +31,21 @@ local Colors = UiStyle.Colors
 local GOLD = UiStyle.rarity("Legendary").color
 local CROWN = Vector2.new(44, 30) -- px
 local PIP = 9 -- px
+local NAME = Vector2.new(CardIconsModel.width(CardIconsModel.MAX_ICONS, 0), 20) -- px, as wide as a full row of icons
 local HEAD_OFFSET = Vector3.new(0, 2.6, 0)
 
-type Entry = { gui: BillboardGui, row: Frame, crown: Frame? } -- crown built only while this player leads
+-- crown and name built only while this player leads
+export type Entry = { gui: BillboardGui, row: Frame, crown: Frame?, name: TextLabel? }
 export type Resolver = (userId: number) -> Model?
 
 type State = {
 	builds: { [number]: CardIconsModel.Build },
 	entries: { [number]: Entry },
 	leader: number?,
-	watched: number?, -- whose cards the spectator bar shows; kept after spectating ends
 	wins: { [number]: number },
 	lastRound: number?,
 	resolve: Resolver,
 	playerGui: Instance,
-	arrow: Frame,
-	arrowGui: ScreenGui,
 	pill: GuiObject?, -- the HUD's round timer, faded while icons are behind it
 	pillLooks: { [Instance]: { [string]: number } }, -- its parts' own transparencies, to fade from
 	pillFade: number, -- 0 shown to 1 faded, eased each frame
@@ -163,6 +161,40 @@ local function setPips(crown: Frame, wins: number?)
 	end
 end
 
+-- The name Roblox's own tag over `humanoid` shows, in gold and under the crown.
+local function goldName(parent: Instance, humanoid: Humanoid): TextLabel
+	local label = UiKit.number("Name", parent, 16)
+	label.AnchorPoint = Vector2.new(0.5, 0)
+	label.Position = UDim2.new(0.5, 0, 0, CROWN.Y + PIP + 5)
+	label.Size = UDim2.fromOffset(NAME.X, NAME.Y)
+	label.TextColor3 = GOLD
+	label.TextWrapped = false
+	local body = humanoid.Parent
+	label.Text = if humanoid.DisplayName == "" and body then body.Name else humanoid.DisplayName
+	if label.TextBounds.X > NAME.X then
+		label.TextSize = UiStyle.MinText
+	end
+	label.TextTruncate = Enum.TextTruncate.AtEnd -- after TextBounds, which is the cut text's once this is on
+	return label
+end
+
+-- While a fighter `leads`, their name is gold and Roblox's white tag, which can't be coloured, is hidden; the tag is
+-- back after. Their health bar stays. No `humanoid`: their body isn't here now, so ask again when it is.
+function CardIcons.markName(entry: Entry, humanoid: Humanoid?, leads: boolean)
+	if not leads and entry.name then
+		entry.name:Destroy()
+		entry.name = nil
+	elseif leads and humanoid and entry.name == nil then
+		entry.name = goldName(entry.gui, humanoid)
+	end
+	if humanoid and leads then
+		humanoid.NameDisplayDistance = 0 -- only Subject reads it
+		humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.Subject
+	elseif humanoid then
+		humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.Viewer
+	end
+end
+
 local function entryFor(s: State, userId: number): Entry?
 	-- Your own cards are in the HUD fan, and in first person (#60) a row over your head would sit above the camera.
 	if userId == Players.LocalPlayer.UserId then
@@ -202,7 +234,7 @@ local function entryFor(s: State, userId: number): Entry?
 	list.SortOrder = Enum.SortOrder.LayoutOrder
 	list.Parent = row
 	gui.Parent = s.playerGui -- not in a Folder: a respawn clears PlayerGui's Folders, ResetOnSpawn or not
-	local entry: Entry = { gui = gui, row = row, crown = nil }
+	local entry: Entry = { gui = gui, row = row, crown = nil, name = nil }
 	s.entries[userId] = entry
 	return entry
 end
@@ -256,24 +288,23 @@ local function redraw(s: State, userId: number)
 		entry.crown = crown
 		setPips(crown, s.wins[userId])
 		crown.Visible = true
-		local mark = s.arrow:FindFirstChild("Crown")
-		if mark and mark:IsA("Frame") then
-			setPips(mark, s.wins[userId]) -- the edge arrow shows the same crown
-		end
 	elseif entry.crown then
 		entry.crown:Destroy()
 		entry.crown = nil
 	end
-	local crownHeight = if isLeader then CROWN.Y + PIP + 8 else 0
-	entry.gui.Size = UDim2.fromOffset(width + 8, CardIconsModel.ICON.Y + crownHeight + 6)
+	local model = s.resolve(userId)
+	CardIcons.markName(entry, if model then model:FindFirstChildOfClass("Humanoid") else nil, isLeader)
+	local nameHeight = if entry.name then NAME.Y else 0
+	local height = CardIconsModel.ICON.Y + (if isLeader then CROWN.Y + PIP + 8 else 0) + nameHeight + 6
+	entry.gui.Size = UDim2.fromOffset(math.max(width, if entry.name then NAME.X else 0) + 8, height)
+	-- The name makes the billboard grow up only: down would put the icons over more of the Leader's body.
+	entry.gui.SizeOffset = Vector2.new(0, nameHeight / 2 / height)
 	entry.gui.Enabled = icons > 0 or isLeader
 end
 
 -- The same row in another frame (the spectator bar, #19); nil clears it. The frame brings its own layout.
 function CardIcons.drawInto(row: Frame, userId: number?)
-	local s = current()
-	s.watched = userId
-	drawRow(s, userId or 0, row)
+	drawRow(current(), userId or 0, row)
 end
 
 function CardIcons.onCardPicked(payload: Types.CardPickedPayload)
@@ -337,47 +368,6 @@ function CardIcons.setResolver(resolve: Resolver)
 	current().resolve = resolve
 end
 
-local function buildArrow(parent: Instance): (ScreenGui, Frame)
-	local gui = Instance.new("ScreenGui")
-	gui.Name = "LeaderArrow"
-	gui.ResetOnSpawn = false
-	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
-	gui.DisplayOrder = 5
-	local arrow = Instance.new("Frame")
-	arrow.Name = "Arrow"
-	arrow.BackgroundTransparency = 1
-	arrow.AnchorPoint = Vector2.new(0.5, 0.5)
-	arrow.Size = UDim2.fromOffset(46, 46)
-	arrow.Visible = false
-	local disc = Instance.new("Frame")
-	disc.Name = "Disc"
-	disc.BackgroundColor3 = GOLD
-	disc.Size = UDim2.fromScale(1, 1)
-	corner(disc, UDim.new(0.5, 0))
-	stroke(disc, 3)
-	disc.Parent = arrow
-	local tip = Instance.new("Frame")
-	tip.Name = "Tip"
-	tip.BackgroundColor3 = GOLD
-	tip.AnchorPoint = Vector2.new(0.5, 0.5)
-	tip.Position = UDim2.fromScale(1, 0.5)
-	tip.Size = UDim2.fromOffset(18, 18)
-	tip.Rotation = 45
-	tip.ZIndex = 0
-	stroke(tip, 3)
-	tip.Parent = arrow
-	local mark = buildCrown(arrow)
-	mark.Visible = true
-	mark.Position = UDim2.fromScale(0.5, 0.5)
-	mark.AnchorPoint = Vector2.new(0.5, 0.5)
-	local scale = Instance.new("UIScale")
-	scale.Scale = 0.6
-	scale.Parent = mark
-	arrow.Parent = gui
-	gui.Parent = parent
-	return gui, arrow
-end
-
 local FADE_SPEED = 8 -- per second, so the timer eases out in about a tenth of a second
 local LOOKS = table.freeze({
 	Frame = { "BackgroundTransparency" },
@@ -430,7 +420,7 @@ local function updatePill(s: State, camera: Camera, dt: number)
 			local distance = (camera.CFrame.Position - head.Position).Magnitude
 			if onScreen and distance <= CardIconsModel.MAX_DISTANCE then
 				local size = entry.gui.AbsoluteSize
-				local topLeft = Vector2.new(point.X, point.Y) - size / 2
+				local topLeft = Vector2.new(point.X, point.Y) - size * (Vector2.new(0.5, 0.5) + entry.gui.SizeOffset)
 				if CardIconsModel.overlaps(rect, topLeft, size) then
 					hidden = true
 					break
@@ -451,106 +441,19 @@ local function updatePill(s: State, camera: Camera, dt: number)
 	end
 end
 
--- What the Leader arrow must not sit under, in the arrow's layer: the HP bar, the owned cards, the round timer, the
--- kill feed and the buff icons by the bar. `origin`: that layer's place.
-function CardIcons.hudBoxes(playerGui: Instance, origin: Vector2): { CardIconsModel.Rect }
-	local boxes = {}
-	local function add(piece: Instance?)
-		if piece and piece:IsA("GuiObject") and piece.Visible then
-			table.insert(boxes, { position = piece.AbsolutePosition - origin, size = piece.AbsoluteSize })
-		end
-	end
-	local hud = playerGui:FindFirstChild("Hud")
-	local root = hud and hud:FindFirstChild("Root")
-	if root then -- Hud.luau's names
-		add(root:FindFirstChild("Vitals"))
-		add(root:FindFirstChild("RoundPill"))
-		local cards = root:FindFirstChild("OwnedCards")
-		if cards and cards:FindFirstChildWhichIsA("GuiObject") then -- no cards yet: nothing there
-			add(cards)
-		end
-	end
-	local feed = playerGui:FindFirstChild("KillFeed")
-	local lines = feed and feed:FindFirstChild("Lines")
-	if lines and lines:IsA("GuiObject") then
-		local shown = 0
-		for _, line in lines:GetChildren() do
-			shown += if line:IsA("GuiObject") then 1 else 0
-		end
-		if shown > 0 then -- its frame has room for more lines: all of it would push the arrow under the SWAP button
-			table.insert(boxes, {
-				position = lines.AbsolutePosition - origin,
-				size = Vector2.new(
-					lines.AbsoluteSize.X,
-					shown * (KillFeedModel.LINE_HEIGHT + KillFeedModel.LINE_GAP) - KillFeedModel.LINE_GAP
-				),
-			})
-		end
-	end
-	for _, name in BuffRow.ORDER do
-		local chip = playerGui:FindFirstChild(name)
-		add(chip and chip:FindFirstChild("Holder"))
-	end
-	return boxes
-end
-
-local function updateArrow(dt: number)
-	local s = state
-	if s == nil then
-		return
-	end
-	local view = Workspace.CurrentCamera
-	if view then
-		updatePill(s, view, dt)
-	end
-	local me = Players.LocalPlayer
-	local watched = if me:GetAttribute("Spectating") == true then s.watched else nil
-	local target = CardIconsModel.arrowTo(s.leader, me.UserId, watched)
-	local entry = if target then s.entries[target] else nil
-	local head = entry and entry.gui.Adornee
-	local camera = Workspace.CurrentCamera
-	if head == nil or not head:IsA("BasePart") or head.Parent == nil or camera == nil then
-		s.arrow.Visible = false
-		return
-	end
-	local layer = s.arrowGui
-	local edge, angle, onScreen =
-		CardIconsModel.leaderArrow(camera, head.Position + HEAD_OFFSET, layer.AbsolutePosition, layer.AbsoluteSize)
-	s.arrow.Visible = not onScreen
-	if not onScreen then
-		local last = Vector2.new(s.arrow.Position.X.Offset, s.arrow.Position.Y.Offset)
-		local at = CardIconsModel.clearOf(
-			edge,
-			layer.AbsoluteSize,
-			CardIcons.hudBoxes(s.playerGui, layer.AbsolutePosition),
-			last
-		)
-		s.arrow.Position = UDim2.fromOffset(at.X, at.Y)
-		local tip = s.arrow:FindFirstChild("Tip")
-		if tip and tip:IsA("Frame") then
-			local r = math.rad(angle)
-			tip.Position = UDim2.fromScale(0.5 + math.cos(r) * 0.55, 0.5 + math.sin(r) * 0.55)
-		end
-	end
-end
-
 function CardIcons.start()
 	if state then
 		return
 	end
 	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
-	local arrowGui, arrow = buildArrow(playerGui)
 	local s: State = {
 		builds = {},
 		entries = {},
 		leader = nil,
-		watched = nil,
 		wins = {},
 		lastRound = nil,
 		resolve = Fighters.find,
 		playerGui = playerGui,
-		arrow = arrow,
-		arrowGui = arrowGui,
 		pill = nil,
 		pillLooks = {},
 		pillFade = 0,
@@ -559,8 +462,19 @@ function CardIcons.start()
 		connections = {},
 	}
 	state = s
-	table.insert(s.connections, RunService.RenderStepped:Connect(updateArrow))
-	-- A respawned character gets its billboard back, and so does a Head that streams back in.
+	table.insert(
+		s.connections,
+		RunService.RenderStepped:Connect(function(dt)
+			local camera = Workspace.CurrentCamera
+			if camera then
+				updatePill(s, camera, dt)
+			end
+		end)
+	)
+	-- A respawned character gets its billboard back, and so does a Head that streams back in. The Humanoid has the name.
+	local function drawsWith(child: Instance): boolean
+		return child.Name == "Head" or child:IsA("Humanoid")
+	end
 	local function watchCharacter(player: Player, character: Model)
 		local userId = player.UserId
 		local watchers = s.watchers[userId]
@@ -568,7 +482,7 @@ function CardIcons.start()
 			watchers[3]:Disconnect() -- the last character's; slots 1 and 2 are the player's own
 		end
 		watchers[3] = character.ChildAdded:Connect(function(child)
-			if child.Name == "Head" and state == s then
+			if drawsWith(child) and state == s then
 				redraw(s, userId)
 			end
 		end)
@@ -605,10 +519,10 @@ function CardIcons.start()
 		watch(player)
 	end
 	table.insert(s.connections, Players.PlayerAdded:Connect(watch))
-	-- Each new bot body gets its row back, and so does one whose Head comes after it.
+	-- Each new bot body gets its row back, and so does one whose Head or Humanoid comes after it.
 	Fighters.watchBots(s.connections, function(id, body)
 		body.ChildAdded:Connect(function(child) -- goes with the body
-			if child.Name == "Head" and state == s then
+			if drawsWith(child) and state == s then
 				redraw(s, id)
 			end
 		end)

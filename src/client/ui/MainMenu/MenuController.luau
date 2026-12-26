@@ -101,7 +101,7 @@ end
 
 -- What the match draws all the time, over the world. These exist by now: the menu starts last (init.client.luau).
 function MenuController.showMatch(playerGui: Instance, visible: boolean)
-	for _, name in { "Hud", "HudEdge", "TouchControls", "KillFeed", "LeaderArrow", "BonkCallouts" } do
+	for _, name in { "Hud", "HudEdge", "TouchControls", "KillFeed", "BonkCallouts" } do
 		local gui = playerGui:FindFirstChild(name)
 		if gui and gui:IsA("ScreenGui") then
 			gui.Enabled = visible
