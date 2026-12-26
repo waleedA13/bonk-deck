@@ -136,29 +136,31 @@ describe("BotAim.aimPoint", function()
 		expect(BotAim.aimPoint(Vector3.zero, root, 2.11, PISTOL_RADIUS, blocked)).toBe(clear)
 	end)
 
-	-- Real Low cover (3.5 studs high) and real casts. Only the head of a skin shows over cover in front of it: a bot that
-	-- shot at the body would hit the cover forever, so it aims 0.9 above the root, as before #307. Cover the player only
-	-- leans on hides nothing, so the bot still aims under the neck.
+	-- Real Low cover (3 and 3.5 studs high) and real casts. Only the head of a skin shows over the highest cover in front
+	-- of it, and over a table (3) only a perfect shot reaches the body: a bot that aimed there would keep hitting the
+	-- cover, so it aims 0.9 above the root, as before #307. Cover the player only leans on hides nothing, so the bot still
+	-- aims under the neck.
 	it("aims over Low cover only when the cover is in front of the target", function()
 		local GROUND = Vector3.new(4000, 600, 4000) -- away from anything else in the place
 		local root = GROUND + Vector3.new(0, 3, 0)
 		local cover = Instance.new("Part")
 		cover.Anchored = true
-		cover.Size = Vector3.new(4, 3.5, 4)
 		cover.Parent = workspace
 		local params = RaycastParams.new()
 		params.FilterType = Enum.RaycastFilterType.Include
 		params.FilterDescendantsInstances = { cover }
 
-		-- the bot stands at -Z of the target; offsets are from the target to the cover's middle (half of it is 2 studs)
+		-- the bot stands at -Z of the target; x and z go from the target to the cover's middle (half of it is 2 studs)
 		local CASES = {
-			{ name = "in front", offset = Vector3.new(0, 1.75, -3.5), radius = PISTOL_RADIUS, over = true },
-			{ name = "behind", offset = Vector3.new(0, 1.75, 2.55), radius = CHICKEN_RADIUS, over = false },
-			{ name = "beside", offset = Vector3.new(2.62, 1.75, 0), radius = PISTOL_RADIUS, over = false },
+			{ name = "in front", top = 3.5, x = 0, z = -3, radius = PISTOL_RADIUS, over = true },
+			{ name = "in front, a table", top = 3, x = 0, z = -3, radius = PISTOL_RADIUS, over = true },
+			{ name = "behind", top = 3.5, x = 0, z = 2.55, radius = CHICKEN_RADIUS, over = false },
+			{ name = "beside", top = 3.5, x = 2.62, z = 0, radius = PISTOL_RADIUS, over = false },
 		}
 		local got, expected = {}, {}
 		for _, case in CASES do
-			cover.CFrame = CFrame.new(GROUND + case.offset)
+			cover.Size = Vector3.new(4, case.top, 4)
+			cover.CFrame = CFrame.new(GROUND + Vector3.new(case.x, case.top / 2, case.z))
 			for _, head in { 1.04, 0.92, 0.75 } do
 				for _, distance in { 10, 25 } do
 					local from = root + CHEST - Vector3.new(0, 0, distance)
@@ -173,6 +175,28 @@ describe("BotAim.aimPoint", function()
 		end
 		cover:Destroy()
 		expect(table.concat(got, "\n")).toBe(table.concat(expected, "\n"))
+	end)
+
+	it("asks for a clear path a little under the shot, up to where the shot meets the body", function()
+		local root = Vector3.new(0, 0, -20)
+		for _, radius in { PISTOL_RADIUS, CHICKEN_RADIUS } do
+			local asked: { Vector3 } = {}
+			local at = BotAim.aimPoint(CHEST, root, 0.75, radius, function(to: Vector3): boolean
+				table.insert(asked, to)
+				return true
+			end)
+			expect(#asked).toBe(1)
+			local reach = (at - CHEST).Magnitude - CombatConfig.HitboxRadius - radius
+			local low = (at - Vector3.new(0, AIM.CoverMargin, 0) - CHEST).Unit
+			expect((asked[1] - CHEST - low * reach).Magnitude < 1e-3).toBe(true)
+		end
+	end)
+
+	it("aims at the body without asking when the target is close enough to touch", function()
+		local at = BotAim.aimPoint(CHEST, Vector3.new(0, 0, -0.5), 0.75, PISTOL_RADIUS, function(_to: Vector3): boolean
+			return false
+		end)
+		expect((at - Vector3.new(0, 0, -0.5)).Magnitude < 1e-3).toBe(true)
 	end)
 
 	it("makes a dead-on shot a body shot on every skin, near and far", function()

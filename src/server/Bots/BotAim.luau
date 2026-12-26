@@ -53,9 +53,10 @@ end
 
 -- The point a bot standing at `from` aims at on a target (#307), from its root and its head's height above that: just
 -- under the neck, so a bot's normal shots are body shots on every skin. 0.9 above the root on the default body.
--- When Low cover in front hides the body and only the head shows, the bot aims at OverCover. `isClear` says whether a
--- shot of `radius` gets from `from` to a point. It is asked only up to where the shot meets the body, so cover the
--- target leans on, behind or beside it, doesn't count.
+-- When Low cover in front leaves no room for a shot at the body, the bot aims at OverCover. `isClear` says whether a shot
+-- of `radius` gets from `from` to a point. It is asked for a line that ends CoverMargin under the aim point, because a
+-- bot's shots spread, and only up to where the shot meets the body, so cover the target leans on, behind or beside it,
+-- doesn't count.
 function BotAim.aimPoint(
 	from: Vector3,
 	root: Vector3,
@@ -70,7 +71,8 @@ function BotAim.aimPoint(
 	end
 	local path = body - from
 	local flight = path.Magnitude - CombatConfig.HitboxRadius - radius
-	if flight <= 0 or isClear(from + path.Unit * flight) then
+	local low = path - Vector3.new(0, AIM.CoverMargin, 0)
+	if flight <= 0 or isClear(from + low.Unit * flight) then
 		return body
 	end
 	return root + Vector3.new(0, AIM.OverCover, 0)

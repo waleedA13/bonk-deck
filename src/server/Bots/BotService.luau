@@ -60,6 +60,7 @@ local SHOT_RADIUS = (function(): number
 	end
 	return widest
 end)()
+local MAX_CAST = 1024 -- studs: a longer Spherecast is an error, which would stop every bot's think for that frame
 
 type Shooter = CombatService.Shooter
 
@@ -554,7 +555,8 @@ end
 -- Room for a shot from `from` to `to`: a sphere as wide as the chunkiest projectile (or `radius`), so a bot never
 -- fires along a gap that only a thin ray gets through (the shot would hit the edge every time).
 local function clearShot(from: Vector3, to: Vector3, radius: number?): boolean
-	return workspace:Spherecast(from, radius or SHOT_RADIUS, to - from, rayParams) == nil
+	local path = to - from
+	return path.Magnitude <= MAX_CAST and workspace:Spherecast(from, radius or SHOT_RADIUS, path, rayParams) == nil
 end
 
 local function flat(v: Vector3): Vector3

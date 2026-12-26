@@ -20,6 +20,7 @@ return table.freeze({
 		HalfLifeSeconds = 1.2, -- the error halves its distance to the floor this often
 		UnderNeck = 0.15, -- studs under the target's head zone that bots aim at, so their shots are body shots
 		OverCover = 0.9, -- studs above the target's root that bots aim at when cover hides the body and not the head
+		CoverMargin = 0.5, -- studs of room a shot at the body needs over cover: bots' shots are never perfect
 		HitErrorDeg = 7, -- being hit throws the aim back out to this
 		TrackingLagSeconds = 0.2, -- bots aim where the target was this long ago, so strafing works
 		ViewRange = 110, -- studs: farther targets are ignored
