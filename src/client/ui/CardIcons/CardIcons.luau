@@ -6,8 +6,9 @@
 -- Rules in CardIconsModel (spec). One BillboardGui per player, fixed px size and MaxDistance, redrawn only when
 -- that player's build or the Leader changes; the per-frame work is fading the round timer.
 --   CardPicked    -> that player's build (a Curse is skipped: it lands on the Leader, not the picker)
+--   CardPlayed    -> the same, for a card played from the hand (#109)
 --   LeaderChanged -> move the crown and the gold name
---   RoundState    -> a new match clears every build
+--   RoundState    -> a new match clears every build; with hands on, the end of the round does
 --   RoundWins     -> player attribute: the Leader's win pips
 
 local Players = game:GetService("Players")
@@ -44,6 +45,8 @@ type State = {
 	builds: { [number]: CardIconsModel.Build },
 	entries: { [number]: Entry },
 	leader: number?,
+	watched: number?, -- whose cards the spectator bar shows; kept after spectating ends
+	watchedRow: Frame?, -- where it shows them, with hands on: played cards come and go while you watch
 	wins: { [number]: number },
 	lastRound: number?,
 	resolve: Resolver,
@@ -301,6 +304,9 @@ local function drawRow(s: State, userId: number, row: Frame): (number, number)
 end
 
 local function redraw(s: State, userId: number)
+	if s.watchedRow and s.watched == userId then
+		drawRow(s, userId, s.watchedRow)
+	end
 	local entry = entryFor(s, userId)
 	if entry == nil then
 		return
@@ -313,7 +319,10 @@ end
 
 -- The same row in another frame (the spectator bar, #19); nil clears it. The frame brings its own layout.
 function CardIcons.drawInto(row: Frame, userId: number?)
-	drawRow(current(), userId or 0, row)
+	local s = current()
+	s.watched = userId
+	s.watchedRow = if Config.Hands.Enabled then row else nil
+	drawRow(s, userId or 0, row)
 end
 
 function CardIcons.onCardPicked(payload: Types.CardPickedPayload)
@@ -346,13 +355,16 @@ function CardIcons.onRoundState(payload: Types.RoundStatePayload)
 	if typeof(payload) ~= "table" or typeof(payload.round) ~= "number" then
 		return
 	end
-	if HudModel.clearsHand(s.lastRound, payload.round) then
+	if CardIconsModel.clears(Config.Hands.Enabled, payload.phase, s.lastRound, payload.round) then
 		-- every billboard that shows something. Wins stay: the server resets RoundWins itself
 		local ids = {}
 		for id in s.entries do
 			table.insert(ids, id)
 		end
 		table.clear(s.builds)
+		if s.watchedRow then -- on its own: whoever you watched may have no entry any more
+			drawRow(s, s.watched or 0, s.watchedRow)
+		end
 		for _, id in ids do
 			if id < 0 and s.resolve(id) == nil then -- a bot that left with the last match
 				s.entries[id].gui:Destroy()
@@ -459,6 +471,8 @@ function CardIcons.start()
 		builds = {},
 		entries = {},
 		leader = nil,
+		watched = nil,
+		watchedRow = nil,
 		wins = {},
 		lastRound = nil,
 		resolve = Fighters.find,
@@ -559,6 +573,7 @@ function CardIcons.start()
 	-- Not in a task.spawn: these connect before start() returns, so before any other listener (see init.client).
 	local Remotes = require(ReplicatedStorage.Shared.Remotes)
 	table.insert(s.connections, Remotes.CardPicked.OnClientEvent:Connect(CardIcons.onCardPicked))
+	table.insert(s.connections, Remotes.CardPlayed.OnClientEvent:Connect(CardIcons.onCardPicked)) -- the same payload
 	table.insert(s.connections, Remotes.LeaderChanged.OnClientEvent:Connect(CardIcons.onLeaderChanged))
 end
 
@@ -568,8 +583,13 @@ function CardIcons.followRounds()
 	table.insert(current().connections, Remotes.RoundState.OnClientEvent:Connect(CardIcons.onRoundState))
 	-- Whoever joins as a match ends still gets its cards: the round on Workspace clears them in the lobby. Deferred, so
 	-- it comes after those queued events.
+	-- shortcut: hands on, a client that loads through a whole draft keeps the last round's cards until the next one;
+	-- CardPlayed would need its round number
 	task.defer(function()
-		CardIcons.onRoundState({ round = Workspace:GetAttribute("Round") } :: any)
+		CardIcons.onRoundState({
+			phase = Workspace:GetAttribute("RoundPhase"),
+			round = Workspace:GetAttribute("Round"),
+		} :: any)
 	end)
 end
 
