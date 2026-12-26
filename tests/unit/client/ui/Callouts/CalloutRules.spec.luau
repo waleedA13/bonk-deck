@@ -213,16 +213,18 @@ describe("CalloutRules.place", function()
 	it("puts the match win right of the map vote's countdown, clear of the title and both map cards", function()
 		local screens = table.clone(SCREENS)
 		table.insert(screens, { name = "4K", size = Vector2.new(3840, 2160), phone = false })
+		table.insert(screens, { name = "smallest phone", size = Vector2.new(568, 320), phone = true })
 		for _, screen in screens do
 			local area = screen.size - Vector2.new(0, BAR)
 			local fit = HudModel.scale(area)
 			local anchor, x, y = CalloutRules.place("MatchWin", fit, screen.size.Y / 2 - BAR)
 			local top = y.Scale * area.Y + y.Offset
 			expect(anchor).toBe(0)
-			-- MapVoteScreen's Timer: a circle 0.12 of the height, from its title's end (0.12) to its cards' top (0.24)
-			expect(x).toBeGreaterThan(0.06 * area.Y)
-			expect(top).toBeGreaterThan(0.12 * area.Y)
-			expect(top + CalloutRules.STICKER_HEIGHT * fit).toBeLessThan(0.24 * area.Y)
+			-- MapVoteScreen: the Timer's circle is 0.12 of the height, 7 px is its outline and the pop-up's. The title's
+			-- words end at about 0.115 and the tilted cards start at 0.2427; on a phone the outlines may touch the card.
+			expect(x).toBeGreaterThan(0.06 * area.Y + 7)
+			expect(top).toBeGreaterThan(0.115 * area.Y)
+			expect(top + CalloutRules.STICKER_HEIGHT * fit).toBeLessThan(0.2427 * area.Y)
 		end
 	end)
 
