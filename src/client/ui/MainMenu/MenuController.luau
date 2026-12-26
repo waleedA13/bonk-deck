@@ -205,21 +205,22 @@ local function newMenuButton(parent: Instance): ScreenGui
 end
 
 -- The Practice Range (#24) opens through that tab's Range.RangeEntry module. It ships in its own PR, so it is
--- looked up, not required. #135: a player has no body until PLAY, so until both the module and the server's
--- `OpenPracticeRange` remote are in the game the card stays locked (SOON) rather than closing the menu onto nothing.
-local function rangeEntry(): ModuleScript?
+-- looked up, not required. #135: a player has no body until PLAY, so until the module and the server's
+-- `OpenPracticeRange` remote (`event`) are in the game, and the server says this experience has a range place
+-- (`PracticeRangeOpen`), the card stays locked (SOON) rather than closing the menu onto nothing.
+function MenuController.rangeEntry(event: unknown): ModuleScript?
 	local client = script.Parent.Parent.Parent
 	local range = client:FindFirstChild("Range")
 	local entry = range and range:FindFirstChild("RangeEntry")
-	local event = (Remotes :: any).OpenPracticeRange
-	if entry and entry:IsA("ModuleScript") and typeof(event) == "Instance" and event:IsA("RemoteEvent") then
+	local open = Workspace:GetAttribute("PracticeRangeOpen") == true
+	if open and entry and entry:IsA("ModuleScript") and typeof(event) == "Instance" and event:IsA("RemoteEvent") then
 		return entry
 	end
 	return nil
 end
 
 local function openRange()
-	local entry = rangeEntry()
+	local entry = MenuController.rangeEntry((Remotes :: any).OpenPracticeRange)
 	if entry then
 		(require :: any)(entry).open()
 	end
@@ -336,14 +337,14 @@ local function followSkin(m: MainMenu.Menu)
 	table.insert(connections, player:GetAttributeChangedSignal("EquippedSkin"):Connect(update))
 end
 
--- Each mode card with `newUntil` wears NEW while that Player attribute is not true (#24 sets SeenWarmup).
-local function followNewModes(m: MainMenu.Menu)
-	local player = Players.LocalPlayer
+-- Each mode card with `newUntil` wears NEW while that Player attribute is false (#24 sets SeenWarmup). Unset means
+-- the save is still loading, so no tag yet.
+function MenuController.followNewModes(m: MainMenu.Menu, player: Instance)
 	for _, mode in MenuModel.MODES do
 		local attribute = mode.newUntil
 		if attribute then
 			local function update()
-				MainMenu.setModeNew(m, mode.id, player:GetAttribute(attribute) ~= true)
+				MainMenu.setModeNew(m, mode.id, player:GetAttribute(attribute) == false)
 			end
 			update()
 			table.insert(connections, player:GetAttributeChangedSignal(attribute):Connect(update))
@@ -398,11 +399,12 @@ function MenuController.start()
 	end
 	local player = Players.LocalPlayer
 	MenuMotion.reduced = GuiService.ReducedMotionEnabled
-	local modes = MenuModel.withLocked(MenuModel.MODES, { PracticeRange = rangeEntry() == nil })
+	local event = (Remotes :: any).OpenPracticeRange
+	local modes = MenuModel.withLocked(MenuModel.MODES, { PracticeRange = MenuController.rangeEntry(event) == nil })
 	local m = MainMenu.new(player:WaitForChild("PlayerGui"), modes, {
 		play = function(modeId: string)
 			if modeId == "PracticeRange" then
-				if rangeEntry() then -- a locked card can't be pressed; this keeps the menu open if it ever is
+				if MenuController.rangeEntry(event) then -- a locked card can't be pressed; this keeps the menu open if it ever is
 					MenuController.close()
 					openRange()
 				end
@@ -472,7 +474,7 @@ function MenuController.start()
 	MenuSounds.start()
 	followSettings(m)
 	MenuController.followTheme(m.gui)
-	followNewModes(m)
+	MenuController.followNewModes(m, player)
 	followSkin(m)
 
 	local function fit()
