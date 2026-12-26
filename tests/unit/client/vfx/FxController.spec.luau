@@ -1,0 +1,113 @@
+--!strict
+-- What a HitLanded sets off. A test server has no LocalPlayer, so onHitLanded throws at the first piece that needs one:
+-- what is checked here has to come before that.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
+
+local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local FxController = require(StarterPlayer.StarterPlayerScripts.Client.vfx.FxController)
+local ShieldPopFx = require(StarterPlayer.StarterPlayerScripts.Client.vfx.ShieldPopFx)
+
+local describe = JestGlobals.describe
+local it = JestGlobals.it
+local expect = JestGlobals.expect
+local beforeEach = JestGlobals.beforeEach
+local afterEach = JestGlobals.afterEach
+
+local BOT = -715 -- no other spec's bot
+
+describe("FxController.onHitLanded and card shields", function()
+	local bots: Folder
+	local body: Model
+
+	beforeEach(function()
+		bots = Instance.new("Folder")
+		bots.Name = "Bots"
+		body = Instance.new("Model")
+		body:SetAttribute("BotId", BOT)
+		local root = Instance.new("Part")
+		root.Name = "HumanoidRootPart"
+		root.Anchored = true
+		root.Parent = body
+		body.PrimaryPart = root
+		body.Parent = bots
+		bots.Parent = workspace
+	end)
+	afterEach(function()
+		ShieldPopFx.clear(body)
+		bots:Destroy()
+	end)
+
+	local function hit(shieldLeft: number?)
+		pcall(
+			FxController.onHitLanded,
+			{
+				shotId = 1,
+				attacker = -716,
+				victim = BOT,
+				weaponId = "StarterPistol",
+				position = Vector3.new(0, 1, 0),
+				shieldLeft = shieldLeft,
+			} :: any
+		)
+	end
+
+	it("shows the shield of whoever was hit, and ends it on the hit that breaks it", function()
+		hit(18)
+		expect(ShieldPopFx.shieldLeft(body)).toBe(18)
+		hit(6)
+		expect(ShieldPopFx.shieldLeft(body)).toBe(6)
+		hit(0)
+		expect(ShieldPopFx.isActive(body)).toBe(false)
+	end)
+
+	it("breaks a shield nobody saw before, when one hit takes all of it", function()
+		hit(0)
+		local root = body:FindFirstChild("HumanoidRootPart") :: Instance
+		expect(root:FindFirstChild("ShieldPopFxBreak")).never.toBeNil()
+	end)
+
+	it("shows nothing on a body without a shield", function()
+		hit(nil)
+		expect(ShieldPopFx.isActive(body)).toBe(false)
+	end)
+end)
+
+describe("FxController.showShield", function()
+	local gui: Folder
+	local body: Model
+
+	beforeEach(function()
+		gui = Instance.new("Folder")
+		body = Instance.new("Model")
+		local root = Instance.new("Part")
+		root.Name = "HumanoidRootPart"
+		root.Anchored = true
+		root.Parent = body
+		body.Parent = workspace
+	end)
+	afterEach(function()
+		ShieldPopFx.clear(body)
+		body:Destroy()
+		gui:Destroy()
+	end)
+
+	it("puts your shield's number on screen in a round, and takes it away after it", function()
+		FxController.showShield(body, 30, true, gui)
+		expect(ShieldPopFx.chipText(gui)).toBe("+30")
+		FxController.showShield(body, 30, false, gui)
+		expect(ShieldPopFx.chipText(gui)).toBeNil()
+	end)
+
+	it("leaves a loss to the hit, which knows where it landed", function()
+		FxController.showShield(body, 30, true, gui)
+		FxController.showShield(body, 12, true, gui)
+		expect(ShieldPopFx.shieldLeft(body)).toBe(30)
+	end)
+
+	it("shows nothing without a shield", function()
+		FxController.showShield(body, 0, true, gui)
+		FxController.showShield(body, nil, true, gui)
+		expect(ShieldPopFx.isActive(body)).toBe(false)
+	end)
+end)
