@@ -30,7 +30,9 @@ end
 -- the dodge spin and the slow fall's share (1st copy only) or the weapon (1 for the 1st copy only, #177). 0 means this copy adds nothing through this effect.
 -- `heldWeapon` (#105): the weapon in slot 2, "" for none, as in the Player attribute `CardWeapon`. A hand can hold a
 -- weapon card again after the other one replaced it, so there the weapon held decides, not the copies.
-function Stacking.gain(effect: CardTypes.Effect, copy: number, heldWeapon: string?): number
+-- `winsBehind` (#105, #205): the player's round wins behind the Leader; 0 makes an underdog bonus worth nothing. nil:
+-- not known (a draft pick lasts for later rounds too).
+function Stacking.gain(effect: CardTypes.Effect, copy: number, heldWeapon: string?, winsBehind: number?): number
 	local weight = Stacking.copyWeight(copy)
 	if effect.kind == "stat" then
 		return if effect.add then effect.add * weight else ((effect.mul or 1) - 1) * weight
@@ -49,7 +51,7 @@ function Stacking.gain(effect: CardTypes.Effect, copy: number, heldWeapon: strin
 	elseif effect.kind == "lastTwo" then
 		return effect.bonus * weight
 	elseif effect.kind == "underdog" then
-		return if copy == 1 then effect.bonus else 0
+		return if copy == 1 and winsBehind ~= 0 then effect.bonus else 0
 	elseif effect.kind == "glide" then
 		return if copy == 1 then effect.fallSpeedCut else 0
 	elseif effect.kind == "weapon" then
@@ -66,13 +68,18 @@ end
 
 -- True when one more copy of `card` would change nothing for a player who already has `ownedCopies` of it, so the
 -- draft (#16) doesn't offer it. Curse cards always do something: they land on the Leader.
--- `heldWeapon`: as in `gain`.
-function Stacking.wouldAddNothing(card: CardTypes.Card, ownedCopies: number, heldWeapon: string?): boolean
+-- `heldWeapon`, `winsBehind`: as in `gain`.
+function Stacking.wouldAddNothing(
+	card: CardTypes.Card,
+	ownedCopies: number,
+	heldWeapon: string?,
+	winsBehind: number?
+): boolean
 	if card.type ~= "Upgrade" then
 		return false
 	end
 	for _, effect in card.effects do
-		if Stacking.gain(effect, ownedCopies + 1, heldWeapon) ~= 0 then
+		if Stacking.gain(effect, ownedCopies + 1, heldWeapon, winsBehind) ~= 0 then
 			return false
 		end
 	end

@@ -229,6 +229,25 @@ return table.freeze({
 	-- refused pick changes nothing and gets no reply, so the picker snaps back to `EquippedSkin`.
 	EquipSkin = remoteEvent("EquipSkin"),
 
+	-- Practice Range (#24) --------------------------------------------------------------------------------------
+
+	-- Client to server: nothing. "Take me to the Practice Range" (the main menu's Practice Range card,
+	-- Range.RangeEntry.open). The server allows two a second, refuses anything sent with it, ignores it while a
+	-- teleport is on its way, and refuses it while the range place isn't made (NotReady) or the player pressed PLAY
+	-- (InMatch: in the match or waiting for a seat). Then it teleports the player alone to a new reserved range
+	-- server. Only the main place listens.
+	OpenPracticeRange = remoteEvent("OpenPracticeRange"),
+
+	-- Client to server: nothing. "Take me back to the main menu" (the range's exit pad, Range.RangeEntry.leave). The
+	-- same checks, then a teleport to the experience's start place. Only the range place listens.
+	LeavePracticeRange = remoteEvent("LeavePracticeRange"),
+
+	-- Server to ONE client: (Types.RangeTeleportFailedPayload). The teleport that player asked for won't happen:
+	-- refused (NotReady, InMatch) or failed after the server's retries (Failed). The main menu opens again (unless
+	-- the player is in a match by then); in the range the player stays and can use the exit again. Spam, bad payloads
+	-- and repeats while a teleport is on its way get no answer. Clients never fire it.
+	RangeTeleportFailed = remoteEvent("RangeTeleportFailed"),
+
 	-- Hands (#105) -----------------------------------------------------------------------------------------------
 
 	-- Client to server: (Types.PlayCardPayload). "I play this card from my hand." The server drops it while
@@ -238,10 +257,13 @@ return table.freeze({
 	PlayCard = remoteEvent("PlayCard"),
 
 	-- Server to ONE client: (Types.HandStatePayload). That player's whole hand after a deal, a play and a refused
-	-- play. Never fired to all clients: hands are private. Clients never fire it.
+	-- play, and an empty one when the match ends or they leave it. Deals come as round 1 starts and as each phase
+	-- between rounds starts; for someone who joins or comes back mid-match, as their next round starts. Never fired to
+	-- all clients: hands are private. Clients never fire it.
 	HandState = remoteEvent("HandState"),
 
 	-- Server to all clients: (Types.CardPlayedPayload). A player played a card, so clients can show it over them.
-	-- Clients never fire it.
+	-- It lasts until the round ends. Sent again under a bot's id when it takes the player's slot, and to a player who
+	-- joins the server for each card already played this round. Clients never fire it.
 	CardPlayed = remoteEvent("CardPlayed"),
 })

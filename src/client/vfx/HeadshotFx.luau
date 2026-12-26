@@ -26,6 +26,7 @@ HeadshotFx.MIN_TEXT = 35 -- px: the number's height on screen is clamped to this
 HeadshotFx.MAX_TEXT = 45
 HeadshotFx.MAX_DISTANCE = 130 -- studs
 HeadshotFx.INSIDE = 1.5 -- studs: a camera this close to the head is looking out of it
+HeadshotFx.SHORT_SCREEN = 500 -- px: views shorter than this (phones) get the wide sparks and the badge's own place
 HeadshotFx.LIFE = 0.66 -- s, the number's whole cue
 -- How far the longest spark may reach on screen, as a share of the view's height. The least, before SPARK_SIZE, is for
 -- your own hits, so they show past the X from across the map.
@@ -33,6 +34,9 @@ HeadshotFx.SPARK_SIZE = 1.5 -- times life size: compared in Studio at 15, 40 and
 HeadshotFx.SPARK_MAX = 0.32
 HeadshotFx.SPARK_MIN = 0.165
 HeadshotFx.SPARK_MIN_PX = 80 -- the least stops growing here: the X is no bigger on a tall screen
+-- On a short screen (seen on the Galaxy A06): the sparks above were as big at 35 studs as at 12 and hid the target.
+HeadshotFx.SHORT_SPARK_SIZE = 1.2
+HeadshotFx.SHORT_SPARK_MIN = 0.12
 
 -- Pixels a stud covers `depth` studs in front of the camera.
 local function pxPerStud(viewportY: number, depth: number, fov: number): number
@@ -40,14 +44,18 @@ local function pxPerStud(viewportY: number, depth: number, fov: number): number
 end
 
 -- How many times bigger than life to draw the sparks, so they never fill the screen up close and, for your own hits
--- (`mine`), always show from across the map. In between, and for hits you only watch, they are SPARK_SIZE.
+-- (`mine`), always show from across the map. In between, and for hits you only watch, they are SPARK_SIZE (or
+-- SHORT_SPARK_SIZE).
 function HeadshotFx.sparkScale(viewportY: number, depth: number, fov: number, mine: boolean): number
 	if not (depth > 0 and viewportY > 0) or depth == math.huge then
 		return 1
 	end
 	local px = CombatFx.SPARK_REACH * pxPerStud(viewportY, depth, fov)
-	local least = if mine then math.min(HeadshotFx.SPARK_MIN * viewportY, HeadshotFx.SPARK_MIN_PX) else 0
-	return math.min(math.max(px, least) * HeadshotFx.SPARK_SIZE, HeadshotFx.SPARK_MAX * viewportY) / px
+	local short = viewportY < HeadshotFx.SHORT_SCREEN
+	local size = if short then HeadshotFx.SHORT_SPARK_SIZE else HeadshotFx.SPARK_SIZE
+	local share = if short then HeadshotFx.SHORT_SPARK_MIN else HeadshotFx.SPARK_MIN
+	local least = if mine then math.min(share * viewportY, HeadshotFx.SPARK_MIN_PX) else 0
+	return math.min(math.max(px, least) * size, HeadshotFx.SPARK_MAX * viewportY) / px
 end
 
 type Slot = {
@@ -183,7 +191,8 @@ end
 
 local S, D = Enum.EasingStyle, Enum.EasingDirection
 
--- Pops `number`, the shooter's damage text, just right of `character`'s Head, under the sparks. Returns whether it shows.
+-- Pops `number`, the shooter's damage text, just right of `character`'s Head. Returns whether it shows.
+-- shortcut: on a short screen the wide sparks' right wing crosses it for 0.17 s, move it once the server sends `damage`.
 function HeadshotFx.number(character: Model, number: string): boolean
 	local head = character:FindFirstChild("Head")
 	local camera = Workspace.CurrentCamera
@@ -273,9 +282,11 @@ function HeadshotFx.sparks(character: Model, mine: boolean): boolean
 	end
 	local from = camera.CFrame.Position
 	local depth = (head.Position - from):Dot(camera.CFrame.LookVector)
-	local scale = HeadshotFx.sparkScale(camera.ViewportSize.Y, depth, camera.FieldOfView, mine)
+	local height = camera.ViewportSize.Y
+	local scale = HeadshotFx.sparkScale(height, depth, camera.FieldOfView, mine)
 	local top = head.Position + Vector3.new(0, 0.4 * head.Size.Y, 0) -- just under the crown, so the star overlaps it
-	return CombatFx.playHeadshot(top, mine, from, GuiService.ReducedMotionEnabled, scale)
+	local wide = height < HeadshotFx.SHORT_SCREEN
+	return CombatFx.playHeadshot(top, mine, from, GuiService.ReducedMotionEnabled, scale, wide)
 end
 
 function HeadshotFx.reset()
