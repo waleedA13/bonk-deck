@@ -297,7 +297,7 @@ local Recipes: { [string]: Recipe } = {
 			streak("Ink", UiStyle.Colors.Ink, 6, 0.85, -3.1),
 		},
 	} :: Recipe,
-	-- A headshot (#115): eight hot sparks shoot up off the head from a small white star. They light about 1.4% of the
+	-- A headshot (#115): eight hot sparks shoot up off the head from a small white star. They light about 1.5% of the
 	-- screen at most, far under what counts as a flash for the seizure rule, so every headshot gets them.
 	Headshot = {
 		life = 0.25,
