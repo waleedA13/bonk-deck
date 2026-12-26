@@ -278,7 +278,7 @@ describe("HudModel.popBox", function()
 		end
 	end)
 
-	it("stays clear of the touch buttons, but for DODGE's rim on the smallest phone", function()
+	it("stays clear of the touch buttons, but for DODGE's and the aim button's rim on the smallest phone", function()
 		for _, safe in SAFE do
 			local box = HudModel.popBox(safe)
 			local buttons = TouchLayout.compute(safe, { left = 0, top = 0, right = 0, bottom = 0 })
@@ -286,9 +286,9 @@ describe("HudModel.popBox", function()
 				local b = buttons[id]
 				local under = box.Max.Y - (b.center.Y - b.size / 2)
 				if under > 0 and box.Max.X - (b.center.X - b.size / 2) > 0.01 then
-					expect(id).toBe("Dodge")
+					expect(id == "Dodge" or id == "Aim").toBe(true)
 					expect(safe.X).toBe(568)
-					expect(under).toBeLessThan(7)
+					expect(under).toBeLessThanOrEqual(6)
 				end
 			end
 		end

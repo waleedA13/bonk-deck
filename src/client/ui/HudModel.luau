@@ -299,7 +299,7 @@ local POP_MIN = 141 -- px: the card pop's shortest, so its text boxes (a tenth o
 -- Where the card pop draws, in px of the safe area: beside the crosshair, level with it. A phone has no room there
 -- (it covered the round timer and the weapon strip), so it goes top right, beside the timer and above DODGE, over
 -- the kill feed for its second: shorter, but as wide as before, so the effect line still fits. shortcut: on a 568x320 phone it still touches
--- DODGE's rim by 6 px; shorter would cut its words.
+-- the rim of DODGE and the sniper's aim button (#313) by 6 px; shorter would cut its words.
 function HudModel.popBox(safeArea: Vector2): Rect
 	local s, sizes = HudModel.scale(safeArea), HudModel.Sizes
 	local margin, width, height = sizes.Margin * s, sizes.Pop.X * s, sizes.Pop.Y * s
