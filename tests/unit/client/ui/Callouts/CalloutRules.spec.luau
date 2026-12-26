@@ -229,8 +229,8 @@ describe("CalloutRules.place", function()
 				if screen.phone then
 					local area = screen.size - Vector2.new(0, BAR)
 					for count = 3, DraftModel.MAX_OFFERS do
-						local card, gap = DraftModel.place(count, area)
-						local cardsEnd = DraftModel.MARGIN + card.X * count + gap * (count - 1)
+						local card, gap, _, _, left = DraftModel.place(count, area)
+						local cardsEnd = left + card.X * count + gap * (count - 1)
 						for _, event in { "RoundWin", "RoundNoWinner", "LeaderDown" } do
 							local anchor, x = CalloutRules.place(event, HudModel.scale(area), screen.size.Y / 2 - BAR)
 							expect(anchor).toBe(0)
