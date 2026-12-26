@@ -72,3 +72,42 @@ describe("FxController.onHitLanded and card shields", function()
 		expect(ShieldPopFx.isActive(body)).toBe(false)
 	end)
 end)
+
+describe("FxController.showShield", function()
+	local gui: Folder
+	local body: Model
+
+	beforeEach(function()
+		gui = Instance.new("Folder")
+		body = Instance.new("Model")
+		local root = Instance.new("Part")
+		root.Name = "HumanoidRootPart"
+		root.Anchored = true
+		root.Parent = body
+		body.Parent = workspace
+	end)
+	afterEach(function()
+		ShieldPopFx.clear(body)
+		body:Destroy()
+		gui:Destroy()
+	end)
+
+	it("puts your shield's number on screen in a round, and takes it away after it", function()
+		FxController.showShield(body, 30, true, gui)
+		expect(ShieldPopFx.chipText(gui)).toBe("+30")
+		FxController.showShield(body, 30, false, gui)
+		expect(ShieldPopFx.chipText(gui)).toBeNil()
+	end)
+
+	it("leaves a loss to the hit, which knows where it landed", function()
+		FxController.showShield(body, 30, true, gui)
+		FxController.showShield(body, 12, true, gui)
+		expect(ShieldPopFx.shieldLeft(body)).toBe(30)
+	end)
+
+	it("shows nothing without a shield", function()
+		FxController.showShield(body, 0, true, gui)
+		FxController.showShield(body, nil, true, gui)
+		expect(ShieldPopFx.isActive(body)).toBe(false)
+	end)
+end)
