@@ -8,6 +8,7 @@ local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local Cards = require(ReplicatedStorage.Shared.Cards)
 local CardText = require(ReplicatedStorage.Shared.Cards.CardText)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local HudModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.HudModel)
 local CardBarModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.CardBar.CardBarModel)
 local TouchLayout = require(StarterPlayer.StarterPlayerScripts.Client.Input.TouchLayout)
 
@@ -185,7 +186,12 @@ describe("CardBarModel.value", function()
 	end)
 
 	it("shows each pack card's number on a stacked card (#205)", function()
-		local values: { [string]: string } = { SnackBreak = "+3", MainCharacterEnergy = "+35%", UnderdogArc = "+15%" }
+		local values: { [string]: string } = {
+			SnackBreak = "+3",
+			MainCharacterEnergy = "+35%",
+			UnderdogArc = "+15%",
+			GravityIsOptional = "-75%",
+		}
 		for id, value in values do
 			local card = Cards.get(id)
 			assert(card, `{id} is missing from the catalog`)
@@ -234,6 +240,112 @@ describe("CardBarModel.stripValue", function()
 	end)
 end)
 
+describe("CardBarModel.giveBack", function()
+	it("goes back to a refused card", function()
+		local hand = CardBarModel.new({ "A", "B", "C" })
+		CardBarModel.use(hand)
+		CardBarModel.setHand(hand, { "A", "B", "C" })
+		expect(hand.ids[hand.selected]).toBe("B")
+		expect(CardBarModel.giveBack(hand, "A")).toBe(true) -- so the bar says why above this card
+		expect(hand.ids[hand.selected]).toBe("A")
+	end)
+
+	it("goes back after a second card was used without switching", function()
+		local hand = CardBarModel.new({ "A", "B", "C" })
+		CardBarModel.use(hand)
+		CardBarModel.use(hand)
+		CardBarModel.setHand(hand, { "A", "C" })
+		CardBarModel.giveBack(hand, "A")
+		expect(hand.ids[hand.selected]).toBe("A")
+	end)
+
+	it("goes back to the character card", function()
+		local hand = CardBarModel.new({ "A", "B" }, "Hero")
+		CardBarModel.use(hand)
+		CardBarModel.setHand(hand, { "A", "B" }, "Hero")
+		CardBarModel.giveBack(hand, "Hero")
+		expect(hand.selected).toBe(1)
+	end)
+
+	it("stays when you switched since, by wheel, key or tap", function()
+		local switches: { (CardBarModel.Hand) -> () } = {
+			function(hand)
+				CardBarModel.scroll(hand, 1)
+			end,
+			function(hand)
+				CardBarModel.select(hand, 2)
+			end,
+			function(hand)
+				CardBarModel.tap(hand, 2)
+			end,
+		}
+		for _, switch in switches do
+			local hand = CardBarModel.new({ "A", "B", "C" })
+			CardBarModel.use(hand)
+			switch(hand)
+			CardBarModel.setHand(hand, { "A", "B", "C" })
+			expect(CardBarModel.giveBack(hand, "A")).toBe(false) -- the reason isn't about the raised card
+			expect(hand.ids[hand.selected]).toBe("C")
+		end
+	end)
+
+	it("counts the switch from that card's own use", function()
+		local hand = CardBarModel.new({ "A", "B", "C" })
+		CardBarModel.use(hand)
+		CardBarModel.scroll(hand, 1)
+		CardBarModel.use(hand) -- C, after the switch
+		CardBarModel.setHand(hand, { "A", "B" })
+		CardBarModel.giveBack(hand, "A")
+		expect(hand.ids[hand.selected]).toBe("B")
+	end)
+
+	it("doesn't count a key for the card you are on already", function()
+		local hand = CardBarModel.new({ "A", "B" })
+		CardBarModel.use(hand)
+		CardBarModel.select(hand, 1)
+		CardBarModel.scroll(hand, 1) -- one card left: nowhere to go
+		CardBarModel.setHand(hand, { "A", "B" })
+		CardBarModel.giveBack(hand, "A")
+		expect(hand.ids[hand.selected]).toBe("A")
+	end)
+
+	it("ignores a card that isn't in the hand or was never used", function()
+		local hand = CardBarModel.new({ "A", "B" })
+		CardBarModel.use(hand)
+		CardBarModel.giveBack(hand, "A")
+		expect(hand.ids[hand.selected]).toBe("B")
+		CardBarModel.setHand(hand, { "B", "C" })
+		CardBarModel.giveBack(hand, "C")
+		expect(hand.ids[hand.selected]).toBe("B")
+	end)
+end)
+
+describe("CardBarModel.reasonPlace", function()
+	it("sits above the raised card, on screen and left of the round timer", function()
+		local screens = {
+			Vector2.new(1920, 1080),
+			Vector2.new(1366, 768),
+			PHONE,
+			Vector2.new(720, 336),
+			Vector2.new(667, 317),
+		}
+		for _, screen in screens do
+			for _, count in { 1, 6, CardBarModel.MAX_SHOWN + 1 } do
+				local _, _, lifted = CardBarModel.layout(count, 1, screen)
+				local box = CardBarModel.reasonPlace(count, 1, screen)
+				local corner = box.position + box.size
+				local name = `{screen.X} {count}`
+				expect(`{name} {box.position.X >= CardBarModel.MARGIN and box.position.Y >= 0}`).toBe(`{name} true`)
+				expect(`{name} {corner.Y <= lifted.position.Y}`).toBe(`{name} true`)
+				local timer = screen.X / 2 - HudModel.Sizes.Pill.X * HudModel.scale(screen) / 2
+				expect(`{name} {corner.X <= timer}`).toBe(`{name} true`)
+				-- two lines at the smallest text size: room for a longer language
+				expect(`{name} {box.size.X >= 220 and box.size.Y >= 2 * UiStyle.MinText + 4}`).toBe(`{name} true`)
+			end
+		end
+	end)
+end)
+
 describe("CardBarModel.layout, reading a full hand", function()
 	it("lets every card behind peek out by a share of its width", function()
 		for _, screen in { PC, PHONE } do
@@ -255,7 +367,7 @@ describe("CardBarModel.layout, reading a full hand", function()
 				for _, place in places do
 					right = math.max(right, place.position.X + size.X)
 				end
-				for _, name in { "Fire", "Jump", "Dodge", "Gadget" } do
+				for _, name in { "Fire", "Jump", "Dodge", "Swap" } do
 					local button = buttons[name]
 					expect(right + CardBarModel.TOUCH_GAP <= button.center.X - button.size / 2).toBe(true)
 				end

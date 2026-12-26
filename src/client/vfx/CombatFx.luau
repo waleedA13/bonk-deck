@@ -3,10 +3,12 @@
 -- real hit feedback (#23) land, and they key off the combat payloads, not the weapon:
 --   playShot(Types.FirePayload): a foam puff at the shot's origin, facing the shot.
 --   playHit(Types.HitLandedPayload): a white foam flash with confetti flecks where the server says the hit landed.
--- All ages (HANDOFF Known issues): foam and confetti only, never red; the spec checks every colour.
+--   playHeadshot(top of the head): hot sparks shooting up off the head (#115), in place of playHit's burst.
+-- All ages (HANDOFF Known issues): foam and confetti only, never red. The spec checks every tint; a drawn
+-- picture (the headshot's spark) brings its own colours.
 -- Cheap by construction: two fixed pools (VfxPool), bursts only, short lives, the phone budget (VfxBudget), and
 -- the worst case (every rig busy at full quality) is under the phone's live-particle cap (spec).
--- Particles use the engine's default sprite; a soft foam or square confetti texture is a later upload.
+-- Foam and puffs use a soft sprite of the engine, confetti our outlined star, the flashes the engine's default sprite.
 -- Spec: tests/unit/client/vfx/CombatFx.spec.luau
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -14,6 +16,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local PistolFx = require(script.Parent.PistolFx)
 local VfxBudget = require(script.Parent.VfxBudget)
 local VfxPool = require(script.Parent.VfxPool)
 
@@ -29,10 +32,17 @@ CombatFx.GUN_SIDE = Vector3.new(0.9, -0.7, 0) -- studs right and down from the c
 -- muzzle on screen at the size it was made for; the 2x last noodle's puff comes closer, so it reads bigger.
 CombatFx.BOOSTED_DISTANCE = 2.2 -- studs
 
+-- How far a headshot's longest spark gets from the top of the head (spec): HeadshotFx.sparkScale fits it to the screen.
+CombatFx.SPARK_REACH = 2.87 -- studs
+
 export type Burst = {
 	name: string,
+	still: boolean?, -- true: plays only under Reduce Motion, in place of the recipe's other bursts
 	image: string?, -- key in CombatFx.Images: once that id is set it replaces props.Texture (with imageProps)
 	imageProps: { [string]: any }?,
+	tilt: number?, -- shoots out this many degrees right of straight up
+	wing: number?, -- the tilt on a short screen, where a fan would go up behind the player row
+	start: number?, -- studs along the tilt that it starts from
 	count: number, -- particles at full quality
 	lifetime: NumberRange,
 	colors: { Color3 }, -- one colour, or a start and end colour over the particle's life
@@ -58,9 +68,11 @@ local FADE = NumberSequence.new({
 	NumberSequenceKeypoint.new(1, 1),
 })
 
+-- Little stars with an ink edge, which reads on the cream floor. The engine's default sparkle in ink looked like hairs.
 local function confetti(name: string, color: Color3, count: number): Burst
 	return {
 		name = name,
+		image = "HeadStar",
 		count = count,
 		lifetime = NumberRange.new(0.35, 0.5),
 		colors = { color },
@@ -79,7 +91,7 @@ local function confetti(name: string, color: Color3, count: number): Burst
 end
 
 -- A soft round puff that ships with the engine (no upload, no licence), so foam reads as foam, not the default
--- sparkle. A custom foam and confetti texture replaces it later.
+-- sparkle. A custom foam texture replaces it later.
 CombatFx.SOFT_SPRITE = "rbxasset://textures/particles/smoke_main.dds"
 -- The heavy hit's anime layers (#23) use the engine's own star and shock-ring sprites until the drawn textures
 -- (hit_star_flipbook, impact_ring) are approved and uploaded.
@@ -87,28 +99,74 @@ CombatFx.SOFT_SPRITE = "rbxasset://textures/particles/smoke_main.dds"
 CombatFx.Images = {
 	Star = "", -- hit_star_flipbook.png, 2x2 flipbook
 	Ring = "", -- impact_ring.png
-	Streak = "", -- hit_streak.png
+	Burst = "rbxassetid://79375426061767", -- headshot_burst.png, our flat spiky shape
+	-- A VelocityParallel particle flies with its picture's right edge first (Studio, 2026-12-23; the docs don't say).
+	Spark = "rbxassetid://126846866790435", -- headshot_spark.png, a hot dart with its point to the right
+	HeadStar = "rbxassetid://113966921457962", -- headshot_star.png, white with an ink edge
 }
 CombatFx.STAR_SPRITE = "rbxasset://textures/particles/sparkles_main.dds"
 CombatFx.RING_SPRITE = "rbxasset://textures/particles/explosion01_shockwave_main.dds"
 
--- Anime speed streaks: thin and long along their flight (VelocityParallel + Squash), short and draggy.
-local function streak(name: string, color: Color3, count: number, size: number): Burst
+-- Bold speed lines flying out: the flat spiky shape stretched along its flight. `zOffset` puts them behind the body.
+local function streak(name: string, color: Color3, count: number, size: number, zOffset: number): Burst
 	return {
 		name = name,
-		image = "Streak",
+		image = "Burst",
 		count = count,
 		lifetime = NumberRange.new(0.1, 0.18),
 		colors = { color },
 		props = {
-			Speed = NumberRange.new(28, 44),
+			Speed = NumberRange.new(56, 84),
 			SpreadAngle = Vector2.new(180, 180),
 			Drag = 10,
 			Orientation = Enum.ParticleOrientation.VelocityParallel,
-			Size = ns(size, 0),
-			Squash = ns(2.6, 1.4),
-			LightEmission = 0.3,
-			ZOffset = 0.5,
+			Size = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, size, size * 0.25), -- a quarter shorter or longer each
+				NumberSequenceKeypoint.new(1, size * 0.2, size * 0.05),
+			}),
+			Squash = ns(-2.8, -2.8), -- VelocityParallel: negative is long along the flight, positive is across it
+			ZOffset = zOffset,
+		},
+	}
+end
+
+-- One of a headshot's sparks: `reach` times the usual length and speed. The picture is a long thin dart stored square;
+-- Squash pulls it back out along the flight. It brings its own colours, hence the white. Longest a frame in, then it
+-- shrinks to nothing: a slow end left bits hanging in the air.
+local function spark(name: string, tilt: number, wing: number, reach: number, life: number): Burst
+	local size, squash = {}, {}
+	for i, key in
+		{
+			{ 0, 0.72, 0.95 },
+			{ 0.11, 1.1, 1.05 },
+			{ 0.27, 1, 1 },
+			{ 0.45, 0.92, 0.98 },
+			{ 0.7, 0.55, 0.85 },
+			{ 1, 0.05, 0.1 },
+		}
+	do
+		local long, high = 1.6 * reach * key[2], 0.27 * key[3] -- studs
+		-- Squash -s draws a VelocityParallel particle 1 + s times longer and thinner.
+		size[i] = NumberSequenceKeypoint.new(key[1], math.sqrt(long * high) / 2)
+		squash[i] = NumberSequenceKeypoint.new(key[1], 1 - math.sqrt(long / high))
+	end
+	return {
+		name = name,
+		image = "Spark",
+		tilt = tilt,
+		wing = wing,
+		start = 0.45 * reach, -- already out of the head on the first frame
+		count = 1,
+		lifetime = NumberRange.new(life),
+		colors = { WHITE },
+		props = {
+			Speed = NumberRange.new(25 * reach),
+			SpreadAngle = Vector2.new(2, 2), -- no two hits quite the same
+			Drag = 16,
+			Orientation = Enum.ParticleOrientation.VelocityParallel,
+			Size = NumberSequence.new(size),
+			Squash = NumberSequence.new(squash),
+			ZOffset = 1,
 		},
 	}
 end
@@ -169,8 +227,7 @@ local Recipes: { [string]: Recipe } = {
 			},
 			confetti("Sky", W.SkyTable, 3),
 			confetti("Berry", W.BerryMilk, 3),
-			confetti("Butter", W.ButterWall, 3),
-			confetti("Ink", UiStyle.Colors.Ink, 4), -- dark flecks so the burst still reads on the cream floor (2 on touch)
+			confetti("Butter", W.ButterWall, 4),
 		},
 	} :: Recipe,
 	-- Noodle Sniper and the 2x last noodle (#23): played on top of Hit. An anime impact frame in three values: a
@@ -226,10 +283,71 @@ local Recipes: { [string]: Recipe } = {
 					ZOffset = 1.5,
 				},
 			},
-			streak("Streak", WHITE, 8, 0.45),
-			streak("InkStreak", UiStyle.Colors.Ink, 6, 0.35),
 			confetti("Gold", W.ButterWall, 4),
 			confetti("Sky2", W.SkyTable, 3),
+		},
+	} :: Recipe,
+	-- The heavy hit's speed lines, apart from HitHeavy so Reduce Motion can leave them out. The hit point is where the
+	-- shot first touches the wide body hitbox, up to 1.75 studs in front of its middle (spec), so they start 3 behind it.
+	HitLines = {
+		life = 0.2,
+		pool = 3,
+		bursts = {
+			streak("White", WHITE, 8, 0.7, -3),
+			streak("Ink", UiStyle.Colors.Ink, 6, 0.85, -3.1),
+		},
+	} :: Recipe,
+	-- A headshot (#115): eight hot sparks shoot up off the head from a small white star. They light about 1.4% of the
+	-- screen at most, far under what counts as a flash for the seizure rule, so every headshot gets them.
+	Headshot = {
+		life = 0.25,
+		pool = 2,
+		bursts = {
+			-- The wings (third number) are uneven on purpose, a long spark next to a short one: matching sides read as a
+			-- winged badge. None rises more than 14 degrees, to stay under the player row.
+			spark("Spark1", -70, -104, 0.62, 0.115),
+			spark("Spark2", -50, -119, 1, 0.14),
+			spark("Spark3", -30, -76, 0.8, 0.15),
+			spark("Spark4", -9, -89, 1.14, 0.165),
+			spark("Spark5", 12, 79, 0.86, 0.15),
+			spark("Spark6", 33, 94, 1.06, 0.165),
+			spark("Spark7", 51, 121, 0.78, 0.14),
+			spark("Spark8", 68, 108, 0.6, 0.115),
+			{
+				name = "Star",
+				image = "HeadStar",
+				count = 1,
+				lifetime = NumberRange.new(0.08),
+				colors = { WHITE },
+				props = {
+					Speed = NumberRange.new(0),
+					Size = NumberSequence.new({ -- biggest at once, gone before the sparks
+						NumberSequenceKeypoint.new(0, 0.6),
+						NumberSequenceKeypoint.new(0.3, 0.52),
+						NumberSequenceKeypoint.new(0.7, 0.32),
+						NumberSequenceKeypoint.new(1, 0.05),
+					}),
+					ZOffset = 1.2,
+				},
+			},
+			{
+				name = "Calm",
+				still = true,
+				image = "HeadStar",
+				count = 1,
+				lifetime = NumberRange.new(0.2),
+				colors = { WHITE },
+				props = {
+					Speed = NumberRange.new(0),
+					Size = ns(0.75, 0.75),
+					Transparency = NumberSequence.new({
+						NumberSequenceKeypoint.new(0, 0),
+						NumberSequenceKeypoint.new(0.7, 0),
+						NumberSequenceKeypoint.new(1, 1),
+					}),
+					ZOffset = 1.2,
+				},
+			},
 		},
 	} :: Recipe,
 }
@@ -267,7 +385,12 @@ local function buildPool(name: string, recipe: Recipe, parent: Folder): VfxPool.
 					(emitter :: any)[key] = value
 				end
 			end
-			emitter.Parent = attachment
+			local from = attachment
+			if burst.tilt then
+				from = Instance.new("Attachment") -- play turns it
+				from.Parent = attachment.Parent
+			end
+			emitter.Parent = from
 			emitters[burst.name] = emitter
 		end
 		return emitters
@@ -308,8 +431,31 @@ local function finiteVector(v: any): boolean
 	return true
 end
 
--- Plays `name` at `cframe` if the budget lets it. Returns whether it played.
-local function play(name: string, cframe: CFrame, important: boolean, cameraPosition: Vector3?): boolean
+-- Whether a burst plays with Reduce Motion as `still` says, for a recipe that has a calm version.
+function CombatFx.plays(burst: Burst, still: boolean): boolean
+	return (burst.still == true) == still
+end
+
+local function scaled(sizes: NumberSequence, by: number): NumberSequence
+	local keys = {}
+	for i, key in sizes.Keypoints do
+		keys[i] = NumberSequenceKeypoint.new(key.Time, key.Value * by, key.Envelope * by)
+	end
+	return NumberSequence.new(keys)
+end
+
+-- Plays `name` at `cframe` if the budget lets it. `still`: the recipe's calm version. `scale`: draws it that many times
+-- bigger; a recipe that passes it must do so on every play, since its rigs are reused. `wide`: tilted bursts fly out to
+-- the sides (Burst.wing). Returns whether it played.
+local function play(
+	name: string,
+	cframe: CFrame,
+	important: boolean,
+	cameraPosition: Vector3?,
+	still: boolean?,
+	scale: number?,
+	wide: boolean?
+): boolean
 	local distance = if cameraPosition then (cameraPosition - cframe.Position).Magnitude else nil
 	local ok, detail = VfxBudget.decide(distance, important, VfxBudget.quality(touch()))
 	if not ok then
@@ -322,8 +468,20 @@ local function play(name: string, cframe: CFrame, important: boolean, cameraPosi
 	end
 	rig.part.CFrame = cframe
 	for _, burst in recipe.bursts do
-		local n = VfxBudget.count(burst.count, detail)
-		rig.emitters[burst.name]:Emit(n)
+		if CombatFx.plays(burst, still == true) then
+			local emitter = rig.emitters[burst.name]
+			if burst.tilt then
+				local tilt = if wide then burst.wing or burst.tilt else burst.tilt
+				local start = (burst.start or 0) * (scale or 1);
+				(emitter.Parent :: Attachment).CFrame = CFrame.Angles(0, 0, -math.rad(tilt)) * CFrame.new(0, start, 0)
+			end
+			if scale then
+				local speed: NumberRange = burst.props.Speed
+				emitter.Size = scaled(burst.props.Size, scale)
+				emitter.Speed = NumberRange.new(speed.Min * scale, speed.Max * scale)
+			end
+			emitter:Emit(VfxBudget.count(burst.count, detail))
+		end
 	end
 	last[name] = rig
 	return true
@@ -353,8 +511,17 @@ local function tooClose(position: Vector3, cameraPosition: Vector3?): boolean
 	return cameraPosition ~= nil and (position - cameraPosition).Magnitude < CombatFx.MIN_CAMERA_DISTANCE
 end
 
--- `heavy`: the Noodle Sniper's tier (HitFeel), which adds the HitHeavy anime burst.
-function CombatFx.playHit(payload: any, localUserId: number, cameraPosition: Vector3?, heavy: boolean?): boolean
+-- `heavy`: the Noodle Sniper's tier (HitFeel), which adds the HitHeavy anime burst and, unless `still` (Reduce Motion),
+-- its speed lines. `sparked`: a headshot's sparks played (HeadshotFx), so only those lines join them: the foam, flecks and
+-- glow would blur them, and the pistol's own star would sit on theirs. Returns whether the hit showed.
+function CombatFx.playHit(
+	payload: any,
+	localUserId: number,
+	cameraPosition: Vector3?,
+	heavy: boolean?,
+	still: boolean?,
+	sparked: boolean?
+): boolean
 	if not CombatFx.validHit(payload) then
 		return false
 	end
@@ -367,11 +534,38 @@ function CombatFx.playHit(payload: any, localUserId: number, cameraPosition: Vec
 		position = cameraPosition + away.Unit * CombatFx.MIN_CAMERA_DISTANCE
 	end
 	local important = CombatFx.hitImportant(payload, localUserId)
-	local played = play("Hit", CFrame.new(position), important, cameraPosition)
+	if PistolFx.isPistol(payload.weaponId) then
+		return sparked or PistolFx.hit(position, important, cameraPosition) -- #178: its own small star, no foam burst
+	end
+	local played = sparked or play("Hit", CFrame.new(position), important, cameraPosition)
 	if played and heavy then
-		play("HitHeavy", CFrame.new(position), important, cameraPosition)
+		if not sparked then
+			play("HitHeavy", CFrame.new(position), important, cameraPosition)
+		end
+		if not still then
+			play("HitLines", CFrame.new(position), important, cameraPosition)
+		end
 	end
 	return played
+end
+
+-- The headshot sparks (#115) from `top`, the top of a head, fanned out to face the camera. `mine`: the local player landed
+-- it, so the budget never skips it. `still`: Reduce Motion. `scale`: HeadshotFx.sparkScale. `wide`: a short screen. The
+-- caller leaves them out for the victim and for a head behind cover (HeadshotFx.sparks).
+function CombatFx.playHeadshot(
+	top: Vector3,
+	mine: boolean,
+	cameraPosition: Vector3?,
+	still: boolean,
+	scale: number?,
+	wide: boolean?
+): boolean
+	if not finiteVector(top) then
+		return false
+	end
+	local away = if cameraPosition then (top - cameraPosition) * Vector3.new(1, 0, 1) else Vector3.zero
+	local cframe = if away.Magnitude > 1e-3 then CFrame.lookAt(top, top + away) else CFrame.new(top)
+	return play("Headshot", cframe, mine, cameraPosition, still, scale or 1, wide)
 end
 
 -- `mine`: the local player's own shot (never skipped). `muzzle`: where the held weapon's muzzle is (#82), if it shows.

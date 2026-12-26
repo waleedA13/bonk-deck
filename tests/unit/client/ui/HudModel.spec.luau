@@ -9,6 +9,8 @@ local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local Cards = require(ReplicatedStorage.Shared.Cards)
 local CardText = require(ReplicatedStorage.Shared.Cards.CardText)
 local HudModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.HudModel)
+local TouchLayout = require(StarterPlayer.StarterPlayerScripts.Client.Input.TouchLayout)
+local CurseModel = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CurseModel)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -92,6 +94,71 @@ describe("HudModel.health", function()
 	end)
 end)
 
+describe("HudModel.healthColor", function()
+	it("slides from green through yellow and orange to red", function()
+		expect(HudModel.healthColor(1):ToHex()).toBe("61ed65")
+		expect(HudModel.healthColor(0.7):ToHex()).toBe("ffdb28")
+		expect(HudModel.healthColor(0.45):ToHex()).toBe("ff9127")
+		expect(HudModel.healthColor(0.2):ToHex()).toBe("ff393e")
+		local between = HudModel.healthColor(0.85)
+		expect(between.R > 0.6 and between.R < 0.8).toBe(true) -- half way from the green's 0.38 to the yellow's 1
+	end)
+
+	it("holds its last colours past the ends", function()
+		expect(HudModel.healthColor(0):ToHex()).toBe("f52239")
+		expect(HudModel.healthColor(2):ToHex()).toBe("61ed65")
+	end)
+
+	it("stands out from the ink of the empty part at every health, so the end of the bar reads at a glance", function()
+		for hp = 0, 100, 5 do
+			if CurseModel.contrast(HudModel.healthColor(hp / 100), UiStyle.Colors.Ink) < 4 then
+				error(`too close to the ink at {hp} health`)
+			end
+		end
+	end)
+end)
+
+describe("HudModel.hpRight", function()
+	it("rides the end of the fill, inside it", function()
+		expect(HudModel.hpRight(1, 283)).toBe(276)
+		expect(HudModel.hpRight(0.5, 283)).toBe(135)
+	end)
+
+	it(
+		"never covers the end of the fill: beside it, on the empty part, once the heart and number don't fit in it",
+		function()
+			expect(HudModel.hpRight(0.2, 283) - HudModel.HP_TAG).toBe(64) -- the fill ends at 57
+			for _, track in { 283, 183 } do -- a full bar, and the shortest one
+				for hp = 1, 100 do
+					local fillEnd = math.round(hp / 100 * track)
+					local right = HudModel.hpRight(hp / 100, track)
+					local left = right - HudModel.HP_TAG
+					local inside = left >= 7 and right <= fillEnd - 7
+					local beside = left >= fillEnd + 7 and right <= track - 7
+					if not (inside or beside) then
+						error(`{left} to {right} at {hp} health, where the fill ends at {fillEnd} of {track}`)
+					end
+				end
+			end
+		end
+	)
+end)
+
+describe("HudModel.vitalsWidth", function()
+	it("is full length on a computer and on a Galaxy A06", function()
+		for _, screen in { Vector2.new(1920, 1080), Vector2.new(1280, 720), Vector2.new(670, 302) } do
+			expect(HudModel.vitalsWidth(screen)).toBe(HudModel.Sizes.Vitals.X)
+		end
+	end)
+
+	it("stays clear of the round timer in the middle of the narrowest phone", function()
+		local phone = Vector2.new(568, 320)
+		local scale = HudModel.scale(phone)
+		local barEnds = (HudModel.Sizes.Margin + HudModel.vitalsWidth(phone)) * scale
+		expect(barEnds <= phone.X / 2 - HudModel.Sizes.Pill.X / 2 * scale).toBe(true)
+	end)
+end)
+
 describe("HudModel.wins", function()
 	it("fills one pip per round win, up to the wins needed", function()
 		expect(HudModel.wins(0)).toEqual({ false, false, false })
@@ -148,6 +215,69 @@ describe("HudModel.scale", function()
 		local phone = Vector2.new(667, 375)
 		local drawn = (HudModel.Sizes.Margin + HudModel.Sizes.Vitals.X) * HudModel.scale(phone)
 		expect(drawn <= phone.X / 2).toBe(true)
+	end)
+end)
+
+describe("HudModel.popBox", function()
+	-- Safe areas under Roblox's top bar: the smallest phone, the Galaxy A06, two common phones, a tablet and PC.
+	local SAFE = {
+		Vector2.new(568, 262),
+		Vector2.new(705, 280),
+		Vector2.new(667, 317),
+		Vector2.new(748, 332),
+		Vector2.new(1024, 710),
+		Vector2.new(1280, 662),
+		Vector2.new(1920, 1022),
+	}
+
+	it("sits beside the crosshair, level with it, where there is room under the round timer", function()
+		local safe = Vector2.new(1280, 662)
+		local s = HudModel.scale(safe)
+		local box = HudModel.popBox(safe)
+		expect(box.Min.X).toBeCloseTo(safe.X / 2 + HudModel.Sizes.PopGap * s, 3)
+		expect((box.Min.Y + box.Max.Y) / 2).toBeCloseTo(safe.Y / 2, 3)
+		expect(box.Width).toBeCloseTo(HudModel.Sizes.Pop.X * s, 3)
+	end)
+
+	it("never covers the round timer, the gear, the weapon strip or the middle of the screen", function()
+		for _, safe in SAFE do
+			local s = HudModel.scale(safe)
+			local box = HudModel.popBox(safe)
+			local timerRight = safe.X / 2 + HudModel.Sizes.Pill.X / 2 * s
+			local timerBottom = (HudModel.Sizes.Margin + HudModel.Sizes.Pill.Y) * s
+			expect(box.Min.X >= timerRight or box.Min.Y >= timerBottom).toBe(true)
+			expect(box.Min.X).toBeGreaterThan(safe.X / 2)
+			expect(box.Min.Y).toBeGreaterThanOrEqual(0)
+			expect(box.Max.Y).toBeLessThan(safe.Y - (HudModel.Sizes.Margin + 92) * s) -- 92: WeaponBar.SIZE.Y
+			local gear = TouchLayout.compute(safe, { left = 0, top = 0, right = 0, bottom = 0 }).Settings
+			expect(box.Max.X).toBeLessThan(gear.center.X - gear.size / 2)
+		end
+	end)
+
+	it("stays clear of the touch buttons, but for DODGE's rim on the smallest phone", function()
+		for _, safe in SAFE do
+			local box = HudModel.popBox(safe)
+			local buttons = TouchLayout.compute(safe, { left = 0, top = 0, right = 0, bottom = 0 })
+			for _, id in TouchLayout.BUTTONS do
+				local b = buttons[id]
+				local under = box.Max.Y - (b.center.Y - b.size / 2)
+				if under > 0 and box.Max.X - (b.center.X - b.size / 2) > 0.01 then
+					expect(id).toBe("Dodge")
+					expect(safe.X).toBe(568)
+					expect(under).toBeLessThan(7)
+				end
+			end
+		end
+	end)
+
+	it("keeps the card tall enough for the phone minimum and wide enough for its effect line", function()
+		for _, safe in SAFE do
+			local box = HudModel.popBox(safe)
+			-- every text box on the card is at least a tenth of its height (UiKit.card)
+			expect(box.Height / 10).toBeGreaterThan(UiStyle.MinText)
+			-- "+20% move speed" is 99 px wide at 14 px (measured), in a box 0.92 of the card's width
+			expect(box.Width * 0.92).toBeGreaterThan(100)
+		end
 	end)
 end)
 

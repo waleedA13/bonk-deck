@@ -1,7 +1,7 @@
 --!strict
--- The pop-up words (#23) for a knockout, a round's start and end, a match win and a cursed Leader: a sticker with an
--- icon, so it reads without English (Lucas). No voice (2026-12-22). CalloutRules says which event, which line, and
--- which waits: one pop-up at a time.
+-- The pop-up words (#23) for a round's start and end, a match win and a Leader cursed or down: a sticker with an icon,
+-- so it reads without English (Lucas). No voice (2026-12-22). CalloutRules says which event, which line, and which
+-- waits: one pop-up at a time. Your own knockouts have their own pop-up and card (ui/Knockouts, #278).
 
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
@@ -20,8 +20,6 @@ Callouts.GUI_NAME = "BonkCallouts"
 -- Icon glyphs for the caption sticker (system emoji font: no upload, read in any language).
 -- shortcut: emoji glyphs until a drawn icon sheet exists; swap for ImageLabels from one sheet then.
 Callouts.GLYPHS = table.freeze({
-	Bonk = "💥",
-	Bonk2 = "💥💥",
 	Crown = "👑",
 	Go = "🔔",
 	Trophy = "🏆",
@@ -109,7 +107,7 @@ local function showCaption(event: string, text: string)
 		sliding:Disconnect()
 		sliding = nil
 	end
-	iconLabel.Text = Callouts.GLYPHS[CalloutRules.ICONS[event] or "Bonk"] or ""
+	iconLabel.Text = Callouts.GLYPHS[CalloutRules.ICONS[event]] or ""
 	captionLabel.Text = text
 	-- Same fit as the HUD (HudModel.scale), so on a phone the sticker shrinks with the round pill and stays clear of
 	-- the crosshair (Studio phone check: unscaled, it covered the hitmarker).
@@ -119,8 +117,7 @@ local function showCaption(event: string, text: string)
 	local crosshair = math.huge
 	local camera = Workspace.CurrentCamera
 	if camera then
-		-- GUI space starts under the top bar (GetGuiInset), the crosshair is the viewport's centre.
-		crosshair = camera.ViewportSize.Y / 2 - GuiService:GetGuiInset().Y - screen.AbsolutePosition.Y
+		crosshair = CalloutRules.crosshair(camera, screen.AbsolutePosition.Y)
 	end
 	local anchor, x, top = CalloutRules.place(event, fit, crosshair)
 	frame.AnchorPoint = Vector2.new(anchor, 0)
@@ -169,16 +166,21 @@ local function showNext()
 	showCaption(event, line.text)
 end
 
+-- Built up front, empty, so the menu finds it to hide it (MenuController.showMatch).
+function Callouts.start()
+	buildGui()
+end
+
 -- Queue a callout (a CalloutRules.LINES event); it shows now if none is up, or if the one that is up gives way.
 function Callouts.call(event: string)
 	CalloutRules.offer(state, event, os.clock())
-	if showing == nil or CalloutRules.givesWay(showing, event) then
+	if showing == nil or CalloutRules.givesWay(event) then
 		showNext()
 	end
 end
 
 function Callouts.onKnockout(payload: any, leader: number?)
-	local event = CalloutRules.knockout(state, payload, leader, os.clock())
+	local event = CalloutRules.knockout(payload, leader, Players.LocalPlayer.UserId)
 	if event then
 		Callouts.call(event)
 	end

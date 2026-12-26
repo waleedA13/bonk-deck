@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local Callouts = require(StarterPlayer.StarterPlayerScripts.Client.ui.Callouts.Callouts)
 local MainMenu = require(StarterPlayer.StarterPlayerScripts.Client.ui.MainMenu.MainMenu)
 local MenuController = require(StarterPlayer.StarterPlayerScripts.Client.ui.MainMenu.MenuController)
 local MenuModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.MainMenu.MenuModel)
@@ -34,28 +35,80 @@ describe("MenuController.start", function()
 	end)
 end)
 
-describe("MenuController.showMatch", function()
-	it("hides everything the match draws while the menu is up, the kill feed and Leader arrow too", function()
-		local playerGui = Instance.new("Folder")
-		for _, name in { "Hud", "HudEdge", "TouchControls", "KillFeed", "LeaderArrow" } do
-			local gui = Instance.new("ScreenGui")
-			gui.Name = name
-			gui.Parent = playerGui
+describe("MenuController.rangeEntry", function()
+	afterEach(function()
+		workspace:SetAttribute("PracticeRangeOpen", nil)
+	end)
+
+	it("opens the Practice Range only where there is a range place, with its remote in the game", function()
+		local event = Instance.new("RemoteEvent")
+		local function opens(isOpen: boolean?, remote: unknown): boolean
+			workspace:SetAttribute("PracticeRangeOpen", isOpen)
+			return MenuController.rangeEntry(remote) ~= nil
 		end
-		MenuController.showMatch(playerGui, false)
-		for _, gui in playerGui:GetChildren() do
-			expect(`{gui.Name} {(gui :: ScreenGui).Enabled}`).toBe(`{gui.Name} false`)
-		end
-		MenuController.showMatch(playerGui, true)
-		for _, gui in playerGui:GetChildren() do
-			expect(`{gui.Name} {(gui :: ScreenGui).Enabled}`).toBe(`{gui.Name} true`)
-		end
-		playerGui:Destroy()
+		expect(opens(true, event)).toBe(true)
+		expect(opens(false, event)).toBe(false) -- Live before its range place exists
+		expect(opens(nil, event)).toBe(false)
+		expect(opens(true, nil)).toBe(false)
+		event:Destroy()
 	end)
 end)
 
+describe("MenuController.followNewModes", function()
+	it("tags the Practice Range NEW only once the save says you have not been there", function()
+		local parent = Instance.new("Folder")
+		parent.Parent = workspace
+		local menu = MainMenu.new(
+			parent,
+			MenuModel.MODES,
+			{ play = function() end, skins = function() end, settings = function() end }
+		)
+		local tag: GuiObject
+		for _, card in menu.cards do
+			if card.mode.id == "PracticeRange" then
+				tag = card.button:FindFirstChild("New") :: GuiObject
+			end
+		end
+		local player = Instance.new("Folder")
+		MenuController.followNewModes(menu, player)
+		local seen = { tag.Visible } -- no attribute yet: the save is still loading
+		for _, value in { false, true } do
+			player:SetAttribute("SeenWarmup", value)
+			task.wait() -- the attribute signal may be deferred
+			table.insert(seen, tag.Visible)
+		end
+		MenuController.stop()
+		MainMenu.destroy(menu)
+		parent:Destroy()
+		expect(seen).toEqual({ false, true, false })
+	end)
+end)
+
+describe("MenuController.showMatch", function()
+	it(
+		"hides everything the match draws while the menu is up, the kill feed, Leader arrow and pop-up words too",
+		function()
+			local playerGui = Instance.new("Folder")
+			for _, name in { "Hud", "HudEdge", "TouchControls", "KillFeed", "LeaderArrow", Callouts.GUI_NAME } do
+				local gui = Instance.new("ScreenGui")
+				gui.Name = name
+				gui.Parent = playerGui
+			end
+			MenuController.showMatch(playerGui, false)
+			for _, gui in playerGui:GetChildren() do
+				expect(`{gui.Name} {(gui :: ScreenGui).Enabled}`).toBe(`{gui.Name} false`)
+			end
+			MenuController.showMatch(playerGui, true)
+			for _, gui in playerGui:GetChildren() do
+				expect(`{gui.Name} {(gui :: ScreenGui).Enabled}`).toBe(`{gui.Name} true`)
+			end
+			playerGui:Destroy()
+		end
+	)
+end)
+
 describe("MenuController.placePacks", function()
-	it("hides the STORE title wherever it would share the top left corner with PACKS", function()
+	it("hides the STORE title wherever PACKS leaves it no room, and keeps PACKS clear of BACK", function()
 		local parent = Instance.new("Folder")
 		parent.Parent = workspace
 		local menu = MainMenu.new(
@@ -73,6 +126,9 @@ describe("MenuController.placePacks", function()
 			MainMenu.applyScale(menu, screen)
 			task.wait() -- the property signals may be deferred
 			table.insert(seen, title.Visible)
+			local left = menu.design.X + packs.Position.X.Offset - packs.Size.X.Offset
+			local back = menu.sideBacks.Store.holder
+			expect(left).toBeGreaterThan(back.Position.X.Offset + back.Size.X.Offset)
 		end
 		MainMenu.destroy(menu)
 		parent:Destroy()

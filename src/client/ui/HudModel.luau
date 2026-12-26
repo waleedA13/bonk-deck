@@ -9,13 +9,14 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local CardText = require(ReplicatedStorage.Shared.Cards.CardText)
 local CardTypes = require(ReplicatedStorage.Shared.Cards.CardTypes)
 local Config = require(ReplicatedStorage.Shared.Config)
+local TouchLayout = require(script.Parent.Parent.Input.TouchLayout)
 
 local HudModel = {}
 
 HudModel.DESIGN_SHORT_SIDE = 720
 HudModel.MIN_SCALE = 0.75 -- smallest phones: every design text size below still draws at 14 px or more
 HudModel.MAX_SCALE = 1.3 -- big monitors: stop growing so the HUD stays out of the clip
-HudModel.LOW_HEALTH = 0.3 -- at or below this share of max HP, HP turns the danger colour
+HudModel.LOW_HEALTH = 0.3 -- at or below this share of max HP, the bar's heart beats
 HudModel.FAN_MAX_TILT = 12 -- degrees, the outermost card in the owned-card fan
 HudModel.POP_SECONDS = 1 -- the card pop stays about a second (style sheet)
 -- The most cards one match can deal a player: a draft after every round but the last, at last place's picks.
@@ -36,13 +37,27 @@ HudModel.TextSizes = table.freeze(TextSizes)
 HudModel.Sizes = table.freeze({
 	Pill = Vector2.new(260, 124), -- the timer sticker, its round ribbon, win stars, storm tag and the faces row
 	Face = 28, -- one player's headshot under the timer
-	Vitals = Vector2.new(228, 48), -- the HP bar with its number inside, and room for its outline
+	Vitals = Vector2.new(300, 42), -- the HP bar with its heart and number inside, its sticker border and its shadow
 	Fan = Vector2.new(180, 76),
 	FanCard = Vector2.new(46, 64),
 	Pop = Vector2.new(150, 210),
 	Margin = 8,
 	PopGap = 48, -- from the screen centre (the crosshair) to the card pop's left edge
 })
+
+HudModel.HP_SHADOW = 3 -- px, the hard ink shadow, down and right
+HudModel.HP_BORDER = 7 -- px, ink, white, ink: the die-cut border of the phone buttons
+HudModel.HP_TAG = 63 -- px, the heart and two digits
+local HP_GAP = 7 -- px, between them and the end of the fill
+
+local HEALTH_STOPS = {
+	{ share = 1, color = Color3.fromHex("#61ED65") },
+	{ share = 0.7, color = Color3.fromHex("#FFDB28") },
+	{ share = 0.45, color = Color3.fromHex("#FF9127") },
+	{ share = 0.3, color = Color3.fromHex("#FF5E2D") },
+	{ share = 0.2, color = Color3.fromHex("#FF393E") },
+	{ share = 0.05, color = Color3.fromHex("#F52239") },
+}
 
 local function finite(n: number): boolean
 	return n == n and n ~= math.huge and n ~= -math.huge
@@ -156,6 +171,39 @@ function HudModel.health(current: number, max: number): (number, boolean)
 	return share, share <= HudModel.LOW_HEALTH
 end
 
+-- The bar's fill, green to yellow to orange to red (RIVALS' bar, our colours).
+function HudModel.healthColor(share: number): Color3
+	local above = HEALTH_STOPS[1]
+	for _, below in HEALTH_STOPS do
+		if share >= below.share then
+			local t = if above == below then 0 else (above.share - share) / (above.share - below.share)
+			return above.color:Lerp(below.color, t)
+		end
+		above = below
+	end
+	return above.color
+end
+
+-- How long the bar is, in design px: shorter on a narrow phone, where it would run into the round timer.
+function HudModel.vitalsWidth(safeArea: Vector2): number
+	local room = safeArea.X / HudModel.scale(safeArea) / 2 - HudModel.Sizes.Pill.X / 2 - 2 * HudModel.Sizes.Margin
+	return math.clamp(math.floor(room), 200, HudModel.Sizes.Vitals.X)
+end
+
+-- The coloured part of a bar that long: inside the border, beside the shadow.
+function HudModel.trackSize(width: number): Vector2
+	local edges = HudModel.HP_SHADOW + 2 * HudModel.HP_BORDER
+	return Vector2.new(width - edges, HudModel.Sizes.Vitals.Y - edges)
+end
+
+-- Where the heart and number end, in px from the track's left: inside the end of the fill, or beside it on the empty
+-- part once they don't fit, so they never cover how much is left.
+function HudModel.hpRight(share: number, track: number): number
+	local fillEnd = math.round(share * track)
+	local room = HudModel.HP_TAG + HP_GAP
+	return if fillEnd >= room + HP_GAP then fillEnd - HP_GAP else fillEnd + room
+end
+
 -- The health the readout shows. Real health only for this round's body: between fights, and while the body left
 -- from the last fight is still the one in the world (`stale`), it shows full, never that knocked-out body's 0.
 function HudModel.shownHealth(phase: string, current: number, max: number, stale: boolean): number
@@ -204,6 +252,28 @@ function HudModel.scale(safeArea: Vector2): number
 		return HudModel.MIN_SCALE
 	end
 	return math.clamp(short / HudModel.DESIGN_SHORT_SIDE, HudModel.MIN_SCALE, HudModel.MAX_SCALE)
+end
+
+local POP_MIN = 141 -- px: the card pop's shortest, so its text boxes (a tenth of it, UiKit.card) hold MinText
+
+-- Where the card pop draws, in px of the safe area: beside the crosshair, level with it. A phone has no room there
+-- (it covered the round timer and the weapon strip), so it goes top right, beside the timer and above DODGE, over
+-- the kill feed for its second: shorter, but as wide as before, so the effect line still fits. shortcut: on a 568x320 phone it still touches
+-- DODGE's rim by 6 px; shorter would cut its words.
+function HudModel.popBox(safeArea: Vector2): Rect
+	local s, sizes = HudModel.scale(safeArea), HudModel.Sizes
+	local margin, width, height = sizes.Margin * s, sizes.Pop.X * s, sizes.Pop.Y * s
+	local x, y = safeArea.X / 2 + sizes.PopGap * s, (safeArea.Y - height) / 2
+	if y < sizes.Pill.Y * s + 2 * margin then
+		local buttons = TouchLayout.compute(safeArea, { left = 0, top = 0, right = 0, bottom = 0 })
+		local floor = buttons.Dodge.center.Y - buttons.Dodge.size / 2
+		local highest = TouchLayout.highest(buttons)
+		local wall = highest.center.X - highest.size / 2
+		height = math.clamp(floor - margin, POP_MIN, height)
+		x = math.min((safeArea.X + sizes.Pill.X * s) / 2 + margin, wall - width)
+		y = math.clamp(floor - height, 0, margin)
+	end
+	return Rect.new(x, y, x + width, y + height)
 end
 
 export type FanSlot = { x: number, rotation: number }

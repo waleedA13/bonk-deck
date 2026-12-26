@@ -70,8 +70,8 @@ describe("Config", function()
 			seen[id] = true
 		end
 		expect(#Config.Deck.StarterCards).toBe(17)
-		expect(#Cards.all()).toBe(23) -- and the 3 character cards (#105) and 3 pack cards (#205), which nobody starts with
-		for _, id in { "SnackBreak", "MainCharacterEnergy", "UnderdogArc" } do
+		expect(#Cards.all()).toBe(24) -- and the 3 character cards (#105) and 4 pack cards (#205), which nobody starts with
+		for _, id in { "SnackBreak", "MainCharacterEnergy", "UnderdogArc", "GravityIsOptional" } do
 			expect(`{id} {table.find(Config.Deck.StarterCards, id)}`).toBe(`{id} nil`)
 		end
 		-- #177: both weapon cards are free for everyone from the first join, never sold and never pack-locked
@@ -85,6 +85,11 @@ describe("Config", function()
 		expect(Config.Hands.LaterDeal).toBe(3)
 		expect(Config.Hands.MaxCards).toBe(10)
 		expect(Config.Hands.MaxRounds).toBe(5)
+	end)
+
+	it("plays today's 7 rounds with hands off, and 5 with them on (#105)", function()
+		-- one number for the match rules and the HUD ("ROUND 1/7"), so they can't disagree about the last round
+		expect(Config.Match.MaxRounds).toBe(if Config.Hands.Enabled then Config.Hands.MaxRounds else 7)
 	end)
 
 	it("gives every rarity pack odds that add up to 100, and the pack and level numbers (#107)", function()

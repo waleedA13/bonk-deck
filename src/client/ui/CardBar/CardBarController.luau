@@ -4,8 +4,8 @@
 --   PC       mouse wheel switches, keys 3 to 7 jump to a card, F uses it (1 and 2 are the weapons, Q and E taken)
 --   Gamepad  D-pad left and right switch, D-pad up uses
 --   Touch    tap a card to switch to it, tap the lifted card to use it
--- Until #105's PlayCard remote exists nothing is sent: `setSender` is where it will plug in, and only the Studio
--- preview (DraftPreview) deals this bar a hand. The bar hides behind the main menu and the draft.
+-- It knows no remotes: HandClient (#105) deals it the server's hand and sends the plays, and the Studio preview
+-- (DraftPreview) stands in for both. The bar hides behind the main menu and the draft.
 
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
@@ -13,6 +13,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local CardBar = require(script.Parent.CardBar)
 local CardBarModel = require(script.Parent.CardBarModel)
+local Refusals = require(script.Parent.Refusals)
 
 local CardBarController = {}
 
@@ -22,13 +23,14 @@ local STEPS: { [string]: { any } } = {
 	Previous = { -1, Enum.KeyCode.DPadLeft },
 }
 local JUMP = { Enum.KeyCode.Three, Enum.KeyCode.Four, Enum.KeyCode.Five, Enum.KeyCode.Six, Enum.KeyCode.Seven }
-local COVERS = { "MainMenu", "Draft", "MapVote", "LeaveBox" } -- ScreenGuis the bar hides behind while they are on
+local COVERS = { "MainMenu", "Draft", "MapVote", "Awards", "LeaveBox" } -- ScreenGuis the bar hides behind while they are on
 local SETTINGS, SETTINGS_PANEL = "Settings", "Backdrop" -- its gui is always on; its backdrop shows while it is open
 
 type State = {
 	bar: CardBar.Bar,
 	hand: CardBarModel.Hand,
 	send: (cardId: string) -> (),
+	blocked: string?, -- why no card can be played now (Refusals); you can still switch and read them
 	context: InputContext,
 	connections: { RBXScriptConnection },
 }
@@ -51,7 +53,7 @@ local function redraw(s: State)
 	local playerGui = s.bar.gui.Parent
 	CardBar.setKey(
 		s.bar,
-		if UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse
+		if not s.blocked and UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse
 			then UserInputService:GetStringForKeyCode(USE[1])
 			else nil
 	)
@@ -63,6 +65,10 @@ end
 
 local function use(s: State)
 	if not s.bar.gui.Enabled then
+		return
+	end
+	if s.blocked then
+		CardBar.say(s.bar, Refusals.text(s.blocked))
 		return
 	end
 	local id = CardBarModel.use(s.hand)
@@ -95,6 +101,28 @@ function CardBarController.setHand(ids: { string }, character: string?)
 	end
 end
 
+-- Why no card can be played now (a Refusals reason), or nil when they can.
+function CardBarController.setBlocked(reason: string?)
+	local s = state
+	if s and s.blocked ~= reason then
+		s.blocked = reason
+		s.bar.blocked = reason ~= nil
+		redraw(s)
+	end
+end
+
+-- The server refused `id` (nil reason: it never answered). Call it after setHand, with the card back in the hand.
+-- Says why only when that card is raised again: over another card the line would be wrong.
+function CardBarController.giveBack(id: string, reason: string?)
+	local s = state
+	if s then
+		if CardBarModel.giveBack(s.hand, id) then
+			redraw(s)
+			CardBar.say(s.bar, Refusals.text(reason))
+		end
+	end
+end
+
 -- Where a played card's id goes (#105's PlayCard; the preview prints it).
 function CardBarController.setSender(send: (cardId: string) -> ())
 	if state then
@@ -122,6 +150,7 @@ function CardBarController.start()
 		end, GuiService.ReducedMotionEnabled),
 		hand = CardBarModel.new({}),
 		send = function() end,
+		blocked = nil,
 		context = context,
 		connections = {},
 	}

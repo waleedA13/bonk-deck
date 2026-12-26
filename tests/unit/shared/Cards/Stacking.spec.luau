@@ -113,6 +113,21 @@ describe("Stacking.wouldAddNothing", function()
 		expect(Stacking.wouldAddNothing(arc, 1)).toBe(true)
 	end)
 
+	it("counts an underdog card as nothing when it is told the player isn't behind (#105)", function()
+		local arc = upgrade({ { kind = "underdog", bonus = 0.15, maxBonus = 0.3 } })
+		expect(Stacking.wouldAddNothing(arc, 0, "", 0)).toBe(true)
+		expect(Stacking.wouldAddNothing(arc, 0, "", 1)).toBe(false)
+		expect(Stacking.wouldAddNothing(arc, 1, "", 2)).toBe(true)
+		expect(Stacking.wouldAddNothing(ZOOMIES, 0, "", 0)).toBe(false)
+	end)
+
+	it("counts only the 1st copy of a glide card (#205)", function()
+		local feather = upgrade({ { kind = "glide", fallSpeedCut = 0.75 } })
+		expect(Stacking.gain(feather.effects[1], 1)).toBe(0.75)
+		expect(Stacking.wouldAddNothing(feather, 0)).toBe(false)
+		expect(Stacking.wouldAddNothing(feather, 1)).toBe(true)
+	end)
+
 	it("is false when any one effect of the card still adds something", function()
 		local mixed = upgrade({
 			{ kind = "onDodge", drop = "BananaPeel", spinSeconds = 1 },

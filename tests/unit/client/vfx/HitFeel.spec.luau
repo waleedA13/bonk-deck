@@ -5,6 +5,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local HitFeel = require(StarterPlayer.StarterPlayerScripts.Client.vfx.HitFeel)
+local SoundManifest = require(StarterPlayer.StarterPlayerScripts.Client.sfx.SoundManifest)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -49,6 +50,16 @@ describe("HitFeel.tier", function()
 		expect(finisher.marker > heavy.marker).toBe(true)
 		expect(finisher.burst > heavy.burst).toBe(true)
 		expect(finisher.shake > heavy.shake).toBe(true)
+	end)
+
+	it("keeps the starter pistol the smallest hit of the three", function()
+		local pistol, chicken = HitFeel.tier("StarterPistol", nil), HitFeel.tier("ChickenBlaster", nil)
+		expect(pistol.name).toBe("Pop")
+		expect(pistol.stop > 0 and pistol.stop < chicken.stop).toBe(true)
+		expect(pistol.marker > 1 and pistol.marker < chicken.marker).toBe(true)
+		expect(pistol.burst < chicken.burst).toBe(true)
+		expect(pistol.shake).toBe(0)
+		expect(pistol.ring).toBe(false)
 	end)
 
 	it("treats an unknown weapon as light", function()
@@ -141,5 +152,126 @@ describe("HitFeel.plan", function()
 		local mine = HitFeel.plan(hit(ME, THEM, "ChickenBlaster"), ME, HitFeel.newBudget(), 0, false)
 		local others = HitFeel.plan(hit(THEM, 3, "ChickenBlaster"), ME, HitFeel.newBudget(), 0, false)
 		expect(mine.volume > others.volume).toBe(true)
+	end)
+end)
+
+-- #115: a headshot (`headshot = true` from the server, #114) gets its own X colour, sparks, number and sound.
+local function headshot(attacker: number, victim: number, weaponId: string, damage: number?): any
+	local payload = hit(attacker, victim, weaponId)
+	payload.headshot = true
+	payload.damage = damage
+	return payload
+end
+
+describe("HitFeel.plan headshots", function()
+	it("marks a hit as a headshot only when the server sent headshot = true", function()
+		local body = HitFeel.plan(hit(ME, THEM, "NoodleSniper"), ME, HitFeel.newBudget(), 0, false)
+		local head = HitFeel.plan(headshot(ME, THEM, "NoodleSniper"), ME, HitFeel.newBudget(), 0, false)
+		local junk = hit(ME, THEM, "NoodleSniper")
+		junk.headshot = "yes"
+		expect(body.headshot).toBe(false)
+		expect(head.headshot).toBe(true)
+		expect(HitFeel.plan(junk, ME, HitFeel.newBudget(), 0, false).headshot).toBe(false)
+	end)
+
+	it("shows the sparks to the shooter and onlookers, never to the victim, who can't see their own head", function()
+		local mine = HitFeel.plan(headshot(ME, THEM, "ChickenBlaster"), ME, HitFeel.newBudget(), 0, false)
+		local watched = HitFeel.plan(headshot(THEM, 3, "ChickenBlaster"), ME, HitFeel.newBudget(), 0, false)
+		local taken = HitFeel.plan(headshot(THEM, ME, "ChickenBlaster"), ME, HitFeel.newBudget(), 0, false)
+		local body = HitFeel.plan(hit(ME, THEM, "ChickenBlaster"), ME, HitFeel.newBudget(), 0, false)
+		expect(mine.sparks).toBe(true)
+		expect(watched.sparks).toBe(true)
+		expect(taken.sparks).toBe(false)
+		expect(body.sparks).toBe(false)
+	end)
+
+	it("shows the damage number to the shooter only, and only with a real damage value", function()
+		local mine = HitFeel.plan(headshot(ME, THEM, "NoodleSniper", 30), ME, HitFeel.newBudget(), 0, false)
+		local watched = HitFeel.plan(headshot(THEM, 3, "NoodleSniper", 30), ME, HitFeel.newBudget(), 0, false)
+		local missing = HitFeel.plan(headshot(ME, THEM, "NoodleSniper"), ME, HitFeel.newBudget(), 0, false)
+		local body = HitFeel.plan(hit(ME, THEM, "NoodleSniper"), ME, HitFeel.newBudget(), 0, false)
+		expect(mine.number).toBe("30")
+		expect(watched.number).toBe(nil)
+		expect(missing.number).toBe(nil)
+		expect(body.number).toBe(nil)
+	end)
+
+	it("adds the headshot sting for everyone who hears the hit, even under Reduced Motion", function()
+		local taken = HitFeel.plan(headshot(THEM, ME, "ChickenBlaster"), ME, HitFeel.newBudget(), 0, false)
+		local watched = HitFeel.plan(headshot(THEM, 3, "ChickenBlaster"), ME, HitFeel.newBudget(), 0, false)
+		local still = HitFeel.plan(headshot(THEM, ME, "ChickenBlaster"), ME, HitFeel.newBudget(), 0, true)
+		local body = HitFeel.plan(hit(THEM, ME, "ChickenBlaster"), ME, HitFeel.newBudget(), 0, false)
+		expect(taken.sting).toBe(HitFeel.HEADSHOT_STING)
+		expect(watched.sting).toBe(HitFeel.HEADSHOT_STING)
+		expect(still.sting).toBe(HitFeel.HEADSHOT_STING)
+		expect(body.sting).toBe(nil)
+		expect((SoundManifest.Sounds :: any)[HitFeel.HEADSHOT_STING]).toBeDefined() -- a renamed sound would play nothing
+	end)
+
+	it("tells the victim with a badge on their own screen, not with more shake", function()
+		local taken = HitFeel.plan(headshot(THEM, ME, "NoodleSniper"), ME, HitFeel.newBudget(), 0, false)
+		local body = HitFeel.plan(hit(THEM, ME, "NoodleSniper"), ME, HitFeel.newBudget(), 0, false)
+		local mine = HitFeel.plan(headshot(ME, THEM, "NoodleSniper"), ME, HitFeel.newBudget(), 0, false)
+		expect(taken.badge).toBe(true)
+		expect(taken.shake).toBe(body.shake)
+		expect(body.badge).toBe(false)
+		expect(mine.badge).toBe(false)
+	end)
+end)
+
+describe("HitFeel.plan flash", function()
+	it("flashes the player you hit at most three times in any second, however fast you fire", function()
+		for _, rate in { 3, 4, 8 } do -- the pistol, the Chicken Blaster, and it with fire rate cards
+			local budget = HitFeel.newBudget()
+			local flashes = {}
+			for i = 0, 3 * rate do
+				if HitFeel.plan(hit(ME, THEM, "ChickenBlaster"), ME, budget, i / rate, false).flash then
+					table.insert(flashes, i / rate)
+				end
+			end
+			expect(flashes[1]).toBe(0) -- the first hit always flashes
+			expect(#flashes >= 4).toBe(true) -- and it keeps flashing
+			for i, at in flashes do
+				local fourth = flashes[i + 3]
+				expect(fourth == nil or fourth - at > 1).toBe(true)
+			end
+		end
+	end)
+
+	it("never flashes under Reduced Motion", function()
+		expect(HitFeel.plan(hit(ME, THEM, "NoodleSniper"), ME, HitFeel.newBudget(), 0, true).flash).toBe(false)
+	end)
+
+	it("flashes only for hits you land, and other players' hits never use yours up", function()
+		local budget = HitFeel.newBudget()
+		expect(HitFeel.plan(hit(THEM, 3, "ChickenBlaster"), ME, budget, 0, false).flash).toBe(false)
+		expect(HitFeel.plan(hit(THEM, ME, "ChickenBlaster"), ME, budget, 0.01, false).flash).toBe(false)
+		expect(HitFeel.plan(hit(ME, THEM, "ChickenBlaster"), ME, budget, 0.02, false).flash).toBe(true)
+	end)
+end)
+
+describe("HitFeel.markerLook", function()
+	it("never shows a headshot with the same X as a body hit, not even on the gold 2x noodle", function()
+		expect(HitFeel.markerLook(false, false)).toBe("Body")
+		expect(HitFeel.markerLook(true, false)).toBe("Gold")
+		expect(HitFeel.markerLook(false, true)).toBe("Headshot")
+		expect(HitFeel.markerLook(true, true)).toBe("Headshot")
+	end)
+end)
+
+describe("HitFeel.damageText", function()
+	it("rounds to a whole number and never shows less than 1", function()
+		expect(HitFeel.damageText(87.5)).toBe("88")
+		expect(HitFeel.damageText(30)).toBe("30")
+		expect(HitFeel.damageText(0.2)).toBe("1")
+	end)
+
+	it("shows nothing for a value that isn't a positive finite number", function()
+		expect(HitFeel.damageText(nil)).toBe(nil)
+		expect(HitFeel.damageText(0)).toBe(nil)
+		expect(HitFeel.damageText(-5)).toBe(nil)
+		expect(HitFeel.damageText(0 / 0)).toBe(nil)
+		expect(HitFeel.damageText(math.huge)).toBe(nil)
+		expect(HitFeel.damageText("30")).toBe(nil)
 	end)
 end)
