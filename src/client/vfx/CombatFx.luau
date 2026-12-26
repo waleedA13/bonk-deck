@@ -101,7 +101,7 @@ CombatFx.Images = {
 	Ring = "", -- impact_ring.png
 	Burst = "rbxassetid://79375426061767", -- headshot_burst.png, our flat spiky shape
 	-- A VelocityParallel particle flies with its picture's right edge first (Studio, 2026-12-23; the docs don't say).
-	Spark = "rbxassetid://126846866790435", -- headshot_spark.png, a hot dart with its point to the right
+	Spark = "rbxassetid://135674992235632", -- headshot_spark_sharper.png, a bright dart with its point to the right
 	HeadStar = "rbxassetid://113966921457962", -- headshot_star.png, white with an ink edge
 }
 CombatFx.STAR_SPRITE = "rbxasset://textures/particles/sparkles_main.dds"
@@ -145,7 +145,7 @@ local function spark(name: string, tilt: number, wing: number, reach: number, li
 			{ 1, 0.05, 0.1 },
 		}
 	do
-		local long, high = 1.6 * reach * key[2], 0.27 * key[3] -- studs
+		local long, high = 1.6 * reach * key[2], 0.32 * key[3] -- studs
 		-- Squash -s draws a VelocityParallel particle 1 + s times longer and thinner.
 		size[i] = NumberSequenceKeypoint.new(key[1], math.sqrt(long * high) / 2)
 		squash[i] = NumberSequenceKeypoint.new(key[1], 1 - math.sqrt(long / high))
