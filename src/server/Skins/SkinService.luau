@@ -13,8 +13,10 @@
 --     start and kept only as the body for a skin that can't be copied; with no usable skin it stays where it is (a
 --     warning).
 --   A pick changes the next spawn only, never the body a player stands in (never mid-round).
--- Skins never change the hitbox: combat's hit zones are fixed sizes round the root and head (CombatConfig), the same
--- for every body, and a model without a HumanoidRootPart and Head isn't a skin (SkinRules.modelProblem).
+-- Skins never change the hit zones' sizes: combat's zones are the same size round the root and head for every body
+-- (CombatConfig). Only the head zone's height follows the skin (#307): the head height measured here at start goes on
+-- the model as the attribute `HeadOffset`, so every body spawned from it carries it. A model without a HumanoidRootPart
+-- and Head isn't a skin (SkinRules.modelProblem).
 -- The Skins folder is read once, at start: skins are place content, not added at runtime.
 -- Spec: tests/unit/server/Skins/SkinService.spec.luau. Spawning for real is checked in Studio.
 
@@ -113,9 +115,10 @@ function SkinService.new(deps: Deps): SkinService
 				warn(`[Skins] {item:GetFullName()} is not a usable skin: {problem}`)
 			elseif not models[item.Name] then
 				models[item.Name] = item :: Model
+				item:SetAttribute("HeadOffset", itemFacts.headOffset) -- #307: on every copy, for CombatService.track
 				table.insert(available, item.Name)
 				for _, fit in SkinRules.fitWarnings(itemFacts) do
-					warn(`[Skins] {item:GetFullName()} is off the shared hit zones: {fit}`)
+					warn(`[Skins] {item:GetFullName()} doesn't fit the hit zones: {fit}`)
 				end
 			end
 		end

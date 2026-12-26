@@ -401,7 +401,7 @@ local function newButton(scene: Scene, name: string, parent: Instance, rect: Men
 	label.AnchorPoint = Vector2.new(0.5, 0.5)
 	local limit = label:FindFirstChildOfClass("UITextSizeConstraint")
 	if limit then
-		limit.MinTextSize = 12 -- the smallest phone can't fit CHARACTERS or CAFETERIA at the usual 14
+		limit.MinTextSize = MenuModel.SMALL_TEXT
 	end
 	local entry: Button = { holder = holder, button = button, body = body, halo = nil, extras = {}, label = label }
 	scene.buttons[name] = entry

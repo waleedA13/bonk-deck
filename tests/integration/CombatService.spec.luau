@@ -2376,6 +2376,60 @@ describe("CombatService: headshots and the head-size hook (#114)", function()
 		CombatService.setHeadScale(target.UserId, 0.1)
 		expect(model:GetAttribute("HeadScale")).toBe(1)
 	end)
+
+	-- #307: a skin's body carries the head height the server measured on its model (attribute HeadOffset). Combat reads
+	-- it once, when the body is tracked. A level shot passes `height` above this target's root.
+	local function stamped(value: any, height: number, now: number): (any, Model)
+		local model = rig("Target", Vector3.new(0, CombatConfig.ChestHeight - height, -30))
+		local head = Instance.new("Part")
+		head.Name = "Head"
+		head.Anchored = true
+		head.CanCollide = false
+		head.Position = BASE + Vector3.new(0, 40, 0) -- the live head is somewhere else: combat must not read it
+		head.Parent = model
+		model:SetAttribute("HeadOffset", value)
+		local player = fakePlayer(model)
+		CombatService.track(player.UserId, model, player, now)
+		CombatService.sample(now)
+		return player, model
+	end
+
+	it("judges headshots at the body's own head height (#307)", function()
+		local cases = {
+			{ height = 0.75, headshot = true },
+			{ height = 0.75 + 0.7, headshot = false }, -- the air over the head
+			{ height = 0.05, headshot = false }, -- under the neck
+		}
+		for _, case in cases do
+			local t = freshTime()
+			local shooter = combatant("Shooter", Vector3.zero, t)
+			local target = stamped(0.75, case.height, t)
+			local results = shootLevel(shooter, t + STARTER_INTERVAL)
+			expect(`{case.height}: {results[1].headshot}`).toBe(`{case.height}: {case.headshot}`)
+			CombatService.untrack(target.UserId)
+			CombatService.untrack(shooter.UserId)
+		end
+	end)
+
+	it("reads the head height once: a later change on the live body does nothing (#307)", function()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local target, model = stamped(0.75, 0.75, t)
+		model:SetAttribute("HeadOffset", 2.4)
+		expect(CombatService.headOffset(target.UserId)).toBe(0.75)
+		expect(shootLevel(shooter, t + STARTER_INTERVAL)[1].headshot).toBe(true)
+	end)
+
+	it("uses the default head height for a body with none, or a broken one (#307)", function()
+		for _, value in { "high", 0 / 0, math.huge } :: { any } do
+			local target = stamped(value, 0, freshTime())
+			expect(CombatService.headOffset(target.UserId)).toBe(CombatConfig.HeadOffset)
+			CombatService.untrack(target.UserId)
+		end
+		local bare = combatant("Bare", Vector3.zero, freshTime())
+		expect(CombatService.headOffset(bare.UserId)).toBe(CombatConfig.HeadOffset)
+		expect(CombatService.headOffset(-12345)).toBe(CombatConfig.HeadOffset) -- nobody
+	end)
 end)
 
 return nil

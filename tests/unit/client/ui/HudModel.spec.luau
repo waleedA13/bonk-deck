@@ -254,7 +254,7 @@ describe("HudModel.popBox", function()
 		end
 	end)
 
-	it("stays clear of the touch buttons, but for DODGE's rim on the smallest phone", function()
+	it("stays clear of the touch buttons, but for DODGE's and the aim button's rim on the smallest phone", function()
 		for _, safe in SAFE do
 			local box = HudModel.popBox(safe)
 			local buttons = TouchLayout.compute(safe, { left = 0, top = 0, right = 0, bottom = 0 })
@@ -262,9 +262,9 @@ describe("HudModel.popBox", function()
 				local b = buttons[id]
 				local under = box.Max.Y - (b.center.Y - b.size / 2)
 				if under > 0 and box.Max.X - (b.center.X - b.size / 2) > 0.01 then
-					expect(id).toBe("Dodge")
+					expect(id == "Dodge" or id == "Aim").toBe(true)
 					expect(safe.X).toBe(568)
-					expect(under).toBeLessThan(7)
+					expect(under).toBeLessThanOrEqual(6)
 				end
 			end
 		end
@@ -413,6 +413,20 @@ describe("HudModel hand rules", function()
 		for i = 2, #slots do
 			expect(slots[i].x > slots[i - 1].x).toBe(true) -- still readable as separate cards
 		end
+	end)
+end)
+
+describe("HudModel.matchCount", function()
+	-- #135: the server's match starts on the players who pressed PLAY, so the count on screen must be the same ones
+	it("counts the players who pressed PLAY, not the ones in the main menu", function()
+		local function player(inMatch: boolean?): Instance
+			local stand = Instance.new("Folder")
+			stand:SetAttribute("InMatch", inMatch)
+			return stand
+		end
+		expect(HudModel.matchCount({ player(true), player(false), player(nil) })).toBe(1)
+		expect(HudModel.matchCount({ player(true), player(true) })).toBe(2)
+		expect(HudModel.matchCount({})).toBe(0)
 	end)
 end)
 
