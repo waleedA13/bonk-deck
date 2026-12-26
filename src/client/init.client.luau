@@ -16,6 +16,8 @@ require(script.ui.HudPreview).start()
 require(script.ui.Draft.DraftController).start()
 require(script.ui.CardIcons.CardIcons).start()
 require(script.ui.KillFeed.KillFeed).start()
+-- Your own knockouts: the pop-up, and the "bonked by" card when you are out (#278).
+require(script.ui.Knockouts.Knockouts).start()
 require(script.ui.Draft.DraftPreview).start()
 -- The match hand (#105, #109): the card bar on the server's hand. Nothing while hands are off, or while the
 -- Studio preview above deals its own cards to the same bar.
