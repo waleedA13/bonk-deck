@@ -23,12 +23,12 @@ local MainMenu = require(script.Parent.MainMenu)
 local MenuModel = require(script.Parent.MenuModel)
 local MenuMotion = require(script.Parent.MenuMotion)
 local MenuIcons = require(script.Parent.MenuIcons)
-local MenuSounds = require(script.Parent.MenuSounds)
 local PacksController = require(script.Parent.Parent.Packs.PacksController)
 local SettingsController = require(script.Parent.Parent.Settings.SettingsController)
 local SkinPickerController = require(script.Parent.Parent.SkinPicker.SkinPickerController)
 local SettingsModel = require(script.Parent.Parent.Settings.SettingsModel)
 local CombatInput = require(script.Parent.Parent.Parent.Weapons.CombatInput)
+local Sfx = require(script.Parent.Parent.Parent.sfx.Sfx)
 
 local MenuController = {}
 
@@ -294,24 +294,20 @@ function MenuController.setHooks(new: Hooks)
 	hooks = new
 end
 
--- The menu follows the settings SettingsController (#18) keeps as Player attributes: its sounds the
--- sound-effects and master volumes, the hero card Meme Mode.
+-- The menu's button sounds: MenuPress and MenuHover in SoundManifest (#181), on the Sfx and Master sliders. Sound only
+-- doubles what the pop and the ink splat already show, so nothing depends on it.
+function MenuController.cue(cue: MainMenu.Cue)
+	Sfx.play(`Menu{cue}`)
+end
+
+-- The hero card follows the Meme Mode setting SettingsController (#18) keeps as a Player attribute.
 local function followSettings(m: MainMenu.Menu)
-	local player = Players.LocalPlayer
-	local function get(id: string): number
-		return SettingsController.get(id)
+	local function follow()
+		MainMenu.setMemeMode(m, SettingsController.get("MemeMode") ~= 0)
 	end
-	MenuSounds.setVolume(SettingsModel.volume(get("Sfx"), get("Master")))
-	MainMenu.setMemeMode(m, get("MemeMode") ~= 0)
-	for _, id in { "Sfx", "Master", "MemeMode" } do
-		table.insert(
-			connections,
-			player:GetAttributeChangedSignal(SettingsModel.attribute(id)):Connect(function()
-				MenuSounds.setVolume(SettingsModel.volume(get("Sfx"), get("Master")))
-				MainMenu.setMemeMode(m, get("MemeMode") ~= 0)
-			end)
-		)
-	end
+	follow()
+	local changed = Players.LocalPlayer:GetAttributeChangedSignal(SettingsModel.attribute("MemeMode"))
+	table.insert(connections, changed:Connect(follow))
 end
 
 -- The server's EquippedSkin is the truth (#30): the Characters page shows it, and a pick it turns down
@@ -438,7 +434,7 @@ function MenuController.start()
 			if hooks.sound then
 				hooks.sound(cue)
 			else
-				MenuSounds.play(cue)
+				MenuController.cue(cue)
 			end
 		end,
 	})
@@ -462,7 +458,6 @@ function MenuController.start()
 		box.close()
 		return not m.gui.Enabled
 	end, MenuController.open)
-	MenuSounds.start()
 	followSettings(m)
 	followNewModes(m)
 	followSkin(m)
@@ -700,7 +695,6 @@ function MenuController.stop()
 		DeckBuilderController.stop()
 		MainMenu.destroy(menu)
 		menu = nil
-		MenuSounds.stop()
 		aimBackdrop(false)
 		setHudVisible(true)
 	end

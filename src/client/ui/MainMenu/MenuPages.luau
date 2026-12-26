@@ -26,12 +26,13 @@ export type Parts = {
 		text: string,
 		kind: UiKit.ButtonKind,
 		onPress: () -> (),
-		hover: number? -- grow on hover, default MenuMotion.HOVER_SCALE
+		hover: number?, -- grow on hover, default MenuMotion.HOVER_SCALE
+		quiet: boolean? -- no press sound: the page plays its own
 	) -> any,
 	corner: (object: GuiObject, radius: UDim) -> (),
 	inkStroke: (object: GuiObject, thickness: number) -> (),
 	soonTag: (parent: Instance) -> Frame,
-	bind: (button: GuiButton, holder: Instance) -> (), -- hover, press and pop feel for a plain button
+	bind: (button: GuiButton, holder: Instance, quiet: boolean?) -> (), -- hover, press and pop feel for a plain button
 }
 
 local function tile(parts: Parts, name: string, parent: Instance, x: number, width: number, color: Color3): Frame

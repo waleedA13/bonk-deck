@@ -443,7 +443,7 @@ local function buildTile(screen: Screen, cardId: string, order: number): Tile
 	strip.BackgroundTransparency = 0
 	strip.BackgroundColor3 = Colors.Ink
 	round(strip, UDim.new(0.3, 0))
-	screen.parts.bind(button, button)
+	screen.parts.bind(button, button, true) -- the controller plays the add, remove and Auto Build sounds
 	bindInfo(screen, button, cardId)
 	return { -- fitGrid places the picture, name and strip
 		cell = cell,
@@ -692,7 +692,7 @@ function DeckBuilderScreen.new(body: Frame, parts: MenuPages.Parts, actions: Act
 	status.Position = UDim2.fromScale(0.04, 0.1)
 	status.Size = UDim2.fromScale(0.92, 0.8) -- two lines on the narrowest phone
 	screen.status = status
-	screen.autoBuild = parts.slab("AutoBuild", body, "AUTO BUILD", "Secondary", actions.autoBuild)
+	screen.autoBuild = parts.slab("AutoBuild", body, "AUTO BUILD", "Secondary", actions.autoBuild, nil, true)
 	screen.save = parts.slab("Save", body, "SAVE DECK", "Primary", actions.save)
 	for _, slab in { screen.autoBuild, screen.save } do
 		slab.holder.AnchorPoint = Vector2.new(1, 1)
@@ -859,7 +859,7 @@ local function deckRow(screen: Screen, cardId: string, order: number): Row
 	count.Position = UDim2.fromScale(0.985, 0.5)
 	count.SizeConstraint = Enum.SizeConstraint.RelativeYY
 	round(count, UDim.new(0.25, 0))
-	screen.parts.bind(button, count) -- only the count box pops: the list would clip a bar that grows
+	screen.parts.bind(button, count, true) -- only the count box pops: the list would clip a bar that grows
 	local row: Row = { button = button, window = window, name = name, count = count }
 	fitRow(row, screen.compact, screen.barHeight)
 	return row

@@ -108,6 +108,39 @@ describe("DeckBuilderScreen", function()
 		gui:Destroy()
 	end)
 
+	it(
+		"silences the menu press only where the page plays its own sound: cards, deck bars and AUTO BUILD (#181)",
+		function()
+			local gui = Instance.new("ScreenGui")
+			local body = Instance.new("Frame")
+			body.Size = UDim2.fromOffset(1280, 720)
+			body.Parent = gui
+			local quiet: { [GuiButton]: boolean } = {}
+			local recording = parts()
+			recording.bind = function(button: GuiButton, _: Instance, silent: boolean?)
+				quiet[button] = silent == true
+			end
+			local slab = recording.slab
+			recording.slab = function(name, parent, text, kind, onPress, _hover, silent): any
+				local made = slab(name, parent, text, kind, onPress)
+				quiet[made.button] = silent == true
+				return made
+			end
+			local screen = DeckBuilderScreen.new(body, recording, NO_OP)
+			DeckBuilderScreen.draw(screen, builder(), { text = "READY TO SAVE", kind = "Ready", canSave = true })
+			local _, row = next(screen.rows)
+			local _, tile = next(screen.tiles)
+			for _, button in { (row :: any).button, (tile :: any).button, screen.autoBuild.button } do
+				expect(quiet[button]).toBe(true)
+			end
+			for _, button in { screen.save.button, screen.chips[1].button, screen.prev, screen.next } do
+				expect(quiet[button]).toBe(false)
+			end
+			DeckBuilderScreen.destroy(screen)
+			gui:Destroy()
+		end
+	)
+
 	it("grows a button from its middle, never one that a list or grid places", function()
 		local gui = Instance.new("ScreenGui")
 		local body = Instance.new("Frame")

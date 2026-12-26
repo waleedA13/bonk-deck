@@ -4,6 +4,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local Sfx = require(StarterPlayer.StarterPlayerScripts.Client.sfx.Sfx)
+local SoundManifest = require(StarterPlayer.StarterPlayerScripts.Client.sfx.SoundManifest)
 local Callouts = require(StarterPlayer.StarterPlayerScripts.Client.ui.Callouts.Callouts)
 local MainMenu = require(StarterPlayer.StarterPlayerScripts.Client.ui.MainMenu.MainMenu)
 local MenuController = require(StarterPlayer.StarterPlayerScripts.Client.ui.MainMenu.MenuController)
@@ -32,6 +34,24 @@ describe("MenuController.start", function()
 		expect(function()
 			MenuController.start() -- throws at the missing LocalPlayer: it went on to build
 		end).toThrow()
+	end)
+end)
+
+describe("MenuController.cue", function()
+	it("plays the menu's own press and hover sounds through Sfx, so both sliders reach them (#181)", function()
+		local played: { string } = {}
+		local play = Sfx.play;
+		(Sfx :: any).play = function(name: string)
+			table.insert(played, name)
+			return SoundManifest.Sounds[name] ~= nil
+		end
+		MenuController.cue("Press")
+		MenuController.cue("Hover");
+		(Sfx :: any).play = play
+		expect(played).toEqual({ "MenuPress", "MenuHover" })
+		for _, name in played do
+			expect(SoundManifest.Sounds[name]).toBeDefined()
+		end
 	end)
 end)
 
