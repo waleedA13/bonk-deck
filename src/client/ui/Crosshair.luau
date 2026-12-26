@@ -21,7 +21,7 @@ local WIDTH = 2.5
 local OUTLINE = 1.5
 local MARK = 2 * (GAP + LENGTH)
 
--- Touch only. Gamepad stays off until Studio shows whether Roblox draws its own dot there (#254, step 1).
+-- Touch only. With a gamepad Roblox draws its own white dot in the middle once a button is pressed (seen in Studio).
 function Crosshair.shows(input: Enum.PreferredInput, weaponShown: boolean, shooting: boolean, voting: boolean): boolean
 	return input == Enum.PreferredInput.Touch and weaponShown and shooting and not voting
 end

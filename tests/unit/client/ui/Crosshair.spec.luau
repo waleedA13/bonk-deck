@@ -39,7 +39,7 @@ describe("Crosshair.shows", function()
 		expect(Crosshair.shows(Input.KeyboardAndMouse, true, true, false)).toBe(false)
 	end)
 
-	it("stays off on gamepad until Studio shows whether Roblox draws its own dot there", function()
+	it("stays off on gamepad, where Roblox draws its own white dot", function()
 		expect(Crosshair.shows(Input.Gamepad, true, true, false)).toBe(false)
 	end)
 end)
