@@ -70,3 +70,15 @@ describe("TouchLayout.compute", function()
 		end)
 	end
 end)
+
+describe("TouchLayout.highest", function()
+	it("is the thumb button nearest the top, whatever it is called, never the settings gear", function()
+		local layout = {
+			Fire = { center = Vector2.new(500, 200), size = 72 },
+			Dodge = { center = Vector2.new(450, 150), size = 48 },
+			Swap = { center = Vector2.new(500, 120), size = 48 },
+			Settings = { center = Vector2.new(540, 30), size = 44 },
+		}
+		expect(TouchLayout.highest(layout)).toBe(layout.Swap)
+	end)
+end)
