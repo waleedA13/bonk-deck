@@ -42,10 +42,17 @@ TouchControls.fireHeld = false
 -- The JUMP button's action (Touch.Jump), set by start(): AirJumpController spends air jumps on its presses (#66).
 TouchControls.jumpAction = nil :: InputAction?
 
--- Shows the buttons only on touch, and not while `watching` after a knockout: they do nothing then. Leaves
--- gui.Enabled alone, so a screen that turns it back on can't show them on PC.
-function TouchControls.showFor(gui: ScreenGui, preferred: Enum.PreferredInput, watching: boolean?)
-	(gui:FindFirstChild("Pad") :: Frame).Visible = preferred == Enum.PreferredInput.Touch and not watching
+-- Shows the buttons only on touch, and not while `idle` (below). Leaves gui.Enabled alone, so a screen that turns it
+-- back on can't show them on PC.
+function TouchControls.showFor(gui: ScreenGui, preferred: Enum.PreferredInput, idle: boolean?)
+	(gui:FindFirstChild("Pad") :: Frame).Visible = preferred == Enum.PreferredInput.Touch and not idle
+end
+
+-- Whether the buttons have nothing to do: you watch someone after a knockout, or a card pick is open. The draft's gui
+-- is read by name, as the menu reads the HUD's.
+function TouchControls.idle(player: Instance, playerGui: Instance): boolean
+	local draft = playerGui:FindFirstChild("Draft")
+	return player:GetAttribute("Spectating") == true or (draft ~= nil and draft:IsA("ScreenGui") and draft.Enabled)
 end
 
 -- Whether an input on a button is a new press on it. A finger already down that slides on arrives as Change
@@ -497,11 +504,15 @@ function TouchControls.start()
 		return UserInputService.PreferredInput == Enum.PreferredInput.Touch
 	end
 	local function showForDevice()
-		TouchControls.showFor(gui, UserInputService.PreferredInput, player:GetAttribute("Spectating") == true)
+		TouchControls.showFor(gui, UserInputService.PreferredInput, TouchControls.idle(player, playerGui))
 		zoomOut()
 	end
 	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(showForDevice)
 	player:GetAttributeChangedSignal("Spectating"):Connect(showForDevice)
+	task.spawn(function()
+		local draft = playerGui:WaitForChild("Draft") :: ScreenGui
+		draft:GetPropertyChangedSignal("Enabled"):Connect(showForDevice)
+	end)
 	showForDevice()
 	hideDefaultJump(playerGui, onTouch)
 
