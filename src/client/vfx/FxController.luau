@@ -36,6 +36,7 @@ local Viewmodel = require(script.Parent.Viewmodel.Viewmodel)
 local ViewmodelCard = require(script.Parent.Viewmodel.ViewmodelCard)
 local CardActiveFx = require(script.Parent.CardActiveFx)
 local CardArt = require(script.Parent.Parent.ui.CardIcons.CardArt)
+local CardIcons = require(script.Parent.Parent.ui.CardIcons.CardIcons)
 local CardFx = require(script.Parent.CardFx)
 local CardFxModel = require(script.Parent.CardFxModel)
 
@@ -200,7 +201,8 @@ local function prepare()
 		return -- stopped (and maybe started again) meanwhile
 	end
 	local images = CombatFx.Images
-	stopWarm = VfxWarm.start(playerGui, { HitFeedback.BADGE_IMAGE }, { images.Burst, images.Spark, images.HeadStar })
+	local labels = { HitFeedback.BADGE_IMAGE, CardIcons.CROWN_PICTURE } -- the crown: or the first Leader has a gap there
+	stopWarm = VfxWarm.start(playerGui, labels, { images.Burst, images.Spark, images.HeadStar })
 end
 
 function FxController.start()

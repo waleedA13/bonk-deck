@@ -321,7 +321,7 @@ local function showButter(character: Model?, usesLeft: number)
 			local made = Instance.new("BillboardGui")
 			made.Name = CurseFx.ICON_NAME
 			made.Size = UDim2.fromOffset(HEAD_CARD, 58)
-			made.StudsOffsetWorldSpace = Vector3.new(0, 2.6, 0) -- as CardIcons' rows, which it hangs next to
+			made.StudsOffsetWorldSpace = CardIconsModel.HEAD_OFFSET
 			made.MaxDistance = CardIconsModel.MAX_DISTANCE
 			made.AlwaysOnTop = false -- no wallhack: the icon shows only where the Leader can be seen
 			made.ResetOnSpawn = false

@@ -34,7 +34,7 @@ local GOLD = UiStyle.rarity("Legendary").color
 local NAME_WIDTH = CardIconsModel.width(CardIconsModel.MAX_ICONS, 0) -- px, the longest name: a full row of icons
 local TAG_PADDING = 9 -- px, either side of the name
 local TAG_MIN = 60 -- px, so the corners of the crown's foot never stick out
-local HEAD_OFFSET = Vector3.new(0, 2.6, 0)
+local HEAD_OFFSET = CardIconsModel.HEAD_OFFSET
 
 -- crown and name built only while this player leads
 export type Entry = { gui: BillboardGui, row: Frame, crown: Frame?, name: TextLabel? }

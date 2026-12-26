@@ -11,6 +11,7 @@ CardIconsModel.ICON = Vector2.new(30, 42) -- px, fixed so icons read the same at
 CardIconsModel.GAP = 3 -- px between icons
 CardIconsModel.FADE = 0.75 -- how far the round timer fades while icons are behind it
 CardIconsModel.MAX_DISTANCE = 120 -- studs; past this the billboard hides (clutter and cost)
+CardIconsModel.HEAD_OFFSET = Vector3.new(0, 2.6, 0) -- studs over the head; the curse card hangs from here too
 
 CardIconsModel.HEIGHT = CardIconsModel.ICON.Y + 6 -- px, a billboard with icons only; the 6 is room for their "x2"
 
