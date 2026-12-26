@@ -347,6 +347,30 @@ describe("MainMenu", function()
 		expect(phone.play).toBe(40)
 	end)
 
+	-- Text that can't shrink enough breaks inside a word or loses its second row. Widths are in text sizes, measured with
+	-- GetTextBoundsAsync at 9 px, where the letters come out widest; a row is one text size high.
+	it("lets every word on the signs and mode cards fit whole on the smallest phones", function()
+		local function least(word: Instance): number
+			return (word:FindFirstChildOfClass("UITextSizeConstraint") :: UITextSizeConstraint).MinTextSize
+		end
+		for _, size in { Vector2.new(568, 240), Vector2.new(568, 320), Vector2.new(705, 280) } do
+			MainMenu.applyScale(menu, size)
+			local unit = MenuModel.stage(size)
+			local sign = least(menu.scene.buttons.CafeteriaClash.label)
+			expect(sign * 5.22).toBeLessThanOrEqual(2.12 * unit) -- "CAFETERIA"
+			expect(sign * 2).toBeLessThanOrEqual(0.95 * unit)
+			local longest = { CafeteriaClash = 8.56, WarmUp = 4.67, PracticeRange = 8 } :: { [string]: number }
+			for _, card in menu.cards do
+				local name = card.button:FindFirstChild("Name") :: TextLabel
+				local detail = card.button:FindFirstChild("Detail") :: TextLabel
+				local px = card.holder.Size
+				local wide, tall = px.X.Offset * menu.scale.Scale, px.Y.Offset * menu.scale.Scale
+				expect(least(name) * longest[card.mode.id]).toBeLessThanOrEqual(name.Size.X.Scale * wide)
+				expect(least(detail) * 2).toBeLessThanOrEqual(detail.Size.Y.Scale * tall)
+			end
+		end
+	end)
+
 	it("puts the bigger trays on a phone's stage, tap area and picture alike, and back on a PC", function()
 		local deck = menu.slabs.Deck.holder
 		MainMenu.applyScale(menu, Vector2.new(1920, 1080))
@@ -677,6 +701,14 @@ describe("MainMenu", function()
 		MenuMotion.reduced = true
 		expect(early).toBe(false)
 		expect(word.Visible).toBe(true)
+	end)
+
+	it("ends the opening quietly when the menu went away in the middle of it", function()
+		MenuMotion.reduced = false
+		menu.loaded = true
+		local finish = MainMenu.intro(menu)
+		MainMenu.destroy(menu)
+		expect(finish).never.toThrow() -- the opening's own timer ends it the same way
 	end)
 
 	it("lands the intro on the finished home page when motion is reduced", function()
