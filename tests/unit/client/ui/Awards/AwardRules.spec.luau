@@ -77,6 +77,23 @@ describe("AwardRules MVP", function()
 		expect(r.mvp and r.mvp.id).toBe(-2)
 	end)
 
+	it("is the bot when a bot won the match, even if a player ties its round wins with more knockouts", function()
+		local r = AwardRules.compute(summary({
+			line(1, { roundWins = 2, knockouts = 9 }),
+			line(-2, { roundWins = 2, isBot = true }),
+		}, -2))
+		expect(r.mvp and r.mvp.id).toBe(-2)
+	end)
+
+	it("falls back when the match winner left, and is nobody when everyone left", function()
+		local left = line(1, { roundWins = 3, left = true })
+		local r = AwardRules.compute(summary({ left, line(2, { roundWins = 1 }) }, 1))
+		expect(r.mvp and r.mvp.id).toBe(2)
+		local empty = AwardRules.compute(summary({ left }, 1))
+		expect(empty.mvp).toBeNil()
+		expect(#empty.awards).toBe(0)
+	end)
+
 	it("falls back to round wins when the winner id is not in the list", function()
 		local r = AwardRules.compute(summary({ line(1, { roundWins = 2 }) }, 99))
 		expect(r.mvp and r.mvp.id).toBe(1)
@@ -178,18 +195,22 @@ describe("AwardRules awards", function()
 	end)
 end)
 
-describe("AwardRules.statText", function()
-	it("says the stat behind each award, and that the Card Goblin still lost", function()
-		expect(AwardRules.statText("MostBonked", 1, false)).toBe("Knocked out 1x")
-		expect(AwardRules.statText("MostBonked", 5, false)).toBe("Knocked out 5x")
-		expect(AwardRules.statText("CardGoblin", 7, false)).toBe("7 cards, still lost")
-		expect(AwardRules.statText("CardGoblin", 7, true)).toBe("7 cards")
-		expect(AwardRules.statText("BonkMachine", 6, false)).toBe("6 knockouts")
-		expect(AwardRules.statText("BonkMachine", 1, false)).toBe("1 knockout")
-		expect(AwardRules.statText("Slippery", 1, false)).toBe("1 dodge")
-		expect(AwardRules.statText("StormSnack", 3, false)).toBe("Storm or floor 3x")
-		expect(AwardRules.statText("SprayAndPray", 41, false)).toBe("Missed 41 shots")
-		expect(AwardRules.statText("Slippery", 12, false)).toBe("12 dodges")
+describe("AwardRules.word", function()
+	it("is short enough to stand under the number", function()
+		expect(AwardRules.word("MostBonked", 5)).toBe("knocked out")
+		expect(AwardRules.word("CardGoblin", 7)).toBe("cards")
+		expect(AwardRules.word("BonkMachine", 6)).toBe("knockouts")
+		expect(AwardRules.word("StormSnack", 3)).toBe("storm outs")
+		expect(AwardRules.word("SprayAndPray", 41)).toBe("missed")
+		expect(AwardRules.word("Slippery", 12)).toBe("dodges")
+	end)
+
+	it("drops the s for one", function()
+		expect(AwardRules.word("CardGoblin", 1)).toBe("card")
+		expect(AwardRules.word("BonkMachine", 1)).toBe("knockout")
+		expect(AwardRules.word("StormSnack", 1)).toBe("storm out")
+		expect(AwardRules.word("Slippery", 1)).toBe("dodge")
+		expect(AwardRules.word("MostBonked", 1)).toBe("knocked out")
 	end)
 end)
 
@@ -199,5 +220,55 @@ describe("AwardRules.xpFraction", function()
 		expect(AwardRules.xpFraction(300, 200)).toBe(1)
 		expect(AwardRules.xpFraction(5, 0)).toBe(0)
 		expect(AwardRules.xpFraction(0 / 0, 100)).toBe(0)
+	end)
+
+	it("starts where the bar stood before the match", function()
+		local reward: AwardRules.Reward = {
+			xp = 70,
+			brainCells = 35,
+			won = false,
+			levelsGained = 0,
+			level = 4,
+			levelXp = 170,
+			xpToNext = 200,
+			brainCellsTotal = 410,
+			packsGained = 0,
+		}
+		expect(AwardRules.xpFractionBefore(reward)).toBe(0.5)
+		reward.levelsGained, reward.levelXp = 1, 20 -- 50 of the 70 filled the old level
+		expect(AwardRules.xpFractionBefore(reward)).toBe(0.75)
+		reward.xp = 900 -- more than a whole level
+		expect(AwardRules.xpFractionBefore(reward)).toBe(0)
+	end)
+end)
+
+describe("AwardRules.nameOf", function()
+	it("is YOU for the local player only", function()
+		expect(AwardRules.nameOf(line(7), 7)).toBe("YOU")
+		expect(AwardRules.nameOf(line(8), 7)).toBe("P8")
+	end)
+
+	it("keeps the longest Roblox name whole, in any alphabet: the layout has to fit it", function()
+		for _, name in { "NoodleKingTheGreat20", string.rep("핑", 20) } do
+			expect(AwardRules.nameOf(line(1, { name = name }), 7)).toBe(name)
+		end
+	end)
+end)
+
+describe("AwardRules.isLate", function()
+	local START = 1000
+	local ENDS = START + AwardRules.SHOW_SECONDS
+
+	it("gives the reveal to everyone who is there when the awards start, slow connections too", function()
+		expect(AwardRules.isLate(START, ENDS)).toBe(false)
+		expect(AwardRules.isLate(START + 0.4, ENDS)).toBe(false)
+	end)
+
+	it("sends a late player straight to the finished screen", function()
+		expect(AwardRules.isLate(START + AwardRules.LATE_SECONDS + 0.1, ENDS)).toBe(true)
+	end)
+
+	it("is never late without an end time", function()
+		expect(AwardRules.isLate(START, 0)).toBe(false)
 	end)
 end)

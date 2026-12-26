@@ -85,4 +85,14 @@ function WeaponBarModel.lowAmmo(ammo: unknown, magSize: unknown): boolean
 	return ammo <= magSize / 4
 end
 
+-- The number keys under the weapons: not on touch, where you tap the weapon.
+function WeaponBarModel.showsKeys(input: Enum.PreferredInput): boolean
+	return input ~= Enum.PreferredInput.Touch
+end
+
+-- Design px a slot sits lower than usual: without number keys (touch) it stands in their place.
+function WeaponBarModel.drop(input: Enum.PreferredInput): number
+	return if WeaponBarModel.showsKeys(input) then 0 else WeaponBarModel.KEY_GAP + WeaponBarModel.KEY_TEXT
+end
+
 return WeaponBarModel

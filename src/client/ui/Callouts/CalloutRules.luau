@@ -7,7 +7,6 @@ local HudModel = require(script.Parent.Parent.HudModel)
 
 local CalloutRules = {}
 
-CalloutRules.DOUBLE_WINDOW = 3 -- s between one player's two knockouts for "Two for one special!"
 CalloutRules.MIN_SECONDS = 1.8 -- how long the shortest line stays up
 CalloutRules.READ_SPEED = 14 -- characters a second; slower than subtitles (about 17), a fight is going on
 CalloutRules.STALE = 3 -- s a waiting callout may wait before it is dropped
@@ -18,9 +17,7 @@ CalloutRules.POP = 1.35 -- a sticker pops in this much bigger, then settles
 
 -- Higher wins the one waiting slot.
 CalloutRules.PRIORITY = table.freeze({
-	Knockout = 1,
 	LeaderCursed = 2,
-	DoubleKnockout = 3,
 	LeaderDown = 4,
 	RoundStart = 5,
 	RoundNoWinner = 6,
@@ -30,8 +27,6 @@ CalloutRules.PRIORITY = table.freeze({
 
 -- The icon beside the words (Lucas: no English).
 CalloutRules.ICONS = table.freeze({
-	Knockout = "Bonk",
-	DoubleKnockout = "Bonk2",
 	LeaderDown = "Crown",
 	RoundStart = "Go",
 	RoundWin = "Trophy",
@@ -47,12 +42,6 @@ export type Line = {
 
 -- The words for each event (#11). Several lines under one event rotate.
 CalloutRules.LINES = {
-	Knockout = {
-		{ text = "Bonked!" },
-		{ text = "Confetti time!" },
-		{ text = "Order up!" },
-	},
-	DoubleKnockout = { { text = "Two for one special!" } }, -- one player, 2 knockouts within 3 s
 	LeaderDown = { { text = "Leader down! Clean-up on aisle one." } },
 	RoundStart = {
 		{ text = "Trays up. Bonk!" },
@@ -74,36 +63,26 @@ CalloutRules.LINES = {
 } :: { [string]: { Line } }
 
 export type State = {
-	lastKnockout: { [number]: number }, -- attacker -> time of their last knockout
 	phase: string?,
 	rotation: { [string]: number },
 	pending: { event: string, at: number }?,
 }
 
 function CalloutRules.new(): State
-	return { lastKnockout = {}, rotation = {} }
+	return { rotation = {} }
 end
 
 local function finite(n: any): boolean
 	return typeof(n) == "number" and n == n and n ~= math.huge and n ~= -math.huge
 end
 
--- The callout for a Knockout payload, or nil for a bad one. `leader` is who led before this knockout.
-function CalloutRules.knockout(state: State, payload: any, leader: number?, now: number): string?
-	if typeof(payload) ~= "table" or not finite(payload.victim) then
+-- The callout for a Knockout payload: only the Leader going down (`leader` led before it). Not for the two players in
+-- it: your own pop-up or card (ui/Knockouts) already shows it.
+function CalloutRules.knockout(payload: any, leader: number?, me: number): string?
+	if typeof(payload) ~= "table" or leader == nil or payload.victim ~= leader then
 		return nil
 	end
-	local attacker = payload.attacker
-	local double = false
-	if finite(attacker) and attacker ~= payload.victim then
-		local last = state.lastKnockout[attacker]
-		double = last ~= nil and now - last <= CalloutRules.DOUBLE_WINDOW
-		state.lastKnockout[attacker] = now
-	end
-	if leader ~= nil and payload.victim == leader then
-		return "LeaderDown"
-	end
-	return if double then "DoubleKnockout" else "Knockout"
+	return if me == leader or me == payload.attacker then nil else "LeaderDown"
 end
 
 -- The callout for a RoundState payload: only on a change of phase seen live (a late join stays quiet).
@@ -186,15 +165,9 @@ function CalloutRules.seconds(text: string): number
 	return math.max(CalloutRules.MIN_SECONDS, #text / CalloutRules.READ_SPEED)
 end
 
--- Whether `event` replaces the callout that is up. A knockout gives way to anything bigger (the kill feed shows it
--- too): a round's last knockout and its win come a moment apart, and the win shouldn't wait behind "Bonked!". The match
--- win replaces anything: the map vote opens with it and covers what was up.
-function CalloutRules.givesWay(showing: string, event: string): boolean
-	if event == "MatchWin" then
-		return true
-	end
-	return (showing == "Knockout" or showing == "DoubleKnockout")
-		and (CalloutRules.PRIORITY[event] or 0) > CalloutRules.PRIORITY[showing]
+-- Whether what is up gives way to `event`. Only to the match win: the map vote opens with it and covers what was up.
+function CalloutRules.givesWay(event: string): boolean
+	return event == "MatchWin"
 end
 
 -- One waiting slot: the most important callout wins it.
