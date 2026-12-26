@@ -834,7 +834,7 @@ local function drawPool(screen: Screen, name: "Bits" | "Stars", pose: Pose?, fli
 	local star = name == "Stars"
 	for index, speck in screen.pools[name] do
 		local i = index - 1
-		speck.Visible = pose ~= nil and i < pose.count and (star or not screen.reducedMotion)
+		speck.Visible = pose ~= nil and i < pose.count and not screen.reducedMotion
 		if pose and speck.Visible then
 			local u = pose.u
 			local theta = 2 * math.pi * (i + (if star then 0.47 else 0.13)) / pose.count
@@ -1165,7 +1165,7 @@ local function draw(screen: Screen, elapsed: number)
 	screen.sign.Visible = root == nil or root.transparency < 0.5
 	drawOdds(screen, poses.Odds)
 	drawPool(screen, "Bits", poses.Bits, flip)
-	drawPool(screen, "Stars", if phase == "Flip" and screen.reducedMotion then nil else poses.Stars, flip)
+	drawPool(screen, "Stars", poses.Stars, flip)
 	drawMotes(screen, poses, accent)
 	drawCards(screen, phase, poses, flip, accent)
 	drawSticker(screen, poses, if active then active.shown else nil)
