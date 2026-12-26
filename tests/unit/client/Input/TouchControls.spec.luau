@@ -1,11 +1,12 @@
 --!strict
 -- The touch buttons show only on touch, even after another screen (the main menu) switches their ScreenGui back on,
--- and their words stay readable on the smallest button.
+-- and their words stay readable on the smallest button. The aim button (#313) shows only with a weapon that zooms.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 local TouchControls = require(StarterPlayer.StarterPlayerScripts.Client.Input.TouchControls)
 
 local describe = JestGlobals.describe
@@ -53,15 +54,43 @@ describe("TouchControls.showFor", function()
 end)
 
 describe("TouchControls.roundButton", function()
+	local function parts(text: string): (TextButton, Frame, TextLabel)
+		local button = TouchControls.roundButton("Dodge", Instance.new("Frame"), text, UiStyle.Colors.Curse, 4)
+		local face = button:FindFirstChild("Face") :: Frame
+		return button, face, face:FindFirstChild("Word") :: TextLabel
+	end
+
 	it("fits DODGE on the smallest button at the phone's smallest text size", function()
-		local button = TouchControls.roundButton("Dodge", Instance.new("Frame"), "DODGE", UiStyle.Colors.Curse)
-		local limit = button:FindFirstChildOfClass("UITextSizeConstraint")
-		local padding = button:FindFirstChildOfClass("UIPadding")
-		assert(limit and padding, "a round button has a text limit and padding")
+		local _, face, word = parts("DODGE")
+		local limit = word:FindFirstChildOfClass("UITextSizeConstraint")
+		local padding = word:FindFirstChildOfClass("UIPadding")
+		assert(limit and padding, "the word has a text limit and padding")
 		expect(limit.MinTextSize).toBe(UiStyle.MinText)
 		-- 48 px: TouchLayout's smallest button. DODGE is 44 px wide in the house font at 14 px (measured in Studio).
 		expect(48 * (1 - padding.PaddingLeft.Scale - padding.PaddingRight.Scale)).toBeGreaterThan(44)
-		expect(48 * (1 - padding.PaddingTop.Scale - padding.PaddingBottom.Scale)).toBeGreaterThan(UiStyle.MinText)
+		local tall = 48 * face.Size.Y.Scale + face.Size.Y.Offset
+		expect(tall * (1 - padding.PaddingTop.Scale - padding.PaddingBottom.Scale)).toBeGreaterThan(UiStyle.MinText)
+	end)
+
+	it("stands on a darker lip in its own colour, with a leaning word, and keeps the whole button to press", function()
+		local button, face, word = parts("DODGE")
+		expect(face.BackgroundColor3).toEqual(UiStyle.Colors.Curse)
+		expect(face.Size.Y.Offset).toBeLessThan(0) -- the lip shows under it
+		local lip, top = button.BackgroundColor3, face.BackgroundColor3
+		expect(lip.R + lip.G + lip.B).toBeLessThan(top.R + top.G + top.B)
+		expect(word.Text).toBe("DODGE")
+		expect(word.Rotation).toBe(4)
+		expect(button.Rotation).toBe(0)
+		for _, object in button:GetDescendants() do
+			if object:IsA("GuiObject") then
+				expect(if object.Active then object.Name else "").toBe("") -- it would swallow the finger
+			end
+		end
+	end)
+
+	it("leaves the swap button's face free for its picture", function()
+		local _, _, word = parts("")
+		expect(word).toBeNil()
 	end)
 end)
 
@@ -78,5 +107,97 @@ describe("TouchControls.isPress", function()
 
 	it("never takes the finger holding fire, whatever state it arrives in", function()
 		expect(TouchControls.isPress(Enum.UserInputType.Touch, Enum.UserInputState.Begin, true)).toBe(false)
+	end)
+end)
+
+describe("TouchControls.canZoom", function()
+	local function body(health: number): Humanoid
+		local humanoid = Instance.new("Humanoid")
+		humanoid.Health = health
+		return humanoid
+	end
+
+	it("is true for the sniper only", function()
+		for _, id in WeaponConfig.Order do
+			expect(TouchControls.canZoom(id, body(100))).toBe(id == "NoodleSniper")
+		end
+	end)
+
+	it("is false before the server has said which weapon you hold", function()
+		expect(TouchControls.canZoom(nil, body(100))).toBe(false)
+		expect(TouchControls.canZoom("NotAWeapon", body(100))).toBe(false)
+	end)
+
+	it("is false while you are knocked out or have no body, because the scope ignores you then", function()
+		expect(TouchControls.canZoom("NoodleSniper", body(0))).toBe(false)
+		expect(TouchControls.canZoom("NoodleSniper", nil)).toBe(false)
+	end)
+end)
+
+describe("TouchControls.toggle", function()
+	it("zooms in on a tap and out on the next", function()
+		local said = {}
+		local tap = TouchControls.toggle(function(on)
+			table.insert(said, on)
+		end)
+		tap()
+		tap()
+		tap()
+		expect(said).toEqual({ true, false, true })
+	end)
+
+	it("zooms in on the first tap after something else ended the zoom", function()
+		local last: boolean? = nil
+		local tap, out = TouchControls.toggle(function(on)
+			last = on
+		end)
+		tap()
+		out() -- a swap, a knockout, a menu
+		expect(last).toBe(false)
+		tap()
+		expect(last).toBe(true)
+	end)
+
+	it("lets go only of a zoom it made, so a right mouse button holding the scope on PC keeps it", function()
+		local said = {}
+		local tap, out = TouchControls.toggle(function(on)
+			table.insert(said, on)
+		end)
+		out()
+		expect(#said).toBe(0)
+		tap()
+		out()
+		out()
+		expect(said).toEqual({ true, false })
+	end)
+end)
+
+describe("TouchControls.aimFace", function()
+	local function parts()
+		local button = TouchControls.roundButton("Aim", Instance.new("Frame"), "", UiStyle.World.SkyTable)
+		local show = TouchControls.aimFace(button)
+		local function seen(name: string): boolean
+			return (button:FindFirstChild(name, true) :: GuiObject).Visible
+		end
+		return button, show, seen
+	end
+
+	it("shows the arrows until you zoom, then the minus and the white ring", function()
+		local _, show, seen = parts()
+		expect({ seen("Arrows"), seen("Minus"), seen("Ring") }).toEqual({ true, false, false })
+		show(true)
+		expect({ seen("Arrows"), seen("Minus"), seen("Ring") }).toEqual({ false, true, true })
+		show(false)
+		expect({ seen("Arrows"), seen("Minus"), seen("Ring") }).toEqual({ true, false, false })
+	end)
+
+	it("needs no words, and nothing in it swallows the finger", function()
+		local button = parts()
+		for _, object in button:GetDescendants() do
+			expect(object:IsA("TextLabel")).toBe(false)
+			if object:IsA("GuiObject") then
+				expect(if object.Active then object.Name else "").toBe("")
+			end
+		end
 	end)
 end)

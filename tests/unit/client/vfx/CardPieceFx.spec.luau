@@ -1,0 +1,287 @@
+--!strict
+-- The cards' solid looks drawn in the world (#138): right pieces, right place, nothing left behind.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
+local Workspace = game:GetService("Workspace")
+
+local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local CardPieceFx = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CardPieceFx)
+
+local describe = JestGlobals.describe
+local it = JestGlobals.it
+local expect = JestGlobals.expect
+local beforeEach = JestGlobals.beforeEach
+local afterEach = JestGlobals.afterEach
+
+local BOT = -7
+local made: { Instance } = {}
+
+local function models(names: { string })
+	local before = ReplicatedStorage:FindFirstChild("CardModels")
+	if before then
+		before:Destroy() -- a test's own set takes the place of beforeEach's
+	end
+	local folder = Instance.new("Folder")
+	folder.Name = "CardModels"
+	local pack = Instance.new("Model")
+	pack.Name = "PackCards"
+	pack.WorldPivot = CFrame.identity
+	for _, name in names do
+		local part = Instance.new("Part")
+		part.Name = name
+		part.Size = Vector3.one
+		part.Parent = pack
+	end
+	pack.Parent = folder
+	folder.Parent = ReplicatedStorage
+	table.insert(made, folder)
+end
+
+-- A bot's body, as the server keeps it: a root and one foot, whose sole is on the floor.
+local function body(at: Vector3): (Model, BasePart, BasePart)
+	local model = Instance.new("Model")
+	model:SetAttribute("BotId", BOT)
+	local root = Instance.new("Part")
+	root.Name = "HumanoidRootPart"
+	root.Size = Vector3.new(2, 2, 1)
+	root.Anchored = true
+	root.CFrame = CFrame.new(at + Vector3.yAxis * 3)
+	root.Parent = model
+	local foot = Instance.new("Part")
+	foot.Name = "LeftFoot"
+	foot.Size = Vector3.one
+	foot.Anchored = true
+	foot.CFrame = CFrame.new(at + Vector3.new(-0.5, 0.5, 0))
+	foot.Parent = model
+	model.Parent = Workspace:FindFirstChild("Bots") :: Instance
+	return model, root, foot
+end
+
+-- The pieces on show, by name
+local function shown(): { [string]: { BasePart } }
+	local found: { [string]: { BasePart } } = {}
+	local folder = Workspace:FindFirstChild("CardPieceFx")
+	for _, part in if folder then folder:GetChildren() else {} do
+		if part:IsA("BasePart") and part.Transparency == 0 then
+			found[part.Name] = found[part.Name] or {}
+			table.insert(found[part.Name], part)
+		end
+	end
+	return found
+end
+
+describe("CardPieceFx", function()
+	beforeEach(function()
+		models({ "Butter", "Glove", "MoonBoot", "SpeedFin", "SpeedSmear" })
+		local bots = Instance.new("Folder")
+		bots.Name = "Bots"
+		bots.Parent = Workspace
+		table.insert(made, bots)
+	end)
+
+	afterEach(function()
+		CardPieceFx.stop()
+		for _, instance in made do
+			instance:Destroy()
+		end
+		table.clear(made)
+	end)
+
+	it("starts a card's moment after its delay, and only what is worn follows the player", function()
+		local _, root = body(Vector3.zero)
+		CardPieceFx.moment("ButterFingers", root, false, 0.2)
+		CardPieceFx.moment("FastHands", root, false, 0.2)
+		local now = os.clock()
+		CardPieceFx.step(now + 0.1)
+		expect(shown().Butter).toBeNil()
+		CardPieceFx.step(now + 0.22)
+		local butter, glove = shown().Butter[1].Position, shown().Glove[1].Position
+		root.CFrame += Vector3.new(20, 0, 0)
+		CardPieceFx.step(now + 0.23)
+		expect((shown().Butter[1].Position - butter).Magnitude).toBeLessThan(2)
+		expect((shown().Glove[1].Position - glove).Magnitude).toBeGreaterThan(15)
+	end)
+
+	it("ends a moment on time, and uses its pieces again instead of making new ones", function()
+		local _, root = body(Vector3.zero)
+		for _ = 1, 5 do
+			CardPieceFx.moment("ButterFingers", root, false, 0)
+			CardPieceFx.step(os.clock() + 0.05)
+			expect(#shown().Butter).toBe(1)
+			CardPieceFx.step(os.clock() + 1)
+			expect(next(shown()) == nil).toBe(true)
+		end
+		local count = 0
+		for _, part in (Workspace:FindFirstChild("CardPieceFx") :: Instance):GetChildren() do
+			count += if part.Name == "Butter" then 1 else 0
+		end
+		expect(count).toBe(1)
+	end)
+
+	it("keeps a worn look on the body part it belongs to", function()
+		local _, _, foot = body(Vector3.zero)
+		CardPieceFx.wear(BOT, "MoonShoes", false, 0.2)
+		local now = os.clock()
+		CardPieceFx.step(now + 0.1)
+		expect(shown().MoonBoot).toBeNil() -- the card has not landed yet
+		CardPieceFx.step(now + 2)
+		local boot = shown().MoonBoot
+		expect(#boot).toBe(1) -- this body has one foot only
+		expect(boot[1].Position.Y).toBeCloseTo(0, 1) -- its sole is the foot's
+		foot.CFrame += Vector3.new(0, 5, 0)
+		CardPieceFx.step(now + 2.1)
+		expect(shown().MoonBoot[1].Position.Y).toBeCloseTo(5, 1)
+	end)
+
+	it("keeps a bot's looks through its respawn: gone with the old body, on the new one at once", function()
+		local first = body(Vector3.zero)
+		CardPieceFx.wear(BOT, "MoonShoes", false, 0)
+		local now = os.clock()
+		CardPieceFx.step(now + 1)
+		expect(#shown().MoonBoot).toBe(1)
+		first:Destroy()
+		CardPieceFx.step(now + 2)
+		expect(next(shown()) == nil).toBe(true)
+		expect(CardPieceFx.wearing(BOT, "MoonShoes")).toBe(true)
+		body(Vector3.new(30, 0, 0))
+		CardPieceFx.step(now + 5)
+		expect(shown().MoonBoot[1].Position.X).toBeGreaterThan(25)
+	end)
+
+	it("squashes the boots when the card works, and takes them off when the player leaves", function()
+		body(Vector3.zero)
+		CardPieceFx.wear(BOT, "MoonShoes", false, 0)
+		expect(CardPieceFx.wearing(BOT, "Zoomies")).toBe(false)
+		local now = os.clock()
+		CardPieceFx.step(now + 1)
+		local tall = shown().MoonBoot[1].Size.Y
+		CardPieceFx.worked(BOT, "MoonShoes", now + 1)
+		CardPieceFx.step(now + 1.08)
+		expect(shown().MoonBoot[1].Size.Y / tall).toBeLessThan(0.7)
+		CardPieceFx.clearWorn(BOT - 1) -- someone else
+		expect(CardPieceFx.wearing(BOT, "MoonShoes")).toBe(true)
+		CardPieceFx.clearWorn(BOT)
+		CardPieceFx.step(now + 1.1)
+		expect(next(shown()) == nil).toBe(true)
+	end)
+
+	it("keeps the look on through a second copy, which lands again when its time comes", function()
+		body(Vector3.zero)
+		CardPieceFx.wear(BOT, "MoonShoes", false, 0)
+		local now = os.clock()
+		CardPieceFx.step(now + 1)
+		local tall = shown().MoonBoot[1].Size.Y
+		CardPieceFx.wear(BOT, "MoonShoes", false, 5)
+		CardPieceFx.step(now + 4)
+		expect(shown().MoonBoot[1].Size.Y).toBeCloseTo(tall, 3)
+		CardPieceFx.step(now + 5.08)
+		expect(shown().MoonBoot[1].Size.Y).toBeGreaterThan(tall * 1.04) -- landing
+		CardPieceFx.step(now + 7)
+		expect(shown().MoonBoot[1].Size.Y).toBeCloseTo(tall, 3)
+	end)
+
+	it("hides a watched player's pieces with their body, so a spectator sees the room", function()
+		local _, root = body(Vector3.zero)
+		CardPieceFx.wear(BOT, "MoonShoes", false, 0)
+		CardPieceFx.moment("ButterFingers", root, false, 0)
+		local now = os.clock()
+		CardPieceFx.step(now + 0.3)
+		expect(shown().MoonBoot[1].LocalTransparencyModifier).toBe(0)
+		root.LocalTransparencyModifier = 1 -- what Spectate does to every part of the body it watches
+		CardPieceFx.step(now + 0.31)
+		expect(shown().MoonBoot[1].LocalTransparencyModifier).toBe(1)
+		expect(shown().Butter[1].LocalTransparencyModifier).toBe(1)
+	end)
+
+	it("knows which cards have a solid look whose models are here", function()
+		expect(CardPieceFx.hasWorn("MoonShoes")).toBe(true)
+		expect(CardPieceFx.hasWorn("VampireFangs")).toBe(false) -- no FangTop in this test's models
+		expect(CardPieceFx.hasWorn("ButterFingers")).toBe(false)
+		expect(CardPieceFx.hasMoment("ButterFingers")).toBe(true)
+		expect(CardPieceFx.hasMoment("BananaDrop")).toBe(false)
+		expect(CardPieceFx.hasMoment("MoonShoes")).toBe(false)
+	end)
+
+	it("bursts on the near side of the gun in your hands, painted, then leaves nothing", function()
+		models({ "Pop", "Tick" })
+		local camera = Workspace.CurrentCamera :: Camera
+		local gun = Instance.new("Model")
+		local barrel = Instance.new("Part")
+		barrel.Anchored = true
+		barrel.Parent = gun
+		local muzzle = Instance.new("Attachment")
+		muzzle.Name = "Muzzle"
+		muzzle.Position = Vector3.new(0, 1, -5)
+		muzzle.Parent = barrel
+		gun.WorldPivot = CFrame.identity
+		gun.Parent = camera
+		table.insert(made, gun)
+		local before = camera.CFrame
+		camera.CFrame = CFrame.new(-4, 5, 4) -- the gun well under and right of the crosshair
+		CardPieceFx.hit("FF761C", 3, 0)
+		local now = os.clock()
+		CardPieceFx.step(now + 0.02)
+		local stars = shown().Pop
+		local side = Vector3.new(-0.35, 0.6, -3)
+		local at = side + (camera.CFrame.Position - side).Unit * 1.7
+		expect(#stars).toBe(3)
+		local inked = false
+		for _, star in stars do
+			expect((star.Position - at).Magnitude).toBeLessThan(0.01)
+			inked = inked or star.Color == Color3.fromHex("1A1A2E")
+		end
+		expect(inked).toBe(true)
+		CardPieceFx.step(now + 1)
+		expect(shown().Pop).toBeNil()
+
+		-- A card that is taken away before it lands never bursts
+		CardPieceFx.hit("FF761C", 3, 0.5)
+		CardPieceFx.miss(os.clock() + 0.4)
+		CardPieceFx.step(os.clock() + 0.52)
+		expect(shown().Pop).toBeNil()
+		-- One that broke before the card that was taken away still does
+		CardPieceFx.hit("FF761C", 3, 0.5)
+		CardPieceFx.miss(os.clock() + 1)
+		CardPieceFx.step(os.clock() + 0.52)
+		expect(#shown().Pop).toBe(3)
+		CardPieceFx.step(os.clock() + 2)
+		camera.CFrame = before
+	end)
+
+	it("draws nothing past the cull distance", function()
+		local camera = Workspace.CurrentCamera :: Camera
+		body(camera.CFrame.Position + Vector3.new(400, 0, 0))
+		CardPieceFx.wear(BOT, "MoonShoes", false, 0)
+		CardPieceFx.step(os.clock() + 1)
+		expect(next(shown()) == nil).toBe(true)
+	end)
+
+	it("draws nothing on a body well behind the camera, and all of it once you turn round", function()
+		local camera = Workspace.CurrentCamera :: Camera
+		local before = camera.CFrame
+		body(Vector3.zero)
+		CardPieceFx.wear(BOT, "MoonShoes", false, 0)
+		camera.CFrame = CFrame.lookAt(Vector3.new(0, 3, 40), Vector3.new(0, 3, 80))
+		CardPieceFx.step(os.clock() + 1)
+		expect(next(shown()) == nil).toBe(true)
+		camera.CFrame = CFrame.lookAt(Vector3.new(0, 3, 40), Vector3.new(0, 3, 0))
+		CardPieceFx.step(os.clock() + 1.1)
+		expect(#shown().MoonBoot).toBe(1)
+		camera.CFrame = before
+	end)
+
+	it("puts your own looks on the gun the camera holds, and on nothing while there is none", function()
+		body(Vector3.zero)
+		CardPieceFx.wear(BOT, "Zoomies", true, 0)
+		CardPieceFx.step(os.clock() + 1)
+		expect(next(shown()) == nil).toBe(true)
+		local gun = Instance.new("Model")
+		local mesh = Instance.new("Part")
+		mesh.CFrame = CFrame.new(0, 50, 0)
+		mesh.Parent = gun
+		gun.Parent = Workspace.CurrentCamera
+		table.insert(made, gun)
+		CardPieceFx.step(os.clock() + 1.1)
+		expect((shown().SpeedFin[1].Position - Vector3.new(0, 50, 0)).Magnitude).toBeLessThan(5)
+	end)
+end)

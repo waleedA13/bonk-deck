@@ -1,9 +1,11 @@
 --!strict
 -- Wires the draft screen (#17) to the server's events. Rules live in DraftModel (spec); this file only connects.
---   DraftOffers -> show this player's private offers (3 or 4) with the timer
---   tap / click / gamepad A on a card -> PickCard { cardId }; the server (#16) decides whether it counts
+--   DraftOffers -> show this player's private offers (3 or 4)
+--   tap / click / gamepad A on a card, not in the first half second -> PickCard { cardId }; the server (#16) decides
+--   whether it counts
 --   CardPicked (own) -> copies held, for the card's total line next draft
 --   RoundState  -> hide when the draft phase ends; a new match clears the copies
+--   InMatch     -> player attribute: out of the match (MENU), the open draft and the copies go
 -- While the main menu (#52) is open the draft stays hidden, and nothing on it can be picked; it comes back if the
 -- menu closes before the draft ends. The menu's gui is read by name, as the menu itself switches the HUD.
 
@@ -24,7 +26,7 @@ local DraftScreen = require(script.Parent.DraftScreen)
 local DraftController = {}
 
 local FREE_MOUSE = "BonkDraftMouse"
-local CLOSE_GRACE = 0.6 -- seconds the screen stays after the timer ends, so the last pick's pop is seen
+local CLOSE_GRACE = 0.6 -- seconds the screen stays after the draft's end, so a late pick is seen flying
 
 type State = {
 	screen: DraftScreen.Screen,
@@ -53,6 +55,7 @@ local function followMenu(s: State)
 	end
 	screen.gui.Enabled = show
 	if show then
+		screen.shownAt = os.clock() -- the tap that closed the menu takes no card
 		DraftScreen.layout(screen)
 	elseif GuiService.SelectedObject and GuiService.SelectedObject:IsDescendantOf(screen.gui) then
 		GuiService.SelectedObject = nil
@@ -96,6 +99,14 @@ function DraftController.onCardPicked(payload: Types.CardPickedPayload)
 		s.owned[payload.cardId] = (s.owned[payload.cardId] or 0) + 1
 		DraftScreen.setHand(s.screen, s.owned) -- your pick joins the fan
 	end
+end
+
+-- #135: you left the match (MENU): the server drops your open picks and your cards, so a PLAY again in the same match
+-- starts with neither.
+function DraftController.dropCards(screen: DraftScreen.Screen, owned: { [string]: number })
+	table.clear(owned)
+	DraftScreen.setHand(screen, owned)
+	DraftScreen.hide(screen)
 end
 
 -- For the preview: where picks go instead of the server.
@@ -142,7 +153,7 @@ local function render()
 	if s.screen.draft then
 		followMenu(s)
 	end
-	-- Only while there is a pick to make: a locked-in player is back in the fight (owner playtest, 16 Dec).
+	-- Only while there is a pick to make: a player who has picked is back in the fight (owner playtest, 16 Dec).
 	setFree(s, s.screen.draft ~= nil and s.screen.gui.Enabled and not DraftModel.done(s.screen.draft))
 	if s.screen.draft == nil then
 		return
@@ -150,19 +161,20 @@ local function render()
 	-- A gamepad needs a card selected, but never one behind Settings or LEAVE THE MATCH?: A would pick it unseen.
 	local selected = GuiService.SelectedObject
 	if not (CombatInput.get().Fire.Parent :: InputContext).Enabled then -- off while either of them is open
+		s.screen.shownAt = os.clock() -- a second tap on STAY lands on the card under it
 		if selected and selected:IsDescendantOf(s.screen.gui) then
 			GuiService.SelectedObject = nil
 		end
 	elseif
 		selected == nil
 		and s.freeing
-		and s.screen.slots[1]
 		and UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
+		and DraftModel.tapCounts(s.screen.shownAt, os.clock()) -- the A of a jump, held as the cards came, takes none
 	then
-		GuiService.SelectedObject = s.screen.slots[1].button
+		GuiService.SelectedObject = DraftScreen.openButton(s.screen)
 	end
 	local now = Workspace:GetServerTimeNow()
-	DraftScreen.update(s.screen, now)
+	DraftScreen.setCount(s.screen, now)
 	if now > s.screen.draft.endsAt + CLOSE_GRACE then
 		DraftScreen.hide(s.screen)
 	end
@@ -172,7 +184,8 @@ function DraftController.start()
 	if state then
 		return
 	end
-	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+	local player = Players.LocalPlayer
+	local playerGui = player:WaitForChild("PlayerGui")
 	local screen = DraftScreen.new(playerGui, pick, GuiService.ReducedMotionEnabled)
 	local s: State = {
 		screen = screen,
@@ -194,6 +207,14 @@ function DraftController.start()
 		s.connections,
 		GuiService:GetPropertyChangedSignal("ReducedMotionEnabled"):Connect(function()
 			screen.reducedMotion = GuiService.ReducedMotionEnabled
+		end)
+	)
+	table.insert(
+		s.connections,
+		player:GetAttributeChangedSignal("InMatch"):Connect(function()
+			if HudModel.dropsHand(player:GetAttribute("InMatch")) then
+				DraftController.dropCards(screen, s.owned)
+			end
 		end)
 	)
 	table.insert(s.connections, RunService.RenderStepped:Connect(render))

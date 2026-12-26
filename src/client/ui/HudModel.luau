@@ -45,6 +45,15 @@ HudModel.Sizes = table.freeze({
 	PopGap = 48, -- from the screen centre (the crosshair) to the card pop's left edge
 })
 
+HudModel.PHONE_HEIGHT = 480 -- px; a shorter safe area is a phone (DraftModel.HAND_MIN_HEIGHT, which requires this file)
+-- With hands on (#109) the health bar sits beside the hand on a computer, so it is shorter, and the cards you played
+-- this round stand in one straight row.
+HudModel.HANDS_VITALS = 228
+HudModel.PLAYED_MAX = Config.Hands.MaxCards + 1 -- a full hand and the character card
+local PLAYED_PHONE = Vector2.new(35, 48)
+local PLAYED_STEP = 0.86 -- of a card's width, where there is room
+HudModel.PLAYED_GAP = 5 -- between the health bar on top and the row under it
+
 HudModel.HP_SHADOW = 3 -- px, the hard ink shadow, down and right
 HudModel.HP_BORDER = 7 -- px, ink, white, ink: the die-cut border of the phone buttons
 HudModel.HP_TAG = 63 -- px, the heart and two digits
@@ -72,7 +81,18 @@ function HudModel.clock(seconds: number): string
 	return string.format("%d:%02d", whole // 60, whole % 60)
 end
 
--- "1/2": players in the server out of Config.Match.MinPlayers, while the intermission waits for enough.
+-- #135: how many of these players pressed PLAY. The ones in the main menu are in the server, not in the match.
+function HudModel.matchCount(players: { Instance }): number
+	local n = 0
+	for _, player in players do
+		if player:GetAttribute("InMatch") == true then
+			n += 1
+		end
+	end
+	return n
+end
+
+-- "1/2": players in the match out of Config.Match.MinPlayers, while the intermission waits for enough.
 function HudModel.waitingText(players: number): string
 	local need = Config.Match.MinPlayers
 	return `{math.clamp(players, 0, need)}/{need}`
@@ -156,8 +176,8 @@ function HudModel.dropsHand(inMatch: unknown): boolean
 	return inMatch ~= true
 end
 
--- Whether a picked card joins your own hand (the fan and the copy count). A Curse goes on the Leader, so it pops
--- but is not yours; an id the config does not know still shows, as itself.
+-- Whether a picked card joins your own hand (the fan and the copy count). A Curse goes on the Leader, so it is
+-- not yours; an id the config does not know still shows, as itself.
 function HudModel.joinsHand(card: CardTypes.Card?): boolean
 	return card == nil or card.type ~= "Curse"
 end
@@ -184,10 +204,30 @@ function HudModel.healthColor(share: number): Color3
 	return above.color
 end
 
--- How long the bar is, in design px: shorter on a narrow phone, where it would run into the round timer.
-function HudModel.vitalsWidth(safeArea: Vector2): number
+-- How long the bar is, in design px: shorter on a narrow phone, where it would run into the round timer, and beside
+-- the hand on a computer (`hands`).
+function HudModel.vitalsWidth(safeArea: Vector2, hands: boolean?): number
 	local room = safeArea.X / HudModel.scale(safeArea) / 2 - HudModel.Sizes.Pill.X / 2 - 2 * HudModel.Sizes.Margin
-	return math.clamp(math.floor(room), 200, HudModel.Sizes.Vitals.X)
+	local most = if hands and safeArea.Y >= HudModel.PHONE_HEIGHT
+		then HudModel.HANDS_VITALS
+		else HudModel.Sizes.Vitals.X
+	return math.clamp(math.floor(room), 200, most)
+end
+
+-- The row of played cards, in design px: a card's size and the step to the next one, so that all PLAYED_MAX end left
+-- of the round timer.
+function HudModel.playedRow(safeArea: Vector2): (Vector2, number)
+	local card = if safeArea.Y < HudModel.PHONE_HEIGHT then PLAYED_PHONE else HudModel.Sizes.FanCard
+	local timer = safeArea.X / HudModel.scale(safeArea) / 2 - HudModel.Sizes.Pill.X / 2
+	local room = timer - 2 * HudModel.Sizes.Margin - card.X
+	return card, math.min(card.X * PLAYED_STEP, room / (HudModel.PLAYED_MAX - 1))
+end
+
+-- Where that row ends on touch, under the health bar: px from the safe area's top.
+function HudModel.playedBottom(safeArea: Vector2): number
+	local sizes = HudModel.Sizes
+	local card = HudModel.playedRow(safeArea)
+	return (sizes.Margin + sizes.Vitals.Y + HudModel.PLAYED_GAP + card.Y) * HudModel.scale(safeArea)
 end
 
 -- The coloured part of a bar that long: inside the border, beside the shadow.
@@ -259,7 +299,7 @@ local POP_MIN = 141 -- px: the card pop's shortest, so its text boxes (a tenth o
 -- Where the card pop draws, in px of the safe area: beside the crosshair, level with it. A phone has no room there
 -- (it covered the round timer and the weapon strip), so it goes top right, beside the timer and above DODGE, over
 -- the kill feed for its second: shorter, but as wide as before, so the effect line still fits. shortcut: on a 568x320 phone it still touches
--- DODGE's rim by 6 px; shorter would cut its words.
+-- the rim of DODGE and the sniper's aim button (#313) by 6 px; shorter would cut its words.
 function HudModel.popBox(safeArea: Vector2): Rect
 	local s, sizes = HudModel.scale(safeArea), HudModel.Sizes
 	local margin, width, height = sizes.Margin * s, sizes.Pop.X * s, sizes.Pop.Y * s

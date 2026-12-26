@@ -5,12 +5,16 @@
 -- On the Input Action System, as CombatInput asks: an InputBinding with its UIButton on Combat.Fire and
 -- Combat.Dodge, and Jump in a small "Touch" context of its own. Holding fire and sliding the finger also turns the
 -- camera, so a player can shoot and aim with one thumb (the held button would otherwise swallow the drag).
--- Swap takes no InputBinding: only a finger that lands on it swaps, never one that slides over from fire.
+-- Swap takes no InputBinding: only a finger that lands on it swaps, never one that slides over from fire. Nor does
+-- Aim (#313), left of dodge and only there with the Noodle Sniper: a tap zooms in and the next one out, because
+-- holding it would take the thumb that turns the camera.
 -- The default jump button is hidden while ours shows (Roblox's thumbstick stays).
 
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
@@ -26,6 +30,10 @@ local TouchLayout = require(script.Parent.TouchLayout)
 -- phone). The Sensitivity setting scales it afterwards in AimController, like any other touch turn.
 local DRAG_DEGREES_PER_PIXEL = 0.25
 local ARROW_RING = 0.8 -- the swap arrows' ring, as a share of the button
+local LIP = 4 -- px of darker edge under a button's face; it sinks into it while held
+local AIM_LINE = 2.5 -- px: the scope's ink outline, and the white ring while zoomed
+local AIM_GLASS = Color3.fromHex("#174E86") -- the scope's glass, from the picture shakoifish-dotcom picked (#313)
+local AIM_POP = TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 
 local TouchControls = {}
 
@@ -46,48 +54,108 @@ function TouchControls.isPress(inputType: Enum.UserInputType, state: Enum.UserIn
 	return inputType == Enum.UserInputType.Touch and state == Enum.UserInputState.Begin and not holdsFire
 end
 
-function TouchControls.roundButton(name: string, parent: Instance, text: string, color: Color3): TextButton
+local function round(object: GuiObject)
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0.5, 0)
+	corner.Parent = object
+end
+
+-- A round sticker button: a coloured face on a darker lip in the ink outline, its word at a small `tilt`. The face
+-- sinks into the lip while a finger is on it. The button itself never moves or turns, so its tap area doesn't either.
+function TouchControls.roundButton(
+	name: string,
+	parent: Instance,
+	text: string,
+	color: Color3,
+	tilt: number?
+): TextButton
 	local button = Instance.new("TextButton")
 	button.Name = name
 	button.AnchorPoint = Vector2.new(0.5, 0.5)
-	button.AutoButtonColor = true
-	button.BackgroundColor3 = color
-	button.BackgroundTransparency = 0.15
-	button.FontFace = UiStyle.Font
-	button.Text = text
-	button.TextColor3 = UiStyle.Colors.Ink
-	button.TextScaled = true
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0.5, 0)
-	corner.Parent = button
+	button.AutoButtonColor = false -- it would tint only the lip
+	button.BackgroundColor3 = color:Lerp(UiStyle.Colors.Ink, 0.4)
+	button.Text = ""
+	round(button)
 	local stroke = Instance.new("UIStroke")
 	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	stroke.Color = UiStyle.Colors.Ink
 	stroke.Thickness = UiStyle.Outline.Ui
 	stroke.Parent = button
-	local padding = Instance.new("UIPadding")
-	padding.PaddingTop, padding.PaddingBottom = UDim.new(0.3, 0), UDim.new(0.3, 0)
-	padding.PaddingLeft, padding.PaddingRight = UDim.new(0.03, 0), UDim.new(0.03, 0) -- DODGE at 14 px just fits 48 px
-	padding.Parent = button
-	local limit = Instance.new("UITextSizeConstraint")
-	limit.MinTextSize = UiStyle.MinText
-	limit.Parent = button
+
+	local face = Instance.new("Frame")
+	face.Name = "Face"
+	face.Active = false
+	face.BackgroundColor3 = color
+	face.Size = UDim2.new(1, 0, 1, -LIP)
+	round(face)
+	if text ~= "" then
+		local shine = Instance.new("Frame")
+		shine.Name = "Shine"
+		shine.Active = false
+		shine.AnchorPoint = Vector2.new(0.5, 0)
+		shine.BackgroundColor3 = UiStyle.World.CreamFloor
+		shine.BackgroundTransparency = 0.25
+		shine.BorderSizePixel = 0
+		shine.Position = UDim2.fromScale(0.5, 0.09)
+		shine.Size = UDim2.new(0.4, 0, 0, 3)
+		round(shine)
+		shine.Parent = face
+		local word = Instance.new("TextLabel")
+		word.Name = "Word"
+		word.Active = false
+		word.BackgroundTransparency = 1
+		word.FontFace = UiStyle.Font
+		word.Rotation = tilt or 0
+		word.Size = UDim2.fromScale(1, 1)
+		word.Text = text
+		word.TextColor3 = UiStyle.Colors.Ink
+		word.TextScaled = true
+		local padding = Instance.new("UIPadding")
+		padding.PaddingTop, padding.PaddingBottom = UDim.new(0.3, 0), UDim.new(0.3, 0)
+		padding.PaddingLeft, padding.PaddingRight = UDim.new(0.03, 0), UDim.new(0.03, 0) -- DODGE at 14 px just fits 48 px
+		padding.Parent = word
+		local limit = Instance.new("UITextSizeConstraint")
+		limit.MinTextSize = UiStyle.MinText
+		limit.Parent = word
+		word.Parent = face
+	end
+	face.Parent = button
+
+	-- The face follows the last finger that pressed it, even when that finger slides off (dragging FIRE to aim).
+	-- A new press always takes over, so a lift the game never heard of can't leave the face stuck down.
+	local finger: InputObject? = nil
+	local function press(input: InputObject?)
+		finger = input
+		face.Position = UDim2.fromOffset(0, if input then LIP - 1 else 0)
+		face.BackgroundColor3 = if input then color:Lerp(UiStyle.Colors.Ink, 0.15) else color
+	end
+	button.InputBegan:Connect(function(input: InputObject)
+		if TouchControls.isPress(input.UserInputType, input.UserInputState) then
+			press(input)
+		end
+	end)
+	UserInputService.TouchEnded:Connect(function(input: InputObject)
+		if input == finger then
+			press(nil)
+		end
+	end)
+	UserInputService.WindowFocusReleased:Connect(function()
+		press(nil) -- TouchEnded never comes for a finger that was down then
+	end)
 	button.Parent = parent
 	return button
 end
 
 -- The swap button's face: the other weapon inside two curved arrows. Returns a function that shows a weapon.
 local function swapFace(button: TextButton): (id: string) -> ()
-	local padding = button:FindFirstChildOfClass("UIPadding")
-	if padding then
-		padding:Destroy() -- it is there for a word
-	end
+	local face = button:FindFirstChild("Face") :: Frame
 	local ring = Instance.new("Frame")
 	ring.Name = "Arrows"
 	ring.AnchorPoint = Vector2.new(0.5, 0.5)
 	ring.BackgroundTransparency = 1
 	ring.Position = UDim2.fromScale(0.5, 0.5)
 	ring.Size = UDim2.fromScale(ARROW_RING, ARROW_RING)
+	ring.SizeConstraint = Enum.SizeConstraint.RelativeYY -- a circle: the face is less tall than wide
 	local corner = Instance.new("UICorner")
 	corner.CornerRadius = UDim.new(0.5, 0)
 	corner.Parent = ring
@@ -121,10 +189,10 @@ local function swapFace(button: TextButton): (id: string) -> ()
 		head.TextScaled = true
 		head.Parent = ring
 	end
-	ring.Parent = button
+	ring.Parent = face
 	local pictures: { [string]: ViewportFrame } = {}
 	for _, id in WeaponConfig.Order do
-		local picture = WeaponPicture.new(id, button)
+		local picture = WeaponPicture.new(id, face)
 		picture.AnchorPoint = Vector2.new(0.5, 0.5)
 		picture.Position = UDim2.fromScale(0.5, 0.5)
 		picture.Size = UDim2.fromScale(0.7, 0.4)
@@ -133,6 +201,83 @@ local function swapFace(button: TextButton): (id: string) -> ()
 	return function(shown: string)
 		for id, picture in pictures do
 			picture.Visible = id == shown
+		end
+	end
+end
+
+-- The aim button shows only with a weapon that zooms, the Noodle Sniper (#313), and only while you are up: the scope
+-- ignores a knocked out player, so the button would show a zoom that isn't there.
+function TouchControls.canZoom(weaponId: any, humanoid: Humanoid?): boolean
+	local stats = WeaponConfig.Weapons[weaponId or ""]
+	return stats ~= nil and stats.scopeFieldOfView ~= nil and humanoid ~= nil and humanoid.Health > 0
+end
+
+-- Tap to zoom in, tap again to zoom out. Returns the tap, and the way out for whatever else ends a zoom. The way out
+-- says nothing unless a tap zoomed in: a lift would also cut a right mouse button that holds the zoom on PC.
+function TouchControls.toggle(set: (on: boolean) -> ()): (() -> (), () -> ())
+	local on = false
+	local function tap()
+		on = not on
+		set(on)
+	end
+	return tap, function()
+		if on then
+			tap()
+		end
+	end
+end
+
+-- The aim button's face: the scope seen from the front. Two arrows: tap to zoom in. A minus and a white ring:
+-- zoomed, tap to go back. Returns a function that shows either.
+function TouchControls.aimFace(button: TextButton): (zoomed: boolean) -> ()
+	local face = button:FindFirstChild("Face") :: Frame
+	local function part(name: string, parent: Instance, size: UDim2, color: Color3?): Frame
+		local object = Instance.new("Frame")
+		object.Name = name
+		object.AnchorPoint = Vector2.new(0.5, 0.5)
+		object.BackgroundColor3 = color or UiStyle.Colors.Text
+		object.BackgroundTransparency = if color then 0 else 1
+		object.BorderSizePixel = 0
+		object.Position = UDim2.fromScale(0.5, 0.5)
+		object.Size = size
+		round(object)
+		object.Parent = parent
+		return object
+	end
+	local function outline(object: Frame, color: Color3)
+		local stroke = Instance.new("UIStroke")
+		stroke.Color = color
+		stroke.Thickness = AIM_LINE
+		stroke.Parent = object
+	end
+	local white = UiStyle.Colors.Text
+	local ring = part("Ring", face, UDim2.new(1, -2 * AIM_LINE, 1, -2 * AIM_LINE))
+	outline(ring, white)
+	local scope = part("Scope", face, UDim2.fromScale(0.69, 0.69), white)
+	scope.SizeConstraint = Enum.SizeConstraint.RelativeYY -- a circle: the face is less tall than wide
+	outline(scope, UiStyle.Colors.Ink)
+	local scale = Instance.new("UIScale")
+	scale.Parent = scope
+	local glass = part("Glass", scope, UDim2.fromScale(0.86, 0.86), AIM_GLASS)
+	local arrows = part("Arrows", glass, UDim2.fromScale(1, 1))
+	for _, side in { 1, -1 } do -- up right, then down left: a shaft and two edges each
+		for _, bar in { { 0.16, -0.16, -45 }, { 0.14, -0.26, 0 }, { 0.26, -0.14, 90 } } do
+			local line = part("Line", arrows, UDim2.fromScale(0.35, 0.12), white)
+			line.Position = UDim2.fromScale(0.5 + side * bar[1], 0.5 + side * bar[2])
+			line.Rotation = bar[3]
+		end
+	end
+	local minus = part("Minus", glass, UDim2.fromScale(0.63, 0.16), white)
+	minus.Visible, ring.Visible = false, false
+
+	return function(zoomed: boolean)
+		arrows.Visible, minus.Visible, ring.Visible = not zoomed, zoomed, zoomed
+		local rest = if zoomed then 0.92 else 1
+		if GuiService.ReducedMotionEnabled then
+			scale.Scale = rest
+		else
+			scale.Scale = 0.82
+			TweenService:Create(scale, AIM_POP, { Scale = rest }):Play()
 		end
 	end
 end
@@ -183,10 +328,11 @@ function TouchControls.start()
 	pad.Parent = gui
 
 	local buttons: { [string]: GuiObject } = {
-		Fire = TouchControls.roundButton("Fire", pad, "FIRE", colors.Danger),
-		Jump = TouchControls.roundButton("Jump", pad, "JUMP", colors.Action),
-		Dodge = TouchControls.roundButton("Dodge", pad, "DODGE", colors.Curse),
+		Fire = TouchControls.roundButton("Fire", pad, "FIRE", colors.Danger, 3),
+		Jump = TouchControls.roundButton("Jump", pad, "JUMP", colors.Action, -4),
+		Dodge = TouchControls.roundButton("Dodge", pad, "DODGE", colors.Curse, 4),
 		Swap = TouchControls.roundButton("Swap", pad, "", colors.PanelLight),
+		Aim = TouchControls.roundButton("Aim", pad, "", UiStyle.World.SkyTable),
 	}
 
 	local function place()
@@ -244,6 +390,50 @@ function TouchControls.start()
 		end
 	end)
 	UserInputService.WindowFocusReleased:Connect(letGoSwap)
+
+	-- Aim presses Scope, the action the sniper's zoom already follows (BlasterController).
+	local aim = buttons.Aim :: TextButton
+	local showZoom = TouchControls.aimFace(aim)
+	local scopePress = Instance.new("InputBinding")
+	scopePress.Name = "TouchAim"
+	scopePress.Type = Enum.InputBindingType.Scriptable
+	scopePress.Parent = combat.Scope
+	local tapAim, zoomOut = TouchControls.toggle(function(on: boolean)
+		scopePress:Fire(false) -- first on the way in too: a lift sent while the controls were off may be lost
+		if on then
+			scopePress:Fire(true)
+		end
+		showZoom(on)
+	end)
+	aim.InputBegan:Connect(function(input: InputObject)
+		if TouchControls.isPress(input.UserInputType, input.UserInputState, input == held) then
+			tapAim()
+		end
+	end)
+	-- No finger holds the zoom, so everything that ends it has to say so: a swap, a knockout, a round's start and end.
+	local function refreshAim()
+		local character = player.Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		aim.Visible = TouchControls.canZoom(player:GetAttribute("Weapon"), humanoid)
+		zoomOut()
+	end
+	player:GetAttributeChangedSignal("Weapon"):Connect(refreshAim)
+	player:GetPropertyChangedSignal("Character"):Connect(refreshAim) -- leaving a match takes your body, not your weapon
+	refreshAim()
+	player:GetAttributeChangedSignal("InRound"):Connect(zoomOut)
+	local function watchBody(character: Model)
+		local humanoid = character:WaitForChild("Humanoid", 10)
+		refreshAim()
+		if humanoid and humanoid:IsA("Humanoid") then
+			humanoid.Died:Connect(refreshAim)
+		end
+	end
+	player.CharacterAdded:Connect(watchBody)
+	if player.Character then
+		task.spawn(watchBody, player.Character)
+	end
+	UserInputService.WindowFocusReleased:Connect(zoomOut)
+
 	local touch = Instance.new("InputContext")
 	touch.Name = "Touch"
 	local jump = Instance.new("InputAction")
@@ -265,6 +455,7 @@ function TouchControls.start()
 	local combatContext = combat.Fire.Parent :: InputContext
 	combatContext:GetPropertyChangedSignal("Enabled"):Connect(function()
 		touch.Enabled = combatContext.Enabled
+		zoomOut()
 	end)
 
 	-- Drag to aim while holding fire: the finger that pressed fire turns the camera as it slides.
@@ -307,6 +498,7 @@ function TouchControls.start()
 	end
 	local function showForDevice()
 		TouchControls.showFor(gui, UserInputService.PreferredInput, player:GetAttribute("Spectating") == true)
+		zoomOut()
 	end
 	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(showForDevice)
 	player:GetAttributeChangedSignal("Spectating"):Connect(showForDevice)

@@ -8,6 +8,7 @@ local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local Cards = require(ReplicatedStorage.Shared.Cards)
 local CardText = require(ReplicatedStorage.Shared.Cards.CardText)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local DraftModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.Draft.DraftModel)
 local HudModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.HudModel)
 local CardBarModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.CardBar.CardBarModel)
 local TouchLayout = require(StarterPlayer.StarterPlayerScripts.Client.Input.TouchLayout)
@@ -18,6 +19,16 @@ local expect = JestGlobals.expect
 
 local PC = Vector2.new(1280, 720)
 local PHONE = Vector2.new(844, 390)
+-- Safe areas: the smallest phone, the Galaxy A06, two common phones, a tablet and PC windows.
+local SCREENS = {
+	Vector2.new(568, 262),
+	Vector2.new(705, 280),
+	Vector2.new(667, 317),
+	Vector2.new(748, 332),
+	Vector2.new(1024, 710),
+	Vector2.new(1280, 662),
+	Vector2.new(1920, 1022),
+}
 
 describe("CardBarModel selection", function()
 	it("starts on the first card, or on none when the hand is empty", function()
@@ -229,8 +240,8 @@ describe("CardBarModel.stripValue", function()
 	it("fits every card's value on a full hand's strip, on PC and a phone", function()
 		for _, screen in { PC, PHONE } do
 			local count = CardBarModel.MAX_SHOWN + 1
-			local _, _, lifted = CardBarModel.layout(count, count, screen)
-			local strip = lifted.position.X / (count - 1)
+			local _, places, lifted = CardBarModel.layout(count, count, screen)
+			local strip = (lifted.position.X - places[1].position.X) / (count - 1)
 			for _, card in Cards.all() do
 				local value = CardBarModel.value(CardText.effectLine(card, 1))
 				local shown = CardBarModel.stripValue(value, strip)
@@ -321,7 +332,7 @@ describe("CardBarModel.giveBack", function()
 end)
 
 describe("CardBarModel.reasonPlace", function()
-	it("sits above the raised card, on screen and left of the round timer", function()
+	it("sits above the raised card, on screen, and on a phone left of the round timer", function()
 		local screens = {
 			Vector2.new(1920, 1080),
 			Vector2.new(1366, 768),
@@ -338,7 +349,12 @@ describe("CardBarModel.reasonPlace", function()
 				expect(`{name} {box.position.X >= CardBarModel.MARGIN and box.position.Y >= 0}`).toBe(`{name} true`)
 				expect(`{name} {corner.Y <= lifted.position.Y}`).toBe(`{name} true`)
 				local timer = screen.X / 2 - HudModel.Sizes.Pill.X * HudModel.scale(screen) / 2
-				expect(`{name} {corner.X <= timer}`).toBe(`{name} true`)
+				if screen.Y < HudModel.PHONE_HEIGHT then
+					expect(`{name} {corner.X <= timer}`).toBe(`{name} true`)
+				else
+					local middle = CardBarModel.MARGIN + lifted.position.X + lifted.size.X / 2
+					expect(`{name} {math.abs(box.position.X + box.size.X / 2 - middle) < 1}`).toBe(`{name} true`)
+				end
 				-- two lines at the smallest text size: room for a longer language
 				expect(`{name} {box.size.X >= 220 and box.size.Y >= 2 * UiStyle.MinText + 4}`).toBe(`{name} true`)
 			end
@@ -376,8 +392,49 @@ describe("CardBarModel.layout, reading a full hand", function()
 	end)
 end)
 
+describe("CardBarModel.layout beside the HUD (#109)", function()
+	it("agrees with the HUD and the draft on what a phone is", function()
+		expect(HudModel.PHONE_HEIGHT).toBe(DraftModel.HAND_MIN_HEIGHT)
+	end)
+
+	it("starts at the left edge where the health bar isn't: a touch tablet, and while you watch somebody", function()
+		for _, screen in { Vector2.new(1024, 710), Vector2.new(1920, 1022) } do
+			local _, places, atEdge = CardBarModel.layout(CardBarModel.MAX_SHOWN + 1, 1, screen, true)
+			local _, _, beside = CardBarModel.layout(CardBarModel.MAX_SHOWN + 1, 1, screen)
+			expect(places[2].position.X).toBe(0)
+			expect(atEdge.position.X).toBeLessThan(beside.position.X)
+		end
+	end)
+
+	it("starts right of the health bar on a computer and under the played cards on a phone", function()
+		for _, screen in SCREENS do
+			local s = HudModel.scale(screen)
+			for count = 1, CardBarModel.MAX_SHOWN + 1 do
+				local _, places, lifted = CardBarModel.layout(count, count, screen)
+				local name = `{screen.X} {count}`
+				if screen.Y < HudModel.PHONE_HEIGHT then
+					expect(`{name} {lifted.position.Y >= HudModel.playedBottom(screen)}`).toBe(`{name} true`)
+				else
+					local bar = (HudModel.Sizes.Margin + HudModel.vitalsWidth(screen, true)) * s
+					for _, place in places do
+						expect(`{name} {CardBarModel.MARGIN + place.position.X > bar}`).toBe(`{name} true`)
+					end
+				end
+			end
+		end
+	end)
+
+	it("keeps the raised card left of the gun on a 16:9 computer, a full hand too", function()
+		for _, screen in { Vector2.new(1280, 662), Vector2.new(1366, 710), Vector2.new(1920, 1022) } do
+			local _, _, lifted = CardBarModel.layout(CardBarModel.MAX_SHOWN + 1, 1, screen)
+			local right = CardBarModel.MARGIN + lifted.position.X + lifted.size.X
+			expect(`{screen.X} {right <= screen.X * 0.55}`).toBe(`{screen.X} true`)
+		end
+	end)
+end)
+
 describe("CardBarModel.layout", function()
-	it("keeps every card and the lifted card on screen and left of the centre", function()
+	it("keeps every card and the lifted card on screen, and a phone's left of the centre", function()
 		for _, screen in { PC, PHONE } do
 			for count = 1, CardBarModel.MAX_SHOWN + 1 do -- a full hand and the character card
 				for selected = 1, count do
@@ -390,9 +447,8 @@ describe("CardBarModel.layout", function()
 						low = math.max(low, place.position.Y + size.Y)
 						expect(place.position.X >= 0).toBe(true)
 					end
-					expect(`{screen} {count} {selected} {right < screen.X / 2}`).toBe(
-						`{screen} {count} {selected} true`
-					)
+					local limit = if screen == PHONE then screen.X / 2 else screen.X * 0.56
+					expect(`{screen} {count} {selected} {right < limit}`).toBe(`{screen} {count} {selected} true`)
 					expect(low <= screen.Y).toBe(true)
 					expect(lifted.position.X >= 0 and lifted.position.Y >= 0).toBe(true)
 				end
@@ -435,11 +491,35 @@ describe("CardBarModel.layout", function()
 		end
 	end)
 
-	it("keeps the stack off the thumbstick on a phone: nothing in the bottom half", function()
-		local size, places, lifted = CardBarModel.layout(5, 1, PHONE)
-		for _, place in places do
-			expect(place.position.Y + size.Y <= PHONE.Y * CardBarModel.PHONE_BOTTOM).toBe(true)
+	it(
+		"keeps a phone's raised card off the round timer and its faces row, and a long hand off the thumbstick",
+		function()
+			for _, screen in { PHONE, Vector2.new(568, 262), Vector2.new(705, 280), Vector2.new(667, 317) } do
+				local s = HudModel.scale(screen)
+				local pill = {
+					left = (screen.X - HudModel.Sizes.Pill.X * s) / 2,
+					bottom = (HudModel.Sizes.Margin + HudModel.Sizes.Pill.Y) * s,
+				}
+				for count = 1, CardBarModel.MAX_SHOWN + 1 do
+					local _, _, lifted = CardBarModel.layout(count, 1, screen)
+					local left = CardBarModel.MARGIN + lifted.position.X
+					local name = `{screen.X} {count}`
+					local beside = left + lifted.size.X <= pill.left
+					expect(`{name} {beside or lifted.position.Y >= pill.bottom}`).toBe(`{name} true`)
+					expect(`{name} {beside or left > 103}`).toBe(`{name} true`) -- Roblox's stick ring ends there
+				end
+			end
 		end
-		expect(lifted.position.Y + lifted.size.Y <= PHONE.Y * CardBarModel.PHONE_BOTTOM).toBe(true)
+	)
+
+	it("ends above the thumbstick at rest on a phone", function()
+		for _, screen in { PHONE, Vector2.new(705, 280), Vector2.new(667, 317), Vector2.new(748, 332) } do
+			local size, places, lifted = CardBarModel.layout(5, 1, screen)
+			local ring = screen.Y - 92 -- measured on the Galaxy A06: Roblox's ring is 18 to 92 px above the safe edge
+			for _, place in places do
+				expect(place.position.Y + size.Y).toBeLessThanOrEqual(ring)
+			end
+			expect(lifted.position.Y + lifted.size.Y).toBeLessThanOrEqual(ring)
+		end
 	end)
 end)
