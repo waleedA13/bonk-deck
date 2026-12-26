@@ -40,4 +40,15 @@ function TouchLayout.compute(size: Vector2, insets: Insets): Layout
 	}
 end
 
+-- The thumb button nearest the top (never the gear): what sits above the thumb must end over it.
+function TouchLayout.highest(layout: Layout): Button
+	local highest = layout.Fire
+	for name, button in layout do
+		if name ~= "Settings" and button.center.Y - button.size / 2 < highest.center.Y - highest.size / 2 then
+			highest = button
+		end
+	end
+	return highest
+end
+
 return TouchLayout

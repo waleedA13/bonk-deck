@@ -35,12 +35,18 @@ function HandSync.play(sync: Sync, cardId: string): Types.PlayCardPayload
 	return payload
 end
 
-function HandSync.receive(sync: Sync, payload: Types.HandStatePayload)
+-- Returns the card of the play this refuses, if it was still waited for.
+function HandSync.receive(sync: Sync, payload: Types.HandStatePayload): string?
+	local refused: string? = nil
 	sync.cards, sync.character = payload.cards, payload.character
 	local answers = payload.answers or math.huge
 	while sync.waiting[1] and sync.waiting[1].request <= answers do
-		table.remove(sync.waiting, 1)
+		local play = table.remove(sync.waiting, 1)
+		if play and payload.refused and play.request == answers then
+			refused = play.cardId
+		end
 	end
+	return refused
 end
 
 -- Stops waiting for a play. False when it was answered already.

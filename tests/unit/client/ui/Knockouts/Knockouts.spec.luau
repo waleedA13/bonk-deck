@@ -1,0 +1,227 @@
+--!strict
+-- What the knockout pop-up and card draw. How they look is checked by eye in Studio on PC and in the phone emulator.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
+local Workspace = game:GetService("Workspace")
+
+local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local Client = StarterPlayer.StarterPlayerScripts.Client
+local Knockouts = require(Client.ui.Knockouts.Knockouts)
+
+local describe = JestGlobals.describe
+local it = JestGlobals.it
+local expect = JestGlobals.expect
+local beforeEach = JestGlobals.beforeEach
+local afterEach = JestGlobals.afterEach
+
+local PC = Vector2.new(640, 220)
+local PHONE = Vector2.new(381, 37)
+
+local holder: Folder
+local bots: Folder
+
+beforeEach(function()
+	holder = Instance.new("Folder")
+	bots = Instance.new("Folder")
+	bots.Name = "Bots"
+	local bot = Instance.new("Model")
+	bot:SetAttribute("BotId", -3)
+	bot:SetAttribute("DisplayName", "GravyGoblin")
+	local head = Instance.new("Part")
+	head.Name = "Head"
+	head.Parent = bot
+	local hand = Instance.new("Part")
+	hand.Name = "LeftHand"
+	hand.Parent = bot
+	local script = Instance.new("LocalScript")
+	script.Parent = bot
+	bot.Parent = bots
+	bots.Parent = Workspace
+end)
+
+afterEach(function()
+	holder:Destroy()
+	bots:Destroy()
+end)
+
+local function text(frame: Instance, name: string): string?
+	local label = frame:FindFirstChild(name, true)
+	return if label and label:IsA("TextLabel") then label.Text else nil
+end
+
+describe("Knockouts.draw", function()
+	it("puts the face, the words and the name on your pop-up", function()
+		local frame = Knockouts.draw(holder, { kind = "Bonk", who = { -3 }, weaponId = "StarterPistol" }, PC)
+		expect(text(frame, "Words")).toBe("BONKED!")
+		expect(text(frame, "Name")).toBe("GravyGoblin")
+		local face = frame:FindFirstChild("Face1", true) :: Instance
+		expect(face:IsA("ViewportFrame")).toBe(true)
+		expect(face:FindFirstChild("Head", true)).never.toBeNil()
+		expect(face:FindFirstChildWhichIsA("LocalScript", true)).toBeNil()
+		expect(face:FindFirstChild("LeftHand", true)).toBeNil() -- the face alone
+	end)
+
+	it("shows a picture instead of the body of somebody who left", function()
+		local frame = Knockouts.draw(holder, { kind = "Double", who = { -3, 12345 } }, PC)
+		expect((frame:FindFirstChild("Face1", true) :: Instance).ClassName).toBe("ViewportFrame")
+		expect((frame:FindFirstChild("Face2", true) :: Instance).ClassName).toBe("ImageLabel")
+		expect(text(frame, "Name")).toBeNil()
+	end)
+
+	it("puts who and which gun on the card, the gun's name only where it fits", function()
+		local show = { kind = "Card" :: "Card", who = { -3 }, weaponId = "StarterPistol" }
+		local pc = Knockouts.draw(holder, show, PC)
+		expect(text(pc, "Words")).toBe("BONKED BY")
+		expect(text(pc, "Name")).toBe("GravyGoblin")
+		expect(text(pc, "GunName")).toBe("Foam Popper")
+		local phone = Knockouts.draw(holder, show, PHONE)
+		expect(text(phone, "Name")).toBe("GravyGoblin")
+		expect(phone:FindFirstChild("Gun", true)).never.toBeNil()
+		expect(text(phone, "GunName")).toBeNil()
+	end)
+
+	it("puts their gun in the hands of a killer with arms", function()
+		local bot = bots:FindFirstChildOfClass("Model") :: Model
+		local small = bot:FindFirstChild("Head") :: BasePart
+		small.Size = Vector3.one
+		for _, name in { "UpperTorso", "RightUpperArm", "RightLowerArm", "RightHand", "LeftUpperArm", "LeftLowerArm" } do
+			local part = Instance.new("Part")
+			part.Name = name
+			part.Size = Vector3.one
+			part.Parent = bot
+		end
+		local show = { kind = "Card" :: "Card", who = { -3 }, weaponId = "StarterPistol" }
+		local face = Knockouts.draw(holder, show, PC):FindFirstChild("Face1") :: Instance
+		local body = (face:FindFirstChild("LeftUpperArm", true) :: Instance).Parent :: Instance
+		expect(body:FindFirstChildOfClass("Model")).never.toBeNil()
+		-- and the view is wide enough for their shoulders, however small the head
+		local head = body:FindFirstChild("Head") :: BasePart
+		local camera = face:FindFirstChildOfClass("Camera") :: Camera
+		local far = (camera.CFrame.Position - head.Position).Magnitude
+		expect(2 * far * math.tan(math.rad(camera.FieldOfView / 2))).toBeGreaterThan(2.5)
+	end)
+
+	it("draws the ink round a character equally thick on every side", function()
+		local frame = Knockouts.draw(holder, { kind = "Card", who = { -3 }, weaponId = "StarterPistol" }, PC)
+		local ink = frame:FindFirstChild("Face1") :: ViewportFrame
+		local heads: { [boolean]: BasePart } = {}
+		for _, item in ink:GetDescendants() do
+			if item.Name == "Head" and item:IsA("BasePart") then
+				heads[item:FindFirstAncestor("Body") ~= nil] = item
+			end
+		end
+		local more = heads[false].Size - heads[true].Size
+		expect(more.X).toBeGreaterThan(0.05)
+		expect(math.abs(more.X - more.Y) + math.abs(more.X - more.Z)).toBeLessThan(0.001)
+		expect(heads[false].Position).toEqual(heads[true].Position)
+		-- Where a point is drawn, from the top of the ink's frame: the same in both, or the body sits off its ink.
+		local function drawn(view: ViewportFrame, share: number, point: Vector3): number
+			local camera = view.CurrentCamera :: Camera
+			local seen = camera.CFrame:PointToObjectSpace(point)
+			return share * (0.5 - seen.Y / -seen.Z / 2 / math.tan(math.rad(camera.FieldOfView / 2)))
+		end
+		local body = ink:FindFirstChild("Body") :: ViewportFrame
+		for _, up in { 0.5, -1 } do
+			local point = heads[true].CFrame * Vector3.new(0, up * heads[true].Size.Y, 0)
+			local off = drawn(ink, 1, point) - drawn(body, body.Size.Y.Scale, point)
+			expect(math.abs(off)).toBeLessThan(0.004)
+		end
+	end)
+
+	it("never draws the ink thinner than a pixel, however small the face", function()
+		local frame = Knockouts.draw(holder, { kind = "Card", who = { -3 }, weaponId = "StarterPistol" }, PHONE)
+		local ink = frame:FindFirstChild("Face1") :: ViewportFrame
+		local body = ink:FindFirstChild("Body") :: ViewportFrame
+		local inked = ink:FindFirstChildOfClass("Model") :: Model
+		local shown = body:FindFirstChildOfClass("Model") :: Model
+		local head = inked:FindFirstChild("Head") :: BasePart
+		local line = (head.Size.Y - (shown:FindFirstChild("Head") :: BasePart).Size.Y) / 2
+		local camera = ink.CurrentCamera :: Camera
+		local far = (camera.CFrame.Position - head.Position).Magnitude
+		local seen = 2 * far * math.tan(math.rad(camera.FieldOfView / 2)) -- studs from the top to the bottom
+		expect(line / seen * ink.Size.Y.Offset).toBeGreaterThan(0.95)
+	end)
+
+	it("draws the lowest strip without a face", function()
+		for _, who in { { -3 }, {} } do
+			local low =
+				Knockouts.draw(holder, { kind = "Card", who = who, weaponId = "FoodLauncher" }, Vector2.new(360, 18))
+			expect(low:FindFirstChild("Face1")).toBeNil()
+			expect(low:FindFirstChild("Nobody")).toBeNil()
+			expect(text(low, "Words")).toBe("BONKED BY")
+		end
+	end)
+
+	it("names a map gun nobody shot, and nobody for the storm or a fall", function()
+		local launcher = Knockouts.draw(holder, { kind = "Card", who = {}, weaponId = "FoodLauncher" }, PC)
+		expect(text(launcher, "Words")).toBe("BONKED BY")
+		expect(text(launcher, "Name")).toBe("Food Launcher")
+		expect(text(launcher, "GunName")).toBeNil()
+		local storm = Knockouts.draw(holder, { kind = "Card", who = {} }, PC)
+		expect(text(storm, "Name")).toBe("KNOCKED OUT!")
+		expect(text(storm, "Words")).toBeNil()
+		expect(storm:FindFirstChild("Face1", true)).toBeNil()
+		local title = storm:FindFirstChild("Name", true) :: TextLabel
+		expect(title.TextTruncate).toBe(Enum.TextTruncate.None) -- or the slam cuts its end off
+	end)
+
+	it("never takes a tap away from the thumbstick or a button", function()
+		local frame = Knockouts.draw(holder, { kind = "Card", who = { -3 }, weaponId = "StarterPistol" }, PC)
+		for _, item in frame:GetDescendants() do
+			if item:IsA("GuiObject") then
+				expect(`{item.Name} {item.Active}`).toBe(`{item.Name} false`)
+			end
+		end
+	end)
+end)
+
+describe("Knockouts.animate", function()
+	local HOLD = 1
+	local centre = Vector2.new(400, 300)
+
+	it("holds every plate and word where it was drawn", function()
+		for _, kind in { "Bonk", "Double", "Card" } do
+			local who = if kind == "Double" then { -3, -3 } else { -3 }
+			local frame = Knockouts.draw(holder, { kind = kind :: any, who = who, weaponId = "StarterPistol" }, PC)
+			local at: { [Instance]: Vector2 } = {}
+			for _, item in frame:GetChildren() do
+				if item:IsA("GuiObject") then
+					at[item] = Vector2.new(item.Position.X.Offset, item.Position.Y.Offset)
+				end
+			end
+			local move = Knockouts.animate(frame, PC, centre)
+			move(0, HOLD)
+			move(0.85, HOLD)
+			for item, home in at do
+				if item:IsA("TextLabel") or item.Name == "Plate" or item.Name == "Slab" or item.Name == "Tag" then
+					local now = (item :: GuiObject).Position
+					local position = Vector2.new(now.X.Scale, now.Y.Scale) * PC
+						+ Vector2.new(now.X.Offset, now.Y.Offset)
+					expect(`{kind} {item.Name} {(position - home).Magnitude < 1}`).toBe(`{kind} {item.Name} true`)
+				end
+			end
+			expect(math.abs(frame.Position.X.Offset - centre.X)).toBeLessThan(12)
+			expect(frame.Position.Y.Offset).toBe(300)
+		end
+	end)
+
+	it("slams the card in as one sticker: its plates, words and gun never move on their own", function()
+		local frame = Knockouts.draw(holder, { kind = "Card", who = { -3 }, weaponId = "StarterPistol" }, PC)
+		local move = Knockouts.animate(frame, PC, centre)
+		for _, name in { "Plate", "Slab", "Tag", "Words", "Name", "GunName", "Gun" } do
+			local item = frame:FindFirstChild(name) :: GuiObject
+			local position, size = item.Position, item.Size
+			for _, t in { 0, 0.05, 0.1, 0.5 } do
+				move(t, HOLD)
+				expect(`{name} {t} {item.Position == position and item.Size == size}`).toBe(`{name} {t} true`)
+			end
+		end
+	end)
+
+	it("throws it off the left edge at the end", function()
+		local frame = Knockouts.draw(holder, { kind = "Card", who = { -3 }, weaponId = "StarterPistol" }, PC)
+		Knockouts.animate(frame, PC, centre)(HOLD + 0.22, HOLD)
+		local scale = (frame:FindFirstChildOfClass("UIScale") :: UIScale).Scale
+		expect(frame.Position.X.Offset + PC.X / 2 * scale).toBeLessThan(0)
+	end)
+end)

@@ -1,7 +1,7 @@
 --!strict
 -- The red screen edge when you are hit (#7, #23): strongest on the hit, gone in half a second.
--- Not for a hit that leaves your shield up (its blue pop shows that), and not for the storm (its own steady edge and
--- arrow do), so this always means "something just hit you".
+-- Not for a hit that leaves your shield up (its blue pop shows that), and not for the storm (its own steady red glow
+-- does), so this always means "something just hit you".
 -- Never strobes: a hit that lands while it still shows holds the red instead of flashing again, so it comes back at most
 -- 3 times in any second. The middle of the screen stays clear, and it sits under the HUD and takes no taps.
 -- Spec: tests/unit/client/vfx/HurtFlash.spec.luau
