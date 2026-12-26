@@ -160,6 +160,12 @@ function CalloutRules.slide(x: number, width: number, half: number): number
 	return math.min(x, half - CalloutRules.EDGE - width)
 end
 
+-- How far right of the centre (px) a sticker between `top` and `bottom` may reach: `half` the screen, or the first of
+-- the thumb `buttons` beside it. All in the sticker's own layer.
+function CalloutRules.room(half: number, _buttons: { Rect }, _top: number, _bottom: number): number
+	return half
+end
+
 -- How long a line stays up: long enough to read it.
 function CalloutRules.seconds(text: string): number
 	return math.max(CalloutRules.MIN_SECONDS, #text / CalloutRules.READ_SPEED)

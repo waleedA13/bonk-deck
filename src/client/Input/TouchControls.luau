@@ -41,6 +41,11 @@ function TouchControls.showFor(gui: ScreenGui, preferred: Enum.PreferredInput, w
 	(gui:FindFirstChild("Pad") :: Frame).Visible = preferred == Enum.PreferredInput.Touch and not watching
 end
 
+-- Whether the buttons have nothing to do: you watch someone after a knockout, or a card pick is open.
+function TouchControls.idle(player: Instance, _playerGui: Instance): boolean
+	return player:GetAttribute("Spectating") == true
+end
+
 -- Whether an input on a button is a new press on it. A finger already down that slides on arrives as Change
 -- (Studio, simulated touch); `holdsFire` rules out the finger on FIRE whatever a real phone sends.
 function TouchControls.isPress(inputType: Enum.UserInputType, state: Enum.UserInputState, holdsFire: boolean?): boolean

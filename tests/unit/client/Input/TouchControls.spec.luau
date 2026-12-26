@@ -52,6 +52,21 @@ describe("TouchControls.showFor", function()
 	end)
 end)
 
+describe("TouchControls.idle", function()
+	it("is on while a card pick is open, also for the player who won the round and never watches anyone", function()
+		local player, playerGui = Instance.new("Folder"), Instance.new("Folder")
+		expect(TouchControls.idle(player, playerGui)).toBe(false) -- no draft screen yet
+		local draft = Instance.new("ScreenGui")
+		draft.Name = "Draft"
+		draft.Parent = playerGui
+		expect(TouchControls.idle(player, playerGui)).toBe(true)
+		draft.Enabled = false -- picked
+		expect(TouchControls.idle(player, playerGui)).toBe(false)
+		player:SetAttribute("Spectating", true)
+		expect(TouchControls.idle(player, playerGui)).toBe(true)
+	end)
+end)
+
 describe("TouchControls.roundButton", function()
 	local function parts(text: string): (TextButton, Frame, TextLabel)
 		local button = TouchControls.roundButton("Dodge", Instance.new("Frame"), text, UiStyle.Colors.Curse, 4)
