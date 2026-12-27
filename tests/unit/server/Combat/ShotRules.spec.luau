@@ -155,6 +155,33 @@ describe("ShotRules.aimDirection (#221)", function()
 	end)
 end)
 
+describe("ShotRules.leftCover (#309)", function()
+	local MUZZLE = Vector3.new(0, 5, 0)
+	local CLAIMED = Vector3.new(3, 5, 0)
+	local AIM = Vector3.new(3, 5, -30)
+	local GAP = CombatConfig.LeavingCoverGap
+	-- `short` studs before the aimed point, on the way there from `from`.
+	local function stop(from: Vector3, short: number): Vector3
+		return AIM + (from - AIM).Unit * short
+	end
+
+	it("is a shot that stopped before the aimed point when the shooter's own would have got there", function()
+		expect(ShotRules.leftCover(MUZZLE, stop(MUZZLE, 25), CLAIMED, AIM, AIM)).toBe(true)
+		expect(ShotRules.leftCover(MUZZLE, stop(MUZZLE, GAP + 0.1), CLAIMED, AIM, AIM)).toBe(true)
+		expect(ShotRules.leftCover(MUZZLE, stop(MUZZLE, GAP - 0.1), CLAIMED, AIM, AIM)).toBe(false)
+	end)
+
+	it("isn't one when both stop about as far from the aimed point (the same cover, or a slanted floor)", function()
+		expect(ShotRules.leftCover(MUZZLE, stop(MUZZLE, 25), CLAIMED, stop(CLAIMED, 25), AIM)).toBe(false)
+		expect(ShotRules.leftCover(MUZZLE, stop(MUZZLE, 11), CLAIMED, stop(CLAIMED, 10), AIM)).toBe(false)
+	end)
+
+	it("isn't one when the shot went past the aimed point, or got further than the shooter's own", function()
+		expect(ShotRules.leftCover(MUZZLE, stop(MUZZLE, -40), CLAIMED, AIM, AIM)).toBe(false)
+		expect(ShotRules.leftCover(MUZZLE, AIM, CLAIMED, stop(CLAIMED, 25), AIM)).toBe(false)
+	end)
+end)
+
 describe("ShotRules.checkShotId", function()
 	it("accepts ids that increase by up to the allowed gap", function()
 		expect(ShotRules.checkShotId(0, 1)).toBe(true)

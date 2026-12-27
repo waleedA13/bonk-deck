@@ -23,7 +23,6 @@ export type Reject =
 	| "NotAlive"
 	| "TooFast"
 	| "Reloading"
-	| "TooManyLive"
 	| "OriginFar"
 	| "OriginBlocked"
 	| "BadWeapon"
@@ -125,6 +124,26 @@ function ShotRules.aimDirection(chest: Vector3, direction: Vector3, aim: Vector3
 	return (aim - chest).Unit
 end
 
+-- How much of the way to `aim` a shot from `from` still had left when it ended at `stop`.
+local function shortOf(from: Vector3, stop: Vector3, aim: Vector3): number
+	return math.max((aim - from).Magnitude - (stop - from).Magnitude, 0)
+end
+
+-- #309: whether the server's shot hit cover its shooter had already left on their own screen: the line from the muzzle
+-- they claimed (`claimed`, ends at `claimedStop`) gets more than LeavingCoverGap closer to the point they aimed at than the
+-- line from the server's muzzle (`muzzle`, ends at `stop`). Both are lines with no thickness: a shot's own size stops it
+-- early at a floor or along a wall, by more the lower its muzzle, and that is no cover. The claim is the client's, so this
+-- is only for counting, never for the hit.
+function ShotRules.leftCover(
+	muzzle: Vector3,
+	stop: Vector3,
+	claimed: Vector3,
+	claimedStop: Vector3,
+	aim: Vector3
+): boolean
+	return shortOf(muzzle, stop, aim) - shortOf(claimed, claimedStop, aim) > CombatConfig.LeavingCoverGap
+end
+
 -- A shot id must be newer than the player's last accepted one, by at most MaxShotIdGap. With none accepted yet (nil:
 -- a fresh state, also after MENU forgot the old one while the client's ids kept counting, #162) any valid id is the
 -- first; parseFire already bounds it to 1..MaxShotId.
@@ -152,7 +171,7 @@ function ShotRules.targetRewind(ping: number, receivedAt: number, startedAt: num
 	return math.max(math.min(ShotRules.rewindSeconds(ping), CombatConfig.MaxRewindSeconds - backdate), 0)
 end
 
--- The time the server simulates the shot from. The client's claim is kept only inside
+-- When the server says the shot was fired. The client's claim is kept only inside
 -- [receivedAt - window, receivedAt], where the window is half its round-trip ping plus a small slack, capped.
 function ShotRules.clampFiredAt(firedAt: number, receivedAt: number, ping: number): number
 	local window = math.min(cleanPing(ping) / 2 + CombatConfig.FiredAtSlackSeconds, CombatConfig.MaxRewindSeconds)

@@ -1,4 +1,4 @@
-"""Draws the health bar and hit flash pictures (#7, #23): heart, starburst, speed-line screen edge.
+"""Draws the health bar and hit flash pictures (#7, #23): heart, starburst, speed-line screen edge, hit side.
 
     python tools/art/hud/hit_art.py <out folder>
 
@@ -127,6 +127,87 @@ def hurt_edge(width=1024, height=576, seed=23):
     return Image.fromarray(out, "RGBA")
 
 
+MARK = 2.56 * SS  # pixels a unit of the 100 x 50 grid the marks are drawn on; every mark points up, at the shooter
+
+
+def on(points):
+    return [(x * MARK, y * MARK) for x, y in points]
+
+
+def bend(start, control, end, steps=24):
+    """A quadratic curve."""
+    t = np.linspace(0, 1, steps)
+    return [tuple((1 - u) ** 2 * np.array(start) + 2 * u * (1 - u) * np.array(control) + u * u * np.array(end)) for u in t]
+
+
+def mark():
+    im = Image.new("RGBA", (256 * SS, 128 * SS))
+    return im, ImageDraw.Draw(im)
+
+
+def ink(draw, outline, width=4):
+    stroke(draw, on(outline + outline[:1]), width * 2.56, INK)
+
+
+def hurt_mark():
+    """It hurt: one big spike, uneven shoulders and a torn right edge."""
+    im, draw = mark()
+    base = bend((98, 48), (50, 20), (2, 48))
+    outline = [(2, 48), (16, 21), (29, 26), (50, 2), (68, 26), (85, 19), (80, 31), (89, 30)] + base
+    draw.polygon(on(outline), fill="#FF303E")
+    draw.polygon(on([(50, 2), (68, 26), (85, 19), (80, 31), (89, 30)] + bend((98, 48), (76, 35), (61, 34.6))), fill="#D00832")
+    draw.polygon(on([(50, 2), (29, 26), (16, 21), (13, 27), (30, 32)]), fill="#FF784F")
+    draw.polygon(on([(85, 19), (70, 27), (78, 31)]), fill="#FF784F")
+    draw.polygon(on([(34, 30), (49, 12), (43, 28)]), fill="#FFF4D8")
+    ink(draw, outline)
+    return im.resize((256, 128), Image.LANCZOS)
+
+
+def shield_mark(broken):
+    """Your shield took it: a shield with two wings. Broken: that hit used it up."""
+    im, draw = mark()
+    for flip in (False, True):
+        side = (lambda points: [(100 - x, y) for x, y in points]) if flip else (lambda points: points)
+        top, low = bend((34, 18), (16, 21), (5, 29)), bend((2, 48), (18, 39), (36, 36))
+        wing = side(top + low)
+        draw.polygon(on(wing), fill="#43DEFF")
+        draw.polygon(on(side(bend((34, 18), (16, 21), (5, 29)) + bend((4.6, 33), (16, 26), (34, 23)))), fill="#A8FAFF")
+        draw.polygon(on(side(bend((2, 48), (18, 39), (36, 36)) + [(36, 27), (13, 35)])), fill="#2085FA")
+        ink(draw, wing)
+    face = [(50, 2), (71, 14), (68, 34), (61, 40), (39, 40), (32, 34), (29, 14)]
+    draw.polygon(on(face), fill="#43DEFF")
+    draw.polygon(on([(50, 2), (71, 14), (68, 34), (50, 31)]), fill="#2085FA")
+    draw.polygon(on([(32, 34), (50, 30), (68, 34), (61, 40), (39, 40)]), fill="#195CE0")
+    draw.polygon(on([(33, 17), (50, 7), (67, 17), (65, 23), (50, 14), (35, 23)]), fill="#FFFFFF")
+    ink(draw, face)
+    if broken:
+        stroke(draw, on([(51, 5), (44, 20), (56, 23), (48, 38)]), 3.4 * 2.56, INK)
+    return im.resize((256, 128), Image.LANCZOS)
+
+
+def flat(size, grid, outline, inner):
+    """A white shape on ink, tinted in the game: ink times any colour stays dark."""
+    k = size[0] * SS / grid
+    im = Image.new("RGBA", (size[0] * SS, size[1] * SS))
+    draw = ImageDraw.Draw(im)
+    draw.polygon([(x * k, y * k) for x, y in outline], fill=INK)
+    draw.polygon([(x * k, y * k) for x, y in inner], fill="#FFFFFF")
+    return im.resize(size, Image.LANCZOS)
+
+
+def hit_sheet():
+    """The cells of HitSheet.luau."""
+    sheet = Image.new("RGBA", (512, 256))
+    sheet.paste(hurt_mark(), (0, 0))
+    sheet.paste(shield_mark(False), (256, 0))
+    sheet.paste(shield_mark(True), (0, 128))
+    pip = flat((128, 72), 16, [(3, 0), (16, 0), (13, 9), (0, 9)], [(4.5, 2), (13, 2), (11.5, 7), (3, 7)])
+    sheet.paste(pip, (256, 136))
+    shard = flat((64, 64), 16, [(1, 3), (15, 0), (9, 16)], [(3.9, 4.2), (12.6, 2.4), (8.8, 12.2)])
+    sheet.paste(shard, (416, 136))
+    return sheet
+
+
 if __name__ == "__main__":
     folder = Path(sys.argv[1])
     folder.mkdir(parents=True, exist_ok=True)
@@ -134,6 +215,7 @@ if __name__ == "__main__":
         "hp_heart": heart(),
         "hp_burst": starburst(),
         "hurt_edge": hurt_edge(),
+        "hit_sheet": hit_sheet(),
     }.items():
         picture.save(folder / f"{name}.png")
         print(name, picture.size)

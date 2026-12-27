@@ -12,7 +12,9 @@
 -- The flight cap (AirJumpRules.Config.MaxJumpRise): the takeoff is the root's height when the Humanoid leaves the
 -- ground (Jumping or Freefall) after a landing on real floor; an air jump that would rise past the cap is lowered to
 -- peak at it, and a press with under MinHeadroom left does nothing and keeps its air jump.
+-- None during a toaster throw (#244, PushBody.thrown): one would hit the microwave's roof or overshoot the plate.
 -- Feel (#18 / #7) owns any air jump puff or sound; nothing here draws one.
+-- Spec: tests/unit/client/Movement/AirJumpController.spec.luau
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -20,6 +22,7 @@ local RunService = game:GetService("RunService")
 
 local AirJumpRules = require(ReplicatedStorage.Shared.Movement.AirJumpRules)
 local CappedJump = require(script.Parent.CappedJump)
+local PushBody = require(ReplicatedStorage.Shared.Movement.PushBody)
 local SpinRules = require(ReplicatedStorage.Shared.Movement.SpinRules)
 local TouchControls = require(script.Parent.Parent.Input.TouchControls)
 local CombatInput = require(script.Parent.Parent.Weapons.CombatInput)
@@ -82,6 +85,12 @@ local function buildAction(player: Player): InputAction
 	return action
 end
 
+-- Does a press in mid-air do nothing now, whatever the cards allow?
+function AirJumpController.refused(character: Model): boolean
+	return SpinRules.isSpinning(character:GetAttribute("SpinEndsAt"), workspace:GetServerTimeNow())
+		or PushBody.thrown(character)
+end
+
 function AirJumpController.start()
 	local player = Players.LocalPlayer
 	local state = AirJumpRules.new()
@@ -124,15 +133,13 @@ function AirJumpController.start()
 		local character = player.Character
 		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 		local root = character and character:FindFirstChild("HumanoidRootPart")
-		if not humanoid or humanoid.Health <= 0 or not root or not root:IsA("BasePart") then
+		if not character or not humanoid or humanoid.Health <= 0 or not root or not root:IsA("BasePart") then
 			return
 		end
-		local spinning =
-			SpinRules.isSpinning((character :: Model):GetAttribute("SpinEndsAt"), workspace:GetServerTimeNow())
 		local speed = AirJumpRules.airJump(
 			state,
 			airborne(humanoid),
-			spinning,
+			AirJumpController.refused(character),
 			root.Position.Y,
 			CappedJump.serverHeight(humanoid),
 			workspace.Gravity

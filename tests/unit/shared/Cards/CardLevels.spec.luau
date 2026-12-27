@@ -94,6 +94,13 @@ describe("CardLevels.effect", function()
 		expect(top.fallSpeedCut).toBeCloseTo(0.81, 9)
 	end)
 
+	it("grows a far damage bonus (#310), never the distance: +45% is +48.6% at level 5", function()
+		local top = CardLevels.effect({ kind = "farDamage", bonus = 0.45, beyond = 70 } :: any, 5) :: any
+		expect(top.kind).toBe("farDamage")
+		expect(top.bonus).toBeCloseTo(0.486, 9)
+		expect(top.beyond).toBe(70)
+	end)
+
 	it("never changes the effect it is given, so the frozen catalog is safe", function()
 		for _, card in Cards.all() do
 			for _, effect in card.effects do

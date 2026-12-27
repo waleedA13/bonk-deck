@@ -3,18 +3,21 @@
 -- server publishes as the Player attribute `FallSpeedCut` (the rule: shared/Movement/GlideRules).
 -- Held jump is `Humanoid.Jump`: the default controls (Space, gamepad A) and #18's JUMP button (TouchControls) both
 -- write it every frame.
--- Never on a knocked-out body or during a banana peel spin. It only touches the up and down speed, so the dodge dash and
+-- Never on a knocked-out body, during a banana peel spin or on a toaster throw (#244, PushBody.thrown: a slowed throw
+-- landed 8 studs past its spot, measured in Studio). It only touches the up and down speed, so the dodge dash and
 -- the map pushes (PushBody) keep their sideways speed.
 -- An air jump out of a glide gets no lift: the Humanoid is already Jumping on the step that applies it (checked in
 -- Studio), so the flight cap holds.
 -- Bots have no client, so a bot with this card (from a leaver's deck, say) plays it and nothing happens.
 -- Feel (#207) draws the parachute from the falling speed; nothing here draws one.
+-- Spec: tests/unit/client/Movement/GlideController.spec.luau
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local GlideRules = require(ReplicatedStorage.Shared.Movement.GlideRules)
+local PushBody = require(ReplicatedStorage.Shared.Movement.PushBody)
 local SpinRules = require(ReplicatedStorage.Shared.Movement.SpinRules)
 
 local GlideController = {}
@@ -31,6 +34,15 @@ local function liftOn(root: BasePart): VectorForce
 	lift.Force = Vector3.zero
 	lift.Parent = root
 	return lift
+end
+
+-- May a held jump slow this body's fall now?
+function GlideController.mayGlide(character: Model, humanoid: Humanoid, root: BasePart): boolean
+	return humanoid.Health > 0
+		and not root.Anchored
+		and character:GetAttribute("Ragdolled") ~= true
+		and not PushBody.thrown(character)
+		and not SpinRules.isSpinning(character:GetAttribute("SpinEndsAt"), workspace:GetServerTimeNow())
 end
 
 function GlideController.start()
@@ -52,11 +64,7 @@ function GlideController.start()
 		end
 		local falling = humanoid:GetState() == Enum.HumanoidStateType.Freefall
 		-- Apart from `falling`, so a fall is still followed through a spin and slows to the right speed after it.
-		local held = humanoid.Jump
-			and humanoid.Health > 0
-			and not root.Anchored
-			and character:GetAttribute("Ragdolled") ~= true
-			and not SpinRules.isSpinning(character:GetAttribute("SpinEndsAt"), workspace:GetServerTimeNow())
+		local held = humanoid.Jump and GlideController.mayGlide(character, humanoid, root)
 		local velocity = root.AssemblyLinearVelocity
 		local cut = GlideRules.cut(player:GetAttribute("FallSpeedCut"))
 		local up, speed = GlideRules.step(state, falling, held, cut, root.Position.Y, velocity.Y, workspace.Gravity);
