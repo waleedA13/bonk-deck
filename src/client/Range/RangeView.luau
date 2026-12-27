@@ -1,6 +1,7 @@
 --!strict
 -- The Practice Range's stats board (#24): a panel on the left with one row per stat, each an icon drawn from
--- frames and a number, plus a reset button. No words (Lucas): icons, numbers and key names only.
+-- frames and a number, plus a reset button. No words (Lucas): icons, numbers and key names only, except one line beside
+-- the board: how weak the gun in hand gets far away (#310). The starter pistol has no card to say it on.
 --   rows: Crosshair accuracy %, Target knockdowns, Dodge dodges, Clock timed test (live, then the last time),
 --   gold Clock best test time
 --   reset: a circular-arrow button with the device's key chip (T, gamepad L3); touch taps it
@@ -24,11 +25,13 @@ export type View = {
 	values: { [string]: TextLabel },
 	reset: TextButton,
 	resetChip: TextLabel,
+	far: TextLabel,
 }
 
 local Colors = UiStyle.Colors
 local ROW = 40 -- px per row at HUD scale 1
 local WIDTH = 150
+local FAR_SIZE = 19 -- text px at HUD scale 1: still 14 on the smallest phone (HudModel.MIN_SCALE)
 local POP = TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 local ROWS: { Row } = { "Accuracy", "Downs", "Dodges", "Time", "Best" }
 
@@ -188,6 +191,15 @@ function RangeView.new(parent: Instance, onReset: () -> ()): View
 		values[row] = value
 	end
 
+	-- beside the board, not over it: on a small phone that is where Roblox's own buttons are
+	local far = UiKit.label("Far", root, FAR_SIZE)
+	far.Position = UDim2.new(0, margin + WIDTH + 8, 0.45, -(#ROWS * ROW / 2 + 6))
+	far.Size = UDim2.fromOffset(WIDTH, 52)
+	far.TextXAlignment = Enum.TextXAlignment.Left
+	far.TextYAlignment = Enum.TextYAlignment.Top
+	far.TextWrapped = true
+	far.Visible = false
+
 	local reset = UiKit.button("Reset", root, "", "Secondary", onReset)
 	-- A drawn circular arrow: FredokaOne has no ↺ glyph.
 	local arrow = frame("Arrow", reset, UDim2.fromScale(0.62, 0.62), UDim2.fromScale(0.5, 0.45))
@@ -207,6 +219,7 @@ function RangeView.new(parent: Instance, onReset: () -> ()): View
 		values = values,
 		reset = reset,
 		resetChip = keyChip(reset),
+		far = far,
 	}
 end
 
@@ -233,6 +246,12 @@ function RangeView.show(
 	view.values.Best.Text = best
 	view.resetChip.Text = resetKey or ""
 	view.resetChip.Visible = resetKey ~= nil
+end
+
+-- The line for the gun in hand ("40% damage past 80 studs"); nil hides it.
+function RangeView.setFar(view: View, line: string?)
+	view.far.Text = line or ""
+	view.far.Visible = line ~= nil
 end
 
 -- Only the test time, for the live timer while a test runs.
