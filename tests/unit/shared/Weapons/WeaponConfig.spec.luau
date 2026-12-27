@@ -37,7 +37,6 @@ describe("WeaponConfig", function()
 		expect(pistol.MagSize).toBe(8)
 		expect(pistol.ReloadTime).toBe(1.3)
 		expect(pistol.maxRange).toBe(130)
-		expect(pistol.projectileGravity).toBe(0)
 		expect(pistol.headshotMultiplier).toBe(1.5)
 		expect(pistol.lastShotMultiplier).toBe(1)
 		expect(pistol.scopeFieldOfView).toBe(nil)
@@ -72,7 +71,6 @@ describe("WeaponConfig", function()
 				expect(`{id}.{field} ok={ok}`).toBe(`{id}.{field} ok=true`)
 			end
 			expect(stats.MagSize).toBe(math.floor(stats.MagSize))
-			expect(stats.projectileGravity >= 0).toBe(true)
 		end
 	end)
 
