@@ -73,6 +73,12 @@ return table.freeze({
 	-- (`Weapon`, `Ammo` attributes). A swap never refills a magazine and holds the next shot for a moment.
 	PickWeapon = remoteEvent("PickWeapon"),
 
+	-- Client to server: nothing. "Reload my gun" (#351: R, gamepad X). The server rate limits it
+	-- (CombatConfig.MaxReloadsPerSecond), refuses anything sent with it and looks up the held weapon itself. It starts a
+	-- reload only for a player who is alive, with shots missing and no reload running. The answer is the Player attribute
+	-- `ReloadEndsAt`; a refusal sends nothing back.
+	Reload = remoteEvent("Reload"),
+
 	-- Client to server: (Types.DodgePayload). "I dodged" (#12). The server rate limits it, checks the payload and
 	-- that the player is alive, then spends a charge (`DodgeCharges`, `DodgeRechargeAt` attributes) and opens the
 	-- i-frame window. The client moves its own character; the server never trusts that for anything.
