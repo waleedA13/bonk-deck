@@ -13,6 +13,7 @@
 --   whenLoaded(player, callback)  the warm-up (#24): callback(true) once the profile is loaded, callback(false) if it
 --                                 never loads (then skip the warm-up)
 --   markWarmupSeen(player)        the warm-up (#24); get(player) returns a copy of the saved data (seenWarmup, ...)
+--   inFirstMatch(player)          the bots (#332): whether no match has paid the player yet
 --   deckFor(player)               the hands (#105), at match start: the deck to deal from (the saved deck if the rules
 --                                 still accept it, else an Auto Build deck), or nil if the save isn't loaded
 --   cardLevels(player)            card builds (#107): the player's level for each owned card, or nil if not loaded

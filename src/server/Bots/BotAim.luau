@@ -31,11 +31,11 @@ end
 -- Looks at `target` at time `now`; `firstMatch` when that is a player in their first match. A new target restarts the
 -- reaction delay and the wide error.
 function BotAim.acquire(aim: Aim, target: number, now: number, rng: Random, firstMatch: boolean?)
+	aim.firstMatch = firstMatch == true -- also for the target it has: their save may load late
 	if aim.target == target then
 		return
 	end
 	aim.target = target
-	aim.firstMatch = firstMatch == true
 	local n = numbers(aim)
 	aim.readyAt = now + rng:NextNumber(n.ReactionMin, n.ReactionMax)
 	aim.errorDeg = n.StartErrorDeg
