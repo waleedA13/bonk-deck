@@ -214,6 +214,7 @@ local function watchRack(instance: Instance)
 	prompt.ActionText = "" -- wordless: the rack and the weapon bar show what happens
 	prompt.ObjectText = ""
 	prompt.HoldDuration = 0
+	prompt.GamepadKeyCode = Enum.KeyCode.DPadDown -- not the default X, which reloads (#351)
 	prompt.MaxActivationDistance = PROMPT_DISTANCE
 	prompt.RequiresLineOfSight = false
 	prompt.Triggered:Connect(function(player: Player)

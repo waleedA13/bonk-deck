@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local Config = require(ReplicatedStorage.Shared.Config)
 local MapService = require(ServerScriptService.Server.Maps.MapService)
 local MapVoteService = require(ServerScriptService.Server.Maps.MapVoteService)
 local RoundService = require(ServerScriptService.Server.Rounds.RoundService)
@@ -179,7 +180,7 @@ describe("the round loop on a loaded map", function()
 		expect(bodyOf[A]).toBe(old) -- no new body yet: it comes back with the Intermission's respawn
 	end)
 
-	it("opens the map vote on the match end screen and loads the winner at the next Intermission (#128)", function()
+	it("opens the map vote after the awards and loads the winner at the next Intermission (#128, #25)", function()
 		for _ = 1, 2 do -- round 1 on the first map
 			if RoundService.snapshot().phase == "Intermission" then
 				RoundService.step(RoundService.snapshot().endsAt)
@@ -191,9 +192,16 @@ describe("the round loop on a loaded map", function()
 		RoundService.removeParticipant(B)
 		RoundService.step(RoundService.snapshot().endsAt)
 		expect(RoundService.snapshot().phase).toBe("MatchEnd")
+		local summary = RoundService.matchSummary()
+		local awardsEndAt = if summary then summary.awardsEndAt else nil
+		assert(awardsEndAt, "expected the summary to say when the awards end")
+		RoundService.step(awardsEndAt - 0.01)
+		expect(MapVoteService.openPayload()).toBeNil() -- the awards are still up
+		RoundService.step(awardsEndAt)
 		local open = MapVoteService.openPayload()
-		assert(open, "expected the vote to open with the match end screen")
+		assert(open, "expected the vote to open when the awards end")
 		expect(open.endsAt).toBe(RoundService.snapshot().endsAt)
+		expect(math.abs(open.endsAt - awardsEndAt - Config.MapVote.Seconds)).toBeLessThan(0.001)
 		local ids = { open.choices[1].id, open.choices[2].id }
 		table.sort(ids)
 		expect(ids).toEqual({ "SpecRoundMap", "SpecRoundMapHigh" })
@@ -205,5 +213,33 @@ describe("the round loop on a loaded map", function()
 		expect(MapVoteService.openPayload()).toBeNil()
 		expect(MapService.current()).toBe("SpecRoundMap")
 		expect((MapVoteService.lastResult() :: any).byVote).toBe(true)
+	end)
+
+	it("drops a vote the server was too slow to open: none opens in the next match", function()
+		local function toRound()
+			for _ = 1, 2 do
+				if RoundService.snapshot().phase == "Intermission" then
+					RoundService.step(RoundService.snapshot().endsAt)
+				end
+			end
+			settle()
+			expect(RoundService.snapshot().phase).toBe("Round")
+		end
+		toRound()
+		RoundService.removeParticipant(B)
+		RoundService.step(RoundService.snapshot().endsAt)
+		expect(RoundService.snapshot().phase).toBe("MatchEnd")
+		join(B)
+		settle()
+		RoundService.step(RoundService.snapshot().endsAt) -- one step over the awards' end and MatchEnd's
+		expect(RoundService.snapshot().phase).toBe("Intermission")
+		toRound()
+		local humanoid = bodyOf[B]:FindFirstChildOfClass("Humanoid") :: Humanoid
+		humanoid.Health = 0
+		settle()
+		RoundService.step(RoundService.snapshot().endsAt - 1)
+		expect(RoundService.snapshot().phase).toBe("Draft")
+		RoundService.step(RoundService.snapshot().endsAt - 1)
+		expect(MapVoteService.openPayload()).toBeNil()
 	end)
 end)
