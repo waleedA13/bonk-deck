@@ -264,7 +264,7 @@ function MapVoteScreen.new(parent: Instance, onTap: (slot: number) -> (), reduce
 
 	backdrop.Parent = parent
 	gui.Parent = parent
-	return {
+	local screen: Screen = {
 		gui = gui,
 		backdrop = backdrop,
 		cards = cards,
@@ -277,6 +277,10 @@ function MapVoteScreen.new(parent: Instance, onTap: (slot: number) -> (), reduce
 		reducedMotion = reducedMotion,
 		fx = AwardsFx.new(reducedMotion),
 	}
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+		MapVoteScreen.arrange(screen, gui.AbsoluteSize)
+	end)
+	return screen
 end
 
 -- Every picture a vote can show, once each, for the controller to get ready ahead. A map with its own `Icon` isn't
@@ -298,6 +302,9 @@ end
 
 -- Puts everything where it goes on a safe area of this size: a phone's own layout, or the PC's.
 function MapVoteScreen.arrange(screen: Screen, area: Vector2)
+	if area.X <= 0 or area.Y <= 0 then
+		return -- not laid out yet: the size's change signal comes back here
+	end
 	local layout = MapVoteModel.layout(area)
 	if layout == nil then
 		place(screen.title, 0.5, 0.07, 0.6, 0.1)
@@ -406,6 +413,8 @@ end
 function MapVoteScreen.reveal(screen: Screen, vote: MapVoteModel.Vote)
 	MapVoteScreen.counts(screen, vote, true)
 	screen.title.Text = if MapVoteModel.tied(vote) then WORDS.tie else WORDS.decided
+	screen.title.Position = UDim2.fromScale(0.5, screen.title.Position.Y.Scale) -- a phone's sat beside the countdown
+	screen.title.TextXAlignment = Enum.TextXAlignment.Center
 	screen.clock.Visible = false
 	screen.versus.Visible = false
 	for slot, card in screen.cards do

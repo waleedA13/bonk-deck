@@ -46,7 +46,9 @@ describe("MapVoteScreen.reveal", function()
 		local function titleAfter(first: number, second: number): string
 			local vote = assert(MapVoteModel.new({ choices = choices, endsAt = 10 }, 0))
 			MapVoteModel.finish(vote, { id = "CafeteriaClash", counts = { first, second } })
+			MapVoteScreen.arrange(screen, Vector2.new(705, 280)) -- a phone's title sits left of the countdown
 			MapVoteScreen.reveal(screen, vote)
+			expect(title.Position.X.Scale).toBe(0.5) -- alone in its row now
 			return title.Text
 		end
 		expect(titleAfter(2, 2)).toBe("TIE!")
@@ -106,8 +108,17 @@ describe("MapVoteScreen.arrange", function()
 		expect(screen.cards[1].button.Position).toEqual(UDim2.fromScale(0.29, 0.6))
 		expect(screen.cards[2].button.Position).toEqual(UDim2.fromScale(0.71, 0.6))
 		expect(screen.cards[1].button.Size).toEqual(UDim2.fromScale(0.38, 0.68))
+		expect(screen.title.Position).toEqual(UDim2.fromScale(0.5, 0.07))
+		expect(screen.clock.Position).toEqual(UDim2.fromScale(0.5, 0.18))
+		expect(screen.versus.Position).toEqual(UDim2.fromScale(0.5, 0.58))
 		expect(screen.title.TextXAlignment).toBe(Enum.TextXAlignment.Center)
 		expect(screen.grow).toBe(1.06)
+	end)
+
+	it("waits while the screen has no size yet", function()
+		local screen = standIn()
+		MapVoteScreen.arrange(screen, Vector2.zero)
+		expect(screen.cards[1].button.Size).toEqual(UDim2.new())
 	end)
 end)
 
