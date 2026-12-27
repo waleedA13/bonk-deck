@@ -41,6 +41,7 @@
 -- #205: RoundService also says how many are left (`setPlayersLeft`, asked when a Main Character Energy shot lands) and,
 -- at each round start and end, how many round wins each player is behind the Leader (`setWinsBehind`, Underdog Arc).
 -- DodgeCount counts how often a dodge in a round meets a weapon shot (#205, before Perfect Dodge gets built).
+-- DeviceHits counts a round's shots and hits per input device (#309). The client names its device; only the log uses it.
 -- #84: `hazardHits` is the one way map hazards (the food launchers) do damage: a flat amount through the victim's
 -- rules only (spawn protection, dodge i-frames, the card shield, the Mewing Streak restart), never the attacker's
 -- (no Damage cards, headshots, last-shot boost, Mewing Streak bonus or Vampire Fangs). Server code only.
@@ -62,6 +63,7 @@ local RoundReport = require(script.Parent.Parent.Rounds.RoundReport)
 local AimedCurses = require(script.Parent.AimedCurses)
 local CombatConfig = require(script.Parent.CombatConfig)
 local CombatStats = require(script.Parent.CombatStats)
+local DeviceHits = require(script.Parent.DeviceHits)
 local DodgeCount = require(script.Parent.DodgeCount)
 local HealClock = require(script.Parent.HealClock)
 local Magazine = require(script.Parent.Magazine)
@@ -76,6 +78,7 @@ local MovementEvidence = require(script.Parent.Parent.Movement.MovementEvidence)
 local BananaPeels = require(script.Parent.Parent.Movement.BananaPeels)
 local DodgeRules = require(ReplicatedStorage.Shared.Weapons.DodgeRules)
 local ProjectileMath = require(ReplicatedStorage.Shared.Weapons.ProjectileMath)
+local UnseenBarrier = require(ReplicatedStorage.Shared.Weapons.UnseenBarrier)
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 
 -- What the service reads from a Player. Real Players fit; specs pass stand-ins.
@@ -138,6 +141,7 @@ type PlayerState = {
 	dodgeLimit: ShotRules.Limit,
 	pickLimit: ShotRules.Limit,
 	reloadLimit: ShotRules.Limit,
+	deviceLimit: ShotRules.Limit,
 	gate: ShotRules.FireGate,
 	lastShotId: number?, -- nil until the first accepted id (ShotRules.checkShotId)
 	magazines: Magazine.Store,
@@ -208,7 +212,7 @@ end
 
 -- Casts the world (no characters) from `from` along `displacement`, as a sphere of `radius` (a ray when 0).
 -- Returns where the cast's centre is when it first touches something, the normal of what it touched and the point it
--- touched there, or nil.
+-- touched there (nil for a map's unseen barrier), or nil.
 -- A sphere cast skips any part the sphere already touches where it starts (a shooter pressed against a wall is
 -- closer to it than the projectile's radius), so a sphere cast also casts the ray down its middle and keeps the
 -- nearer hit: a ray that starts outside a wall always meets its face.
@@ -220,10 +224,11 @@ local function castWorld(from: Vector3, displacement: Vector3, radius: number): 
 	local ray = workspace:Raycast(from, displacement, worldParams)
 	local sphere = if radius > 0 then workspace:Spherecast(from, radius, displacement, worldParams) else nil
 	if sphere and (not ray or sphere.Distance < ray.Distance) then
-		return from + displacement * (sphere.Distance / length), sphere.Normal, sphere.Position
+		local mark = if UnseenBarrier.is(sphere.Instance) then nil else sphere.Position
+		return from + displacement * (sphere.Distance / length), sphere.Normal, mark
 	end
 	if ray then
-		return ray.Position, ray.Normal, ray.Position
+		return ray.Position, ray.Normal, if UnseenBarrier.is(ray.Instance) then nil else ray.Position
 	end
 	return nil, nil, nil
 end
@@ -307,6 +312,7 @@ local function stateOf(player: Shooter): PlayerState
 			dodgeLimit = ShotRules.newLimit(),
 			pickLimit = ShotRules.newLimit(),
 			reloadLimit = ShotRules.newLimit(),
+			deviceLimit = ShotRules.newLimit(),
 			gate = ShotRules.newFireGate(),
 			lastShotId = nil,
 			magazines = {},
@@ -653,6 +659,26 @@ function CombatService.reload(player: Shooter, payload: unknown, now: number?): 
 	return true, nil
 end
 
+-- Handles one InputDevice request (#309): what the player's shots are counted under in the log (DeviceHits), nothing
+-- else. Returns true when it stands, or false and the reason.
+function CombatService.inputDevice(player: Shooter, payload: unknown, now: number?): (boolean, ShotRules.Reject?)
+	local t = now or workspace:GetServerTimeNow()
+	local state = stateOf(player)
+	local function reject(reason: ShotRules.Reject): (boolean, ShotRules.Reject?)
+		CombatStats.recordReject(state.stats, reason)
+		return false, reason
+	end
+	if not ShotRules.allowRequest(state.deviceLimit, t, CombatConfig.MaxDevicesPerSecond) then
+		return reject("RateLimited")
+	end
+	local device = ShotRules.parseInputDevice(payload)
+	if not device then
+		return reject("BadPayload")
+	end
+	DeviceHits.set(player.UserId, device :: Types.InputDevice)
+	return true, nil
+end
+
 -- Banana Drop (#66): an accepted dodge leaves a peel on the floor under the dodger (where the server has them,
 -- within DROP_REACH below; none over a pit).
 local DROP_REACH = Vector3.new(0, -20, 0)
@@ -841,6 +867,9 @@ local function applyHit(
 	end
 	-- #314: only shots of a running round count, on a body of this round, like the match's stats
 	local counts = fired.counted and MatchStats.bodyIn(targetId)
+	if counts then
+		DeviceHits.hit(shot.attacker)
+	end
 	local streaks = if attackerState and counts then streaksOf(attackerState) else nil
 	local hitsInARow, headshotsInARow = 0, 0
 	if streaks then
@@ -1004,6 +1033,9 @@ function CombatService.request(
 	local met = ProjectileSim.trace(shot, castWorld, targets, CardBuild.wallBounces(WeaponStats.buildOf(id)))
 
 	local counted = MatchStats.shot(id)
+	if counted then
+		DeviceHits.shot(id)
+	end
 	HealClock.shot(combatant.heal, t)
 	CombatStats.recordShot(state.stats, direction, startedAt)
 	DodgeCount.shot(shot, castWorld, targets)
@@ -1020,8 +1052,8 @@ function CombatService.request(
 		origin = muzzle,
 		direction = direction,
 		endPosition = met.position,
-		hit = if met.kind == "Target" then "Player" elseif met.kind == "Wall" then "Wall" else "None",
-		normal = met.normal,
+		hit = if met.kind == "Target" then "Player" elseif met.mark then "Wall" else "None",
+		normal = if met.mark then met.normal else nil,
 		startedAt = startedAt,
 		boosted = if boosted then true else nil,
 		bounces = met.bounces,
@@ -1604,12 +1636,18 @@ function CombatService.start()
 			CombatService.reload(player :: any, payload)
 		end
 	end)
+	Remotes.InputDevice.OnServerEvent:Connect(function(player: Player, payload: unknown)
+		if player.Parent ~= nil then
+			CombatService.inputDevice(player :: any, payload)
+		end
+	end)
 	Players.PlayerAdded:Connect(watchCharacters)
 	for _, player in Players:GetPlayers() do
 		watchCharacters(player)
 	end
 	Players.PlayerRemoving:Connect(function(player: Player)
 		CombatService.forget(player :: any)
+		DeviceHits.forget(player.UserId)
 	end)
 
 	local sampleEvery = 1 / CombatConfig.HistoryHz

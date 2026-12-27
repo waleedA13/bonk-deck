@@ -45,6 +45,7 @@ local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 local AimedCurses = require(ServerScriptService.Server.Combat.AimedCurses)
 local CombatConfig = require(ServerScriptService.Server.Combat.CombatConfig)
 local CombatService = require(ServerScriptService.Server.Combat.CombatService)
+local DeviceHits = require(ServerScriptService.Server.Combat.DeviceHits)
 local DodgeCount = require(ServerScriptService.Server.Combat.DodgeCount)
 local DataRuntime = require(ServerScriptService.Server.Data.DataRuntime)
 local CardBuild = require(ServerScriptService.Server.Cards.CardBuild)
@@ -93,7 +94,7 @@ local function rig(name: string, offset: Vector3): Model
 end
 
 -- An anchored wall across the -Z lane at BASE + offset.
-local function wall(offset: Vector3)
+local function wall(offset: Vector3): Part
 	local part = Instance.new("Part")
 	part.Name = "TestWall"
 	part.Anchored = true
@@ -101,6 +102,7 @@ local function wall(offset: Vector3)
 	part.Position = BASE + offset
 	part.Parent = workspace
 	table.insert(models, part)
+	return part
 end
 
 -- An anchored block of `size` centred at BASE + offset (cover, walls with edges).
@@ -217,6 +219,7 @@ afterEach(function()
 	AimedCurses.reset()
 	BananaPeels.clear()
 	MatchStats.matchStarted()
+	DeviceHits.reset()
 	DodgeCount.reset()
 	CombatService.setPlayersLeft(nil)
 	CombatService.setAllHeld(false)
@@ -1944,6 +1947,36 @@ describe("CombatService: what every client is told about a shot (#309)", functio
 		expect(#landed).toBe(0)
 	end)
 
+	-- What clients are told about a shot at a wall with this name and transparency, which has to stop it either way. Its
+	-- face is `studs` in front of the shooter's middle.
+	local function stopAt(name: string, transparency: number, studs: number): string
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local _, behind = combatant("Behind", Vector3.new(0, 0, -30), t)
+		local part = wall(Vector3.new(0, 0, -studs - 0.5))
+		part.Name, part.Transparency = name, transparency
+		local muzzle = Vector3.new(0, 0, -math.min(studs - 0.05, 2))
+		local result = resolve(shooter, fire(1, muzzle, Vector3.new(0, 0, -1), t), t)
+		local shot = fired[1]
+		expect(result.kind).toBe("Wall")
+		expect(healthOf(behind)).toBe(100)
+		expect((shot.endPosition - shot.origin).Magnitude < studs).toBe(true)
+		return `{shot.hit}, normal {shot.normal ~= nil}`
+	end
+
+	it("sends a shot stopped by a map's unseen barrier without a wall, so nobody draws a puff in mid-air", function()
+		expect(stopAt("Barrier_S", 1, 14.5)).toBe("None, normal false")
+	end)
+
+	it("does so too for a barrier nearer than the shot is wide, which only its middle ray meets", function()
+		expect(STARTER.projectileRadius).toBeGreaterThan(0.2)
+		expect(stopAt("Barrier_S", 1, 0.2)).toBe("None, normal false")
+	end)
+
+	it("keeps the wall for an invisible box under a visible model, like the cafeteria's shell walls", function()
+		expect(stopAt("Wall_East", 1, 14.5)).toBe("Wall, normal true")
+	end)
+
 	it("sends the weapon's full range for a shot that meets nothing", function()
 		local t = freshTime()
 		local shooter = combatant("Shooter", Vector3.zero, t)
@@ -2062,6 +2095,17 @@ describe("CombatService: shots that turn off walls (#206)", function()
 			expect(shoot(1, t).targetId).toBe(target.UserId)
 		end)
 	end
+
+	it("ends at a map's unseen barrier instead of turning in mid-air", function()
+		local t = freshTime()
+		local barrier = wall(Vector3.new(0, 0, -15))
+		barrier.Name = "Barrier_N"
+		barrier.Transparency = 1
+		combatant("Target", Vector3.new(0, 0, 20), t)
+		expect(shoot(1, t).kind).toBe("Wall")
+		expect(fired[1].hit).toBe("None")
+		expect(fired[1].bounces).toBe(nil)
+	end)
 
 	it("does the damage of where it lands, not of how far it flew", function()
 		local t = freshTime()
@@ -2188,6 +2232,126 @@ describe("CombatService: the count of shots fired leaving cover (#309)", functio
 			CombatService.untrack(shooter.UserId)
 		end
 		expect((ends[1] - ends[2]).Magnitude < 1e-3).toBe(true)
+	end)
+end)
+
+describe("CombatService: the hit share by device (#309)", function()
+	local AHEAD, AWAY = Vector3.new(0, 0, -1), Vector3.new(0, 0, 1)
+	local lastId = 0
+
+	-- A shooter and someone 30 studs in front of them, in a running round.
+	local function duel(now: number): (any, Model)
+		local shooter = combatant("Shooter", Vector3.zero, now)
+		local target, model = combatant("Target", AHEAD * 30, now)
+		MatchStats.roundStarted({
+			{ id = shooter.UserId, name = "Shooter", isBot = false },
+			{ id = target.UserId, name = "Target", isBot = false },
+		})
+		MatchStats.spawned(shooter.UserId)
+		MatchStats.spawned(target.UserId)
+		return shooter, model
+	end
+	local function shoot(shooter: any, way: Vector3, now: number)
+		lastId += 1
+		settle(now)
+		resolve(shooter, fire(lastId, way * 2, way, now), now)
+	end
+	local function share(device: string): string?
+		return (string.match(DeviceHits.line(), device .. " (%d+ of %d+)"))
+	end
+
+	it("counts a round's shots and hits for the device the shooter named", function()
+		local t = freshTime()
+		local shooter = duel(t)
+		expect((CombatService.inputDevice(shooter, { device = "Touch" }, t))).toBe(true)
+		shoot(shooter, AHEAD, t)
+		shoot(shooter, AWAY, t + 1)
+		expect(share("touch")).toBe("1 of 2")
+		expect(share("mouse")).toBe("0 of 0")
+	end)
+
+	it("counts nothing outside a round", function()
+		local t = freshTime()
+		local shooter = duel(t)
+		CombatService.inputDevice(shooter, { device = "Touch" }, t)
+		MatchStats.roundFinished()
+		shoot(shooter, AHEAD, t)
+		expect(share("touch")).toBe("0 of 0")
+	end)
+
+	it("counts a shot that spawn protection takes, or one on last round's body, as a miss", function()
+		local t = freshTime()
+		local shooter, guarded = duel(t)
+		CombatService.inputDevice(shooter, { device = "Touch" }, t)
+		local bubble = Instance.new("ForceField")
+		bubble.Parent = guarded
+		shoot(shooter, AHEAD, t)
+		expect(share("touch")).toBe("0 of 1")
+		guarded:Destroy()
+
+		local _, late = combatant("Late", AHEAD * 30, t + 1) -- not spawned in this round
+		shoot(shooter, AHEAD, t + 1)
+		expect(healthOf(late)).toBe(100 - STARTER.Damage)
+		expect(share("touch")).toBe("0 of 2")
+	end)
+
+	it("counts a hit that the target's shield takes whole", function()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local target, model = combatant("Shielded", AHEAD * 30, t)
+		local bubble = CardBuild.new({ Cards.get("BubbleWrapArmor") :: any })
+		expect(bubble.shield).toBeGreaterThanOrEqual(STARTER.Damage)
+		CombatService.setBuild(target.UserId, bubble, t, true)
+		MatchStats.roundStarted({
+			{ id = shooter.UserId, name = "Shooter", isBot = false },
+			{ id = target.UserId, name = "Shielded", isBot = false },
+		})
+		MatchStats.spawned(shooter.UserId)
+		MatchStats.spawned(target.UserId)
+		CombatService.inputDevice(shooter, { device = "Touch" }, t)
+		shoot(shooter, AHEAD, t)
+		expect(healthOf(model)).toBe(100)
+		expect(share("touch")).toBe("1 of 1")
+	end)
+
+	it("never changes what a shot does", function()
+		local left = {}
+		for _, device in { "Touch", "Gamepad", "Mouse", "" } do
+			local t = freshTime()
+			local shooter, target = duel(t)
+			CombatService.inputDevice(shooter, { device = device }, t)
+			shoot(shooter, AHEAD, t)
+			table.insert(left, healthOf(target))
+			CombatService.forget(shooter)
+			target:Destroy()
+		end
+		local expected = 100 - STARTER.Damage
+		expect(left).toEqual({ expected, expected, expected, expected })
+	end)
+
+	it("keeps the last device it understood, and drops a flood unread", function()
+		local t = freshTime()
+		local shooter = duel(t)
+		CombatService.inputDevice(shooter, { device = "Gamepad" }, t)
+		expect(select(2, CombatService.inputDevice(shooter, { device = "Banana" }, t))).toBe("BadPayload")
+		for _ = 3, CombatConfig.MaxDevicesPerSecond do
+			expect((CombatService.inputDevice(shooter, { device = "Gamepad" }, t))).toBe(true)
+		end
+		expect(select(2, CombatService.inputDevice(shooter, { device = "Mouse" }, t))).toBe("RateLimited")
+		shoot(shooter, AHEAD, t)
+		expect(share("gamepad")).toBe("1 of 1")
+	end)
+
+	it("still knows the device after MENU and PLAY, because the client says it only once", function()
+		local t = freshTime()
+		local shooter, target = duel(t)
+		CombatService.inputDevice(shooter, { device = "Touch" }, t)
+		local body = shooter.Character
+		CombatService.forget(shooter, true)
+		CombatService.track(shooter.UserId, body, shooter, t + 1)
+		shoot(shooter, AHEAD, t + 1)
+		expect(healthOf(target)).toBe(100 - STARTER.Damage)
+		expect(share("touch")).toBe("1 of 1")
 	end)
 end)
 
