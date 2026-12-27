@@ -19,9 +19,10 @@ local function numbers(entries: { FunnelSteps.Entry }): { number }
 end
 
 describe("FunnelSteps", function()
-	it("lists the six steps in order, numbered from 1, with their dashboard names", function()
+	it("lists the seven steps in order, numbered from 1, with their dashboard names", function()
 		local expected = {
 			{ id = "Joined", name = "Joined" },
+			{ id = "PressedPlay", name = "Pressed PLAY" },
 			{ id = "FirstMatchStarted", name = "First match started" },
 			{ id = "FirstShot", name = "First shot" },
 			{ id = "FirstRoundFinished", name = "First round finished" },
@@ -47,32 +48,42 @@ describe("FunnelSteps", function()
 		local progress = FunnelSteps.new()
 		FunnelSteps.reach(progress, "Joined")
 		expect(numbers(FunnelSteps.reach(progress, "Joined"))).toEqual({})
-		expect(numbers(FunnelSteps.reach(progress, "FirstMatchStarted"))).toEqual({ 2 })
-		expect(numbers(FunnelSteps.reach(progress, "FirstMatchStarted"))).toEqual({})
+		expect(numbers(FunnelSteps.reach(progress, "PressedPlay"))).toEqual({ 2 })
+		expect(numbers(FunnelSteps.reach(progress, "PressedPlay"))).toEqual({})
 	end)
 
 	it("holds a step reached early until the steps before it are logged, then logs them in order", function()
 		local progress = FunnelSteps.new()
 		FunnelSteps.reach(progress, "Joined")
+		FunnelSteps.reach(progress, "PressedPlay")
 		FunnelSteps.reach(progress, "FirstMatchStarted")
-		-- Knocked out by the storm before ever firing: logging step 4 now would mark step 3 done on the dashboard.
+		-- Knocked out by the storm before ever firing: logging step 5 now would mark step 4 done on the dashboard.
 		expect(numbers(FunnelSteps.reach(progress, "FirstRoundFinished"))).toEqual({})
-		expect(numbers(FunnelSteps.reach(progress, "FirstShot"))).toEqual({ 3, 4 })
+		expect(numbers(FunnelSteps.reach(progress, "FirstShot"))).toEqual({ 4, 5 })
 	end)
 
 	it("logs every step once, in order, however they arrive", function()
 		local progress = FunnelSteps.new()
 		local logged: { number } = {}
-		for _, id in { "SecondMatchStarted", "FirstRoundFinished", "Joined", "FirstMatchFinished", "FirstMatchStarted" } do
+		for _, id in
+			{
+				"SecondMatchStarted",
+				"FirstRoundFinished",
+				"Joined",
+				"FirstMatchFinished",
+				"FirstMatchStarted",
+				"PressedPlay",
+			}
+		do
 			for _, n in numbers(FunnelSteps.reach(progress, id :: FunnelSteps.StepId)) do
 				table.insert(logged, n)
 			end
 		end
-		expect(logged).toEqual({ 1, 2 })
+		expect(logged).toEqual({ 1, 2, 3 })
 		for _, n in numbers(FunnelSteps.reach(progress, "FirstShot")) do
 			table.insert(logged, n)
 		end
-		expect(logged).toEqual({ 1, 2, 3, 4, 5, 6 })
+		expect(logged).toEqual({ 1, 2, 3, 4, 5, 6, 7 })
 	end)
 
 	it("says whether a step was reached, logged yet or not", function()
