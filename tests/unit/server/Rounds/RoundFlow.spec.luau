@@ -17,7 +17,17 @@ describe("RoundFlow.duration", function()
 		expect(RoundFlow.duration("Intermission")).toBe(Config.Round.IntermissionSeconds)
 		expect(RoundFlow.duration("Round")).toBe(Config.Round.RoundSeconds)
 		expect(RoundFlow.duration("Draft")).toBe(Config.Draft.Seconds)
-		expect(RoundFlow.duration("MatchEnd")).toBe(Config.Round.MatchEndSeconds)
+	end)
+
+	it("gives the match end the awards, then the map vote's own time when there is a vote (#25)", function()
+		expect(RoundFlow.duration("MatchEnd", true)).toBe(Config.Round.AwardsSeconds + Config.MapVote.Seconds)
+		expect(RoundFlow.duration("MatchEnd", false)).toBe(Config.Round.AwardsSeconds)
+	end)
+
+	it("adds the vote's time to no other phase", function()
+		expect(RoundFlow.duration("Intermission", true)).toBe(Config.Round.IntermissionSeconds)
+		expect(RoundFlow.duration("Round", true)).toBe(Config.Round.RoundSeconds)
+		expect(RoundFlow.duration("Draft", true)).toBe(Config.Draft.Seconds)
 	end)
 end)
 

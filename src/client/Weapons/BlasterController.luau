@@ -34,6 +34,7 @@ local FxController = require(script.Parent.Parent.vfx.FxController)
 local Viewmodel = require(script.Parent.Parent.vfx.Viewmodel.Viewmodel)
 local PlayerAnimations = require(script.Parent.Parent.Animation.PlayerAnimations)
 local CombatInput = require(script.Parent.CombatInput)
+local DeviceReport = require(script.Parent.DeviceReport)
 local FireGate = require(script.Parent.FireGate)
 local ShotAim = require(script.Parent.ShotAim)
 local ShotVisuals = require(script.Parent.ShotVisuals)
@@ -236,6 +237,7 @@ function BlasterController.start()
 		end
 	end)
 
+	local report = DeviceReport.new() -- #309
 	local function tryFire()
 		local character = player.Character
 		local root = rootOf(character)
@@ -274,6 +276,12 @@ function BlasterController.start()
 			aim = target,
 			firedAt = now,
 		}
+		local device =
+			DeviceReport.due(report, UserInputService:GetLastInputType(), UserInputService.PreferredInput, now)
+		if device then
+			local plays: Types.InputDevicePayload = { device = device :: Types.InputDevice }
+			Remotes.InputDevice:FireServer(plays)
+		end
 		Remotes.Fire:FireServer(payload)
 		PlayerAnimations.shotFired(weaponId)
 		FxController.shotFired(payload)
