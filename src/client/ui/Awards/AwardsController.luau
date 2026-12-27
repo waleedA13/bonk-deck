@@ -1,5 +1,5 @@
 --!strict
--- The awards screen (#25) on this client: frees the mouse for CONTINUE and stays out of the main menu's way.
+-- The awards screen (#25) on this client: frees the mouse for its buttons and stays out of the main menu's way.
 -- Shown by the server's MatchSummary, or by AwardsPreview.
 
 local ContentProvider = game:GetService("ContentProvider")
@@ -54,7 +54,7 @@ local function build(playerGui: Instance): AwardsScreen.AwardsScreen
 			end)
 		else
 			RunService:UnbindFromRenderStep(FREE_MOUSE)
-			for _, name in AwardsSounds.NAMES do -- CONTINUE: none of it runs on into the map vote
+			for _, name in AwardsSounds.NAMES do -- none of it runs on into the map vote
 				Sfx.cut(name)
 			end
 		end
@@ -68,7 +68,7 @@ local function get(playerGui: Instance): AwardsScreen.AwardsScreen
 	return s
 end
 
--- Shows a match summary until the awards end (`endsAt`, server time), CONTINUE, or the main menu opens. Yields until
+-- Shows a match summary until the awards end (`endsAt`, server time) or the main menu opens. Yields until
 -- then. A player in the main menu is not in the match and sees nothing.
 function AwardsController.show(summary: AwardRules.Summary, endsAt: number)
 	local player = Players.LocalPlayer

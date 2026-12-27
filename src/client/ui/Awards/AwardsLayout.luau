@@ -1,7 +1,7 @@
 --!strict
 -- Where everything on the awards screen goes (#25, "Winning Hand"): the winner on one giant card in the middle, up to
--- six award cards fanned out on both sides of them, the title, name and two numbers above those, and the rewards with
--- CONTINUE in a bar along the bottom. Pure: px of the safe area in, px out, so the specs can check every screen size
+-- six award cards fanned out on both sides of them, the title, name and two numbers above those, and the bar along the
+-- bottom. Pure: px of the safe area in, px out, so the specs can check every screen size
 -- with the longest names.
 -- Spec: tests/unit/client/ui/Awards/AwardsLayout.spec.luau
 
@@ -60,8 +60,6 @@ export type Layout = {
 	tilt: { big: number, title: number, name: number, stats: number }, -- degrees
 	cards: { Card },
 	rows: Rows,
-	rewards: Rect,
-	continue: Rect,
 }
 
 -- `unit`: what the bar's words and pictures grow with, 1 on a phone.
@@ -362,7 +360,6 @@ function AwardsLayout.fit(safe: Vector2, names: { string }, mine: number?): Layo
 	local left, right = w / 2 - 0.33 * stage - wide, w / 2 + 0.33 * stage
 	local bigHeight = (if compact then 1.04 else 0.94) * stage
 	local plate = math.max(0.09 * stage, 36) -- two lines of MinText
-	local barY, continueWidth = stage + bar / 2, math.max(150, 0.2 * w)
 	return {
 		floor = stage,
 		winner = Rect.new(w / 2 - 0.36 * stage, 0, w / 2 + 0.36 * stage, stage),
@@ -387,8 +384,6 @@ function AwardsLayout.fit(safe: Vector2, names: { string }, mine: number?): Layo
 			else { big = 6, title = -7, name = -5, stats = 6 },
 		cards = cards,
 		rows = rows,
-		rewards = Rect.new(gap, stage, w - 2 * gap - continueWidth, h),
-		continue = around(w - gap - continueWidth / 2, barY, continueWidth, math.max(46, 0.74 * bar)),
 	}
 end
 

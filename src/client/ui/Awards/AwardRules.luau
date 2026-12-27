@@ -79,7 +79,9 @@ local AWARDS: { Def } = {
 
 local AwardRules = {}
 
-AwardRules.SHOW_SECONDS = 6 -- the screen's whole time, agreed on #25; the map vote follows with its own 10
+-- How long the awards last. They end when the server says (`awardsEndAt`, the server half of #25); this only works out
+-- when they began, so it must stay the length the server gives them.
+AwardRules.SHOW_SECONDS = 6
 AwardRules.LATE_SECONDS = 0.5 -- a summary this long after the awards started skips the show (AwardsMotion)
 
 -- Ranks `a` before `b`: higher stat, then more round wins, then a human over a bot, then the lower id.

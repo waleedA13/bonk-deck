@@ -3,7 +3,7 @@
 -- screen. Nothing reaches the server.
 -- Press PLAY first (it stays out of the main menu), then from the Studio command bar or MCP in a Play client:
 -- require(this).show("full") (or "noWinner", "ties", "noReward", "botWinner", "fewAwards", "noAwards", "longNames",
--- "levelUp", "youWin", "late"). Never runs on its own.
+-- "levelUp", "youWin", "alone", "idle", "late"). Never runs on its own.
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -71,6 +71,12 @@ function AwardsPreview.summary(scenario: string, me: number, myName: string): Aw
 		end
 	elseif scenario == "noReward" then
 		reward = nil
+	elseif scenario == "alone" then -- the other people left: only bots to play against
+		reward = nil
+		players[1].left, players[2].left, players[4].left = true, true, true
+	elseif scenario == "idle" then
+		reward = nil
+		players[3].shots, players[3].hits = 0, 0
 	elseif scenario == "youWin" then -- the only one with a real 3D winner outside a match with bots
 		winner = me
 		players[1].roundWins, players[3].roundWins = 1, 3
