@@ -32,10 +32,13 @@
 -- attacker and weapon of each weapon knockout (kill counts for the last-place tie-break). The Leader's curses (LeaderCurses)
 -- come in through WeaponStats.get; `request` spends a Butter Fingers use when a reload starts, and `refreshHeld`
 -- republishes a player's pacing after the curses change.
+-- #106: Curses thrown from the hand (AimedCurses) work the same way, and `throwCheck` says whether one is in range and
+-- in sight.
 -- #105: healing cards (Hot Spring) give health in ticks (`healTick`): HealClock says how long a body has stood still or
 -- held its fire, and `setHealPause` is where RoundService says who is outside the Storm circle.
 -- #205: RoundService also says how many are left (`setPlayersLeft`, asked when a Main Character Energy shot lands) and,
 -- at each round start and end, how many round wins each player is behind the Leader (`setWinsBehind`, Underdog Arc).
+-- DodgeCount counts how often a dodge in a round meets a weapon shot (#205, before Perfect Dodge gets built).
 -- #84: `hazardHits` is the one way map hazards (the food launchers) do damage: a flat amount through the victim's
 -- rules only (spawn protection, dodge i-frames, the card shield, the Mewing Streak restart), never the attacker's
 -- (no Damage cards, headshots, last-shot boost, Mewing Streak bonus or Vampire Fangs). Server code only.
@@ -54,8 +57,10 @@ local LeaderCurses = require(script.Parent.Parent.Cards.LeaderCurses)
 local DataRuntime = require(script.Parent.Parent.Data.DataRuntime)
 local MatchStats = require(script.Parent.Parent.Rounds.MatchStats)
 local RoundReport = require(script.Parent.Parent.Rounds.RoundReport)
+local AimedCurses = require(script.Parent.AimedCurses)
 local CombatConfig = require(script.Parent.CombatConfig)
 local CombatStats = require(script.Parent.CombatStats)
+local DodgeCount = require(script.Parent.DodgeCount)
 local HealClock = require(script.Parent.HealClock)
 local Magazine = require(script.Parent.Magazine)
 local PositionHistory = require(script.Parent.PositionHistory)
@@ -67,6 +72,7 @@ local CharacterMovement = require(script.Parent.Parent.Movement.CharacterMovemen
 local MovementEvidence = require(script.Parent.Parent.Movement.MovementEvidence)
 local BananaPeels = require(script.Parent.Parent.Movement.BananaPeels)
 local DodgeRules = require(ReplicatedStorage.Shared.Weapons.DodgeRules)
+local ProjectileMath = require(ReplicatedStorage.Shared.Weapons.ProjectileMath)
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 
 -- What the service reads from a Player. Real Players fit; specs pass stand-ins.
@@ -429,8 +435,12 @@ function CombatService.request(player: Shooter, payload: unknown, now: number?):
 	local used = Magazine.tryUse(mag, t, magSize, stats.ReloadTime)
 	-- A reload that starts here took the (cursed) ReloadTime read above, so it spends a Butter Fingers use now
 	-- (HANDOFF §7). The client's pacing follows the uses left.
-	if not wasReloading and mag.reloadEndsAt and LeaderCurses.spend(id, "ReloadTime", t) then
-		publishHeld(state, t)
+	if not wasReloading and mag.reloadEndsAt then
+		local leaderSpent = LeaderCurses.spend(id, "ReloadTime", t)
+		local aimedSpent = AimedCurses.spend(id, "ReloadTime", t)
+		if leaderSpent or aimedSpent then
+			publishHeld(state, t)
+		end
 	end
 	if not used then
 		publishAmmo(state, mag, magSize)
@@ -469,6 +479,7 @@ function CombatService.request(player: Shooter, payload: unknown, now: number?):
 	state.liveShots += 1
 	HealClock.shot(combatant.heal, t)
 	CombatStats.recordShot(state.stats, direction, startedAt)
+	DodgeCount.shot(shot, castWorld, targets)
 	DataRuntime.shotAccepted(player :: any)
 	CombatStats.recordTiming(state.stats, t - fire.firedAt - ping / 2, startedAt > fire.firedAt, rewind)
 
@@ -487,7 +498,7 @@ function CombatService.request(player: Shooter, payload: unknown, now: number?):
 end
 
 -- Republishes a player's held weapon (pacing attributes and ammo) after something outside combat changed its stats:
--- #16 calls it for the old and new Leader when the curses change. Does nothing for an id with no player state.
+-- #16 calls it for the old and new Leader when the curses change, #106 for a player whose Curse changes. Does nothing for an id with no player state.
 function CombatService.refreshHeld(id: number, now: number?)
 	local state = states[id]
 	if state then
@@ -603,6 +614,57 @@ function CombatService.canFight(id: number): boolean
 	return combatant ~= nil and fighter(combatant) ~= nil
 end
 
+local AXIS_BOTTOM = Vector3.new(0, CombatConfig.HitboxAxisBottom, 0)
+local AXIS_TOP = Vector3.new(0, CombatConfig.HitboxAxisTop, 0)
+
+-- Why a Curse thrown by `from` can't reach `to` (#106), or nil when it can: within `range` studs, root to root, and a
+-- thin ray from the thrower's camera height (where shots start too, not the skin's lower head) to the target's head or
+-- to the middle of their body meets no wall and no other living fighter. The others are judged where the thrower saw
+-- them, with the same rewind as shots, so a target who has just stepped behind a corner on the server can still be hit.
+-- Someone combat has no position for is not in sight, and a thrower pushed into a wall sees nobody, as with shots.
+function CombatService.throwCheck(from: number, to: number, range: number, now: number?): ("TooFar" | "NoSight")?
+	local thrower, target = combatants[from], combatants[to]
+	if not thrower or not target then
+		return "NoSight"
+	end
+	local state = states[from]
+	local ping = if state then pingOf(state.player) else 0
+	local seenAt = (now or workspace:GetServerTimeNow()) - ShotRules.rewindSeconds(ping)
+	local throwerRoot, targetRoot = rootOf(thrower.model), PositionHistory.at(target.history, seenAt)
+	if not throwerRoot or not targetRoot then
+		return "NoSight"
+	end
+	local inRange = (targetRoot - throwerRoot.Position).Magnitude <= range -- false for a position that is no number
+	if not inRange then
+		return "TooFar"
+	end
+
+	local eye = throwerRoot.Position + CHEST_OFFSET
+	if not openAt(eye) then -- a ray that starts inside a part doesn't meet it
+		return "NoSight"
+	end
+	local function clear(point: Vector3): boolean
+		for _, other in targets do
+			local root = if other.id ~= from and other.id ~= to then other.positionAt(seenAt) else nil
+			if
+				root
+				and ProjectileMath.segmentCapsule(
+					eye,
+					point,
+					root + AXIS_BOTTOM,
+					root + AXIS_TOP,
+					CombatConfig.TorsoRadius
+				)
+			then
+				return false
+			end
+		end
+		return castWorld(eye, point - eye, 0) == nil
+	end
+	local head = targetRoot + Vector3.new(0, target.target.headOffset, 0)
+	return if clear(head) or clear(targetRoot) then nil else "NoSight"
+end
+
 -- Handles one PickWeapon request (#12): a swap between the weapons the player holds (#177: the starter on key 1, the
 -- weapon card's weapon on key 2). A weapon the player holds no card for is refused (`NotHeld`), so no client can
 -- claim a card weapon. The pick holds the player's next shot for WeaponConfig.SwapSeconds and shows that weapon's
@@ -681,6 +743,9 @@ function CombatService.dodge(player: Shooter, payload: unknown, now: number?): (
 		combatant.spinDodges += 1 -- dodging out of a spin is allowed (#66); its dash isn't drift evidence
 	end
 	MatchStats.dodge(player.UserId)
+	if playersLeft and playersLeft() > 0 then -- in a running round
+		DodgeCount.dodge(player.UserId, t, pingOf(player))
+	end
 	dropPeels(player.UserId, combatant, t)
 	local dodged: Types.DodgedPayload = { combatantId = player.UserId, direction = parsed.direction, startedAt = t }
 	Remotes.Dodged:FireAllClients(dodged)
@@ -836,6 +901,7 @@ local function applyHit(
 		boosted = if live.boosted then true else nil,
 		shieldLeft = if shieldBefore > 0 then shieldLeft else nil,
 		headshot = if headshot then true else nil,
+		damage = dealt,
 		from = hitFrom(shot),
 	}
 	for _, listener in table.clone(hitListeners) do
@@ -1128,6 +1194,9 @@ function CombatService.step(now: number?): { StepResult }
 			local headshot = result.headshot == true
 			if result.kind == "Target" and result.targetId then
 				outcome = applyHit(live, result.targetId, result.position, result.time, headshot)
+				if outcome == "Dodged" then
+					DodgeCount.met(result.targetId, result.time)
+				end
 			end
 			if finished == NO_RESULTS then
 				finished = {}
@@ -1209,6 +1278,9 @@ function CombatService.track(id: number, model: Model, player: Shooter?, now: nu
 				hasHead = hasHead or model:FindFirstChild("Head") ~= nil
 				return if hasHead then PositionHistory.headScaleAt(history, at) else nil
 			end,
+			-- #307: the head height SkinService measured on the skin's model. Read once, here; never the live head,
+			-- which the player's client moves. A body with none (bots, the fallback body) gets the default.
+			headOffset = ProjectileSim.headOffset(model:GetAttribute("HeadOffset")),
 		},
 		died = nil,
 		dodge = DodgeRules.new(),
@@ -1266,6 +1338,12 @@ function CombatService.setHeadScale(id: number, scale: number)
 	local clamped = math.clamp(scale, 1, CombatConfig.MaxHeadScale)
 	combatant.headScale = clamped
 	combatant.model:SetAttribute("HeadScale", clamped)
+end
+
+-- How high combatant `id`'s head zone sits above its root (#307), for the bots' aim; the default for nobody.
+function CombatService.headOffset(id: number): number
+	local combatant = combatants[id]
+	return combatant and combatant.target.headOffset or CombatConfig.HeadOffset
 end
 
 function CombatService.untrack(id: number)

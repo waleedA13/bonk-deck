@@ -385,7 +385,9 @@ local function poseOffHand(h: Held, camera: Camera, t: number, calm: boolean)
 	local handAt = camera.CFrame * ViewmodelCard.place(cardPose, camera.FieldOfView, aspect, Viewmodel.VIEW_SCALE)
 	local off = h.off
 	if off then
-		handAt = (h.model:GetPivot() * off.hold[1]):Lerp(handAt, weight)
+		local rest = Viewmodel.REST[h.id] or Viewmodel.REST[WeaponConfig.DefaultWeaponId]
+		local resting = camera.CFrame * CFrame.new(rest * Viewmodel.VIEW_SCALE) * Viewmodel.REST_ROTATION
+		handAt = ViewmodelCard.blend(h.model:GetPivot() * off.hold[1], resting * off.hold[1], handAt, weight)
 	end
 	-- In the fingers all the way, the swing onto the gun too
 	cardSocket = if weight > 0 and ViewmodelCard.socketUp(t, carryHand, left)
@@ -631,8 +633,9 @@ local SOCKET_PARTS = table.freeze({
 }) :: { [string]: string }
 
 -- Where a socket of the shown weapon is this frame, for card art (#138), all read-only:
---   "card"        the card in the off hand: only while one is held during `playCard` and not scoped. Its -Z points
---                 along the view (away from the player), so a part's Back face is the side the player sees
+--   "card"        the card in the off hand: only while one is held during `playCard` and not scoped. While it is
+--                 shown its -Z points along the view (away from the player), so a part's Back face is the side the
+--                 player sees; the slam turns it with the hand, about 77 degrees by the time it breaks
 --   "off_hand", "forearm"     the left hand and forearm (on the barrel, or holding the card)
 --   "wrist", "gun_forearm"    the right hand and forearm on the grip
 --   "gun_muzzle", "gun_body", "magazine", "gun_back"   the weapon's muzzle, pivot, under its middle and rear end

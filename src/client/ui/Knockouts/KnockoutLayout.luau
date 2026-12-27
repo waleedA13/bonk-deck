@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local SpectateRules = require(script.Parent.Parent.Parent.Camera.SpectateRules)
+local TouchLayout = require(script.Parent.Parent.Parent.Input.TouchLayout)
 local CalloutRules = require(script.Parent.Parent.Callouts.CalloutRules)
 local CardBarModel = require(script.Parent.Parent.CardBar.CardBarModel)
 local DraftModel = require(script.Parent.Parent.Draft.DraftModel)
@@ -46,18 +47,27 @@ end
 
 -- On a phone: under the hand, above the weapon strip, between the move stick and the crosshair. Anywhere else: above
 -- the hand in the bottom left.
+-- With `hands` on (#109) a phone's hand hangs lower, with the shield and streak icons under it, so the pop-up goes
+-- between the round timer and the thumb buttons, over the kill feed for its moment.
 -- `crosshair` is its x in the safe area: where the camera looks, not the middle when a notch takes one side (#259).
-function KnockoutLayout.popUp(safe: Vector2, crosshair: number): Box
+function KnockoutLayout.popUp(safe: Vector2, crosshair: number, hands: boolean?): Box
 	local scale = HudModel.scale(safe)
-	local _, _, hand = CardBarModel.layout(1, 1, safe)
-	if safe.Y < DraftModel.HAND_MIN_HEIGHT then
+	if safe.Y < DraftModel.HAND_MIN_HEIGHT and hands then
+		local top = TouchLayout.highest(TouchLayout.compute(safe, { left = 0, top = 0, right = 0, bottom = 0 }))
+		local left = (safe.X + HudModel.Sizes.Pill.X * scale) / 2 + 2 * GAP
+		local floor = top.center.Y - top.size / 2 - GAP
+		local width = math.min(POP_UP.X * scale, safe.X - left - GAP)
+		local height = math.min(floor - GAP, POP_UP.Y * scale)
+		return box(left, floor - height, left + width, floor)
+	elseif safe.Y < DraftModel.HAND_MIN_HEIGHT then
 		return box(
 			STICK_RIGHT + 2 * GAP,
-			hand.position.Y + hand.size.Y + GAP,
+			safe.Y / 2 + GAP,
 			crosshair - CalloutRules.CROSSHAIR_CLEAR,
 			safe.Y - (HudModel.Sizes.Margin + STRIP_HEIGHT) * scale - GAP
 		)
 	end
+	local _, _, hand = CardBarModel.layout(1, 1, safe)
 	local size = POP_UP * scale
 	-- Its leaning left end hangs, and the slam makes it bigger than its box for a moment.
 	local bottom = hand.position.Y - 5 * GAP - size.X / 2 * math.sin(math.rad(POP_UP_LEAN))

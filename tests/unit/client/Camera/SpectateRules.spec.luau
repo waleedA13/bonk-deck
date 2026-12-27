@@ -12,6 +12,17 @@ local expect = JestGlobals.expect
 
 local ME = 1001
 
+describe("SpectateRules.tag", function()
+	it("says you wait for a seat while the match is full", function()
+		expect(SpectateRules.tag(true).text).toBe("WAITING TO JOIN")
+	end)
+
+	it("says SPECTATING for everyone else", function()
+		expect(SpectateRules.tag(false).text).toBe("SPECTATING")
+		expect(SpectateRules.tag(nil).text).toBe("SPECTATING") -- the attribute is not there yet
+	end)
+end)
+
 describe("SpectateRules.active", function()
 	it(
 		"doesn't start with nobody to watch (with Spectate's half-second wait, checked in Studio, the round winner never spectates)",

@@ -67,6 +67,28 @@ describe("KillFeedModel.icon", function()
 	end)
 end)
 
+describe("KillFeedModel.names", function()
+	it("keeps the names of a line whose players leave while it is still up", function()
+		local feed = KillFeedModel.new()
+		KillFeedModel.push(feed, { victim = 1, attacker = 2, weaponId = "ChickenBlaster" }, ME, 0)
+		local here: { [number]: string } = { "Pickle", "Waffle" }
+		local function look(id: number): string
+			return here[id] or "Player"
+		end
+		expect({ KillFeedModel.names(feed.lines[1], look) }).toEqual({ "Pickle", "Waffle" })
+		table.clear(here)
+		expect({ KillFeedModel.names(feed.lines[1], look) }).toEqual({ "Pickle", "Waffle" })
+	end)
+
+	it("has no attacker for the storm", function()
+		local feed = KillFeedModel.new()
+		KillFeedModel.push(feed, { victim = 1 }, ME, 0)
+		local victim, attacker = KillFeedModel.names(feed.lines[1], tostring :: any)
+		expect(victim).toBe("1")
+		expect(attacker).toBeNil()
+	end)
+end)
+
 describe("KillFeedModel.prune", function()
 	it("removes lines older than LINE_SECONDS and says whether anything changed", function()
 		local feed = KillFeedModel.new()

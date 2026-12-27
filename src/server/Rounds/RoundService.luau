@@ -43,6 +43,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
 local CombatService = require(script.Parent.Parent.Combat.CombatService)
+local DodgeCount = require(script.Parent.Parent.Combat.DodgeCount)
 local DataRuntime = require(script.Parent.Parent.Data.DataRuntime)
 local MapService = require(script.Parent.Parent.Maps.MapService)
 local MapVoteService = require(script.Parent.Parent.Maps.MapVoteService)
@@ -599,6 +600,7 @@ local function finishRound(winner: number?, t: number, timedOut: boolean)
 		end
 	end
 	print(RoundReport.line(match.round, t - roundStartedAt, standing, timedOut, report))
+	print(DodgeCount.line()) -- #205: every dodge since the server started
 	lastWinner = winner
 	guarded("roundFinished", DataRuntime.roundFinished, humans(roster))
 	publishLeader()

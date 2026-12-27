@@ -10,6 +10,7 @@ local CardBarModel = require(Client.ui.CardBar.CardBarModel)
 local HudModel = require(Client.ui.HudModel)
 local KnockoutLayout = require(Client.ui.Knockouts.KnockoutLayout)
 local SpectateRules = require(Client.Camera.SpectateRules)
+local TouchLayout = require(Client.Input.TouchLayout)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -37,7 +38,7 @@ describe("KnockoutLayout.popUp", function()
 
 	it("never covers a card in your hand, however many you hold", function()
 		for _, safe in ALL do
-			local box = KnockoutLayout.popUp(safe, safe.X / 2)
+			local box = KnockoutLayout.popUp(safe, safe.X / 2, true)
 			for count = 1, CardBarModel.MAX_SHOWN do
 				local size, places, lifted = CardBarModel.layout(count, count, safe)
 				local inset = Vector2.new(CardBarModel.MARGIN, 0)
@@ -46,6 +47,24 @@ describe("KnockoutLayout.popUp", function()
 					expect(overlaps(box, place.position + inset, size)).toBe(false)
 				end
 			end
+		end
+	end)
+
+	it("sits between the round timer and the thumb buttons on a phone with hands on (#109)", function()
+		for _, safe in PHONES do
+			local box = KnockoutLayout.popUp(safe, safe.X / 2, true)
+			local corner = box.position + box.size
+			local buttons = TouchLayout.compute(safe, { left = 0, top = 0, right = 0, bottom = 0 })
+			local timer = (safe.X + HudModel.Sizes.Pill.X * HudModel.scale(safe)) / 2
+			expect(box.position.X).toBeGreaterThan(timer)
+			expect(box.position.Y).toBeGreaterThanOrEqual(0)
+			expect(corner.X).toBeLessThanOrEqual(safe.X)
+			for _, name in { "Fire", "Jump", "Dodge", "Swap" } do
+				local button = buttons[name]
+				expect(corner.Y).toBeLessThanOrEqual(button.center.Y - button.size / 2)
+			end
+			expect(box.size.X).toBeGreaterThanOrEqual(130) -- a face and two lines of readable text
+			expect(box.size.Y).toBeGreaterThanOrEqual(44)
 		end
 	end)
 
