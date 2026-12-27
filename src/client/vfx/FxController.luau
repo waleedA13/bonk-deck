@@ -183,7 +183,9 @@ local function syncShield(late: boolean?)
 	local player = Players.LocalPlayer
 	local body, playerGui = player.Character, player:FindFirstChildOfClass("PlayerGui")
 	if body and playerGui then
-		local playing = roundPhase() == "Round" and player:GetAttribute("Spectating") ~= true
+		local humanoid = body:FindFirstChildOfClass("Humanoid")
+		local up = humanoid == nil or humanoid.Health > 0 -- the late sync can come after a knockout
+		local playing = up and roundPhase() == "Round" and player:GetAttribute("Spectating") ~= true
 		FxController.showShield(body, player:GetAttribute("Shield"), playing, playerGui, late)
 	end
 end

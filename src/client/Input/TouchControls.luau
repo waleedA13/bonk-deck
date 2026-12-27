@@ -22,6 +22,7 @@ local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 local WeaponSlots = require(ReplicatedStorage.Shared.Weapons.WeaponSlots)
 local CombatInput = require(script.Parent.Parent.Weapons.CombatInput)
+local DodgePips = require(script.Parent.Parent.ui.DodgePips)
 local WeaponBarModel = require(script.Parent.Parent.ui.WeaponBarModel)
 local WeaponPicture = require(script.Parent.Parent.ui.WeaponPicture)
 local TouchLayout = require(script.Parent.TouchLayout)
@@ -31,6 +32,7 @@ local TouchLayout = require(script.Parent.TouchLayout)
 local DRAG_DEGREES_PER_PIXEL = 0.25
 local ARROW_RING = 0.8 -- the swap arrows' ring, as a share of the button
 local LIP = 4 -- px of darker edge under a button's face; it sinks into it while held
+local SPENT = 0.6 -- transparency of the DODGE face with no charge left
 local AIM_LINE = 2.5 -- px: the scope's ink outline, and the white ring while zoomed
 local AIM_GLASS = Color3.fromHex("#174E86") -- the scope's glass, from the picture shakoifish-dotcom picked (#313)
 local AIM_POP = TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
@@ -290,7 +292,18 @@ function TouchControls.aimFace(button: TextButton): (zoomed: boolean) -> ()
 end
 
 -- The dodge charges you have left on the DODGE button's lower rim. With none left the face lets its dark lip through.
-function TouchControls.showCharges(_button: TextButton, _player: Instance) end
+function TouchControls.showCharges(button: TextButton, player: Instance)
+	local pips = DodgePips.new(button, player)
+	pips.AnchorPoint = Vector2.new(0.5, 0.5)
+	pips.Position = UDim2.new(0.5, 0, 1, -LIP)
+	pips.ZIndex = 2 -- over the face
+	local face = button:FindFirstChild("Face") :: Frame
+	local function dim()
+		face.BackgroundTransparency = if player:GetAttribute("DodgeCharges") == 0 then SPENT else 0
+	end
+	player:GetAttributeChangedSignal("DodgeCharges"):Connect(dim)
+	dim()
+end
 
 local function bindButton(action: InputAction, button: GuiButton)
 	local binding = Instance.new("InputBinding")
@@ -357,6 +370,7 @@ function TouchControls.start()
 
 	bindButton(combat.Fire, buttons.Fire :: GuiButton)
 	bindButton(combat.Dodge, buttons.Dodge :: GuiButton)
+	TouchControls.showCharges(buttons.Dodge :: TextButton, player)
 
 	-- Swap presses NextWeapon, the same action as gamepad Y, while the finger that landed on it stays down.
 	local swap = buttons.Swap :: TextButton
