@@ -144,19 +144,21 @@ describe("HeadshotFx on a head", function()
 		expect(HeadshotFx.sparks(model, false)).toBe(false)
 	end)
 
-	it("starts the number a text height lower on a short view only, under the sparks' right wing", function()
-		expect(HeadshotFx.numberDrop(359)).toBe(1) -- Galaxy A06
-		expect(HeadshotFx.numberDrop(1080)).toBe(0)
+	it("lifts the number over the sparks' right wing on a short view only", function()
+		-- Galaxy A06 at 12 studs, two digits: worked out from the sparks' flight, it is clear of them from 50 px up.
+		local lift = HeadshotFx.numberLift(359, 26, 74, 46)
+		expect(lift > 50).toBe(true)
+		expect(lift < 60).toBe(true) -- and still beside the head
+		expect(HeadshotFx.numberLift(1080, 26, 74, 46)).toBe(0)
+	end)
+
+	it("shows the whole number at any height", function()
 		expect(HeadshotFx.number(target(), "99")).toBe(true)
 		local folder = workspace:FindFirstChild(HeadshotFx.FOLDER_NAME) :: Folder
 		for _, gui in folder:GetChildren() do
 			if (gui :: BillboardGui).Enabled then
 				local label = (gui :: any).Number :: TextLabel
-				local down = label.Position.Y.Offset / label.TextSize
-				local drop = HeadshotFx.numberDrop((workspace.CurrentCamera :: Camera).ViewportSize.Y)
-				expect(math.abs(down - drop - 0.4) < 0.05).toBe(true) -- 0.4: it pops up from a little below
-				-- The billboard clips what leaves it, also at the biggest pop.
-				local reach = down * label.TextSize + 1.12 * label.Size.Y.Offset / 2
+				local reach = math.abs(label.Position.Y.Offset) + 1.12 * label.Size.Y.Offset / 2
 				expect(reach <= (gui :: BillboardGui).Size.Y.Offset / 2).toBe(true)
 			end
 		end
