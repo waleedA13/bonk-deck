@@ -144,13 +144,14 @@ describe("HeadshotFx on a head", function()
 		expect(HeadshotFx.sparks(model, false)).toBe(false)
 	end)
 
-	it("starts the number past the wide sparks, under the player row, on a short view only", function()
+	it("starts the number past the wide sparks, away from the held gun, on a short view only", function()
 		-- Galaxy A06 at 12 studs. The code gets a reach of 69 px from the camera's view, which leaves out the system bar;
 		-- on the glass the spark reaches 74.
 		local start, low = HeadshotFx.numberSpot(26, 69, true)
-		expect(start > 74).toBe(true)
-		expect(start < 74 + 8).toBe(true) -- and still beside the head
-		-- Between the row, 22 px above the crosshair, and the pistol, 42 below: 35 px high text with its stroke.
+		-- Left of the head: the gun is always on the right, and the rubber chicken hid half the number there at 35 studs.
+		expect(start < -74).toBe(true)
+		expect(start > -74 - 8).toBe(true) -- and still beside the head
+		-- Under the row, 22 px above the crosshair, and not far below the head: 35 px high text with its stroke.
 		expect(low * 35 - 20.5 >= -22 and low * 35 + 20.5 <= 42).toBe(true)
 		expect(low > 0.3).toBe(true) -- room to rise under the row
 		start, low = HeadshotFx.numberSpot(26, 74, false)
@@ -175,11 +176,11 @@ describe("HeadshotFx on a head", function()
 		-- A view's size can't be set from a script, so this checks the side of the limit the test runs on.
 		local start, low = HeadshotFx.numberSpot(head.Size.X * perStud, reach, height < HeadshotFx.SHORT_SCREEN)
 		local at, size = (label :: TextLabel).Position, (label :: TextLabel).Size
-		expect(at.X.Offset).toBeCloseTo(start + 1.12 * size.X.Offset / 2, -0.5)
+		expect(at.X.Offset).toBeCloseTo(start + math.sign(start) * 1.12 * size.X.Offset / 2, -0.5)
 		expect(at.Y.Offset).toBeCloseTo((0.4 + low) * (label :: TextLabel).TextSize, -0.5)
 	end)
 
-	it("shows the whole number at any height", function()
+	it("shows the whole number at any height and on either side", function()
 		expect(HeadshotFx.number(target(), "99")).toBe(true)
 		local folder = workspace:FindFirstChild(HeadshotFx.FOLDER_NAME) :: Folder
 		for _, gui in folder:GetChildren() do
@@ -187,6 +188,8 @@ describe("HeadshotFx on a head", function()
 				local label = (gui :: any).Number :: TextLabel
 				local reach = math.abs(label.Position.Y.Offset) + 1.12 * label.Size.Y.Offset / 2
 				expect(reach <= (gui :: BillboardGui).Size.Y.Offset / 2).toBe(true)
+				local side = math.abs(label.Position.X.Offset) + 1.12 * label.Size.X.Offset / 2
+				expect(side <= (gui :: BillboardGui).Size.X.Offset / 2).toBe(true)
 			end
 		end
 	end)
