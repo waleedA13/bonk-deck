@@ -233,9 +233,9 @@ function DataRuntime.damageDealt(player: Player, amount: number)
 	end
 end
 
--- Grants the match rewards once per matchId (nothing unless 2 or more humans who took part finished) and logs the
--- match for analytics. Returns what each player was granted, with their new totals, for the awards screen (#25). A
--- repeated matchId grants nothing and isn't logged again.
+-- Grants the match rewards once per matchId (nothing unless 2 or more humans who took part finished, except an
+-- account's first paid match, #330) and logs the match for analytics. Returns what each player was granted, with their
+-- new totals, for the awards screen (#25). A repeated matchId grants nothing and isn't logged again.
 function DataRuntime.matchFinished(result: DataService.MatchResult): { [Player]: DataService.Grant }
 	if not current then
 		return {}
