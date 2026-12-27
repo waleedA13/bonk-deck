@@ -85,6 +85,8 @@ describe("Config", function()
 		expect(Config.Hands.LaterDeal).toBe(3)
 		expect(Config.Hands.MaxCards).toBe(10)
 		expect(Config.Hands.MaxRounds).toBe(5)
+		expect(Config.Hands.CurseRange).toBe(120)
+		expect(Config.Hands.CursesPerRound).toBe(2)
 	end)
 
 	it("plays today's 7 rounds with hands off, and 5 with them on (#105)", function()

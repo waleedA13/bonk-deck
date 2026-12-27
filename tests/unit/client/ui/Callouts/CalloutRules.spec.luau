@@ -211,15 +211,21 @@ describe("CalloutRules.place", function()
 		end
 	end)
 
-	it("puts the match win between the map vote's countdown and its VS, even at the pop's biggest", function()
-		for _, screen in SCREENS do
+	it("puts the match win right of the map vote's countdown, clear of the title and both map cards", function()
+		local screens = table.clone(SCREENS)
+		table.insert(screens, { name = "4K", size = Vector2.new(3840, 2160), phone = false })
+		table.insert(screens, { name = "smallest phone", size = Vector2.new(568, 320), phone = true })
+		for _, screen in screens do
 			local area = screen.size - Vector2.new(0, BAR)
 			local fit = HudModel.scale(area)
-			local _, _, y = CalloutRules.place("MatchWin", fit, screen.size.Y / 2 - BAR)
+			local anchor, x, y = CalloutRules.place("MatchWin", fit, screen.size.Y / 2 - BAR)
 			local top = y.Scale * area.Y + y.Offset
-			expect(top).toBeGreaterThan(0.24 * area.Y) -- MapVoteScreen's Timer ends here
-			-- and its Versus starts here
-			expect(top + CalloutRules.STICKER_HEIGHT * fit * CalloutRules.POP).toBeLessThan(0.45 * area.Y)
+			expect(anchor).toBe(0)
+			-- MapVoteScreen: the Timer's circle is 0.12 of the height, 7 px is its outline and the pop-up's. The title's
+			-- words end at about 0.115 and the tilted cards start at 0.2427; on a phone the outlines may touch the card.
+			expect(x).toBeGreaterThan(0.06 * area.Y + 7)
+			expect(top).toBeGreaterThan(0.115 * area.Y)
+			expect(top + CalloutRules.STICKER_HEIGHT * fit).toBeLessThan(0.2427 * area.Y)
 		end
 	end)
 
@@ -261,16 +267,16 @@ describe("CalloutRules.place", function()
 	end)
 
 	it("centres everything else, and everything on a screen with room under the round pill", function()
-		local beside = { RoundWin = true, RoundNoWinner = true, LeaderDown = true }
+		local beside = { RoundWin = true, RoundNoWinner = true, LeaderDown = true, MatchWin = true }
 		for event in CalloutRules.PRIORITY do
 			if not beside[event] then
 				local anchor, x = CalloutRules.place(event, 0.75, 138)
 				expect(`{event}: {anchor}, {x}`).toBe(`{event}: 0.5, 0`)
 			end
 			-- math.huge: no camera yet
-			local anchor, x, y = CalloutRules.place(event, 1, math.huge)
-			expect(`{event}: {anchor}, {x}`).toBe(`{event}: 0.5, 0`)
 			if event ~= "MatchWin" then
+				local anchor, x, y = CalloutRules.place(event, 1, math.huge)
+				expect(`{event}: {anchor}, {x}`).toBe(`{event}: 0.5, 0`)
 				expect(y).toEqual(UDim.new(0, HudModel.Sizes.Margin + HudModel.Sizes.Pill.Y + 6))
 			end
 		end
