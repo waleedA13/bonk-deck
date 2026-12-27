@@ -28,7 +28,6 @@ Knockouts.GUI_NAME = "BonkKnockouts"
 
 local Colors = UiStyle.Colors
 local CENTRE = Vector2.new(0.5, 0.5)
-local POP_UP_SECONDS = 0.97 -- slam and hold, before it leaves
 local FACE_VIEW = 1.35 -- heads high: the head alone, a plume or a hat is part of it
 local BODY_VIEW = 2.1 -- heads high: head, shoulders and the gun they hold up
 local WIDE_VIEW = 0.9 -- shoulder widths high, at least: a plain body has a small head on wide shoulders
@@ -420,7 +419,7 @@ local function slam(screen: ScreenGui, show: KnockoutRules.Show)
 	local new: Showing = {
 		frame = frame,
 		started = os.clock(),
-		hold = if show.kind == "Card" then KnockoutRules.CARD_SECONDS else POP_UP_SECONDS,
+		hold = if show.kind == "Card" then KnockoutRules.CARD_SECONDS else KnockoutRules.POP_UP_SECONDS,
 	}
 	showing = new
 	local right = if centre.X > safe.X / 2 then safe.X else nil
@@ -471,7 +470,7 @@ function Knockouts.start()
 	task.spawn(function()
 		local Remotes = require(ReplicatedStorage.Shared.Remotes)
 		Remotes.HitLanded.OnClientEvent:Connect(function(payload: unknown)
-			KnockoutRules.hit(state, payload, player.UserId)
+			KnockoutRules.hit(state, payload, player.UserId, os.clock())
 		end)
 		Remotes.Knockout.OnClientEvent:Connect(function(payload: unknown)
 			local show = KnockoutRules.knockout(state, payload, player.UserId, os.clock())

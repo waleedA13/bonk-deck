@@ -11,13 +11,15 @@ local KnockoutRules = {}
 
 KnockoutRules.DOUBLE_WINDOW = 3 -- s between your two knockouts for a double
 KnockoutRules.CARD_SECONDS = 2.5 -- how long the card stays up
+KnockoutRules.POP_UP_SECONDS = 0.97 -- a pop-up's slam and hold, before it leaves
 
 local WORDS = table.freeze({ Bonk = "BONKED!", Head = "HEAD BONK!", Double = "DOUBLE BONK!" })
 
 export type Show = {
-	kind: "Bonk" | "Head" | "Double" | "Card",
+	kind: "Bonk" | "Head" | "Double" | "Streak" | "Heads" | "Card", -- Heads: headshots in a row (#315)
 	who: { number }, -- pop-up: who you knocked out, newest first; card: who did it, empty when nobody did
 	weaponId: string?,
+	streak: number?, -- how many in a row, from 2; a double can have it too
 }
 export type State = {
 	heads: { [number]: boolean }, -- victim -> whether your last hit on them was a headshot
@@ -29,11 +31,12 @@ function KnockoutRules.new(): State
 	return { heads = {} }
 end
 
--- Remember a HitLanded payload.
-function KnockoutRules.hit(state: State, payload: any, me: number)
+-- Remember a HitLanded payload. Returns what it shows: your headshots in a row.
+function KnockoutRules.hit(state: State, payload: any, me: number, _now: number): Show?
 	if type(payload) == "table" and payload.attacker == me and type(payload.victim) == "number" then
 		state.heads[payload.victim] = payload.headshot == true
 	end
+	return nil
 end
 
 -- What a Knockout payload shows on your screen; nil when it isn't about you (the feed has those) or isn't one.
@@ -65,7 +68,7 @@ function KnockoutRules.words(show: Show): string
 	if show.kind == "Card" then
 		return if #show.who > 0 or show.weaponId then "BONKED BY" else "KNOCKED OUT!"
 	end
-	return WORDS[show.kind]
+	return WORDS[show.kind] or ""
 end
 
 -- A gun's name on the card. Map guns have no config with a name: their id is it, in words.
