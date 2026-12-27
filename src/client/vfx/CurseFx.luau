@@ -32,7 +32,7 @@ CurseFx.Images = {
 CurseFx.SPLAT_SIZE = NumberRange.new(1.8, 2.8) -- studs across
 CurseFx.DRIP_RATE = 6 -- per second (about 3 alive)
 -- Your own icon, design px, in the ammo count's row: as high as the count, so what stays clear of that is clear of it.
-local SELF_CARD, SELF_BAR = 34, 42 -- wide; a longer bar would run into the raised card on an iPad (#109)
+local SELF_CARD, SELF_BAR = 34, 38 -- wide; a longer bar would run into the raised card's frame on an iPad (#109)
 local SELF_RIGHT = 60 -- from the count's right end: its two digits
 local SELF_GAP = 8 -- between the icon and the bar
 
@@ -317,8 +317,8 @@ end
 
 -- The ammo count (WeaponBar), so the icon goes where it goes and scales with it; a small own ScreenGui without one.
 function CurseFx.selfParent(playerGui: Instance?): Instance
-	local weapons = playerGui and playerGui:FindFirstChild("Hud")
-	local count = weapons and weapons:FindFirstChild("Vitals", true)
+	local weapons = playerGui and playerGui:FindFirstChild("WeaponBar")
+	local count = weapons and weapons:FindFirstChild("Count", true)
 	if count then
 		return count
 	end
