@@ -27,7 +27,7 @@ export type Stats = {
 	Damage: number, -- per hit, close up (`falloff`); characters have 100 HP (GDD)
 	FireRate: number, -- shots per second
 	MagSize: number, -- shots per magazine (combat rounds a modified value down)
-	ReloadTime: number, -- seconds; an empty magazine reloads by itself (no reload button at launch)
+	ReloadTime: number, -- seconds; an empty magazine reloads by itself, R or gamepad X reloads earlier (#351)
 	-- Not card stats
 	projectileRadius: number, -- studs: the chicken's size, used for wall casts and added to the target hitbox
 	maxRange: number, -- studs a shot reaches
@@ -115,7 +115,7 @@ return table.freeze({
 		}),
 		-- Wins far away: as strong at any distance (#310), slow to fire; scope zoom; the last noodle does 2x (plan,
 		-- "Weapons"). The 2x needs a visible cue (Vee, Lucas): the server marks that shot `boosted` in ShotFired and
-		-- HitLanded, and clients know it is coming from the `Ammo` attribute (1 left) and this entry.
+		-- HitLanded, and clients know it is coming from this entry and the attributes: `Ammo` 1, `ReloadEndsAt` 0.
 		NoodleSniper = weapon({
 			displayName = "Pool Noodle Sniper",
 			placeholder = true,

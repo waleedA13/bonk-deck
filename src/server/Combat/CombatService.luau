@@ -32,7 +32,7 @@
 -- Arc's bonus now, 0 without). Both are nil until the first spawn: read that as false and 0. BotBody puts both on a bot's model, because a bot has no Player.
 -- For the draft (#16): `setBuild` takes a player's new cards at any time, and `onKnockout` tells listeners the victim,
 -- attacker and weapon of each weapon knockout (kill counts for the last-place tie-break). The Leader's curses (LeaderCurses)
--- come in through WeaponStats.get; `request` spends a Butter Fingers use when a reload starts, and `refreshHeld`
+-- come in through WeaponStats.get; `spendReload` spends a Butter Fingers use when a reload starts, and `refreshHeld`
 -- republishes a player's pacing after the curses change.
 -- #106: Curses thrown from the hand (AimedCurses) work the same way, and `throwCheck` says whether one is in range and
 -- in sight.
@@ -137,6 +137,7 @@ type PlayerState = {
 	limit: ShotRules.Limit,
 	dodgeLimit: ShotRules.Limit,
 	pickLimit: ShotRules.Limit,
+	reloadLimit: ShotRules.Limit,
 	gate: ShotRules.FireGate,
 	lastShotId: number?, -- nil until the first accepted id (ShotRules.checkShotId)
 	magazines: Magazine.Store,
@@ -304,6 +305,7 @@ local function stateOf(player: Shooter): PlayerState
 			limit = ShotRules.newLimit(),
 			dodgeLimit = ShotRules.newLimit(),
 			pickLimit = ShotRules.newLimit(),
+			reloadLimit = ShotRules.newLimit(),
 			gate = ShotRules.newFireGate(),
 			lastShotId = nil,
 			magazines = {},
@@ -603,6 +605,50 @@ function CombatService.pickWeapon(player: Shooter, payload: unknown, now: number
 	state.gate.nextShotAt =
 		math.max(state.gate.nextShotAt, t + WeaponConfig.SwapSeconds + CombatConfig.FireRateGraceSeconds)
 	publishHeld(state, t)
+	return true, nil
+end
+
+-- A reload of the held weapon just started, by itself or by the player (#351). It took the (cursed) ReloadTime read
+-- before, so it spends a use of each Butter Fingers now (HANDOFF §7). The client's pacing follows the uses left.
+local function spendReload(state: PlayerState, t: number)
+	local id = state.player.UserId
+	local leaderSpent = LeaderCurses.spend(id, "ReloadTime", t)
+	local aimedSpent = AimedCurses.spend(id, "ReloadTime", t)
+	if leaderSpent or aimedSpent then
+		publishHeld(state, t)
+	end
+end
+
+-- Handles one Reload request (#351): the held weapon starts reloading if the player is alive, shots are missing and no
+-- reload runs. The shots left stay in the magazine until it ends, and none of them can be fired. Returns true when the
+-- reload started, or false and the reason.
+function CombatService.reload(player: Shooter, payload: unknown, now: number?): (boolean, ShotRules.Reject?)
+	local t = now or workspace:GetServerTimeNow()
+	local state = stateOf(player)
+	local function reject(reason: ShotRules.Reject): (boolean, ShotRules.Reject?)
+		CombatStats.recordReject(state.stats, reason)
+		return false, reason
+	end
+	if not ShotRules.allowRequest(state.reloadLimit, t, CombatConfig.MaxReloadsPerSecond) then
+		return reject("RateLimited")
+	end
+	if payload ~= nil then
+		return reject("BadPayload")
+	end
+	if not aliveCombatant(player) then
+		return reject("NotAlive")
+	end
+	local weaponId = WeaponStats.equipped(player.UserId)
+	local stats = WeaponStats.get(player.UserId, weaponId, t)
+	assert(stats, `CombatService: no stats for equipped weapon {weaponId}`)
+	local magSize = magSizeOf(stats)
+	local mag = Magazine.pick(state.magazines, weaponId, magSize)
+	local refused = Magazine.reload(mag, t, magSize, stats.ReloadTime)
+	publishAmmo(state, mag, magSize) -- also when refused: the last reload may have ended just now
+	if refused then
+		return reject(refused :: ShotRules.Reject)
+	end
+	spendReload(state, t)
 	return true, nil
 end
 
@@ -927,14 +973,8 @@ function CombatService.request(
 	-- started it. Keep `wasReloading` if that early return ever moves, or every shot mid-reload would spend a use.
 	local wasReloading = mag.reloadEndsAt ~= nil
 	local used = Magazine.tryUse(mag, t, magSize, stats.ReloadTime)
-	-- A reload that starts here took the (cursed) ReloadTime read above, so it spends a Butter Fingers use now
-	-- (HANDOFF §7). The client's pacing follows the uses left.
 	if not wasReloading and mag.reloadEndsAt then
-		local leaderSpent = LeaderCurses.spend(id, "ReloadTime", t)
-		local aimedSpent = AimedCurses.spend(id, "ReloadTime", t)
-		if leaderSpent or aimedSpent then
-			publishHeld(state, t)
-		end
+		spendReload(state, t)
 	end
 	if not used then
 		publishAmmo(state, mag, magSize)
@@ -1555,6 +1595,11 @@ function CombatService.start()
 	Remotes.PickWeapon.OnServerEvent:Connect(function(player: Player, payload: unknown)
 		if player.Parent ~= nil then
 			CombatService.pickWeapon(player :: any, payload)
+		end
+	end)
+	Remotes.Reload.OnServerEvent:Connect(function(player: Player, payload: unknown)
+		if player.Parent ~= nil then
+			CombatService.reload(player :: any, payload)
 		end
 	end)
 	Players.PlayerAdded:Connect(watchCharacters)

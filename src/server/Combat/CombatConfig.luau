@@ -13,6 +13,8 @@ return table.freeze({
 	MaxRequestsPerSecond = 20,
 	-- Weapon picks (#12) per player per second: a person presses 1 or 2 a few times a second at most.
 	MaxPicksPerSecond = 4,
+	-- Reload presses (#351) per player per second: the client sends one, then waits for the answer.
+	MaxReloadsPerSecond = 4,
 
 	-- Fire rate: how early a shot may arrive compared to the weapon's pace, for shots bunched by the network.
 	-- The sustained rate is still capped at the weapon's pace.

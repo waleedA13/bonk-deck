@@ -84,6 +84,10 @@ export type GlideEffect = { kind: "glide", fallSpeedCut: number }
 -- distance from its muzzle to the hit.
 export type FarDamageEffect = { kind: "farDamage", bonus: number, beyond: number }
 
+-- #206, Bouncy Bullets: your shots turn off `wallBounces` walls (a whole number) and keep the range they have left. Only
+-- the first 2 copies count.
+export type BounceEffect = { kind: "bounce", wallBounces: number }
+
 export type Effect =
 	StatEffect
 	| OnHitEffect
@@ -98,6 +102,7 @@ export type Effect =
 	| UnderdogEffect
 	| GlideEffect
 	| FarDamageEffect
+	| BounceEffect
 
 export type Card = {
 	id: string, -- PascalCase, the same as the file name; this is the CardId everywhere else
