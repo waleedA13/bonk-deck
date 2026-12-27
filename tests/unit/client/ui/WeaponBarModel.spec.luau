@@ -105,6 +105,15 @@ describe("WeaponBarModel on touch (#304)", function()
 		expect(other.Y).toBeCloseTo(32, 1)
 	end)
 
+	it("shows the whole weapon in every slot: a slot too narrow for its height gets a lower picture", function()
+		for _, held in { true, false } do
+			local size = WeaponBarModel.slotSize(held, true)
+			local height = WeaponBarModel.pictureHeight(size, 76 / 46)
+			expect(size.X / (size.Y * height)).toBeCloseTo(76 / 46, 3)
+			expect(WeaponBarModel.pictureHeight(WeaponBarModel.slotSize(held, false), 76 / 46)).toBeCloseTo(1, 5)
+		end
+	end)
+
 	it("starts right of Roblox's thumbstick, which takes the left 40% of the screen", function()
 		expect(WeaponBarModel.TOUCH_LEFT).toBeGreaterThanOrEqual(0.4)
 	end)
@@ -115,13 +124,13 @@ describe("WeaponBarModel on touch (#304)", function()
 	end)
 
 	it("stays clear of the jump button and under the crosshair", function()
-		for _, safeArea in { PHONE, A06, TABLET } do
+		for safeArea, bottomInset in { [PHONE] = 0, [A06] = 21, [TABLET] = 0 } do
 			local jump = TouchLayout.compute(safeArea, { left = 0, top = 0, right = 0, bottom = 0 }).Jump
 			for _, heldList in { MATCH, RANGE } do
 				expect(rightEdge(safeArea, heldList)).toBeLessThan(jump.center.X - jump.size / 2)
 			end
 			local top = safeArea.Y - (HudModel.Sizes.Margin + WeaponBarModel.TOUCH_HEIGHT) * HudModel.scale(safeArea)
-			local crosshair = (safeArea.Y - TOP_BAR) / 2
+			local crosshair = (safeArea.Y + bottomInset - TOP_BAR) / 2
 			expect(top - crosshair).toBeGreaterThan(CalloutRules.CROSSHAIR_CLEAR)
 		end
 	end)

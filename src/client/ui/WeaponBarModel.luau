@@ -56,6 +56,12 @@ function WeaponBarModel.slotSize(held: boolean, small: boolean): Vector2
 	return if held then WeaponBarModel.HELD_SLOT else WeaponBarModel.SLOT
 end
 
+-- The picture's share of its room's height: a slot narrower than `aspect` (width over height, WeaponPicture) gets a
+-- lower one, so the whole weapon still shows.
+function WeaponBarModel.pictureHeight(_slot: Vector2, _aspect: number): number
+	return 1
+end
+
 -- What a tap picks the slot on: the slot and the key under it (on touch the room above it, see drop).
 function WeaponBarModel.tapSize(held: boolean, small: boolean): Vector2
 	return WeaponBarModel.slotSize(held, small) + Vector2.new(0, WeaponBarModel.KEY_GAP + WeaponBarModel.KEY_TEXT)
