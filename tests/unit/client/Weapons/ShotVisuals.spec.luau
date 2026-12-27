@@ -57,6 +57,11 @@ local function tail(): Vector3
 	return (food.CFrame * CFrame.new(0, 0, food.Size.Z / 2)).Position
 end
 
+local function nose(): Vector3
+	local food = drawn("Food")[1]
+	return (food.CFrame * CFrame.new(0, 0, -food.Size.Z / 2)).Position
+end
+
 local function near(a: Vector3, b: Vector3): boolean
 	return (a - b).Magnitude < 1e-2
 end
@@ -101,6 +106,30 @@ describe("ShotVisuals", function()
 			ShotVisuals.update(ShotLook.FLIGHT)
 			expect(near(drawn("Streak")[1].Position, ORIGIN + FORWARD * studs)).toBe(true)
 		end
+	end)
+
+	it("stops with its nose at what it hit, not halfway through it", function()
+		for _, hit: ShotLook.Hit in { "Player", "Wall", "None" } :: { ShotLook.Hit } do
+			ShotVisuals.reset()
+			shoot(hit)
+			ShotVisuals.update(ShotLook.FLIGHT * 0.99)
+			expect(nose().X <= ORIGIN.X + 60 + 1e-2).toBe(true)
+			ShotVisuals.update(ShotLook.FLIGHT * 0.01)
+			expect(near(nose(), ORIGIN + FORWARD * 60)).toBe(true)
+		end
+	end)
+
+	it("keeps the streak joined to the food until it is gone", function()
+		shoot("Player")
+		for _, dt in { 0, 0.5 * ShotLook.FLIGHT, 0.45 * ShotLook.FLIGHT, 0.05 * ShotLook.FLIGHT, 0.02, 0.02 } do
+			ShotVisuals.update(dt)
+			local streak = drawn("Streak")[1]
+			local front = (streak:FindFirstChild("Front") :: Attachment).WorldPosition
+			expect(front.X >= tail().X - 1e-2 and front.X <= nose().X + 1e-2).toBe(true)
+		end
+		ShotVisuals.update(0.02)
+		expect(#drawn("Streak")).toBe(0)
+		expect(#drawn("Food")).toBe(1)
 	end)
 
 	it("starts your own shot at the drawn gun's muzzle, every weapon", function()

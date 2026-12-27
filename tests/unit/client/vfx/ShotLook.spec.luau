@@ -64,7 +64,7 @@ describe("ShotLook.fat", function()
 	it("holds that limit for the boosted noodle too, also while it is squashed", function()
 		local look = ShotLook.of("NoodleSniper")
 		for _, depth in { 1, 3, 5 } do
-			local grow = ShotLook.BOOST * 1.35
+			local grow = ShotLook.BOOST * 1.55
 			local px = look.size.Y * ShotLook.fat(look, look.size.Y, perStud(depth), VIEW, false, grow) * perStud(depth)
 			expect(px <= ShotLook.MOST * VIEW + 0.01).toBe(true)
 		end
@@ -103,9 +103,21 @@ describe("ShotLook.food", function()
 		end
 	end)
 
+	it("is slapped flat against what it hit for a moment, then springs back a little too long", function()
+		for _, hit: ShotLook.Hit in { "Player", "Wall" } :: { ShotLook.Hit } do
+			for _, u in { 0, 0.04 } do
+				local flat = ShotLook.food(CHICKEN, ShotLook.FLIGHT + u, hit, false) :: ShotLook.Pose
+				expect(flat.long).toBeCloseTo(0.4)
+				expect(flat.wide).toBeCloseTo(1.55)
+				expect(flat.move).toEqual(Vector3.zero)
+			end
+			local springing = ShotLook.food(CHICKEN, ShotLook.FLIGHT + 0.12, hit, false) :: ShotLook.Pose
+			expect(springing.long > 1.05 and springing.long < 1.15).toBe(true)
+			expect(springing.wide < 1).toBe(true)
+		end
+	end)
+
 	it("bounces up and back off a player, in its own shape again", function()
-		local squashed = ShotLook.food(CHICKEN, ShotLook.FLIGHT + 0.04, "Player", false) :: ShotLook.Pose
-		expect(squashed.long < 1 and squashed.wide > 1).toBe(true)
 		local up = ShotLook.food(CHICKEN, ShotLook.FLIGHT + 0.2, "Player", false) :: ShotLook.Pose
 		expect(up.long).toBeCloseTo(1)
 		expect(up.wide).toBeCloseTo(1)
@@ -128,6 +140,12 @@ describe("ShotLook.food", function()
 		expect(ending.move).toEqual(Vector3.zero)
 		expect(ending.size < 1).toBe(true)
 		expect(ShotLook.food(CHICKEN, ShotLook.FLIGHT + ShotLook.FADE, "None", false)).toBeNil()
+	end)
+
+	it("shrinks the streak into the hit in 0.05 s, so it never hangs in the air on its own", function()
+		expect(ShotLook.streak(ShotLook.FLIGHT)).toBe(1)
+		expect(ShotLook.streak(ShotLook.FLIGHT + 0.025)).toBeCloseTo(0.5)
+		expect(ShotLook.streak(ShotLook.FLIGHT + 0.05)).toBeCloseTo(0)
 	end)
 
 	it("never bounces under Reduced Motion, and keeps the streak", function()

@@ -78,14 +78,18 @@ describe("CombatFx event to effect", function()
 		expect(CombatFx.playWall(far, -Vector3.xAxis, true, Vector3.zero)).toBe(true)
 	end)
 
-	it("pops one popcorn puff and a few crumbs off a wall, in front of leaves and trims", function()
+	it("pops one popcorn puff off a wall that breaks apart in four pictures, in front of leaves and trims", function()
 		local bursts = CombatFx.Recipes.Wall.bursts
-		expect(#bursts).toBe(2)
-		expect(bursts[1].count).toBe(1)
-		for _, burst in bursts do
-			expect(burst.image).toBe("Popcorn")
-			expect(burst.props.ZOffset > 1 and burst.props.ZOffset < 2).toBe(true) -- 1 is cut by leaves, more covers players near the wall
-		end
+		expect(#bursts).toBe(1)
+		local puff = bursts[1]
+		expect(puff.count).toBe(1)
+		expect(puff.image).toBe("Popcorn")
+		local sheet = puff.imageProps :: { [string]: any }
+		expect(sheet.FlipbookLayout).toBe(Enum.ParticleFlipbookLayout.Grid2x2)
+		expect(sheet.FlipbookMode).toBe(Enum.ParticleFlipbookMode.OneShot)
+		expect(puff.lifetime.Min >= 0.2 and puff.lifetime.Max <= 0.3).toBe(true) -- two frames of a slow phone each
+		expect(puff.props.Rotation.Min >= -20 and puff.props.Rotation.Max <= 20).toBe(true) -- its shade stays below
+		expect(puff.props.ZOffset > 1 and puff.props.ZOffset < 2).toBe(true) -- 1 is cut by leaves, more covers players near the wall
 	end)
 
 	it("skips someone else's hit far from the camera, but never yours", function()
