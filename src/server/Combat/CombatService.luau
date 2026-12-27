@@ -25,7 +25,7 @@
 -- #177: everyone starts with the starter pistol; a weapon card in the build (setBuild) grants slot 2 and equips it,
 -- and PickWeapon only swaps between held weapons (no pre-match pick any more). `CardWeapon` names slot 2.
 -- State for the HUD is Player attributes: `Weapon`, `CardWeapon`, `Ammo`, `MagSize`, `ReloadEndsAt`, `DodgeCharges`,
--- `DodgeRechargeAt` (server time, 0 when full) and `Shield`; `FireRate`, `ProjectileSpeed` and `ReloadTime` (the held
+-- `DodgeRechargeAt` (server time, 0 when full) and `Shield`; `FireRate` and `ReloadTime` (the held
 -- weapon's, with cards) are for the client's pacing. `FallSpeedCut` (#205, 0 without Gravity Is Optional) is for
 -- client/Movement/GlideController.
 -- #205, for the effects (#207): `Healing` (true while a healing card's ticks raise health) and `UnderdogBonus` (Underdog
@@ -338,7 +338,6 @@ local function publishHeld(state: PlayerState, t: number)
 	if stats then
 		-- With cards, for the client's pacing (the server still checks every shot).
 		state.player:SetAttribute("FireRate", stats.FireRate)
-		state.player:SetAttribute("ProjectileSpeed", stats.ProjectileSpeed)
 		state.player:SetAttribute("ReloadTime", stats.ReloadTime)
 		local magSize = magSizeOf(stats)
 		local mag = Magazine.pick(state.magazines, weaponId, magSize)
@@ -702,8 +701,9 @@ end
 
 -- Applies a hit by `attacker` at server time `at`, when the shot reached the server. Returns "Knockout" if it knocked
 -- the target out, "Dodged" if the target's i-frames took it (nothing happens), nil otherwise. A headshot (#114)
--- does the weapon's headshot multiplier, capped with the last-shot boost (ShotRules.hitMultiplier). The whole hit is
--- capped at CombatConfig.MaxHitDamage (#205).
+-- does the weapon's headshot multiplier, capped with the last-shot boost (ShotRules.hitMultiplier). The order (#310): the
+-- gun's damage at that distance, cards, last shot, headshot, Mewing Streak and the other bonuses, then the cap on the
+-- whole hit (CombatConfig.MaxHitDamage, #205), then the shield.
 local function applyHit(
 	fired: Fired,
 	attacker: Combatant,
@@ -734,7 +734,9 @@ local function applyHit(
 		bonus *= CardBuild.lastTwoMultiplier(attackerBuild, playersLeft())
 	end
 	local shieldBefore = combatant.shield
-	local damage = fired.weapon.Damage * ShotRules.hitMultiplier(fired.weapon, fired.boosted, headshot)
+	local distance = (position - shot.origin).Magnitude -- #310: the server's own, from its muzzle to the hit
+	local damage = WeaponStats.damageAt(shot.attacker, shot.weaponId, distance, at)
+		* ShotRules.hitMultiplier(fired.weapon, fired.boosted, headshot)
 	local capped = math.min(damage * bonus, CombatConfig.MaxHitDamage) -- #205: no one-shot at full health
 	local toHealth, shieldLeft, dealt = CardBuild.absorb(shieldBefore, capped)
 	combatant.shield = shieldLeft
