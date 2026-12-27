@@ -24,6 +24,7 @@ local STICK_RIGHT = 103 -- px from the safe edge: the ring of Roblox's DynamicTh
 local STRIP_HEIGHT = 92 -- design px: the weapon slots and the room above them on touch (WeaponBar)
 local POP_UP = Vector2.new(320, 150) -- design px where there is room
 local SHARE = table.freeze({ Bonk = 0.76, Head = 0.86, Double = 1 }) -- of the box, where there is room
+local READABLE = 130 -- px: narrower than this its words get too small
 local FULL_HEIGHT = 48 -- px: a pop-up is never drawn lower than this, so on a phone all three are the same size
 local STRIP_BELOW = 150 -- px: a card box lower than this holds the flat strip
 local STRIP_MAX = 84 -- px, the strip's tallest
@@ -46,8 +47,8 @@ local function box(left: number, top: number, right: number, bottom: number): Bo
 	}
 end
 
--- On a phone: under the hand, above the weapon slots and left of the reload box (#347), between the move stick
--- and the crosshair. Anywhere else: above the hand in the bottom left.
+-- On a phone: under the hand, above the weapon slots and left of the reload box and the Butter Fingers icon beside it
+-- (#347), between the move stick and the crosshair. Anywhere else: above the hand in the bottom left.
 -- With `hands` on (#109) a phone's hand hangs lower, with the shield and streak icons under it, so the pop-up goes
 -- between the round timer and the thumb buttons, over the kill feed for its moment.
 -- `crosshair` is its x in the safe area: where the camera looks, not the middle when a notch takes one side (#259).
@@ -61,10 +62,12 @@ function KnockoutLayout.popUp(safe: Vector2, crosshair: number, hands: boolean?)
 		local height = math.min(floor - GAP, POP_UP.Y * scale)
 		return box(left, floor - height, left + width, floor)
 	elseif safe.Y < DraftModel.HAND_MIN_HEIGHT then
+		local left = STICK_RIGHT + GAP
+		local right = math.max(WeaponBarModel.curseLeft(safe.X, scale) - GAP, left + READABLE)
 		return box(
-			STICK_RIGHT + 2 * GAP,
+			left,
 			safe.Y / 2 + GAP,
-			math.min(crosshair - CalloutRules.CROSSHAIR_CLEAR, WeaponBarModel.reloadLeft(safe.X, scale) - GAP),
+			math.min(crosshair - CalloutRules.CROSSHAIR_CLEAR, right),
 			safe.Y - (HudModel.Sizes.Margin + STRIP_HEIGHT) * scale - GAP
 		)
 	end

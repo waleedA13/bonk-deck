@@ -236,6 +236,7 @@ function WeaponBar.start()
 	local reload = ReloadBox.new(strip, player, actions.Reload)
 	reload.AnchorPoint = Vector2.new(1, 1)
 	reload.Position = UDim2.new(1, -6, 1, -WeaponBarModel.RELOAD_UP)
+	local curseSpot = empty("CurseSpot", count) -- CurseFx hangs your own Butter Fingers icon here
 
 	-- The strip and the info block, around the slots however wide they are.
 	local function place()
@@ -348,6 +349,8 @@ function WeaponBar.start()
 		local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
 		reload.Visible = touch
 		info.Visible = not touch
+		curseSpot.Parent = if touch then reload else count
+		curseSpot.Position = WeaponBarModel.curseSpot(touch)
 		-- With the HUD. On touch under the mark of a hit from behind (HitSide, 3), which points down over the box.
 		gui.DisplayOrder = if touch then 2 else 10
 		local keys = WeaponBarModel.showsKeys(UserInputService.PreferredInput)

@@ -1,6 +1,6 @@
 --!strict
 -- The ammo count on touch (#347): a box over the weapon slots that reloads when you tap it. Always there, so nothing
--- pops up in a fight. The look agreed on 2026-12-26 (vault Design/Bonk Deck Tap to Reload, Plan):
+-- pops up in a fight. The look picked on 2026-12-26 (vault Design/Bonk Deck Tap to Reload, Plan):
 --   Full       a faint box; a tap does nothing, and a finger there turns the camera
 --   Missing    solid, with a magazine and a white edge, which always means "you can tap"
 --   Reloading  a ring fills until the server's reload ends, both numbers grey; a tap does nothing

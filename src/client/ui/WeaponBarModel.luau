@@ -24,9 +24,12 @@ WeaponBarModel.TOUCH_LEFT = 0.4 -- share of the screen where the slots start on 
 WeaponBarModel.TOUCH_ROOM = 10 / HudModel.MIN_SCALE -- what a tap may miss a slot by on top: your raised card ends there
 -- The reload box on touch (#347), right over the last slot: 105 x 48 px on a phone, room for two two-digit numbers.
 WeaponBarModel.RELOAD = Vector2.new(140, 64)
+-- Design px under it: the slots' tap areas and a gap.
 WeaponBarModel.RELOAD_UP =
-	math.ceil(WeaponBarModel.BOTTOM + WeaponBarModel.HELD_SLOT.Y + WeaponBarModel.TOUCH_ROOM + WeaponBarModel.TOUCH_GAP) -- design px under it: the slots' tap areas and a gap
+	math.ceil(WeaponBarModel.BOTTOM + WeaponBarModel.HELD_SLOT.Y + WeaponBarModel.TOUCH_ROOM + WeaponBarModel.TOUCH_GAP)
 WeaponBarModel.TOUCH_HEIGHT = WeaponBarModel.RELOAD_UP + WeaponBarModel.RELOAD.Y -- design px of the strip on touch
+WeaponBarModel.CURSE_ICON = 34 -- design px, your own Butter Fingers icon's width (CurseFx)
+WeaponBarModel.CURSE_GAP = 6 -- design px between that icon and the box: both ink outlines fit in it
 WeaponBarModel.PAIR_GAP = 4 -- design px between the shots left and the magazine size in the box
 WeaponBarModel.KEY_TEXT = 19 -- design px, the number key under a slot
 WeaponBarModel.KEY_GAP = 3
@@ -92,6 +95,17 @@ end
 function WeaponBarModel.reloadLeft(safeWidth: number, scale: number): number
 	local slots = WeaponBarModel.HELD_SLOT.X + WeaponBarModel.TOUCH_GAP + WeaponBarModel.SLOT.X
 	return WeaponBarModel.TOUCH_LEFT * safeWidth + (slots - WeaponBarModel.RELOAD.X) * scale
+end
+
+-- Px across where your Butter Fingers icon starts on touch, left of that box.
+function WeaponBarModel.curseLeft(safeWidth: number, scale: number): number
+	local wide = WeaponBarModel.CURSE_GAP + WeaponBarModel.CURSE_ICON
+	return WeaponBarModel.reloadLeft(safeWidth, scale) - wide * scale
+end
+
+-- The bottom right corner of that icon: in the reload box on touch, else in the ammo count, left of its two digits.
+function WeaponBarModel.curseSpot(touch: boolean): UDim2
+	return if touch then UDim2.new(0, -WeaponBarModel.CURSE_GAP, 1, 0) else UDim2.new(1, -60, 1, 0)
 end
 
 -- Whether slot 2 is drawn as an empty outline: nothing but the starter is held.
