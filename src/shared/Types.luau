@@ -193,6 +193,32 @@ export type PushedPayload = {
 	speed: number, -- studs a second sideways
 	apexY: number, -- the height the root peaks at, so a jump never adds to it
 	direction: Vector3?, -- flat unit vector; nil: the way the player is moving at `at`, or straight up standing still
+	target: Vector3?, -- #244, the toaster: come down on this floor spot instead; the client works out way and speed
+	tray: CFrame?, -- with `target`: the tray it throws from, so a body that left it by now stays where it is
+}
+
+-- The Kitchen pieces (#244), for their effects and sound (#102, #181). The spinning plate sends nothing.
+
+-- ToasterFired, server to all clients: the toast popped and threw someone at `target`, where a marker warns people.
+-- With lag, the player it threw can have left the tray in time after all: then nobody comes down there.
+-- Before the pop, the toaster's attributes say it all: `Tray` ("Ready" lit, "Wait" dim, "Off" dark for the round) and
+-- `PopsAt` (server time, 0: nobody on it): the coils glow over the Config.Toaster.StandSeconds before it.
+export type ToasterFiredPayload = {
+	pieceId: string,
+	combatantId: CombatantId,
+	firedAt: number,
+	target: Vector3, -- the middle of the landing spot, on the floor
+	landsAt: number,
+	readyAt: number, -- the tray works again from here, if a spot is free
+}
+
+-- FridgeBlast, server to all clients, Config.Fridge.WarnSeconds before each blast. Everyone it freezes gets their
+-- character's `FrozenUntil` attribute (server time); it goes away when they thaw, early on a dodge.
+export type FridgeBlastPayload = {
+	pieceId: string, -- the tagged part is the cold zone
+	warnedAt: number, -- the fans and the frost start
+	blastsAt: number,
+	freezeSeconds: number,
 }
 
 -- MapChosen, server to all clients (#98): the map this match plays. Also on workspace as the `MapId`, `MapName`
