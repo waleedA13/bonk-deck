@@ -58,8 +58,8 @@ end
 
 -- The picture's share of its room's height: a slot narrower than `aspect` (width over height, WeaponPicture) gets a
 -- lower one, so the whole weapon still shows.
-function WeaponBarModel.pictureHeight(_slot: Vector2, _aspect: number): number
-	return 1
+function WeaponBarModel.pictureHeight(slot: Vector2, aspect: number): number
+	return math.min(1, slot.X / slot.Y / aspect)
 end
 
 -- What a tap picks the slot on: the slot and the key under it (on touch the room above it, see drop).
