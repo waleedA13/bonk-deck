@@ -276,13 +276,6 @@ describe("AwardRules.bar", function()
 		expect(AwardRules.bar(paid(70, 0 / 0), ME, 0).toGo).toBe(0)
 	end)
 
-	it("counts the bonus for knockouts in a row with the Brain Cells", function()
-		local s = paid(70, 200)
-		expect(AwardRules.bar(s, ME, 0).brainCells).toBe(35);
-		(s.reward :: AwardRules.Reward).streakBonus = 6
-		expect(AwardRules.bar(s, ME, 0).brainCells).toBe(41)
-	end)
-
 	it("counts the packs that wait, whether this match paid or not", function()
 		local unpaid = summary({ line(ME, { shots = 9 }) }, nil)
 		for _, s in { paid(70, 200), unpaid } do

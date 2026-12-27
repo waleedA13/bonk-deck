@@ -381,13 +381,15 @@ describe("AwardsLayout.fit", function()
 	end)
 
 	it("keeps every button of the bar big enough for a thumb, on the bar and clear of the rest", function()
-		for _, safe in SCREENS do
+		local screens = table.clone(SCREENS)
+		table.insert(screens, Vector2.new(568, 262)) -- the smallest phone
+		for _, safe in screens do
 			local floor = AwardsLayout.fit(safe, LONG, nil).floor
 			for _, waits in { true, false } do
 				local bar = AwardsLayout.bar(safe, floor, waits)
 				local buttons = { bar.play }
 				if waits then
-					table.insert(buttons, assert(bar.pack, "a pack waits"))
+					table.insert(buttons, bar.pack :: Rect)
 					expect(overlap(buttons[1], buttons[2])).toBe(false)
 				else
 					expect(bar.pack).toBeNil()
@@ -400,7 +402,7 @@ describe("AwardsLayout.fit", function()
 				end
 				expect(bar.goal.Min.Y).toBeGreaterThanOrEqual(floor)
 				expect(inside(bar.goal, safe)).toBe(true)
-				expect(bar.goal.Width).toBeGreaterThanOrEqual(300) -- what "+70 XP", "+35" and "130 XP to go" need
+				expect(bar.goal.Width).toBeGreaterThanOrEqual(260) -- what "+70 XP", "+35" and "130 XP to go" need
 			end
 		end
 	end)

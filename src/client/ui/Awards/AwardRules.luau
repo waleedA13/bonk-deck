@@ -17,6 +17,13 @@ export type Award = { id: AwardId, player: StatLine, value: number }
 
 export type Result = { mvp: StatLine?, awards: { Award } }
 
+-- What the bar along the bottom says.
+export type Bar = {
+	toGo: number?, -- XP to the next level and its pack; nil when the match paid nothing
+	why: ("Idle" | "Alone")?, -- why it paid nothing, where this client can be sure
+	badge: string?, -- how many packs wait; nil for none
+}
+
 -- A finite count of 0 or more, else 0.
 local function count(n: number): number
 	return if type(n) == "number" and n == n and n >= 0 and n < math.huge then n else 0
@@ -192,6 +199,38 @@ end
 function AwardRules.xpFractionBefore(reward: Reward): number
 	local full = if reward.levelsGained > 0 then reward.xpToNext else 0
 	return AwardRules.xpFraction(math.max(0, full + reward.levelXp - reward.xp), reward.xpToNext)
+end
+
+-- Why a match paid this player nothing, by the server's rules (Rewards.forMatch): they took no part, or fewer than two
+-- real players finished. nil where it can't be told from here, such as another player who took no part.
+local function whyUnpaid(summary: Summary, localId: number): ("Idle" | "Alone")?
+	local mine: StatLine? = nil
+	local humans = 0
+	for _, l in summary.players do
+		if l.id == localId then
+			mine = l
+		end
+		if not l.isBot and not l.left then
+			humans += 1
+		end
+	end
+	if mine == nil then
+		return nil
+	elseif count(mine.shots) == 0 then
+		return "Idle"
+	end
+	return if humans < 2 then "Alone" else nil
+end
+
+-- `packs`: this player's unopened packs, nil until the server has sent them.
+function AwardRules.bar(summary: Summary, localId: number, packs: number?): Bar
+	local reward = summary.reward
+	local waiting = count(packs or 0)
+	return {
+		toGo = if reward then math.max(0, count(reward.xpToNext) - count(reward.levelXp)) else nil,
+		why = if reward then nil else whyUnpaid(summary, localId),
+		badge = if waiting > 0 then tostring(math.min(waiting, 99)) else nil,
+	}
 end
 
 return AwardRules
