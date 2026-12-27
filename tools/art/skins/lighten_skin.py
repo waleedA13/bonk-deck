@@ -6,12 +6,15 @@ collapsed. A dense skin (DENSE, Sir Yapsalot) is the exception: his hands, cape 
 Bones, weights, colours and textures stay. It renders the same views before and after for the review.
 
 Run (Blender 5.x, headless), from the repo root; a skin with a cape goes through cape_shorten.py first:
-    blender -b --factory-startup --python tools/art/skins/lighten_skin.py -- <in.glb> <out dir> [Region=ratio ...]
-e.g. `... -- tools/art/skins/source/Forge.glb build/skins/forge_lite Head=0.4`. Writes <out dir>/<name>.glb,
+    blender -b --factory-startup --python-exit-code 1 --python tools/art/skins/lighten_skin.py -- <in.glb> <out dir> [Region=ratio ...]
+e.g. `... -- tools/art/skins/source/Iris.glb build/skins/iris_lite Head=0.4`. Writes <out dir>/<name>.glb,
 before_*.jpg and after_*.jpg, and prints LS_REPORT. Copy the GLB over the source file only after the pictures pass.
 Run it once per file: a second run lightens the lighter file again (git holds the original).
-LS_REPORT counts Blender's triangles. The exporter drops a few small faces at the lace openings and the hip front
-(27 on Sir Yapsalot: 7,154 printed, 7,127 written), so count the written file for the real number.
+Forge.glb is also the body lil_rizzler.py builds on: replace it with a lighter copy and Lil Rizzler's next build
+collapses a collapsed body and still passes its 5,000 check. Keep Forge's full file for that build.
+LS_REPORT counts Blender's triangles. At the export Blender warns that the collapsed mesh is not valid and writes it
+without a few small faces at the lace openings and the hip front (27 on Sir Yapsalot: 7,154 printed, 7,127 written),
+so count the written file for the real number. The cause lies in the collapse (lil_rizzler.lighten), not found yet.
 """
 import os
 import sys
