@@ -14,6 +14,12 @@ local TEXT: { [string]: string } = {
 	WeaponHeld = "You have this weapon",
 	AddsNothing = "Adds nothing right now",
 	NotHeld = "That card is gone",
+	-- a Curse you threw (#106)
+	BadTarget = "Pick another player",
+	TargetDown = "They're already out",
+	Immune = "They're immune this round",
+	TooFar = "Too far away",
+	NoSight = "Something's in the way", -- a wall or another player
 }
 
 -- `phase`: workspace's RoundPhase. `inRound`: the player's own InRound, true a moment before their body is there.
