@@ -277,7 +277,7 @@ local function prepare()
 	end
 	local images = CombatFx.Images
 	local jelly = LauncherFx.Images
-	local sprites = { images.Burst, images.Spark, images.HeadStar, jelly.Spark, jelly.Flash }
+	local sprites = { images.Burst, images.Spark, images.HeadStar, images.Popcorn, jelly.Spark, jelly.Flash }
 	stopWarm = VfxWarm.start(playerGui, { HitFeedback.BADGE_IMAGE }, sprites)
 end
 

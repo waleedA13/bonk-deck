@@ -3,7 +3,7 @@
 -- real hit feedback (#23) land, and they key off the combat payloads, not the weapon:
 --   playShot(Types.FirePayload): a foam puff at the shot's origin, facing the shot.
 --   playHit(Types.HitLandedPayload): a white foam flash with confetti flecks where the server says the hit landed.
---   playWall(where a shot ended on a wall): a small round puff (#311).
+--   playWall(where a shot ended on a wall): a popcorn puff (#311).
 --   playHeadshot(top of the head): hot sparks shooting up off the head (#115), in place of playHit's burst.
 -- All ages (HANDOFF Known issues): foam and confetti only, never red. The spec checks every tint; a drawn
 -- picture (the headshot's spark) brings its own colours.
@@ -104,6 +104,7 @@ CombatFx.Images = {
 	Burst = "rbxassetid://79375426061767", -- headshot_burst.png, our flat spiky shape
 	-- A VelocityParallel particle flies with its picture's right edge first (Studio, 2026-12-23; the docs don't say).
 	Spark = "rbxassetid://135674992235632", -- headshot_spark_sharper.png, a bright dart with its point to the right
+	Popcorn = "", -- popcorn_puff.png, a round cream cloud with an ink edge
 	HeadStar = "rbxassetid://113966921457962", -- headshot_star.png, white with an ink edge
 }
 CombatFx.STAR_SPRITE = "rbxasset://textures/particles/sparkles_main.dds"
@@ -325,7 +326,7 @@ local Recipes: { [string]: Recipe } = {
 			streak("Ink", UiStyle.Colors.Ink, 6, 0.85, -3.1),
 		},
 	} :: Recipe,
-	-- A shot that ends on a wall (#311): a small round puff, no flash. 7 at once: the phone's particle cap has no room for
+	-- A shot that ends on a wall (#311): one fat popcorn puff that breaks into crumbs, no flash. 7 at once: the phone's particle cap has no room for
 	-- more next to the hits.
 	Wall = {
 		life = 0.35,
@@ -333,17 +334,39 @@ local Recipes: { [string]: Recipe } = {
 		bursts = {
 			{
 				name = "Puff",
-				count = 4,
-				lifetime = NumberRange.new(0.2, 0.32),
-				colors = { WHITE, W.CreamFloor },
+				image = "Popcorn",
+				count = 1,
+				lifetime = NumberRange.new(0.2),
+				colors = { WHITE },
+				props = {
+					Speed = NumberRange.new(0),
+					Texture = CombatFx.SOFT_SPRITE,
+					Rotation = NumberRange.new(0, 360),
+					Size = NumberSequence.new({ -- pops open, holds, breaks into the crumbs
+						NumberSequenceKeypoint.new(0, 0.9),
+						NumberSequenceKeypoint.new(0.25, 1.75),
+						NumberSequenceKeypoint.new(0.7, 1.55),
+						NumberSequenceKeypoint.new(1, 0.3),
+					}),
+					ZOffset = 2.5, -- in front of leaves and trims that stick out of the wall
+				},
+			},
+			{
+				name = "Crumbs",
+				image = "Popcorn",
+				count = 3,
+				lifetime = NumberRange.new(0.28, 0.35),
+				colors = { WHITE },
 				props = {
 					EmissionDirection = Enum.NormalId.Front,
-					Speed = NumberRange.new(2, 6),
-					SpreadAngle = Vector2.new(50, 50),
-					Drag = 6,
-					Size = ns(0.6, 1.1),
+					Speed = NumberRange.new(5, 8),
+					SpreadAngle = Vector2.new(70, 70),
+					Drag = 3,
+					Acceleration = Vector3.new(0, -14, 0),
 					Texture = CombatFx.SOFT_SPRITE,
-					Transparency = FADE,
+					Rotation = NumberRange.new(0, 360),
+					Size = ns(0.55, 0.3),
+					ZOffset = 2.5,
 				},
 			},
 		},

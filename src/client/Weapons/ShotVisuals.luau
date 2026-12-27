@@ -197,6 +197,10 @@ local function draw(shot: Shot, camera: Camera?, still: boolean): boolean
 			up = math.max(up, 0) -- it lies on a floor
 		end
 		local off = (shot.normal or -way) * pose.move.Z - at.RightVector * pose.move.X + Vector3.yAxis * up
+		if along < 1 then
+			-- Its back end starts at the muzzle: half of a long one would stick out behind the gun.
+			off += way * math.clamp(rig.size.Z * long / 2 - path.Magnitude * along, 0, path.Magnitude * (1 - along))
+		end
 		rig.food.CFrame = (at + off) * CFrame.Angles(pose.turn, 0, 0)
 	else
 		rig.food.CFrame = PARKED
