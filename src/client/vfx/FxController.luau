@@ -3,11 +3,14 @@
 --   HitLanded   -> HitFeedback (hitmarker, victim flash, hit-stop, shake; tuned per weapon by HitFeel),
 --                  CombatFx.playHit (burst, plus the heavy anime burst for the Noodle Sniper), the hit sound, and
 --                  HurtFlash (the red screen edge) when it hit you and your shield is not still up;
+--                  HitSide points to where a hit on you came from;
 --                  a headshot (#115) turns the marker orange-red, swaps the burst for HeadshotFx's sparks and adds the
---                  sting
+--                  sting; a hit on a card shield ripples or breaks it (ShieldPopFx)
+--   Shield      -> ShieldPopFx: your own shield's number by the health bar (a player attribute, not an event)
 --   Knockout    -> Callouts (Leader down)
 --   RoundState  -> Callouts (round start, round winner or nobody, match win)
 --   CurseState  -> CurseFx (Sauce Trail splats, Butter Fingers icons) and the "Leader cursed" callout
+--   LauncherFired -> LauncherFx (#157: wind-up, landing ring, jelly arc, splat and their four sounds)
 --   CardPicked  -> CardFx (#138): the card is played, in your hand or over the other player's, once that player has
 --                  respawned after the draft; and CardActiveFx, a held card at work (also fed by hits and shots)
 --   shotFired(FirePayload) -> Viewmodel.shot + CombatFx.playShot: #4's client calls this next to
@@ -28,9 +31,13 @@ local HudModel = require(script.Parent.Parent.ui.HudModel)
 local CombatFx = require(script.Parent.CombatFx)
 local CurseFx = require(script.Parent.CurseFx)
 local HitFeedback = require(script.Parent.HitFeedback)
+local HitSheet = require(script.Parent.HitSheet)
+local HitSide = require(script.Parent.HitSide)
 local HurtFlash = require(script.Parent.HurtFlash)
+local LauncherFx = require(script.Parent.LauncherFx)
 local MelonHead = require(script.Parent.MelonHead)
 local PistolFx = require(script.Parent.PistolFx)
+local ShieldPopFx = require(script.Parent.ShieldPopFx)
 local VfxWarm = require(script.Parent.VfxWarm)
 local Viewmodel = require(script.Parent.Viewmodel.Viewmodel)
 local ViewmodelCard = require(script.Parent.Viewmodel.ViewmodelCard)
@@ -58,14 +65,49 @@ local function cameraPosition(): Vector3?
 	return if camera then camera.CFrame.Position else nil
 end
 
+-- A hit is the first the others see of a shield, so one with nothing to show yet goes up just before it.
+-- Returns the shield that showed until now.
+local function hitShield(payload: Types.HitLandedPayload): number
+	local left = payload.shieldLeft
+	local body = if left then Fighters.find(payload.victim) else nil
+	if not (left and body) then
+		return 0
+	end
+	local before = ShieldPopFx.shieldLeft(body)
+	if before <= left then
+		ShieldPopFx.set(body, left + 1)
+	end
+	ShieldPopFx.set(body, left, payload.position)
+	return before
+end
+
+-- Your own shield while you play a round, with its number in `chipParent`. A loss is left to the hit that took it: that
+-- arrives after the attribute does, and knows where it landed. `late`: no hit came, so this is a new life's shield.
+function FxController.showShield(body: Model, shield: unknown, playing: boolean, chipParent: Instance, late: boolean?)
+	if not playing or (late and shield == 0) then
+		ShieldPopFx.clear(body)
+	elseif type(shield) == "number" and (late or shield > ShieldPopFx.shieldLeft(body)) then
+		ShieldPopFx.set(body, shield, nil, chipParent)
+	end
+end
+
 function FxController.onHitLanded(payload: Types.HitLandedPayload)
 	if not CombatFx.validHit(payload) then
 		return
 	end
+	local before = hitShield(payload)
 	local plan, sparked = HitFeedback.onHit(payload)
 	local localPlayer, still = Players.LocalPlayer, GuiService.ReducedMotionEnabled
 	local userId = localPlayer.UserId
-	HurtFlash.show(localPlayer:WaitForChild("PlayerGui"), HurtFlash.strength(payload, userId), still)
+	local playerGui = localPlayer:WaitForChild("PlayerGui")
+	local look = HitSide.look(payload, before)
+	if look == HitSheet.Hurt then
+		HurtFlash.show(playerGui, HurtFlash.strength(payload, userId), still)
+	end
+	local source = HitSide.source(payload, userId)
+	if source then
+		HitSide.show(playerGui, HitSide.key(payload), source, look, still)
+	end
 	local shown = CombatFx.playHit(payload, userId, cameraPosition(), plan.tier.ring, still, sparked)
 	if shown or plan.marker or plan.hurt then
 		Sfx.play(plan.tier.sound, plan.volume)
@@ -79,6 +121,10 @@ end
 
 function FxController.onKnockout(payload: Types.KnockoutPayload)
 	local leader = Workspace:GetAttribute("Leader")
+	local body = Fighters.find(payload.victim)
+	if body then
+		ShieldPopFx.clear(body) -- the storm and a fall go past a shield, so it can still be up
+	end
 	Callouts.onKnockout(payload, if typeof(leader) == "number" and leader ~= 0 then leader else nil)
 end
 
@@ -130,12 +176,46 @@ local function playDue(playerId: number)
 	end
 end
 
+local function roundPhase(): string?
+	local phase = Workspace:GetAttribute("RoundPhase")
+	return if typeof(phase) == "string" then phase else nil
+end
+
+local function syncShield(late: boolean?)
+	local player = Players.LocalPlayer
+	local body, playerGui = player.Character, player:FindFirstChildOfClass("PlayerGui")
+	if body and playerGui then
+		local humanoid = body:FindFirstChildOfClass("Humanoid")
+		if humanoid and humanoid.Health <= 0 then
+			return -- the knockout ended it already
+		end
+		local playing = roundPhase() == "Round" and player:GetAttribute("Spectating") ~= true
+		FxController.showShield(body, player:GetAttribute("Shield"), playing, playerGui, late)
+	end
+end
+
+local HIT_WAIT = 0.5 -- s after your shield changed: by then the hit that did it has arrived
+local shieldChanges = 0
+local function onShield()
+	syncShield()
+	shieldChanges += 1
+	local change = shieldChanges
+	task.delay(HIT_WAIT, function()
+		if change == shieldChanges and #connections > 0 then
+			syncShield(true)
+		end
+	end)
+end
+
 local function onBody(id: number, character: Model)
 	local spawnedAt = os.clock()
 	CardFxModel.body(waiting, id)
 	bodies[id] = nil
 	if not character:WaitForChild("HumanoidRootPart", PlayerAnimations.WaitSeconds) then
 		return
+	end
+	if id == Players.LocalPlayer.UserId then
+		syncShield()
 	end
 	local giveUp = os.clock() + HAND_WAIT
 	while id == Players.LocalPlayer.UserId and not Viewmodel.isShown() and os.clock() < giveUp do
@@ -164,6 +244,7 @@ local function watchPlayer(player: Player)
 			onBody(player.UserId, character)
 		end)
 	)
+	table.insert(connections, player.CharacterRemoving:Connect(ShieldPopFx.clear))
 	table.insert(
 		connections,
 		player:GetAttributeChangedSignal("InMatch"):Connect(function()
@@ -172,11 +253,6 @@ local function watchPlayer(player: Player)
 			end
 		end)
 	)
-end
-
-local function roundPhase(): string?
-	local phase = Workspace:GetAttribute("RoundPhase")
-	return if typeof(phase) == "string" then phase else nil
 end
 
 function FxController.onCardPicked(payload: Types.CardPickedPayload)
@@ -200,7 +276,14 @@ local function prepare()
 		return -- stopped (and maybe started again) meanwhile
 	end
 	local images = CombatFx.Images
-	stopWarm = VfxWarm.start(playerGui, { HitFeedback.BADGE_IMAGE }, { images.Burst, images.Spark, images.HeadStar })
+	local jelly = LauncherFx.Images
+	local sprites = { images.Burst, images.Spark, images.HeadStar, jelly.Spark, jelly.Flash }
+	stopWarm = VfxWarm.start(playerGui, { HitFeedback.BADGE_IMAGE }, sprites)
+end
+
+local function clearHurt()
+	HurtFlash.clear()
+	HitSide.clear()
 end
 
 function FxController.start()
@@ -228,17 +311,24 @@ function FxController.start()
 			end
 		end),
 		Remotes.CurseState.OnClientEvent:Connect(FxController.onCurseState),
+		Remotes.LauncherFired.OnClientEvent:Connect(function(payload)
+			LauncherFx.onFired(payload)
+		end),
+		Remotes.RoundState.OnClientEvent:Connect(LauncherFx.onRoundState),
 		Remotes.CardPicked.OnClientEvent:Connect(FxController.onCardPicked),
 		Workspace:GetAttributeChangedSignal("RoundPhase"):Connect(function()
 			CardFxModel.phase(waiting, roundPhase(), os.clock())
+			syncShield()
 		end),
+		Players.LocalPlayer:GetAttributeChangedSignal("Shield"):Connect(onShield),
+		Players.LocalPlayer:GetAttributeChangedSignal("Spectating"):Connect(syncShield),
 		Players.PlayerAdded:Connect(watchPlayer),
 		Players.PlayerRemoving:Connect(function(player)
 			dropCards(player.UserId)
 		end),
-		-- The red edge never carries over into a new phase or onto the player you watch.
-		Remotes.RoundState.OnClientEvent:Connect(HurtFlash.clear),
-		Players.LocalPlayer:GetAttributeChangedSignal("Spectating"):Connect(HurtFlash.clear),
+		-- What a hit left on screen never carries over into a new phase or onto the player you watch.
+		Remotes.RoundState.OnClientEvent:Connect(clearHurt),
+		Players.LocalPlayer:GetAttributeChangedSignal("Spectating"):Connect(clearHurt),
 	}
 	for _, player in Players:GetPlayers() do
 		watchPlayer(player)
@@ -247,6 +337,7 @@ function FxController.start()
 		task.spawn(onBody, id, model)
 	end)
 	Callouts.start()
+	LauncherFx.start()
 	Sfx.preload()
 	MelonHead.start()
 	task.spawn(prepare)
@@ -265,9 +356,14 @@ function FxController.stop()
 	CombatFx.reset()
 	PistolFx.reset()
 	HitFeedback.stop()
-	HurtFlash.clear()
+	clearHurt()
+	local body = Players.LocalPlayer.Character
+	if body then
+		ShieldPopFx.clear(body)
+	end
 	MelonHead.stop()
 	CurseFx.stop()
+	LauncherFx.stop()
 	CardFx.stop()
 	CardActiveFx.stop()
 	CardFxModel.clear(cards)

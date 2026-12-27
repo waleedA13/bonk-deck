@@ -53,6 +53,21 @@ describe("TouchControls.showFor", function()
 	end)
 end)
 
+describe("TouchControls.idle", function()
+	it("is on while a card pick is open, also for the player who won the round and never watches anyone", function()
+		local player, playerGui = Instance.new("Folder"), Instance.new("Folder")
+		expect(TouchControls.idle(player, playerGui)).toBe(false) -- no draft screen yet
+		local draft = Instance.new("ScreenGui")
+		draft.Name = "Draft"
+		draft.Parent = playerGui
+		expect(TouchControls.idle(player, playerGui)).toBe(true)
+		draft.Enabled = false -- picked
+		expect(TouchControls.idle(player, playerGui)).toBe(false)
+		player:SetAttribute("Spectating", true)
+		expect(TouchControls.idle(player, playerGui)).toBe(true)
+	end)
+end)
+
 describe("TouchControls.roundButton", function()
 	local function parts(text: string): (TextButton, Frame, TextLabel)
 		local button = TouchControls.roundButton("Dodge", Instance.new("Frame"), text, UiStyle.Colors.Curse, 4)
@@ -91,6 +106,26 @@ describe("TouchControls.roundButton", function()
 	it("leaves the swap button's face free for its picture", function()
 		local _, _, word = parts("")
 		expect(word).toBeNil()
+	end)
+end)
+
+describe("TouchControls.showCharges", function()
+	it("puts the charges on DODGE and dims it only when none is left", function()
+		local folder = Instance.new("Folder")
+		local player = Instance.new("Folder") -- stands in for the Player: only its attributes are read
+		local button = TouchControls.roundButton("Dodge", folder, "DODGE", Color3.new(0, 1, 0))
+		local face = button:FindFirstChild("Face") :: Frame
+		TouchControls.showCharges(button, player)
+		expect(face:FindFirstChild("DodgePips")).never.toBeNil()
+		expect(face.BackgroundTransparency).toBe(0) -- before the server has said anything
+		player:SetAttribute("DodgeCharges", 0)
+		task.wait()
+		expect(face.BackgroundTransparency > 0).toBe(true)
+		player:SetAttribute("DodgeCharges", 1)
+		task.wait()
+		expect(face.BackgroundTransparency).toBe(0)
+		folder:Destroy()
+		player:Destroy()
 	end)
 end)
 

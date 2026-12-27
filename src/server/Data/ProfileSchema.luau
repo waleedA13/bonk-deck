@@ -39,6 +39,10 @@ export type PlayerData = {
 	-- The skin the player picked (#182): a skin id, or "" for no pick yet (then they wear the DefaultSkin). SkinService
 	-- checks it is still a skin they own first.
 	equippedSkin: string,
+	-- A match has paid this account (#330). While false, the next match the player takes part in pays them even
+	-- against bots only, and adds RewardConfig.FirstMatchPacks. DataService.awardMatch sets it in the same step as the
+	-- grant, so one save holds both.
+	firstMatchPaid: boolean,
 }
 
 -- One migration step: changes `data` in place from schema N to N + 1. Must not yield.
@@ -100,6 +104,14 @@ local MIGRATIONS: { Migration } = {
 			end
 		end
 	end,
+	-- 4 -> 5 (#330): whether a match has paid this account. Only match pay gives XP and nothing takes it away, so XP or
+	-- a level above 1 means yes. A bad level or XP is left for validate to refuse.
+	function(data)
+		if data.firstMatchPaid == nil then
+			local level, xp = data.level, data.xp
+			data.firstMatchPaid = (type(level) == "number" and level > 1) or (type(xp) == "number" and xp > 0)
+		end
+	end,
 }
 
 ProfileSchema.CURRENT = #MIGRATIONS + 1
@@ -121,6 +133,7 @@ local function newTemplate(): PlayerData
 		packs = 0,
 		packPity = 0,
 		equippedSkin = "", -- added by #182 with no schema step: older saves get "" on their next load
+		firstMatchPaid = false,
 	}
 end
 
@@ -252,6 +265,9 @@ local function validate(data: { [string]: any }): string?
 	end
 	if not ProfileSchema.isSkinId(data.equippedSkin, true) then
 		return "equippedSkin is not a skin id"
+	end
+	if type(data.firstMatchPaid) ~= "boolean" then
+		return "firstMatchPaid is not a boolean"
 	end
 	return deckProblem(data.decks)
 end

@@ -8,6 +8,7 @@ local CalloutRules = require(StarterPlayer.StarterPlayerScripts.Client.ui.Callou
 local CardBarModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.CardBar.CardBarModel)
 local DraftModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.Draft.DraftModel)
 local HudModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.HudModel)
+local TouchLayout = require(StarterPlayer.StarterPlayerScripts.Client.Input.TouchLayout)
 local MapVoteScreen = require(StarterPlayer.StarterPlayerScripts.Client.ui.MapVote.MapVoteScreen)
 
 local describe = JestGlobals.describe
@@ -127,25 +128,17 @@ describe("CalloutRules.seconds", function()
 end)
 
 describe("CalloutRules.givesWay", function()
-	it("lets only the match win replace what is up: the map vote opens with it and covers it", function()
+	it("lets only the match win replace what is up: the match is over", function()
 		for event in CalloutRules.PRIORITY do
 			expect(`{event}: {CalloutRules.givesWay(event)}`).toBe(`{event}: {event == "MatchWin"}`)
 		end
 	end)
 end)
 
-describe("CalloutRules.layer", function()
-	it("puts the match win over the map vote, which opens with it, and under the main menu", function()
-		expect(CalloutRules.layer("MatchWin")).toBeGreaterThan(MapVoteScreen.LAYER)
-		expect(CalloutRules.layer("MatchWin")).toBeLessThan(20) -- MainMenu's
-	end)
-
-	it("keeps every other callout over the spectating bar, under a vote, a draft and a menu", function()
-		for event in CalloutRules.PRIORITY do
-			if event ~= "MatchWin" then
-				expect(`{event}: {CalloutRules.layer(event)}`).toBe(`{event}: 12`) -- the bar (Spectate) is on 11
-			end
-		end
+describe("CalloutRules.LAYER", function()
+	it("is over the spectating bar, and under the awards and the map vote with their backdrops", function()
+		expect(CalloutRules.LAYER).toBeGreaterThan(11) -- the bar (Spectate)
+		expect(CalloutRules.LAYER).toBeLessThan(MapVoteScreen.LAYER - 1) -- the awards are on the same two layers
 	end)
 end)
 
@@ -194,12 +187,10 @@ describe("CalloutRules.place", function()
 			local area = screen.size - Vector2.new(0, BAR)
 			local fit, crosshair = HudModel.scale(area), screen.size.Y / 2 - BAR
 			for event in CalloutRules.PRIORITY do
-				if event ~= "MatchWin" then -- the vote covers the crosshair by then
-					local _, _, y = CalloutRules.place(event, fit, crosshair)
-					local bottom = y.Offset + CalloutRules.STICKER_HEIGHT * fit * CalloutRules.POP
-					local clear = y.Offset >= crosshair + CalloutRules.CROSSHAIR_CLEAR or bottom < crosshair
-					expect(`{screen.name} {event}: {clear}`).toBe(`{screen.name} {event}: true`)
-				end
+				local _, _, y = CalloutRules.place(event, fit, crosshair)
+				local bottom = y.Offset + CalloutRules.STICKER_HEIGHT * fit * CalloutRules.POP
+				local clear = y.Offset >= crosshair + CalloutRules.CROSSHAIR_CLEAR or bottom < crosshair
+				expect(`{screen.name} {event}: {clear}`).toBe(`{screen.name} {event}: true`)
 			end
 		end
 	end)
@@ -208,24 +199,6 @@ describe("CalloutRules.place", function()
 		for _, crosshair in { 138.5, 129.5, 121.25 } do
 			local _, _, y = CalloutRules.place("RoundStart", 0.75, crosshair)
 			expect(y.Offset).toBe(math.ceil(crosshair + CalloutRules.CROSSHAIR_CLEAR))
-		end
-	end)
-
-	it("puts the match win right of the map vote's countdown, clear of the title and both map cards", function()
-		local screens = table.clone(SCREENS)
-		table.insert(screens, { name = "4K", size = Vector2.new(3840, 2160), phone = false })
-		table.insert(screens, { name = "smallest phone", size = Vector2.new(568, 320), phone = true })
-		for _, screen in screens do
-			local area = screen.size - Vector2.new(0, BAR)
-			local fit = HudModel.scale(area)
-			local anchor, x, y = CalloutRules.place("MatchWin", fit, screen.size.Y / 2 - BAR)
-			local top = y.Scale * area.Y + y.Offset
-			expect(anchor).toBe(0)
-			-- MapVoteScreen: the Timer's circle is 0.12 of the height, 7 px is its outline and the pop-up's. The title's
-			-- words end at about 0.115 and the tilted cards start at 0.2427; on a phone the outlines may touch the card.
-			expect(x).toBeGreaterThan(0.06 * area.Y + 7)
-			expect(top).toBeGreaterThan(0.115 * area.Y)
-			expect(top + CalloutRules.STICKER_HEIGHT * fit).toBeLessThan(0.2427 * area.Y)
 		end
 	end)
 
@@ -256,29 +229,25 @@ describe("CalloutRules.place", function()
 				local _, _, hand = CardBarModel.layout(CardBarModel.MAX_SHOWN + 1, 1, area)
 				local handEnds = CardBarModel.MARGIN + hand.position.X + hand.size.X
 				for event in CalloutRules.PRIORITY do
-					if event ~= "MatchWin" then
-						local anchor, x = CalloutRules.place(event, HudModel.scale(area), screen.size.Y / 2 - BAR, true)
-						expect(anchor).toBe(0)
-						expect(area.X / 2 + x).toBeGreaterThanOrEqual(handEnds - 0.01)
-					end
+					local anchor, x = CalloutRules.place(event, HudModel.scale(area), screen.size.Y / 2 - BAR, true)
+					expect(anchor).toBe(0)
+					expect(area.X / 2 + x).toBeGreaterThanOrEqual(handEnds - 0.01)
 				end
 			end
 		end
 	end)
 
 	it("centres everything else, and everything on a screen with room under the round pill", function()
-		local beside = { RoundWin = true, RoundNoWinner = true, LeaderDown = true, MatchWin = true }
+		local beside = { RoundWin = true, RoundNoWinner = true, LeaderDown = true }
 		for event in CalloutRules.PRIORITY do
 			if not beside[event] then
 				local anchor, x = CalloutRules.place(event, 0.75, 138)
 				expect(`{event}: {anchor}, {x}`).toBe(`{event}: 0.5, 0`)
 			end
 			-- math.huge: no camera yet
-			if event ~= "MatchWin" then
-				local anchor, x, y = CalloutRules.place(event, 1, math.huge)
-				expect(`{event}: {anchor}, {x}`).toBe(`{event}: 0.5, 0`)
-				expect(y).toEqual(UDim.new(0, HudModel.Sizes.Margin + HudModel.Sizes.Pill.Y + 6))
-			end
+			local anchor, x, y = CalloutRules.place(event, 1, math.huge)
+			expect(`{event}: {anchor}, {x}`).toBe(`{event}: 0.5, 0`)
+			expect(y).toEqual(UDim.new(0, HudModel.Sizes.Margin + HudModel.Sizes.Pill.Y + 6))
 		end
 	end)
 end)
@@ -292,6 +261,42 @@ describe("CalloutRules.slide", function()
 		local x = CalloutRules.slide(-34, 405, 333)
 		expect(x).toBeLessThan(-34)
 		expect(x + 405).toBe(333 - CalloutRules.EDGE)
+	end)
+end)
+
+describe("CalloutRules.room", function()
+	local PHONES = { Vector2.new(568, 262), Vector2.new(667, 317), Vector2.new(705, 280), Vector2.new(750, 323) }
+	local NONE = { left = 0, top = 0, right = 0, bottom = 0 }
+
+	it("ends a long line before the thumb buttons beside it", function()
+		for _, area in PHONES do
+			local fit, half = HudModel.scale(area), area.X / 2
+			local buttons = {}
+			for name, button in TouchLayout.compute(area, NONE) do
+				if name ~= "Settings" then
+					local reach = Vector2.new(button.size, button.size) / 2
+					table.insert(buttons, Rect.new(button.center - reach, button.center + reach))
+				end
+			end
+			local width = 385 * fit -- the longest line, on a Galaxy A06 in Studio
+			for _, event in { "LeaderDown", "LeaderCursed" } do -- starts beside the draft cards, and centred
+				local anchor, x, y = CalloutRules.place(event, fit, area.Y / 2 - 18)
+				local bottom = y.Offset + CalloutRules.STICKER_HEIGHT * fit * CalloutRules.POP
+				local room = CalloutRules.room(half, buttons, y.Offset, bottom)
+				local right = half + CalloutRules.slide(x, width * (1 - anchor), room) + width * (1 - anchor)
+				expect(right - width).toBeGreaterThan(0)
+				for _, button in buttons do
+					local covers = button.Min.X < right and button.Min.Y < bottom and button.Max.Y > y.Offset
+					expect(`{area} {event}: covers {covers}`).toBe(`{area} {event}: covers false`)
+				end
+			end
+		end
+	end)
+
+	it("is the whole half of the screen without buttons, or with ones above and below the line", function()
+		expect(CalloutRules.room(335, {}, 180, 215)).toBe(335)
+		local clear = { Rect.new(400, 100, 450, 180), Rect.new(400, 215, 450, 260) }
+		expect(CalloutRules.room(335, clear, 180, 215)).toBe(335)
 	end)
 end)
 

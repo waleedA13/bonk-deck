@@ -7,6 +7,7 @@
 -- Spec: tests/unit/shared/Cards/CardText.spec.luau
 
 local CardTypes = require(script.Parent.CardTypes)
+local Config = require(script.Parent.Parent.Config)
 local Stacking = require(script.Parent.Stacking)
 local WeaponConfig = require(script.Parent.Parent.Weapons.WeaponConfig)
 
@@ -19,10 +20,11 @@ local WORDS = table.freeze({
 		FireRate = "fire rate",
 		MagSize = "ammo",
 		ReloadTime = "reload time",
-		ProjectileSpeed = "projectile speed",
 	}),
 	drops = table.freeze({ BananaPeel = "banana peel" }),
 	marks = table.freeze({ SauceTrail = "leaves a sauce trail" }),
+	leader = "the Leader",
+	target = "the target",
 	nothing = "No extra effect from another copy",
 	-- #177: "Weapon: 20 damage, 4 shots/s, 12 ammo". No name: it is the card's title, and repeating it didn't fit the box.
 	weapon = "Weapon",
@@ -30,6 +32,8 @@ local WORDS = table.freeze({
 	weaponRate = "shots/s",
 	weaponAmmo = "ammo",
 	weaponLastShot = "last shot",
+	weaponFar = "damage past", -- #310: "40% damage past 90 studs"
+	studs = "studs",
 	healWaits = table.freeze({ Moving = "standing still", Shooting = "without shooting" }),
 })
 
@@ -56,8 +60,22 @@ local function statPhrase(stat: CardTypes.StatName, isMul: boolean, change: numb
 	return `{amount} {WORDS.stats[stat]}`
 end
 
+local CardText = {}
+
+-- Who a Curse is on: a picked one is on the Leader, one thrown from the hand on any player (#106).
+function CardText.cursed(handsOn: boolean): string
+	return if handsOn then WORDS.target else WORDS.leader
+end
+
 local function curseLine(effect: CardTypes.CurseEffect): string
-	local markWords = if effect.mark then WORDS.marks[effect.mark] else nil
+	local who = CardText.cursed(Config.Hands.Enabled)
+	local looks: { string } = {}
+	if effect.mark then
+		table.insert(looks, `{who} {WORDS.marks[effect.mark]}`)
+	end
+	if effect.headScale then
+		table.insert(looks, `{who}'s head is {number(effect.headScale)}x as big`)
+	end
 	local statPart: string? = nil
 	if effect.stat then
 		local isMul = effect.mul ~= nil
@@ -65,17 +83,27 @@ local function curseLine(effect: CardTypes.CurseEffect): string
 		local phrase = statPhrase(effect.stat, isMul, change)
 		if effect.uses then
 			local reloads = if effect.uses == 1 then "reload" else `{number(effect.uses)} reloads`
-			statPart = `{phrase} on the Leader's next {reloads}`
+			statPart = `{phrase} on {who}'s next {reloads}`
 		else
-			statPart = `{phrase} on the Leader for {number(effect.seconds :: number)} s`
+			statPart = `{phrase} on {who} for {number(effect.seconds :: number)} s`
 		end
 	end
-	if statPart and markWords then
-		return `{statPart}, and the Leader {markWords}`
-	elseif statPart then
-		return statPart
+	local look = table.concat(looks, " and ")
+	if statPart then
+		return if look == "" then statPart else `{statPart}, and {look}`
 	end
-	return `{number(effect.seconds :: number)} s: the Leader {markWords}`
+	return `{number(effect.seconds :: number)} s: {look}`
+end
+
+-- "40% damage past 90 studs" (#310): how weak a weapon gets far away, and from where; nil for one that never does. On the
+-- weapon's card, and in the Practice Range, since the starter pistol has no card.
+function CardText.farLine(weaponId: string): string?
+	local stats = WeaponConfig.Weapons[weaponId]
+	local falloff = stats and stats.falloff
+	if not falloff then
+		return nil
+	end
+	return `{percent(falloff.share)} {WORDS.weaponFar} {number(falloff.far)} {WORDS.studs}`
 end
 
 -- "Weapon: 35 damage, 0.8 shots/s, 4 ammo, last shot x2": the weapon's own base numbers (Vee),
@@ -92,6 +120,10 @@ local function weaponLine(effect: CardTypes.WeaponEffect): string
 	}
 	if stats.lastShotMultiplier > 1 then
 		table.insert(parts, `{WORDS.weaponLastShot} x{number(stats.lastShotMultiplier)}`)
+	end
+	local far = CardText.farLine(effect.weapon)
+	if far then
+		table.insert(parts, far)
 	end
 	return `{WORDS.weapon}: {table.concat(parts, ", ")}`
 end
@@ -128,11 +160,13 @@ local function effectPhrase(effect: CardTypes.Effect, copy: number): string?
 		return `+{percent(gain)} damage and move speed per round behind, max +{percent(effect.maxBonus)}`
 	elseif effect.kind == "glide" then
 		return `-{percent(gain)} fall speed while you hold jump`
+	elseif effect.kind == "farDamage" then
+		return `+{percent(gain)} damage to players more than {number(effect.beyond)} {WORDS.studs} away`
+	elseif effect.kind == "bounce" then
+		return `+{number(gain)} wall bounce{if gain == 1 then "" else "s"} for your shots`
 	end
 	return nil
 end
-
-local CardText = {}
 
 -- The card's effect line for its `copy`th copy (default 1, the line on the card).
 function CardText.effectLine(card: CardTypes.Card, copy: number?): string
@@ -159,6 +193,7 @@ function CardText.isHalfValue(card: CardTypes.Card, copy: number): boolean
 			or effect.kind == "streak"
 			or effect.kind == "heal"
 			or effect.kind == "lastTwo"
+			or effect.kind == "farDamage"
 		then
 			return true
 		end

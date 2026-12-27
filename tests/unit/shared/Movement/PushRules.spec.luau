@@ -53,4 +53,81 @@ describe("PushRules.stopsHolding", function()
 	end)
 end)
 
+describe("PushRules.airSeconds", function()
+	it("is the time up to the apex and down again", function()
+		-- 14 studs up and down under Roblox gravity, the trampoline's and the toaster's flight
+		expect(math.abs(PushRules.airSeconds(17, 3, 3, G) - 2 * math.sqrt(2 * 14 / G)) < 1e-6).toBe(true)
+	end)
+
+	it("is longer when it lands lower, and only the fall when it starts at the apex", function()
+		expect(PushRules.airSeconds(17, 3, 0, G) > PushRules.airSeconds(17, 3, 3, G)).toBe(true)
+		expect(math.abs(PushRules.airSeconds(17, 17, 3, G) - math.sqrt(2 * 14 / G)) < 1e-6).toBe(true)
+	end)
+end)
+
+describe("PushRules.aim", function()
+	it("gives the flat way and the speed that lands on the spot", function()
+		local root, spot = Vector3.new(19.5, 3, -28), Vector3.new(9, 0, 6.5)
+		local direction, speed = PushRules.aim(root, spot, 17, G)
+		assert(direction, "no direction")
+		expect(direction.Y).toBe(0)
+		local landed = root + direction * speed * PushRules.airSeconds(17, 3, P.StandHeight, G)
+		expect(math.abs(landed.X - spot.X) < 1e-3 and math.abs(landed.Z - spot.Z) < 1e-3).toBe(true)
+	end)
+
+	it("goes straight up when it already stands on the spot", function()
+		local direction, speed = PushRules.aim(Vector3.new(9, 3, 6.5), Vector3.new(9, 0, 6.5), 17, G)
+		expect(direction).toBeNil()
+		expect(speed).toBe(0)
+	end)
+end)
+
+describe("PushRules.standsOn", function()
+	local PAD = CFrame.new(20, 5, -28) * CFrame.Angles(0, math.rad(90), 0)
+
+	it("is the square round the pad, at standing height", function()
+		local standing = PAD.Position + Vector3.new(0, P.StandHeight, 0)
+		expect(PushRules.standsOn(PAD, 8, standing)).toBe(true)
+		expect(PushRules.standsOn(PAD, 8, standing + Vector3.new(3.9, 0, -3.9))).toBe(true)
+		expect(PushRules.standsOn(PAD, 8, standing + Vector3.new(4.1, 0, 0))).toBe(false)
+		expect(PushRules.standsOn(PAD, 8, standing + Vector3.new(0, 0, 4.1))).toBe(false)
+	end)
+
+	it("turns with the pad", function()
+		local turned = CFrame.new(PAD.Position) * CFrame.Angles(0, math.rad(45), 0)
+		local standing = PAD.Position + Vector3.new(0, P.StandHeight, 0)
+		expect(PushRules.standsOn(turned, 8, standing + Vector3.new(5, 0, 0))).toBe(true) -- out by a corner
+		expect(PushRules.standsOn(turned, 8, standing + Vector3.new(3.9, 0, 3.9))).toBe(false)
+	end)
+
+	it("forgives other hip heights, but a jump has left it", function()
+		local standing = PAD.Position + Vector3.new(0, P.StandHeight, 0)
+		expect(PushRules.standsOn(PAD, 8, standing + Vector3.new(0, 1, 0))).toBe(true)
+		expect(PushRules.standsOn(PAD, 8, standing + Vector3.new(0, 3, 0))).toBe(false)
+	end)
+end)
+
+describe("PushRules.landed", function()
+	it("is any state on something solid or in water, once the body had time to leave the ground", function()
+		for _, state in { "Landed", "Running", "Climbing", "Swimming" } do
+			expect(PushRules.landed((Enum.HumanoidStateType :: any)[state], P.GraceSeconds + 0.01)).toBe(true)
+			expect(PushRules.landed((Enum.HumanoidStateType :: any)[state], P.GraceSeconds / 2)).toBe(false)
+		end
+	end)
+
+	it("is never true in the air", function()
+		expect(PushRules.landed(Enum.HumanoidStateType.Freefall, 1)).toBe(false)
+		expect(PushRules.landed(Enum.HumanoidStateType.Jumping, 1)).toBe(false)
+	end)
+end)
+
+describe("PushRules.arrived", function()
+	it("is true once the body is level with the spot or past it, whatever its height", function()
+		local spot = Vector3.new(10, 0, 0)
+		expect(PushRules.arrived(Vector3.new(9.5, 3, 0), spot, Vector3.xAxis)).toBe(false)
+		expect(PushRules.arrived(Vector3.new(10, 9, 2), spot, Vector3.xAxis)).toBe(true)
+		expect(PushRules.arrived(Vector3.new(14, 3, 0), spot, Vector3.xAxis)).toBe(true)
+	end)
+end)
+
 return nil

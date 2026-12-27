@@ -28,7 +28,7 @@ require(script.ui.Draft.DraftPreview).start()
 require(script.ui.CardBar.HandClient).start(
 	Config.Hands.Enabled and not require(script.ui.Draft.DraftPreview).enabled()
 )
--- The next-map vote on the match end screen (#129), drawn from #128's events.
+-- The next-map vote after the awards (#129), drawn from #128's events.
 require(script.ui.MapVote.MapVoteController).start()
 
 -- Confetti knockouts and the spectator camera (#19), after CardIcons: its bar shows the watched player's cards.
@@ -58,6 +58,8 @@ require(script.Movement.SpinController).start()
 require(script.Movement.GlideController).start()
 -- Pushes from map pieces (#101): the server decides them, this client moves its own body.
 require(script.Movement.PushController).start()
+-- The Kitchen's spinning plate (#244): turns it from the server clock and lets it carry this body.
+require(script.Movement.PlateController).start()
 -- Skin picker (#30): the main menu mounts it; SkinPickerPreview shows it alone in Studio when asked to.
 require(script.ui.SkinPicker.SkinPickerController).start()
 -- The held weapon in first person and its motion (#82).

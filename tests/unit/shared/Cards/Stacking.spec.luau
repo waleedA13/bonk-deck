@@ -106,6 +106,22 @@ describe("Stacking.wouldAddNothing", function()
 		expect(Stacking.gain(finale.effects[1], 3)).toBeCloseTo(0.175, 6)
 	end)
 
+	it("adds up a far damage bonus (#310): full for 2 copies, half from the 3rd", function()
+		local rocket = upgrade({ { kind = "farDamage", bonus = 0.45, beyond = 70 } })
+		expect(Stacking.gain(rocket.effects[1], 2)).toBeCloseTo(0.45, 6)
+		expect(Stacking.gain(rocket.effects[1], 3)).toBeCloseTo(0.225, 6)
+		expect(Stacking.wouldAddNothing(rocket, 5)).toBe(false)
+	end)
+
+	it("counts only the first 2 copies of a bounce card (#206)", function()
+		local bouncy = upgrade({ { kind = "bounce", wallBounces = 1 } })
+		for copy, walls in { 1, 1, 0, 0, 0 } do
+			expect(`{copy}: {Stacking.gain(bouncy.effects[1], copy)}`).toBe(`{copy}: {walls}`)
+		end
+		expect(Stacking.wouldAddNothing(bouncy, 1)).toBe(false)
+		expect(Stacking.wouldAddNothing(bouncy, 2)).toBe(true)
+	end)
+
 	it("counts only the 1st copy of an underdog card (#205)", function()
 		local arc = upgrade({ { kind = "underdog", bonus = 0.15, maxBonus = 0.3 } })
 		expect(Stacking.gain(arc.effects[1], 1)).toBeCloseTo(0.15, 6)

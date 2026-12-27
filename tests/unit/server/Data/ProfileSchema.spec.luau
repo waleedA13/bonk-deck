@@ -32,7 +32,7 @@ end
 describe("ProfileSchema.template", function()
 	it("starts a new player at level 1 with nothing earned, Meme Mode on and the warm-up not seen", function()
 		expect(ProfileSchema.template()).toEqual({
-			schema = 4,
+			schema = 5,
 			level = 1,
 			xp = 0,
 			brainCells = 0,
@@ -44,8 +44,9 @@ describe("ProfileSchema.template", function()
 			packs = 0,
 			packPity = 0,
 			equippedSkin = "",
+			firstMatchPaid = false,
 		})
-		expect(ProfileSchema.CURRENT).toBe(4)
+		expect(ProfileSchema.CURRENT).toBe(5)
 	end)
 
 	it("hands every player their own copy, nested tables included", function()
@@ -140,7 +141,7 @@ describe("ProfileSchema.prepare", function()
 		local ok, data = ProfileSchema.prepare({ schema = 1, level = 4, xp = 30, brainCells = 120, cosmetics = {} })
 		expect(ok).toBe(true)
 		expect(data).toEqual({
-			schema = 4,
+			schema = 5,
 			level = 4,
 			xp = 30,
 			brainCells = 120,
@@ -152,6 +153,7 @@ describe("ProfileSchema.prepare", function()
 			packs = 3, -- one pack for each level gained before packs existed (#107)
 			packPity = 0,
 			equippedSkin = "", -- no pick yet (#182)
+			firstMatchPaid = true, -- level 4: a match was paid before (#330)
 		})
 		local ok2, data2 = ProfileSchema.prepare({ schema = 1, settings = { memeMode = false } })
 		expect(ok2).toBe(true)
@@ -415,7 +417,7 @@ describe("ProfileSchema weapon cards in older saves (#177)", function()
 		local ok, result = ProfileSchema.prepare(raw)
 		expect(ok).toBe(true)
 		local data = result :: ProfileSchema.PlayerData
-		expect(data.schema).toBe(4)
+		expect(data.schema).toBe(ProfileSchema.CURRENT)
 		expect(data.ownedCards.ChickenBlaster).toEqual({ level = 1, dupes = 0 })
 		expect(data.ownedCards.NoodleSniper).toEqual({ level = 1, dupes = 0 })
 		expect(data.ownedCards.Zoomies).toEqual({ level = 4, dupes = 3 })
@@ -509,10 +511,6 @@ describe("ProfileSchema equipped skin (#182)", function()
 		expect((result :: ProfileSchema.PlayerData).equippedSkin).toBe("CapyBaraBa")
 	end)
 
-	it("needs no schema step of its own: schema 4 is the weapon cards' step (#177)", function()
-		expect(ProfileSchema.CURRENT).toBe(4)
-	end)
-
 	it("survives a server that doesn't know the field, so a rollback can't drop the pick", function()
 		local raw = { schema = 3, level = 2, equippedSkin = "CapyBaraBa" }
 		local knowsSchema3: { ProfileSchema.Migration } = { function() end, function() end }
@@ -525,6 +523,53 @@ describe("ProfileSchema equipped skin (#182)", function()
 		local bad: { any } = { 5, true, {}, string.rep("a", 65), "\255" }
 		for i, value in bad do
 			local raw = { schema = 3, equippedSkin = value }
+			local ok, _, kind = ProfileSchema.prepare(raw)
+			expect(`{i} ok={ok} kind={kind}`).toBe(`{i} ok=false kind=invalid`)
+		end
+	end)
+end)
+
+describe("ProfileSchema first match paid (#330)", function()
+	-- XP comes only from match pay and is never taken away, so XP or a level above 1 means a match was paid before.
+	local function paidAfter(raw: { [string]: any }): boolean
+		local before = ProfileSchema.copy(raw)
+		local ok, result = ProfileSchema.prepare(raw)
+		expect(ok).toBe(true)
+		expect(raw).toEqual(before) -- prepare never changes what ProfileStore loaded
+		return (result :: ProfileSchema.PlayerData).firstMatchPaid
+	end
+
+	it("marks every older save that was already paid for a match, so it can't collect a second first match", function()
+		for _, schema in { 1, 2, 3, 4 } do
+			expect(paidAfter({ schema = schema, level = 1, xp = 70 })).toBe(true)
+			expect(paidAfter({ schema = schema, level = 3, xp = 0 })).toBe(true)
+		end
+		expect(paidAfter({ level = 2 })).toBe(true) -- a save from before the schema field
+	end)
+
+	it("leaves the first match open for an older save no match ever paid", function()
+		for _, schema in { 1, 2, 3, 4 } do
+			expect(paidAfter({ schema = schema, level = 1, xp = 0 })).toBe(false)
+		end
+		-- seenWarmup is no sign of pay: a Practice Range visit sets it too
+		expect(paidAfter({ schema = 4, level = 1, xp = 0, seenWarmup = true })).toBe(false)
+		expect(paidAfter({})).toBe(false)
+	end)
+
+	it("keeps the mark of a current save as it is", function()
+		expect(paidAfter({ schema = 5, level = 1, xp = 0, firstMatchPaid = true })).toBe(true)
+		expect(paidAfter({ schema = 5, level = 1, xp = 0, firstMatchPaid = false })).toBe(false)
+	end)
+
+	it("refuses a mark that isn't a boolean, and a bad level or XP, instead of overwriting them", function()
+		local bad: { { [string]: any } } = {
+			{ schema = 5, firstMatchPaid = "yes" },
+			{ schema = 5, firstMatchPaid = 1 },
+			{ schema = 4, xp = "70" },
+			{ schema = 4, xp = 0 / 0 },
+			{ schema = 4, level = {} },
+		}
+		for i, raw in bad do
 			local ok, _, kind = ProfileSchema.prepare(raw)
 			expect(`{i} ok={ok} kind={kind}`).toBe(`{i} ok=false kind=invalid`)
 		end

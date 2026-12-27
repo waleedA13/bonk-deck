@@ -5,7 +5,7 @@
 -- move speed is +21.6% at level 5.
 -- What grows: stat changes (the change, not the stat: x1.2 becomes x1.216, x0.8 becomes x0.784, +25 becomes +27),
 -- heals (a healing card's rate, never its wait), shields, the slow fall's share (x0.25 fall speed becomes
--- x0.19), and the streak, last two and underdog bonuses with their maxes. What doesn't: whole air jumps (2% of a jump is no jump), the banana spin (more
+-- x0.19), the far damage bonus (never its distance), and the streak, last two and underdog bonuses with their maxes. What doesn't: whole air jumps and wall bounces (2% of a jump is no jump), the banana spin (more
 -- control loss on other players is not an upgrade we want) and Curses (they hit other players).
 -- Pure and shared: the server builds with it (CardBuild), the UI can show a levelled card's numbers.
 -- Spec: tests/unit/shared/Cards/CardLevels.spec.luau
@@ -69,6 +69,9 @@ function CardLevels.effect(effect: CardTypes.Effect, level: number): CardTypes.E
 		return { kind = "underdog", bonus = underdog.bonus * s, maxBonus = underdog.maxBonus * s }
 	elseif effect.kind == "glide" then
 		return { kind = "glide", fallSpeedCut = (effect :: CardTypes.GlideEffect).fallSpeedCut * s }
+	elseif effect.kind == "farDamage" then
+		local far = effect :: CardTypes.FarDamageEffect
+		return { kind = "farDamage", bonus = far.bonus * s, beyond = far.beyond }
 	end
 	return effect
 end

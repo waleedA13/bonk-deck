@@ -247,6 +247,39 @@ describe("underdog handler (#205)", function()
 	end)
 end)
 
+describe("farDamage handler (#310)", function()
+	local ROCKET = upgrade("Rocket", { { kind = "farDamage", bonus = 0.45, beyond = 70 } })
+
+	it("is x1 with no card, and up to and at the card's distance", function()
+		expect(CardBuild.farDamageMultiplier(CardBuild.new({}), 200)).toBe(1)
+		for _, studs in { 0, 30, 70 } do
+			expect(CardBuild.farDamageMultiplier(CardBuild.new({ ROCKET }), studs)).toBe(1)
+		end
+	end)
+
+	it("counts past it, adds up copies with the soft cap, and grows with the level", function()
+		expect(CardBuild.farDamageMultiplier(CardBuild.new({ ROCKET }), 70.01)).toBeCloseTo(1.45, 6)
+		expect(CardBuild.farDamageMultiplier(CardBuild.new(copies(ROCKET, 2)), 120)).toBeCloseTo(1.9, 6)
+		expect(CardBuild.farDamageMultiplier(CardBuild.new(copies(ROCKET, 3)), 120)).toBeCloseTo(2.125, 6)
+		expect(CardBuild.farDamageMultiplier(CardBuild.new({ ROCKET }, { Rocket = 5 }), 120)).toBeCloseTo(1.486, 6)
+	end)
+end)
+
+describe("bounce handler (#206)", function()
+	local BOUNCY = upgrade("Bouncy", { { kind = "bounce", wallBounces = 1 } })
+
+	it("turns a shot off no wall with no card, 1 with one copy, and 2 with more", function()
+		expect(CardBuild.wallBounces(CardBuild.new({}))).toBe(0)
+		for count, walls in { 1, 2, 2, 2 } do
+			expect(`{count}: {CardBuild.wallBounces(CardBuild.new(copies(BOUNCY, count)))}`).toBe(`{count}: {walls}`)
+		end
+	end)
+
+	it("doesn't grow with the level", function()
+		expect(CardBuild.wallBounces(CardBuild.new(copies(BOUNCY, 2), { Bouncy = 5 }))).toBe(2)
+	end)
+end)
+
 describe("glide handler (#205)", function()
 	local FEATHER = upgrade("Feather", { { kind = "glide", fallSpeedCut = 0.75 } })
 

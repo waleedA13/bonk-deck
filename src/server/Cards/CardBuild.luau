@@ -4,7 +4,7 @@
 -- skipped here: they hit the Leader through Curse.luau.
 -- Stacking: every copy of a card adds its numbers, copies after the 2nd count half (ModifierStack.copyWeight). The
 -- exceptions are the onDodge spin, which takes the longest copy so more copies never mean longer control loss, and the
--- underdog bonus and the slow fall (#205), which count the 1st copy only.
+-- underdog bonus and the slow fall (#205), which count the 1st copy only, and wall bounces (#206), which count the first 2.
 -- Card levels (#107): each card counts at the player's level for it (shared/Cards/CardLevels: +2% of the card's own
 -- effect per level past 1). Bots and leavers' slots pass no levels, so their cards count as written.
 -- Pure: no services, no state outside the build. Callers pass a list of cards from the catalog (Cards.get).
@@ -27,6 +27,8 @@ type Heal = { perSecond: number, waitSeconds: number, restartsOn: CardTypes.Heal
 
 type Underdog = { bonus: number, maxBonus: number }
 
+type FarDamage = { bonus: number, beyond: number }
+
 type Streak = { everySeconds: number, bonus: number, maxBonus: number, weight: number }
 
 export type Build = {
@@ -38,7 +40,9 @@ export type Build = {
 	heals: { Heal },
 	lastTwo: number, -- #205: the damage bonus while exactly 2 players are left, over every copy
 	underdogs: { Underdog }, -- #205: per round win behind the Leader; one per card, whatever its copies
+	farDamages: { FarDamage }, -- #310: weighted by copy
 	fallSpeedCut: number, -- #205: how much slower a fall is while jump is held; the 1st copy only
+	wallBounces: number, -- #206: how many walls a shot turns off; the first 2 copies only
 	drops: { [CardTypes.DodgeDrop]: number }, -- longest spin per drop
 	weapon: string?, -- #177: the slot 2 weapon from the latest weapon card; nil: the starter only
 }
@@ -100,9 +104,18 @@ local HANDLERS: { [string]: (build: Build, effect: CardTypes.Effect, copy: numbe
 			table.insert(build.underdogs, { bonus = underdog.bonus, maxBonus = underdog.maxBonus })
 		end
 	end,
+	farDamage = function(build, effect, copy)
+		local far = effect :: CardTypes.FarDamageEffect
+		table.insert(build.farDamages, { bonus = far.bonus * ModifierStack.copyWeight(copy), beyond = far.beyond })
+	end,
 	glide = function(build, effect, copy)
 		if copy == 1 then
 			build.fallSpeedCut = math.max(build.fallSpeedCut, (effect :: CardTypes.GlideEffect).fallSpeedCut)
+		end
+	end,
+	bounce = function(build, effect, copy)
+		if ModifierStack.copyWeight(copy) == 1 then
+			build.wallBounces += (effect :: CardTypes.BounceEffect).wallBounces
 		end
 	end,
 }
@@ -119,7 +132,9 @@ function CardBuild.new(cards: { Card }, levels: Levels?): Build
 		heals = {},
 		lastTwo = 0,
 		underdogs = {},
+		farDamages = {},
 		fallSpeedCut = 0,
+		wallBounces = 0,
 		drops = {},
 	}
 	local copiesSeen: { [string]: number } = {}
@@ -210,9 +225,25 @@ function CardBuild.underdogBonus(build: Build, winsBehind: number): number
 	return bonus
 end
 
+-- farDamage (#310): the damage multiplier on a player `distance` studs away.
+function CardBuild.farDamageMultiplier(build: Build, distance: number): number
+	local bonus = 0
+	for _, far in build.farDamages do
+		if distance > far.beyond then
+			bonus += far.bonus
+		end
+	end
+	return 1 + bonus
+end
+
 -- glide (#205): how much slower a fall is while jump is held (0.75 = 75%).
 function CardBuild.fallSpeedCut(build: Build): number
 	return build.fallSpeedCut
+end
+
+-- bounce (#206): how many walls each of this player's shots turns off.
+function CardBuild.wallBounces(build: Build): number
+	return build.wallBounces
 end
 
 -- heal (#105): the HP one tick of `tickSeconds` gives back, from the seconds since the body last moved and last shot:

@@ -24,6 +24,11 @@ local function multiplier(value: any): string?
 	return if isFiniteNumber(value) and value > 0 and value ~= 1 then nil else "must be a number above 0 other than 1"
 end
 
+-- Times as big: above 1.
+local function bigger(value: any): string?
+	return if isFiniteNumber(value) and value > 1 then nil else "must be a number above 1"
+end
+
 local function nonZero(value: any): string?
 	return if isFiniteNumber(value) and value ~= 0 then nil else "must be a number other than 0"
 end
@@ -79,11 +84,14 @@ local EFFECT_FIELDS: { [string]: { [string]: FieldRule } } = {
 	lastTwo = { bonus = required(positive) },
 	underdog = { bonus = required(positive), maxBonus = required(positive) },
 	glide = { fallSpeedCut = required(partOf) },
+	farDamage = { bonus = required(positive), beyond = required(positive) },
+	bounce = { wallBounces = required(wholeNumber) },
 	curse = {
 		stat = optional(STAT),
 		add = optional(nonZero),
 		mul = optional(multiplier),
 		mark = optional(oneOf(CardTypes.CurseMarks)),
+		headScale = optional(bigger),
 		seconds = optional(positive),
 		uses = optional(wholeNumber),
 	},
@@ -113,8 +121,8 @@ local CROSS_CHECKS: { [string]: (effect: any) -> { { string } } } = {
 	end,
 	curse = function(effect)
 		local problems = {}
-		if effect.stat == nil and effect.mark == nil then
-			table.insert(problems, { "", "needs a stat or a mark" })
+		if effect.stat == nil and effect.mark == nil and effect.headScale == nil then
+			table.insert(problems, { "", "needs a stat, a mark or a headScale" })
 		end
 		if effect.stat ~= nil and not exactlyOne(effect, "add", "mul") then
 			table.insert(problems, { "", "a curse stat needs exactly one of add and mul" })
@@ -171,7 +179,7 @@ local function validateEffect(problems: { string }, prefix: string, cardType: an
 	if not fields or not allowed then
 		local kinds = if cardType == "Curse"
 			then "curse"
-			else "stat, onHit, onDodge, jump, shield, streak, weapon, heal, lastTwo, underdog, glide"
+			else "stat, onHit, onDodge, jump, shield, streak, weapon, heal, lastTwo, underdog, glide, farDamage, bounce"
 		table.insert(problems, `{prefix}.kind must be one of {kinds} on a {cardType} card`)
 		return
 	end

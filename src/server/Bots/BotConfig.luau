@@ -7,7 +7,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 
 return table.freeze({
 	MaxPlayers = Config.Match.MaxPlayers, -- bots fill a server up to this many players
-	FillAfterSeconds = 30, -- a player alone in the lobby waits this long before bots fill the empty slots
+	FillAfterSeconds = 5, -- a player alone waits at most this long for bots, time in the menu included (#330)
 	-- Bot combatant ids count down from here. Real UserIds are positive and Studio's test players are -1 to -8,
 	-- so these never clash with a player.
 	FirstId = -1001,
@@ -23,10 +23,30 @@ return table.freeze({
 		CoverMargin = 0.5, -- studs of room a shot at the body needs over cover: bots' shots are never perfect
 		HitErrorDeg = 7, -- being hit throws the aim back out to this
 		TrackingLagSeconds = 0.2, -- bots aim where the target was this long ago, so strafing works
+		-- Studs per second each gun's shot flew at before shots landed at once (#309). The time that took is added to the
+		-- delay above (BotAim.trackingLag), so bots hit someone who moves as often as they did. Kept here because
+		-- the guns have no speed of their own any more (#310).
+		LostFlightSpeed = table.freeze({ StarterPistol = 140, ChickenBlaster = 120, NoodleSniper = 90 }) :: {
+			[string]: number,
+		},
+		HistorySamples = 32, -- positions kept per target: enough for the longest delay, a noodle at ViewRange (1.4 s)
 		ViewRange = 110, -- studs: farther targets are ignored
 		ViewDot = 0.3, -- a target must be within about 72 degrees of where the bot faces to be noticed
 		HearRange = 25, -- studs: a bot notices someone this close whichever way it faces
 		KeepTargetFactor = 0.6, -- the current target's distance counts as this fraction, so only someone much closer wins
+	}),
+	-- Used instead of the same numbers in Aim while the target is a player in their first match (#332), so a new player
+	-- can win a fight. A bot's aim at everyone else stays as it is.
+	FirstMatchAim = table.freeze({
+		ReactionMin = 0.9,
+		ReactionMax = 1.4,
+		StartErrorDeg = 16,
+		FloorErrorDeg = 8, -- a steady aim here is about as wide as a bot's first shot at anyone else
+		HitErrorDeg = 13,
+	}),
+	Curse = table.freeze({ -- hands only (#106)
+		DelayMin = 2, -- seconds a bot waits before each Curse it throws, from its new body or its last throw
+		DelayMax = 5,
 	}),
 	Move = table.freeze({
 		ReachStuds = 4, -- a node counts as reached this close

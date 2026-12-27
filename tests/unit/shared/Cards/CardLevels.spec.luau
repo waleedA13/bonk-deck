@@ -58,9 +58,10 @@ describe("CardLevels.effect", function()
 		expect(streak.maxBonus).toBeCloseTo(0.324, 9)
 	end)
 
-	it("leaves whole air jumps, the banana spin and Curses as written at every level", function()
+	it("leaves whole air jumps, wall bounces, the banana spin and Curses as written at every level", function()
 		local fixed: { any } = {
 			{ kind = "jump", airJumps = 1 },
+			{ kind = "bounce", wallBounces = 1 },
 			{ kind = "onDodge", drop = "BananaPeel", spinSeconds = 1 },
 			{ kind = "curse", stat = "ReloadTime", mul = 1.5, uses = 2 },
 			{ kind = "weapon", weapon = "NoodleSniper" }, -- #177: a levelled weapon card is the same weapon
@@ -92,6 +93,13 @@ describe("CardLevels.effect", function()
 		local top = CardLevels.effect({ kind = "glide", fallSpeedCut = 0.75 } :: any, 5) :: any
 		expect(top.kind).toBe("glide")
 		expect(top.fallSpeedCut).toBeCloseTo(0.81, 9)
+	end)
+
+	it("grows a far damage bonus (#310), never the distance: +45% is +48.6% at level 5", function()
+		local top = CardLevels.effect({ kind = "farDamage", bonus = 0.45, beyond = 70 } :: any, 5) :: any
+		expect(top.kind).toBe("farDamage")
+		expect(top.bonus).toBeCloseTo(0.486, 9)
+		expect(top.beyond).toBe(70)
 	end)
 
 	it("never changes the effect it is given, so the frozen catalog is safe", function()

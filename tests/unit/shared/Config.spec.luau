@@ -17,6 +17,11 @@ describe("Config", function()
 		expect(Config.Round.StormStartSeconds < Config.Round.RoundSeconds).toBe(true)
 	end)
 
+	it("gives the match end 6 s of awards and 10 s of map vote, as agreed on #25", function()
+		expect(Config.Round.AwardsSeconds).toBe(6)
+		expect(Config.MapVote.Seconds).toBe(10)
+	end)
+
 	it("has the plan's match rules", function()
 		expect(Config.Match.MaxPlayers).toBe(6)
 		expect(Config.Match.WinsNeeded).toBe(3)
@@ -70,8 +75,9 @@ describe("Config", function()
 			seen[id] = true
 		end
 		expect(#Config.Deck.StarterCards).toBe(17)
-		expect(#Cards.all()).toBe(24) -- and the 3 character cards (#105) and 4 pack cards (#205), which nobody starts with
-		for _, id in { "SnackBreak", "MainCharacterEnergy", "UnderdogArc", "GravityIsOptional" } do
+		-- and the 3 character cards (#105) and 5 pack cards (#205, #106), which nobody starts with
+		expect(#Cards.all()).toBe(25)
+		for _, id in { "SnackBreak", "MainCharacterEnergy", "UnderdogArc", "GravityIsOptional", "MelonHead" } do
 			expect(`{id} {table.find(Config.Deck.StarterCards, id)}`).toBe(`{id} nil`)
 		end
 		-- #177: both weapon cards are free for everyone from the first join, never sold and never pack-locked
@@ -85,6 +91,8 @@ describe("Config", function()
 		expect(Config.Hands.LaterDeal).toBe(3)
 		expect(Config.Hands.MaxCards).toBe(10)
 		expect(Config.Hands.MaxRounds).toBe(5)
+		expect(Config.Hands.CurseRange).toBe(120)
+		expect(Config.Hands.CursesPerRound).toBe(2)
 	end)
 
 	it("plays today's 7 rounds with hands off, and 5 with them on (#105)", function()

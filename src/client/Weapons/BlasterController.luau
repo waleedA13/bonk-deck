@@ -8,13 +8,17 @@
 -- First person (#60): the shot starts 2 studs in front of the camera's height and goes where the crosshair (the
 -- screen centre) points, so nothing here assumes a third-person camera. Studio's third-person test mode still
 -- aims at the mouse.
--- Input is CombatInput's context (Fire, Scope, Weapon1 to Weapon3, NextWeapon; bindings and the touch note there).
+-- Input is CombatInput's context (Fire, Scope, Weapon1 to Weapon3, NextWeapon, Reload; bindings and the touch note
+-- there).
 -- Holding Fire shoots at the held weapon's pace; a semi-automatic weapon (#177, the starter pistol) fires once per
 -- press, except on touch where holding repeats (FireGate.wantsShot). Each shot is drawn at once and sent as Remotes.Fire; the server
--- checks it, simulates it and decides hits (HitLanded, Knockout). Other players' shots arrive as Remotes.ShotFired.
+-- checks it and decides what it hit (HitLanded, Knockout). Your own drawn shot ends where this client thinks it lands;
+-- other players' shots arrive as Remotes.ShotFired with where the server ended them (#309).
 -- The held weapon is the server's `Weapon` attribute: a pick key sends Remotes.PickWeapon and waits for it, so the
 -- client never fires a weapon the server doesn't think it holds. Scope (Noodle Sniper only) narrows the camera's
 -- field of view while held: a client-only view the server never reads.
+-- Reload (#351) sends Remotes.Reload with shots missing and no reload running; the server starts it, and its
+-- `ReloadEndsAt` attribute is what everything here follows.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -27,8 +31,10 @@ local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 local WeaponSlots = require(ReplicatedStorage.Shared.Weapons.WeaponSlots)
 local HudController = require(script.Parent.Parent.ui.HudController)
 local FxController = require(script.Parent.Parent.vfx.FxController)
+local Viewmodel = require(script.Parent.Parent.vfx.Viewmodel.Viewmodel)
 local PlayerAnimations = require(script.Parent.Parent.Animation.PlayerAnimations)
 local CombatInput = require(script.Parent.CombatInput)
+local DeviceReport = require(script.Parent.DeviceReport)
 local FireGate = require(script.Parent.FireGate)
 local ShotAim = require(script.Parent.ShotAim)
 local ShotVisuals = require(script.Parent.ShotVisuals)
@@ -71,6 +77,17 @@ local function aimPoint(character: Model): (Vector3?, Vector3)
 	return if hit then hit.Position else from + look * AIM_DISTANCE, look
 end
 
+-- Where a shot from `origin` lands as this client sees it, for the drawing only: the first wall or body in the way, or
+-- its full range.
+local function landing(character: Model, origin: Vector3, direction: Vector3, range: number): Vector3
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { character }
+	params.RespectCanCollide = true
+	local hit = workspace:Raycast(origin, direction * range, params)
+	return if hit then hit.Position else origin + direction * range
+end
+
 function BlasterController.start()
 	local player = Players.LocalPlayer
 	local gate = FireGate.new()
@@ -85,8 +102,8 @@ function BlasterController.start()
 		return WeaponConfig.Weapons[heldId()]
 	end
 
-	-- The server publishes the held weapon's numbers with cards (`FireRate`, `ProjectileSpeed`, `ReloadTime`,
-	-- `MagSize`); the base stats stand in until they arrive. The server still checks every shot.
+	-- The server publishes the held weapon's numbers with cards (`FireRate`, `ReloadTime`, `MagSize`); the base stats
+	-- stand in until they arrive. The server still checks every shot.
 	local function served(name: string, base: number): number
 		local value = player:GetAttribute(name)
 		return if typeof(value) == "number" and value > 0 then value else base
@@ -207,6 +224,20 @@ function BlasterController.start()
 		end
 	end)
 
+	input.Reload.Pressed:Connect(function()
+		local character = player.Character
+		if not character or not isAlive(character) then
+			return
+		end
+		local now = workspace:GetServerTimeNow()
+		syncFromServer(now)
+		if FireGate.canReload(gate, now, pace()) then
+			Remotes.Reload:FireServer()
+			FireGate.reloadSent(gate, now)
+		end
+	end)
+
+	local report = DeviceReport.new() -- #309
 	local function tryFire()
 		local character = player.Character
 		local root = rootOf(character)
@@ -245,17 +276,21 @@ function BlasterController.start()
 			aim = target,
 			firedAt = now,
 		}
+		local device =
+			DeviceReport.due(report, UserInputService:GetLastInputType(), UserInputService.PreferredInput, now)
+		if device then
+			local plays: Types.InputDevicePayload = { device = device :: Types.InputDevice }
+			Remotes.InputDevice:FireServer(plays)
+		end
 		Remotes.Fire:FireServer(payload)
 		PlayerAnimations.shotFired(weaponId)
 		FxController.shotFired(payload)
 		showAmmo(now)
+		local muzzle = Viewmodel.muzzle()
 		ShotVisuals.spawn({
 			origin = origin,
-			velocity = direction * served("ProjectileSpeed", stats.ProjectileSpeed),
-			gravity = stats.projectileGravity,
-			maxRange = stats.maxRange,
-			startedAt = now,
-			ignore = { character },
+			muzzle = if muzzle then muzzle.WorldPosition else nil,
+			endPosition = landing(character, origin, direction, stats.maxRange),
 			size = stats.projectileRadius * 2 * (if boosted then BOOSTED_SIZE else 1),
 			weaponId = weaponId,
 		})
@@ -283,25 +318,16 @@ function BlasterController.start()
 		if typeof(shot) ~= "table" or shot.attacker == player.UserId then
 			return
 		end
-		if
-			typeof(shot.origin) ~= "Vector3"
-			or typeof(shot.direction) ~= "Vector3"
-			or typeof(shot.speed) ~= "number"
-		then
+		if typeof(shot.origin) ~= "Vector3" or typeof(shot.endPosition) ~= "Vector3" then
 			return
 		end
 		local config = WeaponConfig.Weapons[shot.weaponId]
-		if not config or typeof(shot.startedAt) ~= "number" then
+		if not config then
 			return
 		end
-		local shooter = Players:GetPlayerByUserId(shot.attacker)
 		ShotVisuals.spawn({
 			origin = shot.origin,
-			velocity = shot.direction * shot.speed,
-			gravity = config.projectileGravity,
-			maxRange = config.maxRange,
-			startedAt = shot.startedAt,
-			ignore = if shooter and shooter.Character then { shooter.Character } else {},
+			endPosition = shot.endPosition,
 			size = config.projectileRadius * 2 * (if shot.boosted == true then BOOSTED_SIZE else 1),
 			weaponId = shot.weaponId,
 		})

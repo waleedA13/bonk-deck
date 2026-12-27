@@ -73,6 +73,17 @@ return table.freeze({
 	-- (`Weapon`, `Ammo` attributes). A swap never refills a magazine and holds the next shot for a moment.
 	PickWeapon = remoteEvent("PickWeapon"),
 
+	-- Client to server: nothing. "Reload my gun" (#351: R, gamepad X). The server rate limits it
+	-- (CombatConfig.MaxReloadsPerSecond), refuses anything sent with it and looks up the held weapon itself. It starts a
+	-- reload only for a player who is alive, with shots missing and no reload running. The answer is the Player attribute
+	-- `ReloadEndsAt`; a refusal sends nothing back.
+	Reload = remoteEvent("Reload"),
+	-- Client to server: (Types.InputDevicePayload). "I play on touch, a gamepad or a mouse" (#309), before the first shot
+	-- and before a shot after it changed. Only for the hit share per device in the server's log: it is the client's own
+	-- word, so nothing may use it for damage, hit checks or aim help. The server rate limits it
+	-- (CombatConfig.MaxDevicesPerSecond) and parses it strictly (exactly { device }, one of the three). No reply.
+	InputDevice = remoteEvent("InputDevice"),
+
 	-- Client to server: (Types.DodgePayload). "I dodged" (#12). The server rate limits it, checks the payload and
 	-- that the player is alive, then spends a charge (`DodgeCharges`, `DodgeRechargeAt` attributes) and opens the
 	-- i-frame window. The client moves its own character; the server never trusts that for anything.
@@ -120,7 +131,7 @@ return table.freeze({
 	-- the same. The server alone picks the map (a rotation). Clients never fire it.
 	MapChosen = remoteEvent("MapChosen"),
 
-	-- Server to all clients: (Types.MapVoteOpenPayload). The vote for the next map opens on the match end screen
+	-- Server to all clients: (Types.MapVoteOpenPayload). The vote for the next map opens when the awards end
 	-- (#128; #129 draws it): two maps, when voting stops and the votes so far. Also sent to a player who joins while
 	-- it is open. Clients never fire it.
 	MapVoteOpen = remoteEvent("MapVoteOpen"),
@@ -166,6 +177,12 @@ return table.freeze({
 	-- Server to ONE client: (Types.PushedPayload). A piece pushes that player. Server Authority is off, so their own
 	-- client moves the body; nothing the server judges depends on it doing so.
 	Pushed = remoteEvent("Pushed"),
+
+	-- Server to all clients: (Types.ToasterFiredPayload). The Kitchen's toaster threw someone: who, where to and when.
+	ToasterFired = remoteEvent("ToasterFired"),
+
+	-- Server to all clients: (Types.FridgeBlastPayload). The fridge's warning: when it freezes everyone in the cold.
+	FridgeBlast = remoteEvent("FridgeBlast"),
 
 	-- Draft (#16) ------------------------------------------------------------------------------------------------
 
@@ -252,8 +269,9 @@ return table.freeze({
 
 	-- Client to server: (Types.PlayCardPayload). "I play this card from my hand." The server drops it while
 	-- Config.Hands.Enabled is false, rate limits it (Config.Hands.PlayRequestsPerSecond), parses it strictly (exactly
-	-- { cardId, request }), then checks that a round is running, the player is alive in it, the card is in their hand
-	-- and it would add something.
+	-- { cardId, request }, and `target` for a Curse), then checks that a round is running, the player is alive in it,
+	-- the card is in their hand and it would add something. A Curse's target (#106) must be someone else alive in the
+	-- round, not immune, in range and in sight.
 	PlayCard = remoteEvent("PlayCard"),
 
 	-- Server to ONE client: (Types.HandStatePayload). That player's whole hand after a deal, a play and a refused
@@ -266,4 +284,9 @@ return table.freeze({
 	-- It lasts until the round ends. Sent again under a bot's id when it takes the player's slot, and to a player who
 	-- joins the server for each card already played this round. Clients never fire it.
 	CardPlayed = remoteEvent("CardPlayed"),
+
+	-- Server to all clients: (Types.AimedCursePayload). The Curse running on one player and whether they are immune
+	-- (#106), after each change, and to a player who joins the server for everyone cursed or immune. Clients never
+	-- fire it.
+	AimedCurse = remoteEvent("AimedCurse"),
 })

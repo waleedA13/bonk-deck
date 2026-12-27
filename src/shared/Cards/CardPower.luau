@@ -7,10 +7,11 @@
 -- plays one fight and hands back what each fighter has left (shield, cursed reloads spent, time unhit, ammo), so a
 -- round of several fights doesn't refill them.
 --
--- What it can't see: movement (Zoomies, Moon Shoes, Triple Jump, Gravity Is Optional, Underdog Arc's speed), dodge drops (Banana Drop), projectile speed
--- (Rocket Noodles: hit chance in a real fight), marks (Sauce Trail), ambushes (Mewing Streak: in a straight trade the
+-- What it can't see: movement (Zoomies, Moon Shoes, Triple Jump, Gravity Is Optional, Underdog Arc's speed), dodge drops (Banana Drop), marks (Sauce Trail), ambushes (Mewing Streak: in a straight trade the
 -- bonus is gone at the first hit taken), healing over time (Hot Spring: a duel doesn't know who stands still; Snack
--- Break: nobody here stops shooting), cover, the storm and more than two players.
+-- Break: nobody here stops shooting), walls (Bouncy Bullets), cover, the storm and more than two players.
+-- The two stand `Options.distance` studs apart the whole fight (#310: weapons get weaker far away, and Rocket Noodles
+-- only counts there). Both hit as often at any distance, which real players don't.
 -- `cardValue` says nil for a card that only does those things. Use it to rank cards against each other and to catch
 -- outliers, not as a promise of real win rates.
 --
@@ -45,6 +46,7 @@ export type Options = {
 	headChance: number, -- share of hits that are headshots
 	streakSeconds: number, -- seconds each fighter has gone unhit when the duel starts (Mewing Streak)
 	maxSeconds: number, -- a duel still going after this long is a draw
+	distance: number?, -- studs between the fighters (#310); nil: close up, full damage
 	winsBehind: number?, -- cardValue only: how far behind the Leader it prices a card; nil: MEASURED_WINS_BEHIND
 }
 
@@ -54,7 +56,7 @@ export type Stats = {
 	FireRate: number,
 	MagSize: number,
 	ReloadTime: number,
-	ProjectileSpeed: number,
+	falloff: WeaponConfig.Falloff?, -- #310
 	lastShotMultiplier: number,
 	headshotMultiplier: number,
 	maxHealth: number,
@@ -63,6 +65,7 @@ export type Stats = {
 	airJumps: number,
 	streaks: { { everySeconds: number, bonus: number, maxBonus: number, weight: number } },
 	damageBonus: number, -- Main Character Energy and Underdog Arc (#205): multiplies every hit, like a streak
+	farDamages: { { bonus: number, beyond: number } }, -- Rocket Noodles (#310), weighted by copy
 	reloadCurses: { { mul: number, uses: number } }, -- Butter Fingers style: the next `uses` reloads take x`mul`
 }
 
@@ -82,7 +85,7 @@ CardPower.Defaults = table.freeze({
 	maxSeconds = 30,
 } :: Options)
 
-local STAT_NAMES: { CardTypes.StatName } = { "Damage", "FireRate", "MagSize", "ReloadTime", "ProjectileSpeed" }
+local STAT_NAMES: { CardTypes.StatName } = { "Damage", "FireRate", "MagSize", "ReloadTime" }
 
 -- The same rule as the server's ModifierStack.resolve: (base + sum(add)) * product(mul), weighted by copy.
 local function resolve(base: number, modifiers: { { add: number?, mul: number?, copy: number } }): number
@@ -130,6 +133,8 @@ function CardPower.stats(fighter: Fighter): Stats
 		airJumps = 0,
 		streaks = {},
 		damageBonus = 1,
+		falloff = weapon.falloff,
+		farDamages = {},
 		reloadCurses = {},
 	}
 	local lastTwo, behind = 0, 0
@@ -163,6 +168,9 @@ function CardPower.stats(fighter: Fighter): Stats
 				})
 			elseif effect.kind == "lastTwo" then
 				lastTwo += (effect :: CardTypes.LastTwoEffect).bonus * weight -- a duel is the last two
+			elseif effect.kind == "farDamage" then
+				local far = effect :: CardTypes.FarDamageEffect
+				table.insert(stats.farDamages, { bonus = far.bonus * weight, beyond = far.beyond })
 			elseif effect.kind == "underdog" and copy == 1 then
 				local underdog = effect :: CardTypes.UnderdogEffect
 				behind += math.min((fighter.winsBehind or 0) * underdog.bonus, underdog.maxBonus)
@@ -242,6 +250,18 @@ local function streakMultiplier(stats: Stats, secondsSinceHit: number): number
 	return 1 + bonus
 end
 
+-- The damage of one hit `distance` studs away, as the server's WeaponStats.damageAt (the spec checks they match). Only
+-- for cards that multiply damage, which is all of them today: a card with flat damage would also need the server's order.
+function CardPower.damageAt(stats: Stats, distance: number): number
+	local bonus = 0
+	for _, far in stats.farDamages do
+		if distance > far.beyond then
+			bonus += far.bonus
+		end
+	end
+	return WeaponConfig.damageAt(stats, distance) * (1 + bonus)
+end
+
 local function reloadTime(shooter: Live): number
 	local seconds = shooter.stats.ReloadTime
 	for _, curse in shooter.stats.reloadCurses do
@@ -270,7 +290,7 @@ local function shoot(shooter: Live, target: Live, t: number, rng: Random, option
 	local head = rng:NextNumber() < options.headChance
 	local multiplier = (if boosted then stats.lastShotMultiplier else 1)
 		* (if head then stats.headshotMultiplier else 1)
-	local uncapped = stats.Damage
+	local uncapped = CardPower.damageAt(stats, options.distance or 0)
 		* math.min(multiplier, MAX_HIT_MULTIPLIER)
 		* streakMultiplier(stats, t - shooter.lastHitAt)
 		* stats.damageBonus
@@ -347,11 +367,12 @@ function CardPower.edge(a: Fighter, b: Fighter, them: Fighter, rng: Random, tria
 end
 
 -- Can the duel see what this card does?
-function CardPower.measurable(card: CardTypes.Card): boolean
+-- `distance`: how far apart the two stand, if anyone says; a card that only works far away has no price without it (#310).
+function CardPower.measurable(card: CardTypes.Card, distance: number?): boolean
 	for _, effect in card.effects do
 		if effect.kind == "stat" then
 			local stat = (effect :: CardTypes.StatEffect).stat
-			if stat ~= "MoveSpeed" and stat ~= "JumpHeight" and stat ~= "ProjectileSpeed" then
+			if stat ~= "MoveSpeed" and stat ~= "JumpHeight" then
 				return true
 			end
 		elseif effect.kind == "shield" or effect.kind == "onHit" then
@@ -360,6 +381,10 @@ function CardPower.measurable(card: CardTypes.Card): boolean
 			return true
 		elseif effect.kind == "lastTwo" or effect.kind == "underdog" then
 			return true -- #205: the damage; the duel can't see Underdog Arc's move speed
+		elseif effect.kind == "farDamage" then
+			if distance then
+				return true
+			end
 		elseif effect.kind == "weapon" then
 			return true -- #177: the duel fires the card's weapon instead of the starter
 		end
@@ -375,7 +400,7 @@ end
 -- `holding` is what the fighter already has (one copy each by default: none).
 function CardPower.cardValue(id: string, rng: Random, trials: number, holding: { string }?, options: Options?): number?
 	local card = Cards.get(id)
-	if not card or not CardPower.measurable(card) then
+	if not card or not CardPower.measurable(card, options and options.distance) then
 		return nil
 	end
 	local isWeapon = card.effects[1] ~= nil and card.effects[1].kind == "weapon"

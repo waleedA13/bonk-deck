@@ -24,7 +24,6 @@ export type StatName =
 	| "FireRate" -- shots per second
 	| "MagSize" -- shots per magazine (combat rounds down)
 	| "ReloadTime" -- seconds, so a mul below 1 is a faster reload
-	| "ProjectileSpeed"
 
 -- What an `onDodge` effect leaves behind. A new drop needs world code first.
 export type DodgeDrop = "BananaPeel"
@@ -53,6 +52,7 @@ export type CurseEffect = {
 	add: number?,
 	mul: number?,
 	mark: CurseMark?,
+	headScale: number?, -- #106: the head is this many times as big. Thrown Curses only: the draft's don't do it
 	seconds: number?,
 	uses: number?,
 }
@@ -80,6 +80,14 @@ export type UnderdogEffect = { kind: "underdog", bonus: number, maxBonus: number
 -- held. Only the 1st copy counts.
 export type GlideEffect = { kind: "glide", fallSpeedCut: number }
 
+-- #310, Rocket Noodles: +`bonus` damage (0.45 = 45%) to a player more than `beyond` studs away, by the server's own
+-- distance from its muzzle to the hit.
+export type FarDamageEffect = { kind: "farDamage", bonus: number, beyond: number }
+
+-- #206, Bouncy Bullets: your shots turn off `wallBounces` walls (a whole number) and keep the range they have left. Only
+-- the first 2 copies count.
+export type BounceEffect = { kind: "bounce", wallBounces: number }
+
 export type Effect =
 	StatEffect
 	| OnHitEffect
@@ -93,6 +101,8 @@ export type Effect =
 	| LastTwoEffect
 	| UnderdogEffect
 	| GlideEffect
+	| FarDamageEffect
+	| BounceEffect
 
 export type Card = {
 	id: string, -- PascalCase, the same as the file name; this is the CardId everywhere else
@@ -124,7 +134,6 @@ return table.freeze({
 		"FireRate",
 		"MagSize",
 		"ReloadTime",
-		"ProjectileSpeed",
 	}),
 	DodgeDrops = table.freeze({ "BananaPeel" }),
 	CurseMarks = table.freeze({ "SauceTrail" }),

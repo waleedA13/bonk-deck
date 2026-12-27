@@ -13,7 +13,8 @@ CalloutRules.READ_SPEED = 14 -- characters a second; slower than subtitles (abou
 CalloutRules.STALE = 3 -- s a waiting callout may wait before it is dropped
 CalloutRules.STICKER_HEIGHT = 44 -- px at HUD scale 1
 CalloutRules.CROSSHAIR_CLEAR = 34 -- px kept free around the crosshair for the hitmarker's pop
-CalloutRules.EDGE = 8 -- px kept free at the screen's right edge
+CalloutRules.EDGE = 8 -- px kept free at the screen's right edge, or before a thumb button
+CalloutRules.LAYER = 12 -- DisplayOrder: over the HUD (10) and the spectating bar (11), under the awards and the map vote (17, 18)
 CalloutRules.POP = 1.35 -- a sticker pops in this much bigger, then settles
 
 -- Higher wins the one waiting slot.
@@ -124,12 +125,6 @@ function CalloutRules.line(state: State, event: string, memeMode: boolean): Line
 	return nil
 end
 
--- The sticker's DisplayOrder: over the HUD (10) and the spectating bar (11). The map vote (#129) opens with MatchWin, so that one goes over the
--- vote (17 and 18) and under the main menu (20).
-function CalloutRules.layer(event: string): number
-	return if event == "MatchWin" then 19 else 12
-end
-
 -- The crosshair's y on a layer whose top is at `top`, in GUI space: where the camera looks. Not the viewport's centre:
 -- that leaves out a phone's notch and system bars (ShotAim.ray).
 function CalloutRules.crosshair(camera: Camera, top: number): number
@@ -139,12 +134,6 @@ end
 -- Where the sticker goes: its left-right anchor, px from the screen's centre, and its top edge. `fit` is the HUD's
 -- scale and `crosshair` the crosshair's y in GUI space. `hands`: hands are on (#109).
 function CalloutRules.place(event: string, fit: number, crosshair: number, hands: boolean?): (number, number, UDim)
-	if event == "MatchWin" then
-		-- Right of the map vote's countdown and level with it (0.18), above the cards. 105: clear of the circle on 4K,
-		-- where the HUD has stopped growing.
-		-- shortcut: a translation a third longer slides over the countdown on the smallest phones, shorten it there
-		return 0, 105 * fit, UDim.new(0.18, math.round(-CalloutRules.STICKER_HEIGHT / 2 * fit))
-	end
 	local top = (HudModel.Sizes.Margin + HudModel.Sizes.Pill.Y + 6) * fit -- under the HUD's round pill
 	if top + CalloutRules.STICKER_HEIGHT * fit <= crosshair - CalloutRules.CROSSHAIR_CLEAR then
 		return 0.5, 0, UDim.new(0, top)
@@ -162,9 +151,21 @@ function CalloutRules.place(event: string, fit: number, crosshair: number, hands
 	return 0.5, 0, UDim.new(0, top)
 end
 
--- `x` for a sticker that starts there, moved left if its `width` would run off the screen (`half` its width, px).
-function CalloutRules.slide(x: number, width: number, half: number): number
-	return math.min(x, half - CalloutRules.EDGE - width)
+-- `x` for a sticker that starts there, moved left if its `width` would run past its `room` (px).
+function CalloutRules.slide(x: number, width: number, room: number): number
+	return math.min(x, room - CalloutRules.EDGE - width)
+end
+
+-- How far right of the centre (px) a sticker between `top` and `bottom` may reach: `half` the screen, or the first of
+-- the thumb `buttons` beside it. All in the sticker's own layer.
+function CalloutRules.room(half: number, buttons: { Rect }, top: number, bottom: number): number
+	local room = half
+	for _, button in buttons do
+		if button.Min.Y < bottom and button.Max.Y > top then
+			room = math.min(room, button.Min.X - half)
+		end
+	end
+	return room
 end
 
 -- How long a line stays up: long enough to read it.
@@ -172,7 +173,7 @@ function CalloutRules.seconds(text: string): number
 	return math.max(CalloutRules.MIN_SECONDS, #text / CalloutRules.READ_SPEED)
 end
 
--- Whether what is up gives way to `event`. Only to the match win: the map vote opens with it and covers what was up.
+-- Whether what is up gives way to `event`. Only to the match win: the match is over, what was up is old news.
 function CalloutRules.givesWay(event: string): boolean
 	return event == "MatchWin"
 end

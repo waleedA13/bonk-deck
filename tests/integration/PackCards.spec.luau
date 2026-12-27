@@ -136,21 +136,18 @@ local function newMatch()
 	expect(RoundService.snapshot().round).toBe(0)
 end
 
--- `by` fires at B; `inTheAir` runs before the shot lands. Returns the health it took.
-local function shoot(by: number, inTheAir: (() -> ())?): number
+-- `by` fires at B. Returns the health it took.
+local function shoot(by: number): number
 	local target = humanoid(B)
 	target.Health = target.MaxHealth
 	shotId += 1
 	local t = workspace:GetServerTimeNow() + shotId * 10 -- far enough apart for the fire rate and any reload
+	CombatService.sample(t - 0.5) -- a shot looks a little back, so a body that just loaded needs a past
 	CombatService.sample(t)
 	local origin = (models[by].PrimaryPart :: BasePart).Position + Vector3.new(0, 0, -2)
 	local fire = { shotId = shotId, origin = origin, direction = Vector3.new(0, 0, -1), firedAt = t }
 	local ok, why = CombatService.request(shooters[by], fire, t)
 	expect(`accepted={ok} {why}`).toBe("accepted=true nil")
-	if inTheAir then
-		inTheAir()
-	end
-	CombatService.step(t + 1)
 	return target.MaxHealth - target.Health
 end
 
@@ -208,23 +205,6 @@ describe("Main Character Energy in a round (#205)", function()
 		expect(shoot(A)).toBeCloseTo(DAMAGE, 3)
 		knockOut(C)
 		expect(shoot(A)).toBeCloseTo(DAMAGE * 1.35, 3)
-	end)
-
-	it("counts who is left when the shot lands, not when it was fired", function()
-		newMatch()
-		hold(A, { "MainCharacterEnergy" })
-		expect(shoot(A, function()
-			knockOut(C)
-		end)).toBeCloseTo(DAMAGE * 1.35, 3)
-	end)
-
-	it("gives nothing to a shot whose shooter is out: they aren't one of the two", function()
-		newMatch()
-		hold(A, { "MainCharacterEnergy" })
-		expect(shoot(A, function()
-			knockOut(A)
-			expect(RoundService.playersLeft()).toBe(2) -- B and C
-		end)).toBeCloseTo(DAMAGE, 3)
 	end)
 
 	it("never takes a hit over the damage cap", function()

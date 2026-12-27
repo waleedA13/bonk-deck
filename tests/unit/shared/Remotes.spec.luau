@@ -16,9 +16,12 @@ local expect = JestGlobals.expect
 -- MapVoteResult (#128: the vote for the next map), and SetReady (#135: PLAY and the menu move a player in and out of
 -- the match), and LauncherFired (#84: a food launcher's plate was stepped on, for the telegraph), and EquipSkin (#182:
 -- the skin picker's pick), TrampolineBounced, SprinklerBurst, GnomeFired and Pushed (#101: the Backyard pieces'
--- telegraphs, and the push one player's own client does), and MatchSummary (#25: the match's counts and rewards, for
+-- telegraphs, and the push one player's own client does), ToasterFired and FridgeBlast (#244: the Kitchen pieces'
+-- telegraphs), and MatchSummary (#25: the match's counts and rewards, for
 -- the awards screen), and PlayCard, HandState and CardPlayed (#105: playing a card from the hand), and
--- OpenPracticeRange, LeavePracticeRange and RangeTeleportFailed (#24: the teleports to the Practice Range and back).
+-- OpenPracticeRange, LeavePracticeRange and RangeTeleportFailed (#24: the teleports to the Practice Range and back), and
+-- AimedCurse (#106: the Curse running on a player), Reload (#351: a reload the player starts), and InputDevice (#309:
+-- touch, gamepad or mouse, for the log).
 local EXPECTED = {
 	"Fire",
 	"ShotFired",
@@ -52,6 +55,8 @@ local EXPECTED = {
 	"SprinklerBurst",
 	"GnomeFired",
 	"Pushed",
+	"ToasterFired",
+	"FridgeBlast",
 	"MatchSummary",
 	"PlayCard",
 	"HandState",
@@ -59,6 +64,9 @@ local EXPECTED = {
 	"OpenPracticeRange",
 	"LeavePracticeRange",
 	"RangeTeleportFailed",
+	"AimedCurse",
+	"Reload",
+	"InputDevice",
 }
 
 -- The folder Remotes creates. Fails the test with a clear message if it is missing.

@@ -6,10 +6,14 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local CardText = require(ReplicatedStorage.Shared.Cards.CardText)
 local CardValidator = require(ReplicatedStorage.Shared.Cards.CardValidator)
+local Config = require(ReplicatedStorage.Shared.Config)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
 local expect = JestGlobals.expect
+
+-- With hands on a Curse is thrown at any player (#106), so its line can't say "the Leader".
+local WHO = if Config.Hands.Enabled then "the target" else "the Leader"
 
 local function card(id: string, rarity: string, type: string, effects: { any }): any
 	local target = if type == "Curse" then "Leader" else "Self"
@@ -65,8 +69,8 @@ local LAUNCH: { { card: any, line: string } } = {
 		line = "20% of the damage you deal heals you",
 	},
 	{
-		card = card("RocketNoodles", "Based", "Upgrade", { { kind = "stat", stat = "ProjectileSpeed", mul = 1.5 } }),
-		line = "+50% projectile speed",
+		card = card("RocketNoodles", "Based", "Upgrade", { { kind = "farDamage", bonus = 0.45, beyond = 70 } }),
+		line = "+45% damage to players more than 70 studs away",
 	},
 	{
 		card = card("BubbleWrapArmor", "Goated", "Upgrade", { { kind = "shield", amount = 30 } }),
@@ -80,13 +84,13 @@ local LAUNCH: { { card: any, line: string } } = {
 	},
 	{
 		card = card("SauceTrail", "Based", "Curse", { { kind = "curse", mark = "SauceTrail", seconds = 10 } }),
-		line = "10 s: the Leader leaves a sauce trail",
+		line = `10 s: {WHO} leaves a sauce trail`,
 	},
 	{
 		card = card("ButterFingers", "Based", "Curse", {
 			{ kind = "curse", stat = "ReloadTime", mul = 1.5, uses = 2 },
 		}),
-		line = "+50% reload time on the Leader's next 2 reloads",
+		line = `+50% reload time on {WHO}'s next 2 reloads`,
 	},
 }
 
@@ -145,17 +149,35 @@ describe("CardText soft-cap wording (copies after the 2nd)", function()
 
 	it("never halves a Curse: a repeat refreshes it at full strength", function()
 		local butter = launchCard("ButterFingers")
-		expect(CardText.effectLine(butter, 3)).toBe("+50% reload time on the Leader's next 2 reloads")
+		expect(CardText.effectLine(butter, 3)).toBe(`+50% reload time on {WHO}'s next 2 reloads`)
 		expect(CardText.isHalfValue(butter, 3)).toBe(false)
 	end)
 end)
 
 describe("CardText other curse shapes", function()
+	it("says the Leader while Curses are picked, and the target once they are thrown (#106)", function()
+		expect(CardText.cursed(false)).toBe("the Leader")
+		expect(CardText.cursed(true)).toBe("the target")
+	end)
+
 	it("writes a timed stat curse and a single use", function()
 		local heavy = card("Heavy", "Based", "Curse", { { kind = "curse", stat = "MoveSpeed", add = -4, seconds = 5 } })
-		expect(CardText.effectLine(heavy)).toBe("-4 move speed on the Leader for 5 s")
+		expect(CardText.effectLine(heavy)).toBe(`-4 move speed on {WHO} for 5 s`)
 		local once = card("Once", "Based", "Curse", { { kind = "curse", stat = "ReloadTime", mul = 2, uses = 1 } })
-		expect(CardText.effectLine(once)).toBe("+100% reload time on the Leader's next reload")
+		expect(CardText.effectLine(once)).toBe(`+100% reload time on {WHO}'s next reload`)
+	end)
+
+	it("writes a bigger head, alone and next to a mark or a stat (#106)", function()
+		local head = card("Head", "Based", "Curse", { { kind = "curse", headScale = 1.5, seconds = 8 } })
+		expect(CardText.effectLine(head)).toBe(`8 s: {WHO}'s head is 1.5x as big`)
+		local marked = { kind = "curse", mark = "SauceTrail", headScale = 2, seconds = 8 }
+		expect(CardText.effectLine(card("Marked", "Based", "Curse", { marked }))).toBe(
+			`8 s: {WHO} leaves a sauce trail and {WHO}'s head is 2x as big`
+		)
+		local slow = { kind = "curse", stat = "MoveSpeed", mul = 0.5, headScale = 2, seconds = 8 }
+		expect(CardText.effectLine(card("Slow", "Based", "Curse", { slow }))).toBe(
+			`-50% move speed on {WHO} for 8 s, and {WHO}'s head is 2x as big`
+		)
 	end)
 end)
 
@@ -210,13 +232,50 @@ describe("CardText slow fall cards (#205)", function()
 	end)
 end)
 
+describe("CardText far damage cards (#310)", function()
+	local rocket = card("Rocket", "Based", "Upgrade", { { kind = "farDamage", bonus = 0.45, beyond = 70 } })
+
+	it("halves the bonus on a 3rd copy, never the distance", function()
+		expect(CardText.effectLine(rocket, 2)).toBe("+45% damage to players more than 70 studs away")
+		expect(CardText.effectLine(rocket, 3)).toBe("+22.5% damage to players more than 70 studs away")
+		expect(CardText.isHalfValue(rocket, 3)).toBe(true)
+	end)
+end)
+
+describe("CardText bounce cards (#206)", function()
+	local bouncy = card("Bouncy", "Based", "Upgrade", { { kind = "bounce", wallBounces = 1 } })
+
+	it("starts with the number of walls", function()
+		expect(CardText.effectLine(bouncy)).toBe("+1 wall bounce for your shots")
+		expect(CardText.effectLine(bouncy, 2)).toBe("+1 wall bounce for your shots")
+		local double = card("Double", "Based", "Upgrade", { { kind = "bounce", wallBounces = 2 } })
+		expect(CardText.effectLine(double)).toBe("+2 wall bounces for your shots")
+	end)
+
+	it("says a 3rd copy adds nothing, never at half value", function()
+		expect(CardText.effectLine(bouncy, 3)).toBe("No extra effect from another copy")
+		expect(CardText.isHalfValue(bouncy, 3)).toBe(false)
+	end)
+end)
+
+describe("CardText.farLine (#310)", function()
+	it("says how weak a gun gets far away and from where, and nothing for one that never does", function()
+		expect(CardText.farLine("StarterPistol")).toBe("40% damage past 80 studs")
+		expect(CardText.farLine("ChickenBlaster")).toBe("40% damage past 90 studs")
+		expect(CardText.farLine("NoodleSniper")).toBe(nil)
+		expect(CardText.farLine("NotAWeapon")).toBe(nil)
+	end)
+end)
+
 describe("CardText weapon cards (#177)", function()
 	local function weaponCard(weapon: string): any
 		return card(weapon, "Based", "Upgrade", { { kind = "weapon", weapon = weapon } })
 	end
 
 	it("names the weapon with its exact numbers from WeaponConfig, number first", function()
-		expect(CardText.effectLine(weaponCard("ChickenBlaster"))).toBe("Weapon: 20 damage, 4 shots/s, 12 ammo")
+		expect(CardText.effectLine(weaponCard("ChickenBlaster"))).toBe(
+			"Weapon: 20 damage, 4 shots/s, 12 ammo, 40% damage past 90 studs"
+		)
 	end)
 
 	it("adds the last-shot multiplier when the weapon has one (the 2x last noodle)", function()
