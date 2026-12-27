@@ -27,6 +27,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
+local UnseenBarrier = require(ReplicatedStorage.Shared.Weapons.UnseenBarrier)
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 local WeaponSlots = require(ReplicatedStorage.Shared.Weapons.WeaponSlots)
 local HudController = require(script.Parent.Parent.ui.HudController)
@@ -93,6 +94,9 @@ local function landing(
 	local body = hit.Instance:FindFirstAncestorOfClass("Model")
 	if body and body:FindFirstChildOfClass("Humanoid") then
 		return hit.Position, "Player", nil
+	end
+	if UnseenBarrier.is(hit.Instance) then
+		return hit.Position, "None", nil -- as the server says for other players' shots
 	end
 	return hit.Position, "Wall", hit.Normal
 end
