@@ -27,6 +27,7 @@ export type Spawn = {
 	weaponId: string?,
 	hit: ShotLook.Hit?, -- what it ended on; nil is "None"
 	normal: Vector3?, -- the wall's
+	radius: number?, -- another player's shot: the server sends where its middle stopped, this far off what it hit
 	boosted: boolean?, -- the last noodle that does 2x damage
 }
 
@@ -269,9 +270,14 @@ end
 function ShotVisuals.spawn(s: Spawn)
 	local camera = Workspace.CurrentCamera
 	local from, own = s.muzzle or s.origin, s.muzzle ~= nil
-	local path = s.endPosition - from
+	local to = s.endPosition
+	local path = to - from
 	if path.Magnitude < 1e-3 then
 		return
+	end
+	if s.radius and (s.hit == "Player" or s.hit == "Wall") then
+		to += (if s.normal then -s.normal else path.Unit) * s.radius
+		path = to - from
 	end
 	if camera then
 		local eye = camera.CFrame.Position
@@ -284,9 +290,9 @@ function ShotVisuals.spawn(s: Spawn)
 		then
 			own = true
 			from = CombatFx.gunSpot(eye, path.Unit)
-			path = s.endPosition - from
+			path = to - from
 		end
-		if own and path:Dot(s.endPosition - eye) <= 0 then
+		if own and path:Dot(to - eye) <= 0 then
 			return -- a wall nearer than the gun is long: it would fly back at you
 		end
 	end
@@ -298,7 +304,7 @@ function ShotVisuals.spawn(s: Spawn)
 		rig = rigFor(look),
 		look = look,
 		from = from,
-		to = s.endPosition,
+		to = to,
 		normal = s.normal,
 		hit = s.hit or "None",
 		own = own,

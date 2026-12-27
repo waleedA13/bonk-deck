@@ -347,6 +347,7 @@ function BlasterController.start()
 			weaponId = shot.weaponId,
 			hit = shot.hit,
 			normal = shot.normal,
+			radius = WeaponConfig.Weapons[shot.weaponId].projectileRadius,
 			boosted = shot.boosted,
 		})
 	end)

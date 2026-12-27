@@ -132,7 +132,7 @@ describe("ShotVisuals", function()
 					weaponId = "ChickenBlaster",
 					hit = if normal then "Wall" else "Player",
 					normal = normal or nil,
-				} :: any)
+				})
 				ShotVisuals.update(0)
 				ShotVisuals.update(ShotLook.FLIGHT)
 				expect(near(nose(), surface)).toBe(true)
