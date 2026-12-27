@@ -196,7 +196,7 @@ end
 
 -- Every Brain Cell this match paid: the server sends the streak bonus (#314) apart from `brainCells`.
 function AwardRules.brainCells(reward: Reward): number
-	return reward.brainCells
+	return reward.brainCells + (reward.streakBonus or 0)
 end
 
 return AwardRules
