@@ -29,6 +29,12 @@ local RewardConfig = table.freeze({
 	WinXp = 100, -- PLACEHOLDER: XP for winning a match
 	WinBrainCells = 50, -- PLACEHOLDER: Brain Cells for winning a match
 
+	-- The bonus for knockouts in a row (#314, waleedA13): this much for every knockout from the 2nd in a row on, at most
+	-- MaxStreakBrainCells a match, the same for the winner and the others. STARTING VALUES: tune them with the
+	-- StreakBonus source in Analytics.
+	StreakBrainCells = 2,
+	MaxStreakBrainCells = 10,
+
 	-- XP needed to go from level L to L + 1 is XpLevelBase + XpLevelStep * (L - 1).
 	XpLevelBase = 200, -- PLACEHOLDER
 	XpLevelStep = 100, -- PLACEHOLDER

@@ -4,7 +4,7 @@
 -- modifier stack (#5) wraps, so cards change a player's stats without touching this file.
 --
 -- The PascalCase fields are the card stats: each is named exactly like a `CardTypes.StatName` (Damage, FireRate,
--- MagSize, ReloadTime, ProjectileSpeed), in the units cards use (FireRate is shots per second, ReloadTime seconds),
+-- MagSize, ReloadTime), in the units cards use (FireRate is shots per second, ReloadTime seconds),
 -- so the modifier stack resolves them by name with no mapping. The camelCase fields are not card stats.
 --
 -- PLACEHOLDER NUMBERS: the plan and GDD only say "medium-speed squawking chickens", "slow, high-damage noodle",
@@ -16,19 +16,22 @@ local CardTypes = require(script.Parent.Parent.Cards.CardTypes)
 
 export type WeaponId = string
 
+-- #310: a gun that gets weaker far away. Full damage up to `full` studs, then evenly down to `share` of it (0.4 = 40%) at
+-- `far` studs, and `share` from there on.
+export type Falloff = { full: number, far: number, share: number }
+
 export type Stats = {
 	displayName: string,
 	placeholder: boolean, -- true while the numbers are guesses waiting for the balance pass (#26)
 	-- Card stats (CardTypes.StatName)
-	Damage: number, -- per hit; characters have 100 HP (GDD)
+	Damage: number, -- per hit, close up (`falloff`); characters have 100 HP (GDD)
 	FireRate: number, -- shots per second
-	ProjectileSpeed: number, -- studs per second
 	MagSize: number, -- shots per magazine (combat rounds a modified value down)
 	ReloadTime: number, -- seconds; an empty magazine reloads by itself (no reload button at launch)
 	-- Not card stats
-	projectileGravity: number, -- studs per second squared, pulling down; 0 flies straight
 	projectileRadius: number, -- studs: the chicken's size, used for wall casts and added to the target hitbox
-	maxRange: number, -- studs a projectile flies before it's gone
+	maxRange: number, -- studs a shot reaches
+	falloff: Falloff?, -- #310; nil: full damage at any distance
 	lastShotMultiplier: number, -- damage multiplier on the shot that empties the magazine (1: nothing extra)
 	-- #114: damage multiplier on a headshot, judged by the server. With lastShotMultiplier it is capped at
 	-- CombatConfig.MaxHitMultiplier. Shown here so the number is written on the weapon, not hidden.
@@ -41,15 +44,31 @@ export type Stats = {
 }
 
 local function weapon(stats: Stats): Stats
+	if stats.falloff then
+		table.freeze(stats.falloff)
+	end
 	return table.freeze(stats)
 end
 
-local CARD_STATS: { CardTypes.StatName } = { "Damage", "FireRate", "ProjectileSpeed", "MagSize", "ReloadTime" }
+-- The damage `gun` does to someone `distance` studs away (#310), before cards, last shot and headshot. The server
+-- measures the distance itself, from its muzzle to the hit.
+local function damageAt(gun: { Damage: number, falloff: Falloff? }, distance: number): number
+	local falloff = gun.falloff
+	if not falloff or distance <= falloff.full then
+		return gun.Damage
+	end
+	local way = math.min((distance - falloff.full) / (falloff.far - falloff.full), 1)
+	return gun.Damage * (1 - way * (1 - falloff.share))
+end
+
+local CARD_STATS: { CardTypes.StatName } = { "Damage", "FireRate", "MagSize", "ReloadTime" }
 
 return table.freeze({
 	-- #177 (owner decision 2026-12-20): everyone spawns with the starter pistol, every round. The Chicken Blaster and
 	-- the Noodle Sniper come only from their weapon cards (`{ kind = "weapon" }` effects), never from a pick.
 	DefaultWeaponId = "StarterPistol" :: WeaponId,
+
+	damageAt = damageAt,
 
 	-- The weapon stats a card can change, by their card engine names. #12 resolves each through
 	-- `CardBuild.stat(build, name, base[name])` inside WeaponStats.get.
@@ -71,32 +90,30 @@ return table.freeze({
 			placeholder = true,
 			Damage = 15, -- PLACEHOLDER: 7 darts to knock out
 			FireRate = 3, -- PLACEHOLDER: one dart per press, at most 3 a second
-			ProjectileSpeed = 140, -- PLACEHOLDER: a quick, light dart
 			MagSize = 8, -- PLACEHOLDER
 			ReloadTime = 1.3, -- PLACEHOLDER
-			projectileGravity = 0, -- PLACEHOLDER: no drop
 			projectileRadius = 0.5, -- PLACEHOLDER: a foam dart, as thin as the noodle (the Melon Head reach check needs 0.5)
 			maxRange = 130, -- PLACEHOLDER
+			falloff = { full = 35, far = 80, share = 0.4 }, -- waleedA13, #310: starting numbers for a playtest
 			lastShotMultiplier = 1,
 			headshotMultiplier = 1.5, -- PLACEHOLDER for #26
 			semiAuto = true,
 		}),
-		-- All-rounder: medium-speed squawking chickens (plan, "Weapons"). Alt fire comes in an update.
+		-- Wins close up (#310): squawking chickens (plan, "Weapons"). Alt fire comes in an update.
 		ChickenBlaster = weapon({
 			displayName = "Rubber Chicken Blaster",
 			placeholder = true,
 			Damage = 20, -- PLACEHOLDER: 5 hits to knock out
 			FireRate = 4, -- PLACEHOLDER: one shot every 0.25 s
-			ProjectileSpeed = 120, -- PLACEHOLDER: crosses the 141-stud longest sightline in about 1.2 s
 			MagSize = 12, -- PLACEHOLDER
 			ReloadTime = 1.6, -- PLACEHOLDER
-			projectileGravity = 0, -- PLACEHOLDER: flies straight
 			projectileRadius = 0.75, -- PLACEHOLDER: a chunky chicken
 			maxRange = 160, -- PLACEHOLDER: reaches the longest sightline in Cafeteria Clash
+			falloff = { full = 40, far = 90, share = 0.4 }, -- waleedA13, #310: starting numbers for a playtest
 			lastShotMultiplier = 1,
 			headshotMultiplier = 1.5, -- PLACEHOLDER for #26 (#114)
 		}),
-		-- Long range: slow, high-damage noodles; scope zoom; the last noodle in the magazine does 2x (plan,
+		-- Wins far away: as strong at any distance (#310), slow to fire; scope zoom; the last noodle does 2x (plan,
 		-- "Weapons"). The 2x needs a visible cue (Vee, Lucas): the server marks that shot `boosted` in ShotFired and
 		-- HitLanded, and clients know it is coming from the `Ammo` attribute (1 left) and this entry.
 		NoodleSniper = weapon({
@@ -104,10 +121,8 @@ return table.freeze({
 			placeholder = true,
 			Damage = 35, -- PLACEHOLDER: 3 noodles knock out, or 2 when one is the 2x last noodle
 			FireRate = 0.8, -- PLACEHOLDER: one noodle every 1.25 s
-			ProjectileSpeed = 90, -- PLACEHOLDER: "slow" noodle (plan), slower than the chicken; Rocket Noodles x1.5
 			MagSize = 4, -- PLACEHOLDER: the 4th noodle is the 2x one
 			ReloadTime = 2.2, -- PLACEHOLDER
-			projectileGravity = 0, -- PLACEHOLDER: flies straight
 			projectileRadius = 0.5, -- PLACEHOLDER: a thinner noodle than the chicken
 			maxRange = 220, -- PLACEHOLDER: past the longest sightline in Cafeteria Clash (141 studs)
 			lastShotMultiplier = 2, -- the plan

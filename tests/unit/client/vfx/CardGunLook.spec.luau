@@ -1,5 +1,5 @@
 --!strict
--- What the gun looks like while a card lands on it (#138), from Astra's approved pose sheets.
+-- What the gun looks like while a card lands on it (#138), from the approved pose sheets.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
@@ -13,26 +13,24 @@ local expect = JestGlobals.expect
 
 describe("CardGunLook", function()
 	it("goes straight from the plain gun to the changed one, never one flat colour", function()
-		for cardId in CardGunLook.TINT do
-			for frame = 0, 59 do
-				local look = CardGunLook.at(cardId, (frame + 0.5) / 60, false)
-				expect(look.skin).toBe(if frame < 13 then "normal" else "changed")
-			end
+		for frame = 0, 59 do
+			local look = CardGunLook.at((frame + 0.5) / 60, false)
+			expect(look.skin).toBe(if frame < 13 then "normal" else "changed")
 		end
 	end)
 
-	it("lights only the gun's rim as the card hits: full for 2 frames of 60, gone within 0.15 s", function()
-		for cardId in CardGunLook.TINT do
-			local full = 0
-			for frame = 0, 59 do
-				local rim = CardGunLook.at(cardId, (frame + 0.5) / 60, false).rim
-				full += if rim == 1 then 1 else 0
-				if frame < 11 or frame > 20 then
-					expect(rim).toBe(0)
-				end
+	it("lights only the gun's rim as the card hits: full for 2 frames of 60, then out over 0.2 s", function()
+		local full = 0
+		for frame = 0, 59 do
+			local rim = CardGunLook.at((frame + 0.5) / 60, false).rim
+			full += if rim == 1 then 1 else 0
+			if frame < 11 or frame > 23 then
+				expect(rim).toBe(0)
+			else
+				expect(rim).toBeGreaterThan(0)
 			end
-			expect(full).toBe(2)
 		end
+		expect(full).toBe(2)
 	end)
 
 	it("squashes the gun back as the card hits, springs past and settles", function()
@@ -43,7 +41,8 @@ describe("CardGunLook", function()
 			least, most = math.min(least, k), math.max(most, k)
 			expect(CardGunLook.squash(frame / 60, true)).toBe(0) -- Reduce Motion
 		end
-		expect(least).toBeLessThan(-0.1)
+		expect(least).toBeLessThan(-0.15)
+		expect(CardGunLook.squash(CardGunLook.CONTACT + 0.06, false)).toBeLessThan(-0.15) -- long enough for a 30 fps phone
 		expect(least).toBeGreaterThan(-0.25)
 		expect(most).toBeGreaterThan(0.03)
 		expect(CardGunLook.squash(CardGunLook.DONE, false)).toBe(0)
@@ -51,7 +50,7 @@ describe("CardGunLook", function()
 
 	it("only swaps the finish with Reduce Motion: no rim", function()
 		for frame = 0, 59 do
-			local look = CardGunLook.at("ExtraCrispy", (frame + 0.5) / 60, true)
+			local look = CardGunLook.at((frame + 0.5) / 60, true)
 			expect(look.skin).toBe(if frame < 11 then "normal" else "changed")
 			expect(look.rim).toBe(0)
 		end
@@ -86,24 +85,10 @@ describe("CardGunLook", function()
 		expect(own.size).toBeGreaterThan(0.6) -- still a fire you can see
 	end)
 
-	it("leaves every other card's gun alone", function()
-		local look = CardGunLook.at("BananaDrop", 0.21, false)
-		expect(look.skin).toBe("normal")
-		expect(look.rim).toBe(0)
-	end)
-
-	it(
-		"lands each card's power on the gun just as the card's own move knocks it, with a colour for the flash",
-		function()
-			for cardId, at in CardGunLook.HITS do
-				local knocks = false
-				for _, key in ViewmodelCard.MOVES[cardId].gun do
-					knocks = knocks or key.t == at
-				end
-				expect(knocks).toBe(true)
-				expect(#CardGunLook.TINT[cardId]).toBe(6)
-				expect(CardGunLook.at(cardId, CardGunLook.CONTACT, false).rim).toBe(1)
-			end
+	it("has a colour only for cards that are slammed onto the gun", function()
+		for cardId, tint in CardGunLook.TINT do
+			expect(ViewmodelCard.slams(cardId)).toBe(true)
+			expect(#tint).toBe(6)
 		end
-	)
+	end)
 end)

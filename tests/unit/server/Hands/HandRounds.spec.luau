@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local AimedCurses = require(ServerScriptService.Server.Combat.AimedCurses)
 local CardBuild = require(ServerScriptService.Server.Cards.CardBuild)
 local Cards = require(ReplicatedStorage.Shared.Cards)
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -22,6 +23,7 @@ local beforeEach = JestGlobals.beforeEach
 local afterEach = JestGlobals.afterEach
 
 local ME, OTHER, LATE, BOT = 1, 2, 3, -1
+local NOW, ROUND_END = 100, 160
 local IDS = { ME, OTHER, LATE, BOT }
 local FIRST, LATER = Config.Hands.FirstDeal, Config.Hands.LaterDeal
 
@@ -33,6 +35,7 @@ local armed: { [number]: boolean } = {}
 local sent: { [number]: Types.HandStatePayload } = {} -- the last hand each id was sent
 local plays: { string } = {}
 local cleared = 0
+local refusal: any = nil -- what the range and sight check says to every throw
 
 -- 25 upgrades, none twice in a row: enough for every deal of a match.
 local function upgrades(): { string }
@@ -89,7 +92,7 @@ local function character(id: number): string?
 end
 
 beforeEach(function()
-	on, cleared = true, 0
+	on, cleared, refusal = true, 0, nil
 	for _, list in { decks, characters, notLoaded, armed, sent, plays } :: { any } do
 		table.clear(list)
 	end
@@ -101,7 +104,7 @@ beforeEach(function()
 			return on
 		end,
 		clock = function()
-			return 100
+			return NOW
 		end,
 		inRound = function()
 			return true
@@ -129,6 +132,14 @@ beforeEach(function()
 		sendPlayed = function(payload)
 			table.insert(plays, `{payload.playerId} {payload.cardId}`)
 		end,
+		throwCheck = function()
+			return refusal
+		end,
+		roundEndsAt = function()
+			return ROUND_END
+		end,
+		refreshHeld = function() end,
+		sendCurse = function() end,
 		countPlay = function() end,
 		log = function() end,
 	})
@@ -197,12 +208,11 @@ describe("HandRounds dealing", function()
 		expect(count(ME)).toBe(FIRST + LATER)
 	end)
 
-	it("leaves Curses out of the deal (until #106 gives them a target)", function()
+	it("deals Curses like any card (#106)", function()
 		decks[ME] = { "ButterFingers", "SauceTrail", "Zoomies", "ButterFingers", "BiggerMag" }
 		phase("Round", 0)
-		expect(sent[ME].cards).toEqual({ "BiggerMag", "Zoomies" })
-		expect((HandService.handOf(ME) :: any).deck).toEqual({ "Zoomies", "BiggerMag" })
-		expect(#decks[ME]).toBe(5) -- the saved deck itself is not touched
+		expect(sent[ME].cards).toEqual({ "BiggerMag", "ButterFingers", "ButterFingers", "SauceTrail", "Zoomies" })
+		expect((HandService.handOf(ME) :: any).deck).toEqual(decks[ME])
 	end)
 
 	it("ends the round's cards at the next phase, and the kept weapons with them", function()
@@ -546,7 +556,7 @@ describe("HandRounds bots", function()
 
 	it("play every Upgrade in the hand, the character card too, and keep Curses", function()
 		bot({ "Zoomies", "ButterFingers", "ThiccSkin", "Zoomies" }, "HotSpring")
-		HandRounds.playAll(BOT, "Tank")
+		HandRounds.playAll(BOT, "Tank", NOW)
 		expect(#plays).toBe(4)
 		expect((HandService.handOf(BOT) :: any).cards).toEqual({ "ButterFingers" })
 		expect(character(BOT)).toBeNil()
@@ -554,24 +564,82 @@ describe("HandRounds bots", function()
 
 	it("play one weapon card, their theme's, and keep the other for a later round", function()
 		bot({ "ChickenBlaster", "NoodleSniper" })
-		HandRounds.playAll(BOT, "Hitter")
+		HandRounds.playAll(BOT, "Hitter", NOW)
 		expect(plays).toEqual({ `{BOT} NoodleSniper` })
 		bot({ "NoodleSniper", "ChickenBlaster" })
 		table.clear(plays)
-		HandRounds.playAll(BOT, "Spray")
+		HandRounds.playAll(BOT, "Spray", NOW)
 		expect(plays).toEqual({ `{BOT} ChickenBlaster` })
 	end)
 
 	it("play no weapon card over one the slot already has this round (a leaver's)", function()
 		armed[BOT] = true
 		bot({ "ChickenBlaster", "Zoomies" })
-		HandRounds.playAll(BOT, "Spray")
+		HandRounds.playAll(BOT, "Spray", NOW)
 		expect(plays).toEqual({ `{BOT} Zoomies` })
 	end)
 
 	it("do nothing without a hand", function()
-		HandRounds.playAll(BOT, "Spray")
+		HandRounds.playAll(BOT, "Spray", NOW)
+		expect(HandRounds.throwCurse(BOT, ME, NOW + 10)).toBe(false)
 		expect(#plays).toBe(0)
+	end)
+
+	-- When the bot's throw at `target` lands, asked ten times a second for 6 s from `from` on, as BotService does.
+	local function throwsAt(target: number, from: number): number?
+		for tenth = 0, 60 do
+			local t = from + tenth / 10
+			if HandRounds.throwCurse(BOT, target, t) then
+				return t
+			end
+		end
+		return nil
+	end
+
+	it("throw a Curse at whoever they fight, 2 to 5 s after their body came in (#106)", function()
+		bot({ "Zoomies", "SauceTrail" })
+		HandRounds.playAll(BOT, "Tank", NOW)
+		local at = throwsAt(ME, NOW) or 0
+		expect(at).toBeGreaterThanOrEqual(NOW + 2)
+		expect(at).toBeLessThanOrEqual(NOW + 5.1)
+		expect(AimedCurses.running(ME, at)).toBe("SauceTrail")
+		expect(plays).toEqual({ `{BOT} Zoomies`, `{BOT} SauceTrail` })
+		expect(count(BOT)).toBe(0)
+	end)
+
+	it("wait again after a throw that lands, but not after a refused one", function()
+		bot({ "SauceTrail", "SauceTrail" })
+		HandRounds.playAll(BOT, "Tank", NOW)
+		refusal = "NoSight"
+		expect(throwsAt(ME, NOW)).toBeNil()
+		expect(count(BOT)).toBe(2)
+		refusal = nil
+		expect(HandRounds.throwCurse(BOT, ME, NOW + 6)).toBe(true)
+		local again = throwsAt(OTHER, NOW + 6) or 0
+		expect(again).toBeGreaterThanOrEqual(NOW + 8)
+		expect(again).toBeLessThanOrEqual(NOW + 11.1)
+	end)
+
+	it("keep the Curse while another one runs on that player, and while they are immune", function()
+		local sauce = Cards.get("SauceTrail") :: any -- 10 s
+		bot({ "ButterFingers" })
+		HandRounds.playAll(BOT, "Tank", NOW)
+		AimedCurses.land(ME, sauce, OTHER, NOW, ROUND_END)
+		expect(HandRounds.throwCurse(BOT, ME, NOW + 9.9)).toBe(false)
+		AimedCurses.land(ME, sauce, OTHER, NOW + 9.9, ROUND_END)
+		expect(HandRounds.throwCurse(BOT, ME, NOW + 30)).toBe(false)
+		expect(cardsOf(BOT)).toEqual({ "ButterFingers" })
+		expect(HandRounds.throwCurse(BOT, OTHER, NOW + 30)).toBe(true)
+	end)
+
+	it("throw nothing once the round is over, until their next body", function()
+		bot({ "SauceTrail" })
+		HandRounds.playAll(BOT, "Tank", NOW)
+		phase("Draft", 1, { ME })
+		expect(HandRounds.throwCurse(BOT, ME, NOW + 10)).toBe(false)
+		HandRounds.playAll(BOT, "Tank", NOW + 20)
+		expect(HandRounds.throwCurse(BOT, ME, NOW + 21.9)).toBe(false)
+		expect(HandRounds.throwCurse(BOT, ME, NOW + 25.1)).toBe(true)
 	end)
 end)
 

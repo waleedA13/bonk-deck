@@ -6,6 +6,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local AimedCurses = require(ServerScriptService.Server.Combat.AimedCurses)
 local Cards = require(ReplicatedStorage.Shared.Cards)
+local CombatConfig = require(ServerScriptService.Server.Combat.CombatConfig)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -16,6 +17,7 @@ local ME, FOE, OTHER, BOT = 1, 2, 3, -4
 local NOW, ROUND_END = 100, 190
 local SAUCE = Cards.get("SauceTrail") :: Cards.Card -- 10 s
 local BUTTER = Cards.get("ButterFingers") :: Cards.Card -- 2 reloads at 2x
+local MELON = Cards.get("MelonHead") :: Cards.Card -- a 2x head for 8 s
 
 -- What listeners hear, as text (a list can't hold nil), with the Curse and the immunity they read at that moment.
 local function listen(now: number): { string }
@@ -71,6 +73,34 @@ describe("AimedCurses", function()
 		expect(AimedCurses.spend(ME, "ReloadTime", NOW)).toBe(false)
 		expect(AimedCurses.value(ME, "ReloadTime", 2, NOW)).toBe(2)
 		expect(AimedCurses.running(ME, NOW)).toBeNil()
+	end)
+end)
+
+describe("AimedCurses.headScale", function()
+	it("is 2 for 8 s on a player with Melon Head, and 1 for everyone else", function()
+		AimedCurses.land(ME, MELON, FOE, NOW, ROUND_END)
+		expect(AimedCurses.headScale(ME, NOW)).toBe(2)
+		expect(AimedCurses.headScale(ME, NOW + 7.9)).toBe(2)
+		expect(AimedCurses.headScale(ME, NOW + 8)).toBe(1)
+		expect(AimedCurses.headScale(FOE, NOW)).toBe(1)
+	end)
+
+	it("goes back to 1 when another Curse takes its place, and when the round ends", function()
+		AimedCurses.land(ME, MELON, FOE, NOW, ROUND_END)
+		AimedCurses.land(ME, SAUCE, FOE, NOW + 1, ROUND_END)
+		expect(AimedCurses.headScale(ME, NOW + 1)).toBe(1)
+		AimedCurses.land(OTHER, MELON, FOE, NOW, ROUND_END)
+		AimedCurses.clear()
+		expect(AimedCurses.headScale(OTHER, NOW + 1)).toBe(1)
+	end)
+
+	it("is never more than combat's head zone can grow, for any card", function()
+		for _, card in Cards.all() do
+			for _, effect in card.effects :: { any } do
+				local scale = effect.headScale or 1
+				expect(`{card.id} fits={scale <= CombatConfig.MaxHeadScale}`).toBe(`{card.id} fits=true`)
+			end
+		end
 	end)
 end)
 

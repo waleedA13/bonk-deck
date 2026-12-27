@@ -7,7 +7,9 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local CardPower = require(ReplicatedStorage.Shared.Cards.CardPower)
 local Cards = require(ReplicatedStorage.Shared.Cards)
+local CardBuild = require(ServerScriptService.Server.Cards.CardBuild)
 local ModifierStack = require(ServerScriptService.Server.Cards.ModifierStack)
+local WeaponStats = require(ServerScriptService.Server.Combat.WeaponStats)
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 
 local describe = JestGlobals.describe
@@ -138,6 +140,40 @@ describe("CardPower.duel", function()
 	end)
 end)
 
+-- #310: the distance the two fighters stand apart. nil: close up, every gun at full damage.
+describe("CardPower at a distance (#310)", function()
+	local function share(mine: string, theirs: string, studs: number?): number
+		local options: any = table.clone(CardPower.Defaults)
+		options.distance = studs
+		return CardPower.duel(fighter(mine), fighter(theirs), Random.new(12), 2000, options)
+	end
+
+	it("takes the damage the server gives at that distance", function()
+		local cards = { "RocketNoodles", "ExtraCrispy", "RocketNoodles", "RocketNoodles" }
+		local build = {}
+		for _, id in cards do
+			table.insert(build, Cards.get(id))
+		end
+		WeaponStats.setBuild(26, CardBuild.new(build :: any))
+		for _, id in WeaponConfig.Order do
+			local stats = CardPower.stats(fighter(id, cards))
+			for _, studs in { 0, 35, 60, 70, 71, 90, 130 } do
+				expect(CardPower.damageAt(stats, studs)).toBeCloseTo(WeaponStats.damageAt(26, id, studs), 6)
+			end
+		end
+		WeaponStats.forget(26)
+	end)
+
+	it("is the same fight up to the distance where the guns get weaker", function()
+		expect(share("ChickenBlaster", "StarterPistol", 35)).toBe(share("ChickenBlaster", "StarterPistol", nil))
+	end)
+
+	it("lets the chicken win close up and the sniper far away", function()
+		expect(share("ChickenBlaster", "NoodleSniper", 30)).toBeGreaterThan(0.6)
+		expect(share("ChickenBlaster", "NoodleSniper", 90)).toBeLessThan(0.4)
+	end)
+end)
+
 describe("CardPower.edge", function()
 	it("is exactly 0 for the same fighter on both sides, as both runs roll the same dice", function()
 		local a = fighter("ChickenBlaster", { "ThiccSkin" })
@@ -167,7 +203,6 @@ describe("CardPower.cardValue", function()
 				"TripleJump",
 				"GravityIsOptional",
 				"BananaDrop",
-				"RocketNoodles",
 				"SauceTrail",
 				"MewingStreak",
 				"HotSpring",
@@ -200,6 +235,18 @@ describe("CardPower.cardValue", function()
 		local value = CardPower.cardValue("ThiccSkin", Random.new(4), 2000) :: number
 		expect(value).toBeGreaterThan(0.05)
 		expect(value).toBeLessThan(0.5)
+	end)
+
+	it("prices Rocket Noodles by the distance (#310): nil without one, nothing up to 70 studs", function()
+		local function value(studs: number?): number?
+			local options: any = table.clone(CardPower.Defaults)
+			options.distance = studs
+			return CardPower.cardValue("RocketNoodles", Random.new(4), 1000, nil, options)
+		end
+		expect(value(nil)).toBeNil() -- so nobody takes "worth 0" for its price
+		expect(value(30)).toBe(0)
+		expect(value(70)).toBe(0)
+		expect(value(90)).toBeGreaterThan(0.05)
 	end)
 
 	it("is negative for a Curse on its target, which is what it does to the Leader", function()
