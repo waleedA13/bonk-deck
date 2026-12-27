@@ -123,6 +123,57 @@ describe("MapVoteScreen.arrange", function()
 	end)
 end)
 
+describe("MapVoteScreen.follow", function()
+	-- The test server draws no screen, so this gui says its own size and tells of a change itself.
+	local function resizable(area: Vector2): (any, (area: Vector2) -> ())
+		local changed: () -> ()
+		local gui: any = { AbsoluteSize = area }
+		function gui:GetPropertyChangedSignal(property: string)
+			expect(property).toBe("AbsoluteSize")
+			return {
+				Connect = function(_, callback: () -> ())
+					changed = callback
+				end,
+			}
+		end
+		local screen: any = {
+			gui = gui,
+			cards = { { button = Instance.new("TextButton") }, { button = Instance.new("TextButton") } },
+			title = Instance.new("TextLabel"),
+			clock = Instance.new("Frame"),
+			versus = Instance.new("Frame"),
+			stamp = Instance.new("Frame"),
+			grow = 0,
+		}
+		screen.stamp.Visible = false
+		MapVoteScreen.follow(screen)
+		return screen, function(newArea: Vector2)
+			gui.AbsoluteSize = newArea
+			changed()
+		end
+	end
+
+	it("lays the vote out again when the screen's size comes in or changes", function()
+		local screen, resize = resizable(Vector2.zero) -- just enabled: no size yet
+		local button = screen.cards[1].button
+		local area = Vector2.new(705, 280)
+		resize(area)
+		local phone = assert(MapVoteModel.layout(area))
+		expect(button.Size.X.Scale * area.X).toBeCloseTo(phone.size, 1)
+		resize(Vector2.new(1920, 1022))
+		expect(button.Size).toEqual(UDim2.fromScale(0.38, 0.68))
+	end)
+
+	it("leaves the result where it is", function()
+		local screen, resize = resizable(Vector2.zero)
+		resize(Vector2.new(705, 280))
+		local before = screen.title.Position
+		screen.stamp.Visible = true -- NEXT! is up
+		resize(Vector2.new(568, 262))
+		expect(screen.title.Position).toEqual(before)
+	end)
+end)
+
 describe("MapVoteScreen.inkLabel", function()
 	it("is dark ink without an outline, for words on a light card", function()
 		local parent = Instance.new("Frame")
