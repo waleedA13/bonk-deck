@@ -112,7 +112,8 @@ local function hold(
 	)
 	table.insert(
 		connections,
-		RunService.PostSimulation:Connect(function()
+		-- not PostSimulation: that never fires in the cloud tests, which run no physics (docs/CI.md)
+		RunService.Heartbeat:Connect(function()
 			if not held then
 				return
 			end
