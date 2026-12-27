@@ -33,6 +33,29 @@ describe("CardIconsModel.add", function()
 	end)
 end)
 
+describe("CardIconsModel.clears", function()
+	it("with hands on, ends the played cards with their round", function()
+		for _, phase in { "Draft", "MatchEnd", "Intermission" } do
+			expect(CardIconsModel.clears(true, phase, 2, 2)).toBe(true)
+		end
+	end)
+
+	it("with hands on, a running round clears nothing: a joiner may already have its cards", function()
+		expect(CardIconsModel.clears(true, "Round", nil, 1)).toBe(false) -- joined in round 1
+		expect(CardIconsModel.clears(true, "Round", nil, 3)).toBe(false)
+		expect(CardIconsModel.clears(true, "Round", 2, 3)).toBe(false)
+		expect(CardIconsModel.clears(true, "Round", 5, 1)).toBe(false) -- the phase before it cleared them
+		expect(CardIconsModel.clears(true, nil, nil, 1)).toBe(false) -- the phase isn't known yet
+	end)
+
+	it("with hands off, drafted cards stay for the whole match", function()
+		expect(CardIconsModel.clears(false, "Draft", 2, 2)).toBe(false)
+		expect(CardIconsModel.clears(false, "MatchEnd", 4, 4)).toBe(false)
+		expect(CardIconsModel.clears(false, "Intermission", 4, 1)).toBe(true)
+		expect(CardIconsModel.clears(false, "Round", nil, 1)).toBe(true)
+	end)
+end)
+
 describe("CardIconsModel.icons", function()
 	it("shows at most MAX_ICONS and counts the rest as overflow", function()
 		local build = CardIconsModel.newBuild()
@@ -105,6 +128,23 @@ describe("CardIconsModel.overlaps", function()
 
 	it("ignores an empty row", function()
 		expect(CardIconsModel.overlaps(pill, Vector2.new(350, 30), Vector2.zero)).toBe(false)
+	end)
+end)
+
+describe("CardIconsModel.arrowTo", function()
+	it("points at the Leader, also while you watch someone else", function()
+		expect(CardIconsModel.arrowTo(5, 7, nil)).toBe(5)
+		expect(CardIconsModel.arrowTo(5, 7, 6)).toBe(5)
+		expect(CardIconsModel.arrowTo(-2, 7, nil)).toBe(-2) -- a bot leads
+	end)
+
+	it("points at nobody when nobody leads or you lead", function()
+		expect(CardIconsModel.arrowTo(nil, 7, nil)).toBeNil()
+		expect(CardIconsModel.arrowTo(7, 7, nil)).toBeNil()
+	end)
+
+	it("points at nobody while you watch the Leader", function()
+		expect(CardIconsModel.arrowTo(5, 7, 5)).toBeNil()
 	end)
 end)
 

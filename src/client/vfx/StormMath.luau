@@ -1,6 +1,6 @@
 --!strict
--- Storm wall and off-screen warning math (#7). Pure: no services, makes no instances; screenArrow only
--- reads the camera it is given.
+-- Storm wall math, the rule for the storm warning (#7), and the edge arrow the arrow to the Leader uses. Pure: no
+-- services, makes no instances.
 -- Spec: tests/unit/client/vfx/StormMath.spec.luau
 
 local StormMath = {}
@@ -92,22 +92,6 @@ function StormMath.edgeArrow(
 	local sy = if math.abs(direction.Y) > 1e-6 then roomY / math.abs(direction.Y) else math.huge
 	local edge = centre + direction * math.min(sx, sy)
 	return edge, math.deg(math.atan2(direction.Y, direction.X)), false
-end
-
--- edgeArrow toward `target`, in pixels of a layer that covers the whole `screen` (ScreenInsets.None). The camera's own
--- pixels leave out a phone's notch and system bars, but it looks at the middle of the whole screen: that one point,
--- known in both, lines them up. `margin` counts from the safe area, so the arrow stays clear of the notch.
-function StormMath.screenArrow(
-	camera: Camera,
-	target: Vector3,
-	screen: Vector2,
-	margin: number
-): (Vector2, number, boolean)
-	local ahead = camera:WorldToViewportPoint(camera.CFrame.Position + camera.CFrame.LookVector)
-	local look = Vector2.new(ahead.X, ahead.Y)
-	local at, angle, onScreen =
-		StormMath.edgeArrow(camera:WorldToViewportPoint(target), camera.ViewportSize, margin, look)
-	return at - look + screen / 2, angle, onScreen
 end
 
 return StormMath
