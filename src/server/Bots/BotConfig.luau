@@ -28,6 +28,10 @@ return table.freeze({
 		HearRange = 25, -- studs: a bot notices someone this close whichever way it faces
 		KeepTargetFactor = 0.6, -- the current target's distance counts as this fraction, so only someone much closer wins
 	}),
+	Curse = table.freeze({ -- hands only (#106)
+		DelayMin = 2, -- seconds a bot waits before each Curse it throws, from its new body or its last throw
+		DelayMax = 5,
+	}),
 	Move = table.freeze({
 		ReachStuds = 4, -- a node counts as reached this close
 		StuckSeconds = 2.5, -- no progress for this long: pick another route

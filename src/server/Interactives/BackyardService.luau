@@ -7,7 +7,7 @@
 --                  for a flat Config.GnomeTurret.Damage (CombatService.hazardHits). Tall cover blocks it, low doesn't.
 -- Everything is the server's: there is no client remote. It reads the positions the round loop already has, only
 -- during a Round, and only runs on a map that has a piece. A push is decided here and done where the body is
--- simulated: the player's own client (Remotes.Pushed), or here for a bot (shared/Movement/PushBody).
+-- simulated (PieceBodies.push).
 -- Clients draw each piece from its event (TrampolineBounced, SprinklerBurst, GnomeFired; #102).
 -- Round end: a warning or spray still pending is dropped. A dip already under way still throws: the client has it.
 -- Rules: BackyardRules (pure). Spec: tests/integration/BackyardPieces.spec.luau
@@ -17,15 +17,14 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
-local PushBody = require(ReplicatedStorage.Shared.Movement.PushBody)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
-local BotConfig = require(script.Parent.Parent.Bots.BotConfig)
 local CombatService = require(script.Parent.Parent.Combat.CombatService)
 local MapService = require(script.Parent.Parent.Maps.MapService)
 local RoundService = require(script.Parent.Parent.Rounds.RoundService)
 local BackyardRules = require(script.Parent.BackyardRules)
 local LauncherRules = require(script.Parent.LauncherRules)
+local PieceBodies = require(script.Parent.PieceBodies)
 
 local T, S, G = Config.Trampoline, Config.Sprinkler, Config.GnomeTurret
 local STAND = Config.Push.StandHeight
@@ -152,45 +151,19 @@ local function discover(t: number)
 	end
 end
 
-local function standingBodies(): { Body }
-	local bodies = {}
-	for id, model in RoundService.standing() do
-		local root = model.PrimaryPart or model:FindFirstChild("HumanoidRootPart")
-		if root and root:IsA("BasePart") then
-			table.insert(bodies, { id = id, position = root.Position, model = model })
-		end
-	end
-	return bodies
-end
-
 local function readBodies(): { Body }
 	local source = bodySource
-	return if source then source() else standingBodies()
-end
-
--- Bot ids count down from FirstId. Below 0 isn't enough: Studio's test players are -1 to -8.
-local function isBot(id: number): boolean
-	return id <= BotConfig.FirstId
+	return if source then source() else PieceBodies.standing()
 end
 
 local function push(body: Body, payload: Types.PushedPayload)
-	local id = body.id
-	if isBot(id) then
-		if body.model then
-			PushBody.start(body.model, payload.direction, payload.speed, payload.apexY)
-		end
-	else
-		local player = Players:GetPlayerByUserId(id)
-		if player then
-			Remotes.Pushed:FireClient(player, payload)
-		end
-	end
-	tell("Pushed", payload, id)
+	PieceBodies.push(body, payload)
+	tell("Pushed", payload, body.id)
 end
 
 local function stepTrampoline(piece: Trampoline, t: number, bodies: { Body })
 	for _, body in bodies do
-		if isBot(body.id) then
+		if PieceBodies.isBot(body.id) then
 			continue
 		end
 		BackyardRules.watch(piece.mat, piece.top, body.id, body.position, t)
