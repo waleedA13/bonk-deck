@@ -30,7 +30,7 @@ CombatFx.FOLDER_NAME = "BonkFx"
 CombatFx.MIN_CAMERA_DISTANCE = 3 -- studs
 CombatFx.VIEW_MAX = 0.14 -- of the view's height: the widest a wall puff or a hit's splat is drawn, like the shot itself
 local WALL_SIZE = 2 -- the wall puff's picture at its biggest; the cloud fills nine tenths of it
-local SPLAT_SIZE = 1.87 -- the same for a hit's splat
+local SPLAT_SIZE = 2 -- the same for a hit's splat, whose spikes fill nine tenths of it
 local HEAVY = 1.3 -- times as big: the splat of a heavy hit
 CombatFx.GUN_SIDE = Vector3.new(0.9, -0.7, 0) -- studs right and down from the crosshair, in camera space
 -- With the held weapon showing (#82) your puff goes on the line from the camera through its muzzle, so it sits on the
@@ -230,7 +230,7 @@ local Recipes: { [string]: Recipe } = {
 		life = 0.3,
 		pool = 6,
 		bursts = {
-			splat(0.08, 0.5, 0.6), -- small: your own is 3 studs from your eyes
+			splat(0.08, 0.54, 0.64), -- small: your own is 3 studs from your eyes
 			{
 				name = "Puff",
 				count = 5,
@@ -252,7 +252,7 @@ local Recipes: { [string]: Recipe } = {
 		life = 0.5,
 		pool = 10,
 		bursts = {
-			splat(0.15, 1.69, SPLAT_SIZE),
+			splat(0.15, 1.81, SPLAT_SIZE),
 			{
 				name = "Foam",
 				count = 8,
