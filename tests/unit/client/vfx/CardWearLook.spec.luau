@@ -28,9 +28,6 @@ local function one(cardId: string, name: string, more: { [string]: any }?): any
 	return nil
 end
 
--- These two keep a place and a size of their own on each gun: they never shrink to a charm
-local ARMOR = { BubbleWrapArmor = true, PaperPlateArmor = true }
-
 local function howMany(cardId: string, name: string, more: { [string]: any }?): number
 	local found = 0
 	for _, piece in CardWearLook.pieces(cardId, state(more)) do
@@ -45,18 +42,21 @@ local function open(more: { [string]: any }?): number
 end
 
 describe("CardWearLook", function()
-	it("shows nothing before the gun is changed, and sits on the gun for you and on the body for others", function()
-		for cardId in CardWearLook.CARDS do
-			expect(#CardWearLook.pieces(cardId, state({ t = -0.01 }))).toBe(0)
-			for _, own in { true, false } do
-				local pieces = CardWearLook.pieces(cardId, state({ own = own }))
-				expect(#pieces).toBeGreaterThan(0)
-				for _, piece in pieces do
-					expect(piece.at == "gun").toBe(own)
+	it(
+		"shows nothing before the gun is changed, and sits on the gun or your arms for you and on the body for others",
+		function()
+			for cardId in CardWearLook.CARDS do
+				expect(#CardWearLook.pieces(cardId, state({ t = -0.01 }))).toBe(0)
+				for _, own in { true, false } do
+					local pieces = CardWearLook.pieces(cardId, state({ own = own }))
+					expect(#pieces).toBeGreaterThan(0)
+					for _, piece in pieces do
+						expect(piece.at == "gun").toBe(own and not CardWearLook.ON_BODY[cardId])
+					end
 				end
 			end
 		end
-	end)
+	)
 
 	it("Vampire Fangs: they pop out shut, gape, bite once and stay a little open", function()
 		expect(open({ t = 0.01 })).toBeLessThan(5)
@@ -78,7 +78,7 @@ describe("CardWearLook", function()
 
 	it("every card pops out bigger than it stays, and is settled 0.45 s after the gun changed", function()
 		for cardId in CardWearLook.CARDS do
-			if ARMOR[cardId] then
+			if CardWearLook.ON_BODY[cardId] then
 				continue
 			end
 			for _, own in { true, false } do
@@ -177,18 +177,16 @@ describe("CardWearLook", function()
 
 	it("Thicc Skin: a hit squashes the padding from every side you can see, and it wobbles still by 0.45 s", function()
 		for _, own in { true, false } do
-			local name = if own then "PuffBall" else "PuffChest"
-			local function tall(did: number): number
-				return one("ThiccSkin", name, { did = did, own = own }).sy
+			local name = if own then "PuffArm" else "PuffChest"
+			local function pad(did: number): any
+				return one("ThiccSkin", name, { did = did, own = own })
 			end
-			local function across(did: number): number
-				return one("ThiccSkin", name, { did = did, own = own }).sx
-			end
-			expect(tall(0.07) / tall(99)).toBeLessThan(0.8)
-			expect(across(0.07) / across(99)).toBeGreaterThan(1.12)
-			expect(tall(0.15) / tall(99)).toBeGreaterThan(1.1)
-			expect(tall(0.24) / tall(99)).toBeLessThan(0.97)
-			expect(tall(0.45)).toBeCloseTo(tall(99))
+			-- Chest and arms alike: flat towards the middle, out at the sides
+			expect(pad(0.07).sy / pad(99).sy).toBeLessThan(0.8)
+			expect(pad(0.07).sx / pad(99).sx).toBeGreaterThan(1.12)
+			expect(pad(0.15).sy / pad(99).sy).toBeGreaterThan(1.1)
+			expect(pad(0.24).sy / pad(99).sy).toBeLessThan(0.97)
+			expect(pad(0.45).sy).toBeCloseTo(pad(99).sy)
 		end
 	end)
 
@@ -244,8 +242,8 @@ describe("CardWearLook", function()
 		end
 	end)
 
-	it("keeps the two newest cards on your own gun, and every card on other players", function()
-		local held = {
+	it("keeps the two newest cards on your own gun, and every card on your body and on other players", function()
+		local held: any = {
 			VampireFangs = { from = 1, did = 0, run = 0, own = true },
 			MoonShoes = { from = 2, did = 0, run = 0, own = true },
 			Zoomies = { from = 3, did = 0, run = 0, own = true },
@@ -254,6 +252,11 @@ describe("CardWearLook", function()
 		expect(CardWearLook.shows(held, "VampireFangs", 3)).toBe(false)
 		expect(CardWearLook.shows(held, "MoonShoes", 3)).toBe(true)
 		expect(CardWearLook.shows(held, "Zoomies", 3)).toBe(true)
+		-- What is on your arms takes no room on the gun, and never makes way for it
+		held.BubbleWrapArmor = { from = 0, did = 0, run = 0, own = true }
+		held.ThiccSkin = { from = 4, did = 0, run = 0, own = true }
+		expect(CardWearLook.shows(held, "BubbleWrapArmor", 5)).toBe(true)
+		expect(CardWearLook.shows(held, "MoonShoes", 5)).toBe(true)
 		held.VampireFangs.own = false
 		expect(CardWearLook.shows(held, "VampireFangs", 3)).toBe(true)
 	end)
@@ -262,7 +265,7 @@ describe("CardWearLook", function()
 		"on your own gun a card lands big for a second, then settles small; on other players it keeps its size",
 		function()
 			for cardId in CardWearLook.CARDS do
-				if ARMOR[cardId] then
+				if CardWearLook.ON_BODY[cardId] then
 					continue
 				end
 				local function size(t: number, own: boolean): number
@@ -294,7 +297,7 @@ describe("CardWearLook", function()
 		for gun, body in CardWearLook.GUNS do
 			local spots: { [string]: any } = {}
 			for cardId in CardWearLook.CARDS do
-				if ARMOR[cardId] then
+				if CardWearLook.ON_BODY[cardId] then
 					continue
 				end
 				local piece = CardWearLook.pieces(cardId, state({ own = true, gun = gun }))[1]
@@ -310,34 +313,91 @@ describe("CardWearLook", function()
 		end
 	end)
 
-	it("Bubble Wrap Armor: unrolls on the gun, its bubbles swell two by two, then it settles with six up", function()
-		local function up(t: number): number
-			return howMany("BubbleWrapArmor", "BubbleDome", { t = t, own = true })
+	it("the cards for your body are on both forearms in your own view, and never on the gun", function()
+		for cardId in CardWearLook.ON_BODY do
+			local arms: { [string]: number } = {}
+			for _, piece in CardWearLook.pieces(cardId, state({ own = true })) do
+				arms[piece.at] = (arms[piece.at] or 0) + 1
+				expect(piece.fit).toBe(true) -- as big as the arm it is on
+			end
+			expect(arms.gun).toBeNil()
+			expect(arms.LeftLowerArm).toBeGreaterThan(0)
+			expect(arms.LeftLowerArm).toBe(arms.RightLowerArm)
 		end
-		expect(one("BubbleWrapArmor", "BubbleSheet", { t = 0, own = true }).sz).toBeLessThan(0.1)
-		expect(up(0.04)).toBe(0)
-		expect(up(0.08)).toBe(2)
-		expect(up(0.12)).toBe(4)
-		expect(up(0.2)).toBe(6)
-		expect(one("BubbleWrapArmor", "BubbleSheet", { t = 0.5, own = true }).sy).toBeCloseTo(1.35)
-		expect(one("BubbleWrapArmor", "BubbleSheet", { t = 1, own = true }).sy).toBeCloseTo(1)
 	end)
 
-	it("Bubble Wrap Armor: a hit pops its own bubbles, flat by 0.15 s, and the others stay", function()
-		for _, own in { true, false } do
-			local each = if own then 1 else 2 -- the vest has them front and back
-			local function up(did: number, left: number, calm: boolean?): number
-				return howMany(
+	it("Bubble Wrap Armor: six bubbles on each of your arms; others see the vest's six and both sleeves", function()
+		expect(howMany("BubbleWrapArmor", "WrapSleeve", { own = true })).toBe(2)
+		expect(howMany("BubbleWrapArmor", "WrapDome", { own = true })).toBe(12)
+		expect(howMany("BubbleWrapArmor", "BubbleVest")).toBe(1)
+		expect(howMany("BubbleWrapArmor", "WrapDome")).toBe(6)
+		expect(howMany("BubbleWrapArmor", "WrapSleeveFull")).toBe(2)
+	end)
+
+	it("Bubble Wrap Armor: a hit pops its own bubbles flat and dark, and the others stay round", function()
+		local function flat(did: number, left: number, calm: boolean?): number
+			local found, tall = 0, one("BubbleWrapArmor", "WrapDome", { own = true, left = 6 }).sx
+			for _, piece in
+				CardWearLook.pieces(
 					"BubbleWrapArmor",
-					"BubbleDome",
-					{ did = did, left = left, by = 2, own = own, calm = calm }
+					state({ own = true, did = did, left = left, by = 2, calm = calm })
 				)
+			do
+				if piece.name == "WrapDome" and piece.color == CardWearLook.POPPED then
+					expect(piece.sx / tall).toBeLessThan(0.25)
+					found += 1
+				end
 			end
-			expect(up(0.03, 4)).toBe(6 * each) -- the two of this hit swell first
-			expect(up(0.16, 4)).toBe(4 * each)
-			expect(up(0.03, 2)).toBe(4 * each) -- older ones are gone
-			expect(up(99, 0)).toBe(0)
-			expect(up(0.03, 4, true)).toBe(4 * each) -- Reduce Motion: gone at once
+			return found
+		end
+		expect(flat(99, 6)).toBe(0)
+		expect(flat(0.03, 4)).toBe(0) -- the two of this hit swell first
+		expect(flat(0.16, 4)).toBe(4) -- two on each arm
+		expect(flat(0.03, 2)).toBe(4) -- older ones stay flat
+		expect(flat(99, 0)).toBe(12)
+		expect(flat(0.03, 4, true)).toBe(4) -- Reduce Motion: flat at once
+	end)
+
+	it("Bubble Wrap Armor: others see the vest's bubbles go and the sleeves lose their air with them", function()
+		local function vest(left: number): number
+			return howMany("BubbleWrapArmor", "WrapDome", { left = left, by = 1 })
+		end
+		local function sleeve(left: number): any
+			return one("BubbleWrapArmor", "WrapSleeveFull", { left = left, by = 1 })
+		end
+		expect(vest(4)).toBe(4) -- the vest's own flat spots show where they were
+		expect(vest(0)).toBe(0)
+		expect(sleeve(3).sx).toBeLessThan(sleeve(6).sx)
+		expect(sleeve(0).sx).toBeLessThan(0.9 * sleeve(6).sx)
+		expect(sleeve(0).color).toBe(CardWearLook.POPPED)
+		expect(sleeve(1).color).toBeNil()
+	end)
+
+	it("Bubble Wrap Armor goes over Thicc Skin's padding on the same body, not under it", function()
+		-- How far the padding stands out: on the chest in half chests, measured on its model; on your arm in arms
+		local PADDING = 1.94
+		local bare, over = one("BubbleWrapArmor", "BubbleVest"), one("BubbleWrapArmor", "BubbleVest", { padded = true })
+		expect(over.sz).toBeGreaterThanOrEqual(1.6 * bare.sz)
+		expect(over.sx).toBeGreaterThanOrEqual(1.3 * bare.sx)
+		local dome = one("BubbleWrapArmor", "WrapDome", { padded = true })
+		expect(math.abs(dome.az)).toBeGreaterThan(PADDING - 0.1) -- its base is in the vest, its top 0.3 further out
+		local pad = one("ThiccSkin", "PuffArm", { own = true })
+		local sleeve = one("BubbleWrapArmor", "WrapSleeve", { own = true, padded = true })
+		expect(sleeve.sx * 0.33).toBeGreaterThan(pad.sx * 0.644) -- both models' outer radius
+		expect(one("BubbleWrapArmor", "WrapSleeveFull", { padded = true }).sx).toBeCloseTo(1) -- theirs is on the upper arm
+	end)
+
+	it("your own sleeves cost at most 1,900 triangles, and so does everything of one on another player", function()
+		local cost =
+			{ WrapSleeve = 230, WrapDome = 60, WrapSleeveFull = 350, BubbleVest = 792, PuffArm = 480, PuffChest = 840 }
+		for cardId in CardWearLook.ON_BODY do
+			for _, own in { true, false } do
+				local total = 0
+				for _, piece in CardWearLook.pieces(cardId, state({ own = own })) do
+					total += (cost :: any)[piece.name]
+				end
+				expect(total).toBeLessThanOrEqual(1900)
+			end
 		end
 	end)
 
@@ -361,55 +421,6 @@ describe("CardWearLook", function()
 		CardWearLook.shield(look, 30, 7) -- the next round
 		expect(look.left).toBe(6)
 		expect(look.did).toBe(6)
-	end)
-
-	it("Paper Plate Armor: slap, slap, slap, tape, and a shot rattles the plates one after the other", function()
-		local function up(t: number): number
-			return howMany("PaperPlateArmor", "PaperPlate", { t = t, own = true })
-		end
-		expect(up(0.05)).toBe(1)
-		expect(up(0.16)).toBe(2)
-		expect(up(0.28)).toBe(3)
-		expect(howMany("PaperPlateArmor", "PlateTape", { t = 0.4, own = true })).toBe(0)
-		expect(howMany("PaperPlateArmor", "PlateTape", { t = 0.5, own = true })).toBe(1)
-		local function plate(i: number, did: number): any
-			return CardWearLook.pieces("PaperPlateArmor", state({ did = did, own = true }))[i]
-		end
-		expect(math.abs(plate(1, 0.02).pitch - plate(1, 99).pitch)).toBeGreaterThan(8)
-		expect(math.abs(plate(3, 0.02).pitch - plate(3, 99).pitch)).toBeLessThan(1)
-		expect(math.abs(plate(3, 0.05).pitch - plate(3, 99).pitch)).toBeGreaterThan(8)
-		expect(plate(2, 0.2).pitch).toBeCloseTo(plate(2, 99).pitch)
-	end)
-
-	it("the two armors go over Thicc Skin's padding on a body, not under it", function()
-		local PADDING = 1.94 -- how far it stands out, in half chests, measured on its model
-		for _, cardId in { "BubbleWrapArmor", "PaperPlateArmor" } do
-			local bare = CardWearLook.pieces(cardId, state({ own = false }))
-			local over = CardWearLook.pieces(cardId, state({ own = false, padded = true }))
-			for i, piece in over do
-				if piece.name == "BubbleVest" then
-					expect(piece.sz).toBeGreaterThanOrEqual(1.6 * bare[i].sz)
-					expect(piece.sx).toBeGreaterThanOrEqual(1.3 * bare[i].sx)
-				elseif piece.name == "BubbleDome" then
-					-- Its tip is 0.16 studs out from its middle on a half chest of 0.48
-					expect(math.abs(piece.az) + 0.16 / 0.48).toBeGreaterThan(PADDING + 0.1)
-				else
-					expect(-piece.az).toBeGreaterThanOrEqual(PADDING)
-				end
-			end
-			expect(#over).toBe(#bare)
-		end
-	end)
-
-	it("the two armors keep to their own sides of every gun", function()
-		for gun in CardWearLook.GUNS do
-			for _, piece in CardWearLook.pieces("BubbleWrapArmor", state({ own = true, gun = gun })) do
-				expect(piece.x).toBeLessThan(-0.05)
-			end
-			for _, piece in CardWearLook.pieces("PaperPlateArmor", state({ own = true, gun = gun })) do
-				expect(piece.x).toBeGreaterThan(0.3)
-			end
-		end
 	end)
 
 	it("gives every piece its own id and a sound size at every moment", function()

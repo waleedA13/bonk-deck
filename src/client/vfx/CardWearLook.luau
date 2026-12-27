@@ -1,11 +1,11 @@
 --!strict
--- What nine cards leave on you for the rest of the match (#138), from the approved sheets, and how it moves when the
+-- What eight cards leave on you for the rest of the match (#138), from the approved sheets, and how it moves when the
 -- card does its work: Vampire Fangs' toy jaws bite with every hit, Moon Shoes' boots squash on a jump, Triple Jump's
 -- wings flap in the air, Rocket Noodles' strands shoot out, Spam Clicker's finger hits its button, Zoomies' fins stretch
--- as you run, Thicc Skin's padding dents, Bubble Wrap Armor's bubbles pop with the shield, Paper Plate Armor's plates
--- rattle on a shot. In your own view it sits on your gun, on everyone else on the body, each card
--- in a place of its own, since one player can hold several. On your gun it lands big, then settles to a small charm (an
--- armor to its own size, where it landed), so the gun stays in sight. CardPieceFx draws the list.
+-- as you run, Thicc Skin's padding dents, Bubble Wrap Armor's bubbles pop with the shield. On everyone else it sits on
+-- the body, each card in a place of its own, since one player can hold several. In your own view the two for the body
+-- (ON_BODY) are on both your forearms; the others sit on your gun, where each lands big, then settles to a small charm,
+-- so the gun stays in sight. CardPieceFx draws the list.
 -- Pure. Spec: tests/unit/client/vfx/CardWearLook.spec.luau
 
 local CardPieces = require(script.Parent.CardPieces)
@@ -16,10 +16,11 @@ type Curve = CardPieces.Curve
 
 local CardWearLook = {}
 
--- As in CardPieces, but `at` is "gun", the name of a body part, "Chest" (between waist, neck and shoulders) or
--- "LeftShoulder" / "RightShoulder" (that joint, turning with its arm).
+-- As in CardPieces, but `at` is "gun", the name of a body part, "Chest" (between waist, neck and shoulders),
+-- "LeftShoulder" / "RightShoulder" (that joint, turning with its arm) or "LeftLowerArm" / "RightLowerArm" (that forearm,
+-- +Y to the wrist; on your own arms its +Z always faces you, so the bubbles are never on the far side).
 --   ax, ay, az  the spot on the part that x, y and z (studs) count from: -1 to 1, so 0, 0, 1 is the middle of its back
---   fit         sizes follow the chest's own size
+--   fit         sizes follow the chest's or the forearm's own size
 --   level       turns with the player, not with the swinging part
 export type Piece = CardPieces.Piece & { ax: number, ay: number, az: number, fit: boolean, level: boolean }
 
@@ -249,13 +250,18 @@ end
 local DENT: Curve =
 	{ { 0, 1 }, { 0.03, 0.6 }, { 0.07, 0.52 }, { 0.15, 1.3 }, { 0.24, 0.84 }, { 0.34, 1.08 }, { 0.44, 1 } }
 
+-- Your own padding round a forearm: as wide and as tall as that, of a model made for the upper arm
+local PAD_WIDE, PAD_TALL = 0.66, 0.56
+local ARMS = { "LeftLowerArm", "RightLowerArm" }
+
 local function thiccSkin(list: { Piece }, s: State)
 	local deep, size = work(DENT, s), grown(s, INFLATE)
 	if s.own then
-		local ball = put(list, "PuffBall", "ball", "gun", 0.95 * size)
-		ball.x, ball.y, ball.z, ball.pitch, ball.yaw = -0.25, 0.42, -0.6, -90, 48 -- turned to the side you can see
-		ball.sx, ball.sy, ball.sz = ball.sx * wide(deep), ball.sy * deep, ball.sz * wide(deep)
-		strokes(list, s, 0.3, 60, -1.5, 0.75, -0.9)
+		for _, arm in ARMS do
+			local pad = put(list, "PuffArm", arm, arm, size)
+			pad.fit = true
+			pad.sx, pad.sy, pad.sz = PAD_WIDE * size * wide(deep), PAD_TALL * size * deep, PAD_WIDE * size * wide(deep)
+		end
 		return
 	end
 	local chest = put(list, "PuffChest", "chest", "Chest", size)
@@ -269,138 +275,91 @@ local function thiccSkin(list: { Piece }, s: State)
 	end
 end
 
--- The two armors hold a place and a size of their own on each gun, measured on the models so that the thumb buttons
--- leave them free on a phone with safe strips at its sides (the Galaxy A06, 799 x 359): `size` is the pieces', `roll`
--- how far the sheet leans on a round body. The sniper's plates sit beside its scope, since its AIM button is lower down.
-type Place = { x: number, y: number, z: number, size: number, roll: number }
-local WRAP: { [string]: Place } = {
-	StarterPistol = { x = -0.3, y = 0.8, z = 0.02, size = 1, roll = 0 },
-	ChickenBlaster = { x = -0.338, y = 1.493, z = -0.2, size = 1.1, roll = -62 },
-	NoodleSniper = { x = -0.325, y = 0.755, z = 0.02, size = 1, roll = 0 },
-}
-local GUARD: { [string]: Place } = {
-	StarterPistol = { x = 0.53, y = 1.02, z = 0.5, size = 1, roll = 0 },
-	ChickenBlaster = { x = 0.5, y = 1.62, z = 0.52, size = 1.1, roll = 0 },
-	NoodleSniper = { x = 0.5, y = 2.05, z = 0, size = 1, roll = 0 },
-}
-
--- The curve since the gun changed; Reduce Motion has its last value from the start.
+-- The curve since the card landed; Reduce Motion has its last value from the start.
 local function since(curve: Curve, s: State, late: number?): number
 	return if s.calm then curve[#curve][2] else at(curve, s.t - (late or 0))
 end
 
--- Puts `piece` at `offset` in `frame`, turned and grown with it.
-local function onto(piece: Piece, frame: CFrame, offset: Vector3, size: number)
-	local spot = frame * offset
-	local pitch, yaw, roll = frame:ToEulerAnglesYXZ()
-	piece.x, piece.y, piece.z = spot.X, spot.Y, spot.Z
-	piece.pitch, piece.yaw, piece.roll = math.deg(pitch), math.deg(yaw), math.deg(roll)
-	piece.sx, piece.sy, piece.sz = piece.sx * size, piece.sy * size, piece.sz * size
-end
-
--- Bubble Wrap Armor: the sheet unrolls, then its bubbles swell two by two, front pair first. Each hit on the shield
--- pops its own bubbles in that order, and the sheet's flat spent ones show.
+-- Bubble Wrap Armor: a sleeve on each of your forearms, whose bubbles swell from the wrist down; a vest and two sleeves
+-- on everyone else. Each hit on the shield pops its own bubbles in that order.
 local BUBBLES = 6
-local SWELL: Curve = { { 0, 0 }, { 0.06, 1.45 }, { 0.12, 1.25 }, { 0.6, 1.25 }, { 0.84, 1 } }
-local UNROLL: Curve = { { 0, 0.05 }, { 0.06, 1 } }
-local WRAP_SIZE: Curve = { { 0.05, 1 }, { 0.13, 1.51 }, { 0.2, 1.35 }, { 0.7, 1.35 }, { 0.92, 1 } }
-local POP: Curve = { { 0, 1 }, { 0.033, 1.18 }, { 0.083, 0.08 }, { 0.15, 0 } }
+CardWearLook.POPPED = "51568E"
+local SWELL: Curve = { { 0, 0 }, { 0.06, 1.3 }, { 0.12, 0.92 }, { 0.18, 1 } }
+local FLAT = 0.15 -- how high a popped bubble still stands
+local POP: Curve = { { 0, 1 }, { 0.033, 1.18 }, { 0.083, 0.1 }, { 0.15, FLAT } }
 local GIVE: Curve = { { 0, 1 }, { 0.05, 0.94 }, { 0.15, 1 } }
--- Over Thicc Skin's padding the vest is this much wider and deeper, measured so that none of the padding comes through
-local OVER_WIDE, OVER_DEEP = 1.35, 1.65
--- The sheet's rows, as modelled: up and along it
-local ROWS =
-	{ { 0.124, -0.202 }, { -0.124, -0.306 }, { 0.124, 0.052 }, { -0.124, -0.052 }, { 0.124, 0.306 }, { -0.124, 0.202 } }
+-- Over Thicc Skin's padding the vest is this much wider and deeper, measured so that none of the padding comes through,
+-- and your sleeves this much thicker
+local OVER_WIDE, OVER_DEEP, OVER_ARM = 1.35, 1.65, 1.35
+-- On the sleeve: degrees round it from the side that faces you, and up it in half forearms. Two rows of three would be
+-- cut by its edge: the arm is as wide as it is long.
+local ROUND = { { -36, 0.6 }, { 36, 0.6 }, { -36, 0 }, { 36, 0 }, { -36, -0.6 }, { 36, -0.6 } }
+local OUT = 1.08 -- its outside, in half forearms
 -- On the vest: right and up, in half chests
 local STUDS = { { -0.66, 0.16 }, { 0.66, -0.48 }, { 0, 0.16 }, { -0.66, -0.48 }, { 0.66, 0.16 }, { 0, -0.48 } }
 
-local function bubbleWrap(list: { Piece }, s: State)
-	local size, long, left = since(WRAP_SIZE, s), since(UNROLL, s), s.left or BUBBLES
-	local popped = BUBBLES - left
-	local spot = WRAP[s.gun or "StarterPistol"] or WRAP.StarterPistol
-	local frame = CFrame.new(spot.x, spot.y, spot.z) * CFrame.Angles(0, 0, math.rad(spot.roll))
-	if s.own then
-		local sheet = put(list, "BubbleSheet", "sheet", "gun", 1)
-		sheet.sx, sheet.sy, sheet.sz = size * (2 - long), size, size * long
-		onto(sheet, frame, Vector3.zero, spot.size)
-	else
-		local vest = put(list, "BubbleVest", "vest", "Chest", grown(s, INFLATE))
-		vest.sy *= 0.83 -- modelled for a taller chest
-		if s.padded then
-			vest.sx, vest.sz = vest.sx * OVER_WIDE, vest.sz * OVER_DEEP
-		end
-		vest.fit = true
+-- How high bubble `i` stands, and whether it has popped.
+local function bubble(i: number, s: State): (number, boolean)
+	local popped = BUBBLES - (s.left or BUBBLES)
+	local full = since(SWELL, s, 0.04 * ((i - 1) // 2))
+	if i > popped then
+		return full * work(GIVE, s), false
+	elseif i > popped - (s.by or 1) then
+		return full * work(POP, s), s.calm or s.did >= 0.05
 	end
-	for i = 1, BUBBLES do
-		local full = since(SWELL, s, 0.05 + 0.04 * ((i - 1) // 2))
-		if i > popped then
-			full *= work(GIVE, s)
-		elseif i > popped - (s.by or 1) then
-			full *= work(POP, s)
-		else
-			full = 0
-		end
-		if full <= 0.02 then
-			continue
-		end
-		if s.own then
-			local row, across = ROWS[i], size * math.min(full, 1.18)
-			local dome = put(list, "BubbleDome", "dome" .. i, "gun", 1)
-			dome.sx, dome.sy, dome.sz = size * full, across, across * long
-			onto(dome, frame, Vector3.new(-0.026 * size, row[1] * size, row[2] * size * long) * spot.size, spot.size)
-			continue
-		end
-		for side = -1, 1, 2 do
-			local dome = put(list, "BubbleDome", `dome{i}{side}`, "Chest", 1.8 * math.min(full, 1.18))
-			dome.ax, dome.ay, dome.yaw = STUDS[i][1], STUDS[i][2], 90 * side
-			dome.az = 1.13 * side * (if s.padded then OVER_DEEP else 1)
-			dome.sx, dome.fit = 2.2 * full, true
+	return full * FLAT, true
+end
+
+-- Your own arms: the camera is close, so every bubble is a piece of its own.
+local function wrapSleeve(list: { Piece }, s: State, arm: string)
+	local size, thick = grown(s, INFLATE), if s.padded then OVER_ARM else 1
+	local sleeve = put(list, "WrapSleeve", arm, arm, size)
+	sleeve.fit = true
+	sleeve.sx, sleeve.sz = size * thick, size * thick
+	for i, spot in ROUND do
+		local high, popped = bubble(i, s)
+		if high > 0.02 then
+			local dome, angle = put(list, "WrapDome", arm .. i, arm, size), math.rad(spot[1])
+			dome.fit = true
+			dome.sx = size * high
+			dome.yaw = 90 + spot[1] -- the model's round side is its -X
+			dome.ax, dome.az = OUT * size * thick * math.sin(angle), OUT * size * thick * math.cos(angle)
+			dome.ay = spot[2] * size
+			dome.color = if popped then CardWearLook.POPPED else nil
 		end
 	end
 end
 
--- Paper Plate Armor: slap, slap, slap, each plate bends past flat and back, then the tape. A shot rattles them in turn.
-local PLATE_SIZE: Curve = { { 0.7, 1.25 }, { 0.92, 1 } }
--- Both count from 0.06 s before the plate hits
-local SLAP: Curve = { { 0, 0 }, { 0.001, 0.7 }, { 0.04, 1.3 }, { 0.06, 1.06 }, { 0.1, 0.96 }, { 0.18, 1 } }
-local BEND: Curve = { { 0.04, 24 }, { 0.06, 0 }, { 0.1, -7 }, { 0.18, 0 } }
-local REACH: Curve = { { 0, 0.25 }, { 0.06, 0 } }
-local TAPE: Curve = { { 0.41, 0 }, { 0.47, 1.15 }, { 0.53, 1 } }
-local RATTLE: Curve = { { 0, 0 }, { 0.025, 1 }, { 0.075, -0.4 }, { 0.13, 0 } }
--- The top one first: right, up, towards you, and how far it turns outward. Each lies over the one before.
-local PLATES = { { 0.14, 0.205, 0, 8 }, { 0.035, 0.02, 0.1, 4 }, { -0.065, -0.17, 0.195, 0 } }
-
-local function paperPlates(list: { Piece }, s: State)
-	local spot = GUARD[s.gun or "StarterPistol"] or GUARD.StarterPistol
-	local size, from = since(PLATE_SIZE, s), if s.own then "gun" else "Chest"
-	-- Leaning back into the light on the gun, flat on everyone else's chest
-	local frame = if s.own
-		then CFrame.new(spot.x, spot.y, spot.z) * CFrame.fromEulerAnglesYXZ(math.rad(-24), math.rad(-10), 0)
-		else CFrame.Angles(0, math.pi, 0)
-	local grow, front = if s.own then spot.size else 1.7, if s.own then 0 elseif s.padded then -1.95 else -1
-	for i, plate in PLATES do
-		local late = 0.01 + 0.12 * (i - 1)
-		local out, shaken = since(SLAP, s, late), 0
-		if not s.calm and s.did < s.t then
-			shaken = at(RATTLE, s.did - 0.012 * (i - 1))
+local function bubbleWrap(list: { Piece }, s: State)
+	if s.own then
+		for _, arm in ARMS do
+			wrapSleeve(list, s, arm)
 		end
-		if out > 0.02 then
-			local piece = put(list, "PaperPlate", "plate" .. i, from, size * out)
-			local offset =
-				Vector3.new(plate[1], plate[2] + 0.012 * shaken, plate[3] + 0.03 * shaken + since(REACH, s, late))
-			local turn = CFrame.Angles(0, 0, math.rad(8 * (i - 2) * shaken))
-				* CFrame.Angles(0, math.rad(plate[4]), 0)
-				* CFrame.Angles(math.rad(since(BEND, s, late) - 14 * shaken), 0, 0)
-			onto(piece, frame * CFrame.new(offset * size * grow) * turn, Vector3.zero, grow)
-			piece.az = front
+		return
+	end
+	local size, left = grown(s, INFLATE), s.left or BUBBLES
+	local vest = put(list, "BubbleVest", "vest", "Chest", size)
+	vest.sy *= 0.83 -- modelled for a taller chest
+	if s.padded then
+		vest.sx, vest.sz = vest.sx * OVER_WIDE, vest.sz * OVER_DEEP
+	end
+	vest.fit = true
+	for i, spot in STUDS do
+		local high, popped = bubble(i, s)
+		if high > 0.02 and not (popped and (s.calm or s.did > 0.1)) then -- the vest shows its own flat spots
+			local dome = put(list, "WrapDome", "dome" .. i, "Chest", 1.8)
+			dome.ax, dome.ay, dome.az = spot[1], spot[2], -1.13 * (if s.padded then OVER_DEEP else 1)
+			dome.yaw = -90
+			dome.sx, dome.fit = 1.8 * high, true
 		end
 	end
-	local tape = since(TAPE, s)
-	if tape > 0.02 then
-		local piece = put(list, "PlateTape", "tape", from, size)
-		piece.sx *= tape
-		onto(piece, frame, Vector3.zero, grow)
-		piece.az = front
+	-- One piece with its bubbles, thinner as they go
+	local air = 0.84 + 0.16 * left / BUBBLES
+	for _, arm in ARMS do
+		local sleeve = put(list, "WrapSleeveFull", arm, arm, size)
+		sleeve.fit = true
+		sleeve.sx, sleeve.sz = size * air, size * air
+		sleeve.color = if left == 0 then CardWearLook.POPPED else nil
 	end
 end
 
@@ -413,7 +372,6 @@ local DRAW: { [string]: (list: { Piece }, s: State) -> () } = {
 	Zoomies = zoomies,
 	ThiccSkin = thiccSkin,
 	BubbleWrapArmor = bubbleWrap,
-	PaperPlateArmor = paperPlates,
 }
 
 -- The cards with a look here, and the piece each one is about: without its model the card just burns away
@@ -424,14 +382,16 @@ CardWearLook.CARDS = table.freeze({
 	RocketNoodles = "NoodleCup",
 	SpamClicker = "ClickFoot",
 	Zoomies = "SpeedFin",
-	ThiccSkin = "PuffBall",
-	BubbleWrapArmor = "BubbleSheet",
-	PaperPlateArmor = "PaperPlate",
+	ThiccSkin = "PuffArm",
+	BubbleWrapArmor = "WrapSleeve",
 }) :: { [string]: string }
+
+-- The cards that go on your body, never on your gun (ViewmodelCard.ON_BODY plays them)
+CardWearLook.ON_BODY = table.freeze({ ThiccSkin = true, BubbleWrapArmor = true }) :: { [string]: boolean }
 
 -- Where a card's charm sits once it is small: `out` studs from the gun's side on the left (nil: in the middle),
 -- `down` studs under its top (nil: standing on it), `z` along it (nil: on its back end). `pair`: one on each side.
--- A card without one (the armors) stays where it landed.
+-- A card without one is not on the gun.
 type Spot = { size: number, down: number?, z: number?, out: number?, pair: boolean? }
 local SPOTS: { [string]: Spot } = {
 	SpamClicker = { size = 0.5, z = 0.1 },
@@ -439,7 +399,6 @@ local SPOTS: { [string]: Spot } = {
 	VampireFangs = { size = 0.55, down = 0.45 },
 	MoonShoes = { size = 0.62, down = 0.62, z = 0.4, out = 0.12, pair = true },
 	RocketNoodles = { size = 0.525, down = 0.5, z = -1.05, out = 0.1 },
-	ThiccSkin = { size = 0.5, down = 0.62, z = -0.25, out = 0.06 },
 	Zoomies = { size = 0.6, down = 0.4, z = -0.5, out = 0, pair = true },
 }
 
@@ -498,13 +457,16 @@ local OWN_ROOM = 2
 -- Whether a card shows now: on your own gun only the newest few that have landed.
 function CardWearLook.shows(held: { [string]: Worn }, cardId: string, now: number): boolean
 	local look = held[cardId]
+	if not look.own or CardWearLook.ON_BODY[cardId] then
+		return true
+	end
 	local newer = 0
-	for _, other in held do
-		if other.from > look.from and other.from <= now then
+	for id, other in held do
+		if other.from > look.from and other.from <= now and not CardWearLook.ON_BODY[id] then
 			newer += 1
 		end
 	end
-	return not look.own or newer < OWN_ROOM
+	return newer < OWN_ROOM
 end
 
 function CardWearLook.pieces(cardId: string, s: State): { Piece }

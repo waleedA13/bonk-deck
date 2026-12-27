@@ -271,7 +271,7 @@ describe("CardPieceFx", function()
 	end)
 
 	it("pops Bubble Wrap Armor's bubbles with the shield its player has left", function()
-		models({ "BubbleSheet", "BubbleVest", "BubbleDome" })
+		models({ "WrapSleeve", "BubbleVest", "WrapDome" })
 		local model = body(Vector3.zero)
 		local torso = Instance.new("Part")
 		torso.Name = "UpperTorso"
@@ -283,11 +283,75 @@ describe("CardPieceFx", function()
 		local now = os.clock() + 2
 		CardPieceFx.step(now)
 		expect(#shown().BubbleVest).toBe(1)
-		expect(#shown().BubbleDome).toBe(12) -- six in front, six at the back
+		expect(#shown().WrapDome).toBe(6)
 		model:SetAttribute("Shield", 15)
 		CardPieceFx.step(now + 0.1)
 		CardPieceFx.step(now + 0.4)
-		expect(#shown().BubbleDome).toBe(6)
+		expect(#shown().WrapDome).toBe(3)
+	end)
+
+	it(
+		"puts your sleeves on both forearms of the arms that hold the gun, bubbles towards you, as big as the arm",
+		function()
+			models({ "WrapSleeve", "WrapDome" })
+			body(Vector3.zero)
+			local camera = Workspace.CurrentCamera :: Camera
+			local gun, arms = Instance.new("Model"), Instance.new("Model")
+			arms.Name = "Arms"
+			arms.Parent = gun
+			local function forearm(name: string, at: CFrame): BasePart
+				local part = Instance.new("Part")
+				part.Name = name
+				part.Size = Vector3.new(0.6, 0.62, 0.54) * 0.25
+				part.CFrame = at
+				for joint, y in { Wrist = -0.07, Elbow = 0.07 } :: { [string]: number } do
+					local spot = Instance.new("Attachment")
+					spot.Name = string.gsub(name, "LowerArm", "") .. joint .. "RigAttachment"
+					spot.Position = Vector3.new(0, y, 0)
+					spot.Parent = part
+				end
+				part.Parent = arms
+				return part
+			end
+			local eye = camera.CFrame
+			local left = forearm("LeftLowerArm", eye * CFrame.new(-0.4, 0, -1) * CFrame.Angles(0, 2, 0.3))
+			forearm("RightLowerArm", eye * CFrame.new(0.4, -0.3, -1) * CFrame.Angles(0.5, -1, 0))
+			gun.Parent = camera
+			table.insert(made, gun)
+			CardPieceFx.wear(BOT, "BubbleWrapArmor", true, 0)
+			CardPieceFx.step(os.clock() + 1)
+			local sleeves, domes = shown().WrapSleeve, shown().WrapDome
+			expect(#sleeves).toBe(2)
+			expect(#domes).toBe(12)
+			local nearest = math.huge
+			for _, sleeve in sleeves do
+				nearest = math.min(nearest, (sleeve.Position - left.Position).Magnitude)
+				expect(sleeve.Size.X).toBeCloseTo(0.25, 1)
+			end
+			expect(nearest).toBeCloseTo(0, 3)
+			for _, dome in domes do
+				local arm = if (dome.Position - left.Position).Magnitude < 0.3
+					then left
+					else arms:FindFirstChild("RightLowerArm") :: BasePart
+				local to = (eye.Position - arm.Position).Unit
+				expect((dome.Position - arm.Position):Dot(to)).toBeGreaterThan(0)
+			end
+			-- No arms yet: nothing in the air
+			arms:Destroy()
+			CardPieceFx.step(os.clock() + 1.1)
+			expect(next(shown()) == nil).toBe(true)
+		end
+	)
+
+	it("bursts a card for yourself at the screen's bottom edge, with a gun up or without", function()
+		models({ "Pop", "Tick" })
+		CardPieceFx.hit("87CEFF", 5, 0, true)
+		CardPieceFx.step(os.clock() + 0.02)
+		local camera = Workspace.CurrentCamera :: Camera
+		expect(#shown().Pop).toBe(3)
+		local at = camera.CFrame:PointToObjectSpace(shown().Pop[1].Position)
+		expect(at.X).toBeLessThan(0)
+		expect(at.Y / -at.Z / math.tan(math.rad(camera.FieldOfView) / 2)).toBeLessThan(-0.8)
 	end)
 
 	it("puts your own looks on the gun the camera holds, and on nothing while there is none", function()

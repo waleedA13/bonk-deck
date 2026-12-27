@@ -25,8 +25,7 @@ CardGunLook.TINT = table.freeze({
 	ThiccSkin = "2F6BFF",
 	ExtraCrispy = "FF761C",
 	BiggerMag = "FFBE1E",
-	BubbleWrapArmor = "8E7BFF",
-	PaperPlateArmor = "E9DDFF",
+	BubbleWrapArmor = "87CEFF",
 }) :: { [string]: string }
 
 -- "changed" is the fried gun or the gun with its big magazine; `rim` how bright the line round the gun is, 0 to 1
