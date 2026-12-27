@@ -16,7 +16,7 @@ local TEXT: { [string]: string } = {
 	NotHeld = "That card is gone",
 	-- a Curse you threw (#106)
 	BadTarget = "Pick another player",
-	TargetDown = "They're already out",
+	TargetDown = "They're out right now",
 	Immune = "They're immune this round",
 	TooFar = "Too far away",
 	NoSight = "Something's in the way", -- a wall or another player
