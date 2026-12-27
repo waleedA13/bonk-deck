@@ -17,7 +17,7 @@ export type Mode = {
 	detail: string, -- one exact line: what the mode is (Vee)
 	color: string, -- a UiStyle.World colour name: not a rarity colour, so a mode never reads as a card tier
 	enabled: boolean, -- false shows the card locked ("SOON")
-	newUntil: string?, -- a Player attribute: the card wears a NEW tag until the server sets it true
+	newUntil: string?, -- a Player attribute: the card wears a NEW tag while the server has it false
 }
 
 -- Launch has one playlist (plan: one 6-player FFA). Warm-up unlocks when #24 lands.
@@ -108,7 +108,7 @@ MenuModel.SHELVES = {
 	},
 	{
 		id = "CardBacks",
-		name = "CARD PACKS",
+		name = "CARD BACKS",
 		color = "Steel",
 		items = {
 			{ id = "cardback_lunch_tray", name = "LUNCH TRAY" },
@@ -143,6 +143,7 @@ local SHOTS: { [string]: CFrame } = {
 	[MenuModel.MAP_NAME] = CFrame.lookAt(MenuModel.BACKDROP_EYE, MenuModel.BACKDROP_TARGET),
 	-- Over spawn 4: the blossom tree and grandma's windows, the pool on the left, the shed on the right.
 	GrandmasBackyard = CFrame.lookAt(Vector3.new(54, 10, 40), Vector3.new(22, 11, 2)),
+	MicrowaveKitchen = CFrame.lookAt(Vector3.new(36, 24, 45), Vector3.new(2, 11, -4)), -- where its own part stands (#100)
 }
 
 function MenuModel.shot(map: Instance?): CFrame?
@@ -157,6 +158,9 @@ MenuModel.DIM_PAGE = 0.4 -- how clear the ink over the lunch counter is on the i
 MenuModel.COMPACT_BELOW = 500 -- drawn px of safe-area height: under this the phone layout is used
 MenuModel.FOCUS_SCALE = 1.12 -- the focused mode card
 MenuModel.REST_SCALE = 0.92 -- the other mode cards
+-- px: how far a sign's, tray's or mode card's words may shrink. A 568 px phone can't fit CAFETERIA or a card's name at
+-- the usual 14, and Roblox then breaks the word or drops the second row.
+MenuModel.SMALL_TEXT = 9
 
 function MenuModel.compact(safeArea: Vector2): boolean
 	return safeArea.Y < MenuModel.COMPACT_BELOW

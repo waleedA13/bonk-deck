@@ -6,10 +6,14 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local CardText = require(ReplicatedStorage.Shared.Cards.CardText)
 local CardValidator = require(ReplicatedStorage.Shared.Cards.CardValidator)
+local Config = require(ReplicatedStorage.Shared.Config)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
 local expect = JestGlobals.expect
+
+-- With hands on a Curse is thrown at any player (#106), so its line can't say "the Leader".
+local WHO = if Config.Hands.Enabled then "the target" else "the Leader"
 
 local function card(id: string, rarity: string, type: string, effects: { any }): any
 	local target = if type == "Curse" then "Leader" else "Self"
@@ -80,13 +84,13 @@ local LAUNCH: { { card: any, line: string } } = {
 	},
 	{
 		card = card("SauceTrail", "Based", "Curse", { { kind = "curse", mark = "SauceTrail", seconds = 10 } }),
-		line = "10 s: the Leader leaves a sauce trail",
+		line = `10 s: {WHO} leaves a sauce trail`,
 	},
 	{
 		card = card("ButterFingers", "Based", "Curse", {
 			{ kind = "curse", stat = "ReloadTime", mul = 1.5, uses = 2 },
 		}),
-		line = "+50% reload time on the Leader's next 2 reloads",
+		line = `+50% reload time on {WHO}'s next 2 reloads`,
 	},
 }
 
@@ -145,17 +149,35 @@ describe("CardText soft-cap wording (copies after the 2nd)", function()
 
 	it("never halves a Curse: a repeat refreshes it at full strength", function()
 		local butter = launchCard("ButterFingers")
-		expect(CardText.effectLine(butter, 3)).toBe("+50% reload time on the Leader's next 2 reloads")
+		expect(CardText.effectLine(butter, 3)).toBe(`+50% reload time on {WHO}'s next 2 reloads`)
 		expect(CardText.isHalfValue(butter, 3)).toBe(false)
 	end)
 end)
 
 describe("CardText other curse shapes", function()
+	it("says the Leader while Curses are picked, and the target once they are thrown (#106)", function()
+		expect(CardText.cursed(false)).toBe("the Leader")
+		expect(CardText.cursed(true)).toBe("the target")
+	end)
+
 	it("writes a timed stat curse and a single use", function()
 		local heavy = card("Heavy", "Based", "Curse", { { kind = "curse", stat = "MoveSpeed", add = -4, seconds = 5 } })
-		expect(CardText.effectLine(heavy)).toBe("-4 move speed on the Leader for 5 s")
+		expect(CardText.effectLine(heavy)).toBe(`-4 move speed on {WHO} for 5 s`)
 		local once = card("Once", "Based", "Curse", { { kind = "curse", stat = "ReloadTime", mul = 2, uses = 1 } })
-		expect(CardText.effectLine(once)).toBe("+100% reload time on the Leader's next reload")
+		expect(CardText.effectLine(once)).toBe(`+100% reload time on {WHO}'s next reload`)
+	end)
+
+	it("writes a bigger head, alone and next to a mark or a stat (#106)", function()
+		local head = card("Head", "Based", "Curse", { { kind = "curse", headScale = 1.5, seconds = 8 } })
+		expect(CardText.effectLine(head)).toBe(`8 s: {WHO}'s head is 1.5x as big`)
+		local marked = { kind = "curse", mark = "SauceTrail", headScale = 2, seconds = 8 }
+		expect(CardText.effectLine(card("Marked", "Based", "Curse", { marked }))).toBe(
+			`8 s: {WHO} leaves a sauce trail and {WHO}'s head is 2x as big`
+		)
+		local slow = { kind = "curse", stat = "MoveSpeed", mul = 0.5, headScale = 2, seconds = 8 }
+		expect(CardText.effectLine(card("Slow", "Based", "Curse", { slow }))).toBe(
+			`-50% move speed on {WHO} for 8 s, and {WHO}'s head is 2x as big`
+		)
 	end)
 end)
 

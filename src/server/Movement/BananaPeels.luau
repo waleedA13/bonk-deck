@@ -3,7 +3,7 @@
 -- (`CardBuild.dodgeDrops`) and runs `step` on every combat step. Each peel is checked with a server overlap query
 -- (`GetPartBoundsInBox` over the peel, up to TriggerHeight), never `Touched`: the owner of a character simulates it
 -- and could fake or hide its touches. The first combatant found on it who isn't its dropper and can slip (the
--- caller decides: alive, not spinning) slips, and the peel is used up.
+-- caller decides: alive, not spinning, not frozen) slips, and the peel is used up.
 -- Limits for low-end phones: at most MaxPerPlayer peels per player (a new one removes that player's oldest), each
 -- gone after LifetimeSeconds, all cleared on every round phase change (RoundService.onPhase, wired in
 -- init.server.luau) and a player's own on leave (CombatService.forget).
@@ -22,7 +22,8 @@ BananaPeels.Config = table.freeze({
 	TriggerSize = Vector3.new(2.5, 2, 2.5), -- the box a foot must reach: the peel's footprint, ankle high
 	-- Room for every part of several characters (a ragdolled body on a peel shouldn't hide a live one).
 	MaxPartsPerQuery = 64,
-	-- After a spin, no new slip for this long, so overlapping peels can't chain into a stunlock (CombatService).
+	-- After a spin or a fridge freeze (#244), no new slip for this long, so they can't chain into a stunlock
+	-- (CombatService).
 	SlipGraceSeconds = 0.5,
 })
 

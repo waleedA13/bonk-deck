@@ -6,6 +6,8 @@
 -- started together (or `delay` s later). A `rare` sound (a weapon swap, a card play) may ship with one take.
 -- Spec: tests/unit/client/sfx/SoundManifest.spec.luau
 
+local AwardSounds = require(script.Parent.AwardSounds)
+
 local SoundManifest = {}
 
 SoundManifest.MIN_TAKES = 3
@@ -51,6 +53,17 @@ SoundManifest.Sounds = table.freeze({
 		pitch = { 0.96, 1.03 },
 		maxLength = 0.6,
 	},
+	-- Food launcher (#157), the jelly lands: a low, heavy wet splat.
+	LauncherSplat = {
+		ids = {
+			"rbxassetid://9113663566",
+			"rbxassetid://9113663393",
+			"rbxassetid://9113663473",
+		},
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Cake Wet Splats 2, 3, 4 (SFX), 0.9 to 1.5 s, the NoodleHit takes played lower and in full; picked by shakoifish-dotcom 2026-12-20 (#157)",
+		volume = 0.8,
+		pitch = { 0.8, 0.88 },
+	},
 	-- Map vote (#129), a tap on a card: a small wet cartoon pop.
 	VoteTap = {
 		ids = {
@@ -75,6 +88,14 @@ SoundManifest.Sounds = table.freeze({
 		volume = 0.5,
 		maxLength = 2,
 	},
+	-- The awards screen (#25), in its own file: many layers each.
+	AwardsLand = AwardSounds.AwardsLand,
+	AwardsWin = AwardSounds.AwardsWin,
+	AwardsDeal = AwardSounds.AwardsDeal,
+	AwardsMine = AwardSounds.AwardsMine,
+	AwardsXp = AwardSounds.AwardsXp,
+	AwardsLevel = AwardSounds.AwardsLevel,
+	AwardsBrain = AwardSounds.AwardsBrain,
 	-- BONK! headshot (#115), over the weapon's own hit: a pan ring, a hollow bonk and a low thump at once. The bonk is
 	-- the loudest layer and sits where phone speakers can play it; the thump is for headphones.
 	BonkHeadshot = {

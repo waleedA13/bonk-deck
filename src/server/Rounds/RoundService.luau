@@ -6,6 +6,7 @@
 --   Round: everyone in the match respawns on their own `Spawn` pad (shuffled each round). A knocked-out player stays
 --     out until the next round. Last standing wins; see MatchRules for no-winner rounds. The storm circle stays
 --     full until StormStartSeconds, then shrinks round a `StormCenter` point picked for the round; outside it hurts.
+--     Once no player is standing, only bots, the clock skips to its last Round.BotsOnlySeconds, storm included (#332).
 --   Draft: the draft (#16) runs between rounds. MatchEnd: the awards screen (#25) and the vote for the next map
 --   (#128), then a new Intermission, which loads the winning map.
 -- Anyone reaching the `KillFloor` is knocked out in every phase. A storm or kill-floor knockout fires `Knockout`
@@ -43,6 +44,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
 local CombatService = require(script.Parent.Parent.Combat.CombatService)
+local DodgeCount = require(script.Parent.Parent.Combat.DodgeCount)
 local DataRuntime = require(script.Parent.Parent.Data.DataRuntime)
 local MapService = require(script.Parent.Parent.Maps.MapService)
 local MapVoteService = require(script.Parent.Parent.Maps.MapVoteService)
@@ -91,6 +93,7 @@ export type PhaseListener = (phase: Types.RoundPhase, snapshot: Snapshot) -> ()
 export type LeavingListener = (id: number) -> ()
 
 local ROOT_ABOVE_PAD = 3 -- studs from a pad's top to a standing character's root
+local KNOCKOUT_BEAT = 1 -- seconds the last player out sees their knockout before the clock skips (#332)
 
 local RoundService = {}
 
@@ -102,6 +105,9 @@ local match = MatchRules.newMatch()
 local matchId: string? = nil
 local summary: Types.MatchSummaryPayload? = nil -- the match that just ended (#25), during MatchEnd only
 local roundStartedAt = 0
+-- #332: when only bots were left in this round, and how many seconds its clock then skipped.
+local botsOnlySince: number? = nil
+local skippedSeconds = 0
 local alive: { [number]: boolean } = {}
 -- #205: how many round wins each participant is behind the Leader, as this round started (Underdog Arc): 0 for the
 -- Leader and anyone tied with them. Empty outside a round.
@@ -553,6 +559,8 @@ local function startRound(t: number)
 	table.clear(knockouts)
 	table.clear(markedCause)
 	roundStartedAt = t
+	botsOnlySince = nil
+	skippedSeconds = 0
 	nextStormTick = t
 	stormCentre = StormRules.pickCentre(stormCentres(), rng)
 	local entrants: { MatchStats.Entrant } = {}
@@ -598,7 +606,8 @@ local function finishRound(winner: number?, t: number, timedOut: boolean)
 			standing += 1
 		end
 	end
-	print(RoundReport.line(match.round, t - roundStartedAt, standing, timedOut, report))
+	print(RoundReport.line(match.round, t - roundStartedAt - skippedSeconds, standing, timedOut, report))
+	print(DodgeCount.line()) -- #205: every dodge since the server started
 	lastWinner = winner
 	guarded("roundFinished", DataRuntime.roundFinished, humans(roster))
 	publishLeader()
@@ -789,6 +798,37 @@ local function killFloorCheck()
 	end
 end
 
+-- Whether players are in the match and none of them is standing in this round.
+local function onlyBotsFight(): boolean
+	local watching = false
+	for id, p in participants do
+		if p.player then
+			if alive[id] then
+				return false
+			end
+			watching = true
+		end
+	end
+	return watching
+end
+
+-- #332: only bots fight on, so skip the round's clock to its last BotsOnlySeconds. The start moves with the end, so
+-- the storm is where it would be with that much time left, and the HUD, which counts from the end, agrees.
+local function skipBotsFight(t: number)
+	local skip = phaseEndsAt - t - Config.Round.BotsOnlySeconds
+	if skip <= 0 or not onlyBotsFight() then
+		return
+	end
+	local since = botsOnlySince or t
+	botsOnlySince = since
+	if t - since >= KNOCKOUT_BEAT then
+		skippedSeconds += skip
+		roundStartedAt -= skip
+		phaseEndsAt -= skip
+		publishRoundState()
+	end
+end
+
 -- One step of the loop (every Heartbeat). `t` defaults to the server clock.
 function RoundService.step(at: number?)
 	local t = at or now()
@@ -823,6 +863,7 @@ function RoundService.step(at: number?)
 			end
 		end
 		stormTick(t)
+		skipBotsFight(t)
 		local timedOut = t >= phaseEndsAt
 		if timedOut or aliveCount() <= 1 then -- otherwise MatchRules.roundOver can't be true: skip building its list
 			local over, winner = MatchRules.roundOver(aliveIds(), timedOut)

@@ -21,6 +21,7 @@
 --     is the workspace `RoundPhase` attribute going Draft -> Round. Everyone respawns on their pads right after it
 --     (RoundService), so the pose plays once on the body that spawns for that round, if you got a card that draft
 --     (your own pick, heard at once, or your auto-pick, heard at the close). The card gate below.
+--     A card played from the hand (#105, CardPlayed) is public as it is played, so its pose plays at once.
 --   `Ragdolled` on the character: every playing track stops at once and the Animate script is disabled, so nothing
 --     fights #12's ragdoll or starts again. A knocked-out character never gets up.
 -- Spec: tests/unit/client/Animation/PlayerAnimations.spec.luau
@@ -421,10 +422,22 @@ local function onHitLanded(payload: unknown)
 	end
 end
 
+-- Whether a CardPicked or CardPlayed payload is about the player `userId`.
+function PlayerAnimations.isOwnCard(payload: unknown, userId: number): boolean
+	return typeof(payload) == "table" and (payload :: { [string]: unknown }).playerId == userId
+end
+
 local function onCardPicked(payload: unknown)
-	if typeof(payload) == "table" and (payload :: { [string]: unknown }).playerId == localPlayer.UserId then
+	if PlayerAnimations.isOwnCard(payload, localPlayer.UserId) then
 		PlayerAnimations.cardPick(cardGate, os.clock())
 		tryCardPlay()
+	end
+end
+
+local function onCardPlayed(payload: unknown)
+	local r = rig
+	if r and PlayerAnimations.isOwnCard(payload, localPlayer.UserId) then
+		play(r, "CardPlay")
 	end
 end
 
@@ -456,6 +469,7 @@ function PlayerAnimations.start()
 		PlayerAnimations.cardPhase(cardGate, if typeof(now) == "string" then now else nil, os.clock())
 	end)
 	Remotes.CardPicked.OnClientEvent:Connect(onCardPicked)
+	Remotes.CardPlayed.OnClientEvent:Connect(onCardPlayed)
 	Remotes.HitLanded.OnClientEvent:Connect(onHitLanded)
 	localPlayer.CharacterRemoving:Connect(function(character: Model)
 		local r = rig

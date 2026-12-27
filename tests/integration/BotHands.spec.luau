@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local AimedCurses = require(ServerScriptService.Server.Combat.AimedCurses)
 local BotService = require(ServerScriptService.Server.Bots.BotService)
 local CombatService = require(ServerScriptService.Server.Combat.CombatService)
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -120,7 +121,7 @@ local quiet: any = {
 	FireClient = function() end,
 	FireAllClients = function() end,
 }
-local serviceDeps: any = HandService.defaults({ HandState = quiet, CardPlayed = quiet }, playerOf)
+local serviceDeps: any = HandService.defaults({ HandState = quiet, CardPlayed = quiet, AimedCurse = quiet }, playerOf)
 local roundDeps: any = HandRounds.defaults(playerOf)
 local draftDeps: any = table.clone(DraftService.Defaults)
 for _, deps in { serviceDeps, roundDeps } do
@@ -189,6 +190,27 @@ describe("BotService with hands on", function()
 			end)).toBe(true)
 		end
 		expect(#cardsOf(ME)).toBe(FIRST)
+	end)
+
+	it("has a bot throw its Curse at the player it fights (#106)", function()
+		local ids = {}
+		for id in BotService.list() do
+			table.insert(ids, id)
+		end
+		table.sort(ids)
+		local thrower, target = ids[1], ids[2]
+		for place, id in { thrower, target } do -- alone, high up and close enough to notice each other
+			local root = BotService.list()[id].root :: BasePart
+			root.Anchored = true
+			root.CFrame = CFrame.new(place * 15, 900, 0)
+		end
+		HandService.give(thrower, { deck = {}, pile = {}, cards = { "SauceTrail" }, character = nil })
+		HandRounds.playAll(thrower, "Tank", workspace:GetServerTimeNow() - 10) -- its wait is over
+		expect(until_(function()
+			CombatService.sample()
+			return AimedCurses.running(target, workspace:GetServerTimeNow()) == "SauceTrail"
+		end)).toBe(true)
+		expect(#cardsOf(thrower)).toBe(0)
 	end)
 
 	it("moves a leaver's hand and character card to the bot that takes the slot", function()

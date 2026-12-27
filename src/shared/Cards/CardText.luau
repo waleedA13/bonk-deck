@@ -7,6 +7,7 @@
 -- Spec: tests/unit/shared/Cards/CardText.spec.luau
 
 local CardTypes = require(script.Parent.CardTypes)
+local Config = require(script.Parent.Parent.Config)
 local Stacking = require(script.Parent.Stacking)
 local WeaponConfig = require(script.Parent.Parent.Weapons.WeaponConfig)
 
@@ -23,6 +24,8 @@ local WORDS = table.freeze({
 	}),
 	drops = table.freeze({ BananaPeel = "banana peel" }),
 	marks = table.freeze({ SauceTrail = "leaves a sauce trail" }),
+	leader = "the Leader",
+	target = "the target",
 	nothing = "No extra effect from another copy",
 	-- #177: "Weapon: 20 damage, 4 shots/s, 12 ammo". No name: it is the card's title, and repeating it didn't fit the box.
 	weapon = "Weapon",
@@ -56,8 +59,22 @@ local function statPhrase(stat: CardTypes.StatName, isMul: boolean, change: numb
 	return `{amount} {WORDS.stats[stat]}`
 end
 
+local CardText = {}
+
+-- Who a Curse is on: a picked one is on the Leader, one thrown from the hand on any player (#106).
+function CardText.cursed(handsOn: boolean): string
+	return if handsOn then WORDS.target else WORDS.leader
+end
+
 local function curseLine(effect: CardTypes.CurseEffect): string
-	local markWords = if effect.mark then WORDS.marks[effect.mark] else nil
+	local who = CardText.cursed(Config.Hands.Enabled)
+	local looks: { string } = {}
+	if effect.mark then
+		table.insert(looks, `{who} {WORDS.marks[effect.mark]}`)
+	end
+	if effect.headScale then
+		table.insert(looks, `{who}'s head is {number(effect.headScale)}x as big`)
+	end
 	local statPart: string? = nil
 	if effect.stat then
 		local isMul = effect.mul ~= nil
@@ -65,17 +82,16 @@ local function curseLine(effect: CardTypes.CurseEffect): string
 		local phrase = statPhrase(effect.stat, isMul, change)
 		if effect.uses then
 			local reloads = if effect.uses == 1 then "reload" else `{number(effect.uses)} reloads`
-			statPart = `{phrase} on the Leader's next {reloads}`
+			statPart = `{phrase} on {who}'s next {reloads}`
 		else
-			statPart = `{phrase} on the Leader for {number(effect.seconds :: number)} s`
+			statPart = `{phrase} on {who} for {number(effect.seconds :: number)} s`
 		end
 	end
-	if statPart and markWords then
-		return `{statPart}, and the Leader {markWords}`
-	elseif statPart then
-		return statPart
+	local look = table.concat(looks, " and ")
+	if statPart then
+		return if look == "" then statPart else `{statPart}, and {look}`
 	end
-	return `{number(effect.seconds :: number)} s: the Leader {markWords}`
+	return `{number(effect.seconds :: number)} s: {look}`
 end
 
 -- "Weapon: 35 damage, 0.8 shots/s, 4 ammo, last shot x2": the weapon's own base numbers (Vee),
@@ -131,8 +147,6 @@ local function effectPhrase(effect: CardTypes.Effect, copy: number): string?
 	end
 	return nil
 end
-
-local CardText = {}
 
 -- The card's effect line for its `copy`th copy (default 1, the line on the card).
 function CardText.effectLine(card: CardTypes.Card, copy: number?): string

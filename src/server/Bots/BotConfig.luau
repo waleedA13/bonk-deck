@@ -7,7 +7,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 
 return table.freeze({
 	MaxPlayers = Config.Match.MaxPlayers, -- bots fill a server up to this many players
-	FillAfterSeconds = 30, -- a player alone in the lobby waits this long before bots fill the empty slots
+	FillAfterSeconds = 5, -- a player alone waits at most this long for bots, time in the menu included (#330)
 	-- Bot combatant ids count down from here. Real UserIds are positive and Studio's test players are -1 to -8,
 	-- so these never clash with a player.
 	FirstId = -1001,
@@ -18,12 +18,19 @@ return table.freeze({
 		StartErrorDeg = 9, -- the aim error cone on a new target
 		FloorErrorDeg = 2.5, -- the narrowest it gets while the bot keeps the target
 		HalfLifeSeconds = 1.2, -- the error halves its distance to the floor this often
+		UnderNeck = 0.15, -- studs under the target's head zone that bots aim at, so their shots are body shots
+		OverCover = 0.9, -- studs above the target's root that bots aim at when cover hides the body and not the head
+		CoverMargin = 0.5, -- studs of room a shot at the body needs over cover: bots' shots are never perfect
 		HitErrorDeg = 7, -- being hit throws the aim back out to this
 		TrackingLagSeconds = 0.2, -- bots aim where the target was this long ago, so strafing works
 		ViewRange = 110, -- studs: farther targets are ignored
 		ViewDot = 0.3, -- a target must be within about 72 degrees of where the bot faces to be noticed
 		HearRange = 25, -- studs: a bot notices someone this close whichever way it faces
 		KeepTargetFactor = 0.6, -- the current target's distance counts as this fraction, so only someone much closer wins
+	}),
+	Curse = table.freeze({ -- hands only (#106)
+		DelayMin = 2, -- seconds a bot waits before each Curse it throws, from its new body or its last throw
+		DelayMax = 5,
 	}),
 	Move = table.freeze({
 		ReachStuds = 4, -- a node counts as reached this close
