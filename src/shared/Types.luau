@@ -400,7 +400,9 @@ export type MatchReward = {
 	levelXp: number, -- XP into that level
 	xpToNext: number, -- XP that level needs for the next one
 	brainCellsTotal: number, -- Brain Cells after the match
-	packsGained: number, -- unopened packs granted for the levels gained (#107)
+	-- unopened packs granted: for the levels gained (#107), and one with the account's first paid match (#330), so it
+	-- can be 1 with levelsGained 0
+	packsGained: number,
 }
 
 -- One player's or bot's counts in a match (#25). The awards screen picks the awards from these.
