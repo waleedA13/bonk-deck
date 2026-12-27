@@ -396,7 +396,7 @@ function AwardsScreen.new(parent: Instance, reducedMotion: boolean): AwardsScree
 	Instance.new("UIScale").Parent = pack
 	self._pack = pack
 	for _, button in { self._play, pack } do
-		layer("Face", button)
+		layer("Face", button).Interactable = false -- presses are the button's
 	end
 
 	local function moved()
@@ -1103,8 +1103,9 @@ local function drawGoal(
 	end)
 end
 
--- A waiting pack's button, with how many wait. The pack stands out over the bar's top edge.
-local function drawPack(scene: Scene, button: TextButton, badge: string, from: number, spot: AwardsLayout.Bar)
+-- A waiting pack's button, with how many wait; `before`: how many did before this match, whose own pack comes later.
+-- The pack stands out over the bar's top edge.
+local function drawPack(scene: Scene, button: TextButton, before: string?, badge: string, spot: AwardsLayout.Bar)
 	local u, face = spot.unit, button:FindFirstChild("Face") :: Frame
 	clear(face)
 	local pack = barArt("Pack", face, PACK_ART, 62 * u)
@@ -1115,14 +1116,17 @@ local function drawPack(scene: Scene, button: TextButton, badge: string, from: n
 	label.Size = UDim2.new(1, -54 * u, 1, 0)
 	local count = plain("Badge", face, Colors.Danger)
 	count.AnchorPoint = CENTRE
-	count.Position = UDim2.new(0, 48 * u, 0.5, -30 * u)
+	count.Position = UDim2.new(0, 12 * u, 0.5, -17 * u) -- on the pack: any higher it covers a card's award
 	count.Size = UDim2.fromOffset(22 * u, 22 * u)
 	round(count, ROUND)
 	outline(count, Colors.Ink, 2 * u)
-	words("Count", count, badge, math.floor(15 * u)).Size = UDim2.fromScale(1, 1)
+	local waiting = words("Count", count, badge, math.floor(15 * u))
+	waiting.Size = UDim2.fromScale(1, 1)
 	local pop = button:FindFirstChildOfClass("UIScale") :: UIScale
+	local from = if before then AwardsMotion.BAR else AwardsMotion.PACK
 	table.insert(scene.steps, function(t)
 		button.Visible = t >= from
+		waiting.Text = if before and t < AwardsMotion.PACK then before else badge
 		pop.Scale = 0.4 + 0.6 * AwardsMotion.pop(t, from)
 		local hop, lean = AwardsMotion.rock(t)
 		pack.Position = home - UDim2.fromOffset(0, 5 * u * hop)
@@ -1302,11 +1306,12 @@ function AwardsScreen._draw(self: AwardsScreen)
 	put(self._play, spot.play)
 	self._unit = spot.unit
 	drawPlay(self._play, self._joined, spot.unit)
-	self._pack.Visible = false
 	if what.badge and spot.pack then
 		put(self._pack, spot.pack)
-		local new = reward ~= nil and self._packs <= reward.packsGained -- no pack from before
-		drawPack(scene, self._pack, what.badge, if new then AwardsMotion.PACK else AwardsMotion.BAR, spot)
+		local gained = if reward then reward.packsGained else 0
+		drawPack(scene, self._pack, AwardRules.bar(summary, localId, self._packs - gained).badge, what.badge, spot)
+	else
+		self._pack.Visible = false
 	end
 
 	self._cues = AwardsSounds.cues({
@@ -1322,6 +1327,9 @@ function AwardsScreen._draw(self: AwardsScreen)
 
 	self._steps, self._drawnAt = scene.steps, nil
 	self:_place() -- before the first frame draws
+	if GuiService.SelectedObject == self._pack and not self._pack.Visible then
+		GuiService.SelectedObject = self._play -- a gamepad would be stuck on a button nobody sees
+	end
 end
 
 local function countdown(self: AwardsScreen, endsAt: number)

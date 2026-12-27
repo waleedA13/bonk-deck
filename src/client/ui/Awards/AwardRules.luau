@@ -216,9 +216,9 @@ local function whyUnpaid(summary: Summary, localId: number): ("Idle" | "Alone")?
 			humans += 1
 		end
 	end
-	if mine == nil then
+	if mine == nil or mine.left then
 		return nil
-	elseif count(mine.shots) == 0 then
+	elseif count(mine.shots) == 0 and count(mine.knockouts) == 0 then -- a launcher's hit is no shot
 		return "Idle"
 	end
 	return if humans < 2 then "Alone" else nil
