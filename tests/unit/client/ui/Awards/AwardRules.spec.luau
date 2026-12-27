@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local Config = require(ReplicatedStorage.Shared.Config)
 local AwardRules = require(StarterPlayer.StarterPlayerScripts.Client.ui.Awards.AwardRules)
 
 local describe = JestGlobals.describe
@@ -351,6 +352,10 @@ end)
 describe("AwardRules.isLate", function()
 	local START = 1000
 	local ENDS = START + AwardRules.SHOW_SECONDS
+
+	it("counts back from the end by the time the server gives the awards", function()
+		expect(AwardRules.SHOW_SECONDS).toBe(Config.Round.AwardsSeconds)
+	end)
 
 	it("gives the reveal to everyone who is there when the awards start, slow connections too", function()
 		expect(AwardRules.isLate(START, ENDS)).toBe(false)

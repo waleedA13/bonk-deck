@@ -162,6 +162,8 @@ local function effectPhrase(effect: CardTypes.Effect, copy: number): string?
 		return `-{percent(gain)} fall speed while you hold jump`
 	elseif effect.kind == "farDamage" then
 		return `+{percent(gain)} damage to players more than {number(effect.beyond)} {WORDS.studs} away`
+	elseif effect.kind == "bounce" then
+		return `+{number(gain)} wall bounce{if gain == 1 then "" else "s"} for your shots`
 	end
 	return nil
 end

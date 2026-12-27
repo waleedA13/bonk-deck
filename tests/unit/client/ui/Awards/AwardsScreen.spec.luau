@@ -12,6 +12,7 @@ local AwardsLayout = require(Awards.AwardsLayout)
 local AwardsMotion = require(Awards.AwardsMotion)
 local AwardsPreview = require(Awards.AwardsPreview)
 local AwardsScreen = require(Awards.AwardsScreen)
+local CalloutRules = require(Awards.Parent.Callouts.CalloutRules)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -1081,6 +1082,10 @@ describe("AwardsScreen", function()
 		expect((parent:FindFirstChild("AwardsBackdrop") :: ScreenGui).DisplayOrder).toBeLessThan(
 			screen.gui.DisplayOrder
 		)
+	end)
+
+	it("lies over the pop-ups with its backdrop, so Match won! can't cover the winner", function()
+		expect((parent:FindFirstChild("AwardsBackdrop") :: ScreenGui).DisplayOrder).toBeGreaterThan(CalloutRules.LAYER)
 	end)
 
 	it("stops the reveal when it is closed half way", function()

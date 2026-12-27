@@ -304,7 +304,12 @@ end
 local function boostedNow(player: Player): boolean
 	local id = state.weapon
 	local config = id and WeaponConfig.Weapons[id]
-	return config ~= nil and ViewmodelMath.boosted(player:GetAttribute("Ammo"), config.lastShotMultiplier)
+	return config ~= nil
+		and ViewmodelMath.boosted(
+			player:GetAttribute("Ammo"),
+			config.lastShotMultiplier,
+			player:GetAttribute("ReloadEndsAt")
+		)
 end
 Viewmodel.boostedNow = boostedNow
 
