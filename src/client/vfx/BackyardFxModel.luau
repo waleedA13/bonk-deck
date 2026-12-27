@@ -5,7 +5,7 @@
 local BackyardFxModel = {}
 
 BackyardFxModel.FLASH_SECONDS = 0.06 -- white, the moment a piece acts
-BackyardFxModel.SWEEP_SECONDS = 0.22 -- the burst wipes its warning off the floor
+BackyardFxModel.SWEEP_SECONDS = 0.22 -- the sprinkler's burst wipes its warning off the floor
 BackyardFxModel.WAVE_STUDS = 1.7 -- the wall of water on the front of the sprinkler's sweep
 BackyardFxModel.DIP_STUDS = 0.5 -- how far a trampoline's mat sinks
 BackyardFxModel.SPRING_SECONDS = 0.7 -- how long the mat swings after the throw
@@ -22,6 +22,8 @@ export type Slice = { from: number, to: number, length: number } -- degrees from
 export type Plate = "Off" | "Cooling" | "Ready"
 -- Solid lumps, each with a second part for its ink edge.
 export type Counts = { Puff: number, Drops: number, Foam: number }
+
+local FOAM_LIES = 0.28 -- seconds from the spray until the foam starts to shrink
 
 local PHONE: Counts = table.freeze({ Puff = 10, Drops = 14, Foam = 14 })
 local FULL: Counts = table.freeze({ Puff = 16, Drops = 16, Foam = 20 })
@@ -135,26 +137,45 @@ function BackyardFxModel.drop(i: number, n: number, radius: number, k: number): 
 	return Vector3.new(math.cos(angle) * out, height, math.sin(angle) * out), size
 end
 
--- Degrees from the middle of the wedge that lump `i` of the foam flies: spread evenly, never past a side.
+-- Degrees from the middle of the wedge that lump `i` of the foam flies: spread evenly, with room for it beside the edge.
 function BackyardFxModel.side(i: number, degrees: number): number
-	return degrees * 0.85 * (vary(i, 2) - 0.5)
+	return degrees * 0.56 * (vary(i, 2) - 0.5)
 end
 
 -- Lump `i` of `n` of the foam, `since` seconds after the spray, where it can fly `length` studs: studs from the gnome,
--- its middle's height over the floor, its size. They leave together and cover the whole lane in about 0.1 s, because the
--- server hits everyone in it at the spray. Small near the nozzle, big far out; they land flat and shrink away.
-function BackyardFxModel.foam(i: number, n: number, length: number, since: number): (number, number, Vector3)
+-- its middle's height over the floor, its size. They leave together and cover the whole wedge in about 0.1 s, because the
+-- server hits everyone in it at the spray. The near ones land first, squash and lie in the floor's pale sheet as mounds,
+-- bigger where the wedge is wider and never past its sides; then they shrink away in the same order.
+function BackyardFxModel.foam(
+	i: number,
+	n: number,
+	length: number,
+	degrees: number,
+	since: number
+): (number, number, Vector3)
 	local share = (i - 0.5) / n
-	local out = ease(since / (0.12 + 0.05 * vary(i, 1)))
-	local gone = math.clamp((since - 0.24) / (BackyardFxModel.FOAM_SECONDS - 0.24), 0, 1)
-	local grown = math.min(1, 0.35 + 0.65 * since / 0.12) * (1 - gone ^ 2)
-	local flat = math.clamp((since - 0.12) / 0.1, 0, 1)
-	local size = Vector3.new(0.85 + 0.35 * flat, 0.85 - 0.4 * flat, 1.4 - 0.2 * flat)
-		* math.min((0.9 + 2.1 * share) * (0.8 + 0.4 * vary(i, 3)), length / 2)
-		* grown
-	local distance = math.min(length * (0.1 + 0.84 * share), length - size.Z / 2) * out
-	local height = 2.2 * (1 - out) + size.Y / 2 * out + out * (1 - out) * (1 + 2 * vary(i, 4))
+	local lands = 0.08 + 0.05 * share + 0.02 * vary(i, 1)
+	local out = ease(since / lands)
+	local gone =
+		math.clamp((since - FOAM_LIES - 0.08 * share) / (BackyardFxModel.FOAM_SECONDS - FOAM_LIES - 0.08), 0, 1)
+	local settled = math.clamp((since - lands) / 0.12, 0, 1)
+	local flat = 1 + 3.2 * (settled - 1) ^ 3 + 2.2 * (settled - 1) ^ 2 -- goes past 1 and comes back: the squash
+	local far = length * (0.1 + 0.84 * share)
+	local room = 2 * far * math.sin(math.rad(degrees / 2 - math.abs(BackyardFxModel.side(i, degrees))))
+	local wide = math.min((1.1 + 4.4 * share) * (0.8 + 0.4 * vary(i, 3)), math.max(room, 1.1), length / 2)
+	local size = Vector3.new(0.8 + 0.2 * flat, 0.62 - 0.12 * flat, 1.1 + 0.1 * flat)
+		* wide
+		* math.min(1, 0.35 + 0.65 * since / lands)
+		* (1 - gone ^ 2)
+	local distance = math.min(far, length - size.Z / 2) * out
+	local height = 2.2 * (1 - out) + 0.2 * size.Y * out + out * (1 - out) * (1 + vary(i, 4))
 	return distance, height, size
+end
+
+-- How far the wedge's floor has been wiped, `since` seconds after the spray: 0 the gnome, 1 the edge. Until the foam
+-- shrinks it stays as a pale sheet, so the lumps on it are one mass of foam. Slow, then fast: it follows the lumps.
+function BackyardFxModel.foamWiped(since: number): number
+	return math.clamp((since - FOAM_LIES) / (BackyardFxModel.FOAM_SECONDS - FOAM_LIES), 0, 1) ^ 2
 end
 
 -- The ink edge of a lump: a bigger dark egg, pushed away from `eye` until it meets the lump's outline from behind, so

@@ -45,7 +45,7 @@ BackyardFx.HURT = UiStyle.World.BerryMilk
 BackyardFx.PUSH = UiStyle.World.SkyTable
 BackyardFx.ON_TOP = true -- rims, band and lines: a bench or a bush must not hide a warning
 BackyardFx.RIM = 0.4 -- studs, inside the server's edge
-BackyardFx.BAND = 0.7 -- solid blue inside the sprinkler's rim: see-through blue turns green on grass
+BackyardFx.BAND = 0.7 -- blue inside the sprinkler's rim, over everything: a bench or a bush hides the fill's own edge
 BackyardFx.LINE = 0.3
 BackyardFx.SEAM = 0.2 -- degrees one slice of the wedge lies over the next: edge to edge, a bright line shows between them
 BackyardFx.POP_STUDS = 3.2 -- the gnome's bubble as it bursts
@@ -71,7 +71,7 @@ type Act = {
 local folder: Folder? = nil
 local rigs: { [string]: Rig } = {}
 local acts: { [string]: Act } = {}
-local plates: { [Instance]: () -> () } = {}
+local plates: { [Instance]: { refresh: () -> (), undo: () -> () } } = {}
 local stepping: RBXScriptConnection? = nil
 local connections: { RBXScriptConnection } = {}
 
@@ -368,19 +368,21 @@ end
 local function nothing() end
 
 function BackyardFx.onTrampoline(payload: Types.TrampolineBouncedPayload, now: number)
+	local instance = find("Trampoline", payload.pieceId)
+	local mat = instance and instance:FindFirstChild("Mat")
+	local moving = if mat and mat:IsA("BasePart") and not mat.CanCollide then mat else nil
+	local height = if moving then moving.Position.Y else 0
 	local before = acts[payload.pieceId]
 	if before then
 		before.finish() -- the mat back at rest before it is measured
 	end
-	local instance = find("Trampoline", payload.pieceId)
 	local top = instance and topOf(instance)
 	if not instance or not top then
 		return
 	end
 	local id, from, at = payload.pieceId, payload.steppedAt, payload.launchesAt
-	local mat = instance:FindFirstChild("Mat")
-	local moving = if mat and mat:IsA("BasePart") and not mat.CanCollide then mat else nil
 	local rest = if moving then moving.CFrame else CFrame.identity
+	local start = if moving then height - rest.Y else 0 -- where an earlier player's dip has left the mat
 	local rig = rigOf(id, CFrame.new(top))
 	local radius = Config.Trampoline.PadRadius
 	local calm = if BackyardFx.still() then 0.25 else 1
@@ -397,7 +399,8 @@ function BackyardFx.onTrampoline(payload: Types.TrampolineBouncedPayload, now: n
 		committed = true, -- the server throws a dip that has begun, whatever the round does
 		draw = function(t)
 			if moving then
-				moving.CFrame = rest + UP * BackyardFxModel.matOffset(from, at, t) * calm
+				local kept = start * (1 - BackyardFxModel.progress(from, at, t)) ^ 2
+				moving.CFrame = rest + UP * (BackyardFxModel.matOffset(from, at, t) * calm + kept)
 			end
 			clearFloor(rig)
 			if t < at then
@@ -585,25 +588,32 @@ function BackyardFx.onGnome(payload: Types.GnomeFiredPayload, now: number)
 			lump(rig, 1, color, nozzle, Vector3.one * bubble)
 			for i = 1, foam do
 				local side = BackyardFxModel.side(i, payload.degrees)
-				local length = BackyardFxModel.sliceAt(slices, side).length
-				local distance, height, size = BackyardFxModel.foam(i, foam, length, since)
+				local length = payload.range
+				local wide = payload.degrees / 4 -- half a lump, about: cover beside its middle stops it too
+				for _, slice in slices do
+					if slice.from < side + wide and slice.to > side - wide then
+						length = math.min(length, slice.length)
+					end
+				end
+				local distance, height, size = BackyardFxModel.foam(i, foam, length, payload.degrees, since)
 				local place = CFrame.Angles(0, -math.rad(side), 0) * CFrame.new(0, height, -distance)
 				lump(rig, 1 + i, tint(i, BackyardFx.HURT), aim * place, size)
 			end
 			clearFloor(rig)
-			local wiped = BackyardFxModel.sweep(since)
+			local wiped = BackyardFxModel.foamWiped(since)
 			if wiped >= 1 then
 				return
 			end
 			local open = half * progress
+			local warns = since < BackyardFxModel.FLASH_SECONDS -- after its flash only the pale sheet stays, as foam
 			for i, slice in slices do
 				local length = slice.length
 				local pale = BackyardFx.HURT:Lerp(WHITE, 0.6)
 				local to = slice.to + if i < #slices then BackyardFx.SEAM else 0
 				flat(rig, `Base{i}`, 0, pale, false, length, length * wiped, slice.from, to)
 				local left, right = math.max(slice.from, -open), math.min(to, open)
-				if left < right then
-					flat(rig, `Fill{i}`, 1, color, false, length, length * wiped, left, right)
+				if warns and left < right then
+					flat(rig, `Fill{i}`, 1, color, false, length, 0, left, right)
 				end
 				flat(rig, `Rim{i}`, 2, INK, true, length, length - BackyardFx.RIM, slice.from, to)
 			end
@@ -707,19 +717,29 @@ function BackyardFx.attachPlate(instance: Instance)
 			refresh()
 		end
 	end)
-	plates[instance] = function()
-		changed:Disconnect()
-		added:Disconnect()
-		clear()
-	end
+	plates[instance] = {
+		refresh = refresh,
+		undo = function()
+			changed:Disconnect()
+			added:Disconnect()
+			clear()
+		end,
+	}
 	refresh()
 end
 
 local function detachPlate(instance: Instance)
-	local undo = plates[instance]
-	if undo then
+	local attached = plates[instance]
+	if attached then
 		plates[instance] = nil
-		undo()
+		attached.undo()
+	end
+end
+
+-- Reduced Motion was switched: a pulse that is running keeps its old strength. Public for the spec.
+function BackyardFx.refreshPlates()
+	for _, attached in plates do
+		attached.refresh()
 	end
 end
 
@@ -743,6 +763,7 @@ function BackyardFx.start()
 		end),
 		CollectionService:GetInstanceAddedSignal("Interactive"):Connect(BackyardFx.attachPlate),
 		CollectionService:GetInstanceRemovedSignal("Interactive"):Connect(detachPlate),
+		GuiService:GetPropertyChangedSignal("ReducedMotionEnabled"):Connect(BackyardFx.refreshPlates),
 	}
 	for _, instance in CollectionService:GetTagged("Interactive") do
 		BackyardFx.attachPlate(instance)
