@@ -280,29 +280,6 @@ local function clearButter()
 	headIcon, selfIcon, selfGui, reloadBar = nil, nil, nil, nil
 end
 
--- The ammo count (WeaponBar), so the icon goes where it goes and scales with it; a small own ScreenGui without one.
-local function selfParent(): Instance
-	local playerGui = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
-	local weapons = playerGui and playerGui:FindFirstChild("WeaponBar")
-	local count = weapons and weapons:FindFirstChild("Count", true)
-	if count then
-		return count
-	end
-	local screen = Instance.new("ScreenGui")
-	screen.Name = CurseFx.ICON_NAME
-	screen.ResetOnSpawn = false
-	screen.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
-	screen.Parent = playerGui
-	selfGui = screen
-	local anchor = Instance.new("Frame")
-	anchor.BackgroundTransparency = 1
-	anchor.AnchorPoint = Vector2.new(0.5, 1)
-	anchor.Position = UDim2.new(0.5, 0, 1, -8)
-	anchor.Size = UDim2.fromOffset(300, 56)
-	anchor.Parent = screen
-	return anchor
-end
-
 -- Your own icon and the slowed reload's bar left of it, in `parent` (the ammo count). Returns the holder of both, and
 -- the bar.
 function CurseFx.selfIcon(parent: Instance): (Frame, Frame)
@@ -336,6 +313,29 @@ function CurseFx.selfIcon(parent: Instance): (Frame, Frame)
 	track.Parent = holder
 	holder.Parent = parent
 	return holder, track
+end
+
+-- The ammo count (WeaponBar), so the icon goes where it goes and scales with it; a small own ScreenGui without one.
+local function selfParent(): Instance
+	local playerGui = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
+	local weapons = playerGui and playerGui:FindFirstChild("WeaponBar")
+	local count = weapons and weapons:FindFirstChild("Count", true)
+	if count then
+		return count
+	end
+	local screen = Instance.new("ScreenGui")
+	screen.Name = CurseFx.ICON_NAME
+	screen.ResetOnSpawn = false
+	screen.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+	screen.Parent = playerGui
+	selfGui = screen
+	local anchor = Instance.new("Frame")
+	anchor.BackgroundTransparency = 1
+	anchor.AnchorPoint = Vector2.new(0.5, 1)
+	anchor.Position = UDim2.new(0.5, 0, 1, -8)
+	anchor.Size = UDim2.fromOffset(300, 56)
+	anchor.Parent = screen
+	return anchor
 end
 
 local function showButter(character: Model?, usesLeft: number)
