@@ -40,9 +40,6 @@ local ShotVisuals = require(script.Parent.ShotVisuals)
 local CHEST_HEIGHT = 1.5 -- above the root part; about the first-person camera's height
 local MUZZLE_FORWARD = 2 -- studs in front of the chest the shot starts
 local AIM_DISTANCE = 1000
--- PLACEHOLDER cue for the boosted shot (the 2x last noodle): its placeholder ball is drawn this much bigger. Feel's
--- real cue replaces it (HANDOFF Known issues).
-local BOOSTED_SIZE = 1.8
 
 local BlasterController = {}
 
@@ -74,14 +71,26 @@ local function aimPoint(character: Model): (Vector3?, Vector3)
 end
 
 -- Where a shot from `origin` lands as this client sees it, for the drawing only: the first wall or body in the way, or
--- its full range.
-local function landing(character: Model, origin: Vector3, direction: Vector3, range: number): Vector3
+-- its full range, and what that was with the wall's normal.
+local function landing(
+	character: Model,
+	origin: Vector3,
+	direction: Vector3,
+	range: number
+): (Vector3, "Player" | "Wall" | "None", Vector3?)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = { character }
 	params.RespectCanCollide = true
 	local hit = workspace:Raycast(origin, direction * range, params)
-	return if hit then hit.Position else origin + direction * range
+	if not hit then
+		return origin + direction * range, "None", nil
+	end
+	local body = hit.Instance:FindFirstAncestorOfClass("Model")
+	if body and body:FindFirstChildOfClass("Humanoid") then
+		return hit.Position, "Player", nil
+	end
+	return hit.Position, "Wall", hit.Normal
 end
 
 function BlasterController.start()
@@ -263,12 +272,16 @@ function BlasterController.start()
 		FxController.shotFired(payload)
 		showAmmo(now)
 		local muzzle = Viewmodel.muzzle()
+		local endPosition: Vector3, hit: "Player" | "Wall" | "None", normal: Vector3? =
+			landing(character, origin, direction, stats.maxRange)
 		ShotVisuals.spawn({
 			origin = origin,
 			muzzle = if muzzle then muzzle.WorldPosition else nil,
-			endPosition = landing(character, origin, direction, stats.maxRange),
-			size = stats.projectileRadius * 2 * (if boosted then BOOSTED_SIZE else 1),
+			endPosition = endPosition,
 			weaponId = weaponId,
+			hit = hit,
+			normal = normal,
+			boosted = boosted,
 		})
 	end
 
@@ -297,15 +310,16 @@ function BlasterController.start()
 		if typeof(shot.origin) ~= "Vector3" or typeof(shot.endPosition) ~= "Vector3" then
 			return
 		end
-		local config = WeaponConfig.Weapons[shot.weaponId]
-		if not config then
+		if not WeaponConfig.Weapons[shot.weaponId] then
 			return
 		end
 		ShotVisuals.spawn({
 			origin = shot.origin,
 			endPosition = shot.endPosition,
-			size = config.projectileRadius * 2 * (if shot.boosted == true then BOOSTED_SIZE else 1),
 			weaponId = shot.weaponId,
+			hit = shot.hit,
+			normal = shot.normal,
+			boosted = shot.boosted,
 		})
 	end)
 end

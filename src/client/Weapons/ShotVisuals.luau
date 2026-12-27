@@ -28,7 +28,6 @@ export type Spawn = {
 	hit: ShotLook.Hit?, -- what it ended on; nil is "None"
 	normal: Vector3?, -- the wall's
 	boosted: boolean?, -- the last noodle that does 2x damage
-	size: number?, -- not used
 }
 
 -- Two parts, as the streak stays where the shot landed while the food bounces off.
@@ -105,6 +104,7 @@ local function newRig(look: ShotLook.Look, mesh: Instance?, free: { Rig }, paren
 		beam.Attachment1 = back
 		beam.Color = ColorSequence.new(color)
 		beam.Width1 = 0
+		beam.Transparency = NumberSequence.new(0) -- as `solid` says; the engine's own start is half clear
 		beam.FaceCamera = true
 		beam.LightInfluence = 0
 		beam.Segments = 1
@@ -282,6 +282,7 @@ function ShotVisuals.spawn(s: Spawn)
 		if
 			not own
 			and (from - eye).Magnitude < CombatFx.MIN_CAMERA_DISTANCE
+			and (from - eye):Dot(camera.CFrame.LookVector) > 0 -- else it is from someone right behind you
 			and path:Dot(camera.CFrame.LookVector) > 0
 		then
 			own = true
