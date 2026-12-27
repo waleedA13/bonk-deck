@@ -113,7 +113,9 @@ function HitSide.place(
 		local toSide, toEnd = wide / math.abs(way.X), rise / math.abs(way.Y)
 		reach = math.min(toSide, toEnd)
 		-- At the side glass: over a cutout, and on the left of a phone without one under the health bar.
-		if (cutout or way.X < 0) and toSide < toEnd * (if was then HitSide.STAY else 1) then
+		-- Over a cutout it meets the top line at the same height, so there it needs no hold.
+		local hold = was and (way.Y > 0 or not cutout)
+		if (cutout or way.X < 0) and toSide < toEnd * (if hold then HitSide.STAY else 1) then
 			local y = HitSide.CLEAR + up
 			if not cutout then
 				y = math.min(HitSide.UNDER + up, screen.Y - HitSide.CLEAR - under)
