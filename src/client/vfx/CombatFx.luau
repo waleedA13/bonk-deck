@@ -637,6 +637,13 @@ function CombatFx.playWall(position: Vector3, normal: Vector3, mine: boolean, ca
 	return play("Wall", CFrame.lookAlong(position + out * 0.3, out), mine, cameraPosition)
 end
 
+-- Where a shot from the eye (first person, no gun drawn) seems to leave: low and right of the crosshair,
+-- MIN_CAMERA_DISTANCE out.
+function CombatFx.gunSpot(cameraPosition: Vector3, direction: Vector3): Vector3
+	local side = CFrame.lookAlong(cameraPosition, direction):VectorToWorldSpace(CombatFx.GUN_SIDE)
+	return cameraPosition + (direction * CombatFx.MIN_CAMERA_DISTANCE + side).Unit * CombatFx.MIN_CAMERA_DISTANCE
+end
+
 -- `mine`: the local player's own shot (never skipped). `muzzle`: where the held weapon's muzzle is (#82), if it shows.
 function CombatFx.playShot(
 	payload: any,
@@ -655,10 +662,7 @@ function CombatFx.playShot(
 		local distance = if boosted then CombatFx.BOOSTED_DISTANCE else CombatFx.MIN_CAMERA_DISTANCE
 		origin = cameraPosition + towardMuzzle.Unit * distance
 	elseif mine and cameraPosition and tooClose(origin, cameraPosition) then
-		-- A shot from the eye (first person): put the puff low and right of the crosshair, MIN_CAMERA_DISTANCE out.
-		local view = CFrame.lookAt(cameraPosition, cameraPosition + direction)
-		local side = view:VectorToWorldSpace(CombatFx.GUN_SIDE)
-		origin = cameraPosition + (direction * CombatFx.MIN_CAMERA_DISTANCE + side).Unit * CombatFx.MIN_CAMERA_DISTANCE
+		origin = CombatFx.gunSpot(cameraPosition, direction)
 	end
 	return play("Muzzle", CFrame.lookAt(origin, origin + direction), mine, cameraPosition)
 end

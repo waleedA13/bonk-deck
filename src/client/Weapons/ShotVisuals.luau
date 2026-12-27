@@ -39,6 +39,7 @@ type Rig = {
 	back: Attachment,
 	front: Attachment,
 	beams: { Beam },
+	solid: number, -- how solid the beams are now
 	free: { Rig }, -- the list it goes back to
 }
 
@@ -49,9 +50,11 @@ type Shot = {
 	to: Vector3,
 	normal: Vector3?,
 	hit: ShotLook.Hit,
-	own: boolean,
+	own: boolean, -- out of the eyes this camera looks through: yours, or those of the player you watch
 	big: number,
-	age: number, -- seconds since it was drawn
+	age: number, -- seconds since it was first seen
+	seen: boolean,
+	gone: boolean, -- landed right in front of the camera: only its streak fades
 }
 
 local PARKED = CFrame.new(0, 10000, 0)
@@ -111,7 +114,16 @@ local function newRig(look: ShotLook.Look, mesh: Instance?, free: { Rig }, paren
 	end
 	food.Parent = parent
 	streak.Parent = parent
-	return { food = food, streak = streak, size = food.Size, back = back, front = front, beams = beams, free = free }
+	return {
+		food = food,
+		streak = streak,
+		size = food.Size,
+		back = back,
+		front = front,
+		beams = beams,
+		solid = 1,
+		free = free,
+	}
 end
 
 local function shotFolder(): Folder
@@ -162,19 +174,29 @@ local function draw(shot: Shot, camera: Camera?, still: boolean): boolean
 	if camera then
 		viewY = camera.ViewportSize.Y
 		local depth = (at.Position - camera.CFrame.Position):Dot(camera.CFrame.LookVector)
-		if depth > 0 then -- behind the camera nobody sees it
+		if depth > 0 then
 			perStud = viewY / (2 * depth * math.tan(math.rad(camera.FieldOfView) / 2))
 		end
 	end
-	local fat = if perStud > 0 then ShotLook.fat(look, rig.size.Y, perStud, viewY, shot.own) else 1
+	local function fatness(own: boolean, grow: number): number
+		return if perStud > 0 then ShotLook.fat(look, rig.size.Y, perStud, viewY, own, grow) else 1
+	end
 
-	local pose = ShotLook.food(look, shot.age, shot.hit, still)
-	if pose then
-		local wide = pose.wide * pose.size * fat * shot.big
+	local pose = if shot.gone then nil else ShotLook.food(look, shot.age, shot.hit, still)
+	-- Behind the camera none is drawn: a long one would reach past your eyes.
+	if pose and perStud > 0 then
+		-- Once it bounces it is no fatter than your own: a far chicken would cover the player it hit.
+		local fat = fatness(shot.own or shot.age >= ShotLook.FLIGHT, shot.big * pose.wide)
+		local plump = fat / pose.wide -- without the squash
 		-- Pulled long, but never shorter than its own shape: a far shot is drawn fat, and would be a ball.
-		local long = if pose.long > 1 then math.max(pose.long * math.min(fat, 1), fat) else pose.long * fat
-		rig.food.Size = rig.size * Vector3.new(wide, wide, long * pose.size * shot.big)
-		local off = (shot.normal or -way) * pose.move.Z - at.RightVector * pose.move.X + Vector3.yAxis * pose.move.Y
+		local long = if pose.long > 1 then math.max(pose.long * math.min(plump, shot.big), plump) else pose.long * plump
+		long = ShotLook.short(rig.size.Z * long, perStud, viewY) / rig.size.Z
+		rig.food.Size = rig.size * Vector3.new(fat, fat, long) * pose.size
+		local up = pose.move.Y
+		if shot.normal and shot.normal.Y > 0.7 then
+			up = math.max(up, 0) -- it lies on a floor
+		end
+		local off = (shot.normal or -way) * pose.move.Z - at.RightVector * pose.move.X + Vector3.yAxis * up
 		rig.food.CFrame = (at + off) * CFrame.Angles(pose.turn, 0, 0)
 	else
 		rig.food.CFrame = PARKED
@@ -183,14 +205,24 @@ local function draw(shot: Shot, camera: Camera?, still: boolean): boolean
 	local solid = ShotLook.streak(shot.age)
 	if solid > 0 then
 		rig.streak.CFrame = at
-		local front = 0.3 * rig.size.Z * look.stretch * math.min(fat, 1) * shot.big
+		local fat = fatness(shot.own, shot.big)
+		local front = 0.3 * rig.size.Z * look.stretch * math.min(fat, shot.big)
+		if perStud > 0 then
+			front = math.min(front, 0.3 * ShotLook.LONGEST * viewY / perStud)
+		end
 		local length = if perStud > 0 then ShotLook.STREAK * viewY / perStud else 0
 		local back = math.min(front + length, path.Magnitude * along) -- never out of the back of the gun
 		rig.front.Position = Vector3.new(0, 0, math.min(front, back))
 		rig.back.Position = Vector3.new(0, 0, back)
 		for i, beam in rig.beams do
-			beam.Width0 = LAYERS[i] * rig.size.Y * fat * shot.big
-			beam.Transparency = NumberSequence.new(1 - solid)
+			beam.Width0 = LAYERS[i] * rig.size.Y * fat
+		end
+		if solid ~= rig.solid then
+			rig.solid = solid
+			local clear = NumberSequence.new(1 - solid)
+			for _, beam in rig.beams do
+				beam.Transparency = clear
+			end
 		end
 	else
 		rig.streak.CFrame = PARKED
@@ -210,10 +242,13 @@ function ShotVisuals.update(dt: number)
 	for i = #live, 1, -1 do
 		local shot = live[i]
 		local flying = shot.age < ShotLook.FLIGHT
-		shot.age += dt
+		if shot.seen then
+			shot.age += dt
+		end
+		shot.seen = true -- its first frame shows the start: that part says who shot
 		if flying and shot.age >= ShotLook.FLIGHT then
 			if inYourFace(shot, camera) then
-				shot.hit = "None"
+				shot.gone = true
 			elseif shot.hit == "Wall" then
 				CombatFx.playWall(
 					shot.to,
@@ -235,9 +270,27 @@ end
 
 -- Draws one shot, from now on: a shot seen late still flies its whole way.
 function ShotVisuals.spawn(s: Spawn)
-	local from = s.muzzle or s.origin
-	if (s.endPosition - from).Magnitude < 1e-3 then
+	local camera = Workspace.CurrentCamera
+	local from, own = s.muzzle or s.origin, s.muzzle ~= nil
+	local path = s.endPosition - from
+	if path.Magnitude < 1e-3 then
 		return
+	end
+	if camera then
+		local eye = camera.CFrame.Position
+		-- No muzzle, but out of these eyes: you look through the scope, or watch this player.
+		if
+			not own
+			and (from - eye).Magnitude < CombatFx.MIN_CAMERA_DISTANCE
+			and path:Dot(camera.CFrame.LookVector) > 0
+		then
+			own = true
+			from = CombatFx.gunSpot(eye, path.Unit)
+			path = s.endPosition - from
+		end
+		if own and path:Dot(s.endPosition - eye) <= 0 then
+			return -- a wall nearer than the gun is long: it would fly back at you
+		end
 	end
 	if #live >= ShotVisuals.MAX then
 		remove(1)
@@ -250,12 +303,14 @@ function ShotVisuals.spawn(s: Spawn)
 		to = s.endPosition,
 		normal = s.normal,
 		hit = s.hit or "None",
-		own = s.muzzle ~= nil,
+		own = own,
 		big = if s.boosted then ShotLook.BOOST else 1,
 		age = 0,
+		seen = false,
+		gone = false,
 	}
 	table.insert(live, shot)
-	draw(shot, Workspace.CurrentCamera, false)
+	draw(shot, camera, false)
 	if not connection and RunService:IsClient() then -- CI runs the specs on a server, which has no RenderStepped
 		connection = RunService.RenderStepped:Connect(ShotVisuals.update)
 	end

@@ -15,10 +15,10 @@ local ShotLook = {}
 
 ShotLook.FLIGHT = 0.08 -- s from the gun to the end, however far: the shot has landed already (#309)
 ShotLook.FADE = 0.08 -- s the streak takes to go after that
-ShotLook.TUMBLE = 0.5 -- s the food bounces or drops after it landed
+ShotLook.TUMBLE = 0.46 -- s the food bounces or drops after it landed: all over 0.6 s after the shot at 30 frames a second
 ShotLook.MOST = 0.14 -- of the view's height: the thickest a shot is drawn, however near it is
 ShotLook.LONGEST = 0.4 -- of the view's height: the longest it is drawn, so its near end never comes up to your eyes
-ShotLook.OWN_LEAST = 1 -- stud: your own far shot is never drawn thicker than this, half a body, so the target shows
+ShotLook.OWN_LEAST = 1 -- stud: your own far shot is never fattened past this, half a body, so the target shows
 ShotLook.STREAK = 0.18 -- of the view's height: the streak's length
 ShotLook.BOOST = 1.5 -- times as big: the last noodle that does 2x damage
 
@@ -65,18 +65,20 @@ function ShotLook.of(weaponId: string?): Look
 end
 
 -- How many times its real thickness, `thick` studs, to draw the food where a stud covers `perStud` px of a view
--- `viewY` px high.
-function ShotLook.fat(look: Look, thick: number, perStud: number, viewY: number, own: boolean, _grow: number?): number
+-- `viewY` px high. `grow`: how many times bigger than that for the boost and the squash; the most holds for all of it.
+function ShotLook.fat(look: Look, thick: number, perStud: number, viewY: number, own: boolean, grow: number?): number
 	local px = thick * perStud
 	local least = look.share * viewY
 	if own then
 		least = math.min(least, ShotLook.OWN_LEAST * perStud)
 	end
-	return math.min(math.max(px, least), ShotLook.MOST * viewY) / px
+	return math.min(math.max(px, least) * (grow or 1), ShotLook.MOST * viewY) / px
 end
 
-function ShotLook.short(long: number, _perStud: number, _viewY: number): number
-	return long
+-- `long` studs, cut to the longest a shot may be drawn there. A shot straight at you then keeps its near end at 0.7 of its
+-- distance or more, at any field of view up to 70.
+function ShotLook.short(long: number, perStud: number, viewY: number): number
+	return math.min(long, ShotLook.LONGEST * viewY / perStud)
 end
 
 -- nil once it is gone. `still`: Reduced Motion, no bounce.
@@ -96,7 +98,7 @@ function ShotLook.food(look: Look, t: number, hit: Hit, still: boolean): Pose?
 		wide = 1 + 0.35 * squash,
 		size = math.min(1, (ShotLook.TUMBLE - u) / 0.12),
 		move = if hit == "Player"
-			then Vector3.new(4 * u, 9 * u - 12 * u * u, 3.5 * u)
+			then Vector3.new(7 * u, 9 * u - 12 * u * u, 3.5 * u)
 			else Vector3.new(0, u - 14 * u * u, 2.5 * u),
 		turn = if hit == "Player" then 14 * u else 8 * u,
 	}
