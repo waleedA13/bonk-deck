@@ -8,6 +8,7 @@ local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local Cards = require(ReplicatedStorage.Shared.Cards)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local Packs = StarterPlayer.StarterPlayerScripts.Client.ui.Packs
+local LunchScene = require(Packs.Parent.MainMenu.LunchScene)
 local PacksModel = require(Packs.PacksModel)
 local PacksScreen = require(Packs.PacksScreen)
 
@@ -160,6 +161,46 @@ describe("PacksScreen.layout", function()
 			expect(drawn(screen, slot.tag, size).bottom <= math.min(done.top, again.top)).toBe(true)
 		end
 		expect(screen.done.button.Size).toEqual(UDim2.fromOffset(400, 126))
+	end)
+end)
+
+describe("PacksScreen's room", function()
+	it("is the lunch menu's kitchen under a dark sheet", function()
+		local room = build().backdrop
+		for _, name in { "Sunburst", "Set1", "Set2", "Set3", "Set4", "Set5", "Set6" } do
+			local image = room:FindFirstChild(name) :: ImageLabel
+			expect(`{name}: {image.Image}, {image.Visible}`).toBe(`{name}: {LunchScene.SHEETS[name]}, true`)
+		end
+		local shade = room:FindFirstChild("Shade") :: Frame
+		expect(shade.BackgroundColor3).toBe(UiStyle.Colors.Ink)
+		expect(shade.BackgroundTransparency).toBeCloseTo(0.55)
+		for _, image in room:GetChildren() do
+			expect(image == shade or (image :: ImageLabel).ZIndex < shade.ZIndex).toBe(true)
+		end
+	end)
+
+	it("covers the whole display, past a notch too, and keeps its shape", function()
+		local screen = build()
+		local sizes = { Vector2.new(844, 390), Vector2.new(1024, 768), Vector2.new(2560, 1080) }
+		for _, list in { PHONES, OTHERS, sizes } do
+			for _, size in list do
+				PacksScreen.layout(screen, size)
+				local wide = screen.backdrop.Size.X.Offset * screen.scale.Scale
+				local high = screen.backdrop.Size.Y.Offset * screen.scale.Scale
+				local covers = wide >= 1.16 * size.X - 1 and high >= 1.16 * size.Y - 1 -- offsets are whole pixels
+				expect(`{size}: {covers}`).toBe(`{size}: true`)
+				expect(wide / high).toBeCloseTo(3072 / 1490, 1)
+			end
+		end
+	end)
+
+	it("never lets a tap through to the menu, and takes none itself", function()
+		local screen = build()
+		expect((screen.stage:FindFirstChild("Behind") :: Frame).Active).toBe(true)
+		expect(screen.backdrop.Active).toBe(false)
+		for _, piece in screen.backdrop:GetChildren() do
+			expect((piece :: GuiObject).Active).toBe(false)
+		end
 	end)
 end)
 

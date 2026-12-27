@@ -17,6 +17,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Types = require(ReplicatedStorage.Shared.Types)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local CardArt = require(script.Parent.Parent.CardIcons.CardArt)
+local LunchScene = require(script.Parent.Parent.MainMenu.LunchScene)
 local UiKit = require(script.Parent.Parent.UiKit)
 local PacksArt = require(script.Parent.PacksArt)
 local PacksMachine = require(script.Parent.PacksMachine)
@@ -32,6 +33,8 @@ local World = UiStyle.World
 local WHITE = Color3.new(1, 1, 1)
 
 local STAGE = Vector2.new(1920, 1080)
+local KITCHEN = Vector2.new(3072, 1490) -- the shape of the menu's kitchen, cut into 3 x 2 pictures (LunchScene)
+local KITCHEN_SHADE = 0.55 -- how much of it shows through the ink over it, so the pack stays the brightest thing
 local CENTER = Vector2.new(960, 549) -- where a card is revealed
 local CARD = Vector2.new(512, 720)
 local FLOOR = 934 -- where the room's floor meets a card standing on it
@@ -136,7 +139,7 @@ export type Screen = {
 	gui: ScreenGui,
 	scale: UIScale,
 	stage: Frame,
-	backdrop: ImageLabel,
+	backdrop: Frame,
 	reach: number, -- how much bigger the speed lines are on a wide phone, so they end past its edges
 	under: Frame, -- pictures drawn once behind the backdrop, so none is blank when it first shows
 	machine: PacksMachine.Machine,
@@ -514,6 +517,29 @@ local function buildSlot(stage: Frame, i: number): Slot
 	}
 end
 
+-- The room behind the machine: the lunch menu's kitchen, still and darker. PacksScreen.layout sets its size.
+local function kitchen(stage: Instance): Frame
+	local room = box("Backdrop", stage, 2)
+	room.Position = UDim2.fromScale(0.5, 0.5)
+	local function add(name: string, z: number, x: number, y: number, size: UDim2)
+		local image = picture(name, room, LunchScene.SHEETS[name], z)
+		image.Position = UDim2.fromScale(x, y)
+		image.Size = size
+		image.Visible = true
+	end
+	local sun = 12.002 / 26 -- of the width, as in the menu
+	add("Sunburst", 1, 0.5, 0.46, UDim2.fromScale(sun, sun * KITCHEN.X / KITCHEN.Y)) -- seen through the hatch
+	for i = 0, 5 do
+		-- a hair bigger than its share, so no gap shows between two pictures: 3 px is about one on a phone
+		add(`Set{i + 1}`, 2, (i % 3 + 0.5) / 3, (i // 3 + 0.5) / 2, UDim2.new(1 / 3, 3, 1 / 2, 3))
+	end
+	local shade = box("Shade", room, 3, Colors.Ink)
+	shade.BackgroundTransparency = KITCHEN_SHADE
+	shade.Position = UDim2.fromScale(0.5, 0.5)
+	shade.Size = UDim2.new(1, 6, 1, 6)
+	return room
+end
+
 function PacksScreen.new(
 	playerGui: Instance,
 	rows: { PacksModel.OddsRow },
@@ -548,9 +574,7 @@ function PacksScreen.new(
 		return f
 	end
 	cover("Behind", 1, Colors.Ink).Active = true -- swallows taps, so the menu behind can't be pressed
-	local backdrop = picture("Backdrop", stage, PacksArt.Backdrop, 2)
-	backdrop.Position = UDim2.fromScale(0.5, 0.5)
-	backdrop.Visible = true
+	local backdrop = kitchen(stage)
 	local under = box("Warm", stage, 1)
 	under.Position = UDim2.fromScale(0.5, 0.5)
 
@@ -710,15 +734,18 @@ function PacksScreen.new(
 	PacksScreen.layout(screen, gui.AbsoluteSize)
 	PacksScreen.setPacks(screen, nil)
 	task.spawn(function()
-		local art: { Instance } = { backdrop, odds, stock, sticker, pools.Bits[1], pools.Stars[1], slots[1].back }
+		local art: { Instance } = { odds, stock, sticker, pools.Bits[1], pools.Stars[1], slots[1].back }
 		table.move(PacksMachine.instances(machine), 1, 2, #art + 1, art)
 		for _, image in layers do
 			table.insert(art, image)
 		end
 		for i, image in art do
-			if image:IsA("ImageLabel") and image ~= backdrop then
+			if image:IsA("ImageLabel") then
 				warm(under, image, `Art{i}`)
 			end
+		end
+		for _, piece in backdrop:GetChildren() do -- not warmed: it is on the screen from the start
+			table.insert(art, piece)
 		end
 		pcall(function()
 			ContentProvider:PreloadAsync(art)
@@ -733,7 +760,8 @@ function PacksScreen.layout(screen: Screen, size: Vector2)
 		screen.scale.Scale = scale
 		-- The backdrop covers the whole display, past the safe area's insets on both sides.
 		local cover = 1.16 * math.max(size.X / STAGE.X, size.Y / STAGE.Y) / scale
-		screen.backdrop.Size = UDim2.fromOffset(STAGE.X * cover, STAGE.Y * cover)
+		local high = STAGE.Y * cover
+		screen.backdrop.Size = UDim2.fromOffset(high * KITCHEN.X / KITCHEN.Y, high)
 		local streaks = LAYERS.Streaks
 		screen.reach = math.max(1, STAGE.X * cover / streaks.w, STAGE.Y * cover / streaks.h)
 

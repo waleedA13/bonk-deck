@@ -128,7 +128,6 @@ Our own art for `src/client/ui/Packs/`: drawn for this game as concept sheets fr
 | 75130556723070 | MachineDetails | sign, bulbs, button, rail, straw and glass texture |
 | 81433096997912 | CardPack | card pack texture |
 | 86914627533882 | Arrow | arrow on the odds panel |
-| 131764196219312 | Backdrop | screen backdrop |
 | 90317533395382 | Bits | food bits and stars sheet |
 | 116149356215327 | Burst | zigzag burst behind a card |
 | 88873084679370 | CardBack | card back |
