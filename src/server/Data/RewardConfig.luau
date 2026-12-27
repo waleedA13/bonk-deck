@@ -8,8 +8,12 @@
 
 local RewardConfig = table.freeze({
 	-- No XP or Brain Cells for anyone unless at least this many humans finish the match (bots never count), so bot
-	-- lobbies and solo private servers can't farm rewards (HANDOFF §7).
+	-- lobbies and solo private servers can't farm rewards (HANDOFF §7). One exception, once per account: the first
+	-- match that pays a player pays them however few humans were in it (#330).
 	MinHumanFinishers = 2,
+
+	-- Unopened packs that come with an account's first paid match, on top of the ones for levels gained (#330).
+	FirstMatchPacks = 1,
 
 	-- Only humans who took part in the match are paid or counted toward MinHumanFinishers (person's decision,
 	-- 2026-12-13): at least MinActiveShots shots the server accepted, or at least MinActiveDamage damage dealt, in
