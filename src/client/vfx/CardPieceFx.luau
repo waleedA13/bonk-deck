@@ -176,6 +176,14 @@ local function stand(root: BasePart): (CFrame, number)
 	return if look.Magnitude > 0.01 then CFrame.lookAlong(feet, look) else CFrame.new(feet), up / STANCE
 end
 
+-- Roblox's own body, which every bot wears (BotBody): its arms are square, so what fits round a skin's arm must be this
+-- much wider there or the corners come through. Only its hands have a grip attachment (ViewmodelArms).
+local SQUARE_ARM, SQUARE_SHOULDER = 1.22, 1.27
+local function square(arm: BasePart, side: string): boolean
+	local hand = arm.Parent and arm.Parent:FindFirstChild(side .. "Hand")
+	return hand ~= nil and hand:FindFirstChild(side .. "GripAttachment") ~= nil
+end
+
 local function attachment(part: BasePart, name: string): Vector3?
 	local found = part:FindFirstChild(name)
 	return if found and found:IsA("Attachment") then found.Position else nil
@@ -184,8 +192,8 @@ end
 -- The middle of a forearm, +Y to the wrist, and half its size. Its joint is not in its middle on every skin.
 -- `eye`: its +Z is turned to there, for your own arms.
 local function forearm(part: BasePart, side: string, eye: Vector3?): (CFrame, Vector3)
-	local half =
-		Vector3.new(ARM.X / ARM_DEEP * part.Size.Z, ARM.Y / ARM_TALL * part.Size.Y, ARM.Z / ARM_DEEP * part.Size.Z)
+	local thick = part.Size.Z / ARM_DEEP * (if square(part, side) then SQUARE_ARM else 1)
+	local half = Vector3.new(ARM.X * thick, ARM.Y / ARM_TALL * part.Size.Y, ARM.Z * thick)
 	local wrist, elbow = attachment(part, side .. "WristRigAttachment"), attachment(part, side .. "ElbowRigAttachment")
 	local up = if wrist and elbow and wrist ~= elbow then (wrist - elbow).Unit else -Vector3.yAxis
 	up = part.CFrame:VectorToWorldSpace(up)
@@ -196,9 +204,9 @@ local function forearm(part: BasePart, side: string, eye: Vector3?): (CFrame, Ve
 	return CFrame.fromMatrix(part.Position, right.Unit, up), half
 end
 
--- A place on a body that CardWearLook names, and half its size. Skins differ, so the chest is measured between the
--- rig's own joints: a cape makes the torso's mesh far too big.
-local function bodyPlace(character: Model, name: string, eye: Vector3?): (CFrame?, Vector3)
+-- A place on a body that CardWearLook names, half its size, and how much wider than on a skin its pieces are (nil: 1).
+-- Skins differ, so the chest is measured between the rig's own joints: a cape makes the torso's mesh far too big.
+local function bodyPlace(character: Model, name: string, eye: Vector3?): (CFrame?, Vector3, number?)
 	local side, lower = string.match(name, "^(%a+)Shoulder$"), string.match(name, "^(%a+)Forearm$")
 	local part = character:FindFirstChild(
 		if name == "Chest"
@@ -213,7 +221,10 @@ local function bodyPlace(character: Model, name: string, eye: Vector3?): (CFrame
 		return forearm(part, lower, eye)
 	elseif side then
 		local joint = attachment(part, name .. "RigAttachment") or Vector3.yAxis * part.Size.Y / 2
-		return part.CFrame * CFrame.new(joint), Vector3.zero
+		-- 0.3 is what CardWearLook puts the pad out from the joint: on the square arm that is its middle too
+		return part.CFrame * CFrame.new(math.clamp(joint.X, -0.3, 0.3), joint.Y, joint.Z),
+			Vector3.zero,
+			if square(part, side) then SQUARE_SHOULDER else 1
 	elseif name == "Chest" then
 		local waist, neck = attachment(part, "WaistRigAttachment"), attachment(part, "NeckRigAttachment")
 		local shoulder = attachment(part, "RightShoulderRigAttachment")
@@ -230,7 +241,7 @@ local function bodyPlace(character: Model, name: string, eye: Vector3?): (CFrame
 end
 
 -- A body's places this frame: a vest has 7 pieces on one chest
-type Places = { [string]: { base: CFrame?, half: Vector3 } }
+type Places = { [string]: { base: CFrame?, half: Vector3, wide: number } }
 
 local function drawWorn(
 	key: string,
@@ -244,8 +255,8 @@ local function drawWorn(
 )
 	local found = places[piece.at]
 	if found == nil then
-		local base, half = bodyPlace(character, piece.at, eye)
-		found = { base = base, half = half }
+		local base, half, wide = bodyPlace(character, piece.at, eye)
+		found = { base = base, half = half, wide = wide or 1 }
 		places[piece.at] = found
 	end
 	local base, half = found.base, found.half
@@ -254,7 +265,9 @@ local function drawWorn(
 	end
 	local at = base * Vector3.new(piece.ax * half.X, piece.ay * half.Y, piece.az * half.Z)
 	local turn = if piece.level then feet.Rotation else base.Rotation
-	local size = if piece.fit then half / (if piece.at == "Chest" then CHEST else ARM) else Vector3.one * scale
+	local size = if piece.fit
+		then half / (if piece.at == "Chest" then CHEST else ARM)
+		else Vector3.one * scale * found.wide
 	if math.abs(piece.yaw) > 45 then -- a bubble on the chest: its X is the chest's depth
 		size = Vector3.new(size.Z, size.Y, size.X)
 	end

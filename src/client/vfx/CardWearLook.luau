@@ -305,7 +305,7 @@ local OVER_WIDE, OVER_DEEP, OVER_ARM = 1.35, 1.65, 1.28
 -- rings. Two rows of three would be cut by its edge: the arm is as wide as it is long.
 local ROUND = { { -25, 0.645 }, { 25, 0.645 }, { -25, 0 }, { 25, 0 }, { -25, -0.645 }, { 25, -0.645 } }
 local OUT = 1.15 -- its outside, in half forearms
--- On the vest: right and up, in half chests
+-- On the vest, front and back alike, since others mostly see a player's back: right and up, in half chests
 local STUDS = { { -0.66, 0.16 }, { 0.66, -0.48 }, { 0, 0.16 }, { -0.66, -0.48 }, { 0.66, 0.16 }, { 0, -0.48 } }
 
 -- How high bubble `i` stands, and whether it has popped.
@@ -357,16 +357,18 @@ local function bubbleWrap(list: { Piece }, s: State)
 	for i, spot in STUDS do
 		local high, popped = bubble(i, s)
 		if high > 0.02 then
-			local dome = put(list, "WrapDome", "dome" .. i, "Chest", 1.5)
-			dome.ax, dome.ay = spot[1] * (if s.padded then OVER_WIDE else 1), spot[2]
-			dome.az = -1.13 * (if s.padded then OVER_DEEP else 1)
-			dome.yaw = -90
-			dome.sx, dome.sy, dome.fit = 1.5 * high, 1.75, true
-			dome.color = if popped then CardWearLook.POPPED else nil
+			for side = -1, 1, 2 do
+				local stud = put(list, "WrapStud", `stud{i * side}`, "Chest", 1.5)
+				stud.ax, stud.ay = spot[1] * (if s.padded then OVER_WIDE else 1), spot[2]
+				stud.az = 1.13 * side * (if s.padded then OVER_DEEP else 1)
+				stud.yaw = 90 * side
+				stud.sx, stud.sy, stud.fit = 1.5 * high, 1.75, true
+				stud.color = if popped then CardWearLook.POPPED else nil
+			end
 		end
 	end
-	-- One piece with its bubbles, thinner as they go
-	local air = 0.84 + 0.16 * left / BUBBLES
+	-- One piece with its bubbles, thinner as they go; any thinner and the arm comes through
+	local air = 0.92 + 0.08 * left / BUBBLES
 	for _, arm in ARMS do
 		local sleeve = put(list, "WrapSleeveFull", arm, arm, size)
 		sleeve.fit = true

@@ -326,13 +326,24 @@ describe("CardWearLook", function()
 		end
 	end)
 
-	it("Bubble Wrap Armor: six bubbles on each of your arms; others see the vest's six and both sleeves", function()
-		expect(howMany("BubbleWrapArmor", "WrapSleeve", { own = true })).toBe(2)
-		expect(howMany("BubbleWrapArmor", "WrapDome", { own = true })).toBe(12)
-		expect(howMany("BubbleWrapArmor", "BubbleVest")).toBe(1)
-		expect(howMany("BubbleWrapArmor", "WrapDome")).toBe(6)
-		expect(howMany("BubbleWrapArmor", "WrapSleeveFull")).toBe(2)
-	end)
+	it(
+		"Bubble Wrap Armor: six bubbles on each of your arms; others see the vest's six, front and back, and both sleeves",
+		function()
+			expect(howMany("BubbleWrapArmor", "WrapSleeve", { own = true })).toBe(2)
+			expect(howMany("BubbleWrapArmor", "WrapDome", { own = true })).toBe(12)
+			expect(howMany("BubbleWrapArmor", "BubbleVest")).toBe(1)
+			expect(howMany("BubbleWrapArmor", "WrapStud")).toBe(12)
+			local front = 0
+			for _, piece in CardWearLook.pieces("BubbleWrapArmor", state({})) do
+				if piece.name == "WrapStud" then
+					front += if piece.az < 0 then 1 else 0
+					expect(piece.az * piece.yaw).toBeGreaterThan(0) -- its round side is its -X, so it faces out on both sides
+				end
+			end
+			expect(front).toBe(6)
+			expect(howMany("BubbleWrapArmor", "WrapSleeveFull")).toBe(2)
+		end
+	)
 
 	it("Bubble Wrap Armor: a hit pops its own bubbles flat and dark, and the others stay round", function()
 		local function flat(did: number, left: number, calm: boolean?): number
@@ -362,7 +373,7 @@ describe("CardWearLook", function()
 		local function flat(left: number, did: number, by: number): number
 			local found = 0
 			for _, piece in CardWearLook.pieces("BubbleWrapArmor", state({ left = left, by = by, did = did })) do
-				found += if piece.name == "WrapDome" and piece.color == CardWearLook.POPPED then 1 else 0
+				found += if piece.name == "WrapStud" and piece.color == CardWearLook.POPPED then 1 else 0
 			end
 			return found
 		end
@@ -370,13 +381,13 @@ describe("CardWearLook", function()
 			return one("BubbleWrapArmor", "WrapSleeveFull", { left = left, by = 1 })
 		end
 		expect(flat(6, 99, 1)).toBe(0)
-		expect(flat(4, 99, 1)).toBe(2)
-		expect(flat(0, 99, 1)).toBe(6)
+		expect(flat(4, 99, 1)).toBe(4) -- the same two on the back
+		expect(flat(0, 99, 1)).toBe(12)
 		for _, did in { 0.02, 0.09, 0.12 } do -- the two that popped before stay flat through the next hit
-			expect(flat(2, did, 2)).toBe(if did < 0.05 then 2 else 4)
+			expect(flat(2, did, 2)).toBe(if did < 0.05 then 4 else 8)
 		end
 		expect(sleeve(3).sx).toBeLessThan(sleeve(6).sx)
-		expect(sleeve(0).sx).toBeLessThan(0.9 * sleeve(6).sx)
+		expect(sleeve(0).sx / sleeve(6).sx).toBeGreaterThan(0.9) -- thinner, and the arm would come through
 		expect(sleeve(0).color).toBe(CardWearLook.POPPED)
 		expect(sleeve(1).color).toBeNil()
 	end)
@@ -387,13 +398,13 @@ describe("CardWearLook", function()
 		local bare, over = one("BubbleWrapArmor", "BubbleVest"), one("BubbleWrapArmor", "BubbleVest", { padded = true })
 		expect(over.sz).toBeGreaterThanOrEqual(1.6 * bare.sz)
 		expect(over.sx).toBeGreaterThanOrEqual(1.3 * bare.sx)
-		local dome = one("BubbleWrapArmor", "WrapDome", { padded = true })
+		local dome = one("BubbleWrapArmor", "WrapStud", { padded = true })
 		expect(math.abs(dome.az)).toBeGreaterThan(PADDING - 0.1) -- its base is in the vest, its top 0.3 further out
 		for frame = 0, 30 do -- a hit pushes the padding out: measured on both models, it stays in from 1.63 times on
 			local chest = one("ThiccSkin", "PuffChest", { wrapped = true, did = frame / 60 })
 			expect(over.sz / chest.sz).toBeGreaterThan(1.7)
 		end
-		local side = one("BubbleWrapArmor", "WrapDome").ax -- the outer bubbles move out with the wider vest
+		local side = one("BubbleWrapArmor", "WrapStud").ax -- the outer bubbles move out with the wider vest
 		expect(dome.ax / side).toBeCloseTo(over.sx / bare.sx)
 		local sleeve = one("BubbleWrapArmor", "WrapSleeve", { own = true, padded = true })
 		for frame = 0, 30 do -- also while a hit dents the padding, which makes it wider
@@ -440,14 +451,15 @@ describe("CardWearLook", function()
 			expect(down).toBeLessThan(0.02)
 		end
 		-- On the vest: three beside each other, a third of the chest's width apart
-		local dome = one("BubbleWrapArmor", "WrapDome")
+		local dome = one("BubbleWrapArmor", "WrapStud")
 		expect(dome.sz * WIDE).toBeLessThan(0.66 * 0.68)
 	end)
 
 	it("each of the two costs at most 1,900 triangles, on your own arms and on another player", function()
 		local cost = {
-			WrapSleeve = 360,
-			WrapDome = 92,
+			WrapSleeve = 336,
+			WrapDome = 100,
+			WrapStud = 50,
 			WrapSleeveFull = 300,
 			BubbleVest = 688,
 			PadSleeve = 724,
