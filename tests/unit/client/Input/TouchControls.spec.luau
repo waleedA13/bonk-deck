@@ -109,6 +109,26 @@ describe("TouchControls.roundButton", function()
 	end)
 end)
 
+describe("TouchControls.showCharges", function()
+	it("puts the charges on DODGE and dims it only when none is left", function()
+		local folder = Instance.new("Folder")
+		local player = Instance.new("Folder") -- stands in for the Player: only its attributes are read
+		local button = TouchControls.roundButton("Dodge", folder, "DODGE", Color3.new(0, 1, 0))
+		local face = button:FindFirstChild("Face") :: Frame
+		TouchControls.showCharges(button, player)
+		expect(button:FindFirstChild("DodgePips")).never.toBeNil()
+		expect(face.BackgroundTransparency).toBe(0) -- before the server has said anything
+		player:SetAttribute("DodgeCharges", 0)
+		task.wait()
+		expect(face.BackgroundTransparency > 0).toBe(true)
+		player:SetAttribute("DodgeCharges", 1)
+		task.wait()
+		expect(face.BackgroundTransparency).toBe(0)
+		folder:Destroy()
+		player:Destroy()
+	end)
+end)
+
 describe("TouchControls.isPress", function()
 	it("counts only a finger that lands on the button", function()
 		expect(TouchControls.isPress(Enum.UserInputType.Touch, Enum.UserInputState.Begin)).toBe(true)

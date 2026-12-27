@@ -289,6 +289,9 @@ function TouchControls.aimFace(button: TextButton): (zoomed: boolean) -> ()
 	end
 end
 
+-- The dodge charges you have left on the DODGE button's lower rim. With none left the face lets its dark lip through.
+function TouchControls.showCharges(_button: TextButton, _player: Instance) end
+
 local function bindButton(action: InputAction, button: GuiButton)
 	local binding = Instance.new("InputBinding")
 	binding.Name = "Touch"
