@@ -191,13 +191,13 @@ end
 
 local S, D = Enum.EasingStyle, Enum.EasingDirection
 
--- How many text heights lower the number sits on a view this tall.
-function HeadshotFx.numberDrop(_viewportY: number): number
-	return 0
+-- How many text heights below the head's middle the number settles: on a short screen the wide sparks' right wing
+-- crosses that place for 0.17 s, so it waits beside the upper body and rises once they are gone.
+function HeadshotFx.numberDrop(viewportY: number): number
+	return if viewportY < HeadshotFx.SHORT_SCREEN then 1 else 0
 end
 
 -- Pops `number`, the shooter's damage text, just right of `character`'s Head. Returns whether it shows.
--- shortcut: on a short screen the wide sparks' right wing crosses it for 0.17 s, move it once the server sends `damage`.
 function HeadshotFx.number(character: Model, number: string): boolean
 	local head = character:FindFirstChild("Head")
 	local camera = Workspace.CurrentCamera
@@ -237,8 +237,9 @@ function HeadshotFx.number(character: Model, number: string): boolean
 	label.Size = UDim2.fromOffset(width, size + 2 * stroke)
 	-- Clear of the drawn head (after any Melon Head growth) and of the X on it, also at the number's biggest pop.
 	local x = math.max(head.Size.X / 2 * perStud, 26) + 8 + 1.12 * width / 2
+	local drop = HeadshotFx.numberDrop(camera.ViewportSize.Y)
 	local function at(y: number): UDim2
-		return UDim2.new(0.5, x, 0.5, y * size)
+		return UDim2.new(0.5, x, 0.5, (y + drop) * size)
 	end
 	slot.gui.Adornee = head
 	slot.gui.Size = UDim2.fromOffset(2 * (x + width), 4 * size)
