@@ -191,6 +191,11 @@ end
 
 local S, D = Enum.EasingStyle, Enum.EasingDirection
 
+-- How many text heights lower the number sits on a view this tall.
+function HeadshotFx.numberDrop(_viewportY: number): number
+	return 0
+end
+
 -- Pops `number`, the shooter's damage text, just right of `character`'s Head. Returns whether it shows.
 -- shortcut: on a short screen the wide sparks' right wing crosses it for 0.17 s, move it once the server sends `damage`.
 function HeadshotFx.number(character: Model, number: string): boolean
