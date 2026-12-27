@@ -120,7 +120,7 @@ local quiet: any = {
 	FireClient = function() end,
 	FireAllClients = function() end,
 }
-local serviceDeps: any = HandService.defaults({ HandState = quiet, CardPlayed = quiet }, playerOf)
+local serviceDeps: any = HandService.defaults({ HandState = quiet, CardPlayed = quiet, AimedCurse = quiet }, playerOf)
 local roundDeps: any = HandRounds.defaults(playerOf)
 local draftDeps: any = table.clone(DraftService.Defaults)
 for _, deps in { serviceDeps, roundDeps } do

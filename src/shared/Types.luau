@@ -252,10 +252,11 @@ export type CardPickedPayload = {
 }
 
 -- PlayCard, client to server (#105): "I play this card from my hand." `request`: the client's own count of its plays
--- (1, 2, 3...), a whole number.
+-- (1, 2, 3...), a whole number. `target`: who a Curse is thrown at (#106); never sent with an Upgrade.
 export type PlayCardPayload = {
 	cardId: CardId,
 	request: number,
+	target: CombatantId?,
 }
 
 -- CardPlayed, server to all clients (#105): the same shape as CardPicked, so the same card burst plays from it (#138).
