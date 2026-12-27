@@ -826,6 +826,39 @@ describe("DataService.awardMatch, the first paid match of an account (#330)", fu
 	end)
 end)
 
+-- #332: the bots go easier on them.
+describe("DataService.inFirstMatch", function()
+	it("is true from the load until a match pays the player, however many matches that takes", function()
+		local s = setup()
+		local player = fakePlayer(1)
+		expect(s.service:inFirstMatch(player)).toBe(false) -- not loaded yet
+		s.service:playerAdded(player)
+		expect(s.service:inFirstMatch(player)).toBe(true)
+		s.activity[player] = { shots = 0, damage = 0 }
+		award(s, "m1", player) -- took no part: not paid
+		expect(s.service:inFirstMatch(player)).toBe(true)
+		s.activity[player] = { shots = 10, damage = 0 }
+		award(s, "m2", player)
+		expect(s.service:inFirstMatch(player)).toBe(false)
+	end)
+
+	it("is false for a player paid before, a failed load and a save that was released", function()
+		local s = setup()
+		local paid, failed, released = fakePlayer(1), fakePlayer(2), fakePlayer(3)
+		s.saved.Player_1 = paidBefore()
+		s.saved.Player_2 = "nil"
+		for _, player in { paid, failed, released } do
+			s.service:playerAdded(player)
+		end
+		s.profiles.Player_3.active = false
+		expect({
+			s.service:inFirstMatch(paid),
+			s.service:inFirstMatch(failed),
+			s.service:inFirstMatch(released),
+		}).toEqual({ false, false, false })
+	end)
+end)
+
 describe("DataService.markWarmupSeen", function()
 	it("sets the saved flag for a loaded player", function()
 		local s = setup()
