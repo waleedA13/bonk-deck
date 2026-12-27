@@ -277,11 +277,7 @@ function MapVoteScreen.new(parent: Instance, onTap: (slot: number) -> (), reduce
 		reducedMotion = reducedMotion,
 		fx = AwardsFx.new(reducedMotion),
 	}
-	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
-		if not stamp.Visible then -- the result keeps its own places; the next vote lays out again
-			MapVoteScreen.arrange(screen, gui.AbsoluteSize)
-		end
-	end)
+	MapVoteScreen.follow(screen)
 	return screen
 end
 
@@ -333,6 +329,15 @@ function MapVoteScreen.arrange(screen: Screen, area: Vector2)
 	end
 	placePx(screen.versus, (layout.left + layout.right) / 2, layout.y - 0.12 * layout.size, 58, 58) -- above the names
 	screen.grow = 1 -- the cards already fill the screen
+end
+
+-- Lays the vote out again whenever the screen's size changes, its first one included.
+function MapVoteScreen.follow(screen: Screen)
+	screen.gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+		if not screen.stamp.Visible then -- the result keeps its own places; the next vote lays out again
+			MapVoteScreen.arrange(screen, screen.gui.AbsoluteSize)
+		end
+	end)
 end
 
 -- Draws a fresh vote: both maps, the counts, nobody's pick yet. Pops the cards in unless motion is reduced.
