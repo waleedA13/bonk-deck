@@ -144,6 +144,24 @@ describe("HeadshotFx on a head", function()
 		expect(HeadshotFx.sparks(model, false)).toBe(false)
 	end)
 
+	it("starts the number a text height lower on a short view only, under the sparks' right wing", function()
+		expect(HeadshotFx.numberDrop(359)).toBe(1) -- Galaxy A06
+		expect(HeadshotFx.numberDrop(1080)).toBe(0)
+		expect(HeadshotFx.number(target(), "99")).toBe(true)
+		local folder = workspace:FindFirstChild(HeadshotFx.FOLDER_NAME) :: Folder
+		for _, gui in folder:GetChildren() do
+			if (gui :: BillboardGui).Enabled then
+				local label = (gui :: any).Number :: TextLabel
+				local down = label.Position.Y.Offset / label.TextSize
+				local drop = HeadshotFx.numberDrop((workspace.CurrentCamera :: Camera).ViewportSize.Y)
+				expect(math.abs(down - drop - 0.4) < 0.05).toBe(true) -- 0.4: it pops up from a little below
+				-- The billboard clips what leaves it, also at the biggest pop.
+				local reach = down * label.TextSize + 1.12 * label.Size.Y.Offset / 2
+				expect(reach <= (gui :: BillboardGui).Size.Y.Offset / 2).toBe(true)
+			end
+		end
+	end)
+
 	it("restarts on the same target, even while the last number is fading out", function()
 		local model = target()
 		expect(HeadshotFx.number(model, "30")).toBe(true)
