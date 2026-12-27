@@ -3,6 +3,7 @@
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
@@ -64,12 +65,14 @@ local function visible(id: string, name: string): boolean
 	return shape ~= nil and shape.Visible
 end
 
+-- The bottom and the top of a cylinder.
+local function ends(shape: any): (number, number)
+	return shape.CFrame.Y - shape.Height / 2, shape.CFrame.Y + shape.Height / 2
+end
+
 -- A wall's crest and foot wrap its ends. Two faces at one height would flicker.
 local function expectNoFlicker(id: string, name: string)
 	local found = shapes(id)
-	local function ends(shape: any): (number, number)
-		return shape.CFrame.Y - shape.Height / 2, shape.CFrame.Y + shape.Height / 2
-	end
 	local bottom, top = ends(found[name])
 	local footBottom, footTop = ends(found[`{name}Foot`])
 	local capBottom, capTop = ends(found[`{name}Cap`])
@@ -178,6 +181,15 @@ describe("BackyardFx sprinkler", function()
 		expect(visible("Sprinkler", "Rim")).toBe(false)
 		expect(found.Wave.Visible).toBe(true)
 		expect(found.Wave.Radius).toBeCloseTo(8)
+	end)
+
+	it("stands each shape on the floor, so the ink's side hides the paint under it", function()
+		sprinkler(100)
+		local found = shapes("Sprinkler")
+		local rimFoot, rimTop = ends(found.Rim)
+		local baseFoot, baseTop = ends(found.Base)
+		expect(rimFoot).toBeCloseTo(baseFoot, 3)
+		expect(rimTop - baseTop).toBeGreaterThan(0.03) -- two tops too close together flicker
 	end)
 
 	it("lies over the flat marks on a map's floor: paving 0.16 studs high would hide its colour", function()
@@ -328,6 +340,7 @@ describe("BackyardFx gnome", function()
 		for i = 1, 4 do
 			expect(found[`Base{i}`].Angle).toBeCloseTo(4 + BackyardFx.SEAM)
 		end
+		expect(found.Base1.Transparency).toBe(0) -- see-through paint is brighter where two slices meet
 		expect(BackyardFx.SEAM).toBeGreaterThan(0)
 		expect(found.Base5.Angle).toBeCloseTo(4)
 	end)
@@ -539,6 +552,7 @@ describe("BackyardFx trampoline", function()
 		expect(visible("Trampoline_A", "Hoop1")).toBe(true)
 		expect(visible("Trampoline_A", "Line")).toBe(false)
 		expect(visible("Trampoline_A", "Flash")).toBe(true)
+		expect(visible("Trampoline_A", "Rim")).toBe(true) -- white on a pale floor needs its ink edge
 		expect(shapes("Trampoline_A").Flash.AlwaysOnTop).toBe(false)
 		BackyardFx.step(100.4)
 		expect(visible("Trampoline_A", "Flash")).toBe(false)
@@ -601,7 +615,8 @@ describe("BackyardFx trampoline", function()
 		BackyardFx.step(100.24)
 		expect(#lumps("Trampoline_A")).toBe(0)
 		BackyardFx.step(100.4)
-		expect(#lumps("Trampoline_A")).toBe(BackyardFxModel.counts(false).Puff)
+		local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch -- Studio may be emulating a phone
+		expect(#lumps("Trampoline_A")).toBe(BackyardFxModel.counts(touch).Puff)
 		expect(#lumps("Trampoline_A", "Edge")).toBe(#lumps("Trampoline_A"))
 		BackyardFx.step(100.75)
 		expect(#lumps("Trampoline_A")).toBe(0)
