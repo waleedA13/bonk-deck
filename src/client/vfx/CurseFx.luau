@@ -316,10 +316,9 @@ function CurseFx.selfIcon(parent: Instance): (Frame, Frame)
 end
 
 -- The ammo count (WeaponBar), so the icon goes where it goes and scales with it; a small own ScreenGui without one.
-local function selfParent(): Instance
-	local playerGui = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
-	local weapons = playerGui and playerGui:FindFirstChild("WeaponBar")
-	local count = weapons and weapons:FindFirstChild("Count", true)
+function CurseFx.selfParent(playerGui: Instance?): Instance
+	local weapons = playerGui and playerGui:FindFirstChild("Hud")
+	local count = weapons and weapons:FindFirstChild("Vitals", true)
 	if count then
 		return count
 	end
@@ -366,7 +365,8 @@ local function showButter(character: Model?, usesLeft: number)
 	if isMe then
 		local icon = selfIcon
 		if icon == nil or icon.Parent == nil then
-			local holder, track = CurseFx.selfIcon(selfParent())
+			local holder, track =
+				CurseFx.selfIcon(CurseFx.selfParent(Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")))
 			selfIcon, reloadBar = holder, track
 			icon = holder
 		end
