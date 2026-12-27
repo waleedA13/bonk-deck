@@ -90,6 +90,8 @@ local function setup(data: any?)
 			MinActiveShots = 3,
 			MinActiveDamage = 1,
 			FirstMatchPacks = 1,
+			StreakBrainCells = 2,
+			MaxStreakBrainCells = 10,
 		},
 		kick = function() end,
 		isInGame = function()
@@ -136,6 +138,7 @@ describe("DataRuntime", function()
 			DataRuntime.playPressed(player)
 			DataRuntime.cardPicked(player)
 			DataRuntime.knockout(player)
+			DataRuntime.streakKnockout(player)
 			DataRuntime.roundFinished({ player })
 		end).never.toThrow()
 		expect((next(DataRuntime.matchFinished({ matchId = "m1", finishers = { player }, winner = player })))).toBe(nil)
@@ -250,6 +253,38 @@ describe("DataRuntime", function()
 			)
 		end
 	)
+
+	it("pays the streak bonus from the server's hook, and only for that match (#314)", function()
+		local service = setup()
+		local a, b = fakePlayer(1), fakePlayer(2)
+		service:playerAdded(a)
+		service:playerAdded(b)
+		DataRuntime.matchStarted({ a, b })
+		shoot(a, 3)
+		shoot(b, 3)
+		DataRuntime.streakKnockout(a)
+		DataRuntime.streakKnockout(a)
+		local first = DataRuntime.matchFinished({ matchId = "m1", finishers = { a, b }, winner = a })
+		expect(first[a].streakBonus).toBe(4)
+		expect(first[b].streakBonus).toBe(0)
+		expect((DataRuntime.get(a) :: ProfileSchema.PlayerData).brainCells).toBe(54)
+
+		DataRuntime.matchStarted({ a, b })
+		shoot(a, 3)
+		shoot(b, 3)
+		local second = DataRuntime.matchFinished({ matchId = "m2", finishers = { a, b } })
+		expect(second[a].streakBonus).toBe(0)
+	end)
+
+	it("counts the matches started, with or without player data (#314: streaks start over with each)", function()
+		local before = DataRuntime.matchesStarted()
+		DataRuntime.matchStarted({})
+		expect(DataRuntime.matchesStarted()).toBe(before + 1)
+		setup()
+		DataRuntime.matchStarted({})
+		DataRuntime.roundFinished({})
+		expect(DataRuntime.matchesStarted()).toBe(before + 2)
+	end)
 
 	it("counts each match's activity on its own: a new match starts from zero", function()
 		local service = setup()
