@@ -1,12 +1,11 @@
 --!strict
 -- How often a dodge meets a shot (#205). The share under fire decides whether the Perfect Dodge card gets built; the
 -- share of all dodges is reported next to it.
--- Counted from what the server accepted, never from a client's word, and only for dodges in a running round (combat
--- checks that), because the card would only work there. Bots never dodge, so here they only shoot.
+-- Counted from the shots and dodges the server accepted, and only for dodges in a running round (combat checks that),
+-- because the card would only work there. Bots never dodge, so here they only shoot.
 --   Under fire: someone else fired at the dodger within FIRE_SECONDS before or after the dodge. "At" means the shot's
---     line passes within NEAR_STUDS of where the dodger stood when it was fired, as its shooter saw them. The line
---     ends at the weapon's range or the first wall. A shot that ends at the dodger's cover isn't at them, however
---     close the cover is; one that hits the floor at their feet is.
+--     line passes within NEAR_STUDS of where the dodger stood when it was fired, as its shooter saw them, with no wall
+--     between the two. The line ends at the weapon's range or the first wall.
 --   Met: a weapon shot reached the dodger inside that dodge's i-frames. Map hazards (`hazardHits`) don't count.
 -- A slow shot fired longer ago can still meet a dodge: that one is met without being under fire.
 -- RoundService prints `line` after every round, with totals since the server started (server console, F9).
@@ -77,8 +76,7 @@ function DodgeCount.shot(shot: ProjectileSim.Shot, raycast: ProjectileSim.Raycas
 		if stood then
 			-- a capsule from `stood` to `stood`: everything within NEAR_STUDS of that one point
 			local nearest = ProjectileMath.segmentCapsule(shot.origin, stop, stood, stood, NEAR_STUDS)
-			-- 1: it ended before it got as far as them. With a wall between the two, it hit their cover.
-			if nearest and not (nearest == 1 and raycast(stood, stop - stood, 0)) then
+			if nearest and not raycast(stood, shot.origin:Lerp(stop, nearest) - stood, 0) then
 				firedAt[target.id] = math.max(firedAt[target.id] or shot.startedAt, shot.startedAt)
 				underFire(target.id, shot.startedAt)
 			end
