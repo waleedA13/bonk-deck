@@ -29,6 +29,7 @@ HitSide.RING = 0.15
 HitSide.PHONE_WIDTH = 0.28
 HitSide.CLEAR = 4 -- px between its points and the glass, also while it pops
 HitSide.STRIP = 101 -- px from the bottom glass to just over the weapon strip on a Galaxy A06: a hit from behind sits there
+HitSide.UNDER = 209 -- px from the top glass to just under the health bar and the shield number
 HitSide.INNER = 0.17 -- of its width: how far the art reaches from its middle toward the crosshair
 
 -- Where the hit came from, nil when it is not yours or has no side.
@@ -63,8 +64,9 @@ function HitSide.angle(camera: CFrame, source: Vector3): number?
 	return math.atan2(offset:Dot(right), offset:Dot(Vector3.new(right.Z, 0, -right.X)))
 end
 
--- Its middle and its size on this screen, while it is drawn `pop` times that size.
-function HitSide.place(angle: number, screen: Vector2, pop: number): (Vector2, Vector2)
+-- Its middle and its size on this screen, while it is drawn `pop` times that size. `cutout`: the phone has one, in the
+-- middle of its left or right glass.
+function HitSide.place(angle: number, screen: Vector2, pop: number, _cutout: boolean): (Vector2, Vector2)
 	local phone = screen.Y < HeadshotFx.SHORT_SCREEN
 	local width = screen.Y * (if phone then HitSide.PHONE_WIDTH else HitSide.WIDTH)
 	local size = Vector2.new(width, width / 2)
@@ -122,7 +124,7 @@ local function draw()
 		local angle = if camera then HitSide.angle(camera.CFrame, mark.source) else nil
 		mark.image.Visible = angle ~= nil and glass.Y > 0
 		if angle and glass.Y > 0 then
-			local at, size = HitSide.place(angle, glass, mark.pop.Scale)
+			local at, size = HitSide.place(angle, glass, mark.pop.Scale, camera.ViewportSize.X < glass.X)
 			mark.image.Position = UDim2.fromOffset(at.X, at.Y)
 			mark.image.Size = UDim2.fromOffset(size.X, size.Y)
 			mark.image.Rotation = math.deg(angle)

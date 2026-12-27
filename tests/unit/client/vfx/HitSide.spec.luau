@@ -86,8 +86,9 @@ describe("HitSide.place", function()
 			{ Vector2.new(799, 359), Vector2.new(568, 320), Vector2.new(1180, 820), Vector2.new(1920, 1080) }
 		do
 			for turn = -180, 175, 5 do
-				for _, pop in { 1, 1.4 } do
-					local at, size = HitSide.place(math.rad(turn), screen, pop)
+				for i = 0, 3 do
+					local pop = if i % 2 == 0 then 1 else 1.4
+					local at, size = HitSide.place(math.rad(turn), screen, pop, i > 1)
 					local out = at - screen / 2
 					if out.Magnitude - HitSide.INNER * size.X * pop < CalloutRules.CROSSHAIR_CLEAR then
 						error(`{turn} degrees on {screen}: on the crosshair`)
@@ -107,11 +108,30 @@ describe("HitSide.place", function()
 
 	it("sits at the glass on a phone, where the hand and the health bar leave no room by the crosshair", function()
 		local screen = Vector2.new(799, 359)
-		local left, size = HitSide.place(math.rad(-90), screen, 1)
-		expect(left.X - size.Y / 2 < 12).toBe(true)
-		expect(left.Y).toBeCloseTo(screen.Y / 2, 3)
-		local behind = HitSide.place(math.rad(180), screen, 1)
+		local right, size = HitSide.place(math.rad(90), screen, 1, false)
+		expect(right.X + size.Y / 2 > screen.X - 12).toBe(true)
+		expect(right.Y).toBeCloseTo(screen.Y / 2, 3)
+		local behind = HitSide.place(math.rad(180), screen, 1, false)
 		expect(behind.Y + size.Y / 2 <= screen.Y - HitSide.STRIP + 1).toBe(true) -- or the weapon strip covers it
+	end)
+
+	it("keeps a hit from the side out of a phone's cutout, which sits in the middle of that glass", function()
+		for _, screen in { Vector2.new(799, 359), Vector2.new(844, 390), Vector2.new(874, 402) } do
+			for _, turn in { -90, -75, 75, 90 } do
+				local at, size = HitSide.place(math.rad(turn), screen, 1, true)
+				-- An iPhone 16 Pro's island reaches 63 px from the middle.
+				expect(at.Y + size.X / 2 < screen.Y / 2 - 63).toBe(true)
+				expect(math.abs(at.X - screen.X / 2) > 0.4 * screen.X).toBe(true)
+			end
+		end
+	end)
+
+	it("keeps a hit from the left under the health bar on a phone without a cutout", function()
+		for _, screen in { Vector2.new(568, 320), Vector2.new(667, 375) } do
+			local at, size = HitSide.place(math.rad(-90), screen, 1, false)
+			expect(at.Y - size.X / 2 >= HitSide.UNDER - 1).toBe(true)
+			expect(at.X < 0.1 * screen.X).toBe(true)
+		end
 	end)
 end)
 
