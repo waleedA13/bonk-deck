@@ -137,6 +137,38 @@ describe("DraftScreen", function()
 		expect((card:FindFirstChild("Shadow") :: Frame).Visible).toBe(false)
 	end)
 
+	it("lays a phone's whole row out on one split, which a pick doesn't move", function()
+		local s = open(2, true)
+		local offers = { "Zoomies", "VampireFangs", "MoonShoes" }
+		local draft = assert(DraftModel.new({ offers = offers, picks = 2, endsAt = NOW + 12 }))
+		DraftScreen.show(s, draft, {})
+		local gui = s.gui
+		local size = Vector2.new(705, 280) -- the Galaxy A06; a screen outside the game has no size of its own
+		local function banners(): { number }
+			s.gui = { AbsoluteSize = size } :: any
+			DraftScreen.layout(s)
+			s.gui = gui
+			local ys = {}
+			for _, slot in s.slots do
+				table.insert(ys, (slot.card:FindFirstChild("Banner") :: ImageLabel).Position.Y.Scale)
+			end
+			return ys
+		end
+		local effects = {}
+		for _, id in offers do
+			table.insert(effects, DraftModel.cardText(DraftModel.cardInfo(id, {})))
+		end
+		local card = DraftModel.place(#effects, size)
+		local middle = DraftModel.face("Zoomies", card, DraftModel.fitRow(effects, card)[1]).bannerMiddle
+		expect(middle).toBeGreaterThan(DraftModel.face("Zoomies", card).bannerMiddle)
+		local dealt = banners()
+		for _, y in dealt do
+			expect(y).toBeCloseTo(middle)
+		end
+		take(s, draft, 2) -- the longest effect
+		expect(banners()).toEqual(dealt)
+	end)
+
 	it("leaves a new draft alone when the last one's card is still flying", function()
 		local s, draft = open(1, false)
 		take(s, draft, 1)
@@ -153,8 +185,9 @@ describe("DraftScreen", function()
 		local s = open(1, true)
 		local card = s.slots[2].card
 		for _, size in { Vector2.new(58, 175), Vector2.new(170, 170 / DraftModel.CARD_ASPECT) } do
-			DraftScreen.arrange(card, "Vampire Fangs (Plastic)", size)
-			local face = DraftModel.face("Vampire Fangs (Plastic)", size)
+			local fit = DraftModel.fitRow({ "20% of the damage you deal heals you" }, size)[1]
+			DraftScreen.arrange(card, "Vampire Fangs (Plastic)", size, fit)
+			local face = DraftModel.face("Vampire Fangs (Plastic)", size, fit)
 			local banner = card:FindFirstChild("Banner") :: ImageLabel
 			local name = banner:FindFirstChild("Name") :: TextLabel
 			local effect = card:FindFirstChild("Effect") :: TextLabel
@@ -162,6 +195,7 @@ describe("DraftScreen", function()
 			expect(banner.Size.Y.Scale * name.Size.Y.Scale).toBeCloseTo(face.name.Y)
 			expect(effect.Size.X.Scale).toBeCloseTo(face.effect.X)
 			expect(effect.Size.Y.Scale).toBeCloseTo(face.effect.Y)
+			expect((effect:FindFirstChildOfClass("UITextSizeConstraint") :: any).MaxTextSize).toBe(face.effectMost)
 			-- the cream reaches under the rim, whose thinner end, the top, is 0.068 of the card's width
 			local cream = card:FindFirstChild("Face") :: Frame
 			expect((1 - cream.Size.Y.Scale) / 2 * size.Y).toBeLessThan(0.06 * size.X)
