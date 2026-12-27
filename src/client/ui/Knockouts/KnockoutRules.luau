@@ -27,16 +27,31 @@ export type State = {
 	outAt: number?, -- when you were last knocked out
 }
 
+-- A count worth showing: the server leaves it out below 2.
+local function inARow(count: any): number?
+	return if type(count) == "number" and count >= 2 then count else nil
+end
+
 function KnockoutRules.new(): State
 	return { heads = {} }
 end
 
--- Remember a HitLanded payload. Returns what it shows: your headshots in a row.
-function KnockoutRules.hit(state: State, payload: any, me: number, _now: number): Show?
-	if type(payload) == "table" and payload.attacker == me and type(payload.victim) == "number" then
-		state.heads[payload.victim] = payload.headshot == true
+-- Remember a HitLanded payload. Returns what it shows: your headshots in a row, unless a knockout's pop-up or the card
+-- has the screen.
+function KnockoutRules.hit(state: State, payload: any, me: number, now: number): Show?
+	if type(payload) ~= "table" or payload.attacker ~= me or type(payload.victim) ~= "number" then
+		return nil
 	end
-	return nil
+	state.heads[payload.victim] = payload.headshot == true
+	local streak, last, outAt = inARow(payload.headshotStreak), state.last, state.outAt
+	if
+		streak == nil
+		or (last and now - last.at < KnockoutRules.POP_UP_SECONDS)
+		or (outAt and now - outAt < KnockoutRules.CARD_SECONDS)
+	then
+		return nil
+	end
+	return { kind = "Heads", who = { payload.victim }, weaponId = payload.weaponId, streak = streak }
 end
 
 -- What a Knockout payload shows on your screen; nil when it isn't about you (the feed has those) or isn't one.
@@ -53,14 +68,20 @@ function KnockoutRules.knockout(state: State, payload: any, me: number, now: num
 		return nil
 	end
 	local head, last, outAt = state.heads[victim], state.last, state.outAt
+	local streak = inARow(payload.streak)
 	state.heads[victim] = nil
 	state.last = { victim = victim, at = now }
 	if outAt and now - outAt < KnockoutRules.CARD_SECONDS then
 		return nil -- your last shot landed after you were out: the card has the screen
 	elseif last and now - last.at <= KnockoutRules.DOUBLE_WINDOW then
-		return { kind = "Double", who = { victim, last.victim }, weaponId = payload.weaponId }
+		return { kind = "Double", who = { victim, last.victim }, weaponId = payload.weaponId, streak = streak }
 	end
-	return { kind = if head then "Head" else "Bonk", who = { victim }, weaponId = payload.weaponId }
+	return {
+		kind = if streak then "Streak" elseif head then "Head" else "Bonk",
+		who = { victim },
+		weaponId = payload.weaponId,
+		streak = streak,
+	}
 end
 
 -- The words over it. The storm and a fall off the map send the same payload, so the card names neither.
@@ -68,7 +89,12 @@ function KnockoutRules.words(show: Show): string
 	if show.kind == "Card" then
 		return if #show.who > 0 or show.weaponId then "BONKED BY" else "KNOCKED OUT!"
 	end
-	return WORDS[show.kind] or ""
+	if show.kind == "Streak" then
+		return `{show.streak} IN A ROW!`
+	elseif show.kind == "Heads" then
+		return `{show.streak} HEAD BONKS IN A ROW!`
+	end
+	return WORDS[show.kind]
 end
 
 -- A gun's name on the card. Map guns have no config with a name: their id is it, in words.
