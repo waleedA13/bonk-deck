@@ -899,11 +899,18 @@ end)
 
 describe("CombatService and the #21 activity hooks", function()
 	-- Wires DataRuntime with a real activity counter; the service and analytics are not used by these hooks.
-	local function wireActivity(): MatchActivity.MatchActivity
+	-- `knockouts` lists each player combat credited with one (#331).
+	local function wireActivity(): (MatchActivity.MatchActivity, { any })
 		local activity = MatchActivity.new()
-		local analytics = { shotAccepted = function(_self, _player) end }
+		local knockouts = {}
+		local analytics = {
+			shotAccepted = function(_self, _player) end,
+			knockout = function(_self, player)
+				table.insert(knockouts, player)
+			end,
+		}
 		DataRuntime.use({} :: any, analytics :: any, activity)
-		return activity
+		return activity, knockouts
 	end
 
 	it("reports each accepted shot and the damage it applied, and nothing for a rejected shot", function()
@@ -934,6 +941,42 @@ describe("CombatService and the #21 activity hooks", function()
 
 		expect(activity:get(shooter).damage).toBe(5)
 	end)
+
+	it("reports a knockout to whoever landed it, once, and not a hit that leaves health (#331)", function()
+		local _, knockouts = wireActivity()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local _, target = combatant("Target", Vector3.new(0, 0, -30), t)
+		humanoidOf(target).Health = STARTER.Damage + 1
+
+		CombatService.request(shooter, fire(1, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), t), t)
+		CombatService.step(t + 1)
+		expect(#knockouts).toBe(0)
+		local later = t + 1 + STARTER_INTERVAL
+		CombatService.sample(later)
+		CombatService.request(shooter, fire(2, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), later), later)
+		CombatService.step(later + 1)
+		expect(#knockouts).toBe(1)
+		expect(knockouts[1]).toBe(shooter)
+	end)
+
+	it(
+		"reports a map hazard's knockout for the player credited, never for hitting themselves or nobody (#331)",
+		function()
+			local _, knockouts = wireActivity()
+			local t = freshTime()
+			local stepper = combatant("Stepper", Vector3.zero, t)
+			local a = combatant("A", Vector3.new(0, 0, -30), t)
+			local b = combatant("B", Vector3.new(0, 0, -60), t)
+			CombatService.hazardHits("FoodLauncher", 1000, BASE, t + 1, {
+				{ victim = a.UserId, attacker = stepper.UserId },
+				{ victim = b.UserId, attacker = nil },
+				{ victim = stepper.UserId, attacker = stepper.UserId },
+			})
+			expect(#knockouts).toBe(1)
+			expect(knockouts[1]).toBe(stepper)
+		end
+	)
 end)
 
 -- #12 -----------------------------------------------------------------------------------------------------------
