@@ -1,5 +1,6 @@
 --!strict
--- Plan card 11 (#14): projectiles 50% faster. Values from the plan's card table; see ../README.md.
+-- Plan card 11 (#14). Shots land at once since #309, so faster shots became damage at long range (#310, waleedA13's
+-- values). Players own this id: keep it, the name and the rarity. See ../README.md.
 local CardTypes = require(script.Parent.Parent.CardTypes)
 
 local card: CardTypes.Card = {
@@ -10,7 +11,7 @@ local card: CardTypes.Card = {
 	target = "Self",
 	image = "rbxassetid://97962165118761",
 	effects = {
-		{ kind = "stat", stat = "ProjectileSpeed", mul = 1.5 },
+		{ kind = "farDamage", bonus = 0.45, beyond = 70 },
 	},
 }
 
