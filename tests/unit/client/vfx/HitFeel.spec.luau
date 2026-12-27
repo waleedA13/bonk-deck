@@ -62,6 +62,13 @@ describe("HitFeel.tier", function()
 		expect(pistol.ring).toBe(false)
 	end)
 
+	it("gives each gun's hit a sound that is in the list, the starter pistol its own (#181)", function()
+		expect(HitFeel.tier("StarterPistol", nil).sound).toBe("PopperHit")
+		for _, tier in HitFeel.Tiers do
+			expect((SoundManifest.Sounds :: any)[tier.sound]).toBeDefined()
+		end
+	end)
+
 	it("treats an unknown weapon as light", function()
 		expect(HitFeel.tier("Banana", nil).name).toBe("Light")
 	end)

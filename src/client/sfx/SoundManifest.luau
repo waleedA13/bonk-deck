@@ -53,6 +53,70 @@ SoundManifest.Sounds = table.freeze({
 		pitch = { 0.96, 1.03 },
 		maxLength = 0.6,
 	},
+	-- Foam Popper (#309), a hit: a comic pop, with a ping-pong ball's tick on top. The tick has the same pitch in all four
+	-- takes and nothing varies by itself, so hits in a row can climb one semitone each (#315).
+	PopperHit = {
+		ids = {
+			"rbxassetid://9117183621",
+			"rbxassetid://9117183624",
+			"rbxassetid://9117183939",
+		},
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Pacifier 2, 1, 4 (SFX), 0.4 to 0.5 s; picked by shakoifish-dotcom 2026-12-26 (#181)",
+		volume = 0.5,
+		starts = { 0, 0, 0.007 },
+		layers = {
+			{
+				ids = {
+					"rbxassetid://9117374240",
+					"rbxassetid://9117374405",
+					"rbxassetid://9117374562",
+					"rbxassetid://9117374754",
+				},
+				source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Ping Pong Ball Bouncing On Wood Table 1, 3, 5, 9 (SFX), 0.6 to 1.7 s; picked by shakoifish-dotcom 2026-12-26 (#181)",
+				volume = 0.42,
+				maxLength = 0.2,
+				gains = { 1.2, 1.15, 0.95, 0.95 },
+			},
+		} :: { Sound },
+	},
+	-- You knocked someone out, only you hear it: a bicycle bell's quick double ring, at a pitch no hit uses. Always the same
+	-- ring, so players learn it. Listed twice, so a second knockout doesn't cut off the first ring.
+	KnockoutConfirm = {
+		ids = {
+			"rbxassetid://9125390321",
+			"rbxassetid://9125390321",
+		},
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Bicycle Bell Ringing Single Double One Deepe (SFX), 4.1 s; picked by shakoifish-dotcom 2026-12-26 (#181)",
+		volume = 1,
+		maxLength = 1.2,
+		starts = { 0.13, 0.13 },
+		rare = true,
+	},
+	-- Knockouts in a row, with the pop-up (#315): a toy train whistle, one toot from 2 in a row.
+	StreakSting = {
+		ids = { "rbxassetid://9120223923" },
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Toy Train Whistle 21 (SFX), 0.7 s; picked by shakoifish-dotcom 2026-12-26 (#181)",
+		volume = 0.9,
+		starts = { 0.028 },
+		gains = { 1.7 },
+		rare = true,
+	},
+	-- From 3 in a row: a higher, fuller toot.
+	StreakSting3 = {
+		ids = { "rbxassetid://9120224341" },
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Toy Train Whistle 28 (SFX), 0.7 s; picked by shakoifish-dotcom 2026-12-26 (#181)",
+		volume = 0.65,
+		starts = { 0.011 },
+		rare = true,
+	},
+	-- From 5 in a row: two toots.
+	StreakSting5 = {
+		ids = { "rbxassetid://9120224034" },
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Toy Train Whistle 23 (SFX), 1.2 s; picked by shakoifish-dotcom 2026-12-26 (#181)",
+		volume = 0.65,
+		starts = { 0.253 },
+		rare = true,
+	},
 	-- Food launcher (#157), the jelly lands: a low, heavy wet splat.
 	LauncherSplat = {
 		ids = {
