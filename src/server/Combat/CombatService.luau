@@ -842,6 +842,7 @@ local function applyHit(
 		boosted = if live.boosted then true else nil,
 		shieldLeft = if shieldBefore > 0 then shieldLeft else nil,
 		headshot = if headshot then true else nil,
+		damage = dealt,
 		from = hitFrom(shot),
 	}
 	for _, listener in table.clone(hitListeners) do
