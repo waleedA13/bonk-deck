@@ -13,7 +13,6 @@ local expect = JestGlobals.expect
 local NUMBER_FIELDS = {
 	"Damage",
 	"FireRate",
-	"ProjectileSpeed",
 	"MagSize",
 	"ReloadTime",
 	"projectileRadius",
@@ -33,11 +32,9 @@ describe("WeaponConfig", function()
 		expect(pistol.placeholder).toBe(true)
 		expect(pistol.Damage).toBe(15)
 		expect(pistol.FireRate).toBe(3)
-		expect(pistol.ProjectileSpeed).toBe(140)
 		expect(pistol.MagSize).toBe(8)
 		expect(pistol.ReloadTime).toBe(1.3)
 		expect(pistol.maxRange).toBe(130)
-		expect(pistol.projectileGravity).toBe(0)
 		expect(pistol.headshotMultiplier).toBe(1.5)
 		expect(pistol.lastShotMultiplier).toBe(1)
 		expect(pistol.scopeFieldOfView).toBe(nil)
@@ -72,7 +69,6 @@ describe("WeaponConfig", function()
 				expect(`{id}.{field} ok={ok}`).toBe(`{id}.{field} ok=true`)
 			end
 			expect(stats.MagSize).toBe(math.floor(stats.MagSize))
-			expect(stats.projectileGravity >= 0).toBe(true)
 		end
 	end)
 
@@ -88,7 +84,7 @@ describe("WeaponConfig", function()
 				expect(`{id}.{name} type={typeof((stats :: any)[name])}`).toBe(`{id}.{name} type=number`)
 			end
 		end
-		for _, name in { "Damage", "FireRate", "MagSize", "ReloadTime", "ProjectileSpeed" } do
+		for _, name in { "Damage", "FireRate", "MagSize", "ReloadTime" } do
 			expect(table.find(WeaponConfig.CardStats, name) ~= nil).toBe(true)
 		end
 	end)
@@ -103,13 +99,12 @@ describe("WeaponConfig", function()
 		expect(WeaponConfig.Weapons.StarterPistol.placeholder).toBe(true)
 	end)
 
-	it("has the Pool Noodle Sniper (#12): slow, hard-hitting noodles, longer range than the Blaster", function()
+	it("has the Pool Noodle Sniper (#12): slow to fire, hard-hitting noodles, longer range than the Blaster", function()
 		local sniper = WeaponConfig.Weapons.NoodleSniper
 		local blaster = WeaponConfig.Weapons.ChickenBlaster
 		expect(sniper.displayName).toBe("Pool Noodle Sniper")
 		expect(sniper.Damage > blaster.Damage).toBe(true)
 		expect(sniper.FireRate < blaster.FireRate).toBe(true)
-		expect(sniper.ProjectileSpeed < blaster.ProjectileSpeed).toBe(true) -- "slow noodle" (plan)
 		expect(sniper.maxRange > blaster.maxRange).toBe(true)
 		expect(sniper.MagSize >= 2).toBe(true) -- the last noodle must be a different shot from the first
 	end)
@@ -149,6 +144,79 @@ describe("WeaponConfig", function()
 		expect(table.isfrozen(WeaponConfig.Weapons :: any)).toBe(true)
 		for id, stats in WeaponConfig.Weapons do
 			expect(`{id} frozen={table.isfrozen(stats :: any)}`).toBe(`{id} frozen=true`)
+		end
+	end)
+end)
+
+-- The table waleedA13 approved in #310.
+describe("WeaponConfig.damageAt (#310)", function()
+	local function at(weaponId: string, studs: number): number
+		return WeaponConfig.damageAt(WeaponConfig.Weapons[weaponId], studs)
+	end
+
+	it("does full damage up to the gun's first distance, falls evenly, and stays at 40% from its second", function()
+		for _, row in
+			{
+				{ "StarterPistol", 0, 15 },
+				{ "StarterPistol", 35, 15 },
+				{ "StarterPistol", 57.5, 10.5 }, -- halfway: 70%
+				{ "StarterPistol", 80, 6 },
+				{ "StarterPistol", 130, 6 },
+				{ "ChickenBlaster", 0, 20 },
+				{ "ChickenBlaster", 40, 20 },
+				{ "ChickenBlaster", 65, 14 },
+				{ "ChickenBlaster", 90, 8 },
+				{ "ChickenBlaster", 160, 8 },
+				{ "NoodleSniper", 0, 35 },
+				{ "NoodleSniper", 90, 35 },
+				{ "NoodleSniper", 220, 35 },
+			} :: { { any } }
+		do
+			expect(at(row[1], row[2])).toBeCloseTo(row[3], 6)
+		end
+	end)
+
+	it("never does more damage from further away", function()
+		for id, weapon in WeaponConfig.Weapons do
+			for studs = 1, weapon.maxRange do
+				expect(`{id} {studs} {at(id, studs) <= at(id, studs - 1)}`).toBe(`{id} {studs} true`)
+			end
+		end
+	end)
+
+	it("uses the damage it is given, so a card's change counts at every distance", function()
+		local chicken = WeaponConfig.Weapons.ChickenBlaster
+		expect(WeaponConfig.damageAt({ Damage = 40, falloff = chicken.falloff }, 90)).toBeCloseTo(16, 6)
+		expect(WeaponConfig.damageAt({ Damage = 40 }, 90)).toBe(40)
+	end)
+
+	it("knocks out a full health player in the table's times, every shot on the body", function()
+		local function seconds(weaponId: string, studs: number): number
+			local weapon = WeaponConfig.Weapons[weaponId]
+			local health, time, ammo = 100, 0, weapon.MagSize
+			while true do
+				ammo -= 1
+				local boost = if ammo == 0 then weapon.lastShotMultiplier else 1
+				health -= at(weaponId, studs) * boost
+				if health <= 1e-6 then
+					return time
+				end
+				time += if ammo == 0 then weapon.ReloadTime else 1 / weapon.FireRate
+				ammo = if ammo == 0 then weapon.MagSize else ammo
+			end
+		end
+		for _, row in
+			{
+				{ 30, 2.0, 1.0, 2.5 },
+				{ 60, 4.0, 1.5, 2.5 },
+				{ 85, 7.3, 2.5, 2.5 },
+				{ 90, 7.3, 4.35, 2.5 },
+			}
+		do
+			for i, weaponId in WeaponConfig.Order do
+				local off = math.abs(seconds(weaponId, row[1]) - row[i + 1])
+				expect(`{weaponId} at {row[1]}: {off < 0.05}`).toBe(`{weaponId} at {row[1]}: true`)
+			end
 		end
 	end)
 end)

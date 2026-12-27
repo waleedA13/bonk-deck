@@ -42,6 +42,12 @@ return table.freeze({
 	-- #221: the server aims at the client's aimed point only when it is at least this many studs from its own chest of
 	-- the shooter. Closer than that the direction to it is meaningless, so the client's own direction is used.
 	MinAimDistance = 1,
+	-- #309: how much closer to the aimed point a shot from the shooter's own muzzle has to get before a shot that hit cover
+	-- is counted as fired leaving it (ShotRules.leftCover). Only for the log.
+	LeavingCoverGap = 2,
+
+	-- #314: hits in a row end this long after the last hit.
+	HitStreakSeconds = 4,
 
 	-- Time: the client's `firedAt` may be at most half its round-trip ping plus this slack in the past.
 	FiredAtSlackSeconds = 0.05,
@@ -66,9 +72,9 @@ return table.freeze({
 
 	-- Target hitbox: a vertical capsule around the root part. Hit reach is HitboxRadius plus the projectile's
 	-- radius (2 studs for the Chicken Blaster): generous on purpose for a casual feel, kept as a placeholder for
-	-- the balance pass (#26) and the 150 ms fairness check. Closest approach in each substep stands in for first
-	-- contact, which is fine at about 2-stud substeps. The axis runs from root + AxisBottom to
-	-- root + AxisTop; Radius is added all round (about the shared R15 hitbox, 5 studs tall).
+	-- the balance pass (#26) and the 150 ms fairness check. A shot hits where it first touches the capsule
+	-- (ProjectileSim.trace). The axis runs from root + AxisBottom to root + AxisTop; Radius is added all round (about
+	-- the shared R15 hitbox, 5 studs tall).
 	HitboxRadius = 1.25,
 	HitboxAxisBottom = -1.75,
 	HitboxAxisTop = 1.75,
@@ -88,7 +94,7 @@ return table.freeze({
 	-- bottom never under the root's centre, its top never over the capsule's (HitboxAxisTop + HitboxRadius).
 	MinHeadOffset = 0.6,
 	MaxHeadOffset = 2.4,
-	-- Melon Head (#114, the card file comes with #106): the head zone grows by this much at most, up from the neck
+	-- Melon Head (#114, #106): the head zone grows by this much at most, up from the neck
 	-- (its centre rises by HeadRadius * (scale - 1)), so it keeps sitting on the shoulders. The body capsule never
 	-- grows, so body shots stay exactly as hard.
 	MaxHeadScale = 2,
@@ -106,11 +112,4 @@ return table.freeze({
 	-- Streak included, before the victim's shield. Under the 100 HP everyone has at least, so no single shot takes out
 	-- a player at full health. Food launchers and the Storm keep their own numbers.
 	MaxHitDamage = 99,
-
-	-- Projectile simulation: targets are checked in steps of at most this long, so a fast catch-up segment
-	-- (a backdated shot) still meets targets where they were at that moment.
-	SubstepSeconds = 1 / 60,
-	-- Live projectiles per player before new shots are dropped (bounds server work; the fire rate keeps
-	-- honest players far below it).
-	MaxLiveShotsPerPlayer = 16,
 })

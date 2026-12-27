@@ -10,6 +10,8 @@ local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local CardBuild = require(ServerScriptService.Server.Cards.CardBuild)
 local Cards = require(ReplicatedStorage.Shared.Cards)
 local Config = require(ReplicatedStorage.Shared.Config)
+local DataRuntime = require(ServerScriptService.Server.Data.DataRuntime)
+local MatchActivity = require(ServerScriptService.Server.Data.MatchActivity)
 local MatchEntryService = require(ServerScriptService.Server.Rounds.MatchEntryService)
 local RoundService = require(ServerScriptService.Server.Rounds.RoundService)
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
@@ -180,6 +182,28 @@ describe("Menu ready state (#135)", function()
 		end)).toBe(true)
 		expect(d.attrs.InMatch).toBe(true)
 		RoundService.leaveMatch(d)
+	end)
+
+	it("tells the funnel when it takes a player into the match, and about no other request (#331)", function()
+		local told: { any } = {}
+		local analytics = {
+			playPressed = function(_self, player)
+				table.insert(told, player)
+			end,
+		}
+		DataRuntime.use({} :: any, analytics :: any, MatchActivity.new())
+		local p = fakePlayer(-9131)
+		table.insert(fakes, p)
+		local c = os.clock() + 300 -- a window of its own
+		MatchEntryService.request(p, { ready = "yes" }, c)
+		expect(#told).toBe(0)
+		expect((MatchEntryService.request(p, { ready = true }, c + 0.01))).toBe("Join")
+		expect(#told).toBe(1)
+		expect(told[1]).toBe(p)
+		MatchEntryService.request(p, { ready = true }, c + 2) -- already in: nothing happens
+		expect((MatchEntryService.request(p, { ready = false }, c + 4))).toBe("Leave")
+		expect(#told).toBe(1)
+		DataRuntime.reset()
 	end)
 
 	it("counts bad payloads and requests over the limit apart", function()

@@ -3,6 +3,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
+local AimedCurses = require(ServerScriptService.Server.Combat.AimedCurses)
 local CardBuild = require(ServerScriptService.Server.Cards.CardBuild)
 local Cards = require(ReplicatedStorage.Shared.Cards)
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
@@ -21,6 +22,7 @@ afterEach(function()
 	WeaponStats.setAllHeld(false)
 	WeaponStats.forget(ID)
 	LeaderCurses.reset()
+	AimedCurses.reset()
 end)
 
 describe("WeaponStats", function()
@@ -93,19 +95,40 @@ describe("WeaponStats", function()
 	end)
 
 	it("runs each card stat through the combatant's card build, and leaves the other fields alone", function()
-		WeaponStats.setBuild(ID, CardBuild.new({ Cards.get("SpamClicker"), Cards.get("RocketNoodles") } :: any))
+		WeaponStats.setBuild(ID, CardBuild.new({ Cards.get("SpamClicker"), Cards.get("BiggerMag") } :: any))
 		local base = WeaponConfig.Weapons.NoodleSniper
 		local stats = WeaponStats.get(ID, "NoodleSniper")
 		assert(stats, "expected stats")
 		expect(stats.FireRate).toBeCloseTo(base.FireRate * 1.25, 6)
 		expect(stats.ReloadTime).toBeCloseTo(base.ReloadTime * 1.15, 6)
 		expect(stats.Damage).toBe(base.Damage)
-		expect(stats.ProjectileSpeed).toBeCloseTo(base.ProjectileSpeed * 1.5, 6)
-		expect(stats.MagSize).toBe(base.MagSize)
+		expect(stats.MagSize).toBeCloseTo(base.MagSize * 1.5, 6)
 		expect(stats.lastShotMultiplier).toBe(base.lastShotMultiplier)
 		expect(stats.maxRange).toBe(base.maxRange)
 		-- Another combatant has no cards.
 		expect(WeaponStats.get(ID + 1, "NoodleSniper")).toBe(base)
+	end)
+
+	-- #310, the order in the issue: the gun's damage at that distance, then cards (Rocket Noodles among them).
+	it("gives the damage at a distance with the combatant's cards on it", function()
+		local function at(weaponId: string, studs: number): number
+			return WeaponStats.damageAt(ID, weaponId, studs)
+		end
+		WeaponStats.setBuild(ID, CardBuild.new({}))
+		expect(at("ChickenBlaster", 40)).toBeCloseTo(20, 6)
+		expect(at("ChickenBlaster", 90)).toBeCloseTo(8, 6)
+		WeaponStats.setBuild(ID, CardBuild.new({ Cards.get("ExtraCrispy") } :: any))
+		expect(at("ChickenBlaster", 90)).toBeCloseTo(8 * 1.15, 6)
+		WeaponStats.setBuild(ID, CardBuild.new({ Cards.get("ExtraCrispy"), Cards.get("RocketNoodles") } :: any))
+		expect(at("ChickenBlaster", 70)).toBeCloseTo(20 * 0.64 * 1.15, 6)
+		expect(at("ChickenBlaster", 90)).toBeCloseTo(8 * 1.15 * 1.45, 6)
+		expect(at("NoodleSniper", 120)).toBeCloseTo(35 * 1.15 * 1.45, 6)
+	end)
+
+	it("adds a card's flat damage after the distance, not before", function()
+		local flat: any = { id = "Flat", type = "Upgrade", effects = { { kind = "stat", stat = "Damage", add = 10 } } }
+		WeaponStats.setBuild(ID, CardBuild.new({ flat }))
+		expect(WeaponStats.damageAt(ID, "ChickenBlaster", 90)).toBeCloseTo(18, 6)
 	end)
 
 	it("gives max health through the card build (100 HP base, Thicc Skin +15)", function()
@@ -139,6 +162,16 @@ describe("WeaponStats", function()
 		local cursed = WeaponStats.get(ID, "NoodleSniper", 101)
 		assert(cursed, "expected stats")
 		expect(cursed.ReloadTime).toBeCloseTo(WeaponConfig.Weapons.NoodleSniper.ReloadTime * 2, 6)
+	end)
+
+	it("an aimed Butter Fingers doubles the reload time on top of cards (#106)", function()
+		WeaponStats.setBuild(ID, CardBuild.new({ Cards.get("FastHands") } :: any))
+		local base = WeaponConfig.Weapons.ChickenBlaster
+		AimedCurses.land(ID, Cards.get("ButterFingers") :: any, ID + 1, 100, 160)
+		local cursed = WeaponStats.get(ID, "ChickenBlaster", 101)
+		assert(cursed, "expected stats")
+		expect(cursed.ReloadTime).toBeCloseTo(base.ReloadTime * 0.5 * 2, 6)
+		expect(WeaponStats.get(ID + 1, "ChickenBlaster", 101)).toBe(base)
 	end)
 
 	it("returns nil for a weapon that doesn't exist", function()

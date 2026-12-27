@@ -4,8 +4,8 @@ Seven players to design for. Check every issue and PR against them (see [How to 
 
 Two numbers from the plan (they go in `src/shared/Config.luau`) shape most of the friction below:
 
-- **A round lasts up to 60 s, then a 12 s draft.** A player knocked out in the first seconds watches the spectator camera for most of a minute, then has 12 s to read 3 or 4 cards.
-- **A match is first to 3 round wins (4 to 6 minutes) with 6 players.** Bots fill empty slots after 30 s in queue, so a quiet server means a 30 s wait and then a lobby that is mostly bots.
+- **A round lasts up to 60 s, then a 12 s draft.** A player knocked out in the first seconds watches the spectator camera for most of a minute (about 10 s once only bots are left, #332), then has 12 s to read 3 or 4 cards.
+- **A match is first to 3 round wins (4 to 6 minutes) with 6 players.** Bots fill empty slots after 5 s in queue (#330; 30 s before), so a quiet server means a short wait and then a lobby that is mostly bots. In a player's first match the bots react slower and aim wider at them, and at nobody else (#332).
 
 ---
 
@@ -34,7 +34,7 @@ Two numbers from the plan (they go in `src/shared/Config.luau`) shape most of th
 - **Player profile:** Teen (13 to 14). A 4-year-old Android with 3 GB RAM, on mobile data. Sessions of 5 to 10 minutes across many games. Strict F2P, no payment method.
 - **Play context:** On the bus and in short breaks. Solo. Decides whether a game is worth it in the first 90 seconds.
 - **What hooks him:** Shooting something within seconds of joining, because bots fill the lobby. Aim assist that makes a phone feel fair against PC players. A match short enough to finish before his stop.
-- **Quit triggers:** Sitting in a queue for the full 30 s before bots fill it. Frame drops when 6 players' projectiles, card effects and confetti go off together, then a crash to the home page. Bots that stand still or all move the same way, so the server feels empty. A warm-up he can't skip.
+- **Quit triggers:** Sitting in a queue: 5 s before bots fill it (#330), then the 15 s countdown. Frame drops when 6 players' projectiles, card effects and confetti go off together, then a crash to the home page. Bots that stand still or all move the same way, so the server feels empty. A warm-up he can't skip.
 - **Spending and progression:** Won't spend. XP, Brain Cells and a visible level might bring him back. He still matters: he fills lobbies with humans, and a human lobby is what keeps the other six.
 - **Discovery and sharing:** "Popular" and "Up and coming", picked by thumbnail and player count. Doesn't share.
 - **Chat:** `dead game` (right before leaving)

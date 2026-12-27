@@ -20,7 +20,7 @@ DataRuntime.start()
 -- #182: skin picks (EquipSkin, the OwnedSkins and EquippedSkin attributes); RoundService spawns players through it.
 require(script.Skins.SkinService).start()
 
--- Combat (#4): Fire handler, server projectile simulation and hits.
+-- Combat (#4): Fire handler, and what each shot hits, on the server.
 require(script.Combat.CombatService).start()
 
 -- Practice Range (#24): the range place runs only the above (first person, data, skins, combat) and its own server,
@@ -58,6 +58,9 @@ require(script.Interactives.FoodLauncherService).start()
 
 -- #101: Grandma's Backyard's trampolines, sprinkler and gnome turret, during rounds only, on a map that has them.
 require(script.Interactives.BackyardService).start()
+
+-- #244: the Microwave Kitchen's spinning plate, toaster and fridge, on a map that has them.
+require(script.Interactives.KitchenService).start()
 
 -- Banana Drop (#66): every round phase change clears the peels on the floor.
 local BananaPeels = require(script.Movement.BananaPeels)

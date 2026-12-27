@@ -22,6 +22,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
+local CardText = require(ReplicatedStorage.Shared.Cards.CardText)
 local Types = require(ReplicatedStorage.Shared.Types)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
@@ -78,6 +79,12 @@ local view: RangeView.View? = nil
 
 local function now(): number
 	return Workspace:GetServerTimeNow()
+end
+
+-- The gun in hand, by the server's attribute; the starter until it is there.
+local function heldWeapon(): string
+	local id = player:GetAttribute("Weapon")
+	return if typeof(id) == "string" and WeaponConfig.Weapons[id] then id else WeaponConfig.DefaultWeaponId
 end
 
 local function rootPart(): BasePart?
@@ -271,12 +278,7 @@ local function centreOf(target: Target): Vector3
 	return target.model:GetPivot().Position + Vector3.yAxis * AIM[target.kind].height
 end
 
--- `round` and `shotTest` are the stats and test when the shot was fired: a shot still flying when the player
--- resets is dropped, and only shots fired after a test started count toward it.
-local function landHit(target: Target, at: Vector3, weaponId: any, round: RangeRules.Stats, shotTest: RangeRules.Test?)
-	if round ~= stats then
-		return
-	end
+local function landHit(target: Target, at: Vector3, weaponId: any)
 	local t = now()
 	stats.hits += 1
 	local camera = Workspace.CurrentCamera
@@ -291,7 +293,7 @@ local function landHit(target: Target, at: Vector3, weaponId: any, round: RangeR
 		play(target, "Hit")
 		knockDown(target, t)
 		stats.downs += 1
-		local finished = if test and test == shotTest then RangeRules.testDown(test, t) else nil
+		local finished = if test then RangeRules.testDown(test, t) else nil
 		if finished and view then
 			lastTime = finished
 			bestTime = RangeRules.best(bestTime, finished)
@@ -301,50 +303,40 @@ local function landHit(target: Target, at: Vector3, weaponId: any, round: RangeR
 	refresh()
 end
 
--- A shot is judged when the chicken gets there, against where the target is then, so a strafer has to be led
--- like a real player. shortcut: assumes a straight flight (both weapons have projectileGravity 0); add the drop
--- here if a weapon gets gravity.
+-- A shot is judged the moment it is fired (#309), against where the targets are then: like a real player, a strafer is
+-- hit with the crosshair on it, never ahead of it.
 local function onShot(payload: Types.FirePayload)
-	local round, shotTest = stats, test
 	RangeRules.shot(stats, false)
 	refresh()
-	local id = player:GetAttribute("Weapon")
-	local weapon = WeaponConfig.Weapons[if typeof(id) == "string" then id else ""]
-		or WeaponConfig.Weapons[WeaponConfig.DefaultWeaponId]
-	local served = player:GetAttribute("ProjectileSpeed")
-	local speed = if typeof(served) == "number" and served > 0 then served else weapon.ProjectileSpeed
-	local candidates = table.clone(targets)
-	if strafer then
-		table.insert(candidates, strafer)
+	if payload.direction.Magnitude < 1e-6 then
+		return
 	end
-	if lobber then
-		table.insert(candidates, lobber)
+	local direction = payload.direction.Unit
+	local id = heldWeapon()
+	local weapon = WeaponConfig.Weapons[id]
+	local standing: { Target } = {}
+	local spots: { RangeRules.Spot } = {}
+	local function consider(target: Target?)
+		if target and target.up then
+			table.insert(standing, target)
+			table.insert(spots, {
+				centre = centreOf(target),
+				radius = AIM[target.kind].radius + weapon.projectileRadius,
+			})
+		end
 	end
+	for _, target in targets do
+		consider(target)
+	end
+	consider(strafer)
+	consider(lobber)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = { player.Character :: Instance }
-	local landed = false
-	for _, target in candidates do
-		local seconds = RangeRules.arrivalSeconds(payload.origin, payload.direction, centreOf(target), speed)
-		if seconds then
-			task.delay(seconds, function()
-				if landed or not target.up then
-					return
-				end
-				local centre = centreOf(target)
-				local radius = AIM[target.kind].radius + weapon.projectileRadius
-				local d = RangeRules.rayDistance(payload.origin, payload.direction, centre, radius)
-				if d == nil then
-					return
-				end
-				local wall = Workspace:Raycast(payload.origin, payload.direction.Unit * d, params)
-				if wall and wall.Distance < d - radius then
-					return
-				end
-				landed = true
-				landHit(target, payload.origin + payload.direction.Unit * d, id, round, shotTest)
-			end)
-		end
+	local wall = Workspace:Raycast(payload.origin, direction * RangeRules.HIT_RANGE, params)
+	local index, distance = RangeRules.nearest(payload.origin, direction, spots, wall and wall.Distance)
+	if index and distance then
+		landHit(standing[index], payload.origin + direction * distance, id)
 	end
 end
 
@@ -512,6 +504,11 @@ local function begin()
 	v.gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(rescale)
 	rescale()
 	v.gui.Enabled = true
+	local function showFar()
+		RangeView.setFar(v, CardText.farLine(heldWeapon()))
+	end
+	player:GetAttributeChangedSignal("Weapon"):Connect(showFar)
+	showFar()
 
 	eachSpot("RangeTarget", function(spot)
 		table.insert(targets, spawnTarget("Board", footing(spot)))
