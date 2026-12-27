@@ -63,7 +63,7 @@ export type Deps = {
 	setBuild: (id: number, build: CardBuild.Build, now: number, atOnce: boolean?) -> (),
 	sendHand: (id: number, payload: Types.HandStatePayload) -> (),
 	sendPlayed: (payload: Types.CardPlayedPayload, to: number?) -> (), -- nil: everyone
-	countPlay: (id: number) -> (), -- the match summary's card count (#25)
+	countPlay: (id: number) -> (), -- the match summary's card count (#25) and the analytics' first card (#331)
 	log: (line: string) -> (),
 }
 
@@ -114,7 +114,13 @@ function HandService.defaults(
 				remotes.CardPlayed:FireAllClients(payload)
 			end
 		end,
-		countPlay = MatchStats.cardPicked,
+		countPlay = function(id)
+			MatchStats.cardPicked(id)
+			local player = playerOf(id)
+			if player then
+				DataRuntime.cardPicked(player)
+			end
+		end,
 		log = function(line)
 			print(line)
 		end,
