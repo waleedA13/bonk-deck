@@ -108,7 +108,7 @@ local function emptyView(parent: Instance): Frame
 	local size = WeaponBarModel.SLOT
 	local view = empty("Empty", parent)
 	view.LayoutOrder = #WeaponConfig.Order + 1
-	view.Size = UDim2.fromOffset(size.X, WeaponBarModel.tapSize(false, false).Y)
+	view.Size = UDim2.fromOffset(size.X, WeaponBarModel.tapSize(false, false, Enum.PreferredInput.Touch).Y)
 	local face = empty("Face", view)
 	face.Size = UDim2.fromOffset(size.X, size.Y)
 	local function dash(x: number, y: number, w: number, h: number)
@@ -241,7 +241,6 @@ function WeaponBar.start()
 
 	local function refresh()
 		local input = UserInputService.PreferredInput
-		local drop = WeaponBarModel.drop(input)
 		local held = player:GetAttribute("Weapon")
 		local heldId = if typeof(held) == "string" then held else nil
 		local heldList =
@@ -254,10 +253,10 @@ function WeaponBar.start()
 			view.key.Text = slot.key
 			view.tap.Parent = if shown then actions["Weapon" .. slot.key] else nil
 			local size = WeaponBarModel.slotSize(slot.held, small)
-			local tapSize = WeaponBarModel.tapSize(slot.held, small)
+			local tapSize = WeaponBarModel.tapSize(slot.held, small, input)
 			view.button.Size = UDim2.fromOffset(tapSize.X, tapSize.Y)
 			view.face.Size = UDim2.fromOffset(size.X, size.Y)
-			view.face.Position = UDim2.fromOffset(size.X / 2, drop + size.Y / 2)
+			view.face.Position = UDim2.fromOffset(size.X / 2, WeaponBarModel.drop(slot.held, small, input) + size.Y / 2)
 			view.face.BackgroundColor3 = if slot.held then UiStyle.World.RubberYellow else UiStyle.World.SlateCheck
 			view.face.BackgroundTransparency = if slot.held then 0 else FADED
 			local height = WeaponBarModel.pictureHeight(size, WeaponPicture.ASPECT)
@@ -267,7 +266,7 @@ function WeaponBar.start()
 			view.button.Active = shown
 		end
 		local emptyFace = emptySlot:FindFirstChild("Face") :: Frame
-		emptyFace.Position = UDim2.fromOffset(0, drop)
+		emptyFace.Position = UDim2.fromOffset(0, WeaponBarModel.drop(false, false, input))
 		emptySlot.Visible = flying ~= nil or WeaponBarModel.emptySlot(heldList)
 		local ammo, magSize = player:GetAttribute("Ammo"), player:GetAttribute("MagSize")
 		local countText, magText = WeaponBarModel.ammo(ammo, magSize)

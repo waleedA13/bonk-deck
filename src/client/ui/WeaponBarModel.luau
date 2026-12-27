@@ -17,6 +17,7 @@ WeaponBarModel.SLOT = Vector2.new(60, 36) / HudModel.MIN_SCALE
 WeaponBarModel.HELD_SLOT_SMALL = Vector2.new(58, 40) / HudModel.MIN_SCALE
 WeaponBarModel.SLOT_SMALL = Vector2.new(44, 32) / HudModel.MIN_SCALE
 WeaponBarModel.SLOT_GAP = 8
+WeaponBarModel.BOTTOM = 2 -- design px under the slots
 WeaponBarModel.TOUCH_LEFT = 0.4 -- share of the screen where the slots start on touch: Roblox's thumbstick ends there
 WeaponBarModel.TOUCH_HEIGHT = 132 -- design px of the strip on touch, where the ammo and name stand on the slots
 WeaponBarModel.KEY_TEXT = 19 -- design px, the number key under a slot
@@ -62,8 +63,13 @@ function WeaponBarModel.pictureHeight(slot: Vector2, aspect: number): number
 	return math.min(1, slot.X / slot.Y / aspect)
 end
 
+-- Design px between two slots.
+function WeaponBarModel.gap(_input: Enum.PreferredInput): number
+	return WeaponBarModel.SLOT_GAP
+end
+
 -- What a tap picks the slot on: the slot and the key under it (on touch the room above it, see drop).
-function WeaponBarModel.tapSize(held: boolean, small: boolean): Vector2
+function WeaponBarModel.tapSize(held: boolean, small: boolean, _input: Enum.PreferredInput): Vector2
 	return WeaponBarModel.slotSize(held, small) + Vector2.new(0, WeaponBarModel.KEY_GAP + WeaponBarModel.KEY_TEXT)
 end
 
@@ -113,8 +119,13 @@ function WeaponBarModel.showsKeys(input: Enum.PreferredInput): boolean
 	return input ~= Enum.PreferredInput.Touch
 end
 
+-- Whether the held weapon's name shows.
+function WeaponBarModel.showsName(_input: Enum.PreferredInput): boolean
+	return true
+end
+
 -- Design px a slot sits lower than usual: without number keys (touch) it stands in their place.
-function WeaponBarModel.drop(input: Enum.PreferredInput): number
+function WeaponBarModel.drop(_held: boolean, _small: boolean, input: Enum.PreferredInput): number
 	return if WeaponBarModel.showsKeys(input) then 0 else WeaponBarModel.KEY_GAP + WeaponBarModel.KEY_TEXT
 end
 

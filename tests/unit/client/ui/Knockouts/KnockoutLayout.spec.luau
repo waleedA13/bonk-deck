@@ -33,10 +33,12 @@ describe("KnockoutLayout.popUp", function()
 			local box = KnockoutLayout.popUp(safe, safe.X / 2)
 			expect(box.position.X).toBeGreaterThan(103) -- Roblox's stick ring: 29 to 103 px from the safe edge
 			local scale = HudModel.scale(safe)
-			local strip = (92 + HudModel.Sizes.Margin) * scale -- the weapon slots and the name above them
+			local strip = (92 + HudModel.Sizes.Margin) * scale -- the weapon slots and the room above them
 			expect(box.position.Y + box.size.Y).toBeLessThan(safe.Y - strip)
 			-- the ammo count stands higher, right of it: two slots, less its place and two digits (#304)
-			local slots = WeaponBarModel.HELD_SLOT.X + WeaponBarModel.SLOT_GAP + WeaponBarModel.SLOT.X
+			local slots = WeaponBarModel.HELD_SLOT.X
+				+ WeaponBarModel.gap(Enum.PreferredInput.Touch)
+				+ WeaponBarModel.SLOT.X
 			local count = WeaponBarModel.TOUCH_LEFT * safe.X + (slots - 30 - 56) * scale
 			expect(box.position.X + box.size.X).toBeLessThan(count)
 		end
