@@ -61,6 +61,7 @@ describe("CardValidator.validate accepts", function()
 			glide = upgrade({ { kind = "glide", fallSpeedCut = 0.75 } }),
 			curseUses = curse({ kind = "curse", stat = "ReloadTime", mul = 1.5, uses = 2 }),
 			curseSeconds = curse({ kind = "curse", mark = "SauceTrail", seconds = 10 }),
+			curseHead = curse({ kind = "curse", headScale = 2, seconds = 8 }),
 		}
 		for name, card in examples do
 			expect(`{name}: {table.concat(CardValidator.validate(card), " | ")}`).toBe(`{name}: `)
@@ -302,6 +303,15 @@ describe("CardValidator.validate rejects", function()
 	it("a curse that does nothing, or has an unknown mark", function()
 		expectProblem(curse({ kind = "curse", seconds = 10 }), "effects[1]")
 		expectProblem(curse({ kind = "curse", mark = "Glitter", seconds = 10 }), "effects[1].mark")
+	end)
+
+	it("a curse with a head that isn't bigger, or isn't a number (#106)", function()
+		for _, scale in { 1, 0.5, -2, 0 / 0, math.huge, "2" } :: { any } do
+			expectProblem(
+				curse({ kind = "curse", headScale = scale, seconds = 8 }),
+				"effects[1].headScale must be a number above 1"
+			)
+		end
 	end)
 
 	it("a curse without exactly one of seconds and uses", function()

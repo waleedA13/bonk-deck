@@ -53,6 +53,7 @@ export type CurseEffect = {
 	add: number?,
 	mul: number?,
 	mark: CurseMark?,
+	headScale: number?, -- #106: the head is this many times as big. Thrown Curses only: the draft's don't do it
 	seconds: number?,
 	uses: number?,
 }
