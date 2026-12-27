@@ -5,6 +5,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 local CombatFx = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CombatFx)
 local HeadshotFx = require(StarterPlayer.StarterPlayerScripts.Client.vfx.HeadshotFx)
 local HitFeedback = require(StarterPlayer.StarterPlayerScripts.Client.vfx.HitFeedback)
@@ -186,5 +187,33 @@ describe("HeadshotFx on a head", function()
 		HeadshotFx.number(model, "30")
 		expect(shown().TextColor3).toEqual(UiStyle.Colors.Action)
 		expect(shown().TextSize).toBe(headshot)
+	end)
+
+	it("shows a number as far as the longest gun reaches", function()
+		for _, weapon in WeaponConfig.Weapons do
+			expect(HeadshotFx.MAX_DISTANCE >= weapon.maxRange).toBe(true)
+		end
+	end)
+
+	it("puts a body hit's number where it landed when the target has ducked since", function()
+		local model = target()
+		local camera = workspace.CurrentCamera :: Camera
+		local wall = Instance.new("Part")
+		wall.Anchored = true
+		wall.Size = Vector3.new(4, 4, 1)
+		wall.CFrame = camera.CFrame * CFrame.new(0, 0, -10)
+		wall.Parent = workspace
+		table.insert(made, wall)
+		task.wait()
+		local landed = (camera.CFrame * CFrame.new(8, 0, -20)).Position
+		expect(HeadshotFx.number(model, "30", false, landed)).toBe(false) -- a headshot's stays with the head
+		expect(HeadshotFx.number(model, "20", true, (camera.CFrame * CFrame.new(0, 0, -20)).Position)).toBe(false)
+		expect(HeadshotFx.number(model, "20", true, landed)).toBe(true)
+		for _, gui in (workspace:FindFirstChild(HeadshotFx.FOLDER_NAME) :: Folder):GetChildren() do
+			local adornee = (gui :: BillboardGui).Adornee
+			if (gui :: BillboardGui).Enabled and adornee then
+				expect(((adornee :: Attachment).WorldPosition - landed).Magnitude < 0.01).toBe(true)
+			end
+		end
 	end)
 end)

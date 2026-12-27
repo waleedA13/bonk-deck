@@ -61,8 +61,29 @@ describe("ShotLook.fat", function()
 		end
 	end)
 
+	it("holds that limit for the boosted noodle too, also while it is squashed", function()
+		local look = ShotLook.of("NoodleSniper")
+		for _, depth in { 1, 3, 5 } do
+			local grow = ShotLook.BOOST * 1.35
+			local px = look.size.Y * ShotLook.fat(look, look.size.Y, perStud(depth), VIEW, false, grow) * perStud(depth)
+			expect(px <= ShotLook.MOST * VIEW + 0.01).toBe(true)
+		end
+		local far = ShotLook.fat(look, look.size.Y, perStud(35), VIEW, false, ShotLook.BOOST)
+		expect(far / ShotLook.fat(look, look.size.Y, perStud(35), VIEW, false)).toBeCloseTo(ShotLook.BOOST)
+	end)
+
 	it("is its true size in between", function()
 		expect(ShotLook.fat(CHICKEN, 1.443, 30, VIEW, false)).toBe(1)
+	end)
+end)
+
+describe("ShotLook.short", function()
+	it("keeps the near end of a shot at you well in front of your eyes, and leaves a far one alone", function()
+		for _, depth in { 0.5, 1.75, 5 } do
+			local long = ShotLook.short(6, perStud(depth), VIEW)
+			expect(depth - long / 2 > 0.7 * depth).toBe(true)
+		end
+		expect(ShotLook.short(6, perStud(35), VIEW)).toBe(6)
 	end)
 end)
 
@@ -77,8 +98,8 @@ describe("ShotLook.food", function()
 	it("lands in 0.1 s or less and is gone within 0.6 s, whatever it hits", function()
 		expect(ShotLook.FLIGHT <= 0.1).toBe(true)
 		for _, hit: ShotLook.Hit in HITS do
-			expect(ShotLook.food(CHICKEN, 0.6, hit, false)).toBeNil()
-			expect(ShotLook.streak(0.6)).toBe(0)
+			expect(ShotLook.food(CHICKEN, 0.55, hit, false)).toBeNil() -- two frames at 30 a second before that
+			expect(ShotLook.streak(0.55)).toBe(0)
 		end
 	end)
 
@@ -90,6 +111,11 @@ describe("ShotLook.food", function()
 		expect(up.wide).toBeCloseTo(1)
 		expect(up.move.Y > 0.5 and up.move.Z > 0.5).toBe(true)
 		expect(up.turn > 1).toBe(true)
+	end)
+
+	it("is off the body it hit within a quarter of a second, so the next shot has a clear view", function()
+		local pose = ShotLook.food(CHICKEN, ShotLook.FLIGHT + 0.25, "Player", false) :: ShotLook.Pose
+		expect(pose.move.X >= 1 + CHICKEN.size.X / 2).toBe(true) -- half a body and half a chicken
 	end)
 
 	it("drops down a wall", function()

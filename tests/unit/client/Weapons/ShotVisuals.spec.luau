@@ -42,6 +42,13 @@ local function shoot(hit: ShotLook.Hit?, weaponId: string?, studs: number?, muzz
 		hit = hit,
 		normal = if hit == "Wall" then -FORWARD else nil,
 	})
+	ShotVisuals.update(0) -- the frame it is first seen in
+end
+
+local function look(from: Vector3, to: Vector3): Camera
+	local camera = Workspace.CurrentCamera :: Camera
+	camera.CFrame = CFrame.lookAt(from, to)
+	return camera
 end
 
 local function near(a: Vector3, b: Vector3): boolean
@@ -99,6 +106,86 @@ describe("ShotVisuals", function()
 		end
 	end)
 
+	it("shows its start on the first frame, however long that frame took", function()
+		ShotVisuals.spawn({ origin = ORIGIN, endPosition = ORIGIN + FORWARD * 60, weaponId = "ChickenBlaster" })
+		ShotVisuals.update(ShotLook.FLIGHT / 2)
+		expect(near(drawn("Food")[1].Position, ORIGIN)).toBe(true)
+		ShotVisuals.update(ShotLook.FLIGHT / 2)
+		expect(near(drawn("Food")[1].Position, ORIGIN + FORWARD * 30)).toBe(true)
+	end)
+
+	it("keeps a shot from your own eyes off the crosshair: through the scope, or watching a player", function()
+		local camera = look(ORIGIN - FORWARD * 2, ORIGIN)
+		shoot("Player", "NoodleSniper")
+		local at = camera.CFrame:PointToObjectSpace(drawn("Food")[1].Position)
+		expect(at.X > 0.3 and at.Y < -0.3 and at.Z < 0).toBe(true)
+	end)
+
+	it("still draws a shot from right in front of you out of the shooter's gun", function()
+		look(ORIGIN + FORWARD * 2, ORIGIN)
+		shoot("Player")
+		expect(near(drawn("Streak")[1].Position, ORIGIN)).toBe(true)
+	end)
+
+	it("draws nothing backwards when a wall is nearer than your gun is long", function()
+		local eye = ORIGIN - FORWARD * 2
+		look(eye, ORIGIN)
+		ShotVisuals.spawn({ origin = ORIGIN, muzzle = eye + Vector3.new(1.2, -0.4, 0.5), endPosition = eye + FORWARD })
+		expect(#drawn("Food") + #drawn("Streak")).toBe(0)
+	end)
+
+	it("never fills the view of the player it flies at", function()
+		local camera = look(ORIGIN + FORWARD * 61.8, ORIGIN)
+		for _, weaponId in { "StarterPistol", "ChickenBlaster", "NoodleSniper" } do
+			ShotVisuals.reset()
+			ShotVisuals.spawn({
+				origin = ORIGIN,
+				endPosition = ORIGIN + FORWARD * 60,
+				weaponId = weaponId,
+				hit = "Player",
+				boosted = weaponId == "NoodleSniper",
+			})
+			for _ = 1, 12 do
+				ShotVisuals.update(0.01)
+				for _, food in drawn("Food") do
+					local depth = -camera.CFrame:PointToObjectSpace(food.Position).Z - food.Size.Z / 2
+					expect(depth > 0).toBe(true)
+					local share = food.Size.Y / (2 * depth * math.tan(math.rad(camera.FieldOfView / 2)))
+					expect(share < 0.2).toBe(true)
+				end
+			end
+		end
+	end)
+
+	it("draws no food behind the camera, where a long one would reach past it", function()
+		look(ORIGIN + FORWARD * 30, ORIGIN)
+		shoot("Player")
+		ShotVisuals.update(ShotLook.FLIGHT * 0.6)
+		expect(#drawn("Food")).toBe(0)
+	end)
+
+	it("bounces at its own size, not at the size that made it show from afar", function()
+		look(ORIGIN + Vector3.new(60, 0, 100), ORIGIN + Vector3.new(60, 0, 0))
+		shoot("Player")
+		ShotVisuals.update(ShotLook.FLIGHT)
+		ShotVisuals.update(0.2)
+		expect(drawn("Food")[1].Size.Y < 1.5).toBe(true)
+	end)
+
+	it("never sinks into a floor", function()
+		ShotVisuals.spawn({
+			origin = ORIGIN + Vector3.new(0, 10, 0),
+			endPosition = ORIGIN + FORWARD * 30,
+			weaponId = "ChickenBlaster",
+			hit = "Wall",
+			normal = Vector3.yAxis,
+		})
+		ShotVisuals.update(0)
+		ShotVisuals.update(ShotLook.FLIGHT)
+		ShotVisuals.update(0.3)
+		expect(drawn("Food")[1].Position.Y >= ORIGIN.Y).toBe(true)
+	end)
+
 	it("bounces off a player and drops off a wall", function()
 		shoot("Player")
 		shoot("Wall")
@@ -133,16 +220,16 @@ describe("ShotVisuals", function()
 		local camera = Workspace.CurrentCamera :: Camera
 		camera.CFrame = CFrame.lookAt(ORIGIN + FORWARD * 61, ORIGIN)
 		ShotVisuals.update(ShotLook.FLIGHT)
-		ShotVisuals.update(ShotLook.FADE)
 		expect(#drawn("Food")).toBe(0)
+		expect(#drawn("Streak")).toBe(1) -- it says who shot you
 	end)
 
-	it("clears everything within 0.6 s", function()
+	it("clears everything within 0.6 s, also at 30 frames a second", function()
 		for _, hit: ShotLook.Hit in { "Player", "Wall", "None" } :: { ShotLook.Hit } do
-			shoot(hit)
+			ShotVisuals.spawn({ origin = ORIGIN, endPosition = ORIGIN + FORWARD * 60, hit = hit })
 		end
-		for _ = 1, 20 do
-			ShotVisuals.update(0.03)
+		for _ = 1, 18 do
+			ShotVisuals.update(1 / 30)
 		end
 		expect(#drawn("Food") + #drawn("Streak")).toBe(0)
 	end)
@@ -184,6 +271,7 @@ describe("ShotVisuals", function()
 				hit = "None",
 				boosted = boosted,
 			})
+			ShotVisuals.update(0)
 			ShotVisuals.update(ShotLook.FLIGHT / 2)
 			return drawn("Food")[1].Size.Y
 		end
@@ -199,7 +287,8 @@ describe("ShotVisuals", function()
 	end)
 
 	it("uses the real model once it is in ReplicatedStorage.Weapons", function()
-		shoot("None") -- the stand-in, made before the model came
+		shoot("None", "NoodleSniper") -- the stand-in, made before the model came
+		ShotVisuals.update(1) -- and free again
 		local existing = ReplicatedStorage:FindFirstChild("Weapons")
 		local weapons = existing or Instance.new("Folder")
 		weapons.Name = "Weapons"
@@ -211,7 +300,6 @@ describe("ShotVisuals", function()
 		mesh.Parent = model
 		model.Parent = weapons
 		weapons.Parent = ReplicatedStorage
-		ShotVisuals.reset()
 		shoot("None", "NoodleSniper")
 		expect(drawn("Food")[1]:GetAttribute("Real")).toBe(true)
 		model:Destroy()

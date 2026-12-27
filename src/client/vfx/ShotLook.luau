@@ -17,6 +17,7 @@ ShotLook.FLIGHT = 0.08 -- s from the gun to the end, however far: the shot has l
 ShotLook.FADE = 0.08 -- s the streak takes to go after that
 ShotLook.TUMBLE = 0.5 -- s the food bounces or drops after it landed
 ShotLook.MOST = 0.14 -- of the view's height: the thickest a shot is drawn, however near it is
+ShotLook.LONGEST = 0.4 -- of the view's height: the longest it is drawn, so its near end never comes up to your eyes
 ShotLook.OWN_LEAST = 1 -- stud: your own far shot is never drawn thicker than this, half a body, so the target shows
 ShotLook.STREAK = 0.18 -- of the view's height: the streak's length
 ShotLook.BOOST = 1.5 -- times as big: the last noodle that does 2x damage
@@ -65,13 +66,17 @@ end
 
 -- How many times its real thickness, `thick` studs, to draw the food where a stud covers `perStud` px of a view
 -- `viewY` px high.
-function ShotLook.fat(look: Look, thick: number, perStud: number, viewY: number, own: boolean): number
+function ShotLook.fat(look: Look, thick: number, perStud: number, viewY: number, own: boolean, _grow: number?): number
 	local px = thick * perStud
 	local least = look.share * viewY
 	if own then
 		least = math.min(least, ShotLook.OWN_LEAST * perStud)
 	end
 	return math.min(math.max(px, least), ShotLook.MOST * viewY) / px
+end
+
+function ShotLook.short(long: number, _perStud: number, _viewY: number): number
+	return long
 end
 
 -- nil once it is gone. `still`: Reduced Motion, no bounce.
