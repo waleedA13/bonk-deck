@@ -38,12 +38,12 @@ local INK = UiStyle.Colors.Ink
 local UP = Vector3.yAxis
 local SIDES: { [string]: number } = table.freeze({ Left = -1, Right = 1 }) -- of the wedge
 local FLOOR_STUDS = 0.2 -- over the floor: a map's flat marks (paving, stones) are up to 0.16 high (HANDOFF §6)
+local LAYER_STUDS = 0.02 -- one flat shape over the next: closer together, they flicker
 
 BackyardFx.FOLDER_NAME = "BackyardFx"
 BackyardFx.HURT = UiStyle.World.BerryMilk
 BackyardFx.PUSH = UiStyle.World.SkyTable
 BackyardFx.ON_TOP = true -- rims, band and lines: a bench or a bush must not hide a warning
-BackyardFx.PAINT_TRANSPARENCY = 0.15 -- the floor's colour
 BackyardFx.RIM = 0.4 -- studs, inside the server's edge
 BackyardFx.BAND = 0.7 -- solid blue inside the sprinkler's rim: see-through blue turns green on grass
 BackyardFx.LINE = 0.3
@@ -143,6 +143,11 @@ local function adorn(rig: Rig, class: string, name: string, layer: number, color
 	return shape
 end
 
+-- How tall a flat shape of `layer` is, and its middle. Each stands on the floor, so the ink's side hides the paint under it.
+local function slab(layer: number): (number, number)
+	return (layer + 1) * LAYER_STUDS, FLOOR_STUDS + layer * LAYER_STUDS / 2
+end
+
 -- A flat disc, ring or sector on the rig's floor, `inner` to `outer` studs out: a solid line `onTop`, or floor colour.
 -- `from` and `to` are degrees to the right of the rig's front.
 local function flat(
@@ -157,12 +162,12 @@ local function flat(
 	to: number?
 )
 	local s = adorn(rig, "CylinderHandleAdornment", name, layer, color, onTop)
-	s.Height = 0.02
+	local tall, middle = slab(layer)
+	s.Height = tall
 	s.Radius = math.max(outer, 0.05)
 	s.InnerRadius = math.clamp(inner, 0, s.Radius)
-	s.Transparency = if onTop then 0 else BackyardFx.PAINT_TRANSPARENCY
 	s.Angle = if from and to then to - from else 360
-	s.CFrame = CFrame.new(0, FLOOR_STUDS + layer * 0.02, 0)
+	s.CFrame = CFrame.new(0, middle, 0)
 		* CFrame.Angles(0, if to then -math.rad(to) else 0, 0)
 		* CFrame.Angles(-math.pi / 2, 0, 0)
 		* CFrame.Angles(0, 0, math.pi / 2)
@@ -181,9 +186,9 @@ local function bar(
 	aside: number -- studs to the right
 )
 	local s = adorn(rig, "BoxHandleAdornment", name, layer, color, true)
-	s.Size = Vector3.new(width, 0.02, math.max(far - near, 0.05))
-	s.CFrame = CFrame.Angles(0, -math.rad(degrees), 0)
-		* CFrame.new(aside, FLOOR_STUDS + layer * 0.02, -(near + far) / 2)
+	local tall, middle = slab(layer)
+	s.Size = Vector3.new(width, tall, math.max(far - near, 0.05))
+	s.CFrame = CFrame.Angles(0, -math.rad(degrees), 0) * CFrame.new(aside, middle, -(near + far) / 2)
 end
 
 -- A standing ring whose foot is `up` studs over the floor: a flat-coloured wall between an ink foot and a `cap`. It ends
@@ -397,13 +402,15 @@ function BackyardFx.onTrampoline(payload: Types.TrampolineBouncedPayload, now: n
 			clearFloor(rig)
 			if t < at then
 				local left = radius * (1 - BackyardFxModel.progress(from, at, t))
-				flat(rig, "Rim", 1, INK, true, radius, radius - BackyardFx.RIM)
 				flat(rig, "Line", 2, WHITE, true, left, left - BackyardFx.LINE)
 			end
 			local since = t - (if t < at then thrown else at)
 			local flash = since >= 0 and since < BackyardFxModel.FLASH_SECONDS
 			if flash then
 				flat(rig, "Flash", 0, WHITE, false, radius, 0)
+			end
+			if flash or t < at then
+				flat(rig, "Rim", 1, INK, true, radius, radius - BackyardFx.RIM)
 			end
 			for i = 1, hoops do
 				local up, share, tall = BackyardFxModel.hoop(i, Config.Trampoline.Rise, since)
