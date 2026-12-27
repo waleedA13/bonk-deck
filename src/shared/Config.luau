@@ -214,7 +214,9 @@ local Config = table.freeze({
 	-- 2026-12-24). None does damage. All starting values for the first playtest (#26). Read by server/Interactives
 	-- (KitchenRules, KitchenService) and the plate by every client (PlateController).
 	SpinningPlate = table.freeze({
-		DegreesPerSecond = 24, -- 4 turns a minute: 5.2 studs a second at the rim, about a third of walk speed
+		-- 4 turns a minute: 5.2 studs a second at the rim, about a third of walk speed. Negative is clockwise seen from
+		-- above, the way the arrows painted on the plate point (waleedA13, 2026-12-26).
+		DegreesPerSecond = -24,
 	}),
 	Toaster = table.freeze({
 		TraySize = 8, -- studs: the tray is a square this wide round the `Plate` attachment
