@@ -60,6 +60,7 @@ end
 
 type Slot = {
 	gui: BillboardGui,
+	spot: Attachment, -- where the head was last seen
 	number: TextLabel,
 	numberScale: UIScale,
 	numberStroke: UIStroke,
@@ -75,7 +76,9 @@ local folder: Folder? = nil
 local function newSlot(parent: Folder, i: number): Slot
 	local gui = Instance.new("BillboardGui")
 	gui.Name = `Headshot{i}`
-	gui.AlwaysOnTop = false
+	-- In the world, the held gun and any cover beside the target hid the number. It stops where the head was last seen, so
+	-- it gives nobody behind solid cover away. (Studio's captures leave out what is drawn on top.)
+	gui.AlwaysOnTop = true
 	gui.LightInfluence = 0
 	gui.ClipsDescendants = false
 	gui.MaxDistance = HeadshotFx.MAX_DISTANCE
@@ -99,9 +102,15 @@ local function newSlot(parent: Folder, i: number): Slot
 	numberScale.Parent = number
 	number.Parent = gui
 
+	local spot = Instance.new("Attachment")
+	spot.Name = `HeadshotSpot{i}`
+	spot.Parent = Workspace.Terrain
+	gui.Adornee = spot
+
 	gui.Parent = parent
 	return {
 		gui = gui,
+		spot = spot,
 		number = number,
 		numberScale = numberScale,
 		numberStroke = stroke,
@@ -166,8 +175,6 @@ end
 
 -- Whether the head shouldn't be decorated: the camera is inside it (you are spectating that player, so the effect
 -- would sit in your face), or anything solid but a fighter stands in between.
--- shortcut: checked at the hit only, so a target who ducks after it keeps the number for up to LIFE; check again
--- while it shows if players use that.
 local function hidden(camera: Camera, head: BasePart, character: Model): boolean
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
@@ -191,8 +198,18 @@ end
 
 local S, D = Enum.EasingStyle, Enum.EasingDirection
 
+-- Where the number stands: how many px right of the head's middle it starts, and how many text heights below that middle
+-- it settles. `head`: the head's width and `reach`: the longest spark's, in px. `wide`: the sparks fly out to the sides
+-- (short screens). It starts past them there, under the player row and over the held gun.
+function HeadshotFx.numberSpot(head: number, reach: number, wide: boolean): (number, number)
+	local edge = math.max(head / 2, 26)
+	if wide then
+		return math.max(edge, reach) + 8, 0.4
+	end
+	return edge + 8, 0
+end
+
 -- Pops `number`, the shooter's damage text, just right of `character`'s Head. Returns whether it shows.
--- shortcut: on a short screen the wide sparks' right wing crosses it for 0.17 s, move it once the server sends `damage`.
 function HeadshotFx.number(character: Model, number: string): boolean
 	local head = character:FindFirstChild("Head")
 	local camera = Workspace.CurrentCamera
@@ -231,11 +248,14 @@ function HeadshotFx.number(character: Model, number: string): boolean
 		+ 4
 	label.Size = UDim2.fromOffset(width, size + 2 * stroke)
 	-- Clear of the drawn head (after any Melon Head growth) and of the X on it, also at the number's biggest pop.
-	local x = math.max(head.Size.X / 2 * perStud, 26) + 8 + 1.12 * width / 2
+	local height = camera.ViewportSize.Y
+	local reach = HeadshotFx.sparkScale(height, depth, camera.FieldOfView, true) * CombatFx.SPARK_REACH * perStud
+	local wide = not still and height < HeadshotFx.SHORT_SCREEN
+	local start, low = HeadshotFx.numberSpot(head.Size.X * perStud, reach, wide)
+	local x = start + 1.12 * width / 2
 	local function at(y: number): UDim2
-		return UDim2.new(0.5, x, 0.5, y * size)
+		return UDim2.new(0.5, x, 0.5, (y + low) * size)
 	end
-	slot.gui.Adornee = head
 	slot.gui.Size = UDim2.fromOffset(2 * (x + width), 4 * size)
 
 	if still then
@@ -262,7 +282,14 @@ function HeadshotFx.number(character: Model, number: string): boolean
 		{ at = 0.5, length = 0.16, style = S.Quad, direction = D.In, goal = { Transparency = 1 } },
 	})
 
+	slot.spot.WorldPosition = head.Position
 	slot.gui.Enabled = true
+	task.spawn(function()
+		while slot.token == token and slot.gui.Enabled and not hidden(camera, head, character) do
+			slot.spot.WorldPosition = head.Position
+			task.wait()
+		end
+	end)
 	task.delay(HeadshotFx.LIFE, function()
 		if slot.token == token then
 			slot.gui.Enabled = false
@@ -295,6 +322,10 @@ function HeadshotFx.reset()
 		f:Destroy()
 	end
 	folder = nil
+	for _, slot in slots do
+		slot.token += 1 -- ends its loop
+		slot.spot:Destroy()
+	end
 	table.clear(slots)
 end
 
