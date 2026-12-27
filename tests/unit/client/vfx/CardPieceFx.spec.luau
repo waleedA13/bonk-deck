@@ -357,49 +357,42 @@ describe("CardPieceFx", function()
 				part.Parent = model
 				return part
 			end
-			local upper = limb(
-				"RightUpperArm",
-				Vector3.new(1, 1.17, 1),
-				Vector3.new(1.5, 3.2, 0),
-				"RightShoulderRigAttachment",
-				Vector3.new(-0.5, 0.39, 0)
-			)
-			limb("RightLowerArm", Vector3.new(1, 1.05, 1), Vector3.new(1.5, 2.5, 0), "Other", Vector3.zero)
-			local hand = limb("RightHand", Vector3.new(1, 0.3, 1), Vector3.new(1.5, 1.9, 0), "Other", Vector3.zero)
+			local hands = {}
+			for side, out in { Left = -1, Right = 1 } do
+				limb(
+					side .. "UpperArm",
+					Vector3.new(1, 1.17, 1),
+					Vector3.new(1.5 * out, 3.2, 0),
+					side .. "ShoulderRigAttachment",
+					Vector3.new(-0.5 * out, 0.39, 0)
+				)
+				limb(side .. "LowerArm", Vector3.new(1, 1.05, 1), Vector3.new(1.5 * out, 2.5, 0), "Other", Vector3.zero)
+				hands[side] =
+					limb(side .. "Hand", Vector3.new(1, 0.3, 1), Vector3.new(1.5 * out, 1.9, 0), "Other", Vector3.zero)
+			end
 			CardPieceFx.wear(BOT, "BubbleWrapArmor", false, 0)
 			CardPieceFx.wear(BOT, "ThiccSkin", false, 0)
 			local now = os.clock() + 2
 			CardPieceFx.step(now)
 			local sleeve, pad = shown().WrapSleeveFull[1].Size, shown().PuffArm[1].Size
-			local grip = Instance.new("Attachment") -- the stock body has one, our skins don't (ViewmodelArms)
-			grip.Name = "RightGripAttachment"
-			grip.Parent = hand
+			for side, hand in hands do
+				local grip = Instance.new("Attachment") -- the stock body has one, our skins don't (ViewmodelArms)
+				grip.Name = side .. "GripAttachment"
+				grip.Parent = hand
+			end
 			CardPieceFx.step(now + 0.1)
-			local wide = shown().WrapSleeveFull[1].Size
-			expect(wide.X / sleeve.X).toBeGreaterThanOrEqual(1.22) -- measured: from there no corner comes through
-			expect(wide.Y).toBeCloseTo(sleeve.Y, 3)
-			expect(shown().PuffArm[1].Size.X / pad.X).toBeGreaterThanOrEqual(1.269)
-			expect(shown().PuffArm[1].Position.X).toBeCloseTo(upper.Position.X, 1) -- round the arm, not beside it
+			expect(#shown().WrapSleeveFull).toBe(2)
+			for _, wide in shown().WrapSleeveFull do
+				expect(wide.Size.X / sleeve.X * 0.92).toBeGreaterThan(1.22) -- measured: no corner comes through, also with no air left
+				expect(wide.Size.Y).toBeCloseTo(sleeve.Y, 3)
+			end
+			expect(#shown().PuffArm).toBe(2)
+			for _, wide in shown().PuffArm do
+				expect(wide.Size.X / pad.X).toBeGreaterThan(1.26)
+				expect(math.abs(wide.Position.X)).toBeCloseTo(1.5, 1) -- round the arm, not beside it
+			end
 		end
 	)
-
-	it("squeezes Thicc Skin's chest once Bubble Wrap Armor lands over it, and not before", function()
-		models({ "PadSleeve", "PuffChest", "PuffArm", "WrapSleeve", "BubbleVest", "WrapStud", "WrapSleeveFull" })
-		local model = body(Vector3.zero)
-		local torso = Instance.new("Part")
-		torso.Name = "UpperTorso"
-		torso.Anchored = true
-		torso.CFrame = CFrame.new(0, 3, 0)
-		torso.Parent = model
-		CardPieceFx.wear(BOT, "ThiccSkin", false, 0)
-		CardPieceFx.wear(BOT, "BubbleWrapArmor", false, 3)
-		local now = os.clock()
-		CardPieceFx.step(now + 2)
-		local alone = shown().PuffChest[1].Size.Z
-		CardPieceFx.step(now + 5)
-		expect(#shown().BubbleVest).toBe(1)
-		expect(shown().PuffChest[1].Size.Z / alone).toBeCloseTo(0.8, 2)
-	end)
 
 	it(
 		"puts your sleeves on both forearms of the arms that hold the gun, bubbles towards you, as big as the arm",

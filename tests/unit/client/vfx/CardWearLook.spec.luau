@@ -386,6 +386,17 @@ describe("CardWearLook", function()
 		for _, did in { 0.02, 0.09, 0.12 } do -- the two that popped before stay flat through the next hit
 			expect(flat(2, did, 2)).toBe(if did < 0.05 then 4 else 8)
 		end
+		local list = CardWearLook.pieces("BubbleWrapArmor", state({ left = 4, by = 1 }))
+		for i, piece in list do -- the back's bubble is its front one's twin
+			if piece.name == "WrapStud" and piece.az < 0 then
+				local twin = list[i + 1]
+				expect(twin.az).toBeCloseTo(-piece.az)
+				for _, same in { "ax", "ay", "sx" } do
+					expect((twin :: any)[same]).toBe((piece :: any)[same])
+				end
+				expect(twin.color).toBe(piece.color)
+			end
+		end
 		expect(sleeve(3).sx).toBeLessThan(sleeve(6).sx)
 		expect(sleeve(0).sx / sleeve(6).sx).toBeGreaterThan(0.9) -- thinner, and the arm would come through
 		expect(sleeve(0).color).toBe(CardWearLook.POPPED)

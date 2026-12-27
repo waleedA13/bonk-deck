@@ -177,8 +177,8 @@ local function stand(root: BasePart): (CFrame, number)
 end
 
 -- Roblox's own body, which every bot wears (BotBody): its arms are square, so what fits round a skin's arm must be this
--- much wider there or the corners come through. Only its hands have a grip attachment (ViewmodelArms).
-local SQUARE_ARM, SQUARE_SHOULDER = 1.22, 1.27
+-- much wider there or the corners come through (the sleeve also with all its air out, 0.92). Only its hands have a grip attachment (ViewmodelArms).
+local SQUARE_ARM, SQUARE_SHOULDER = 1.33, 1.27
 local function square(arm: BasePart, side: string): boolean
 	local hand = arm.Parent and arm.Parent:FindFirstChild(side .. "Hand")
 	return hand ~= nil and hand:FindFirstChild(side .. "GripAttachment") ~= nil
@@ -240,7 +240,7 @@ local function bodyPlace(character: Model, name: string, eye: Vector3?): (CFrame
 	return part.CFrame, part.Size / 2
 end
 
--- A body's places this frame: a vest has 7 pieces on one chest
+-- A body's places this frame: a vest has 13 pieces on one chest
 type Places = { [string]: { base: CFrame?, half: Vector3, wide: number } }
 
 local function drawWorn(
