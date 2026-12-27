@@ -227,11 +227,13 @@ end)
 
 describe("ViewmodelMath.boosted", function()
 	it("is only the last shot of a weapon that does more with it (Vee)", function()
-		expect(ViewmodelMath.boosted(1, 2)).toBe(true)
-		expect(ViewmodelMath.boosted(1, 1)).toBe(false)
-		expect(ViewmodelMath.boosted(2, 2)).toBe(false)
-		expect(ViewmodelMath.boosted(nil, 2)).toBe(false)
-		expect(ViewmodelMath.boosted("1", 2)).toBe(false)
+		expect(ViewmodelMath.boosted(1, 2, 0)).toBe(true)
+		expect(ViewmodelMath.boosted(1, 1, 0)).toBe(false)
+		expect(ViewmodelMath.boosted(2, 2, 0)).toBe(false)
+		expect(ViewmodelMath.boosted(nil, 2, 0)).toBe(false)
+		expect(ViewmodelMath.boosted("1", 2, 0)).toBe(false)
+		expect(ViewmodelMath.boosted(1, 2, nil)).toBe(true)
+		expect(ViewmodelMath.boosted(1, 2, 1700000000)).toBe(false) -- #351: a reload started with one shot left
 	end)
 end)
 

@@ -1,5 +1,5 @@
 --!strict
--- The vote for the next map (#128). The round loop opens it when the match end screen starts (`open`); at the start
+-- The vote for the next map (#128). The round loop opens it when the awards end (#25, `open`); at the start
 -- of the Intermission `loadNext` closes it, has MapService.loadForMatch load the winner and announces the map that
 -- actually loaded (a winner taken out of storage meanwhile loses to the rotation's pick). Two maps from the
 -- rotation (MapService.offer); most votes wins, a tie or no votes plays the rotation's pick, and the first match on
@@ -68,7 +68,12 @@ function MapVoteService.openPayload(): Types.MapVoteOpenPayload?
 	return { choices = table.clone(choices), endsAt = v.endsAt, counts = MapVote.counts(v) }
 end
 
--- Opens the vote until `endsAt` (the match end screen's end, on the synced clock). False when there are fewer than
+-- Whether there are two maps to vote on. Opens nothing; `open` then offers the same two.
+function MapVoteService.canOpen(): boolean
+	return (MapService.offer()) ~= nil
+end
+
+-- Opens the vote until `endsAt` (the match end's own end, on the synced clock). False when there are fewer than
 -- two maps. Opening again while it is open changes nothing.
 function MapVoteService.open(endsAt: number): boolean
 	if vote then
