@@ -596,7 +596,7 @@ end
 -- swap or the scope cuts the play short, and none plays while the weapon is hidden (draft, knocked out): the
 -- "card" socket is nil then, so play the art without the hand.
 -- Returns the timeline in seconds into the play; `cardTime()` right after the call says where the play starts (zero
--- unless a card was already up). CardFx starts its frames at `pocket`, its card's own frames at `activate`.
+-- unless a card was already up). CardFx times its card from `activate`, and from `activate` + SLAM.hit for one that slams.
 function Viewmodel.playCard(cardId: string): typeof(ViewmodelCard.TIMES)
 	-- A card played during another one carries on from where the hand is (ViewmodelCard.replayFrom), and what the
 	-- jump drops from the old card's move fades out (ViewmodelCard.jump).
@@ -745,6 +745,8 @@ function Viewmodel.start(dodged: RemoteEvent)
 	--   Camera + 2   DodgeLean's camera roll (BonkDodgeRoll)
 	--   Camera + 3   HitFeedback's shake roll (BonkHitShake)
 	--   Camera + 4   this viewmodel (reads the camera, moves only the gun)
+	--   Camera + 5   CardFx's card in the hand (calls the hit off when a swap or the scope takes the card away)
+	--   Camera + 6   CardPieceFx and CardGunFx (draw on the gun and the hand, after that)
 	--   Camera + 10  the menus' free mouse (MouseBehavior and MouseIconEnabled, no camera)
 	--   Input + 1    TouchControls' jump button (no camera)
 	-- RenderStepped listeners (BlasterController, ShotVisuals, Knockout, CardIcons and others) are not ordered
