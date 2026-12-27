@@ -524,13 +524,33 @@ describe("ProjectileSim.trace: a shot that turns off walls (#206)", function()
 
 	it("comes back out of a corner and never ends up inside a wall", function()
 		local corner = walls({ FRONT, wallAt(Vector3.new(5, 0, 0), Vector3.new(-1, 0, 0)) })
-		local result = ProjectileSim.trace(aimed(Vector3.zero, Vector3.new(5, 0, -20)), corner, {}, 2)
+		local s = aimed(Vector3.zero, Vector3.new(5, 0, -20))
+		local result = ProjectileSim.trace(s, corner, {}, 2)
 		local bounces = bouncesOf(result, 2)
 		expect(near(bounces[2].direction, Vector3.new(-5, 0, 20).Unit)).toBe(true)
 		for _, bounce in bounces do
 			expect(bounce.position.X <= 4.5 and bounce.position.Z >= -19.5).toBe(true)
 		end
 		expect(result.kind).toBe("Expired")
+		expect(flown(s, result)).toBeCloseTo(RANGE, 3) -- both turns counted
+	end)
+
+	it("leaves the shot it was given as it was, for the damage distance and the flinch", function()
+		local s = shot()
+		bouncesOf(ProjectileSim.trace(s, FRONT, {}, 1), 1)
+		expect(near(s.origin, Vector3.zero)).toBe(true)
+		expect(near(s.direction, -TOWARDS)).toBe(true)
+		expect(s.maxRange).toBe(RANGE)
+	end)
+
+	it("ends at a wall when the cast doesn't say where it touched", function()
+		local function noMark(from: Vector3, displacement: Vector3, radius: number): (Vector3?, Vector3?, Vector3?)
+			local at, normal = FRONT(from, displacement, radius)
+			return at, normal, nil
+		end
+		local result = ProjectileSim.trace(shot(), noMark, {}, 1)
+		expect(result.kind).toBe("Wall")
+		expect(result.bounces).toBeNil()
 	end)
 
 	it("ends at a surface it isn't flying into, where a turn would send it on into the wall", function()
