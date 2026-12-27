@@ -1,7 +1,7 @@
 --!strict
 -- Shared constants used by both server and client. Frozen: nothing changes them at runtime.
 -- Round timing and draft rules come from the plan (vault Ideas/Bonk Deck Merged Plan.md, "Match format").
--- Timings the plan doesn't give (intermission, match end screen) and the storm's size and damage were added by #13:
+-- Timings the plan doesn't give (intermission, map vote) and the storm's size and damage were added by #13:
 -- those are PLACEHOLDERS for the first playtest and the balance pass (#26), not design.
 -- Spec: tests/unit/shared/Config.spec.luau
 
