@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local AimedCurses = require(ServerScriptService.Server.Combat.AimedCurses)
 local Cards = require(ReplicatedStorage.Shared.Cards)
 local CardBuild = require(ServerScriptService.Server.Cards.CardBuild)
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -18,7 +19,7 @@ local expect = JestGlobals.expect
 local beforeEach = JestGlobals.beforeEach
 local afterEach = JestGlobals.afterEach
 
-local ME, OTHER = 1, 2
+local ME, OTHER, THIRD, BOT, JOINER = 1, 2, 3, -4, 5
 
 local clock = 100
 local enabled = true
@@ -36,6 +37,22 @@ local request = 0 -- the client numbers its requests
 local fakeCards: { [string]: Cards.Card } = {} -- cards the catalog doesn't have
 local cleared = 0 -- kept card weapons taken away
 local counted: { number } = {} -- plays counted for the match summary (#25)
+local blocked: any = nil -- what the range and sight check answers (#106)
+local roundLeft = 60 -- seconds until the round's end time
+local curses: { Types.AimedCursePayload } = {} -- AimedCurse for everyone
+local cursesToOne: { { to: number, payload: Types.AimedCursePayload } } = {}
+local refreshed: { number } = {} -- whose reload time combat published again
+
+-- Started once, as on a server, with the player events in the specs' hands.
+local handlers: { [string]: (player: any) -> () } = {}
+local function signal(name: string): any
+	return {
+		Connect = function(_self: any, handler: (player: any) -> ())
+			handlers[name] = handler
+		end,
+	}
+end
+HandService.start({ PlayerAdded = signal("added"), PlayerRemoving = signal("removing") })
 
 local function player(id: number): any
 	return { UserId = id }
@@ -62,12 +79,36 @@ local function play(id: number, cardId: string, same: boolean?): (boolean, strin
 	return ask(id, { cardId = cardId, request = request }, same)
 end
 
+local function throw(id: number, cardId: string, target: any, same: boolean?): (boolean, string?)
+	request += 1
+	return ask(id, { cardId = cardId, request = request, target = target }, same)
+end
+
+-- What everyone heard last about the Curse on `id`.
+local function lastCurse(id: number): Types.AimedCursePayload?
+	for i = #curses, 1, -1 do
+		if curses[i].target == id then
+			return curses[i]
+		end
+	end
+	return nil
+end
+
 beforeEach(function()
+	AimedCurses.clear() -- what a failed spec left behind
 	clock += 100
 	enabled = true
+	blocked, roundLeft = nil, 60
 	request, cleared = 0, 0
-	inRound, alive = { [ME] = true, [OTHER] = true }, { [ME] = true, [OTHER] = true }
-	for _, list in { fakeCards, held, behind, levels, builds, states, plays, order, counted, toOne } :: { any } do
+	inRound, alive = {}, {}
+	for _, id in { ME, OTHER, THIRD, BOT } do
+		inRound[id], alive[id] = true, true
+	end
+	local lists: { any } = { fakeCards, held, behind, levels, builds, states, plays, order, counted, toOne }
+	for _, list in lists do
+		table.clear(list)
+	end
+	for _, list in { curses, cursesToOne, refreshed } :: { any } do
 		table.clear(list)
 	end
 	HandService.use({
@@ -118,14 +159,34 @@ beforeEach(function()
 		countPlay = function(id)
 			table.insert(counted, id)
 		end,
+		throwCheck = function(from, to, now)
+			expect(now).toBe(clock)
+			expect(from).never.toBe(to)
+			return blocked
+		end,
+		roundEndsAt = function()
+			return clock + roundLeft
+		end,
+		refreshHeld = function(id)
+			table.insert(refreshed, id)
+		end,
+		sendCurse = function(payload, to)
+			if to then
+				table.insert(cursesToOne, { to = to, payload = payload })
+			else
+				table.insert(curses, payload)
+			end
+		end,
 		log = function() end,
 	})
 end)
 
 afterEach(function()
-	HandService.forget(ME)
-	HandService.forget(OTHER)
+	for _, id in { ME, OTHER, THIRD, BOT } do
+		HandService.forget(id)
+	end
 	expect(HandService.trackedCount()).toBe(0)
+	expect(AimedCurses.targets()).toEqual({})
 end)
 
 describe("HandService hands", function()
@@ -239,9 +300,12 @@ describe("HandService refusals: the card stays and nothing else happens", functi
 		local answers = if reason == "BadPayload" then nil else payload.request
 		HandService.give(ME, hand({ "ButterFingers", "ChickenBlaster", "Zoomies" }, "HotSpring"))
 		table.clear(states)
+		table.clear(curses)
 		expect({ ask(ME, payload) } :: { any }).toEqual({ false, reason } :: { any })
 		expect(#builds).toBe(0)
 		expect(#plays).toBe(0)
+		expect(#curses).toBe(0)
+		expect(#counted).toBe(0)
 		expect(#states).toBe(1) -- the client took the card out of its bar already, so it hears what it holds
 		expect(states[1]).toEqual({
 			id = ME,
@@ -268,7 +332,6 @@ describe("HandService refusals: the card stays and nothing else happens", functi
 			{ cardId = 5, request = 1 },
 			{ cardId = 0 / 0, request = 1 },
 			{ cardId = { "Zoomies" }, request = 1 },
-			{ cardId = "Zoomies", request = 1, target = OTHER },
 			{ cardId = "Zoomies", request = 1, playerId = OTHER },
 			{ cardId = string.rep("Z", 65), request = 1 },
 			{ cardId = string.rep("Z", 200000), request = 1 },
@@ -283,6 +346,15 @@ describe("HandService refusals: the card stays and nothing else happens", functi
 			{ cardId = "Zoomies", request = math.huge },
 			{ cardId = "Zoomies", request = 2 ^ 31 },
 			{ cardId = "Zoomies", request = { 1 } },
+			-- the target: a whole number a UserId or a bot's id can be
+			{ cardId = "ButterFingers", request = 1, target = 0 / 0 },
+			{ cardId = "ButterFingers", request = 1, target = math.huge },
+			{ cardId = "ButterFingers", request = 1, target = -math.huge },
+			{ cardId = "ButterFingers", request = 1, target = 1.5 },
+			{ cardId = "ButterFingers", request = 1, target = "2" },
+			{ cardId = "ButterFingers", request = 1, target = {} },
+			{ cardId = "ButterFingers", request = 1, target = 2 ^ 53 + 2 },
+			{ cardId = "ButterFingers", request = 1, target = -2 ^ 53 - 2 },
 			setmetatable({}, {
 				__index = function()
 					error("a metamethod ran")
@@ -315,8 +387,38 @@ describe("HandService refusals: the card stays and nothing else happens", functi
 		refused({ cardId = "Zoomies", request = 7 }, "NotAlive")
 	end)
 
-	it("a Curse, until #106 gives it a target", function()
-		refused({ cardId = "ButterFingers", request = 7 }, "NeedsTarget")
+	it("a Curse with no target, or at someone it can't land on, for the first reason that fits (#106)", function()
+		local function at(target: number?, reason: string)
+			refused({ cardId = "ButterFingers", request = 7, target = target }, reason)
+		end
+		for _ = 1, 2 do
+			AimedCurses.land(OTHER, Cards.get("SauceTrail") :: Cards.Card, THIRD, clock, clock + 60)
+		end
+		inRound[OTHER], alive[OTHER], blocked = nil, nil, "TooFar"
+		at(nil, "NeedsTarget")
+		at(ME, "BadTarget")
+		at(OTHER, "BadTarget")
+		inRound[OTHER] = true
+		at(OTHER, "TargetDown")
+		alive[OTHER] = true
+		at(OTHER, "Immune")
+		AimedCurses.clear()
+		at(OTHER, "TooFar")
+		blocked = "NoSight"
+		at(OTHER, "NoSight")
+		expect(AimedCurses.targets()).toEqual({})
+	end)
+
+	it("a Curse once the round's time is up, though the next phase hasn't started yet (#106)", function()
+		roundLeft = 0
+		refused({ cardId = "ButterFingers", request = 7, target = OTHER }, "NotInRound")
+		expect(AimedCurses.targets()).toEqual({})
+	end)
+
+	it("an Upgrade with a target, whoever it is (#106)", function()
+		refused({ cardId = "Zoomies", request = 7, target = OTHER }, "BadTarget")
+		refused({ cardId = "Zoomies", request = 7, target = ME }, "BadTarget")
+		refused({ cardId = "HotSpring", request = 7, target = OTHER }, "BadTarget")
 	end)
 
 	it("a weapon card for the weapon already held (#177)", function()
@@ -357,6 +459,123 @@ describe("HandService refusals: the card stays and nothing else happens", functi
 	it("a player with no hand: no reply either", function()
 		expect({ play(ME, "Zoomies") } :: { any }).toEqual({ false, "NotHeld" } :: { any })
 		expect(#states).toBe(0)
+	end)
+end)
+
+describe("HandService throwing a Curse (#106)", function()
+	it("throws a Curse: it leaves the hand, stays out of the thrower's build, everyone hears it", function()
+		HandService.give(ME, hand({ "SauceTrail", "Zoomies" }))
+		expect((throw(ME, "SauceTrail", OTHER))).toBe(true)
+		expect(#builds).toBe(0)
+		expect(lastState()).toEqual({ cards = { "Zoomies" }, answers = request })
+		expect(plays).toEqual({ { playerId = ME, cardId = "SauceTrail" } })
+		expect(counted).toEqual({ ME })
+		expect(refreshed).toEqual({ OTHER })
+		expect(curses).toEqual({
+			{ target = OTHER, cardId = "SauceTrail", endsAt = clock + 10, by = ME, immune = false },
+		})
+		expect((play(ME, "Zoomies"))).toBe(true) -- a Curse in the build would throw here
+		expect(CardBuild.stat(builds[1].build, "MoveSpeed", 16)).toBeCloseTo(19.2, 5)
+	end)
+
+	it("says which running Curse a throw replaced", function()
+		HandService.give(ME, hand({ "SauceTrail", "ButterFingers" }))
+		throw(ME, "SauceTrail", OTHER)
+		throw(ME, "ButterFingers", OTHER)
+		expect(curses[2]).toEqual({
+			target = OTHER,
+			cardId = "ButterFingers",
+			endsAt = clock + 60,
+			usesLeft = 2,
+			by = ME,
+			replaced = "SauceTrail",
+			immune = true,
+		})
+	end)
+
+	it("lands the 2nd and refuses the 3rd in a round, and takes them again next round", function()
+		HandService.give(ME, hand(table.create(4, "SauceTrail")))
+		expect((throw(ME, "SauceTrail", OTHER))).toBe(true)
+		expect((throw(ME, "SauceTrail", OTHER))).toBe(true)
+		expect({ throw(ME, "SauceTrail", OTHER) } :: { any }).toEqual({ false, "Immune" } :: { any })
+		expect((throw(ME, "SauceTrail", THIRD))).toBe(true)
+		HandService.endRound()
+		HandService.give(ME, hand({ "SauceTrail" }))
+		expect((throw(ME, "SauceTrail", OTHER))).toBe(true)
+	end)
+
+	it("two throws in one frame at a player with 1 this round: one lands, the other keeps the card", function()
+		HandService.give(ME, hand({ "SauceTrail", "SauceTrail" }))
+		HandService.give(THIRD, hand({ "ButterFingers" }))
+		throw(ME, "SauceTrail", OTHER)
+		expect((throw(ME, "SauceTrail", OTHER))).toBe(true)
+		expect({ throw(THIRD, "ButterFingers", OTHER, true) } :: { any }).toEqual({ false, "Immune" } :: { any })
+		expect((HandService.handOf(THIRD) :: HandRules.Hand).cards).toEqual({ "ButterFingers" })
+		expect(AimedCurses.running(OTHER, clock)).toBe("SauceTrail")
+	end)
+
+	it("a leaver's bot stays cursed and keeps the count", function()
+		HandService.give(ME, hand({ "ButterFingers", "SauceTrail", "SauceTrail" }))
+		HandService.give(OTHER, hand({}))
+		throw(ME, "ButterFingers", OTHER)
+		table.clear(curses)
+		HandService.adopt(OTHER, BOT)
+		HandService.forget(OTHER)
+		expect(curses).toEqual({
+			{ target = OTHER, immune = false },
+			{ target = BOT, cardId = "ButterFingers", endsAt = clock + 60, usesLeft = 2, immune = false },
+		})
+		expect((throw(ME, "SauceTrail", BOT))).toBe(true)
+		expect({ throw(ME, "SauceTrail", BOT) } :: { any }).toEqual({ false, "Immune" } :: { any })
+	end)
+
+	it("tells a joining player, and only them, about every cursed or immune player", function()
+		HandService.give(ME, hand({ "SauceTrail", "SauceTrail", "SauceTrail", "ButterFingers" }))
+		throw(ME, "SauceTrail", BOT)
+		throw(ME, "SauceTrail", THIRD)
+		throw(ME, "SauceTrail", THIRD)
+		clock += 20 -- all three have run out
+		throw(ME, "ButterFingers", OTHER)
+		table.clear(curses)
+		HandService.join(JOINER)
+		expect(cursesToOne).toEqual({
+			{
+				to = JOINER,
+				payload = {
+					target = OTHER,
+					cardId = "ButterFingers",
+					endsAt = clock + 60,
+					usesLeft = 2,
+					immune = false,
+				},
+			},
+			{ to = JOINER, payload = { target = THIRD, immune = true } },
+		} :: { any })
+		expect(#curses).toBe(0)
+	end)
+
+	it("leaves no icon behind", function()
+		HandService.give(ME, hand({ "ButterFingers", "ButterFingers", "SauceTrail" }))
+		throw(ME, "ButterFingers", OTHER)
+		AimedCurses.spend(OTHER, "ReloadTime", clock)
+		expect(lastCurse(OTHER)).toEqual({
+			target = OTHER,
+			cardId = "ButterFingers",
+			endsAt = clock + 60,
+			usesLeft = 1,
+			immune = false,
+		})
+		AimedCurses.spend(OTHER, "ReloadTime", clock)
+		expect(lastCurse(OTHER)).toEqual({ target = OTHER, immune = false })
+
+		throw(ME, "ButterFingers", OTHER)
+		HandService.endRound()
+		expect(lastCurse(OTHER)).toEqual({ target = OTHER, immune = false })
+
+		throw(ME, "SauceTrail", OTHER)
+		expect((lastCurse(OTHER) :: any).cardId).toBe("SauceTrail")
+		HandService.forget(OTHER) -- left, and no bot took the slot
+		expect(lastCurse(OTHER)).toEqual({ target = OTHER, immune = false })
 	end)
 end)
 
@@ -572,15 +791,6 @@ end)
 
 describe("HandService.start", function()
 	it("forgets someone who leaves the server a step later, so a bot can take the hand first (#22)", function()
-		local handlers: { [string]: (player: any) -> () } = {}
-		local function signal(name: string): any
-			return {
-				Connect = function(_self: any, handler: (player: any) -> ())
-					handlers[name] = handler
-				end,
-			}
-		end
-		HandService.start({ PlayerAdded = signal("added"), PlayerRemoving = signal("removing") })
 		HandService.give(ME, hand({ "Zoomies" }))
 		HandService.give(OTHER, hand({ "BiggerMag" }))
 		handlers.removing({ UserId = ME })

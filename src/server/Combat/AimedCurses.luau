@@ -4,7 +4,8 @@
 -- Cards/Curse. The draft's Leader Curses (Cards/LeaderCurses) are kept apart and stay as they are.
 --   A new Curse takes the running one's place. After Config.Hands.CursesPerRound landed, the same card again
 --     included, the player is immune until the round ends; the last one still runs to its end.
---   Combat reads a cursed stat with `value` (spends nothing) and calls `spend` once per reload it starts.
+--   Combat reads a cursed stat with `value` (spends nothing) and calls `spend` once per reload it starts. It reads the
+--     head's size (Melon Head) with `headScale` for every pose it stores.
 --   Listeners hear every change except a Curse running out: clients have its `endsAt`.
 -- No services and no clock of its own: the caller passes server time. Nothing here yields.
 -- Spec: tests/unit/server/Combat/AimedCurses.spec.luau
@@ -73,6 +74,20 @@ end
 function AimedCurses.value(id: number, stat: CardTypes.StatName, value: number, now: number): number
 	local entry = entries[id]
 	return if entry then Curse.value(entry.curses, stat, value, now) else value
+end
+
+-- How many times as big `id`'s head is: 1, or more under Melon Head.
+function AimedCurses.headScale(id: number, now: number): number
+	local entry = entries[id]
+	if entry then
+		for _, curse in entry.curses do
+			local scale = curse.effect.headScale
+			if scale and Curse.isActive(curse, now) then
+				return scale
+			end
+		end
+	end
+	return 1
 end
 
 -- One real use of `stat` by `id` (a reload starting). Returns true when it spent a use of their Curse.

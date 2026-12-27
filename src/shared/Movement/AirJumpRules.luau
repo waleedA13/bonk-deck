@@ -91,17 +91,17 @@ function AirJumpRules.velocityFor(
 end
 
 -- One air jump press: spends an air jump and returns its upward speed, or nil (nothing spent) when it can't jump:
--- on the ground, spinning, none left, or too close to the cap. No takeoff seen yet: the flight starts here, and
--- later air jumps in it keep that takeoff.
+-- on the ground, `refused` (spinning, or on a toaster throw), none left, or too close to the cap. No takeoff seen
+-- yet: the flight starts here, and later air jumps in it keep that takeoff.
 function AirJumpRules.airJump(
 	state: State,
 	airborne: boolean,
-	spinning: boolean,
+	refused: boolean,
 	currentY: number,
 	jumpHeight: number,
 	gravity: number
 ): number?
-	if not airborne or spinning or state.left < 1 then
+	if not airborne or refused or state.left < 1 then
 		return nil
 	end
 	if state.takeoffY == nil then

@@ -133,6 +133,9 @@ describe("DataRuntime", function()
 			DataRuntime.matchStarted({ player })
 			DataRuntime.shotAccepted(player)
 			DataRuntime.damageDealt(player, 10)
+			DataRuntime.playPressed(player)
+			DataRuntime.cardPicked(player)
+			DataRuntime.knockout(player)
 			DataRuntime.roundFinished({ player })
 		end).never.toThrow()
 		expect((next(DataRuntime.matchFinished({ matchId = "m1", finishers = { player }, winner = player })))).toBe(nil)
@@ -164,17 +167,38 @@ describe("DataRuntime", function()
 		local a, b = fakePlayer(1), fakePlayer(2)
 		service:playerAdded(a)
 		service:playerAdded(b)
+		DataRuntime.playPressed(a)
+		expect(stepsOf(logged, a)).toEqual({ 1, 2 })
 		DataRuntime.matchStarted({ a, b })
 		shoot(a, 3)
 		DataRuntime.damageDealt(b, 20) -- b never fired an accepted shot but dealt damage, so b took part
 		DataRuntime.roundFinished({ a, b })
+		expect(stepsOf(logged, a)).toEqual({ 1, 2, 3, 4, 5 })
 		local granted = DataRuntime.matchFinished({ matchId = "m1", finishers = { a, b }, winner = a })
 		expect(granted[a].brainCells).toBe(50)
 		expect(granted[a].won).toBe(true)
 		expect(granted[b].brainCells).toBe(35)
-		expect(stepsOf(logged, a)).toEqual({ 1, 2, 3, 4, 5 })
-		expect(stepsOf(logged, b)).toEqual({ 1, 2 }) -- never fired, so steps 4 and 5 wait for step 3
+		expect(stepsOf(logged, a)).toEqual({ 1, 2, 3, 4, 5, 6 })
+		expect(stepsOf(logged, b)).toEqual({ 1, 2, 3 }) -- never fired, so the later steps wait for step 4
 		expect((DataRuntime.get(a) :: ProfileSchema.PlayerData).brainCells).toBe(50)
+	end)
+
+	it("counts a new player's first knockout and first card once each, outside the funnel (#331)", function()
+		local service, logged = setup()
+		local player = fakePlayer(1)
+		service:playerAdded(player)
+		for _ = 1, 2 do
+			DataRuntime.knockout(player)
+			DataRuntime.cardPicked(player)
+		end
+		local names = {}
+		for _, entry in logged do
+			if entry.kind == "custom" then
+				table.insert(names, entry.a)
+			end
+		end
+		expect(names).toEqual({ "FirstKnockout", "FirstCardPicked" })
+		expect(stepsOf(logged, player)).toEqual({ 1 })
 	end)
 
 	it("pays only players with activity counted from the server hooks", function()

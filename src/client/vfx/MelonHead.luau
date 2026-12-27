@@ -1,6 +1,6 @@
 --!strict
 -- Melon Head (#115): grows the drawn head of every fighter whose model carries the server's `HeadScale` attribute
--- (#114, CombatService.setHeadScale: 1 is normal, up to 2) and shrinks it back when the server sets 1 again, so the
+-- (#114, #106, CombatService.sample: 1 is normal, up to 2) and shrinks it back when the server sets 1 again, so the
 -- head players aim at is the head zone the server judges. It resizes the Head, its attachments and the hats on it;
 -- moving the neck attachment is what makes it grow up from the neck, like the server's zone. The Humanoid's own
 -- HeadScale value is no use here: a client can write it, but only the server's write resizes the body (Studio,
