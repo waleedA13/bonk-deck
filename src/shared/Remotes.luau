@@ -252,8 +252,9 @@ return table.freeze({
 
 	-- Client to server: (Types.PlayCardPayload). "I play this card from my hand." The server drops it while
 	-- Config.Hands.Enabled is false, rate limits it (Config.Hands.PlayRequestsPerSecond), parses it strictly (exactly
-	-- { cardId, request }), then checks that a round is running, the player is alive in it, the card is in their hand
-	-- and it would add something.
+	-- { cardId, request }, and `target` for a Curse), then checks that a round is running, the player is alive in it,
+	-- the card is in their hand and it would add something. A Curse's target (#106) must be someone else alive in the
+	-- round, not immune, in range and in sight.
 	PlayCard = remoteEvent("PlayCard"),
 
 	-- Server to ONE client: (Types.HandStatePayload). That player's whole hand after a deal, a play and a refused
@@ -266,4 +267,9 @@ return table.freeze({
 	-- It lasts until the round ends. Sent again under a bot's id when it takes the player's slot, and to a player who
 	-- joins the server for each card already played this round. Clients never fire it.
 	CardPlayed = remoteEvent("CardPlayed"),
+
+	-- Server to all clients: (Types.AimedCursePayload). The Curse running on one player and whether they are immune
+	-- (#106), after each change, and to a player who joins the server for everyone cursed or immune. Clients never
+	-- fire it.
+	AimedCurse = remoteEvent("AimedCurse"),
 })

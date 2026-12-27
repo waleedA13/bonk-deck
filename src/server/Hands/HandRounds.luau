@@ -16,7 +16,6 @@
 -- change mid-match changes the look only). It is kept through MENU and by a bot that takes the slot. A player whose
 -- save hasn't loaded by then has no known skin: the skin it loads with counts, not one picked after seeing that hand
 -- (hatimthegoat-ui), and the next deal brings the card.
--- Curses are left out of the deal until #106 gives them a target.
 -- Bots play every Upgrade they hold as they spawn (design note), one weapon card a round.
 -- Specs: tests/unit/server/Hands/HandRounds.spec.luau (fakes through `use`), tests/integration/HandMatch.spec.luau.
 
@@ -120,8 +119,7 @@ end
 local function newHand(id: number): HandRules.Hand
 	local deck = {}
 	for _, cardId in deps.deckOf(id) do
-		local card = Cards.get(cardId)
-		if card and card.type ~= "Curse" then
+		if Cards.get(cardId) then
 			table.insert(deck, cardId)
 		end
 	end

@@ -129,6 +129,14 @@ beforeEach(function()
 		sendPlayed = function(payload)
 			table.insert(plays, `{payload.playerId} {payload.cardId}`)
 		end,
+		throwCheck = function()
+			return nil
+		end,
+		roundEndsAt = function()
+			return 160
+		end,
+		refreshHeld = function() end,
+		sendCurse = function() end,
 		countPlay = function() end,
 		log = function() end,
 	})
@@ -197,12 +205,11 @@ describe("HandRounds dealing", function()
 		expect(count(ME)).toBe(FIRST + LATER)
 	end)
 
-	it("leaves Curses out of the deal (until #106 gives them a target)", function()
+	it("deals Curses like any card (#106)", function()
 		decks[ME] = { "ButterFingers", "SauceTrail", "Zoomies", "ButterFingers", "BiggerMag" }
 		phase("Round", 0)
-		expect(sent[ME].cards).toEqual({ "BiggerMag", "Zoomies" })
-		expect((HandService.handOf(ME) :: any).deck).toEqual({ "Zoomies", "BiggerMag" })
-		expect(#decks[ME]).toBe(5) -- the saved deck itself is not touched
+		expect(sent[ME].cards).toEqual({ "BiggerMag", "ButterFingers", "ButterFingers", "SauceTrail", "Zoomies" })
+		expect((HandService.handOf(ME) :: any).deck).toEqual(decks[ME])
 	end)
 
 	it("ends the round's cards at the next phase, and the kept weapons with them", function()

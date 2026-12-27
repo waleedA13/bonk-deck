@@ -128,6 +128,7 @@ local serviceDeps: any = HandService.defaults({
 		hands[to.UserId] = payload
 	end),
 	CardPlayed = remote(function() end),
+	AimedCurse = remote(function() end),
 }, playerOf)
 local roundDeps: any = HandRounds.defaults(playerOf)
 local draftDeps: any = table.clone(DraftService.Defaults)
