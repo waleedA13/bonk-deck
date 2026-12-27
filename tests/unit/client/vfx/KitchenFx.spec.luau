@@ -634,7 +634,8 @@ describe("KitchenFx frozen feet", function()
 		blast(100)
 		KitchenFx.step(100.01)
 		caught:SetAttribute("FrozenUntil", 100.75)
-		KitchenFx.step(100.1)
+		KitchenFx.step(100.02)
+		KitchenFx.step(100.15) -- full-grown by now
 		local whole = solids("Ice-741", "Lump")[1].Size.X
 		caught:SetAttribute("FrozenUntil", nil)
 		KitchenFx.step(100.2)
