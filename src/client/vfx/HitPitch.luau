@@ -6,14 +6,14 @@ local HitPitch = {}
 
 HitPitch.MAX_STEPS = 5 -- semitones above the first hit
 
--- The playback speed for a HitLanded payload's hit sound; nil leaves the sound as it is.
--- Only your own hits climb: six players shooting would be noise.
+-- The speed for a HitLanded payload's hit sound (Sfx.play); nil for somebody else's hit, which keeps its random pitch:
+-- six players climbing at once would be noise. Your first hit gets 1, or its random pitch could top the second.
 function HitPitch.speed(payload: any, me: number): number?
-	local streak = payload.hitStreak
-	if payload.attacker ~= me or type(streak) ~= "number" or streak < 2 then
+	if payload.attacker ~= me then
 		return nil
 	end
-	return 2 ^ (math.min(streak - 1, HitPitch.MAX_STEPS) / 12)
+	local streak = if type(payload.hitStreak) == "number" then payload.hitStreak else 1
+	return 2 ^ (math.clamp(streak - 1, 0, HitPitch.MAX_STEPS) / 12)
 end
 
 return table.freeze(HitPitch)

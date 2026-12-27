@@ -115,9 +115,15 @@ function Sfx.preload()
 	end
 end
 
-local function start(player: AudioPlayer, sound: SoundManifest.Sound, region: NumberRange, volume: number)
-	local pitch = sound.pitch
-	player.PlaybackSpeed = if pitch then rng:NextNumber(pitch[1], pitch[2]) else 1
+local function start(
+	player: AudioPlayer,
+	sound: SoundManifest.Sound,
+	region: NumberRange,
+	volume: number,
+	speed: number?
+)
+	local pitch = sound.pitch or { 1, 1 }
+	player.PlaybackSpeed = if speed then (pitch[1] + pitch[2]) / 2 * speed else rng:NextNumber(pitch[1], pitch[2])
 	player.Volume = volume
 	-- The engine stops at the region's end, even when the first play waits for the audio to load (a timer missed that).
 	player.PlaybackRegion = region
@@ -126,7 +132,8 @@ local function start(player: AudioPlayer, sound: SoundManifest.Sound, region: Nu
 end
 
 -- Plays one take of `name` (and of each of its layers) at `scale` x the manifest volume. Returns whether it started.
-function Sfx.play(name: string, scale: number?, _speed: number?): boolean
+-- With a `speed` it plays at that many times its usual pitch, without the random part (#315).
+function Sfx.play(name: string, scale: number?, speed: number?): boolean
 	local sound = SoundManifest.Sounds[name]
 	if sound == nil then
 		return false
@@ -142,11 +149,11 @@ function Sfx.play(name: string, scale: number?, _speed: number?): boolean
 		if delay > 0 then
 			task.delay(delay, function()
 				if cuts[name] == cut then
-					start(list[take], part, region, volume * (scale or 1))
+					start(list[take], part, region, volume * (scale or 1), speed)
 				end
 			end)
 		else
-			start(list[take], part, region, volume * (scale or 1))
+			start(list[take], part, region, volume * (scale or 1), speed)
 		end
 	end
 	return true
