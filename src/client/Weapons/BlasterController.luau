@@ -8,7 +8,8 @@
 -- First person (#60): the shot starts 2 studs in front of the camera's height and goes where the crosshair (the
 -- screen centre) points, so nothing here assumes a third-person camera. Studio's third-person test mode still
 -- aims at the mouse.
--- Input is CombatInput's context (Fire, Scope, Weapon1 to Weapon3, NextWeapon; bindings and the touch note there).
+-- Input is CombatInput's context (Fire, Scope, Weapon1 to Weapon3, NextWeapon, Reload; bindings and the touch note
+-- there).
 -- Holding Fire shoots at the held weapon's pace; a semi-automatic weapon (#177, the starter pistol) fires once per
 -- press, except on touch where holding repeats (FireGate.wantsShot). Each shot is drawn at once and sent as Remotes.Fire; the server
 -- checks it and decides what it hit (HitLanded, Knockout). Your own drawn shot ends where this client thinks it lands;
@@ -16,6 +17,8 @@
 -- The held weapon is the server's `Weapon` attribute: a pick key sends Remotes.PickWeapon and waits for it, so the
 -- client never fires a weapon the server doesn't think it holds. Scope (Noodle Sniper only) narrows the camera's
 -- field of view while held: a client-only view the server never reads.
+-- Reload (#351) sends Remotes.Reload with shots missing and no reload running; the server starts it, and its
+-- `ReloadEndsAt` attribute is what everything here follows.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -217,6 +220,19 @@ function BlasterController.start()
 		local endsAt = player:GetAttribute("ReloadEndsAt")
 		if typeof(endsAt) == "number" then
 			FireGate.syncReload(gate, endsAt)
+		end
+	end)
+
+	input.Reload.Pressed:Connect(function()
+		local character = player.Character
+		if not character or not isAlive(character) then
+			return
+		end
+		local now = workspace:GetServerTimeNow()
+		syncFromServer(now)
+		if FireGate.canReload(gate, now, pace()) then
+			Remotes.Reload:FireServer()
+			FireGate.reloadSent(gate, now)
 		end
 	end)
 

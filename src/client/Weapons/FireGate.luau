@@ -1,7 +1,7 @@
 --!strict
 -- The client's own pacing for its weapon (#4): shot ids, the fire interval, predicted ammo and the hold while a weapon
--- pick waits for the server (#12, #16), so an honest client doesn't send shots the server would drop. Feel only: the
--- server checks all of it again and decides.
+-- pick (#12, #16) or a reload press (#351) waits for the server, so an honest client doesn't send shots the server
+-- would drop. Feel only: the server checks all of it again and decides.
 -- Spec: tests/unit/client/Weapons/FireGate.spec.luau
 
 local FireGate = {}
@@ -20,10 +20,11 @@ export type Pace = { fireInterval: number, magSize: number, reloadSeconds: numbe
 export type Gate = {
 	lastShotId: number,
 	readyAt: number,
-	ammo: number?, -- nil: a full magazine
+	ammo: number?, -- nil: a full magazine; a reload can run with shots left (#351)
 	reloadEndsAt: number, -- 0: not reloading
 	lastShotAt: number,
-	pickPendingUntil: number, -- fire is held until then while a weapon pick waits for the server; -math.huge: none
+	-- fire is held until then while a weapon pick or a reload press (#351) waits for the server; -math.huge: none
+	holdUntil: number,
 	pressedAt: number, -- #177: the last fire press not yet spent on a shot; -math.huge: none
 }
 
@@ -34,7 +35,7 @@ function FireGate.new(): Gate
 		ammo = nil,
 		reloadEndsAt = 0,
 		lastShotAt = -math.huge,
-		pickPendingUntil = -math.huge,
+		holdUntil = -math.huge,
 		pressedAt = -math.huge,
 	}
 end
@@ -49,7 +50,21 @@ function FireGate.ammo(gate: Gate, now: number, pace: Pace): number
 end
 
 function FireGate.canFire(gate: Gate, now: number, pace: Pace): boolean
-	return now >= gate.readyAt and now >= gate.pickPendingUntil and FireGate.ammo(gate, now, pace) > 0
+	local ammo = FireGate.ammo(gate, now, pace) -- first: it ends a finished reload
+	return now >= gate.readyAt and now >= gate.holdUntil and ammo > 0 and gate.reloadEndsAt <= 0
+end
+
+-- #351: whether a reload press goes to the server: shots missing, no reload running, no other answer on its way.
+function FireGate.canReload(gate: Gate, now: number, pace: Pace): boolean
+	local ammo = FireGate.ammo(gate, now, pace)
+	return now >= gate.holdUntil and ammo < pace.magSize and gate.reloadEndsAt <= 0
+end
+
+-- #351: the press was sent at `now`. Hold fire until the server's `ReloadEndsAt` answers: a shot fired in between would
+-- reach the server after the reload started and be refused. A refused press gets no answer, so give up after about a
+-- round trip.
+function FireGate.reloadSent(gate: Gate, now: number)
+	gate.holdUntil = now + FireGate.SyncQuietSeconds
 end
 
 -- Books a shot fired at `now` and returns its id. Call only after canFire.
@@ -69,12 +84,12 @@ end
 -- A weapon pick was sent at `now`: hold fire until the server's `Weapon` attribute answers, picks close or the
 -- timeout passes, so the old weapon doesn't fire shots the server would refuse as too fast.
 function FireGate.pickSent(gate: Gate, now: number)
-	gate.pickPendingUntil = now + FireGate.PickTimeoutSeconds
+	gate.holdUntil = now + FireGate.PickTimeoutSeconds
 end
 
 -- The server's `Weapon` attribute changed: the pick is settled.
 function FireGate.pickAnswered(gate: Gate)
-	gate.pickPendingUntil = -math.huge
+	gate.holdUntil = -math.huge
 end
 
 -- #177: the fire button went down at `now`.
@@ -96,7 +111,7 @@ end
 function FireGate.syncReload(gate: Gate, serverReloadEndsAt: number)
 	if serverReloadEndsAt > 0 then
 		gate.reloadEndsAt = serverReloadEndsAt
-		gate.ammo = 0
+		gate.holdUntil = -math.huge
 	end
 end
 
@@ -108,13 +123,8 @@ function FireGate.syncAmmo(gate: Gate, serverAmmo: number, serverReloadEndsAt: n
 	if now - gate.lastShotAt < FireGate.SyncQuietSeconds then
 		return
 	end
-	if serverReloadEndsAt > 0 then
-		gate.reloadEndsAt = serverReloadEndsAt
-		gate.ammo = 0
-	else
-		gate.reloadEndsAt = 0
-		gate.ammo = math.max(math.floor(serverAmmo), 0)
-	end
+	gate.reloadEndsAt = math.max(serverReloadEndsAt, 0)
+	gate.ammo = math.max(math.floor(serverAmmo), 0)
 end
 
 return FireGate
