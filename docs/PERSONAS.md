@@ -5,7 +5,7 @@ Seven players to design for. Check every issue and PR against them (see [How to 
 Two numbers from the plan (they go in `src/shared/Config.luau`) shape most of the friction below:
 
 - **A round lasts up to 60 s, then a 12 s draft.** A player knocked out in the first seconds watches the spectator camera for most of a minute (about 10 s once only bots are left, #332), then has 12 s to read 3 or 4 cards.
-- **A match is first to 3 round wins (4 to 6 minutes) with 6 players.** Bots fill empty slots after 5 s in queue (#330; 30 s before), so a quiet server means a short wait and then a lobby that is mostly bots.
+- **A match is first to 3 round wins (4 to 6 minutes) with 6 players.** Bots fill empty slots after 5 s in queue (#330; 30 s before), so a quiet server means a short wait and then a lobby that is mostly bots. In a player's first match the bots react slower and aim wider at them, and at nobody else (#332).
 
 ---
 
