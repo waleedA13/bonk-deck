@@ -287,11 +287,37 @@ describe("BackyardFxModel.loudness", function()
 	end)
 end)
 
+describe("BackyardFxModel.puff", function()
+	it("rolls out over the mat's edge after the flash, low, and is gone in half a second", function()
+		for _, n in { BackyardFxModel.counts(true).Puff, BackyardFxModel.counts(false).Puff } do
+			for i = 1, n do
+				local function out(since: number): (number, number, number)
+					local offset, size = BackyardFxModel.puff(i, n, 4, since)
+					return Vector3.new(offset.X, 0, offset.Z).Magnitude, offset.Y, size
+				end
+				local _, _, early = out(0.01)
+				expect(early).toBe(0)
+				local near, _, first = out(0.05)
+				local far, height, size = out(0.25)
+				expect(first).toBeGreaterThan(0)
+				expect(near).toBeLessThan(4)
+				expect(far).toBeGreaterThan(4)
+				expect(far).toBeLessThan(7)
+				expect(height).toBeLessThan(1.5)
+				expect(size).toBeGreaterThan(first)
+				local _, _, last = out(0.5)
+				expect(last).toBe(0)
+			end
+		end
+	end)
+end)
+
 describe("BackyardFxModel.counts", function()
-	it("keeps every piece inside the 30 particles a phone gets for one effect, solid lumps included", function()
+	it("keeps every piece inside the 30 pieces a phone gets for one effect", function()
 		local phone = BackyardFxModel.counts(true)
-		expect(phone.Puff).toBeLessThanOrEqual(30)
-		expect(2 * phone.Drops + phone.Spray).toBeLessThanOrEqual(30) -- 2: a lump and its ink edge
-		expect(2 * (phone.Foam + 1) + phone.Spray).toBeLessThanOrEqual(30) -- 1: the bubble
+		-- 2: a lump and its ink edge. 1: the gnome's bubble.
+		for _, lumps in { phone.Puff, phone.Drops, phone.Foam + 1 } do
+			expect(2 * lumps).toBeLessThanOrEqual(30)
+		end
 	end)
 end)

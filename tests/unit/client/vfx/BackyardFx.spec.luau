@@ -59,17 +59,27 @@ local function shapes(id: string): { [string]: any }
 	return found
 end
 
-local function puffed(): boolean
-	local folder = Workspace:FindFirstChild(BackyardFx.FOLDER_NAME) :: Folder
-	return folder:FindFirstChildWhichIsA("ParticleEmitter", true) ~= nil
-end
-
 local function visible(id: string, name: string): boolean
 	local shape = shapes(id)[name]
 	return shape ~= nil and shape.Visible
 end
 
--- The solid lumps (water, foam, the gnome's bubble) that are in the world now, or their ink edges.
+-- A wall's crest and foot wrap its ends. Two faces at one height would flicker.
+local function expectNoFlicker(id: string, name: string)
+	local found = shapes(id)
+	local function ends(shape: any): (number, number)
+		return shape.CFrame.Y - shape.Height / 2, shape.CFrame.Y + shape.Height / 2
+	end
+	local bottom, top = ends(found[name])
+	local footBottom, footTop = ends(found[`{name}Foot`])
+	local capBottom, capTop = ends(found[`{name}Cap`])
+	expect(top).toBeLessThan(capTop - 0.02)
+	expect(top).toBeGreaterThan(capBottom + 0.02) -- and no gap
+	expect(bottom).toBeGreaterThan(footBottom + 0.02)
+	expect(bottom).toBeLessThan(footTop - 0.02)
+end
+
+-- The solid lumps (clouds, water, foam, the gnome's bubble) that are in the world now, or their ink edges.
 local function lumps(id: string, kind: string?): { BasePart }
 	local folder = Workspace:FindFirstChild(BackyardFx.FOLDER_NAME) :: Folder
 	local anchor = folder and folder:FindFirstChild(id)
@@ -158,6 +168,7 @@ describe("BackyardFx sprinkler", function()
 		expect(found.Fill.Color3).toBe(BackyardFx.PUSH)
 		expect(found.Wave.Radius).toBeGreaterThan(5)
 		expect(found.Base.InnerRadius).toBeCloseTo(found.Wave.Radius)
+		expectNoFlicker("Sprinkler", "Wave")
 		expect(found.Rim.Visible).toBe(true) -- solid until the wave is there
 		expect(found.Rim.Transparency).toBe(0)
 		BackyardFx.step(100.2) -- the wave is past the band and on the rim
@@ -282,13 +293,14 @@ end)
 describe("BackyardFx gnome", function()
 	-- Degrees of the wedge that have filled.
 	local function filled(): number
-		local degrees = 0
+		local degrees, slices = 0, 0
 		for name, shape in shapes("GnomeTurret") do
 			if shape.Visible and name:find("Fill") then
 				degrees += shape.Angle
+				slices += 1
 			end
 		end
-		return degrees
+		return degrees - BackyardFx.SEAM * (slices - 1)
 	end
 
 	it("opens from the middle to both sides by the spray, all along the wedge at once", function()
@@ -310,6 +322,16 @@ describe("BackyardFx gnome", function()
 		expect(shapes("GnomeTurret").LineRight.CFrame.LookVector.X).toBeCloseTo(side, 2)
 	end)
 
+	it("lays its slices over each other, so no bright seam runs down the wedge, but never past its sides", function()
+		gnome(100)
+		local found = shapes("GnomeTurret")
+		for i = 1, 4 do
+			expect(found[`Base{i}`].Angle).toBeCloseTo(4 + BackyardFx.SEAM)
+		end
+		expect(BackyardFx.SEAM).toBeGreaterThan(0)
+		expect(found.Base5.Angle).toBeCloseTo(4)
+	end)
+
 	it("pops its bubble white at the spray, and the foam covers the lane at once", function()
 		gnome(100)
 		BackyardFx.step(100.9)
@@ -320,7 +342,6 @@ describe("BackyardFx gnome", function()
 		expect(bubble.Color).toBe(Color3.new(1, 1, 1))
 		BackyardFx.step(101.1)
 		expect(bubble.Transparency).toBe(1)
-		expect(puffed()).toBe(true) -- the spatter at the nozzle
 		expect(#lumps("GnomeTurret", "Edge")).toBe(#lumps("GnomeTurret"))
 		local nearest, farthest = math.huge, 0
 		for _, lump in lumps("GnomeTurret") do
@@ -445,7 +466,7 @@ describe("BackyardFx plate", function()
 		plate.Color = PINK
 		model:SetAttribute("ReadyAt", Workspace:GetServerTimeNow() + 60)
 		BackyardFx.attachPlate(model)
-		expect(brightness(plate.Color)).toBeLessThan(brightness(PINK) * 0.8)
+		expect(brightness(plate.Color)).toBeLessThan(brightness(PINK) * 0.65)
 		BackyardFx.stop()
 		expect(plate.Color:ToHex()).toBe(PINK:ToHex())
 	end)
@@ -456,8 +477,16 @@ describe("BackyardFx plate", function()
 		plate.Color = PINK
 		model:SetAttribute("ReadyAt", Workspace:GetServerTimeNow() + 0.2)
 		BackyardFx.attachPlate(model)
-		task.wait(0.4)
-		expect(brightness(plate.Color)).toBeGreaterThan(brightness(PINK) * 0.95)
+		task.wait(0.25)
+		local least, most = math.huge, 0
+		for _ = 1, 26 do -- one whole pulse
+			local seen = brightness(plate.Color)
+			least, most = math.min(least, seen), math.max(most, seen)
+			task.wait(0.05)
+		end
+		expect(most).toBeLessThan(brightness(PINK) * 1.01) -- paler than its own pink is white in the garden's sun
+		expect(least).toBeLessThan(brightness(PINK) * 0.9)
+		expect(least).toBeGreaterThan(brightness(PINK) * 0.7) -- and never as dark as while it cools
 	end)
 
 	it("works on a plate that arrives after its gnome, as streaming can do", function()
@@ -470,7 +499,7 @@ describe("BackyardFx plate", function()
 		plate.Color = PINK
 		plate.Parent = model
 		task.wait()
-		expect(brightness(plate.Color)).toBeLessThan(brightness(PINK) * 0.8)
+		expect(brightness(plate.Color)).toBeLessThan(brightness(PINK) * 0.65)
 	end)
 end)
 
@@ -517,6 +546,7 @@ describe("BackyardFx trampoline", function()
 		expect(all.Hoop1.CFrame.Y).toBeGreaterThan(all.Hoop2.CFrame.Y)
 		expect(all.Hoop2.CFrame.Y).toBeGreaterThan(all.Hoop3.CFrame.Y)
 		expect(all.Hoop3.Visible).toBe(true)
+		expectNoFlicker("Trampoline_A", "Hoop3")
 		BackyardFx.step(100.53)
 		local hoop = shapes("Trampoline_A").Hoop1
 		expect(hoop.CFrame.Y).toBeGreaterThan(Config.Trampoline.Rise * 0.9)
@@ -565,17 +595,30 @@ describe("BackyardFx trampoline", function()
 		expect(anchor.Position.Y).toBeCloseTo(AT.Y + 0.5, 1)
 	end)
 
+	it("rolls clouds out from under the throw, each with an ink edge, gone before the mat is still", function()
+		part("Pad", Vector3.new(8, 1, 8), AT, piece("Trampoline", "Trampoline_A"))
+		bounce("Trampoline_A")
+		BackyardFx.step(100.24)
+		expect(#lumps("Trampoline_A")).toBe(0)
+		BackyardFx.step(100.4)
+		expect(#lumps("Trampoline_A")).toBe(BackyardFxModel.counts(false).Puff)
+		expect(#lumps("Trampoline_A", "Edge")).toBe(#lumps("Trampoline_A"))
+		BackyardFx.step(100.75)
+		expect(#lumps("Trampoline_A")).toBe(0)
+	end)
+
 	it("gives the first of two players their puff when the second steps on during the dip", function()
 		local model = piece("Trampoline", "Trampoline_A")
 		part("Pad", Vector3.new(8, 1, 8), AT, model)
 		bounce("Trampoline_A")
 		BackyardFx.step(100.1)
-		expect(puffed()).toBe(false)
 		BackyardFx.onTrampoline(
 			{ pieceId = "Trampoline_A", combatantId = 2, steppedAt = 100.1, launchesAt = 100.35 },
 			100.1
 		)
-		expect(puffed()).toBe(true)
+		expect(#lumps("Trampoline_A")).toBe(0)
+		BackyardFx.step(100.33)
+		expect(#lumps("Trampoline_A")).toBeGreaterThan(0)
 	end)
 
 	it("gives no puff for a first throw that is long over, after a client froze", function()
@@ -586,7 +629,7 @@ describe("BackyardFx trampoline", function()
 			{ pieceId = "Trampoline_A", combatantId = 2, steppedAt = 101, launchesAt = 101.25 },
 			101
 		)
-		expect(puffed()).toBe(false)
+		expect(#lumps("Trampoline_A")).toBe(0)
 	end)
 
 	it("finishes a dip that the round's end interrupts: the server still throws", function()
@@ -635,7 +678,6 @@ describe("BackyardFx under Reduced Motion", function()
 		expect(visible("Sprinkler", "Wave")).toBe(false)
 		expect(#lumps("Sprinkler")).toBe(0)
 		expect(#lumps("GnomeTurret")).toBe(0)
-		expect(puffed()).toBe(false)
 	end)
 
 	it("sinks the mat a quarter as far, with no puff and no hoops", function()
@@ -653,7 +695,7 @@ describe("BackyardFx under Reduced Motion", function()
 		expect(mat.Position.Y).toBeCloseTo(AT.Y - BackyardFxModel.DIP_STUDS / 4, 2)
 		BackyardFx.step(100.3)
 		expect(visible("Trampoline_A", "Flash")).toBe(true)
-		expect(puffed()).toBe(false)
+		expect(#lumps("Trampoline_A")).toBe(0)
 		expect(visible("Trampoline_A", "Hoop1")).toBe(false)
 	end)
 end)
