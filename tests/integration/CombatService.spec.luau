@@ -2661,6 +2661,153 @@ describe("CombatService: Leader Curses (#16)", function()
 	end)
 end)
 
+describe("CombatService.reload: a reload the player starts (#351)", function()
+	local AWAY = Vector3.new(0, 0, -1)
+
+	-- `player` fires one shot at `now` and the server accepts it.
+	local function shoot(player: any, shotId: number, now: number)
+		CombatService.sample(now)
+		resolve(player, fire(shotId, Vector3.zero, AWAY, now), now)
+	end
+	local function press(player: any, now: number): string
+		local started, reason = CombatService.reload(player, nil, now)
+		return if started then "started" else tostring(reason)
+	end
+
+	it("reloads every gun with a shot missing: no shot until it ends, and full only then", function()
+		for _, weaponId in { "StarterPistol", "ChickenBlaster", "NoodleSniper" } do
+			local stats = WeaponConfig.Weapons[weaponId]
+			local t = freshTime()
+			local player = combatant(weaponId, Vector3.zero, t)
+			if weaponId ~= "StarterPistol" then
+				grant(player, weaponId, t)
+				t += WeaponConfig.SwapSeconds + 0.1
+			end
+			shoot(player, 1, t)
+			local pressed = t + 1 / stats.FireRate
+			expect(`{weaponId} {press(player, pressed)}`).toBe(`{weaponId} started`)
+			local ends = pressed + stats.ReloadTime
+			expect(player:GetAttribute("ReloadEndsAt")).toBeCloseTo(ends, 6)
+			expect(player:GetAttribute("Ammo")).toBe(stats.MagSize - 1)
+
+			CombatService.sample(ends - 0.01)
+			local _, reason = CombatService.request(player, fire(2, Vector3.zero, AWAY, ends - 0.01), ends - 0.01)
+			expect(reason).toBe("Reloading")
+			CombatService.step(ends - 0.01)
+			expect(player:GetAttribute("Ammo")).toBe(stats.MagSize - 1)
+			CombatService.step(ends)
+			expect(player:GetAttribute("Ammo")).toBe(stats.MagSize)
+			expect(player:GetAttribute("ReloadEndsAt")).toBe(0)
+			shoot(player, 3, ends)
+			CombatService.untrack(player.UserId)
+		end
+	end)
+
+	it("counts a shot that came in right before the press", function()
+		local t = freshTime()
+		local player = combatant("Shooter", Vector3.zero, t)
+		local _, target = combatant("Target", AWAY * 30, t)
+		shoot(player, 1, t)
+		expect(press(player, t)).toBe("started")
+		expect(healthOf(target)).toBe(100 - STARTER.Damage)
+		expect(player:GetAttribute("Ammo")).toBe(STARTER.MagSize - 1)
+	end)
+
+	it("does nothing with a full magazine, or once knocked out", function()
+		local t = freshTime()
+		local player, model = combatant("Shooter", Vector3.zero, t)
+		expect(press(player, t)).toBe("Full")
+		shoot(player, 1, t)
+		humanoidOf(model).Health = 0
+		expect(press(player, t + 1)).toBe("NotAlive")
+		expect(player:GetAttribute("ReloadEndsAt")).toBe(0)
+	end)
+
+	it("never restarts, shortens or extends a reload, however often it is asked", function()
+		local t = freshTime()
+		local player = combatant("Shooter", Vector3.zero, t)
+		shoot(player, 1, t)
+		press(player, t)
+		local ends = t + STARTER.ReloadTime
+		local answers = {}
+		for i = 1, 60 do
+			answers[press(player, t + i / 60)] = true
+			expect(player:GetAttribute("ReloadEndsAt")).toBe(ends)
+		end
+		expect(answers).toEqual({ Reloading = true, RateLimited = true })
+		CombatService.step(ends)
+		expect(player:GetAttribute("Ammo")).toBe(STARTER.MagSize)
+	end)
+
+	it("takes nothing along with the request", function()
+		local t = freshTime()
+		local player = combatant("Shooter", Vector3.zero, t)
+		shoot(player, 1, t)
+		expect(select(2, CombatService.reload(player, { weaponId = "NoodleSniper" }, t))).toBe("BadPayload")
+		expect(player:GetAttribute("ReloadEndsAt")).toBe(0)
+	end)
+
+	it("keeps running while the gun is put away, and leaves the other gun alone", function()
+		local t = freshTime()
+		local player = combatant("Shooter", Vector3.zero, t)
+		grant(player, "ChickenBlaster", t)
+		t += WeaponConfig.SwapSeconds + 0.1
+		shoot(player, 1, t)
+		press(player, t)
+		expect((pick(player, "StarterPistol", t + 0.1))).toBe(true)
+		expect(player:GetAttribute("ReloadEndsAt")).toBe(0)
+		expect(press(player, t + 0.2)).toBe("Full")
+		CombatService.step(t + BLASTER.ReloadTime)
+		expect((pick(player, "ChickenBlaster", t + BLASTER.ReloadTime))).toBe(true)
+		expect(player:GetAttribute("Ammo")).toBe(BLASTER.MagSize)
+	end)
+
+	it("spends one slow reload of each Butter Fingers when it starts, and none when it is refused", function()
+		local t = freshTime()
+		local player = combatant("Cursed", Vector3.zero, t)
+		LeaderCurses.set(player.UserId, { Cards.get("ButterFingers") } :: any, t, t + 60)
+		AimedCurses.land(player.UserId, Cards.get("ButterFingers") :: any, 1, t, t + 60)
+		CombatService.refreshHeld(player.UserId, t)
+		local function left(now: number): string
+			local leader = LeaderCurses.state(now).curses[1]
+			return `{if leader then leader.usesLeft else 0} {AimedCurses.state(player.UserId, now).usesLeft or 0}`
+		end
+		local slow = player:GetAttribute("ReloadTime")
+		expect(slow > STARTER.ReloadTime).toBe(true)
+
+		expect(press(player, t)).toBe("Full")
+		expect(left(t)).toBe("2 2")
+		local shots = 1
+		shoot(player, shots, t)
+		expect(press(player, t)).toBe("started")
+		expect(player:GetAttribute("ReloadEndsAt")).toBeCloseTo(t + slow, 6)
+		expect(left(t)).toBe("1 1")
+		expect(press(player, t + 0.1)).toBe("Reloading")
+		expect(left(t + 0.1)).toBe("1 1")
+
+		-- the last use still slows the reload that spends it, and the one after is normal again
+		for _, seconds in { slow, STARTER.ReloadTime } do
+			t = player:GetAttribute("ReloadEndsAt")
+			CombatService.step(t)
+			shots += 1
+			shoot(player, shots, t)
+			expect(press(player, t)).toBe("started")
+			expect(player:GetAttribute("ReloadEndsAt")).toBeCloseTo(t + seconds, 6)
+			expect(left(t)).toBe("0 0")
+		end
+	end)
+
+	it("shows the refill when a press comes right after the end, before the next step", function()
+		local t = freshTime()
+		local player = combatant("Shooter", Vector3.zero, t)
+		shoot(player, 1, t)
+		press(player, t)
+		expect(press(player, t + STARTER.ReloadTime)).toBe("Full")
+		expect(player:GetAttribute("Ammo")).toBe(STARTER.MagSize)
+		expect(player:GetAttribute("ReloadEndsAt")).toBe(0)
+	end)
+end)
+
 -- #106: may a card thrown now land? Checks come 1 s after the last sample unless a spec is about the time itself.
 describe("CombatService.throwCheck (#106)", function()
 	local RANGE = 120
