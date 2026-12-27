@@ -7,7 +7,7 @@
 --     with +Y out of the socket), each with its pivot on the gun's grip; `Flame` (`Core`, `Tongue1` to `3` round it from
 --     +Z, `Tip1`, `Tip2`), its pivot at the root. Off (`ready`) without them or their pictures.
 --   * As the card hits, the gun's rim lights up, the gun squashes back and the view nudges (none with Reduce Motion).
---   * Every other slammed card does only that here; what seven of them leave on it is CardPieceFx's (CardWearLook).
+--   * Every other slammed card does only that here; what nine of them leave on it is CardPieceFx's (CardWearLook).
 --   * Nothing here moves or blocks the gun: it follows `gun()`, asked every frame, through swaps and respawns. Players
 --     and bots go by combatant id (Fighters), so a change outlives the body.
 --   * Phones get no smoke, steam or light and fewer bits. Reduce Motion: no rim, squash or bits, a calm flame.

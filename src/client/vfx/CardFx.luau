@@ -2,7 +2,7 @@
 -- The card play moment (#138): `CardFx.play(cardId, playerId)`. Viewmodel.playCard's hand pulls the card up and holds it
 -- (its real face, UiKit.card + CardArt, is a part on the "card" socket): a glint runs over it and its picture stands off
 -- it, then its edges charge up in the card's colour and it breaks into chunks (CardPlayLook) that go
---   * into the gun, with a burst there, and the gun kicks (CardGunFx). Nine cards leave a look on it for the match
+--   * into the gun, with a burst there, and the gun kicks (CardGunFx). Eleven cards leave a look on it for the match
 --     (CardGunFx, CardPieceFx.wear);
 --   * or out in front of you, for the three that throw something (ViewmodelCard.MOVES).
 -- In six cards one solid thing does what the card does (CardPieceFx.moment).

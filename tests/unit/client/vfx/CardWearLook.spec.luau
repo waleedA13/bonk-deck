@@ -381,6 +381,26 @@ describe("CardWearLook", function()
 		expect(plate(2, 0.2).pitch).toBeCloseTo(plate(2, 99).pitch)
 	end)
 
+	it("the two armors go over Thicc Skin's padding on a body, not under it", function()
+		local PADDING = 1.94 -- how far it stands out, in half chests, measured on its model
+		for _, cardId in { "BubbleWrapArmor", "PaperPlateArmor" } do
+			local bare = CardWearLook.pieces(cardId, state({ own = false }))
+			local over = CardWearLook.pieces(cardId, state({ own = false, padded = true }))
+			for i, piece in over do
+				if piece.name == "BubbleVest" then
+					expect(piece.sz).toBeGreaterThanOrEqual(1.6 * bare[i].sz)
+					expect(piece.sx).toBeGreaterThanOrEqual(1.3 * bare[i].sx)
+				elseif piece.name == "BubbleDome" then
+					-- Its tip is 0.16 studs out from its middle on a half chest of 0.48
+					expect(math.abs(piece.az) + 0.16 / 0.48).toBeGreaterThan(PADDING + 0.1)
+				else
+					expect(-piece.az).toBeGreaterThanOrEqual(PADDING)
+				end
+			end
+			expect(#over).toBe(#bare)
+		end
+	end)
+
 	it("the two armors keep to their own sides of every gun", function()
 		for gun in CardWearLook.GUNS do
 			for _, piece in CardWearLook.pieces("BubbleWrapArmor", state({ own = true, gun = gun })) do

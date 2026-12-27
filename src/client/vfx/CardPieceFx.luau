@@ -187,15 +187,25 @@ local function bodyPlace(character: Model, name: string): (CFrame?, Vector3)
 	return part.CFrame, part.Size / 2
 end
 
+-- A body's places this frame: a vest has 13 pieces on one chest
+type Places = { [string]: { base: CFrame?, half: Vector3 } }
+
 local function drawWorn(
 	key: string,
 	piece: CardWearLook.Piece,
 	character: Model,
 	feet: CFrame,
 	scale: number,
-	fade: number
+	fade: number,
+	places: Places
 )
-	local base, half = bodyPlace(character, piece.at)
+	local found = places[piece.at]
+	if found == nil then
+		local base, half = bodyPlace(character, piece.at)
+		found = { base = base, half = half }
+		places[piece.at] = found
+	end
+	local base, half = found.base, found.half
 	if base == nil then
 		return
 	end
@@ -260,6 +270,8 @@ local function drawLooks(now: number, camera: Camera, calm: boolean, phone: bool
 		local away = root.Position - eye.Position
 		local distance = away.Magnitude
 		local behind = distance > BEHIND and away:Dot(eye.LookVector) < 0
+		local places: Places = {}
+		local padded = held.ThiccSkin ~= nil and held.ThiccSkin.from <= now
 		for cardId, look in held do
 			if look.again and now >= look.again then
 				look.from, look.again = look.again, nil
@@ -284,13 +296,14 @@ local function drawLooks(now: number, camera: Camera, calm: boolean, phone: bool
 				gun = weapon,
 				left = look.left,
 				by = look.by,
+				padded = padded,
 			})
 			for _, piece in pieces do
 				local key = `{id}{cardId}{piece.id}`
 				if look.own then
 					draw(key, piece :: any, feet, scale, camera, 0)
 				else
-					drawWorn(key, piece, character, feet, scale, root.LocalTransparencyModifier)
+					drawWorn(key, piece, character, feet, scale, root.LocalTransparencyModifier, places)
 				end
 			end
 		end
