@@ -84,7 +84,7 @@ describe("CombatFx event to effect", function()
 		expect(bursts[1].count).toBe(1)
 		for _, burst in bursts do
 			expect(burst.image).toBe("Popcorn")
-			expect(burst.props.ZOffset >= 2).toBe(true)
+			expect(burst.props.ZOffset > 1 and burst.props.ZOffset < 2).toBe(true) -- 1 is cut by leaves, 2 covers a player at the wall
 		end
 	end)
 

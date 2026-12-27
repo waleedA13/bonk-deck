@@ -28,6 +28,8 @@ CombatFx.FOLDER_NAME = "BonkFx"
 -- where a held gun would be; a hit on you this close is skipped (the HUD shows it), any other hit moves out to this
 -- distance along the same line, so a hit you land point blank still shows.
 CombatFx.MIN_CAMERA_DISTANCE = 3 -- studs
+CombatFx.WALL_MAX = 0.14 -- of the view's height: the widest a wall puff is drawn, like the shot itself
+local WALL_SIZE = 1.75 -- the wall puff at its biggest
 CombatFx.GUN_SIDE = Vector3.new(0.9, -0.7, 0) -- studs right and down from the crosshair, in camera space
 -- With the held weapon showing (#82) your puff goes on the line from the camera through its muzzle, so it sits on the
 -- muzzle on screen at the size it was made for; the 2x last noodle's puff comes closer, so it reads bigger.
@@ -344,11 +346,11 @@ local Recipes: { [string]: Recipe } = {
 					Rotation = NumberRange.new(0, 360),
 					Size = NumberSequence.new({ -- pops open, holds, breaks into the crumbs
 						NumberSequenceKeypoint.new(0, 0.9),
-						NumberSequenceKeypoint.new(0.25, 1.75),
+						NumberSequenceKeypoint.new(0.25, WALL_SIZE),
 						NumberSequenceKeypoint.new(0.7, 1.55),
 						NumberSequenceKeypoint.new(1, 0.3),
 					}),
-					ZOffset = 2.5, -- in front of leaves and trims that stick out of the wall
+					ZOffset = 1.5, -- in front of leaves and trims that stick out of the wall, not of a player who stands at it
 				},
 			},
 			{
@@ -366,7 +368,7 @@ local Recipes: { [string]: Recipe } = {
 					Texture = CombatFx.SOFT_SPRITE,
 					Rotation = NumberRange.new(0, 360),
 					Size = ns(0.55, 0.3),
-					ZOffset = 2.5,
+					ZOffset = 1.5,
 				},
 			},
 		},
@@ -649,15 +651,26 @@ function CombatFx.playHeadshot(
 end
 
 -- A shot that ended on a wall (#311), at `position`, puffing out along the wall's `normal`. `mine`: your own shot, which the
--- budget never skips.
-function CombatFx.playWall(position: Vector3, normal: Vector3, mine: boolean, cameraPosition: Vector3?): boolean
+-- budget never skips. `fov`: the camera's field of view. Close by, the puff is held to WALL_MAX of the view's height.
+function CombatFx.playWall(
+	position: Vector3,
+	normal: Vector3,
+	mine: boolean,
+	cameraPosition: Vector3?,
+	fov: number?
+): boolean
 	if not (finiteVector(position) and finiteVector(normal)) or normal.Magnitude < 1e-3 then
 		return false
 	elseif cameraPosition and tooClose(position, cameraPosition) then
 		return false
 	end
 	local out = normal.Unit
-	return play("Wall", CFrame.lookAlong(position + out * 0.3, out), mine, cameraPosition)
+	local scale = 1
+	if cameraPosition then
+		local view = 2 * (position - cameraPosition).Magnitude * math.tan(math.rad((fov or 70) / 2)) -- studs high
+		scale = math.min(1, CombatFx.WALL_MAX * view / (2 * WALL_SIZE)) -- a particle's Size is half its width
+	end
+	return play("Wall", CFrame.lookAlong(position + out * 0.3, out), mine, cameraPosition, nil, scale)
 end
 
 -- Where a shot from the eye (first person, no gun drawn) seems to leave: low and right of the crosshair,

@@ -218,8 +218,14 @@ function HeadshotFx.number(character: Model, number: string, body: boolean?, lan
 	if not (head and head:IsA("BasePart")) or camera == nil then
 		return false
 	end
-	local position = head.Position
-	if hidden(camera, position, character) then
+	-- On a phone a body hit's number stands as high as the hit: beside the head it would be behind the player row.
+	local drop = if body
+			and landed
+			and camera.ViewportSize.Y < HeadshotFx.SHORT_SCREEN
+		then Vector3.yAxis * math.min(landed.Y - head.Position.Y, 0)
+		else Vector3.zero
+	local position = head.Position + drop
+	if hidden(camera, head.Position, character) then
 		if not (body and landed) or hidden(camera, landed, character) then
 			return false
 		end
@@ -299,7 +305,7 @@ function HeadshotFx.number(character: Model, number: string, body: boolean?, lan
 	slot.gui.Enabled = true
 	task.spawn(function()
 		while slot.token == token and slot.gui.Enabled and not hidden(camera, head.Position, character) do
-			slot.spot.WorldPosition = head.Position
+			slot.spot.WorldPosition = head.Position + drop
 			task.wait()
 		end
 	end)

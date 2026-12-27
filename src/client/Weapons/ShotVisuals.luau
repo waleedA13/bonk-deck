@@ -258,7 +258,8 @@ function ShotVisuals.update(dt: number)
 					shot.to,
 					shot.normal or (shot.from - shot.to).Unit,
 					shot.own,
-					camera and camera.CFrame.Position
+					camera and camera.CFrame.Position,
+					camera and camera.FieldOfView
 				)
 			end
 		end
