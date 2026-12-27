@@ -72,7 +72,7 @@ export type Deps = {
 	setBuild: (id: number, build: CardBuild.Build, now: number, atOnce: boolean?) -> (),
 	sendHand: (id: number, payload: Types.HandStatePayload) -> (),
 	sendPlayed: (payload: Types.CardPlayedPayload, to: number?) -> (), -- nil: everyone
-	countPlay: (id: number) -> (), -- the match summary's card count (#25)
+	countPlay: (id: number) -> (), -- the match summary's card count (#25) and the analytics' first card (#331)
 	throwCheck: (from: number, to: number, now: number) -> Reject?, -- range and sight (#106)
 	roundEndsAt: () -> number, -- server time; every Curse ends by then
 	refreshHeld: (id: number, now: number) -> (), -- publishes their reload time again
@@ -131,7 +131,13 @@ function HandService.defaults(
 		sendPlayed = function(payload, to)
 			sendTo(remotes.CardPlayed, payload, to)
 		end,
-		countPlay = MatchStats.cardPicked,
+		countPlay = function(id)
+			MatchStats.cardPicked(id)
+			local player = playerOf(id)
+			if player then
+				DataRuntime.cardPicked(player)
+			end
+		end,
 		throwCheck = function(from, to, now)
 			return CombatService.throwCheck(from, to, Config.Hands.CurseRange, now)
 		end,
