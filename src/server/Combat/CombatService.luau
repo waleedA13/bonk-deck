@@ -208,11 +208,11 @@ local function refreshCombatants()
 end
 
 -- Casts the world (no characters) from `from` along `displacement`, as a sphere of `radius` (a ray when 0).
--- Returns where the cast's centre is when it first touches something and the normal of what it touched, or nil.
+-- Returns where the cast's centre is when it first touches something, the normal of what it touched and the point it
+-- touched there (nil for a map's unseen barrier), or nil.
 -- A sphere cast skips any part the sphere already touches where it starts (a shooter pressed against a wall is
 -- closer to it than the projectile's radius), so a sphere cast also casts the ray down its middle and keeps the
 -- nearer hit: a ray that starts outside a wall always meets its face.
--- The third result is the point it touched, nil when that is a map's unseen barrier.
 local function castWorld(from: Vector3, displacement: Vector3, radius: number): (Vector3?, Vector3?, Vector3?)
 	local length = displacement.Magnitude
 	if length <= 0 then
@@ -886,7 +886,7 @@ local function applyHit(
 	return nil
 end
 
--- #309: whether `shot`, which a wall stopped, hit cover its shooter had already left on their own screen: compares how far
+-- #309: whether `shot`, which met a wall, hit cover its shooter had already left on their own screen: compares how far
 -- the server's muzzle and the muzzle they claimed can see toward the point they aimed at (ShotRules.leftCover). A shot
 -- that only brushed the cover with its side isn't counted. Only for the log.
 local function leftCover(shot: ProjectileSim.Shot, claimed: Vector3, aim: Vector3): boolean
@@ -1003,7 +1003,7 @@ function CombatService.request(
 		startedAt = startedAt,
 		rewind = rewind,
 	}
-	local met = ProjectileSim.trace(shot, castWorld, targets)
+	local met = ProjectileSim.trace(shot, castWorld, targets, CardBuild.wallBounces(WeaponStats.buildOf(id)))
 
 	local counted = MatchStats.shot(id)
 	HealClock.shot(combatant.heal, t)
@@ -1011,7 +1011,7 @@ function CombatService.request(
 	DodgeCount.shot(shot, castWorld, targets)
 	DataRuntime.shotAccepted(player :: any)
 	CombatStats.recordTiming(state.stats, t - fire.firedAt - ping / 2, startedAt > fire.firedAt, rewind)
-	if met.kind == "Wall" and fire.aim and leftCover(shot, fire.origin, fire.aim) then
+	if (met.kind == "Wall" or met.bounces) and fire.aim and leftCover(shot, fire.origin, fire.aim) then
 		CombatStats.recordLeavingCover(state.stats)
 	end
 
@@ -1026,6 +1026,7 @@ function CombatService.request(
 		normal = if met.mark then met.normal else nil,
 		startedAt = startedAt,
 		boosted = if boosted then true else nil,
+		bounces = met.bounces,
 	}
 	Remotes.ShotFired:FireAllClients(broadcast)
 

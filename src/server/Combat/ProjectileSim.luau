@@ -10,6 +10,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Types = require(ReplicatedStorage.Shared.Types)
 local ProjectileMath = require(ReplicatedStorage.Shared.Weapons.ProjectileMath)
 local CombatConfig = require(script.Parent.CombatConfig)
 
@@ -44,13 +45,7 @@ export type Target = {
 -- barrier, where a shot leaves no mark and never turns off.
 export type Raycast = (from: Vector3, displacement: Vector3, radius: number) -> (Vector3?, Vector3?, Vector3?)
 
--- #206: one turn off a wall.
-export type Bounce = {
-	position: Vector3, -- where the shot's centre was when it turned, just in front of the wall
-	direction: Vector3, -- unit, where it flies next
-	mark: Vector3, -- the point on the wall it touched
-	normal: Vector3, -- the wall's, a unit vector
-}
+export type Bounce = Types.ShotBounce
 
 export type Result = {
 	kind: "Target" | "Wall" | "Expired",
