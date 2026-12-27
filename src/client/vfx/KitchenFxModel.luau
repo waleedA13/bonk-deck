@@ -18,7 +18,7 @@ KitchenFxModel.TOAST_CLEAR = 7.6 -- studs up at which the slice can turn without
 KitchenFxModel.TOAST_PARTS = 9 -- three layers of three
 KitchenFxModel.FEET_PARTS = 1 -- the block of ice round someone's feet (its ink edge is lines, not a part)
 KitchenFxModel.BANK = 1.9 -- times as wide as high: the clouds on the frost's front close into one bank
-KitchenFxModel.CHARGE = 2.2 -- studs the hoop round the tray rises before the pop, under the eyes of who stands in it
+KitchenFxModel.CHARGE = 1.7 -- studs the hoop round the tray rises before the pop, under the eyes of who stands in it
 
 export type Tray = "Ready" | "Wait" | "Off"
 export type Counts = { Shards: number, Clouds: number, Crumbs: number, Splinters: number }
@@ -64,9 +64,9 @@ function KitchenFxModel.shard(
 	since: number,
 	hold: number
 ): (CFrame, number, number)
-	local wide = 1.7 + 0.8 * vary(i, 3)
+	local wide = 2 + 0.9 * vary(i, 3)
 	local inset = wide / 2 + 0.25
-	local side, across = length * 0.86, width - 2 * inset
+	local side, across = length * 0.62, width - 2 * inset
 	local along = (i - 0.5) / n * (2 * side + across) -- out along the left edge, over the front, back along the right
 	local x, z, out
 	if along < side then
@@ -79,7 +79,7 @@ function KitchenFxModel.shard(
 	z = math.clamp(z, inset - length, -inset)
 	local k = math.clamp((since + EVEN * z / length) / 0.09, 0, 1) -- from the fridge out
 	local up = if k > 0 then 1 + 2.7 * (k - 1) ^ 3 + 1.7 * (k - 1) ^ 2 else 0 -- goes past 1 and comes back
-	local tall = (1.7 + 1.5 * vary(i, 2)) * up * (1 - KitchenFxModel.melted(since, hold))
+	local tall = (1.8 + 1.4 * vary(i, 2)) * up * (1 - KitchenFxModel.melted(since, hold))
 	return CFrame.lookAlong(Vector3.new(x, 0, z), out), tall, wide
 end
 

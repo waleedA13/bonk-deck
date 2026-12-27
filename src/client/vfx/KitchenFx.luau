@@ -264,7 +264,7 @@ function KitchenFx.onStand(instance: Instance, popsAt: any, now: number)
 			square(rig, "Fill", 0, KitchenFx.THROW, false, half, half - left)
 			square(rig, "Rim", 1, INK, true, half, HazardFx.RIM)
 			square(rig, "Line", 2, WHITE, true, left, HazardFx.LINE)
-			HazardFx.wall(rig, "Hoop", 0.1, half, 0.2, 0.2 + KitchenFxModel.CHARGE * k, KitchenFx.THROW, WHITE)
+			HazardFx.wall(rig, "Hoop", 0.1 + KitchenFxModel.CHARGE * k, half, 0.2, 0.7, KitchenFx.THROW, WHITE)
 		end,
 		burst = nothing,
 		finish = function()
