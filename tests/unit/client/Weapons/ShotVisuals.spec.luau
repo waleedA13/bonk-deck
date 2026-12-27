@@ -127,6 +127,23 @@ describe("ShotVisuals", function()
 		expect(near(drawn("Streak")[1].Position, ORIGIN)).toBe(true)
 	end)
 
+	it("draws a shot from right behind you out of the shooter's gun, not out of yours", function()
+		look(ORIGIN + FORWARD * 2.5, ORIGIN + FORWARD * 60)
+		shoot("None")
+		expect(near(drawn("Streak")[1].Position, ORIGIN)).toBe(true)
+	end)
+
+	it("draws the streak solid from its first frame", function()
+		shoot("None")
+		for _, beam in drawn("Streak")[1]:GetChildren() do
+			if beam:IsA("Beam") then
+				for _, point in beam.Transparency.Keypoints do
+					expect(point.Value).toBe(0)
+				end
+			end
+		end
+	end)
+
 	it("draws nothing backwards when a wall is nearer than your gun is long", function()
 		local eye = ORIGIN - FORWARD * 2
 		look(eye, ORIGIN)
