@@ -15,6 +15,7 @@
 --   whenLoaded(player, callback)  the warm-up (#24): callback(true) once the profile is loaded, callback(false) if it
 --                                 never loads (then skip the warm-up)
 --   markWarmupSeen(player)        the warm-up (#24); get(player) returns a copy of the saved data (seenWarmup, ...)
+--   inFirstMatch(player)          the bots (#332): whether no match has paid the player yet
 --   deckFor(player)               the hands (#105), at match start: the deck to deal from (the saved deck if the rules
 --                                 still accept it, else an Auto Build deck), or nil if the save isn't loaded
 --   cardLevels(player)            card builds (#107): the player's level for each owned card, or nil if not loaded
@@ -379,6 +380,12 @@ end
 -- isn't loaded.
 function DataRuntime.setEquippedSkin(player: Player, id: string): boolean
 	return if current then current.service:setEquippedSkin(player, id) else false
+end
+
+-- Whether no match has paid the player yet (DataService.inFirstMatch). The bots ask it many times a second, so unlike
+-- `get` it copies nothing.
+function DataRuntime.inFirstMatch(player: Player): boolean
+	return if current then current.service:inFirstMatch(player) else false
 end
 
 function DataRuntime.get(player: Player): ProfileSchema.PlayerData?
