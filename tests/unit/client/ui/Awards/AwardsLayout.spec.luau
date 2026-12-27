@@ -401,7 +401,8 @@ describe("AwardsLayout.fit", function()
 			local pack = assert(full.pack, "a pack waits")
 			expect(full.play.Width).toBeGreaterThan(1.3 * pack.Width)
 			expect(free.goal.Width).toBeGreaterThanOrEqual(full.goal.Width + pack.Width)
-			expect(free.play).toEqual(full.play) -- it stands still when a pack comes or goes
+			expect(free.play.Min).toEqual(full.play.Min) -- it stands still when a pack comes or goes
+			expect(free.play.Max).toEqual(full.play.Max)
 		end
 	end)
 end)

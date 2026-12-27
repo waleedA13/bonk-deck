@@ -301,6 +301,12 @@ describe("AwardRules.bar", function()
 	end)
 
 	it("gives no reason it can't be sure of", function()
+		-- they left and came back for the end: that is why, not the players who were there
+		local gone = { line(ME, { left = true, shots = 9 }), line(2, { shots = 9 }) }
+		expect(AwardRules.bar(summary(gone, 2), ME, 0).why).toBeNil()
+		-- a launcher's hit fires no shot, but its knockout took part: only the bots are left as the reason
+		local launcher = { line(ME, { knockouts = 1 }), line(-1001, { isBot = true, shots = 9 }) }
+		expect(AwardRules.bar(summary(launcher, ME), ME, 0).why).toBe("Alone")
 		-- they both fought as far as this client can tell: the other may have fired too little to count
 		expect(AwardRules.bar(summary({ line(ME, { shots = 9 }), line(2, { shots = 1 }) }, 2), ME, 0).why).toBeNil()
 		-- joined after the match: no line of their own

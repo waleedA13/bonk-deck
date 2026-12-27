@@ -784,6 +784,29 @@ describe("AwardsScreen", function()
 		moving:hide()
 	end)
 
+	it("counts this match's own pack in only when it is won", function()
+		local moving, at = open("levelUp") -- brings one
+		at(AwardsMotion.PACK - 0.5)
+		expect(moving._pack.Visible).toBe(false)
+		moving:setPacks(2) -- one more, from before
+		expect(moving._pack.Visible).toBe(true)
+		expect(text("Count", moving._pack)).toBe("1")
+		at(AwardsMotion.PACK + 0.05)
+		expect(text("Count", moving._pack)).toBe("2")
+		moving:hide()
+	end)
+
+	it("keeps the pack's count off the award names on the cards", function()
+		for _, size in { Vector2.new(568, 262), PHONE } do
+			local moving = open("levelUp", true, size)
+			local badge = find(moving._pack, "Badge")
+			local top = badge.Position.Y.Offset - badge.Size.Y.Offset / 2
+			-- the middle of the button's face is 0.425 of its height down; the names end some 7 px over the bar
+			expect(0.425 * moving._pack.Size.Y.Offset + top).toBeGreaterThan(-9)
+			moving:hide()
+		end
+	end)
+
 	it("counts the XP to go down with the bar", function()
 		local moving, at, body = open("full")
 		at(AwardsMotion.XP)
@@ -898,6 +921,8 @@ describe("AwardsScreen", function()
 			late._openedAt = -math.huge
 			late:_draw()
 			same(body, seen)
+			same(late._play, watched._play)
+			same(late._pack, watched._pack)
 			watched:hide()
 			late:hide()
 		end
@@ -948,6 +973,8 @@ describe("AwardsScreen", function()
 		for _, moment in { 0, 0.5, 1, 2, 5.9 } do
 			at(moment)
 			same(finished, body)
+			same(late._play, moving._play)
+			same(late._pack, moving._pack)
 		end
 		moving._endsAt = Workspace:GetServerTimeNow() + 0.05 -- where the others fold up and drop out
 		moving:_place()
