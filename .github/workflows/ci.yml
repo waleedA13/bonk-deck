@@ -40,7 +40,7 @@ jobs:
           persist-credentials: false
 
       - name: Install tools (Rokit)
-        uses: CompeyDev/setup-rokit@1d9390883f7ebce19d48f5b8d006e11d387c92ab # v0.2.1
+        uses: CompeyDev/setup-rokit@b6ae4cc687c3e594f679977282191d4719daaf17 # v0.2.2
         with:
           version: ${{ env.ROKIT_VERSION }}
           cache: "true"
@@ -129,7 +129,7 @@ jobs:
           persist-credentials: false
 
       - name: Install tools (Rokit)
-        uses: CompeyDev/setup-rokit@1d9390883f7ebce19d48f5b8d006e11d387c92ab # v0.2.1
+        uses: CompeyDev/setup-rokit@b6ae4cc687c3e594f679977282191d4719daaf17 # v0.2.2
         with:
           version: ${{ env.ROKIT_VERSION }}
           cache: "true"
@@ -195,7 +195,7 @@ jobs:
 
       - name: Install tools (Rokit)
         if: ${{ steps.gate.outputs.run == 'true' }}
-        uses: CompeyDev/setup-rokit@1d9390883f7ebce19d48f5b8d006e11d387c92ab # v0.2.1
+        uses: CompeyDev/setup-rokit@b6ae4cc687c3e594f679977282191d4719daaf17 # v0.2.2
         with:
           version: ${{ env.ROKIT_VERSION }}
           cache: "true"
