@@ -1,5 +1,5 @@
 --!strict
--- What nine cards leave on the gun and the body (#138), from the approved sheets and clips.
+-- What eight cards leave on the gun and the body (#138), from the approved sheets and clips.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
@@ -321,8 +321,8 @@ describe("CardWearLook", function()
 				expect(piece.fit).toBe(true) -- as big as the arm it is on
 			end
 			expect(arms.gun).toBeNil()
-			expect(arms.LeftLowerArm).toBeGreaterThan(0)
-			expect(arms.LeftLowerArm).toBe(arms.RightLowerArm)
+			expect(arms.LeftForearm).toBeGreaterThan(0)
+			expect(arms.LeftForearm).toBe(arms.RightForearm)
 		end
 	end)
 
@@ -367,6 +367,10 @@ describe("CardWearLook", function()
 		end
 		expect(vest(4)).toBe(4) -- the vest's own flat spots show where they were
 		expect(vest(0)).toBe(0)
+		for _, did in { 0.02, 0.09, 0.12 } do -- the two that popped before stay gone through the next hit
+			local domes = howMany("BubbleWrapArmor", "WrapDome", { left = 2, by = 2, did = did })
+			expect(domes).toBe(if did < 0.1 then 4 else 2)
+		end
 		expect(sleeve(3).sx).toBeLessThan(sleeve(6).sx)
 		expect(sleeve(0).sx).toBeLessThan(0.9 * sleeve(6).sx)
 		expect(sleeve(0).color).toBe(CardWearLook.POPPED)
@@ -381,13 +385,15 @@ describe("CardWearLook", function()
 		expect(over.sx).toBeGreaterThanOrEqual(1.3 * bare.sx)
 		local dome = one("BubbleWrapArmor", "WrapDome", { padded = true })
 		expect(math.abs(dome.az)).toBeGreaterThan(PADDING - 0.1) -- its base is in the vest, its top 0.3 further out
-		local pad = one("ThiccSkin", "PuffArm", { own = true })
 		local sleeve = one("BubbleWrapArmor", "WrapSleeve", { own = true, padded = true })
-		expect(sleeve.sx * 0.33).toBeGreaterThan(pad.sx * 0.644) -- both models' outer radius
+		for frame = 0, 30 do -- also while a hit dents the padding, which makes it wider
+			local pad = one("ThiccSkin", "PuffArm", { own = true, did = frame / 60 })
+			expect(sleeve.sx * 0.33).toBeGreaterThan(pad.sx * 0.644) -- both models' outer radius
+		end
 		expect(one("BubbleWrapArmor", "WrapSleeveFull", { padded = true }).sx).toBeCloseTo(1) -- theirs is on the upper arm
 	end)
 
-	it("your own sleeves cost at most 1,900 triangles, and so does everything of one on another player", function()
+	it("each of the two costs at most 1,900 triangles, on your own arms and on another player", function()
 		local cost =
 			{ WrapSleeve = 230, WrapDome = 60, WrapSleeveFull = 350, BubbleVest = 792, PuffArm = 480, PuffChest = 840 }
 		for cardId in CardWearLook.ON_BODY do

@@ -130,15 +130,21 @@ function ViewmodelCard.pull(t: number, calm: boolean, out: Pose): number
 	return weight
 end
 
--- How far right or up (NDC) a jump may still be pulling the hand, or leaning the card (degrees), when the new card shows.
-local CARRIED_RIGHT, CARRIED_UP, CARRIED_LEAN = 0.05, 0.02, 15
+-- How far right or up (NDC) or nearer (studs) a jump may still be pulling the hand, or leaning the card (degrees), when
+-- the new card shows. More than DRIFT, so a card that is just being shown gives way at once.
+local CARRIED_RIGHT, CARRIED_UP, CARRIED_NEAR, CARRIED_LEAN = 0.05, 0.04, 0.12, 15
 
 -- Whether a card sits in the hand: from the pocket until the hand lets go. `carried` is what a jump carries and `left`
 -- how much of it still shows: a card played while the hand is over at the gun, shows your arm, or leans right, shows
 -- once the hand is back, or it would sweep through the crosshair box.
 function ViewmodelCard.socketUp(t: number, carried: Pose?, left: number?): boolean
 	if carried and left then
-		if carried.x * left > CARRIED_RIGHT or carried.y * left > CARRIED_UP or carried.roll * left < -CARRIED_LEAN then
+		if
+			carried.x * left > CARRIED_RIGHT
+			or carried.y * left > CARRIED_UP
+			or carried.z * left > CARRIED_NEAR
+			or carried.roll * left < -CARRIED_LEAN
+		then
 			return false
 		end
 	end
@@ -314,8 +320,8 @@ local ONTO_MOVE: Move = {
 	hand = {
 		k(0, nil, 0, 0, 0, 0, 0, ROLL),
 		k(0.05, Q, 0, 0.05, 0.06, 4, 0, 10),
-		k(ONTO.slap, I, 0.03, -1.2, 0.12, -20, 0, 2),
-		k(0.15, L, 0.02, -1, 0.2, -14, 0, 0),
+		k(ONTO.slap, I, 0, -1.2, 0.12, -20, 0, 2),
+		k(0.15, L, 0, -1, 0.2, -14, 0, 0),
 		k(0.215, Q, 0, 0.41, 0.36, 0, 0, 4),
 		k(ONTO.shown, S, 0, 0.33, 0.35, 0, 0, 0),
 		k(ONTO.back, S, 0, 0.33, 0.35, 0, 0, -3),

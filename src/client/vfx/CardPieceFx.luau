@@ -199,15 +199,18 @@ end
 -- A place on a body that CardWearLook names, and half its size. Skins differ, so the chest is measured between the
 -- rig's own joints: a cape makes the torso's mesh far too big.
 local function bodyPlace(character: Model, name: string, eye: Vector3?): (CFrame?, Vector3)
-	local side = string.match(name, "^(%a+)Shoulder$")
-	local part =
-		character:FindFirstChild(if name == "Chest" then "UpperTorso" elseif side then side .. "UpperArm" else name)
+	local side, lower = string.match(name, "^(%a+)Shoulder$"), string.match(name, "^(%a+)Forearm$")
+	local part = character:FindFirstChild(
+		if name == "Chest"
+			then "UpperTorso"
+			elseif side then side .. "UpperArm"
+			elseif lower then lower .. "LowerArm"
+			else name
+	)
 	if not (part and part:IsA("BasePart")) then
 		return nil, Vector3.zero
-	elseif name == "LeftLowerArm" then
-		return forearm(part, "Left", eye)
-	elseif name == "RightLowerArm" then
-		return forearm(part, "Right", eye)
+	elseif lower then
+		return forearm(part, lower, eye)
 	elseif side then
 		local joint = attachment(part, name .. "RigAttachment") or Vector3.yAxis * part.Size.Y / 2
 		return part.CFrame * CFrame.new(joint), Vector3.zero
@@ -226,7 +229,7 @@ local function bodyPlace(character: Model, name: string, eye: Vector3?): (CFrame
 	return part.CFrame, part.Size / 2
 end
 
--- A body's places this frame: a vest has 13 pieces on one chest
+-- A body's places this frame: a vest has 7 pieces on one chest
 type Places = { [string]: { base: CFrame?, half: Vector3 } }
 
 local function drawWorn(

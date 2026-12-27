@@ -395,12 +395,12 @@ describe("ViewmodelCard crosshair (TTV)", function()
 	it("keeps a second card's face out of the box on its way back from the first card's move", function()
 		local hand, gun, p = ViewmodelMath.newPose(), ViewmodelMath.newPose(), ViewmodelMath.newPose()
 		for _, id in CARD_IDS do
-			for _, t in steps(T.activate, T.release - 1e-3, 12) do
+			for _, t in steps(T.activate, T.release - 1e-3, 48) do
 				ViewmodelMath.clear(hand)
 				ViewmodelMath.clear(gun)
 				local t2 = ViewmodelCard.replayFrom(t, id)
 				ViewmodelCard.jump(id, t, "Zoomies", t2, false, 0, hand, gun)
-				for _, age in steps(0, ViewmodelCard.CARRY, 12) do
+				for _, age in steps(0, ViewmodelCard.CARRY, 48) do
 					local left = ViewmodelCard.carry(age)
 					if ViewmodelCard.socketUp(t2 + age, hand, left) then
 						local weight = ViewmodelCard.handAt("Zoomies", t2 + age, false, p)
@@ -410,6 +410,19 @@ describe("ViewmodelCard crosshair (TTV)", function()
 						end
 					end
 				end
+			end
+		end
+	end)
+
+	it("shows a second card's face at once while the first is still being shown", function()
+		local hand, gun = ViewmodelMath.newPose(), ViewmodelMath.newPose()
+		for _, t in steps(T.up, T.activate - 1e-3, 12) do
+			ViewmodelMath.clear(hand)
+			ViewmodelMath.clear(gun)
+			local t2 = ViewmodelCard.replayFrom(t, "ThiccSkin")
+			ViewmodelCard.jump("ThiccSkin", t, "Zoomies", t2, false, 0, hand, gun)
+			for _, age in steps(0, ViewmodelCard.CARRY, 12) do
+				expect(ViewmodelCard.socketUp(t2 + age, hand, ViewmodelCard.carry(age))).toBe(true)
 			end
 		end
 	end)

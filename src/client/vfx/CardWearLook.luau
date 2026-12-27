@@ -17,7 +17,7 @@ type Curve = CardPieces.Curve
 local CardWearLook = {}
 
 -- As in CardPieces, but `at` is "gun", the name of a body part, "Chest" (between waist, neck and shoulders),
--- "LeftShoulder" / "RightShoulder" (that joint, turning with its arm) or "LeftLowerArm" / "RightLowerArm" (that forearm,
+-- "LeftShoulder" / "RightShoulder" (that joint, turning with its arm) or "LeftForearm" / "RightForearm" (that lower arm,
 -- +Y to the wrist; on your own arms its +Z always faces you, so the bubbles are never on the far side).
 --   ax, ay, az  the spot on the part that x, y and z (studs) count from: -1 to 1, so 0, 0, 1 is the middle of its back
 --   fit         sizes follow the chest's or the forearm's own size
@@ -75,15 +75,15 @@ local function wide(tall: number): number
 end
 
 -- Three short white strokes that jump off (x, y, z) between 0.03 and 0.14 s after the card did its work, fanned out
--- `turn` degrees from straight up. Only on your own gun: the camera is close there, and phones skip them.
-local function strokes(list: { Piece }, s: State, size: number, turn: number, x: number, y: number, z: number)
+-- upwards. Only on your own gun: the camera is close there, and phones skip them.
+local function strokes(list: { Piece }, s: State, size: number, x: number, y: number, z: number)
 	if s.calm or s.phone or s.did >= s.t or s.did < 0.03 or s.did >= 0.14 then
 		return
 	end
 	local part = (s.did - 0.03) / 0.11
 	for i = -1, 1 do
 		local stroke = put(list, "Tick", "stroke" .. i, "gun", size * (1 - part * 0.8))
-		stroke.roll = turn - 34 * i
+		stroke.roll = -34 * i
 		local angle, far = math.rad(stroke.roll), size * (0.4 + 1.2 * part)
 		stroke.x, stroke.y, stroke.z = x - far * math.sin(angle), y + far * math.cos(angle), z
 	end
@@ -214,7 +214,7 @@ local function spamClicker(list: { Piece }, s: State)
 		dome.sy *= 1 - 0.38 * math.clamp(finger.roll / 33, 0, 1)
 	end
 	if s.own then
-		strokes(list, s, 0.24, 0, -0.3, 2.05, 0.2)
+		strokes(list, s, 0.24, -0.3, 2.05, 0.2)
 	end
 end
 
@@ -252,7 +252,7 @@ local DENT: Curve =
 
 -- Your own padding round a forearm: as wide and as tall as that, of a model made for the upper arm
 local PAD_WIDE, PAD_TALL = 0.66, 0.56
-local ARMS = { "LeftLowerArm", "RightLowerArm" }
+local ARMS = { "LeftForearm", "RightForearm" }
 
 local function thiccSkin(list: { Piece }, s: State)
 	local deep, size = work(DENT, s), grown(s, INFLATE)
@@ -289,8 +289,8 @@ local FLAT = 0.15 -- how high a popped bubble still stands
 local POP: Curve = { { 0, 1 }, { 0.033, 1.18 }, { 0.083, 0.1 }, { 0.15, FLAT } }
 local GIVE: Curve = { { 0, 1 }, { 0.05, 0.94 }, { 0.15, 1 } }
 -- Over Thicc Skin's padding the vest is this much wider and deeper, measured so that none of the padding comes through,
--- and your sleeves this much thicker
-local OVER_WIDE, OVER_DEEP, OVER_ARM = 1.35, 1.65, 1.35
+-- and your sleeves this much thicker, also while a hit dents the padding and makes it wider
+local OVER_WIDE, OVER_DEEP, OVER_ARM = 1.35, 1.65, 1.55
 -- On the sleeve: degrees round it from the side that faces you, and up it in half forearms. Two rows of three would be
 -- cut by its edge: the arm is as wide as it is long.
 local ROUND = { { -36, 0.6 }, { 36, 0.6 }, { -36, 0 }, { 36, 0 }, { -36, -0.6 }, { 36, -0.6 } }
@@ -298,16 +298,16 @@ local OUT = 1.08 -- its outside, in half forearms
 -- On the vest: right and up, in half chests
 local STUDS = { { -0.66, 0.16 }, { 0.66, -0.48 }, { 0, 0.16 }, { -0.66, -0.48 }, { 0.66, 0.16 }, { 0, -0.48 } }
 
--- How high bubble `i` stands, and whether it has popped.
-local function bubble(i: number, s: State): (number, boolean)
+-- How high bubble `i` stands, whether it has popped, and whether that is over.
+local function bubble(i: number, s: State): (number, boolean, boolean)
 	local popped = BUBBLES - (s.left or BUBBLES)
 	local full = since(SWELL, s, 0.04 * ((i - 1) // 2))
 	if i > popped then
-		return full * work(GIVE, s), false
+		return full * work(GIVE, s), false, false
 	elseif i > popped - (s.by or 1) then
-		return full * work(POP, s), s.calm or s.did >= 0.05
+		return full * work(POP, s), s.calm or s.did >= 0.05, s.calm or s.did > 0.1
 	end
-	return full * FLAT, true
+	return full * FLAT, true, true
 end
 
 -- Your own arms: the camera is close, so every bubble is a piece of its own.
@@ -345,8 +345,8 @@ local function bubbleWrap(list: { Piece }, s: State)
 	end
 	vest.fit = true
 	for i, spot in STUDS do
-		local high, popped = bubble(i, s)
-		if high > 0.02 and not (popped and (s.calm or s.did > 0.1)) then -- the vest shows its own flat spots
+		local high, _, gone = bubble(i, s)
+		if high > 0.02 and not gone then -- the vest shows its own flat spots
 			local dome = put(list, "WrapDome", "dome" .. i, "Chest", 1.8)
 			dome.ax, dome.ay, dome.az = spot[1], spot[2], -1.13 * (if s.padded then OVER_DEEP else 1)
 			dome.yaw = -90

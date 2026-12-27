@@ -133,6 +133,29 @@ describe("CardPieceFx", function()
 		expect(shown().MoonBoot[1].Position.Y).toBeCloseTo(5, 1)
 	end)
 
+	it("keeps Spam Clicker's button on the outer front of the arm, facing out", function()
+		models({ "ClickFoot" })
+		local model = body(Vector3.zero)
+		local arm = Instance.new("Part")
+		arm.Name = "RightLowerArm"
+		arm.Size = Vector3.new(0.6, 0.62, 0.54)
+		arm.Anchored = true
+		arm.CFrame = CFrame.new(1, 2, 0)
+		for joint, y in { RightWristRigAttachment = -0.2, RightElbowRigAttachment = 0.15 } :: { [string]: number } do
+			local spot = Instance.new("Attachment")
+			spot.Name, spot.Position = joint, Vector3.new(0, y, 0)
+			spot.Parent = arm
+		end
+		arm.Parent = model
+		CardPieceFx.wear(BOT, "SpamClicker", false, 0)
+		CardPieceFx.step(os.clock() + 2)
+		local button = shown().ClickFoot[1]
+		for _, out in { button.Position - arm.Position, button.CFrame.UpVector } do
+			expect(out.X).toBeGreaterThan(0)
+			expect(out.Z).toBeLessThan(0) -- the arm's front
+		end
+	end)
+
 	it("keeps a bot's looks through its respawn: gone with the old body, on the new one at once", function()
 		local first = body(Vector3.zero)
 		CardPieceFx.wear(BOT, "MoonShoes", false, 0)
