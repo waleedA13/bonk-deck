@@ -276,6 +276,134 @@ SoundManifest.Sounds = table.freeze({
 		gains = { 4, 4 },
 		rare = true,
 	},
+	-- Toaster (#244), you stand on the tray: the lever clunks and a hum climbs, loudest as the toast pops 0.6 s later.
+	-- One toaster and one rider at a time, so the hum needs one take.
+	ToasterCoils = {
+		ids = {
+			"rbxassetid://9116259834",
+			"rbxassetid://9116260150",
+			"rbxassetid://9116260154",
+		},
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Lever Two Large Metal Pulls 1, 3, 2 (SFX), 0.9 to 1.5 s; picked by shakoifish-dotcom 2026-12-26 (#181)",
+		volume = 0.5,
+		pitch = { 0.97, 1.03 },
+		maxLength = 0.4,
+		starts = { 0.08, 0.04, 0.07 },
+		gains = { 1.05, 1, 1.45 },
+		layers = {
+			{
+				ids = { "rbxassetid://9116993621" },
+				source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Motor Wind Up 1 (SFX), 1.7 s; picked by shakoifish-dotcom 2026-12-26 (#181)",
+				volume = 0.85,
+				pitch = { 0.96, 1.04 },
+				maxLength = 0.64,
+				starts = { 0.1 },
+			},
+		} :: { Sound },
+	},
+	-- Toaster, the toast pops and throws you: a spring clanks, then a small cooking timer dings.
+	ToasterPop = {
+		ids = {
+			"rbxassetid://9114497488",
+			"rbxassetid://9114497821",
+			"rbxassetid://9114497592",
+			"rbxassetid://9114497683",
+		},
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Floppy Disk Drawer 1, 7, 3, 5 (SFX), 0.6 to 1.6 s; picked by shakoifish-dotcom 2026-12-26 (#181)",
+		volume = 1,
+		pitch = { 0.97, 1.03 },
+		maxLength = 0.4,
+		starts = { 0.061, 0.107, 0.196, 0.568 },
+		gains = { 1, 1.05, 1.2, 1 },
+		layers = {
+			{
+				ids = {
+					"rbxassetid://9126101846",
+					"rbxassetid://9126102076",
+					"rbxassetid://9126102242",
+				},
+				source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Timer Bell Small Cooking Timer With Ring Off (SFX), 7.3 to 9.1 s; picked by shakoifish-dotcom 2026-12-26 (#181)",
+				volume = 0.6,
+				pitch = { 1, 1 },
+				maxLength = 1.2,
+				starts = { 0.243, 0.329, 0.405 },
+				gains = { 1, 0.9, 1.1 },
+				delay = 0.1,
+			},
+		} :: { Sound },
+	},
+	-- Fridge (#244), the warning: fans wind up while the frost crackles, loudest as the cold bursts out 2.5 s later. If the
+	-- warning gets shorter, move `starts` later and cut `maxLength` by as much, so the end still meets the blast.
+	FridgeFans = {
+		ids = {
+			"rbxassetid://9116993085",
+			"rbxassetid://9116993235",
+			"rbxassetid://9116993445",
+			"rbxassetid://9116993437",
+		},
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Motor Wind Up 2, 3, 6, 7 (SFX), 3.7 to 4.3 s; picked by shakoifish-dotcom 2026-12-26 (#181)",
+		volume = 0.95,
+		pitch = { 1, 1 },
+		maxLength = 2.5,
+		starts = { 0, 0.4, 0, 0.3 },
+		layers = {
+			{
+				ids = {
+					"rbxassetid://9114858761",
+					"rbxassetid://9114858775",
+					"rbxassetid://9114858767",
+				},
+				source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Ice Cracks 2, 3, 1 (SFX), 6.0 to 7.9 s; picked by shakoifish-dotcom 2026-12-26 (#181)",
+				volume = 0.27,
+				pitch = { 1, 1 },
+				maxLength = 2.5,
+				starts = { 0.1, 0, 1.5 },
+				gains = { 1, 1.05, 2.2 },
+			},
+		} :: { Sound },
+	},
+	-- Fridge, the cold bursts out and freezes feet: a blast of compressed air, with something freezing under it for the
+	-- 0.75 s that feet stay frozen.
+	FridgeBlast = {
+		ids = {
+			"rbxassetid://9113865022",
+			"rbxassetid://9113865387",
+			"rbxassetid://9113865463",
+			"rbxassetid://9113865125",
+		},
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Compressed Air Bursts Short Blasts 3, 5 (SFX), 2.0 to 3.8 s; picked by shakoifish-dotcom 2026-12-26 (#181)",
+		volume = 1,
+		pitch = { 0.97, 1.03 },
+		maxLength = 0.5,
+		starts = { 0.209, 0.2, 0.26, 0.169 },
+		gains = { 1.1, 1.1, 1.15, 0.95 },
+		layers = {
+			{
+				ids = {
+					"rbxassetid://9125611419",
+					"rbxassetid://9125611312",
+					"rbxassetid://9125611291",
+				},
+				source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Ice Freeze Large Piece Crackles Liquid Nitro (SFX), 2.5 to 6.3 s; picked by shakoifish-dotcom 2026-12-26 (#181)",
+				volume = 0.3,
+				pitch = { 1, 1 },
+				maxLength = 0.75,
+				starts = { 0.3, 0.3, 0.8 },
+			},
+		} :: { Sound },
+	},
+	-- Fridge, your feet come free: a few ice cubes drop. Several players can break free together, so it stays light.
+	IceBreak = {
+		ids = {
+			"rbxassetid://9125610930",
+			"rbxassetid://9125611268",
+			"rbxassetid://9125610927",
+		},
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Ice Cubes Drop Falling To Floor Few At A Tim (SFX), 0.9 to 1.1 s; picked by shakoifish-dotcom 2026-12-26 (#181)",
+		volume = 0.75,
+		pitch = { 0.96, 1.05 },
+		starts = { 0.013, 0.019, 0.03 },
+	},
 	-- Vampire Fangs, your hit heals you: toy teeth snap once, then one toy piano key twice, the second a third higher.
 	VampireFangsHeal = {
 		ids = {

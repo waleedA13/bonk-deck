@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local Config = require(ReplicatedStorage.Shared.Config)
 local SoundManifest = require(StarterPlayer.StarterPlayerScripts.Client.sfx.SoundManifest)
 
 local describe = JestGlobals.describe
@@ -118,6 +119,44 @@ describe("SoundManifest", function()
 		local parts = SoundManifest.parts(SoundManifest.Sounds.CardPlay)
 		expect(parts[2].delay).toBe(0.13)
 		expect(parts[3].delay).toBe(0.18)
+	end)
+
+	it("has shakoifish-dotcom's Kitchen picks, take by take, with the pick on each source line (#181)", function()
+		expectPicks({
+			ToasterCoils = { { 9116259834, 9116260150, 9116260154 }, { 9116993621 } },
+			ToasterPop = {
+				{ 9114497488, 9114497821, 9114497592, 9114497683 },
+				{ 9126101846, 9126102076, 9126102242 },
+			},
+			FridgeFans = {
+				{ 9116993085, 9116993235, 9116993445, 9116993437 },
+				{ 9114858761, 9114858775, 9114858767 },
+			},
+			FridgeBlast = {
+				{ 9113865022, 9113865387, 9113865463, 9113865125 },
+				{ 9125611419, 9125611312, 9125611291 },
+			},
+			IceBreak = { { 9125610930, 9125611268, 9125610927 } },
+		}, "2026-12-26")
+	end)
+
+	it("heats the toaster's coils until the toast pops, and hardly longer (#244)", function()
+		local hum = SoundManifest.parts(SoundManifest.Sounds.ToasterCoils)[2]
+		local pitch, length = hum.pitch or { 1, 1 }, hum.maxLength or math.huge
+		expect(length / pitch[2]).toBeGreaterThanOrEqual(Config.Toaster.StandSeconds)
+		expect(length / pitch[1]).toBeLessThan(Config.Toaster.StandSeconds + 0.1) -- its loudest part has to meet the pop
+	end)
+
+	it("dings a tenth of a second after the toaster's spring", function()
+		expect(delays("ToasterPop")).toEqual({ 0, 0.1 })
+	end)
+
+	it("runs the fridge's fans for the whole warning, its crackle while feet are frozen (#244)", function()
+		for _, part in SoundManifest.parts(SoundManifest.Sounds.FridgeFans) do
+			expect((part.maxLength or 0) / fixedPitch(part)).toBeCloseTo(Config.Fridge.WarnSeconds, 3)
+		end
+		local crackle = SoundManifest.parts(SoundManifest.Sounds.FridgeBlast)[2]
+		expect((crackle.maxLength or 0) / fixedPitch(crackle)).toBeCloseTo(Config.Fridge.FreezeSeconds, 3)
 	end)
 
 	it("flags a delay on the sound itself, only extra layers can wait", function()
