@@ -126,7 +126,7 @@ local function start(player: AudioPlayer, sound: SoundManifest.Sound, region: Nu
 end
 
 -- Plays one take of `name` (and of each of its layers) at `scale` x the manifest volume. Returns whether it started.
-function Sfx.play(name: string, scale: number?): boolean
+function Sfx.play(name: string, scale: number?, _speed: number?): boolean
 	local sound = SoundManifest.Sounds[name]
 	if sound == nil then
 		return false

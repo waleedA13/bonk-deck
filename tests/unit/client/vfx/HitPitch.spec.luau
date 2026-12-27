@@ -28,16 +28,17 @@ describe("HitPitch.speed", function()
 		expect(speed(200)).toBe(speed(6))
 	end)
 
-	it("leaves the sound alone when there is no streak", function()
-		expect(speed(nil)).toBeNil()
-		expect(speed(1)).toBeNil()
+	-- With its random pitch (up to 1.06) the first hit could sound as high as the second (1.059).
+	it("plays your first hit at the sound's own pitch, so the second is always higher", function()
+		expect(speed(nil)).toBe(1)
+		expect(speed(1)).toBe(1)
 	end)
 
 	it("leaves everybody else's hits alone", function()
 		expect(speed(4, 8)).toBeNil()
 	end)
 
-	it("leaves the sound alone when the count isn't a number", function()
-		expect(HitPitch.speed({ attacker = ME, hitStreak = "4" }, ME)).toBeNil()
+	it("counts no streak from something that isn't a number", function()
+		expect(HitPitch.speed({ attacker = ME, hitStreak = "4" }, ME)).toBe(1)
 	end)
 end)
