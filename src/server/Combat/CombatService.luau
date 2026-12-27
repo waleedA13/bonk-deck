@@ -36,6 +36,7 @@
 -- held its fire, and `setHealPause` is where RoundService says who is outside the Storm circle.
 -- #205: RoundService also says how many are left (`setPlayersLeft`, asked when a Main Character Energy shot lands) and,
 -- at each round start and end, how many round wins each player is behind the Leader (`setWinsBehind`, Underdog Arc).
+-- DodgeCount counts how often a dodge in a round meets a weapon shot (#205, before Perfect Dodge gets built).
 -- #84: `hazardHits` is the one way map hazards (the food launchers) do damage: a flat amount through the victim's
 -- rules only (spawn protection, dodge i-frames, the card shield, the Mewing Streak restart), never the attacker's
 -- (no Damage cards, headshots, last-shot boost, Mewing Streak bonus or Vampire Fangs). Server code only.
@@ -56,6 +57,7 @@ local MatchStats = require(script.Parent.Parent.Rounds.MatchStats)
 local RoundReport = require(script.Parent.Parent.Rounds.RoundReport)
 local CombatConfig = require(script.Parent.CombatConfig)
 local CombatStats = require(script.Parent.CombatStats)
+local DodgeCount = require(script.Parent.DodgeCount)
 local HealClock = require(script.Parent.HealClock)
 local Magazine = require(script.Parent.Magazine)
 local PositionHistory = require(script.Parent.PositionHistory)
@@ -469,6 +471,7 @@ function CombatService.request(player: Shooter, payload: unknown, now: number?):
 	state.liveShots += 1
 	HealClock.shot(combatant.heal, t)
 	CombatStats.recordShot(state.stats, direction, startedAt)
+	DodgeCount.shot(shot, castWorld, targets)
 	DataRuntime.shotAccepted(player :: any)
 	CombatStats.recordTiming(state.stats, t - fire.firedAt - ping / 2, startedAt > fire.firedAt, rewind)
 
@@ -681,6 +684,9 @@ function CombatService.dodge(player: Shooter, payload: unknown, now: number?): (
 		combatant.spinDodges += 1 -- dodging out of a spin is allowed (#66); its dash isn't drift evidence
 	end
 	MatchStats.dodge(player.UserId)
+	if playersLeft and playersLeft() > 0 then -- in a running round
+		DodgeCount.dodge(player.UserId, t, pingOf(player))
+	end
 	dropPeels(player.UserId, combatant, t)
 	local dodged: Types.DodgedPayload = { combatantId = player.UserId, direction = parsed.direction, startedAt = t }
 	Remotes.Dodged:FireAllClients(dodged)
@@ -1128,6 +1134,9 @@ function CombatService.step(now: number?): { StepResult }
 			local headshot = result.headshot == true
 			if result.kind == "Target" and result.targetId then
 				outcome = applyHit(live, result.targetId, result.position, result.time, headshot)
+				if outcome == "Dodged" then
+					DodgeCount.met(result.targetId, result.time)
+				end
 			end
 			if finished == NO_RESULTS then
 				finished = {}
