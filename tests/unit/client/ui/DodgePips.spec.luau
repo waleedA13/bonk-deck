@@ -31,6 +31,17 @@ describe("DodgePips.levels", function()
 	end)
 end)
 
+describe("DodgePips.tint", function()
+	it("is one colour when ready or spent, two while it fills, each state its own", function()
+		local ready, spent, half = DodgePips.tint(1), DodgePips.tint(0), DodgePips.tint(0.5)
+		expect(#ready.Keypoints).toBe(2)
+		expect(#half.Keypoints).toBe(4)
+		expect(half.Keypoints[4].Value).toEqual(spent.Keypoints[1].Value)
+		expect(half.Keypoints[1].Value).never.toEqual(ready.Keypoints[1].Value)
+		expect(ready.Keypoints[1].Value).never.toEqual(spent.Keypoints[1].Value)
+	end)
+end)
+
 describe("DodgePips on screen", function()
 	local folder: Folder
 	local player: Folder -- stands in for the Player: only its attributes are read
@@ -45,28 +56,25 @@ describe("DodgePips on screen", function()
 		player:Destroy()
 	end)
 
-	local function fills(holder: Frame): { number }
-		local list = {}
-		for i = 1, DodgeRules.Config.MaxCharges do
-			local fill = (holder:FindFirstChild(`Pip{i}`) :: Frame):FindFirstChild("Fill") :: Frame
-			table.insert(list, fill.Size.X.Scale)
-		end
-		return list
+	local function tint(holder: Frame, i: number): ColorSequence
+		local pip = holder:FindFirstChild(`Pip{i}`) :: ImageLabel
+		return (pip:FindFirstChildOfClass("UIGradient") :: UIGradient).Color
 	end
 
 	it("follows a dodge and its recharge", function()
 		local holder = DodgePips.new(folder, player)
-		expect(fills(holder)).toEqual({ 1, 1 })
+		expect(tint(holder, 2)).toEqual(DodgePips.tint(1))
 		player:SetAttribute("DodgeRechargeAt", Workspace:GetServerTimeNow() + RECHARGE)
 		player:SetAttribute("DodgeCharges", 1)
 		task.wait(0.3)
-		local now = fills(holder)
-		expect(now[1]).toBe(1)
-		expect(now[2] > 0 and now[2] < 0.5).toBe(true)
+		expect(tint(holder, 1)).toEqual(DodgePips.tint(1))
+		local edge = tint(holder, 2).Keypoints[2].Time
+		expect(edge > DodgePips.tint(0.001).Keypoints[2].Time).toBe(true)
+		expect(edge < DodgePips.tint(0.5).Keypoints[2].Time).toBe(true)
 		player:SetAttribute("DodgeCharges", 2)
 		player:SetAttribute("DodgeRechargeAt", 0)
 		task.wait()
-		expect(fills(holder)).toEqual({ 1, 1 })
+		expect(tint(holder, 2)).toEqual(DodgePips.tint(1))
 	end)
 
 	it("takes no taps, so the button under it still works", function()

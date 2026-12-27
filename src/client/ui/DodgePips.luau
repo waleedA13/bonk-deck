@@ -1,5 +1,5 @@
 --!strict
--- The dodge charges you have left (#12, #23), as two pips: white is ready, grey is filling, dark is spent. From the
+-- The dodge charges you have left (#12, #23), as two pips: white is ready, yellow is filling, slate is spent. From the
 -- Player attributes `DodgeCharges` and `DodgeRechargeAt`. The caller places the frame: on the DODGE button on touch, by
 -- the weapon strip on a computer.
 -- Spec: tests/unit/client/ui/DodgePips.spec.luau
@@ -11,17 +11,21 @@ local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local DodgeRules = require(ReplicatedStorage.Shared.Weapons.DodgeRules)
+local HitSheet = require(script.Parent.Parent.vfx.HitSheet)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 
 local DodgePips = {}
 
 DodgePips.PIP = Vector2.new(16, 9) -- px
-DodgePips.GAP = 5
+DodgePips.GAP = 2
 DodgePips.ALMOST = 0.99 -- a pip is only full once the server gives the charge back
 
 local MAX = DodgeRules.Config.MaxCharges
-local READY, FILLING = UiStyle.Colors.Text, UiStyle.World.Steel
-local POP = TweenInfo.new(0.16, Enum.EasingStyle.Back)
+local READY, FILLING, EMPTY = UiStyle.Colors.Text, UiStyle.Colors.Action, Color3.fromHex("#546187")
+-- The picture's sides lean 3 px over its 9 px height, and its white part covers this much of a gradient turned that way.
+local SLANT = math.deg(math.atan(3 / 9))
+local FROM, TO = 0.275, 0.725
+local HOP = TweenInfo.new(0.07, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, true) -- up and back when one is ready
 
 -- How full each pip is, 0 to 1. One charge comes back at a time.
 function DodgePips.levels(charges: number, rechargeAt: number, now: number): { number }
@@ -36,33 +40,36 @@ function DodgePips.levels(charges: number, rechargeAt: number, now: number): { n
 	return levels
 end
 
-type Pip = { fill: Frame, scale: UIScale, level: number }
+-- A pip's colours when it is `level` full, from left to right. The edge between them slants like the pip.
+function DodgePips.tint(level: number): ColorSequence
+	if level <= 0 or level >= 1 then
+		return ColorSequence.new(if level >= 1 then READY else EMPTY)
+	end
+	local at = FROM + (TO - FROM) * level
+	return ColorSequence.new({
+		ColorSequenceKeypoint.new(0, FILLING),
+		ColorSequenceKeypoint.new(at, FILLING),
+		ColorSequenceKeypoint.new(at + 0.001, EMPTY),
+		ColorSequenceKeypoint.new(1, EMPTY),
+	})
+end
+
+type Pip = { image: ImageLabel, home: UDim2, tint: UIGradient, level: number }
 
 local function newPip(holder: Frame, i: number): Pip
-	local slot = Instance.new("Frame")
-	slot.Name = `Pip{i}`
-	slot.AnchorPoint = Vector2.new(0.5, 0.5)
-	slot.Position = UDim2.new(0, (i - 0.5) * DodgePips.PIP.X + (i - 1) * DodgePips.GAP, 0.5, 0)
-	slot.Size = UDim2.fromOffset(DodgePips.PIP.X, DodgePips.PIP.Y)
-	slot.BackgroundColor3 = UiStyle.Colors.Ink
-	slot.BorderSizePixel = 0
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0.4, 0)
-	corner.Parent = slot
-	local edge = Instance.new("UIStroke")
-	edge.Color = UiStyle.Colors.Ink
-	edge.Thickness = UiStyle.Outline.Ui
-	edge.Parent = slot
-	local scale = Instance.new("UIScale")
-	scale.Parent = slot
-	local fill = Instance.new("Frame")
-	fill.Name = "Fill"
-	fill.Size = UDim2.fromScale(0, 1)
-	fill.BorderSizePixel = 0
-	fill.Parent = slot
-	corner:Clone().Parent = fill
-	slot.Parent = holder
-	return { fill = fill, scale = scale, level = 1 }
+	local image = Instance.new("ImageLabel")
+	image.Name = `Pip{i}`
+	image.Position = UDim2.fromOffset((i - 1) * (DodgePips.PIP.X + DodgePips.GAP), 0)
+	image.Size = UDim2.fromOffset(DodgePips.PIP.X, DodgePips.PIP.Y)
+	image.BackgroundTransparency = 1
+	image.Image = HitSheet.IMAGE
+	image.ImageRectOffset = HitSheet.Pip.offset
+	image.ImageRectSize = HitSheet.Pip.size
+	local tint = Instance.new("UIGradient")
+	tint.Rotation = SLANT
+	tint.Parent = image
+	image.Parent = holder
+	return { image = image, home = image.Position, tint = tint, level = 1 }
 end
 
 -- `player` holds the two attributes. Destroying the frame ends it.
@@ -85,11 +92,10 @@ function DodgePips.new(parent: Instance, player: Instance): Frame
 		rechargeAt = if type(rechargeAt) == "number" then rechargeAt else 0
 		for i, level in DodgePips.levels(charges :: number, rechargeAt :: number, Workspace:GetServerTimeNow()) do
 			local pip = pips[i]
-			pip.fill.Size = UDim2.fromScale(level, 1)
-			pip.fill.BackgroundColor3 = if level == 1 then READY else FILLING
+			pip.tint.Color = DodgePips.tint(level)
 			if level == 1 and pip.level < 1 and not GuiService.ReducedMotionEnabled then
-				pip.scale.Scale = 1.6
-				TweenService:Create(pip.scale, POP, { Scale = 1 }):Play()
+				pip.image.Position = pip.home
+				TweenService:Create(pip.image, HOP, { Position = pip.home - UDim2.fromOffset(0, 2) }):Play()
 			end
 			pip.level = level
 		end

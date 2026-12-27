@@ -12,6 +12,7 @@
 -- chipParent (the PlayerGui) for your own character only.
 -- No physics: shards are anchored parts moved by one Heartbeat loop from the elapsed time (same motion at any
 -- frame rate); nothing exists on the body while the shield is idle except one disabled Highlight.
+local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -20,6 +21,7 @@ local Workspace = game:GetService("Workspace")
 
 local Cards = require(ReplicatedStorage.Shared.Cards)
 local BuffRow = require(script.Parent.BuffRow)
+local HitSheet = require(script.Parent.HitSheet)
 
 local ShieldPopFx = {}
 
@@ -340,6 +342,42 @@ end
 local function shakeChip(chip: Chip)
 	chip.frame.Position = UDim2.new(0.5, 4, 0.5, 0)
 	tween(chip.frame, 0.25, { Position = UDim2.fromScale(0.5, 0.5) }, Enum.EasingStyle.Elastic)
+end
+
+-- The glass that flies off the icon on a break: in first person it is the only glass you see of your own shield.
+local CHIP_SHARDS = {
+	{ size = 12, way = Vector2.new(-14, -10), turn = -38, colour = COLOURS.primary },
+	{ size = 10, way = Vector2.new(6, -15), turn = 46, colour = WHITE },
+	{ size = 8, way = Vector2.new(-5, 12), turn = 62, colour = COLOURS.deep },
+}
+
+local function chipShards(chip: Chip)
+	if GuiService.ReducedMotionEnabled then
+		return
+	end
+	local middle = chip.slot.Position + UDim2.fromOffset(chip.slot.Size.X.Offset / 2, chip.slot.Size.Y.Offset / 2)
+	for _, shard in CHIP_SHARDS do
+		local image = make(
+			"ImageLabel",
+			chip.frame,
+			centred({
+				Name = "Shard",
+				Position = middle,
+				Size = UDim2.fromOffset(shard.size, shard.size),
+				BackgroundTransparency = 1,
+				Image = HitSheet.IMAGE,
+				ImageRectOffset = HitSheet.Shard.offset,
+				ImageRectSize = HitSheet.Shard.size,
+				ImageColor3 = shard.colour,
+				ZIndex = 4,
+			})
+		)
+		local to = middle + UDim2.fromOffset(shard.way.X, shard.way.Y)
+		tween(image, 0.32, { Position = to, Rotation = shard.turn }, Enum.EasingStyle.Cubic)
+		after(0.32, function()
+			tween(image, 0.24, { ImageTransparency = 1 }, Enum.EasingStyle.Linear)
+		end)
+	end
 end
 
 -- Break: the icon takes the impact (1 -> 1.3 -> 0.92 -> 1), cracks, and the chip leaves once the number has run out.

@@ -30,6 +30,7 @@ local HudModel = require(script.Parent.Parent.ui.HudModel)
 local CombatFx = require(script.Parent.CombatFx)
 local CurseFx = require(script.Parent.CurseFx)
 local HitFeedback = require(script.Parent.HitFeedback)
+local HitSheet = require(script.Parent.HitSheet)
 local HitSide = require(script.Parent.HitSide)
 local HurtFlash = require(script.Parent.HurtFlash)
 local MelonHead = require(script.Parent.MelonHead)
@@ -63,21 +64,24 @@ local function cameraPosition(): Vector3?
 end
 
 -- A hit is the first the others see of a shield, so one with nothing to show yet goes up just before it.
-local function hitShield(payload: Types.HitLandedPayload)
+-- Returns the shield that showed until now.
+local function hitShield(payload: Types.HitLandedPayload): number
 	local left = payload.shieldLeft
 	local body = if left then Fighters.find(payload.victim) else nil
 	if not (left and body) then
-		return
+		return 0
 	end
-	if ShieldPopFx.shieldLeft(body) <= left then
+	local before = ShieldPopFx.shieldLeft(body)
+	if before <= left then
 		ShieldPopFx.set(body, left + 1)
 	end
 	ShieldPopFx.set(body, left, payload.position)
+	return before
 end
 
--- Your own shield while you play a round, with its number in `chipParent`. Only ever up: the hit that takes from it
--- arrives after the attribute does, and knows where it landed.
-function FxController.showShield(body: Model, shield: unknown, playing: boolean, chipParent: Instance)
+-- Your own shield while you play a round, with its number in `chipParent`. A loss is left to the hit that took it: that
+-- arrives after the attribute does, and knows where it landed. `late`: no hit came, so this is a new life's shield.
+function FxController.showShield(body: Model, shield: unknown, playing: boolean, chipParent: Instance, late: boolean?)
 	if not playing then
 		ShieldPopFx.clear(body)
 	elseif type(shield) == "number" and shield > ShieldPopFx.shieldLeft(body) then
@@ -89,15 +93,18 @@ function FxController.onHitLanded(payload: Types.HitLandedPayload)
 	if not CombatFx.validHit(payload) then
 		return
 	end
-	hitShield(payload)
+	local before = hitShield(payload)
 	local plan, sparked = HitFeedback.onHit(payload)
 	local localPlayer, still = Players.LocalPlayer, GuiService.ReducedMotionEnabled
 	local userId = localPlayer.UserId
 	local playerGui = localPlayer:WaitForChild("PlayerGui")
-	HurtFlash.show(playerGui, HurtFlash.strength(payload, userId), still)
+	local look = HitSide.look(payload, before)
+	if look == HitSheet.Hurt then
+		HurtFlash.show(playerGui, HurtFlash.strength(payload, userId), still)
+	end
 	local source = HitSide.source(payload, userId)
 	if source then
-		HitSide.show(playerGui, payload.attacker, source, (payload.shieldLeft or 0) > 0, still)
+		HitSide.show(playerGui, HitSide.key(payload), source, look, still)
 	end
 	local shown = CombatFx.playHit(payload, userId, cameraPosition(), plan.tier.ring, still, sparked)
 	if shown or plan.marker or plan.hurt then
@@ -172,13 +179,26 @@ local function roundPhase(): string?
 	return if typeof(phase) == "string" then phase else nil
 end
 
-local function syncShield()
+local function syncShield(late: boolean?)
 	local player = Players.LocalPlayer
 	local body, playerGui = player.Character, player:FindFirstChildOfClass("PlayerGui")
 	if body and playerGui then
 		local playing = roundPhase() == "Round" and player:GetAttribute("Spectating") ~= true
-		FxController.showShield(body, player:GetAttribute("Shield"), playing, playerGui)
+		FxController.showShield(body, player:GetAttribute("Shield"), playing, playerGui, late)
 	end
+end
+
+local HIT_WAIT = 0.5 -- s after your shield changed: by then the hit that did it has arrived
+local shieldChanges = 0
+local function onShield()
+	syncShield()
+	shieldChanges += 1
+	local change = shieldChanges
+	task.delay(HIT_WAIT, function()
+		if change == shieldChanges and #connections > 0 then
+			syncShield(true)
+		end
+	end)
 end
 
 local function onBody(id: number, character: Model)
@@ -218,6 +238,7 @@ local function watchPlayer(player: Player)
 			onBody(player.UserId, character)
 		end)
 	)
+	table.insert(connections, player.CharacterRemoving:Connect(ShieldPopFx.clear))
 	table.insert(
 		connections,
 		player:GetAttributeChangedSignal("InMatch"):Connect(function()
@@ -287,7 +308,7 @@ function FxController.start()
 			CardFxModel.phase(waiting, roundPhase(), os.clock())
 			syncShield()
 		end),
-		Players.LocalPlayer:GetAttributeChangedSignal("Shield"):Connect(syncShield),
+		Players.LocalPlayer:GetAttributeChangedSignal("Shield"):Connect(onShield),
 		Players.LocalPlayer:GetAttributeChangedSignal("Spectating"):Connect(syncShield),
 		Players.PlayerAdded:Connect(watchPlayer),
 		Players.PlayerRemoving:Connect(function(player)

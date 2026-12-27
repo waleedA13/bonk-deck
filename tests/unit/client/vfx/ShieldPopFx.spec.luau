@@ -130,6 +130,7 @@ describe("ShieldPopFx on a character", function()
 		assert(chip and chip:IsA("Frame"), "no chip")
 		expect(chip.BackgroundTransparency).toBe(1) -- no grey box behind the icon
 		ShieldPopFx.set(character, 0, nil, parent)
+		expect(parent:FindFirstChild("Shard", true)).never.toBeNil() -- glass flies off the icon
 		task.wait(0.1)
 		local cracked = parent:FindFirstChild("Art", true)
 		assert(cracked and cracked:IsA("ImageLabel"), "the picture is gone after the break")

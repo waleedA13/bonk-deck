@@ -5,6 +5,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local CalloutRules = require(StarterPlayer.StarterPlayerScripts.Client.ui.Callouts.CalloutRules)
+local HitSheet = require(StarterPlayer.StarterPlayerScripts.Client.vfx.HitSheet)
 local HitSide = require(StarterPlayer.StarterPlayerScripts.Client.vfx.HitSide)
 
 local describe = JestGlobals.describe
@@ -38,6 +39,23 @@ describe("HitSide.source", function()
 	end)
 end)
 
+describe("HitSide.look", function()
+	it("is a shield while yours holds, cracked by the hit that uses it up, red once it hurts", function()
+		expect(HitSide.look(hit({ shieldLeft = 15, damage = 15 }), 30)).toBe(HitSheet.Shield)
+		expect(HitSide.look(hit({ shieldLeft = 0, damage = 15 }), 15)).toBe(HitSheet.Broken)
+		expect(HitSide.look(hit({ shieldLeft = 0, damage = 22.5 }), 15)).toBe(HitSheet.Hurt) -- 7.5 got through
+		expect(HitSide.look(hit({ shieldLeft = 0 }), 15)).toBe(HitSheet.Hurt) -- a map piece sends no damage
+		expect(HitSide.look(hit({ damage = 15 }), 0)).toBe(HitSheet.Hurt)
+	end)
+end)
+
+describe("HitSide.key", function()
+	it("keeps a player's shots apart from the launcher they set off", function()
+		expect(HitSide.key(hit({ shotId = 7, weaponId = "StarterPistol" }))).toBe(2)
+		expect(HitSide.key(hit({ shotId = 0, weaponId = "FoodLauncher" }))).toBe("FoodLauncher")
+	end)
+end)
+
 describe("HitSide.angle", function()
 	local function degrees(camera: CFrame, source: Vector3): number
 		return math.deg(HitSide.angle(camera, source) :: number)
@@ -68,13 +86,20 @@ describe("HitSide.place", function()
 			{ Vector2.new(799, 359), Vector2.new(568, 320), Vector2.new(1180, 820), Vector2.new(1920, 1080) }
 		do
 			for turn = -180, 175, 5 do
-				local at, size = HitSide.place(math.rad(turn), screen)
-				local out = at - screen / 2
-				if out.Magnitude - size.Y / 2 < CalloutRules.CROSSHAIR_CLEAR then
-					error(`{turn} degrees on {screen}: on the crosshair`)
-				end
-				if at.X < 0 or at.Y < 0 or at.X > screen.X or at.Y > screen.Y then
-					error(`{turn} degrees on {screen}: off the screen at {at}`)
+				for _, pop in { 1, 1.4 } do
+					local at, size = HitSide.place(math.rad(turn), screen, pop)
+					local out = at - screen / 2
+					if out.Magnitude - HitSide.INNER * size.X * pop < CalloutRules.CROSSHAIR_CLEAR then
+						error(`{turn} degrees on {screen}: on the crosshair`)
+					end
+					for x = -1, 1 do -- its point and its two ends
+						local corner = Vector3.new(x * size.X, if x == 0 then -size.Y else size.Y, 0) * pop / 2
+						local turned = CFrame.Angles(0, 0, math.rad(turn)) * corner
+						local px, py = at.X + turned.X, at.Y + turned.Y
+						if px < 3 or py < 3 or px > screen.X - 3 or py > screen.Y - 3 then
+							error(`{turn} degrees on {screen}: off the screen at {px}, {py}`)
+						end
+					end
 				end
 			end
 		end
@@ -82,10 +107,10 @@ describe("HitSide.place", function()
 
 	it("sits at the glass on a phone, where the hand and the health bar leave no room by the crosshair", function()
 		local screen = Vector2.new(799, 359)
-		local left, size = HitSide.place(math.rad(-90), screen)
+		local left, size = HitSide.place(math.rad(-90), screen, 1)
 		expect(left.X - size.Y / 2 < 12).toBe(true)
 		expect(left.Y).toBeCloseTo(screen.Y / 2, 3)
-		local behind = HitSide.place(math.rad(180), screen)
+		local behind = HitSide.place(math.rad(180), screen, 1)
 		expect(behind.Y + size.Y / 2 <= screen.Y - HitSide.STRIP + 1).toBe(true) -- or the weapon strip covers it
 	end)
 end)
@@ -103,9 +128,9 @@ describe("HitSide on screen", function()
 	local FROM = Vector3.new(500, 0, 500)
 
 	it("shows one mark for each shooter, under the HUD, and takes no taps", function()
-		HitSide.show(folder, 2, FROM, false, false)
-		HitSide.show(folder, 2, FROM, true, false) -- the same one again
-		HitSide.show(folder, 3, -FROM, false, false)
+		HitSide.show(folder, 2, FROM, HitSheet.Hurt, false)
+		HitSide.show(folder, 2, FROM, HitSheet.Shield, false) -- the same one again
+		HitSide.show(folder, 3, -FROM, HitSheet.Hurt, false)
 		local screen = folder:FindFirstChildOfClass("ScreenGui") :: ScreenGui
 		expect(screen.DisplayOrder < 4).toBe(true) -- the kill feed is 4, the card row and buffs 5, the HUD 10
 		expect(screen.ScreenInsets).toBe(Enum.ScreenInsets.None)
@@ -118,19 +143,19 @@ describe("HitSide on screen", function()
 	end)
 
 	it("is blue for a hit your shield took, red for one that hurt", function()
-		HitSide.show(folder, 2, FROM, true, false)
+		HitSide.show(folder, 2, FROM, HitSheet.Shield, false)
 		local mark = folder:FindFirstChildWhichIsA("ImageLabel", true) :: ImageLabel
-		expect(mark.ImageRectOffset).toEqual(HitSide.SHIELD_CELL)
-		HitSide.show(folder, 2, FROM, false, false)
-		expect(mark.ImageRectOffset).toEqual(Vector2.zero)
+		expect(mark.ImageRectOffset).toEqual(HitSheet.Shield.offset)
+		HitSide.show(folder, 2, FROM, HitSheet.Hurt, false)
+		expect(mark.ImageRectOffset).toEqual(HitSheet.Hurt.offset)
 	end)
 
 	it("is gone after its time, and at once when told to", function()
-		HitSide.show(folder, 2, FROM, false, false)
+		HitSide.show(folder, 2, FROM, HitSheet.Hurt, false)
 		expect(HitSide.count()).toBe(1)
 		task.wait(HitSide.HOLD + HitSide.FADE + 0.2)
 		expect(HitSide.count()).toBe(0)
-		HitSide.show(folder, 2, FROM, false, false)
+		HitSide.show(folder, 2, FROM, HitSheet.Hurt, false)
 		HitSide.clear()
 		expect(HitSide.count()).toBe(0)
 	end)

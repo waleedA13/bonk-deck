@@ -1,5 +1,6 @@
 --!strict
--- A comic spike that points to where a hit on you came from (#23): red when it hurt, blue when your shield took it.
+-- A mark that points to where a hit on you came from (#23): a red spike when it hurt, a blue shield when your shield
+-- took it, cracked when that hit used the shield up.
 -- It turns with the camera, so facing the shooter brings it to the top. One for each shooter: more hits hold it, so
 -- quick fire never blinks. It sits under the HUD and takes no taps. The storm and a fall have no side, so no mark.
 -- Spec: tests/unit/client/vfx/HitSide.spec.luau
@@ -12,14 +13,11 @@ local Workspace = game:GetService("Workspace")
 local AnimationRules = require(ReplicatedStorage.Shared.Animation.AnimationRules)
 local CalloutRules = require(script.Parent.Parent.ui.Callouts.CalloutRules)
 local HeadshotFx = require(script.Parent.HeadshotFx)
+local HitSheet = require(script.Parent.HitSheet)
 
 local HitSide = {}
 
 HitSide.GUI_NAME = "BonkHitSide"
--- hit_side.png from tools/art/hud/hit_art.py: the red spike, then the blue one. Not uploaded yet, so nothing draws.
-HitSide.IMAGE = ""
-HitSide.CELL = Vector2.new(256, 128)
-HitSide.SHIELD_CELL = Vector2.new(256, 0)
 HitSide.HOLD = 0.7 -- s at full after the last hit: time to see it and turn
 HitSide.FADE = 0.3 -- s
 HitSide.REDUCED = 0.7 -- opacity under Reduced Motion, which also leaves out the pop
@@ -29,12 +27,30 @@ HitSide.WIDTH = 0.176
 HitSide.RING = 0.15
 -- On a phone the hand and the health bar fill the space left of the crosshair, so it is bigger and at the glass.
 HitSide.PHONE_WIDTH = 0.28
-HitSide.GLASS = 0.27 -- of its own width, from the glass to its middle
-HitSide.STRIP = 95 -- px from the bottom glass to the weapon strip's top on a Galaxy A06; a hit from behind sits above it
+HitSide.CLEAR = 4 -- px between its points and the glass, also while it pops
+HitSide.STRIP = 101 -- px from the bottom glass to just over the weapon strip on a Galaxy A06: a hit from behind sits there
+HitSide.INNER = 0.17 -- of its width: how far the art reaches from its middle toward the crosshair
 
 -- Where the hit came from, nil when it is not yours or has no side.
 function HitSide.source(payload: any, localUserId: number): Vector3?
 	return if payload.victim == localUserId then AnimationRules.hitSource(payload.from, nil) else nil
+end
+
+-- What a hit on you looks like. `before`: the shield you saw before it. A hit your shield took whole is never red.
+function HitSide.look(payload: any, before: number): HitSheet.Cell
+	local left = payload.shieldLeft
+	if left == nil then
+		return HitSheet.Hurt
+	elseif left > 0 then
+		return HitSheet.Shield
+	end
+	return if type(payload.damage) == "number" and payload.damage < 0 then HitSheet.Broken else HitSheet.Hurt
+end
+
+-- Whose mark it is. A launcher's or a gnome's hit has shotId 0 and names the player who set it off: that player's own
+-- shots keep their mark.
+function HitSide.key(payload: any): number | string
+	return payload.attacker
 end
 
 -- Radians clockwise from straight ahead. From the camera's right side, which stays level when you look up or down.
@@ -47,24 +63,32 @@ function HitSide.angle(camera: CFrame, source: Vector3): number?
 	return math.atan2(offset:Dot(right), offset:Dot(Vector3.new(right.Z, 0, -right.X)))
 end
 
--- Its middle and its size on this screen.
-function HitSide.place(angle: number, screen: Vector2): (Vector2, Vector2)
+-- Its middle and its size on this screen, while it is drawn `pop` times that size.
+function HitSide.place(angle: number, screen: Vector2, pop: number): (Vector2, Vector2)
 	local phone = screen.Y < HeadshotFx.SHORT_SCREEN
 	local width = screen.Y * (if phone then HitSide.PHONE_WIDTH else HitSide.WIDTH)
-	local size = Vector2.new(width, width * HitSide.CELL.Y / HitSide.CELL.X)
-	local way = Vector2.new(math.sin(angle), -math.cos(angle))
+	local size = Vector2.new(width, width / 2)
+	local sin, cos = math.sin(angle), math.cos(angle)
+	local way = Vector2.new(sin, -cos)
 	local reach = screen.Y * HitSide.RING
 	if phone then
-		local room = screen / 2 - Vector2.one * (width * HitSide.GLASS)
-		local down = screen.Y / 2 - HitSide.STRIP - size.Y / 2
-		down = math.max(down, CalloutRules.CROSSHAIR_CLEAR + 1 + size.Y / 2)
-		reach = math.min(room.X / math.abs(way.X), (if way.Y > 0 then down else room.Y) / math.abs(way.Y))
+		local half = size / 2 * pop
+		local side, up = 0, 0 -- how far its three corners stick out past its middle, as it is turned
+		for x = -1, 1 do
+			local y = if x == 0 then -half.Y else half.Y
+			side = math.max(side, (x * half.X * cos - y * sin) * math.sign(sin))
+			up = math.max(up, -(x * half.X * sin + y * cos))
+		end
+		local down = screen.Y / 2 - HitSide.STRIP - half.Y
+		down = math.max(down, CalloutRules.CROSSHAIR_CLEAR + 1 + HitSide.INNER * width * pop)
+		local rise = if way.Y > 0 then down else screen.Y / 2 - HitSide.CLEAR - up
+		reach = math.min((screen.X / 2 - HitSide.CLEAR - side) / math.abs(way.X), rise / math.abs(way.Y))
 	end
 	return screen / 2 + way * reach, size
 end
 
-type Mark = { image: ImageLabel, source: Vector3, at: number }
-local marks: { [number]: Mark } = {} -- by shooter
+type Mark = { image: ImageLabel, pop: UIScale, source: Vector3, at: number }
+local marks: { [number | string]: Mark } = {} -- by HitSide.key
 local gui: ScreenGui? = nil
 local stepping: RBXScriptConnection? = nil
 local opacity = 1
@@ -85,18 +109,20 @@ end
 
 local function draw()
 	local camera, now = Workspace.CurrentCamera, os.clock()
-	for shooter, mark in marks do
+	-- The camera's ViewportSize leaves out a notch, so its middle is not the crosshair.
+	local glass = if gui then gui.AbsoluteSize else Vector2.zero
+	for key, mark in marks do
 		local fade = (now - mark.at - HitSide.HOLD) / HitSide.FADE
 		if fade >= 1 then
 			mark.image:Destroy()
-			marks[shooter] = nil
+			marks[key] = nil
 			continue
 		end
 		mark.image.ImageTransparency = 1 - opacity * (1 - math.max(fade, 0))
 		local angle = if camera then HitSide.angle(camera.CFrame, mark.source) else nil
-		mark.image.Visible = angle ~= nil
-		if camera and angle then
-			local at, size = HitSide.place(angle, camera.ViewportSize)
+		mark.image.Visible = angle ~= nil and glass.Y > 0
+		if angle and glass.Y > 0 then
+			local at, size = HitSide.place(angle, glass, mark.pop.Scale)
 			mark.image.Position = UDim2.fromOffset(at.X, at.Y)
 			mark.image.Size = UDim2.fromOffset(size.X, size.Y)
 			mark.image.Rotation = math.deg(angle)
@@ -108,29 +134,35 @@ local function draw()
 	end
 end
 
-function HitSide.show(parent: Instance, shooter: number, source: Vector3, shielded: boolean, reducedMotion: boolean)
-	local mark = marks[shooter]
+function HitSide.show(
+	parent: Instance,
+	key: number | string,
+	source: Vector3,
+	look: HitSheet.Cell,
+	reducedMotion: boolean
+)
+	local mark = marks[key]
 	if not mark then
 		local image = Instance.new("ImageLabel")
 		image.Name = "Side"
 		image.AnchorPoint = Vector2.new(0.5, 0.5)
 		image.BackgroundTransparency = 1
-		image.Image = HitSide.IMAGE
-		image.ImageRectSize = HitSide.CELL
+		image.Image = HitSheet.IMAGE
+		image.ImageRectSize = look.size
 		image.Active = false
 		image.Interactable = false
+		local pop = Instance.new("UIScale")
+		pop.Parent = image
 		if not reducedMotion then
-			local pop = Instance.new("UIScale")
 			pop.Scale = 1.4
-			pop.Parent = image
-			TweenService:Create(pop, TweenInfo.new(0.14, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+			TweenService:Create(pop, TweenInfo.new(0.14, Enum.EasingStyle.Cubic), { Scale = 1 }):Play()
 		end
 		image.Parent = screenIn(parent)
-		mark = { image = image, source = source, at = 0 }
-		marks[shooter] = mark
+		mark = { image = image, pop = pop, source = source, at = 0 }
+		marks[key] = mark
 	end
 	mark.source, mark.at = source, os.clock()
-	mark.image.ImageRectOffset = if shielded then HitSide.SHIELD_CELL else Vector2.zero
+	mark.image.ImageRectOffset = look.offset
 	opacity = if reducedMotion then HitSide.REDUCED else 1
 	draw()
 	if not stepping then
