@@ -194,6 +194,25 @@ describe("PacksScreen's room", function()
 		end
 	end)
 
+	it("sets the green machine off from the green wall with soft ink, that comes and goes with the machine", function()
+		local seen = {}
+		for t = 0, 1.5, 0.1 do
+			local screens: { PacksScreen.Screen } = { at(t, "Vend"), at(t, "Reveal"), at(t, "Summary") }
+			for i, screen in screens do
+				local view = screen.machine.view
+				seen[view.Visible] = true
+				for _, name in { "WallShadow", "FloorShadow" } do
+					local shadow = screen.stage:FindFirstChild(name) :: ImageLabel
+					expect(shadow.ImageColor3).toBe(UiStyle.Colors.Ink)
+					expect(shadow.ZIndex > screen.backdrop.ZIndex and shadow.ZIndex <= view.ZIndex).toBe(true)
+					expect(`{i} {t}: {shadow.Visible}`).toBe(`{i} {t}: {view.Visible}`)
+					expect(shadow.ImageTransparency).toBe(view.ImageTransparency)
+				end
+			end
+		end
+		expect(seen[true] and seen[false]).toBe(true)
+	end)
+
 	it("never lets a tap through to the menu, and takes none itself", function()
 		local screen = build()
 		expect((screen.stage:FindFirstChild("Behind") :: Frame).Active).toBe(true)

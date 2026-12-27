@@ -143,6 +143,7 @@ export type Screen = {
 	reach: number, -- how much bigger the speed lines are on a wide phone, so they end past its edges
 	under: Frame, -- pictures drawn once behind the backdrop, so none is blank when it first shows
 	machine: PacksMachine.Machine,
+	shadows: { ImageLabel }, -- behind and under the machine; they come and go with it
 	sign: TextLabel,
 	odds: CanvasGroup,
 	note: TextLabel, -- where packs come from, or why the last press was refused
@@ -578,11 +579,17 @@ function PacksScreen.new(
 	local under = box("Warm", stage, 1)
 	under.Position = UDim2.fromScale(0.5, 0.5)
 
-	local shadow = picture("Shadow", stage, PacksArt.Glow, 3)
-	shadow.ImageColor3 = Colors.Ink
-	shadow.Position = UDim2.fromOffset(495, 1010)
-	shadow.Size = UDim2.fromOffset(960, 240)
-	shadow.Visible = true
+	local shadows: { ImageLabel } = {}
+	local function shadow(name: string, x: number, y: number, w: number, h: number)
+		local image = picture(name, stage, PacksArt.Glow, 3)
+		image.ImageColor3 = Colors.Ink
+		image.Position = UDim2.fromOffset(x, y)
+		image.Size = UDim2.fromOffset(w, h)
+		image.Visible = true
+		table.insert(shadows, image)
+	end
+	shadow("WallShadow", 515, 600, 1400, 1550) -- the machine is as green as the kitchen's wall
+	shadow("FloorShadow", 495, 1010, 960, 240)
 	local machine = PacksMachine.new(stage, 3, 14)
 	local sign = words("Sign", machine.view, 74, UDim2.fromOffset(556, 212), UDim2.fromOffset(250, 90))
 	sign.Rotation = -9
@@ -691,6 +698,7 @@ function PacksScreen.new(
 		reach = 1,
 		under = under,
 		machine = machine,
+		shadows = shadows,
 		sign = sign,
 		odds = odds,
 		note = note,
@@ -1187,6 +1195,10 @@ local function draw(screen: Screen, elapsed: number)
 	end
 	drawLayers(screen, poses, accent, phase == "Flip")
 	PacksMachine.draw(screen.machine, poses, accent, os.clock() % 600, screen.reducedMotion)
+	local view = screen.machine.view
+	for _, image in screen.shadows do
+		image.Visible, image.ImageTransparency = view.Visible, view.ImageTransparency
+	end
 	PacksMachine.drawShards(screen.machine, poses, accent, screen.reducedMotion)
 	local root: Pose? = poses.MachineRoot
 	fadeWord(screen.sign, if root then root.transparency else 0)
