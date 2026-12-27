@@ -139,14 +139,8 @@ local function solids(id: string, kind: string): { BasePart }
 	return found
 end
 
-local function shownSpikes(): number
-	local count = 0
-	for name, shape in shapes("FridgeDoor") do
-		if name:find("^Spike") and shape.Visible then
-			count += 1
-		end
-	end
-	return count
+local function shownShards(): number
+	return #solids("FridgeDoor", "Shard")
 end
 
 local function shown(id: string): boolean
@@ -274,6 +268,26 @@ describe("KitchenFx toaster, its tray", function()
 		expect(tray.Color:ToHex()).toBe(RAW:ToHex())
 	end)
 
+	it("keeps the art's own colour when a dimmed tray streams out and back in", function()
+		local _, tray = dressed("Wait")
+		local art, dim = tray.Parent, tray.Color:ToHex()
+		tray.Parent = nil
+		tray.Parent = art
+		expect(tray.Color:ToHex()).toBe(dim)
+		KitchenFx.stop()
+		expect(tray.Color:ToHex()).toBe(RAW:ToHex())
+	end)
+
+	it("leaves nothing running on a tray whose toaster streams out while someone stands on it", function()
+		local box, tray = dressed("Ready")
+		KitchenFx.onStand(box, 100, 99.4)
+		KitchenFx.detach(box)
+		KitchenFx.step(100.5)
+		expect(tray.Color:ToHex()).toBe(RAW:ToHex())
+		task.wait(0.1)
+		expect(tray.Color:ToHex()).toBe(RAW:ToHex())
+	end)
+
 	it("heats its rods up to the pop, and cools them when the player steps off", function()
 		local box, _, rods = dressed("Ready")
 		local rest = brightness(rods.Color)
@@ -290,6 +304,23 @@ describe("KitchenFx toaster, its tray", function()
 end)
 
 describe("KitchenFx toaster, standing on it", function()
+	it("raises a hoop round the tray by the pop: the player on it sees neither the floor nor the rods", function()
+		local box = toaster()
+		KitchenFx.onStand(box, 100, 100 - STAND)
+		local function top(): number
+			local cap = shapes("Toaster").HoopCap
+			return cap.CFrame.Y + cap.Height / 2
+		end
+		KitchenFx.step(100 - STAND * 0.75)
+		local early = top()
+		KitchenFx.step(99.99)
+		expect(visible("Toaster", "Hoop")).toBe(true)
+		expect(top()).toBeGreaterThan(early + 0.8)
+		expect(top()).toBeLessThan(2.6) -- under the eyes of the smallest player
+		KitchenFx.onStand(box, 0, 99.99)
+		expect(visible("Toaster", "Hoop")).toBe(false)
+	end)
+
 	it("closes a square on the middle of the tray by the pop", function()
 		local box = toaster()
 		KitchenFx.onStand(box, 100, 100 - STAND)
@@ -448,6 +479,25 @@ describe("KitchenFx toaster, where the player lands", function()
 		KitchenFx.step(200.9)
 		expect(#solids("ToasterSpot", "Lump")).toBeGreaterThan(3)
 	end)
+
+	it("waits for a player who comes down late: their throw starts when they hear of it", function()
+		toaster()
+		local thrown = bot(-731, SPOT + Vector3.new(6, 5, -6))
+		fired(100, -731)
+		KitchenFx.step(100.78)
+		KitchenFx.step(100.85)
+		expect(#solids("ToasterSpot", "Lump")).toBe(0)
+		thrown:PivotTo(CFrame.new(SPOT + Vector3.new(1, 7, 0))) -- over the spot, still in the air
+		KitchenFx.step(100.9)
+		KitchenFx.step(100.95)
+		expect(#solids("ToasterSpot", "Lump")).toBe(0)
+		thrown:PivotTo(CFrame.new(SPOT + Vector3.new(0, Config.Push.StandHeight, 0)))
+		KitchenFx.step(101)
+		KitchenFx.step(101.1)
+		expect(#solids("ToasterSpot", "Lump")).toBeGreaterThan(3)
+		KitchenFx.step(102)
+		expect(shown("ToasterSpot")).toBe(false)
+	end)
 end)
 
 describe("KitchenFx fridge", function()
@@ -518,38 +568,33 @@ describe("KitchenFx fridge", function()
 		expect(#solids("FridgeDoor", "Lump")).toBe(0)
 	end)
 
-	it("flashes white at the blast, then stands spikes of ice in it while feet are frozen", function()
+	it("flashes white at the blast, then rings it with ice while feet are frozen", function()
 		fridge()
 		blast(100)
 		KitchenFx.step(99.9)
-		expect(shownSpikes()).toBe(0)
+		expect(shownShards()).toBe(0)
 		KitchenFx.step(100.01)
 		expect(shapes("FridgeDoor").Frost1.Color3).toBe(WHITE)
 		KitchenFx.step(100.2)
 		expect(shapes("FridgeDoor").Frost1.Color3).never.toBe(WHITE)
-		expect(shownSpikes()).toBeGreaterThan(7)
+		expect(shownShards()).toBeGreaterThan(7)
 		expect(visible("FridgeDoor", "RimFront")).toBe(false) -- the warning is over: stepping in is safe now
 		expect(visible("FridgeDoor", "Line1")).toBe(false)
 		KitchenFx.step(100 + Config.Fridge.FreezeSeconds - 0.01)
-		expect(shownSpikes()).toBeGreaterThan(7)
+		expect(shownShards()).toBeGreaterThan(7)
 		expect(visible("FridgeDoor", "Frost1")).toBe(true)
 		KitchenFx.step(100 + Config.Fridge.FreezeSeconds + KitchenFxModel.MELT_SECONDS + 0.01)
-		expect(shownSpikes()).toBe(0)
+		expect(shownShards()).toBe(0)
 		expect(visible("FridgeDoor", "Frost1")).toBe(false)
 	end)
 
-	it("gives each spike an ink edge", function()
+	it("gives each shard of ice an ink edge", function()
 		fridge()
 		blast(100)
 		KitchenFx.step(100.01)
 		KitchenFx.step(100.3)
-		local inks = 0
-		for name, shape in shapes("FridgeDoor") do
-			if name:find("^InkSpike") and shape.Visible then
-				inks += 1
-			end
-		end
-		expect(inks).toBe(shownSpikes())
+		expect(shownShards()).toBeGreaterThan(7)
+		expect(#solids("FridgeDoor", "InkShard")).toBe(shownShards())
 	end)
 
 	it("brightens the fridge's lamp up to the blast, then gives it back", function()
@@ -590,14 +635,14 @@ describe("KitchenFx fridge", function()
 		KitchenFx.step(100.01)
 		KitchenFx.onRoundState({ phase = "MatchEnd" }, 100.02)
 		KitchenFx.step(100.2)
-		expect(shownSpikes()).toBeGreaterThan(7)
+		expect(shownShards()).toBeGreaterThan(7)
 	end)
 
 	it("shows no late blast when the warning reaches the client long after it", function()
 		fridge()
 		blast(100, 100.6)
 		KitchenFx.step(100.6)
-		expect(shownSpikes()).toBe(0)
+		expect(shownShards()).toBe(0)
 		expect(heard).toEqual({})
 	end)
 
@@ -626,6 +671,39 @@ describe("KitchenFx frozen feet", function()
 		expect(free:GetAttribute("FrozenUntil")).toBe(nil)
 		KitchenFx.step(100.7)
 		expect(#solids("Ice-741", "Lump")).toBeGreaterThan(0)
+	end)
+
+	it("stands on the floor under a short body and a tall one", function()
+		fridge()
+		for i, hip in { 1.2, 2.2 } do
+			local caught = bot(-740 - i, FLOOR + Vector3.new(6 * i, 0, 0))
+			local humanoid = Instance.new("Humanoid")
+			humanoid.HipHeight = hip
+			humanoid.Parent = caught
+			caught:PivotTo(CFrame.new(FLOOR + Vector3.new(6 * i, 1 + hip, 0)))
+			caught:SetAttribute("FrozenUntil", 100.75)
+		end
+		blast(100)
+		KitchenFx.step(100.01)
+		KitchenFx.step(100.2)
+		for i = 1, 2 do
+			local ice = solids(`Ice{-740 - i}`, "Lump")[1]
+			expect(ice.Position.Y - ice.Size.Y / 2).toBeCloseTo(FLOOR.Y, 2)
+		end
+	end)
+
+	it("frees the ice of a fighter who has thawed: new ones keep coming in a long match", function()
+		fridge()
+		local caught = bot(-741, FLOOR)
+		blast(100)
+		KitchenFx.step(100.01)
+		caught:SetAttribute("FrozenUntil", 100.75)
+		KitchenFx.step(100.1)
+		expect(rig("Ice-741")).never.toBe(nil)
+		caught:SetAttribute("FrozenUntil", nil)
+		KitchenFx.step(100.76)
+		KitchenFx.step(100.76 + KitchenFxModel.BREAK_SECONDS + 0.01)
+		expect(rig("Ice-741")).toBe(nil)
 	end)
 
 	it("breaks it the moment the server lets go, early for a dodge", function()
@@ -708,7 +786,7 @@ describe("KitchenFx under Reduced Motion", function()
 		KitchenFx.step(100.2)
 		expect(visible("Toaster", "Hoop1")).toBe(false)
 		expect(#solids("Toaster", "")).toBe(0)
-		expect(shownSpikes()).toBe(0)
+		expect(shownShards()).toBe(0)
 		expect(visible("FridgeDoor", "Frost1")).toBe(true)
 		expect(#solids("Ice-741", "Lump")).toBeGreaterThan(0)
 	end)

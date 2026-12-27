@@ -10,6 +10,7 @@ HazardFxModel.HOOP_SECONDS = 0.3
 HazardFxModel.HOOP_GAP = 0.045 -- seconds between two hoops
 HazardFxModel.PUFF_SECONDS = 0.42 -- the clouds a throw rolls out from under it
 HazardFxModel.EDGE = 0.13 -- studs of ink round a solid lump
+HazardFxModel.SHARD_BEHIND = 1 -- studs a shard's dark copy stands behind it
 
 -- Fast, then slow: 0 at 0, 1 at 1.
 local function ease(k: number): number
@@ -90,6 +91,21 @@ function HazardFxModel.outline(cframe: CFrame, size: Vector3, eye: Vector3): (CF
 	local behind = (near * more + math.sqrt((near * more) ^ 2 + room * more)) / room / perStud
 	local bigger = (size + Vector3.one * 2 * HazardFxModel.EDGE) * (1 + behind / distance)
 	return cframe + away / distance * behind, bigger
+end
+
+-- The ink edge of a shard (a corner wedge, as wide as deep): the same shape with every face `EDGE` further out, pushed
+-- away from `eye`, so only its rim shows. Size zero when the eye is almost on the shard.
+function HazardFxModel.shardOutline(cframe: CFrame, size: Vector3, eye: Vector3): (CFrame, Vector3)
+	local away = cframe.Position - eye
+	local wide, tall = size.X, size.Y
+	if away.Magnitude < tall or math.min(wide, tall) < 0.05 then
+		return cframe, Vector3.zero
+	end
+	-- `middle` is as far from all five faces, so growing the shape from there moves each face out as much.
+	local room = (wide + tall - math.sqrt(wide ^ 2 + tall ^ 2)) / 2
+	local middle = Vector3.new(wide / 2 - room, room - tall / 2, room - wide / 2)
+	local grow = 1 + HazardFxModel.EDGE / room
+	return cframe * CFrame.new(middle * (1 - grow)) + away.Unit * HazardFxModel.SHARD_BEHIND, size * grow
 end
 
 -- Volume of a piece heard `distance` studs away (the sounds are 2D): full close by, silent across the map.

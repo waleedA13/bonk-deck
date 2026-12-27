@@ -63,21 +63,24 @@ describe("KitchenFxModel.frost", function()
 	end)
 end)
 
-describe("KitchenFxModel.spike", function()
-	it("stands all over the zone right after the blast, because the server freezes everyone in it at once", function()
+describe("KitchenFxModel.shard", function()
+	it("rings the zone with ice right after the blast, inside its edge and leaning out", function()
 		for _, touch in { true, false } do
-			local n = KitchenFxModel.counts(touch).Spikes
-			local corners = { 0, 0, 0, 0 }
+			local n = KitchenFxModel.counts(touch).Shards
+			local sides = { left = 0, front = 0, right = 0 }
 			for i = 1, n do
-				local place, height, wide = KitchenFxModel.spike(i, n, LENGTH, WIDTH, 0.16, HOLD)
-				expect(height).toBeGreaterThan(0.9)
+				local foot, tall, wide = KitchenFxModel.shard(i, n, LENGTH, WIDTH, 0.16, HOLD)
+				local place, out = foot.Position, foot.LookVector
+				expect(tall).toBeGreaterThan(1.2)
 				expect(math.abs(place.X) + wide / 2).toBeLessThan(WIDTH / 2)
 				expect(-place.Z - wide / 2).toBeGreaterThan(0)
 				expect(-place.Z + wide / 2).toBeLessThan(LENGTH)
-				local corner = (if place.X > 0 then 1 else 3) + (if -place.Z > LENGTH / 2 then 1 else 0)
-				corners[corner] += 1
+				expect(foot.UpVector:Dot(Vector3.yAxis)).toBeCloseTo(1)
+				local side = if math.abs(out.X) < 0.5 then "front" elseif out.X < 0 then "left" else "right"
+				expect(if side == "front" then LENGTH + place.Z else WIDTH / 2 - math.abs(place.X)).toBeLessThan(3)
+				sides[side] += 1
 			end
-			for _, count in corners do
+			for _, count in sides do
 				expect(count).toBeGreaterThan(1)
 			end
 		end
@@ -86,19 +89,19 @@ describe("KitchenFxModel.spike", function()
 	it("never reaches the eyes of a player standing in it, who can still shoot", function()
 		for i = 1, 18 do
 			for step = 0, 40 do
-				local _, height = KitchenFxModel.spike(i, 18, LENGTH, WIDTH, step * 0.03, HOLD)
-				expect(height).toBeLessThan(3.6)
+				local _, tall = KitchenFxModel.shard(i, 18, LENGTH, WIDTH, step * 0.03, HOLD)
+				expect(tall).toBeLessThan(3.6)
 			end
 		end
 	end)
 
 	it("isn't there before the blast, stands as long as feet are frozen, then sinks away", function()
 		for i = 1, 12 do
-			local _, before = KitchenFxModel.spike(i, 12, LENGTH, WIDTH, -0.01, HOLD)
+			local _, before = KitchenFxModel.shard(i, 12, LENGTH, WIDTH, -0.01, HOLD)
 			expect(before).toBe(0)
-			local _, held = KitchenFxModel.spike(i, 12, LENGTH, WIDTH, HOLD - 0.01, HOLD)
-			expect(held).toBeGreaterThan(0.9)
-			local _, after = KitchenFxModel.spike(i, 12, LENGTH, WIDTH, HOLD + KitchenFxModel.MELT_SECONDS, HOLD)
+			local _, held = KitchenFxModel.shard(i, 12, LENGTH, WIDTH, HOLD - 0.01, HOLD)
+			expect(held).toBeGreaterThan(1.2)
+			local _, after = KitchenFxModel.shard(i, 12, LENGTH, WIDTH, HOLD + KitchenFxModel.MELT_SECONDS, HOLD)
 			expect(after).toBe(0)
 		end
 	end)
@@ -116,6 +119,20 @@ describe("KitchenFxModel.melted", function()
 end)
 
 describe("KitchenFxModel.cloud", function()
+	it("closes into one bank before the blast, with no gap to run through unwarned", function()
+		for _, touch in { true, false } do
+			local n = KitchenFxModel.counts(touch).Clouds
+			local edge = -math.huge
+			for i = 1, n do
+				local place, size = KitchenFxModel.cloud(i, n, WIDTH, 0.8, 20)
+				if i > 1 then
+					expect(place.X - size * KitchenFxModel.BANK / 2).toBeLessThan(edge)
+				end
+				edge = place.X + size * KitchenFxModel.BANK / 2
+			end
+		end
+	end)
+
 	it("rolls along the frost's front, inside the zone, and grows on the way", function()
 		local n = KitchenFxModel.counts(false).Clouds
 		for i = 1, n do
@@ -123,7 +140,7 @@ describe("KitchenFxModel.cloud", function()
 			local late, big = KitchenFxModel.cloud(i, n, WIDTH, 0.9, 5)
 			expect(big).toBeGreaterThan(small)
 			expect(big).toBeLessThan(2.6) -- under the eyes of who runs from it
-			expect(math.abs(late.X) + big / 2).toBeLessThan(WIDTH / 2 + 0.01)
+			expect(math.abs(late.X) + big * KitchenFxModel.BANK / 2).toBeLessThan(WIDTH / 2 + 0.01)
 			expect(early.X).toBeCloseTo(late.X, 1)
 		end
 	end)
@@ -162,16 +179,16 @@ describe("KitchenFxModel.tray", function()
 	end)
 end)
 
-describe("KitchenFxModel.shard", function()
+describe("KitchenFxModel.splinter", function()
 	it("flies off the feet in all directions and is gone when the break is over", function()
 		local sum = Vector3.zero
 		for i = 1, 5 do
-			local near = KitchenFxModel.shard(i, 5, 0.05)
-			local far, size = KitchenFxModel.shard(i, 5, 0.2)
+			local near = KitchenFxModel.splinter(i, 5, 0.05)
+			local far, size = KitchenFxModel.splinter(i, 5, 0.2)
 			expect(Vector3.new(far.X, 0, far.Z).Magnitude).toBeGreaterThan(Vector3.new(near.X, 0, near.Z).Magnitude)
 			expect(size).toBeGreaterThan(0)
 			sum += Vector3.new(far.X, 0, far.Z)
-			local _, over = KitchenFxModel.shard(i, 5, KitchenFxModel.BREAK_SECONDS)
+			local _, over = KitchenFxModel.splinter(i, 5, KitchenFxModel.BREAK_SECONDS)
 			expect(over).toBe(0)
 		end
 		expect(sum.Magnitude).toBeLessThan(2) -- not all to one side
@@ -193,7 +210,7 @@ describe("KitchenFxModel.counts", function()
 	it("keeps every act at 30 solid parts or fewer on a phone, ink edges included", function()
 		local phone = KitchenFxModel.counts(true)
 		local ice = 6 * KitchenFxModel.FEET_PARTS -- everyone in the match frozen at once
-		expect(phone.Spikes * 2 + ice).toBeLessThan(31)
+		expect(phone.Shards * 2 + ice).toBeLessThan(31)
 		expect(phone.Clouds * 2).toBeLessThan(31)
 		expect(phone.Crumbs * 2 + KitchenFxModel.TOAST_PARTS).toBeLessThan(31)
 	end)

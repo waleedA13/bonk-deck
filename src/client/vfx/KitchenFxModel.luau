@@ -16,15 +16,17 @@ KitchenFxModel.TOAST_SECONDS = 0.95 -- out of the slot and back in
 KitchenFxModel.TOAST_RISE = 11 -- studs
 KitchenFxModel.TOAST_CLEAR = 7.6 -- studs up at which the slice can turn without cutting into the toaster
 KitchenFxModel.TOAST_PARTS = 9 -- three layers of three
-KitchenFxModel.FEET_PARTS = 2 -- the block of ice round someone's feet and its ink edge
+KitchenFxModel.FEET_PARTS = 1 -- the block of ice round someone's feet (its ink edge is lines, not a part)
+KitchenFxModel.BANK = 1.9 -- times as wide as high: the clouds on the frost's front close into one bank
+KitchenFxModel.CHARGE = 2.2 -- studs the hoop round the tray rises before the pop, under the eyes of who stands in it
 
 export type Tray = "Ready" | "Wait" | "Off"
-export type Counts = { Spikes: number, Clouds: number, Crumbs: number, Shards: number }
+export type Counts = { Shards: number, Clouds: number, Crumbs: number, Splinters: number }
 
-local PHONE: Counts = table.freeze({ Spikes = 9, Clouds = 6, Crumbs = 10, Shards = 3 })
-local FULL: Counts = table.freeze({ Spikes = 16, Clouds = 9, Crumbs = 16, Shards = 5 })
+local PHONE: Counts = table.freeze({ Shards = 12, Clouds = 6, Crumbs = 10, Splinters = 3 })
+local FULL: Counts = table.freeze({ Shards = 16, Clouds = 9, Crumbs = 16, Splinters = 5 })
 local RAGGED = 0.1 -- how far the frost's front reaches back and forth, as a share of the zone
-local EVEN = 0.05 -- seconds the far spikes come after the near ones
+local EVEN = 0.05 -- seconds the far shards come after the near ones
 
 -- The toaster's `Tray` attribute; it is missing until the map's first round.
 function KitchenFxModel.tray(state: any): Tray
@@ -51,24 +53,34 @@ function KitchenFxModel.frost(i: number, k: number): number
 	return k + RAGGED * (vary(i, 0) - 0.5) * 4 * k * (1 - k)
 end
 
--- Spike `i` of `n` of the blast's ice, `since` seconds after it, in a zone `length` out and `width` across: its foot from
--- the middle of the back edge, how tall and wide it is, and the degrees it leans, away from the fridge. They stand in
--- the whole zone at once, because the server freezes everyone in it at the blast, and stay for `hold` seconds.
-function KitchenFxModel.spike(
+-- Shard `i` of `n` of the blast's ice, `since` seconds after it, in a zone `length` out and `width` across: its foot on the
+-- zone's floor, facing out over the nearest edge, and how tall and wide it is. They ring the zone, so everyone sees where
+-- it was cold and the players frozen in the middle stay in view, and stand for `hold` seconds.
+function KitchenFxModel.shard(
 	i: number,
 	n: number,
 	length: number,
 	width: number,
 	since: number,
 	hold: number
-): (Vector3, number, number, number)
-	local share = (i - 0.5) / n
-	local place = Vector3.new((vary(i, 1) - 0.5) * (width - 3), 0, -(1.6 + share * (length - 3.2)))
-	local wide = 1 + 0.6 * vary(i, 3)
-	local k = math.clamp((since - EVEN * share) / 0.09, 0, 1)
+): (CFrame, number, number)
+	local wide = 1.7 + 0.8 * vary(i, 3)
+	local inset = wide / 2 + 0.25
+	local side, across = length * 0.86, width - 2 * inset
+	local along = (i - 0.5) / n * (2 * side + across) -- out along the left edge, over the front, back along the right
+	local x, z, out
+	if along < side then
+		x, z, out = inset - width / 2, side - along - length, -Vector3.xAxis
+	elseif along < side + across then
+		x, z, out = inset - width / 2 + along - side, inset - length, -Vector3.zAxis
+	else
+		x, z, out = width / 2 - inset, along - side - across - length, Vector3.xAxis
+	end
+	z = math.clamp(z, inset - length, -inset)
+	local k = math.clamp((since + EVEN * z / length) / 0.09, 0, 1) -- from the fridge out
 	local up = if k > 0 then 1 + 2.7 * (k - 1) ^ 3 + 1.7 * (k - 1) ^ 2 else 0 -- goes past 1 and comes back
-	local tall = (1.5 + 1.6 * vary(i, 2)) * up * (1 - KitchenFxModel.melted(since, hold))
-	return place, tall, wide, 6 + 14 * vary(i, 4)
+	local tall = (1.7 + 1.5 * vary(i, 2)) * up * (1 - KitchenFxModel.melted(since, hold))
+	return CFrame.lookAlong(Vector3.new(x, 0, z), out), tall, wide
 end
 
 -- How far the blast's ice has gone from the floor, `since` seconds after it: 0 whole, 1 none. Slow, then fast.
@@ -80,7 +92,7 @@ end
 -- its size. They swell on the way, so the front grows for players who see the floor edge-on.
 function KitchenFxModel.cloud(i: number, n: number, width: number, k: number, front: number): (Vector3, number)
 	local size = (0.9 + 1.1 * k) * (0.75 + 0.4 * vary(i, 2))
-	local across = ((i - 0.5) / n - 0.5) * (width - 2.4)
+	local across = ((i - 0.5) / n - 0.5) * (width - 4.6)
 	local high = size * (0.34 + 0.12 * math.sin(k * 30 + i * 2.4))
 	return Vector3.new(across, high, -math.max(front - 0.45 * size - 0.8 * vary(i, 1), 0.5 * size)), size
 end
@@ -99,7 +111,7 @@ end
 
 -- Splinter `i` of `n` of the ice round someone's feet, `since` seconds after it broke: its offset from the feet and its
 -- size (0: gone).
-function KitchenFxModel.shard(i: number, n: number, since: number): (Vector3, number)
+function KitchenFxModel.splinter(i: number, n: number, since: number): (Vector3, number)
 	local k = since / KitchenFxModel.BREAK_SECONDS
 	if k < 0 or k >= 1 then
 		return Vector3.zero, 0

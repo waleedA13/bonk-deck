@@ -128,6 +128,49 @@ describe("HazardFxModel.outline", function()
 	end)
 end)
 
+describe("HazardFxModel.shardOutline", function()
+	local SIZE = Vector3.new(2, 3, 2)
+
+	-- How far a corner wedge's five faces stand off `point`, which is in its own space (negative: inside).
+	local function gaps(size: Vector3, point: Vector3): { number }
+		local half = size / 2
+		local slant = Vector3.new(-size.Y, size.X, 0).Unit -- of the face from the bottom's far edge up to the tip
+		local tip = Vector3.new(half.X, half.Y, -half.Z)
+		return {
+			point.X - half.X,
+			-half.Z - point.Z,
+			-half.Y - point.Y,
+			slant:Dot(point - tip),
+			Vector3.new(0, slant.Y, -slant.X):Dot(point - tip),
+		}
+	end
+
+	it("keeps the same width of ink round every side of the shard", function()
+		local shard = CFrame.new(5, 6, 7) * CFrame.Angles(0.2, 0.9, 0)
+		local eye = shard.Position + Vector3.new(0, 1, 12)
+		local dark, bigger = HazardFxModel.shardOutline(shard, SIZE, eye)
+		local away = (shard.Position - eye).Unit
+		local back = dark - away * HazardFxModel.SHARD_BEHIND
+		-- The shard's own corners, seen from the dark one before it is pushed back: `EDGE` inside all five faces at most.
+		for _, corner in { Vector3.new(1, 1.5, -1), Vector3.new(-1, -1.5, -1), Vector3.new(1, -1.5, 1) } do
+			local most = -math.huge
+			for _, gap in gaps(bigger, back:PointToObjectSpace(shard * corner)) do
+				most = math.max(most, gap)
+			end
+			expect(most).toBeCloseTo(-HazardFxModel.EDGE, 2)
+		end
+		expect(away:Dot(dark.Position - shard.Position)).toBeGreaterThan(0.5)
+	end)
+
+	it("is not drawn when the eye is on the shard, or the shard is gone", function()
+		local at = CFrame.new(1, 2, 3)
+		local _, near = HazardFxModel.shardOutline(at, SIZE, at.Position)
+		expect(near).toEqual(Vector3.zero)
+		local _, gone = HazardFxModel.shardOutline(at, Vector3.zero, Vector3.new(0, 0, 50))
+		expect(gone).toEqual(Vector3.zero)
+	end)
+end)
+
 describe("HazardFxModel.loudness", function()
 	it("is full close by, fades across the garden and ends in silence", function()
 		expect(HazardFxModel.loudness(0)).toBe(1)

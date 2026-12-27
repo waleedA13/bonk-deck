@@ -42,7 +42,7 @@ export type Act = {
 	burst: () -> (),
 	finish: () -> (), -- puts the art model's own parts back
 }
-export type Solid = "Egg" | "Block" | "Cylinder" -- a cylinder lies along its X
+export type Solid = "Egg" | "Block" | "Cylinder" | "Shard" -- a cylinder lies along its X, a shard's tip is over +X -Z
 
 function HazardFx.touch(): boolean
 	return UserInputService.PreferredInput == Enum.PreferredInput.Touch
@@ -161,8 +161,16 @@ function HazardFx.clearFloor(rig: Rig)
 	end
 end
 
--- A solid part of a rig, made once. A size near 0 hides it.
-function HazardFx.solid(rig: Rig, name: string, shape: Solid, color: Color3, cframe: CFrame, size: Vector3)
+-- A solid part of a rig, made once. A size near 0 hides it. `clear`: how far you see through it.
+function HazardFx.solid(
+	rig: Rig,
+	name: string,
+	shape: Solid,
+	color: Color3,
+	cframe: CFrame,
+	size: Vector3,
+	clear: number?
+)
 	local part = rig.lumps[name]
 	if not part then
 		local created = Instance.new("Part")
@@ -176,6 +184,8 @@ function HazardFx.solid(rig: Rig, name: string, shape: Solid, color: Color3, cfr
 			mesh.Parent = created
 		elseif shape == "Cylinder" then
 			created.Shape = Enum.PartType.Cylinder
+		elseif shape == "Shard" then
+			created.Shape = Enum.PartType.CornerWedge
 		end
 		created.Parent = rig.anchor
 		rig.lumps[name] = created
@@ -185,7 +195,7 @@ function HazardFx.solid(rig: Rig, name: string, shape: Solid, color: Color3, cfr
 		part.Transparency = 1
 		return
 	end
-	part.Transparency = 0
+	part.Transparency = clear or 0
 	part.Color, part.Size, part.CFrame = color, size, cframe
 end
 
@@ -195,6 +205,14 @@ function HazardFx.lump(rig: Rig, i: number, color: Color3, cframe: CFrame, size:
 	local eye = if camera then camera.CFrame.Position else cframe.Position
 	HazardFx.solid(rig, `Lump{i}`, "Egg", color, cframe, size)
 	HazardFx.solid(rig, `Edge{i}`, "Egg", INK, HazardFxModel.outline(cframe, size, eye))
+end
+
+-- Shard `i` of a rig (ice) with its ink edge. A size near 0 hides both.
+function HazardFx.shard(rig: Rig, i: number, color: Color3, cframe: CFrame, size: Vector3)
+	local camera = Workspace.CurrentCamera
+	local eye = if camera then camera.CFrame.Position else cframe.Position
+	HazardFx.solid(rig, `Shard{i}`, "Shard", color, cframe, size)
+	HazardFx.solid(rig, `InkShard{i}`, "Shard", INK, HazardFxModel.shardOutline(cframe, size, eye))
 end
 
 -- Pieces ------------------------------------------------------------------------------------------------------------
@@ -266,6 +284,15 @@ function HazardFx.new(folderName: string, still: () -> boolean)
 			for _, part in rig.lumps do
 				part.Transparency = 1
 			end
+		end
+	end
+
+	-- Hides it for good, for a rig that belongs to a player and not to a piece of the map.
+	function set.forget(id: string)
+		local rig = rigs[id]
+		if rig then
+			rig.anchor:Destroy()
+			rigs[id] = nil
 		end
 	end
 
