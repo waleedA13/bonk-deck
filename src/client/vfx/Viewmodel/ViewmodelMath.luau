@@ -120,9 +120,10 @@ function ViewmodelMath.spring(
 	return x, v
 end
 
--- The last-noodle cue (#12): the next shot is boosted when one shot is left on a weapon whose last shot does more.
-function ViewmodelMath.boosted(ammo: any, lastShotMultiplier: number?): boolean
-	return typeof(ammo) == "number" and ammo == 1 and (lastShotMultiplier or 1) > 1
+-- The last-noodle cue (#12): the next shot is boosted when one shot is left on a weapon whose last shot does more. Not
+-- while a reload runs (#351, `reloadEndsAt` above 0): it can start with one shot left, and the next shot comes after it.
+function ViewmodelMath.boosted(ammo: any, lastShotMultiplier: number?, reloadEndsAt: any): boolean
+	return ammo == 1 and (lastShotMultiplier or 1) > 1 and (reloadEndsAt or 0) == 0
 end
 
 export type Visibility = {

@@ -54,6 +54,7 @@ Anything the format can't say (a new stat, a new kind of drop, a new curse mark,
 | `underdog` | `bonus` and `maxBonus` (0.15 = 15% damage and move speed) | `{ kind = "underdog", bonus = 0.15, maxBonus = 0.3 }` (Underdog Arc): "+15% damage and move speed per round behind, max +30%". Round wins behind the Leader at the start of the round; it stays the same until the round ends. |
 | `glide` | `fallSpeedCut`, above 0 and under 1 | `{ kind = "glide", fallSpeedCut = 0.75 }` (Gravity Is Optional): "-75% fall speed while you hold jump". A quarter of the speed, so a fall takes 4 times as long. Never slower than `GlideRules.Config.MaxCut` (0.9), levels included. Players only: it runs on their own client, and bots have none. |
 | `farDamage` | `bonus` (0.45 = 45% damage) and `beyond` (studs) | `{ kind = "farDamage", bonus = 0.45, beyond = 70 }` (Rocket Noodles): "+45% damage to players more than 70 studs away". The server measures the distance, from its own muzzle to the hit. |
+| `bounce` | `wallBounces`, a whole number | `{ kind = "bounce", wallBounces = 1 }` (Bouncy Bullets): "+1 wall bounce for your shots". The shot turns off a wall, floor or anything else solid and keeps the range it has left. The server works out the whole path. |
 | `curse` (Curse cards only) | `stat` with `add` or `mul`, `mark` (`"SauceTrail"`) and/or `headScale` (above 1, at most 2: how many times as big the head gets, only on a thrown Curse, #106); exactly one of `seconds` (60 at most) or `uses` (needs `stat = "ReloadTime"`: it counts reloads) | `{ kind = "curse", stat = "ReloadTime", mul = 2, uses = 2 }` (Butter Fingers): "+100% reload time on the Leader's next 2 reloads"; `{ kind = "curse", mark = "SauceTrail", seconds = 10 }` (Sauce Trail): "10 s: the Leader leaves a sauce trail"; `{ kind = "curse", headScale = 2, seconds = 8 }` (Melon Head): "8 s: the Leader's head is 2x as big". With hands on, these lines say "the target" instead of "the Leader" |
 
 Stats: `MoveSpeed`, `JumpHeight`, `Damage`, `MaxHealth`, `FireRate` (shots per second), `MagSize` (shown as "ammo"), `ReloadTime` (seconds).
@@ -65,7 +66,7 @@ Stats: `MoveSpeed`, `JumpHeight`, `Damage`, `MaxHealth`, `FireRate` (shots per s
 - A stat is `(base + every add) * every mul`, never below 0.
 - The 1st and 2nd copy of the same card count in full. Every copy after that counts half: `+25` becomes `+12.5`, `x1.2` becomes `x1.1`.
 - The same rule adds up heal, shield, air jumps (rounded down), streak, `lastTwo` and `farDamage` bonuses across copies.
-- Only the 1st copy of an `underdog` or `glide` card counts.
+- Only the 1st copy of an `underdog` or `glide` card counts, and only the first 2 copies of a `bounce` card.
 - Banana Drop's spin doesn't get longer with more copies: the longest copy wins, so nobody loses control for longer.
 - `CardText.effectLine(card, copy)` shows what that copy adds, halved numbers included ("+10% move speed" for a 3rd Zoomies), and `CardText.isHalfValue(card, copy)` tells the UI to mark it.
 - The draft never offers a copy that adds nothing (a 2nd Banana Drop, a 3rd Triple Jump): `Stacking.wouldAddNothing(card, ownedCopies)`. With hands (#105) such a card can't be played either: it stays in the hand. There `ownedCopies` is the copies played this round, and the weapon held now goes in as the third argument, since a weapon card can be played again after the other one.
