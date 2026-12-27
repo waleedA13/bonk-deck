@@ -48,6 +48,14 @@ describe("KnockoutLayout.popUp", function()
 		end
 	end)
 
+	it("leaves your Butter Fingers icon free, on the smallest phone all but its outline (#347)", function()
+		for _, safe in PHONES do
+			local box = KnockoutLayout.popUp(safe, safe.X / 2)
+			local over = box.position.X + box.size.X - WeaponBarModel.curseLeft(safe.X, HudModel.scale(safe))
+			expect(over).toBeLessThan(if safe.X == 568 then 1 else 0)
+		end
+	end)
+
 	it("never covers a card in your hand, however many you hold", function()
 		for _, safe in ALL do
 			local box = KnockoutLayout.popUp(safe, safe.X / 2, true)
