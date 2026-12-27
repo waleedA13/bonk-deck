@@ -19,7 +19,8 @@ local expect = JestGlobals.expect
 -- telegraphs, and the push one player's own client does), ToasterFired and FridgeBlast (#244: the Kitchen pieces'
 -- telegraphs), and MatchSummary (#25: the match's counts and rewards, for
 -- the awards screen), and PlayCard, HandState and CardPlayed (#105: playing a card from the hand), and
--- OpenPracticeRange, LeavePracticeRange and RangeTeleportFailed (#24: the teleports to the Practice Range and back).
+-- OpenPracticeRange, LeavePracticeRange and RangeTeleportFailed (#24: the teleports to the Practice Range and back), and
+-- AimedCurse (#106: the Curse running on a player).
 local EXPECTED = {
 	"Fire",
 	"ShotFired",
@@ -62,6 +63,7 @@ local EXPECTED = {
 	"OpenPracticeRange",
 	"LeavePracticeRange",
 	"RangeTeleportFailed",
+	"AimedCurse",
 }
 
 -- The folder Remotes creates. Fails the test with a clear message if it is missing.

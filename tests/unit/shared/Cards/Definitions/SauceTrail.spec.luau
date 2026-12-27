@@ -8,10 +8,13 @@ local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local Curse = require(ServerScriptService.Server.Cards.Curse)
 local CardText = require(ReplicatedStorage.Shared.Cards.CardText)
 local Cards = require(ReplicatedStorage.Shared.Cards)
+local Config = require(ReplicatedStorage.Shared.Config)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
 local expect = JestGlobals.expect
+
+local WHO = if Config.Hands.Enabled then "the target" else "the Leader"
 
 local function card(): Cards.Card
 	local found = Cards.get("SauceTrail")
@@ -33,8 +36,8 @@ describe("Sauce Trail", function()
 	end)
 
 	it("shows its effect line, the same on every copy", function()
-		expect(CardText.effectLine(card())).toBe("10 s: the Leader leaves a sauce trail")
-		expect(CardText.effectLine(card(), 3)).toBe("10 s: the Leader leaves a sauce trail")
+		expect(CardText.effectLine(card())).toBe(`10 s: {WHO} leaves a sauce trail`)
+		expect(CardText.effectLine(card(), 3)).toBe(`10 s: {WHO} leaves a sauce trail`)
 	end)
 
 	it("marks the Leader for 10 s from the round start, never past the round's end", function()
