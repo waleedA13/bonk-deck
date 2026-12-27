@@ -209,7 +209,7 @@ describe("WeaponBarModel.showsKeys", function()
 	end)
 
 	it("puts the slots down in the keys' place on touch, and leaves them alone elsewhere", function()
-		local keys = WeaponBarModel.tapSize(true).Y - WeaponBarModel.HELD_SLOT.Y
+		local keys = WeaponBarModel.tapSize(true, false).Y - WeaponBarModel.HELD_SLOT.Y
 		expect(WeaponBarModel.drop(Enum.PreferredInput.Touch)).toBeCloseTo(keys)
 		expect(WeaponBarModel.drop(Enum.PreferredInput.KeyboardAndMouse)).toBe(0)
 	end)

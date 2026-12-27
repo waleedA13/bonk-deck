@@ -11,6 +11,7 @@ local HudModel = require(Client.ui.HudModel)
 local KnockoutLayout = require(Client.ui.Knockouts.KnockoutLayout)
 local SpectateRules = require(Client.Camera.SpectateRules)
 local TouchLayout = require(Client.Input.TouchLayout)
+local WeaponBarModel = require(Client.ui.WeaponBarModel)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -31,8 +32,13 @@ describe("KnockoutLayout.popUp", function()
 		for _, safe in PHONES do
 			local box = KnockoutLayout.popUp(safe, safe.X / 2)
 			expect(box.position.X).toBeGreaterThan(103) -- Roblox's stick ring: 29 to 103 px from the safe edge
-			local strip = (92 + HudModel.Sizes.Margin) * HudModel.scale(safe) -- WeaponBar.SIZE.Y
+			local scale = HudModel.scale(safe)
+			local strip = (92 + HudModel.Sizes.Margin) * scale -- the weapon slots and the name above them
 			expect(box.position.Y + box.size.Y).toBeLessThan(safe.Y - strip)
+			-- the ammo count stands higher, right of it: two slots, less its place and two digits (#304)
+			local slots = WeaponBarModel.HELD_SLOT.X + WeaponBarModel.SLOT_GAP + WeaponBarModel.SLOT.X
+			local count = WeaponBarModel.TOUCH_LEFT * safe.X + (slots - 30 - 56) * scale
+			expect(box.position.X + box.size.X).toBeLessThan(count)
 		end
 	end)
 

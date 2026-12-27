@@ -6,8 +6,9 @@
 -- The look (#178, agreed 2026-12-22): the held slot is bigger, cream and lit with a yellow key; the others are blue
 -- and faded; slot 2 is a dashed outline until a weapon card fills it. That card then flies into the slot, which
 -- settles; with Reduced Motion the slot changes at once.
--- On touch the strip sits left of #18's jump button (where the HUD's ammo used to be) and a tap on a weapon picks
--- it, through an InputBinding with its UIButton on CombatInput's Weapon action (the #18 pattern); no number keys there.
+-- On touch (#304) the slots start right of Roblox's thumbstick, with the ammo and name above them, so the strip ends
+-- before the hand on the gun; three weapons draw smaller. A tap on a weapon picks it, through an InputBinding with
+-- its UIButton on CombatInput's Weapon action (the #18 pattern); no number keys there.
 -- Shows and hides with the first-person weapon (Viewmodel.isShown). Logic and its spec: WeaponBarModel.
 
 local Players = game:GetService("Players")
@@ -23,7 +24,6 @@ local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local WeaponSlots = require(ReplicatedStorage.Shared.Weapons.WeaponSlots)
 local CombatInput = require(script.Parent.Parent.Weapons.CombatInput)
 local HudModel = require(script.Parent.HudModel)
-local TouchLayout = require(script.Parent.Parent.Input.TouchLayout)
 local UiKit = require(script.Parent.UiKit)
 local CardArt = require(script.Parent.CardIcons.CardArt)
 local Viewmodel = require(script.Parent.Parent.vfx.Viewmodel.Viewmodel)
@@ -109,7 +109,7 @@ local function emptyView(parent: Instance): Frame
 	local size = WeaponBarModel.SLOT
 	local view = empty("Empty", parent)
 	view.LayoutOrder = #WeaponConfig.Order + 1
-	view.Size = UDim2.fromOffset(size.X, WeaponBarModel.tapSize(false).Y)
+	view.Size = UDim2.fromOffset(size.X, WeaponBarModel.tapSize(false, false).Y)
 	local face = empty("Face", view)
 	face.Size = UDim2.fromOffset(size.X, size.Y)
 	local function dash(x: number, y: number, w: number, h: number)
@@ -169,7 +169,6 @@ function WeaponBar.start()
 
 	local strip = empty("Strip", root)
 	strip.AnchorPoint = Vector2.new(1, 1)
-	strip.Size = UDim2.fromOffset(WeaponBar.SIZE.X, WeaponBar.SIZE.Y)
 	-- Rivals' soft backing: ink fading in from the left, so the white text reads on any wall.
 	local backing = empty("Backing", strip)
 	backing.Size = UDim2.fromScale(1, 1)
@@ -193,7 +192,7 @@ function WeaponBar.start()
 	list.HorizontalAlignment = Enum.HorizontalAlignment.Right
 	list.VerticalAlignment = Enum.VerticalAlignment.Bottom
 	list.SortOrder = Enum.SortOrder.LayoutOrder
-	list.Padding = UDim.new(0, 8)
+	list.Padding = UDim.new(0, WeaponBarModel.SLOT_GAP)
 	list.Parent = slotsFrame
 
 	local actions = CombatInput.get() :: any
@@ -226,20 +225,37 @@ function WeaponBar.start()
 	name.Size = UDim2.fromOffset(260, WeaponBar.TEXT.Name)
 	name.TextXAlignment = Enum.TextXAlignment.Right
 
+	-- The strip and the info block, around the slots however wide they are.
+	local function place()
+		local slots = slotsFrame.AbsoluteSize.X / scale.Scale
+		local margin = HudModel.Sizes.Margin
+		if UserInputService.PreferredInput == Enum.PreferredInput.Touch then
+			strip.Size = UDim2.fromOffset(slots + 12, WeaponBarModel.TOUCH_HEIGHT)
+			strip.Position = UDim2.new(WeaponBarModel.TOUCH_LEFT, slots + 6, 1, -margin)
+			info.Position = UDim2.new(1, -6, 1, -WeaponBarModel.HELD_SLOT.Y - 6)
+		else
+			strip.Size = UDim2.fromOffset(WeaponBar.SIZE.X, WeaponBar.SIZE.Y)
+			strip.Position = UDim2.new(1, -margin, 1, -margin)
+			info.Position = UDim2.new(1, -slots - 14, 1, -2)
+		end
+	end
+
 	local function refresh()
-		local drop = WeaponBarModel.drop(UserInputService.PreferredInput)
+		local input = UserInputService.PreferredInput
+		local drop = WeaponBarModel.drop(input)
 		local held = player:GetAttribute("Weapon")
 		local heldId = if typeof(held) == "string" then held else nil
 		local heldList =
 			WeaponSlots.list(player:GetAttribute("CardWeapon"), Workspace:GetAttribute("AllWeaponsHeld") == true)
+		local small = WeaponBarModel.small(input, heldList)
 		for _, slot in WeaponBarModel.slots(heldId, heldList) do
 			local view = views[slot.id]
 			local shown = slot.shown and slot.id ~= flying
 			view.button.Visible = shown
 			view.key.Text = slot.key
 			view.tap.Parent = if shown then actions["Weapon" .. slot.key] else nil
-			local size = if slot.held then WeaponBarModel.HELD_SLOT else WeaponBarModel.SLOT
-			local tapSize = WeaponBarModel.tapSize(slot.held)
+			local size = WeaponBarModel.slotSize(slot.held, small)
+			local tapSize = WeaponBarModel.tapSize(slot.held, small)
 			view.button.Size = UDim2.fromOffset(tapSize.X, tapSize.Y)
 			view.face.Size = UDim2.fromOffset(size.X, size.Y)
 			view.face.Position = UDim2.fromOffset(size.X / 2, drop + size.Y / 2)
@@ -258,8 +274,7 @@ function WeaponBar.start()
 		count.TextColor3 = if WeaponBarModel.lowAmmo(ammo, magSize) then Colors.Danger else Colors.Text
 		mag.Text = magText
 		name.Text = WeaponBarModel.name(heldId)
-		-- The info block sits just left of the slots, however wide they are.
-		info.Position = UDim2.new(1, -slotsFrame.AbsoluteSize.X / scale.Scale - 14, 1, -2)
+		place()
 	end
 
 	-- The weapon card flies into the empty slot, then the weapon shows and settles. Each arrival checks it is still
@@ -312,19 +327,9 @@ function WeaponBar.start()
 	end
 
 	local function fit()
-		local size = gui.AbsoluteSize
-		local s = HudModel.scale(size)
+		local s = HudModel.scale(gui.AbsoluteSize)
 		scale.Scale = s
 		root.Size = UDim2.fromScale(1 / s, 1 / s)
-		local m = HudModel.Sizes.Margin
-		if UserInputService.PreferredInput == Enum.PreferredInput.Touch then
-			-- Left of the jump button, where the HUD's ammo sits on touch.
-			local jump = TouchLayout.compute(size, { left = 0, top = 0, right = 0, bottom = 0 }).Jump
-			local clearRight = size.X - (jump.center.X - jump.size / 2) + m * s
-			strip.Position = UDim2.new(1, -clearRight / s, 1, -m)
-		else
-			strip.Position = UDim2.new(1, -m, 1, -m)
-		end
 		local keys = WeaponBarModel.showsKeys(UserInputService.PreferredInput)
 		for _, view in views do
 			view.key.Visible = keys

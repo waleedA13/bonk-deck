@@ -20,7 +20,7 @@ export type Parts = { [string]: Box } -- px, from the top left of the pop-up's o
 
 local GAP = 4
 local STICK_RIGHT = 103 -- px from the safe edge: the ring of Roblox's DynamicThumbstick at rest on a phone
-local STRIP_HEIGHT = 92 -- design px, WeaponBar.SIZE.Y (that module builds instances, so it isn't required here)
+local STRIP_HEIGHT = 92 -- design px: the weapon slots and the name above them on touch (WeaponBar)
 local POP_UP = Vector2.new(320, 150) -- design px where there is room
 local SHARE = table.freeze({ Bonk = 0.76, Head = 0.86, Double = 1 }) -- of the box, where there is room
 local FULL_HEIGHT = 48 -- px: a pop-up is never drawn lower than this, so on a phone all three are the same size
@@ -45,7 +45,7 @@ local function box(left: number, top: number, right: number, bottom: number): Bo
 	}
 end
 
--- On a phone: under the hand, above the weapon strip, between the move stick and the crosshair. Anywhere else: above
+-- On a phone: under the hand, above the weapon slots and left of the ammo count (#304), between the move stick and the crosshair. Anywhere else: above
 -- the hand in the bottom left.
 -- With `hands` on (#109) a phone's hand hangs lower, with the shield and streak icons under it, so the pop-up goes
 -- between the round timer and the thumb buttons, over the kill feed for its moment.

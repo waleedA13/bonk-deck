@@ -13,6 +13,12 @@ local WeaponBarModel = {}
 -- Slot sizes (#178), design px: the agreed sizes are on a phone's screen, where the HUD draws at MIN_SCALE.
 WeaponBarModel.HELD_SLOT = Vector2.new(76, 46) / HudModel.MIN_SCALE
 WeaponBarModel.SLOT = Vector2.new(60, 36) / HudModel.MIN_SCALE
+-- Three weapons on touch (#304, the Practice Range): narrow enough to end before the hand on the gun.
+WeaponBarModel.HELD_SLOT_SMALL = Vector2.new(58, 40) / HudModel.MIN_SCALE
+WeaponBarModel.SLOT_SMALL = Vector2.new(44, 32) / HudModel.MIN_SCALE
+WeaponBarModel.SLOT_GAP = 8
+WeaponBarModel.TOUCH_LEFT = 0.4 -- share of the screen where the slots start on touch: Roblox's thumbstick ends there
+WeaponBarModel.TOUCH_HEIGHT = 132 -- design px of the strip on touch, where the ammo and name stand on the slots
 WeaponBarModel.KEY_TEXT = 19 -- design px, the number key under a slot
 WeaponBarModel.KEY_GAP = 3
 WeaponBarModel.CARD_SLOT = 2 -- the slot a weapon card fills
@@ -38,10 +44,21 @@ function WeaponBarModel.slots(heldId: string?, heldList: { string }): { Slot }
 	return slots
 end
 
--- What a tap picks the slot on: the slot and the key under it.
-function WeaponBarModel.tapSize(held: boolean): Vector2
-	local slot = if held then WeaponBarModel.HELD_SLOT else WeaponBarModel.SLOT
-	return slot + Vector2.new(0, WeaponBarModel.KEY_GAP + WeaponBarModel.KEY_TEXT)
+-- Whether the slots draw small: more of them than a match has, on touch.
+function WeaponBarModel.small(input: Enum.PreferredInput, heldList: { string }): boolean
+	return input == Enum.PreferredInput.Touch and #heldList > WeaponBarModel.CARD_SLOT
+end
+
+function WeaponBarModel.slotSize(held: boolean, small: boolean): Vector2
+	if small then
+		return if held then WeaponBarModel.HELD_SLOT_SMALL else WeaponBarModel.SLOT_SMALL
+	end
+	return if held then WeaponBarModel.HELD_SLOT else WeaponBarModel.SLOT
+end
+
+-- What a tap picks the slot on: the slot and the key under it (on touch the room above it, see drop).
+function WeaponBarModel.tapSize(held: boolean, small: boolean): Vector2
+	return WeaponBarModel.slotSize(held, small) + Vector2.new(0, WeaponBarModel.KEY_GAP + WeaponBarModel.KEY_TEXT)
 end
 
 -- Whether slot 2 is drawn as an empty outline: nothing but the starter is held.
