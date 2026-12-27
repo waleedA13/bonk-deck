@@ -16,7 +16,8 @@
 -- change mid-match changes the look only). It is kept through MENU and by a bot that takes the slot. A player whose
 -- save hasn't loaded by then has no known skin: the skin it loads with counts, not one picked after seeing that hand
 -- (hatimthegoat-ui), and the next deal brings the card.
--- Bots play every Upgrade they hold as they spawn (design note), one weapon card a round.
+-- Bots play every Upgrade they hold as they spawn (design note), one weapon card a round, and throw their Curses at
+-- whoever they fight, a short wait apart (#106).
 -- Specs: tests/unit/server/Hands/HandRounds.spec.luau (fakes through `use`), tests/integration/HandMatch.spec.luau.
 
 local Players = game:GetService("Players")
@@ -28,7 +29,9 @@ local Cards = require(ReplicatedStorage.Shared.Cards)
 local CharacterCards = require(ReplicatedStorage.Shared.Cards.CharacterCards)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Types = require(ReplicatedStorage.Shared.Types)
+local BotConfig = require(script.Parent.Parent.Bots.BotConfig)
 local BotDraft = require(script.Parent.Parent.Bots.BotDraft)
+local AimedCurses = require(script.Parent.Parent.Combat.AimedCurses)
 local WeaponStats = require(script.Parent.Parent.Combat.WeaponStats)
 local DataRuntime = require(script.Parent.Parent.Data.DataRuntime)
 local RoundService = require(script.Parent.Parent.Rounds.RoundService)
@@ -94,6 +97,7 @@ type Own = {
 	dealt: { string }?, -- what they were dealt since the last round started; nil: nothing yet
 }
 local own: { [number]: Own } = {}
+local throwAt: { [number]: number } = {} -- bots: no Curse from them before this, from their body on until the round ends
 local started = false
 
 function HandRounds.use(fakes: Deps)
@@ -161,6 +165,7 @@ function HandRounds.phase(phase: Types.RoundPhase, snapshot: RoundService.Snapsh
 		return
 	end
 	HandService.endRound()
+	table.clear(throwAt)
 	if phase == "Draft" then
 		for _, id in snapshot.participants do
 			local hand = HandService.handOf(id)
@@ -193,9 +198,14 @@ local function givesWeapon(card: CardTypes.Card): boolean
 	return false
 end
 
+-- A bot waits a moment before its next Curse, so its cards don't all fly at once.
+local function waitToThrow(id: number, now: number)
+	throwAt[id] = now + deps.rng:NextNumber(BotConfig.Curse.DelayMin, BotConfig.Curse.DelayMax)
+end
+
 -- A bot's body is in: it plays every Upgrade it holds, its theme's first. One weapon card a round, since a second
 -- would only throw the first away; the other stays in the hand.
-function HandRounds.playAll(id: number, theme: BotDraft.Theme)
+function HandRounds.playAll(id: number, theme: BotDraft.Theme, now: number)
 	local hand = HandService.handOf(id)
 	if hand == nil then
 		return
@@ -211,10 +221,31 @@ function HandRounds.playAll(id: number, theme: BotDraft.Theme)
 	-- with no gap to the Leader, `choose` leaves out Curses
 	for _, cardId in BotDraft.choose(held, #held, { theme = theme, leaderGap = 0 }) do
 		local weapon = givesWeapon(Cards.get(cardId) :: CardTypes.Card)
-		if not (weapon and armed) and HandService.play(id, cardId) then
+		if not (weapon and armed) and HandService.play(id, cardId, now) then
 			armed = armed or weapon
 		end
 	end
+	waitToThrow(id, now)
+end
+
+-- A bot throws the first Curse it holds at `target`, whoever it is fighting (#106). True when it landed: then it
+-- waits again. It never wastes one on somebody a Curse still runs on. HandService refuses the rest (immune, out of
+-- sight, too far), and a refused card stays in the hand for the next try.
+function HandRounds.throwCurse(id: number, target: number, now: number): boolean
+	local at, hand = throwAt[id], HandService.handOf(id)
+	if at == nil or now < at or hand == nil or AimedCurses.running(target, now) then
+		return false
+	end
+	for _, cardId in hand.cards do
+		if (Cards.get(cardId) :: CardTypes.Card).type == "Curse" then
+			local landed = HandService.play(id, cardId, now, nil, target)
+			if landed then
+				waitToThrow(id, now)
+			end
+			return landed
+		end
+	end
+	return false
 end
 
 -- `players`: the Players service; the specs pass a stand-in.

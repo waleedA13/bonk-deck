@@ -82,7 +82,7 @@ local function botRespawn(id: number): RoundService.Respawn
 		local model = rig(at)
 		CombatService.track(id, model)
 		local held = heldBy(id)
-		HandRounds.playAll(id, "Tank") -- as BotService does
+		HandRounds.playAll(id, "Tank", workspace:GetServerTimeNow()) -- as BotService does
 		tally[id] = (tally[id] or 0) + held - heldBy(id)
 		return model
 	end

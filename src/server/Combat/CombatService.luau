@@ -123,7 +123,7 @@ type Combatant = {
 	slipImmuneUntil: number, -- no new slip before this (BananaPeels.Config.SlipGraceSeconds after a spin)
 	heal: HealClock.Clock, -- #105: when it last moved and shot, for healing cards
 	healing: boolean, -- #205: the last heal tick raised its health; the `Healing` attribute
-	headScale: number, -- #114: the head zone's scale now (1; Melon Head grows it), sampled into `history`
+	headScale: number, -- #114: the head zone's scale at the last sample (1; Melon Head grows it)
 }
 
 type PlayerState = {
@@ -661,7 +661,9 @@ function CombatService.throwCheck(from: number, to: number, range: number, now: 
 		end
 		return castWorld(eye, point - eye, 0) == nil
 	end
-	local head = targetRoot + Vector3.new(0, target.target.headOffset, 0)
+	-- a head under Melon Head grows up from the neck, so its middle is higher
+	local grown = CombatConfig.HeadRadius * (PositionHistory.headScaleAt(target.history, seenAt) - 1)
+	local head = targetRoot + Vector3.new(0, CombatService.headOffset(to) + grown, 0)
 	return if clear(head) or clear(targetRoot) then nil else "NoSight"
 end
 
@@ -1219,13 +1221,20 @@ function CombatService.step(now: number?): { StepResult }
 	return finished
 end
 
--- Records every tracked combatant's root position at `now` (server time).
+-- Records every tracked combatant's root position and head size at `now` (server time). Under Melon Head (#106) the
+-- head zone grows, never the body capsule; shots rewound to before it still use the old head. The size is also the
+-- model's `HeadScale` attribute, so clients can grow the drawn head by the same amount (#115).
 function CombatService.sample(now: number?)
 	local t = now or workspace:GetServerTimeNow()
 	for id, combatant in combatants do
 		local root = rootOf(combatant.model)
 		if root then
-			PositionHistory.push(combatant.history, t, root.Position, combatant.headScale)
+			local headScale = AimedCurses.headScale(id, t)
+			if headScale ~= combatant.headScale then
+				combatant.headScale = headScale
+				combatant.model:SetAttribute("HeadScale", headScale)
+			end
+			PositionHistory.push(combatant.history, t, root.Position, headScale)
 			HealClock.sample(combatant.heal, root.Position, t)
 			local state = states[id]
 			if state and fighter(combatant) then -- a ragdoll's fling is no flight
@@ -1323,21 +1332,6 @@ function CombatService.track(id: number, model: Model, player: Shooter?, now: nu
 			end)
 		end
 	end
-end
-
--- The head-size hook for Melon Head (#114; the Curse itself comes with #106): sets combatant `id`'s head zone scale,
--- clamped to 1..CombatConfig.MaxHeadScale. Only the head zone grows, never the body capsule. The scale goes into the
--- position history at the next sample, so shots rewound to before it still use the old head. It is also the model's
--- `HeadScale` attribute, so clients can grow the drawn head by the same amount (#115). A new character starts at 1.
--- A scale that isn't a finite number is ignored. Server code only: no client can call it.
-function CombatService.setHeadScale(id: number, scale: number)
-	local combatant = combatants[id]
-	if not combatant or typeof(scale) ~= "number" or scale ~= scale or math.abs(scale) == math.huge then
-		return
-	end
-	local clamped = math.clamp(scale, 1, CombatConfig.MaxHeadScale)
-	combatant.headScale = clamped
-	combatant.model:SetAttribute("HeadScale", clamped)
 end
 
 -- How high combatant `id`'s head zone sits above its root (#307), for the bots' aim; the default for nobody.
