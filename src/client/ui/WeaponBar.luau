@@ -8,6 +8,7 @@
 -- settles; with Reduced Motion the slot changes at once.
 -- On touch the strip sits left of #18's jump button (where the HUD's ammo used to be) and a tap on a weapon picks
 -- it, through an InputBinding with its UIButton on CombatInput's Weapon action (the #18 pattern); no number keys there.
+-- Your dodge charges sit above the ammo (#23), except on touch, where they are on the DODGE button.
 -- Shows and hides with the first-person weapon (Viewmodel.isShown). Logic and its spec: WeaponBarModel.
 
 local Players = game:GetService("Players")
@@ -26,6 +27,7 @@ local HudModel = require(script.Parent.HudModel)
 local TouchLayout = require(script.Parent.Parent.Input.TouchLayout)
 local UiKit = require(script.Parent.UiKit)
 local CardArt = require(script.Parent.CardIcons.CardArt)
+local DodgePips = require(script.Parent.DodgePips)
 local Viewmodel = require(script.Parent.Parent.vfx.Viewmodel.Viewmodel)
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 local WeaponBarModel = require(script.Parent.WeaponBarModel)
@@ -225,6 +227,15 @@ function WeaponBar.start()
 	name.Position = UDim2.fromScale(1, 1)
 	name.Size = UDim2.fromOffset(260, WeaponBar.TEXT.Name)
 	name.TextXAlignment = Enum.TextXAlignment.Right
+	local dodge = UiKit.number("Dodge", info, WeaponBar.TEXT.Name)
+	dodge.AnchorPoint = Vector2.new(1, 1)
+	dodge.Size = UDim2.fromOffset(80, WeaponBar.TEXT.Name)
+	dodge.Text = "DODGE"
+	dodge.TextXAlignment = Enum.TextXAlignment.Right
+	local pips = DodgePips.new(dodge, player)
+	pips.AnchorPoint = Vector2.new(0, 0.5)
+	pips.Position = UDim2.new(1, 8, 0.5, 0)
+	dodge.Position = UDim2.new(1, -pips.Size.X.Offset - 8, 0, -6)
 
 	local function refresh()
 		local drop = WeaponBarModel.drop(UserInputService.PreferredInput)
@@ -325,6 +336,7 @@ function WeaponBar.start()
 		else
 			strip.Position = UDim2.new(1, -m, 1, -m)
 		end
+		dodge.Visible = UserInputService.PreferredInput ~= Enum.PreferredInput.Touch
 		local keys = WeaponBarModel.showsKeys(UserInputService.PreferredInput)
 		for _, view in views do
 			view.key.Visible = keys
