@@ -1,6 +1,6 @@
 --!strict
--- The settings window's size (#18): every row, tab and the X stay big enough for a thumb on the smallest phone. Not
--- covered: in a match BACK TO MENU beside the window takes width, and there they are about 41 px on that phone.
+-- The settings window's size (#18): every row, tab and the X stay big enough for a thumb on the smallest phone, also in
+-- a match, where BACK TO MENU stands beside the window.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
@@ -15,6 +15,17 @@ local expect = JestGlobals.expect
 
 local PHONE = Vector2.new(568, 262) -- 568x320 under the top bar
 
+-- The window as a match shows it on a safe area of `size`.
+local function inMatch(size: Vector2): (ScreenGui, SettingsPanel.Panel, TextButton)
+	local gui = Instance.new("ScreenGui")
+	local safeArea = Instance.new("Frame")
+	safeArea.Size = UDim2.fromOffset(size.X, size.Y)
+	safeArea.Parent = gui
+	local panel = SettingsPanel.new(safeArea, function() end, function() end, function() end)
+	panel.show(SettingsModel.defaults(), true)
+	return gui, panel, panel.frame:FindFirstChild("BackToMenu", true) :: TextButton
+end
+
 describe("SettingsPanel", function()
 	it("keeps its rows at least 44 px tall on the smallest phone", function()
 		for _, tab in SettingsModel.TABS do
@@ -22,6 +33,30 @@ describe("SettingsPanel", function()
 			local lines = #SettingsModel.itemsIn(tab, Enum.PreferredInput.KeyboardAndMouse)
 			local scale = SettingsPanel.scale(PHONE, SettingsPanel.height(lines), 0)
 			expect(SettingsPanel.ROW * scale).toBeGreaterThanOrEqual(UiStyle.MinTouch)
+		end
+	end)
+
+	it("keeps its rows at least 44 px tall in a match too, with BACK TO MENU beside it", function()
+		for _, size in { PHONE, Vector2.new(568, 320) } do
+			local gui, panel, back = inMatch(size)
+			local window = panel.frame:FindFirstChild("Window", true) :: Frame
+			local scale = window.AbsoluteSize.X / panel.frame.Size.X.Offset
+			expect(SettingsPanel.ROW * scale).toBeGreaterThanOrEqual(UiStyle.MinTouch)
+			expect(back.AbsoluteSize.X).toBeGreaterThanOrEqual(UiStyle.MinTouch)
+			expect(back.AbsolutePosition.X + back.AbsoluteSize.X).toBeLessThanOrEqual(size.X)
+			-- "BACK TO" is 52 px wide at the smallest text, and MENU is the second line
+			local words = back:FindFirstChild("Label") :: TextLabel
+			expect(words.AbsoluteSize.X).toBeGreaterThanOrEqual(52)
+			expect(words.AbsoluteSize.Y).toBeGreaterThanOrEqual(2 * UiStyle.MinText)
+			gui:Destroy()
+		end
+	end)
+
+	it("keeps BACK TO MENU square where there is room for it", function()
+		for _, size in { Vector2.new(705, 280), Vector2.new(1080, 752), Vector2.new(1920, 1022) } do
+			local gui, _, back = inMatch(size)
+			expect(back.Size.X.Offset).toBe(back.Size.Y.Offset)
+			gui:Destroy()
 		end
 	end)
 
