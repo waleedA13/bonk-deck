@@ -30,6 +30,7 @@ local AutoBuild = require(ReplicatedStorage.Shared.Decks.AutoBuild)
 local CardLevels = require(ReplicatedStorage.Shared.Cards.CardLevels)
 local Config = require(ReplicatedStorage.Shared.Config)
 local DeckRules = require(ReplicatedStorage.Shared.Decks.DeckRules)
+local MatchActivity = require(script.Parent.MatchActivity)
 local PackRoller = require(script.Parent.Parent.Packs.PackRoller)
 local ProfileSchema = require(script.Parent.ProfileSchema)
 local Rewards = require(script.Parent.Rewards)
@@ -54,14 +55,14 @@ export type Store = {
 }
 
 -- What the server counted for a player in the current match (MatchActivity).
-export type Activity = { shots: number, damage: number }
+export type Activity = MatchActivity.Counts
 
 export type Deps = {
 	store: Store,
 	rules: Rewards.Rules,
 	kick: (player: Player, message: string) -> (),
 	isInGame: (player: Player) -> boolean,
-	activityOf: (player: Player) -> Activity, -- this match's accepted shots and damage dealt, from server state
+	activityOf: (player: Player) -> Activity, -- this match's counts, from server state
 	clock: (() -> number)?, -- seconds, for the load deadline; defaults to os.clock
 	rng: Random?, -- the server's Random for pack rolls (#107); defaults to a new unseeded one
 	onLoaded: ((player: Player, isNew: boolean) -> ())?, -- after a profile loads; `isNew`: its first session
@@ -315,7 +316,8 @@ end
 
 -- Grants the match rewards (RewardConfig) once per match id: nothing unless enough humans who took part finished,
 -- except to a player no match has paid yet (#330: they also get RewardConfig.FirstMatchPacks, once per account); then
--- the winner's reward to the winner and the loser's share to the others who took part. Returns what each
+-- the winner's reward to the winner and the loser's share to the others who took part, each with their own bonus for
+-- knockouts in a row (#314). Returns what each
 -- player was granted and whether this call was accepted (false for a repeated or invalid match id; then nothing is
 -- granted). A finisher with no active profile counts toward the minimum but gets nothing. Each granted profile is
 -- saved right away. Never yields.
@@ -342,6 +344,7 @@ function DataService.awardMatch(self: DataService, result: MatchResult): ({ [Pla
 				shots = activity.shots,
 				damage = activity.damage,
 				neverPaid = profile ~= nil and not (profile.Data :: ProfileSchema.PlayerData).firstMatchPaid,
+				streakKnockouts = activity.streakKnockouts,
 			})
 			byId[player.UserId] = player
 		end
@@ -357,7 +360,8 @@ function DataService.awardMatch(self: DataService, result: MatchResult): ({ [Pla
 		local data = profile.Data :: ProfileSchema.PlayerData
 		local levelsGained
 		data.level, data.xp, levelsGained = Rewards.addXp(data.level, data.xp, reward.xp, deps.rules)
-		data.brainCells += reward.brainCells
+		local afterMatch = data.brainCells + reward.brainCells
+		data.brainCells = afterMatch + reward.streakBonus
 		local firstMatchPacks = if data.firstMatchPaid then 0 else deps.rules.FirstMatchPacks
 		local packsGained = levelsGained * Config.Packs.PacksPerLevel + firstMatchPacks
 		data.packs += packsGained
@@ -372,12 +376,16 @@ function DataService.awardMatch(self: DataService, result: MatchResult): ({ [Pla
 			xpToNext = Rewards.xpToNext(data.level, deps.rules),
 			brainCellsTotal = data.brainCells,
 			packsGained = packsGained,
+			streakBonus = reward.streakBonus,
 		}
 		task.spawn(function()
 			profile:Save()
 		end)
 		if deps.onBrainCellsEarned then
-			deps.onBrainCellsEarned(player, reward.brainCells, data.brainCells, "MatchReward")
+			deps.onBrainCellsEarned(player, reward.brainCells, afterMatch, "MatchReward")
+			if reward.streakBonus > 0 then
+				deps.onBrainCellsEarned(player, reward.streakBonus, afterMatch + reward.streakBonus, "StreakBonus")
+			end
 		end
 	end
 	return granted, true

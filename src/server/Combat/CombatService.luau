@@ -69,6 +69,7 @@ local PositionHistory = require(script.Parent.PositionHistory)
 local ProjectileSim = require(script.Parent.ProjectileSim)
 local Ragdoll = require(script.Parent.Ragdoll)
 local ShotRules = require(script.Parent.ShotRules)
+local Streaks = require(script.Parent.Streaks)
 local WeaponStats = require(script.Parent.WeaponStats)
 local CharacterMovement = require(script.Parent.Parent.Movement.CharacterMovement)
 local MovementEvidence = require(script.Parent.Parent.Movement.MovementEvidence)
@@ -140,6 +141,8 @@ type PlayerState = {
 	lastShotId: number?, -- nil until the first accepted id (ShotRules.checkShotId)
 	magazines: Magazine.Store,
 	stats: CombatStats.Stats,
+	streaks: Streaks.Line, -- #314; read it through `streaksOf`
+	streaksMatch: number, -- the match they were counted in (DataRuntime.matchesStarted)
 	movement: MovementEvidence.Evidence, -- jumps against the air jump allowance (#66), evidence only
 }
 
@@ -305,11 +308,34 @@ local function stateOf(player: Shooter): PlayerState
 			lastShotId = nil,
 			magazines = {},
 			stats = CombatStats.new(),
+			streaks = Streaks.new(),
+			streaksMatch = DataRuntime.matchesStarted(),
 			movement = MovementEvidence.new(),
 		}
 		states[player.UserId] = state
 	end
 	return state
+end
+
+-- Their hits, headshots and knockouts in a row (#314). They last for the match, over its rounds and new bodies, so the
+-- first one asked for in the next match starts at 0. A bot that takes over a leaver's slot has its own state.
+local function streaksOf(state: PlayerState): Streaks.Line
+	local match = DataRuntime.matchesStarted()
+	if state.streaksMatch ~= match then
+		state.streaks, state.streaksMatch = Streaks.new(), match
+	end
+	return state.streaks
+end
+
+-- `id` is out, whatever did it: no more this life, their body ragdolls and what they did in a row ends (#314), unless it
+-- was last round's body, whose death the round loop ignores too (#136).
+local function knockOut(id: number, combatant: Combatant)
+	combatant.knockedOut = true
+	Ragdoll.knockOut(combatant.model)
+	local state = states[id]
+	if state and MatchStats.bodyIn(id) then
+		Streaks.knockedOut(streaksOf(state))
+	end
 end
 
 -- Card stats can make these fractional (#12); a magazine holds whole rounds and a fire rate is never 0.
@@ -766,6 +792,13 @@ local function applyHit(
 	if victimState and shieldBefore > 0 then
 		victimState.player:SetAttribute("Shield", shieldLeft)
 	end
+	-- #314: only shots of a running round count, on a body of this round, like the match's stats
+	local counts = fired.counted and MatchStats.bodyIn(targetId)
+	local streaks = if attackerState and counts then streaksOf(attackerState) else nil
+	local hitsInARow, headshotsInARow = 0, 0
+	if streaks then
+		hitsInARow, headshotsInARow = Streaks.hit(streaks, at, headshot)
+	end
 
 	local hit: Types.HitLandedPayload = {
 		shotId = shot.shotId,
@@ -778,6 +811,8 @@ local function applyHit(
 		headshot = if headshot then true else nil,
 		damage = dealt,
 		from = hitFrom(shot),
+		hitStreak = Streaks.shown(hitsInARow),
+		headshotStreak = Streaks.shown(headshotsInARow),
 	}
 	for _, listener in table.clone(hitListeners) do
 		task.spawn(listener, targetId, hit.from :: Vector3, humanoid.Health <= 0)
@@ -785,10 +820,17 @@ local function applyHit(
 	Remotes.HitLanded:FireAllClients(hit)
 
 	if humanoid.Health <= 0 then
-		combatant.knockedOut = true
-		Ragdoll.knockOut(combatant.model)
-		local knockout: Types.KnockoutPayload =
-			{ victim = targetId, attacker = shot.attacker, weaponId = shot.weaponId }
+		knockOut(targetId, combatant)
+		local inARow = if streaks then Streaks.knockout(streaks) else 0
+		if attackerState and inARow >= 2 then
+			DataRuntime.streakKnockout(attackerState.player :: any) -- each of these pays (Rewards)
+		end
+		local knockout: Types.KnockoutPayload = {
+			victim = targetId,
+			attacker = shot.attacker,
+			weaponId = shot.weaponId,
+			streak = Streaks.shown(inARow),
+		}
 		Remotes.Knockout:FireAllClients(knockout)
 		return "Knockout"
 	end
@@ -945,6 +987,9 @@ function CombatService.request(
 	Remotes.ShotFired:FireAllClients(broadcast)
 
 	local victim = met.targetId
+	if counted and not victim then
+		Streaks.miss(streaksOf(state))
+	end
 	local headshot = met.headshot == true
 	local outcome = nil
 	if victim then
@@ -1033,8 +1078,7 @@ function CombatService.hazardHits(
 			Remotes.HitLanded:FireAllClients(landed)
 			table.insert(sent, landed)
 			if humanoid.Health <= 0 then
-				combatant.knockedOut = true
-				Ragdoll.knockOut(combatant.model)
+				knockOut(victim, combatant)
 				local knockout: Types.KnockoutPayload = { victim = victim, attacker = attacker, weaponId = weaponId }
 				Remotes.Knockout:FireAllClients(knockout)
 				outcomes[victim] = "Knockout"
@@ -1275,6 +1319,10 @@ end
 function CombatService.sample(now: number?)
 	local t = now or workspace:GetServerTimeNow()
 	for id, combatant in combatants do
+		local humanoid = combatant.humanoid
+		if humanoid and humanoid.Health <= 0 and not combatant.knockedOut then
+			knockOut(id, combatant) -- the storm or a fall; Died says the same, whenever it comes
+		end
 		local root = rootOf(combatant.model)
 		if root then
 			local headScale = AimedCurses.headScale(id, t)
@@ -1357,8 +1405,7 @@ function CombatService.track(id: number, model: Model, player: Shooter?, now: nu
 		applyMovement(id, humanoid) -- Zoomies, Moon Shoes (#66), Underdog Arc (#205)
 		Ragdoll.prepare(model)
 		combatant.died = humanoid.Died:Connect(function()
-			combatant.knockedOut = true
-			Ragdoll.knockOut(model)
+			knockOut(id, combatant)
 		end)
 	end
 	combatants[id] = combatant
