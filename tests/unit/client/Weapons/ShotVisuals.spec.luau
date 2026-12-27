@@ -119,6 +119,27 @@ describe("ShotVisuals", function()
 		end
 	end)
 
+	it("ends another player's shot on the surface it hit, not where the middle of the projectile stopped", function()
+		local surface = ORIGIN + FORWARD * 60
+		local slanted = Vector3.new(-1, 1, 0).Unit
+		for _, radius in { 0.5, 0.75 } do
+			for _, normal in { -FORWARD, slanted, false } :: { any } do -- false: a player, who has no normal
+				ShotVisuals.reset()
+				ShotVisuals.spawn({
+					origin = ORIGIN,
+					endPosition = surface + (normal or -FORWARD) * radius, -- as the server sends it
+					radius = radius,
+					weaponId = "ChickenBlaster",
+					hit = if normal then "Wall" else "Player",
+					normal = normal or nil,
+				} :: any)
+				ShotVisuals.update(0)
+				ShotVisuals.update(ShotLook.FLIGHT)
+				expect(near(nose(), surface)).toBe(true)
+			end
+		end
+	end)
+
 	it("keeps the streak joined to the food until it is gone", function()
 		shoot("Player")
 		for _, dt in { 0, 0.5 * ShotLook.FLIGHT, 0.45 * ShotLook.FLIGHT, 0.05 * ShotLook.FLIGHT, 0.02, 0.02 } do
