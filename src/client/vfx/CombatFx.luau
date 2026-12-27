@@ -3,6 +3,7 @@
 -- real hit feedback (#23) land, and they key off the combat payloads, not the weapon:
 --   playShot(Types.FirePayload): a foam puff at the shot's origin, facing the shot.
 --   playHit(Types.HitLandedPayload): a white foam flash with confetti flecks where the server says the hit landed.
+--   playWall(where a shot ended on a wall): a small round puff (#311).
 --   playHeadshot(top of the head): hot sparks shooting up off the head (#115), in place of playHit's burst.
 -- All ages (HANDOFF Known issues): foam and confetti only, never red. The spec checks every tint; a drawn
 -- picture (the headshot's spark) brings its own colours.
@@ -324,6 +325,29 @@ local Recipes: { [string]: Recipe } = {
 			streak("Ink", UiStyle.Colors.Ink, 6, 0.85, -3.1),
 		},
 	} :: Recipe,
+	-- A shot that ends on a wall (#311): a small round puff, no flash. 7 at once: the phone's particle cap has no room for
+	-- more next to the hits.
+	Wall = {
+		life = 0.35,
+		pool = 7,
+		bursts = {
+			{
+				name = "Puff",
+				count = 4,
+				lifetime = NumberRange.new(0.2, 0.32),
+				colors = { WHITE, W.CreamFloor },
+				props = {
+					EmissionDirection = Enum.NormalId.Front,
+					Speed = NumberRange.new(2, 6),
+					SpreadAngle = Vector2.new(50, 50),
+					Drag = 6,
+					Size = ns(0.6, 1.1),
+					Texture = CombatFx.SOFT_SPRITE,
+					Transparency = FADE,
+				},
+			},
+		},
+	} :: Recipe,
 	-- A headshot (#115): eight hot sparks shoot up off the head from a small white star. They light about 1.5% of the
 	-- screen at most, far under what counts as a flash for the seizure rule, so every headshot gets them.
 	Headshot = {
@@ -601,9 +625,16 @@ function CombatFx.playHeadshot(
 	return play("Headshot", cframe, mine, cameraPosition, still, scale or 1, wide)
 end
 
--- A shot that ended on a wall (#311).
-function CombatFx.playWall(_position: Vector3, _normal: Vector3, _mine: boolean, _cameraPosition: Vector3?): boolean
-	return false
+-- A shot that ended on a wall (#311), at `position`, puffing out along the wall's `normal`. `mine`: your own shot, which the
+-- budget never skips.
+function CombatFx.playWall(position: Vector3, normal: Vector3, mine: boolean, cameraPosition: Vector3?): boolean
+	if not (finiteVector(position) and finiteVector(normal)) or normal.Magnitude < 1e-3 then
+		return false
+	elseif cameraPosition and tooClose(position, cameraPosition) then
+		return false
+	end
+	local out = normal.Unit
+	return play("Wall", CFrame.lookAlong(position + out * 0.3, out), mine, cameraPosition)
 end
 
 -- `mine`: the local player's own shot (never skipped). `muzzle`: where the held weapon's muzzle is (#82), if it shows.

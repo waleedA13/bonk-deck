@@ -341,9 +341,9 @@ function HitFeedback.onHit(payload: any): (HitFeel.Plan, boolean)
 	local sparked = false
 	if character and plan.sparks then
 		sparked = HeadshotFx.sparks(character, plan.marker)
-		if plan.number then
-			HeadshotFx.number(character, plan.number)
-		end
+	end
+	if character and plan.number then
+		HeadshotFx.number(character, plan.number, not plan.headshot)
 	end
 	if character and character ~= localPlayer.Character then
 		if plan.flash then

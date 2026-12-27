@@ -1,7 +1,7 @@
 --!strict
 -- Headshot feedback on the victim's head (#115): hot sparks shoot up off it (CombatFx's Headshot recipe) for the shooter
--- and anyone watching or clipping it, and the shooter's damage number pops beside it. The victim never sees either
--- (HitFeel.plan). Nothing is drawn when a wall hides the head at the hit, so it never gives away who is behind cover.
+-- and anyone watching or clipping it, and the shooter's damage number pops beside it, yellow. The victim never sees
+-- either (HitFeel.plan). A body hit shows its number in the same place, smaller and white (#311). Nothing is drawn when a wall hides the head at the hit, so it never gives away who is behind cover.
 -- Sized once per hit to read from point blank to across the map without filling the screen (sparkScale, MIN_TEXT to
 -- MAX_TEXT). The numbers are a fixed pool of POOL billboards, one per target (a repeat restarts it). Reduce Motion: one
 -- still star instead of the sparks, and a number that only fades.
@@ -24,6 +24,7 @@ HeadshotFx.FOLDER_NAME = "BonkHeadshotFx"
 HeadshotFx.POOL = 3 -- billboards; a fourth target at once takes the oldest one's
 HeadshotFx.MIN_TEXT = 35 -- px: the number's height on screen is clamped to this range
 HeadshotFx.MAX_TEXT = 45
+HeadshotFx.BODY_TEXT = 0.7 -- times that for a body hit's number (#311)
 HeadshotFx.MAX_DISTANCE = 130 -- studs
 HeadshotFx.INSIDE = 1.5 -- studs: a camera this close to the head is looking out of it
 HeadshotFx.SHORT_SCREEN = 500 -- px: views shorter than this (phones) get the wide sparks and the badge's own place
@@ -87,7 +88,6 @@ local function newSlot(parent: Folder, i: number): Slot
 	number.BackgroundTransparency = 1
 	number.AnchorPoint = Vector2.new(0.5, 0.5)
 	number.FontFace = UiStyle.Font
-	number.TextColor3 = UiStyle.Colors.Action
 	number.TextScaled = false
 	number.TextWrapped = false
 	number.AutoLocalize = false -- a number reads in any language (Lucas)
@@ -191,9 +191,9 @@ end
 
 local S, D = Enum.EasingStyle, Enum.EasingDirection
 
--- Pops `number`, the shooter's damage text, just right of `character`'s Head. Returns whether it shows.
+-- Pops `number`, the shooter's damage text, just right of `character`'s Head. `body`: not a headshot. Returns whether it shows.
 -- shortcut: on a short screen the wide sparks' right wing crosses it for 0.17 s, move it once the server sends `damage`.
-function HeadshotFx.number(character: Model, number: string, _body: boolean?): boolean
+function HeadshotFx.number(character: Model, number: string, body: boolean?): boolean
 	local head = character:FindFirstChild("Head")
 	local camera = Workspace.CurrentCamera
 	if not (head and head:IsA("BasePart")) or camera == nil then
@@ -207,6 +207,9 @@ function HeadshotFx.number(character: Model, number: string, _body: boolean?): b
 	local still = GuiService.ReducedMotionEnabled
 	local perStud = pxPerStud(camera.ViewportSize.Y, depth, camera.FieldOfView)
 	local size = math.clamp(math.floor(0.8 * perStud + 0.5), HeadshotFx.MIN_TEXT, HeadshotFx.MAX_TEXT)
+	if body then
+		size = math.floor(HeadshotFx.BODY_TEXT * size)
+	end
 
 	local slot = slotFor(character)
 	slot.token += 1
@@ -224,6 +227,7 @@ function HeadshotFx.number(character: Model, number: string, _body: boolean?): b
 	label.Text = number
 	label.TextSize = size
 	label.TextTransparency = 0
+	label.TextColor3 = if body then UiStyle.Colors.Text else UiStyle.Colors.Action
 	slot.numberStroke.Thickness = stroke
 	slot.numberStroke.Transparency = 0
 	local width = TextService:GetTextSize(number, size, Enum.Font.FredokaOne, Vector2.new(1000, 1000)).X
