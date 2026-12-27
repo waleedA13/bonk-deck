@@ -472,7 +472,7 @@ describe("ViewmodelMath swap", function()
 		view.pick(A, 10.125)
 		view.frame(10.37, 0.4)
 		-- How much of its dip it has, on top of coming up: none where it waited, all of it once it is up
-		local had, leap = 0, 0
+		local had, leaps = 0, 0
 		for step = 0, 15 do
 			local now = 10.375 + step / 60
 			local _, p = view.frame(now, 0.4)
@@ -480,11 +480,11 @@ describe("ViewmodelMath swap", function()
 			local has = 0
 			for _, f in FIELDS do
 				has = ((p :: any)[f] - (own :: any)[f]) / (dip :: any)[f]
-				leap = math.max(leap, math.abs(has - had))
+				leaps += if not (math.abs(has - had) < 0.6) then 1 else 0 -- a NaN counts too
 			end
 			had = has
 		end
-		expect(leap).toBeLessThan(0.6)
+		expect(leaps).toBe(0)
 		expect(had).toBeCloseTo(1)
 		-- The next gun wasn't on screen: it has its whole dip from the first frame
 		view.pick(B, 11)
