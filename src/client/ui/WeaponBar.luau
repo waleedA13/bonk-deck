@@ -7,8 +7,8 @@
 -- and faded; slot 2 is a dashed outline until a weapon card fills it. That card then flies into the slot, which
 -- settles; with Reduced Motion the slot changes at once.
 -- On touch (#304) the slots start right of Roblox's thumbstick, with the ammo above them, so the strip ends before the
--- hand on the gun; the name doesn't show, and three weapons draw smaller. A tap on a weapon picks it, through an InputBinding with
--- its UIButton on CombatInput's Weapon action (the #18 pattern); no number keys there.
+-- hand on the gun; the name doesn't show, and three weapons draw smaller. A tap on a weapon picks it, through an
+-- InputBinding with its UIButton on CombatInput's Weapon action (the #18 pattern); no number keys there.
 -- Shows and hides with the first-person weapon (Viewmodel.isShown). Logic and its spec: WeaponBarModel.
 
 local Players = game:GetService("Players")
