@@ -51,6 +51,12 @@ local function look(from: Vector3, to: Vector3): Camera
 	return camera
 end
 
+-- The food's back end.
+local function tail(): Vector3
+	local food = drawn("Food")[1]
+	return (food.CFrame * CFrame.new(0, 0, food.Size.Z / 2)).Position
+end
+
 local function near(a: Vector3, b: Vector3): boolean
 	return (a - b).Magnitude < 1e-2
 end
@@ -102,14 +108,14 @@ describe("ShotVisuals", function()
 		for _, weaponId in { "StarterPistol", "ChickenBlaster", "NoodleSniper" } do
 			ShotVisuals.reset()
 			shoot("None", weaponId, 60, muzzle)
-			expect(near(drawn("Food")[1].Position, muzzle)).toBe(true)
+			expect(near(tail(), muzzle)).toBe(true) -- all of it: half of a long one would stick out behind the gun
 		end
 	end)
 
 	it("shows its start on the first frame, however long that frame took", function()
 		ShotVisuals.spawn({ origin = ORIGIN, endPosition = ORIGIN + FORWARD * 60, weaponId = "ChickenBlaster" })
 		ShotVisuals.update(ShotLook.FLIGHT / 2)
-		expect(near(drawn("Food")[1].Position, ORIGIN)).toBe(true)
+		expect(near(tail(), ORIGIN)).toBe(true)
 		ShotVisuals.update(ShotLook.FLIGHT / 2)
 		expect(near(drawn("Food")[1].Position, ORIGIN + FORWARD * 30)).toBe(true)
 	end)

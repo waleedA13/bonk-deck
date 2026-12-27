@@ -78,6 +78,16 @@ describe("CombatFx event to effect", function()
 		expect(CombatFx.playWall(far, -Vector3.xAxis, true, Vector3.zero)).toBe(true)
 	end)
 
+	it("pops one popcorn puff and a few crumbs off a wall, in front of leaves and trims", function()
+		local bursts = CombatFx.Recipes.Wall.bursts
+		expect(#bursts).toBe(2)
+		expect(bursts[1].count).toBe(1)
+		for _, burst in bursts do
+			expect(burst.image).toBe("Popcorn")
+			expect(burst.props.ZOffset >= 2).toBe(true)
+		end
+	end)
+
 	it("skips someone else's hit far from the camera, but never yours", function()
 		CombatFx.reset()
 		local far = Vector3.new(VfxBudget.CULL_DISTANCE * 2, 0, 0)
