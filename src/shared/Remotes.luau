@@ -73,6 +73,17 @@ return table.freeze({
 	-- (`Weapon`, `Ammo` attributes). A swap never refills a magazine and holds the next shot for a moment.
 	PickWeapon = remoteEvent("PickWeapon"),
 
+	-- Client to server: nothing. "Reload my gun" (#351: R, gamepad X). The server rate limits it
+	-- (CombatConfig.MaxReloadsPerSecond), refuses anything sent with it and looks up the held weapon itself. It starts a
+	-- reload only for a player who is alive, with shots missing and no reload running. The answer is the Player attribute
+	-- `ReloadEndsAt`; a refusal sends nothing back.
+	Reload = remoteEvent("Reload"),
+	-- Client to server: (Types.InputDevicePayload). "I play on touch, a gamepad or a mouse" (#309), before the first shot
+	-- and before a shot after it changed. Only for the hit share per device in the server's log: it is the client's own
+	-- word, so nothing may use it for damage, hit checks or aim help. The server rate limits it
+	-- (CombatConfig.MaxDevicesPerSecond) and parses it strictly (exactly { device }, one of the three). No reply.
+	InputDevice = remoteEvent("InputDevice"),
+
 	-- Client to server: (Types.DodgePayload). "I dodged" (#12). The server rate limits it, checks the payload and
 	-- that the player is alive, then spends a charge (`DodgeCharges`, `DodgeRechargeAt` attributes) and opens the
 	-- i-frame window. The client moves its own character; the server never trusts that for anything.
@@ -120,7 +131,7 @@ return table.freeze({
 	-- the same. The server alone picks the map (a rotation). Clients never fire it.
 	MapChosen = remoteEvent("MapChosen"),
 
-	-- Server to all clients: (Types.MapVoteOpenPayload). The vote for the next map opens on the match end screen
+	-- Server to all clients: (Types.MapVoteOpenPayload). The vote for the next map opens when the awards end
 	-- (#128; #129 draws it): two maps, when voting stops and the votes so far. Also sent to a player who joins while
 	-- it is open. Clients never fire it.
 	MapVoteOpen = remoteEvent("MapVoteOpen"),

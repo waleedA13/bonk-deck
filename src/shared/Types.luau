@@ -36,23 +36,36 @@ export type FirePayload = {
 	firedAt: number,
 }
 
+-- One turn of a shot off a wall (#206, Bouncy Bullets).
+export type ShotBounce = {
+	position: Vector3, -- where the middle of the projectile was when it turned, just in front of the wall
+	direction: Vector3, -- unit vector, where it flies next
+	mark: Vector3, -- the point on the wall it touched
+	normal: Vector3, -- the wall's, a unit vector
+}
+
 -- ShotFired, server to all clients: a shot the server accepted and where it ended, so every client can draw it. It landed
--- the moment it was fired (#309): a straight line from `origin` to `endPosition`, however long a client takes to draw it.
+-- the moment it was fired (#309): a straight line from `origin` to `endPosition`, or through each of its `bounces` on the
+-- way there, however long a client takes to draw it.
 -- When it did something to a player, HitLanded comes right after; only that one decides the hit marker, number and sound.
 export type ShotFiredPayload = {
 	shotId: number,
 	attacker: CombatantId,
 	weaponId: WeaponId,
 	origin: Vector3, -- the server's muzzle for this shot
-	direction: Vector3, -- unit vector
+	direction: Vector3, -- unit vector, as it left the muzzle
 	endPosition: Vector3, -- where the middle of the projectile stopped (for a wall, up to its own radius off the face)
-	-- What stopped it. "Player": a body, also one that dodged or has spawn protection. "None": it flew its full range.
+	-- What to draw at the end. "Player": a body, also one that dodged or has spawn protection. "None": nothing, because
+	-- it flew its full range, or a map's unseen barrier stopped it before that (above the Backyard's fence, for example).
 	hit: "Player" | "Wall" | "None",
 	normal: Vector3?, -- the wall's, a unit vector; nil unless `hit` is "Wall"
 	startedAt: number, -- server time the shot left the muzzle (the clamped firedAt)
 	-- #12: true on the shot that emptied its magazine when that weapon's last shot does extra damage (the Noodle
 	-- Sniper's 2x last noodle), so every client can draw it bigger. nil otherwise.
 	boosted: boolean?,
+	-- #206: its turns off walls, in order; nil for a shot that flew straight. Clients must draw these, not look for a
+	-- wall themselves: they could find another one.
+	bounces: { ShotBounce }?,
 }
 
 -- HitLanded, server to all clients: a shot hit someone, says the server. Clients play hit feedback.
@@ -99,6 +112,13 @@ export type KnockoutPayload = {
 -- config and rate limits it. The pick holds the next shot for WeaponConfig.SwapSeconds and never refills a magazine.
 export type PickWeaponPayload = {
 	weaponId: WeaponId,
+}
+
+-- InputDevice, client to server (#309): "I play on this." Untrusted, and only for the hit share in the server's log:
+-- nothing may read it for damage, hit checks or aim help.
+export type InputDevice = "Touch" | "Gamepad" | "Mouse"
+export type InputDevicePayload = {
+	device: InputDevice,
 }
 
 -- Dodge, client to server (#12): "I dodged this way." The client has already moved its own character; the server
@@ -239,11 +259,11 @@ export type MapChosenPayload = {
 	icon: string?, -- the map's `Icon` attribute (an rbxassetid), when it has one
 }
 
--- MapVoteOpen, server to all clients (#128): the vote for the next map is open, on the match end screen. Also sent
+-- MapVoteOpen, server to all clients (#128): the vote for the next map is open, after the awards. Also sent
 -- to a player who joins while it is open.
 export type MapVoteOpenPayload = {
 	choices: { MapChosenPayload }, -- the two maps, sorted by id; counts[i] is the votes for choices[i]
-	endsAt: number, -- workspace:GetServerTimeNow() when voting stops (the match end screen's own end)
+	endsAt: number, -- workspace:GetServerTimeNow() when voting stops (MatchEnd's own end)
 	counts: { number },
 }
 
@@ -469,7 +489,7 @@ export type MatchSummaryPayload = {
 	players: { MatchStatLine }, -- everyone who played a round, bots and leavers included, sorted by id
 	reward: MatchReward?, -- this player's own; nil when nothing was paid (or they joined after the match)
 	-- workspace:GetServerTimeNow() when the awards end: the map vote opens then, or MatchEnd ends if no vote follows.
-	-- nil: no awards are shown. Not sent yet, because the vote still opens with MatchEnd and the awards would cover it.
+	-- The server always sends it, the same for everyone; a client shows no awards without it.
 	awardsEndAt: number?,
 }
 
