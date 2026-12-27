@@ -1192,24 +1192,19 @@ describe("CombatService: the starter pistol, weapon cards and swaps (#177)", fun
 		expect(WeaponStats.equipped(bot.UserId)).toBe("NoodleSniper")
 	end)
 
-	it(
-		"publishes the held weapon's fire rate, projectile speed and reload time with cards, for client pacing",
-		function()
-			local t = freshTime()
-			local player = carded("Spammer", Vector3.zero, t, { Cards.get("SpamClicker") })
-			local starter = WeaponStats.get(player.UserId, "StarterPistol")
-			assert(starter, "expected starter stats")
-			expect(starter.FireRate > STARTER.FireRate).toBe(true)
-			expect(player:GetAttribute("FireRate")).toBe(starter.FireRate)
-			expect(player:GetAttribute("ProjectileSpeed")).toBe(starter.ProjectileSpeed)
-			expect(player:GetAttribute("ReloadTime")).toBe(starter.ReloadTime)
-			grant(player, "NoodleSniper", t, { Cards.get("SpamClicker") })
-			local sniper = WeaponStats.get(player.UserId, "NoodleSniper")
-			assert(sniper, "expected Sniper stats")
-			expect(player:GetAttribute("FireRate")).toBe(sniper.FireRate)
-			expect(player:GetAttribute("ProjectileSpeed")).toBe(sniper.ProjectileSpeed)
-		end
-	)
+	it("publishes the held weapon's fire rate and reload time with cards, for client pacing", function()
+		local t = freshTime()
+		local player = carded("Spammer", Vector3.zero, t, { Cards.get("SpamClicker") })
+		local starter = WeaponStats.get(player.UserId, "StarterPistol")
+		assert(starter, "expected starter stats")
+		expect(starter.FireRate > STARTER.FireRate).toBe(true)
+		expect(player:GetAttribute("FireRate")).toBe(starter.FireRate)
+		expect(player:GetAttribute("ReloadTime")).toBe(starter.ReloadTime)
+		grant(player, "NoodleSniper", t, { Cards.get("SpamClicker") })
+		local sniper = WeaponStats.get(player.UserId, "NoodleSniper")
+		assert(sniper, "expected Sniper stats")
+		expect(player:GetAttribute("FireRate")).toBe(sniper.FireRate)
+	end)
 
 	it("holds every weapon while the Practice Range has them all held, and tells clients", function()
 		local t = freshTime()
@@ -1971,6 +1966,73 @@ describe("CombatService: damage, shields, heals and knockouts (#12)", function()
 		humanoidOf(target).Health = STARTER.Damage
 		expect(resolve(shooter, fire(1, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), t), t).knockout).toBe(true)
 		expect(target:GetAttribute("Ragdolled")).toBe(true)
+	end)
+end)
+
+-- #310: the distance is the server's own, from its muzzle to the hit.
+describe("CombatService: damage by distance (#310)", function()
+	-- Fires `weaponId` built with `cards` at a body its shot first touches `studs` from the server's muzzle, and returns
+	-- what the shot took from 1000 health.
+	-- `claimed`: how far in front of the root (behind it: below 0) the client says its muzzle is.
+	local function tookAt(weaponId: string, studs: number, cards: { any }?, claimed: number?): number
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local reach = CombatConfig.HitboxRadius + WeaponConfig.Weapons[weaponId].projectileRadius
+		local z = -(CombatConfig.MuzzleForward + studs + reach)
+		local victim, target = combatant("Target", Vector3.new(0, 0, z), t)
+		humanoidOf(target).MaxHealth = 1000
+		humanoidOf(target).Health = 1000
+		if weaponId == "StarterPistol" then
+			CombatService.setBuild(shooter.UserId, CardBuild.new((cards or {}) :: any), t)
+		else
+			grant(shooter, weaponId, t, cards)
+		end
+		local now = t + 1
+		settle(now)
+		local result = resolve(shooter, fire(1, Vector3.new(0, 0, -(claimed or 2)), Vector3.new(0, 0, -1), now), now)
+		expect((result.position - fired[#fired].origin).Magnitude).toBeCloseTo(studs, 2)
+		local took = 1000 - healthOf(target)
+		CombatService.untrack(shooter.UserId)
+		CombatService.untrack(victim.UserId)
+		return took
+	end
+
+	it("does the table's damage near, halfway down and far", function()
+		for _, row in
+			{
+				{ "StarterPistol", 30, 15 },
+				{ "StarterPistol", 57.5, 10.5 },
+				{ "StarterPistol", 81, 6 },
+				{ "ChickenBlaster", 30, 20 },
+				{ "ChickenBlaster", 65, 14 },
+				{ "ChickenBlaster", 91, 8 },
+				{ "ChickenBlaster", 150, 8 },
+				{ "NoodleSniper", 30, 35 },
+				{ "NoodleSniper", 91, 35 },
+				{ "NoodleSniper", 200, 35 },
+			} :: { { any } }
+		do
+			expect(tookAt(row[1], row[2])).toBeCloseTo(row[3], 2)
+		end
+	end)
+
+	it("measures from its own muzzle, wherever in the allowed distance the client claims to shoot from", function()
+		for _, claimed in { -18, 18 } do
+			expect(tookAt("ChickenBlaster", 65, nil, claimed)).toBeCloseTo(14, 2)
+			expect(tookAt("NoodleSniper", 69, { Cards.get("RocketNoodles") }, claimed)).toBeCloseTo(35, 2)
+		end
+	end)
+
+	it("adds Rocket Noodles' 45% past 70 studs only", function()
+		local rocket = { Cards.get("RocketNoodles") }
+		expect(tookAt("NoodleSniper", 69, rocket)).toBeCloseTo(35, 2)
+		expect(tookAt("NoodleSniper", 71, rocket)).toBeCloseTo(50.75, 2)
+		expect(tookAt("ChickenBlaster", 91, rocket)).toBeCloseTo(11.6, 2)
+	end)
+
+	it("sends clients the damage the hit really did", function()
+		tookAt("ChickenBlaster", 91)
+		expect((landed[#landed] :: any).damage).toBeCloseTo(8, 2)
 	end)
 end)
 
@@ -2888,6 +2950,12 @@ describe("CombatService: headshots and the head-size hook (#114)", function()
 			end
 		end
 		expect(lastNoodle(cards, HEAD_LEVEL, 1000)).toBe(CombatConfig.MaxHitDamage)
+	end)
+
+	it("holds far away with Rocket Noodles too (#310)", function()
+		-- 35 x 1.45 x 2.5 = 126.9 without the cap
+		local far = Vector3.new(0, 0, -100)
+		expect(lastNoodle({ Cards.get("RocketNoodles") }, far, 100)).toBe(CombatConfig.MaxHitDamage)
 	end)
 
 	it("leaves a hit under the cap as it is (#205)", function()

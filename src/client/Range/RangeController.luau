@@ -22,6 +22,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
+local CardText = require(ReplicatedStorage.Shared.Cards.CardText)
 local Types = require(ReplicatedStorage.Shared.Types)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
@@ -78,6 +79,12 @@ local view: RangeView.View? = nil
 
 local function now(): number
 	return Workspace:GetServerTimeNow()
+end
+
+-- The gun in hand, by the server's attribute; the starter until it is there.
+local function heldWeapon(): string
+	local id = player:GetAttribute("Weapon")
+	return if typeof(id) == "string" and WeaponConfig.Weapons[id] then id else WeaponConfig.DefaultWeaponId
 end
 
 local function rootPart(): BasePart?
@@ -305,9 +312,8 @@ local function onShot(payload: Types.FirePayload)
 		return
 	end
 	local direction = payload.direction.Unit
-	local id = player:GetAttribute("Weapon")
-	local weapon = WeaponConfig.Weapons[if typeof(id) == "string" then id else ""]
-		or WeaponConfig.Weapons[WeaponConfig.DefaultWeaponId]
+	local id = heldWeapon()
+	local weapon = WeaponConfig.Weapons[id]
 	local standing: { Target } = {}
 	local spots: { RangeRules.Spot } = {}
 	local function consider(target: Target?)
@@ -498,6 +504,11 @@ local function begin()
 	v.gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(rescale)
 	rescale()
 	v.gui.Enabled = true
+	local function showFar()
+		RangeView.setFar(v, CardText.farLine(heldWeapon()))
+	end
+	player:GetAttributeChangedSignal("Weapon"):Connect(showFar)
+	showFar()
 
 	eachSpot("RangeTarget", function(spot)
 		table.insert(targets, spawnTarget("Board", footing(spot)))

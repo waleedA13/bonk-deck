@@ -27,6 +27,8 @@ type Heal = { perSecond: number, waitSeconds: number, restartsOn: CardTypes.Heal
 
 type Underdog = { bonus: number, maxBonus: number }
 
+type FarDamage = { bonus: number, beyond: number }
+
 type Streak = { everySeconds: number, bonus: number, maxBonus: number, weight: number }
 
 export type Build = {
@@ -38,6 +40,7 @@ export type Build = {
 	heals: { Heal },
 	lastTwo: number, -- #205: the damage bonus while exactly 2 players are left, over every copy
 	underdogs: { Underdog }, -- #205: per round win behind the Leader; one per card, whatever its copies
+	farDamages: { FarDamage }, -- #310: weighted by copy
 	fallSpeedCut: number, -- #205: how much slower a fall is while jump is held; the 1st copy only
 	drops: { [CardTypes.DodgeDrop]: number }, -- longest spin per drop
 	weapon: string?, -- #177: the slot 2 weapon from the latest weapon card; nil: the starter only
@@ -100,6 +103,10 @@ local HANDLERS: { [string]: (build: Build, effect: CardTypes.Effect, copy: numbe
 			table.insert(build.underdogs, { bonus = underdog.bonus, maxBonus = underdog.maxBonus })
 		end
 	end,
+	farDamage = function(build, effect, copy)
+		local far = effect :: CardTypes.FarDamageEffect
+		table.insert(build.farDamages, { bonus = far.bonus * ModifierStack.copyWeight(copy), beyond = far.beyond })
+	end,
 	glide = function(build, effect, copy)
 		if copy == 1 then
 			build.fallSpeedCut = math.max(build.fallSpeedCut, (effect :: CardTypes.GlideEffect).fallSpeedCut)
@@ -119,6 +126,7 @@ function CardBuild.new(cards: { Card }, levels: Levels?): Build
 		heals = {},
 		lastTwo = 0,
 		underdogs = {},
+		farDamages = {},
 		fallSpeedCut = 0,
 		drops = {},
 	}
@@ -208,6 +216,17 @@ function CardBuild.underdogBonus(build: Build, winsBehind: number): number
 		bonus += math.min(sane(winsBehind) * underdog.bonus, underdog.maxBonus)
 	end
 	return bonus
+end
+
+-- farDamage (#310): the damage multiplier on a player `distance` studs away.
+function CardBuild.farDamageMultiplier(build: Build, distance: number): number
+	local bonus = 0
+	for _, far in build.farDamages do
+		if distance > far.beyond then
+			bonus += far.bonus
+		end
+	end
+	return 1 + bonus
 end
 
 -- glide (#205): how much slower a fall is while jump is held (0.75 = 75%).
