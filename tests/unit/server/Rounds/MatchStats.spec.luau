@@ -153,6 +153,17 @@ describe("MatchStats", function()
 		expect(line(2).selfOuts).toBe(1)
 	end)
 
+	it("says whose body for the round is in, also right after the round (#314)", function()
+		MatchStats.roundStarted({ ANA, BEN })
+		MatchStats.spawned(1)
+		expect(MatchStats.bodyIn(1)).toBe(true)
+		expect(MatchStats.bodyIn(2)).toBe(false)
+		MatchStats.roundFinished() -- a knockout that ends the round can be reported after it
+		expect(MatchStats.bodyIn(1)).toBe(true)
+		MatchStats.roundStarted({ ANA, BEN })
+		expect(MatchStats.bodyIn(1)).toBe(false)
+	end)
+
 	it("says whether a shot counted, so a hit from one that didn't isn't counted either", function()
 		MatchStats.roundStarted({ ANA, BEN, BOT })
 		expect(MatchStats.shot(1)).toBe(false) -- from last round's body
