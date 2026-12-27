@@ -69,8 +69,8 @@ local LAUNCH: { { card: any, line: string } } = {
 		line = "20% of the damage you deal heals you",
 	},
 	{
-		card = card("RocketNoodles", "Based", "Upgrade", { { kind = "stat", stat = "ProjectileSpeed", mul = 1.5 } }),
-		line = "+50% projectile speed",
+		card = card("RocketNoodles", "Based", "Upgrade", { { kind = "farDamage", bonus = 0.45, beyond = 70 } }),
+		line = "+45% damage to players more than 70 studs away",
 	},
 	{
 		card = card("BubbleWrapArmor", "Goated", "Upgrade", { { kind = "shield", amount = 30 } }),
@@ -232,13 +232,34 @@ describe("CardText slow fall cards (#205)", function()
 	end)
 end)
 
+describe("CardText far damage cards (#310)", function()
+	local rocket = card("Rocket", "Based", "Upgrade", { { kind = "farDamage", bonus = 0.45, beyond = 70 } })
+
+	it("halves the bonus on a 3rd copy, never the distance", function()
+		expect(CardText.effectLine(rocket, 2)).toBe("+45% damage to players more than 70 studs away")
+		expect(CardText.effectLine(rocket, 3)).toBe("+22.5% damage to players more than 70 studs away")
+		expect(CardText.isHalfValue(rocket, 3)).toBe(true)
+	end)
+end)
+
+describe("CardText.farLine (#310)", function()
+	it("says how weak a gun gets far away and from where, and nothing for one that never does", function()
+		expect(CardText.farLine("StarterPistol")).toBe("40% damage past 80 studs")
+		expect(CardText.farLine("ChickenBlaster")).toBe("40% damage past 90 studs")
+		expect(CardText.farLine("NoodleSniper")).toBe(nil)
+		expect(CardText.farLine("NotAWeapon")).toBe(nil)
+	end)
+end)
+
 describe("CardText weapon cards (#177)", function()
 	local function weaponCard(weapon: string): any
 		return card(weapon, "Based", "Upgrade", { { kind = "weapon", weapon = weapon } })
 	end
 
 	it("names the weapon with its exact numbers from WeaponConfig, number first", function()
-		expect(CardText.effectLine(weaponCard("ChickenBlaster"))).toBe("Weapon: 20 damage, 4 shots/s, 12 ammo")
+		expect(CardText.effectLine(weaponCard("ChickenBlaster"))).toBe(
+			"Weapon: 20 damage, 4 shots/s, 12 ammo, 40% damage past 90 studs"
+		)
 	end)
 
 	it("adds the last-shot multiplier when the weapon has one (the 2x last noodle)", function()

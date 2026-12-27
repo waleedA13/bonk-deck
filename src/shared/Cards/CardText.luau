@@ -20,7 +20,6 @@ local WORDS = table.freeze({
 		FireRate = "fire rate",
 		MagSize = "ammo",
 		ReloadTime = "reload time",
-		ProjectileSpeed = "projectile speed",
 	}),
 	drops = table.freeze({ BananaPeel = "banana peel" }),
 	marks = table.freeze({ SauceTrail = "leaves a sauce trail" }),
@@ -33,6 +32,8 @@ local WORDS = table.freeze({
 	weaponRate = "shots/s",
 	weaponAmmo = "ammo",
 	weaponLastShot = "last shot",
+	weaponFar = "damage past", -- #310: "40% damage past 90 studs"
+	studs = "studs",
 	healWaits = table.freeze({ Moving = "standing still", Shooting = "without shooting" }),
 })
 
@@ -94,6 +95,17 @@ local function curseLine(effect: CardTypes.CurseEffect): string
 	return `{number(effect.seconds :: number)} s: {look}`
 end
 
+-- "40% damage past 90 studs" (#310): how weak a weapon gets far away, and from where; nil for one that never does. On the
+-- weapon's card, and in the Practice Range, since the starter pistol has no card.
+function CardText.farLine(weaponId: string): string?
+	local stats = WeaponConfig.Weapons[weaponId]
+	local falloff = stats and stats.falloff
+	if not falloff then
+		return nil
+	end
+	return `{percent(falloff.share)} {WORDS.weaponFar} {number(falloff.far)} {WORDS.studs}`
+end
+
 -- "Weapon: 35 damage, 0.8 shots/s, 4 ammo, last shot x2": the weapon's own base numbers (Vee),
 -- before any card or curse changes them.
 local function weaponLine(effect: CardTypes.WeaponEffect): string
@@ -108,6 +120,10 @@ local function weaponLine(effect: CardTypes.WeaponEffect): string
 	}
 	if stats.lastShotMultiplier > 1 then
 		table.insert(parts, `{WORDS.weaponLastShot} x{number(stats.lastShotMultiplier)}`)
+	end
+	local far = CardText.farLine(effect.weapon)
+	if far then
+		table.insert(parts, far)
 	end
 	return `{WORDS.weapon}: {table.concat(parts, ", ")}`
 end
@@ -144,6 +160,8 @@ local function effectPhrase(effect: CardTypes.Effect, copy: number): string?
 		return `+{percent(gain)} damage and move speed per round behind, max +{percent(effect.maxBonus)}`
 	elseif effect.kind == "glide" then
 		return `-{percent(gain)} fall speed while you hold jump`
+	elseif effect.kind == "farDamage" then
+		return `+{percent(gain)} damage to players more than {number(effect.beyond)} {WORDS.studs} away`
 	end
 	return nil
 end
@@ -173,6 +191,7 @@ function CardText.isHalfValue(card: CardTypes.Card, copy: number): boolean
 			or effect.kind == "streak"
 			or effect.kind == "heal"
 			or effect.kind == "lastTwo"
+			or effect.kind == "farDamage"
 		then
 			return true
 		end

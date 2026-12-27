@@ -48,7 +48,7 @@ function Stacking.gain(effect: CardTypes.Effect, copy: number, heldWeapon: strin
 		return effect.bonus * weight
 	elseif effect.kind == "heal" then
 		return effect.perSecond * weight
-	elseif effect.kind == "lastTwo" then
+	elseif effect.kind == "lastTwo" or effect.kind == "farDamage" then
 		return effect.bonus * weight
 	elseif effect.kind == "underdog" then
 		return if copy == 1 and winsBehind ~= 0 then effect.bonus else 0

@@ -2,7 +2,8 @@
 -- Server-side analytics for the launch gates (#21), all from server state; nothing a client sends is read.
 --   Onboarding funnel (new players only): the steps in FunnelSteps, shown in Creator Hub under Analytics > Funnels.
 --   MatchesPerSession custom event: on leave, how many matches the player finished this session (0 is a bounce).
---   Brain Cells economy source: each match reward ("MatchReward") and each pack whose duplicates past the top card
+--   Brain Cells economy source: each match reward ("MatchReward"), its bonus for knockouts in a row ("StreakBonus",
+--   #314) and each pack whose duplicates past the top card
 --   level turned into Brain Cells ("PackDuplicate", #107), with the new balance.
 --   PackOpened custom event (#107): 1 for each pack the server opened.
 --   FirstKnockout, FirstCardPicked and FirstPackOpened custom events (#331): 1 each, once per new player in their first
@@ -20,7 +21,7 @@
 local FunnelSteps = require(script.Parent.FunnelSteps)
 
 -- Where Brain Cells came from: the economy event's item SKU, so the dashboard splits the sources.
-export type BrainCellSource = "MatchReward" | "PackDuplicate"
+export type BrainCellSource = "MatchReward" | "StreakBonus" | "PackDuplicate"
 
 export type Deps = {
 	logStep: (player: Player, step: number, name: string) -> (),
