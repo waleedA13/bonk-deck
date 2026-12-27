@@ -117,7 +117,7 @@ local function frameOf(
 		height = layout.back.size.Y,
 		top = layout.title.position.Y + layout.title.size.Y + (if compact then 10 else 16),
 		save = if compact then 180 else 250,
-		auto = if compact then 200 else 260,
+		auto = if compact then 184 else 260, -- narrower on a phone, for the status beside it
 		back = layout.back.size.X,
 	}
 end
@@ -736,9 +736,8 @@ function DeckBuilderScreen.fit(screen: Screen)
 	screen.save.holder.Position = UDim2.new(1, -f.margin.X, 1, y)
 	screen.autoBuild.holder.Size = UDim2.fromOffset(f.auto, f.height)
 	screen.autoBuild.holder.Position = UDim2.new(1, -(f.margin.X + f.save + 16), 1, y)
-	local gap = if compact then 12 else 20 -- on each side of the status
-	local right = f.margin.X + f.save + 16 + f.auto + gap
-	local left = f.margin.X + f.back + gap
+	local right = f.margin.X + f.save + 16 + f.auto + 20
+	local left = f.margin.X + f.back + 20
 	screen.statusFace.Position = UDim2.new(0, left, 1, y - 6)
 	screen.statusFace.Size = UDim2.new(1, -(left + right), 0, f.height - 12)
 	-- A phone's status is narrow: "NOT OWNED: VAMPIRE FANGS (PLASTIC)" needs nearly all its width: Roblox
