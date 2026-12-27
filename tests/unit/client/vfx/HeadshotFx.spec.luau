@@ -283,6 +283,9 @@ describe("HeadshotFx on a head", function()
 		task.wait(0.1)
 		local spot = workspace.Terrain:FindFirstChild("HeadshotSpot1") :: Attachment
 		expect((spot.WorldPosition - (head.Position - Vector3.yAxis * low)).Magnitude < 0.01).toBe(true)
+		head.CFrame -= Vector3.yAxis * 5 -- hit in a jump, lands again: never under the floor
+		task.wait(0.1)
+		expect((spot.WorldPosition - head.Position).Magnitude < 0.01).toBe(true)
 	end)
 
 	it("shows a number as far as the longest gun reaches", function()
