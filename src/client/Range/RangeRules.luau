@@ -15,6 +15,7 @@ RangeRules.LOB_REACH = 35 -- studs: the lobber only throws at a player this clos
 RangeRules.TEST_TARGETS = 10 -- knockdowns in one timed test
 
 export type Stats = { shots: number, hits: number, downs: number, dodges: number }
+export type Spot = { centre: Vector3, radius: number }
 export type Test = { startedAt: number, downs: number, over: boolean }
 
 -- How far along a shot from `origin` along `direction` passes within `radius` of `centre`, or nil for a miss
@@ -31,14 +32,21 @@ function RangeRules.rayDistance(origin: Vector3, direction: Vector3, centre: Vec
 	return if (origin + unit * along - centre).Magnitude <= radius then along else nil
 end
 
--- Seconds a projectile at `speed` takes to reach the point of its shot nearest `centre`, or nil when that point
--- is behind the shooter, past HIT_RANGE, or the projectile has no speed. The hit is judged when it gets there.
-function RangeRules.arrivalSeconds(origin: Vector3, direction: Vector3, centre: Vector3, speed: number): number?
-	if direction.Magnitude < 1e-6 or speed <= 0 then
-		return nil
+-- Which of `spots` a shot hits the moment it is fired (#309), and how far along it: the nearest one on its line that isn't
+-- behind the wall it meets after `wall` studs (nil: none). nil for a miss.
+function RangeRules.nearest(origin: Vector3, direction: Vector3, spots: { Spot }, wall: number?): (number?, number?)
+	local best: number? = nil
+	local bestDistance = math.huge
+	for index, spot in spots do
+		local distance = RangeRules.rayDistance(origin, direction, spot.centre, spot.radius)
+		if distance and distance < bestDistance and not (wall and wall < distance - spot.radius) then
+			best, bestDistance = index, distance
+		end
 	end
-	local along = (centre - origin):Dot(direction.Unit)
-	return if along > 0 and along <= RangeRules.HIT_RANGE then along / speed else nil
+	if best then
+		return best, bestDistance
+	end
+	return nil, nil
 end
 
 -- Where the strafing dummy is between its two track ends at `t` seconds: 0 at one end, 1 at the other, easing

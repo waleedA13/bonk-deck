@@ -20,15 +20,15 @@ local PING = 0.05
 local AHEAD = Vector3.new(0, 0, -50) -- right in the way of `fire`'s shot
 local ASIDE = AHEAD + Vector3.new(16, 0, 0) -- one dash away from it
 
-local function noWalls(_from: Vector3, _displacement: Vector3, _radius: number): Vector3?
-	return nil
+local function noWalls(_from: Vector3, _displacement: Vector3, _radius: number): (Vector3?, Vector3?)
+	return nil, nil
 end
 
 -- A wall across the shot's path at z = wallZ. Like the real cast, it returns where the shot's centre first touches it.
 local function wallAt(wallZ: number)
-	return function(from: Vector3, displacement: Vector3, radius: number): Vector3?
+	return function(from: Vector3, displacement: Vector3, radius: number): (Vector3?, Vector3?)
 		local fraction = (wallZ - from.Z) / displacement.Z - radius / math.abs(displacement.Z)
-		return if fraction >= 0 and fraction <= 1 then from + displacement * fraction else nil
+		return if fraction >= 0 and fraction <= 1 then from + displacement * fraction else nil, nil
 	end
 end
 
@@ -43,19 +43,17 @@ end
 
 -- An accepted shot from (0, 0, 0) along -Z, 130 studs of range, fired at `at` by someone who sees others 0.1 s ago.
 local function shotBy(attacker: number, at: number): ProjectileSim.Shot
-	return ProjectileSim.newShot({
+	return {
 		shotId = 1,
 		attacker = attacker,
 		weaponId = "StarterPistol",
 		origin = Vector3.zero,
 		direction = Vector3.new(0, 0, -1),
-		speed = 140,
-		gravity = 0,
 		radius = 0.3,
 		maxRange = 130,
 		startedAt = at,
 		rewind = 0.1,
-	})
+	}
 end
 local function fire(attacker: number, at: number, target: ProjectileSim.Target, raycast: ProjectileSim.Raycast?)
 	DodgeCount.shot(shotBy(attacker, at), raycast or noWalls, { target })
@@ -199,7 +197,7 @@ describe("DodgeCount: a dodge that met a shot", function()
 		expect(allDodges()).toBe("1 of 1")
 	end)
 
-	it("counts in all dodges only when the shot was fired more than 1 s before it (a slow noodle)", function()
+	it("counts in all dodges only when the shot was fired more than 1 s before it", function()
 		fire(SHOOTER, T - 1.5, standing(DODGER, AHEAD))
 		DodgeCount.dodge(DODGER, T, PING)
 		DodgeCount.met(DODGER, T + 0.1)
@@ -212,7 +210,7 @@ describe("DodgeCount: a dodge that met a shot", function()
 	it("is the dodge whose i-frames the shot landed in, not the newest one", function()
 		DodgeCount.dodge(DODGER, T, PING)
 		DodgeCount.dodge(DODGER, T + 0.4, PING)
-		DodgeCount.met(DODGER, T + 0.1) -- a backdated shot, processed after the second dodge
+		DodgeCount.met(DODGER, T + 0.1)
 		fire(SHOOTER, T + 1.2, standing(DODGER, AHEAD)) -- within 1 s of the second dodge only
 		expect(underFire()).toBe("0 of 1")
 		expect(allDodges()).toBe("1 of 2")

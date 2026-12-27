@@ -38,7 +38,7 @@ describe("Rubber Chicken Blaster card", function()
 	end)
 
 	it("shows the weapon and its numbers", function()
-		expect(CardText.effectLine(card())).toBe("Weapon: 20 damage, 4 shots/s, 12 ammo")
+		expect(CardText.effectLine(card())).toBe("Weapon: 20 damage, 4 shots/s, 12 ammo, 40% damage past 90 studs")
 	end)
 
 	it("puts the Rubber Chicken Blaster in slot 2, and a 2nd copy is never offered", function()
