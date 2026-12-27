@@ -62,7 +62,7 @@ export type Screen = {
 
 local MapVoteScreen = {}
 
-MapVoteScreen.LAYER = 18 -- over the HUD (10), under the MatchWin pop-up (CalloutRules.layer) and the main menu (20)
+MapVoteScreen.LAYER = 18 -- over the HUD (10) and the pop-ups (12), under the main menu (20)
 
 local function place(object: GuiObject, x: number, y: number, w: number, h: number)
 	object.AnchorPoint = CENTRE
