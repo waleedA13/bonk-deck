@@ -120,10 +120,12 @@ type Combatant = {
 	-- the model's `SpinEndsAt` attribute for clients
 	spinStart: Vector3?, -- where the root was when it slipped, for the drift evidence
 	spinDodges: number, -- dodges accepted during the spin: each dash's reach comes off the drift evidence
-	slipImmuneUntil: number, -- no new slip before this (BananaPeels.Config.SlipGraceSeconds after a spin)
+	slipImmuneUntil: number, -- no new slip before this (BananaPeels.Config.SlipGraceSeconds after a spin or a freeze)
+	frozenUntil: number?, -- the Kitchen fridge (#244): walk speed and jump height 0 until here (server time); also the
+	-- model's `FrozenUntil` attribute for clients, gone once it thaws
 	heal: HealClock.Clock, -- #105: when it last moved and shot, for healing cards
 	healing: boolean, -- #205: the last heal tick raised its health; the `Healing` attribute
-	headScale: number, -- #114: the head zone's scale now (1; Melon Head grows it), sampled into `history`
+	headScale: number, -- #114: the head zone's scale at the last sample (1; Melon Head grows it)
 }
 
 type PlayerState = {
@@ -527,9 +529,23 @@ function CombatService.setAllHeld(on: boolean)
 	end
 end
 
--- Sets a body's walk speed and jump height from its cards and the round (#66, #205).
-local function applyMovement(id: number, humanoid: Humanoid, spinning: boolean?)
-	CharacterMovement.apply(humanoid, WeaponStats.buildOf(id), spinning, winsBehind[id])
+-- Sets a body's walk speed and jump height from its cards and the round (#66, #205), or 0 while it spins on a banana
+-- peel or is frozen (#244): with both, until the later one ends.
+local function applyMovement(id: number, humanoid: Humanoid)
+	local combatant = combatants[id]
+	local held = combatant ~= nil and (combatant.spinEndsAt ~= nil or combatant.frozenUntil ~= nil)
+	CharacterMovement.apply(humanoid, WeaponStats.buildOf(id), held, winsBehind[id])
+end
+
+-- Ends `id`'s freeze (#244) at `t`. No slip for the grace after, so a peel can't take over from the ice.
+local function thaw(id: number, combatant: Combatant, t: number)
+	combatant.frozenUntil = nil
+	combatant.slipImmuneUntil = math.max(combatant.slipImmuneUntil, t + BananaPeels.Config.SlipGraceSeconds)
+	combatant.model:SetAttribute("FrozenUntil", nil)
+	local humanoid = fighter(combatant)
+	if humanoid then
+		applyMovement(id, humanoid)
+	end
 end
 
 local function publishUnderdog(id: number)
@@ -574,8 +590,8 @@ function CombatService.setBuild(id: number, build: CardBuild.Build, now: number?
 	end
 	local combatant = combatants[id]
 	if combatant and combatant.humanoid then
-		-- Movement cards apply at once (#66), except during a banana peel spin, which ends on its own.
-		applyMovement(id, combatant.humanoid, combatant.spinEndsAt ~= nil)
+		-- Movement cards apply at once (#66), except during a banana peel spin or a freeze, which end on their own.
+		applyMovement(id, combatant.humanoid)
 	end
 	local state = states[id]
 	local living = if atOnce and combatant then fighter(combatant) else nil
@@ -661,7 +677,9 @@ function CombatService.throwCheck(from: number, to: number, range: number, now: 
 		end
 		return castWorld(eye, point - eye, 0) == nil
 	end
-	local head = targetRoot + Vector3.new(0, target.target.headOffset, 0)
+	-- a head under Melon Head grows up from the neck, so its middle is higher
+	local grown = CombatConfig.HeadRadius * (PositionHistory.headScaleAt(target.history, seenAt) - 1)
+	local head = targetRoot + Vector3.new(0, CombatService.headOffset(to) + grown, 0)
 	return if clear(head) or clear(targetRoot) then nil else "NoSight"
 end
 
@@ -742,6 +760,9 @@ function CombatService.dodge(player: Shooter, payload: unknown, now: number?): (
 	if combatant.spinEndsAt then
 		combatant.spinDodges += 1 -- dodging out of a spin is allowed (#66); its dash isn't drift evidence
 	end
+	if combatant.frozenUntil then
+		thaw(player.UserId, combatant, t) -- a dodge breaks the ice (#244), not a spin
+	end
 	MatchStats.dodge(player.UserId)
 	if playersLeft and playersLeft() > 0 then -- in a running round
 		DodgeCount.dodge(player.UserId, t, pingOf(player))
@@ -780,6 +801,10 @@ end
 -- Tells every onKnockout listener about one knockout.
 local function reportKnockout(victim: number, attacker: number?, weaponId: string)
 	MatchStats.knockedOut(victim, RoundReport.combatCause(weaponId), attacker)
+	local by = if attacker and attacker ~= victim then states[attacker] else nil
+	if by then
+		DataRuntime.knockout(by.player :: any) -- #331
+	end
 	-- A copy, so a listener that disconnects while being called doesn't make the loop skip the next one.
 	for _, connection in table.clone(knockoutListeners) do
 		if connection.connected then
@@ -1009,6 +1034,40 @@ function CombatService.pushable(id: number, at: number): boolean
 		and not DodgeRules.invulnerableAt(combatant.dodge, at)
 end
 
+-- The Kitchen fridge (#244): freezes the feet of `id` at server time `t`, for `seconds`. No walking or jumping;
+-- looking, shooting, reloading and cards still work, and a dodge breaks the ice. False: not frozen, because of what
+-- `pushable` lists. A modified client can walk on; no damage depends on it.
+function CombatService.freeze(id: number, t: number, seconds: number): boolean
+	local combatant = combatants[id]
+	local humanoid = combatant and fighter(combatant)
+	if not combatant or not humanoid or not CombatService.pushable(id, t) then
+		return false
+	end
+	combatant.frozenUntil = t + seconds
+	combatant.model:SetAttribute("FrozenUntil", t + seconds)
+	applyMovement(id, humanoid)
+	return true
+end
+
+-- Thaws everyone at once (#244): the round ended. `now`: server time, the clock by default.
+function CombatService.thawAll(now: number?)
+	local t = now or workspace:GetServerTimeNow()
+	for id, combatant in combatants do
+		if combatant.frozenUntil then
+			thaw(id, combatant, t)
+		end
+	end
+end
+
+local function stepFreezes(t: number)
+	for id, combatant in combatants do
+		local frozenUntil = combatant.frozenUntil
+		if frozenUntil and t >= frozenUntil then
+			thaw(id, combatant, frozenUntil)
+		end
+	end
+end
+
 -- Gives back dodge charges whose time is up and tells their HUDs. Once a dodge's i-frames are over, logs how far its
 -- character moved sideways meanwhile (evidence only: a client can claim a dodge without dashing).
 local function rechargeDodges(t: number)
@@ -1039,8 +1098,8 @@ end
 -- about 16 measured, #12), with slack. A spin's drift past this per accepted dodge is evidence.
 local DASH_REACH = DodgeRules.Config.DashSpeed * DodgeRules.Config.DashSeconds * 1.5
 
--- The combatant id behind a character part if it can slip on a peel at `peelTime`: fighting, not spinning and past
--- the grace after its last spin. Walks up from the part (accessories and welded models sit inside the character).
+-- The combatant id behind a character part if it can slip on a peel at `peelTime`: fighting, not spinning or frozen,
+-- and past the grace after either. Walks up from the part (accessories and welded models sit inside the character).
 local peelTime = 0
 local function slipperOf(part: BasePart): number?
 	local node: Instance? = part.Parent
@@ -1050,6 +1109,7 @@ local function slipperOf(part: BasePart): number?
 			local combatant = combatants[id]
 			local can = combatant
 				and not combatant.spinEndsAt
+				and not combatant.frozenUntil
 				and peelTime >= combatant.slipImmuneUntil
 				and fighter(combatant)
 			return if can then id else nil
@@ -1092,7 +1152,7 @@ local function stepPeels(t: number)
 			combatant.spinStart = if root then root.Position else nil
 			combatant.spinDodges = 0
 			combatant.spinEndsAt = t + slip.spinSeconds
-			applyMovement(slip.victim, humanoid, true)
+			applyMovement(slip.victim, humanoid)
 			combatant.model:SetAttribute("SpinEndsAt", t + slip.spinSeconds)
 		end
 	end
@@ -1119,7 +1179,7 @@ function CombatService.setWinsBehind(id: number, wins: number)
 	winsBehind[id] = if wins > 0 then wins else nil
 	local combatant = combatants[id]
 	if combatant and combatant.humanoid then
-		applyMovement(id, combatant.humanoid, combatant.spinEndsAt ~= nil)
+		applyMovement(id, combatant.humanoid)
 	end
 	publishUnderdog(id)
 end
@@ -1177,6 +1237,7 @@ function CombatService.step(now: number?): { StepResult }
 	debug.profilebegin("Combat.step")
 	finishReloads(t)
 	rechargeDodges(t)
+	stepFreezes(t)
 	stepPeels(t)
 	healTick(t)
 
@@ -1219,13 +1280,20 @@ function CombatService.step(now: number?): { StepResult }
 	return finished
 end
 
--- Records every tracked combatant's root position at `now` (server time).
+-- Records every tracked combatant's root position and head size at `now` (server time). Under Melon Head (#106) the
+-- head zone grows, never the body capsule; shots rewound to before it still use the old head. The size is also the
+-- model's `HeadScale` attribute, so clients can grow the drawn head by the same amount (#115).
 function CombatService.sample(now: number?)
 	local t = now or workspace:GetServerTimeNow()
 	for id, combatant in combatants do
 		local root = rootOf(combatant.model)
 		if root then
-			PositionHistory.push(combatant.history, t, root.Position, combatant.headScale)
+			local headScale = AimedCurses.headScale(id, t)
+			if headScale ~= combatant.headScale then
+				combatant.headScale = headScale
+				combatant.model:SetAttribute("HeadScale", headScale)
+			end
+			PositionHistory.push(combatant.history, t, root.Position, headScale)
 			HealClock.sample(combatant.heal, root.Position, t)
 			local state = states[id]
 			if state and fighter(combatant) then -- a ragdoll's fling is no flight
@@ -1323,21 +1391,6 @@ function CombatService.track(id: number, model: Model, player: Shooter?, now: nu
 			end)
 		end
 	end
-end
-
--- The head-size hook for Melon Head (#114; the Curse itself comes with #106): sets combatant `id`'s head zone scale,
--- clamped to 1..CombatConfig.MaxHeadScale. Only the head zone grows, never the body capsule. The scale goes into the
--- position history at the next sample, so shots rewound to before it still use the old head. It is also the model's
--- `HeadScale` attribute, so clients can grow the drawn head by the same amount (#115). A new character starts at 1.
--- A scale that isn't a finite number is ignored. Server code only: no client can call it.
-function CombatService.setHeadScale(id: number, scale: number)
-	local combatant = combatants[id]
-	if not combatant or typeof(scale) ~= "number" or scale ~= scale or math.abs(scale) == math.huge then
-		return
-	end
-	local clamped = math.clamp(scale, 1, CombatConfig.MaxHeadScale)
-	combatant.headScale = clamped
-	combatant.model:SetAttribute("HeadScale", clamped)
 end
 
 -- How high combatant `id`'s head zone sits above its root (#307), for the bots' aim; the default for nobody.

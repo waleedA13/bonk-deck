@@ -61,6 +61,8 @@ export type Deps = {
 	newMatch: (now: number) -> (),
 	-- #105: hands replace the offers (HandRounds deals); the rest of the match reset stays here. nil: off
 	handsOn: (() -> boolean)?,
+	-- #331: a human picked a card themselves, for the analytics; never the timer's pick
+	countPick: ((id: number) -> ())?,
 }
 
 type Hidden = { id: number, cardId: string, auto: boolean }
@@ -107,6 +109,12 @@ local deps: Deps = {
 	levelsOf = function(id: number)
 		local player = Players:GetPlayerByUserId(id)
 		return if player then DataRuntime.cardLevels(player) else nil
+	end,
+	countPick = function(id: number)
+		local player = Players:GetPlayerByUserId(id)
+		if player then
+			DataRuntime.cardPicked(player)
+		end
 	end,
 	handsOn = function()
 		return Config.Hands.Enabled
@@ -195,6 +203,9 @@ local function record(id: number, cardId: string, auto: boolean)
 	table.insert(hidden, { id = id, cardId = cardId, auto = auto })
 	if not auto and isHuman(id) then
 		deps.sendPicked(id, { playerId = id, cardId = cardId })
+		if deps.countPick then
+			deps.countPick(id)
+		end
 	end
 	deps.log(
 		`[Draft] pick round={draftRound} id={id} card={cardId} auto={auto} offers={table.concat(seat.offers, ",")} picks={seat.picks} lastPlace={id == lastPlace}`

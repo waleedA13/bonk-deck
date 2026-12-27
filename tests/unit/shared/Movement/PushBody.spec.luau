@@ -5,7 +5,9 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local Config = require(ReplicatedStorage.Shared.Config)
 local PushBody = require(ReplicatedStorage.Shared.Movement.PushBody)
+local PushRules = require(ReplicatedStorage.Shared.Movement.PushRules)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -116,6 +118,77 @@ describe("PushBody.start", function()
 		end
 		expect(count).toBe(1)
 		expect((hold(root) :: LinearVelocity).PlaneVelocity).toEqual(Vector2.new(0, 24))
+	end)
+end)
+
+describe("PushBody.throw", function()
+	local SPOT = Vector3.new(30, 0, 0)
+
+	it("holds the speed that lands on the spot, from where the body really is", function()
+		local model, _, root = body()
+		expect(PushBody.throw(model, SPOT, 17)).toBe(true)
+		local push = hold(root)
+		assert(push, "no PiecePush on the root")
+		local _, speed = PushRules.aim(root.Position, SPOT, 17, workspace.Gravity)
+		expect(math.abs(push.PlaneVelocity.X - speed) < 1e-3).toBe(true)
+		expect(PushBody.thrown(model)).toBe(true)
+	end)
+
+	it("lets go once the body is over the spot, and still counts as thrown until it lands", function()
+		local model, _, root = body()
+		PushBody.throw(model, SPOT, 17)
+		root.Position = SPOT + Vector3.new(0.5, 6, 0)
+		task.wait()
+		expect(hold(root)).toBeNil()
+		expect(PushBody.thrown(model)).toBe(true)
+	end)
+
+	it("is over after a dodge, a knockout or a newer push", function()
+		local dodger, _, root = body()
+		PushBody.throw(dodger, SPOT, 17)
+		local dash = Instance.new("LinearVelocity")
+		dash.Name = "DodgePush"
+		dash.Parent = root
+		task.wait()
+		expect(PushBody.thrown(dodger)).toBe(false)
+
+		local knocked = body()
+		PushBody.throw(knocked, SPOT, 17)
+		knocked:SetAttribute("Ragdolled", true)
+		task.wait()
+		expect(PushBody.thrown(knocked)).toBe(false)
+
+		local bounced = body()
+		PushBody.throw(bounced, SPOT, 17)
+		PushBody.start(bounced, Vector3.zAxis, 24, 8)
+		expect(PushBody.thrown(bounced)).toBe(false)
+	end)
+
+	it("ends on its own when its landing never comes, so air jumps aren't refused for good", function()
+		local model = body()
+		PushBody.throw(model, SPOT, 17)
+		task.wait(Config.Push.MaxSeconds / 2)
+		expect(PushBody.thrown(model)).toBe(true)
+		task.wait(Config.Push.MaxSeconds / 2 + 0.2)
+		expect(PushBody.thrown(model)).toBe(false)
+	end)
+
+	it("doesn't throw a body that is dodging: that dodge got away", function()
+		local model, _, root = body()
+		local dash = Instance.new("LinearVelocity")
+		dash.Name = "DodgePush"
+		dash.Parent = root
+		expect(PushBody.throw(model, SPOT, 17)).toBe(false)
+		expect(PushBody.thrown(model)).toBe(false)
+	end)
+
+	it("never throws a knocked-out body, and a plain push doesn't count as a throw", function()
+		local out, humanoid = body()
+		humanoid.Health = 0
+		expect(PushBody.throw(out, SPOT, 17)).toBe(false)
+		local model = body()
+		PushBody.start(model, Vector3.xAxis, 32, 17)
+		expect(PushBody.thrown(model)).toBe(false)
 	end)
 end)
 

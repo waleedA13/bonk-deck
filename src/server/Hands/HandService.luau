@@ -4,7 +4,9 @@
 --   A play stands when hands are on, the player is alive in a running round and the card is in their hand. It leaves
 --     the hand, joins their cards of this round (at the card levels they had at their first play of it, so a pack
 --     opened mid-round changes nothing) and goes into combat at once.
---   Refused, with the card kept: a Curse (#106 gives it a target) and any card that would add nothing now
+--   A Curse is thrown at someone (#106): it goes onto them (Combat/AimedCurses), not into the thrower's build. It
+--     needs a target alive in the round, other than the thrower, not immune, in range and in sight.
+--   Refused, with the card kept: a Curse that can't land and any card that would add nothing now
 --     (hatimthegoat-ui, 2026-12-23): a 2nd Banana Drop, a 3rd Triple Jump, an Underdog Arc while level with the
 --     Leader (#205), a weapon card for the weapon already in slot 2 (#177). The other weapon's card replaces slot 2,
 --     also when it was played before.
@@ -13,6 +15,7 @@
 --   The client numbers its requests and each reply says which one it answers, so the bar can keep hiding the cards it
 --     is still waiting on. A card id couldn't: two copies of one card look the same, and a request over the limit
 --     gets no reply. The number is only echoed to its sender; nothing here trusts it.
+--   Everyone hears AimedCurse after each change to the Curse on a player, and a joining player hears where it stands.
 -- Nothing here yields, so a card can't be played twice between the check and the change.
 -- HandRounds deals the hands and ends the rounds. A bot that takes a leaver's slot (#22) gets their hand through
 -- `adopt`; everyone else who leaves the match goes through `forget`.
@@ -29,6 +32,7 @@ local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Stacking = require(ReplicatedStorage.Shared.Cards.Stacking)
 local Types = require(ReplicatedStorage.Shared.Types)
 local CardBuild = require(script.Parent.Parent.Cards.CardBuild)
+local AimedCurses = require(script.Parent.Parent.Combat.AimedCurses)
 local CombatService = require(script.Parent.Parent.Combat.CombatService)
 local ShotRules = require(script.Parent.Parent.Combat.ShotRules)
 local WeaponStats = require(script.Parent.Parent.Combat.WeaponStats)
@@ -45,7 +49,12 @@ export type Reject =
 	| "NotInRound"
 	| "NotAlive"
 	| "NotHeld"
-	| "NeedsTarget"
+	| "NeedsTarget" -- a Curse with no target
+	| "BadTarget" -- the thrower, someone not in this round, or any target on an Upgrade
+	| "TargetDown"
+	| "Immune" -- as many Curses as a round allows landed on them already
+	| "TooFar"
+	| "NoSight"
 	| "WeaponHeld" -- playable again once the other weapon is in slot 2
 	| "AddsNothing" -- no use again before the next round
 
@@ -63,7 +72,11 @@ export type Deps = {
 	setBuild: (id: number, build: CardBuild.Build, now: number, atOnce: boolean?) -> (),
 	sendHand: (id: number, payload: Types.HandStatePayload) -> (),
 	sendPlayed: (payload: Types.CardPlayedPayload, to: number?) -> (), -- nil: everyone
-	countPlay: (id: number) -> (), -- the match summary's card count (#25)
+	countPlay: (id: number) -> (), -- the match summary's card count (#25) and the analytics' first card (#331)
+	throwCheck: (from: number, to: number, now: number) -> Reject?, -- range and sight (#106)
+	roundEndsAt: () -> number, -- server time; every Curse ends by then
+	refreshHeld: (id: number, now: number) -> (), -- publishes their reload time again
+	sendCurse: (payload: Types.AimedCursePayload, to: number?) -> (), -- nil: everyone
 	log: (line: string) -> (),
 }
 
@@ -77,9 +90,18 @@ local HandService = {}
 
 -- What a real server runs on. The remotes and the player list come in, so a spec can see who is sent what.
 function HandService.defaults(
-	remotes: { HandState: RemoteEvent, CardPlayed: RemoteEvent },
+	remotes: { HandState: RemoteEvent, CardPlayed: RemoteEvent, AimedCurse: RemoteEvent },
 	playerOf: (id: number) -> Player?
 ): Deps
+	-- To everyone, or to one player if they are still here.
+	local function sendTo(remote: RemoteEvent, payload: any, to: number?)
+		local player = if to then playerOf(to) else nil
+		if player then
+			remote:FireClient(player, payload)
+		elseif to == nil then
+			remote:FireAllClients(payload)
+		end
+	end
 	return {
 		enabled = function()
 			return Config.Hands.Enabled
@@ -107,14 +129,25 @@ function HandService.defaults(
 			end
 		end,
 		sendPlayed = function(payload, to)
-			local player = if to then playerOf(to) else nil
+			sendTo(remotes.CardPlayed, payload, to)
+		end,
+		countPlay = function(id)
+			MatchStats.cardPicked(id)
+			local player = playerOf(id)
 			if player then
-				remotes.CardPlayed:FireClient(player, payload)
-			elseif to == nil then
-				remotes.CardPlayed:FireAllClients(payload)
+				DataRuntime.cardPicked(player)
 			end
 		end,
-		countPlay = MatchStats.cardPicked,
+		throwCheck = function(from, to, now)
+			return CombatService.throwCheck(from, to, Config.Hands.CurseRange, now)
+		end,
+		roundEndsAt = function()
+			return RoundService.snapshot().endsAt
+		end,
+		refreshHeld = CombatService.refreshHeld,
+		sendCurse = function(payload, to)
+			sendTo(remotes.AimedCurse, payload, to)
+		end,
 		log = function(line)
 			print(line)
 		end,
@@ -156,8 +189,25 @@ function HandService.handOf(id: number): HandRules.Hand?
 	return if seat then seat.hand else nil
 end
 
--- Why `cardId` can't be played now, or nil and the card. #106: a Curse with a valid target passes here.
-local function check(id: number, seat: Seat?, cardId: string): (Reject?, CardTypes.Card?)
+-- Why a Curse can't be thrown at `target` (#106), or nil when it lands. The rays come last. Between the round's end
+-- time and the next phase a Curse would be over as it lands, so the card is kept.
+local function checkThrow(id: number, target: number?, now: number): Reject?
+	if now >= deps.roundEndsAt() then
+		return "NotInRound"
+	elseif target == nil then
+		return "NeedsTarget"
+	elseif target == id or not deps.inRound(target) then
+		return "BadTarget"
+	elseif not deps.alive(target) then
+		return "TargetDown"
+	elseif AimedCurses.isImmune(target) then
+		return "Immune"
+	end
+	return deps.throwCheck(id, target, now)
+end
+
+-- Why `cardId` can't be played now (at `target`, for a Curse), or nil and the card.
+local function check(id: number, seat: Seat?, cardId: string, target: number?, now: number): (Reject?, CardTypes.Card?)
 	if not deps.inRound(id) then
 		return "NotInRound", nil
 	elseif not deps.alive(id) then
@@ -167,7 +217,9 @@ local function check(id: number, seat: Seat?, cardId: string): (Reject?, CardTyp
 	if seat == nil or card == nil or (seat.hand.character ~= cardId and table.find(seat.hand.cards, cardId) == nil) then
 		return "NotHeld", nil
 	elseif card.type == "Curse" then
-		return "NeedsTarget", nil
+		return checkThrow(id, target, now), card
+	elseif target ~= nil then
+		return "BadTarget", nil
 	end
 	local copies = 0 -- played this round, not held
 	for _, other in seat.played do
@@ -184,43 +236,60 @@ local function check(id: number, seat: Seat?, cardId: string): (Reject?, CardTyp
 	return nil, card
 end
 
--- The card id and request number from a PlayCard payload, or nil unless it is exactly { cardId, request }: the id as
--- strict as a draft pick's, the number whole and from 1 to MAX_REQUEST. Never throws and runs no metamethod.
+-- The card id, request number and target from a PlayCard payload, or nil unless it is exactly { cardId, request } with
+-- or without a target: the id as strict as a draft pick's, the number whole and from 1 to MAX_REQUEST, the target
+-- whole and small enough to be exact (a bot's id is below 0). Never throws and runs no metamethod.
 local MAX_REQUEST = 2 ^ 31 - 1
-local function parse(payload: unknown): (string?, number?)
+local MAX_ID = 2 ^ 53
+local function parse(payload: unknown): (string?, number?, number?)
 	if typeof(payload) ~= "table" or getmetatable(payload :: any) ~= nil then
-		return nil, nil
+		return nil, nil, nil
 	end
 	for key in next, payload :: any do
-		if key ~= "cardId" and key ~= "request" then
-			return nil, nil
+		if key ~= "cardId" and key ~= "request" and key ~= "target" then
+			return nil, nil, nil
 		end
 	end
 	local request = (payload :: any).request
 	-- NaN and infinity fail the whole number test
 	if typeof(request) ~= "number" or request % 1 ~= 0 or request < 1 or request > MAX_REQUEST then
-		return nil, nil
+		return nil, nil, nil
 	end
-	return DraftSession.parsePick({ cardId = (payload :: any).cardId }), request
+	local target = (payload :: any).target
+	if target ~= nil and (typeof(target) ~= "number" or target % 1 ~= 0 or math.abs(target) > MAX_ID) then
+		return nil, nil, nil
+	end
+	return DraftSession.parsePick({ cardId = (payload :: any).cardId }), request, target
 end
 
 -- Plays a card for a participant (the remote below, and bots through HandRounds). A refusal changes nothing.
--- `request`: the client's number for this play, for the reply.
-function HandService.play(id: number, cardId: string, now: number?, request: number?): (boolean, Reject?)
+-- `request`: the client's number for this play, for the reply. `target`: who a Curse is thrown at.
+function HandService.play(
+	id: number,
+	cardId: string,
+	now: number?,
+	request: number?,
+	target: number?
+): (boolean, Reject?)
 	if not deps.enabled() then
 		return false, "Off"
 	end
+	local t = now or deps.clock()
 	local seat = seats[id]
-	local reason: Reject?, card = check(id, seat, cardId)
+	local reason: Reject?, card = check(id, seat, cardId, target, t)
 	if reason or card == nil then
 		return false, reason
 	end
 	HandRules.play(seat.hand, cardId)
-	if #seat.played == 0 then
-		seat.levels = deps.levelsOf(id)
+	if target then -- `check` lets only a Curse have one
+		AimedCurses.land(target, card, id, t, deps.roundEndsAt())
+	else
+		if #seat.played == 0 then
+			seat.levels = deps.levelsOf(id)
+		end
+		table.insert(seat.played, card)
+		deps.setBuild(id, CardBuild.new(seat.played, seat.levels), t, true)
 	end
-	table.insert(seat.played, card)
-	deps.setBuild(id, CardBuild.new(seat.played, seat.levels), now or deps.clock(), true)
 	send(id, request)
 	deps.sendPlayed({ playerId = id, cardId = cardId })
 	deps.countPlay(id)
@@ -240,10 +309,10 @@ function HandService.playCard(player: Player, payload: unknown): (boolean, Rejec
 		rejects[id] = (rejects[id] or 0) + 1
 		return false, "RateLimited"
 	end
-	local cardId, request = parse(payload)
+	local cardId, request, target = parse(payload)
 	local ok: boolean, reason: Reject? = false, "BadPayload"
 	if cardId then
-		ok, reason = HandService.play(id, cardId, now, request)
+		ok, reason = HandService.play(id, cardId, now, request, target)
 	end
 	if not ok then
 		rejects[id] = (rejects[id] or 0) + 1
@@ -252,7 +321,17 @@ function HandService.playCard(player: Player, payload: unknown): (boolean, Rejec
 	return ok, reason
 end
 
--- The round is over: the cards played in it are gone from every build. Unplayed cards stay in the hand. Bodies keep
+-- The Curse on `id` changed (AimedCurses.onChanged): their reload time follows, and everyone hears what runs on them
+-- now. `by` and `replaced` come only with a throw that landed, so clients play its hit effect once.
+function HandService.curseChanged(id: number, by: number?, replaced: string?)
+	local now = deps.clock()
+	deps.refreshHeld(id, now)
+	local payload = AimedCurses.state(id, now)
+	payload.by, payload.replaced = by, replaced
+	deps.sendCurse(payload)
+end
+
+-- The round is over: the cards played in it are gone from every build, and every Curse ends. Unplayed cards stay in the hand. Bodies keep
 -- their health until the next one, as in the draft. A weapon card lasts the round (#177), so one kept through MENU
 -- (#162, the draft's rule) goes too, for players whose hand a bot has by now as well. Nothing while hands are off:
 -- the draft keeps that weapon for the whole match.
@@ -269,11 +348,14 @@ function HandService.endRound()
 		end
 	end
 	deps.clearKept(now)
+	AimedCurses.clear()
 end
 
 -- #22: a bot takes a leaver's slot: their hand, and the cards they played this round (counted for the leaver
--- already, #25). Clients drop a leaver's cards, so they hear them again under the bot. A bot has no card levels.
+-- already, #25). Clients drop a leaver's cards, so they hear them again under the bot. A bot has no card levels. The
+-- Curse on the leaver and their count go to the bot too (#106).
 function HandService.adopt(fromId: number, toId: number)
+	AimedCurses.adopt(fromId, toId)
 	local seat = seats[fromId]
 	if seat == nil then
 		return
@@ -286,11 +368,18 @@ function HandService.adopt(fromId: number, toId: number)
 	end
 end
 
--- A player joined the server: the cards already played this round, as the draft does with its picks.
+-- A player joined the server: the cards already played this round, as the draft does with its picks, and everyone
+-- cursed or immune.
 function HandService.join(id: number)
 	for owner, seat in seats do
 		for _, card in seat.played do
 			deps.sendPlayed({ playerId = owner, cardId = card.id }, id)
+		end
+	end
+	for _, target in AimedCurses.targets() do
+		local state = AimedCurses.state(target, deps.clock())
+		if state.cardId or state.immune then
+			deps.sendCurse(state, id)
 		end
 	end
 end
@@ -310,6 +399,7 @@ function HandService.forget(id: number)
 		deps.log(`[Hands] rejects id={id} count={rejects[id]}`)
 	end
 	seats[id], limits[id], rejects[id] = nil, nil, nil
+	AimedCurses.forget(id)
 	if deps.enabled() then
 		deps.sendHand(id, { cards = {} })
 	end
@@ -333,6 +423,7 @@ function HandService.start(players: { PlayerAdded: RBXScriptSignal, PlayerRemovi
 		return
 	end
 	started = true
+	AimedCurses.onChanged(HandService.curseChanged)
 	local from = players or Players
 	Remotes.PlayCard.OnServerEvent:Connect(function(player: Player, payload: unknown)
 		if player.Parent ~= nil then -- an event can arrive after the player left
