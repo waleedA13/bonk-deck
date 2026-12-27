@@ -99,7 +99,7 @@ describe("WeaponBarModel on touch (#304)", function()
 		local small = WeaponBarModel.small(TOUCH, heldList)
 		local wide = (#heldList - 1) * WeaponBarModel.gap(TOUCH)
 		for i in heldList do
-			wide += WeaponBarModel.slotSize(i == 1, small).X
+			wide += WeaponBarModel.tapSize(i == 1, small, TOUCH).X
 		end
 		return WeaponBarModel.TOUCH_LEFT * safeArea.X + wide * HudModel.scale(safeArea)
 	end

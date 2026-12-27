@@ -20,7 +20,7 @@ export type Parts = { [string]: Box } -- px, from the top left of the pop-up's o
 
 local GAP = 4
 local STICK_RIGHT = 103 -- px from the safe edge: the ring of Roblox's DynamicThumbstick at rest on a phone
-local STRIP_HEIGHT = 92 -- design px: the weapon slots and the name above them on touch (WeaponBar)
+local STRIP_HEIGHT = 92 -- design px: the weapon slots and the room above them on touch (WeaponBar)
 local POP_UP = Vector2.new(320, 150) -- design px where there is room
 local SHARE = table.freeze({ Bonk = 0.76, Head = 0.86, Double = 1 }) -- of the box, where there is room
 local FULL_HEIGHT = 48 -- px: a pop-up is never drawn lower than this, so on a phone all three are the same size

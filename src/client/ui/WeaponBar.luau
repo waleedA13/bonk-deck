@@ -6,8 +6,8 @@
 -- The look (#178, agreed 2026-12-22): the held slot is bigger, cream and lit with a yellow key; the others are blue
 -- and faded; slot 2 is a dashed outline until a weapon card fills it. That card then flies into the slot, which
 -- settles; with Reduced Motion the slot changes at once.
--- On touch (#304) the slots start right of Roblox's thumbstick, with the ammo and name above them, so the strip ends
--- before the hand on the gun; three weapons draw smaller. A tap on a weapon picks it, through an InputBinding with
+-- On touch (#304) the slots start right of Roblox's thumbstick, with the ammo above them, so the strip ends before the
+-- hand on the gun; the name doesn't show, and three weapons draw smaller. A tap on a weapon picks it, through an InputBinding with
 -- its UIButton on CombatInput's Weapon action (the #18 pattern); no number keys there.
 -- Shows and hides with the first-person weapon (Viewmodel.isShown). Logic and its spec: WeaponBarModel.
 
@@ -108,7 +108,6 @@ local function emptyView(parent: Instance): Frame
 	local size = WeaponBarModel.SLOT
 	local view = empty("Empty", parent)
 	view.LayoutOrder = #WeaponConfig.Order + 1
-	view.Size = UDim2.fromOffset(size.X, WeaponBarModel.tapSize(false, false, Enum.PreferredInput.Touch).Y)
 	local face = empty("Face", view)
 	face.Size = UDim2.fromOffset(size.X, size.Y)
 	local function dash(x: number, y: number, w: number, h: number)
@@ -183,7 +182,7 @@ function WeaponBar.start()
 
 	local slotsFrame = empty("Slots", strip)
 	slotsFrame.AnchorPoint = Vector2.new(1, 1)
-	slotsFrame.Position = UDim2.new(1, -6, 1, -2)
+	slotsFrame.Position = UDim2.new(1, -6, 1, -WeaponBarModel.BOTTOM)
 	slotsFrame.AutomaticSize = Enum.AutomaticSize.X
 	slotsFrame.Size = UDim2.fromOffset(0, WeaponBar.SIZE.Y)
 	local list = Instance.new("UIListLayout")
@@ -191,7 +190,6 @@ function WeaponBar.start()
 	list.HorizontalAlignment = Enum.HorizontalAlignment.Right
 	list.VerticalAlignment = Enum.VerticalAlignment.Bottom
 	list.SortOrder = Enum.SortOrder.LayoutOrder
-	list.Padding = UDim.new(0, WeaponBarModel.SLOT_GAP)
 	list.Parent = slotsFrame
 
 	local actions = CombatInput.get() :: any
@@ -209,12 +207,10 @@ function WeaponBar.start()
 	info.Size = UDim2.fromOffset(170, WeaponBar.SIZE.Y)
 	local count = UiKit.number("Count", info, WeaponBar.TEXT.Count)
 	count.AnchorPoint = Vector2.new(1, 1)
-	count.Position = UDim2.new(1, -30, 1, -WeaponBar.TEXT.Name - 2)
 	count.Size = UDim2.fromOffset(120, WeaponBar.TEXT.Count)
 	count.TextXAlignment = Enum.TextXAlignment.Right
 	local mag = UiKit.number("Mag", info, WeaponBar.TEXT.Mag)
 	mag.AnchorPoint = Vector2.new(1, 1)
-	mag.Position = UDim2.new(1, 0, 1, -WeaponBar.TEXT.Name - WeaponBar.TEXT.Count + 10)
 	mag.Size = UDim2.fromOffset(28, WeaponBar.TEXT.Mag)
 	mag.TextXAlignment = Enum.TextXAlignment.Left
 	mag.TextColor3 = Colors.DisabledText
@@ -241,6 +237,12 @@ function WeaponBar.start()
 
 	local function refresh()
 		local input = UserInputService.PreferredInput
+		list.Padding = UDim.new(0, WeaponBarModel.gap(input))
+		name.Visible = WeaponBarModel.showsName(input)
+		-- without the name the ammo stands in its place, the magazine size low enough to stay under a pop-up line
+		count.Position = UDim2.new(1, -30, 1, if name.Visible then -WeaponBar.TEXT.Name - 2 else 0)
+		local magUp = if name.Visible then WeaponBar.TEXT.Name + WeaponBar.TEXT.Count - 10 else 25
+		mag.Position = UDim2.new(1, 0, 1, -magUp)
 		local held = player:GetAttribute("Weapon")
 		local heldId = if typeof(held) == "string" then held else nil
 		local heldList =
@@ -256,7 +258,7 @@ function WeaponBar.start()
 			local tapSize = WeaponBarModel.tapSize(slot.held, small, input)
 			view.button.Size = UDim2.fromOffset(tapSize.X, tapSize.Y)
 			view.face.Size = UDim2.fromOffset(size.X, size.Y)
-			view.face.Position = UDim2.fromOffset(size.X / 2, WeaponBarModel.drop(slot.held, small, input) + size.Y / 2)
+			view.face.Position = UDim2.new(0.5, 0, 0, WeaponBarModel.drop(slot.held, small, input) + size.Y / 2)
 			view.face.BackgroundColor3 = if slot.held then UiStyle.World.RubberYellow else UiStyle.World.SlateCheck
 			view.face.BackgroundTransparency = if slot.held then 0 else FADED
 			local height = WeaponBarModel.pictureHeight(size, WeaponPicture.ASPECT)
@@ -265,6 +267,7 @@ function WeaponBar.start()
 			view.key.TextColor3 = if slot.held then Colors.Action else Colors.Text
 			view.button.Active = shown
 		end
+		emptySlot.Size = UDim2.fromOffset(WeaponBarModel.SLOT.X, WeaponBarModel.tapSize(false, false, input).Y)
 		local emptyFace = emptySlot:FindFirstChild("Face") :: Frame
 		emptyFace.Position = UDim2.fromOffset(0, WeaponBarModel.drop(false, false, input))
 		emptySlot.Visible = flying ~= nil or WeaponBarModel.emptySlot(heldList)

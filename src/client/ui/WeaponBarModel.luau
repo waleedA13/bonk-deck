@@ -4,6 +4,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 local WeaponSlots = require(ReplicatedStorage.Shared.Weapons.WeaponSlots)
 local HudModel = require(script.Parent.HudModel)
@@ -17,14 +18,18 @@ WeaponBarModel.SLOT = Vector2.new(60, 36) / HudModel.MIN_SCALE
 WeaponBarModel.HELD_SLOT_SMALL = Vector2.new(58, 40) / HudModel.MIN_SCALE
 WeaponBarModel.SLOT_SMALL = Vector2.new(44, 32) / HudModel.MIN_SCALE
 WeaponBarModel.SLOT_GAP = 8
+WeaponBarModel.TOUCH_GAP = 11 -- 8 px or more on every phone: a UDim offset drops the part after the point
 WeaponBarModel.BOTTOM = 2 -- design px under the slots
 WeaponBarModel.TOUCH_LEFT = 0.4 -- share of the screen where the slots start on touch: Roblox's thumbstick ends there
-WeaponBarModel.TOUCH_HEIGHT = 132 -- design px of the strip on touch, where the ammo and name stand on the slots
+WeaponBarModel.TOUCH_HEIGHT = 111 -- design px of the strip on touch, where the ammo stands on the slots
+WeaponBarModel.TOUCH_ROOM = 10 / HudModel.MIN_SCALE -- what a tap may miss a slot by on top: your raised card ends there
 WeaponBarModel.KEY_TEXT = 19 -- design px, the number key under a slot
 WeaponBarModel.KEY_GAP = 3
 WeaponBarModel.CARD_SLOT = 2 -- the slot a weapon card fills
 WeaponBarModel.FLY_SECONDS = 0.18 -- a new card weapon's card flies into its slot
 WeaponBarModel.SETTLE_SECONDS = 0.08 -- then the slot settles
+
+local MIN_TAP = math.ceil(UiStyle.MinTouch / HudModel.MIN_SCALE)
 
 export type Slot = { id: string, key: string, held: boolean, shown: boolean }
 
@@ -64,13 +69,17 @@ function WeaponBarModel.pictureHeight(slot: Vector2, aspect: number): number
 end
 
 -- Design px between two slots.
-function WeaponBarModel.gap(_input: Enum.PreferredInput): number
-	return WeaponBarModel.SLOT_GAP
+function WeaponBarModel.gap(input: Enum.PreferredInput): number
+	return if input == Enum.PreferredInput.Touch then WeaponBarModel.TOUCH_GAP else WeaponBarModel.SLOT_GAP
 end
 
--- What a tap picks the slot on: the slot and the key under it (on touch the room above it, see drop).
-function WeaponBarModel.tapSize(held: boolean, small: boolean, _input: Enum.PreferredInput): Vector2
-	return WeaponBarModel.slotSize(held, small) + Vector2.new(0, WeaponBarModel.KEY_GAP + WeaponBarModel.KEY_TEXT)
+-- What a tap picks the slot on: the slot and the key under it, or on touch the room above it (see drop).
+function WeaponBarModel.tapSize(held: boolean, small: boolean, input: Enum.PreferredInput): Vector2
+	local slot = WeaponBarModel.slotSize(held, small)
+	if input == Enum.PreferredInput.Touch then
+		return (slot + Vector2.new(0, WeaponBarModel.TOUCH_ROOM)):Max(Vector2.one * MIN_TAP)
+	end
+	return slot + Vector2.new(0, WeaponBarModel.KEY_GAP + WeaponBarModel.KEY_TEXT)
 end
 
 -- Whether slot 2 is drawn as an empty outline: nothing but the starter is held.
@@ -119,14 +128,17 @@ function WeaponBarModel.showsKeys(input: Enum.PreferredInput): boolean
 	return input ~= Enum.PreferredInput.Touch
 end
 
--- Whether the held weapon's name shows.
-function WeaponBarModel.showsName(_input: Enum.PreferredInput): boolean
-	return true
+-- The held weapon's name: not on touch, where a pop-up line would cover the ammo count above it (#304).
+function WeaponBarModel.showsName(input: Enum.PreferredInput): boolean
+	return input ~= Enum.PreferredInput.Touch
 end
 
--- Design px a slot sits lower than usual: without number keys (touch) it stands in their place.
-function WeaponBarModel.drop(_held: boolean, _small: boolean, input: Enum.PreferredInput): number
-	return if WeaponBarModel.showsKeys(input) then 0 else WeaponBarModel.KEY_GAP + WeaponBarModel.KEY_TEXT
+-- Design px a slot sits under the top of its tap area: at the bottom of it without number keys (touch).
+function WeaponBarModel.drop(held: boolean, small: boolean, input: Enum.PreferredInput): number
+	if WeaponBarModel.showsKeys(input) then
+		return 0
+	end
+	return WeaponBarModel.tapSize(held, small, input).Y - WeaponBarModel.slotSize(held, small).Y
 end
 
 return WeaponBarModel
