@@ -64,6 +64,112 @@ SoundManifest.Sounds = table.freeze({
 		volume = 0.8,
 		pitch = { 0.8, 0.88 },
 	},
+	-- Trampoline (#101), the mat throws you: a rubber raft slapped for the mat, and a hollow cartoon tube answers.
+	TrampolineBoing = {
+		ids = {
+			"rbxassetid://9113864447",
+			"rbxassetid://9113864676",
+			"rbxassetid://9113864832",
+		},
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Comic Tube Doink 7, 9, 11 (SFX), 1.3 to 1.6 s; picked by shakoifish-dotcom 2026-12-26 (#181)",
+		volume = 1,
+		pitch = { 0.97, 1.03 },
+		maxLength = 0.45,
+		starts = { 0.283, 0.275, 0.289 },
+		layers = {
+			{
+				ids = {
+					"rbxassetid://9118736013",
+					"rbxassetid://9118736782",
+					"rbxassetid://9118736997",
+				},
+				source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Rubber Raft Slapping Punching 1, 8, 9 (SFX), 0.4 to 2.4 s; picked by shakoifish-dotcom 2026-12-26 (#181)",
+				volume = 0.5,
+				pitch = { 0.97, 1.03 },
+				maxLength = 0.25,
+				starts = { 0.005, 0.423, 0.004 },
+				gains = { 3.4, 1.3, 1 },
+			},
+		} :: { Sound },
+	},
+	-- Sprinkler (#101), the warning: a hose under pressure. Skips the squeal and starts where the hiss builds up, so it is
+	-- loudest as the water bursts. One take is enough: a sprinkler bursts every 10 s.
+	SprinklerHiss = {
+		ids = { "rbxassetid://9114828285" },
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Hose Stress Faucet Under Pressure Thin 2 (SFX), 4.0 s; picked by shakoifish-dotcom 2026-12-26 (#181)",
+		volume = 0.5,
+		pitch = { 1, 1 },
+		maxLength = 1.5,
+		starts = { 1.8 },
+		rare = true,
+	},
+	-- Sprinkler, the water throws you: a wet blast with spray that dies away. Every 10 s, so two takes are enough.
+	SprinklerBurst = {
+		ids = {
+			"rbxassetid://9120502958",
+			"rbxassetid://9120502978",
+		},
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Water Burst Boom Blast Hissing Spray 1, 2 (SFX), 3.4 to 3.6 s; picked by shakoifish-dotcom 2026-12-26 (#181)",
+		volume = 0.6,
+		pitch = { 0.97, 1.03 },
+		starts = { 0.38, 0.68 },
+		rare = true,
+	},
+	-- Garden gnome (#101), it takes aim: a plastic toy wound up twice while rubber stretches with its foam bubble.
+	GnomeLock = {
+		ids = {
+			"rbxassetid://9120225040",
+			"rbxassetid://9120224646",
+			"rbxassetid://9120224811",
+		},
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Toy Wind Up 9, 2, 5 (SFX), 0.9 to 1.1 s; picked by shakoifish-dotcom 2026-12-26 (#181)",
+		volume = 0.7,
+		pitch = { 0.98, 1.04 },
+		maxLength = 0.48,
+		starts = { 0.233, 0.18, 0.107 },
+		layers = {
+			{
+				ids = {
+					"rbxassetid://9120225040",
+					"rbxassetid://9120224646",
+					"rbxassetid://9120224811",
+				},
+				source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Toy Wind Up 9, 2, 5 (SFX), 0.9 to 1.1 s; picked by shakoifish-dotcom 2026-12-26 (#181)",
+				volume = 0.7,
+				pitch = { 0.98, 1.04 },
+				maxLength = 0.48,
+				starts = { 0.233, 0.18, 0.107 },
+				delay = 0.5,
+			},
+			{
+				ids = {
+					"rbxassetid://9118745995",
+					"rbxassetid://9118745348",
+					"rbxassetid://9118746214",
+				},
+				source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Rubber Stretch 16, 10, 19 (SFX), 0.9 to 2.2 s; picked by shakoifish-dotcom 2026-12-26 (#181)",
+				volume = 0.85,
+				pitch = { 1, 1 },
+				maxLength = 1,
+				starts = { 0.5, 0.28, 0.11 },
+				gains = { 1, 1.2, 0.9 },
+			},
+		} :: { Sound },
+	},
+	-- Garden gnome, the foam hits: shaving cream, thick and sputtery.
+	GnomeSpray = {
+		ids = {
+			"rbxassetid://9119063324",
+			"rbxassetid://9119063139",
+			"rbxassetid://9119063322",
+		},
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Shaving Cream 5, 3, 4 (SFX), 1.6 to 2.5 s; picked by shakoifish-dotcom 2026-12-26 (#181)",
+		volume = 0.75,
+		pitch = { 0.97, 1.03 },
+		maxLength = 0.6,
+		starts = { 0.722, 0.375, 0.78 },
+		gains = { 1, 1.15, 0.82 },
+	},
 	-- Map vote (#129), a tap on a card: a small wet cartoon pop.
 	VoteTap = {
 		ids = {
