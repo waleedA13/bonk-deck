@@ -1983,6 +1983,92 @@ describe("CombatService: what every client is told about a shot (#309)", functio
 	end)
 end)
 
+-- #206, Bouncy Bullets: with a bounce card in the build a shot turns off walls (ProjectileSim.trace has the maths).
+describe("CombatService: shots that turn off walls (#206)", function()
+	local BOUNCY = upgrade("Bouncy", { { kind = "bounce", wallBounces = 1 } })
+	local AHEAD = Vector3.new(0, 0, -1)
+	local MUZZLE = AHEAD * CombatConfig.MuzzleForward
+	local CHEST = Vector3.new(0, CombatConfig.ChestHeight, 0)
+
+	local function near(a: Vector3, b: Vector3): boolean
+		return (a - b).Magnitude < 0.01
+	end
+
+	-- Fires straight ahead (-Z) with `copies` of the card, and returns what the shot met.
+	local function shoot(copies: number, t: number): (CombatService.ShotResult, any)
+		local shooter = carded("Shooter", Vector3.zero, t, table.create(copies, BOUNCY))
+		return resolve(shooter, fire(1, MUZZLE, AHEAD, t), t), shooter
+	end
+
+	it("comes back past the shooter into the player behind them", function()
+		local t = freshTime()
+		wall(Vector3.new(0, 0, -15)) -- its face is at z -14.5
+		local target, model = combatant("Target", Vector3.new(0, 0, 20), t)
+		local result = shoot(1, t)
+		expect(result.targetId).toBe(target.UserId)
+		expect(healthOf(model)).toBe(100 - STARTER.Damage)
+		expect(near(landed[1].from :: Vector3, BASE + CHEST)).toBe(true) -- the shooter's side, not the wall's
+	end)
+
+	it("tells every client where the shot turned", function()
+		local t = freshTime()
+		wall(Vector3.new(0, 0, -15))
+		combatant("Target", Vector3.new(0, 0, 20), t)
+		local result = shoot(1, t)
+		local bounces = fired[1].bounces or {}
+		assert(#bounces == 1, `expected 1 bounce, got {#bounces}`)
+		local face = BASE + CHEST + AHEAD * 14.5
+		expect(near(bounces[1].mark, face)).toBe(true)
+		expect(near(bounces[1].normal, -AHEAD)).toBe(true)
+		expect(near(bounces[1].direction, -AHEAD)).toBe(true)
+		expect(near(bounces[1].position, face - AHEAD * (STARTER.projectileRadius + 0.05))).toBe(true)
+		expect(fired[1].direction).toEqual(AHEAD) -- as it left the muzzle
+		expect(fired[1].hit).toBe("Player")
+		expect(fired[1].endPosition).toBe(result.position)
+	end)
+
+	it("turns once with one copy and twice with two, and a 3rd adds nothing", function()
+		wall(Vector3.new(0, 0, -15))
+		wall(Vector3.new(0, 0, 15))
+		local now = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, now)
+		for copies, turns in { 1, 2, 2 } do
+			now += 1
+			CombatService.sample(now)
+			CombatService.setBuild(shooter.UserId, CardBuild.new(table.create(copies, BOUNCY)), now)
+			expect(resolve(shooter, fire(copies, MUZZLE, AHEAD, now), now).kind).toBe("Wall")
+			expect(`{copies}: {#(fired[copies].bounces or {})}`).toBe(`{copies}: {turns}`)
+		end
+	end)
+
+	it("stops at the wall without the card, and again once the card is gone", function()
+		local t = freshTime()
+		wall(Vector3.new(0, 0, -15))
+		local result, shooter = shoot(1, t)
+		expect(result.kind).toBe("Expired")
+		CombatService.setBuild(shooter.UserId, CardBuild.new({}), t)
+		local now = t + 1
+		CombatService.sample(now)
+		expect(resolve(shooter, fire(2, MUZZLE, AHEAD, now), now).kind).toBe("Wall")
+		expect(fired[2].bounces).toBe(nil)
+	end)
+
+	it("turns at once off a wall right in front of the shooter", function()
+		local t = freshTime()
+		wall(Vector3.new(0, 0, -1.5)) -- its face is 1 stud from the chest
+		local target = combatant("Target", Vector3.new(0, 0, 20), t)
+		expect(shoot(1, t).targetId).toBe(target.UserId)
+	end)
+
+	it("does the damage of where it lands, not of how far it flew", function()
+		local t = freshTime()
+		wall(Vector3.new(0, 0, -60)) -- there and back is over 120 studs, where the pistol does 40%
+		local _, model = combatant("Target", Vector3.new(0, 0, 8), t)
+		expect(shoot(1, t).kind).toBe("Target")
+		expect(healthOf(model)).toBe(100 - STARTER.Damage)
+	end)
+end)
+
 -- #309: a shot starts at the server's copy of the shooter, which trails their screen. Fired just as they step out, it can
 -- still hit the cover they left. The log counts those shots for a person to read; the hit never looks at the count.
 describe("CombatService: the count of shots fired leaving cover (#309)", function()
@@ -2014,6 +2100,15 @@ describe("CombatService: the count of shots fired leaving cover (#309)", functio
 		expect(resolve(shooter, claim(OUT, AIM, t), t).kind).toBe("Wall")
 		expect(counted(shooter)).toBe(1)
 		expect(healthOf(target)).toBe(100)
+	end)
+
+	it("counts it too when the shot turns off that cover (#206)", function()
+		local t = freshTime()
+		local shooter = inCover(t)
+		local bouncy = upgrade("Bouncy", { { kind = "bounce", wallBounces = 1 } })
+		CombatService.setBuild(shooter.UserId, CardBuild.new({ bouncy }), t)
+		expect(resolve(shooter, claim(OUT, AIM, t), t).kind).toBe("Expired")
+		expect(counted(shooter)).toBe(1)
 	end)
 
 	it("doesn't count a shot whose shooter was behind the cover on their own screen too", function()
