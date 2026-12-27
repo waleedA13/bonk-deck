@@ -20,7 +20,10 @@ export type Spawn = {
 	endPosition: Vector3,
 	muzzle: Vector3?, -- your own shot: the drawn gun's muzzle. The dart starts there, so its back end doesn't cover the
 	-- target (#178); a ball that near the camera would fill the screen, so it keeps the origin
-	size: number, -- the ball's diameter in studs (#12: each weapon's projectile size, bigger for a boosted shot)
+	hit: any?,
+	normal: Vector3?,
+	boosted: boolean?,
+	size: number?, -- the ball's diameter in studs (#12: each weapon's projectile size, bigger for a boosted shot)
 	weaponId: string?, -- the pistol's shot is a dart; anything else is the ball
 }
 
@@ -99,7 +102,7 @@ function ShotVisuals.spawn(s: Spawn)
 	if #live >= MAX_VISUALS then
 		remove(1)
 	end
-	local part = if isDart then PistolFx.dart(GuiService.ReducedMotionEnabled) else ball(s.size)
+	local part = if isDart then PistolFx.dart(GuiService.ReducedMotionEnabled) else ball(s.size or 1)
 	part.CFrame = CFrame.lookAlong(from, path.Unit)
 	part.Parent = visualsFolder()
 
@@ -108,5 +111,7 @@ function ShotVisuals.spawn(s: Spawn)
 		connection = RunService.RenderStepped:Connect(ShotVisuals.update)
 	end
 end
+
+function ShotVisuals.reset() end
 
 return ShotVisuals

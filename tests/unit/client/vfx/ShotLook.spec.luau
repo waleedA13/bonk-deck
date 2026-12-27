@@ -1,0 +1,114 @@
+--!strict
+-- How a drawn shot looks at each moment (#311): how long it lasts, how thick it is on screen, and how it lands.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
+
+local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
+local ShotLook = require(StarterPlayer.StarterPlayerScripts.Client.vfx.ShotLook)
+
+local describe = JestGlobals.describe
+local it = JestGlobals.it
+local expect = JestGlobals.expect
+
+local CHICKEN = ShotLook.of("ChickenBlaster")
+local HITS: { ShotLook.Hit } = { "Player", "Wall", "None" }
+
+-- px a stud covers on a Galaxy A06 (338 px high view, field of view 70)
+local VIEW = 338
+local function perStud(depth: number): number
+	return VIEW / (2 * depth * math.tan(math.rad(35)))
+end
+
+describe("ShotLook.of", function()
+	it("gives every gun its own food and colour", function()
+		local seen: { [any]: boolean } = {}
+		for _, id in WeaponConfig.Order do
+			local look = ShotLook.of(id)
+			expect(seen[look.model]).toBeNil()
+			expect(seen[look.color:ToHex()]).toBeNil()
+			seen[look.model], seen[look.color:ToHex()] = true, true
+		end
+	end)
+
+	it("draws the starter's dart for a gun it does not know", function()
+		expect(ShotLook.of("Nope")).toBe(ShotLook.of(WeaponConfig.DefaultWeaponId))
+		expect(ShotLook.of(nil)).toBe(ShotLook.of(WeaponConfig.DefaultWeaponId))
+	end)
+end)
+
+describe("ShotLook.fat", function()
+	it("keeps a far shot thick enough to see on the smallest phone, the chicken thicker than the rest", function()
+		local least: { [string]: number } = { ChickenBlaster = 0.05, StarterPistol = 0.025, NoodleSniper = 0.025 }
+		for id, share in least do
+			local look = ShotLook.of(id)
+			local px = look.size.Y * ShotLook.fat(look, look.size.Y, perStud(35), VIEW, false) * perStud(35)
+			expect(px >= share * VIEW - 0.01).toBe(true)
+		end
+	end)
+
+	it("never makes your own far shot so fat that it hides the target", function()
+		local px = 1.443 * ShotLook.fat(CHICKEN, 1.443, perStud(35), VIEW, true) * perStud(35)
+		expect(px < 2 * perStud(35)).toBe(true) -- a body is 2 studs wide
+	end)
+
+	it("never fills the screen, however close it is", function()
+		for _, own in { true, false } do
+			for _, depth in { 0.2, 1, 3, 8 } do
+				local px = 1.443 * ShotLook.fat(CHICKEN, 1.443, perStud(depth), VIEW, own) * perStud(depth)
+				expect(px <= ShotLook.MOST * VIEW + 0.01).toBe(true)
+			end
+		end
+	end)
+
+	it("is its true size in between", function()
+		expect(ShotLook.fat(CHICKEN, 1.443, 30, VIEW, false)).toBe(1)
+	end)
+end)
+
+describe("ShotLook.food", function()
+	it("is stretched on the way", function()
+		local pose = ShotLook.food(CHICKEN, ShotLook.FLIGHT / 2, "Player", false) :: ShotLook.Pose
+		expect(pose.long).toBe(CHICKEN.stretch)
+		expect(pose.long > 1.5).toBe(true)
+		expect(pose.move).toEqual(Vector3.zero)
+	end)
+
+	it("lands in 0.1 s or less and is gone within 0.6 s, whatever it hits", function()
+		expect(ShotLook.FLIGHT <= 0.1).toBe(true)
+		for _, hit: ShotLook.Hit in HITS do
+			expect(ShotLook.food(CHICKEN, 0.6, hit, false)).toBeNil()
+			expect(ShotLook.streak(0.6)).toBe(0)
+		end
+	end)
+
+	it("bounces up and back off a player, in its own shape again", function()
+		local squashed = ShotLook.food(CHICKEN, ShotLook.FLIGHT + 0.04, "Player", false) :: ShotLook.Pose
+		expect(squashed.long < 1 and squashed.wide > 1).toBe(true)
+		local up = ShotLook.food(CHICKEN, ShotLook.FLIGHT + 0.2, "Player", false) :: ShotLook.Pose
+		expect(up.long).toBeCloseTo(1)
+		expect(up.wide).toBeCloseTo(1)
+		expect(up.move.Y > 0.5 and up.move.Z > 0.5).toBe(true)
+		expect(up.turn > 1).toBe(true)
+	end)
+
+	it("drops down a wall", function()
+		local pose = ShotLook.food(CHICKEN, ShotLook.FLIGHT + 0.3, "Wall", false) :: ShotLook.Pose
+		expect(pose.move.Y < -0.5 and pose.move.Z > 0).toBe(true)
+	end)
+
+	it("just ends when it hit nothing", function()
+		local ending = ShotLook.food(CHICKEN, ShotLook.FLIGHT + ShotLook.FADE / 2, "None", false) :: ShotLook.Pose
+		expect(ending.move).toEqual(Vector3.zero)
+		expect(ending.size < 1).toBe(true)
+		expect(ShotLook.food(CHICKEN, ShotLook.FLIGHT + ShotLook.FADE, "None", false)).toBeNil()
+	end)
+
+	it("never bounces under Reduced Motion, and keeps the streak", function()
+		for _, hit: ShotLook.Hit in HITS do
+			expect(ShotLook.food(CHICKEN, ShotLook.FLIGHT / 2, hit, true)).never.toBeNil()
+			expect(ShotLook.food(CHICKEN, ShotLook.FLIGHT, hit, true)).toBeNil()
+		end
+		expect(ShotLook.streak(ShotLook.FLIGHT)).toBe(1)
+	end)
+end)

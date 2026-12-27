@@ -64,6 +64,20 @@ describe("CombatFx event to effect", function()
 		expect((rig.part.Position - position).Magnitude < 0.5).toBe(true)
 	end)
 
+	-- #311: a shot that ends on a wall.
+	it("puffs off a wall, but not in your face or far away", function()
+		CombatFx.reset()
+		local at = Vector3.new(0, 0, -20)
+		expect(CombatFx.playWall(at, Vector3.zAxis, false, Vector3.zero)).toBe(true)
+		local rig = CombatFx.lastRig("Wall") :: any
+		expect(rig.part.CFrame.LookVector:Dot(Vector3.zAxis) > 0.999).toBe(true) -- away from the wall
+		expect((rig.part.Position - at):Dot(Vector3.zAxis) > 0).toBe(true)
+		expect(CombatFx.playWall(Vector3.new(0, 0, -1), Vector3.zAxis, true, Vector3.zero)).toBe(false)
+		local far = Vector3.new(VfxBudget.CULL_DISTANCE * 2, 0, 0)
+		expect(CombatFx.playWall(far, -Vector3.xAxis, false, Vector3.zero)).toBe(false)
+		expect(CombatFx.playWall(far, -Vector3.xAxis, true, Vector3.zero)).toBe(true)
+	end)
+
 	it("skips someone else's hit far from the camera, but never yours", function()
 		CombatFx.reset()
 		local far = Vector3.new(VfxBudget.CULL_DISTANCE * 2, 0, 0)
@@ -489,7 +503,7 @@ describe("CombatFx recipes", function()
 				end
 			end
 		end
-		expect(soft).toBe(2)
+		expect(soft).toBe(3) -- the muzzle, a hit and a wall
 		expect(string.sub(CombatFx.SOFT_SPRITE, 1, 9)).toBe("rbxasset:") -- ships with the engine: no upload, no licence
 	end)
 

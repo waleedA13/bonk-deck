@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local CombatFx = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CombatFx)
 local HeadshotFx = require(StarterPlayer.StarterPlayerScripts.Client.vfx.HeadshotFx)
 local HitFeedback = require(StarterPlayer.StarterPlayerScripts.Client.vfx.HitFeedback)
@@ -159,5 +160,31 @@ describe("HeadshotFx on a head", function()
 			end
 		end
 		expect(shown).toBe(1)
+	end)
+
+	-- #311
+	it("draws a body hit's number smaller and white, a headshot's yellow, in one place per target", function()
+		local model = target()
+		local function shown(): TextLabel
+			local folder = workspace:FindFirstChild(HeadshotFx.FOLDER_NAME) :: Folder
+			local labels: { TextLabel } = {}
+			for _, gui in folder:GetChildren() do
+				if (gui :: BillboardGui).Enabled then
+					table.insert(labels, (gui :: any).Number)
+				end
+			end
+			expect(#labels).toBe(1)
+			return labels[1]
+		end
+		HeadshotFx.number(model, "30")
+		local headshot = shown().TextSize
+		expect(shown().TextColor3).toEqual(UiStyle.Colors.Action)
+		HeadshotFx.number(model, "20", true)
+		expect(shown().Text).toBe("20")
+		expect(shown().TextColor3).toEqual(UiStyle.Colors.Text)
+		expect(shown().TextSize < headshot).toBe(true)
+		HeadshotFx.number(model, "30")
+		expect(shown().TextColor3).toEqual(UiStyle.Colors.Action)
+		expect(shown().TextSize).toBe(headshot)
 	end)
 end)

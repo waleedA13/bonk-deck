@@ -601,6 +601,11 @@ function CombatFx.playHeadshot(
 	return play("Headshot", cframe, mine, cameraPosition, still, scale or 1, wide)
 end
 
+-- A shot that ended on a wall (#311).
+function CombatFx.playWall(_position: Vector3, _normal: Vector3, _mine: boolean, _cameraPosition: Vector3?): boolean
+	return false
+end
+
 -- `mine`: the local player's own shot (never skipped). `muzzle`: where the held weapon's muzzle is (#82), if it shows.
 function CombatFx.playShot(
 	payload: any,
