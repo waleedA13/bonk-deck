@@ -194,8 +194,8 @@ local S, D = Enum.EasingStyle, Enum.EasingDirection
 -- How many px above the head's middle the number settles: on a short screen the wide sparks' right wing crosses that
 -- place for 0.17 s, so it sits on top of the wing. `head`: the head's height, `reach`: the longest spark's, `box`: the
 -- number's height at its biggest pop, all in px.
-function HeadshotFx.numberLift(_viewportY: number, _head: number, _reach: number, _box: number): number
-	return 0
+function HeadshotFx.numberLift(viewportY: number, head: number, reach: number, box: number): number
+	return if viewportY < HeadshotFx.SHORT_SCREEN then 0.4 * head + 0.27 * reach + box / 2 else 0
 end
 
 -- Pops `number`, the shooter's damage text, just right of `character`'s Head. Returns whether it shows.
