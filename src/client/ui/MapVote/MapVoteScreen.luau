@@ -313,8 +313,8 @@ function MapVoteScreen.arrange(screen: Screen, area: Vector2)
 	local function placePx(object: GuiObject, x: number, y: number, w: number, h: number)
 		place(object, x / area.X, y / area.Y, w / area.X, h / area.Y)
 	end
-	local row, clock = MapVoteModel.TITLE_ROW, MapVoteModel.CLOCK_SIZE
-	local clockX = area.X / 2 + MapVoteModel.CLOCK_X
+	local row, clock = MapVoteModel.TITLE_ROW, 32
+	local clockX = area.X / 2 + 67 -- the title's words and the countdown look centred together
 	placePx(screen.clock, clockX, row / 2, clock, clock)
 	local words = 220 -- NEXT MAP? takes 126; it ends beside the countdown, so a translation grows to the left
 	placePx(screen.title, clockX - clock / 2 - 8 - words / 2, row / 2, words, 26)

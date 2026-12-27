@@ -221,6 +221,7 @@ describe("MapVoteModel.layout", function()
 		Vector2.new(750, 323),
 	}
 	local OUTLINE = 5
+	local EDGE = 8 -- px clear of the safe area's edges
 	local TILT = math.rad(MapVoteModel.TILT)
 
 	-- Half of what a card covers each way: it leans, but its round corners keep it from reaching a square's corners.
@@ -238,7 +239,7 @@ describe("MapVoteModel.layout", function()
 	it("makes a phone's cards bigger: they were 0.68 of the height", function()
 		for _, area in PHONES do
 			local layout = assert(MapVoteModel.layout(area))
-			expect(layout.size / area.Y).toBeGreaterThan(0.75)
+			expect(layout.size / area.Y).toBeGreaterThan(0.72)
 		end
 	end)
 
@@ -248,11 +249,11 @@ describe("MapVoteModel.layout", function()
 				local layout = assert(MapVoteModel.layout(area, beside))
 				local reach = half(layout.size)
 				local at = `{area} {beside}`
-				expect(`{at} left {layout.left - reach >= 0}`).toBe(`{at} left true`)
-				expect(`{at} right {layout.right + reach <= area.X - beside}`).toBe(`{at} right true`)
+				expect(`{at} left {layout.left - reach >= EDGE}`).toBe(`{at} left true`)
+				expect(`{at} right {layout.right + reach <= area.X - math.max(beside, EDGE)}`).toBe(`{at} right true`)
 				expect(`{at} apart {layout.right - layout.left >= 2 * reach}`).toBe(`{at} apart true`)
 				expect(`{at} top {layout.y - reach >= MapVoteModel.TITLE_ROW}`).toBe(`{at} top true`)
-				expect(`{at} bottom {layout.y + reach <= area.Y}`).toBe(`{at} bottom true`)
+				expect(`{at} bottom {layout.y + reach <= area.Y - EDGE}`).toBe(`{at} bottom true`)
 			end
 		end
 	end)

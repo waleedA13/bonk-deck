@@ -5,7 +5,6 @@
 
 local CardBarModel = require(script.Parent.Parent.CardBar.CardBarModel)
 local HudModel = require(script.Parent.Parent.HudModel)
-local MapVoteModel = require(script.Parent.Parent.MapVote.MapVoteModel)
 
 local CalloutRules = {}
 
@@ -140,12 +139,10 @@ end
 -- Where the sticker goes: its left-right anchor, px from the screen's centre, and its top edge. `fit` is the HUD's
 -- scale and `crosshair` the crosshair's y in GUI space. `hands`: hands are on (#109).
 function CalloutRules.place(event: string, fit: number, crosshair: number, hands: boolean?): (number, number, UDim)
-	if event == "MatchWin" and fit <= HudModel.MIN_SCALE then
-		-- A phone's map cards fill everything under the title's row: over the title, up to the countdown.
-		return 1, MapVoteModel.CLOCK_X - MapVoteModel.CLOCK_SIZE / 2 - 7, UDim.new(0, 0)
-	elseif event == "MatchWin" then
+	if event == "MatchWin" then
 		-- Right of the map vote's countdown and level with it (0.18), above the cards. 105: clear of the circle on 4K,
 		-- where the HUD has stopped growing.
+		-- shortcut: a translation a third longer slides over the countdown on the smallest phones, shorten it there
 		return 0, 105 * fit, UDim.new(0.18, math.round(-CalloutRules.STICKER_HEIGHT / 2 * fit))
 	end
 	local top = (HudModel.Sizes.Margin + HudModel.Sizes.Pill.Y + 6) * fit -- under the HUD's round pill

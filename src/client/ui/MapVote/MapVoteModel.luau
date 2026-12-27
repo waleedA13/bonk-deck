@@ -17,10 +17,9 @@ MapVoteModel.WAIT_SECONDS = 4 -- with no result this long after the end time, th
 
 MapVoteModel.TILT = 3 -- degrees each card leans, away from the other
 -- A phone's screen, in px of the safe area. The title and the countdown share the top row, the cards fill the rest.
-MapVoteModel.TITLE_ROW = 30
-MapVoteModel.CLOCK_SIZE = 28
-MapVoteModel.CLOCK_X = 67 -- its middle, right of the screen's: with the title's words beside it the two look centred
-MapVoteModel.PACK_STRIP = 108 -- the OPEN PACK button beside the cards (#25), and its gap to them
+MapVoteModel.TITLE_ROW = 36
+MapVoteModel.PACK_STRIP = 116 -- the OPEN PACK button beside the cards (#25): 100 px, and 8 clear on both sides
+local EDGE = 6 -- left of the cards and under them; with FRAME's 2 clear px that makes 8
 local FRAME = 7 -- round each card: its 5 px outline and 2 px clear
 local GAP_MIN, GAP_MAX = 8, 40 -- between the cards, where the VS sits
 -- How much wider a leaning card is. Its corners are round (0.23 of half a side), so less than a square's.
@@ -173,8 +172,8 @@ function MapVoteModel.layout(area: Vector2, beside: number?): Layout?
 	if HudModel.scale(area) > HudModel.MIN_SCALE then
 		return nil
 	end
-	local free = area.X - MapVoteModel.PACK_STRIP
-	local room = math.min(area.Y - MapVoteModel.TITLE_ROW, (free - GAP_MIN) / 2)
+	local free = area.X - EDGE - MapVoteModel.PACK_STRIP
+	local room = math.min(area.Y - EDGE - MapVoteModel.TITLE_ROW, (free - GAP_MIN) / 2)
 	local size = math.floor((room - 2 * FRAME) / LEAN)
 	local outer = size * LEAN + 2 * FRAME
 	local gap = math.clamp(free - 2 * outer, GAP_MIN, GAP_MAX)
@@ -183,7 +182,7 @@ function MapVoteModel.layout(area: Vector2, beside: number?): Layout?
 		size = size,
 		left = centre - (outer + gap) / 2,
 		right = centre + (outer + gap) / 2,
-		y = (MapVoteModel.TITLE_ROW + area.Y) / 2,
+		y = (MapVoteModel.TITLE_ROW + area.Y - EDGE) / 2,
 	}
 end
 
