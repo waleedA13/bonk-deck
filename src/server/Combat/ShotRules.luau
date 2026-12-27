@@ -23,6 +23,7 @@ export type Reject =
 	| "NotAlive"
 	| "TooFast"
 	| "Reloading"
+	| "Full" -- #351: a Reload with no shot missing
 	| "OriginFar"
 	| "OriginBlocked"
 	| "BadWeapon"
