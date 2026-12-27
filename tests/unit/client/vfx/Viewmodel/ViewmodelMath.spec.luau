@@ -113,6 +113,20 @@ describe("ViewmodelMath tuning", function()
 			expect(lastT(tune.swapIn)).toBeCloseTo(WeaponConfig.SwapSeconds)
 		end
 	end)
+
+	it("moves every field of swapOut one way, to an end that isn't 0 (putAway measures by it)", function()
+		for _, id in WeaponConfig.Order do
+			local keys = ViewmodelMath.tuning(id).swapOut
+			for _, f in FIELDS do
+				local last: number = (keys[#keys] :: any)[f] or 0
+				expect(last).never.toBe(0)
+				for i = 2, #keys do
+					local moved: number = ((keys[i] :: any)[f] or 0) - ((keys[i - 1] :: any)[f] or 0)
+					expect(moved * math.sign(last)).toBeGreaterThanOrEqual(0)
+				end
+			end
+		end
+	end)
 end)
 
 describe("ViewmodelMath motions", function()
@@ -174,6 +188,64 @@ describe("ViewmodelMath motions", function()
 		-- A new reload (a new end) starts fresh, and finished ones are forgotten.
 		expect(ViewmodelMath.reloadStart(starts, 15, 13)).toBe(13)
 		expect(starts[12.4]).toBeNil()
+	end)
+
+	it("puts a gun at rest away exactly as swapOut does", function()
+		for _, id in WeaponConfig.Order do
+			local tune = ViewmodelMath.tuning(id)
+			for t = 0, ViewmodelMath.SWAP_CHANGE, 0.005 do
+				local p = ViewmodelMath.putAway(tune, t, ViewmodelMath.ZERO, ViewmodelMath.newPose())
+				local plain = ViewmodelMath.sample(tune.swapOut, t, ViewmodelMath.newPose())
+				for _, f in FIELDS do
+					expect((p :: any)[f]).toBe((plain :: any)[f])
+				end
+			end
+		end
+	end)
+
+	it("puts a gun away from any pose a reload or another swap left it in: no jump, and no field turns back", function()
+		for _, id in WeaponConfig.Order do
+			local tune = ViewmodelMath.tuning(id)
+			-- Where the next gun comes up from
+			local low = ViewmodelMath.sample(tune.swapIn, ViewmodelMath.SWAP_CHANGE, ViewmodelMath.newPose())
+			local froms: { ViewmodelMath.Pose } = {}
+			for i = 0, 1, 0.05 do -- through a reload, 0 at rest
+				for j = 0, 1, 0.1 do -- while the gun comes up, 1 once it is up
+					local from = ViewmodelMath.sample(tune.reload, i, ViewmodelMath.newPose())
+					local t = math.lerp(ViewmodelMath.SWAP_CHANGE, WeaponConfig.SwapSeconds, j)
+					table.insert(
+						froms,
+						ViewmodelMath.add(from, ViewmodelMath.sample(tune.swapIn, t, ViewmodelMath.newPose()))
+					)
+				end
+			end
+			local jumps, turns, leaps, misses = 0, 0, 0, 0
+			local p, last = ViewmodelMath.newPose(), ViewmodelMath.newPose()
+			for _, from in froms do
+				for step = 0, 50 do
+					ViewmodelMath.putAway(tune, step / 50 * ViewmodelMath.SWAP_CHANGE, from, p)
+					for _, f in FIELDS do
+						local at: number, start: number, goal: number = (p :: any)[f], (from :: any)[f], (low :: any)[f]
+						-- `not (a < b)`: a NaN counts too
+						if step == 0 then
+							jumps += if not (math.abs(at - start) < 1e-9) then 1 else 0
+						else
+							local way = (at - (last :: any)[f]) * math.sign(goal - start)
+							turns += if not (way > -1e-9) then 1 else 0
+							leaps += if not (way < 0.2 * math.abs(goal - start) + 1e-9) then 1 else 0
+						end
+						if step == 50 then
+							misses += if not (math.abs(at - goal) < 1e-9) then 1 else 0
+						end
+					end
+					ViewmodelMath.add(ViewmodelMath.clear(last), p)
+				end
+			end
+			expect(jumps).toBe(0) -- it starts where the gun was
+			expect(turns).toBe(0) -- every field only ever moves toward its end,
+			expect(leaps).toBe(0) -- less than a fifth of its way in 5 ms,
+			expect(misses).toBe(0) -- and is there by the time a gun comes up
+		end
 	end)
 
 	it("pulses the 2x glow inside its range", function()
@@ -268,5 +340,197 @@ describe("ViewmodelMath.visible", function()
 		expect(ViewmodelMath.visible(with({ phase = "Draft" }))).toBe(false)
 		expect(ViewmodelMath.visible(with({ phase = "MatchEnd" }))).toBe(false)
 		expect(ViewmodelMath.visible(with({ firstPerson = false }))).toBe(false)
+	end)
+end)
+
+-- The rule Viewmodel.luau draws by: which gun shows during a swap, and from where it goes down.
+describe("ViewmodelMath swap", function()
+	local A, B = "ChickenBlaster", "NoodleSniper"
+
+	-- What Viewmodel does, without a camera: `pick` is the server's answer, `frame` draws one frame and returns the gun
+	-- on screen and what reload and swap do to it.
+	local function newView(held: string)
+		local swap = ViewmodelMath.newSwap()
+		local scratch = ViewmodelMath.newPose() -- one for every frame, as Viewmodel has
+		local shown: string? = held
+		local view = {}
+		function view.pick(id: string, now: number)
+			held = id
+			ViewmodelMath.swapStart(swap, now)
+		end
+		function view.hide()
+			shown = nil
+		end
+		function view.frame(now: number, reloadAlpha: number?): (string, ViewmodelMath.Pose)
+			local id = ViewmodelMath.swapGun(swap, now, held, shown)
+			shown = id
+			local p = ViewmodelMath.swapPose(swap, ViewmodelMath.tuning(id), now, reloadAlpha, scratch)
+			return id, ViewmodelMath.add(ViewmodelMath.newPose(), p)
+		end
+		return view
+	end
+
+	local function apart(a: ViewmodelMath.Pose, b: ViewmodelMath.Pose): number
+		local sum = 0
+		for _, f in FIELDS do
+			sum += math.abs((a :: any)[f] - (b :: any)[f])
+		end
+		return sum
+	end
+
+	-- What a gun that wasn't on screen does, `t` after it was picked: swapIn, with its whole reload on top.
+	local function comingUp(id: string, t: number, reloadAlpha: number): ViewmodelMath.Pose
+		local tune = ViewmodelMath.tuning(id)
+		local pose = ViewmodelMath.sample(tune.swapIn, t, ViewmodelMath.newPose())
+		return ViewmodelMath.add(pose, ViewmodelMath.sample(tune.reload, reloadAlpha, ViewmodelMath.newPose()))
+	end
+
+	it("plays a plain swap exactly as swapOut, then swapIn with the new gun's reload on top", function()
+		for _, guns in { { A, B }, { B, A } } do
+			local view = newView(guns[1])
+			view.frame(9.98)
+			view.pick(guns[2], 10)
+			for step = 0, 60 do
+				local t = step / 120
+				local down = t < ViewmodelMath.SWAP_CHANGE
+				local gun, p = view.frame(10 + t, 0.4) -- the held gun's reload: it doesn't move the old one
+				expect(gun).toBe(guns[if down then 1 else 2])
+				local own = if down
+					then ViewmodelMath.sample(ViewmodelMath.tuning(gun).swapOut, t, ViewmodelMath.newPose())
+					else comingUp(gun, t, 0.4)
+				expect(apart(p, own)).toBeLessThan(1e-9)
+			end
+		end
+	end)
+
+	it("puts the gun down from its reload's dip, then brings the held one up", function()
+		local view = newView(A)
+		local _, dip = view.frame(9.98, 0.4)
+		expect(dip.y).toBeLessThan(-0.1)
+		view.pick(B, 10)
+		local gun, first = view.frame(10, 0.2) -- the held one may be reloading too: that is not this gun's dip
+		expect(gun).toBe(A)
+		expect(apart(first, dip)).toBeLessThan(1e-9)
+		local _, later = view.frame(10.1)
+		expect(later.y).toBeLessThan(first.y)
+		gun, later = view.frame(10.25)
+		expect(gun).toBe(B)
+		expect(later.y).toBeLessThan(-0.8)
+		gun, later = view.frame(10.5)
+		expect(gun).toBe(B)
+		atRest(later)
+	end)
+
+	it("keeps a gun going down when you swap back, and never shows the other one", function()
+		local view = newView(A)
+		view.frame(9.98, 0.4) -- in its reload's dip
+		view.pick(B, 10)
+		view.frame(10)
+		local _, before = view.frame(10.125)
+		view.pick(A, 10.125)
+		local gun, first = view.frame(10.125, 0.45) -- held again, so its reload counts again: the pose has it already
+		expect(gun).toBe(A)
+		expect(apart(first, before)).toBeLessThan(1e-9)
+		-- Down after 0.25 s. It waits there, a little lower still, until 0.25 s after the last pick, and comes up from
+		-- there: at a wide field of view you see all of it.
+		local _, down = view.frame(10.25)
+		local _, waiting = view.frame(10.37)
+		expect(down.y).toBeLessThan(-0.8)
+		expect(waiting.y).toBeLessThan(down.y)
+		local up
+		gun, up = view.frame(10.375)
+		expect(gun).toBe(A)
+		expect(apart(up, waiting)).toBeLessThan(0.11)
+		gun, up = view.frame(10.475)
+		expect(gun).toBe(A)
+		expect(up.y).toBeGreaterThan(-0.8)
+	end)
+
+	it("keeps a gun down when you pick once more while it waits there", function()
+		local view = newView(A)
+		view.pick(B, 10)
+		view.frame(10)
+		view.pick(A, 10.2)
+		view.frame(10.25)
+		view.pick(B, 10.4)
+		local gun, low = view.frame(10.4)
+		expect(gun).toBe(A)
+		expect(low.y).toBeLessThan(-0.8)
+		local _, still = view.frame(10.64)
+		expect(still.y).toBeGreaterThan(low.y - 0.11) -- however long it waits, it doesn't sink on
+		local up
+		gun, up = view.frame(10.7, 0.4)
+		expect(gun).toBe(B)
+		expect(apart(up, comingUp(B, 0.3, 0.4))).toBeLessThan(1e-9)
+	end)
+
+	it("brings a gun back up into its reload, not into the whole dip in one frame", function()
+		local view = newView(A)
+		local _, dip = view.frame(9.98, 0.4)
+		view.pick(B, 10)
+		view.frame(10)
+		view.pick(A, 10.125)
+		view.frame(10.37, 0.4)
+		-- How much of its dip it has, on top of coming up: none where it waited, all of it once it is up
+		local had, leap = 0, 0
+		for step = 0, 15 do
+			local now = 10.375 + step / 60
+			local _, p = view.frame(now, 0.4)
+			local own = ViewmodelMath.sample(ViewmodelMath.tuning(A).swapIn, now - 10.125, ViewmodelMath.newPose())
+			local has = 0
+			for _, f in FIELDS do
+				has = ((p :: any)[f] - (own :: any)[f]) / (dip :: any)[f]
+				leap = math.max(leap, math.abs(has - had))
+			end
+			had = has
+		end
+		expect(leap).toBeLessThan(0.6)
+		expect(had).toBeCloseTo(1)
+		-- The next gun wasn't on screen: it has its whole dip from the first frame
+		view.pick(B, 11)
+		view.frame(11)
+		local gun, first = view.frame(11.25, 0.4)
+		expect(gun).toBe(B)
+		expect(apart(first, comingUp(B, 0.25, 0.4))).toBeLessThan(1e-9)
+	end)
+
+	it("puts a gun down that is still coming up", function()
+		local view = newView(A)
+		view.pick(B, 10)
+		view.frame(10)
+		-- A reload goes on while its gun is away, so a gun can come up in the middle of one
+		local gun, rising = view.frame(10.33, 0.4)
+		local up = ViewmodelMath.sample(ViewmodelMath.tuning(B).swapIn, 0.33, ViewmodelMath.newPose())
+		expect(gun).toBe(B)
+		expect(up.y).toBeLessThan(-0.1)
+		expect(rising.y).toBeLessThan(up.y - 0.1)
+		view.pick(A, 10.33)
+		local _, first = view.frame(10.33)
+		expect(apart(first, rising)).toBeLessThan(1e-9)
+		local _, later = view.frame(10.43)
+		expect(later.y).toBeLessThan(first.y)
+		gun = view.frame(10.57)
+		expect(gun).toBe(B)
+		gun = view.frame(10.59)
+		expect(gun).toBe(A)
+	end)
+
+	it("starts the next swap from rest, and shows the held gun at once when none was on screen", function()
+		local view = newView(A)
+		view.pick(B, 10)
+		view.frame(10)
+		view.frame(10.3, 0.4) -- it comes up in the middle of a reload, so there is a pose to forget
+		view.frame(11)
+		view.pick(A, 12)
+		local gun, first = view.frame(12)
+		expect(gun).toBe(B)
+		atRest(first)
+		view.hide() -- knocked out half way down
+		local waiting
+		gun, waiting = view.frame(12.1)
+		expect(gun).toBe(A)
+		expect(waiting.y).toBeLessThan(-0.8)
+		local _, up = view.frame(12.5) -- 0.5 s after the pick, not after it showed again
+		atRest(up)
 	end)
 end)
