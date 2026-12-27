@@ -1,8 +1,8 @@
 --!strict
 -- What nine cards sound like as they give their power, right after CardPlay (#181, #138): shakoifish-dotcom's recipes
 -- from https://github.com/waleedA13/bonk-deck/issues/181#issuecomment-7976620271, original Creator Store clips by id.
--- The delays follow the card effects (#138): change them together. No sound per step or per shot: footsteps and guns
--- already play there.
+-- The delays of the six cards in CardMomentLook follow their looks (#138): change them together. No sound per step or
+-- per shot: footsteps and guns already play there.
 -- Spec: tests/unit/client/sfx/CardPlaySounds.spec.luau
 
 local SoundRecipe = require(script.Parent.SoundRecipe)

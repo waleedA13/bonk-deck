@@ -73,16 +73,21 @@ return table.freeze({
 	HitboxAxisBottom = -1.75,
 	HitboxAxisTop = 1.75,
 
-	-- Head zone (#114): a sphere HeadOffset above the root, judged in the same rewound pose as the capsule. A hit is
+	-- Head zone (#114): a sphere above the root, judged in the same rewound pose as the capsule. Its height is each
+	-- body's own (#307, ProjectileSim.Target.headOffset); its size is the same for every body, so no skin is a bigger
+	-- target. HeadOffset is the default body's, used when a body has no measured height. A hit is
 	-- a headshot when the projectile's CENTRE, followed on through the target, enters it before it enters the torso
 	-- (TorsoRadius below) and with no wall in between. The projectile's radius doesn't count, or a fat chicken would
 	-- turn chest shots into headshots. Only models with a Head part have one.
 	-- Measured in Studio (2026-12-16): the default R15 body bots use has its Head centre 1.67 above the root and is
-	-- 1.16 studs across; a player avatar's was 1.57. So the zone is the head players see, from about 1.05 to 2.25
-	-- above the root: a level shot from the eye line (ChestHeight) at someone on the same floor goes through it, and
-	-- bots, which aim at 0.9 above the root, hit the chest. PLACEHOLDERS for #26: re-measure on the skins (#30).
+	-- 1.16 studs across. The seven skins' Head centres are 0.75 (Capy Bara-Ba) to 1.05 (Rook) above it (2026-12-25).
+	-- Bots aim under the target's neck (BotAim.aimPoint). PLACEHOLDERS for #26.
 	HeadOffset = 1.65,
 	HeadRadius = 0.6,
+	-- The lowest and highest a body's head zone may sit (#307), so it stays in the upper half of the body capsule: its
+	-- bottom never under the root's centre, its top never over the capsule's (HitboxAxisTop + HitboxRadius).
+	MinHeadOffset = 0.6,
+	MaxHeadOffset = 2.4,
 	-- Melon Head (#114, the card file comes with #106): the head zone grows by this much at most, up from the neck
 	-- (its centre rises by HeadRadius * (scale - 1)), so it keeps sitting on the shoulders. The body capsule never
 	-- grows, so body shots stay exactly as hard.

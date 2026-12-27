@@ -85,6 +85,29 @@ Modelled in Blender for this game from our own drawings, not from the pack or an
 
 The first pizza upload (97120738442199) stored linear colours and showed too dark; it is not used and can be archived.
 
+## Awards screen images (not from the pack)
+
+Drawn (the trophies modelled in Blender) for this game (#25), not from the pack or any other source. Uploaded 2026-12-23 as private Image assets, owned by the group 237084865. Used by `src/client/ui/Awards/AwardsScreen.luau`.
+
+| Asset id | Name |
+|---|---|
+| 108175905632573 | `BonkDeck_Awards_Burst` |
+| 112891011710961 | `BonkDeck_Awards_Hero` |
+| 94148028901448 | `BonkDeck_Awards_Card` |
+| 128648051067797 | `BonkDeck_Awards_Rim` |
+| 138670160186168 | `BonkDeck_Awards_MyRim` |
+| 77254328273328 | `BonkDeck_Awards_Field` |
+| 118587343046891 | `BonkDeck_Awards_Pill` |
+| 138113935826058 | `BonkDeck_Awards_Star` |
+| 115828882840829 | `BonkDeck_Awards_Brain` |
+| 79059991071986 | `BonkDeck_Awards_Trophy_Mvp` |
+| 131958084404305 | `BonkDeck_Awards_Trophy_MostBonked` |
+| 70842551451743 | `BonkDeck_Awards_Trophy_CardGoblin` |
+| 106833935556746 | `BonkDeck_Awards_Trophy_BonkMachine` |
+| 134711025473130 | `BonkDeck_Awards_Trophy_StormSnack` |
+| 100391546171305 | `BonkDeck_Awards_Trophy_SprayAndPray` |
+| 99247570953297 | `BonkDeck_Awards_Trophy_Slippery` |
+
 ## Card backgrounds (#111, original, not from the pack)
 
 Our own art for full cards (`UiKit.CARD_PICTURES`): drawn for this game from our own brief (image-generated, then cut out and recoloured with a script). References were study only (HANDOFF rule 8). Uploaded on 2026-12-22, private, owned by the group 237084865.
@@ -139,3 +162,21 @@ Models, imported with Studio's 3D importer on 2026-12-20 (the importer names eac
 | 115209604884510 | CardPack_Outline.glb | card pack outline |
 | 121520472166402 | PackStrip.glb | the strip torn off the pack (imported 2026-12-22) |
 | 98884379807177 | PackBody.glb | the pack after the tear (imported 2026-12-22) |
+
+## Knockout pop-up and card (#278, original, not from the pack)
+
+Our own art for `src/client/ui/Knockouts/Knockouts.luau`: drawn for this game as one sheet from our own brief (image-generated, then cut with a script). References were study only (HANDOFF rule 8). Uploaded on 2026-12-24, private, owned by the group 237084865.
+
+| Decal id | Image id | Image | Use |
+|---|---|---|---|
+| 110543108224980 | 140415370626650 | BonkDeck_Knockout_Bonk | burst behind BONKED! |
+| 124686436951512 | 134396655127264 | BonkDeck_Knockout_Head | burst behind HEAD BONK! |
+| 108278577203624 | 106661361890001 | BonkDeck_Knockout_Double | burst behind DOUBLE BONK! |
+| 74133285188282 | 123178137407194 | BonkDeck_Knockout_Card | burst behind the character on the "bonked by" card |
+| 110778758380641 | 88286981498988 | BonkDeck_Knockout_Plate | the card's torn plate |
+| 136403575570518 | 139676842023892 | BonkDeck_Knockout_Slab | plate behind the words and the gun's name |
+| 81805741448156 | 119508864058952 | BonkDeck_Knockout_Tag | name tag, coloured by the code |
+| 120525360352353 | 134156616049798 | BonkDeck_Knockout_Lines | speed lines |
+| 86799909383185 | 91768454018180 | BonkDeck_Knockout_Slashes | gold slashes |
+| 87777205089825 | 109056359453106 | BonkDeck_Knockout_Star | star |
+| 105500419930061 | 82581513437123 | BonkDeck_Knockout_Sparkle | sparkle |

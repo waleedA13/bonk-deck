@@ -407,6 +407,9 @@ export type MatchSummaryPayload = {
 	rounds: number, -- rounds played
 	players: { MatchStatLine }, -- everyone who played a round, bots and leavers included, sorted by id
 	reward: MatchReward?, -- this player's own; nil when nothing was paid (or they joined after the match)
+	-- workspace:GetServerTimeNow() when the awards end: the map vote opens then, or MatchEnd ends if no vote follows.
+	-- nil: no awards are shown. Not sent yet, because the vote still opens with MatchEnd and the awards would cover it.
+	awardsEndAt: number?,
 }
 
 -- Skins (#182) ------------------------------------------------------------------------------------------------------
@@ -418,5 +421,14 @@ export type SkinId = string
 -- string of 1 to 64 bytes, then that the player owns it. The answer is the Player attribute `EquippedSkin` (no reply
 -- event); the Player attribute `OwnedSkins` lists the ids the player owns, joined by commas.
 export type EquipSkinPayload = SkinId
+
+-- Practice Range (#24) ---------------------------------------------------------------------------------------------
+
+-- Why a teleport to or from the Practice Range won't happen: the range place isn't made yet (NotReady), the player
+-- pressed PLAY (InMatch), or Roblox's teleport failed after the server's retries (Failed).
+export type RangeTeleportRefusal = "NotReady" | "InMatch" | "Failed"
+
+-- RangeTeleportFailed, server to ONE client. OpenPracticeRange and LeavePracticeRange carry nothing.
+export type RangeTeleportFailedPayload = { reason: RangeTeleportRefusal }
 
 return nil
