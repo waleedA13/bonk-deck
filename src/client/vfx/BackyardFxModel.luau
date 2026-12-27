@@ -154,7 +154,7 @@ function BackyardFxModel.foam(
 	since: number
 ): (number, number, Vector3)
 	local share = (i - 0.5) / n
-	local lands = 0.08 + 0.05 * share + 0.02 * vary(i, 1)
+	local lands = 0.08 + 0.06 * share + 0.02 * vary(i, 1)
 	local out = ease(since / lands)
 	local gone =
 		math.clamp((since - FOAM_LIES - 0.08 * share) / (BackyardFxModel.FOAM_SECONDS - FOAM_LIES - 0.08), 0, 1)
@@ -162,12 +162,13 @@ function BackyardFxModel.foam(
 	local flat = 1 + 3.2 * (settled - 1) ^ 3 + 2.2 * (settled - 1) ^ 2 -- goes past 1 and comes back: the squash
 	local far = length * (0.1 + 0.84 * share)
 	local room = 2 * far * math.sin(math.rad(degrees / 2 - math.abs(BackyardFxModel.side(i, degrees))))
-	local wide = math.min((1.1 + 4.4 * share) * (0.8 + 0.4 * vary(i, 3)), math.max(room, 1.1), length / 2)
+	-- 0.97: at its flattest a lump is a little wider than at rest.
+	local wide = math.min((1.1 + 4.4 * share) * (0.8 + 0.4 * vary(i, 3)), math.max(0.97 * room, 1.1), length / 2)
 	local size = Vector3.new(0.8 + 0.2 * flat, 0.62 - 0.12 * flat, 1.1 + 0.1 * flat)
 		* wide
 		* math.min(1, 0.35 + 0.65 * since / lands)
 		* (1 - gone ^ 2)
-	local distance = math.min(far, length - size.Z / 2) * out
+	local distance = math.min(far, length - 0.61 * wide) * out -- 0.61: half its length at its longest
 	local height = 2.2 * (1 - out) + 0.2 * size.Y * out + out * (1 - out) * (1 + vary(i, 4))
 	return distance, height, size
 end
@@ -175,7 +176,7 @@ end
 -- How far the wedge's floor has been wiped, `since` seconds after the spray: 0 the gnome, 1 the edge. Until the foam
 -- shrinks it stays as a pale sheet, so the lumps on it are one mass of foam. Slow, then fast: it follows the lumps.
 function BackyardFxModel.foamWiped(since: number): number
-	return math.clamp((since - FOAM_LIES) / (BackyardFxModel.FOAM_SECONDS - FOAM_LIES), 0, 1) ^ 2
+	return math.clamp((since - FOAM_LIES) / (BackyardFxModel.FOAM_SECONDS - FOAM_LIES), 0, 1) ^ 3
 end
 
 -- The ink edge of a lump: a bigger dark egg, pushed away from `eye` until it meets the lump's outline from behind, so

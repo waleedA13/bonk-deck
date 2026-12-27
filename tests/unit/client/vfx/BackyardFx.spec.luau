@@ -380,7 +380,7 @@ describe("BackyardFx gnome", function()
 			expect(visible("GnomeTurret", "Left")).toBe(true)
 			expect(visible("GnomeTurret", "LineLeft")).toBe(false)
 		end
-		BackyardFx.step(101.45)
+		BackyardFx.step(101.47)
 		expect(shapes("GnomeTurret").Base3.InnerRadius).toBeGreaterThan(18)
 		expect(visible("GnomeTurret", "Rim3")).toBe(true)
 	end)
