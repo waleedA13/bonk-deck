@@ -780,6 +780,10 @@ end
 -- Tells every onKnockout listener about one knockout.
 local function reportKnockout(victim: number, attacker: number?, weaponId: string)
 	MatchStats.knockedOut(victim, RoundReport.combatCause(weaponId), attacker)
+	local by = if attacker and attacker ~= victim then states[attacker] else nil
+	if by then
+		DataRuntime.knockout(by.player :: any) -- #331
+	end
 	-- A copy, so a listener that disconnects while being called doesn't make the loop skip the next one.
 	for _, connection in table.clone(knockoutListeners) do
 		if connection.connected then
