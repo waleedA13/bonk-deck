@@ -3,6 +3,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
+local AimedCurses = require(ServerScriptService.Server.Combat.AimedCurses)
 local CardBuild = require(ServerScriptService.Server.Cards.CardBuild)
 local Cards = require(ReplicatedStorage.Shared.Cards)
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
@@ -21,6 +22,7 @@ afterEach(function()
 	WeaponStats.setAllHeld(false)
 	WeaponStats.forget(ID)
 	LeaderCurses.reset()
+	AimedCurses.reset()
 end)
 
 describe("WeaponStats", function()
@@ -139,6 +141,16 @@ describe("WeaponStats", function()
 		local cursed = WeaponStats.get(ID, "NoodleSniper", 101)
 		assert(cursed, "expected stats")
 		expect(cursed.ReloadTime).toBeCloseTo(WeaponConfig.Weapons.NoodleSniper.ReloadTime * 2, 6)
+	end)
+
+	it("an aimed Butter Fingers doubles the reload time on top of cards (#106)", function()
+		WeaponStats.setBuild(ID, CardBuild.new({ Cards.get("FastHands") } :: any))
+		local base = WeaponConfig.Weapons.ChickenBlaster
+		AimedCurses.land(ID, Cards.get("ButterFingers") :: any, ID + 1, 100, 160)
+		local cursed = WeaponStats.get(ID, "ChickenBlaster", 101)
+		assert(cursed, "expected stats")
+		expect(cursed.ReloadTime).toBeCloseTo(base.ReloadTime * 0.5 * 2, 6)
+		expect(WeaponStats.get(ID + 1, "ChickenBlaster", 101)).toBe(base)
 	end)
 
 	it("returns nil for a weapon that doesn't exist", function()

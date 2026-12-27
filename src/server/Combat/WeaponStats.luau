@@ -8,12 +8,14 @@
 -- refuses any other weapon, so a client can never fire a weapon it holds no card for. MENU mid-match keeps the card
 -- weapon for the rest of that match (`forget` with `keep`, hatimthegoat-ui 2026-12-21); `clearKept` at a new match.
 -- Leader Curses (#16) go on top of the cards in `get`: Butter Fingers makes the cursed Leader's ReloadTime 2x.
+-- Curses thrown from the hand (#106, AimedCurses) go on top the same way.
 -- Spec: tests/unit/server/Combat/WeaponStats.spec.luau
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CardBuild = require(script.Parent.Parent.Cards.CardBuild)
 local LeaderCurses = require(script.Parent.Parent.Cards.LeaderCurses)
+local AimedCurses = require(script.Parent.AimedCurses)
 local CardTypes = require(ReplicatedStorage.Shared.Cards.CardTypes)
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 local WeaponSlots = require(ReplicatedStorage.Shared.Weapons.WeaponSlots)
@@ -100,7 +102,7 @@ function WeaponStats.clearKept()
 end
 
 -- A combatant's current stats for a weapon at `now` (server time, default the clock), or nil for an unknown weapon
--- id. Each card stat goes through the build, then the Leader's curses; the other fields are the config's. When
+-- id. Each card stat goes through the build, then the Curses on them; the other fields are the config's. When
 -- nothing changes a stat it is the frozen config entry itself.
 function WeaponStats.get(combatantId: number, weaponId: WeaponConfig.WeaponId, now: number?): WeaponConfig.Stats?
 	local base = WeaponConfig.Weapons[weaponId]
@@ -115,6 +117,7 @@ function WeaponStats.get(combatantId: number, weaponId: WeaponConfig.WeaponId, n
 		local value = (base :: any)[name]
 		local changed =
 			LeaderCurses.value(combatantId, stat, if build then CardBuild.stat(build, stat, value) else value, t)
+		changed = AimedCurses.value(combatantId, stat, changed, t)
 		if changed ~= value then
 			stats = stats or table.clone(base)
 			stats[name] = changed
