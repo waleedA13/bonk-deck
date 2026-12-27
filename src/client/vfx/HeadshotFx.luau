@@ -60,6 +60,7 @@ end
 
 type Slot = {
 	gui: BillboardGui,
+	spot: Attachment, -- where the head was seen
 	number: TextLabel,
 	numberScale: UIScale,
 	numberStroke: UIStroke,
@@ -75,7 +76,9 @@ local folder: Folder? = nil
 local function newSlot(parent: Folder, i: number): Slot
 	local gui = Instance.new("BillboardGui")
 	gui.Name = `Headshot{i}`
-	gui.AlwaysOnTop = false
+	-- In the world, the held gun and any cover beside the target hid the number. It shows only where the head was seen, so
+	-- it still gives no hiding player away. (Studio's captures leave out what is drawn on top.)
+	gui.AlwaysOnTop = true
 	gui.LightInfluence = 0
 	gui.ClipsDescendants = false
 	gui.MaxDistance = HeadshotFx.MAX_DISTANCE
@@ -99,9 +102,15 @@ local function newSlot(parent: Folder, i: number): Slot
 	numberScale.Parent = number
 	number.Parent = gui
 
+	local spot = Instance.new("Attachment")
+	spot.Name = `HeadshotSpot{i}`
+	spot.Parent = Workspace.Terrain
+	gui.Adornee = spot
+
 	gui.Parent = parent
 	return {
 		gui = gui,
+		spot = spot,
 		number = number,
 		numberScale = numberScale,
 		numberStroke = stroke,
@@ -194,8 +203,6 @@ local S, D = Enum.EasingStyle, Enum.EasingDirection
 -- Where the number stands: how many px right of the head's middle it starts, and how many text heights below that middle
 -- it settles. `head`: the head's width and `reach`: the longest spark's, in px. `wide`: the sparks fly out to the sides
 -- (short screens). It starts past them there, under the player row and over the held gun.
--- shortcut: the sparks stay where the head was and the number follows it, so on a target running to your left they can
--- still cross for a few frames. Let the sparks follow the head if that shows.
 function HeadshotFx.numberSpot(head: number, reach: number, wide: boolean): (number, number)
 	local edge = math.max(head / 2, 26)
 	if wide then
@@ -204,7 +211,7 @@ function HeadshotFx.numberSpot(head: number, reach: number, wide: boolean): (num
 	return edge + 8, 0
 end
 
--- Pops `number`, the shooter's damage text, just right of `character`'s Head. Returns whether it shows.
+-- Pops `number`, the shooter's damage text, just right of where `character`'s Head is now. Returns whether it shows.
 function HeadshotFx.number(character: Model, number: string): boolean
 	local head = character:FindFirstChild("Head")
 	local camera = Workspace.CurrentCamera
@@ -251,7 +258,7 @@ function HeadshotFx.number(character: Model, number: string): boolean
 	local function at(y: number): UDim2
 		return UDim2.new(0.5, x, 0.5, (y + low) * size)
 	end
-	slot.gui.Adornee = head
+	slot.spot.WorldPosition = head.Position
 	slot.gui.Size = UDim2.fromOffset(2 * (x + width), 4 * size)
 
 	if still then
@@ -311,6 +318,9 @@ function HeadshotFx.reset()
 		f:Destroy()
 	end
 	folder = nil
+	for _, slot in slots do
+		slot.spot:Destroy()
+	end
 	table.clear(slots)
 end
 
