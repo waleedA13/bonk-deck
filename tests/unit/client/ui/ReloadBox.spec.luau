@@ -30,6 +30,7 @@ describe("ReloadBox", function()
 
 	beforeEach(function()
 		folder = Instance.new("Folder")
+		folder.Parent = ReplicatedStorage
 		player = Instance.new("Folder")
 		action = Instance.new("InputAction")
 		gun(12, 12, 0)

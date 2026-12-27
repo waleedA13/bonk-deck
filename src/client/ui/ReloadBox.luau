@@ -1,0 +1,242 @@
+--!strict
+-- The ammo count on touch (#347): a box over the weapon slots that reloads when you tap it. Always there, so nothing
+-- pops up in a fight. The look agreed on 2026-12-26 (vault Design/Bonk Deck Tap to Reload, Plan):
+--   Full       a faint box; a tap does nothing, and a finger there turns the camera
+--   Missing    solid, with a magazine and a white edge, which always means "you can tap"
+--   Reloading  a ring fills until the server's reload ends, both numbers grey; a tap does nothing
+-- From the Player attributes `Ammo`, `MagSize` and `ReloadEndsAt`. The tap presses the action it is given (#351's
+-- Reload), through a binding that only a finger landing on it presses, never one that slides over.
+-- WeaponBar places it. States and sizes: WeaponBarModel. Spec: tests/unit/client/ui/ReloadBox.spec.luau
+
+local GuiService = game:GetService("GuiService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
+
+local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local ViewmodelMath = require(script.Parent.Parent.vfx.Viewmodel.ViewmodelMath)
+local UiKit = require(script.Parent.UiKit)
+local WeaponBarModel = require(script.Parent.WeaponBarModel)
+
+local Colors = UiStyle.Colors
+
+local ReloadBox = {}
+
+-- Design px (3/4 of it on a phone).
+local COUNT_TEXT, MAG_TEXT = 46, 19 -- as in the strip on a computer
+local MAG_HEIGHT = 29 -- the small number's box: its top is level with the big one's
+local RADIUS, OUTLINE, EDGE, LIP = 13, 4, 3, 4 -- like the thumb buttons: an ink outline and a darker lip
+local LEFT = 7 -- from the outline to the icon or the ring
+local RING, RING_THICK = 32, 5
+local PAIR_X = 85 -- from the outline to the middle of the two numbers
+local FAINT = 0.6 -- transparency of a full gun's box
+local FADE_IN = TweenInfo.new(0.08)
+local FADE_OUT = TweenInfo.new(0.12)
+
+-- The ring's colours `level` (0 to 1) of the way round.
+function ReloadBox.sweep(level: number): ColorSequence
+	local at = math.clamp(level, 0.001, 0.998)
+	return ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Colors.Action),
+		ColorSequenceKeypoint.new(at, Colors.Action),
+		ColorSequenceKeypoint.new(at + 0.001, Colors.Ink),
+		ColorSequenceKeypoint.new(1, Colors.Ink),
+	})
+end
+
+local function rounded(object: GuiObject, radius: UDim)
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = radius
+	corner.Parent = object
+end
+
+-- A flat piece that takes no input.
+local function piece(name: string, parent: Instance, color: Color3, position: UDim2, size: UDim2, radius: number): Frame
+	local frame = Instance.new("Frame")
+	frame.Name = name
+	frame.Active = false
+	frame.Interactable = false
+	frame.BackgroundColor3 = color
+	frame.BorderSizePixel = 0
+	frame.Position = position
+	frame.Size = size
+	rounded(frame, UDim.new(0, radius))
+	frame.Parent = parent
+	return frame
+end
+
+-- A magazine and an arrow up, 33 x 35, for the middle of `parent`'s left side. Returns the pieces, to fade them.
+local function magazineIcon(parent: Instance): { Frame }
+	local px = UDim2.fromOffset
+	local holder = piece("Icon", parent, Colors.Text, UDim2.new(0, LEFT, 0.5, 0), px(33, 35), 0)
+	holder.AnchorPoint = Vector2.new(0, 0.5)
+	holder.BackgroundTransparency = 1
+	local tips = { piece("Tip", holder, Colors.Action, px(2, 0), px(5, 12), 2) }
+	table.insert(tips, piece("Tip", holder, Colors.Action, px(9, 0), px(5, 12), 2))
+	local head = piece("Head", holder, Colors.Text, px(20, 8), px(13, 7), 0) -- the top half of a turned square
+	head.BackgroundTransparency = 1
+	head.ClipsDescendants = true
+	local point = piece("Point", head, Colors.Text, UDim2.fromScale(0.5, 1), px(9, 9), 0)
+	point.AnchorPoint = Vector2.new(0.5, 0.5)
+	point.Rotation = 45
+	return {
+		tips[1],
+		tips[2],
+		piece("Magazine", holder, Colors.Text, px(0, 8), px(16, 27), 3),
+		piece("Slot", holder, Colors.Ink, px(4, 16), px(8, 3), 1),
+		piece("Slot", holder, Colors.Ink, px(4, 22), px(8, 3), 1),
+		piece("Shaft", holder, Colors.Text, px(24, 14), px(5, 21), 1),
+		point,
+	}
+end
+
+-- `player` holds the attributes, `action` is what a tap presses. The caller places the box. Destroying it ends it.
+function ReloadBox.new(parent: Instance, player: Instance, action: InputAction): TextButton
+	local box = Instance.new("TextButton")
+	box.Name = "Reload"
+	box.Active = false
+	box.AutoButtonColor = false
+	box.BackgroundColor3 = Colors.Ink
+	box.BackgroundTransparency = FAINT
+	box.BorderSizePixel = 0
+	box.Size = UDim2.fromOffset(WeaponBarModel.RELOAD.X, WeaponBarModel.RELOAD.Y)
+	box.Text = ""
+	rounded(box, UDim.new(0, RADIUS))
+
+	local function inset(by: number): (UDim2, UDim2)
+		return UDim2.fromOffset(by, by), UDim2.new(1, -2 * by, 1, -2 * by)
+	end
+	local at, size = inset(OUTLINE)
+	local lip = piece("Lip", box, Colors.PanelLight:Lerp(Colors.Ink, 0.4), at, size, RADIUS - OUTLINE)
+	local face = piece("Face", lip, Colors.PanelLight, UDim2.new(), UDim2.new(1, 0, 1, -LIP), RADIUS - OUTLINE)
+	at, size = inset(EDGE)
+	local line = piece("Line", lip, Colors.Text, at, size, RADIUS - OUTLINE - EDGE)
+	line.BackgroundTransparency = 1
+	line.ZIndex = 2
+	local edge = Instance.new("UIStroke")
+	edge.Name = "Edge"
+	edge.Color = Colors.Text
+	edge.Thickness = EDGE
+	edge.Transparency = 1
+	edge.Parent = line
+	local solid, icon = { lip, face }, magazineIcon(face)
+	for _, group in { solid, icon } do
+		for _, frame in group do
+			frame.BackgroundTransparency = 1
+		end
+	end
+
+	local ring = piece("Ring", face, Colors.Text, UDim2.new(0, LEFT, 0.5, 0), UDim2.fromOffset(RING, RING), RING)
+	ring.AnchorPoint = Vector2.new(0, 0.5)
+	ring.Visible = false
+	local sweep = Instance.new("UIGradient")
+	sweep.Name = "Sweep"
+	sweep.Type = Enum.GradientType.Conical
+	sweep.Rotation = -90 -- from the top, clockwise
+	sweep.Parent = ring
+	at, size = inset(RING_THICK)
+	piece("Hole", ring, Colors.PanelLight, at, size, RING)
+
+	local pair = piece("Pair", face, Colors.Text, UDim2.new(0, PAIR_X, 0.5, 0), UDim2.fromOffset(0, COUNT_TEXT), 0)
+	pair.AnchorPoint = Vector2.new(0.5, 0.5)
+	pair.AutomaticSize = Enum.AutomaticSize.X
+	pair.BackgroundTransparency = 1
+	local list = Instance.new("UIListLayout")
+	list.FillDirection = Enum.FillDirection.Horizontal
+	list.SortOrder = Enum.SortOrder.LayoutOrder
+	list.Parent = pair
+	local count, mag = UiKit.number("Count", pair, COUNT_TEXT), UiKit.number("Mag", pair, MAG_TEXT)
+	count.Size, mag.Size = UDim2.fromOffset(0, COUNT_TEXT), UDim2.fromOffset(0, MAG_HEIGHT)
+	count.AutomaticSize, mag.AutomaticSize = Enum.AutomaticSize.X, Enum.AutomaticSize.X
+	count.LayoutOrder, mag.LayoutOrder = 1, 2
+	mag.TextColor3 = Colors.DisabledText
+
+	local starts: { [number]: number } = {} -- of each reload still running, by its end: a gun put away keeps its own
+	local turning: RBXScriptConnection? = nil
+	local function rest()
+		if turning then
+			turning:Disconnect()
+			turning = nil
+		end
+	end
+	local function turn()
+		local endsAt = player:GetAttribute("ReloadEndsAt") :: number
+		local now = Workspace:GetServerTimeNow()
+		local from = ViewmodelMath.reloadStart(starts, endsAt, now)
+		sweep.Color = ReloadBox.sweep(ViewmodelMath.reloadAlpha(now, from, endsAt) or 1)
+		if now >= endsAt then
+			rest() -- full until the server gives the shots back
+		end
+	end
+
+	local function fade(object: Instance, property: string, shown: boolean, hidden: number?)
+		local goal = if shown then 0 else hidden or 1
+		if GuiService.ReducedMotionEnabled then
+			(object :: any)[property] = goal
+		else
+			TweenService:Create(object, if shown then FADE_IN else FADE_OUT, { [property] = goal }):Play()
+		end
+	end
+	local state: WeaponBarModel.ReloadState = "Full"
+	local function draw()
+		local ammo, magSize = player:GetAttribute("Ammo"), player:GetAttribute("MagSize")
+		local was = state
+		state = WeaponBarModel.reloadState(ammo, magSize, player:GetAttribute("ReloadEndsAt"))
+		local reloading, missing = state == "Reloading", state == "Missing"
+		count.Text, mag.Text = WeaponBarModel.ammo(ammo, magSize)
+		list.Padding = UDim.new(0, WeaponBarModel.pairGap(count.Text, mag.Text))
+		count.TextColor3 = if reloading
+			then Colors.DisabledText
+			elseif WeaponBarModel.lowAmmo(ammo, magSize) then Colors.Danger
+			else Colors.Text
+		if reloading then
+			turn()
+			turning = turning or RunService.Heartbeat:Connect(turn)
+		else
+			rest()
+		end
+		if state == was then
+			return
+		end
+		box.Active = missing
+		ring.Visible = reloading
+		face.Position = UDim2.new() -- a finger may still be on it
+		fade(box, "BackgroundTransparency", state ~= "Full", FAINT)
+		for _, frame in solid do
+			fade(frame, "BackgroundTransparency", state ~= "Full")
+		end
+		for _, frame in icon do
+			fade(frame, "BackgroundTransparency", missing)
+		end
+		fade(edge, "Transparency", missing)
+	end
+
+	local tap = Instance.new("InputBinding")
+	tap.Name = "TouchReload"
+	tap.UIButton = box
+	tap.Parent = action
+	local connections = {
+		player:GetAttributeChangedSignal("Ammo"):Connect(draw),
+		player:GetAttributeChangedSignal("MagSize"):Connect(draw),
+		player:GetAttributeChangedSignal("ReloadEndsAt"):Connect(draw),
+		action.Pressed:Connect(function()
+			face.Position = UDim2.fromOffset(0, if state == "Missing" then LIP - 1 else 0)
+		end),
+		action.Released:Connect(function()
+			face.Position = UDim2.new()
+		end),
+	}
+	box.Destroying:Connect(function()
+		tap:Destroy()
+		rest()
+		for _, connection in connections do
+			connection:Disconnect()
+		end
+	end)
+	draw()
+	box.Parent = parent
+	return box
+end
+
+return ReloadBox

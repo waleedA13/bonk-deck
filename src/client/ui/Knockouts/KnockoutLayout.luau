@@ -12,6 +12,7 @@ local CalloutRules = require(script.Parent.Parent.Callouts.CalloutRules)
 local CardBarModel = require(script.Parent.Parent.CardBar.CardBarModel)
 local DraftModel = require(script.Parent.Parent.Draft.DraftModel)
 local HudModel = require(script.Parent.Parent.HudModel)
+local WeaponBarModel = require(script.Parent.Parent.WeaponBarModel)
 
 local KnockoutLayout = {}
 
@@ -45,8 +46,8 @@ local function box(left: number, top: number, right: number, bottom: number): Bo
 	}
 end
 
--- On a phone: under the hand, above the weapon slots and left of the ammo count (#304), between the move stick and
--- the crosshair. Anywhere else: above the hand in the bottom left.
+-- On a phone: under the hand, above the weapon slots and left of the reload box (#347), between the move stick
+-- and the crosshair. Anywhere else: above the hand in the bottom left.
 -- With `hands` on (#109) a phone's hand hangs lower, with the shield and streak icons under it, so the pop-up goes
 -- between the round timer and the thumb buttons, over the kill feed for its moment.
 -- `crosshair` is its x in the safe area: where the camera looks, not the middle when a notch takes one side (#259).
@@ -63,7 +64,7 @@ function KnockoutLayout.popUp(safe: Vector2, crosshair: number, hands: boolean?)
 		return box(
 			STICK_RIGHT + 2 * GAP,
 			safe.Y / 2 + GAP,
-			crosshair - CalloutRules.CROSSHAIR_CLEAR,
+			math.min(crosshair - CalloutRules.CROSSHAIR_CLEAR, WeaponBarModel.reloadLeft(safe.X, scale) - GAP),
 			safe.Y - (HudModel.Sizes.Margin + STRIP_HEIGHT) * scale - GAP
 		)
 	end

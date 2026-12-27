@@ -185,6 +185,16 @@ describe("WeaponBarModel on touch (#304)", function()
 		end
 	end)
 
+	it("starts the reload box right of the raised card, however many cards (#347)", function()
+		for _, safeArea in { PHONE, A06, Vector2.new(667, 317), Vector2.new(748, 332) } do
+			local left = WeaponBarModel.reloadLeft(safeArea.X, HudModel.scale(safeArea))
+			for count = 1, CardBarModel.MAX_SHOWN + 1 do
+				local _, _, raised = CardBarModel.layout(count, count, safeArea)
+				expect(CardBarModel.MARGIN + raised.position.X + raised.size.X).toBeLessThan(left)
+			end
+		end
+	end)
+
 	it("keeps the reload box under a pop-up line on a phone", function()
 		for _, safeArea in { PHONE, A06 } do
 			local fit = HudModel.scale(safeArea)
