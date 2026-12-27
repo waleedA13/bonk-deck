@@ -183,7 +183,7 @@ describe("MenuModel.shot", function()
 		map.Name = "PoolParty"
 		expect(MenuModel.shot(nil)).toBeNil()
 		expect(MenuModel.shot(map)).toBeNil()
-		for _, name in { MenuModel.MAP_NAME, "GrandmasBackyard" } do
+		for _, name in { MenuModel.MAP_NAME, "GrandmasBackyard", "MicrowaveKitchen" } do
 			map.Name = name
 			local shot = MenuModel.shot(map) :: CFrame
 			expect(shot.Position.Y >= 10).toBe(true) -- over the heads of the players down there

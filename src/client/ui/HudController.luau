@@ -2,8 +2,9 @@
 -- Wires the HUD (#7) and the storm wall to the server's events. Every rule lives in HudModel, StormMath, Hud and
 -- StormWall (all with specs); this file only connects them, so it is checked by eye in Studio (PR checklist).
 --   RoundState  -> round, phase countdown, storm countdown; the wall hides outside a round
---   StormUpdate -> the wall (eased) and the off-screen warning when your body is outside the circle and you watch no one
---   CardPicked  -> the local player's own picks join the card fan and pop beside the crosshair
+--   StormUpdate -> the wall (eased) and the red glow when your body is outside the circle and you watch no one
+--   CardPicked  -> the local player's own picks join the card fan; CardFx (#138) shows the card as it is played, so no
+--                  pop covers it. With hands on (#109) CardPlayed instead: the fan is then this round's played cards
 --   local Humanoid -> HP
 --   the local player's RoundWins attribute -> the win stars (#13)
 --   each Player's and bot's InRound attribute -> the players-left faces under the timer (#19)
@@ -21,6 +22,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Cards = require(ReplicatedStorage.Shared.Cards)
+local Config = require(ReplicatedStorage.Shared.Config)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Fighters = require(script.Parent.Parent.Fighters)
 local Hud = require(script.Parent.Hud)
@@ -33,7 +35,6 @@ local StormWall = require(script.Parent.Parent.vfx.StormWall)
 local HudController = {}
 
 local RENDER_NAME = "BonkHud"
-local EDGE_MARGIN = 56 -- px from the safe area's edge for the warning arrow
 -- InRound changes are drawn this late: the server clears it for everyone (the winner too) a moment before it sends
 -- the Draft phase, so drawing at once would flash the winner grey. Same wait as the spectator (Spectate.luau).
 local ROSTER_DELAY = 0.5
@@ -59,7 +60,7 @@ type State = {
 	connections: { RBXScriptConnection },
 	roundOrder: { number }, -- UserIds in the order they were first seen in this round
 	seen: { [number]: boolean },
-	watchers: { [Player]: RBXScriptConnection }, -- each player's InRound watch, dropped when they leave
+	watchers: { [Player]: RBXScriptConnection }, -- each player's InRound and InMatch watch, dropped when they leave
 	rosterQueued: boolean,
 }
 
@@ -71,7 +72,7 @@ end
 
 -- Counts Players only: bots (#22) fill the empty slots, nobody waits for them.
 local function refreshWaiting(s: State)
-	Hud.setWaiting(s.hud, if s.waiting then HudModel.waitingText(#Players:GetPlayers()) else nil)
+	Hud.setWaiting(s.hud, if s.waiting then HudModel.waitingText(HudModel.matchCount(Players:GetPlayers())) else nil)
 end
 
 -- The players-left row: everyone seen in the round so far, and who is still in it.
@@ -144,9 +145,13 @@ function HudController.onRoundState(payload: Types.RoundStatePayload)
 		s.lastRound = payload.round
 	end
 	if payload.phase ~= "Round" then
+		if Config.Hands.Enabled then -- the row is this round's plays; the win stars stay
+			Hud.clearCards(s.hud)
+			table.clear(s.copies)
+		end
 		StormWall.hide(s.wall)
 		s.stormCentre, s.stormRadius, s.pendingStorm = nil, nil, nil
-		Hud.setStormWarning(s.hud, false, nil, nil)
+		Hud.setStormWarning(s.hud, false)
 	elseif s.pendingStorm then
 		local pending = s.pendingStorm
 		s.pendingStorm = nil
@@ -177,14 +182,11 @@ function HudController.onCardPicked(payload: Types.CardPickedPayload)
 	end
 	local card = Cards.get(payload.cardId)
 	if not HudModel.joinsHand(card) then
-		Hud.popCard(s.hud, HudModel.cardInfo(payload.cardId, card, 1), payload.cardId) -- a Curse: seen, but it goes on the Leader
 		return
 	end
 	local copy = (s.copies[payload.cardId] or 0) + 1
 	s.copies[payload.cardId] = copy
-	local info = HudModel.cardInfo(payload.cardId, card, copy)
-	Hud.addCard(s.hud, info, payload.cardId)
-	Hud.popCard(s.hud, info, payload.cardId)
+	Hud.addCard(s.hud, HudModel.cardInfo(payload.cardId, card, copy), payload.cardId)
 end
 
 -- shortcut: does nothing, the ammo count is #82's weapon strip; kept because BlasterController still calls it.
@@ -196,7 +198,7 @@ function HudController.setWins(wins: number)
 	Hud.setWins(current().hud, wins)
 end
 
--- For #17's Curse hit (the same pop as a draft pick, style sheet).
+-- For #17's Curse hit (style sheet).
 function HudController.popCard(info: { name: string, tier: string, effect: string? })
 	Hud.popCard(current().hud, info)
 end
@@ -223,26 +225,15 @@ local function render(dt: number)
 		StormWall.step(s.wall, dt)
 	end
 
-	-- Off-screen warning: the local player stands outside the safe circle.
+	-- The red glow: the local player stands outside the safe circle.
 	local centre, radius = s.stormCentre, s.wall.radius
 	local root = s.rootPart
-	local camera = Workspace.CurrentCamera
-	if centre and radius and root and root.Parent and camera then
+	local inStorm = false
+	if centre and radius and root and root.Parent then
 		local spectating = Players.LocalPlayer:GetAttribute("Spectating") == true
-		if StormMath.warns(centre, radius, root.Position, spectating) then
-			local target = Vector3.new(centre.X, root.Position.Y, centre.Z)
-			local at, angle, onScreen = StormMath.screenArrow(camera, target, s.hud.edgeGui.AbsoluteSize, EDGE_MARGIN)
-			if onScreen then
-				Hud.setStormWarning(s.hud, true, nil, nil) -- the safe zone is in view: band only, no arrow
-			else
-				Hud.setStormWarning(s.hud, true, at, angle)
-			end
-			return
-		end
+		inStorm = StormMath.warns(centre, radius, root.Position, spectating)
 	end
-	if s.hud.warning.Visible then
-		Hud.setStormWarning(s.hud, false, nil, nil)
-	end
+	Hud.setStormWarning(s.hud, inStorm)
 end
 
 local function watchCharacter(s: State, character: Model)
@@ -295,6 +286,7 @@ function HudController.start()
 	local hud = Hud.new(playerGui, {
 		memeMode = player:GetAttribute("SettingMemeMode") ~= 0, -- the Meme Mode setting (#18); on until it's set
 		reducedMotion = GuiService.ReducedMotionEnabled,
+		hands = Config.Hands.Enabled,
 	})
 	local s: State = {
 		hud = hud,
@@ -356,8 +348,12 @@ function HudController.start()
 	)
 
 	local function watchPlayer(other: Player)
-		s.watchers[other] = other:GetAttributeChangedSignal("InRound"):Connect(function()
-			refreshRosterSoon(s)
+		s.watchers[other] = other.AttributeChanged:Connect(function(name)
+			if name == "InMatch" then
+				refreshWaiting(s) -- at once: the HUD comes up with PLAY, and must not say 0/2 first
+			elseif name == "InRound" then
+				refreshRosterSoon(s)
+			end
 		end)
 		refreshRosterSoon(s)
 	end
@@ -410,7 +406,9 @@ function HudController.start()
 	)
 	table.insert(s.connections, Remotes.RoundState.OnClientEvent:Connect(HudController.onRoundState))
 	table.insert(s.connections, Remotes.StormUpdate.OnClientEvent:Connect(HudController.onStormUpdate))
-	table.insert(s.connections, Remotes.CardPicked.OnClientEvent:Connect(HudController.onCardPicked))
+	-- With hands on a pick goes into the hand, and joins the row once it is played (the payload is the same).
+	local joins = if Config.Hands.Enabled then Remotes.CardPlayed else Remotes.CardPicked
+	table.insert(s.connections, joins.OnClientEvent:Connect(HudController.onCardPicked))
 
 	RunService:BindToRenderStep(RENDER_NAME, Enum.RenderPriority.Camera.Value + 1, render)
 end

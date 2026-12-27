@@ -132,6 +132,20 @@ describe("HandRules.startRound", function()
 		expect(#hand.pile).toBe(25 - FIRST - 2 * LATER)
 	end)
 
+	it("returns every card it drew, also the ones a full hand had no room for", function()
+		local rng = Random.new(5)
+		local hand = HandRules.new(deckOf(25), rng)
+		for _, dealt in { FIRST, LATER, LATER } do -- 12 cards: 2 are lost
+			local top = table.move(hand.pile, #hand.pile - dealt + 1, #hand.pile, 1, {})
+			local drawn = HandRules.startRound(hand, dealt, nil, rng)
+			expect(#drawn).toBe(dealt)
+			for i, id in drawn do
+				expect(id).toBe(top[dealt - i + 1])
+			end
+		end
+		expect(#hand.cards).toBe(MAX)
+	end)
+
 	it("puts the character card in the hand on top of a full 10, never in the deck", function()
 		local rng = Random.new(6)
 		local hand = HandRules.new(deckOf(25), rng)

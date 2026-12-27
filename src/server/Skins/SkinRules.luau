@@ -5,7 +5,7 @@
 -- `owned`, and nothing else here.
 -- Spec: tests/unit/server/Skins/SkinRules.spec.luau
 
-local CombatConfig = require(script.Parent.Parent.Combat.CombatConfig)
+local ProjectileSim = require(script.Parent.Parent.Combat.ProjectileSim)
 local ProfileSchema = require(script.Parent.Parent.Data.ProfileSchema)
 local ShotRules = require(script.Parent.Parent.Combat.ShotRules)
 
@@ -24,8 +24,8 @@ SkinRules.RequestsPerSecond = 4
 
 -- Hit zone fit (`fitWarnings`): the zones are fixed sizes round the root (CombatConfig), sized on the default R15
 -- body. Its root stands this high over the floor (HipHeight 2.19 plus half the 2-stud root, measured in Studio
--- 2026-12-21; RoundService's ROOT_ABOVE_PAD of 3 is the same body rounded), and its head centre sits
--- CombatConfig.HeadOffset above the root. A skin further off than FitTolerance gets a warning at start.
+-- 2026-12-21; RoundService's ROOT_ABOVE_PAD of 3 is the same body rounded). A skin whose root is further off than
+-- FitTolerance gets a warning at start. The head zone follows each skin's own head height (#307).
 SkinRules.DefaultRootHeight = 3.19
 SkinRules.FitTolerance = 0.5
 
@@ -42,7 +42,7 @@ export type ModelFacts = {
 	hasHead: boolean, -- a Head that is a BasePart
 	scripts: number, -- Scripts, LocalScripts and ModuleScripts anywhere in it
 	archivable: boolean, -- the model and everything in it: Clone() skips the rest, and gives nil for the model
-	headOffset: number?, -- the Head's centre above the root's, in studs (nil with no Head)
+	headOffset: number?, -- the Head's centre above the root's, in studs (nil with no Head); combat's head zone (#307)
 	rootHeight: number, -- the root's centre over the floor: Humanoid.HipHeight plus half the root's height
 }
 
@@ -137,8 +137,8 @@ function SkinRules.request(
 	return id, nil
 end
 
--- nil when a model in the Skins folder can be a player's body, else why not. A skin keeps the shared hit zones
--- because they are built round its HumanoidRootPart and Head (CombatConfig), so it needs both. No scripts: a skin's
+-- nil when a model in the Skins folder can be a player's body, else why not. Combat builds the
+-- hit zones round its HumanoidRootPart, the head zone at its Head's height (#307), so it needs both. No scripts: a skin's
 -- copy spawns as a player's character, and code in it would run. Its name must work as an id and in OwnedSkins.
 function SkinRules.modelProblem(facts: ModelFacts): string?
 	if not facts.isModel then
@@ -171,16 +171,16 @@ function SkinRules.modelProblem(facts: ModelFacts): string?
 	return nil
 end
 
--- Warnings, not refusals, for a usable skin whose body sits off the shared hit zones by more than FitTolerance: the
--- head zone would miss its head, or the capsule would sink into the floor or float off it. {} when it fits.
+-- Warnings, not refusals, for a usable skin the hit zones don't fit: its head can't be measured or its head zone would
+-- leave the body capsule (ProjectileSim.headOffset then moves the zone), or its root stands more than FitTolerance off,
+-- so the capsule would sink into the floor or float off it. {} when it fits.
 function SkinRules.fitWarnings(facts: ModelFacts): { string }
 	local warnings = {}
 	local head = facts.headOffset
-	if head and math.abs(head - CombatConfig.HeadOffset) > SkinRules.FitTolerance then
-		table.insert(
-			warnings,
-			string.format("its head is %.2f above the root, the head zone %.2f", head, CombatConfig.HeadOffset)
-		)
+	local used = ProjectileSim.headOffset(head)
+	if head ~= used then
+		local measured = if head then string.format("%.2f above the root", head) else "not measured"
+		table.insert(warnings, string.format("its head is %s, so its head zone sits at %.2f", measured, used))
 	end
 	if math.abs(facts.rootHeight - SkinRules.DefaultRootHeight) > SkinRules.FitTolerance then
 		table.insert(
