@@ -144,12 +144,17 @@ describe("HeadshotFx on a head", function()
 		expect(HeadshotFx.sparks(model, false)).toBe(false)
 	end)
 
-	it("lifts the number over the sparks' right wing on a short view only", function()
-		-- Galaxy A06 at 12 studs, two digits: worked out from the sparks' flight, it is clear of them from 50 px up.
-		local lift = HeadshotFx.numberLift(359, 26, 74, 46)
-		expect(lift > 50).toBe(true)
-		expect(lift < 60).toBe(true) -- and still beside the head
-		expect(HeadshotFx.numberLift(1080, 26, 74, 46)).toBe(0)
+	it("starts the number past the wide sparks, under the player row, on a short view only", function()
+		-- Galaxy A06 at 12 studs. Worked out from the sparks' flight: clear of them from 0.85 of their reach on.
+		local start, low = HeadshotFx.numberSpot(26, 74, true)
+		expect(start > 0.85 * 74 + 8).toBe(true)
+		expect(start < 74 + 8).toBe(true) -- and still beside the head
+		-- Between the row, 22 px above the crosshair, and the pistol, 42 below: 35 px high text with its stroke.
+		expect(low * 35 - 20.5 >= -22 and low * 35 + 20.5 <= 42).toBe(true)
+		expect(low > 0.3).toBe(true) -- room to rise under the row
+		start, low = HeadshotFx.numberSpot(26, 74, false)
+		expect(start).toBe(34)
+		expect(low).toBe(0)
 	end)
 
 	it("shows the whole number at any height", function()

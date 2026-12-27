@@ -191,11 +191,11 @@ end
 
 local S, D = Enum.EasingStyle, Enum.EasingDirection
 
--- How many px above the head's middle the number settles: on a short screen the wide sparks' right wing crosses that
--- place for 0.17 s, so it sits on top of the wing. `head`: the head's height, `reach`: the longest spark's, `box`: the
--- number's height at its biggest pop, all in px.
-function HeadshotFx.numberLift(viewportY: number, head: number, reach: number, box: number): number
-	return if viewportY < HeadshotFx.SHORT_SCREEN then 0.4 * head + 0.27 * reach + box / 2 else 0
+-- Where the number stands: how many px right of the head's middle it starts, and how many text heights below that middle
+-- it settles. `head`: the head's height and `reach`: the longest spark's, in px. `wide`: the sparks fly out to the sides
+-- (short screens). It starts past them there, under the player row and over the held gun.
+function HeadshotFx.numberSpot(head: number, _reach: number, _wide: boolean): (number, number)
+	return math.max(head / 2, 26) + 8, 0
 end
 
 -- Pops `number`, the shooter's damage text, just right of `character`'s Head. Returns whether it shows.
@@ -237,17 +237,16 @@ function HeadshotFx.number(character: Model, number: string): boolean
 		+ 4
 	label.Size = UDim2.fromOffset(width, size + 2 * stroke)
 	-- Clear of the drawn head (after any Melon Head growth) and of the X on it, also at the number's biggest pop.
-	local x = math.max(head.Size.X / 2 * perStud, 26) + 8 + 1.12 * width / 2
 	local height = camera.ViewportSize.Y
 	local reach = HeadshotFx.sparkScale(height, depth, camera.FieldOfView, true) * CombatFx.SPARK_REACH * perStud
-	local lift = if still
-		then 0 -- no sparks fly then
-		else HeadshotFx.numberLift(height, head.Size.Y * perStud, reach, 1.12 * (size + 2 * stroke))
+	local wide = not still and height < HeadshotFx.SHORT_SCREEN
+	local start, low = HeadshotFx.numberSpot(head.Size.X * perStud, reach, wide)
+	local x = start + 1.12 * width / 2
 	local function at(y: number): UDim2
-		return UDim2.new(0.5, x, 0.5, y * size - lift)
+		return UDim2.new(0.5, x, 0.5, (y + low) * size)
 	end
 	slot.gui.Adornee = head
-	slot.gui.Size = UDim2.fromOffset(2 * (x + width), 4 * size + 2 * lift)
+	slot.gui.Size = UDim2.fromOffset(2 * (x + width), 4 * size)
 
 	if still then
 		label.Position = at(0)
