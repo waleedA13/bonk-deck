@@ -99,7 +99,6 @@ type Chip = {
 	icon: Frame,
 	shown: NumberValue,
 	bounce: UIScale,
-	leave: UIScale,
 }
 type Emitters = { anchor: Attachment, sparks: ParticleEmitter, flash: ParticleEmitter, glints: ParticleEmitter }
 type State = {
@@ -272,6 +271,10 @@ local function shieldIcon(parent: Instance, cracked: boolean): Frame
 end
 
 local function makeChip(parent: Instance): Chip
+	local broken = parent:FindFirstChild("ShieldChipOut")
+	if broken then
+		broken:Destroy() -- a new shield came while the last one's 0 still showed
+	end
 	local gui = make("ScreenGui", nil, {
 		Name = "ShieldChip",
 		ResetOnSpawn = false,
@@ -311,7 +314,8 @@ local function makeChip(parent: Instance): Chip
 	local label = make("TextLabel", frame, {
 		Name = "Amount",
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(31, 0),
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, 31, 0.5, 0),
 		Size = UDim2.new(1, -35, 1, 0),
 		Font = Enum.Font.FredokaOne,
 		TextSize = 18,
@@ -335,7 +339,6 @@ local function makeChip(parent: Instance): Chip
 		icon = shieldIcon(slot, false),
 		shown = shown,
 		bounce = make("UIScale", slot, {}),
-		leave = make("UIScale", frame, {}),
 	}
 end
 
@@ -374,15 +377,20 @@ local function chipShards(chip: Chip)
 		)
 		local to = middle + UDim2.fromOffset(shard.way.X, shard.way.Y)
 		tween(image, 0.32, { Position = to, Rotation = shard.turn }, Enum.EasingStyle.Cubic)
-		after(0.32, function()
-			tween(image, 0.24, { ImageTransparency = 1 }, Enum.EasingStyle.Linear)
-		end)
 	end
 end
 
--- Break: the icon takes the impact (1 -> 1.3 -> 0.92 -> 1), cracks, and the chip leaves once the number has run out.
+-- Break: the icon takes the impact (1 -> 1.3 -> 0.92 -> 1) and cracks, the number says 0 from the first frame (a count
+-- down would promise a shield you no longer have), and it all fades from 0.32 to 0.56 s.
 local function breakChip(chip: Chip)
 	chip.gui.Name = "ShieldChipOut"
+	chip.shown:Destroy() -- with any count still running
+	chip.label.Text = "0"
+	local pop = make("UIScale", chip.label, {})
+	tween(pop, 0.06, { Scale = 1.2 })
+	after(0.06, function()
+		tween(pop, 0.1, { Scale = 1 }, Enum.EasingStyle.Cubic)
+	end)
 	chip.bounce.Scale = 1.3
 	tween(chip.bounce, 0.1, { Scale = 0.92 })
 	after(0.1, function()
@@ -392,14 +400,20 @@ local function breakChip(chip: Chip)
 		chip.icon:Destroy()
 		chip.icon = shieldIcon(chip.slot, true)
 	end)
-	after(60, function()
-		chipShards(chip)
-	end)
+	chipShards(chip)
 	shakeChip(chip)
-	after(0.75, function()
-		tween(chip.leave, 0.18, { Scale = 0 }, Enum.EasingStyle.Back, Enum.EasingDirection.In)
+	after(0.32, function()
+		for _, thing in chip.frame:GetDescendants() do
+			if thing:IsA("ImageLabel") then
+				tween(thing, 0.24, { ImageTransparency = 1 }, Enum.EasingStyle.Linear)
+			elseif thing:IsA("TextLabel") then
+				tween(thing, 0.24, { TextTransparency = 1, TextStrokeTransparency = 1 }, Enum.EasingStyle.Linear)
+			elseif thing:IsA("Frame") then
+				tween(thing, 0.24, { BackgroundTransparency = 1 }, Enum.EasingStyle.Linear)
+			end
+		end
 	end)
-	after(0.95, function()
+	after(0.56, function()
 		chip.gui:Destroy()
 	end)
 end
@@ -808,7 +822,7 @@ function ShieldPopFx.set(character: Model, shieldLeft: number, hitPosition: Vect
 	end
 	state.left = math.max(shieldLeft, 0)
 	local chip = state.chip
-	if chip then
+	if chip and event ~= "break" then
 		tween(chip.shown, 0.25, { Value = state.left })
 	elseif chipParent and event ~= "break" then
 		local made = makeChip(chipParent)

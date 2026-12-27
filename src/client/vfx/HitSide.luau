@@ -44,13 +44,13 @@ function HitSide.look(payload: any, before: number): HitSheet.Cell
 	elseif left > 0 then
 		return HitSheet.Shield
 	end
-	return if type(payload.damage) == "number" and payload.damage < -before then HitSheet.Broken else HitSheet.Hurt
+	return if type(payload.damage) == "number" and payload.damage <= before then HitSheet.Broken else HitSheet.Hurt
 end
 
 -- Whose mark it is. A launcher's or a gnome's hit has shotId 0 and names the player who set it off: that player's own
 -- shots keep their mark.
 function HitSide.key(payload: any): number | string
-	return payload.attacker
+	return if payload.shotId == 0 then payload.weaponId else payload.attacker
 end
 
 -- Radians clockwise from straight ahead. From the camera's right side, which stays level when you look up or down.
