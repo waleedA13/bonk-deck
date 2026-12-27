@@ -43,6 +43,8 @@ local refreshed: { number } = {}
 local logs: { string } = {}
 local levels: { [number]: { [string]: number } } = {} -- each human's card levels (#107); bots have none
 
+local handsOn = false -- #105
+
 local function use(pool: { Cards.Card })
 	DraftService.use({
 		rng = Random.new(16),
@@ -77,6 +79,9 @@ local function use(pool: { Cards.Card })
 		end,
 		newMatch = function()
 			newMatches += 1
+		end,
+		handsOn = function()
+			return handsOn
 		end,
 	})
 end
@@ -124,6 +129,7 @@ beforeEach(function()
 	DraftService.phase("Intermission", snap("Intermission"))
 	LeaderCurses.reset()
 	clock = 100
+	handsOn = false
 	humans = { 1, 2, 3 }
 	table.clear(offers)
 	offerSends = 0
@@ -530,6 +536,31 @@ describe("DraftService card levels (#107)", function()
 		expect(maxHealth(2)).toBeCloseTo(100 + 15 * 1.04, 6)
 		expect(maxHealth(3)).toBe(115)
 		expect(maxHealth(BOT)).toBe(115)
+	end)
+end)
+
+describe("DraftService while hands are on (#105)", function()
+	it("offers nothing, takes no pick and picks nothing by itself", function()
+		handsOn = true
+		draft({ leader = 2 })
+		expect(offerSends).toBe(0)
+		expect(DraftService.offersFor(BOT)).toBeNil()
+		expect((DraftService.pick(1, "ThiccSkin"))).toBe(false)
+		DraftService.phase("Round", snap("Round", { round = 1 }))
+		expect(#picked).toBe(0)
+		expect((next(builds))).toBeNil()
+		expect(#DraftService.cardsOf(1)).toBe(0)
+	end)
+
+	it("still starts a new match clean", function()
+		handsOn = true
+		local before = newMatches
+		DraftService.phase("Intermission", snap("Intermission"))
+		expect(newMatches).toBe(before + 1)
+	end)
+
+	it("is off in a real match", function()
+		expect((DraftService.Defaults.handsOn :: () -> boolean)()).toBe(false)
 	end)
 end)
 

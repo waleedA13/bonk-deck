@@ -5,6 +5,10 @@
 -- those are PLACEHOLDERS for the first playtest and the balance pass (#26), not design.
 -- Spec: tests/unit/shared/Config.spec.luau
 
+-- #105: matches play from hands instead of the draft. Stays false until the hands playtest (#108).
+local HANDS_ON = false
+local HANDS_MAX_ROUNDS = 5
+
 local Config = table.freeze({
 	GameName = "BONK DECK",
 
@@ -29,7 +33,9 @@ local Config = table.freeze({
 		MaxPlayers = 6, -- one 6-player FFA per server; bots fill empty slots
 		MinPlayers = 2, -- players (humans and bots, #22) needed before the intermission counts down to round 1
 		WinsNeeded = 3, -- first to this many round wins takes the match
-		MaxRounds = 7, -- if nobody has WinsNeeded after this many rounds, most round wins takes it
+		-- if nobody has WinsNeeded after this many rounds, most round wins takes it. The match rules and the HUD
+		-- both read this one, so it follows the hands switch here (#105).
+		MaxRounds = if HANDS_ON then HANDS_MAX_ROUNDS else 7,
 	}),
 
 	Draft = table.freeze({
@@ -97,14 +103,13 @@ local Config = table.freeze({
 	}),
 
 	-- Hands (#105; design: vault Ideas/Bonk Deck Hands, Decks and Character Cards.md, owner approved 2026-12-16).
-	-- Off: matches run today's draft. Read by server/Hands/HandRules; the round loop reads Enabled and MaxRounds once
-	-- hands are wired in (a later part of #105).
+	-- Off: matches run today's draft. Dealt by server/Hands/HandRounds.
 	Hands = table.freeze({
-		Enabled = false, -- stays false until the hands playtest (#108)
+		Enabled = HANDS_ON,
 		FirstDeal = 6, -- cards dealt from the deck in round 1
 		LaterDeal = 3, -- cards dealt in each later round, added to the ones kept
 		MaxCards = 10, -- deck cards held at most; the character card comes on top (owner, PR #148)
-		MaxRounds = 5, -- replaces Match.MaxRounds while hands are on
+		MaxRounds = HANDS_MAX_ROUNDS, -- Match.MaxRounds while hands are on
 		PlayRequestsPerSecond = 15, -- PLACEHOLDER: PlayCard rate limit (an honest client empties a full hand: 11)
 	}),
 

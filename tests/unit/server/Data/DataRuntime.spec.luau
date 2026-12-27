@@ -17,8 +17,21 @@ local it = JestGlobals.it
 local expect = JestGlobals.expect
 local afterEach = JestGlobals.afterEach
 
+-- A stand-in Player with its own attributes (#24 publishes SeenWarmup on it).
 local function fakePlayer(userId: number): Player
-	return ({ Name = `P{userId}`, UserId = userId } :: any) :: Player
+	local attributes: { [string]: any } = {}
+	return (
+		{
+			Name = `P{userId}`,
+			UserId = userId,
+			SetAttribute = function(_self, name: string, value: any)
+				attributes[name] = value
+			end,
+			GetAttribute = function(_self, name: string): any
+				return attributes[name]
+			end,
+		} :: any
+	) :: Player
 end
 
 local function fakeProfile(data: any?): any
@@ -254,6 +267,65 @@ describe("DataRuntime", function()
 		service:playerAdded(player)
 		expect(DataRuntime.markWarmupSeen(player)).toBe(true)
 		expect((DataRuntime.get(player) :: ProfileSchema.PlayerData).seenWarmup).toBe(true)
+	end)
+
+	-- SeenWarmup (#24): the main menu's Practice Range card wears NEW while the Player attribute is not true.
+	describe("SeenWarmup", function()
+		it("publishes the saved flag once the save is loaded", function()
+			local fresh = setup()
+			local newcomer = fakePlayer(1)
+			fresh:playerAdded(newcomer)
+			DataRuntime.publishWarmup(newcomer)
+			expect(newcomer:GetAttribute("SeenWarmup")).toBe(false)
+
+			local seen = ProfileSchema.template()
+			seen.seenWarmup = true
+			local returning = setup(seen)
+			local veteran = fakePlayer(2)
+			returning:playerAdded(veteran)
+			DataRuntime.publishWarmup(veteran)
+			expect(veteran:GetAttribute("SeenWarmup")).toBe(true)
+		end)
+
+		it("leaves the attribute unset while the save isn't loaded, so the menu doesn't guess", function()
+			setup()
+			local player = fakePlayer(1)
+			DataRuntime.publishWarmup(player)
+			expect(player:GetAttribute("SeenWarmup")).toBe(nil)
+		end)
+
+		it("shows the flag as soon as it is saved (the first range visit)", function()
+			local service = setup()
+			local player = fakePlayer(1)
+			service:playerAdded(player)
+			DataRuntime.publishWarmup(player)
+			DataRuntime.markWarmupSeen(player)
+			expect(player:GetAttribute("SeenWarmup")).toBe(true)
+		end)
+
+		it("saves the flag for every finisher of a match, paid or not", function()
+			local service = setup()
+			local a, b = fakePlayer(1), fakePlayer(2)
+			service:playerAdded(a)
+			service:playerAdded(b)
+			DataRuntime.matchStarted({ a, b })
+			-- nobody fired, so the match pays nothing, but both finished it
+			local granted = DataRuntime.matchFinished({ matchId = "m1", finishers = { a, b } })
+			expect((next(granted))).toBe(nil)
+			for _, player in { a, b } do
+				expect((DataRuntime.get(player) :: ProfileSchema.PlayerData).seenWarmup).toBe(true)
+				expect(player:GetAttribute("SeenWarmup")).toBe(true)
+			end
+		end)
+
+		it("saves nothing for a finisher whose save isn't loaded", function()
+			local service = setup()
+			local loaded, missing = fakePlayer(1), fakePlayer(2)
+			service:playerAdded(loaded)
+			DataRuntime.matchFinished({ matchId = "m1", finishers = { loaded, missing } })
+			expect(missing:GetAttribute("SeenWarmup")).toBe(nil)
+			expect(loaded:GetAttribute("SeenWarmup")).toBe(true)
+		end)
 	end)
 
 	it(

@@ -5,6 +5,7 @@
 -- A card file's own `image` (#10, drawn here since #83) wins over its sheet cell.
 
 local ContentProvider = game:GetService("ContentProvider")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Cards = require(ReplicatedStorage.Shared.Cards)
@@ -79,6 +80,26 @@ local function reveal(window: GuiObject, image: string)
 	end
 end
 
+-- Load `image` through `label`, then reveal every window waiting on it.
+local function fetch(image: string, label: ImageLabel, windows: { GuiObject })
+	waiting[image] = windows
+	task.spawn(function()
+		local ok = false
+		-- Pass the label, not the id: preloading the bare id reports Failure for this image (seen in Studio)
+		-- pcall: a throw would otherwise leave `waiting` set, and this image would never be tried again
+		pcall(ContentProvider.PreloadAsync, ContentProvider, { label }, function(_, status)
+			ok = ok or status == Enum.AssetFetchStatus.Success
+		end)
+		waiting[image] = nil
+		loaded[image] = ok
+		if ok then
+			for _, w in windows do
+				reveal(w, image)
+			end
+		end
+	end)
+end
+
 -- Show the card's picture in `window` (a UiKit card's ArtWindow), on the "Art" label UiKit already puts there. The
 -- window's white fill and outline go away once that picture has loaded, so a slow or failed load still shows the
 -- plain window. Returns false, and leaves the window as it was, when the card has no picture.
@@ -102,24 +123,36 @@ function CardArt.apply(window: GuiObject, cardId: string): boolean
 		table.insert(waiting[image], window)
 		return true
 	end
-	local windows = { window }
-	waiting[image] = windows
-	task.spawn(function()
-		local ok = false
-		-- Pass the label, not the id: preloading the bare id reports Failure for this image (seen in Studio)
-		-- pcall: a throw would otherwise leave `waiting` set, and this image would never be tried again
-		pcall(ContentProvider.PreloadAsync, ContentProvider, { label }, function(_, status)
-			ok = ok or status == Enum.AssetFetchStatus.Success
-		end)
-		waiting[image] = nil
-		loaded[image] = ok
-		if ok then
-			for _, w in windows do
-				reveal(w, image)
-			end
-		end
-	end)
+	fetch(image, label, { window })
 	return true
+end
+
+-- Start loading every card's picture that isn't loaded or loading yet, so a card that appears later (the play
+-- effect, #138) shows its picture at once. A downloaded picture still showed a few frames late the first time it was
+-- drawn (seen in Studio), so each one is also drawn once, 1 px and nearly clear, for a few seconds. Returns how many
+-- loads it started.
+function CardArt.preload(): number
+	local player = Players.LocalPlayer
+	local warm = Instance.new("ScreenGui")
+	warm.Name = "CardArtWarm"
+	warm.Parent = player and player:FindFirstChildOfClass("PlayerGui") -- none in tests: then it is never drawn
+	local started = 0
+	for _, card in Cards.all() do
+		local picture = CardArt.picture(card.id, card)
+		if picture and not loaded[picture.image] and not waiting[picture.image] then
+			local label = Instance.new("ImageLabel")
+			label.Size = UDim2.fromOffset(1, 1)
+			label.BackgroundTransparency = 1
+			label.ImageTransparency = 0.99
+			label.Image = picture.image
+			label.Parent = warm
+			fetch(picture.image, label, {})
+			started += 1
+		end
+	end
+	-- shortcut: a fixed 10 s, not "after every load and its first draw"; a slower load just warms on first play
+	task.delay(10, warm.Destroy, warm)
+	return started
 end
 
 return table.freeze(CardArt)

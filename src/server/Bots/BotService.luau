@@ -22,6 +22,8 @@ local CombatConfig = require(script.Parent.Parent.Combat.CombatConfig)
 local CombatService = require(script.Parent.Parent.Combat.CombatService)
 local PositionHistory = require(script.Parent.Parent.Combat.PositionHistory)
 local DraftService = require(script.Parent.Parent.Draft.DraftService)
+local HandRounds = require(script.Parent.Parent.Hands.HandRounds)
+local HandService = require(script.Parent.Parent.Hands.HandService)
 local MapService = require(script.Parent.Parent.Maps.MapService)
 local RoundService = require(script.Parent.Parent.Rounds.RoundService)
 local BotAim = require(script.Parent.BotAim)
@@ -58,6 +60,7 @@ local SHOT_RADIUS = (function(): number
 	end
 	return widest
 end)()
+local MAX_CAST = 1024 -- studs: a longer Spherecast is an error, which would stop every bot's think for that frame
 
 type Shooter = CombatService.Shooter
 
@@ -298,6 +301,7 @@ local function respawnFor(bot: Bot): RoundService.Respawn
 		-- #177: a bot spawns with the starter pistol like everyone; its weapon cards from the draft (BotDraft) give it
 		-- the Chicken Blaster or the Noodle Sniper through DraftService, the same way as a player's.
 		CombatService.track(bot.id, model, bot.shooter)
+		HandRounds.playAll(bot.id, bot.theme) -- #105: nothing while hands are off or outside a round
 		if old and old ~= model then
 			old:Destroy() -- last life's ragdoll; combat already dropped it for the new body
 		end
@@ -319,6 +323,7 @@ local function removeBot(bot: Bot)
 	histories[bot.id] = nil
 	RoundService.removeParticipant(bot.id)
 	DraftService.forget(bot.id)
+	HandService.forget(bot.id)
 	CombatService.forget(bot.shooter)
 	dropBody(bot)
 end
@@ -410,6 +415,8 @@ local function takeOver(leaverId: number)
 			participants = #snap.participants,
 			othersLeft = othersLeft,
 			replacedBefore = replaced[leaverId] == true,
+			-- a dealt hand (#105) is no stake: everyone always has one, so the limit of one bot per player would
+			-- never hold
 			hasStake = (snap.wins[leaverId] or 0) > 0 or snap.leader == leaverId or #DraftService.cardsOf(leaverId) > 0,
 		})
 	then
@@ -421,7 +428,10 @@ local function takeOver(leaverId: number)
 	-- BotTakeover: cards first, then the slot; if the loop refuses, the bot goes, the cards go back to the leaver (so
 	-- the leaver's own removal ends them) and combat forgets the build the adopt gave the bot's id
 	local tookOver = BotTakeover.run(leaverId, bot.id, {
-		adopt = DraftService.adopt,
+		adopt = function(from: number, to: number)
+			DraftService.adopt(from, to)
+			HandRounds.adopt(from, to) -- #105
+		end,
 		handOver = function(): boolean
 			return RoundService.handOver(leaverId, bot.id, respawnFor(bot), nil, bot.name)
 		end,
@@ -542,10 +552,11 @@ local function clearLine(from: Vector3, to: Vector3): boolean
 	return workspace:Raycast(from, to - from, rayParams) == nil
 end
 
--- Room for a shot from `from` to `to`: a sphere as wide as the chunkiest projectile, so a bot never fires along a
--- gap that only a thin ray gets through (the shot would hit the edge every time).
-local function clearShot(from: Vector3, to: Vector3): boolean
-	return workspace:Spherecast(from, SHOT_RADIUS, to - from, rayParams) == nil
+-- Room for a shot from `from` to `to`: a sphere as wide as the chunkiest projectile (or `radius`), so a bot never
+-- fires along a gap that only a thin ray gets through (the shot would hit the edge every time).
+local function clearShot(from: Vector3, to: Vector3, radius: number?): boolean
+	local path = to - from
+	return path.Magnitude <= MAX_CAST and workspace:Spherecast(from, radius or SHOT_RADIUS, path, rayParams) == nil
 end
 
 local function flat(v: Vector3): Vector3
@@ -575,7 +586,18 @@ local function shoot(bot: Bot, root: BasePart, target: Target, t: number)
 	local ring = histories[target.id]
 	local seenAt = (ring and PositionHistory.at(ring, t - AIM.TrackingLagSeconds)) or target.position
 	local origin = root.Position + CHEST
-	local direction = BotAim.direction(origin, seenAt + CHEST * 0.6, bot.aim.errorDeg, rng)
+	local held = WeaponConfig.Weapons[bot.attributes.Weapon]
+	local radius = if held then held.projectileRadius else SHOT_RADIUS
+	local aimAt = BotAim.aimPoint(
+		origin,
+		seenAt,
+		CombatService.headOffset(target.id),
+		radius,
+		function(to: Vector3): boolean
+			return clearShot(origin, to, radius)
+		end
+	)
+	local direction = BotAim.direction(origin, aimAt, bot.aim.errorDeg, rng)
 	bot.shotId += 1
 	CombatService.request(bot.shooter, { shotId = bot.shotId, origin = origin, direction = direction, firedAt = t })
 	local fireRate = bot.attributes.FireRate

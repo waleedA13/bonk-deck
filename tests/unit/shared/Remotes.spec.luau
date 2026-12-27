@@ -17,7 +17,8 @@ local expect = JestGlobals.expect
 -- the match), and LauncherFired (#84: a food launcher's plate was stepped on, for the telegraph), and EquipSkin (#182:
 -- the skin picker's pick), TrampolineBounced, SprinklerBurst, GnomeFired and Pushed (#101: the Backyard pieces'
 -- telegraphs, and the push one player's own client does), and MatchSummary (#25: the match's counts and rewards, for
--- the awards screen), and PlayCard, HandState and CardPlayed (#105: playing a card from the hand).
+-- the awards screen), and PlayCard, HandState and CardPlayed (#105: playing a card from the hand), and
+-- OpenPracticeRange, LeavePracticeRange and RangeTeleportFailed (#24: the teleports to the Practice Range and back).
 local EXPECTED = {
 	"Fire",
 	"ShotFired",
@@ -55,6 +56,9 @@ local EXPECTED = {
 	"PlayCard",
 	"HandState",
 	"CardPlayed",
+	"OpenPracticeRange",
+	"LeavePracticeRange",
+	"RangeTeleportFailed",
 }
 
 -- The folder Remotes creates. Fails the test with a clear message if it is missing.
