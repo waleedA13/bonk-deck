@@ -113,6 +113,15 @@ describe("Stacking.wouldAddNothing", function()
 		expect(Stacking.wouldAddNothing(rocket, 5)).toBe(false)
 	end)
 
+	it("counts only the first 2 copies of a bounce card (#206)", function()
+		local bouncy = upgrade({ { kind = "bounce", wallBounces = 1 } })
+		for copy, walls in { 1, 1, 0, 0, 0 } do
+			expect(`{copy}: {Stacking.gain(bouncy.effects[1], copy)}`).toBe(`{copy}: {walls}`)
+		end
+		expect(Stacking.wouldAddNothing(bouncy, 1)).toBe(false)
+		expect(Stacking.wouldAddNothing(bouncy, 2)).toBe(true)
+	end)
+
 	it("counts only the 1st copy of an underdog card (#205)", function()
 		local arc = upgrade({ { kind = "underdog", bonus = 0.15, maxBonus = 0.3 } })
 		expect(Stacking.gain(arc.effects[1], 1)).toBeCloseTo(0.15, 6)

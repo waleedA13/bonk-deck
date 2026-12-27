@@ -38,6 +38,7 @@ local KIND_THEME: { [string]: Theme } = {
 	lastTwo = "Hitter",
 	underdog = "Hitter",
 	farDamage = "Hitter",
+	bounce = "Hitter",
 	shield = "Tank",
 	heal = "Tank",
 	jump = "Mover",

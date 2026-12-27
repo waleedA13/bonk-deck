@@ -60,6 +60,7 @@ describe("CardValidator.validate accepts", function()
 			underdog = upgrade({ { kind = "underdog", bonus = 0.15, maxBonus = 0.3 } }),
 			glide = upgrade({ { kind = "glide", fallSpeedCut = 0.75 } }),
 			farDamage = upgrade({ { kind = "farDamage", bonus = 0.45, beyond = 70 } }),
+			bounce = upgrade({ { kind = "bounce", wallBounces = 1 } }),
 			curseUses = curse({ kind = "curse", stat = "ReloadTime", mul = 1.5, uses = 2 }),
 			curseSeconds = curse({ kind = "curse", mark = "SauceTrail", seconds = 10 }),
 			curseHead = curse({ kind = "curse", headScale = 2, seconds = 8 }),
@@ -215,7 +216,7 @@ describe("CardValidator.validate rejects", function()
 	end)
 
 	it("an unknown effect kind", function()
-		expectProblem(upgrade({ { kind = "bounce" } }), "effects[1].kind")
+		expectProblem(upgrade({ { kind = "teleport" } }), "effects[1].kind")
 	end)
 
 	it("a stat that doesn't exist", function()
@@ -303,6 +304,17 @@ describe("CardValidator.validate rejects", function()
 		expectProblem(upgrade({ { kind = "farDamage", bonus = 0.45, beyond = 0 / 0 } }), "effects[1].beyond")
 		expectProblem(upgrade({ { kind = "farDamage", bonus = 0.45 } }), "effects[1].beyond is missing")
 		expectProblem(curse({ kind = "farDamage", bonus = 0.45, beyond = 70 }), "effects[1].kind")
+	end)
+
+	it("a bounce effect (#206) without a whole number of walls, 1 or more", function()
+		for _, wallBounces in { 0, -1, 0.5, 0 / 0, math.huge, "1" } :: { any } do
+			expectProblem(
+				upgrade({ { kind = "bounce", wallBounces = wallBounces } }),
+				"effects[1].wallBounces must be a whole number, 1 or more"
+			)
+		end
+		expectProblem(upgrade({ { kind = "bounce" } }), "effects[1].wallBounces is missing")
+		expectProblem(curse({ kind = "bounce", wallBounces = 1 }), "effects[1].kind")
 	end)
 
 	it("the shot speed stat, which left the game with instant hits (#310)", function()
