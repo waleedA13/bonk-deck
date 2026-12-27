@@ -614,7 +614,7 @@ describe("BackyardFx trampoline", function()
 		local mat = part("Mat", Vector3.new(7, 0.2, 7), AT, model)
 		mat.CanCollide = false
 		bounce("Trampoline_A")
-		for _, stepped in { 100.3, 100.6 } do -- 0.06 s of lag each time
+		for _, stepped in { 100.3, 100.6 } do -- 0.05 s of lag each time
 			BackyardFx.step(stepped + 0.05)
 			local before = mat.Position.Y
 			BackyardFx.onTrampoline(

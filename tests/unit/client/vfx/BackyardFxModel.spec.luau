@@ -190,15 +190,49 @@ describe("BackyardFxModel.foam", function()
 		return 36
 	end)
 
-	-- Lump `i` in an open wedge: degrees from its middle and free degrees beside it.
-	local function lane(i: number): (number, number)
-		local side, _, free = BackyardFxModel.lane(i, OPEN)
+	-- Lump `i` of `n` in an open wedge: degrees from its middle and free degrees beside it.
+	local function lane(i: number, n: number): (number, number)
+		local side, _, free = BackyardFxModel.lane(i, n, OPEN)
 		return side, free
 	end
 
 	local function foam(i: number, n: number, since: number): (number, number, Vector3)
-		local _, free = lane(i)
+		local _, free = lane(i, n)
 		return BackyardFxModel.foam(i, n, 36, free, since)
+	end
+
+	-- Slices as long as these, left to right.
+	local function slicesOf(lengths: { number }): { BackyardFxModel.Slice }
+		local slices = table.clone(OPEN)
+		for k, length in lengths do
+			slices[k] = { from = OPEN[k].from, to = OPEN[k].to, length = length }
+		end
+		return slices
+	end
+
+	-- The share of the wedge's floor that has landed foam over it.
+	local function coverage(n: number, slices: { BackyardFxModel.Slice }): number
+		local places = {}
+		for i = 1, n do
+			local side, length, free = BackyardFxModel.lane(i, n, slices)
+			local out, _, size = BackyardFxModel.foam(i, n, length, free, 0.2)
+			places[i] = { at = CFrame.Angles(0, -math.rad(side), 0) * CFrame.new(0, 0, -out), size = size }
+		end
+		local all, covered = 0, 0
+		for degrees = -9, 9 do
+			for distance = 4, math.floor(BackyardFxModel.sliceAt(slices, degrees).length) - 1 do
+				local spot = CFrame.Angles(0, -math.rad(degrees), 0) * Vector3.new(0, 0, -distance)
+				all += distance -- a degree is wider farther out
+				for _, place in places do
+					local on = place.at:PointToObjectSpace(spot) / place.size * 2
+					if on.X ^ 2 + on.Z ^ 2 < 1 then
+						covered += distance
+						break
+					end
+				end
+			end
+		end
+		return covered / all
 	end
 
 	it("stays in its lane's length, so none comes out behind a hedge, and is gone at the end", function()
@@ -207,7 +241,7 @@ describe("BackyardFxModel.foam", function()
 				for i = 1, n do
 					for step = 0, 50 do
 						local since = step / 50 * BackyardFxModel.FOAM_SECONDS
-						local distance, height, size = BackyardFxModel.foam(i, n, length, select(2, lane(i)), since)
+						local distance, height, size = BackyardFxModel.foam(i, n, length, select(2, lane(i, n)), since)
 						expect(distance).toBeGreaterThanOrEqual(0)
 						expect(distance + size.Z / 2).toBeLessThanOrEqual(length + 0.001)
 						-- A player standing in the lane keeps their view: their eyes are 4.5 studs up.
@@ -235,23 +269,7 @@ describe("BackyardFxModel.foam", function()
 
 	it("lies over more than half of the wedge, so it reads as foam and not as pebbles", function()
 		for _, n in COUNTS do
-			local all, covered = 0, 0
-			for degrees = -9, 9 do
-				for distance = 4, 35 do
-					local spot = CFrame.Angles(0, -math.rad(degrees), 0) * Vector3.new(0, 0, -distance)
-					all += distance -- a degree is wider farther out
-					for i = 1, n do
-						local out, _, size = foam(i, n, 0.2)
-						local turned = CFrame.Angles(0, -math.rad((lane(i))), 0)
-						local at = (turned * CFrame.new(0, 0, -out)):PointToObjectSpace(spot)
-						if (at.X / size.X * 2) ^ 2 + (at.Z / size.Z * 2) ^ 2 < 1 then
-							covered += distance
-							break
-						end
-					end
-				end
-			end
-			expect(covered / all).toBeGreaterThan(0.6)
+			expect(coverage(n, OPEN)).toBeGreaterThan(0.6)
 		end
 	end)
 
@@ -259,7 +277,7 @@ describe("BackyardFxModel.foam", function()
 		for _, n in COUNTS do
 			local left, right = 0, 0
 			for i = 1, n do
-				local side, free = lane(i)
+				local side, free = lane(i, n)
 				expect(math.abs(side) + free).toBeLessThanOrEqual(DEGREES / 2 + 0.001)
 				left, right = math.min(left, side), math.max(right, side)
 				for step = 0, 50 do
@@ -275,39 +293,58 @@ describe("BackyardFxModel.foam", function()
 		end
 	end)
 
-	it("beside cover it lies in the open part, as far as the spray gets there, and never behind the cover", function()
-		for short = 1, BackyardFxModel.SLICES do
-			local slices = BackyardFxModel.slices(36, DEGREES, function()
-				return 36
-			end)
-			slices[short].length = 15
-			local far = 0
-			for i = 1, COUNTS[1] do
-				local side, length, free = BackyardFxModel.lane(i, slices)
-				expect(free).toBeGreaterThan(1.9) -- not a thread
-				if length == 36 then
-					far += 1
-					local cover = slices[short]
-					expect(side + free <= cover.from + 0.001 or side - free >= cover.to - 0.001).toBe(true)
-				else
-					expect(length).toBe(15)
-				end
-			end
-			expect(far).toBeGreaterThan(6) -- one hedge doesn't take the foam off the open floor next to it
+	it("stays one mass before a wall that stands at an angle, where every slice has its own length", function()
+		for _, n in COUNTS do
+			expect(coverage(n, slicesOf({ 16.4, 17.2, 18, 18.8, 19.6 }))).toBeGreaterThan(0.6)
+			expect(coverage(n, slicesOf({ 31, 32.2, 33.4, 34.6, 35.8 }))).toBeGreaterThan(0.5)
+			expect(coverage(n, slicesOf({ 29, 24, 20, 17, 14 }))).toBeGreaterThan(0.38)
 		end
 	end)
 
-	it("lies as one mass before a hedge that stands at an angle: a stud more is inside the hedge", function()
-		local slices = BackyardFxModel.slices(36, DEGREES, function(degrees)
-			return 20 + degrees / 5
-		end)
-		for i = 1, COUNTS[1] do
-			local _, length, free = BackyardFxModel.lane(i, slices)
-			expect(free).toBeGreaterThan(1.9)
-			for _, slice in slices do
-				local side = BackyardFxModel.lane(i, slices)
-				if side + free > slice.from + 0.001 and side - free < slice.to - 0.001 then
-					expect(length - slice.length).toBeLessThanOrEqual(1)
+	it("fills the open floor beside cover, almost to its end", function()
+		for _, n in COUNTS do
+			for short = 1, BackyardFxModel.SLICES do
+				local slices = slicesOf({ 36, 36, 36, 36, 36 })
+				slices[short].length = 15
+				local far, farthest = 0, 0
+				for i = 1, n do
+					local _, length, free = BackyardFxModel.lane(i, n, slices)
+					local out, _, size = BackyardFxModel.foam(i, n, length, free, 0.2)
+					if length == 36 then
+						far += 1
+						farthest = math.max(farthest, out + size.Z / 2)
+					end
+				end
+				expect(far).toBeGreaterThan(6)
+				expect(farthest).toBeGreaterThan(30)
+			end
+		end
+	end)
+
+	it("never lies behind cover: at most a stud of a lump is inside it", function()
+		local shapes = {
+			{ 15, 36, 36, 36, 36 },
+			{ 36, 15, 36, 36, 36 },
+			{ 36, 36, 15, 36, 36 },
+			{ 36, 15, 36, 15, 36 },
+			{ 15, 36, 36, 36, 15 },
+			{ 31, 32.2, 33.4, 34.6, 35.8 },
+			{ 29, 24, 20, 17, 14 },
+		}
+		for _, n in COUNTS do
+			for _, lengths in shapes do
+				local slices = slicesOf(lengths)
+				for i = 1, n do
+					local side, length, free = BackyardFxModel.lane(i, n, slices)
+					expect(free).toBeGreaterThan(1.9) -- not a thread
+					local out, _, size = BackyardFxModel.foam(i, n, length, free, 0.2)
+					for turn = 0, 350, 10 do -- round the lump, a tenth inside its sides
+						local across = 0.45 * size.X * math.cos(math.rad(turn))
+						local along = out + 0.5 * size.Z * math.sin(math.rad(turn))
+						local degrees = side + math.deg(math.atan2(across, along))
+						local reaches = BackyardFxModel.sliceAt(slices, degrees).length
+						expect(Vector2.new(across, along).Magnitude).toBeLessThan(reaches + 1.05)
+					end
 				end
 			end
 		end
@@ -376,7 +413,7 @@ describe("BackyardFxModel.foamWiped", function()
 				local since = step / 100
 				local bare = 36 * BackyardFxModel.foamWiped(since)
 				for i = 1, n do
-					local _, length, free = BackyardFxModel.lane(i, open)
+					local _, length, free = BackyardFxModel.lane(i, n, open)
 					local distance, _, size = BackyardFxModel.foam(i, n, length, free, since)
 					if size.X > 0.6 then
 						expect(distance).toBeGreaterThan(bare)
