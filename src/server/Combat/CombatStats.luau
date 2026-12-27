@@ -39,6 +39,9 @@ export type Stats = {
 	-- can claim a dodge without dashing; this is evidence for review, never a punishment on its own.
 	dodges: number,
 	stillDodges: number,
+	-- #309: shots that hit cover the shooter had already left on their own screen (ShotRules.leftCover). The owner
+	-- decides after a playtest whether this happens too often. It comes from the client's claimed muzzle.
+	coverShots: number,
 }
 
 -- Evidence for tuning `FiredAtSlackSeconds` and `InterpDelaySeconds` in a real session: a remote waits for the
@@ -63,6 +66,7 @@ export type Summary = {
 	timing: Timing,
 	dodges: number,
 	stillDodges: number,
+	coverShots: number,
 }
 
 function CombatStats.new(): Stats
@@ -84,6 +88,7 @@ function CombatStats.new(): Stats
 		lateNext = 1,
 		dodges = 0,
 		stillDodges = 0,
+		coverShots = 0,
 	}
 end
 
@@ -143,6 +148,10 @@ function CombatStats.recordDodge(stats: Stats, movedStuds: number)
 	end
 end
 
+function CombatStats.recordLeavingCover(stats: Stats)
+	stats.coverShots += 1
+end
+
 function CombatStats.recordHit(stats: Stats)
 	stats.hits += 1
 end
@@ -170,6 +179,7 @@ function CombatStats.summary(stats: Stats): Summary
 		},
 		dodges = stats.dodges,
 		stillDodges = stats.stillDodges,
+		coverShots = stats.coverShots,
 	}
 end
 

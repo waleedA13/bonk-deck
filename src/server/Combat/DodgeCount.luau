@@ -7,7 +7,6 @@
 --     line passes within NEAR_STUDS of where the dodger stood when it was fired, as its shooter saw them, with no wall
 --     between the two. The line ends at the weapon's range or the first wall.
 --   Met: a weapon shot reached the dodger inside that dodge's i-frames. Map hazards (`hazardHits`) don't count.
--- A slow shot fired longer ago can still meet a dodge: that one is met without being under fire.
 -- RoundService prints `line` after every round, with totals since the server started (server console, F9).
 -- Spec: tests/unit/server/Combat/DodgeCount.spec.luau
 
@@ -67,7 +66,7 @@ local function underFire(id: number, at: number)
 	end
 end
 
--- The server accepted `shot`. `raycast` and `targets` are the ones ProjectileSim.step gets.
+-- The server accepted `shot`. `raycast` and `targets` are the ones ProjectileSim.trace gets.
 function DodgeCount.shot(shot: ProjectileSim.Shot, raycast: ProjectileSim.Raycast, targets: { ProjectileSim.Target })
 	local reach = shot.direction * shot.maxRange
 	local stop = raycast(shot.origin, reach, shot.radius) or shot.origin + reach
@@ -101,8 +100,7 @@ function DodgeCount.dodge(id: number, t: number, ping: number)
 	underFire(id, firedAt[id] or -math.huge)
 end
 
--- A weapon shot reached `id` at server time `at` and returned Dodged. It met the dodge whose i-frames were open then,
--- which may not be the newest one: a backdated shot can be processed after the next dodge.
+-- A weapon shot reached the server at `at` (server time) and `id`'s i-frames took it: it met the dodge open then.
 function DodgeCount.met(id: number, at: number)
 	for _, dodge in recent do
 		if dodge.id == id and at >= dodge.at and at <= dodge.at + DodgeRules.Config.IFrameSeconds then
