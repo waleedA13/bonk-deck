@@ -8,7 +8,7 @@ local function cell(x: number, y: number, width: number, height: number): Cell
 end
 
 return table.freeze({
-	IMAGE = "", -- not uploaded yet, so nothing here draws
+	IMAGE = "rbxassetid://123690726678202",
 	Hurt = cell(0, 0, 256, 128),
 	Shield = cell(256, 0, 256, 128),
 	Broken = cell(0, 128, 256, 128), -- the shield mark, cracked

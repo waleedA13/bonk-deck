@@ -90,7 +90,8 @@ function DodgePips.new(parent: Instance, player: Instance): Frame
 		local charges, rechargeAt = player:GetAttribute("DodgeCharges"), player:GetAttribute("DodgeRechargeAt")
 		charges = if type(charges) == "number" then charges else MAX -- full until the server says
 		rechargeAt = if type(rechargeAt) == "number" then rechargeAt else 0
-		for i, level in DodgePips.levels(charges :: number, rechargeAt :: number, Workspace:GetServerTimeNow()) do
+		local now = Workspace:GetServerTimeNow()
+		for i, level in DodgePips.levels(charges :: number, rechargeAt :: number, now) do
 			local pip = pips[i]
 			pip.tint.Color = DodgePips.tint(level)
 			if level == 1 and pip.level < 1 and not GuiService.ReducedMotionEnabled then
@@ -99,10 +100,11 @@ function DodgePips.new(parent: Instance, player: Instance): Frame
 			end
 			pip.level = level
 		end
-		if rechargeAt == 0 and filling then
+		local due = (rechargeAt :: number) <= now -- 0 while nothing recharges
+		if due and filling then
 			filling:Disconnect()
 			filling = nil
-		elseif rechargeAt ~= 0 and not filling then
+		elseif not due and not filling then
 			filling = RunService.Heartbeat:Connect(draw)
 		end
 	end

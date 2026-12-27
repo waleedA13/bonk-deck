@@ -186,7 +186,7 @@ local function syncShield(late: boolean?)
 	local body, playerGui = player.Character, player:FindFirstChildOfClass("PlayerGui")
 	if body and playerGui then
 		local humanoid = body:FindFirstChildOfClass("Humanoid")
-		if late and humanoid and humanoid.Health <= 0 then
+		if humanoid and humanoid.Health <= 0 then
 			return -- the knockout ended it already
 		end
 		local playing = roundPhase() == "Round" and player:GetAttribute("Spectating") ~= true
