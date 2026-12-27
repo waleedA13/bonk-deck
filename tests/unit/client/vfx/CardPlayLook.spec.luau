@@ -72,6 +72,21 @@ describe("CardPlayLook", function()
 		end
 	end)
 
+	it("keeps the card whole until it is nearly on the gun", function()
+		expect(CardPlayLook.BREAK).toBeLessThan(0.04)
+		for i = 1, #CardPlayLook.CUTS.pc do -- and every chunk is in before the burst is out
+			expect(CardPlayLook.flight(i, CardPlayLook.BREAK + 0.05, 0, 0, -1, 1, 0, -1, 0, 0, false)).toBeNil()
+		end
+	end)
+
+	it("holds the burst at its full size for 3 frames, then shrinks it away", function()
+		local function size(t: number): number
+			return CardPlayLook.burst(t, "FF761C", 3, false)[1].sx
+		end
+		expect(size(0.05)).toBeCloseTo(size(0.02), 5)
+		expect(size(0.13)).toBeLessThan(0.4 * size(0.05))
+	end)
+
 	it("keeps the chunks out of the crosshair box, whatever the screen", function()
 		local function check(cuts: { CardPlayLook.Cut }, tan: number, aspect: number)
 			-- The card is let go left of the crosshair and below it (ViewmodelCard)
