@@ -29,6 +29,7 @@ local STRIP = CREAM:Lerp(Colors.Ink, 0.1) -- a row: a slot sunk into the window
 local PILL = CREAM:Lerp(Colors.Ink, 0.3) -- the switch's well
 local WINDOW = ColorSequence.new(Color3.new(1, 1, 1), Color3.new(0.92, 0.92, 0.92)) -- lit from the top
 local WIDTH = 520 -- design size; a UIScale fits it to the screen
+local MARGIN = 24 -- real px kept free, both sides together
 local TOP = 34 -- the tabs' lower half and a gap: the tag and tabs sit on the top edge
 local ROW = 50
 local GAP = 3
@@ -60,7 +61,7 @@ end
 -- How far a window that tall shrinks to fit `screen`, with `room` px beside it. Room for the tag and tabs above (25)
 -- and the shadow below (7), plus a little air; never below 0.4, so a zero-sized screen at Play start can't hide it.
 function SettingsPanel.scale(screen: Vector2, height: number, room: number): number
-	return math.clamp(math.min((screen.X - 24) / (WIDTH + room), (screen.Y - 38) / height), 0.4, 1)
+	return math.clamp(math.min((screen.X - MARGIN) / (WIDTH + room), (screen.Y - 38) / height), 0.4, 1)
 end
 
 export type Panel = {
@@ -352,7 +353,7 @@ function SettingsPanel.new(
 		local room = 0
 		if back.Visible then
 			-- What the window alone leaves beside it.
-			local free = (parent.AbsoluteSize.X - 24) / SettingsPanel.scale(parent.AbsoluteSize, height, 0) - WIDTH
+			local free = (parent.AbsoluteSize.X - MARGIN) / SettingsPanel.scale(parent.AbsoluteSize, height, 0) - WIDTH
 			local width = math.clamp(math.floor(free) - BACK_AIR, BACK_MIN, BACK)
 			back.Size = UDim2.fromOffset(width, BACK)
 			room = width + BACK_AIR

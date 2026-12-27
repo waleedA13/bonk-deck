@@ -37,7 +37,7 @@ describe("SettingsPanel", function()
 	end)
 
 	it("keeps its rows at least 44 px tall in a match too, with BACK TO MENU beside it", function()
-		for _, size in { PHONE, Vector2.new(568, 320) } do
+		for _, size in { PHONE, Vector2.new(568, 320), Vector2.new(640, 302) } do
 			local gui, panel, back = inMatch(size)
 			local window = panel.frame:FindFirstChild("Window", true) :: Frame
 			local scale = window.AbsoluteSize.X / panel.frame.Size.X.Offset
