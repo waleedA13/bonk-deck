@@ -94,7 +94,7 @@ local function rig(name: string, offset: Vector3): Model
 end
 
 -- An anchored wall across the -Z lane at BASE + offset.
-local function wall(offset: Vector3)
+local function wall(offset: Vector3): Part
 	local part = Instance.new("Part")
 	part.Name = "TestWall"
 	part.Anchored = true
@@ -102,6 +102,7 @@ local function wall(offset: Vector3)
 	part.Position = BASE + offset
 	part.Parent = workspace
 	table.insert(models, part)
+	return part
 end
 
 -- An anchored block of `size` centred at BASE + offset (cover, walls with edges).
@@ -1946,6 +1947,36 @@ describe("CombatService: what every client is told about a shot (#309)", functio
 		expect(#landed).toBe(0)
 	end)
 
+	-- What clients are told about a shot at a wall with this name and transparency, which has to stop it either way. Its
+	-- face is `studs` in front of the shooter's middle.
+	local function stopAt(name: string, transparency: number, studs: number): string
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local _, behind = combatant("Behind", Vector3.new(0, 0, -30), t)
+		local part = wall(Vector3.new(0, 0, -studs - 0.5))
+		part.Name, part.Transparency = name, transparency
+		local muzzle = Vector3.new(0, 0, -math.min(studs - 0.05, 2))
+		local result = resolve(shooter, fire(1, muzzle, Vector3.new(0, 0, -1), t), t)
+		local shot = fired[1]
+		expect(result.kind).toBe("Wall")
+		expect(healthOf(behind)).toBe(100)
+		expect((shot.endPosition - shot.origin).Magnitude < studs).toBe(true)
+		return `{shot.hit}, normal {shot.normal ~= nil}`
+	end
+
+	it("sends a shot stopped by a map's unseen barrier without a wall, so nobody draws a puff in mid-air", function()
+		expect(stopAt("Barrier_S", 1, 14.5)).toBe("None, normal false")
+	end)
+
+	it("does so too for a barrier nearer than the shot is wide, which only its middle ray meets", function()
+		expect(STARTER.projectileRadius).toBeGreaterThan(0.2)
+		expect(stopAt("Barrier_S", 1, 0.2)).toBe("None, normal false")
+	end)
+
+	it("keeps the wall for an invisible box under a visible model, like the cafeteria's shell walls", function()
+		expect(stopAt("Wall_East", 1, 14.5)).toBe("Wall, normal true")
+	end)
+
 	it("sends the weapon's full range for a shot that meets nothing", function()
 		local t = freshTime()
 		local shooter = combatant("Shooter", Vector3.zero, t)
@@ -2064,6 +2095,17 @@ describe("CombatService: shots that turn off walls (#206)", function()
 			expect(shoot(1, t).targetId).toBe(target.UserId)
 		end)
 	end
+
+	it("ends at a map's unseen barrier instead of turning in mid-air", function()
+		local t = freshTime()
+		local barrier = wall(Vector3.new(0, 0, -15))
+		barrier.Name = "Barrier_N"
+		barrier.Transparency = 1
+		combatant("Target", Vector3.new(0, 0, 20), t)
+		expect(shoot(1, t).kind).toBe("Wall")
+		expect(fired[1].hit).toBe("None")
+		expect(fired[1].bounces).toBe(nil)
+	end)
 
 	it("does the damage of where it lands, not of how far it flew", function()
 		local t = freshTime()

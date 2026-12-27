@@ -78,6 +78,7 @@ local MovementEvidence = require(script.Parent.Parent.Movement.MovementEvidence)
 local BananaPeels = require(script.Parent.Parent.Movement.BananaPeels)
 local DodgeRules = require(ReplicatedStorage.Shared.Weapons.DodgeRules)
 local ProjectileMath = require(ReplicatedStorage.Shared.Weapons.ProjectileMath)
+local UnseenBarrier = require(ReplicatedStorage.Shared.Weapons.UnseenBarrier)
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 
 -- What the service reads from a Player. Real Players fit; specs pass stand-ins.
@@ -211,7 +212,7 @@ end
 
 -- Casts the world (no characters) from `from` along `displacement`, as a sphere of `radius` (a ray when 0).
 -- Returns where the cast's centre is when it first touches something, the normal of what it touched and the point it
--- touched there, or nil.
+-- touched there (nil for a map's unseen barrier), or nil.
 -- A sphere cast skips any part the sphere already touches where it starts (a shooter pressed against a wall is
 -- closer to it than the projectile's radius), so a sphere cast also casts the ray down its middle and keeps the
 -- nearer hit: a ray that starts outside a wall always meets its face.
@@ -223,10 +224,11 @@ local function castWorld(from: Vector3, displacement: Vector3, radius: number): 
 	local ray = workspace:Raycast(from, displacement, worldParams)
 	local sphere = if radius > 0 then workspace:Spherecast(from, radius, displacement, worldParams) else nil
 	if sphere and (not ray or sphere.Distance < ray.Distance) then
-		return from + displacement * (sphere.Distance / length), sphere.Normal, sphere.Position
+		local mark = if UnseenBarrier.is(sphere.Instance) then nil else sphere.Position
+		return from + displacement * (sphere.Distance / length), sphere.Normal, mark
 	end
 	if ray then
-		return ray.Position, ray.Normal, ray.Position
+		return ray.Position, ray.Normal, if UnseenBarrier.is(ray.Instance) then nil else ray.Position
 	end
 	return nil, nil, nil
 end
@@ -1050,8 +1052,8 @@ function CombatService.request(
 		origin = muzzle,
 		direction = direction,
 		endPosition = met.position,
-		hit = if met.kind == "Target" then "Player" elseif met.kind == "Wall" then "Wall" else "None",
-		normal = met.normal,
+		hit = if met.kind == "Target" then "Player" elseif met.mark then "Wall" else "None",
+		normal = if met.mark then met.normal else nil,
 		startedAt = startedAt,
 		boosted = if boosted then true else nil,
 		bounces = met.bounces,

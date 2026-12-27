@@ -175,6 +175,20 @@ describe("ProjectileSim.trace", function()
 		expect(result.normal).toBe(TOWARDS)
 	end)
 
+	it("passes on the point on the wall, and that there is none on an unseen barrier", function()
+		local at, mark = Vector3.new(0, 0, -9.5), Vector3.new(0, 0, -10)
+		local seen = ProjectileSim.trace(shot(), function()
+			return at, TOWARDS, mark
+		end, {})
+		expect(seen.mark).toBe(mark)
+		local unseen = ProjectileSim.trace(shot(), function()
+			return at, TOWARDS, nil
+		end, {})
+		expect(unseen.kind).toBe("Wall")
+		expect(unseen.position).toBe(at)
+		expect(unseen.mark).toBe(nil)
+	end)
+
 	it("casts the whole line once, with the projectile's own radius", function()
 		local casts = {}
 		local function spy(from: Vector3, displacement: Vector3, radius: number): (Vector3?, Vector3?)
