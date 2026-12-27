@@ -584,7 +584,8 @@ function CardIcons.start()
 	table.insert(s.connections, Remotes.CardPlayed.OnClientEvent:Connect(CardIcons.onCardPicked)) -- the same payload
 	table.insert(s.connections, Remotes.LeaderChanged.OnClientEvent:Connect(CardIcons.onLeaderChanged))
 	-- Someone who joins while there is a Leader gets the name before the game's font: it measures too narrow in the
-	-- stand-in one and is cut ("Play..."). GetTextBoundsAsync returns once the font is in; PreloadAsync doesn't wait.
+	-- stand-in one and is cut ("Play..."). GetTextBoundsAsync returns once the font is in (PreloadAsync on a label
+	-- returned at once in Studio).
 	task.spawn(function()
 		local params = Instance.new("GetTextBoundsParams")
 		params.Text, params.Font, params.Size, params.Width = "A", UiStyle.Font, UiStyle.MinText, 100
