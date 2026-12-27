@@ -77,6 +77,18 @@ describe("DodgePips on screen", function()
 		expect(tint(holder, 2)).toEqual(DodgePips.tint(1))
 	end)
 
+	it("rests once the charge is due, though the server never says so (you left the match)", function()
+		player:SetAttribute("DodgeCharges", 1)
+		player:SetAttribute("DodgeRechargeAt", Workspace:GetServerTimeNow() + 0.1)
+		local holder = DodgePips.new(folder, player)
+		task.wait(0.3)
+		local gradient = holder:FindFirstChildWhichIsA("UIGradient", true) :: UIGradient
+		local mine = ColorSequence.new(Color3.new(1, 0, 1))
+		gradient.Color = mine
+		task.wait(0.1)
+		expect(gradient.Color).toEqual(mine) -- nothing draws over it any more
+	end)
+
 	it("takes no taps, so the button under it still works", function()
 		local holder = DodgePips.new(folder, player)
 		expect(holder.Active).toBe(false)

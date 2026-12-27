@@ -64,9 +64,19 @@ function HitSide.angle(camera: CFrame, source: Vector3): number?
 	return math.atan2(offset:Dot(right), offset:Dot(Vector3.new(right.Z, 0, -right.X)))
 end
 
+function HitSide.hasCutout(_view: Vector2, _glass: Vector2): boolean
+	return false
+end
+
 -- Its middle and its size on this screen, while it is drawn `pop` times that size. `cutout`: the phone has one, in the
 -- middle of its left or right glass.
-function HitSide.place(angle: number, screen: Vector2, pop: number, cutout: boolean): (Vector2, Vector2)
+function HitSide.place(
+	angle: number,
+	screen: Vector2,
+	pop: number,
+	cutout: boolean,
+	_was: boolean?
+): (Vector2, Vector2, boolean)
 	local phone = screen.Y < HeadshotFx.SHORT_SCREEN
 	local width = screen.Y * (if phone then HitSide.PHONE_WIDTH else HitSide.WIDTH)
 	local size = Vector2.new(width, width / 2)
@@ -93,10 +103,10 @@ function HitSide.place(angle: number, screen: Vector2, pop: number, cutout: bool
 			if not cutout then
 				y = math.min(HitSide.UNDER + up, screen.Y - HitSide.CLEAR - under)
 			end
-			return Vector2.new(screen.X / 2 + wide * math.sign(way.X), y), size
+			return Vector2.new(screen.X / 2 + wide * math.sign(way.X), y), size, true
 		end
 	end
-	return screen / 2 + way * reach, size
+	return screen / 2 + way * reach, size, false
 end
 
 type Mark = { image: ImageLabel, pop: UIScale, source: Vector3, at: number }

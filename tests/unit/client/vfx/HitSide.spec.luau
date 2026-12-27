@@ -17,6 +17,17 @@ local beforeEach = JestGlobals.beforeEach
 local ME = 1
 local CAMERA = CFrame.new(10, 5, 10) -- looks along -Z
 
+-- Halves of its width and height: the point, the two ends, then the wing tips and shoulders of the drawing (hit_art.py).
+local POINTS = {
+	Vector3.new(0, -1),
+	Vector3.new(-1, 1),
+	Vector3.new(1, 1),
+	Vector3.new(-0.9, 0.16),
+	Vector3.new(0.9, 0.16),
+	Vector3.new(-0.7, -0.24),
+	Vector3.new(0.7, -0.24),
+}
+
 local function hit(extra: { [string]: any }): any
 	local payload: { [string]: any } = { attacker = 2, victim = ME, from = Vector3.new(0, 5, 0) }
 	for key, value in extra do
@@ -93,8 +104,8 @@ describe("HitSide.place", function()
 					if out.Magnitude - HitSide.INNER * size.X * pop < CalloutRules.CROSSHAIR_CLEAR then
 						error(`{turn} degrees on {screen}: on the crosshair`)
 					end
-					for x = -1, 1 do -- its point and its two ends
-						local corner = Vector3.new(x * size.X, if x == 0 then -size.Y else size.Y, 0) * pop / 2
+					for _, point in POINTS do
+						local corner = point * Vector3.new(size.X, size.Y, 0) * pop / 2
 						local turned = CFrame.Angles(0, 0, math.rad(turn)) * corner
 						local px, py = at.X + turned.X, at.Y + turned.Y
 						if px < 3 or py < 3 or px > screen.X - 3 or py > screen.Y - 3 then
@@ -129,9 +140,29 @@ describe("HitSide.place", function()
 	it("keeps a hit from the left under the health bar on a phone without a cutout", function()
 		for _, screen in { Vector2.new(568, 320), Vector2.new(667, 375) } do
 			local at, size = HitSide.place(math.rad(-90), screen, 1, false)
-			expect(at.Y - size.X / 2 >= HitSide.UNDER - 1).toBe(true)
+			expect(at.Y - size.X / 2 >= 208).toBe(true) -- the shield number ends at 209 px (Studio, 568 x 320)
 			expect(at.X < 0.1 * screen.X).toBe(true)
 		end
+	end)
+
+	it("does not flicker between two places while you turn a little", function()
+		for _, screen in { Vector2.new(799, 359), Vector2.new(568, 320) } do
+			local cutout = screen.X == 799
+			local turn, side = -90, true
+			while side do
+				turn -= 0.5
+				side = select(3, HitSide.place(math.rad(turn), screen, 1, cutout)) :: any
+			end
+			local before = HitSide.place(math.rad(turn + 0.5), screen, 1, cutout, true)
+			local after = HitSide.place(math.rad(turn), screen, 1, cutout, true)
+			expect((after - before).Magnitude < 10).toBe(true) -- it was at the side, so it stays there
+			expect(select(3, HitSide.place(math.rad(turn - 20), screen, 1, cutout, true))).toBe(false)
+		end
+	end)
+
+	it("knows a cutout by the camera's view, which leaves it out of the glass", function()
+		expect(HitSide.hasCutout(Vector2.new(705, 338), Vector2.new(799, 359))).toBe(true) -- Galaxy A06
+		expect(HitSide.hasCutout(Vector2.new(568, 298), Vector2.new(568, 320))).toBe(false)
 	end)
 end)
 
