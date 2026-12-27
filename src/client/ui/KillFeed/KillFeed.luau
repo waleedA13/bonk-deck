@@ -3,7 +3,7 @@
 -- top, "attacker [weapon] victim"; lines with the local player get a yellow outline. Rules in KillFeedModel (spec).
 -- Redrawn only when a line comes or goes (a Knockout, or prune once a second) or the screen changes size, never per
 -- frame.
--- Weapon icons are drawn from frames until #10's art exists; the launcher's is a picture (KillFeed.Images).
+-- A gun is its real model (WeaponPicture), the launcher a picture (KillFeed.Images), anything else a badge of frames.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -13,6 +13,7 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local Fighters = require(script.Parent.Parent.Parent.Fighters)
 local UiKit = require(script.Parent.Parent.UiKit)
+local WeaponPicture = require(script.Parent.Parent.WeaponPicture)
 local KillFeedModel = require(script.Parent.KillFeedModel)
 
 local KillFeed = {}
@@ -28,7 +29,7 @@ local ICON_COLORS = table.freeze({
 	Storm = Colors.Danger,
 })
 -- Uploaded icon art by icon kind (#157: launcher_killfeed_icon.png, vault note for I-157). A kind that isn't here gets
--- the badge drawn from frames below.
+-- its model, or without one the badge drawn from frames below.
 KillFeed.Images = {
 	FoodLauncher = "rbxassetid://76120731644584",
 }
@@ -100,6 +101,12 @@ function KillFeed.icon(parent: Instance, kind: string)
 		holder.Parent = parent
 		return
 	end
+	local gun = WeaponPicture.new(kind, holder)
+	if gun.CurrentCamera then
+		holder.Parent = parent
+		return
+	end
+	gun:Destroy() -- no model by that name
 	local body = Instance.new("Frame")
 	body.Name = "Body"
 	body.AnchorPoint = Vector2.new(0.5, 0.5)

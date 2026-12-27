@@ -12,7 +12,8 @@ KillFeedModel.LINE_SECONDS = 5
 
 -- Weapons with their own icon (ids from the weapon config, #4; FoodLauncher is Config.FoodLauncher.WeaponId, #157).
 -- Anything else draws the plain icon.
-local WEAPON_ICONS = table.freeze({ ChickenBlaster = true, NoodleSniper = true, FoodLauncher = true })
+local WEAPON_ICONS =
+	table.freeze({ StarterPistol = true, ChickenBlaster = true, NoodleSniper = true, FoodLauncher = true })
 
 export type Line = {
 	victim: number,
