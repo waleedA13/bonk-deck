@@ -172,7 +172,53 @@ describe("CombatFx event to effect", function()
 		expect(offset.Unit:Dot(Vector3.new(0, 0, -1)) > 0.99).toBe(true) -- same direction as the real hit
 	end)
 
-	it("adds the heavy anime burst (star, shock ring, streaks) on top of the hit for a heavy hit (#23)", function()
+	it("flashes a hit and a shot with our own flat splat, never the engine's soft glow (#311)", function()
+		for _, name in { "Hit", "Muzzle" } do
+			local flash = nil
+			for _, burst in CombatFx.Recipes[name].bursts do
+				flash = if burst.name == "Flash" then burst else flash
+			end
+			local splat = flash :: any
+			expect(splat.image).toBe("Splat")
+			expect(splat.count).toBe(1)
+			expect(splat.imageProps.FlipbookLayout).toBe(Enum.ParticleFlipbookLayout.Grid4x4)
+			expect(splat.imageProps.FlipbookMode).toBe(Enum.ParticleFlipbookMode.OneShot)
+			expect(splat.props.LightEmission or 0).toBe(0)
+			expect(splat.props.Rotation.Min >= -6 and splat.props.Rotation.Max <= 6).toBe(true) -- off the face
+		end
+	end)
+
+	it("gives every burst a picture of ours or a named one, so none falls back to the engine's sparkle", function()
+		for name, recipe in CombatFx.Recipes do
+			for _, burst in recipe.bursts do
+				local id = if burst.image then CombatFx.Images[burst.image] else nil
+				local texture = if id and id ~= "" then id else burst.props.Texture
+				if texture == nil or string.find(texture, "sparkles_main", 1, true) then
+					error(`{name}.{burst.name} draws the engine's sparkle`)
+				end
+			end
+		end
+	end)
+
+	it("holds the splat to its share of the view near the camera, and draws it full size far off", function()
+		local function share(studs: number, heavy: boolean?): number
+			CombatFx.reset()
+			CombatFx.playHit(hit(ME, OTHER, Vector3.new(0, 0, -studs)), ME, Vector3.zero, heavy, nil, nil, 70)
+			local widest = 0
+			for _, point in (CombatFx.lastRig("Hit") :: any).emitters.Flash.Size.Keypoints do
+				widest = math.max(widest, 2 * point.Value) -- a particle's Size is half its width
+			end
+			return widest / (2 * studs * math.tan(math.rad(35)))
+		end
+		for _, studs in { 3, 12, 35 } do
+			expect(share(studs) <= CombatFx.VIEW_MAX + 1e-3).toBe(true)
+			expect(share(studs, true) > 1.2 * share(studs)).toBe(true) -- a heavy hit is the bigger one everywhere
+			expect(share(studs, true) < 0.2).toBe(true)
+		end
+		expect(share(35) > 0.06).toBe(true) -- 20 px on a Galaxy A06
+	end)
+
+	it("adds the heavy anime burst (shock ring, streaks) on top of the hit for a heavy hit (#23)", function()
 		CombatFx.reset()
 		local position = Vector3.new(2, 4, 6)
 		expect(CombatFx.playHit(hit(ME, OTHER, position), ME, nil, true)).toBe(true)
@@ -185,7 +231,7 @@ describe("CombatFx event to effect", function()
 	end)
 
 	it(
-		"shoots bold lines out on a heavy hit, but keeps them still under Reduce Motion: only the star and ring",
+		"shoots bold lines out on a heavy hit, but keeps them still under Reduce Motion: only the splat and ring",
 		function()
 			CombatFx.reset()
 			CombatFx.playHit(hit(ME, OTHER, Vector3.zero), ME, nil, true)
@@ -218,25 +264,27 @@ describe("CombatFx event to effect", function()
 		end
 	)
 
-	it("draws the heavy burst's star and ring with built-in sprites until the drawn textures are uploaded", function()
-		local textures = {}
+	it("draws the heavy burst's ring with a built-in sprite until the drawn texture is uploaded", function()
+		expect(CombatFx.Images.Ring).toBe("")
 		for _, burst in CombatFx.Recipes.HitHeavy.bursts do
-			textures[burst.name] = burst.props.Texture
+			if burst.name == "Ring" then
+				expect(string.sub(burst.props.Texture, 1, 9)).toBe("rbxasset:")
+			end
 		end
-		expect(string.sub(textures.Star, 1, 9)).toBe("rbxasset:")
-		expect(string.sub(textures.Ring, 1, 9)).toBe("rbxasset:")
 	end)
 
-	it("uses an uploaded texture id in place of the built-in sprite, with the star's flipbook", function()
+	it("uses an uploaded picture's flipbook only once it is there", function()
+		local before = CombatFx.Images.Splat
+		for _, id in { "rbxassetid://1", "" } do
+			CombatFx.reset()
+			CombatFx.Images.Splat = id
+			CombatFx.playHit(hit(ME, OTHER, Vector3.zero), ME, nil)
+			local flash = (CombatFx.lastRig("Hit") :: any).emitters.Flash
+			expect(flash.Texture == id).toBe(id ~= "")
+			expect(flash.FlipbookLayout == Enum.ParticleFlipbookLayout.Grid4x4).toBe(id ~= "")
+		end
+		CombatFx.Images.Splat = before
 		CombatFx.reset()
-		CombatFx.Images.Star = "rbxassetid://1"
-		CombatFx.playHit(hit(ME, OTHER, Vector3.zero), ME, nil, true)
-		local star = (CombatFx.lastRig("HitHeavy") :: any).emitters.Star
-		CombatFx.Images.Star = ""
-		CombatFx.reset()
-		expect(star.Texture).toBe("rbxassetid://1")
-		expect(star.FlipbookLayout).toBe(Enum.ParticleFlipbookLayout.Grid2x2)
-		expect(star.Lifetime.Max <= CombatFx.Recipes.HitHeavy.life).toBe(true)
 	end)
 
 	it("puts the headshot sparks where it is told, fanned out toward whoever watches (#115)", function()
@@ -525,7 +573,7 @@ describe("CombatFx recipes", function()
 		local pieces = 0
 		for _, recipe in { CombatFx.Recipes.Hit, CombatFx.Recipes.HitHeavy } do
 			for _, burst in recipe.bursts do
-				if not table.find({ "Flash", "Foam", "Star", "Ring" }, burst.name) then
+				if not table.find({ "Flash", "Foam", "Ring" }, burst.name) then
 					expect(burst.image).toBe("HeadStar")
 					expect(burst.colors).never.toContain(UiStyle.Colors.Ink) -- a dark speck reads as dirt
 					pieces += burst.count
