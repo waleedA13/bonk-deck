@@ -4,6 +4,8 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local CardBarModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.CardBar.CardBarModel)
+local HudModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.HudModel)
 local BuffRow = require(StarterPlayer.StarterPlayerScripts.Client.vfx.BuffRow)
 
 local describe = JestGlobals.describe
@@ -23,6 +25,21 @@ describe("BuffRow.spot", function()
 		local spot = BuffRow.spot(SCREEN, Vector2.new(12, 120), Vector2.new(190, 48))
 		expect(spot.position).toEqual(Vector2.new(12, 120 + 48 + BuffRow.GAP))
 		expect(spot.anchor).toEqual(Vector2.zero)
+	end)
+
+	it("stays clear of the played cards, the hand and the thumbstick with hands on (#109)", function()
+		for _, screen in { Vector2.new(568, 262), Vector2.new(705, 280), Vector2.new(748, 332) } do
+			local spot = BuffRow.spot(screen, Vector2.new(6, 6), Vector2.new(225, 32), true)
+			local _, _, hand = CardBarModel.layout(CardBarModel.MAX_SHOWN + 1, 1, screen)
+			expect(spot.position.Y).toBeGreaterThanOrEqual(hand.position.Y + hand.size.Y)
+			expect(spot.position.X).toBeGreaterThan(103) -- Roblox's stick ring ends there
+			expect(spot.anchor).toEqual(Vector2.zero)
+		end
+		local tablet = Vector2.new(1024, 710)
+		local spot = BuffRow.spot(tablet, Vector2.new(8, 8), Vector2.new(227, 41), true)
+		expect(spot.position.Y).toBeGreaterThan(HudModel.playedBottom(tablet))
+		local pc = BuffRow.spot(SCREEN, Vector2.new(12, 660), Vector2.new(190, 48), true)
+		expect(pc.position).toEqual(Vector2.new(12, 660 - BuffRow.GAP)) -- on the bar, as without hands
 	end)
 
 	it("goes bottom-left when there is no HUD", function()

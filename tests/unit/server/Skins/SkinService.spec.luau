@@ -69,6 +69,7 @@ type Setup = {
 	delayFor: { [Player]: number }, -- one player's load takes this long instead (a hung load)
 	loadError: { message: string? },
 	left: { [Player]: boolean },
+	headOffsets: { [Player]: number }, -- the HeadOffset attribute of the body each player loaded with
 	kept: { [Player]: boolean }, -- whether the copy the load started with was still in StarterPlayer at its end
 }
 
@@ -108,6 +109,7 @@ local function setup(options: Options?): Setup
 		delayFor = {},
 		loadError = { message = nil },
 		left = {},
+		headOffsets = {},
 		kept = {},
 	} :: Setup
 	s.service = SkinService.new({
@@ -123,6 +125,7 @@ local function setup(options: Options?): Setup
 				end
 			end
 			local name = if found then found:GetAttribute("SkinIdForSpec") :: string? else nil
+			s.headOffsets[player] = if found then found:GetAttribute("HeadOffset") :: any else nil
 			table.insert(s.loads, {
 				player = player,
 				starter = name,
@@ -286,6 +289,17 @@ describe("SkinService.loadCharacter", function()
 		expect(s.loads).toEqual({ { player = player, starter = "CapyBaraBa", isClone = true, count = 1 } })
 		expect(s.starter:FindFirstChild("StarterCharacter")).toBe(nil)
 		expect(s.folder:FindFirstChild("CapyBaraBa")).never.toBe(nil) -- the folder keeps its model
+	end)
+
+	it("spawns the body with its skin's measured head height, for combat's head zone (#307)", function()
+		local low = skinModel("CapyBaraBa")
+		local head = low:FindFirstChild("Head") :: BasePart
+		head.Position = Vector3.new(0, 0.75, 0)
+		low:SetAttribute("HeadOffset", 9) -- a leftover in the place is measured over
+		local s = setup({ models = { skinModel("SirYapsalot"), low } })
+		local player = joined(s, 1, "CapyBaraBa")
+		s.service:loadCharacter(player)
+		expect(s.headOffsets[player]).toBeCloseTo(0.75, 5)
 	end)
 
 	it("spawns a saved Avatar, and a player not loaded yet, in the DefaultSkin: no own avatar in a match", function()
