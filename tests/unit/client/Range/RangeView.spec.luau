@@ -26,6 +26,8 @@ local SCREENS = {
 	{ name = "iPhone 17 Pro", size = Vector2.new(750, 381), crosshair = 180.5 },
 	{ name = "iPad 1024x768", size = Vector2.new(1024, 768), crosshair = 384 },
 	{ name = "iPad 1180x820", size = Vector2.new(1180, 820), crosshair = 410 },
+	{ name = "iPad 1366x1024", size = Vector2.new(1366, 1024), crosshair = 512 },
+	{ name = "iPad 1376x1032", size = Vector2.new(1376, 1032), crosshair = 516 },
 }
 
 -- Where `object`, a child of the view's root, is on the screen. By hand: nothing is drawn in a spec.
