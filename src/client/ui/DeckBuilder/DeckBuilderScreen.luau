@@ -98,7 +98,8 @@ local HOLD_WAIT = 0.35 -- s a finger stays down before a tap is a hold
 -- Real px at the smallest text: "(PLASTIC)", the longest word in most card names, and the three that are longer.
 local LONGEST_WORD = 59
 local WIDER_WORDS: { [string]: number } = { OPTIONAL = 61, UNDERDOG = 66, CHARACTER = 73 }
-local PHONE_TEXT = 11 -- a name's smallest text on a phone: a whole word this small beats one broken in two at 14
+-- A name's and an effect's smallest text on a phone: a whole word this small beats one broken or cut off at 14.
+local PHONE_TEXT = 11
 
 -- Rows of cards on a page.
 local function rowsOf(compact: boolean): number
@@ -329,6 +330,10 @@ function DeckBuilderScreen.showInfo(screen: Screen, cardId: string?)
 	effect.Text = card.effect or ""
 	effect.Position = UDim2.fromScale(0.025, 0.04)
 	effect.Size = UDim2.fromScale(0.95, 0.92)
+	local limit = effect:FindFirstChildOfClass("UITextSizeConstraint")
+	if limit and screen.compact then
+		limit.MinTextSize = PHONE_TEXT
+	end
 	screen.info = face
 end
 
