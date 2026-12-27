@@ -2053,12 +2053,15 @@ describe("CombatService: shots that turn off walls (#206)", function()
 		expect(fired[2].bounces).toBe(nil)
 	end)
 
-	it("turns at once off a wall right in front of the shooter", function()
-		local t = freshTime()
-		wall(Vector3.new(0, 0, -1.5)) -- its face is 1 stud from the chest
-		local target = combatant("Target", Vector3.new(0, 0, 20), t)
-		expect(shoot(1, t).targetId).toBe(target.UserId)
-	end)
+	-- 0.3 studs is less than the shot's radius: its sphere cast skips the wall, and only the ray down its middle meets it.
+	for _, studs in { 1, 0.3 } do
+		it(`turns at once off a wall {studs} studs in front of the shooter's chest`, function()
+			local t = freshTime()
+			wall(Vector3.new(0, 0, -studs - 0.5))
+			local target = combatant("Target", Vector3.new(0, 0, 20), t)
+			expect(shoot(1, t).targetId).toBe(target.UserId)
+		end)
+	end
 
 	it("does the damage of where it lands, not of how far it flew", function()
 		local t = freshTime()

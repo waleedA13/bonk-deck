@@ -62,7 +62,7 @@ export type ShotFiredPayload = {
 	-- #12: true on the shot that emptied its magazine when that weapon's last shot does extra damage (the Noodle
 	-- Sniper's 2x last noodle), so every client can draw it bigger. nil otherwise.
 	boosted: boolean?,
-	-- #206: its turns off walls, in order; nil for a shot that flew straight. Clients draw these and never look for a
+	-- #206: its turns off walls, in order; nil for a shot that flew straight. Clients must draw these, not look for a
 	-- wall themselves: they could find another one.
 	bounces: { ShotBounce }?,
 }
