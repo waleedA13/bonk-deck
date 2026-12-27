@@ -44,6 +44,7 @@ local logs: { string } = {}
 local levels: { [number]: { [string]: number } } = {} -- each human's card levels (#107); bots have none
 
 local handsOn = false -- #105
+local ownPicks: { number } = {} -- #331: who the analytics were told picked a card
 
 local function use(pool: { Cards.Card })
 	DraftService.use({
@@ -82,6 +83,9 @@ local function use(pool: { Cards.Card })
 		end,
 		handsOn = function()
 			return handsOn
+		end,
+		countPick = function(id)
+			table.insert(ownPicks, id)
 		end,
 	})
 end
@@ -138,6 +142,7 @@ beforeEach(function()
 	table.clear(builds)
 	table.clear(refreshed)
 	table.clear(logs)
+	table.clear(ownPicks)
 	table.clear(levels)
 	use({ THICC, MAG, HANDS })
 end)
@@ -314,6 +319,16 @@ describe("DraftService close", function()
 			expect(LeaderCurses.state(150).target).toBeNil()
 		end
 	)
+
+	it("tells the analytics about a player's own pick, never an automatic one or a bot's (#331)", function()
+		use({ THICC })
+		draft()
+		DraftService.pick(1, "ThiccSkin")
+		DraftService.pick(BOT, "ThiccSkin")
+		expect(ownPicks).toEqual({ 1 })
+		DraftService.phase("Round", snap("Round", { round = 2 })) -- 2 and 3 let the timer run out
+		expect(ownPicks).toEqual({ 1 })
+	end)
 
 	it("shows and builds nothing more when the match ends during a draft", function()
 		use({ THICC })

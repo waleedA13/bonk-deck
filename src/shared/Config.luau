@@ -15,6 +15,7 @@ local Config = table.freeze({
 	Round = table.freeze({
 		RoundSeconds = 60, -- a round lasts up to this long; last player standing wins it
 		StormStartSeconds = 35, -- seconds into the round when the Brainrot Storm starts shrinking
+		BotsOnlySeconds = 10, -- PLACEHOLDER (#332): once no player is standing, the round skips to its last this many seconds
 		IntermissionSeconds = 15, -- PLACEHOLDER (#13): the lobby countdown before round 1, once enough players are in
 		MatchEndSeconds = 10, -- PLACEHOLDER (#13): the match end screen before the next intermission (#25 draws it)
 		IntermissionRespawnSeconds = 3, -- PLACEHOLDER (#13): respawn delay when knocked out outside a round
@@ -116,7 +117,8 @@ local Config = table.freeze({
 	}),
 
 	-- Earned card packs and card levels (#107; design: vault Ideas/Bonk Deck Hands, Decks and Character Cards.md).
-	-- Packs come only from levelling up: never sold, and no Robux product, pass or boost touches packs, cards or XP.
+	-- Packs come only from playing (each level, and an account's first paid match, #330): never sold, and no Robux
+	-- product, pass or boost touches packs, cards or XP.
 	-- The client reads RarityOdds through shared/Cards/PackOdds to show the same odds the server rolls.
 	Packs = table.freeze({
 		-- PLACEHOLDER for #26: each rarity's share of a pack slot, the GDD's pack odds (vault Ideas/Bonk Deck GDD.md,
