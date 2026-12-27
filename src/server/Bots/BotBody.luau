@@ -80,9 +80,9 @@ type Body = {
 
 local bodies: { [number]: Body } = {}
 
--- Combat attributes that clients draw on other people's characters (#205, #207). On a player they are on the Player;
--- a bot has none, so they go on its model.
-local MODEL_SIGNALS: { [string]: boolean } = { Healing = true, UnderdogBonus = true }
+-- Combat attributes that clients draw on other people's characters (#138, #205, #207). On a player they are on the
+-- Player; a bot has none, so they go on its model.
+local MODEL_SIGNALS: { [string]: boolean } = { Healing = true, Shield = true, UnderdogBonus = true }
 
 local template: Model? = nil
 local building = false

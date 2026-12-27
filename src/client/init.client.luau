@@ -28,7 +28,7 @@ require(script.ui.Draft.DraftPreview).start()
 require(script.ui.CardBar.HandClient).start(
 	Config.Hands.Enabled and not require(script.ui.Draft.DraftPreview).enabled()
 )
--- The next-map vote on the match end screen (#129), drawn from #128's events.
+-- The next-map vote after the awards (#129), drawn from #128's events.
 require(script.ui.MapVote.MapVoteController).start()
 
 -- Confetti knockouts and the spectator camera (#19), after CardIcons: its bar shows the watched player's cards.

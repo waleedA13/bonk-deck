@@ -58,9 +58,10 @@ describe("CardLevels.effect", function()
 		expect(streak.maxBonus).toBeCloseTo(0.324, 9)
 	end)
 
-	it("leaves whole air jumps, the banana spin and Curses as written at every level", function()
+	it("leaves whole air jumps, wall bounces, the banana spin and Curses as written at every level", function()
 		local fixed: { any } = {
 			{ kind = "jump", airJumps = 1 },
+			{ kind = "bounce", wallBounces = 1 },
 			{ kind = "onDodge", drop = "BananaPeel", spinSeconds = 1 },
 			{ kind = "curse", stat = "ReloadTime", mul = 1.5, uses = 2 },
 			{ kind = "weapon", weapon = "NoodleSniper" }, -- #177: a levelled weapon card is the same weapon
