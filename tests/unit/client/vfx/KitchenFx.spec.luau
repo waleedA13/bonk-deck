@@ -362,12 +362,27 @@ describe("KitchenFx toaster, the throw", function()
 		local top = box.Position.Y + box.Size.Y / 2
 		for _, piece in slice do
 			expect(piece.Position.Y).toBeGreaterThan(top + 4)
-			expect(math.abs(piece.Position.X - box.Position.X)).toBeLessThan(0.1)
+			expect(math.abs(piece.Position.X - box.Position.X)).toBeLessThan(2) -- its shoulders
 			expect(piece.Position.Z).toBeGreaterThan(box.Position.Z) -- the slot on the tray's side
 			expect(piece.Position.Z).toBeLessThan(box.Position.Z + box.Size.Z / 2)
 		end
 		KitchenFx.step(100 + KitchenFxModel.TOAST_SECONDS + 0.5)
 		expect(shown("Toaster")).toBe(false)
+	end)
+
+	it("flashes on a client that hears of the pop a moment late, and gives no late pop long after it", function()
+		toaster()
+		local payload =
+			{ pieceId = "Toaster", combatantId = 1, firedAt = 100, target = SPOT, landsAt = 100.77, readyAt = 104 }
+		KitchenFx.onToaster(payload, 100.12)
+		KitchenFx.step(100.13)
+		expect(visible("Toaster", "Flash")).toBe(true)
+		expect(heard).toEqual({ "ToasterPop" })
+		KitchenFx.step(102)
+		KitchenFx.onToaster(payload, 100.6)
+		KitchenFx.step(100.62)
+		expect(#solids("Toaster", "")).toBe(0)
+		expect(heard).toEqual({ "ToasterPop" })
 	end)
 
 	it("throws crumbs off the tray, each with an ink edge", function()

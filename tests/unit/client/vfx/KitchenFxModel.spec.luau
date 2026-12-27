@@ -137,7 +137,7 @@ describe("KitchenFxModel.toast", function()
 		expect(start).toBeCloseTo(0)
 		local top = KitchenFxModel.toast(KitchenFxModel.TOAST_SECONDS / 2) :: number
 		expect(top).toBeCloseTo(KitchenFxModel.TOAST_RISE)
-		expect(KitchenFxModel.toast(KitchenFxModel.TOAST_SECONDS)).toBe(nil)
+		expect((KitchenFxModel.toast(KitchenFxModel.TOAST_SECONDS))).toBe(nil)
 		local _, turned = KitchenFxModel.toast(KitchenFxModel.TOAST_SECONDS - 0.001)
 		expect(turned).toBeCloseTo(2 * math.pi, 1)
 	end)
