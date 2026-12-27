@@ -3,41 +3,13 @@
 -- only draws what this returns, and every client works out the same result from the same summary.
 -- Spec: tests/unit/client/ui/Awards/AwardRules.spec.luau
 
--- shortcut: these mirror the MatchSummary payload requested from the programmer on #25; move them to
--- shared/Types.luau when the server event lands.
-export type StatLine = {
-	id: number, -- CombatantId
-	name: string,
-	isBot: boolean,
-	left: boolean, -- left before MatchEnd: never gets an award or MVP
-	roundWins: number,
-	knockouts: number, -- knockouts they caused
-	knockedOut: number, -- times knocked out, any cause
-	selfOuts: number, -- storm or kill floor knockouts
-	cards: number,
-	shots: number,
-	hits: number,
-	dodges: number,
-}
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-export type Reward = {
-	xp: number,
-	brainCells: number,
-	won: boolean,
-	levelsGained: number,
-	level: number,
-	levelXp: number,
-	xpToNext: number,
-	brainCellsTotal: number,
-}
+local Types = require(ReplicatedStorage.Shared.Types)
 
-export type Summary = {
-	matchId: string,
-	winner: number?,
-	rounds: number,
-	players: { StatLine },
-	reward: Reward?, -- this player's; nil when nothing was paid
-}
+export type StatLine = Types.MatchStatLine
+export type Reward = Types.MatchReward
+export type Summary = Types.MatchSummaryPayload
 
 export type AwardId = "MostBonked" | "CardGoblin" | "BonkMachine" | "StormSnack" | "SprayAndPray" | "Slippery"
 
@@ -99,6 +71,9 @@ local AWARDS: { Def } = {
 }
 
 local AwardRules = {}
+
+AwardRules.SHOW_SECONDS = 6 -- the screen's whole time, agreed on #25; the map vote follows with its own 10
+AwardRules.LATE_SECONDS = 0.5 -- a summary this long after the awards started skips the show (AwardsMotion)
 
 -- Ranks `a` before `b`: higher stat, then more round wins, then a human over a bot, then the lower id.
 local function before(stat: (StatLine) -> number): (StatLine, StatLine) -> boolean
@@ -174,22 +149,33 @@ function AwardRules.compute(summary: Summary): Result
 	return { mvp = mvpOf(summary, present), awards = awards }
 end
 
--- The line under an award saying the stat behind it, short enough for one line on a small phone. `won`: the
--- player won the match.
-function AwardRules.statText(id: AwardId, value: number, won: boolean): string
+-- The word under an award's number, short enough for a tray on a small phone.
+function AwardRules.word(id: AwardId, value: number): string
 	local s = if value == 1 then "" else "s"
 	if id == "MostBonked" then
-		return `Knocked out {value}x`
+		return "knocked out"
 	elseif id == "CardGoblin" then
-		return if won then `{value} cards` else `{value} cards, still lost`
+		return `card{s}`
 	elseif id == "BonkMachine" then
-		return `{value} knockout{s}`
+		return `knockout{s}`
 	elseif id == "StormSnack" then
-		return `Storm or floor {value}x`
+		return `storm out{s}`
 	elseif id == "SprayAndPray" then
-		return `Missed {value} shots`
+		return "missed"
 	end
-	return `{value} dodge{s}`
+	return `dodge{s}`
+end
+
+-- "YOU" instead of the local player's own name: short, and readable without English. Other names stay whole (Roblox
+-- allows 20 characters), so the layout has to fit them.
+function AwardRules.nameOf(line: StatLine, localId: number): string
+	return if line.id == localId then "YOU" else line.name
+end
+
+-- Whether this player comes too late for the reveal. `endsAt`: server time the awards end, the same for everyone; 0
+-- for no countdown.
+function AwardRules.isLate(now: number, endsAt: number): boolean
+	return endsAt > 0 and now > endsAt - AwardRules.SHOW_SECONDS + AwardRules.LATE_SECONDS
 end
 
 -- The XP bar's fill, 0 to 1.
@@ -198,6 +184,14 @@ function AwardRules.xpFraction(levelXp: number, xpToNext: number): number
 		return 0
 	end
 	return math.clamp(count(levelXp) / xpToNext, 0, 1)
+end
+
+-- The same before this match's XP came in.
+-- shortcut: after a level up the old level's own need is not in the reward, so the new one's (one step more) stands
+-- in for it; send it along if the bar must start exactly right
+function AwardRules.xpFractionBefore(reward: Reward): number
+	local full = if reward.levelsGained > 0 then reward.xpToNext else 0
+	return AwardRules.xpFraction(math.max(0, full + reward.levelXp - reward.xp), reward.xpToNext)
 end
 
 return AwardRules

@@ -8,7 +8,7 @@
 --               then the weapon card's weapon; the Practice Range holds all three)
 --   NextWeapon  gamepad Y (cycles the held weapons)
 -- Touch (#18): add an InputBinding with its UIButton to Combat.Fire and Combat.Dodge (the plan's fire and dodge
--- buttons). The weapon bar's slots tap Weapon1 to Weapon3 (#82); #178 adds the touch swap button, which presses NextWeapon (Input/TouchControls).
+-- buttons). The sniper's touch aim button presses Scope (#313). The weapon bar's slots tap Weapon1 to Weapon3 (#82); #178 adds the touch swap button, which presses NextWeapon (Input/TouchControls).
 -- Semi-automatic weapons (#177, WeaponConfig `semiAuto`) fire once per press, except on touch where holding repeats:
 -- BlasterController reads this context's Fire action through FireGate.wantsShot.
 -- Typing in chat or any focused TextBox fires none of these (checked in Studio, #12): the keys arrive as

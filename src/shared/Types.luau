@@ -407,6 +407,9 @@ export type MatchSummaryPayload = {
 	rounds: number, -- rounds played
 	players: { MatchStatLine }, -- everyone who played a round, bots and leavers included, sorted by id
 	reward: MatchReward?, -- this player's own; nil when nothing was paid (or they joined after the match)
+	-- workspace:GetServerTimeNow() when the awards end: the map vote opens then, or MatchEnd ends if no vote follows.
+	-- nil: no awards are shown. Not sent yet, because the vote still opens with MatchEnd and the awards would cover it.
+	awardsEndAt: number?,
 }
 
 -- Skins (#182) ------------------------------------------------------------------------------------------------------

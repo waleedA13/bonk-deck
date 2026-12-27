@@ -140,3 +140,25 @@ describe("CardArt.apply", function()
 		expect(pictures(window)[1].Image).toBe("")
 	end)
 end)
+
+describe("CardArt.preload", function()
+	-- So a card that slams onto the screen (#138) never shows its blank window first
+	it("starts each card picture's load once", function()
+		local images = {}
+		for _, card in Cards.all() do
+			local picture = CardArt.picture(card.id, card)
+			if picture then
+				images[picture.image] = true
+			end
+		end
+		local count = 0
+		for _ in images do
+			count += 1
+		end
+		-- Zoomies and FastHands started loading in the apply tests above: they start again only if that load failed
+		local started = CardArt.preload()
+		expect(started).toBeGreaterThanOrEqual(count - 2)
+		expect(started).toBeLessThanOrEqual(count)
+		expect(CardArt.preload()).toBe(0)
+	end)
+end)

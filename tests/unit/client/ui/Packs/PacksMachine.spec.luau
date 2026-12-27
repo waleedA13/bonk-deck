@@ -63,4 +63,16 @@ describe("PacksMachine.draw", function()
 		expect(shape(false) > 1.5).toBe(true)
 		expect(math.abs(shape(true) - 1) < 1e-3).toBe(true)
 	end)
+
+	it("throws the torn-off strip away, but with reduced motion it is just gone", function()
+		local machine = PacksMachine.new(Instance.new("Frame"), 1, 2)
+		-- the strip's and the torn pack's transparency at `t`: it tears from 1.26 s and comes off at 1.88 s
+		local function seen(t: number, reducedMotion: boolean): { number }
+			PacksMachine.draw(machine, PacksTimeline.sample(PacksTiming.VendMid, t, 0), Color3.new(), 0, reducedMotion)
+			return { machine.strip.part.Transparency, machine.body.part.Transparency }
+		end
+		expect(seen(1.7, true)).toEqual({ 0, 0 })
+		expect(seen(2, false)).toEqual({ 0, 0 })
+		expect(seen(2, true)).toEqual({ 1, 0 })
+	end)
 end)

@@ -56,6 +56,12 @@ function SpectateRules.active(
 	return phase == "Draft" and wasActive
 end
 
+-- The tag on the bar and its width in px. In a full match a player who pressed PLAY waits for a seat (the server's
+-- `MatchQueued`, #135) and would otherwise look like someone who is only watching.
+function SpectateRules.tag(queued: unknown): { text: string, width: number }
+	return if queued == true then { text = "WAITING TO JOIN", width = 150 } else { text = "SPECTATING", width = 104 }
+end
+
 export type Entry = { id: number, inRound: boolean }
 
 -- Everyone else still standing in this round, in a stable order: players by id, then bots (negative ids, #22).
