@@ -14,6 +14,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TextService = game:GetService("TextService")
 local Workspace = game:GetService("Workspace")
 
 local Cards = require(ReplicatedStorage.Shared.Cards)
@@ -179,13 +180,20 @@ local function goldName(parent: Instance, humanoid: Humanoid): TextLabel
 	return label
 end
 
+-- Drops a name measured too early, so the next draw measures it again.
+function CardIcons.forgetName(entry: Entry)
+	if entry.name then
+		entry.name:Destroy()
+		entry.name = nil
+	end
+end
+
 -- While a fighter `leads`, their name is gold and Roblox's white tag, which can't be coloured, is hidden; the tag is
 -- back after. Their health bar stays. No `humanoid`: their body isn't here now, so ask again when it is.
 function CardIcons.markName(entry: Entry, humanoid: Humanoid?, leads: boolean)
-	if not leads and entry.name then
-		entry.name:Destroy()
-		entry.name = nil
-	elseif leads and humanoid and entry.name == nil then
+	if not leads then
+		CardIcons.forgetName(entry)
+	elseif humanoid and entry.name == nil then
 		entry.name = goldName(entry.gui, humanoid)
 	end
 	if humanoid and leads then
@@ -575,6 +583,18 @@ function CardIcons.start()
 	table.insert(s.connections, Remotes.CardPicked.OnClientEvent:Connect(CardIcons.onCardPicked))
 	table.insert(s.connections, Remotes.CardPlayed.OnClientEvent:Connect(CardIcons.onCardPicked)) -- the same payload
 	table.insert(s.connections, Remotes.LeaderChanged.OnClientEvent:Connect(CardIcons.onLeaderChanged))
+	-- Someone who joins while there is a Leader gets the name before the game's font: it measures too narrow in the
+	-- stand-in one and is cut ("Play..."). GetTextBoundsAsync returns once the font is in; PreloadAsync doesn't wait.
+	task.spawn(function()
+		local params = Instance.new("GetTextBoundsParams")
+		params.Text, params.Font, params.Size, params.Width = "A", UiStyle.Font, UiStyle.MinText, 100
+		pcall(TextService.GetTextBoundsAsync, TextService, params)
+		local entry = if state == s and s.leader then s.entries[s.leader] else nil
+		if entry and s.leader then
+			CardIcons.forgetName(entry)
+			redraw(s, s.leader)
+		end
+	end)
 end
 
 -- Apart from start(): a late joiner's first RoundState goes to its first listener, which has to be the HUD.

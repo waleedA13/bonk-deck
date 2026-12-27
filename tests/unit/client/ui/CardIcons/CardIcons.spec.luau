@@ -204,6 +204,22 @@ describe("CardIcons.markLeader", function()
 		expect(entry.name.Text).toBe("Sir Clucks")
 	end)
 
+	it("measures the name again once the font is in: until then it's too narrow, and the name is cut", function()
+		local leader = fighter("Bot3", "Sir Clucks")
+		local entry = leader.entry
+		CardIcons.markLeader(entry, leader.humanoid, true, 2, 30)
+		local fits = entry.name.Size
+		entry.name.Size = UDim2.fromOffset(fits.X.Offset - 12, fits.Y.Offset) -- as measured in the stand-in font
+		CardIcons.forgetName(entry)
+		CardIcons.markLeader(entry, leader.humanoid, true, 2, 30)
+		expect(entry.name.Size).toEqual(fits)
+		local names = 0
+		for _, child in entry.gui:GetChildren() do
+			names += if child.Name == "Name" then 1 else 0
+		end
+		expect(names).toBe(1)
+	end)
+
 	it("follows a win, and shows a bot no dots", function()
 		local leader = fighter("Bot3", "Sir Clucks")
 		CardIcons.markLeader(leader.entry, leader.humanoid, true, 1, 30)
