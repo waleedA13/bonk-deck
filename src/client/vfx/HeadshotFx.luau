@@ -60,7 +60,7 @@ end
 
 type Slot = {
 	gui: BillboardGui,
-	spot: Attachment, -- where the head was seen
+	spot: Attachment, -- where the head was last seen
 	number: TextLabel,
 	numberScale: UIScale,
 	numberStroke: UIStroke,
@@ -76,8 +76,8 @@ local folder: Folder? = nil
 local function newSlot(parent: Folder, i: number): Slot
 	local gui = Instance.new("BillboardGui")
 	gui.Name = `Headshot{i}`
-	-- In the world, the held gun and any cover beside the target hid the number. It shows only where the head was seen, so
-	-- it still gives no hiding player away. (Studio's captures leave out what is drawn on top.)
+	-- In the world, the held gun and any cover beside the target hid the number. It stops where the head was last seen, so
+	-- it gives nobody behind solid cover away. (Studio's captures leave out what is drawn on top.)
 	gui.AlwaysOnTop = true
 	gui.LightInfluence = 0
 	gui.ClipsDescendants = false
@@ -175,8 +175,6 @@ end
 
 -- Whether the head shouldn't be decorated: the camera is inside it (you are spectating that player, so the effect
 -- would sit in your face), or anything solid but a fighter stands in between.
--- shortcut: checked at the hit only, so a target who ducks after it keeps the number for up to LIFE; check again
--- while it shows if players use that.
 local function hidden(camera: Camera, head: BasePart, character: Model): boolean
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
@@ -211,7 +209,7 @@ function HeadshotFx.numberSpot(head: number, reach: number, wide: boolean): (num
 	return edge + 8, 0
 end
 
--- Pops `number`, the shooter's damage text, just right of where `character`'s Head is now. Returns whether it shows.
+-- Pops `number`, the shooter's damage text, just right of `character`'s Head. Returns whether it shows.
 function HeadshotFx.number(character: Model, number: string): boolean
 	local head = character:FindFirstChild("Head")
 	local camera = Workspace.CurrentCamera
@@ -258,7 +256,6 @@ function HeadshotFx.number(character: Model, number: string): boolean
 	local function at(y: number): UDim2
 		return UDim2.new(0.5, x, 0.5, (y + low) * size)
 	end
-	slot.spot.WorldPosition = head.Position
 	slot.gui.Size = UDim2.fromOffset(2 * (x + width), 4 * size)
 
 	if still then
@@ -285,7 +282,14 @@ function HeadshotFx.number(character: Model, number: string): boolean
 		{ at = 0.5, length = 0.16, style = S.Quad, direction = D.In, goal = { Transparency = 1 } },
 	})
 
+	slot.spot.WorldPosition = head.Position
 	slot.gui.Enabled = true
+	task.spawn(function()
+		while slot.token == token and slot.gui.Enabled and not hidden(camera, head, character) do
+			slot.spot.WorldPosition = head.Position
+			task.wait()
+		end
+	end)
 	task.delay(HeadshotFx.LIFE, function()
 		if slot.token == token then
 			slot.gui.Enabled = false
@@ -319,6 +323,7 @@ function HeadshotFx.reset()
 	end
 	folder = nil
 	for _, slot in slots do
+		slot.token += 1 -- ends its loop
 		slot.spot:Destroy()
 	end
 	table.clear(slots)
