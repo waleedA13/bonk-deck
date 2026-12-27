@@ -201,7 +201,6 @@ describe("CombatService.hazardHits", function()
 		local payload =
 			{ shotId = 1, origin = BASE + Vector3.new(2, 0, 0), direction = Vector3.new(1, 0, 0), firedAt = now }
 		expect((CombatService.request(streaker, payload, now))).toBe(true)
-		CombatService.step(now + 1)
 		expect(100 - healthOf(dummy)).toBeCloseTo(STARTER.Damage, 6)
 	end)
 
