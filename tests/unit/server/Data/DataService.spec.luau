@@ -8,6 +8,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local CardBuild = require(ServerScriptService.Server.Cards.CardBuild)
+local Cards = require(ReplicatedStorage.Shared.Cards)
 local DataService = require(ServerScriptService.Server.Data.DataService)
 local Config = require(ReplicatedStorage.Shared.Config)
 local ProfileSchema = require(ServerScriptService.Server.Data.ProfileSchema)
@@ -1153,6 +1155,19 @@ describe("DataService packs (#107)", function()
 		levels.Zoomies = 1
 		expect((s.service:cardLevels(player) :: any).Zoomies).toBe(4)
 		expect(s.service:cardLevels(fakePlayer(2))).toBe(nil)
+	end)
+
+	-- #310 changed what Rocket Noodles does. Saves hold only its id, level and copies.
+	it("keeps an owned Rocket Noodles at its level and copies", function()
+		local s = setup()
+		local player = fakePlayer(1)
+		local saved = packSave(0, 0)
+		saved.ownedCards.RocketNoodles = { level = 4, dupes = 3 }
+		s.saved.Player_1 = saved
+		s.service:playerAdded(player)
+		expect(dataOf(s, player).ownedCards.RocketNoodles).toEqual({ level = 4, dupes = 3 })
+		local build = CardBuild.new({ Cards.get("RocketNoodles") } :: any, s.service:cardLevels(player) :: any)
+		expect(CardBuild.farDamageMultiplier(build, 100)).toBeCloseTo(1 + 0.45 * 1.06, 6)
 	end)
 end)
 

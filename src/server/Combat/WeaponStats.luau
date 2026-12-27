@@ -1,6 +1,6 @@
 --!strict
 -- The ONE place the server reads a combatant's weapon, card build and stats (#4, #12). Cards (Spam Clicker, Bigger
--- Mag, Fast Hands, Rocket Noodles, Thicc Skin...) change a combatant's numbers here, through the card engine's
+-- Mag, Fast Hands, Thicc Skin...) change a combatant's numbers here, through the card engine's
 -- `CardBuild.stat`, so no combat code reads a card.
 -- Builds: #16 calls `setBuild` when a player's cards change (between rounds); combat reads the build when a
 -- character starts (max health, shield) and on every shot and hit. No build means no cards.
@@ -101,6 +101,13 @@ function WeaponStats.clearKept()
 	table.clear(kept)
 end
 
+-- One card stat of a combatant from its `base`: the cards in their build, then the Curses on them.
+local function resolved(combatantId: number, stat: CardTypes.StatName, base: number, t: number): number
+	local build = builds[combatantId]
+	local value = LeaderCurses.value(combatantId, stat, if build then CardBuild.stat(build, stat, base) else base, t)
+	return AimedCurses.value(combatantId, stat, value, t)
+end
+
 -- A combatant's current stats for a weapon at `now` (server time, default the clock), or nil for an unknown weapon
 -- id. Each card stat goes through the build, then the Curses on them; the other fields are the config's. When
 -- nothing changes a stat it is the frozen config entry itself.
@@ -109,21 +116,33 @@ function WeaponStats.get(combatantId: number, weaponId: WeaponConfig.WeaponId, n
 	if not base then
 		return nil
 	end
-	local build = builds[combatantId]
 	local t = now or workspace:GetServerTimeNow()
 	local stats: any = nil
 	for _, name in WeaponConfig.CardStats do
 		local stat: CardTypes.StatName = name :: any
 		local value = (base :: any)[name]
-		local changed =
-			LeaderCurses.value(combatantId, stat, if build then CardBuild.stat(build, stat, value) else value, t)
-		changed = AimedCurses.value(combatantId, stat, changed, t)
+		local changed = resolved(combatantId, stat, value, t)
 		if changed ~= value then
 			stats = stats or table.clone(base)
 			stats[name] = changed
 		end
 	end
 	return stats or base
+end
+
+-- The damage of one hit on someone `distance` studs away (#310): the gun's own at that distance, then the combatant's
+-- cards and Curses, then Rocket Noodles. The last-shot, headshot and bonus multipliers and the cap are the caller's.
+function WeaponStats.damageAt(
+	combatantId: number,
+	weaponId: WeaponConfig.WeaponId,
+	distance: number,
+	now: number?
+): number
+	local weapon = WeaponConfig.Weapons[weaponId]
+	assert(weapon, `WeaponStats.damageAt: unknown weapon {weaponId}`)
+	local base = WeaponConfig.damageAt(weapon, distance)
+	return resolved(combatantId, "Damage", base, now or workspace:GetServerTimeNow())
+		* CardBuild.farDamageMultiplier(WeaponStats.buildOf(combatantId), distance)
 end
 
 -- A combatant's max health with cards (Thicc Skin).
