@@ -109,7 +109,8 @@ export type DodgedPayload = {
 export type RoundPhase = "Intermission" | "Round" | "Draft" | "MatchEnd"
 
 -- RoundState, server to all clients: the phase changed. Clients count down to `endsAt` themselves. Sent again to
--- each player who joins (#13), so a late joiner gets the current phase.
+-- each player who joins (#13), so a late joiner gets the current phase, and to everyone with an earlier `endsAt` when
+-- only bots are left in a Round (#332).
 -- Order per match: Intermission (round 1) -> Round 1 -> Draft (round 1) -> Round 2 -> ... -> MatchEnd (the last
 -- round) -> Intermission (round 1) for the next match.
 export type RoundStatePayload = {
