@@ -9,6 +9,7 @@
 -- On touch (#304) the slots start right of Roblox's thumbstick, with the ammo above them, so the strip ends before the
 -- hand on the gun; the name doesn't show, and three weapons draw smaller. A tap on a weapon picks it, through an
 -- InputBinding with its UIButton on CombatInput's Weapon action (the #18 pattern); no number keys there.
+-- Your dodge charges sit above the ammo (#23), except on touch, where they are on the DODGE button.
 -- Shows and hides with the first-person weapon (Viewmodel.isShown). Logic and its spec: WeaponBarModel.
 
 local Players = game:GetService("Players")
@@ -26,6 +27,7 @@ local CombatInput = require(script.Parent.Parent.Weapons.CombatInput)
 local HudModel = require(script.Parent.HudModel)
 local UiKit = require(script.Parent.UiKit)
 local CardArt = require(script.Parent.CardIcons.CardArt)
+local DodgePips = require(script.Parent.DodgePips)
 local Viewmodel = require(script.Parent.Parent.vfx.Viewmodel.Viewmodel)
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 local WeaponBarModel = require(script.Parent.WeaponBarModel)
@@ -219,6 +221,15 @@ function WeaponBar.start()
 	name.Position = UDim2.fromScale(1, 1)
 	name.Size = UDim2.fromOffset(260, WeaponBar.TEXT.Name)
 	name.TextXAlignment = Enum.TextXAlignment.Right
+	local dodge = UiKit.number("Dodge", info, WeaponBar.TEXT.Name)
+	dodge.AnchorPoint = Vector2.new(1, 1)
+	dodge.Size = UDim2.fromOffset(80, WeaponBar.TEXT.Name)
+	dodge.Text = "DODGE"
+	dodge.TextXAlignment = Enum.TextXAlignment.Right
+	local pips = DodgePips.new(dodge, player)
+	pips.AnchorPoint = Vector2.new(0, 0.5)
+	pips.Position = UDim2.new(1, 8, 0.5, 0)
+	dodge.Position = UDim2.new(1, -pips.Size.X.Offset - 8, 0, -6)
 
 	-- The strip and the info block, around the slots however wide they are.
 	local function place()
@@ -334,6 +345,7 @@ function WeaponBar.start()
 		local s = HudModel.scale(gui.AbsoluteSize)
 		scale.Scale = s
 		root.Size = UDim2.fromScale(1 / s, 1 / s)
+		dodge.Visible = UserInputService.PreferredInput ~= Enum.PreferredInput.Touch
 		local keys = WeaponBarModel.showsKeys(UserInputService.PreferredInput)
 		for _, view in views do
 			view.key.Visible = keys
