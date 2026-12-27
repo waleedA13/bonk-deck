@@ -31,7 +31,7 @@ end
 -- These two keep a place and a size of their own on each gun: they never shrink to a charm
 local ARMOR = { BubbleWrapArmor = true, PaperPlateArmor = true }
 
-local function count(cardId: string, name: string, more: { [string]: any }?): number
+local function howMany(cardId: string, name: string, more: { [string]: any }?): number
 	local found = 0
 	for _, piece in CardWearLook.pieces(cardId, state(more)) do
 		found += if piece.name == name then 1 else 0
@@ -312,7 +312,7 @@ describe("CardWearLook", function()
 
 	it("Bubble Wrap Armor: unrolls on the gun, its bubbles swell two by two, then it settles with six up", function()
 		local function up(t: number): number
-			return count("BubbleWrapArmor", "BubbleDome", { t = t, own = true })
+			return howMany("BubbleWrapArmor", "BubbleDome", { t = t, own = true })
 		end
 		expect(one("BubbleWrapArmor", "BubbleSheet", { t = 0, own = true }).sz).toBeLessThan(0.1)
 		expect(up(0.04)).toBe(0)
@@ -327,7 +327,7 @@ describe("CardWearLook", function()
 		for _, own in { true, false } do
 			local each = if own then 1 else 2 -- the vest has them front and back
 			local function up(did: number, left: number, calm: boolean?): number
-				return count(
+				return howMany(
 					"BubbleWrapArmor",
 					"BubbleDome",
 					{ did = did, left = left, by = 2, own = own, calm = calm }
@@ -365,13 +365,13 @@ describe("CardWearLook", function()
 
 	it("Paper Plate Armor: slap, slap, slap, tape, and a shot rattles the plates one after the other", function()
 		local function up(t: number): number
-			return count("PaperPlateArmor", "PaperPlate", { t = t, own = true })
+			return howMany("PaperPlateArmor", "PaperPlate", { t = t, own = true })
 		end
 		expect(up(0.05)).toBe(1)
 		expect(up(0.16)).toBe(2)
 		expect(up(0.28)).toBe(3)
-		expect(count("PaperPlateArmor", "PlateTape", { t = 0.4, own = true })).toBe(0)
-		expect(count("PaperPlateArmor", "PlateTape", { t = 0.5, own = true })).toBe(1)
+		expect(howMany("PaperPlateArmor", "PlateTape", { t = 0.4, own = true })).toBe(0)
+		expect(howMany("PaperPlateArmor", "PlateTape", { t = 0.5, own = true })).toBe(1)
 		local function plate(i: number, did: number): any
 			return CardWearLook.pieces("PaperPlateArmor", state({ did = did, own = true }))[i]
 		end

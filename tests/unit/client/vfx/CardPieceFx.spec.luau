@@ -270,6 +270,26 @@ describe("CardPieceFx", function()
 		camera.CFrame = before
 	end)
 
+	it("pops Bubble Wrap Armor's bubbles with the shield its player has left", function()
+		models({ "BubbleSheet", "BubbleVest", "BubbleDome" })
+		local model = body(Vector3.zero)
+		local torso = Instance.new("Part")
+		torso.Name = "UpperTorso"
+		torso.Anchored = true
+		torso.CFrame = CFrame.new(0, 3, 0)
+		torso.Parent = model
+		model:SetAttribute("Shield", 30)
+		CardPieceFx.wear(BOT, "BubbleWrapArmor", false, 0)
+		local now = os.clock() + 2
+		CardPieceFx.step(now)
+		expect(#shown().BubbleVest).toBe(1)
+		expect(#shown().BubbleDome).toBe(12) -- six in front, six at the back
+		model:SetAttribute("Shield", 15)
+		CardPieceFx.step(now + 0.1)
+		CardPieceFx.step(now + 0.4)
+		expect(#shown().BubbleDome).toBe(6)
+	end)
+
 	it("puts your own looks on the gun the camera holds, and on nothing while there is none", function()
 		body(Vector3.zero)
 		CardPieceFx.wear(BOT, "Zoomies", true, 0)

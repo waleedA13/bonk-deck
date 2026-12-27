@@ -264,9 +264,9 @@ local function drawLooks(now: number, camera: Camera, calm: boolean, phone: bool
 			if look.again and now >= look.again then
 				look.from, look.again = look.again, nil
 			end
-			local shield = if cardId == "BubbleWrapArmor" and player then player:GetAttribute("Shield") else nil
+			local shield = if cardId == "BubbleWrapArmor" then (player or character):GetAttribute("Shield") else nil
 			if typeof(shield) == "number" then
-				CardWearLook.shield(look, shield, now) -- shortcut: bots have no Shield attribute, so theirs stays whole
+				CardWearLook.shield(look, shield, now) -- shortcut: the server sends no bot's, so theirs stay whole
 			end
 			look.run = math.clamp(pace, look.run - dt / 0.12, look.run + dt / 0.1)
 			local plays, detail = VfxBudget.decide(distance, look.own, 1)
