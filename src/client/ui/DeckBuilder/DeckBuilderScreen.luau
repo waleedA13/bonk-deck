@@ -736,11 +736,13 @@ function DeckBuilderScreen.fit(screen: Screen)
 	screen.save.holder.Position = UDim2.new(1, -f.margin.X, 1, y)
 	screen.autoBuild.holder.Size = UDim2.fromOffset(f.auto, f.height)
 	screen.autoBuild.holder.Position = UDim2.new(1, -(f.margin.X + f.save + 16), 1, y)
-	local right = f.margin.X + f.save + 16 + f.auto + 20
-	local left = f.margin.X + f.back + 20
+	local gap = if compact then 12 else 20 -- on each side of the status
+	local right = f.margin.X + f.save + 16 + f.auto + gap
+	local left = f.margin.X + f.back + gap
 	screen.statusFace.Position = UDim2.new(0, left, 1, y - 6)
 	screen.statusFace.Size = UDim2.new(1, -(left + right), 0, f.height - 12)
-	-- A phone's status is narrow: "NOT OWNED: VAMPIRE FANGS (PLASTIC)" needs nearly all its width.
+	-- A phone's status is narrow: "NOT OWNED: VAMPIRE FANGS (PLASTIC)" needs nearly all its width: Roblox
+	-- draws 11 px letters about a tenth wider than the font file says.
 	screen.status.Position = if compact then UDim2.fromScale(0.02, 0.06) else UDim2.fromScale(0.04, 0.1)
 	screen.status.Size = if compact then UDim2.fromScale(0.96, 0.88) else UDim2.fromScale(0.92, 0.8)
 	local limit = screen.status:FindFirstChildOfClass("UITextSizeConstraint")
