@@ -24,6 +24,7 @@ export type Plate = "Off" | "Cooling" | "Ready"
 export type Counts = { Puff: number, Drops: number, Foam: number }
 
 local FOAM_LIES = 0.28 -- seconds from the spray until the foam starts to shrink
+local LONG = 0.61 -- half a lump's length at its longest, as a share of its size
 
 local PHONE: Counts = table.freeze({ Puff = 10, Drops = 14, Foam = 14 })
 local FULL: Counts = table.freeze({ Puff = 16, Drops = 16, Foam = 20 })
@@ -137,15 +138,23 @@ function BackyardFxModel.drop(i: number, n: number, radius: number, k: number): 
 	return Vector3.new(math.cos(angle) * out, height, math.sin(angle) * out), size
 end
 
--- Where lump `i` of the foam lies: degrees from the middle of the wedge, how far it can fly, and the degrees free on
--- both sides of it. Beside a slice that cover makes shorter it moves over and gets narrower, so the open part still fills
--- to its end. A slice less than a stud shorter doesn't count: the rest of the lump is inside the cover.
-function BackyardFxModel.lane(i: number, slices: { Slice }): (number, number, number)
+-- How far out lump `i` of `n` of the foam lies in `length` studs, and how big it is with room beside it.
+local function mound(i: number, n: number, length: number): (number, number)
+	local share = (i - 0.5) / n
+	return length * (0.1 + 0.84 * share), (1.1 + 4.4 * share) * (0.8 + 0.4 * vary(i, 3))
+end
+
+-- The lane of lump `i` of `n`: degrees from the middle of the wedge, how far it can fly, and the degrees free on both
+-- sides of it. Beside a slice that cover ends before the lump does, it moves over and gets narrower. A slice less than a
+-- stud shorter doesn't count: that much of the lump is inside the cover.
+function BackyardFxModel.lane(i: number, n: number, slices: { Slice }): (number, number, number)
 	local left, right = slices[1].from, slices[#slices].to
 	local side = (right - left) * 0.56 * (vary(i, 2) - 0.5)
 	local own = BackyardFxModel.sliceAt(slices, side)
+	local far, big = mound(i, n, own.length)
+	local reach = math.min(own.length - 1, far + LONG * big)
 	for _, slice in slices do
-		if slice.length < own.length - 1 then
+		if slice.length < reach then
 			if slice.to <= own.from then
 				left = math.max(left, slice.to)
 			elseif slice.from >= own.to then
@@ -176,15 +185,15 @@ function BackyardFxModel.foam(
 		math.clamp((since - FOAM_LIES - 0.08 * share) / (BackyardFxModel.FOAM_SECONDS - FOAM_LIES - 0.08), 0, 1)
 	local settled = math.clamp((since - lands) / 0.12, 0, 1)
 	local flat = 1 + 3.2 * (settled - 1) ^ 3 + 2.2 * (settled - 1) ^ 2 -- goes past 1 and comes back: the squash
-	local far = length * (0.1 + 0.84 * share)
+	local far, big = mound(i, n, length)
 	local room = 2 * far * math.sin(math.rad(free))
 	-- 0.97: at its flattest a lump is a little wider than at rest.
-	local wide = math.min((1.1 + 4.4 * share) * (0.8 + 0.4 * vary(i, 3)), math.max(0.97 * room, 1.1), length / 2)
+	local wide = math.min(big, math.max(0.97 * room, 1.1), length / 2)
 	local size = Vector3.new(0.8 + 0.2 * flat, 0.62 - 0.12 * flat, 1.1 + 0.1 * flat)
 		* wide
 		* math.min(1, 0.35 + 0.65 * since / lands)
 		* (1 - gone ^ 2)
-	local distance = math.min(far, length - 0.61 * wide) * out -- 0.61: half its length at its longest
+	local distance = math.min(far, length - LONG * wide) * out
 	local height = 2.2 * (1 - out) + 0.2 * size.Y * out + out * (1 - out) * (1 + vary(i, 4))
 	return distance, height, size
 end

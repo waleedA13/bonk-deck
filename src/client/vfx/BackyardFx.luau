@@ -626,8 +626,9 @@ function BackyardFx.onGnome(payload: Types.GnomeFiredPayload, now: number)
 		burst = function()
 			sound("GnomeSpray", origin)
 			if flies(origin, false) then
-				for i = 1, BackyardFxModel.counts(touch()).Foam do
-					local side, length, free = BackyardFxModel.lane(i, slices)
+				local n = BackyardFxModel.counts(touch()).Foam
+				for i = 1, n do
+					local side, length, free = BackyardFxModel.lane(i, n, slices)
 					foam[i] = { side = side, length = length, free = free }
 				end
 			end
