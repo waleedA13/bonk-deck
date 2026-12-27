@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local Config = require(ReplicatedStorage.Shared.Config)
 local Types = require(ReplicatedStorage.Shared.Types)
 local DataRuntime = require(ServerScriptService.Server.Data.DataRuntime)
 local MatchActivity = require(ServerScriptService.Server.Data.MatchActivity)
@@ -75,9 +76,10 @@ local REWARD: Types.MatchReward = {
 	brainCellsTotal = 30,
 	packsGained = 0,
 }
+local endedAt = 0 -- when the first match ended
 local sends: { { to: any, payload: Types.MatchSummaryPayload, phase: any, voteOpen: boolean } } = {}
 
--- Two empty maps, so the vote for the next map opens at MatchEnd as it does in the game.
+-- Two empty maps, so the vote for the next map opens after the awards as it does in the game.
 local maps = Instance.new("Folder")
 for _, name in { "SummaryMapOne", "SummaryMapTwo" } do
 	local map = Instance.new("Model")
@@ -161,6 +163,7 @@ describe("RoundService.matchSummary", function()
 		RoundService.removeParticipant(B)
 		RoundService.removeParticipant(BOT_C)
 		MapService.useFolder(maps)
+		endedAt = RoundService.snapshot().endsAt
 		nextPhase()
 		expect(RoundService.snapshot().phase).toBe("MatchEnd")
 
@@ -197,22 +200,40 @@ describe("RoundService.matchSummary", function()
 		expect(sends[2].payload.reward).toBeNil()
 	end)
 
+	it("says when the awards end: the map vote's start, not the end of MatchEnd", function()
+		for _, sent in sends do
+			expect(sent.payload.awardsEndAt).toBe(endedAt + Config.Round.AwardsSeconds)
+		end
+		expect(RoundService.snapshot().endsAt).toBe(endedAt + (Config.Round.AwardsSeconds + Config.MapVote.Seconds))
+	end)
+
 	it("sends it after the MatchEnd RoundState and before the map vote opens", function()
 		for _, sent in sends do
 			expect(sent.phase).toBe("MatchEnd")
 			expect(sent.voteOpen).toBe(false)
 		end
-		expect(MapVoteService.openPayload()).never.toBeNil() -- it did open, after them
-		MapVoteService.reset()
-		MapService.useFolder(nil)
+		expect(MapVoteService.openPayload()).toBeNil() -- the awards are up
 	end)
 
-	it("sends it with no reward to a player who joins during MatchEnd", function()
+	it("sends it with no reward and the same end to a player who joins during MatchEnd", function()
 		table.clear(sends)
 		RoundService.sendSummaryTo(PAID)
-		expect(#sends).toBe(1)
-		expect(sends[1].payload.reward).toBeNil()
-		expect(sends[1].payload.rounds).toBe(1)
+		RoundService.step(endedAt + Config.Round.AwardsSeconds)
+		expect(MapVoteService.openPayload()).never.toBeNil()
+		RoundService.sendSummaryTo(UNPAID) -- joins during the vote
+		expect(#sends).toBe(2)
+		for _, sent in sends do
+			expect(sent.payload.reward).toBeNil()
+			expect(sent.payload.rounds).toBe(1)
+			expect(sent.payload.awardsEndAt).toBe(endedAt + Config.Round.AwardsSeconds)
+		end
+	end)
+
+	it("opens the vote once: a later step leaves it alone", function()
+		MapVoteService.reset()
+		RoundService.step(endedAt + Config.Round.AwardsSeconds + 1)
+		expect(MapVoteService.openPayload()).toBeNil()
+		MapService.useFolder(nil)
 	end)
 
 	it("drops the summary when the next Intermission starts", function()
@@ -233,7 +254,8 @@ describe("RoundService.matchSummary", function()
 		local humanoid = models[B]:FindFirstChildOfClass("Humanoid") :: Humanoid
 		humanoid.Health = 0
 		RoundService.playerLeaving(B) -- before Died is handled, and nobody takes the slot
-		RoundService.step(workspace:GetServerTimeNow())
+		endedAt = workspace:GetServerTimeNow()
+		RoundService.step(endedAt)
 		expect(RoundService.snapshot().phase).toBe("MatchEnd")
 
 		local summary = RoundService.matchSummary()
@@ -244,5 +266,14 @@ describe("RoundService.matchSummary", function()
 		expect(lineOf(summary, B).left).toBe(true)
 		expect(lineOf(summary, B).knockedOut).toBe(1)
 		expect(#sends).toBe(2)
+	end)
+
+	it("ends MatchEnd with the awards when there are no two maps to vote on", function()
+		local awardsEndAt = sends[1].payload.awardsEndAt
+		expect(awardsEndAt).toBe(endedAt + Config.Round.AwardsSeconds)
+		expect(RoundService.snapshot().endsAt).toBe(awardsEndAt)
+		RoundService.step(endedAt + Config.Round.AwardsSeconds)
+		expect(RoundService.snapshot().phase).toBe("Intermission")
+		expect(MapVoteService.openPayload()).toBeNil()
 	end)
 end)
