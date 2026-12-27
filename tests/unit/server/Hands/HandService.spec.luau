@@ -95,6 +95,7 @@ local function lastCurse(id: number): Types.AimedCursePayload?
 end
 
 beforeEach(function()
+	AimedCurses.clear() -- what a failed spec left behind
 	clock += 100
 	enabled = true
 	blocked, roundLeft = nil, 60

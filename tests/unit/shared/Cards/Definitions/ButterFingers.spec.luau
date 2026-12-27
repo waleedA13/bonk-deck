@@ -8,10 +8,13 @@ local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local Curse = require(ServerScriptService.Server.Cards.Curse)
 local CardText = require(ReplicatedStorage.Shared.Cards.CardText)
 local Cards = require(ReplicatedStorage.Shared.Cards)
+local Config = require(ReplicatedStorage.Shared.Config)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
 local expect = JestGlobals.expect
+
+local WHO = if Config.Hands.Enabled then "the target" else "the Leader"
 
 local function card(): Cards.Card
 	local found = Cards.get("ButterFingers")
@@ -33,8 +36,8 @@ describe("Butter Fingers", function()
 	end)
 
 	it("shows its effect line, the same on every copy", function()
-		expect(CardText.effectLine(card())).toBe("+100% reload time on the Leader's next 2 reloads")
-		expect(CardText.effectLine(card(), 3)).toBe("+100% reload time on the Leader's next 2 reloads")
+		expect(CardText.effectLine(card())).toBe(`+100% reload time on {WHO}'s next 2 reloads`)
+		expect(CardText.effectLine(card(), 3)).toBe(`+100% reload time on {WHO}'s next 2 reloads`)
 	end)
 
 	it("makes a 1.6 s reload 3.2 s for two reloads, then 1.6 s again", function()
