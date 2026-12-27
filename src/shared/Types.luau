@@ -291,6 +291,20 @@ export type CurseStatePayload = {
 	},
 }
 
+-- AimedCurse, server to all clients (#106, hands on): the whole Curse state of ONE player each time, so a client never
+-- merges. Sent when a Curse lands on them, a slow reload is used, a bot takes their slot, they leave or the round
+-- ends, and to a joining player for everyone cursed or immune. Not sent when a Curse just runs out: `endsAt` says it.
+-- A knockout doesn't end a Curse and sends nothing: hide it for someone who is out.
+export type AimedCursePayload = {
+	target: CombatantId,
+	cardId: CardId?, -- the Curse running on them; nil: none
+	endsAt: number?, -- workspace:GetServerTimeNow() when it ends by itself
+	usesLeft: number?, -- Butter Fingers: slow reloads left
+	by: CombatantId?, -- who threw it; only in the message of a throw that landed
+	replaced: CardId?, -- the running Curse that throw took the place of; likewise
+	immune: boolean, -- no more Curses land on them this round
+}
+
 -- Decks (#104) ----------------------------------------------------------------------------------------------------
 
 -- One owned card in the save. `level` 1 is the card as written; #107 raises it from duplicates (`dupes`).

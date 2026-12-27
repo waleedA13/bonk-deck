@@ -111,6 +111,8 @@ local Config = table.freeze({
 		MaxCards = 10, -- deck cards held at most; the character card comes on top (owner, PR #148)
 		MaxRounds = HANDS_MAX_ROUNDS, -- Match.MaxRounds while hands are on
 		PlayRequestsPerSecond = 15, -- PLACEHOLDER: PlayCard rate limit (an honest client empties a full hand: 11)
+		CurseRange = 120, -- PLACEHOLDER for #26: studs a Curse can be thrown
+		CursesPerRound = 2, -- PLACEHOLDER for #26: Curses that land on one player per round, then they are immune
 	}),
 
 	-- Earned card packs and card levels (#107; design: vault Ideas/Bonk Deck Hands, Decks and Character Cards.md).
