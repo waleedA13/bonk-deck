@@ -8,6 +8,7 @@ local TextService = game:GetService("TextService")
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local Cards = require(ReplicatedStorage.Shared.Cards)
 local Config = require(ReplicatedStorage.Shared.Config)
+local Types = require(ReplicatedStorage.Shared.Types)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local Client = StarterPlayer.StarterPlayerScripts.Client
 local DeckBuilderModel = require(Client.ui.DeckBuilder.DeckBuilderModel)
@@ -65,6 +66,18 @@ local function menuBody(size: Vector2): (ScreenGui, Frame)
 	body.Size = UDim2.fromScale(1, 1)
 	body.Parent = root
 	return gui, body
+end
+
+-- Whether `text` doesn't fit `label` even at the label's smallest text.
+local function isCut(label: TextLabel, text: string): boolean
+	local size = (label:FindFirstChildOfClass("UITextSizeConstraint") :: UITextSizeConstraint).MinTextSize
+	local box = label.AbsoluteSize
+	for word in string.gmatch(text, "%S+") do
+		if TextService:GetTextSize(word, size, Enum.Font.FredokaOne, Vector2.new(1e4, 1e4)).X > box.X then
+			return true
+		end
+	end
+	return TextService:GetTextSize(text, size, Enum.Font.FredokaOne, Vector2.new(box.X, 1e4)).Y > box.Y
 end
 
 local NO_OP = { add = function() end, remove = function() end, autoBuild = function() end, save = function() end }
@@ -383,15 +396,7 @@ describe("DeckBuilderScreen", function()
 			DeckBuilderScreen.draw(screen, builder(), { text = "READY TO SAVE", kind = "Ready", canSave = true })
 			local cut = {}
 			local function check(id: string, label: TextLabel, text: string)
-				local limit = label:FindFirstChildOfClass("UITextSizeConstraint") :: UITextSizeConstraint
-				local box, size = label.AbsoluteSize, limit.MinTextSize
-				local tall = TextService:GetTextSize(text, size, Enum.Font.FredokaOne, Vector2.new(box.X, 1e4)).Y
-					> box.Y
-				for word in string.gmatch(text, "%S+") do
-					local wide = TextService:GetTextSize(word, size, Enum.Font.FredokaOne, Vector2.new(1e4, 1e4)).X
-					tall = tall or wide > box.X
-				end
-				if tall then
+				if isCut(label, text) then
 					table.insert(cut, `{id} {label.Name}: {text}`)
 				end
 			end
@@ -408,6 +413,30 @@ describe("DeckBuilderScreen", function()
 					return word .. string.rep("e", math.round(#word * 0.3))
 				end)
 				check(card.id, effect, longer)
+			end
+			expect(cut).toEqual({})
+			gui:Destroy()
+		end)
+
+		it(`shows every refusal whole in the status line at 568 x {height}`, function()
+			local gui, body = menuBody(Vector2.new(568, height))
+			local screen = DeckBuilderScreen.new(body, parts(), NO_OP)
+			local totals = { cards = 0, aura = Config.Deck.MaxAura + 99, brainrot = 0 }
+			local cut = {}
+			local function check(reason: Types.DeckRefusal, cardId: string?)
+				local text = DeckBuilderModel.message(reason, cardId, totals)
+				if isCut(screen.status, text) then
+					table.insert(cut, text)
+				end
+			end
+			for _, reason in { "TooFewCards", "OverAuraCap", "TooManyBrainrot", "NotLoaded", "BadPayload" } :: { any } do
+				check(reason)
+			end
+			for _, card in Cards.all() do
+				check("NotOwned", card.id)
+				check("CharacterCard", card.id)
+				check("UnknownCard", card.id)
+				check("TooManyCopies", card.id)
 			end
 			expect(cut).toEqual({})
 			gui:Destroy()
