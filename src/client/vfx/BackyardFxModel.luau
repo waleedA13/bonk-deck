@@ -12,6 +12,7 @@ BackyardFxModel.SPRING_SECONDS = 0.7 -- how long the mat swings after the throw
 BackyardFxModel.HOOPS = 3 -- rings a throw shoots up
 BackyardFxModel.HOOP_SECONDS = 0.3
 BackyardFxModel.HOOP_GAP = 0.045 -- seconds between two hoops
+BackyardFxModel.PUFF_SECONDS = 0.42 -- the clouds a throw rolls out from under it
 BackyardFxModel.SPLASH_SECONDS = 0.55 -- the sprinkler's water in the air
 BackyardFxModel.FOAM_SECONDS = 0.5 -- the gnome's foam, from the spray until it has shrunk away
 BackyardFxModel.SLICES = 5 -- the gnome's wedge, so tall cover can shorten part of it
@@ -19,11 +20,11 @@ BackyardFxModel.EDGE = 0.13 -- studs of ink round a solid lump
 
 export type Slice = { from: number, to: number, length: number } -- degrees from the middle; studs
 export type Plate = "Off" | "Cooling" | "Ready"
--- Puff and Spray are particles; Drops and Foam are solid lumps, each with a second part for its ink edge.
-export type Counts = { Puff: number, Drops: number, Spray: number, Foam: number }
+-- Solid lumps, each with a second part for its ink edge.
+export type Counts = { Puff: number, Drops: number, Foam: number }
 
-local PHONE: Counts = table.freeze({ Puff = 10, Drops = 11, Spray = 6, Foam = 11 })
-local FULL: Counts = table.freeze({ Puff = 16, Drops = 16, Spray = 12, Foam = 20 })
+local PHONE: Counts = table.freeze({ Puff = 10, Drops = 14, Foam = 14 })
+local FULL: Counts = table.freeze({ Puff = 16, Drops = 16, Foam = 20 })
 
 -- Fast, then slow: 0 at 0, 1 at 1.
 local function ease(k: number): number
@@ -79,6 +80,19 @@ function BackyardFxModel.hoop(i: number, rise: number, since: number): (number, 
 	end
 	local up = ease(k)
 	return rise * up, 1 - 0.4 * up, 1.1 * (1 - k ^ 2)
+end
+
+-- Cloud `i` of `n` of a trampoline's throw: its offset from the middle of the mat's top and its size (0: not there). They
+-- roll out low in a ring, from inside the mat to past its edge, and start late so the flash and the hoops come first.
+function BackyardFxModel.puff(i: number, n: number, radius: number, since: number): (Vector3, number)
+	local k = (since - 0.02 - 0.02 * vary(i, 3)) / BackyardFxModel.PUFF_SECONDS
+	if k <= 0 or k >= 1 then
+		return Vector3.zero, 0
+	end
+	local size = (1.4 + 0.9 * vary(i, 2)) * math.min(1, 0.3 + 4 * k) * (1 - k ^ 3)
+	local out = radius * (0.55 + (0.75 + 0.2 * vary(i, 1)) * ease(k))
+	local angle = (i + 0.4 * vary(i, 4)) / n * 2 * math.pi
+	return Vector3.new(math.cos(angle) * out, size / 2 + 0.6 * k, math.sin(angle) * out), size
 end
 
 -- The wedge in SLICES parts. `reach(degrees)` is how far the spray gets that way. A slice takes the longest of its two
