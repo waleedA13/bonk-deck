@@ -609,6 +609,19 @@ describe("AwardsScreen", function()
 		moving:hide()
 	end)
 
+	it("counts up to everything the match paid, the streak bonus included", function()
+		local moving, at, body = open("full")
+		moving:hide()
+		local summary = AwardsPreview.summary("full", ME, "Me")
+		local reward: any = table.clone(summary.reward :: any)
+		reward.brainCells, reward.streakBonus = 50, 10
+		summary.reward = reward
+		moving:show(summary, ME, 0)
+		at(AwardsMotion.DONE + 0.1)
+		expect(text("BrainCells", body)).toBe("+60")
+		moving:hide()
+	end)
+
 	local function pieces(from: Instance): { any }
 		local list = {}
 		for _, child in from:GetChildren() do
