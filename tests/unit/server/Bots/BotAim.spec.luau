@@ -136,6 +136,18 @@ describe("BotAim on a player in their first match", function()
 		expect(aim.errorDeg).toBe(EASY.StartErrorDeg)
 		expect(BotAim.canFire(aim, 20 + AIM.ReactionMax)).toBe(false)
 	end)
+
+	it("eases off a target it already has when their save loads late and says first match", function()
+		local rng = Random.new(12)
+		local aim = BotAim.new()
+		BotAim.acquire(aim, 7, 0, rng, false)
+		BotAim.settle(aim, 1000)
+		local readyAt = aim.readyAt
+		BotAim.acquire(aim, 7, 10, rng, true)
+		BotAim.settle(aim, 1000)
+		expect(aim.errorDeg).toBeCloseTo(EASY.FloorErrorDeg, 3)
+		expect(aim.readyAt).toBe(readyAt) -- the same target: no second wait
+	end)
 end)
 
 describe("BotAim.direction", function()
