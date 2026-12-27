@@ -60,7 +60,7 @@ SoundManifest.Sounds = table.freeze({
 			"rbxassetid://9113663393",
 			"rbxassetid://9113663473",
 		},
-		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Cake Wet Splats 2, 3, 4 (SFX), 0.9 to 1.5 s, the NoodleHit takes played lower and in full; picked by the user 2026-12-20 (#157)",
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Cake Wet Splats 2, 3, 4 (SFX), 0.9 to 1.5 s, the NoodleHit takes played lower and in full; picked by shakoifish-dotcom 2026-12-20 (#157)",
 		volume = 0.8,
 		pitch = { 0.8, 0.88 },
 	},

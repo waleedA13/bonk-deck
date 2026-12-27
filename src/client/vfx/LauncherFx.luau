@@ -147,7 +147,7 @@ local function newRig(id: string): Rig
 	local surface = Instance.new("SurfaceGui")
 	surface.Face = Enum.NormalId.Right -- the part's X axis is laid along the floor normal (as CurseFx's splats)
 	surface.LightInfluence = 0
-	surface.AlwaysOnTop = true -- a table at the landing must not hide the warning (the user's pick, #157)
+	surface.AlwaysOnTop = true -- a table at the landing must not hide the warning (picked by shakoifish-dotcom, #157)
 	surface.CanvasSize = Vector2.new(512, 512)
 	surface.Parent = ring
 	local inner = 1 - LauncherFx.EDGE
