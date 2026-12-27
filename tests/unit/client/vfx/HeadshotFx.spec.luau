@@ -179,25 +179,41 @@ describe("HeadshotFx on a head", function()
 		expect(at.Y.Offset).toBeCloseTo((0.4 + low) * (label :: TextLabel).TextSize, -0.5)
 	end)
 
-	it("draws the number over the held gun and cover, but only where the head was seen", function()
+	it("draws the number over the held gun and cover, and only where the head can be seen", function()
 		-- In the world, the rubber chicken hid half of it on a phone, and a pillar or hedge beside the target all of it.
 		local model = target()
 		local head = (model :: any).Head :: BasePart
-		local seen = head.Position
 		expect(HeadshotFx.number(model, "99")).toBe(true)
-		head.CFrame += Vector3.new(6, 0, 0) -- into cover: the number must not follow
-		local shown = 0
+		local shown: BillboardGui? = nil
 		for _, gui in (workspace:FindFirstChild(HeadshotFx.FOLDER_NAME) :: Folder):GetChildren() do
-			local billboard = gui :: BillboardGui
-			if billboard.Enabled then
-				shown += 1
-				expect(billboard.AlwaysOnTop).toBe(true)
-				local at = billboard.Adornee
-				local place = if at and at:IsA("Attachment") then at.WorldPosition else (at :: BasePart).Position
-				expect((place - seen).Magnitude < 0.01).toBe(true)
+			if (gui :: BillboardGui).Enabled then
+				shown = gui :: BillboardGui
 			end
 		end
-		expect(shown).toBe(1)
+		expect((shown :: BillboardGui).AlwaysOnTop).toBe(true)
+		local function off(from: Vector3): number
+			local at = (shown :: BillboardGui).Adornee
+			return ((if at and at:IsA("Attachment") then at.WorldPosition else (at :: BasePart).Position) - from).Magnitude
+		end
+		expect(off(head.Position) < 0.01).toBe(true)
+		head.CFrame += Vector3.new(3, 0, 0) -- running in the open: it stays beside the head
+		task.wait(0.1)
+		local seen = head.Position
+		expect(off(seen) < 0.01).toBe(true)
+		local wall = Instance.new("Part")
+		wall.Anchored = true
+		wall.Size = Vector3.new(6, 6, 1)
+		wall.CFrame = (workspace.CurrentCamera :: Camera).CFrame * CFrame.new(6, 0, -10)
+		wall.Parent = workspace
+		table.insert(made, wall)
+		head.CFrame += Vector3.new(9, 0, 0) -- behind it: the number stays where the head was seen
+		task.wait(0.1)
+		expect(off(seen) < 0.01).toBe(true)
+		wall:Destroy()
+		task.wait(0.1)
+		expect(off(seen) < 0.01).toBe(true) -- also when the head shows again
+		HeadshotFx.reset()
+		expect(workspace.Terrain:FindFirstChild("HeadshotSpot1")).toBeNil()
 	end)
 
 	it("shows the whole number at any height", function()
