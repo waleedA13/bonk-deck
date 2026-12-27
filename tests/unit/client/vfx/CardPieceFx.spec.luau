@@ -313,6 +313,24 @@ describe("CardPieceFx", function()
 		expect(#shown().WrapDome).toBe(3)
 	end)
 
+	it("squeezes Thicc Skin's chest once Bubble Wrap Armor lands over it, and not before", function()
+		models({ "PuffChest", "PuffArm", "BubbleVest", "WrapDome", "WrapSleeveFull" })
+		local model = body(Vector3.zero)
+		local torso = Instance.new("Part")
+		torso.Name = "UpperTorso"
+		torso.Anchored = true
+		torso.CFrame = CFrame.new(0, 3, 0)
+		torso.Parent = model
+		CardPieceFx.wear(BOT, "ThiccSkin", false, 0)
+		CardPieceFx.wear(BOT, "BubbleWrapArmor", false, 3)
+		local now = os.clock()
+		CardPieceFx.step(now + 2)
+		local alone = shown().PuffChest[1].Size.Z
+		CardPieceFx.step(now + 5)
+		expect(#shown().BubbleVest).toBe(1)
+		expect(shown().PuffChest[1].Size.Z / alone).toBeCloseTo(0.8, 2)
+	end)
+
 	it(
 		"puts your sleeves on both forearms of the arms that hold the gun, bubbles towards you, as big as the arm",
 		function()

@@ -177,13 +177,13 @@ describe("CardWearLook", function()
 
 	it("Thicc Skin: a hit squashes the padding from every side you can see, and it wobbles still by 0.45 s", function()
 		for _, own in { true, false } do
-			local name = if own then "PuffArm" else "PuffChest"
+			local name = if own then "PadSleeve" else "PuffChest"
 			local function pad(did: number): any
 				return one("ThiccSkin", name, { did = did, own = own })
 			end
 			-- Chest and arms alike: flat towards the middle, out at the sides
 			expect(pad(0.07).sy / pad(99).sy).toBeLessThan(0.8)
-			expect(pad(0.07).sx / pad(99).sx).toBeGreaterThan(1.12)
+			expect(pad(0.07).sx / pad(99).sx).toBeGreaterThan(if own then 1.05 else 1.12) -- yours has the ammo beside it
 			expect(pad(0.15).sy / pad(99).sy).toBeGreaterThan(1.1)
 			expect(pad(0.24).sy / pad(99).sy).toBeLessThan(0.97)
 			expect(pad(0.45).sy).toBeCloseTo(pad(99).sy)
@@ -385,17 +385,65 @@ describe("CardWearLook", function()
 		expect(over.sx).toBeGreaterThanOrEqual(1.3 * bare.sx)
 		local dome = one("BubbleWrapArmor", "WrapDome", { padded = true })
 		expect(math.abs(dome.az)).toBeGreaterThan(PADDING - 0.1) -- its base is in the vest, its top 0.3 further out
+		for frame = 0, 30 do -- a hit pushes the padding out: measured on both models, it stays in from 1.63 times on
+			local chest = one("ThiccSkin", "PuffChest", { wrapped = true, did = frame / 60 })
+			expect(over.sz / chest.sz).toBeGreaterThan(1.7)
+		end
 		local sleeve = one("BubbleWrapArmor", "WrapSleeve", { own = true, padded = true })
 		for frame = 0, 30 do -- also while a hit dents the padding, which makes it wider
-			local pad = one("ThiccSkin", "PuffArm", { own = true, did = frame / 60 })
-			expect(sleeve.sx * 0.33).toBeGreaterThan(pad.sx * 0.644) -- both models' outer radius
+			local pad = one("ThiccSkin", "PadSleeve", { own = true, wrapped = true, did = frame / 60 })
+			expect(sleeve.sx * 0.313).toBeGreaterThan(pad.sx * 0.45) -- the wrap at its thinnest, the padding at its fattest
 		end
+		-- Squeezed, so both cards together are hardly thicker than the padding alone, and it bulges out at both ends
+		local alone, under =
+			one("ThiccSkin", "PadSleeve", { own = true }), one("ThiccSkin", "PadSleeve", { own = true, wrapped = true })
+		expect(sleeve.sx * 0.38).toBeLessThan(alone.sx * 0.5)
+		expect(under.sy * 0.31).toBeGreaterThan(sleeve.sy * 0.334)
 		expect(one("BubbleWrapArmor", "WrapSleeveFull", { padded = true }).sx).toBeCloseTo(1) -- theirs is on the upper arm
 	end)
 
+	it("your sleeves never swell far as they land: on a small phone the ammo is 6 px beside them", function()
+		local sleeves: { [string]: string } = { BubbleWrapArmor = "WrapSleeve", ThiccSkin = "PadSleeve" }
+		for cardId, name in sleeves do
+			local rest = one(cardId, name, { own = true }).sx
+			for frame = 0, 30 do
+				expect(one(cardId, name, { own = true, t = frame / 60 }).sx / rest).toBeLessThanOrEqual(1.08)
+			end
+		end
+	end)
+
+	it("Bubble Wrap Armor: the bubbles sit close together and never into each other, also over the padding", function()
+		local WIDE, TALL, ARM = 0.29, 0.195, Vector3.new(0.3, 0.31, 0.3) -- the model's, and the arm's it was made for
+		for _, padded in { false, true } do
+			local domes: { any } = {}
+			for _, piece in CardWearLook.pieces("BubbleWrapArmor", state({ own = true, padded = padded })) do
+				if piece.name == "WrapDome" and piece.at == "LeftForearm" then
+					table.insert(domes, piece)
+				end
+			end
+			local left, right, below = domes[1], domes[2], domes[3]
+			local across = (right.ax - left.ax) * ARM.X - left.sz * WIDE * math.cos(math.rad(left.yaw - 90))
+			expect(across).toBeGreaterThan(0)
+			expect(across).toBeLessThan(0.06)
+			local down = (left.ay - below.ay) * ARM.Y - left.sy * TALL
+			expect(down).toBeGreaterThanOrEqual(0)
+			expect(down).toBeLessThan(0.02)
+		end
+		-- On the vest: three beside each other, a third of the chest's width apart
+		local dome = one("BubbleWrapArmor", "WrapDome")
+		expect(dome.sz * WIDE).toBeLessThan(0.66 * 0.68)
+	end)
+
 	it("each of the two costs at most 1,900 triangles, on your own arms and on another player", function()
-		local cost =
-			{ WrapSleeve = 230, WrapDome = 60, WrapSleeveFull = 350, BubbleVest = 792, PuffArm = 480, PuffChest = 840 }
+		local cost = {
+			WrapSleeve = 360,
+			WrapDome = 92,
+			WrapSleeveFull = 300,
+			BubbleVest = 688,
+			PadSleeve = 724,
+			PuffArm = 480,
+			PuffChest = 872,
+		}
 		for cardId in CardWearLook.ON_BODY do
 			for _, own in { true, false } do
 				local total = 0

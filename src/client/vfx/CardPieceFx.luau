@@ -319,6 +319,7 @@ local function drawLooks(now: number, camera: Camera, calm: boolean, phone: bool
 		local behind = distance > BEHIND and away:Dot(eye.LookVector) < 0
 		local places: Places = {}
 		local padded = held.ThiccSkin ~= nil and held.ThiccSkin.from <= now
+		local wrapped = held.BubbleWrapArmor ~= nil and held.BubbleWrapArmor.from <= now
 		for cardId, look in held do
 			if look.again and now >= look.again then
 				look.from, look.again = look.again, nil
@@ -344,6 +345,7 @@ local function drawLooks(now: number, camera: Camera, calm: boolean, phone: bool
 				left = look.left,
 				by = look.by,
 				padded = padded,
+				wrapped = wrapped,
 			})
 			for _, piece in pieces do
 				local key = `{id}{cardId}{piece.id}`

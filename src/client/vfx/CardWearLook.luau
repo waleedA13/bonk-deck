@@ -36,6 +36,7 @@ export type State = {
 	left: number?, -- Bubble Wrap Armor: bubbles still full (nil: all), and how many the last hit popped
 	by: number?,
 	padded: boolean?, -- Thicc Skin's padding is on the same body, so the armors go over it
+	wrapped: boolean?, -- and Bubble Wrap Armor is, so your own padding is squeezed under it
 }
 
 -- Measured on the models, in the gun's own studs: the body's top and side near the grip, the highest place something can
@@ -53,6 +54,8 @@ end
 
 local GROW: Curve = { { 0, 0.65 }, { 0.07, 1.15 }, { 0.15, 0.97 }, { 0.25, 1.03 }, { 0.4, 1 } }
 local INFLATE: Curve = { { 0, 0.4 }, { 0.09, 1.22 }, { 0.18, 0.93 }, { 0.29, 1.04 }, { 0.4, 1 } }
+-- On your own arms, which come up 6 px beside a small phone's ammo
+local SLIP: Curve = { { 0, 0.4 }, { 0.09, 1.08 }, { 0.18, 0.96 }, { 0.29, 1.02 }, { 0.4, 1 } }
 
 local function put(list: { Piece }, name: string, id: string, from: string, size: number): Piece
 	local piece = add(list :: { any }, name, id, from, 0, 0, 0, size) :: Piece
@@ -250,24 +253,31 @@ end
 local DENT: Curve =
 	{ { 0, 1 }, { 0.03, 0.6 }, { 0.07, 0.52 }, { 0.15, 1.3 }, { 0.24, 0.84 }, { 0.34, 1.08 }, { 0.44, 1 } }
 
--- Your own padding round a forearm: as wide and as tall as that, of a model made for the upper arm
-local PAD_WIDE, PAD_TALL = 0.66, 0.56
+-- Under Bubble Wrap Armor your own padding is this narrow and this tall: it bulges out of the wrap's ends. On others the
+-- chest is this deep, so a hit doesn't push it through the vest.
+local UNDER, BULGE, UNDER_VEST = 0.76, 1.2, 0.8
 local ARMS = { "LeftForearm", "RightForearm" }
 
 local function thiccSkin(list: { Piece }, s: State)
-	local deep, size = work(DENT, s), grown(s, INFLATE)
+	local deep = work(DENT, s)
 	if s.own then
+		local size = grown(s, SLIP)
+		local across = size * (1 + (1 - deep) * 0.2) * (if s.wrapped then UNDER else 1) -- half as wide as on a body
 		for _, arm in ARMS do
-			local pad = put(list, "PuffArm", arm, arm, size)
+			local pad = put(list, "PadSleeve", arm, arm, size)
 			pad.fit = true
-			pad.sx, pad.sy, pad.sz = PAD_WIDE * size * wide(deep), PAD_TALL * size * deep, PAD_WIDE * size * wide(deep)
+			pad.sx, pad.sy, pad.sz = across, size * deep * (if s.wrapped then BULGE else 1), across
 		end
 		return
 	end
+	local size = grown(s, INFLATE)
 	local chest = put(list, "PuffChest", "chest", "Chest", size)
 	chest.fit = true
 	-- Down and out like jelly, so the hit shows from the front, the side and the back
 	chest.sx, chest.sy, chest.sz = size * wide(deep), size * (1 + (deep - 1) * 0.55), size * wide(deep)
+	if s.wrapped then
+		chest.sz *= UNDER_VEST
+	end
 	for side = -1, 1, 2 do
 		local name = if side < 0 then "LeftShoulder" else "RightShoulder"
 		local sleeve = put(list, "PuffArm", name, name, 1.04 * size * wide(deep))
@@ -290,11 +300,11 @@ local POP: Curve = { { 0, 1 }, { 0.033, 1.18 }, { 0.083, 0.1 }, { 0.15, FLAT } }
 local GIVE: Curve = { { 0, 1 }, { 0.05, 0.94 }, { 0.15, 1 } }
 -- Over Thicc Skin's padding the vest is this much wider and deeper, measured so that none of the padding comes through,
 -- and your sleeves this much thicker, also while a hit dents the padding and makes it wider
-local OVER_WIDE, OVER_DEEP, OVER_ARM = 1.35, 1.65, 1.55
--- On the sleeve: degrees round it from the side that faces you, and up it in half forearms. Two rows of three would be
--- cut by its edge: the arm is as wide as it is long.
-local ROUND = { { -36, 0.6 }, { 36, 0.6 }, { -36, 0 }, { 36, 0 }, { -36, -0.6 }, { 36, -0.6 } }
-local OUT = 1.08 -- its outside, in half forearms
+local OVER_WIDE, OVER_DEEP, OVER_ARM = 1.35, 1.65, 1.28
+-- On the sleeve: degrees round it from the side that faces you, and up it in half forearms, two on each of its three
+-- rings. Two rows of three would be cut by its edge: the arm is as wide as it is long.
+local ROUND = { { -25, 0.645 }, { 25, 0.645 }, { -25, 0 }, { 25, 0 }, { -25, -0.645 }, { 25, -0.645 } }
+local OUT = 1.15 -- its outside, in half forearms
 -- On the vest: right and up, in half chests
 local STUDS = { { -0.66, 0.16 }, { 0.66, -0.48 }, { 0, 0.16 }, { -0.66, -0.48 }, { 0.66, 0.16 }, { 0, -0.48 } }
 
@@ -312,7 +322,7 @@ end
 
 -- Your own arms: the camera is close, so every bubble is a piece of its own.
 local function wrapSleeve(list: { Piece }, s: State, arm: string)
-	local size, thick = grown(s, INFLATE), if s.padded then OVER_ARM else 1
+	local size, thick = grown(s, SLIP), if s.padded then OVER_ARM else 1
 	local sleeve = put(list, "WrapSleeve", arm, arm, size)
 	sleeve.fit = true
 	sleeve.sx, sleeve.sz = size * thick, size * thick
@@ -321,7 +331,7 @@ local function wrapSleeve(list: { Piece }, s: State, arm: string)
 		if high > 0.02 then
 			local dome, angle = put(list, "WrapDome", arm .. i, arm, size), math.rad(spot[1])
 			dome.fit = true
-			dome.sx = size * high
+			dome.sx, dome.sz = size * high, size * thick -- its height, and its width round the arm
 			dome.yaw = 90 + spot[1] -- the model's round side is its -X
 			dome.ax, dome.az = OUT * size * thick * math.sin(angle), OUT * size * thick * math.cos(angle)
 			dome.ay = spot[2] * size
@@ -347,10 +357,10 @@ local function bubbleWrap(list: { Piece }, s: State)
 	for i, spot in STUDS do
 		local high, _, gone = bubble(i, s)
 		if high > 0.02 and not gone then -- the vest shows its own flat spots
-			local dome = put(list, "WrapDome", "dome" .. i, "Chest", 1.8)
+			local dome = put(list, "WrapDome", "dome" .. i, "Chest", 1.5)
 			dome.ax, dome.ay, dome.az = spot[1], spot[2], -1.13 * (if s.padded then OVER_DEEP else 1)
 			dome.yaw = -90
-			dome.sx, dome.fit = 1.8 * high, true
+			dome.sx, dome.sy, dome.fit = 1.5 * high, 1.75, true
 		end
 	end
 	-- One piece with its bubbles, thinner as they go
@@ -382,7 +392,7 @@ CardWearLook.CARDS = table.freeze({
 	RocketNoodles = "NoodleCup",
 	SpamClicker = "ClickFoot",
 	Zoomies = "SpeedFin",
-	ThiccSkin = "PuffArm",
+	ThiccSkin = "PadSleeve",
 	BubbleWrapArmor = "WrapSleeve",
 }) :: { [string]: string }
 
