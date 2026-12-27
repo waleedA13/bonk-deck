@@ -18,7 +18,7 @@ export type CardId = string
 
 -- Fire, client to server: "I fired a projectile." The server records each shot (id, origin, direction, time) and
 -- validates it (fire rate, ammo, origin against its own buffered position) before it counts. Then the server
--- simulates the projectile itself (#4): no client ever says what a shot hit.
+-- follows the shot itself (#4, #309): no client ever says what a shot hit.
 -- Every field comes from the client and is untrusted, `shotId` and `firedAt` included.
 export type FirePayload = {
 	-- The client's counter for its own shots (1, 2, 3...), echoed in ShotFired and HitLanded. Untrusted: it must
@@ -36,23 +36,26 @@ export type FirePayload = {
 	firedAt: number,
 }
 
--- ShotFired, server to all clients: a shot the server accepted, so every client can draw the projectile. The path
--- is closed form (shared/Weapons/ProjectileMath): position at time t is positionAt(origin, direction * speed,
--- gravity, t - startedAt), with gravity from the weapon config. Clients fast-forward to their current time.
+-- ShotFired, server to all clients: a shot the server accepted and where it ended, so every client can draw it. It landed
+-- the moment it was fired (#309): a straight line from `origin` to `endPosition`, however long a client takes to draw it.
+-- When it did something to a player, HitLanded comes right after; only that one decides the hit marker, number and sound.
 export type ShotFiredPayload = {
 	shotId: number,
 	attacker: CombatantId,
 	weaponId: WeaponId,
 	origin: Vector3, -- the server's muzzle for this shot
 	direction: Vector3, -- unit vector
-	speed: number, -- studs per second, after card modifiers
+	endPosition: Vector3, -- where the middle of the projectile stopped (for a wall, up to its own radius off the face)
+	-- What stopped it. "Player": a body, also one that dodged or has spawn protection. "None": it flew its full range.
+	hit: "Player" | "Wall" | "None",
+	normal: Vector3?, -- the wall's, a unit vector; nil unless `hit` is "Wall"
 	startedAt: number, -- server time the shot left the muzzle (the clamped firedAt)
 	-- #12: true on the shot that emptied its magazine when that weapon's last shot does extra damage (the Noodle
 	-- Sniper's 2x last noodle), so every client can draw it bigger. nil otherwise.
 	boosted: boolean?,
 }
 
--- HitLanded, server to all clients: a shot the server simulated hit someone. Clients play hit feedback.
+-- HitLanded, server to all clients: a shot hit someone, says the server. Clients play hit feedback.
 -- #84, #101: a food launcher's landing and the gnome turret's spray send one per victim too, with `weaponId`
 -- "FoodLauncher" or "GnomeTurret" (Config), shotId 0, and `attacker` the player credited (whoever stepped on the
 -- plate), or 0 when nobody is (they hit themselves).
@@ -69,16 +72,27 @@ export type HitLandedPayload = {
 	-- #114: true when the server judged the hit a headshot (the weapon's headshotMultiplier applied, #115 draws it);
 	-- nil otherwise.
 	headshot: boolean?,
+	-- #115: the damage of the whole hit, for the number a headshot shows: headshot, last shot, cards and Mewing Streak
+	-- counted, capped at 99 (#205). The part a shield took and any overkill are in it, so the health lost can be less.
+	-- nil for a map piece's hit (food launcher, gnome turret).
+	damage: number?,
 	-- #158: where the hit came from (the shooter's chest behind the muzzle, or a hazard's landing ring centre), so the victim flinches
 	-- away from that side. `position` is checked where the victim was a rewind ago, so it can't give the side.
 	from: Vector3?,
+	-- #314: the attacker's hits in a row, this one included, and headshots in a row, for #315's sounds and pop-ups. Counted
+	-- by the server in a running round (src/server/Combat/Streaks). nil below 2 and for a map piece's hit.
+	hitStreak: number?,
+	headshotStreak: number?,
 }
 
--- Knockout, server to all clients: a player is out of the round (the issue fixes these three fields).
+-- Knockout, server to all clients: a player is out of the round.
 export type KnockoutPayload = {
 	victim: CombatantId,
 	attacker: CombatantId?, -- nil when nobody did it (storm, kill floor; a food launcher hit on its own stepper)
 	weaponId: WeaponId?, -- nil when no weapon did it; "FoodLauncher" (#84) and "GnomeTurret" (#101) for a map piece
+	-- #314: the attacker's gun knockouts in a row, this one included. They go on over won rounds and end when the
+	-- attacker is knocked out or the match ends. nil below 2, and for a knockout by anything but a gun.
+	streak: number?,
 }
 
 -- PickWeapon, client to server (#12): "I want this weapon." Untrusted: the server checks it is a weapon id in the
@@ -105,7 +119,8 @@ export type DodgedPayload = {
 export type RoundPhase = "Intermission" | "Round" | "Draft" | "MatchEnd"
 
 -- RoundState, server to all clients: the phase changed. Clients count down to `endsAt` themselves. Sent again to
--- each player who joins (#13), so a late joiner gets the current phase.
+-- each player who joins (#13), so a late joiner gets the current phase, and to everyone with an earlier `endsAt` when
+-- only bots are left in a Round (#332).
 -- Order per match: Intermission (round 1) -> Round 1 -> Draft (round 1) -> Round 2 -> ... -> MatchEnd (the last
 -- round) -> Intermission (round 1) for the next match.
 export type RoundStatePayload = {
@@ -188,6 +203,32 @@ export type PushedPayload = {
 	speed: number, -- studs a second sideways
 	apexY: number, -- the height the root peaks at, so a jump never adds to it
 	direction: Vector3?, -- flat unit vector; nil: the way the player is moving at `at`, or straight up standing still
+	target: Vector3?, -- #244, the toaster: come down on this floor spot instead; the client works out way and speed
+	tray: CFrame?, -- with `target`: the tray it throws from, so a body that left it by now stays where it is
+}
+
+-- The Kitchen pieces (#244), for their effects and sound (#102, #181). The spinning plate sends nothing.
+
+-- ToasterFired, server to all clients: the toast popped and threw someone at `target`, where a marker warns people.
+-- With lag, the player it threw can have left the tray in time after all: then nobody comes down there.
+-- Before the pop, the toaster's attributes say it all: `Tray` ("Ready" lit, "Wait" dim, "Off" dark for the round) and
+-- `PopsAt` (server time, 0: nobody on it): the coils glow over the Config.Toaster.StandSeconds before it.
+export type ToasterFiredPayload = {
+	pieceId: string,
+	combatantId: CombatantId,
+	firedAt: number,
+	target: Vector3, -- the middle of the landing spot, on the floor
+	landsAt: number,
+	readyAt: number, -- the tray works again from here, if a spot is free
+}
+
+-- FridgeBlast, server to all clients, Config.Fridge.WarnSeconds before each blast. Everyone it freezes gets their
+-- character's `FrozenUntil` attribute (server time); it goes away when they thaw, early on a dodge.
+export type FridgeBlastPayload = {
+	pieceId: string, -- the tagged part is the cold zone
+	warnedAt: number, -- the fans and the frost start
+	blastsAt: number,
+	freezeSeconds: number,
 }
 
 -- MapChosen, server to all clients (#98): the map this match plays. Also on workspace as the `MapId`, `MapName`
@@ -248,10 +289,11 @@ export type CardPickedPayload = {
 }
 
 -- PlayCard, client to server (#105): "I play this card from my hand." `request`: the client's own count of its plays
--- (1, 2, 3...), a whole number.
+-- (1, 2, 3...), a whole number. `target`: who a Curse is thrown at (#106); never sent with an Upgrade.
 export type PlayCardPayload = {
 	cardId: CardId,
 	request: number,
+	target: CombatantId?,
 }
 
 -- CardPlayed, server to all clients (#105): the same shape as CardPicked, so the same card burst plays from it (#138).
@@ -285,6 +327,20 @@ export type CurseStatePayload = {
 			usesLeft: number?, -- set for curses counted in reloads (Butter Fingers)
 		}
 	},
+}
+
+-- AimedCurse, server to all clients (#106, hands on): the whole Curse state of ONE player each time, so a client never
+-- merges. Sent when a Curse lands on them, a slow reload is used, a bot takes their slot, they leave or the round
+-- ends, and to a joining player for everyone cursed or immune. Not sent when a Curse just runs out: `endsAt` says it.
+-- A knockout doesn't end a Curse and sends nothing: hide it for someone who is out.
+export type AimedCursePayload = {
+	target: CombatantId,
+	cardId: CardId?, -- the Curse running on them; nil: none
+	endsAt: number?, -- workspace:GetServerTimeNow() when it ends by itself
+	usesLeft: number?, -- Butter Fingers: slow reloads left
+	by: CombatantId?, -- who threw it; only in the message of a throw that landed
+	replaced: CardId?, -- the running Curse that throw took the place of; likewise
+	immune: boolean, -- no more Curses land on them this round
 }
 
 -- Decks (#104) ----------------------------------------------------------------------------------------------------
@@ -380,8 +436,13 @@ export type MatchReward = {
 	level: number, -- level after the match
 	levelXp: number, -- XP into that level
 	xpToNext: number, -- XP that level needs for the next one
-	brainCellsTotal: number, -- Brain Cells after the match
-	packsGained: number, -- unopened packs granted for the levels gained (#107)
+	brainCellsTotal: number, -- Brain Cells after the match, the streak bonus included
+	-- unopened packs granted: for the levels gained (#107), and one with the account's first paid match (#330), so it
+	-- can be 1 with levelsGained 0
+	packsGained: number,
+	-- #314: Brain Cells for knockouts in a row, on top of `brainCells`. The server always sends it, 0 for none; optional
+	-- only so the previews and specs that write a reward by hand don't need it.
+	streakBonus: number?,
 }
 
 -- One player's or bot's counts in a match (#25). The awards screen picks the awards from these.

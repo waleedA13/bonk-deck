@@ -72,14 +72,17 @@ describe("DodgeRules charges", function()
 		end
 	)
 
-	it("keeps the previous dodge's window when a new one opens (a backdated hit inside it is still dodged)", function()
-		local state = DodgeRules.new()
-		DodgeRules.tryUse(state, 10)
-		DodgeRules.tryUse(state, 10 + C.GapSeconds)
-		expect(DodgeRules.invulnerableAt(state, 10 + 0.1)).toBe(true)
-		expect(DodgeRules.invulnerableAt(state, 10 + C.GapSeconds + 0.1)).toBe(true)
-		expect(DodgeRules.invulnerableAt(state, 10 + C.IFrameSeconds + 0.05)).toBe(false) -- the hole between them
-	end)
+	it(
+		"keeps the previous dodge's window when a new one opens (a map hazard that landed inside it is still dodged)",
+		function()
+			local state = DodgeRules.new()
+			DodgeRules.tryUse(state, 10)
+			DodgeRules.tryUse(state, 10 + C.GapSeconds)
+			expect(DodgeRules.invulnerableAt(state, 10 + 0.1)).toBe(true)
+			expect(DodgeRules.invulnerableAt(state, 10 + C.GapSeconds + 0.1)).toBe(true)
+			expect(DodgeRules.invulnerableAt(state, 10 + C.IFrameSeconds + 0.05)).toBe(false) -- the hole between them
+		end
+	)
 
 	it("lets two dodges chain into at most 2 x IFrameSeconds of cover, within the 2-charge budget", function()
 		local state = DodgeRules.new()

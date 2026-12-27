@@ -8,6 +8,7 @@ local CalloutRules = require(StarterPlayer.StarterPlayerScripts.Client.ui.Callou
 local CardBarModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.CardBar.CardBarModel)
 local DraftModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.Draft.DraftModel)
 local HudModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.HudModel)
+local TouchLayout = require(StarterPlayer.StarterPlayerScripts.Client.Input.TouchLayout)
 local MapVoteScreen = require(StarterPlayer.StarterPlayerScripts.Client.ui.MapVote.MapVoteScreen)
 
 local describe = JestGlobals.describe
@@ -292,6 +293,42 @@ describe("CalloutRules.slide", function()
 		local x = CalloutRules.slide(-34, 405, 333)
 		expect(x).toBeLessThan(-34)
 		expect(x + 405).toBe(333 - CalloutRules.EDGE)
+	end)
+end)
+
+describe("CalloutRules.room", function()
+	local PHONES = { Vector2.new(568, 262), Vector2.new(667, 317), Vector2.new(705, 280), Vector2.new(750, 323) }
+	local NONE = { left = 0, top = 0, right = 0, bottom = 0 }
+
+	it("ends a long line before the thumb buttons beside it", function()
+		for _, area in PHONES do
+			local fit, half = HudModel.scale(area), area.X / 2
+			local buttons = {}
+			for name, button in TouchLayout.compute(area, NONE) do
+				if name ~= "Settings" then
+					local reach = Vector2.new(button.size, button.size) / 2
+					table.insert(buttons, Rect.new(button.center - reach, button.center + reach))
+				end
+			end
+			local width = 385 * fit -- the longest line, on a Galaxy A06 in Studio
+			for _, event in { "LeaderDown", "LeaderCursed" } do -- starts beside the draft cards, and centred
+				local anchor, x, y = CalloutRules.place(event, fit, area.Y / 2 - 18)
+				local bottom = y.Offset + CalloutRules.STICKER_HEIGHT * fit * CalloutRules.POP
+				local room = CalloutRules.room(half, buttons, y.Offset, bottom)
+				local right = half + CalloutRules.slide(x, width * (1 - anchor), room) + width * (1 - anchor)
+				expect(right - width).toBeGreaterThan(0)
+				for _, button in buttons do
+					local covers = button.Min.X < right and button.Min.Y < bottom and button.Max.Y > y.Offset
+					expect(`{area} {event}: covers {covers}`).toBe(`{area} {event}: covers false`)
+				end
+			end
+		end
+	end)
+
+	it("is the whole half of the screen without buttons, or with ones above and below the line", function()
+		expect(CalloutRules.room(335, {}, 180, 215)).toBe(335)
+		local clear = { Rect.new(400, 100, 450, 180), Rect.new(400, 215, 450, 260) }
+		expect(CalloutRules.room(335, clear, 180, 215)).toBe(335)
 	end)
 end)
 

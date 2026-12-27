@@ -212,6 +212,22 @@ describe("CardGunFx", function()
 		expect(plain.Size).toBe(Vector3.one)
 	end)
 
+	it("gives the gun of a card that leaves nothing on it the same hit, in the colour it is given", function()
+		local gun = newGun()
+		CardGunFx.play("BubbleWrapArmor", WHO, true, 0, function()
+			return gun
+		end, "4FB2FF")
+		CardGunFx.stepAt(WHO, CardGunLook.CONTACT + 0.01)
+		local rim = gun:FindFirstChild("CardGunFlash") :: Highlight
+		expect(rim).never.toBeNil()
+		expect(rim.FillTransparency).toBe(1)
+		expect(rim.OutlineColor.B > rim.OutlineColor.R).toBe(true)
+		CardGunFx.stepAt(WHO, CardGunLook.DONE)
+		expect(gun:FindFirstChild("CardGunFlash")).toBeNil()
+		expect(CardGunFx.hits("BubbleWrapArmor")).toBe(true)
+		expect(CardGunFx.hits("ExtraCrispy")).toBe(CardGunFx.ready("ExtraCrispy"))
+	end)
+
 	it("gives the gun its own shape back after two different cards hit it together", function()
 		-- Both ways round: the card that lands second must also be the one that lets go last, in one of them
 		for _, order in { { "Zoomies", "MoonShoes" }, { "MoonShoes", "Zoomies" } } do

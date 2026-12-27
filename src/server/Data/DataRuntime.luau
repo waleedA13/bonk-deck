@@ -1,5 +1,6 @@
 --!strict
 -- Starts player data and analytics (#21) and is the one place other server systems call into them:
+--   playPressed(player)           MatchEntryService (#331), when it accepts a player's PLAY
 --   matchStarted(players)         the match loop (#13), when a match starts, with the humans in it
 --   roundFinished(players)        the match loop, when a round ends, with the humans who were in it
 --   matchFinished(result)         the match loop, when a match ends (DataService.MatchResult: a fresh matchId, the
@@ -7,6 +8,10 @@
 --                                 returns each player's grant with their new totals (#25)
 --   shotAccepted(player)          combat (#4), for each shot the server accepted
 --   damageDealt(player, amount)   combat (#4), for damage the server applied from the player's attack
+--   knockout(player)              combat (#331), for each knockout the player landed on somebody else
+--   cardPicked(player)            the draft and the hands (#331), for each card the player picked themselves or played
+--   streakKnockout(player)        combat (#314), for each gun knockout that is at least the player's 2nd in a row
+--   matchesStarted()              how many matches started on this server: combat starts streaks over when it changes
 --   whenLoaded(player, callback)  the warm-up (#24): callback(true) once the profile is loaded, callback(false) if it
 --                                 never loads (then skip the warm-up)
 --   markWarmupSeen(player)        the warm-up (#24); get(player) returns a copy of the saved data (seenWarmup, ...)
@@ -18,7 +23,7 @@
 -- `start` also answers the SaveDeck remote (#104): DeckSaveResult to the sender for every request under the rate
 -- limit, and DeckState (owned cards and saved decks) when a save loads and after each accepted save. It also answers
 -- OpenPack (#107): PackResult for every request under the rate limit, then DeckState after an opened pack (and a
--- PackOpened analytics event); and sends
+-- PackOpened analytics event, FirstPackOpened too for a new player's first); and sends
 -- PackState (unopened packs) when a save loads and when a match grants packs.
 -- Every hook is server to server: nothing here reads a client's claim. Shots and damage only count toward rewards
 -- through these hooks (MatchActivity). Before `start` (or in specs that don't call `use`) the hooks do nothing and
@@ -112,7 +117,7 @@ function DataRuntime.start()
 				amount,
 				balance,
 				Enum.AnalyticsEconomyTransactionType.Gameplay.Name,
-				source -- the item SKU: MatchReward or PackDuplicate (#107)
+				source -- the item SKU (Analytics.BrainCellSource)
 			)
 		end,
 		isInGame = isInGame,
@@ -206,7 +211,20 @@ function DataRuntime.start()
 	end
 end
 
+function DataRuntime.playPressed(player: Player)
+	if current then
+		current.analytics:playPressed(player)
+	end
+end
+
+local matchesStarted = 0
+
+function DataRuntime.matchesStarted(): number
+	return matchesStarted
+end
+
 function DataRuntime.matchStarted(players: { Player })
+	matchesStarted += 1
 	if current then
 		current.activity:matchStarted(players)
 		current.analytics:matchStarted(players)
@@ -233,9 +251,28 @@ function DataRuntime.damageDealt(player: Player, amount: number)
 	end
 end
 
--- Grants the match rewards once per matchId (nothing unless 2 or more humans who took part finished) and logs the
--- match for analytics. Returns what each player was granted, with their new totals, for the awards screen (#25). A
--- repeated matchId grants nothing and isn't logged again.
+function DataRuntime.knockout(player: Player)
+	if current then
+		current.analytics:knockout(player)
+	end
+end
+
+function DataRuntime.cardPicked(player: Player)
+	if current then
+		current.analytics:cardPicked(player)
+	end
+end
+
+-- A gun knockout that is at least `player`'s 2nd in a row (#314): the match reward pays a small bonus for it.
+function DataRuntime.streakKnockout(player: Player)
+	if current then
+		current.activity:streakKnockout(player)
+	end
+end
+
+-- Grants the match rewards once per matchId (nothing unless 2 or more humans who took part finished, except an
+-- account's first paid match, #330) and logs the match for analytics. Returns what each player was granted, with their
+-- new totals, for the awards screen (#25). A repeated matchId grants nothing and isn't logged again.
 function DataRuntime.matchFinished(result: DataService.MatchResult): { [Player]: DataService.Grant }
 	if not current then
 		return {}

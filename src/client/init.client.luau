@@ -58,6 +58,8 @@ require(script.Movement.SpinController).start()
 require(script.Movement.GlideController).start()
 -- Pushes from map pieces (#101): the server decides them, this client moves its own body.
 require(script.Movement.PushController).start()
+-- The Kitchen's spinning plate (#244): turns it from the server clock and lets it carry this body.
+require(script.Movement.PlateController).start()
 -- Skin picker (#30): the main menu mounts it; SkinPickerPreview shows it alone in Studio when asked to.
 require(script.ui.SkinPicker.SkinPickerController).start()
 -- The held weapon in first person and its motion (#82).
