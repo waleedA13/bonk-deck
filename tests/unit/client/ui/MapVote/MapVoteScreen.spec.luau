@@ -117,8 +117,9 @@ describe("MapVoteScreen.arrange", function()
 
 	it("waits while the screen has no size yet", function()
 		local screen = standIn()
+		local before = screen.cards[1].button.Size
 		MapVoteScreen.arrange(screen, Vector2.zero)
-		expect(screen.cards[1].button.Size).toEqual(UDim2.new())
+		expect(screen.cards[1].button.Size).toEqual(before)
 	end)
 end)
 
