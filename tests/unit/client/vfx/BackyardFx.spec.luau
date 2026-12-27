@@ -136,6 +136,9 @@ beforeEach(function()
 	Sfx.cut = function(name: string)
 		table.insert(silenced, name)
 	end
+	BackyardFx.still = function() -- whatever this computer's own setting is
+		return false
+	end
 end)
 
 afterEach(function()
@@ -393,15 +396,17 @@ describe("BackyardFx gnome", function()
 		BackyardFx.step(101.2)
 		expect(shapes("GnomeTurret").Base4.Radius).toBeCloseTo(36) -- open on its inner side: up to 6 degrees right
 		expect(shapes("GnomeTurret").Base5.Radius).toBeLessThan(17)
-		local beyond = 0
+		local beyond, farthest = 0, 0
 		for _, lump in lumps("GnomeTurret") do
 			local from = lump.Position - AT
 			if from.X + lump.Size.Z / 2 > 17 then
 				beyond += 1
+				farthest = math.max(farthest, from.X + lump.Size.Z / 2)
 				expect(from.Z + lump.Size.X / 2).toBeLessThan(from.X * math.tan(math.rad(6)) + 0.4)
 			end
 		end
 		expect(beyond).toBeGreaterThan(3) -- the open side still gets its foam
+		expect(farthest).toBeGreaterThan(30) -- to its end
 	end)
 
 	it("blows up a bubble on the nozzle through the warning, for players who see the floor edge-on", function()
@@ -451,6 +456,8 @@ describe("BackyardFx gnome", function()
 		for _, shape in shapes("GnomeTurret") do
 			expect(shape.Visible).toBe(false)
 		end
+		expect(#lumps("GnomeTurret")).toBe(0)
+		expect(#lumps("GnomeTurret", "Edge")).toBe(0)
 	end)
 
 	it("keeps a spray that ended the round, and drops one that never came", function()
@@ -600,6 +607,26 @@ describe("BackyardFx trampoline", function()
 		expect(mat.Position.Y).toBeCloseTo(AT.Y - BackyardFxModel.DIP_STUDS, 2)
 		BackyardFx.step(102)
 		expect(mat.Position.Y).toBeCloseTo(AT.Y, 3)
+	end)
+
+	it("doesn't jerk the mat when a second step's event comes late, while it still swings from the first", function()
+		local model = piece("Trampoline", "Trampoline_A")
+		local mat = part("Mat", Vector3.new(7, 0.2, 7), AT, model)
+		mat.CanCollide = false
+		bounce("Trampoline_A")
+		for _, stepped in { 100.3, 100.6 } do -- 0.06 s of lag each time
+			BackyardFx.step(stepped + 0.05)
+			local before = mat.Position.Y
+			BackyardFx.onTrampoline(
+				{ pieceId = "Trampoline_A", combatantId = 2, steppedAt = stepped, launchesAt = stepped + 0.25 },
+				stepped + 0.05
+			)
+			expect(mat.Position.Y).toBeCloseTo(before, 3)
+			BackyardFx.step(stepped + 0.25)
+			expect(mat.Position.Y).toBeCloseTo(AT.Y - BackyardFxModel.DIP_STUDS, 2)
+		end
+		BackyardFx.step(103)
+		expect(mat.Position.Y).toBeCloseTo(AT.Y, 3) -- three dips over each other, and still at rest where it began
 	end)
 
 	it("closes a ring on the middle of the mat by the throw", function()
