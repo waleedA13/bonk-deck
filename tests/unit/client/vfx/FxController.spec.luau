@@ -73,6 +73,22 @@ describe("FxController.onHitLanded and card shields", function()
 	end)
 end)
 
+describe("FxController.dropGone", function()
+	it("lets go of a bot whose body is gone, and keeps bots that are here and every player", function()
+		local here = Instance.new("Model")
+		here.Parent = workspace
+		local bodies: { [number]: any } = {}
+		for id, character in { [BOT] = Instance.new("Model"), [BOT - 1] = here, [7] = Instance.new("Model") } do
+			bodies[id] = { character = character, spawnedAt = 0, freeAt = 0 }
+		end
+		FxController.dropGone(bodies)
+		here:Destroy()
+		expect(bodies[BOT]).toBeNil()
+		expect(bodies[BOT - 1]).never.toBeNil()
+		expect(bodies[7]).never.toBeNil() -- a player's goes when they leave
+	end)
+end)
+
 describe("FxController.showShield", function()
 	local gui: Folder
 	local body: Model
