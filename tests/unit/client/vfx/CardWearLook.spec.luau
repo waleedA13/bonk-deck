@@ -124,7 +124,7 @@ describe("CardWearLook", function()
 	end)
 
 	it(
-		"Rocket Noodles: on a shot three strands shoot out of your gun, longest at 0.06 s, and are gone by 0.15 s",
+		"Rocket Noodles: on a far hit three strands shoot out of your gun, longest at 0.06 s, and are gone by 0.15 s",
 		function()
 			local function strands(did: number, own: boolean): { count: number, long: number }
 				local count, long = 0, 0

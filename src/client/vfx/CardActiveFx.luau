@@ -1,18 +1,20 @@
 --!strict
 -- When a held card does its work (#138), as moments and not auras: Moon Shoes on jump and landing, Triple Jump on the
--- air jump, Vampire Fangs on your hits, Thicc Skin when you are hit, Rocket Noodles and Spam Clicker on
--- shots. The solid look its player wears moves then (CardPieceFx.worked; Zoomies' follows their speed and Bubble Wrap
--- Armor's the shield by themselves), and your own cards' sounds play (CardFxModel.SOUNDS): others' are not heard, Sfx has
--- no place in the world. Bots (#22) too.
+-- air jump, Vampire Fangs on your hits, Rocket Noodles on your hits from far enough away, Thicc Skin when you are hit,
+-- Spam Clicker on shots. The solid look its player wears moves then (CardPieceFx.worked; Zoomies' follows their speed and
+-- Bubble Wrap Armor's the shield by themselves), and your own cards' sounds play (CardFxModel.SOUNDS): others' are not
+-- heard, Sfx has no place in the world. Bots (#22) too.
 -- Every client reads every holder's motion from the root's velocity, since other players' Humanoid states don't
 -- replicate and air jumps send no event. Nothing here waits on or changes gameplay.
 -- One Heartbeat connection while a motion card is held, none otherwise.
 
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Fighters = require(script.Parent.Parent.Fighters)
+local Types = require(ReplicatedStorage.Shared.Types)
 local Sfx = require(script.Parent.Parent.sfx.Sfx)
 local CardFxModel = require(script.Parent.CardFxModel)
 local CardPieceFx = require(script.Parent.CardPieceFx)
@@ -117,16 +119,18 @@ function CardActiveFx.refresh(s: CardFxModel.State)
 	end
 end
 
-function CardActiveFx.onHit(s: CardFxModel.State, payload: { attacker: number, victim: number })
+function CardActiveFx.onHit(s: CardFxModel.State, payload: Types.HitLandedPayload)
 	sound(s, payload.attacker, "hit")
 	sound(s, payload.victim, "hurt")
 	CardPieceFx.worked(payload.attacker, "VampireFangs")
+	if CardFxModel.farHit(payload, "RocketNoodles") then
+		CardPieceFx.worked(payload.attacker, "RocketNoodles")
+	end
 	CardPieceFx.worked(payload.victim, "ThiccSkin")
 end
 
 -- A shot by `attacker`: yours from FxController.shotFired, others' from Remotes.ShotFired.
 function CardActiveFx.onShot(attacker: number)
-	CardPieceFx.worked(attacker, "RocketNoodles")
 	CardPieceFx.worked(attacker, "SpamClicker")
 end
 
