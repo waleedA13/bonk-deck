@@ -59,6 +59,9 @@ require(script.Interactives.FoodLauncherService).start()
 -- #101: Grandma's Backyard's trampolines, sprinkler and gnome turret, during rounds only, on a map that has them.
 require(script.Interactives.BackyardService).start()
 
+-- #244: the Microwave Kitchen's spinning plate, toaster and fridge, on a map that has them.
+require(script.Interactives.KitchenService).start()
+
 -- Banana Drop (#66): every round phase change clears the peels on the floor.
 local BananaPeels = require(script.Movement.BananaPeels)
 RoundService.onPhase(function()

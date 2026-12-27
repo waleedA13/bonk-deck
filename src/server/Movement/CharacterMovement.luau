@@ -44,11 +44,12 @@ function CharacterMovement.fallSpeedCut(build: CardBuild.Build): number
 	return GlideRules.cut(CardBuild.fallSpeedCut(build))
 end
 
--- Sets the character's walk speed and jump height from the build, or 0 and 0 while it spins on a banana peel.
-function CharacterMovement.apply(humanoid: Humanoid, build: CardBuild.Build, spinning: boolean?, winsBehind: number?)
+-- Sets the character's walk speed and jump height from the build, or 0 and 0 while it is `held`: spinning on
+-- a banana peel, or its feet frozen (#244).
+function CharacterMovement.apply(humanoid: Humanoid, build: CardBuild.Build, held: boolean?, winsBehind: number?)
 	humanoid.UseJumpPower = false
-	humanoid.WalkSpeed = if spinning then 0 else CharacterMovement.walkSpeed(build, winsBehind)
-	humanoid.JumpHeight = if spinning then 0 else CharacterMovement.jumpHeight(build)
+	humanoid.WalkSpeed = if held then 0 else CharacterMovement.walkSpeed(build, winsBehind)
+	humanoid.JumpHeight = if held then 0 else CharacterMovement.jumpHeight(build)
 end
 
 return table.freeze(CharacterMovement)

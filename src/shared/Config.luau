@@ -207,6 +207,30 @@ local Config = table.freeze({
 		WeaponId = "GnomeTurret", -- in HitLanded and Knockout, for the kill feed icon and the round report
 	}),
 
+	-- The Microwave Kitchen's pieces (#244; design: the hatimthegoat-ui comment on #244, approved by the owner
+	-- 2026-12-24). None does damage. All starting values for the first playtest (#26). Read by server/Interactives
+	-- (KitchenRules, KitchenService) and the plate by every client (PlateController).
+	SpinningPlate = table.freeze({
+		DegreesPerSecond = 24, -- 4 turns a minute: 5.2 studs a second at the rim, about a third of walk speed
+	}),
+	Toaster = table.freeze({
+		TraySize = 8, -- studs: the tray is a square this wide round the `Plate` attachment
+		StandSeconds = 0.6, -- on the tray before the toast pops; running straight across takes 0.5
+		Rise = 14, -- studs, like the trampolines: 3 under the top of the microwave's opening
+		CooldownSeconds = 4, -- from one throw until the tray is ready again
+		ArmDelaySeconds = 8, -- after the round starts, like the food launchers
+		SpotClearRadius = 4, -- studs: anyone this close to a landing spot has taken it
+		StormMarginSeconds = 2, -- no throw to a spot the storm reaches within this long after landing
+	}),
+	Fridge = table.freeze({
+		BlastsBeforeEnd = table.freeze({ 45, 31, 17, 3 }), -- seconds before the round ends
+		SafeStartSeconds = 8, -- no blast in a round's first seconds, however short the round
+		-- The frost creeps out this long before the blast. waleedA13 (2026-12-25): 2.5, because 2 left only about 0.5 s
+		-- to react in the back corner. The phone test checks it again.
+		WarnSeconds = 2.5,
+		FreezeSeconds = 0.75, -- feet frozen: 4 Chicken Blaster hits (80 HP), where 1 s would be 5 (a knockout)
+	}),
+
 	-- The vote for the next map (#128). It opens with the match end screen and closes when it ends
 	-- (Round.MatchEndSeconds); the winner loads at the start of the Intermission.
 	MapVote = table.freeze({
