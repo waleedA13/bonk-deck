@@ -273,6 +273,18 @@ describe("HeadshotFx on a head", function()
 		expect(shown().TextSize).toBe(headshot)
 	end)
 
+	it("puts a body hit's number at the height it landed on a phone, under the player row", function()
+		local model = target()
+		local head = (model :: any).Head :: BasePart
+		local short = (workspace.CurrentCamera :: Camera).ViewportSize.Y < HeadshotFx.SHORT_SCREEN
+		local low = if short then 1.5 else 0
+		expect(HeadshotFx.number(model, "20", true, head.Position - Vector3.yAxis * 1.5)).toBe(true)
+		head.CFrame += Vector3.new(1, 0, 0) -- and keeps it on a running target
+		task.wait(0.1)
+		local spot = workspace.Terrain:FindFirstChild("HeadshotSpot1") :: Attachment
+		expect((spot.WorldPosition - (head.Position - Vector3.yAxis * low)).Magnitude < 0.01).toBe(true)
+	end)
+
 	it("shows a number as far as the longest gun reaches", function()
 		for _, weapon in WeaponConfig.Weapons do
 			expect(HeadshotFx.MAX_DISTANCE >= weapon.maxRange).toBe(true)

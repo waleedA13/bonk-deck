@@ -238,6 +238,23 @@ describe("ShotVisuals", function()
 		expect((CombatFx.lastRig("Wall") :: any).startedAt).toBe(started)
 	end)
 
+	it("puffs no bigger than a sixth of the view, also with your nose at the wall", function()
+		local camera = Workspace.CurrentCamera :: Camera
+		local function share(studs: number): number
+			look(ORIGIN + FORWARD * (60 - studs), ORIGIN + FORWARD * 60)
+			shoot("Wall")
+			ShotVisuals.update(ShotLook.FLIGHT)
+			local widest = 0
+			for _, point in (CombatFx.lastRig("Wall") :: any).emitters.Puff.Size.Keypoints do
+				widest = math.max(widest, 2 * point.Value) -- a particle's Size is half its width
+			end
+			return widest / (2 * studs * math.tan(math.rad(camera.FieldOfView / 2)))
+		end
+		expect(share(3.5) < 1 / 6).toBe(true)
+		expect(share(12) < 1 / 6).toBe(true)
+		expect(share(35) > 0.04).toBe(true) -- full size again: the next one is not left small
+	end)
+
 	it("never tumbles in your face when the shot hit you", function()
 		shoot("Player", nil, 60)
 		local camera = Workspace.CurrentCamera :: Camera
