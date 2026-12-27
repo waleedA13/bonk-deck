@@ -28,6 +28,7 @@ local RULES: Rewards.Rules = {
 	XpLevelStep = 100,
 	MinActiveShots = 3,
 	MinActiveDamage = 1,
+	FirstMatchPacks = 1,
 }
 
 -- The seed of the server Random each spec's service rolls packs with (#107).
@@ -459,6 +460,13 @@ describe("DataService sessions", function()
 	end)
 end)
 
+-- A save no match has paid yet is a newcomer's (#330); this one was paid before.
+local function paidBefore(): ProfileSchema.PlayerData
+	local data = ProfileSchema.template()
+	data.firstMatchPaid = true
+	return data
+end
+
 describe("DataService.awardMatch", function()
 	local function loadAll(s: Setup, players: { Player })
 		for _, player in players do
@@ -481,7 +489,7 @@ describe("DataService.awardMatch", function()
 			levelXp = 100,
 			xpToNext = 200,
 			brainCellsTotal = 50,
-			packsGained = 0,
+			packsGained = 1, -- everyone's first paid match (#330)
 		})
 		expect(granted[a]).toEqual({
 			xp = 70,
@@ -492,7 +500,7 @@ describe("DataService.awardMatch", function()
 			levelXp = 70,
 			xpToNext = 200,
 			brainCellsTotal = 35,
-			packsGained = 0,
+			packsGained = 1, -- everyone's first paid match (#330)
 		})
 		expect(dataOf(s, a).xp).toBe(70)
 		expect(dataOf(s, a).brainCells).toBe(35)
@@ -597,9 +605,10 @@ describe("DataService.awardMatch", function()
 		expect((next(alone))).toBe(nil)
 	end)
 
-	it("pays nothing when fewer than 2 humans finish", function()
+	it("pays nothing when fewer than 2 humans finish, past a player's first paid match", function()
 		local s = setup()
 		local a = fakePlayer(1)
+		s.saved.Player_1 = paidBefore()
 		loadAll(s, { a })
 		local granted = s.service:awardMatch({ matchId = "m1", finishers = { a }, winner = a })
 		expect((next(granted))).toBe(nil)
@@ -611,6 +620,7 @@ describe("DataService.awardMatch", function()
 	it("doesn't count players who already left as finishers", function()
 		local s = setup()
 		local a, b = fakePlayer(1), fakePlayer(2)
+		s.saved.Player_1 = paidBefore()
 		loadAll(s, { a, b })
 		s.left[b] = true
 		local granted = s.service:awardMatch({ matchId = "m1", finishers = { a, b }, winner = a })
@@ -649,6 +659,122 @@ describe("DataService.awardMatch", function()
 		expect(granted[a]).never.toBe(nil)
 		expect(granted[b]).toBe(nil)
 		expect(s.profiles.Player_2.saves).toBe(0)
+	end)
+end)
+
+-- What `player` gets for a match with only bots in it, where MinHumanFinishers alone would pay nobody.
+local function award(s: Setup, matchId: string, player: Player, won: boolean?): DataService.Grant?
+	local granted =
+		s.service:awardMatch({ matchId = matchId, finishers = { player }, winner = if won then player else nil })
+	return granted[player]
+end
+
+describe("DataService.awardMatch, the first paid match of an account (#330)", function()
+	it("pays a new player's match against bots with XP, Brain Cells and one pack, in one save with the mark", function()
+		local s = setup()
+		local player = fakePlayer(1)
+		s.service:playerAdded(player)
+		local saved: any = nil
+		local profile = s.profiles.Player_1
+		function profile.Save(self: FakeProfile)
+			self.saves += 1
+			saved = ProfileSchema.copy(self.Data)
+		end
+		local granted = s.service:awardMatch({ matchId = "m1", finishers = { player } })
+		expect(granted[player]).toEqual({
+			xp = 70,
+			brainCells = 35,
+			won = false,
+			levelsGained = 0,
+			level = 1,
+			levelXp = 70,
+			xpToNext = 200,
+			brainCellsTotal = 35,
+			packsGained = 1,
+		})
+		expect(profile.saves).toBe(1)
+		expect({ saved.xp, saved.brainCells, saved.packs, saved.firstMatchPaid }).toEqual(
+			{ 70, 35, 1, true } :: { any }
+		)
+	end)
+
+	it("pays it once: not for the next match, a repeated match id, or after a rejoin on another server", function()
+		local s = setup()
+		local player = fakePlayer(1)
+		s.service:playerAdded(player)
+		expect(award(s, "m1", player, true)).never.toBe(nil)
+		expect(award(s, "m1", player, true)).toBe(nil)
+		expect(award(s, "m2", player, true)).toBe(nil)
+		s.service:playerRemoving(player)
+
+		local other = setup() -- another server: nothing remembered but the save
+		other.saved.Player_1 = ProfileSchema.copy(s.profiles.Player_1.Data)
+		local again = fakePlayer(1)
+		other.service:playerAdded(again)
+		expect(award(other, "m3", again, true)).toBe(nil)
+		expect(dataOf(other, again).xp).toBe(100)
+		expect(dataOf(other, again).packs).toBe(1)
+	end)
+
+	it("keeps the first match open for a player who didn't take part", function()
+		local s = setup()
+		local player = fakePlayer(1)
+		s.service:playerAdded(player)
+		s.activity[player] = { shots = 2, damage = 0 }
+		expect(award(s, "m1", player)).toBe(nil)
+		expect(dataOf(s, player).firstMatchPaid).toBe(false)
+		s.activity[player] = { shots = 3, damage = 0 }
+		expect((award(s, "m2", player) :: DataService.Grant).packsGained).toBe(1)
+	end)
+
+	it("adds the pack to a first match with other humans too, and to no one's later match", function()
+		local s = setup()
+		local new, old = fakePlayer(1), fakePlayer(2)
+		s.saved.Player_2 = paidBefore()
+		s.service:playerAdded(new)
+		s.service:playerAdded(old)
+		local granted = s.service:awardMatch({ matchId = "m1", finishers = { new, old }, winner = old })
+		expect(granted[new].packsGained).toBe(1)
+		expect(granted[old].packsGained).toBe(0)
+		local later = s.service:awardMatch({ matchId = "m2", finishers = { new, old }, winner = old })
+		expect(later[new].packsGained).toBe(0)
+		expect(dataOf(s, new).packs).toBe(1)
+	end)
+
+	it("adds the pack to the ones for levels gained in the same match", function()
+		local s = setup()
+		local player = fakePlayer(1)
+		local rules = table.clone(RULES)
+		rules.WinXp = 520 -- two levels
+		local deps = (s.service :: any)._deps
+		deps.rules = rules
+		s.service:playerAdded(player)
+		local grant = award(s, "m1", player, true) :: DataService.Grant
+		expect(grant.levelsGained).toBe(2)
+		expect(grant.packsGained).toBe(2 * Config.Packs.PacksPerLevel + 1)
+	end)
+
+	it("gives an older save that was already paid no second first match", function()
+		local s = setup()
+		local player = fakePlayer(1)
+		s.saved.Player_1 = { schema = 4, level = 1, xp = 70, brainCells = 35 }
+		s.service:playerAdded(player)
+		expect(award(s, "m1", player)).toBe(nil)
+		expect(dataOf(s, player).packs).toBe(0)
+	end)
+
+	it("pays and marks nothing without an active session: a failed load, or a save released at shutdown", function()
+		local s = setup()
+		local failed, released = fakePlayer(1), fakePlayer(2)
+		s.saved.Player_1 = "nil"
+		s.service:playerAdded(failed)
+		s.service:playerAdded(released)
+		local profile = s.profiles.Player_2
+		profile.active = false
+		expect(award(s, "m1", failed)).toBe(nil)
+		expect(award(s, "m2", released)).toBe(nil)
+		expect({ profile.Data.xp, profile.Data.packs, profile.Data.firstMatchPaid }).toEqual({ 0, 0, false } :: { any })
+		expect(profile.saves).toBe(0)
 	end)
 end)
 
@@ -856,6 +982,7 @@ describe("DataService packs (#107)", function()
 		local s = setup()
 		local a, b = fakePlayer(1), fakePlayer(2)
 		s.saved.Player_1 = { schema = 1, level = 1, xp = 150, brainCells = 0, cosmetics = {} }
+		s.saved.Player_2 = paidBefore()
 		s.service:playerAdded(a)
 		s.service:playerAdded(b)
 		local granted = s.service:awardMatch({ matchId = "m1", finishers = { a, b }, winner = a })

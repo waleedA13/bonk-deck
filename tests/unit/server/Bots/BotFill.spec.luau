@@ -30,7 +30,11 @@ local function decide(fields: { [string]: any }): number
 end
 
 describe("BotFill.decide", function()
-	it("leaves a player alone in the lobby for the first 30 s, then fills every empty slot", function()
+	it("waits 5 s for other players, so a new player alone is in a fight before they leave (#330)", function()
+		expect(BotConfig.FillAfterSeconds).toBe(5)
+	end)
+
+	it("leaves a player alone in the lobby for that wait, then fills every empty slot", function()
 		expect(decide({ waitedSeconds = AFTER - 0.1 })).toBe(0)
 		expect(decide({ waitedSeconds = AFTER })).toBe(MAX - 1)
 	end)
