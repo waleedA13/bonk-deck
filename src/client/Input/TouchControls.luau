@@ -22,6 +22,7 @@ local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 local WeaponSlots = require(ReplicatedStorage.Shared.Weapons.WeaponSlots)
 local CombatInput = require(script.Parent.Parent.Weapons.CombatInput)
+local DodgePips = require(script.Parent.Parent.ui.DodgePips)
 local WeaponBarModel = require(script.Parent.Parent.ui.WeaponBarModel)
 local WeaponPicture = require(script.Parent.Parent.ui.WeaponPicture)
 local TouchLayout = require(script.Parent.TouchLayout)
@@ -31,6 +32,7 @@ local TouchLayout = require(script.Parent.TouchLayout)
 local DRAG_DEGREES_PER_PIXEL = 0.25
 local ARROW_RING = 0.8 -- the swap arrows' ring, as a share of the button
 local LIP = 4 -- px of darker edge under a button's face; it sinks into it while held
+local SPENT = 0.6 -- transparency of the DODGE face with no charge left
 local AIM_LINE = 2.5 -- px: the scope's ink outline, and the white ring while zoomed
 local AIM_GLASS = Color3.fromHex("#174E86") -- the scope's glass, from the picture shakoifish-dotcom picked (#313)
 local AIM_POP = TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
@@ -42,10 +44,17 @@ TouchControls.fireHeld = false
 -- The JUMP button's action (Touch.Jump), set by start(): AirJumpController spends air jumps on its presses (#66).
 TouchControls.jumpAction = nil :: InputAction?
 
--- Shows the buttons only on touch, and not while `watching` after a knockout: they do nothing then. Leaves
--- gui.Enabled alone, so a screen that turns it back on can't show them on PC.
-function TouchControls.showFor(gui: ScreenGui, preferred: Enum.PreferredInput, watching: boolean?)
-	(gui:FindFirstChild("Pad") :: Frame).Visible = preferred == Enum.PreferredInput.Touch and not watching
+-- Shows the buttons only on touch, and not while `idle` (below). Leaves gui.Enabled alone, so a screen that turns it
+-- back on can't show them on PC.
+function TouchControls.showFor(gui: ScreenGui, preferred: Enum.PreferredInput, idle: boolean?)
+	(gui:FindFirstChild("Pad") :: Frame).Visible = preferred == Enum.PreferredInput.Touch and not idle
+end
+
+-- Whether the buttons have nothing to do: you watch someone after a knockout, or a card pick is open. The draft's gui
+-- is read by name, as the menu reads the HUD's.
+function TouchControls.idle(player: Instance, playerGui: Instance): boolean
+	local draft = playerGui:FindFirstChild("Draft")
+	return player:GetAttribute("Spectating") == true or (draft ~= nil and draft:IsA("ScreenGui") and draft.Enabled)
 end
 
 -- Whether an input on a button is a new press on it. A finger already down that slides on arrives as Change
@@ -282,6 +291,19 @@ function TouchControls.aimFace(button: TextButton): (zoomed: boolean) -> ()
 	end
 end
 
+-- The dodge charges you have left, under the word on the DODGE button. With none left the face lets its dark lip through.
+function TouchControls.showCharges(button: TextButton, player: Instance)
+	local face = button:FindFirstChild("Face") :: Frame
+	local pips = DodgePips.new(face, player) -- on the face, so they sink with it
+	pips.AnchorPoint = Vector2.new(0.5, 0.5)
+	pips.Position = UDim2.fromScale(0.5, 0.8) -- under the word; the button's art leaves this place free
+	local function dim()
+		face.BackgroundTransparency = if player:GetAttribute("DodgeCharges") == 0 then SPENT else 0
+	end
+	player:GetAttributeChangedSignal("DodgeCharges"):Connect(dim)
+	dim()
+end
+
 local function bindButton(action: InputAction, button: GuiButton)
 	local binding = Instance.new("InputBinding")
 	binding.Name = "Touch"
@@ -347,6 +369,7 @@ function TouchControls.start()
 
 	bindButton(combat.Fire, buttons.Fire :: GuiButton)
 	bindButton(combat.Dodge, buttons.Dodge :: GuiButton)
+	TouchControls.showCharges(buttons.Dodge :: TextButton, player)
 
 	-- Swap presses NextWeapon, the same action as gamepad Y, while the finger that landed on it stays down.
 	local swap = buttons.Swap :: TextButton
@@ -497,11 +520,15 @@ function TouchControls.start()
 		return UserInputService.PreferredInput == Enum.PreferredInput.Touch
 	end
 	local function showForDevice()
-		TouchControls.showFor(gui, UserInputService.PreferredInput, player:GetAttribute("Spectating") == true)
+		TouchControls.showFor(gui, UserInputService.PreferredInput, TouchControls.idle(player, playerGui))
 		zoomOut()
 	end
 	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(showForDevice)
 	player:GetAttributeChangedSignal("Spectating"):Connect(showForDevice)
+	task.spawn(function()
+		local draft = playerGui:WaitForChild("Draft") :: ScreenGui
+		draft:GetPropertyChangedSignal("Enabled"):Connect(showForDevice)
+	end)
 	showForDevice()
 	hideDefaultJump(playerGui, onTouch)
 
