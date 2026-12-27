@@ -242,7 +242,7 @@ function HeadshotFx.number(character: Model, number: string): boolean
 		return UDim2.new(0.5, x, 0.5, (y + drop) * size)
 	end
 	slot.gui.Adornee = head
-	slot.gui.Size = UDim2.fromOffset(2 * (x + width), 4 * size)
+	slot.gui.Size = UDim2.fromOffset(2 * (x + width), (4 + 2 * drop) * size)
 
 	if still then
 		label.Position = at(0)
