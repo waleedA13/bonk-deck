@@ -40,9 +40,9 @@ return table.freeze({
 	FirstMatchAim = table.freeze({
 		ReactionMin = 0.9,
 		ReactionMax = 1.4,
-		StartErrorDeg = 14,
-		FloorErrorDeg = 5,
-		HitErrorDeg = 11,
+		StartErrorDeg = 16,
+		FloorErrorDeg = 8, -- a steady aim here is about as wide as a bot's first shot at anyone else
+		HitErrorDeg = 13,
 	}),
 	Curse = table.freeze({ -- hands only (#106)
 		DelayMin = 2, -- seconds a bot waits before each Curse it throws, from its new body or its last throw
