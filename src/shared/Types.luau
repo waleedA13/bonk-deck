@@ -109,7 +109,8 @@ export type DodgedPayload = {
 export type RoundPhase = "Intermission" | "Round" | "Draft" | "MatchEnd"
 
 -- RoundState, server to all clients: the phase changed. Clients count down to `endsAt` themselves. Sent again to
--- each player who joins (#13), so a late joiner gets the current phase.
+-- each player who joins (#13), so a late joiner gets the current phase, and to everyone with an earlier `endsAt` when
+-- only bots are left in a Round (#332).
 -- Order per match: Intermission (round 1) -> Round 1 -> Draft (round 1) -> Round 2 -> ... -> MatchEnd (the last
 -- round) -> Intermission (round 1) for the next match.
 export type RoundStatePayload = {
@@ -399,7 +400,9 @@ export type MatchReward = {
 	levelXp: number, -- XP into that level
 	xpToNext: number, -- XP that level needs for the next one
 	brainCellsTotal: number, -- Brain Cells after the match
-	packsGained: number, -- unopened packs granted for the levels gained (#107)
+	-- unopened packs granted: for the levels gained (#107), and one with the account's first paid match (#330), so it
+	-- can be 1 with levelsGained 0
+	packsGained: number,
 }
 
 -- One player's or bot's counts in a match (#25). The awards screen picks the awards from these.
