@@ -19,6 +19,12 @@ local HandClient = {}
 
 local started = false
 
+-- A body with health left. `leaving`: the last round's body while it goes, which is still player.Character.
+function HandClient.alive(character: Model?, leaving: Model?): boolean
+	local humanoid = (character and character ~= leaving and character:FindFirstChildOfClass("Humanoid")) :: any
+	return humanoid ~= nil and humanoid.Health > 0
+end
+
 function HandClient.start(enabled: boolean)
 	if not enabled or started then
 		return
@@ -47,18 +53,13 @@ function HandClient.start(enabled: boolean)
 		end
 	end)
 	local player = Players.LocalPlayer
-	local leaving: Model? = nil -- the last round's body while it goes: it is still player.Character
-	local function alive(): boolean
-		local character = player.Character
-		local humanoid = character and character ~= leaving and character:FindFirstChildOfClass("Humanoid")
-		return humanoid ~= nil and humanoid.Health > 0
-	end
+	local leaving: Model? = nil
 	local function block()
 		CardBarController.setBlocked(
 			Refusals.blocked(
 				Workspace:GetAttribute("RoundPhase") :: string?,
 				player:GetAttribute("InRound") == true,
-				alive()
+				HandClient.alive(player.Character, leaving)
 			)
 		)
 	end
