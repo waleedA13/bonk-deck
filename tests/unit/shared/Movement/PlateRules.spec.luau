@@ -11,11 +11,11 @@ local it = JestGlobals.it
 local expect = JestGlobals.expect
 
 local SPEED = math.rad(Config.SpinningPlate.DegreesPerSecond)
-local TURN = 360 / Config.SpinningPlate.DegreesPerSecond
+local TURN = 360 / math.abs(Config.SpinningPlate.DegreesPerSecond) -- seconds
 
 describe("PlateRules.angle", function()
-	it("grows at the plate's speed and starts over every full turn", function()
-		expect(PlateRules.angle(0)).toBe(0)
+	it("changes at the plate's speed and starts over every full turn", function()
+		expect(math.abs(PlateRules.angle(0)) < 1e-9).toBe(true)
 		expect(math.abs(PlateRules.angle(1) - SPEED) < 1e-9).toBe(true)
 		expect(math.abs(PlateRules.angle(TURN * 3 + 1) - SPEED) < 1e-6).toBe(true)
 	end)
@@ -27,8 +27,24 @@ describe("PlateRules.angle", function()
 end)
 
 describe("PlateRules.velocity", function()
-	it("turns about the world's up axis, the way the angle grows", function()
+	it("turns about the world's up axis, the way the angle changes", function()
 		expect(PlateRules.velocity()).toEqual(Vector3.new(0, SPEED, 0))
+	end)
+end)
+
+-- The arrows painted on the plate's rim point clockwise seen from above (waleedA13, 2026-12-26). Seen from there with +x
+-- to the right, +z is down, so something at +x has to go to +z.
+describe("the way the plate turns", function()
+	local ARM = Vector3.new(4, 0, 0)
+
+	it("is clockwise seen from above for what is drawn on it, like its arrows", function()
+		local drawn = PlateRules.turn(Vector3.zero, PlateRules.angle(1)) * ARM
+		expect(drawn.Z > 1).toBe(true)
+	end)
+
+	it("is the same for whoever stands on it", function()
+		local carried = PlateRules.velocity():Cross(ARM)
+		expect(carried.Z > 1).toBe(true)
 	end)
 end)
 
