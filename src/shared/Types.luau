@@ -239,11 +239,11 @@ export type MapChosenPayload = {
 	icon: string?, -- the map's `Icon` attribute (an rbxassetid), when it has one
 }
 
--- MapVoteOpen, server to all clients (#128): the vote for the next map is open, on the match end screen. Also sent
+-- MapVoteOpen, server to all clients (#128): the vote for the next map is open, after the awards. Also sent
 -- to a player who joins while it is open.
 export type MapVoteOpenPayload = {
 	choices: { MapChosenPayload }, -- the two maps, sorted by id; counts[i] is the votes for choices[i]
-	endsAt: number, -- workspace:GetServerTimeNow() when voting stops (the match end screen's own end)
+	endsAt: number, -- workspace:GetServerTimeNow() when voting stops (MatchEnd's own end)
 	counts: { number },
 }
 
@@ -469,7 +469,7 @@ export type MatchSummaryPayload = {
 	players: { MatchStatLine }, -- everyone who played a round, bots and leavers included, sorted by id
 	reward: MatchReward?, -- this player's own; nil when nothing was paid (or they joined after the match)
 	-- workspace:GetServerTimeNow() when the awards end: the map vote opens then, or MatchEnd ends if no vote follows.
-	-- nil: no awards are shown. Not sent yet, because the vote still opens with MatchEnd and the awards would cover it.
+	-- The server always sends it, the same for everyone; a client shows no awards without it.
 	awardsEndAt: number?,
 }
 
