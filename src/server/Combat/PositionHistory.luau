@@ -67,6 +67,11 @@ function PositionHistory.at(ring: Ring, t: number): Vector3?
 	return nil
 end
 
+-- The oldest position still kept, or nil when there is none.
+function PositionHistory.oldest(ring: Ring): Vector3?
+	return if ring.count > 0 then ring.positions[slot(ring, ring.count - 1)] else nil
+end
+
 -- The head scale at time `t`: the newest sample's at or before `t`, never blended (a head is either grown or not).
 -- 1 for an empty buffer or a time before the oldest kept sample.
 function PositionHistory.headScaleAt(ring: Ring, t: number): number

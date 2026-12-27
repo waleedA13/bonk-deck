@@ -4,6 +4,7 @@
 -- inside the error cone, so bots miss more at range, like players. Numbers in BotConfig.Aim.
 -- Spec: tests/unit/server/Bots/BotAim.spec.luau
 local CombatConfig = require(script.Parent.Parent.Combat.CombatConfig)
+local PositionHistory = require(script.Parent.Parent.Combat.PositionHistory)
 local BotConfig = require(script.Parent.BotConfig)
 
 local AIM = BotConfig.Aim
@@ -49,6 +50,23 @@ end
 -- The bot was hit.
 function BotAim.disturb(aim: Aim)
 	aim.errorDeg = math.max(aim.errorDeg, AIM.HitErrorDeg)
+end
+
+-- How old the bot's picture of a target `distance` studs away is, in seconds: it aims where the target was that long ago.
+-- The base delay plus the time the gun's shot used to fly (#309, BotConfig.Aim.LostFlightSpeed).
+function BotAim.trackingLag(weaponId: string?, distance: number): number
+	local speed = if weaponId then AIM.LostFlightSpeed[weaponId] else nil
+	return AIM.TrackingLagSeconds + (if speed then distance / speed else 0)
+end
+
+-- Where a bot sees a target at time `t` with a delay of `lag` seconds: where the target was then. When its positions
+-- (`ring`) don't go back that far, as in the first second of a round, the oldest one kept, so a bot is never quicker than
+-- its delay lets it be; `now`, where the target is, only when there are none.
+function BotAim.seenAt(ring: PositionHistory.Ring?, t: number, lag: number, now: Vector3): Vector3
+	if not ring then
+		return now
+	end
+	return PositionHistory.at(ring, t - lag) or PositionHistory.oldest(ring) or now
 end
 
 -- The point a bot standing at `from` aims at on a target (#307), from its root and its head's height above that: just

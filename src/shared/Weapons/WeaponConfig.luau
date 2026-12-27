@@ -26,7 +26,6 @@ export type Stats = {
 	MagSize: number, -- shots per magazine (combat rounds a modified value down)
 	ReloadTime: number, -- seconds; an empty magazine reloads by itself (no reload button at launch)
 	-- Not card stats
-	projectileGravity: number, -- studs per second squared, pulling down; 0 flies straight
 	projectileRadius: number, -- studs: the chicken's size, used for wall casts and added to the target hitbox
 	maxRange: number, -- studs a projectile flies before it's gone
 	lastShotMultiplier: number, -- damage multiplier on the shot that empties the magazine (1: nothing extra)
@@ -74,7 +73,6 @@ return table.freeze({
 			ProjectileSpeed = 140, -- PLACEHOLDER: a quick, light dart
 			MagSize = 8, -- PLACEHOLDER
 			ReloadTime = 1.3, -- PLACEHOLDER
-			projectileGravity = 0, -- PLACEHOLDER: no drop
 			projectileRadius = 0.5, -- PLACEHOLDER: a foam dart, as thin as the noodle (the Melon Head reach check needs 0.5)
 			maxRange = 130, -- PLACEHOLDER
 			lastShotMultiplier = 1,
@@ -90,7 +88,6 @@ return table.freeze({
 			ProjectileSpeed = 120, -- PLACEHOLDER: crosses the 141-stud longest sightline in about 1.2 s
 			MagSize = 12, -- PLACEHOLDER
 			ReloadTime = 1.6, -- PLACEHOLDER
-			projectileGravity = 0, -- PLACEHOLDER: flies straight
 			projectileRadius = 0.75, -- PLACEHOLDER: a chunky chicken
 			maxRange = 160, -- PLACEHOLDER: reaches the longest sightline in Cafeteria Clash
 			lastShotMultiplier = 1,
@@ -107,7 +104,6 @@ return table.freeze({
 			ProjectileSpeed = 90, -- PLACEHOLDER: "slow" noodle (plan), slower than the chicken; Rocket Noodles x1.5
 			MagSize = 4, -- PLACEHOLDER: the 4th noodle is the 2x one
 			ReloadTime = 2.2, -- PLACEHOLDER
-			projectileGravity = 0, -- PLACEHOLDER: flies straight
 			projectileRadius = 0.5, -- PLACEHOLDER: a thinner noodle than the chicken
 			maxRange = 220, -- PLACEHOLDER: past the longest sightline in Cafeteria Clash (141 studs)
 			lastShotMultiplier = 2, -- the plan

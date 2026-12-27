@@ -18,7 +18,7 @@ export type CardId = string
 
 -- Fire, client to server: "I fired a projectile." The server records each shot (id, origin, direction, time) and
 -- validates it (fire rate, ammo, origin against its own buffered position) before it counts. Then the server
--- simulates the projectile itself (#4): no client ever says what a shot hit.
+-- follows the shot itself (#4, #309): no client ever says what a shot hit.
 -- Every field comes from the client and is untrusted, `shotId` and `firedAt` included.
 export type FirePayload = {
 	-- The client's counter for its own shots (1, 2, 3...), echoed in ShotFired and HitLanded. Untrusted: it must
@@ -36,23 +36,26 @@ export type FirePayload = {
 	firedAt: number,
 }
 
--- ShotFired, server to all clients: a shot the server accepted, so every client can draw the projectile. The path
--- is closed form (shared/Weapons/ProjectileMath): position at time t is positionAt(origin, direction * speed,
--- gravity, t - startedAt), with gravity from the weapon config. Clients fast-forward to their current time.
+-- ShotFired, server to all clients: a shot the server accepted and where it ended, so every client can draw it. It landed
+-- the moment it was fired (#309): a straight line from `origin` to `endPosition`, however long a client takes to draw it.
+-- When it did something to a player, HitLanded comes right after; only that one decides the hit marker, number and sound.
 export type ShotFiredPayload = {
 	shotId: number,
 	attacker: CombatantId,
 	weaponId: WeaponId,
 	origin: Vector3, -- the server's muzzle for this shot
 	direction: Vector3, -- unit vector
-	speed: number, -- studs per second, after card modifiers
+	endPosition: Vector3, -- where the middle of the projectile stopped (for a wall, up to its own radius off the face)
+	-- What stopped it. "Player": a body, also one that dodged or has spawn protection. "None": it flew its full range.
+	hit: "Player" | "Wall" | "None",
+	normal: Vector3?, -- the wall's, a unit vector; nil unless `hit` is "Wall"
 	startedAt: number, -- server time the shot left the muzzle (the clamped firedAt)
 	-- #12: true on the shot that emptied its magazine when that weapon's last shot does extra damage (the Noodle
 	-- Sniper's 2x last noodle), so every client can draw it bigger. nil otherwise.
 	boosted: boolean?,
 }
 
--- HitLanded, server to all clients: a shot the server simulated hit someone. Clients play hit feedback.
+-- HitLanded, server to all clients: a shot hit someone, says the server. Clients play hit feedback.
 -- #84, #101: a food launcher's landing and the gnome turret's spray send one per victim too, with `weaponId`
 -- "FoodLauncher" or "GnomeTurret" (Config), shotId 0, and `attacker` the player credited (whoever stepped on the
 -- plate), or 0 when nobody is (they hit themselves).
