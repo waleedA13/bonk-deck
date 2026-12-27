@@ -76,6 +76,7 @@ local MovementEvidence = require(script.Parent.Parent.Movement.MovementEvidence)
 local BananaPeels = require(script.Parent.Parent.Movement.BananaPeels)
 local DodgeRules = require(ReplicatedStorage.Shared.Weapons.DodgeRules)
 local ProjectileMath = require(ReplicatedStorage.Shared.Weapons.ProjectileMath)
+local UnseenBarrier = require(ReplicatedStorage.Shared.Weapons.UnseenBarrier)
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 
 -- What the service reads from a Player. Real Players fit; specs pass stand-ins.
@@ -211,20 +212,22 @@ end
 -- A sphere cast skips any part the sphere already touches where it starts (a shooter pressed against a wall is
 -- closer to it than the projectile's radius), so a sphere cast also casts the ray down its middle and keeps the
 -- nearer hit: a ray that starts outside a wall always meets its face.
-local function castWorld(from: Vector3, displacement: Vector3, radius: number): (Vector3?, Vector3?)
+-- The third result is the point it touched, nil when that is a map's unseen barrier.
+local function castWorld(from: Vector3, displacement: Vector3, radius: number): (Vector3?, Vector3?, Vector3?)
 	local length = displacement.Magnitude
 	if length <= 0 then
-		return nil, nil
+		return nil, nil, nil
 	end
 	local ray = workspace:Raycast(from, displacement, worldParams)
 	local sphere = if radius > 0 then workspace:Spherecast(from, radius, displacement, worldParams) else nil
 	if sphere and (not ray or sphere.Distance < ray.Distance) then
-		return from + displacement * (sphere.Distance / length), sphere.Normal
+		local mark = if UnseenBarrier.is(sphere.Instance) then nil else sphere.Position
+		return from + displacement * (sphere.Distance / length), sphere.Normal, mark
 	end
 	if ray then
-		return ray.Position, ray.Normal
+		return ray.Position, ray.Normal, if UnseenBarrier.is(ray.Instance) then nil else ray.Position
 	end
-	return nil, nil
+	return nil, nil, nil
 end
 
 -- A small ball used only as the shape of a point test. Never parented: GetPartsInPart takes a part anywhere.
@@ -1019,8 +1022,8 @@ function CombatService.request(
 		origin = muzzle,
 		direction = direction,
 		endPosition = met.position,
-		hit = if met.kind == "Target" then "Player" elseif met.kind == "Wall" then "Wall" else "None",
-		normal = met.normal,
+		hit = if met.kind == "Target" then "Player" elseif met.mark then "Wall" else "None",
+		normal = if met.mark then met.normal else nil,
 		startedAt = startedAt,
 		boosted = if boosted then true else nil,
 	}

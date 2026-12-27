@@ -46,7 +46,8 @@ export type ShotFiredPayload = {
 	origin: Vector3, -- the server's muzzle for this shot
 	direction: Vector3, -- unit vector
 	endPosition: Vector3, -- where the middle of the projectile stopped (for a wall, up to its own radius off the face)
-	-- What stopped it. "Player": a body, also one that dodged or has spawn protection. "None": it flew its full range.
+	-- What to draw at the end. "Player": a body, also one that dodged or has spawn protection. "None": nothing, because
+	-- it flew its full range, or a map's unseen barrier stopped it before that (above the Backyard's fence, for example).
 	hit: "Player" | "Wall" | "None",
 	normal: Vector3?, -- the wall's, a unit vector; nil unless `hit` is "Wall"
 	startedAt: number, -- server time the shot left the muzzle (the clamped firedAt)
