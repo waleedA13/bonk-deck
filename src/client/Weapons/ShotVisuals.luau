@@ -188,8 +188,10 @@ local function draw(shot: Shot, camera: Camera?, still: boolean): boolean
 		-- Once it bounces it is no fatter than your own: a far chicken would cover the player it hit.
 		local fat = fatness(shot.own or landed, shot.big * pose.wide)
 		local plump = fat / pose.wide -- without the squash
-		-- Pulled long, but never shorter than its own shape: a far shot is drawn fat, and would be a ball.
-		local long = if pose.long > 1 then math.max(pose.long * math.min(plump, shot.big), plump) else pose.long * plump
+		-- Pulled long in flight, but never shorter than its own shape: a far shot is drawn fat, and would be a ball.
+		local long = if pose.long >= look.stretch
+			then math.max(pose.long * math.min(plump, shot.big), plump)
+			else pose.long * plump
 		long = ShotLook.short(rig.size.Z * long, perStud, viewY) -- studs
 		rig.food.Size = Vector3.new(rig.size.X * fat, rig.size.Y * fat, long) * pose.size
 		local up = pose.move.Y
