@@ -89,6 +89,7 @@ local function setup(data: any?)
 			XpLevelStep = 100,
 			MinActiveShots = 3,
 			MinActiveDamage = 1,
+			FirstMatchPacks = 1,
 		},
 		kick = function() end,
 		isInGame = function()
@@ -191,6 +192,28 @@ describe("DataRuntime", function()
 		expect(granted[b]).never.toBe(nil)
 		expect(granted[idle]).toBe(nil)
 	end)
+
+	it(
+		"pays a new player's first match against bots, counted from the server hooks, and not the second (#330)",
+		function()
+			local service = setup()
+			local player = fakePlayer(1)
+			service:playerAdded(player)
+			DataRuntime.matchStarted({ player })
+			shoot(player, 2)
+			expect((next(DataRuntime.matchFinished({ matchId = "m1", finishers = { player } })))).toBe(nil) -- 2 shots: idle
+			DataRuntime.matchStarted({ player })
+			shoot(player, 3)
+			local first = DataRuntime.matchFinished({ matchId = "m2", finishers = { player }, winner = player })
+			expect(first[player].brainCells).toBe(50)
+			expect(first[player].packsGained).toBe(1)
+			DataRuntime.matchStarted({ player })
+			shoot(player, 3)
+			expect((next(DataRuntime.matchFinished({ matchId = "m3", finishers = { player }, winner = player })))).toBe(
+				nil
+			)
+		end
+	)
 
 	it("counts each match's activity on its own: a new match starts from zero", function()
 		local service = setup()
