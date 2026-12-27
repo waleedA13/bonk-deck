@@ -108,7 +108,9 @@ function FxController.onHitLanded(payload: Types.HitLandedPayload)
 	if source then
 		HitSide.show(playerGui, HitSide.key(payload), source, look, still)
 	end
-	local shown = CombatFx.playHit(payload, userId, cameraPosition(), plan.tier.ring, still, sparked)
+	local camera = Workspace.CurrentCamera
+	local fov = if camera then camera.FieldOfView else nil
+	local shown = CombatFx.playHit(payload, userId, cameraPosition(), plan.tier.ring, still, sparked, fov)
 	if shown or plan.marker or plan.hurt then
 		Sfx.play(plan.tier.sound, plan.volume)
 		local sting = plan.sting
@@ -277,7 +279,8 @@ local function prepare()
 	end
 	local images = CombatFx.Images
 	local jelly = LauncherFx.Images
-	local sprites = { images.Burst, images.Spark, images.HeadStar, images.Popcorn, jelly.Spark, jelly.Flash }
+	local sprites =
+		{ images.Burst, images.Spark, images.HeadStar, images.Popcorn, images.Splat, jelly.Spark, jelly.Flash }
 	stopWarm = VfxWarm.start(playerGui, { HitFeedback.BADGE_IMAGE }, sprites)
 end
 
