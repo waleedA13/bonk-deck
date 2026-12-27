@@ -69,6 +69,10 @@ export type HitLandedPayload = {
 	-- #114: true when the server judged the hit a headshot (the weapon's headshotMultiplier applied, #115 draws it);
 	-- nil otherwise.
 	headshot: boolean?,
+	-- #115: the damage of the whole hit, for the number a headshot shows: headshot, last shot, cards and Mewing Streak
+	-- counted, capped at 99 (#205). The part a shield took and any overkill are in it, so the health lost can be less.
+	-- nil for a map piece's hit (food launcher, gnome turret).
+	damage: number?,
 	-- #158: where the hit came from (the shooter's chest behind the muzzle, or a hazard's landing ring centre), so the victim flinches
 	-- away from that side. `position` is checked where the victim was a rewind ago, so it can't give the side.
 	from: Vector3?,
@@ -285,6 +289,20 @@ export type CurseStatePayload = {
 			usesLeft: number?, -- set for curses counted in reloads (Butter Fingers)
 		}
 	},
+}
+
+-- AimedCurse, server to all clients (#106, hands on): the whole Curse state of ONE player each time, so a client never
+-- merges. Sent when a Curse lands on them, a slow reload is used, a bot takes their slot, they leave or the round
+-- ends, and to a joining player for everyone cursed or immune. Not sent when a Curse just runs out: `endsAt` says it.
+-- A knockout doesn't end a Curse and sends nothing: hide it for someone who is out.
+export type AimedCursePayload = {
+	target: CombatantId,
+	cardId: CardId?, -- the Curse running on them; nil: none
+	endsAt: number?, -- workspace:GetServerTimeNow() when it ends by itself
+	usesLeft: number?, -- Butter Fingers: slow reloads left
+	by: CombatantId?, -- who threw it; only in the message of a throw that landed
+	replaced: CardId?, -- the running Curse that throw took the place of; likewise
+	immune: boolean, -- no more Curses land on them this round
 }
 
 -- Decks (#104) ----------------------------------------------------------------------------------------------------
