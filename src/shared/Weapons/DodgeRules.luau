@@ -5,11 +5,12 @@
 -- The client moves its own character (Automatic authority); the server never trusts that movement, it only owns
 -- the charges and the window. Times are server time (workspace:GetServerTimeNow()).
 --
--- I-frame window: a dodge the server accepts at time T makes its combatant ignore every hit whose projectile reaches
--- it at a server simulation time in [T, T + IFrameSeconds], ends included. T is the server's receive time, not a
--- client claim, so a lagging client can't stretch its window back over shots already applied. A new dodge keeps the
--- previous window too, so a backdated shot that reached the dodger inside window 1 but is processed after dodge 2
--- arrives is still dodged.
+-- I-frame window: a dodge the server accepts at time T makes its combatant ignore every hit at a server time in
+-- [T, T + IFrameSeconds], ends included. A weapon shot's time is when it reached the server (#309), not its backdated
+-- fire time, so a dodge the server accepted never loses to an older shot from a lagging player. T is the server's
+-- receive time too, not a client claim, so a lagging client can't stretch its window back over shots already applied.
+-- A new dodge keeps the previous window too, for a map hazard: it is judged at the moment it landed, which can be a
+-- little before the frame that handles it.
 -- Recharge: one charge comes back RechargeSeconds after the first charge spent, then the next one RechargeSeconds
 -- later, never past MaxCharges.
 -- PLACEHOLDER NUMBERS: the plan gives only the 2 charges. Every other number is a starting guess for #26.
@@ -38,7 +39,7 @@ export type State = {
 	nextAt: number, -- the earliest next dodge
 	invulnerableFrom: number,
 	invulnerableUntil: number,
-	previousFrom: number, -- the dodge before it, kept for backdated hits
+	previousFrom: number, -- the dodge before it, kept for map hazards
 	previousUntil: number,
 }
 
