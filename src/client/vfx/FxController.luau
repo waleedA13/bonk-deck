@@ -10,6 +10,7 @@
 --   Knockout    -> Callouts (Leader down)
 --   RoundState  -> Callouts (round start, round winner or nobody, match win)
 --   CurseState  -> CurseFx (Sauce Trail splats, Butter Fingers icons) and the "Leader cursed" callout
+--   LauncherFired -> LauncherFx (#157: wind-up, landing ring, jelly arc, splat and their four sounds)
 --   CardPicked  -> CardFx (#138): the card is played, in your hand or over the other player's, once that player has
 --                  respawned after the draft; and CardActiveFx, a held card at work (also fed by hits and shots)
 --   shotFired(FirePayload) -> Viewmodel.shot + CombatFx.playShot: #4's client calls this next to
@@ -33,6 +34,7 @@ local HitFeedback = require(script.Parent.HitFeedback)
 local HitSheet = require(script.Parent.HitSheet)
 local HitSide = require(script.Parent.HitSide)
 local HurtFlash = require(script.Parent.HurtFlash)
+local LauncherFx = require(script.Parent.LauncherFx)
 local MelonHead = require(script.Parent.MelonHead)
 local PistolFx = require(script.Parent.PistolFx)
 local ShieldPopFx = require(script.Parent.ShieldPopFx)
@@ -274,7 +276,9 @@ local function prepare()
 		return -- stopped (and maybe started again) meanwhile
 	end
 	local images = CombatFx.Images
-	stopWarm = VfxWarm.start(playerGui, { HitFeedback.BADGE_IMAGE }, { images.Burst, images.Spark, images.HeadStar })
+	local jelly = LauncherFx.Images
+	local sprites = { images.Burst, images.Spark, images.HeadStar, jelly.Spark, jelly.Flash }
+	stopWarm = VfxWarm.start(playerGui, { HitFeedback.BADGE_IMAGE }, sprites)
 end
 
 local function clearHurt()
@@ -307,6 +311,10 @@ function FxController.start()
 			end
 		end),
 		Remotes.CurseState.OnClientEvent:Connect(FxController.onCurseState),
+		Remotes.LauncherFired.OnClientEvent:Connect(function(payload)
+			LauncherFx.onFired(payload)
+		end),
+		Remotes.RoundState.OnClientEvent:Connect(LauncherFx.onRoundState),
 		Remotes.CardPicked.OnClientEvent:Connect(FxController.onCardPicked),
 		Workspace:GetAttributeChangedSignal("RoundPhase"):Connect(function()
 			CardFxModel.phase(waiting, roundPhase(), os.clock())
@@ -329,6 +337,7 @@ function FxController.start()
 		task.spawn(onBody, id, model)
 	end)
 	Callouts.start()
+	LauncherFx.start()
 	Sfx.preload()
 	MelonHead.start()
 	task.spawn(prepare)
@@ -354,6 +363,7 @@ function FxController.stop()
 	end
 	MelonHead.stop()
 	CurseFx.stop()
+	LauncherFx.stop()
 	CardFx.stop()
 	CardActiveFx.stop()
 	CardFxModel.clear(cards)

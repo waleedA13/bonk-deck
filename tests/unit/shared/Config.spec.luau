@@ -70,8 +70,9 @@ describe("Config", function()
 			seen[id] = true
 		end
 		expect(#Config.Deck.StarterCards).toBe(17)
-		expect(#Cards.all()).toBe(24) -- and the 3 character cards (#105) and 4 pack cards (#205), which nobody starts with
-		for _, id in { "SnackBreak", "MainCharacterEnergy", "UnderdogArc", "GravityIsOptional" } do
+		-- and the 3 character cards (#105) and 5 pack cards (#205, #106), which nobody starts with
+		expect(#Cards.all()).toBe(25)
+		for _, id in { "SnackBreak", "MainCharacterEnergy", "UnderdogArc", "GravityIsOptional", "MelonHead" } do
 			expect(`{id} {table.find(Config.Deck.StarterCards, id)}`).toBe(`{id} nil`)
 		end
 		-- #177: both weapon cards are free for everyone from the first join, never sold and never pack-locked

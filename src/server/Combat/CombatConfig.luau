@@ -88,7 +88,7 @@ return table.freeze({
 	-- bottom never under the root's centre, its top never over the capsule's (HitboxAxisTop + HitboxRadius).
 	MinHeadOffset = 0.6,
 	MaxHeadOffset = 2.4,
-	-- Melon Head (#114, the card file comes with #106): the head zone grows by this much at most, up from the neck
+	-- Melon Head (#114, #106): the head zone grows by this much at most, up from the neck
 	-- (its centre rises by HeadRadius * (scale - 1)), so it keeps sitting on the shoulders. The body capsule never
 	-- grows, so body shots stay exactly as hard.
 	MaxHeadScale = 2,

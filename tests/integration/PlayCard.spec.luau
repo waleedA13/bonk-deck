@@ -7,11 +7,13 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local Cards = require(ReplicatedStorage.Shared.Cards)
 local CardBuild = require(ServerScriptService.Server.Cards.CardBuild)
+local Config = require(ReplicatedStorage.Shared.Config)
 local CombatService = require(ServerScriptService.Server.Combat.CombatService)
 local DataRuntime = require(ServerScriptService.Server.Data.DataRuntime)
 local MatchActivity = require(ServerScriptService.Server.Data.MatchActivity)
 local HandService = require(ServerScriptService.Server.Hands.HandService)
 local RoundService = require(ServerScriptService.Server.Rounds.RoundService)
+local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 local WeaponStats = require(ServerScriptService.Server.Combat.WeaponStats)
 
 local describe = JestGlobals.describe
@@ -28,12 +30,12 @@ local made: { { player: any, model: Model } } = {}
 
 type Body = { id: number, player: any, model: Model, humanoid: Humanoid }
 
-local function newModel(): Model
+local function newModel(offset: Vector3?): Model
 	local model = Instance.new("Model")
 	local root = Instance.new("Part")
 	root.Name = "HumanoidRootPart"
 	root.Anchored = true
-	root.Position = BASE
+	root.Position = BASE + (offset or Vector3.zero)
 	root.Parent = model
 	Instance.new("Humanoid").Parent = model
 	model.PrimaryPart = root
@@ -47,9 +49,9 @@ local function humanoidOf(model: Model): Humanoid
 	return humanoid
 end
 
-local function body(cards: { string }, character: string?): Body
+local function body(cards: { string }, character: string?, offset: Vector3?): Body
 	nextId += 1
-	local model = newModel()
+	local model = newModel(offset)
 	local attributes: { [string]: any } = {}
 	local player: any = {
 		UserId = nextId,
@@ -70,21 +72,25 @@ local function body(cards: { string }, character: string?): Body
 	return { id = nextId, player = player, model = model, humanoid = humanoidOf(model) }
 end
 
-local function play(b: Body, cardId: string): (boolean, string?)
+local function play(b: Body, cardId: string, target: number?): (boolean, string?)
 	clock += 1
 	request += 1
-	return HandService.playCard(b.player, { cardId = cardId, request = request })
+	return HandService.playCard(b.player, { cardId = cardId, request = request, target = target })
 end
 
 local function hurt(b: Body, damage: number)
 	CombatService.hazardHits("FoodLauncher", damage, BASE, clock, { { victim = b.id } })
 end
 
+-- As the server starts it, so a Curse that lands reaches combat's attributes. Nobody joins or leaves here.
+local nobody: any = { Connect = function() end }
+HandService.start({ PlayerAdded = nobody, PlayerRemoving = nobody })
+
 -- What a real server runs on, so a lost link to combat or saved data fails here. Stand-ins: the remotes, the switch, the
--- clock and "in the round".
+-- clock, "in the round" and its end.
 beforeEach(function()
 	local quiet: any = { FireClient = function() end, FireAllClients = function() end }
-	local deps: any = HandService.defaults({ HandState = quiet, CardPlayed = quiet }, function(id)
+	local deps: any = HandService.defaults({ HandState = quiet, CardPlayed = quiet, AimedCurse = quiet }, function(id)
 		for _, entry in made do
 			if entry.player.UserId == id then
 				return entry.player
@@ -98,6 +104,9 @@ beforeEach(function()
 	deps.inRound = deps.enabled
 	deps.clock = function()
 		return clock
+	end
+	deps.roundEndsAt = function()
+		return clock + 60
 	end
 	deps.log = function() end
 	HandService.use(deps)
@@ -218,6 +227,36 @@ describe("a weapon card played mid-round (#177)", function()
 	end)
 end)
 
+describe("a Curse thrown at someone (#106)", function()
+	it("doubles the target's published ReloadTime with Butter Fingers, and a wall in between refuses it", function()
+		local thrower = body({ "ButterFingers" })
+		local target = body({}, nil, Vector3.new(0, 0, -30))
+		CombatService.sample(clock)
+		local wall = Instance.new("Part")
+		wall.Anchored = true
+		wall.Size = Vector3.new(20, 20, 1)
+		wall.Position = BASE + Vector3.new(0, 0, -15)
+		wall.Parent = workspace
+		local normal = WeaponConfig.Weapons.StarterPistol.ReloadTime
+
+		expect({ play(thrower, "ButterFingers", target.id) } :: { any }).toEqual({ false, "NoSight" } :: { any })
+		expect(target.player:GetAttribute("ReloadTime")).toBe(normal)
+		wall:Destroy()
+		expect((play(thrower, "ButterFingers", target.id))).toBe(true)
+		expect(target.player:GetAttribute("ReloadTime")).toBeCloseTo(2 * normal, 6)
+		expect(thrower.player:GetAttribute("ReloadTime")).toBe(normal)
+		HandService.endRound()
+		expect(target.player:GetAttribute("ReloadTime")).toBe(normal)
+	end)
+
+	it("reaches as far as Config.Hands.CurseRange", function()
+		local thrower = body({ "SauceTrail" })
+		local target = body({}, nil, Vector3.new(0, 0, -(Config.Hands.CurseRange + 1)))
+		CombatService.sample(clock)
+		expect({ play(thrower, "SauceTrail", target.id) } :: { any }).toEqual({ false, "TooFar" } :: { any })
+	end)
+end)
+
 describe("a weapon card played, then MENU and PLAY (#162, #177)", function()
 	it("keeps the weapon for that round only, and its card can be played again in the next one", function()
 		local b = body({ "NoodleSniper", "NoodleSniper" })
@@ -250,7 +289,9 @@ describe("HandService.defaults", function()
 	end
 	local function defaults(): any
 		table.clear(sent)
-		return HandService.defaults({ HandState = remote("HandState"), CardPlayed = remote("CardPlayed") }, function(id)
+		local remotes =
+			{ HandState = remote("HandState"), CardPlayed = remote("CardPlayed"), AimedCurse = remote("AimedCurse") }
+		return HandService.defaults(remotes, function(id)
 			return if id == ID then owner else nil
 		end)
 	end
@@ -263,6 +304,18 @@ describe("HandService.defaults", function()
 		expect(sent[1].to).toBe(owner)
 		deps.sendHand(ID - 1, { cards = { "Zoomies" } })
 		expect(#sent).toBe(1)
+	end)
+
+	it("sends a Curse to everyone, or to the one player who joins (#106)", function()
+		local deps = defaults()
+		local payload = { target = 5, immune = true }
+		deps.sendCurse(payload)
+		deps.sendCurse(payload, ID)
+		deps.sendCurse(payload, ID - 1) -- gone already
+		expect(#sent).toBe(2)
+		expect(sent[1]).toEqual({ name = "AimedCurse", to = "everyone", payload = payload })
+		expect(sent[2].name).toBe("AimedCurse")
+		expect(sent[2].to).toBe(owner)
 	end)
 
 	it("is off with the config's switch", function()
@@ -313,6 +366,7 @@ describe("HandService.defaults", function()
 			end
 		end
 		expect(RoundService.phase()).toBe("Round")
+		expect(deps.roundEndsAt()).toBe(RoundService.snapshot().endsAt)
 		task.wait() -- spawns run after the listeners
 		table.clear(sent)
 		expect((HandService.play(ID, "Zoomies"))).toBe(true)
