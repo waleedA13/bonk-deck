@@ -167,6 +167,12 @@ return table.freeze({
 	-- client moves the body; nothing the server judges depends on it doing so.
 	Pushed = remoteEvent("Pushed"),
 
+	-- Server to all clients: (Types.ToasterFiredPayload). The Kitchen's toaster threw someone: who, where to and when.
+	ToasterFired = remoteEvent("ToasterFired"),
+
+	-- Server to all clients: (Types.FridgeBlastPayload). The fridge's warning: when it freezes everyone in the cold.
+	FridgeBlast = remoteEvent("FridgeBlast"),
+
 	-- Draft (#16) ------------------------------------------------------------------------------------------------
 
 	-- Server to ONE client: (Types.DraftOffersPayload). That player's private offers, how many they may pick and

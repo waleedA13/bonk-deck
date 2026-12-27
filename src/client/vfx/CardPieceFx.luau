@@ -353,8 +353,8 @@ end
 local function run()
 	if not running then
 		running = true
-		-- With the cards' other effects: after the viewmodel has moved this frame (it runs at Camera + 4)
-		RunService:BindToRenderStep(STEP, Enum.RenderPriority.Camera.Value + 5, function()
+		-- After CardFx's face (Camera + 5), which calls the hit off when a swap or the scope takes the card away
+		RunService:BindToRenderStep(STEP, Enum.RenderPriority.Camera.Value + 6, function()
 			CardPieceFx.step(os.clock())
 			if next(worn) == nil and #moments == 0 and #hits == 0 and next(live) == nil then
 				running = false
