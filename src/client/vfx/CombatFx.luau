@@ -99,14 +99,14 @@ end
 CombatFx.SOFT_SPRITE = "rbxasset://textures/particles/smoke_main.dds"
 -- The heavy hit's anime layers (#23) use the engine's own star and shock-ring sprites until the drawn textures
 -- (hit_star_flipbook, impact_ring) are approved and uploaded.
--- Uploaded texture ids (Astra textures, uploaded to the group). Empty: the built-in sprites below are used.
+-- Uploaded texture ids (our own drawings, in the group). Empty: the built-in sprites below are used.
 CombatFx.Images = {
 	Star = "", -- hit_star_flipbook.png, 2x2 flipbook
 	Ring = "", -- impact_ring.png
 	Burst = "rbxassetid://79375426061767", -- headshot_burst.png, our flat spiky shape
 	-- A VelocityParallel particle flies with its picture's right edge first (Studio, 2026-12-23; the docs don't say).
 	Spark = "rbxassetid://135674992235632", -- headshot_spark_sharper.png, a bright dart with its point to the right
-	Popcorn = "", -- popcorn_puff.png, 2x2 flipbook: a cream cloud with an ink edge pops, breaks into three, last crumbs
+	Popcorn = "rbxassetid://73007472041170", -- popcorn_puff_4.png, 2x2 flipbook: a cream cloud with an ink edge pops, breaks into three, last crumbs
 	HeadStar = "rbxassetid://113966921457962", -- headshot_star.png, white with an ink edge
 }
 CombatFx.STAR_SPRITE = "rbxasset://textures/particles/sparkles_main.dds"
