@@ -15,6 +15,9 @@ return table.freeze({
 	MaxPicksPerSecond = 4,
 	-- Reload presses (#351) per player per second: the client sends one, then waits for the answer.
 	MaxReloadsPerSecond = 4,
+	-- InputDevice reports (#309) per player per second: the client sends at most one (DeviceReport.QuietSeconds), and a
+	-- hitch can bunch a few.
+	MaxDevicesPerSecond = 4,
 
 	-- Fire rate: how early a shot may arrive compared to the weapon's pace, for shots bunched by the network.
 	-- The sustained rate is still capped at the weapon's pace.

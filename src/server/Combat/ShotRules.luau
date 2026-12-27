@@ -1,12 +1,13 @@
 --!strict
--- Pure checks on a Fire request (#4), and on the Dodge and PickWeapon requests (#12). No services, no clocks:
--- callers pass the time and the ping, so every rejection path is unit tested. Every field of a payload is a client
--- claim (Types.FirePayload, DodgePayload, PickWeaponPayload).
+-- Pure checks on a Fire request (#4), and on the Dodge, PickWeapon (#12) and InputDevice (#309) requests. No services,
+-- no clocks: callers pass the time and the ping, so every rejection path is unit tested. Every field of a payload is a
+-- client claim (Types.FirePayload, DodgePayload, PickWeaponPayload, InputDevicePayload).
 -- Spec: tests/unit/server/Combat/ShotRules.spec.luau
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CombatConfig = require(script.Parent.CombatConfig)
+local Types = require(ReplicatedStorage.Shared.Types)
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 
 local ShotRules = {}
@@ -281,6 +282,20 @@ function ShotRules.parsePickWeapon(value: unknown): (string?, Reject?)
 		return nil, "BadWeapon"
 	end
 	return weaponId, nil
+end
+
+-- An InputDevice payload (#309): exactly `{ device }`, one of the three names. nil for anything else.
+function ShotRules.parseInputDevice(value: unknown): Types.InputDevice?
+	if typeof(value) ~= "table" then
+		return nil
+	end
+	for key in value :: any do
+		if key ~= "device" then
+			return nil
+		end
+	end
+	local device = (value :: any).device
+	return if device == "Touch" or device == "Gamepad" or device == "Mouse" then device else nil
 end
 
 return ShotRules
