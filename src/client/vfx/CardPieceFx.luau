@@ -255,6 +255,9 @@ local function drawWorn(
 	local at = base * Vector3.new(piece.ax * half.X, piece.ay * half.Y, piece.az * half.Z)
 	local turn = if piece.level then feet.Rotation else base.Rotation
 	local size = if piece.fit then half / (if piece.at == "Chest" then CHEST else ARM) else Vector3.one * scale
+	if math.abs(piece.yaw) > 45 then -- a bubble on the chest: its X is the chest's depth
+		size = Vector3.new(size.Z, size.Y, size.X)
+	end
 	place(key, piece, turn * CFrame.new(Vector3.new(piece.x, piece.y, piece.z) * scale) + at, size, fade)
 end
 

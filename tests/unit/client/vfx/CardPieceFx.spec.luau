@@ -6,6 +6,7 @@ local Workspace = game:GetService("Workspace")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local CardPieceFx = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CardPieceFx)
+local CardWearLook = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CardWearLook)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -310,11 +311,40 @@ describe("CardPieceFx", function()
 		model:SetAttribute("Shield", 15)
 		CardPieceFx.step(now + 0.1)
 		CardPieceFx.step(now + 0.4)
-		expect(#shown().WrapDome).toBe(3)
+		local flat = 0
+		for _, dome in shown().WrapDome do
+			flat += if dome.Color == Color3.fromHex(CardWearLook.POPPED) then 1 else 0
+		end
+		expect(flat).toBe(3)
+	end)
+
+	it("keeps the vest's bubbles as wide as the chest asks, however deep the skin is", function()
+		models({ "WrapSleeve", "BubbleVest", "WrapDome" })
+		local model = body(Vector3.zero)
+		local torso = Instance.new("Part")
+		torso.Name = "UpperTorso"
+		torso.Anchored = true
+		torso.Size = Vector3.new(1, 1.5, 1.35) -- a cape makes it this deep
+		torso.CFrame = CFrame.new(0, 3, 0)
+		local rig: { [string]: Vector3 } =
+			{ Waist = Vector3.yAxis * -0.6, Neck = Vector3.yAxis * 0.6, RightShoulder = Vector3.xAxis * 0.46 }
+		for name, position in rig do
+			local joint = Instance.new("Attachment")
+			joint.Name = name .. "RigAttachment"
+			joint.Position = position
+			joint.Parent = torso
+		end
+		torso.Parent = model
+		CardPieceFx.wear(BOT, "BubbleWrapArmor", false, 0)
+		CardPieceFx.step(os.clock() + 2)
+		for _, dome in shown().WrapDome do
+			expect(dome.Size.Z * 0.29).toBeLessThan(0.66 * 1.22 * 0.46) -- its width, and how far apart they are
+		end
+		expect(#shown().WrapDome).toBe(6)
 	end)
 
 	it("squeezes Thicc Skin's chest once Bubble Wrap Armor lands over it, and not before", function()
-		models({ "PuffChest", "PuffArm", "BubbleVest", "WrapDome", "WrapSleeveFull" })
+		models({ "PadSleeve", "PuffChest", "PuffArm", "WrapSleeve", "BubbleVest", "WrapDome", "WrapSleeveFull" })
 		local model = body(Vector3.zero)
 		local torso = Instance.new("Part")
 		torso.Name = "UpperTorso"

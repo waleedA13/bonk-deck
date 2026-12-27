@@ -262,7 +262,7 @@ local function thiccSkin(list: { Piece }, s: State)
 	local deep = work(DENT, s)
 	if s.own then
 		local size = grown(s, SLIP)
-		local across = size * (1 + (1 - deep) * 0.2) * (if s.wrapped then UNDER else 1) -- half as wide as on a body
+		local across = size * (1 + (1 - deep) * 0.16) * (if s.wrapped then UNDER else 1) -- less than on a body, see SLIP
 		for _, arm in ARMS do
 			local pad = put(list, "PadSleeve", arm, arm, size)
 			pad.fit = true
@@ -308,16 +308,16 @@ local OUT = 1.15 -- its outside, in half forearms
 -- On the vest: right and up, in half chests
 local STUDS = { { -0.66, 0.16 }, { 0.66, -0.48 }, { 0, 0.16 }, { -0.66, -0.48 }, { 0.66, 0.16 }, { 0, -0.48 } }
 
--- How high bubble `i` stands, whether it has popped, and whether that is over.
-local function bubble(i: number, s: State): (number, boolean, boolean)
+-- How high bubble `i` stands, and whether it has popped.
+local function bubble(i: number, s: State): (number, boolean)
 	local popped = BUBBLES - (s.left or BUBBLES)
 	local full = since(SWELL, s, 0.04 * ((i - 1) // 2))
 	if i > popped then
-		return full * work(GIVE, s), false, false
+		return full * work(GIVE, s), false
 	elseif i > popped - (s.by or 1) then
-		return full * work(POP, s), s.calm or s.did >= 0.05, s.calm or s.did > 0.1
+		return full * work(POP, s), s.calm or s.did >= 0.05
 	end
-	return full * FLAT, true, true
+	return full * FLAT, true
 end
 
 -- Your own arms: the camera is close, so every bubble is a piece of its own.
@@ -355,12 +355,14 @@ local function bubbleWrap(list: { Piece }, s: State)
 	end
 	vest.fit = true
 	for i, spot in STUDS do
-		local high, _, gone = bubble(i, s)
-		if high > 0.02 and not gone then -- the vest shows its own flat spots
+		local high, popped = bubble(i, s)
+		if high > 0.02 then
 			local dome = put(list, "WrapDome", "dome" .. i, "Chest", 1.5)
-			dome.ax, dome.ay, dome.az = spot[1], spot[2], -1.13 * (if s.padded then OVER_DEEP else 1)
+			dome.ax, dome.ay = spot[1] * (if s.padded then OVER_WIDE else 1), spot[2]
+			dome.az = -1.13 * (if s.padded then OVER_DEEP else 1)
 			dome.yaw = -90
 			dome.sx, dome.sy, dome.fit = 1.5 * high, 1.75, true
+			dome.color = if popped then CardWearLook.POPPED else nil
 		end
 	end
 	-- One piece with its bubbles, thinner as they go
