@@ -36,15 +36,24 @@ export type FirePayload = {
 	firedAt: number,
 }
 
+-- One turn of a shot off a wall (#206, Bouncy Bullets).
+export type ShotBounce = {
+	position: Vector3, -- where the middle of the projectile was when it turned, just in front of the wall
+	direction: Vector3, -- unit vector, where it flies next
+	mark: Vector3, -- the point on the wall it touched
+	normal: Vector3, -- the wall's, a unit vector
+}
+
 -- ShotFired, server to all clients: a shot the server accepted and where it ended, so every client can draw it. It landed
--- the moment it was fired (#309): a straight line from `origin` to `endPosition`, however long a client takes to draw it.
+-- the moment it was fired (#309): a straight line from `origin` to `endPosition`, or through each of its `bounces` on the
+-- way there, however long a client takes to draw it.
 -- When it did something to a player, HitLanded comes right after; only that one decides the hit marker, number and sound.
 export type ShotFiredPayload = {
 	shotId: number,
 	attacker: CombatantId,
 	weaponId: WeaponId,
 	origin: Vector3, -- the server's muzzle for this shot
-	direction: Vector3, -- unit vector
+	direction: Vector3, -- unit vector, as it left the muzzle
 	endPosition: Vector3, -- where the middle of the projectile stopped (for a wall, up to its own radius off the face)
 	-- What stopped it. "Player": a body, also one that dodged or has spawn protection. "None": it flew its full range.
 	hit: "Player" | "Wall" | "None",
@@ -53,6 +62,9 @@ export type ShotFiredPayload = {
 	-- #12: true on the shot that emptied its magazine when that weapon's last shot does extra damage (the Noodle
 	-- Sniper's 2x last noodle), so every client can draw it bigger. nil otherwise.
 	boosted: boolean?,
+	-- #206: its turns off walls, in order; nil for a shot that flew straight. Clients draw these and never look for a
+	-- wall themselves: they could find another one.
+	bounces: { ShotBounce }?,
 }
 
 -- HitLanded, server to all clients: a shot hit someone, says the server. Clients play hit feedback.
