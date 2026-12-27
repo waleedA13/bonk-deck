@@ -3,7 +3,8 @@
 -- from a world cast, and targets are checked where the shooter saw them, `rewind` seconds before the (clamped) fire
 -- time, using the server's position history. The client never says what it hit. A hit counts where the shot first
 -- touches the body, if nothing stands between the shot and the body's middle (`trace`). A target with a head also has a
--- head zone (#114) in the same rewound pose: a hit whose centre goes through it is a headshot.
+-- head zone (#114) in the same rewound pose: a hit whose centre goes through it is a headshot. With Bouncy Bullets
+-- (#206) the line turns off the first walls it meets and goes on with the range it has left.
 -- The cast and the target positions are passed in, so the maths is unit tested without a map or players.
 -- Spec: tests/unit/server/Combat/ProjectileSim.spec.luau
 
@@ -39,16 +40,31 @@ export type Target = {
 
 -- Casts the world from `from` along `displacement` with the shot's radius (the projectile's own size, so it can't slip
 -- past a wall edge its body would touch; 0: a thin ray). Returns where the projectile's centre is when it first touches a
--- wall and that wall's normal, or nil.
-export type Raycast = (from: Vector3, displacement: Vector3, radius: number) -> (Vector3?, Vector3?)
+-- wall, that wall's normal (a unit vector) and the point on the wall it touches, or nil. No point: a shot never turns
+-- off that wall.
+export type Raycast = (from: Vector3, displacement: Vector3, radius: number) -> (Vector3?, Vector3?, Vector3?)
+
+-- #206: one turn off a wall.
+export type Bounce = {
+	position: Vector3, -- where the shot's centre was when it turned, just in front of the wall
+	direction: Vector3, -- unit, where it flies next
+	mark: Vector3, -- the point on the wall it touched
+	normal: Vector3, -- the wall's, a unit vector
+}
 
 export type Result = {
 	kind: "Target" | "Wall" | "Expired",
 	targetId: number?,
 	position: Vector3, -- where the shot's centre was when it ended
 	normal: Vector3?, -- the wall's, only for "Wall"
+	mark: Vector3?, -- the point on the wall it touched, only for "Wall"
 	headshot: boolean?, -- #114: for a "Target" result, whether the shot's centre went through the head zone
+	bounces: { Bounce }?, -- #206: its turns, in order; nil for a shot that flew straight
 }
+
+-- A shot turns this many studs before it touches the wall, back along the way it came (known to be clear), because a
+-- sphere cast skips a wall the sphere already touches where it starts. CombatService keeps a muzzle as far off one.
+local BOUNCE_GAP = 0.05
 
 -- The height of a body's head zone above its root (#307), from the height measured on its model: the default body's
 -- when that isn't a finite number, and never outside MinHeadOffset..MaxHeadOffset.
@@ -114,8 +130,8 @@ local function isHeadshot(
 	return true
 end
 
--- Follows the shot's whole line (#309) and returns what ends it: the first target it touches, the wall, or "Expired" at
--- its full range. Every target is looked up once, at the moment the shooter saw it when they fired.
+-- Follows the shot in a straight line (#309) and returns what ends it: the first target it touches, the wall, or "Expired"
+-- at its full range. Every target is looked up once, at the moment the shooter saw it when they fired.
 -- A target takes the hit when the shot touches its body capsule before it reaches the wall AND nothing stands between the
 -- shot and the body's middle line where the two are nearest (at the wall, when the shot ends before that). The capsule is
 -- wider than the body, so first touch alone would hit someone through a thin wall they stand against; the line to the
@@ -125,9 +141,9 @@ end
 -- The head zone isn't tested for reach: for heads up to CombatConfig.HeadOffset above the root (#307: every skin in the
 -- game; not the blocky Rook, #274) even the biggest Melon Head stays inside the body capsule's reach for every weapon
 -- (spec), so a shot that can reach the head always meets the body capsule too.
-function ProjectileSim.trace(shot: Shot, raycast: Raycast, targets: { Target }): Result
+local function straight(shot: Shot, raycast: Raycast, targets: { Target }): Result
 	local from = shot.origin
-	local wall, normal = raycast(from, shot.direction * shot.maxRange, shot.radius)
+	local wall, normal, mark = raycast(from, shot.direction * shot.maxRange, shot.radius)
 	local to = wall or from + shot.direction * shot.maxRange
 
 	local seenAt = shot.startedAt - shot.rewind
@@ -160,9 +176,33 @@ function ProjectileSim.trace(shot: Shot, raycast: Raycast, targets: { Target }):
 			headshot = isHeadshot(shot, contact, hitRoot, head, headRadius, raycast),
 		}
 	elseif wall then
-		return { kind = "Wall", position = wall, normal = normal }
+		return { kind = "Wall", position = wall, normal = normal, mark = mark }
 	end
 	return { kind = "Expired", position = to }
+end
+
+-- Follows the whole shot and returns what ends it. It turns off up to `wallBounces` walls (#206; nil: none), as light off a
+-- mirror, and never flies further than its range in all. Each stretch hits as a shot of its own would (`straight`), so
+-- never its shooter, and a headshot counts by the way it flies there.
+function ProjectileSim.trace(shot: Shot, raycast: Raycast, targets: { Target }, wallBounces: number?): Result
+	local leg = shot
+	local bounces: { Bounce } = {}
+	while true do
+		local result = straight(leg, raycast, targets)
+		local normal, mark = result.normal, result.mark
+		local direction = leg.direction
+		-- A surface it isn't flying into would send it on into the wall, so it ends there.
+		if #bounces >= (wallBounces or 0) or not normal or not mark or direction:Dot(normal) >= 0 then
+			result.bounces = if #bounces > 0 then bounces else nil
+			return result
+		end
+		local flown = math.max((result.position - leg.origin).Magnitude - BOUNCE_GAP, 0)
+		leg = table.clone(leg)
+		leg.origin += direction * flown
+		leg.direction = (direction - 2 * direction:Dot(normal) * normal).Unit
+		leg.maxRange -= flown
+		table.insert(bounces, { position = leg.origin, direction = leg.direction, mark = mark, normal = normal })
+	end
 end
 
 return ProjectileSim
