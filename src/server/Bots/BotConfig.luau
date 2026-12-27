@@ -35,6 +35,15 @@ return table.freeze({
 		HearRange = 25, -- studs: a bot notices someone this close whichever way it faces
 		KeepTargetFactor = 0.6, -- the current target's distance counts as this fraction, so only someone much closer wins
 	}),
+	-- Used instead of the same numbers in Aim while the target is a player in their first match (#332), so a new player
+	-- can win a fight. A bot's aim at everyone else stays as it is.
+	FirstMatchAim = table.freeze({
+		ReactionMin = 0.9,
+		ReactionMax = 1.4,
+		StartErrorDeg = 14,
+		FloorErrorDeg = 5,
+		HitErrorDeg = 11,
+	}),
 	Curse = table.freeze({ -- hands only (#106)
 		DelayMin = 2, -- seconds a bot waits before each Curse it throws, from its new body or its last throw
 		DelayMax = 5,

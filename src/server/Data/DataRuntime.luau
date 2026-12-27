@@ -365,6 +365,12 @@ function DataRuntime.setEquippedSkin(player: Player, id: string): boolean
 	return if current then current.service:setEquippedSkin(player, id) else false
 end
 
+-- Whether no match has paid the player yet (DataService.inFirstMatch). The bots ask it many times a second, so unlike
+-- `get` it copies nothing.
+function DataRuntime.inFirstMatch(player: Player): boolean
+	return if current then current.service:inFirstMatch(player) else false
+end
+
 function DataRuntime.get(player: Player): ProfileSchema.PlayerData?
 	return if current then current.service:get(player) else nil
 end

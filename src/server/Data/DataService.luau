@@ -300,6 +300,13 @@ local function activeProfile(self: DataService, player: Player): Profile?
 	return nil
 end
 
+-- Whether no match has paid this player yet (#330), so the one they play still counts as their first: it pays against
+-- bots too, and the bots go easier on them (#332). False while their save isn't loaded.
+function DataService.inFirstMatch(self: DataService, player: Player): boolean
+	local profile = activeProfile(self, player)
+	return profile ~= nil and not (profile.Data :: ProfileSchema.PlayerData).firstMatchPaid
+end
+
 -- Remembers a paid match id, forgetting the oldest past PAID_MATCH_MEMORY. False if it was already paid.
 local function claimMatch(self: DataService, matchId: string): boolean
 	if self._paid[matchId] then
@@ -336,12 +343,11 @@ function DataService.awardMatch(self: DataService, result: MatchResult): ({ [Pla
 	for _, player in result.finishers do
 		if deps.isInGame(player) then
 			local activity = deps.activityOf(player)
-			local profile = activeProfile(self, player)
 			table.insert(finishers, {
 				id = player.UserId,
 				shots = activity.shots,
 				damage = activity.damage,
-				neverPaid = profile ~= nil and not (profile.Data :: ProfileSchema.PlayerData).firstMatchPaid,
+				neverPaid = self:inFirstMatch(player),
 			})
 			byId[player.UserId] = player
 		end

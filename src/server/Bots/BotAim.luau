@@ -1,7 +1,8 @@
 --!strict
 -- How a bot aims (#22), pure. A new target costs a reaction delay before the first shot, and the aim error starts
 -- wide and narrows while the bot keeps the target, down to a floor; being hit widens it again. Shots are sampled
--- inside the error cone, so bots miss more at range, like players. Numbers in BotConfig.Aim.
+-- inside the error cone, so bots miss more at range, like players. Numbers in BotConfig.Aim, and the slower and wider
+-- ones for a target in their first match in BotConfig.FirstMatchAim (#332).
 -- Spec: tests/unit/server/Bots/BotAim.spec.luau
 local CombatConfig = require(script.Parent.Parent.Combat.CombatConfig)
 local PositionHistory = require(script.Parent.Parent.Combat.PositionHistory)
@@ -13,22 +14,31 @@ export type Aim = {
 	target: number?,
 	readyAt: number, -- server time the bot may first shoot at `target`
 	errorDeg: number,
+	firstMatch: boolean, -- `target` is a player in their first match
 }
 
 local BotAim = {}
 
-function BotAim.new(): Aim
-	return { target = nil, readyAt = math.huge, errorDeg = AIM.StartErrorDeg }
+-- The reaction and error numbers against the bot's current target.
+local function numbers(aim: Aim)
+	return if aim.firstMatch then BotConfig.FirstMatchAim else AIM
 end
 
--- Looks at `target` at time `now`. A new target restarts the reaction delay and the wide error.
-function BotAim.acquire(aim: Aim, target: number, now: number, rng: Random)
+function BotAim.new(): Aim
+	return { target = nil, readyAt = math.huge, errorDeg = AIM.StartErrorDeg, firstMatch = false }
+end
+
+-- Looks at `target` at time `now`; `firstMatch` when that is a player in their first match. A new target restarts the
+-- reaction delay and the wide error.
+function BotAim.acquire(aim: Aim, target: number, now: number, rng: Random, firstMatch: boolean?)
 	if aim.target == target then
 		return
 	end
 	aim.target = target
-	aim.readyAt = now + rng:NextNumber(AIM.ReactionMin, AIM.ReactionMax)
-	aim.errorDeg = AIM.StartErrorDeg
+	aim.firstMatch = firstMatch == true
+	local n = numbers(aim)
+	aim.readyAt = now + rng:NextNumber(n.ReactionMin, n.ReactionMax)
+	aim.errorDeg = n.StartErrorDeg
 end
 
 -- Lost sight of every target.
@@ -43,13 +53,13 @@ end
 
 -- `dt` seconds more on the same target: the error halves its distance to the floor every half-life.
 function BotAim.settle(aim: Aim, dt: number)
-	local floor = AIM.FloorErrorDeg
+	local floor = numbers(aim).FloorErrorDeg
 	aim.errorDeg = floor + (aim.errorDeg - floor) * 0.5 ^ (dt / AIM.HalfLifeSeconds)
 end
 
 -- The bot was hit.
 function BotAim.disturb(aim: Aim)
-	aim.errorDeg = math.max(aim.errorDeg, AIM.HitErrorDeg)
+	aim.errorDeg = math.max(aim.errorDeg, numbers(aim).HitErrorDeg)
 end
 
 -- How old the bot's picture of a target `distance` studs away is, in seconds: it aims where the target was that long ago.
