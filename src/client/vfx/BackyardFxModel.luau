@@ -137,20 +137,36 @@ function BackyardFxModel.drop(i: number, n: number, radius: number, k: number): 
 	return Vector3.new(math.cos(angle) * out, height, math.sin(angle) * out), size
 end
 
--- Degrees from the middle of the wedge that lump `i` of the foam flies: spread evenly, with room for it beside the edge.
-function BackyardFxModel.side(i: number, degrees: number): number
-	return degrees * 0.56 * (vary(i, 2) - 0.5)
+-- Where lump `i` of the foam lies: degrees from the middle of the wedge, how far it can fly, and the degrees free on
+-- both sides of it. Beside a slice that cover makes shorter it moves over and gets narrower, so the open part still fills
+-- to its end. A slice less than a stud shorter doesn't count: the rest of the lump is inside the cover.
+function BackyardFxModel.lane(i: number, slices: { Slice }): (number, number, number)
+	local left, right = slices[1].from, slices[#slices].to
+	local side = (right - left) * 0.56 * (vary(i, 2) - 0.5)
+	local own = BackyardFxModel.sliceAt(slices, side)
+	for _, slice in slices do
+		if slice.length < own.length - 1 then
+			if slice.to <= own.from then
+				left = math.max(left, slice.to)
+			elseif slice.from >= own.to then
+				right = math.min(right, slice.from)
+			end
+		end
+	end
+	local least = math.min((slices[1].to - slices[1].from) / 2, (right - left) / 2)
+	side = math.clamp(side, left + least, right - least)
+	return side, own.length, math.min(side - left, right - side)
 end
 
--- Lump `i` of `n` of the foam, `since` seconds after the spray, where it can fly `length` studs: studs from the gnome,
--- its middle's height over the floor, its size. They leave together and cover the whole wedge in about 0.1 s, because the
--- server hits everyone in it at the spray. The near ones land first, squash and lie in the floor's pale sheet as mounds,
--- bigger where the wedge is wider and never past its sides; then they shrink away in the same order.
+-- Lump `i` of `n` of the foam, `since` seconds after the spray, where it can fly `length` studs with `free` degrees on
+-- both sides: studs from the gnome, its middle's height over the floor, its size. They leave together and cover the whole
+-- wedge in about 0.1 s, because the server hits everyone in it at the spray. The near ones land first, squash and lie in
+-- the floor's pale sheet as mounds, bigger where the wedge is wider; then they shrink away in the same order.
 function BackyardFxModel.foam(
 	i: number,
 	n: number,
 	length: number,
-	degrees: number,
+	free: number,
 	since: number
 ): (number, number, Vector3)
 	local share = (i - 0.5) / n
@@ -161,7 +177,7 @@ function BackyardFxModel.foam(
 	local settled = math.clamp((since - lands) / 0.12, 0, 1)
 	local flat = 1 + 3.2 * (settled - 1) ^ 3 + 2.2 * (settled - 1) ^ 2 -- goes past 1 and comes back: the squash
 	local far = length * (0.1 + 0.84 * share)
-	local room = 2 * far * math.sin(math.rad(degrees / 2 - math.abs(BackyardFxModel.side(i, degrees))))
+	local room = 2 * far * math.sin(math.rad(free))
 	-- 0.97: at its flattest a lump is a little wider than at rest.
 	local wide = math.min((1.1 + 4.4 * share) * (0.8 + 0.4 * vary(i, 3)), math.max(0.97 * room, 1.1), length / 2)
 	local size = Vector3.new(0.8 + 0.2 * flat, 0.62 - 0.12 * flat, 1.1 + 0.1 * flat)

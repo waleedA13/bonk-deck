@@ -382,10 +382,11 @@ function BackyardFx.onTrampoline(payload: Types.TrampolineBouncedPayload, now: n
 	end
 	local id, from, at = payload.pieceId, payload.steppedAt, payload.launchesAt
 	local rest = if moving then moving.CFrame else CFrame.identity
-	local start = if moving then height - rest.Y else 0 -- where an earlier player's dip has left the mat
 	local rig = rigOf(id, CFrame.new(top))
 	local radius = Config.Trampoline.PadRadius
 	local calm = if BackyardFx.still() then 0.25 else 1
+	-- An earlier player's dip or swing has left the mat somewhere else than this one has it by now: go over in 0.1 s.
+	local apart = if moving then height - rest.Y - BackyardFxModel.matOffset(from, at, now) * calm else 0
 	local mine = RunService:IsClient() and payload.combatantId == Players.LocalPlayer.UserId
 	local rises = flies(top, mine)
 	local hoops = if rises then BackyardFxModel.HOOPS else 0
@@ -399,7 +400,7 @@ function BackyardFx.onTrampoline(payload: Types.TrampolineBouncedPayload, now: n
 		committed = true, -- the server throws a dip that has begun, whatever the round does
 		draw = function(t)
 			if moving then
-				local kept = start * (1 - BackyardFxModel.progress(from, at, t)) ^ 2
+				local kept = apart * (1 - BackyardFxModel.progress(now, now + 0.1, t)) ^ 2
 				moving.CFrame = rest + UP * (BackyardFxModel.matOffset(from, at, t) * calm + kept)
 			end
 			clearFloor(rig)
@@ -565,7 +566,7 @@ function BackyardFx.onGnome(payload: Types.GnomeFiredPayload, now: number)
 	local ends = at + BackyardFx.GNOME_SECONDS
 	local half = payload.degrees / 2
 	local nozzle = aim * CFrame.new(BackyardFx.NOZZLE)
-	local foam = 0 -- solid lumps, from the spray on
+	local foam: { { side: number, length: number, free: number } } = {} -- solid lumps, from the spray on
 	begin({
 		id = payload.pieceId,
 		at = at,
@@ -586,18 +587,13 @@ function BackyardFx.onGnome(payload: Types.GnomeFiredPayload, now: number)
 				elseif flash then BackyardFx.POP_STUDS
 				else 0
 			lump(rig, 1, color, nozzle, Vector3.one * bubble)
-			for i = 1, foam do
-				local side = BackyardFxModel.side(i, payload.degrees)
-				local length = payload.range
-				local wide = payload.degrees / 4 -- half a lump, about: cover beside its middle stops it too
-				for _, slice in slices do
-					if slice.from < side + wide and slice.to > side - wide then
-						length = math.min(length, slice.length)
-					end
-				end
-				local distance, height, size = BackyardFxModel.foam(i, foam, length, payload.degrees, since)
-				local place = CFrame.Angles(0, -math.rad(side), 0) * CFrame.new(0, height, -distance)
+			for i, lane in foam do
+				local distance, height, size = BackyardFxModel.foam(i, #foam, lane.length, lane.free, since)
+				local place = CFrame.Angles(0, -math.rad(lane.side), 0) * CFrame.new(0, height, -distance)
 				lump(rig, 1 + i, tint(i, BackyardFx.HURT), aim * place, size)
+			end
+			if since >= BackyardFxModel.FOAM_SECONDS then
+				foam = {} -- shrunk away and hidden: only the Body still turns
 			end
 			clearFloor(rig)
 			local wiped = BackyardFxModel.foamWiped(since)
@@ -630,7 +626,10 @@ function BackyardFx.onGnome(payload: Types.GnomeFiredPayload, now: number)
 		burst = function()
 			sound("GnomeSpray", origin)
 			if flies(origin, false) then
-				foam = BackyardFxModel.counts(touch()).Foam
+				for i = 1, BackyardFxModel.counts(touch()).Foam do
+					local side, length, free = BackyardFxModel.lane(i, slices)
+					foam[i] = { side = side, length = length, free = free }
+				end
 			end
 		end,
 		finish = undo,
@@ -736,7 +735,7 @@ local function detachPlate(instance: Instance)
 	end
 end
 
--- Reduced Motion was switched: a pulse that is running keeps its old strength. Public for the spec.
+-- Reduced Motion was switched: a running pulse would keep its old strength, so start it again. Public for the spec.
 function BackyardFx.refreshPlates()
 	for _, attached in plates do
 		attached.refresh()
