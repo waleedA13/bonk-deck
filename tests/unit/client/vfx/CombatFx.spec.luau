@@ -229,7 +229,7 @@ describe("CombatFx event to effect", function()
 		local rig = CombatFx.lastRig("Headshot") :: any
 		local sides: { number } = {}
 		for _, burst in CombatFx.Recipes.Headshot.bursts do
-			if burst.tilt then
+			if burst.tilt and not burst.short then
 				local up = (rig.emitters[burst.name].Parent :: Attachment).WorldCFrame.UpVector
 				expect(up.Y > 0.3 and math.abs(up.Z) < 0.001).toBe(true)
 				expect(math.abs(up.X - math.sin(math.rad(burst.tilt))) < 0.001).toBe(true)
@@ -258,7 +258,7 @@ describe("CombatFx event to effect", function()
 				local highest, left, right = 0, 0, 0
 				local heights: { number }, even = {}, false
 				for _, burst in CombatFx.Recipes.Headshot.bursts do
-					if burst.tilt then
+					if burst.tilt and not burst.short then
 						local up = (rig.emitters[burst.name].Parent :: Attachment).WorldCFrame.UpVector
 						highest = math.max(highest, up.Y)
 						left += if up.X < -0.85 then 1 else 0
@@ -278,6 +278,47 @@ describe("CombatFx event to effect", function()
 		end
 	)
 
+	it("puts a dark edge right behind every spark on a short screen, and none on a tall one", function()
+		local top, camera = Vector3.new(0, 5, -20), Vector3.new(0, 5, 0)
+		local sparks: { [string]: any }, edges = {}, 0
+		for _, burst in CombatFx.Recipes.Headshot.bursts do
+			sparks[burst.name] = burst
+		end
+		for _, wide in { true, false } do
+			CombatFx.reset()
+			CombatFx.playHeadshot(top, true, camera, false, 1, wide)
+			local rig = CombatFx.lastRig("Headshot") :: any
+			for name, burst in sparks do
+				if burst.short then
+					edges += 1
+					local of = sparks[string.gsub(name, "Edge$", "")]
+					local dark, light = rig.emitters[name], rig.emitters[of.name]
+					if wide then
+						expect(dark.Parent.CFrame).toEqual(light.Parent.CFrame) -- the same flight
+						expect(dark.Speed).toEqual(light.Speed)
+					else
+						expect(dark.Parent.CFrame).toEqual(CFrame.identity) -- never played
+					end
+					expect(light.Brightness).toBe(if wide then CombatFx.SHORT_BRIGHT else 1)
+					expect(dark.Brightness).toBe(1) -- ink stays ink
+					expect(dark.Lifetime).toEqual(light.Lifetime)
+					expect(dark.Drag).toBe(light.Drag)
+					expect(dark.SpreadAngle).toEqual(Vector2.zero) -- a random turn would part them
+					expect(light.SpreadAngle).toEqual(Vector2.zero)
+					expect(light.ZOffset - dark.ZOffset > 0.7).toBe(true) -- behind the next sparks too, seen from above
+					expect(burst.colors).toEqual({ UiStyle.Colors.Ink })
+					for i, key in burst.props.Size.Keypoints do
+						local s, q = of.props.Size.Keypoints[i].Value, 1 - of.props.Squash.Keypoints[i].Value
+						local edgeQ = 1 - burst.props.Squash.Keypoints[i].Value
+						expect(key.Value * edgeQ).toBeCloseTo(s * q * CombatFx.EDGE_LONG, 3)
+						expect(key.Value / edgeQ).toBeCloseTo(s / q * CombatFx.EDGE_WIDE, 3)
+					end
+				end
+			end
+		end
+		expect(edges).toBe(16) -- eight, looked at twice
+	end)
+
 	it("draws the sparks at the scale they are given, and at life size again on the next hit", function()
 		local top, camera = Vector3.new(0, 5, -20), Vector3.new(0, 5, 0)
 		local first = CombatFx.Recipes.Headshot.bursts[1]
@@ -288,9 +329,11 @@ describe("CombatFx event to effect", function()
 			if i > 1 then
 				task.wait(CombatFx.Recipes.Headshot.life + 0.05)
 			end
-			expect(CombatFx.playHeadshot(top, true, camera, false, if scale == 1 then nil else scale)).toBe(true)
+			local size = if scale == 1 then nil else scale
+			expect(CombatFx.playHeadshot(top, true, camera, false, size, i == 1)).toBe(true) -- a short screen, then tall
 			rigs[i] = CombatFx.lastRig("Headshot") :: any
 			local emitter = rigs[i].emitters[first.name]
+			expect(emitter.Brightness).toBe(if i == 1 then CombatFx.SHORT_BRIGHT else 1)
 			expect(math.abs(emitter.Size.Keypoints[2].Value - peak * scale) < 0.001).toBe(true)
 			expect(math.abs(emitter.Speed.Max - first.props.Speed.Max * scale) < 0.01).toBe(true)
 			local from = emitter.Parent :: Attachment -- starts that far out, along its own flight
@@ -302,7 +345,7 @@ describe("CombatFx event to effect", function()
 	it("knows how far the longest spark really reaches, which its on-screen size is worked out from", function()
 		local far = 0
 		for _, burst in CombatFx.Recipes.Headshot.bursts do
-			if burst.tilt then
+			if burst.tilt and not burst.short then
 				local size: NumberSequence, squash: NumberSequence = burst.props.Size, burst.props.Squash
 				local slow = burst.props.Drag * math.log(2) -- Drag: speed halves that many times a second
 				for i, key in size.Keypoints do
@@ -356,7 +399,7 @@ describe("CombatFx event to effect", function()
 				end
 			end
 		end
-		expect(seen).toBe(10) -- the headshot's eight sparks and the heavy hit's two colours of lines
+		expect(seen).toBe(18) -- the headshot's eight sparks, their edges and the heavy hit's two colours of lines
 	end)
 
 	it("ignores broken payloads without erroring", function()

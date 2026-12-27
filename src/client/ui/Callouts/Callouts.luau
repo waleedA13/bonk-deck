@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
+local Config = require(ReplicatedStorage.Shared.Config)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local HudModel = require(script.Parent.Parent.HudModel)
 local CalloutRules = require(script.Parent.CalloutRules)
@@ -119,7 +120,7 @@ local function showCaption(event: string, text: string)
 	if camera then
 		crosshair = CalloutRules.crosshair(camera, screen.AbsolutePosition.Y)
 	end
-	local anchor, x, top = CalloutRules.place(event, fit, crosshair)
+	local anchor, x, top = CalloutRules.place(event, fit, crosshair, Config.Hands.Enabled)
 	frame.AnchorPoint = Vector2.new(anchor, 0)
 	frame.Position = UDim2.new(UDim.new(0.5, x), top)
 	frame.Visible = true

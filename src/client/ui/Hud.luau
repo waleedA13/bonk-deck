@@ -27,6 +27,7 @@ local Hud = {}
 export type Options = {
 	memeMode: boolean, -- tier words on cards (#18's toggle; on by default)
 	reducedMotion: boolean, -- no pop scaling or rainbow spin
+	hands: boolean?, -- hands are on (#109): the fan is a straight row of the cards played this round
 }
 
 export type Hud = {
@@ -55,6 +56,7 @@ export type Hud = {
 	chipTween: Tween?,
 	fan: Frame,
 	fanCards: { Frame },
+	safeArea: Vector2, -- the last one fitted to
 	pop: Frame,
 	popScale: UIScale,
 	popToken: number,
@@ -418,6 +420,7 @@ function Hud.new(parent: Instance, options: Options): Hud
 		hpChip = bar.chip,
 		fan = fan,
 		fanCards = {},
+		safeArea = Vector2.new(1280, HudModel.DESIGN_SHORT_SIDE),
 		pop = pop,
 		popScale = popScale,
 		popToken = 0,
@@ -437,12 +440,38 @@ end
 -- On touch HP moves top-left under the owned cards, out of the thumbstick's way; otherwise it sits bottom-left.
 function Hud.setTouch(hud: Hud, touch: boolean)
 	local m = Sizes.Margin
-	if touch then
+	if hud.options.hands then -- health on top, the played cards right under it, then the hand
+		hud.fan.Position = UDim2.fromOffset(m, if touch then m + Sizes.Vitals.Y + HudModel.PLAYED_GAP else m)
+	end
+	if touch and hud.options.hands then
+		hud.vitals.AnchorPoint = Vector2.zero
+		hud.vitals.Position = UDim2.fromOffset(m, m)
+	elseif touch then
 		hud.vitals.AnchorPoint = Vector2.new(0, 0)
 		hud.vitals.Position = UDim2.fromOffset(m, m + Sizes.Fan.Y + m)
 	else
 		hud.vitals.AnchorPoint = Vector2.new(0, 1)
 		hud.vitals.Position = UDim2.new(0, m, 1, -m)
+	end
+end
+
+-- The owned cards: a tilted fan, or with hands on the straight row of played ones, which follows the screen.
+local function layoutFan(hud: Hud)
+	if hud.options.hands then
+		local size, step = HudModel.playedRow(hud.safeArea)
+		hud.fan.Size = UDim2.fromOffset(math.ceil(size.X + step * (HudModel.PLAYED_MAX - 1)), size.Y)
+		for i, card in hud.fanCards do
+			card.Size = UDim2.fromOffset(size.X, size.Y)
+			card.Position = UDim2.fromOffset(math.round((i - 1) * step), 0)
+			card.ZIndex = i
+		end
+		return
+	end
+	local slots = HudModel.fan(#hud.fanCards)
+	for i, card in hud.fanCards do
+		card.Position = UDim2.fromOffset(slots[i].x, 0)
+		card.Rotation = slots[i].rotation
+		card.ZIndex = i
 	end
 end
 
@@ -453,7 +482,9 @@ function Hud.applyScale(hud: Hud, safeArea: Vector2)
 	local box = HudModel.popBox(safeArea)
 	hud.pop.Position = UDim2.fromOffset(math.round(box.Min.X / s), math.round((box.Min.Y + box.Max.Y) / 2 / s))
 	hud.pop.Size = UDim2.fromOffset(math.round(box.Width / s), math.round(box.Height / s))
-	fitBar(hud, HudModel.vitalsWidth(safeArea))
+	fitBar(hud, HudModel.vitalsWidth(safeArea, hud.options.hands))
+	hud.safeArea = safeArea
+	layoutFan(hud)
 end
 
 function Hud.setRound(hud: Hud, round: number)
@@ -610,15 +641,6 @@ local function spin(hud: Hud, card: Frame)
 	hud.popSpin = tween
 end
 
-local function layoutFan(hud: Hud)
-	local slots = HudModel.fan(#hud.fanCards)
-	for i, card in hud.fanCards do
-		card.Position = UDim2.fromOffset(slots[i].x, 0)
-		card.Rotation = slots[i].rotation
-		card.ZIndex = i
-	end
-end
-
 local function drawArt(card: Frame, cardId: string?)
 	local art = card:FindFirstChild("ArtWindow")
 	if cardId and art and art:IsA("GuiObject") then
@@ -629,7 +651,8 @@ end
 -- A card the local player now owns joins the fan. Fan icons don't spin (cost); the pop does. The fan holds at
 -- most the cards one match can deal; past that (a missed new-match signal) the oldest goes.
 function Hud.addCard(hud: Hud, info: UiKit.CardInfo, cardId: string?)
-	while #hud.fanCards >= HudModel.FAN_MAX_CARDS do
+	local most = if hud.options.hands then HudModel.PLAYED_MAX else HudModel.FAN_MAX_CARDS
+	while #hud.fanCards >= most do
 		local oldest = table.remove(hud.fanCards, 1)
 		if oldest then
 			oldest:Destroy()

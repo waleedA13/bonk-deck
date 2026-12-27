@@ -29,6 +29,7 @@ local PORTRAIT = 0.4 -- of the card's width, the character card's portrait corne
 
 export type Bar = {
 	gui: ScreenGui,
+	reasonGui: ScreenGui,
 	stack: Frame,
 	lifted: TextButton,
 	liftScale: UIScale,
@@ -132,20 +133,28 @@ function CardBar.new(parent: Instance, onTap: (place: number) -> (), reducedMoti
 	keyText.Size = UDim2.fromScale(1, 1)
 	keyText.ZIndex = 3
 
-	-- How many cards you hold, as the draft's timer shows its seconds: a number in the ink outline.
+	-- How many cards you hold: a number in the ink outline.
 	local count = UiKit.number("Count", gui, 28)
 	count.AnchorPoint = Vector2.new(0, 0)
 	count.Size = UDim2.fromOffset(40, 30)
 	count.TextXAlignment = Enum.TextXAlignment.Left
 	count.ZIndex = 3
 
-	-- Why a card can't be played, for a moment.
+	-- Why a card can't be played, for a moment. In a gui of its own: on a phone it lies over the HUD's played cards.
+	local reasonGui = Instance.new("ScreenGui")
+	reasonGui.Name = "CardReason"
+	reasonGui.ResetOnSpawn = false
+	reasonGui.ScreenInsets = gui.ScreenInsets
+	reasonGui.DisplayOrder = 13 -- over the HUD (10), the knockout card (11) and the pop-up words (12)
+	reasonGui.Enabled = false
+	gui:GetPropertyChangedSignal("Enabled"):Connect(function()
+		reasonGui.Enabled = gui.Enabled
+	end)
 	local reason = Instance.new("Frame")
 	reason.Name = "Reason"
 	reason.BackgroundColor3 = Colors.Ink
 	reason.Visible = false
-	reason.ZIndex = 4
-	reason.Parent = gui
+	reason.Parent = reasonGui
 	local reasonRound = Instance.new("UICorner")
 	reasonRound.CornerRadius = UDim.new(0.25, 0)
 	reasonRound.Parent = reason
@@ -153,11 +162,12 @@ function CardBar.new(parent: Instance, onTap: (place: number) -> (), reducedMoti
 	reasonText.AnchorPoint = Vector2.new(0.5, 0.5)
 	reasonText.Position = UDim2.fromScale(0.5, 0.5)
 	reasonText.Size = UDim2.new(1, -12, 1, -4)
-	reasonText.ZIndex = 4
 
 	gui.Parent = parent
+	reasonGui.Parent = parent
 	return {
 		gui = gui,
+		reasonGui = reasonGui,
 		stack = stack,
 		lifted = lifted,
 		liftScale = liftScale,
@@ -181,8 +191,9 @@ function CardBar.setKey(bar: Bar, text: string?)
 	bar.keyText.Text = text or ""
 end
 
--- Draw `hand`: the stack when its cards changed, then the lifted copy of the selected card.
-function CardBar.render(bar: Bar, hand: CardBarModel.Hand)
+-- Draw `hand`: the stack when its cards changed, then the lifted copy of the selected card. `edge`: see
+-- CardBarModel.layout.
+function CardBar.render(bar: Bar, hand: CardBarModel.Hand, edge: boolean?)
 	local count = #hand.ids -- the model caps it
 	local key = `{bar.blocked}:{hand.character}:{table.concat(hand.ids, ",")}`
 	if key ~= bar.shown then
@@ -217,9 +228,11 @@ function CardBar.render(bar: Bar, hand: CardBarModel.Hand)
 		return
 	end
 	local selected = hand.selected
-	local size, places, lifted = CardBarModel.layout(count, selected, bar.gui.AbsoluteSize)
+	local size, places, lifted = CardBarModel.layout(count, selected, bar.gui.AbsoluteSize, edge)
+	-- the pile's left end: its first card behind the selected one
+	local left = if count > 1 then places[if selected == 1 then 2 else 1].position.X else lifted.position.X
 	-- how much of each card behind shows before the next one covers it
-	local strip = if count > 1 then math.min(size.X, lifted.position.X / (count - 1)) else size.X
+	local strip = if count > 1 then math.min(size.X, (lifted.position.X - left) / (count - 1)) else size.X
 	for i, place in places do
 		local holder = bar.stack:FindFirstChild(`Card{i}`)
 		if holder and holder:IsA("TextButton") then
@@ -237,8 +250,8 @@ function CardBar.render(bar: Bar, hand: CardBarModel.Hand)
 	bar.count.Text = tostring(count)
 	bar.count.Visible = count > 1 -- one card needs no count, and it would sit on the card
 	-- just above the pile's back corner
-	bar.count.Position = UDim2.fromOffset(MARGIN, lifted.position.Y + lifted.size.Y - size.Y - 34)
-	local reason = CardBarModel.reasonPlace(count, selected, bar.gui.AbsoluteSize)
+	bar.count.Position = UDim2.fromOffset(MARGIN + left, places[1].position.Y - 34)
+	local reason = CardBarModel.reasonPlace(count, selected, bar.gui.AbsoluteSize, edge)
 	bar.reason.Position = UDim2.fromOffset(reason.position.X, reason.position.Y)
 	bar.reason.Size = UDim2.fromOffset(reason.size.X, reason.size.Y)
 	local id = hand.ids[selected]
@@ -317,6 +330,7 @@ end
 
 function CardBar.destroy(bar: Bar)
 	bar.gui:Destroy()
+	bar.reasonGui:Destroy()
 end
 
 return CardBar

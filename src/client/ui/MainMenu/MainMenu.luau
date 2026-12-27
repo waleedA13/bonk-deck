@@ -297,6 +297,9 @@ local function buildModeCard(menu: Menu, index: number, mode: MenuModel.Mode): M
 	detail.Size = UDim2.fromScale(0.92, 0.17)
 	detail.TextWrapped = true -- the phone card is too narrow for the line: it takes two rows there
 	detail.Text = mode.detail
+	for _, word in { name, detail } do
+		(word:FindFirstChildOfClass("UITextSizeConstraint") :: UITextSizeConstraint).MinTextSize = MenuModel.SMALL_TEXT
+	end
 
 	local scale = popScale(holder)
 	local entry: ModeCard = { holder = holder, button = card, scale = scale, play = nil, mode = mode }
@@ -1110,7 +1113,7 @@ function MainMenu.intro(menu: Menu): () -> ()
 	end
 	local finished = false
 	local function finish()
-		if finished then
+		if finished or menu.gui.Parent == nil then -- nothing left to finish once the menu is destroyed
 			return
 		end
 		finished = true
@@ -1143,7 +1146,7 @@ function MainMenu.intro(menu: Menu): () -> ()
 	menu.logoScale.Scale = 0.3
 	MenuMotion.to(menu.logoScale, "Pop", { Scale = 1.9 })
 	task.delay(INTRO_HOLD, function()
-		while not menu.loaded do
+		while not menu.loaded and menu.gui.Parent do
 			task.wait()
 		end
 		finish()
