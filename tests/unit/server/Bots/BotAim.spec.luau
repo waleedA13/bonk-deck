@@ -88,6 +88,56 @@ describe("BotAim.settle and disturb", function()
 	end)
 end)
 
+-- #332: a bot is easier only while it aims at a player in their first match, so nobody else's fight changes.
+describe("BotAim on a player in their first match", function()
+	local EASY = BotConfig.FirstMatchAim
+
+	it("waits longer before the first shot than it ever does on anyone else", function()
+		local rng = Random.new(9)
+		local soonest = math.huge
+		for _ = 1, 100 do
+			local aim = BotAim.new()
+			BotAim.acquire(aim, 7, 10, rng, true)
+			expect(aim.readyAt >= 10 + EASY.ReactionMin and aim.readyAt <= 10 + EASY.ReactionMax).toBe(true)
+			soonest = math.min(soonest, aim.readyAt)
+		end
+		expect(soonest > 10 + AIM.ReactionMax).toBe(true)
+	end)
+
+	it("aims wider the whole time: at first sight, while it keeps the target, and after it was hit", function()
+		local new, other = BotAim.new(), BotAim.new()
+		BotAim.acquire(new, 7, 0, Random.new(10), true)
+		BotAim.acquire(other, 8, 0, Random.new(10), false)
+		expect(new.errorDeg).toBe(EASY.StartErrorDeg)
+		for _ = 1, 100 do
+			expect(new.errorDeg > other.errorDeg).toBe(true)
+			BotAim.settle(new, 0.1)
+			BotAim.settle(other, 0.1)
+		end
+		expect(new.errorDeg).toBeCloseTo(EASY.FloorErrorDeg, 1)
+		expect(other.errorDeg).toBeCloseTo(AIM.FloorErrorDeg, 1)
+		BotAim.disturb(new)
+		BotAim.disturb(other)
+		expect(new.errorDeg).toBe(EASY.HitErrorDeg)
+		expect(other.errorDeg).toBe(AIM.HitErrorDeg)
+	end)
+
+	it("is as good as ever the moment it turns to someone else, and easier again when it turns back", function()
+		local rng = Random.new(11)
+		local aim = BotAim.new()
+		BotAim.acquire(aim, 7, 0, rng, true)
+		BotAim.settle(aim, 1000)
+		BotAim.acquire(aim, 8, 10, rng, false)
+		expect(aim.errorDeg).toBe(AIM.StartErrorDeg)
+		expect(BotAim.canFire(aim, 10 + AIM.ReactionMax)).toBe(true)
+		BotAim.settle(aim, 1000)
+		expect(aim.errorDeg).toBeCloseTo(AIM.FloorErrorDeg, 3)
+		BotAim.acquire(aim, 7, 20, rng, true)
+		expect(aim.errorDeg).toBe(EASY.StartErrorDeg)
+		expect(BotAim.canFire(aim, 20 + AIM.ReactionMax)).toBe(false)
+	end)
+end)
+
 describe("BotAim.direction", function()
 	it("returns a unit vector inside the error cone around the aim point", function()
 		local rng = Random.new(7)
