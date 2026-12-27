@@ -31,6 +31,8 @@ local RULES: Rewards.Rules = {
 	MinActiveShots = 3,
 	MinActiveDamage = 1,
 	FirstMatchPacks = 1,
+	StreakBrainCells = 2,
+	MaxStreakBrainCells = 10,
 }
 
 -- The seed of the server Random each spec's service rolls packs with (#107).
@@ -123,7 +125,7 @@ type Setup = {
 	left: { [Player]: boolean },
 	loaded: { { player: Player, isNew: boolean } },
 	earned: { { player: Player, amount: number, balance: number, source: string } },
-	activity: { [Player]: { shots: number, damage: number } },
+	activity: { [Player]: { shots: number, damage: number, streakKnockouts: number? } },
 	onStart: { fn: ((key: string) -> ())? },
 	clock: { now: number },
 	delayed: { { seconds: number, fn: () -> () } }, -- held pack saves (#107), run by hand
@@ -180,7 +182,13 @@ local function setup(): Setup
 			return not s.left[player]
 		end,
 		activityOf = function(player: Player)
-			return s.activity[player] or { shots = 10, damage = 0 }
+			local activity: { shots: number, damage: number, streakKnockouts: number? } = s.activity[player]
+				or { shots = 10, damage = 0 }
+			return {
+				shots = activity.shots,
+				damage = activity.damage,
+				streakKnockouts = activity.streakKnockouts or 0,
+			}
 		end,
 		clock = function()
 			return s.clock.now
@@ -492,6 +500,7 @@ describe("DataService.awardMatch", function()
 			xpToNext = 200,
 			brainCellsTotal = 50,
 			packsGained = 1, -- everyone's first paid match (#330)
+			streakBonus = 0,
 		})
 		expect(granted[a]).toEqual({
 			xp = 70,
@@ -503,6 +512,7 @@ describe("DataService.awardMatch", function()
 			xpToNext = 200,
 			brainCellsTotal = 35,
 			packsGained = 1, -- everyone's first paid match (#330)
+			streakBonus = 0,
 		})
 		expect(dataOf(s, a).xp).toBe(70)
 		expect(dataOf(s, a).brainCells).toBe(35)
@@ -511,6 +521,41 @@ describe("DataService.awardMatch", function()
 		expect(s.profiles.Player_2.saves).toBe(1)
 		expect(#s.earned).toBe(3)
 		expect(s.earned[1].source).toBe("MatchReward")
+	end)
+
+	it("pays the streak bonus on top (#314), with its own source name and the balance after each part", function()
+		local s = setup()
+		local a, b = fakePlayer(1), fakePlayer(2)
+		loadAll(s, { a, b })
+		s.activity[b] = { shots = 10, damage = 0, streakKnockouts = 2 }
+		local granted = s.service:awardMatch({ matchId = "m1", finishers = { a, b }, winner = a })
+		expect(granted[a].streakBonus).toBe(0)
+		expect(granted[a].brainCellsTotal).toBe(50)
+		expect(granted[b].brainCells).toBe(35) -- the match's own pay stays apart
+		expect(granted[b].streakBonus).toBe(4)
+		expect(granted[b].brainCellsTotal).toBe(39)
+		expect(dataOf(s, b).brainCells).toBe(39)
+		expect(s.profiles.Player_2.saves).toBe(1)
+		local ofB = {}
+		for _, entry in s.earned do
+			if entry.player == b then
+				table.insert(ofB, `{entry.source} +{entry.amount} = {entry.balance}`)
+			else
+				expect(entry.source).toBe("MatchReward")
+			end
+		end
+		expect(ofB).toEqual({ "MatchReward +35 = 35", "StreakBonus +4 = 39" })
+	end)
+
+	it("pays the streak bonus once: a repeated match id adds nothing (#314)", function()
+		local s = setup()
+		local a, b = fakePlayer(1), fakePlayer(2)
+		loadAll(s, { a, b })
+		s.activity[a] = { shots = 10, damage = 0, streakKnockouts = 9 }
+		s.service:awardMatch({ matchId = "m1", finishers = { a, b }, winner = a })
+		s.service:awardMatch({ matchId = "m1", finishers = { a, b }, winner = a })
+		expect(dataOf(s, a).brainCells).toBe(60)
+		expect(#s.earned).toBe(3)
 	end)
 
 	it("levels players up with the XP carried over and reports the level-up", function()
@@ -693,6 +738,7 @@ describe("DataService.awardMatch, the first paid match of an account (#330)", fu
 			xpToNext = 200,
 			brainCellsTotal = 35,
 			packsGained = 1,
+			streakBonus = 0,
 		})
 		expect(profile.saves).toBe(1)
 		expect({ saved.xp, saved.brainCells, saved.packs, saved.firstMatchPaid }).toEqual(

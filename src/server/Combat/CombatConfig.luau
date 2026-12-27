@@ -46,6 +46,9 @@ return table.freeze({
 	-- is counted as fired leaving it (ShotRules.leftCover). Only for the log.
 	LeavingCoverGap = 2,
 
+	-- #314: hits in a row end this long after the last hit.
+	HitStreakSeconds = 4,
+
 	-- Time: the client's `firedAt` may be at most half its round-trip ping plus this slack in the past.
 	FiredAtSlackSeconds = 0.05,
 	-- How far behind the server a client draws other players (Roblox doesn't document it; tune from logs).
