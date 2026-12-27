@@ -253,6 +253,7 @@ def run():
                          'gnome': {'gnome_dx': GNOME_DX, 'plate_dx': PLATE_DX, 'plate_radius': PLATE_R, 'plate_top': PLATE_TOP}, 'mat_top': MAT_TOP})
         json.dump(manifest, open(os.path.join(OUT, 'manifest_17.json'), 'w'), indent=1); print('S17 export', manifest['glb_bytes'], 'bytes')
     print('KIT2 set17', 'PROBLEMS FOUND' if bad else 'ok')
+    if bad: sys.exit(1)
 
 if __name__ == '__main__':
     run()

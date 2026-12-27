@@ -2,7 +2,8 @@
 -- Places the four pieces of #101 (models: #368) on Grandma's Backyard from the set 17 meshes (README.md, "Set 17").
 -- Run it in Studio (Edit) through the command bar or the Studio MCP. It finds the map at
 -- ServerStorage.Maps.GrandmasBackyard, else at Workspace.GrandmasBackyard, and writes 03_Hooks/Interactives.
--- Running it again replaces that folder. Afterwards run BotLinkCheck with the map in Workspace.
+-- Running it again replaces that folder, once the new pieces are ready. Afterwards run BotLinkCheck with the map in
+-- Workspace.
 --
 -- What the scripts need (HANDOFF section 6, the Interactive row; #101 and #102):
 --   the world box of a piece without its Plate gives the mat's height, the sprinkler's ring and the gnome's spray, so
@@ -22,7 +23,10 @@ local PINK = Color3.fromRGB(240, 100, 158)
 
 local function findMap(): Instance
 	local maps = game:GetService("ServerStorage"):FindFirstChild("Maps")
-	local map = (maps and maps:FindFirstChild("GrandmasBackyard")) or workspace:FindFirstChild("GrandmasBackyard")
+	local parked = maps and maps:FindFirstChild("GrandmasBackyard")
+	local loose = workspace:FindFirstChild("GrandmasBackyard")
+	assert(not (parked and loose), "two GrandmasBackyard maps, in ServerStorage.Maps and in Workspace: keep one")
+	local map = parked or loose
 	assert(map, "GrandmasBackyard not found in ServerStorage.Maps or Workspace")
 	return map
 end
@@ -79,16 +83,14 @@ end
 
 local hooks = findMap():FindFirstChild("03_Hooks")
 assert(hooks, "the map has no 03_Hooks")
-local old = hooks:FindFirstChild("Interactives")
-if old then
-	old:Destroy()
-end
 local folder = Instance.new("Folder")
 folder.Name = "Interactives"
 
-for name, at in { Trampoline_A = CFrame.new(-24, 0, -5), Trampoline_B = CFrame.new(25, 0, 6) } do
+local pads: { [string]: CFrame } = { Trampoline_A = CFrame.new(-24, 0, -5), Trampoline_B = CFrame.new(25, 0, 6) }
+for name, at in pads do
 	local model = piece(name, "Trampoline")
-	mesh("TrampolineFrame", "Frame", model, at, 0, SHADE)
+	-- 0.03 up: the dark disc in the mesh (0.04) then lies 0.035 over the mown stripes (0.035), the map's spacing rule
+	mesh("TrampolineFrame", "Frame", model, at, 0.03, SHADE)
 	mesh("TrampolineMat", "Mat", model, at, 0.96, WHITE)
 	collider("StepCollider", model, at, 4, 0.6)
 	collider("MatCollider", model, at, 3.4, 1.04)
@@ -121,11 +123,17 @@ do
 	model.Parent = folder
 end
 
+-- Every piece is built: only now the old folder goes, so an error above leaves the map as it was.
+local old = hooks:FindFirstChild("Interactives")
+if old then
+	old:Destroy()
+end
 folder.Parent = hooks
+source:Destroy()
 for _, d in folder:GetDescendants() do
 	if d:IsA("MeshPart") then
 		d.CollisionFidelity = Enum.CollisionFidelity.Box -- only sticks once the part is in the place
+		assert(d.CollisionFidelity == Enum.CollisionFidelity.Box, `{d:GetFullName()} did not take Box collision`)
 	end
 end
-source:Destroy()
 return `placed {#folder:GetChildren()} pieces in {folder:GetFullName()}`

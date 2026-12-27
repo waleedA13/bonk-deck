@@ -577,6 +577,8 @@ Approved, revision 1). Mesh ids: TrampolineFrame `71482259291523`, TrampolineMat
 `97217163446589`, GnomeTurretBase `110700808156322`, GnomeTurretBody `75702538643029`, GnomeTurretPlateTrim
 `136197698567174`. Sizes read back in Studio match `manifest_17.json`, with no rotation and no pivot offset.
 `place_set17.luau` places them (run in Studio, Edit): it builds the four pieces in `03_Hooks/Interactives` with their
-tags, `Kind`, invisible colliders and Box collision, and replaces that folder when run again. Two things to know:
+tags, `Kind`, invisible colliders and Box collision, and replaces that folder when run again. If anything is missing it
+stops before it touches the old folder. The trampoline frame stands 0.03 up, so the dark disc under it keeps 0.035 from
+the mown stripes. Two things to know:
 `CollisionFidelity` is lost on a MeshPart whose Model is not in the place yet, so the script sets it last; and the
 frame and the plate trim get a grey part colour, because plain white glows in this map's sun.
