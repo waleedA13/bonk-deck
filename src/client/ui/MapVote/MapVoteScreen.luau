@@ -278,7 +278,9 @@ function MapVoteScreen.new(parent: Instance, onTap: (slot: number) -> (), reduce
 		fx = AwardsFx.new(reducedMotion),
 	}
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
-		MapVoteScreen.arrange(screen, gui.AbsoluteSize)
+		if not stamp.Visible then -- the result keeps its own places; the next vote lays out again
+			MapVoteScreen.arrange(screen, gui.AbsoluteSize)
+		end
 	end)
 	return screen
 end
