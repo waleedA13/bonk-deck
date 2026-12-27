@@ -80,7 +80,7 @@ end
 
 -- A small weapon badge: a coloured slab with an ink outline (Storm gets a jagged red bolt shape, the food
 -- launcher a round jelly on a plate).
-local function icon(parent: Instance, kind: string)
+function KillFeed.icon(parent: Instance, kind: string)
 	local holder = Instance.new("Frame")
 	holder.Name = `Icon{kind}`
 	holder.LayoutOrder = 2
@@ -168,7 +168,7 @@ local function redraw(s: State)
 		if attacker then
 			nameLabel(pill, attacker, 1, Enum.TextXAlignment.Right, s.layout.nameWidth)
 		end
-		icon(pill, line.icon)
+		KillFeed.icon(pill, line.icon)
 		nameLabel(pill, victim, 3, Enum.TextXAlignment.Left, s.layout.nameWidth)
 	end
 end

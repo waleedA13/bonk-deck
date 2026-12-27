@@ -60,6 +60,7 @@ end)
 
 describe("KillFeedModel.icon", function()
 	it("maps each weapon to its icon and anything else to a plain one", function()
+		expect(KillFeedModel.icon("StarterPistol")).toBe("StarterPistol")
 		expect(KillFeedModel.icon("ChickenBlaster")).toBe("ChickenBlaster")
 		expect(KillFeedModel.icon("NoodleSniper")).toBe("NoodleSniper")
 		expect(KillFeedModel.icon("FoodLauncher")).toBe("FoodLauncher")
