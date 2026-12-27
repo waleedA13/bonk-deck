@@ -78,6 +78,11 @@ return table.freeze({
 	-- reload only for a player who is alive, with shots missing and no reload running. The answer is the Player attribute
 	-- `ReloadEndsAt`; a refusal sends nothing back.
 	Reload = remoteEvent("Reload"),
+	-- Client to server: (Types.InputDevicePayload). "I play on touch, a gamepad or a mouse" (#309), before the first shot
+	-- and before a shot after it changed. Only for the hit share per device in the server's log: it is the client's own
+	-- word, so nothing may use it for damage, hit checks or aim help. The server rate limits it
+	-- (CombatConfig.MaxDevicesPerSecond) and parses it strictly (exactly { device }, one of the three). No reply.
+	InputDevice = remoteEvent("InputDevice"),
 
 	-- Client to server: (Types.DodgePayload). "I dodged" (#12). The server rate limits it, checks the payload and
 	-- that the player is alive, then spends a charge (`DodgeCharges`, `DodgeRechargeAt` attributes) and opens the

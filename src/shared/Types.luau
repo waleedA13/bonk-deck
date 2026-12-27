@@ -101,6 +101,13 @@ export type PickWeaponPayload = {
 	weaponId: WeaponId,
 }
 
+-- InputDevice, client to server (#309): "I play on this." Untrusted, and only for the hit share in the server's log:
+-- nothing may read it for damage, hit checks or aim help.
+export type InputDevice = "Touch" | "Gamepad" | "Mouse"
+export type InputDevicePayload = {
+	device: InputDevice,
+}
+
 -- Dodge, client to server (#12): "I dodged this way." The client has already moved its own character; the server
 -- only decides whether a charge was spent and opens the i-frame window (shared/Weapons/DodgeRules). Untrusted:
 -- `direction` must be a finite Vector3 with some sideways length; it is only echoed for the animation.
