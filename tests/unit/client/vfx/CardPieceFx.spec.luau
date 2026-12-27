@@ -357,8 +357,8 @@ describe("CardPieceFx", function()
 				part.Parent = model
 				return part
 			end
-			local hands = {}
-			for side, out in { Left = -1, Right = 1 } do
+			local hands: { [string]: BasePart } = {}
+			for side, out in { Left = -1, Right = 1 } :: { [string]: number } do
 				limb(
 					side .. "UpperArm",
 					Vector3.new(1, 1.17, 1),
