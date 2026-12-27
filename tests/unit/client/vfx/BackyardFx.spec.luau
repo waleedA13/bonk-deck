@@ -365,13 +365,43 @@ describe("BackyardFx gnome", function()
 		expect(farthest).toBeGreaterThan(28)
 	end)
 
-	it("wipes its wedge off the floor behind the foam", function()
+	it("keeps the wedge as a pale sheet with its ink edge under the foam, then wipes it with the foam", function()
 		gnome(100)
 		BackyardFx.step(101)
-		BackyardFx.step(101.08)
+		for _, since in { 0.08, 0.2 } do
+			BackyardFx.step(101 + since)
+			for i = 1, 5 do
+				local sheet = shapes("GnomeTurret")[`Base{i}`]
+				expect(sheet.Visible).toBe(true)
+				expect(sheet.InnerRadius).toBe(0)
+				expect(visible("GnomeTurret", `Rim{i}`)).toBe(true)
+				expect(visible("GnomeTurret", `Fill{i}`)).toBe(false) -- the warning's colour would say it still hurts
+			end
+			expect(visible("GnomeTurret", "Left")).toBe(true)
+			expect(visible("GnomeTurret", "LineLeft")).toBe(false)
+		end
+		BackyardFx.step(101.45)
 		expect(shapes("GnomeTurret").Base3.InnerRadius).toBeGreaterThan(18)
 		expect(visible("GnomeTurret", "Rim3")).toBe(true)
-		expect(visible("GnomeTurret", "LineLeft")).toBe(false)
+	end)
+
+	it("throws no foam past the sheet where cover beside a lump cuts it short", function()
+		-- Aiming along X, right is Z. Cover on the right only, from X 14 to 16.
+		table.insert(made, part("Hedge", Vector3.new(2, 9, 20), AT + Vector3.new(15, 4.5, 11), Workspace))
+		gnome(100)
+		BackyardFx.step(101)
+		BackyardFx.step(101.2)
+		expect(shapes("GnomeTurret").Base4.Radius).toBeCloseTo(36) -- open on its inner side: up to 6 degrees right
+		expect(shapes("GnomeTurret").Base5.Radius).toBeLessThan(17)
+		local beyond = 0
+		for _, lump in lumps("GnomeTurret") do
+			local from = lump.Position - AT
+			if from.X + lump.Size.Z / 2 > 17 then
+				beyond += 1
+				expect(from.Z + lump.Size.X / 2).toBeLessThan(from.X * math.tan(math.rad(6)) + 0.4)
+			end
+		end
+		expect(beyond).toBeGreaterThan(3) -- the open side still gets its foam
 	end)
 
 	it("blows up a bubble on the nozzle through the warning, for players who see the floor edge-on", function()
@@ -417,7 +447,7 @@ describe("BackyardFx gnome", function()
 	it("puts its floor shapes away once they are wiped, while the Body turns back", function()
 		gnome(100)
 		BackyardFx.step(101)
-		BackyardFx.step(101 + BackyardFxModel.SWEEP_SECONDS + 0.01)
+		BackyardFx.step(101 + BackyardFxModel.FOAM_SECONDS + 0.01)
 		for _, shape in shapes("GnomeTurret") do
 			expect(shape.Visible).toBe(false)
 		end
@@ -502,6 +532,25 @@ describe("BackyardFx plate", function()
 		expect(least).toBeGreaterThan(brightness(PINK) * 0.7) -- and never as dark as while it cools
 	end)
 
+	it("calms a pulse that is already running when Reduced Motion is switched on", function()
+		local model = piece("GnomeTurret", "GnomeTurret")
+		local plate = part("Plate", Vector3.new(5, 0.2, 5), AT, model)
+		plate.Color = PINK
+		model:SetAttribute("ReadyAt", Workspace:GetServerTimeNow() - 1)
+		BackyardFx.attachPlate(model)
+		BackyardFx.still = function()
+			return true
+		end
+		BackyardFx.refreshPlates()
+		local least = math.huge
+		for _ = 1, 26 do -- one whole pulse
+			least = math.min(least, brightness(plate.Color))
+			task.wait(0.05)
+		end
+		expect(least).toBeGreaterThan(brightness(PINK) * 0.9)
+		expect(least).toBeLessThan(brightness(PINK) * 0.99) -- calmer, not gone
+	end)
+
 	it("works on a plate that arrives after its gnome, as streaming can do", function()
 		local model = piece("GnomeTurret", "GnomeTurret")
 		model:SetAttribute("ReadyAt", Workspace:GetServerTimeNow() + 60)
@@ -532,6 +581,25 @@ describe("BackyardFx trampoline", function()
 		expect(mat.Position.Y).toBeCloseTo(rest - BackyardFxModel.DIP_STUDS, 2)
 		BackyardFx.step(102)
 		expect(mat.Position.Y).toBeCloseTo(rest, 3)
+	end)
+
+	it("goes on sinking from where the mat is when a second player steps on during the dip", function()
+		local model = piece("Trampoline", "Trampoline_A")
+		local mat = part("Mat", Vector3.new(7, 0.2, 7), AT, model)
+		mat.CanCollide = false
+		bounce("Trampoline_A")
+		BackyardFx.step(100.1)
+		local sunk = mat.Position.Y
+		expect(sunk).toBeLessThan(AT.Y - 0.2)
+		BackyardFx.onTrampoline(
+			{ pieceId = "Trampoline_A", combatantId = 2, steppedAt = 100.1, launchesAt = 100.35 },
+			100.1
+		)
+		expect(mat.Position.Y).toBeCloseTo(sunk, 2)
+		BackyardFx.step(100.35)
+		expect(mat.Position.Y).toBeCloseTo(AT.Y - BackyardFxModel.DIP_STUDS, 2)
+		BackyardFx.step(102)
+		expect(mat.Position.Y).toBeCloseTo(AT.Y, 3)
 	end)
 
 	it("closes a ring on the middle of the mat by the throw", function()
