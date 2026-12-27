@@ -350,7 +350,7 @@ local Recipes: { [string]: Recipe } = {
 						NumberSequenceKeypoint.new(0.7, 1.55),
 						NumberSequenceKeypoint.new(1, 0.3),
 					}),
-					ZOffset = 1.5, -- in front of leaves and trims that stick out of the wall, not of a player who stands at it
+					ZOffset = 1.5, -- in front of leaves and trims that stick out of the wall; more covers players near the wall
 				},
 			},
 			{
