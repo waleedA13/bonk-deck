@@ -146,6 +146,90 @@ describe("HeadshotFx on a head", function()
 		expect(HeadshotFx.sparks(model, false)).toBe(false)
 	end)
 
+	it("starts the number past the wide sparks, under the player row, on a short view only", function()
+		-- Galaxy A06 at 12 studs. The code gets a reach of 69 px from the camera's view, which leaves out the system bar;
+		-- on the glass the spark reaches 74.
+		local start, low = HeadshotFx.numberSpot(26, 69, true)
+		expect(start > 74).toBe(true)
+		expect(start < 74 + 8).toBe(true) -- and still beside the head
+		-- Between the row, 22 px above the crosshair, and the pistol, 42 below: 35 px high text with its stroke.
+		expect(low * 35 - 20.5 >= -22 and low * 35 + 20.5 <= 42).toBe(true)
+		expect(low > 0.3).toBe(true) -- room to rise under the row
+		start, low = HeadshotFx.numberSpot(26, 74, false)
+		expect(start).toBe(34)
+		expect(low).toBe(0)
+	end)
+
+	it("puts the number at the spot for this view", function()
+		local model = target()
+		local camera = workspace.CurrentCamera :: Camera
+		expect(HeadshotFx.number(model, "99")).toBe(true)
+		local label: TextLabel? = nil
+		for _, gui in (workspace:FindFirstChild(HeadshotFx.FOLDER_NAME) :: Folder):GetChildren() do
+			if (gui :: BillboardGui).Enabled then
+				label = (gui :: any).Number
+			end
+		end
+		local head, height, fov = (model :: any).Head :: BasePart, camera.ViewportSize.Y, camera.FieldOfView
+		local depth = (head.Position - camera.CFrame.Position):Dot(camera.CFrame.LookVector)
+		local perStud = height / (2 * depth * math.tan(math.rad(fov / 2)))
+		local reach = HeadshotFx.sparkScale(height, depth, fov, true) * CombatFx.SPARK_REACH * perStud
+		-- A view's size can't be set from a script, so this checks the side of the limit the test runs on.
+		local start, low = HeadshotFx.numberSpot(head.Size.X * perStud, reach, height < HeadshotFx.SHORT_SCREEN)
+		local at, size = (label :: TextLabel).Position, (label :: TextLabel).Size
+		expect(at.X.Offset).toBeCloseTo(start + 1.12 * size.X.Offset / 2, -0.5)
+		expect(at.Y.Offset).toBeCloseTo((0.4 + low) * (label :: TextLabel).TextSize, -0.5)
+	end)
+
+	it("draws the number over the held gun and cover, and only where the head can be seen", function()
+		-- In the world, the rubber chicken hid half of it on a phone, and a pillar or hedge beside the target all of it.
+		local model = target()
+		local head = (model :: any).Head :: BasePart
+		expect(HeadshotFx.number(model, "99")).toBe(true)
+		local shown: BillboardGui? = nil
+		for _, gui in (workspace:FindFirstChild(HeadshotFx.FOLDER_NAME) :: Folder):GetChildren() do
+			if (gui :: BillboardGui).Enabled then
+				shown = gui :: BillboardGui
+			end
+		end
+		expect((shown :: BillboardGui).AlwaysOnTop).toBe(true)
+		local function off(from: Vector3): number
+			local at = (shown :: BillboardGui).Adornee
+			return ((if at and at:IsA("Attachment") then at.WorldPosition else (at :: BasePart).Position) - from).Magnitude
+		end
+		expect(off(head.Position) < 0.01).toBe(true)
+		head.CFrame += Vector3.new(3, 0, 0) -- running in the open: it stays beside the head
+		task.wait(0.1)
+		local seen = head.Position
+		expect(off(seen) < 0.01).toBe(true)
+		local wall = Instance.new("Part")
+		wall.Anchored = true
+		wall.Size = Vector3.new(6, 6, 1)
+		wall.CFrame = (workspace.CurrentCamera :: Camera).CFrame * CFrame.new(6, 0, -10)
+		wall.Parent = workspace
+		table.insert(made, wall)
+		head.CFrame += Vector3.new(9, 0, 0) -- behind it: the number stays where the head was seen
+		task.wait(0.1)
+		expect(off(seen) < 0.01).toBe(true)
+		wall:Destroy()
+		task.wait(0.1)
+		expect(off(seen) < 0.01).toBe(true) -- also when the head shows again
+		HeadshotFx.reset()
+		expect(workspace.Terrain:FindFirstChild("HeadshotSpot1")).toBeNil()
+	end)
+
+	it("shows the whole number at any height", function()
+		expect(HeadshotFx.number(target(), "99")).toBe(true)
+		local folder = workspace:FindFirstChild(HeadshotFx.FOLDER_NAME) :: Folder
+		for _, gui in folder:GetChildren() do
+			if (gui :: BillboardGui).Enabled then
+				local label = (gui :: any).Number :: TextLabel
+				local reach = math.abs(label.Position.Y.Offset) + 1.12 * label.Size.Y.Offset / 2
+				expect(reach <= (gui :: BillboardGui).Size.Y.Offset / 2).toBe(true)
+			end
+		end
+	end)
+
 	it("restarts on the same target, even while the last number is fading out", function()
 		local model = target()
 		expect(HeadshotFx.number(model, "30")).toBe(true)
