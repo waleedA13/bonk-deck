@@ -9,6 +9,7 @@ local Cards = require(ReplicatedStorage.Shared.Cards)
 local CardBuild = require(ServerScriptService.Server.Cards.CardBuild)
 local CombatService = require(ServerScriptService.Server.Combat.CombatService)
 local DataRuntime = require(ServerScriptService.Server.Data.DataRuntime)
+local MatchActivity = require(ServerScriptService.Server.Data.MatchActivity)
 local HandService = require(ServerScriptService.Server.Hands.HandService)
 local RoundService = require(ServerScriptService.Server.Rounds.RoundService)
 local WeaponStats = require(ServerScriptService.Server.Combat.WeaponStats)
@@ -161,7 +162,7 @@ describe("a card the player has leveled up (#107)", function()
 					return if player == owner.player then { ThiccSkin = 5 } else nil
 				end,
 			} :: any,
-			{} :: any,
+			{ cardPicked = function() end } :: any,
 			{} :: any
 		)
 		play(owner, "ThiccSkin")
@@ -266,6 +267,21 @@ describe("HandService.defaults", function()
 
 	it("is off with the config's switch", function()
 		expect(defaults().enabled()).toBe(false)
+	end)
+
+	it("tells the analytics about a player's played card, never a bot's (#331)", function()
+		local told: { any } = {}
+		local analytics = {
+			cardPicked = function(_self, player)
+				table.insert(told, player)
+			end,
+		}
+		DataRuntime.use({} :: any, analytics :: any, MatchActivity.new())
+		local deps = defaults()
+		deps.countPlay(ID)
+		deps.countPlay(ID - 1)
+		expect(#told).toBe(1)
+		expect(told[1]).toBe(owner)
 	end)
 
 	it("plays only while the real round loop runs a round, and shows everyone the card but not the hand", function()

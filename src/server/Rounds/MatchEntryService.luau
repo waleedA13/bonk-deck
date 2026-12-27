@@ -2,7 +2,7 @@
 -- The SetReady remote (#135): moves a player into the match when they press PLAY and out of it when they open the
 -- main menu. The rules (rate limit, strict parse, repeats ignored) are MatchEntry's; this file is the wiring.
 --   Join:  DraftService.enter (a fresh start, no leftover cards), then RoundService.enterMatch (spawns now in the
---          Intermission, else plays from the next round).
+--          Intermission, else plays from the next round), then the funnel's Pressed PLAY (#331).
 --   Leave: RoundService.leaveMatch (the leaving listeners hand the slot to a bot first, #22, then the character
 --          goes), then the draft, the hands and combat forget the player, as they do on PlayerRemoving.
 -- A refusal sends nothing back. Refusals other than repeats are counted per player and logged once on leave. The
@@ -16,6 +16,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
 local CombatService = require(script.Parent.Parent.Combat.CombatService)
+local DataRuntime = require(script.Parent.Parent.Data.DataRuntime)
 local DraftService = require(script.Parent.Parent.Draft.DraftService)
 local HandService = require(script.Parent.Parent.Hands.HandService)
 local MatchEntry = require(script.Parent.MatchEntry)
@@ -53,6 +54,7 @@ function MatchEntryService.request(
 	if action == "Join" then
 		DraftService.enter(player.UserId)
 		RoundService.enterMatch(player)
+		DataRuntime.playPressed(player)
 	elseif action == "Leave" then
 		RoundService.leaveMatch(player)
 		DraftService.forget(player.UserId)
