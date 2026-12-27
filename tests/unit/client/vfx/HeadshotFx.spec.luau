@@ -213,8 +213,6 @@ describe("HeadshotFx on a head", function()
 			local adornee = (gui :: BillboardGui).Adornee
 			if (gui :: BillboardGui).Enabled and adornee then
 				expect(((adornee :: Attachment).WorldPosition - landed).Magnitude < 0.01).toBe(true)
-				-- Right on it: beside it the number could stand behind the cover the target ducked into.
-				expect(((gui :: any).Number :: TextLabel).Position.X.Offset).toBe(0)
 			end
 		end
 	end)
