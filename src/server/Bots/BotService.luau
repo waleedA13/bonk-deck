@@ -21,6 +21,7 @@ local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 local CombatConfig = require(script.Parent.Parent.Combat.CombatConfig)
 local CombatService = require(script.Parent.Parent.Combat.CombatService)
 local PositionHistory = require(script.Parent.Parent.Combat.PositionHistory)
+local DataRuntime = require(script.Parent.Parent.Data.DataRuntime)
 local DraftService = require(script.Parent.Parent.Draft.DraftService)
 local HandRounds = require(script.Parent.Parent.Hands.HandRounds)
 local HandService = require(script.Parent.Parent.Hands.HandService)
@@ -515,7 +516,7 @@ local function refreshTargets(t: number)
 	table.clear(targets)
 	table.clear(bodies)
 	local seen: { [number]: boolean } = {}
-	local function consider(id: number, model: Model?, inRound: boolean)
+	local function consider(id: number, model: Model?, inRound: boolean, player: Player?)
 		local root = model and model:FindFirstChild("HumanoidRootPart")
 		local humanoid = model and model:FindFirstChildOfClass("Humanoid")
 		if model and inRound and root and root:IsA("BasePart") and humanoid and humanoid.Health > 0 then
@@ -526,11 +527,12 @@ local function refreshTargets(t: number)
 				else { body = model, ring = PositionHistory.new(AIM.HistorySamples) }
 			histories[id] = history
 			PositionHistory.push(history.ring, t, root.Position)
-			table.insert(targets, { id = id, position = root.Position })
+			local firstMatch = player ~= nil and DataRuntime.inFirstMatch(player)
+			table.insert(targets, { id = id, position = root.Position, firstMatch = firstMatch })
 		end
 	end
 	for _, player in Players:GetPlayers() do
-		consider(player.UserId, player.Character, player:GetAttribute("InRound") == true)
+		consider(player.UserId, player.Character, player:GetAttribute("InRound") == true, player)
 		if player.Character then
 			table.insert(bodies, player.Character)
 		end
@@ -772,7 +774,7 @@ local function think(bot: Bot, t: number, phase: string)
 	refreshTargets(t)
 	local target = pickTarget(bot, root)
 	if target then
-		BotAim.acquire(bot.aim, target.id, t, rng)
+		BotAim.acquire(bot.aim, target.id, t, rng, target.firstMatch)
 		BotAim.settle(bot.aim, dt)
 		bot.facing = target.position
 		shoot(bot, root, target, t)
