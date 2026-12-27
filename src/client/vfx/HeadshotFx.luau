@@ -192,10 +192,14 @@ end
 local S, D = Enum.EasingStyle, Enum.EasingDirection
 
 -- Where the number stands: how many px right of the head's middle it starts, and how many text heights below that middle
--- it settles. `head`: the head's height and `reach`: the longest spark's, in px. `wide`: the sparks fly out to the sides
+-- it settles. `head`: the head's width and `reach`: the longest spark's, in px. `wide`: the sparks fly out to the sides
 -- (short screens). It starts past them there, under the player row and over the held gun.
-function HeadshotFx.numberSpot(head: number, _reach: number, _wide: boolean): (number, number)
-	return math.max(head / 2, 26) + 8, 0
+function HeadshotFx.numberSpot(head: number, reach: number, wide: boolean): (number, number)
+	local edge = math.max(head / 2, 26)
+	if wide then
+		return math.max(edge, 0.9 * reach) + 8, 0.4
+	end
+	return edge + 8, 0
 end
 
 -- Pops `number`, the shooter's damage text, just right of `character`'s Head. Returns whether it shows.
