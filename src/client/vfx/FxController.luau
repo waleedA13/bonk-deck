@@ -105,7 +105,10 @@ function FxController.shotFired(payload: Types.FirePayload, weaponId: string?)
 	if sound then
 		Sfx.play(sound)
 	end
-	CardActiveFx.onShot(Players.LocalPlayer.UserId)
+	local me = Players.LocalPlayer
+	if me then -- always there in the game, not in the specs
+		CardActiveFx.onShot(me.UserId)
+	end
 	local onShot = FxController.onShot
 	if onShot then
 		onShot(payload)
