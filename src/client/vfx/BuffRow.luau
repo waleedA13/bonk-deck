@@ -3,7 +3,7 @@
 -- shooters keep buffs beside health so both read at one glance. Above the bar when it sits low on the screen (PC),
 -- under it when it sits high (phones put it under the owned cards). No HUD (tests, previews): bottom-left.
 -- With hands on (#109) the played cards are under the bar on touch, so there the icons go under the cards: on a phone
--- under the hand too, right of the thumbstick.
+-- under the hand too, right of the thumbstick, and the shield under the streak where both don't fit before the weapons.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -13,13 +13,14 @@ local HudModel = require(script.Parent.Parent.ui.HudModel)
 local BuffRow = {}
 
 local STICK_RIGHT = 111 -- px: Roblox's thumbstick ring at rest ends at 103 (KnockoutLayout)
+local SLOTS_LEFT = 0.4 -- share of the screen: the weapon slots start there on touch (#304)
 
 BuffRow.GAP = 6 -- between the bar and the row
 BuffRow.SPACING = 10 -- between two icons
 BuffRow.MARGIN = 12
 BuffRow.ORDER = table.freeze({ "StreakChip", "ShieldChip" }) -- left to right
 
-export type Spot = { position: Vector2, anchor: Vector2 }
+export type Spot = { position: Vector2, anchor: Vector2, right: number? } -- `right`: no chip of the row may pass it
 
 -- Where the row's corner goes, in the chip ScreenGui's space: `screen` is that gui's size, `barPosition` and
 -- `barSize` the health bar in the same space (nil without a HUD), `hands` whether hands are on.
@@ -31,7 +32,7 @@ function BuffRow.spot(screen: Vector2, barPosition: Vector2?, barSize: Vector2?,
 	elseif hands and screen.Y < HudModel.PHONE_HEIGHT then
 		local _, _, hand = CardBarModel.layout(CardBarModel.MAX_SHOWN + 1, 1, screen) -- a full one hangs lowest
 		local under = hand.position.Y + hand.size.Y + BuffRow.GAP
-		return { position = Vector2.new(STICK_RIGHT, under), anchor = Vector2.zero }
+		return { position = Vector2.new(STICK_RIGHT, under), anchor = Vector2.zero, right = screen.X * SLOTS_LEFT }
 	elseif hands then
 		local under = HudModel.playedBottom(screen) + BuffRow.GAP
 		return { position = Vector2.new(barPosition.X, under), anchor = Vector2.zero }
@@ -39,11 +40,16 @@ function BuffRow.spot(screen: Vector2, barPosition: Vector2?, barSize: Vector2?,
 	return { position = Vector2.new(barPosition.X, barPosition.Y + barSize.Y + BuffRow.GAP), anchor = Vector2.zero }
 end
 
--- Where a chip of `size` goes after the ones in `before` (their sizes, in order).
-function BuffRow.nextTo(spot: Spot, before: { Vector2 }, _size: Vector2): Vector2
-	local x = 0
+-- Where a chip of `size` goes after the ones in `before` (their sizes, in order): next to them, or under them if it
+-- would pass the row's `right` there.
+function BuffRow.nextTo(spot: Spot, before: { Vector2 }, size: Vector2): Vector2
+	local x, down = 0, 0
 	for _, other in before do
 		x += other.X + BuffRow.SPACING
+		down = math.max(down, other.Y + BuffRow.GAP)
+	end
+	if spot.right and spot.position.X + x + size.X > spot.right then
+		return spot.position + Vector2.new(0, down)
 	end
 	return spot.position + Vector2.new(x, 0)
 end
@@ -143,6 +149,10 @@ function BuffRow.attach(gui: ScreenGui, holder: GuiObject, parent: Instance, key
 	end
 
 	table.insert(connections, gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(place))
+	local ownScale = holder:FindFirstChildOfClass("UIScale")
+	if ownScale then
+		table.insert(connections, ownScale:GetPropertyChangedSignal("Scale"):Connect(place))
+	end
 	table.insert(connections, parent.ChildAdded:Connect(watch)) -- the HUD or the other chip arriving
 	table.insert(connections, parent.ChildRemoved:Connect(watch))
 	gui.Destroying:Once(function()

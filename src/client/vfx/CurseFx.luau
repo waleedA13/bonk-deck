@@ -31,6 +31,10 @@ CurseFx.Images = {
 }
 CurseFx.SPLAT_SIZE = NumberRange.new(1.8, 2.8) -- studs across
 CurseFx.DRIP_RATE = 6 -- per second (about 3 alive)
+-- Your own icon, design px, in the ammo count's row: as high as the count, so what stays clear of that is clear of it.
+local SELF_CARD, SELF_BAR = 34, 42 -- wide; a longer bar would run into the raised card on an iPad (#109)
+local SELF_RIGHT = 60 -- from the count's right end: its two digits
+local SELF_GAP = 8 -- between the icon and the bar
 
 local state: CurseModel.State = {}
 local folder: Folder? = nil
@@ -276,13 +280,13 @@ local function clearButter()
 	headIcon, selfIcon, selfGui, reloadBar = nil, nil, nil, nil
 end
 
--- The HUD's vitals panel (Hud.luau, #7), so the icon scales with the HUD; a small own ScreenGui if it isn't built.
+-- The ammo count (WeaponBar), so the icon goes where it goes and scales with it; a small own ScreenGui without one.
 local function selfParent(): Instance
 	local playerGui = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
-	local hud = playerGui and playerGui:FindFirstChild("Hud")
-	local vitals = hud and hud:FindFirstChild("Vitals", true)
-	if vitals then
-		return vitals
+	local weapons = playerGui and playerGui:FindFirstChild("WeaponBar")
+	local count = weapons and weapons:FindFirstChild("Count", true)
+	if count then
+		return count
 	end
 	local screen = Instance.new("ScreenGui")
 	screen.Name = CurseFx.ICON_NAME
@@ -299,22 +303,23 @@ local function selfParent(): Instance
 	return anchor
 end
 
--- Your own icon and the slowed reload's bar left of it, in `parent`. Returns the holder of both, and the bar.
+-- Your own icon and the slowed reload's bar left of it, in `parent` (the ammo count). Returns the holder of both, and
+-- the bar.
 function CurseFx.selfIcon(parent: Instance): (Frame, Frame)
 	local holder = Instance.new("Frame")
 	holder.Name = CurseFx.ICON_NAME
 	holder.BackgroundTransparency = 1
 	holder.AnchorPoint = Vector2.new(1, 1)
-	holder.Position = UDim2.new(1, 0, 0, -6) -- just above the vitals' right end, over the ammo count
-	holder.Size = UDim2.fromOffset(110, 52)
-	local cardFrame = card(holder, 36)
+	holder.Position = UDim2.new(1, -SELF_RIGHT, 1, 0)
+	holder.Size = UDim2.fromOffset(SELF_CARD + SELF_GAP + SELF_BAR, SELF_CARD * 1.3)
+	local cardFrame = card(holder, SELF_CARD)
 	cardFrame.AnchorPoint = Vector2.new(1, 1)
 	cardFrame.Position = UDim2.fromScale(1, 1)
 	local track = Instance.new("Frame")
 	track.Name = "SlowReload"
 	track.AnchorPoint = Vector2.new(1, 1)
-	track.Position = UDim2.new(1, -44, 1, -4)
-	track.Size = UDim2.fromOffset(62, 12)
+	track.Position = UDim2.new(1, -SELF_CARD - SELF_GAP, 1, -4)
+	track.Size = UDim2.fromOffset(SELF_BAR, 12)
 	track.BackgroundColor3 = UiStyle.Colors.Ink
 	track.Visible = false
 	local round = Instance.new("UICorner")
