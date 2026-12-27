@@ -7,6 +7,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local TouchLayout = require(StarterPlayer.StarterPlayerScripts.Client.Input.TouchLayout)
 local HudModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.HudModel)
 local WeaponBarModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.WeaponBarModel)
 
@@ -60,10 +61,59 @@ describe("WeaponBarModel sizes (#178, in screen px on a phone)", function()
 	end)
 
 	it("gives every slot a tap area at least 44 px high", function()
-		for _, held in { true, false } do
-			local tap = WeaponBarModel.tapSize(held) * HudModel.MIN_SCALE
-			expect(tap.X).toBeGreaterThanOrEqual(UiStyle.MinTouch)
-			expect(tap.Y).toBeGreaterThanOrEqual(UiStyle.MinTouch)
+		for _, small in { true, false } do
+			for _, held in { true, false } do
+				local tap = WeaponBarModel.tapSize(held, small) * HudModel.MIN_SCALE
+				expect(tap.X).toBeGreaterThanOrEqual(UiStyle.MinTouch)
+				expect(tap.Y).toBeGreaterThanOrEqual(UiStyle.MinTouch)
+			end
+		end
+	end)
+end)
+
+describe("WeaponBarModel on touch (#304)", function()
+	local MATCH = { "StarterPistol", "ChickenBlaster" }
+	local RANGE = WeaponConfig.Order
+	local TOP_BAR = 58 -- px of Roblox's top bar on a phone: the crosshair is the middle of the whole screen
+	local PHONE = Vector2.new(568, 242) -- the smallest phone's safe area
+	local A06 = Vector2.new(705, 280)
+	local TABLET = Vector2.new(1024, 710)
+
+	-- px across where the last slot ends, on a screen with this safe area
+	local function rightEdge(safeArea: Vector2, heldList: { string }): number
+		local small = WeaponBarModel.small(Enum.PreferredInput.Touch, heldList)
+		local wide = (#heldList - 1) * WeaponBarModel.SLOT_GAP
+		for i in heldList do
+			wide += WeaponBarModel.slotSize(i == 1, small).X
+		end
+		return WeaponBarModel.TOUCH_LEFT * safeArea.X + wide * HudModel.scale(safeArea)
+	end
+
+	it("draws small slots only for three weapons on touch", function()
+		expect(WeaponBarModel.small(Enum.PreferredInput.Touch, RANGE)).toBe(true)
+		expect(WeaponBarModel.small(Enum.PreferredInput.Touch, MATCH)).toBe(false)
+		expect(WeaponBarModel.small(Enum.PreferredInput.KeyboardAndMouse, RANGE)).toBe(false)
+		expect(WeaponBarModel.slotSize(false, true).X).toBeLessThan(WeaponBarModel.slotSize(false, false).X)
+	end)
+
+	it("starts right of Roblox's thumbstick, which takes the left 40% of the screen", function()
+		expect(WeaponBarModel.TOUCH_LEFT).toBeGreaterThanOrEqual(0.4)
+	end)
+
+	it("ends left of the hand on the gun on the Galaxy A06", function()
+		expect(rightEdge(A06, MATCH) / A06.X).toBeLessThan(0.63)
+		expect(rightEdge(A06, RANGE) / A06.X).toBeLessThan(0.63)
+	end)
+
+	it("stays clear of the jump button and under the crosshair", function()
+		for _, safeArea in { PHONE, A06, TABLET } do
+			local jump = TouchLayout.compute(safeArea, { left = 0, top = 0, right = 0, bottom = 0 }).Jump
+			for _, heldList in { MATCH, RANGE } do
+				expect(rightEdge(safeArea, heldList)).toBeLessThan(jump.center.X - jump.size / 2)
+			end
+			local top = safeArea.Y - (HudModel.Sizes.Margin + WeaponBarModel.TOUCH_HEIGHT) * HudModel.scale(safeArea)
+			local crosshair = (safeArea.Y - TOP_BAR) / 2
+			expect(top - crosshair).toBeGreaterThan(25)
 		end
 	end)
 end)
