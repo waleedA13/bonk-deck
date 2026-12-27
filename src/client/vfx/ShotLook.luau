@@ -76,8 +76,8 @@ function ShotLook.fat(look: Look, thick: number, perStud: number, viewY: number,
 	return math.min(math.max(px, least) * (grow or 1), ShotLook.MOST * viewY) / px
 end
 
--- `long` studs, cut to the longest a shot may be drawn there. A shot straight at you then keeps its near end at 0.7 of its
--- distance or more, at any field of view up to 70.
+-- `long` studs, cut to the longest a shot may be drawn there, so the near end of one straight at you stays well in front
+-- of your eyes.
 function ShotLook.short(long: number, perStud: number, viewY: number): number
 	return math.min(long, ShotLook.LONGEST * viewY / perStud)
 end

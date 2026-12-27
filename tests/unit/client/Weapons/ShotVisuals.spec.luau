@@ -224,6 +224,20 @@ describe("ShotVisuals", function()
 		expect(drawn("Food")[1].Size.Y < 1.5).toBe(true)
 	end)
 
+	it("springs back longer than its own shape with every gun, also far off where a dart is drawn fat", function()
+		for _, weaponId in { "StarterPistol", "ChickenBlaster", "NoodleSniper" } do
+			ShotVisuals.reset()
+			shoot("Player", weaponId)
+			ShotVisuals.update(ShotLook.FLIGHT)
+			local longest = 0
+			for _ = 1, 15 do
+				ShotVisuals.update(0.01)
+				longest = math.max(longest, drawn("Food")[1].Size.Z)
+			end
+			expect(longest / drawn("Food")[1].Size.Z > 1.05).toBe(true) -- it has its own shape again by then
+		end
+	end)
+
 	it("never sinks into a floor", function()
 		ShotVisuals.spawn({
 			origin = ORIGIN + Vector3.new(0, 10, 0),
