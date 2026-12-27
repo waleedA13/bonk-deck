@@ -21,7 +21,7 @@ local started = false
 
 -- A body with health left. `leaving`: the last round's body while it goes, which is still player.Character.
 function HandClient.alive(character: Model?, leaving: Model?): boolean
-	local humanoid = (character and character ~= leaving and character:FindFirstChildOfClass("Humanoid")) :: any
+	local humanoid = if character and character ~= leaving then character:FindFirstChildOfClass("Humanoid") else nil
 	return humanoid ~= nil and humanoid.Health > 0
 end
 
