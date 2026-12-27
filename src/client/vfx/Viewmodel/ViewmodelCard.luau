@@ -90,6 +90,8 @@ local RISE: { Key } = {
 	k(TOP, Q, -0.03, 0.07, 0.06, -5, -9, 1),
 	k(RISES, S, 0, 0, 0, 0, 0, ROLL),
 }
+-- The same rise for reduced motion: straight to the hold, by TOP, without the overshoot and its twist.
+local CALM_RISE: { Key } = { RISE[1], RISE[2], k(TOP, Q, 0, 0, 0, 0, 0, ROLL) }
 -- One slow drift while the card is shown, out and back, so it never stands still: nearer, up and turning in the light.
 local DRIFT: { Key } = {
 	k(0, nil, 0, 0, 0, 0, 0, ROLL),
@@ -111,7 +113,7 @@ function ViewmodelCard.pull(t: number, calm: boolean, out: Pose): number
 		ViewmodelMath.sample(RISE, 0, out)
 		weight = ViewmodelMath.ease("outQuad", t / POCKET)
 	elseif t < T.up then
-		ViewmodelMath.sample(RISE, t - POCKET, out)
+		ViewmodelMath.sample(if calm then CALM_RISE else RISE, t - POCKET, out)
 	elseif t < T.release then
 		if calm or t >= T.activate then
 			ViewmodelMath.sample(RISE, RISES, out)
@@ -123,9 +125,6 @@ function ViewmodelCard.pull(t: number, calm: boolean, out: Pose): number
 	else
 		ViewmodelMath.sample(SINK_KEYS, SINK, out)
 		weight = (1 - (t - T.sunk) / SLIDE) ^ 2 -- the pocket's outQuad in reverse: lands softly on the gun
-	end
-	if calm then
-		out.y = math.min(out.y, 0)
 	end
 	return weight
 end
@@ -191,7 +190,8 @@ function ViewmodelCard.replayFrom(t: number?, cardId: string?): number
 	elseif t < T.up then
 		return t
 	elseif t > T.activate + SLAM.wind and ViewmodelCard.slams(cardId) then
-		return leavingAt(slamWeight(t - T.activate))
+		local weight = slamWeight(t - T.activate)
+		return if weight > 0.95 then T.up else leavingAt(weight) -- hardly off the hold: that card is still up
 	elseif t <= T.release then
 		return T.up
 	elseif t < T.sunk then
@@ -225,8 +225,8 @@ function ViewmodelCard.isCut(cardId: string?, weapon: string, swapping: boolean,
 	return scoped or (swapping and cardId ~= weapon)
 end
 
--- The card whose move a cut at `t` carries on with: none (the shared move, which ends at rest) when the card's own
--- hadn't started or is a slam, so the hand drops straight down instead of heading for where that move would have ended.
+-- The card whose move a cut at `t` carries on with: none (no move at all) when the card's own hadn't
+-- started or is a slam, so the hand drops straight down instead of heading for where that move would have ended.
 function ViewmodelCard.cutId(cardId: string?, t: number): string?
 	return if t < T.activate or ViewmodelCard.slams(cardId) then nil else cardId
 end
@@ -252,6 +252,14 @@ function ViewmodelCard.place(pose: Pose, fovDeg: number, aspect: number, viewSca
 	return CFrame.new(ViewmodelCard.toCamera(hold.x + pose.x, hold.y + pose.y, depth, fovDeg, aspect))
 		* CFrame.Angles(math.rad(pose.pitch), math.rad(pose.yaw), math.rad(pose.roll))
 		* ViewmodelCard.HAND
+end
+
+-- The hand between its place on the gun and the card pose, `weight` off the gun. The two can be almost half a turn
+-- apart, and a dodge that rolls the gun takes them past it, where one Lerp would suddenly turn the other way round. So
+-- it goes through a middle taken from the gun at rest, which no gun motion moves.
+function ViewmodelCard.blend(onGun: CFrame, onRestingGun: CFrame, onCard: CFrame, weight: number): CFrame
+	local middle = onRestingGun:Lerp(onCard, 0.5)
+	return onGun:Lerp(middle, weight):Lerp(middle:Lerp(onCard, weight), weight)
 end
 
 export type Move = { hand: { Key }, gun: { Key } }

@@ -642,8 +642,8 @@ function CardGunFx.play(cardId: string, id: number, own: boolean, delay: number,
 	if held == nil then
 		held = {}
 		if next(changes) == nil then
-			-- With CardFx's face: after the viewmodel has moved this frame (it runs at Camera + 4)
-			RunService:BindToRenderStep(STEP, Enum.RenderPriority.Camera.Value + 5, step)
+			-- After CardFx's face (Camera + 5), which calls the hit off when a swap or the scope takes the card away
+			RunService:BindToRenderStep(STEP, Enum.RenderPriority.Camera.Value + 6, step)
 		end
 		changes[id] = held
 	end
