@@ -58,7 +58,8 @@ local VEND = { x = 1300, y = 962, w = 700, h = 246 }
 local DONE = { x = 890, y = 1067, w = 400, h = 126 } -- its right end
 local AGAIN = { x = 960, y = 1067, w = 500, h = 130 } -- its left end
 local TAG = { top = 835, w = 330, h = 100, words = 0.5 } -- `words` is the share of its height its line gets
-local CLOSE = { x = 0, y = 0, w = 132, h = 126, margin = 12 } -- in the screen's corner, clear of a card at its biggest
+-- X in the screen's corner, clear of a card at its biggest. The vote's clock has the same place in the other corner.
+local CLOSE = { x = 0, y = 0, w = 132, h = 126, margin = 12 }
 local AIR = 40 -- the whole summary stands this much higher where there is room, or its buttons touch the screen's edge
 local RISE = 0.2 -- seconds the cards take to make room, as long as they swell
 -- The pack's one best card stands bigger and higher than the others. It grows away from X: its right edge stays put.
@@ -92,6 +93,11 @@ local LAYERS: { [string]: LayerDef } = {
 	Streaks = { art = PacksArt.Streaks, x = 960, y = 540, w = 2600, h = 1300, z = 13 },
 }
 
+-- DisplayOrder: over the main menu (21), or in a match over the awards and the map vote (18) but under Settings (20)
+-- and LEAVE THE MATCH? (23).
+PacksScreen.MENU_LAYER = 25
+PacksScreen.MATCH_LAYER = 19
+
 -- The shared pools. The spec keeps what moves at once, 3D shards included, at 40 or fewer (phone budget).
 local POOLS: { [string]: number } = { Bits = 26, Stars = 10, Motes = 14 }
 
@@ -113,6 +119,7 @@ export type Callbacks = {
 	vend: () -> (),
 	idle: () -> (), -- the machine is ready again
 	skipped: () -> (), -- the show was cut short
+	toVote: () -> (), -- the vote's clock was pressed
 	-- Sounds for the part of a phase between two local times (PacksSounds); never the only signal.
 	cue: ((rows: string, from: number, to: number, levelUp: boolean) -> ())?,
 }
@@ -160,6 +167,7 @@ export type Screen = {
 	vend: Plate,
 	skipButton: TextButton,
 	closeButton: ImageButton,
+	vote: Plate, -- the map vote's seconds, while a vote runs behind this screen
 	lift: number, -- how far the summary's cards rise, so bigger buttons and stickers fit under them
 	done: Plate,
 	again: Plate,
@@ -173,6 +181,9 @@ export type Screen = {
 	last: { rows: string, t: number },
 	clock: PacksModel.Clock?,
 	reducedMotion: boolean,
+	match: boolean, -- opened between two matches, not from the menu
+	late: boolean, -- no time for another pack before the fight
+	underWindow: boolean, -- Settings or LEAVE THE MATCH? stood over it in the last frame
 	callbacks: Callbacks,
 	connections: { RBXScriptConnection },
 }
@@ -313,22 +324,21 @@ local function plate(
 	return made
 end
 
--- X in the other buttons' style: the gold plate's two ends side by side, tinted red. The cut falls where the two
--- match best, and the right end fades in over the left one before it, or the scratches and shine stop at a line.
+-- A small button in the other buttons' style: the gold plate's two ends side by side, tinted. The cut falls where the
+-- two match best, and the right end fades in over the left one before it, or the scratches and shine stop at a line.
 local LEFT_END, RIGHT_END, BLEND = 121, 88, 40
-local function closePlate(stage: Frame, onPress: () -> ()): ImageButton
-	local made = plate("Close", stage, GOLD, "X", CLOSE, 20, onPress)
+local function smallPlate(name: string, stage: Frame, text: string, color: Color3, onPress: () -> ()): Plate
+	local made = plate(name, stage, GOLD, text, CLOSE, 20, onPress)
 	local button = made.button
-	button.AnchorPoint = Vector2.new(1, 0)
 	button.ImageTransparency = 1 -- it only says which cell, up or pressed
 	made.word.Size = UDim2.fromScale(0.72, 0.45)
 	made.word.ZIndex = 2
 	fillBox(made.word)
 	local whole = LEFT_END + RIGHT_END
-	local function half(name: string, x: number, from: number, px: number): ImageLabel
-		local image = picture(name, button, PacksArt.Plates, 1)
+	local function half(side: string, x: number, from: number, px: number): ImageLabel
+		local image = picture(side, button, PacksArt.Plates, 1)
 		image.AnchorPoint = Vector2.zero
-		image.ImageColor3 = Colors.Danger
+		image.ImageColor3 = color
 		image.ImageRectSize = Vector2.new(px, PacksArt.PlateCell.Y)
 		image.Position = UDim2.fromScale(x / whole, 0)
 		image.Size = UDim2.fromScale(px / whole, 1)
@@ -350,7 +360,7 @@ local function closePlate(stage: Frame, onPress: () -> ()): ImageButton
 		NumberSequenceKeypoint.new(1, 0),
 	})
 	fade.Parent = right
-	return button
+	return made
 end
 
 local tint = PacksModel.tint
@@ -528,7 +538,7 @@ function PacksScreen.new(
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
 	gui.ClipToDeviceSafeArea = false -- the backdrop and the flood reach the screen's edges
-	gui.DisplayOrder = 25 -- over the menu (21)
+	gui.DisplayOrder = PacksScreen.MENU_LAYER
 
 	local stage = box("Stage", gui, 1)
 	stage.Position = UDim2.fromScale(0.5, 0.5)
@@ -654,9 +664,20 @@ function PacksScreen.new(
 		callbacks.vend()
 	end)
 	again.button.AnchorPoint = Vector2.new(0, 1)
-	local closeButton = closePlate(stage, function()
+	local closeButton = smallPlate("Close", stage, "X", Colors.Danger, function()
 		PacksScreen.close(screen)
+	end).button
+	closeButton.AnchorPoint = Vector2.new(1, 0)
+	local vote = smallPlate("Vote", stage, "", WHITE, function()
+		callbacks.toVote()
 	end)
+	vote.button.AnchorPoint = Vector2.zero
+	vote.button.Visible = false
+	vote.word.Position, vote.word.Size = UDim2.fromScale(0.5, 0.26), UDim2.fromScale(0.86, 0.36)
+	local voteWord = words("Under", vote.button, 40, UDim2.fromScale(0.5, 0.6), UDim2.fromScale(0.86, 0.33))
+	voteWord.Text = PacksModel.WORDS.vote
+	voteWord.ZIndex = 2
+	fillBox(voteWord)
 
 	local odds, note, rename = buildOdds(stage, rows, pity)
 	screen = {
@@ -688,6 +709,7 @@ function PacksScreen.new(
 		vend = vendPlate,
 		skipButton = skipButton,
 		closeButton = closeButton,
+		vote = vote,
 		lift = 0,
 		done = done,
 		again = again,
@@ -700,6 +722,9 @@ function PacksScreen.new(
 		last = { rows = "", t = 0 },
 		clock = nil,
 		reducedMotion = reducedMotion,
+		match = false,
+		late = false,
+		underWindow = false,
 		callbacks = callbacks,
 		connections = {},
 	}
@@ -753,9 +778,12 @@ function PacksScreen.layout(screen: Screen, size: Vector2)
 			slot.tag.Position = UDim2.fromOffset(CENTER.X + slotX(i), TAG.top - screen.lift)
 			slot.tag.Size = UDim2.fromOffset(TAG.w * tags, TAG.h * tags)
 		end
-		screen.closeButton.Size = UDim2.fromOffset(CLOSE.w * buttons, math.ceil(CLOSE.h * buttons))
-		local topRight = (STAGE + Vector2.new(size.X, -size.Y) / scale) / 2 -- the screen's, in stage px
-		screen.closeButton.Position = UDim2.fromOffset(topRight.X - CLOSE.margin, topRight.Y + CLOSE.margin)
+		local corners = { [screen.closeButton] = 1, [screen.vote.button] = -1 }
+		for button, side in corners do
+			button.Size = UDim2.fromOffset(CLOSE.w * buttons, math.ceil(CLOSE.h * buttons))
+			local top = (STAGE + Vector2.new(side * size.X, -size.Y) / scale) / 2 -- the screen's corner, in stage px
+			button.Position = UDim2.fromOffset(top.X - side * CLOSE.margin, top.Y + CLOSE.margin)
+		end
 	end
 end
 
@@ -1171,9 +1199,10 @@ local function draw(screen: Screen, elapsed: number)
 	drawSticker(screen, poses, if active then active.shown else nil)
 	local held = phase == "Summary" and screen.phase == "Open"
 	screen.done.button.Visible = held
-	screen.again.button.Visible = held and (screen.packs or 0) > 0
+	screen.again.button.Visible = held and (screen.packs or 0) > 0 and not screen.late
 	screen.skipButton.Visible = screen.phase == "Open" and not held
-	local offered = poses.Odds ~= nil and (phase ~= "Summary" or screen.phase == "Closing")
+	local machine = if screen.phase == "Idle" then not screen.late else phase ~= "Summary" or screen.phase == "Closing"
+	local offered = machine and poses.Odds ~= nil
 	screen.vend.button.Visible = offered
 	screen.vend.button.Interactable = screen.phase == "Idle"
 	screen.stock.Visible = offered and screen.packs ~= nil
@@ -1187,8 +1216,16 @@ end
 --------------------------------------------------------------------------------------------------------------
 -- State
 
+-- Settings or LEAVE THE MATCH? stands over this screen, so a gamepad's selection and its B belong there.
+function PacksScreen.covered(screen: Screen): boolean
+	local parent = screen.gui.Parent
+	local leave = parent and parent:FindFirstChild("LeaveBox")
+	return SettingsController.isOpen() or (leave ~= nil and leave:IsA("ScreenGui") and leave.Enabled)
+end
+
 local function focus(screen: Screen, button: GuiButton)
-	if screen.gui.Enabled and UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
+	local gamepad = UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
+	if screen.gui.Enabled and gamepad and not PacksScreen.covered(screen) then
 		GuiService.SelectedObject = button
 	end
 end
@@ -1220,6 +1257,24 @@ function PacksScreen.step(screen: Screen)
 	if screen.done.button.Visible and not wasHeld then
 		focus(screen, if screen.again.button.Visible then screen.again.button else screen.done.button)
 	end
+	local selected, covered = GuiService.SelectedObject, PacksScreen.covered(screen)
+	local gone = (selected == screen.again.button or selected == screen.vote.button)
+		and not (selected :: GuiObject).Visible
+	if gone or (screen.underWindow and not covered) then
+		PacksScreen.refocus(screen)
+	end
+	screen.underWindow = covered
+end
+
+function PacksScreen.setMatch(screen: Screen, on: boolean)
+	screen.match, screen.late = on, false
+	screen.gui.DisplayOrder = if on then PacksScreen.MATCH_LAYER else PacksScreen.MENU_LAYER
+end
+
+-- The seconds the map vote behind this screen still takes; nil while there is none.
+function PacksScreen.setVote(screen: Screen, seconds: number?)
+	screen.vote.button.Visible = seconds ~= nil
+	screen.vote.word.Text = tostring(seconds or "")
 end
 
 function PacksScreen.setPacks(screen: Screen, packs: number?)
@@ -1275,7 +1330,8 @@ function PacksScreen.show(screen: Screen)
 		screen.connections,
 		UserInputService.InputBegan:Connect(function(input: InputObject)
 			local close = input.KeyCode == Enum.KeyCode.ButtonB and screen.closeButton.Visible
-			if close and not SettingsController.isOpen() then
+			-- `underWindow` too: the B that closes a window over this screen may close it first
+			if close and not (screen.underWindow or PacksScreen.covered(screen)) then
 				task.defer(PacksScreen.hide, screen) -- still open while the menu sees this B, so it keeps its page
 			end
 		end)
@@ -1303,7 +1359,7 @@ function PacksScreen.hide(screen: Screen)
 		GuiService.SelectedObject = nil
 	end
 	local back = screen.menuButton
-	if back then
+	if back and not screen.match then
 		focus(screen, back)
 	end
 	screen.gui.Enabled = false
@@ -1403,11 +1459,14 @@ function PacksScreen.skip(screen: Screen)
 	end
 end
 
--- Leaves the summary: the cards drop away and the machine comes back.
+-- Leaves the summary: the cards drop away and the machine comes back. In a match the player goes straight back to it.
 function PacksScreen.finish(screen: Screen)
 	local clock = screen.clock
 	if screen.phase == "Open" and clock and not fresh(screen) then
-		if screen.reducedMotion then
+		if screen.match then
+			PacksScreen.hide(screen)
+			return
+		elseif screen.reducedMotion then
 			PacksScreen.reset(screen)
 			return
 		end

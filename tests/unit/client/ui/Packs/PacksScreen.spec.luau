@@ -28,7 +28,7 @@ local function build(): PacksScreen.Screen
 		{},
 		PacksModel.pity(),
 		false,
-		{ vend = nothing, idle = nothing, skipped = nothing }
+		{ vend = nothing, idle = nothing, skipped = nothing, toVote = nothing }
 	)
 end
 

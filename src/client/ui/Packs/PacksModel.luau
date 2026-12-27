@@ -27,6 +27,7 @@ local WORDS = table.freeze({
 	vend = "VEND",
 	done = "DONE",
 	again = "VEND AGAIN",
+	vote = "VOTE",
 	NoPacks = "No packs yet. Level up to earn one!",
 	BadPayload = "That didn't work. Try again.",
 	NotLoaded = "Still loading your cards...",
@@ -235,6 +236,29 @@ function PacksModel.clock(cards: { Types.PackCard }): Clock
 		t += PacksTimeline.length((PacksTiming :: any)[`Flip{key}`])
 	end
 	return { vend = best, keys = keys, flips = flips, summary = t }
+end
+
+local LOOK_SECONDS = 2 -- for the server's answer, and a look at the cards
+local LONGEST = PacksTimeline.length(PacksTiming.VendGoated)
+	+ (Config.Packs.CardsPerPack - 1) * PacksTimeline.length(PacksTiming.FlipGoatedQuick)
+	+ PacksTimeline.length(PacksTiming.FlipGoated)
+
+-- Whether a pack opened `left` seconds before the fight is surely over by then.
+function PacksModel.fits(left: number): boolean
+	return left >= LONGEST + LOOK_SECONDS
+end
+
+-- Seconds from `now` until round 1 starts (0 outside the break between two matches). `phase` and `endsAt` are the
+-- server's (its RoundPhase and PhaseEndsAt); an `endsAt` of 0 means the lobby still waits for players.
+function PacksModel.untilFight(phase: unknown, endsAt: unknown, now: number): number
+	if type(endsAt) ~= "number" then
+		return 0
+	elseif phase == "MatchEnd" then
+		return endsAt - now + Config.Round.IntermissionSeconds
+	elseif phase == "Intermission" then
+		return if endsAt == 0 then math.huge else endsAt - now
+	end
+	return 0
 end
 
 -- What to do with the server's answer. `opened`: it holds cards; `waiting`: a press still waits for it; `ready`: the
