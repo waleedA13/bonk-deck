@@ -9,6 +9,7 @@ local CardBarModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.CardBa
 local DraftModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.Draft.DraftModel)
 local HudModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.HudModel)
 local TouchLayout = require(StarterPlayer.StarterPlayerScripts.Client.Input.TouchLayout)
+local MapVoteModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.MapVote.MapVoteModel)
 local MapVoteScreen = require(StarterPlayer.StarterPlayerScripts.Client.ui.MapVote.MapVoteScreen)
 
 local describe = JestGlobals.describe
@@ -215,18 +216,33 @@ describe("CalloutRules.place", function()
 	it("puts the match win right of the map vote's countdown, clear of the title and both map cards", function()
 		local screens = table.clone(SCREENS)
 		table.insert(screens, { name = "4K", size = Vector2.new(3840, 2160), phone = false })
-		table.insert(screens, { name = "smallest phone", size = Vector2.new(568, 320), phone = true })
 		for _, screen in screens do
-			local area = screen.size - Vector2.new(0, BAR)
+			if not screen.phone then
+				local area = screen.size - Vector2.new(0, BAR)
+				local fit = HudModel.scale(area)
+				local anchor, x, y = CalloutRules.place("MatchWin", fit, screen.size.Y / 2 - BAR)
+				local top = y.Scale * area.Y + y.Offset
+				expect(anchor).toBe(0)
+				-- MapVoteScreen: the Timer's circle is 0.12 of the height, 7 px is its outline and the pop-up's. The
+				-- title's words end at about 0.115 and the tilted cards start at 0.2427.
+				expect(x).toBeGreaterThan(0.06 * area.Y + 7)
+				expect(top).toBeGreaterThan(0.115 * area.Y)
+				expect(top + CalloutRules.STICKER_HEIGHT * fit).toBeLessThan(0.2427 * area.Y)
+			end
+		end
+	end)
+
+	it("puts it over the title on a phone, left of the countdown, in the only row the cards leave free", function()
+		for _, size in { Vector2.new(873, 393), Vector2.new(667, 375), Vector2.new(568, 320) } do
+			local area = size - Vector2.new(0, BAR)
 			local fit = HudModel.scale(area)
-			local anchor, x, y = CalloutRules.place("MatchWin", fit, screen.size.Y / 2 - BAR)
-			local top = y.Scale * area.Y + y.Offset
-			expect(anchor).toBe(0)
-			-- MapVoteScreen: the Timer's circle is 0.12 of the height, 7 px is its outline and the pop-up's. The title's
-			-- words end at about 0.115 and the tilted cards start at 0.2427; on a phone the outlines may touch the card.
-			expect(x).toBeGreaterThan(0.06 * area.Y + 7)
-			expect(top).toBeGreaterThan(0.115 * area.Y)
-			expect(top + CalloutRules.STICKER_HEIGHT * fit).toBeLessThan(0.2427 * area.Y)
+			local anchor, x, y = CalloutRules.place("MatchWin", fit, size.Y / 2 - BAR)
+			expect(anchor).toBe(1)
+			expect(x + 7).toBeLessThanOrEqual(MapVoteModel.CLOCK_X - MapVoteModel.CLOCK_SIZE / 2) -- 7: both outlines
+			expect(y.Scale * area.Y + y.Offset).toBeGreaterThanOrEqual(0)
+			-- Its lower edge may lie over the cards' outline, never over a picture.
+			local bottom = y.Scale * area.Y + y.Offset + CalloutRules.STICKER_HEIGHT * fit
+			expect(bottom).toBeLessThanOrEqual(MapVoteModel.TITLE_ROW + 5)
 		end
 	end)
 
