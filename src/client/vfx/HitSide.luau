@@ -66,7 +66,7 @@ end
 
 -- Its middle and its size on this screen, while it is drawn `pop` times that size. `cutout`: the phone has one, in the
 -- middle of its left or right glass.
-function HitSide.place(angle: number, screen: Vector2, pop: number, _cutout: boolean): (Vector2, Vector2)
+function HitSide.place(angle: number, screen: Vector2, pop: number, cutout: boolean): (Vector2, Vector2)
 	local phone = screen.Y < HeadshotFx.SHORT_SCREEN
 	local width = screen.Y * (if phone then HitSide.PHONE_WIDTH else HitSide.WIDTH)
 	local size = Vector2.new(width, width / 2)
@@ -75,16 +75,26 @@ function HitSide.place(angle: number, screen: Vector2, pop: number, _cutout: boo
 	local reach = screen.Y * HitSide.RING
 	if phone then
 		local half = size / 2 * pop
-		local side, up = 0, 0 -- how far its three corners stick out past its middle, as it is turned
+		local side, up, under = 0, 0, 0 -- how far its three corners stick out past its middle, as it is turned
 		for x = -1, 1 do
 			local y = if x == 0 then -half.Y else half.Y
 			side = math.max(side, (x * half.X * cos - y * sin) * math.sign(sin))
 			up = math.max(up, -(x * half.X * sin + y * cos))
+			under = math.max(under, x * half.X * sin + y * cos)
 		end
 		local down = screen.Y / 2 - HitSide.STRIP - half.Y
 		down = math.max(down, CalloutRules.CROSSHAIR_CLEAR + 1 + HitSide.INNER * width * pop)
 		local rise = if way.Y > 0 then down else screen.Y / 2 - HitSide.CLEAR - up
-		reach = math.min((screen.X / 2 - HitSide.CLEAR - side) / math.abs(way.X), rise / math.abs(way.Y))
+		local wide = screen.X / 2 - HitSide.CLEAR - side
+		reach = math.min(wide / math.abs(way.X), rise / math.abs(way.Y))
+		-- At the side glass: over a cutout, and on the left of a phone without one under the health bar.
+		if reach < rise / math.abs(way.Y) and (cutout or way.X < 0) then
+			local y = HitSide.CLEAR + up
+			if not cutout then
+				y = math.min(HitSide.UNDER + up, screen.Y - HitSide.CLEAR - under)
+			end
+			return Vector2.new(screen.X / 2 + wide * math.sign(way.X), y), size
+		end
 	end
 	return screen / 2 + way * reach, size
 end
