@@ -15,9 +15,10 @@ local describe = JestGlobals.describe
 local it = JestGlobals.it
 local expect = JestGlobals.expect
 
--- Safe areas in px: the smallest phone, Galaxy A06, iPhone SE, a narrow window, a laptop, a big monitor.
+-- Safe areas in px: the smallest phone, Galaxy A06, iPhone SE, a narrow window, a laptop, a big monitor, a
+-- 16:10 laptop.
 local PHONES = { Vector2.new(568, 262), Vector2.new(705, 280), Vector2.new(667, 317) }
-local OTHERS = { Vector2.new(480, 640), Vector2.new(1366, 710), Vector2.new(1920, 1022) }
+local OTHERS = { Vector2.new(480, 640), Vector2.new(1366, 710), Vector2.new(1920, 1022), Vector2.new(1440, 842) }
 local STAGE = Vector2.new(1920, 1080)
 
 local function build(): PacksScreen.Screen
@@ -77,17 +78,22 @@ local function cardSize(screen: PacksScreen.Screen, i: number): Vector2
 	return Vector2.new(face.Size.X.Offset, face.Size.Y.Offset) * 2.4
 end
 
--- Where the summary's third card is drawn, `t` seconds in: the best one, and the one nearest to X.
-local function lastCard(screen: PacksScreen.Screen, t: number, size: Vector2): Drawn
+-- Where one of the summary's cards is drawn, `t` seconds in.
+local function cardAt(screen: PacksScreen.Screen, i: number, t: number, size: Vector2): Drawn
 	local clock = assert(screen.clock, "a pack is open")
 	screen.startedAt = os.clock() - clock.summary - t
 	PacksScreen.step(screen)
-	local face = assert(screen.slots[3].face, "the third card has a face")
-	local wide = cardSize(screen, 3)
+	local face = assert(screen.slots[i].face, "every card has a face")
+	local wide = cardSize(screen, i)
 	local from = Vector2.new(face.Position.X.Offset, face.Position.Y.Offset) - wide / 2
 	from = (from - STAGE / 2) * screen.scale.Scale + size / 2
 	local to = from + wide * screen.scale.Scale
 	return { left = from.X, top = from.Y, right = to.X, bottom = to.Y }
+end
+
+-- The third one: the best card, and the one nearest to X.
+local function lastCard(screen: PacksScreen.Screen, t: number, size: Vector2): Drawn
+	return cardAt(screen, 3, t, size)
 end
 
 describe("PacksScreen.layout", function()
@@ -137,6 +143,30 @@ describe("PacksScreen.layout", function()
 			for t = 0, 0.59, 0.01 do -- also while they swell
 				local card = lastCard(screen, t, size)
 				expect(close.left >= card.right or close.bottom <= card.top).toBe(true)
+			end
+		end
+	end)
+
+	it("puts the vote's clock where a thumb can press it, off the first card", function()
+		local screen = at(0, "Summary")
+		PacksScreen.setVote(screen, 10)
+		for _, sizes in { PHONES, OTHERS } do
+			for _, size in sizes do
+				PacksScreen.layout(screen, size)
+				local button = screen.vote.button
+				local vote = drawn(screen, button, size)
+				local thumb = UiStyle.MinTouch - 0.01
+				expect(vote.right - vote.left >= thumb and vote.bottom - vote.top >= thumb).toBe(true)
+				expect(vote.left >= 0 and vote.top >= 0 and vote.bottom <= size.Y).toBe(true)
+				expect(drawn(screen, screen.closeButton, size).left - vote.right >= 8).toBe(true)
+				for _, line in { screen.vote.word, button:FindFirstChild("Under") :: TextLabel } do
+					expect((vote.bottom - vote.top) * line.Size.Y.Scale >= UiStyle.MinText).toBe(true)
+					expect((vote.right - vote.left) * line.Size.X.Scale >= 2.7 * UiStyle.MinText).toBe(true) -- "VOTE"
+				end
+				for t = 0, 0.59, 0.01 do -- also while the cards swell
+					local card = cardAt(screen, 1, t, size)
+					expect(card.left >= vote.right or card.top >= vote.bottom).toBe(true)
+				end
 			end
 		end
 	end)
@@ -283,5 +313,67 @@ describe("PacksScreen.step", function()
 		local face = at(2.3, "Reveal").reflection
 		expect(face.ImageTransparency).toBe(1)
 		expect(face.BackgroundTransparency).toBe(1)
+	end)
+end)
+
+describe("PacksScreen in a match", function()
+	it("lies under Settings and LEAVE THE MATCH? there, and over the menu outside one", function()
+		local screen = build()
+		expect(screen.gui.DisplayOrder).toBe(25)
+		PacksScreen.setMatch(screen, true)
+		expect(screen.gui.DisplayOrder).toBe(19) -- over the awards and the map vote (18), under Settings (20)
+		PacksScreen.setMatch(screen, false)
+		expect(screen.gui.DisplayOrder).toBe(25)
+	end)
+
+	it("closes on DONE", function()
+		local screen = at(1, "Summary")
+		PacksScreen.setMatch(screen, true)
+		screen.gui.Enabled = true
+		PacksScreen.finish(screen)
+		expect(screen.gui.Enabled).toBe(false)
+	end)
+
+	it("offers no other pack when there is no time for a whole one", function()
+		local screen = at(1, "Summary")
+		PacksScreen.setPacks(screen, 2)
+		PacksScreen.setMatch(screen, true)
+		PacksScreen.step(screen)
+		expect(screen.again.button.Visible).toBe(true)
+		screen.late = true
+		PacksScreen.step(screen)
+		expect(screen.again.button.Visible).toBe(false)
+		expect(screen.done.button.Visible).toBe(true)
+
+		screen.phase = "Idle" -- the machine, after a refusal
+		PacksScreen.step(screen)
+		expect(screen.vend.button.Visible).toBe(false)
+		expect(screen.closeButton.Visible).toBe(true)
+		PacksScreen.setMatch(screen, false)
+		PacksScreen.step(screen)
+		expect(screen.vend.button.Visible).toBe(true)
+	end)
+
+	it("shows how long the vote still runs, and a press goes there", function()
+		local screen = at(1, "Reveal")
+		expect(screen.vote.button.Visible).toBe(false)
+		PacksScreen.setVote(screen, 7)
+		expect(screen.vote.button.Visible).toBe(true)
+		expect(screen.vote.word.Text).toBe("7")
+		expect(screen.vote.button.ZIndex > screen.skipButton.ZIndex).toBe(true) -- else a press there only skips
+		PacksScreen.setVote(screen, nil)
+		expect(screen.vote.button.Visible).toBe(false)
+	end)
+
+	it("knows when LEAVE THE MATCH? stands over it", function()
+		local screen = build()
+		expect(PacksScreen.covered(screen)).toBe(false)
+		local leave = Instance.new("ScreenGui")
+		leave.Name = "LeaveBox"
+		leave.Enabled = false
+		leave.Parent = screen.gui.Parent
+		expect(PacksScreen.covered(screen)).toBe(false)
+		leave.Enabled = true
+		expect(PacksScreen.covered(screen)).toBe(true)
 	end)
 end)

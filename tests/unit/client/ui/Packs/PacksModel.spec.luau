@@ -257,6 +257,33 @@ describe("PacksModel.clock", function()
 		expect(clockOf("Mid", "Mid", "Mid").summary + 0.8 >= 4).toBe(true)
 		expect(clockOf("Goated", "Goated", "Goated").summary + 0.8 <= 11).toBe(true)
 	end)
+
+	it("lets a pack be opened between matches only while the longest one still ends before the fight", function()
+		local longest = clockOf("Goated", "Goated", "Goated").summary
+		expect(PacksModel.fits(longest + 2.01)).toBe(true) -- 2 s for the server's answer and a look at the cards
+		expect(PacksModel.fits(longest + 1.99)).toBe(false)
+		expect(PacksModel.fits(math.huge)).toBe(true)
+	end)
+end)
+
+describe("PacksModel.untilFight", function()
+	local LOBBY = Config.Round.IntermissionSeconds
+
+	it("counts the match end's rest and the lobby after it", function()
+		expect(PacksModel.untilFight("MatchEnd", 116, 100)).toBe(16 + LOBBY)
+		expect(PacksModel.untilFight("MatchEnd", 116, 116)).toBe(LOBBY)
+	end)
+
+	it("counts the lobby down, and doesn't end while it waits for players", function()
+		expect(PacksModel.untilFight("Intermission", 110, 104)).toBe(6)
+		expect(PacksModel.untilFight("Intermission", 0, 104)).toBe(math.huge)
+	end)
+
+	it("is over in a round, in a draft and before the server has said anything", function()
+		expect(PacksModel.untilFight("Round", 160, 100)).toBe(0)
+		expect(PacksModel.untilFight("Draft", 110, 100)).toBe(0)
+		expect(PacksModel.untilFight(nil, nil, 100)).toBe(0)
+	end)
 end)
 
 describe("PacksModel.tint", function()

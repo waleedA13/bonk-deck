@@ -76,7 +76,7 @@ function AwardsPreview.summary(scenario: string, me: number, myName: string): Aw
 		players[1].left, players[2].left, players[4].left = true, true, true
 	elseif scenario == "idle" then
 		reward = nil
-		players[3].shots, players[3].hits = 0, 0
+		players[3].shots, players[3].hits, players[3].knockouts = 0, 0, 0
 	elseif scenario == "youWin" then -- the only one with a real 3D winner outside a match with bots
 		winner = me
 		players[1].roundWins, players[3].roundWins = 1, 3
