@@ -367,19 +367,6 @@ describe("AwardsLayout.fit", function()
 		expect(l.cards[5].rect.Width).toBeGreaterThan(l.cards[6].rect.Width)
 	end)
 
-	it("keeps CONTINUE big enough for a thumb, on the bar and clear of the rewards", function()
-		for _, safe in SCREENS do
-			local l = AwardsLayout.fit(safe, LONG, nil)
-			expect(l.continue.Height).toBeGreaterThanOrEqual(UiStyle.MinTouch)
-			expect(l.continue.Width).toBeGreaterThanOrEqual(UiStyle.MinTouch)
-			expect(l.continue.Min.Y).toBeGreaterThanOrEqual(l.floor)
-			expect(l.rewards.Min.Y).toBeGreaterThanOrEqual(l.floor)
-			expect(inside(l.continue, safe)).toBe(true)
-			expect(inside(l.rewards, safe)).toBe(true)
-			expect(overlap(l.continue, l.rewards)).toBe(false)
-		end
-	end)
-
 	it("keeps every button of the bar big enough for a thumb, on the bar and clear of the rest", function()
 		local screens = table.clone(SCREENS)
 		table.insert(screens, Vector2.new(568, 262)) -- the smallest phone
