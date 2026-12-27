@@ -160,6 +160,19 @@ describe("HitSide.place", function()
 		end
 	end)
 
+	it("slides from the side to the front on a phone with a cutout as you turn to the shooter", function()
+		for _, screen in { Vector2.new(799, 359), Vector2.new(874, 402) } do
+			for _, way in { -1, 1 } do
+				local at, _, side = HitSide.place(math.rad(90 * way), screen, 1, true)
+				for turn = 89.5, 0, -0.5 do
+					local to, _, still = HitSide.place(math.rad(turn * way), screen, 1, true, side)
+					expect((to - at).Magnitude < 12).toBe(true)
+					at, side = to, still
+				end
+			end
+		end
+	end)
+
 	it("knows a cutout by the camera's view, which leaves it out of the glass", function()
 		expect(HitSide.hasCutout(Vector2.new(705, 338), Vector2.new(799, 359))).toBe(true) -- Galaxy A06
 		expect(HitSide.hasCutout(Vector2.new(568, 298), Vector2.new(568, 320))).toBe(false)
