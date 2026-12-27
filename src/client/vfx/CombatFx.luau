@@ -29,7 +29,7 @@ CombatFx.FOLDER_NAME = "BonkFx"
 -- distance along the same line, so a hit you land point blank still shows.
 CombatFx.MIN_CAMERA_DISTANCE = 3 -- studs
 CombatFx.WALL_MAX = 0.14 -- of the view's height: the widest a wall puff is drawn, like the shot itself
-local WALL_SIZE = 1.75 -- the wall puff at its biggest
+local WALL_SIZE = 2 -- the wall puff's picture at its biggest; the cloud fills nine tenths of it
 CombatFx.GUN_SIDE = Vector3.new(0.9, -0.7, 0) -- studs right and down from the crosshair, in camera space
 -- With the held weapon showing (#82) your puff goes on the line from the camera through its muzzle, so it sits on the
 -- muzzle on screen at the size it was made for; the 2x last noodle's puff comes closer, so it reads bigger.
@@ -106,7 +106,7 @@ CombatFx.Images = {
 	Burst = "rbxassetid://79375426061767", -- headshot_burst.png, our flat spiky shape
 	-- A VelocityParallel particle flies with its picture's right edge first (Studio, 2026-12-23; the docs don't say).
 	Spark = "rbxassetid://135674992235632", -- headshot_spark_sharper.png, a bright dart with its point to the right
-	Popcorn = "", -- popcorn_puff.png, a round cream cloud with an ink edge
+	Popcorn = "", -- popcorn_puff.png, 2x2 flipbook: a cream cloud with an ink edge pops, breaks into three, last crumbs
 	HeadStar = "rbxassetid://113966921457962", -- headshot_star.png, white with an ink edge
 }
 CombatFx.STAR_SPRITE = "rbxasset://textures/particles/sparkles_main.dds"
@@ -328,47 +328,34 @@ local Recipes: { [string]: Recipe } = {
 			streak("Ink", UiStyle.Colors.Ink, 6, 0.85, -3.1),
 		},
 	} :: Recipe,
-	-- A shot that ends on a wall (#311): one fat popcorn puff that breaks into crumbs, no flash. 7 at once: the phone's particle cap has no room for
-	-- more next to the hits.
+	-- A shot that ends on a wall (#311): one fat popcorn puff that breaks into crumbs, no flash. The pictures do the
+	-- breaking and falling, so it is one particle, the same at any size.
 	Wall = {
-		life = 0.35,
+		life = 0.25,
 		pool = 7,
 		bursts = {
 			{
 				name = "Puff",
 				image = "Popcorn",
+				imageProps = {
+					FlipbookLayout = Enum.ParticleFlipbookLayout.Grid2x2,
+					FlipbookMode = Enum.ParticleFlipbookMode.OneShot,
+				},
 				count = 1,
-				lifetime = NumberRange.new(0.2),
+				lifetime = NumberRange.new(0.24),
 				colors = { WHITE },
 				props = {
 					Speed = NumberRange.new(0),
 					Texture = CombatFx.SOFT_SPRITE,
-					Rotation = NumberRange.new(0, 360),
-					Size = NumberSequence.new({ -- pops open, holds, breaks into the crumbs
-						NumberSequenceKeypoint.new(0, 0.9),
-						NumberSequenceKeypoint.new(0.25, WALL_SIZE),
-						NumberSequenceKeypoint.new(0.7, 1.55),
-						NumberSequenceKeypoint.new(1, 0.3),
+					Rotation = NumberRange.new(-18, 18), -- its shaded side stays below
+					Size = NumberSequence.new({
+						NumberSequenceKeypoint.new(0, 1.25),
+						NumberSequenceKeypoint.new(0.22, 1.95),
+						NumberSequenceKeypoint.new(0.5, 1.87),
+						NumberSequenceKeypoint.new(0.75, 1.95),
+						NumberSequenceKeypoint.new(1, WALL_SIZE),
 					}),
 					ZOffset = 1.5, -- in front of leaves and trims that stick out of the wall; more covers players near the wall
-				},
-			},
-			{
-				name = "Crumbs",
-				image = "Popcorn",
-				count = 3,
-				lifetime = NumberRange.new(0.28, 0.35),
-				colors = { WHITE },
-				props = {
-					EmissionDirection = Enum.NormalId.Front,
-					Speed = NumberRange.new(5, 8),
-					SpreadAngle = Vector2.new(70, 70),
-					Drag = 3,
-					Acceleration = Vector3.new(0, -14, 0),
-					Texture = CombatFx.SOFT_SPRITE,
-					Rotation = NumberRange.new(0, 360),
-					Size = ns(0.55, 0.3),
-					ZOffset = 1.5,
 				},
 			},
 		},

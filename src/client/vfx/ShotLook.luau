@@ -1,6 +1,6 @@
 --!strict
 -- How a drawn shot looks at each moment (#311), look A "stretch": the gun's own food crosses pulled long like rubber with
--- a short streak behind it, then snaps back into shape and bounces off a player, drops off a wall, or shrinks away.
+-- a short streak behind it, is slapped flat, then springs back and hops off a player, drops off a wall, or shrinks away.
 -- Pure: ShotVisuals draws it. The sizes were agreed on #311 from pictures at 35 studs on a small phone.
 -- Look: vault Design/Bonk Deck Shot Trails and Damage Numbers (I-311).md.
 -- Spec: tests/unit/client/vfx/ShotLook.spec.luau
@@ -14,7 +14,8 @@ local PistolFx = require(script.Parent.PistolFx)
 local ShotLook = {}
 
 ShotLook.FLIGHT = 0.08 -- s from the gun to the end, however far: the shot has landed already (#309)
-ShotLook.FADE = 0.08 -- s the streak takes to go after that
+ShotLook.FADE = 0.08 -- s a shot that hit nothing takes to shrink away after that
+ShotLook.FLAT = 0.05 -- s the food sticks flat to what it hit; the streak shrinks into it in the same time
 ShotLook.TUMBLE = 0.46 -- s the food bounces or drops after it landed: all over 0.6 s after the shot at 30 frames a second
 ShotLook.MOST = 0.14 -- of the view's height: the thickest a shot is drawn, however near it is
 ShotLook.LONGEST = 0.4 -- of the view's height: the longest it is drawn, so its near end never comes up to your eyes
@@ -92,21 +93,23 @@ function ShotLook.food(look: Look, t: number, hit: Hit, still: boolean): Pose?
 	elseif hit == "None" then
 		return { long = look.stretch, wide = 1, size = 1 - u / ShotLook.FADE, move = Vector3.zero, turn = 0 }
 	end
-	local squash = math.max(0, 1 - u / 0.12) -- flat against what it hit, back in shape 0.12 s later
+	local v = math.max(0, u - ShotLook.FLAT) -- s since it came loose
+	local back = math.min(1, v / 0.095) -- 0.095 s to get its shape back
+	local squash = (1 - back) * math.cos(back * math.pi) -- 1 while flat, then past its own shape and back to it
 	return {
-		long = 1 - 0.5 * squash,
-		wide = 1 + 0.35 * squash,
+		long = 1 - 0.6 * squash,
+		wide = 1 + 0.55 * squash,
 		size = math.min(1, (ShotLook.TUMBLE - u) / 0.12),
 		move = if hit == "Player"
-			then Vector3.new(7 * u, 9 * u - 12 * u * u, 3.5 * u)
-			else Vector3.new(0, u - 14 * u * u, 2.5 * u),
-		turn = if hit == "Player" then 14 * u else 8 * u,
+			then Vector3.new(8 * v, 10 * v - 24 * v * v, 3.5 * v)
+			else Vector3.new(0, v - 14 * v * v, 2.5 * v),
+		turn = if hit == "Player" then 14 * v else 8 * v,
 	}
 end
 
--- How solid the streak is, 1 to 0.
+-- How much of the streak is left, 1 to 0.
 function ShotLook.streak(t: number): number
-	return math.clamp(1 - (t - ShotLook.FLIGHT) / ShotLook.FADE, 0, 1)
+	return math.clamp(1 - (t - ShotLook.FLIGHT) / ShotLook.FLAT, 0, 1)
 end
 
 return ShotLook
