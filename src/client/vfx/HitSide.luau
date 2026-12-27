@@ -44,7 +44,7 @@ function HitSide.look(payload: any, before: number): HitSheet.Cell
 	elseif left > 0 then
 		return HitSheet.Shield
 	end
-	return if type(payload.damage) == "number" and payload.damage < 0 then HitSheet.Broken else HitSheet.Hurt
+	return if type(payload.damage) == "number" and payload.damage < -before then HitSheet.Broken else HitSheet.Hurt
 end
 
 -- Whose mark it is. A launcher's or a gnome's hit has shotId 0 and names the player who set it off: that player's own

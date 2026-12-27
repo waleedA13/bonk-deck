@@ -82,7 +82,7 @@ end
 -- Your own shield while you play a round, with its number in `chipParent`. A loss is left to the hit that took it: that
 -- arrives after the attribute does, and knows where it landed. `late`: no hit came, so this is a new life's shield.
 function FxController.showShield(body: Model, shield: unknown, playing: boolean, chipParent: Instance, late: boolean?)
-	if not playing then
+	if not playing or (late and shield == -1) then
 		ShieldPopFx.clear(body)
 	elseif type(shield) == "number" and shield > ShieldPopFx.shieldLeft(body) then
 		ShieldPopFx.set(body, shield, nil, chipParent)
