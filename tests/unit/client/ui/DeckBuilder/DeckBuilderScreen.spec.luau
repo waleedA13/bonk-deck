@@ -3,8 +3,10 @@
 -- and SAVE is pressable only when the status says so.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
+local TextService = game:GetService("TextService")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local Cards = require(ReplicatedStorage.Shared.Cards)
 local Config = require(ReplicatedStorage.Shared.Config)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local Client = StarterPlayer.StarterPlayerScripts.Client
@@ -372,20 +374,45 @@ describe("DeckBuilderScreen", function()
 		gui:Destroy()
 	end)
 
-	it("keeps room for the longest name and effect on the smallest phone", function()
-		local gui, body = menuBody(Vector2.new(568, 262))
-		local screen = DeckBuilderScreen.new(body, parts(), NO_OP)
-		DeckBuilderScreen.draw(screen, builder(), { text = "READY TO SAVE", kind = "Ready", canSave = true })
-		DeckBuilderScreen.showInfo(screen, "BananaDrop")
-		local info = screen.info :: Frame
-		expect(info:FindFirstChild("ArtWindow")).toBeNil() -- the finger is on the picture already
-		-- at the smallest text, 14 px: one line of "VAMPIRE FANGS (PLASTIC)", three of the banana peel's effect
-		local title = (info:FindFirstChild("Title") :: TextLabel).AbsoluteSize
-		local effect = (info:FindFirstChild("Effect", true) :: TextLabel).AbsoluteSize
-		expect(title.X >= 157 and title.Y >= 14).toBe(true)
-		expect(effect.X >= 115 and effect.Y >= 42).toBe(true)
-		gui:Destroy()
-	end)
+	-- 262 px is what Roblox's top bar leaves of a 568 x 320 phone; the simulator's phones lose 20 more.
+	-- Effect words about 30% longer stand for a translation.
+	for _, height in { 262, 242 } do
+		it(`shows every card's whole name and effect in the info panel at 568 x {height}`, function()
+			local gui, body = menuBody(Vector2.new(568, height))
+			local screen = DeckBuilderScreen.new(body, parts(), NO_OP)
+			DeckBuilderScreen.draw(screen, builder(), { text = "READY TO SAVE", kind = "Ready", canSave = true })
+			local cut = {}
+			local function check(id: string, label: TextLabel, text: string)
+				local limit = label:FindFirstChildOfClass("UITextSizeConstraint") :: UITextSizeConstraint
+				local box, size = label.AbsoluteSize, limit.MinTextSize
+				local tall = TextService:GetTextSize(text, size, Enum.Font.FredokaOne, Vector2.new(box.X, 1e4)).Y
+					> box.Y
+				for word in string.gmatch(text, "%S+") do
+					local wide = TextService:GetTextSize(word, size, Enum.Font.FredokaOne, Vector2.new(1e4, 1e4)).X
+					tall = tall or wide > box.X
+				end
+				if tall then
+					table.insert(cut, `{id} {label.Name}: {text}`)
+				end
+			end
+			for _, card in Cards.all() do
+				DeckBuilderScreen.showInfo(screen, card.id)
+				local info = screen.info :: Frame
+				expect(info:FindFirstChild("ArtWindow")).toBeNil() -- the finger is on the picture already
+				local title = info:FindFirstChild("Title") :: TextLabel
+				local effect = info:FindFirstChild("Effect", true) :: TextLabel
+				expect(height < 262 or effect.AbsoluteSize.Y >= 42).toBe(true) -- there still three lines at 14 px
+				check(card.id, title, title.Text)
+				check(card.id, effect, effect.Text)
+				local longer = string.gsub(effect.Text, "%a+", function(word)
+					return word .. string.rep("e", math.round(#word * 0.3))
+				end)
+				check(card.id, effect, longer)
+			end
+			expect(cut).toEqual({})
+			gui:Destroy()
+		end)
+	end
 
 	it("draws a card per owned card, the deck list, the counters and the status", function()
 		local gui = Instance.new("ScreenGui")
