@@ -210,7 +210,7 @@ function RangeView.new(parent: Instance, onReset: () -> ()): View
 	ink(head, 2)
 	reset.AnchorPoint = Vector2.new(0, 0)
 	-- at the top, right of the far line: under the board is where a thumb starts to walk
-	reset.Position = UDim2.new(0, margin + 2 * (WIDTH + 8), 0.45, -(#ROWS * ROW / 2 + 6))
+	reset.Position = UDim2.new(0, margin + 2 * (WIDTH + 8), 0.45, -(#ROWS * ROW / 2 + 8))
 
 	return {
 		gui = gui,
@@ -227,7 +227,7 @@ function RangeView.applyScale(view: View, safeArea: Vector2)
 	local s = HudModel.scale(safeArea)
 	view.scale.Scale = s
 	view.root.Size = UDim2.fromScale(1 / s, 1 / s)
-	local tap = math.max(UiStyle.MinTouch + 4, math.ceil(UiStyle.MinTouch / s)) -- never under MinTouch on the screen
+	local tap = math.max(UiStyle.MinTouch, math.ceil(UiStyle.MinTouch / s)) -- never under MinTouch on the screen
 	view.reset.Size = UDim2.fromOffset(tap, tap)
 end
 
