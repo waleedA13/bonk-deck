@@ -9,8 +9,7 @@
 -- Rows, tabs and the X are 50 px at full size, so they stay at least 44 px for thumbs on a landscape phone, where the
 -- window shrinks to about 0.9. A toggle row is one button from edge to edge.
 -- In a match a BACK TO MENU slab stands beside the window, not in it: a fifth line would shrink the others on a phone.
--- shortcut: on a phone narrower than 612 px the slab's width still shrinks them, to about 41 px at 568; a narrower
--- slab would fix that.
+-- It is square, and narrower on a phone too narrow for that, so its width never shrinks the rows under 44 px at 568.
 -- On gamepad the D-pad moves between rows, and left and right change the selected slider (hold to keep going).
 
 local GuiService = game:GetService("GuiService")
@@ -36,8 +35,9 @@ local GAP = 3
 local BOTTOM = 10
 local SIDE = 14
 local KNOB = 28
-local BACK = 128 -- the BACK TO MENU slab is square
-local BACK_ROOM = BACK + 20 -- the slab, its gap to the window and its outline
+local BACK = 128 -- the BACK TO MENU slab's height, and its width where there is room
+local BACK_MIN = 74 -- its narrowest: "BACK TO" still fits on one line on a 568 px phone
+local BACK_AIR = 20 -- the slab's gap to the window and its outline
 local REPEAT_AFTER = 0.35 -- seconds a D-pad press is held before it repeats
 local REPEAT_EVERY = 0.05
 
@@ -307,7 +307,7 @@ function SettingsPanel.new(
 
 	local back = UiKit.button("BackToMenu", frame, "", "Secondary", onLeave)
 	back.BackgroundColor3 = CREAM
-	back.Position = UDim2.new(1, BACK_ROOM - BACK - 4, 0, 60) -- under the X
+	back.Position = UDim2.new(1, BACK_AIR - 4, 0, 60) -- under the X
 	back.Size = UDim2.fromOffset(BACK, BACK)
 	back.Visible = false
 	local backIcon = MenuIcons.add(back, "Home")
@@ -349,7 +349,14 @@ function SettingsPanel.new(
 		end
 		local height = SettingsPanel.height(rows)
 		holder.Size = UDim2.fromOffset(WIDTH, height)
-		local room = if back.Visible then BACK_ROOM else 0
+		local room = 0
+		if back.Visible then
+			-- What the window alone leaves beside it.
+			local free = (parent.AbsoluteSize.X - 24) / SettingsPanel.scale(parent.AbsoluteSize, height, 0) - WIDTH
+			local width = math.clamp(math.floor(free) - BACK_AIR, BACK_MIN, BACK)
+			back.Size = UDim2.fromOffset(width, BACK)
+			room = width + BACK_AIR
+		end
 		fitScale.Scale = SettingsPanel.scale(parent.AbsoluteSize, height, room)
 		-- Window and slab centred together, 6 px low: the tag and tabs stick out more above than the shadow below.
 		holder.Position = UDim2.new(0.5, -room / 2 * fitScale.Scale, 0.5, 6)
