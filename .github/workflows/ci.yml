@@ -85,7 +85,8 @@ jobs:
           rojo sourcemap test.project.json --output sourcemap.json
           wally-package-types --sourcemap sourcemap.json DevPackages/
           if [ -d Packages ]; then wally-package-types --sourcemap sourcemap.json Packages/; fi
-          curl -fsSL -o globalTypes.d.luau \
+          # GitHub sometimes answers 503 for a moment. curl then waits 1, 2, 4, 8 and 16 s between tries (docs/CI.md).
+          curl -fsSL --retry 5 -o globalTypes.d.luau \
             "https://raw.githubusercontent.com/JohnnyMorganz/luau-lsp/${LUAU_LSP_COMMIT}/scripts/globalTypes.d.luau"
           luau-lsp analyze \
             --definitions:@roblox=globalTypes.d.luau \
