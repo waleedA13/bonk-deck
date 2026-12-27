@@ -301,7 +301,7 @@ local function respawnFor(bot: Bot): RoundService.Respawn
 		-- #177: a bot spawns with the starter pistol like everyone; its weapon cards from the draft (BotDraft) give it
 		-- the Chicken Blaster or the Noodle Sniper through DraftService, the same way as a player's.
 		CombatService.track(bot.id, model, bot.shooter)
-		HandRounds.playAll(bot.id, bot.theme) -- #105: nothing while hands are off or outside a round
+		HandRounds.playAll(bot.id, bot.theme, now()) -- #105: nothing while hands are off or outside a round
 		if old and old ~= model then
 			old:Destroy() -- last life's ragdoll; combat already dropped it for the new body
 		end
@@ -770,6 +770,9 @@ local function think(bot: Bot, t: number, phase: string)
 		BotAim.settle(bot.aim, dt)
 		bot.facing = target.position
 		shoot(bot, root, target, t)
+		if BotAim.canFire(bot.aim, t) then
+			HandRounds.throwCurse(bot.id, target.id, t) -- #106: nothing while hands are off
+		end
 	else
 		BotAim.drop(bot.aim)
 		bot.facing = nil

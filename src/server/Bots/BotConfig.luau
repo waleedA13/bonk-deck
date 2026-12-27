@@ -7,7 +7,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 
 return table.freeze({
 	MaxPlayers = Config.Match.MaxPlayers, -- bots fill a server up to this many players
-	FillAfterSeconds = 30, -- a player alone in the lobby waits this long before bots fill the empty slots
+	FillAfterSeconds = 5, -- a player alone waits at most this long for bots, time in the menu included (#330)
 	-- Bot combatant ids count down from here. Real UserIds are positive and Studio's test players are -1 to -8,
 	-- so these never clash with a player.
 	FirstId = -1001,
@@ -27,6 +27,10 @@ return table.freeze({
 		ViewDot = 0.3, -- a target must be within about 72 degrees of where the bot faces to be noticed
 		HearRange = 25, -- studs: a bot notices someone this close whichever way it faces
 		KeepTargetFactor = 0.6, -- the current target's distance counts as this fraction, so only someone much closer wins
+	}),
+	Curse = table.freeze({ -- hands only (#106)
+		DelayMin = 2, -- seconds a bot waits before each Curse it throws, from its new body or its last throw
+		DelayMax = 5,
 	}),
 	Move = table.freeze({
 		ReachStuds = 4, -- a node counts as reached this close

@@ -22,11 +22,20 @@ local RULES: Rewards.Rules = {
 	XpLevelStep = 100,
 	MinActiveShots = 3,
 	MinActiveDamage = 1,
+	FirstMatchPacks = 1,
 }
 
--- A finisher who took part (enough accepted shots), unless shots and damage say otherwise.
+-- A finisher who took part (enough accepted shots), unless shots and damage say otherwise, and was paid for a match
+-- before.
 local function f(id: number, shots: number?, damage: number?): Rewards.Finisher
-	return { id = id, shots = shots or 10, damage = damage or 0 }
+	return { id = id, shots = shots or 10, damage = damage or 0, neverPaid = false }
+end
+
+-- The same, for an account no match has paid yet (#330).
+local function newcomer(id: number, shots: number?, damage: number?): Rewards.Finisher
+	local finisher = f(id, shots, damage)
+	finisher.neverPaid = true
+	return finisher
 end
 
 -- Finishers who all took part.
@@ -126,6 +135,36 @@ describe("Rewards.forMatch", function()
 	end)
 end)
 
+describe("Rewards.forMatch, the first paid match of an account (#330)", function()
+	it("pays a newcomer who took part even when only bots were in the match", function()
+		expect(Rewards.forMatch({ newcomer(1) }, 1, RULES)).toEqual({ { xp = 100, brainCells = 50, won = true } })
+		expect(Rewards.forMatch({ newcomer(1) }, nil, RULES)).toEqual({ { xp = 70, brainCells = 35, won = false } })
+	end)
+
+	it("pays a newcomer nothing for a match they didn't take part in", function()
+		expect(count(Rewards.forMatch({ newcomer(1, 2, 0) }, 1, RULES))).toBe(0)
+		expect(count(Rewards.forMatch({ newcomer(1, 0, 0), f(2) }, 2, RULES))).toBe(0)
+	end)
+
+	it("doesn't open the match for others: under the minimum only the newcomer is paid", function()
+		local rules = table.clone(RULES)
+		rules.MinHumanFinishers = 3
+		local rewards = Rewards.forMatch({ newcomer(1), f(2) }, 2, rules)
+		expect(rewards[1]).toEqual({ xp = 70, brainCells = 35, won = false })
+		expect(rewards[2]).toBe(nil)
+	end)
+
+	it("counts a newcomer toward the minimum like anyone else, for the same amounts", function()
+		local rewards = Rewards.forMatch({ newcomer(1), f(2) }, 2, RULES)
+		expect(rewards[1]).toEqual({ xp = 70, brainCells = 35, won = false })
+		expect(rewards[2]).toEqual({ xp = 100, brainCells = 50, won = true })
+	end)
+
+	it("keeps the newcomer's first match when the match loop lists them twice", function()
+		expect(count(Rewards.forMatch({ newcomer(7), newcomer(7) }, 7, RULES))).toBe(1)
+	end)
+end)
+
 describe("Rewards.xpToNext", function()
 	it("grows by the step each level", function()
 		expect(Rewards.xpToNext(1, RULES)).toBe(200)
@@ -161,6 +200,10 @@ describe("RewardConfig", function()
 	it("has the plan's rules: losers get 70%, 2 or more humans must finish", function()
 		expect(RewardConfig.LoserShare).toBe(0.7)
 		expect(RewardConfig.MinHumanFinishers).toBe(2)
+	end)
+
+	it("gives one pack with an account's first paid match (#330)", function()
+		expect(RewardConfig.FirstMatchPacks).toBe(1)
 	end)
 
 	it("has positive whole-number placeholder amounts and activity thresholds", function()
