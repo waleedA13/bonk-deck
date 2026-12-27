@@ -75,10 +75,20 @@ local AWARD_LOOK: { [AwardRules.AwardId]: { name: string, icon: string, color: C
 	Slippery = { name = "Slippery", icon = "💨", color = Color3.fromRGB(138, 31, 168) },
 }
 
-local WHY = {
+-- Every word in the bar.
+local WORDS = table.freeze({
+	xp = "+%d XP",
+	cells = "+%d",
+	toGo = "%d XP to go",
+	level = "Lv %d",
+	noReward = "No XP this time",
 	Alone = "Play with 1 more real player to earn it",
 	Idle = "Join the fight to earn it",
-}
+	pack = "OPEN\nPACK",
+	again = "PLAY AGAIN",
+	joining = "Joining automatically",
+	joined = "YOU'RE IN!",
+})
 
 local AwardsScreen = {}
 AwardsScreen.__index = AwardsScreen
@@ -987,8 +997,8 @@ local function drawGoal(
 
 	local reward = summary.reward
 	if not reward then
-		local why = if what.why then WHY[what.why] else nil
-		say("NoReward", "No XP this time", math.floor(20 * u), 0, if why then TOP else 0, 0)
+		local why = if what.why then WORDS[what.why] else nil
+		say("NoReward", WORDS.noReward, math.floor(20 * u), 0, if why then TOP else 0, 0)
 		if why then
 			local fits = math.floor(math.min(16 * u, w / AwardsLayout.em(why)))
 			say("Why", why, math.max(UiStyle.MinText, fits), 0, BOTTOM, 0)
@@ -1002,7 +1012,7 @@ local function drawGoal(
 
 	-- On the smallest phones the three numbers shrink until they fit side by side.
 	local earned = AwardRules.brainCells(reward)
-	local xpText, cellsText, farText = `+{reward.xp} XP`, `+{earned}`, "0000 XP to go"
+	local xpText, cellsText, farText = WORDS.xp:format(reward.xp), WORDS.cells:format(earned), WORDS.toGo:format(3333)
 	local room = edge - 45 * u -- the brain and what is clear round it
 	local paidEm, farEm = AwardsLayout.em(xpText) + AwardsLayout.em(cellsText), AwardsLayout.em(farText)
 	local share = math.min(1, room / ((21 * paidEm + 16 * farEm) * u))
@@ -1020,8 +1030,8 @@ local function drawGoal(
 	local toGo = say("ToGo", farText, farSize, edge, TOP, 1)
 
 	local small = math.floor(17 * u)
-	local level = say("Level", `Lv {reward.level}!`, small, 0, BOTTOM, 0)
-	local nextLevel = say("NextLevel", `Lv {reward.level + 1}`, small, edge, BOTTOM, 1)
+	local level = say("Level", WORDS.level:format(reward.level) .. "!", small, 0, BOTTOM, 0)
+	local nextLevel = say("NextLevel", WORDS.level:format(reward.level + 1), small, edge, BOTTOM, 1)
 	local track = plain("XpBar", strip, TRACK)
 	local from = level.Size.X.Offset + 5 * u
 	track.AnchorPoint = Vector2.new(0, 0.5)
@@ -1064,14 +1074,15 @@ local function drawGoal(
 		paid = t > AwardsMotion.DONE
 		local filled = AwardsMotion.xp(t, before, after, levelled)
 		fill.Size = UDim2.fromScale(filled, 1)
-		toGo.Text = `{if paid then what.toGo else math.round((1 - filled) * reward.xpToNext)} XP to go`
+		toGo.Text =
+			WORDS.toGo:format(if paid and what.toGo then what.toGo else math.round((1 - filled) * reward.xpToNext))
 		local shown = 0
 		for tick = 1, XP_TICKS do -- with the four notes it is heard with
 			if t >= AwardsMotion.XP + XP_STEP * (tick - 1) then
 				shown = tick
 			end
 		end
-		xp.Text = `+{math.floor(reward.xp * shown / XP_TICKS)} XP`
+		xp.Text = WORDS.xp:format(math.floor(reward.xp * shown / XP_TICKS))
 		xpSize.Scale = 1
 			+ (if shown > 0 then 0.12 * AwardsMotion.flash(t, AwardsMotion.XP + XP_STEP * (shown - 1)) else 0)
 		local now = reward.level
@@ -1084,11 +1095,11 @@ local function drawGoal(
 				now -= reward.levelsGained
 			end
 		end
-		level.Text = `Lv {now}{if levelled and t >= AwardsMotion.LEVEL then "!" else ""}`
-		nextLevel.Text = `Lv {now + 1}`
+		level.Text = WORDS.level:format(now) .. (if levelled and t >= AwardsMotion.LEVEL then "!" else "")
+		nextLevel.Text = WORDS.level:format(now + 1)
 		local landed = math.clamp((t - AwardsMotion.BRAIN) // BRAIN_STEP, 0, BRAINS - 1)
 		brainSize.Scale = 1 + 0.22 * AwardsMotion.flash(t, AwardsMotion.BRAIN + BRAIN_STEP * landed)
-		brainCells.Text = `+{AwardsMotion.count(t, AwardsMotion.BRAIN, earned)}`
+		brainCells.Text = WORDS.cells:format(AwardsMotion.count(t, AwardsMotion.BRAIN, earned))
 	end)
 end
 
@@ -1099,7 +1110,7 @@ local function drawPack(scene: Scene, button: TextButton, badge: string, from: n
 	local pack = barArt("Pack", face, PACK_ART, 62 * u)
 	local home = UDim2.new(0, 28 * u, 0.5, -5 * u)
 	local size = math.floor(18 * u)
-	local label = words("Words", face, "OPEN\nPACK", size)
+	local label = words("Words", face, WORDS.pack, size)
 	label.Position = UDim2.fromOffset(50 * u, 0)
 	label.Size = UDim2.new(1, -54 * u, 1, 0)
 	local count = plain("Badge", face, Colors.Danger)
@@ -1124,7 +1135,7 @@ local function drawPlay(button: TextButton, joined: boolean, u: number)
 	local w, face = button.Size.X.Offset, button:FindFirstChild("Face") :: Frame
 	clear(face)
 	button.BackgroundColor3 = if joined then JOINED else Colors.Action
-	local text = if joined then "YOU'RE IN!" else "PLAY AGAIN"
+	local text = if joined then WORDS.joined else WORDS.again
 	local em, across = AwardsLayout.em(text), 1.3 -- the sign takes this much of the text's size
 	local size = math.floor(math.min((if joined then 25 else 22) * u, (w - 12 * u) / (em + across)))
 	local left, y = (w - (em + across) * size) / 2, if joined then 0 else -7 * u
@@ -1136,7 +1147,7 @@ local function drawPlay(button: TextButton, joined: boolean, u: number)
 	label.Size = UDim2.fromOffset(math.ceil(em * size), 1.2 * size)
 	dark(label)
 	if not joined then
-		local under = words("Under", face, "Joining automatically", math.floor(14 * u))
+		local under = words("Under", face, WORDS.joining, math.floor(14 * u))
 		under.AnchorPoint = CENTRE
 		under.Position = UDim2.new(0.5, 0, 0.5, 11 * u)
 		under.Size = UDim2.new(1, 0, 0, 17 * u)
