@@ -240,7 +240,9 @@ describe("AwardRules.xpFraction", function()
 		reward.xp = 900 -- more than a whole level
 		expect(AwardRules.xpFractionBefore(reward)).toBe(0)
 	end)
+end)
 
+describe("AwardRules.brainCells", function()
 	it("counts the streak bonus into the match's Brain Cells, as the server paid it", function()
 		local reward: AwardRules.Reward = {
 			xp = 100,
