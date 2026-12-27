@@ -379,4 +379,40 @@ describe("AwardsLayout.fit", function()
 			expect(overlap(l.continue, l.rewards)).toBe(false)
 		end
 	end)
+
+	it("keeps every button of the bar big enough for a thumb, on the bar and clear of the rest", function()
+		for _, safe in SCREENS do
+			local floor = AwardsLayout.fit(safe, LONG, nil).floor
+			for _, waits in { true, false } do
+				local bar = AwardsLayout.bar(safe, floor, waits)
+				local buttons = { bar.play }
+				if waits then
+					table.insert(buttons, assert(bar.pack, "a pack waits"))
+					expect(overlap(buttons[1], buttons[2])).toBe(false)
+				else
+					expect(bar.pack).toBeNil()
+				end
+				for _, button in buttons do
+					expect(math.min(button.Width, button.Height)).toBeGreaterThanOrEqual(UiStyle.MinTouch)
+					expect(button.Min.Y).toBeGreaterThanOrEqual(floor)
+					expect(inside(button, safe)).toBe(true)
+					expect(overlap(button, bar.goal)).toBe(false)
+				end
+				expect(bar.goal.Min.Y).toBeGreaterThanOrEqual(floor)
+				expect(inside(bar.goal, safe)).toBe(true)
+				expect(bar.goal.Width).toBeGreaterThanOrEqual(300) -- what "+70 XP", "+35" and "130 XP to go" need
+			end
+		end
+	end)
+
+	it("makes PLAY AGAIN the bigger of the two buttons, and gives the goal the pack's room when none waits", function()
+		for _, safe in SCREENS do
+			local floor = AwardsLayout.fit(safe, LONG, nil).floor
+			local full, free = AwardsLayout.bar(safe, floor, true), AwardsLayout.bar(safe, floor, false)
+			local pack = assert(full.pack, "a pack waits")
+			expect(full.play.Width).toBeGreaterThan(1.3 * pack.Width)
+			expect(free.goal.Width).toBeGreaterThanOrEqual(full.goal.Width + pack.Width)
+			expect(free.play).toEqual(full.play) -- it stands still when a pack comes or goes
+		end
+	end)
 end)
