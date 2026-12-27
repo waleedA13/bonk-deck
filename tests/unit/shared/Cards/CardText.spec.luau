@@ -242,6 +242,22 @@ describe("CardText far damage cards (#310)", function()
 	end)
 end)
 
+describe("CardText bounce cards (#206)", function()
+	local bouncy = card("Bouncy", "Based", "Upgrade", { { kind = "bounce", wallBounces = 1 } })
+
+	it("starts with the number of walls", function()
+		expect(CardText.effectLine(bouncy)).toBe("+1 wall bounce for your shots")
+		expect(CardText.effectLine(bouncy, 2)).toBe("+1 wall bounce for your shots")
+		local double = card("Double", "Based", "Upgrade", { { kind = "bounce", wallBounces = 2 } })
+		expect(CardText.effectLine(double)).toBe("+2 wall bounces for your shots")
+	end)
+
+	it("says a 3rd copy adds nothing, never at half value", function()
+		expect(CardText.effectLine(bouncy, 3)).toBe("No extra effect from another copy")
+		expect(CardText.isHalfValue(bouncy, 3)).toBe(false)
+	end)
+end)
+
 describe("CardText.farLine (#310)", function()
 	it("says how weak a gun gets far away and from where, and nothing for one that never does", function()
 		expect(CardText.farLine("StarterPistol")).toBe("40% damage past 80 studs")
