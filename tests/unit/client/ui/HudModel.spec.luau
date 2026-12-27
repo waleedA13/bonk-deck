@@ -9,6 +9,7 @@ local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local Cards = require(ReplicatedStorage.Shared.Cards)
 local CardText = require(ReplicatedStorage.Shared.Cards.CardText)
 local HudModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.HudModel)
+local TouchLayout = require(StarterPlayer.StarterPlayerScripts.Client.Input.TouchLayout)
 local CurseModel = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CurseModel)
 
 local describe = JestGlobals.describe
@@ -158,6 +159,30 @@ describe("HudModel.vitalsWidth", function()
 	end)
 end)
 
+describe("HudModel with hands on (#109)", function()
+	it("shortens the bar on a computer, where the hand sits beside it, and keeps a phone's", function()
+		for _, screen in { Vector2.new(1920, 1022), Vector2.new(1280, 662) } do
+			expect(HudModel.vitalsWidth(screen, true)).toBe(HudModel.HANDS_VITALS)
+		end
+		for _, screen in { Vector2.new(568, 262), Vector2.new(705, 280) } do
+			expect(HudModel.vitalsWidth(screen, true)).toBe(HudModel.vitalsWidth(screen))
+		end
+	end)
+
+	it("fits every card you can play in a round left of the round timer", function()
+		expect(HudModel.PLAYED_MAX).toBe(Config.Hands.MaxCards + 1) -- a full hand and the character card
+		for _, screen in
+			{ Vector2.new(568, 262), Vector2.new(705, 280), Vector2.new(1024, 710), Vector2.new(1920, 1022) }
+		do
+			local card, step = HudModel.playedRow(screen)
+			local right = HudModel.Sizes.Margin + step * (HudModel.PLAYED_MAX - 1) + card.X
+			local timer = screen.X / HudModel.scale(screen) / 2 - HudModel.Sizes.Pill.X / 2
+			expect(`{screen.X} {right < timer}`).toBe(`{screen.X} true`)
+			expect(`{screen.X} {step >= card.X / 2}`).toBe(`{screen.X} true`) -- half of each picture shows
+		end
+	end)
+end)
+
 describe("HudModel.wins", function()
 	it("fills one pip per round win, up to the wins needed", function()
 		expect(HudModel.wins(0)).toEqual({ false, false, false })
@@ -214,6 +239,69 @@ describe("HudModel.scale", function()
 		local phone = Vector2.new(667, 375)
 		local drawn = (HudModel.Sizes.Margin + HudModel.Sizes.Vitals.X) * HudModel.scale(phone)
 		expect(drawn <= phone.X / 2).toBe(true)
+	end)
+end)
+
+describe("HudModel.popBox", function()
+	-- Safe areas under Roblox's top bar: the smallest phone, the Galaxy A06, two common phones, a tablet and PC.
+	local SAFE = {
+		Vector2.new(568, 262),
+		Vector2.new(705, 280),
+		Vector2.new(667, 317),
+		Vector2.new(748, 332),
+		Vector2.new(1024, 710),
+		Vector2.new(1280, 662),
+		Vector2.new(1920, 1022),
+	}
+
+	it("sits beside the crosshair, level with it, where there is room under the round timer", function()
+		local safe = Vector2.new(1280, 662)
+		local s = HudModel.scale(safe)
+		local box = HudModel.popBox(safe)
+		expect(box.Min.X).toBeCloseTo(safe.X / 2 + HudModel.Sizes.PopGap * s, 3)
+		expect((box.Min.Y + box.Max.Y) / 2).toBeCloseTo(safe.Y / 2, 3)
+		expect(box.Width).toBeCloseTo(HudModel.Sizes.Pop.X * s, 3)
+	end)
+
+	it("never covers the round timer, the gear, the weapon strip or the middle of the screen", function()
+		for _, safe in SAFE do
+			local s = HudModel.scale(safe)
+			local box = HudModel.popBox(safe)
+			local timerRight = safe.X / 2 + HudModel.Sizes.Pill.X / 2 * s
+			local timerBottom = (HudModel.Sizes.Margin + HudModel.Sizes.Pill.Y) * s
+			expect(box.Min.X >= timerRight or box.Min.Y >= timerBottom).toBe(true)
+			expect(box.Min.X).toBeGreaterThan(safe.X / 2)
+			expect(box.Min.Y).toBeGreaterThanOrEqual(0)
+			expect(box.Max.Y).toBeLessThan(safe.Y - (HudModel.Sizes.Margin + 92) * s) -- 92: WeaponBar.SIZE.Y
+			local gear = TouchLayout.compute(safe, { left = 0, top = 0, right = 0, bottom = 0 }).Settings
+			expect(box.Max.X).toBeLessThan(gear.center.X - gear.size / 2)
+		end
+	end)
+
+	it("stays clear of the touch buttons, but for DODGE's and the aim button's rim on the smallest phone", function()
+		for _, safe in SAFE do
+			local box = HudModel.popBox(safe)
+			local buttons = TouchLayout.compute(safe, { left = 0, top = 0, right = 0, bottom = 0 })
+			for _, id in TouchLayout.BUTTONS do
+				local b = buttons[id]
+				local under = box.Max.Y - (b.center.Y - b.size / 2)
+				if under > 0 and box.Max.X - (b.center.X - b.size / 2) > 0.01 then
+					expect(id == "Dodge" or id == "Aim").toBe(true)
+					expect(safe.X).toBe(568)
+					expect(under).toBeLessThanOrEqual(6)
+				end
+			end
+		end
+	end)
+
+	it("keeps the card tall enough for the phone minimum and wide enough for its effect line", function()
+		for _, safe in SAFE do
+			local box = HudModel.popBox(safe)
+			-- every text box on the card is at least a tenth of its height (UiKit.card)
+			expect(box.Height / 10).toBeGreaterThan(UiStyle.MinText)
+			-- "+20% move speed" is 99 px wide at 14 px (measured), in a box 0.92 of the card's width
+			expect(box.Width * 0.92).toBeGreaterThan(100)
+		end
 	end)
 end)
 
@@ -349,6 +437,20 @@ describe("HudModel hand rules", function()
 		for i = 2, #slots do
 			expect(slots[i].x > slots[i - 1].x).toBe(true) -- still readable as separate cards
 		end
+	end)
+end)
+
+describe("HudModel.matchCount", function()
+	-- #135: the server's match starts on the players who pressed PLAY, so the count on screen must be the same ones
+	it("counts the players who pressed PLAY, not the ones in the main menu", function()
+		local function player(inMatch: boolean?): Instance
+			local stand = Instance.new("Folder")
+			stand:SetAttribute("InMatch", inMatch)
+			return stand
+		end
+		expect(HudModel.matchCount({ player(true), player(false), player(nil) })).toBe(1)
+		expect(HudModel.matchCount({ player(true), player(true) })).toBe(2)
+		expect(HudModel.matchCount({})).toBe(0)
 	end)
 end)
 
