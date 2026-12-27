@@ -23,6 +23,19 @@ local function filled(capacity: number, count: number): PositionHistory.Ring
 	return ring
 end
 
+describe("PositionHistory.oldest", function()
+	it("is the oldest position still kept, also after the buffer went round", function()
+		local ring = PositionHistory.new(3)
+		expect(PositionHistory.oldest(ring)).toBe(nil)
+		PositionHistory.push(ring, 1, Vector3.new(1, 0, 0))
+		expect(PositionHistory.oldest(ring)).toBe(Vector3.new(1, 0, 0))
+		for t = 2, 5 do
+			PositionHistory.push(ring, t, Vector3.new(t, 0, 0))
+		end
+		expect(PositionHistory.oldest(ring)).toBe(Vector3.new(3, 0, 0))
+	end)
+end)
+
 describe("PositionHistory.at", function()
 	it("interpolates between samples", function()
 		expect(near(PositionHistory.at(filled(8, 4), 11.5), Vector3.new(1.5, 0, 0))).toBe(true)

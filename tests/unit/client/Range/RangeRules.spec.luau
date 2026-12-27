@@ -27,19 +27,36 @@ describe("RangeRules.rayDistance", function()
 	end)
 end)
 
-describe("RangeRules.arrivalSeconds", function()
-	it("gives the flight time to the point on the shot nearest the target", function()
-		local origin, forward = Vector3.zero, -Vector3.zAxis
-		expect(RangeRules.arrivalSeconds(origin, forward, Vector3.new(3, 0, -60), 120)).toBeCloseTo(0.5)
+describe("RangeRules.nearest", function()
+	local origin, forward = Vector3.zero, -Vector3.zAxis
+	local function spot(x: number, z: number): RangeRules.Spot
+		return { centre = Vector3.new(x, 0, z), radius = 1 }
+	end
+
+	it("gives the nearest target on the line and how far along the shot it is", function()
+		local index, distance = RangeRules.nearest(origin, forward, { spot(0, -40), spot(0.5, -20), spot(9, -5) })
+		expect(index).toBe(2)
+		expect(distance).toBeCloseTo(20)
 	end)
 
-	it("never schedules a target behind the shooter, past range, or with no speed", function()
-		local origin, forward = Vector3.zero, -Vector3.zAxis
-		expect(RangeRules.arrivalSeconds(origin, forward, Vector3.new(0, 0, 10), 120)).toBe(nil)
-		expect(RangeRules.arrivalSeconds(origin, forward, Vector3.new(0, 0, -(RangeRules.HIT_RANGE + 1)), 120)).toBe(
-			nil
-		)
-		expect(RangeRules.arrivalSeconds(origin, forward, Vector3.new(0, 0, -10), 0)).toBe(nil)
+	it("judges a target where it stands when the shot is fired, however far away (#309)", function()
+		local strafer = { spot(0, -100) }
+		expect((RangeRules.nearest(origin, forward, strafer))).toBe(1)
+		strafer[1].centre += Vector3.new(3, 0, 0) -- a step to the side
+		expect((RangeRules.nearest(origin, forward, strafer))).toBe(nil)
+		expect((RangeRules.nearest(origin, strafer[1].centre, strafer))).toBe(1)
+	end)
+
+	it("skips a target behind a wall, but not one whose front sticks out of it", function()
+		local spots = { spot(0, -20), spot(0, -40) }
+		expect((RangeRules.nearest(origin, forward, spots, 10))).toBe(nil)
+		expect((RangeRules.nearest(origin, forward, spots, 19.5))).toBe(1)
+		expect((RangeRules.nearest(origin, forward, { spot(0, -40) }, 30))).toBe(nil)
+	end)
+
+	it("finds nothing off the line, past the range or with no targets", function()
+		expect((RangeRules.nearest(origin, forward, { spot(2, -10), spot(0, -(RangeRules.HIT_RANGE + 1)) }))).toBe(nil)
+		expect((RangeRules.nearest(origin, forward, {}))).toBe(nil)
 	end)
 end)
 

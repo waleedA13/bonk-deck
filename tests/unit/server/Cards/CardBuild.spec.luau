@@ -247,6 +247,24 @@ describe("underdog handler (#205)", function()
 	end)
 end)
 
+describe("farDamage handler (#310)", function()
+	local ROCKET = upgrade("Rocket", { { kind = "farDamage", bonus = 0.45, beyond = 70 } })
+
+	it("is x1 with no card, and up to and at the card's distance", function()
+		expect(CardBuild.farDamageMultiplier(CardBuild.new({}), 200)).toBe(1)
+		for _, studs in { 0, 30, 70 } do
+			expect(CardBuild.farDamageMultiplier(CardBuild.new({ ROCKET }), studs)).toBe(1)
+		end
+	end)
+
+	it("counts past it, adds up copies with the soft cap, and grows with the level", function()
+		expect(CardBuild.farDamageMultiplier(CardBuild.new({ ROCKET }), 70.01)).toBeCloseTo(1.45, 6)
+		expect(CardBuild.farDamageMultiplier(CardBuild.new(copies(ROCKET, 2)), 120)).toBeCloseTo(1.9, 6)
+		expect(CardBuild.farDamageMultiplier(CardBuild.new(copies(ROCKET, 3)), 120)).toBeCloseTo(2.125, 6)
+		expect(CardBuild.farDamageMultiplier(CardBuild.new({ ROCKET }, { Rocket = 5 }), 120)).toBeCloseTo(1.486, 6)
+	end)
+end)
+
 describe("glide handler (#205)", function()
 	local FEATHER = upgrade("Feather", { { kind = "glide", fallSpeedCut = 0.75 } })
 

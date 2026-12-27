@@ -42,7 +42,6 @@ local THINK_EVERY = 1 / BotConfig.ThinkHz
 local FILL_EVERY = 0.5 -- seconds between fill checks
 local COVER_SECONDS = 2.5 -- how long a bot hides once in cover
 local COVER_COOLDOWN = 6 -- before it hides again
-local HISTORY = 8 -- position samples kept per combatant for tracking lag
 local FACING_DOT = math.cos(math.rad(3)) -- turn the facing only when it is off by more than this
 -- studs/s across the floor: far above any walk speed a card gives; up, 1.5 times this (Moon Shoes jumps reach
 -- about 63). Only a shove or a fling gets past it.
@@ -106,7 +105,8 @@ local nextId = BotConfig.FirstId
 local graph: BotNav.Graph? = nil
 local graphRead = false
 local rng = Random.new()
-local histories: { [number]: PositionHistory.Ring } = {}
+-- Where each target's body was lately. A new body starts a new one: the old body's spots are somewhere else on the map.
+local histories: { [number]: { body: Model, ring: PositionHistory.Ring } } = {}
 local targets: { Target } = {}
 local targetsAt = -math.huge
 local waitingSince: number? = nil
@@ -480,6 +480,7 @@ local function draft(snap: RoundService.Snapshot)
 end
 
 local function onPhase(phase: string, snap: RoundService.Snapshot)
+	table.clear(histories)
 	for _, bot in bots do
 		resetMind(bot)
 		if phase == "Intermission" then
@@ -519,9 +520,12 @@ local function refreshTargets(t: number)
 		local humanoid = model and model:FindFirstChildOfClass("Humanoid")
 		if model and inRound and root and root:IsA("BasePart") and humanoid and humanoid.Health > 0 then
 			seen[id] = true
-			local ring = histories[id] or PositionHistory.new(HISTORY)
-			histories[id] = ring
-			PositionHistory.push(ring, t, root.Position)
+			local kept = histories[id]
+			local history = if kept and kept.body == model
+				then kept
+				else { body = model, ring = PositionHistory.new(AIM.HistorySamples) }
+			histories[id] = history
+			PositionHistory.push(history.ring, t, root.Position)
 			table.insert(targets, { id = id, position = root.Position })
 		end
 	end
@@ -583,10 +587,12 @@ local function shoot(bot: Bot, root: BasePart, target: Target, t: number)
 	if typeof(reloadEndsAt) == "number" and reloadEndsAt > t then
 		return
 	end
-	local ring = histories[target.id]
-	local seenAt = (ring and PositionHistory.at(ring, t - AIM.TrackingLagSeconds)) or target.position
+	local history = histories[target.id]
 	local origin = root.Position + CHEST
-	local held = WeaponConfig.Weapons[bot.attributes.Weapon]
+	local weaponId = bot.attributes.Weapon
+	local lag = BotAim.trackingLag(weaponId, (target.position - origin).Magnitude)
+	local seenAt = BotAim.seenAt(history and history.ring, t, lag, target.position)
+	local held = WeaponConfig.Weapons[weaponId]
 	local radius = if held then held.projectileRadius else SHOT_RADIUS
 	local aimAt = BotAim.aimPoint(
 		origin,

@@ -1,36 +1,34 @@
 --!strict
--- PLACEHOLDER projectile visuals (#4): a plain ball that follows the shot's closed-form path (shared ProjectileMath)
--- and stops at the first wall or character it meets. Purely cosmetic: hits are decided on the server.
+-- PLACEHOLDER projectile visuals (#4): a plain ball that flies from the muzzle to where the shot ended, in
+-- FLIGHT_SECONDS however far that is, because the shot has landed already (#309). Purely cosmetic: hits are decided on the
+-- server. #311 replaces it with a trail.
 -- The starter pistol's shot is its foam dart with a short ribbon instead (#178, PistolFx.dart).
 -- The real chicken (model #8, VFX and sound #7) replaces the ball; feel hooks hit feedback to HitLanded and Knockout.
 
 local GuiService = game:GetService("GuiService")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
-local ProjectileMath = require(ReplicatedStorage.Shared.Weapons.ProjectileMath)
 local PistolFx = require(script.Parent.Parent.vfx.PistolFx)
 
 local ShotVisuals = {}
 
+-- How long the drawn shot takes to its end.
+ShotVisuals.FLIGHT_SECONDS = 0.1
+
 export type Spawn = {
 	origin: Vector3,
-	velocity: Vector3,
-	gravity: number,
-	maxRange: number,
-	startedAt: number, -- server time (workspace:GetServerTimeNow())
-	ignore: { Instance }, -- the shooter's character
+	endPosition: Vector3,
+	muzzle: Vector3?, -- your own shot: the drawn gun's muzzle. The dart starts there, so its back end doesn't cover the
+	-- target (#178); a ball that near the camera would fill the screen, so it keeps the origin
 	size: number, -- the ball's diameter in studs (#12: each weapon's projectile size, bigger for a boosted shot)
 	weaponId: string?, -- the pistol's shot is a dart; anything else is the ball
 }
 
 type Visual = {
 	part: BasePart,
-	spawn: Spawn,
-	endsAt: number,
-	lastPosition: Vector3,
-	travel: Vector3,
-	params: RaycastParams,
+	from: Vector3,
+	to: Vector3,
+	age: number, -- seconds since it was drawn
 }
 
 local MAX_VISUALS = 64 -- oldest is dropped past this, so a flood of shots can't pile up parts
@@ -58,19 +56,15 @@ local function remove(index: number)
 	end
 end
 
-local function update()
-	local now = workspace:GetServerTimeNow()
+-- Moves every drawn shot on by `dt` seconds and removes those at their end. Called every frame while there are any.
+function ShotVisuals.update(dt: number)
 	for i = #live, 1, -1 do
 		local visual = live[i]
-		local s = visual.spawn
-		local t = math.min(now, visual.endsAt)
-		local position = ProjectileMath.positionAt(s.origin, s.velocity, s.gravity, t - s.startedAt)
-		local hit = workspace:Raycast(visual.lastPosition, position - visual.lastPosition, visual.params)
-		if hit or now >= visual.endsAt then
+		visual.age += dt
+		if visual.age >= ShotVisuals.FLIGHT_SECONDS then
 			remove(i)
 		else
-			visual.part.CFrame = CFrame.lookAlong(position, visual.travel)
-			visual.lastPosition = position
+			visual.part.Position = visual.from:Lerp(visual.to, visual.age / ShotVisuals.FLIGHT_SECONDS)
 		end
 	end
 	if #live == 0 and connection then
@@ -94,35 +88,24 @@ local function ball(size: number): BasePart
 	return part
 end
 
--- Draws one shot. A shot that started in the past (another player's, seen late) is fast-forwarded to now.
+-- Draws one shot, from now on: a shot seen late still flies its whole way.
 function ShotVisuals.spawn(s: Spawn)
+	local isDart = PistolFx.isPistol(s.weaponId)
+	local from = if isDart and s.muzzle then s.muzzle else s.origin
+	local path = s.endPosition - from
+	if path.Magnitude <= 0 then
+		return
+	end
 	if #live >= MAX_VISUALS then
 		remove(1)
 	end
-	local speed = s.velocity.Magnitude
-	if speed <= 0 then
-		return
-	end
-	local container = visualsFolder()
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = { container, table.unpack(s.ignore) }
-	params.RespectCanCollide = true
+	local part = if isDart then PistolFx.dart(GuiService.ReducedMotionEnabled) else ball(s.size)
+	part.CFrame = CFrame.lookAlong(from, path.Unit)
+	part.Parent = visualsFolder()
 
-	local part = if PistolFx.isPistol(s.weaponId) then PistolFx.dart(GuiService.ReducedMotionEnabled) else ball(s.size)
-	part.CFrame = CFrame.lookAlong(s.origin, s.velocity.Unit)
-	part.Parent = container
-
-	table.insert(live, {
-		part = part,
-		spawn = s,
-		endsAt = s.startedAt + s.maxRange / speed,
-		lastPosition = s.origin,
-		travel = s.velocity.Unit,
-		params = params,
-	})
+	table.insert(live, { part = part, from = from, to = s.endPosition, age = 0 })
 	if not connection and RunService:IsClient() then -- CI runs the specs on a server, which has no RenderStepped
-		connection = RunService.RenderStepped:Connect(update)
+		connection = RunService.RenderStepped:Connect(ShotVisuals.update)
 	end
 end
 
