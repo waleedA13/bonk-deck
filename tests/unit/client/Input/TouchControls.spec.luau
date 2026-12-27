@@ -116,7 +116,7 @@ describe("TouchControls.showCharges", function()
 		local button = TouchControls.roundButton("Dodge", folder, "DODGE", Color3.new(0, 1, 0))
 		local face = button:FindFirstChild("Face") :: Frame
 		TouchControls.showCharges(button, player)
-		expect(button:FindFirstChild("DodgePips")).never.toBeNil()
+		expect(face:FindFirstChild("DodgePips")).never.toBeNil()
 		expect(face.BackgroundTransparency).toBe(0) -- before the server has said anything
 		player:SetAttribute("DodgeCharges", 0)
 		task.wait()

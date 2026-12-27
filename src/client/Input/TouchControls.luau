@@ -291,13 +291,12 @@ function TouchControls.aimFace(button: TextButton): (zoomed: boolean) -> ()
 	end
 end
 
--- The dodge charges you have left on the DODGE button's lower rim. With none left the face lets its dark lip through.
+-- The dodge charges you have left, under the word on the DODGE button. With none left the face lets its dark lip through.
 function TouchControls.showCharges(button: TextButton, player: Instance)
-	local pips = DodgePips.new(button, player)
-	pips.AnchorPoint = Vector2.new(0.5, 0.5)
-	pips.Position = UDim2.new(0.5, 0, 1, -LIP)
-	pips.ZIndex = 2 -- over the face
 	local face = button:FindFirstChild("Face") :: Frame
+	local pips = DodgePips.new(face, player) -- on the face, so they sink with it
+	pips.AnchorPoint = Vector2.new(0.5, 0.5)
+	pips.Position = UDim2.fromScale(0.5, 0.8) -- under the word; the button's art leaves this place free
 	local function dim()
 		face.BackgroundTransparency = if player:GetAttribute("DodgeCharges") == 0 then SPENT else 0
 	end
