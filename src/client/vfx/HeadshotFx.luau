@@ -194,10 +194,12 @@ local S, D = Enum.EasingStyle, Enum.EasingDirection
 -- Where the number stands: how many px right of the head's middle it starts, and how many text heights below that middle
 -- it settles. `head`: the head's width and `reach`: the longest spark's, in px. `wide`: the sparks fly out to the sides
 -- (short screens). It starts past them there, under the player row and over the held gun.
+-- shortcut: the sparks stay where the head was and the number follows it, so on a target running to your left they can
+-- still cross for a few frames. Let the sparks follow the head if that shows.
 function HeadshotFx.numberSpot(head: number, reach: number, wide: boolean): (number, number)
 	local edge = math.max(head / 2, 26)
 	if wide then
-		return math.max(edge, 0.9 * reach) + 8, 0.4
+		return math.max(edge, reach) + 8, 0.4
 	end
 	return edge + 8, 0
 end
