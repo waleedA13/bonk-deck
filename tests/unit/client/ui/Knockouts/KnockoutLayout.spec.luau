@@ -35,12 +35,16 @@ describe("KnockoutLayout.popUp", function()
 			local scale = HudModel.scale(safe)
 			local strip = (92 + HudModel.Sizes.Margin) * scale -- the weapon slots and the room above them
 			expect(box.position.Y + box.size.Y).toBeLessThan(safe.Y - strip)
-			-- the ammo count stands higher, right of it: two slots, less its place and two digits (#304)
-			local slots = WeaponBarModel.HELD_SLOT.X
-				+ WeaponBarModel.gap(Enum.PreferredInput.Touch)
-				+ WeaponBarModel.SLOT.X
-			local count = WeaponBarModel.TOUCH_LEFT * safe.X + (slots - 30 - 56) * scale
-			expect(box.position.X + box.size.X).toBeLessThan(count)
+		end
+	end)
+
+	it("ends before the reload box, also with a notch on one side (#347)", function()
+		for _, safe in PHONES do
+			local reload = WeaponBarModel.reloadLeft(safe.X, HudModel.scale(safe))
+			for _, notch in { -47, 0, 47 } do
+				local box = KnockoutLayout.popUp(safe, (safe.X + notch) / 2)
+				expect(box.position.X + box.size.X).toBeLessThan(reload)
+			end
 		end
 	end)
 
