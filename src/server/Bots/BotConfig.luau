@@ -7,7 +7,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 
 return table.freeze({
 	MaxPlayers = Config.Match.MaxPlayers, -- bots fill a server up to this many players
-	FillAfterSeconds = 30, -- a player alone in the lobby waits this long before bots fill the empty slots
+	FillAfterSeconds = 5, -- a player alone waits at most this long for bots, time in the menu included (#330)
 	-- Bot combatant ids count down from here. Real UserIds are positive and Studio's test players are -1 to -8,
 	-- so these never clash with a player.
 	FirstId = -1001,

@@ -8,9 +8,28 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local Types = require(ReplicatedStorage.Shared.Types)
+
+local jest = JestGlobals.jest
+
+-- What every client is sent for a hit: a spec has no client to receive HitLanded, so this one keeps the payloads. Every
+-- other remote is the real one. It has to be set before CombatService is required.
+local landed: { Types.HitLandedPayload } = {}
+jest.mock(ReplicatedStorage.Shared.Remotes, function()
+	local remotes = table.clone(jest.requireActual(ReplicatedStorage.Shared.Remotes))
+	remotes.HitLanded = {
+		FireAllClients = function(_self, payload: Types.HitLandedPayload)
+			table.insert(landed, payload)
+		end,
+	}
+	return table.freeze(remotes)
+end)
+
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
+local AimedCurses = require(ServerScriptService.Server.Combat.AimedCurses)
 local CombatConfig = require(ServerScriptService.Server.Combat.CombatConfig)
 local CombatService = require(ServerScriptService.Server.Combat.CombatService)
+local DodgeCount = require(ServerScriptService.Server.Combat.DodgeCount)
 local DataRuntime = require(ServerScriptService.Server.Data.DataRuntime)
 local CardBuild = require(ServerScriptService.Server.Cards.CardBuild)
 local Cards = require(ReplicatedStorage.Shared.Cards)
@@ -158,8 +177,11 @@ end
 afterEach(function()
 	DataRuntime.reset()
 	LeaderCurses.reset()
+	AimedCurses.reset()
 	BananaPeels.clear()
 	MatchStats.matchStarted()
+	DodgeCount.reset()
+	CombatService.setPlayersLeft(nil)
 	CombatService.setAllHeld(false)
 	if #terrainBlocks > 0 then
 		for _, filled in terrainBlocks do
@@ -176,6 +198,7 @@ afterEach(function()
 		model:Destroy()
 	end
 	table.clear(models)
+	table.clear(landed)
 end)
 
 describe("CombatService.request", function()
@@ -876,11 +899,18 @@ end)
 
 describe("CombatService and the #21 activity hooks", function()
 	-- Wires DataRuntime with a real activity counter; the service and analytics are not used by these hooks.
-	local function wireActivity(): MatchActivity.MatchActivity
+	-- `knockouts` lists each player combat credited with one (#331).
+	local function wireActivity(): (MatchActivity.MatchActivity, { any })
 		local activity = MatchActivity.new()
-		local analytics = { shotAccepted = function(_self, _player) end }
+		local knockouts = {}
+		local analytics = {
+			shotAccepted = function(_self, _player) end,
+			knockout = function(_self, player)
+				table.insert(knockouts, player)
+			end,
+		}
 		DataRuntime.use({} :: any, analytics :: any, activity)
-		return activity
+		return activity, knockouts
 	end
 
 	it("reports each accepted shot and the damage it applied, and nothing for a rejected shot", function()
@@ -911,6 +941,42 @@ describe("CombatService and the #21 activity hooks", function()
 
 		expect(activity:get(shooter).damage).toBe(5)
 	end)
+
+	it("reports a knockout to whoever landed it, once, and not a hit that leaves health (#331)", function()
+		local _, knockouts = wireActivity()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local _, target = combatant("Target", Vector3.new(0, 0, -30), t)
+		humanoidOf(target).Health = STARTER.Damage + 1
+
+		CombatService.request(shooter, fire(1, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), t), t)
+		CombatService.step(t + 1)
+		expect(#knockouts).toBe(0)
+		local later = t + 1 + STARTER_INTERVAL
+		CombatService.sample(later)
+		CombatService.request(shooter, fire(2, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), later), later)
+		CombatService.step(later + 1)
+		expect(#knockouts).toBe(1)
+		expect(knockouts[1]).toBe(shooter)
+	end)
+
+	it(
+		"reports a map hazard's knockout for the player credited, never for hitting themselves or nobody (#331)",
+		function()
+			local _, knockouts = wireActivity()
+			local t = freshTime()
+			local stepper = combatant("Stepper", Vector3.zero, t)
+			local a = combatant("A", Vector3.new(0, 0, -30), t)
+			local b = combatant("B", Vector3.new(0, 0, -60), t)
+			CombatService.hazardHits("FoodLauncher", 1000, BASE, t + 1, {
+				{ victim = a.UserId, attacker = stepper.UserId },
+				{ victim = b.UserId, attacker = nil },
+				{ victim = stepper.UserId, attacker = stepper.UserId },
+			})
+			expect(#knockouts).toBe(1)
+			expect(knockouts[1]).toBe(stepper)
+		end
+	)
 end)
 
 -- #12 -----------------------------------------------------------------------------------------------------------
@@ -1466,6 +1532,124 @@ describe("CombatService: dodge charges and i-frames (#12)", function()
 	end)
 end)
 
+describe("CombatService: the count of dodges under fire (#205)", function()
+	-- What RoundService says is left in the round: 0 outside one.
+	local function round(left: number)
+		CombatService.setPlayersLeft(function()
+			return left
+		end)
+	end
+	-- A shooter and a dodger at `offset`, both in place for 1 s at the time returned (a shot looks 0.1 s back).
+	local function duel(offset: Vector3, ping: number?): (number, any, any, Model)
+		local start = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, start)
+		local dodger, model = combatant("Dodger", offset, start, ping)
+		CombatService.sample(start + 1)
+		return start + 1, shooter, dodger, model
+	end
+	local function shoot(shooter: any, shotId: number, now: number)
+		local shot = fire(shotId, Vector3.new(0, 0, -2), Vector3.new(0, 0, -1), now)
+		expect((CombatService.request(shooter, shot, now))).toBe(true)
+	end
+	local function counted(what: string): string?
+		return (string.match(DodgeCount.line(), what .. " (%d+ of %d+)"))
+	end
+
+	it("counts a dodge that a weapon shot met, with the dodger's ping", function()
+		round(2)
+		local t, shooter, dodger = duel(Vector3.new(0, 0, -30), 0.15)
+		shoot(shooter, 1, t)
+		expect((dodge(dodger, t + 0.05))).toBe(true)
+		CombatService.step(t + 1)
+		expect(counted("under fire:")).toBe("1 of 1")
+		expect(counted("ping")).toBe("1 of 1")
+		expect(counted("all dodges")).toBe("1 of 1")
+	end)
+
+	it("counts nothing outside a round, and no dodge the server refused", function()
+		local t, _, dodger = duel(Vector3.new(0, 0, -30))
+		expect((dodge(dodger, t))).toBe(true) -- the Practice Range: nobody says how many are left
+		round(0)
+		expect((dodge(dodger, t + DODGE.GapSeconds))).toBe(true)
+		round(2)
+		expect((dodge(dodger, t + 2 * DODGE.GapSeconds))).toBe(false) -- no charge left
+		expect(counted("all dodges")).toBe("0 of 0")
+		expect((dodge(dodger, t + DODGE.RechargeSeconds))).toBe(true)
+		expect(counted("all dodges")).toBe("0 of 1")
+	end)
+
+	it("looks where the server had the dodger when the shot was fired, not where they dodged", function()
+		round(2)
+		local t, shooter, dodger, model = duel(Vector3.new(16, 0, -30), 0.05)
+		expect((dodge(dodger, t))).toBe(true)
+		shoot(shooter, 1, t) -- passes 16 studs beside them
+		expect(counted("under fire:")).toBe("0 of 0")
+		moveTo(model, Vector3.new(0, 0, -30), t + 0.2) -- the dash took them into the line of fire
+		shoot(shooter, 2, t + STARTER_INTERVAL)
+		expect(counted("under fire:")).toBe("0 of 1")
+		expect(counted("ping")).toBe("0 of 0") -- 50 ms isn't lag
+	end)
+
+	it("doesn't count a shot that hit the dodger's cover, however close", function()
+		round(2)
+		wall(Vector3.new(0, 0, -27))
+		local t, shooter, dodger = duel(Vector3.new(0, 0, -30))
+		expect((dodge(dodger, t))).toBe(true)
+		shoot(shooter, 1, t)
+		expect(counted("under fire:")).toBe("0 of 0")
+	end)
+
+	it("doesn't count a shot that hit their cover at an angle, a bit past them", function()
+		round(2)
+		wall(Vector3.new(25, 0, -22))
+		local t, shooter, dodger = duel(Vector3.new(25, 0, -25))
+		expect((dodge(dodger, t))).toBe(true)
+		local slanted = fireAt(1, Vector3.zero, Vector3.new(30, 1.5, -21.5), t) -- closest to them before it lands
+		expect((CombatService.request(shooter, slanted, t))).toBe(true)
+		expect(counted("under fire:")).toBe("0 of 0")
+	end)
+
+	it("doesn't count a shot that flew past on the other side of a wall", function()
+		round(2)
+		block(Vector3.new(3, 0, -30), Vector3.new(1, 20, 20)) -- along the shot's path, 2.5 studs beside it
+		local t, shooter, dodger = duel(Vector3.new(6, 0, -30))
+		expect((dodge(dodger, t))).toBe(true)
+		shoot(shooter, 1, t)
+		expect(counted("under fire:")).toBe("0 of 0")
+	end)
+
+	it("counts a shot past someone in the open, whatever stands near the wall it ends at", function()
+		round(2)
+		wall(Vector3.new(0, 0, -60))
+		block(Vector3.new(2, 0, -40), Vector3.new(2, 20, 2)) -- a pillar behind them, between them and that end
+		local t, shooter, dodger = duel(Vector3.new(3, 0, -30))
+		expect((dodge(dodger, t))).toBe(true)
+		shoot(shooter, 1, t)
+		expect(counted("under fire:")).toBe("0 of 1")
+	end)
+
+	it("counts a shot that hit the floor in front of the dodger's feet", function()
+		round(2)
+		block(Vector3.new(0, -4, -15), Vector3.new(20, 1, 50))
+		local t, shooter, dodger = duel(Vector3.new(0, 0, -30))
+		expect((dodge(dodger, t))).toBe(true)
+		local low = fireAt(1, Vector3.zero, Vector3.new(0, -3.5, -30), t) -- aimed at their feet: ends 4 studs short
+		expect((CombatService.request(shooter, low, t))).toBe(true)
+		expect(counted("under fire:")).toBe("0 of 1")
+	end)
+
+	it("doesn't count a map hazard that a dodge took (#84)", function()
+		round(2)
+		local t, _, dodger = duel(Vector3.new(0, 0, -30))
+		expect((dodge(dodger, t))).toBe(true)
+		local outcomes = CombatService.hazardHits("FoodLauncher", 20, BASE, t + 0.1, {
+			{ victim = dodger.UserId, attacker = nil },
+		})
+		expect(outcomes[dodger.UserId]).toBe("Dodged")
+		expect(counted("all dodges")).toBe("0 of 1")
+	end)
+end)
+
 describe("CombatService: damage, shields, heals and knockouts (#12)", function()
 	it("gives a new character 100 HP, or more with Thicc Skin", function()
 		local t = freshTime()
@@ -1807,10 +1991,15 @@ describe("CombatService: Leader Curses (#16)", function()
 		return now
 	end
 
-	it("makes the Leader's next 2 reloads take twice as long, and the 3rd normal", function()
+	local function aimedCurse(player: any, now: number)
+		AimedCurses.land(player.UserId, Cards.get("ButterFingers") :: any, 1, now, now + 60)
+		CombatService.refreshHeld(player.UserId, now)
+	end
+
+	local function slowsTwoReloads(land: (player: any, now: number) -> ())
 		local t = freshTime()
 		local leader = combatant("Leader", Vector3.zero, t)
-		curse(leader, t)
+		land(leader, t)
 		expect(leader:GetAttribute("ReloadTime")).toBeCloseTo(SLOW_RELOAD, 6)
 
 		local now = t
@@ -1826,6 +2015,24 @@ describe("CombatService: Leader Curses (#16)", function()
 			CombatService.step(now)
 			expect(leader:GetAttribute("Ammo")).toBe(STARTER.MagSize)
 		end
+	end
+
+	it("makes the Leader's next 2 reloads take twice as long, and the 3rd normal", function()
+		slowsTwoReloads(curse)
+	end)
+
+	it("does the same for a player hit by a thrown Butter Fingers (#106)", function()
+		slowsTwoReloads(aimedCurse)
+	end)
+
+	it("spends a use of both when a player has one of each (#106)", function()
+		local t = freshTime()
+		local player = combatant("Both", Vector3.zero, t)
+		curse(player, t)
+		aimedCurse(player, t)
+		local now = emptyMagazine(player, t, 1)
+		expect(LeaderCurses.state(now).curses[1].usesLeft).toBe(1)
+		expect(AimedCurses.state(player.UserId, now).usesLeft).toBe(1)
 	end)
 
 	it("leaves everyone else's reloads alone", function()
@@ -1858,6 +2065,120 @@ describe("CombatService: Leader Curses (#16)", function()
 		LeaderCurses.clear()
 		CombatService.refreshHeld(leader.UserId, t + 1)
 		expect(leader:GetAttribute("ReloadTime")).toBe(STARTER.ReloadTime)
+	end)
+end)
+
+-- #106: may a card thrown now land? Checks come 1 s after the last sample unless a spec is about the time itself.
+describe("CombatService.throwCheck (#106)", function()
+	local RANGE = 120
+	local AHEAD = Vector3.new(0, 0, -30)
+
+	it("reaches a player in the open, up to the range", function()
+		local t = freshTime()
+		local thrower = combatant("Thrower", Vector3.zero, t)
+		local target, model = combatant("Target", Vector3.new(0, 0, -119), t)
+		expect(CombatService.throwCheck(thrower.UserId, target.UserId, RANGE, t + 1)).toBeNil()
+		moveTo(model, Vector3.new(0, 0, -121), t + 1)
+		expect(CombatService.throwCheck(thrower.UserId, target.UserId, RANGE, t + 2)).toBe("TooFar")
+	end)
+
+	it("fails through a wall", function()
+		local t = freshTime()
+		local thrower = combatant("Thrower", Vector3.zero, t)
+		local target = combatant("Target", AHEAD, t)
+		wall(Vector3.new(0, 0, -15))
+		expect(CombatService.throwCheck(thrower.UserId, target.UserId, RANGE, t + 1)).toBe("NoSight")
+	end)
+
+	it("reaches a player whose head shows over low cover, or whose body shows under a beam", function()
+		local t = freshTime()
+		local thrower = combatant("Thrower", Vector3.zero, t)
+		local target = combatant("Target", AHEAD, t)
+		block(Vector3.new(0, -2, -28), Vector3.new(20, 5, 1)) -- its top 0.5 above the root
+		expect(CombatService.throwCheck(thrower.UserId, target.UserId, RANGE, t + 1)).toBeNil()
+		block(Vector3.new(0, 3, -28), Vector3.new(20, 4, 1)) -- its bottom 1 above the root: with both, nothing shows
+		expect(CombatService.throwCheck(thrower.UserId, target.UserId, RANGE, t + 1)).toBe("NoSight")
+		models[#models - 1]:Destroy() -- the low cover
+		expect(CombatService.throwCheck(thrower.UserId, target.UserId, RANGE, t + 1)).toBeNil()
+	end)
+
+	it("fails when another fighter stands in between, until they are knocked out", function()
+		local t = freshTime()
+		local thrower = combatant("Thrower", Vector3.zero, t)
+		local target = combatant("Target", AHEAD, t)
+		local _, between = combatant("Between", Vector3.new(0, 0, -15), t)
+		expect(CombatService.throwCheck(thrower.UserId, target.UserId, RANGE, t + 1)).toBe("NoSight")
+		humanoidOf(between).Health = 0
+		expect(CombatService.throwCheck(thrower.UserId, target.UserId, RANGE, t + 1)).toBeNil()
+	end)
+
+	it("judges the target where the thrower saw them", function()
+		local t = freshTime()
+		local thrower = combatant("Thrower", Vector3.zero, t, 0.2) -- sees others 0.2 s late (0.1 ping, 0.1 drawing)
+		local target, model = combatant("Target", AHEAD, t)
+		block(Vector3.new(10, 0, -15), Vector3.new(8, 20, 1)) -- hides x = 20, not x = 0
+		CombatService.sample(t + 1)
+		moveTo(model, Vector3.new(20, 0, -30), t + 1.2)
+		expect(CombatService.throwCheck(thrower.UserId, target.UserId, RANGE, t + 1.2)).toBeNil()
+		expect(CombatService.throwCheck(thrower.UserId, target.UserId, RANGE, t + 2)).toBe("NoSight")
+	end)
+
+	it("fails from inside a wall, as a shot from there does", function()
+		local t = freshTime()
+		local thrower = combatant("Thrower", Vector3.zero, t)
+		local target = combatant("Target", AHEAD, t)
+		block(Vector3.new(0, CombatConfig.ChestHeight, 0), Vector3.new(4, 1, 4)) -- a ray that starts inside it misses it
+		expect(CombatService.throwCheck(thrower.UserId, target.UserId, RANGE, t + 1)).toBe("NoSight")
+	end)
+
+	it("looks from the thrower's camera, however low their skin's head, at the target's own head (#307)", function()
+		local t = freshTime()
+		local function sized(name: string, offset: Vector3, headOffset: number): any
+			local model = rig(name, offset)
+			model:SetAttribute("HeadOffset", headOffset)
+			local player = fakePlayer(model)
+			CombatService.track(player.UserId, model, player, t)
+			CombatService.sample(t)
+			return player
+		end
+		local usual = combatant("Usual", Vector3.zero, t)
+		local usualAhead = combatant("UsualAhead", AHEAD, t)
+		local short = sized("Short", Vector3.new(60, 0, 0), 0.75)
+		local shortAhead = combatant("ShortAhead", Vector3.new(60, 0, -30), t)
+		block(Vector3.new(0, -1.3, -2), Vector3.new(200, 5, 1)) -- its top 1.2 above the roots, under every camera
+		expect(CombatService.throwCheck(usual.UserId, usualAhead.UserId, RANGE, t + 1)).toBeNil()
+		expect(CombatService.throwCheck(short.UserId, shortAhead.UserId, RANGE, t + 1)).toBeNil()
+
+		local tall = sized("Tall", Vector3.new(20, 0, -30), 2.4)
+		block(Vector3.new(0, -0.5, -28), Vector3.new(200, 5, 1)) -- its top 2 above the roots: only the tall head shows
+		expect(CombatService.throwCheck(usual.UserId, usualAhead.UserId, RANGE, t + 1)).toBe("NoSight")
+		expect(CombatService.throwCheck(usual.UserId, tall.UserId, RANGE, t + 1)).toBeNil()
+	end)
+
+	it("reaches nobody from a position that is no number, which a client could give its own body", function()
+		local t = freshTime()
+		local thrower, model = combatant("Thrower", Vector3.zero, t)
+		local target = combatant("Target", AHEAD, t);
+		(model:FindFirstChild("HumanoidRootPart") :: BasePart).Position = Vector3.new(0 / 0, 0 / 0, 0 / 0)
+		expect(CombatService.throwCheck(thrower.UserId, target.UserId, RANGE, t + 1)).toBe("TooFar")
+	end)
+
+	it("judges someone in between where the thrower saw them, too", function()
+		local t = freshTime()
+		local thrower = combatant("Thrower", Vector3.zero, t, 0.2)
+		local target = combatant("Target", AHEAD, t)
+		local _, crosser = combatant("Crosser", Vector3.new(-10, 0, -15), t)
+		CombatService.sample(t + 1)
+		moveTo(crosser, Vector3.new(0, 0, -15), t + 1.2)
+		expect(CombatService.throwCheck(thrower.UserId, target.UserId, RANGE, t + 1.2)).toBeNil()
+		expect(CombatService.throwCheck(thrower.UserId, target.UserId, RANGE, t + 2)).toBe("NoSight")
+	end)
+
+	it("knows nobody combat doesn't track", function()
+		local t = freshTime()
+		local known = combatant("Known", Vector3.zero, t)
+		expect(CombatService.throwCheck(known.UserId, -1, RANGE, t + 1)).toBe("NoSight")
+		expect(CombatService.throwCheck(-1, known.UserId, RANGE, t + 1)).toBe("NoSight")
 	end)
 end)
 
@@ -2362,6 +2683,47 @@ describe("CombatService: headshots and the head-size hook (#114)", function()
 		local damage = CombatConfig.MaxHitDamage + 50
 		CombatService.hazardHits("FoodLauncher", damage, BASE, t, { { victim = victim.UserId } } :: any)
 		expect(1000 - healthOf(model)).toBe(damage)
+	end)
+
+	-- #115: HitLanded carries the damage, so the shooter's client can pop a headshot's number.
+	it("sends a headshot's damage with the hit (#115)", function()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		headedCombatant("Target", HEAD_LEVEL, t)
+		shootLevel(shooter, t + STARTER_INTERVAL)
+		expect(#landed).toBe(1)
+		expect(landed[1].headshot).toBe(true)
+		expect(landed[1].damage).toBe(STARTER.Damage * STARTER.headshotMultiplier)
+	end)
+
+	it("sends a body hit's damage too, with the shooter's Mewing Streak in it (#115)", function()
+		local t = freshTime()
+		local shooter = carded("Shooter", Vector3.zero, t, { STREAK })
+		headedCombatant("Target", CHEST_LEVEL, t)
+		local now = t + 6 -- 6 s unhit: +10%
+		CombatService.sample(now)
+		shootLevel(shooter, now)
+		expect(#landed).toBe(1)
+		expect(landed[1].headshot).toBe(nil)
+		expect(landed[1].damage).toBeCloseTo(STARTER.Damage * 1.1, 6)
+	end)
+
+	it("sends the capped damage, the part the victim's shield took included (#115)", function()
+		-- 35 x 1.15 x 2.5 = 100.6 without the cap, and the health loses less: Bubble Wrap Armor takes its part first
+		lastNoodle({ Cards.get("ExtraCrispy") }, HEAD_LEVEL, 100, { Cards.get("BubbleWrapArmor") })
+		local last = landed[#landed]
+		expect(last.shieldLeft).toBe(0)
+		expect(last.damage).toBe(CombatConfig.MaxHitDamage)
+	end)
+
+	it("sends the whole hit on a knockout, not only the health that was left (#115)", function()
+		local t = freshTime()
+		local shooter = combatant("Shooter", Vector3.zero, t)
+		local _, target = headedCombatant("Target", HEAD_LEVEL, t)
+		humanoidOf(target).Health = 1
+		local results = shootLevel(shooter, t + STARTER_INTERVAL)
+		expect(results[1].knockout).toBe(true)
+		expect(landed[1].damage).toBe(STARTER.Damage * STARTER.headshotMultiplier)
 	end)
 
 	it("setHeadScale ignores scales that aren't finite and clamps to 1..MaxHeadScale", function()

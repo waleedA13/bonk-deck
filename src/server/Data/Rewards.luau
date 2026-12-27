@@ -12,6 +12,7 @@ export type Rules = {
 	XpLevelStep: number,
 	MinActiveShots: number,
 	MinActiveDamage: number,
+	FirstMatchPacks: number,
 }
 
 -- A human still in the match when it ended, with what the server counted for them in that match: shots it
@@ -20,6 +21,7 @@ export type Finisher = {
 	id: number, -- UserId
 	shots: number,
 	damage: number,
+	neverPaid: boolean, -- no match has paid this account yet (the save's firstMatchPaid, #330)
 }
 
 -- What one player earned from one match.
@@ -47,7 +49,8 @@ end
 -- The reward for each human who finished the match and took part in it, by UserId. Bots are never finishers.
 -- Taking part: at least `rules.MinActiveShots` accepted shots or `rules.MinActiveDamage` damage dealt in this match.
 -- Humans who didn't take part get nothing and don't count toward `rules.MinHumanFinishers`, so an idle second
--- account can't unlock rewards for the first. Fewer than that many active humans: nobody gets anything.
+-- account can't unlock rewards for the first. Fewer than that many active humans: only the ones no match has paid yet
+-- (`neverPaid`, #330) get their reward, so a new player's first match pays against bots too.
 -- A repeated id counts once, with its highest activity. `winnerId`: the UserId of the human who won the match, or
 -- nil when a bot or nobody won; then every active human gets the loser's share. An idle winner gets nothing.
 function Rewards.forMatch(finishers: { Finisher }, winnerId: number?, rules: Rules): { [number]: Reward }
@@ -59,7 +62,7 @@ function Rewards.forMatch(finishers: { Finisher }, winnerId: number?, rules: Rul
 			seen.shots = math.max(seen.shots, shots)
 			seen.damage = math.max(seen.damage, damage)
 		else
-			merged[finisher.id] = { id = finisher.id, shots = shots, damage = damage }
+			merged[finisher.id] = { id = finisher.id, shots = shots, damage = damage, neverPaid = finisher.neverPaid }
 		end
 	end
 
@@ -71,13 +74,13 @@ function Rewards.forMatch(finishers: { Finisher }, winnerId: number?, rules: Rul
 	end
 
 	local rewards: { [number]: Reward } = {}
-	if #active < rules.MinHumanFinishers then
-		return rewards
-	end
-
+	local enoughHumans = #active >= rules.MinHumanFinishers
 	local loserXp = math.floor(rules.WinXp * rules.LoserShare)
 	local loserBrainCells = math.floor(rules.WinBrainCells * rules.LoserShare)
 	for _, id in active do
+		if not enoughHumans and not merged[id].neverPaid then
+			continue
+		end
 		if id == winnerId then
 			rewards[id] = { xp = rules.WinXp, brainCells = rules.WinBrainCells, won = true }
 		else

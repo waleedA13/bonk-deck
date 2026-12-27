@@ -111,10 +111,13 @@ local Config = table.freeze({
 		MaxCards = 10, -- deck cards held at most; the character card comes on top (owner, PR #148)
 		MaxRounds = HANDS_MAX_ROUNDS, -- Match.MaxRounds while hands are on
 		PlayRequestsPerSecond = 15, -- PLACEHOLDER: PlayCard rate limit (an honest client empties a full hand: 11)
+		CurseRange = 120, -- PLACEHOLDER for #26: studs a Curse can be thrown
+		CursesPerRound = 2, -- PLACEHOLDER for #26: Curses that land on one player per round, then they are immune
 	}),
 
 	-- Earned card packs and card levels (#107; design: vault Ideas/Bonk Deck Hands, Decks and Character Cards.md).
-	-- Packs come only from levelling up: never sold, and no Robux product, pass or boost touches packs, cards or XP.
+	-- Packs come only from playing (each level, and an account's first paid match, #330): never sold, and no Robux
+	-- product, pass or boost touches packs, cards or XP.
 	-- The client reads RarityOdds through shared/Cards/PackOdds to show the same odds the server rolls.
 	Packs = table.freeze({
 		-- PLACEHOLDER for #26: each rarity's share of a pack slot, the GDD's pack odds (vault Ideas/Bonk Deck GDD.md,
