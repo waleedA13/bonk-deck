@@ -67,6 +67,11 @@ function MatchStats.spawned(id: number)
 	inPlay[id] = true
 end
 
+-- Whether `id`'s body for this round is in, until the next round starts: combat's streaks (#314) ignore last round's too.
+function MatchStats.bodyIn(id: number): boolean
+	return inPlay[id] == true
+end
+
 function MatchStats.roundFinished()
 	counting = false
 end

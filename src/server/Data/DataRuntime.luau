@@ -10,6 +10,8 @@
 --   damageDealt(player, amount)   combat (#4), for damage the server applied from the player's attack
 --   knockout(player)              combat (#331), for each knockout the player landed on somebody else
 --   cardPicked(player)            the draft and the hands (#331), for each card the player picked themselves or played
+--   streakKnockout(player)        combat (#314), for each gun knockout that is at least the player's 2nd in a row
+--   matchesStarted()              how many matches started on this server: combat starts streaks over when it changes
 --   whenLoaded(player, callback)  the warm-up (#24): callback(true) once the profile is loaded, callback(false) if it
 --                                 never loads (then skip the warm-up)
 --   markWarmupSeen(player)        the warm-up (#24); get(player) returns a copy of the saved data (seenWarmup, ...)
@@ -115,7 +117,7 @@ function DataRuntime.start()
 				amount,
 				balance,
 				Enum.AnalyticsEconomyTransactionType.Gameplay.Name,
-				source -- the item SKU: MatchReward or PackDuplicate (#107)
+				source -- the item SKU (Analytics.BrainCellSource)
 			)
 		end,
 		isInGame = isInGame,
@@ -215,7 +217,14 @@ function DataRuntime.playPressed(player: Player)
 	end
 end
 
+local matchesStarted = 0
+
+function DataRuntime.matchesStarted(): number
+	return matchesStarted
+end
+
 function DataRuntime.matchStarted(players: { Player })
+	matchesStarted += 1
 	if current then
 		current.activity:matchStarted(players)
 		current.analytics:matchStarted(players)
@@ -251,6 +260,13 @@ end
 function DataRuntime.cardPicked(player: Player)
 	if current then
 		current.analytics:cardPicked(player)
+	end
+end
+
+-- A gun knockout that is at least `player`'s 2nd in a row (#314): the match reward pays a small bonus for it.
+function DataRuntime.streakKnockout(player: Player)
+	if current then
+		current.activity:streakKnockout(player)
 	end
 end
 

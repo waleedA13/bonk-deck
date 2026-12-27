@@ -13,6 +13,8 @@ export type Rules = {
 	MinActiveShots: number,
 	MinActiveDamage: number,
 	FirstMatchPacks: number,
+	StreakBrainCells: number,
+	MaxStreakBrainCells: number,
 }
 
 -- A human still in the match when it ended, with what the server counted for them in that match: shots it
@@ -22,6 +24,7 @@ export type Finisher = {
 	shots: number,
 	damage: number,
 	neverPaid: boolean, -- no match has paid this account yet (the save's firstMatchPaid, #330)
+	streakKnockouts: number, -- knockouts from the 2nd in a row on (#314)
 }
 
 -- What one player earned from one match.
@@ -29,6 +32,7 @@ export type Reward = {
 	xp: number,
 	brainCells: number,
 	won: boolean,
+	streakBonus: number, -- Brain Cells on top of `brainCells` for knockouts in a row (#314)
 }
 
 local Rewards = {}
@@ -46,6 +50,11 @@ local function tookPart(finisher: Finisher, rules: Rules): boolean
 	return finisher.shots >= rules.MinActiveShots or finisher.damage >= rules.MinActiveDamage
 end
 
+-- The Brain Cells for a match's knockouts in a row (#314). Not shared 70% like the rest: winner and losers get the same.
+local function streakBonus(finisher: Finisher, rules: Rules): number
+	return math.min(amount(finisher.streakKnockouts) * rules.StreakBrainCells, rules.MaxStreakBrainCells)
+end
+
 -- The reward for each human who finished the match and took part in it, by UserId. Bots are never finishers.
 -- Taking part: at least `rules.MinActiveShots` accepted shots or `rules.MinActiveDamage` damage dealt in this match.
 -- Humans who didn't take part get nothing and don't count toward `rules.MinHumanFinishers`, so an idle second
@@ -58,11 +67,19 @@ function Rewards.forMatch(finishers: { Finisher }, winnerId: number?, rules: Rul
 	for _, finisher in finishers do
 		local seen = merged[finisher.id]
 		local shots, damage = amount(finisher.shots), amount(finisher.damage)
+		local streakKnockouts = amount(finisher.streakKnockouts)
 		if seen then
 			seen.shots = math.max(seen.shots, shots)
 			seen.damage = math.max(seen.damage, damage)
+			seen.streakKnockouts = math.max(seen.streakKnockouts, streakKnockouts)
 		else
-			merged[finisher.id] = { id = finisher.id, shots = shots, damage = damage, neverPaid = finisher.neverPaid }
+			merged[finisher.id] = {
+				id = finisher.id,
+				shots = shots,
+				damage = damage,
+				neverPaid = finisher.neverPaid,
+				streakKnockouts = streakKnockouts,
+			}
 		end
 	end
 
@@ -81,11 +98,13 @@ function Rewards.forMatch(finishers: { Finisher }, winnerId: number?, rules: Rul
 		if not enoughHumans and not merged[id].neverPaid then
 			continue
 		end
-		if id == winnerId then
-			rewards[id] = { xp = rules.WinXp, brainCells = rules.WinBrainCells, won = true }
-		else
-			rewards[id] = { xp = loserXp, brainCells = loserBrainCells, won = false }
-		end
+		local won = id == winnerId
+		rewards[id] = {
+			xp = if won then rules.WinXp else loserXp,
+			brainCells = if won then rules.WinBrainCells else loserBrainCells,
+			won = won,
+			streakBonus = streakBonus(merged[id], rules),
+		}
 	end
 	return rewards
 end
