@@ -131,7 +131,7 @@ return table.freeze({
 	-- the same. The server alone picks the map (a rotation). Clients never fire it.
 	MapChosen = remoteEvent("MapChosen"),
 
-	-- Server to all clients: (Types.MapVoteOpenPayload). The vote for the next map opens on the match end screen
+	-- Server to all clients: (Types.MapVoteOpenPayload). The vote for the next map opens when the awards end
 	-- (#128; #129 draws it): two maps, when voting stops and the votes so far. Also sent to a player who joins while
 	-- it is open. Clients never fire it.
 	MapVoteOpen = remoteEvent("MapVoteOpen"),
