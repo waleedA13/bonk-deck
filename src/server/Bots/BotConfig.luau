@@ -24,8 +24,8 @@ return table.freeze({
 		HitErrorDeg = 7, -- being hit throws the aim back out to this
 		TrackingLagSeconds = 0.2, -- bots aim where the target was this long ago, so strafing works
 		-- Studs per second each gun's shot flew at before shots landed at once (#309). The time that took is added to the
-		-- delay above (BotAim.trackingLag), so bots hit someone who moves as often as they did. Kept here because the
-		-- guns' own speed goes with #310.
+		-- delay above (BotAim.trackingLag), so bots hit someone who moves as often as they did. Kept here because
+		-- the guns have no speed of their own any more (#310).
 		LostFlightSpeed = table.freeze({ StarterPistol = 140, ChickenBlaster = 120, NoodleSniper = 90 }) :: {
 			[string]: number,
 		},
