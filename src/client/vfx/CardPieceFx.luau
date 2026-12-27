@@ -1,6 +1,6 @@
 --!strict
 -- Draws the cards' solid looks (#138) from ReplicatedStorage.CardModels.PackCards, every piece placed every frame where
--- the pure modules say: the play moments of six cards (CardMomentLook) and what seven cards leave on a player for the
+-- the pure modules say: the play moments of six cards (CardMomentLook) and what nine cards leave on a player for the
 -- match (CardWearLook), and the burst on your gun as a card goes into it (CardPlayLook). Players and bots go by combatant id (Fighters), so a look outlives the body.
 --   * Pieces are used again and never touch the game (no collision, no queries). A missing model is skipped.
 --   * Your own view shows only what sits on your gun and at the screen's edges; the big pieces are for everyone else.
@@ -264,6 +264,10 @@ local function drawLooks(now: number, camera: Camera, calm: boolean, phone: bool
 			if look.again and now >= look.again then
 				look.from, look.again = look.again, nil
 			end
+			local shield = if cardId == "BubbleWrapArmor" and player then player:GetAttribute("Shield") else nil
+			if typeof(shield) == "number" then
+				CardWearLook.shield(look, shield, now) -- shortcut: bots have no Shield attribute, so theirs stays whole
+			end
 			look.run = math.clamp(pace, look.run - dt / 0.12, look.run + dt / 0.1)
 			local plays, detail = VfxBudget.decide(distance, look.own, 1)
 			if not plays or (behind and not look.own) or not CardWearLook.shows(held, cardId, now) then
@@ -278,6 +282,8 @@ local function drawLooks(now: number, camera: Camera, calm: boolean, phone: bool
 				calm = calm,
 				phone = phone or detail < 1,
 				gun = weapon,
+				left = look.left,
+				by = look.by,
 			})
 			for _, piece in pieces do
 				local key = `{id}{cardId}{piece.id}`

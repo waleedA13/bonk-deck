@@ -1,5 +1,5 @@
 --!strict
--- What seven cards leave on the gun and the body (#138), from the approved sheets.
+-- What nine cards leave on the gun and the body (#138), from the approved sheets and clips.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
@@ -26,6 +26,17 @@ local function one(cardId: string, name: string, more: { [string]: any }?): any
 		end
 	end
 	return nil
+end
+
+-- These two keep a place and a size of their own on each gun: they never shrink to a charm
+local ARMOR = { BubbleWrapArmor = true, PaperPlateArmor = true }
+
+local function count(cardId: string, name: string, more: { [string]: any }?): number
+	local found = 0
+	for _, piece in CardWearLook.pieces(cardId, state(more)) do
+		found += if piece.name == name then 1 else 0
+	end
+	return found
 end
 
 -- How far the toy jaws stand open, in degrees
@@ -67,6 +78,9 @@ describe("CardWearLook", function()
 
 	it("every card pops out bigger than it stays, and is settled 0.45 s after the gun changed", function()
 		for cardId in CardWearLook.CARDS do
+			if ARMOR[cardId] then
+				continue
+			end
 			for _, own in { true, false } do
 				local function size(t: number): number
 					return CardWearLook.pieces(cardId, state({ t = t, own = own }))[1].sx
@@ -248,6 +262,9 @@ describe("CardWearLook", function()
 		"on your own gun a card lands big for a second, then settles small; on other players it keeps its size",
 		function()
 			for cardId in CardWearLook.CARDS do
+				if ARMOR[cardId] then
+					continue
+				end
 				local function size(t: number, own: boolean): number
 					return CardWearLook.pieces(cardId, state({ t = t, own = own }))[1].sx
 				end
@@ -277,6 +294,9 @@ describe("CardWearLook", function()
 		for gun, body in CardWearLook.GUNS do
 			local spots: { [string]: any } = {}
 			for cardId in CardWearLook.CARDS do
+				if ARMOR[cardId] then
+					continue
+				end
 				local piece = CardWearLook.pieces(cardId, state({ own = true, gun = gun }))[1]
 				expect(piece.y).toBeLessThanOrEqual(body.stand)
 				expect(piece.y).toBeGreaterThan(body.top - 0.8)
@@ -286,6 +306,88 @@ describe("CardWearLook", function()
 					expect(far).toBeGreaterThan(0.3 ^ 2)
 				end
 				spots[cardId] = piece
+			end
+		end
+	end)
+
+	it("Bubble Wrap Armor: unrolls on the gun, its bubbles swell two by two, then it settles with six up", function()
+		local function up(t: number): number
+			return count("BubbleWrapArmor", "BubbleDome", { t = t, own = true })
+		end
+		expect(one("BubbleWrapArmor", "BubbleSheet", { t = 0, own = true }).sz).toBeLessThan(0.1)
+		expect(up(0.04)).toBe(0)
+		expect(up(0.08)).toBe(2)
+		expect(up(0.12)).toBe(4)
+		expect(up(0.2)).toBe(6)
+		expect(one("BubbleWrapArmor", "BubbleSheet", { t = 0.5, own = true }).sy).toBeCloseTo(1.35)
+		expect(one("BubbleWrapArmor", "BubbleSheet", { t = 1, own = true }).sy).toBeCloseTo(1)
+	end)
+
+	it("Bubble Wrap Armor: a hit pops its own bubbles, flat by 0.15 s, and the others stay", function()
+		for _, own in { true, false } do
+			local each = if own then 1 else 2 -- the vest has them front and back
+			local function up(did: number, left: number, calm: boolean?): number
+				return count(
+					"BubbleWrapArmor",
+					"BubbleDome",
+					{ did = did, left = left, by = 2, own = own, calm = calm }
+				)
+			end
+			expect(up(0.03, 4)).toBe(6 * each) -- the two of this hit swell first
+			expect(up(0.16, 4)).toBe(4 * each)
+			expect(up(0.03, 2)).toBe(4 * each) -- older ones are gone
+			expect(up(99, 0)).toBe(0)
+			expect(up(0.03, 4, true)).toBe(4 * each) -- Reduce Motion: gone at once
+		end
+	end)
+
+	it("Bubble Wrap Armor: counts its bubbles from the shield the server sends, and fills up again", function()
+		local look: any = { from = 0, did = -math.huge, run = 0, own = true }
+		CardWearLook.shield(look, 0, 1) -- played between rounds: no shield yet, so nothing has popped
+		expect(look.left).toBe(6)
+		CardWearLook.shield(look, 30, 2)
+		expect(look.left).toBe(6)
+		expect(look.did).toBe(-math.huge)
+		CardWearLook.shield(look, 15, 3)
+		expect(look.left).toBe(3)
+		expect(look.by).toBe(3)
+		expect(look.did).toBe(3)
+		CardWearLook.shield(look, 1, 4)
+		expect(look.left).toBe(1) -- a scratch of shield is still a bubble
+		CardWearLook.shield(look, 1, 5)
+		expect(look.did).toBe(4)
+		CardWearLook.shield(look, 0, 6)
+		expect(look.left).toBe(0)
+		CardWearLook.shield(look, 30, 7) -- the next round
+		expect(look.left).toBe(6)
+		expect(look.did).toBe(6)
+	end)
+
+	it("Paper Plate Armor: slap, slap, slap, tape, and a shot rattles the plates one after the other", function()
+		local function up(t: number): number
+			return count("PaperPlateArmor", "PaperPlate", { t = t, own = true })
+		end
+		expect(up(0.05)).toBe(1)
+		expect(up(0.16)).toBe(2)
+		expect(up(0.28)).toBe(3)
+		expect(count("PaperPlateArmor", "PlateTape", { t = 0.4, own = true })).toBe(0)
+		expect(count("PaperPlateArmor", "PlateTape", { t = 0.5, own = true })).toBe(1)
+		local function plate(i: number, did: number): any
+			return CardWearLook.pieces("PaperPlateArmor", state({ did = did, own = true }))[i]
+		end
+		expect(math.abs(plate(1, 0.02).pitch - plate(1, 99).pitch)).toBeGreaterThan(8)
+		expect(math.abs(plate(3, 0.02).pitch - plate(3, 99).pitch)).toBeLessThan(1)
+		expect(math.abs(plate(3, 0.05).pitch - plate(3, 99).pitch)).toBeGreaterThan(8)
+		expect(plate(2, 0.2).pitch).toBeCloseTo(plate(2, 99).pitch)
+	end)
+
+	it("the two armors keep to their own sides of every gun", function()
+		for gun in CardWearLook.GUNS do
+			for _, piece in CardWearLook.pieces("BubbleWrapArmor", state({ own = true, gun = gun })) do
+				expect(piece.x).toBeLessThan(-0.05)
+			end
+			for _, piece in CardWearLook.pieces("PaperPlateArmor", state({ own = true, gun = gun })) do
+				expect(piece.x).toBeGreaterThan(0.3)
 			end
 		end
 	end)

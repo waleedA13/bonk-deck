@@ -1,8 +1,9 @@
 --!strict
--- What seven cards leave on you for the rest of the match (#138), from the approved sheets, and how it moves when the
+-- What nine cards leave on you for the rest of the match (#138), from the approved sheets, and how it moves when the
 -- card does its work: Vampire Fangs' toy jaws bite with every hit, Moon Shoes' boots squash on a jump, Triple Jump's
 -- wings flap in the air, Rocket Noodles' strands shoot out, Spam Clicker's finger hits its button, Zoomies' fins stretch
--- as you run, Thicc Skin's padding dents. In your own view it sits on your gun, on everyone else on the body, each card
+-- as you run, Thicc Skin's padding dents, Bubble Wrap Armor's bubbles pop with the shield, Paper Plate Armor's plates
+-- rattle on a shot. In your own view it sits on your gun, on everyone else on the body, each card
 -- in a place of its own, since one player can hold several. On your gun it lands big, then settles to a small charm, so
 -- the gun stays in sight. CardPieceFx draws the list.
 -- Pure. Spec: tests/unit/client/vfx/CardWearLook.spec.luau
@@ -31,6 +32,8 @@ export type State = {
 	calm: boolean, -- Reduce Motion: everything stands still, only the fangs still nip a little
 	phone: boolean,
 	gun: string?, -- the weapon id of the gun it sits on; nil counts as the starter pistol
+	left: number?, -- Bubble Wrap Armor: bubbles still full (nil: all), and how many the last hit popped
+	by: number?,
 }
 
 -- Measured on the models, in the gun's own studs: the body's top and side near the grip, the highest place something can
@@ -265,6 +268,134 @@ local function thiccSkin(list: { Piece }, s: State)
 	end
 end
 
+-- The two armors hold a place and a size of their own on each gun, measured on the models so that no thumb button on a
+-- phone covers them (844 x 390 and 800 x 360): `size` is the pieces', `roll` how far the sheet leans on a round body.
+type Place = { x: number, y: number, z: number, size: number, roll: number }
+local WRAP: { [string]: Place } = {
+	StarterPistol = { x = -0.3, y = 0.8, z = 0.02, size = 1, roll = 0 },
+	ChickenBlaster = { x = -0.338, y = 1.493, z = -0.2, size = 1.1, roll = -62 },
+	NoodleSniper = { x = -0.325, y = 0.755, z = 0.02, size = 1, roll = 0 },
+}
+local GUARD: { [string]: Place } = {
+	StarterPistol = { x = 0.53, y = 1.02, z = 0.5, size = 1, roll = 0 },
+	ChickenBlaster = { x = 0.5, y = 1.62, z = 0.52, size = 1.1, roll = 0 },
+	NoodleSniper = { x = 0.57, y = 1.3, z = 0.2, size = 1, roll = 0 },
+}
+
+-- The curve since the gun changed; Reduce Motion has its last value from the start.
+local function since(curve: Curve, s: State, late: number?): number
+	return if s.calm then curve[#curve][2] else at(curve, s.t - (late or 0))
+end
+
+-- Puts `piece` at `offset` in `frame`, turned and grown with it.
+local function onto(piece: Piece, frame: CFrame, offset: Vector3, size: number)
+	local spot = frame * offset
+	local pitch, yaw, roll = frame:ToEulerAnglesYXZ()
+	piece.x, piece.y, piece.z = spot.X, spot.Y, spot.Z
+	piece.pitch, piece.yaw, piece.roll = math.deg(pitch), math.deg(yaw), math.deg(roll)
+	piece.sx, piece.sy, piece.sz = piece.sx * size, piece.sy * size, piece.sz * size
+end
+
+-- Bubble Wrap Armor: the sheet unrolls, then its bubbles swell two by two, front pair first. Each hit on the shield
+-- pops its own bubbles in that order, and the sheet's flat spent ones show.
+local BUBBLES = 6
+local SWELL: Curve = { { 0, 0 }, { 0.06, 1.45 }, { 0.12, 1.25 }, { 0.6, 1.25 }, { 0.84, 1 } }
+local UNROLL: Curve = { { 0, 0.05 }, { 0.06, 1 } }
+local WRAP_SIZE: Curve = { { 0.05, 1 }, { 0.13, 1.51 }, { 0.2, 1.35 }, { 0.7, 1.35 }, { 0.92, 1 } }
+local POP: Curve = { { 0, 1 }, { 0.033, 1.18 }, { 0.083, 0.08 }, { 0.15, 0 } }
+local GIVE: Curve = { { 0, 1 }, { 0.05, 0.94 }, { 0.15, 1 } }
+-- The sheet's rows, as modelled: up and along it
+local ROWS =
+	{ { 0.124, -0.202 }, { -0.124, -0.306 }, { 0.124, 0.052 }, { -0.124, -0.052 }, { 0.124, 0.306 }, { -0.124, 0.202 } }
+-- On the vest: right and up, in half chests
+local STUDS = { { -0.66, 0.16 }, { 0.66, -0.48 }, { 0, 0.16 }, { -0.66, -0.48 }, { 0.66, 0.16 }, { 0, -0.48 } }
+
+local function bubbleWrap(list: { Piece }, s: State)
+	local size, long, left = since(WRAP_SIZE, s), since(UNROLL, s), s.left or BUBBLES
+	local popped = BUBBLES - left
+	local spot = WRAP[s.gun or "StarterPistol"] or WRAP.StarterPistol
+	local frame = CFrame.new(spot.x, spot.y, spot.z) * CFrame.Angles(0, 0, math.rad(spot.roll))
+	if s.own then
+		local sheet = put(list, "BubbleSheet", "sheet", "gun", 1)
+		sheet.sx, sheet.sy, sheet.sz = size * (2 - long), size, size * long
+		onto(sheet, frame, Vector3.zero, spot.size)
+	else
+		local vest = put(list, "BubbleVest", "vest", "Chest", grown(s, INFLATE))
+		vest.sy *= 0.83 -- modelled for a taller chest
+		vest.fit = true
+	end
+	for i = 1, BUBBLES do
+		local full = since(SWELL, s, 0.05 + 0.04 * ((i - 1) // 2))
+		if i > popped then
+			full *= work(GIVE, s)
+		elseif i > popped - (s.by or 1) then
+			full *= work(POP, s)
+		else
+			full = 0
+		end
+		if full <= 0.02 then
+			continue
+		end
+		if s.own then
+			local row, across = ROWS[i], size * math.min(full, 1.18)
+			local dome = put(list, "BubbleDome", "dome" .. i, "gun", 1)
+			dome.sx, dome.sy, dome.sz = size * full, across, across * long
+			onto(dome, frame, Vector3.new(-0.026 * size, row[1] * size, row[2] * size * long) * spot.size, spot.size)
+			continue
+		end
+		for side = -1, 1, 2 do
+			local dome = put(list, "BubbleDome", `dome{i}{side}`, "Chest", 1.8 * math.min(full, 1.18))
+			dome.ax, dome.ay, dome.az, dome.yaw = STUDS[i][1], STUDS[i][2], 1.13 * side, 90 * side
+			dome.sx, dome.fit = 2.2 * full, true
+		end
+	end
+end
+
+-- Paper Plate Armor: slap, slap, slap, each plate bends past flat and back, then the tape. A shot rattles them in turn.
+local PLATE_SIZE: Curve = { { 0.7, 1.25 }, { 0.92, 1 } }
+-- Both count from 0.06 s before the plate hits
+local SLAP: Curve = { { 0, 0 }, { 0.001, 0.7 }, { 0.04, 1.3 }, { 0.06, 1.06 }, { 0.1, 0.96 }, { 0.18, 1 } }
+local BEND: Curve = { { 0.04, 24 }, { 0.06, 0 }, { 0.1, -7 }, { 0.18, 0 } }
+local REACH: Curve = { { 0, 0.25 }, { 0.06, 0 } }
+local TAPE: Curve = { { 0.41, 0 }, { 0.47, 1.15 }, { 0.53, 1 } }
+local RATTLE: Curve = { { 0, 0 }, { 0.025, 1 }, { 0.075, -0.4 }, { 0.13, 0 } }
+-- The top one first: right, up, towards you, and how far it turns outward. Each lies over the one before.
+local PLATES = { { 0.14, 0.205, 0, 8 }, { 0.035, 0.02, 0.1, 4 }, { -0.065, -0.17, 0.195, 0 } }
+
+local function paperPlates(list: { Piece }, s: State)
+	local spot = GUARD[s.gun or "StarterPistol"] or GUARD.StarterPistol
+	local size, from = since(PLATE_SIZE, s), if s.own then "gun" else "Chest"
+	-- Leaning back into the light on the gun, flat on everyone else's chest
+	local frame = if s.own
+		then CFrame.new(spot.x, spot.y, spot.z) * CFrame.fromEulerAnglesYXZ(math.rad(-24), math.rad(-10), 0)
+		else CFrame.Angles(0, math.pi, 0)
+	local grow = if s.own then spot.size else 1.7
+	for i, plate in PLATES do
+		local late = 0.01 + 0.12 * (i - 1)
+		local out, shaken = since(SLAP, s, late), 0
+		if not s.calm and s.did < s.t then
+			shaken = at(RATTLE, s.did - 0.012 * (i - 1))
+		end
+		if out > 0.02 then
+			local piece = put(list, "PaperPlate", "plate" .. i, from, size * out)
+			local offset =
+				Vector3.new(plate[1], plate[2] + 0.012 * shaken, plate[3] + 0.03 * shaken + since(REACH, s, late))
+			local turn = CFrame.Angles(0, 0, math.rad(8 * (i - 2) * shaken))
+				* CFrame.Angles(0, math.rad(plate[4]), 0)
+				* CFrame.Angles(math.rad(since(BEND, s, late) - 14 * shaken), 0, 0)
+			onto(piece, frame * CFrame.new(offset * size * grow) * turn, Vector3.zero, grow)
+			piece.az = if s.own then 0 else -1
+		end
+	end
+	local tape = since(TAPE, s)
+	if tape > 0.02 then
+		local piece = put(list, "PlateTape", "tape", from, size)
+		piece.sx *= tape
+		onto(piece, frame, Vector3.zero, grow)
+		piece.az = if s.own then 0 else -1
+	end
+end
+
 local DRAW: { [string]: (list: { Piece }, s: State) -> () } = {
 	VampireFangs = vampireFangs,
 	MoonShoes = moonShoes,
@@ -273,6 +404,8 @@ local DRAW: { [string]: (list: { Piece }, s: State) -> () } = {
 	SpamClicker = spamClicker,
 	Zoomies = zoomies,
 	ThiccSkin = thiccSkin,
+	BubbleWrapArmor = bubbleWrap,
+	PaperPlateArmor = paperPlates,
 }
 
 -- The cards with a look here, and the piece each one is about: without its model the card just burns away
@@ -284,10 +417,13 @@ CardWearLook.CARDS = table.freeze({
 	SpamClicker = "ClickFoot",
 	Zoomies = "SpeedFin",
 	ThiccSkin = "PuffBall",
+	BubbleWrapArmor = "BubbleSheet",
+	PaperPlateArmor = "PaperPlate",
 }) :: { [string]: string }
 
 -- Where a card's charm sits once it is small: `out` studs from the gun's side on the left (nil: in the middle),
 -- `down` studs under its top (nil: standing on it), `z` along it (nil: on its back end). `pair`: one on each side.
+-- A card without one (the armors) stays where it landed.
 type Spot = { size: number, down: number?, z: number?, out: number?, pair: boolean? }
 local SPOTS: { [string]: Spot } = {
 	SpamClicker = { size = 0.5, z = 0.1 },
@@ -304,10 +440,10 @@ local SETTLE: Curve = { { 1, 0 }, { 1.22, 1.08 }, { 1.32, 1 } }
 
 local function settle(list: { Piece }, cardId: string, s: State)
 	local part = if s.calm then 1 else at(SETTLE, s.t)
-	if part == 0 then
+	local spot, gun = SPOTS[cardId], gunOf(s)
+	if part == 0 or spot == nil then
 		return
 	end
-	local spot, gun = SPOTS[cardId], gunOf(s)
 	local size = 1 + (spot.size - 1) * part
 	local y, z = if spot.down then gun.top - spot.down else gun.stand, spot.z or gun.back
 	local first = { x = list[1].x, y = list[1].y, z = list[1].z }
@@ -323,8 +459,29 @@ local function settle(list: { Piece }, cardId: string, s: State)
 end
 
 -- What a card left on a player: `from` is when the gun changed, `did` when the card last did its work, `again` when
--- another copy of the card lands.
-export type Worn = { from: number, again: number?, did: number, run: number, own: boolean }
+-- another copy of the card lands. Bubble Wrap Armor also has `left` and `by` (State) and `full`, its whole shield.
+export type Worn = {
+	from: number,
+	again: number?,
+	did: number,
+	run: number,
+	own: boolean,
+	left: number?,
+	by: number?,
+	full: number?,
+}
+
+-- The server's shield number for the player who wears Bubble Wrap Armor: less of it pops bubbles, more fills them again.
+-- shortcut: the whole shield is the most seen so far, so who joins in mid-round sees a hurt one as whole until the next
+function CardWearLook.shield(look: Worn, shield: number, now: number)
+	local full = math.max(look.full or 0, shield)
+	local before = look.left or BUBBLES
+	local left = if full > 0 then math.ceil(shield / full * BUBBLES) else BUBBLES
+	look.full, look.left = full, left
+	if left < before then
+		look.by, look.did = before - left, now
+	end
+end
 
 -- Your own gun has room for this many cards' looks before they pile up; a body has room for all of them.
 local OWN_ROOM = 2

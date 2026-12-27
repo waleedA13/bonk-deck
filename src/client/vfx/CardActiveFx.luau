@@ -1,7 +1,7 @@
 --!strict
 -- When a held card does its work (#138), as moments and not auras: Moon Shoes on jump and landing, Triple Jump on the
--- air jump, Vampire Fangs on your hits, Thicc Skin when you are hit, Rocket Noodles and Spam Clicker on shots. The
--- solid look its player wears moves then (CardPieceFx.worked; Zoomies' follows their speed by itself), and your own
+-- air jump, Vampire Fangs on your hits, Thicc Skin when you are hit, Rocket Noodles, Spam Clicker and Paper Plate Armor on shots. The
+-- solid look its player wears moves then (CardPieceFx.worked; Zoomies' follows their speed and Bubble Wrap Armor's the shield by themselves), and your own
 -- cards' sounds play (CardFxModel.SOUNDS): others' are not heard, Sfx has no place in the world. Bots (#22) too.
 -- Every client reads every holder's motion from the root's velocity, since other players' Humanoid states don't
 -- replicate and air jumps send no event. Nothing here waits on or changes gameplay.
@@ -127,6 +127,7 @@ end
 function CardActiveFx.onShot(attacker: number)
 	CardPieceFx.worked(attacker, "RocketNoodles")
 	CardPieceFx.worked(attacker, "SpamClicker")
+	CardPieceFx.worked(attacker, "PaperPlateArmor")
 end
 
 function CardActiveFx.stop()
