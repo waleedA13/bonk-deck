@@ -8,7 +8,11 @@ local BotConfig = require(script.Parent.BotConfig)
 
 local AIM = BotConfig.Aim
 
-export type Target = { id: number, position: Vector3 }
+export type Target = {
+	id: number,
+	position: Vector3,
+	firstMatch: boolean?, -- a player in their first match: bots aim worse at them (#332)
+}
 export type Viewer = {
 	id: number, -- its own combatant id: never its own target
 	position: Vector3,
