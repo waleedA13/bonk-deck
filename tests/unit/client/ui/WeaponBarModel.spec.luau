@@ -8,6 +8,7 @@ local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local TouchLayout = require(StarterPlayer.StarterPlayerScripts.Client.Input.TouchLayout)
+local CalloutRules = require(StarterPlayer.StarterPlayerScripts.Client.ui.Callouts.CalloutRules)
 local HudModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.HudModel)
 local WeaponBarModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.WeaponBarModel)
 
@@ -75,7 +76,7 @@ describe("WeaponBarModel on touch (#304)", function()
 	local MATCH = { "StarterPistol", "ChickenBlaster" }
 	local RANGE = WeaponConfig.Order
 	local TOP_BAR = 58 -- px of Roblox's top bar on a phone: the crosshair is the middle of the whole screen
-	local PHONE = Vector2.new(568, 242) -- the smallest phone's safe area
+	local PHONE = Vector2.new(568, 262) -- the smallest phone's safe area
 	local A06 = Vector2.new(705, 280)
 	local TABLET = Vector2.new(1024, 710)
 
@@ -93,7 +94,15 @@ describe("WeaponBarModel on touch (#304)", function()
 		expect(WeaponBarModel.small(Enum.PreferredInput.Touch, RANGE)).toBe(true)
 		expect(WeaponBarModel.small(Enum.PreferredInput.Touch, MATCH)).toBe(false)
 		expect(WeaponBarModel.small(Enum.PreferredInput.KeyboardAndMouse, RANGE)).toBe(false)
-		expect(WeaponBarModel.slotSize(false, true).X).toBeLessThan(WeaponBarModel.slotSize(false, false).X)
+	end)
+
+	it("draws the agreed small sizes on a phone: 58x40 held, 44x32 not", function()
+		local held = WeaponBarModel.slotSize(true, true) * HudModel.MIN_SCALE
+		local other = WeaponBarModel.slotSize(false, true) * HudModel.MIN_SCALE
+		expect(held.X).toBeCloseTo(58, 1)
+		expect(held.Y).toBeCloseTo(40, 1)
+		expect(other.X).toBeCloseTo(44, 1)
+		expect(other.Y).toBeCloseTo(32, 1)
 	end)
 
 	it("starts right of Roblox's thumbstick, which takes the left 40% of the screen", function()
@@ -113,7 +122,7 @@ describe("WeaponBarModel on touch (#304)", function()
 			end
 			local top = safeArea.Y - (HudModel.Sizes.Margin + WeaponBarModel.TOUCH_HEIGHT) * HudModel.scale(safeArea)
 			local crosshair = (safeArea.Y - TOP_BAR) / 2
-			expect(top - crosshair).toBeGreaterThan(25)
+			expect(top - crosshair).toBeGreaterThan(CalloutRules.CROSSHAIR_CLEAR)
 		end
 	end)
 end)

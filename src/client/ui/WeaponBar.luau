@@ -92,7 +92,6 @@ local function slotView(id: string, order: number, parent: Instance): SlotView
 	local viewport = WeaponPicture.new(id, face)
 	viewport.AnchorPoint = Vector2.new(0.5, 0.5)
 	viewport.Position = UDim2.fromScale(0.5, 0.5)
-	viewport.Size = UDim2.fromScale(0.88, 0.88)
 	local key = UiKit.number("Key", button, WeaponBarModel.KEY_TEXT)
 	key.AnchorPoint = Vector2.new(0.5, 1)
 	key.Position = UDim2.fromScale(0.5, 1)
@@ -261,6 +260,9 @@ function WeaponBar.start()
 			view.face.Position = UDim2.fromOffset(size.X / 2, drop + size.Y / 2)
 			view.face.BackgroundColor3 = if slot.held then UiStyle.World.RubberYellow else UiStyle.World.SlateCheck
 			view.face.BackgroundTransparency = if slot.held then 0 else FADED
+			-- a small slot is too narrow for its height: a lower picture still shows the whole weapon
+			local height = math.min(1, size.X / size.Y / WeaponPicture.ASPECT)
+			view.viewport.Size = UDim2.fromScale(0.88, 0.88 * height)
 			view.viewport.ImageTransparency = if slot.held then 0 else FADED
 			view.key.TextColor3 = if slot.held then Colors.Action else Colors.Text
 			view.button.Active = shown

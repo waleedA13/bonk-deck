@@ -45,8 +45,8 @@ local function box(left: number, top: number, right: number, bottom: number): Bo
 	}
 end
 
--- On a phone: under the hand, above the weapon slots and left of the ammo count (#304), between the move stick and the crosshair. Anywhere else: above
--- the hand in the bottom left.
+-- On a phone: under the hand, above the weapon slots and left of the ammo count (#304), between the move stick and
+-- the crosshair. Anywhere else: above the hand in the bottom left.
 -- With `hands` on (#109) a phone's hand hangs lower, with the shield and streak icons under it, so the pop-up goes
 -- between the round timer and the thumb buttons, over the kill feed for its moment.
 -- `crosshair` is its x in the safe area: where the camera looks, not the middle when a notch takes one side (#259).
