@@ -114,7 +114,7 @@ describe("ViewmodelCard.pull", function()
 		end
 		for _, t in steps(T.pocket, T.up, 80) do -- nor a twist past the hold, nor a step nearer
 			ViewmodelCard.pull(t, true, p)
-			expect(p.z).toBeLessThan(1e-6)
+			expect(math.max(p.x, p.z)).toBeLessThan(1e-6)
 			expect(math.min(p.pitch, p.yaw)).toBeGreaterThan(-1e-6)
 			expect(p.roll).toBeGreaterThan(8 - 1e-6)
 		end
