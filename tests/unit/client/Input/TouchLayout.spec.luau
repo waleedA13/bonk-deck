@@ -97,7 +97,7 @@ describe("the aim button's place", function()
 				end
 				expect(right + CardBarModel.TOUCH_GAP).toBeLessThanOrEqual(left)
 			end
-			local strip = (HudModel.Sizes.Margin + 92) * HudModel.scale(safe) -- 92: the weapon slots and the name
+			local strip = (HudModel.Sizes.Margin + 92) * HudModel.scale(safe) -- 92: the weapon slots, room above them
 			expect(top + aim.size).toBeLessThan(safe.Y - strip)
 			-- On the smallest phone the pop may touch its rim, as it touches DODGE's (HudModel.popBox).
 			local pop = HudModel.popBox(safe)

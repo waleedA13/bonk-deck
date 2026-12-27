@@ -258,7 +258,8 @@ function WeaponBar.start()
 			local tapSize = WeaponBarModel.tapSize(slot.held, small, input)
 			view.button.Size = UDim2.fromOffset(tapSize.X, tapSize.Y)
 			view.face.Size = UDim2.fromOffset(size.X, size.Y)
-			view.face.Position = UDim2.new(0.5, 0, 0, WeaponBarModel.drop(slot.held, small, input) + size.Y / 2)
+			view.face.Position =
+				UDim2.fromOffset(tapSize.X / 2, WeaponBarModel.drop(slot.held, small, input) + size.Y / 2)
 			view.face.BackgroundColor3 = if slot.held then UiStyle.World.RubberYellow else UiStyle.World.SlateCheck
 			view.face.BackgroundTransparency = if slot.held then 0 else FADED
 			local height = WeaponBarModel.pictureHeight(size, WeaponPicture.ASPECT)
