@@ -236,6 +236,9 @@ local function dropCards(playerId: number)
 	CardActiveFx.refresh(cards)
 end
 
+-- Lets go of the bodies of bots that are gone, from `all`.
+function FxController.dropGone(_all: { [number]: Body }) end
+
 -- A body that is here already is from before any draft we saw, so it has nothing to play.
 local function watchPlayer(player: Player)
 	table.insert(

@@ -39,11 +39,20 @@ function BuffRow.spot(screen: Vector2, barPosition: Vector2?, barSize: Vector2?,
 	return { position = Vector2.new(barPosition.X, barPosition.Y + barSize.Y + BuffRow.GAP), anchor = Vector2.zero }
 end
 
--- A chip's width on screen: its holder's size times its own UIScale (not AbsoluteSize, which may not be laid out
+-- Where a chip of `size` goes after the ones in `before` (their sizes, in order).
+function BuffRow.nextTo(spot: Spot, before: { Vector2 }, _size: Vector2): Vector2
+	local x = 0
+	for _, other in before do
+		x += other.X + BuffRow.SPACING
+	end
+	return spot.position + Vector2.new(x, 0)
+end
+
+-- A chip's size on screen: its holder's size times its own UIScale (not AbsoluteSize, which may not be laid out
 -- yet when this runs).
-local function widthOf(holder: GuiObject): number
+local function sizeOf(holder: GuiObject): Vector2
 	local scale = holder:FindFirstChildOfClass("UIScale")
-	return holder.Size.X.Offset * (if scale then scale.Scale else 1)
+	return Vector2.new(holder.Size.X.Offset, holder.Size.Y.Offset) * (if scale then scale.Scale else 1)
 end
 
 local function vitalsOf(parent: Instance): GuiObject?
@@ -69,7 +78,7 @@ function BuffRow.attach(gui: ScreenGui, holder: GuiObject, parent: Instance, key
 			if vitals then vitals.AbsoluteSize else nil,
 			Config.Hands.Enabled
 		)
-		local x = spot.position.X
+		local before = {}
 		for _, name in BuffRow.ORDER do
 			if name == key then
 				break
@@ -77,11 +86,12 @@ function BuffRow.attach(gui: ScreenGui, holder: GuiObject, parent: Instance, key
 			local other = parent:FindFirstChild(name)
 			local otherHolder = other and other:FindFirstChild("Holder")
 			if otherHolder and otherHolder:IsA("GuiObject") then
-				x += widthOf(otherHolder) + BuffRow.SPACING
+				table.insert(before, sizeOf(otherHolder))
 			end
 		end
+		local at = BuffRow.nextTo(spot, before, sizeOf(holder))
 		holder.AnchorPoint = spot.anchor
-		holder.Position = UDim2.fromOffset(x, spot.position.Y)
+		holder.Position = UDim2.fromOffset(at.X, at.Y)
 	end
 
 	local function clear(list: { RBXScriptConnection })

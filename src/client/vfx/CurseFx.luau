@@ -299,6 +299,40 @@ local function selfParent(): Instance
 	return anchor
 end
 
+-- Your own icon and the slowed reload's bar left of it, in `parent`. Returns the holder of both, and the bar.
+function CurseFx.selfIcon(parent: Instance): (Frame, Frame)
+	local holder = Instance.new("Frame")
+	holder.Name = CurseFx.ICON_NAME
+	holder.BackgroundTransparency = 1
+	holder.AnchorPoint = Vector2.new(1, 1)
+	holder.Position = UDim2.new(1, 0, 0, -6) -- just above the vitals' right end, over the ammo count
+	holder.Size = UDim2.fromOffset(110, 52)
+	local cardFrame = card(holder, 36)
+	cardFrame.AnchorPoint = Vector2.new(1, 1)
+	cardFrame.Position = UDim2.fromScale(1, 1)
+	local track = Instance.new("Frame")
+	track.Name = "SlowReload"
+	track.AnchorPoint = Vector2.new(1, 1)
+	track.Position = UDim2.new(1, -44, 1, -4)
+	track.Size = UDim2.fromOffset(62, 12)
+	track.BackgroundColor3 = UiStyle.Colors.Ink
+	track.Visible = false
+	local round = Instance.new("UICorner")
+	round.CornerRadius = UDim.new(1, 0)
+	round.Parent = track
+	local fill = Instance.new("Frame")
+	fill.Name = "Fill"
+	fill.Size = UDim2.fromScale(0, 1)
+	fill.BackgroundColor3 = UiStyle.World.ButterWall
+	local fillRound = Instance.new("UICorner")
+	fillRound.CornerRadius = UDim.new(1, 0)
+	fillRound.Parent = fill
+	fill.Parent = track
+	track.Parent = holder
+	holder.Parent = parent
+	return holder, track
+end
+
 local function showButter(character: Model?, usesLeft: number)
 	local pips = CurseModel.pips(usesLeft)
 	local head = character and character:FindFirstChild("Head")
@@ -327,35 +361,7 @@ local function showButter(character: Model?, usesLeft: number)
 	if isMe then
 		local icon = selfIcon
 		if icon == nil or icon.Parent == nil then
-			local holder = Instance.new("Frame")
-			holder.Name = CurseFx.ICON_NAME
-			holder.BackgroundTransparency = 1
-			holder.AnchorPoint = Vector2.new(1, 1)
-			holder.Position = UDim2.new(1, 0, 0, -6) -- just above the vitals' right end, over the ammo count
-			holder.Size = UDim2.fromOffset(110, 52)
-			local cardFrame = card(holder, 36)
-			cardFrame.AnchorPoint = Vector2.new(1, 1)
-			cardFrame.Position = UDim2.fromScale(1, 1)
-			local track = Instance.new("Frame")
-			track.Name = "SlowReload"
-			track.AnchorPoint = Vector2.new(1, 1)
-			track.Position = UDim2.new(1, -44, 1, -4)
-			track.Size = UDim2.fromOffset(62, 12)
-			track.BackgroundColor3 = UiStyle.Colors.Ink
-			track.Visible = false
-			local round = Instance.new("UICorner")
-			round.CornerRadius = UDim.new(1, 0)
-			round.Parent = track
-			local fill = Instance.new("Frame")
-			fill.Name = "Fill"
-			fill.Size = UDim2.fromScale(0, 1)
-			fill.BackgroundColor3 = UiStyle.World.ButterWall
-			local fillRound = Instance.new("UICorner")
-			fillRound.CornerRadius = UDim.new(1, 0)
-			fillRound.Parent = fill
-			fill.Parent = track
-			track.Parent = holder
-			holder.Parent = selfParent()
+			local holder, track = CurseFx.selfIcon(selfParent())
 			selfIcon, reloadBar = holder, track
 			icon = holder
 		end
