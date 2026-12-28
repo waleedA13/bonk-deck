@@ -552,14 +552,19 @@ function CardFx.play(cardId: string, playerId: number)
 	elseif root then
 		CardPieceFx.moment(cardId, root, own, left(shows))
 	end
-	local name = CardFxModel.SOUNDS.play[cardId]
-	if own and name then
+	if own then
 		local played = plays
-		task.delay(left(shows), function()
-			if plays == played then
-				Sfx.play(name)
+		local function say(name: string?, at: number)
+			if name then
+				task.delay(left(at), function()
+					if plays == played then
+						Sfx.play(name)
+					end
+				end)
 			end
-		end)
+		end
+		say(if onGun then "CardSlam" elseif onYou then "CardSlap" else nil, hits)
+		say(CardFxModel.SOUNDS.play[cardId], shows)
 	end
 end
 

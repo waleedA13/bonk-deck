@@ -15,6 +15,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Fighters = require(script.Parent.Parent.Fighters)
+local Sfx = require(script.Parent.Parent.sfx.Sfx)
 local CardMomentLook = require(script.Parent.CardMomentLook)
 local CardPieces = require(script.Parent.CardPieces)
 local CardPlayLook = require(script.Parent.CardPlayLook)
@@ -344,8 +345,9 @@ local function drawLooks(now: number, camera: Camera, calm: boolean, phone: bool
 				look.from, look.again = look.again, nil
 			end
 			local shield = if cardId == "BubbleWrapArmor" then (player or character):GetAttribute("Shield") else nil
-			if typeof(shield) == "number" then
-				CardWearLook.shield(look, shield, now) -- a bot has no Player: its number is on its model (BotBody)
+			-- a bot has no Player: its number is on its model (BotBody)
+			if typeof(shield) == "number" and CardWearLook.shield(look, shield, now) and look.own then
+				Sfx.play("BubblePop")
 			end
 			look.run = math.clamp(pace, look.run - dt / 0.12, look.run + dt / 0.1)
 			local plays, detail = VfxBudget.decide(distance, look.own, 1)
