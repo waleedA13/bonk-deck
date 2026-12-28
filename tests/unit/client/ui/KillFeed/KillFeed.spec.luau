@@ -60,6 +60,34 @@ describe("KillFeed.line", function()
 	end)
 end)
 
+describe("KillFeed.show", function()
+	it("keeps a line's gun picture when another line comes or goes: a new one takes two frames to show", function()
+		local feed = KillFeedModel.new()
+		local function knockout()
+			KillFeedModel.push(feed, { victim = 1, attacker = 2, weaponId = "StarterPistol" }, 2, 0)
+		end
+		local drawn = {}
+		local function show()
+			drawn = KillFeed.show(holder, feed.lines, KillFeedModel.layout(Vector2.new(1920, 1080)), function()
+				return "Al"
+			end, drawn)
+		end
+		knockout()
+		show()
+		local first = drawn[feed.lines[1]]
+		local gun = first:FindFirstChild("Picture", true) :: Instance
+		knockout()
+		show()
+		expect(gun:IsDescendantOf(holder)).toBe(true)
+		expect(first.LayoutOrder).toBe(2)
+		expect(#holder:GetChildren()).toBe(2)
+		table.remove(feed.lines)
+		show()
+		expect(first.Parent).toBeNil()
+		expect(#holder:GetChildren()).toBe(1)
+	end)
+end)
+
 describe("KillFeed.icon", function()
 	it("shows the gun's real model, and no badge behind it", function()
 		KillFeed.icon(holder, "StarterPistol")
