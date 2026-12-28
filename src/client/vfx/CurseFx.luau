@@ -458,8 +458,8 @@ local function stepLooks(t: number)
 end
 
 -- A thrown card hits the body its Curse is on in `delay` seconds: the splash, and what is on them lands again.
-function CurseFx.land(cardId: string, root: BasePart, delay: number)
-	CardPieceFx.moment(cardId, root, false, delay)
+function CurseFx.land(cardId: string, body: BasePart, delay: number)
+	CardPieceFx.moment(cardId, body, false, delay)
 	local id, me = state.target, Players.LocalPlayer
 	if id and CardPieceFx.wearing(id, cardId) then
 		CardPieceFx.wear(id, cardId, me ~= nil and id == me.UserId, delay)
