@@ -129,6 +129,7 @@ export type AwardsScreen = typeof(setmetatable(
 		reducedMotion: boolean,
 		play: (name: string) -> (), -- starts a sound; AwardsController sets it
 		openPack: () -> (), -- OPEN PACK; the controller sets it
+		covered: () -> boolean, -- whether the pack screen hides all of this; the controller sets it
 		_backdrop: ScreenGui, -- its own gui: it runs under the top bar and notches, the content stays clear of them
 		_under: Frame, -- all of the backdrop, and
 		_root: Frame, -- all of the content: these two roll in and drop out together
@@ -355,6 +356,9 @@ function AwardsScreen.new(parent: Instance, reducedMotion: boolean): AwardsScree
 		reducedMotion = reducedMotion,
 		play = function(_name: string) end,
 		openPack = function() end,
+		covered = function()
+			return false
+		end,
 		_backdrop = backdrop,
 		_under = under,
 		_root = root,
@@ -1202,12 +1206,14 @@ local function drawPlay(button: TextButton, joined: boolean, u: number)
 end
 
 -- Puts every piece where it belongs now, and starts the sounds that are due. Under Reduced Motion the finished hand
--- lies there from the start and nothing runs again.
+-- lies there from the start and nothing runs again. Behind an opening pack the show goes on unseen: no sound, no work.
 function AwardsScreen._place(self: AwardsScreen)
-	local elapsed = os.clock() - self._openedAt
+	local elapsed, covered = os.clock() - self._openedAt, self.covered()
 	if elapsed > self._heard then
 		for _, name in AwardsSounds.between(self._cues, self._heard, elapsed) do
-			self.play(name)
+			if not covered then
+				self.play(name)
+			end
 		end
 		self._heard = elapsed
 	end
@@ -1215,7 +1221,7 @@ function AwardsScreen._place(self: AwardsScreen)
 	local ends = self._endsAt > 0 and not self.reducedMotion
 	local left = if ends then self._endsAt - Workspace:GetServerTimeNow() else math.huge
 	local out = AwardsMotion.out(left)
-	if t ~= self._drawnAt or out ~= self._outAt then
+	if not covered and (t ~= self._drawnAt or out ~= self._outAt) then
 		self._drawnAt, self._outAt = t, out
 		for _, step in self._steps do
 			step(t, out)
@@ -1444,9 +1450,10 @@ function AwardsScreen.select(self: AwardsScreen)
 	end
 end
 
--- How many packs wait to be opened; the count may come or change while the screen is up.
+-- How many packs wait to be opened; the count may come or change while the screen is up. A redraw costs a phone too much
+-- to do it under a pack that opens, so AwardsController says it again until this can be seen.
 function AwardsScreen.setPacks(self: AwardsScreen, packs: number)
-	if packs ~= self._packs then
+	if packs ~= self._packs and not self.covered() then
 		self._packs = packs
 		if self.gui.Enabled then
 			self:_draw()

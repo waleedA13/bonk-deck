@@ -1212,11 +1212,18 @@ end
 --------------------------------------------------------------------------------------------------------------
 -- State
 
--- Settings or LEAVE THE MATCH? stands over this screen, so a gamepad's selection and its B belong there.
+-- Whether the ScreenGui `name` beside this one is up.
+function PacksScreen.shown(screen: Screen, name: string): boolean
+	local gui = screen.gui.Parent and screen.gui.Parent:FindFirstChild(name)
+	return gui ~= nil and gui:IsA("ScreenGui") and gui.Enabled
+end
+
+-- Settings, LEAVE THE MATCH? or, in a match, the main menu stands over this screen, so a gamepad's selection and its B
+-- belong there.
 function PacksScreen.covered(screen: Screen): boolean
-	local parent = screen.gui.Parent
-	local leave = parent and parent:FindFirstChild("LeaveBox")
-	return SettingsController.isOpen() or (leave ~= nil and leave:IsA("ScreenGui") and leave.Enabled)
+	return SettingsController.isOpen()
+		or PacksScreen.shown(screen, "LeaveBox")
+		or (screen.match and PacksScreen.shown(screen, "MainMenu"))
 end
 
 local function focus(screen: Screen, button: GuiButton)
@@ -1254,7 +1261,8 @@ function PacksScreen.step(screen: Screen)
 		focus(screen, if screen.again.button.Visible then screen.again.button else screen.done.button)
 	end
 	local selected, covered = GuiService.SelectedObject, PacksScreen.covered(screen)
-	local gone = (selected == screen.again.button or selected == screen.vote.button)
+	local machine = screen.phase == "Idle" and selected == screen.vend.button
+	local gone = (machine or selected == screen.again.button or selected == screen.vote.button)
 		and not (selected :: GuiObject).Visible
 	if gone or (screen.underWindow and not covered) then
 		PacksScreen.refocus(screen)
@@ -1329,13 +1337,29 @@ function PacksScreen.show(screen: Screen)
 	)
 end
 
+-- The button a gamepad starts on now.
+function PacksScreen.first(screen: Screen): GuiButton?
+	for _, button in
+		{
+			screen.again.button,
+			screen.done.button,
+			screen.skipButton,
+			screen.vend.button,
+			screen.closeButton,
+		} :: { GuiButton }
+	do
+		if button.Visible then
+			return button
+		end
+	end
+	return nil
+end
+
 -- Gives a gamepad its place on this screen again (a controller woke up, or Settings closed over it).
 function PacksScreen.refocus(screen: Screen)
-	for _, button in { screen.again.button, screen.done.button, screen.skipButton, screen.vend.button } :: { GuiButton } do
-		if button.Visible then
-			focus(screen, button)
-			return
-		end
+	local button = PacksScreen.first(screen)
+	if button then
+		focus(screen, button)
 	end
 end
 

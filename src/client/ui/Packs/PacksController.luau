@@ -168,6 +168,11 @@ function PacksController.isOpen(): boolean
 	return screen ~= nil and screen.gui.Enabled and not screen.match
 end
 
+-- Whether it covers a match's awards and map vote, which then neither sound nor redraw.
+function PacksController.coversMatch(): boolean
+	return screen ~= nil and screen.gui.Enabled and screen.match
+end
+
 local function untilFight(at: number): number
 	return PacksModel.untilFight(Workspace:GetAttribute("RoundPhase"), Workspace:GetAttribute("PhaseEndsAt"), at)
 end
@@ -178,11 +183,6 @@ function PacksController.openable(at: number): number
 	return if screen and PacksModel.fits(untilFight(at)) then screen.packs or 0 else 0
 end
 
-local function shown(s: PacksScreen.Screen, name: string): boolean
-	local gui = s.gui.Parent and s.gui.Parent:FindFirstChild(name)
-	return gui ~= nil and gui:IsA("ScreenGui") and gui.Enabled
-end
-
 -- Every frame while it is open in a match, after the camera: first person's camera locks the mouse again each frame,
 -- and Settings and LEAVE THE MATCH? turn shooting back on as they close over it.
 function PacksController.frame()
@@ -191,7 +191,7 @@ function PacksController.frame()
 		return
 	end
 	local left = untilFight(now)
-	if left <= 0 or shown(s, "MainMenu") then
+	if left <= 0 or PacksScreen.shown(s, "MainMenu") then
 		PacksScreen.hide(s) -- a pack that still opens is saved, its cards are in the deck
 		return
 	end
@@ -199,7 +199,7 @@ function PacksController.frame()
 	local combat = CombatInput.get().Fire.Parent :: InputContext
 	combat.Enabled = false
 	s.late = not PacksModel.fits(left)
-	local voting = shown(s, "MapVote") and Workspace:GetAttribute("RoundPhase") == "MatchEnd"
+	local voting = PacksScreen.shown(s, "MapVote") and Workspace:GetAttribute("RoundPhase") == "MatchEnd"
 	local endsAt = Workspace:GetAttribute("PhaseEndsAt") :: number
 	PacksScreen.setVote(s, if voting then math.max(0, math.ceil(endsAt - now)) else nil)
 end
@@ -223,7 +223,7 @@ local function closed(s: PacksScreen.Screen)
 		client.eachFrame(false)
 		PacksScreen.setMatch(s, false)
 		PacksScreen.setVote(s, nil)
-		if not PacksScreen.covered(s) and not shown(s, "MainMenu") then
+		if not PacksScreen.covered(s) and not PacksScreen.shown(s, "MainMenu") then
 			local combat = CombatInput.get().Fire.Parent :: InputContext
 			combat.Enabled = true
 		end

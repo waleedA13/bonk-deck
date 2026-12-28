@@ -1118,6 +1118,35 @@ describe("AwardsScreen", function()
 		expect(table.find(hear("noAwards", false, moments), "AwardsWin")).toBeNil()
 	end)
 
+	it("neither sounds, moves nor redraws behind an opening pack, and goes on when it closes (#367)", function()
+		local opened, at, body = open("levelUp")
+		local moving = opened :: any
+		local heard, draws, covered = {} :: { string }, 0, true
+		moving.play = function(name)
+			table.insert(heard, name)
+		end
+		moving.covered = function()
+			return covered
+		end
+		moving._draw = function(self)
+			draws += 1
+			AwardsScreen._draw(self)
+		end
+		at(AwardsMotion.DONE)
+		moving:setPacks(0) -- the pack is being opened
+		expect(heard).toEqual({})
+		expect(draws).toBe(0)
+		expect(text("BrainCells", body)).toBe("+0")
+		covered = false
+		moving:setPacks(0)
+		at(AwardsMotion.DONE + 0.1)
+		expect(draws).toBe(1)
+		expect(moving._pack.Visible).toBe(false)
+		expect(text("BrainCells", body)).never.toBe("+0")
+		expect(heard).toEqual({}) -- what was due behind the pack is over
+		moving:hide()
+	end)
+
 	it("is silent for a late player, who sees the finished screen", function()
 		local heard = 0
 		screen.reducedMotion = false

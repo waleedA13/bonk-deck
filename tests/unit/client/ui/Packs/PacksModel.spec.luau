@@ -274,9 +274,9 @@ describe("PacksModel.untilFight", function()
 		expect(PacksModel.untilFight("MatchEnd", 116, 116)).toBe(LOBBY)
 	end)
 
-	it("counts the lobby down, and doesn't end while it waits for players", function()
+	it("counts the lobby down, and all of it while it waits for a player who may join any moment", function()
 		expect(PacksModel.untilFight("Intermission", 110, 104)).toBe(6)
-		expect(PacksModel.untilFight("Intermission", 0, 104)).toBe(math.huge)
+		expect(PacksModel.untilFight("Intermission", 0, 104)).toBe(LOBBY)
 	end)
 
 	it("is over in a round, in a draft and before the server has said anything", function()

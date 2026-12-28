@@ -41,6 +41,7 @@ end
 local function build(playerGui: Instance): AwardsScreen.AwardsScreen
 	local s = AwardsScreen.new(playerGui, false)
 	s.openPack = PacksController.openInMatch
+	s.covered = PacksController.coversMatch
 	s.play = function(name)
 		Sfx.play(name)
 	end

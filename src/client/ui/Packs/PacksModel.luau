@@ -249,14 +249,15 @@ function PacksModel.fits(left: number): boolean
 end
 
 -- Seconds from `now` until round 1 starts (0 outside the break between two matches). `phase` and `endsAt` are the
--- server's (its RoundPhase and PhaseEndsAt); an `endsAt` of 0 means the lobby still waits for players.
+-- server's (its RoundPhase and PhaseEndsAt); an `endsAt` of 0 means the lobby waits for players:
+-- its countdown starts as soon as one joins.
 function PacksModel.untilFight(phase: unknown, endsAt: unknown, now: number): number
 	if type(endsAt) ~= "number" then
 		return 0
 	elseif phase == "MatchEnd" then
 		return endsAt - now + Config.Round.IntermissionSeconds
 	elseif phase == "Intermission" then
-		return if endsAt == 0 then math.huge else endsAt - now
+		return if endsAt == 0 then Config.Round.IntermissionSeconds else endsAt - now
 	end
 	return 0
 end

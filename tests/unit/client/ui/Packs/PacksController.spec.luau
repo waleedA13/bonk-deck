@@ -250,7 +250,32 @@ describe("a pack between two matches", function()
 	end)
 
 	it("is not the menu's pack screen", function()
+		expect(PacksController.coversMatch()).toBe(false)
 		PacksController.openInMatch()
 		expect(PacksController.isOpen()).toBe(false) -- the menu would hand a gamepad to it
+		expect(PacksController.coversMatch()).toBe(true) -- what lies under it keeps quiet
+		PacksScreen.hide(screen)
+		expect(PacksController.coversMatch()).toBe(false)
+	end)
+
+	it("leaves a gamepad to the main menu that opens over it", function()
+		local menu = window("MainMenu")
+		expect(PacksScreen.covered(screen)).toBe(false) -- opened from the menu, it lies over it
+		menu.Enabled = false
+		PacksController.openInMatch()
+		expect(PacksScreen.covered(screen)).toBe(false)
+		menu.Enabled = true
+		expect(PacksScreen.covered(screen)).toBe(true)
+	end)
+
+	it("gives a gamepad X when the machine offers no other pack", function()
+		PacksController.openInMatch()
+		for _, button in { screen.again.button, screen.done.button, screen.skipButton } :: { GuiButton } do
+			button.Visible = false
+		end
+		screen.vend.button.Visible, screen.closeButton.Visible = true, true
+		expect(PacksScreen.first(screen)).toBe(screen.vend.button)
+		screen.vend.button.Visible = false
+		expect(PacksScreen.first(screen)).toBe(screen.closeButton)
 	end)
 end)

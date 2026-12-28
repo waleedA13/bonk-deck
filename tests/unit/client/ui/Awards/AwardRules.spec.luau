@@ -1,11 +1,13 @@
 --!strict
 -- The match-end awards (#25): who gets MVP and each funny award, from one match summary. Pure.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
 local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local Config = require(ReplicatedStorage.Shared.Config)
 local AwardRules = require(StarterPlayer.StarterPlayerScripts.Client.ui.Awards.AwardRules)
+local RewardConfig = require(ServerScriptService.Server.Data.RewardConfig)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -299,6 +301,16 @@ describe("AwardRules.bar", function()
 	it("asks a player who never fired to join in, before anything else", function()
 		expect(AwardRules.bar(summary({ line(ME), line(2, { shots = 9 }) }, 2), ME, 0).why).toBe("Idle")
 		expect(AwardRules.bar(summary({ line(ME) }, nil), ME, 0).why).toBe("Idle")
+	end)
+
+	it("doesn't blame the bots for a player who fired too little to be paid", function()
+		local function why(shots: number): string?
+			local bots = { line(ME, { shots = shots }), line(-1001, { isBot = true, shots = 9 }) }
+			return AwardRules.bar(summary(bots, ME), ME, 0).why
+		end
+		expect(why(1)).toBeNil()
+		expect(why(RewardConfig.MinActiveShots - 1)).toBeNil()
+		expect(why(RewardConfig.MinActiveShots)).toBe("Alone")
 	end)
 
 	it("gives no reason it can't be sure of", function()

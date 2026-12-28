@@ -203,6 +203,8 @@ function AwardRules.xpFractionBefore(reward: Reward): number
 	return AwardRules.xpFraction(math.max(0, full + reward.levelXp - reward.xp), reward.xpToNext)
 end
 
+local TOOK_PART = 3 -- shots, the server's RewardConfig.MinActiveShots; any damage takes part too
+
 -- Why a match paid this player nothing, by the server's rules (Rewards.forMatch): they took no part, or fewer than two
 -- real players finished. nil where it can't be told from here, such as another player who took no part.
 local function whyUnpaid(summary: Summary, localId: number): ("Idle" | "Alone")?
@@ -221,7 +223,8 @@ local function whyUnpaid(summary: Summary, localId: number): ("Idle" | "Alone")?
 	elseif count(mine.shots) == 0 and count(mine.knockouts) == 0 then -- a launcher's hit is no shot
 		return "Idle"
 	end
-	return if humans < 2 then "Alone" else nil
+	local fought = count(mine.shots) >= TOOK_PART or count(mine.knockouts) > 0
+	return if fought and humans < 2 then "Alone" else nil
 end
 
 -- `packs`: this player's unopened packs, nil until the server has sent them.
