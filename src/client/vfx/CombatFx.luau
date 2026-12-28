@@ -586,7 +586,7 @@ end
 
 -- `heavy`: the Noodle Sniper's tier (HitFeel), a bigger hit with the HitHeavy anime burst and, unless `still` (Reduce
 -- Motion), its speed lines. `fov`: the camera's field of view. `sparked`: a headshot's sparks played (HeadshotFx), so only those lines join them: the foam, flecks and
--- glow would blur them, and the pistol's own star would sit on theirs. Returns whether the hit showed.
+-- splat would blur them, and the pistol's own star would sit on theirs. Returns whether the hit showed.
 function CombatFx.playHit(
 	payload: any,
 	localUserId: number,

@@ -277,7 +277,7 @@ describe("CombatFx event to effect", function()
 
 	it("leaves the splat on the hit where no X is drawn: someone else's hit, the Practice Range (#311)", function()
 		local at = Vector3.new(0, 0, -12)
-		for _, payload in { hit(OTHER, ME, at), hit(ME, 0, at) } do -- the Range's targets are victim 0
+		for _, payload in { hit(OTHER, ME, at), hit(OTHER, 3003, at), hit(ME, 0, at) } do -- the Range's targets are victim 0
 			CombatFx.reset()
 			CombatFx.playHit(payload, ME, Vector3.zero, nil, nil, nil, 70)
 			expect((CombatFx.lastRig("Hit") :: any).part.Position).toEqual(at)
@@ -330,7 +330,7 @@ describe("CombatFx event to effect", function()
 	end)
 
 	it(
-		"lets a headshot's sparks stand in for the hit's foam and glow: only the heavy hit's lines stay (#115)",
+		"lets a headshot's sparks stand in for the hit's foam and splat: only the heavy hit's lines stay (#115)",
 		function()
 			CombatFx.reset()
 			expect(CombatFx.playHit(hit(ME, OTHER, Vector3.zero), ME, nil, true, false, true)).toBe(true) -- true: it still sounds
