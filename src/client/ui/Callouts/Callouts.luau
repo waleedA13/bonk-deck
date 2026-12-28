@@ -13,6 +13,7 @@ local Workspace = game:GetService("Workspace")
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local HudModel = require(script.Parent.Parent.HudModel)
 local KillFeed = require(script.Parent.Parent.KillFeed.KillFeed)
+local Knockouts = require(script.Parent.Parent.Knockouts.Knockouts)
 local CalloutRules = require(script.Parent.CalloutRules)
 
 local Callouts = {}
@@ -32,6 +33,7 @@ Callouts.GLYPHS = table.freeze({
 local state = CalloutRules.new()
 local player: Instance = Players.LocalPlayer
 local showing: string? = nil -- the event that is up
+local covered = false -- a phone's knockout pop-up is where the words go
 local hideTimer: thread? = nil
 local gui: ScreenGui? = nil
 local sticker: Frame? = nil
@@ -146,8 +148,13 @@ local function showCaption(event: string, text: string)
 	end
 end
 
--- Shows the waiting callout in place of the one that is up, then the next one, until none is waiting.
+-- Shows the waiting callout if none is up, or if the one that is up gives way, then the next one, until none is waiting.
+-- Not behind a pop-up: `cover` asks again when it leaves.
 local function showNext()
+	local pending = state.pending
+	if covered or (showing and not (pending and CalloutRules.givesWay(pending.event))) then
+		return
+	end
 	local event = CalloutRules.take(state, os.clock())
 	local line = if event then CalloutRules.line(state, event, memeMode()) else nil
 	if not (event and line) then
@@ -173,15 +180,24 @@ end
 -- Built up front, empty, so the menu finds it to hide it (MenuController.showMatch). `standIn` is the spec's player.
 function Callouts.start(standIn: Instance?)
 	player = standIn or Players.LocalPlayer
+	Knockouts.onCover.Callouts = Callouts.cover
 	buildGui()
 end
 
 -- Queue a callout (a CalloutRules.LINES event); it shows now if none is up, or if the one that is up gives way.
 function Callouts.call(event: string)
 	CalloutRules.offer(state, event, os.clock())
-	if showing == nil or CalloutRules.givesWay(event) then
-		showNext()
+	showNext()
+end
+
+-- True while your knockout's pop-up is up in a phone's top right corner (#315): it goes first, the words are back after.
+function Callouts.cover(on: boolean)
+	covered = on
+	local frame = sticker
+	if frame then
+		frame.Visible = showing ~= nil and not on
 	end
+	showNext()
 end
 
 function Callouts.onKnockout(payload: any, leader: number?)
@@ -203,7 +219,7 @@ function Callouts.stop()
 	if timer then
 		task.cancel(timer)
 	end
-	showing, hideTimer = nil, nil
+	showing, hideTimer, covered = nil, nil, false
 	KillFeed.keep(nil)
 	local g = gui
 	if g then
