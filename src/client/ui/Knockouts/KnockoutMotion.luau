@@ -26,6 +26,21 @@ local SLAM = table.freeze({
 	{ 0.225, 1, 0, 2 },
 })
 local HIT = SLAM[3][1] -- it shakes from here
+-- A streak's (#315): softer, in from its side of the screen, and it stands still after it. It can come with every shot.
+local STREAK_SLAM = table.freeze({
+	{ 0, 0.68, 8, 1 },
+	{ 0.09, 1.06, -2, 2 },
+	{ 0.15, 0.98, 1, 2 },
+	{ 0.21, 1, 0, 2 },
+})
+local SLIDE = 0.35 -- heights
+-- Its number's, by itself: there from the first frame, as the words are, and stamped on.
+local STAMP = table.freeze({
+	{ 0, 0.82, 0, 1 },
+	{ 0.07, 1.16, 0, 3 },
+	{ 0.13, 0.96, 0, 2 },
+	{ 0.19, 1, 0, 2 },
+})
 
 local function pose(x: number, y: number, scale: number, turn: number, away: number?): Pose
 	return { x = x, y = y, scale = scale, turn = turn, away = away or 0 }
@@ -42,6 +57,18 @@ local function pop(p: number, over: number): number
 	return 1 + (over + 1) * q ^ 3 + over * q ^ 2
 end
 
+-- Scale and turn `t` seconds into one of the slams above.
+local function slammed(slam: { { number } }, t: number): (number, number)
+	for i = 2, #slam do
+		local from, to = slam[i - 1], slam[i]
+		if t < to[1] then
+			local p = 1 - (1 - part(t, from[1], to[1] - from[1])) ^ to[4]
+			return from[2] + (to[2] - from[2]) * p, from[3] + (to[3] - from[3]) * p
+		end
+	end
+	return 1, 0
+end
+
 function KnockoutMotion.piece(name: string, t: number): Pose
 	if name == "Burst" then
 		local p = pop(part(t, 0, 0.18), 3)
@@ -56,6 +83,10 @@ function KnockoutMotion.piece(name: string, t: number): Pose
 		return pose(-0.35 * (1 - pop(part(t, 0.02, 0.12), 1.8)), 0, 1, 0)
 	elseif name == "Lines" then
 		return pose(-1.2 * (1 - part(t, 0, 0.1)) - 0.1 * (1 + math.sin(t * 18)), 0.015 * math.sin(t * 29), 1, 0)
+	elseif name == "Number" then
+		return pose(0, 0, (slammed(STAMP, t)), 0)
+	elseif name == "Count" then -- the number again, one higher: always readable, as every shot can add one
+		return pose(0, 0, 1 + 0.3 * (1 - part(t, 0, 0.16)) ^ 2, 0)
 	elseif name == "Slashes" then
 		local p = part(t, 0.1, 0.12)
 		return pose(-0.9 * (1 - p) + 0.03 * math.sin(t * 16), 0, 0.3 + 0.7 * p, 0)
@@ -73,22 +104,17 @@ function KnockoutMotion.piece(name: string, t: number): Pose
 end
 
 -- The whole thing: slams in, freezes, shakes, keeps creeping closer while you read it, leans back and is thrown out
--- to the left. Past its size it grows to the left, away from the crosshair.
-function KnockoutMotion.whole(t: number, hold: number): Pose
+-- to the left. Past its size it grows to the left, away from the crosshair. `most`: a streak, and the biggest it may get.
+function KnockoutMotion.whole(t: number, hold: number, most: number?): Pose
 	local far = 1 - part(math.min(t, hold), 0.25, hold - 0.25) -- it creeps up to its full size, never past its box
 	if t > hold then
 		local back = part(t, hold, KnockoutMotion.WIND_UP)
 		local out = part(t, hold + KnockoutMotion.WIND_UP, KnockoutMotion.OUT_SECONDS - KnockoutMotion.WIND_UP) ^ 3
 		return pose(0.08 * back, 0, 1 + 0.07 * back - 0.3 * out, 3 * back - 12 * out, out)
 	end
-	local scale, turn = 1, 0
-	for i = 2, #SLAM do
-		local from, to = SLAM[i - 1], SLAM[i]
-		if t < to[1] then
-			local p = 1 - (1 - part(t, from[1], to[1] - from[1])) ^ to[4]
-			scale, turn = from[2] + (to[2] - from[2]) * p, from[3] + (to[3] - from[3]) * p
-			break
-		end
+	local scale, turn = slammed(if most then STREAK_SLAM else SLAM, t)
+	if most then
+		return pose(-SLIDE * (1 - part(t, 0, STREAK_SLAM[2][1])) ^ 2, 0, math.min(scale, most), turn)
 	end
 	local shake = if t < HIT then 0 else (1 - part(t, HIT, 0.25)) ^ 2
 	return pose(

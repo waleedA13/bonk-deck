@@ -33,6 +33,7 @@ local BackyardFx = require(script.Parent.BackyardFx)
 local CombatFx = require(script.Parent.CombatFx)
 local CurseFx = require(script.Parent.CurseFx)
 local HitFeedback = require(script.Parent.HitFeedback)
+local HitPitch = require(script.Parent.HitPitch)
 local HitSheet = require(script.Parent.HitSheet)
 local HitSide = require(script.Parent.HitSide)
 local HurtFlash = require(script.Parent.HurtFlash)
@@ -118,7 +119,7 @@ function FxController.onHitLanded(payload: Types.HitLandedPayload)
 	end
 	local shown = CombatFx.playHit(payload, userId, cameraPosition(), plan.tier.ring, still, sparked, fieldOfView())
 	if shown or plan.marker or plan.hurt then
-		Sfx.play(plan.tier.sound, plan.volume)
+		Sfx.play(plan.tier.sound, plan.volume, HitPitch.speed(payload, userId))
 		local sting = plan.sting
 		if sting then
 			Sfx.play(sting, plan.volume)

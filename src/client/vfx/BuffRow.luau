@@ -12,7 +12,7 @@ local HudModel = require(script.Parent.Parent.ui.HudModel)
 
 local BuffRow = {}
 
-local STICK_RIGHT = 111 -- px: Roblox's thumbstick ring at rest ends at 103 (KnockoutLayout)
+local STICK_RIGHT = 111 -- px: Roblox's thumbstick ring at rest ends at 103
 local SLOTS_LEFT = 0.4 -- share of the screen: the weapon slots start there on touch (WeaponBarModel.TOUCH_LEFT, #304)
 
 BuffRow.GAP = 6 -- between the bar and the row
