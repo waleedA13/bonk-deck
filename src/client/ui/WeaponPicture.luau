@@ -10,7 +10,8 @@ local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 local WeaponPicture = {}
 
 local ICON_FOV = 20 -- narrow, so the side view looks flat like a sticker
-local ASPECT = 76 / 46 -- the narrowest box it is drawn in (the bar's held slot): the whole weapon fits them all
+-- The held slot's box. The 8% of air below shows it whole in the narrowest one too, the kill feed's 34 x 22.
+local ASPECT = 76 / 46
 
 -- A copy of weapon `id` to show, without its scripts. Nil: nothing to show for that id.
 function WeaponPicture.model(id: string): Model?

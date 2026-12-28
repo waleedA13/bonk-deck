@@ -364,6 +364,29 @@ describe("CardPieceFx", function()
 		expect(#shown().WrapStud).toBe(12)
 	end)
 
+	it("keeps the sleeve as thick as the arm when a stray triangle makes the skin's part deeper", function()
+		models({ "WrapSleeve", "WrapSleeveFull" })
+		local model = body(Vector3.zero)
+		local arm = Instance.new("Part")
+		arm.Name, arm.Anchored, arm.Size, arm.CFrame =
+			"LeftLowerArm", true, Vector3.new(0.6, 0.62, 0.54), CFrame.new(-1, 3, 0)
+		for joint, y in { Wrist = -0.176, Elbow = 0.176 } :: { [string]: number } do
+			local spot = Instance.new("Attachment")
+			spot.Name, spot.Position = "Left" .. joint .. "RigAttachment", Vector3.yAxis * y
+			spot.Parent = arm
+		end
+		arm.Parent = model
+		CardPieceFx.wear(BOT, "BubbleWrapArmor", false, 0)
+		local now = os.clock() + 2
+		CardPieceFx.step(now)
+		local before = shown().WrapSleeveFull[1].Size
+		arm.Size = Vector3.new(0.672, 0.775, 0.646) -- Capy Bara-Ba's since #264, his arm did not change
+		CardPieceFx.step(now + 0.1)
+		local after = shown().WrapSleeveFull[1].Size
+		expect(after.X / before.X).toBeLessThan(1.06)
+		expect(after.X / before.X).toBeGreaterThan(0.99)
+	end)
+
 	it(
 		"makes the sleeves and the shoulder pads wider on Roblox's own body: its arms are square, a skin's are round",
 		function()

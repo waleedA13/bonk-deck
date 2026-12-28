@@ -21,6 +21,7 @@ local AwardsFx = require(script.Parent.AwardsFx)
 local AwardsLayout = require(script.Parent.AwardsLayout)
 local AwardsMotion = require(script.Parent.AwardsMotion)
 local AwardsSounds = require(script.Parent.AwardsSounds)
+local Knockouts = require(script.Parent.Parent.Knockouts.Knockouts)
 local WinnerPose = require(script.Parent.WinnerPose)
 
 local Colors = UiStyle.Colors
@@ -52,6 +53,7 @@ local STARS = {
 -- the top of the head, and in front of its middle, so the band stays off the eyes when the head tips back.
 local CROWN, CROWN_ROOM = 1.6, 1.05
 local CROWN_DEEP, CROWN_FRONT = 0.4, 0.33
+local BONUS_WORDS = "Streak bonus"
 local EDGE, EDGE_COPIES = 0.01, 8 -- the white edge round the winner, a share of the picture's height
 local EDGE_PX = 4 -- but at least this wide: dark skins need it on a phone
 local PORTRAIT = 0.4 -- the round picture of a winner who already left, a share of the same height
@@ -915,6 +917,29 @@ local function drawCard(scene: Scene, parent: Instance, slot: number)
 	end
 end
 
+-- The line under the Brain Cells: how many of them came from knockouts in a row (#315).
+local function drawBonus(scene: Scene, strip: Frame, left: number, fit: AwardsLayout.Bonus, streakBonus: number)
+	local line = layer("Streak", strip)
+	local top = fit.badge.Min.Y
+	put(line, Rect.new(left, top, left + fit.width, fit.badge.Max.Y))
+	put(
+		words("StreakWords", line, BONUS_WORDS, fit.size),
+		Rect.new(fit.words.Min.X, fit.words.Min.Y - top, fit.words.Max.X, fit.words.Max.Y - top)
+	)
+	local badge = picture("StreakBadge", line, Knockouts.Images.Bonk, Enum.ScaleType.Fit)
+	put(badge, Rect.new(fit.badge.Min.X, 0, fit.badge.Max.X, fit.badge.Height))
+	local cells = UiKit.number("StreakCells", badge, fit.size)
+	cells.Size = UDim2.fromScale(1, 1)
+	cells.Rotation = -4
+	cells.Text = `+{streakBonus}`
+	cells.TextColor3 = Colors.Action
+	local scale = scaleOf(line)
+	table.insert(scene.steps, function(t)
+		line.Visible = t >= AwardsMotion.BONUS
+		scale.Scale = 0.4 + 0.6 * AwardsMotion.pop(t, AwardsMotion.BONUS)
+	end)
+end
+
 local function drawRewards(scene: Scene, bar: Frame, reward: AwardRules.Reward?)
 	local strip = layer("Rewards", bar)
 	put(strip, scene.layout.rewards)
@@ -942,10 +967,26 @@ local function drawRewards(scene: Scene, bar: Frame, reward: AwardRules.Reward?)
 	local brainAt = if packs then 0.62 else 0.8
 	local brain = picture("Brain", strip, AwardsScreen.Parts.Brain, Enum.ScaleType.Fit)
 	brain.AnchorPoint = CENTRE
-	local brainHome = UDim2.fromScale(brainAt + 0.04, 0.5)
-	brain.Position, brain.Size = brainHome, UDim2.fromScale(0.08, 0.6)
-	local brainSize = scaleOf(brain)
+	brain.Position, brain.Size = UDim2.fromScale(brainAt + 0.04, 0.5), UDim2.fromScale(0.08, 0.6)
 	local earned = AwardRules.brainCells(reward)
+	local brainCells = amount("BrainCells", brainAt + 0.085, 0.1, "", Colors.Action)
+	local barWidth = if packs then 0.26 else 0.44
+	local arc = 0.45 -- how high the brains fly, in bars
+	local streakBonus = reward.streakBonus or 0
+	if streakBonus > 0 then -- a second line: the brains move up over it and the XP bar makes room
+		local wide, tall = scene.layout.rewards.Width, scene.layout.rewards.Height
+		local right = if packs then 0.89 - 0.5 * tall / wide else 0.99 -- a pack hangs out half a bar from its number
+		local room = (right - 0.36) * wide - 90
+		local fit = AwardsLayout.bonus(tall, room, `+{earned}`, BONUS_WORDS)
+		local left = right * wide - fit.width
+		local over = Vector2.new(left + (fit.width - fit.cells.Max.X) / 2, 0)
+		put(brain, Rect.new(fit.brain.Min + over, fit.brain.Max + over))
+		put(brainCells, Rect.new(fit.cells.Min + over, fit.cells.Max + over))
+		barWidth = left / wide - 0.355
+		arc += (fit.brain.Min.Y + fit.brain.Max.Y) / 2 / tall - 0.5 -- they start higher
+		drawBonus(scene, strip, left, fit, streakBonus)
+	end
+	local brainHome, brainSize = brain.Position, scaleOf(brain)
 	if earned > 0 and not scene.still then
 		for i = 0, BRAINS - 1 do -- fly into the counter, low enough to stay off the cards
 			local one = picture("Flying", strip, AwardsScreen.Parts.Brain, Enum.ScaleType.Fit)
@@ -959,14 +1000,13 @@ local function drawRewards(scene: Scene, bar: Frame, reward: AwardRules.Reward?)
 					one.Position = brainHome
 						+ UDim2.fromScale(
 							(share - 1) * (0.2 - 0.05 * i),
-							-0.45 * math.sin(math.pi * share) * (1 - 0.3 * i)
+							-arc * math.sin(math.pi * share) * (1 - 0.3 * i)
 						)
 					one.Rotation = 200 * (share - 1)
 				end
 			end)
 		end
 	end
-	local brainCells = amount("BrainCells", brainAt + 0.085, 0.1, "", Colors.Action)
 	if packs then
 		local pack = amount("Packs", 0.9, 0.08, `+{reward.packsGained}`, Colors.Action)
 		local wrap = plain("Pack", pack, PUNCH)
@@ -989,7 +1029,7 @@ local function drawRewards(scene: Scene, bar: Frame, reward: AwardRules.Reward?)
 	end
 
 	local track = plain("XpBar", strip, Colors.PanelLight)
-	place(track, 0.34, 0.32, if packs then 0.26 else 0.44, 0.36)
+	place(track, 0.34, 0.32, barWidth, 0.36)
 	round(track, ROUND)
 	local fill = plain("Fill", track, Colors.Action)
 	round(fill, ROUND)
