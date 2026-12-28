@@ -78,6 +78,11 @@ function KillFeedModel.prune(feed: Feed, now: number): boolean
 	return #feed.lines ~= before
 end
 
+local function buttonsTop(safe: Vector2): number
+	local button = TouchLayout.highest(TouchLayout.compute(safe, { left = 0, top = 0, right = 0, bottom = 0 }))
+	return button.center.Y - button.size / 2
+end
+
 KillFeedModel.LINE_HEIGHT = 30 -- px
 KillFeedModel.LINE_GAP = 5
 KillFeedModel.NAME_WIDTH = 104 -- px, about 14 letters at 14 px
@@ -98,8 +103,7 @@ export type Layout = { top: number, lines: number, nameWidth: number }
 -- lines at the same text size (after Friends vs Friends: the middle and the thumbs stay free), and long names are
 -- cut shorter on the narrowest ones.
 function KillFeedModel.layout(safe: Vector2): Layout
-	local button = TouchLayout.highest(TouchLayout.compute(safe, { left = 0, top = 0, right = 0, bottom = 0 }))
-	local floor = button.center.Y - button.size / 2 - CLEAR
+	local floor = buttonsTop(safe) - CLEAR
 	local step = KillFeedModel.LINE_HEIGHT + KillFeedModel.LINE_GAP
 	local timerRight = (safe.X + HudModel.Sizes.Pill.X * HudModel.scale(safe)) / 2
 	local function fits(top: number): number
@@ -112,6 +116,17 @@ function KillFeedModel.layout(safe: Vector2): Layout
 		lines = fits(top),
 		nameWidth = math.clamp(room // 2, 0, KillFeedModel.NAME_WIDTH),
 	}
+end
+
+-- For something `height` px high that shares a phone's corner, the pop-up words (ui/Callouts): how many of the newest
+-- lines can stay, and the box under them, as wide as the lines and above the touch buttons.
+function KillFeedModel.under(safe: Vector2, height: number): (number, Rect)
+	local l = KillFeedModel.layout(safe)
+	local step = KillFeedModel.LINE_HEIGHT + KillFeedModel.LINE_GAP
+	local gap = CLEAR - KillFeedModel.LINE_GAP -- on top of the one a line already leaves
+	local lines = math.clamp((buttonsTop(safe) - CLEAR - height - gap - l.top) // step, 1, l.lines)
+	local right, top = safe.X - KillFeedModel.RIGHT, l.top + lines * step + gap
+	return lines, Rect.new(right - KillFeedModel.lineWidth(l.nameWidth), top, right, top + height)
 end
 
 return table.freeze(KillFeedModel)

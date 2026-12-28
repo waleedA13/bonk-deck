@@ -3,19 +3,25 @@
 -- one at a time. Callouts draws them.
 -- Spec: tests/unit/client/ui/Callouts/CalloutRules.spec.luau
 
-local CardBarModel = require(script.Parent.Parent.CardBar.CardBarModel)
+local TextService = game:GetService("TextService")
+
 local HudModel = require(script.Parent.Parent.HudModel)
+local KillFeedModel = require(script.Parent.Parent.KillFeed.KillFeedModel)
 
 local CalloutRules = {}
 
 CalloutRules.MIN_SECONDS = 1.8 -- how long the shortest line stays up
 CalloutRules.READ_SPEED = 14 -- characters a second; slower than subtitles (about 17), a fight is going on
 CalloutRules.STALE = 3 -- s a waiting callout may wait before it is dropped
-CalloutRules.STICKER_HEIGHT = 44 -- px at HUD scale 1
+CalloutRules.STICKER_HEIGHT = 44 -- px at HUD scale 1: two rows of TEXT
+CalloutRules.TEXT = 22 -- text size at HUD scale 1
+CalloutRules.ICON = 30 -- px at HUD scale 1, the icon's width on a phone
+CalloutRules.GAP = 8 -- px at HUD scale 1, between the icon and the words
+CalloutRules.PADDING = 10 -- px at HUD scale 1, at the sticker's ends on a phone
 CalloutRules.CROSSHAIR_CLEAR = 34 -- px kept free around the crosshair for the hitmarker's pop
-CalloutRules.EDGE = 8 -- px kept free at the screen's right edge, or before a thumb button
 CalloutRules.LAYER = 12 -- DisplayOrder: over the HUD (10) and the spectating bar (11), under the awards and the map vote (17, 18)
-CalloutRules.POP = 1.35 -- a sticker pops in this much bigger, then settles
+CalloutRules.PHONE_LAYER = 5 -- with the kill feed (4): a card pop (10) lies over both for its second
+CalloutRules.POP = 1.35 -- a sticker pops in this much bigger, then settles; on a phone it grows in, so it never leaves its box
 
 -- Higher wins the one waiting slot.
 CalloutRules.PRIORITY = table.freeze({
@@ -131,41 +137,30 @@ function CalloutRules.crosshair(camera: Camera, top: number): number
 	return camera:WorldToScreenPoint(camera.CFrame.Position + camera.CFrame.LookVector).Y - top
 end
 
--- Where the sticker goes: its left-right anchor, px from the screen's centre, and its top edge. `fit` is the HUD's
--- scale and `crosshair` the crosshair's y in GUI space. `hands`: hands are on (#109).
-function CalloutRules.place(event: string, fit: number, crosshair: number, hands: boolean?): (number, number, UDim)
-	local top = (HudModel.Sizes.Margin + HudModel.Sizes.Pill.Y + 6) * fit -- under the HUD's round pill
-	if top + CalloutRules.STICKER_HEIGHT * fit <= crosshair - CalloutRules.CROSSHAIR_CLEAR then
-		return 0.5, 0, UDim.new(0, top)
+-- Where the words go in a safe area this size, with the crosshair at that y: centred under the HUD's round pill, at the
+-- first number. A short phone has no room there above the crosshair, so they go top right (waleedA13, 2026-12-27): in
+-- the box right under the knockout feed, which keeps only that many of its newest lines while they are up.
+function CalloutRules.place(safe: Vector2, crosshair: number): (number, Rect?, number?)
+	local fit = HudModel.scale(safe)
+	local top = (HudModel.Sizes.Margin + HudModel.Sizes.Pill.Y + 6) * fit
+	local height = CalloutRules.STICKER_HEIGHT * fit
+	if top + height <= crosshair - CalloutRules.CROSSHAIR_CLEAR then
+		return top, nil, nil
 	end
-	-- A short landscape phone has no room between the pill and the crosshair: the sticker goes just under the
-	-- crosshair instead, never over the hitmarker. The draft opens with a round's end and draws its cards over that
-	-- spot, up to DraftModel.PHONE_CENTRE_GAP left of the centre, so what a round can end on starts beside them.
-	top = math.ceil(crosshair + CalloutRules.CROSSHAIR_CLEAR) -- whole pixels: UDim offsets are integers
-	if hands then -- your hand hangs there, up to CROSSHAIR_GAP left of the centre
-		return 0, -CardBarModel.CROSSHAIR_GAP, UDim.new(0, top)
-	end
-	if event == "RoundWin" or event == "RoundNoWinner" or event == "LeaderDown" then
-		return 0, -CalloutRules.CROSSHAIR_CLEAR, UDim.new(0, top)
-	end
-	return 0.5, 0, UDim.new(0, top)
+	local lines, box = KillFeedModel.under(safe, height)
+	return box.Min.Y, box, lines
 end
 
--- `x` for a sticker that starts there, moved left if its `width` would run past its `room` (px).
-function CalloutRules.slide(x: number, width: number, room: number): number
-	return math.min(x, room - CalloutRules.EDGE - width)
+-- How wide the words may be in that box, at HUD scale 1.
+function CalloutRules.captionRoom(safe: Vector2, box: Rect): number
+	local around = 2 * CalloutRules.PADDING + CalloutRules.ICON + CalloutRules.GAP
+	return math.floor(box.Width / HudModel.scale(safe) - around)
 end
 
--- How far right of the centre (px) a sticker between `top` and `bottom` may reach: `half` the screen, or the first of
--- the thumb `buttons` beside it. All in the sticker's own layer.
-function CalloutRules.room(half: number, buttons: { Rect }, top: number, bottom: number): number
-	local room = half
-	for _, button in buttons do
-		if button.Min.Y < bottom and button.Max.Y > top then
-			room = math.min(room, button.Min.X - half)
-		end
-	end
-	return room
+-- How wide they are there: like their two rows, or all of `room` when they need a third (they are drawn smaller then).
+function CalloutRules.captionWidth(text: string, room: number): number
+	local size = TextService:GetTextSize(text, CalloutRules.TEXT, Enum.Font.FredokaOne, Vector2.new(room, 1e4))
+	return if size.Y > CalloutRules.STICKER_HEIGHT then room else math.min(math.ceil(size.X) + 4, room)
 end
 
 -- How long a line stays up: long enough to read it.

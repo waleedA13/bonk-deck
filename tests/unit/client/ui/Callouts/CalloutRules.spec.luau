@@ -2,12 +2,13 @@
 -- Callout rules (#23): which pop-up each event makes, line rotation, Meme Mode, one pop-up at a time.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
+local TextService = game:GetService("TextService")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local CalloutRules = require(StarterPlayer.StarterPlayerScripts.Client.ui.Callouts.CalloutRules)
-local CardBarModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.CardBar.CardBarModel)
-local DraftModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.Draft.DraftModel)
 local HudModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.HudModel)
+local KillFeedModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.KillFeed.KillFeedModel)
 local TouchLayout = require(StarterPlayer.StarterPlayerScripts.Client.Input.TouchLayout)
 local MapVoteScreen = require(StarterPlayer.StarterPlayerScripts.Client.ui.MapVote.MapVoteScreen)
 
@@ -171,132 +172,112 @@ describe("CalloutRules.crosshair", function()
 	end)
 end)
 
-describe("CalloutRules.place", function()
-	-- viewport sizes; GUI space starts under a 58 px top bar
-	local SCREENS = {
-		{ name = "PC", size = Vector2.new(1920, 1080), phone = false },
-		{ name = "small PC", size = Vector2.new(1366, 768), phone = false },
-		{ name = "tablet", size = Vector2.new(1024, 768), phone = false },
-		{ name = "phone", size = Vector2.new(873, 393), phone = true },
-		{ name = "small phone", size = Vector2.new(667, 375), phone = true },
+describe("CalloutRules.place on a phone (#347)", function()
+	-- Safe areas under Roblox's top bar, and the crosshair in them: the middle of the whole screen.
+	local PHONES = {
+		{ name = "568 x 320", safe = Vector2.new(568, 262), crosshair = 102 },
+		{ name = "Galaxy A06", safe = Vector2.new(705, 280), crosshair = 121.5 },
+		{ name = "667 x 375", safe = Vector2.new(667, 317), crosshair = 129.5 },
+		{ name = "iPhone 17 Pro", safe = Vector2.new(750, 323), crosshair = 143 },
+		{ name = "748 x 390", safe = Vector2.new(748, 332), crosshair = 137 },
 	}
-	local BAR = 58
 
-	it("never covers the crosshair, even at the pop's biggest", function()
-		for _, screen in SCREENS do
-			local area = screen.size - Vector2.new(0, BAR)
-			local fit, crosshair = HudModel.scale(area), screen.size.Y / 2 - BAR
-			for event in CalloutRules.PRIORITY do
-				local _, _, y = CalloutRules.place(event, fit, crosshair)
-				local bottom = y.Offset + CalloutRules.STICKER_HEIGHT * fit * CalloutRules.POP
-				local clear = y.Offset >= crosshair + CalloutRules.CROSSHAIR_CLEAR or bottom < crosshair
-				expect(`{screen.name} {event}: {clear}`).toBe(`{screen.name} {event}: true`)
+	local function place(phone: typeof(PHONES[1])): (Rect, number)
+		local _, box, lines = CalloutRules.place(phone.safe, phone.crosshair)
+		return box :: Rect, lines :: number
+	end
+
+	it("never covers the knockout feed, however full, and the feed keeps its newest line", function()
+		for _, phone in PHONES do
+			local feed = KillFeedModel.new()
+			for victim = 1, 6 do -- the last one is the Leader
+				KillFeedModel.push(feed, { victim = victim, attacker = 9 }, 1, 0)
 			end
+			local box, lines = place(phone)
+			local shown = math.min(#feed.lines, lines)
+			local step = KillFeedModel.LINE_HEIGHT + KillFeedModel.LINE_GAP
+			local feedEnds = KillFeedModel.layout(phone.safe).top + shown * step - KillFeedModel.LINE_GAP
+			expect(`{phone.name}: {shown >= 1}, {box.Min.Y - feedEnds} px under it`).toBe(
+				`{phone.name}: true, 8 px under it`
+			)
 		end
 	end)
 
-	it("puts the sticker on a whole pixel on every phone, because a UDim offset can't hold half of one", function()
-		for _, crosshair in { 138.5, 129.5, 121.25 } do
-			local _, _, y = CalloutRules.place("RoundStart", 0.75, crosshair)
-			expect(y.Offset).toBe(math.ceil(crosshair + CalloutRules.CROSSHAIR_CLEAR))
+	it("is top right: beside the round timer, above the thumb buttons, off the crosshair", function()
+		for _, phone in PHONES do
+			local box = place(phone)
+			local timerEnds = (phone.safe.X + HudModel.Sizes.Pill.X * HudModel.scale(phone.safe)) / 2
+			local buttons = TouchLayout.compute(phone.safe, { left = 0, top = 0, right = 0, bottom = 0 })
+			local highest = TouchLayout.highest(buttons)
+			expect(box.Min.X).toBeGreaterThanOrEqual(timerEnds)
+			expect(box.Min.X).toBeGreaterThan(phone.safe.X / 2 + CalloutRules.CROSSHAIR_CLEAR)
+			expect(box.Max.X).toBe(phone.safe.X - KillFeedModel.RIGHT)
+			expect(box.Max.Y).toBeLessThanOrEqual(highest.center.Y - highest.size / 2 - 8)
 		end
 	end)
 
-	it(
-		"starts what a round can end on beside the draft cards on a phone, which open with it and are drawn over it",
-		function()
-			for _, screen in SCREENS do
-				if screen.phone then
-					local area = screen.size - Vector2.new(0, BAR)
-					for count = 3, DraftModel.MAX_OFFERS do
-						local card, gap, _, _, left = DraftModel.place(count, area)
-						local cardsEnd = left + card.X * count + gap * (count - 1)
-						for _, event in { "RoundWin", "RoundNoWinner", "LeaderDown" } do
-							local anchor, x = CalloutRules.place(event, HudModel.scale(area), screen.size.Y / 2 - BAR)
-							expect(anchor).toBe(0)
-							expect(area.X / 2 + x).toBeGreaterThan(cardsEnd)
-						end
-					end
+	it("starts on a whole pixel, because a UDim offset can't hold half of one", function()
+		for _, phone in PHONES do
+			local box = place(phone)
+			expect(box.Min.Y % 1).toBe(0)
+		end
+	end)
+
+	it("fits every line in two rows of at least MinText", function()
+		for _, phone in PHONES do
+			local box = place(phone)
+			local room = CalloutRules.captionRoom(phone.safe, box)
+			for event, lines in CalloutRules.LINES do
+				for _, line in lines do
+					local width = CalloutRules.captionWidth(line.text, room) * HudModel.scale(phone.safe)
+					local size = TextService:GetTextSize(
+						line.text,
+						UiStyle.MinText,
+						Enum.Font.FredokaOne,
+						Vector2.new(width, 1e4)
+					)
+					local fits = size.Y <= box.Height and size.X <= width
+					expect(`{phone.name} {event} "{line.text}": {fits}`).toBe(
+						`{phone.name} {event} "{line.text}": true`
+					)
 				end
 			end
 		end
-	)
+	end)
 
-	it("starts every line right of your hand on a phone with hands on (#109)", function()
-		for _, screen in SCREENS do
-			if screen.phone then
-				local area = screen.size - Vector2.new(0, BAR)
-				local _, _, hand = CardBarModel.layout(CardBarModel.MAX_SHOWN + 1, 1, area)
-				local handEnds = CardBarModel.MARGIN + hand.position.X + hand.size.X
-				for event in CalloutRules.PRIORITY do
-					local anchor, x = CalloutRules.place(event, HudModel.scale(area), screen.size.Y / 2 - BAR, true)
-					expect(anchor).toBe(0)
-					expect(area.X / 2 + x).toBeGreaterThanOrEqual(handEnds - 0.01)
-				end
-			end
+	it("is as narrow as its words, never wider than the feed's lines", function()
+		for _, phone in PHONES do
+			local room = CalloutRules.captionRoom(phone.safe, (place(phone)))
+			expect(CalloutRules.captionWidth("Trays up. Bonk!", room)).toBeLessThan(room)
+			expect(CalloutRules.captionWidth(string.rep("Leader down! ", 9), room)).toBe(room)
 		end
 	end)
 
-	it("centres everything else, and everything on a screen with room under the round pill", function()
-		local beside = { RoundWin = true, RoundNoWinner = true, LeaderDown = true }
-		for event in CalloutRules.PRIORITY do
-			if not beside[event] then
-				local anchor, x = CalloutRules.place(event, 0.75, 138)
-				expect(`{event}: {anchor}, {x}`).toBe(`{event}: 0.5, 0`)
-			end
-			-- math.huge: no camera yet
-			local anchor, x, y = CalloutRules.place(event, 1, math.huge)
-			expect(`{event}: {anchor}, {x}`).toBe(`{event}: 0.5, 0`)
-			expect(y).toEqual(UDim.new(0, HudModel.Sizes.Margin + HudModel.Sizes.Pill.Y + 6))
-		end
+	it("lies over the feed and under the card pop, which takes that corner for its second", function()
+		expect(CalloutRules.PHONE_LAYER).toBeGreaterThan(4) -- KillFeed
+		expect(CalloutRules.PHONE_LAYER).toBeLessThan(10) -- Hud
 	end)
 end)
 
-describe("CalloutRules.slide", function()
-	it("leaves a line that fits where it is", function()
-		expect(CalloutRules.slide(-34, 340, 436)).toBe(-34)
-	end)
+describe("CalloutRules.place on a PC and a tablet", function()
+	local SCREENS = { Vector2.new(1920, 1080), Vector2.new(1366, 768), Vector2.new(1024, 768) }
+	local BAR = 58 -- GUI space starts under the top bar
 
-	it("moves a long or translated line left until its end is on the screen", function()
-		local x = CalloutRules.slide(-34, 405, 333)
-		expect(x).toBeLessThan(-34)
-		expect(x + 405).toBe(333 - CalloutRules.EDGE)
-	end)
-end)
-
-describe("CalloutRules.room", function()
-	local PHONES = { Vector2.new(568, 262), Vector2.new(667, 317), Vector2.new(705, 280), Vector2.new(750, 323) }
-	local NONE = { left = 0, top = 0, right = 0, bottom = 0 }
-
-	it("ends a long line before the thumb buttons beside it", function()
-		for _, area in PHONES do
-			local fit, half = HudModel.scale(area), area.X / 2
-			local buttons = {}
-			for name, button in TouchLayout.compute(area, NONE) do
-				if name ~= "Settings" then
-					local reach = Vector2.new(button.size, button.size) / 2
-					table.insert(buttons, Rect.new(button.center - reach, button.center + reach))
-				end
-			end
-			local width = 385 * fit -- the longest line, on a Galaxy A06 in Studio
-			for _, event in { "LeaderDown", "LeaderCursed" } do -- starts beside the draft cards, and centred
-				local anchor, x, y = CalloutRules.place(event, fit, area.Y / 2 - 18)
-				local bottom = y.Offset + CalloutRules.STICKER_HEIGHT * fit * CalloutRules.POP
-				local room = CalloutRules.room(half, buttons, y.Offset, bottom)
-				local right = half + CalloutRules.slide(x, width * (1 - anchor), room) + width * (1 - anchor)
-				expect(right - width).toBeGreaterThan(0)
-				for _, button in buttons do
-					local covers = button.Min.X < right and button.Min.Y < bottom and button.Max.Y > y.Offset
-					expect(`{area} {event}: covers {covers}`).toBe(`{area} {event}: covers false`)
-				end
-			end
+	it("stays centred under the round pill, off the crosshair, with the whole feed", function()
+		for _, screen in SCREENS do
+			local safe = screen - Vector2.new(0, BAR)
+			local fit, crosshair = HudModel.scale(safe), screen.Y / 2 - BAR
+			local top, box, lines = CalloutRules.place(safe, crosshair)
+			expect(top).toBeCloseTo((HudModel.Sizes.Margin + HudModel.Sizes.Pill.Y + 6) * fit, 3)
+			expect(box).toBe(nil)
+			expect(lines).toBe(nil)
+			expect(top + CalloutRules.STICKER_HEIGHT * fit * CalloutRules.POP).toBeLessThan(crosshair)
 		end
 	end)
 
-	it("is the whole half of the screen without buttons, or with ones above and below the line", function()
-		expect(CalloutRules.room(335, {}, 180, 215)).toBe(335)
-		local clear = { Rect.new(400, 100, 450, 180), Rect.new(400, 215, 450, 260) }
-		expect(CalloutRules.room(335, clear, 180, 215)).toBe(335)
+	it("does so before there is a camera, too", function()
+		local _, box = CalloutRules.place(Vector2.new(1920, 1022), math.huge)
+		expect(box).toBe(nil)
 	end)
 end)
 

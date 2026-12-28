@@ -1,8 +1,8 @@
 --!strict
 -- The kill feed (#17), look approved by shakoifish-dotcom on 2026-12-13 (feed A): navy pills top-right, newest on
 -- top, "attacker [weapon] victim"; lines with the local player get a yellow outline. Rules in KillFeedModel (spec).
--- Redrawn only when a line comes or goes (a Knockout, or prune once a second) or the screen changes size, never per
--- frame.
+-- Redrawn only when a line comes or goes (a Knockout, or prune once a second), the pop-up words come or go on a phone
+-- or the screen changes size, never per frame.
 -- Weapon icons are drawn from frames until #10's art exists; the launcher's is a picture (KillFeed.Images).
 
 local Players = game:GetService("Players")
@@ -39,6 +39,7 @@ type State = {
 	feed: KillFeedModel.Feed,
 	list: Frame,
 	layout: KillFeedModel.Layout,
+	keep: number?, -- fewer lines than fit, while the pop-up words share the corner
 	name: Namer,
 	running: boolean,
 	connections: { RBXScriptConnection },
@@ -144,7 +145,7 @@ local function redraw(s: State)
 		end
 	end
 	for i, line in s.feed.lines do
-		if i > s.layout.lines then
+		if i > (s.keep or s.layout.lines) then
 			break -- no room for the older ones on this screen
 		end
 		local pill = UiKit.panel(`Line{i}`, s.list)
@@ -176,6 +177,15 @@ end
 function KillFeed.onKnockout(payload: Types.KnockoutPayload)
 	local s = current()
 	if KillFeedModel.push(s.feed, payload, Players.LocalPlayer.UserId, Workspace:GetServerTimeNow()) then
+		redraw(s)
+	end
+end
+
+-- Only the newest `lines` while the pop-up words are under them on a phone (ui/Callouts), nil: as many as fit.
+function KillFeed.keep(lines: number?)
+	local s = state
+	if s and s.keep ~= lines then
+		s.keep = lines
 		redraw(s)
 	end
 end

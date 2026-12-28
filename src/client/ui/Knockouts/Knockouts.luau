@@ -449,7 +449,7 @@ function Knockouts.start()
 	screen.ResetOnSpawn = false
 	screen.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
 	screen.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-	screen.DisplayOrder = 11 -- over the HUD (10), under the pop-up words (12)
+	screen.DisplayOrder = 11 -- over the HUD (10), under a PC's pop-up words (12)
 	screen.Parent = player:WaitForChild("PlayerGui")
 	gui = screen
 	local pictures = {}
