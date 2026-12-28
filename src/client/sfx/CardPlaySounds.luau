@@ -1,8 +1,9 @@
 --!strict
 -- What nine cards sound like as they give their power, right after CardPlay (#181, #138): shakoifish-dotcom's recipes
 -- from https://github.com/waleedA13/bonk-deck/issues/181#issuecomment-7976620271, original Creator Store clips by id.
--- The delays of the six cards in CardMomentLook follow their looks (#138): change them together. No sound per step or
--- per shot: footsteps and guns already play there.
+-- The delays follow the cards' looks (#138: CardMomentLook, CardWearLook): change them together. Spam Clicker and Bubble
+-- Wrap Armor have the later ones from https://github.com/waleedA13/bonk-deck/pull/242#issuecomment-8141537257.
+-- No sound per step or per shot: footsteps and guns already play there.
 -- Spec: tests/unit/client/sfx/CardPlaySounds.spec.luau
 
 local SoundRecipe = require(script.Parent.SoundRecipe)
@@ -22,14 +23,14 @@ local CardPlaySounds: { [string]: SoundRecipe.Sound } = {
 		clip({ { 9117892017, 0.073, 0.11 } }, 0.75, 0.227, 0.015),
 		clip({ { 9125805758, 0.456, 1.45 } }, 0.8, 0.333, 0.04),
 	}),
-	-- button clicks that speed up
+	-- button clicks that speed up; the last and loudest is the finger's one press, at 0.2 s
 	SpamClickerPlay = stack(clip({ { 9119713923, 0.191, 0.004 } }, 0.5, 0.029), true, {
-		clip({ { 9119713923, 0.22, 0.004 } }, 0.55, 0.029, 0.12),
-		clip({ { 9119713923, 0.239, 0.004 } }, 0.6, 0.034, 0.21),
-		clip({ { 9119713923, 0.266, 0.004 } }, 0.66, 0.034, 0.28),
-		clip({ { 9119713923, 0.291, 0.004 } }, 0.72, 0.034, 0.335),
-		clip({ { 9113562288, 0.39, 0 } }, 1.1, 0.065, 0.335),
-		clip({ { 9113863640, 0.442, 0 } }, 1.6, 0.161, 0.335),
+		clip({ { 9119713923, 0.22, 0.004 } }, 0.55, 0.029, 0.08),
+		clip({ { 9119713923, 0.239, 0.004 } }, 0.6, 0.034, 0.14),
+		clip({ { 9119713923, 0.266, 0.004 } }, 0.66, 0.034, 0.18),
+		clip({ { 9119713923, 0.291, 0.004 } }, 0.72, 0.034, 0.2),
+		clip({ { 9113562288, 0.39, 0 } }, 1.1, 0.065, 0.2),
+		clip({ { 9113863640, 0.442, 0 } }, 1.6, 0.161, 0.2),
 	}),
 	-- tossed, peeled at 0.21 s, splat on the floor at 0.5 s
 	BananaDropPlay = stack(clip({ { 9113863640, 0.62, 0 } }, 1.5, 0.149), true, {
@@ -37,15 +38,15 @@ local CardPlaySounds: { [string]: SoundRecipe.Sound } = {
 		clip({ { 9113663566, 0.376, 0.095 } }, 0.95, 0.114, 0.5),
 		clip({ { 9113854234, 1.162, 0.01 } }, 1.1, 0.217, 0.5),
 	}),
-	-- small pops, then the wrap pulls tight at 0.52 s
+	-- small pops as the bubbles swell on your arm, then the wrap pulls tight at 0.24 s, before the arm goes down
 	BubbleWrapArmorPlay = stack(clip({ { 9113263649, 0.115, 0.001 } }, 1.7, 0.081), true, {
-		clip({ { 9113263649, 0.132, 0.001 } }, 1.9, 0.091, 0.1),
-		clip({ { 9113263649, 0.153, 0.001 } }, 2.1, 0.107, 0.18),
-		clip({ { 9113263649, 0.176, 0.001 } }, 2.35, 0.12, 0.25),
-		clip({ { 9113263649, 0.181, 0.001 } }, 2.6, 0.131, 0.31),
-		clip({ { 9117410302, 0.896, 0.587 } }, 1, 0.397, 0.33),
-		clip({ { 9113263649, 0.213, 0.001 } }, 1.25, 0.179, 0.52),
-		clip({ { 9113863640, 0.576, 0 } }, 1.1, 0.134, 0.52),
+		clip({ { 9113263649, 0.132, 0.001 } }, 1.9, 0.091, 0.04),
+		clip({ { 9113263649, 0.153, 0.001 } }, 2.1, 0.107, 0.08),
+		clip({ { 9113263649, 0.176, 0.001 } }, 2.35, 0.12, 0.12),
+		clip({ { 9113263649, 0.181, 0.001 } }, 2.6, 0.131, 0.16),
+		clip({ { 9117410302, 0.896, 0.587 } }, 1, 0.397, 0.1),
+		clip({ { 9113263649, 0.213, 0.001 } }, 1.25, 0.179, 0.24),
+		clip({ { 9113863640, 0.576, 0 } }, 1.1, 0.134, 0.24),
 	}),
 	-- a squish, then the butter pops out of the fist at 0.19 s
 	ButterFingersPlay = stack(clip({ { 9113663566, 0.3, 0.095 } }, 1.35, 0.11), true, {

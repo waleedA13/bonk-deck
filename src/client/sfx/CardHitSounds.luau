@@ -1,7 +1,7 @@
 --!strict
 -- What a card sounds like as it lands (#181, #138): the slam on your gun or the slap on your body (CardPieceFx plays
 -- them with the burst), then 0.03 to 0.06 s later the card's own sound, on the beats of its look if it has one. The nine
--- cards missing here have theirs in #181's PR 242.
+-- cards missing here have theirs in CardPlaySounds.
 -- Built only from original Creator Store clips the game already loads, each one shaped by speed and length: nothing
 -- uploaded, no gun recordings, no voices. Your own cards only, as others' are not heard. Data for SoundManifest.
 -- Spec: tests/unit/client/sfx/CardHitSounds.spec.luau, which holds the beats against the looks.

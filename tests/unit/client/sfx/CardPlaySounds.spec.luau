@@ -6,7 +6,9 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local Client = StarterPlayer.StarterPlayerScripts.Client
 local CardPlaySounds = require(Client.sfx.CardPlaySounds)
+local CardWearLook = require(Client.vfx.CardWearLook)
 local SoundManifest = require(Client.sfx.SoundManifest)
+local ViewmodelCard = require(Client.vfx.Viewmodel.ViewmodelCard)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -25,13 +27,14 @@ local PICKS: { [string]: string } = {
 	MewingStreakPlay = "9125805758 9125514525 9116546067 9117042092 9117042092 9117042092 9119713923",
 }
 
--- s after the play call, one per layer
+-- s after the play call, one per layer. Spam Clicker and Bubble Wrap Armor were retimed to their new looks:
+-- https://github.com/waleedA13/bonk-deck/pull/242#issuecomment-8141537257
 local DELAYS: { [string]: { number } } = {
 	ZoomiesPlay = { 0, 0.1, 0.17, 0.17 },
 	RocketNoodlesPlay = { 0, 0.015, 0.04 },
-	SpamClickerPlay = { 0, 0.12, 0.21, 0.28, 0.335, 0.335, 0.335 },
+	SpamClickerPlay = { 0, 0.08, 0.14, 0.18, 0.2, 0.2, 0.2 },
 	BananaDropPlay = { 0, 0.21, 0.5, 0.5 },
-	BubbleWrapArmorPlay = { 0, 0.1, 0.18, 0.25, 0.31, 0.33, 0.52, 0.52 },
+	BubbleWrapArmorPlay = { 0, 0.04, 0.08, 0.12, 0.16, 0.1, 0.24, 0.24 },
 	ButterFingersPlay = { 0, 0.19, 0.2, 0.19 },
 	SauceTrailPlay = { 0, 0.16, 0.37, 0.46, 0.55 },
 	FastHandsPlay = { 0, 0.15, 0.26, 0.34, 0.44, 0.44, 0.44 },
@@ -42,9 +45,9 @@ local DELAYS: { [string]: { number } } = {
 local TOTALS: { [string]: { number } } = {
 	ZoomiesPlay = { 1.417, 1.462, 10, 0.622, 0.44 },
 	RocketNoodlesPlay = { 1.104, 1.56, 4.9, 0.757, 0.055 },
-	SpamClickerPlay = { 2.039, 0.02, 11.46, 0.386, 1.615 },
+	SpamClickerPlay = { 2.039, 0.02, 11.46, 0.386, 1 },
 	BananaDropPlay = { 2.58, 0.113, 9, 0.577, 1.21 },
-	BubbleWrapArmorPlay = { 2.442, 0.593, 28, 1.24, 2.21 },
+	BubbleWrapArmorPlay = { 2.442, 0.593, 28, 1.24, 0.98 },
 	ButterFingersPlay = { 2.151, 1.629, 11.4, 0.558, 0.58 },
 	SauceTrailPlay = { 1.66, 0.38, 10.9, 0.522, 1.54 },
 	FastHandsPlay = { 3.103, 5.601, 17.3, 0.982, 2.07 },
@@ -94,6 +97,25 @@ describe("CardPlaySounds", function()
 		end
 		expect(ids).toEqual(PICKS)
 		expect(delays).toEqual(DELAYS)
+	end)
+
+	-- A play sound starts as the card's look first shows (CardFx)
+	it("ends on the look's own beat (#138)", function()
+		local function finger(t: number): number -- how far Spam Clicker's finger is down, `t` seconds in
+			local s: any = { t = t, did = 99, run = 0, clock = 10, own = true, calm = false, phone = false }
+			for _, piece in CardWearLook.pieces("SpamClicker", s) do
+				if piece.name == "ClickArm" then
+					return piece.roll
+				end
+			end
+			return 0
+		end
+		local clicks = SoundManifest.parts(CardPlaySounds.SpamClickerPlay)
+		local pops = SoundManifest.parts(CardPlaySounds.BubbleWrapArmorPlay)
+		expect(finger(clicks[#clicks].delay or 0)).toBeGreaterThan(30) -- the last click is the press
+		expect(finger(clicks[2].delay or 0)).toBeLessThan(5) -- which had not begun
+		-- the wrap is tight while the arm is still up
+		expect(pops[#pops].delay or 0).toBeLessThan(ViewmodelCard.ONTO.leaves - ViewmodelCard.ONTO.grows)
 	end)
 
 	it("is over within a second", function()
