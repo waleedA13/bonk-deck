@@ -10,6 +10,7 @@ local Client = StarterPlayer.StarterPlayerScripts.Client
 local CardFxModel = require(Client.vfx.CardFxModel)
 local CardGunLook = require(Client.vfx.CardGunLook)
 local CardHitSounds = require(Client.sfx.CardHitSounds)
+local CardWearLook = require(Client.vfx.CardWearLook)
 local SoundManifest = require(Client.sfx.SoundManifest)
 local ViewmodelCard = require(Client.vfx.Viewmodel.ViewmodelCard)
 
@@ -32,6 +33,17 @@ local IN_242 = {
 
 local function starts(name: string, part: number): number
 	return SoundManifest.parts(CardHitSounds[name])[part].delay or 0
+end
+
+-- A piece of a card's look on your own gun, `t` seconds after it lands
+local function piece(cardId: string, name: string, t: number): any
+	local s: any = { t = t, did = 99, run = 0, clock = 10, own = true, calm = false, phone = false }
+	for _, p in CardWearLook.pieces(cardId, s) do
+		if p.name == name then
+			return p
+		end
+	end
+	return nil
 end
 
 describe("CardHitSounds", function()
@@ -85,8 +97,11 @@ describe("CardHitSounds", function()
 	it("falls on the look's own beats", function()
 		expect(starts("BiggerMagPlay", 2)).toBeCloseTo(CardGunLook.LOCK - CardGunLook.REVEAL, 3) -- the magazine locks
 		expect(starts("ExtraCrispyPlay", 2)).toBeCloseTo(CardGunLook.CONTACT + 0.1 - CardGunLook.REVEAL, 3) -- crumbs fly
-		expect(starts("VampireFangsPlay", 2)).toBe(0.13) -- CardWearLook's jaws shut
-		expect(starts("TripleJumpPlay", 2)).toBe(0.11) -- its wings beat down
+		local snap, flap = starts("VampireFangsPlay", 2), starts("TripleJumpPlay", 2)
+		expect(piece("VampireFangs", "FangTop", snap).pitch).toBeCloseTo(0, 1) -- the jaws are shut
+		expect(piece("VampireFangs", "FangTop", snap - 0.03).pitch).toBeGreaterThan(5) -- and were not before
+		expect(piece("TripleJump", "WingR", flap).roll).toBeGreaterThan(50) -- the wings still stand up
+		expect(piece("TripleJump", "WingR", flap + 0.05).roll).toBeLessThan(-20) -- and beat down on it
 	end)
 
 	it("is over before the next card can land", function()

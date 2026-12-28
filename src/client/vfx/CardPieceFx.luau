@@ -41,7 +41,7 @@ type Moment = { cardId: string, from: number, own: boolean, root: BasePart, spot
 local CONTACT_LEFT, CONTACT_NEAR = 0.35, 1.7 -- the gun's own studs (`contact`)
 
 type Made = { part: BasePart, name: string, offset: CFrame, size: Vector3, color: Color3, used: boolean }
-type Hit = { from: number, tint: string, pips: number, onYou: boolean }
+type Hit = { from: number, tint: string, pips: number, onYou: boolean, heard: boolean? }
 
 local worn: { [number]: { [string]: CardWearLook.Worn } } = {}
 local moments: { Moment } = {}
@@ -413,6 +413,10 @@ local function drawHits(now: number, camera: Camera, calm: boolean)
 	local onto = CardPieceFx.onto()
 	for i = #hits, 1, -1 do
 		local hit = hits[i]
+		if now >= hit.from and not hit.heard then
+			hit.heard = true
+			Sfx.play(if hit.onYou then "CardSlap" else "CardSlam")
+		end
 		local pieces = CardPlayLook.burst(now - hit.from, hit.tint, hit.pips, calm)
 		if #pieces == 0 and now > hit.from then
 			table.remove(hits, i)
