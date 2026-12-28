@@ -432,6 +432,76 @@ function ViewmodelMath.reloadStart(starts: { [number]: number }, endsAt: number,
 	return start
 end
 
+-- The gun a swap puts away, `t` seconds into its way down from the pose `from` (in a reload's dip, or still coming up
+-- from another swap). When swapOut has done 40% of a field's way, this has done 40% of the way from `from`: the gun
+-- never jumps, no field turns back, and from rest it is swapOut itself. It divides by swapOut's last key, so no field
+-- may be 0 there (the spec checks). A gun that waits down there hangs 0.1 studs lower, or its top would stand still at
+-- the screen's edge. No more than that: a wide field of view (the setting goes to 110) still shows it down there, and
+-- it would hop when it comes up.
+function ViewmodelMath.putAway(tune: Tune, t: number, from: Pose, out: Pose): Pose
+	ViewmodelMath.sample(tune.swapOut, t, out)
+	local last = tune.swapOut[#tune.swapOut]
+	for _, f in FIELDS do
+		local at: number = (out :: any)[f];
+		(out :: any)[f] = at + (from :: any)[f] * (1 - at / (last :: any)[f])
+	end
+	out.y -= math.clamp((t - last.t) * 8, 0, 0.1)
+	return out
+end
+
+-- A swap, as the gun on screen shows it: the server's answer changes the held weapon at once, but the gun on screen
+-- first goes down from the pose it has, and then the held one comes up. Viewmodel keeps one of these.
+export type Swap = {
+	at: number, -- when the held weapon last changed
+	awayAt: number?, -- when the gun on screen began its way down; swapGun clears it
+	back: boolean, -- the gun that went down is the one that comes up: you picked it again
+	pose: Pose, -- what reload and swap do to the gun on screen; stays as it was while that gun is put away
+}
+
+function ViewmodelMath.newSwap(): Swap
+	return { at = -math.huge, awayAt = nil, back = false, pose = ViewmodelMath.newPose() }
+end
+
+-- The held weapon changed. A gun already on its way down goes on, even if it is the one picked now: it comes up again
+-- once it is down.
+function ViewmodelMath.swapStart(swap: Swap, now: number)
+	swap.at = now
+	swap.awayAt = swap.awayAt or now
+end
+
+-- The gun to draw: the one on screen (`shown`, nil for none) until SWAP_CHANGE after the last pick, then the held one.
+-- Each frame asks this first, then swapPose.
+function ViewmodelMath.swapGun(swap: Swap, now: number, held: string, shown: string?): string
+	if swap.awayAt then
+		swap.back = shown == held
+	end
+	if not shown or now - swap.at >= ViewmodelMath.SWAP_CHANGE then
+		swap.awayAt = nil
+	end
+	return if shown and swap.awayAt then shown else held
+end
+
+-- What reload and swap do to that gun; `tune` is its own motion. Use the pose before `out` is written again, and never
+-- write to it: it can be swap.pose itself, which the next swap starts from.
+function ViewmodelMath.swapPose(swap: Swap, tune: Tune, now: number, reloadAlpha: number?, out: Pose): Pose
+	if swap.awayAt then
+		return ViewmodelMath.putAway(tune, now - swap.awayAt, swap.pose, out)
+	end
+	local pose = ViewmodelMath.clear(swap.pose)
+	local dip = 1
+	if now - swap.at < tune.swapIn[#tune.swapIn].t then
+		ViewmodelMath.add(pose, ViewmodelMath.sample(tune.swapIn, now - swap.at, out))
+		if swap.back then
+			-- It was on screen all the time: it takes its reload's dip as it rises, not in one frame at the bottom
+			dip = 1 - pose.y / (tune.swapIn[1].y :: number)
+		end
+	end
+	if reloadAlpha then
+		ViewmodelMath.add(pose, ViewmodelMath.sample(tune.reload, reloadAlpha, out), dip)
+	end
+	return pose
+end
+
 -- The 2x last-noodle glow's brightness multiplier at `time`: two smooth pulses a second.
 function ViewmodelMath.glow(time: number): number
 	local pulse = 0.5 - 0.5 * math.cos(time * 2 * math.pi * 2)
