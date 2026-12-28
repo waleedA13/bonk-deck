@@ -1,6 +1,6 @@
 --!strict
--- The menu's side pages (#52): Characters and Store. MainMenu owns the paging and hands in its own
--- part builders, so every page gets the same slabs, outlines and press feel. Everything here is laid out in
+-- The menu's side page (#52): Characters. MainMenu owns the paging and hands in its own
+-- part builders, so it gets the same slabs, outlines and press feel. Everything here is laid out in
 -- Scale inside the page's body frame, which MainMenu sizes for PC or phone.
 
 local GuiService = game:GetService("GuiService")
@@ -10,7 +10,6 @@ local TweenService = game:GetService("TweenService")
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local BurstIdle = require(script.Parent.BurstIdle)
 local MenuIcons = require(script.Parent.MenuIcons)
-local MenuModel = require(script.Parent.MenuModel)
 local SkinPickerModel = require(script.Parent.Parent.SkinPicker.SkinPickerModel)
 local UiKit = require(script.Parent.Parent.UiKit)
 
@@ -69,22 +68,13 @@ local function window(parts: Parts, parent: Instance): Frame
 	local art = Instance.new("Frame")
 	art.Name = "Art"
 	art.BackgroundColor3 = UiStyle.World.CreamFloor -- bare white looks unfinished beside the kit's cream
-	art.Position = UDim2.fromScale(0.1, 0.08)
-	art.Size = UDim2.fromScale(0.8, 0.56)
+	art.Position = UDim2.fromScale(0.08, 0.06)
+	art.Size = UDim2.fromScale(0.84, 0.88)
 	art.Active = false
 	parts.corner(art, UiKit.RADIUS)
 	parts.inkStroke(art, UiStyle.Outline.ArtWindow)
 	art.Parent = parent
 	return art
-end
-
-local function caption(parent: Instance, text: string): TextLabel
-	local label = UiKit.label("Name", parent, 30)
-	label.Position = UDim2.fromScale(0.06, 0.68)
-	label.Size = UDim2.fromScale(0.88, 0.26)
-	label.TextWrapped = true
-	label.Text = text
-	return label
 end
 
 export type SkinTile = { holder: Frame, button: TextButton, picked: Frame }
@@ -494,8 +484,6 @@ function MenuPages.skins(
 		local button = holder:FindFirstChild("Face") :: TextButton
 		-- No caption in the tile: at this size it would not read on a phone. The stage names the character.
 		local art = window(parts, button)
-		art.Position = UDim2.fromScale(0.08, 0.06)
-		art.Size = UDim2.fromScale(0.84, 0.88)
 		art.ClipsDescendants = true
 		if model then
 			pose(viewport("Portrait", art), model, true)
@@ -599,115 +587,6 @@ function MenuPages.skins(
 		end,
 	}
 	return tiles, stage
-end
-
-export type Store = {
-	buttons: { [string]: TextButton }, -- shelf buttons by shelf id
-	shelves: { [string]: Frame }, -- each shelf's row of item cards, one shown at a time
-	open: (id: string) -> (),
-	fit: (compact: boolean) -> (), -- shelves down the left on PC, across the top on a phone
-}
-
-local SHELF_GAP = 0.04 -- of the column's height, between shelf buttons
-local SHELF_HOVER = 1.03 -- the usual 1.1 grows a wide shelf button past its column
-local PHONE_SHELF = 60 -- design px, the phone's shelf row height
-local PHONE_SHELF_GAP = 34 -- under it: a leaning card's SOON tag stands this far over the card's top
-local STORE_LEAN = 3 -- degrees, left and right in turn
-
--- Store (#52): shelf buttons down the left, the open shelf's item cards on the right. A showcase for launch
--- week: every card is marked SOON and none can be pressed, so there are no prices and no buy buttons.
-function MenuPages.store(parts: Parts, body: Frame, shelves: { MenuModel.Shelf }): Store
-	local column = Instance.new("Frame")
-	column.Name = "Shelves"
-	column.BackgroundTransparency = 1
-	column.Active = false
-	column.Parent = body
-	local grid = Instance.new("UIGridLayout")
-	grid.SortOrder = Enum.SortOrder.LayoutOrder
-	grid.Parent = column
-	local rows: { Frame } = {}
-
-	local store: Store
-	store = {
-		buttons = {},
-		shelves = {},
-		open = function(id: string)
-			for shelfId, row in store.shelves do
-				row.Visible = shelfId == id
-				store.buttons[shelfId].BackgroundColor3 = if shelfId == id
-					then Colors.Action
-					else UiStyle.World.CreamFloor
-			end
-		end,
-		fit = function(compact: boolean)
-			-- PC: shelves down the left. Phone: one row of shelves across the top, so the cards below get the
-			-- full width; the row is a fixed 60 design px, which is 45 px on the smallest phone (a full tap).
-			local columns = if compact then #shelves else 1
-			local count = math.ceil(#shelves / columns)
-			local gap = if compact then 0.015 else SHELF_GAP
-			column.Size = if compact then UDim2.new(1, 0, 0, PHONE_SHELF) else UDim2.fromScale(0.36, 1)
-			grid.CellPadding = UDim2.fromScale(gap, gap)
-			grid.CellSize = UDim2.fromScale((1 - gap * (columns - 1)) / columns, (1 - gap * (count - 1)) / count)
-			for _, row in rows do
-				row.Position = if compact
-					then UDim2.fromOffset(0, PHONE_SHELF + PHONE_SHELF_GAP)
-					else UDim2.fromScale(0.4, 0)
-				row.Size = if compact
-					then UDim2.new(1, 0, 1, -(PHONE_SHELF + PHONE_SHELF_GAP))
-					else UDim2.fromScale(0.56, 1)
-			end
-		end,
-	}
-	for i, shelf in shelves do
-		local slab = parts.slab(shelf.id, column, shelf.name, "Secondary", function()
-			store.open(shelf.id)
-		end, SHELF_HOVER)
-		slab.holder.AnchorPoint = Vector2.zero
-		slab.holder.LayoutOrder = i
-		local button = slab.button :: TextButton
-		-- Same as the menu's other icon buttons: the icon takes the left fifth, the word the rest, short of the edge.
-		local padding = button:FindFirstChildOfClass("UIPadding")
-		if padding then
-			padding.PaddingLeft, padding.PaddingRight = UDim.new(0.2, 0), UDim.new(0.05, 0)
-		end
-		local icon = MenuIcons.item(button, shelf.items[1].id)
-		icon.AnchorPoint = Vector2.new(0.5, 0.5)
-		icon.Position = UDim2.fromScale(-0.1 / 0.75, 0.5)
-		icon.SizeConstraint = Enum.SizeConstraint.RelativeXY -- on a narrow phone button the width caps it, clear of the word
-		icon.Size = UDim2.fromScale(0.26, 1.2)
-		icon.ZIndex = 2
-		store.buttons[shelf.id] = button
-
-		local row = Instance.new("Frame")
-		row.Name = shelf.id
-		row.BackgroundTransparency = 1
-		row.Active = false
-		row.Parent = body
-		-- Cards are sized as if there were at least two, so a lone card is not a giant; the row stays centred.
-		local step = 1 / math.max(#shelf.items, 2)
-		local width = step * (if #shelf.items > 2 then 0.8 else 0.9) -- leaning cards and their tags need more room in three
-		local left = (1 - step * #shelf.items) / 2
-		local color = (UiStyle.World :: any)[shelf.color]
-		for j, item in shelf.items do
-			local holder = tile(parts, item.id, row, left + step * (j - 0.5), width, color)
-			holder.Rotation = if j % 2 == 1 then -STORE_LEAN else STORE_LEAN
-			local face = holder:FindFirstChild("Face") :: TextButton
-			face.Interactable = false
-			local art = window(parts, face)
-			art.ClipsDescendants = true
-			local picture = MenuIcons.item(art, item.id)
-			picture.AnchorPoint = Vector2.new(0.5, 0.5)
-			picture.Position = UDim2.fromScale(0.5, 0.5)
-			picture.Size = UDim2.fromScale(0.95, 0.95)
-			caption(face, item.name)
-			parts.soonTag(holder)
-		end
-		store.shelves[shelf.id] = row
-		table.insert(rows, row)
-	end
-	store.fit(false)
-	store.open(shelves[1].id)
-	return store
 end
 
 return MenuPages

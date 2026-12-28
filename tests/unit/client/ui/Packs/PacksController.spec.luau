@@ -1,4 +1,4 @@
---!nocheck
+--!strict
 -- The machine's hum (#111): one sound that loops while the machine waits for a press, and only then. And the pack
 -- count, which the menu shows on its PACKS tray (#52).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")

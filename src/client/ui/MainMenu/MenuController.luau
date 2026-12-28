@@ -371,28 +371,6 @@ function MenuController.setCard(info: UiKit.CardInfo?)
 	end
 end
 
--- PACKS (#111) is on the Store page (owner's call 2026-12-20), as tall as the page icons and left of them, since
--- BACK has the top left corner (#52). Packs are earned, never sold: the screen it opens says so.
-function MenuController.placePacks(m: MainMenu.Menu, packs: GuiObject)
-	local tabs, page = m.tabs, m.pages.Store
-	local title = page:FindFirstChild("Title") :: TextLabel
-	local function place()
-		local back = MenuModel.layout(m.compact == true).back
-		local right = tabs.Position.X.Offset - tabs.Size.X.Offset - 28 -- the count badge sticks out on the right
-		local left = back.position.X + back.size.X + 45 -- and the pack picture 35 on the left
-		local width = math.min(170, m.design.X + right - left)
-		packs.AnchorPoint = Vector2.new(1, 0)
-		packs.Position = UDim2.new(1, right, 0, tabs.Position.Y.Offset)
-		packs.Size = UDim2.fromOffset(width, tabs.Size.Y.Offset)
-		-- No room for the word on a phone or a square window: the lit Store icon names the page.
-		title.Visible = not m.compact and m.design.X + right - width - 45 >= title.Position.X.Offset + 180
-	end
-	tabs:GetPropertyChangedSignal("Size"):Connect(place)
-	title:GetPropertyChangedSignal("Size"):Connect(place) -- its width follows the window
-	page:GetPropertyChangedSignal("AbsoluteSize"):Connect(place)
-	place()
-end
-
 function MenuController.start()
 	if menu or Workspace:GetAttribute("PracticeRange") == true then
 		return -- #24: the Practice Range is its own place, and its exit pad leads back to the main place's menu
@@ -421,6 +399,7 @@ function MenuController.start()
 				hooks.skins()
 			end
 		end,
+		packs = PacksController.open,
 		settings = function()
 			if hooks.settings then
 				hooks.settings()
@@ -663,10 +642,9 @@ function MenuController.start()
 		MainMenu.setBrainCells(m, 1250)
 	end
 
-	local packs = PacksController.menuButton(m.pages.Store)
-	if packs then
-		MenuController.placePacks(m, packs)
-	end
+	PacksController.followCount(function(packs)
+		MainMenu.setPacks(m, packs)
+	end)
 
 	MainMenu.setPlayer(m, player.DisplayName, nil)
 	task.spawn(function()

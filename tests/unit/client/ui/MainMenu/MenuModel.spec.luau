@@ -1,4 +1,4 @@
---!nocheck
+--!strict
 -- The main menu's mode list and layout numbers (#52): pure, so the menu only draws what these return.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")

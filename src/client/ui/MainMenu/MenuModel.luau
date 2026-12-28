@@ -59,57 +59,6 @@ function MenuModel.openModes(modes: { Mode }, shut: { [string]: boolean }): { Mo
 	return open
 end
 
-export type StoreItem = { id: string, name: string } -- `id` names its icon in MenuIcons' item sheet
-export type Shelf = { id: string, name: string, color: string, items: { StoreItem } }
-
--- What the cosmetic shop opens with (plan: week 2, fixed prices, no random items). Launch week shows it as a
--- showcase: every item is marked SOON and there is nothing to buy, so no prices live here yet.
-MenuModel.SHELVES = {
-	{
-		id = "Skins",
-		name = "CHARACTER SKINS",
-		color = "BerryMilk",
-		items = {
-			{ id = "skin_yapsalot_gold", name = "GOLDEN YAPSALOT" },
-			{ id = "skin_capy_pool", name = "POOL PARTY CAPY" },
-		},
-	},
-	{
-		id = "Weapons",
-		name = "WEAPON SKINS",
-		color = "SkyTable",
-		items = {
-			{ id = "weapon_golden_chicken", name = "GOLDEN CHICKEN" },
-			{ id = "weapon_neon_noodle", name = "NEON NOODLE" },
-		},
-	},
-	{
-		id = "Knockouts",
-		name = "KNOCKOUT FX",
-		color = "RubberYellow",
-		items = {
-			{ id = "ko_confetti", name = "CONFETTI POP" },
-			{ id = "ko_rubber_ducks", name = "DUCK PARADE" },
-			{ id = "ko_bruh_cloud", name = "GRUMPY CLOUD" },
-		},
-	},
-	{
-		id = "CardBacks",
-		name = "CARD BACKS",
-		color = "Steel",
-		items = {
-			{ id = "cardback_lunch_tray", name = "LUNCH TRAY" },
-			{ id = "cardback_pizza", name = "PIZZA PARTY" },
-		},
-	},
-	{
-		id = "PrivateServer",
-		name = "PRIVATE SERVER",
-		color = "SlateCheck",
-		items = { { id = "private_server", name = "PRIVATE SERVER" } },
-	},
-} :: { Shelf }
-
 -- The menu backdrop (#52): when this map folder is in the world, the camera stands at EYE, past the salad bar,
 -- and looks north at the menu board over the serving counter, behind the lunch counter the menu draws. The spot lives in
 -- Shared.MenuBackdrop, so the server streams the same place for a player with no character (#135).
@@ -168,8 +117,6 @@ export type Layout = {
 	tabsY: number,
 	cardGap: number, -- clear room between mode cards, and between the tabs and the row; the ink outlines use 4 px each
 	cardFoot: number, -- kept free under the row
-	body: Vector2, -- the Store's content box; the other pages use the whole page
-	bodyTop: number, -- where it starts on a phone; on PC it sits in the middle
 }
 
 local function rect(x: number, y: number, w: number, h: number): Rect
@@ -190,8 +137,6 @@ local WIDE: Layout = {
 	tabsY = 28,
 	cardGap = 20,
 	cardFoot = 40,
-	body = Vector2.new(980, 420),
-	bodyTop = 150,
 }
 
 -- Phone: the same picture, smaller corners.
@@ -208,8 +153,6 @@ local COMPACT: Layout = {
 	tabsY = 2,
 	cardGap = 14,
 	cardFoot = 14,
-	body = Vector2.new(720, 216),
-	bodyTop = 72,
 }
 
 -- The home screen's buttons (#52), in stage units (LunchScene): 16 x 9 round the middle of the hatch, x right, y down.
@@ -220,7 +163,7 @@ export type Units = { x: number, y: number, hitY: number, hitW: number, hitH: nu
 MenuModel.TRAYS = {
 	Deck = { x = -5.644, y = 2.918, hitY = 0, hitW = 2.95, hitH = 2.2 },
 	Skins = { x = -2.53, y = 2.918, hitY = 0, hitW = 2.75, hitH = 2.2 },
-	Store = { x = 0.648, y = 2.918, hitY = 0, hitW = 2.69, hitH = 2.2 },
+	Packs = { x = 0.648, y = 2.918, hitY = 0, hitW = 2.69, hitH = 2.2 },
 	Play = { x = 4.761, y = 2.943, hitY = 0, hitW = 4.86, hitH = 2.75 },
 } :: { [string]: Units }
 
@@ -230,7 +173,7 @@ MenuModel.TRAYS = {
 MenuModel.PHONE_TRAYS = {
 	Deck = { x = -6.193, y = 2.918, hitY = 0, hitW = 3.304, hitH = 2.464 },
 	Skins = { x = -2.587, y = 2.918, hitY = 0, hitW = 3.08, hitH = 2.464 },
-	Store = { x = 1.068, y = 2.918, hitY = 0, hitW = 3.013, hitH = 2.464 },
+	Packs = { x = 1.068, y = 2.918, hitY = 0, hitW = 3.013, hitH = 2.464 },
 	Play = { x = 5.492, y = 2.943, hitY = 0, hitW = 4.86, hitH = 2.75 },
 } :: { [string]: Units }
 

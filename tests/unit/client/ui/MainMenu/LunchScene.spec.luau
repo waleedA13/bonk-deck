@@ -1,4 +1,4 @@
---!nocheck
+--!strict
 -- The lunch counter (#52): hover states, what each button sets off, and the still picture under Reduced Motion.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")

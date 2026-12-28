@@ -1,4 +1,4 @@
---!nocheck
+--!strict
 -- The Practice Range is its own place with no main menu (#24): its server sets the Workspace attribute PracticeRange.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
@@ -10,18 +10,6 @@ local MainMenu = require(StarterPlayer.StarterPlayerScripts.Client.ui.MainMenu.M
 local MenuController = require(StarterPlayer.StarterPlayerScripts.Client.ui.MainMenu.MenuController)
 local MenuModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.MainMenu.MenuModel)
 local MenuSounds = require(StarterPlayer.StarterPlayerScripts.Client.ui.MainMenu.MenuSounds)
-
--- Only for the failing run: a stand-in, so each spec fails on its own point.
-MenuModel.openModes = MenuModel.openModes
-	or function(modes: any, shut: any)
-		local open = {}
-		for _, mode in modes do
-			if mode.enabled and not shut[mode.id] then
-				table.insert(open, mode)
-			end
-		end
-		return open
-	end
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it

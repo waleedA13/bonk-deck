@@ -1,4 +1,4 @@
---!nocheck
+--!strict
 -- The pack screen (#111). On small screens what a thumb presses is at least 44 px, and nothing it can press overlaps.
 -- A turned card stays in front of its own flash.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")

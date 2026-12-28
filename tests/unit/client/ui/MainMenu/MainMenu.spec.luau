@@ -1,4 +1,4 @@
---!nocheck
+--!strict
 -- The main menu's instances (#52): pages, locked buttons and sizes, with motion off so every goal lands at once.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -10,18 +10,6 @@ local MainMenu = require(Client.ui.MainMenu.MainMenu)
 local MenuModel = require(Client.ui.MainMenu.MenuModel)
 local SkinPickerModel = require(Client.ui.SkinPicker.SkinPickerModel)
 local MenuMotion = require(Client.ui.MainMenu.MenuMotion)
-
--- Only for the failing run: a stand-in, so each spec fails on its own point.
-MenuModel.openModes = MenuModel.openModes
-	or function(modes: any, shut: any)
-		local open = {}
-		for _, mode in modes do
-			if mode.enabled and not shut[mode.id] then
-				table.insert(open, mode)
-			end
-		end
-		return open
-	end
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -182,7 +170,7 @@ describe("MainMenu", function()
 		local word = badge:FindFirstChild("Number", true) :: TextLabel
 		expect(badge.Visible).toBe(false) -- the server hasn't sent a count yet
 		MainMenu.setPacks(menu, 2)
-		expect({ badge.Visible, word.Text } :: { any }).toEqual({ true, "2" })
+		expect({ badge.Visible, word.Text } :: { any }).toEqual({ true, "2" } :: { any })
 		MainMenu.setPacks(menu, 120)
 		expect(word.Text).toBe("99")
 		MainMenu.setPacks(menu, 0)

@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
+local PacksArt = require(script.Parent.Parent.Packs.PacksArt)
 local UiKit = require(script.Parent.Parent.UiKit)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local MenuIcons = require(script.Parent.MenuIcons)
@@ -28,6 +29,7 @@ LunchScene.SHEETS = {
 	Food = "rbxassetid://99432796016348",
 	Capy1 = "rbxassetid://115995966141110",
 	Capy2 = "rbxassetid://122734833509806",
+	Emblems = PacksArt.Emblems, -- the pack screen's own: its last picture is the foil pack
 } :: { [string]: string }
 
 -- Each sprite: sheet, then x, y, width and height in the sheet's px, then its drawn width and height in stage units.
@@ -38,11 +40,11 @@ local SPRITES: { [string]: { any } } = {
 	trayPlay = { "Trays", 294, 2, 584, 320, 5.256, 2.878 },
 	trayDeck = { "Trays", 2, 445, 372, 258, 3.352, 2.319 },
 	traySkins = { "Trays", 378, 445, 350, 258, 3.148, 2.319 },
-	trayStore = { "Trays", 2, 707, 343, 258, 3.089, 2.319 },
+	trayPacks = { "Trays", 2, 707, 343, 258, 3.089, 2.319 },
 	haloPlay = { "Glow", 2, 383, 514, 279, 5.434, 2.954 },
 	haloDeck = { "Glow", 599, 2, 334, 226, 3.538, 2.395 },
 	haloSkins = { "Glow", 520, 383, 318, 226, 3.36, 2.395 },
-	haloStore = { "Glow", 2, 666, 313, 226, 3.309, 2.395 },
+	haloPacks = { "Glow", 2, 666, 313, 226, 3.309, 2.395 },
 	starburst = { "Glow", 2, 2, 593, 377, 6.271, 3.986 },
 	yapsalot = { "Food", 2, 2, 287, 363, 2.429, 3.072 },
 	rizzler = { "Food", 293, 2, 286, 352, 2.421, 2.979 },
@@ -52,11 +54,9 @@ local SPRITES: { [string]: { any } } = {
 	jelly = { "Food", 202, 369, 188, 151, 1.591, 1.278 },
 	steam = { "Food", 898, 2, 54, 135, 0.457, 1.143 },
 	card = { "Food", 394, 369, 98, 133, 0.829, 1.126 },
-	gift = { "Food", 496, 369, 116, 113, 0.982, 0.956 },
 	sandwich = { "Food", 616, 369, 173, 96, 1.464, 0.812 },
+	pack = { "Emblems", 680, 340, 340, 340, 1.75, 1.75 },
 	flame = { "Food", 956, 2, 56, 88, 0.474, 0.745 },
-	lid = { "Food", 793, 369, 132, 87, 1.117, 0.736 },
-	coin = { "Food", 929, 369, 72, 72, 0.609, 0.609 },
 	pea = { "Food", 2, 546, 44, 46, 0.372, 0.389 },
 }
 
@@ -79,7 +79,7 @@ local HANDS = { -- his right hand in the poses before the release
 local LOOK = {
 	Deck = 10,
 	Skins = 11,
-	Store = 12,
+	Packs = 12,
 	Play = 13,
 }
 local LOOK_UP = 15 -- at a sign over him; the pose before it looks up to our left, the one after to our right
@@ -89,7 +89,7 @@ local LOOK_UP = 15 -- at a sign over him; the pose before it looks up to our lef
 local TRAY_FACE: { [string]: { tilt: number, icon: MenuIcons.Name, at: { number }, word: { number } } } = {
 	Deck = { tilt = -3, icon = "Cards", at = { 0, -0.3, 1.3, 1.3 }, word = { 0, 0.53, 2.68, 0.55 } },
 	Skins = { tilt = 1, icon = "Characters", at = { 0, -0.3, 1.3, 1.3 }, word = { 0, 0.53, 2.7, 0.55 } },
-	Store = { tilt = -2, icon = "Store", at = { 0, -0.3, 1.3, 1.3 }, word = { 0, 0.53, 2.47, 0.55 } },
+	Packs = { tilt = -2, icon = "Packs", at = { 0, -0.4, 1.7, 1.7 }, word = { 0, 0.53, 2.47, 0.55 } },
 	Play = { tilt = 2, icon = "Play", at = { -1.6, -0.05, 1.5, 1.5 }, word = { 0.75, -0.05, 2.65, 1.35 } },
 }
 
@@ -433,12 +433,11 @@ function LunchScene.tray(scene: Scene, parent: Instance, name: string, text: str
 		for _ = 1, 5 do
 			extra("card")
 		end
-	elseif name == "Store" then
+	elseif name == "Packs" then
 		for _ = 1, 6 do
-			extra("coin")
+			extra("card")
 		end
-		extra("gift")
-		extra("lid")
+		extra("pack")
 	elseif name == "Play" then
 		extra("starburst")
 	end
@@ -549,13 +548,13 @@ local function stepButtons(scene: Scene, now: number, t: number)
 			end
 		elseif name == "Play" then
 			draw(entry.extras[1], 0, 0, k * (1 + 0.04 * math.sin(u * 14)), math.deg(0.1 * math.sin(u * 5)))
-		elseif name == "Store" then
-			local open = if k > 0 then smooth((u - 0.35) / 0.2) else 0
+		elseif name == "Packs" then
+			-- a pack pops up behind the tray and rattles as the cards fly out of it
 			local top = -0.2 - 1.25 * math.min(k, 1.1)
 			for i = 1, 6 do
 				local q = u - 0.4 - i * 0.07
 				q = if q > 0 then q % 0.95 / 0.95 else 0
-				local size = if q > 0 then (1 - q ^ 4) * math.min(k, 1) else 0
+				local size = if q > 0 then 0.6 * (1 - q ^ 4) * math.min(k, 1) else 0
 				draw(
 					entry.extras[i],
 					(i - 3.5) * 0.7 * q,
@@ -564,14 +563,7 @@ local function stepButtons(scene: Scene, now: number, t: number)
 					u * 200 + i * 60
 				)
 			end
-			draw(entry.extras[7], 0, top, math.min(k, 1), 0)
-			draw(
-				entry.extras[8],
-				0.3 * open,
-				top - 0.5 - 0.75 * open - 0.05 * math.sin(u * 9) * open,
-				math.min(k, 1),
-				28 * open
-			)
+			draw(entry.extras[7], 0, top, math.min(k, 1), 5 * math.sin(u * 14))
 		end
 	end
 end
