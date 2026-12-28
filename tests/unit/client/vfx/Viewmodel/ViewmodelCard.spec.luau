@@ -1,6 +1,6 @@
 --!strict
 -- Playing a card in first person (#138): the off hand pulls the card out of the pocket below the screen, shows its
--- face, slams it onto the gun or throws it, then goes back to the gun. Fire is never locked
+-- face, slams it onto the gun, slaps it on yourself or throws it, then goes back to the gun. Fire is never locked
 -- (nothing here touches input), the card stays out of the crosshair box at every field of view, and each card moves
 -- differently.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -20,6 +20,9 @@ local expect = JestGlobals.expect
 local SLAM = ViewmodelCard.SLAM
 -- Thrown at the floor or the Leader, so they never go into the gun
 local THROWN = { "BananaDrop", "ButterFingers", "SauceTrail" }
+-- For your own body: slapped on below the screen, then the arm comes up with it
+local ON_BODY = { "BubbleWrapArmor", "ThiccSkin" }
+local ONTO = ViewmodelCard.ONTO
 local FIELDS = { "x", "y", "z", "pitch", "yaw", "roll" }
 local T = ViewmodelCard.TIMES
 local CARD_IDS = {} :: { string }
@@ -42,6 +45,11 @@ local function steps(from: number, to: number, n: number): { number }
 		table.insert(out, from + (to - from) * i / n)
 	end
 	return out
+end
+
+-- When a card's hand is done: one for yourself goes all the way back to the gun, any other lets go at `release`.
+local function ends(cardId: string): number
+	return if ViewmodelCard.ON_BODY[cardId] then T.done else T.release
 end
 
 describe("ViewmodelCard timeline", function()
@@ -142,7 +150,7 @@ local function where(t: number): (number, number)
 end
 
 describe("ViewmodelCard per-card moves", function()
-	it("throws three cards, each its own way, and slams every other one", function()
+	it("throws three cards, each its own way, puts two on yourself, and slams every other one", function()
 		local seen: { [string]: string } = {}
 		for _, id in THROWN do
 			expect(table.find(CARD_IDS, id)).toBeTruthy()
@@ -151,7 +159,8 @@ describe("ViewmodelCard per-card moves", function()
 			seen[key] = id
 		end
 		for _, id in CARD_IDS do
-			expect(ViewmodelCard.slams(id)).toBe(table.find(THROWN, id) == nil)
+			expect(ViewmodelCard.ON_BODY[id] == true).toBe(table.find(ON_BODY, id) ~= nil)
+			expect(ViewmodelCard.slams(id)).toBe(table.find(THROWN, id) == nil and table.find(ON_BODY, id) == nil)
 		end
 		expect(ViewmodelCard.slams("ANewCard")).toBe(true)
 		expect(ViewmodelCard.slams(nil)).toBe(false)
@@ -163,11 +172,11 @@ describe("ViewmodelCard per-card moves", function()
 			for _, keys in { move.hand, move.gun } do
 				expect(keys[1].t).toBe(0)
 				local first = ViewmodelMath.sample(keys, 0, ViewmodelMath.newPose())
-				if keys == move.hand and ViewmodelCard.slams(id) then
-					first.roll -= 8 -- the slam's keys are the whole pose, from the hold on
+				if keys == move.hand and table.find(THROWN, id) == nil then
+					first.roll -= 8 -- its keys are the whole pose, from the hold on
 				end
 				atRest(first)
-				expect(keys[#keys].t).toBeLessThan(T.release - T.activate + 1e-6)
+				expect(keys[#keys].t).toBeLessThan(ends(id) - T.activate + 1e-6)
 			end
 			atRest(ViewmodelMath.sample(move.gun, move.gun[#move.gun].t, ViewmodelMath.newPose()))
 		end
@@ -205,10 +214,35 @@ describe("ViewmodelCard per-card moves", function()
 		end
 	end)
 
+	it("slaps a card for yourself on below the screen, shows the arm, and never moves the gun", function()
+		local p, g = ViewmodelMath.newPose(), ViewmodelMath.newPose()
+		for _, id in ON_BODY do
+			expect(ViewmodelCard.handAt(id, T.activate + ONTO.slap, false, p)).toBe(1)
+			expect(ViewmodelCard.HOLD.y + p.y).toBeLessThan(-1.5) -- the card's own height is on top of it
+			for _, at in steps(ONTO.shown, ONTO.leaves, 10) do
+				expect(ViewmodelCard.handAt(id, T.activate + at, false, p)).toBeCloseTo(1, 5)
+				expect(ViewmodelCard.HOLD.y + p.y).toBeGreaterThan(-0.3)
+			end
+			local last = 1
+			for _, at in steps(ONTO.leaves, ONTO.back, 10) do
+				local w = ViewmodelCard.handAt(id, T.activate + at, false, p)
+				expect(w).toBeLessThan(last + 1e-6)
+				last = w
+			end
+			expect(last).toBeCloseTo(0, 5)
+			expect(ONTO.back).toBeLessThan(T.done - T.activate) -- the play ends with the hand back on the gun
+			expect(ViewmodelCard.handAt(id, T.done - 1e-3, false, p)).toBeCloseTo(0, 5)
+			for _, at in steps(0, T.done - T.activate, 60) do
+				atRest(ViewmodelCard.gunAt(id, T.activate + at, g))
+			end
+		end
+		expect(ONTO.leaves - ONTO.shown).toBeGreaterThan(0.1) -- three frames of a slow phone at least
+	end)
+
 	it("drops the hand out of view from wherever the card's move ended", function()
 		local p = ViewmodelMath.newPose()
 		for _, id in CARD_IDS do
-			if ViewmodelCard.slams(id) then
+			if table.find(THROWN, id) == nil then
 				continue -- its hand is on the gun by then
 			end
 			ViewmodelCard.handAt(id, T.sunk, false, p)
@@ -244,6 +278,9 @@ end)
 
 -- When CardFx breaks the card: it is gone from the hand by then.
 local function gone(id: string): number
+	if ViewmodelCard.ON_BODY[id] then
+		return T.activate + ONTO.slap - CardPlayLook.BREAK
+	end
 	return T.activate + (if ViewmodelCard.slams(id) then SLAM.hit - CardPlayLook.BREAK else 0)
 end
 -- The narrowest field of view on the squarest screen, a tablet (CardFx draws the card at 0.8 on touch; the shift it adds
@@ -364,12 +401,12 @@ describe("ViewmodelCard crosshair (TTV)", function()
 	it("keeps a second card's face out of the box on its way back from the first card's move", function()
 		local hand, gun, p = ViewmodelMath.newPose(), ViewmodelMath.newPose(), ViewmodelMath.newPose()
 		for _, id in CARD_IDS do
-			for _, t in steps(T.activate, T.release - 1e-3, 12) do
+			for _, t in steps(T.activate, ends(id) - 1e-3, 48) do
 				ViewmodelMath.clear(hand)
 				ViewmodelMath.clear(gun)
 				local t2 = ViewmodelCard.replayFrom(t, id)
 				ViewmodelCard.jump(id, t, "Zoomies", t2, false, 0, hand, gun)
-				for _, age in steps(0, ViewmodelCard.CARRY, 12) do
+				for _, age in steps(0, ViewmodelCard.CARRY, 48) do
 					local left = ViewmodelCard.carry(age)
 					if ViewmodelCard.socketUp(t2 + age, hand, left) then
 						local weight = ViewmodelCard.handAt("Zoomies", t2 + age, false, p)
@@ -379,6 +416,19 @@ describe("ViewmodelCard crosshair (TTV)", function()
 						end
 					end
 				end
+			end
+		end
+	end)
+
+	it("shows a second card's face at once while the first is still being shown", function()
+		local hand, gun = ViewmodelMath.newPose(), ViewmodelMath.newPose()
+		for _, t in steps(T.up, T.activate - 1e-3, 12) do
+			ViewmodelMath.clear(hand)
+			ViewmodelMath.clear(gun)
+			local t2 = ViewmodelCard.replayFrom(t, "ThiccSkin")
+			ViewmodelCard.jump("ThiccSkin", t, "Zoomies", t2, false, 0, hand, gun)
+			for _, age in steps(0, ViewmodelCard.CARRY, 12) do
+				expect(ViewmodelCard.socketUp(t2 + age, hand, ViewmodelCard.carry(age))).toBe(true)
 			end
 		end
 	end)
@@ -581,7 +631,7 @@ describe("ViewmodelCard.jump", function()
 		local hand, gun = ViewmodelMath.newPose(), ViewmodelMath.newPose()
 		local h0, g0 = ViewmodelMath.newPose(), ViewmodelMath.newPose()
 		for _, id in CARD_IDS do
-			for _, t in steps(T.activate, T.release - 1e-3, 8) do
+			for _, t in steps(T.activate, ends(id) - 1e-3, 8) do
 				ViewmodelCard.handAt(id, t, false, h0)
 				ViewmodelCard.gunAt(id, t, g0)
 				local jumps: { { id: string, t: number } } = {
@@ -642,7 +692,40 @@ describe("ViewmodelCard.jump", function()
 	end)
 end)
 
+-- A skin's left hand and forearm, measured in its file (Forge; six of the seven are the same within 0.02 studs)
+local HAND_TALL, HAND_WRIST = 0.594, Vector3.new(0.012, 0.252, 0.083)
+local ARM_WRIST, ARM_ELBOW = Vector3.new(-0.074, -0.26, -0.034), Vector3.new(0.028, 0.066, 0.05)
+local SLEEVE_TALL, SLEEVE_WIDE = 0.62, 0.8 -- the bubble sleeve, bubbles included
+
 describe("ViewmodelCard arm and readability gates", function()
+	it("shows the whole sleeve on a phone, big enough to read, under the health bar and beside the strip", function()
+		local p = ViewmodelMath.newPose()
+		for _, screen in { { fov = 70, aspect = 2.17, size = 0.8 }, { fov = 70, aspect = 16 / 9, size = 0.8 } } do
+			local tan = math.tan(math.rad(screen.fov) / 2)
+			for _, at in steps(ONTO.shown, ONTO.leaves, 6) do
+				local weight = ViewmodelCard.handAt("BubbleWrapArmor", T.activate + at, false, p)
+				local hand = drawnHand(p, weight, screen, "StarterPistol", STILL)
+				local lower = hand
+					* CFrame.new(HAND_WRIST * ARM_SCALE)
+					* ViewmodelCard.WRIST
+					* CFrame.new(ARM_WRIST * ARM_SCALE):Inverse()
+				local along = lower:VectorToWorldSpace((ARM_WRIST - ARM_ELBOW).Unit) * SLEEVE_TALL / 2 * ARM_SCALE
+				local function y(spot: Vector3): number
+					return spot.Y / (-spot.Z * tan)
+				end
+				local fist = math.max(
+					y(hand * Vector3.new(0, HAND_TALL / 2 * ARM_SCALE, 0)),
+					y(hand * Vector3.new(0, -HAND_TALL / 2 * ARM_SCALE, 0))
+				)
+				expect(fist).toBeLessThan(0.12) -- the health bar's lower edge on the Galaxy A06
+				local middle, wide = lower.Position, SLEEVE_WIDE / 2 * ARM_SCALE
+				expect(y(middle + along) - y(middle - along)).toBeGreaterThan(0.36) -- 18% of the screen's height
+				expect(y(middle - along)).toBeGreaterThan(-1)
+				expect((middle.X + wide) / (-middle.Z * tan * screen.aspect)).toBeLessThan(-0.16)
+			end
+		end
+	end)
+
 	it("never turns the card pose more than 25 degrees a frame at 30 fps (the arm would flip)", function()
 		local a, b = ViewmodelMath.newPose(), ViewmodelMath.newPose()
 		for _, id in CARD_IDS do
@@ -664,19 +747,20 @@ describe("ViewmodelCard arm and readability gates", function()
 
 	it("never flips the drawn hand in the swing onto the gun, whichever way a dodge rolls the gun", function()
 		local p, moved = ViewmodelMath.newPose(), ViewmodelMath.newPose()
-		for _, gun in GUNS do
-			for _, side in { 1, -1 } do
+		for _, play in { { id = "Zoomies", till = SLAM.hit }, { id = "ThiccSkin", till = ONTO.back } } do
+			for _, turnedBy in { 1, -1, 2, -2, 3, -3 } do
+				local gun, side = GUNS[math.abs(turnedBy)], math.sign(turnedBy)
 				moved.roll = side * ViewmodelMath.tuning(gun).limit.roll
 				local last: CFrame? = nil
-				for i = 0, math.ceil(SLAM.hit * 240) do
+				for i = 0, math.ceil(play.till * 240) do
 					local at = i / 240
-					local weight = ViewmodelCard.handAt("Zoomies", T.activate + at, false, p)
+					local weight = ViewmodelCard.handAt(play.id, T.activate + at, false, p)
 					local hand = drawnHand(p, weight, SCREENS[3], gun, moved)
 					if last then
 						local turn = turned(last, hand)
 						if turn > 25 then
 							error(
-								`{gun} rolled {moved.roll}: the hand turns {turn} degrees in one step, {at} s into the slam`
+								`{play.id}, {gun} rolled {moved.roll}: the hand turns {turn} degrees in one step, {at} s in`
 							)
 						end
 					end

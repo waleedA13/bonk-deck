@@ -9,7 +9,7 @@
 --
 -- What it can't see: movement (Zoomies, Moon Shoes, Triple Jump, Gravity Is Optional, Underdog Arc's speed), dodge drops (Banana Drop), marks (Sauce Trail), ambushes (Mewing Streak: in a straight trade the
 -- bonus is gone at the first hit taken), healing over time (Hot Spring: a duel doesn't know who stands still; Snack
--- Break: nobody here stops shooting), cover, the storm and more than two players.
+-- Break: nobody here stops shooting), walls (Bouncy Bullets), cover, the storm and more than two players.
 -- The two stand `Options.distance` studs apart the whole fight (#310: weapons get weaker far away, and Rocket Noodles
 -- only counts there). Both hit as often at any distance, which real players don't.
 -- `cardValue` says nil for a card that only does those things. Use it to rank cards against each other and to catch

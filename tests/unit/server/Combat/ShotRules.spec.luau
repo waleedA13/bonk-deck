@@ -403,4 +403,31 @@ describe("ShotRules.parsePickWeapon (#12)", function()
 	end)
 end)
 
+describe("ShotRules.parseInputDevice (#309)", function()
+	it("accepts touch, gamepad and mouse", function()
+		for _, device in { "Touch", "Gamepad", "Mouse" } do
+			expect(ShotRules.parseInputDevice({ device = device })).toBe(device)
+		end
+	end)
+
+	it("refuses everything else", function()
+		for _, bad in
+			{
+				"Touch",
+				{},
+				{ device = "Touch", x = 1 },
+				{ device = "touch" },
+				{ device = 1 },
+				{ device = { "Touch" } },
+				{ device = 0 / 0 },
+				{ device = string.rep("a", 1000) },
+				{ "Touch" },
+			} :: { any }
+		do
+			expect(ShotRules.parseInputDevice(bad)).toBe(nil)
+		end
+		expect(ShotRules.parseInputDevice(nil)).toBe(nil)
+	end)
+end)
+
 return nil
