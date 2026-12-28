@@ -120,4 +120,34 @@ describe("VfxWarm.start", function()
 		stop()
 		expect(Workspace:FindFirstChild(VfxWarm.GUI_NAME)).toBeNil()
 	end)
+
+	it("brings many shapes in a few at a time, the first given first, and then draws them all", function()
+		VfxWarm.WAIT = 0.1
+		needCamera()
+		local given: { Instance } = {}
+		for i = 1, 40 do
+			local part = Instance.new("Part")
+			part.Name = tostring(i)
+			table.insert(given, part)
+		end
+		local stop = VfxWarm.start(Instance.new("Folder"), {}, {}, given)
+		local folder: Instance? = nil
+		local ends = os.clock() + 5
+		while folder == nil and os.clock() < ends do
+			task.wait()
+			folder = Workspace:FindFirstChild(VfxWarm.GUI_NAME)
+		end
+		expect(folder).never.toBeNil()
+		local home = folder :: Instance
+		-- all at once is one long frame
+		expect(#home:GetChildren() < 20).toBe(true)
+		expect(home:FindFirstChild("1")).never.toBeNil()
+		expect(home:FindFirstChild("40")).toBeNil()
+		while #home:GetChildren() < 40 and os.clock() < ends do
+			task.wait()
+		end
+		expect(#home:GetChildren()).toBe(40)
+		stop()
+		expect(Workspace:FindFirstChild(VfxWarm.GUI_NAME)).toBeNil()
+	end)
 end)
