@@ -6,6 +6,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local Client = StarterPlayer.StarterPlayerScripts.Client
+local LunchScene = require(Client.ui.MainMenu.LunchScene)
 local MainMenu = require(Client.ui.MainMenu.MainMenu)
 local MenuModel = require(Client.ui.MainMenu.MenuModel)
 local SkinPickerModel = require(Client.ui.SkinPicker.SkinPickerModel)
@@ -61,21 +62,23 @@ describe("MainMenu", function()
 		MenuMotion.reduced = false
 	end)
 
-	it("keeps tappable things in the safe-area gui and the dim in the full-screen one", function()
+	it("keeps tappable things in the safe-area gui and the counter in the full-screen one", function()
 		expect(menu.gui.ScreenInsets).toBe(Enum.ScreenInsets.CoreUISafeInsets)
 		expect(menu.edgeGui.ScreenInsets).toBe(Enum.ScreenInsets.None)
 		expect(menu.edgeGui:FindFirstChildWhichIsA("GuiButton", true)).toBeNil()
 		expect(menu.gui.ResetOnSpawn).toBe(false)
 	end)
 
-	it("draws the lunch counter whatever map is in the world, with no film over it on any page", function()
+	it("draws the lunch counter in any map, washed in wall colour behind the deck and characters only", function()
 		expect(menu.edgeGui:FindFirstChild("Stage")).never.toBeNil()
 		local catch = menu.edgeGui:FindFirstChild("TapCatcher") :: Frame
 		expect(catch.Active).toBe(true) -- taps on empty space still never reach the world behind the menu
-		for _, page in { "Modes", "Skins", "Deck" } do
+		expect(catch.BackgroundColor3).toEqual(LunchScene.WALL)
+		for page, see in { Modes = 1, Skins = 0.25, Deck = 0.25 } do
 			MainMenu.showPage(menu, page :: any)
-			expect(catch.BackgroundTransparency).toBe(1)
+			expect(catch.BackgroundTransparency).toBe(see)
 			MainMenu.showHome(menu)
+			expect(catch.BackgroundTransparency).toBe(1)
 		end
 	end)
 

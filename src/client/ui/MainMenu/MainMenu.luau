@@ -6,8 +6,8 @@
 -- PACKS (#111) is no page: it opens over the one you are on. Packs are earned, never sold.
 -- Sizes are design px from MenuModel.layout; one UIScale fits them to the screen (HudModel.scale, the HUD's).
 -- Two guis: "MainMenu" (safe area, DisplayOrder 21) holds everything tappable; "MainMenuEdge" (full screen,
--- DisplayOrder 20) holds the counter, as clear on every page as on Home. Only the counter runs per frame, and only while
--- the menu shows; the rest is tweens (MenuMotion). A mode that isn't open shows nowhere; a character that isn't in yet carries a "SOON" tag.
+-- DisplayOrder 20) holds the counter, clear on Home and the mode picker and washed in its own wall colour behind the full
+-- pages (WASH). Only the counter runs per frame, and only while the menu shows; the rest is tweens (MenuMotion). A mode that isn't open shows nowhere; a character that isn't in yet carries a "SOON" tag.
 -- Specs: tests/unit/client/ui/MainMenu/
 
 local ContentProvider = game:GetService("ContentProvider")
@@ -49,6 +49,7 @@ type ModeCard = { holder: Frame, button: TextButton, scale: UIScale, play: Slab,
 export type Menu = {
 	gui: ScreenGui,
 	edgeGui: ScreenGui,
+	catcher: Frame,
 	root: Frame,
 	scale: UIScale,
 	home: Frame,
@@ -380,6 +381,7 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 	local scene = LunchScene.new(edgeGui)
 	local catcher = empty("TapCatcher", edgeGui)
 	catcher.Size = UDim2.fromScale(1, 1)
+	catcher.BackgroundColor3 = LunchScene.WALL
 	catcher.Active = true -- taps on the menu's empty space never reach the world behind it
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "MainMenu"
@@ -519,6 +521,7 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 	local menu: Menu = {
 		gui = gui,
 		edgeGui = edgeGui,
+		catcher = catcher,
 		root = root,
 		scale = scale,
 		home = home,
@@ -994,6 +997,8 @@ function MainMenu.setCard(menu: Menu, info: UiKit.CardInfo?)
 	buildHeroCard(menu)
 end
 
+-- How see-through the wall-coloured layer over the counter is: the cards and characters stand out, the kitchen stays.
+local WASH: { [PageName]: number } = { Home = 1, Modes = 1, Deck = 0.25, Skins = 0.25 }
 local OFF_LEFT, OFF_RIGHT, CENTRE = UDim2.fromScale(-1, 0), UDim2.fromScale(1, 0), UDim2.fromScale(0, 0)
 
 local WORD_WAIT = 0.15 -- s into a pop: the picture is past 95 % of its size
@@ -1099,6 +1104,7 @@ function MainMenu.showPage(menu: Menu, name: PageName)
 		end
 	end)
 	MenuMotion.to(new, "SlideIn", { Position = CENTRE })
+	MenuMotion.to(menu.catcher, "SlideIn", { BackgroundTransparency = WASH[name] })
 	followSelection(menu)
 	if name == "Modes" then
 		local scales = {}
