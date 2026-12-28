@@ -73,6 +73,23 @@ describe("FxController.onHitLanded and card shields", function()
 	end)
 end)
 
+describe("FxController.shapes", function()
+	it("warms the cards' models with the guns, so a match's first card shows its mesh in time", function()
+		local before = ReplicatedStorage:FindFirstChild("CardModels")
+		local models = before or Instance.new("Folder")
+		local flame = Instance.new("Part")
+		flame.Parent = models
+		models.Name = "CardModels"
+		models.Parent = ReplicatedStorage
+		local found = table.find(FxController.shapes(), flame)
+		flame:Destroy()
+		if before == nil then
+			models:Destroy()
+		end
+		expect(found ~= nil).toBe(true)
+	end)
+end)
+
 describe("FxController.dropGone", function()
 	it("lets go of a bot whose body is gone, and keeps bots that are here and every player", function()
 		local here = Instance.new("Model")

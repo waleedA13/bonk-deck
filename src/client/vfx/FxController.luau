@@ -11,6 +11,7 @@
 --   RoundState  -> Callouts (round start, round winner or nobody, match win)
 --   CurseState  -> CurseFx (Sauce Trail splats, Butter Fingers icons) and the "Leader cursed" callout
 --   LauncherFired -> LauncherFx (#157: wind-up, landing ring, jelly arc, splat and their four sounds)
+--   TrampolineBounced, SprinklerBurst, GnomeFired -> BackyardFx (#102: each piece's warning, effect and sounds)
 --   CardPicked  -> CardFx (#138): the card is played, in your hand or over the other player's, once that player has
 --                  respawned after the draft; and CardActiveFx, a held card at work (also fed by hits and shots)
 --   shotFired(FirePayload) -> Viewmodel.shot + CombatFx.playShot: #4's client calls this next to
@@ -28,6 +29,7 @@ local PlayerAnimations = require(script.Parent.Parent.Animation.PlayerAnimations
 local Callouts = require(script.Parent.Parent.ui.Callouts.Callouts)
 local Sfx = require(script.Parent.Parent.sfx.Sfx)
 local HudModel = require(script.Parent.Parent.ui.HudModel)
+local BackyardFx = require(script.Parent.BackyardFx)
 local CombatFx = require(script.Parent.CombatFx)
 local CurseFx = require(script.Parent.CurseFx)
 local HitFeedback = require(script.Parent.HitFeedback)
@@ -45,6 +47,7 @@ local CardActiveFx = require(script.Parent.CardActiveFx)
 local CardArt = require(script.Parent.Parent.ui.CardIcons.CardArt)
 local CardFx = require(script.Parent.CardFx)
 local CardFxModel = require(script.Parent.CardFxModel)
+local CardGunFx = require(script.Parent.CardGunFx)
 
 local FxController = {}
 
@@ -278,6 +281,21 @@ function FxController.onCardPicked(payload: Types.CardPickedPayload)
 	playDue(payload.playerId) -- an auto-pick can arrive after the respawn
 end
 
+-- What is warmed as a mesh: the guns, their food, the launcher's jelly, and what a card leaves on you, which is over
+-- before a mesh drawn for the first time would show (#311).
+function FxController.shapes(): { Instance }
+	local shapes: { Instance } = {}
+	for _, name in { "Weapons", "CardModels" } do
+		local models = ReplicatedStorage:FindFirstChild(name)
+		if models then
+			for _, shape in models:GetDescendants() do
+				table.insert(shapes, shape)
+			end
+		end
+	end
+	return shapes
+end
+
 -- Yields for PlayerGui, so start() runs it on its own thread.
 local function prepare()
 	local mine = connections
@@ -287,9 +305,12 @@ local function prepare()
 	end
 	local images = CombatFx.Images
 	local jelly = LauncherFx.Images
+	local card = CardGunFx.Images
 	local sprites = { images.Burst, images.Spark, images.HeadStar, images.Popcorn, jelly.Spark, jelly.Flash }
-	local models = ReplicatedStorage:FindFirstChild("Weapons") -- the guns, their food and the launcher's jelly
-	stopWarm = VfxWarm.start(playerGui, { HitFeedback.BADGE_IMAGE }, sprites, models and models:GetDescendants())
+	for _, picture in { card.puff, card.crumb, card.spark } do
+		table.insert(sprites, picture)
+	end
+	stopWarm = VfxWarm.start(playerGui, { HitFeedback.BADGE_IMAGE }, sprites, FxController.shapes())
 end
 
 local function clearHurt()
@@ -350,6 +371,7 @@ function FxController.start()
 	end)
 	Callouts.start()
 	LauncherFx.start()
+	BackyardFx.start()
 	Sfx.preload()
 	MelonHead.start()
 	task.spawn(prepare)
@@ -365,6 +387,7 @@ function FxController.stop()
 		stopWarm()
 		stopWarm = nil
 	end
+	BackyardFx.stop()
 	CombatFx.reset()
 	PistolFx.reset()
 	HitFeedback.stop()
