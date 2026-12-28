@@ -617,7 +617,7 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 			end)
 		end,
 	}
-	-- A side page: its title, its own BACK and a body box that applyScale sizes for PC or phone.
+	-- A side page: its title, its own BACK and a body box as big as the page.
 	local function sidePage(name: string, heading: string): Frame
 		local page = empty(name, root)
 		page.Size = UDim2.fromScale(1, 1)

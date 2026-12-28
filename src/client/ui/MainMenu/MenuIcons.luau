@@ -1,5 +1,5 @@
 --!strict
--- The menu's 3D icons: nine Blender renders packed into one sheet, so the whole set is a single texture.
+-- The menu's 3D icons: nine Blender renders packed into one sheet, and the foil pack from the pack screen's (#111).
 -- An icon always sits beside its word, never in place of it.
 
 local PacksArt = require(script.Parent.Parent.Packs.PacksArt)

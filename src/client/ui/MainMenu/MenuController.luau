@@ -53,6 +53,11 @@ local function setCombat(on: boolean)
 	(CombatInput.get().Fire.Parent :: InputContext).Enabled = on
 end
 
+-- Settings or the pack screen (#111) is open over the menu.
+local function covered(): boolean
+	return SettingsController.isOpen() or PacksController.isOpen()
+end
+
 local function selectForGamepad(m: MainMenu.Menu)
 	local gamepad = UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
 	MainMenu.setHint(m, gamepad)
@@ -423,6 +428,9 @@ function MenuController.start()
 			end
 		end,
 		sound = function(cue: MainMenu.Cue)
+			if cue == "Hover" and covered() then
+				return -- MouseEnter also fires on a button that something covers
+			end
 			if hooks.sound then
 				hooks.sound(cue)
 			else
@@ -606,8 +614,7 @@ function MenuController.start()
 			then
 				skipIntro() -- does nothing while the pictures load, or once the opening is over
 			end
-			local covered = SettingsController.isOpen() or PacksController.isOpen()
-			if input.KeyCode == Enum.KeyCode.ButtonB and m.page ~= "Home" and not covered then
+			if input.KeyCode == Enum.KeyCode.ButtonB and m.page ~= "Home" and not covered() then
 				MainMenu.showHome(m)
 				selectForGamepad(m)
 			end

@@ -1,7 +1,7 @@
 --!strict
 -- The menu's side page (#52): Characters. MainMenu owns the paging and hands in its own
 -- part builders, so it gets the same slabs, outlines and press feel. Everything here is laid out in
--- Scale inside the page's body frame, which MainMenu sizes for PC or phone.
+-- Scale inside the page's body frame.
 
 local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")

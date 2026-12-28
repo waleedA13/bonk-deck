@@ -180,7 +180,7 @@ describe("MainMenu", function()
 		expect(badge.Visible).toBe(false)
 	end)
 
-	it("opens PACKS over the page you are on, from the tray and from the page icons", function()
+	it("opens PACKS over the page you are on, and hands on the button it came from", function()
 		menu.scene.hovers.Packs.on = true
 		MainMenu.openPacks(menu, menu.slabs.Packs.button)
 		expect(menu.page).toBe("Home")
