@@ -348,6 +348,21 @@ describe("PacksScreen.step", function()
 		end
 	end)
 
+	it("fades the machine and its big shadow back in behind the leaving cards", function()
+		local screen = at(1, "Summary")
+		PacksScreen.finish(screen)
+		local closing, last = screen.startedAt, 1
+		for t = 0, 0.19, 0.01 do
+			screen.startedAt = closing - t
+			PacksScreen.step(screen)
+			local shadow = screen.stage:FindFirstChild("WallShadow") :: ImageLabel
+			local clear = if shadow.Visible then shadow.ImageTransparency else 1
+			expect(`{t}: {last - clear < 0.25}`).toBe(`{t}: true`)
+			last = clear
+		end
+		expect(last < 0.05).toBe(true)
+	end)
+
 	it("ignores a double press: DONE's on VEND, and a skip's on X", function()
 		local screen, vends = at(1, "Summary", true), 0
 		screen.callbacks.vend = function()

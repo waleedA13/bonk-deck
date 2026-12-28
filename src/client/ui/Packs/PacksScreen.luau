@@ -1149,6 +1149,7 @@ local function draw(screen: Screen, elapsed: number)
 		for name, pose in PacksTimeline.sample(PacksTiming.Idle, 0, 0) do -- the machine is back behind the cards
 			poses[name] = pose
 		end
+		poses.MachineRoot = poses.IdleRoot -- fades in, its shadows and sign with it
 	end
 	if phase == "Vend" and poses.Rays then
 		poses.Burst = burst(poses.Rays)
