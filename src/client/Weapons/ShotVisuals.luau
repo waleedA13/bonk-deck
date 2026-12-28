@@ -21,7 +21,7 @@ local ShotLook = require(vfx.ShotLook)
 
 local ShotVisuals = {}
 
-ShotVisuals.MAX = 24 -- six players firing the fastest gun draw about 14; a flood drops the oldest
+ShotVisuals.MAX = 24 -- six players firing the fastest gun draw about 14, or 20 when every shot turns twice; a flood drops the oldest
 
 export type Spawn = {
 	origin: Vector3,
@@ -30,7 +30,7 @@ export type Spawn = {
 	weaponId: string?,
 	hit: ShotLook.Hit?, -- what it ended on; nil is "None"
 	normal: Vector3?, -- the wall's
-	radius: number?, -- another player's shot: the server sends where its middle stopped, this far off what it hit
+	radius: number?, -- a shot the server sent: where its middle stopped is this far off what it hit
 	boosted: boolean?, -- the last noodle that does 2x damage
 	bounces: { Types.ShotBounce }?, -- its turns off walls on the way to `endPosition`, as the server sent them (#206)
 	id: number?, -- your own shot's `shotId`, for `turned`; nil for everyone else's
@@ -240,6 +240,10 @@ local function inYourFace(shot: Shot, camera: Camera?): boolean
 	return camera ~= nil and (shot.to - camera.CFrame.Position).Magnitude < CombatFx.MIN_CAMERA_DISTANCE
 end
 
+local function puff(mark: Vector3, normal: Vector3, own: boolean, camera: Camera?)
+	CombatFx.playWall(mark, normal, own, camera and camera.CFrame.Position, camera and camera.FieldOfView)
+end
+
 -- What `s` does after its next turn.
 local function afterTurn(s: Spawn, bounces: { Types.ShotBounce }): Spawn
 	local rest = table.clone(s)
@@ -285,7 +289,8 @@ local function stretch(s: Spawn, own: boolean?, late: number?)
 		end
 	end
 	if not shows then
-		if rest then
+		if turn and rest then
+			puff(turn.mark, turn.normal, mine, camera)
 			stretch(rest, mine)
 		end
 		return
@@ -329,13 +334,7 @@ function ShotVisuals.update(dt: number)
 		if flying and shot.age >= ShotLook.FLIGHT then
 			local close = inYourFace(shot, camera)
 			if shot.hit == "Wall" and not close then
-				CombatFx.playWall(
-					shot.mark,
-					shot.normal or (shot.from - shot.to).Unit,
-					shot.own,
-					camera and camera.CFrame.Position,
-					camera and camera.FieldOfView
-				)
+				puff(shot.mark, shot.normal or (shot.from - shot.to).Unit, shot.own, camera)
 			end
 			shot.gone = close or shot.rest ~= nil
 			if shot.rest then
@@ -373,17 +372,26 @@ end
 -- draws what comes after: as soon as that one lands, or now.
 function ShotVisuals.turned(s: Spawn)
 	local bounces = s.bounces
-	if not bounces or not bounces[1] then
+	local turn = if bounces then bounces[1] else nil
+	if not bounces or not turn then
 		return
 	end
 	local rest = afterTurn(s, bounces)
 	for _, shot in live do
-		if shot.id == s.id then
-			if shot.age < ShotLook.FLIGHT then
-				shot.rest = rest
-				return
+		if shot.id ~= s.id then
+			continue
+		end
+		if shot.age < ShotLook.FLIGHT then
+			-- You saw a thin line fly, and the server the whole projectile, so it may have turned somewhere else.
+			if (turn.position - shot.from):Dot(shot.to - shot.from) > 0 then
+				shot.to, shot.mark, shot.normal, shot.hit = turn.position, turn.mark, turn.normal, "Wall"
 			end
-			shot.gone = true -- it doesn't drop off the wall
+			shot.rest = rest
+			return
+		end
+		shot.gone = true -- it doesn't drop off the wall
+		if shot.hit ~= "Wall" then
+			puff(turn.mark, turn.normal, true, Workspace.CurrentCamera)
 		end
 	end
 	stretch(rest, true)
