@@ -152,7 +152,6 @@ export type Screen = {
 	flood: Frame,
 	flash: Frame,
 	pools: { [string]: { ImageLabel } },
-	reflection: ImageLabel, -- the card's back in the floor, until it turns
 	cracks: Frame,
 	slots: { Slot },
 	sheet: Frame, -- behind the summary's best card
@@ -464,13 +463,6 @@ local function buildOdds(
 	return odds, note, rename
 end
 
-local function fade(parent: Instance, from: number)
-	local gradient = Instance.new("UIGradient")
-	gradient.Rotation = 90
-	gradient.Transparency = NumberSequence.new(from, 1)
-	gradient.Parent = parent
-end
-
 local function buildCracks(stage: Frame): Frame
 	local cracks = box("Cracks", stage, 17)
 	for _, line in CRACKS do
@@ -586,10 +578,10 @@ function PacksScreen.new(
 		image.Visible = true
 		table.insert(shadows, image)
 	end
-	shadow("WallShadow", 515, 600, 1400, 1550) -- the machine is as green as the kitchen's wall
-	shadow("FloorShadow", 495, 1010, 960, 240)
+	shadow("WallShadow", 513, 561, 1400, 1550) -- the machine is as green as the kitchen's wall
+	shadow("FloorShadow", 495, 940, 890, 220)
 	local machine = PacksMachine.new(stage, 3, 14)
-	local sign = words("Sign", machine.view, 74, UDim2.fromOffset(556, 212), UDim2.fromOffset(250, 90))
+	local sign = words("Sign", machine.view, 68, UDim2.fromOffset(559, 228), UDim2.fromOffset(231, 83))
 	sign.Rotation = -9
 	sign.Text = PacksModel.WORDS.topper
 
@@ -632,11 +624,6 @@ function PacksScreen.new(
 	ink.Thickness = SHEET.line
 	ink.Parent = sheet
 
-	local reflection = picture("Reflection", stage, PacksArt.CardBack, 9)
-	reflection.AnchorPoint = Vector2.new(0.5, 0)
-	reflection.ImageRectOffset = Vector2.new(0, CARD.Y) -- upside down
-	reflection.ImageRectSize = Vector2.new(CARD.X, -300)
-	fade(reflection, 0.45)
 	local cracks = buildCracks(stage)
 	local sticker = picture("Sticker", stage, PacksArt.Stickers, 17)
 	setCell(sticker, PacksArt.PlateCell, 2, 0)
@@ -705,7 +692,6 @@ function PacksScreen.new(
 		flood = cover("Flood", 8, WHITE),
 		flash = cover("Flash", 18, WHITE),
 		pools = pools,
-		reflection = reflection,
 		cracks = cracks,
 		slots = slots,
 		sheet = sheet,
@@ -936,23 +922,11 @@ local function drawEdge(edge: Frame, place: Place, yaw: number, color: Color3)
 	edge.BackgroundColor3 = color:Lerp(WHITE, 0.25 + 0.6 * math.abs(depth) / THICK)
 end
 
--- The card's back in the floor until it turns, and the lightning over it while it charges.
-local function drawRevealed(screen: Screen, poses: Poses, card: PacksTimeline.CardPose?, wide: number, accent: Color3)
-	local reflection = screen.reflection
-	reflection.Visible = card ~= nil
+-- The lightning over the card's back while it charges.
+local function drawCracks(screen: Screen, poses: Poses, card: PacksTimeline.CardPose?, wide: number, accent: Color3)
 	local cracks: Pose? = poses.Cracks
 	screen.cracks.Visible = cracks ~= nil and card ~= nil and not card.face and not screen.reducedMotion
-	if card == nil then
-		return
-	end
-	-- it only stands on the floor in the middle, at full size
-	local away = math.max(math.abs(card.x) / SLOT_GAP, (1 - card.sx) / (1 - REST))
-	local foot = CENTER.Y + card.y + CARD.Y * card.sy / 2
-	reflection.Position = UDim2.fromOffset(CENTER.X + card.x, FLOOR + math.max(0, FLOOR - foot))
-	reflection.Size = UDim2.fromOffset(CARD.X * card.sx * wide, 300)
-	reflection.Rotation = -card.rotation
-	reflection.ImageTransparency = math.clamp(away, card.veil, 1)
-	if cracks and screen.cracks.Visible then
+	if cracks and card and screen.cracks.Visible then
 		screen.cracks.Position = UDim2.fromOffset(CENTER.X + card.x, CENTER.Y + card.y)
 		screen.cracks.Size = UDim2.fromOffset(CARD.X * card.sx * wide, CARD.Y * card.sy)
 		screen.cracks.Rotation = card.rotation
@@ -969,7 +943,7 @@ end
 local function drawCards(screen: Screen, phase: string, poses: Poses, flip: number, accent: Color3)
 	local turning = if phase == "Flip" then PacksTimeline.card(poses, screen.reducedMotion) else nil
 	local wide = if turning then math.max(0.015, math.abs(math.cos(math.rad(turning.yaw)))) else 1
-	drawRevealed(screen, poses, turning, wide, accent)
+	drawCracks(screen, poses, turning, wide, accent)
 	local others: Pose? = poses.RestOfRow
 	local restShows = phase == "Flip" and (others == nil or others.transparency < 0.5)
 	for i, slot in screen.slots do
@@ -1103,8 +1077,9 @@ local function drawSticker(screen: Screen, poses: Poses, shown: PacksModel.Shown
 	local pose: Pose? = poses.Sticker
 	screen.sticker.Visible = pose ~= nil and shown ~= nil
 	if pose and shown then
+		local card = PacksTimeline.card(poses, screen.reducedMotion)
 		setCell(screen.sticker, PacksArt.PlateCell, 2, EMBLEM[shown.tier] or 0)
-		screen.sticker.Position = UDim2.fromOffset(CENTER.X, 90)
+		screen.sticker.Position = UDim2.fromOffset(CENTER.X + (if card then card.x else 0), 90) -- over its card
 		screen.sticker.Size = UDim2.fromOffset(480 * pose.sx, 169 * pose.sy)
 		screen.sticker.Rotation = pose.rotation
 		screen.sticker.ImageTransparency = pose.transparency

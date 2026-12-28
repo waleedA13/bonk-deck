@@ -362,11 +362,12 @@ describe("PacksScreen.step", function()
 		expect(skipped.gui.Enabled).toBe(false)
 	end)
 
-	it("shows the card's back in the floor, and nothing there under a face", function()
-		local back = at(0.9, "Reveal").reflection
-		expect(back.ImageTransparency < 0.5).toBe(true)
-		local face = at(2.3, "Reveal").reflection
-		expect(face.ImageTransparency).toBe(1)
-		expect(face.BackgroundTransparency).toBe(1)
+	it("keeps the sticker over its card while the card slides back into the row", function()
+		local first = (at(0, "Vend").clock :: PacksModel.Clock).flips[1]
+		local screen = at(first + 0.8, "Vend")
+		local card = screen.slots[1].face :: Frame
+		expect(screen.sticker.Visible).toBe(true)
+		expect(card.Position.X.Offset < 900).toBe(true)
+		expect(screen.sticker.Position.X.Offset).toBe(card.Position.X.Offset)
 	end)
 end)

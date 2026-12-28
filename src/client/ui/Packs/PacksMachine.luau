@@ -29,8 +29,8 @@ export type Machine = {
 }
 
 local STAGE = Vector2.new(1920, 1080)
-local PX = 158 -- design px per stud, where the machine stands
-local FEET = Vector2.new(490, 1035)
+local PX = 146 -- design px per stud, where the machine stands. Any bigger and its foot or its straw is cut off
+local FEET = Vector2.new(490, 963)
 local FOV = 15 -- narrow, so the machine keeps its drawn shape off centre
 local FACING = math.rad(29) -- shows the stickered side, as on the approved sheet
 local TILT = math.rad(6)

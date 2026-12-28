@@ -51,6 +51,16 @@ describe("PacksMachine.new", function()
 	end)
 end)
 
+describe("PacksMachine.TRAY", function()
+	it("is where the pack's flight starts, so it still ends in the middle of the screen", function()
+		for _, name in { "VendMid", "VendBased", "VendGoated" } do
+			local fly = PacksTimeline.sample((PacksTiming :: any)[name], 1.3, 0).PackFly
+			local at = PacksMachine.TRAY + Vector2.new(fly.x, fly.y)
+			expect((at - Vector2.new(960, 560)).Magnitude < 3).toBe(true)
+		end
+	end)
+end)
+
 describe("PacksMachine.draw", function()
 	it("squashes the pack when the light changes colour, but not with reduced motion", function()
 		local machine = PacksMachine.new(Instance.new("Frame"), 1, 2)
