@@ -1,9 +1,12 @@
 --!strict
--- The card effects' rules (#138): who holds which card, when a pick is played, a held card's sounds, jumps and landings.
+-- The card effects' rules (#138): who holds which card, when a pick is played, a held card's sounds, far hits, jumps and landings.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
 local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local Cards = require(ReplicatedStorage.Shared.Cards)
+local CombatConfig = require(ServerScriptService.Server.Combat.CombatConfig)
 local CardFxModel = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CardFxModel)
 local SoundManifest = require(StarterPlayer.StarterPlayerScripts.Client.sfx.SoundManifest)
 
@@ -150,6 +153,32 @@ describe("CardFxModel.sounds", function()
 				expect(SoundManifest.Sounds[name] ~= nil or moment == "play").toBe(true)
 			end
 		end
+	end)
+end)
+
+describe("CardFxModel.farHit", function()
+	local BEYOND = ((Cards.get("RocketNoodles") :: any).effects[1] :: any).beyond
+
+	-- A shot along -Z that hit `studs` from the server's muzzle, as CombatService sends it
+	local function hit(studs: number): any
+		local chest = Vector3.new(5, 10, -3)
+		local position = chest - Vector3.zAxis * (CombatConfig.MuzzleForward + studs)
+		return { shotId = 1, position = position, from = chest }
+	end
+
+	it("is a hit past the card's distance, measured from the muzzle like the server does", function()
+		expect(CardFxModel.farHit(hit(3), "RocketNoodles")).toBe(false)
+		expect(CardFxModel.farHit(hit(BEYOND - 0.1), "RocketNoodles")).toBe(false)
+		expect(CardFxModel.farHit(hit(BEYOND + 0.1), "RocketNoodles")).toBe(true)
+	end)
+
+	it("is never a map piece's hit, a hit from nowhere, or another card's", function()
+		local far = hit(BEYOND + 50)
+		expect(CardFxModel.farHit({ shotId = 0, position = far.position, from = far.from }, "RocketNoodles")).toBe(
+			false
+		)
+		expect(CardFxModel.farHit({ shotId = 1, position = far.position }, "RocketNoodles")).toBe(false)
+		expect(CardFxModel.farHit(far, "SpamClicker")).toBe(false)
 	end)
 end)
 

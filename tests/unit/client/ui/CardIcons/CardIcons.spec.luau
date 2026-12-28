@@ -10,6 +10,7 @@ local describe, it, expect = JestGlobals.describe, JestGlobals.it, JestGlobals.e
 local ui = StarterPlayer.StarterPlayerScripts.Client.ui
 local CardIcons = require(ui.CardIcons.CardIcons)
 local CardIconsModel = require(ui.CardIcons.CardIconsModel)
+local CalloutRules = require(ui.Callouts.CalloutRules)
 local HudModel = require(ui.HudModel)
 local KillFeedModel = require(ui.KillFeed.KillFeedModel)
 
@@ -48,6 +49,16 @@ local function phone(size: Vector2)
 		line = { position = at, size = line },
 		knockout = function()
 			frame("Line1", Vector2.zero, line, lines)
+		end,
+		words = function(layer: number): CardIconsModel.Rect -- the pop-up words, as wide as they get
+			local gui = Instance.new("ScreenGui")
+			gui.Name = "BonkCallouts"
+			gui.DisplayOrder = layer
+			gui.Parent = playerGui
+			local _, box = CalloutRules.place(size, (size.Y - 58) / 2)
+			local spot = box :: Rect
+			frame("Sticker", spot.Min, Vector2.new(spot.Width, spot.Height), gui)
+			return { position = spot.Min, size = Vector2.new(spot.Width, spot.Height) }
 		end,
 		place = function(from: Vector2): Vector2
 			return CardIconsModel.clearOf(from, size, CardIcons.hudBoxes(playerGui, root.AbsolutePosition))
@@ -88,5 +99,24 @@ describe("CardIcons.hudBoxes", function()
 			screen.destroy()
 			expect(place).toEqual(right) -- not pushed down past lines that aren't there
 		end)
+
+		it(`keeps the arrow off the pop-up words under the feed, on {s.name} (#347)`, function()
+			local screen = phone(s.size)
+			local right = Vector2.new(s.size.X - EDGE, s.level)
+			local words = screen.words(CalloutRules.PHONE_LAYER)
+			local place = screen.place(right)
+			screen.destroy()
+			expect(CardIconsModel.overlaps(words, right - ARROW / 2, ARROW)).toBe(true)
+			expect(CardIconsModel.overlaps(words, place - ARROW / 2, ARROW)).toBe(false)
+		end)
 	end
+
+	it("doesn't move the arrow for the words on a PC, as before", function()
+		local screen = phone(Vector2.new(705, 280))
+		local right = Vector2.new(705 - EDGE, 98)
+		screen.words(CalloutRules.LAYER)
+		local place = screen.place(right)
+		screen.destroy()
+		expect(place).toEqual(right)
+	end)
 end)

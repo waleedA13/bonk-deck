@@ -1,11 +1,12 @@
 --!strict
 -- The first-person weapon's motion curves (#82): every curve starts and ends at rest, the Sniper kicks harder and
 -- slower than the Blaster, the 2x last noodle kicks hardest, a reload stretches with its duration, a swap changes
--- model at its middle, and the gun only shows when it should.
+-- model at its middle, a dodge moves the gun its own way in each direction, and the gun only shows when it should.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local DodgeRules = require(ReplicatedStorage.Shared.Weapons.DodgeRules)
 local ViewmodelMath = require(StarterPlayer.StarterPlayerScripts.Client.vfx.Viewmodel.ViewmodelMath)
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 
@@ -70,7 +71,7 @@ describe("ViewmodelMath tuning", function()
 		for _, id in WeaponConfig.Order do
 			local tune = ViewmodelMath.tuning(id)
 			local p = ViewmodelMath.newPose()
-			for _, keys in { tune.kick, tune.kickBoosted, tune.reload, tune.landing, tune.dodge } do
+			for _, keys in { tune.kick, tune.kickBoosted, tune.reload, tune.landing } do
 				atRest(ViewmodelMath.sample(keys, 0, p))
 				atRest(ViewmodelMath.sample(keys, lastT(keys), p))
 			end
@@ -113,6 +114,20 @@ describe("ViewmodelMath tuning", function()
 			expect(lastT(tune.swapIn)).toBeCloseTo(WeaponConfig.SwapSeconds)
 		end
 	end)
+
+	it("moves every field of swapOut one way, to an end that isn't 0 (putAway measures by it)", function()
+		for _, id in WeaponConfig.Order do
+			local keys = ViewmodelMath.tuning(id).swapOut
+			for _, f in FIELDS do
+				local last: number = (keys[#keys] :: any)[f] or 0
+				expect(last).never.toBe(0)
+				for i = 2, #keys do
+					local moved: number = ((keys[i] :: any)[f] or 0) - ((keys[i - 1] :: any)[f] or 0)
+					expect(moved * math.sign(last)).toBeGreaterThanOrEqual(0)
+				end
+			end
+		end
+	end)
 end)
 
 describe("ViewmodelMath motions", function()
@@ -143,18 +158,6 @@ describe("ViewmodelMath motions", function()
 		expect(math.abs(big.pitch)).toBeCloseTo(tune.sway.cap.pitch)
 	end)
 
-	it("mirrors the dodge lean with the dash side and keeps the dip on a straight dodge", function()
-		local tune = ViewmodelMath.tuning("ChickenBlaster")
-		local right = ViewmodelMath.dodge(tune, 0.1, 1, ViewmodelMath.newPose())
-		local left = ViewmodelMath.dodge(tune, 0.1, -1, ViewmodelMath.newPose())
-		local straight = ViewmodelMath.dodge(tune, 0.1, 0, ViewmodelMath.newPose())
-		expect(right.x).toBeCloseTo(-left.x)
-		expect(right.roll).toBeCloseTo(-left.roll)
-		expect(right.y).toBeCloseTo(left.y)
-		expect(straight.y).toBeLessThan(0)
-		expect(straight.roll).toBeCloseTo(0)
-	end)
-
 	it("stretches the reload to its real length (Butter Fingers)", function()
 		expect(ViewmodelMath.reloadAlpha(10, 10, 11.6)).toBeCloseTo(0)
 		expect(ViewmodelMath.reloadAlpha(10.8, 10, 11.6)).toBeCloseTo(0.5)
@@ -174,6 +177,64 @@ describe("ViewmodelMath motions", function()
 		-- A new reload (a new end) starts fresh, and finished ones are forgotten.
 		expect(ViewmodelMath.reloadStart(starts, 15, 13)).toBe(13)
 		expect(starts[12.4]).toBeNil()
+	end)
+
+	it("puts a gun at rest away exactly as swapOut does", function()
+		for _, id in WeaponConfig.Order do
+			local tune = ViewmodelMath.tuning(id)
+			for t = 0, ViewmodelMath.SWAP_CHANGE, 0.005 do
+				local p = ViewmodelMath.putAway(tune, t, ViewmodelMath.ZERO, ViewmodelMath.newPose())
+				local plain = ViewmodelMath.sample(tune.swapOut, t, ViewmodelMath.newPose())
+				for _, f in FIELDS do
+					expect((p :: any)[f]).toBe((plain :: any)[f])
+				end
+			end
+		end
+	end)
+
+	it("puts a gun away from any pose a reload or another swap left it in: no jump, and no field turns back", function()
+		for _, id in WeaponConfig.Order do
+			local tune = ViewmodelMath.tuning(id)
+			-- Where the next gun comes up from
+			local low = ViewmodelMath.sample(tune.swapIn, ViewmodelMath.SWAP_CHANGE, ViewmodelMath.newPose())
+			local froms: { ViewmodelMath.Pose } = {}
+			for i = 0, 1, 0.05 do -- through a reload, 0 at rest
+				for j = 0, 1, 0.1 do -- while the gun comes up, 1 once it is up
+					local from = ViewmodelMath.sample(tune.reload, i, ViewmodelMath.newPose())
+					local t = math.lerp(ViewmodelMath.SWAP_CHANGE, WeaponConfig.SwapSeconds, j)
+					table.insert(
+						froms,
+						ViewmodelMath.add(from, ViewmodelMath.sample(tune.swapIn, t, ViewmodelMath.newPose()))
+					)
+				end
+			end
+			local jumps, turns, leaps, misses = 0, 0, 0, 0
+			local p, last = ViewmodelMath.newPose(), ViewmodelMath.newPose()
+			for _, from in froms do
+				for step = 0, 50 do
+					ViewmodelMath.putAway(tune, step / 50 * ViewmodelMath.SWAP_CHANGE, from, p)
+					for _, f in FIELDS do
+						local at: number, start: number, goal: number = (p :: any)[f], (from :: any)[f], (low :: any)[f]
+						-- `not (a < b)`: a NaN counts too
+						if step == 0 then
+							jumps += if not (math.abs(at - start) < 1e-9) then 1 else 0
+						else
+							local way = (at - (last :: any)[f]) * math.sign(goal - start)
+							turns += if not (way > -1e-9) then 1 else 0
+							leaps += if not (way < 0.2 * math.abs(goal - start) + 1e-9) then 1 else 0
+						end
+						if step == 50 then
+							misses += if not (math.abs(at - goal) < 1e-9) then 1 else 0
+						end
+					end
+					ViewmodelMath.add(ViewmodelMath.clear(last), p)
+				end
+			end
+			expect(jumps).toBe(0) -- it starts where the gun was
+			expect(turns).toBe(0) -- every field only ever moves toward its end,
+			expect(leaps).toBe(0) -- less than a fifth of its way in 5 ms,
+			expect(misses).toBe(0) -- and is there by the time a gun comes up
+		end
 	end)
 
 	it("pulses the 2x glow inside its range", function()
@@ -225,13 +286,198 @@ describe("ViewmodelMath motions", function()
 	end)
 end)
 
+describe("ViewmodelMath.walk", function()
+	it("is how fast you walk, up to the full bob at a full walk", function()
+		expect(ViewmodelMath.walk(true, true, 0)).toBe(0)
+		expect(ViewmodelMath.walk(true, true, 8)).toBeCloseTo(0.5)
+		expect(ViewmodelMath.walk(true, true, 16)).toBe(1)
+		expect(ViewmodelMath.walk(true, true, 60)).toBe(1)
+	end)
+
+	it("is nothing in the air", function()
+		expect(ViewmodelMath.walk(false, true, 16)).toBe(0)
+	end)
+
+	it("is nothing while you slide without walking, so a dodge ends still (#296)", function()
+		expect(ViewmodelMath.walk(true, false, 40)).toBe(0)
+	end)
+end)
+
+-- #296: a dodge starts on the press and moves the gun its own way in each direction.
+describe("ViewmodelMath.dodge", function()
+	-- The four plain ways to dash, as `dashParts` gives them: how far to the right and how far ahead.
+	local WAYS = {
+		{ side = 1, ahead = 0 },
+		{ side = -1, ahead = 0 },
+		{ side = 0, ahead = 1 },
+		{ side = 0, ahead = -1 },
+	}
+	local function at(id: string, t: number, side: number, ahead: number): ViewmodelMath.Pose
+		return ViewmodelMath.dodge(ViewmodelMath.tuning(id), t, side, ahead, ViewmodelMath.newPose())
+	end
+
+	it("starts and ends at rest, whichever way the dash goes", function()
+		for _, id in WeaponConfig.Order do
+			for _, way in WAYS do
+				atRest(at(id, 0, way.side, way.ahead))
+				atRest(at(id, ViewmodelMath.DODGE_SECONDS, way.side, way.ahead))
+			end
+		end
+	end)
+
+	it("is at rest before the first dodge, which has no direction yet", function()
+		for _, id in WeaponConfig.Order do
+			atRest(at(id, math.huge, 0, 0))
+		end
+	end)
+
+	it("leaves the gun behind its own way: right, left, forward and back", function()
+		for _, id in WeaponConfig.Order do
+			local right, left = at(id, 0.05, 1, 0), at(id, 0.05, -1, 0)
+			local forward, back = at(id, 0.05, 0, 1), at(id, 0.05, 0, -1)
+			expect(right.x).toBeLessThan(-0.02)
+			expect(right.roll).toBeLessThan(-5)
+			expect(left.x).toBeGreaterThan(0.02)
+			expect(left.roll).toBeGreaterThan(5)
+			expect(forward.z).toBeGreaterThan(0.02) -- toward you
+			expect(back.z).toBeLessThan(-0.02) -- away from you
+			for _, p in { right, left, forward, back } do
+				expect(p.y).toBeLessThan(-0.02) -- down, never up into the crosshair
+			end
+		end
+	end)
+
+	it("swings through to the other side on its way home", function()
+		-- Forward and back do it in depth: the next spec.
+		for _, id in WeaponConfig.Order do
+			expect(at(id, 0.18, 1, 0).x).toBeGreaterThan(0.01)
+			expect(at(id, 0.18, -1, 0).x).toBeLessThan(-0.01)
+		end
+	end)
+
+	it("goes a little over before it settles, whichever way the dash goes", function()
+		for _, id in WeaponConfig.Order do
+			for _, way in WAYS do
+				expect(at(id, 0.295, way.side, way.ahead).y).toBeGreaterThan(0.004)
+			end
+		end
+	end)
+
+	it("tells forward from back by size: the gun grows on one and shrinks on the other", function()
+		-- Less depth than this and both look like the same dip (seen on the Sniper with 0.03 studs and no pitch).
+		for _, id in WeaponConfig.Order do
+			local forward, back = at(id, 0.05, 0, 1), at(id, 0.05, 0, -1)
+			expect(forward.z - back.z).toBeGreaterThan(0.15)
+			expect(forward.pitch).toBeGreaterThan(2)
+			expect(back.pitch).toBeLessThan(-2)
+			forward, back = at(id, 0.18, 0, 1), at(id, 0.18, 0, -1) -- and the other way round as it swings through
+			expect(back.z - forward.z).toBeGreaterThan(0.07)
+		end
+	end)
+
+	it("never moves the arms away without dropping them, which would show where they are cut off", function()
+		for _, id in WeaponConfig.Order do
+			for _, way in WAYS do
+				for t = 0, ViewmodelMath.DODGE_SECONDS, 0.005 do
+					local p = at(id, t, way.side, way.ahead)
+					expect(-p.z + p.y).toBeLessThan(0.025) -- studs away, less studs down
+				end
+			end
+		end
+	end)
+
+	it("never holds still before it is home", function()
+		for _, id in WeaponConfig.Order do
+			for _, way in WAYS do
+				local before = at(id, 0, way.side, way.ahead)
+				for frame = 1, 16 do -- 60 a second, home at 0.27
+					local p = at(id, frame / 60, way.side, way.ahead)
+					local most = 0
+					for _, f in FIELDS do
+						most = math.max(most, math.abs((p :: any)[f] - (before :: any)[f]))
+					end
+					expect(most).toBeGreaterThan(0.01) -- studs or degrees
+					before = p
+				end
+			end
+		end
+	end)
+
+	it("mixes two ways by how far the dash goes each way", function()
+		for _, id in WeaponConfig.Order do
+			local p = at(id, 0.05, 0.6, -0.8)
+			local right, back = at(id, 0.05, 1, 0), at(id, 0.05, 0, -1)
+			for _, f in FIELDS do
+				expect((p :: any)[f]).toBeCloseTo(((right :: any)[f] * 3 + (back :: any)[f] * 4) / 7, 6)
+			end
+		end
+	end)
+
+	it("is over before the next dodge can start", function()
+		expect(ViewmodelMath.DODGE_SECONDS).toBeLessThan(DodgeRules.Config.GapSeconds)
+	end)
+
+	it("fits the phone-safe box, so no part of it is cut off", function()
+		for _, id in WeaponConfig.Order do
+			local tune = ViewmodelMath.tuning(id)
+			for _, way in WAYS do
+				for t = 0, ViewmodelMath.DODGE_SECONDS, 0.005 do
+					local p = at(id, t, way.side, way.ahead)
+					local limited = ViewmodelMath.limit(tune, table.clone(p))
+					for _, f in FIELDS do
+						expect((limited :: any)[f]).toBe((p :: any)[f])
+					end
+				end
+			end
+		end
+	end)
+
+	it("shows less of itself after a shot and in a reload, so you still see those", function()
+		expect(ViewmodelMath.dodgeKeep(false, false)).toBe(1)
+		expect(ViewmodelMath.dodgeKeep(true, false)).toBeCloseTo(0.35)
+		expect(ViewmodelMath.dodgeKeep(false, true)).toBeCloseTo(0.5)
+		expect(ViewmodelMath.dodgeKeep(true, true)).toBeCloseTo(0.175)
+	end)
+end)
+
+describe("ViewmodelMath.dashParts", function()
+	local function parts(camera: CFrame, direction: Vector3): (number, number)
+		return ViewmodelMath.dashParts(camera.RightVector, direction)
+	end
+
+	it("says how far a dash goes to the right and ahead of the way you face", function()
+		-- An unturned camera looks along -Z with +X on its right.
+		local side, ahead = parts(CFrame.identity, Vector3.xAxis)
+		expect(side).toBeCloseTo(1, 6)
+		expect(ahead).toBeCloseTo(0, 6)
+		side, ahead = parts(CFrame.identity, -Vector3.zAxis)
+		expect(side).toBeCloseTo(0, 6)
+		expect(ahead).toBeCloseTo(1, 6)
+		-- Turned a quarter to the left it looks along -X, so the same dash along -Z now goes to the right.
+		side, ahead = parts(CFrame.Angles(0, math.rad(90), 0), -Vector3.zAxis)
+		expect(side).toBeCloseTo(1, 6)
+		expect(ahead).toBeCloseTo(0, 6)
+	end)
+
+	it("gives the same answer while you look far down or up", function()
+		for _, pitch in { -80, 80 } do
+			local camera = CFrame.Angles(0, math.rad(30), 0) * CFrame.Angles(math.rad(pitch), 0, 0)
+			local side, ahead = parts(camera, CFrame.Angles(0, math.rad(30), 0) * Vector3.new(-0.6, 0, -0.8))
+			expect(side).toBeCloseTo(-0.6, 5)
+			expect(ahead).toBeCloseTo(0.8, 5)
+		end
+	end)
+end)
+
 describe("ViewmodelMath.boosted", function()
 	it("is only the last shot of a weapon that does more with it (Vee)", function()
-		expect(ViewmodelMath.boosted(1, 2)).toBe(true)
-		expect(ViewmodelMath.boosted(1, 1)).toBe(false)
-		expect(ViewmodelMath.boosted(2, 2)).toBe(false)
-		expect(ViewmodelMath.boosted(nil, 2)).toBe(false)
-		expect(ViewmodelMath.boosted("1", 2)).toBe(false)
+		expect(ViewmodelMath.boosted(1, 2, 0)).toBe(true)
+		expect(ViewmodelMath.boosted(1, 1, 0)).toBe(false)
+		expect(ViewmodelMath.boosted(2, 2, 0)).toBe(false)
+		expect(ViewmodelMath.boosted(nil, 2, 0)).toBe(false)
+		expect(ViewmodelMath.boosted("1", 2, 0)).toBe(false)
+		expect(ViewmodelMath.boosted(1, 2, nil)).toBe(true)
+		expect(ViewmodelMath.boosted(1, 2, 1700000000)).toBe(false) -- #351: a reload started with one shot left
 	end)
 end)
 
@@ -266,5 +512,197 @@ describe("ViewmodelMath.visible", function()
 		expect(ViewmodelMath.visible(with({ phase = "Draft" }))).toBe(false)
 		expect(ViewmodelMath.visible(with({ phase = "MatchEnd" }))).toBe(false)
 		expect(ViewmodelMath.visible(with({ firstPerson = false }))).toBe(false)
+	end)
+end)
+
+-- The rule Viewmodel.luau draws by: which gun shows during a swap, and from where it goes down.
+describe("ViewmodelMath swap", function()
+	local A, B = "ChickenBlaster", "NoodleSniper"
+
+	-- What Viewmodel does, without a camera: `pick` is the server's answer, `frame` draws one frame and returns the gun
+	-- on screen and what reload and swap do to it.
+	local function newView(held: string)
+		local swap = ViewmodelMath.newSwap()
+		local scratch = ViewmodelMath.newPose() -- one for every frame, as Viewmodel has
+		local shown: string? = held
+		local view = {}
+		function view.pick(id: string, now: number)
+			held = id
+			ViewmodelMath.swapStart(swap, now)
+		end
+		function view.hide()
+			shown = nil
+		end
+		function view.frame(now: number, reloadAlpha: number?): (string, ViewmodelMath.Pose)
+			local id = ViewmodelMath.swapGun(swap, now, held, shown)
+			shown = id
+			local p = ViewmodelMath.swapPose(swap, ViewmodelMath.tuning(id), now, reloadAlpha, scratch)
+			return id, ViewmodelMath.add(ViewmodelMath.newPose(), p)
+		end
+		return view
+	end
+
+	local function apart(a: ViewmodelMath.Pose, b: ViewmodelMath.Pose): number
+		local sum = 0
+		for _, f in FIELDS do
+			sum += math.abs((a :: any)[f] - (b :: any)[f])
+		end
+		return sum
+	end
+
+	-- What a gun that wasn't on screen does, `t` after it was picked: swapIn, with its whole reload on top.
+	local function comingUp(id: string, t: number, reloadAlpha: number): ViewmodelMath.Pose
+		local tune = ViewmodelMath.tuning(id)
+		local pose = ViewmodelMath.sample(tune.swapIn, t, ViewmodelMath.newPose())
+		return ViewmodelMath.add(pose, ViewmodelMath.sample(tune.reload, reloadAlpha, ViewmodelMath.newPose()))
+	end
+
+	it("plays a plain swap exactly as swapOut, then swapIn with the new gun's reload on top", function()
+		for _, guns in { { A, B }, { B, A } } do
+			local view = newView(guns[1])
+			view.frame(9.98)
+			view.pick(guns[2], 10)
+			for step = 0, 60 do
+				local t = step / 120
+				local down = t < ViewmodelMath.SWAP_CHANGE
+				local gun, p = view.frame(10 + t, 0.4) -- the held gun's reload: it doesn't move the old one
+				expect(gun).toBe(guns[if down then 1 else 2])
+				local own = if down
+					then ViewmodelMath.sample(ViewmodelMath.tuning(gun).swapOut, t, ViewmodelMath.newPose())
+					else comingUp(gun, t, 0.4)
+				expect(apart(p, own)).toBeLessThan(1e-9)
+			end
+		end
+	end)
+
+	it("puts the gun down from its reload's dip, then brings the held one up", function()
+		local view = newView(A)
+		local _, dip = view.frame(9.98, 0.4)
+		expect(dip.y).toBeLessThan(-0.1)
+		view.pick(B, 10)
+		local gun, first = view.frame(10, 0.2) -- the held one may be reloading too: that is not this gun's dip
+		expect(gun).toBe(A)
+		expect(apart(first, dip)).toBeLessThan(1e-9)
+		local _, later = view.frame(10.1)
+		expect(later.y).toBeLessThan(first.y)
+		gun, later = view.frame(10.25)
+		expect(gun).toBe(B)
+		expect(later.y).toBeLessThan(-0.8)
+		gun, later = view.frame(10.5)
+		expect(gun).toBe(B)
+		atRest(later)
+	end)
+
+	it("keeps a gun going down when you swap back, and never shows the other one", function()
+		local view = newView(A)
+		view.frame(9.98, 0.4) -- in its reload's dip
+		view.pick(B, 10)
+		view.frame(10)
+		local _, before = view.frame(10.125)
+		view.pick(A, 10.125)
+		local gun, first = view.frame(10.125, 0.45) -- held again, so its reload counts again: the pose has it already
+		expect(gun).toBe(A)
+		expect(apart(first, before)).toBeLessThan(1e-9)
+		-- Down after 0.25 s. It waits there, a little lower still, until 0.25 s after the last pick, and comes up from
+		-- there: at a wide field of view you see all of it.
+		local _, down = view.frame(10.25)
+		local _, waiting = view.frame(10.37)
+		expect(down.y).toBeLessThan(-0.8)
+		expect(waiting.y).toBeLessThan(down.y)
+		local up
+		gun, up = view.frame(10.375)
+		expect(gun).toBe(A)
+		expect(apart(up, waiting)).toBeLessThan(0.11)
+		gun, up = view.frame(10.475)
+		expect(gun).toBe(A)
+		expect(up.y).toBeGreaterThan(-0.8)
+	end)
+
+	it("keeps a gun down when you pick once more while it waits there", function()
+		local view = newView(A)
+		view.pick(B, 10)
+		view.frame(10)
+		view.pick(A, 10.2)
+		view.frame(10.25)
+		view.pick(B, 10.4)
+		local gun, low = view.frame(10.4)
+		expect(gun).toBe(A)
+		expect(low.y).toBeLessThan(-0.8)
+		local _, still = view.frame(10.64)
+		expect(still.y).toBeGreaterThan(low.y - 0.11) -- however long it waits, it doesn't sink on
+		local up
+		gun, up = view.frame(10.7, 0.4)
+		expect(gun).toBe(B)
+		expect(apart(up, comingUp(B, 0.3, 0.4))).toBeLessThan(1e-9)
+	end)
+
+	it("brings a gun back up into its reload, not into the whole dip in one frame", function()
+		local view = newView(A)
+		local _, dip = view.frame(9.98, 0.4)
+		view.pick(B, 10)
+		view.frame(10)
+		view.pick(A, 10.125)
+		view.frame(10.37, 0.4)
+		-- How much of its dip it has, on top of coming up: none where it waited, all of it once it is up
+		local had, leaps = 0, 0
+		for step = 0, 15 do
+			local now = 10.375 + step / 60
+			local _, p = view.frame(now, 0.4)
+			local own = ViewmodelMath.sample(ViewmodelMath.tuning(A).swapIn, now - 10.125, ViewmodelMath.newPose())
+			local has = 0
+			for _, f in FIELDS do
+				has = ((p :: any)[f] - (own :: any)[f]) / (dip :: any)[f]
+				leaps += if not (math.abs(has - had) < 0.6) then 1 else 0 -- a NaN counts too
+			end
+			had = has
+		end
+		expect(leaps).toBe(0)
+		expect(had).toBeCloseTo(1)
+		-- The next gun wasn't on screen: it has its whole dip from the first frame
+		view.pick(B, 11)
+		view.frame(11)
+		local gun, first = view.frame(11.25, 0.4)
+		expect(gun).toBe(B)
+		expect(apart(first, comingUp(B, 0.25, 0.4))).toBeLessThan(1e-9)
+	end)
+
+	it("puts a gun down that is still coming up", function()
+		local view = newView(A)
+		view.pick(B, 10)
+		view.frame(10)
+		-- A reload goes on while its gun is away, so a gun can come up in the middle of one
+		local gun, rising = view.frame(10.33, 0.4)
+		local up = ViewmodelMath.sample(ViewmodelMath.tuning(B).swapIn, 0.33, ViewmodelMath.newPose())
+		expect(gun).toBe(B)
+		expect(up.y).toBeLessThan(-0.1)
+		expect(rising.y).toBeLessThan(up.y - 0.1)
+		view.pick(A, 10.33)
+		local _, first = view.frame(10.33)
+		expect(apart(first, rising)).toBeLessThan(1e-9)
+		local _, later = view.frame(10.43)
+		expect(later.y).toBeLessThan(first.y)
+		gun = view.frame(10.57)
+		expect(gun).toBe(B)
+		gun = view.frame(10.59)
+		expect(gun).toBe(A)
+	end)
+
+	it("starts the next swap from rest, and shows the held gun at once when none was on screen", function()
+		local view = newView(A)
+		view.pick(B, 10)
+		view.frame(10)
+		view.frame(10.3, 0.4) -- it comes up in the middle of a reload, so there is a pose to forget
+		view.frame(11)
+		view.pick(A, 12)
+		local gun, first = view.frame(12)
+		expect(gun).toBe(B)
+		atRest(first)
+		view.hide() -- knocked out half way down
+		local waiting
+		gun, waiting = view.frame(12.1)
+		expect(gun).toBe(A)
+		expect(waiting.y).toBeLessThan(-0.8)
+		local _, up = view.frame(12.5) -- 0.5 s after the pick, not after it showed again
+		atRest(up)
 	end)
 end)

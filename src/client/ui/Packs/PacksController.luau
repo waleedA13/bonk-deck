@@ -1,15 +1,21 @@
 --!strict
 -- Wires the pack screen (#111) to #107's remotes. Rules live in PacksModel (spec); PacksScreen draws; this file
 -- only connects:
---   PackState  -> the unopened pack count, on the machine and on the menu button
+--   PackState  -> the unopened pack count, on the machine and on the menu's PACKS tray
 --   VEND press -> OpenPack (no arguments); one request at a time, the server rate limits and judges it
 --   PackResult -> the reveal, or the refusal line
+-- Between two matches (#367) the same screen opens over the awards and the map vote, with the first pack already on
+-- its way. RoundPhase and PhaseEndsAt, the server's, say how long that break still is.
 
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
 
 local Cards = require(ReplicatedStorage.Shared.Cards)
+local CombatInput = require(script.Parent.Parent.Parent.Weapons.CombatInput)
 local PackOdds = require(ReplicatedStorage.Shared.Cards.PackOdds)
 local PacksModel = require(script.Parent.PacksModel)
 local PacksScreen = require(script.Parent.PacksScreen)
@@ -19,6 +25,7 @@ local Types = require(ReplicatedStorage.Shared.Types)
 
 local PacksController = {}
 
+local EVERY_FRAME = "PacksInMatch"
 local ANSWER_TIMEOUT = 5 -- seconds; a lost answer must not lock the machine
 
 -- The machine's hum, here because a SoundManifest entry plays once and this one loops. Creator Store, Roblox-licensed
@@ -26,13 +33,20 @@ local ANSWER_TIMEOUT = 5 -- seconds; a lost answer must not lock the machine
 local HUM = "rbxassetid://9112889082"
 local HUM_VOLUME = 2.5 -- the clip is very quiet; measured in game, this sits about 24 dB under the Goated hit
 
+-- What only a real client has (start() brings it): the VEND press's way to the server, and `frame` running after the
+-- camera on every frame.
+export type Client = { send: () -> (), eachFrame: (on: boolean) -> () }
+
 local screen: PacksScreen.Screen? = nil
-local send: () -> () = function() end
+local client: Client = { send = function() end, eachFrame = function(_on) end }
 local request = 0 -- counts presses, so a late timeout can't end a newer one
 local waiting = false
 local later: { { Types.PackCard } } = {} -- opened packs that answered too late to show at once
+local packs: number? = nil -- the server's last count; nil before the first one
+local followers: { (packs: number?) -> () } = {}
 local hum: AudioPlayer? = nil
 local humming = false
+local stopWarm: (() -> ())? = nil
 
 local function refuse(s: PacksScreen.Screen, reason: Types.PackRefusal)
 	Sfx.play("Refused")
@@ -96,7 +110,7 @@ local function vend()
 	local mine = request
 	Sfx.play("PackButton")
 	PacksScreen.press(s)
-	send()
+	client.send()
 	task.delay(ANSWER_TIMEOUT, function()
 		if waiting and request == mine then
 			waiting = false
@@ -112,10 +126,20 @@ local function idle()
 	end
 end
 
+local function setPacks(count: number)
+	packs = count
+	if screen then
+		PacksScreen.setPacks(screen, count)
+	end
+	for _, changed in followers do
+		changed(count)
+	end
+end
+
 function PacksController.onPackState(payload: unknown)
-	local packs = PacksModel.packs(payload)
-	if screen and packs then
-		PacksScreen.setPacks(screen, packs)
+	local count = PacksModel.packs(payload)
+	if count then
+		setPacks(count)
 	end
 end
 
@@ -125,7 +149,7 @@ function PacksController.onPackResult(payload: unknown)
 		return
 	end
 	if result.packs then
-		PacksScreen.setPacks(screen, result.packs)
+		setPacks(result.packs)
 	end
 	local answer = PacksModel.answer(result.ok and #result.cards > 0, waiting, PacksScreen.ready(screen))
 	if answer == "Later" then
@@ -140,8 +164,84 @@ function PacksController.onPackResult(payload: unknown)
 	end
 end
 
+-- Whether it covers the main menu.
 function PacksController.isOpen(): boolean
-	return screen ~= nil and screen.gui.Enabled
+	return screen ~= nil and screen.gui.Enabled and not screen.match
+end
+
+-- Whether it covers a match's awards and map vote, which then neither sound nor redraw.
+function PacksController.coversMatch(): boolean
+	return screen ~= nil and screen.gui.Enabled and screen.match
+end
+
+local function untilFight(at: number): number
+	return PacksModel.untilFight(Workspace:GetAttribute("RoundPhase"), Workspace:GetAttribute("PhaseEndsAt"), at)
+end
+
+-- How many packs wait, for a button that can be pressed until `at` (server time): none when an opening begun that
+-- late could run into the fight.
+function PacksController.openable(at: number): number
+	return if screen and PacksModel.fits(untilFight(at)) then screen.packs or 0 else 0
+end
+
+-- Every frame while it is open in a match, after the camera: first person's camera locks the mouse again each frame,
+-- and Settings and LEAVE THE MATCH? turn shooting back on as they close over it.
+function PacksController.frame()
+	local s, now = screen, Workspace:GetServerTimeNow()
+	if s == nil or not s.match then
+		return
+	end
+	local left = untilFight(now)
+	if left <= 0 or PacksScreen.shown(s, "MainMenu") then
+		PacksScreen.hide(s) -- a pack that still opens is saved, its cards are in the deck
+		return
+	end
+	UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+	local combat = CombatInput.get().Fire.Parent :: InputContext
+	combat.Enabled = false
+	s.late = not PacksModel.fits(left)
+	local voting = PacksScreen.shown(s, "MapVote") and Workspace:GetAttribute("RoundPhase") == "MatchEnd"
+	local endsAt = Workspace:GetAttribute("PhaseEndsAt") :: number
+	PacksScreen.setVote(s, if voting then math.max(0, math.ceil(endsAt - now)) else nil)
+end
+
+-- `on` while a match's screen offers OPEN PACK: see PacksScreen.warm.
+function PacksController.warm(on: boolean)
+	if on and screen and not screen.gui.Enabled then
+		stopWarm = stopWarm or PacksScreen.warm(screen)
+	elseif not on and stopWarm then
+		stopWarm()
+		stopWarm = nil
+	end
+end
+
+-- OPEN PACK between two matches: no second press on the machine.
+function PacksController.openInMatch()
+	local s = screen
+	if s and not s.gui.Enabled and PacksController.openable(Workspace:GetServerTimeNow()) > 0 then
+		PacksScreen.setMatch(s, true)
+		PacksScreen.show(s)
+		if stopWarm then
+			stopWarm() -- still set, so there is no second copy when the pack closes over the awards
+		end
+		client.eachFrame(true)
+		vend()
+	end
+end
+
+local function closed(s: PacksScreen.Screen)
+	setHum(false) -- a closed screen sends no more cues
+	waiting = false -- an answer that still comes is kept for the next visit
+	if s.match then
+		skipped()
+		client.eachFrame(false)
+		PacksScreen.setMatch(s, false)
+		PacksScreen.setVote(s, nil)
+		if not PacksScreen.covered(s) and not PacksScreen.shown(s, "MainMenu") then
+			local combat = CombatInput.get().Fire.Parent :: InputContext
+			combat.Enabled = true
+		end
+	end
 end
 
 function PacksController.refocus()
@@ -150,30 +250,65 @@ function PacksController.refocus()
 	end
 end
 
--- The menu's PACKS button, or nil before start(); the menu places and sizes it.
-function PacksController.menuButton(parent: Instance): TextButton?
-	return if screen then PacksScreen.menuButton(screen, parent) else nil
+-- Shows the pack screen over whatever is up; a gamepad goes back to `from` when it closes.
+function PacksController.open(from: GuiButton?)
+	if screen then
+		screen.from = from
+		PacksScreen.show(screen)
+	end
+end
+
+-- Tells `changed` how many packs wait, now and at every change; nil until the server has said.
+function PacksController.followCount(changed: (packs: number?) -> ())
+	table.insert(followers, changed)
+	changed(packs)
+end
+
+function PacksController.build(playerGui: Instance, with: Client): PacksScreen.Screen
+	local s: PacksScreen.Screen
+	s = PacksScreen.new(
+		playerGui,
+		PacksModel.oddsRows(PackOdds.tiers(Cards.all())),
+		PacksModel.pity(),
+		GuiService.ReducedMotionEnabled,
+		{
+			vend = vend,
+			idle = idle,
+			skipped = skipped,
+			toVote = function()
+				PacksScreen.hide(s)
+			end,
+			cue = PacksController.cue,
+		}
+	)
+	screen, client = s, with
+	s.gui:GetPropertyChangedSignal("Enabled"):Connect(function()
+		if not s.gui.Enabled then
+			closed(s)
+		end
+	end)
+	return s
 end
 
 function PacksController.start()
 	if screen then
 		return
 	end
-	local s = PacksScreen.new(
-		Players.LocalPlayer:WaitForChild("PlayerGui"),
-		PacksModel.oddsRows(PackOdds.tiers(Cards.all())),
-		PacksModel.pity(),
-		GuiService.ReducedMotionEnabled,
-		{ vend = vend, idle = idle, skipped = skipped, cue = PacksController.cue }
-	)
-	screen = s
+	local send: () -> () = function() end
+	local s = PacksController.build(Players.LocalPlayer:WaitForChild("PlayerGui"), {
+		send = function()
+			send()
+		end,
+		eachFrame = function(on)
+			if on then
+				RunService:BindToRenderStep(EVERY_FRAME, Enum.RenderPriority.Camera.Value + 10, PacksController.frame)
+			else
+				RunService:UnbindFromRenderStep(EVERY_FRAME)
+			end
+		end,
+	})
 	GuiService:GetPropertyChangedSignal("ReducedMotionEnabled"):Connect(function()
 		PacksScreen.setReducedMotion(s, GuiService.ReducedMotionEnabled)
-	end)
-	s.gui:GetPropertyChangedSignal("Enabled"):Connect(function()
-		if not s.gui.Enabled then
-			setHum(false) -- a closed screen sends no more cues
-		end
 	end)
 
 	-- Remotes waits for the server's folder, so connect once the screen is up.

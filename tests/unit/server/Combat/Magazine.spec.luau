@@ -1,6 +1,6 @@
 --!strict
--- Ammo and reload, counted only on the server (#4). There is no reload button at launch (the plan's controls are
--- fire, jump and dodge), so an empty magazine reloads by itself.
+-- Ammo and reload, counted only on the server (#4). An empty magazine reloads by itself, and a player can start a
+-- reload earlier, with shots left (#351).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
@@ -61,6 +61,43 @@ describe("Magazine", function()
 		expect(ok).toBe(false)
 		expect(reason).toBe("Reloading")
 		expect(mag.reloadEndsAt).toBe(10 + RELOAD)
+	end)
+end)
+
+describe("Magazine.reload (#351)", function()
+	it("starts with shots missing, blocks every shot and refills only at the end", function()
+		local mag = Magazine.new(MAG)
+		Magazine.tryUse(mag, 10, MAG, RELOAD)
+		expect(Magazine.reload(mag, 11, MAG, RELOAD)).toBe(nil)
+		expect(mag.reloadEndsAt).toBe(11 + RELOAD)
+		expect(select(2, Magazine.tryUse(mag, 11 + RELOAD - 0.01, MAG, RELOAD))).toBe("Reloading")
+		expect(mag.ammo).toBe(MAG - 1)
+		Magazine.refresh(mag, 11 + RELOAD, MAG)
+		expect(mag.ammo).toBe(MAG)
+		expect(mag.reloadEndsAt).toBe(nil)
+	end)
+
+	it("doesn't start with a full magazine", function()
+		local mag = Magazine.new(MAG)
+		expect(Magazine.reload(mag, 10, MAG, RELOAD)).toBe("Full")
+		expect(mag.reloadEndsAt).toBe(nil)
+	end)
+
+	it("doesn't restart, shorten or extend one that runs", function()
+		local mag = Magazine.new(MAG)
+		Magazine.tryUse(mag, 10, MAG, RELOAD)
+		Magazine.reload(mag, 10, MAG, RELOAD)
+		for _, seconds in { RELOAD, 0.1, 9 } do
+			expect(Magazine.reload(mag, 11, MAG, seconds)).toBe("Reloading")
+			expect(mag.reloadEndsAt).toBe(10 + RELOAD)
+		end
+	end)
+
+	it("finishes one whose time is up first, so a press right after it finds a full magazine", function()
+		local mag = Magazine.new(1)
+		Magazine.tryUse(mag, 10, 1, RELOAD)
+		expect(Magazine.reload(mag, 10 + RELOAD, 1, RELOAD)).toBe("Full")
+		expect(mag.ammo).toBe(1)
 	end)
 end)
 

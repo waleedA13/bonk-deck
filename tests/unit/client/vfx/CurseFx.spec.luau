@@ -9,6 +9,7 @@ local describe, it, expect, afterEach = JestGlobals.describe, JestGlobals.it, Je
 
 local CurseFx = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CurseFx)
 local CurseModel = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CurseModel)
+local WeaponBarModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.WeaponBarModel)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 
 describe("CurseFx.characterOf", function()
@@ -90,5 +91,47 @@ describe("CurseFx.dropSplat (#145)", function()
 		end
 		expect(parts).toBe(CurseModel.SPLAT_POOL)
 		expect(shown).toBe(1)
+	end)
+end)
+
+describe("CurseFx.selfIcon", function()
+	it("hangs from the weapon strip's spot for it, and from a screen of its own without a strip", function()
+		local playerGui = Instance.new("Folder")
+		expect(CurseFx.selfParent(playerGui):FindFirstAncestorOfClass("ScreenGui")).never.toBeNil()
+		local strip = Instance.new("ScreenGui")
+		strip.Name = "WeaponBar"
+		local count = Instance.new("TextLabel")
+		count.Name = "Count"
+		count.Parent = strip
+		local spot = Instance.new("Frame")
+		spot.Name = "CurseSpot"
+		spot.Parent = count
+		strip.Parent = playerGui
+		expect(CurseFx.selfParent(playerGui)).toBe(spot)
+	end)
+
+	it("sits left of the ammo count's two digits, no higher or lower than the count, with its bar beside it", function()
+		local count = Vector2.new(120, 46) -- WeaponBar's Count, design px, its text at the right end
+		local digits = 56 -- two of them at that text size, with the outlines
+		local holder, bar = CurseFx.selfIcon(Instance.new("Frame"))
+		local icon = holder:FindFirstChild("ButterCard") :: Frame
+		-- both hang from the holder's bottom right corner, and that is on the spot
+		local spot = WeaponBarModel.curseSpot(false)
+		local corner = count * Vector2.new(spot.X.Scale, spot.Y.Scale) + Vector2.new(spot.X.Offset, spot.Y.Offset)
+		expect(holder.Position).toEqual(UDim2.new())
+		local function place(object: Frame): Rect
+			expect(object.AnchorPoint).toEqual(Vector2.one)
+			local max = corner + Vector2.new(object.Position.X.Offset, object.Position.Y.Offset)
+			return Rect.new(max - Vector2.new(object.Size.X.Offset, object.Size.Y.Offset), max)
+		end
+		expect(holder.AnchorPoint).toEqual(Vector2.one)
+		local iconBox, barBox = place(icon), place(bar)
+		expect(iconBox.Max.X).toBeLessThanOrEqual(count.X - digits)
+		expect(barBox.Max.X).toBeLessThanOrEqual(iconBox.Min.X - 6)
+		for _, box in { iconBox, barBox } do
+			expect(box.Min.Y).toBeGreaterThanOrEqual(0)
+			expect(box.Max.Y).toBeLessThanOrEqual(count.Y)
+			expect(count.X - box.Min.X).toBeLessThanOrEqual(141) -- further left is your raised card's frame on an iPad (#109)
+		end
 	end)
 end)

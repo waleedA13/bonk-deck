@@ -41,26 +41,26 @@ end
 
 -- A thin wall through `point`, facing `normal`, as CombatService's cast sees it from either side: the shot's centre stops
 -- its radius short of the wall, and one that starts nearer than that meets the wall itself. `covers` says where the
--- wall is solid (nil: everywhere).
+-- wall is solid (nil: everywhere). The third answer is the point on the wall the shot touches.
 local function wallAt(
 	point: Vector3,
 	normal: Vector3,
 	covers: ((at: Vector3, radius: number) -> boolean)?
 ): ProjectileSim.Raycast
-	return function(from: Vector3, displacement: Vector3, radius: number): (Vector3?, Vector3?)
+	return function(from: Vector3, displacement: Vector3, radius: number): (Vector3?, Vector3?, Vector3?)
 		local distance = (from - point):Dot(normal)
 		local facing = if distance >= 0 then normal else -normal
 		local gap = math.abs(distance)
 		local closing = -displacement:Dot(facing)
 		local travel = if gap >= radius then gap - radius else gap
 		if closing <= 0 or travel > closing then
-			return nil, nil
+			return nil, nil, nil
 		end
 		local at = from + displacement * (travel / closing)
 		if covers and not covers(at, radius) then
-			return nil, nil
+			return nil, nil, nil
 		end
-		return at, facing
+		return at, facing, at - facing * (gap - travel)
 	end
 end
 
@@ -84,13 +84,14 @@ local function round(yaw: number, beside: number, radius: number): ProjectileSim
 	return shotFrom(TARGET - direction * 30 + side * beside, direction, radius)
 end
 
--- "Target" or "Wall" for every shot size, angle and offset, as one line of text with only the wrong ones in it.
-local function wrong(raycast: ProjectileSim.Raycast, expected: string): string
+-- `expected` for every shot size, angle and offset, as one line of text with only the wrong ones in it.
+local function wrong(raycast: ProjectileSim.Raycast, expected: string, wallBounces: number?): string
 	local list = {}
 	for _, radius in { 0.5, 0.75 } do
 		for _, yaw in { 0, 15, 30, 45, 60 } do
 			for _, beside in { -0.5, 0, 0.5 } do
-				local result = ProjectileSim.trace(round(yaw, beside, radius), raycast, { standing(2, TARGET) })
+				local s = round(yaw, beside, radius)
+				local result = ProjectileSim.trace(s, raycast, { standing(2, TARGET) }, wallBounces)
 				if result.kind ~= expected then
 					table.insert(list, `{result.kind} at radius {radius}, {yaw} deg, {beside} beside`)
 				end
@@ -172,6 +173,20 @@ describe("ProjectileSim.trace", function()
 		expect(result.targetId).toBe(nil)
 		expect((result.position - Vector3.new(0, 0, -9.5)).Magnitude < 1e-3).toBe(true)
 		expect(result.normal).toBe(TOWARDS)
+	end)
+
+	it("passes on the point on the wall, and that there is none on an unseen barrier", function()
+		local at, mark = Vector3.new(0, 0, -9.5), Vector3.new(0, 0, -10)
+		local seen = ProjectileSim.trace(shot(), function()
+			return at, TOWARDS, mark
+		end, {})
+		expect(seen.mark).toBe(mark)
+		local unseen = ProjectileSim.trace(shot(), function()
+			return at, TOWARDS, nil
+		end, {})
+		expect(unseen.kind).toBe("Wall")
+		expect(unseen.position).toBe(at)
+		expect(unseen.mark).toBe(nil)
 	end)
 
 	it("casts the whole line once, with the projectile's own radius", function()
@@ -421,6 +436,218 @@ describe("ProjectileSim.trace: headshots (#114)", function()
 		local seenAfter = traceAt(above, target, 0)
 		assert(seenAfter.kind == "Target", "expected a hit")
 		expect(seenAfter.headshot).toBe(false)
+	end)
+end)
+
+-- #206, Bouncy Bullets: a shot turns off up to `wallBounces` walls and flies on with the range it has left.
+describe("ProjectileSim.trace: a shot that turns off walls (#206)", function()
+	local FRONT = wallAt(Vector3.new(0, 0, -20), TOWARDS)
+	local BACK = wallAt(Vector3.new(0, 0, 10), -TOWARDS)
+
+	-- Several walls at once: the one the shot meets first answers.
+	local function walls(list: { ProjectileSim.Raycast }): ProjectileSim.Raycast
+		return function(from: Vector3, displacement: Vector3, radius: number): (Vector3?, Vector3?, Vector3?)
+			local nearest = math.huge
+			local at: Vector3?, normal: Vector3?, mark: Vector3? = nil, nil, nil
+			for _, wall in list do
+				local hitAt, hitNormal, hitMark = wall(from, displacement, radius)
+				if hitAt and (hitAt - from).Magnitude < nearest then
+					nearest = (hitAt - from).Magnitude
+					at, normal, mark = hitAt, hitNormal, hitMark
+				end
+			end
+			return at, normal, mark
+		end
+	end
+
+	local function near(a: Vector3, b: Vector3): boolean
+		return (a - b).Magnitude < 1e-3
+	end
+
+	-- The bounces of a result, which must have `count` of them.
+	local function bouncesOf(result: ProjectileSim.Result, count: number): { ProjectileSim.Bounce }
+		local bounces: { ProjectileSim.Bounce } = result.bounces or {}
+		assert(#bounces == count, `expected {count} bounces, got {#bounces}`)
+		return bounces
+	end
+
+	-- How far the shot flew, turns included.
+	local function flown(s: ProjectileSim.Shot, result: ProjectileSim.Result): number
+		local total, from = 0, s.origin
+		local bounces: { ProjectileSim.Bounce } = result.bounces or {}
+		for _, bounce in bounces do
+			total += (bounce.position - from).Magnitude
+			from = bounce.position
+		end
+		return total + (result.position - from).Magnitude
+	end
+
+	it("stops at the wall as always with no bounces to spend", function()
+		for _, result in { ProjectileSim.trace(shot(), FRONT, {}), ProjectileSim.trace(shot(), FRONT, {}, 0) } do
+			expect(result.kind).toBe("Wall")
+			expect(near(result.position, Vector3.new(0, 0, -19.5))).toBe(true)
+			expect(result.bounces).toBeNil()
+		end
+	end)
+
+	it("comes straight back off a wall, says where it turned, and keeps the range it has left", function()
+		local result = ProjectileSim.trace(shot(), FRONT, {}, 1)
+		expect(result.kind).toBe("Expired")
+		expect(result.normal).toBeNil()
+		expect(near(result.position, Vector3.new(0, 0, 61.1))).toBe(true)
+		expect(flown(shot(), result)).toBeCloseTo(RANGE, 3)
+		local bounce = bouncesOf(result, 1)[1]
+		expect(near(bounce.position, Vector3.new(0, 0, -19.45))).toBe(true) -- 0.05 before it touches
+		expect(near(bounce.direction, TOWARDS)).toBe(true)
+		expect(near(bounce.mark, Vector3.new(0, 0, -20))).toBe(true)
+		expect(near(bounce.normal, TOWARDS)).toBe(true)
+	end)
+
+	it("leaves a wall at the angle it came in", function()
+		local result = ProjectileSim.trace(aimed(Vector3.zero, Vector3.new(3, 4, -20)), FRONT, {}, 1)
+		expect(near(bouncesOf(result, 1)[1].direction, Vector3.new(3, 4, 20).Unit)).toBe(true)
+	end)
+
+	it("turns once for each bounce it has, and ends at the next wall", function()
+		local both = walls({ FRONT, BACK })
+		local once = ProjectileSim.trace(shot(), both, {}, 1)
+		bouncesOf(once, 1)
+		expect(once.kind).toBe("Wall")
+		expect(near(once.position, Vector3.new(0, 0, 9.5))).toBe(true)
+		expect(near(once.normal or Vector3.zero, -TOWARDS)).toBe(true)
+
+		local twice = ProjectileSim.trace(shot(), both, {}, 2)
+		local second = bouncesOf(twice, 2)[2]
+		expect(near(second.position, Vector3.new(0, 0, 9.45))).toBe(true)
+		expect(near(second.direction, -TOWARDS)).toBe(true)
+		expect(twice.kind).toBe("Wall")
+		expect(near(twice.position, Vector3.new(0, 0, -19.5))).toBe(true)
+	end)
+
+	it("never flies past its range, however many walls and bounces are left", function()
+		local far = walls({ wallAt(Vector3.new(0, 0, -60), TOWARDS), BACK })
+		local result = ProjectileSim.trace(shot(), far, {}, 2)
+		bouncesOf(result, 1)
+		expect(result.kind).toBe("Expired")
+		expect(flown(shot(), result)).toBeCloseTo(RANGE, 3)
+		-- A wall just out of range is never met.
+		local beyond = ProjectileSim.trace(shot(), wallAt(Vector3.new(0, 0, -RANGE - 1), TOWARDS), {}, 2)
+		expect(beyond.kind).toBe("Expired")
+		expect(beyond.bounces).toBeNil()
+	end)
+
+	it("comes back out of a corner and never ends up inside a wall", function()
+		local corner = walls({ FRONT, wallAt(Vector3.new(5, 0, 0), Vector3.new(-1, 0, 0)) })
+		local s = aimed(Vector3.zero, Vector3.new(5, 0, -20))
+		local result = ProjectileSim.trace(s, corner, {}, 2)
+		local bounces = bouncesOf(result, 2)
+		expect(near(bounces[2].direction, Vector3.new(-5, 0, 20).Unit)).toBe(true)
+		for _, bounce in bounces do
+			expect(bounce.position.X <= 4.5 and bounce.position.Z >= -19.5).toBe(true)
+		end
+		expect(result.kind).toBe("Expired")
+		expect(flown(s, result)).toBeCloseTo(RANGE, 3) -- both turns counted
+	end)
+
+	it("leaves the shot it was given as it was, for the damage distance and the flinch", function()
+		local s = shot()
+		bouncesOf(ProjectileSim.trace(s, FRONT, {}, 1), 1)
+		expect(near(s.origin, Vector3.zero)).toBe(true)
+		expect(near(s.direction, -TOWARDS)).toBe(true)
+		expect(s.maxRange).toBe(RANGE)
+	end)
+
+	it("ends at a wall when the cast doesn't say where it touched", function()
+		local function noMark(from: Vector3, displacement: Vector3, radius: number): (Vector3?, Vector3?, Vector3?)
+			local at, normal = FRONT(from, displacement, radius)
+			return at, normal, nil
+		end
+		local result = ProjectileSim.trace(shot(), noMark, {}, 1)
+		expect(result.kind).toBe("Wall")
+		expect(result.bounces).toBeNil()
+	end)
+
+	it("ends at a surface it isn't flying into, where a turn would send it on into the wall", function()
+		local function odd(from: Vector3, displacement: Vector3, _radius: number): (Vector3?, Vector3?, Vector3?)
+			return from + displacement * 0.1, -TOWARDS, from
+		end
+		local result = ProjectileSim.trace(shot(), odd, {}, 1)
+		expect(result.kind).toBe("Wall")
+		expect(result.bounces).toBeNil()
+	end)
+
+	it("passes its own shooter and hits the player behind them", function()
+		local shooter, behind = standing(1, Vector3.zero), standing(2, Vector3.new(0, 0, 30))
+		local result = ProjectileSim.trace(shot(), FRONT, { shooter, behind }, 1)
+		expect(result.kind).toBe("Target")
+		expect(result.targetId).toBe(2)
+		local reach = CombatConfig.HitboxRadius + 0.5
+		expect(near(result.position, Vector3.new(0, 0, 30 - reach))).toBe(true)
+		bouncesOf(result, 1)
+	end)
+
+	it("turns at once off a wall right in front of the muzzle", function()
+		local close = wallAt(Vector3.new(0, 0, -0.05), TOWARDS) -- the muzzle stops this far off a wall
+		local result = ProjectileSim.trace(shot(), close, { standing(2, Vector3.new(0, 0, 20)) }, 1)
+		expect(result.targetId).toBe(2)
+		expect(near(bouncesOf(result, 1)[1].position, Vector3.zero)).toBe(true)
+	end)
+
+	it("hits whoever stands before the wall just as a shot without the card does, and doesn't turn", function()
+		for _, behind in { 0.5, 1 } do
+			local wall = wallAt(TARGET - TOWARDS * behind, TOWARDS)
+			expect(`{behind} behind: {wrong(wall, "Target", 1)}`).toBe(`{behind} behind: `)
+		end
+		local result = ProjectileSim.trace(shot(), FRONT, { standing(2, Vector3.new(0, 0, -10)) }, 1)
+		expect(result.targetId).toBe(2)
+		expect(result.bounces).toBeNil()
+	end)
+
+	it("never hits someone through the thin wall it turns off", function()
+		for _, thick in { 0.2, 0.5, 1 } do
+			local wall = wallAt(TARGET + TOWARDS * (0.5 + thick), TOWARDS)
+			expect(`{thick} thick: {wrong(wall, "Expired", 1)}`).toBe(`{thick} thick: `)
+		end
+	end)
+
+	it("sees every target where the shooter saw them when they fired, after a turn too", function()
+		local asked = {}
+		local target: ProjectileSim.Target = {
+			id = 2,
+			positionAt = function(t: number): Vector3?
+				table.insert(asked, t)
+				return Vector3.new(0, 0, 30)
+			end,
+		}
+		expect(ProjectileSim.trace(shot(0.15), FRONT, { target }, 1).targetId).toBe(2)
+		for _, t in asked do
+			expect(t).toBeCloseTo(9.85, 6)
+		end
+	end)
+
+	it("judges a headshot on the way the shot flies after its turn", function()
+		-- Up at 45 degrees to a ceiling, then down at 45 through (0, 0, -20).
+		local ceiling = wallAt(Vector3.new(0, 10.5, 0), Vector3.new(0, -1, 0))
+		local s = aimed(Vector3.zero, Vector3.new(0, 10, -10))
+		local head = ProjectileSim.trace(s, ceiling, { headed(2, Vector3.new(0, -HEAD, -20)) }, 1)
+		assert(head.kind == "Target", "expected a hit off the ceiling")
+		expect(head.headshot).toBe(true)
+		local belly = ProjectileSim.trace(s, ceiling, { headed(2, Vector3.new(0, 1, -20)) }, 1)
+		assert(belly.kind == "Target", "expected a hit off the ceiling")
+		expect(belly.headshot).toBe(false)
+	end)
+
+	it("casts each stretch once, with the projectile's own radius and the range it has left", function()
+		local casts = {}
+		local function spy(from: Vector3, displacement: Vector3, radius: number): (Vector3?, Vector3?, Vector3?)
+			table.insert(casts, { length = displacement.Magnitude, radius = radius })
+			return FRONT(from, displacement, radius)
+		end
+		ProjectileSim.trace(shot(), spy, {}, 2)
+		expect(#casts).toBe(2)
+		expect(casts[1].length).toBeCloseTo(RANGE, 3)
+		expect(casts[2].length).toBeCloseTo(RANGE - 19.45, 3)
+		expect(casts[2].radius).toBe(0.5)
 	end)
 end)
 
