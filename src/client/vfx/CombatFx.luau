@@ -32,6 +32,7 @@ CombatFx.VIEW_MAX = 0.14 -- of the view's height: the widest a wall puff or a hi
 local WALL_SIZE = 2 -- the wall puff's picture at its biggest; the cloud fills nine tenths of it
 local SPLAT_SIZE = 2 -- the same for a hit's splat, whose spikes fill nine tenths of it
 local HEAVY = 1.3 -- times as big: the splat of a heavy hit
+local BELOW = 0.35 -- times SPLAT_SIZE, how far your own hit's splat sits under the hit marker's X. At none both ran into one white clump (Studio, Galaxy A06).
 local MUZZLE_SIZE = 0.64 -- a shot's splat at its biggest
 local OWN_VIEW = 0.2 -- of the view's height: your own shot's splat. A quarter reaches the crosshair from the noodle's muzzle.
 CombatFx.GUN_SIDE = Vector3.new(0.9, -0.7, 0) -- studs right and down from the crosshair, in camera space
@@ -611,7 +612,9 @@ function CombatFx.playHit(
 		return sparked or PistolFx.hit(position, important, cameraPosition) -- #178: its own small star, no foam burst
 	end
 	local scale = fitted(position, cameraPosition, fov, SPLAT_SIZE) * (if heavy then HEAVY else 1)
-	local played = sparked or play("Hit", CFrame.new(position), important, cameraPosition, nil, scale)
+	local below = if payload.attacker == localUserId then BELOW * SPLAT_SIZE * scale else 0
+	local at = CFrame.new(position - Vector3.new(0, below, 0))
+	local played = sparked or play("Hit", at, important, cameraPosition, nil, scale)
 	if played and heavy then
 		if not sparked then
 			play("HitHeavy", CFrame.new(position), important, cameraPosition)
