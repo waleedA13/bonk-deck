@@ -41,7 +41,7 @@ local AIM_POP = TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.
 -- and its word: tilt in degrees, middle and height as shares of the face, so both grow with the button on a tablet.
 local SIGNS = {
 	FIRE = { image = "rbxassetid://79124340069467", tilt = -3, middle = 0.78, height = 0.32 },
-	JUMP = { image = "rbxassetid://129155814367692", tilt = -3, middle = 0.71, height = 0.37 },
+	JUMP = { image = "rbxassetid://129155814367692", tilt = -3, middle = 0.71, height = 0.35 }, -- taller, and the J leaves the round face
 	DODGE = { image = "rbxassetid://107851584019240", tilt = 0, middle = 0.54, height = 0.36 },
 }
 

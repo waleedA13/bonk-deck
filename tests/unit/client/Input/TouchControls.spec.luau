@@ -76,15 +76,13 @@ describe("TouchControls.roundButton", function()
 	end
 
 	it("fits DODGE on the smallest button at the phone's smallest text size", function()
-		local _, face, word = parts("DODGE")
+		local _, _, word = parts("DODGE")
 		local limit = word:FindFirstChildOfClass("UITextSizeConstraint")
 		local padding = word:FindFirstChildOfClass("UIPadding")
 		assert(limit and padding, "the word has a text limit and padding")
 		expect(limit.MinTextSize).toBe(UiStyle.MinText)
 		-- 48 px: TouchLayout's smallest button. DODGE is 44 px wide in the house font at 14 px (measured in Studio).
 		expect(48 * (1 - padding.PaddingLeft.Scale - padding.PaddingRight.Scale)).toBeGreaterThan(44)
-		local tall = 48 * face.Size.Y.Scale + face.Size.Y.Offset
-		expect(tall * word.Size.Y.Scale).toBeGreaterThan(UiStyle.MinText)
 	end)
 
 	it("shows a sign over each word, for players who look at pictures (#18)", function()
@@ -99,6 +97,10 @@ describe("TouchControls.roundButton", function()
 			expect(word.Text).toBe(text)
 			expect(word.Position.Y.Scale).toBeGreaterThan(0.5) -- under the sign, and still on the face
 			expect(word.Position.Y.Scale + word.Size.Y.Scale / 2 <= 1).toBe(true)
+			expect(word.Rotation).toBe(if text == "DODGE" then 0 else -3)
+			local smallest = if text == "FIRE" then 72 else 48 -- px, from TouchLayout
+			local tall = smallest * face.Size.Y.Scale + face.Size.Y.Offset
+			expect(tall * word.Size.Y.Scale).toBeGreaterThan(UiStyle.MinText)
 		end
 	end)
 
@@ -131,7 +133,12 @@ describe("TouchControls.showCharges", function()
 		local button = TouchControls.roundButton("Dodge", folder, "DODGE", Color3.new(0, 1, 0))
 		local face = button:FindFirstChild("Face") :: Frame
 		TouchControls.showCharges(button, player)
-		expect(face:FindFirstChild("DodgePips")).never.toBeNil()
+		local pips = face:FindFirstChild("DodgePips") :: Frame
+		local word = face:FindFirstChild("Word") :: TextLabel
+		local tall = 48 + face.Size.Y.Offset -- the smallest button
+		-- The letters are lower than their line, so 1 px of the line may reach the blocks.
+		local wordEnds = tall * word.Position.Y.Scale + UiStyle.MinText / 2
+		expect(wordEnds - (tall * pips.Position.Y.Scale - pips.Size.Y.Offset / 2)).toBeLessThan(1)
 		expect(face.BackgroundTransparency).toBe(0) -- before the server has said anything
 		player:SetAttribute("DodgeCharges", 0)
 		task.wait()
