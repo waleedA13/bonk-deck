@@ -636,11 +636,11 @@ describe("AwardsScreen", function()
 	end)
 
 	it("has no streak line without a streak", function()
-		for _, bonus in { 0, false } do
+		for _, bonus in { 0, -1 } do -- -1: a server without the field
 			local moving, _, body = open("full")
 			local summary = AwardsPreview.summary("full", ME, "Me")
 			local reward: any = table.clone(summary.reward :: any)
-			reward.streakBonus = bonus or nil
+			reward.streakBonus = if bonus < 0 then nil else bonus
 			summary.reward = reward
 			moving:show(summary, ME, 0)
 			expect(body:FindFirstChild("Streak", true)).toBeNil()

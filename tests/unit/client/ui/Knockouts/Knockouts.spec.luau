@@ -263,7 +263,7 @@ describe("Knockouts.animate", function()
 		end
 	end)
 
-	it("pops a streak's number by itself, again when it changes, with the rest standing still (#315)", function()
+	it("bumps a streak's number by itself when it changes, with the rest standing still (#315)", function()
 		local frame = Knockouts.draw(holder, { kind = "Heads", who = { -3 }, streak = 2 }, PLACE)
 		local move = Knockouts.animate(frame, PLACE, centre, nil, 1.06)
 		local number = frame:FindFirstChild("Number") :: Frame
@@ -273,8 +273,6 @@ describe("Knockouts.animate", function()
 		expect(grown.Scale).toBeCloseTo(1, 4)
 		local rest, at = frame.Position, slab.Position
 		move(0.52, HOLD, 0.5) -- one more headshot, half a second in
-		expect(grown.Scale).toBeLessThan(0.9)
-		move(0.59, HOLD, 0.5)
 		expect(grown.Scale).toBeGreaterThan(1.1)
 		expect(frame.Position).toEqual(rest)
 		expect(slab.Position).toEqual(at)

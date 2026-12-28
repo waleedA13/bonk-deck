@@ -194,16 +194,15 @@ describe("KnockoutLayout.popUpParts, streaks (#315)", function()
 			local size = KnockoutLayout.popUp(safe).size
 			for _, show in STREAKS do
 				local parts = KnockoutLayout.popUpParts(show.kind, size, show.streak)
-				for _, name in { "Burst", "Slab", "Words", "Tag", "Name" } do
+				for _, name in { "Burst", "Slab", "Words", "Tag", "Name", "Number" } do
 					if not parts[name] then
 						continue
 					end
 					for _, corner in corners(parts[name], size, KnockoutLayout.tilt(show.kind, size, show.streak)) do
-						-- A burst's and a slab's own corners are empty: their points stop short of them.
-						local ok = corner.X >= -3
-							and corner.Y >= -3
-							and corner.X <= size.X + 3
-							and corner.Y <= size.Y + 3
+						-- The corners of a burst's box are empty: its points stop short of them.
+						local free = (if name == "Burst" then 3 else 1) * KnockoutLayout.streakScale(size)
+						local out = math.max(-corner.X, -corner.Y, corner.X - size.X, corner.Y - size.Y)
+						local ok = out <= free
 						expect(`{show.kind} {show.streak} {name} {size} {ok}`).toBe(
 							`{show.kind} {show.streak} {name} {size} true`
 						)

@@ -13,7 +13,13 @@ KnockoutRules.DOUBLE_WINDOW = 3 -- s between your two knockouts for a double
 KnockoutRules.CARD_SECONDS = 2.5 -- how long the card stays up
 KnockoutRules.POP_UP_SECONDS = 0.97 -- a pop-up's slam and hold, before it leaves
 
-local WORDS = table.freeze({ Bonk = "BONKED!", Head = "HEAD BONK!", Double = "DOUBLE BONK!" })
+local WORDS = table.freeze({
+	Bonk = "BONKED!",
+	Head = "HEAD BONK!",
+	Double = "DOUBLE BONK!",
+	Streak = "IN A ROW!",
+	Heads = "HEAD BONKS",
+})
 
 export type Show = {
 	kind: "Bonk" | "Head" | "Double" | "Streak" | "Heads" | "Card", -- Heads: headshots in a row (#315)
@@ -84,15 +90,16 @@ function KnockoutRules.knockout(state: State, payload: any, me: number, now: num
 	}
 end
 
--- The words over it. The storm and a fall off the map send the same payload, so the card names neither.
-function KnockoutRules.words(show: Show): string
+-- The words on it, and the small line under them (a streak's; the number itself is on the burst, except a double's).
+-- The storm and a fall off the map send the same payload, so the card names neither.
+function KnockoutRules.words(show: Show): (string, string?)
 	if show.kind == "Card" then
 		return if #show.who > 0 or show.weaponId then "BONKED BY" else "KNOCKED OUT!"
 	end
-	if show.kind == "Streak" then
-		return `{show.streak} IN A ROW!`
-	elseif show.kind == "Heads" then
-		return `{show.streak} HEAD BONKS IN A ROW!`
+	if show.kind == "Heads" then
+		return WORDS.Heads, WORDS.Streak
+	elseif show.kind == "Double" and show.streak then
+		return WORDS.Double, `{show.streak} {WORDS.Streak}`
 	end
 	return WORDS[show.kind]
 end

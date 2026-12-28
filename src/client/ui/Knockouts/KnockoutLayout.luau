@@ -8,10 +8,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local SpectateRules = require(script.Parent.Parent.Parent.Camera.SpectateRules)
 local TouchLayout = require(script.Parent.Parent.Parent.Input.TouchLayout)
-local CalloutRules = require(script.Parent.Parent.Callouts.CalloutRules)
 local CardBarModel = require(script.Parent.Parent.CardBar.CardBarModel)
 local DraftModel = require(script.Parent.Parent.Draft.DraftModel)
 local HudModel = require(script.Parent.Parent.HudModel)
+local KillFeedModel = require(script.Parent.Parent.KillFeed.KillFeedModel)
 
 local KnockoutLayout = {}
 
@@ -19,8 +19,6 @@ export type Box = { position: Vector2, size: Vector2 } -- px, from the safe area
 export type Parts = { [string]: Box } -- px, from the top left of the pop-up's or card's own box
 
 local GAP = 4
-local STICK_RIGHT = 103 -- px from the safe edge: the ring of Roblox's DynamicThumbstick at rest on a phone
-local STRIP_HEIGHT = 92 -- design px, WeaponBar.SIZE.Y (that module builds instances, so it isn't required here)
 local POP_UP = Vector2.new(320, 150) -- design px where there is room
 local SHARE = table.freeze({ Bonk = 0.76, Head = 0.86, Double = 1 }) -- of the box, where there is room
 local FULL_HEIGHT = 48 -- px: a pop-up is never drawn lower than this, so on a phone all three are the same size
@@ -32,6 +30,79 @@ local CARD_SHAPE = 3.4 -- its width over its height
 local LEAN = 4 -- degrees: the card
 local POP_UP_LEAN = 6
 local LEAN_FROM = 120 -- px: a lower box stays level, its corners would lean out over the crosshair's side or the timer
+
+-- The streaks (#315), as drawn for the smallest phone: px from the middle of the burst. `reach`: how far the leaning
+-- whole goes to the left, up, right and down. A part: its middle, width and height; `words` and `line`: text heights.
+type Look = {
+	lean: number,
+	reach: { number },
+	parts: { [string]: { number } },
+	words: number,
+	line: number?,
+}
+local PLACE = Vector2.new(174, 59) -- the pop-up's box there
+local LOOKS: { [string]: Look } = {
+	Two = {
+		lean = 3,
+		reach = { 22.5, 19, 109, 19 },
+		words = 19,
+		parts = { Burst = { 0, 0, 43, 37.5 }, Slab = { 62.5, 1, 95, 23 }, Number = { 0.5, -0.5, 43, 33 } },
+	},
+	Three = {
+		lean = 5,
+		reach = { 45, 24.5, 121, 24 },
+		words = 21,
+		parts = {
+			Speed = { -31.5, 8.5, 28, 13 },
+			Burst = { 0, 0, 55, 48 },
+			Slab = { 70.5, 3, 103.5, 26 },
+			Number = { 0.5, -0.5, 55, 43 },
+			Star = { -22, -17, 13, 12 },
+		},
+	},
+	Five = {
+		lean = 6,
+		reach = { 43.5, 31, 129, 27 },
+		words = 22,
+		parts = {
+			Points = { 21.5, 1, 125, 64 },
+			Burst = { 0, 0, 61, 53 },
+			Slab = { 75, 4, 110.5, 27 },
+			Number = { 0.5, -0.5, 56, 51 },
+			Star = { 102, -14.5, 14, 13 },
+			Sparkle = { -33, 1, 8, 9.5 },
+			Sparkle2 = { 108, 20, 9, 10.5 },
+		},
+	},
+	Heads = {
+		lean = 3.5,
+		reach = { 26.5, 28.5, 134.5, 26.5 },
+		words = 18,
+		line = 17,
+		parts = {
+			Cross = { 0, 0, 51, 51 },
+			Burst = { 0, 0, 45, 39 },
+			Slab = { 77, -9, 118, 23 },
+			Tag = { 67.5, 12, 90, 20 },
+			Number = { 0.5, -0.5, 45, 30 },
+		},
+	},
+	Double = {
+		lean = 3.5,
+		reach = { 30.5, 29, 143, 22.5 },
+		words = 17,
+		line = 17,
+		parts = {
+			Burst = { 0, 0, 52, 45 },
+			Face1 = { -8, 3, 35, 35 },
+			Face2 = { 9, -9, 35, 35 },
+			Slab = { 80, -9, 128.5, 23 },
+			Tag = { 72, 12, 102, 20 },
+			Star = { -23, -18, 12, 11 },
+		},
+	},
+}
+local STREAK_MOST = 1.06 -- how far one may slam past its size
 
 KnockoutLayout.LETTER = 0.53 -- a FredokaOne letter's width over the text size: 0.52 in capitals
 local WIDE = 1.9 -- letters: how much an M, a W or a Chinese, Japanese or Korean character takes
@@ -45,26 +116,20 @@ local function box(left: number, top: number, right: number, bottom: number): Bo
 	}
 end
 
--- On a phone: under the hand, above the weapon strip, between the move stick and the crosshair. Anywhere else: above
--- the hand in the bottom left.
--- With `hands` on (#109) a phone's hand hangs lower, with the shield and streak icons under it, so the pop-up goes
--- between the round timer and the thumb buttons, over the kill feed for its moment.
--- `crosshair` is its x in the safe area: where the camera looks, not the middle when a notch takes one side (#259).
-function KnockoutLayout.popUp(safe: Vector2, crosshair: number, hands: boolean?): Box
+-- On a phone: between the round timer and the thumb buttons, under the kill feed's newest line, with a hand of cards or
+-- without one (#109, #315). Anywhere else: above the hand in the bottom left.
+function KnockoutLayout.popUp(safe: Vector2): Box
 	local scale = HudModel.scale(safe)
-	if safe.Y < DraftModel.HAND_MIN_HEIGHT and hands then
-		local top = TouchLayout.highest(TouchLayout.compute(safe, { left = 0, top = 0, right = 0, bottom = 0 }))
+	if safe.Y < DraftModel.HAND_MIN_HEIGHT then
+		local thumb = TouchLayout.highest(TouchLayout.compute(safe, { left = 0, top = 0, right = 0, bottom = 0 }))
 		local left = (safe.X + HudModel.Sizes.Pill.X * scale) / 2 + 2 * GAP
-		local floor = top.center.Y - top.size / 2 - GAP
-		local width = math.min(POP_UP.X * scale, safe.X - left - GAP)
-		local height = math.min(floor - GAP, POP_UP.Y * scale)
-		return box(left, floor - height, left + width, floor)
-	elseif safe.Y < DraftModel.HAND_MIN_HEIGHT then
+		local floor = thumb.center.Y - thumb.size / 2 - GAP
+		local top = KillFeedModel.layout(safe).top + KillFeedModel.LINE_HEIGHT + GAP
 		return box(
-			STICK_RIGHT + 2 * GAP,
-			safe.Y / 2 + GAP,
-			crosshair - CalloutRules.CROSSHAIR_CLEAR,
-			safe.Y - (HudModel.Sizes.Margin + STRIP_HEIGHT) * scale - GAP
+			left,
+			math.max(top, floor - POP_UP.Y * scale),
+			math.min(left + POP_UP.X * scale, safe.X - GAP),
+			floor
 		)
 	end
 	local _, _, hand = CardBarModel.layout(1, 1, safe)
@@ -99,9 +164,64 @@ local function inset(plate: Box, side: number?): Box
 	return { position = plate.position + edge, size = (plate.size - 2 * edge):Max(Vector2.zero) }
 end
 
+local function lookOf(kind: string, streak: number?): Look?
+	if streak == nil then
+		return nil
+	elseif kind == "Streak" then
+		return if streak >= 5 then LOOKS.Five elseif streak >= 3 then LOOKS.Three else LOOKS.Two
+	end
+	return LOOKS[kind]
+end
+
+-- How much bigger a streak is in a box of `size` than on the smallest phone.
+function KnockoutLayout.streakScale(size: Vector2): number
+	return math.min(size.X / PLACE.X, size.Y / PLACE.Y)
+end
+
+-- A streak in the bottom left corner of its box. The whole leans round the middle of the box, so the burst's middle goes
+-- where that lean brings it to its place.
+local function streakParts(look: Look, size: Vector2): Parts
+	local scale, lean = KnockoutLayout.streakScale(size), math.rad(look.lean)
+	local place = Vector2.new(look.reach[1] * scale, size.Y - look.reach[4] * scale) - size / 2
+	local middle = size / 2
+		+ Vector2.new(
+			place.X * math.cos(lean) - place.Y * math.sin(lean),
+			place.X * math.sin(lean) + place.Y * math.cos(lean)
+		)
+	local function at(x: number, y: number, width: number, height: number): Box
+		local own = Vector2.new(width, height) * scale
+		return { position = middle + Vector2.new(x, y) * scale - own / 2, size = own }
+	end
+	local parts: Parts = {}
+	for name, one in look.parts do
+		parts[name] = at(one[1], one[2], one[3], one[4])
+	end
+	local slab, tag = look.parts.Slab, look.parts.Tag
+	parts.Words = at(slab[1], slab[2], slab[3], look.words)
+	if tag and look.line then
+		parts.Name = at(tag[1], tag[2], tag[3], look.line)
+	end
+	return parts
+end
+
+-- How big a streak may get while it slams in: one that fills its box never goes past it. Nil for the other pop-ups.
+function KnockoutLayout.most(kind: string, size: Vector2, streak: number?): number?
+	local look = lookOf(kind, streak)
+	if look == nil then
+		return nil
+	end
+	local reach, scale = look.reach, KnockoutLayout.streakScale(size)
+	local room = math.min(size.X / (reach[1] + reach[3]), size.Y / (reach[2] + reach[4])) / scale
+	return math.clamp(room, 1, STREAK_MOST)
+end
+
 -- The pop-up in a box of `size`: a burst behind the face, the words on a dark slab, the name on a tag under it. A
--- double has two faces and no name.
-function KnockoutLayout.popUpParts(kind: string, size: Vector2): Parts
+-- double has two faces and no name. A streak has its number on the burst instead of a face.
+function KnockoutLayout.popUpParts(kind: string, size: Vector2, streak: number?): Parts
+	local look = lookOf(kind, streak)
+	if look then
+		return streakParts(look, size)
+	end
 	local height = size.Y * math.max(SHARE[kind] or 1, math.min(1, FULL_HEIGHT / size.Y))
 	local width = math.min(size.X, height * 2.9)
 	local origin = Vector2.new(0, size.Y - height)
@@ -207,7 +327,11 @@ function KnockoutLayout.cardParts(size: Vector2): Parts
 end
 
 -- Degrees the whole thing leans, round its box's centre.
-function KnockoutLayout.tilt(kind: string, size: Vector2): number
+function KnockoutLayout.tilt(kind: string, size: Vector2, streak: number?): number
+	local look = lookOf(kind, streak)
+	if look then
+		return -look.lean
+	end
 	return if size.Y < LEAN_FROM then 0 elseif kind == "Card" then -LEAN else -POP_UP_LEAN
 end
 

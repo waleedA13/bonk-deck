@@ -90,6 +90,14 @@ describe("KnockoutMotion, a streak (#315)", function()
 			expect(KnockoutMotion.piece("Number", t).scale).toBeCloseTo(1, 5)
 		end
 	end)
+
+	it("bumps a number that counts on, and never makes it smaller: every shot can add one", function()
+		expect(KnockoutMotion.piece("Count", 0).scale).toBeGreaterThan(1.2)
+		for t = 0, HOLD, 0.01 do
+			expect(KnockoutMotion.piece("Count", t).scale).toBeGreaterThanOrEqual(1)
+		end
+		expect(KnockoutMotion.piece("Count", 0.16).scale).toBeCloseTo(1, 5)
+	end)
 end)
 
 describe("KnockoutMotion.whole", function()

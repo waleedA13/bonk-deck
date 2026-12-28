@@ -12,6 +12,7 @@ local Workspace = game:GetService("Workspace")
 local Types = require(ReplicatedStorage.Shared.Types)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local Fighters = require(script.Parent.Parent.Parent.Fighters)
+local Knockouts = require(script.Parent.Parent.Knockouts.Knockouts)
 local UiKit = require(script.Parent.Parent.UiKit)
 local WeaponPicture = require(script.Parent.Parent.WeaponPicture)
 local KillFeedModel = require(script.Parent.KillFeedModel)
@@ -21,6 +22,7 @@ local KillFeed = {}
 local Colors = UiStyle.Colors
 local LINE_HEIGHT = KillFeedModel.LINE_HEIGHT
 local ICON = 34 -- px wide
+local PADDING, GAP = 10, 6 -- px in a line: at its ends and between its pieces
 local ICON_COLORS = table.freeze({
 	ChickenBlaster = UiStyle.World.RubberYellow,
 	NoodleSniper = UiStyle.World.BerryMilk,
@@ -144,6 +146,64 @@ function KillFeed.icon(parent: Instance, kind: string)
 	holder.Parent = parent
 end
 
+-- How many knockouts in a row (#315): the pop-up's burst with the number, over the line's left end. From 5 it has a
+-- badge of its own.
+local function tag(pill: Frame, streak: number)
+	local spot = Instance.new("Frame") -- takes no room in the row
+	spot.Name = "Tag"
+	spot.BackgroundTransparency = 1
+	spot.Size = UDim2.new()
+	spot.Parent = pill
+	local size, five = KillFeedModel.TAG, Knockouts.Images.Five
+	local burst = Instance.new("ImageLabel")
+	burst.Name = "Burst"
+	burst.BackgroundTransparency = 1
+	burst.Image = if streak >= 5 and five ~= "" then five else Knockouts.Images.Bonk
+	burst.ScaleType = Enum.ScaleType.Fit
+	burst.AnchorPoint = Vector2.new(0, 0.5)
+	burst.Position = UDim2.fromOffset(-(PADDING + KillFeedModel.TAG_ROOM - GAP) - KillFeedModel.TAG_OUT, 0)
+	burst.Size = UDim2.fromOffset(size.X, size.Y)
+	burst.Parent = spot
+	local number = UiKit.number("Streak", burst, 24)
+	number.Size = UDim2.fromScale(1, 1)
+	number.Rotation = -6
+	number.Text = tostring(streak)
+	number.TextColor3 = Colors.Action
+end
+
+-- One line: "attacker [weapon] victim", with the tag of a streak on its left end.
+function KillFeed.line(parent: Instance, line: KillFeedModel.Line, layout: KillFeedModel.Layout, name: Namer): Frame
+	local pill = UiKit.panel("Line", parent)
+	pill.AutomaticSize = Enum.AutomaticSize.X
+	pill.Size = UDim2.fromOffset(0, LINE_HEIGHT)
+	if line.mine then
+		stroke(pill, Colors.Action, 2.5)
+	end
+	local streak = line.streak
+	local pad = Instance.new("UIPadding")
+	-- The tag takes no room, but the row leaves a gap after it.
+	pad.PaddingLeft = UDim.new(0, PADDING + (if streak then KillFeedModel.TAG_ROOM - GAP else 0))
+	pad.PaddingRight = UDim.new(0, PADDING)
+	pad.Parent = pill
+	local row = Instance.new("UIListLayout")
+	row.FillDirection = Enum.FillDirection.Horizontal
+	row.VerticalAlignment = Enum.VerticalAlignment.Center
+	row.Padding = UDim.new(0, GAP)
+	row.SortOrder = Enum.SortOrder.LayoutOrder
+	row.Parent = pill
+	if streak then
+		tag(pill, streak)
+	end
+	local victim, attacker = KillFeedModel.names(line, name)
+	local width = KillFeedModel.nameWidth(layout, streak ~= nil)
+	if attacker then
+		nameLabel(pill, attacker, 1, Enum.TextXAlignment.Right, width)
+	end
+	KillFeed.icon(pill, line.icon)
+	nameLabel(pill, victim, 3, Enum.TextXAlignment.Left, width)
+	return pill
+end
+
 local function redraw(s: State)
 	for _, child in s.list:GetChildren() do
 		if child:IsA("GuiObject") then
@@ -154,29 +214,7 @@ local function redraw(s: State)
 		if i > s.layout.lines then
 			break -- no room for the older ones on this screen
 		end
-		local pill = UiKit.panel(`Line{i}`, s.list)
-		pill.LayoutOrder = i
-		pill.AutomaticSize = Enum.AutomaticSize.X
-		pill.Size = UDim2.fromOffset(0, LINE_HEIGHT)
-		if line.mine then
-			stroke(pill, Colors.Action, 2.5)
-		end
-		local pad = Instance.new("UIPadding")
-		pad.PaddingLeft = UDim.new(0, 10)
-		pad.PaddingRight = UDim.new(0, 10)
-		pad.Parent = pill
-		local row = Instance.new("UIListLayout")
-		row.FillDirection = Enum.FillDirection.Horizontal
-		row.VerticalAlignment = Enum.VerticalAlignment.Center
-		row.Padding = UDim.new(0, 6)
-		row.SortOrder = Enum.SortOrder.LayoutOrder
-		row.Parent = pill
-		local victim, attacker = KillFeedModel.names(line, s.name)
-		if attacker then
-			nameLabel(pill, attacker, 1, Enum.TextXAlignment.Right, s.layout.nameWidth)
-		end
-		KillFeed.icon(pill, line.icon)
-		nameLabel(pill, victim, 3, Enum.TextXAlignment.Left, s.layout.nameWidth)
+		KillFeed.line(s.list, line, s.layout, s.name).LayoutOrder = i
 	end
 end
 
