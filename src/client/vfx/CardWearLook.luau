@@ -314,7 +314,7 @@ local ROOM: Curve = { { 0, 1 }, { 0.1, WRAP_KEEPS } } -- makes room as Thicc Ski
 -- And all of them this far outwards, since the edge of the view stretches the outer ones. The left arm turns further as
 -- it goes back under the gun (ViewmodelCard.ONTO), which would hide its sixth bubble.
 local OUTWARDS = 8
-local UNDER_GUN: Curve = { { 0.19, OUTWARDS }, { 0.31, 18 } }
+local UNDER_GUN: Curve = { { 0.37, OUTWARDS }, { 0.49, 18 } }
 -- On the vest, front and back alike, since others mostly see a player's back: right and up, in half chests
 local STUDS = { { -0.66, 0.16 }, { 0.66, -0.48 }, { 0, 0.16 }, { -0.66, -0.48 }, { 0.66, 0.16 }, { 0, -0.48 } }
 

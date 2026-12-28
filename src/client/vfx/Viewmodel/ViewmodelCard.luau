@@ -178,9 +178,10 @@ function ViewmodelCard.slams(cardId: string?): boolean
 end
 
 -- The cards that go on yourself. The hand slaps the card on below the bottom edge (`slap`), the arm comes up with what
--- it left there (`grows`, up by `shown`), and goes back to the gun from `leaves` to `back`: seconds after TIMES.activate.
+-- it left there (`grows`, up by `shown`), and goes back to the gun from `leaves`, a tenth of a second after its last
+-- bubbles are full, to `back`: seconds after TIMES.activate.
 ViewmodelCard.ON_BODY = table.freeze({ BubbleWrapArmor = true, ThiccSkin = true }) :: { [string]: boolean }
-ViewmodelCard.ONTO = table.freeze({ slap = 0.12, grows = 0.18, shown = 0.25, leaves = 0.37, back = 0.49 })
+ViewmodelCard.ONTO = table.freeze({ slap = 0.12, grows = 0.18, shown = 0.25, leaves = 0.55, back = 0.67 })
 local ONTO = ViewmodelCard.ONTO
 
 -- When `cardId`'s move leaves the hold, in seconds after TIMES.activate. A thrown card's never does.

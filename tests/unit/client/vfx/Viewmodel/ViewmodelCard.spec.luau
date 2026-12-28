@@ -164,6 +164,8 @@ describe("ViewmodelCard per-card moves", function()
 	it("starts every move at rest inside the activation window, and ends every gun move at rest", function()
 		for _, id in CARD_IDS do
 			local move = ViewmodelCard.move(id)
+			-- A card for yourself carries the hand all the way back to the gun, any other lets go at `release`.
+			local ends = if ViewmodelCard.ON_BODY[id] then T.done else T.release
 			for _, keys in { move.hand, move.gun } do
 				expect(keys[1].t).toBe(0)
 				local first = ViewmodelMath.sample(keys, 0, ViewmodelMath.newPose())
@@ -171,7 +173,7 @@ describe("ViewmodelCard per-card moves", function()
 					first.roll -= 8 -- its keys are the whole pose, from the hold on
 				end
 				atRest(first)
-				expect(keys[#keys].t).toBeLessThan(T.release - T.activate + 1e-6)
+				expect(keys[#keys].t).toBeLessThan(ends - T.activate + 1e-6)
 			end
 			atRest(ViewmodelMath.sample(move.gun, move.gun[#move.gun].t, ViewmodelMath.newPose()))
 		end

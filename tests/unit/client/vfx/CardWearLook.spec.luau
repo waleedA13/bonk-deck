@@ -480,6 +480,18 @@ describe("CardWearLook", function()
 		end
 	end)
 
+	it("shows all six bubbles full for a moment before the hand goes back to the gun", function()
+		for frame = 0, 6 do
+			local t = ViewmodelCard.ONTO.leaves - ViewmodelCard.ONTO.grows - frame / 60
+			local size = one("BubbleWrapArmor", "WrapSleeve", { own = true, t = t }).sx
+			for _, piece in CardWearLook.pieces("BubbleWrapArmor", state({ own = true, t = t })) do
+				if piece.name == "WrapDome" then
+					expect(math.abs(piece.sx / size - 1)).toBeLessThan(0.03)
+				end
+			end
+		end
+	end)
+
 	it("turns your bubbles outwards, further on the arm under the gun, which would hide one", function()
 		local function turned(arm: string, t: number, calm: boolean?): number
 			local sum = 0
