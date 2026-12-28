@@ -1,8 +1,8 @@
 --!strict
 -- Shared constants used by both server and client. Frozen: nothing changes them at runtime.
 -- Round timing and draft rules come from the plan (vault Ideas/Bonk Deck Merged Plan.md, "Match format").
--- Timings the plan doesn't give (intermission, match end screen) and the storm's size and damage were added by #13:
--- those are PLACEHOLDERS for the first playtest and the balance pass (#26), not design.
+-- The numbers marked PLACEHOLDER (some timings, the storm's size and damage; added by #13 and later) are not design:
+-- they wait for the first playtest and the balance pass (#26).
 -- Spec: tests/unit/shared/Config.spec.luau
 
 -- #105: matches play from hands instead of the draft. Stays false until the hands playtest (#108).
@@ -16,8 +16,11 @@ local Config = table.freeze({
 		RoundSeconds = 60, -- a round lasts up to this long; last player standing wins it
 		StormStartSeconds = 35, -- seconds into the round when the Brainrot Storm starts shrinking
 		BotsOnlySeconds = 10, -- PLACEHOLDER (#332): once no player is standing, the round skips to its last this many seconds
-		IntermissionSeconds = 15, -- PLACEHOLDER (#13): the lobby countdown before round 1, once enough players are in
-		MatchEndSeconds = 10, -- PLACEHOLDER (#13): the match end screen before the next intermission (#25 draws it)
+		-- the lobby countdown before round 1, once enough players are in (waleedA13, 2026-12-26; 15 before)
+		IntermissionSeconds = 10,
+		-- #25: the awards, which open the match end. The map vote follows with its own MapVote.Seconds; with no vote the
+		-- match end is over with them. The awards screen counts back from their end by the same 6 (AwardRules.SHOW_SECONDS).
+		AwardsSeconds = 6,
 		IntermissionRespawnSeconds = 3, -- PLACEHOLDER (#13): respawn delay when knocked out outside a round
 	}),
 
@@ -237,9 +240,10 @@ local Config = table.freeze({
 		FreezeSeconds = 0.75, -- feet frozen: 4 Chicken Blaster hits (80 HP), where 1 s would be 5 (a knockout)
 	}),
 
-	-- The vote for the next map (#128). It opens with the match end screen and closes when it ends
-	-- (Round.MatchEndSeconds); the winner loads at the start of the Intermission.
+	-- The vote for the next map (#128). It opens when the awards end (Round.AwardsSeconds) and closes with the match
+	-- end; the winner loads at the start of the Intermission.
 	MapVote = table.freeze({
+		Seconds = 10, -- PLACEHOLDER (#13, #25): long enough to read two cards and tap
 		RequestsPerSecond = 4, -- MapVote rate limit; a player changing their mind taps at most about twice a second
 		TallyEverySeconds = 0.25, -- MapVoteTally goes to everyone at most this often; changes in between are batched
 	}),

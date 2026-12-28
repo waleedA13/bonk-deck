@@ -137,7 +137,7 @@ local function showCaption(event: string, text: string)
 	-- Same fit as the HUD (HudModel.scale), so on a phone the sticker shrinks with the round pill and stays clear of
 	-- the crosshair (Studio phone check: unscaled, it covered the hitmarker).
 	local screen = frame.Parent :: ScreenGui
-	screen.DisplayOrder = CalloutRules.layer(event)
+	screen.DisplayOrder = CalloutRules.LAYER
 	local fit = HudModel.scale(screen.AbsoluteSize)
 	local crosshair = math.huge
 	local camera = Workspace.CurrentCamera

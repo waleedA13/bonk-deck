@@ -219,7 +219,17 @@ describe("HitFeel.plan headshots", function()
 		expect(mine.number).toBe("30")
 		expect(watched.number).toBe(nil)
 		expect(missing.number).toBe(nil)
-		expect(body.number).toBe(nil)
+		expect(body.number).toBe(nil) -- a map piece's hit has no damage
+	end)
+
+	-- #311
+	it("shows a body hit's damage too, to the shooter only", function()
+		local payload = hit(ME, THEM, "ChickenBlaster")
+		payload.damage = 20
+		expect(HitFeel.plan(payload, ME, HitFeel.newBudget(), 0, false).number).toBe("20")
+		expect(HitFeel.plan(payload, ME, HitFeel.newBudget(), 0, true).number).toBe("20") -- Reduced Motion keeps it
+		expect(HitFeel.plan(payload, THEM, HitFeel.newBudget(), 0, false).number).toBeNil()
+		expect(HitFeel.plan(payload, 3, HitFeel.newBudget(), 0, false).number).toBeNil()
 	end)
 
 	it("adds the headshot sting for everyone who hears the hit, even under Reduced Motion", function()

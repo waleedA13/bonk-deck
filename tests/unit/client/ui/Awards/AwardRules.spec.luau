@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local Config = require(ReplicatedStorage.Shared.Config)
 local AwardRules = require(StarterPlayer.StarterPlayerScripts.Client.ui.Awards.AwardRules)
 
 local describe = JestGlobals.describe
@@ -242,6 +243,27 @@ describe("AwardRules.xpFraction", function()
 	end)
 end)
 
+describe("AwardRules.brainCells", function()
+	it("counts the streak bonus into the match's Brain Cells, as the server paid it", function()
+		local reward: AwardRules.Reward = {
+			xp = 100,
+			brainCells = 50,
+			won = true,
+			levelsGained = 0,
+			level = 4,
+			levelXp = 170,
+			xpToNext = 200,
+			brainCellsTotal = 410,
+			packsGained = 0,
+		}
+		expect(AwardRules.brainCells(reward)).toBe(50) -- a reward written without the field
+		reward.streakBonus = 0
+		expect(AwardRules.brainCells(reward)).toBe(50)
+		reward.streakBonus = 10
+		expect(AwardRules.brainCells(reward)).toBe(60)
+	end)
+end)
+
 describe("AwardRules.nameOf", function()
 	it("is YOU for the local player only", function()
 		expect(AwardRules.nameOf(line(7), 7)).toBe("YOU")
@@ -258,6 +280,10 @@ end)
 describe("AwardRules.isLate", function()
 	local START = 1000
 	local ENDS = START + AwardRules.SHOW_SECONDS
+
+	it("counts back from the end by the time the server gives the awards", function()
+		expect(AwardRules.SHOW_SECONDS).toBe(Config.Round.AwardsSeconds)
+	end)
 
 	it("gives the reveal to everyone who is there when the awards start, slow connections too", function()
 		expect(AwardRules.isLate(START, ENDS)).toBe(false)

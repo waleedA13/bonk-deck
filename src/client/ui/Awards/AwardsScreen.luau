@@ -945,7 +945,8 @@ local function drawRewards(scene: Scene, bar: Frame, reward: AwardRules.Reward?)
 	local brainHome = UDim2.fromScale(brainAt + 0.04, 0.5)
 	brain.Position, brain.Size = brainHome, UDim2.fromScale(0.08, 0.6)
 	local brainSize = scaleOf(brain)
-	if reward.brainCells > 0 and not scene.still then
+	local earned = AwardRules.brainCells(reward)
+	if earned > 0 and not scene.still then
 		for i = 0, BRAINS - 1 do -- fly into the counter, low enough to stay off the cards
 			local one = picture("Flying", strip, AwardsScreen.Parts.Brain, Enum.ScaleType.Fit)
 			one.AnchorPoint = CENTRE
@@ -1024,7 +1025,7 @@ local function drawRewards(scene: Scene, bar: Frame, reward: AwardRules.Reward?)
 			then `Lv {reward.level}`
 			elseif t < AwardsMotion.LEVEL then `Lv {reward.level - reward.levelsGained}`
 			else `Lv {reward.level}!`
-		brainCells.Text = `+{AwardsMotion.count(t, AwardsMotion.BRAIN, reward.brainCells)}`
+		brainCells.Text = `+{AwardsMotion.count(t, AwardsMotion.BRAIN, earned)}`
 	end)
 end
 
@@ -1177,7 +1178,7 @@ function AwardsScreen._draw(self: AwardsScreen)
 		own = own,
 		xp = if reward then reward.xp else 0,
 		levels = if reward then reward.levelsGained else 0,
-		brainCells = if reward then reward.brainCells else 0,
+		brainCells = if reward then AwardRules.brainCells(reward) else 0,
 		packs = if reward then reward.packsGained else 0,
 		still = self.reducedMotion,
 	})

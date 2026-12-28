@@ -47,6 +47,7 @@ type Slot = {
 	scale: UIScale,
 	card: Frame,
 	name: string,
+	effect: string,
 	shade: Frame,
 	home: UDim2,
 	pressedAt: number?, -- os.clock() when a finger or the mouse last went down on it
@@ -205,8 +206,8 @@ local function slice(label: ImageLabel, on: boolean, partName: string, keep: Vec
 end
 
 -- Put a full card's parts where DraftModel.face wants them for a card of `size` px.
-function DraftScreen.arrange(card: Frame, name: string, size: Vector2)
-	local face = DraftModel.face(name, size)
+function DraftScreen.arrange(card: Frame, name: string, size: Vector2, fit: DraftModel.Fit?)
+	local face = DraftModel.face(name, size, fit)
 	local aspect = size.X / size.Y
 	local function find(child: string): any
 		return card:FindFirstChild(child)
@@ -376,11 +377,17 @@ function DraftScreen.layout(screen: Screen)
 	screen.row.Size = UDim2.fromOffset(rowWidth, size.Y)
 	screen.hand.Visible = showHand
 	DraftScreen.layoutHand(screen)
+	-- every card dealt, picked or not: the split must not move while the row is up
+	local effects = {}
+	for _, slot in screen.slots do
+		table.insert(effects, slot.effect)
+	end
+	local fits = DraftModel.fitRow(effects, size)
 	for i, slot in screen.slots do
 		slot.home = UDim2.fromOffset((i - 1) * (size.X + gap), 0)
 		slot.button.Position = slot.home
 		slot.button.Size = UDim2.fromOffset(size.X, size.Y)
-		DraftScreen.arrange(slot.card, slot.name, size)
+		DraftScreen.arrange(slot.card, slot.name, size, fits[i])
 	end
 	-- Just over the row; on a short screen the chains run off the top, but the plate stays inside the safe area.
 	-- A phone centres it over the row, clear of the first card's badge.
@@ -496,8 +503,15 @@ function DraftScreen.show(screen: Screen, draft: DraftModel.Draft, owned: { [str
 		stamp.Rotation = -8
 		stamp.ZIndex = 7
 		stamp.Visible = false
-		local slot: Slot =
-			{ button = button, scale = scale, card = card, name = info.name, shade = shade, home = UDim2.new() }
+		local slot: Slot = {
+			button = button,
+			scale = scale,
+			card = card,
+			name = info.name,
+			effect = DraftModel.cardText(info),
+			shade = shade,
+			home = UDim2.new(),
+		}
 		table.insert(screen.slots, slot)
 		wireSlot(screen, slot, i)
 	end

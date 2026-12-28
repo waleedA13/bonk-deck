@@ -6,7 +6,7 @@
 -- In first person the shooter's own view never freezes: the stop holds the VICTIM's pose (HitStop), the shooter
 -- gets the hitmarker pop, and only the player who got hit feels a shake.
 -- Headshots (#115, `headshot = true` from #114's server): the shooter's marker turns orange-red, the shooter and onlookers
--- see hot sparks shoot up off the head (HeadshotFx), the shooter sees the damage number, the victim gets a small sparks
+-- see hot sparks shoot up off the head (HeadshotFx), the shooter sees a bigger, yellow damage number, the victim gets a small sparks
 -- badge on their own screen (never more shake), and everyone who hears the hit hears the headshot sting on top of the
 -- weapon's sound.
 -- Spec: tests/unit/client/vfx/HitFeel.spec.luau
@@ -136,7 +136,7 @@ export type Plan = {
 	headshot: boolean, -- the server judged it a headshot (#115)
 	sparks: boolean, -- off the victim's head: a headshot you landed or watched, never one you took
 	badge: boolean, -- the small sparks picture on your own screen: a headshot you took
-	number: string?, -- the damage text on the victim's head: your own headshots, when the server sent the damage
+	number: string?, -- the damage text beside the victim's head: your own hits, when the server sent the damage (#311)
 	sting: string?, -- SoundManifest name played over the hit sound on a headshot
 }
 
@@ -169,7 +169,7 @@ function HitFeel.plan(payload: any, localUserId: number, budget: Budget, now: nu
 		headshot = headshot,
 		sparks = headshot and not hurt,
 		badge = headshot and hurt,
-		number = if headshot and mine and not hurt then HitFeel.damageText(payload.damage) else nil,
+		number = if mine and not hurt then HitFeel.damageText(payload.damage) else nil,
 		sting = if headshot then HitFeel.HEADSHOT_STING else nil,
 	}
 end

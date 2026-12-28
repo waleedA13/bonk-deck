@@ -10,6 +10,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Types = require(ReplicatedStorage.Shared.Types)
 local ProjectileMath = require(ReplicatedStorage.Shared.Weapons.ProjectileMath)
 local CombatConfig = require(script.Parent.CombatConfig)
 
@@ -40,24 +41,18 @@ export type Target = {
 
 -- Casts the world from `from` along `displacement` with the shot's radius (the projectile's own size, so it can't slip
 -- past a wall edge its body would touch; 0: a thin ray). Returns where the projectile's centre is when it first touches a
--- wall, that wall's normal (a unit vector) and the point on the wall it touches, or nil. No point: a shot never turns
--- off that wall.
+-- wall, that wall's normal (a unit vector) and the point on the wall it touches, or nil. No point: a map's unseen
+-- barrier, where a shot leaves no mark and never turns off.
 export type Raycast = (from: Vector3, displacement: Vector3, radius: number) -> (Vector3?, Vector3?, Vector3?)
 
--- #206: one turn off a wall.
-export type Bounce = {
-	position: Vector3, -- where the shot's centre was when it turned, just in front of the wall
-	direction: Vector3, -- unit, where it flies next
-	mark: Vector3, -- the point on the wall it touched
-	normal: Vector3, -- the wall's, a unit vector
-}
+export type Bounce = Types.ShotBounce
 
 export type Result = {
 	kind: "Target" | "Wall" | "Expired",
 	targetId: number?,
 	position: Vector3, -- where the shot's centre was when it ended
 	normal: Vector3?, -- the wall's, only for "Wall"
-	mark: Vector3?, -- the point on the wall it touched, only for "Wall"
+	mark: Vector3?, -- the point on the wall it touched, only for "Wall"; nil for a map's unseen barrier
 	headshot: boolean?, -- #114: for a "Target" result, whether the shot's centre went through the head zone
 	bounces: { Bounce }?, -- #206: its turns, in order; nil for a shot that flew straight
 }
