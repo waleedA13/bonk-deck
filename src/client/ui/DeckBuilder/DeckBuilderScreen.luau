@@ -830,7 +830,12 @@ function DeckBuilderScreen.showPage(screen: Screen)
 	screen.pageLabel.Visible = pages > 1
 	screen.pageLabel.Text = `{screen.page}/{pages}`
 	for _, chip in screen.chips do
-		chip.edge.Color = if chip.tier == screen.tier then Colors.Text else Colors.Ink
+		local chosen = chip.tier == screen.tier
+		chip.edge.Color = if chosen then Colors.Text else Colors.Ink
+		chip.button.Size = if chosen then UDim2.fromScale(1.1, 1.1) else UDim2.fromScale(1, 1) -- like the page icons
+		if not chip.tier then
+			chip.button.BackgroundColor3 = if chosen then Colors.Action else UiStyle.Menu.Paint.White.face
+		end
 	end
 end
 
