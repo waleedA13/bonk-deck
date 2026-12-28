@@ -30,6 +30,7 @@ local play = (require(Client.sfx.Sfx) :: any).play
 local MapVoteArt = require(Client.ui.MapVote.MapVoteArt)
 local MapVoteController = require(Client.ui.MapVote.MapVoteController)
 local MapVoteModel = require(Client.ui.MapVote.MapVoteModel)
+local PacksController = require(Client.ui.Packs.PacksController)
 local VfxWarm = require(Client.vfx.VfxWarm)
 
 describe("MapVoteController", function()
@@ -114,6 +115,17 @@ describe("MapVoteController", function()
 		result("CafeteriaClash")
 		expect(play).never.toHaveBeenCalled()
 		expect(state.screen.gui.Enabled).toBe(false)
+	end)
+
+	it("plays no win sound behind an opening pack (#367)", function()
+		local covers = PacksController.coversMatch;
+		(PacksController :: any).coversMatch = function()
+			return true
+		end
+		result("CafeteriaClash");
+		(PacksController :: any).coversMatch = covers
+		expect(play).never.toHaveBeenCalled()
+		expect(state.screen.gui.Enabled).toBe(true)
 	end)
 
 	it("closes at once when neither card plays next", function()
