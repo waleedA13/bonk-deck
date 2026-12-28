@@ -278,6 +278,21 @@ function FxController.onCardPicked(payload: Types.CardPickedPayload)
 	playDue(payload.playerId) -- an auto-pick can arrive after the respawn
 end
 
+-- What is warmed as a mesh: the guns, their food, the launcher's jelly, and what a card leaves on you, which is over
+-- before a mesh drawn for the first time would show (#311).
+function FxController.shapes(): { Instance }
+	local shapes: { Instance } = {}
+	for _, name in { "Weapons", "CardModels" } do
+		local models = ReplicatedStorage:FindFirstChild(name)
+		if models then
+			for _, shape in models:GetDescendants() do
+				table.insert(shapes, shape)
+			end
+		end
+	end
+	return shapes
+end
+
 -- Yields for PlayerGui, so start() runs it on its own thread.
 local function prepare()
 	local mine = connections
@@ -288,8 +303,7 @@ local function prepare()
 	local images = CombatFx.Images
 	local jelly = LauncherFx.Images
 	local sprites = { images.Burst, images.Spark, images.HeadStar, images.Popcorn, jelly.Spark, jelly.Flash }
-	local models = ReplicatedStorage:FindFirstChild("Weapons") -- the guns, their food and the launcher's jelly
-	stopWarm = VfxWarm.start(playerGui, { HitFeedback.BADGE_IMAGE }, sprites, models and models:GetDescendants())
+	stopWarm = VfxWarm.start(playerGui, { HitFeedback.BADGE_IMAGE }, sprites, FxController.shapes())
 end
 
 local function clearHurt()
