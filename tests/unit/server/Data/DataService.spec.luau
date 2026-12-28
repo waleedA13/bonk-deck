@@ -500,15 +500,18 @@ describe("DataService visits over a Practice Range trip (#24)", function()
 		expect(s.profiles.Player_1.Data.visit).toEqual(savedAt(s.epoch.now))
 	end)
 
-	-- Seen in the local trip checks: the next server can ask for the save before this one notices that the player went.
-	it("puts it in too when the next server takes the session before the player is seen leaving", function()
-		local s = setup()
-		local player = fakePlayer(1)
-		s.service:playerAdded(player)
-		s.travelling[player] = VISIT
-		s.profiles.Player_1:finish("External")
-		expect(s.profiles.Player_1.Data.visit).toEqual(savedAt(s.epoch.now))
-	end)
+	-- "External" was seen in the local trip checks: the next server can ask for the save before this one notices that the
+	-- player went.
+	for _, reason in { "External", "Shutdown" } do
+		it(`puts it in too when the session ends before the player is seen leaving ({reason})`, function()
+			local s = setup()
+			local player = fakePlayer(1)
+			s.service:playerAdded(player)
+			s.travelling[player] = VISIT
+			s.profiles.Player_1:finish(reason)
+			expect(s.profiles.Player_1.Data.visit).toEqual(savedAt(s.epoch.now))
+		end)
+	end
 
 	it("saves no visit for a player who quits", function()
 		local s = setup()
@@ -533,6 +536,20 @@ describe("DataService visits over a Practice Range trip (#24)", function()
 		expect(s.profiles.Player_1.Data.visit).toBe(nil)
 		s.service:playerRemoving(player) -- quits here: nothing to go on with next time
 		expect(s.profiles.Player_1.Data.visit).toBe(nil)
+	end)
+
+	it("leaves the visit in the save for a player who goes before it has loaded", function()
+		local s = setup()
+		local player = fakePlayer(1)
+		local saved = ProfileSchema.template() :: any
+		saved.visit = savedAt(s.epoch.now)
+		s.saved.Player_1 = saved
+		s.onStart.fn = function()
+			s.left[player] = true
+		end
+		s.service:playerAdded(player)
+		expect(#s.loaded).toBe(0)
+		expect(s.profiles.Player_1.Data.visit).toEqual(savedAt(s.epoch.now))
 	end)
 
 	it("drops a visit older than any trip: that player quit on the way", function()
