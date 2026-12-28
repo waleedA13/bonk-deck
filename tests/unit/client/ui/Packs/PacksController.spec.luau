@@ -1,5 +1,6 @@
 --!strict
--- The machine's hum (#111): one sound that loops while the machine waits for a press, and only then.
+-- The machine's hum (#111): one sound that loops while the machine waits for a press, and only then. And the pack
+-- count, which the menu shows on its PACKS tray (#52).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -13,6 +14,30 @@ local afterAll = JestGlobals.afterAll
 local describe = JestGlobals.describe
 local it = JestGlobals.it
 local expect = JestGlobals.expect
+
+describe("the menu's PACKS button", function()
+	it("gets the pack count: what is known at once, then every change", function()
+		local seen: { number | string } = {}
+		PacksController.followCount(function(packs)
+			table.insert(seen, packs or "none")
+		end)
+		PacksController.onPackState({ packs = 2 })
+		PacksController.onPackState("nonsense")
+		expect(seen).toEqual({ "none", 2 } :: { any })
+		local late: number? = nil
+		PacksController.followCount(function(packs)
+			late = packs
+		end)
+		expect(late).toBe(2) -- a menu built after the count came
+	end)
+
+	it("does nothing before the screen is built", function()
+		expect(function()
+			PacksController.open()
+		end).never.toThrow()
+		expect(PacksController.isOpen()).toBe(false)
+	end)
+end)
 
 describe("the machine's hum", function()
 	afterAll(function()

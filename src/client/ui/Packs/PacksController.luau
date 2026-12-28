@@ -1,7 +1,7 @@
 --!strict
 -- Wires the pack screen (#111) to #107's remotes. Rules live in PacksModel (spec); PacksScreen draws; this file
 -- only connects:
---   PackState  -> the unopened pack count, on the machine and on the menu button
+--   PackState  -> the unopened pack count, on the machine and on the menu's PACKS tray
 --   VEND press -> OpenPack (no arguments); one request at a time, the server rate limits and judges it
 --   PackResult -> the reveal, or the refusal line
 
@@ -31,6 +31,8 @@ local send: () -> () = function() end
 local request = 0 -- counts presses, so a late timeout can't end a newer one
 local waiting = false
 local later: { { Types.PackCard } } = {} -- opened packs that answered too late to show at once
+local packs: number? = nil -- the server's last count; nil before the first one
+local followers: { (packs: number?) -> () } = {}
 local hum: AudioPlayer? = nil
 local humming = false
 
@@ -112,10 +114,20 @@ local function idle()
 	end
 end
 
+local function setPacks(count: number)
+	packs = count
+	if screen then
+		PacksScreen.setPacks(screen, count)
+	end
+	for _, changed in followers do
+		changed(count)
+	end
+end
+
 function PacksController.onPackState(payload: unknown)
-	local packs = PacksModel.packs(payload)
-	if screen and packs then
-		PacksScreen.setPacks(screen, packs)
+	local count = PacksModel.packs(payload)
+	if count then
+		setPacks(count)
 	end
 end
 
@@ -125,7 +137,7 @@ function PacksController.onPackResult(payload: unknown)
 		return
 	end
 	if result.packs then
-		PacksScreen.setPacks(screen, result.packs)
+		setPacks(result.packs)
 	end
 	local answer = PacksModel.answer(result.ok and #result.cards > 0, waiting, PacksScreen.ready(screen))
 	if answer == "Later" then
@@ -150,9 +162,18 @@ function PacksController.refocus()
 	end
 end
 
--- The menu's PACKS button, or nil before start(); the menu places and sizes it.
-function PacksController.menuButton(parent: Instance): TextButton?
-	return if screen then PacksScreen.menuButton(screen, parent) else nil
+-- Shows the pack screen over whatever is up; a gamepad goes back to `from` when it closes.
+function PacksController.open(from: GuiButton?)
+	if screen then
+		screen.from = from
+		PacksScreen.show(screen)
+	end
+end
+
+-- Tells `changed` how many packs wait, now and at every change; nil until the server has said.
+function PacksController.followCount(changed: (packs: number?) -> ())
+	table.insert(followers, changed)
+	changed(packs)
 end
 
 function PacksController.start()
