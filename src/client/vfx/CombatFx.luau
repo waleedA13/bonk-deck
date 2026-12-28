@@ -105,7 +105,7 @@ CombatFx.SOFT_SPRITE = "rbxasset://textures/particles/smoke_main.dds"
 -- The heavy hit's ring (#23) uses the engine's own shock-ring sprite until the drawn impact_ring is approved and uploaded.
 -- Uploaded texture ids (our own drawings, in the group). Empty: the built-in sprites below are used.
 CombatFx.Images = {
-	Splat = "", -- hit_splat_16.png, 4x4 flipbook: a white flash, a spiky splat, five wedges flying out, three slivers
+	Splat = "rbxassetid://86475513777331", -- hit_splat_16.png, 4x4 flipbook: a white flash, a spiky splat, five wedges flying out, three slivers
 	Ring = "", -- impact_ring.png
 	Burst = "rbxassetid://79375426061767", -- headshot_burst.png, our flat spiky shape
 	-- A VelocityParallel particle flies with its picture's right edge first (Studio, 2026-12-23; the docs don't say).
