@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local Analytics = require(ServerScriptService.Server.Data.Analytics)
 local CardBuild = require(ServerScriptService.Server.Cards.CardBuild)
 local Cards = require(ReplicatedStorage.Shared.Cards)
 local DataService = require(ServerScriptService.Server.Data.DataService)
@@ -123,7 +124,9 @@ type Setup = {
 	requests: { { key: string, cancel: () -> boolean } },
 	kicked: { [Player]: string },
 	left: { [Player]: boolean },
-	loaded: { { player: Player, isNew: boolean } },
+	loaded: { { player: Player, isNew: boolean, visit: Analytics.Visit? } },
+	travelling: { [Player]: Analytics.Visit }, -- players on their way to or from the Practice Range (#24)
+	epoch: { now: number }, -- os.time
 	earned: { { player: Player, amount: number, balance: number, source: string } },
 	activity: { [Player]: { shots: number, damage: number, streakKnockouts: number? } },
 	onStart: { fn: ((key: string) -> ())? },
@@ -139,6 +142,8 @@ local function setup(): Setup
 		kicked = {},
 		left = {},
 		loaded = {},
+		travelling = {},
+		epoch = { now = 1_800_000_000 },
 		earned = {},
 		activity = {},
 		onStart = {},
@@ -194,8 +199,14 @@ local function setup(): Setup
 			return s.clock.now
 		end,
 		rng = Random.new(SEED),
-		onLoaded = function(player: Player, isNew: boolean)
-			table.insert(s.loaded, { player = player, isNew = isNew })
+		onLoaded = function(player: Player, isNew: boolean, visit: Analytics.Visit?)
+			table.insert(s.loaded, { player = player, isNew = isNew, visit = visit })
+		end,
+		visitToCarry = function(player: Player)
+			return s.travelling[player]
+		end,
+		now = function()
+			return s.epoch.now
 		end,
 		onBrainCellsEarned = function(player: Player, amount: number, balance: number, source: string)
 			table.insert(s.earned, { player = player, amount = amount, balance = balance, source = source })
@@ -467,6 +478,72 @@ describe("DataService sessions", function()
 		s.profiles.Player_12:finish("Shutdown")
 		expect(s.kicked[player]).toBe(DataService.Messages.Shutdown)
 		expect(s.service:isLoaded(player)).toBe(false)
+	end)
+end)
+
+-- A Practice Range trip (#24) goes on in another server, and the save is all the two share: the last save of the old
+-- server holds what the visit counted so far, and the next server takes it out.
+describe("DataService visits over a Practice Range trip (#24)", function()
+	local VISIT: Analytics.Visit = { matches = 2, steps = { "Joined", "PressedPlay" }, events = { "FirstKnockout" } }
+
+	local function savedAt(at: number): any
+		return { at = at, matches = 2, steps = { "Joined", "PressedPlay" }, events = { "FirstKnockout" } }
+	end
+
+	it("puts the visit and the time into the last save of a player who leaves on a trip", function()
+		local s = setup()
+		local player = fakePlayer(1)
+		s.service:playerAdded(player)
+		s.travelling[player] = VISIT
+		s.service:playerRemoving(player)
+		expect(s.profiles.Player_1.ended).toBe(1)
+		expect(s.profiles.Player_1.Data.visit).toEqual(savedAt(s.epoch.now))
+	end)
+
+	-- Seen in the local trip checks: the next server can ask for the save before this one notices that the player went.
+	it("puts it in too when the next server takes the session before the player is seen leaving", function()
+		local s = setup()
+		local player = fakePlayer(1)
+		s.service:playerAdded(player)
+		s.travelling[player] = VISIT
+		s.profiles.Player_1:finish("External")
+		expect(s.profiles.Player_1.Data.visit).toEqual(savedAt(s.epoch.now))
+	end)
+
+	it("saves no visit for a player who quits", function()
+		local s = setup()
+		local player = fakePlayer(1)
+		s.service:playerAdded(player)
+		s.service:playerRemoving(player)
+		expect(s.profiles.Player_1.Data.visit).toBe(nil)
+	end)
+
+	it("hands the visit to the next server once, and takes it out of the save", function()
+		local s = setup()
+		local player = fakePlayer(1)
+		local saved = ProfileSchema.template() :: any
+		saved.visit = savedAt(s.epoch.now - DataService.VISIT_GAP_SECONDS)
+		s.saved.Player_1 = saved
+		s.service:playerAdded(player)
+		local visit = s.loaded[1].visit :: Analytics.Visit
+		expect(visit.matches).toBe(2)
+		expect(visit.steps).toEqual(VISIT.steps)
+		expect(visit.events).toEqual(VISIT.events)
+		expect(s.loaded[1].isNew).toBe(false)
+		expect(s.profiles.Player_1.Data.visit).toBe(nil)
+		s.service:playerRemoving(player) -- quits here: nothing to go on with next time
+		expect(s.profiles.Player_1.Data.visit).toBe(nil)
+	end)
+
+	it("drops a visit older than any trip: that player quit on the way", function()
+		local s = setup()
+		local player = fakePlayer(1)
+		local saved = ProfileSchema.template() :: any
+		saved.visit = savedAt(s.epoch.now - DataService.VISIT_GAP_SECONDS - 1)
+		s.saved.Player_1 = saved
+		s.service:playerAdded(player)
+		expect(s.loaded[1].visit).toBe(nil)
+		expect(s.profiles.Player_1.Data.visit).toBe(nil)
 	end)
 end)
 

@@ -117,7 +117,10 @@ function RangeTravel.start()
 			end)
 		end
 	)
-	Players.PlayerRemoving:Connect(forget)
+	-- Deferred, so every other PlayerRemoving handler still sees `busy`: it tells DataRuntime a trip from a quit.
+	Players.PlayerRemoving:Connect(function(player: Player)
+		task.defer(forget, player)
+	end)
 end
 
 return RangeTravel

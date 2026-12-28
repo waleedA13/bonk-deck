@@ -15,6 +15,7 @@
 --   whenLoaded(player, callback)  the warm-up (#24): callback(true) once the profile is loaded, callback(false) if it
 --                                 never loads (then skip the warm-up)
 --   markWarmupSeen(player)        the warm-up (#24); get(player) returns a copy of the saved data (seenWarmup, ...)
+--   setPractice()                 the Practice Range's server (#24), once: shots there are practice and count for nothing
 --   inFirstMatch(player)          the bots (#332): whether no match has paid the player yet
 --   deckFor(player)               the hands (#105), at match start: the deck to deal from (the saved deck if the rules
 --                                 still accept it, else an Auto Build deck), or nil if the save isn't loaded
@@ -46,6 +47,7 @@ local DeckRequests = require(script.Parent.DeckRequests)
 local MatchActivity = require(script.Parent.MatchActivity)
 local PackRequests = require(script.Parent.Parent.Packs.PackRequests)
 local ProfileSchema = require(script.Parent.ProfileSchema)
+local RangeTravel = require(script.Parent.Parent.Range.RangeTravel)
 local RewardConfig = require(script.Parent.RewardConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -65,6 +67,7 @@ type Wired = {
 
 local current: Wired? = nil
 local onPacksGranted: ((player: Player) -> ())? = nil -- `start` sends PackState; specs leave it nil
+local practice = false -- this server is the Practice Range (setPractice)
 
 -- Wires an already built service, analytics and activity counter (specs). `start` uses it with the real ones.
 function DataRuntime.use(
@@ -84,6 +87,7 @@ end
 -- Forgets the wired service (specs).
 function DataRuntime.reset()
 	current = nil
+	practice = false
 end
 
 local function isInGame(player: Player): boolean
@@ -152,11 +156,14 @@ function DataRuntime.start()
 		activityOf = function(player: Player)
 			return activity:get(player)
 		end,
-		onLoaded = function(player: Player, isNew: boolean)
-			analytics:playerAdded(player, isNew)
+		onLoaded = function(player: Player, isNew: boolean, visit: Analytics.Visit?)
+			analytics:playerAdded(player, isNew, visit)
 			sendDeckState(player)
 			sendPackState(player)
 			DataRuntime.publishWarmup(player) -- #24: the Practice Range card's NEW tag
+		end,
+		visitToCarry = function(player: Player): Analytics.Visit?
+			return if RangeTravel.busy(player) then analytics:carryVisit(player) else nil
 		end,
 		onBrainCellsEarned = function(
 			player: Player,
@@ -173,15 +180,7 @@ function DataRuntime.start()
 		service:playerAdded(player)
 	end
 	Players.PlayerAdded:Connect(added)
-	Players.PlayerRemoving:Connect(function(player: Player)
-		analytics:playerRemoving(player)
-		activity:playerRemoving(player)
-		service:playerRemoving(player)
-		if current then
-			current.requests:forget(player)
-			current.packRequests:forget(player)
-		end
-	end)
+	Players.PlayerRemoving:Connect(DataRuntime.playerRemoving)
 	Remotes.SaveDeck.OnServerEvent:Connect(function(player: Player, payload: unknown)
 		if not isInGame(player) then
 			return
@@ -212,6 +211,24 @@ function DataRuntime.start()
 	end
 end
 
+-- Players.PlayerRemoving. The save goes first: its last save asks analytics for the visit of a player on a range trip
+-- (visitToCarry), and analytics forgets the player right after.
+function DataRuntime.playerRemoving(player: Player)
+	if current then
+		current.service:playerRemoving(player)
+		current.analytics:playerRemoving(player)
+		current.activity:playerRemoving(player)
+		current.requests:forget(player)
+		current.packRequests:forget(player)
+	end
+end
+
+-- This server is the Practice Range (RangeService.start, #24): a shot there is neither a new player's First shot nor a
+-- part in a match.
+function DataRuntime.setPractice()
+	practice = true
+end
+
 function DataRuntime.playPressed(player: Player)
 	if current then
 		current.analytics:playPressed(player)
@@ -239,7 +256,7 @@ function DataRuntime.roundFinished(players: { Player })
 end
 
 function DataRuntime.shotAccepted(player: Player)
-	if current then
+	if current and not practice then
 		current.activity:shotAccepted(player)
 		current.analytics:shotAccepted(player)
 	end
