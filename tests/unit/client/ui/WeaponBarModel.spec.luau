@@ -89,7 +89,7 @@ describe("WeaponBarModel on touch (#304)", function()
 		return (safeArea.Y + BOTTOM_INSET[safeArea] - TOP_BAR) / 2
 	end
 
-	-- the top of the ammo count, px from the safe area's top
+	-- the top of the reload box (#347), px from the safe area's top
 	local function stripTop(safeArea: Vector2): number
 		return safeArea.Y - (HudModel.Sizes.Margin + WeaponBarModel.TOUCH_HEIGHT) * HudModel.scale(safeArea)
 	end
@@ -159,14 +159,66 @@ describe("WeaponBarModel on touch (#304)", function()
 		end
 	end)
 
-	it("keeps the ammo count under a pop-up line on a phone", function()
-		for _, safeArea in { PHONE, A06 } do
-			local fit = HudModel.scale(safeArea)
-			for _, hands in { true, false } do
-				local _, _, y = CalloutRules.place("LeaderDown", fit, crosshair(safeArea), hands)
-				local bottom = y.Offset + CalloutRules.STICKER_HEIGHT * fit
-				expect(stripTop(safeArea)).toBeGreaterThanOrEqual(bottom)
+	it("draws the reload box 104 x 48 on a phone (#347): a thumb's size, with room for two digits", function()
+		local drawn = WeaponBarModel.RELOAD * HudModel.MIN_SCALE
+		expect(drawn.X).toBeGreaterThanOrEqual(104)
+		expect(drawn.Y).toBeGreaterThanOrEqual(48)
+		expect(drawn.Y).toBeGreaterThanOrEqual(UiStyle.MinTouch)
+	end)
+
+	it("keeps 8 px between the reload box and what a tap on a slot may miss it by (#347)", function()
+		for _, safeArea in { PHONE, A06, TABLET } do
+			for _, small in { true, false } do
+				local taps = WeaponBarModel.BOTTOM + WeaponBarModel.tapSize(true, small, TOUCH).Y
+				local gap = (WeaponBarModel.RELOAD_UP - taps) * HudModel.scale(safeArea)
+				expect(gap).toBeGreaterThanOrEqual(8)
 			end
+		end
+	end)
+
+	it("keeps the reload box off the area where the left thumb walks (#347)", function()
+		for _, safeArea in { PHONE, A06, TABLET } do
+			local left = WeaponBarModel.reloadLeft(safeArea.X, HudModel.scale(safeArea))
+			expect(left - WeaponBarModel.TOUCH_LEFT * safeArea.X).toBeGreaterThan(30)
+			local wide = WeaponBarModel.RELOAD.X * HudModel.scale(safeArea)
+			expect(left + wide).toBeCloseTo(rightEdge(safeArea, MATCH), 0) -- it ends where the last slot does
+		end
+	end)
+
+	it("has room for your Butter Fingers icon between the walking area and the reload box (#347)", function()
+		for _, safeArea in { PHONE, A06, Vector2.new(667, 317), Vector2.new(748, 332), TABLET } do
+			local scale = HudModel.scale(safeArea)
+			local outline = 3 * scale
+			local right = WeaponBarModel.reloadLeft(safeArea.X, scale) - WeaponBarModel.CURSE_GAP * scale
+			local left = right - WeaponBarModel.CURSE_ICON * scale
+			expect(left - outline).toBeGreaterThan(WeaponBarModel.TOUCH_LEFT * safeArea.X)
+			expect(right + outline).toBeLessThan(WeaponBarModel.reloadLeft(safeArea.X, scale))
+		end
+	end)
+
+	it("starts the reload box right of the raised card, however many cards (#347)", function()
+		for _, safeArea in { PHONE, A06, Vector2.new(667, 317), Vector2.new(748, 332) } do
+			local left = WeaponBarModel.reloadLeft(safeArea.X, HudModel.scale(safeArea))
+			for count = 1, CardBarModel.MAX_SHOWN + 1 do
+				local _, _, raised = CardBarModel.layout(count, count, safeArea)
+				expect(CardBarModel.MARGIN + raised.position.X + raised.size.X).toBeLessThan(left)
+			end
+		end
+	end)
+
+	it("ends the reload box 8 px before the sniper's aim button, with any number of weapons (#347)", function()
+		for _, safeArea in { PHONE, A06, Vector2.new(667, 317), Vector2.new(748, 332), TABLET } do
+			local aim = TouchLayout.compute(safeArea, { left = 0, top = 0, right = 0, bottom = 0 }).Aim
+			local wide = (WeaponBarModel.RELOAD_LEFT + WeaponBarModel.RELOAD.X) * HudModel.scale(safeArea)
+			local right = WeaponBarModel.TOUCH_LEFT * safeArea.X + wide
+			expect(aim.center.X - aim.size / 2 - right).toBeGreaterThanOrEqual(8)
+		end
+	end)
+
+	it("keeps the reload box under a pop-up line on a phone", function()
+		for _, safeArea in { PHONE, A06 } do
+			local _, box = CalloutRules.place(safeArea, crosshair(safeArea))
+			expect(stripTop(safeArea)).toBeGreaterThanOrEqual((box :: Rect).Max.Y)
 		end
 	end)
 
@@ -254,11 +306,28 @@ describe("WeaponBarModel.name", function()
 	end)
 end)
 
-describe("WeaponBarModel.showsName", function()
-	it("hides the held weapon's name on touch (#304) and keeps it elsewhere", function()
-		expect(WeaponBarModel.showsName(Enum.PreferredInput.Touch)).toBe(false)
-		expect(WeaponBarModel.showsName(Enum.PreferredInput.KeyboardAndMouse)).toBe(true)
-		expect(WeaponBarModel.showsName(Enum.PreferredInput.Gamepad)).toBe(true)
+describe("WeaponBarModel.reloadState (#347)", function()
+	it("is full, or has shots missing that a reload brings back", function()
+		expect(WeaponBarModel.reloadState(12, 12, 0)).toBe("Full")
+		expect(WeaponBarModel.reloadState(11, 12, 0)).toBe("Missing")
+		expect(WeaponBarModel.reloadState(0, 12, 0)).toBe("Missing")
+	end)
+
+	it("is reloading until the server ends it, also with shots left", function()
+		expect(WeaponBarModel.reloadState(7, 12, 5000)).toBe("Reloading")
+		expect(WeaponBarModel.reloadState(0, 12, 5000)).toBe("Reloading")
+	end)
+
+	it("offers no reload before the server sends ammo, or with more shots than the magazine holds", function()
+		expect(WeaponBarModel.reloadState(nil, nil, nil)).toBe("Full")
+		expect(WeaponBarModel.reloadState(12, 8, 0)).toBe("Full")
+	end)
+end)
+
+describe("WeaponBarModel.pairGap (#347)", function()
+	it("moves two wide numbers closer together instead of making them smaller", function()
+		expect(WeaponBarModel.pairGap("7", "12")).toBeGreaterThan(0)
+		expect(WeaponBarModel.pairGap("28", "32")).toBeLessThan(WeaponBarModel.pairGap("7", "12"))
 	end)
 end)
 

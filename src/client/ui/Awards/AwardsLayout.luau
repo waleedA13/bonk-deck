@@ -1,7 +1,7 @@
 --!strict
 -- Where everything on the awards screen goes (#25, "Winning Hand"): the winner on one giant card in the middle, up to
--- six award cards fanned out on both sides of them, the title, name and two numbers above those, and the rewards with
--- CONTINUE in a bar along the bottom. Pure: px of the safe area in, px out, so the specs can check every screen size
+-- six award cards fanned out on both sides of them, the title, name and two numbers above those, and the bar along the
+-- bottom. Pure: px of the safe area in, px out, so the specs can check every screen size
 -- with the longest names.
 -- Spec: tests/unit/client/ui/Awards/AwardsLayout.spec.luau
 
@@ -61,9 +61,10 @@ export type Layout = {
 	tilt: { big: number, title: number, name: number, stats: number }, -- degrees
 	cards: { Card },
 	rows: Rows,
-	rewards: Rect,
-	continue: Rect,
 }
+
+-- `unit`: what the bar's words and pictures grow with, 1 on a phone.
+export type Bar = { unit: number, goal: Rect, pack: Rect?, play: Rect }
 
 -- How wide each letter is, in text sizes (measured from FredokaOne, rounded up, so text never comes out wider).
 local LETTERS: { [string]: number } = {}
@@ -393,7 +394,6 @@ function AwardsLayout.fit(safe: Vector2, names: { string }, mine: number?): Layo
 	local left, right = w / 2 - 0.33 * stage - wide, w / 2 + 0.33 * stage
 	local bigHeight = (if compact then 1.04 else 0.94) * stage
 	local plate = math.max(0.09 * stage, 36) -- two lines of MinText
-	local barY, continueWidth = stage + bar / 2, math.max(150, 0.2 * w)
 	return {
 		floor = stage,
 		winner = Rect.new(w / 2 - 0.36 * stage, 0, w / 2 + 0.36 * stage, stage),
@@ -418,8 +418,25 @@ function AwardsLayout.fit(safe: Vector2, names: { string }, mine: number?): Layo
 			else { big = 6, title = -7, name = -5, stats = 6 },
 		cards = cards,
 		rows = rows,
-		rewards = Rect.new(gap, stage, w - 2 * gap - continueWidth, h),
-		continue = around(w - gap - continueWidth / 2, barY, continueWidth, math.max(46, 0.74 * bar)),
+	}
+end
+
+-- The three parts of the bar along the bottom, from left to right: the next goal, a waiting pack, PLAY AGAIN. `floor`:
+-- where the bar starts (fit). PLAY AGAIN stands still when a pack comes or goes; the goal takes its room.
+function AwardsLayout.bar(safe: Vector2, floor: number, hasPack: boolean): Bar
+	local w, h = safe.X, safe.Y - floor
+	local unit = math.min(h / 52, 1.9) -- a phone's bar is 52 px high; a big monitor's words stop growing
+	local gap, edge = 8 * unit, 4
+	local top, bottom = floor + 2, safe.Y - 2
+	local right = w - edge
+	local playLeft = right - math.min(200 * unit, 0.285 * w)
+	local packRight = playLeft - gap
+	local packLeft = packRight - math.min(136 * unit, 0.195 * w)
+	return {
+		unit = unit,
+		goal = Rect.new(edge, top, if hasPack then packLeft - gap else packRight, bottom),
+		pack = if hasPack then Rect.new(packLeft, top, packRight, bottom) else nil,
+		play = Rect.new(playLeft, top, right, bottom),
 	}
 end
 
