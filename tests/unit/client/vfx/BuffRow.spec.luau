@@ -42,6 +42,26 @@ describe("BuffRow.spot", function()
 		expect(pc.position).toEqual(Vector2.new(12, 660 - BuffRow.GAP)) -- on the bar, as without hands
 	end)
 
+	it(
+		"keeps the shield off the weapon slots with hands on: under the streak where the row is too long (#109)",
+		function()
+			local streak, shield = Vector2.new(84, 30) * 0.85, Vector2.new(72, 30) * 0.85 -- as a phone draws them
+			for _, screen in
+				{ Vector2.new(568, 262), Vector2.new(705, 280), Vector2.new(667, 317), Vector2.new(750, 323) }
+			do
+				local spot = BuffRow.spot(screen, Vector2.new(6, 6), Vector2.new(225, 32), true)
+				local at = BuffRow.nextTo(spot, { streak }, shield)
+				expect(at.X + shield.X).toBeLessThanOrEqual(screen.X * 0.4) -- the slots start there on touch (#304)
+				expect(at.Y + shield.Y).toBeLessThanOrEqual(screen.Y)
+				local under = at.Y - (spot.position.Y + streak.Y)
+				expect(if screen.X == 568 then under else at.X - (spot.position.X + streak.X)).toBeGreaterThanOrEqual(
+					BuffRow.GAP - 0.01
+				)
+				expect(BuffRow.nextTo(spot, {}, shield)).toEqual(spot.position) -- alone it stays first
+			end
+		end
+	)
+
 	it("goes bottom-left when there is no HUD", function()
 		local spot = BuffRow.spot(SCREEN, nil, nil)
 		expect(spot.position).toEqual(Vector2.new(BuffRow.MARGIN, SCREEN.Y - BuffRow.MARGIN))
