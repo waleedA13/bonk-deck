@@ -1,7 +1,7 @@
 --!strict
 -- The match-end awards screen (#25, "Winning Hand"): the winner standing on one giant card in the middle, up to six
--- award cards fanned out on both sides of them, their name and two big numbers above, and this player's XP and Brain
--- Cells along the bottom next to CONTINUE. AwardRules says who gets what, AwardsLayout where it goes, AwardsMotion
+-- award cards fanned out on both sides of them, their name and two big numbers above, and along the bottom what this
+-- player earned, how far their next pack is, a pack that waits and PLAY AGAIN. AwardRules says who gets what, AwardsLayout where it goes, AwardsMotion
 -- when it moves, WinnerPose how the winner cheers and AwardsSounds what is heard; this draws it. Each piece adds a
 -- step that puts it where it belongs at a given time, and one Heartbeat runs them. The cards and plates are our own drawn pictures (Parts), so their
 -- edges stay smooth when they are tilted; every word on them is live text.
@@ -10,6 +10,7 @@
 local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
@@ -27,10 +28,16 @@ local WinnerPose = require(script.Parent.WinnerPose)
 local Colors = UiStyle.Colors
 local WHITE = Color3.new(1, 1, 1)
 local PUNCH = Color3.fromRGB(224, 32, 122) -- the screen behind it all
+local PLUM, ROSE = Color3.fromRGB(78, 33, 63), Color3.fromRGB(255, 126, 182) -- OPEN PACK: quieter than PLAY AGAIN
+local TRACK, CREAM = Color3.fromRGB(64, 67, 98), Color3.fromRGB(255, 241, 174) -- the XP bar
+local JOINED = Color3.fromRGB(73, 201, 93)
 local CENTRE = Vector2.new(0.5, 0.5)
 local ROUND = UDim.new(0.5, 0)
 
 local CELL = Vector2.new(256, 256) -- a trophy's sheet: 4 x 4 pictures, left to right, top to bottom
+-- The bar's sheet, four CELLs side by side: a pack, the same one in grey, the replay arrow and the tick.
+local PACK_ART, NEXT_ART, AGAIN_ART, TICK_ART = 0, 1, 2, 3
+local PACK_CELL = Vector2.new(176, 256) -- a pack fills the middle of its CELL
 local DRIFT = AwardsMotion.DRIFT -- the most the background turns, so it is that much bigger than the screen
 local LIP = 0.03 -- of the screen's height
 local MAX_TEXT = 100 -- the engine's largest TextSize
@@ -53,7 +60,6 @@ local STARS = {
 -- the top of the head, and in front of its middle, so the band stays off the eyes when the head tips back.
 local CROWN, CROWN_ROOM = 1.6, 1.05
 local CROWN_DEEP, CROWN_FRONT = 0.4, 0.33
-local BONUS_WORDS = "Streak bonus"
 local EDGE, EDGE_COPIES = 0.01, 8 -- the white edge round the winner, a share of the picture's height
 local EDGE_PX = 4 -- but at least this wide: dark skins need it on a phone
 local PORTRAIT = 0.4 -- the round picture of a winner who already left, a share of the same height
@@ -69,6 +75,22 @@ local AWARD_LOOK: { [AwardRules.AwardId]: { name: string, icon: string, color: C
 	SprayAndPray = { name = "Spray and Pray", icon = "🎯", color = Color3.fromRGB(36, 71, 224) },
 	Slippery = { name = "Slippery", icon = "💨", color = Color3.fromRGB(138, 31, 168) },
 }
+
+-- Every word in the bar.
+local WORDS = table.freeze({
+	xp = "+%d XP",
+	cells = "+%d",
+	toGo = "%d XP to go",
+	level = "Lv %d",
+	noReward = "No XP this time",
+	Alone = "Play with 1 more real player to earn it",
+	Idle = "Join the fight to earn it",
+	pack = "OPEN\nPACK",
+	again = "PLAY AGAIN",
+	joining = "Joining automatically",
+	joined = "YOU'RE IN!",
+	streak = "Streak bonus",
+})
 
 local AwardsScreen = {}
 AwardsScreen.__index = AwardsScreen
@@ -96,6 +118,7 @@ AwardsScreen.Parts = {
 	Pill = "rbxassetid://118587343046891",
 	Star = "rbxassetid://138113935826058",
 	Brain = "rbxassetid://115828882840829",
+	Bar = "rbxassetid://115159368151136", -- the pack, the same in grey, PLAY AGAIN's sign and its tick
 }
 
 type Step = (t: number, out: number) -> () -- puts one piece where it belongs `t` seconds in, `out` into the way out
@@ -105,15 +128,19 @@ export type AwardsScreen = typeof(setmetatable(
 		gui: ScreenGui,
 		reducedMotion: boolean,
 		play: (name: string) -> (), -- starts a sound; AwardsController sets it
+		openPack: () -> (), -- OPEN PACK; the controller sets it
+		covered: () -> boolean, -- whether the pack screen hides all of this; the controller sets it
 		_backdrop: ScreenGui, -- its own gui: it runs under the top bar and notches, the content stays clear of them
 		_under: Frame, -- all of the backdrop, and
 		_root: Frame, -- all of the content: these two roll in and drop out together
 		_sky: Frame, -- cuts the background off at the bar
 		_burst: ImageLabel,
 		_body: Frame, -- everything `draw` makes; emptied each time
-		_continue: TextButton,
-		_clock: Frame,
-		_seconds: TextLabel,
+		_play: TextButton,
+		_pack: TextButton,
+		_packs: number, -- how many wait to be opened
+		_joined: boolean, -- PLAY AGAIN was pressed
+		_unit: number, -- AwardsLayout.Bar's, in the last drawing
 		_summary: AwardRules.Summary?,
 		_localId: number,
 		_endsAt: number,
@@ -328,15 +355,21 @@ function AwardsScreen.new(parent: Instance, reducedMotion: boolean): AwardsScree
 		gui = gui,
 		reducedMotion = reducedMotion,
 		play = function(_name: string) end,
+		openPack = function() end,
+		covered = function()
+			return false
+		end,
 		_backdrop = backdrop,
 		_under = under,
 		_root = root,
 		_sky = sky,
 		_burst = burst,
 		_body = body,
-		_continue = nil :: any,
-		_clock = nil :: any,
-		_seconds = nil :: any,
+		_play = nil :: any,
+		_pack = nil :: any,
+		_packs = 0,
+		_joined = false,
+		_unit = 1,
 		_summary = nil :: AwardRules.Summary?,
 		_localId = 0,
 		_endsAt = 0,
@@ -354,14 +387,23 @@ function AwardsScreen.new(parent: Instance, reducedMotion: boolean): AwardsScree
 		_connection = nil :: RBXScriptConnection?,
 	}, AwardsScreen)
 
-	self._continue = UiKit.button("Continue", root, "CONTINUE", "Primary", function()
-		self:skip()
+	-- Both stay while the rest is drawn anew, so a gamepad keeps its selection.
+	self._play = UiKit.button("Play", root, "", "Primary", function()
+		self:again()
 	end)
-	local clock = plain("Clock", root, Colors.Ink) -- over the button, not in it: the button's padding would move it
-	round(clock, ROUND)
-	local seconds = UiKit.label("Seconds", clock, 40)
-	place(seconds, 0.1, 0.1, 0.8, 0.8)
-	self._clock, self._seconds = clock, seconds
+	local pack = UiKit.button("OpenPack", root, "", "Secondary", function()
+		self:open()
+	end)
+	pack.BackgroundColor3 = PLUM
+	local edge = pack:FindFirstChildOfClass("UIStroke")
+	if edge then
+		edge.Color = ROSE
+	end
+	Instance.new("UIScale").Parent = pack
+	self._pack = pack
+	for _, button in { self._play, pack } do
+		layer("Face", button).Interactable = false -- presses are the button's
+	end
 
 	local function moved()
 		self:_moved()
@@ -917,13 +959,27 @@ local function drawCard(scene: Scene, parent: Instance, slot: number)
 	end
 end
 
+local function barArt(name: string, parent: Instance, cell: number, height: number): ImageLabel
+	local new = picture(name, parent, AwardsScreen.Parts.Bar, Enum.ScaleType.Fit)
+	local pack = cell == PACK_ART or cell == NEXT_ART
+	local size = if pack then PACK_CELL else CELL
+	new.ImageRectSize = size
+	new.ImageRectOffset = Vector2.new(cell * CELL.X + (CELL.X - size.X) / 2, 0)
+	new.AnchorPoint = CENTRE
+	new.Size = UDim2.fromOffset(height * size.X / size.Y, height)
+	if not pack then
+		new.ImageColor3 = Colors.Ink
+	end
+	return new
+end
+
 -- The line under the Brain Cells: how many of them came from knockouts in a row (#315).
 local function drawBonus(scene: Scene, strip: Frame, left: number, fit: AwardsLayout.Bonus, streakBonus: number)
 	local line = layer("Streak", strip)
 	local top = fit.badge.Min.Y
 	put(line, Rect.new(left, top, left + fit.width, fit.badge.Max.Y))
 	put(
-		words("StreakWords", line, BONUS_WORDS, fit.size),
+		words("StreakWords", line, WORDS.streak, fit.size),
 		Rect.new(fit.words.Min.X, fit.words.Min.Y - top, fit.words.Max.X, fit.words.Max.Y - top)
 	)
 	local badge = picture("StreakBadge", line, Knockouts.Images.Bonk, Enum.ScaleType.Fit)
@@ -931,7 +987,7 @@ local function drawBonus(scene: Scene, strip: Frame, left: number, fit: AwardsLa
 	local cells = UiKit.number("StreakCells", badge, fit.size)
 	cells.Size = UDim2.fromScale(1, 1)
 	cells.Rotation = -4
-	cells.Text = `+{streakBonus}`
+	cells.Text = WORDS.cells:format(streakBonus)
 	cells.TextColor3 = Colors.Action
 	local scale = scaleOf(line)
 	table.insert(scene.steps, function(t)
@@ -940,142 +996,225 @@ local function drawBonus(scene: Scene, strip: Frame, left: number, fit: AwardsLa
 	end)
 end
 
-local function drawRewards(scene: Scene, bar: Frame, reward: AwardRules.Reward?)
+-- What this player earned and how far the next level's pack is, or why the match paid nothing. Two rows round the
+-- middle of its place, or three with a streak bonus (#315); `spot.unit` is 1 px on a phone.
+local function drawGoal(
+	scene: Scene,
+	bar: Frame,
+	summary: AwardRules.Summary,
+	what: AwardRules.Bar,
+	spot: AwardsLayout.Bar
+)
 	local strip = layer("Rewards", bar)
-	put(strip, scene.layout.rewards)
+	put(strip, spot.goal)
 	local stripHome = strip.Position
 	table.insert(scene.steps, function(t)
 		strip.Position = stripHome
-			+ UDim2.fromOffset(0, 1.6 * scene.layout.rewards.Height * (1 - AwardsMotion.card(t, AwardsMotion.BAR)))
+			+ UDim2.fromOffset(0, 1.6 * spot.goal.Height * (1 - AwardsMotion.card(t, AwardsMotion.BAR)))
 	end)
-	if not reward then
-		local none = UiKit.label("NoReward", strip, 40)
-		place(none, 0.04, 0.2, 0.92, 0.6)
-		none.Text = "No XP or Brain Cells this match"
-		return
-	end
-	local packs = reward.packsGained > 0
-	local function amount(name: string, x: number, w: number, text: string, color: Color3): TextLabel
-		local label = UiKit.label(name, strip, 48)
-		label.TextColor3 = color
-		place(label, x, 0.2, w, 0.6)
-		label.Text = text
+	local w, u = spot.goal.Width, spot.unit
+	local top, bottom = -10 * u, 11 * u -- the middles of the two rows
+	-- Words as wide as `longest`, from `x` to the right (`side` 0) or to the left (1).
+	local function say(name: string, longest: string, size: number, x: number, y: number, side: number): TextLabel
+		local label = words(name, strip, longest, size)
+		label.AnchorPoint = Vector2.new(side, 0.5)
+		label.TextXAlignment = if side == 0 then Enum.TextXAlignment.Left else Enum.TextXAlignment.Right
+		label.Position = UDim2.new(0, x, 0.5, y)
+		label.Size = UDim2.fromOffset(math.ceil(AwardsLayout.em(longest) * size), 1.2 * size)
 		return label
 	end
-	local xp = amount("Xp", 0.02, 0.17, "", Colors.Action)
-	local level = amount("Level", 0.2, 0.12, "", Colors.Text)
-	local brainAt = if packs then 0.62 else 0.8
+
+	local reward = summary.reward
+	if not reward then
+		local why = if what.why then WORDS[what.why] else nil
+		say("NoReward", WORDS.noReward, math.floor(20 * u), 0, if why then top else 0, 0)
+		if why then
+			local fits = math.floor(math.min(16 * u, w / AwardsLayout.em(why)))
+			say("Why", why, math.max(UiStyle.MinText, fits), 0, bottom, 0)
+		end
+		return
+	end
+
+	local nextPack = barArt("Next", strip, NEXT_ART, 46 * u)
+	nextPack.Position = UDim2.new(0, w - 16 * u, 0.5, 0)
+	local edge = w - 36 * u -- the words end here
+
+	-- On the smallest phones the three numbers shrink until they fit side by side.
+	local earned = AwardRules.brainCells(reward)
+	local xpText, cellsText, farText = WORDS.xp:format(reward.xp), WORDS.cells:format(earned), WORDS.toGo:format(3333)
+	local room = edge - 45 * u -- the brain and what is clear round it
+	local paidEm, farEm = AwardsLayout.em(xpText) + AwardsLayout.em(cellsText), AwardsLayout.em(farText)
+	local share = math.min(1, room / ((21 * paidEm + 16 * farEm) * u))
+	local farSize = math.max(UiStyle.MinText, math.floor(16 * u * share))
+	local paidSize = math.max(UiStyle.MinText, math.floor(math.min(21 * u, (room - farEm * farSize) / paidEm)))
+
+	local brainTall, cellsX = 24 * u, 26 * u -- the brain, and where its number starts behind it
+	local streakBonus = reward.streakBonus or 0
+	local streak: AwardsLayout.Bonus? = nil
+	if streakBonus > 0 then -- its line goes between the two rows: the numbers move up, the level down
+		local tall, row = spot.goal.Height, 17 * u
+		local free = edge - AwardsLayout.em(xpText) * paidSize - 7 * u
+		local fit = AwardsLayout.bonus(tall - row, free, cellsText, WORDS.streak)
+		top = math.floor((fit.cells.Min.Y + fit.cells.Max.Y - tall) / 2) -- UDim cuts -16.8 to -16: down onto the badge
+		bottom = (tall - row) / 2
+		brainTall, cellsX = fit.brain.Width, fit.cells.Min.X
+		paidSize = math.min(paidSize, fit.cells.Height)
+		farSize = math.min(farSize, math.max(UiStyle.MinText, math.floor(14 * u)))
+		streak = fit
+	end
+
+	local xp = say("Xp", xpText, paidSize, 0, top, 0)
+	local brainX = xp.Size.X.Offset + 7 * u
+	if streak then
+		drawBonus(scene, strip, brainX, streak, streakBonus)
+	end
 	local brain = picture("Brain", strip, AwardsScreen.Parts.Brain, Enum.ScaleType.Fit)
 	brain.AnchorPoint = CENTRE
-	brain.Position, brain.Size = UDim2.fromScale(brainAt + 0.04, 0.5), UDim2.fromScale(0.08, 0.6)
-	local earned = AwardRules.brainCells(reward)
-	local brainCells = amount("BrainCells", brainAt + 0.085, 0.1, "", Colors.Action)
-	local barWidth = if packs then 0.26 else 0.44
-	local arc = 0.45 -- how high the brains fly, in bars
-	local streakBonus = reward.streakBonus or 0
-	if streakBonus > 0 then -- a second line: the brains move up over it and the XP bar makes room
-		local wide, tall = scene.layout.rewards.Width, scene.layout.rewards.Height
-		local right = if packs then 0.89 - 0.5 * tall / wide else 0.99 -- a pack hangs out half a bar from its number
-		local room = (right - 0.36) * wide - 90
-		local fit = AwardsLayout.bonus(tall, room, `+{earned}`, BONUS_WORDS)
-		local left = right * wide - fit.width
-		local over = Vector2.new(left + (fit.width - fit.cells.Max.X) / 2, 0)
-		put(brain, Rect.new(fit.brain.Min + over, fit.brain.Max + over))
-		put(brainCells, Rect.new(fit.cells.Min + over, fit.cells.Max + over))
-		barWidth = left / wide - 0.355
-		arc += (fit.brain.Min.Y + fit.brain.Max.Y) / 2 / tall - 0.5 -- they start higher
-		drawBonus(scene, strip, left, fit, streakBonus)
-	end
-	local brainHome, brainSize = brain.Position, scaleOf(brain)
+	brain.Size = UDim2.fromOffset(brainTall, brainTall)
+	local brainHome = UDim2.new(0, brainX + brainTall / 2, 0.5, top)
+	brain.Position = brainHome
+	local brainCells = say("BrainCells", cellsText, paidSize, brainX + cellsX, top, 0)
+	local toGo = say("ToGo", farText, farSize, edge, top, 1)
+
+	local small = math.floor(17 * u)
+	local level = say("Level", WORDS.level:format(reward.level) .. "!", small, 0, bottom, 0)
+	local nextLevel = say("NextLevel", WORDS.level:format(reward.level + 1), small, edge, bottom, 1)
+	local track = plain("XpBar", strip, TRACK)
+	local from = level.Size.X.Offset + 5 * u
+	track.AnchorPoint = Vector2.new(0, 0.5)
+	track.Position = UDim2.new(0, from, 0.5, bottom)
+	track.Size = UDim2.fromOffset(edge - nextLevel.Size.X.Offset - 8 * u - from, 17 * u)
+	round(track, ROUND)
+	local fill = plain("Fill", track, CREAM)
+	round(fill, ROUND)
+
 	if earned > 0 and not scene.still then
 		for i = 0, BRAINS - 1 do -- fly into the counter, low enough to stay off the cards
 			local one = picture("Flying", strip, AwardsScreen.Parts.Brain, Enum.ScaleType.Fit)
 			one.AnchorPoint = CENTRE
-			one.Size = UDim2.fromScale(0.07, 0.52)
+			one.Size = UDim2.fromOffset(0.875 * brainTall, 0.875 * brainTall)
 			local lands = AwardsMotion.BRAIN + BRAIN_STEP * i
 			table.insert(scene.steps, function(t)
-				local share = 1 - (lands - t) / BRAIN_FLIGHT
-				one.Visible = share > 0 and share < 1
+				local flown = 1 - (lands - t) / BRAIN_FLIGHT
+				one.Visible = flown > 0 and flown < 1
 				if one.Visible then
 					one.Position = brainHome
-						+ UDim2.fromScale(
-							(share - 1) * (0.2 - 0.05 * i),
-							-arc * math.sin(math.pi * share) * (1 - 0.3 * i)
+						+ UDim2.fromOffset(
+							(flown - 1) * (70 - 17 * i) * u,
+							-(18 * u + top) * math.sin(math.pi * flown) * (1 - 0.3 * i) -- as high in both layouts
 						)
-					one.Rotation = 200 * (share - 1)
+					one.Rotation = 200 * (flown - 1)
 				end
 			end)
 		end
 	end
-	if packs then
-		local pack = amount("Packs", 0.9, 0.08, `+{reward.packsGained}`, Colors.Action)
-		local wrap = plain("Pack", pack, PUNCH)
-		wrap.AnchorPoint = Vector2.new(1, 0.5)
-		wrap.Position = UDim2.fromScale(-0.05, 0.5)
-		wrap.Size = UDim2.fromScale(0.78, 1.1)
-		wrap.SizeConstraint = Enum.SizeConstraint.RelativeYY
-		wrap.Rotation = 6
-		round(wrap, UDim.new(0.12, 0))
-		outline(wrap, Colors.Ink, 2.5)
-		local star = AwardsFx.glint(wrap, Colors.Action)
-		star.Position = UDim2.fromScale(0.5, 0.5)
-		star.Size = UDim2.fromScale(0.9, 0.9)
-		star.SizeConstraint = Enum.SizeConstraint.RelativeXX
-		local scale = scaleOf(pack)
-		table.insert(scene.steps, function(t)
-			pack.Visible = t >= AwardsMotion.PACK
-			scale.Scale = 0.4 + 0.6 * AwardsMotion.pop(t, AwardsMotion.PACK)
-		end)
-	end
 
-	local track = plain("XpBar", strip, Colors.PanelLight)
-	place(track, 0.34, 0.32, barWidth, 0.36)
-	round(track, ROUND)
-	local fill = plain("Fill", track, Colors.Action)
-	round(fill, ROUND)
 	local before = AwardRules.xpFractionBefore(reward)
 	local after = AwardRules.xpFraction(reward.levelXp, reward.xpToNext)
 	local levelled = reward.levelsGained > 0
-	local xpSize, levelSize = scaleOf(xp), scaleOf(level)
+	local xpSize, levelSize, brainSize = scaleOf(xp), scaleOf(level), scaleOf(brain)
 	local paid = false
 	table.insert(scene.steps, function(t)
 		if paid and t > AwardsMotion.DONE then
 			return -- its texts would be written anew every frame
 		end
 		paid = t > AwardsMotion.DONE
-		fill.Size = UDim2.fromScale(AwardsMotion.xp(t, before, after, levelled), 1)
+		local filled = AwardsMotion.xp(t, before, after, levelled)
+		fill.Size = UDim2.fromScale(filled, 1)
+		toGo.Text =
+			WORDS.toGo:format(if paid and what.toGo then what.toGo else math.round((1 - filled) * reward.xpToNext))
 		local shown = 0
 		for tick = 1, XP_TICKS do -- with the four notes it is heard with
 			if t >= AwardsMotion.XP + XP_STEP * (tick - 1) then
 				shown = tick
 			end
 		end
-		xp.Text = `+{math.floor(reward.xp * shown / XP_TICKS)} XP`
+		xp.Text = WORDS.xp:format(math.floor(reward.xp * shown / XP_TICKS))
 		xpSize.Scale = 1
 			+ (if shown > 0 then 0.12 * AwardsMotion.flash(t, AwardsMotion.XP + XP_STEP * (shown - 1)) else 0)
+		local now = reward.level
 		if levelled then
 			local flash = AwardsMotion.flash(t, AwardsMotion.LEVEL)
-			fill.BackgroundColor3 = Colors.Action:Lerp(WHITE, flash)
-			track.BackgroundColor3 = Colors.PanelLight:Lerp(WHITE, 0.7 * flash)
+			fill.BackgroundColor3 = CREAM:Lerp(WHITE, flash)
+			track.BackgroundColor3 = TRACK:Lerp(WHITE, 0.7 * flash)
 			levelSize.Scale = 1 + 0.3 * flash
+			if t < AwardsMotion.LEVEL then
+				now -= reward.levelsGained
+			end
 		end
+		level.Text = WORDS.level:format(now) .. (if levelled and t >= AwardsMotion.LEVEL then "!" else "")
+		nextLevel.Text = WORDS.level:format(now + 1)
 		local landed = math.clamp((t - AwardsMotion.BRAIN) // BRAIN_STEP, 0, BRAINS - 1)
 		brainSize.Scale = 1 + 0.22 * AwardsMotion.flash(t, AwardsMotion.BRAIN + BRAIN_STEP * landed)
-		level.Text = if not levelled
-			then `Lv {reward.level}`
-			elseif t < AwardsMotion.LEVEL then `Lv {reward.level - reward.levelsGained}`
-			else `Lv {reward.level}!`
-		brainCells.Text = `+{AwardsMotion.count(t, AwardsMotion.BRAIN, earned)}`
+		brainCells.Text = WORDS.cells:format(AwardsMotion.count(t, AwardsMotion.BRAIN, earned))
 	end)
 end
 
+-- A waiting pack's button, with how many wait; `before`: how many did before this match, whose own pack comes later.
+-- The pack stands out over the bar's top edge.
+local function drawPack(scene: Scene, button: TextButton, before: string?, badge: string, spot: AwardsLayout.Bar)
+	local u, face = spot.unit, button:FindFirstChild("Face") :: Frame
+	clear(face)
+	local pack = barArt("Pack", face, PACK_ART, 62 * u)
+	local home = UDim2.new(0, 28 * u, 0.5, -5 * u)
+	local size = math.floor(18 * u)
+	local label = words("Words", face, WORDS.pack, size)
+	label.Position = UDim2.fromOffset(50 * u, 0)
+	label.Size = UDim2.new(1, -54 * u, 1, 0)
+	local count = plain("Badge", face, Colors.Danger)
+	count.AnchorPoint = CENTRE
+	count.Position = UDim2.new(0, 12 * u, 0.5, -17 * u) -- on the pack: any higher it covers a card's award
+	count.Size = UDim2.fromOffset(22 * u, 22 * u)
+	round(count, ROUND)
+	outline(count, Colors.Ink, 2 * u)
+	local waiting = words("Count", count, badge, math.floor(15 * u))
+	waiting.Size = UDim2.fromScale(1, 1)
+	local pop = button:FindFirstChildOfClass("UIScale") :: UIScale
+	local from = if before then AwardsMotion.BAR else AwardsMotion.PACK
+	table.insert(scene.steps, function(t)
+		button.Visible = t >= from
+		waiting.Text = if before and t < AwardsMotion.PACK then before else badge
+		pop.Scale = 0.4 + 0.6 * AwardsMotion.pop(t, from)
+		local hop, lean = AwardsMotion.rock(t)
+		pack.Position = home - UDim2.fromOffset(0, 5 * u * hop)
+		pack.Rotation = 8 + lean
+	end)
+end
+
+-- PLAY AGAIN, or that it was pressed.
+local function drawPlay(button: TextButton, joined: boolean, u: number)
+	local w, face = button.Size.X.Offset, button:FindFirstChild("Face") :: Frame
+	clear(face)
+	button.BackgroundColor3 = if joined then JOINED else Colors.Action
+	local text = if joined then WORDS.joined else WORDS.again
+	local em, across = AwardsLayout.em(text), 1.3 -- the sign takes this much of the text's size
+	local size = math.floor(math.min((if joined then 25 else 22) * u, (w - 12 * u) / (em + across)))
+	local left, y = (w - (em + across) * size) / 2, if joined then 0 else -7 * u
+	local sign = barArt("Sign", face, if joined then TICK_ART else AGAIN_ART, 1.15 * size)
+	sign.Position = UDim2.new(0, left + 0.55 * size, 0.5, y)
+	local label = words("Words", face, text, size)
+	label.AnchorPoint = Vector2.new(0, 0.5)
+	label.Position = UDim2.new(0, left + across * size, 0.5, y)
+	label.Size = UDim2.fromOffset(math.ceil(em * size), 1.2 * size)
+	dark(label)
+	if not joined then
+		local under = words("Under", face, WORDS.joining, math.floor(14 * u))
+		under.AnchorPoint = CENTRE
+		under.Position = UDim2.new(0.5, 0, 0.5, 11 * u)
+		under.Size = UDim2.new(1, 0, 0, 17 * u)
+		dark(under)
+	end
+end
+
 -- Puts every piece where it belongs now, and starts the sounds that are due. Under Reduced Motion the finished hand
--- lies there from the start and nothing runs again.
+-- lies there from the start and nothing runs again. Behind an opening pack the show goes on unseen: no sound, no work.
 function AwardsScreen._place(self: AwardsScreen)
-	local elapsed = os.clock() - self._openedAt
+	local elapsed, covered = os.clock() - self._openedAt, self.covered()
 	if elapsed > self._heard then
 		for _, name in AwardsSounds.between(self._cues, self._heard, elapsed) do
-			self.play(name)
+			if not covered then
+				self.play(name)
+			end
 		end
 		self._heard = elapsed
 	end
@@ -1083,7 +1222,7 @@ function AwardsScreen._place(self: AwardsScreen)
 	local ends = self._endsAt > 0 and not self.reducedMotion
 	local left = if ends then self._endsAt - Workspace:GetServerTimeNow() else math.huge
 	local out = AwardsMotion.out(left)
-	if t ~= self._drawnAt or out ~= self._outAt then
+	if not covered and (t ~= self._drawnAt or out ~= self._outAt) then
 		self._drawnAt, self._outAt = t, out
 		for _, step in self._steps do
 			step(t, out)
@@ -1092,6 +1231,9 @@ function AwardsScreen._place(self: AwardsScreen)
 	local drop = AwardsMotion.shell(t, left) * self._fall
 	self._under.Position = UDim2.fromOffset(0, drop)
 	self._root.Position = UDim2.fromOffset(0, drop)
+	if not self:settled() then
+		self:_dropFocus()
+	end
 end
 
 -- The gui has a new size or corner, or says so again.
@@ -1209,9 +1351,21 @@ function AwardsScreen._draw(self: AwardsScreen)
 	local footer = plain("Footer", bar, Colors.Ink)
 	footer.Position = UDim2.fromOffset(-offset.X, layout.floor)
 	footer.Size = UDim2.fromOffset(full.X, full.Y - offset.Y - layout.floor + 1) -- offsets are whole px: no gap
-	drawRewards(scene, bar, summary.reward)
-
 	local reward = summary.reward
+	local what = AwardRules.bar(summary, localId, self._packs)
+	local spot = AwardsLayout.bar(safe, layout.floor, what.badge ~= nil)
+	drawGoal(scene, bar, summary, what, spot)
+	put(self._play, spot.play)
+	self._unit = spot.unit
+	drawPlay(self._play, self._joined, spot.unit)
+	if what.badge and spot.pack then
+		put(self._pack, spot.pack)
+		local gained = if reward then reward.packsGained else 0
+		drawPack(scene, self._pack, AwardRules.bar(summary, localId, self._packs - gained).badge, what.badge, spot)
+	else
+		self._pack.Visible = false
+	end
+
 	self._cues = AwardsSounds.cues({
 		winner = result.mvp ~= nil,
 		deals = scene.deals,
@@ -1219,32 +1373,20 @@ function AwardsScreen._draw(self: AwardsScreen)
 		xp = if reward then reward.xp else 0,
 		levels = if reward then reward.levelsGained else 0,
 		brainCells = if reward then AwardRules.brainCells(reward) else 0,
-		packs = if reward then reward.packsGained else 0,
+		packs = self._packs,
 		still = self.reducedMotion,
 	})
 
-	local continue, clock = self._continue, self._clock
-	put(continue, layout.continue)
-	local timed = self._endsAt > 0
-	local across = 0.62 * layout.continue.Height
-	clock.Visible = timed
-	clock.AnchorPoint = CENTRE
-	clock.Position = continue.Position + UDim2.fromOffset(layout.continue.Width / 2 - across * 0.72, -2)
-	clock.Size = UDim2.fromOffset(across, across)
-	local inset = continue:FindFirstChildOfClass("UIPadding")
-	if inset then -- the word keeps clear of the countdown
-		inset.PaddingLeft = UDim.new(0, 0.35 * across)
-		inset.PaddingRight = UDim.new(0, (if timed then 1.35 else 0.35) * across)
-	end
-
 	self._steps, self._drawnAt = scene.steps, nil
 	self:_place() -- before the first frame draws
+	if GuiService.SelectedObject == self._pack and not self._pack.Visible then
+		GuiService.SelectedObject = self._play -- a gamepad would be stuck on a button nobody sees
+	end
 end
 
 local function countdown(self: AwardsScreen, endsAt: number)
 	while self.gui.Enabled and self._endsAt == endsAt do
 		local left = endsAt - Workspace:GetServerTimeNow()
-		self._seconds.Text = tostring(math.max(0, math.ceil(left)))
 		if left <= 0 then
 			self:hide()
 			return
@@ -1263,7 +1405,7 @@ function AwardsScreen.show(self: AwardsScreen, summary: AwardRules.Summary, loca
 		return
 	end
 	local late = AwardRules.isLate(now, endsAt)
-	self._summary, self._localId, self._endsAt = summary, localId, endsAt
+	self._summary, self._localId, self._endsAt, self._joined = summary, localId, endsAt, false
 	self._openedAt, self._heard = os.clock() - (if late then AwardsMotion.DONE else 0), math.huge
 	self._backdrop.Enabled = true
 	self.gui.Enabled = true
@@ -1305,17 +1447,65 @@ function AwardsScreen.pictures(self: AwardsScreen): { Instance }
 	return pictures
 end
 
--- Gives a gamepad with nothing selected CONTINUE.
-function AwardsScreen.select(self: AwardsScreen)
-	if GuiService.SelectedObject == nil and UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
-		GuiService.SelectedObject = self._continue
+-- Whether the buttons are in their place. A gamepad's selection holds only then: Roblox moves it from a button that has
+-- left the screen to any other one, and it stayed there through the map vote and the next match (Studio, #367).
+function AwardsScreen.settled(self: AwardsScreen): boolean
+	return self._root.Position.Y.Offset == 0
+end
+
+-- Whether nothing behind the wall shows, now and for the next 0.25 s.
+function AwardsScreen.hides(self: AwardsScreen): boolean
+	return self:settled() and self._endsAt - Workspace:GetServerTimeNow() > AwardsMotion.EXIT_SECONDS
+end
+
+function AwardsScreen._dropFocus(self: AwardsScreen)
+	local selected = GuiService.SelectedObject
+	if selected and (selected == self._play or selected == self._pack) then
+		GuiService.SelectedObject = nil
 	end
 end
 
--- CONTINUE. Until the crown lands a tap or a jump was still meant for the fight.
-function AwardsScreen.skip(self: AwardsScreen)
-	if os.clock() - self._openedAt >= AwardsMotion.HIT then
-		self:hide()
+-- Gives a gamepad with nothing selected PLAY AGAIN.
+function AwardsScreen.select(self: AwardsScreen)
+	local pad = UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
+	if pad and GuiService.SelectedObject == nil and self:settled() then
+		GuiService.SelectedObject = self._play
+	end
+end
+
+-- How many packs wait to be opened; the count may come or change while the screen is up. A redraw costs a phone too much
+-- to do it under a pack that opens, so AwardsController says it again until this can be seen.
+function AwardsScreen.setPacks(self: AwardsScreen, packs: number)
+	if packs ~= self._packs and not self.covered() then
+		self._packs = packs
+		if self.gui.Enabled then
+			self:_draw()
+		end
+	end
+end
+
+-- Until the crown lands a tap or a jump was still meant for the fight.
+function AwardsScreen._ready(self: AwardsScreen): boolean
+	return self.gui.Enabled and os.clock() - self._openedAt >= AwardsMotion.HIT
+end
+
+-- PLAY AGAIN. Everyone stays in anyway: this only says so, and the screen stays until the awards end.
+function AwardsScreen.again(self: AwardsScreen)
+	if not self._joined and self:_ready() then
+		self._joined = true
+		drawPlay(self._play, true, self._unit)
+		if not self.reducedMotion then
+			local scale = scaleOf(self._play:FindFirstChild("Face") :: Frame)
+			scale.Scale = 0.85
+			TweenService:Create(scale, TweenInfo.new(0.22, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+		end
+	end
+end
+
+-- OPEN PACK.
+function AwardsScreen.open(self: AwardsScreen)
+	if self:_ready() then
+		self.openPack()
 	end
 end
 
@@ -1326,9 +1516,7 @@ function AwardsScreen.hide(self: AwardsScreen)
 		self._connection = nil
 	end
 	table.clear(self._steps)
-	if GuiService.SelectedObject == self._continue then
-		GuiService.SelectedObject = nil
-	end
+	self:_dropFocus()
 	self.gui.Enabled = false
 	self._backdrop.Enabled = false
 	clear(self._body) -- the winner's copy would stay in memory until the next match

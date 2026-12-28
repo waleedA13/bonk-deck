@@ -355,6 +355,6 @@ describe("AwardsMotion", function()
 		expect(AwardsMotion.shell(0.2, 5.8)).toBe(0)
 		expect(AwardsMotion.shell(5, 1)).toBe(0)
 		expect(AwardsMotion.shell(5.99, 0.01)).toBe(1)
-		expect(AwardsMotion.shell(math.huge, math.huge)).toBe(0) -- no countdown: it waits for CONTINUE
+		expect(AwardsMotion.shell(math.huge, math.huge)).toBe(0) -- no countdown: it stays
 	end)
 end)
