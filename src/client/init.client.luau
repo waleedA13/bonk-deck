@@ -28,7 +28,7 @@ require(script.ui.Draft.DraftPreview).start()
 require(script.ui.CardBar.HandClient).start(
 	Config.Hands.Enabled and not require(script.ui.Draft.DraftPreview).enabled()
 )
--- The next-map vote on the match end screen (#129), drawn from #128's events.
+-- The next-map vote after the awards (#129), drawn from #128's events.
 require(script.ui.MapVote.MapVoteController).start()
 
 -- Confetti knockouts and the spectator camera (#19), after CardIcons: its bar shows the watched player's cards.
@@ -71,7 +71,7 @@ require(script.ui.Crosshair).start() -- on touch, where the next shot goes (#254
 -- Practice Range (#24): targets, dummies and the stats board; runs only in the range place.
 require(script.Range.RangeController).start()
 
--- Pack opening (#111). Before the menu, which mounts its PACKS button.
+-- Pack opening (#111). Before the menu, whose PACKS button opens it.
 require(script.ui.Packs.PacksController).start()
 
 -- Main menu and mode picker (#52), on top of the HUD until PLAY is pressed. After Settings, so its defaults are set.

@@ -285,7 +285,11 @@ local function landHit(target: Target, at: Vector3, weaponId: any)
 	CombatFx.playHit(
 		{ attacker = player.UserId, victim = 0, weaponId = weaponId, position = at } :: any,
 		player.UserId,
-		if camera then camera.CFrame.Position else nil
+		if camera then camera.CFrame.Position else nil,
+		nil,
+		nil,
+		nil,
+		if camera then camera.FieldOfView else nil
 	)
 	if target.kind == "Dummy" then
 		play(target, "Flinch")

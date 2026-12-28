@@ -1,10 +1,12 @@
 --!strict
--- The draft screen's rules (#17). Pure: no services, no instances, so every rule has a spec and DraftScreen only
--- draws what these return. The server stays the judge: a pick here only decides what the screen shows and what it
--- asks for with PickCard; #16 checks the card is the player's own offer, the draft is open and picks are left.
+-- The draft screen's rules (#17). Pure: no instances, and TextService only measures, so every rule has a spec and
+-- DraftScreen only draws what these return. The server stays the judge: a pick here only decides what the screen
+-- shows and what it asks for with PickCard; #16 checks the card is the player's own offer, the draft is open and
+-- picks are left.
 -- Spec: tests/unit/client/ui/Draft/DraftModel.spec.luau
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TextService = game:GetService("TextService")
 
 local Cards = require(ReplicatedStorage.Shared.Cards)
 local CardTypes = require(ReplicatedStorage.Shared.Cards.CardTypes)
@@ -253,28 +255,112 @@ export type Face = {
 local LONG_NAME = 16 -- characters a name may have on one line of the PC card
 local NAME_WIDTH = 1.06 * 0.86
 
-function DraftModel.face(name: string, size: Vector2): Face
+-- How a phone's row shares its cards' height (DraftModel.fitRow).
+export type Fit = {
+	split: number, -- where the banner starts under the picture, a share of the card's height; one for the whole row
+	width: number, -- the effect's box, a share of the card's width
+	most: number, -- px, the effect's biggest text
+}
+
+local PICTURE_MOST = 0.5 -- share of a phone card's height for its picture, when the effects leave it that much
+local EFFECT_UNDER = 0.235 -- from the split to the effect: the banner and a little air
+local EFFECT_WIDTH = 0.86 -- reaches the drawn rim
+local RIM = 0.064 -- the drawn rim, a share of the card's width
+local EFFECT_AIR = 4 -- px between the rim and the effect, where that costs no text size
+local EFFECT_SPARE = 4 -- px left over by the row's longest effect
+local TRANSLATED_TEXT = 13 -- px; an effect drawn smaller has no room to spare, so a translation may need all of it
+
+-- The effect's room under the split, down to the rim; a share of the card's height.
+local function effectRoom(split: number, aspect: number): number
+	return 1 - split - EFFECT_UNDER - 0.09 * aspect
+end
+
+-- The picture is square, so a narrow card can't use more height than this for a big one.
+local function smallSplit(aspect: number): number
+	return math.min(0.32, 0.8 * aspect + 0.01)
+end
+
+-- How tall `text` is drawn, or math.huge when one of its words is too wide.
+local function textHeight(text: string, textSize: number, width: number): number
+	for word in string.gmatch(text, "%S+") do
+		if TextService:GetTextSize(word, textSize, Enum.Font.FredokaOne, Vector2.new(1e4, 1e4)).X > width then
+			return math.huge
+		end
+	end
+	return TextService:GetTextSize(text, textSize, Enum.Font.FredokaOne, Vector2.new(width, 1e4)).Y
+end
+
+-- The biggest text that fits, SMALL_TEXT when none does.
+local function biggest(text: string, width: number, height: number, most: number): number
+	for textSize = most, DraftModel.SMALL_TEXT + 1, -1 do
+		if textHeight(text, textSize, width) <= height then
+			return textSize
+		end
+	end
+	return DraftModel.SMALL_TEXT
+end
+
+local function isTall(size: Vector2): boolean
+	return size.X / size.Y < DraftModel.CARD_ASPECT - 0.01
+end
+
+-- Short effects leave their room to the picture: the row's longest effect sets the split for every card, so the
+-- banners stay level. Empty for the PC card, whose shape is fixed.
+function DraftModel.fitRow(effects: { string }, size: Vector2): { Fit }
+	local fits: { Fit } = {}
+	if not isTall(size) then
+		return fits
+	end
 	local aspect = size.X / size.Y
-	if aspect < DraftModel.CARD_ASPECT - 0.01 then
-		-- The picture is square, so a narrow card leaves the height it can't use to the text. It tucks a little under
-		-- the banner, so its size costs no text.
+	local small = smallSplit(aspect)
+	local height = effectRoom(small, aspect) * size.Y
+	-- what a phone's card drew before the row was shared
+	local most = math.max(DraftModel.SMALL_TEXT, math.floor(0.07 * size.Y))
+	local top = math.max(UiStyle.MinText, most)
+	local roomy = 1 - 2 * (RIM + EFFECT_AIR / size.X)
+	local longest = 0
+	for _, text in effects do
+		local width = roomy
+		local textSize = biggest(text, roomy * size.X, height, top)
+		-- A long effect on a narrow card needs the whole width: smaller text would cost more than the air gives. So
+		-- does small text whose longest word only just fits beside the air, which its translation wouldn't.
+		local edge = biggest(text, EFFECT_WIDTH * size.X, height, top)
+		local tight = textSize < UiStyle.MinText and textHeight(text, textSize + 1, roomy * size.X) == math.huge
+		if tight or textSize < math.max(math.min(edge, most), TRANSLATED_TEXT) then
+			width, textSize = EFFECT_WIDTH, edge
+		end
+		local drawn = if textSize < TRANSLATED_TEXT then height else textHeight(text, textSize, width * size.X)
+		longest = math.max(longest, drawn)
+		table.insert(fits, { split = small, width = width, most = textSize })
+	end
+	local split = math.clamp(small + (height - longest - EFFECT_SPARE) / size.Y, small, PICTURE_MOST)
+	for _, fit in fits do
+		fit.split = split
+	end
+	return fits
+end
+
+-- `fit`: the card's part of its row (DraftModel.fitRow); without one a phone's card keeps the most room for text.
+function DraftModel.face(name: string, size: Vector2, fit: Fit?): Face
+	if isTall(size) then
+		local aspect = size.X / size.Y
+		local split = if fit then fit.split else smallSplit(aspect)
 		local banner = 0.2
-		local bannerMiddle = math.min(0.32, 0.8 * aspect + 0.01) + 0.125
-		local effectTop = bannerMiddle + 0.11
 		return {
 			tall = true,
 			lift = 1.03,
 			artTop = 0.02,
 			artWidth = 0.9,
-			artHeight = math.min(0.34, 0.9 * aspect),
+			-- tucks a little under the banner, so its size costs no text
+			artHeight = math.max(math.min(0.34, 0.9 * aspect), split + 0.02),
 			bannerWidth = 1, -- no wider than the card, so the row's banners don't join into one strip
-			bannerMiddle = bannerMiddle,
+			bannerMiddle = split + 0.125,
 			bannerHeight = banner,
 			name = Vector2.new(NAME_WIDTH, banner * 0.88), -- up to three lines
-			effectTop = effectTop,
-			effect = Vector2.new(0.86, 1 - effectTop - 0.09 * aspect), -- ends above the rim
+			effectTop = split + EFFECT_UNDER,
+			effect = Vector2.new(if fit then fit.width else EFFECT_WIDTH, effectRoom(split, aspect)),
 			-- a short effect isn't drawn much bigger than a long one beside it
-			effectMost = math.max(DraftModel.SMALL_TEXT, math.floor(0.07 * size.Y)),
+			effectMost = if fit then fit.most else math.max(DraftModel.SMALL_TEXT, math.floor(0.07 * size.Y)),
 		}
 	end
 	local long = #name > LONG_NAME -- two lines in a taller band

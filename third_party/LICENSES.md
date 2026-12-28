@@ -57,7 +57,7 @@ Our own logo: drawn for this game (#52) from our own brief (image-generated, the
 
 ## Main menu lunch counter images (not from the pack)
 
-Rendered in Blender for this game from our own scene (#52), not from the pack or any other source. Uploaded 2026-12-21 as private Image assets, owned by the group 237084865. Used by `src/client/ui/MainMenu/LunchScene.luau` (`SHEETS`).
+Rendered in Blender for this game from our own scene (#52), not from the pack or any other source. Uploaded 2026-12-21 as private Image assets, owned by the group 237084865. Used by `src/client/ui/MainMenu/LunchScene.luau` (`SHEETS`) and, as the pack screen's room, `src/client/ui/Packs/PacksScreen.luau`.
 
 | Asset id | Name |
 |---|---|
@@ -128,7 +128,6 @@ Our own art for `src/client/ui/Packs/`: drawn for this game as concept sheets fr
 | 75130556723070 | MachineDetails | sign, bulbs, button, rail, straw and glass texture |
 | 81433096997912 | CardPack | card pack texture |
 | 86914627533882 | Arrow | arrow on the odds panel |
-| 131764196219312 | Backdrop | screen backdrop |
 | 90317533395382 | Bits | food bits and stars sheet |
 | 116149356215327 | Burst | zigzag burst behind a card |
 | 88873084679370 | CardBack | card back |
@@ -180,3 +179,12 @@ Our own art for `src/client/ui/Knockouts/Knockouts.luau`: drawn for this game as
 | 86799909383185 | 91768454018180 | BonkDeck_Knockout_Slashes | gold slashes |
 | 87777205089825 | 109056359453106 | BonkDeck_Knockout_Star | star |
 | 105500419930061 | 82581513437123 | BonkDeck_Knockout_Sparkle | sparkle |
+
+The streaks' four pieces (#315), drawn by a script of our own in the same look. Uploaded on 2026-12-27, private, owned by the group 237084865.
+
+| Decal id | Image id | Image | Use |
+|---|---|---|---|
+| 136017999218152 | 119111074028239 | BonkDeck_Knockout_Points | gold points behind five in a row |
+| 77457777106039 | 86563476270992 | BonkDeck_Knockout_Cross | crosshair behind headshots in a row |
+| 85739958000209 | 128098120587909 | BonkDeck_Knockout_Speed | speed lines behind three in a row |
+| 76339092956771 | 71844336954264 | BonkDeck_Knockout_Five | the kill feed's burst from five in a row |

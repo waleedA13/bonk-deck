@@ -12,6 +12,7 @@ local AwardsLayout = require(Awards.AwardsLayout)
 local AwardsMotion = require(Awards.AwardsMotion)
 local AwardsPreview = require(Awards.AwardsPreview)
 local AwardsScreen = require(Awards.AwardsScreen)
+local CalloutRules = require(Awards.Parent.Callouts.CalloutRules)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -609,6 +610,92 @@ describe("AwardsScreen", function()
 		moving:hide()
 	end)
 
+	it("counts up to everything the match paid, the streak bonus included", function()
+		local moving, at, body = open("full")
+		moving:hide()
+		local summary = AwardsPreview.summary("full", ME, "Me")
+		local reward: any = table.clone(summary.reward :: any)
+		reward.brainCells, reward.streakBonus = 50, 10
+		summary.reward = reward
+		moving:show(summary, ME, 0)
+		at(AwardsMotion.DONE + 0.1)
+		expect(text("BrainCells", body)).toBe("+60")
+		moving:hide()
+	end)
+
+	it("says how much of it came from streaks once it is counted, on its own line (#315)", function()
+		local moving, at, body = open("streak")
+		at(AwardsMotion.BRAIN + 0.1)
+		expect(find(body, "Streak").Visible).toBe(false)
+		at(AwardsMotion.DONE + 0.1)
+		expect(find(body, "Streak").Visible).toBe(true)
+		expect(text("StreakWords", body)).toBe("Streak bonus")
+		expect(text("StreakCells", body)).toBe("+6")
+		expect(text("BrainCells", body)).toBe("+41")
+		moving:hide()
+	end)
+
+	it("has no streak line without a streak", function()
+		for _, bonus in { 0, -1 } do -- -1: a server without the field
+			local moving, _, body = open("full")
+			local summary = AwardsPreview.summary("full", ME, "Me")
+			local reward: any = table.clone(summary.reward :: any)
+			reward.streakBonus = if bonus < 0 then nil else bonus
+			summary.reward = reward
+			moving:show(summary, ME, 0)
+			expect(body:FindFirstChild("Streak", true)).toBeNil()
+			moving:hide()
+		end
+	end)
+
+	it("keeps the streak line off the XP bar, the packs and CONTINUE on every screen", function()
+		for _, size in { Vector2.new(568, 262), PHONE, Vector2.new(705, 280), Vector2.new(1920, 1022) } do
+			for _, packs in { 0, 1 } do
+				local moving: any, _, body = open("streak", true, size)
+				moving._summary.reward.packsGained = packs
+				moving:_draw()
+				local strip = find(body, "Rewards").Size
+				local wide = strip.X.Offset
+				local edge = wide
+				if packs > 0 then -- its picture hangs out to the left of the number
+					local number, card = find(body, "Packs"), find(body, "Pack")
+					local at = number.Position.X.Scale - number.AnchorPoint.X * number.Size.X.Scale
+					edge = (at + card.Position.X.Scale * number.Size.X.Scale) * wide
+						- card.Size.X.Scale * number.Size.Y.Scale * strip.Y.Offset
+				end
+				local line, bar = find(body, "Streak"), find(body, "XpBar")
+				local left = line.Position.X.Offset - line.AnchorPoint.X * line.Size.X.Offset
+				expect(left + line.Size.X.Offset).toBeLessThanOrEqual(edge)
+				expect((bar.Position.X.Scale + bar.Size.X.Scale) * wide).toBeLessThan(left)
+				expect(bar.Size.X.Scale * wide).toBeGreaterThanOrEqual(70)
+				for _, name in { "StreakWords", "StreakCells" } do
+					expect(find(line, name).TextSize).toBeGreaterThanOrEqual(UiStyle.MinText)
+				end
+				moving:hide()
+			end
+		end
+	end)
+
+	it("flies the brains no higher over the cards with a streak line than without (#315)", function()
+		local function highest(scenario: string): number
+			local moving, at, body = open(scenario)
+			local tall, top = find(body, "Rewards").Size.Y.Offset, math.huge
+			for step = 0, 12 do
+				at(AwardsMotion.BRAIN - 0.02 * step)
+				for _, one in find(body, "Rewards"):GetChildren() do
+					if one.Name == "Flying" and one.Visible then
+						top = math.min(top, one.Position.Y.Scale * tall + one.Position.Y.Offset)
+					end
+				end
+			end
+			moving:hide()
+			return top
+		end
+		local usual = highest("full")
+		expect(usual).toBeLessThan(math.huge)
+		expect(highest("streak")).toBeGreaterThanOrEqual(usual - 1)
+	end)
+
 	local function pieces(from: Instance): { any }
 		local list = {}
 		for _, child in from:GetChildren() do
@@ -893,6 +980,10 @@ describe("AwardsScreen", function()
 		expect((parent:FindFirstChild("AwardsBackdrop") :: ScreenGui).DisplayOrder).toBeLessThan(
 			screen.gui.DisplayOrder
 		)
+	end)
+
+	it("lies over the pop-ups with its backdrop, so Match won! can't cover the winner", function()
+		expect((parent:FindFirstChild("AwardsBackdrop") :: ScreenGui).DisplayOrder).toBeGreaterThan(CalloutRules.LAYER)
 	end)
 
 	it("stops the reveal when it is closed half way", function()

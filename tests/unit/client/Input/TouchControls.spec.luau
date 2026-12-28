@@ -70,31 +70,47 @@ end)
 
 describe("TouchControls.roundButton", function()
 	local function parts(text: string): (TextButton, Frame, TextLabel)
-		local button = TouchControls.roundButton("Dodge", Instance.new("Frame"), text, UiStyle.Colors.Curse, 4)
+		local button = TouchControls.roundButton("Dodge", Instance.new("Frame"), text, UiStyle.Colors.Curse)
 		local face = button:FindFirstChild("Face") :: Frame
 		return button, face, face:FindFirstChild("Word") :: TextLabel
 	end
 
 	it("fits DODGE on the smallest button at the phone's smallest text size", function()
-		local _, face, word = parts("DODGE")
+		local _, _, word = parts("DODGE")
 		local limit = word:FindFirstChildOfClass("UITextSizeConstraint")
 		local padding = word:FindFirstChildOfClass("UIPadding")
 		assert(limit and padding, "the word has a text limit and padding")
 		expect(limit.MinTextSize).toBe(UiStyle.MinText)
 		-- 48 px: TouchLayout's smallest button. DODGE is 44 px wide in the house font at 14 px (measured in Studio).
 		expect(48 * (1 - padding.PaddingLeft.Scale - padding.PaddingRight.Scale)).toBeGreaterThan(44)
-		local tall = 48 * face.Size.Y.Scale + face.Size.Y.Offset
-		expect(tall * (1 - padding.PaddingTop.Scale - padding.PaddingBottom.Scale)).toBeGreaterThan(UiStyle.MinText)
 	end)
 
-	it("stands on a darker lip in its own colour, with a leaning word, and keeps the whole button to press", function()
+	it("shows a sign over each word, for players who look at pictures (#18)", function()
+		local seen = {}
+		for _, text in { "FIRE", "JUMP", "DODGE" } do
+			local _, face, word = parts(text)
+			local sign = face:FindFirstChild("Sign") :: ImageLabel
+			expect(sign.Image).toMatch("^rbxassetid://%d+$")
+			expect(seen[sign.Image]).toBeNil() -- its own picture
+			seen[sign.Image] = true
+			expect(sign.Size).toEqual(UDim2.fromScale(1, 1)) -- drawn for the whole face, so it grows and sinks with it
+			expect(word.Text).toBe(text)
+			expect(word.Position.Y.Scale).toBeGreaterThan(0.5) -- under the sign, and still on the face
+			expect(word.Position.Y.Scale + word.Size.Y.Scale / 2 <= 1).toBe(true)
+			expect(word.Rotation).toBe(if text == "DODGE" then 0 else -3)
+			local smallest = if text == "FIRE" then 72 else 48 -- px, from TouchLayout
+			local tall = smallest * face.Size.Y.Scale + face.Size.Y.Offset
+			expect(tall * word.Size.Y.Scale).toBeGreaterThan(UiStyle.MinText)
+		end
+	end)
+
+	it("stands on a darker lip in its own colour, and keeps the whole button to press", function()
 		local button, face, word = parts("DODGE")
 		expect(face.BackgroundColor3).toEqual(UiStyle.Colors.Curse)
 		expect(face.Size.Y.Offset).toBeLessThan(0) -- the lip shows under it
 		local lip, top = button.BackgroundColor3, face.BackgroundColor3
 		expect(lip.R + lip.G + lip.B).toBeLessThan(top.R + top.G + top.B)
 		expect(word.Text).toBe("DODGE")
-		expect(word.Rotation).toBe(4)
 		expect(button.Rotation).toBe(0)
 		for _, object in button:GetDescendants() do
 			if object:IsA("GuiObject") then
@@ -104,8 +120,34 @@ describe("TouchControls.roundButton", function()
 	end)
 
 	it("leaves the swap button's face free for its picture", function()
-		local _, _, word = parts("")
+		local _, face, word = parts("")
 		expect(word).toBeNil()
+		expect(face:FindFirstChild("Sign")).toBeNil()
+	end)
+end)
+
+describe("TouchControls.showCharges", function()
+	it("puts the charges on DODGE and dims it only when none is left", function()
+		local folder = Instance.new("Folder")
+		local player = Instance.new("Folder") -- stands in for the Player: only its attributes are read
+		local button = TouchControls.roundButton("Dodge", folder, "DODGE", Color3.new(0, 1, 0))
+		local face = button:FindFirstChild("Face") :: Frame
+		TouchControls.showCharges(button, player)
+		local pips = face:FindFirstChild("DodgePips") :: Frame
+		local word = face:FindFirstChild("Word") :: TextLabel
+		local tall = 48 + face.Size.Y.Offset -- the smallest button
+		-- The letters are lower than their line, so 1 px of the line may reach the blocks.
+		local wordEnds = tall * word.Position.Y.Scale + UiStyle.MinText / 2
+		expect(wordEnds - (tall * pips.Position.Y.Scale - pips.Size.Y.Offset / 2)).toBeLessThan(1)
+		expect(face.BackgroundTransparency).toBe(0) -- before the server has said anything
+		player:SetAttribute("DodgeCharges", 0)
+		task.wait()
+		expect(face.BackgroundTransparency > 0).toBe(true)
+		player:SetAttribute("DodgeCharges", 1)
+		task.wait()
+		expect(face.BackgroundTransparency).toBe(0)
+		folder:Destroy()
+		player:Destroy()
 	end)
 end)
 

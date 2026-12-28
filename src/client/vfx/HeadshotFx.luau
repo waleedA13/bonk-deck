@@ -1,7 +1,8 @@
 --!strict
 -- Headshot feedback on the victim's head (#115): hot sparks shoot up off it (CombatFx's Headshot recipe) for the shooter
--- and anyone watching or clipping it, and the shooter's damage number pops beside it. The victim never sees either
--- (HitFeel.plan). Nothing is drawn when a wall hides the head at the hit, so it never gives away who is behind cover.
+-- and anyone watching or clipping it, and the shooter's damage number pops beside it, yellow. The victim never sees
+-- either (HitFeel.plan). A body hit shows its number in the same place, smaller and white (#311). Nothing is drawn on a
+-- head a wall hides at the hit, so it never gives away who is behind cover: a body hit's number then stays where it landed.
 -- Sized once per hit to read from point blank to across the map without filling the screen (sparkScale, MIN_TEXT to
 -- MAX_TEXT). The numbers are a fixed pool of POOL billboards, one per target (a repeat restarts it). Reduce Motion: one
 -- still star instead of the sparks, and a number that only fades.
@@ -24,7 +25,8 @@ HeadshotFx.FOLDER_NAME = "BonkHeadshotFx"
 HeadshotFx.POOL = 3 -- billboards; a fourth target at once takes the oldest one's
 HeadshotFx.MIN_TEXT = 35 -- px: the number's height on screen is clamped to this range
 HeadshotFx.MAX_TEXT = 45
-HeadshotFx.MAX_DISTANCE = 130 -- studs
+HeadshotFx.BODY_TEXT = 0.7 -- times that for a body hit's number (#311)
+HeadshotFx.MAX_DISTANCE = 220 -- studs, as far as the longest gun reaches
 HeadshotFx.INSIDE = 1.5 -- studs: a camera this close to the head is looking out of it
 HeadshotFx.SHORT_SCREEN = 500 -- px: views shorter than this (phones) get the wide sparks and the badge's own place
 HeadshotFx.LIFE = 0.66 -- s, the number's whole cue
@@ -60,6 +62,7 @@ end
 
 type Slot = {
 	gui: BillboardGui,
+	spot: Attachment, -- where the head was last seen, or a body hit landed
 	number: TextLabel,
 	numberScale: UIScale,
 	numberStroke: UIStroke,
@@ -75,7 +78,9 @@ local folder: Folder? = nil
 local function newSlot(parent: Folder, i: number): Slot
 	local gui = Instance.new("BillboardGui")
 	gui.Name = `Headshot{i}`
-	gui.AlwaysOnTop = false
+	-- In the world, the held gun and any cover beside the target hid the number. It stops where the head was last seen, so
+	-- it gives nobody behind solid cover away. (Studio's captures leave out what is drawn on top.)
+	gui.AlwaysOnTop = true
 	gui.LightInfluence = 0
 	gui.ClipsDescendants = false
 	gui.MaxDistance = HeadshotFx.MAX_DISTANCE
@@ -87,7 +92,6 @@ local function newSlot(parent: Folder, i: number): Slot
 	number.BackgroundTransparency = 1
 	number.AnchorPoint = Vector2.new(0.5, 0.5)
 	number.FontFace = UiStyle.Font
-	number.TextColor3 = UiStyle.Colors.Action
 	number.TextScaled = false
 	number.TextWrapped = false
 	number.AutoLocalize = false -- a number reads in any language (Lucas)
@@ -99,9 +103,15 @@ local function newSlot(parent: Folder, i: number): Slot
 	numberScale.Parent = number
 	number.Parent = gui
 
+	local spot = Instance.new("Attachment")
+	spot.Name = `HeadshotSpot{i}`
+	spot.Parent = Workspace.Terrain
+	gui.Adornee = spot
+
 	gui.Parent = parent
 	return {
 		gui = gui,
+		spot = spot,
 		number = number,
 		numberScale = numberScale,
 		numberStroke = stroke,
@@ -166,9 +176,7 @@ end
 
 -- Whether the head shouldn't be decorated: the camera is inside it (you are spectating that player, so the effect
 -- would sit in your face), or anything solid but a fighter stands in between.
--- shortcut: checked at the hit only, so a target who ducks after it keeps the number for up to LIFE; check again
--- while it shows if players use that.
-local function hidden(camera: Camera, head: BasePart, character: Model): boolean
+local function hidden(camera: Camera, at: Vector3, character: Model): boolean
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.RespectCanCollide = true
@@ -183,30 +191,57 @@ local function hidden(camera: Camera, head: BasePart, character: Model): boolean
 		end
 	end
 	local from = camera.CFrame.Position
-	if (head.Position - from).Magnitude < HeadshotFx.INSIDE then
+	if (at - from).Magnitude < HeadshotFx.INSIDE then
 		return true
 	end
-	return Workspace:Raycast(from, head.Position - from, params) ~= nil
+	return Workspace:Raycast(from, at - from, params) ~= nil
 end
 
 local S, D = Enum.EasingStyle, Enum.EasingDirection
 
--- Pops `number`, the shooter's damage text, just right of `character`'s Head. Returns whether it shows.
--- shortcut: on a short screen the wide sparks' right wing crosses it for 0.17 s, move it once the server sends `damage`.
-function HeadshotFx.number(character: Model, number: string): boolean
+-- Where the number stands: how many px right of the head's middle it starts, and how many text heights below that middle
+-- it settles. `head`: the head's width and `reach`: the longest spark's, in px. `wide`: the sparks fly out to the sides
+-- (short screens). It starts past them there, under the player row and over the held gun.
+function HeadshotFx.numberSpot(head: number, reach: number, wide: boolean): (number, number)
+	local edge = math.max(head / 2, 26)
+	if wide then
+		return math.max(edge, reach) + 8, 0.4
+	end
+	return edge + 8, 0
+end
+
+-- Pops `number`, the shooter's damage text, just right of `character`'s Head. `body`: not a headshot,
+-- which landed at `landed`. Returns whether it shows.
+function HeadshotFx.number(character: Model, number: string, body: boolean?, landed: Vector3?): boolean
 	local head = character:FindFirstChild("Head")
 	local camera = Workspace.CurrentCamera
 	if not (head and head:IsA("BasePart")) or camera == nil then
 		return false
 	end
-	local away = head.Position - camera.CFrame.Position
+	-- On a phone a body hit's number stands as high as the hit: beside the head it would be behind the player row.
+	local top = if body and landed and camera.ViewportSize.Y < HeadshotFx.SHORT_SCREEN then landed.Y else math.huge
+	local function beside(): Vector3
+		local at = head.Position
+		return Vector3.new(at.X, math.min(at.Y, top), at.Z)
+	end
+	local position = beside()
+	if hidden(camera, head.Position, character) then
+		if not (body and landed) or hidden(camera, landed, character) then
+			return false
+		end
+		position = landed
+	end
+	local away = position - camera.CFrame.Position
 	local depth = away:Dot(camera.CFrame.LookVector)
-	if depth <= 0 or away.Magnitude > HeadshotFx.MAX_DISTANCE or hidden(camera, head, character) then
+	if depth <= 0 or away.Magnitude > HeadshotFx.MAX_DISTANCE then
 		return false
 	end
 	local still = GuiService.ReducedMotionEnabled
 	local perStud = pxPerStud(camera.ViewportSize.Y, depth, camera.FieldOfView)
 	local size = math.clamp(math.floor(0.8 * perStud + 0.5), HeadshotFx.MIN_TEXT, HeadshotFx.MAX_TEXT)
+	if body then
+		size = math.floor(HeadshotFx.BODY_TEXT * size)
+	end
 
 	local slot = slotFor(character)
 	slot.token += 1
@@ -224,6 +259,7 @@ function HeadshotFx.number(character: Model, number: string): boolean
 	label.Text = number
 	label.TextSize = size
 	label.TextTransparency = 0
+	label.TextColor3 = if body then UiStyle.Colors.Text else UiStyle.Colors.Action
 	slot.numberStroke.Thickness = stroke
 	slot.numberStroke.Transparency = 0
 	local width = TextService:GetTextSize(number, size, Enum.Font.FredokaOne, Vector2.new(1000, 1000)).X
@@ -231,11 +267,14 @@ function HeadshotFx.number(character: Model, number: string): boolean
 		+ 4
 	label.Size = UDim2.fromOffset(width, size + 2 * stroke)
 	-- Clear of the drawn head (after any Melon Head growth) and of the X on it, also at the number's biggest pop.
-	local x = math.max(head.Size.X / 2 * perStud, 26) + 8 + 1.12 * width / 2
+	local height = camera.ViewportSize.Y
+	local reach = HeadshotFx.sparkScale(height, depth, camera.FieldOfView, true) * CombatFx.SPARK_REACH * perStud
+	local wide = not body and not still and height < HeadshotFx.SHORT_SCREEN -- a body hit has no sparks
+	local start, low = HeadshotFx.numberSpot(head.Size.X * perStud, reach, wide)
+	local x = start + 1.12 * width / 2
 	local function at(y: number): UDim2
-		return UDim2.new(0.5, x, 0.5, y * size)
+		return UDim2.new(0.5, x, 0.5, (y + low) * size)
 	end
-	slot.gui.Adornee = head
 	slot.gui.Size = UDim2.fromOffset(2 * (x + width), 4 * size)
 
 	if still then
@@ -262,7 +301,14 @@ function HeadshotFx.number(character: Model, number: string): boolean
 		{ at = 0.5, length = 0.16, style = S.Quad, direction = D.In, goal = { Transparency = 1 } },
 	})
 
+	slot.spot.WorldPosition = position
 	slot.gui.Enabled = true
+	task.spawn(function()
+		while slot.token == token and slot.gui.Enabled and not hidden(camera, head.Position, character) do
+			slot.spot.WorldPosition = beside()
+			task.wait()
+		end
+	end)
 	task.delay(HeadshotFx.LIFE, function()
 		if slot.token == token then
 			slot.gui.Enabled = false
@@ -277,7 +323,7 @@ end
 function HeadshotFx.sparks(character: Model, mine: boolean): boolean
 	local head = character:FindFirstChild("Head")
 	local camera = Workspace.CurrentCamera
-	if not (head and head:IsA("BasePart")) or camera == nil or hidden(camera, head, character) then
+	if not (head and head:IsA("BasePart")) or camera == nil or hidden(camera, head.Position, character) then
 		return false
 	end
 	local from = camera.CFrame.Position
@@ -295,6 +341,10 @@ function HeadshotFx.reset()
 		f:Destroy()
 	end
 	folder = nil
+	for _, slot in slots do
+		slot.token += 1 -- ends its loop
+		slot.spot:Destroy()
+	end
 	table.clear(slots)
 end
 

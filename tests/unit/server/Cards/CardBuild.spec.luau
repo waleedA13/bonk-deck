@@ -265,6 +265,21 @@ describe("farDamage handler (#310)", function()
 	end)
 end)
 
+describe("bounce handler (#206)", function()
+	local BOUNCY = upgrade("Bouncy", { { kind = "bounce", wallBounces = 1 } })
+
+	it("turns a shot off no wall with no card, 1 with one copy, and 2 with more", function()
+		expect(CardBuild.wallBounces(CardBuild.new({}))).toBe(0)
+		for count, walls in { 1, 2, 2, 2 } do
+			expect(`{count}: {CardBuild.wallBounces(CardBuild.new(copies(BOUNCY, count)))}`).toBe(`{count}: {walls}`)
+		end
+	end)
+
+	it("doesn't grow with the level", function()
+		expect(CardBuild.wallBounces(CardBuild.new(copies(BOUNCY, 2), { Bouncy = 5 }))).toBe(2)
+	end)
+end)
+
 describe("glide handler (#205)", function()
 	local FEATHER = upgrade("Feather", { { kind = "glide", fallSpeedCut = 0.75 } })
 

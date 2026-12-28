@@ -17,6 +17,16 @@ describe("Config", function()
 		expect(Config.Round.StormStartSeconds < Config.Round.RoundSeconds).toBe(true)
 	end)
 
+	it("gives the match end 6 s of awards and 10 s of map vote, as agreed on #25", function()
+		expect(Config.Round.AwardsSeconds).toBe(6)
+		expect(Config.MapVote.Seconds).toBe(10)
+	end)
+
+	it("counts down 10 s in the lobby, 26 s between two matches with a vote (waleedA13, 2026-12-26)", function()
+		expect(Config.Round.IntermissionSeconds).toBe(10)
+		expect(Config.Round.AwardsSeconds + Config.MapVote.Seconds + Config.Round.IntermissionSeconds).toBe(26)
+	end)
+
 	it("has the plan's match rules", function()
 		expect(Config.Match.MaxPlayers).toBe(6)
 		expect(Config.Match.WinsNeeded).toBe(3)

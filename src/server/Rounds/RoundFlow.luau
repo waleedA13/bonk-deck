@@ -17,7 +17,8 @@ export type Context = {
 	matchOver: boolean, -- MatchRules.matchOver after the round that just ended
 }
 
-function RoundFlow.duration(phase: Types.RoundPhase): number
+-- How long `phase` lasts. `vote`: the map vote follows the awards in this MatchEnd (#25).
+function RoundFlow.duration(phase: Types.RoundPhase, vote: boolean?): number
 	if phase == "Intermission" then
 		return Config.Round.IntermissionSeconds
 	elseif phase == "Round" then
@@ -25,7 +26,7 @@ function RoundFlow.duration(phase: Types.RoundPhase): number
 	elseif phase == "Draft" then
 		return Config.Draft.Seconds
 	end
-	return Config.Round.MatchEndSeconds
+	return Config.Round.AwardsSeconds + (if vote then Config.MapVote.Seconds else 0)
 end
 
 -- The phase after `phase` ends.

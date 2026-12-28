@@ -9,8 +9,7 @@
 -- Rows, tabs and the X are 50 px at full size, so they stay at least 44 px for thumbs on a landscape phone, where the
 -- window shrinks to about 0.9. A toggle row is one button from edge to edge.
 -- In a match a BACK TO MENU slab stands beside the window, not in it: a fifth line would shrink the others on a phone.
--- shortcut: on a phone narrower than 612 px the slab's width still shrinks them, to about 41 px at 568; a narrower
--- slab would fix that.
+-- It is square, and narrower on a phone too narrow for that, so its width never shrinks the rows under 44 px at 568.
 -- On gamepad the D-pad moves between rows, and left and right change the selected slider (hold to keep going).
 
 local GuiService = game:GetService("GuiService")
@@ -30,14 +29,16 @@ local STRIP = CREAM:Lerp(Colors.Ink, 0.1) -- a row: a slot sunk into the window
 local PILL = CREAM:Lerp(Colors.Ink, 0.3) -- the switch's well
 local WINDOW = ColorSequence.new(Color3.new(1, 1, 1), Color3.new(0.92, 0.92, 0.92)) -- lit from the top
 local WIDTH = 520 -- design size; a UIScale fits it to the screen
+local MARGIN = 24 -- real px kept free, both sides together
 local TOP = 34 -- the tabs' lower half and a gap: the tag and tabs sit on the top edge
 local ROW = 50
 local GAP = 3
 local BOTTOM = 10
 local SIDE = 14
 local KNOB = 28
-local BACK = 128 -- the BACK TO MENU slab is square
-local BACK_ROOM = BACK + 20 -- the slab, its gap to the window and its outline
+local BACK = 128 -- the BACK TO MENU slab's height, and its width where there is room
+local BACK_MIN = 74 -- its narrowest: "BACK TO" still fits on one line on a 568 px phone
+local BACK_AIR = 20 -- the slab's gap to the window and its outline
 local REPEAT_AFTER = 0.35 -- seconds a D-pad press is held before it repeats
 local REPEAT_EVERY = 0.05
 
@@ -60,7 +61,7 @@ end
 -- How far a window that tall shrinks to fit `screen`, with `room` px beside it. Room for the tag and tabs above (25)
 -- and the shadow below (7), plus a little air; never below 0.4, so a zero-sized screen at Play start can't hide it.
 function SettingsPanel.scale(screen: Vector2, height: number, room: number): number
-	return math.clamp(math.min((screen.X - 24) / (WIDTH + room), (screen.Y - 38) / height), 0.4, 1)
+	return math.clamp(math.min((screen.X - MARGIN) / (WIDTH + room), (screen.Y - 38) / height), 0.4, 1)
 end
 
 export type Panel = {
@@ -307,7 +308,7 @@ function SettingsPanel.new(
 
 	local back = UiKit.button("BackToMenu", frame, "", "Secondary", onLeave)
 	back.BackgroundColor3 = CREAM
-	back.Position = UDim2.new(1, BACK_ROOM - BACK - 4, 0, 60) -- under the X
+	back.Position = UDim2.new(1, BACK_AIR - 4, 0, 60) -- under the X
 	back.Size = UDim2.fromOffset(BACK, BACK)
 	back.Visible = false
 	local backIcon = MenuIcons.add(back, "Home")
@@ -349,7 +350,14 @@ function SettingsPanel.new(
 		end
 		local height = SettingsPanel.height(rows)
 		holder.Size = UDim2.fromOffset(WIDTH, height)
-		local room = if back.Visible then BACK_ROOM else 0
+		local room = 0
+		if back.Visible then
+			-- What the window alone leaves beside it.
+			local free = (parent.AbsoluteSize.X - MARGIN) / SettingsPanel.scale(parent.AbsoluteSize, height, 0) - WIDTH
+			local width = math.clamp(math.floor(free) - BACK_AIR, BACK_MIN, BACK)
+			back.Size = UDim2.fromOffset(width, BACK)
+			room = width + BACK_AIR
+		end
 		fitScale.Scale = SettingsPanel.scale(parent.AbsoluteSize, height, room)
 		-- Window and slab centred together, 6 px low: the tag and tabs stick out more above than the shadow below.
 		holder.Position = UDim2.new(0.5, -room / 2 * fitScale.Scale, 0.5, 6)
