@@ -73,6 +73,39 @@ describe("FxController.onHitLanded and card shields", function()
 	end)
 end)
 
+describe("FxController.shapes", function()
+	it("warms the cards' models with the guns, so a match's first card shows its mesh in time", function()
+		local before = ReplicatedStorage:FindFirstChild("CardModels")
+		local models = before or Instance.new("Folder")
+		local flame = Instance.new("Part")
+		flame.Parent = models
+		models.Name = "CardModels"
+		models.Parent = ReplicatedStorage
+		local found = table.find(FxController.shapes(), flame)
+		flame:Destroy()
+		if before == nil then
+			models:Destroy()
+		end
+		expect(found ~= nil).toBe(true)
+	end)
+end)
+
+describe("FxController.dropGone", function()
+	it("lets go of a bot whose body is gone, and keeps bots that are here and every player", function()
+		local here = Instance.new("Model")
+		here.Parent = workspace
+		local bodies: { [number]: any } = {}
+		for id, character in { [BOT] = Instance.new("Model"), [BOT - 1] = here, [7] = Instance.new("Model") } do
+			bodies[id] = { character = character, spawnedAt = 0, freeAt = 0 }
+		end
+		FxController.dropGone(bodies)
+		here:Destroy()
+		expect(bodies[BOT]).toBeNil()
+		expect(bodies[BOT - 1]).never.toBeNil()
+		expect(bodies[7]).never.toBeNil() -- a player's goes when they leave
+	end)
+end)
+
 describe("FxController.showShield", function()
 	local gui: Folder
 	local body: Model

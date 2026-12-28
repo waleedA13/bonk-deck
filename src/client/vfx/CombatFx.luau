@@ -3,6 +3,7 @@
 -- real hit feedback (#23) land, and they key off the combat payloads, not the weapon:
 --   playShot(Types.FirePayload): a foam puff at the shot's origin, facing the shot.
 --   playHit(Types.HitLandedPayload): a white foam flash with confetti flecks where the server says the hit landed.
+--   playWall(where a shot ended on a wall): a popcorn puff (#311).
 --   playHeadshot(top of the head): hot sparks shooting up off the head (#115), in place of playHit's burst.
 -- All ages (HANDOFF Known issues): foam and confetti only, never red. The spec checks every tint; a drawn
 -- picture (the headshot's spark) brings its own colours.
@@ -27,6 +28,8 @@ CombatFx.FOLDER_NAME = "BonkFx"
 -- where a held gun would be; a hit on you this close is skipped (the HUD shows it), any other hit moves out to this
 -- distance along the same line, so a hit you land point blank still shows.
 CombatFx.MIN_CAMERA_DISTANCE = 3 -- studs
+CombatFx.WALL_MAX = 0.14 -- of the view's height: the widest a wall puff is drawn, like the shot itself
+local WALL_SIZE = 2 -- the wall puff's picture at its biggest; the cloud fills nine tenths of it
 CombatFx.GUN_SIDE = Vector3.new(0.9, -0.7, 0) -- studs right and down from the crosshair, in camera space
 -- With the held weapon showing (#82) your puff goes on the line from the camera through its muzzle, so it sits on the
 -- muzzle on screen at the size it was made for; the 2x last noodle's puff comes closer, so it reads bigger.
@@ -96,13 +99,14 @@ end
 CombatFx.SOFT_SPRITE = "rbxasset://textures/particles/smoke_main.dds"
 -- The heavy hit's anime layers (#23) use the engine's own star and shock-ring sprites until the drawn textures
 -- (hit_star_flipbook, impact_ring) are approved and uploaded.
--- Uploaded texture ids (Astra textures, uploaded to the group). Empty: the built-in sprites below are used.
+-- Uploaded texture ids (our own drawings, in the group). Empty: the built-in sprites below are used.
 CombatFx.Images = {
 	Star = "", -- hit_star_flipbook.png, 2x2 flipbook
 	Ring = "", -- impact_ring.png
 	Burst = "rbxassetid://79375426061767", -- headshot_burst.png, our flat spiky shape
 	-- A VelocityParallel particle flies with its picture's right edge first (Studio, 2026-12-23; the docs don't say).
 	Spark = "rbxassetid://135674992235632", -- headshot_spark_sharper.png, a bright dart with its point to the right
+	Popcorn = "rbxassetid://73007472041170", -- popcorn_puff_4.png, 2x2 flipbook: a cream cloud with an ink edge pops, breaks into three, last crumbs
 	HeadStar = "rbxassetid://113966921457962", -- headshot_star.png, white with an ink edge
 }
 CombatFx.STAR_SPRITE = "rbxasset://textures/particles/sparkles_main.dds"
@@ -322,6 +326,38 @@ local Recipes: { [string]: Recipe } = {
 		bursts = {
 			streak("White", WHITE, 8, 0.7, -3),
 			streak("Ink", UiStyle.Colors.Ink, 6, 0.85, -3.1),
+		},
+	} :: Recipe,
+	-- A shot that ends on a wall (#311): one fat popcorn puff that breaks into crumbs, no flash. The pictures do the
+	-- breaking and falling, so it is one particle, the same at any size.
+	Wall = {
+		life = 0.25,
+		pool = 7,
+		bursts = {
+			{
+				name = "Puff",
+				image = "Popcorn",
+				imageProps = {
+					FlipbookLayout = Enum.ParticleFlipbookLayout.Grid2x2,
+					FlipbookMode = Enum.ParticleFlipbookMode.OneShot,
+				},
+				count = 1,
+				lifetime = NumberRange.new(0.24),
+				colors = { WHITE },
+				props = {
+					Speed = NumberRange.new(0),
+					Texture = CombatFx.SOFT_SPRITE,
+					Rotation = NumberRange.new(-18, 18), -- its shaded side stays below
+					Size = NumberSequence.new({
+						NumberSequenceKeypoint.new(0, 1.25),
+						NumberSequenceKeypoint.new(0.22, 1.95),
+						NumberSequenceKeypoint.new(0.5, 1.87),
+						NumberSequenceKeypoint.new(0.75, 1.95),
+						NumberSequenceKeypoint.new(1, WALL_SIZE),
+					}),
+					ZOffset = 1.5, -- in front of leaves and trims that stick out of the wall; more covers players near the wall
+				},
+			},
 		},
 	} :: Recipe,
 	-- A headshot (#115): eight hot sparks shoot up off the head from a small white star. They light about 1.5% of the
@@ -601,6 +637,36 @@ function CombatFx.playHeadshot(
 	return play("Headshot", cframe, mine, cameraPosition, still, scale or 1, wide)
 end
 
+-- A shot that ended on a wall (#311), at `position`, puffing out along the wall's `normal`. `mine`: your own shot, which the
+-- budget never skips. `fov`: the camera's field of view. Close by, the puff is held to WALL_MAX of the view's height.
+function CombatFx.playWall(
+	position: Vector3,
+	normal: Vector3,
+	mine: boolean,
+	cameraPosition: Vector3?,
+	fov: number?
+): boolean
+	if not (finiteVector(position) and finiteVector(normal)) or normal.Magnitude < 1e-3 then
+		return false
+	elseif cameraPosition and tooClose(position, cameraPosition) then
+		return false
+	end
+	local out = normal.Unit
+	local scale = 1
+	if cameraPosition then
+		local view = 2 * (position - cameraPosition).Magnitude * math.tan(math.rad((fov or 70) / 2)) -- studs high
+		scale = math.min(1, CombatFx.WALL_MAX * view / (2 * WALL_SIZE)) -- a particle's Size is half its width
+	end
+	return play("Wall", CFrame.lookAlong(position + out * 0.3, out), mine, cameraPosition, nil, scale)
+end
+
+-- Where a shot from the eye (first person, no gun drawn) seems to leave: low and right of the crosshair,
+-- MIN_CAMERA_DISTANCE out.
+function CombatFx.gunSpot(cameraPosition: Vector3, direction: Vector3): Vector3
+	local side = CFrame.lookAlong(cameraPosition, direction):VectorToWorldSpace(CombatFx.GUN_SIDE)
+	return cameraPosition + (direction * CombatFx.MIN_CAMERA_DISTANCE + side).Unit * CombatFx.MIN_CAMERA_DISTANCE
+end
+
 -- `mine`: the local player's own shot (never skipped). `muzzle`: where the held weapon's muzzle is (#82), if it shows.
 function CombatFx.playShot(
 	payload: any,
@@ -619,10 +685,7 @@ function CombatFx.playShot(
 		local distance = if boosted then CombatFx.BOOSTED_DISTANCE else CombatFx.MIN_CAMERA_DISTANCE
 		origin = cameraPosition + towardMuzzle.Unit * distance
 	elseif mine and cameraPosition and tooClose(origin, cameraPosition) then
-		-- A shot from the eye (first person): put the puff low and right of the crosshair, MIN_CAMERA_DISTANCE out.
-		local view = CFrame.lookAt(cameraPosition, cameraPosition + direction)
-		local side = view:VectorToWorldSpace(CombatFx.GUN_SIDE)
-		origin = cameraPosition + (direction * CombatFx.MIN_CAMERA_DISTANCE + side).Unit * CombatFx.MIN_CAMERA_DISTANCE
+		origin = CombatFx.gunSpot(cameraPosition, direction)
 	end
 	return play("Muzzle", CFrame.lookAt(origin, origin + direction), mine, cameraPosition)
 end

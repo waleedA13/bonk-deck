@@ -22,6 +22,7 @@ local SLOT = 1 -- one saved deck per player (Config.Deck.MaxSavedDecks)
 type State = {
 	screen: DeckBuilderScreen.Screen,
 	builder: DeckBuilderModel.Builder?,
+	save: () -> (),
 	saving: number?, -- os.clock() of the save in flight
 	reply: Types.DeckSaveResultPayload?, -- the server's last answer, shown until the deck changes
 	connections: { RBXScriptConnection },
@@ -102,7 +103,7 @@ function DeckBuilderController.start(body: Frame, parts: MenuPages.Parts)
 	end
 	local s: State
 	local send: ((cards: { string }) -> ())? = nil
-	local screen = DeckBuilderScreen.new(body, parts, {
+	local actions: DeckBuilderScreen.Actions = {
 		add = function(cardId: string)
 			local b = s.builder
 			if b then
@@ -141,8 +142,9 @@ function DeckBuilderController.start(body: Frame, parts: MenuPages.Parts)
 				end
 			end)
 		end,
-	})
-	s = { screen = screen, builder = nil, saving = nil, reply = nil, connections = {} }
+	}
+	local screen = DeckBuilderScreen.new(body, parts, actions)
+	s = { screen = screen, builder = nil, save = actions.save, saving = nil, reply = nil, connections = {} }
 	state = s
 	redraw()
 	local player = Players.LocalPlayer
@@ -161,6 +163,15 @@ function DeckBuilderController.start(body: Frame, parts: MenuPages.Parts)
 		table.insert(s.connections, Remotes.DeckState.OnClientEvent:Connect(DeckBuilderController.onDeckState))
 		table.insert(s.connections, Remotes.DeckSaveResult.OnClientEvent:Connect(DeckBuilderController.onSaveResult))
 	end)
+end
+
+-- PLAY: a deck that is ready but not saved is saved first, so the match uses it. One that breaks a rule can't be: it
+-- waits on the page, and the match uses the last saved deck.
+function DeckBuilderController.keep()
+	local s = state
+	if s and s.builder and DeckBuilderModel.status(s.builder, s.saving ~= nil, s.reply).canSave then
+		s.save()
+	end
 end
 
 -- Where a gamepad starts on the DECK page.
