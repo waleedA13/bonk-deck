@@ -2,14 +2,14 @@
 -- Placeholder fire and hit effects (#7), client only. They stand in until the weapon (#4), its model (#8) and the
 -- real hit feedback (#23) land, and they key off the combat payloads, not the weapon:
 --   playShot(Types.FirePayload): a foam puff at the shot's origin, facing the shot.
---   playHit(Types.HitLandedPayload): a flat white splat, foam and confetti where the server says the hit landed.
+--   playHit(Types.HitLandedPayload): a white foam flash with confetti flecks where the server says the hit landed.
 --   playWall(where a shot ended on a wall): a popcorn puff (#311).
 --   playHeadshot(top of the head): hot sparks shooting up off the head (#115), in place of playHit's burst.
 -- All ages (HANDOFF Known issues): foam and confetti only, never red. The spec checks every tint; a drawn
 -- picture (the headshot's spark) brings its own colours.
 -- Cheap by construction: two fixed pools (VfxPool), bursts only, short lives, the phone budget (VfxBudget), and
 -- the worst case (every rig busy at full quality) is under the phone's live-particle cap (spec).
--- Foam and puffs use a soft sprite of the engine, confetti our outlined star, the flashes our splat.
+-- Foam and puffs use a soft sprite of the engine, confetti our outlined star, the flashes the engine's default sprite.
 -- Spec: tests/unit/client/vfx/CombatFx.spec.luau
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -28,10 +28,8 @@ CombatFx.FOLDER_NAME = "BonkFx"
 -- where a held gun would be; a hit on you this close is skipped (the HUD shows it), any other hit moves out to this
 -- distance along the same line, so a hit you land point blank still shows.
 CombatFx.MIN_CAMERA_DISTANCE = 3 -- studs
-CombatFx.VIEW_MAX = 0.14 -- of the view's height: the widest a wall puff or a hit's splat is drawn, like the shot itself
+CombatFx.VIEW_MAX = 0.14 -- of the view's height: the widest a wall puff is drawn, like the shot itself
 local WALL_SIZE = 2 -- the wall puff's picture at its biggest; the cloud fills nine tenths of it
-local SPLAT_SIZE = 2 -- the same for a hit's splat, whose spikes fill nine tenths of it
-local HEAVY = 1.3 -- times as big: the splat of a heavy hit
 CombatFx.GUN_SIDE = Vector3.new(0.9, -0.7, 0) -- studs right and down from the crosshair, in camera space
 -- With the held weapon showing (#82) your puff goes on the line from the camera through its muzzle, so it sits on the
 -- muzzle on screen at the size it was made for; the 2x last noodle's puff comes closer, so it reads bigger.
@@ -99,10 +97,12 @@ end
 -- A soft round puff that ships with the engine (no upload, no licence), so foam reads as foam, not the default
 -- sparkle. A custom foam texture replaces it later.
 CombatFx.SOFT_SPRITE = "rbxasset://textures/particles/smoke_main.dds"
--- The heavy hit's ring (#23) uses the engine's own shock-ring sprite until the drawn impact_ring is approved and uploaded.
+-- The heavy hit's anime layers (#23) use the engine's own star and shock-ring sprites until the drawn textures
+-- (hit_star_flipbook, impact_ring) are approved and uploaded.
 -- Uploaded texture ids (our own drawings, in the group). Empty: the built-in sprites below are used.
 CombatFx.Images = {
-	Splat = "", -- hit_splat_16.png, 4x4 flipbook: a white flash, a spiky splat, five wedges flying out, three slivers
+	Star = "", -- hit_star_flipbook.png, 2x2 flipbook
+	Splat = "",
 	Ring = "", -- impact_ring.png
 	Burst = "rbxassetid://79375426061767", -- headshot_burst.png, our flat spiky shape
 	-- A VelocityParallel particle flies with its picture's right edge first (Studio, 2026-12-23; the docs don't say).
@@ -110,30 +110,8 @@ CombatFx.Images = {
 	Popcorn = "rbxassetid://73007472041170", -- popcorn_puff_4.png, 2x2 flipbook: a cream cloud with an ink edge pops, breaks into three, last crumbs
 	HeadStar = "rbxassetid://113966921457962", -- headshot_star.png, white with an ink edge
 }
+CombatFx.STAR_SPRITE = "rbxasset://textures/particles/sparkles_main.dds"
 CombatFx.RING_SPRITE = "rbxasset://textures/particles/explosion01_shockwave_main.dds"
-
--- The flat comic splat of a hit or a shot (#311). It repeats its strongest picture, so that shows longest. White with an
--- ink edge and no glow, so it reads on the cream floor; long to the sides, so a body hit leaves the face free.
-local function splat(seconds: number, first: number, last: number): Burst
-	return {
-		name = "Flash",
-		image = "Splat",
-		imageProps = {
-			FlipbookLayout = Enum.ParticleFlipbookLayout.Grid4x4,
-			FlipbookMode = Enum.ParticleFlipbookMode.OneShot,
-		},
-		count = 1,
-		lifetime = NumberRange.new(seconds),
-		colors = { WHITE },
-		props = {
-			Speed = NumberRange.new(0),
-			Size = ns(first, last),
-			Rotation = NumberRange.new(-6, 6),
-			Texture = CombatFx.Images.HeadStar, -- until the splat is uploaded
-			ZOffset = 1,
-		},
-	}
-end
 
 -- Bold speed lines flying out: the flat spiky shape stretched along its flight. `zOffset` puts them behind the body.
 local function streak(name: string, color: Color3, count: number, size: number, zOffset: number): Burst
@@ -230,7 +208,13 @@ local Recipes: { [string]: Recipe } = {
 		life = 0.3,
 		pool = 6,
 		bursts = {
-			splat(0.08, 0.54, 0.64), -- small: your own is 3 studs from your eyes
+			{
+				name = "Flash",
+				count = 1,
+				lifetime = NumberRange.new(0.05, 0.08),
+				colors = { WHITE },
+				props = { Speed = NumberRange.new(0), Size = ns(1.4, 1.9), LightEmission = 0.6, ZOffset = 1 },
+			},
 			{
 				name = "Puff",
 				count = 5,
@@ -252,7 +236,13 @@ local Recipes: { [string]: Recipe } = {
 		life = 0.5,
 		pool = 10,
 		bursts = {
-			splat(0.15, 1.81, SPLAT_SIZE),
+			{
+				name = "Flash",
+				count = 1,
+				lifetime = NumberRange.new(0.06, 0.08),
+				colors = { WHITE },
+				props = { Speed = NumberRange.new(0), Size = ns(2.2, 2.8), LightEmission = 0.6, ZOffset = 1 },
+			},
 			{
 				name = "Foam",
 				count = 8,
@@ -272,12 +262,37 @@ local Recipes: { [string]: Recipe } = {
 			confetti("Butter", W.ButterWall, 4),
 		},
 	} :: Recipe,
-	-- Noodle Sniper and the 2x last noodle (#23): played on top of a bigger Hit. A sky-to-ink shock ring that opens fast,
-	-- white streaks with ink streaks behind them. Gone in 0.3 s so it never hides the next target; flecks settle by 0.5 s.
+	-- Noodle Sniper and the 2x last noodle (#23): played on top of Hit. An anime impact frame in three values: a
+	-- white star that snaps big for two frames, a sky-to-ink shock ring that opens fast, white streaks with ink streaks
+	-- behind them. The flash layers are gone in 0.3 s so they never hide the next target; flecks settle by 0.5 s.
 	HitHeavy = {
 		life = 0.5,
 		pool = 3,
 		bursts = {
+			{
+				name = "Star",
+				image = "Star",
+				imageProps = {
+					FlipbookLayout = Enum.ParticleFlipbookLayout.Grid2x2,
+					FlipbookMode = Enum.ParticleFlipbookMode.OneShot,
+					Lifetime = NumberRange.new(0.18, 0.22), -- four frames need longer than the one-frame flash
+				},
+				count = 1,
+				lifetime = NumberRange.new(0.07, 0.09),
+				colors = { WHITE },
+				props = {
+					Speed = NumberRange.new(0),
+					Size = NumberSequence.new({
+						NumberSequenceKeypoint.new(0, 2.2),
+						NumberSequenceKeypoint.new(0.4, 3),
+						NumberSequenceKeypoint.new(1, 0.3),
+					}),
+					Rotation = NumberRange.new(-20, 20),
+					Texture = CombatFx.STAR_SPRITE,
+					LightEmission = 0.2, -- more blooms into the cream floor and washes the hit out (Studio check)
+					ZOffset = 2,
+				},
+			},
 			{
 				name = "Ring",
 				image = "Ring",
@@ -562,21 +577,12 @@ function CombatFx.hitImportant(payload: any, localUserId: number): boolean
 	return payload.attacker == localUserId or payload.victim == localUserId
 end
 
--- How many times its size to draw a particle of `size` (half its width, in studs), so close by it stays inside VIEW_MAX.
-local function fitted(position: Vector3, cameraPosition: Vector3?, fov: number?, size: number): number
-	if cameraPosition == nil then
-		return 1
-	end
-	local view = 2 * (position - cameraPosition).Magnitude * math.tan(math.rad((fov or 70) / 2)) -- studs high
-	return math.min(1, CombatFx.VIEW_MAX * view / (2 * size))
-end
-
 local function tooClose(position: Vector3, cameraPosition: Vector3?): boolean
 	return cameraPosition ~= nil and (position - cameraPosition).Magnitude < CombatFx.MIN_CAMERA_DISTANCE
 end
 
--- `heavy`: the Noodle Sniper's tier (HitFeel), a bigger hit with the HitHeavy anime burst and, unless `still` (Reduce
--- Motion), its speed lines. `fov`: the camera's field of view. `sparked`: a headshot's sparks played (HeadshotFx), so only those lines join them: the foam, flecks and
+-- `heavy`: the Noodle Sniper's tier (HitFeel), which adds the HitHeavy anime burst and, unless `still` (Reduce Motion),
+-- its speed lines. `sparked`: a headshot's sparks played (HeadshotFx), so only those lines join them: the foam, flecks and
 -- glow would blur them, and the pistol's own star would sit on theirs. Returns whether the hit showed.
 function CombatFx.playHit(
 	payload: any,
@@ -585,7 +591,7 @@ function CombatFx.playHit(
 	heavy: boolean?,
 	still: boolean?,
 	sparked: boolean?,
-	fov: number?
+	_fov: number?
 ): boolean
 	if not CombatFx.validHit(payload) then
 		return false
@@ -602,8 +608,7 @@ function CombatFx.playHit(
 	if PistolFx.isPistol(payload.weaponId) then
 		return sparked or PistolFx.hit(position, important, cameraPosition) -- #178: its own small star, no foam burst
 	end
-	local scale = fitted(position, cameraPosition, fov, SPLAT_SIZE) * (if heavy then HEAVY else 1)
-	local played = sparked or play("Hit", CFrame.new(position), important, cameraPosition, nil, scale)
+	local played = sparked or play("Hit", CFrame.new(position), important, cameraPosition)
 	if played and heavy then
 		if not sparked then
 			play("HitHeavy", CFrame.new(position), important, cameraPosition)
@@ -649,7 +654,11 @@ function CombatFx.playWall(
 		return false
 	end
 	local out = normal.Unit
-	local scale = fitted(position, cameraPosition, fov, WALL_SIZE)
+	local scale = 1
+	if cameraPosition then
+		local view = 2 * (position - cameraPosition).Magnitude * math.tan(math.rad((fov or 70) / 2)) -- studs high
+		scale = math.min(1, CombatFx.VIEW_MAX * view / (2 * WALL_SIZE)) -- a particle's Size is half its width
+	end
 	return play("Wall", CFrame.lookAlong(position + out * 0.3, out), mine, cameraPosition, nil, scale)
 end
 
@@ -666,7 +675,8 @@ function CombatFx.playShot(
 	mine: boolean,
 	cameraPosition: Vector3?,
 	muzzle: Vector3?,
-	boosted: boolean?
+	boosted: boolean?,
+	_fov: number?
 ): boolean
 	if not CombatFx.validShot(payload) then
 		return false

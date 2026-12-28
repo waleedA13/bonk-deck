@@ -23,6 +23,12 @@ local function needCamera()
 	end
 end
 
+-- In the camera's view, or it isn't drawn, but off the crosshair: nothing covers it in the Practice Range.
+local function lowInView(at: Vector3): boolean
+	local half = -at.Z * math.tan(math.rad((Workspace.CurrentCamera :: Camera).FieldOfView / 2)) -- studs, half the view
+	return at.Z < -1 and at.Z > -20 and math.abs(at.X) < 1 and at.Y < -0.5 * half and at.Y > -0.9 * half
+end
+
 describe("VfxWarm.start", function()
 	local usualWait = VfxWarm.WAIT
 	afterEach(function()
@@ -58,7 +64,7 @@ describe("VfxWarm.start", function()
 		expect(#(spot :: Instance):GetChildren()).toBe(1)
 		-- in view, or the particle is never drawn
 		local at = (Workspace.CurrentCamera :: Camera).CFrame:PointToObjectSpace((spot :: Attachment).WorldPosition)
-		expect(at.Z < -1 and at.Z > -20 and math.abs(at.X) < 1 and math.abs(at.Y) < 1).toBe(true)
+		expect(lowInView(at)).toBe(true)
 		stop()
 		expect(Workspace.Terrain:FindFirstChild(VfxWarm.GUI_NAME)).toBeNil()
 		expect(#home:GetChildren()).toBe(0)
@@ -87,7 +93,7 @@ describe("VfxWarm.start", function()
 		expect(copy.Anchored).toBe(true)
 		expect(copy.CanCollide or copy.CanQuery or copy.CanTouch).toBe(false)
 		local at = (Workspace.CurrentCamera :: Camera).CFrame:PointToObjectSpace(copy.Position)
-		expect(at.Z < -1 and at.Z > -20 and math.abs(at.X) < 1 and math.abs(at.Y) < 1).toBe(true)
+		expect(lowInView(at)).toBe(true)
 		stop()
 		expect(Workspace:FindFirstChild(VfxWarm.GUI_NAME)).toBeNil()
 	end)

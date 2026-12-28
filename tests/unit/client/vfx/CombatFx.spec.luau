@@ -137,6 +137,27 @@ describe("CombatFx event to effect", function()
 		expect(CombatFx.BOOSTED_DISTANCE < CombatFx.MIN_CAMERA_DISTANCE).toBe(true) -- nearer reads bigger
 	end)
 
+	it(
+		"keeps your own flash a fifth of the view high, also through the sniper's scope (#311: it hid the target)",
+		function()
+			local camera = Vector3.new(0, 5, 0)
+			local forward = Vector3.new(0, 0, -1)
+			local muzzle = camera + Vector3.new(0.3, -0.3, -1.2)
+			CombatFx.reset()
+			for _, fov in { 70, 35 } do
+				CombatFx.playShot(shot(camera, forward), true, camera, if fov == 70 then muzzle else nil, false, fov)
+				local rig = CombatFx.lastRig("Muzzle") :: any
+				local widest = 0
+				for _, point in rig.emitters.Flash.Size.Keypoints do
+					widest = math.max(widest, 2 * point.Value) -- a particle's Size is half its width
+				end
+				local view = 2 * (rig.part.Position - camera).Magnitude * math.tan(math.rad(fov / 2))
+				expect(widest / view < 0.21).toBe(true)
+				expect(widest / view > 0.15).toBe(true) -- still a flash on a Galaxy A06
+			end
+		end
+	)
+
 	it("leaves someone else's puff where their shot started, even right by your camera", function()
 		CombatFx.reset()
 		local camera = Vector3.new(0, 5, 0)

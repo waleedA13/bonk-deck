@@ -65,6 +65,11 @@ local function cameraPosition(): Vector3?
 	return if camera then camera.CFrame.Position else nil
 end
 
+local function fieldOfView(): number?
+	local camera = Workspace.CurrentCamera
+	return if camera then camera.FieldOfView else nil
+end
+
 -- A hit is the first the others see of a shield, so one with nothing to show yet goes up just before it.
 -- Returns the shield that showed until now.
 local function hitShield(payload: Types.HitLandedPayload): number
@@ -108,9 +113,7 @@ function FxController.onHitLanded(payload: Types.HitLandedPayload)
 	if source then
 		HitSide.show(playerGui, HitSide.key(payload), source, look, still)
 	end
-	local camera = Workspace.CurrentCamera
-	local fov = if camera then camera.FieldOfView else nil
-	local shown = CombatFx.playHit(payload, userId, cameraPosition(), plan.tier.ring, still, sparked, fov)
+	local shown = CombatFx.playHit(payload, userId, cameraPosition(), plan.tier.ring, still, sparked, fieldOfView())
 	if shown or plan.marker or plan.hurt then
 		Sfx.play(plan.tier.sound, plan.volume)
 		local sting = plan.sting
@@ -146,7 +149,7 @@ function FxController.shotFired(payload: Types.FirePayload)
 		PistolFx.muzzle(Viewmodel.muzzle())
 		Sfx.play("PistolFire")
 	else
-		CombatFx.playShot(payload, true, cameraPosition(), muzzle, boosted)
+		CombatFx.playShot(payload, true, cameraPosition(), muzzle, boosted, fieldOfView())
 	end
 	CardActiveFx.onShot(Players.LocalPlayer.UserId)
 	local onShot = FxController.onShot
