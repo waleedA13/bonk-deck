@@ -134,9 +134,17 @@ describe("KnockoutRules, streaks (#315)", function()
 		expect(headHit(state, 2, KnockoutRules.CARD_SECONDS - 0.1)).toBeNil()
 	end)
 
-	it("says the number first", function()
-		expect(KnockoutRules.words({ kind = "Streak", who = { 1 }, streak = 3 })).toBe("3 IN A ROW!")
-		expect(KnockoutRules.words({ kind = "Heads", who = { 1 }, streak = 2 })).toBe("2 HEAD BONKS IN A ROW!")
+	it("leaves the number to the burst, and gives a double the streak as a small line under it", function()
+		expect({ KnockoutRules.words({ kind = "Streak", who = { 1 }, streak = 3 }) }).toEqual({ "IN A ROW!" })
+		expect({ KnockoutRules.words({ kind = "Heads", who = { 1 }, streak = 2 }) }).toEqual({
+			"HEAD BONKS",
+			"IN A ROW!",
+		})
+		expect({ KnockoutRules.words({ kind = "Double", who = { 2, 1 }, streak = 3 }) }).toEqual({
+			"DOUBLE BONK!",
+			"3 IN A ROW!",
+		})
+		expect({ KnockoutRules.words({ kind = "Double", who = { 2, 1 } }) }).toEqual({ "DOUBLE BONK!" })
 	end)
 end)
 

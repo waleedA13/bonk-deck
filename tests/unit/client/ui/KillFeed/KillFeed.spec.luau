@@ -5,6 +5,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local KillFeed = require(StarterPlayer.StarterPlayerScripts.Client.ui.KillFeed.KillFeed)
+local KillFeedModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.KillFeed.KillFeedModel)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -20,6 +21,43 @@ end)
 
 afterEach(function()
 	holder:Destroy()
+end)
+
+-- One line on the smallest phone, between two of the longest names Roblox allows.
+local function line(streak: number?): Frame
+	local feed = KillFeedModel.new()
+	local payload = { victim = 1, attacker = 2, weaponId = "StarterPistol", streak = streak }
+	KillFeedModel.push(feed, payload, 2, 0)
+	return KillFeed.line(holder, feed.lines[1], KillFeedModel.layout(Vector2.new(568, 262)), function(id)
+		return if id == 1 then "SauceBossSupreme2026" else "GravyGoblinTheGreat2"
+	end)
+end
+
+-- How wide its pieces are side by side, with the padding and the gaps.
+local function width(pill: Frame): number
+	local pad = pill:FindFirstChildOfClass("UIPadding") :: UIPadding
+	local gap = (pill:FindFirstChildOfClass("UIListLayout") :: UIListLayout).Padding.Offset
+	local total = pad.PaddingLeft.Offset + pad.PaddingRight.Offset - gap
+	for _, child in pill:GetChildren() do
+		if child:IsA("GuiObject") then
+			total += child.Size.X.Offset + gap
+		end
+	end
+	return total
+end
+
+describe("KillFeed.line", function()
+	it("puts how many in a row on the line, on the pop-up's burst (#315)", function()
+		local pill = line(3)
+		local number = pill:FindFirstChild("Streak", true) :: TextLabel
+		expect(number.Text).toBe("3")
+		expect((number.Parent :: ImageLabel).Image).never.toBe("")
+		expect(line(nil):FindFirstChild("Streak", true)).toBeNil()
+	end)
+
+	it("keeps a tagged line with two 20 letter names as wide as the others", function()
+		expect(width(line(12))).toBeLessThanOrEqual(width(line(nil)))
+	end)
 end)
 
 describe("KillFeed.icon", function()

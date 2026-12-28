@@ -16,6 +16,7 @@ local afterEach = JestGlobals.afterEach
 
 local PC = Vector2.new(640, 220)
 local PHONE = Vector2.new(381, 37)
+local PLACE = Vector2.new(174, 59) -- a pop-up's, on the smallest phone
 
 local holder: Folder
 local bots: Folder
@@ -66,6 +67,50 @@ describe("Knockouts.draw", function()
 		expect((frame:FindFirstChild("Face1", true) :: Instance).ClassName).toBe("ViewportFrame")
 		expect((frame:FindFirstChild("Face2", true) :: Instance).ClassName).toBe("ImageLabel")
 		expect(text(frame, "Name")).toBeNil()
+	end)
+
+	it("puts the number of a streak on the burst, with no face and no name (#315)", function()
+		local frame = Knockouts.draw(holder, { kind = "Streak", who = { -3 }, streak = 3 }, PLACE)
+		expect(text(frame, "Digits")).toBe("3")
+		expect(text(frame, "Words")).toBe("IN A ROW!")
+		expect(frame:FindFirstChild("Face1", true)).toBeNil()
+		expect(text(frame, "Name")).toBeNil()
+		expect((frame:FindFirstChild("Burst") :: ImageLabel).Image).never.toBe("")
+		local heads = Knockouts.draw(holder, { kind = "Heads", who = { -3 }, streak = 2 }, PLACE)
+		expect(text(heads, "Digits")).toBe("2")
+		expect(text(heads, "Words")).toBe("HEAD BONKS")
+		expect(text(heads, "Name")).toBe("IN A ROW!")
+	end)
+
+	it("keeps both faces of a double and puts the streak under it", function()
+		local show = { kind = "Double" :: "Double", who = { -3, -3 }, streak = 3 }
+		local frame = Knockouts.draw(holder, show, PLACE)
+		expect(text(frame, "Words")).toBe("DOUBLE BONK!")
+		expect(text(frame, "Name")).toBe("3 IN A ROW!")
+		expect(frame:FindFirstChild("Face1", true)).never.toBeNil()
+		expect(frame:FindFirstChild("Face2", true)).never.toBeNil()
+		expect(frame:FindFirstChild("Digits", true)).toBeNil()
+	end)
+
+	it("draws no empty picture for a piece that isn't uploaded yet", function()
+		for _, show in
+			{ { kind = "Streak", streak = 3 }, { kind = "Streak", streak = 5 }, { kind = "Heads", streak = 2 } }
+		do
+			local frame = Knockouts.draw(holder, { kind = show.kind :: any, who = { -3 }, streak = show.streak }, PLACE)
+			for _, item in frame:GetDescendants() do
+				if item:IsA("ImageLabel") then
+					expect(`{item.Name} {item.Image ~= ""}`).toBe(`{item.Name} true`)
+				end
+			end
+		end
+	end)
+
+	it("changes only the number when one more headshot lands", function()
+		local frame = Knockouts.draw(holder, { kind = "Heads", who = { -3 }, streak = 2 }, PLACE)
+		local before = #frame:GetDescendants()
+		Knockouts.count(frame, 3)
+		expect(text(frame, "Digits")).toBe("3")
+		expect(#frame:GetDescendants()).toBe(before)
 	end)
 
 	it("puts who and which gun on the card, the gun's name only where it fits", function()
@@ -216,6 +261,24 @@ describe("Knockouts.animate", function()
 				expect(`{name} {t} {item.Position == position and item.Size == size}`).toBe(`{name} {t} true`)
 			end
 		end
+	end)
+
+	it("pops a streak's number by itself, again when it changes, with the rest standing still (#315)", function()
+		local frame = Knockouts.draw(holder, { kind = "Heads", who = { -3 }, streak = 2 }, PLACE)
+		local move = Knockouts.animate(frame, PLACE, centre, nil, 1.06)
+		local number = frame:FindFirstChild("Number") :: Frame
+		local grown = number:FindFirstChildOfClass("UIScale") :: UIScale
+		local size, slab = number.Size, frame:FindFirstChild("Slab") :: GuiObject
+		move(0.5, HOLD)
+		expect(grown.Scale).toBeCloseTo(1, 4)
+		local rest, at = frame.Position, slab.Position
+		move(0.52, HOLD, 0.5) -- one more headshot, half a second in
+		expect(grown.Scale).toBeLessThan(0.9)
+		move(0.59, HOLD, 0.5)
+		expect(grown.Scale).toBeGreaterThan(1.1)
+		expect(frame.Position).toEqual(rest)
+		expect(slab.Position).toEqual(at)
+		expect(number.Size).toEqual(size) -- text follows a scale, not a size
 	end)
 
 	it("throws it off the left edge at the end", function()
