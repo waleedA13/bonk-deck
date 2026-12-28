@@ -236,6 +236,16 @@ local function dropCards(playerId: number)
 	CardActiveFx.refresh(cards)
 end
 
+-- Lets go of the bodies of bots that are gone, from `all`: every bot has its own id, so they would pile up. A player's
+-- goes in dropCards.
+function FxController.dropGone(all: { [number]: Body })
+	for id, body in all do
+		if id < 0 and body.character.Parent == nil then
+			all[id] = nil
+		end
+	end
+end
+
 -- A body that is here already is from before any draft we saw, so it has nothing to play.
 local function watchPlayer(player: Player)
 	table.insert(
@@ -277,8 +287,9 @@ local function prepare()
 	end
 	local images = CombatFx.Images
 	local jelly = LauncherFx.Images
-	local sprites = { images.Burst, images.Spark, images.HeadStar, jelly.Spark, jelly.Flash }
-	stopWarm = VfxWarm.start(playerGui, { HitFeedback.BADGE_IMAGE }, sprites)
+	local sprites = { images.Burst, images.Spark, images.HeadStar, images.Popcorn, jelly.Spark, jelly.Flash }
+	local models = ReplicatedStorage:FindFirstChild("Weapons") -- the guns, their food and the launcher's jelly
+	stopWarm = VfxWarm.start(playerGui, { HitFeedback.BADGE_IMAGE }, sprites, models and models:GetDescendants())
 end
 
 local function clearHurt()
@@ -318,6 +329,7 @@ function FxController.start()
 		Remotes.CardPicked.OnClientEvent:Connect(FxController.onCardPicked),
 		Workspace:GetAttributeChangedSignal("RoundPhase"):Connect(function()
 			CardFxModel.phase(waiting, roundPhase(), os.clock())
+			FxController.dropGone(bodies)
 			syncShield()
 		end),
 		Players.LocalPlayer:GetAttributeChangedSignal("Shield"):Connect(onShield),
