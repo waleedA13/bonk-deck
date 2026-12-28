@@ -158,7 +158,7 @@ describe("PackRoller.roll", function()
 				seen[id] = true
 			end
 		end
-		for _, id in { "SnackBreak", "MainCharacterEnergy", "UnderdogArc", "GravityIsOptional" } do
+		for _, id in { "SnackBreak", "MainCharacterEnergy", "UnderdogArc", "GravityIsOptional", "BouncyBullets" } do
 			expect(`{id} {seen[id]}`).toBe(`{id} true`)
 		end
 		local first: { [string]: boolean } = {}
