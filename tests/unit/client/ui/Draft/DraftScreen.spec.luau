@@ -175,11 +175,14 @@ describe("DraftScreen", function()
 		expect(banners()).toEqual(dealt)
 	end)
 
-	it("hangs a phone's sign over the row, clear of the match clock's ROUND tag", function()
+	it("hangs a phone's sign over the row, clear of the match clock's ROUND tag and of two cards you own", function()
 		local s = open(1, true)
 		local holder = Instance.new("Folder")
 		local hud = Hud.new(holder, { memeMode = true, reducedMotion = true })
 		local tag = hud.pill:FindFirstChild("RoundTag") :: Frame
+		Hud.addCard(hud, DraftModel.cardInfo("Zoomies", {}))
+		Hud.addCard(hud, DraftModel.cardInfo("MoonShoes", {}))
+		local owned = hud.fanCards[2]
 		for _, area in { Vector2.new(568, 262), Vector2.new(640, 302), Vector2.new(705, 280) } do
 			layoutAt(s, area)
 			Hud.applyScale(hud, area)
@@ -188,7 +191,9 @@ describe("DraftScreen", function()
 			-- the clock hangs at the top centre; 4 px for the tag's outline and tilt, 4 px of air
 			local tagLeft = area.X / 2 + (tag.Position.X.Offset - tag.Size.X.Offset / 2) * hud.scale.Scale
 			expect(right).toBeLessThanOrEqual(tagLeft - 8)
-			expect(left).toBeGreaterThanOrEqual(s.row.Position.X.Offset)
+			local ownedEnd = hud.fan.Position.X.Offset + owned.Position.X.Offset + owned.Size.X.Offset
+			expect(left).toBeGreaterThanOrEqual(math.floor(ownedEnd * hud.scale.Scale))
+			expect(right - left).toBeGreaterThanOrEqual(119) -- 70 %: PICK 2 is then still 23 px high
 		end
 		Hud.destroy(hud)
 		holder:Destroy()
@@ -196,6 +201,7 @@ describe("DraftScreen", function()
 		local rowMiddle = s.row.Position.X.Offset + s.row.Size.X.Offset / 2
 		local signMiddle = s.sign.Position.X.Offset + s.sign.Size.X.Offset / 2
 		expect(math.abs(rowMiddle - signMiddle)).toBeLessThanOrEqual(1)
+		expect(s.sign.Size).toEqual(UDim2.fromOffset(170, 77)) -- at full size again
 	end)
 
 	it("leaves a new draft alone when the last one's card is still flying", function()
