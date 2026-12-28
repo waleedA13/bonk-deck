@@ -28,12 +28,18 @@ type State = {
 
 local state: State? = nil
 
+-- On until it's set, like the HUD. No LocalPlayer when CI runs the spec on a server.
+local function memeModeOn(): boolean
+	local player = Players.LocalPlayer
+	return player == nil or player:GetAttribute("SettingMemeMode") ~= 0
+end
+
 local function redraw()
 	local s = state
 	if s == nil then
 		return
 	end
-	local memeMode = Players.LocalPlayer:GetAttribute("SettingMemeMode") ~= 0 -- on until it's set, like the HUD
+	local memeMode = memeModeOn()
 	if s.builder then
 		local status = DeckBuilderModel.status(s.builder, s.saving ~= nil, s.reply, memeMode)
 		DeckBuilderScreen.draw(s.screen, s.builder, status, memeMode)
@@ -117,7 +123,10 @@ function DeckBuilderController.start(body: Frame, parts: MenuPages.Parts)
 	s = { screen = screen, builder = nil, saving = nil, reply = nil, connections = {} }
 	state = s
 	redraw()
-	table.insert(s.connections, Players.LocalPlayer:GetAttributeChangedSignal("SettingMemeMode"):Connect(redraw))
+	local player = Players.LocalPlayer
+	if player then
+		table.insert(s.connections, player:GetAttributeChangedSignal("SettingMemeMode"):Connect(redraw))
+	end
 	-- Remotes waits for the server's folder, so connect off the menu's thread.
 	task.spawn(function()
 		local Remotes = require(ReplicatedStorage.Shared.Remotes)
