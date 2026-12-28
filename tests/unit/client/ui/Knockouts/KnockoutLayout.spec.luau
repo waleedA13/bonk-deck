@@ -14,6 +14,7 @@ local KnockoutLayout = require(Client.ui.Knockouts.KnockoutLayout)
 local KnockoutRules = require(Client.ui.Knockouts.KnockoutRules)
 local SpectateRules = require(Client.Camera.SpectateRules)
 local TouchLayout = require(Client.Input.TouchLayout)
+local WeaponBarModel = require(Client.ui.WeaponBarModel)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -42,6 +43,14 @@ local function overlaps(a: KnockoutLayout.Box, position: Vector2, size: Vector2)
 end
 
 describe("KnockoutLayout.popUp", function()
+	it("leaves the weapon slots and the reload box over them free on a phone (#347)", function()
+		for _, safe in PHONES do
+			local box = KnockoutLayout.popUp(safe)
+			local strip = (HudModel.Sizes.Margin + WeaponBarModel.TOUCH_HEIGHT) * HudModel.scale(safe)
+			expect(box.position.Y + box.size.Y).toBeLessThan(safe.Y - strip)
+		end
+	end)
+
 	it("never covers a card in your hand, however many you hold", function()
 		for _, safe in ALL do
 			local box = KnockoutLayout.popUp(safe)
