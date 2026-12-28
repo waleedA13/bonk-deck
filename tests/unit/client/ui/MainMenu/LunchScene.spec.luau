@@ -76,6 +76,15 @@ describe("LunchScene", function()
 		end
 	end)
 
+	it("shows one pack on PACKS: the tray's own makes way for the one that pops up", function()
+		for _, on in { true, false } do
+			scene.hovers.Packs = hover(on, -1e3)
+			LunchScene.step(scene, scene.started)
+			local own = scene.buttons.Packs.body:FindFirstChild("Icon") :: ImageLabel
+			expect(own.ImageTransparency).toBe(if on then 1 else 0)
+		end
+	end)
+
 	it("lights every sign, hovered or not", function()
 		for _, on in { false, true } do
 			for _, id in { "WarmUp", "CafeteriaClash", "PracticeRange" } do
