@@ -137,26 +137,32 @@ describe("CombatFx event to effect", function()
 		expect(CombatFx.BOOSTED_DISTANCE < CombatFx.MIN_CAMERA_DISTANCE).toBe(true) -- nearer reads bigger
 	end)
 
-	it(
-		"keeps your own flash a fifth of the view high, also through the sniper's scope (#311: it hid the target)",
-		function()
-			local camera = Vector3.new(0, 5, 0)
-			local forward = Vector3.new(0, 0, -1)
-			local muzzle = camera + Vector3.new(0.3, -0.3, -1.2)
-			CombatFx.reset()
-			for _, fov in { 70, 35 } do
-				CombatFx.playShot(shot(camera, forward), true, camera, if fov == 70 then muzzle else nil, false, fov)
-				local rig = CombatFx.lastRig("Muzzle") :: any
+	it("keeps your own flash a fifth of the view high and off the crosshair, which it hid (#311)", function()
+		local camera = Vector3.new(0, 5, 0)
+		local forward = Vector3.new(0, 0, -1)
+		local muzzle = camera + Vector3.new(0.193, -0.102, -1.2) -- where the noodle's shows (Studio film, 2026-12-27)
+		CombatFx.reset()
+		for _, case in { { fov = 70 }, { fov = 70, boosted = true }, { fov = 110 }, { fov = 35, scoped = true } } do
+			local at = if case.scoped then nil else muzzle -- no gun is drawn through the scope
+			CombatFx.playShot(shot(camera, forward), true, camera, at, case.boosted, case.fov)
+			local rig = CombatFx.lastRig("Muzzle") :: any
+			local offset = rig.part.Position - camera
+			local view = 2 * -offset.Z * math.tan(math.rad(case.fov / 2))
+			local reach = {}
+			for _, name in { "Flash", "Puff" } do
 				local widest = 0
-				for _, point in rig.emitters.Flash.Size.Keypoints do
-					widest = math.max(widest, 2 * point.Value) -- a particle's Size is half its width
+				for _, point in rig.emitters[name].Size.Keypoints do
+					widest = math.max(widest, point.Value) -- a particle's Size is half its width
 				end
-				local view = 2 * (rig.part.Position - camera).Magnitude * math.tan(math.rad(fov / 2))
-				expect(widest / view < 0.21).toBe(true)
-				expect(widest / view > 0.15).toBe(true) -- still a flash on a Galaxy A06
+				reach[name] = widest
+				expect(widest < Vector2.new(offset.X, offset.Y).Magnitude).toBe(true) -- the crosshair stays free
+			end
+			if case.fov <= 70 then
+				local share = 2 * reach.Flash / view
+				expect(share > 0.15 and share < 0.25).toBe(true) -- still a flash on a Galaxy A06
 			end
 		end
-	)
+	end)
 
 	it("leaves someone else's puff where their shot started, even right by your camera", function()
 		CombatFx.reset()
@@ -164,6 +170,7 @@ describe("CombatFx event to effect", function()
 		local origin = camera + Vector3.new(0, 0, -1)
 		expect(CombatFx.playShot(shot(origin, Vector3.new(0, 0, -1)), false, camera)).toBe(true)
 		local rig = CombatFx.lastRig("Muzzle") :: any
+		expect(rig.emitters.Flash.Size.Keypoints[2].Value).toBeCloseTo(0.64) -- full size: theirs is seen from far
 		expect((rig.part.Position - origin).Magnitude < 0.01).toBe(true)
 	end)
 
@@ -237,6 +244,16 @@ describe("CombatFx event to effect", function()
 			expect(share(studs, true) < 0.2).toBe(true)
 		end
 		expect(share(35) > 0.06).toBe(true) -- 20 px on a Galaxy A06
+	end)
+
+	it("keeps the shape of a hit's confetti burst close by, where it is drawn smaller", function()
+		local function fall(studs: number): number
+			CombatFx.reset()
+			CombatFx.playHit(hit(ME, OTHER, Vector3.new(0, 0, -studs)), ME, Vector3.zero, nil, nil, nil, 70)
+			local flecks = (CombatFx.lastRig("Hit") :: any).emitters.Sky
+			return flecks.Acceleration.Y / flecks.Speed.Max
+		end
+		expect(fall(5)).toBeCloseTo(fall(40)) -- else the flecks drop in a clump instead of flying out
 	end)
 
 	it("adds the heavy anime burst (shock ring, streaks) on top of the hit for a heavy hit (#23)", function()
