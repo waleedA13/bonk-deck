@@ -130,9 +130,9 @@ describe("CardGunLook", function()
 		expect(own.size).toBeGreaterThan(0.35) -- still a fire you can see
 	end)
 
-	it("has a colour only for cards that are slammed onto the gun", function()
+	it("has a colour only for cards that go into the gun or onto you", function()
 		for cardId, tint in CardGunLook.TINT do
-			expect(ViewmodelCard.slams(cardId)).toBe(true)
+			expect(ViewmodelCard.slams(cardId) or ViewmodelCard.ON_BODY[cardId]).toBe(true)
 			expect(#tint).toBe(6)
 		end
 	end)
