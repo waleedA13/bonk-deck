@@ -108,6 +108,63 @@ describe("CardMomentLook", function()
 		end
 	end)
 
+	it("Bubble Wrap Armor: your own bubbles stay off the buttons, the weapons and your hand of cards", function()
+		-- Boxes as shares of the screen { left, top, right, bottom }: TouchLayout, WeaponBar, CardBarModel, KillFeed (PC), and the
+		-- thumbstick as filmed on the A06 emulator
+		local screens = {
+			{
+				w = 1280,
+				h = 720,
+				phone = false,
+				keep = { { 0.71, 0.86, 1, 1 }, { 0, 0.46, 0.5, 1 }, { 0.7, 0.09, 1, 0.3 } },
+			},
+			{
+				w = 844,
+				h = 390,
+				phone = true,
+				keep = {
+					{ 0.79, 0.52, 0.98, 0.95 },
+					{ 0.92, 0.05, 0.98, 0.17 },
+					{ 0, 0, 0.5, 0.5 },
+					{ 0.09, 0.67, 0.19, 0.89 },
+				},
+			},
+			{
+				w = 568,
+				h = 320,
+				phone = true,
+				keep = {
+					{ 0.73, 0.5, 0.98, 0.95 },
+					{ 0.89, 0.05, 0.98, 0.19 },
+					{ 0, 0, 0.5, 0.5 },
+					{ 0.09, 0.67, 0.19, 0.89 },
+				},
+			},
+		}
+		for _, screen in screens do
+			local aspect = screen.w / screen.h
+			local stretch = math.sqrt(1 + (0.7 * aspect) ^ 2) -- a ball at the edge is drawn this much wider
+			for frame = 0, 41 do
+				for _, calm in { false, true } do
+					local more = { own = true, phone = screen.phone, aspect = aspect, calm = calm }
+					local all = named(shown("BubbleWrapArmor", frame / 60, more), "Bubble")
+					expect(#all).toBeGreaterThan(0)
+					for _, bubble in all do
+						local tall = 0.58 * bubble.sx -- half the model's height with its ink
+						local wide = tall * stretch / aspect
+						for _, box in screen.keep do
+							local over = bubble.x + wide > box[1]
+								and bubble.x - wide < box[3]
+								and bubble.y + tall > box[2]
+								and bubble.y - tall < box[4]
+							expect(if over then `{bubble.id}, frame {frame}, {screen.w} px` else nil).toBeNil()
+						end
+					end
+				end
+			end
+		end
+	end)
+
 	it("Butter Fingers: the butter is squeezed, then slips away forward", function()
 		local squeezed = named(shown("ButterFingers", 0.17), "Butter")[1]
 		expect(squeezed.sx).toBeGreaterThan(squeezed.sz)

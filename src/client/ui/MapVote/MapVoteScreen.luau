@@ -21,7 +21,7 @@ local MapVoteModel = require(script.Parent.MapVoteModel)
 local Colors = UiStyle.Colors
 local GOLD = Colors.Action
 local CENTRE = Vector2.new(0.5, 0.5)
-local TILT = 3 -- degrees each card leans, away from the other
+local TILT = MapVoteModel.TILT
 local CARD_RADIUS = UDim.new(0.115, 0) -- the tray art's own corner
 
 -- All player-facing words in one place for translation; map names come from the map's `DisplayName`.
@@ -55,6 +55,7 @@ export type Screen = {
 	clock: GuiObject,
 	versus: GuiObject,
 	stamp: GuiObject,
+	grow: number, -- the winner's scale
 	reducedMotion: boolean,
 	fx: AwardsFx.AwardsFx,
 }
@@ -108,6 +109,17 @@ local function badge(name: string, parent: Instance, id: string, word: string, s
 	return picture
 end
 
+-- Ink words on something light: no outline.
+function MapVoteScreen.inkLabel(name: string, parent: Instance, size: number): TextLabel
+	local label = UiKit.label(name, parent, size)
+	label.TextColor3 = Colors.Ink
+	local stroke = label:FindFirstChildOfClass("UIStroke")
+	if stroke then
+		stroke.Enabled = false
+	end
+	return label
+end
+
 local function newCard(parent: Instance, slot: number, onTap: (slot: number) -> ()): Card
 	local button = Instance.new("TextButton")
 	button.Name = `Map{slot}`
@@ -116,7 +128,6 @@ local function newCard(parent: Instance, slot: number, onTap: (slot: number) -> 
 	button.Selectable = true
 	button.BackgroundTransparency = 1
 	button.Rotation = if slot == 1 then -TILT else TILT
-	place(button, if slot == 1 then 0.29 else 0.71, 0.6, 0.38, 0.68)
 	Instance.new("UIAspectRatioConstraint").Parent = button -- the tray art is square
 	round(button, CARD_RADIUS)
 	local stroke = outline(button, Colors.Ink, 5)
@@ -133,7 +144,7 @@ local function newCard(parent: Instance, slot: number, onTap: (slot: number) -> 
 	tray.Size = UDim2.fromScale(1, 1)
 	tray.ZIndex = 2
 
-	local name = UiKit.label("Name", button, 40)
+	local name = MapVoteScreen.inkLabel("Name", button, 40) -- white was hard to read on the cream tray
 	name.TextTruncate = Enum.TextTruncate.AtEnd
 	name.ZIndex = 3
 	place(name, 0.5, 0.7, 0.82, 0.1)
@@ -225,19 +236,12 @@ function MapVoteScreen.new(parent: Instance, onTap: (slot: number) -> (), reduce
 
 	local title = UiKit.label("Title", gui, 64)
 	title.TextColor3 = GOLD
-	place(title, 0.5, 0.07, 0.6, 0.1)
 
 	local clock, clockHolder = UiKit.sticker("Timer", gui, Color3.new(1, 1, 1), UDim.new(0.5, 0))
-	place(clockHolder, 0.5, 0.18, 0.12, 0.12)
 	local ratio = Instance.new("UIAspectRatioConstraint")
 	ratio.Parent = clockHolder
-	local timer = UiKit.label("Seconds", clock, 56)
-	timer.TextColor3 = Colors.Ink
+	local timer = MapVoteScreen.inkLabel("Seconds", clock, 56)
 	timer.Size = UDim2.fromScale(1, 1)
-	local timerStroke = timer:FindFirstChildOfClass("UIStroke")
-	if timerStroke then
-		timerStroke.Enabled = false -- ink digits on white need no outline
-	end
 
 	local cards = {}
 	for slot = 1, MapVoteModel.CHOICES do
@@ -247,7 +251,6 @@ function MapVoteScreen.new(parent: Instance, onTap: (slot: number) -> (), reduce
 	cards[2].button.NextSelectionLeft = cards[1].button
 
 	local versus = badge("Versus", gui, MapVoteArt.VsBurst, WORDS.versus, 56)
-	place(versus, 0.5, 0.58, 0.2, 0.26)
 	versus.ZIndex = 2
 	local stamp = badge("Next", gui, MapVoteArt.NextBanner, WORDS.next, 64)
 	place(stamp, 0.5, 0.3, 0.3, 0.2)
@@ -261,7 +264,7 @@ function MapVoteScreen.new(parent: Instance, onTap: (slot: number) -> (), reduce
 
 	backdrop.Parent = parent
 	gui.Parent = parent
-	return {
+	local screen: Screen = {
 		gui = gui,
 		backdrop = backdrop,
 		cards = cards,
@@ -270,9 +273,12 @@ function MapVoteScreen.new(parent: Instance, onTap: (slot: number) -> (), reduce
 		clock = clockHolder,
 		versus = versus,
 		stamp = stamp,
+		grow = 1,
 		reducedMotion = reducedMotion,
 		fx = AwardsFx.new(reducedMotion),
 	}
+	MapVoteScreen.follow(screen)
+	return screen
 end
 
 -- Every picture a vote can show, once each, for the controller to get ready ahead. A map with its own `Icon` isn't
@@ -290,6 +296,48 @@ function MapVoteScreen.pictures(screen: Screen): { string }
 		end
 	end
 	return pictures
+end
+
+-- Puts everything where it goes on a safe area of this size: a phone's own layout, or the PC's.
+function MapVoteScreen.arrange(screen: Screen, area: Vector2)
+	if area.X <= 0 or area.Y <= 0 then
+		return -- not laid out yet: the size's change signal comes back here
+	end
+	local layout = MapVoteModel.layout(area)
+	if layout == nil then
+		place(screen.title, 0.5, 0.07, 0.6, 0.1)
+		place(screen.clock, 0.5, 0.18, 0.12, 0.12)
+		place(screen.versus, 0.5, 0.58, 0.2, 0.26)
+		for slot, card in screen.cards do
+			place(card.button, if slot == 1 then 0.29 else 0.71, 0.6, 0.38, 0.68)
+		end
+		screen.title.TextXAlignment = Enum.TextXAlignment.Center
+		screen.grow = 1.06
+		return
+	end
+	local function placePx(object: GuiObject, x: number, y: number, w: number, h: number)
+		place(object, x / area.X, y / area.Y, w / area.X, h / area.Y)
+	end
+	local row, clock = MapVoteModel.TITLE_ROW, 32
+	local clockX = area.X / 2 + 67 -- the title's words and the countdown look centred together
+	placePx(screen.clock, clockX, row / 2, clock, clock)
+	local words = 220 -- NEXT MAP? takes 126; it ends beside the countdown, so a translation grows to the left
+	placePx(screen.title, clockX - clock / 2 - 8 - words / 2, row / 2, words, 26)
+	screen.title.TextXAlignment = Enum.TextXAlignment.Right
+	for slot, card in screen.cards do
+		placePx(card.button, if slot == 1 then layout.left else layout.right, layout.y, layout.size, layout.size)
+	end
+	placePx(screen.versus, (layout.left + layout.right) / 2, layout.y - 0.12 * layout.size, 58, 58) -- above the names
+	screen.grow = 1 -- the cards already fill the screen
+end
+
+-- Lays the vote out again whenever the screen's size changes, its first one included.
+function MapVoteScreen.follow(screen: Screen)
+	screen.gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+		if not screen.stamp.Visible then -- the result keeps its own places; the next vote lays out again
+			MapVoteScreen.arrange(screen, screen.gui.AbsoluteSize)
+		end
+	end)
 end
 
 -- Draws a fresh vote: both maps, the counts, nobody's pick yet. Pops the cards in unless motion is reduced.
@@ -333,6 +381,7 @@ function MapVoteScreen.show(screen: Screen, vote: MapVoteModel.Vote)
 	MapVoteScreen.counts(screen, vote, false)
 	screen.backdrop.Enabled = true
 	screen.gui.Enabled = true
+	MapVoteScreen.arrange(screen, screen.gui.AbsoluteSize)
 	fx:start()
 end
 
@@ -371,6 +420,8 @@ end
 function MapVoteScreen.reveal(screen: Screen, vote: MapVoteModel.Vote)
 	MapVoteScreen.counts(screen, vote, true)
 	screen.title.Text = if MapVoteModel.tied(vote) then WORDS.tie else WORDS.decided
+	screen.title.Position = UDim2.fromScale(0.5, screen.title.Position.Y.Scale) -- a phone's sat beside the countdown
+	screen.title.TextXAlignment = Enum.TextXAlignment.Center
 	screen.clock.Visible = false
 	screen.versus.Visible = false
 	for slot, card in screen.cards do
@@ -384,9 +435,10 @@ function MapVoteScreen.reveal(screen: Screen, vote: MapVoteModel.Vote)
 			screen.stamp.Position = UDim2.fromScale(card.button.Position.X.Scale + 0.06, 0.26)
 			screen.stamp.Visible = true
 			if screen.reducedMotion then
-				card.scale.Scale = 1.06
+				card.scale.Scale = screen.grow
 			else
-				tween(card.scale, 0.4, Enum.EasingStyle.Back, { Scale = 1.06 })
+				card.scale.Scale = screen.grow - 0.06 -- so it pops on a phone too
+				tween(card.scale, 0.4, Enum.EasingStyle.Back, { Scale = screen.grow })
 				screen.fx:ring(card.button, GOLD)
 				screen.fx:shine(card.button, 0)
 			end

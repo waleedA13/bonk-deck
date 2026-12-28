@@ -74,8 +74,6 @@ local hiddenFade = -1 -- the LocalTransparencyModifier last written to the shown
 -- Motion state (all reused; nothing is allocated per frame but CFrames).
 local state = {
 	weapon = nil :: string?,
-	swapFrom = nil :: string?,
-	swapAt = -math.huge,
 	kickAt = -math.huge,
 	kickBoosted = false,
 	boostSpent = false, -- the 2x shot left; the glow waits for the server's Ammo to catch up
@@ -104,7 +102,8 @@ local follow = ViewmodelMath.newPose() -- the gun's idle, sway, bob and landing 
 local cardSocket: CFrame? = nil -- where the card sits this frame, while one is in the hand
 local layer: { [string]: number } = { idle = 1, sway = 1, bob = 1, landing = 1 }
 local swayPos, swayVel, swayTarget = ViewmodelMath.newPose(), ViewmodelMath.newPose(), ViewmodelMath.newPose()
-local ordinary, extra, scratch = ViewmodelMath.newPose(), ViewmodelMath.newPose(), ViewmodelMath.newPose()
+local ordinary, scratch = ViewmodelMath.newPose(), ViewmodelMath.newPose()
+local swap = ViewmodelMath.newSwap()
 local FIELDS = { "x", "y", "z", "pitch", "yaw", "roll" }
 
 local function build(id: string): Held?
@@ -435,10 +434,9 @@ local function step(dt: number)
 	local tune = ViewmodelMath.tuning(id)
 	local calm = GuiService.ReducedMotionEnabled
 
-	-- Which weapon shows: the old one for the first half of a swap, then the new one.
-	local swapT = clock - state.swapAt
-	local swapping = swapT < WeaponConfig.SwapSeconds
-	local drawId = if swapping and swapT < ViewmodelMath.SWAP_CHANGE and state.swapFrom then state.swapFrom else id
+	-- Which weapon shows: for the first half of a swap the one that was on screen, then the held one.
+	local swapping = clock - swap.at < WeaponConfig.SwapSeconds
+	local drawId = ViewmodelMath.swapGun(swap, clock, id, shown and shown.id)
 	local h = get(drawId)
 	local source = if h then armsSource(player) else nil
 	if h and h.armsOf ~= source then
@@ -539,10 +537,8 @@ local function step(dt: number)
 	)
 	ViewmodelMath.add(ViewmodelMath.clear(follow), ordinary)
 
-	-- One-shot motions.
-	if drawId == id then
-		ViewmodelMath.add(ordinary, ViewmodelMath.sample(kickKeys, kickT, scratch))
-	end
+	-- One-shot motions. A swap doesn't cut the kick short: it plays on while the gun goes down.
+	ViewmodelMath.add(ordinary, ViewmodelMath.sample(kickKeys, kickT, scratch))
 	if not calm then
 		ViewmodelMath.add(ordinary, ViewmodelMath.dodge(drawTune, dodgeT, state.dodgeSide, scratch))
 		-- A card's gun move (#138): from its play's activation, or on its own (gunMotion). Inside the limit box.
@@ -556,17 +552,9 @@ local function step(dt: number)
 	ViewmodelMath.limit(drawTune, ordinary)
 
 	-- State motions that lower the gun on purpose (not limited).
-	ViewmodelMath.clear(extra)
-	if reloadAlpha and drawId == id then
-		ViewmodelMath.add(extra, ViewmodelMath.sample(drawTune.reload, reloadAlpha, scratch))
-	end
-	if swapping then
-		local keys = if drawId == id then drawTune.swapIn else drawTune.swapOut
-		ViewmodelMath.add(extra, ViewmodelMath.sample(keys, swapT, scratch))
-	end
+	ViewmodelMath.add(ordinary, ViewmodelMath.swapPose(swap, drawTune, clock, reloadAlpha, scratch))
 	local fade = ViewmodelMath.scope(state.scope, scratch)
-	ViewmodelMath.add(extra, scratch)
-	ViewmodelMath.add(ordinary, extra)
+	ViewmodelMath.add(ordinary, scratch)
 
 	local rest = Viewmodel.REST[drawId] or Viewmodel.REST[WeaponConfig.DefaultWeaponId]
 	local offset = (rest + Vector3.new(ordinary.x, ordinary.y, ordinary.z)) * Viewmodel.VIEW_SCALE
@@ -581,8 +569,9 @@ local function step(dt: number)
 		end
 	end
 
-	-- The 2x last-noodle glow: pulses twice a second (steady under reduced motion), fades with the scope tuck.
-	local glowing = drawId == id and not state.boostSpent and boostedNow(player)
+	-- The 2x last-noodle glow: pulses twice a second (steady under reduced motion), fades with the scope tuck. Off while
+	-- a gun is put away, also when it is the one picked again.
+	local glowing = not swap.awayAt and not state.boostSpent and boostedNow(player)
 	state.glow = approach(state.glow, if glowing then 1 else 0, dt / (if glowing then 0.12 else 0.08))
 	if state.glow > 0 and fade < 1 then
 		local brightness = (if calm then 1 else ViewmodelMath.glow(clock)) * state.glow * (1 - fade)
@@ -695,8 +684,7 @@ function Viewmodel.start(dodged: RemoteEvent)
 			return
 		end
 		if state.weapon ~= nil then
-			state.swapFrom = state.weapon
-			state.swapAt = os.clock()
+			ViewmodelMath.swapStart(swap, os.clock())
 		end
 		state.weapon = id
 		task.defer(get, id) -- clone ahead of the first frame that needs it
@@ -746,7 +734,7 @@ function Viewmodel.start(dodged: RemoteEvent)
 	--   Camera + 1   BonkAim (AimController: scales a touch or gamepad turn), BananaPeelSpin (SpinController: the
 	--                banana spin's turn; BonkAim skips the frames a spin holds), SpawnFacing's hold (a few frames
 	--                at a spawn), Spectate (Scriptable camera only; the others act on Custom), HudController
-	--                (reads the camera for the storm arrow only)
+	--                (draws the HUD and eases the storm wall, no camera)
 	--   Camera + 2   DodgeLean's camera roll (BonkDodgeRoll)
 	--   Camera + 3   HitFeedback's shake roll (BonkHitShake)
 	--   Camera + 4   this viewmodel (reads the camera, moves only the gun)

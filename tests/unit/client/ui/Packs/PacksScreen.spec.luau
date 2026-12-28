@@ -204,6 +204,13 @@ describe("PacksScreen.step", function()
 		expect(tear.flash.ZIndex > tear.machine.flight.ZIndex).toBe(true)
 	end)
 
+	it("forgets on closing which button opened it, so the next opening can't send a gamepad there", function()
+		local screen = build()
+		screen.from = Instance.new("TextButton")
+		PacksScreen.hide(screen)
+		expect(screen.from).toBeNil()
+	end)
+
 	it("keeps the pack's light still with Reduce Motion", function()
 		local size = at(1.3, "Vend", true).layers.FocusGlow.Size
 		for t = 0.5, 4.4, 0.05 do -- the glow comes once, from the seam's first light until the pack has torn

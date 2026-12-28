@@ -2,9 +2,9 @@
 -- The starter pistol's look (#178, client only): the smallest hit of the three weapons, agreed with feel on the issue.
 --   hit:    a teal star and 2 chips where the shot landed (CombatFx.playHit sends pistol hits here)
 --   muzzle: a small star, then a thin ring and 2 foam flecks, on the gun's own Muzzle attachment (your shots only)
---   dart:   the foam dart ShotVisuals flies, with one short ribbon behind it
 -- The star, ring and chips are drawn in screen pixels, so a hit 130 studs away is as easy to see as one up close, on the
--- smallest phone too. Reduced Motion: one still star, no ring, chips or ribbon.
+-- smallest phone too. Reduced Motion: one still star, no ring or chips.
+-- Its foam dart is drawn like every other gun's shot (Weapons/ShotVisuals, #311).
 -- Cheap: small fixed pools, no particles, and one RenderStepped connection that only lives while something shows.
 -- Spec: tests/unit/client/vfx/PistolFx.spec.luau
 
@@ -35,11 +35,6 @@ PistolFx.HIT_POOL = 4 -- 3 shots a second at 90 ms each: four at once is a whole
 local MUZZLE_POOL = 1 -- only your own, and it is over long before your next shot
 local MUZZLE_NEARER = 0.75 -- the pop is drawn at this share of the muzzle's distance (clearOfGun)
 local CANVAS = 64 -- px, room for the ring and the flying chips
-
-PistolFx.DART_SECONDS = 0.06 -- the ribbon's life
-local DART_WIDTH = 0.3 -- studs: about 4 px at 20 studs on the phone
-local DART_RIBBON = 2.3 -- studs: 32 px long at the same distance
-local DART_SIZE = Vector3.new(0.37, 0.37, 1.15) -- #176's dart, for places without the model
 
 export type Look = {
 	star: number?, -- px across
@@ -328,51 +323,6 @@ function PistolFx.muzzle(muzzle: Attachment?)
 	end
 	build()
 	play(muzzles, true, muzzle)
-end
-
--- A new dart for ShotVisuals to fly along its -Z (the caller owns it). `still` (Reduced Motion): no ribbon.
-function PistolFx.dart(still: boolean): BasePart
-	local weapons = ReplicatedStorage:FindFirstChild("Weapons")
-	local model = weapons and weapons:FindFirstChild("ProjectileDart")
-	local mesh = model and model:FindFirstChild("Mesh")
-	local dart: BasePart
-	if mesh and mesh:IsA("BasePart") then
-		dart = mesh:Clone()
-	else
-		dart = Instance.new("Part")
-		dart.Size = DART_SIZE
-		dart.Color = PistolFx.TEAL
-		dart.Material = Enum.Material.SmoothPlastic
-	end
-	dart.Name = "Dart"
-	dart.Anchored = true
-	dart.CanCollide = false
-	dart.CanQuery = false
-	dart.CanTouch = false
-	dart.CastShadow = false
-	if not still then
-		local ends = {}
-		for i, x in { -DART_WIDTH / 2, DART_WIDTH / 2 } do
-			local attachment = Instance.new("Attachment")
-			attachment.Name = `Ribbon{i}`
-			attachment.Position = Vector3.new(x, 0, dart.Size.Z / 2)
-			attachment.Parent = dart
-			ends[i] = attachment
-		end
-		local ribbon = Instance.new("Trail")
-		ribbon.Name = "Ribbon"
-		ribbon.Attachment0 = ends[1]
-		ribbon.Attachment1 = ends[2]
-		ribbon.Lifetime = PistolFx.DART_SECONDS
-		ribbon.MaxLength = DART_RIBBON -- at 140 studs a second the lifetime alone would draw 8 studs
-		ribbon.FaceCamera = true
-		ribbon.LightInfluence = 0
-		ribbon.Color = ColorSequence.new(WHITE, PistolFx.TEAL)
-		ribbon.WidthScale = NumberSequence.new(1, 0)
-		ribbon.Transparency = NumberSequence.new(0, 0.4)
-		ribbon.Parent = dart
-	end
-	return dart
 end
 
 -- Removes everything (FxController.stop and specs).

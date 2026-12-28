@@ -2,8 +2,10 @@
 -- The card play moment (#138): `CardFx.play(cardId, playerId)`. Viewmodel.playCard's hand pulls the card up and holds it
 -- (its real face, UiKit.card + CardArt, is a part on the "card" socket): a glint runs over it and its picture stands off
 -- it, then its edges charge up in the card's colour and it breaks into chunks (CardPlayLook) that go
---   * into the gun, with a burst there, and the gun kicks (CardGunFx). Nine cards leave a look on it for the match
+--   * into the gun, with a burst there, and the gun kicks (CardGunFx). Eight cards leave a look on it for the match
 --     (CardGunFx, CardPieceFx.wear);
+--   * onto yourself, for the two that protect your body (ViewmodelCard.ON_BODY): slapped on below the screen, then your
+--     arm comes up with it, and both arms wear it for the match. The gun does nothing;
 --   * or out in front of you, for the three that throw something (ViewmodelCard.MOVES).
 -- In six cards one solid thing does what the card does (CardPieceFx.moment).
 -- A card with no look of its own yet, or whose models are not in ReplicatedStorage.CardModels, only breaks. With no
@@ -514,17 +516,19 @@ function CardFx.play(cardId: string, playerId: number)
 		ownRoot = root
 		activate = Viewmodel.playCard(cardId).activate - (Viewmodel.cardTime() or 0) -- gun and hand moves too
 	end
-	-- A card breaks just before it hits the gun, a thrown one as its thing comes out of it
-	local onGun = ViewmodelCard.slams(cardId)
-	local hits = activate + (if onGun then ViewmodelCard.SLAM.hit else CardPlayLook.BREAK)
+	-- A card breaks just before it hits the gun or you, a thrown one as its thing comes out of it
+	local onGun, onYou = ViewmodelCard.slams(cardId), ViewmodelCard.ON_BODY[cardId] == true
+	local hits = activate
+		+ (if onGun then ViewmodelCard.SLAM.hit elseif onYou then ViewmodelCard.ONTO.slap else CardPlayLook.BREAK)
 	local breaks, zero = hits - CardPlayLook.BREAK, hits - CardGunLook.CONTACT -- `zero`: the gun look's clock
 	if own then
 		local size = if touch() then FACE * TOUCH_FACE else FACE
-		local rarity = holdFace(OWN, cardId, began + breaks, size, cardPlace, if onGun then intoGun else ahead)
-		if onGun then
+		local target = if onGun then intoGun elseif onYou then CardPieceFx.onto else ahead
+		local rarity = holdFace(OWN, cardId, began + breaks, size, cardPlace, target)
+		if onGun or onYou then
 			local tint = CardGunLook.TINT[cardId] or rarity.color:ToHex()
-			CardPieceFx.hit(tint, rarity.pips, left(hits))
-			if CardGunFx.hits(cardId) then
+			CardPieceFx.hit(tint, rarity.pips, left(hits), onYou)
+			if onGun and CardGunFx.hits(cardId) then
 				-- shortcut: your own gun only, as no weapon shows on other bodies (#158); give theirs here once one does
 				CardGunFx.play(cardId, playerId, true, left(zero), CardPieceFx.gun, tint)
 			end
@@ -539,7 +543,10 @@ function CardFx.play(cardId: string, playerId: number)
 		end
 	end
 	-- When what the card leaves or throws is first seen
-	local shows = if onGun then zero + CardGunLook.REVEAL else activate
+	local shows = if onGun
+		then zero + CardGunLook.REVEAL
+		elseif onYou then activate + ViewmodelCard.ONTO.grows
+		else activate
 	if CardGunFx.ready(cardId) then
 		CardPieceFx.wear(playerId, cardId, own, left(shows))
 	elseif root then
@@ -560,7 +567,7 @@ end
 function CardFx.keep(cardId: string, playerId: number)
 	if CardGunFx.ready(cardId) then
 		local own = playerId == Players.LocalPlayer.UserId
-		if own then
+		if own and not ViewmodelCard.ON_BODY[cardId] then
 			CardGunFx.play(cardId, playerId, true, -CardGunLook.DONE, CardPieceFx.gun)
 		end
 		CardPieceFx.wear(playerId, cardId, own, 0)
