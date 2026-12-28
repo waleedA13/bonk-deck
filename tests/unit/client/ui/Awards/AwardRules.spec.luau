@@ -1,11 +1,13 @@
 --!strict
 -- The match-end awards (#25): who gets MVP and each funny award, from one match summary. Pure.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
 local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local Config = require(ReplicatedStorage.Shared.Config)
 local AwardRules = require(StarterPlayer.StarterPlayerScripts.Client.ui.Awards.AwardRules)
+local RewardConfig = require(ServerScriptService.Server.Data.RewardConfig)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -240,6 +242,109 @@ describe("AwardRules.xpFraction", function()
 		expect(AwardRules.xpFractionBefore(reward)).toBe(0.75)
 		reward.xp = 900 -- more than a whole level
 		expect(AwardRules.xpFractionBefore(reward)).toBe(0)
+	end)
+end)
+
+-- What the bar along the bottom says: how far the next level's pack is, why a match paid nothing, and the packs that
+-- wait. PLAY AGAIN's own two looks are the screen's.
+describe("AwardRules.bar", function()
+	local ME = 1
+
+	local function paid(levelXp: number, xpToNext: number): AwardRules.Summary
+		local s = summary({ line(ME, { shots = 9 }), line(2, { shots = 9 }) }, 2)
+		s.reward = {
+			xp = 70,
+			brainCells = 35,
+			won = false,
+			levelsGained = 0,
+			level = 1,
+			levelXp = levelXp,
+			xpToNext = xpToNext,
+			brainCellsTotal = 35,
+			packsGained = 0,
+		}
+		return s
+	end
+
+	it("says how much XP is left to the next level", function()
+		expect(AwardRules.bar(paid(70, 200), ME, 0).toGo).toBe(130)
+		expect(AwardRules.bar(paid(0, 200), ME, 0).toGo).toBe(200)
+		expect(AwardRules.bar(paid(199, 200), ME, 0).toGo).toBe(1)
+		expect(AwardRules.bar(paid(70, 200), ME, 0).why).toBeNil()
+	end)
+
+	it("never goes under 0, and treats broken numbers as 0", function()
+		expect(AwardRules.bar(paid(250, 200), ME, 0).toGo).toBe(0)
+		expect(AwardRules.bar(paid(0 / 0, 200), ME, 0).toGo).toBe(200)
+		expect(AwardRules.bar(paid(70, 0 / 0), ME, 0).toGo).toBe(0)
+	end)
+
+	it("counts the packs that wait, whether this match paid or not", function()
+		local unpaid = summary({ line(ME, { shots = 9 }) }, nil)
+		for _, s in { paid(70, 200), unpaid } do
+			expect(AwardRules.bar(s, ME, 0).badge).toBeNil()
+			expect(AwardRules.bar(s, ME, nil).badge).toBeNil() -- the count isn't here yet
+			expect(AwardRules.bar(s, ME, 1).badge).toBe("1")
+			expect(AwardRules.bar(s, ME, 99).badge).toBe("99")
+			expect(AwardRules.bar(s, ME, 120).badge).toBe("99") -- as on the menu's PACKS
+		end
+	end)
+
+	it("asks for one more real player when only bots were left at the end", function()
+		local bots = { line(ME, { shots = 9 }), line(-1001, { isBot = true, shots = 9 }) }
+		expect(AwardRules.bar(summary(bots, ME), ME, 0)).toEqual({ why = "Alone" })
+		table.insert(bots, line(2, { left = true, shots = 9 })) -- a player who left counts for nothing
+		expect(AwardRules.bar(summary(bots, ME), ME, 0).why).toBe("Alone")
+	end)
+
+	-- Rewards.forMatch: someone who took no part gets nothing, however many players there were.
+	it("asks a player who never fired to join in, before anything else", function()
+		expect(AwardRules.bar(summary({ line(ME), line(2, { shots = 9 }) }, 2), ME, 0).why).toBe("Idle")
+		expect(AwardRules.bar(summary({ line(ME) }, nil), ME, 0).why).toBe("Idle")
+	end)
+
+	it("doesn't blame the bots for a player who fired too little to be paid", function()
+		local function why(shots: number): string?
+			local bots = { line(ME, { shots = shots }), line(-1001, { isBot = true, shots = 9 }) }
+			return AwardRules.bar(summary(bots, ME), ME, 0).why
+		end
+		expect(why(1)).toBeNil()
+		expect(why(RewardConfig.MinActiveShots - 1)).toBeNil()
+		expect(why(RewardConfig.MinActiveShots)).toBe("Alone")
+	end)
+
+	it("gives no reason it can't be sure of", function()
+		-- they left and came back for the end: that is why, not the players who were there
+		local gone = { line(ME, { left = true, shots = 9 }), line(2, { shots = 9 }) }
+		expect(AwardRules.bar(summary(gone, 2), ME, 0).why).toBeNil()
+		-- a launcher's hit fires no shot, but its knockout took part: only the bots are left as the reason
+		local launcher = { line(ME, { knockouts = 1 }), line(-1001, { isBot = true, shots = 9 }) }
+		expect(AwardRules.bar(summary(launcher, ME), ME, 0).why).toBe("Alone")
+		-- they both fought as far as this client can tell: the other may have fired too little to count
+		expect(AwardRules.bar(summary({ line(ME, { shots = 9 }), line(2, { shots = 1 }) }, 2), ME, 0).why).toBeNil()
+		-- joined after the match: no line of their own
+		expect(AwardRules.bar(summary({ line(2, { shots = 9 }) }, 2), ME, 0).why).toBeNil()
+	end)
+end)
+
+describe("AwardRules.brainCells", function()
+	it("counts the streak bonus into the match's Brain Cells, as the server paid it", function()
+		local reward: AwardRules.Reward = {
+			xp = 100,
+			brainCells = 50,
+			won = true,
+			levelsGained = 0,
+			level = 4,
+			levelXp = 170,
+			xpToNext = 200,
+			brainCellsTotal = 410,
+			packsGained = 0,
+		}
+		expect(AwardRules.brainCells(reward)).toBe(50) -- a reward written without the field
+		reward.streakBonus = 0
+		expect(AwardRules.brainCells(reward)).toBe(50)
+		reward.streakBonus = 10
+		expect(AwardRules.brainCells(reward)).toBe(60)
 	end)
 end)
 

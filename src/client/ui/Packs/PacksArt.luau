@@ -30,7 +30,6 @@ return table.freeze({
 	PackStrip = part("rbxassetid://121520472166402", Vector3.new(0, 1.65, 0), PACK),
 	PackBody = part("rbxassetid://98884379807177", Vector3.new(-0.01, -0.211, 0), PACK),
 
-	Backdrop = "rbxassetid://77597863171958",
 	OddsPanel = "rbxassetid://84998784543782",
 	OddsRow = "rbxassetid://98555804902994",
 	Emblems = "rbxassetid://80485522252185", -- one per tier, then the PACKS icon

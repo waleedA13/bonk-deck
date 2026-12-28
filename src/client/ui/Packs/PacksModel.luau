@@ -20,13 +20,14 @@ local PacksModel = {}
 
 -- All player-facing words in one place for translation.
 local WORDS = table.freeze({
-	pity = "Every %d packs: %s or better, new if you're missing one.",
+	pity = "Every %d packs: %s or better,\nnew if you're missing one.",
 	earned = "Earned by playing. Never sold.",
 	title = "WHAT'S INSIDE",
 	topper = "PACKS",
 	vend = "VEND",
 	done = "DONE",
 	again = "VEND AGAIN",
+	vote = "VOTE",
 	NoPacks = "No packs yet. Level up to earn one!",
 	BadPayload = "That didn't work. Try again.",
 	NotLoaded = "Still loading your cards...",
@@ -237,6 +238,30 @@ function PacksModel.clock(cards: { Types.PackCard }): Clock
 	return { vend = best, keys = keys, flips = flips, summary = t }
 end
 
+local LOOK_SECONDS = 2 -- for the server's answer, and a look at the cards
+local LONGEST = PacksTimeline.length(PacksTiming.VendGoated)
+	+ (Config.Packs.CardsPerPack - 1) * PacksTimeline.length(PacksTiming.FlipGoatedQuick)
+	+ PacksTimeline.length(PacksTiming.FlipGoated)
+
+-- Whether a pack opened `left` seconds before the fight is surely over by then.
+function PacksModel.fits(left: number): boolean
+	return left >= LONGEST + LOOK_SECONDS
+end
+
+-- Seconds from `now` until round 1 starts (0 outside the break between two matches). `phase` and `endsAt` are the
+-- server's (its RoundPhase and PhaseEndsAt); an `endsAt` of 0 means the lobby waits for players:
+-- its countdown starts as soon as one joins.
+function PacksModel.untilFight(phase: unknown, endsAt: unknown, now: number): number
+	if type(endsAt) ~= "number" then
+		return 0
+	elseif phase == "MatchEnd" then
+		return endsAt - now + Config.Round.IntermissionSeconds
+	elseif phase == "Intermission" then
+		return if endsAt == 0 then Config.Round.IntermissionSeconds else endsAt - now
+	end
+	return 0
+end
+
 -- What to do with the server's answer. `opened`: it holds cards; `waiting`: a press still waits for it; `ready`: the
 -- machine is idle. An answer past the timeout still opened its pack, so it is shown now or after the current one.
 function PacksModel.answer(opened: boolean, waiting: boolean, ready: boolean): "Reveal" | "Later" | "Refuse" | "Ignore"
@@ -257,9 +282,10 @@ function PacksModel.tint(name: string?, best: Color3): Color3
 	return if name == "rarity" or name == GOATED then best else Color3.fromHex(name)
 end
 
--- How solid the straight slab behind a card with a shaped background is at `yaw` degrees (90 is edge-on).
+-- How solid the straight slab behind a card with a shaped background is at `yaw` degrees (90 is edge-on). Sooner than
+-- this it sticks out beside the face as a pale sheet.
 function PacksModel.slab(yaw: number): number
-	return math.clamp((math.abs(math.sin(math.rad(yaw))) - 0.6) / 0.2, 0, 1)
+	return math.clamp((math.abs(math.sin(math.rad(yaw))) - 0.95) / 0.04, 0, 1)
 end
 
 local SHINE_INSET = 0.06 -- of the card: inside its outline, which isn't straight on every tier

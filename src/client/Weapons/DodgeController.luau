@@ -8,8 +8,8 @@
 -- the keys reach UserInputService as game-processed and no action fires), so no extra guard is needed.
 -- First person (#60): the dash goes where the player is moving, or straight ahead (the camera's facing) when
 -- standing still, so nothing here assumes a camera mode.
--- Feel (#18) owns the dodge animation (Remotes.Dodged for everyone, including this player) and the charge pips on
--- the HUD (from the two attributes).
+-- Your own gun (Viewmodel) and view (DodgeLean) react with the push, on the press (#296). The body's lean plays on
+-- Remotes.Dodged for everyone, including this player, and the HUD's charge pips read the two attributes (#18).
 -- A knocked-out body is never pushed: no dash starts on it, and a knockout mid-dash ends the push (#164).
 -- Spec: tests/unit/client/Weapons/DodgeController.spec.luau
 
@@ -20,6 +20,8 @@ local DodgeRules = require(ReplicatedStorage.Shared.Weapons.DodgeRules)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
 local CombatInput = require(script.Parent.CombatInput)
+local DodgeLean = require(script.Parent.Parent.Animation.DodgeLean)
+local Viewmodel = require(script.Parent.Parent.vfx.Viewmodel.Viewmodel)
 
 -- A dodge sent and not answered (no `Dodged` echo) for this long was refused; stop counting it. Longer than any
 -- round trip a playable connection has.
@@ -57,7 +59,8 @@ local function stopSliding(character: Model)
 	end
 end
 
--- Pushes `root` along `direction` for the dash time. The pieces go with the character if it is removed first.
+-- Pushes `root` along `direction` for the dash time, and starts the gun's motion and the view's tilt with it. The
+-- pieces go with the character if it is removed first.
 -- A knockout (Died, or `Ragdolled` turning true) during the dash or while its speed still carries ends the push
 -- and stops the slide, so the ragdoll drops where it is instead of skidding on (#164).
 function DodgeController.dash(character: Model, humanoid: Humanoid, root: BasePart, direction: Vector3)
@@ -102,6 +105,8 @@ function DodgeController.dash(character: Model, humanoid: Humanoid, root: BasePa
 	end)
 	task.delay(c.DashSeconds, endPush)
 	task.delay(c.DashSeconds + DodgeController.SettleSeconds, stopWatching)
+	Viewmodel.dodge(direction)
+	DodgeLean.rollCamera(direction, Viewmodel.scopeAmount)
 end
 
 function DodgeController.start()

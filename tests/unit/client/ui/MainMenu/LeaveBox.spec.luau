@@ -72,13 +72,13 @@ describe("LeaveBox", function()
 		expect(log).toEqual({})
 	end)
 
-	it("has thumb-sized STAY and LEAVE, with STAY as the main one", function()
+	it("has thumb-sized STAY and LEAVE, with STAY in the green that means go", function()
 		local stay, leave = box.stay, box.gui:FindFirstChild("Leave", true) :: GuiObject
 		for _, button in { stay :: GuiObject, leave } do
 			expect(button.Size.X.Offset >= UiStyle.MinTouch).toBe(true)
 			expect(button.Size.Y.Offset >= UiStyle.MinTouch).toBe(true)
 		end
-		expect(stay.BackgroundColor3).toEqual(UiStyle.Colors.Action)
+		expect(stay.BackgroundColor3).toEqual(UiStyle.Menu.Paint.Green.face)
 		expect(leave.BackgroundColor3).toEqual(UiStyle.Colors.Danger)
 	end)
 
@@ -103,7 +103,9 @@ describe("LeaveBox", function()
 		end
 	end)
 
-	it("takes the taps meant for the fight behind it", function()
-		expect((box.gui:FindFirstChild("Dim") :: Frame).Active).toBe(true)
+	it("takes the taps meant for the fight behind it, with no film over it", function()
+		local catcher = box.gui:FindFirstChild("TapCatcher") :: Frame
+		expect(catcher.Active).toBe(true)
+		expect(catcher.BackgroundTransparency).toBe(1)
 	end)
 end)

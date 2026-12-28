@@ -314,22 +314,29 @@ describe("DraftModel.cardInfo", function()
 	end)
 end)
 
+-- Whether every word is drawn whole at `textSize`.
+local function fits(text: string, textSize: number, box: Vector2): boolean
+	local font = Enum.Font.FredokaOne
+	for word in string.gmatch(text, "%S+") do
+		if TextService:GetTextSize(word, textSize, font, Vector2.new(1e4, 1e4)).X > box.X then
+			return false
+		end
+	end
+	return TextService:GetTextSize(text, textSize, font, Vector2.new(box.X, 1e4)).Y <= box.Y
+end
+
+local function translated(text: string, room: number): string
+	return (string.gsub(text, "%a+", function(word)
+		return word .. string.rep("e", math.round(#word * room))
+	end))
+end
+
 -- The largest lines a card can hold: its name in the banner, and its effect with the total under it. `room` makes
 -- every word longer by that share. Returns what does not fit at `textSize`, by card id.
 local function cutOff(size: Vector2, textSize: number, room: number): { string }
 	local cut = {}
 	local function check(id: string, what: string, text: string, box: Vector2)
-		if room > 0 then
-			text = string.gsub(text, "%a+", function(word)
-				return word .. string.rep("e", math.round(#word * room))
-			end)
-		end
-		local font = Enum.Font.FredokaOne
-		local tall = TextService:GetTextSize(text, textSize, font, Vector2.new(box.X, 1e4)).Y > box.Y
-		for word in string.gmatch(text, "%S+") do
-			tall = tall or TextService:GetTextSize(word, textSize, font, Vector2.new(1e4, 1e4)).X > box.X
-		end
-		if tall then
+		if not fits(if room > 0 then translated(text, room) else text, textSize, box) then
 			table.insert(cut, `{id} {what}`)
 		end
 	end
@@ -337,9 +344,10 @@ local function cutOff(size: Vector2, textSize: number, room: number): { string }
 		-- The first copy too (#177): a weapon card's long line only shows there.
 		for copies = 0, 1 do
 			local info = DraftModel.cardInfo(card.id, { [card.id] = copies })
-			local face = DraftModel.face(info.name, size)
+			local text = DraftModel.cardText(info)
+			local face = DraftModel.face(info.name, size, DraftModel.fitRow({ text }, size)[1])
 			check(card.id, `name {copies}`, info.name, face.name * size)
-			check(card.id, `effect {copies}`, DraftModel.cardText(info), face.effect * size)
+			check(card.id, `effect {copies}`, text, face.effect * size)
 		end
 	end
 	return cut
@@ -371,6 +379,102 @@ describe("draft card text on a phone (#256)", function()
 
 	it("sees the words the old card shape lost", function()
 		expect(#cutOff(Vector2.new(53, 53 / DraftModel.CARD_ASPECT), DraftModel.SMALL_TEXT, 0)).toBeGreaterThan(20)
+	end)
+end)
+
+-- A phone's row: the longest effect sets how much of every card its picture gets (art review, 2026-12-26).
+describe("DraftModel.fitRow", function()
+	local A06 = Vector2.new(705, 280)
+
+	local function textOf(id: string, copies: number): string
+		return DraftModel.cardText(DraftModel.cardInfo(id, { [id] = copies }))
+	end
+
+	-- The side room between the effect's box and the drawn rim's inner edge, px.
+	local function air(face: DraftModel.Face, size: Vector2): number
+		return (1 - face.effect.X) / 2 * size.X - 0.064 * size.X
+	end
+
+	it(
+		"cuts no effect and draws none smaller than on the fixed split, also with the total of copies you hold",
+		function()
+			for _, phone in PHONES do
+				for _, count in { 3, 4 } do
+					local size = DraftModel.place(count, phone)
+					local fixed = DraftModel.face("Zoomies", size)
+					for _, card in Cards.all() do
+						for copies = 0, 2 do
+							local text = textOf(card.id, copies)
+							local row = DraftModel.fitRow({ textOf("TripleJump", 0), text }, size)
+							expect(row[1].split).toBe(row[2].split) -- the banners stay level
+							local face = DraftModel.face("Zoomies", size, row[2])
+							local was = fixed.effectMost
+							while was > DraftModel.SMALL_TEXT and not fits(text, was, fixed.effect * size) do
+								was -= 1
+							end
+							local name = `{card.id} {copies} at {phone.X} with {count}`
+							expect(`{name}: {fits(text, face.effectMost, face.effect * size)}`).toBe(`{name}: true`)
+							expect(`{name}: {face.effectMost >= was}`).toBe(`{name}: true`)
+							expect(face.artHeight >= fixed.artHeight and face.artHeight <= 0.53).toBe(true)
+						end
+					end
+				end
+			end
+		end
+	)
+
+	it("gives short effects' cards half their height to the picture, at 14 px or more", function()
+		for _, phone in PHONES do
+			local size = DraftModel.place(3, phone)
+			for _, fit in DraftModel.fitRow({ "+1 air jump", "+15 max HP", "+50% ammo" }, size) do
+				local face = DraftModel.face("Zoomies", size, fit)
+				expect(face.artHeight >= 0.45).toBe(true)
+				expect(face.effectMost >= UiStyle.MinText).toBe(true)
+			end
+		end
+	end)
+
+	it("draws the square picture itself bigger where the card is wide enough", function()
+		local size = DraftModel.place(3, A06)
+		local function picture(fit: DraftModel.Fit?): number
+			local face = DraftModel.face("Zoomies", size, fit)
+			return math.min(face.artWidth * size.X, face.artHeight * size.Y)
+		end
+		expect(picture(DraftModel.fitRow({ "+1 air jump" }, size)[1])).toBeGreaterThan(picture() + 10)
+	end)
+
+	it("leaves the longest effect its room, so a copy you hold takes height from the picture", function()
+		local size = DraftModel.place(3, A06)
+		local function split(copies: number): number
+			return DraftModel.fitRow({ textOf("SpamClicker", copies), "+1 air jump" }, size)[1].split
+		end
+		expect(split(1)).toBeLessThan(split(0))
+	end)
+
+	it("gives small text the whole width when a longer word wouldn't fit beside the air", function()
+		local size = DraftModel.place(4, PHONES[1])
+		expect(DraftModel.fitRow({ textOf("ExtraCrispy", 0) }, size)[1].width).toBe(0.86)
+	end)
+
+	it("keeps 4 px between the effect and the rim where that costs no text size", function()
+		local function check(ids: { string }, phone: Vector2)
+			local size = DraftModel.place(#ids, phone)
+			local texts = {}
+			for _, id in ids do
+				table.insert(texts, textOf(id, 0))
+			end
+			for i, fit in DraftModel.fitRow(texts, size) do
+				expect(`{ids[i]} {air(DraftModel.face("Zoomies", size, fit), size) > 3.9}`).toBe(`{ids[i]} true`)
+			end
+		end
+		check({ "BiggerMag", "FastHands", "SpamClicker" }, PHONES[1])
+		check({ "Zoomies", "FastHands", "BiggerMag", "MoonShoes" }, PHONES[1])
+		check({ "ThiccSkin", "VampireFangs", "BananaDrop" }, A06)
+	end)
+
+	it("leaves the PC card alone", function()
+		local size = DraftModel.place(3, Vector2.new(1280, 720))
+		expect(DraftModel.fitRow({ "+1 air jump", "+15 max HP", "+50% ammo" }, size)).toEqual({})
 	end)
 end)
 
@@ -410,11 +514,15 @@ describe("DraftModel.face", function()
 		for _, phone in PHONES do
 			for _, count in { 3, 4 } do
 				local size = DraftModel.place(count, phone)
-				local face = DraftModel.face("Vampire Fangs (Plastic)", size)
-				expect(face.tall).toBe(true)
-				expect(face.effectTop).toBeGreaterThan(face.bannerMiddle + face.bannerHeight / 2)
-				expect(face.effectTop + face.effect.Y).toBeLessThan(1)
-				expect(face.bannerMiddle - face.bannerHeight / 2).toBeGreaterThan(face.artTop + face.artHeight - 0.025)
+				for _, fit in { false, DraftModel.fitRow({ "+1 air jump" }, size)[1] } :: { any } do
+					local face = DraftModel.face("Vampire Fangs (Plastic)", size, fit or nil)
+					expect(face.tall).toBe(true)
+					expect(face.effectTop).toBeGreaterThan(face.bannerMiddle + face.bannerHeight / 2)
+					expect(face.effectTop + face.effect.Y).toBeLessThan(1)
+					expect(face.bannerMiddle - face.bannerHeight / 2).toBeGreaterThan(
+						face.artTop + face.artHeight - 0.025
+					)
+				end
 			end
 		end
 	end)

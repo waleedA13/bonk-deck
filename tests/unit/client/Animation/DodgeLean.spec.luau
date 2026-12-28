@@ -1,7 +1,7 @@
 --!strict
 -- The dodge's "lean and squash" pose over time (#18, capped in #158): lean into the dash and squash on push-off,
 -- stretch mid-dash, settle back to normal, all inside about a third of a second, with the head kept inside the
--- server's head zone (#114) the whole way.
+-- server's head zone (#114) the whole way. And the tilt of your own view, which starts on the press.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -93,6 +93,56 @@ describe("DodgeLean.pose", function()
 		expect(math.sqrt(sideways * sideways + upward * upward)).toBeCloseTo(0.5937, 3)
 		expect(most).toBeCloseTo(0.5937, 3)
 		expect(mostFromZone).toBeCloseTo(0.5858, 3)
+	end)
+end)
+
+describe("DodgeLean.tilt", function()
+	-- An unturned camera: it looks along -Z with +X on its right.
+	local function tilt(t: number, direction: Vector3, scoped: number): number
+		return DodgeLean.tilt(t, Vector3.xAxis, direction, scoped)
+	end
+	local RIGHT: Vector3 = Vector3.xAxis
+
+	it("leans your view toward the dash, as far as the dash goes sideways", function()
+		-- Degrees about the view's axis: negative turns it clockwise, so your head goes down on the right.
+		expect(tilt(0.07, RIGHT, 0)).toBeCloseTo(-4, 6)
+		expect(tilt(0.07, -RIGHT, 0)).toBeCloseTo(4, 6)
+		expect(tilt(0.07, Vector3.new(0.6, 0, -0.8), 0)).toBeCloseTo(-2.4, 5)
+	end)
+
+	it("stays level on a dash straight ahead or back, whichever way you face", function()
+		-- Turned cameras leave a rounding error in the sideways part, so its sign alone must never count.
+		for heading = 0, 355, 5 do
+			for _, pitch in { -60, 0, 60 } do
+				local camera = CFrame.Angles(0, math.rad(heading), 0) * CFrame.Angles(math.rad(pitch), 0, 0)
+				local look = camera.LookVector
+				local ahead = Vector3.new(look.X, 0, look.Z).Unit
+				for _, direction in { ahead, -ahead } do
+					expect(math.abs(DodgeLean.tilt(0.07, camera.RightVector, direction, 0))).toBeLessThan(0.001)
+				end
+			end
+		end
+	end)
+
+	it("gives way to the scope, so a scoped aim stays level", function()
+		expect(tilt(0.07, RIGHT, 1)).toBeCloseTo(0, 6)
+		expect(tilt(0.07, RIGHT, 0.75)).toBeCloseTo(-1, 6)
+	end)
+
+	it("is level on the press and again from 0.28 s on", function()
+		for _, t in { -1, 0, 0.28, 0.4, 5 } do
+			expect(tilt(t, RIGHT, 0)).toBeCloseTo(0, 6)
+		end
+	end)
+
+	it("eases back the whole way from its peak, with no hold and no jump", function()
+		local before = math.abs(tilt(0.07, RIGHT, 0))
+		for t = 0.08, 0.28, 0.01 do
+			local now = math.abs(tilt(t, RIGHT, 0))
+			expect(now).toBeLessThan(before)
+			expect(before - now).toBeLessThan(0.7)
+			before = now
+		end
 	end)
 end)
 
