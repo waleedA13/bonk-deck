@@ -2,7 +2,8 @@
 -- Placeholder fire and hit effects (#7), client only. They stand in until the weapon (#4), its model (#8) and the
 -- real hit feedback (#23) land, and they key off the combat payloads, not the weapon:
 --   playShot(Types.FirePayload): a foam puff at the shot's origin, facing the shot.
---   playHit(Types.HitLandedPayload): a flat white splat, foam and confetti where the server says the hit landed.
+--   playHit(Types.HitLandedPayload): a flat white splat, foam and confetti where the server says the hit landed,
+--     your own a little lower on the screen, clear of the hit marker's X.
 --   playWall(where a shot ended on a wall): a popcorn puff (#311).
 --   playHeadshot(top of the head): hot sparks shooting up off the head (#115), in place of playHit's burst.
 -- All ages (HANDOFF Known issues): foam and confetti only, never red. The spec checks every tint; a drawn
@@ -133,7 +134,6 @@ local function splat(seconds: number, first: number, last: number): Burst
 			Speed = NumberRange.new(0),
 			Size = ns(first, last),
 			Rotation = NumberRange.new(-6, 6),
-			Texture = CombatFx.Images.HeadStar, -- until the splat is uploaded
 			ZOffset = 1,
 		},
 	}
@@ -612,9 +612,12 @@ function CombatFx.playHit(
 		return sparked or PistolFx.hit(position, important, cameraPosition) -- #178: its own small star, no foam burst
 	end
 	local scale = fitted(position, cameraPosition, fov, SPLAT_SIZE) * (if heavy then HEAVY else 1)
-	local below = if payload.attacker == localUserId then BELOW * SPLAT_SIZE * scale else 0
-	local at = CFrame.new(position - Vector3.new(0, below, 0))
-	local played = sparked or play("Hit", at, important, cameraPosition, nil, scale)
+	local at = position
+	if payload.attacker == localUserId and payload.victim ~= 0 then -- the Practice Range (victim 0) draws no X
+		local up = if cameraPosition then CFrame.lookAt(cameraPosition, position).UpVector else Vector3.yAxis
+		at -= up * (BELOW * SPLAT_SIZE * scale)
+	end
+	local played = sparked or play("Hit", CFrame.new(at), important, cameraPosition, nil, scale)
 	if played and heavy then
 		if not sparked then
 			play("HitHeavy", CFrame.new(position), important, cameraPosition)
