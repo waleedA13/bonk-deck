@@ -446,7 +446,9 @@ describe("CardWearLook", function()
 		left, right = turned({ own = true, t = shown + 0.12 }) -- back under the gun
 		expect(left).toBeCloseTo(-18)
 		expect(right).toBeCloseTo(8)
-		expect((turned({ own = true, t = 0, calm = true }))).toBeCloseTo(-18) -- Reduce Motion: never turns
+		left, right = turned({ own = true, t = 0, calm = true })
+		expect(left).toBeCloseTo(-18) -- Reduce Motion: never turns
+		expect(right).toBeCloseTo(8)
 	end)
 
 	it(
