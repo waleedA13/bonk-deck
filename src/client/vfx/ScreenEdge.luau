@@ -44,7 +44,7 @@ local function screen(name: string, parent: Instance): ScreenGui
 	gui.ScreenInsets = Enum.ScreenInsets.None -- all the way to the glass, past a notch
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Global
 	gui.ResetOnSpawn = false
-	gui.DisplayOrder = 3 -- with the red edge (HurtFlash), under everything else on the HUD
+	gui.DisplayOrder = 3 -- with the red edge (HurtFlash): over a phone's weapon strip (2), under the rest of the HUD
 	gui.Parent = parent
 	guis[name] = gui
 	return gui

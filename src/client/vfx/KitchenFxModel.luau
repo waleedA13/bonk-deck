@@ -101,7 +101,7 @@ function KitchenFxModel.tooth(i: number, n: number, width: number, k: number, fr
 	local high = (if i % 2 == 1 then 0.9 else 0.64) + 0.1 * vary(i, 2) -- tall at both ends, where nothing hides them
 	local up = 1 - (1 - math.min(k / 0.08, 1)) ^ 3
 	local tall = (3 + 0.6 * k) * high * up * (1 + 0.05 * math.sin(k * 40 + i * 2.4)) -- it grinds along
-	local out = math.max(front - half - 1.2, half) -- clear of the white line
+	local out = math.max(front - half - 1.2, half) -- never in the fridge, and clear of its strip's white line after the first half second
 	return CFrame.lookAlong(Vector3.new(across, 0, -out), -Vector3.zAxis), tall, wide
 end
 

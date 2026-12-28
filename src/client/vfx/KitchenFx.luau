@@ -66,6 +66,7 @@ KitchenFx.MOMENT = 0.3 -- seconds in which everyone's ice breaks with one sound
 
 local PALE = KitchenFx.ICE:Lerp(WHITE, 0.6)
 -- The frost on the floor: what came first, next to the fridge, is the deepest; its front is pale, behind the white line.
+-- The tall teeth of its wall are the deepest blue too.
 local OLD, MID, NEW =
 	Color3.fromRGB(72, 150, 214), KitchenFx.ICE:Lerp(KitchenFx.DEEP, 0.6), KitchenFx.ICE:Lerp(WHITE, 0.25)
 local SHARDS = { PALE, KitchenFx.DEEP, KitchenFx.ICE } -- in turn, so they stand out from each other and from the fridge
