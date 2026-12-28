@@ -459,7 +459,7 @@ describe("ShotVisuals", function()
 		end
 
 		it("follows the server's path round every corner, food and streak", function()
-			ShotVisuals.spawn(bounced({ endPosition = LAST, bounces = { FIRST, SECOND } }))
+			ShotVisuals.spawn(bounced({ endPosition = LAST, radius = RADIUS, bounces = { FIRST, SECOND } }))
 			ShotVisuals.update(0)
 			local legs = { { ORIGIN, TURN }, { TURN, END }, { END, LAST } }
 			local visited = {}
@@ -521,7 +521,27 @@ describe("ShotVisuals", function()
 			end
 		end)
 
-		it("puffs where it touched the wall it turned off, once, and at its end like any shot", function()
+		it("puffs where it touched each wall it turned off, and at a wall it ends on", function()
+			local wall = LAST + FORWARD * RADIUS
+			ShotVisuals.spawn(bounced({
+				endPosition = LAST,
+				bounces = { FIRST, SECOND },
+				hit = "Wall",
+				normal = -FORWARD,
+				radius = RADIUS,
+			}))
+			ShotVisuals.update(0)
+			local seen = {}
+			for _, mark in { FIRST.mark, SECOND.mark, wall } do
+				ShotVisuals.update(ShotLook.FLIGHT)
+				local rig = CombatFx.lastRig("Wall") :: any
+				expect(seen[rig]).toBeNil()
+				seen[rig] = true
+				expect((rig.part.Position - mark).Magnitude < 0.35).toBe(true)
+			end
+		end)
+
+		it("puffs once at a wall it turned off, and not at a player it ends on", function()
 			ShotVisuals.spawn(bounced({ hit = "Player" }))
 			ShotVisuals.update(0)
 			expect(CombatFx.lastRig("Wall")).toBeNil()
@@ -546,6 +566,8 @@ describe("ShotVisuals", function()
 			ShotVisuals.spawn(bounced({ origin = TURN }))
 			expect(#drawn("Food")).toBe(1)
 			expect(near(tail(), TURN)).toBe(true)
+			local rig = CombatFx.lastRig("Wall") :: any
+			expect(rig ~= nil and (rig.part.Position - FIRST.mark).Magnitude < 0.35).toBe(true)
 		end)
 
 		it("is not taken for your own shot when it turns off the wall next to you", function()
@@ -575,8 +597,8 @@ describe("ShotVisuals", function()
 		describe("your own", function()
 			local MUZZLE = ORIGIN + Vector3.new(0, -1, 1)
 
-			local function fire()
-				ShotVisuals.spawn({
+			local function fire(changes: { [string]: any }?)
+				local shot: any = {
 					id = 7,
 					origin = ORIGIN,
 					muzzle = MUZZLE,
@@ -584,7 +606,11 @@ describe("ShotVisuals", function()
 					weaponId = "ChickenBlaster",
 					hit = "Wall",
 					normal = FIRST.normal,
-				})
+				}
+				for key, value in changes or {} :: { [string]: any } do
+					shot[key] = value
+				end
+				ShotVisuals.spawn(shot)
 				ShotVisuals.update(0)
 			end
 
@@ -625,6 +651,63 @@ describe("ShotVisuals", function()
 				expect(rig.startedAt).toBe(started)
 			end)
 
+			-- Your own screen follows a thin line and the server the whole projectile, so they can differ at an edge.
+			for _, case in
+				{
+					{ name = "a player far behind that wall", hit = "Player", to = ORIGIN + FORWARD * 100 },
+					{ name = "nothing", hit = "None", to = ORIGIN + FORWARD * 100 },
+					{ name = "the same wall 3 studs further on", hit = "Wall", to = ORIGIN + FORWARD * 63 },
+				}
+			do
+				it(`turns where the server says when you saw it reach {case.name}`, function()
+					fire({ hit = case.hit, endPosition = case.to })
+					ShotVisuals.update(ShotLook.FLIGHT / 2)
+					ShotVisuals.turned(bounced({ id = 7 }))
+					ShotVisuals.update(ShotLook.FLIGHT * 0.49)
+					expect(off(nose(), MUZZLE, TURN) < 1e-2).toBe(true)
+					ShotVisuals.update(ShotLook.FLIGHT * 0.51)
+					local rig = CombatFx.lastRig("Wall") :: any
+					expect(rig ~= nil and (rig.part.Position - FIRST.mark).Magnitude < 0.35).toBe(true)
+					expect(#drawn("Food")).toBe(1)
+					expect(near(drawn("Food")[1].Position, TURN + AWAY * 20)).toBe(true)
+				end)
+			end
+
+			for _, hit in { "Player", "None" } do
+				it(`puffs at the wall when the answer comes after you saw it end on "{hit}"`, function()
+					fire({ hit = hit, endPosition = ORIGIN + FORWARD * 100 })
+					ShotVisuals.update(ShotLook.FLIGHT)
+					ShotVisuals.update(0.05)
+					expect(CombatFx.lastRig("Wall")).toBeNil()
+					ShotVisuals.turned(bounced({ id = 7 }))
+					local rig = CombatFx.lastRig("Wall") :: any
+					expect(rig ~= nil and (rig.part.Position - FIRST.mark).Magnitude < 0.35).toBe(true)
+					ShotVisuals.update(0)
+					expect(#drawn("Food")).toBe(1)
+				end)
+			end
+
+			it("flies on when its first stretch was too short to draw", function()
+				look(ORIGIN, ORIGIN + FORWARD * 60)
+				fire({ endPosition = ORIGIN + FORWARD * 0.5, muzzle = ORIGIN + FORWARD * 1.2 })
+				expect(#drawn("Food")).toBe(0)
+				ShotVisuals.turned(bounced({ id = 7 }))
+				expect(#drawn("Food")).toBe(1)
+			end)
+
+			it("turns twice when the server says so", function()
+				fire()
+				ShotVisuals.update(ShotLook.FLIGHT / 2)
+				ShotVisuals.turned(bounced({ id = 7, endPosition = LAST, bounces = { FIRST, SECOND } }))
+				ShotVisuals.update(ShotLook.FLIGHT / 2)
+				for _, middle in { TURN:Lerp(END, 0.5), END:Lerp(LAST, 0.5) } do
+					ShotVisuals.update(ShotLook.FLIGHT / 2)
+					expect(#drawn("Food")).toBe(1)
+					expect(near(drawn("Food")[1].Position, middle)).toBe(true)
+					ShotVisuals.update(ShotLook.FLIGHT / 2)
+				end
+			end)
+
 			it("leaves your other shots alone", function()
 				fire()
 				ShotVisuals.update(ShotLook.FLIGHT)
@@ -634,17 +717,27 @@ describe("ShotVisuals", function()
 				expect(#drawn("Food")).toBe(2)
 			end)
 
-			it("never fattens it past one stud after the turn either, so the target shows", function()
-				look(ORIGIN, ORIGIN + FORWARD * 60)
-				ShotVisuals.turned(bounced({
-					id = 7,
-					weaponId = "StarterPistol",
-					endPosition = TURN + FORWARD * 90,
-				}))
-				ShotVisuals.update(0)
-				ShotVisuals.update(ShotLook.FLIGHT * 0.9)
-				expect(drawn("Food")[1].Size.Y <= ShotLook.OWN_LEAST + 1e-3).toBe(true)
-			end)
+			for _, early in { true, false } do
+				local when = if early then "when the answer comes sooner" else "when it comes late"
+				it(`never fattens it past one stud after the turn either, so the target shows, {when}`, function()
+					look(ORIGIN, ORIGIN + FORWARD * 60)
+					local answer = bounced({
+						id = 7,
+						weaponId = "StarterPistol",
+						endPosition = TURN + FORWARD * 90,
+					})
+					if early then
+						fire({ weaponId = "StarterPistol" })
+						ShotVisuals.turned(answer)
+						ShotVisuals.update(ShotLook.FLIGHT)
+					else
+						ShotVisuals.turned(answer)
+						ShotVisuals.update(0)
+					end
+					ShotVisuals.update(ShotLook.FLIGHT * 0.9)
+					expect(drawn("Food")[1].Size.Y <= ShotLook.OWN_LEAST + 1e-3).toBe(true)
+				end)
+			end
 
 			it("draws nothing for a shot that flew straight: you saw all of it", function()
 				ShotVisuals.turned(bounced({ id = 7, bounces = false }))
