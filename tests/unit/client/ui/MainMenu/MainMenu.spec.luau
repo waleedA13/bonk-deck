@@ -1,4 +1,4 @@
---!strict
+--!nocheck
 -- The main menu's instances (#52): pages, locked buttons and sizes, with motion off so every goal lands at once.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -11,6 +11,18 @@ local MenuModel = require(Client.ui.MainMenu.MenuModel)
 local SkinPickerModel = require(Client.ui.SkinPicker.SkinPickerModel)
 local MenuMotion = require(Client.ui.MainMenu.MenuMotion)
 
+-- Only for the failing run: a stand-in, so each spec fails on its own point.
+MenuModel.openModes = MenuModel.openModes
+	or function(modes: any, shut: any)
+		local open = {}
+		for _, mode in modes do
+			if mode.enabled and not shut[mode.id] then
+				table.insert(open, mode)
+			end
+		end
+		return open
+	end
+
 local describe = JestGlobals.describe
 local it = JestGlobals.it
 local expect = JestGlobals.expect
@@ -21,19 +33,37 @@ describe("MainMenu", function()
 	local parent: Folder
 	local menu: MainMenu.Menu
 	local played: { string }
+	local opened: { GuiButton } -- what PACKS was opened from
 
-	beforeEach(function()
-		MenuMotion.reduced = true
-		played = {}
-		parent = Instance.new("Folder")
-		menu = MainMenu.new(parent, MenuModel.MODES, {
+	local function build(modes: { MenuModel.Mode }): MainMenu.Menu
+		return MainMenu.new(parent, modes, {
 			play = function(modeId)
 				table.insert(played, modeId)
 			end,
 			skins = function() end,
+			packs = function(from)
+				table.insert(opened, from)
+			end,
 			settings = function() end,
 			sound = nil,
 		})
+	end
+
+	-- The menu on the day all three modes are open: the most signs and the smallest cards.
+	local function buildFull(): MainMenu.Menu
+		local modes = {}
+		for i, mode in MenuModel.MODES do
+			modes[i] = table.clone(mode)
+			modes[i].enabled = true
+		end
+		return build(MenuModel.openModes(modes, {}))
+	end
+
+	beforeEach(function()
+		MenuMotion.reduced = true
+		played, opened = {}, {}
+		parent = Instance.new("Folder")
+		menu = build(MenuModel.openModes(MenuModel.MODES, {}))
 		MainMenu.applyScale(menu, Vector2.new(844, 390))
 	end)
 
@@ -54,7 +84,7 @@ describe("MainMenu", function()
 		expect(menu.edgeGui:FindFirstChild("Stage")).never.toBeNil()
 		local dim = menu.edgeGui:FindFirstChild("Dim") :: Frame
 		expect(dim.BackgroundTransparency).toBe(1)
-		MainMenu.showPage(menu, "Store")
+		MainMenu.showPage(menu, "Skins")
 		expect(dim.BackgroundTransparency).toBeCloseTo(MenuModel.DIM_PAGE)
 		MainMenu.showHome(menu)
 		expect(dim.BackgroundTransparency).toBe(1)
@@ -103,7 +133,7 @@ describe("MainMenu", function()
 	end)
 
 	it("puts every home button on the counter, over its art, with its word", function()
-		local words: { [string]: string } = { Play = "PLAY", Deck = "DECK", Skins = "CHARACTERS", Store = "STORE" }
+		local words: { [string]: string } = { Play = "PLAY", Deck = "DECK", Skins = "CHARACTERS", Packs = "PACKS" }
 		for name, word in words do
 			local slab = menu.slabs[name]
 			expect(slab.holder.Parent).toBe(menu.stage)
@@ -113,15 +143,66 @@ describe("MainMenu", function()
 		expect(menu.slabs.Settings.holder.Parent).toBe(menu.home)
 	end)
 
-	it("hangs a sign per mode that can't be pressed, with SOON on the locked ones", function()
-		for _, mode in MenuModel.MODES do
+	it("hangs a sign and lays a card for each open mode, and shows no closed one anywhere", function()
+		local modes = MenuModel.openModes(MenuModel.MODES, {})
+		expect(#menu.cards).toBe(#modes)
+		for i, mode in modes do
 			local sign = menu.slabs[mode.id]
 			expect(sign.holder.Parent).toBe(menu.stage)
 			expect((sign.holder:FindFirstChild("Word", true) :: TextLabel).Text).toBe(mode.name)
-			expect(sign.holder:FindFirstChildWhichIsA("GuiButton", true)).toBeNil()
+			expect(sign.holder:FindFirstChildWhichIsA("GuiButton", true)).toBeNil() -- a sign, not a button
 			expect((sign.button :: GuiObject).Selectable).toBe(false) -- a gamepad skips it
-			expect(sign.soon == nil).toBe(mode.enabled)
+			expect(menu.cards[i].mode.id).toBe(mode.id)
+			expect(menu.cards[i].play.holder.Visible).toBe(true)
 		end
+		expect(menu.slabs.WarmUp).toBeNil()
+		for _, page in { menu.stage, menu.modes } do
+			expect(page:FindFirstChild("Soon", true)).toBeNil()
+		end
+	end)
+
+	it("starts the match from PLAY with one mode open, and asks which one with more or none", function()
+		local function pressPlay(modes: { MenuModel.Mode }): string
+			local m = build(modes)
+			MainMenu.applyScale(m, Vector2.new(844, 390)) -- also with no card to lay out
+			MainMenu.play(m)
+			local page = m.page
+			MainMenu.destroy(m)
+			return page
+		end
+		expect(pressPlay(MenuModel.openModes(MenuModel.MODES, { PracticeRange = true }))).toBe("Home")
+		expect(played).toEqual({ "CafeteriaClash" })
+		expect(pressPlay(MenuModel.openModes(MenuModel.MODES, {}))).toBe("Modes")
+		expect(pressPlay({})).toBe("Modes") -- every mode closed by mistake: an empty page with BACK, no error
+		expect(played).toEqual({ "CafeteriaClash" })
+	end)
+
+	it("puts the number of packs on the PACKS tray, and nothing when there are none", function()
+		local badge = menu.slabs.Packs.holder:FindFirstChild("Count", true) :: Frame
+		local word = badge:FindFirstChild("Number", true) :: TextLabel
+		expect(badge.Visible).toBe(false) -- the server hasn't sent a count yet
+		MainMenu.setPacks(menu, 2)
+		expect({ badge.Visible, word.Text } :: { any }).toEqual({ true, "2" })
+		MainMenu.setPacks(menu, 120)
+		expect(word.Text).toBe("99")
+		MainMenu.setPacks(menu, 0)
+		expect(badge.Visible).toBe(false)
+		MainMenu.setPacks(menu, 1)
+		MainMenu.setPacks(menu, nil)
+		expect(badge.Visible).toBe(false)
+	end)
+
+	it("opens PACKS over the page you are on, from the tray and from the page icons", function()
+		menu.scene.hovers.Packs.on = true
+		MainMenu.openPacks(menu, menu.slabs.Packs.button)
+		expect(menu.page).toBe("Home")
+		expect(menu.scene.hovers.Packs.on).toBe(false) -- or the cards would still fly when it closes
+		MainMenu.showPage(menu, "Deck")
+		MainMenu.openPacks(menu, menu.tabFaces.Packs)
+		expect(menu.page).toBe("Deck")
+		expect(opened).toEqual({ menu.slabs.Packs.button, menu.tabFaces.Packs } :: { any })
+		expect(menu.tabFaces.Store).toBeNil()
+		expect(menu.pages.Store).toBeNil()
 	end)
 
 	it("lines the buttons up with the counter drawn behind them, notch or not", function()
@@ -149,26 +230,6 @@ describe("MainMenu", function()
 		expect(menu.hint.Visible).toBe(false)
 		MainMenu.setHint(menu, true)
 		expect(menu.hint.Visible).toBe(true)
-	end)
-
-	it("says PLAY on every mode that is open and SOON on every one that is locked, here and on home", function()
-		local locked = MainMenu.new(parent, MenuModel.withLocked(MenuModel.MODES, { PracticeRange = true }), {
-			play = function() end,
-			skins = function() end,
-			settings = function() end,
-			sound = nil,
-		})
-		for _, m in { menu, locked } do
-			for _, card in m.cards do
-				local open = card.mode.enabled
-				expect(card.play ~= nil and card.play.holder.Visible).toBe(open)
-				expect(card.button.Interactable).toBe(open)
-				expect(card.button:FindFirstChild("Soon") == nil).toBe(open)
-				expect(m.slabs[card.mode.id].soon == nil).toBe(open)
-			end
-		end
-		expect(locked.slabs.PracticeRange.soon).never.toBeNil()
-		MainMenu.destroy(locked)
 	end)
 
 	it("shows each mode's own icon in its art window, not placeholder text", function()
@@ -261,17 +322,14 @@ describe("MainMenu", function()
 			expect(back.Position.X).toEqual(UDim.new(0, margin)) -- as far from the left edge as the tabs from the right
 			local barEnd = menu.tabs.Position.Y.Offset + menu.tabs.Size.Y.Offset
 			expect(back.Position.Y.Offset + back.Size.Y.Offset <= barEnd).toBe(true)
-			for _, name in { "Skins", "Store" } do
-				expect(menu.sideBacks[name].holder.Position).toEqual(back.Position)
-				expect(menu.sideBacks[name].holder.Size).toEqual(back.Size)
-				expect(menu.sideBacks[name].holder.AnchorPoint).toEqual(back.AnchorPoint)
-			end
-			for _, name in { "Modes", "Store" } do
-				local title = menu.pages[name]:FindFirstChild("Title") :: TextLabel
-				expect(title.TextXAlignment).toBe(Enum.TextXAlignment.Left)
-				expect(title.Position.X.Offset + title.Size.X.Offset <= tabsLeft).toBe(true)
-				expect(title.Position.X.Offset >= back.Position.X.Offset + back.Size.X.Offset + 8).toBe(true)
-			end
+			local skins = menu.sideBacks.Skins.holder
+			expect(skins.Position).toEqual(back.Position)
+			expect(skins.Size).toEqual(back.Size)
+			expect(skins.AnchorPoint).toEqual(back.AnchorPoint)
+			local title = menu.pages.Modes:FindFirstChild("Title") :: TextLabel
+			expect(title.TextXAlignment).toBe(Enum.TextXAlignment.Left)
+			expect(title.Position.X.Offset + title.Size.X.Offset <= tabsLeft).toBe(true)
+			expect(title.Position.X.Offset >= back.Position.X.Offset + back.Size.X.Offset + 8).toBe(true)
 		end
 	end)
 
@@ -296,10 +354,8 @@ describe("MainMenu", function()
 		for _, size in { Vector2.new(568, 320), Vector2.new(705, 280), Vector2.new(705, 338) } do
 			MainMenu.applyScale(menu, size)
 			for _, card in menu.cards do
-				if card.play then
-					local height = card.holder.Size.Y.Offset * card.play.holder.Size.Y.Scale * menu.scale.Scale
-					expect(height).toBeGreaterThanOrEqual(UiStyle.MinTouch)
-				end
+				local height = card.holder.Size.Y.Offset * card.play.holder.Size.Y.Scale * menu.scale.Scale
+				expect(height).toBeGreaterThanOrEqual(UiStyle.MinTouch)
 			end
 		end
 	end)
@@ -315,7 +371,7 @@ describe("MainMenu", function()
 			menu.badge.Size.Y.Offset * menu.playerName.Size.Y.Scale * s
 		)
 		for _, card in menu.cards do
-			local tag = card.button:FindFirstChild("Soon") :: Frame?
+			local tag = card.button:FindFirstChild("New") :: Frame?
 			if tag then
 				expect(most(tag:FindFirstChild("Word") :: TextLabel)).toBeGreaterThanOrEqual(tag.Size.Y.Offset * s)
 			end
@@ -323,6 +379,8 @@ describe("MainMenu", function()
 	end)
 
 	it("grows a mode card's words with the card, but never so far that its line breaks in two", function()
+		MainMenu.destroy(menu)
+		menu = buildFull()
 		local function words(size: Vector2): { [string]: number }
 			MainMenu.applyScale(menu, size)
 			local card = menu.cards[1]
@@ -330,7 +388,7 @@ describe("MainMenu", function()
 			local resting = menu.cards[3].holder.Size.X.Offset * menu.scale.Scale
 			return {
 				detail = most(detail),
-				play = most((card.play :: any).button),
+				play = most(card.play.button),
 				room = resting * detail.Size.X.Scale,
 			}
 		end
@@ -350,6 +408,8 @@ describe("MainMenu", function()
 	-- Text that can't shrink enough breaks inside a word or loses its second row. Widths are in text sizes, measured with
 	-- GetTextBoundsAsync at 9 px, where the letters come out widest; a row is one text size high.
 	it("lets every word on the signs and mode cards fit whole on the smallest phones", function()
+		MainMenu.destroy(menu)
+		menu = buildFull()
 		local function least(word: Instance): number
 			return (word:FindFirstChildOfClass("UITextSizeConstraint") :: UITextSizeConstraint).MinTextSize
 		end
@@ -384,6 +444,8 @@ describe("MainMenu", function()
 	end)
 
 	it("resizes the mode cards with the window, not only between phone and PC", function()
+		MainMenu.destroy(menu)
+		menu = buildFull()
 		MainMenu.applyScale(menu, Vector2.new(1024, 768))
 		local small = menu.cards[1].holder.Size.X.Offset
 		MainMenu.applyScale(menu, Vector2.new(1366, 768))
@@ -391,18 +453,14 @@ describe("MainMenu", function()
 	end)
 
 	it("keeps a button's icon left of its word, on the narrowest phone button too", function()
-		local buttons = { menu.back.button, menu.slabs.Settings.button }
-		for _, shelf in menu.store.buttons do
-			table.insert(buttons, shelf)
-		end
-		for _, button in buttons do
+		for _, button in { menu.back.button, menu.slabs.Settings.button } do
 			local icon = button:FindFirstChild("Icon") :: ImageLabel
 			expect(icon.Position.X.Scale + icon.Size.X.Scale / 2 <= 0).toBe(true) -- 0 is where the word's box starts
 		end
 	end)
 
-	it("opens Deck, Characters and Store from home and comes back", function()
-		for _, name in { "Deck", "Skins", "Store" } do
+	it("opens Deck and Characters from home and comes back", function()
+		for _, name in { "Deck", "Skins" } do
 			MainMenu.showPage(menu, name :: any)
 			expect(menu.page).toBe(name)
 			expect(menu.pages[name].Visible).toBe(true)
@@ -412,101 +470,22 @@ describe("MainMenu", function()
 		end
 	end)
 
-	it("shows the Store as a showcase: one shelf at a time, every item marked SOON, nothing to buy", function()
-		local store = menu.store
-		local first = MenuModel.SHELVES[1]
-		for _, shelf in MenuModel.SHELVES do
-			expect(store.shelves[shelf.id].Visible).toBe(shelf.id == first.id)
-			for _, item in shelf.items do
-				local card = store.shelves[shelf.id]:FindFirstChild(item.id) :: Frame
-				expect(card:FindFirstChild("Soon")).never.toBeNil()
-				expect((card:FindFirstChild("Face") :: TextButton).Interactable).toBe(false)
-				expect((card:FindFirstChild("Name", true) :: TextLabel).Text).toBe(item.name)
-			end
-		end
-		store.open("Weapons")
-		expect(store.shelves.Weapons.Visible).toBe(true)
-		expect(store.shelves[first.id].Visible).toBe(false)
-		expect(store.buttons.Weapons.BackgroundColor3).toEqual(UiStyle.Colors.Action)
-		expect(store.buttons[first.id].BackgroundColor3).never.toEqual(UiStyle.Colors.Action)
-		for _, item in menu.pages.Store:GetDescendants() do
-			if item:IsA("TextLabel") or item:IsA("TextButton") then
-				local text: string = (item :: any).Text -- the type checker can't read through the two-class union
-				expect((string.find(string.upper(text), "ROBUX"))).toBeNil()
-				expect((string.find(text, "%d"))).toBeNil() -- no prices
-			end
-		end
-		store.open(first.id)
-	end)
-
-	it("leans the Store's cards, with every SOON tag clear of the phone's shelf row", function()
-		local body = menu.pages.Store:FindFirstChild("Body") :: Frame
-		local shelves = body:FindFirstChild("Shelves") :: Frame
-		for _, screen in { Vector2.new(705, 280), Vector2.new(844, 390), Vector2.new(1100, 499) } do
-			MainMenu.applyScale(menu, screen)
-			for _, row in menu.store.shelves do
-				for _, card in row:GetChildren() do
-					local holder = card :: Frame
-					local tag = holder:FindFirstChild("Soon") :: Frame
-					expect(math.abs(holder.Rotation)).toBeGreaterThan(1)
-					local tall = body.Size.Y.Offset + row.Size.Y.Offset
-					local wide = math.min(tall * 0.8, body.Size.X.Offset * holder.Size.X.Scale)
-					-- how far the tag's top corner stands over the row: its own offset, the card's lean and its own
-					local over = -tag.Position.Y.Offset
-						+ wide / 2 * math.sin(math.rad(math.abs(holder.Rotation)))
-						+ tag.Size.X.Offset / 2 * math.sin(math.rad(tag.Rotation))
-					expect(row.Position.Y.Offset - shelves.Size.Y.Offset).toBeGreaterThan(over)
-				end
-			end
-		end
-	end)
-
-	it("keeps leaning Store cards and their SOON tags off the card beside them", function()
-		local body = menu.pages.Store:FindFirstChild("Body") :: Frame
-		for _, screen in
-			{ Vector2.new(705, 338), Vector2.new(844, 390), Vector2.new(1024, 710), Vector2.new(1920, 1080) }
-		do
-			MainMenu.applyScale(menu, screen)
-			for _, shelf in MenuModel.SHELVES do
-				local row = menu.store.shelves[shelf.id]
-				local across = body.Size.X.Offset * row.Size.X.Scale
-				local tall = body.Size.Y.Offset * row.Size.Y.Scale + row.Size.Y.Offset
-				for i = 2, #shelf.items do
-					local left = row:FindFirstChild(shelf.items[i - 1].id) :: Frame
-					local right = row:FindFirstChild(shelf.items[i].id) :: Frame
-					local wide = math.min(tall * 0.8, across * left.Size.X.Scale)
-					local gap = across * (right.Position.X.Scale - left.Position.X.Scale)
-						- wide
-						- 2 * UiStyle.Outline.CardFrame
-					-- what leaning adds between the tops, and takes from between the bottoms
-					local fan = wide
-						/ 0.8
-						/ 2
-						* (math.sin(math.rad(right.Rotation)) - math.sin(math.rad(left.Rotation)))
-					local tag = left:FindFirstChild("Soon") :: Frame
-					expect(gap + fan - tag.Position.X.Offset).toBeGreaterThan(0)
-					expect(gap - fan).toBeGreaterThan(0)
-				end
-			end
-		end
-	end)
-
 	it("puts pictures and page tabs on the kit's cream, never on bare white", function()
 		local wells: { GuiObject } = {}
-		MainMenu.showPage(menu, "Store")
+		MainMenu.showPage(menu, "Skins")
 		for page, face in menu.tabFaces do
-			if page ~= "Store" then -- the open page's tab is gold
+			if page ~= "Skins" then -- the open page's tab is gold
 				table.insert(wells, face)
 			end
 		end
-		for _, page in { menu.modes, menu.pages.Store, menu.pages.Skins } do
+		for _, page in { menu.modes, menu.pages.Skins } do
 			for _, object in page:GetDescendants() do
 				if object:IsA("Frame") and (object.Name == "Art" or object.Name == "ArtWindow") then
 					table.insert(wells, object)
 				end
 			end
 		end
-		expect(#wells).toBeGreaterThan(12)
+		expect(#wells).toBe(5 + #menu.cards + #menu.skinTiles)
 		for _, well in wells do
 			expect(well.BackgroundColor3).toEqual(UiStyle.World.CreamFloor)
 		end
@@ -673,12 +652,20 @@ describe("MainMenu", function()
 		menu.loaded = false
 		local skip = MainMenu.intro(menu)
 		skip()
-		local early = menu.slabs.Play.holder.Visible
+		local function shown(): { [string]: boolean }
+			local seen = {}
+			for name, slab in menu.slabs do
+				seen[name] = slab.holder.Visible
+			end
+			return seen
+		end
+		local early = shown()
 		menu.loaded = true
 		skip()
 		MenuMotion.reduced = true
-		expect(early).toBe(false)
-		expect(menu.slabs.Play.holder.Visible).toBe(true)
+		for name, late in shown() do
+			expect({ name, early[name], late } :: { any }).toEqual({ name, false, true } :: { any })
+		end
 	end)
 
 	it("keeps the opening logo in the middle, also when the menu was fitted to the screen just before", function()

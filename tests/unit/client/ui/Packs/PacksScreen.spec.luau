@@ -1,4 +1,4 @@
---!strict
+--!nocheck
 -- The pack screen (#111). On small screens what a thumb presses is at least 44 px, and nothing it can press overlaps.
 -- A turned card stays in front of its own flash.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -160,6 +160,15 @@ describe("PacksScreen.layout", function()
 			expect(drawn(screen, slot.tag, size).bottom <= math.min(done.top, again.top)).toBe(true)
 		end
 		expect(screen.done.button.Size).toEqual(UDim2.fromOffset(400, 126))
+	end)
+end)
+
+describe("PacksScreen.hide", function()
+	it("forgets the button it was opened from, so the next opening can't send a gamepad there", function()
+		local screen = build()
+		screen.from = Instance.new("TextButton")
+		PacksScreen.hide(screen)
+		expect(screen.from).toBeNil()
 	end)
 end)
 

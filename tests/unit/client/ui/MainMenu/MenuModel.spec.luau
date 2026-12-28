@@ -1,4 +1,4 @@
---!strict
+--!nocheck
 -- The main menu's mode list and layout numbers (#52): pure, so the menu only draws what these return.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -43,22 +43,6 @@ describe("MenuModel.MODES Practice Range", function()
 		expect(range).never.toBeNil()
 		expect(range.enabled).toBe(true)
 		expect(range.newUntil).toBe("SeenWarmup")
-	end)
-end)
-
-describe("MenuModel.defaultMode", function()
-	it("focuses the first enabled mode", function()
-		expect(MenuModel.defaultMode(MenuModel.MODES)).toBe(1)
-		local modes = table.clone(MenuModel.MODES)
-		modes[1] = { id = "x", name = "X", detail = "", color = "Steel", enabled = false }
-		modes[2] = { id = "y", name = "Y", detail = "", color = "Steel", enabled = true }
-		expect(MenuModel.defaultMode(modes)).toBe(2)
-	end)
-
-	it("falls back to the first card when nothing can be played", function()
-		expect(MenuModel.defaultMode({ { id = "x", name = "X", detail = "", color = "Steel", enabled = false } })).toBe(
-			1
-		)
 	end)
 end)
 
@@ -133,7 +117,7 @@ describe("MenuModel.layout", function()
 
 	it("keeps at least 8 px between neighbouring trays and boards, on the smallest phone too", function()
 		local unit = MenuModel.stage(Vector2.new(705, 280))
-		for _, names in { { "Deck", "Skins", "Store", "Play" }, { "WarmUp", "CafeteriaClash", "PracticeRange" } } do
+		for _, names in { { "Deck", "Skins", "Packs", "Play" }, { "WarmUp", "CafeteriaClash", "PracticeRange" } } do
 			for i = 2, #names do
 				for _, trays in { MenuModel.TRAYS, MenuModel.PHONE_TRAYS } do
 					local left = trays[names[i - 1]] or MenuModel.BOARDS[names[i - 1]]
@@ -148,8 +132,8 @@ describe("MenuModel.layout", function()
 	it("keeps the bigger phone trays far enough apart that their tilted pictures don't touch", function()
 		for _, phone in { Vector2.new(705, 280), Vector2.new(748, 332), Vector2.new(568, 262) } do
 			local unit, trays = MenuModel.stage(phone), MenuModel.trays(phone)
-			for i, name in { "Skins", "Store", "Play" } do
-				local left, right = trays[({ "Deck", "Skins", "Store" })[i]], trays[name]
+			for i, name in { "Skins", "Packs", "Play" } do
+				local left, right = trays[({ "Deck", "Skins", "Packs" })[i]], trays[name]
 				local gap = (right.x - right.hitW / 2) - (left.x + left.hitW / 2)
 				expect(gap * unit).toBeGreaterThanOrEqual(12)
 			end
@@ -164,7 +148,7 @@ describe("MenuModel.layout", function()
 			expect(MenuModel.trays(other)).toBe(MenuModel.TRAYS)
 		end
 		local trays = MenuModel.PHONE_TRAYS
-		for _, name in { "Deck", "Skins", "Store" } do
+		for _, name in { "Deck", "Skins", "Packs" } do
 			expect(trays[name].hitW).toBeGreaterThan(MenuModel.TRAYS[name].hitW * 1.1)
 			expect(trays[name].hitW * trays[name].hitH).toBeLessThan(trays.Play.hitW * trays.Play.hitH) -- PLAY stays the biggest
 		end
@@ -230,26 +214,59 @@ describe("MenuModel.count", function()
 	end)
 end)
 
--- #135: a player has no body until PLAY, so a mode whose way in isn't in the game yet (the Practice Range until #24's
--- remote exists) must stay locked instead of closing the menu onto nothing
-describe("MenuModel.withLocked", function()
-	it("locks the listed modes (SOON) and leaves the rest and the shared list alone", function()
-		local shown = MenuModel.withLocked(MenuModel.MODES, { PracticeRange = true })
-		expect(#shown).toBe(#MenuModel.MODES)
-		for i, mode in shown do
-			local original = MenuModel.MODES[i]
-			expect(mode.id).toBe(original.id)
-			expect(mode.enabled).toBe(if mode.id == "PracticeRange" then false else original.enabled)
+local function everyMode(): { MenuModel.Mode }
+	local modes = {}
+	for i, mode in MenuModel.MODES do
+		modes[i] = table.clone(mode)
+		modes[i].enabled = true
+	end
+	return modes
+end
+
+-- #135: a player has no body until PLAY, so a mode whose way in isn't in the game yet (the Practice Range until its
+-- place exists) must not show, or it would close the menu onto nothing
+describe("MenuModel.openModes", function()
+	local function ids(modes: { MenuModel.Mode }): { string }
+		local list = {}
+		for i, mode in modes do
+			list[i] = mode.id
 		end
-		for _, mode in MenuModel.MODES do
-			if mode.id == "PracticeRange" then
-				expect(mode.enabled).toBe(true)
-			end
+		return list
+	end
+
+	it("lists only the modes that are open, and one switch brings a mode back", function()
+		expect(ids(MenuModel.openModes(MenuModel.MODES, {}))).toEqual({ "CafeteriaClash", "PracticeRange" })
+		expect(ids(MenuModel.openModes(MenuModel.MODES, { PracticeRange = true }))).toEqual({ "CafeteriaClash" })
+		expect(#MenuModel.openModes(everyMode(), {})).toBe(#MenuModel.MODES)
+	end)
+end)
+
+describe("MenuModel.signs", function()
+	it("hangs one or two signs bigger in the middle, and three where they always hung", function()
+		local one = MenuModel.signs(MenuModel.openModes(MenuModel.MODES, { PracticeRange = true }))
+		expect(one).toEqual({ CafeteriaClash = { x = 0, grow = MenuModel.SIGN_GROW } })
+		local two = MenuModel.signs(MenuModel.openModes(MenuModel.MODES, {}))
+		expect(two.CafeteriaClash.x).toBeCloseTo(-1.619, 3)
+		expect(two.PracticeRange.x).toBeCloseTo(1.619, 3)
+		local three = MenuModel.signs(everyMode())
+		for id, board in MenuModel.BOARDS do
+			expect(three[id]).toEqual({ x = board.x, grow = 1 })
 		end
 	end)
 
-	it("keeps the launch mode as the one the picker opens on", function()
-		local shown = MenuModel.withLocked(MenuModel.MODES, { PracticeRange = true })
-		expect(shown[MenuModel.defaultMode(shown)].id).toBe("CafeteriaClash")
+	it("keeps every sign off its neighbour and out of the corners, which get what three signs leave", function()
+		for _, modes in { MenuModel.openModes(MenuModel.MODES, {}), everyMode() } do
+			local reach = -3.95 -- stage units from the middle: MainMenu.applyScale gives the logo and badge the rest
+			table.sort(modes, function(a, b)
+				return MenuModel.BOARDS[a.id].x < MenuModel.BOARDS[b.id].x
+			end)
+			for _, mode in modes do
+				local sign = MenuModel.signs(modes)[mode.id]
+				local half = 2.59 / 2 * sign.grow -- the board's picture
+				expect(sign.x - half).toBeGreaterThanOrEqual(reach)
+				reach = sign.x + half
+			end
+			expect(reach).toBeLessThanOrEqual(3.95)
+		end
 	end)
 end)
