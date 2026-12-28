@@ -160,13 +160,27 @@ describe("KitchenFxModel.tooth", function()
 		end
 	end)
 
-	it("shoots up at the start and is over a player's hips from then on, to be seen from across the kitchen", function()
+	it("shoots up at the start and stays tall from then on, to be seen from across the kitchen", function()
 		for i = 1, n, 2 do
 			local _, first = KitchenFxModel.tooth(i, n, WIDTH, 0, 2)
 			expect(first).toBeLessThan(0.05)
 			for k = 0.1, 1, 0.05 do
 				local _, tall = KitchenFxModel.tooth(i, n, WIDTH, k, 20)
 				expect(tall).toBeGreaterThan(2.5)
+			end
+		end
+	end)
+
+	it("never stands in the fridge, and leaves its strip's white line free after the first half second", function()
+		for k = 0, 1, 0.01 do
+			for i = 1, n do
+				local front = LENGTH * KitchenFxModel.frost(i, k)
+				local foot, _, wide = KitchenFxModel.tooth(i, n, WIDTH, k, front)
+				local half = wide * math.sqrt(0.5) -- they stand corner to corner
+				expect(-foot.Z).toBeGreaterThan(half - 0.001)
+				if k > 0.2 then
+					expect(-foot.Z + half).toBeLessThan(front - 1)
+				end
 			end
 		end
 	end)
