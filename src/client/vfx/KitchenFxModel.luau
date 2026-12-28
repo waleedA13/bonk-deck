@@ -92,13 +92,15 @@ end
 
 -- Tooth `i` of `n` of the wall of ice that the frost pushes along `front` studs from the fridge, at `k` of the warning: its
 -- foot on the zone's floor, facing out, and how tall and wide it is. A tall one next to a short one, like the ice of the
--- blast to come, growing on the way, so players who see the floor edge-on see the wall come.
+-- blast to come. The wall shoots up at once and its teeth stand well into each other, so players who see the floor edge-on see a
+-- wall come from across the kitchen; it stays under their eyes, so they still see who is behind it.
 function KitchenFxModel.tooth(i: number, n: number, width: number, k: number, front: number): (CFrame, number, number)
-	local wide = width / n * 1.05
+	local wide = width / n * 1.3
 	local half = wide * math.sqrt(0.5) -- they stand corner to corner
 	local across = ((i - 0.5) / n - 0.5) * 2 * (width / 2 - half) * n / (n - 1)
-	local high = (if i % 2 == 0 then 0.9 else 0.6) + 0.1 * vary(i, 2)
-	local tall = (1.5 + 2.1 * k) * high * (1 + 0.07 * math.sin(k * 40 + i * 2.4)) -- it grinds along
+	local high = (if i % 2 == 1 then 0.9 else 0.64) + 0.1 * vary(i, 2) -- tall at both ends, where nothing hides them
+	local up = 1 - (1 - math.min(k / 0.08, 1)) ^ 3
+	local tall = (3 + 0.6 * k) * high * up * (1 + 0.05 * math.sin(k * 40 + i * 2.4)) -- it grinds along
 	local out = math.max(front - half - 1.2, half) -- clear of the white line
 	return CFrame.lookAlong(Vector3.new(across, 0, -out), -Vector3.zAxis), tall, wide
 end

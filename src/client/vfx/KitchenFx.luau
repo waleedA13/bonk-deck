@@ -53,7 +53,7 @@ KitchenFx.ART = table.freeze({
 })
 KitchenFx.THROW = UiStyle.World.SkyTable
 KitchenFx.ICE = Color3.fromRGB(150, 218, 250)
-KitchenFx.DEEP = Color3.fromRGB(104, 188, 240) -- the stronger ice: on feet and their splinters, the tall teeth, a third of the shards
+KitchenFx.DEEP = Color3.fromRGB(104, 188, 240) -- the stronger ice: on feet and their splinters, the short teeth, a third of the shards
 KitchenFx.HOT = Color3.fromRGB(228, 156, 92) -- the rods at the pop: Neon shows far brighter than it is stored
 KitchenFx.LIT = Color3.fromRGB(176, 200, 220) -- the fridge's lamp at the blast
 KitchenFx.CRUST = Color3.fromRGB(178, 112, 62)
@@ -691,7 +691,7 @@ function KitchenFx.onFridge(payload: Types.FridgeBlastPayload, now: number)
 				if flash then
 					color = WHITE
 				elseif since < 0 then
-					color = if i % 2 == 0 then KitchenFx.DEEP else KitchenFx.ICE -- the tall teeth stand out most
+					color = if i % 2 == 1 then OLD else KitchenFx.DEEP -- strong blues: behind them is the pale fridge
 				end
 				HazardFx.shard(rig, i, color, zone * foot * lean * CFrame.new(0, tall / 2, 0), size)
 			end
