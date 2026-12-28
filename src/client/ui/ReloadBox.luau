@@ -30,8 +30,11 @@ local ReloadBox = {}
 local COUNT_TEXT, MAG_TEXT = 46, 19 -- as in the strip on a computer
 local MAG_HEIGHT = 29 -- the small number's box: its top is level with the big one's
 local RADIUS, OUTLINE, EDGE, LIP = 13, 4, 3, 4 -- like the thumb buttons: an ink outline and a darker lip
-local LEFT = 7 -- from the outline to the icon or the ring
-local RING, RING_THICK = 32, 5
+local LEFT = 10 -- from the outline to the icon or the ring
+local RING, RING_THICK = 34, 6
+local INK = 2 -- the ink line round the icon and the ring
+local TO_GO = Colors.PanelLight:Lerp(Colors.Text, 0.25) -- the ring's part still to go: in ink it sank into the box
+local MAG_COLOR = Colors.DisabledText:Lerp(Colors.Text, 0.5) -- lighter than in the strip: the box is dark
 local PAIR_X = 85 -- from the outline to the middle of the two numbers
 local FAINT = 0.6 -- transparency of a full gun's box
 local SLIP = 10 -- screen px a tapping thumb may slip; further, it turned the camera
@@ -44,14 +47,15 @@ function ReloadBox.sweep(level: number): ColorSequence
 	return ColorSequence.new({
 		ColorSequenceKeypoint.new(0, Colors.Action),
 		ColorSequenceKeypoint.new(at, Colors.Action),
-		ColorSequenceKeypoint.new(at + 0.001, Colors.Ink),
-		ColorSequenceKeypoint.new(1, Colors.Ink),
+		ColorSequenceKeypoint.new(at + 0.001, TO_GO),
+		ColorSequenceKeypoint.new(1, TO_GO),
 	})
 end
 
 -- Follows the finger that landed on the box: `tapped` when it lifts there, never once it slid, `sink` when the face
--- goes down and comes up. Returns what to tell every touch to. Cancel forgets the finger, and a new one takes over, so a
--- lift the game never heard of can't block the box.
+-- goes down and comes up. `canTap` counts when it lands and when it lifts: a thumb that rests on a full gun's box while
+-- a shot goes off is no tap. Returns what to tell every touch to. Cancel forgets the finger, and a new one takes over,
+-- so a lift the game never heard of can't block the box.
 function ReloadBox.follow(
 	canTap: () -> boolean,
 	tapped: () -> (),
@@ -60,8 +64,10 @@ function ReloadBox.follow(
 	local thumb: any, from = nil, Vector3.zero
 	return function(finger, at, phase)
 		if phase == Enum.UserInputState.Begin then
-			thumb, from = finger, at
-			sink(true)
+			if canTap() then
+				thumb, from = finger, at
+				sink(true)
+			end
 			return
 		end
 		local slid = (at - from).Magnitude > SLIP
@@ -102,29 +108,56 @@ local function piece(name: string, parent: Instance, color: Color3, position: UD
 	return frame
 end
 
--- A magazine and an arrow up, 33 x 35, for the middle of `parent`'s left side. Returns the pieces, to fade them.
+-- A tilted magazine and an arrow up, for the middle of `parent`'s left side. Returns the pieces, to fade them.
 local function magazineIcon(parent: Instance): { Frame }
-	local px = UDim2.fromOffset
-	local holder = piece("Icon", parent, Colors.Text, UDim2.new(0, LEFT, 0.5, 0), px(33, 35), 0)
+	local pieces: { Frame } = {}
+	local function add(name: string, on: Instance, color: Color3, x: number, y: number, w: number, h: number, r: number)
+		table.insert(pieces, piece(name, on, color, UDim2.fromOffset(x, y), UDim2.fromOffset(w, h), r))
+	end
+	local function inked(
+		name: string,
+		on: Instance,
+		color: Color3,
+		x: number,
+		y: number,
+		w: number,
+		h: number,
+		r: number
+	)
+		add("Ink", on, Colors.Ink, x - INK, y - INK, w + 2 * INK, h + 2 * INK, r + INK)
+		add(name, on, color, x, y, w, h, r)
+	end
+	local function group(name: string, on: Instance, position: UDim2, w: number, h: number): Frame
+		local frame = piece(name, on, Colors.Text, position, UDim2.fromOffset(w, h), 0)
+		frame.BackgroundTransparency = 1
+		return frame
+	end
+	local holder = group("Icon", parent, UDim2.new(0, LEFT, 0.5, 0), 36, 32)
 	holder.AnchorPoint = Vector2.new(0, 0.5)
-	holder.BackgroundTransparency = 1
-	local tips = { piece("Tip", holder, Colors.Action, px(2, 0), px(5, 12), 2) }
-	table.insert(tips, piece("Tip", holder, Colors.Action, px(9, 0), px(5, 12), 2))
-	local head = piece("Head", holder, Colors.Text, px(20, 8), px(13, 7), 0) -- the top half of a turned square
-	head.BackgroundTransparency = 1
-	head.ClipsDescendants = true
-	local point = piece("Point", head, Colors.Text, UDim2.fromScale(0.5, 1), px(9, 9), 0)
-	point.AnchorPoint = Vector2.new(0.5, 0.5)
-	point.Rotation = 45
-	return {
-		tips[1],
-		tips[2],
-		piece("Magazine", holder, Colors.Text, px(0, 8), px(16, 27), 3),
-		piece("Slot", holder, Colors.Ink, px(4, 16), px(8, 3), 1),
-		piece("Slot", holder, Colors.Ink, px(4, 22), px(8, 3), 1),
-		piece("Shaft", holder, Colors.Text, px(24, 14), px(5, 21), 1),
-		point,
-	}
+
+	local tilted = group("Tilted", holder, UDim2.new(), 18, 32)
+	tilted.Rotation = 10
+	inked("Tip", tilted, Colors.Action, 3, 0, 5, 14, 2)
+	inked("Tip", tilted, Colors.Action, 10, 0, 5, 14, 2)
+	inked("Magazine", tilted, Colors.Text, 2, 8, 14, 23, 3)
+	add("Slot", tilted, Colors.Ink, 5, 13, 8, 3, 1)
+	add("Slot", tilted, Colors.Ink, 5, 18, 8, 3, 1)
+	inked("Base", tilted, Colors.Text, 0, 26, 18, 6, 2)
+
+	-- the arrow's head: the top half of a turned square, once in ink and once in white
+	local function head(color: Color3, side: number, height: number)
+		local half = group("Head", holder, UDim2.fromOffset(27, 11 + height), 24, 14)
+		half.AnchorPoint = Vector2.new(0.5, 1)
+		half.ClipsDescendants = true
+		add("Point", half, color, 12, 14 - height, side, side, 0)
+		local point = pieces[#pieces]
+		point.AnchorPoint = Vector2.new(0.5, 0.5)
+		point.Rotation = 45
+	end
+	head(Colors.Ink, 14, INK)
+	inked("Shaft", holder, Colors.Text, 24, 10, 6, 18, 1)
+	head(Colors.Text, 10, 0)
+	return pieces
 end
 
 -- `player` holds the attributes, `action` is what a tap presses. The caller places the box. Destroying it ends it.
@@ -171,6 +204,10 @@ function ReloadBox.new(parent: Instance, player: Instance, action: InputAction):
 	sweep.Parent = ring
 	at, size = inset(RING_THICK)
 	piece("Hole", ring, Colors.PanelLight, at, size, RING)
+	local ringInk = Instance.new("UIStroke")
+	ringInk.Color = Colors.Ink
+	ringInk.Thickness = INK
+	ringInk.Parent = ring
 
 	local pair = piece("Pair", face, Colors.Text, UDim2.new(0, PAIR_X, 0.5, 0), UDim2.fromOffset(0, COUNT_TEXT), 0)
 	pair.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -184,7 +221,6 @@ function ReloadBox.new(parent: Instance, player: Instance, action: InputAction):
 	count.Size, mag.Size = UDim2.fromOffset(0, COUNT_TEXT), UDim2.fromOffset(0, MAG_HEIGHT)
 	count.AutomaticSize, mag.AutomaticSize = Enum.AutomaticSize.X, Enum.AutomaticSize.X
 	count.LayoutOrder, mag.LayoutOrder = 1, 2
-	mag.TextColor3 = Colors.DisabledText
 
 	local starts: { [number]: number } = {} -- of each reload still running, by its end: a gun put away keeps its own
 	local turning: RBXScriptConnection? = nil
@@ -224,6 +260,7 @@ function ReloadBox.new(parent: Instance, player: Instance, action: InputAction):
 			then Colors.DisabledText
 			elseif WeaponBarModel.lowAmmo(ammo, magSize) then Colors.Danger
 			else Colors.Text
+		mag.TextColor3 = if reloading then Colors.DisabledText else MAG_COLOR
 		if reloading then
 			turn()
 			turning = turning or RunService.Heartbeat:Connect(turn)
@@ -254,7 +291,7 @@ function ReloadBox.new(parent: Instance, player: Instance, action: InputAction):
 	end, function()
 		ReloadBox.press(tap)
 	end, function(down: boolean)
-		face.Position = UDim2.fromOffset(0, if down and state == "Missing" then LIP - 1 else 0)
+		face.Position = UDim2.fromOffset(0, if down then LIP - 1 else 0)
 	end)
 	local connections = {
 		player:GetAttributeChangedSignal("Ammo"):Connect(draw),
