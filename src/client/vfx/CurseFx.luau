@@ -12,10 +12,12 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local Fighters = require(script.Parent.Parent.Fighters)
+local WeaponBarModel = require(script.Parent.Parent.ui.WeaponBarModel)
 local CurseModel = require(script.Parent.CurseModel)
 
 local CurseFx = {}
@@ -32,8 +34,7 @@ CurseFx.Images = {
 CurseFx.SPLAT_SIZE = NumberRange.new(1.8, 2.8) -- studs across
 CurseFx.DRIP_RATE = 6 -- per second (about 3 alive)
 -- Your own icon, design px, in the ammo count's row: as high as the count, so what stays clear of that is clear of it.
-local SELF_CARD, SELF_BAR = 34, 38 -- wide; a longer bar would run into the raised card's frame on an iPad (#109)
-local SELF_RIGHT = 60 -- from the count's right end: its two digits
+local SELF_CARD, SELF_BAR = WeaponBarModel.CURSE_ICON, 38 -- wide; a longer bar would run into the raised card's frame on an iPad (#109)
 local SELF_GAP = 8 -- between the icon and the bar
 
 local state: CurseModel.State = {}
@@ -280,14 +281,13 @@ local function clearButter()
 	headIcon, selfIcon, selfGui, reloadBar = nil, nil, nil, nil
 end
 
--- Your own icon and the slowed reload's bar left of it, in `parent` (the ammo count). Returns the holder of both, and
--- the bar.
+-- Your own icon and the slowed reload's bar left of it, ending in the bottom right corner of `parent`. Returns the
+-- holder of both, and the bar.
 function CurseFx.selfIcon(parent: Instance): (Frame, Frame)
 	local holder = Instance.new("Frame")
 	holder.Name = CurseFx.ICON_NAME
 	holder.BackgroundTransparency = 1
 	holder.AnchorPoint = Vector2.new(1, 1)
-	holder.Position = UDim2.new(1, -SELF_RIGHT, 1, 0)
 	holder.Size = UDim2.fromOffset(SELF_CARD + SELF_GAP + SELF_BAR, SELF_CARD * 1.3)
 	local cardFrame = card(holder, SELF_CARD)
 	cardFrame.AnchorPoint = Vector2.new(1, 1)
@@ -315,12 +315,12 @@ function CurseFx.selfIcon(parent: Instance): (Frame, Frame)
 	return holder, track
 end
 
--- The ammo count (WeaponBar), so the icon goes where it goes and scales with it; a small own ScreenGui without one.
+-- WeaponBar's spot for the icon, beside the ammo on every device; a small own ScreenGui without a strip.
 function CurseFx.selfParent(playerGui: Instance?): Instance
 	local weapons = playerGui and playerGui:FindFirstChild("WeaponBar")
-	local count = weapons and weapons:FindFirstChild("Count", true)
-	if count then
-		return count
+	local spot = weapons and weapons:FindFirstChild("CurseSpot", true)
+	if spot then
+		return spot
 	end
 	local screen = Instance.new("ScreenGui")
 	screen.Name = CurseFx.ICON_NAME
@@ -395,7 +395,7 @@ local function stepReloadBar()
 	end
 	local s = start :: { endsAt: number, from: number }
 	local length = math.max(s.endsAt - s.from, 1e-3)
-	track.Visible = true
+	track.Visible = UserInputService.PreferredInput ~= Enum.PreferredInput.Touch -- there the reload box's ring shows it
 	-- lihfolk-ignore: findfirstchild-chain (typed Frame? and nil-checked on the next line)
 	local fill = track:FindFirstChild("Fill") :: Frame?
 	if fill then
