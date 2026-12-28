@@ -168,6 +168,12 @@ local sounds: { [string]: Take } = {
 			clip(9117042092, "Music Box Swan Lake Single Notes 3", 0.45, 1, 0.175, 0.45, 0.12),
 		}
 	),
+	-- A shot knocks on a wall and springs off it, then off the next, higher.
+	BouncyBulletsPlay = stack(clip(9120917438, "Wood Impacts Soft Impacts On Temple Blocks 1", 1.4, 1.2, 0, 0.12), {
+		clip(9113863785, "Comic Tube Bounce 8", 0.6, 1.5, 0.005, 0.16, 0.02),
+		clip(9120917438, "Wood Impacts Soft Impacts On Temple Blocks 1", 1.4, 1.5, 0, 0.12, 0.17),
+		clip(9113863785, "Comic Tube Bounce 8", 0.65, 1.9, 0.005, 0.3, 0.19),
+	}),
 	-- The packet is grabbed, then two bites.
 	SnackBreakPlay = stack(clip(9113250227, "Bag Grab Quick 11", 0.6, 1.1, 0.048, 0.12), {
 		clip(9113734737, "Celery Breaks 1", 0.72, 0.95, 0.473, 0.16, 0.1),

@@ -195,7 +195,7 @@ describe("CardPower.edge", function()
 end)
 
 describe("CardPower.cardValue", function()
-	it("is nil for a card the duel can't measure (movement, aim, dodge drops, marks, streaks, heals)", function()
+	it("is nil for a card the duel can't measure (movement, aim, dodge drops, marks, streaks, heals, walls)", function()
 		for _, id in
 			{
 				"MoonShoes",
@@ -207,6 +207,7 @@ describe("CardPower.cardValue", function()
 				"MewingStreak",
 				"HotSpring",
 				"SnackBreak",
+				"BouncyBullets",
 			}
 		do
 			expect(CardPower.cardValue(id, Random.new(3), 200)).toBeNil()
