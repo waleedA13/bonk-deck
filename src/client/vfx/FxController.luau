@@ -11,6 +11,7 @@
 --   RoundState  -> Callouts (round start, round winner or nobody, match win)
 --   CurseState  -> CurseFx (Sauce Trail splats, Butter Fingers icons) and the "Leader cursed" callout
 --   LauncherFired -> LauncherFx (#157: wind-up, landing ring, jelly arc, splat and their four sounds)
+--   TrampolineBounced, SprinklerBurst, GnomeFired -> BackyardFx (#102: each piece's warning, effect and sounds)
 --   CardPicked  -> CardFx (#138): the card is played, in your hand or over the other player's, once that player has
 --                  respawned after the draft; and CardActiveFx, a held card at work (also fed by hits and shots)
 --   shotFired(FirePayload) -> Viewmodel.shot + CombatFx.playShot: #4's client calls this next to
@@ -28,6 +29,7 @@ local PlayerAnimations = require(script.Parent.Parent.Animation.PlayerAnimations
 local Callouts = require(script.Parent.Parent.ui.Callouts.Callouts)
 local Sfx = require(script.Parent.Parent.sfx.Sfx)
 local HudModel = require(script.Parent.Parent.ui.HudModel)
+local BackyardFx = require(script.Parent.BackyardFx)
 local CombatFx = require(script.Parent.CombatFx)
 local CurseFx = require(script.Parent.CurseFx)
 local HitFeedback = require(script.Parent.HitFeedback)
@@ -370,6 +372,7 @@ function FxController.start()
 	end)
 	Callouts.start()
 	LauncherFx.start()
+	BackyardFx.start()
 	Sfx.preload()
 	MelonHead.start()
 	task.spawn(prepare)
@@ -385,6 +388,7 @@ function FxController.stop()
 		stopWarm()
 		stopWarm = nil
 	end
+	BackyardFx.stop()
 	CombatFx.reset()
 	PistolFx.reset()
 	HitFeedback.stop()
