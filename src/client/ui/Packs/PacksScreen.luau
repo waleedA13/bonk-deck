@@ -736,10 +736,10 @@ function PacksScreen.new(
 		connections = {},
 	}
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
-		PacksScreen.layout(screen, gui.AbsoluteSize)
+		PacksScreen.layout(screen, gui.AbsoluteSize, GuiService.TopbarInset.Max.Y)
 	end)
 	gui.Parent = playerGui
-	PacksScreen.layout(screen, gui.AbsoluteSize)
+	PacksScreen.layout(screen, gui.AbsoluteSize, GuiService.TopbarInset.Max.Y)
 	PacksScreen.setPacks(screen, nil)
 	task.spawn(function()
 		local art: { Instance } = { odds, stock, sticker, pools.Bits[1], pools.Stars[1], slots[1].back }
@@ -752,7 +752,7 @@ function PacksScreen.new(
 				warm(under, image, `Art{i}`)
 			end
 		end
-		for _, piece in backdrop:GetChildren() do -- not warmed: it is on the screen from the start
+		for _, piece in backdrop:GetChildren() do -- not warmed: the menu behind has drawn them already
 			table.insert(art, piece)
 		end
 		pcall(function()
@@ -762,13 +762,15 @@ function PacksScreen.new(
 	return screen
 end
 
-function PacksScreen.layout(screen: Screen, size: Vector2)
+-- `size` is the safe area's, `top` the height of Roblox's bar over it.
+function PacksScreen.layout(screen: Screen, size: Vector2, top: number)
 	if size.X > 0 and size.Y > 0 then
 		local scale = math.min(size.X / STAGE.X, size.Y / STAGE.Y)
 		screen.scale.Scale = scale
 		-- The backdrop covers the whole display, past the safe area's insets on both sides.
 		local cover = 1.16 * math.max(size.X / STAGE.X, size.Y / STAGE.Y) / scale
-		local high = STAGE.Y * cover
+		-- The stage is centred under the top bar, so the room reaches that much further, both ways, and 2 px to spare.
+		local high = math.max(STAGE.Y * cover, (size.Y + 2 * (top + 2)) / scale)
 		screen.backdrop.Size = UDim2.fromOffset(high * KITCHEN.X / KITCHEN.Y, high)
 		local streaks = LAYERS.Streaks
 		screen.reach = math.max(1, STAGE.X * cover / streaks.w, STAGE.Y * cover / streaks.h)

@@ -96,7 +96,7 @@ describe("PacksScreen.layout", function()
 		local screen = build()
 		for _, sizes in { PHONES, OTHERS } do
 			for _, size in sizes do
-				PacksScreen.layout(screen, size)
+				PacksScreen.layout(screen, size, 58)
 				for _, button in { screen.done.button, screen.again.button, screen.closeButton } :: { GuiObject } do
 					local box = drawn(screen, button, size)
 					local thumb = UiStyle.MinTouch - 0.01
@@ -110,7 +110,7 @@ describe("PacksScreen.layout", function()
 	it("keeps the summary's buttons, stickers and cards clear of each other on a phone", function()
 		local screen = at(0, "Summary")
 		for _, size in PHONES do
-			PacksScreen.layout(screen, size)
+			PacksScreen.layout(screen, size, 58)
 			local done, again = drawn(screen, screen.done.button, size), drawn(screen, screen.again.button, size)
 			local close = drawn(screen, screen.closeButton, size)
 			expect(again.left - done.right >= 8).toBe(true)
@@ -132,7 +132,7 @@ describe("PacksScreen.layout", function()
 		for _, size in
 			{ Vector2.new(480, 640), Vector2.new(1024, 710), Vector2.new(1920, 1080), Vector2.new(1920, 1022) }
 		do
-			PacksScreen.layout(screen, size)
+			PacksScreen.layout(screen, size, 58)
 			local close = drawn(screen, screen.closeButton, size)
 			expect(size.X - close.right <= 13 and close.top <= 13).toBe(true)
 			for t = 0, 0.59, 0.01 do -- also while they swell
@@ -146,7 +146,7 @@ describe("PacksScreen.layout", function()
 		local screen = build()
 		local pity = screen.odds:FindFirstChild("Pity") :: TextLabel
 		for _, size in PHONES do
-			PacksScreen.layout(screen, size)
+			PacksScreen.layout(screen, size, 58)
 			local tall = 874 * pity.Size.Y.Scale * screen.scale.Scale -- the panel is 874 of the stage's px tall
 			expect(tall >= 2 * UiStyle.MinText + 0.5).toBe(true) -- emulators cut a px or two off the window
 		end
@@ -154,7 +154,7 @@ describe("PacksScreen.layout", function()
 
 	it("keeps the summary's buttons off the screen's edge where they are big enough already", function()
 		local screen, size = build(), Vector2.new(1920, 1022)
-		PacksScreen.layout(screen, size)
+		PacksScreen.layout(screen, size, 58)
 		local done, again = drawn(screen, screen.done.button, size), drawn(screen, screen.again.button, size)
 		expect(size.Y - math.max(done.bottom, again.bottom) >= 48).toBe(true)
 		for _, slot in screen.slots do
@@ -174,6 +174,12 @@ describe("PacksScreen's room", function()
 		local shade = room:FindFirstChild("Shade") :: Frame
 		expect(shade.BackgroundColor3).toBe(UiStyle.Colors.Ink)
 		expect(shade.BackgroundTransparency).toBeCloseTo(0.55)
+		for i = 0, 5 do -- three across, two down, each a hair over its share so no line shows between them
+			local tile = room:FindFirstChild(`Set{i + 1}`) :: ImageLabel
+			expect(tile.Position).toEqual(UDim2.fromScale((i % 3 + 0.5) / 3, (if i < 3 then 0.5 else 1.5) / 2))
+			expect(tile.Size).toEqual(UDim2.new(1 / 3, 3, 1 / 2, 3))
+		end
+		expect((room:FindFirstChild("Sunburst") :: ImageLabel).Position).toEqual(UDim2.fromScale(0.5, 0.46)) -- the hatch
 		for _, image in room:GetChildren() do
 			expect(image == shade or (image :: ImageLabel).ZIndex < shade.ZIndex).toBe(true)
 		end
@@ -181,13 +187,14 @@ describe("PacksScreen's room", function()
 
 	it("covers the whole display, past a notch too, and keeps its shape", function()
 		local screen = build()
-		local sizes = { Vector2.new(844, 390), Vector2.new(1024, 768), Vector2.new(2560, 1080) }
+		local sizes = { Vector2.new(844, 390), Vector2.new(1024, 768), Vector2.new(2560, 1080), Vector2.new(568, 262) }
+		local top = 58 -- the top bar: the screen is centred under it, so the room has to reach that much further up
 		for _, list in { PHONES, OTHERS, sizes } do
 			for _, size in list do
-				PacksScreen.layout(screen, size)
+				PacksScreen.layout(screen, size, top)
 				local wide = screen.backdrop.Size.X.Offset * screen.scale.Scale
 				local high = screen.backdrop.Size.Y.Offset * screen.scale.Scale
-				local covers = wide >= 1.16 * size.X - 1 and high >= 1.16 * size.Y - 1 -- offsets are whole pixels
+				local covers = wide >= 1.16 * size.X - 1 and high / 2 >= size.Y / 2 + top + 1 -- offsets are whole pixels
 				expect(`{size}: {covers}`).toBe(`{size}: true`)
 				expect(wide / high).toBeCloseTo(3072 / 1490, 1)
 			end
@@ -205,6 +212,8 @@ describe("PacksScreen's room", function()
 					local shadow = screen.stage:FindFirstChild(name) :: ImageLabel
 					expect(shadow.ImageColor3).toBe(UiStyle.Colors.Ink)
 					expect(shadow.ZIndex > screen.backdrop.ZIndex and shadow.ZIndex <= view.ZIndex).toBe(true)
+					local pieces = screen.stage:GetChildren() -- on one ZIndex the later one is in front
+					expect(assert(table.find(pieces, shadow)) < assert(table.find(pieces, view))).toBe(true)
 					expect(`{i} {t}: {shadow.Visible}`).toBe(`{i} {t}: {view.Visible}`)
 					expect(shadow.ImageTransparency).toBe(view.ImageTransparency)
 				end
