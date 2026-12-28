@@ -1335,6 +1335,33 @@ function PacksScreen.close(screen: Screen)
 	end
 end
 
+-- Draws a copy of this screen, too small to see, until the result is called. A picture that was only downloaded comes
+-- about half a second late the first time it is drawn: OPEN PACK opened a dark room with loose words (Studio, #367).
+function PacksScreen.warm(screen: Screen): () -> ()
+	local copy = screen.gui:Clone()
+	copy.Name = "PacksWarm"
+	copy.DisplayOrder = 0
+	local stage = copy:FindFirstChild("Stage") :: Frame
+	local scale = stage:FindFirstChildOfClass("UIScale") :: UIScale
+	scale.Scale = 0.01
+	for _, piece in stage:GetDescendants() do
+		if piece:IsA("GuiButton") then
+			piece.Selectable = false
+		elseif piece:IsA("ImageLabel") and piece:FindFirstAncestorWhichIsA("CanvasGroup") then
+			piece.Parent = stage -- a CanvasGroup this small isn't drawn
+		end
+	end
+	-- A closed screen doesn't know its size yet: the first frame came out too big.
+	copy:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+		PacksScreen.layout(screen, copy.AbsoluteSize, GuiService.TopbarInset.Max.Y)
+	end)
+	copy.Enabled = true
+	copy.Parent = screen.gui.Parent
+	return function()
+		copy:Destroy()
+	end
+end
+
 function PacksScreen.show(screen: Screen)
 	if screen.gui.Enabled then
 		return

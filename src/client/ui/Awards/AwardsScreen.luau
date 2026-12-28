@@ -1231,6 +1231,9 @@ function AwardsScreen._place(self: AwardsScreen)
 	local drop = AwardsMotion.shell(t, left) * self._fall
 	self._under.Position = UDim2.fromOffset(0, drop)
 	self._root.Position = UDim2.fromOffset(0, drop)
+	if not self:settled() then
+		self:_dropFocus()
+	end
 end
 
 -- The gui has a new size or corner, or says so again.
@@ -1444,9 +1447,23 @@ function AwardsScreen.pictures(self: AwardsScreen): { Instance }
 	return pictures
 end
 
+-- Whether the buttons are in their place. A gamepad's selection holds only then: Roblox moves it from a button that has
+-- left the screen to any other one, and it stayed there through the map vote and the next match (Studio, #367).
+function AwardsScreen.settled(self: AwardsScreen): boolean
+	return self._root.Position.Y.Offset == 0
+end
+
+function AwardsScreen._dropFocus(self: AwardsScreen)
+	local selected = GuiService.SelectedObject
+	if selected and (selected == self._play or selected == self._pack) then
+		GuiService.SelectedObject = nil
+	end
+end
+
 -- Gives a gamepad with nothing selected PLAY AGAIN.
 function AwardsScreen.select(self: AwardsScreen)
-	if GuiService.SelectedObject == nil and UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
+	local pad = UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
+	if pad and GuiService.SelectedObject == nil and self:settled() then
 		GuiService.SelectedObject = self._play
 	end
 end
@@ -1494,10 +1511,7 @@ function AwardsScreen.hide(self: AwardsScreen)
 		self._connection = nil
 	end
 	table.clear(self._steps)
-	local selected = GuiService.SelectedObject
-	if selected and (selected == self._play or selected == self._pack) then
-		GuiService.SelectedObject = nil
-	end
+	self:_dropFocus()
 	self.gui.Enabled = false
 	self._backdrop.Enabled = false
 	clear(self._body) -- the winner's copy would stay in memory until the next match

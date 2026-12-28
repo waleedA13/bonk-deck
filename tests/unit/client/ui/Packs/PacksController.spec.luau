@@ -249,6 +249,35 @@ describe("a pack between two matches", function()
 		expect({ early, shown }).toEqual({ 0, 1 })
 	end)
 
+	it("draws a tiny copy of itself while OPEN PACK can be pressed, so no picture comes late", function()
+		PacksController.warm(true)
+		PacksController.warm(true) -- the awards ask again and again
+		local copy = playerGui:FindFirstChild("PacksWarm") :: ScreenGui
+		expect(#playerGui:GetChildren()).toBe(2)
+		expect(copy.Enabled).toBe(true)
+		expect(screen.gui.Enabled).toBe(false)
+		local stage = copy:FindFirstChild("Stage") :: Frame
+		expect((stage:FindFirstChildOfClass("UIScale") :: UIScale).Scale * stage.Size.X.Offset).toBeLessThan(20)
+		for _, piece in copy:GetDescendants() do
+			if piece:IsA("GuiButton") then
+				expect(piece.Selectable).toBe(false)
+			elseif piece:IsA("ImageLabel") then -- a CanvasGroup this small isn't drawn
+				expect(piece:FindFirstAncestorWhichIsA("CanvasGroup")).toBeNil()
+			end
+		end
+
+		PacksController.openInMatch()
+		expect(playerGui:FindFirstChild("PacksWarm")).toBeNil()
+		PacksController.warm(true)
+		expect(playerGui:FindFirstChild("PacksWarm")).toBeNil() -- the real one is drawn now
+	end)
+
+	it("drops the tiny copy with the awards", function()
+		PacksController.warm(true)
+		PacksController.warm(false)
+		expect(playerGui:FindFirstChild("PacksWarm")).toBeNil()
+	end)
+
 	it("is not the menu's pack screen", function()
 		expect(PacksController.coversMatch()).toBe(false)
 		PacksController.openInMatch()

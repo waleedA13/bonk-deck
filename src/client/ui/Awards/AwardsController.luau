@@ -82,7 +82,12 @@ function AwardsController.show(summary: AwardRules.Summary, endsAt: number)
 	end
 	local s = get(playerGui)
 	s.reducedMotion = GuiService.ReducedMotionEnabled
-	s:setPacks(PacksController.openable(endsAt)) -- before `show`: a change while it is open draws everything again
+	local function offerPacks()
+		local packs = PacksController.openable(endsAt)
+		PacksController.warm(packs > 0)
+		s:setPacks(packs)
+	end
+	offerPacks() -- before `show`: a change while it is open draws everything again
 	s:show(summary, player.UserId, endsAt)
 	while s.gui.Enabled and not menuOpen(playerGui) do
 		-- Settings and LEAVE THE MATCH? turn combat off while they are open, and clear the selection as they close.
@@ -90,8 +95,9 @@ function AwardsController.show(summary: AwardRules.Summary, endsAt: number)
 			s:select()
 		end
 		task.wait(0.2)
-		s:setPacks(PacksController.openable(endsAt)) -- the server may count this match's pack a moment later
+		offerPacks() -- the server may count this match's pack a moment later
 	end
+	PacksController.warm(false)
 	s:hide()
 	cool()
 end

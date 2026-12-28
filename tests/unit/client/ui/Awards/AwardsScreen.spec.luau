@@ -544,8 +544,10 @@ describe("AwardsScreen", function()
 		at(0)
 		expect(under.Position.Y.Offset).toBeGreaterThanOrEqual(PHONE.Y)
 		expect(root.Position).toEqual(under.Position)
+		expect(moving:settled()).toBe(false) -- a gamepad gets its button once the bar is there
 		at(4)
 		expect(under.Position.Y.Offset).toBe(0)
+		expect(moving:settled()).toBe(true)
 		local cards = find(body, "Cards")
 		local function spread(): number
 			local low, high = math.huge, -math.huge
@@ -563,6 +565,7 @@ describe("AwardsScreen", function()
 		end
 		expect(find(body, "Signs").Position.Y.Offset).toBeLessThanOrEqual(-0.4 * PHONE.Y)
 		expect(under.Position.Y.Offset).toBeLessThan(0.25 * PHONE.Y) -- on its way: no empty wall
+		expect(moving:settled()).toBe(false) -- and lets go of it before the button is off the screen
 		leave(0) -- its last moment
 		expect(under.Position.Y.Offset).toBeGreaterThanOrEqual(PHONE.Y)
 		expect(root.Position).toEqual(under.Position)

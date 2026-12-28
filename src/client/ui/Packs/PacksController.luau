@@ -46,6 +46,7 @@ local packs: number? = nil -- the server's last count; nil before the first one
 local followers: { (packs: number?) -> () } = {}
 local hum: AudioPlayer? = nil
 local humming = false
+local stopWarm: (() -> ())? = nil
 
 local function refuse(s: PacksScreen.Screen, reason: Types.PackRefusal)
 	Sfx.play("Refused")
@@ -204,12 +205,23 @@ function PacksController.frame()
 	PacksScreen.setVote(s, if voting then math.max(0, math.ceil(endsAt - now)) else nil)
 end
 
+-- `on` while a match's screen offers OPEN PACK: see PacksScreen.warm.
+function PacksController.warm(on: boolean)
+	if on and screen and not screen.gui.Enabled then
+		stopWarm = stopWarm or PacksScreen.warm(screen)
+	elseif not on and stopWarm then
+		stopWarm()
+		stopWarm = nil
+	end
+end
+
 -- OPEN PACK between two matches: no second press on the machine.
 function PacksController.openInMatch()
 	local s = screen
 	if s and not s.gui.Enabled and PacksController.openable(Workspace:GetServerTimeNow()) > 0 then
 		PacksScreen.setMatch(s, true)
 		PacksScreen.show(s)
+		PacksController.warm(false)
 		client.eachFrame(true)
 		vend()
 	end
