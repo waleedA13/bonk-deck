@@ -3,12 +3,15 @@
 -- frame only shows once it has loaded.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
+local TextService = game:GetService("TextService")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local Cards = require(ReplicatedStorage.Shared.Cards)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local ui = StarterPlayer.StarterPlayerScripts.Client.ui
 local UiKit = require(ui.UiKit)
 local PacksArt = require(ui.Packs.PacksArt)
+local PacksModel = require(ui.Packs.PacksModel)
 local PacksPhoneCard = require(ui.Packs.PacksPhoneCard)
 
 local describe = JestGlobals.describe
@@ -61,6 +64,26 @@ describe("PacksPhoneCard.new", function()
 		expect(label(card, "Name").TextWrapped and label(card, "Effect").TextWrapped).toBe(true)
 	end)
 
+	it("fits every card's words at MinText on the smallest phone", function()
+		local face = build("Rare", true)
+		local band = face:FindFirstChild("Band") :: ImageLabel
+		local function box(name: string, within: Vector2): Vector2
+			local size = label(face, name).Size
+			return Vector2.new(size.X.Scale * within.X, size.Y.Scale * within.Y)
+		end
+		local function fits(text: string, room: Vector2)
+			local wrap = Vector2.new(room.X, 1e4)
+			local high = TextService:GetTextSize(text, UiStyle.MinText, Enum.Font.FredokaOne, wrap).Y
+			expect(`{text}: {high} px`).toBe(`{text}: {math.min(high, room.Y)} px`)
+		end
+		local nameBox = box("Name", Vector2.new(band.Size.X.Scale, band.Size.Y.Scale) * SMALLEST)
+		for _, card in Cards.all() do
+			local shown = PacksModel.reveal({ cardId = card.id, level = 1, new = true, brainCells = 0 })
+			fits(shown.name, nameBox)
+			fits(shown.effect or "", box("Effect", SMALLEST))
+		end
+	end)
+
 	it("lights one dot per rank step, so a tier never relies on colour alone", function()
 		local steps: { [string]: number } = { Common = 1, Rare = 2, Epic = 3, Legendary = 4, Mythic = 5 }
 		for tier, lit in steps do
@@ -100,6 +123,9 @@ describe("PacksPhoneCard.new", function()
 			expect(picture == nil or picture.ImageTransparency == 1).toBe(true)
 			expect(label(card, "Effect").Text).toBe("+30 shield HP at round start")
 		end
-		expect(build("Epic", false).BackgroundColor3).toBe(UiStyle.rarity("Epic").color)
+		local flat, purple = build("Epic", false), UiStyle.rarity("Epic").color
+		expect(flat.BackgroundColor3).toBe(purple)
+		expect((flat:FindFirstChild("Plate") :: Frame).BackgroundColor3).toBe(purple) -- what the card's picture stands on
+		expect((build("Epic", true):FindFirstChild("Plate") :: Frame).BackgroundColor3).toBe(UiStyle.Colors.Ink)
 	end)
 end)

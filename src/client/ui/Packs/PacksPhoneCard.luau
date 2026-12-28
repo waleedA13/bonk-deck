@@ -92,13 +92,14 @@ function PacksPhoneCard.new(name: string, parent: Instance, info: UiKit.CardInfo
 	edge.Parent = card
 
 	local top = if rarity.tier == "Epic" then 0.072 else 0.046 -- its frame has a crown's points
-	panel("Plate", card, 1, { left = 0.058, top = top, right = 0.942, bottom = 0.848 }, Colors.Ink)
+	local plate = panel("Plate", card, 1, { left = 0.058, top = top, right = 0.942, bottom = 0.848 }, rarity.color)
 	local window =
 		panel("ArtWindow", card, 2, { left = 0.068, top = top + 0.007, right = 0.932, bottom = 0.46 }, Colors.Text)
 	local art = picture("Art", window, 2, { left = 0.02, top = 0, right = 0.98, bottom = 0.92 }, "")
 	art.ScaleType = Enum.ScaleType.Fit
 
-	-- shortcut: a tier without a frame (none of its cards exist yet) is a flat card in its colour, as in UiKit
+	-- shortcut: a tier without a frame (none of its cards exist yet) is a flat card in its colour, as in UiKit. When one
+	-- comes, give its longer rank word room too: "Aura Farmer" would touch its four dots on the smallest phone
 	local id = UiKit.CARD_PICTURES[rarity.tier]
 	if id then
 		local frame = picture("Picture", card, 0, { left = 0, top = 0, right = 1, bottom = 1 }, id)
@@ -131,6 +132,7 @@ function PacksPhoneCard.new(name: string, parent: Instance, info: UiKit.CardInfo
 				frame.ImageTransparency = 0
 				card.BackgroundTransparency = 1
 				edge.Enabled = false
+				plate.BackgroundColor3 = Colors.Ink -- its edge is the line around the picture and the paper
 				for _, paint in paints do
 					paint.Visible = true
 				end

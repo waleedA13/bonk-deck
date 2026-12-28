@@ -136,6 +136,40 @@ describe("PacksScreen.layout", function()
 		end
 	end)
 
+	it("opens a pack with PacksPhoneCard's cards on a phone, and with the usual ones on every other screen", function()
+		local screen, cards = build(), {}
+		for i, card in Cards.all() do
+			if i <= 3 then
+				cards[i] = { cardId = card.id, level = 1, new = true, brainCells = 0 }
+			end
+		end
+		local function opens(size: Vector2, phone: boolean)
+			PacksScreen.layout(screen, size, 58)
+			PacksScreen.reveal(screen, cards)
+			for _, slot in screen.slots do
+				local face = assert(slot.face, "every card has a face")
+				expect(`{size}: {face:FindFirstChild("Band") ~= nil}`).toBe(`{size}: {phone}`)
+			end
+		end
+		for _, size in PHONES do
+			opens(size, true)
+		end
+		for _, size in OTHERS do
+			opens(size, false)
+		end
+	end)
+
+	it("lets a sign on a phone leave with its card after DONE", function()
+		local screen, size = at(1, "Summary"), PHONES[1]
+		PacksScreen.layout(screen, size, 58)
+		PacksScreen.finish(screen)
+		screen.startedAt = os.clock() - assert(screen.clock, "a pack is open").summary - 0.6 - 0.12
+		PacksScreen.step(screen)
+		local card, tag = faceBox(screen, 1, size), drawn(screen, screen.slots[1].tag, size)
+		expect(screen.slots[1].tag.Visible).toBe(true)
+		expect(math.abs(tag.left - card.left) <= 1 and card.top < tag.bottom).toBe(true)
+	end)
+
 	it("draws the summary's cards big enough to read on a phone, and leaves a big screen's as they are", function()
 		local screen = at(0, "Summary")
 		for _, size in PHONES do

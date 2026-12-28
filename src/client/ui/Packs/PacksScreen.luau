@@ -147,7 +147,7 @@ type Slot = {
 	halo: ImageLabel,
 	face: Frame?,
 	shine: ImageLabel?,
-	tag: ImageLabel, -- the summary's sticker under the card
+	tag: ImageLabel, -- the summary's sticker: under the card, on a phone on its corner
 	tagWord: TextLabel,
 	shown: PacksModel.Shown?,
 }
@@ -384,7 +384,8 @@ local function fresh(screen: Screen): boolean
 end
 
 local function memeMode(): boolean
-	return Players.LocalPlayer:GetAttribute("SettingMemeMode") ~= 0
+	local player: Player? = Players.LocalPlayer -- none in the specs
+	return player == nil or player:GetAttribute("SettingMemeMode") ~= 0
 end
 
 local function buildOdds(
@@ -1090,7 +1091,7 @@ local function drawCards(screen: Screen, phase: string, poses: Poses, flip: numb
 			slot.halo.ImageTransparency = halo.transparency
 		end
 		slot.tag.Visible = phase == "Summary" and card ~= nil and card.Visible
-		if slot.tag.Visible and face and slot.shown and screen.phase == "Open" then
+		if slot.tag.Visible and face and slot.shown and (screen.phone or screen.phase == "Open") then
 			local high = slot.tag.Size.Y.Offset
 			if screen.phone then -- on the card's top left corner: under it there is no room
 				local broad = (if slot.shown.sticker == "New" then PHONE.new else PHONE.level) / screen.scale.Scale
@@ -1429,6 +1430,8 @@ function PacksScreen.reveal(screen: Screen, cards: { Types.PackCard })
 		if card then
 			local shown = PacksModel.reveal(card)
 			local info = { name = shown.name, tier = shown.tier, effect = shown.effect }
+			-- shortcut: a window resized past PHONE's limit has the wrong kind of card until its next pack, build both if
+			-- players turn out to do that
 			local face = if screen.phone
 				then PacksPhoneCard.new(`Face{i}`, screen.stage, info, memeMode())
 				else usualCard(`Face{i}`, screen.stage, info)
