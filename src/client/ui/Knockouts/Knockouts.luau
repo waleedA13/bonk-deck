@@ -31,6 +31,7 @@ local BODY_VIEW = 2.1 -- heads high: head, shoulders and the gun they hold up
 local WIDE_VIEW = 0.9 -- shoulder widths high, at least: a plain body has a small head on wide shoulders
 local HEM = 0.98 -- how much of its height a body fills: the ink under it closes the outline where it is cut
 local STROKE = 0.08 -- the killer's name: its ink outline, in text sizes
+local MAX_TEXT = 100 -- the engine's largest TextSize
 local RINGS = table.freeze({ 4.5, 3, 1.9 }) -- a streak's number: ink, white and ink round it, px on the smallest phone
 local OUTLINE = 0.018 -- how thick the ink round a character is, of the height it fills; never under a pixel
 
@@ -260,17 +261,21 @@ local function number(frame: Frame, streak: number, box: KnockoutLayout.Box, sca
 	holder.Name = "Number"
 	holder.BackgroundTransparency = 1
 	holder.Rotation = -6
-	put(holder, box)
-	Instance.new("UIScale").Parent = holder
+	local big = math.max(1, box.size.Y / MAX_TEXT) -- a PC's number is larger than text goes: the scale does the rest
+	local size = box.size / big
+	put(holder, { position = box.position + (box.size - size) / 2, size = size })
+	local grown = Instance.new("UIScale")
+	grown.Scale = big
+	grown.Parent = holder
 	for i, thick in RINGS do
-		local label = UiKit.number(if i == #RINGS then "Digits" else `Ring{i}`, holder, box.size.Y)
+		local label = UiKit.number(if i == #RINGS then "Digits" else `Ring{i}`, holder, size.Y)
 		label.Size = UDim2.fromScale(1, 1)
-		label.Position = UDim2.fromOffset(0, if i == 1 then 0.6 * scale else 0) -- the outer ink is its shadow too
+		label.Position = UDim2.fromOffset(0, if i == 1 then 0.6 * scale / big else 0) -- the outer ink is its shadow too
 		label.Text = tostring(streak)
 		label.TextColor3 = if i == #RINGS then Colors.Action elseif i == 1 then Colors.Ink else Colors.Text
 		local stroke = label:FindFirstChildOfClass("UIStroke")
 		if stroke then
-			stroke.Thickness = thick * scale
+			stroke.Thickness = thick * scale / big
 			stroke.Color = if i == 2 then Colors.Text else Colors.Ink
 		end
 	end
@@ -441,6 +446,7 @@ function Knockouts.animate(
 	end
 	local streak = frame:FindFirstChild("Number")
 	local grown = streak and streak:FindFirstChildOfClass("UIScale")
+	local rest = if grown then grown.Scale else 1
 	local scale = Instance.new("UIScale")
 	scale.Parent = frame
 	local lean = frame.Rotation
@@ -455,7 +461,7 @@ function Knockouts.animate(
 			local pose = if counted
 				then KnockoutMotion.piece("Count", t - counted)
 				else KnockoutMotion.piece("Number", t)
-			grown.Scale = pose.scale
+			grown.Scale = rest * pose.scale
 		end
 		local whole = KnockoutMotion.whole(t, hold, most)
 		local x = centre.X + (gone - centre.X) * whole.away

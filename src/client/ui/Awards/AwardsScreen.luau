@@ -971,17 +971,19 @@ local function drawRewards(scene: Scene, bar: Frame, reward: AwardRules.Reward?)
 	local earned = AwardRules.brainCells(reward)
 	local brainCells = amount("BrainCells", brainAt + 0.085, 0.1, "", Colors.Action)
 	local barWidth = if packs then 0.26 else 0.44
+	local arc = 0.45 -- how high the brains fly, in bars
 	local streakBonus = reward.streakBonus or 0
 	if streakBonus > 0 then -- a second line: the brains move up over it and the XP bar makes room
-		local wide = scene.layout.rewards.Width
-		local right = if packs then 0.89 else 0.99
+		local wide, tall = scene.layout.rewards.Width, scene.layout.rewards.Height
+		local right = if packs then 0.89 - 0.5 * tall / wide else 0.99 -- a pack hangs out half a bar from its number
 		local room = (right - 0.36) * wide - 90
-		local fit = AwardsLayout.bonus(scene.layout.rewards.Height, room, `+{earned}`, BONUS_WORDS)
+		local fit = AwardsLayout.bonus(tall, room, `+{earned}`, BONUS_WORDS)
 		local left = right * wide - fit.width
 		local over = Vector2.new(left + (fit.width - fit.cells.Max.X) / 2, 0)
 		put(brain, Rect.new(fit.brain.Min + over, fit.brain.Max + over))
 		put(brainCells, Rect.new(fit.cells.Min + over, fit.cells.Max + over))
 		barWidth = left / wide - 0.355
+		arc += (fit.brain.Min.Y + fit.brain.Max.Y) / 2 / tall - 0.5 -- they start higher
 		drawBonus(scene, strip, left, fit, streakBonus)
 	end
 	local brainHome, brainSize = brain.Position, scaleOf(brain)
@@ -998,7 +1000,7 @@ local function drawRewards(scene: Scene, bar: Frame, reward: AwardRules.Reward?)
 					one.Position = brainHome
 						+ UDim2.fromScale(
 							(share - 1) * (0.2 - 0.05 * i),
-							-0.45 * math.sin(math.pi * share) * (1 - 0.3 * i)
+							-arc * math.sin(math.pi * share) * (1 - 0.3 * i)
 						)
 					one.Rotation = 200 * (share - 1)
 				end

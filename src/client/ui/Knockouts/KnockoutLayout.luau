@@ -209,7 +209,8 @@ function KnockoutLayout.streakText(into: Box): number
 	return math.max(math.floor(into.size.Y), UiStyle.MinText)
 end
 
--- How big a streak may get while it slams in: one that fills its box never goes past it. Nil for the other pop-ups.
+-- How big a streak may get while it slams in, so one that fills its box stays in it until it is thrown out. Nil for the
+-- other pop-ups.
 function KnockoutLayout.most(kind: string, size: Vector2, streak: number?): number?
 	local look = lookOf(kind, streak)
 	if look == nil then

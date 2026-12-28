@@ -96,8 +96,8 @@ KillFeedModel.TAG = Vector2.new(33, 28) -- px
 KillFeedModel.TAG_OUT = CLEAR
 KillFeedModel.TAG_ROOM = 16
 
-function KillFeedModel.lineWidth(nameWidth: number, tagged: boolean?): number
-	return 2 * nameWidth + AROUND_NAMES + (if tagged then KillFeedModel.TAG_ROOM else 0)
+function KillFeedModel.lineWidth(nameWidth: number): number
+	return 2 * nameWidth + AROUND_NAMES
 end
 
 export type Layout = { top: number, lines: number, nameWidth: number }
