@@ -83,10 +83,10 @@ describe("KnockoutMotion, a streak (#315)", function()
 		expect(gone.away).toBeCloseTo(1)
 	end)
 
-	it("pops the number, and it rests by 0.16 s", function()
-		expect(KnockoutMotion.piece("Number", 0).scale).toBeLessThan(0.1)
-		expect(KnockoutMotion.piece("Number", 0.09).scale).toBeGreaterThan(1.1)
-		for t = 0.16, HOLD, 0.05 do
+	it("stamps the number on, big from the first frame, and it rests by 0.19 s", function()
+		expect(KnockoutMotion.piece("Number", 0).scale).toBeGreaterThan(0.8)
+		expect(KnockoutMotion.piece("Number", 0.07).scale).toBeGreaterThan(1.1)
+		for t = 0.19, HOLD, 0.05 do
 			expect(KnockoutMotion.piece("Number", t).scale).toBeCloseTo(1, 5)
 		end
 	end)

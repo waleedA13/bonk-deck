@@ -20,7 +20,7 @@ local PacksModel = {}
 
 -- All player-facing words in one place for translation.
 local WORDS = table.freeze({
-	pity = "Every %d packs: %s or better, new if you're missing one.",
+	pity = "Every %d packs: %s or better,\nnew if you're missing one.",
 	earned = "Earned by playing. Never sold.",
 	title = "WHAT'S INSIDE",
 	topper = "PACKS",
@@ -282,9 +282,10 @@ function PacksModel.tint(name: string?, best: Color3): Color3
 	return if name == "rarity" or name == GOATED then best else Color3.fromHex(name)
 end
 
--- How solid the straight slab behind a card with a shaped background is at `yaw` degrees (90 is edge-on).
+-- How solid the straight slab behind a card with a shaped background is at `yaw` degrees (90 is edge-on). Sooner than
+-- this it sticks out beside the face as a pale sheet.
 function PacksModel.slab(yaw: number): number
-	return math.clamp((math.abs(math.sin(math.rad(yaw))) - 0.6) / 0.2, 0, 1)
+	return math.clamp((math.abs(math.sin(math.rad(yaw))) - 0.95) / 0.04, 0, 1)
 end
 
 local SHINE_INSET = 0.06 -- of the card: inside its outline, which isn't straight on every tier

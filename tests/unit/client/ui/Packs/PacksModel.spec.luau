@@ -315,6 +315,12 @@ describe("PacksModel.slab", function()
 		expect(PacksModel.slab(90)).toBe(1)
 	end)
 
+	it("doesn't stick out as a pale sheet while half of the face still shows", function()
+		for _, yaw in { 60, 70, 110, 120 } do
+			expect(PacksModel.slab(yaw)).toBe(0)
+		end
+	end)
+
 	it("is gone whenever the face holds still, so no straight edge shows behind a shaped card", function()
 		local held = 0
 		for _, name in { "FlipMid", "FlipBased", "FlipGoated", "FlipGoatedQuick" } do

@@ -17,6 +17,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Types = require(ReplicatedStorage.Shared.Types)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local CardArt = require(script.Parent.Parent.CardIcons.CardArt)
+local LunchScene = require(script.Parent.Parent.MainMenu.LunchScene)
 local UiKit = require(script.Parent.Parent.UiKit)
 local PacksArt = require(script.Parent.PacksArt)
 local PacksMachine = require(script.Parent.PacksMachine)
@@ -32,6 +33,9 @@ local World = UiStyle.World
 local WHITE = Color3.new(1, 1, 1)
 
 local STAGE = Vector2.new(1920, 1080)
+local KITCHEN = Vector2.new(3072, 1490) -- the shape of the menu's kitchen, cut into 3 x 2 pictures (LunchScene)
+local DIM = { vend = 1.26, flip = 0.3, clear = 0.4 } -- the room's dark while cards are shown; see draw
+local KITCHEN_TINT = Color3.fromRGB(153, 149, 157) -- looks like 45 % ink over it, so the pack stays the brightest thing
 local CENTER = Vector2.new(960, 549) -- where a card is revealed
 local CARD = Vector2.new(512, 720)
 local FLOOR = 934 -- where the room's floor meets a card standing on it
@@ -143,10 +147,11 @@ export type Screen = {
 	gui: ScreenGui,
 	scale: UIScale,
 	stage: Frame,
-	backdrop: ImageLabel,
+	backdrop: Frame,
 	reach: number, -- how much bigger the speed lines are on a wide phone, so they end past its edges
 	under: Frame, -- pictures drawn once behind the backdrop, so none is blank when it first shows
 	machine: PacksMachine.Machine,
+	shadows: { ImageLabel }, -- behind and under the machine; they come and go with it
 	sign: TextLabel,
 	odds: CanvasGroup,
 	note: TextLabel, -- where packs come from, or why the last press was refused
@@ -154,7 +159,6 @@ export type Screen = {
 	flood: Frame,
 	flash: Frame,
 	pools: { [string]: { ImageLabel } },
-	reflection: ImageLabel, -- the card's back in the floor, until it turns
 	cracks: Frame,
 	slots: { Slot },
 	sheet: Frame, -- behind the summary's best card
@@ -451,7 +455,7 @@ local function buildOdds(
 	local plus = words("PityPlus", odds, 60, at(1572, 632), span(50, 76))
 	plus.ZIndex = 3
 	plus.Text = "+"
-	local promise = words("Pity", odds, 40, at(1330, 734), span(960, 120))
+	local promise = words("Pity", odds, 40, at(1330, 726), span(960, 128))
 	promise.TextWrapped = true
 	promise.ZIndex = 3
 	local note = words("Note", odds, 40, at(1330, 818), span(960, 58))
@@ -465,13 +469,6 @@ local function buildOdds(
 		promise.Text = PacksModel.pityLine(UiStyle.tierName(pity.tier, memeMode()))
 	end
 	return odds, note, rename
-end
-
-local function fade(parent: Instance, from: number)
-	local gradient = Instance.new("UIGradient")
-	gradient.Rotation = 90
-	gradient.Transparency = NumberSequence.new(from, 1)
-	gradient.Parent = parent
 end
 
 local function buildCracks(stage: Frame): Frame
@@ -522,6 +519,26 @@ local function buildSlot(stage: Frame, i: number): Slot
 	}
 end
 
+-- The room behind the machine: the lunch menu's kitchen, still and darker. PacksScreen.layout sets its size.
+local function kitchen(stage: Instance): Frame
+	local room = box("Backdrop", stage, 2)
+	room.Position = UDim2.fromScale(0.5, 0.5)
+	local function add(name: string, z: number, x: number, y: number, size: UDim2)
+		local image = picture(name, room, LunchScene.SHEETS[name], z)
+		image.Position = UDim2.fromScale(x, y)
+		image.Size = size
+		image.ImageColor3 = KITCHEN_TINT
+		image.Visible = true
+	end
+	local sun = 12.002 / 26 -- of the width, as in the menu
+	add("Sunburst", 1, 0.5, 0.46, UDim2.fromScale(sun, sun * KITCHEN.X / KITCHEN.Y)) -- seen through the hatch
+	for i = 0, 5 do
+		-- a hair bigger than its share, so no gap shows between two pictures: 3 px is about one on a phone
+		add(`Set{i + 1}`, 2, (i % 3 + 0.5) / 3, (i // 3 + 0.5) / 2, UDim2.new(1 / 3, 3, 1 / 2, 3))
+	end
+	return room
+end
+
 function PacksScreen.new(
 	playerGui: Instance,
 	rows: { PacksModel.OddsRow },
@@ -556,19 +573,23 @@ function PacksScreen.new(
 		return f
 	end
 	cover("Behind", 1, Colors.Ink).Active = true -- swallows taps, so the menu behind can't be pressed
-	local backdrop = picture("Backdrop", stage, PacksArt.Backdrop, 2)
-	backdrop.Position = UDim2.fromScale(0.5, 0.5)
-	backdrop.Visible = true
+	local backdrop = kitchen(stage)
 	local under = box("Warm", stage, 1)
 	under.Position = UDim2.fromScale(0.5, 0.5)
 
-	local shadow = picture("Shadow", stage, PacksArt.Glow, 3)
-	shadow.ImageColor3 = Colors.Ink
-	shadow.Position = UDim2.fromOffset(495, 1010)
-	shadow.Size = UDim2.fromOffset(960, 240)
-	shadow.Visible = true
+	local shadows: { ImageLabel } = {}
+	local function shadow(name: string, x: number, y: number, w: number, h: number)
+		local image = picture(name, stage, PacksArt.Glow, 3)
+		image.ImageColor3 = Colors.Ink
+		image.Position = UDim2.fromOffset(x, y)
+		image.Size = UDim2.fromOffset(w, h)
+		image.Visible = true
+		table.insert(shadows, image)
+	end
+	shadow("WallShadow", 513, 561, 1400, 1550) -- the machine is as green as the kitchen's wall
+	shadow("FloorShadow", 495, 940, 890, 220)
 	local machine = PacksMachine.new(stage, 3, 14)
-	local sign = words("Sign", machine.view, 74, UDim2.fromOffset(556, 212), UDim2.fromOffset(250, 90))
+	local sign = words("Sign", machine.view, 68, UDim2.fromOffset(559, 228), UDim2.fromOffset(231, 83))
 	sign.Rotation = -9
 	sign.Text = PacksModel.WORDS.topper
 
@@ -611,17 +632,11 @@ function PacksScreen.new(
 	ink.Thickness = SHEET.line
 	ink.Parent = sheet
 
-	local reflection = picture("Reflection", stage, PacksArt.CardBack, 9)
-	reflection.AnchorPoint = Vector2.new(0.5, 0)
-	reflection.ImageRectOffset = Vector2.new(0, CARD.Y) -- upside down
-	reflection.ImageRectSize = Vector2.new(CARD.X, -300)
-	fade(reflection, 0.45)
 	local cracks = buildCracks(stage)
 	local sticker = picture("Sticker", stage, PacksArt.Stickers, 17)
 	setCell(sticker, PacksArt.PlateCell, 2, 0)
 	local stickerWord = words("Word", sticker, 76, UDim2.fromScale(0.5, 0.42), UDim2.fromScale(0.72, 0.5))
 	local track = box("LevelTrack", stage, 17, Colors.Panel)
-	track.Position = UDim2.fromOffset(CENTER.X, 161)
 	track.Size = UDim2.fromOffset(CELLS * CELL_STEP + 14, 34)
 	corner(track, UDim.new(0.5, 0))
 	local cells: { Frame } = {}
@@ -686,6 +701,7 @@ function PacksScreen.new(
 		reach = 1,
 		under = under,
 		machine = machine,
+		shadows = shadows,
 		sign = sign,
 		odds = odds,
 		note = note,
@@ -694,7 +710,6 @@ function PacksScreen.new(
 		flood = cover("Flood", 8, WHITE),
 		flash = cover("Flash", 18, WHITE),
 		pools = pools,
-		reflection = reflection,
 		cracks = cracks,
 		slots = slots,
 		sheet = sheet,
@@ -724,22 +739,27 @@ function PacksScreen.new(
 		callbacks = callbacks,
 		connections = {},
 	}
-	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
-		PacksScreen.layout(screen, gui.AbsoluteSize)
-	end)
+	local function fit()
+		PacksScreen.layout(screen, gui.AbsoluteSize, GuiService.TopbarInset.Max.Y)
+	end
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
+	GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(fit) -- the bar's height comes later than the screen
 	gui.Parent = playerGui
-	PacksScreen.layout(screen, gui.AbsoluteSize)
+	fit()
 	PacksScreen.setPacks(screen, nil)
 	task.spawn(function()
-		local art: { Instance } = { backdrop, odds, stock, sticker, pools.Bits[1], pools.Stars[1], slots[1].back }
+		local art: { Instance } = { odds, stock, sticker, pools.Bits[1], pools.Stars[1], slots[1].back }
 		table.move(PacksMachine.instances(machine), 1, 2, #art + 1, art)
 		for _, image in layers do
 			table.insert(art, image)
 		end
 		for i, image in art do
-			if image:IsA("ImageLabel") and image ~= backdrop then
+			if image:IsA("ImageLabel") then
 				warm(under, image, `Art{i}`)
 			end
+		end
+		for _, piece in backdrop:GetChildren() do -- not warmed: the menu behind has drawn them already
+			table.insert(art, piece)
 		end
 		pcall(function()
 			ContentProvider:PreloadAsync(art)
@@ -748,13 +768,16 @@ function PacksScreen.new(
 	return screen
 end
 
-function PacksScreen.layout(screen: Screen, size: Vector2)
+-- `size` is the safe area's, `top` the height of Roblox's bar over it.
+function PacksScreen.layout(screen: Screen, size: Vector2, top: number)
 	if size.X > 0 and size.Y > 0 then
 		local scale = math.min(size.X / STAGE.X, size.Y / STAGE.Y)
 		screen.scale.Scale = scale
 		-- The backdrop covers the whole display, past the safe area's insets on both sides.
 		local cover = 1.16 * math.max(size.X / STAGE.X, size.Y / STAGE.Y) / scale
-		screen.backdrop.Size = UDim2.fromOffset(STAGE.X * cover, STAGE.Y * cover)
+		-- The stage is centred under the top bar, so the room reaches that much further, both ways, with 24 px to spare.
+		local high = math.max(STAGE.Y * cover, (size.Y + 2 * (top + 24)) / scale)
+		screen.backdrop.Size = UDim2.fromOffset(high * KITCHEN.X / KITCHEN.Y, high)
 		local streaks = LAYERS.Streaks
 		screen.reach = math.max(1, STAGE.X * cover / streaks.w, STAGE.Y * cover / streaks.h)
 
@@ -777,8 +800,8 @@ function PacksScreen.layout(screen: Screen, size: Vector2)
 		local corners = { [screen.closeButton] = 1, [screen.vote.button] = -1 }
 		for button, side in corners do
 			button.Size = UDim2.fromOffset(CLOSE.w * buttons, math.ceil(CLOSE.h * buttons))
-			local top = (STAGE + Vector2.new(side * size.X, -size.Y) / scale) / 2 -- the screen's corner, in stage px
-			button.Position = UDim2.fromOffset(top.X - side * CLOSE.margin, top.Y + CLOSE.margin)
+			local from = (STAGE + Vector2.new(side * size.X, -size.Y) / scale) / 2 -- the screen's corner, in stage px
+			button.Position = UDim2.fromOffset(from.X - side * CLOSE.margin, from.Y + CLOSE.margin)
 		end
 	end
 end
@@ -802,7 +825,7 @@ local function allowed(name: string, flipping: boolean, reducedMotion: boolean):
 	return name == (if flipping then "CalmGlow" else "FocusGlow")
 end
 
-local function drawLayers(screen: Screen, poses: Poses, accent: Color3, flipping: boolean)
+local function drawLayers(screen: Screen, poses: Poses, accent: Color3, flipping: boolean, dim: boolean)
 	for name, image in screen.layers do
 		local pose: Pose?, def = poses[name], LAYERS[name]
 		image.Visible = pose ~= nil and allowed(name, flipping, screen.reducedMotion)
@@ -826,9 +849,10 @@ local function drawLayers(screen: Screen, poses: Poses, accent: Color3, flipping
 		setCell(screen.layers.Ring, PacksArt.RingCell, 4, math.min(15, math.floor(ring.u * 16)))
 	end
 	local flood: Pose? = poses.Flood
-	screen.flood.Visible = flood ~= nil
+	local clear = math.min(if flood then flood.transparency else 1, if dim then DIM.clear else 1)
+	screen.flood.Visible = clear < 1
+	screen.flood.BackgroundTransparency = clear
 	if flood then
-		screen.flood.BackgroundTransparency = flood.transparency
 		screen.flood.BackgroundColor3 = tint(flood.tint, accent)
 	end
 	local flash: Pose? = poses.WhiteFlash
@@ -921,23 +945,11 @@ local function drawEdge(edge: Frame, place: Place, yaw: number, color: Color3)
 	edge.BackgroundColor3 = color:Lerp(WHITE, 0.25 + 0.6 * math.abs(depth) / THICK)
 end
 
--- The card's back in the floor until it turns, and the lightning over it while it charges.
-local function drawRevealed(screen: Screen, poses: Poses, card: PacksTimeline.CardPose?, wide: number, accent: Color3)
-	local reflection = screen.reflection
-	reflection.Visible = card ~= nil
+-- The lightning over the card's back while it charges.
+local function drawCracks(screen: Screen, poses: Poses, card: PacksTimeline.CardPose?, wide: number, accent: Color3)
 	local cracks: Pose? = poses.Cracks
 	screen.cracks.Visible = cracks ~= nil and card ~= nil and not card.face and not screen.reducedMotion
-	if card == nil then
-		return
-	end
-	-- it only stands on the floor in the middle, at full size
-	local away = math.max(math.abs(card.x) / SLOT_GAP, (1 - card.sx) / (1 - REST))
-	local foot = CENTER.Y + card.y + CARD.Y * card.sy / 2
-	reflection.Position = UDim2.fromOffset(CENTER.X + card.x, FLOOR + math.max(0, FLOOR - foot))
-	reflection.Size = UDim2.fromOffset(CARD.X * card.sx * wide, 300)
-	reflection.Rotation = -card.rotation
-	reflection.ImageTransparency = math.clamp(away, card.veil, 1)
-	if cracks and screen.cracks.Visible then
+	if cracks and card and screen.cracks.Visible then
 		screen.cracks.Position = UDim2.fromOffset(CENTER.X + card.x, CENTER.Y + card.y)
 		screen.cracks.Size = UDim2.fromOffset(CARD.X * card.sx * wide, CARD.Y * card.sy)
 		screen.cracks.Rotation = card.rotation
@@ -954,7 +966,7 @@ end
 local function drawCards(screen: Screen, phase: string, poses: Poses, flip: number, accent: Color3)
 	local turning = if phase == "Flip" then PacksTimeline.card(poses, screen.reducedMotion) else nil
 	local wide = if turning then math.max(0.015, math.abs(math.cos(math.rad(turning.yaw)))) else 1
-	drawRevealed(screen, poses, turning, wide, accent)
+	drawCracks(screen, poses, turning, wide, accent)
 	local others: Pose? = poses.RestOfRow
 	local restShows = phase == "Flip" and (others == nil or others.transparency < 0.5)
 	for i, slot in screen.slots do
@@ -1087,9 +1099,11 @@ end
 local function drawSticker(screen: Screen, poses: Poses, shown: PacksModel.Shown?)
 	local pose: Pose? = poses.Sticker
 	screen.sticker.Visible = pose ~= nil and shown ~= nil
+	local card = PacksTimeline.card(poses, screen.reducedMotion)
+	local x = CENTER.X + (if card then card.x else 0) -- over its card
 	if pose and shown then
 		setCell(screen.sticker, PacksArt.PlateCell, 2, EMBLEM[shown.tier] or 0)
-		screen.sticker.Position = UDim2.fromOffset(CENTER.X, 90)
+		screen.sticker.Position = UDim2.fromOffset(x, 90)
 		screen.sticker.Size = UDim2.fromOffset(480 * pose.sx, 169 * pose.sy)
 		screen.sticker.Rotation = pose.rotation
 		screen.sticker.ImageTransparency = pose.transparency
@@ -1099,6 +1113,7 @@ local function drawSticker(screen: Screen, poses: Poses, shown: PacksModel.Shown
 	local bar: Pose? = if shown and shown.sticker == "LevelUp" then poses.LevelTrack else nil
 	screen.track.Visible = bar ~= nil
 	if bar and shown then
+		screen.track.Position = UDim2.fromOffset(x, 161)
 		screen.track.BackgroundTransparency = bar.transparency
 		local filling: Pose? = poses.NewCell
 		for i, cell in screen.cells do
@@ -1162,6 +1177,7 @@ local function draw(screen: Screen, elapsed: number)
 		for name, pose in PacksTimeline.sample(PacksTiming.Idle, 0, 0) do -- the machine is back behind the cards
 			poses[name] = pose
 		end
+		poses.MachineRoot = poses.IdleRoot -- fades in, its shadows and sign with it
 	end
 	if phase == "Vend" and poses.Rays then
 		poses.Burst = burst(poses.Rays)
@@ -1181,8 +1197,16 @@ local function draw(screen: Screen, elapsed: number)
 	if phase == "Summary" and bestFace and bestHalo and standsOut(screen.slots) then
 		drawBest(screen, bestFace, bestHalo, t)
 	end
-	drawLayers(screen, poses, accent, phase == "Flip")
+	-- PacksTiming clears the dark after every card, which would blink the bright kitchen. So the dark stays, from the
+	-- machine's exit until the last card's own dark is in: both times are when PacksTiming's dark is deeper than DIM's.
+	local dim = clock ~= nil
+		and (phase == "Vend" and t >= DIM.vend or phase == "Flip" and (flip < #clock.flips or t < DIM.flip))
+	drawLayers(screen, poses, accent, phase == "Flip", dim)
 	PacksMachine.draw(screen.machine, poses, accent, os.clock() % 600, screen.reducedMotion)
+	local view = screen.machine.view
+	for _, image in screen.shadows do
+		image.Visible, image.ImageTransparency = view.Visible, view.ImageTransparency
+	end
 	PacksMachine.drawShards(screen.machine, poses, accent, screen.reducedMotion)
 	local root: Pose? = poses.MachineRoot
 	fadeWord(screen.sign, if root then root.transparency else 0)

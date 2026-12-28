@@ -57,7 +57,7 @@ Our own logo: drawn for this game (#52) from our own brief (image-generated, the
 
 ## Main menu lunch counter images (not from the pack)
 
-Rendered in Blender for this game from our own scene (#52), not from the pack or any other source. Uploaded 2026-12-21 as private Image assets, owned by the group 237084865. Used by `src/client/ui/MainMenu/LunchScene.luau` (`SHEETS`).
+Rendered in Blender for this game from our own scene (#52), not from the pack or any other source. Uploaded 2026-12-21 as private Image assets, owned by the group 237084865. Used by `src/client/ui/MainMenu/LunchScene.luau` (`SHEETS`) and, as the pack screen's room, `src/client/ui/Packs/PacksScreen.luau`.
 
 | Asset id | Name |
 |---|---|
@@ -129,7 +129,6 @@ Our own art for `src/client/ui/Packs/`: drawn for this game as concept sheets fr
 | 75130556723070 | MachineDetails | sign, bulbs, button, rail, straw and glass texture |
 | 81433096997912 | CardPack | card pack texture |
 | 86914627533882 | Arrow | arrow on the odds panel |
-| 131764196219312 | Backdrop | screen backdrop |
 | 90317533395382 | Bits | food bits and stars sheet |
 | 116149356215327 | Burst | zigzag burst behind a card |
 | 88873084679370 | CardBack | card back |

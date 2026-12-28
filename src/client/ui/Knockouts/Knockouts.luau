@@ -110,6 +110,9 @@ type Showing = {
 	step: RBXScriptConnection?,
 }
 
+-- The kill feed's: true while a phone's pop-up is up, which sits under the feed's newest line, over the older ones.
+Knockouts.onCover = nil :: ((covered: boolean) -> ())?
+
 local gui: ScreenGui? = nil
 local showing: Showing? = nil
 
@@ -140,20 +143,23 @@ local function plate(name: string, parent: Instance, box: KnockoutLayout.Box): I
 	return label
 end
 
+-- With `most` the words are at most that size and shrink when a translation is longer.
 local function words(
 	name: string,
 	parent: Instance,
 	text: string,
 	box: KnockoutLayout.Box,
 	color: Color3,
-	size: number?
+	most: number?
 ): TextLabel
-	local label = UiKit.number(name, parent, size or KnockoutLayout.textSize(text, box))
+	local label = if most
+		then UiKit.label(name, parent, most)
+		else UiKit.number(name, parent, KnockoutLayout.textSize(text, box))
 	put(label, box)
 	label.Text = text
 	label.TextColor3 = color
 	-- Only a name too long even at the smallest text is cut. The rest fits, but lost its end while the slam was small.
-	if name == "Name" and label.TextSize <= UiStyle.MinText then
+	if name == "Name" and not most and label.TextSize <= UiStyle.MinText then
 		label.TextTruncate = Enum.TextTruncate.AtEnd
 	end
 	local stroke = label:FindFirstChildOfClass("UIStroke")
@@ -451,7 +457,7 @@ function Knockouts.animate(
 	scale.Parent = frame
 	local lean = frame.Rotation
 	local side = if right then -1 else 1
-	local gone = if right then right + 0.6 * size.X else -0.6 * size.X
+	local gone = if right then right + size.X else -size.X -- past the strip beside a phone's camera too
 
 	return function(t: number, hold: number, counted: number?)
 		for _, piece in pieces do
@@ -479,6 +485,9 @@ function Knockouts.hide()
 			old.step:Disconnect()
 		end
 		old.frame:Destroy()
+		if Knockouts.onCover then
+			Knockouts.onCover(false)
+		end
 	end
 end
 
@@ -522,6 +531,9 @@ local function slam(screen: ScreenGui, show: KnockoutRules.Show)
 	}
 	showing = new
 	local right = if centre.X > safe.X / 2 then safe.X else nil
+	if right and Knockouts.onCover then
+		Knockouts.onCover(true)
+	end
 	local most = KnockoutLayout.most(show.kind, box.size, show.streak)
 	local move = if GuiService.ReducedMotionEnabled
 		then nil
@@ -549,6 +561,7 @@ function Knockouts.start()
 	screen.Name = Knockouts.GUI_NAME
 	screen.ResetOnSpawn = false
 	screen.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+	screen.ClipToDeviceSafeArea = false -- one that leaves runs to the screen's edge, or it is cut off in mid-air
 	screen.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	screen.DisplayOrder = 11 -- over the HUD (10), under the pop-up words (12)
 	screen.Parent = player:WaitForChild("PlayerGui")

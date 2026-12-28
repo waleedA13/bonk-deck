@@ -230,10 +230,12 @@ describe("KnockoutLayout.popUpParts, streaks (#315)", function()
 				local text = KnockoutLayout.streakText(parts.Words)
 				expect(text).toBeGreaterThanOrEqual(16)
 				expect(wide(title, text)).toBeLessThanOrEqual(flat(parts.Slab))
+				expect(parts.Words.size.X).toBeLessThanOrEqual(flat(parts.Slab) + 0.01) -- a longer translation stops there
 				if line then
 					local small = KnockoutLayout.streakText(parts.Name)
 					expect(small).toBeGreaterThanOrEqual(16)
 					expect(wide(line, small)).toBeLessThanOrEqual(flat(parts.Tag))
+					expect(parts.Name.size.X).toBeLessThanOrEqual(flat(parts.Tag) + 0.01)
 					expect(overlaps(parts.Name, parts.Words.position, parts.Words.size)).toBe(false)
 				end
 				if show.kind == "Double" then

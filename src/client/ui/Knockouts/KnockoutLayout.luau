@@ -158,6 +158,8 @@ local function part(origin: Vector2, scale: Vector2, left: number, top: number, 
 	return { position = origin + scale * Vector2.new(left, top), size = scale * Vector2.new(right - left, bottom - top) }
 end
 
+local SLANT = 0.6 -- a streak's plate: both slanted ends together, in its heights
+
 -- A plate's inside, clear of its slanted ends.
 local function inset(plate: Box, side: number?): Box
 	local edge = Vector2.new(plate.size.Y * (side or 0.2), plate.size.Y * 0.04)
@@ -197,9 +199,9 @@ local function streakParts(look: Look, size: Vector2): Parts
 		parts[name] = at(one[1], one[2], one[3], one[4])
 	end
 	local slab, tag = look.parts.Slab, look.parts.Tag
-	parts.Words = at(slab[1], slab[2], slab[3], look.words)
+	parts.Words = at(slab[1], slab[2], slab[3] - SLANT * slab[4], look.words)
 	if tag and look.line then
-		parts.Name = at(tag[1], tag[2], tag[3], look.line)
+		parts.Name = at(tag[1], tag[2], tag[3] - SLANT * tag[4], look.line)
 	end
 	return parts
 end
