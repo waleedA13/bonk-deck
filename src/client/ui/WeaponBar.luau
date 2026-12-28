@@ -170,7 +170,8 @@ function WeaponBar.start()
 
 	local strip = empty("Strip", root)
 	strip.AnchorPoint = Vector2.new(1, 1)
-	-- Rivals' soft backing: ink fading in from the left, so the white text reads on any wall.
+	-- Rivals' soft backing: ink fading in from the left, so the white text reads on any wall. Not on touch: the reload
+	-- box is dark itself, and this would stand out behind it as a square.
 	local backing = empty("Backing", strip)
 	backing.Size = UDim2.fromScale(1, 1)
 	backing.BackgroundTransparency = 0
@@ -349,6 +350,7 @@ function WeaponBar.start()
 		local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
 		reload.Visible = touch
 		info.Visible = not touch
+		backing.Visible = not touch
 		curseSpot.Parent = if touch then reload else count
 		curseSpot.Position = WeaponBarModel.curseSpot(touch)
 		-- With the HUD. On touch under the mark of a hit from behind (HitSide, 3), which points down over the box.
