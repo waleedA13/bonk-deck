@@ -629,7 +629,6 @@ function PacksScreen.new(
 	setCell(sticker, PacksArt.PlateCell, 2, 0)
 	local stickerWord = words("Word", sticker, 76, UDim2.fromScale(0.5, 0.42), UDim2.fromScale(0.72, 0.5))
 	local track = box("LevelTrack", stage, 17, Colors.Panel)
-	track.Position = UDim2.fromOffset(CENTER.X, 161)
 	track.Size = UDim2.fromOffset(CELLS * CELL_STEP + 14, 34)
 	corner(track, UDim.new(0.5, 0))
 	local cells: { Frame } = {}
@@ -1076,10 +1075,11 @@ end
 local function drawSticker(screen: Screen, poses: Poses, shown: PacksModel.Shown?)
 	local pose: Pose? = poses.Sticker
 	screen.sticker.Visible = pose ~= nil and shown ~= nil
+	local card = PacksTimeline.card(poses, screen.reducedMotion)
+	local x = CENTER.X + (if card then card.x else 0) -- over its card
 	if pose and shown then
-		local card = PacksTimeline.card(poses, screen.reducedMotion)
 		setCell(screen.sticker, PacksArt.PlateCell, 2, EMBLEM[shown.tier] or 0)
-		screen.sticker.Position = UDim2.fromOffset(CENTER.X + (if card then card.x else 0), 90) -- over its card
+		screen.sticker.Position = UDim2.fromOffset(x, 90)
 		screen.sticker.Size = UDim2.fromOffset(480 * pose.sx, 169 * pose.sy)
 		screen.sticker.Rotation = pose.rotation
 		screen.sticker.ImageTransparency = pose.transparency
@@ -1089,6 +1089,7 @@ local function drawSticker(screen: Screen, poses: Poses, shown: PacksModel.Shown
 	local bar: Pose? = if shown and shown.sticker == "LevelUp" then poses.LevelTrack else nil
 	screen.track.Visible = bar ~= nil
 	if bar and shown then
+		screen.track.Position = UDim2.fromOffset(x, 161)
 		screen.track.BackgroundTransparency = bar.transparency
 		local filling: Pose? = poses.NewCell
 		for i, cell in screen.cells do

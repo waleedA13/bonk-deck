@@ -51,6 +51,20 @@ describe("PacksMachine.new", function()
 	end)
 end)
 
+describe("the machine's place", function()
+	it("leaves room under its front foot, or its own frame cuts the foot off", function()
+		local machine = PacksMachine.new(Instance.new("Frame"), 1, 2)
+		PacksMachine.draw(machine, PacksTimeline.sample(PacksTiming.Idle, 0, 0), Color3.new(), 0, false)
+		local cabinet = machine.pieces.Cabinet
+		local toMachine = cabinet.part.CFrame * CFrame.Angles(0, -math.pi, 0) * CFrame.new(-cabinet.at)
+		local foot = toMachine * Vector3.new(-1.66, 0, 1.08) -- its lowest corner, from tools/blender/packs/layout.py
+		local camera = machine.view.CurrentCamera :: Camera
+		local away = camera.CFrame.Position.Z - foot.Z
+		local low = 540 - 540 * foot.Y / (away * math.tan(math.rad(camera.FieldOfView / 2)))
+		expect(low > 900 and low < 1080 - 24).toBe(true)
+	end)
+end)
+
 describe("PacksMachine.TRAY", function()
 	it("is where the pack's flight starts, so it still ends in the middle of the screen", function()
 		for _, name in { "VendMid", "VendBased", "VendGoated" } do

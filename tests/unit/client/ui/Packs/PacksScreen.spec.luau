@@ -362,12 +362,18 @@ describe("PacksScreen.step", function()
 		expect(skipped.gui.Enabled).toBe(false)
 	end)
 
-	it("keeps the sticker over its card while the card slides back into the row", function()
+	it("keeps the sticker and its level bar over the card while it slides back into the row", function()
 		local first = (at(0, "Vend").clock :: PacksModel.Clock).flips[1]
 		local screen = at(first + 0.8, "Vend")
-		local card = screen.slots[1].face :: Frame
-		expect(screen.sticker.Visible).toBe(true)
+		local slot = screen.slots[1]
+		local shown = table.clone(slot.shown :: any) :: PacksModel.Shown
+		shown.sticker, shown.level, shown.fromLevel = "LevelUp", 2, 1
+		slot.shown = shown
+		PacksScreen.step(screen)
+		local card = slot.face :: Frame
+		expect(screen.sticker.Visible and screen.track.Visible).toBe(true)
 		expect(card.Position.X.Offset < 900).toBe(true)
 		expect(screen.sticker.Position.X.Offset).toBe(card.Position.X.Offset)
+		expect(screen.track.Position.X.Offset).toBe(card.Position.X.Offset)
 	end)
 end)
