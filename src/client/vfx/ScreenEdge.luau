@@ -1,6 +1,7 @@
 --!strict
 -- What a map piece does to you, on the edge of your own screen (#102), because in first person you see neither your feet
--- nor the floor under them: ice in the corners while the Kitchen's fridge holds you, a frame that closes in while the
+-- nor the floor under them: ice in the corners, a little while the Kitchen's fridge is about to freeze you and all of it
+-- while it holds you, a frame that closes in while the
 -- toaster's tray is about to throw you. The middle stays clear to aim. Flat shapes with an ink or white edge like the rest,
 -- under the HUD, no taps taken. Spec: tests/unit/client/vfx/ScreenEdge.spec.luau
 
@@ -75,7 +76,7 @@ local function buildFrost(parent: Instance): ScreenGui
 			local ice = box(ICE[(i + corner) % 2 + 1], i, holder)
 			ice.Name = `Shard{i}`
 			ice.AnchorPoint = Vector2.new(0.5, 0.5)
-			ice.Position = UDim2.fromScale(math.abs(right - shard.x), math.abs(low - shard.y))
+			ice.Position = UDim2.fromScale(right + (1 - 2 * right) * shard.x, low + (1 - 2 * low) * shard.y)
 			ice.Size = UDim2.fromScale(shard.side, shard.side)
 			ice.Rotation = if right == low then shard.turn else -shard.turn
 			local ink = Instance.new("UIStroke")

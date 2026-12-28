@@ -17,7 +17,6 @@ KitchenFxModel.TOAST_RISE = 11 -- studs
 KitchenFxModel.TOAST_CLEAR = 7.6 -- studs up at which the slice can turn without cutting into the toaster
 KitchenFxModel.TOAST_PARTS = 9 -- three layers of three
 KitchenFxModel.FEET_PARTS = 1 -- the block of ice round someone's feet (its ink edge is lines, not a part)
-KitchenFxModel.BANK = 1.9 -- times as wide as high: the clouds on the frost's front close into one bank
 KitchenFxModel.CHARGE = 1.7 -- studs the hoop round the tray rises before the pop, under the eyes of who stands in it
 
 export type Tray = "Ready" | "Wait" | "Off"
@@ -56,7 +55,8 @@ end
 
 -- Shard `i` of `n` of the blast's ice, `since` seconds after it, in a zone `length` out and `width` across: its foot on the
 -- zone's floor, facing out over the nearest edge, and how tall and wide it is. They ring the zone, so everyone sees where
--- it was cold and the players frozen in the middle stay in view, and stand for `hold` seconds.
+-- it was cold and the players frozen in the middle stay in view, and stand for `hold` seconds. Each grows and melts as a
+-- whole.
 function KitchenFxModel.shard(
 	i: number,
 	n: number,
@@ -81,8 +81,8 @@ function KitchenFxModel.shard(
 	local k = math.clamp((since + EVEN * z / length) / 0.09, 0, 1) -- from the fridge out
 	local up = if k > 0 then 1 + 2.7 * (k - 1) ^ 3 + 1.7 * (k - 1) ^ 2 else 0 -- goes past 1 and comes back
 	local sunk = ease((since - hold) / KitchenFxModel.MELT_SECONDS) -- fast at first: free is something you see at once
-	local tall = (1.8 + 1.4 * vary(i, 2)) * up * (1 - sunk)
-	return CFrame.lookAlong(Vector3.new(x, 0, z), out), tall, wide
+	local grown = up * (1 - sunk)
+	return CFrame.lookAlong(Vector3.new(x, 0, z), out), (1.8 + 1.4 * vary(i, 2)) * grown, wide * math.min(1, grown)
 end
 
 -- How far the blast's frost has gone from the floor, `since` seconds after it: 0 whole, 1 none. Slow, then fast.
@@ -90,13 +90,31 @@ function KitchenFxModel.melted(since: number, hold: number): number
 	return math.clamp((since - hold) / KitchenFxModel.MELT_SECONDS, 0, 1) ^ 2
 end
 
--- Cloud `i` of `n` that rolls along the frost's front, `front` studs from the fridge, at `k` of the warning: its middle and
--- its size. They swell on the way, so the front grows for players who see the floor edge-on.
-function KitchenFxModel.cloud(i: number, n: number, width: number, k: number, front: number): (Vector3, number)
-	local size = (1 + 1.2 * k) * (0.75 + 0.4 * vary(i, 2))
-	local across = ((i - 0.5) / n - 0.5) * (width - 5)
-	local high = size * (0.34 + 0.12 * math.sin(k * 30 + i * 2.4))
-	return Vector3.new(across, high, -math.max(front - 0.45 * size - 0.8 * vary(i, 1), 0.5 * size)), size
+-- Tooth `i` of `n` of the wall of ice that the frost pushes along `front` studs from the fridge, at `k` of the warning: its
+-- foot on the zone's floor, facing out, and how tall and wide it is. A tall one next to a short one, like the ice of the
+-- blast to come, growing on the way, so players who see the floor edge-on see the wall come.
+function KitchenFxModel.tooth(i: number, n: number, width: number, k: number, front: number): (CFrame, number, number)
+	local wide = width / n * 1.05
+	local half = wide * math.sqrt(0.5) -- they stand corner to corner
+	local across = ((i - 0.5) / n - 0.5) * 2 * (width / 2 - half) * n / (n - 1)
+	local high = (if i % 2 == 0 then 0.88 else 0.58) + 0.15 * vary(i, 2)
+	local tall = (1.4 + 1.85 * k) * high * (1 + 0.07 * math.sin(k * 40 + i * 2.4)) -- it grinds along
+	local out = math.max(front - half - 0.6, half)
+	return CFrame.lookAlong(Vector3.new(across, 0, -out), -Vector3.zAxis), tall, wide
+end
+
+-- How far the deeper blue of strip `i` of the frost reaches, as a share of the strip: old ice at the fridge, new ice at the
+-- front.
+function KitchenFxModel.deep(i: number): number
+	return 0.38 + 0.26 * vary(i, 5)
+end
+
+-- How much ice creeps into the corners of your own screen while you stand in the cold zone, at `k` of the warning and
+-- `since` seconds after the blast (below 0: before it): you may be looking the other way. It waits a moment for the server
+-- to say that you are frozen, and melts if you aren't.
+function KitchenFxModel.chill(k: number, since: number): number
+	local level = 0.12 + 0.33 * k
+	return if since < 0 then level else level * math.clamp(1 - (since - 0.1) / 0.25, 0, 1)
 end
 
 -- Hoop `i` of the toaster's throw: where it is over the tray and how it is turned, its radius as a share of the tray's and
@@ -150,6 +168,13 @@ function KitchenFxModel.toast(since: number): (number?, number)
 	local free = (1 - math.sqrt(1 - KitchenFxModel.TOAST_CLEAR / KitchenFxModel.TOAST_RISE)) / 2
 	local turn = HazardFxModel.progress(free, 1 - free, k)
 	return KitchenFxModel.TOAST_RISE * 4 * k * (1 - k), turn * turn * (3 - 2 * turn) * 2 * math.pi
+end
+
+-- How many splinters the ice of one fighter breaks into while `bodies` of them have ice on. On a phone they share what two
+-- of them would have: one blast lets everyone go at once, with its shards still standing.
+function KitchenFxModel.splinters(touch: boolean, bodies: number): number
+	local most = KitchenFxModel.counts(touch).Splinters
+	return if touch then math.clamp(2 * most // bodies, 1, most) else most
 end
 
 -- Splinter `i` of `n` of the ice round someone's feet, `since` seconds after it broke: its offset from the feet and its

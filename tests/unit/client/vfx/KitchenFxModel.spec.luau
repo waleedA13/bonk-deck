@@ -96,6 +96,18 @@ describe("KitchenFxModel.shard", function()
 		end
 	end)
 
+	it("grows out of the floor as a whole and melts as one: never a wide, flat slab", function()
+		for i = 1, 12 do
+			local _, tall, wide = KitchenFxModel.shard(i, 12, LENGTH, WIDTH, 0.16, HOLD)
+			for _, since in { 0.03, 0.05, HOLD + 0.1, HOLD + 0.2 } do
+				local _, low, narrow = KitchenFxModel.shard(i, 12, LENGTH, WIDTH, since, HOLD)
+				if low > 0 and low < tall then
+					expect(narrow / wide).toBeCloseTo(low / tall, 1)
+				end
+			end
+		end
+	end)
+
 	it("isn't there before the blast, stands as long as feet are frozen, then sinks away", function()
 		for i = 1, 12 do
 			local _, before = KitchenFxModel.shard(i, 12, LENGTH, WIDTH, -0.01, HOLD)
@@ -121,31 +133,56 @@ describe("KitchenFxModel.melted", function()
 	end)
 end)
 
-describe("KitchenFxModel.cloud", function()
-	it("closes into one bank before the blast, with no gap to run through unwarned", function()
-		for _, touch in { true, false } do
-			local n = KitchenFxModel.counts(touch).Clouds
-			local edge = -math.huge
-			for i = 1, n do
-				local place, size = KitchenFxModel.cloud(i, n, WIDTH, 0.8, 20)
-				if i > 1 then
-					expect(place.X - size * KitchenFxModel.BANK / 2).toBeLessThan(edge)
-				end
-				edge = place.X + size * KitchenFxModel.BANK / 2
-			end
+describe("KitchenFxModel.tooth", function()
+	local n = KitchenFxModel.STRIPS
+
+	it("closes into one wall of ice across the zone, with no gap to run through unwarned", function()
+		local edge = -WIDTH / 2
+		for i = 1, n do
+			local foot, _, wide = KitchenFxModel.tooth(i, n, WIDTH, 0.8, 20)
+			local half = wide * math.sqrt(0.5) -- they stand corner to corner
+			expect(foot.X - half).toBeLessThan(edge + 0.3)
+			expect(math.abs(foot.X) + half).toBeLessThan(WIDTH / 2 + 0.01)
+			edge = foot.X + half
+		end
+		expect(edge).toBeGreaterThan(WIDTH / 2 - 0.3)
+	end)
+
+	it("stands behind the frost's white line, facing out, and grows on the way", function()
+		for i = 1, n do
+			local early, small = KitchenFxModel.tooth(i, n, WIDTH, 0.1, 6)
+			local late, big, wide = KitchenFxModel.tooth(i, n, WIDTH, 0.9, 20)
+			expect(big).toBeGreaterThan(small * 1.5)
+			expect(big).toBeLessThan(3.6) -- under the eyes of who runs from it
+			expect(-late.Z + wide * math.sqrt(0.5)).toBeLessThan(20 - 0.4)
+			expect(-late.Z).toBeGreaterThan(17)
+			expect(late.LookVector:Dot(-Vector3.zAxis)).toBeCloseTo(1)
+			expect(early.X).toBeCloseTo(late.X, 1)
 		end
 	end)
 
-	it("rolls along the frost's front, inside the zone, and grows on the way", function()
-		local n = KitchenFxModel.counts(false).Clouds
-		for i = 1, n do
-			local early, small = KitchenFxModel.cloud(i, n, WIDTH, 0.1, 5)
-			local late, big = KitchenFxModel.cloud(i, n, WIDTH, 0.9, 5)
-			expect(big).toBeGreaterThan(small)
-			expect(big).toBeLessThan(2.6) -- under the eyes of who runs from it
-			expect(math.abs(late.X) + big * KitchenFxModel.BANK / 2).toBeLessThan(WIDTH / 2 + 0.01)
-			expect(early.X).toBeCloseTo(late.X, 1)
+	it("is jagged: a tall one next to a short one", function()
+		for i = 2, n do
+			local _, before = KitchenFxModel.tooth(i - 1, n, WIDTH, 0.8, 20)
+			local _, this = KitchenFxModel.tooth(i, n, WIDTH, 0.8, 20)
+			expect(math.abs(this - before)).toBeGreaterThan(0.2)
 		end
+	end)
+end)
+
+describe("KitchenFxModel.chill", function()
+	it("creeps into the corners of your screen up to the blast, and never looks like being frozen", function()
+		local first, half, last =
+			KitchenFxModel.chill(0, -2.5), KitchenFxModel.chill(0.5, -1.25), KitchenFxModel.chill(1, -0.01)
+		expect(first).toBeGreaterThan(0.05)
+		expect(half).toBeGreaterThan(first)
+		expect(last).toBeGreaterThan(half)
+		expect(last).toBeLessThan(0.6)
+	end)
+
+	it("stays for the moment until the server's freeze is here, and melts if there is none", function()
+		expect(KitchenFxModel.chill(1, 0.05)).toBeGreaterThan(KitchenFxModel.chill(1, -0.01) * 0.8)
+		expect(KitchenFxModel.chill(1, 0.4)).toBe(0)
 	end)
 end)
 
@@ -281,7 +318,17 @@ describe("KitchenFxModel.counts", function()
 		local ice = 6 * KitchenFxModel.FEET_PARTS -- everyone in the match frozen at once
 		expect(phone.Shards * 2 + ice).toBeLessThan(31)
 		expect(phone.Clouds * 2).toBeLessThan(31)
+		expect(KitchenFxModel.STRIPS * 2).toBeLessThan(31) -- the wall of ice on the frost's front
 		expect(phone.Clouds * 2 + phone.Chunks + KitchenFxModel.TOAST_PARTS).toBeLessThan(31)
-		expect(phone.Shards * 2 + 2 * phone.Splinters).toBeLessThan(31) -- two of them break free
+		for bodies = 1, 6 do -- one blast lets everyone go in the same moment
+			expect(phone.Shards * 2 + bodies * KitchenFxModel.splinters(true, bodies)).toBeLessThan(31)
+		end
+	end)
+
+	it("breaks everyone's ice into something, and yours alone into the most", function()
+		for _, phone in { true, false } do
+			expect(KitchenFxModel.splinters(phone, 1)).toBe(KitchenFxModel.counts(phone).Splinters)
+			expect(KitchenFxModel.splinters(phone, 6)).toBeGreaterThan(0)
+		end
 	end)
 end)

@@ -52,6 +52,21 @@ describe("ScreenEdge", function()
 		end
 	end)
 
+	it("grows the same ice out of every corner, mirrored", function()
+		ScreenEdge.frost(parent, 1)
+		local inward: { [string]: string } = {}
+		for _, frame in frames("BonkFrostEdge") do
+			if frame:FindFirstChildOfClass("UIStroke") then
+				local from = (frame.Parent :: Frame).AnchorPoint
+				local x = (frame.Position.X.Scale - from.X) * (1 - 2 * from.X)
+				local y = (frame.Position.Y.Scale - from.Y) * (1 - 2 * from.Y)
+				local place = string.format("%.3f %.3f", x + 0, y + 0):gsub("-0%.000", "0.000")
+				expect(inward[frame.Name] or place).toBe(place)
+				inward[frame.Name] = place
+			end
+		end
+	end)
+
 	it("leaves the middle of the screen clear: a frozen player can still shoot", function()
 		ScreenEdge.frost(parent, 1)
 		for _, frame in frames("BonkFrostEdge") do

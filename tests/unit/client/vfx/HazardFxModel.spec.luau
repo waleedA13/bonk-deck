@@ -162,6 +162,16 @@ describe("HazardFxModel.shardOutline", function()
 		expect(away:Dot(dark.Position - shard.Position)).toBeGreaterThan(0.5)
 	end)
 
+	it("stays a rim on a shard that is flat still, not a dark sheet far bigger than it", function()
+		for _, tall in { 0.06, 0.1, 0.3, 0.8 } do
+			local size = Vector3.new(2.9, tall, 2.9)
+			local at = CFrame.new(0, tall / 2, 0)
+			local dark, bigger = HazardFxModel.shardOutline(at, size, Vector3.new(0, 5, 20))
+			expect(bigger.X).toBeLessThan(2.9 * 1.4)
+			expect((dark.Position - at.Position).Magnitude).toBeLessThan(HazardFxModel.SHARD_BEHIND + 0.3)
+		end
+	end)
+
 	it("is not drawn when the eye is on the shard, or the shard is gone", function()
 		local at = CFrame.new(1, 2, 3)
 		local _, near = HazardFxModel.shardOutline(at, SIZE, at.Position)

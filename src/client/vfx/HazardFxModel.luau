@@ -1,5 +1,6 @@
 --!strict
--- When and how big the shapes are that the effects of more than one map draw (#102): BackyardFx and KitchenFx.
+-- When and how big the shapes are that the effects of the maps draw (#102): BackyardFx and KitchenFx. The Kitchen has a
+-- `hoop` and a `ring` of its own, on the times that stand here.
 -- Pure. Spec: tests/unit/client/vfx/HazardFxModel.spec.luau
 
 local HazardFxModel = {}
@@ -32,7 +33,7 @@ function HazardFxModel.progress(from: number, at: number, now: number): number
 	return math.clamp((now - from) / (at - from), 0, 1)
 end
 
--- Hoop `i` of a throw (trampoline, toaster): studs over the pad, radius as a share of the pad's, studs tall (0: not
+-- Hoop `i` of a throw straight up (trampoline): studs over the pad, radius as a share of the pad's, studs tall (0: not
 -- there). Each shoots up as high as the throw goes, closing in on the way, and thins away at the top.
 function HazardFxModel.hoop(i: number, rise: number, since: number): (number, number, number)
 	local k = (since - (i - 1) * HazardFxModel.HOOP_GAP) / HazardFxModel.HOOP_SECONDS
@@ -94,7 +95,8 @@ function HazardFxModel.outline(cframe: CFrame, size: Vector3, eye: Vector3): (CF
 end
 
 -- The ink edge of a shard (a corner wedge, as wide as deep): the same shape with every face `EDGE` further out, pushed
--- away from `eye`, so only its rim shows. Size zero when the eye is almost on the shard.
+-- away from `eye`, so only its rim shows. Size zero when the eye is almost on the shard. A small or flat shard gets less
+-- of both, or its dark copy is far bigger than itself.
 function HazardFxModel.shardOutline(cframe: CFrame, size: Vector3, eye: Vector3): (CFrame, Vector3)
 	local away = cframe.Position - eye
 	local wide, tall = size.X, size.Y
@@ -104,8 +106,9 @@ function HazardFxModel.shardOutline(cframe: CFrame, size: Vector3, eye: Vector3)
 	-- `middle` is as far from all five faces, so growing the shape from there moves each face out as much.
 	local room = (wide + tall - math.sqrt(wide ^ 2 + tall ^ 2)) / 2
 	local middle = Vector3.new(wide / 2 - room, room - tall / 2, room - wide / 2)
-	local grow = 1 + HazardFxModel.EDGE / room
-	return cframe * CFrame.new(middle * (1 - grow)) + away.Unit * HazardFxModel.SHARD_BEHIND, size * grow
+	local share = math.min(1, room / 0.5)
+	local grow = 1 + HazardFxModel.EDGE * share / room
+	return cframe * CFrame.new(middle * (1 - grow)) + away.Unit * HazardFxModel.SHARD_BEHIND * share, size * grow
 end
 
 -- Volume of a piece heard `distance` studs away (the sounds are 2D): full close by, silent across the map.
