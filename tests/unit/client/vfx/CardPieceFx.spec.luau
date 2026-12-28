@@ -340,7 +340,7 @@ describe("CardPieceFx", function()
 	end)
 
 	it("keeps the sleeve as thick as the arm when a stray triangle makes the skin's part deeper", function()
-		models({ "WrapSleeveFull" })
+		models({ "WrapSleeve", "WrapSleeveFull" })
 		local model = body(Vector3.zero)
 		local arm = Instance.new("Part")
 		arm.Name, arm.Anchored, arm.Size, arm.CFrame =
