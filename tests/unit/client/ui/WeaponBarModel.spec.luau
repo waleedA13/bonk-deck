@@ -209,7 +209,7 @@ describe("WeaponBarModel on touch (#304)", function()
 	it("ends the reload box 8 px before the sniper's aim button, with any number of weapons (#347)", function()
 		for _, safeArea in { PHONE, A06, Vector2.new(667, 317), Vector2.new(748, 332), TABLET } do
 			local aim = TouchLayout.compute(safeArea, { left = 0, top = 0, right = 0, bottom = 0 }).Aim
-			local wide = ((WeaponBarModel :: any).RELOAD_LEFT + WeaponBarModel.RELOAD.X) * HudModel.scale(safeArea)
+			local wide = (WeaponBarModel.RELOAD_LEFT + WeaponBarModel.RELOAD.X) * HudModel.scale(safeArea)
 			local right = WeaponBarModel.TOUCH_LEFT * safeArea.X + wide
 			expect(aim.center.X - aim.size / 2 - right).toBeGreaterThanOrEqual(8)
 		end

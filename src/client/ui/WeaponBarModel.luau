@@ -22,8 +22,14 @@ WeaponBarModel.TOUCH_GAP = 11 -- 8 px or more on every phone: a UDim offset drop
 WeaponBarModel.BOTTOM = 2 -- design px under the slots
 WeaponBarModel.TOUCH_LEFT = 0.4 -- share of the screen where the slots start on touch: Roblox's thumbstick ends there
 WeaponBarModel.TOUCH_ROOM = 10 / HudModel.MIN_SCALE -- what a tap may miss a slot by on top: your raised card ends there
--- The reload box on touch (#347), right over the last slot: 105 x 48 px on a phone, room for two two-digit numbers.
+-- The reload box on touch (#347): 105 x 48 px on a phone, room for two two-digit numbers.
 WeaponBarModel.RELOAD = Vector2.new(140, 64)
+-- Design px from where the slots start to the box: it ends where two slots do. With three it stays there, or the
+-- sniper's aim button would lie on it on the smallest phone.
+WeaponBarModel.RELOAD_LEFT = WeaponBarModel.HELD_SLOT.X
+	+ WeaponBarModel.TOUCH_GAP
+	+ WeaponBarModel.SLOT.X
+	- WeaponBarModel.RELOAD.X
 -- Design px under it: the slots' tap areas and a gap.
 WeaponBarModel.RELOAD_UP =
 	math.ceil(WeaponBarModel.BOTTOM + WeaponBarModel.HELD_SLOT.Y + WeaponBarModel.TOUCH_ROOM + WeaponBarModel.TOUCH_GAP)
@@ -91,10 +97,9 @@ function WeaponBarModel.tapSize(held: boolean, small: boolean, input: Enum.Prefe
 	return slot + Vector2.new(0, WeaponBarModel.KEY_GAP + WeaponBarModel.KEY_TEXT)
 end
 
--- Px across where the reload box starts with two slots, `scale` being the HUD's. With three it starts further right.
+-- Px across where the reload box starts, `scale` being the HUD's.
 function WeaponBarModel.reloadLeft(safeWidth: number, scale: number): number
-	local slots = WeaponBarModel.HELD_SLOT.X + WeaponBarModel.TOUCH_GAP + WeaponBarModel.SLOT.X
-	return WeaponBarModel.TOUCH_LEFT * safeWidth + (slots - WeaponBarModel.RELOAD.X) * scale
+	return WeaponBarModel.TOUCH_LEFT * safeWidth + WeaponBarModel.RELOAD_LEFT * scale
 end
 
 -- Px across where your Butter Fingers icon starts on touch, left of that box.

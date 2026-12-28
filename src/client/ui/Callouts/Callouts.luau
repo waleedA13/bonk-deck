@@ -4,6 +4,7 @@
 -- waits: one pop-up at a time. Your own knockouts have their own pop-up and card (ui/Knockouts, #278).
 
 local GuiService = game:GetService("GuiService")
+local LocalizationService = game:GetService("LocalizationService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
@@ -29,6 +30,7 @@ Callouts.GLYPHS = table.freeze({
 } :: { [string]: string })
 
 local state = CalloutRules.new()
+local player: Instance = Players.LocalPlayer
 local showing: string? = nil -- the event that is up
 local hideTimer: thread? = nil
 local gui: ScreenGui? = nil
@@ -38,7 +40,7 @@ local caption: TextLabel? = nil
 local popScale: UIScale? = nil
 
 local function memeMode(): boolean
-	return Players.LocalPlayer:GetAttribute("SettingMemeMode") ~= 0
+	return player:GetAttribute("SettingMemeMode") ~= 0
 end
 
 local function buildGui(): (Frame, TextLabel, TextLabel)
@@ -95,7 +97,7 @@ local function buildGui(): (Frame, TextLabel, TextLabel)
 	local captionLabel = text("Caption", CalloutRules.TEXT[1])
 	Instance.new("UITextSizeConstraint").Parent = captionLabel
 	frame.Parent = screen
-	screen.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+	screen.Parent = player:WaitForChild("PlayerGui")
 	gui, sticker, icon, caption = screen, frame, iconLabel, captionLabel
 	return frame, iconLabel, captionLabel
 end
@@ -129,7 +131,9 @@ local function showCaption(event: string, text: string)
 	captionLabel.TextScaled = box ~= nil
 	local limit = captionLabel:FindFirstChildOfClass("UITextSizeConstraint") :: UITextSizeConstraint
 	limit.MaxTextSize = if box then CalloutRules.TEXT[1] else 100 -- 100 is Roblox's own: no limit on a PC
-	local width = if box then CalloutRules.captionWidth(text, CalloutRules.captionRoom(safe, box)) else 0
+	local width = if box
+		then CalloutRules.captionWidth(text, CalloutRules.captionRoom(safe, box), LocalizationService.RobloxLocaleId)
+		else 0
 	captionLabel.Size = UDim2.fromOffset(width, CalloutRules.CAPTION_HEIGHT)
 	frame.Visible = true
 	local scale = popScale :: UIScale
@@ -166,8 +170,9 @@ local function showNext()
 	showCaption(event, line.text)
 end
 
--- Built up front, empty, so the menu finds it to hide it (MenuController.showMatch).
-function Callouts.start()
+-- Built up front, empty, so the menu finds it to hide it (MenuController.showMatch). `standIn` is the spec's player.
+function Callouts.start(standIn: Instance?)
+	player = standIn or Players.LocalPlayer
 	buildGui()
 end
 

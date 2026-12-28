@@ -6,7 +6,7 @@ local Workspace = game:GetService("Workspace")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
-local ReloadBox = require(StarterPlayer.StarterPlayerScripts.Client.ui.ReloadBox) :: any
+local ReloadBox = require(StarterPlayer.StarterPlayerScripts.Client.ui.ReloadBox)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it

@@ -6,7 +6,7 @@ local TextService = game:GetService("TextService")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
-local CalloutRules = require(StarterPlayer.StarterPlayerScripts.Client.ui.Callouts.CalloutRules) :: any
+local CalloutRules = require(StarterPlayer.StarterPlayerScripts.Client.ui.Callouts.CalloutRules)
 local HudModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.HudModel)
 local KillFeedModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.KillFeed.KillFeedModel)
 local TouchLayout = require(StarterPlayer.StarterPlayerScripts.Client.Input.TouchLayout)

@@ -234,8 +234,8 @@ function WeaponBar.start()
 	pips.Position = UDim2.new(1, 8, 0.5, 0)
 	dodge.Position = UDim2.new(1, -pips.Size.X.Offset - 8, 0, -6)
 	local reload = ReloadBox.new(strip, player, actions.Reload)
-	reload.AnchorPoint = Vector2.new(1, 1)
-	reload.Position = UDim2.new(1, -6, 1, -WeaponBarModel.RELOAD_UP)
+	reload.AnchorPoint = Vector2.new(0, 1)
+	reload.Position = UDim2.new(0, 6 + WeaponBarModel.RELOAD_LEFT, 1, -WeaponBarModel.RELOAD_UP) -- the slots start at 6
 	local curseSpot = empty("CurseSpot", count) -- CurseFx hangs your own Butter Fingers icon here
 
 	-- The strip and the info block, around the slots however wide they are.

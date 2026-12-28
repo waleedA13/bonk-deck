@@ -7,7 +7,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local Ui = StarterPlayer.StarterPlayerScripts.Client.ui
 local CalloutRules = require(Ui.Callouts.CalloutRules) :: any
-local Callouts = require(Ui.Callouts.Callouts) :: any
+local Callouts = require(Ui.Callouts.Callouts)
 local KillFeed = require(Ui.KillFeed.KillFeed) :: any
 
 local describe = JestGlobals.describe

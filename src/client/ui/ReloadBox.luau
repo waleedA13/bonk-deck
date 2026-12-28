@@ -1,20 +1,23 @@
 --!strict
 -- The ammo count on touch (#347): a box over the weapon slots that reloads when you tap it. Always there, so nothing
 -- pops up in a fight. The look picked on 2026-12-26 (vault Design/Bonk Deck Tap to Reload, Plan):
---   Full       a faint box; a tap does nothing, and a finger there turns the camera
+--   Full       a faint box; a tap does nothing
 --   Missing    solid, with a magazine and a white edge, which always means "you can tap"
 --   Reloading  a ring fills until the server's reload ends, both numbers grey; a tap does nothing
--- From the Player attributes `Ammo`, `MagSize` and `ReloadEndsAt`. The tap presses the action it is given (#351's
--- Reload), through a binding that only a finger landing on it presses, never one that slides over.
+-- From the Player attributes `Ammo`, `MagSize` and `ReloadEndsAt`. The box never takes a finger from the camera: one
+-- that lands on it and slides turns it, as anywhere on the glass. One that lifts where it landed is a tap, which presses
+-- the action it is given (#351's Reload).
 -- WeaponBar places it. States and sizes: WeaponBarModel. Spec: tests/unit/client/ui/ReloadBox.spec.luau
 
 local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local TouchControls = require(script.Parent.Parent.Input.TouchControls)
 local ViewmodelMath = require(script.Parent.Parent.vfx.Viewmodel.ViewmodelMath)
 local UiKit = require(script.Parent.UiKit)
 local WeaponBarModel = require(script.Parent.WeaponBarModel)
@@ -31,6 +34,7 @@ local LEFT = 7 -- from the outline to the icon or the ring
 local RING, RING_THICK = 32, 5
 local PAIR_X = 85 -- from the outline to the middle of the two numbers
 local FAINT = 0.6 -- transparency of a full gun's box
+local SLIP = 10 -- screen px a tapping thumb may slip; further, it turned the camera
 local FADE_IN = TweenInfo.new(0.08)
 local FADE_OUT = TweenInfo.new(0.12)
 
@@ -43,6 +47,37 @@ function ReloadBox.sweep(level: number): ColorSequence
 		ColorSequenceKeypoint.new(at + 0.001, Colors.Ink),
 		ColorSequenceKeypoint.new(1, Colors.Ink),
 	})
+end
+
+-- Follows the finger that landed on the box: `tapped` when it lifts there, never once it slid, `sink` when the face
+-- goes down and comes up. Returns what to tell every touch to. Cancel forgets the finger, and a new one takes over, so a
+-- lift the game never heard of can't block the box.
+function ReloadBox.follow(
+	tapped: () -> (),
+	sink: (down: boolean) -> ()
+): (finger: any, at: Vector3, phase: Enum.UserInputState) -> ()
+	local thumb: any, from = nil, Vector3.zero
+	return function(finger, at, phase)
+		if phase == Enum.UserInputState.Begin then
+			thumb, from = finger, at
+			sink(true)
+			return
+		end
+		local slid = (at - from).Magnitude > SLIP
+		if phase == Enum.UserInputState.Cancel or finger == thumb and (slid or phase == Enum.UserInputState.End) then
+			thumb = nil
+			sink(false)
+			if phase == Enum.UserInputState.End and not slid then
+				tapped()
+			end
+		end
+	end
+end
+
+-- A whole press at once: the finger is already up.
+function ReloadBox.press(binding: InputBinding)
+	binding:Fire(true)
+	binding:Fire(false)
 end
 
 local function rounded(object: GuiObject, radius: UDim)
@@ -92,16 +127,14 @@ local function magazineIcon(parent: Instance): { Frame }
 end
 
 -- `player` holds the attributes, `action` is what a tap presses. The caller places the box. Destroying it ends it.
-function ReloadBox.new(parent: Instance, player: Instance, action: InputAction): TextButton
-	local box = Instance.new("TextButton")
+function ReloadBox.new(parent: Instance, player: Instance, action: InputAction): Frame
+	local box = Instance.new("Frame") -- not a button, which would take the finger from the camera
 	box.Name = "Reload"
 	box.Active = false
-	box.AutoButtonColor = false
 	box.BackgroundColor3 = Colors.Ink
 	box.BackgroundTransparency = FAINT
 	box.BorderSizePixel = 0
 	box.Size = UDim2.fromOffset(WeaponBarModel.RELOAD.X, WeaponBarModel.RELOAD.Y)
-	box.Text = ""
 	rounded(box, UDim.new(0, RADIUS))
 
 	local function inset(by: number): (UDim2, UDim2)
@@ -199,7 +232,6 @@ function ReloadBox.new(parent: Instance, player: Instance, action: InputAction):
 		if state == was then
 			return
 		end
-		box.Active = missing
 		ring.Visible = reloading
 		face.Position = UDim2.new() -- a finger may still be on it
 		fade(box, "BackgroundTransparency", state ~= "Full", FAINT)
@@ -214,17 +246,33 @@ function ReloadBox.new(parent: Instance, player: Instance, action: InputAction):
 
 	local tap = Instance.new("InputBinding")
 	tap.Name = "TouchReload"
-	tap.UIButton = box
+	tap.Type = Enum.InputBindingType.Scriptable
 	tap.Parent = action
+	local follow = ReloadBox.follow(function()
+		if state == "Missing" then
+			ReloadBox.press(tap)
+		end
+	end, function(down: boolean)
+		face.Position = UDim2.fromOffset(0, if down and state == "Missing" then LIP - 1 else 0)
+	end)
 	local connections = {
 		player:GetAttributeChangedSignal("Ammo"):Connect(draw),
 		player:GetAttributeChangedSignal("MagSize"):Connect(draw),
 		player:GetAttributeChangedSignal("ReloadEndsAt"):Connect(draw),
-		action.Pressed:Connect(function()
-			face.Position = UDim2.fromOffset(0, if state == "Missing" then LIP - 1 else 0)
+		box.InputBegan:Connect(function(input: InputObject)
+			if TouchControls.isPress(input.UserInputType, input.UserInputState) then
+				follow(input, input.Position, Enum.UserInputState.Begin)
+			end
 		end),
-		action.Released:Connect(function()
-			face.Position = UDim2.new()
+		UserInputService.TouchMoved:Connect(function(input: InputObject)
+			follow(input, input.Position, Enum.UserInputState.Change)
+		end),
+		UserInputService.TouchEnded:Connect(function(input: InputObject)
+			follow(input, input.Position, input.UserInputState)
+		end),
+		-- TouchEnded never comes for a finger that was down when the app went to the background.
+		UserInputService.WindowFocusReleased:Connect(function()
+			follow(nil, Vector3.zero, Enum.UserInputState.Cancel)
 		end),
 	}
 	box.Destroying:Connect(function()

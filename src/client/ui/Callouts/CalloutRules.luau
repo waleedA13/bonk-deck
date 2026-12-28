@@ -159,8 +159,11 @@ function CalloutRules.captionRoom(safe: Vector2, box: Rect): number
 end
 
 -- How wide they are there: one row, or two about as long as each other, or all of `room` when two don't hold them (they
--- are drawn smaller then).
-function CalloutRules.captionWidth(text: string, room: number): number
+-- are drawn smaller then). Also all of it for a player whose Roblox isn't in English: Roblox may show a longer translation.
+function CalloutRules.captionWidth(text: string, room: number, locale: string): number
+	if string.sub(locale, 1, 2) ~= "en" then
+		return room
+	end
 	local function measure(size: number, width: number): Vector2
 		return TextService:GetTextSize(text, size, Enum.Font.FredokaOne, Vector2.new(width, 1e4))
 	end
