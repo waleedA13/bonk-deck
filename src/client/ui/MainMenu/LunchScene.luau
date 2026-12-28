@@ -113,6 +113,7 @@ export type Button = {
 	extras: { Sprite },
 	label: TextLabel,
 	look: number, -- Capy's pose while it is hovered
+	icon: ImageLabel?, -- a tray's own picture
 }
 
 export type Scene = {
@@ -474,6 +475,7 @@ function LunchScene.tray(scene: Scene, parent: Instance, name: string, text: str
 		put(icon, space, face.at[1], face.at[2], face.at[3], face.at[4])
 	end
 	table.insert(scene.images, icon)
+	entry.icon = icon
 	entry.label.Text = text
 	entry.label.Parent = nil
 	entry.label.Parent = body -- over the art
@@ -564,6 +566,8 @@ local function stepButtons(scene: Scene, now: number, t: number)
 				)
 			end
 			draw(entry.extras[7], 0, top, math.min(k, 1), 5 * math.sin(u * 14))
+			local own = entry.icon :: ImageLabel
+			own.ImageTransparency = math.clamp(k, 0, 1) -- the tray's own pack is the one that jumped
 		end
 	end
 end
