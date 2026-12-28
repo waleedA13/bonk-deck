@@ -6,6 +6,7 @@ local Workspace = game:GetService("Workspace")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local CardPieceFx = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CardPieceFx)
+local Sfx = require(StarterPlayer.StarterPlayerScripts.Client.sfx.Sfx)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -80,6 +81,7 @@ describe("CardPieceFx", function()
 	end)
 
 	afterEach(function()
+		Sfx.stop() -- a hit is heard for real, and another spec would find this mixer
 		CardPieceFx.stop()
 		for _, instance in made do
 			instance:Destroy()
@@ -269,6 +271,29 @@ describe("CardPieceFx", function()
 		expect(#shown().Pop).toBe(3)
 		CardPieceFx.step(os.clock() + 2)
 		camera.CFrame = before
+	end)
+
+	it("is heard once as it lands, on your gun or on you, and never if it was taken away first", function()
+		local heard: { string }, play = {}, Sfx.play
+		Sfx.play = function(name: string): boolean
+			table.insert(heard, name)
+			return true
+		end
+		local now = os.clock()
+		CardPieceFx.hit("FF761C", 3, 0.5)
+		CardPieceFx.step(now + 0.4)
+		local early = #heard
+		CardPieceFx.step(now + 0.52)
+		CardPieceFx.step(now + 0.56)
+		CardPieceFx.hit("87CEFF", 5, 1, true)
+		CardPieceFx.step(now + 1.1)
+		CardPieceFx.hit("FF761C", 3, 2)
+		CardPieceFx.miss(now + 1.9)
+		CardPieceFx.step(now + 2.1)
+		CardPieceFx.step(now + 4)
+		Sfx.play = play
+		expect(early).toBe(0)
+		expect(heard).toEqual({ "CardSlam", "CardSlap" })
 	end)
 
 	it("draws nothing past the cull distance", function()
