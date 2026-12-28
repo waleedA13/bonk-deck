@@ -44,7 +44,7 @@ describe("PacksPhoneCard.new", function()
 	it("says the card's name, what it does and its rank", function()
 		local card = build("Epic", true)
 		expect(label(card, "Name").Text).toBe("Bubble Wrap Armor")
-		expect(label(card, "Effect").Text).toBe("+30 shield HP at round start")
+		expect(label(card, "Effect").Text).toBe("+30\u{A0}shield HP at round start")
 		expect(label(card, "Tier").Text).toBe("Goated")
 		local badge = card:FindFirstChild("Badge") :: ImageLabel
 		expect(badge.Image).toBe(PacksArt.Emblems)
@@ -64,6 +64,9 @@ describe("PacksPhoneCard.new", function()
 			expect(label(card, name).TextScaled).toBe(true)
 		end
 		expect(label(card, "Name").TextWrapped and label(card, "Effect").TextWrapped).toBe(true)
+		local paper = card:FindFirstChild("Paper") :: Frame
+		local seen = paper.Position.Y.Scale + paper.Size.Y.Scale - band.Position.Y.Scale - band.Size.Y.Scale
+		expect(seen * SMALLEST.Y >= 4 * UiStyle.MinText + 5).toBe(true) -- so four lines don't touch its edges
 	end)
 
 	it("fits every card's words at MinText on the smallest phone", function()
@@ -87,13 +90,13 @@ describe("PacksPhoneCard.new", function()
 		end
 	end)
 
-	it("never leaves a number on one line and its s on the next", function()
+	it("never leaves a number on one line and its word on the next", function()
 		local made = PacksPhoneCard.new("Face", Instance.new("Folder"), {
 			name = "Mewing Streak",
 			tier = "Epic",
-			effect = "+5% per 3 s without 4 shots/s, 12 s",
+			effect = "4 shots/s, 40% damage past 90 studs, 3 s",
 		}, true)
-		expect(label(made, "Effect").Text).toBe("+5% per 3\u{A0}s without 4 shots/s, 12\u{A0}s")
+		expect(label(made, "Effect").Text).toBe("4\u{A0}shots/s, 40% damage past 90\u{A0}studs, 3\u{A0}s")
 	end)
 
 	it("lights one dot per rank step, so a tier never relies on colour alone", function()
@@ -133,7 +136,7 @@ describe("PacksPhoneCard.new", function()
 			local picture = card:FindFirstChild("Picture") :: ImageLabel?
 			expect(card.BackgroundTransparency).toBe(0)
 			expect(picture == nil or picture.ImageTransparency == 1).toBe(true)
-			expect(label(card, "Effect").Text).toBe("+30 shield HP at round start")
+			expect(label(card, "Effect").Text).toBe("+30\u{A0}shield HP at round start")
 		end
 		local flat, purple = build("Epic", false), UiStyle.rarity("Epic").color
 		expect(flat.BackgroundColor3).toBe(purple)

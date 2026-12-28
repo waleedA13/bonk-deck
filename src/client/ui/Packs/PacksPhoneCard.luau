@@ -50,6 +50,22 @@ local function panel(name: string, parent: Instance, z: number, box: Box, color:
 	return frame
 end
 
+-- Round on a card of any shape. `at` is its middle and `width` its share of the card's width.
+local function dot(name: string, card: Frame, at: Vector2, width: number, color: Color3): Frame
+	local frame = Instance.new("Frame")
+	frame.Name = name
+	frame.AnchorPoint = Vector2.new(0.5, 0.5)
+	frame.BackgroundColor3 = color
+	frame.BorderSizePixel = 0
+	frame.Position = UDim2.fromScale(at.X, at.Y)
+	frame.Size = UDim2.fromScale(width, width)
+	frame.SizeConstraint = Enum.SizeConstraint.RelativeXX
+	frame.ZIndex = 3
+	round(frame, UDim.new(0.5, 0))
+	frame.Parent = card
+	return frame
+end
+
 local function picture(name: string, parent: Instance, z: number, box: Box, id: string): ImageLabel
 	local image = Instance.new("ImageLabel")
 	image.BackgroundTransparency = 1
@@ -92,9 +108,9 @@ function PacksPhoneCard.new(name: string, parent: Instance, info: UiKit.CardInfo
 	edge.Parent = card
 
 	local top = if rarity.tier == "Epic" then 0.072 else 0.046 -- its frame has a crown's points
-	local plate = panel("Plate", card, 1, { left = 0.058, top = top, right = 0.942, bottom = 0.853 }, rarity.color)
+	local plate = panel("Plate", card, 1, { left = 0.058, top = top, right = 0.942, bottom = 0.857 }, rarity.color)
 	local window =
-		panel("ArtWindow", card, 2, { left = 0.064, top = top + 0.007, right = 0.936, bottom = 0.46 }, Colors.Text)
+		panel("ArtWindow", card, 2, { left = 0.064, top = top + 0.007, right = 0.936, bottom = 0.44 }, Colors.Text)
 	local art = picture("Art", window, 2, { left = 0.02, top = 0, right = 0.98, bottom = 0.92 }, "")
 	art.ScaleType = Enum.ScaleType.Fit
 
@@ -140,13 +156,14 @@ function PacksPhoneCard.new(name: string, parent: Instance, info: UiKit.CardInfo
 		end)
 	end
 
-	panel("Paper", card, 2, { left = 0.064, top = 0.54, right = 0.936, bottom = 0.846 }, UiStyle.World.CreamFloor)
-	local effect = string.gsub(info.effect or "", "(%d) s%f[%A]", "%1\u{A0}s") -- "3 s" stays on one line
-	inked(words("Effect", card, 3, { left = 0.068, top = 0.575, right = 0.932, bottom = 0.843 }, 20, effect))
-	local band = picture("Band", card, 3, { left = 0, top = 0.408, right = 1, bottom = 0.582 }, "")
+	panel("Paper", card, 2, { left = 0.064, top = 0.54, right = 0.936, bottom = 0.85 }, UiStyle.World.CreamFloor)
+	local effect = string.gsub(info.effect or "", "(%d) (%a)", "%1\u{A0}%2") -- "3 s" stays on one line
+	inked(words("Effect", card, 3, { left = 0.068, top = 0.566, right = 0.932, bottom = 0.843 }, 20, effect))
+	local band = picture("Band", card, 3, { left = 0, top = 0.39, right = 1, bottom = 0.558 }, "")
 	DraftArt.set(band, "banner")
 	inked(words("Name", band, 1, { left = 0.05, top = 0.07, right = 0.95, bottom = 0.93 }, 22, info.name))
 
+	dot("Disc", card, Vector2.new(0.1575, 0.906), 0.175, Colors.Ink) -- so a grey cap stands out on a grey card
 	local badge = picture("Badge", card, 3, { left = 0.07, top = 0.85, right = 0.245, bottom = 0.96 }, PacksArt.Emblems)
 	badge.ScaleType = Enum.ScaleType.Fit
 	local cell = BADGE[rarity.tier]
@@ -159,25 +176,12 @@ function PacksPhoneCard.new(name: string, parent: Instance, info: UiKit.CardInfo
 	-- One lit dot per rank step, of three or as many as the rank has.
 	local dots = math.max(3, rarity.pips)
 	for i = 1, dots do
-		local x = 0.9 - (dots - i) * 0.062
-		local pip = panel(
-			`Pip{i}`,
-			card,
-			3,
-			{ left = x - 0.022, top = 0.905, right = x + 0.022, bottom = 0.905 },
-			if i <= rarity.pips then Colors.Text else Colors.Panel
-		)
-		pip.AnchorPoint = Vector2.new(0, 0.5)
-		pip.Size = UDim2.fromScale(0.044, 0.044)
-		pip.SizeConstraint = Enum.SizeConstraint.RelativeXX -- round on a card of any shape
+		local lit = if i <= rarity.pips then Colors.Text else Colors.Panel
+		local pip = dot(`Pip{i}`, card, Vector2.new(0.9 - (dots - i) * 0.062, 0.905), 0.044, lit)
 		local ring = Instance.new("UIStroke")
 		ring.Color = Colors.Ink
 		ring.Thickness = 1.5
 		ring.Parent = pip
-		local corner = pip:FindFirstChildOfClass("UICorner")
-		if corner then
-			corner.CornerRadius = UDim.new(0.5, 0)
-		end
 	end
 	return card
 end

@@ -817,7 +817,7 @@ function PacksScreen.layout(screen: Screen, size: Vector2, top: number)
 		screen.phone = scale < PHONE.scale and size.X >= PHONE.shape * size.Y
 		screen.top = (STAGE.Y - size.Y / scale) / 2
 		screen.card = CARD
-		screen.again.word.Size = UDim2.fromScale(0.72, if screen.phone then 0.7 else 0.5) -- there VEND over AGAIN
+		screen.again.word.Size = UDim2.fromScale(0.72, if screen.phone then 0.62 else 0.5) -- there VEND over AGAIN
 		if screen.phone then
 			layoutPhone(screen, size, scale)
 		end

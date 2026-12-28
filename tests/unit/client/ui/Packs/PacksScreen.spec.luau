@@ -118,6 +118,7 @@ describe("PacksScreen.layout", function()
 			local done, again = drawn(screen, screen.done.button, size), drawn(screen, screen.again.button, size)
 			local close = drawn(screen, screen.closeButton, size)
 			expect(again.top - done.bottom >= 8 and done.top - close.bottom >= 8).toBe(true) -- a column under X
+			expect(screen.again.word.Size.Y.Scale).toBe(0.62)
 			expect(screen.again.word.TextScaled).toBe(true) -- Roblox turns it off along with TextWrapped
 			for t = 0, 0.59, 0.01 do
 				local card = lastCard(screen, t, size)
