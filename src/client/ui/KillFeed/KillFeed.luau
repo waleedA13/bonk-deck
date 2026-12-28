@@ -206,7 +206,8 @@ function KillFeed.line(parent: Instance, line: KillFeedModel.Line, layout: KillF
 	return pill
 end
 
--- Draws `lines` into `list`; `before` is what the last call gave back.
+-- Draws `lines` into `list`; `before` is what the last call gave back. A line that is still there keeps its frame: a
+-- new gun picture takes two frames to show, so all of them blinked whenever a line came or went.
 function KillFeed.show(
 	list: Instance,
 	lines: { KillFeedModel.Line },
@@ -219,12 +220,14 @@ function KillFeed.show(
 		if i > layout.lines then
 			break -- no room for the older ones on this screen
 		end
-		local pill = KillFeed.line(list, line, layout, name)
+		local pill = before[line] or KillFeed.line(list, line, layout, name)
 		pill.LayoutOrder = i
 		drawn[line] = pill
 	end
-	for _, pill in before do
-		pill:Destroy()
+	for line, pill in before do
+		if not drawn[line] then
+			pill:Destroy()
+		end
 	end
 	return drawn
 end
