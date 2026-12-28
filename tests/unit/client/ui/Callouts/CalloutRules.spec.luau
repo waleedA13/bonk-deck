@@ -255,6 +255,14 @@ describe("CalloutRules.place on a phone (#347)", function()
 		end
 	end)
 
+	it("splits a long line in two about as long as each other, so no word stands alone", function()
+		local text = "Leader down! Clean-up on aisle one."
+		local width = CalloutRules.captionWidth(text, 260) -- about the Galaxy A06's
+		local whole = TextService:GetTextSize(text, CalloutRules.TEXT[2], Enum.Font.FredokaOne, Vector2.new(1e4, 1e4))
+		expect(width / whole.X).toBeGreaterThan(0.5)
+		expect(width / whole.X).toBeLessThan(0.7)
+	end)
+
 	it("lies over the feed and under the card pop, which takes that corner for its second", function()
 		expect(CalloutRules.PHONE_LAYER).toBeGreaterThan(4) -- KillFeed
 		expect(CalloutRules.PHONE_LAYER).toBeLessThan(10) -- Hud

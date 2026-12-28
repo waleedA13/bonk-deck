@@ -158,13 +158,19 @@ function CalloutRules.captionRoom(safe: Vector2, box: Rect): number
 	return math.floor(box.Width / HudModel.scale(safe) - around)
 end
 
--- How wide they are there: as their one row or two, or all of `room` when two don't hold them (they are drawn smaller
--- then).
+-- How wide they are there: one row, or two about as long as each other, or all of `room` when two don't hold them (they
+-- are drawn smaller then).
 function CalloutRules.captionWidth(text: string, room: number): number
-	for rows, size in CalloutRules.TEXT do
-		local bounds = TextService:GetTextSize(text, size, Enum.Font.FredokaOne, Vector2.new(room, 1e4))
-		if bounds.Y <= rows * size then
-			return math.min(math.ceil(bounds.X) + 4, room)
+	local function measure(size: number, width: number): Vector2
+		return TextService:GetTextSize(text, size, Enum.Font.FredokaOne, Vector2.new(width, 1e4))
+	end
+	local row = math.ceil(measure(CalloutRules.TEXT[1], 1e4).X) + 4
+	if row <= room then
+		return row
+	end
+	for width = row // 2, room, 4 do
+		if measure(CalloutRules.TEXT[2], width).Y <= 2 * CalloutRules.TEXT[2] then
+			return math.min(width + 4, room)
 		end
 	end
 	return room
