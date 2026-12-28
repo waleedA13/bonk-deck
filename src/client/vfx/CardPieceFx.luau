@@ -35,8 +35,8 @@ local CHEST = Vector3.new(0.68, 0.62, 0.48)
 -- depth says how thick the arm is; its width does not, as the arm leans that way inside its part.
 local ARM = Vector3.new(0.3, 0.31, 0.3)
 local ARM_DEEP, ARM_TALL = 0.54, 0.62
--- Elbow to wrist on every skin (0.352), with 5% to spare: one stray triangle makes the new Capy Bara-Ba's part 20% deeper
--- than the one before, his arm is as thick as ever
+-- Elbow to wrist on every skin (0.352), with 5% to spare: a stray triangle makes the new Capy Bara-Ba's part up to 20%
+-- deeper than ARM_DEEP (his old one: 4%), his arm is as thick as ever
 local ARM_JOINTS = 0.335
 
 type Moment = { cardId: string, from: number, own: boolean, root: BasePart, spot: CFrame, scale: number }
