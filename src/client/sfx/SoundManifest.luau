@@ -116,6 +116,7 @@ SoundManifest.Sounds = table.freeze({
 	GravityIsOptionalPlay = CardHitSounds.GravityIsOptionalPlay,
 	MainCharacterEnergyPlay = CardHitSounds.MainCharacterEnergyPlay,
 	SnackBreakPlay = CardHitSounds.SnackBreakPlay,
+	BouncyBulletsPlay = CardHitSounds.BouncyBulletsPlay,
 	UnderdogArcPlay = CardHitSounds.UnderdogArcPlay,
 	-- BONK! headshot (#115), over the weapon's own hit: a pan ring, a hollow bonk and a low thump at once. The bonk is
 	-- the loudest layer and sits where phone speakers can play it; the thump is for headphones.

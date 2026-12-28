@@ -1046,11 +1046,17 @@ end)
 
 -- Packs and card levels (#107) -------------------------------------------------------------------------------------
 
--- A schema 3 save with `packs` unopened packs and the pity count at `pity`, every starter card at `level`.
-local function packSave(packs: number, pity: number, level: number?): { [string]: any }
+-- A schema 3 save with `packs` unopened packs and the pity count at `pity`, every card in the game at `level`, so a pack
+-- holds only duplicates. `startersOnly`: just the starter cards, like a new player.
+local function packSave(packs: number, pity: number, level: number?, startersOnly: boolean?): { [string]: any }
 	local data = ProfileSchema.template() :: any
 	data.packs = packs
 	data.packPity = pity
+	if not startersOnly then
+		for _, card in Cards.all() do
+			data.ownedCards[card.id] = {}
+		end
+	end
 	for _, card in data.ownedCards do
 		card.level = level or 1
 		card.dupes = (level or 1) - 1
@@ -1076,7 +1082,7 @@ describe("DataService packs (#107)", function()
 	end)
 
 	it(
-		"opens one pack: rolls on the server, adds or levels the cards, counts toward the pity pack and saves",
+		"opens one pack: rolls on the server, levels the cards you own, counts toward the pity pack and saves",
 		function()
 			local s = setup()
 			local player = fakePlayer(1)
@@ -1094,7 +1100,7 @@ describe("DataService packs (#107)", function()
 			local after = dataOf(s, player)
 			for i, card in opened do
 				expect(card.cardId).toBe(expectedIds[i])
-				expect(card.new).toBe(false) -- every catalog card is a starter card today
+				expect(card.new).toBe(false)
 				expect(card.level).toBe(2)
 				expect(card.brainCells).toBe(0)
 				expect(after.ownedCards[card.cardId]).toEqual({ level = 2, dupes = 1 })
@@ -1130,6 +1136,31 @@ describe("DataService packs (#107)", function()
 		expect(dataOf(s, player).brainCells).toBe(total)
 		-- one analytics source for the pack, apart from match rewards
 		expect(s.earned).toEqual({ { player = player, amount = total, balance = total, source = "PackDuplicate" } })
+	end)
+
+	-- The pity pack always holds a card you don't own, so this never depends on the roll.
+	it("adds a card you don't own yet at level 1, with no Brain Cells for it", function()
+		local s = setup()
+		local player = fakePlayer(1)
+		s.saved.Player_1 = packSave(1, Config.Packs.PityEvery - 1, Config.Packs.MaxCardLevel, true)
+		s.service:playerAdded(player)
+		local owned = dataOf(s, player).ownedCards
+		local _, _, cards = s.service:openPack(player)
+		local opened = cards :: { Types.PackCard }
+		expect(owned[opened[1].cardId]).toBeNil()
+		local total = 0
+		for _, card in opened do
+			local new = owned[card.cardId] == nil
+			local cells = if new then 0 else Config.Packs.MaxLevelDupeBrainCells
+			expect(card.new).toBe(new)
+			expect(card.level).toBe(if new then 1 else Config.Packs.MaxCardLevel)
+			expect(card.brainCells).toBe(cells)
+			total += cells
+			if new then
+				expect(dataOf(s, player).ownedCards[card.cardId]).toEqual({ level = 1, dupes = 0 })
+			end
+		end
+		expect(dataOf(s, player).brainCells).toBe(total)
 	end)
 
 	it("refuses with NoPacks and changes and saves nothing when the player has no pack", function()
