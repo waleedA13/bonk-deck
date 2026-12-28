@@ -187,6 +187,27 @@ describe("KnockoutRules.knockout with a payload that isn't one", function()
 	end)
 end)
 
+describe("KnockoutRules.sting", function()
+	it("is one sound for a knockout from 2 in a row, a bigger one at 3 and at 5 (#315)", function()
+		local heard = {}
+		for streak = 2, 7 do
+			table.insert(heard, KnockoutRules.sting(streak) or "none")
+		end
+		expect(heard).toEqual({
+			"StreakSting",
+			"StreakSting3",
+			"StreakSting3",
+			"StreakSting5",
+			"StreakSting5",
+			"StreakSting5",
+		})
+	end)
+
+	it("is none for a knockout that isn't in a row", function()
+		expect(KnockoutRules.sting(nil)).toBeNil()
+	end)
+end)
+
 describe("KnockoutRules.words", function()
 	it("names each pop-up", function()
 		expect((KnockoutRules.words({ kind = "Bonk", who = { 1 } }))).toBe("BONKED!")

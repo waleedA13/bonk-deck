@@ -1,8 +1,8 @@
 --!strict
 -- The kill feed (#17), look approved by shakoifish-dotcom on 2026-12-13 (feed A): navy pills top-right, newest on
 -- top, "attacker [weapon] victim"; lines with the local player get a yellow outline. Rules in KillFeedModel (spec).
--- Touched only when a line comes or goes (a Knockout, or prune once a second) or the screen changes size, never per
--- frame.
+-- Touched only when a line comes or goes (a Knockout, or prune once a second), the screen changes size or a phone's
+-- knockout pop-up covers the older lines (Knockouts.onCover), never per frame.
 -- A gun is its real model (WeaponPicture), the launcher a picture (KillFeed.Images), anything else a badge of frames.
 
 local Players = game:GetService("Players")

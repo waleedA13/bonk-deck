@@ -315,6 +315,21 @@ describe("Knockouts.animate", function()
 		expect(digits.TextSize * grown.Scale).toBeCloseTo(tall, 0)
 	end)
 
+	it("lets a shrinking word's smallest size shrink with the slam, or the word loses its end (#315)", function()
+		local frame = Knockouts.draw(holder, { kind = "Streak", who = { -3 }, streak = 2 }, PLACE)
+		local words = frame:FindFirstChild("Words") :: Instance
+		local limit = words:FindFirstChildOfClass("UITextSizeConstraint") :: UITextSizeConstraint
+		local move = Knockouts.animate(frame, PLACE, centre, nil, 1.06)
+		local whole = frame:FindFirstChildOfClass("UIScale") :: UIScale
+		for _, t in { 0, 0.03, 0.15 } do
+			move(t, HOLD)
+			expect(whole.Scale).toBeLessThan(1)
+			expect(limit.MinTextSize).toBeLessThanOrEqual(UiStyle.MinText * whole.Scale)
+		end
+		move(0.5, HOLD)
+		expect(limit.MinTextSize).toBe(UiStyle.MinText) -- readable once it stands
+	end)
+
 	it("throws it off the left edge at the end", function()
 		local frame = Knockouts.draw(holder, { kind = "Card", who = { -3 }, weaponId = "StarterPistol" }, PC)
 		Knockouts.animate(frame, PC, centre)(HOLD + 0.22, HOLD)

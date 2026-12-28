@@ -12,6 +12,7 @@ local KnockoutRules = {}
 KnockoutRules.DOUBLE_WINDOW = 3 -- s between your two knockouts for a double
 KnockoutRules.CARD_SECONDS = 2.5 -- how long the card stays up
 KnockoutRules.POP_UP_SECONDS = 0.97 -- a pop-up's slam and hold, before it leaves
+KnockoutRules.STING_DELAY = 0.4 -- s from the bell of your knockout to a streak's sting, so the bell is heard first
 
 local WORDS = table.freeze({
 	Bonk = "BONKED!",
@@ -88,6 +89,14 @@ function KnockoutRules.knockout(state: State, payload: any, me: number, now: num
 		weaponId = payload.weaponId,
 		streak = streak,
 	}
+end
+
+-- The sound after the bell when your knockouts come in a row (#315): bigger at 3 and at 5.
+function KnockoutRules.sting(streak: number?): string?
+	if streak == nil then
+		return nil
+	end
+	return if streak >= 5 then "StreakSting5" elseif streak >= 3 then "StreakSting3" else "StreakSting"
 end
 
 -- The words on it, and the small line under them (a streak's; the number itself is on the burst, except a double's).
