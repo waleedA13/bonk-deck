@@ -46,7 +46,7 @@ MenuModel.MODES = table.freeze({
 		name = "PRACTICE RANGE",
 		detail = "SOLO · TRY YOUR AIM",
 		color = "Pink",
-		picture = "rbxassetid://0" :: string?, -- RANGE_PICTURE
+		picture = nil :: string?, -- drawn, not uploaded yet: until then the card shows its icon
 		enabled = true,
 		newUntil = "SeenWarmup",
 	}),

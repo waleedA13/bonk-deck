@@ -21,15 +21,15 @@ describe("MenuModel.MODES", function()
 		expect(first.detail).toBe(`{Config.Match.MaxPlayers} PLAYERS · FIRST TO {Config.Match.WinsNeeded}`)
 	end)
 
-	it("gives every mode a unique id, a name and a menu colour, and every open one a picture of its place", function()
+	it("gives every mode a unique id, a name and a menu colour, and only real pictures", function()
 		local seen = {}
 		for _, mode in MenuModel.MODES do
 			expect(seen[mode.id]).toBeNil()
 			seen[mode.id] = true
 			expect(#mode.name > 0).toBe(true)
 			expect(UiStyle.Menu.Paint[mode.color]).never.toBeNil()
-			if mode.enabled then
-				expect(string.match(mode.picture or "", "^rbxassetid://[1-9]%d+$")).never.toBeNil()
+			if mode.picture then -- a placeholder id would draw an empty card; none draws the mode's icon
+				expect(string.match(mode.picture, "^rbxassetid://[1-9]%d+$")).never.toBeNil()
 			end
 		end
 	end)

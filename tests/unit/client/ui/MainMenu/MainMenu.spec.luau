@@ -221,15 +221,20 @@ describe("MainMenu", function()
 		expect(menu.hint.Visible).toBe(true)
 	end)
 
-	it("shows each open mode's own place in its art window", function()
+	it("shows each open mode's own place in its art window, or its icon while there is no picture", function()
 		expect(#menu.cards).toBe(2)
 		for _, card in menu.cards do
 			local window = card.button:FindFirstChild("ArtWindow", true) :: Frame
-			local picture = window:FindFirstChild("Picture") :: ImageLabel
-			expect(picture.Image).toBe(card.mode.picture)
-			expect(picture.ScaleType).toBe(Enum.ScaleType.Crop)
+			local picture = window:FindFirstChild("Picture") :: ImageLabel?
+			if picture then
+				expect(picture.Image).toBe(card.mode.picture)
+				expect(picture.ScaleType).toBe(Enum.ScaleType.Crop)
+			else
+				expect(card.mode.picture).toBeNil()
+				expect((window:FindFirstChild("Icon") :: ImageLabel).Image).never.toBe("")
+			end
 		end
-		expect(menu.cards[1].mode.picture).never.toBe(menu.cards[2].mode.picture)
+		expect(menu.cards[1].mode.picture).never.toBeNil()
 	end)
 
 	it("starts a mode from its card and from the PLAY on it, with one tap", function()
