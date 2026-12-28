@@ -249,6 +249,18 @@ function ReloadBox.new(parent: Instance, player: Instance, action: InputAction):
 		end
 	end
 	local state: WeaponBarModel.ReloadState = "Full"
+	local tap = Instance.new("InputBinding")
+	tap.Name = "TouchReload"
+	tap.Type = Enum.InputBindingType.Scriptable
+	tap.Parent = action
+	local follow = ReloadBox.follow(function()
+		return state == "Missing"
+	end, function()
+		ReloadBox.press(tap)
+	end, function(down: boolean)
+		face.Position = UDim2.fromOffset(0, if down then LIP - 1 else 0)
+	end)
+
 	local function draw()
 		local ammo, magSize = player:GetAttribute("Ammo"), player:GetAttribute("MagSize")
 		local was = state
@@ -271,7 +283,7 @@ function ReloadBox.new(parent: Instance, player: Instance, action: InputAction):
 			return
 		end
 		ring.Visible = reloading
-		face.Position = UDim2.new() -- a finger may still be on it
+		follow(nil, Vector3.zero, Enum.UserInputState.Cancel) -- a finger still on it landed on another state
 		fade(box, "BackgroundTransparency", state ~= "Full", FAINT)
 		for _, frame in solid do
 			fade(frame, "BackgroundTransparency", state ~= "Full")
@@ -282,17 +294,6 @@ function ReloadBox.new(parent: Instance, player: Instance, action: InputAction):
 		fade(edge, "Transparency", missing)
 	end
 
-	local tap = Instance.new("InputBinding")
-	tap.Name = "TouchReload"
-	tap.Type = Enum.InputBindingType.Scriptable
-	tap.Parent = action
-	local follow = ReloadBox.follow(function()
-		return state == "Missing"
-	end, function()
-		ReloadBox.press(tap)
-	end, function(down: boolean)
-		face.Position = UDim2.fromOffset(0, if down then LIP - 1 else 0)
-	end)
 	local connections = {
 		player:GetAttributeChangedSignal("Ammo"):Connect(draw),
 		player:GetAttributeChangedSignal("MagSize"):Connect(draw),

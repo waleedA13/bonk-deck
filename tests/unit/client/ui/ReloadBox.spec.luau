@@ -110,7 +110,7 @@ describe("ReloadBox", function()
 			return count
 		end
 		gun(7, 12, 0)
-		expect(seen()).toBeGreaterThan(5)
+		expect(seen()).toBe(14) -- the ink lines too
 		gun(12, 12, 0)
 		expect(seen()).toBe(0)
 	end)
