@@ -64,7 +64,6 @@ local function buildGui(): (Frame, TextLabel, TextLabel)
 	stroke.Thickness = UiStyle.Outline.Ui
 	stroke.Parent = frame
 	local pad = Instance.new("UIPadding")
-	pad.PaddingLeft = UDim.new(0, CalloutRules.PADDING)
 	pad.Parent = frame
 	local layout = Instance.new("UIListLayout")
 	layout.FillDirection = Enum.FillDirection.Horizontal
@@ -93,7 +92,7 @@ local function buildGui(): (Frame, TextLabel, TextLabel)
 		return label
 	end
 	local iconLabel = text("Icon", 28)
-	local captionLabel = text("Caption", CalloutRules.TEXT)
+	local captionLabel = text("Caption", CalloutRules.TEXT[1])
 	Instance.new("UITextSizeConstraint").Parent = captionLabel
 	frame.Parent = screen
 	screen.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
@@ -120,6 +119,7 @@ local function showCaption(event: string, text: string)
 	frame.AnchorPoint = Vector2.new(if box then 1 else 0.5, 0)
 	frame.Position = if box then UDim2.fromOffset(box.Max.X, box.Min.Y) else UDim2.new(0.5, 0, 0, top)
 	local pad = frame:FindFirstChildOfClass("UIPadding") :: UIPadding
+	pad.PaddingLeft = UDim.new(0, if box then CalloutRules.PADDING else 10)
 	pad.PaddingRight = UDim.new(0, if box then CalloutRules.PADDING else 14)
 	-- In a phone's box the words wrap into two rows, and a longer translation gets smaller; elsewhere one row, as wide
 	-- as it is.
@@ -128,13 +128,9 @@ local function showCaption(event: string, text: string)
 	iconLabel.Size = UDim2.fromOffset(if box then CalloutRules.ICON else 0, 40)
 	captionLabel.TextScaled = box ~= nil
 	local limit = captionLabel:FindFirstChildOfClass("UITextSizeConstraint") :: UITextSizeConstraint
-	limit.MaxTextSize = if box then CalloutRules.TEXT else 100 -- 100 is Roblox's own: no limit on a PC
-	captionLabel.Size = if box
-		then UDim2.fromOffset(
-			CalloutRules.captionWidth(text, CalloutRules.captionRoom(safe, box)),
-			CalloutRules.STICKER_HEIGHT
-		)
-		else UDim2.fromOffset(0, 40)
+	limit.MaxTextSize = if box then CalloutRules.TEXT[1] else 100 -- 100 is Roblox's own: no limit on a PC
+	local width = if box then CalloutRules.captionWidth(text, CalloutRules.captionRoom(safe, box)) else 0
+	captionLabel.Size = UDim2.fromOffset(width, CalloutRules.CAPTION_HEIGHT)
 	frame.Visible = true
 	local scale = popScale :: UIScale
 	if GuiService.ReducedMotionEnabled then

@@ -227,6 +227,8 @@ describe("CalloutRules.place on a phone (#347)", function()
 		for _, phone in PHONES do
 			local box = place(phone)
 			local room = CalloutRules.captionRoom(phone.safe, box)
+			local height = CalloutRules.CAPTION_HEIGHT * HudModel.scale(phone.safe)
+			expect(height).toBeLessThan(box.Height) -- air to the sticker's edge
 			for event, lines in CalloutRules.LINES do
 				for _, line in lines do
 					local width = CalloutRules.captionWidth(line.text, room) * HudModel.scale(phone.safe)
@@ -236,9 +238,9 @@ describe("CalloutRules.place on a phone (#347)", function()
 						Enum.Font.FredokaOne,
 						Vector2.new(width, 1e4)
 					)
-					local fits = size.Y <= box.Height and size.X <= width
+					local fits = if size.Y <= height and size.X <= width then "fits" else `{size} in {width}`
 					expect(`{phone.name} {event} "{line.text}": {fits}`).toBe(
-						`{phone.name} {event} "{line.text}": true`
+						`{phone.name} {event} "{line.text}": fits`
 					)
 				end
 			end

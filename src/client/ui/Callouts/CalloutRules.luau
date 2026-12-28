@@ -13,11 +13,12 @@ local CalloutRules = {}
 CalloutRules.MIN_SECONDS = 1.8 -- how long the shortest line stays up
 CalloutRules.READ_SPEED = 14 -- characters a second; slower than subtitles (about 17), a fight is going on
 CalloutRules.STALE = 3 -- s a waiting callout may wait before it is dropped
-CalloutRules.STICKER_HEIGHT = 44 -- px at HUD scale 1: two rows of TEXT
-CalloutRules.TEXT = 22 -- text size at HUD scale 1
-CalloutRules.ICON = 30 -- px at HUD scale 1, the icon's width on a phone
+CalloutRules.STICKER_HEIGHT = 44 -- px at HUD scale 1
+CalloutRules.TEXT = table.freeze({ 22, 20 }) -- text size at HUD scale 1, in one row and in two (a phone)
+CalloutRules.CAPTION_HEIGHT = 40 -- px at HUD scale 1: two rows, with some air to the sticker's edge
+CalloutRules.ICON = 26 -- px at HUD scale 1, the icon's width on a phone
 CalloutRules.GAP = 8 -- px at HUD scale 1, between the icon and the words
-CalloutRules.PADDING = 10 -- px at HUD scale 1, at the sticker's ends on a phone
+CalloutRules.PADDING = 8 -- px at HUD scale 1, at the sticker's ends on a phone
 CalloutRules.CROSSHAIR_CLEAR = 34 -- px kept free around the crosshair for the hitmarker's pop
 CalloutRules.LAYER = 12 -- DisplayOrder: over the HUD (10) and the spectating bar (11), under the awards and the map vote (17, 18)
 CalloutRules.PHONE_LAYER = 5 -- with the kill feed (4): a card pop (10) lies over both for its second
@@ -157,10 +158,16 @@ function CalloutRules.captionRoom(safe: Vector2, box: Rect): number
 	return math.floor(box.Width / HudModel.scale(safe) - around)
 end
 
--- How wide they are there: like their two rows, or all of `room` when they need a third (they are drawn smaller then).
+-- How wide they are there: as their one row or two, or all of `room` when two don't hold them (they are drawn smaller
+-- then).
 function CalloutRules.captionWidth(text: string, room: number): number
-	local size = TextService:GetTextSize(text, CalloutRules.TEXT, Enum.Font.FredokaOne, Vector2.new(room, 1e4))
-	return if size.Y > CalloutRules.STICKER_HEIGHT then room else math.min(math.ceil(size.X) + 4, room)
+	for rows, size in CalloutRules.TEXT do
+		local bounds = TextService:GetTextSize(text, size, Enum.Font.FredokaOne, Vector2.new(room, 1e4))
+		if bounds.Y <= rows * size then
+			return math.min(math.ceil(bounds.X) + 4, room)
+		end
+	end
+	return room
 end
 
 -- How long a line stays up: long enough to read it.

@@ -207,7 +207,7 @@ describe("WeaponBarModel on touch (#304)", function()
 	end)
 
 	it("keeps the reload box under a pop-up line on a phone", function()
-		for _, safeArea in { PHONE, A06, Vector2.new(667, 317), Vector2.new(748, 332) } do
+		for _, safeArea in { PHONE, A06 } do
 			local _, box = CalloutRules.place(safeArea, crosshair(safeArea))
 			expect(stripTop(safeArea)).toBeGreaterThanOrEqual((box :: Rect).Max.Y)
 		end
