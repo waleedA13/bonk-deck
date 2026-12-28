@@ -21,6 +21,7 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local Fighters = require(script.Parent.Parent.Parent.Fighters)
 local UiKit = require(script.Parent.Parent.UiKit)
+local CalloutRules = require(script.Parent.Parent.Callouts.CalloutRules)
 local HudModel = require(script.Parent.Parent.HudModel)
 local CardIconsModel = require(script.Parent.CardIconsModel)
 local KillFeedModel = require(script.Parent.Parent.KillFeed.KillFeedModel)
@@ -461,7 +462,7 @@ local function updatePill(s: State, camera: Camera, dt: number)
 end
 
 -- What the Leader arrow must not sit under, in the arrow's layer: the HP bar, the owned cards, the round timer, the
--- kill feed and the buff icons by the bar. `origin`: that layer's place.
+-- kill feed, the pop-up words under it on a phone and the buff icons by the bar. `origin`: that layer's place.
 function CardIcons.hudBoxes(playerGui: Instance, origin: Vector2): { CardIconsModel.Rect }
 	local boxes = {}
 	local function add(piece: Instance?)
@@ -495,6 +496,10 @@ function CardIcons.hudBoxes(playerGui: Instance, origin: Vector2): { CardIconsMo
 				),
 			})
 		end
+	end
+	local words = playerGui:FindFirstChild("BonkCallouts")
+	if words and words:IsA("ScreenGui") and words.DisplayOrder == CalloutRules.PHONE_LAYER then
+		add(words:FindFirstChild("Sticker"))
 	end
 	for _, name in BuffRow.ORDER do
 		local chip = playerGui:FindFirstChild(name)

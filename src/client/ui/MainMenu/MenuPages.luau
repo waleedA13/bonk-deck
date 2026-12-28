@@ -67,7 +67,7 @@ end
 local function window(parts: Parts, parent: Instance): Frame
 	local art = Instance.new("Frame")
 	art.Name = "Art"
-	art.BackgroundColor3 = UiStyle.World.CreamFloor -- bare white looks unfinished beside the kit's cream
+	art.BackgroundColor3 = UiStyle.Menu.Panel
 	art.Position = UDim2.fromScale(0.08, 0.06)
 	art.Size = UDim2.fromScale(0.84, 0.88)
 	art.Active = false
@@ -417,7 +417,7 @@ function MenuPages.skins(
 	name.TextXAlignment = Enum.TextXAlignment.Left
 	local card = Instance.new("Frame")
 	card.Name = "Card"
-	card.BackgroundColor3 = Colors.Text
+	card.BackgroundColor3 = UiStyle.Menu.Paint.Blue.face -- a small tray: the portrait and the words lie in it
 	card.Position = UDim2.fromScale(0.678, 0.33)
 	card.Size = UDim2.fromScale(0.295, 0.39)
 	card.Active = false
@@ -436,8 +436,17 @@ function MenuPages.skins(
 	local wall = layer("Backdrop", band, ART.CardBackdrop, Colors.Text)
 	wall.ScaleType = Enum.ScaleType.Crop
 	local bust = viewport("Bust", band)
+	local plate = Instance.new("Frame")
+	plate.Name = "Plate"
+	plate.BackgroundColor3 = UiStyle.Menu.Panel
+	plate.Position = UDim2.fromScale(0.03, 0.6)
+	plate.Size = UDim2.fromScale(0.94, 0.35)
+	plate.Active = false
+	parts.corner(plate, UDim.new(0, 4))
+	parts.inkStroke(plate, UiStyle.Outline.Ui)
+	plate.Parent = card
 	local blurb = UiKit.label("Blurb", card, 44)
-	blurb.Position = UDim2.fromScale(0.06, 0.6)
+	blurb.Position = UDim2.fromScale(0.06, 0.605)
 	blurb.Size = UDim2.fromScale(0.88, 0.34)
 	blurb.TextWrapped = true
 	blurb.TextColor3 = Colors.Ink
@@ -476,7 +485,7 @@ function MenuPages.skins(
 		local model = find(skin.id)
 		models[i] = model
 		local open = model ~= nil
-		local color = if open then (UiStyle.World :: any)[skin.color] else Colors.Disabled
+		local color = if open then UiStyle.Menu.Paint[skin.color].face else Colors.Disabled
 		local column, row = (i - 1) % GRID_COLUMNS, (i - 1) // GRID_COLUMNS
 		local holder = tile(parts, skin.id, grid, (column + 0.5) / GRID_COLUMNS, 0.86 / GRID_COLUMNS, color)
 		holder.Position = UDim2.fromScale((column + 0.5) / GRID_COLUMNS, (row + 0.5) / rows)
@@ -530,7 +539,7 @@ function MenuPages.skins(
 		local skin, model = skins[index], models[index]
 		name.Text = skin.name
 		blurb.Text = skin.blurb
-		local tint = (UiStyle.World :: any)[skin.color]
+		local tint = UiStyle.Menu.Paint[skin.color].face
 		band.BackgroundColor3, wall.ImageColor3 = tint, tint
 		backdrop.BackgroundColor3, backWall.ImageColor3 = tint, tint
 		for _, image in burstFx do
@@ -542,7 +551,7 @@ function MenuPages.skins(
 			pose(bust, model, true)
 		end
 		pointer.Parent = tiles[index].holder
-		-- Gold PICK is one tap away; PICKED is yours already, so it is a flat white label with a tick, not a button.
+		-- Green PICK is one tap away; PICKED is yours already, so it is a flat white label with a tick, not a button.
 		local mine = index == chosen
 		if mine and GuiService.SelectedObject == pick.button then
 			GuiService.SelectedObject = tiles[index].button -- a gamepad can't stay on a button that just switched off
@@ -550,7 +559,11 @@ function MenuPages.skins(
 		UiKit.setEnabled(pick.button, not mine)
 		pick.holder.Visible = model ~= nil -- nothing to pick while the character is SOON
 		pick.button.Text = if mine then "PICKED" else "PICK"
-		pick.button.BackgroundColor3 = if mine then Colors.Text else Colors.Action
+		if mine then
+			pick.button.BackgroundColor3 = Colors.Text
+		else
+			UiKit.paint(pick.button, UiStyle.Menu.Paint.Green)
+		end
 		pick.button.TextColor3 = Colors.Ink
 		tick.Visible = mine
 		pick.button.UIPadding.PaddingLeft = UDim.new(if mine then 0.25 else 0, 0)
