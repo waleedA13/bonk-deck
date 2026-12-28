@@ -6,8 +6,8 @@
 -- started together (or `delay` s later). A `rare` sound (a weapon swap, a card play) may ship with one take.
 -- Spec: tests/unit/client/sfx/SoundManifest.spec.luau
 
-local AwardSounds = require(script.Parent.AwardSounds)
 local CardHitSounds = require(script.Parent.CardHitSounds)
+local AwardSounds = require(script.Parent.AwardSounds)
 
 local SoundManifest = {}
 
