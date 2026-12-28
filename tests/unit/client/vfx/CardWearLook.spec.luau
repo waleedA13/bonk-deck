@@ -345,20 +345,11 @@ describe("CardWearLook", function()
 		end
 	)
 
-	it("Bubble Wrap Armor: a hit pops its own bubbles flat and dark, and the others stay round", function()
+	it("Bubble Wrap Armor: a hit pops its own bubbles to flat scraps, and the others stay round", function()
 		local function flat(did: number, left: number, calm: boolean?): number
-			local found, tall = 0, one("BubbleWrapArmor", "WrapDome", { own = true, left = 6 }).sx
-			for _, piece in
-				CardWearLook.pieces(
-					"BubbleWrapArmor",
-					state({ own = true, did = did, left = left, by = 2, calm = calm })
-				)
-			do
-				if piece.name == "WrapDome" and piece.color == CardWearLook.POPPED then
-					expect(piece.sx / tall).toBeLessThan(0.25)
-					found += 1
-				end
-			end
+			local look = { own = true, did = did, left = left, by = 2, calm = calm }
+			local found = howMany("BubbleWrapArmor", "WrapSpent", look)
+			expect(howMany("BubbleWrapArmor", "WrapDome", look) + found).toBe(12)
 			return found
 		end
 		expect(flat(99, 6)).toBe(0)
@@ -373,7 +364,7 @@ describe("CardWearLook", function()
 		local function flat(left: number, did: number, by: number): number
 			local found = 0
 			for _, piece in CardWearLook.pieces("BubbleWrapArmor", state({ left = left, by = by, did = did })) do
-				found += if piece.name == "WrapStud" and piece.color == CardWearLook.POPPED then 1 else 0
+				found += if piece.name == "WrapSpent" then 1 else 0
 			end
 			return found
 		end
@@ -388,13 +379,13 @@ describe("CardWearLook", function()
 		end
 		local list = CardWearLook.pieces("BubbleWrapArmor", state({ left = 4, by = 1 }))
 		for i, piece in list do -- the back's bubble is its front one's twin
-			if piece.name == "WrapStud" and piece.az < 0 then
+			if piece.az < 0 then
 				local twin = list[i + 1]
 				expect(twin.az).toBeCloseTo(-piece.az)
 				for _, same in { "ax", "ay", "sx" } do
 					expect((twin :: any)[same]).toBe((piece :: any)[same])
 				end
-				expect(twin.color).toBe(piece.color)
+				expect(twin.name).toBe(piece.name)
 			end
 		end
 		expect(sleeve(3).sx).toBeLessThan(sleeve(6).sx)
@@ -417,17 +408,36 @@ describe("CardWearLook", function()
 		end
 		local side = one("BubbleWrapArmor", "WrapStud").ax -- the outer bubbles move out with the wider vest
 		expect(dome.ax / side).toBeCloseTo(over.sx / bare.sx)
-		local sleeve = one("BubbleWrapArmor", "WrapSleeve", { own = true, padded = true })
-		for frame = 0, 30 do -- also while a hit dents the padding, which makes it wider
-			local pad = one("ThiccSkin", "PadSleeve", { own = true, wrapped = true, did = frame / 60 })
-			expect(sleeve.sx * 0.313).toBeGreaterThan(pad.sx * 0.45) -- the wrap at its thinnest, the padding at its fattest
-		end
-		-- Squeezed, so both cards together are hardly thicker than the padding alone, and it bulges out at both ends
-		local alone, under =
-			one("ThiccSkin", "PadSleeve", { own = true }), one("ThiccSkin", "PadSleeve", { own = true, wrapped = true })
-		expect(sleeve.sx * 0.38).toBeLessThan(alone.sx * 0.5)
-		expect(under.sy * 0.31).toBeGreaterThan(sleeve.sy * 0.334)
 		expect(one("BubbleWrapArmor", "WrapSleeveFull", { padded = true }).sx).toBeCloseTo(1) -- theirs is on the upper arm
+	end)
+
+	it("both on your own arm: a pink cuff at the wrist, the bubbles below it, and the arm no wider", function()
+		local HALF = 0.31 -- the arm's length the models were made for
+		local alone, wrap = one("BubbleWrapArmor", "WrapSleeve", { own = true }), nil
+		wrap = one("BubbleWrapArmor", "WrapSleeve", { own = true, padded = true })
+		expect(wrap.sx).toBe(alone.sx)
+		expect(wrap.ay * HALF - wrap.sy * 0.334).toBeCloseTo(-0.334, 1) -- still from the elbow on
+		expect(howMany("ThiccSkin", "PadSleeve", { own = true, wrapped = true })).toBe(0)
+		expect(howMany("ThiccSkin", "PadCuff", { own = true, wrapped = true })).toBe(2)
+		expect(howMany("ThiccSkin", "PadCuff", { own = true })).toBe(0)
+		expect(howMany("ThiccSkin", "PadCuff", { wrapped = true })).toBe(0) -- others see the padding on the chest
+		local cuff = one("ThiccSkin", "PadCuff", { own = true, wrapped = true })
+		local low, top = cuff.ay * HALF - 0.085, wrap.ay * HALF + wrap.sy * 0.305
+		expect(top - low).toBeGreaterThan(0) -- no bare arm between them
+		expect(top - low).toBeLessThan(0.03) -- and the bubbles don't cover the pink
+		expect(cuff.ay * HALF + 0.085).toBeLessThan(0.33) -- clear of the hand
+	end)
+
+	it("turns the bubbles a little outwards, the same on both arms, so the gun hides none of a column", function()
+		local sum: { [string]: number } = { LeftForearm = 0, RightForearm = 0 }
+		for _, piece in CardWearLook.pieces("BubbleWrapArmor", state({ own = true })) do
+			if piece.name == "WrapDome" then
+				sum[piece.at] += (piece.yaw - 90) / 6
+			end
+		end
+		expect(sum.LeftForearm).toBeLessThan(-4)
+		expect(sum.LeftForearm).toBeGreaterThan(-12)
+		expect(sum.RightForearm).toBeCloseTo(-sum.LeftForearm)
 	end)
 
 	it(
@@ -444,7 +454,7 @@ describe("CardWearLook", function()
 		end
 	)
 
-	it("Bubble Wrap Armor: the bubbles sit close together and never into each other, also over the padding", function()
+	it("Bubble Wrap Armor: the bubbles sit close together and never into each other, also with the cuff", function()
 		local WIDE, TALL, ARM = 0.29, 0.195, Vector3.new(0.3, 0.31, 0.3) -- the model's, and the arm's it was made for
 		for _, padded in { false, true } do
 			local domes: { any } = {}
@@ -454,7 +464,8 @@ describe("CardWearLook", function()
 				end
 			end
 			local left, right, below = domes[1], domes[2], domes[3]
-			local across = (right.ax - left.ax) * ARM.X - left.sz * WIDE * math.cos(math.rad(left.yaw - 90))
+			local apart = Vector3.new(right.ax - left.ax, 0, right.az - left.az).Magnitude
+			local across = apart * ARM.X - left.sz * WIDE * math.cos(math.rad((right.yaw - left.yaw) / 2))
 			expect(across).toBeGreaterThan(0)
 			expect(across).toBeLessThan(0.06)
 			local down = (left.ay - below.ay) * ARM.Y - left.sy * TALL
@@ -468,12 +479,14 @@ describe("CardWearLook", function()
 
 	it("each of the two costs at most 1,900 triangles, on your own arms and on another player", function()
 		local cost = {
-			WrapSleeve = 336,
-			WrapDome = 100,
+			WrapSleeve = 408,
+			WrapDome = 88,
+			WrapSpent = 30,
 			WrapStud = 50,
 			WrapSleeveFull = 300,
 			BubbleVest = 688,
 			PadSleeve = 724,
+			PadCuff = 322,
 			PuffArm = 480,
 			PuffChest = 872,
 		}

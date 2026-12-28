@@ -6,7 +6,6 @@ local Workspace = game:GetService("Workspace")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local CardPieceFx = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CardPieceFx)
-local CardWearLook = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CardWearLook)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -295,7 +294,7 @@ describe("CardPieceFx", function()
 	end)
 
 	it("pops Bubble Wrap Armor's bubbles with the shield its player has left", function()
-		models({ "WrapSleeve", "BubbleVest", "WrapStud" })
+		models({ "WrapSleeve", "BubbleVest", "WrapStud", "WrapSpent" })
 		local model = body(Vector3.zero)
 		local torso = Instance.new("Part")
 		torso.Name = "UpperTorso"
@@ -311,11 +310,8 @@ describe("CardPieceFx", function()
 		model:SetAttribute("Shield", 15)
 		CardPieceFx.step(now + 0.1)
 		CardPieceFx.step(now + 0.4)
-		local flat = 0
-		for _, dome in shown().WrapStud do
-			flat += if dome.Color == Color3.fromHex(CardWearLook.POPPED) then 1 else 0
-		end
-		expect(flat).toBe(6) -- three in front, three on the back
+		expect(#shown().WrapStud).toBe(6)
+		expect(#shown().WrapSpent).toBe(6) -- three in front, three on the back
 	end)
 
 	it("keeps the vest's bubbles as wide as the chest asks, however deep the skin is", function()

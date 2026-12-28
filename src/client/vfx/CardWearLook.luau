@@ -35,8 +35,8 @@ export type State = {
 	gun: string?, -- the weapon id of the gun it sits on; nil counts as the starter pistol
 	left: number?, -- Bubble Wrap Armor: bubbles still full (nil: all), and how many the last hit popped
 	by: number?,
-	padded: boolean?, -- Thicc Skin's padding is on the same body, so the armors go over it
-	wrapped: boolean?, -- and Bubble Wrap Armor is, so your own padding is squeezed under it
+	padded: boolean?, -- Thicc Skin's padding is on the same body: the vest goes over it, your own wrap leaves it the wrist
+	wrapped: boolean?, -- and Bubble Wrap Armor is, so your own padding is one cuff there
 }
 
 -- Measured on the models, in the gun's own studs: the body's top and side near the grip, the highest place something can
@@ -253,20 +253,23 @@ end
 local DENT: Curve =
 	{ { 0, 1 }, { 0.03, 0.6 }, { 0.07, 0.52 }, { 0.15, 1.3 }, { 0.24, 0.84 }, { 0.34, 1.08 }, { 0.44, 1 } }
 
--- Under Bubble Wrap Armor your own padding is this narrow and this tall: it bulges out of the wrap's ends. On others the
--- chest is this deep, so a hit doesn't push it through the vest.
-local UNDER, BULGE, UNDER_VEST = 0.76, 1.2, 0.8
+-- Under the vest the others' chest is this deep, so a hit doesn't push it through
+local UNDER_VEST = 0.8
+-- Both armors on your own arm: the wrap keeps this much of it, from the elbow on. The padding is one roll with the plaster
+-- above that, here in half forearms, so you see both cards.
+local WRAP_KEEPS, CUFF = 0.74, 0.716
 local ARMS = { "LeftForearm", "RightForearm" }
 
 local function thiccSkin(list: { Piece }, s: State)
 	local deep = work(DENT, s)
 	if s.own then
 		local size = grown(s, SLIP)
-		local across = size * (1 + (1 - deep) * 0.16) * (if s.wrapped then UNDER else 1) -- less than on a body, see SLIP
+		local across = size * (1 + (1 - deep) * 0.16) -- less than on a body, see SLIP
 		for _, arm in ARMS do
-			local pad = put(list, "PadSleeve", arm, arm, size)
+			local pad = put(list, if s.wrapped then "PadCuff" else "PadSleeve", arm, arm, size)
 			pad.fit = true
-			pad.sx, pad.sy, pad.sz = across, size * deep * (if s.wrapped then BULGE else 1), across
+			pad.ay = if s.wrapped then CUFF else 0
+			pad.sx, pad.sy, pad.sz = across, size * deep, across
 		end
 		return
 	end
@@ -293,49 +296,56 @@ end
 -- Bubble Wrap Armor: a sleeve on each of your forearms, whose bubbles swell from the wrist down; a vest and two sleeves
 -- on everyone else. Each hit on the shield pops its own bubbles in that order.
 local BUBBLES = 6
-CardWearLook.POPPED = "51568E"
+CardWearLook.POPPED = "51568E" -- the others' sleeves with all their air out
 local SWELL: Curve = { { 0, 0 }, { 0.06, 1.3 }, { 0.12, 0.92 }, { 0.18, 1 } }
-local FLAT = 0.15 -- how high a popped bubble still stands
-local POP: Curve = { { 0, 1 }, { 0.033, 1.18 }, { 0.083, 0.1 }, { 0.15, FLAT } }
+local POP: Curve = { { 0, 1 }, { 0.033, 1.18 }, { 0.05, 0.5 } } -- its height, then it is a flat scrap
+local SCRAP: Curve = { { 0.05, 1.35 }, { 0.09, 0.9 }, { 0.15, 1 } } -- how wide that is
 local GIVE: Curve = { { 0, 1 }, { 0.05, 0.94 }, { 0.15, 1 } }
--- Over Thicc Skin's padding the vest is this much wider and deeper, measured so that none of the padding comes through,
--- and your sleeves this much thicker, also while a hit dents the padding and makes it wider
-local OVER_WIDE, OVER_DEEP, OVER_ARM = 1.35, 1.65, 1.28
+-- Over Thicc Skin's padding the vest is this much wider and deeper, measured so that none of the padding comes through
+local OVER_WIDE, OVER_DEEP = 1.35, 1.65
 -- On the sleeve: degrees round it from the side that faces you, and up it in half forearms, two on each of its three
 -- rings. Two rows of three would be cut by its edge: the arm is as wide as it is long.
 local ROUND = { { -25, 0.645 }, { 25, 0.645 }, { -25, 0 }, { 25, 0 }, { -25, -0.645 }, { 25, -0.645 } }
 local OUT = 1.15 -- its outside, in half forearms
+-- And all of them this far outwards: the gun covers the inner ones, and the edge of the view stretches the outer ones
+local OUTWARDS = 8
 -- On the vest, front and back alike, since others mostly see a player's back: right and up, in half chests
 local STUDS = { { -0.66, 0.16 }, { 0.66, -0.48 }, { 0, 0.16 }, { -0.66, -0.48 }, { 0.66, 0.16 }, { 0, -0.48 } }
 
--- How high bubble `i` stands, and whether it has popped.
+-- How high bubble `i` stands; once it has popped (true), how wide its scrap is.
 local function bubble(i: number, s: State): (number, boolean)
 	local popped = BUBBLES - (s.left or BUBBLES)
 	local full = since(SWELL, s, 0.04 * ((i - 1) // 2))
 	if i > popped then
 		return full * work(GIVE, s), false
-	elseif i > popped - (s.by or 1) then
-		return full * work(POP, s), s.calm or s.did >= 0.05
+	elseif i > popped - (s.by or 1) and not s.calm then
+		local fresh = s.did < 0.05
+		return full * work(if fresh then POP else SCRAP, s), not fresh
 	end
-	return full * FLAT, true
+	return full, true
 end
 
 -- Your own arms: the camera is close, so every bubble is a piece of its own.
 local function wrapSleeve(list: { Piece }, s: State, arm: string)
-	local size, thick = grown(s, SLIP), if s.padded then OVER_ARM else 1
+	local size, tall = grown(s, SLIP), if s.padded then WRAP_KEEPS else 1
+	local outwards = if arm == "LeftForearm" then -OUTWARDS else OUTWARDS
 	local sleeve = put(list, "WrapSleeve", arm, arm, size)
 	sleeve.fit = true
-	sleeve.sx, sleeve.sz = size * thick, size * thick
+	sleeve.sy, sleeve.ay = size * tall, tall - 1
 	for i, spot in ROUND do
 		local high, popped = bubble(i, s)
 		if high > 0.02 then
-			local dome, angle = put(list, "WrapDome", arm .. i, arm, size), math.rad(spot[1])
+			local turn = spot[1] + outwards
+			local dome, angle =
+				put(list, if popped then "WrapSpent" else "WrapDome", arm .. i, arm, size), math.rad(turn)
 			dome.fit = true
-			dome.sx, dome.sz = size * high, size * thick -- its height, and its width round the arm
-			dome.yaw = 90 + spot[1] -- the model's round side is its -X
-			dome.ax, dome.az = OUT * size * thick * math.sin(angle), OUT * size * thick * math.cos(angle)
-			dome.ay = spot[2] * size
-			dome.color = if popped then CardWearLook.POPPED else nil
+			dome.sx, dome.sy = size * (if popped then 1 else high), size * tall
+			if popped then
+				dome.sy, dome.sz = dome.sy * high, size * high
+			end
+			dome.yaw = 90 + turn -- the model's round side is its -X
+			dome.ax, dome.az = OUT * size * math.sin(angle), OUT * size * math.cos(angle)
+			dome.ay = spot[2] * size * tall + tall - 1
 		end
 	end
 end
@@ -358,12 +368,14 @@ local function bubbleWrap(list: { Piece }, s: State)
 		local high, popped = bubble(i, s)
 		if high > 0.02 then
 			for side = -1, 1, 2 do
-				local stud = put(list, "WrapStud", `stud{i * side}`, "Chest", 1.5)
+				local stud = put(list, if popped then "WrapSpent" else "WrapStud", `stud{i * side}`, "Chest", 1.5)
 				stud.ax, stud.ay = spot[1] * (if s.padded then OVER_WIDE else 1), spot[2]
 				stud.az = 1.13 * side * (if s.padded then OVER_DEEP else 1)
 				stud.yaw = 90 * side
 				stud.sx, stud.sy, stud.fit = 1.5 * high, 1.75, true
-				stud.color = if popped then CardWearLook.POPPED else nil
+				if popped then
+					stud.sx, stud.sy, stud.sz = 1.5, 1.75 * high, 1.5 * high
+				end
 			end
 		end
 	end
