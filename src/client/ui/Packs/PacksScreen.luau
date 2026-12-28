@@ -163,9 +163,7 @@ export type Screen = {
 	lift: number, -- how far the summary's cards rise, so bigger buttons and stickers fit under them
 	done: Plate,
 	again: Plate,
-	menuBadge: Frame?,
-	menuCount: TextLabel?,
-	menuButton: TextButton?,
+	from: GuiButton?, -- what opened it: a gamepad goes back there
 	rename: () -> (),
 	packs: number?,
 	phase: Phase,
@@ -691,9 +689,7 @@ function PacksScreen.new(
 		lift = 0,
 		done = done,
 		again = again,
-		menuBadge = nil,
-		menuCount = nil,
-		menuButton = nil,
+		from = nil,
 		packs = nil,
 		phase = "Idle",
 		startedAt = 0,
@@ -1227,11 +1223,6 @@ function PacksScreen.setPacks(screen: Screen, packs: number?)
 	screen.count.Text = if packs then `x{math.min(packs, 99)}` else ""
 	screen.vend.cell = if packs and packs > 0 then GOLD else NAVY -- gold only when there is something to open
 	sink(screen.vend, false)
-	local badge, count = screen.menuBadge, screen.menuCount
-	if badge and count then
-		badge.Visible = packs ~= nil and packs > 0
-		count.Text = tostring(math.min(packs or 0, 99))
-	end
 end
 
 function PacksScreen.setReducedMotion(screen: Screen, reduced: boolean)
@@ -1302,7 +1293,8 @@ function PacksScreen.hide(screen: Screen)
 	if selected and selected:IsDescendantOf(screen.gui) then
 		GuiService.SelectedObject = nil
 	end
-	local back = screen.menuButton
+	local back = screen.from
+	screen.from = nil
 	if back then
 		focus(screen, back)
 	end
@@ -1414,31 +1406,6 @@ function PacksScreen.finish(screen: Screen)
 		screen.phase = "Closing"
 		screen.startedAt = os.clock() - clock.summary - SUMMARY_HOLD
 	end
-end
-
---------------------------------------------------------------------------------------------------------------
--- Menu entry
-
--- The menu's PACKS button with the unopened count on a badge; the caller places and sizes it.
-function PacksScreen.menuButton(screen: Screen, parent: Instance): TextButton
-	local button = UiKit.button("Packs", parent, PacksModel.WORDS.topper, "Secondary", function()
-		PacksScreen.show(screen)
-	end)
-	-- The word keeps clear of the picture and the badge, which stand mostly outside: on a phone the button is 63 px wide.
-	local padding = assert(button:FindFirstChildOfClass("UIPadding"), "UiKit.button builds UIPadding")
-	padding.PaddingLeft, padding.PaddingRight = UDim.new(0, 21), UDim.new(0, 4)
-	local icon = emblem("Icon", button, PACK_ICON, 3)
-	icon.Position = UDim2.new(0, -29, 0.45, 0)
-	icon.Size = UDim2.fromOffset(84, 84)
-	local face, holder = UiKit.sticker("Badge", button, Colors.Danger, UDim.new(0.5, 0))
-	holder.AnchorPoint = Vector2.new(0.5, 0.5)
-	holder.Position = UDim2.new(1, 10, 0, 0)
-	holder.Size = UDim2.fromOffset(34, 34)
-	local number = UiKit.number("Count", face, 20)
-	number.Size = UDim2.fromScale(1, 1)
-	screen.menuBadge, screen.menuCount, screen.menuButton = holder, number, button
-	PacksScreen.setPacks(screen, screen.packs)
-	return button
 end
 
 return PacksScreen
