@@ -32,10 +32,13 @@ CombatFx.VIEW_MAX = 0.14 -- of the view's height: the widest a wall puff or a hi
 local WALL_SIZE = 2 -- the wall puff's picture at its biggest; the cloud fills nine tenths of it
 local SPLAT_SIZE = 2 -- the same for a hit's splat, whose spikes fill nine tenths of it
 local HEAVY = 1.3 -- times as big: the splat of a heavy hit
+local MUZZLE_SIZE = 0.64 -- a shot's splat at its biggest
+local OWN_VIEW = 0.2 -- of the view's height: your own shot's splat. A quarter reaches the crosshair from the noodle's muzzle.
 CombatFx.GUN_SIDE = Vector3.new(0.9, -0.7, 0) -- studs right and down from the crosshair, in camera space
 -- With the held weapon showing (#82) your puff goes on the line from the camera through its muzzle, so it sits on the
--- muzzle on screen at the size it was made for; the 2x last noodle's puff comes closer, so it reads bigger.
+-- muzzle on screen; the 2x last noodle's puff comes closer and is drawn a bit bigger.
 CombatFx.BOOSTED_DISTANCE = 2.2 -- studs
+local BOOSTED = 1.15 -- times as big
 
 -- How far a headshot's longest spark gets from the top of the head (spec): HeadshotFx.sparkScale fits it to the screen.
 CombatFx.SPARK_REACH = 2.87 -- studs
@@ -230,7 +233,7 @@ local Recipes: { [string]: Recipe } = {
 		life = 0.3,
 		pool = 6,
 		bursts = {
-			splat(0.08, 0.36, 0.42), -- your own is 3 studs from your eyes: a fifth of the view, more reaches the crosshair
+			splat(0.08, 0.54, MUZZLE_SIZE), -- your own is drawn smaller (OWN_VIEW)
 			{
 				name = "Puff",
 				count = 5,
@@ -534,6 +537,7 @@ local function play(
 				local speed: NumberRange = burst.props.Speed
 				emitter.Size = scaled(burst.props.Size, scale)
 				emitter.Speed = NumberRange.new(speed.Min * scale, speed.Max * scale)
+				emitter.Acceleration = (burst.props.Acceleration or Vector3.zero) * scale
 			end
 			emitter:Emit(VfxBudget.count(burst.count, detail))
 		end
@@ -562,13 +566,17 @@ function CombatFx.hitImportant(payload: any, localUserId: number): boolean
 	return payload.attacker == localUserId or payload.victim == localUserId
 end
 
+-- How high the camera's view is at `position`, in studs.
+local function viewHeight(position: Vector3, cameraPosition: Vector3, fov: number): number
+	return 2 * (position - cameraPosition).Magnitude * math.tan(math.rad(fov / 2))
+end
+
 -- How many times its size to draw a particle of `size` (half its width, in studs), so close by it stays inside VIEW_MAX.
 local function fitted(position: Vector3, cameraPosition: Vector3?, fov: number?, size: number): number
 	if cameraPosition == nil then
 		return 1
 	end
-	local view = 2 * (position - cameraPosition).Magnitude * math.tan(math.rad((fov or 70) / 2)) -- studs high
-	return math.min(1, CombatFx.VIEW_MAX * view / (2 * size))
+	return math.min(1, CombatFx.VIEW_MAX * viewHeight(position, cameraPosition, fov or 70) / (2 * size))
 end
 
 local function tooClose(position: Vector3, cameraPosition: Vector3?): boolean
@@ -676,14 +684,19 @@ function CombatFx.playShot(
 	local direction: Vector3 = payload.direction.Unit
 	local origin: Vector3 = payload.origin
 	local towardMuzzle = if mine and cameraPosition and muzzle then muzzle - cameraPosition else nil
+	local scale = 1
 	if cameraPosition and towardMuzzle and towardMuzzle.Magnitude > 1e-3 then
 		local distance = if boosted then CombatFx.BOOSTED_DISTANCE else CombatFx.MIN_CAMERA_DISTANCE
 		origin = cameraPosition + towardMuzzle.Unit * distance
 	elseif mine and cameraPosition and tooClose(origin, cameraPosition) then
 		origin = CombatFx.gunSpot(cameraPosition, direction)
 	end
-	local zoom = math.tan(math.rad((fov or 70) / 2)) / math.tan(math.rad(35)) -- the sizes are made for a view of 70
-	return play("Muzzle", CFrame.lookAt(origin, origin + direction), mine, cameraPosition, nil, math.min(1, zoom))
+	if mine and cameraPosition and (origin - cameraPosition).Magnitude < CombatFx.MIN_CAMERA_DISTANCE + 0.01 then
+		-- never wider than at 70: a wider view brings the muzzle nearer to the crosshair, too
+		local view = viewHeight(origin, cameraPosition, math.min(fov or 70, 70))
+		scale = OWN_VIEW * view / (2 * MUZZLE_SIZE) * (if boosted then BOOSTED else 1)
+	end
+	return play("Muzzle", CFrame.lookAt(origin, origin + direction), mine, cameraPosition, nil, scale)
 end
 
 -- The rig the last `name` effect used (specs and the Studio preview).
