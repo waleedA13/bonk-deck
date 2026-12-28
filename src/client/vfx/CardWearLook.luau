@@ -307,8 +307,10 @@ local OVER_WIDE, OVER_DEEP = 1.35, 1.65
 -- rings. Two rows of three would be cut by its edge: the arm is as wide as it is long.
 local ROUND = { { -25, 0.645 }, { 25, 0.645 }, { -25, 0 }, { 25, 0 }, { -25, -0.645 }, { 25, -0.645 } }
 local OUT = 1.15 -- its outside, in half forearms
--- And all of them this far outwards: the gun covers the inner ones, and the edge of the view stretches the outer ones
+-- And all of them this far outwards, since the edge of the view stretches the outer ones. The left arm turns further as
+-- it goes back under the gun (ViewmodelCard.ONTO), which would hide its sixth bubble.
 local OUTWARDS = 8
+local UNDER_GUN: Curve = { { 0.19, OUTWARDS }, { 0.31, 18 } }
 -- On the vest, front and back alike, since others mostly see a player's back: right and up, in half chests
 local STUDS = { { -0.66, 0.16 }, { 0.66, -0.48 }, { 0, 0.16 }, { -0.66, -0.48 }, { 0.66, 0.16 }, { 0, -0.48 } }
 
@@ -328,7 +330,7 @@ end
 -- Your own arms: the camera is close, so every bubble is a piece of its own.
 local function wrapSleeve(list: { Piece }, s: State, arm: string)
 	local size, tall = grown(s, SLIP), if s.padded then WRAP_KEEPS else 1
-	local outwards = if arm == "LeftForearm" then -OUTWARDS else OUTWARDS
+	local outwards = if arm == "LeftForearm" then -since(UNDER_GUN, s) else OUTWARDS
 	local sleeve = put(list, "WrapSleeve", arm, arm, size)
 	sleeve.fit = true
 	sleeve.sy, sleeve.ay = size * tall, tall - 1

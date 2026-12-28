@@ -5,6 +5,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local CardWearLook = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CardWearLook)
+local ViewmodelCard = require(StarterPlayer.StarterPlayerScripts.Client.vfx.Viewmodel.ViewmodelCard)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -428,16 +429,24 @@ describe("CardWearLook", function()
 		expect(cuff.ay * HALF + 0.085).toBeLessThan(0.33) -- clear of the hand
 	end)
 
-	it("turns the bubbles a little outwards, the same on both arms, so the gun hides none of a column", function()
-		local sum: { [string]: number } = { LeftForearm = 0, RightForearm = 0 }
-		for _, piece in CardWearLook.pieces("BubbleWrapArmor", state({ own = true })) do
-			if piece.name == "WrapDome" then
-				sum[piece.at] += (piece.yaw - 90) / 6
+	it("turns your bubbles outwards, further on the arm under the gun, which would hide one", function()
+		local function turned(more: { [string]: any }): (number, number)
+			local sum: { [string]: number } = { LeftForearm = 0, RightForearm = 0 }
+			for _, piece in CardWearLook.pieces("BubbleWrapArmor", state(more)) do
+				if piece.name == "WrapDome" then
+					sum[piece.at] += (piece.yaw - 90) / 6
+				end
 			end
+			return sum.LeftForearm, sum.RightForearm
 		end
-		expect(sum.LeftForearm).toBeLessThan(-4)
-		expect(sum.LeftForearm).toBeGreaterThan(-12)
-		expect(sum.RightForearm).toBeCloseTo(-sum.LeftForearm)
+		local shown = ViewmodelCard.ONTO.leaves - ViewmodelCard.ONTO.grows -- while the arm is up
+		local left, right = turned({ own = true, t = shown })
+		expect(left).toBeCloseTo(-8)
+		expect(right).toBeCloseTo(8)
+		left, right = turned({ own = true, t = shown + 0.12 }) -- back under the gun
+		expect(left).toBeCloseTo(-18)
+		expect(right).toBeCloseTo(8)
+		expect((turned({ own = true, t = 0, calm = true }))).toBeCloseTo(-18) -- Reduce Motion: never turns
 	end)
 
 	it(
