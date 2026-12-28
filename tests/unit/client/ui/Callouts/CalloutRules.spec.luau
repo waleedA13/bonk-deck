@@ -6,7 +6,7 @@ local TextService = game:GetService("TextService")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
-local CalloutRules = require(StarterPlayer.StarterPlayerScripts.Client.ui.Callouts.CalloutRules)
+local CalloutRules = require(StarterPlayer.StarterPlayerScripts.Client.ui.Callouts.CalloutRules) :: any
 local HudModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.HudModel)
 local KillFeedModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.KillFeed.KillFeedModel)
 local TouchLayout = require(StarterPlayer.StarterPlayerScripts.Client.Input.TouchLayout)
@@ -231,7 +231,7 @@ describe("CalloutRules.place on a phone (#347)", function()
 			expect(height).toBeLessThan(box.Height) -- air to the sticker's edge
 			for event, lines in CalloutRules.LINES do
 				for _, line in lines do
-					local width = CalloutRules.captionWidth(line.text, room) * HudModel.scale(phone.safe)
+					local width = CalloutRules.captionWidth(line.text, room, "en-us") * HudModel.scale(phone.safe)
 					local size = TextService:GetTextSize(
 						line.text,
 						UiStyle.MinText,
@@ -250,17 +250,21 @@ describe("CalloutRules.place on a phone (#347)", function()
 	it("is as narrow as its words, never wider than the feed's lines", function()
 		for _, phone in PHONES do
 			local room = CalloutRules.captionRoom(phone.safe, (place(phone)))
-			expect(CalloutRules.captionWidth("Trays up. Bonk!", room)).toBeLessThan(room)
-			expect(CalloutRules.captionWidth(string.rep("Leader down! ", 9), room)).toBe(room)
+			expect(CalloutRules.captionWidth("Trays up. Bonk!", room, "en-us")).toBeLessThan(room)
+			expect(CalloutRules.captionWidth(string.rep("Leader down! ", 9), room, "en-us")).toBe(room)
 		end
 	end)
 
 	it("splits a long line in two about as long as each other, so no word stands alone", function()
 		local text = "Leader down! Clean-up on aisle one."
-		local width = CalloutRules.captionWidth(text, 260) -- about the Galaxy A06's
+		local width = CalloutRules.captionWidth(text, 260, "en-us") -- about the Galaxy A06's
 		local whole = TextService:GetTextSize(text, CalloutRules.TEXT[2], Enum.Font.FredokaOne, Vector2.new(1e4, 1e4))
 		expect(width / whole.X).toBeGreaterThan(0.5)
 		expect(width / whole.X).toBeLessThan(0.7)
+	end)
+
+	it("gives a translation all the room, since only the English line can be measured", function()
+		expect(CalloutRules.captionWidth("Trays up. Bonk!", 260, "pt-br")).toBe(260)
 	end)
 
 	it("lies over the feed and under the card pop, which takes that corner for its second", function()

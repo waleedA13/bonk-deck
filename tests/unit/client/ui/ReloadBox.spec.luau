@@ -1,12 +1,12 @@
 --!strict
--- The phone's reload box (#347): what it shows in each state, when it takes a tap, and that its ring follows the server.
+-- The phone's reload box (#347): what it shows in each state, what counts as a tap, and that its ring follows the server.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
-local ReloadBox = require(StarterPlayer.StarterPlayerScripts.Client.ui.ReloadBox)
+local ReloadBox = require(StarterPlayer.StarterPlayerScripts.Client.ui.ReloadBox) :: any
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -41,30 +41,42 @@ describe("ReloadBox", function()
 		action:Destroy()
 	end)
 
-	local function part(box: TextButton, name: string): any
+	local function part(box: Frame, name: string): any
 		return box:FindFirstChild(name, true)
 	end
 
 	-- How far the ring is, 0 to 1.
-	local function ring(box: TextButton): number
+	local function ring(box: Frame): number
 		return part(box, "Sweep").Color.Keypoints[2].Time
 	end
 
-	it("takes a tap only while a reload would start, so a finger on a full gun still turns the camera", function()
+	it("leaves every finger to the camera, whatever it shows", function()
 		local box = ReloadBox.new(folder, player, action)
 		expect(box.Active).toBe(false)
 		gun(7, 12, 0)
 		task.wait()
-		expect(box.Active).toBe(true)
+		expect(box.Active).toBe(false)
 		gun(7, 12, Workspace:GetServerTimeNow() + 5)
 		task.wait()
 		expect(box.Active).toBe(false)
 	end)
 
-	it("presses the action it is given, with the whole box, until it is gone", function()
+	it("presses the action it is given, and leaves nothing on it once it is gone", function()
+		local context = Instance.new("InputContext")
+		context.Parent = folder
+		action.Parent = context
+		local pressed = 0
+		action.Pressed:Connect(function()
+			pressed += 1
+		end)
 		local box = ReloadBox.new(folder, player, action)
 		local binding = action:FindFirstChildOfClass("InputBinding") :: InputBinding
-		expect(binding.UIButton).toBe(box)
+		for tap = 1, 3 do -- each one counts: no tap leaves the action pressed
+			ReloadBox.press(binding)
+			task.wait()
+			expect(pressed).toBe(tap)
+			expect(action:GetState()).toBe(false)
+		end
 		box:Destroy()
 		expect(action:FindFirstChildOfClass("InputBinding")).toBeNil()
 	end)
@@ -131,5 +143,65 @@ describe("ReloadBox", function()
 		gun(7, 12, endsAt)
 		task.wait()
 		expect(ring(box)).toBeGreaterThan(0.3)
+	end)
+end)
+
+describe("ReloadBox.follow", function()
+	local Phase = Enum.UserInputState
+	local taps: number
+	local down: boolean
+	local follow: (finger: any, at: Vector3, phase: Enum.UserInputState) -> ()
+
+	beforeEach(function()
+		taps, down = 0, false
+		follow = ReloadBox.follow(function()
+			taps += 1
+		end, function(sunk: boolean)
+			down = sunk
+		end)
+	end)
+
+	it("taps when the finger lifts, not when it lands", function()
+		follow("thumb", Vector3.new(300, 150), Phase.Begin)
+		expect({ taps = taps, down = down }).toEqual({ taps = 0, down = true })
+		follow("thumb", Vector3.new(304, 153), Phase.Change) -- a thumb always slips a little
+		follow("thumb", Vector3.new(304, 153), Phase.End)
+		expect({ taps = taps, down = down }).toEqual({ taps = 1, down = false })
+	end)
+
+	it("never taps for a finger that turned the camera, also when it comes back", function()
+		follow("thumb", Vector3.new(300, 150), Phase.Begin)
+		follow("thumb", Vector3.new(330, 150), Phase.Change)
+		expect(down).toBe(false)
+		follow("thumb", Vector3.new(300, 150), Phase.Change)
+		follow("thumb", Vector3.new(300, 150), Phase.End)
+		expect(taps).toBe(0)
+	end)
+
+	it("never taps for a quick swipe the game only hears the end of", function()
+		follow("thumb", Vector3.new(300, 150), Phase.Begin)
+		follow("thumb", Vector3.new(340, 150), Phase.End)
+		expect(taps).toBe(0)
+	end)
+
+	it("minds only the finger that landed on it, not one on FIRE or the thumbstick", function()
+		follow("fire", Vector3.new(500, 200), Phase.Change)
+		follow("fire", Vector3.new(500, 200), Phase.End)
+		expect(taps).toBe(0)
+		follow("thumb", Vector3.new(300, 150), Phase.Begin)
+		follow("fire", Vector3.new(400, 200), Phase.Change)
+		follow("fire", Vector3.new(400, 200), Phase.End)
+		expect({ taps = taps, down = down }).toEqual({ taps = 0, down = true })
+		follow("thumb", Vector3.new(300, 150), Phase.End)
+		expect(taps).toBe(1)
+	end)
+
+	it("forgets a finger the game lost, and the next one taps as always", function()
+		follow("thumb", Vector3.new(300, 150), Phase.Begin)
+		follow(nil, Vector3.zero, Phase.Cancel)
+		expect({ taps = taps, down = down }).toEqual({ taps = 0, down = false })
+		follow("next", Vector3.new(300, 150), Phase.Begin)
+		follow("next", Vector3.new(300, 150), Phase.End)
+		expect(taps).toBe(1)
 	end)
 end)
