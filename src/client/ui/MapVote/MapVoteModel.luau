@@ -4,6 +4,8 @@
 -- and what it sends with MapVote; the server checks the map was offered, the vote is open and the rate limit.
 -- Spec: tests/unit/client/ui/MapVote/MapVoteModel.spec.luau
 
+local HudModel = require(script.Parent.Parent.HudModel)
+
 local MapVoteModel = {}
 
 MapVoteModel.CHOICES = 2 -- the screen draws two cards (#128 always offers two)
@@ -12,6 +14,16 @@ MapVoteModel.RESULT_SECONDS = 3 -- the winner stays up this long after MapVoteRe
 MapVoteModel.TAP_SECONDS = 0.3
 MapVoteModel.OPEN_SECONDS = 0.6 -- no taps this long after the cards show: on a phone JUMP and DODGE are under one
 MapVoteModel.WAIT_SECONDS = 4 -- with no result this long after the end time, the screen closes by itself
+
+MapVoteModel.TILT = 3 -- degrees each card leans, away from the other
+-- A phone's screen, in px of the safe area. The title and the countdown share the top row, the cards fill the rest.
+MapVoteModel.TITLE_ROW = 36
+MapVoteModel.PACK_STRIP = 116 -- the OPEN PACK button beside the cards (#25): 100 px, and 8 clear on both sides
+local EDGE = 6 -- left of the cards and under them; with FRAME's 2 clear px that makes 8
+local FRAME = 7 -- round each card: its 5 px outline and 2 px clear
+local GAP_MIN, GAP_MAX = 8, 40 -- between the cards, where the VS sits
+-- How much wider a leaning card is. Its corners are round (0.23 of half a side), so less than a square's.
+local LEAN = 1 + 0.77 * (math.cos(math.rad(MapVoteModel.TILT)) + math.sin(math.rad(MapVoteModel.TILT)) - 1)
 
 export type Choice = { id: string, name: string, icon: string? }
 
@@ -26,6 +38,8 @@ export type Vote = {
 }
 
 export type Look = { color: Color3 }
+
+export type Layout = { size: number, left: number, right: number, y: number } -- a card's side and the cards' middles
 
 -- Each launch map's card colour (the tray tint and the art window behind its `Icon`); unknown maps go by slot.
 local LOOKS: { [string]: Look } = table.freeze({
@@ -150,6 +164,26 @@ end
 
 function MapVoteModel.secondsLeft(vote: Vote, now: number): number
 	return math.max(0, math.ceil(vote.endsAt - now))
+end
+
+-- The biggest cards a phone's safe `area` holds, in px, or nil on a bigger screen. `beside` keeps that much free at the
+-- right: PACK_STRIP while a pack waits. The size always allows for the strip, so the cards only move when it comes.
+function MapVoteModel.layout(area: Vector2, beside: number?): Layout?
+	if HudModel.scale(area) > HudModel.MIN_SCALE then
+		return nil
+	end
+	local free = area.X - EDGE - MapVoteModel.PACK_STRIP
+	local room = math.min(area.Y - EDGE - MapVoteModel.TITLE_ROW, (free - GAP_MIN) / 2)
+	local size = math.floor((room - 2 * FRAME) / LEAN)
+	local outer = size * LEAN + 2 * FRAME
+	local gap = math.clamp(free - 2 * outer, GAP_MIN, GAP_MAX)
+	local centre = math.min(area.X / 2, area.X - (beside or 0) - outer - gap / 2)
+	return {
+		size = size,
+		left = centre - (outer + gap) / 2,
+		right = centre + (outer + gap) / 2,
+		y = (MapVoteModel.TITLE_ROW + area.Y - EDGE) / 2,
+	}
 end
 
 function MapVoteModel.look(id: string, slot: number): Look
