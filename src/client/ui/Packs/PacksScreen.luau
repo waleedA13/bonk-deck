@@ -69,7 +69,7 @@ local RISE = 0.2 -- seconds the cards take to make room, as long as they swell
 -- The pack's one best card stands bigger and higher than the others, in a stronger glow. It grows away from X: its right
 -- edge stays put, but for a phone, whose cards are clear of X. `raise` is the most that fits under the top of a phone at
 -- the peak of the swell.
-local BEST = { grow = 0.05, raise = 18, left = 13, glow = 1.5 }
+local BEST = { grow = 0.05, raise = 18, left = 13, glow = 2, reach = 1.5 }
 
 -- A small phone held sideways, in real px: its cards are PacksPhoneCard's and fill the height, with room over them for
 -- their stickers, and the summary's buttons stand in a column under X.
@@ -78,11 +78,11 @@ local PHONE = {
 	shape = 1.9, -- and only a screen this much wider than high has room for the column
 	edge = 8,
 	right = 10,
-	gap = 8,
+	gap = 7, -- between cards
 	over = 21,
 	column = NumberRange.new(96, 124),
 	thin = 0.58, -- a card's width over its height: between these two
-	broad = 0.638,
+	broad = 0.69,
 	done = 48,
 	again = 66,
 	new = 72, -- how wide a sticker is: NEW!, or any other
@@ -781,7 +781,7 @@ local function layoutPhone(screen: Screen, size: Vector2, scale: number)
 	done.Size = UDim2.fromOffset(math.ceil(column / scale), math.ceil(PHONE.done / scale))
 	again.Size = UDim2.fromOffset(math.ceil(column / scale), math.ceil(PHONE.again / scale))
 	again.Position = UDim2.fromOffset(low.X - column / scale, low.Y)
-	done.Position = UDim2.fromOffset(low.X, low.Y - (PHONE.again + PHONE.gap + 1) / scale)
+	done.Position = UDim2.fromOffset(low.X, low.Y - (PHONE.again + PHONE.edge + 1) / scale)
 end
 
 -- `size` is the safe area's, `top` the height of Roblox's bar over it.
@@ -817,8 +817,7 @@ function PacksScreen.layout(screen: Screen, size: Vector2, top: number)
 		screen.phone = scale < PHONE.scale and size.X >= PHONE.shape * size.Y
 		screen.top = (STAGE.Y - size.Y / scale) / 2
 		screen.card = CARD
-		screen.again.word.TextWrapped = screen.phone -- VEND over AGAIN
-		screen.again.word.Size = UDim2.fromScale(0.72, if screen.phone then 0.7 else 0.5)
+		screen.again.word.Size = UDim2.fromScale(0.72, if screen.phone then 0.7 else 0.5) -- there VEND over AGAIN
 		if screen.phone then
 			layoutPhone(screen, size, scale)
 		end
@@ -1121,6 +1120,8 @@ local function drawBest(screen: Screen, face: Pose, halo: Pose, grown: number)
 		pose.y -= BEST.raise * grown
 	end
 	halo.transparency = math.max(0, 1 - (1 - halo.transparency) * (1 + (BEST.glow - 1) * grown))
+	halo.sx *= 1 + (BEST.reach - 1) * grown
+	halo.sy *= 1 + (BEST.reach - 1) * grown
 end
 
 -- The sticker slams on every card (NEW, LEVEL 3, or the Brain Cells of a maxed copy); the bar only on a level up.
@@ -1130,6 +1131,9 @@ local function drawSticker(screen: Screen, poses: Poses, shown: PacksModel.Shown
 	local card = PacksTimeline.card(poses, screen.reducedMotion)
 	local x = CENTER.X + (if card then card.x else 0) -- over its card
 	local top = CENTER.Y - screen.card.Y / 2
+	if screen.phone and card then -- there they sit on the card's edge, so they follow it down into the row
+		top += card.y + screen.card.Y * (1 - math.min(card.sy, 1)) / 2
+	end
 	if pose and shown then
 		setCell(screen.sticker, PacksArt.PlateCell, 2, EMBLEM[shown.tier] or 0)
 		screen.sticker.Position = UDim2.fromOffset(x, top - (if screen.phone then 40 else 99))
@@ -1142,7 +1146,7 @@ local function drawSticker(screen: Screen, poses: Poses, shown: PacksModel.Shown
 	local bar: Pose? = if shown and shown.sticker == "LevelUp" then poses.LevelTrack else nil
 	screen.track.Visible = bar ~= nil
 	if bar and shown then
-		screen.track.Position = UDim2.fromOffset(x, top + (if screen.phone then 38 else -28))
+		screen.track.Position = UDim2.fromOffset(x, top + (if screen.phone then 92 else -28))
 		screen.track.BackgroundTransparency = bar.transparency
 		local filling: Pose? = poses.NewCell
 		for i, cell in screen.cells do

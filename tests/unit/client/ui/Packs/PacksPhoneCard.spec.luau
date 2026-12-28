@@ -18,7 +18,9 @@ local describe = JestGlobals.describe
 local it = JestGlobals.it
 local expect = JestGlobals.expect
 
-local SMALLEST = Vector2.new(139, 232) -- px, a summary card on a 568 x 320 phone (PacksScreen.spec)
+-- px, a summary card on a 568 x 320 phone (PacksScreen.spec): the least width of one, the least height of another that
+-- keeps a strip free under its safe area
+local SMALLEST = Vector2.new(143, 211)
 
 local function build(tier: string, loads: boolean): Frame
 	local fetch = UiKit.fetch
@@ -79,9 +81,19 @@ describe("PacksPhoneCard.new", function()
 		local nameBox = box("Name", Vector2.new(band.Size.X.Scale, band.Size.Y.Scale) * SMALLEST)
 		for _, card in Cards.all() do
 			local shown = PacksModel.reveal({ cardId = card.id, level = 1, new = true, brainCells = 0 })
-			fits(shown.name, nameBox)
-			fits(shown.effect or "", box("Effect", SMALLEST))
+			local made = PacksPhoneCard.new("Face", Instance.new("Folder"), shown, true)
+			fits(label(made, "Name").Text, nameBox)
+			fits(label(made, "Effect").Text, box("Effect", SMALLEST))
 		end
+	end)
+
+	it("never leaves a number on one line and its s on the next", function()
+		local made = PacksPhoneCard.new("Face", Instance.new("Folder"), {
+			name = "Mewing Streak",
+			tier = "Epic",
+			effect = "+5% per 3 s without 4 shots/s, 12 s",
+		}, true)
+		expect(label(made, "Effect").Text).toBe("+5% per 3\u{A0}s without 4 shots/s, 12\u{A0}s")
 	end)
 
 	it("lights one dot per rank step, so a tier never relies on colour alone", function()

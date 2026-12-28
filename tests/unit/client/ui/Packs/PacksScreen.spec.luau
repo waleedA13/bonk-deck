@@ -16,8 +16,8 @@ local describe = JestGlobals.describe
 local it = JestGlobals.it
 local expect = JestGlobals.expect
 
--- Safe areas in px: the smallest phone, Galaxy A06, iPhone SE, a narrow window, a laptop, a big monitor.
-local PHONES = { Vector2.new(568, 262), Vector2.new(705, 280), Vector2.new(667, 317) }
+-- Safe areas in px: the smallest phone, without and with a strip kept free at the bottom, Galaxy A06, iPhone SE, a narrow window, a laptop, a big monitor.
+local PHONES = { Vector2.new(568, 262), Vector2.new(567, 241), Vector2.new(705, 280), Vector2.new(667, 317) }
 local OTHERS = { Vector2.new(480, 640), Vector2.new(1366, 710), Vector2.new(1920, 1022) }
 local STAGE = Vector2.new(1920, 1080)
 
@@ -118,6 +118,7 @@ describe("PacksScreen.layout", function()
 			local done, again = drawn(screen, screen.done.button, size), drawn(screen, screen.again.button, size)
 			local close = drawn(screen, screen.closeButton, size)
 			expect(again.top - done.bottom >= 8 and done.top - close.bottom >= 8).toBe(true) -- a column under X
+			expect(screen.again.word.TextScaled).toBe(true) -- Roblox turns it off along with TextWrapped
 			for t = 0, 0.59, 0.01 do
 				local card = lastCard(screen, t, size)
 				expect(card.top >= 0).toBe(true)
@@ -177,7 +178,7 @@ describe("PacksScreen.layout", function()
 			lastCard(screen, 0.59, size)
 			for i = 1, 2 do
 				local card = faceBox(screen, i, size) -- PacksPhoneCard.spec: its words fit from this size up
-				expect(card.right - card.left >= 139 and card.bottom - card.top >= 232).toBe(true)
+				expect(card.right - card.left >= 143 and card.bottom - card.top >= 211).toBe(true)
 			end
 		end
 		for _, size in OTHERS do
@@ -362,7 +363,8 @@ describe("PacksScreen.step", function()
 			expect(beside.Position.Y.Offset - face.Position.Y.Offset).toBe(18)
 			local glow, plain = screen.slots[3].halo, screen.slots[2].halo
 			expect(glow.Visible and glow.ZIndex < face.ZIndex).toBe(true)
-			expect(glow.ImageTransparency <= 0.3 and plain.ImageTransparency >= 0.45).toBe(true)
+			expect(glow.ImageTransparency <= 0.05 and plain.ImageTransparency >= 0.45).toBe(true)
+			expect(glow.Size.X.Offset >= 2.5 * best.X).toBe(true) -- its picture is faint at the rim: it has to reach far
 			expect(screen.slots[3].tag.Position.X.Offset).toBe(face.Position.X.Offset)
 		end
 		local start = at(0, "Summary")
@@ -375,6 +377,29 @@ describe("PacksScreen.step", function()
 			local screen = at(0.5, "Summary", false, only)
 			expect(screen.slots[3].halo.ImageTransparency).toBe(screen.slots[2].halo.ImageTransparency)
 			expect(cardSize(screen, 3)).toEqual(cardSize(screen, 2))
+		end
+	end)
+
+	it("keeps the level bar on a phone clear of the sign over it, and both on their card as it slides away", function()
+		local screen = at(0, "Reveal")
+		screen.slots[1].shown =
+			PacksModel.reveal({ cardId = Cards.all()[1].id, level = 3, new = false, brainCells = 0 })
+		for _, size in PHONES do
+			PacksScreen.layout(screen, size, 58)
+			local seen = 0
+			for t = 0, 2, 0.05 do
+				screen.startedAt = os.clock() - assert(screen.clock, "a pack is open").flips[1] - t
+				PacksScreen.step(screen)
+				local face = screen.slots[1].face
+				local card = if face and face.Visible then faceBox(screen, 1, size) else nil
+				if card and screen.track.Visible and screen.sticker.Visible then
+					seen += 1
+					local sign, bar = drawn(screen, screen.sticker, size), drawn(screen, screen.track, size)
+					expect(bar.top >= sign.bottom).toBe(true)
+					expect(sign.bottom > card.top and bar.bottom < (card.top + card.bottom) / 2).toBe(true)
+				end
+			end
+			expect(seen > 0).toBe(true)
 		end
 	end)
 

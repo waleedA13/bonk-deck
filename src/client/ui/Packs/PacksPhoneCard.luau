@@ -92,9 +92,9 @@ function PacksPhoneCard.new(name: string, parent: Instance, info: UiKit.CardInfo
 	edge.Parent = card
 
 	local top = if rarity.tier == "Epic" then 0.072 else 0.046 -- its frame has a crown's points
-	local plate = panel("Plate", card, 1, { left = 0.058, top = top, right = 0.942, bottom = 0.848 }, rarity.color)
+	local plate = panel("Plate", card, 1, { left = 0.058, top = top, right = 0.942, bottom = 0.853 }, rarity.color)
 	local window =
-		panel("ArtWindow", card, 2, { left = 0.068, top = top + 0.007, right = 0.932, bottom = 0.46 }, Colors.Text)
+		panel("ArtWindow", card, 2, { left = 0.064, top = top + 0.007, right = 0.936, bottom = 0.46 }, Colors.Text)
 	local art = picture("Art", window, 2, { left = 0.02, top = 0, right = 0.98, bottom = 0.92 }, "")
 	art.ScaleType = Enum.ScaleType.Fit
 
@@ -140,8 +140,9 @@ function PacksPhoneCard.new(name: string, parent: Instance, info: UiKit.CardInfo
 		end)
 	end
 
-	panel("Paper", card, 2, { left = 0.068, top = 0.54, right = 0.932, bottom = 0.841 }, UiStyle.World.CreamFloor)
-	inked(words("Effect", card, 3, { left = 0.075, top = 0.582, right = 0.925, bottom = 0.838 }, 20, info.effect or ""))
+	panel("Paper", card, 2, { left = 0.064, top = 0.54, right = 0.936, bottom = 0.846 }, UiStyle.World.CreamFloor)
+	local effect = string.gsub(info.effect or "", "(%d) s%f[%A]", "%1\u{A0}s") -- "3 s" stays on one line
+	inked(words("Effect", card, 3, { left = 0.068, top = 0.575, right = 0.932, bottom = 0.843 }, 20, effect))
 	local band = picture("Band", card, 3, { left = 0, top = 0.408, right = 1, bottom = 0.582 }, "")
 	DraftArt.set(band, "banner")
 	inked(words("Name", band, 1, { left = 0.05, top = 0.07, right = 0.95, bottom = 0.93 }, 22, info.name))
