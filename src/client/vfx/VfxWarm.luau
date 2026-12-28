@@ -15,7 +15,13 @@ VfxWarm.GUI_NAME = "FxWarm"
 VfxWarm.SECONDS = 3 -- how long the sprites and shapes are drawn for
 -- shortcut: a picture that takes longer than this to download is drawn too early to help, raise it if slow phones show that
 VfxWarm.WAIT = 10
-local AHEAD = Vector3.new(0, 0, -5) -- studs from the camera: only what is in view gets drawn
+local DEPTH = 5 -- studs from the camera
+
+-- In view, or it isn't drawn, but low and off the crosshair: in the Practice Range no menu covers it.
+local function ahead(camera: Camera): Vector3
+	local half = DEPTH * math.tan(math.rad(camera.FieldOfView / 2)) -- studs, half the view's height
+	return camera.CFrame * Vector3.new(0, -0.75 * half, -DEPTH)
+end
 
 local function label(id: string): ImageLabel
 	local image = Instance.new("ImageLabel") -- also what PreloadAsync needs: it can't tell what a bare id is
@@ -106,7 +112,7 @@ function VfxWarm.start(playerGui: Instance, labels: { string }, sprites: { strin
 		while not stopped and os.clock() < ends do
 			local camera = Workspace.CurrentCamera
 			if camera then
-				spot.WorldPosition = camera.CFrame * AHEAD
+				spot.WorldPosition = ahead(camera)
 				for _, copy in specks:GetChildren() do
 					(copy :: BasePart).Position = spot.WorldPosition
 				end
