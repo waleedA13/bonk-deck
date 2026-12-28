@@ -57,11 +57,11 @@ Knockouts.Images = {
 	Slashes = "rbxassetid://91768454018180",
 	Star = "rbxassetid://109056359453106",
 	Sparkle = "rbxassetid://82581513437123",
-	-- The streaks' (#315). An empty one isn't uploaded yet: its piece is left out.
-	Points = "", -- the yellow points behind five in a row
-	Cross = "", -- behind headshots in a row
-	Speed = "",
-	Five = "", -- the kill feed's badge from five
+	-- The streaks' (#315).
+	Points = "rbxassetid://119111074028239", -- the yellow points behind five in a row
+	Cross = "rbxassetid://86563476270992", -- behind headshots in a row
+	Speed = "rbxassetid://128098120587909",
+	Five = "rbxassetid://71844336954264", -- the kill feed's badge from five
 } :: { [string]: string }
 
 -- The plates' pixels. The middle half of each is plain, so it stretches and the ends don't.
@@ -294,7 +294,7 @@ end
 local function drawStreak(frame: Frame, show: KnockoutRules.Show, size: Vector2)
 	local parts = KnockoutLayout.popUpParts(show.kind, size, show.streak)
 	for _, name in { "Points", "Cross", "Speed" } do
-		if parts[name] and Knockouts.Images[name] ~= "" then
+		if parts[name] then
 			picture(name, frame, Knockouts.Images[name], parts[name])
 		end
 	end

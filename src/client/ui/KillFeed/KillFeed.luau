@@ -156,11 +156,11 @@ local function tag(pill: Frame, streak: number)
 	spot.BackgroundTransparency = 1
 	spot.Size = UDim2.new()
 	spot.Parent = pill
-	local size, five = KillFeedModel.TAG, Knockouts.Images.Five
+	local size = KillFeedModel.TAG
 	local burst = Instance.new("ImageLabel")
 	burst.Name = "Burst"
 	burst.BackgroundTransparency = 1
-	burst.Image = if streak >= 5 and five ~= "" then five else Knockouts.Images.Bonk
+	burst.Image = if streak >= 5 then Knockouts.Images.Five else Knockouts.Images.Bonk
 	burst.ScaleType = Enum.ScaleType.Fit
 	burst.AnchorPoint = Vector2.new(0, 0.5)
 	burst.Position = UDim2.fromOffset(-(PADDING + KillFeedModel.TAG_ROOM - GAP) - KillFeedModel.TAG_OUT, 0)

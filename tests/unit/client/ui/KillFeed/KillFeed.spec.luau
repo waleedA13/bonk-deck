@@ -6,6 +6,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local KillFeed = require(StarterPlayer.StarterPlayerScripts.Client.ui.KillFeed.KillFeed)
 local KillFeedModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.KillFeed.KillFeedModel)
+local Knockouts = require(StarterPlayer.StarterPlayerScripts.Client.ui.Knockouts.Knockouts)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -53,6 +54,14 @@ describe("KillFeed.line", function()
 		expect(number.Text).toBe("3")
 		expect((number.Parent :: ImageLabel).Image).never.toBe("")
 		expect(line(nil):FindFirstChild("Streak", true)).toBeNil()
+	end)
+
+	it("gives the number a bigger burst from 5 in a row", function()
+		local function burst(streak: number): string
+			return ((line(streak):FindFirstChild("Streak", true) :: TextLabel).Parent :: ImageLabel).Image
+		end
+		expect(burst(4)).toBe(Knockouts.Images.Bonk)
+		expect(burst(5)).toBe(Knockouts.Images.Five)
 	end)
 
 	it("keeps a tagged line with two 20 letter names as wide as the others", function()

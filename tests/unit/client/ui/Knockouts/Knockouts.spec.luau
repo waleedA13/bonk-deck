@@ -93,11 +93,17 @@ describe("Knockouts.draw", function()
 		expect(frame:FindFirstChild("Digits", true)).toBeNil()
 	end)
 
-	it("draws no empty picture for a piece that isn't uploaded yet", function()
+	it("draws each streak's own piece, and no empty picture", function()
 		for _, show in
-			{ { kind = "Streak", streak = 3 }, { kind = "Streak", streak = 5 }, { kind = "Heads", streak = 2 } }
+			{
+				{ kind = "Streak", streak = 3, piece = "Speed" },
+				{ kind = "Streak", streak = 5, piece = "Points" },
+				{ kind = "Heads", streak = 2, piece = "Cross" },
+			}
 		do
 			local frame = Knockouts.draw(holder, { kind = show.kind :: any, who = { -3 }, streak = show.streak }, PLACE)
+			local piece = frame:FindFirstChild(show.piece, true) :: ImageLabel
+			expect(piece.Image).toBe(Knockouts.Images[show.piece])
 			for _, item in frame:GetDescendants() do
 				if item:IsA("ImageLabel") then
 					expect(`{item.Name} {item.Image ~= ""}`).toBe(`{item.Name} true`)
