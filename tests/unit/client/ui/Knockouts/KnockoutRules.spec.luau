@@ -14,7 +14,7 @@ local ME = 7
 local GUN = "ChickenBlaster"
 
 local function hit(state: KnockoutRules.State, attacker: number, victim: number, headshot: boolean?)
-	KnockoutRules.hit(state, { attacker = attacker, victim = victim, headshot = headshot }, ME)
+	KnockoutRules.hit(state, { attacker = attacker, victim = victim, headshot = headshot }, ME, 0)
 end
 
 local function bonk(state: KnockoutRules.State, victim: number, now: number): KnockoutRules.Show?
@@ -82,6 +82,72 @@ describe("KnockoutRules.knockout, when you knock someone out", function()
 	end)
 end)
 
+local function streakBonk(state: KnockoutRules.State, victim: number, streak: number, now: number): KnockoutRules.Show
+	local payload = { victim = victim, attacker = ME, weaponId = GUN, streak = streak }
+	return KnockoutRules.knockout(state, payload, ME, now) :: KnockoutRules.Show
+end
+
+local function headHit(state: KnockoutRules.State, streak: number?, now: number, attacker: number?): KnockoutRules.Show?
+	local payload = { victim = 1, attacker = attacker or ME, weaponId = GUN, headshot = true, headshotStreak = streak }
+	return KnockoutRules.hit(state, payload, ME, now)
+end
+
+describe("KnockoutRules, streaks (#315)", function()
+	it("shows the streak in place of the bonk or the head bonk", function()
+		local state = KnockoutRules.new()
+		local show = { kind = "Streak", who = { 1 }, weaponId = GUN, streak = 2 }
+		expect(streakBonk(state, 1, 2, 0)).toEqual(show)
+		headHit(state, nil, 59)
+		show.streak = 3
+		expect(streakBonk(state, 1, 3, 60)).toEqual(show)
+	end)
+
+	it("keeps the double, with the streak on it", function()
+		local state = KnockoutRules.new()
+		bonk(state, 1, 0)
+		expect(streakBonk(state, 2, 2, 1)).toEqual({ kind = "Double", who = { 2, 1 }, weaponId = GUN, streak = 2 })
+	end)
+
+	it("counts no streak below 2 or from a count that isn't a number", function()
+		local state = KnockoutRules.new()
+		expect(streakBonk(state, 1, 1, 0)).toEqual({ kind = "Bonk", who = { 1 }, weaponId = GUN })
+		expect(streakBonk(state, 1, "3" :: any, 60)).toEqual({ kind = "Bonk", who = { 1 }, weaponId = GUN })
+	end)
+
+	it("shows your headshots in a row from 2", function()
+		local state = KnockoutRules.new()
+		expect(headHit(state, nil, 0)).toBeNil()
+		expect(headHit(state, 2, 1)).toEqual({ kind = "Heads", who = { 1 }, weaponId = GUN, streak = 2 })
+		expect(headHit(state, 3, 2, 8)).toBeNil()
+	end)
+
+	it("never covers a knockout's pop-up with headshots in a row", function()
+		local state = KnockoutRules.new()
+		bonk(state, 1, 10)
+		expect(headHit(state, 3, 10 + KnockoutRules.POP_UP_SECONDS - 0.1)).toBeNil()
+		expect(headHit(state, 4, 10 + KnockoutRules.POP_UP_SECONDS)).never.toBeNil()
+	end)
+
+	it("keeps headshots in a row off the card", function()
+		local state = KnockoutRules.new()
+		KnockoutRules.knockout(state, { victim = ME, attacker = 1, weaponId = GUN }, ME, 0)
+		expect(headHit(state, 2, KnockoutRules.CARD_SECONDS - 0.1)).toBeNil()
+	end)
+
+	it("leaves the number to the burst, and gives a double the streak as a small line under it", function()
+		expect({ KnockoutRules.words({ kind = "Streak", who = { 1 }, streak = 3 }) }).toEqual({ "IN A ROW!" })
+		expect({ KnockoutRules.words({ kind = "Heads", who = { 1 }, streak = 2 }) }).toEqual({
+			"HEAD BONKS",
+			"IN A ROW!",
+		})
+		expect({ KnockoutRules.words({ kind = "Double", who = { 2, 1 }, streak = 3 }) }).toEqual({
+			"DOUBLE BONK!",
+			"3 IN A ROW!",
+		})
+		expect({ KnockoutRules.words({ kind = "Double", who = { 2, 1 } }) }).toEqual({ "DOUBLE BONK!" })
+	end)
+end)
+
 describe("KnockoutRules.knockout, when you are knocked out", function()
 	it("shows the card with who did it and their gun", function()
 		local state = KnockoutRules.new()
@@ -116,22 +182,22 @@ describe("KnockoutRules.knockout with a payload that isn't one", function()
 		local state = KnockoutRules.new()
 		expect(KnockoutRules.knockout(state, nil, ME, 0)).toBeNil()
 		expect(KnockoutRules.knockout(state, { victim = "7" }, ME, 0)).toBeNil()
-		KnockoutRules.hit(state, nil, ME)
-		KnockoutRules.hit(state, { attacker = ME }, ME)
+		KnockoutRules.hit(state, nil, ME, 0)
+		KnockoutRules.hit(state, { attacker = ME }, ME, 0)
 	end)
 end)
 
 describe("KnockoutRules.words", function()
 	it("names each pop-up", function()
-		expect(KnockoutRules.words({ kind = "Bonk", who = { 1 } })).toBe("BONKED!")
-		expect(KnockoutRules.words({ kind = "Head", who = { 1 } })).toBe("HEAD BONK!")
-		expect(KnockoutRules.words({ kind = "Double", who = { 2, 1 } })).toBe("DOUBLE BONK!")
+		expect((KnockoutRules.words({ kind = "Bonk", who = { 1 } }))).toBe("BONKED!")
+		expect((KnockoutRules.words({ kind = "Head", who = { 1 } }))).toBe("HEAD BONK!")
+		expect((KnockoutRules.words({ kind = "Double", who = { 2, 1 } }))).toBe("DOUBLE BONK!")
 	end)
 
 	it("says who or what bonked you, and only that you are out when nothing did", function()
-		expect(KnockoutRules.words({ kind = "Card", who = { 1 }, weaponId = GUN })).toBe("BONKED BY")
-		expect(KnockoutRules.words({ kind = "Card", who = {}, weaponId = "FoodLauncher" })).toBe("BONKED BY")
-		expect(KnockoutRules.words({ kind = "Card", who = {} })).toBe("KNOCKED OUT!")
+		expect((KnockoutRules.words({ kind = "Card", who = { 1 }, weaponId = GUN }))).toBe("BONKED BY")
+		expect((KnockoutRules.words({ kind = "Card", who = {}, weaponId = "FoodLauncher" }))).toBe("BONKED BY")
+		expect((KnockoutRules.words({ kind = "Card", who = {} }))).toBe("KNOCKED OUT!")
 	end)
 end)
 

@@ -29,8 +29,8 @@ export type Machine = {
 }
 
 local STAGE = Vector2.new(1920, 1080)
-local PX = 158 -- design px per stud, where the machine stands
-local FEET = Vector2.new(490, 1035)
+local PX = 146 -- design px per stud, where the machine stands. Its own frame cuts off a bigger one
+local FEET = Vector2.new(490, 963)
 local FOV = 15 -- narrow, so the machine keeps its drawn shape off centre
 local FACING = math.rad(29) -- shows the stickered side, as on the approved sheet
 local TILT = math.rad(6)
@@ -291,7 +291,7 @@ function PacksMachine.drawShards(machine: Machine, poses: Poses, accent: Color3,
 			if near then
 				size *= if rise then 1.7 else 1 + 1.3 * pose.sx
 			end
-			size = math.max(size, 0.02)
+			size = math.max(size * 158 / PX, 0.02) -- the sizes above were picked at 158 px per stud
 			local frame = CFrame.new(world(STAGE.X / 2 + x, 549 + y))
 				* CFrame.Angles(i * 1.9 + spin, i * 2.6 + spin * 0.7, side * (0.35 + 0.5 * a))
 			local wide = Vector3.new(0.42, 0, 0.34) * size
