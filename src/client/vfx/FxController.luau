@@ -11,6 +11,7 @@
 --   RoundState  -> Callouts (round start, round winner or nobody, match win)
 --   CurseState  -> CurseFx (Sauce Trail splats, Butter Fingers icons) and the "Leader cursed" callout
 --   LauncherFired -> LauncherFx (#157: wind-up, landing ring, jelly arc, splat and their four sounds)
+--   TrampolineBounced, SprinklerBurst, GnomeFired -> BackyardFx (#102: each piece's warning, effect and sounds)
 --   CardPicked  -> CardFx (#138): the card is played, in your hand or over the other player's, once that player has
 --                  respawned after the draft; and CardActiveFx, a held card at work (also fed by hits and shots)
 --   shotFired(FirePayload) -> Viewmodel.shot + CombatFx.playShot: #4's client calls this next to
@@ -28,9 +29,11 @@ local PlayerAnimations = require(script.Parent.Parent.Animation.PlayerAnimations
 local Callouts = require(script.Parent.Parent.ui.Callouts.Callouts)
 local Sfx = require(script.Parent.Parent.sfx.Sfx)
 local HudModel = require(script.Parent.Parent.ui.HudModel)
+local BackyardFx = require(script.Parent.BackyardFx)
 local CombatFx = require(script.Parent.CombatFx)
 local CurseFx = require(script.Parent.CurseFx)
 local HitFeedback = require(script.Parent.HitFeedback)
+local HitPitch = require(script.Parent.HitPitch)
 local HitSheet = require(script.Parent.HitSheet)
 local HitSide = require(script.Parent.HitSide)
 local HurtFlash = require(script.Parent.HurtFlash)
@@ -45,6 +48,7 @@ local CardActiveFx = require(script.Parent.CardActiveFx)
 local CardArt = require(script.Parent.Parent.ui.CardIcons.CardArt)
 local CardFx = require(script.Parent.CardFx)
 local CardFxModel = require(script.Parent.CardFxModel)
+local CardGunFx = require(script.Parent.CardGunFx)
 
 local FxController = {}
 
@@ -63,6 +67,11 @@ FxController.onShot = nil :: ((Types.FirePayload) -> ())?
 local function cameraPosition(): Vector3?
 	local camera = Workspace.CurrentCamera
 	return if camera then camera.CFrame.Position else nil
+end
+
+local function fieldOfView(): number?
+	local camera = Workspace.CurrentCamera
+	return if camera then camera.FieldOfView else nil
 end
 
 -- A hit is the first the others see of a shield, so one with nothing to show yet goes up just before it.
@@ -108,9 +117,9 @@ function FxController.onHitLanded(payload: Types.HitLandedPayload)
 	if source then
 		HitSide.show(playerGui, HitSide.key(payload), source, look, still)
 	end
-	local shown = CombatFx.playHit(payload, userId, cameraPosition(), plan.tier.ring, still, sparked)
+	local shown = CombatFx.playHit(payload, userId, cameraPosition(), plan.tier.ring, still, sparked, fieldOfView())
 	if shown or plan.marker or plan.hurt then
-		Sfx.play(plan.tier.sound, plan.volume)
+		Sfx.play(plan.tier.sound, plan.volume, HitPitch.speed(payload, userId))
 		local sting = plan.sting
 		if sting then
 			Sfx.play(sting, plan.volume)
@@ -144,7 +153,7 @@ function FxController.shotFired(payload: Types.FirePayload)
 		PistolFx.muzzle(Viewmodel.muzzle())
 		Sfx.play("PistolFire")
 	else
-		CombatFx.playShot(payload, true, cameraPosition(), muzzle, boosted)
+		CombatFx.playShot(payload, true, cameraPosition(), muzzle, boosted, fieldOfView())
 	end
 	CardActiveFx.onShot(Players.LocalPlayer.UserId)
 	local onShot = FxController.onShot
@@ -236,6 +245,16 @@ local function dropCards(playerId: number)
 	CardActiveFx.refresh(cards)
 end
 
+-- Lets go of the bodies of bots that are gone, from `all`: every bot has its own id, so they would pile up. A player's
+-- goes in dropCards.
+function FxController.dropGone(all: { [number]: Body })
+	for id, body in all do
+		if id < 0 and body.character.Parent == nil then
+			all[id] = nil
+		end
+	end
+end
+
 -- A body that is here already is from before any draft we saw, so it has nothing to play.
 local function watchPlayer(player: Player)
 	table.insert(
@@ -268,6 +287,21 @@ function FxController.onCardPicked(payload: Types.CardPickedPayload)
 	playDue(payload.playerId) -- an auto-pick can arrive after the respawn
 end
 
+-- What is warmed as a mesh: the guns, their food, the launcher's jelly, and what a card leaves on you, which is over
+-- before a mesh drawn for the first time would show (#311).
+function FxController.shapes(): { Instance }
+	local shapes: { Instance } = {}
+	for _, name in { "Weapons", "CardModels" } do
+		local models = ReplicatedStorage:FindFirstChild(name)
+		if models then
+			for _, shape in models:GetDescendants() do
+				table.insert(shapes, shape)
+			end
+		end
+	end
+	return shapes
+end
+
 -- Yields for PlayerGui, so start() runs it on its own thread.
 local function prepare()
 	local mine = connections
@@ -277,8 +311,13 @@ local function prepare()
 	end
 	local images = CombatFx.Images
 	local jelly = LauncherFx.Images
-	local sprites = { images.Burst, images.Spark, images.HeadStar, jelly.Spark, jelly.Flash }
-	stopWarm = VfxWarm.start(playerGui, { HitFeedback.BADGE_IMAGE }, sprites)
+	local card = CardGunFx.Images
+	local sprites =
+		{ images.Burst, images.Spark, images.HeadStar, images.Popcorn, images.Splat, jelly.Spark, jelly.Flash }
+	for _, picture in { card.puff, card.crumb, card.spark } do
+		table.insert(sprites, picture)
+	end
+	stopWarm = VfxWarm.start(playerGui, { HitFeedback.BADGE_IMAGE }, sprites, FxController.shapes())
 end
 
 local function clearHurt()
@@ -318,6 +357,7 @@ function FxController.start()
 		Remotes.CardPicked.OnClientEvent:Connect(FxController.onCardPicked),
 		Workspace:GetAttributeChangedSignal("RoundPhase"):Connect(function()
 			CardFxModel.phase(waiting, roundPhase(), os.clock())
+			FxController.dropGone(bodies)
 			syncShield()
 		end),
 		Players.LocalPlayer:GetAttributeChangedSignal("Shield"):Connect(onShield),
@@ -338,6 +378,7 @@ function FxController.start()
 	end)
 	Callouts.start()
 	LauncherFx.start()
+	BackyardFx.start()
 	Sfx.preload()
 	MelonHead.start()
 	task.spawn(prepare)
@@ -353,6 +394,7 @@ function FxController.stop()
 		stopWarm()
 		stopWarm = nil
 	end
+	BackyardFx.stop()
 	CombatFx.reset()
 	PistolFx.reset()
 	HitFeedback.stop()

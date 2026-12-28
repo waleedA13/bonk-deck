@@ -6,6 +6,7 @@
 -- started together (or `delay` s later). A `rare` sound (a weapon swap, a card play) may ship with one take.
 -- Spec: tests/unit/client/sfx/SoundManifest.spec.luau
 
+local CardHitSounds = require(script.Parent.CardHitSounds)
 local AwardSounds = require(script.Parent.AwardSounds)
 
 local SoundManifest = {}
@@ -160,6 +161,26 @@ SoundManifest.Sounds = table.freeze({
 	AwardsXp = AwardSounds.AwardsXp,
 	AwardsLevel = AwardSounds.AwardsLevel,
 	AwardsBrain = AwardSounds.AwardsBrain,
+	-- A played card as it lands (#138), in its own file too.
+	CardSlam = CardHitSounds.CardSlam,
+	CardSlap = CardHitSounds.CardSlap,
+	BubblePop = CardHitSounds.BubblePop,
+	VampireFangsPlay = CardHitSounds.VampireFangsPlay,
+	MoonShoesPlay = CardHitSounds.MoonShoesPlay,
+	TripleJumpPlay = CardHitSounds.TripleJumpPlay,
+	ThiccSkinPlay = CardHitSounds.ThiccSkinPlay,
+	ExtraCrispyPlay = CardHitSounds.ExtraCrispyPlay,
+	BiggerMagPlay = CardHitSounds.BiggerMagPlay,
+	PaperPlateArmorPlay = CardHitSounds.PaperPlateArmorPlay,
+	MelonHeadPlay = CardHitSounds.MelonHeadPlay,
+	ChickenBlasterPlay = CardHitSounds.ChickenBlasterPlay,
+	NoodleSniperPlay = CardHitSounds.NoodleSniperPlay,
+	FingerGunsPlay = CardHitSounds.FingerGunsPlay,
+	HotSpringPlay = CardHitSounds.HotSpringPlay,
+	GravityIsOptionalPlay = CardHitSounds.GravityIsOptionalPlay,
+	MainCharacterEnergyPlay = CardHitSounds.MainCharacterEnergyPlay,
+	SnackBreakPlay = CardHitSounds.SnackBreakPlay,
+	UnderdogArcPlay = CardHitSounds.UnderdogArcPlay,
 	-- BONK! headshot (#115), over the weapon's own hit: a pan ring, a hollow bonk and a low thump at once. The bonk is
 	-- the loudest layer and sits where phone speakers can play it; the thump is for headphones.
 	BonkHeadshot = {

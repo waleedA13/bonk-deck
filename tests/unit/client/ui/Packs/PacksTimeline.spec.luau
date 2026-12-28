@@ -293,14 +293,17 @@ describe("a card's reveal", function()
 		end
 	end)
 
-	it("lets its rays go before the card is read, so the room comes back", function()
-		local ends: { [string]: number } = { FlipBased = 0.95, FlipGoated = 1.86, FlipGoatedQuick = 0.99 }
-		for name, gone in ends do
-			local rows = rowsOf(name, "Rays")
-			expect(math.abs(rows[#rows].t1 - gone) < 1e-6).toBe(true)
-			expect(rows[#rows].a1).toBe(1)
+	it(
+		"lets a Based card's rays go before it is read, and keeps soft ones behind a Goated card until it leaves",
+		function()
+			local ends: { [string]: number } = { FlipBased = 0.95, FlipGoated = 2.8, FlipGoatedQuick = 1.45 }
+			for name, gone in ends do
+				local rows = rowsOf(name, "Rays")
+				expect(math.abs(rows[#rows].t1 - gone) < 1e-6).toBe(true)
+				expect(rows[#rows].a1).toBe(1)
+			end
 		end
-	end)
+	)
 
 	it("pulls the best Goated card in small before it hits at full size", function()
 		for t = 1.05, 1.19, 0.01 do
