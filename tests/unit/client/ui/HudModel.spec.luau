@@ -272,7 +272,7 @@ describe("HudModel.popBox", function()
 			expect(box.Min.X >= timerRight or box.Min.Y >= timerBottom).toBe(true)
 			expect(box.Min.X).toBeGreaterThan(safe.X / 2)
 			expect(box.Min.Y).toBeGreaterThanOrEqual(0)
-			expect(box.Max.Y).toBeLessThan(safe.Y - (HudModel.Sizes.Margin + 92) * s) -- 92: WeaponBar.SIZE.Y
+			expect(box.Max.Y).toBeLessThan(safe.Y - (HudModel.Sizes.Margin + 92) * s) -- 92: the weapon slots, room above them
 			local gear = TouchLayout.compute(safe, { left = 0, top = 0, right = 0, bottom = 0 }).Settings
 			expect(box.Max.X).toBeLessThan(gear.center.X - gear.size / 2)
 		end

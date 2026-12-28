@@ -37,6 +37,14 @@ local AIM_LINE = 2.5 -- px: the scope's ink outline, and the white ring while zo
 local AIM_GLASS = Color3.fromHex("#174E86") -- the scope's glass, from the picture shakoifish-dotcom picked (#313)
 local AIM_POP = TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 
+-- The sign over each word, drawn for the whole face by tools/art/hud/touch_signs.py (group-owned Images, Risotto Games),
+-- and its word: tilt in degrees, middle and height as shares of the face, so both grow with the button on a tablet.
+local SIGNS = {
+	FIRE = { image = "rbxassetid://79124340069467", tilt = -3, middle = 0.78, height = 0.32 },
+	JUMP = { image = "rbxassetid://129155814367692", tilt = -3, middle = 0.71, height = 0.35 }, -- taller, and the J leaves the round face
+	DODGE = { image = "rbxassetid://107851584019240", tilt = 0, middle = 0.54, height = 0.36 },
+}
+
 local TouchControls = {}
 
 -- What AimController needs to know: whether the player's own finger holds fire (auto-fire must not release it).
@@ -69,15 +77,9 @@ local function round(object: GuiObject)
 	corner.Parent = object
 end
 
--- A round sticker button: a coloured face on a darker lip in the ink outline, its word at a small `tilt`. The face
+-- A round sticker button: a coloured face on a darker lip in the ink outline, with a sign over its word. The face
 -- sinks into the lip while a finger is on it. The button itself never moves or turns, so its tap area doesn't either.
-function TouchControls.roundButton(
-	name: string,
-	parent: Instance,
-	text: string,
-	color: Color3,
-	tilt: number?
-): TextButton
+function TouchControls.roundButton(name: string, parent: Instance, text: string, color: Color3): TextButton
 	local button = Instance.new("TextButton")
 	button.Name = name
 	button.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -97,30 +99,28 @@ function TouchControls.roundButton(
 	face.BackgroundColor3 = color
 	face.Size = UDim2.new(1, 0, 1, -LIP)
 	round(face)
-	if text ~= "" then
-		local shine = Instance.new("Frame")
-		shine.Name = "Shine"
-		shine.Active = false
-		shine.AnchorPoint = Vector2.new(0.5, 0)
-		shine.BackgroundColor3 = UiStyle.World.CreamFloor
-		shine.BackgroundTransparency = 0.25
-		shine.BorderSizePixel = 0
-		shine.Position = UDim2.fromScale(0.5, 0.09)
-		shine.Size = UDim2.new(0.4, 0, 0, 3)
-		round(shine)
-		shine.Parent = face
+	local sign = SIGNS[text]
+	if sign then
+		local picture = Instance.new("ImageLabel")
+		picture.Name = "Sign"
+		picture.Active = false
+		picture.BackgroundTransparency = 1
+		picture.Image = sign.image
+		picture.Size = UDim2.fromScale(1, 1)
+		picture.Parent = face
 		local word = Instance.new("TextLabel")
 		word.Name = "Word"
 		word.Active = false
+		word.AnchorPoint = Vector2.new(0.5, 0.5)
 		word.BackgroundTransparency = 1
 		word.FontFace = UiStyle.Font
-		word.Rotation = tilt or 0
-		word.Size = UDim2.fromScale(1, 1)
+		word.Position = UDim2.fromScale(0.5, sign.middle)
+		word.Rotation = sign.tilt
+		word.Size = UDim2.fromScale(1, sign.height)
 		word.Text = text
 		word.TextColor3 = UiStyle.Colors.Ink
 		word.TextScaled = true
 		local padding = Instance.new("UIPadding")
-		padding.PaddingTop, padding.PaddingBottom = UDim.new(0.3, 0), UDim.new(0.3, 0)
 		padding.PaddingLeft, padding.PaddingRight = UDim.new(0.03, 0), UDim.new(0.03, 0) -- DODGE at 14 px just fits 48 px
 		padding.Parent = word
 		local limit = Instance.new("UITextSizeConstraint")
@@ -350,9 +350,9 @@ function TouchControls.start()
 	pad.Parent = gui
 
 	local buttons: { [string]: GuiObject } = {
-		Fire = TouchControls.roundButton("Fire", pad, "FIRE", colors.Danger, 3),
-		Jump = TouchControls.roundButton("Jump", pad, "JUMP", colors.Action, -4),
-		Dodge = TouchControls.roundButton("Dodge", pad, "DODGE", colors.Curse, 4),
+		Fire = TouchControls.roundButton("Fire", pad, "FIRE", colors.Danger),
+		Jump = TouchControls.roundButton("Jump", pad, "JUMP", colors.Action),
+		Dodge = TouchControls.roundButton("Dodge", pad, "DODGE", colors.Curse),
 		Swap = TouchControls.roundButton("Swap", pad, "", colors.PanelLight),
 		Aim = TouchControls.roundButton("Aim", pad, "", UiStyle.World.SkyTable),
 	}

@@ -1,16 +1,16 @@
 --!strict
--- The one settings screen (#18), in the main menu's cream look (the person's pick, 2026-12-15, replacing "arcade
--- navy"): a cream window lit from the top with ink words, in a 4 px ink outline on a hard ink shadow; a yellow SETTINGS tag tilted over its top-left corner (like the draft's PICK tag), the yellow and white
--- slab tabs on the top edge beside it and the red X over the top-right corner (all on the edge, so a phone's short
--- screen fits four lines), then a sunk strip per SettingsModel row: a white slider track in an ink outline with a yellow fill and a chunky
--- knob, or an ON/OFF switch whose live half is lit (gold ON, cream OFF; the word says which). Pressable things have a darker lip.
+-- The one settings screen (#18), as one of the main menu's lunch trays (#52, UiStyle.Menu): a blue tray with a darker
+-- front edge, in a 4 px ink outline on a hard ink shadow, SETTINGS tilted on its rim, and an ice blue panel in it. The
+-- yellow and white slab tabs sit on the top edge and the red X over the top-right corner (all on the edge, so a phone's
+-- short screen fits four lines), then a sunk strip per SettingsModel row: a white slider track in an ink outline with a
+-- blue fill and a chunky yellow knob, or an ON/OFF switch whose live half is lit (yellow ON, white OFF; the word says
+-- which). Pressable things have a darker lip.
 -- The match HUD's gear (SettingsController) and the main menu's Settings page (#52) both show this panel; the
 -- caller decides what a change does. Built at one design size and fitted to the screen with a UIScale.
 -- Rows, tabs and the X are 50 px at full size, so they stay at least 44 px for thumbs on a landscape phone, where the
 -- window shrinks to about 0.9. A toggle row is one button from edge to edge.
 -- In a match a BACK TO MENU slab stands beside the window, not in it: a fifth line would shrink the others on a phone.
--- shortcut: on a phone narrower than 612 px the slab's width still shrinks them, to about 41 px at 568; a narrower
--- slab would fix that.
+-- It is square, and narrower on a phone too narrow for that, so its width never shrinks the rows under 44 px at 568.
 -- On gamepad the D-pad moves between rows, and left and right change the selected slider (hold to keep going).
 
 local GuiService = game:GetService("GuiService")
@@ -25,29 +25,21 @@ local SettingsModel = require(script.Parent.SettingsModel)
 local SettingsPanel = {}
 
 local Colors = UiStyle.Colors
-local CREAM = UiStyle.World.CreamFloor -- the window and every unchosen face, as on the main menu's buttons
-local STRIP = CREAM:Lerp(Colors.Ink, 0.1) -- a row: a slot sunk into the window
-local PILL = CREAM:Lerp(Colors.Ink, 0.3) -- the switch's well
-local WINDOW = ColorSequence.new(Color3.new(1, 1, 1), Color3.new(0.92, 0.92, 0.92)) -- lit from the top
+local Menu = UiStyle.Menu
+local Paint = Menu.Paint
 local WIDTH = 520 -- design size; a UIScale fits it to the screen
+local MARGIN = 24 -- real px kept free, both sides together
 local TOP = 34 -- the tabs' lower half and a gap: the tag and tabs sit on the top edge
 local ROW = 50
 local GAP = 3
 local BOTTOM = 10
 local SIDE = 14
 local KNOB = 28
-local BACK = 128 -- the BACK TO MENU slab is square
-local BACK_ROOM = BACK + 20 -- the slab, its gap to the window and its outline
+local BACK = 128 -- the BACK TO MENU slab's height, and its width where there is room
+local BACK_MIN = 74 -- its narrowest: "BACK TO" still fits on one line on a 568 px phone
+local BACK_AIR = 20 -- the slab's gap to the window and its outline
 local REPEAT_AFTER = 0.35 -- seconds a D-pad press is held before it repeats
 local REPEAT_EVERY = 0.05
-
--- The lit face and darker lip every pressable piece has (UiKit's slab, for frames that aren't UiKit buttons).
-local LIP = ColorSequence.new({
-	ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
-	ColorSequenceKeypoint.new(0.77, Color3.new(0.9, 0.9, 0.9)),
-	ColorSequenceKeypoint.new(0.78, Color3.new(0.62, 0.62, 0.62)),
-	ColorSequenceKeypoint.new(1, Color3.new(0.62, 0.62, 0.62)),
-})
 
 SettingsPanel.ROW = ROW
 
@@ -60,7 +52,7 @@ end
 -- How far a window that tall shrinks to fit `screen`, with `room` px beside it. Room for the tag and tabs above (25)
 -- and the shadow below (7), plus a little air; never below 0.4, so a zero-sized screen at Play start can't hide it.
 function SettingsPanel.scale(screen: Vector2, height: number, room: number): number
-	return math.clamp(math.min((screen.X - 24) / (WIDTH + room), (screen.Y - 38) / height), 0.4, 1)
+	return math.clamp(math.min((screen.X - MARGIN) / (WIDTH + room), (screen.Y - 38) / height), 0.4, 1)
 end
 
 export type Panel = {
@@ -83,14 +75,6 @@ local function outline(parent: GuiObject, thickness: number)
 	line.Parent = parent
 end
 
-local function lip(parent: GuiObject)
-	local gradient = Instance.new("UIGradient")
-	gradient.Name = "Lip"
-	gradient.Color = LIP
-	gradient.Rotation = 90
-	gradient.Parent = parent
-end
-
 local function box(name: string, parent: Instance, color: Color3): Frame
 	local frame = Instance.new("Frame")
 	frame.Name = name
@@ -100,7 +84,7 @@ local function box(name: string, parent: Instance, color: Color3): Frame
 	return frame
 end
 
--- The bar (white track in an ink outline), its yellow fill and the chunky yellow knob. `onMove(fraction)` while
+-- The bar (white track in an ink outline), its blue fill and the chunky yellow knob. `onMove(fraction)` while
 -- dragged or tapped, `onStep(delta)` from a gamepad. Returns the function that draws a 0..1 place.
 local function slider(row: Frame, onMove: (number) -> (), onStep: (number) -> ()): (number) -> ()
 	local hit = Instance.new("TextButton")
@@ -126,19 +110,18 @@ local function slider(row: Frame, onMove: (number) -> (), onStep: (number) -> ()
 	bar.Parent = hit
 	local fill = Instance.new("Frame")
 	fill.Name = "Fill"
-	fill.BackgroundColor3 = Colors.Action
+	fill.BackgroundColor3 = Paint.Blue.face
 	fill.BorderSizePixel = 0
 	corner(fill, UDim.new(0.5, 0))
 	fill.Parent = bar
 	local knob = Instance.new("Frame")
 	knob.Name = "Knob"
-	knob.BackgroundColor3 = Colors.Action
 	knob.BorderSizePixel = 0
 	knob.AnchorPoint = Vector2.new(0.5, 0.5)
 	knob.Size = UDim2.fromOffset(KNOB, KNOB)
 	corner(knob, UDim.new(0.5, 0))
 	outline(knob, 3)
-	lip(knob)
+	UiKit.paint(knob, Paint.Yellow)
 	knob.Parent = bar
 
 	local dragging = false -- one finger (or the mouse) moves a slider at a time
@@ -193,7 +176,7 @@ local function slider(row: Frame, onMove: (number) -> (), onStep: (number) -> ()
 	end
 end
 
--- The ON/OFF switch: a dark pill holding both words, the live one on a lit, lipped half (green ON, red OFF).
+-- The ON/OFF switch: a sunk pill holding both words, the live one on a lit, lipped half (yellow ON, white OFF).
 -- The whole row is its button, so a thumb can't miss it. Returns it and the function that draws a value.
 local function switch(row: Frame, onPress: () -> ()): (TextButton, (boolean) -> ())
 	local button = Instance.new("TextButton")
@@ -203,7 +186,7 @@ local function switch(row: Frame, onPress: () -> ()): (TextButton, (boolean) -> 
 	button.Size = UDim2.fromScale(1, 1)
 	button.Activated:Connect(onPress)
 	button.Parent = row
-	local pill = box("Pill", button, PILL)
+	local pill = box("Pill", button, Menu.Well)
 	pill.Interactable = false
 	pill.AnchorPoint = Vector2.new(1, 0.5)
 	pill.Position = UDim2.new(1, -10, 0.5, 0)
@@ -211,11 +194,10 @@ local function switch(row: Frame, onPress: () -> ()): (TextButton, (boolean) -> 
 	corner(pill, UDim.new(0, 10))
 	outline(pill, 3)
 
-	local live = box("Live", pill, Colors.Action)
+	local live = box("Live", pill, Paint.Yellow.face)
 	live.Interactable = false
 	live.Size = UDim2.new(0.5, -3, 1, -6)
 	corner(live, UDim.new(0, 7))
-	lip(live)
 	local words: { TextLabel } = {}
 	for i, word in { "ON", "OFF" } do
 		local label = UiKit.label(word, pill, 18)
@@ -229,7 +211,7 @@ local function switch(row: Frame, onPress: () -> ()): (TextButton, (boolean) -> 
 	return button,
 		function(on: boolean)
 			live.Position = if on then UDim2.fromOffset(3, 3) else UDim2.new(0.5, 0, 0, 3)
-			live.BackgroundColor3 = if on then Colors.Action else CREAM
+			UiKit.paint(live, if on then Paint.Yellow else Paint.White)
 			words[1].TextTransparency = if on then 0 else 0.35
 			words[2].TextTransparency = if on then 0.35 else 0
 		end
@@ -254,14 +236,15 @@ function SettingsPanel.new(
 	fitScale.Parent = holder
 
 	local shadow = box("Shadow", holder, Colors.Ink)
-	shadow.Position = UDim2.fromOffset(0, 7)
+	shadow.Position = UDim2.fromOffset(0, 11)
 	shadow.Size = UDim2.fromScale(1, 1)
 	corner(shadow, UDim.new(0, 16))
-	local frame = box("Window", holder, CREAM)
-	local light = Instance.new("UIGradient")
-	light.Color = WINDOW
-	light.Rotation = 90
-	light.Parent = frame
+	local front = box("Lip", holder, Paint.Blue.lip) -- the tray's front edge, under the window
+	front.Position = UDim2.fromOffset(0, 5)
+	front.Size = UDim2.fromScale(1, 1)
+	corner(front, UDim.new(0, 16))
+	outline(front, 4)
+	local frame = box("Window", holder, Paint.Blue.face)
 	frame.Active = true -- a tap on the window never reaches the game behind it
 	frame.SelectionGroup = true -- and a gamepad can't wander to the weapon slots or the menu behind it
 	for _, side in { "Up", "Down", "Left", "Right" } do
@@ -271,43 +254,28 @@ function SettingsPanel.new(
 	corner(frame, UDim.new(0, 16))
 	outline(frame, 4)
 
-	-- The tag, tilted over the top-left corner.
-	local tag = Instance.new("Frame")
-	tag.Name = "Tag"
-	tag.BackgroundTransparency = 1
-	tag.AnchorPoint = Vector2.new(0, 0.5)
-	tag.Position = UDim2.fromOffset(-6, 0)
-	tag.Size = UDim2.fromOffset(196, 46)
-	tag.Rotation = -2
-	tag.ZIndex = 3
-	tag.Parent = frame
-	local tagShadow = box("Shadow", tag, Colors.Ink)
-	tagShadow.Position = UDim2.fromOffset(0, 4)
-	tagShadow.Size = UDim2.fromScale(1, 1)
-	corner(tagShadow, UDim.new(0, 12))
-	local tagFace = box("Face", tag, Colors.Action)
-	tagFace.Size = UDim2.fromScale(1, 1)
-	corner(tagFace, UDim.new(0, 12))
-	outline(tagFace, 4)
-	local tagText = Instance.new("TextLabel")
-	tagText.Name = "Title"
-	tagText.BackgroundTransparency = 1
-	tagText.FontFace = UiStyle.Font
-	tagText.Text = "SETTINGS"
-	tagText.TextColor3 = Colors.Ink
-	tagText.TextSize = 30
-	tagText.Size = UDim2.fromScale(1, 1)
-	tagText.Parent = tagFace
+	local inside = box("Inside", frame, Menu.Panel) -- the tray's flat, where the rows lie
+	inside.Position = UDim2.fromOffset(SIDE - 6, TOP - 5)
+	inside.Size = UDim2.new(1, -2 * (SIDE - 6), 1, -(TOP - 5) - BOTTOM + 5)
+	corner(inside, UDim.new(0, 13))
+	outline(inside, 3)
+
+	local title = UiKit.label("Title", frame, 32) -- on the rim, left of the tabs
+	title.Text = "SETTINGS"
+	title.Rotation = -2
+	title.Position = UDim2.fromOffset(18, -7)
+	title.Size = UDim2.fromOffset(180, 36)
 
 	local close = UiKit.closeButton(frame, onClose)
 	close.AnchorPoint = Vector2.new(0.5, 0.5)
 	close.Position = UDim2.new(1, -8, 0, 8) -- over the corner
 	close.ZIndex = 3
 	close.Size = UDim2.fromOffset(ROW, ROW) -- 44 px or more after the phone fit
+	UiKit.paint(close, Paint.Red)
 
 	local back = UiKit.button("BackToMenu", frame, "", "Secondary", onLeave)
-	back.BackgroundColor3 = CREAM
-	back.Position = UDim2.new(1, BACK_ROOM - BACK - 4, 0, 60) -- under the X
+	UiKit.paint(back, Paint.White)
+	back.Position = UDim2.new(1, BACK_AIR - 4, 0, 60) -- under the X
 	back.Size = UDim2.fromOffset(BACK, BACK)
 	back.Visible = false
 	local backIcon = MenuIcons.add(back, "Home")
@@ -349,7 +317,14 @@ function SettingsPanel.new(
 		end
 		local height = SettingsPanel.height(rows)
 		holder.Size = UDim2.fromOffset(WIDTH, height)
-		local room = if back.Visible then BACK_ROOM else 0
+		local room = 0
+		if back.Visible then
+			-- What the window alone leaves beside it.
+			local free = (parent.AbsoluteSize.X - MARGIN) / SettingsPanel.scale(parent.AbsoluteSize, height, 0) - WIDTH
+			local width = math.clamp(math.floor(free) - BACK_AIR, BACK_MIN, BACK)
+			back.Size = UDim2.fromOffset(width, BACK)
+			room = width + BACK_AIR
+		end
 		fitScale.Scale = SettingsPanel.scale(parent.AbsoluteSize, height, room)
 		-- Window and slab centred together, 6 px low: the tag and tabs stick out more above than the shadow below.
 		holder.Position = UDim2.new(0.5, -room / 2 * fitScale.Scale, 0.5, 6)
@@ -359,7 +334,7 @@ function SettingsPanel.new(
 		for tab, parts in tabs do
 			local on = tab == name
 			parts.page.Visible = on
-			parts.button.BackgroundColor3 = if on then Colors.Action else CREAM
+			UiKit.paint(parts.button, if on then Paint.Yellow else Paint.White)
 		end
 	end
 
@@ -402,10 +377,9 @@ function SettingsPanel.new(
 				line.Size = UDim2.new(1, 0, 0, ROW)
 				line.Parent = page
 			end
-			local row = box(item.id, line, STRIP)
+			local row = box(item.id, line, Menu.Row)
 			row.Size = UDim2.fromScale(1, 1)
 			corner(row, UDim.new(0, 10))
-			outline(row, 3)
 			if item.touchOnly then
 				row.AnchorPoint = Vector2.new(1, 0)
 				row.Position = UDim2.fromScale(1, 0)
@@ -458,13 +432,14 @@ function SettingsPanel.new(
 	end
 	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(showRows)
 	parent:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
-	-- Every word in ink capitals, as on the menu's cream buttons; the X keeps the kit's own look. The kit's
-	-- ink text outline is off: on ink letters it fills the gaps and smears them into blobs.
+	-- Every word in ink capitals, as on the menu's white buttons; the title and the X keep the kit's own look. The
+	-- kit's ink text outline is off: on ink letters it fills the gaps and smears them into blobs.
 	for _, object in frame:GetDescendants() do
 		if
 			(object:IsA("TextLabel") or object:IsA("TextButton"))
 			and not object:IsDescendantOf(close)
 			and object ~= close
+			and object ~= title
 		then
 			local text = object :: any -- the type checker can't assign through the two-class union
 			text.TextColor3 = Colors.Ink

@@ -21,6 +21,7 @@ local SLOT = 1 -- one saved deck per player (Config.Deck.MaxSavedDecks)
 type State = {
 	screen: DeckBuilderScreen.Screen,
 	builder: DeckBuilderModel.Builder?,
+	save: () -> (),
 	saving: number?, -- os.clock() of the save in flight
 	reply: Types.DeckSaveResultPayload?, -- the server's last answer, shown until the deck changes
 	connections: { RBXScriptConnection },
@@ -28,12 +29,18 @@ type State = {
 
 local state: State? = nil
 
+-- On until it's set, like the HUD. No LocalPlayer when CI runs the spec on a server.
+local function memeModeOn(): boolean
+	local player = Players.LocalPlayer
+	return player == nil or player:GetAttribute("SettingMemeMode") ~= 0
+end
+
 local function redraw()
 	local s = state
 	if s == nil then
 		return
 	end
-	local memeMode = Players.LocalPlayer:GetAttribute("SettingMemeMode") ~= 0 -- on until it's set, like the HUD
+	local memeMode = memeModeOn()
 	if s.builder then
 		local status = DeckBuilderModel.status(s.builder, s.saving ~= nil, s.reply, memeMode)
 		DeckBuilderScreen.draw(s.screen, s.builder, status, memeMode)
@@ -85,7 +92,7 @@ function DeckBuilderController.start(body: Frame, parts: MenuPages.Parts)
 	end
 	local s: State
 	local send: ((cards: { string }) -> ())? = nil
-	local screen = DeckBuilderScreen.new(body, parts, {
+	local actions: DeckBuilderScreen.Actions = {
 		add = function(cardId: string)
 			edited(s.builder ~= nil and DeckBuilderModel.add(s.builder, cardId))
 		end,
@@ -113,11 +120,15 @@ function DeckBuilderController.start(body: Frame, parts: MenuPages.Parts)
 				end
 			end)
 		end,
-	})
-	s = { screen = screen, builder = nil, saving = nil, reply = nil, connections = {} }
+	}
+	local screen = DeckBuilderScreen.new(body, parts, actions)
+	s = { screen = screen, builder = nil, save = actions.save, saving = nil, reply = nil, connections = {} }
 	state = s
 	redraw()
-	table.insert(s.connections, Players.LocalPlayer:GetAttributeChangedSignal("SettingMemeMode"):Connect(redraw))
+	local player = Players.LocalPlayer
+	if player then
+		table.insert(s.connections, player:GetAttributeChangedSignal("SettingMemeMode"):Connect(redraw))
+	end
 	-- Remotes waits for the server's folder, so connect off the menu's thread.
 	task.spawn(function()
 		local Remotes = require(ReplicatedStorage.Shared.Remotes)
@@ -130,6 +141,15 @@ function DeckBuilderController.start(body: Frame, parts: MenuPages.Parts)
 		table.insert(s.connections, Remotes.DeckState.OnClientEvent:Connect(DeckBuilderController.onDeckState))
 		table.insert(s.connections, Remotes.DeckSaveResult.OnClientEvent:Connect(DeckBuilderController.onSaveResult))
 	end)
+end
+
+-- PLAY: a deck that is ready but not saved is saved first, so the match uses it. One that breaks a rule can't be: it
+-- waits on the page, and the match uses the last saved deck.
+function DeckBuilderController.keep()
+	local s = state
+	if s and s.builder and DeckBuilderModel.status(s.builder, s.saving ~= nil, s.reply).canSave then
+		s.save()
+	end
 end
 
 -- Where a gamepad starts on the DECK page.

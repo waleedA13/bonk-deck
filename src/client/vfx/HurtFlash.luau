@@ -60,7 +60,7 @@ local function build(parent: Instance): ImageLabel
 	screen.Name = HurtFlash.GUI_NAME
 	screen.ScreenInsets = Enum.ScreenInsets.None -- all the way to the glass, past a notch
 	screen.ResetOnSpawn = false
-	screen.DisplayOrder = 3 -- under the kill feed (4) and everything else on the HUD
+	screen.DisplayOrder = 3 -- under the kill feed (4) and the rest of the HUD, but over a phone's weapon strip (2)
 	screen.Enabled = false
 	local image = Instance.new("ImageLabel")
 	image.Name = "Edge"
