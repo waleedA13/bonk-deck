@@ -2,7 +2,7 @@
 
     python tools/blender/packs/screen_art.py      (needs Pillow and numpy; run build.py --renders first for the icon)
 
-main_screen.png gives the backdrop, the odds panel and its row strip; emblem_sheet.png the rarity emblems and
+main_screen.png gives the odds panel and its row strip; emblem_sheet.png the rarity emblems and
 buttons; reveal.png the burst and the food bits.
 """
 import os
@@ -93,22 +93,6 @@ def fill_holes(a, known):
 
 TAB = [(704, 160), (742, 70), (754, 64), (1156, 8), (1168, 12), (1178, 38), (1177, 48), (1148, 138), (1140, 143), (718, 194), (706, 190), (698, 172)]
 TAPE = [(1496, 128), (1508, 117), (1526, 106), (1574, 166), (1566, 176), (1543, 189)]
-
-
-def backdrop(main):
-    """The cafeteria without the machine, the panel and the button: they are separate on the game's screen."""
-    holes = Image.new("L", main.size, 0)
-    d = ImageDraw.Draw(holes)
-    d.polygon([(110, 820), (150, 300), (170, 0), (660, 60), (690, 300), (690, 820), (740, 850), (730, 890), (100, 890)], fill=255)
-    d.polygon([(690, 60), (740, 40), (1150, 0), (1190, 0), (1190, 105), (1600, 98), (1600, 755), (712, 755), (690, 200)], fill=255)
-    d.polygon([(805, 755), (1455, 745), (1455, 790), (1390, 890), (1440, 915), (1080, 941), (590, 941), (590, 905), (800, 905)], fill=255)
-    d.rectangle((1478, 0, 1672, 23), fill=255)
-    for x in (0, 1650):
-        d.rectangle((x, 0, x + 22, 22), fill=255)
-        d.rectangle((x, 919, x + 22, 941), fill=255)
-    filled = fill_holes(arr(main), np.asarray(holes) == 0)
-    soft = img(filled).filter(ImageFilter.GaussianBlur(5))
-    return soft.resize((1024, 576), Image.LANCZOS)
 
 
 def panel(main):
@@ -299,7 +283,6 @@ def main():
     if icon:
         emblems.append(fit(trim(icon), 340, 340, 0.96))
     made = {
-        "Backdrop": backdrop(screen),
         "OddsPanel": panel(screen),
         "OddsRow": row_strip(screen),
         "Emblems": atlas(emblems, 3, 340, 340),

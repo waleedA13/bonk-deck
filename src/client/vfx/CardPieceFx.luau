@@ -1,9 +1,10 @@
 --!strict
 -- Draws the cards' solid looks (#138) from ReplicatedStorage.CardModels.PackCards, every piece placed every frame where
--- the pure modules say: the play moments of six cards (CardMomentLook) and what seven cards leave on a player for the
+-- the pure modules say: the play moments of six cards (CardMomentLook) and what eight cards leave on a player for the
 -- match (CardWearLook), and the burst on your gun as a card goes into it (CardPlayLook). Players and bots go by combatant id (Fighters), so a look outlives the body.
 --   * Pieces are used again and never touch the game (no collision, no queries). A missing model is skipped.
---   * Your own view shows only what sits on your gun and at the screen's edges; the big pieces are for everyone else.
+--   * Your own view shows only what sits on your gun and your forearms and at the screen's edges; the big pieces are for
+--     everyone else.
 --   * Culled and thinned by VfxBudget; phones get fewer bits; Reduce Motion stands still.
 -- Spec: tests/unit/client/vfx/CardPieceFx.spec.luau
 local GuiService = game:GetService("GuiService")
@@ -14,11 +15,13 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Fighters = require(script.Parent.Parent.Fighters)
+local Sfx = require(script.Parent.Parent.sfx.Sfx)
 local CardMomentLook = require(script.Parent.CardMomentLook)
 local CardPieces = require(script.Parent.CardPieces)
 local CardPlayLook = require(script.Parent.CardPlayLook)
 local CardWearLook = require(script.Parent.CardWearLook)
 local VfxBudget = require(script.Parent.VfxBudget)
+local ViewmodelCard = require(script.Parent.Viewmodel.ViewmodelCard)
 
 local CardPieceFx = {}
 
@@ -29,12 +32,19 @@ local STANCE = 3 -- a 5-stud figure's HumanoidRootPart above its feet
 local MOMENTS_PC, MOMENTS_PHONE = 12, 6 -- at once; the oldest goes first
 -- Half the chest Thicc Skin's padding is modelled round; a piece that fits is stretched from it
 local CHEST = Vector3.new(0.68, 0.62, 0.48)
+-- Half the forearm the sleeves are modelled round, and what a skin's own size is there, measured in the skins' files. Its
+-- depth says how thick the arm is; its width does not, as the arm leans that way inside its part.
+local ARM = Vector3.new(0.3, 0.31, 0.3)
+local ARM_DEEP, ARM_TALL = 0.54, 0.62
+-- Elbow to wrist on every skin (0.352), with 5% to spare: a stray triangle makes the new Capy Bara-Ba's part up to 20%
+-- deeper than ARM_DEEP (his old one: 4%), his arm is as thick as ever
+local ARM_JOINTS = 0.335
 
 type Moment = { cardId: string, from: number, own: boolean, root: BasePart, spot: CFrame, scale: number }
 local CONTACT_LEFT, CONTACT_NEAR = 0.35, 1.7 -- the gun's own studs (`contact`)
 
 type Made = { part: BasePart, name: string, offset: CFrame, size: Vector3, color: Color3, used: boolean }
-type Hit = { from: number, tint: string, pips: number }
+type Hit = { from: number, tint: string, pips: number, onYou: boolean, heard: boolean? }
 
 local worn: { [number]: { [string]: CardWearLook.Worn } } = {}
 local moments: { Moment } = {}
@@ -70,6 +80,20 @@ end
 
 local function touch(): boolean
 	return UserInputService.PreferredInput == Enum.PreferredInput.Touch
+end
+
+-- Where a card for yourself goes: down past the bottom edge, under the hand that held it. Nil with no camera.
+local ONTO_Y, ONTO_DEPTH = -0.96, 0.7 -- NDC, and studs in front of the camera
+local ONTO_SIZE = 0.2 -- the burst there, of its model: a little bigger than on the gun, as only its top half shows
+function CardPieceFx.onto(): Vector3?
+	local camera = Workspace.CurrentCamera
+	if camera == nil then
+		return nil
+	end
+	local view = camera.ViewportSize
+	local x = ViewmodelCard.HOLD.x + (if touch() then ViewmodelCard.TOUCH.x else 0)
+	return camera.CFrame
+		* ViewmodelCard.toCamera(x, ONTO_Y, ONTO_DEPTH, camera.FieldOfView, view.X / math.max(view.Y, 1))
 end
 
 local function model(name: string): (BasePart?, Model?)
@@ -156,22 +180,60 @@ local function stand(root: BasePart): (CFrame, number)
 	return if look.Magnitude > 0.01 then CFrame.lookAlong(feet, look) else CFrame.new(feet), up / STANCE
 end
 
+-- Roblox's own body, which every bot wears (BotBody): its arms are square, so what fits round a skin's arm must be this
+-- much wider there or the corners come through (the sleeve also with all its air out, 0.92). Only its hands have a grip attachment (ViewmodelArms).
+local SQUARE_ARM, SQUARE_SHOULDER = 1.33, 1.27
+local function square(arm: BasePart, side: string): boolean
+	local hand = arm.Parent and arm.Parent:FindFirstChild(side .. "Hand")
+	return hand ~= nil and hand:FindFirstChild(side .. "GripAttachment") ~= nil
+end
+
 local function attachment(part: BasePart, name: string): Vector3?
 	local found = part:FindFirstChild(name)
 	return if found and found:IsA("Attachment") then found.Position else nil
 end
 
--- A place on a body that CardWearLook names, and half its size. Skins differ, so the chest is measured between the
--- rig's own joints: a cape makes the torso's mesh far too big.
-local function bodyPlace(character: Model, name: string): (CFrame?, Vector3)
-	local side = string.match(name, "^(%a+)Shoulder$")
-	local part =
-		character:FindFirstChild(if name == "Chest" then "UpperTorso" elseif side then side .. "UpperArm" else name)
+-- The middle of a forearm, +Y to the wrist, and half its size. Its joint is not in its middle on every skin.
+-- `eye`: its +Z is turned to there, for your own arms.
+local function forearm(part: BasePart, side: string, eye: Vector3?): (CFrame, Vector3)
+	local wrist, elbow = attachment(part, side .. "WristRigAttachment"), attachment(part, side .. "ElbowRigAttachment")
+	local along = if wrist and elbow and wrist ~= elbow then wrist - elbow else nil
+	local thick = part.Size.Z / ARM_DEEP
+	if square(part, side) then
+		thick *= SQUARE_ARM
+	elseif along then
+		thick = math.min(thick, along.Magnitude / ARM_JOINTS)
+	end
+	local half = Vector3.new(ARM.X * thick, ARM.Y / ARM_TALL * part.Size.Y, ARM.Z * thick)
+	local up = part.CFrame:VectorToWorldSpace(if along then along.Unit else -Vector3.yAxis)
+	local right = up:Cross(if eye then eye - part.Position else part.CFrame.LookVector)
+	if right.Magnitude < 1e-3 then
+		right = part.CFrame.RightVector -- seen straight along the arm
+	end
+	return CFrame.fromMatrix(part.Position, right.Unit, up), half
+end
+
+-- A place on a body that CardWearLook names, half its size, and how much wider than on a skin its pieces are (nil: 1).
+-- Skins differ, so the chest is measured between the rig's own joints: a cape makes the torso's mesh far too big.
+local function bodyPlace(character: Model, name: string, eye: Vector3?): (CFrame?, Vector3, number?)
+	local side, lower = string.match(name, "^(%a+)Shoulder$"), string.match(name, "^(%a+)Forearm$")
+	local part = character:FindFirstChild(
+		if name == "Chest"
+			then "UpperTorso"
+			elseif side then side .. "UpperArm"
+			elseif lower then lower .. "LowerArm"
+			else name
+	)
 	if not (part and part:IsA("BasePart")) then
 		return nil, Vector3.zero
+	elseif lower then
+		return forearm(part, lower, eye)
 	elseif side then
 		local joint = attachment(part, name .. "RigAttachment") or Vector3.yAxis * part.Size.Y / 2
-		return part.CFrame * CFrame.new(joint), Vector3.zero
+		-- 0.3 is what CardWearLook puts the pad out from the joint: on the square arm that is its middle too
+		return part.CFrame * CFrame.new(math.clamp(joint.X, -0.3, 0.3), joint.Y, joint.Z),
+			Vector3.zero,
+			if square(part, side) then SQUARE_SHOULDER else 1
 	elseif name == "Chest" then
 		local waist, neck = attachment(part, "WaistRigAttachment"), attachment(part, "NeckRigAttachment")
 		local shoulder = attachment(part, "RightShoulderRigAttachment")
@@ -187,21 +249,37 @@ local function bodyPlace(character: Model, name: string): (CFrame?, Vector3)
 	return part.CFrame, part.Size / 2
 end
 
+-- A body's places this frame: a vest has 13 pieces on one chest
+type Places = { [string]: { base: CFrame?, half: Vector3, wide: number } }
+
 local function drawWorn(
 	key: string,
 	piece: CardWearLook.Piece,
 	character: Model,
 	feet: CFrame,
 	scale: number,
-	fade: number
+	fade: number,
+	places: Places,
+	eye: Vector3?
 )
-	local base, half = bodyPlace(character, piece.at)
+	local found = places[piece.at]
+	if found == nil then
+		local base, half, wide = bodyPlace(character, piece.at, eye)
+		found = { base = base, half = half, wide = wide or 1 }
+		places[piece.at] = found
+	end
+	local base, half = found.base, found.half
 	if base == nil then
 		return
 	end
 	local at = base * Vector3.new(piece.ax * half.X, piece.ay * half.Y, piece.az * half.Z)
 	local turn = if piece.level then feet.Rotation else base.Rotation
-	local size = if piece.fit then half / CHEST else Vector3.one * scale
+	local size = if piece.fit
+		then half / (if piece.at == "Chest" then CHEST else ARM)
+		else Vector3.one * scale * found.wide
+	if math.abs(piece.yaw) > 45 then -- a bubble on the chest: its X is the chest's depth
+		size = Vector3.new(size.Z, size.Y, size.X)
+	end
 	place(key, piece, turn * CFrame.new(Vector3.new(piece.x, piece.y, piece.z) * scale) + at, size, fade)
 end
 
@@ -243,6 +321,10 @@ local function drawLooks(now: number, camera: Camera, calm: boolean, phone: bool
 	local dt = math.clamp(now - lastStep, 0, 0.1)
 	local gun = CardPieceFx.gun()
 	local weapon = if gun then string.gsub(gun.Name, "^Viewmodel_", "") else nil
+	local found = if gun then gun:FindFirstChild("Arms") else nil
+	local arms = if found and found:IsA("Model") then found else nil
+	local armsPart = if arms then arms:FindFirstChildWhichIsA("BasePart") else nil
+	local armsFade = if armsPart then armsPart.LocalTransparencyModifier else 0
 	lastStep = now
 	local bots = Fighters.bots() -- once a frame, not once a wearer
 	local eye = camera.CFrame
@@ -260,9 +342,20 @@ local function drawLooks(now: number, camera: Camera, calm: boolean, phone: bool
 		local away = root.Position - eye.Position
 		local distance = away.Magnitude
 		local behind = distance > BEHIND and away:Dot(eye.LookVector) < 0
+		local places: Places = {}
+		local function on(cardId: string): number?
+			local look = held[cardId]
+			return if look and look.from <= now then now - look.from else nil
+		end
+		local padded, wrapped = on("ThiccSkin"), on("BubbleWrapArmor")
 		for cardId, look in held do
 			if look.again and now >= look.again then
 				look.from, look.again = look.again, nil
+			end
+			local shield = if cardId == "BubbleWrapArmor" then (player or character):GetAttribute("Shield") else nil
+			-- a bot has no Player: its number is on its model (BotBody)
+			if typeof(shield) == "number" and CardWearLook.shield(look, shield, now) and look.own then
+				Sfx.play("BubblePop")
 			end
 			look.run = math.clamp(pace, look.run - dt / 0.12, look.run + dt / 0.1)
 			local plays, detail = VfxBudget.decide(distance, look.own, 1)
@@ -278,13 +371,21 @@ local function drawLooks(now: number, camera: Camera, calm: boolean, phone: bool
 				calm = calm,
 				phone = phone or detail < 1,
 				gun = weapon,
+				left = look.left,
+				by = look.by,
+				padded = padded,
+				wrapped = wrapped,
 			})
 			for _, piece in pieces do
 				local key = `{id}{cardId}{piece.id}`
-				if look.own then
+				if look.own and piece.at ~= "gun" then
+					if arms then
+						drawWorn(key, piece, arms, feet, scale, armsFade, places, eye.Position)
+					end
+				elseif look.own then
 					draw(key, piece :: any, feet, scale, camera, 0)
 				else
-					drawWorn(key, piece, character, feet, scale, root.LocalTransparencyModifier)
+					drawWorn(key, piece, character, feet, scale, root.LocalTransparencyModifier, places)
 				end
 			end
 		end
@@ -317,14 +418,25 @@ local function drawMoments(now: number, camera: Camera, calm: boolean, phone: bo
 end
 
 local function drawHits(now: number, camera: Camera, calm: boolean)
+	local onto = CardPieceFx.onto()
 	for i = #hits, 1, -1 do
 		local hit = hits[i]
+		if now >= hit.from and not hit.heard then
+			hit.heard = true
+			Sfx.play(if hit.onYou then "CardSlap" else "CardSlam")
+		end
 		local pieces = CardPlayLook.burst(now - hit.from, hit.tint, hit.pips, calm)
 		if #pieces == 0 and now > hit.from then
 			table.remove(hits, i)
 		end
 		for _, piece in pieces do
-			draw(`{hit.from}{piece.id}`, piece, CFrame.identity, 1, camera, 0)
+			local key = `{hit.from}{piece.id}`
+			if hit.onYou and onto then
+				local offset = Vector3.new(piece.x, piece.y, piece.z) * ONTO_SIZE
+				place(key, piece, (camera.CFrame.Rotation + onto) * CFrame.new(offset), Vector3.one * ONTO_SIZE, 0)
+			elseif not hit.onYou then
+				draw(key, piece, CFrame.identity, 1, camera, 0)
+			end
 		end
 	end
 end
@@ -386,10 +498,10 @@ function CardPieceFx.moment(cardId: string, root: BasePart, own: boolean, delay:
 	run()
 end
 
--- A card goes into your gun in `delay` seconds: the burst there. `pips` is its rarity, 1 to 5.
-function CardPieceFx.hit(tint: string, pips: number, delay: number)
+-- A card goes into your gun in `delay` seconds, or onto you (`onYou`): the burst there. `pips` is its rarity, 1 to 5.
+function CardPieceFx.hit(tint: string, pips: number, delay: number, onYou: boolean?)
 	local dim = Color3.fromHex(tint):Lerp(Color3.new(), CardPlayLook.GLOWS):ToHex()
-	table.insert(hits, { from = os.clock() + delay, tint = dim, pips = pips })
+	table.insert(hits, { from = os.clock() + delay, tint = dim, pips = pips, onYou = onYou == true })
 	run()
 end
 

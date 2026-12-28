@@ -24,13 +24,14 @@ AwardsMotion.TITLE = 0.8 -- is stamped
 AwardsMotion.NAME = 1
 AwardsMotion.STATS = 1.08
 AwardsMotion.DEAL = 1.24 -- the first award card takes off
-AwardsMotion.BAR = 2 -- the rewards rise in the bar
+AwardsMotion.BAR = 2 -- the rewards rise in the bar, with a pack from before
 AwardsMotion.XP = 2.15
 AwardsMotion.LEVEL = 2.5
 AwardsMotion.TROPHIES = 2.6 -- the first trophies turn
 AwardsMotion.CHEER = 2.6 -- the winner's first cheer
 AwardsMotion.BRAIN = 2.72 -- the first brain lands on the counter
-AwardsMotion.PACK = 3.05
+AwardsMotion.PACK = 3.05 -- this match's own pack pops up; any waiting pack rocks once
+AwardsMotion.BONUS = 3.2 -- how much of the brains came from streaks, once they are counted
 AwardsMotion.DONE = 3.5 -- everything is dealt and paid: where a late player comes in
 
 AwardsMotion.DEAL_SECONDS = 0.18 -- a card in the air
@@ -241,6 +242,12 @@ function AwardsMotion.xp(t: number, before: number, after: number, levelled: boo
 		return before + (1 - before) * ease(t, AwardsMotion.XP, 0.35, Style.Sine, InOut)
 	end
 	return after * ease(t, AwardsMotion.LEVEL, 0.18, Style.Quad, Out)
+end
+
+-- The one time a waiting pack asks to be opened: how far it hops (0 to 1) and how far it leans, in degrees.
+function AwardsMotion.rock(t: number): (number, number)
+	local share = math.clamp((t - AwardsMotion.PACK) / 0.3, 0, 1)
+	return math.sin(math.pi * share), 6 * math.sin(2 * math.pi * share)
 end
 
 -- How far into the way out the screen is, in seconds. `left`: seconds to its end.

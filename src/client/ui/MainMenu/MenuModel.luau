@@ -8,6 +8,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local MenuBackdrop = require(ReplicatedStorage.Shared.MenuBackdrop)
+local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local MapVoteArt = require(script.Parent.Parent.MapVote.MapVoteArt)
 
 local MenuModel = {}
 
@@ -15,8 +17,9 @@ export type Mode = {
 	id: string, -- what the play hook receives
 	name: string,
 	detail: string, -- one exact line: what the mode is (Vee)
-	color: string, -- a UiStyle.World colour name: not a rarity colour, so a mode never reads as a card tier
-	enabled: boolean, -- false shows the card locked ("SOON")
+	color: string, -- its tray: a UiStyle.Menu.Paint name
+	picture: string?, -- its place, 1536 x 896 and with no words in it; without one the card shows the mode's icon
+	enabled: boolean, -- false: the menu shows no trace of it
 	newUntil: string?, -- a Player attribute: the card wears a NEW tag while the server has it false
 }
 
@@ -26,102 +29,41 @@ MenuModel.MODES = table.freeze({
 		id = "CafeteriaClash",
 		name = "CAFETERIA CLASH",
 		detail = `{Config.Match.MaxPlayers} PLAYERS · FIRST TO {Config.Match.WinsNeeded}`,
-		color = "SkyTable",
+		color = "Blue",
+		picture = MapVoteArt.Maps.CafeteriaClash :: string?,
 		enabled = true,
 	}),
 	table.freeze({
 		id = "WarmUp",
 		name = "WARM-UP",
 		detail = "YOU VS 1 BOT",
-		color = "BerryMilk",
+		color = "Yellow",
+		picture = nil :: string?,
 		enabled = false,
 	}),
 	table.freeze({
 		id = "PracticeRange", -- #24 opens it through Range.RangeEntry
 		name = "PRACTICE RANGE",
 		detail = "SOLO · TRY YOUR AIM",
-		color = "SlateCheck", -- saturated enough for the white words; ButterWall washed them out
+		color = "Pink",
+		picture = nil :: string?, -- drawn, not uploaded yet: until then the card shows its icon
 		enabled = true,
 		newUntil = "SeenWarmup",
 	}),
 }) :: { Mode }
 
--- #135: the modes as the picker shows them, with the ones in `locked` shown locked (SOON): a mode whose way in isn't
--- in the game yet (the Practice Range until #24's remote exists) would close the menu onto a player with no body.
-function MenuModel.withLocked(modes: { Mode }, locked: { [string]: boolean }): { Mode }
-	local shown = {}
+-- The modes a player can start now, in their order: the menu hangs a sign and lays a card for each. `shut` closes one
+-- whose way in isn't in the game yet (#135: the Practice Range until its place exists), which would close the menu onto
+-- a player with no body.
+function MenuModel.openModes(modes: { Mode }, shut: { [string]: boolean }): { Mode }
+	local open = {}
 	for _, mode in modes do
-		if locked[mode.id] and mode.enabled then
-			local copy = table.clone(mode)
-			copy.enabled = false
-			table.insert(shown, table.freeze(copy))
-		else
-			table.insert(shown, mode)
+		if mode.enabled and not shut[mode.id] then
+			table.insert(open, mode)
 		end
 	end
-	return shown
+	return open
 end
-
--- The card the picker opens on: the first one that can be played.
-function MenuModel.defaultMode(modes: { Mode }): number
-	for i, mode in modes do
-		if mode.enabled then
-			return i
-		end
-	end
-	return 1
-end
-
-export type StoreItem = { id: string, name: string } -- `id` names its icon in MenuIcons' item sheet
-export type Shelf = { id: string, name: string, color: string, items: { StoreItem } }
-
--- What the cosmetic shop opens with (plan: week 2, fixed prices, no random items). Launch week shows it as a
--- showcase: every item is marked SOON and there is nothing to buy, so no prices live here yet.
-MenuModel.SHELVES = {
-	{
-		id = "Skins",
-		name = "CHARACTER SKINS",
-		color = "BerryMilk",
-		items = {
-			{ id = "skin_yapsalot_gold", name = "GOLDEN YAPSALOT" },
-			{ id = "skin_capy_pool", name = "POOL PARTY CAPY" },
-		},
-	},
-	{
-		id = "Weapons",
-		name = "WEAPON SKINS",
-		color = "SkyTable",
-		items = {
-			{ id = "weapon_golden_chicken", name = "GOLDEN CHICKEN" },
-			{ id = "weapon_neon_noodle", name = "NEON NOODLE" },
-		},
-	},
-	{
-		id = "Knockouts",
-		name = "KNOCKOUT FX",
-		color = "RubberYellow",
-		items = {
-			{ id = "ko_confetti", name = "CONFETTI POP" },
-			{ id = "ko_rubber_ducks", name = "DUCK PARADE" },
-			{ id = "ko_bruh_cloud", name = "GRUMPY CLOUD" },
-		},
-	},
-	{
-		id = "CardBacks",
-		name = "CARD BACKS",
-		color = "Steel",
-		items = {
-			{ id = "cardback_lunch_tray", name = "LUNCH TRAY" },
-			{ id = "cardback_pizza", name = "PIZZA PARTY" },
-		},
-	},
-	{
-		id = "PrivateServer",
-		name = "PRIVATE SERVER",
-		color = "SlateCheck",
-		items = { { id = "private_server", name = "PRIVATE SERVER" } },
-	},
-} :: { Shelf }
 
 -- The menu backdrop (#52): when this map folder is in the world, the camera stands at EYE, past the salad bar,
 -- and looks north at the menu board over the serving counter, behind the lunch counter the menu draws. The spot lives in
@@ -154,12 +96,9 @@ function MenuModel.shot(map: Instance?): CFrame?
 	return map and SHOTS[map.Name]
 end
 
-MenuModel.DIM_PAGE = 0.4 -- how clear the ink over the lunch counter is on the inner pages
 MenuModel.COMPACT_BELOW = 500 -- drawn px of safe-area height: under this the phone layout is used
-MenuModel.FOCUS_SCALE = 1.12 -- the focused mode card
-MenuModel.REST_SCALE = 0.92 -- the other mode cards
--- px: how far a sign's, tray's or mode card's words may shrink. A 568 px phone can't fit CAFETERIA or a card's name at
--- the usual 14, and Roblox then breaks the word or drops the second row.
+-- px: how far a sign's or tray's words may shrink. A 568 px phone can't fit CAFETERIA at the usual 14, and Roblox then
+-- breaks the word or drops the second row.
 MenuModel.SMALL_TEXT = 9
 
 function MenuModel.compact(safeArea: Vector2): boolean
@@ -179,10 +118,8 @@ export type Layout = {
 	back: Rect, -- position is the margin from the corner on the deck page; elsewhere BACK is level with the tabs
 	tab: number, -- a page tab's side
 	tabsY: number,
-	cardGap: number, -- clear room between mode cards, and between the tabs and the row; the ink outlines use 4 px each
-	cardFoot: number, -- kept free under the row
-	body: Vector2, -- the Store's content box; the other pages use the whole page
-	bodyTop: number, -- where it starts on a phone; on PC it sits in the middle
+	cardGap: number, -- clear room between mode cards, and between the tabs and the cards; the ink outlines use 4 px each
+	cardFoot: number, -- kept free under the cards; a tray's handle hangs in it
 }
 
 local function rect(x: number, y: number, w: number, h: number): Rect
@@ -203,8 +140,6 @@ local WIDE: Layout = {
 	tabsY = 28,
 	cardGap = 20,
 	cardFoot = 40,
-	body = Vector2.new(980, 420),
-	bodyTop = 150,
 }
 
 -- Phone: the same picture, smaller corners.
@@ -221,8 +156,6 @@ local COMPACT: Layout = {
 	tabsY = 2,
 	cardGap = 14,
 	cardFoot = 14,
-	body = Vector2.new(720, 216),
-	bodyTop = 72,
 }
 
 -- The home screen's buttons (#52), in stage units (LunchScene): 16 x 9 round the middle of the hatch, x right, y down.
@@ -233,7 +166,7 @@ export type Units = { x: number, y: number, hitY: number, hitW: number, hitH: nu
 MenuModel.TRAYS = {
 	Deck = { x = -5.644, y = 2.918, hitY = 0, hitW = 2.95, hitH = 2.2 },
 	Skins = { x = -2.53, y = 2.918, hitY = 0, hitW = 2.75, hitH = 2.2 },
-	Store = { x = 0.648, y = 2.918, hitY = 0, hitW = 2.69, hitH = 2.2 },
+	Packs = { x = 0.648, y = 2.918, hitY = 0, hitW = 2.69, hitH = 2.2 },
 	Play = { x = 4.761, y = 2.943, hitY = 0, hitW = 4.86, hitH = 2.75 },
 } :: { [string]: Units }
 
@@ -243,15 +176,35 @@ MenuModel.TRAYS = {
 MenuModel.PHONE_TRAYS = {
 	Deck = { x = -6.193, y = 2.918, hitY = 0, hitW = 3.304, hitH = 2.464 },
 	Skins = { x = -2.587, y = 2.918, hitY = 0, hitW = 3.08, hitH = 2.464 },
-	Store = { x = 1.068, y = 2.918, hitY = 0, hitW = 3.013, hitH = 2.464 },
+	Packs = { x = 1.068, y = 2.918, hitY = 0, hitW = 3.013, hitH = 2.464 },
 	Play = { x = 5.492, y = 2.943, hitY = 0, hitW = 4.86, hitH = 2.75 },
 } :: { [string]: Units }
 
+MenuModel.SIGN_STEP = 2.654 -- between the middles of three signs
 MenuModel.BOARDS = {
-	WarmUp = { x = -2.654, y = -4.964, hitY = 1.36, hitW = 2.38, hitH = 1.5 },
+	WarmUp = { x = -MenuModel.SIGN_STEP, y = -4.964, hitY = 1.36, hitW = 2.38, hitH = 1.5 },
 	CafeteriaClash = { x = 0, y = -4.964, hitY = 1.36, hitW = 2.38, hitH = 1.5 },
-	PracticeRange = { x = 2.654, y = -4.964, hitY = 1.36, hitW = 2.38, hitH = 1.5 },
+	PracticeRange = { x = MenuModel.SIGN_STEP, y = -4.964, hitY = 1.36, hitW = 2.38, hitH = 1.5 },
 } :: { [string]: Units }
+
+MenuModel.SIGN_GROW = 1.22 -- one or two signs hang this much bigger, in the room three need
+
+-- Where each mode's sign hangs and how big it is: in the order of BOARDS from left to right, round the middle.
+function MenuModel.signs(modes: { Mode }): { [string]: { x: number, grow: number } }
+	local ids = {}
+	for i, mode in modes do
+		ids[i] = mode.id
+	end
+	table.sort(ids, function(a, b)
+		return MenuModel.BOARDS[a].x < MenuModel.BOARDS[b].x
+	end)
+	local grow = if #ids < 3 then MenuModel.SIGN_GROW else 1
+	local signs = {}
+	for i, id in ids do
+		signs[id] = { x = (i - (#ids + 1) / 2) * MenuModel.SIGN_STEP * grow, grow = grow }
+	end
+	return signs
+end
 
 local CONTENT = Vector2.new(15, 8.85) -- everything that must stay in the safe area: boards' tops to PLAY's bottom
 
@@ -275,30 +228,49 @@ end
 
 MenuModel.CARD_LEAN = 2 -- degrees, left and right in turn
 MenuModel.CARD_HOVER = 1.03 -- the cards are big: more would push one into the tabs and its neighbour
-MenuModel.CARD_RATIO = 0.72 -- a mode card's width over its height
-MenuModel.CARD_MAX = 380 -- design px wide: the UI stops scaling on big monitors, so the cards stop too
+MenuModel.CARD_MAX = 500 -- design px wide: the UI stops scaling on big monitors, so the cards stop too
+MenuModel.CARD_LIP = 9 -- design px: the tray's darker front edge
+MenuModel.CAPY_HALF = 1.9 -- stage units either side of the page's middle that the cook needs, arms and all
+local CARD_WIDE, CARD_TALL = 1.25, 1.12 -- the widest and tallest a mode card gets, as a share of its other side
 
--- The mode cards for a page of this size (design px): as big as the room under the tabs allows, centred in it.
--- `size` is a card before FOCUS_SCALE and REST_SCALE, `step` goes from centre to centre, `y` is the centres' height.
-function MenuModel.cards(page: Vector2, layout: Layout, count: number): { size: Vector2, step: number, y: number }
-	-- What a leaning card covers, for each px of its width; the focused one can be hovered too.
-	local lean = math.rad(MenuModel.CARD_LEAN)
-	local wide = math.cos(lean) + math.sin(lean) / MenuModel.CARD_RATIO
-	local tall = math.sin(lean) + math.cos(lean) / MenuModel.CARD_RATIO
-	local focus, rest = MenuModel.FOCUS_SCALE * MenuModel.CARD_HOVER, MenuModel.REST_SCALE
-	local top = layout.tabsY + layout.tab + layout.cardGap
+-- The mode cards for a page of this size (design px), as big as the room under the tabs allows: two stand either side of
+-- the cook, any other number shares one row. `xs` are the cards' middles from the page's, `y` is their height.
+function MenuModel.cards(page: Vector2, layout: Layout, count: number): { size: Vector2, xs: { number }, y: number }
+	local margin, gap = layout.back.position.X, layout.cardGap
+	local top = layout.tabsY + layout.tab + gap
 	local height = page.Y - top - layout.cardFoot
-	local stride = (focus + rest) / 2 * wide -- card widths from a focused card's centre to its neighbour's
-	local across = page.X - 2 * layout.back.position.X - (count - 1) * layout.cardGap
-	local width = math.min(
-		MenuModel.CARD_MAX,
-		height / (focus * tall),
-		across / ((count - 1) * stride + focus * wide) -- either end can be the focused one
-	)
+	local cook = MenuModel.CAPY_HALF * MenuModel.stage(page) + gap
+	local room = if count == 2 then page.X / 2 - margin - cook else (page.X - 2 * margin - (count - 1) * gap) / count
+	local lean = math.rad(MenuModel.CARD_LEAN)
+	-- What the lean and the hover add to either side, at most.
+	local fit = (math.cos(lean) + CARD_WIDE * math.sin(lean)) * MenuModel.CARD_HOVER
+	local width = math.min(room / fit, height / fit * CARD_WIDE, MenuModel.CARD_MAX)
+	local xs = {}
+	for i = 1, count do
+		xs[i] = if count == 2 then (2 * i - 3) * (cook + room / 2) else (i - (count + 1) / 2) * (room + gap)
+	end
+	return { size = Vector2.new(width, math.min(height / fit, width * CARD_TALL)), xs = xs, y = top + height / 2 }
+end
+
+-- Where a mode card of this size keeps its parts, in design px: its name and its white panel in the card; the picture,
+-- the line under it and PLAY in the panel. PLAY and the words have a least size, the picture takes the rest.
+function MenuModel.card(size: Vector2): { name: Rect, panel: Rect, art: Rect, detail: Rect, play: Rect }
+	local rim = math.clamp(size.X * 0.035, 8, 18)
+	local pad = rim * 0.6
+	local name = math.max(28, size.Y * 0.11)
+	local panelY = pad + name + pad / 2
+	local panel = rect(rim, panelY, size.X - 2 * rim, size.Y - panelY - rim - MenuModel.CARD_LIP)
+	local wide = panel.size.X - 2 * pad
+	local play = math.max(UiStyle.MinTouch / 0.75 + 1, size.Y * 0.17) -- 0.75: HudModel.scale's least
+	local detail = math.max(24, size.Y * 0.075)
+	local playY = panel.size.Y - pad - play
+	local detailY = playY - pad / 2 - detail
 	return {
-		size = Vector2.new(width, width / MenuModel.CARD_RATIO),
-		step = width * stride + layout.cardGap,
-		y = top + height / 2,
+		name = rect(rim, pad, panel.size.X, name),
+		panel = panel,
+		art = rect(pad, pad, wide, detailY - pad / 2 - pad),
+		detail = rect(pad, detailY, wide, detail),
+		play = rect(pad, playY, wide, play),
 	}
 end
 
