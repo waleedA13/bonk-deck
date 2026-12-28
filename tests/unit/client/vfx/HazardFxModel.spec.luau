@@ -163,12 +163,12 @@ describe("HazardFxModel.shardOutline", function()
 	end)
 
 	it("stays a rim on a shard that is flat still, not a dark sheet far bigger than it", function()
-		for _, tall in { 0.06, 0.1, 0.3, 0.8 } do
+		for tall, most in { [0.06] = 0.6, [0.1] = 0.7, [0.3] = 1, [0.8] = 1.3 } do
 			local size = Vector3.new(2.9, tall, 2.9)
 			local at = CFrame.new(0, tall / 2, 0)
 			local dark, bigger = HazardFxModel.shardOutline(at, size, Vector3.new(0, 5, 20))
 			expect(bigger.X).toBeLessThan(2.9 * 1.4)
-			expect((dark.Position - at.Position).Magnitude).toBeLessThan(HazardFxModel.SHARD_BEHIND + 0.3)
+			expect((dark.Position - at.Position).Magnitude).toBeLessThan(most)
 		end
 	end)
 

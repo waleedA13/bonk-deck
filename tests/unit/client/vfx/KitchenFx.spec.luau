@@ -15,6 +15,7 @@ local Sfx = require(StarterPlayer.StarterPlayerScripts.Client.sfx.Sfx)
 local HazardFx = require(StarterPlayer.StarterPlayerScripts.Client.vfx.HazardFx)
 local KitchenFx = require(StarterPlayer.StarterPlayerScripts.Client.vfx.KitchenFx)
 local KitchenFxModel = require(StarterPlayer.StarterPlayerScripts.Client.vfx.KitchenFxModel)
+local ScreenEdge = require(StarterPlayer.StarterPlayerScripts.Client.vfx.ScreenEdge)
 
 local AT = Vector3.new(1500, 200, 1700) -- the middle of the tray, away from any map
 local SPOT = AT + Vector3.new(-10, 0, 34)
@@ -304,10 +305,15 @@ describe("KitchenFx toaster, its tray", function()
 	it("leaves nothing running on a tray whose toaster streams out while someone stands on it", function()
 		local box, tray, rods = dressed("Ready")
 		local rest = rods.Color:ToHex()
+		human(bot(-741, AT))
+		local gui = you(-741)
+		box:SetAttribute("PopsFor", -741)
 		KitchenFx.onStand(box, 100, 99.4)
 		KitchenFx.step(99.7)
+		expect(gui:FindFirstChild("BonkThrowEdge")).never.toBe(nil)
 		KitchenFx.detach(box)
 		KitchenFx.step(99.9)
+		expect(gui:FindFirstChild("BonkThrowEdge")).toBe(nil)
 		expect(rods.Color:ToHex()).toBe(rest)
 		expect(shown("Toaster")).toBe(false)
 		expect(silenced).toEqual({ "ToasterCoils" })
@@ -355,6 +361,7 @@ describe("KitchenFx toaster, standing on it", function()
 		human(first)
 		human(second)
 		local gui = you(-741)
+		box:SetAttribute("PopsFor", -741)
 		KitchenFx.onStand(box, 100, 100 - STAND)
 		KitchenFx.step(99.8)
 		expect(gui:FindFirstChild("BonkThrowEdge")).never.toBe(nil)
@@ -367,25 +374,38 @@ describe("KitchenFx toaster, standing on it", function()
 		expect(gui:FindFirstChild("BonkThrowEdge")).toBe(nil)
 	end)
 
-	it("shows no frame to a player who steps on while the tray is about to throw another", function()
-		local box, second = toaster(), bot(-742, AT + Vector3.new(20, 0, 0))
-		human(second)
-		human(bot(-741, AT))
-		local gui = you(-742)
+	it("shows the frame only to the one the server names, however many stand there", function()
+		local box = toaster()
+		for i, id in { -741, -742, -743 } do
+			human(bot(id, AT + Vector3.new(i - 2, 0, 0)))
+		end
+		local function framed(id: number, t: number): boolean
+			local gui = you(id)
+			KitchenFx.step(t)
+			return gui:FindFirstChild("BonkThrowEdge") ~= nil
+		end
+		box:SetAttribute("PopsFor", -741)
 		KitchenFx.onStand(box, 100, 100 - STAND)
-		KitchenFx.step(99.7)
-		second:PivotTo(CFrame.new(AT + Vector3.new(1, Config.Push.StandHeight, 0)))
-		KitchenFx.step(99.8)
-		expect(gui:FindFirstChild("BonkThrowEdge")).toBe(nil)
-		KitchenFx.onStand(box, 100.3, 99.9) -- the first one steps off, so the second one's time counts now
-		KitchenFx.step(100)
-		expect(gui:FindFirstChild("BonkThrowEdge")).never.toBe(nil)
+		expect(framed(-742, 99.7)).toBe(false) -- already there when the time for the first one arrived
+		expect(framed(-741, 99.75)).toBe(true)
+		expect(framed(-743, 99.8)).toBe(false)
+		box:SetAttribute("PopsFor", -742) -- the first one steps off
+		KitchenFx.onStand(box, 100.3, 99.9)
+		expect(framed(-743, 100)).toBe(false)
+		expect(framed(-741, 100.05)).toBe(false) -- back on it
+		expect(framed(-742, 100.1)).toBe(true)
+		box:SetAttribute("PopsFor", nil)
+		KitchenFx.me = function(): number?
+			return nil
+		end
+		KitchenFx.step(100.15) -- nobody named, and nobody to be
 	end)
 
 	it("shows no frame to a player who lies knocked out on the tray, or hangs over it", function()
 		local box, body = toaster(), bot(-741, AT)
 		local humanoid = human(body)
 		local gui = you(-741)
+		box:SetAttribute("PopsFor", -741)
 		humanoid.Health = 0
 		KitchenFx.onStand(box, 100, 100 - STAND)
 		KitchenFx.step(99.8)
@@ -661,6 +681,27 @@ describe("KitchenFx fridge", function()
 		end
 	end)
 
+	it("lets go of a fridge that streams out mid-warning: its lamp keeps the map's own colour", function()
+		local model, art = map()
+		local box = fridge()
+		box.Parent = model
+		local lamp = part(KitchenFx.ART.Lamp, Vector3.new(6, 1, 1), COLD, art)
+		lamp.Color = Color3.fromRGB(90, 100, 110)
+		KitchenFx.attach(box)
+		blast(100)
+		KitchenFx.step(99.9)
+		expect(lamp.Color:ToHex()).never.toBe("5a646e")
+		KitchenFx.detach(box)
+		expect(shown("FridgeDoor")).toBe(false)
+		expect(silenced).toEqual({ "FridgeFans" })
+		KitchenFx.step(99.95)
+		KitchenFx.attach(box) -- back again
+		blast(200)
+		KitchenFx.step(199.9)
+		KitchenFx.step(203)
+		expect(lamp.Color:ToHex()).toBe("5a646e")
+	end)
+
 	it("pushes a wall of ice along behind the frost's front, for players who see the floor edge-on", function()
 		fridge()
 		blast(100)
@@ -674,28 +715,48 @@ describe("KitchenFx fridge", function()
 		end
 	end)
 
-	it(
-		"lies deeper blue near the fridge and pale at its front, with no gap between, and all white at the blast",
-		function()
-			fridge()
-			blast(100)
-			for _, t in { 98, 99.5, 100.2, 100.6 } do
-				KitchenFx.step(t)
-				for i = 1, KitchenFxModel.STRIPS do
-					local deep, frost = shapes("FridgeDoor")[`Deep{i}`], shapes("FridgeDoor")[`Frost{i}`]
-					expect(deep.Visible and frost.Visible).toBe(true)
-					expect(brightness(deep.Color3)).toBeLessThan(brightness(frost.Color3) * 0.9)
-					expect(reach(`Deep{i}`)).toBeCloseTo(-frost.CFrame.Z - frost.Size.Z / 2, 1)
-				end
+	it("stands in more than one blue, so the ice shows in front of the pale fridge", function()
+		fridge()
+		blast(100)
+		for _, t in { 99, 100.2 } do
+			KitchenFx.step(t)
+			local dark, pale = math.huge, 0
+			for _, shard in solids("FridgeDoor", "Shard") do
+				dark = math.min(dark, brightness(shard.Color))
+				pale = math.max(pale, brightness(shard.Color))
 			end
-			blast(200)
-			KitchenFx.step(200.01)
-			expect(shapes("FridgeDoor").Deep1.Color3).toBe(WHITE)
-			expect(shapes("FridgeDoor").Frost1.Color3).toBe(WHITE)
-			KitchenFx.step(200 + Config.Fridge.FreezeSeconds + KitchenFxModel.MELT_SECONDS + 0.01)
-			expect(visible("FridgeDoor", "Deep1")).toBe(false)
+			expect(dark).toBeLessThan(pale * 0.9)
 		end
-	)
+	end)
+
+	it("steps from deep blue near the fridge to pale at its front, with no gap between, until feet are free", function()
+		fridge()
+		blast(100)
+		for _, t in { 98, 99.5, 100.2, 100.6 } do
+			KitchenFx.step(t)
+			for i = 1, KitchenFxModel.STRIPS do
+				local all = shapes("FridgeDoor")
+				local deep, mid, frost = all[`Deep{i}`], all[`Mid{i}`], all[`Frost{i}`]
+				expect(deep.Visible and mid.Visible and frost.Visible).toBe(true)
+				expect(brightness(deep.Color3)).toBeLessThan(brightness(mid.Color3) * 0.85)
+				expect(brightness(mid.Color3)).toBeLessThan(brightness(frost.Color3) * 0.95)
+				expect(reach(`Mid{i}`)).toBeGreaterThan(reach(`Deep{i}`) + 1)
+				expect(reach(`Frost{i}`)).toBeGreaterThan(reach(`Mid{i}`) + 1)
+				local function top(shape: any): number
+					return shape.CFrame.Y + shape.Size.Y / 2
+				end
+				expect(top(deep)).toBeGreaterThan(top(mid)) -- one over the other: two blues at one height flicker
+				expect(top(mid)).toBeGreaterThan(top(frost))
+			end
+		end
+		blast(200)
+		KitchenFx.step(200.01)
+		for _, name in { "Deep1", "Mid1", "Frost1" } do
+			expect(shapes("FridgeDoor")[name].Color3).toBe(WHITE)
+		end
+		KitchenFx.step(200 + Config.Fridge.FreezeSeconds + KitchenFxModel.MELT_SECONDS + 0.01)
+		expect(visible("FridgeDoor", "Deep1")).toBe(false)
+	end)
 
 	it("puts a little ice on the screen of who stands in the zone, wherever they look", function()
 		fridge()
@@ -703,8 +764,8 @@ describe("KitchenFx fridge", function()
 		local humanoid, gui = human(body), you(-741)
 		local function ice(): number
 			local edge = gui:FindFirstChild("BonkFrostEdge")
-			local scale = edge and edge:FindFirstChildWhichIsA("UIScale", true)
-			return if scale then scale.Scale else 0
+			local corner = edge and edge:FindFirstChild("Corner1")
+			return if corner then (corner :: Frame).Size.Y.Scale / ScreenEdge.CORNER else 0
 		end
 		blast(100)
 		KitchenFx.step(98)
@@ -712,7 +773,7 @@ describe("KitchenFx fridge", function()
 		expect(early).toBeGreaterThan(0)
 		KitchenFx.step(99.9)
 		expect(ice()).toBeGreaterThan(early)
-		expect(ice()).toBeLessThan(0.6)
+		expect(ice()).toBeLessThan(0.75)
 		body:PivotTo(body:GetPivot() + Vector3.new(0, 0, 20)) -- out of it
 		KitchenFx.step(99.92)
 		expect(ice()).toBe(0)
@@ -723,7 +784,7 @@ describe("KitchenFx fridge", function()
 		body:SetAttribute("FrozenUntil", 100.75)
 		KitchenFx.step(100.05)
 		KitchenFx.step(100.2)
-		expect(ice()).toBe(1)
+		expect(ice()).toBeCloseTo(1)
 		body:SetAttribute("FrozenUntil", nil)
 		KitchenFx.step(100.75)
 		KitchenFx.step(100.75 + KitchenFxModel.BREAK_SECONDS + 0.01)
@@ -998,10 +1059,10 @@ describe("KitchenFx frozen feet", function()
 		KitchenFx.step(100.01)
 		other:SetAttribute("FrozenUntil", 100.75)
 		KitchenFx.step(100.1)
-		KitchenFx.step(100.4) -- the chill of standing there is over
+		KitchenFx.step(100.46) -- the chill of standing there is over
 		expect(gui:FindFirstChild("BonkFrostEdge")).toBe(nil)
 		mine:SetAttribute("FrozenUntil", 100.75)
-		KitchenFx.step(100.45)
+		KitchenFx.step(100.47)
 		KitchenFx.step(100.55)
 		expect(gui:FindFirstChild("BonkFrostEdge")).never.toBe(nil)
 		mine:SetAttribute("FrozenUntil", nil)

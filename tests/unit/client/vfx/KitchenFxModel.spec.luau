@@ -153,11 +153,18 @@ describe("KitchenFxModel.tooth", function()
 			local early, small = KitchenFxModel.tooth(i, n, WIDTH, 0.1, 6)
 			local late, big, wide = KitchenFxModel.tooth(i, n, WIDTH, 0.9, 20)
 			expect(big).toBeGreaterThan(small * 1.5)
-			expect(big).toBeLessThan(3.6) -- under the eyes of who runs from it
-			expect(-late.Z + wide * math.sqrt(0.5)).toBeLessThan(20 - 0.4)
+			expect(big).toBeLessThan(3.9) -- under the eyes of who runs from it
+			expect(-late.Z + wide * math.sqrt(0.5)).toBeLessThan(20 - 1) -- the white line lies clear of it
 			expect(-late.Z).toBeGreaterThan(17)
 			expect(late.LookVector:Dot(-Vector3.zAxis)).toBeCloseTo(1)
 			expect(early.X).toBeCloseTo(late.X, 1)
+		end
+	end)
+
+	it("has teeth as high as a player's hips well before the blast, to be seen from across the kitchen", function()
+		for i = 2, n, 2 do
+			local _, tall = KitchenFxModel.tooth(i, n, WIDTH, 0.6, 20)
+			expect(tall).toBeGreaterThan(2.3)
 		end
 	end)
 
@@ -170,19 +177,37 @@ describe("KitchenFxModel.tooth", function()
 	end)
 end)
 
+describe("KitchenFxModel.bands", function()
+	it("gives every strip three blues that each show, with a ragged step between them", function()
+		local seen = {}
+		for i = 1, KitchenFxModel.STRIPS do
+			local deep, mid = KitchenFxModel.bands(i)
+			expect(deep).toBeGreaterThan(0.2)
+			expect(mid - deep).toBeGreaterThan(0.2)
+			expect(1 - mid).toBeGreaterThan(0.15)
+			seen[string.format("%.2f %.2f", deep, mid)] = true
+		end
+		local kinds = 0
+		for _ in seen do
+			kinds += 1
+		end
+		expect(kinds).toBeGreaterThan(4)
+	end)
+end)
+
 describe("KitchenFxModel.chill", function()
 	it("creeps into the corners of your screen up to the blast, and never looks like being frozen", function()
 		local first, half, last =
 			KitchenFxModel.chill(0, -2.5), KitchenFxModel.chill(0.5, -1.25), KitchenFxModel.chill(1, -0.01)
-		expect(first).toBeGreaterThan(0.05)
+		expect(first).toBeGreaterThan(0.3) -- less than that is a few slivers on a phone
 		expect(half).toBeGreaterThan(first)
 		expect(last).toBeGreaterThan(half)
-		expect(last).toBeLessThan(0.6)
+		expect(last).toBeLessThan(0.75)
 	end)
 
 	it("stays for the moment until the server's freeze is here, and melts if there is none", function()
-		expect(KitchenFxModel.chill(1, 0.05)).toBeGreaterThan(KitchenFxModel.chill(1, -0.01) * 0.8)
-		expect(KitchenFxModel.chill(1, 0.4)).toBe(0)
+		expect(KitchenFxModel.chill(1, 0.19)).toBeGreaterThan(KitchenFxModel.chill(1, -0.01) * 0.95) -- with some lag
+		expect(KitchenFxModel.chill(1, 0.46)).toBe(0)
 	end)
 end)
 
