@@ -110,16 +110,20 @@ describe("ScreenEdge", function()
 	end)
 
 	it("shrinks into the corners with the thaw and leaves nothing behind", function()
-		local function scale(): number
-			local gui = parent:FindFirstChild("BonkFrostEdge")
-			local found = gui and gui:FindFirstChildWhichIsA("UIScale", true)
-			assert(found, "no scale")
-			return found.Scale
+		local function widest(): number
+			local most = 0
+			for _, frame in frames("BonkFrostEdge") do
+				if not frame:FindFirstChildOfClass("UIStroke") then
+					most = math.max(most, frame.Size.X.Scale)
+				end
+			end
+			return most
 		end
 		ScreenEdge.frost(parent, 1)
-		expect(scale()).toBe(1)
+		local all = widest()
+		expect(all).toBeGreaterThan(0.3)
 		ScreenEdge.frost(parent, 0.4)
-		expect(scale()).toBeLessThan(0.7)
+		expect(widest()).toBeLessThan(all * 0.7)
 		expect(#parent:GetChildren()).toBe(1)
 		ScreenEdge.frost(parent, 0)
 		expect(#parent:GetChildren()).toBe(0)
