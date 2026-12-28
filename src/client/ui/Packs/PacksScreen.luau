@@ -1335,8 +1335,9 @@ function PacksScreen.close(screen: Screen)
 	end
 end
 
--- Draws a copy of this screen, too small to see, until the result is called. A picture that was only downloaded comes
--- about half a second late the first time it is drawn: OPEN PACK opened a dark room with loose words (Studio, #367).
+-- Draws a copy of this screen until the result is called, about 60 px wide: only for behind something. A picture that was
+-- only downloaded comes about half a second late the first time it is drawn: OPEN PACK opened a dark room with loose
+-- words (Studio, #367).
 function PacksScreen.warm(screen: Screen): () -> ()
 	local copy = screen.gui:Clone()
 	copy.Name = "PacksWarm"

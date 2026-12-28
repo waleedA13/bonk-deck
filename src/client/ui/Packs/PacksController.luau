@@ -221,7 +221,9 @@ function PacksController.openInMatch()
 	if s and not s.gui.Enabled and PacksController.openable(Workspace:GetServerTimeNow()) > 0 then
 		PacksScreen.setMatch(s, true)
 		PacksScreen.show(s)
-		PacksController.warm(false)
+		if stopWarm then
+			stopWarm() -- still set, so there is no second copy when the pack closes over the awards
+		end
 		client.eachFrame(true)
 		vend()
 	end

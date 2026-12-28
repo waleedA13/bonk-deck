@@ -134,6 +134,7 @@ describe("a pack between two matches", function()
 	end)
 
 	afterEach(function()
+		PacksController.warm(false)
 		screen.gui.Enabled = false
 		task.wait();
 		(PacksScreen :: any).show = show
@@ -270,10 +271,14 @@ describe("a pack between two matches", function()
 		expect(playerGui:FindFirstChild("PacksWarm")).toBeNil()
 		PacksController.warm(true)
 		expect(playerGui:FindFirstChild("PacksWarm")).toBeNil() -- the real one is drawn now
+		PacksScreen.hide(screen)
+		PacksController.warm(true)
+		expect(playerGui:FindFirstChild("PacksWarm")).toBeNil() -- and was, a moment ago
 	end)
 
 	it("drops the tiny copy with the awards", function()
 		PacksController.warm(true)
+		expect(playerGui:FindFirstChild("PacksWarm")).never.toBeNil()
 		PacksController.warm(false)
 		expect(playerGui:FindFirstChild("PacksWarm")).toBeNil()
 	end)

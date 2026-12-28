@@ -1453,6 +1453,11 @@ function AwardsScreen.settled(self: AwardsScreen): boolean
 	return self._root.Position.Y.Offset == 0
 end
 
+-- Whether nothing behind the wall shows, now and for the next 0.25 s.
+function AwardsScreen.hides(self: AwardsScreen): boolean
+	return self:settled() and self._endsAt - Workspace:GetServerTimeNow() > AwardsMotion.EXIT_SECONDS
+end
+
 function AwardsScreen._dropFocus(self: AwardsScreen)
 	local selected = GuiService.SelectedObject
 	if selected and (selected == self._play or selected == self._pack) then

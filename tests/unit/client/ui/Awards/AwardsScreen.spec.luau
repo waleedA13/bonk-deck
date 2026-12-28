@@ -548,6 +548,16 @@ describe("AwardsScreen", function()
 		at(4)
 		expect(under.Position.Y.Offset).toBe(0)
 		expect(moving:settled()).toBe(true)
+		local dropped = 0
+		(moving :: any)._dropFocus = function()
+			dropped += 1
+		end
+		leave(1)
+		expect(moving:hides()).toBe(true)
+		leave(AwardsMotion.EXIT_SECONDS) -- a moment before the wall goes, for a controller that looks 5 times a second
+		expect(moving:hides()).toBe(false)
+		expect(moving:settled()).toBe(true)
+		expect(dropped).toBe(0)
 		local cards = find(body, "Cards")
 		local function spread(): number
 			local low, high = math.huge, -math.huge
@@ -565,7 +575,8 @@ describe("AwardsScreen", function()
 		end
 		expect(find(body, "Signs").Position.Y.Offset).toBeLessThanOrEqual(-0.4 * PHONE.Y)
 		expect(under.Position.Y.Offset).toBeLessThan(0.25 * PHONE.Y) -- on its way: no empty wall
-		expect(moving:settled()).toBe(false) -- and lets go of it before the button is off the screen
+		expect(moving:settled()).toBe(false)
+		expect(dropped).toBe(1) -- lets go of it before the button is off the screen
 		leave(0) -- its last moment
 		expect(under.Position.Y.Offset).toBeGreaterThanOrEqual(PHONE.Y)
 		expect(root.Position).toEqual(under.Position)
