@@ -194,4 +194,9 @@ function AwardRules.xpFractionBefore(reward: Reward): number
 	return AwardRules.xpFraction(math.max(0, full + reward.levelXp - reward.xp), reward.xpToNext)
 end
 
+-- Every Brain Cell this match paid: the server sends the streak bonus (#314) apart from `brainCells`.
+function AwardRules.brainCells(reward: Reward): number
+	return reward.brainCells + (reward.streakBonus or 0)
+end
+
 return AwardRules
