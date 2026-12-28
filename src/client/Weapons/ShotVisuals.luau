@@ -2,6 +2,8 @@
 -- Draws every shot from the gun to where it ended (#311): the gun's own food with a streak behind it, then the way it
 -- lands (vfx/ShotLook has the sizes and times). Purely cosmetic: the shot has landed on the server already (#309), and
 -- whether it did damage is HitLanded's to say.
+-- A shot that turns off walls (#206, Bouncy Bullets) is drawn as the straight stretches the server sent, one after the
+-- other, each in the time of a straight shot: all of it in that time would be a frame or two per stretch on a phone.
 -- Cheap: at most MAX shots at once, each two parts and three beams, kept and used again; one RenderStepped connection
 -- that only lives while a shot shows. Reduced Motion: no bounce.
 -- Spec: tests/unit/client/Weapons/ShotVisuals.spec.luau
@@ -11,6 +13,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local Types = require(ReplicatedStorage.Shared.Types)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local vfx = script.Parent.Parent.vfx
 local CombatFx = require(vfx.CombatFx)
@@ -29,6 +32,8 @@ export type Spawn = {
 	normal: Vector3?, -- the wall's
 	radius: number?, -- another player's shot: the server sends where its middle stopped, this far off what it hit
 	boosted: boolean?, -- the last noodle that does 2x damage
+	bounces: { Types.ShotBounce }?, -- its turns off walls on the way to `endPosition`, as the server sent them (#206)
+	id: number?, -- your own shot's `shotId`, for `turned`; nil for everyone else's
 }
 
 -- Two parts, as the streak never tumbles with the food.
@@ -49,11 +54,14 @@ type Shot = {
 	to: Vector3,
 	normal: Vector3?,
 	hit: ShotLook.Hit,
+	mark: Vector3, -- where it touched what it hit
+	rest: Spawn?, -- it turns off this wall: what it does from there
+	id: number?,
 	own: boolean, -- out of the eyes this camera looks through: yours, or those of the player you watch
 	big: number,
 	age: number, -- seconds since it was first seen
 	seen: boolean,
-	gone: boolean, -- landed right in front of the camera: only its streak is left, shrinking
+	gone: boolean, -- it flew on, or landed right in front of the camera: only its streak is left, shrinking
 }
 
 local PARKED = CFrame.new(0, 10000, 0)
@@ -232,69 +240,55 @@ local function inYourFace(shot: Shot, camera: Camera?): boolean
 	return camera ~= nil and (shot.to - camera.CFrame.Position).Magnitude < CombatFx.MIN_CAMERA_DISTANCE
 end
 
--- Moves every drawn shot on by `dt` seconds and puts away those that are over. Called every frame while there are any.
-function ShotVisuals.update(dt: number)
-	local camera = Workspace.CurrentCamera
-	local still = GuiService.ReducedMotionEnabled
-	for i = #live, 1, -1 do
-		local shot = live[i]
-		local flying = shot.age < ShotLook.FLIGHT
-		if shot.seen then
-			shot.age += dt
-		end
-		shot.seen = true -- its first frame shows the start: that part says who shot
-		if flying and shot.age >= ShotLook.FLIGHT then
-			if inYourFace(shot, camera) then
-				shot.gone = true
-			elseif shot.hit == "Wall" then
-				CombatFx.playWall(
-					shot.to,
-					shot.normal or (shot.from - shot.to).Unit,
-					shot.own,
-					camera and camera.CFrame.Position,
-					camera and camera.FieldOfView
-				)
-			end
-		end
-		if not draw(shot, camera, still) then
-			remove(i)
-		end
-	end
-	if #live == 0 and connection then
-		connection:Disconnect()
-		connection = nil
-	end
+-- What `s` does after its next turn.
+local function afterTurn(s: Spawn, bounces: { Types.ShotBounce }): Spawn
+	local rest = table.clone(s)
+	rest.origin = bounces[1].position
+	rest.muzzle = nil
+	rest.bounces = table.move(bounces, 2, #bounces, 1, {})
+	return rest
 end
 
--- Draws one shot, from now on: a shot seen late still flies its whole way.
-function ShotVisuals.spawn(s: Spawn)
+-- Draws one straight stretch of a shot: up to its next turn, or to its end. After a turn, `own` is what it was before,
+-- and `late` is how long ago it turned.
+local function stretch(s: Spawn, own: boolean?, late: number?)
 	local camera = Workspace.CurrentCamera
-	local from, own = s.muzzle or s.origin, s.muzzle ~= nil
-	local to = s.endPosition
+	local bounces = s.bounces
+	local turn = if bounces then bounces[1] else nil
+	local rest = if bounces and turn then afterTurn(s, bounces) else nil
+	local hit: ShotLook.Hit = if turn then "Wall" else s.hit or "None"
+	local normal = if turn then turn.normal else s.normal
+	local from = s.muzzle or s.origin
+	local to = if turn then turn.position else s.endPosition
 	local path = to - from
-	if path.Magnitude < 1e-3 then
-		return
-	end
-	if s.radius and (s.hit == "Player" or s.hit == "Wall") then
-		to += (if s.normal then -s.normal else path.Unit) * s.radius
+	local mine = if own == nil then s.muzzle ~= nil else own
+	local shows = path.Magnitude >= 1e-3
+	if shows and s.radius and not turn and hit ~= "None" then
+		to += (if normal then -normal else path.Unit) * s.radius
 		path = to - from
 	end
-	if camera then
+	if shows and camera and own == nil then
 		local eye = camera.CFrame.Position
 		-- No muzzle, but out of these eyes: you look through the scope, or watch this player.
 		if
-			not own
+			not mine
 			and (from - eye).Magnitude < CombatFx.MIN_CAMERA_DISTANCE
 			and (from - eye):Dot(camera.CFrame.LookVector) > 0 -- else it is from someone right behind you
 			and path:Dot(camera.CFrame.LookVector) > 0
 		then
-			own = true
+			mine = true
 			from = CombatFx.gunSpot(eye, path.Unit)
 			path = to - from
 		end
-		if own and path:Dot(to - eye) <= 0 then
-			return -- a wall nearer than the gun is long: it would fly back at you
+		if mine and path:Dot(to - eye) <= 0 then
+			shows = false -- a wall nearer than the gun is long: it would fly back at you
 		end
+	end
+	if not shows then
+		if rest then
+			stretch(rest, mine)
+		end
+		return
 	end
 	if #live >= ShotVisuals.MAX then
 		remove(1)
@@ -305,19 +299,95 @@ function ShotVisuals.spawn(s: Spawn)
 		look = look,
 		from = from,
 		to = to,
-		normal = s.normal,
-		hit = s.hit or "None",
-		own = own,
+		normal = normal,
+		hit = hit,
+		mark = if turn then turn.mark else to,
+		rest = rest,
+		id = s.id,
+		own = mine,
 		big = if s.boosted then ShotLook.BOOST else 1,
-		age = 0,
-		seen = false,
+		age = late or 0,
+		seen = late ~= nil,
 		gone = false,
 	}
 	table.insert(live, shot)
 	draw(shot, camera, false)
-	if not connection and RunService:IsClient() then -- CI runs the specs on a server, which has no RenderStepped
+end
+
+-- Moves every drawn shot on by `dt` seconds and puts away those that are over. Called every frame while there are any.
+function ShotVisuals.update(dt: number)
+	local camera = Workspace.CurrentCamera
+	local still = GuiService.ReducedMotionEnabled
+	local turning: { Shot } = {}
+	for i = #live, 1, -1 do
+		local shot = live[i]
+		local flying = shot.age < ShotLook.FLIGHT
+		if shot.seen then
+			shot.age += dt
+		end
+		shot.seen = true -- its first frame shows the start: that part says who shot
+		if flying and shot.age >= ShotLook.FLIGHT then
+			local close = inYourFace(shot, camera)
+			if shot.hit == "Wall" and not close then
+				CombatFx.playWall(
+					shot.mark,
+					shot.normal or (shot.from - shot.to).Unit,
+					shot.own,
+					camera and camera.CFrame.Position,
+					camera and camera.FieldOfView
+				)
+			end
+			shot.gone = close or shot.rest ~= nil
+			if shot.rest then
+				table.insert(turning, shot)
+			end
+		end
+		if not draw(shot, camera, still) then
+			remove(i)
+		end
+	end
+	for _, shot in turning do
+		-- Never so late that a slow frame swallows the stretch.
+		stretch(shot.rest :: Spawn, shot.own, math.min(shot.age - ShotLook.FLIGHT, ShotLook.FLIGHT / 2))
+	end
+	if #live == 0 and connection then
+		connection:Disconnect()
+		connection = nil
+	end
+end
+
+local function run()
+	-- CI runs the specs on a server, which has no RenderStepped.
+	if #live > 0 and not connection and RunService:IsClient() then
 		connection = RunService.RenderStepped:Connect(ShotVisuals.update)
 	end
+end
+
+-- Draws one shot, from now on: a shot seen late still flies its whole way.
+function ShotVisuals.spawn(s: Spawn)
+	stretch(s)
+	run()
+end
+
+-- Your own shot `s.id`, once the server says that it turned (#206). You saw its first stretch as you fired, so this
+-- draws what comes after: as soon as that one lands, or now.
+function ShotVisuals.turned(s: Spawn)
+	local bounces = s.bounces
+	if not bounces or not bounces[1] then
+		return
+	end
+	local rest = afterTurn(s, bounces)
+	for _, shot in live do
+		if shot.id == s.id then
+			if shot.age < ShotLook.FLIGHT then
+				shot.rest = rest
+				return
+			end
+			shot.gone = true -- it doesn't drop off the wall
+		end
+	end
+	stretch(rest, true)
+	run()
 end
 
 -- Removes everything (specs).
