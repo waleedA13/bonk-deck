@@ -530,10 +530,10 @@ local function slam(screen: ScreenGui, show: KnockoutRules.Show)
 			return
 		end
 	end
-	remove()
 	local safe = screen.AbsoluteSize
 	local box = if show.kind == "Card" then KnockoutLayout.card(safe) else KnockoutLayout.popUp(safe)
 	local frame = Knockouts.draw(screen, show, box.size)
+	remove() -- after the drawing: if that fails, the old one still ends and frees the corner
 	local centre = box.position + box.size / 2
 	frame.Position = UDim2.fromOffset(centre.X, centre.Y)
 	local new: Showing = {
