@@ -67,6 +67,8 @@ describe("PacksPhoneCard.new", function()
 		local paper = card:FindFirstChild("Paper") :: Frame
 		local seen = paper.Position.Y.Scale + paper.Size.Y.Scale - band.Position.Y.Scale - band.Size.Y.Scale
 		expect(seen * SMALLEST.Y >= 4 * UiStyle.MinText + 5).toBe(true) -- so four lines don't touch its edges
+		local air = band.Size.Y.Scale * (1 - label(card, "Name").Size.Y.Scale)
+		expect(air * SMALLEST.Y >= 9).toBe(true) -- nor two lines of name the band's
 	end)
 
 	it("fits every card's words at MinText on the smallest phone", function()
@@ -96,7 +98,7 @@ describe("PacksPhoneCard.new", function()
 			tier = "Epic",
 			effect = "4 shots/s, 40% damage past 90 studs, 3 s",
 		}, true)
-		expect(label(made, "Effect").Text).toBe("4\u{A0}shots/s, 40% damage past 90\u{A0}studs, 3\u{A0}s")
+		expect(label(made, "Effect").Text).toBe("4\u{A0}shots/s, 40%\u{A0}damage past 90\u{A0}studs, 3\u{A0}s")
 	end)
 
 	it("lights one dot per rank step, so a tier never relies on colour alone", function()

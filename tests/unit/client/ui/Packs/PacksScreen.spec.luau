@@ -16,8 +16,15 @@ local describe = JestGlobals.describe
 local it = JestGlobals.it
 local expect = JestGlobals.expect
 
--- Safe areas in px: the smallest phone, without and with a strip kept free at the bottom, Galaxy A06, iPhone SE, a narrow window, a laptop, a big monitor.
-local PHONES = { Vector2.new(568, 262), Vector2.new(567, 241), Vector2.new(705, 280), Vector2.new(667, 317) }
+-- Safe areas in px: the smallest phone, without and with a strip kept free at the bottom, Galaxy A06, iPhone SE, a
+-- wide phone, then a narrow window, a laptop, a big monitor.
+local PHONES = {
+	Vector2.new(568, 262),
+	Vector2.new(567, 241),
+	Vector2.new(705, 280),
+	Vector2.new(667, 317),
+	Vector2.new(844, 332),
+}
 local OTHERS = { Vector2.new(480, 640), Vector2.new(1366, 710), Vector2.new(1920, 1022) }
 local STAGE = Vector2.new(1920, 1080)
 
@@ -46,7 +53,7 @@ local function drawn(screen: PacksScreen.Screen, object: GuiObject, size: Vector
 end
 
 -- The screen `t` seconds into opening a pack, into its last card's reveal or into the summary: two Mid cards and a
--- Goated one, or three cards of `only`. The cards are plain frames: PacksScreen.reveal needs a player, for Meme Mode.
+-- Goated one, or three cards of `only`. The cards are plain frames.
 local function at(
 	t: number,
 	part: "Vend" | "Reveal" | "Summary",
@@ -118,7 +125,7 @@ describe("PacksScreen.layout", function()
 			local done, again = drawn(screen, screen.done.button, size), drawn(screen, screen.again.button, size)
 			local close = drawn(screen, screen.closeButton, size)
 			expect(again.top - done.bottom >= 8 and done.top - close.bottom >= 8).toBe(true) -- a column under X
-			expect(screen.again.word.Size.Y.Scale).toBe(0.62)
+			expect(screen.again.word.Size.Y.Scale).toBeCloseTo(0.62)
 			expect(screen.again.word.TextScaled).toBe(true) -- Roblox turns it off along with TextWrapped
 			for t = 0, 0.59, 0.01 do
 				local card = lastCard(screen, t, size)
@@ -158,6 +165,16 @@ describe("PacksScreen.layout", function()
 		end
 		for _, size in OTHERS do
 			opens(size, false)
+		end
+	end)
+
+	it("never lets the cards that wait in a row on a phone lie on each other", function()
+		for _, size in PHONES do
+			local screen = at(0, "Reveal") -- of the third card: the first two wait, face up
+			PacksScreen.layout(screen, size, 58)
+			PacksScreen.step(screen)
+			local first, second = faceBox(screen, 1, size), faceBox(screen, 2, size)
+			expect(`{size}: {second.left - first.right >= 1}`).toBe(`{size}: true`)
 		end
 	end)
 
@@ -209,7 +226,7 @@ describe("PacksScreen.layout", function()
 		local screen = build()
 		local pity = screen.odds:FindFirstChild("Pity") :: TextLabel
 		expect(#PacksModel.pityLine("Goated"):split("\n")).toBe(2) -- a break of its own, so no word is left alone on the second line
-		for _, size in { PHONES[1], PHONES[2], PHONES[3], Vector2.new(567, 241) } do
+		for _, size in PHONES do
 			PacksScreen.layout(screen, size, 58)
 			local tall = 874 * pity.Size.Y.Scale * screen.scale.Scale -- the panel is 874 of the stage's px tall
 			expect(tall >= 2 * UiStyle.MinText + 0.5).toBe(true)

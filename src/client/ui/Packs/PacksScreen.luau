@@ -79,10 +79,9 @@ local PHONE = {
 	edge = 8,
 	right = 10,
 	gap = 7, -- between cards
-	over = 21,
+	over = 21.5,
 	column = NumberRange.new(96, 124),
-	thin = 0.58, -- a card's width over its height: between these two
-	broad = 0.69,
+	thin = 0.58, -- a card's width over its height, at least
 	done = 48,
 	again = 66,
 	new = 72, -- how wide a sticker is: NEW!, or any other
@@ -767,7 +766,7 @@ local function layoutPhone(screen: Screen, size: Vector2, scale: number)
 	local room = size.X - PHONE.edge - PHONE.gap - column - PHONE.right
 	local wide = (room - (SLOTS - 1) * PHONE.gap) / SLOTS
 	local high = math.min(size.Y - PHONE.over - PHONE.edge, wide / PHONE.thin)
-	wide = math.min(wide, high * PHONE.broad)
+	wide = math.min(wide, (SLOT_GAP * scale - 2) * held.sx / REST) -- waiting in their row, they stay 2 px apart
 	screen.card = Vector2.new(wide, high) / held.sx / scale
 
 	local middle = (Vector2.new(PHONE.edge + room / 2, size.Y - PHONE.edge - high / 2) - size / 2) / scale

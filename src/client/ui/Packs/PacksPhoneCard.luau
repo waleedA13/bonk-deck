@@ -110,7 +110,7 @@ function PacksPhoneCard.new(name: string, parent: Instance, info: UiKit.CardInfo
 	local top = if rarity.tier == "Epic" then 0.072 else 0.046 -- its frame has a crown's points
 	local plate = panel("Plate", card, 1, { left = 0.058, top = top, right = 0.942, bottom = 0.857 }, rarity.color)
 	local window =
-		panel("ArtWindow", card, 2, { left = 0.064, top = top + 0.007, right = 0.936, bottom = 0.44 }, Colors.Text)
+		panel("ArtWindow", card, 2, { left = 0.064, top = top + 0.007, right = 0.936, bottom = 0.42 }, Colors.Text)
 	local art = picture("Art", window, 2, { left = 0.02, top = 0, right = 0.98, bottom = 0.92 }, "")
 	art.ScaleType = Enum.ScaleType.Fit
 
@@ -157,11 +157,11 @@ function PacksPhoneCard.new(name: string, parent: Instance, info: UiKit.CardInfo
 	end
 
 	panel("Paper", card, 2, { left = 0.064, top = 0.54, right = 0.936, bottom = 0.85 }, UiStyle.World.CreamFloor)
-	local effect = string.gsub(info.effect or "", "(%d) (%a)", "%1\u{A0}%2") -- "3 s" stays on one line
+	local effect = string.gsub(info.effect or "", "(%d%%?) (%a)", "%1\u{A0}%2") -- "3 s" stays on one line
 	inked(words("Effect", card, 3, { left = 0.068, top = 0.566, right = 0.932, bottom = 0.843 }, 20, effect))
-	local band = picture("Band", card, 3, { left = 0, top = 0.39, right = 1, bottom = 0.558 }, "")
+	local band = picture("Band", card, 3, { left = 0, top = 0.368, right = 1, bottom = 0.558 }, "")
 	DraftArt.set(band, "banner")
-	inked(words("Name", band, 1, { left = 0.05, top = 0.07, right = 0.95, bottom = 0.93 }, 22, info.name))
+	inked(words("Name", band, 1, { left = 0.05, top = 0.12, right = 0.95, bottom = 0.88 }, 22, info.name))
 
 	dot("Disc", card, Vector2.new(0.1575, 0.906), 0.175, Colors.Ink) -- so a grey cap stands out on a grey card
 	local badge = picture("Badge", card, 3, { left = 0.07, top = 0.85, right = 0.245, bottom = 0.96 }, PacksArt.Emblems)
