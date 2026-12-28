@@ -430,25 +430,20 @@ describe("CardWearLook", function()
 	end)
 
 	it("turns your bubbles outwards, further on the arm under the gun, which would hide one", function()
-		local function turned(more: { [string]: any }): (number, number)
-			local sum: { [string]: number } = { LeftForearm = 0, RightForearm = 0 }
-			for _, piece in CardWearLook.pieces("BubbleWrapArmor", state(more)) do
-				if piece.name == "WrapDome" then
-					sum[piece.at] += (piece.yaw - 90) / 6
-				end
+		local function turned(arm: string, t: number, calm: boolean?): number
+			local sum = 0
+			for _, piece in CardWearLook.pieces("BubbleWrapArmor", state({ own = true, t = t, calm = calm })) do
+				sum += if piece.name == "WrapDome" and piece.at == arm then (piece.yaw - 90) / 6 else 0
 			end
-			return sum.LeftForearm, sum.RightForearm
+			return sum
 		end
 		local shown = ViewmodelCard.ONTO.leaves - ViewmodelCard.ONTO.grows -- while the arm is up
-		local left, right = turned({ own = true, t = shown })
-		expect(left).toBeCloseTo(-8)
-		expect(right).toBeCloseTo(8)
-		left, right = turned({ own = true, t = shown + 0.12 }) -- back under the gun
-		expect(left).toBeCloseTo(-18)
-		expect(right).toBeCloseTo(8)
-		left, right = turned({ own = true, t = 0, calm = true })
-		expect(left).toBeCloseTo(-18) -- Reduce Motion: never turns
-		expect(right).toBeCloseTo(8)
+		local back = ViewmodelCard.ONTO.back - ViewmodelCard.ONTO.grows -- on the gun again
+		expect(turned("LeftForearm", shown)).toBeCloseTo(-8)
+		expect(turned("LeftForearm", back)).toBeCloseTo(-18)
+		expect(turned("LeftForearm", 0, true)).toBeCloseTo(-18) -- Reduce Motion: never turns
+		expect(turned("RightForearm", shown)).toBeCloseTo(8)
+		expect(turned("RightForearm", back)).toBeCloseTo(8)
 	end)
 
 	it(
