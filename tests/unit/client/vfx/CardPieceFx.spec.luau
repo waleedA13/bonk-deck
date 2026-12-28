@@ -133,6 +133,29 @@ describe("CardPieceFx", function()
 		expect(shown().MoonBoot[1].Position.Y).toBeCloseTo(5, 1)
 	end)
 
+	it("keeps Spam Clicker's button on the outer front of the arm, facing out", function()
+		models({ "ClickFoot" })
+		local model = body(Vector3.zero)
+		local arm = Instance.new("Part")
+		arm.Name = "RightLowerArm"
+		arm.Size = Vector3.new(0.6, 0.62, 0.54)
+		arm.Anchored = true
+		arm.CFrame = CFrame.new(1, 2, 0)
+		for joint, y in { RightWristRigAttachment = -0.2, RightElbowRigAttachment = 0.15 } :: { [string]: number } do
+			local spot = Instance.new("Attachment")
+			spot.Name, spot.Position = joint, Vector3.new(0, y, 0)
+			spot.Parent = arm
+		end
+		arm.Parent = model
+		CardPieceFx.wear(BOT, "SpamClicker", false, 0)
+		CardPieceFx.step(os.clock() + 2)
+		local button = shown().ClickFoot[1]
+		for _, out in { button.Position - arm.Position, button.CFrame.UpVector } do
+			expect(out.X).toBeGreaterThan(0)
+			expect(out.Z).toBeLessThan(0) -- the arm's front
+		end
+	end)
+
 	it("keeps a bot's looks through its respawn: gone with the old body, on the new one at once", function()
 		local first = body(Vector3.zero)
 		CardPieceFx.wear(BOT, "MoonShoes", false, 0)
@@ -268,6 +291,167 @@ describe("CardPieceFx", function()
 		CardPieceFx.step(os.clock() + 1.1)
 		expect(#shown().MoonBoot).toBe(1)
 		camera.CFrame = before
+	end)
+
+	it("pops Bubble Wrap Armor's bubbles with the shield its player has left", function()
+		models({ "WrapSleeve", "BubbleVest", "WrapStud", "WrapSpent" })
+		local model = body(Vector3.zero)
+		local torso = Instance.new("Part")
+		torso.Name = "UpperTorso"
+		torso.Anchored = true
+		torso.CFrame = CFrame.new(0, 3, 0)
+		torso.Parent = model
+		model:SetAttribute("Shield", 30)
+		CardPieceFx.wear(BOT, "BubbleWrapArmor", false, 0)
+		local now = os.clock() + 2
+		CardPieceFx.step(now)
+		expect(#shown().BubbleVest).toBe(1)
+		expect(#shown().WrapStud).toBe(12)
+		model:SetAttribute("Shield", 15)
+		CardPieceFx.step(now + 0.1)
+		CardPieceFx.step(now + 0.4)
+		expect(#shown().WrapStud).toBe(6)
+		expect(#shown().WrapSpent).toBe(6) -- three in front, three on the back
+	end)
+
+	it("keeps the vest's bubbles as wide as the chest asks, however deep the skin is", function()
+		models({ "WrapSleeve", "BubbleVest", "WrapStud" })
+		local model = body(Vector3.zero)
+		local torso = Instance.new("Part")
+		torso.Name = "UpperTorso"
+		torso.Anchored = true
+		torso.Size = Vector3.new(1, 1.5, 1.35) -- a cape makes it this deep
+		torso.CFrame = CFrame.new(0, 3, 0)
+		local rig: { [string]: Vector3 } =
+			{ Waist = Vector3.yAxis * -0.6, Neck = Vector3.yAxis * 0.6, RightShoulder = Vector3.xAxis * 0.46 }
+		for name, position in rig do
+			local joint = Instance.new("Attachment")
+			joint.Name = name .. "RigAttachment"
+			joint.Position = position
+			joint.Parent = torso
+		end
+		torso.Parent = model
+		CardPieceFx.wear(BOT, "BubbleWrapArmor", false, 0)
+		CardPieceFx.step(os.clock() + 2)
+		for _, dome in shown().WrapStud do
+			expect(dome.Size.Z * 0.29).toBeLessThan(0.66 * 1.22 * 0.46) -- its width, and how far apart they are
+		end
+		expect(#shown().WrapStud).toBe(12)
+	end)
+
+	it(
+		"makes the sleeves and the shoulder pads wider on Roblox's own body: its arms are square, a skin's are round",
+		function()
+			models({ "WrapSleeve", "WrapSleeveFull", "PadSleeve", "PuffArm" })
+			local model = body(Vector3.zero)
+			local function limb(name: string, size: Vector3, at: Vector3, joint: string, spot: Vector3): BasePart
+				local part = Instance.new("Part")
+				part.Name, part.Size, part.CFrame, part.Anchored = name, size, CFrame.new(at), true
+				local attachment = Instance.new("Attachment")
+				attachment.Name, attachment.Position = joint, spot
+				attachment.Parent = part
+				part.Parent = model
+				return part
+			end
+			local hands: { [string]: BasePart } = {}
+			for side, out in { Left = -1, Right = 1 } :: { [string]: number } do
+				limb(
+					side .. "UpperArm",
+					Vector3.new(1, 1.17, 1),
+					Vector3.new(1.5 * out, 3.2, 0),
+					side .. "ShoulderRigAttachment",
+					Vector3.new(-0.5 * out, 0.39, 0)
+				)
+				limb(side .. "LowerArm", Vector3.new(1, 1.05, 1), Vector3.new(1.5 * out, 2.5, 0), "Other", Vector3.zero)
+				hands[side] =
+					limb(side .. "Hand", Vector3.new(1, 0.3, 1), Vector3.new(1.5 * out, 1.9, 0), "Other", Vector3.zero)
+			end
+			CardPieceFx.wear(BOT, "BubbleWrapArmor", false, 0)
+			CardPieceFx.wear(BOT, "ThiccSkin", false, 0)
+			local now = os.clock() + 2
+			CardPieceFx.step(now)
+			local sleeve, pad = shown().WrapSleeveFull[1].Size, shown().PuffArm[1].Size
+			for side, hand in hands do
+				local grip = Instance.new("Attachment") -- the stock body has one, our skins don't (ViewmodelArms)
+				grip.Name = side .. "GripAttachment"
+				grip.Parent = hand
+			end
+			CardPieceFx.step(now + 0.1)
+			expect(#shown().WrapSleeveFull).toBe(2)
+			for _, wide in shown().WrapSleeveFull do
+				expect(wide.Size.X / sleeve.X * 0.92).toBeGreaterThan(1.22) -- measured: no corner comes through, also with no air left
+				expect(wide.Size.Y).toBeCloseTo(sleeve.Y, 3)
+			end
+			expect(#shown().PuffArm).toBe(2)
+			for _, wide in shown().PuffArm do
+				expect(wide.Size.X / pad.X).toBeGreaterThan(1.26)
+				expect(math.abs(wide.Position.X)).toBeCloseTo(1.5, 1) -- round the arm, not beside it
+			end
+		end
+	)
+
+	it(
+		"puts your sleeves on both forearms of the arms that hold the gun, bubbles towards you, as big as the arm",
+		function()
+			models({ "WrapSleeve", "WrapDome" })
+			body(Vector3.zero)
+			local camera = Workspace.CurrentCamera :: Camera
+			local gun, arms = Instance.new("Model"), Instance.new("Model")
+			arms.Name = "Arms"
+			arms.Parent = gun
+			local function forearm(name: string, at: CFrame): BasePart
+				local part = Instance.new("Part")
+				part.Name = name
+				part.Size = Vector3.new(0.6, 0.62, 0.54) * 0.25
+				part.CFrame = at
+				for joint, y in { Wrist = -0.07, Elbow = 0.07 } :: { [string]: number } do
+					local spot = Instance.new("Attachment")
+					spot.Name = string.gsub(name, "LowerArm", "") .. joint .. "RigAttachment"
+					spot.Position = Vector3.new(0, y, 0)
+					spot.Parent = part
+				end
+				part.Parent = arms
+				return part
+			end
+			local eye = camera.CFrame
+			local left = forearm("LeftLowerArm", eye * CFrame.new(-0.4, 0, -1) * CFrame.Angles(0, 2, 0.3))
+			forearm("RightLowerArm", eye * CFrame.new(0.4, -0.3, -1) * CFrame.Angles(0.5, -1, 0))
+			gun.Parent = camera
+			table.insert(made, gun)
+			CardPieceFx.wear(BOT, "BubbleWrapArmor", true, 0)
+			CardPieceFx.step(os.clock() + 1)
+			local sleeves, domes = shown().WrapSleeve, shown().WrapDome
+			expect(#sleeves).toBe(2)
+			expect(#domes).toBe(12)
+			local nearest = math.huge
+			for _, sleeve in sleeves do
+				nearest = math.min(nearest, (sleeve.Position - left.Position).Magnitude)
+				expect(sleeve.Size.X).toBeCloseTo(0.25, 1)
+			end
+			expect(nearest).toBeCloseTo(0, 3)
+			for _, dome in domes do
+				local arm = if (dome.Position - left.Position).Magnitude < 0.3
+					then left
+					else arms:FindFirstChild("RightLowerArm") :: BasePart
+				local to = (eye.Position - arm.Position).Unit
+				expect((dome.Position - arm.Position):Dot(to)).toBeGreaterThan(0)
+			end
+			-- No arms yet: nothing in the air
+			arms:Destroy()
+			CardPieceFx.step(os.clock() + 1.1)
+			expect(next(shown()) == nil).toBe(true)
+		end
+	)
+
+	it("bursts a card for yourself at the screen's bottom edge, with a gun up or without", function()
+		models({ "Pop", "Tick" })
+		CardPieceFx.hit("87CEFF", 5, 0, true)
+		CardPieceFx.step(os.clock() + 0.02)
+		local camera = Workspace.CurrentCamera :: Camera
+		expect(#shown().Pop).toBe(3)
+		local at = camera.CFrame:PointToObjectSpace(shown().Pop[1].Position)
+		expect(at.X).toBeLessThan(0)
+		expect(at.Y / -at.Z / math.tan(math.rad(camera.FieldOfView) / 2)).toBeLessThan(-0.8)
 	end)
 
 	it("puts your own looks on the gun the camera holds, and on nothing while there is none", function()

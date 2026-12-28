@@ -1,11 +1,12 @@
 --!strict
 -- The card effects' rules (#138), pure: who holds which card (from the server's CardPicked today, its play event later:
--- same { playerId, cardId } shape), when a pick is played, a held card's sounds, and jumps and landings read from
--- motion. Nothing here changes gameplay: the server already applied the card.
+-- same { playerId, cardId } shape), when a pick is played, a held card's sounds, a hit far enough for a card, and jumps
+-- and landings read from motion. Nothing here changes gameplay: the server already applied the card.
 -- Spec: tests/unit/client/vfx/CardFxModel.spec.luau
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local CardTypes = require(ReplicatedStorage.Shared.Cards.CardTypes)
 local Cards = require(ReplicatedStorage.Shared.Cards)
 local PlayerAnimations = require(script.Parent.Parent.Animation.PlayerAnimations)
 
@@ -142,6 +143,23 @@ function CardFxModel.sounds(state: State, playerId: number, moment: string): { s
 		end
 	end
 	return names
+end
+
+-- Whether a HitLanded is a hit from beyond `cardId`'s distance (Rocket Noodles, #310). The server measures from its
+-- muzzle, but sends the chest behind it. Map pieces send shotId 0, and no card adds to those.
+local MUZZLE_FORWARD = 2 -- studs, the server's CombatConfig.MuzzleForward
+function CardFxModel.farHit(hit: { shotId: number, position: Vector3, from: Vector3? }, cardId: string): boolean
+	local card, from = Cards.get(cardId), hit.from
+	if card == nil or from == nil or hit.shotId == 0 then
+		return false
+	end
+	local distance = (hit.position - from).Magnitude - MUZZLE_FORWARD
+	for _, effect in card.effects do
+		if effect.kind == "farDamage" and distance > (effect :: CardTypes.FarDamageEffect).beyond then
+			return true
+		end
+	end
+	return false
 end
 
 -- Jumps, air jumps and landings from a character's vertical speed and whether it stands on something: other
