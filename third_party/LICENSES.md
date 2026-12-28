@@ -57,7 +57,7 @@ Our own logo: drawn for this game (#52) from our own brief (image-generated, the
 
 ## Main menu lunch counter images (not from the pack)
 
-Rendered in Blender for this game from our own scene (#52), not from the pack or any other source. Uploaded 2026-12-21 as private Image assets, owned by the group 237084865. Used by `src/client/ui/MainMenu/LunchScene.luau` (`SHEETS`).
+Rendered in Blender for this game from our own scene (#52), not from the pack or any other source. Uploaded 2026-12-21 as private Image assets, owned by the group 237084865. Used by `src/client/ui/MainMenu/LunchScene.luau` (`SHEETS`) and, as the pack screen's room, `src/client/ui/Packs/PacksScreen.luau`.
 
 | Asset id | Name |
 |---|---|
