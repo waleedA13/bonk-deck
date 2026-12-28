@@ -57,6 +57,41 @@ describe("Sfx.preload", function()
 	end)
 end)
 
+-- Hits in a row climb (#315), and random pitch would hide a semitone.
+describe("Sfx.play at a speed", function()
+	afterEach(function()
+		Sfx.stop()
+	end)
+
+	-- Played at 0, so the players that started are the ones with volume 0.
+	local function speeds(name: string, speed: number?): { number }
+		Sfx.play(name, 0, speed)
+		local found: { number } = {}
+		for _, child in (SoundService:FindFirstChild(Sfx.FOLDER_NAME) :: Instance):GetChildren() do
+			if child:IsA("AudioPlayer") and child.Volume == 0 then
+				table.insert(found, child.PlaybackSpeed)
+			end
+		end
+		return found
+	end
+
+	it("plays the middle of the sound's pitch range times the speed, every time", function()
+		local pitch = SoundManifest.Sounds.ChickenHit.pitch :: { number }
+		for _ = 1, 3 do
+			local found = speeds("ChickenHit", 1.25)
+			expect(#found).toBe(1)
+			expect(found[1]).toBeCloseTo((pitch[1] + pitch[2]) / 2 * 1.25, 4)
+			Sfx.stop()
+		end
+	end)
+
+	it("keeps the random pitch without one", function()
+		local pitch = SoundManifest.Sounds.ChickenHit.pitch :: { number }
+		local found = speeds("ChickenHit")
+		expect(found[1] >= pitch[1] - 1e-4 and found[1] <= pitch[2] + 1e-4).toBe(true)
+	end)
+end)
+
 describe("Sfx.cut", function()
 	afterEach(function()
 		Sfx.stop()

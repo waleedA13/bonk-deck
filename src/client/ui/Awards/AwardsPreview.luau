@@ -3,7 +3,7 @@
 -- screen. Nothing reaches the server.
 -- Press PLAY first (it stays out of the main menu), then from the Studio command bar or MCP in a Play client:
 -- require(this).show("full") (or "noWinner", "ties", "noReward", "botWinner", "fewAwards", "noAwards", "longNames",
--- "levelUp", "youWin", "alone", "idle", "late"). Never runs on its own.
+-- "levelUp", "streak", "youWin", "alone", "idle", "late"). Never runs on its own.
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -107,6 +107,10 @@ function AwardsPreview.summary(scenario: string, me: number, myName: string): Aw
 		local levelled = table.clone(REWARD)
 		levelled.level, levelled.levelsGained, levelled.packsGained, levelled.levelXp = 5, 1, 1, 40
 		reward = levelled
+	elseif scenario == "streak" then
+		local streak = table.clone(REWARD)
+		streak.streakBonus = 6
+		reward = streak
 	end
 	return { matchId = "preview", winner = winner, rounds = 5, players = players, reward = reward }
 end

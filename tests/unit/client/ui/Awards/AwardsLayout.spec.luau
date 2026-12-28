@@ -367,6 +367,30 @@ describe("AwardsLayout.fit", function()
 		expect(l.cards[5].rect.Width).toBeGreaterThan(l.cards[6].rect.Width)
 	end)
 
+	it("puts the streak bonus under the Brain Cells, readable, no piece over another", function()
+		for _, height in { 32, 50, 52, 78, 112 } do
+			for _, room in { 126, 400 } do
+				local fit = AwardsLayout.bonus(height, room, "+60", "Streak bonus")
+				expect(fit.width).toBeLessThanOrEqual(room)
+				expect(fit.size).toBeGreaterThanOrEqual(UiStyle.MinText)
+				expect(fit.words.Width).toBeGreaterThanOrEqual(AwardsLayout.em("Streak bonus") * fit.size - PIXEL)
+				expect(fit.words.Min.Y).toBeGreaterThanOrEqual(fit.cells.Max.Y - PIXEL)
+				local pieces = { fit.brain, fit.cells, fit.words, fit.badge }
+				for i, piece in pieces do
+					expect(inside(piece, Vector2.new(fit.width + PIXEL, height + PIXEL))).toBe(true)
+					for j = i + 1, #pieces do
+						local both = pieces[j]
+						local apart = piece.Max.X <= both.Min.X + PIXEL
+							or both.Max.X <= piece.Min.X + PIXEL
+							or piece.Max.Y <= both.Min.Y + PIXEL
+							or both.Max.Y <= piece.Min.Y + PIXEL
+						expect(`{height} {i} {j} {apart}`).toBe(`{height} {i} {j} true`)
+					end
+				end
+			end
+		end
+	end)
+
 	it("keeps every button of the bar big enough for a thumb, on the bar and clear of the rest", function()
 		local screens = table.clone(SCREENS)
 		table.insert(screens, Vector2.new(568, 262)) -- the smallest phone

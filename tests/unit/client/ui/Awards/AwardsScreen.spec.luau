@@ -598,11 +598,12 @@ describe("AwardsScreen", function()
 				Vector2.new(1920, 1022),
 			}
 		do
-			for _, packs in { 0, 1 } do
+			for case = 0, 3 do -- a pack waits or not, a streak bonus or none
+				local packs = case % 2
 				local moving, at, body = open("full", true, size)
 				local summary = AwardsPreview.summary("full", ME, "Me")
 				local reward: any = table.clone(summary.reward :: any)
-				reward.xp, reward.brainCells, reward.streakBonus = 100, 50, 10 -- the most a match pays
+				reward.xp, reward.brainCells, reward.streakBonus = 100, 50, 10 * (case // 2) -- the most a match pays
 				reward.level, reward.levelXp, reward.xpToNext = 12, 100, 1300
 				summary.reward = reward
 				moving:show(summary, ME, 0)
@@ -747,6 +748,89 @@ describe("AwardsScreen", function()
 		at(AwardsMotion.DONE + 0.1)
 		expect(text("BrainCells", body)).toBe("+60")
 		moving:hide()
+	end)
+
+	it("says how much of it came from streaks once it is counted, on its own line (#315)", function()
+		local moving, at, body = open("streak")
+		at(AwardsMotion.BRAIN + 0.1)
+		expect(find(body, "Streak").Visible).toBe(false)
+		at(AwardsMotion.DONE + 0.1)
+		expect(find(body, "Streak").Visible).toBe(true)
+		expect(text("StreakWords", body)).toBe("Streak bonus")
+		expect(text("StreakCells", body)).toBe("+6")
+		expect(text("BrainCells", body)).toBe("+41")
+		moving:hide()
+	end)
+
+	it("has no streak line without a streak", function()
+		for _, bonus in { 0, -1 } do -- -1: a server without the field
+			local moving, _, body = open("full")
+			local summary = AwardsPreview.summary("full", ME, "Me")
+			local reward: any = table.clone(summary.reward :: any)
+			reward.streakBonus = if bonus < 0 then nil else bonus
+			summary.reward = reward
+			moving:show(summary, ME, 0)
+			expect(body:FindFirstChild("Streak", true)).toBeNil()
+			moving:hide()
+		end
+	end)
+
+	it("gives the streak bonus a row between the numbers and the level, down to the smallest phone (#315)", function()
+		for _, size in
+			{ Vector2.new(568, 262), PHONE, Vector2.new(705, 280), Vector2.new(1024, 710), Vector2.new(1920, 1022) }
+		do
+			for _, packs in { 0, 1 } do
+				local moving, _, body = open("streak", true, size)
+				moving:setPacks(packs)
+				local strip = find(body, "Rewards")
+				local function box(name: string): (number, number, number, number) -- left, right, top, bottom
+					local piece = find(strip, name)
+					local at, by, from = piece.Position, piece.Size, piece.AnchorPoint
+					local left = at.X.Offset - from.X * by.X.Offset
+					local middle = at.Y.Scale * strip.Size.Y.Offset + at.Y.Offset + (0.5 - from.Y) * by.Y.Offset
+					-- a label's box is 1.2 of its text; what is drawn of a letter with no tail is 0.75
+					local tall = if piece:IsA("TextLabel") then 0.75 * piece.TextSize else by.Y.Offset
+					return left, left + by.X.Offset, middle - tall / 2, middle + tall / 2
+				end
+				local left, right, top, bottom = box("Streak")
+				expect(left).toBeGreaterThanOrEqual(0)
+				expect(right).toBeLessThanOrEqual((box("Next")) + 1)
+				for _, name in { "Xp", "BrainCells", "Brain" } do
+					local _, _, high, low = box(name)
+					expect(high).toBeGreaterThanOrEqual(-1)
+					expect(low).toBeLessThanOrEqual(top + 3) -- the badge's points may reach between the numbers
+				end
+				for _, name in { "Level", "XpBar", "NextLevel" } do
+					local _, _, high, low = box(name)
+					expect(high).toBeGreaterThanOrEqual(bottom - 1)
+					expect(low).toBeLessThanOrEqual(strip.Size.Y.Offset + 1)
+				end
+				for _, name in { "StreakWords", "StreakCells" } do
+					expect(find(strip, name).TextSize).toBeGreaterThanOrEqual(UiStyle.MinText)
+				end
+				moving:hide()
+			end
+		end
+	end)
+
+	it("flies the brains no higher over the cards with a streak line than without (#315)", function()
+		local function highest(scenario: string): number
+			local moving, at, body = open(scenario)
+			local tall, top = find(body, "Rewards").Size.Y.Offset, math.huge
+			for step = 0, 12 do
+				at(AwardsMotion.BRAIN - 0.02 * step)
+				for _, one in find(body, "Rewards"):GetChildren() do
+					if one.Name == "Flying" and one.Visible then
+						top = math.min(top, one.Position.Y.Scale * tall + one.Position.Y.Offset)
+					end
+				end
+			end
+			moving:hide()
+			return top
+		end
+		local usual = highest("full")
+		expect(usual).toBeLessThan(math.huge)
+		expect(highest("streak")).toBeGreaterThanOrEqual(usual - 1)
 	end)
 
 	local function pieces(from: Instance): { any }

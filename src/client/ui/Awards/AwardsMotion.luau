@@ -31,6 +31,7 @@ AwardsMotion.TROPHIES = 2.6 -- the first trophies turn
 AwardsMotion.CHEER = 2.6 -- the winner's first cheer
 AwardsMotion.BRAIN = 2.72 -- the first brain lands on the counter
 AwardsMotion.PACK = 3.05 -- this match's own pack pops up; any waiting pack rocks once
+AwardsMotion.BONUS = 3.2 -- how much of the brains came from streaks, once they are counted
 AwardsMotion.DONE = 3.5 -- everything is dealt and paid: where a late player comes in
 
 AwardsMotion.DEAL_SECONDS = 0.18 -- a card in the air

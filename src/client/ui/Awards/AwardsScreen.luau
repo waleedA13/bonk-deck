@@ -22,6 +22,7 @@ local AwardsFx = require(script.Parent.AwardsFx)
 local AwardsLayout = require(script.Parent.AwardsLayout)
 local AwardsMotion = require(script.Parent.AwardsMotion)
 local AwardsSounds = require(script.Parent.AwardsSounds)
+local Knockouts = require(script.Parent.Parent.Knockouts.Knockouts)
 local WinnerPose = require(script.Parent.WinnerPose)
 
 local Colors = UiStyle.Colors
@@ -88,6 +89,7 @@ local WORDS = table.freeze({
 	again = "PLAY AGAIN",
 	joining = "Joining automatically",
 	joined = "YOU'RE IN!",
+	streak = "Streak bonus",
 })
 
 local AwardsScreen = {}
@@ -967,8 +969,31 @@ local function barArt(name: string, parent: Instance, cell: number, height: numb
 	return new
 end
 
+-- The line under the Brain Cells: how many of them came from knockouts in a row (#315).
+local function drawBonus(scene: Scene, strip: Frame, left: number, fit: AwardsLayout.Bonus, streakBonus: number)
+	local line = layer("Streak", strip)
+	local top = fit.badge.Min.Y
+	put(line, Rect.new(left, top, left + fit.width, fit.badge.Max.Y))
+	put(
+		words("StreakWords", line, WORDS.streak, fit.size),
+		Rect.new(fit.words.Min.X, fit.words.Min.Y - top, fit.words.Max.X, fit.words.Max.Y - top)
+	)
+	local badge = picture("StreakBadge", line, Knockouts.Images.Bonk, Enum.ScaleType.Fit)
+	put(badge, Rect.new(fit.badge.Min.X, 0, fit.badge.Max.X, fit.badge.Height))
+	local cells = UiKit.number("StreakCells", badge, fit.size)
+	cells.Size = UDim2.fromScale(1, 1)
+	cells.Rotation = -4
+	cells.Text = WORDS.cells:format(streakBonus)
+	cells.TextColor3 = Colors.Action
+	local scale = scaleOf(line)
+	table.insert(scene.steps, function(t)
+		line.Visible = t >= AwardsMotion.BONUS
+		scale.Scale = 0.4 + 0.6 * AwardsMotion.pop(t, AwardsMotion.BONUS)
+	end)
+end
+
 -- What this player earned and how far the next level's pack is, or why the match paid nothing. Two rows round the
--- middle of its place; `spot.unit` is 1 px on a phone.
+-- middle of its place, or three with a streak bonus (#315); `spot.unit` is 1 px on a phone.
 local function drawGoal(
 	scene: Scene,
 	bar: Frame,
@@ -984,7 +1009,7 @@ local function drawGoal(
 			+ UDim2.fromOffset(0, 1.6 * spot.goal.Height * (1 - AwardsMotion.card(t, AwardsMotion.BAR)))
 	end)
 	local w, u = spot.goal.Width, spot.unit
-	local TOP, BOTTOM = -10 * u, 11 * u
+	local top, bottom = -10 * u, 11 * u -- the middles of the two rows
 	-- Words as wide as `longest`, from `x` to the right (`side` 0) or to the left (1).
 	local function say(name: string, longest: string, size: number, x: number, y: number, side: number): TextLabel
 		local label = words(name, strip, longest, size)
@@ -998,10 +1023,10 @@ local function drawGoal(
 	local reward = summary.reward
 	if not reward then
 		local why = if what.why then WORDS[what.why] else nil
-		say("NoReward", WORDS.noReward, math.floor(20 * u), 0, if why then TOP else 0, 0)
+		say("NoReward", WORDS.noReward, math.floor(20 * u), 0, if why then top else 0, 0)
 		if why then
 			local fits = math.floor(math.min(16 * u, w / AwardsLayout.em(why)))
-			say("Why", why, math.max(UiStyle.MinText, fits), 0, BOTTOM, 0)
+			say("Why", why, math.max(UiStyle.MinText, fits), 0, bottom, 0)
 		end
 		return
 	end
@@ -1019,23 +1044,40 @@ local function drawGoal(
 	local farSize = math.max(UiStyle.MinText, math.floor(16 * u * share))
 	local paidSize = math.max(UiStyle.MinText, math.floor(math.min(21 * u, (room - farEm * farSize) / paidEm)))
 
-	local xp = say("Xp", xpText, paidSize, 0, TOP, 0)
-	local brainX = xp.Size.X.Offset + 19 * u
+	local brainTall, cellsX = 24 * u, 26 * u -- the brain, and where its number starts behind it
+	local streakBonus = reward.streakBonus or 0
+	local streak: AwardsLayout.Bonus? = nil
+	if streakBonus > 0 then -- its line goes between the two rows: the numbers move up, the level down
+		local tall, row = spot.goal.Height, 17 * u
+		local free = edge - AwardsLayout.em(xpText) * paidSize - 7 * u
+		local fit = AwardsLayout.bonus(tall - row, free, cellsText, WORDS.streak)
+		top, bottom = (fit.cells.Min.Y + fit.cells.Max.Y - tall) / 2, (tall - row) / 2
+		brainTall, cellsX = fit.brain.Width, fit.cells.Min.X
+		paidSize = math.min(paidSize, fit.cells.Height)
+		farSize = math.min(farSize, math.max(UiStyle.MinText, math.floor(14 * u)))
+		streak = fit
+	end
+
+	local xp = say("Xp", xpText, paidSize, 0, top, 0)
+	local brainX = xp.Size.X.Offset + 7 * u
+	if streak then
+		drawBonus(scene, strip, brainX, streak, streakBonus)
+	end
 	local brain = picture("Brain", strip, AwardsScreen.Parts.Brain, Enum.ScaleType.Fit)
 	brain.AnchorPoint = CENTRE
-	brain.Size = UDim2.fromOffset(24 * u, 24 * u)
-	local brainHome = UDim2.new(0, brainX, 0.5, TOP)
+	brain.Size = UDim2.fromOffset(brainTall, brainTall)
+	local brainHome = UDim2.new(0, brainX + brainTall / 2, 0.5, top)
 	brain.Position = brainHome
-	local brainCells = say("BrainCells", cellsText, paidSize, brainX + 14 * u, TOP, 0)
-	local toGo = say("ToGo", farText, farSize, edge, TOP, 1)
+	local brainCells = say("BrainCells", cellsText, paidSize, brainX + cellsX, top, 0)
+	local toGo = say("ToGo", farText, farSize, edge, top, 1)
 
 	local small = math.floor(17 * u)
-	local level = say("Level", WORDS.level:format(reward.level) .. "!", small, 0, BOTTOM, 0)
-	local nextLevel = say("NextLevel", WORDS.level:format(reward.level + 1), small, edge, BOTTOM, 1)
+	local level = say("Level", WORDS.level:format(reward.level) .. "!", small, 0, bottom, 0)
+	local nextLevel = say("NextLevel", WORDS.level:format(reward.level + 1), small, edge, bottom, 1)
 	local track = plain("XpBar", strip, TRACK)
 	local from = level.Size.X.Offset + 5 * u
 	track.AnchorPoint = Vector2.new(0, 0.5)
-	track.Position = UDim2.new(0, from, 0.5, BOTTOM)
+	track.Position = UDim2.new(0, from, 0.5, bottom)
 	track.Size = UDim2.fromOffset(edge - nextLevel.Size.X.Offset - 8 * u - from, 17 * u)
 	round(track, ROUND)
 	local fill = plain("Fill", track, CREAM)
@@ -1045,7 +1087,7 @@ local function drawGoal(
 		for i = 0, BRAINS - 1 do -- fly into the counter, low enough to stay off the cards
 			local one = picture("Flying", strip, AwardsScreen.Parts.Brain, Enum.ScaleType.Fit)
 			one.AnchorPoint = CENTRE
-			one.Size = UDim2.fromOffset(21 * u, 21 * u)
+			one.Size = UDim2.fromOffset(0.875 * brainTall, 0.875 * brainTall)
 			local lands = AwardsMotion.BRAIN + BRAIN_STEP * i
 			table.insert(scene.steps, function(t)
 				local flown = 1 - (lands - t) / BRAIN_FLIGHT
@@ -1054,7 +1096,7 @@ local function drawGoal(
 					one.Position = brainHome
 						+ UDim2.fromOffset(
 							(flown - 1) * (70 - 17 * i) * u,
-							-8 * u * math.sin(math.pi * flown) * (1 - 0.3 * i)
+							-(18 * u + top) * math.sin(math.pi * flown) * (1 - 0.3 * i) -- as high in both layouts
 						)
 					one.Rotation = 200 * (flown - 1)
 				end

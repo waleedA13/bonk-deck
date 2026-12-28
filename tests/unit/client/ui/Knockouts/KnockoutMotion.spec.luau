@@ -57,6 +57,49 @@ describe("KnockoutMotion.piece", function()
 	end)
 end)
 
+describe("KnockoutMotion, a streak (#315)", function()
+	it("slams in softer, never past what fits, and stands still to be read", function()
+		for _, most in { 1, 1.06 } do
+			local biggest = 0
+			for t = 0, HOLD, 1 / 120 do
+				local whole = KnockoutMotion.whole(t, HOLD, most)
+				biggest = math.max(biggest, whole.scale)
+				if t > 0.22 then
+					expect(far(whole, KnockoutMotion.whole(HOLD, HOLD, most))).toBeCloseTo(0, 5)
+				end
+			end
+			expect(biggest).toBeLessThanOrEqual(most)
+			expect(biggest).toBeGreaterThan(most - 0.02)
+		end
+		local first, rest = KnockoutMotion.whole(0, HOLD, 1), KnockoutMotion.whole(0.5, HOLD, 1)
+		expect(first.scale).toBeLessThan(0.75)
+		expect(first.x).toBeLessThan(-0.2) -- in from its side of the screen
+		expect(rest.x).toBeCloseTo(0, 5)
+		expect(rest.scale).toBe(1)
+	end)
+
+	it("leaves like every pop-up", function()
+		local gone = KnockoutMotion.whole(HOLD + KnockoutMotion.OUT_SECONDS, HOLD, 1)
+		expect(gone.away).toBeCloseTo(1)
+	end)
+
+	it("pops the number, and it rests by 0.16 s", function()
+		expect(KnockoutMotion.piece("Number", 0).scale).toBeLessThan(0.1)
+		expect(KnockoutMotion.piece("Number", 0.09).scale).toBeGreaterThan(1.1)
+		for t = 0.16, HOLD, 0.05 do
+			expect(KnockoutMotion.piece("Number", t).scale).toBeCloseTo(1, 5)
+		end
+	end)
+
+	it("bumps a number that counts on, and never makes it smaller: every shot can add one", function()
+		expect(KnockoutMotion.piece("Count", 0).scale).toBeGreaterThan(1.2)
+		for t = 0, HOLD, 0.01 do
+			expect(KnockoutMotion.piece("Count", t).scale).toBeGreaterThanOrEqual(1)
+		end
+		expect(KnockoutMotion.piece("Count", 0.16).scale).toBeCloseTo(1, 5)
+	end)
+end)
+
 describe("KnockoutMotion.whole", function()
 	it("hits with the character already there", function()
 		for _, name in { "Face", "Body" } do
