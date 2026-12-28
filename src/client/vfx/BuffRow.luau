@@ -13,7 +13,7 @@ local WeaponBarModel = require(script.Parent.Parent.ui.WeaponBarModel)
 
 local BuffRow = {}
 
-local STICK_RIGHT = 111 -- px: Roblox's thumbstick ring at rest ends at 103 (KnockoutLayout)
+local STICK_RIGHT = 111 -- px: Roblox's thumbstick ring at rest ends at 103
 
 BuffRow.GAP = 6 -- between the bar and the row
 BuffRow.SPACING = 10 -- between two icons

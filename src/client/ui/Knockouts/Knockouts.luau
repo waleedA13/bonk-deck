@@ -1,16 +1,14 @@
 --!strict
 -- The knockout pop-up and the "bonked by" card (#278, look "Comic Slam", picked by shakoifish-dotcom 2026-12-23):
 -- your own knockout slams in with their face and name, and when you are out a card shows who did it and their gun.
--- KnockoutRules says what shows, KnockoutLayout where and KnockoutMotion how it moves. Rebuilt for each knockout,
--- nothing runs in between. No voice and no flash. Spec: tests/unit/client/ui/Knockouts/Knockouts.spec.luau
+-- Knockouts and headshots in a row have their number on the burst (#315). KnockoutRules says what shows,
+-- KnockoutLayout where and KnockoutMotion how it moves. Rebuilt for each one, nothing runs in between. No voice and no flash. Spec: tests/unit/client/ui/Knockouts/Knockouts.spec.luau
 
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local Workspace = game:GetService("Workspace")
 
-local Config = require(ReplicatedStorage.Shared.Config)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 local Fighters = require(script.Parent.Parent.Parent.Fighters)
@@ -28,12 +26,13 @@ Knockouts.GUI_NAME = "BonkKnockouts"
 
 local Colors = UiStyle.Colors
 local CENTRE = Vector2.new(0.5, 0.5)
-local POP_UP_SECONDS = 0.97 -- slam and hold, before it leaves
 local FACE_VIEW = 1.35 -- heads high: the head alone, a plume or a hat is part of it
 local BODY_VIEW = 2.1 -- heads high: head, shoulders and the gun they hold up
 local WIDE_VIEW = 0.9 -- shoulder widths high, at least: a plain body has a small head on wide shoulders
 local HEM = 0.98 -- how much of its height a body fills: the ink under it closes the outline where it is cut
 local STROKE = 0.08 -- the killer's name: its ink outline, in text sizes
+local MAX_TEXT = 100 -- the engine's largest TextSize
+local RINGS = table.freeze({ 4.5, 3, 1.9 }) -- a streak's number: ink, white and ink round it, px on the smallest phone
 local OUTLINE = 0.018 -- how thick the ink round a character is, of the height it fills; never under a pixel
 
 -- R15's parts under the head: left out of a face, or it ends in a sliced off pair of shoulders.
@@ -58,6 +57,11 @@ Knockouts.Images = {
 	Slashes = "rbxassetid://91768454018180",
 	Star = "rbxassetid://109056359453106",
 	Sparkle = "rbxassetid://82581513437123",
+	-- The streaks' (#315).
+	Points = "rbxassetid://119111074028239", -- the yellow points behind five in a row
+	Cross = "rbxassetid://86563476270992", -- behind headshots in a row
+	Speed = "rbxassetid://128098120587909",
+	Five = "rbxassetid://71844336954264", -- the kill feed's badge from five
 } :: { [string]: string }
 
 -- The plates' pixels. The middle half of each is plain, so it stretches and the ends don't.
@@ -82,6 +86,7 @@ local MOVES: { [string]: { [string]: string } } = table.freeze({
 		Star = "Star",
 		Star2 = "Star",
 		Sparkle = "Sparkle",
+		Sparkle2 = "Sparkle",
 	},
 	Card = {
 		Burst = "Burst",
@@ -94,9 +99,26 @@ local MOVES: { [string]: { [string]: string } } = table.freeze({
 })
 
 -- What twinkles on the sticker, and its picture.
-local TWINKLES: { [string]: string } = table.freeze({ Star = "Star", Star2 = "Star", Sparkle = "Sparkle" })
+local TWINKLES: { [string]: string } =
+	table.freeze({ Star = "Star", Star2 = "Star", Sparkle = "Sparkle", Sparkle2 = "Sparkle" })
 
-type Showing = { frame: Frame, started: number, hold: number, step: RBXScriptConnection? }
+type Showing = {
+	frame: Frame,
+	started: number,
+	hold: number,
+	counted: number?, -- when its number last went up, in seconds since `started`
+	step: RBXScriptConnection?,
+}
+
+-- Who shares a phone's top right corner with the pop-up (the kill feed, the pop-up words): told true while it is up,
+-- under the feed's newest line and over the older ones.
+Knockouts.onCover = {} :: { [string]: (covered: boolean) -> () }
+
+local function cover(covered: boolean)
+	for _, tell in Knockouts.onCover do
+		tell(covered)
+	end
+end
 
 local gui: ScreenGui? = nil
 local showing: Showing? = nil
@@ -128,13 +150,23 @@ local function plate(name: string, parent: Instance, box: KnockoutLayout.Box): I
 	return label
 end
 
-local function words(name: string, parent: Instance, text: string, box: KnockoutLayout.Box, color: Color3): TextLabel
-	local label = UiKit.number(name, parent, KnockoutLayout.textSize(text, box))
+-- With `most` the words are at most that size and shrink when a translation is longer.
+local function words(
+	name: string,
+	parent: Instance,
+	text: string,
+	box: KnockoutLayout.Box,
+	color: Color3,
+	most: number?
+): TextLabel
+	local label = if most
+		then UiKit.label(name, parent, most)
+		else UiKit.number(name, parent, KnockoutLayout.textSize(text, box))
 	put(label, box)
 	label.Text = text
 	label.TextColor3 = color
 	-- Only a name too long even at the smallest text is cut. The rest fits, but lost its end while the slam was small.
-	if name == "Name" and label.TextSize <= UiStyle.MinText then
+	if name == "Name" and not most and label.TextSize <= UiStyle.MinText then
 		label.TextTruncate = Enum.TextTruncate.AtEnd
 	end
 	local stroke = label:FindFirstChildOfClass("UIStroke")
@@ -236,6 +268,67 @@ local function nameOf(id: number): string
 	return Fighters.name(id) or "Player"
 end
 
+-- How many in a row, over the burst. It grows by a UIScale: text doesn't follow its label's size.
+local function number(frame: Frame, streak: number, box: KnockoutLayout.Box, scale: number)
+	local holder = Instance.new("Frame")
+	holder.Name = "Number"
+	holder.BackgroundTransparency = 1
+	holder.Rotation = -6
+	local big = math.max(1, box.size.Y / MAX_TEXT) -- a PC's number is larger than text goes: the scale does the rest
+	local size = box.size / big
+	put(holder, { position = box.position + (box.size - size) / 2, size = size })
+	local grown = Instance.new("UIScale")
+	grown.Scale = big
+	grown.Parent = holder
+	for i, thick in RINGS do
+		local label = UiKit.number(if i == #RINGS then "Digits" else `Ring{i}`, holder, size.Y)
+		label.Size = UDim2.fromScale(1, 1)
+		label.Position = UDim2.fromOffset(0, if i == 1 then 0.6 * scale / big else 0) -- the outer ink is its shadow too
+		label.Text = tostring(streak)
+		label.TextColor3 = if i == #RINGS then Colors.Action elseif i == 1 then Colors.Ink else Colors.Text
+		local stroke = label:FindFirstChildOfClass("UIStroke")
+		if stroke then
+			stroke.Thickness = thick * scale / big
+			stroke.Color = if i == 2 then Colors.Text else Colors.Ink
+		end
+	end
+	holder.Parent = frame
+end
+
+-- Changes a streak's number where it stands.
+function Knockouts.count(frame: Frame, streak: number)
+	for _, label in (frame:FindFirstChild("Number") :: Instance):GetChildren() do
+		if label:IsA("TextLabel") then
+			label.Text = tostring(streak)
+		end
+	end
+end
+
+local function drawStreak(frame: Frame, show: KnockoutRules.Show, size: Vector2)
+	local parts = KnockoutLayout.popUpParts(show.kind, size, show.streak)
+	for _, name in { "Points", "Cross", "Speed" } do
+		if parts[name] then
+			picture(name, frame, Knockouts.Images[name], parts[name])
+		end
+	end
+	picture("Burst", frame, Knockouts.Images.Bonk, parts.Burst)
+	for i = #show.who, 1, -1 do -- the newest in front; only a double has them
+		if parts[`Face{i}`] then
+			portrait(`Face{i}`, frame, show.who[i], parts[`Face{i}`], FACE_VIEW)
+		end
+	end
+	local title, line = KnockoutRules.words(show)
+	if line then
+		plate("Tag", frame, parts.Tag)
+		words("Name", frame, line, parts.Name, Colors.Ink, KnockoutLayout.streakText(parts.Name))
+	end
+	plate("Slab", frame, parts.Slab)
+	words("Words", frame, title, parts.Words, Colors.Action, KnockoutLayout.streakText(parts.Words))
+	if parts.Number and show.streak then
+		number(frame, show.streak, parts.Number, KnockoutLayout.streakScale(size))
+	end
+end
+
 local function drawPopUp(frame: Frame, show: KnockoutRules.Show, size: Vector2)
 	local parts = KnockoutLayout.popUpParts(show.kind, size)
 	picture("Burst", frame, Knockouts.Images[show.kind], parts.Burst)
@@ -310,10 +403,14 @@ function Knockouts.draw(parent: Instance, show: KnockoutRules.Show, size: Vector
 		drawCard(frame, show, size)
 		parts = KnockoutLayout.cardParts(size)
 	else
-		drawPopUp(frame, show, size)
-		parts = KnockoutLayout.popUpParts(show.kind, size)
+		if show.streak then
+			drawStreak(frame, show, size)
+		else
+			drawPopUp(frame, show, size)
+		end
+		parts = KnockoutLayout.popUpParts(show.kind, size, show.streak)
 	end
-	frame.Rotation = KnockoutLayout.tilt(show.kind, size)
+	frame.Rotation = KnockoutLayout.tilt(show.kind, size, show.streak)
 	for name, image in TWINKLES do
 		if parts[name] then
 			picture(name, frame, Knockouts.Images[image], parts[name])
@@ -325,13 +422,15 @@ end
 
 -- Sets a drawn pop-up or card in motion. The result places every piece as it is `t` seconds after the slam, when it
 -- leaves at `hold`; the frame itself moves round `centre`. It grows and leaves to the left, away from the crosshair; one
--- that sits right of it gets the screen's width as `right` and does both to the right.
+-- that sits right of it gets the screen's width as `right` and does both to the right. `most`: KnockoutLayout.most.
+-- `counted`: when a streak's number last went up.
 function Knockouts.animate(
 	frame: Frame,
 	size: Vector2,
 	centre: Vector2,
-	right: number?
-): (t: number, hold: number) -> ()
+	right: number?,
+	most: number?
+): (t: number, hold: number, counted: number?) -> ()
 	local moves = if frame.Name == "Card" then MOVES.Card else MOVES.PopUp
 	local burst = frame:FindFirstChild("Burst") :: ImageLabel
 	local unit = burst.Size.Y.Offset
@@ -342,7 +441,10 @@ function Knockouts.animate(
 			table.insert(pieces, {
 				object = object,
 				move = move,
-				late = if object.Name == "Face2" then 0.09 elseif object.Name == "Star2" then 0.06 else 0,
+				late = if object.Name == "Face2"
+					then 0.09
+					elseif object.Name == "Star2" or object.Name == "Sparkle2" then 0.06
+					else 0,
 				at = Vector2.new(object.Position.X.Offset, object.Position.Y.Offset),
 				size = Vector2.new(object.Size.X.Offset, object.Size.Y.Offset),
 			})
@@ -355,17 +457,26 @@ function Knockouts.animate(
 		object.Size = UDim2.fromScale(grown.X, grown.Y)
 		object.Rotation = pose.turn
 	end
+	local streak = frame:FindFirstChild("Number")
+	local grown = streak and streak:FindFirstChildOfClass("UIScale")
+	local rest = if grown then grown.Scale else 1
 	local scale = Instance.new("UIScale")
 	scale.Parent = frame
 	local lean = frame.Rotation
 	local side = if right then -1 else 1
-	local gone = if right then right + 0.6 * size.X else -0.6 * size.X
+	local gone = if right then right + size.X else -size.X -- past the strip beside a phone's camera too
 
-	return function(t: number, hold: number)
+	return function(t: number, hold: number, counted: number?)
 		for _, piece in pieces do
 			place(piece.object, piece.at, piece.size, KnockoutMotion.piece(piece.move, t - piece.late))
 		end
-		local whole = KnockoutMotion.whole(t, hold)
+		if grown then
+			local pose = if counted
+				then KnockoutMotion.piece("Count", t - counted)
+				else KnockoutMotion.piece("Number", t)
+			grown.Scale = rest * pose.scale
+		end
+		local whole = KnockoutMotion.whole(t, hold, most)
 		local x = centre.X + (gone - centre.X) * whole.away
 		frame.Position = UDim2.fromOffset(x + side * unit * whole.x, centre.Y + unit * whole.y)
 		frame.Rotation = lean + whole.turn
@@ -381,6 +492,7 @@ function Knockouts.hide()
 			old.step:Disconnect()
 		end
 		old.frame:Destroy()
+		cover(false)
 	end
 end
 
@@ -400,31 +512,37 @@ local function behindMenu(): boolean
 end
 
 -- Slams `show` in, over whatever is up. Reduced Motion: it is just there, for as long.
+-- One more headshot while their pop-up is up: only its number changes, or it would slam with every shot.
 local function slam(screen: ScreenGui, show: KnockoutRules.Show)
+	local old = showing
+	if old and show.streak and show.kind == "Heads" and old.frame.Name == "Heads" then
+		local t = os.clock() - old.started
+		if t < old.hold then
+			Knockouts.count(old.frame, show.streak)
+			old.counted, old.hold = t, t + KnockoutRules.POP_UP_SECONDS
+			return
+		end
+	end
 	Knockouts.hide()
 	local safe = screen.AbsoluteSize
-	local box: KnockoutLayout.Box
-	if show.kind == "Card" then
-		box = KnockoutLayout.card(safe)
-	else
-		local camera = Workspace.CurrentCamera
-		-- Where the camera looks, like the crosshair and the pop-up words (CalloutRules.crosshair).
-		local crosshair = if camera
-			then camera:WorldToScreenPoint(camera.CFrame.Position + camera.CFrame.LookVector).X - screen.AbsolutePosition.X
-			else safe.X / 2
-		box = KnockoutLayout.popUp(safe, crosshair, Config.Hands.Enabled)
-	end
+	local box = if show.kind == "Card" then KnockoutLayout.card(safe) else KnockoutLayout.popUp(safe)
 	local frame = Knockouts.draw(screen, show, box.size)
 	local centre = box.position + box.size / 2
 	frame.Position = UDim2.fromOffset(centre.X, centre.Y)
 	local new: Showing = {
 		frame = frame,
 		started = os.clock(),
-		hold = if show.kind == "Card" then KnockoutRules.CARD_SECONDS else POP_UP_SECONDS,
+		hold = if show.kind == "Card" then KnockoutRules.CARD_SECONDS else KnockoutRules.POP_UP_SECONDS,
 	}
 	showing = new
 	local right = if centre.X > safe.X / 2 then safe.X else nil
-	local move = if GuiService.ReducedMotionEnabled then nil else Knockouts.animate(frame, box.size, centre, right)
+	if right then
+		cover(true)
+	end
+	local most = KnockoutLayout.most(show.kind, box.size, show.streak)
+	local move = if GuiService.ReducedMotionEnabled
+		then nil
+		else Knockouts.animate(frame, box.size, centre, right, most)
 	if move then
 		move(0, new.hold)
 	end
@@ -434,7 +552,7 @@ local function slam(screen: ScreenGui, show: KnockoutRules.Show)
 		if t >= new.hold + out or behindMenu() then
 			Knockouts.hide()
 		elseif move then
-			move(t, new.hold)
+			move(t, new.hold, new.counted)
 		end
 	end)
 end
@@ -448,6 +566,7 @@ function Knockouts.start()
 	screen.Name = Knockouts.GUI_NAME
 	screen.ResetOnSpawn = false
 	screen.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+	screen.ClipToDeviceSafeArea = false -- one that leaves runs to the screen's edge, or it is cut off in mid-air
 	screen.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	screen.DisplayOrder = 11 -- over the HUD (10), under a PC's pop-up words (12)
 	screen.Parent = player:WaitForChild("PlayerGui")
@@ -471,7 +590,10 @@ function Knockouts.start()
 	task.spawn(function()
 		local Remotes = require(ReplicatedStorage.Shared.Remotes)
 		Remotes.HitLanded.OnClientEvent:Connect(function(payload: unknown)
-			KnockoutRules.hit(state, payload, player.UserId)
+			local show = KnockoutRules.hit(state, payload, player.UserId, os.clock())
+			if show and not behindMenu() then
+				slam(screen, show)
+			end
 		end)
 		Remotes.Knockout.OnClientEvent:Connect(function(payload: unknown)
 			local show = KnockoutRules.knockout(state, payload, player.UserId, os.clock())

@@ -102,13 +102,8 @@ function WeaponBarModel.reloadLeft(safeWidth: number, scale: number): number
 	return WeaponBarModel.TOUCH_LEFT * safeWidth + WeaponBarModel.RELOAD_LEFT * scale
 end
 
--- Px across where your Butter Fingers icon starts on touch, left of that box.
-function WeaponBarModel.curseLeft(safeWidth: number, scale: number): number
-	local wide = WeaponBarModel.CURSE_GAP + WeaponBarModel.CURSE_ICON
-	return WeaponBarModel.reloadLeft(safeWidth, scale) - wide * scale
-end
-
--- The bottom right corner of that icon: in the reload box on touch, else in the ammo count, left of its two digits.
+-- The bottom right corner of your Butter Fingers icon: in the reload box on touch, left of it, else in the ammo count,
+-- left of its two digits.
 function WeaponBarModel.curseSpot(touch: boolean): UDim2
 	return if touch then UDim2.new(0, -WeaponBarModel.CURSE_GAP, 1, 0) else UDim2.new(1, -60, 1, 0)
 end

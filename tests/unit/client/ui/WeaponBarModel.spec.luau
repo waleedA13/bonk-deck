@@ -188,10 +188,10 @@ describe("WeaponBarModel on touch (#304)", function()
 	it("has room for your Butter Fingers icon between the walking area and the reload box (#347)", function()
 		for _, safeArea in { PHONE, A06, Vector2.new(667, 317), Vector2.new(748, 332), TABLET } do
 			local scale = HudModel.scale(safeArea)
-			local left = WeaponBarModel.curseLeft(safeArea.X, scale)
 			local outline = 3 * scale
+			local right = WeaponBarModel.reloadLeft(safeArea.X, scale) - WeaponBarModel.CURSE_GAP * scale
+			local left = right - WeaponBarModel.CURSE_ICON * scale
 			expect(left - outline).toBeGreaterThan(WeaponBarModel.TOUCH_LEFT * safeArea.X)
-			local right = left + WeaponBarModel.CURSE_ICON * scale
 			expect(right + outline).toBeLessThan(WeaponBarModel.reloadLeft(safeArea.X, scale))
 		end
 	end)

@@ -367,6 +367,54 @@ describe("AwardsLayout.fit", function()
 		expect(l.cards[5].rect.Width).toBeGreaterThan(l.cards[6].rect.Width)
 	end)
 
+	-- The goal beside OPEN PACK and PLAY AGAIN in #367's bar, as its AwardsLayout.bar gives it (PR #379, 0cf7dde8): its
+	-- unit, its height, and its width with a waiting pack and without one.
+	local GOALS = {
+		{ unit = 1, height = 48, widths = { 271, 390 } }, -- the smallest phone, 568 x 320
+		{ unit = 1, height = 48, widths = { 308, 441 } }, -- 640 x 360
+		{ unit = 1, height = 48, widths = { 345, 489 } }, -- the Galaxy A06
+		{ unit = 1.5, height = 74, widths = { 500, 712 } }, -- a tablet
+		{ unit = 1.9, height = 108, widths = { 1243, 1516 } }, -- a PC
+	}
+
+	it("fits the streak bonus next to PLAY AGAIN, on the smallest phone too (#315)", function()
+		for _, goal in GOALS do
+			local row = 16 * goal.unit -- what the level's row under it keeps
+			local left = AwardsLayout.em("+70 XP") * row + 7 * goal.unit -- the XP stand before the brain
+			for _, width in goal.widths do
+				local edge = width - 36 * goal.unit -- the next pack's picture is behind it
+				local fit = AwardsLayout.bonus(goal.height - row, edge - left, "+60", "Streak bonus")
+				expect(left + fit.width).toBeLessThanOrEqual(edge)
+				local far = AwardsLayout.em("3333 XP to go") * math.max(UiStyle.MinText, 14 * goal.unit)
+				expect(left + fit.cells.Max.X).toBeLessThanOrEqual(edge - far)
+			end
+		end
+	end)
+
+	it("puts the streak bonus under the Brain Cells, readable, no piece over another", function()
+		for _, height in { 32, 50, 52, 78, 112 } do
+			for _, room in { 126, 400 } do
+				local fit = AwardsLayout.bonus(height, room, "+60", "Streak bonus")
+				expect(fit.width).toBeLessThanOrEqual(room)
+				expect(fit.size).toBeGreaterThanOrEqual(UiStyle.MinText)
+				expect(fit.words.Width).toBeGreaterThanOrEqual(AwardsLayout.em("Streak bonus") * fit.size - PIXEL)
+				expect(fit.words.Min.Y).toBeGreaterThanOrEqual(fit.cells.Max.Y - PIXEL)
+				local pieces = { fit.brain, fit.cells, fit.words, fit.badge }
+				for i, piece in pieces do
+					expect(inside(piece, Vector2.new(fit.width + PIXEL, height + PIXEL))).toBe(true)
+					for j = i + 1, #pieces do
+						local both = pieces[j]
+						local apart = piece.Max.X <= both.Min.X + PIXEL
+							or both.Max.X <= piece.Min.X + PIXEL
+							or piece.Max.Y <= both.Min.Y + PIXEL
+							or both.Max.Y <= piece.Min.Y + PIXEL
+						expect(`{height} {i} {j} {apart}`).toBe(`{height} {i} {j} true`)
+					end
+				end
+			end
+		end
+	end)
+
 	it("keeps CONTINUE big enough for a thumb, on the bar and clear of the rewards", function()
 		for _, safe in SCREENS do
 			local l = AwardsLayout.fit(safe, LONG, nil)

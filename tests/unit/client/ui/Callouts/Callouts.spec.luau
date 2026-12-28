@@ -1,13 +1,13 @@
 --!strict
--- The pop-up words on a phone and the kill feed they share a corner with (#347): the feed gets its lines back whenever
--- the words go. How it looks is checked by eye in Studio.
+-- The pop-up words on a phone and what they share a corner with (#347): the kill feed gets its lines back whenever the
+-- words go, and your knockout's pop-up goes first. How it looks is checked by eye in Studio.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local Ui = StarterPlayer.StarterPlayerScripts.Client.ui
 local CalloutRules = require(Ui.Callouts.CalloutRules) :: any
-local Callouts = require(Ui.Callouts.Callouts)
+local Callouts = require(Ui.Callouts.Callouts) :: any
 local KillFeed = require(Ui.KillFeed.KillFeed) :: any
 
 local describe = JestGlobals.describe
@@ -64,6 +64,49 @@ describe("Callouts on a phone (#347)", function()
 		expect(kept).toBe(1)
 		task.wait(1.5 * UP)
 		expect(kept).toBeNil()
+	end)
+
+	local function seen(): string?
+		local screen = (player :: any).PlayerGui:FindFirstChild(Callouts.GUI_NAME)
+		return if screen.Sticker.Visible then screen.Sticker.Caption.Text else nil
+	end
+	local function said(event: string): string
+		return CalloutRules.LINES[event][1].text
+	end
+
+	it("waits for your knockout's pop-up, which is where the words go", function()
+		Callouts.cover(true)
+		Callouts.call("LeaderDown")
+		expect(seen()).toBeNil()
+		Callouts.cover(false)
+		expect(seen()).toBe(said("LeaderDown"))
+	end)
+
+	it("makes way for a pop-up that comes later, and is back after it", function()
+		Callouts.call("LeaderDown")
+		Callouts.cover(true)
+		expect(seen()).toBeNil()
+		Callouts.cover(false)
+		expect(seen()).toBe(said("LeaderDown"))
+	end)
+
+	it("doesn't come up behind the pop-up when the words before it are over", function()
+		Callouts.call("LeaderDown")
+		Callouts.call("RoundNoWinner")
+		Callouts.cover(true)
+		task.wait(1.5 * UP)
+		expect(seen()).toBeNil()
+		Callouts.cover(false)
+		expect(seen()).toBe(said("RoundNoWinner"))
+	end)
+
+	it("says the match win right after the pop-up, not the older words it hid", function()
+		Callouts.call("LeaderDown")
+		Callouts.cover(true)
+		Callouts.call("MatchWin")
+		expect(seen()).toBeNil()
+		Callouts.cover(false)
+		expect(seen()).toBe(said("MatchWin"))
 	end)
 
 	it("gives it back when the words are cut short", function()

@@ -12,7 +12,8 @@ KillFeedModel.LINE_SECONDS = 5
 
 -- Weapons with their own icon (ids from the weapon config, #4; FoodLauncher is Config.FoodLauncher.WeaponId, #157).
 -- Anything else draws the plain icon.
-local WEAPON_ICONS = table.freeze({ ChickenBlaster = true, NoodleSniper = true, FoodLauncher = true })
+local WEAPON_ICONS =
+	table.freeze({ StarterPistol = true, ChickenBlaster = true, NoodleSniper = true, FoodLauncher = true })
 
 export type Line = {
 	victim: number,
@@ -22,6 +23,7 @@ export type Line = {
 	at: number,
 	victimName: string?, -- both looked up once, by `names`
 	attackerName: string?,
+	streak: number?, -- the attacker's knockouts in a row, from 2 (#315)
 }
 export type Feed = { lines: { Line } }
 
@@ -41,7 +43,7 @@ function KillFeedModel.push(feed: Feed, payload: any, localId: number, now: numb
 	if type(payload) ~= "table" or type(payload.victim) ~= "number" then
 		return false
 	end
-	local attacker, weaponId = payload.attacker, payload.weaponId
+	local attacker, weaponId, streak = payload.attacker, payload.weaponId, payload.streak
 	if (attacker ~= nil and type(attacker) ~= "number") or (weaponId ~= nil and type(weaponId) ~= "string") then
 		return false
 	end
@@ -51,6 +53,7 @@ function KillFeedModel.push(feed: Feed, payload: any, localId: number, now: numb
 		icon = KillFeedModel.icon(weaponId),
 		mine = payload.victim == localId or attacker == localId,
 		at = now,
+		streak = if type(streak) == "number" and streak >= 2 then streak else nil,
 	})
 	while #feed.lines > KillFeedModel.MAX_LINES do
 		table.remove(feed.lines)
@@ -92,11 +95,22 @@ local PHONE_TOP = 8
 local AROUND_NAMES = 66 -- px of a line that isn't a name: the icon (34), two gaps (6) and the padding (10 a side)
 local CLEAR = 8 -- px kept free between the feed and the round timer and the touch buttons
 
+-- A knockout streak's tag (#315): a burst with the number on the line's left end. It sticks out as far as the feed
+-- stays off the round timer; the rest of it is more padding, which the two names give up.
+KillFeedModel.TAG = Vector2.new(33, 28) -- px
+KillFeedModel.TAG_OUT = CLEAR
+KillFeedModel.TAG_ROOM = 16
+
 function KillFeedModel.lineWidth(nameWidth: number): number
 	return 2 * nameWidth + AROUND_NAMES
 end
 
 export type Layout = { top: number, lines: number, nameWidth: number }
+
+-- How wide each name on a line may be.
+function KillFeedModel.nameWidth(layout: Layout, tagged: boolean): number
+	return math.max(layout.nameWidth - (if tagged then KillFeedModel.TAG_ROOM / 2 else 0), 0)
+end
 
 -- The feed's lines in a safe area this size: right of the round timer, as many as end above the touch buttons. When
 -- they don't all fit from TOP (every phone), they start right under the top bar. A short phone still shows fewer
