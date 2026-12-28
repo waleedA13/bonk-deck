@@ -45,6 +45,7 @@ type State = {
 	layout: KillFeedModel.Layout,
 	name: Namer,
 	drawn: Drawn,
+	covered: boolean, -- a phone's pop-up is where the older lines are
 	running: boolean,
 	connections: { RBXScriptConnection },
 }
@@ -207,13 +208,15 @@ function KillFeed.line(parent: Instance, line: KillFeedModel.Line, layout: KillF
 end
 
 -- Draws `lines` into `list`; `before` is what the last call gave back. A line that is still there keeps its frame: a
--- new gun picture takes two frames to show, so all of them blinked whenever a line came or went.
+-- new gun picture takes two frames to show, so all of them blinked whenever a line came or went. `covered`: only the
+-- newest shows.
 function KillFeed.show(
 	list: Instance,
 	lines: { KillFeedModel.Line },
 	layout: KillFeedModel.Layout,
 	name: Namer,
-	before: Drawn
+	before: Drawn,
+	covered: boolean?
 ): Drawn
 	local drawn: Drawn = {}
 	for i, line in lines do
@@ -222,6 +225,7 @@ function KillFeed.show(
 		end
 		local pill = before[line] or KillFeed.line(list, line, layout, name)
 		pill.LayoutOrder = i
+		pill.Visible = i == 1 or not covered
 		drawn[line] = pill
 	end
 	for line, pill in before do
@@ -233,7 +237,7 @@ function KillFeed.show(
 end
 
 local function redraw(s: State)
-	s.drawn = KillFeed.show(s.list, s.feed.lines, s.layout, s.name, s.drawn)
+	s.drawn = KillFeed.show(s.list, s.feed.lines, s.layout, s.name, s.drawn, s.covered)
 end
 
 function KillFeed.onKnockout(payload: Types.KnockoutPayload)
@@ -274,10 +278,15 @@ function KillFeed.start()
 		layout = KillFeedModel.layout(gui.AbsoluteSize),
 		name = defaultName,
 		drawn = {},
+		covered = false,
 		running = true,
 		connections = {},
 	}
 	state = s
+	Knockouts.onCover = function(covered)
+		s.covered = covered
+		redraw(s)
+	end
 	local function fit()
 		s.layout = KillFeedModel.layout(gui.AbsoluteSize)
 		list.Position = UDim2.new(1, -KillFeedModel.RIGHT, 0, s.layout.top)

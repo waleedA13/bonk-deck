@@ -87,8 +87,14 @@ describe("Sfx.play at a speed", function()
 
 	it("keeps the random pitch without one", function()
 		local pitch = SoundManifest.Sounds.ChickenHit.pitch :: { number }
-		local found = speeds("ChickenHit")
-		expect(found[1] >= pitch[1] - 1e-4 and found[1] <= pitch[2] + 1e-4).toBe(true)
+		local seen = {}
+		for _ = 1, 8 do
+			local found = speeds("ChickenHit")
+			expect(found[1] >= pitch[1] - 1e-4 and found[1] <= pitch[2] + 1e-4).toBe(true)
+			table.insert(seen, found[1])
+			Sfx.stop()
+		end
+		expect(math.max(table.unpack(seen))).toBeGreaterThan(math.min(table.unpack(seen))) -- not one fixed speed
 	end)
 end)
 

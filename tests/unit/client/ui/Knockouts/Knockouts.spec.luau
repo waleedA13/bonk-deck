@@ -5,6 +5,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local Client = StarterPlayer.StarterPlayerScripts.Client
 local KnockoutLayout = require(Client.ui.Knockouts.KnockoutLayout)
 local Knockouts = require(Client.ui.Knockouts.Knockouts)
@@ -83,6 +84,17 @@ describe("Knockouts.draw", function()
 		expect(text(heads, "Name")).toBe("IN A ROW!")
 	end)
 
+	it("lets a streak's words shrink for a longer translation, never below the smallest text", function()
+		local frame = Knockouts.draw(holder, { kind = "Heads", who = { -3 }, streak = 2 }, PLACE)
+		for _, name in { "Words", "Name" } do
+			local label = frame:FindFirstChild(name, true) :: TextLabel
+			local limit = label:FindFirstChildOfClass("UITextSizeConstraint") :: UITextSizeConstraint
+			expect(label.TextScaled).toBe(true)
+			expect(limit.MaxTextSize).toBeLessThanOrEqual(label.Size.Y.Offset)
+			expect(limit.MinTextSize).toBe(UiStyle.MinText)
+		end
+	end)
+
 	it("keeps both faces of a double and puts the streak under it", function()
 		local show = { kind = "Double" :: "Double", who = { -3, -3 }, streak = 3 }
 		local frame = Knockouts.draw(holder, show, PLACE)
@@ -116,7 +128,11 @@ describe("Knockouts.draw", function()
 		local frame = Knockouts.draw(holder, { kind = "Heads", who = { -3 }, streak = 2 }, PLACE)
 		local before = #frame:GetDescendants()
 		Knockouts.count(frame, 3)
-		expect(text(frame, "Digits")).toBe("3")
+		for _, label in (frame:FindFirstChild("Number") :: Instance):GetChildren() do -- the digits and their outlines
+			if label:IsA("TextLabel") then
+				expect(`{label.Name} {label.Text}`).toBe(`{label.Name} 3`)
+			end
+		end
 		expect(#frame:GetDescendants()).toBe(before)
 	end)
 
