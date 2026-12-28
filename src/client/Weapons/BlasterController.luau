@@ -13,7 +13,8 @@
 -- Holding Fire shoots at the held weapon's pace; a semi-automatic weapon (#177, the starter pistol) fires once per
 -- press, except on touch where holding repeats (FireGate.wantsShot). Each shot is drawn at once and sent as Remotes.Fire; the server
 -- checks it and decides what it hit (HitLanded, Knockout). Your own drawn shot ends where this client thinks it lands;
--- other players' shots arrive as Remotes.ShotFired with where the server ended them (#309).
+-- other players' shots arrive as Remotes.ShotFired with where the server ended them (#309), and so does what your own
+-- did after it turned off a wall (#206): only the server works that out.
 -- The held weapon is the server's `Weapon` attribute: a pick key sends Remotes.PickWeapon and waits for it, so the
 -- client never fires a weapon the server doesn't think it holds. Scope (Noodle Sniper only) narrows the camera's
 -- field of view while held: a client-only view the server never reads.
@@ -310,6 +311,7 @@ function BlasterController.start()
 			hit = hit,
 			normal = normal,
 			boosted = boosted,
+			id = payload.shotId,
 		})
 	end
 
@@ -329,10 +331,10 @@ function BlasterController.start()
 		showAmmo(now)
 	end)
 
-	-- Other players' shots. The server built this payload, but check its shape anyway before drawing it. Their
-	-- muzzle puff waits on feel's FxController for others' shots (HANDOFF Known issues).
+	-- Other players' shots, and your own that turned. The server built this payload, but check its shape anyway before
+	-- drawing it. Their muzzle puff waits on feel's FxController for others' shots (HANDOFF Known issues).
 	Remotes.ShotFired.OnClientEvent:Connect(function(shot: Types.ShotFiredPayload)
-		if typeof(shot) ~= "table" or shot.attacker == player.UserId then
+		if typeof(shot) ~= "table" then
 			return
 		end
 		if typeof(shot.origin) ~= "Vector3" or typeof(shot.endPosition) ~= "Vector3" then
@@ -341,7 +343,8 @@ function BlasterController.start()
 		if not WeaponConfig.Weapons[shot.weaponId] then
 			return
 		end
-		ShotVisuals.spawn({
+		local mine = shot.attacker == player.UserId
+		local drawing: ShotVisuals.Spawn = {
 			origin = shot.origin,
 			endPosition = shot.endPosition,
 			weaponId = shot.weaponId,
@@ -349,7 +352,14 @@ function BlasterController.start()
 			normal = shot.normal,
 			radius = WeaponConfig.Weapons[shot.weaponId].projectileRadius,
 			boosted = shot.boosted,
-		})
+			bounces = shot.bounces,
+			id = if mine then shot.shotId else nil,
+		}
+		if mine then
+			ShotVisuals.turned(drawing) -- you saw its first stretch as you fired
+		else
+			ShotVisuals.spawn(drawing)
+		end
 	end)
 end
 
