@@ -148,24 +148,55 @@ describe("KitchenFxModel.tooth", function()
 		expect(edge).toBeGreaterThan(WIDTH / 2 - 0.3)
 	end)
 
-	it("stands behind the frost's white line, facing out, and grows on the way", function()
+	it("stands behind the frost's white line, facing out, and still grows on the way", function()
 		for i = 1, n do
 			local early, small = KitchenFxModel.tooth(i, n, WIDTH, 0.1, 6)
 			local late, big, wide = KitchenFxModel.tooth(i, n, WIDTH, 0.9, 20)
-			expect(big).toBeGreaterThan(small * 1.5)
-			expect(big).toBeLessThan(3.9) -- under the eyes of who runs from it
+			expect(big).toBeGreaterThan(small)
 			expect(-late.Z + wide * math.sqrt(0.5)).toBeLessThan(20 - 1) -- the white line lies clear of it
-			expect(-late.Z).toBeGreaterThan(17)
+			expect(-late.Z).toBeGreaterThan(16.5)
 			expect(late.LookVector:Dot(-Vector3.zAxis)).toBeCloseTo(1)
 			expect(early.X).toBeCloseTo(late.X, 1)
 		end
 	end)
 
-	it("has teeth as high as a player's hips well before the blast, to be seen from across the kitchen", function()
-		for i = 2, n, 2 do
-			local _, tall = KitchenFxModel.tooth(i, n, WIDTH, 0.6, 20)
-			expect(tall).toBeGreaterThan(2.3)
+	it("shoots up at the start and is over a player's hips from then on, to be seen from across the kitchen", function()
+		for i = 1, n, 2 do
+			local _, first = KitchenFxModel.tooth(i, n, WIDTH, 0, 2)
+			expect(first).toBeLessThan(0.05)
+			for k = 0.1, 1, 0.05 do
+				local _, tall = KitchenFxModel.tooth(i, n, WIDTH, k, 20)
+				expect(tall).toBeGreaterThan(2.5)
+			end
 		end
+	end)
+
+	it("never gets as high as the eyes of who runs from it", function()
+		for i = 1, n do
+			for k = 0, 1, 0.01 do
+				local _, tall = KitchenFxModel.tooth(i, n, WIDTH, k, 20)
+				expect(tall).toBeLessThan(3.9)
+			end
+		end
+	end)
+
+	it("is one wall and not a row of small peaks: where two teeth meet it is still about half as high", function()
+		for i = 2, n do
+			local foot, tall, wide = KitchenFxModel.tooth(i, n, WIDTH, 0.8, 20)
+			local before, other = KitchenFxModel.tooth(i - 1, n, WIDTH, 0.8, 20)
+			local half = wide * math.sqrt(0.5)
+			local apart = foot.X - before.X
+			local meet = tall * other * (2 - apart / half) / (tall + other) -- where the slopes of the two cross
+			expect(meet).toBeGreaterThan(math.min(tall, other) * 0.55)
+		end
+	end)
+
+	it("starts and ends with a tall tooth: from outside, players and props hide the middle", function()
+		local _, first = KitchenFxModel.tooth(1, n, WIDTH, 0.8, 20)
+		local _, second = KitchenFxModel.tooth(2, n, WIDTH, 0.8, 20)
+		local _, last = KitchenFxModel.tooth(n, n, WIDTH, 0.8, 20)
+		expect(first).toBeGreaterThan(second)
+		expect(last).toBeGreaterThan(second)
 	end)
 
 	it("is jagged: a tall one next to a short one", function()
