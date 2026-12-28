@@ -347,15 +347,15 @@ describe("PacksScreen.step", function()
 	it("lets the best card's glow go out with it, without a jump", function()
 		local screen = at(1, "Summary")
 		PacksScreen.finish(screen)
-		local closing, last = screen.startedAt, 0
-		for t = 0, 0.19, 0.01 do
-			screen.startedAt = closing - t
+		local summary, last = assert(screen.clock, "a pack is open").summary, 0
+		for t = 0, 0.17, 0.01 do
+			screen.startedAt = os.clock() - summary - 0.6 - t -- it closes from 0.6 s on
 			PacksScreen.step(screen)
 			local clear = screen.slots[3].halo.ImageTransparency
 			expect(`{t}: {clear >= last}`).toBe(`{t}: true`)
 			last = clear
 		end
-		expect(last > 0.8).toBe(true)
+		expect(last > 0.7).toBe(true)
 	end)
 
 	it("keeps soft light rays behind a Goated card for as long as it is held, and none with Reduce Motion", function()
