@@ -8,6 +8,7 @@ local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local Draft = StarterPlayer.StarterPlayerScripts.Client.ui.Draft
 local DraftModel = require(Draft.DraftModel)
 local DraftScreen = require(Draft.DraftScreen)
+local Hud = require(StarterPlayer.StarterPlayerScripts.Client.ui.Hud)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -36,6 +37,14 @@ end
 local function take(s: DraftScreen.Screen, draft: DraftModel.Draft, slot: number)
 	DraftModel.pick(draft, slot, NOW)
 	DraftScreen.markPicked(s, slot)
+end
+
+-- Lay the screen out for a safe area of `size`; a screen outside the game has no size of its own.
+local function layoutAt(s: DraftScreen.Screen, size: Vector2)
+	local gui = s.gui
+	s.gui = { AbsoluteSize = size } :: any
+	DraftScreen.layout(s)
+	s.gui = gui
 end
 
 afterEach(function()
@@ -142,12 +151,9 @@ describe("DraftScreen", function()
 		local offers = { "Zoomies", "VampireFangs", "MoonShoes" }
 		local draft = assert(DraftModel.new({ offers = offers, picks = 2, endsAt = NOW + 12 }))
 		DraftScreen.show(s, draft, {})
-		local gui = s.gui
-		local size = Vector2.new(705, 280) -- the Galaxy A06; a screen outside the game has no size of its own
+		local size = Vector2.new(705, 280) -- the Galaxy A06
 		local function banners(): { number }
-			s.gui = { AbsoluteSize = size } :: any
-			DraftScreen.layout(s)
-			s.gui = gui
+			layoutAt(s, size)
 			local ys = {}
 			for _, slot in s.slots do
 				table.insert(ys, (slot.card:FindFirstChild("Banner") :: ImageLabel).Position.Y.Scale)
@@ -167,6 +173,29 @@ describe("DraftScreen", function()
 		end
 		take(s, draft, 2) -- the longest effect
 		expect(banners()).toEqual(dealt)
+	end)
+
+	it("hangs a phone's sign over the row, clear of the match clock's ROUND tag", function()
+		local s = open(1, true)
+		local holder = Instance.new("Folder")
+		local hud = Hud.new(holder, { memeMode = true, reducedMotion = true })
+		local tag = hud.pill:FindFirstChild("RoundTag") :: Frame
+		for _, area in { Vector2.new(568, 262), Vector2.new(640, 302), Vector2.new(705, 280) } do
+			layoutAt(s, area)
+			Hud.applyScale(hud, area)
+			local left = s.sign.Position.X.Offset
+			local right = left + s.sign.Size.X.Offset
+			-- the clock hangs at the top centre; 4 px for the tag's outline and tilt, 4 px of air
+			local tagLeft = area.X / 2 + (tag.Position.X.Offset - tag.Size.X.Offset / 2) * hud.scale.Scale
+			expect(right).toBeLessThanOrEqual(tagLeft - 8)
+			expect(left).toBeGreaterThanOrEqual(s.row.Position.X.Offset)
+		end
+		Hud.destroy(hud)
+		holder:Destroy()
+		-- the last one, the Galaxy A06, has room: there the sign stays over the row's middle
+		local rowMiddle = s.row.Position.X.Offset + s.row.Size.X.Offset / 2
+		local signMiddle = s.sign.Position.X.Offset + s.sign.Size.X.Offset / 2
+		expect(math.abs(rowMiddle - signMiddle)).toBeLessThanOrEqual(1)
 	end)
 
 	it("leaves a new draft alone when the last one's card is still flying", function()
