@@ -47,6 +47,11 @@ local function steps(from: number, to: number, n: number): { number }
 	return out
 end
 
+-- When a card's hand is done: one for yourself goes all the way back to the gun, any other lets go at `release`.
+local function ends(cardId: string): number
+	return if ViewmodelCard.ON_BODY[cardId] then T.done else T.release
+end
+
 describe("ViewmodelCard timeline", function()
 	it("reaches the pocket, rises, holds the face, does the card's move, then lets go, in that order", function()
 		expect(T.release < T.sunk and T.sunk < T.done).toBe(true)
@@ -164,8 +169,6 @@ describe("ViewmodelCard per-card moves", function()
 	it("starts every move at rest inside the activation window, and ends every gun move at rest", function()
 		for _, id in CARD_IDS do
 			local move = ViewmodelCard.move(id)
-			-- A card for yourself carries the hand all the way back to the gun, any other lets go at `release`.
-			local ends = if ViewmodelCard.ON_BODY[id] then T.done else T.release
 			for _, keys in { move.hand, move.gun } do
 				expect(keys[1].t).toBe(0)
 				local first = ViewmodelMath.sample(keys, 0, ViewmodelMath.newPose())
@@ -173,7 +176,7 @@ describe("ViewmodelCard per-card moves", function()
 					first.roll -= 8 -- its keys are the whole pose, from the hold on
 				end
 				atRest(first)
-				expect(keys[#keys].t).toBeLessThan(ends - T.activate + 1e-6)
+				expect(keys[#keys].t).toBeLessThan(ends(id) - T.activate + 1e-6)
 			end
 			atRest(ViewmodelMath.sample(move.gun, move.gun[#move.gun].t, ViewmodelMath.newPose()))
 		end
@@ -227,7 +230,8 @@ describe("ViewmodelCard per-card moves", function()
 				last = w
 			end
 			expect(last).toBeCloseTo(0, 5)
-			expect(ViewmodelCard.handAt(id, T.activate + ONTO.back + 0.1, false, p)).toBe(0)
+			expect(ONTO.back).toBeLessThan(T.done - T.activate) -- the play ends with the hand back on the gun
+			expect(ViewmodelCard.handAt(id, T.done - 1e-3, false, p)).toBeCloseTo(0, 5)
 			for _, at in steps(0, T.done - T.activate, 60) do
 				atRest(ViewmodelCard.gunAt(id, T.activate + at, g))
 			end
@@ -397,7 +401,7 @@ describe("ViewmodelCard crosshair (TTV)", function()
 	it("keeps a second card's face out of the box on its way back from the first card's move", function()
 		local hand, gun, p = ViewmodelMath.newPose(), ViewmodelMath.newPose(), ViewmodelMath.newPose()
 		for _, id in CARD_IDS do
-			for _, t in steps(T.activate, T.release - 1e-3, 48) do
+			for _, t in steps(T.activate, ends(id) - 1e-3, 48) do
 				ViewmodelMath.clear(hand)
 				ViewmodelMath.clear(gun)
 				local t2 = ViewmodelCard.replayFrom(t, id)
@@ -627,7 +631,7 @@ describe("ViewmodelCard.jump", function()
 		local hand, gun = ViewmodelMath.newPose(), ViewmodelMath.newPose()
 		local h0, g0 = ViewmodelMath.newPose(), ViewmodelMath.newPose()
 		for _, id in CARD_IDS do
-			for _, t in steps(T.activate, T.release - 1e-3, 8) do
+			for _, t in steps(T.activate, ends(id) - 1e-3, 8) do
 				ViewmodelCard.handAt(id, t, false, h0)
 				ViewmodelCard.gunAt(id, t, g0)
 				local jumps: { { id: string, t: number } } = {
