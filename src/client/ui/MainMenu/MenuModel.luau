@@ -8,6 +8,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local MenuBackdrop = require(ReplicatedStorage.Shared.MenuBackdrop)
+local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local MapVoteArt = require(script.Parent.Parent.MapVote.MapVoteArt)
 
 local MenuModel = {}
 
@@ -15,7 +17,8 @@ export type Mode = {
 	id: string, -- what the play hook receives
 	name: string,
 	detail: string, -- one exact line: what the mode is (Vee)
-	color: string, -- a UiStyle.World colour name: not a rarity colour, so a mode never reads as a card tier
+	color: string, -- its tray: a UiStyle.Menu.Paint name
+	picture: string?, -- its place, 1536 x 896 and with no words in it; without one the card shows the mode's icon
 	enabled: boolean, -- false: the menu shows no trace of it
 	newUntil: string?, -- a Player attribute: the card wears a NEW tag while the server has it false
 }
@@ -26,21 +29,24 @@ MenuModel.MODES = table.freeze({
 		id = "CafeteriaClash",
 		name = "CAFETERIA CLASH",
 		detail = `{Config.Match.MaxPlayers} PLAYERS · FIRST TO {Config.Match.WinsNeeded}`,
-		color = "SkyTable",
+		color = "Blue",
+		picture = MapVoteArt.Maps.CafeteriaClash :: string?,
 		enabled = true,
 	}),
 	table.freeze({
 		id = "WarmUp",
 		name = "WARM-UP",
 		detail = "YOU VS 1 BOT",
-		color = "BerryMilk",
+		color = "Yellow",
+		picture = nil :: string?,
 		enabled = false,
 	}),
 	table.freeze({
 		id = "PracticeRange", -- #24 opens it through Range.RangeEntry
 		name = "PRACTICE RANGE",
 		detail = "SOLO · TRY YOUR AIM",
-		color = "SlateCheck", -- saturated enough for the white words; ButterWall washed them out
+		color = "Pink",
+		picture = nil :: string?, -- drawn, not uploaded yet: until then the card shows its icon
 		enabled = true,
 		newUntil = "SeenWarmup",
 	}),
@@ -90,12 +96,9 @@ function MenuModel.shot(map: Instance?): CFrame?
 	return map and SHOTS[map.Name]
 end
 
-MenuModel.DIM_PAGE = 0.4 -- how clear the ink over the lunch counter is on the inner pages
 MenuModel.COMPACT_BELOW = 500 -- drawn px of safe-area height: under this the phone layout is used
-MenuModel.FOCUS_SCALE = 1.12 -- the focused mode card
-MenuModel.REST_SCALE = 0.92 -- the other mode cards
--- px: how far a sign's, tray's or mode card's words may shrink. A 568 px phone can't fit CAFETERIA or a card's name at
--- the usual 14, and Roblox then breaks the word or drops the second row.
+-- px: how far a sign's or tray's words may shrink. A 568 px phone can't fit CAFETERIA at the usual 14, and Roblox then
+-- breaks the word or drops the second row.
 MenuModel.SMALL_TEXT = 9
 
 function MenuModel.compact(safeArea: Vector2): boolean
@@ -115,8 +118,8 @@ export type Layout = {
 	back: Rect, -- position is the margin from the corner on the deck page; elsewhere BACK is level with the tabs
 	tab: number, -- a page tab's side
 	tabsY: number,
-	cardGap: number, -- clear room between mode cards, and between the tabs and the row; the ink outlines use 4 px each
-	cardFoot: number, -- kept free under the row
+	cardGap: number, -- clear room between mode cards, and between the tabs and the cards; the ink outlines use 4 px each
+	cardFoot: number, -- kept free under the cards; a tray's handle hangs in it
 }
 
 local function rect(x: number, y: number, w: number, h: number): Rect
@@ -225,30 +228,49 @@ end
 
 MenuModel.CARD_LEAN = 2 -- degrees, left and right in turn
 MenuModel.CARD_HOVER = 1.03 -- the cards are big: more would push one into the tabs and its neighbour
-MenuModel.CARD_RATIO = 0.72 -- a mode card's width over its height
-MenuModel.CARD_MAX = 380 -- design px wide: the UI stops scaling on big monitors, so the cards stop too
+MenuModel.CARD_MAX = 500 -- design px wide: the UI stops scaling on big monitors, so the cards stop too
+MenuModel.CARD_LIP = 9 -- design px: the tray's darker front edge
+MenuModel.CAPY_HALF = 1.9 -- stage units either side of the page's middle that the cook needs, arms and all
+local CARD_WIDE, CARD_TALL = 1.25, 1.12 -- the widest and tallest a mode card gets, as a share of its other side
 
--- The mode cards for a page of this size (design px): as big as the room under the tabs allows, centred in it.
--- `size` is a card before FOCUS_SCALE and REST_SCALE, `step` goes from centre to centre, `y` is the centres' height.
-function MenuModel.cards(page: Vector2, layout: Layout, count: number): { size: Vector2, step: number, y: number }
-	-- What a leaning card covers, for each px of its width; the focused one can be hovered too.
-	local lean = math.rad(MenuModel.CARD_LEAN)
-	local wide = math.cos(lean) + math.sin(lean) / MenuModel.CARD_RATIO
-	local tall = math.sin(lean) + math.cos(lean) / MenuModel.CARD_RATIO
-	local focus, rest = MenuModel.FOCUS_SCALE * MenuModel.CARD_HOVER, MenuModel.REST_SCALE
-	local top = layout.tabsY + layout.tab + layout.cardGap
+-- The mode cards for a page of this size (design px), as big as the room under the tabs allows: two stand either side of
+-- the cook, any other number shares one row. `xs` are the cards' middles from the page's, `y` is their height.
+function MenuModel.cards(page: Vector2, layout: Layout, count: number): { size: Vector2, xs: { number }, y: number }
+	local margin, gap = layout.back.position.X, layout.cardGap
+	local top = layout.tabsY + layout.tab + gap
 	local height = page.Y - top - layout.cardFoot
-	local stride = (focus + rest) / 2 * wide -- card widths from a focused card's centre to its neighbour's
-	local across = page.X - 2 * layout.back.position.X - (count - 1) * layout.cardGap
-	local width = math.min(
-		MenuModel.CARD_MAX,
-		height / (focus * tall),
-		across / ((count - 1) * stride + focus * wide) -- either end can be the focused one
-	)
+	local cook = MenuModel.CAPY_HALF * MenuModel.stage(page) + gap
+	local room = if count == 2 then page.X / 2 - margin - cook else (page.X - 2 * margin - (count - 1) * gap) / count
+	local lean = math.rad(MenuModel.CARD_LEAN)
+	-- What the lean and the hover add to either side, at most.
+	local fit = (math.cos(lean) + CARD_WIDE * math.sin(lean)) * MenuModel.CARD_HOVER
+	local width = math.min(room / fit, height / fit * CARD_WIDE, MenuModel.CARD_MAX)
+	local xs = {}
+	for i = 1, count do
+		xs[i] = if count == 2 then (2 * i - 3) * (cook + room / 2) else (i - (count + 1) / 2) * (room + gap)
+	end
+	return { size = Vector2.new(width, math.min(height / fit, width * CARD_TALL)), xs = xs, y = top + height / 2 }
+end
+
+-- Where a mode card of this size keeps its parts, in design px: its name and its white panel in the card; the picture,
+-- the line under it and PLAY in the panel. PLAY and the words have a least size, the picture takes the rest.
+function MenuModel.card(size: Vector2): { name: Rect, panel: Rect, art: Rect, detail: Rect, play: Rect }
+	local rim = math.clamp(size.X * 0.035, 8, 18)
+	local pad = rim * 0.6
+	local name = math.max(28, size.Y * 0.11)
+	local panelY = pad + name + pad / 2
+	local panel = rect(rim, panelY, size.X - 2 * rim, size.Y - panelY - rim - MenuModel.CARD_LIP)
+	local wide = panel.size.X - 2 * pad
+	local play = math.max(UiStyle.MinTouch / 0.75 + 1, size.Y * 0.17) -- 0.75: HudModel.scale's least
+	local detail = math.max(24, size.Y * 0.075)
+	local playY = panel.size.Y - pad - play
+	local detailY = playY - pad / 2 - detail
 	return {
-		size = Vector2.new(width, width / MenuModel.CARD_RATIO),
-		step = width * stride + layout.cardGap,
-		y = top + height / 2,
+		name = rect(rim, pad, panel.size.X, name),
+		panel = panel,
+		art = rect(pad, pad, wide, detailY - pad / 2 - pad),
+		detail = rect(pad, detailY, wide, detail),
+		play = rect(pad, playY, wide, play),
 	}
 end
 

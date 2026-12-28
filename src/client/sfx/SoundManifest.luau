@@ -4,10 +4,11 @@
 -- Each sound has several takes, played round robin with small pitch jitter so 4 hits a second never grate.
 -- A sound can stack extra `layers` (#181: the BONK's pan ring, hollow bonk and thump), each its own round robin,
 -- started together (or `delay` s later). A `rare` sound (a weapon swap, a card play) may ship with one take.
--- Sounds built from many layers have their own files: PackSounds, in the short form of SoundRecipe (#181), and
--- AwardSounds (#25).
+-- Sounds built from many layers have their own files: PackSounds, in the short form of SoundRecipe (#181),
+-- CardHitSounds (#138) and AwardSounds (#25).
 -- Spec: tests/unit/client/sfx/SoundManifest.spec.luau
 
+local CardHitSounds = require(script.Parent.CardHitSounds)
 local AwardSounds = require(script.Parent.AwardSounds)
 local PackSounds = require(script.Parent.PackSounds)
 local SoundRecipe = require(script.Parent.SoundRecipe)
@@ -89,6 +90,26 @@ local Sounds: { [string]: Sound } = {
 	AwardsXp = AwardSounds.AwardsXp,
 	AwardsLevel = AwardSounds.AwardsLevel,
 	AwardsBrain = AwardSounds.AwardsBrain,
+	-- A played card as it lands (#138), in its own file too.
+	CardSlam = CardHitSounds.CardSlam,
+	CardSlap = CardHitSounds.CardSlap,
+	BubblePop = CardHitSounds.BubblePop,
+	VampireFangsPlay = CardHitSounds.VampireFangsPlay,
+	MoonShoesPlay = CardHitSounds.MoonShoesPlay,
+	TripleJumpPlay = CardHitSounds.TripleJumpPlay,
+	ThiccSkinPlay = CardHitSounds.ThiccSkinPlay,
+	ExtraCrispyPlay = CardHitSounds.ExtraCrispyPlay,
+	BiggerMagPlay = CardHitSounds.BiggerMagPlay,
+	PaperPlateArmorPlay = CardHitSounds.PaperPlateArmorPlay,
+	MelonHeadPlay = CardHitSounds.MelonHeadPlay,
+	ChickenBlasterPlay = CardHitSounds.ChickenBlasterPlay,
+	NoodleSniperPlay = CardHitSounds.NoodleSniperPlay,
+	FingerGunsPlay = CardHitSounds.FingerGunsPlay,
+	HotSpringPlay = CardHitSounds.HotSpringPlay,
+	GravityIsOptionalPlay = CardHitSounds.GravityIsOptionalPlay,
+	MainCharacterEnergyPlay = CardHitSounds.MainCharacterEnergyPlay,
+	SnackBreakPlay = CardHitSounds.SnackBreakPlay,
+	UnderdogArcPlay = CardHitSounds.UnderdogArcPlay,
 	-- BONK! headshot (#115), over the weapon's own hit: a pan ring, a hollow bonk and a low thump at once. The bonk is
 	-- the loudest layer and sits where phone speakers can play it; the thump is for headphones.
 	BonkHeadshot = {

@@ -30,7 +30,7 @@ if player:GetAttribute("Weapon") == nil then
 	player:SetAttribute("Weapon", "ChickenBlaster")
 end
 player.CameraMode = Enum.CameraMode.LockFirstPerson
-Viewmodel.start(Instance.new("RemoteEvent")) -- does nothing when the client already started it
+Viewmodel.start() -- does nothing when the client already started it
 
 character.Archivable = true
 local other = character:Clone()
