@@ -6,8 +6,10 @@
 -- The look (#178, agreed 2026-12-22): the held slot is bigger, cream and lit with a yellow key; the others are blue
 -- and faded; slot 2 is a dashed outline until a weapon card fills it. That card then flies into the slot, which
 -- settles; with Reduced Motion the slot changes at once.
--- On touch the strip sits left of #18's jump button (where the HUD's ammo used to be) and a tap on a weapon picks
--- it, through an InputBinding with its UIButton on CombatInput's Weapon action (the #18 pattern); no number keys there.
+-- On touch (#304) the slots start right of Roblox's thumbstick, so the strip ends before the hand on the gun; the name
+-- doesn't show, and three weapons draw smaller. The ammo is in a box above them, and a tap on it reloads (#347,
+-- ReloadBox). A tap on a weapon picks it, through an InputBinding with its UIButton on CombatInput's Weapon action (the
+-- #18 pattern); no number keys there.
 -- Your dodge charges sit above the ammo (#23), except on touch, where they are on the DODGE button.
 -- Shows and hides with the first-person weapon (Viewmodel.isShown). Logic and its spec: WeaponBarModel.
 
@@ -24,10 +26,10 @@ local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local WeaponSlots = require(ReplicatedStorage.Shared.Weapons.WeaponSlots)
 local CombatInput = require(script.Parent.Parent.Weapons.CombatInput)
 local HudModel = require(script.Parent.HudModel)
-local TouchLayout = require(script.Parent.Parent.Input.TouchLayout)
 local UiKit = require(script.Parent.UiKit)
 local CardArt = require(script.Parent.CardIcons.CardArt)
 local DodgePips = require(script.Parent.DodgePips)
+local ReloadBox = require(script.Parent.ReloadBox)
 local Viewmodel = require(script.Parent.Parent.vfx.Viewmodel.Viewmodel)
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 local WeaponBarModel = require(script.Parent.WeaponBarModel)
@@ -94,7 +96,6 @@ local function slotView(id: string, order: number, parent: Instance): SlotView
 	local viewport = WeaponPicture.new(id, face)
 	viewport.AnchorPoint = Vector2.new(0.5, 0.5)
 	viewport.Position = UDim2.fromScale(0.5, 0.5)
-	viewport.Size = UDim2.fromScale(0.88, 0.88)
 	local key = UiKit.number("Key", button, WeaponBarModel.KEY_TEXT)
 	key.AnchorPoint = Vector2.new(0.5, 1)
 	key.Position = UDim2.fromScale(0.5, 1)
@@ -111,7 +112,6 @@ local function emptyView(parent: Instance): Frame
 	local size = WeaponBarModel.SLOT
 	local view = empty("Empty", parent)
 	view.LayoutOrder = #WeaponConfig.Order + 1
-	view.Size = UDim2.fromOffset(size.X, WeaponBarModel.tapSize(false).Y)
 	local face = empty("Face", view)
 	face.Size = UDim2.fromOffset(size.X, size.Y)
 	local function dash(x: number, y: number, w: number, h: number)
@@ -161,7 +161,6 @@ function WeaponBar.start()
 	gui.ResetOnSpawn = false
 	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-	gui.DisplayOrder = 10 -- with the HUD
 	gui.Enabled = false
 	gui.Parent = player:WaitForChild("PlayerGui")
 
@@ -171,8 +170,8 @@ function WeaponBar.start()
 
 	local strip = empty("Strip", root)
 	strip.AnchorPoint = Vector2.new(1, 1)
-	strip.Size = UDim2.fromOffset(WeaponBar.SIZE.X, WeaponBar.SIZE.Y)
-	-- Rivals' soft backing: ink fading in from the left, so the white text reads on any wall.
+	-- Rivals' soft backing: ink fading in from the left, so the white text reads on any wall. Not on touch: the reload
+	-- box is dark itself, and this would stand out behind it as a square.
 	local backing = empty("Backing", strip)
 	backing.Size = UDim2.fromScale(1, 1)
 	backing.BackgroundTransparency = 0
@@ -187,7 +186,7 @@ function WeaponBar.start()
 
 	local slotsFrame = empty("Slots", strip)
 	slotsFrame.AnchorPoint = Vector2.new(1, 1)
-	slotsFrame.Position = UDim2.new(1, -6, 1, -2)
+	slotsFrame.Position = UDim2.new(1, -6, 1, -WeaponBarModel.BOTTOM)
 	slotsFrame.AutomaticSize = Enum.AutomaticSize.X
 	slotsFrame.Size = UDim2.fromOffset(0, WeaponBar.SIZE.Y)
 	local list = Instance.new("UIListLayout")
@@ -195,7 +194,6 @@ function WeaponBar.start()
 	list.HorizontalAlignment = Enum.HorizontalAlignment.Right
 	list.VerticalAlignment = Enum.VerticalAlignment.Bottom
 	list.SortOrder = Enum.SortOrder.LayoutOrder
-	list.Padding = UDim.new(0, 8)
 	list.Parent = slotsFrame
 
 	local actions = CombatInput.get() :: any
@@ -207,7 +205,7 @@ function WeaponBar.start()
 	local flying: string? = nil -- the weapon whose card is on its way: its slot still looks empty
 	local seen = "" -- the card weapon the bar last showed
 
-	-- Count, magazine size and name, right-aligned against the slots.
+	-- Count, magazine size and name, right-aligned against the slots. On touch the reload box takes their place.
 	local info = empty("Info", strip)
 	info.AnchorPoint = Vector2.new(1, 1)
 	info.Size = UDim2.fromOffset(170, WeaponBar.SIZE.Y)
@@ -236,32 +234,56 @@ function WeaponBar.start()
 	pips.AnchorPoint = Vector2.new(0, 0.5)
 	pips.Position = UDim2.new(1, 8, 0.5, 0)
 	dodge.Position = UDim2.new(1, -pips.Size.X.Offset - 8, 0, -6)
+	local reload = ReloadBox.new(strip, player, actions.Reload)
+	reload.AnchorPoint = Vector2.new(0, 1)
+	reload.Position = UDim2.new(0, 6 + WeaponBarModel.RELOAD_LEFT, 1, -WeaponBarModel.RELOAD_UP) -- the slots start at 6
+	local curseSpot = empty("CurseSpot", count) -- CurseFx hangs your own Butter Fingers icon here
+
+	-- The strip and the info block, around the slots however wide they are.
+	local function place()
+		local slots = slotsFrame.AbsoluteSize.X / scale.Scale
+		local margin = HudModel.Sizes.Margin
+		if UserInputService.PreferredInput == Enum.PreferredInput.Touch then
+			strip.Size = UDim2.fromOffset(slots + 12, WeaponBarModel.TOUCH_HEIGHT)
+			strip.Position = UDim2.new(WeaponBarModel.TOUCH_LEFT, slots + 6, 1, -margin)
+		else
+			strip.Size = UDim2.fromOffset(WeaponBar.SIZE.X, WeaponBar.SIZE.Y)
+			strip.Position = UDim2.new(1, -margin, 1, -margin)
+			info.Position = UDim2.new(1, -slots - 14, 1, -2)
+		end
+	end
 
 	local function refresh()
-		local drop = WeaponBarModel.drop(UserInputService.PreferredInput)
+		local input = UserInputService.PreferredInput
+		list.Padding = UDim.new(0, WeaponBarModel.gap(input))
 		local held = player:GetAttribute("Weapon")
 		local heldId = if typeof(held) == "string" then held else nil
 		local heldList =
 			WeaponSlots.list(player:GetAttribute("CardWeapon"), Workspace:GetAttribute("AllWeaponsHeld") == true)
+		local small = WeaponBarModel.small(input, heldList)
 		for _, slot in WeaponBarModel.slots(heldId, heldList) do
 			local view = views[slot.id]
 			local shown = slot.shown and slot.id ~= flying
 			view.button.Visible = shown
 			view.key.Text = slot.key
 			view.tap.Parent = if shown then actions["Weapon" .. slot.key] else nil
-			local size = if slot.held then WeaponBarModel.HELD_SLOT else WeaponBarModel.SLOT
-			local tapSize = WeaponBarModel.tapSize(slot.held)
+			local size = WeaponBarModel.slotSize(slot.held, small)
+			local tapSize = WeaponBarModel.tapSize(slot.held, small, input)
 			view.button.Size = UDim2.fromOffset(tapSize.X, tapSize.Y)
 			view.face.Size = UDim2.fromOffset(size.X, size.Y)
-			view.face.Position = UDim2.fromOffset(size.X / 2, drop + size.Y / 2)
+			view.face.Position =
+				UDim2.fromOffset(tapSize.X / 2, WeaponBarModel.drop(slot.held, small, input) + size.Y / 2)
 			view.face.BackgroundColor3 = if slot.held then UiStyle.World.RubberYellow else UiStyle.World.SlateCheck
 			view.face.BackgroundTransparency = if slot.held then 0 else FADED
+			local height = WeaponBarModel.pictureHeight(size, WeaponPicture.ASPECT)
+			view.viewport.Size = UDim2.fromScale(0.88, 0.88 * height)
 			view.viewport.ImageTransparency = if slot.held then 0 else FADED
 			view.key.TextColor3 = if slot.held then Colors.Action else Colors.Text
 			view.button.Active = shown
 		end
+		emptySlot.Size = UDim2.fromOffset(WeaponBarModel.SLOT.X, WeaponBarModel.tapSize(false, false, input).Y)
 		local emptyFace = emptySlot:FindFirstChild("Face") :: Frame
-		emptyFace.Position = UDim2.fromOffset(0, drop)
+		emptyFace.Position = UDim2.fromOffset(0, WeaponBarModel.drop(false, false, input))
 		emptySlot.Visible = flying ~= nil or WeaponBarModel.emptySlot(heldList)
 		local ammo, magSize = player:GetAttribute("Ammo"), player:GetAttribute("MagSize")
 		local countText, magText = WeaponBarModel.ammo(ammo, magSize)
@@ -269,8 +291,7 @@ function WeaponBar.start()
 		count.TextColor3 = if WeaponBarModel.lowAmmo(ammo, magSize) then Colors.Danger else Colors.Text
 		mag.Text = magText
 		name.Text = WeaponBarModel.name(heldId)
-		-- The info block sits just left of the slots, however wide they are.
-		info.Position = UDim2.new(1, -slotsFrame.AbsoluteSize.X / scale.Scale - 14, 1, -2)
+		place()
 	end
 
 	-- The weapon card flies into the empty slot, then the weapon shows and settles. Each arrival checks it is still
@@ -323,20 +344,17 @@ function WeaponBar.start()
 	end
 
 	local function fit()
-		local size = gui.AbsoluteSize
-		local s = HudModel.scale(size)
+		local s = HudModel.scale(gui.AbsoluteSize)
 		scale.Scale = s
 		root.Size = UDim2.fromScale(1 / s, 1 / s)
-		local m = HudModel.Sizes.Margin
-		if UserInputService.PreferredInput == Enum.PreferredInput.Touch then
-			-- Left of the jump button, where the HUD's ammo sits on touch.
-			local jump = TouchLayout.compute(size, { left = 0, top = 0, right = 0, bottom = 0 }).Jump
-			local clearRight = size.X - (jump.center.X - jump.size / 2) + m * s
-			strip.Position = UDim2.new(1, -clearRight / s, 1, -m)
-		else
-			strip.Position = UDim2.new(1, -m, 1, -m)
-		end
-		dodge.Visible = UserInputService.PreferredInput ~= Enum.PreferredInput.Touch
+		local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+		reload.Visible = touch
+		info.Visible = not touch
+		backing.Visible = not touch
+		curseSpot.Parent = if touch then reload else count
+		curseSpot.Position = WeaponBarModel.curseSpot(touch)
+		-- With the HUD. On touch under the mark of a hit from behind (HitSide, 3), which points down over the box.
+		gui.DisplayOrder = if touch then 2 else 10
 		local keys = WeaponBarModel.showsKeys(UserInputService.PreferredInput)
 		for _, view in views do
 			view.key.Visible = keys

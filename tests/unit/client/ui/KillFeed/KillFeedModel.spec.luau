@@ -49,6 +49,16 @@ describe("KillFeedModel.push", function()
 		expect(feed.lines[1].icon).toBe("Storm")
 	end)
 
+	it("keeps the attacker's knockouts in a row, and nothing below 2 (#315)", function()
+		local feed = KillFeedModel.new()
+		for _, streak in { 3, 1, "3" :: any } do
+			KillFeedModel.push(feed, { victim = 1, attacker = 2, weaponId = "ChickenBlaster", streak = streak }, ME, 0)
+		end
+		expect(feed.lines[3].streak).toBe(3)
+		expect(feed.lines[2].streak).toBeNil()
+		expect(feed.lines[1].streak).toBeNil()
+	end)
+
 	it("drops a payload that isn't a knockout", function()
 		local feed = KillFeedModel.new()
 		expect(KillFeedModel.push(feed, nil, ME, 0)).toBe(false)
@@ -60,6 +70,7 @@ end)
 
 describe("KillFeedModel.icon", function()
 	it("maps each weapon to its icon and anything else to a plain one", function()
+		expect(KillFeedModel.icon("StarterPistol")).toBe("StarterPistol")
 		expect(KillFeedModel.icon("ChickenBlaster")).toBe("ChickenBlaster")
 		expect(KillFeedModel.icon("NoodleSniper")).toBe("NoodleSniper")
 		expect(KillFeedModel.icon("FoodLauncher")).toBe("FoodLauncher")
@@ -148,9 +159,23 @@ describe("KillFeedModel.layout", function()
 		expect(KillFeedModel.layout(Vector2.new(568, 262)).nameWidth).toBeGreaterThan(48)
 	end)
 
+	it("keeps a line with a streak's tag as wide as the others, and the tag off the round timer (#315)", function()
+		for _, safe in SAFE do
+			local l = KillFeedModel.layout(safe)
+			local names = KillFeedModel.nameWidth(l, true)
+			local width = KillFeedModel.lineWidth(names) + KillFeedModel.TAG_ROOM
+			expect(width).toBeLessThanOrEqual(KillFeedModel.lineWidth(l.nameWidth))
+			local tagLeft = safe.X - KillFeedModel.RIGHT - width - KillFeedModel.TAG_OUT
+			expect(tagLeft).toBeGreaterThanOrEqual((safe.X + HudModel.Sizes.Pill.X * HudModel.scale(safe)) / 2)
+			expect(names).toBeGreaterThanOrEqual(43) -- about one letter less than the others
+			expect(KillFeedModel.nameWidth(l, false)).toBe(l.nameWidth)
+		end
+	end)
+
 	it("never goes below one line or a negative width before the screen has a size", function()
 		local l = KillFeedModel.layout(Vector2.zero)
 		expect(l.lines).toBe(1)
 		expect(l.nameWidth).toBeGreaterThanOrEqual(0)
+		expect(KillFeedModel.nameWidth(l, true)).toBeGreaterThanOrEqual(0)
 	end)
 end)
