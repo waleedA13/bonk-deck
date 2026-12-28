@@ -32,7 +32,8 @@ local World = table.freeze({
 	RubberYellow = hex("#FFF1B5"), -- the Rubber Chicken Blaster's body
 })
 
--- A pressable thing's two colours: its face, and the darker lip along its bottom edge (UiKit.paint).
+-- A pressable thing's two colours: its face, and the darker lip along its bottom edge (UiKit.paint, a gradient, which
+-- can only darken: no channel of a lip may be higher than its face's).
 export type Paint = { face: Color3, lip: Color3 }
 
 local function paint(face: string, lip: string): Paint
@@ -49,7 +50,7 @@ local Menu = table.freeze({
 		White = paint("#FFFFFF", "#83CCFF"), -- every button
 		Yellow = paint("#FFDC5A", "#F9A91C"), -- the chosen one (Colors.Action)
 		Green = paint("#94EF46", "#54BC2D"), -- go: PLAY, as on the home screen's tray, PICK, SAVE and STAY
-		Red = paint("#FF5532", "#C82F49"), -- close and leave (Colors.Danger)
+		Red = paint("#FF5532", "#C82F32"), -- close and leave (Colors.Danger)
 		Blue = paint("#38ABFF", "#1467C6"), -- trays, as on the home screen
 		Pink = paint("#FF509E", "#BD2169"),
 		Teal = paint("#39DAD0", "#008BAA"), -- with Purple and Orange: only so every character has its own

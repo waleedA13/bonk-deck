@@ -242,7 +242,8 @@ function MenuModel.cards(page: Vector2, layout: Layout, count: number): { size: 
 	local cook = MenuModel.CAPY_HALF * MenuModel.stage(page) + gap
 	local room = if count == 2 then page.X / 2 - margin - cook else (page.X - 2 * margin - (count - 1) * gap) / count
 	local lean = math.rad(MenuModel.CARD_LEAN)
-	local fit = math.cos(lean) + CARD_WIDE * math.sin(lean) -- what leaning adds to either side, at most
+	-- What the lean and the hover add to either side, at most.
+	local fit = (math.cos(lean) + CARD_WIDE * math.sin(lean)) * MenuModel.CARD_HOVER
 	local width = math.min(room / fit, height / fit * CARD_WIDE, MenuModel.CARD_MAX)
 	local xs = {}
 	for i = 1, count do
