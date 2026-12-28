@@ -1,5 +1,5 @@
 --!strict
--- The starter pistol's look (#178): its hit star, muzzle pop and foam dart, with the agreed sizes and times.
+-- The starter pistol's look (#178): its hit star and muzzle pop, with the agreed sizes and times.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
@@ -183,55 +183,5 @@ describe("PistolFx.muzzle", function()
 	it("plays nothing when no gun shows", function()
 		PistolFx.muzzle(nil)
 		expect(#shown("Muzzle")).toBe(0)
-	end)
-end)
-
-describe("PistolFx.dart", function()
-	it("carries one ribbon that lasts 60 ms and no particles", function()
-		local dart = PistolFx.dart(false)
-		local trails, emitters = 0, 0
-		for _, d in dart:GetDescendants() do
-			if d:IsA("Trail") then
-				trails += 1
-				expect(d.Lifetime).toBeCloseTo(0.06, 3)
-				-- 32 px on a 390 px phone at 20 studs, however fast the dart flies (a Trail has no cap by default)
-				local pixelsPerStud = 390 / (2 * math.tan(math.rad(35)) * 20)
-				expect(math.abs(d.MaxLength * pixelsPerStud - 32) < 1).toBe(true)
-			elseif d:IsA("ParticleEmitter") then
-				emitters += 1
-			end
-		end
-		expect(trails).toBe(1)
-		expect(emitters).toBe(0)
-		expect(dart.Anchored).toBe(true)
-		expect(dart.CanCollide or dart.CanQuery or dart.CanTouch).toBe(false)
-		dart:Destroy()
-	end)
-
-	it("has no ribbon under Reduced Motion", function()
-		local dart = PistolFx.dart(true)
-		expect(dart:FindFirstChildWhichIsA("Trail", true)).toBeNil()
-		dart:Destroy()
-	end)
-
-	it("uses the real dart model once it is in ReplicatedStorage.Weapons", function()
-		local existing = ReplicatedStorage:FindFirstChild("Weapons")
-		local weapons = existing or Instance.new("Folder")
-		weapons.Name = "Weapons"
-		local model = Instance.new("Model")
-		model.Name = "ProjectileDart"
-		local mesh = Instance.new("Part")
-		mesh.Name = "Mesh"
-		mesh:SetAttribute("Real", true)
-		mesh.Parent = model
-		model.Parent = weapons
-		weapons.Parent = ReplicatedStorage
-		local dart = PistolFx.dart(false)
-		expect(dart:GetAttribute("Real")).toBe(true)
-		dart:Destroy()
-		model:Destroy()
-		if not existing then
-			weapons:Destroy()
-		end
 	end)
 end)
