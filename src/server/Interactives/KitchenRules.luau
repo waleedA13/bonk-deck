@@ -27,7 +27,7 @@ export type Tray = {
 	readyAt: number, -- armed, or done cooling down
 	since: { [number]: number }, -- when each body on the tray started its stand
 	popsAt: number?, -- the next pop, while someone stands on it
-	popsFor: number?, -- and who is next; if they dodge at the pop, another one who is due can go
+	popsFor: number?, -- and who is next; another one due in the same step can go instead
 }
 export type Throw = { id: number, target: Vector3 }
 export type Fridge = { blasts: { number }, next: number, warned: boolean }

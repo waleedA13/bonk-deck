@@ -233,7 +233,8 @@ export type PushedPayload = {
 -- With lag, the player it threw can have left the tray in time after all: then nobody comes down there.
 -- Before the pop, the toaster's attributes say it all: `Tray` ("Ready" lit, "Wait" dim, "Off" dark for the round) and
 -- `PopsAt` (server time, 0: nobody on it): the coils glow over the Config.Toaster.StandSeconds before it. `PopsFor` is
--- the id of the player who is next (0: nobody). If they dodge at the pop, it can throw another one who is due.
+-- the id of the player who is next (0: nobody). Another one who is due at that same moment can go instead: nearer to
+-- the middle, or because this one dodges or has spawn protection.
 export type ToasterFiredPayload = {
 	pieceId: string,
 	combatantId: CombatantId,
