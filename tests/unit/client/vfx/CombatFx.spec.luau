@@ -64,6 +64,34 @@ describe("CombatFx event to effect", function()
 		expect((rig.part.Position - position).Magnitude < 0.5).toBe(true)
 	end)
 
+	-- #311: a shot that ends on a wall.
+	it("puffs off a wall, but not in your face or far away", function()
+		CombatFx.reset()
+		local at = Vector3.new(0, 0, -20)
+		expect(CombatFx.playWall(at, Vector3.zAxis, false, Vector3.zero)).toBe(true)
+		local rig = CombatFx.lastRig("Wall") :: any
+		expect(rig.part.CFrame.LookVector:Dot(Vector3.zAxis) > 0.999).toBe(true) -- away from the wall
+		expect((rig.part.Position - at):Dot(Vector3.zAxis) > 0).toBe(true)
+		expect(CombatFx.playWall(Vector3.new(0, 0, -1), Vector3.zAxis, true, Vector3.zero)).toBe(false)
+		local far = Vector3.new(VfxBudget.CULL_DISTANCE * 2, 0, 0)
+		expect(CombatFx.playWall(far, -Vector3.xAxis, false, Vector3.zero)).toBe(false)
+		expect(CombatFx.playWall(far, -Vector3.xAxis, true, Vector3.zero)).toBe(true)
+	end)
+
+	it("pops one popcorn puff off a wall that breaks apart in four pictures, in front of leaves and trims", function()
+		local bursts = CombatFx.Recipes.Wall.bursts
+		expect(#bursts).toBe(1)
+		local puff = bursts[1]
+		expect(puff.count).toBe(1)
+		expect(puff.image).toBe("Popcorn")
+		local sheet = puff.imageProps :: { [string]: any }
+		expect(sheet.FlipbookLayout).toBe(Enum.ParticleFlipbookLayout.Grid2x2)
+		expect(sheet.FlipbookMode).toBe(Enum.ParticleFlipbookMode.OneShot)
+		expect(puff.lifetime.Min >= 0.2 and puff.lifetime.Max <= 0.3).toBe(true) -- two frames of a slow phone each
+		expect(puff.props.Rotation.Min >= -20 and puff.props.Rotation.Max <= 20).toBe(true) -- its shade stays below
+		expect(puff.props.ZOffset > 1 and puff.props.ZOffset < 2).toBe(true) -- 1 is cut by leaves, more covers players near the wall
+	end)
+
 	it("skips someone else's hit far from the camera, but never yours", function()
 		CombatFx.reset()
 		local far = Vector3.new(VfxBudget.CULL_DISTANCE * 2, 0, 0)
@@ -489,7 +517,7 @@ describe("CombatFx recipes", function()
 				end
 			end
 		end
-		expect(soft).toBe(2)
+		expect(soft).toBe(3) -- the muzzle, a hit and a wall
 		expect(string.sub(CombatFx.SOFT_SPRITE, 1, 9)).toBe("rbxasset:") -- ships with the engine: no upload, no licence
 	end)
 

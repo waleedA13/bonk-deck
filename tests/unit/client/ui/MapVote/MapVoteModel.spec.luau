@@ -210,3 +210,60 @@ describe("MapVoteModel.look", function()
 		expect(MapVoteModel.look("NewMap", 1).color).never.toBe(MapVoteModel.look("OtherMap", 2).color)
 	end)
 end)
+
+describe("MapVoteModel.layout", function()
+	-- The safe area under the top bar: iPhone SE, the same with a home bar, Galaxy A06, iPhone 7, iPhone 17 Pro.
+	local PHONES = {
+		Vector2.new(568, 262),
+		Vector2.new(568, 242),
+		Vector2.new(705, 280),
+		Vector2.new(667, 317),
+		Vector2.new(750, 323),
+	}
+	local OUTLINE = 5
+	local EDGE = 8 -- px clear of the safe area's edges
+	local TILT = math.rad(MapVoteModel.TILT)
+
+	-- Half of what a card covers each way: it leans, but its round corners keep it from reaching a square's corners.
+	local function half(size: number): number
+		local corner = 0.115 * size
+		return (size / 2 - corner) * (math.cos(TILT) + math.sin(TILT)) + corner + OUTLINE
+	end
+
+	it("leaves a PC as it was", function()
+		for _, area in { Vector2.new(1920, 1022), Vector2.new(1366, 710), Vector2.new(1024, 710) } do
+			expect(MapVoteModel.layout(area)).toBeNil()
+		end
+	end)
+
+	it("makes a phone's cards bigger: they were 0.68 of the height", function()
+		for _, area in PHONES do
+			local layout = assert(MapVoteModel.layout(area))
+			expect(layout.size / area.Y).toBeGreaterThan(0.72)
+		end
+	end)
+
+	it("keeps the cards on the screen, apart and under the title, with and without the pack strip", function()
+		for _, area in PHONES do
+			for _, beside in { 0, MapVoteModel.PACK_STRIP } do
+				local layout = assert(MapVoteModel.layout(area, beside))
+				local reach = half(layout.size)
+				local at = `{area} {beside}`
+				expect(`{at} left {layout.left - reach >= EDGE}`).toBe(`{at} left true`)
+				expect(`{at} right {layout.right + reach <= area.X - math.max(beside, EDGE)}`).toBe(`{at} right true`)
+				expect(`{at} apart {layout.right - layout.left >= 2 * reach}`).toBe(`{at} apart true`)
+				expect(`{at} top {layout.y - reach >= MapVoteModel.TITLE_ROW}`).toBe(`{at} top true`)
+				expect(`{at} bottom {layout.y + reach <= area.Y - EDGE}`).toBe(`{at} bottom true`)
+			end
+		end
+	end)
+
+	it("keeps the size when a pack waits, and centres the cards when none does", function()
+		for _, area in PHONES do
+			local alone = assert(MapVoteModel.layout(area))
+			local packed = assert(MapVoteModel.layout(area, MapVoteModel.PACK_STRIP))
+			expect(packed.size).toBe(alone.size)
+			expect((alone.left + alone.right) / 2).toBeCloseTo(area.X / 2)
+		end
+	end)
+end)

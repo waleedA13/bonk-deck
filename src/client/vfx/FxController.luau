@@ -47,6 +47,7 @@ local CardActiveFx = require(script.Parent.CardActiveFx)
 local CardArt = require(script.Parent.Parent.ui.CardIcons.CardArt)
 local CardFx = require(script.Parent.CardFx)
 local CardFxModel = require(script.Parent.CardFxModel)
+local CardGunFx = require(script.Parent.CardGunFx)
 
 local FxController = {}
 
@@ -238,6 +239,16 @@ local function dropCards(playerId: number)
 	CardActiveFx.refresh(cards)
 end
 
+-- Lets go of the bodies of bots that are gone, from `all`: every bot has its own id, so they would pile up. A player's
+-- goes in dropCards.
+function FxController.dropGone(all: { [number]: Body })
+	for id, body in all do
+		if id < 0 and body.character.Parent == nil then
+			all[id] = nil
+		end
+	end
+end
+
 -- A body that is here already is from before any draft we saw, so it has nothing to play.
 local function watchPlayer(player: Player)
 	table.insert(
@@ -270,6 +281,21 @@ function FxController.onCardPicked(payload: Types.CardPickedPayload)
 	playDue(payload.playerId) -- an auto-pick can arrive after the respawn
 end
 
+-- What is warmed as a mesh: the guns, their food, the launcher's jelly, and what a card leaves on you, which is over
+-- before a mesh drawn for the first time would show (#311).
+function FxController.shapes(): { Instance }
+	local shapes: { Instance } = {}
+	for _, name in { "Weapons", "CardModels" } do
+		local models = ReplicatedStorage:FindFirstChild(name)
+		if models then
+			for _, shape in models:GetDescendants() do
+				table.insert(shapes, shape)
+			end
+		end
+	end
+	return shapes
+end
+
 -- Yields for PlayerGui, so start() runs it on its own thread.
 local function prepare()
 	local mine = connections
@@ -279,8 +305,12 @@ local function prepare()
 	end
 	local images = CombatFx.Images
 	local jelly = LauncherFx.Images
-	local sprites = { images.Burst, images.Spark, images.HeadStar, jelly.Spark, jelly.Flash }
-	stopWarm = VfxWarm.start(playerGui, { HitFeedback.BADGE_IMAGE }, sprites)
+	local card = CardGunFx.Images
+	local sprites = { images.Burst, images.Spark, images.HeadStar, images.Popcorn, jelly.Spark, jelly.Flash }
+	for _, picture in { card.puff, card.crumb, card.spark } do
+		table.insert(sprites, picture)
+	end
+	stopWarm = VfxWarm.start(playerGui, { HitFeedback.BADGE_IMAGE }, sprites, FxController.shapes())
 end
 
 local function clearHurt()
@@ -320,6 +350,7 @@ function FxController.start()
 		Remotes.CardPicked.OnClientEvent:Connect(FxController.onCardPicked),
 		Workspace:GetAttributeChangedSignal("RoundPhase"):Connect(function()
 			CardFxModel.phase(waiting, roundPhase(), os.clock())
+			FxController.dropGone(bodies)
 			syncShield()
 		end),
 		Players.LocalPlayer:GetAttributeChangedSignal("Shield"):Connect(onShield),
