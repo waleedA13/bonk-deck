@@ -86,6 +86,22 @@ describe("KillFeed.show", function()
 		expect(first.Parent).toBeNil()
 		expect(#holder:GetChildren()).toBe(1)
 	end)
+
+	it("draws the newest lines that fit, and clears them all for a new size", function()
+		local feed = KillFeedModel.new()
+		KillFeedModel.push(feed, { victim = 1, attacker = 2, weaponId = "StarterPistol" }, 2, 0)
+		KillFeedModel.push(feed, { victim = 2, attacker = 1, weaponId = "StarterPistol" }, 2, 0)
+		local layout = table.clone(KillFeedModel.layout(Vector2.new(568, 262)))
+		layout.lines = 1
+		local function name()
+			return "Al"
+		end
+		local drawn = KillFeed.show(holder, feed.lines, layout, name, {})
+		expect(#holder:GetChildren()).toBe(1)
+		expect(drawn[feed.lines[1]]).never.toBeNil()
+		KillFeed.show(holder, {}, layout, name, drawn)
+		expect(#holder:GetChildren()).toBe(0)
+	end)
 end)
 
 describe("KillFeed.icon", function()
