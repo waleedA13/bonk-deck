@@ -97,6 +97,24 @@ describe("ReloadBox", function()
 		expect({ edge, magazine }).toEqual({ 1, 1 })
 	end)
 
+	it("hides every piece of the magazine and its arrow with a full gun", function()
+		local box = ReloadBox.new(folder, player, action)
+		local function seen(): number
+			task.wait(FADED)
+			local count = 0
+			for _, frame in part(box, "Icon"):GetDescendants() do
+				if frame:IsA("Frame") and frame.BackgroundTransparency < 1 then
+					count += 1
+				end
+			end
+			return count
+		end
+		gun(7, 12, 0)
+		expect(seen()).toBeGreaterThan(5)
+		gun(12, 12, 0)
+		expect(seen()).toBe(0)
+	end)
+
 	it("is faint with a full gun and solid otherwise", function()
 		local box = ReloadBox.new(folder, player, action)
 		expect(box.BackgroundTransparency).toBeCloseTo(0.6)
@@ -110,6 +128,7 @@ describe("ReloadBox", function()
 		local count, mag = part(box, "Count"), part(box, "Mag")
 		expect({ count.Text, mag.Text }).toEqual({ "12", "12" })
 		expect(count.TextColor3).toEqual(Colors.Text)
+		expect(mag.TextColor3.G).toBeGreaterThan(Colors.DisabledText.G) -- grey on the dark box was hard to read
 		gun(3, 12, 0)
 		task.wait()
 		expect(count.Text).toBe("3")
@@ -133,6 +152,15 @@ describe("ReloadBox", function()
 		expect(part(box, "Ring").Visible).toBe(false)
 	end)
 
+	it("shows how much of the ring is still to go, lighter than the box", function()
+		local box = ReloadBox.new(folder, player, action)
+		gun(7, 12, Workspace:GetServerTimeNow() + 5)
+		task.wait()
+		local colors = part(box, "Sweep").Color.Keypoints
+		expect(colors[1].Value).toEqual(Colors.Action)
+		expect(colors[#colors].Value.G).toBeGreaterThan(Colors.PanelLight.G)
+	end)
+
 	it("goes on where it was when you put the gun away and draw it again", function()
 		local box = ReloadBox.new(folder, player, action)
 		local endsAt = Workspace:GetServerTimeNow() + 1
@@ -150,11 +178,14 @@ describe("ReloadBox.follow", function()
 	local Phase = Enum.UserInputState
 	local taps: number
 	local down: boolean
+	local missing: boolean -- shots, so a tap would reload
 	local follow: (finger: any, at: Vector3, phase: Enum.UserInputState) -> ()
 
 	beforeEach(function()
-		taps, down = 0, false
+		taps, down, missing = 0, false, true
 		follow = ReloadBox.follow(function()
+			return missing
+		end, function()
 			taps += 1
 		end, function(sunk: boolean)
 			down = sunk
@@ -176,6 +207,22 @@ describe("ReloadBox.follow", function()
 		follow("thumb", Vector3.new(300, 150), Phase.Change)
 		follow("thumb", Vector3.new(300, 150), Phase.End)
 		expect(taps).toBe(0)
+	end)
+
+	it("never taps with a full gun, also when a shot goes off while the thumb rests there", function()
+		missing = false
+		follow("thumb", Vector3.new(300, 150), Phase.Begin)
+		expect(down).toBe(false)
+		missing = true -- auto-fire shot
+		follow("thumb", Vector3.new(300, 150), Phase.End)
+		expect(taps).toBe(0)
+	end)
+
+	it("never taps once a reload began under the thumb", function()
+		follow("thumb", Vector3.new(300, 150), Phase.Begin)
+		missing = false
+		follow("thumb", Vector3.new(300, 150), Phase.End)
+		expect({ taps = taps, down = down }).toEqual({ taps = 0, down = false })
 	end)
 
 	it("never taps for a quick swipe the game only hears the end of", function()

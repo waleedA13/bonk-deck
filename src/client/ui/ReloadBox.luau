@@ -53,6 +53,7 @@ end
 -- goes down and comes up. Returns what to tell every touch to. Cancel forgets the finger, and a new one takes over, so a
 -- lift the game never heard of can't block the box.
 function ReloadBox.follow(
+	canTap: () -> boolean,
 	tapped: () -> (),
 	sink: (down: boolean) -> ()
 ): (finger: any, at: Vector3, phase: Enum.UserInputState) -> ()
@@ -67,7 +68,7 @@ function ReloadBox.follow(
 		if phase == Enum.UserInputState.Cancel or finger == thumb and (slid or phase == Enum.UserInputState.End) then
 			thumb = nil
 			sink(false)
-			if phase == Enum.UserInputState.End and not slid then
+			if phase == Enum.UserInputState.End and not slid and canTap() then
 				tapped()
 			end
 		end
@@ -249,9 +250,9 @@ function ReloadBox.new(parent: Instance, player: Instance, action: InputAction):
 	tap.Type = Enum.InputBindingType.Scriptable
 	tap.Parent = action
 	local follow = ReloadBox.follow(function()
-		if state == "Missing" then
-			ReloadBox.press(tap)
-		end
+		return state == "Missing"
+	end, function()
+		ReloadBox.press(tap)
 	end, function(down: boolean)
 		face.Position = UDim2.fromOffset(0, if down and state == "Missing" then LIP - 1 else 0)
 	end)
