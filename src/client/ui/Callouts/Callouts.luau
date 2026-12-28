@@ -149,7 +149,7 @@ local function showCaption(event: string, text: string)
 end
 
 -- Shows the waiting callout if none is up, or if the one that is up gives way, then the next one, until none is waiting.
--- Not behind a pop-up: `cover` asks again when it leaves.
+-- Not behind a pop-up: `cover` below asks again when it leaves.
 local function showNext()
 	local pending = state.pending
 	if covered or (showing and not (pending and CalloutRules.givesWay(pending.event))) then
@@ -177,26 +177,27 @@ local function showNext()
 	showCaption(event, line.text)
 end
 
+-- True while your knockout's pop-up is up in a phone's top right corner (#315): it goes first. Waiting words come up when
+-- it leaves, words that were up are back if their time isn't over.
+local function cover(on: boolean)
+	covered = on
+	local frame = sticker
+	if frame then
+		frame.Visible = showing ~= nil and not on
+	end
+	showNext()
+end
+
 -- Built up front, empty, so the menu finds it to hide it (MenuController.showMatch). `standIn` is the spec's player.
 function Callouts.start(standIn: Instance?)
 	player = standIn or Players.LocalPlayer
-	Knockouts.onCover.Callouts = Callouts.cover
+	Knockouts.onCover.Callouts = cover
 	buildGui()
 end
 
 -- Queue a callout (a CalloutRules.LINES event); it shows now if none is up, or if the one that is up gives way.
 function Callouts.call(event: string)
 	CalloutRules.offer(state, event, os.clock())
-	showNext()
-end
-
--- True while your knockout's pop-up is up in a phone's top right corner (#315): it goes first, the words are back after.
-function Callouts.cover(on: boolean)
-	covered = on
-	local frame = sticker
-	if frame then
-		frame.Visible = showing ~= nil and not on
-	end
 	showNext()
 end
 

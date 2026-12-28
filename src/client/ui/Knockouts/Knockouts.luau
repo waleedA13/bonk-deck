@@ -484,14 +484,21 @@ function Knockouts.animate(
 	end
 end
 
-function Knockouts.hide()
+local function remove(): boolean
 	local old = showing
 	showing = nil
-	if old then
-		if old.step then
-			old.step:Disconnect()
-		end
-		old.frame:Destroy()
+	if old == nil then
+		return false
+	end
+	if old.step then
+		old.step:Disconnect()
+	end
+	old.frame:Destroy()
+	return true
+end
+
+function Knockouts.hide()
+	if remove() then
 		cover(false)
 	end
 end
@@ -523,7 +530,7 @@ local function slam(screen: ScreenGui, show: KnockoutRules.Show)
 			return
 		end
 	end
-	Knockouts.hide()
+	remove()
 	local safe = screen.AbsoluteSize
 	local box = if show.kind == "Card" then KnockoutLayout.card(safe) else KnockoutLayout.popUp(safe)
 	local frame = Knockouts.draw(screen, show, box.size)
@@ -536,9 +543,7 @@ local function slam(screen: ScreenGui, show: KnockoutRules.Show)
 	}
 	showing = new
 	local right = if centre.X > safe.X / 2 then safe.X else nil
-	if right then
-		cover(true)
-	end
+	cover(right ~= nil) -- told once: a "free" between two pop-ups would start the waiting words behind the second
 	local most = KnockoutLayout.most(show.kind, box.size, show.streak)
 	local move = if GuiService.ReducedMotionEnabled
 		then nil
