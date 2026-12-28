@@ -8,6 +8,7 @@ local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local Cards = require(ReplicatedStorage.Shared.Cards)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local CardArt = require(StarterPlayer.StarterPlayerScripts.Client.ui.CardIcons.CardArt)
+local Crosshair = require(StarterPlayer.StarterPlayerScripts.Client.ui.Crosshair)
 local Hud = require(StarterPlayer.StarterPlayerScripts.Client.ui.Hud)
 local HudModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.HudModel)
 
@@ -184,6 +185,89 @@ describe("Hud layout", function()
 			near(size.Y.Offset * s, box.Height)
 			near(position.X.Offset * s, box.Min.X)
 			near((position.Y.Offset - size.Y.Offset / 2) * s, box.Min.Y)
+		end
+	end)
+end)
+
+describe("Hud round timer on a very short phone", function()
+	local SHORT = Vector2.new(568, 262) -- 568 x 320 under Roblox's top bar (58 px): its middle is 102 px down
+	local RING = 2 -- a face's ink ring, outside its size
+
+	-- A piece's middle and size, in design px from the pill's top middle.
+	local function at(piece: GuiObject): (Vector2, Vector2)
+		local size = Vector2.new(piece.Size.X.Scale * HudModel.Sizes.Pill.X + piece.Size.X.Offset, piece.Size.Y.Offset)
+		local x = (piece.Position.X.Scale - 0.5) * HudModel.Sizes.Pill.X + piece.Position.X.Offset
+		local y = piece.Position.Y.Scale * HudModel.Sizes.Pill.Y + piece.Position.Y.Offset
+		return Vector2.new(x, y) + (Vector2.new(0.5, 0.5) - piece.AnchorPoint) * size, size
+	end
+
+	local function part(name: string): GuiObject
+		return hud.pill:FindFirstChild(name) :: GuiObject
+	end
+
+	-- How far down the faces reach, in px from the safe area's top, and where the crosshair's upper tick starts.
+	local function facesAndCrosshair(safe: Vector2, middle: number): (number, number)
+		Hud.applyScale(hud, safe, middle)
+		local row = at(part("Players"))
+		local bottom = HudModel.Sizes.Margin + row.Y + hud.faces[1].Size.Y.Offset / 2 + RING
+		local gui = Crosshair.build()
+		local mark = gui:FindFirstChild("Mark") :: Frame
+		local ink = mark:FindFirstChildWhichIsA("UIStroke", true) :: UIStroke
+		local top = middle - mark.Size.Y.Offset / 2 - ink.Thickness
+		gui:Destroy()
+		return bottom * hud.scale.Scale, top
+	end
+
+	it("keeps the faces 8 px above the crosshair, on every phone", function()
+		for _, screen in
+			{
+				{ safe = SHORT, middle = 102 },
+				{ safe = Vector2.new(705, 280), middle = 122 },
+				{ safe = Vector2.new(667, 317), middle = 129.5 },
+			}
+		do
+			local faces, crosshair = facesAndCrosshair(screen.safe, screen.middle)
+			expect(crosshair - faces).toBeGreaterThanOrEqual(8)
+		end
+	end)
+
+	it("puts the stars and every face of a full round on one line, side by side, inside the pill", function()
+		Hud.applyScale(hud, SHORT, 102)
+		local stars, starsSize = at(part("Wins"))
+		local row = at(part("Players"))
+		local list = part("Players"):FindFirstChildOfClass("UIListLayout") :: UIListLayout
+		local face = hud.faces[1].Size.X.Offset
+		local half = (#hud.faces * face + (#hud.faces - 1) * list.Padding.Offset) / 2 + RING
+		local edge = HudModel.Sizes.Pill.X / 2 -- the health bar and the kill feed start past it
+		expect(row.Y).toBe(stars.Y)
+		expect(row.X - half).toBeGreaterThanOrEqual(stars.X + starsSize.X / 2)
+		expect(row.X + half).toBeLessThanOrEqual(edge)
+		expect(stars.X - starsSize.X / 2).toBeGreaterThanOrEqual(-edge)
+	end)
+
+	it("puts the storm tag beside the round ribbon, off the faces and the clock", function()
+		Hud.applyScale(hud, SHORT, 102)
+		local storm, stormSize = at(part("Storm"))
+		local ribbon, ribbonSize = at(part("RoundTag"))
+		expect(storm.Y).toBe(ribbon.Y)
+		expect(storm.X - stormSize.X / 2).toBeGreaterThanOrEqual(ribbon.X + ribbonSize.X / 2)
+		expect(storm.X + stormSize.X / 2).toBeLessThanOrEqual(HudModel.Sizes.Pill.X / 2)
+	end)
+
+	it("leaves a Galaxy A06, an iPad and a PC as they were, also after a short screen", function()
+		for _, screen in
+			{
+				{ safe = Vector2.new(705, 280), middle = 122 },
+				{ safe = Vector2.new(1024, 710), middle = 326 },
+				{ safe = Vector2.new(1920, 1022), middle = 482 },
+			}
+		do
+			Hud.applyScale(hud, SHORT, 102)
+			Hud.applyScale(hud, screen.safe, screen.middle)
+			expect((at(part("Players")))).toEqual(Vector2.new(0, 108))
+			expect((at(part("Wins")))).toEqual(Vector2.new(-38, 76))
+			expect((at(part("Storm")))).toEqual(Vector2.new(64, 76))
+			expect(hud.faces[1].Size).toEqual(UDim2.fromOffset(28, 28))
 		end
 	end)
 end)

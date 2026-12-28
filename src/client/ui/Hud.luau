@@ -475,7 +475,7 @@ local function layoutFan(hud: Hud)
 	end
 end
 
-function Hud.applyScale(hud: Hud, safeArea: Vector2)
+function Hud.applyScale(hud: Hud, safeArea: Vector2, _middle: number?)
 	local s = HudModel.scale(safeArea)
 	hud.scale.Scale = s
 	hud.root.Size = UDim2.fromScale(1 / s, 1 / s)
