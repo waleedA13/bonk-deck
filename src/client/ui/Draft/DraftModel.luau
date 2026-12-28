@@ -221,6 +221,11 @@ function DraftModel.place(count: number, screen: Vector2): (Vector2, number, num
 	return size, width * DraftModel.GAP, centred, false, DraftModel.MARGIN
 end
 
+-- The left edge (px) of the match clock with its ROUND tag, which hangs at the top centre (Hud's RoundPill).
+function DraftModel.clockLeft(screen: Vector2): number
+	return (screen.X - HudModel.Sizes.Pill.X * HudModel.scale(screen)) / 2
+end
+
 -- Where a picked card flies, from the screen's top-left: your hand in the bottom-left corner, or without it (a phone)
 -- the HUD's owned cards at the top left.
 function DraftModel.flyTo(screen: Vector2, cardHeight: number, showHand: boolean): Vector2
