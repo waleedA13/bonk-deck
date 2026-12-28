@@ -14,6 +14,15 @@ local expect = JestGlobals.expect
 
 local PICTURE = "rbxasset://textures/particles/sparkles_main.dds" -- ships with the engine: nothing to download
 
+local function needCamera()
+	if Workspace.CurrentCamera == nil then
+		local new = Instance.new("Camera")
+		new.Parent = Workspace
+		local world: any = Workspace
+		world.CurrentCamera = new
+	end
+end
+
 describe("VfxWarm.start", function()
 	local usualWait = VfxWarm.WAIT
 	afterEach(function()
@@ -36,12 +45,7 @@ describe("VfxWarm.start", function()
 
 	it("draws particle pictures apart from labels, and leaves nothing behind when stopped", function()
 		VfxWarm.WAIT = 0.1 -- on the server in Studio's Play the download never ends
-		if Workspace.CurrentCamera == nil then
-			local new = Instance.new("Camera")
-			new.Parent = Workspace
-			local world: any = Workspace
-			world.CurrentCamera = new
-		end
+		needCamera()
 		local home = Instance.new("Folder")
 		local stop = VfxWarm.start(home, {}, { PICTURE, "" })
 		local spot: Instance? = nil
@@ -58,5 +62,33 @@ describe("VfxWarm.start", function()
 		stop()
 		expect(Workspace.Terrain:FindFirstChild(VfxWarm.GUI_NAME)).toBeNil()
 		expect(#home:GetChildren()).toBe(0)
+	end)
+
+	it("draws a tiny copy of each shape in view, that no shot or player can touch", function()
+		VfxWarm.WAIT = 0.1
+		needCamera()
+		local food = Instance.new("Part")
+		food.Size = Vector3.new(1, 1, 3)
+		local given: { Instance } = { food, Instance.new("Attachment") }
+		local stop = VfxWarm.start(Instance.new("Folder"), {}, {}, given)
+		local folder: Instance? = nil
+		local ends = os.clock() + 5
+		while folder == nil and os.clock() < ends do
+			task.wait()
+			folder = Workspace:FindFirstChild(VfxWarm.GUI_NAME)
+		end
+		expect(folder).never.toBeNil()
+		local shapes = (folder :: Instance):GetChildren()
+		expect(#shapes).toBe(1)
+		local copy = shapes[1] :: BasePart
+		expect(copy.Transparency).toBe(0) -- a see-through one may never be drawn
+		expect(copy.Size.Magnitude < 0.05).toBe(true)
+		expect(food.Size).toEqual(Vector3.new(1, 1, 3))
+		expect(copy.Anchored).toBe(true)
+		expect(copy.CanCollide or copy.CanQuery or copy.CanTouch).toBe(false)
+		local at = (Workspace.CurrentCamera :: Camera).CFrame:PointToObjectSpace(copy.Position)
+		expect(at.Z < -1 and at.Z > -20 and math.abs(at.X) < 1 and math.abs(at.Y) < 1).toBe(true)
+		stop()
+		expect(Workspace:FindFirstChild(VfxWarm.GUI_NAME)).toBeNil()
 	end)
 end)

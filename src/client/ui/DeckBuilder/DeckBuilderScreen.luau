@@ -98,7 +98,9 @@ local HOLD_WAIT = 0.35 -- s a finger stays down before a tap is a hold
 -- Real px at the smallest text: "(PLASTIC)", the longest word in most card names, and the three that are longer.
 local LONGEST_WORD = 59
 local WIDER_WORDS: { [string]: number } = { OPTIONAL = 61, UNDERDOG = 66, CHARACTER = 73 }
-local PHONE_TEXT = 11 -- a name's smallest text on a phone: a whole word this small beats one broken in two at 14
+-- The smallest text of a name, an effect and the status on a phone: a whole word this small beats one broken or cut
+-- off at 14.
+local PHONE_TEXT = 11
 
 -- Rows of cards on a page.
 local function rowsOf(compact: boolean): number
@@ -115,7 +117,7 @@ local function frameOf(
 		height = layout.back.size.Y,
 		top = layout.title.position.Y + layout.title.size.Y + (if compact then 10 else 16),
 		save = if compact then 180 else 250,
-		auto = if compact then 200 else 260,
+		auto = if compact then 184 else 260, -- narrower on a phone, for the status beside it
 		back = layout.back.size.X,
 	}
 end
@@ -329,6 +331,10 @@ function DeckBuilderScreen.showInfo(screen: Screen, cardId: string?)
 	effect.Text = card.effect or ""
 	effect.Position = UDim2.fromScale(0.025, 0.04)
 	effect.Size = UDim2.fromScale(0.95, 0.92)
+	local limit = effect:FindFirstChildOfClass("UITextSizeConstraint")
+	if limit and screen.compact then
+		limit.MinTextSize = PHONE_TEXT
+	end
 	screen.info = face
 end
 
@@ -688,10 +694,7 @@ function DeckBuilderScreen.new(body: Frame, parts: MenuPages.Parts, actions: Act
 	face.BackgroundTransparency = 0
 	face.AnchorPoint = Vector2.new(0, 1)
 	screen.statusFace = face
-	local status = UiKit.label("Text", face, 26)
-	status.Position = UDim2.fromScale(0.04, 0.1)
-	status.Size = UDim2.fromScale(0.92, 0.8) -- two lines on the narrowest phone
-	screen.status = status
+	screen.status = UiKit.label("Text", face, 26)
 	screen.autoBuild = parts.slab("AutoBuild", body, "AUTO BUILD", "Secondary", actions.autoBuild)
 	screen.save = parts.slab("Save", body, "SAVE DECK", "Primary", actions.save)
 	for _, slab in { screen.autoBuild, screen.save } do
@@ -737,6 +740,14 @@ function DeckBuilderScreen.fit(screen: Screen)
 	local left = f.margin.X + f.back + 20
 	screen.statusFace.Position = UDim2.new(0, left, 1, y - 6)
 	screen.statusFace.Size = UDim2.new(1, -(left + right), 0, f.height - 12)
+	-- A phone's status is narrow: "NOT OWNED: VAMPIRE FANGS (PLASTIC)" needs nearly all its width: Roblox
+	-- draws 11 px letters about a tenth wider than the font file says.
+	screen.status.Position = if compact then UDim2.fromScale(0.02, 0.06) else UDim2.fromScale(0.04, 0.1)
+	screen.status.Size = if compact then UDim2.fromScale(0.96, 0.88) else UDim2.fromScale(0.92, 0.8)
+	local limit = screen.status:FindFirstChildOfClass("UITextSizeConstraint")
+	if limit then
+		limit.MinTextSize = if compact then PHONE_TEXT else UiStyle.MinText
+	end
 	-- On a phone the chip row and the counters take more of the short screen, so they stay big enough to tap
 	-- and read; the MY DECK heading goes, so more of the list shows.
 	local scale = HudModel.scale(screen.body.AbsoluteSize) -- the menu's own

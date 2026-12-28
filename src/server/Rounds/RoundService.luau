@@ -7,8 +7,8 @@
 --     out until the next round. Last standing wins; see MatchRules for no-winner rounds. The storm circle stays
 --     full until StormStartSeconds, then shrinks round a `StormCenter` point picked for the round; outside it hurts.
 --     Once no player is standing, only bots, the clock skips to its last Round.BotsOnlySeconds, storm included (#332).
---   Draft: the draft (#16) runs between rounds. MatchEnd: the awards screen (#25) and the vote for the next map
---   (#128), then a new Intermission, which loads the winning map.
+--   Draft: the draft (#16) runs between rounds. MatchEnd: the awards (#25), then the vote for the next map (#128; none
+--   with fewer than two maps), then a new Intermission, which loads the winning map.
 -- Anyone reaching the `KillFloor` is knocked out in every phase. A storm or kill-floor knockout fires `Knockout`
 -- with no attacker (combat fires the ones a weapon causes).
 -- Clients get `RoundState`, `StormUpdate` and `LeaderChanged`, and each joining player gets the current ones. Also
@@ -23,7 +23,7 @@
 -- and read `snapshot` (wins, the Leader, who was knocked out first this round, for #16's offers and last place).
 -- #21: matchStarted when round 1 starts, roundFinished after each round, matchFinished at MatchEnd.
 -- #25: MatchStats counts what everyone does in the match; at MatchEnd each player gets it with their own reward
--- (`MatchSummary`), after the RoundState.
+-- (`MatchSummary`), after the RoundState. It says when the awards end (`awardsEndAt`): the vote opens then.
 -- #177: no weapon pick before a match any more: everyone spawns with the starter pistol, and weapon cards from the
 -- draft give the others (DraftService -> CombatService.setBuild). The draft's reset at a new match takes them away.
 -- #98: each match's Intermission starts by loading the next map (MapService), before anyone respawns, and the loop
@@ -44,6 +44,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
 local CombatService = require(script.Parent.Parent.Combat.CombatService)
+local DeviceHits = require(script.Parent.Parent.Combat.DeviceHits)
 local DodgeCount = require(script.Parent.Parent.Combat.DodgeCount)
 local DataRuntime = require(script.Parent.Parent.Data.DataRuntime)
 local MapService = require(script.Parent.Parent.Maps.MapService)
@@ -104,6 +105,7 @@ local waiting = true
 local match = MatchRules.newMatch()
 local matchId: string? = nil
 local summary: Types.MatchSummaryPayload? = nil -- the match that just ended (#25), during MatchEnd only
+local voteOpensAt: number? = nil -- #25: when this MatchEnd's awards make way for the map vote; nil: no vote, or it opened
 local roundStartedAt = 0
 -- #332: when only bots were left in this round, and how many seconds its clock then skipped.
 local botsOnlySince: number? = nil
@@ -608,6 +610,7 @@ local function finishRound(winner: number?, t: number, timedOut: boolean)
 	end
 	print(RoundReport.line(match.round, t - roundStartedAt - skippedSeconds, standing, timedOut, report))
 	print(DodgeCount.line()) -- #205: every dodge since the server started
+	print(DeviceHits.line()) -- #309: every shot in a round since the server started
 	lastWinner = winner
 	guarded("roundFinished", DataRuntime.roundFinished, humans(roster))
 	publishLeader()
@@ -634,6 +637,7 @@ local function finishMatch(): { [Player]: Types.MatchReward }
 			winner = lastWinner,
 			rounds = match.round,
 			players = MatchStats.lines(ids(), match.wins),
+			awardsEndAt = voteOpensAt or phaseEndsAt,
 		}
 		matchId = nil
 	end
@@ -693,12 +697,33 @@ local function loadMap(): boolean
 	return changed
 end
 
+-- Whether a map vote can follow the awards. A failure means no vote rather than a stopped loop.
+local function voteFollows(): boolean
+	local ok, result = pcall(MapVoteService.canOpen)
+	if not ok then
+		warn(`[Rounds] asking for the map vote failed: {result}`)
+		return false
+	end
+	return result
+end
+
+-- Opens the vote for the next map (#128) once the awards are over (#25). It closes when MatchEnd ends.
+local function openVote()
+	voteOpensAt = nil
+	local opened, err = pcall(MapVoteService.open, phaseEndsAt)
+	if not opened then
+		warn(`[Rounds] opening the map vote failed: {err}`)
+	end
+end
+
 enter = function(next: Types.RoundPhase, t: number)
 	if next == "Intermission" and loadMap() then
 		holdBodies()
 	end
 	phase = next
-	phaseEndsAt = t + RoundFlow.duration(next)
+	local vote = next == "MatchEnd" and voteFollows()
+	phaseEndsAt = t + RoundFlow.duration(next, vote)
+	voteOpensAt = if vote then t + Config.Round.AwardsSeconds else nil
 	summary = nil
 	local rewards: { [Player]: Types.MatchReward } = {}
 	killFloorY = killFloorTop()
@@ -737,15 +762,9 @@ enter = function(next: Types.RoundPhase, t: number)
 	end
 	publishRoundState()
 	if next == "MatchEnd" then
-		-- to everyone in the server, after the RoundState, so clients know when the screen ends
+		-- to everyone in the server, after the RoundState, so clients already know the match is over
 		for _, player in summarySends.players() do
 			RoundService.sendSummaryTo(player, rewards[player])
-		end
-		-- the vote for the next map runs on the match end screen and closes when it ends (#128); after the
-		-- RoundState, so clients already know the screen is up when the vote arrives
-		local opened, err = pcall(MapVoteService.open, phaseEndsAt)
-		if not opened then
-			warn(`[Rounds] opening the map vote failed: {err}`)
 		end
 	end
 	if next == "Round" then
@@ -877,6 +896,8 @@ function RoundService.step(at: number?)
 			lastWinner = nil -- too few left after the draft: no winner
 		end
 		enter(nextPhase, t)
+	elseif voteOpensAt and t >= voteOpensAt then
+		openVote()
 	end
 end
 

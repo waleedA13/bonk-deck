@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
+local PacksArt = require(script.Parent.Parent.Packs.PacksArt)
 local UiKit = require(script.Parent.Parent.UiKit)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local MenuIcons = require(script.Parent.MenuIcons)
@@ -28,6 +29,7 @@ LunchScene.SHEETS = {
 	Food = "rbxassetid://99432796016348",
 	Capy1 = "rbxassetid://115995966141110",
 	Capy2 = "rbxassetid://122734833509806",
+	Emblems = PacksArt.Emblems, -- the pack screen's own: its last picture is the foil pack
 } :: { [string]: string }
 
 -- Each sprite: sheet, then x, y, width and height in the sheet's px, then its drawn width and height in stage units.
@@ -38,11 +40,11 @@ local SPRITES: { [string]: { any } } = {
 	trayPlay = { "Trays", 294, 2, 584, 320, 5.256, 2.878 },
 	trayDeck = { "Trays", 2, 445, 372, 258, 3.352, 2.319 },
 	traySkins = { "Trays", 378, 445, 350, 258, 3.148, 2.319 },
-	trayStore = { "Trays", 2, 707, 343, 258, 3.089, 2.319 },
+	trayPacks = { "Trays", 2, 707, 343, 258, 3.089, 2.319 },
 	haloPlay = { "Glow", 2, 383, 514, 279, 5.434, 2.954 },
 	haloDeck = { "Glow", 599, 2, 334, 226, 3.538, 2.395 },
 	haloSkins = { "Glow", 520, 383, 318, 226, 3.36, 2.395 },
-	haloStore = { "Glow", 2, 666, 313, 226, 3.309, 2.395 },
+	haloPacks = { "Glow", 2, 666, 313, 226, 3.309, 2.395 },
 	starburst = { "Glow", 2, 2, 593, 377, 6.271, 3.986 },
 	yapsalot = { "Food", 2, 2, 287, 363, 2.429, 3.072 },
 	rizzler = { "Food", 293, 2, 286, 352, 2.421, 2.979 },
@@ -52,18 +54,15 @@ local SPRITES: { [string]: { any } } = {
 	jelly = { "Food", 202, 369, 188, 151, 1.591, 1.278 },
 	steam = { "Food", 898, 2, 54, 135, 0.457, 1.143 },
 	card = { "Food", 394, 369, 98, 133, 0.829, 1.126 },
-	gift = { "Food", 496, 369, 116, 113, 0.982, 0.956 },
 	sandwich = { "Food", 616, 369, 173, 96, 1.464, 0.812 },
+	pack = { "Emblems", 680, 340, 340, 340, 1.75, 1.75 },
 	flame = { "Food", 956, 2, 56, 88, 0.474, 0.745 },
-	lid = { "Food", 793, 369, 132, 87, 1.117, 0.736 },
-	coin = { "Food", 929, 369, 72, 72, 0.609, 0.609 },
 	pea = { "Food", 2, 546, 44, 46, 0.372, 0.389 },
 }
 
 local WALL = Color3.fromRGB(117, 215, 213) -- the set's own tile and counter colours, behind it while it loads
 local COUNTER = Color3.fromRGB(66, 163, 253)
 local STAGE = Vector2.new(16, 9)
-local SHUT = Color3.fromRGB(135, 135, 160) -- over a SOON board, so the lit ones are the modes open now
 local COUNTER_BACK = 0.714 -- y of the counter's far edge: Capy and friends stand behind it
 
 -- Capy's poses: nine per sheet, three a row. The first nine are the throw, the rest a look at each button.
@@ -80,19 +79,17 @@ local HANDS = { -- his right hand in the poses before the release
 local LOOK = {
 	Deck = 10,
 	Skins = 11,
-	Store = 12,
+	Packs = 12,
 	Play = 13,
-	WarmUp = 14,
-	CafeteriaClash = 15,
-	PracticeRange = 16,
 }
+local LOOK_UP = 15 -- at a sign over him; the pose before it looks up to our left, the one after to our right
 
 -- Each tray's tilt in degrees, and its icon and word, in stage units from its middle: x, y, width, height. The icon
 -- stands over the word on the small trays, where CHARACTERS already takes the whole width, and before it on PLAY.
 local TRAY_FACE: { [string]: { tilt: number, icon: MenuIcons.Name, at: { number }, word: { number } } } = {
 	Deck = { tilt = -3, icon = "Cards", at = { 0, -0.3, 1.3, 1.3 }, word = { 0, 0.53, 2.68, 0.55 } },
 	Skins = { tilt = 1, icon = "Characters", at = { 0, -0.3, 1.3, 1.3 }, word = { 0, 0.53, 2.7, 0.55 } },
-	Store = { tilt = -2, icon = "Store", at = { 0, -0.3, 1.3, 1.3 }, word = { 0, 0.53, 2.47, 0.55 } },
+	Packs = { tilt = -2, icon = "Packs", at = { 0, -0.4, 1.7, 1.7 }, word = { 0, 0.53, 2.47, 0.55 } },
 	Play = { tilt = 2, icon = "Play", at = { -1.6, -0.05, 1.5, 1.5 }, word = { 0.75, -0.05, 2.65, 1.35 } },
 }
 
@@ -115,6 +112,8 @@ export type Button = {
 	halo: Sprite?,
 	extras: { Sprite },
 	label: TextLabel,
+	look: number, -- Capy's pose while it is hovered
+	icon: ImageLabel?, -- a tray's own picture
 }
 
 export type Scene = {
@@ -403,7 +402,8 @@ local function newButton(scene: Scene, name: string, parent: Instance, rect: Men
 	if limit then
 		limit.MinTextSize = MenuModel.SMALL_TEXT
 	end
-	local entry: Button = { holder = holder, button = button, body = body, halo = nil, extras = {}, label = label }
+	local entry: Button =
+		{ holder = holder, button = button, body = body, halo = nil, extras = {}, label = label, look = LOOK[name] }
 	scene.buttons[name] = entry
 	scene.hovers[name] = table.clone(NO_HOVER)
 	watch(scene, name, button)
@@ -434,12 +434,11 @@ function LunchScene.tray(scene: Scene, parent: Instance, name: string, text: str
 		for _ = 1, 5 do
 			extra("card")
 		end
-	elseif name == "Store" then
+	elseif name == "Packs" then
 		for _ = 1, 6 do
-			extra("coin")
+			extra("card")
 		end
-		extra("gift")
-		extra("lid")
+		extra("pack")
 	elseif name == "Play" then
 		extra("starburst")
 	end
@@ -476,6 +475,7 @@ function LunchScene.tray(scene: Scene, parent: Instance, name: string, text: str
 		put(icon, space, face.at[1], face.at[2], face.at[3], face.at[4])
 	end
 	table.insert(scene.images, icon)
+	entry.icon = icon
 	entry.label.Text = text
 	entry.label.Parent = nil
 	entry.label.Parent = body -- over the art
@@ -483,21 +483,24 @@ function LunchScene.tray(scene: Scene, parent: Instance, name: string, text: str
 	return entry
 end
 
--- One hanging board, a game mode: lit when it is `open`, dark when not. A sign, not a button: a pointer or a tap sets
--- off its show, but only PLAY starts a mode. It swings from its chains, so its holder's middle is where they hang from.
-function LunchScene.board(scene: Scene, parent: Instance, id: string, text: string, open: boolean): Button
+-- One hanging board, an open game mode; `sign` is where it hangs and how big (MenuModel.signs). A sign, not a button: a
+-- pointer or a tap sets off its show, but only PLAY starts a mode. It swings from its chains, so its holder's middle is
+-- where they hang from.
+function LunchScene.board(
+	scene: Scene,
+	parent: Instance,
+	id: string,
+	text: string,
+	sign: { x: number, grow: number }
+): Button
 	local rect = MenuModel.BOARDS[id]
 	local space = Vector2.new(2.59, 4.2)
 	local entry = newButton(scene, id, parent, rect, space)
-	local art = sprite("board", entry.body, space)
-	draw(art, 0, 0.04, 1)
-	if open then
-		for i = 1, 2 do
-			entry.extras[i] = sprite(`bulbs{i}`, entry.body, space)
-		end
-	else
-		art.image.ImageColor3 = SHUT
-		entry.label.TextColor3 = UiStyle.Colors.Text:Lerp(SHUT, 0.6)
+	put(entry.holder, STAGE, sign.x, rect.y, space.X * sign.grow, space.Y * sign.grow)
+	entry.look = LOOK_UP + math.sign(sign.x)
+	draw(sprite("board", entry.body, space), 0, 0.04, 1)
+	for i = 1, 2 do
+		entry.extras[i] = sprite(`bulbs{i}`, entry.body, space)
 	end
 	entry.label.Text = text
 	entry.label.TextWrapped = true
@@ -525,7 +528,7 @@ local function stepButtons(scene: Scene, now: number, t: number)
 			entry.body.Rotation = TRAY_FACE[name].tilt + math.deg(0.025 * math.sin(u * 6)) * k
 			draw(halo, 0, 0, if k > 0.3 then 0.98 + 0.02 * k else 0)
 		else
-			-- boards: always a slow swing; an open one's bulbs take turns, and chase while it is hovered
+			-- boards: always a slow swing; the bulbs take turns, and chase while one is hovered
 			local swing = 0.02 * math.sin(math.pi * t / 2 + entry.holder.Position.X.Scale * 20)
 				+ 0.12 * k * math.exp(-1.6 * u) * math.sin(11 * u)
 			entry.body.Rotation = math.deg(swing)
@@ -547,13 +550,13 @@ local function stepButtons(scene: Scene, now: number, t: number)
 			end
 		elseif name == "Play" then
 			draw(entry.extras[1], 0, 0, k * (1 + 0.04 * math.sin(u * 14)), math.deg(0.1 * math.sin(u * 5)))
-		elseif name == "Store" then
-			local open = if k > 0 then smooth((u - 0.35) / 0.2) else 0
+		elseif name == "Packs" then
+			-- a pack pops up behind the tray and rattles as the cards fly out of it
 			local top = -0.2 - 1.25 * math.min(k, 1.1)
 			for i = 1, 6 do
 				local q = u - 0.4 - i * 0.07
 				q = if q > 0 then q % 0.95 / 0.95 else 0
-				local size = if q > 0 then (1 - q ^ 4) * math.min(k, 1) else 0
+				local size = if q > 0 then 0.6 * (1 - q ^ 4) * math.min(k, 1) else 0
 				draw(
 					entry.extras[i],
 					(i - 3.5) * 0.7 * q,
@@ -562,14 +565,9 @@ local function stepButtons(scene: Scene, now: number, t: number)
 					u * 200 + i * 60
 				)
 			end
-			draw(entry.extras[7], 0, top, math.min(k, 1), 0)
-			draw(
-				entry.extras[8],
-				0.3 * open,
-				top - 0.5 - 0.75 * open - 0.05 * math.sin(u * 9) * open,
-				math.min(k, 1),
-				28 * open
-			)
+			draw(entry.extras[7], 0, top, math.min(k, 1), 5 * math.sin(u * 14))
+			local own = entry.icon :: ImageLabel
+			own.ImageTransparency = math.clamp(k, 0, 1) -- the tray's own pack is the one that jumped
 		end
 	end
 end
@@ -578,7 +576,7 @@ local function stepCapy(scene: Scene, t: number)
 	local p = t % THROW_EVERY
 	local pose = 1
 	if scene.hovered then
-		pose = LOOK[scene.hovered] or 1
+		pose = scene.buttons[scene.hovered].look
 	elseif p < THROW_END then
 		for i, from in THROW_AT do
 			if p >= from then
@@ -603,7 +601,7 @@ local function stepCapy(scene: Scene, t: number)
 	if p > HOLD_FROM and p < RELEASE and not scene.hovered then
 		scene.throwing = true
 		local hand = HANDS[math.min(pose, #HANDS)]
-		draw(item, hand.X, hand.Y - 0.12, 0.66 * smooth((p - HOLD_FROM) * 6), 10) -- under the SOON tags
+		draw(item, hand.X, hand.Y - 0.12, 0.66 * smooth((p - HOLD_FROM) * 6), 10) -- under a big sign
 	elseif p >= RELEASE and p < RELEASE + FLIGHT and scene.throwing then
 		local q = (p - RELEASE) / FLIGHT
 		local side = if turn == 1 then -1 else 1

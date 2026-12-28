@@ -1,5 +1,5 @@
 --!strict
--- The map vote (#128): MapVoteService opens a vote between two maps on the match end screen and takes votes through
+-- The map vote (#128): MapVoteService opens a vote between two maps after the awards and takes votes through
 -- its handler; at the next Intermission `loadNext` (what the round loop calls) closes it, has MapService load the
 -- winner and announces the map that loaded. Runs with a spec folder in place of ServerStorage.Maps and calls the
 -- service directly (no round loop, no clients).
@@ -28,7 +28,7 @@ for _, name in { "VoteMapA", "VoteMapB" } do
 end
 
 local NOW = 1000
-local ENDS = NOW + Config.Round.MatchEndSeconds
+local ENDS = NOW + Config.MapVote.Seconds
 
 beforeEach(function()
 	MapVoteService.reset()
@@ -49,7 +49,14 @@ local function other(id: string): string
 end
 
 describe("MapVoteService", function()
-	it("opens a vote between both maps on the match end screen, with names and icons for the screen", function()
+	it("knows before the vote opens whether there is one", function()
+		expect(MapVoteService.canOpen()).toBe(true)
+		expect(MapVoteService.openPayload()).toBeNil() -- asking opens nothing
+		MapService.useFolder(nil)
+		expect(MapVoteService.canOpen()).toBe(false)
+	end)
+
+	it("opens a vote between both maps, with names and icons for the screen", function()
 		expect(MapVoteService.open(ENDS)).toBe(true)
 		local open = MapVoteService.openPayload()
 		assert(open, "expected an open vote")
@@ -91,6 +98,7 @@ describe("MapVoteService", function()
 		expect((MapVoteService.lastResult() :: any).byVote).toBe(false)
 
 		local now = MapService.current() :: string
+		MapVoteService.canOpen() -- asked at the match's end, before the vote opens: the pick stays the same
 		MapVoteService.open(ENDS)
 		MapVoteService.loadNext()
 		expect(MapService.current()).toBe(other(now))
