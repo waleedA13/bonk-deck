@@ -7,6 +7,7 @@ local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local describe, it, expect = JestGlobals.describe, JestGlobals.it, JestGlobals.expect
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local HazardFxModel = require(StarterPlayer.StarterPlayerScripts.Client.vfx.HazardFxModel)
 local KitchenFxModel = require(StarterPlayer.StarterPlayerScripts.Client.vfx.KitchenFxModel)
 
 local LENGTH, WIDTH = 29, 18 -- the real cold zone (HANDOFF section 6)
@@ -101,6 +102,8 @@ describe("KitchenFxModel.shard", function()
 			expect(before).toBe(0)
 			local _, held = KitchenFxModel.shard(i, 12, LENGTH, WIDTH, HOLD - 0.01, HOLD)
 			expect(held).toBeGreaterThan(1.2)
+			local _, sinking = KitchenFxModel.shard(i, 12, LENGTH, WIDTH, HOLD + 0.1, HOLD)
+			expect(sinking).toBeLessThan(held * 0.6) -- fast at first: free is something you see at once
 			local _, after = KitchenFxModel.shard(i, 12, LENGTH, WIDTH, HOLD + KitchenFxModel.MELT_SECONDS, HOLD)
 			expect(after).toBe(0)
 		end
@@ -143,6 +146,72 @@ describe("KitchenFxModel.cloud", function()
 			expect(math.abs(late.X) + big * KitchenFxModel.BANK / 2).toBeLessThan(WIDTH / 2 + 0.01)
 			expect(early.X).toBeCloseTo(late.X, 1)
 		end
+	end)
+end)
+
+describe("KitchenFxModel.hoop", function()
+	local OVER, RISE, AIR = Vector3.new(-10, 0, 34), 14, 0.76
+
+	it("leaves the tray flat, then flies along the throw and leans into it", function()
+		for i = 1, HazardFxModel.HOOPS do
+			local start = (i - 1) * HazardFxModel.HOOP_GAP
+			local first = KitchenFxModel.hoop(i, OVER, RISE, AIR, start)
+			expect(first.Position.Magnitude).toBeLessThan(0.1)
+			expect(first.UpVector.Y).toBeGreaterThan(0.99)
+			local late = KitchenFxModel.hoop(i, OVER, RISE, AIR, start + 0.2)
+			local flat = Vector3.new(late.X, 0, late.Z)
+			expect(flat.Unit:Dot(OVER.Unit)).toBeCloseTo(1, 3) -- over the line from the tray to the landing spot
+			-- On the way a body flies: up to the rise halfway, and down again.
+			local share = flat.Magnitude / OVER.Magnitude
+			expect(late.Y).toBeCloseTo(RISE * 4 * share * (1 - share), 2)
+			expect(late.UpVector:Dot(OVER.Unit)).toBeGreaterThan(0.2) -- its open side faces the way
+		end
+	end)
+
+	it("spreads them evenly along the way up, the first one highest, and thins them out from the tray", function()
+		local heights, last = {}, {}
+		for i = 1, HazardFxModel.HOOPS do
+			heights[i] = KitchenFxModel.hoop(i, OVER, RISE, AIR, 0.28).Y
+			for step = 0, 60 do
+				local _, _, tall = KitchenFxModel.hoop(i, OVER, RISE, AIR, step * 0.01)
+				if tall > 0.05 then
+					last[i] = step
+				end
+			end
+		end
+		expect(heights[1]).toBeGreaterThan(heights[2] + 2)
+		expect(heights[2]).toBeGreaterThan(heights[3] + 2)
+		expect(heights[1]).toBeLessThan(RISE + 0.01)
+		expect(last[1]).toBeGreaterThan(last[3] - 1)
+		expect(last[1]).toBeLessThan(50)
+	end)
+end)
+
+describe("KitchenFxModel.ring", function()
+	it("rolls one closed ring of cloud out from under a throw, never loose balls", function()
+		for _, touch in { true, false } do
+			local n = KitchenFxModel.counts(touch).Clouds
+			for _, since in { 0.1, 0.2, 0.3 } do
+				for i = 1, n do
+					local here, size = KitchenFxModel.ring(i, n, 4, since)
+					local there, other = KitchenFxModel.ring(i % n + 1, n, 4, since)
+					expect((here.Position - there.Position).Magnitude).toBeLessThan((size.X + other.X) / 2 * 0.95)
+					expect(here.Y - size.Y / 2).toBeLessThan(0.3) -- on the floor
+				end
+			end
+		end
+	end)
+
+	it("starts inside the pad, passes its edge a little and is gone in time", function()
+		local early = KitchenFxModel.ring(1, 7, 4, 0.05)
+		local late, size = KitchenFxModel.ring(1, 7, 4, 0.35)
+		expect(early.Position.Magnitude).toBeLessThan(3)
+		expect(late.Position.Magnitude).toBeGreaterThan(3.4)
+		expect(late.Position.Magnitude + size.Z / 2).toBeLessThan(6)
+		local _, before = KitchenFxModel.ring(1, 7, 4, 0)
+		local _, after = KitchenFxModel.ring(1, 7, 4, HazardFxModel.PUFF_SECONDS + 0.05)
+		expect(before).toEqual(Vector3.zero)
+		expect(after).toEqual(Vector3.zero)
 	end)
 end)
 
@@ -212,6 +281,7 @@ describe("KitchenFxModel.counts", function()
 		local ice = 6 * KitchenFxModel.FEET_PARTS -- everyone in the match frozen at once
 		expect(phone.Shards * 2 + ice).toBeLessThan(31)
 		expect(phone.Clouds * 2).toBeLessThan(31)
-		expect(phone.Crumbs * 2 + KitchenFxModel.TOAST_PARTS).toBeLessThan(31)
+		expect(phone.Clouds * 2 + phone.Chunks + KitchenFxModel.TOAST_PARTS).toBeLessThan(31)
+		expect(phone.Shards * 2 + 2 * phone.Splinters).toBeLessThan(31) -- two of them break free
 	end)
 end)

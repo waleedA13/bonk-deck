@@ -1,12 +1,13 @@
 --!strict
 -- The Kitchen pieces' warnings and effects (#102). Draws only: every time and shape is the server's, nothing is sent.
 --   `Tray`         -> the toaster's tray pulses while it works, is dim while it waits and dark when it is off
---   `PopsAt`       -> someone stands on the tray: the rods heat up and a square closes on its middle by the pop
---   ToasterFired   -> the tray flashes, hoops shoot up as high as the throw goes and a slice of toast jumps out of the
---                     slot; a ring closes on the spot where the player comes down
---   FridgeBlast    -> frost creeps out of the fridge behind a row of cold clouds and reaches the edge at the blast, then
---                     ice stands in the whole zone for as long as feet are frozen
---   `FrozenUntil`  -> a block of ice round that character's feet until the server lets go; yours frosts your screen too
+--   `PopsAt`       -> someone stands on the tray: the rods heat up, a square closes on its middle by the pop and a band
+--                     rises round it; if it is you, a frame closes in on your screen too
+--   ToasterFired   -> the tray flashes, hoops fly the way of the throw and a slice of toast jumps out of the slot; a ring
+--                     closes on the spot where the player comes down
+--   FridgeBlast    -> frost creeps out of the fridge behind a bank of cold clouds and reaches the edge at the blast, then
+--                     ice stands round the zone for as long as feet are frozen
+--   `FrozenUntil`  -> a block of ice round that character's feet until the server lets go; yours puts ice in the corners of your screen too
 -- The spinning plate gets nothing: it never stops, so its own arrows say it all.
 -- Blue throws, ice blue freezes, nothing here hurts. HazardFx draws the shapes and plays the acts.
 -- The art is found by its mesh names, anywhere on the map (HANDOFF §6), and may come later or be missing.
@@ -25,13 +26,13 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Types = require(ReplicatedStorage.Shared.Types)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local Fighters = require(script.Parent.Parent.Fighters)
-local FrostEdge = require(script.Parent.FrostEdge)
 local HazardFx = require(script.Parent.HazardFx)
 local HazardFxModel = require(script.Parent.HazardFxModel)
 local KitchenFxModel = require(script.Parent.KitchenFxModel)
+local ScreenEdge = require(script.Parent.ScreenEdge)
 
-local bar, clearFloor, flat, lump, solid =
-	HazardFx.bar, HazardFx.clearFloor, HazardFx.flat, HazardFx.lump, HazardFx.solid
+local bar, chunk, clearFloor, flat, lump, solid =
+	HazardFx.bar, HazardFx.chunk, HazardFx.clearFloor, HazardFx.flat, HazardFx.lump, HazardFx.solid
 local progress = HazardFxModel.progress
 
 local KitchenFx = {}
@@ -49,6 +50,7 @@ KitchenFx.ART = table.freeze({
 })
 KitchenFx.THROW = UiStyle.World.SkyTable
 KitchenFx.ICE = Color3.fromRGB(150, 218, 250)
+KitchenFx.DEEP = Color3.fromRGB(104, 188, 240) -- the ice on feet and its splinters, which stand on the paler floor
 KitchenFx.HOT = Color3.fromRGB(228, 156, 92) -- the rods at the pop: Neon shows far brighter than it is stored
 KitchenFx.LIT = Color3.fromRGB(176, 200, 220) -- the fridge's lamp at the blast
 KitchenFx.CRUST = Color3.fromRGB(178, 112, 62)
@@ -87,6 +89,22 @@ local function nothing() end
 
 local function isMe(id: number): boolean
 	return RunService:IsClient() and id == Players.LocalPlayer.UserId
+end
+
+-- Where your own screen's edges are drawn. A field, like the next one, so the spec can look at it.
+function KitchenFx.screen(): Instance?
+	return if RunService:IsClient() then Players.LocalPlayer:FindFirstChildOfClass("PlayerGui") else nil
+end
+
+-- Whether it is you who stands on this tray.
+function KitchenFx.onTray(plate: CFrame): boolean
+	local character = if RunService:IsClient() then Players.LocalPlayer.Character else nil
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not root or not root:IsA("BasePart") then
+		return false
+	end
+	local from = plate:PointToObjectSpace(root.Position)
+	return math.max(math.abs(from.X), math.abs(from.Z)) <= TRAY / 2 and from.Y > 0 and from.Y < TRAY
 end
 
 local function attachment(instance: Instance, name: string): Attachment?
@@ -265,9 +283,15 @@ function KitchenFx.onStand(instance: Instance, popsAt: any, now: number)
 			square(rig, "Rim", 1, INK, true, half, HazardFx.RIM)
 			square(rig, "Line", 2, WHITE, true, left, HazardFx.LINE)
 			HazardFx.wall(rig, "Hoop", 0.1 + KitchenFxModel.CHARGE * k, half, 0.2, 0.7, KitchenFx.THROW, WHITE)
+			ScreenEdge.charge(
+				KitchenFx.screen(),
+				if k < 1 and KitchenFx.onTray(plate.WorldCFrame) then k else 0,
+				KitchenFx.THROW
+			)
 		end,
 		burst = nothing,
 		finish = function()
+			ScreenEdge.charge(nil, 0, KitchenFx.THROW)
 			if piece and pieces[instance] == piece then -- else the toaster is gone, and its art has its colours back
 				paint(piece)
 			end
@@ -318,6 +342,14 @@ local function slotOf(toaster: BasePart, tray: Vector3): CFrame
 	return CFrame.lookAlong(top + front * deep / 2 * KitchenFx.SLOT, front, box.UpVector)
 end
 
+-- The ring of cloud that rolls out from under someone who is thrown, or lands.
+local function ring(rig: HazardFx.Rig, floor: CFrame, clouds: number, radius: number, since: number)
+	for i = 1, clouds do
+		local place, size = KitchenFxModel.ring(i, clouds, radius, since)
+		lump(rig, i, if i % 3 == 0 then KitchenFx.THROW:Lerp(WHITE, 0.35) else WHITE, floor * place, size)
+	end
+end
+
 local function throw(instance: Instance, payload: Types.ToasterFiredPayload, now: number)
 	local plate = attachment(instance, "Plate")
 	if not plate then
@@ -330,9 +362,8 @@ local function throw(instance: Instance, payload: Types.ToasterFiredPayload, now
 	local at = if late then payload.firedAt else math.max(payload.firedAt, now)
 	local rises = not late and set.flies(tray.Position, isMe(payload.combatantId))
 	local slot = if rises and instance:IsA("BasePart") then slotOf(instance, tray.Position) else nil
-	local bits = if rises then KitchenFxModel.counts(HazardFx.touch()).Crumbs else 0
-	local clouds = bits // 2
-	local crumbs = bits - clouds
+	local counts = KitchenFxModel.counts(HazardFx.touch())
+	local over, air = tray:PointToObjectSpace(payload.target), payload.landsAt - payload.firedAt
 	set.begin({
 		id = id,
 		at = at,
@@ -348,25 +379,18 @@ local function throw(instance: Instance, payload: Types.ToasterFiredPayload, now
 				square(rig, "Rim", 1, INK, true, TRAY / 2, HazardFx.RIM)
 			end
 			for i = 1, if rises then HazardFxModel.HOOPS else 0 do
-				local up, share, tall = HazardFxModel.hoop(i, Config.Toaster.Rise, since)
+				local where, share, tall = KitchenFxModel.hoop(i, over, Config.Toaster.Rise, air, since)
 				local color = if flash then WHITE else HazardFx.tint(i, KitchenFx.THROW)
-				HazardFx.wall(rig, `Hoop{i}`, up, TRAY / 2 * share, 0.2, tall, color, INK)
+				HazardFx.wall(rig, `Hoop{i}`, 0, TRAY / 2 * share, 0.2, tall, color, INK, where)
 			end
-			for i = 1, clouds do
-				local offset, size = HazardFxModel.puff(i, clouds, TRAY / 2, since)
-				local color = if i % 2 == 0 then WHITE else KitchenFx.THROW:Lerp(WHITE, 0.5)
-				lump(rig, i, color, tray + offset, Vector3.new(1.15, 0.85, 1.15) * size)
+			if rises then
+				ring(rig, tray, counts.Clouds, TRAY / 2, since)
 			end
-			for i = 1, crumbs do
-				local offset, size = HazardFxModel.drop(i, crumbs, TRAY, progress(at, at + 0.55, t))
+			for i = 1, if rises then counts.Chunks else 0 do
+				local offset, size = HazardFxModel.drop(i, counts.Chunks, TRAY, progress(at, at + 0.55, t))
 				local color = if i % 2 == 0 then KitchenFx.CRUMB else KitchenFx.CRUST
-				lump(
-					rig,
-					clouds + i,
-					color,
-					tray * CFrame.Angles(i, 2 * i, 0) + offset,
-					Vector3.new(0.8, 0.55, 0.65) * size
-				)
+				local turned = CFrame.Angles(i + 7 * since, 2 * i + 4 * since, 0)
+				chunk(rig, `Chunk{i}`, color, tray * CFrame.new(offset) * turned, Vector3.new(1.5, 1.1, 0.7) * size)
 			end
 			if slot then
 				local up, turned = KitchenFxModel.toast(since)
@@ -428,11 +452,7 @@ local function landing(payload: Types.ToasterFiredPayload, now: number)
 					clouds = KitchenFxModel.counts(HazardFx.touch()).Clouds
 				end
 			end
-			for i = 1, clouds do
-				local offset, size = HazardFxModel.puff(i, clouds, radius * 0.8, t - (down or t))
-				local color = if i % 2 == 0 then WHITE else KitchenFx.THROW:Lerp(WHITE, 0.5)
-				lump(rig, i, color, CFrame.new(spot + offset), Vector3.new(1.05, 0.75, 1.05) * size)
-			end
+			ring(rig, CFrame.new(spot), clouds, radius * 0.9, t - (down or t))
 		end,
 		burst = nothing,
 		finish = nothing,
@@ -477,29 +497,17 @@ local function drawIce(id: number, ice: Ice, root: BasePart, now: number)
 	local rig = set.rigOf(`Ice{id}`, CFrame.new(feet))
 	local thawed = ice.thawed
 	local grown = 0.6 + 0.4 * math.clamp((now - ice.since) / 0.08, 0, 1)
-	local size = if thawed then Vector3.zero else Vector3.new(3.3, 1.7, 2.7) * grown
+	local size = if thawed then Vector3.zero else Vector3.new(3.4, 2.1, 2.8) * grown
 	local _, yaw = root.CFrame:ToOrientation()
 	local place = CFrame.new(feet + Vector3.yAxis * size.Y / 2) * CFrame.Angles(0, yaw, 0)
-	solid(rig, "Lump1", "Block", KitchenFx.ICE, place, size, 0.25) -- the feet show in it
-	local block = rig.lumps.Lump1
-	local edge = block:FindFirstChild("Edge") :: SelectionBox?
-	if not edge then
-		local created = Instance.new("SelectionBox")
-		created.Name = "Edge"
-		created.Adornee = block
-		created.Color3 = INK
-		created.LineThickness = 0.06
-		created.Parent = block
-		edge = created
-	end
-	(edge :: SelectionBox).Visible = not thawed
+	chunk(rig, "Lump1", KitchenFx.DEEP, place, size, 0.2) -- the feet show in it
 	if thawed and not KitchenFx.still() then
 		local n = KitchenFxModel.counts(HazardFx.touch()).Splinters
 		for i = 1, n do
 			local offset, wide = KitchenFxModel.splinter(i, n, now - thawed)
-			local color = if i % 2 == 0 then WHITE else KitchenFx.ICE
+			local color = if i % 3 == 0 then WHITE else KitchenFx.DEEP
 			local turned = CFrame.Angles(i + 9 * (now - thawed), 2 * i, 0)
-			solid(rig, `Lump{i + 1}`, "Block", color, turned + feet + offset, Vector3.new(1, 0.7, 0.5) * wide)
+			chunk(rig, `Lump{i + 1}`, color, turned + feet + offset, Vector3.new(1.7, 1.2, 0.9) * wide)
 		end
 	end
 end
@@ -508,7 +516,7 @@ local function clearIce(id: number)
 	ices[id] = nil
 	set.forget(`Ice{id}`) -- bots get new ids all the time
 	if isMe(id) then
-		FrostEdge.clear()
+		ScreenEdge.frost(nil, 0)
 	end
 end
 
@@ -537,10 +545,7 @@ local function drawFrozen(now: number)
 		end
 		drawIce(id, ice, root, now)
 		if isMe(id) then
-			FrostEdge.show(
-				Players.LocalPlayer:FindFirstChildOfClass("PlayerGui"),
-				KitchenFxModel.edge(now - ice.since, thawed)
-			)
+			ScreenEdge.frost(KitchenFx.screen(), KitchenFxModel.edge(now - ice.since, thawed))
 		end
 	end
 end
@@ -582,13 +587,21 @@ function KitchenFx.onFridge(payload: Types.FridgeBlastPayload, now: number)
 			for i = 1, if melted < 1 then strips else 0 do
 				local aside = (i - 0.5) * strip - width / 2
 				local far = length * KitchenFxModel.frost(i, k)
-				local color = if flash
-					then WHITE
-					elseif since < 0 then KitchenFx.ICE
-					else KitchenFx.ICE:Lerp(WHITE, 0.45)
+				local color = if flash then WHITE elseif since < 0 then KitchenFx.ICE else KitchenFx.ICE:Lerp(WHITE, 0.2)
 				bar(rig, `Frost{i}`, 1, color, false, strip + 0.04, 0, length * melted, far, aside)
 				if since < 0 then
-					bar(rig, `Line{i}`, 3, WHITE, true, strip + 0.04, 0, math.max(far - HazardFx.LINE, 0), far, aside)
+					bar(
+						rig,
+						`Line{i}`,
+						3,
+						WHITE,
+						true,
+						strip + 0.04,
+						0,
+						math.max(far - 1.5 * HazardFx.LINE, 0),
+						far,
+						aside
+					)
 				end
 			end
 			if since < HazardFxModel.FLASH_SECONDS then
@@ -608,7 +621,7 @@ function KitchenFx.onFridge(payload: Types.FridgeBlastPayload, now: number)
 					i,
 					color,
 					zone * CFrame.new(place),
-					Vector3.new(KitchenFxModel.BANK, 0.85, 1) * if since < 0 then size else 0
+					Vector3.new(KitchenFxModel.BANK, 1.05, 1) * if since < 0 then size else 0
 				)
 			end
 			for i = 1, shards do
@@ -678,7 +691,7 @@ function KitchenFx.stop()
 	table.clear(stands)
 	table.clear(ices)
 	lastBreak = -math.huge
-	FrostEdge.clear()
+	ScreenEdge.clear()
 end
 
 return KitchenFx

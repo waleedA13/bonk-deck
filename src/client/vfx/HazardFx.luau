@@ -137,7 +137,8 @@ function HazardFx.wall(
 	width: number,
 	height: number,
 	color: Color3,
-	cap: Color3
+	cap: Color3,
+	base: CFrame? -- where it stands on the rig, turned with it; its floor if nil
 )
 	if height < 0.05 then
 		return
@@ -148,7 +149,7 @@ function HazardFx.wall(
 		s.Height = tall
 		s.Radius = radius + lip
 		s.InnerRadius = math.max(radius - width - lip, 0)
-		s.CFrame = CFrame.new(0, up + from + tall / 2, 0) * CFrame.Angles(math.pi / 2, 0, 0)
+		s.CFrame = (base or CFrame.identity) * CFrame.new(0, up + from + tall / 2, 0) * CFrame.Angles(math.pi / 2, 0, 0)
 	end
 	part(name, color, edge / 2, height - edge, 0)
 	part(`{name}Cap`, cap, height - edge, edge, edge / 2)
@@ -197,6 +198,23 @@ function HazardFx.solid(
 	end
 	part.Transparency = clear or 0
 	part.Color, part.Size, part.CFrame = color, size, cframe
+end
+
+-- A solid block of a rig (ice, a bit of toast) with ink lines along its edges, which are no parts. A size near 0 hides both.
+function HazardFx.chunk(rig: Rig, name: string, color: Color3, cframe: CFrame, size: Vector3, clear: number?)
+	HazardFx.solid(rig, name, "Block", color, cframe, size, clear)
+	local block = rig.lumps[name]
+	local lines = block:FindFirstChild("Lines") :: SelectionBox?
+	if not lines then
+		local created = Instance.new("SelectionBox")
+		created.Name = "Lines"
+		created.Adornee = block
+		created.Color3 = INK
+		created.LineThickness = 0.07
+		created.Parent = block
+		lines = created
+	end
+	(lines :: SelectionBox).Visible = block.Transparency < 1
 end
 
 -- Solid lump `i` of a rig (cloud, water, foam) with its ink edge, the dark egg behind it. A size near 0 hides both.
@@ -283,6 +301,10 @@ function HazardFx.new(folderName: string, still: () -> boolean)
 			HazardFx.clearFloor(rig)
 			for _, part in rig.lumps do
 				part.Transparency = 1
+				local lines = part:FindFirstChild("Lines")
+				if lines and lines:IsA("SelectionBox") then
+					lines.Visible = false
+				end
 			end
 		end
 	end

@@ -27,6 +27,7 @@ local cameraBefore: CFrame
 local heard: { string } = {} -- the sounds asked for
 local silenced: { string } = {} -- the sounds cut short
 local play, cut, still = Sfx.play, Sfx.cut, KitchenFx.still
+local onTray, ownScreen = KitchenFx.onTray, KitchenFx.screen
 
 local function part(name: string, size: Vector3, position: Vector3, parent: Instance): Part
 	local p = Instance.new("Part")
@@ -200,6 +201,7 @@ end)
 afterEach(function()
 	KitchenFx.stop()
 	Sfx.play, Sfx.cut, KitchenFx.still = play, cut, still
+	KitchenFx.onTray, KitchenFx.screen = onTray, ownScreen
 	table.clear(heard)
 	table.clear(silenced);
 	(Workspace.CurrentCamera :: Camera).CFrame = cameraBefore
@@ -321,6 +323,25 @@ describe("KitchenFx toaster, standing on it", function()
 		expect(visible("Toaster", "Hoop")).toBe(false)
 	end)
 
+	it("closes a frame in on the screen of the player on the tray, and on nobody else's", function()
+		local screen = Instance.new("Folder")
+		table.insert(made, screen)
+		KitchenFx.screen = function(): Instance?
+			return screen
+		end
+		local box = toaster()
+		KitchenFx.onStand(box, 100, 100 - STAND)
+		KitchenFx.step(99.8)
+		expect(screen:FindFirstChild("BonkThrowEdge")).toBe(nil)
+		KitchenFx.onTray = function()
+			return true
+		end
+		KitchenFx.step(99.9)
+		expect(screen:FindFirstChild("BonkThrowEdge")).never.toBe(nil)
+		KitchenFx.onStand(box, 0, 99.95) -- stepped off
+		expect(screen:FindFirstChild("BonkThrowEdge")).toBe(nil)
+	end)
+
 	it("closes a square on the middle of the tray by the pop", function()
 		local box = toaster()
 		KitchenFx.onStand(box, 100, 100 - STAND)
@@ -368,7 +389,7 @@ describe("KitchenFx toaster, standing on it", function()
 end)
 
 describe("KitchenFx toaster, the throw", function()
-	it("flashes the tray, then shoots hoops as high as the throw goes", function()
+	it("flashes the tray, then sends hoops the way the player goes", function()
 		toaster()
 		fired(100)
 		KitchenFx.step(100.02)
@@ -379,8 +400,11 @@ describe("KitchenFx toaster, the throw", function()
 		expect(visible("Toaster", "Flash")).toBe(false)
 		local hoop = shapes("Toaster").Hoop1
 		expect(hoop.Visible).toBe(true)
-		expect(hoop.CFrame.Y).toBeGreaterThan(Config.Toaster.Rise * 0.9)
+		expect(hoop.CFrame.Y).toBeGreaterThan(Config.Toaster.Rise * 0.8)
 		expect(hoop.CFrame.Y).toBeLessThan(Config.Toaster.Rise + 1)
+		local anchor = rig("Toaster") :: Part
+		local out = (anchor.CFrame * hoop.CFrame).Position - AT
+		expect(Vector3.new(out.X, 0, out.Z).Unit:Dot((SPOT - AT).Unit)).toBeGreaterThan(0.98)
 	end)
 
 	it("pops a slice of toast out of the slot over the tray, and clears up after itself", function()
@@ -416,13 +440,24 @@ describe("KitchenFx toaster, the throw", function()
 		expect(heard).toEqual({ "ToasterPop" })
 	end)
 
-	it("throws crumbs off the tray, each with an ink edge", function()
+	it("throws bits of toast off the tray and rolls a ring of cloud out, each with an ink edge", function()
 		toaster()
 		fired(100)
 		KitchenFx.step(100.01)
 		KitchenFx.step(100.15)
 		expect(#solids("Toaster", "Lump")).toBeGreaterThan(5)
 		expect(#solids("Toaster", "Edge")).toBe(#solids("Toaster", "Lump"))
+		local bits = solids("Toaster", "Chunk")
+		expect(#bits).toBeGreaterThan(3)
+		for _, bit in bits do
+			expect((bit:FindFirstChildOfClass("SelectionBox") :: SelectionBox).Visible).toBe(true)
+		end
+		KitchenFx.step(100.8)
+		for _, d in (rig("Toaster") :: Instance):GetDescendants() do
+			if d:IsA("SelectionBox") then
+				expect(d.Visible).toBe(false) -- no lines left round nothing
+			end
+		end
 	end)
 
 	it("pops with its sound, and takes over from the stand's warning", function()

@@ -21,11 +21,12 @@ KitchenFxModel.BANK = 1.9 -- times as wide as high: the clouds on the frost's fr
 KitchenFxModel.CHARGE = 1.7 -- studs the hoop round the tray rises before the pop, under the eyes of who stands in it
 
 export type Tray = "Ready" | "Wait" | "Off"
-export type Counts = { Shards: number, Clouds: number, Crumbs: number, Splinters: number }
+export type Counts = { Shards: number, Clouds: number, Chunks: number, Splinters: number }
 
-local PHONE: Counts = table.freeze({ Shards = 12, Clouds = 6, Crumbs = 10, Splinters = 3 })
-local FULL: Counts = table.freeze({ Shards = 16, Clouds = 9, Crumbs = 16, Splinters = 5 })
+local PHONE: Counts = table.freeze({ Shards = 12, Clouds = 7, Chunks = 5, Splinters = 3 })
+local FULL: Counts = table.freeze({ Shards = 16, Clouds = 10, Chunks = 9, Splinters = 6 })
 local RAGGED = 0.1 -- how far the frost's front reaches back and forth, as a share of the zone
+local HOOP_STEP = 0.105 -- seconds of the flight between two hoops of the throw
 local EVEN = 0.05 -- seconds the far shards come after the near ones
 
 -- The toaster's `Tray` attribute; it is missing until the map's first round.
@@ -79,11 +80,12 @@ function KitchenFxModel.shard(
 	z = math.clamp(z, inset - length, -inset)
 	local k = math.clamp((since + EVEN * z / length) / 0.09, 0, 1) -- from the fridge out
 	local up = if k > 0 then 1 + 2.7 * (k - 1) ^ 3 + 1.7 * (k - 1) ^ 2 else 0 -- goes past 1 and comes back
-	local tall = (1.8 + 1.4 * vary(i, 2)) * up * (1 - KitchenFxModel.melted(since, hold))
+	local sunk = ease((since - hold) / KitchenFxModel.MELT_SECONDS) -- fast at first: free is something you see at once
+	local tall = (1.8 + 1.4 * vary(i, 2)) * up * (1 - sunk)
 	return CFrame.lookAlong(Vector3.new(x, 0, z), out), tall, wide
 end
 
--- How far the blast's ice has gone from the floor, `since` seconds after it: 0 whole, 1 none. Slow, then fast.
+-- How far the blast's frost has gone from the floor, `since` seconds after it: 0 whole, 1 none. Slow, then fast.
 function KitchenFxModel.melted(since: number, hold: number): number
 	return math.clamp((since - hold) / KitchenFxModel.MELT_SECONDS, 0, 1) ^ 2
 end
@@ -91,10 +93,51 @@ end
 -- Cloud `i` of `n` that rolls along the frost's front, `front` studs from the fridge, at `k` of the warning: its middle and
 -- its size. They swell on the way, so the front grows for players who see the floor edge-on.
 function KitchenFxModel.cloud(i: number, n: number, width: number, k: number, front: number): (Vector3, number)
-	local size = (0.9 + 1.1 * k) * (0.75 + 0.4 * vary(i, 2))
-	local across = ((i - 0.5) / n - 0.5) * (width - 4.6)
+	local size = (1 + 1.2 * k) * (0.75 + 0.4 * vary(i, 2))
+	local across = ((i - 0.5) / n - 0.5) * (width - 5)
 	local high = size * (0.34 + 0.12 * math.sin(k * 30 + i * 2.4))
 	return Vector3.new(across, high, -math.max(front - 0.45 * size - 0.8 * vary(i, 1), 0.5 * size)), size
+end
+
+-- Hoop `i` of the toaster's throw: where it is over the tray and how it is turned, its radius as a share of the tray's and
+-- its height (0: not there). They leave the tray one after another and stop along the way of the throw, `over` studs from
+-- the tray to the landing spot, up to `rise` and `air` seconds long, so they show where the player goes.
+function KitchenFxModel.hoop(
+	i: number,
+	over: Vector3,
+	rise: number,
+	air: number,
+	since: number
+): (CFrame, number, number)
+	local after = since - (i - 1) * HazardFxModel.HOOP_GAP
+	local later = HazardFxModel.HOOPS - i -- 0 for the last one, which stops nearest to the tray and goes first
+	local gone = after / (HazardFxModel.HOOP_SECONDS + 0.06 * later)
+	if after < 0 or gone >= 1 then
+		return CFrame.identity, 1, 0
+	end
+	local k = ease(after / HazardFxModel.HOOP_SECONDS)
+	local share = k * (later + 1) * HOOP_STEP / air -- of the way
+	local flat = Vector3.new(over.X, 0, over.Z)
+	local at = flat * share + Vector3.yAxis * rise * 4 * share * (1 - share)
+	local way = flat + Vector3.yAxis * rise * 4 * (1 - 2 * share)
+	local up = (Vector3.yAxis * (1 - k) + way.Unit * k).Unit
+	local right = flat:Cross(up)
+	local turned = if right.Magnitude > 0.1 then CFrame.fromMatrix(at, right.Unit, up) else CFrame.new(at)
+	return turned, 1 - 0.4 * k, 1.1 * (1 - gone ^ 2)
+end
+
+-- Cloud `i` of `n` of the ring that rolls out from under a throw or a landing: its middle and turn, and its size (zero: not
+-- there). Each is wider than its share of the ring, so they close into one lumpy ring and never read as loose balls.
+function KitchenFxModel.ring(i: number, n: number, radius: number, since: number): (CFrame, Vector3)
+	local k = (since - 0.02) / HazardFxModel.PUFF_SECONDS
+	if k <= 0 or k >= 1 then
+		return CFrame.identity, Vector3.zero
+	end
+	local out = radius * (0.55 + 0.6 * ease(k)) * (0.95 + 0.1 * vary(i, 1))
+	local wide = 2 * math.pi * out / n * (1.3 + 0.3 * vary(i, 3))
+	local tall = (1.5 + 1.1 * vary(i, 2)) * math.min(1, 0.3 + 4 * k) * (1 - k ^ 3)
+	local place = CFrame.Angles(0, i / n * 2 * math.pi, 0) * CFrame.new(0, 0.35 * tall, -out)
+	return place, Vector3.new(wide, tall, 1.25 * tall)
 end
 
 -- The slice of toast `since` seconds after the pop: studs up from where it hides in the slot, and how far it has turned
