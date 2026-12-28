@@ -303,8 +303,9 @@ local function prepare()
 	end
 	local images = CombatFx.Images
 	local jelly = LauncherFx.Images
+	local card = CardGunFx.Images
 	local sprites = { images.Burst, images.Spark, images.HeadStar, images.Popcorn, jelly.Spark, jelly.Flash }
-	for _, picture in CardGunFx.Images do
+	for _, picture in { card.puff, card.crumb, card.spark } do
 		table.insert(sprites, picture)
 	end
 	stopWarm = VfxWarm.start(playerGui, { HitFeedback.BADGE_IMAGE }, sprites, FxController.shapes())
