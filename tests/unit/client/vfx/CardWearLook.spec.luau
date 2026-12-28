@@ -580,22 +580,22 @@ describe("CardWearLook", function()
 
 	it("Bubble Wrap Armor: counts its bubbles from the shield the server sends, and fills up again", function()
 		local look: any = { from = 0, did = -math.huge, run = 0, own = true }
-		CardWearLook.shield(look, 0, 1) -- played between rounds: no shield yet, so nothing has popped
+		expect(CardWearLook.shield(look, 0, 1)).toBe(false) -- played between rounds: no shield yet, so nothing has popped
 		expect(look.left).toBe(6)
 		CardWearLook.shield(look, 30, 2)
 		expect(look.left).toBe(6)
 		expect(look.did).toBe(-math.huge)
-		CardWearLook.shield(look, 15, 3)
+		expect(CardWearLook.shield(look, 15, 3)).toBe(true) -- which is when you hear one pop
 		expect(look.left).toBe(3)
 		expect(look.by).toBe(3)
 		expect(look.did).toBe(3)
 		CardWearLook.shield(look, 1, 4)
 		expect(look.left).toBe(1) -- a scratch of shield is still a bubble
-		CardWearLook.shield(look, 1, 5)
+		expect(CardWearLook.shield(look, 1, 5)).toBe(false)
 		expect(look.did).toBe(4)
 		CardWearLook.shield(look, 0, 6)
 		expect(look.left).toBe(0)
-		CardWearLook.shield(look, 30, 7) -- the next round
+		expect(CardWearLook.shield(look, 30, 7)).toBe(false) -- the next round
 		expect(look.left).toBe(6)
 		expect(look.did).toBe(6)
 	end)
