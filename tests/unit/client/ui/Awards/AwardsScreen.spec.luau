@@ -795,10 +795,20 @@ describe("AwardsScreen", function()
 				local left, right, top, bottom = box("Streak")
 				expect(left).toBeGreaterThanOrEqual(0)
 				expect(right).toBeLessThanOrEqual((box("Next")) + 1)
-				for _, name in { "Xp", "BrainCells", "Brain" } do
-					local _, _, high, low = box(name)
+				local line = find(strip, "Streak")
+				for _, name in { "Xp", "Brain", "BrainCells", "ToGo" } do
+					local from, to, high, low = box(name)
 					expect(high).toBeGreaterThanOrEqual(-1)
-					expect(low).toBeLessThanOrEqual(top + 3) -- the badge's points may reach between the numbers
+					for _, under in { "StreakWords", "StreakBadge" } do -- each piece, not the line's box: it has empty corners
+						local piece = find(line, under)
+						local at, by = piece.Position, piece.Size -- placed by its middle
+						if math.abs(left + at.X.Offset - (from + to) / 2) < (by.X.Offset + to - from) / 2 then
+							local above = if under == "StreakBadge"
+								then top + 1 -- the points of its burst
+								else top + at.Y.Offset - 0.75 * piece.TextSize / 2
+							expect(low).toBeLessThanOrEqual(above)
+						end
+					end
 				end
 				for _, name in { "Level", "XpBar", "NextLevel" } do
 					local _, _, high, low = box(name)

@@ -118,7 +118,7 @@ AwardsScreen.Parts = {
 	Pill = "rbxassetid://118587343046891",
 	Star = "rbxassetid://138113935826058",
 	Brain = "rbxassetid://115828882840829",
-	Bar = "",
+	Bar = "rbxassetid://115159368151136", -- the pack, the same in grey, PLAY AGAIN's sign and its tick
 }
 
 type Step = (t: number, out: number) -> () -- puts one piece where it belongs `t` seconds in, `out` into the way out
