@@ -21,13 +21,16 @@ describe("MenuModel.MODES", function()
 		expect(first.detail).toBe(`{Config.Match.MaxPlayers} PLAYERS · FIRST TO {Config.Match.WinsNeeded}`)
 	end)
 
-	it("gives every mode a unique id, a name and a world palette colour", function()
+	it("gives every mode a unique id, a name and a menu colour, and only real pictures", function()
 		local seen = {}
 		for _, mode in MenuModel.MODES do
 			expect(seen[mode.id]).toBeNil()
 			seen[mode.id] = true
 			expect(#mode.name > 0).toBe(true)
-			expect((UiStyle.World :: any)[mode.color]).never.toBeNil()
+			expect(UiStyle.Menu.Paint[mode.color]).never.toBeNil()
+			if mode.picture then -- a placeholder id would draw an empty card; none draws the mode's icon
+				expect(string.match(mode.picture, "^rbxassetid://[1-9]%d+$")).never.toBeNil()
+			end
 		end
 	end)
 end)
@@ -73,30 +76,73 @@ describe("MenuModel.layout", function()
 		expect(layout.settings.Y * scale >= UiStyle.MinTouch).toBe(true)
 		expect(layout.back.size.X * scale >= UiStyle.MinTouch).toBe(true)
 		expect(layout.back.size.Y * scale >= UiStyle.MinTouch).toBe(true)
-		-- The mode cards stay under the tabs and BACK, on the screen and apart, whichever is focused, with their
-		-- lean and the focused one hovered. 6 px drawn keeps the ink outlines from meeting too.
-		local row = MenuModel.cards(design, layout, #MenuModel.MODES)
+		-- The mode cards stay under the tabs and BACK, on the screen and apart, with their lean and one of them
+		-- hovered. 6 px drawn keeps the ink outlines from meeting too.
 		local lean = math.rad(MenuModel.CARD_LEAN)
-		local w, h = row.size.X, row.size.Y
-		local wide, tall = w * math.cos(lean) + h * math.sin(lean), w * math.sin(lean) + h * math.cos(lean)
-		local focus = MenuModel.FOCUS_SCALE * MenuModel.CARD_HOVER / 2
 		local apart = 6 / scale
-		expect(row.y - tall * focus).toBeGreaterThanOrEqual(layout.tabsY + layout.tab + apart)
-		expect(row.y + tall * focus + apart <= design.Y).toBe(true)
-		expect((#MenuModel.MODES - 1) / 2 * row.step + wide * focus + apart <= design.X / 2).toBe(true)
-		expect(row.step - wide * focus - wide * MenuModel.REST_SCALE / 2).toBeGreaterThanOrEqual(apart)
+		for count = 1, #MenuModel.MODES do
+			local row = MenuModel.cards(design, layout, count)
+			local w, h = row.size.X, row.size.Y
+			local wide, tall = w * math.cos(lean) + h * math.sin(lean), w * math.sin(lean) + h * math.cos(lean)
+			local half = Vector2.new(wide, tall) / 2 * MenuModel.CARD_HOVER
+			expect(#row.xs).toBe(count)
+			expect(row.y - half.Y).toBeGreaterThanOrEqual(layout.tabsY + layout.tab + apart)
+			expect(design.Y - row.y - half.Y).toBeGreaterThanOrEqual(apart)
+			for i, x in row.xs do
+				expect(design.X / 2 - math.abs(x) - half.X).toBeGreaterThanOrEqual(apart)
+				if i > 1 then
+					expect(x - row.xs[i - 1] - half.X - wide / 2).toBeGreaterThanOrEqual(apart)
+				end
+			end
+		end
 	end
 
-	it("fills the page under the tabs with the mode cards, up to a limit on big monitors", function()
-		for _, size in { Vector2.new(705, 338), Vector2.new(1257, 741), Vector2.new(1920, 1080) } do
+	it("stands two mode cards either side of the cook, so he is never covered", function()
+		for _, size in { Vector2.new(568, 262), Vector2.new(705, 280), Vector2.new(1024, 710), Vector2.new(1920, 964) } do
+			local design = size / HudModel.scale(size)
+			local row = MenuModel.cards(design, MenuModel.layout(MenuModel.compact(size)), 2)
+			local cook = MenuModel.CAPY_HALF * MenuModel.stage(design)
+			expect(row.xs[1]).toBe(-row.xs[2])
+			expect(row.xs[2] - row.size.X / 2 * MenuModel.CARD_HOVER).toBeGreaterThan(cook)
+		end
+	end)
+
+	it("makes the mode cards big, up to a limit on big monitors", function()
+		for _, size in { Vector2.new(568, 262), Vector2.new(705, 280), Vector2.new(1257, 741), Vector2.new(1920, 964) } do
 			local design = size / HudModel.scale(size)
 			local layout = MenuModel.layout(MenuModel.compact(size))
-			local focus = MenuModel.cards(design, layout, 3).size * MenuModel.FOCUS_SCALE
-			expect(focus.Y / (design.Y - layout.tabsY - layout.tab)).toBeGreaterThan(0.75)
+			local card = MenuModel.cards(design, layout, 2).size
+			expect(card.Y / (design.Y - layout.tabsY - layout.tab)).toBeGreaterThan(0.65)
 		end
 		local huge = Vector2.new(3840, 2160) / HudModel.MAX_SCALE
 		expect(MenuModel.cards(huge, MenuModel.layout(false), 3).size.X).toBe(MenuModel.CARD_MAX)
 	end)
+
+	it(
+		"keeps a mode card's picture big, its parts inside and in order, and PLAY tappable on the smallest phones",
+		function()
+			for _, size in
+				{ Vector2.new(568, 240), Vector2.new(568, 262), Vector2.new(705, 280), Vector2.new(1920, 964) }
+			do
+				local scale = HudModel.scale(size)
+				local row = MenuModel.cards(size / scale, MenuModel.layout(MenuModel.compact(size)), 2)
+				local card = MenuModel.card(row.size)
+				local panel = card.panel
+				expect(card.name.position.Y + card.name.size.Y).toBeLessThanOrEqual(panel.position.Y)
+				expect(panel.position.Y + panel.size.Y + MenuModel.CARD_LIP).toBeLessThan(row.size.Y)
+				local bottom = 0
+				for _, part in { card.art, card.detail, card.play } do -- inside the panel, top to bottom
+					expect(part.position.Y).toBeGreaterThanOrEqual(bottom)
+					bottom = part.position.Y + part.size.Y
+					expect(part.position.X + part.size.X).toBeLessThan(panel.size.X)
+				end
+				expect(bottom).toBeLessThan(panel.size.Y)
+				expect(card.play.size.Y * scale).toBeGreaterThanOrEqual(UiStyle.MinTouch)
+				expect(card.art.size.X * scale).toBeGreaterThan(150)
+				expect(card.art.size.Y * scale).toBeGreaterThan(if size.Y < 262 then 44 else 60)
+			end
+		end
+	)
 
 	it("keeps every button tappable and on screen from a small phone to a big monitor", function()
 		for _, size in

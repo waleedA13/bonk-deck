@@ -449,7 +449,7 @@ function SkinPicker.build(
 		local model = find(skin.id)
 		models[i] = model
 		local open = states[i] == "Open"
-		local color = if open then (UiStyle.World :: any)[skin.color] else Colors.Disabled
+		local color = if open then UiStyle.Menu.Paint[skin.color].face else Colors.Disabled
 		local column, row = (i - 1) % GRID_COLUMNS, (i - 1) // GRID_COLUMNS
 		local holder = tile(kit, skin.id, grid, color)
 		holder.Position = UDim2.fromScale((column + 0.5) / GRID_COLUMNS, (row + 0.5) / rows)
@@ -519,7 +519,7 @@ function SkinPicker.build(
 		local skin, model = skins[index], models[index]
 		name.Text = skin.name
 		blurb.Text = skin.blurb
-		local tint = (UiStyle.World :: any)[skin.color]
+		local tint = UiStyle.Menu.Paint[skin.color].face
 		band.BackgroundColor3, wall.ImageColor3 = tint, tint
 		for _, image in burstFx do
 			image.ImageColor3 = tint:Lerp(Colors.Text, 0.5) -- the rings carry a pale wash of the character's colour

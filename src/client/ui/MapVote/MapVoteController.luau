@@ -19,6 +19,7 @@ local CombatInput = require(script.Parent.Parent.Parent.Weapons.CombatInput)
 local Sfx = require(script.Parent.Parent.Parent.sfx.Sfx)
 local MapVoteModel = require(script.Parent.MapVoteModel)
 local MapVoteScreen = require(script.Parent.MapVoteScreen)
+local PacksController = require(script.Parent.Parent.Packs.PacksController)
 local VfxWarm = require(script.Parent.Parent.Parent.vfx.VfxWarm)
 
 local MapVoteController = {}
@@ -154,7 +155,7 @@ function MapVoteController.result(s: State, payload: any)
 	end
 	MapVoteScreen.reveal(s.screen, vote)
 	followMenu(s, vote)
-	if s.screen.gui.Enabled then -- not behind the menu, where nothing shows the win
+	if s.screen.gui.Enabled and not PacksController.coversMatch() then -- not where nothing shows the win
 		Sfx.play("VoteWin")
 	end
 	local shown = s.shown

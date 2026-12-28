@@ -1,5 +1,5 @@
 --!strict
--- The awards screen (#25) on this client: frees the mouse for CONTINUE and stays out of the main menu's way.
+-- The awards screen (#25) on this client: frees the mouse for its buttons and stays out of the main menu's way.
 -- Shown by the server's MatchSummary, or by AwardsPreview.
 
 local ContentProvider = game:GetService("ContentProvider")
@@ -15,6 +15,7 @@ local Sfx = require(script.Parent.Parent.Parent.sfx.Sfx)
 local AwardRules = require(script.Parent.AwardRules)
 local AwardsScreen = require(script.Parent.AwardsScreen)
 local AwardsSounds = require(script.Parent.AwardsSounds)
+local PacksController = require(script.Parent.Parent.Packs.PacksController)
 local Types = require(ReplicatedStorage.Shared.Types)
 local VfxWarm = require(script.Parent.Parent.Parent.vfx.VfxWarm)
 
@@ -39,6 +40,8 @@ end
 
 local function build(playerGui: Instance): AwardsScreen.AwardsScreen
 	local s = AwardsScreen.new(playerGui, false)
+	s.openPack = PacksController.openInMatch
+	s.covered = PacksController.coversMatch
 	s.play = function(name)
 		Sfx.play(name)
 	end
@@ -54,7 +57,7 @@ local function build(playerGui: Instance): AwardsScreen.AwardsScreen
 			end)
 		else
 			RunService:UnbindFromRenderStep(FREE_MOUSE)
-			for _, name in AwardsSounds.NAMES do -- CONTINUE: none of it runs on into the map vote
+			for _, name in AwardsSounds.NAMES do -- none of it runs on into the map vote
 				Sfx.cut(name)
 			end
 		end
@@ -68,7 +71,7 @@ local function get(playerGui: Instance): AwardsScreen.AwardsScreen
 	return s
 end
 
--- Shows a match summary until the awards end (`endsAt`, server time), CONTINUE, or the main menu opens. Yields until
+-- Shows a match summary until the awards end (`endsAt`, server time) or the main menu opens. Yields until
 -- then. A player in the main menu is not in the match and sees nothing.
 function AwardsController.show(summary: AwardRules.Summary, endsAt: number)
 	local player = Players.LocalPlayer
@@ -79,6 +82,7 @@ function AwardsController.show(summary: AwardRules.Summary, endsAt: number)
 	end
 	local s = get(playerGui)
 	s.reducedMotion = GuiService.ReducedMotionEnabled
+	s:setPacks(PacksController.openable(endsAt)) -- before `show`: a change while it is open draws everything again
 	s:show(summary, player.UserId, endsAt)
 	while s.gui.Enabled and not menuOpen(playerGui) do
 		-- Settings and LEAVE THE MATCH? turn combat off while they are open, and clear the selection as they close.
@@ -86,9 +90,17 @@ function AwardsController.show(summary: AwardRules.Summary, endsAt: number)
 			s:select()
 		end
 		task.wait(0.2)
+		local packs = PacksController.openable(endsAt) -- the server may count this match's pack a moment later
+		s:setPacks(packs)
+		PacksController.warm(packs > 0 and s:hides()) -- its copy is a dot in the middle of the screen
 	end
+	PacksController.warm(false)
 	s:hide()
 	cool()
+end
+
+local function inMatch(): boolean
+	return Players.LocalPlayer:GetAttribute("InMatch") == true -- the server's; false in the main menu
 end
 
 function AwardsController.start()
@@ -96,7 +108,7 @@ function AwardsController.start()
 	-- screen's own ones show in its first moments, so they are kept drawn until then; it draws the trophies itself.
 	local function loadArt()
 		local round = Workspace:GetAttribute("Round")
-		if type(round) == "number" and round >= 2 then
+		if type(round) == "number" and round >= 2 and inMatch() then
 			local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 			if not stopWarm then
 				local parts: { string } = {}
@@ -109,13 +121,14 @@ function AwardsController.start()
 		end
 	end
 	Workspace:GetAttributeChangedSignal("Round"):Connect(loadArt)
+	Players.LocalPlayer:GetAttributeChangedSignal("InMatch"):Connect(loadArt) -- PLAY pressed in a late round
 	task.spawn(loadArt)
 
 	-- Remotes waits for the server's folder.
 	task.spawn(function()
 		local Remotes = require(ReplicatedStorage.Shared.Remotes)
 		Remotes.MatchSummary.OnClientEvent:Connect(function(summary: Types.MatchSummaryPayload)
-			if summary.awardsEndAt then
+			if summary.awardsEndAt and inMatch() then
 				AwardsController.show(summary, summary.awardsEndAt)
 			else
 				cool()

@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local CardBarModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.CardBar.CardBarModel)
 local HudModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.HudModel)
+local WeaponBarModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.WeaponBarModel)
 local BuffRow = require(StarterPlayer.StarterPlayerScripts.Client.vfx.BuffRow)
 
 local describe = JestGlobals.describe
@@ -51,7 +52,7 @@ describe("BuffRow.spot", function()
 			do
 				local spot = BuffRow.spot(screen, Vector2.new(6, 6), Vector2.new(225, 32), true)
 				local at = BuffRow.nextTo(spot, { streak }, shield)
-				expect(at.X + shield.X).toBeLessThanOrEqual(screen.X * 0.4) -- the slots start there on touch (#304)
+				expect(at.X + shield.X).toBeLessThanOrEqual(screen.X * WeaponBarModel.TOUCH_LEFT)
 				expect(at.Y + shield.Y).toBeLessThanOrEqual(screen.Y)
 				local under = at.Y - (spot.position.Y + streak.Y)
 				expect(if screen.X == 568 then under else at.X - (spot.position.X + streak.X)).toBeGreaterThanOrEqual(
