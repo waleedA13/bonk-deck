@@ -45,6 +45,7 @@ local CardActiveFx = require(script.Parent.CardActiveFx)
 local CardArt = require(script.Parent.Parent.ui.CardIcons.CardArt)
 local CardFx = require(script.Parent.CardFx)
 local CardFxModel = require(script.Parent.CardFxModel)
+local CardGunFx = require(script.Parent.CardGunFx)
 
 local FxController = {}
 
@@ -302,7 +303,11 @@ local function prepare()
 	end
 	local images = CombatFx.Images
 	local jelly = LauncherFx.Images
+	local card = CardGunFx.Images
 	local sprites = { images.Burst, images.Spark, images.HeadStar, images.Popcorn, jelly.Spark, jelly.Flash }
+	for _, picture in { card.puff, card.crumb, card.spark } do
+		table.insert(sprites, picture)
+	end
 	stopWarm = VfxWarm.start(playerGui, { HitFeedback.BADGE_IMAGE }, sprites, FxController.shapes())
 end
 

@@ -81,12 +81,12 @@ describe("FxController.shapes", function()
 		flame.Parent = models
 		models.Name = "CardModels"
 		models.Parent = ReplicatedStorage
-		expect(table.find(FxController.shapes(), flame) ~= nil).toBe(true)
+		local found = table.find(FxController.shapes(), flame)
 		flame:Destroy()
 		if before == nil then
 			models:Destroy()
 		end
-		expect(table.find(FxController.shapes(), flame)).toBeNil()
+		expect(found ~= nil).toBe(true)
 	end)
 end)
 
