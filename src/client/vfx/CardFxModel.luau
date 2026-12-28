@@ -141,6 +141,7 @@ CardFxModel.SOUNDS = table.freeze({
 		GravityIsOptional = "GravityIsOptionalPlay",
 		MainCharacterEnergy = "MainCharacterEnergyPlay",
 		SnackBreak = "SnackBreakPlay",
+		BouncyBullets = "BouncyBulletsPlay",
 		UnderdogArc = "UnderdogArcPlay",
 	},
 	jump = { MoonShoes = "MoonShoesJump" },
