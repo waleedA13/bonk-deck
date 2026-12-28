@@ -4,8 +4,9 @@
 -- Drawn in code on the Root joint's Transform each PreSimulation (Roblox's way for AnimationConstraint joints, which
 -- every R15 avatar gets from February 2027; Motor6D rigs work the same), so there is no animation asset to upload
 -- and it composes with whatever walk or idle animation is playing.
--- In first person your own body is hidden, so the dodger's camera rolls a few degrees toward the dash instead
--- (skipped under the Roblox Reduced Motion setting).
+-- In first person your own body is hidden, so your view tilts a few degrees into the dash instead (#296): `rollCamera`,
+-- which DodgeController calls on the press and not on Dodged, so ping never delays it (skipped under the Roblox
+-- Reduced Motion setting).
 -- Bots (#22) lean too: a negative combatant id is found in workspace.Bots by its BotId attribute.
 -- The lean is capped at 12 degrees with a 0.15 stud squash (#158) so the visible head stays inside the server's
 -- head zone (#114, CombatConfig HeadOffset and HeadRadius): what you see is what you can hit. Measured on the R15
@@ -26,7 +27,8 @@ DodgeLean.HoldUntil = 0.2 -- the dash itself (DodgeRules DashSeconds 0.2): rise 
 DodgeLean.Seconds = 0.32 -- settled back
 DodgeLean.Squash = -0.15 -- studs the body dips on push-off
 DodgeLean.Stretch = 0.072 -- studs it rises mid-dash (#18's 0.12 scaled with the squash, 0.25 to 0.15)
-local CAMERA_ROLL = 6 -- degrees, the dodger's own camera
+DodgeLean.TiltDegrees = 4 -- your own view, on a dash straight to the side
+DodgeLean.TiltSeconds = 0.28 -- level again
 
 local function smooth(a: number): number
 	local x = math.clamp(a, 0, 1)
@@ -47,6 +49,22 @@ function DodgeLean.pose(t: number): (number, number)
 	end
 	local a = 1 - smooth((t - DodgeLean.HoldUntil) / (DodgeLean.Seconds - DodgeLean.HoldUntil))
 	return DodgeLean.LeanDegrees * a, DodgeLean.Stretch * a
+end
+
+-- The tilt of your own view `t` seconds into a dodge along `direction`, in degrees about the view's axis: negative for
+-- a dash to the right, so your head leans the way you go. Only the part of the dash along `right` (the camera's
+-- RightVector on the press) counts: straight ahead or back stays level. So does a scoped aim: `scoped` is how far the
+-- scope is up, 0 to 1. In over 0.07 s, easing off all through the dash.
+function DodgeLean.tilt(t: number, right: Vector3, direction: Vector3, scoped: number): number
+	local amount = 0
+	if t > 0 and t < 0.07 then
+		amount = smooth(t / 0.07)
+	elseif t >= 0.07 and t < DodgeLean.HoldUntil then
+		amount = 1 - 0.4 * (t - 0.07) / (DodgeLean.HoldUntil - 0.07)
+	elseif t >= DodgeLean.HoldUntil then
+		amount = 0.6 * (1 - smooth((t - DodgeLean.HoldUntil) / (DodgeLean.TiltSeconds - DodgeLean.HoldUntil)))
+	end
+	return -right:Dot(direction) * (1 - scoped) * amount * DodgeLean.TiltDegrees
 end
 
 -- The Root joint (AnimationConstraint on upgraded R15 avatars, Motor6D on older rigs): both have a Transform.
@@ -139,23 +157,25 @@ local function lean(character: Model, direction: Vector3)
 	end)
 end
 
-local function rollCamera(direction: Vector3)
+-- Tilts your own view into a dash along `direction` (level, length 1), from now. `scopeAmount` is asked each frame how
+-- far the scope is up.
+function DodgeLean.rollCamera(direction: Vector3, scopeAmount: () -> number)
 	local camera = workspace.CurrentCamera
-	if not camera then
+	if not RunService:IsClient() or GuiService.ReducedMotionEnabled or not camera then
 		return
 	end
-	local side = math.sign(camera.CFrame.RightVector:Dot(direction))
+	local right = camera.CFrame.RightVector
 	local started = os.clock()
 	local name = "BonkDodgeRoll"
 	RunService:UnbindFromRenderStep(name)
 	RunService:BindToRenderStep(name, Enum.RenderPriority.Camera.Value + 2, function()
 		local t = os.clock() - started
-		if t >= DodgeLean.Seconds then
+		-- Only the player's own camera is drawn afresh each frame; on a scripted one (the menu) every tilt would stay.
+		if t >= DodgeLean.TiltSeconds or camera.CameraType ~= Enum.CameraType.Custom then
 			RunService:UnbindFromRenderStep(name)
 			return
 		end
-		local degrees = DodgeLean.pose(t) / DodgeLean.LeanDegrees * CAMERA_ROLL
-		camera.CFrame *= CFrame.Angles(0, 0, math.rad(-side * degrees))
+		camera.CFrame *= CFrame.Angles(0, 0, math.rad(DodgeLean.tilt(t, right, direction, scopeAmount())))
 	end)
 end
 
@@ -174,13 +194,12 @@ local function botModel(id: number): Model?
 	return nil
 end
 
--- `remote` is Remotes.Dodged. The camera roll is skipped when Roblox's own reduced motion setting is on.
+-- `remote` is Remotes.Dodged: the bodies lean when the server says who dodged.
 function DodgeLean.start(remote: RemoteEvent)
 	if not RunService:IsClient() then
-		-- client only (OnClientEvent, the camera): the spec requires this module on the server for the pure parts
+		-- client only (OnClientEvent): the spec requires this module on the server for the pure parts
 		return
 	end
-	local me = Players.LocalPlayer
 	remote.OnClientEvent:Connect(function(dodged: any)
 		if typeof(dodged) ~= "table" or typeof(dodged.direction) ~= "Vector3" then
 			return
@@ -191,12 +210,8 @@ function DodgeLean.start(remote: RemoteEvent)
 		end
 		local player = Players:GetPlayerByUserId(id)
 		local character = if player then player.Character else botModel(id)
-		if not character then
-			return
-		end
-		lean(character, dodged.direction)
-		if player == me and not GuiService.ReducedMotionEnabled then
-			rollCamera(dodged.direction)
+		if character then
+			lean(character, dodged.direction)
 		end
 	end)
 end

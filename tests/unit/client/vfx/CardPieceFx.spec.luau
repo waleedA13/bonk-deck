@@ -6,6 +6,7 @@ local Workspace = game:GetService("Workspace")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local CardPieceFx = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CardPieceFx)
+local Sfx = require(StarterPlayer.StarterPlayerScripts.Client.sfx.Sfx)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -80,6 +81,7 @@ describe("CardPieceFx", function()
 	end)
 
 	afterEach(function()
+		Sfx.stop() -- a hit is heard for real, and another spec would find this mixer
 		CardPieceFx.stop()
 		for _, instance in made do
 			instance:Destroy()
@@ -271,6 +273,29 @@ describe("CardPieceFx", function()
 		camera.CFrame = before
 	end)
 
+	it("is heard once as it lands, on your gun or on you, and never if it was taken away first", function()
+		local heard: { string }, play = {}, Sfx.play
+		Sfx.play = function(name: string): boolean
+			table.insert(heard, name)
+			return true
+		end
+		local now = os.clock()
+		CardPieceFx.hit("FF761C", 3, 0.5)
+		CardPieceFx.step(now + 0.4)
+		local early = #heard
+		CardPieceFx.step(now + 0.52)
+		CardPieceFx.step(now + 0.56)
+		CardPieceFx.hit("87CEFF", 5, 1, true)
+		CardPieceFx.step(now + 1.1)
+		CardPieceFx.hit("FF761C", 3, 2)
+		CardPieceFx.miss(now + 1.9)
+		CardPieceFx.step(now + 2.1)
+		CardPieceFx.step(now + 4)
+		Sfx.play = play
+		expect(early).toBe(0)
+		expect(heard).toEqual({ "CardSlam", "CardSlap" })
+	end)
+
 	it("draws nothing past the cull distance", function()
 		local camera = Workspace.CurrentCamera :: Camera
 		body(camera.CFrame.Position + Vector3.new(400, 0, 0))
@@ -337,6 +362,29 @@ describe("CardPieceFx", function()
 			expect(dome.Size.Z * 0.29).toBeLessThan(0.66 * 1.22 * 0.46) -- its width, and how far apart they are
 		end
 		expect(#shown().WrapStud).toBe(12)
+	end)
+
+	it("keeps the sleeve as thick as the arm when a stray triangle makes the skin's part deeper", function()
+		models({ "WrapSleeve", "WrapSleeveFull" })
+		local model = body(Vector3.zero)
+		local arm = Instance.new("Part")
+		arm.Name, arm.Anchored, arm.Size, arm.CFrame =
+			"LeftLowerArm", true, Vector3.new(0.6, 0.62, 0.54), CFrame.new(-1, 3, 0)
+		for joint, y in { Wrist = -0.176, Elbow = 0.176 } :: { [string]: number } do
+			local spot = Instance.new("Attachment")
+			spot.Name, spot.Position = "Left" .. joint .. "RigAttachment", Vector3.yAxis * y
+			spot.Parent = arm
+		end
+		arm.Parent = model
+		CardPieceFx.wear(BOT, "BubbleWrapArmor", false, 0)
+		local now = os.clock() + 2
+		CardPieceFx.step(now)
+		local before = shown().WrapSleeveFull[1].Size
+		arm.Size = Vector3.new(0.672, 0.775, 0.646) -- Capy Bara-Ba's since #264, his arm did not change
+		CardPieceFx.step(now + 0.1)
+		local after = shown().WrapSleeveFull[1].Size
+		expect(after.X / before.X).toBeLessThan(1.06)
+		expect(after.X / before.X).toBeGreaterThan(0.99)
 	end)
 
 	it(

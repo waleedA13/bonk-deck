@@ -35,6 +35,7 @@ local CombatFx = require(script.Parent.CombatFx)
 local CurseFx = require(script.Parent.CurseFx)
 local HitFeedback = require(script.Parent.HitFeedback)
 local HitFeel = require(script.Parent.HitFeel)
+local HitPitch = require(script.Parent.HitPitch)
 local HitSheet = require(script.Parent.HitSheet)
 local HitSide = require(script.Parent.HitSide)
 local HurtFlash = require(script.Parent.HurtFlash)
@@ -68,6 +69,11 @@ FxController.onShot = nil :: ((Types.FirePayload) -> ())?
 local function cameraPosition(): Vector3?
 	local camera = Workspace.CurrentCamera
 	return if camera then camera.CFrame.Position else nil
+end
+
+local function fieldOfView(): number?
+	local camera = Workspace.CurrentCamera
+	return if camera then camera.FieldOfView else nil
 end
 
 -- A hit is the first the others see of a shield, so one with nothing to show yet goes up just before it.
@@ -113,9 +119,9 @@ function FxController.onHitLanded(payload: Types.HitLandedPayload)
 	if source then
 		HitSide.show(playerGui, HitSide.key(payload), source, look, still)
 	end
-	local shown = CombatFx.playHit(payload, userId, cameraPosition(), plan.tier.ring, still, sparked)
+	local shown = CombatFx.playHit(payload, userId, cameraPosition(), plan.tier.ring, still, sparked, fieldOfView())
 	if shown or plan.marker or plan.hurt then
-		Sfx.play(plan.tier.sound, plan.volume)
+		Sfx.play(plan.tier.sound, plan.volume, HitPitch.speed(payload, userId))
 		local sting = plan.sting
 		if sting then
 			Sfx.play(sting, plan.volume)
@@ -148,7 +154,7 @@ function FxController.shotFired(payload: Types.FirePayload, weaponId: string?)
 	if PistolFx.isPistol(weapon) then
 		PistolFx.muzzle(Viewmodel.muzzle())
 	else
-		CombatFx.playShot(payload, true, cameraPosition(), muzzle, boosted)
+		CombatFx.playShot(payload, true, cameraPosition(), muzzle, boosted, fieldOfView())
 	end
 	local sound = HitFeel.FIRE_SOUND[weapon]
 	if sound then
@@ -314,7 +320,8 @@ local function prepare()
 	local images = CombatFx.Images
 	local jelly = LauncherFx.Images
 	local card = CardGunFx.Images
-	local sprites = { images.Burst, images.Spark, images.HeadStar, images.Popcorn, jelly.Spark, jelly.Flash }
+	local sprites =
+		{ images.Burst, images.Spark, images.HeadStar, images.Popcorn, images.Splat, jelly.Spark, jelly.Flash }
 	for _, picture in { card.puff, card.crumb, card.spark } do
 		table.insert(sprites, picture)
 	end

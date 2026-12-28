@@ -15,6 +15,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Fighters = require(script.Parent.Parent.Fighters)
+local Sfx = require(script.Parent.Parent.sfx.Sfx)
 local CardMomentLook = require(script.Parent.CardMomentLook)
 local CardPieces = require(script.Parent.CardPieces)
 local CardPlayLook = require(script.Parent.CardPlayLook)
@@ -35,12 +36,15 @@ local CHEST = Vector3.new(0.68, 0.62, 0.48)
 -- depth says how thick the arm is; its width does not, as the arm leans that way inside its part.
 local ARM = Vector3.new(0.3, 0.31, 0.3)
 local ARM_DEEP, ARM_TALL = 0.54, 0.62
+-- Elbow to wrist on every skin (0.352), with 5% to spare: a stray triangle makes the new Capy Bara-Ba's part up to 20%
+-- deeper than ARM_DEEP (his old one: 4%), his arm is as thick as ever
+local ARM_JOINTS = 0.335
 
 type Moment = { cardId: string, from: number, own: boolean, root: BasePart, spot: CFrame, scale: number }
 local CONTACT_LEFT, CONTACT_NEAR = 0.35, 1.7 -- the gun's own studs (`contact`)
 
 type Made = { part: BasePart, name: string, offset: CFrame, size: Vector3, color: Color3, used: boolean }
-type Hit = { from: number, tint: string, pips: number, onYou: boolean }
+type Hit = { from: number, tint: string, pips: number, onYou: boolean, heard: boolean? }
 
 local worn: { [number]: { [string]: CardWearLook.Worn } } = {}
 local moments: { Moment } = {}
@@ -192,11 +196,16 @@ end
 -- The middle of a forearm, +Y to the wrist, and half its size. Its joint is not in its middle on every skin.
 -- `eye`: its +Z is turned to there, for your own arms.
 local function forearm(part: BasePart, side: string, eye: Vector3?): (CFrame, Vector3)
-	local thick = part.Size.Z / ARM_DEEP * (if square(part, side) then SQUARE_ARM else 1)
-	local half = Vector3.new(ARM.X * thick, ARM.Y / ARM_TALL * part.Size.Y, ARM.Z * thick)
 	local wrist, elbow = attachment(part, side .. "WristRigAttachment"), attachment(part, side .. "ElbowRigAttachment")
-	local up = if wrist and elbow and wrist ~= elbow then (wrist - elbow).Unit else -Vector3.yAxis
-	up = part.CFrame:VectorToWorldSpace(up)
+	local along = if wrist and elbow and wrist ~= elbow then wrist - elbow else nil
+	local thick = part.Size.Z / ARM_DEEP
+	if square(part, side) then
+		thick *= SQUARE_ARM
+	elseif along then
+		thick = math.min(thick, along.Magnitude / ARM_JOINTS)
+	end
+	local half = Vector3.new(ARM.X * thick, ARM.Y / ARM_TALL * part.Size.Y, ARM.Z * thick)
+	local up = part.CFrame:VectorToWorldSpace(if along then along.Unit else -Vector3.yAxis)
 	local right = up:Cross(if eye then eye - part.Position else part.CFrame.LookVector)
 	if right.Magnitude < 1e-3 then
 		right = part.CFrame.RightVector -- seen straight along the arm
@@ -344,8 +353,9 @@ local function drawLooks(now: number, camera: Camera, calm: boolean, phone: bool
 				look.from, look.again = look.again, nil
 			end
 			local shield = if cardId == "BubbleWrapArmor" then (player or character):GetAttribute("Shield") else nil
-			if typeof(shield) == "number" then
-				CardWearLook.shield(look, shield, now) -- a bot has no Player: its number is on its model (BotBody)
+			-- a bot has no Player: its number is on its model (BotBody)
+			if typeof(shield) == "number" and CardWearLook.shield(look, shield, now) and look.own then
+				Sfx.play("BubblePop")
 			end
 			look.run = math.clamp(pace, look.run - dt / 0.12, look.run + dt / 0.1)
 			local plays, detail = VfxBudget.decide(distance, look.own, 1)
@@ -411,6 +421,10 @@ local function drawHits(now: number, camera: Camera, calm: boolean)
 	local onto = CardPieceFx.onto()
 	for i = #hits, 1, -1 do
 		local hit = hits[i]
+		if now >= hit.from and not hit.heard then
+			hit.heard = true
+			Sfx.play(if hit.onYou then "CardSlap" else "CardSlam")
+		end
 		local pieces = CardPlayLook.burst(now - hit.from, hit.tint, hit.pips, calm)
 		if #pieces == 0 and now > hit.from then
 			table.remove(hits, i)

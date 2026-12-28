@@ -17,6 +17,13 @@ export type Award = { id: AwardId, player: StatLine, value: number }
 
 export type Result = { mvp: StatLine?, awards: { Award } }
 
+-- What the bar along the bottom says.
+export type Bar = {
+	toGo: number?, -- XP to the next level and its pack; nil when the match paid nothing
+	why: ("Idle" | "Alone")?, -- why it paid nothing, where this client can be sure
+	badge: string?, -- how many packs wait; nil for none
+}
+
 -- A finite count of 0 or more, else 0.
 local function count(n: number): number
 	return if type(n) == "number" and n == n and n >= 0 and n < math.huge then n else 0
@@ -72,7 +79,9 @@ local AWARDS: { Def } = {
 
 local AwardRules = {}
 
-AwardRules.SHOW_SECONDS = 6 -- the screen's whole time, agreed on #25; the map vote follows with its own 10
+-- How long the awards last. They end when the server says (`awardsEndAt`, the server half of #25); this only works out
+-- when they began, so it must stay the length the server gives them.
+AwardRules.SHOW_SECONDS = 6
 AwardRules.LATE_SECONDS = 0.5 -- a summary this long after the awards started skips the show (AwardsMotion)
 
 -- Ranks `a` before `b`: higher stat, then more round wins, then a human over a bot, then the lower id.
@@ -192,6 +201,41 @@ end
 function AwardRules.xpFractionBefore(reward: Reward): number
 	local full = if reward.levelsGained > 0 then reward.xpToNext else 0
 	return AwardRules.xpFraction(math.max(0, full + reward.levelXp - reward.xp), reward.xpToNext)
+end
+
+local TOOK_PART = 3 -- shots, the server's RewardConfig.MinActiveShots; any damage takes part too
+
+-- Why a match paid this player nothing, by the server's rules (Rewards.forMatch): they took no part, or fewer than two
+-- real players finished. nil where it can't be told from here, such as another player who took no part.
+local function whyUnpaid(summary: Summary, localId: number): ("Idle" | "Alone")?
+	local mine: StatLine? = nil
+	local humans = 0
+	for _, l in summary.players do
+		if l.id == localId then
+			mine = l
+		end
+		if not l.isBot and not l.left then
+			humans += 1
+		end
+	end
+	if mine == nil or mine.left then
+		return nil
+	elseif count(mine.shots) == 0 and count(mine.knockouts) == 0 then -- a launcher's hit is no shot
+		return "Idle"
+	end
+	local fought = count(mine.shots) >= TOOK_PART or count(mine.knockouts) > 0
+	return if fought and humans < 2 then "Alone" else nil
+end
+
+-- `packs`: this player's unopened packs, nil until the server has sent them.
+function AwardRules.bar(summary: Summary, localId: number, packs: number?): Bar
+	local reward = summary.reward
+	local waiting = count(packs or 0)
+	return {
+		toGo = if reward then math.max(0, count(reward.xpToNext) - count(reward.levelXp)) else nil,
+		why = if reward then nil else whyUnpaid(summary, localId),
+		badge = if waiting > 0 then tostring(math.min(waiting, 99)) else nil,
+	}
 end
 
 -- Every Brain Cell this match paid: the server sends the streak bonus (#314) apart from `brainCells`.
