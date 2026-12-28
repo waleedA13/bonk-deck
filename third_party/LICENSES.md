@@ -179,3 +179,12 @@ Our own art for `src/client/ui/Knockouts/Knockouts.luau`: drawn for this game as
 | 86799909383185 | 91768454018180 | BonkDeck_Knockout_Slashes | gold slashes |
 | 87777205089825 | 109056359453106 | BonkDeck_Knockout_Star | star |
 | 105500419930061 | 82581513437123 | BonkDeck_Knockout_Sparkle | sparkle |
+
+The streaks' four pieces (#315), drawn by a script of our own in the same look. Uploaded on 2026-12-27, private, owned by the group 237084865.
+
+| Decal id | Image id | Image | Use |
+|---|---|---|---|
+| 136017999218152 | 119111074028239 | BonkDeck_Knockout_Points | gold points behind five in a row |
+| 77457777106039 | 86563476270992 | BonkDeck_Knockout_Cross | crosshair behind headshots in a row |
+| 85739958000209 | 128098120587909 | BonkDeck_Knockout_Speed | speed lines behind three in a row |
+| 76339092956771 | 71844336954264 | BonkDeck_Knockout_Five | the kill feed's burst from five in a row |
