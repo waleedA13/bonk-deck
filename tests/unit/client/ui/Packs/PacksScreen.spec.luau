@@ -237,7 +237,7 @@ describe("PacksScreen.layout", function()
 				local vote = drawn(screen, button, size)
 				local thumb = UiStyle.MinTouch - 0.01
 				expect(vote.right - vote.left >= thumb and vote.bottom - vote.top >= thumb).toBe(true)
-				expect(vote.left >= 0 and vote.top >= 0 and vote.bottom <= size.Y).toBe(true)
+				expect(vote.left >= 0 and vote.right <= size.X and vote.top >= 0 and vote.bottom <= size.Y).toBe(true)
 				local function apart(other: Drawn, gap: number): boolean
 					return other.left - vote.right >= gap
 						or vote.left - other.right >= gap
@@ -246,6 +246,7 @@ describe("PacksScreen.layout", function()
 				end
 				expect(apart(drawn(screen, screen.closeButton, size), 8)).toBe(true)
 				expect(apart(drawn(screen, screen.done.button, size), 8)).toBe(true)
+				expect(apart(drawn(screen, screen.again.button, size), 8)).toBe(true)
 				local left, wide = size.X / 2 + (1330 - 530 - 960) * screen.scale.Scale, 1060 * screen.scale.Scale
 				local odds = { left = left, top = 0, right = left + wide, bottom = size.Y } -- the panel, as high as the screen
 				expect(`{size}: {apart(odds, 0)}`).toBe(`{size}: true`)
