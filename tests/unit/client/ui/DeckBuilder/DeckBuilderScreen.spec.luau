@@ -506,6 +506,8 @@ describe("DeckBuilderScreen", function()
 		-- a PC page holds 8 of the 17 starter cards (15 launch cards and 2 weapon cards, #177): pages of 8, 8 and 1;
 		-- the arrows wrap past either end; a rarity chip filters
 		expect(#screen.shown).toBe(8)
+		local all = screen.chips[1].button
+		expect(all.BackgroundColor3).toEqual(UiStyle.Colors.Action) -- yellow only while it is the chosen one
 		screen.page = 3
 		DeckBuilderScreen.showPage(screen)
 		expect(#screen.shown).toBe(#Config.Deck.StarterCards - 16)
@@ -519,6 +521,10 @@ describe("DeckBuilderScreen", function()
 		DeckBuilderScreen.showPage(screen)
 		expect(#screen.shown).toBe(2) -- the two Goated launch cards
 		expect(screen.pageLabel.Visible).toBe(false) -- one page: no "1/1"
+		expect(all.BackgroundColor3).toEqual(UiStyle.Menu.Paint.White.face)
+		for _, chip in screen.chips do
+			expect(chip.button.Size.X.Scale > 1).toBe(chip.tier == "Epic") -- the chosen one stands out
+		end
 		for _, id in screen.shown do
 			expect(screen.tiles[id].cell.Visible).toBe(true)
 		end

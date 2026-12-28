@@ -61,6 +61,7 @@ local SPRITES: { [string]: { any } } = {
 }
 
 local WALL = Color3.fromRGB(117, 215, 213) -- the set's own tile and counter colours, behind it while it loads
+LunchScene.WALL = WALL
 local COUNTER = Color3.fromRGB(66, 163, 253)
 local STAGE = Vector2.new(16, 9)
 local COUNTER_BACK = 0.714 -- y of the counter's far edge: Capy and friends stand behind it

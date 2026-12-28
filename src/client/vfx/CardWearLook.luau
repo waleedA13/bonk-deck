@@ -472,10 +472,10 @@ export type Worn = {
 	full: number?,
 }
 
--- The server's shield number for the player who wears Bubble Wrap Armor: less of it pops bubbles, more fills them again.
+-- The server's shield number for the player who wears Bubble Wrap Armor: less of it pops bubbles (true), more fills them again.
 -- shortcut: the whole shield is the most seen so far, so a look that starts after a hit, or a second copy played in the
 -- middle of a round, counts a few bubbles too many until the next spawn. Exact once the server sends the whole shield.
-function CardWearLook.shield(look: Worn, shield: number, now: number)
+function CardWearLook.shield(look: Worn, shield: number, now: number): boolean
 	local full = math.max(look.full or 0, shield)
 	local before = look.left or BUBBLES
 	local left = if full > 0 then math.ceil(shield / full * BUBBLES) else BUBBLES
@@ -483,6 +483,7 @@ function CardWearLook.shield(look: Worn, shield: number, now: number)
 	if left < before then
 		look.by, look.did = before - left, now
 	end
+	return left < before
 end
 
 -- Your own gun has room for this many cards' looks before they pile up; a body has room for all of them.

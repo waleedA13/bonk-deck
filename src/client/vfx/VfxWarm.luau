@@ -15,7 +15,15 @@ VfxWarm.GUI_NAME = "FxWarm"
 VfxWarm.SECONDS = 3 -- how long the sprites and shapes are drawn for
 -- shortcut: a picture that takes longer than this to download is drawn too early to help, raise it if slow phones show that
 VfxWarm.WAIT = 10
-local AHEAD = Vector3.new(0, 0, -5) -- studs from the camera: only what is in view gets drawn
+local PER_FRAME = 4 -- shapes brought in each frame: 123 at once was one frame of 86 ms on a PC (Studio, #311)
+local DEPTH = 5 -- studs from the camera
+
+-- In view, or it isn't drawn, but low and off the crosshair: in the Practice Range no menu covers it.
+local function ahead(camera: Camera): Vector3
+	-- studs, half the view's height; no more than at 70, or a wide view puts them under the floor
+	local half = DEPTH * math.tan(math.rad(math.min(camera.FieldOfView, 70) / 2))
+	return camera.CFrame * Vector3.new(0, -0.75 * half, -DEPTH)
+end
 
 local function label(id: string): ImageLabel
 	local image = Instance.new("ImageLabel") -- also what PreloadAsync needs: it can't tell what a bare id is
@@ -60,6 +68,7 @@ function VfxWarm.start(playerGui: Instance, labels: { string }, sprites: { strin
 	spot.Name = VfxWarm.GUI_NAME
 	local specks = Instance.new("Folder")
 	specks.Name = VfxWarm.GUI_NAME
+	local copies: { BasePart } = {}
 	local downloads: { Instance } = {}
 	for _, id in labels do
 		if id ~= "" then
@@ -77,7 +86,7 @@ function VfxWarm.start(playerGui: Instance, labels: { string }, sprites: { strin
 	for _, shape in (shapes or {}) :: { Instance } do
 		if shape:IsA("BasePart") then
 			local copy = speck(shape)
-			copy.Parent = specks
+			table.insert(copies, copy)
 			table.insert(downloads, copy)
 		end
 	end
@@ -103,12 +112,18 @@ function VfxWarm.start(playerGui: Instance, labels: { string }, sprites: { strin
 		specks.Parent = Workspace
 		local ends = os.clock() + VfxWarm.SECONDS
 		local emitted = false
+		local shown = 0
 		while not stopped and os.clock() < ends do
 			local camera = Workspace.CurrentCamera
 			if camera then
-				spot.WorldPosition = camera.CFrame * AHEAD
-				for _, copy in specks:GetChildren() do
-					(copy :: BasePart).Position = spot.WorldPosition
+				spot.WorldPosition = ahead(camera)
+				if shown < #copies then
+					shown = math.min(shown + PER_FRAME, #copies)
+					ends = os.clock() + VfxWarm.SECONDS -- the last ones get their time too, also at a low frame rate
+				end
+				for i = 1, shown do
+					copies[i].Position = spot.WorldPosition
+					copies[i].Parent = specks
 				end
 				if not emitted then
 					emitted = true

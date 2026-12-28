@@ -88,6 +88,28 @@ describe("UiKit pieces", function()
 		expect(button.BackgroundColor3).toEqual(UiStyle.Colors.Action)
 	end)
 
+	it("paints a button in its own face and lip colours, also one that is no kit button", function()
+		local plain = Instance.new("TextButton")
+		plain.Parent = root
+		for _, button in { UiKit.button("A", root, "A", "Secondary", function() end), plain } do
+			for _, paint in UiStyle.Menu.Paint do
+				UiKit.paint(button, paint)
+				expect(button.BackgroundColor3).toEqual(paint.face)
+				local keys = child(button, "Slab").Color.Keypoints
+				local lip = keys[#keys].Value -- the gradient is multiplied over the face
+				for _, channel in { "R", "G", "B" } do
+					local drawn = (paint.face :: any)[channel] * lip[channel]
+					expect(math.abs(drawn - (paint.lip :: any)[channel])).toBeLessThan(0.01)
+				end
+			end
+			local slabs = 0
+			for _, object in button:GetChildren() do
+				slabs += if object:IsA("UIGradient") then 1 else 0
+			end
+			expect(slabs).toBe(1)
+		end
+	end)
+
 	it("makes the close button the danger colour", function()
 		expect(UiKit.closeButton(root, function() end).BackgroundColor3).toEqual(UiStyle.Colors.Danger)
 	end)
