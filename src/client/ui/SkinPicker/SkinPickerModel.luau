@@ -7,7 +7,7 @@ local SkinPickerModel = {}
 export type Skin = {
 	id: string, -- the model's name in ReplicatedStorage.Skins
 	name: string,
-	color: string, -- a UiStyle.World key
+	color: string, -- its tile, burst and backdrop: a UiStyle.Menu.Paint name
 	blurb: string, -- one short line for the card beside the character
 }
 
@@ -15,13 +15,13 @@ export type State = "Open" | "Locked" | "Soon"
 
 -- The starter first. A skin with no model in the game shows as SOON, so listing one early is safe.
 SkinPickerModel.SKINS = table.freeze({
-	{ id = "SirYapsalot", name = "SIR YAPSALOT", color = "BerryMilk", blurb = "Never stops talking. Never." },
-	{ id = "CapyBaraBa", name = "CAPY BARA-BA", color = "RubberYellow", blurb = "Too chill to lose." },
-	{ id = "LilRizzler", name = "LIL RIZZLER", color = "SkyTable", blurb = "Small kid. Big talk." },
-	{ id = "Gilt", name = "GILT", color = "ButterWall", blurb = "All gold, no guilt." },
-	{ id = "Rook", name = "ROOK", color = "Steel", blurb = "Top hat. Straight face." },
-	{ id = "Iris", name = "IRIS", color = "BerryMilk", blurb = "Sweet until the draft." },
-	{ id = "Forge", name = "FORGE", color = "SkyTable", blurb = "Runs hot. Always." },
+	{ id = "SirYapsalot", name = "SIR YAPSALOT", color = "Pink", blurb = "Never stops talking. Never." },
+	{ id = "CapyBaraBa", name = "CAPY BARA-BA", color = "Teal", blurb = "Too chill to lose." },
+	{ id = "LilRizzler", name = "LIL RIZZLER", color = "Green", blurb = "Small kid. Big talk." },
+	{ id = "Gilt", name = "GILT", color = "Yellow", blurb = "All gold, no guilt." },
+	{ id = "Rook", name = "ROOK", color = "Blue", blurb = "Top hat. Straight face." },
+	{ id = "Iris", name = "IRIS", color = "Purple", blurb = "Sweet until the draft." },
+	{ id = "Forge", name = "FORGE", color = "Orange", blurb = "Runs hot. Always." },
 } :: { Skin })
 
 -- The `OwnedSkins` attribute as a set; nil while the server sends none (then every skin in the game counts).
