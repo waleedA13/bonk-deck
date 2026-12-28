@@ -16,6 +16,7 @@ AwardsLayout.CARD_HEIGHT = 512 -- px of a card in its own picture: its corners a
 local WORD_EM = 5.87 -- "knocked out", the longest word under a number
 local ONE_LINE_EM = 6.5 -- a longer name takes two lines
 local COMPACT_UNDER = 340 -- px of stage height: a phone, with the signs in one row over the cards
+local AMOUNT = 48 -- px: the largest text of a number in the rewards
 local EASY, EASY_SHARE = 18, 0.075 -- a name stays on one line while it comes out this big: px, share of card height
 
 -- A row: where it starts and how tall it is, both a share of the card's height. `field`: how far down the colour goes.
@@ -343,6 +344,39 @@ local function fan(
 		end
 	end
 	return cards, if height >= 226 and narrowest >= 0.52 * height then ROOMY else COMPACT
+end
+
+export type Bonus = {
+	brain: Rect,
+	cells: Rect,
+	words: Rect,
+	badge: Rect, -- of the streak's own number
+	width: number, -- of the line: the words and the badge
+	size: number, -- the words' text size
+}
+
+-- The Brain Cells with the line under them that says how many came from streaks (#315), from the left end of a place
+-- `height` high and up to `room` wide. `cells`: the longest number it counts to.
+function AwardsLayout.bonus(height: number, room: number, cells: string, words: string): Bonus
+	local em = AwardsLayout.em(words)
+	local size = math.max(UiStyle.MinText, math.floor(math.min(0.32 * height, 0.65 * AMOUNT, room / (em + 2.05))))
+	local tall = math.min(1.65 * size, 0.62 * height)
+	local top = height - (tall + size) / 2 -- where the words start
+	local badge = (em + 0.15) * size
+	local width = badge + 1.9 * size
+	local row = math.min(top, AMOUNT / 0.85, width / (1.07 + 0.85 * AwardsLayout.em(cells)))
+	local big = math.max(UiStyle.MinText, math.floor(0.85 * row))
+	local function middle(left: number, y: number, wide: number, high: number): Rect
+		return Rect.new(left, y - high / 2, left + wide, y + high / 2)
+	end
+	return {
+		brain = middle(0, top / 2, 0.95 * row, 0.95 * row),
+		cells = middle(1.07 * row, top / 2, AwardsLayout.em(cells) * big, big),
+		words = middle(0, height - tall / 2, em * size, size),
+		badge = middle(badge, height - tall / 2, 1.9 * size, tall),
+		width = width,
+		size = size,
+	}
 end
 
 -- `safe`: the safe area's size. `names`: what stands on each card, left to right. `mine`: which is the player's own.
