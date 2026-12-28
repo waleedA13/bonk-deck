@@ -6,6 +6,7 @@ local Workspace = game:GetService("Workspace")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local Client = StarterPlayer.StarterPlayerScripts.Client
+local KnockoutLayout = require(Client.ui.Knockouts.KnockoutLayout)
 local Knockouts = require(Client.ui.Knockouts.Knockouts)
 
 local describe = JestGlobals.describe
@@ -277,6 +278,19 @@ describe("Knockouts.animate", function()
 		expect(frame.Position).toEqual(rest)
 		expect(slab.Position).toEqual(at)
 		expect(number.Size).toEqual(size) -- text follows a scale, not a size
+	end)
+
+	it("draws the number bigger than the engine's largest text on a PC, moving or not (#315)", function()
+		local place = KnockoutLayout.popUp(Vector2.new(1920, 1022)).size
+		local tall = KnockoutLayout.popUpParts("Streak", place, 5).Number.size.Y
+		expect(tall).toBeGreaterThan(100)
+		local frame = Knockouts.draw(holder, { kind = "Streak", who = { -3 }, streak = 5 }, place)
+		local digits = frame:FindFirstChild("Digits", true) :: TextLabel
+		local grown = (digits.Parent :: Instance):FindFirstChildOfClass("UIScale") :: UIScale
+		expect(digits.TextSize).toBeLessThanOrEqual(100)
+		expect(digits.TextSize * grown.Scale).toBeCloseTo(tall, 0)
+		Knockouts.animate(frame, place, centre)(0.5, HOLD)
+		expect(digits.TextSize * grown.Scale).toBeCloseTo(tall, 0)
 	end)
 
 	it("throws it off the left edge at the end", function()

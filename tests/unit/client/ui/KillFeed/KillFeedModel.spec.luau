@@ -163,7 +163,7 @@ describe("KillFeedModel.layout", function()
 		for _, safe in SAFE do
 			local l = KillFeedModel.layout(safe)
 			local names = KillFeedModel.nameWidth(l, true)
-			local width = KillFeedModel.lineWidth(names, true)
+			local width = KillFeedModel.lineWidth(names) + KillFeedModel.TAG_ROOM
 			expect(width).toBeLessThanOrEqual(KillFeedModel.lineWidth(l.nameWidth))
 			local tagLeft = safe.X - KillFeedModel.RIGHT - width - KillFeedModel.TAG_OUT
 			expect(tagLeft).toBeGreaterThanOrEqual((safe.X + HudModel.Sizes.Pill.X * HudModel.scale(safe)) / 2)
