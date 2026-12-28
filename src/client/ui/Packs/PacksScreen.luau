@@ -448,7 +448,7 @@ local function buildOdds(
 	local plus = words("PityPlus", odds, 60, at(1572, 632), span(50, 76))
 	plus.ZIndex = 3
 	plus.Text = "+"
-	local promise = words("Pity", odds, 40, at(1330, 734), span(960, 120))
+	local promise = words("Pity", odds, 40, at(1330, 726), span(960, 128))
 	promise.TextWrapped = true
 	promise.ZIndex = 3
 	local note = words("Note", odds, 40, at(1330, 818), span(960, 58))
@@ -733,11 +733,13 @@ function PacksScreen.new(
 		callbacks = callbacks,
 		connections = {},
 	}
-	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+	local function fit()
 		PacksScreen.layout(screen, gui.AbsoluteSize, GuiService.TopbarInset.Max.Y)
-	end)
+	end
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
+	GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(fit) -- the bar's height comes later than the screen
 	gui.Parent = playerGui
-	PacksScreen.layout(screen, gui.AbsoluteSize, GuiService.TopbarInset.Max.Y)
+	fit()
 	PacksScreen.setPacks(screen, nil)
 	task.spawn(function()
 		local art: { Instance } = { odds, stock, sticker, pools.Bits[1], pools.Stars[1], slots[1].back }
@@ -767,8 +769,8 @@ function PacksScreen.layout(screen: Screen, size: Vector2, top: number)
 		screen.scale.Scale = scale
 		-- The backdrop covers the whole display, past the safe area's insets on both sides.
 		local cover = 1.16 * math.max(size.X / STAGE.X, size.Y / STAGE.Y) / scale
-		-- The stage is centred under the top bar, so the room reaches that much further, both ways, and 2 px to spare.
-		local high = math.max(STAGE.Y * cover, (size.Y + 2 * (top + 2)) / scale)
+		-- The stage is centred under the top bar, so the room reaches that much further, both ways, with 24 px to spare.
+		local high = math.max(STAGE.Y * cover, (size.Y + 2 * (top + 24)) / scale)
 		screen.backdrop.Size = UDim2.fromOffset(high * KITCHEN.X / KITCHEN.Y, high)
 		local streaks = LAYERS.Streaks
 		screen.reach = math.max(1, STAGE.X * cover / streaks.w, STAGE.Y * cover / streaks.h)

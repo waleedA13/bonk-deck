@@ -20,7 +20,7 @@ local PacksModel = {}
 
 -- All player-facing words in one place for translation.
 local WORDS = table.freeze({
-	pity = "Every %d packs: %s or better, new if you're missing one.",
+	pity = "Every %d packs: %s or better,\nnew if you're missing one.",
 	earned = "Earned by playing. Never sold.",
 	title = "WHAT'S INSIDE",
 	topper = "PACKS",

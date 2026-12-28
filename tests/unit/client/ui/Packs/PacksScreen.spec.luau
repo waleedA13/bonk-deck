@@ -142,13 +142,14 @@ describe("PacksScreen.layout", function()
 		end
 	end)
 
-	it("has room for both lines of the pity rule on a phone", function()
+	it("has room for both lines of the pity rule on a phone, and in the emulator's smaller window", function()
 		local screen = build()
 		local pity = screen.odds:FindFirstChild("Pity") :: TextLabel
-		for _, size in PHONES do
+		expect(#PacksModel.pityLine("Goated"):split("\n")).toBe(2) -- a break of its own, so no word is left alone on the second line
+		for _, size in { PHONES[1], PHONES[2], PHONES[3], Vector2.new(567, 241) } do
 			PacksScreen.layout(screen, size, 58)
 			local tall = 874 * pity.Size.Y.Scale * screen.scale.Scale -- the panel is 874 of the stage's px tall
-			expect(tall >= 2 * UiStyle.MinText + 0.5).toBe(true) -- emulators cut a px or two off the window
+			expect(tall >= 2 * UiStyle.MinText + 0.5).toBe(true)
 		end
 	end)
 
@@ -190,7 +191,7 @@ describe("PacksScreen's room", function()
 				PacksScreen.layout(screen, size, top)
 				local wide = screen.backdrop.Size.X.Offset * screen.scale.Scale
 				local high = screen.backdrop.Size.Y.Offset * screen.scale.Scale
-				local covers = wide >= 1.16 * size.X - 1 and high / 2 >= size.Y / 2 + top + 1 -- offsets are whole pixels
+				local covers = wide >= 1.16 * size.X - 1 and high / 2 >= size.Y / 2 + top + 21 -- the emulator's display is that much higher than it says
 				expect(`{size}: {covers}`).toBe(`{size}: true`)
 				expect(wide / high).toBeCloseTo(3072 / 1490, 1)
 			end
