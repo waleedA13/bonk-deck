@@ -1,7 +1,7 @@
 --!strict
 -- The kill feed (#17), look approved by shakoifish-dotcom on 2026-12-13 (feed A): navy pills top-right, newest on
 -- top, "attacker [weapon] victim"; lines with the local player get a yellow outline. Rules in KillFeedModel (spec).
--- Redrawn only when a line comes or goes (a Knockout, or prune once a second) or the screen changes size, never per
+-- Touched only when a line comes or goes (a Knockout, or prune once a second) or the screen changes size, never per
 -- frame.
 -- A gun is its real model (WeaponPicture), the launcher a picture (KillFeed.Images), anything else a badge of frames.
 
@@ -37,12 +37,14 @@ KillFeed.Images = {
 }
 
 export type Namer = (userId: number) -> string
+type Drawn = { [KillFeedModel.Line]: Frame }
 
 type State = {
 	feed: KillFeedModel.Feed,
 	list: Frame,
 	layout: KillFeedModel.Layout,
 	name: Namer,
+	drawn: Drawn,
 	running: boolean,
 	connections: { RBXScriptConnection },
 }
@@ -204,18 +206,31 @@ function KillFeed.line(parent: Instance, line: KillFeedModel.Line, layout: KillF
 	return pill
 end
 
-local function redraw(s: State)
-	for _, child in s.list:GetChildren() do
-		if child:IsA("GuiObject") then
-			child:Destroy()
-		end
-	end
-	for i, line in s.feed.lines do
-		if i > s.layout.lines then
+-- Draws `lines` into `list`; `before` is what the last call gave back.
+function KillFeed.show(
+	list: Instance,
+	lines: { KillFeedModel.Line },
+	layout: KillFeedModel.Layout,
+	name: Namer,
+	before: Drawn
+): Drawn
+	local drawn: Drawn = {}
+	for i, line in lines do
+		if i > layout.lines then
 			break -- no room for the older ones on this screen
 		end
-		KillFeed.line(s.list, line, s.layout, s.name).LayoutOrder = i
+		local pill = KillFeed.line(list, line, layout, name)
+		pill.LayoutOrder = i
+		drawn[line] = pill
 	end
+	for _, pill in before do
+		pill:Destroy()
+	end
+	return drawn
+end
+
+local function redraw(s: State)
+	s.drawn = KillFeed.show(s.list, s.feed.lines, s.layout, s.name, s.drawn)
 end
 
 function KillFeed.onKnockout(payload: Types.KnockoutPayload)
@@ -255,6 +270,7 @@ function KillFeed.start()
 		list = list,
 		layout = KillFeedModel.layout(gui.AbsoluteSize),
 		name = defaultName,
+		drawn = {},
 		running = true,
 		connections = {},
 	}
@@ -266,6 +282,7 @@ function KillFeed.start()
 			KillFeedModel.lineWidth(s.layout.nameWidth),
 			s.layout.lines * (LINE_HEIGHT + KillFeedModel.LINE_GAP)
 		)
+		s.drawn = KillFeed.show(list, {}, s.layout, s.name, s.drawn) -- other widths: every line anew
 		redraw(s)
 	end
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit) -- dies with the gui
