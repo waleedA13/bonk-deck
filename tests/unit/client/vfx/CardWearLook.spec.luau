@@ -617,4 +617,76 @@ describe("CardWearLook", function()
 			end
 		end
 	end)
+
+	it(
+		"Butter Fingers: both hands stuck in butter, one after the first slow reload, and that one to the end",
+		function()
+			for _, own in { true, false } do
+				expect(howMany("ButterFingers", "Butter", { own = own })).toBe(2)
+				expect(howMany("ButterFingers", "Butter", { own = own, left = 2 })).toBe(2)
+				for left = 0, 1 do -- 0: the last slow reload still runs
+					expect(howMany("ButterFingers", "Butter", { own = own, left = left })).toBe(1)
+					expect(one("ButterFingers", "Butter", { own = own, left = left }).at).toBe("RightHand")
+				end
+			end
+			expect(one("ButterFingers", "Dab", { own = true })).toBeNil() -- nothing falls through your own view
+			local high, low = one("ButterFingers", "Dab", { clock = 0 }), one("ButterFingers", "Dab", { clock = 0.3 })
+			expect(low.y).toBeLessThan(high.y)
+			expect(low.sx).toBeLessThan(high.sx)
+		end
+	)
+
+	it("Sauce Trail: splats on the chest and the back, on top of any armor there, and on your own forearms", function()
+		local function deep(more: { [string]: any }?): number
+			local front, back = 0, 0
+			for _, piece in CardWearLook.pieces("SauceTrail", state(more)) do
+				if piece.name == "Splat" and piece.at == "Chest" then
+					front, back = math.min(front, piece.az), math.max(back, piece.az)
+				end
+			end
+			expect(front).toBeCloseTo(-back)
+			return back
+		end
+		expect(deep()).toBeGreaterThan(1)
+		expect(deep({ wrapped = 9 })).toBeGreaterThan(1.185) -- the vest's bubbles
+		expect(deep({ padded = 9 })).toBeGreaterThan(deep())
+		expect(deep({ wrapped = 9, padded = 9 })).toBeGreaterThan(1.185 * 1.65)
+		local arms: { [string]: number } = {}
+		for _, piece in CardWearLook.pieces("SauceTrail", state({ own = true })) do
+			arms[piece.at] = (arms[piece.at] or 0) + 1
+			expect(piece.az).toBeGreaterThan(1) -- the side that faces you
+			expect(piece.fit).toBe(true)
+		end
+		expect(arms).toEqual({ LeftForearm = 1, RightForearm = 1 })
+	end)
+
+	it("the Curses' looks: within the budget, still with Reduce Motion, and no room taken on your gun", function()
+		local cost: { [string]: number } = { Butter = 448, Dab = 120, Splat = 432, Blob = 112 } -- CardPieces.glb
+		for cardId in CardWearLook.CURSES do
+			for _, own in { true, false } do
+				local total, thin = 0, 0
+				for _, piece in CardWearLook.pieces(cardId, state({ own = own })) do
+					total += cost[piece.name]
+				end
+				for _, piece in CardWearLook.pieces(cardId, state({ own = own, phone = true })) do
+					thin += cost[piece.name]
+				end
+				expect(total).toBeLessThanOrEqual(1900)
+				expect(thin).toBeLessThanOrEqual(math.min(total, 1200))
+				local first = CardWearLook.pieces(cardId, state({ own = own, calm = true, clock = 1, t = 0 }))
+				expect(CardWearLook.pieces(cardId, state({ own = own, calm = true, clock = 1.4, t = 9 }))).toEqual(
+					first
+				)
+			end
+		end
+		local held: any = {
+			MoonShoes = { from = 1, did = 0, run = 0, own = true },
+			Zoomies = { from = 2, did = 0, run = 0, own = true },
+			ButterFingers = { from = 3, did = 0, run = 0, own = true },
+			SauceTrail = { from = 4, did = 0, run = 0, own = true },
+		}
+		for cardId in held do
+			expect(CardWearLook.shows(held, cardId, 5)).toBe(true)
+		end
+	end)
 end)

@@ -239,6 +239,20 @@ describe("ViewmodelCard per-card moves", function()
 		expect(ONTO.leaves - ONTO.shown).toBeGreaterThan(0.1) -- three frames of a slow phone at least
 	end)
 
+	it("lets go of a thrown Curse while the hand still swings forward, two tenths in at the most", function()
+		local p = ViewmodelMath.newPose()
+		for _, id in { "ButterFingers", "SauceTrail" } do
+			local at = ViewmodelCard.LETS_GO[id]
+			expect(at).toBeLessThanOrEqual(0.2)
+			ViewmodelCard.handAt(id, T.activate + at, false, p)
+			local far = p.z
+			expect(far).toBeLessThan(-0.15) -- in front of the hold
+			ViewmodelCard.handAt(id, T.activate + at - 0.03, false, p)
+			expect(p.z).toBeGreaterThan(far + 0.05)
+		end
+		expect(ViewmodelCard.LETS_GO.BananaDrop).toBeNil() -- it still breaks in the hand
+	end)
+
 	it("drops the hand out of view from wherever the card's move ended", function()
 		local p = ViewmodelMath.newPose()
 		for _, id in CARD_IDS do
@@ -281,7 +295,8 @@ local function gone(id: string): number
 	if ViewmodelCard.ON_BODY[id] then
 		return T.activate + ONTO.slap - CardPlayLook.BREAK
 	end
-	return T.activate + (if ViewmodelCard.slams(id) then SLAM.hit - CardPlayLook.BREAK else 0)
+	return T.activate
+		+ (if ViewmodelCard.slams(id) then SLAM.hit - CardPlayLook.BREAK else ViewmodelCard.LETS_GO[id] or 0)
 end
 -- The narrowest field of view on the squarest screen, a tablet (CardFx draws the card at 0.8 on touch; the shift it adds
 -- there is its own to keep clear), and wide ones. The hand only: the gun's sway comes on top (FOLLOW).

@@ -6,7 +6,9 @@ local Workspace = game:GetService("Workspace")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local describe, it, expect, afterEach = JestGlobals.describe, JestGlobals.it, JestGlobals.expect, JestGlobals.afterEach
+local beforeEach = JestGlobals.beforeEach
 
+local CardPieceFx = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CardPieceFx)
 local CurseFx = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CurseFx)
 local CurseModel = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CurseModel)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
@@ -130,5 +132,89 @@ describe("CurseFx.selfIcon", function()
 			expect(box.Max.Y).toBeLessThanOrEqual(count.Y)
 			expect(count.X - box.Min.X).toBeLessThanOrEqual(141) -- further left is your raised card's frame on an iPad (#109)
 		end
+	end)
+end)
+
+describe("CurseFx on the body a Curse is on (#138)", function()
+	local BOT = -5
+	local AT = Vector3.new(900, 300, 900) -- away from any map
+	local made: { Instance } = {}
+
+	local function block(size: Vector3, at: Vector3, parent: Instance): Part
+		local part = Instance.new("Part")
+		part.Anchored = true
+		part.Size = size
+		part.Position = at
+		part.Parent = parent
+		return part
+	end
+
+	local function curse(cardId: string?, target: number?)
+		local curses = {}
+		if cardId then
+			table.insert(curses, { cardId = cardId, endsAt = Workspace:GetServerTimeNow() + 60, usesLeft = 2 })
+		end
+		CurseFx.onCurseState({ target = target or BOT, curses = curses })
+	end
+
+	beforeEach(function()
+		local models = Instance.new("Folder")
+		models.Name = "CardModels"
+		local pack = Instance.new("Model")
+		pack.Name = "PackCards"
+		for _, name in { "Butter", "Splat" } do
+			block(Vector3.one, Vector3.zero, pack).Name = name
+		end
+		pack.Parent = models
+		models.Parent = ReplicatedStorage
+		local bots = Instance.new("Folder")
+		bots.Name = "Bots"
+		local model = Instance.new("Model")
+		model:SetAttribute("BotId", BOT)
+		block(Vector3.new(2, 2, 1), AT, model).Name = "HumanoidRootPart"
+		model.Parent = bots
+		bots.Parent = Workspace
+		made = { models, bots }
+	end)
+
+	afterEach(function()
+		CurseFx.stop()
+		CardPieceFx.stop()
+		for _, instance in made do
+			instance:Destroy()
+		end
+	end)
+
+	it("puts the butter or the sauce on them while the Curse runs, and takes it off with it", function()
+		curse("ButterFingers")
+		expect(CardPieceFx.wearing(BOT, "ButterFingers")).toBe(true)
+		expect(CardPieceFx.wearing(BOT, "SauceTrail")).toBe(false)
+		curse("SauceTrail")
+		expect(CardPieceFx.wearing(BOT, "ButterFingers")).toBe(false)
+		expect(CardPieceFx.wearing(BOT, "SauceTrail")).toBe(true)
+		curse("SauceTrail", BOT - 1) -- a bot took their slot
+		expect(CardPieceFx.wearing(BOT, "SauceTrail")).toBe(false)
+		expect(CardPieceFx.wearing(BOT - 1, "SauceTrail")).toBe(true)
+		CurseFx.stop()
+		expect(CardPieceFx.wearing(BOT - 1, "SauceTrail")).toBe(false)
+	end)
+
+	it("lets a thrown card reach only the body its Curse is on, in sight and in range", function()
+		local from = AT + Vector3.new(0, 0, 40)
+		expect(CurseFx.inReach("ButterFingers", from)).toBeNil() -- nobody is cursed
+		curse("ButterFingers")
+		local root = CurseFx.inReach("ButterFingers", from)
+		assert(root, "in sight")
+		expect(root.Name).toBe("HumanoidRootPart")
+		expect(CurseFx.inReach("SauceTrail", from)).toBeNil() -- not on them
+		expect(CurseFx.inReach("ButterFingers", AT + Vector3.new(0, 0, 130))).toBeNil() -- Config.Hands.CurseRange is 120
+		local thrower = Instance.new("Model")
+		block(Vector3.one, from - Vector3.new(0, 0, 2), thrower)
+		thrower.Parent = Workspace
+		table.insert(made, thrower)
+		expect(CurseFx.inReach("ButterFingers", from)).toBeNil()
+		expect(CurseFx.inReach("ButterFingers", from, thrower)).toBe(root) -- their own body is never in the way
+		table.insert(made, block(Vector3.new(20, 20, 1), AT + Vector3.new(0, 0, 20), Workspace))
+		expect(CurseFx.inReach("ButterFingers", from, thrower)).toBeNil() -- behind a wall
 	end)
 end)

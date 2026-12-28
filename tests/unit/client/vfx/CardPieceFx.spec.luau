@@ -73,7 +73,7 @@ end
 
 describe("CardPieceFx", function()
 	beforeEach(function()
-		models({ "Butter", "Glove", "MoonBoot", "SpeedFin", "SpeedSmear" })
+		models({ "Banana", "Butter", "Glove", "MoonBoot", "SpeedFin", "SpeedSmear" })
 		local bots = Instance.new("Folder")
 		bots.Name = "Bots"
 		bots.Parent = Workspace
@@ -91,31 +91,31 @@ describe("CardPieceFx", function()
 
 	it("starts a card's moment after its delay, and only what is worn follows the player", function()
 		local _, root = body(Vector3.zero)
-		CardPieceFx.moment("ButterFingers", root, false, 0.2)
+		CardPieceFx.moment("BananaDrop", root, false, 0.2)
 		CardPieceFx.moment("FastHands", root, false, 0.2)
 		local now = os.clock()
 		CardPieceFx.step(now + 0.1)
-		expect(shown().Butter).toBeNil()
+		expect(shown().Banana).toBeNil()
 		CardPieceFx.step(now + 0.22)
-		local butter, glove = shown().Butter[1].Position, shown().Glove[1].Position
+		local banana, glove = shown().Banana[1].Position, shown().Glove[1].Position
 		root.CFrame += Vector3.new(20, 0, 0)
 		CardPieceFx.step(now + 0.23)
-		expect((shown().Butter[1].Position - butter).Magnitude).toBeLessThan(2)
+		expect((shown().Banana[1].Position - banana).Magnitude).toBeLessThan(2)
 		expect((shown().Glove[1].Position - glove).Magnitude).toBeGreaterThan(15)
 	end)
 
 	it("ends a moment on time, and uses its pieces again instead of making new ones", function()
 		local _, root = body(Vector3.zero)
 		for _ = 1, 5 do
-			CardPieceFx.moment("ButterFingers", root, false, 0)
+			CardPieceFx.moment("BananaDrop", root, false, 0)
 			CardPieceFx.step(os.clock() + 0.05)
-			expect(#shown().Butter).toBe(1)
+			expect(#shown().Banana).toBe(1)
 			CardPieceFx.step(os.clock() + 1)
 			expect(next(shown()) == nil).toBe(true)
 		end
 		local count = 0
 		for _, part in (Workspace:FindFirstChild("CardPieceFx") :: Instance):GetChildren() do
-			count += if part.Name == "Butter" then 1 else 0
+			count += if part.Name == "Banana" then 1 else 0
 		end
 		expect(count).toBe(1)
 	end)
@@ -190,6 +190,34 @@ describe("CardPieceFx", function()
 		expect(next(shown()) == nil).toBe(true)
 	end)
 
+	it("butters the hands of the body a Curse is on, scrapes one off as a use is spent, and cleans up after", function()
+		local model = body(Vector3.zero)
+		for name, x in { LeftHand = -1, RightHand = 1 } do
+			local hand = Instance.new("Part")
+			hand.Name = name
+			hand.Size = Vector3.one * 0.58 -- a skin's
+			hand.Anchored = true
+			hand.CFrame = CFrame.new(x, 3, 0)
+			hand.Parent = model
+		end
+		CardPieceFx.wear(BOT, "ButterFingers", false, 0)
+		CardPieceFx.setLeft(BOT, "ButterFingers", 2)
+		local now = os.clock()
+		CardPieceFx.step(now + 1)
+		expect(#shown().Butter).toBe(2)
+		local wide = shown().Butter[1].Size
+		expect(math.max(wide.X, wide.Y, wide.Z)).toBeGreaterThan(0.58) -- the hand is in it
+		CardPieceFx.setLeft(BOT, "ButterFingers", 1)
+		CardPieceFx.step(now + 1.1)
+		expect(#shown().Butter).toBe(1)
+		expect(shown().Butter[1].Position.X).toBeCloseTo(1, 1)
+		CardPieceFx.unwear(BOT, "ButterFingers")
+		expect(CardPieceFx.wearing(BOT, "ButterFingers")).toBe(false)
+		CardPieceFx.step(now + 1.2)
+		expect(shown().Butter).toBeNil()
+		CardPieceFx.unwear(BOT + 1, "ButterFingers") -- nobody we ever saw
+	end)
+
 	it("keeps the look on through a second copy, which lands again when its time comes", function()
 		body(Vector3.zero)
 		CardPieceFx.wear(BOT, "MoonShoes", false, 0)
@@ -221,9 +249,9 @@ describe("CardPieceFx", function()
 	it("knows which cards have a solid look whose models are here", function()
 		expect(CardPieceFx.hasWorn("MoonShoes")).toBe(true)
 		expect(CardPieceFx.hasWorn("VampireFangs")).toBe(false) -- no FangTop in this test's models
-		expect(CardPieceFx.hasWorn("ButterFingers")).toBe(false)
-		expect(CardPieceFx.hasMoment("ButterFingers")).toBe(true)
-		expect(CardPieceFx.hasMoment("BananaDrop")).toBe(false)
+		expect(CardPieceFx.hasWorn("ButterFingers")).toBe(false) -- a Curse is never on the one who plays it
+		expect(CardPieceFx.hasMoment("BananaDrop")).toBe(true)
+		expect(CardPieceFx.hasMoment("MewingStreak")).toBe(false)
 		expect(CardPieceFx.hasMoment("MoonShoes")).toBe(false)
 	end)
 

@@ -202,4 +202,32 @@ describe("CardPlayLook", function()
 			end
 		end
 	end)
+
+	it("a thrown card shrinks evenly from the hand to somebody far away, never gone in a frame", function()
+		local near, far, frames = 0.74, 40, math.floor(CardPlayLook.FLIGHT * 60)
+		local last = math.huge
+		for frame = 0, frames do
+			local at = CardPlayLook.thrown(frame / frames, near, far, 4.5, false)
+			local seen = at.size / (near + (far - near) * at.part)
+			if last < math.huge then
+				expect(seen).toBeLessThan(last)
+				expect(seen / last).toBeGreaterThan(0.7)
+			end
+			last = seen
+		end
+		expect(CardPlayLook.thrown(0, near, far, 4.5, false).part).toBe(0)
+		local there = CardPlayLook.thrown(1, near, far, 4.5, false)
+		expect(there.part).toBeCloseTo(1, 5)
+		expect(there.size).toBeCloseTo(4.5, 5)
+	end)
+
+	it("a thrown card spins, flies straight when it comes closer, and keeps still with Reduce Motion", function()
+		expect(CardPlayLook.thrown(0.5, 40, 10, 1, false).part).toBeCloseTo(0.5, 5)
+		expect(CardPlayLook.thrown(1, 1, 40, 1, false).turn).toBeGreaterThan(720)
+		for step = 0, 10 do
+			local at = CardPlayLook.thrown(step / 10, 1, 40, 1, true)
+			expect(at.turn).toBe(0)
+			expect(at.tip).toBe(0)
+		end
+	end)
 end)

@@ -29,8 +29,12 @@ local function named(pieces: { any }, name: string): { any }
 	return found
 end
 
+-- The Curses' are on the body they hit, never in your own view
 local function everyFrame(check: (cardId: string, t: number, own: boolean) -> ())
 	for cardId, long in CardMomentLook.LONG do
+		if CardMomentLook.ON_TARGET[cardId] then
+			continue
+		end
 		for frame = 0, math.floor(long * 60) - 1 do
 			check(cardId, frame / 60, true)
 			check(cardId, frame / 60, false)
@@ -42,7 +46,7 @@ describe("CardMomentLook", function()
 	it("shows something in both views at once, and is over within 0.75 s", function()
 		for cardId, long in CardMomentLook.LONG do
 			expect(long).toBeLessThan(0.75)
-			for _, own in { true, false } do
+			for _, own in if CardMomentLook.ON_TARGET[cardId] then { false } else { true, false } do
 				expect(#shown(cardId, 0.05, { own = own })).toBeGreaterThan(0)
 				expect(CardMomentLook.pieces(cardId, long, { own = own } :: any)).toBeNil()
 			end
@@ -165,21 +169,31 @@ describe("CardMomentLook", function()
 		end
 	end)
 
-	it("Butter Fingers: the butter is squeezed, then slips away forward", function()
-		local squeezed = named(shown("ButterFingers", 0.17), "Butter")[1]
-		expect(squeezed.sx).toBeGreaterThan(squeezed.sz)
-		local gone = named(shown("ButterFingers", 0.5), "Butter")[1]
-		expect(gone.z).toBeLessThan(squeezed.z - 5)
-	end)
-
-	it("Sauce Trail: a tipped bottle leaves a row of splats ahead", function()
-		expect(#named(shown("SauceTrail", 0.15), "Splat")).toBe(0)
-		local splats = named(shown("SauceTrail", 0.63), "Splat")
-		expect(#splats).toBe(5)
-		for i = 2, #splats do
-			expect(splats[i].z).toBeLessThan(splats[i - 1].z)
+	it(
+		"a thrown Curse: a comic star behind the body it hits, and bits of what it is full of flying off all round",
+		function()
+			for cardId, bit in { ButterFingers = "Dab", SauceTrail = "Blob" } do
+				local star = named(shown(cardId, 0.03), "Pop")
+				expect(#star).toBe(3) -- ink, the card's colour, white
+				for _, piece in star do
+					expect(piece.z).toBe(0) -- through the middle of the body, so it never hides them
+					expect(piece.face).toBe(true)
+				end
+				expect(#named(shown(cardId, 0.2), "Pop")).toBe(0)
+				local early, late = named(shown(cardId, 0.05), bit), named(shown(cardId, 0.3), bit)
+				expect(#late).toBe(8)
+				expect(#named(shown(cardId, 0.3, { phone = true }), bit)).toBe(4)
+				local x, z = 0, 0
+				for i, piece in late do
+					local was, is = Vector2.new(early[i].x, early[i].z), Vector2.new(piece.x, piece.z)
+					expect(is.Magnitude).toBeGreaterThan(was.Magnitude + 0.5)
+					x, z = x + piece.x, z + piece.z
+				end
+				expect(math.abs(x) + math.abs(z)).toBeLessThan(0.5) -- as many to every side
+				expect(#shown(cardId, 0.1, { calm = true })).toBe(0) -- only the look they are left with
+			end
 		end
-	end)
+	)
 
 	it("Fast Hands: a wheel of gloves that claps together at the end", function()
 		expect(#named(shown("FastHands", 0.3), "Glove")).toBe(4)
