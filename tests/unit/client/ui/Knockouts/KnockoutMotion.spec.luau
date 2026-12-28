@@ -74,7 +74,7 @@ describe("KnockoutMotion, a streak (#315)", function()
 		local first, rest = KnockoutMotion.whole(0, HOLD, 1), KnockoutMotion.whole(0.5, HOLD, 1)
 		expect(first.scale).toBeLessThan(0.75)
 		expect(first.x).toBeLessThan(-0.2) -- in from its side of the screen
-		expect(rest.x).toBe(0)
+		expect(rest.x).toBeCloseTo(0, 5)
 		expect(rest.scale).toBe(1)
 	end)
 

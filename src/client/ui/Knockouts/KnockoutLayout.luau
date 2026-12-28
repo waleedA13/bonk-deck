@@ -204,6 +204,11 @@ local function streakParts(look: Look, size: Vector2): Parts
 	return parts
 end
 
+-- A streak's words are always the same few, so they fill the height drawn for them: `textSize` guesses too wide for them.
+function KnockoutLayout.streakText(into: Box): number
+	return math.max(math.floor(into.size.Y), UiStyle.MinText)
+end
+
 -- How big a streak may get while it slams in: one that fills its box never goes past it. Nil for the other pop-ups.
 function KnockoutLayout.most(kind: string, size: Vector2, streak: number?): number?
 	local look = lookOf(kind, streak)

@@ -139,8 +139,15 @@ local function plate(name: string, parent: Instance, box: KnockoutLayout.Box): I
 	return label
 end
 
-local function words(name: string, parent: Instance, text: string, box: KnockoutLayout.Box, color: Color3): TextLabel
-	local label = UiKit.number(name, parent, KnockoutLayout.textSize(text, box))
+local function words(
+	name: string,
+	parent: Instance,
+	text: string,
+	box: KnockoutLayout.Box,
+	color: Color3,
+	size: number?
+): TextLabel
+	local label = UiKit.number(name, parent, size or KnockoutLayout.textSize(text, box))
 	put(label, box)
 	label.Text = text
 	label.TextColor3 = color
@@ -295,10 +302,10 @@ local function drawStreak(frame: Frame, show: KnockoutRules.Show, size: Vector2)
 	local title, line = KnockoutRules.words(show)
 	if line then
 		plate("Tag", frame, parts.Tag)
-		words("Name", frame, line, parts.Name, Colors.Ink)
+		words("Name", frame, line, parts.Name, Colors.Ink, KnockoutLayout.streakText(parts.Name))
 	end
 	plate("Slab", frame, parts.Slab)
-	words("Words", frame, title, parts.Words, Colors.Action)
+	words("Words", frame, title, parts.Words, Colors.Action, KnockoutLayout.streakText(parts.Words))
 	if parts.Number and show.streak then
 		number(frame, show.streak, parts.Number, KnockoutLayout.streakScale(size))
 	end

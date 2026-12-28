@@ -6,6 +6,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local Client = StarterPlayer.StarterPlayerScripts.Client
 local CalloutRules = require(Client.ui.Callouts.CalloutRules)
+local AwardsLayout = require(Client.ui.Awards.AwardsLayout)
 local CardBarModel = require(Client.ui.CardBar.CardBarModel)
 local HudModel = require(Client.ui.HudModel)
 local KillFeedModel = require(Client.ui.KillFeed.KillFeedModel)
@@ -212,17 +213,27 @@ describe("KnockoutLayout.popUpParts, streaks (#315)", function()
 		end
 	end)
 
+	-- FredokaOne's own width of a text, and what a plate has between its slanted ends.
+	local function wide(text: string, size: number): number
+		return AwardsLayout.em(text) * size / AwardsLayout.LINE
+	end
+	local function flat(plate: KnockoutLayout.Box): number
+		return plate.size.X - 0.6 * plate.size.Y
+	end
+
 	it("keeps the words on their plates at 16 px or more, the number the biggest thing on it", function()
 		for _, safe in ALL do
 			local size = KnockoutLayout.popUp(safe).size
 			for _, show in STREAKS do
 				local parts = KnockoutLayout.popUpParts(show.kind, size, show.streak)
 				local title, line = KnockoutRules.words(show)
-				local text = KnockoutLayout.textSize(title, parts.Words)
+				local text = KnockoutLayout.streakText(parts.Words)
 				expect(text).toBeGreaterThanOrEqual(16)
-				expect(text).toBeLessThanOrEqual(parts.Slab.size.Y)
+				expect(wide(title, text)).toBeLessThanOrEqual(flat(parts.Slab))
 				if line then
-					expect(KnockoutLayout.textSize(line, parts.Name)).toBeGreaterThanOrEqual(16)
+					local small = KnockoutLayout.streakText(parts.Name)
+					expect(small).toBeGreaterThanOrEqual(16)
+					expect(wide(line, small)).toBeLessThanOrEqual(flat(parts.Tag))
 					expect(overlaps(parts.Name, parts.Words.position, parts.Words.size)).toBe(false)
 				end
 				if show.kind == "Double" then
