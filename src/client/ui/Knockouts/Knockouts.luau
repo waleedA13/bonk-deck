@@ -511,16 +511,14 @@ local function leave()
 	end
 end
 
--- Your own knockout's bell, then its streak's sting. Another knockout within the delay has its own, so only the newest
--- plays.
-local bells = 0
+-- The bell of your own knockout's pop-up, then its streak's sting: not when another pop-up, the card or the menu took
+-- its place in between.
 local function ring(streak: number?)
 	Sfx.play("KnockoutConfirm")
-	bells += 1
-	local mine, sting = bells, KnockoutRules.sting(streak)
+	local mine, sting = showing, KnockoutRules.sting(streak)
 	if sting then
 		task.delay(KnockoutRules.STING_DELAY, function()
-			if mine == bells then
+			if showing == mine then
 				Sfx.play(sting)
 			end
 		end)
