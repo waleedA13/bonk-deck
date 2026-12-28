@@ -288,7 +288,8 @@ local function prepare()
 	local images = CombatFx.Images
 	local jelly = LauncherFx.Images
 	local sprites = { images.Burst, images.Spark, images.HeadStar, images.Popcorn, jelly.Spark, jelly.Flash }
-	stopWarm = VfxWarm.start(playerGui, { HitFeedback.BADGE_IMAGE }, sprites)
+	local models = ReplicatedStorage:FindFirstChild("Weapons") -- the guns, their food and the launcher's jelly
+	stopWarm = VfxWarm.start(playerGui, { HitFeedback.BADGE_IMAGE }, sprites, models and models:GetDescendants())
 end
 
 local function clearHurt()

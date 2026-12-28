@@ -70,8 +70,7 @@ describe("VfxWarm.start", function()
 		local food = Instance.new("Part")
 		food.Size = Vector3.new(1, 1, 3)
 		local given: { Instance } = { food, Instance.new("Attachment") }
-		local start: any = VfxWarm.start
-		local stop = start(Instance.new("Folder"), {}, {}, given)
+		local stop = VfxWarm.start(Instance.new("Folder"), {}, {}, given)
 		local folder: Instance? = nil
 		local ends = os.clock() + 5
 		while folder == nil and os.clock() < ends do
