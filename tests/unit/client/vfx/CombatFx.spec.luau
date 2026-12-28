@@ -246,22 +246,42 @@ describe("CombatFx event to effect", function()
 		expect(share(35) > 0.06).toBe(true) -- 20 px on a Galaxy A06
 	end)
 
+	-- How far the splat of your own hit at `position` sits under it on the screen, in its own widths. The camera is at zero.
+	local function drop(position: Vector3, heavy: boolean?): number
+		CombatFx.reset()
+		CombatFx.playHit(hit(ME, OTHER, position), ME, Vector3.zero, heavy, nil, nil, 70)
+		local rig = CombatFx.lastRig("Hit") :: any
+		local width = 0
+		for _, point in rig.emitters.Flash.Size.Keypoints do
+			width = math.max(width, 2 * point.Value) -- a particle's Size is half its width
+		end
+		return -CFrame.lookAt(Vector3.zero, position):PointToObjectSpace(rig.part.Position).Y / width
+	end
+
 	it("sits your own hit's splat a little below the hit, where the X marker is (#311)", function()
 		for _, studs in { 3, 12, 40 } do
-			CombatFx.reset()
-			CombatFx.playHit(hit(ME, OTHER, Vector3.new(0, 0, -studs)), ME, Vector3.zero, nil, nil, nil, 70)
-			local rig = CombatFx.lastRig("Hit") :: any
-			local width = 0
-			for _, point in rig.emitters.Flash.Size.Keypoints do
-				width = math.max(width, 2 * point.Value) -- a particle's Size is half its width
+			for _, heavy in { false, true } do
+				local below = drop(Vector3.new(0, 0, -studs), heavy)
+				expect(below > 0.16 and below < 0.19).toBe(true) -- at none both ran into one white clump on a Galaxy A06
 			end
-			local below = -rig.part.Position.Y / width
-			expect(below > 0.12 and below < 0.22).toBe(true) -- at none both ran into one white clump on a Galaxy A06
 		end
-		CombatFx.reset()
+	end)
+
+	it("keeps that gap on the screen when you look steeply down or up (#311)", function()
+		for _, pitch in { -80, -60, 60, 80 } do
+			local below = drop(CFrame.Angles(math.rad(pitch), 0, 0).LookVector * 12)
+			expect(below > 0.16 and below < 0.19).toBe(true)
+		end
+		expect(math.abs(drop(Vector3.new(0, -12, 0))) < 0.19).toBe(true) -- straight down: still a number, still close
+	end)
+
+	it("leaves the splat on the hit where no X is drawn: someone else's hit, the Practice Range (#311)", function()
 		local at = Vector3.new(0, 0, -12)
-		CombatFx.playHit(hit(OTHER, ME, at), ME, Vector3.zero, nil, nil, nil, 70)
-		expect((CombatFx.lastRig("Hit") :: any).part.Position).toEqual(at) -- no X on someone else's hit
+		for _, payload in { hit(OTHER, ME, at), hit(ME, 0, at) } do -- the Range's targets are victim 0
+			CombatFx.reset()
+			CombatFx.playHit(payload, ME, Vector3.zero, nil, nil, nil, 70)
+			expect((CombatFx.lastRig("Hit") :: any).part.Position).toEqual(at)
+		end
 	end)
 
 	it("keeps the shape of a hit's confetti burst close by, where it is drawn smaller", function()
