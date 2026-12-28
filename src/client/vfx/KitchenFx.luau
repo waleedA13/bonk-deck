@@ -6,8 +6,8 @@
 --   ToasterFired   -> the tray flashes, hoops fly the way of the throw and a slice of toast jumps out of the slot; a ring
 --                     closes on the spot where the player comes down
 --   FridgeBlast    -> frost creeps out of the fridge behind a wall of ice and reaches the edge at the blast, then ice
---                     stands round the zone for as long as feet are frozen; in the zone, a little ice creeps into the
---                     corners of your own screen
+--                     stands round the zone for as long as feet are frozen; in the zone, ice creeps into the corners
+--                     of your own screen
 --   `FrozenUntil`  -> a block of ice round that character's feet until the server lets go; yours fills the corners of your
 --                     screen too
 -- The spinning plate gets nothing: it never stops, so its own arrows say it all.
@@ -53,7 +53,7 @@ KitchenFx.ART = table.freeze({
 })
 KitchenFx.THROW = UiStyle.World.SkyTable
 KitchenFx.ICE = Color3.fromRGB(150, 218, 250)
-KitchenFx.DEEP = Color3.fromRGB(104, 188, 240) -- the ice on feet and its splinters, which stand on the paler floor
+KitchenFx.DEEP = Color3.fromRGB(104, 188, 240) -- the stronger ice: on feet and their splinters, the tall teeth, a third of the shards
 KitchenFx.HOT = Color3.fromRGB(228, 156, 92) -- the rods at the pop: Neon shows far brighter than it is stored
 KitchenFx.LIT = Color3.fromRGB(176, 200, 220) -- the fridge's lamp at the blast
 KitchenFx.CRUST = Color3.fromRGB(178, 112, 62)
@@ -250,8 +250,8 @@ function KitchenFx.detach(instance: Instance)
 	end
 	endStand(instance.Name) -- or its next frame heats the rods again
 	local act = set.acts[instance.Name]
-	if act and piece.art.Lamp then -- or a fridge that streams back in takes its lit lamp for the map's own colour
-		quit(act)
+	if act and not act.acted and instance:GetAttribute("Kind") == "FridgeDoor" then
+		quit(act) -- after the blast it goes on: it draws the ice on feet that are still held
 	end
 	pieces[instance] = nil
 	for _, connection in piece.connections do
@@ -636,7 +636,7 @@ function KitchenFx.onFridge(payload: Types.FridgeBlastPayload, now: number)
 		draw = function(t)
 			local k, since = progress(from, at, t), t - at
 			local flash = since >= 0 and since < HazardFxModel.FLASH_SECONDS
-			if lamp then
+			if lamp and pieces[instance] == piece then -- else the fridge is gone, and its lamp has its colour back
 				lamp.part.Color =
 					lamp.color:Lerp(KitchenFx.LIT, if since < 0 then k else 1 - progress(at, at + hold, t))
 			end

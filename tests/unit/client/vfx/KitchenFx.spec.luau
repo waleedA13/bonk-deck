@@ -513,6 +513,18 @@ describe("KitchenFx toaster, the throw", function()
 		expect(shown("Toaster")).toBe(false)
 	end)
 
+	it("finishes a throw whose toaster streams out", function()
+		local box = toaster()
+		KitchenFx.attach(box)
+		fired(100)
+		KitchenFx.step(100.01)
+		KitchenFx.detach(box)
+		KitchenFx.step(100.3)
+		expect(#solids("Toaster", "Toast")).toBe(KitchenFxModel.TOAST_PARTS)
+		KitchenFx.step(102)
+		expect(shown("Toaster")).toBe(false)
+	end)
+
 	it("flashes on a client that hears of the pop a moment late, and gives no late pop long after it", function()
 		toaster()
 		local payload =
@@ -700,6 +712,57 @@ describe("KitchenFx fridge", function()
 		KitchenFx.step(199.9)
 		KitchenFx.step(203)
 		expect(lamp.Color:ToHex()).toBe("5a646e")
+	end)
+
+	it("lets go of a fridge without a lamp too", function()
+		local box = fridge()
+		KitchenFx.attach(box)
+		blast(100)
+		KitchenFx.step(99)
+		expect(shown("FridgeDoor")).toBe(true)
+		KitchenFx.detach(box)
+		KitchenFx.step(99.1)
+		expect(shown("FridgeDoor")).toBe(false)
+		expect(silenced).toEqual({ "FridgeFans" })
+	end)
+
+	it("keeps the ice on held feet when the fridge streams out after its blast, and leaves the lamp alone", function()
+		local model, art = map()
+		local box = fridge()
+		box.Parent = model
+		local lamp = part(KitchenFx.ART.Lamp, Vector3.new(6, 1, 1), COLD, art)
+		lamp.Color = Color3.fromRGB(90, 100, 110)
+		KitchenFx.attach(box)
+		local body = bot(-741, COLD - Vector3.new(0, 12, 0))
+		blast(100)
+		KitchenFx.step(100.01)
+		body:SetAttribute("FrozenUntil", 100.75)
+		KitchenFx.step(100.2)
+		KitchenFx.detach(box)
+		KitchenFx.step(100.3)
+		expect(shown("Ice-741")).toBe(true)
+		expect(lamp.Color:ToHex()).toBe("5a646e")
+	end)
+
+	it("hands your screen's ice over to the freeze without a gap when it comes with lag", function()
+		fridge()
+		local body, gui = bot(-741, COLD - Vector3.new(0, 12, 0)), you(-741)
+		blast(100)
+		KitchenFx.step(99.95)
+		local function ice(): number
+			local corner = gui:FindFirstChild("Corner1", true)
+			return if corner then (corner :: Frame).Size.Y.Scale / ScreenEdge.CORNER else 0
+		end
+		local warned = ice()
+		for step = 1, 40 do
+			local t = 100 + step * 0.01
+			if step == 18 then
+				body:SetAttribute("FrozenUntil", 100.75)
+			end
+			KitchenFx.step(t)
+			expect(ice()).toBeGreaterThan(warned * 0.75)
+		end
+		expect(ice()).toBeCloseTo(1)
 	end)
 
 	it("pushes a wall of ice along behind the frost's front, for players who see the floor edge-on", function()
