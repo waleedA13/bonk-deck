@@ -9,6 +9,7 @@ local describe, it, expect, afterEach = JestGlobals.describe, JestGlobals.it, Je
 
 local CurseFx = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CurseFx)
 local CurseModel = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CurseModel)
+local WeaponBarModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.WeaponBarModel)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 
 describe("CurseFx.characterOf", function()
@@ -94,18 +95,19 @@ describe("CurseFx.dropSplat (#145)", function()
 end)
 
 describe("CurseFx.selfIcon", function()
-	it("hangs from the weapon strip's ammo count, and from a screen of its own without a strip", function()
+	it("hangs from the weapon strip's spot for it, and from a screen of its own without a strip", function()
 		local playerGui = Instance.new("Folder")
 		expect(CurseFx.selfParent(playerGui):FindFirstAncestorOfClass("ScreenGui")).never.toBeNil()
 		local strip = Instance.new("ScreenGui")
 		strip.Name = "WeaponBar"
-		local info = Instance.new("Frame")
-		info.Parent = strip
 		local count = Instance.new("TextLabel")
 		count.Name = "Count"
-		count.Parent = info
+		count.Parent = strip
+		local spot = Instance.new("Frame")
+		spot.Name = "CurseSpot"
+		spot.Parent = count
 		strip.Parent = playerGui
-		expect(CurseFx.selfParent(playerGui)).toBe(count)
+		expect(CurseFx.selfParent(playerGui)).toBe(spot)
 	end)
 
 	it("sits left of the ammo count's two digits, no higher or lower than the count, with its bar beside it", function()
@@ -113,9 +115,10 @@ describe("CurseFx.selfIcon", function()
 		local digits = 56 -- two of them at that text size, with the outlines
 		local holder, bar = CurseFx.selfIcon(Instance.new("Frame"))
 		local icon = holder:FindFirstChild("ButterCard") :: Frame
-		-- both hang from the holder's bottom right corner, and the holder from the count's
-		local corner = count * Vector2.new(holder.Position.X.Scale, holder.Position.Y.Scale)
-			+ Vector2.new(holder.Position.X.Offset, holder.Position.Y.Offset)
+		-- both hang from the holder's bottom right corner, and that is on the spot
+		local spot = WeaponBarModel.curseSpot(false)
+		local corner = count * Vector2.new(spot.X.Scale, spot.Y.Scale) + Vector2.new(spot.X.Offset, spot.Y.Offset)
+		expect(holder.Position).toEqual(UDim2.new())
 		local function place(object: Frame): Rect
 			expect(object.AnchorPoint).toEqual(Vector2.one)
 			local max = corner + Vector2.new(object.Position.X.Offset, object.Position.Y.Offset)

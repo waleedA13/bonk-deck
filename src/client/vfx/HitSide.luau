@@ -28,7 +28,8 @@ HitSide.RING = 0.15
 -- On a phone the hand and the health bar fill the space left of the crosshair, so it is bigger and at the glass.
 HitSide.PHONE_WIDTH = 0.28
 HitSide.CLEAR = 4 -- px between its points and the glass, also while it pops
-HitSide.STRIP = 101 -- px from the bottom glass to just over the weapon strip on a Galaxy A06: a hit from behind sits there
+HitSide.STRIP = 101 -- px from the bottom glass to just over the weapon slots on a Galaxy A06: a hit from behind sits
+-- there, over the reload box (#347), which takes its taps all the same
 -- shortcut: measured with the hand of cards off, measure again when it is switched on for phones.
 HitSide.UNDER = 209 -- px from the top glass to just under the health bar and the shield number
 HitSide.STAY = 1.4 -- a mark at the side glass stays there this much past its edge, so it never flickers between two places
