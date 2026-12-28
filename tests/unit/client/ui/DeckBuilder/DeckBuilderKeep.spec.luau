@@ -1,4 +1,4 @@
---!nocheck
+--!strict
 -- PLAY keeps the deck on the DECK page (#52): changes that are ready but not saved go to the server first. CI has no
 -- client, so the remotes and the page's screen are stand-ins.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")

@@ -386,6 +386,7 @@ function MenuController.start()
 	local modes = MenuModel.openModes(MenuModel.MODES, { PracticeRange = MenuController.rangeEntry(event) == nil })
 	local m = MainMenu.new(player:WaitForChild("PlayerGui"), modes, {
 		play = function(modeId: string)
+			DeckBuilderController.keep() -- before SetReady and the range trip: the server takes them in this order
 			if modeId == "PracticeRange" then
 				if MenuController.rangeEntry(event) then -- a shut mode has no card; this keeps the menu open if it ever does
 					MenuController.close()
