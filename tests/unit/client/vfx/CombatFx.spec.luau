@@ -246,6 +246,24 @@ describe("CombatFx event to effect", function()
 		expect(share(35) > 0.06).toBe(true) -- 20 px on a Galaxy A06
 	end)
 
+	it("sits your own hit's splat a little below the hit, where the X marker is (#311)", function()
+		for _, studs in { 3, 12, 40 } do
+			CombatFx.reset()
+			CombatFx.playHit(hit(ME, OTHER, Vector3.new(0, 0, -studs)), ME, Vector3.zero, nil, nil, nil, 70)
+			local rig = CombatFx.lastRig("Hit") :: any
+			local width = 0
+			for _, point in rig.emitters.Flash.Size.Keypoints do
+				width = math.max(width, 2 * point.Value) -- a particle's Size is half its width
+			end
+			local below = -rig.part.Position.Y / width
+			expect(below > 0.12 and below < 0.22).toBe(true) -- at none both ran into one white clump on a Galaxy A06
+		end
+		CombatFx.reset()
+		local at = Vector3.new(0, 0, -12)
+		CombatFx.playHit(hit(OTHER, ME, at), ME, Vector3.zero, nil, nil, nil, 70)
+		expect((CombatFx.lastRig("Hit") :: any).part.Position).toEqual(at) -- no X on someone else's hit
+	end)
+
 	it("keeps the shape of a hit's confetti burst close by, where it is drawn smaller", function()
 		local function fall(studs: number): number
 			CombatFx.reset()
