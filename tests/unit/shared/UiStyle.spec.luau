@@ -33,6 +33,20 @@ describe("UiStyle", function()
 		expect(hex(UiStyle.World.RubberYellow)).toBe("#FFF1B5")
 	end)
 
+	it("gives the menu its own clear colours: no cream, tan or brown on any face, lip or panel", function()
+		for name, paint in UiStyle.Menu.Paint do
+			for part, color in { face = paint.face, lip = paint.lip } do
+				local hue, saturation, value = color:ToHSV()
+				-- Brown and tan are orange to yellow hues that are dull or dark.
+				local muddy = hue > 0.04 and hue < 0.18 and (value < 0.85 or (saturation > 0.05 and saturation < 0.6))
+				expect({ name, part, muddy }).toEqual({ name, part, false } :: { any })
+			end
+		end
+		for _, color in { UiStyle.Menu.Panel, UiStyle.Menu.Row, UiStyle.Menu.Well } do
+			expect(color.B).toBeGreaterThan(color.R) -- ice blue, not paper
+		end
+	end)
+
 	it("has the outline widths: 3 px on buttons and panels, 4 px on card frames, 3 px art window", function()
 		expect(UiStyle.Outline.Ui).toBe(3)
 		expect(UiStyle.Outline.CardFrame).toBe(4)
