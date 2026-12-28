@@ -46,7 +46,8 @@ describe("CardMomentLook", function()
 	it("shows something in both views at once, and is over within 0.75 s", function()
 		for cardId, long in CardMomentLook.LONG do
 			expect(long).toBeLessThan(0.75)
-			for _, own in if CardMomentLook.ON_TARGET[cardId] then { false } else { true, false } do
+			local views: { boolean } = if CardMomentLook.ON_TARGET[cardId] then { false } else { true, false }
+			for _, own in views do
 				expect(#shown(cardId, 0.05, { own = own })).toBeGreaterThan(0)
 				expect(CardMomentLook.pieces(cardId, long, { own = own } :: any)).toBeNil()
 			end
@@ -172,7 +173,7 @@ describe("CardMomentLook", function()
 	it(
 		"a thrown Curse: a comic star behind the body it hits, and bits of what it is full of flying off all round",
 		function()
-			for cardId, bit in { ButterFingers = "Dab", SauceTrail = "Blob" } do
+			for cardId, bit in { ButterFingers = "Dab", SauceTrail = "Blob" } :: { [string]: string } do
 				local star = named(shown(cardId, 0.03), "Pop")
 				expect(#star).toBe(3) -- ink, the card's colour, white
 				for _, piece in star do

@@ -183,6 +183,7 @@ end
 -- Roblox's own body, which every bot wears (BotBody): its arms are square, so what fits round a skin's arm must be this
 -- much wider there or the corners come through (the sleeve also with all its air out, 0.92). Only its hands have a grip attachment (ViewmodelArms).
 local SQUARE_ARM, SQUARE_SHOULDER = 1.33, 1.27
+local HAND = 0.5 -- half a skin's hand from corner to corner: what holds it is sized from there, on your own small arms too
 local function square(arm: BasePart, side: string): boolean
 	local hand = arm.Parent and arm.Parent:FindFirstChild(side .. "Hand")
 	return hand ~= nil and hand:FindFirstChild(side .. "GripAttachment") ~= nil
@@ -228,6 +229,8 @@ local function bodyPlace(character: Model, name: string, eye: Vector3?): (CFrame
 		return nil, Vector3.zero
 	elseif lower then
 		return forearm(part, lower, eye)
+	elseif string.match(name, "Hand$") then
+		return part.CFrame, part.Size / 2, part.Size.Magnitude / 2 / HAND
 	elseif side then
 		local joint = attachment(part, name .. "RigAttachment") or Vector3.yAxis * part.Size.Y / 2
 		-- 0.3 is what CardWearLook puts the pad out from the joint: on the square arm that is its middle too
@@ -482,7 +485,8 @@ function CardPieceFx.hasMoment(cardId: string): boolean
 	return first ~= nil and model(first) ~= nil
 end
 
--- A held card gives its power in `delay` seconds: its solid moment, on the player with this root.
+-- A held card gives its power in `delay` seconds: its solid moment, on the player with this root (a Curse's: on the one
+-- it hits).
 function CardPieceFx.moment(cardId: string, root: BasePart, own: boolean, delay: number)
 	if not CardPieceFx.hasMoment(cardId) then
 		return
@@ -522,7 +526,8 @@ end
 
 -- A card lands on player or bot `id` in `delay` seconds and stays on them, through every respawn, until `clearWorn`.
 function CardPieceFx.wear(id: number, cardId: string, own: boolean, delay: number)
-	if CardPieceFx.hasWorn(cardId) then
+	local curse = CardWearLook.CURSES[cardId]
+	if CardPieceFx.hasWorn(cardId) or (curse and model(curse)) then
 		local held = worn[id] or {}
 		worn[id] = held
 		local look = held[cardId]
@@ -537,6 +542,28 @@ end
 
 function CardPieceFx.wearing(id: number, cardId: string): boolean
 	return worn[id] ~= nil and worn[id][cardId] ~= nil
+end
+
+-- A Curse on `id` is over: its look comes off.
+function CardPieceFx.unwear(id: number, cardId: string)
+	local held = worn[id]
+	if held then
+		held[cardId] = nil
+		if next(held) == nil then
+			worn[id] = nil -- so nothing runs each frame for nobody
+		end
+	end
+end
+
+-- How many uses a look has left; one less and it moves, as when a card does its work.
+function CardPieceFx.setLeft(id: number, cardId: string, left: number)
+	local look = worn[id] and worn[id][cardId]
+	if look and look.left ~= left then
+		if look.left then
+			look.did = os.clock()
+		end
+		look.left = left
+	end
 end
 
 -- The card just did its work: a hit, a jump, a shot, a wound. `now`: os.clock() unless a test says otherwise.

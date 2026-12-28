@@ -230,4 +230,16 @@ describe("CardPlayLook", function()
 			expect(at.tip).toBe(0)
 		end
 	end)
+
+	it("a thrown card never hides somebody close, and with nobody to hit stays where your hand let it go", function()
+		local close = CardPlayLook.thrown(1, 0.74, 3, 4.5, false)
+		expect(close.size / 3).toBeLessThanOrEqual(0.5 / 0.74 + 1e-6)
+		local from = Vector3.new(-0.3, -0.1, -0.7)
+		local to = CardPlayLook.past(from)
+		expect(to.Z).toBeLessThan(-40)
+		for step = 0, 10 do
+			local at = from:Lerp(to, CardPlayLook.thrown(step / 10, from.Magnitude, to.Magnitude, 4.5, false).part)
+			expect(at.X / -at.Z).toBeCloseTo(from.X / -from.Z, 4) -- no nearer to the crosshair, on any screen
+		end
+	end)
 end)

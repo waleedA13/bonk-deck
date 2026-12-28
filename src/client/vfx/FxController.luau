@@ -9,7 +9,8 @@
 --   Shield      -> ShieldPopFx: your own shield's number by the health bar (a player attribute, not an event)
 --   Knockout    -> Callouts (Leader down)
 --   RoundState  -> Callouts (round start, round winner or nobody, match win)
---   CurseState  -> CurseFx (Sauce Trail splats, Butter Fingers icons) and the "Leader cursed" callout
+--   CurseState  -> CurseFx (Sauce Trail splats, Butter Fingers icons) and the "Leader cursed" callout; on you, each
+--                  Curse's card pops up on your HUD too, once your new body is up
 --   LauncherFired -> LauncherFx (#157: wind-up, landing ring, jelly arc, splat and their four sounds)
 --   TrampolineBounced, SprinklerBurst, GnomeFired -> BackyardFx (#102: each piece's warning, effect and sounds)
 --   CardPicked  -> CardFx (#138): the card is played, in your hand or over the other player's, once that player has
@@ -23,11 +24,13 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
+local Cards = require(ReplicatedStorage.Shared.Cards)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Fighters = require(script.Parent.Parent.Fighters)
 local PlayerAnimations = require(script.Parent.Parent.Animation.PlayerAnimations)
 local Callouts = require(script.Parent.Parent.ui.Callouts.Callouts)
 local Sfx = require(script.Parent.Parent.sfx.Sfx)
+local HudController = require(script.Parent.Parent.ui.HudController)
 local HudModel = require(script.Parent.Parent.ui.HudModel)
 local BackyardFx = require(script.Parent.BackyardFx)
 local CombatFx = require(script.Parent.CombatFx)
@@ -137,9 +140,31 @@ function FxController.onKnockout(payload: Types.KnockoutPayload)
 	Callouts.onKnockout(payload, if typeof(leader) == "number" and leader ~= 0 then leader else nil)
 end
 
+-- Curses put on you whose cards you have not been shown yet. The draft's come before your new body does.
+local onMe: { string } = {}
+local ON_ME_WAIT = 2 -- s: a Curse with no respawn after it shows its card then
+local ON_ME_EACH = 1.3 -- s from one card to the next
+
+-- shortcut: the cards alone, not who played them: a draft's Curses reach the client without a name
+local function showOnMe()
+	for i, cardId in onMe do
+		task.delay((i - 1) * ON_ME_EACH, function()
+			if #connections > 0 then
+				HudController.popCard(HudModel.cardInfo(cardId, Cards.get(cardId), 1), cardId)
+			end
+		end)
+	end
+	onMe = {}
+end
+
 function FxController.onCurseState(payload: Types.CurseStatePayload)
-	if #CurseFx.onCurseState(payload) > 0 then
+	local added = CurseFx.onCurseState(payload)
+	if #added > 0 then
 		Callouts.call("LeaderCursed")
+		if payload.target == Players.LocalPlayer.UserId then
+			table.move(added, 1, #added, #onMe + 1, onMe)
+			task.delay(ON_ME_WAIT, showOnMe)
+		end
 	end
 end
 
@@ -233,6 +258,9 @@ local function onBody(id: number, character: Model)
 	if #connections > 0 and Fighters.find(id) == character then
 		bodies[id] = { character = character, spawnedAt = spawnedAt, freeAt = 0 }
 		playDue(id)
+		if id == Players.LocalPlayer.UserId then
+			showOnMe()
+		end
 	end
 end
 

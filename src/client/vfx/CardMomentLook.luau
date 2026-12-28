@@ -1,12 +1,15 @@
 --!strict
 -- The play moments of six cards whose lasting look lives elsewhere (#138): one solid thing comes out of the held card,
--- does what the card does, and is gone within 0.75 s. Banana Drop's peel, Bubble Wrap Armor's bubbles, Butter Fingers'
--- slippery butter, Sauce Trail's bottle, Fast Hands' gloves and Mewing Streak's jaw. CardPieceFx draws the list; `t` is
--- the time since the held card gave its power. In your own view everything stays at the screen's edges.
+-- does what the card does, and is gone within 0.75 s. Banana Drop's peel, Bubble Wrap Armor's bubbles, Fast Hands' gloves
+-- and Mewing Streak's jaw. Butter Fingers and Sauce Trail, two Curses, are thrown: theirs is the hit on the body the Curse
+-- is on. CardPieceFx draws the list; `t` is the time since the held card gave its power, or hit. In your own view
+-- everything stays at the screen's edges.
 -- Pure. Spec: tests/unit/client/vfx/CardMomentLook.spec.luau
 
 local CardPieces = require(script.Parent.CardPieces)
+local CardPlayLook = require(script.Parent.CardPlayLook)
 
+local INK = CardPlayLook.INK
 local at, add, flash = CardPieces.at, CardPieces.add, CardPieces.flash
 local ripple, throw = CardPieces.ripple, CardPieces.throw
 
@@ -26,8 +29,8 @@ local CardMomentLook = {}
 CardMomentLook.LONG = table.freeze({
 	BananaDrop = 0.72,
 	BubbleWrapArmor = 0.7,
-	ButterFingers = 0.6,
-	SauceTrail = 0.74,
+	ButterFingers = 0.45,
+	SauceTrail = 0.45,
 	FastHands = 0.6,
 	MewingStreak = 0.7,
 }) :: { [string]: number }
@@ -36,20 +39,26 @@ CardMomentLook.LONG = table.freeze({
 CardMomentLook.FIRST = table.freeze({
 	BananaDrop = "Banana",
 	BubbleWrapArmor = "Bubble",
-	ButterFingers = "Butter",
-	SauceTrail = "Bottle",
+	ButterFingers = "Dab",
+	SauceTrail = "Blob",
 	FastHands = "Glove",
 	MewingStreak = "ChinLeft",
 }) :: { [string]: string }
 
--- These stay on the player; the others are thrown, so they stay where the player was
-CardMomentLook.WORN =
-	table.freeze({ BubbleWrapArmor = true, FastHands = true, MewingStreak = true }) :: { [string]: boolean }
+-- These are on whoever the Curse is on, not on the player who plays the card
+CardMomentLook.ON_TARGET = table.freeze({ ButterFingers = true, SauceTrail = true }) :: { [string]: boolean }
+
+-- These stay on the player; Banana Drop's peel is thrown, so it stays where the player was
+CardMomentLook.WORN = table.freeze({
+	BubbleWrapArmor = true,
+	ButterFingers = true,
+	SauceTrail = true,
+	FastHands = true,
+	MewingStreak = true,
+}) :: { [string]: boolean }
 
 local GROW: Curve = { { 0, 0.3 }, { 0.05, 1.25 }, { 0.1, 0.94 }, { 0.14, 1 } } -- out of the card: past full, then settled
 local SQUASH: Curve = { { 0, 0.45 }, { 0.05, 1.25 }, { 0.1, 0.9 }, { 0.14, 1 } }
-local SQUEEZE: Curve = { { 0.1, 1 }, { 0.16, 1.45 }, { 0.2, 0.75 }, { 0.28, 1 } }
-local TIP: Curve = { { 0.05, 12 }, { 0.12, -92 }, { 0.16, -74 } }
 local APART: Curve = { { 0, 1.7 }, { 0.09, 0 }, { 0.12, 0.08 }, { 0.15, 0 } }
 local CLENCH: Curve = { { 0, 0.8 }, { 0.09, 1.12 }, { 0.14, 1 }, { 0.3, 1 }, { 0.34, 1.1 }, { 0.4, 1 } }
 
@@ -157,103 +166,34 @@ local function bubbles(list: { Piece }, t: number, s: State)
 	end
 end
 
--- Squeezed in the fist, the butter shoots off forward, turning over and losing drops.
-local function butter(list: { Piece }, t: number, s: State)
-	local goes = 0.19
-	local flown = math.max(0, t - goes)
-	local wide = at(SQUEEZE, t)
-	local size = (if s.own then 0.21 else 1.35) * at(GROW, t)
-	local piece = add(list, "Butter", "butter", if s.own then "screen" else "body", 0.9, 3.1, -1.4, size)
-	if s.own then
-		piece.x, piece.y, piece.yaw, piece.pitch = 0.3, 0.68, 128, 14 -- its yellow side to you
-	end
-	if s.calm then
-		piece.sx, piece.sy, piece.sz = size / 0.3, size / 0.3, size / 0.3
+-- A thrown Curse hits the body it is on: a comic star through the middle of them, so they stay in sight, and bits of what
+-- the card is full of flying off to every side. With Reduce Motion there is only the look it leaves (CardWearLook).
+local STAR = { size = 1.9, long = 0.14, layers = { 1, 0.84, 0.5 } }
+local function hit(list: { Piece }, t: number, s: State, bit: string, tint: string)
+	if s.calm or s.own then
 		return
 	end
-	piece.sx, piece.sy, piece.sz = size * wide, size * (2 - wide), size / wide
-	if s.own then
-		local far = math.min(1, flown / 0.4)
-		piece.x += 0.11 * far
-		piece.y -= 0.12 * far + 0.12 * math.sin(math.pi * far)
-		local left = (1 - far) ^ 1.6 + 0.04
-		piece.sx, piece.sy, piece.sz = piece.sx * left, piece.sy * left, piece.sz * left
-		piece.roll = 900 * flown
-		flash(list, "Pop", "pop", "screen", 0.3, 0.68, 0.02, 0.17, t - goes, 0.09)
-	else
-		piece.z -= 27 * flown
-		piece.y += 5 * flown - 9 * flown * flown
-		piece.roll = 1100 * flown
-		local left = leave(t, CardMomentLook.LONG.ButterFingers, 0.07)
-		piece.sx, piece.sy, piece.sz = piece.sx * left, piece.sy * left, piece.sz * left
-		flash(list, "Pop", "pop", "body", 0.9, 3.1, -1.5, 1.7, t - goes, 0.1)
+	for layer, color in { INK, tint, "FFFFFF" } do
+		local size = STAR.size * STAR.layers[layer]
+		local star = flash(list, "Pop", `star{layer}`, "body", 0, 3, 0, size, t, STAR.long)
+		if star then
+			star.color = color
+			star.sz *= 0.3 + 0.5 * layer -- each stands out in front of the one round it
+		end
 	end
-	for i = 1, if s.phone then 3 else 6 do
-		local u = t - goes - 0.03 * (i - 1)
-		if u <= 0 then
-			continue
-		end
-		local left = math.max(0.05, 1 - u / 0.42)
-		if s.own then
-			local drop = add(list, "Dab", "drop" .. i, "screen", 0.3, 0.68, 0, 0.3 * left)
-			drop.x += (i % 3 - 1.2) * 0.22 * u
-			drop.y += 2.4 * u * u - 0.35 * u
-		else
-			local drop = add(list, "Dab", "drop" .. i, "body", 0.9, 3.2, -1.6 - 0.8 * (i - 1), 2.6 * left)
-			throw(drop, i * 2.4, 1.6, 1.5, u)
-			drop.pitch, drop.yaw = 0, 0
-		end
+	local count = if s.phone then 4 else 8
+	for i = 1, count do
+		local flying = add(list, bit, "bit" .. i, "body", 0, 3, 0, 1.8 * leave(t, CardMomentLook.LONG.SauceTrail, 0.2))
+		throw(flying, (i + 0.5) / count * 2 * math.pi, 6, 3 + i % 3, t + 0.1) -- already out of the body as they show
 	end
 end
 
--- The bottle tips over, gets squeezed, and five splats land in a row ahead.
+local function butter(list: { Piece }, t: number, s: State)
+	hit(list, t, s, "Dab", "F9DC83")
+end
+
 local function sauce(list: { Piece }, t: number, s: State)
-	local long = CardMomentLook.LONG.SauceTrail
-	local pressed = if s.calm or t < 0.16 or t > 0.42 then 0 else math.sin(math.pi * (t - 0.16) / 0.26)
-	local size = if s.calm then 1 else at(GROW, t) * (if t > 0.45 then leave(t, 0.62, 0.17) else 1)
-	size *= if s.own then 0.17 else 1.15
-	if t < 0.62 or s.calm then
-		local bottle = add(list, "Bottle", "bottle", if s.own then "screen" else "body", 0.9, 2.9, -1.2, size)
-		if s.own then
-			bottle.x, bottle.y = 0.27, 0.72
-		end
-		bottle.pitch = if s.calm then -30 else at(TIP, t) * (if s.own then 0.8 else 1)
-		bottle.roll = if s.own then -16 else 0
-		bottle.sx *= 1 - 0.32 * pressed
-		bottle.sz *= 1 + 0.12 * pressed
-	end
-	if s.calm then
-		return
-	end
-	for i = 1, 5 do
-		local u = t - 0.17 - 0.045 * (i - 1)
-		local side = if i % 2 == 0 then 1 else -1
-		if u < 0 then
-			continue
-		end
-		if s.own then
-			local far = u / 0.24
-			if far < 1 then
-				local x, y = 0.3 + 0.1 * far + 0.02 * side * far, 0.62 + 0.06 * far - 0.14 * math.sin(math.pi * far)
-				add(list, "Blob", "blob" .. i, "screen", x, y, 0, 0.2 * (1 - 0.8 * far))
-			end
-			continue
-		end
-		local lands, z = 0.2, -2.6 - 1.45 * i
-		local part = u / lands
-		if part < 1 then
-			local from = -2.9
-			local y = 2.7 * (1 - part * part) + 0.9 * math.sin(math.pi * part) + 0.15
-			add(list, "Blob", "blob" .. i, "body", 0.9 + 0.45 * side * part, y, from + (z - from) * part, 1.3)
-		else
-			local wide = (0.95 + 0.1 * (i % 3)) * at(GROW, u - lands) * leave(t, long, 0.1)
-			local splat = add(list, "Splat", "splat" .. i, "body", 0.9 + 0.45 * side, 0.03, z, wide)
-			splat.yaw = 77 * i
-		end
-	end
-	if not s.own then
-		flash(list, "Pop", "pop", "body", 0.9, 2.7, -2.9, 1.1, t - 0.16, 0.09)
-	end
+	hit(list, t, s, "Blob", "8BE33B")
 end
 
 -- A wheel of gloves spins up round your hands, faster and faster, and claps shut.

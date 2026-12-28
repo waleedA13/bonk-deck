@@ -5,7 +5,7 @@
 -- as you run, Thicc Skin's padding dents, Bubble Wrap Armor's bubbles pop with the shield. On everyone else it sits on
 -- the body, each card in a place of its own, since one player can hold several. In your own view the two for the body
 -- (ON_BODY) are on both your forearms; the others sit on your gun, where each lands big, then settles to a small charm,
--- so the gun stays in sight. CardPieceFx draws the list.
+-- so the gun stays in sight. Two Curses (CURSES) are on whoever they hit, while they run. CardPieceFx draws the list.
 -- Pure. Spec: tests/unit/client/vfx/CardWearLook.spec.luau
 
 local CardPieces = require(script.Parent.CardPieces)
@@ -33,7 +33,7 @@ export type State = {
 	calm: boolean, -- Reduce Motion: everything stands still, only the fangs still nip a little
 	phone: boolean,
 	gun: string?, -- the weapon id of the gun it sits on; nil counts as the starter pistol
-	left: number?, -- Bubble Wrap Armor: bubbles still full (nil: all), and how many the last hit popped
+	left: number?, -- Bubble Wrap Armor: bubbles still full (nil: all), and how many the last hit popped; see butterFingers too
 	by: number?,
 	padded: number?, -- seconds Thicc Skin's padding is on the same body: the vest goes over it, your own wrap leaves it the wrist
 	wrapped: number?, -- and Bubble Wrap Armor, so your own padding is one cuff there
@@ -397,6 +397,72 @@ local function bubbleWrap(list: { Piece }, s: State)
 	end
 end
 
+-- Butter Fingers, a Curse: whoever it is on has both hands stuck in a stick of butter that melts off them. The first
+-- comes off with their first slow reload; the other stays until the last one is over. `left`: slow reloads to go.
+local HANDS = { "RightHand", "LeftHand" }
+local SLIPS: Curve = { { 0, 1 }, { 0.05, 0.6 }, { 0.14, 1.3 }, { 0.24, 0.9 }, { 0.34, 1 } }
+
+-- How far down a drop has fallen (0 to 1), number `i` of `count`; each is as far behind the one before it.
+local function falling(s: State, i: number, count: number): number
+	return if s.calm then i / (count + 1) else (s.clock * 0.9 + i / count) % 1
+end
+
+local function butterFingers(list: { Piece }, s: State)
+	local tall = work(SLIPS, s)
+	local size = (if s.own then 0.6 else 0.95) * grown(s)
+	local hands = math.clamp(s.left or #HANDS, 1, #HANDS)
+	local drops = hands * (if s.phone then 1 else 2)
+	for i = 1, hands do
+		local stick = put(list, "Butter", HANDS[i], HANDS[i], size)
+		stick.pitch = 90 -- its length along the arm
+		stick.sx, stick.sy, stick.sz = size * wide(tall), size * wide(tall), size * tall
+		if s.own then
+			stick.ax = if HANDS[i] == "LeftHand" then -0.6 else 0.6 -- on the back of the hand, off the gun
+		end
+	end
+	for i = 1, if s.own then 0 else drops do
+		local fallen = falling(s, i, drops)
+		local drop = put(list, "Dab", "drop" .. i, HANDS[1 + i % hands], 1.7 * (1 - 0.7 * fallen))
+		drop.level = true
+		drop.x, drop.y = if i > hands then 0.2 else -0.2, -0.35 - 1.4 * fallen * fallen
+	end
+end
+
+-- Sauce Trail, a Curse: splats on the front, the back and a shoulder of whoever it is on, dripping; CurseFx draws the
+-- puddles they leave. On your own arms one each, on the side that faces you.
+local CHEST_OUT, VEST_OUT, PADDING = 1.05, 1.24, 1.75 -- half chests, and times that with Thicc Skin under it
+local function sauceTrail(list: { Piece }, s: State)
+	local size = grown(s)
+	if s.own then
+		for i, arm in ARMS do
+			local splat = put(list, "Splat", arm, arm, 0.27 * size)
+			splat.fit = true
+			splat.pitch = 90
+			splat.az = if s.wrapped or s.padded then 1.35 else 1.03
+			splat.ay = 0.25 - 0.5 * (i - 1) -- not a pair
+		end
+		return
+	end
+	local out = (if s.wrapped then VEST_OUT else CHEST_OUT) * (if s.padded then PADDING else 1)
+	for side = -1, 1, 2 do
+		local splat = put(list, "Splat", "splat" .. side, "Chest", 0.62 * size)
+		splat.pitch = 90 * side
+		splat.ax, splat.ay, splat.az = 0.15 * side, 0.1, out * side
+		splat.sy *= 2 -- thick enough to lie on a round chest
+	end
+	if not s.phone then
+		local splat = put(list, "Splat", "shoulder", "RightShoulder", 0.42 * size)
+		splat.y, splat.sy, splat.roll = 0.3, 0.42 * size * 2, -20
+	end
+	local drops = if s.phone then 1 else 3
+	for i = 1, drops do
+		local fallen = falling(s, i, drops)
+		local drop = put(list, "Blob", "drop" .. i, "Chest", 0.85 * (1 - 0.7 * fallen))
+		drop.level = true
+		drop.x, drop.y, drop.az = 0.35 * (i - 2), -0.6 - 1.6 * fallen * fallen, if i % 2 == 0 then out else -out
+	end
+end
+
 local DRAW: { [string]: (list: { Piece }, s: State) -> () } = {
 	VampireFangs = vampireFangs,
 	MoonShoes = moonShoes,
@@ -406,6 +472,8 @@ local DRAW: { [string]: (list: { Piece }, s: State) -> () } = {
 	Zoomies = zoomies,
 	ThiccSkin = thiccSkin,
 	BubbleWrapArmor = bubbleWrap,
+	ButterFingers = butterFingers,
+	SauceTrail = sauceTrail,
 }
 
 -- The cards with a look here, and the piece each one is about: without its model the card just burns away
@@ -419,6 +487,9 @@ CardWearLook.CARDS = table.freeze({
 	ThiccSkin = "PadSleeve",
 	BubbleWrapArmor = "WrapSleeve",
 }) :: { [string]: string }
+
+-- The Curses with a look here: on whoever they are on, only while they run (CurseFx), and never on a gun
+CardWearLook.CURSES = table.freeze({ ButterFingers = "Butter", SauceTrail = "Splat" }) :: { [string]: string }
 
 -- The cards that go on your body, never on your gun (ViewmodelCard.ON_BODY plays them)
 CardWearLook.ON_BODY = table.freeze({ ThiccSkin = true, BubbleWrapArmor = true }) :: { [string]: boolean }
@@ -489,15 +560,19 @@ end
 -- Your own gun has room for this many cards' looks before they pile up; a body has room for all of them.
 local OWN_ROOM = 2
 
+local function onGun(cardId: string): boolean
+	return CardWearLook.CARDS[cardId] ~= nil and not CardWearLook.ON_BODY[cardId]
+end
+
 -- Whether a card shows now: on your own gun only the newest few that have landed.
 function CardWearLook.shows(held: { [string]: Worn }, cardId: string, now: number): boolean
 	local look = held[cardId]
-	if not look.own or CardWearLook.ON_BODY[cardId] then
+	if not look.own or not onGun(cardId) then
 		return true
 	end
 	local newer = 0
 	for id, other in held do
-		if other.from > look.from and other.from <= now and not CardWearLook.ON_BODY[id] then
+		if other.from > look.from and other.from <= now and onGun(id) then
 			newer += 1
 		end
 	end

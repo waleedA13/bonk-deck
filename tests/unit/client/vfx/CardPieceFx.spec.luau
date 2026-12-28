@@ -192,7 +192,7 @@ describe("CardPieceFx", function()
 
 	it("butters the hands of the body a Curse is on, scrapes one off as a use is spent, and cleans up after", function()
 		local model = body(Vector3.zero)
-		for name, x in { LeftHand = -1, RightHand = 1 } do
+		for name, x in { LeftHand = -1, RightHand = 1 } :: { [string]: number } do
 			local hand = Instance.new("Part")
 			hand.Name = name
 			hand.Size = Vector3.one * 0.58 -- a skin's
