@@ -19,7 +19,8 @@ local DEPTH = 5 -- studs from the camera
 
 -- In view, or it isn't drawn, but low and off the crosshair: in the Practice Range no menu covers it.
 local function ahead(camera: Camera): Vector3
-	local half = DEPTH * math.tan(math.rad(camera.FieldOfView / 2)) -- studs, half the view's height
+	-- studs, half the view's height; no more than at 70, or a wide view puts them under the floor
+	local half = DEPTH * math.tan(math.rad(math.min(camera.FieldOfView, 70) / 2))
 	return camera.CFrame * Vector3.new(0, -0.75 * half, -DEPTH)
 end
 
