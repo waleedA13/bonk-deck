@@ -1,13 +1,13 @@
 --!strict
 -- The main menu and mode picker (#52). Home is the lunch counter (LunchScene): four trays (DECK, CHARACTERS, PACKS,
 -- PLAY) and a hanging sign per open mode, with the logo, the player badge and SETTINGS in the top corners. A sign only
--- plays its show under a pointer. PLAY starts the only open mode; with more it slides to the mode picker: a card for
--- each, with its own PLAY, the focused one bigger.
+-- plays its show under a pointer. PLAY starts the only open mode; with more it slides to the mode picker: a lunch tray
+-- for each, with a picture of its place and its own PLAY; two stand either side of the cook.
 -- PACKS (#111) is no page: it opens over the one you are on. Packs are earned, never sold.
 -- Sizes are design px from MenuModel.layout; one UIScale fits them to the screen (HudModel.scale, the HUD's).
 -- Two guis: "MainMenu" (safe area, DisplayOrder 21) holds everything tappable; "MainMenuEdge" (full screen,
--- DisplayOrder 20) holds the counter and the dim. Only the counter runs per frame, and only while the menu shows; the
--- rest is tweens (MenuMotion). A mode that isn't open shows nowhere; a character that isn't in yet carries a "SOON" tag.
+-- DisplayOrder 20) holds the counter, as clear on every page as on Home. Only the counter runs per frame, and only while
+-- the menu shows; the rest is tweens (MenuMotion). A mode that isn't open shows nowhere; a character that isn't in yet carries a "SOON" tag.
 -- Specs: tests/unit/client/ui/MainMenu/
 
 local ContentProvider = game:GetService("ContentProvider")
@@ -28,6 +28,7 @@ local MenuTitle = require(script.Parent.MenuTitle)
 local MainMenu = {}
 
 local Colors = UiStyle.Colors
+local Paint = UiStyle.Menu.Paint -- every colour of the menu's buttons and trays
 
 export type Cue = "Hover" | "Press"
 
@@ -77,7 +78,6 @@ export type Menu = {
 	cardInfo: UiKit.CardInfo?,
 	back: Slab,
 	cards: { ModeCard },
-	focus: number,
 	dots: { Frame },
 	page: PageName,
 	pages: { [string]: Frame },
@@ -159,7 +159,7 @@ local function pressed(menu: Menu, button: GuiObject)
 	end
 end
 
-local BLOCK_RADIUS = UDim.new(0, 6)
+local BLOCK_RADIUS = UDim.new(0, 10)
 
 -- Settings and Packs are no pages: their tabs open a screen over the menu.
 local TABS: { { icon: MenuIcons.Name, page: PageName | "Settings" | "Packs" } } = {
@@ -173,8 +173,6 @@ local TABS: { { icon: MenuIcons.Name, page: PageName | "Settings" | "Packs" } } 
 local TAB_GAP = 14
 local LOAD_WAIT = 6 -- s at most behind the plain wall while the lunch counter's pictures load
 local STAGE_HOVER = 1.05 -- a tray's hover: the usual 1.1 would cover its neighbour
-
-local CREAM = UiStyle.World.CreamFloor -- every kit button's face; gold (Colors.Action) marks the chosen one
 
 local ICONS: { [string]: MenuIcons.Name } =
 	{ PLAY = "Play", DECK = "Cards", CHARACTERS = "Characters", SETTINGS = "Settings", BACK = "Back" }
@@ -205,9 +203,9 @@ local function slab(
 		onPress()
 	end)
 	button.Size = UDim2.fromScale(1, 1)
-	-- The arcade look: every menu button is the same square cream block with ink words, a pale shine
-	-- along the top and the kit's darker lip along the bottom. Gold marks only what is chosen or open.
-	button.BackgroundColor3 = CREAM
+	-- Every menu button is the same white block with ink words, a shine along the top (it shows on the coloured ones)
+	-- and an ice blue lip along the bottom. Yellow marks only what is chosen or open, and a page's main action.
+	UiKit.paint(button, Paint.White)
 	button.TextColor3 = Colors.Ink
 	local round = button:FindFirstChildOfClass("UICorner")
 	if round then
@@ -215,7 +213,8 @@ local function slab(
 	end
 	local shine = Instance.new("Frame")
 	shine.Name = "Shine"
-	shine.BackgroundColor3 = UiStyle.World.RubberYellow
+	shine.BackgroundColor3 = Colors.Text
+	shine.BackgroundTransparency = 0.4
 	shine.BorderSizePixel = 0
 	shine.AnchorPoint = Vector2.new(0.5, 0)
 	shine.Position = UDim2.fromScale(0.5, 0)
@@ -249,77 +248,122 @@ local function slab(
 	return { holder = holder, button = button, scale = scale }
 end
 
+-- A mode as a lunch tray, like the home screen's: the coloured tray with its darker front edge and handle, the name on
+-- its rim, and in it a white panel with a picture of the place, one line and a green PLAY. layoutCards sizes the parts.
 local function buildModeCard(menu: Menu, index: number, mode: MenuModel.Mode): ModeCard
+	local paint = Paint[mode.color]
 	local holder = empty(mode.id, menu.modes)
 	holder.AnchorPoint = Vector2.new(0.5, 0.5)
 	holder.Rotation = if index % 2 == 1 then -MenuModel.CARD_LEAN else MenuModel.CARD_LEAN
-	local shadow = Instance.new("Frame")
-	shadow.Name = "Shadow"
-	shadow.BackgroundColor3 = Colors.Ink
+	local radius = UDim.new(0, 22)
+	local function block(name: string, color: Color3): Frame
+		local frame = Instance.new("Frame")
+		frame.Name = name
+		frame.BackgroundColor3 = color
+		frame.BorderSizePixel = 0
+		frame.Active = false
+		frame.Parent = holder
+		return frame
+	end
+	local shadow = block("Shadow", Colors.Ink)
 	shadow.Position = UDim2.fromOffset(6, 8)
 	shadow.Size = UDim2.fromScale(1, 1)
-	shadow.Active = false
-	corner(shadow, UiKit.CARD_RADIUS)
-	shadow.Parent = holder
+	corner(shadow, radius)
+	local handle = block("Handle", paint.lip)
+	handle.AnchorPoint = Vector2.new(0.5, 0)
+	handle.Position = UDim2.new(0.5, 0, 1, -8)
+	handle.Size = UDim2.new(0.34, 0, 0, 14)
+	corner(handle, UDim.new(0, 7))
+	inkStroke(handle, UiStyle.Outline.Ui)
+	local lip = block("Lip", paint.lip)
+	lip.Size = UDim2.fromScale(1, 1)
+	corner(lip, radius)
+	inkStroke(lip, UiStyle.Outline.CardFrame)
 
 	local card = Instance.new("TextButton")
 	card.Name = "Card"
 	card.Text = ""
 	card.AutoButtonColor = false
-	card.BackgroundColor3 = (UiStyle.World :: any)[mode.color]
-	card.Size = UDim2.fromScale(1, 1)
-	corner(card, UiKit.CARD_RADIUS)
-	inkStroke(card, UiStyle.Outline.CardFrame)
+	card.BackgroundColor3 = paint.face
+	card.Size = UDim2.new(1, 0, 1, -MenuModel.CARD_LIP)
+	corner(card, radius)
 	card.Parent = holder
 
 	local name = UiKit.label("Name", card, 48)
-	name.AnchorPoint = Vector2.new(0.5, 0)
-	name.Position = UDim2.fromScale(0.5, 0.03)
-	name.Size = UDim2.fromScale(0.92, 0.14)
 	name.Text = mode.name
-
+	local panel = Instance.new("Frame")
+	panel.Name = "Panel"
+	panel.BackgroundColor3 = UiStyle.Menu.Panel
+	panel.Active = false
+	corner(panel, UDim.new(0, 14))
+	inkStroke(panel, UiStyle.Outline.ArtWindow)
+	panel.Parent = card
 	local art = Instance.new("Frame")
 	art.Name = "ArtWindow"
-	art.BackgroundColor3 = CREAM
-	art.AnchorPoint = Vector2.new(0.5, 0)
-	art.Position = UDim2.fromScale(0.5, 0.18)
-	art.Size = UDim2.fromScale(0.8, 0.33)
+	art.BackgroundColor3 = UiStyle.Menu.Panel
 	art.Active = false
-	corner(art, UDim.new(0, 4))
+	corner(art, UDim.new(0, 10))
 	inkStroke(art, UiStyle.Outline.ArtWindow)
-	art.Parent = card
-	local picture = MenuIcons.mode(art, mode.id)
-	picture.AnchorPoint = Vector2.new(0.5, 0.5)
-	picture.Position = UDim2.fromScale(0.5, 0.5)
-	picture.Size = UDim2.fromScale(0.92, 0.92) -- RelativeYY: square, 92 % of the window's height
-
-	local detail = UiKit.label("Detail", card, 24)
-	detail.AnchorPoint = Vector2.new(0.5, 0)
-	detail.Position = UDim2.fromScale(0.5, 0.525)
-	detail.Size = UDim2.fromScale(0.92, 0.17)
-	detail.TextWrapped = true -- the phone card is too narrow for the line: it takes two rows there
+	art.Parent = panel
+	if mode.picture then
+		local picture = Instance.new("ImageLabel")
+		picture.Name = "Picture"
+		picture.BackgroundTransparency = 1
+		picture.Image = mode.picture
+		picture.ScaleType = Enum.ScaleType.Crop
+		picture.Size = UDim2.fromScale(1, 1)
+		picture.Active = false
+		corner(picture, UDim.new(0, 10))
+		picture.Parent = art
+	else
+		local icon = MenuIcons.mode(art, mode.id)
+		icon.AnchorPoint = Vector2.new(0.5, 0.5)
+		icon.Position = UDim2.fromScale(0.5, 0.5)
+		icon.Size = UDim2.fromScale(0.92, 0.92) -- RelativeYY: square, 92 % of the window's height
+	end
+	local detail = UiKit.label("Detail", panel, 24)
+	detail.TextColor3 = Colors.Ink
 	detail.Text = mode.detail
-	for _, word in { name, detail } do
-		(word:FindFirstChildOfClass("UITextSizeConstraint") :: UITextSizeConstraint).MinTextSize = MenuModel.SMALL_TEXT
+	local smear = detail:FindFirstChildOfClass("UIStroke")
+	if smear then
+		smear:Destroy() -- ink words on a pale panel need no ink stroke
 	end
 
 	local scale = popScale(holder)
-	local play = slab(menu, "Play", card, "PLAY", "Primary", function()
+	local play = slab(menu, "Play", panel, "PLAY", "Primary", function()
 		menu.callbacks.play(mode.id)
 	end)
-	play.holder.Position = UDim2.fromScale(0.5, 0.84)
-	play.holder.Size = UDim2.fromScale(0.84, 0.27) -- 44 px on the shortest phone, unfocused
+	UiKit.paint(play.button, Paint.Green)
+	-- As on the home screen's PLAY: the triangle on a white plate, and a white word with the ink stroke.
+	play.button.Text = ""
+	local icon = play.button:FindFirstChild("Icon") :: ImageLabel
+	local plate = Instance.new("Frame")
+	plate.Name = "Plate"
+	plate.BackgroundColor3 = Colors.Text
+	plate.AnchorPoint = Vector2.new(0.5, 0.5)
+	plate.Position = UDim2.fromScale(0.02, 0.5)
+	plate.Size = UDim2.fromScale(0.96, 0.96)
+	plate.SizeConstraint = Enum.SizeConstraint.RelativeYY
+	plate.Active = false
+	corner(plate, UDim.new(0.5, 0))
+	inkStroke(plate, UiStyle.Outline.Ui)
+	plate.Parent = play.button
+	icon.SizeConstraint = Enum.SizeConstraint.RelativeYY
+	icon.Position = UDim2.fromScale(0.54, 0.5) -- a triangle's middle sits left of its box's
+	icon.Size = UDim2.fromScale(0.78, 0.78)
+	icon.Rotation = 0
+	icon.Parent = plate
+	local word = UiKit.label("Word", play.button, 40)
+	word.Position = UDim2.fromScale(0.12, 0)
+	word.Size = UDim2.fromScale(0.7, 1)
+	word.Text = "PLAY"
 	if mode.newUntil then
 		soonTag(card, "NEW").Visible = false -- the controller shows it from the Player attribute
 	end
 	MenuMotion.bind(card, scale, nil, MenuModel.CARD_HOVER)
 	card.Activated:Connect(function()
-		if menu.focus == index then
-			pressed(menu, card)
-			menu.callbacks.play(mode.id)
-		else
-			MainMenu.focusMode(menu, index)
-		end
+		pressed(menu, card)
+		menu.callbacks.play(mode.id)
 	end)
 	return { holder = holder, button = card, scale = scale, play = play, mode = mode }
 end
@@ -334,14 +378,9 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 	edgeGui.DisplayOrder = 20
 	edgeGui.Parent = parent
 	local scene = LunchScene.new(edgeGui)
-	local dim = Instance.new("Frame")
-	dim.Name = "Dim"
-	dim.BackgroundColor3 = Colors.Ink
-	dim.BorderSizePixel = 0
-	dim.BackgroundTransparency = 1
-	dim.Size = UDim2.fromScale(1, 1)
-	dim.Active = true -- taps on the menu's empty space never reach the world behind it
-	dim.Parent = edgeGui
+	local catcher = empty("TapCatcher", edgeGui)
+	catcher.Size = UDim2.fromScale(1, 1)
+	catcher.Active = true -- taps on the menu's empty space never reach the world behind it
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "MainMenu"
 	gui.ResetOnSpawn = false
@@ -374,7 +413,7 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 	local badge = UiKit.panel("Badge", home)
 	badge.AnchorPoint = Vector2.new(1, 0)
 	badge.BackgroundTransparency = 0
-	badge.BackgroundColor3 = CREAM -- the menu's cream block, with ink words
+	badge.BackgroundColor3 = Paint.White.face -- the menu's white block, with ink words
 	inkStroke(badge, UiStyle.Outline.Ui)
 	local badgeCorner = badge:FindFirstChildOfClass("UICorner")
 	if badgeCorner then
@@ -409,7 +448,7 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 	pillName.Text = "BRAIN CELLS"
 	pillName.TextColor3 = Colors.Ink
 	local pillText = UiKit.label("Count", pill, 28)
-	pillText.TextColor3 = Colors.Ink -- gold would vanish on cream
+	pillText.TextColor3 = Colors.Ink -- gold would vanish on white
 	for _, word in { playerName, pillName, pillText } do
 		-- No ink outline on ink letters: it fills the gaps and smears them into blobs.
 		local line = word:FindFirstChildOfClass("UIStroke")
@@ -475,6 +514,7 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 	title.TextColor3 = Colors.Action
 	title.AnchorPoint = Vector2.new(0.5, 0)
 	title.Text = "PICK A MODE"
+	title.Rotation = -2
 
 	local menu: Menu = {
 		gui = gui,
@@ -506,7 +546,6 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 		cardInfo = nil,
 		back = nil :: any,
 		cards = {},
-		focus = 1,
 		dots = dots,
 		page = "Home",
 		pages = { Home = home, Modes = modesPage },
@@ -587,6 +626,12 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 		end
 		scene.wall.ZIndex, scene.counter.ZIndex = 1, 1
 		menu.loaded = true
+		-- Next the mode cards' pictures, so they are in before the page is opened.
+		local pictures: { any } = {}
+		for _, mode in modes do
+			table.insert(pictures, mode.picture)
+		end
+		ContentProvider:PreloadAsync(pictures)
 	end)
 	menu.back = slab(menu, "Back", modesPage, "BACK", "Secondary", function()
 		MainMenu.showHome(menu)
@@ -594,7 +639,6 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 	for i, mode in modes do
 		menu.cards[i] = buildModeCard(menu, i, mode)
 	end
-	MainMenu.focusMode(menu, menu.focus)
 
 	local parts: MenuPages.Parts = {
 		slab = function(
@@ -627,6 +671,7 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 		heading_.AnchorPoint = Vector2.new(0.5, 0)
 		heading_.TextColor3 = Colors.Action
 		heading_.Text = heading
+		heading_.Rotation = -2
 		local back = slab(menu, "Back", page, "BACK", "Secondary", function()
 			MainMenu.showPage(menu, "Home")
 		end)
@@ -682,15 +727,15 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 		tabFace.Name = "Button"
 		tabFace.Text = ""
 		tabFace.AutoButtonColor = false
-		tabFace.BackgroundColor3 = CREAM
+		UiKit.paint(tabFace, Paint.White)
 		tabFace.Size = UDim2.fromScale(1, 1)
 		corner(tabFace, BLOCK_RADIUS)
 		inkStroke(tabFace, UiStyle.Outline.Ui)
 		tabFace.Parent = holder
 		local icon = MenuIcons.add(tabFace, entry.icon)
 		icon.AnchorPoint = Vector2.new(0.5, 0.5)
-		icon.Position = UDim2.fromScale(0.5, 0.5)
-		icon.Size = UDim2.fromScale(0.82, 0.82)
+		icon.Position = UDim2.fromScale(0.5, 0.45) -- off the lip
+		icon.Size = UDim2.fromScale(0.78, 0.78)
 		parts.bind(tabFace, holder)
 		tabFace.Activated:Connect(function()
 			if entry.page == "Settings" then
@@ -755,17 +800,8 @@ function MainMenu.setModeNew(menu: Menu, id: string, on: boolean)
 	end
 end
 
--- The focused card grows; the others shrink back.
-function MainMenu.focusMode(menu: Menu, index: number)
-	menu.focus = index
-	for i, card in menu.cards do
-		card.holder.ZIndex = if i == index then 2 else 1
-	end
-	MainMenu.layoutCards(menu)
-end
-
--- A word's largest text: `least`, or this part of a resting card's width in real px, which is what the limit counts.
--- Small enough that no line breaks in two on an iPad or a monitor.
+-- A word's largest text: `least`, or this part of its box's width in real px, which is what the limit counts. Small
+-- enough that no line breaks in two on an iPad or a monitor.
 local function limitWord(word: Instance?, least: number, width: number, part: number)
 	local limit = word and word:FindFirstChildOfClass("UITextSizeConstraint")
 	if limit then
@@ -773,25 +809,30 @@ local function limitWord(word: Instance?, least: number, width: number, part: nu
 	end
 end
 
--- Card sizes follow focus through Size, not the pop UIScale, so hover and press still spring on top of it.
+-- Places the mode cards and the parts in them for the page's size.
 function MainMenu.layoutCards(menu: Menu)
-	local count = #menu.cards
-	local row = MenuModel.cards(menu.design, MenuModel.layout(menu.compact == true), count)
-	local resting = row.size.X * MenuModel.REST_SCALE * menu.scale.Scale
+	local row = MenuModel.cards(menu.design, MenuModel.layout(menu.compact == true), #menu.cards)
+	local spots = MenuModel.card(row.size)
+	local function put(object: GuiObject, spot: MenuModel.Rect)
+		object.Position = UDim2.fromOffset(spot.position.X, spot.position.Y)
+		object.Size = UDim2.fromOffset(spot.size.X, spot.size.Y)
+	end
 	for i, card in menu.cards do
-		limitWord(card.button:FindFirstChild("Name"), 48, resting, 0.14)
-		limitWord(card.button:FindFirstChild("Detail"), 24, resting, 0.09)
-		limitWord(card.play.button, 40, resting, 0.15)
-		local size = row.size * if i == menu.focus then MenuModel.FOCUS_SCALE else MenuModel.REST_SCALE
-		local goal = {
-			Size = UDim2.fromOffset(size.X, size.Y),
-			Position = UDim2.new(0.5, (i - (count + 1) / 2) * row.step, 0, row.y),
-		}
-		if menu.page == "Modes" then
-			MenuMotion.to(card.holder, "Hover", goal)
-		else
-			card.holder.Size, card.holder.Position = goal.Size, goal.Position
-		end
+		card.holder.Size = UDim2.fromOffset(row.size.X, row.size.Y)
+		card.holder.Position = UDim2.new(0.5, row.xs[i], 0, row.y)
+		local panel = card.button:FindFirstChild("Panel") :: Frame
+		local name, detail =
+			card.button:FindFirstChild("Name") :: TextLabel, panel:FindFirstChild("Detail") :: TextLabel
+		put(name, spots.name)
+		put(panel, spots.panel)
+		put(panel:FindFirstChild("ArtWindow") :: Frame, spots.art)
+		put(detail, spots.detail)
+		put(card.play.holder, spots.play)
+		card.play.holder.Position += UDim2.fromOffset(spots.play.size.X / 2, spots.play.size.Y / 2) -- its anchor is its middle
+		local s = menu.scale.Scale
+		limitWord(name, UiStyle.MinText, spots.name.size.X * s, 0.11) -- CAFETERIA CLASH is 8.6 text sizes wide
+		limitWord(detail, UiStyle.MinText, spots.detail.size.X * s, 0.1) -- 6 PLAYERS · FIRST TO 3 is 9.6
+		limitWord(card.play.button:FindFirstChild("Word"), 40, spots.play.size.X * s, 0.15)
 	end
 end
 
@@ -1040,10 +1081,8 @@ function MainMenu.showPage(menu: Menu, name: PageName)
 	menu.skinStage.idle(name == "Skins" and not MenuMotion.reduced)
 	menu.tabs.Visible = name ~= "Home"
 	menu.badge.Visible = name == "Home" -- it sits where the tabs appear
-	local dim = menu.edgeGui:FindFirstChild("Dim") :: Frame
-	MenuMotion.to(dim, "SlideIn", { BackgroundTransparency = if name == "Home" then 1 else MenuModel.DIM_PAGE })
 	for page, face in menu.tabFaces do
-		face.BackgroundColor3 = if page == name then Colors.Action else CREAM
+		UiKit.paint(face, if page == name then Paint.Yellow else Paint.White)
 		face.Size = if page == name then UDim2.fromScale(1.12, 1.12) else UDim2.fromScale(1, 1)
 		face.Position = if page == name then UDim2.fromScale(-0.06, -0.06) else UDim2.fromScale(0, 0)
 	end
@@ -1100,7 +1139,7 @@ end
 -- The button a gamepad should start on for the page showing.
 function MainMenu.firstButton(menu: Menu): GuiObject
 	if menu.page == "Modes" then
-		local card = menu.cards[menu.focus]
+		local card = menu.cards[1]
 		return if card then card.play.button else menu.back.button
 	elseif menu.page == "Skins" then
 		for _, tile in menu.skinTiles do

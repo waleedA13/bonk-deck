@@ -32,6 +32,32 @@ local World = table.freeze({
 	RubberYellow = hex("#FFF1B5"), -- the Rubber Chicken Blaster's body
 })
 
+-- A pressable thing's two colours: its face, and the darker lip along its bottom edge (UiKit.paint).
+export type Paint = { face: Color3, lip: Color3 }
+
+local function paint(face: string, lip: string): Paint
+	return table.freeze({ face = hex(face), lip = hex(lip) })
+end
+
+-- The main menu's own colours (#52, "serving trays"): every page of it, the Settings window and the leave box take
+-- theirs from here. Clear and cool, like the kitchen behind them: no cream, tan or brown, and no film over the kitchen.
+local Menu = table.freeze({
+	Panel = hex("#E8F8FF"), -- a window, a card's inside and the well behind a picture
+	Row = hex("#C4E7FB"), -- a strip sunk into a panel
+	Well = hex("#7FB2DC"), -- a slot sunk into a strip
+	Paint = table.freeze({
+		White = paint("#FFFFFF", "#83CCFF"), -- every button
+		Yellow = paint("#FFDC5A", "#F9A91C"), -- the chosen one (Colors.Action)
+		Green = paint("#94EF46", "#54BC2D"), -- go: PLAY, as on the home screen's tray, PICK, SAVE and STAY
+		Red = paint("#FF5532", "#C82F49"), -- close and leave (Colors.Danger)
+		Blue = paint("#38ABFF", "#1467C6"), -- trays, as on the home screen
+		Pink = paint("#FF509E", "#BD2169"),
+		Teal = paint("#39DAD0", "#008BAA"), -- with Purple and Orange: only so every character has its own
+		Purple = paint("#8975FF", "#5032BB"),
+		Orange = paint("#FF8A3D", "#DB521C"),
+	}) :: { [string]: Paint },
+})
+
 local Outline = table.freeze({
 	Ui = 3, -- px, buttons and panels (UI kit slab)
 	CardFrame = 4, -- px, the card's outer frame
@@ -72,6 +98,7 @@ local RarityOrder: { Tier } = { "Common", "Rare", "Epic", "Legendary", "Mythic" 
 local UiStyle = {
 	Colors = Colors,
 	World = World,
+	Menu = Menu,
 	Outline = Outline,
 	Rarity = Rarity,
 	RarityOrder = table.freeze(RarityOrder),

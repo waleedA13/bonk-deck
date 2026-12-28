@@ -29,7 +29,7 @@ describe("MenuModel.MODES", function()
 			expect(#mode.name > 0).toBe(true)
 			expect(UiStyle.Menu.Paint[mode.color]).never.toBeNil()
 			if mode.enabled then
-				expect(string.match(mode.picture or "", "^rbxassetid://%d+$")).never.toBeNil()
+				expect(string.match(mode.picture or "", "^rbxassetid://[1-9]%d+$")).never.toBeNil()
 			end
 		end
 	end)

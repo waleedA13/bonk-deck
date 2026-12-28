@@ -465,14 +465,17 @@ describe("MainMenu", function()
 
 	it("paints every page's buttons and picture wells in the menu's own clear colours, never cream", function()
 		local wells: { GuiObject } = {}
-		local cream, tint = UiStyle.World.CreamFloor, UiStyle.World.RubberYellow
+		local world = UiStyle.World
+		local old = {}
 		for _, object in menu.gui:GetDescendants() do
-			if object:IsA("GuiObject") then
+			if object:IsA("GuiObject") and object.BackgroundTransparency < 1 then
 				local color = object.BackgroundColor3
-				local old = object.BackgroundTransparency < 1 and (color == cream or color == tint)
-				expect({ object:GetFullName(), old }).toEqual({ object:GetFullName(), false } :: { any })
+				if color == world.CreamFloor or color == world.RubberYellow or color == world.ButterWall then
+					table.insert(old, object:GetFullName())
+				end
 			end
 		end
+		expect(old).toEqual({})
 		MainMenu.showPage(menu, "Skins")
 		for page, face in menu.tabFaces do
 			local paint = if page == "Skins" then UiStyle.Menu.Paint.Yellow else UiStyle.Menu.Paint.White

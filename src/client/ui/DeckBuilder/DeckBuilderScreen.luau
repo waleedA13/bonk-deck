@@ -471,7 +471,6 @@ local function buildCounter(parent: Instance, kind: string, x: number): Counter
 	box.BackgroundTransparency = 0
 	box.BackgroundColor3 = Colors.Ink
 	round(box, UDim.new(0.2, 0))
-	edge(box, 2, Colors.Action)
 	local value = UiKit.label("Value", box, 34)
 	value.Position = UDim2.fromScale(0.06, 0.12)
 	value.Size = UDim2.fromScale(0.88, 0.76)
@@ -482,12 +481,13 @@ local function buildCounter(parent: Instance, kind: string, x: number): Counter
 	return { value = value, box = box, title = title }
 end
 
--- The navy pill the list and counters sit on.
-local function pill(name: string, parent: Instance, outline: Color3): Frame
+-- The blue tray the list and counters sit on.
+local function tray(name: string, parent: Instance): Frame
 	local p = UiKit.panel(name, parent)
-	p.BackgroundTransparency = 0.06
+	p.BackgroundColor3 = UiStyle.Menu.Paint.Blue.face
+	p.BackgroundTransparency = 0
 	p.Size = UDim2.fromScale(1, 1)
-	edge(p, UiStyle.Outline.Ui, outline)
+	edge(p, UiStyle.Outline.CardFrame)
 	round(p, UDim.new(0, 14))
 	return p
 end
@@ -602,7 +602,7 @@ function DeckBuilderScreen.new(body: Frame, parts: MenuPages.Parts, actions: Act
 		local button = plainButton(name, sheet)
 		button.AnchorPoint = Vector2.new(0.5, 0.5)
 		button.BackgroundTransparency = 0
-		button.BackgroundColor3 = UiStyle.World.CreamFloor
+		UiKit.paint(button, UiStyle.Menu.Paint.White)
 		round(button, UDim.new(0, 10))
 		edge(button, 3)
 		local icon = MenuIcons.add(button, "Play") -- the menu's own triangle; turned round for "back a page"
@@ -634,32 +634,24 @@ function DeckBuilderScreen.new(body: Frame, parts: MenuPages.Parts, actions: Act
 
 	-- Right: MY DECK as a list of bars, the counters under it.
 	local listArea = region("DeckList", content, 0.655, 0, 1, 0.77)
-	pill("Panel", listArea, Colors.Action)
+	tray("Panel", listArea)
 	screen.deckPanel = listArea
 	listArea.MouseEnter:Connect(function() -- a mouse here has left the cards, even if MouseLeave never fired
 		DeckBuilderScreen.showInfo(screen, nil)
 	end)
 	local heading = region("Heading", listArea, 0.03, 0.025, 0.97, 0.115)
-	heading.BackgroundTransparency = 0
-	heading.BackgroundColor3 = Colors.Action
-	round(heading, UDim.new(0, 8))
-	local headingText = UiKit.label("Text", heading, 28)
-	headingText.TextXAlignment = Enum.TextXAlignment.Left
-	headingText.TextColor3 = Colors.Ink
-	local headingStroke = headingText:FindFirstChildOfClass("UIStroke")
-	if headingStroke then
-		headingStroke:Destroy() -- ink words on yellow need no ink stroke
-	end
-	headingText.Position = UDim2.fromScale(0.04, 0.12)
-	headingText.Size = UDim2.fromScale(0.92, 0.76)
+	local headingText = UiKit.label("Text", heading, 34) -- on the tray's rim
+	headingText.Size = UDim2.fromScale(1, 1)
 	headingText.Text = "MY DECK"
 	screen.deckHeading = heading
 	local rows = Instance.new("ScrollingFrame")
 	rows.Name = "Rows"
-	rows.BackgroundTransparency = 1
+	rows.BackgroundColor3 = UiStyle.Menu.Panel
 	rows.BorderSizePixel = 0
+	round(rows, UDim.new(0, 8))
+	edge(rows, UiStyle.Outline.ArtWindow)
 	rows.ScrollBarThickness = 6
-	rows.ScrollBarImageColor3 = Colors.Action
+	rows.ScrollBarImageColor3 = UiStyle.Menu.Paint.Blue.lip
 	rows.CanvasSize = UDim2.new()
 	rows.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	rows.ScrollingDirection = Enum.ScrollingDirection.Y
@@ -674,7 +666,7 @@ function DeckBuilderScreen.new(body: Frame, parts: MenuPages.Parts, actions: Act
 	rows.Parent = listArea
 	screen.deck = rows
 	local countersArea = region("Counters", content, 0.655, 0.8, 1, 1)
-	pill("Panel", countersArea, Colors.Action)
+	tray("Panel", countersArea)
 	screen.countersArea = countersArea
 	local inner = region("Inner", countersArea, 0.03, 0.08, 0.97, 0.94)
 	screen.counters = {
@@ -688,7 +680,7 @@ function DeckBuilderScreen.new(body: Frame, parts: MenuPages.Parts, actions: Act
 	tick.Size = UDim2.fromScale(0.66, 0.66)
 	tick.Visible = false
 
-	-- The footer, right of the menu's BACK: the status, AUTO BUILD in navy and SAVE DECK in the action yellow.
+	-- The footer, right of the menu's BACK: the status, AUTO BUILD in white and SAVE DECK in green.
 	-- The status is flat, with no outline or shadow: a message, beside the buttons you press.
 	local face = UiKit.panel("Status", body)
 	face.BackgroundTransparency = 0
@@ -712,9 +704,7 @@ function DeckBuilderScreen.new(body: Frame, parts: MenuPages.Parts, actions: Act
 			shine.Size = UDim2.new(1 / (1 - 2 * 0.07), -14, 0, 5)
 		end
 	end
-	screen.autoBuild.button.BackgroundColor3 = Colors.PanelLight
-	screen.autoBuild.button.TextColor3 = Colors.Text
-	screen.save.button.BackgroundColor3 = Colors.Action
+	UiKit.paint(screen.save.button, UiStyle.Menu.Paint.Green)
 	screen.resized = body:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
 		DeckBuilderScreen.fit(screen)
 	end)
