@@ -2,7 +2,7 @@
 -- The Kitchen pieces' warnings and effects (#102). Draws only: every time and shape is the server's, nothing is sent.
 --   `Tray`         -> the toaster's tray pulses while it works, is dim while it waits and dark when it is off
 --   `PopsAt`       -> someone stands on the tray: the rods heat up, a square closes on its middle by the pop and a band
---                     rises round it; if it is you, a frame closes in on your screen too
+--                     rises round it; if `PopsFor` says it is you, a frame closes in on your screen too
 --   ToasterFired   -> the tray flashes, hoops fly the way of the throw and a slice of toast jumps out of the slot; a ring
 --                     closes on the spot where the player comes down
 --   FridgeBlast    -> frost creeps out of the fridge behind a wall of ice and reaches the edge at the blast, then ice
@@ -65,8 +65,10 @@ KitchenFx.THAW_SECONDS = 1.3 -- after the freeze, for clients that hear of the t
 KitchenFx.MOMENT = 0.3 -- seconds in which everyone's ice breaks with one sound
 
 local PALE = KitchenFx.ICE:Lerp(WHITE, 0.6)
-local OLD = KitchenFx.ICE:Lerp(KitchenFx.DEEP, 0.6) -- the frost that came first, next to the fridge
-local NEW = KitchenFx.ICE:Lerp(WHITE, 0.25) -- and the frost at its front, under the white line
+-- The frost on the floor: what came first, next to the fridge, is the deepest; its front is pale, behind the white line.
+local OLD, MID, NEW =
+	Color3.fromRGB(72, 150, 214), KitchenFx.ICE:Lerp(KitchenFx.DEEP, 0.6), KitchenFx.ICE:Lerp(WHITE, 0.25)
+local SHARDS = { PALE, KitchenFx.DEEP, KitchenFx.ICE } -- in turn, so they stand out from each other and from the fridge
 
 type Art = { part: BasePart, color: Color3 }
 type Piece = { art: { [string]: Art }, pulse: Tween?, state: string?, connections: { RBXScriptConnection } }
@@ -223,14 +225,19 @@ function KitchenFx.attach(instance: Instance)
 	paint(piece)
 end
 
+-- Ends a warning, or an act that is going on.
+local function quit(act: HazardFx.Act)
+	set.drop(act)
+	if not act.acted then
+		HazardFx.silence(act)
+	end
+end
+
 -- Whoever stood on this toaster's tray doesn't any more, or the toaster is gone.
 local function endStand(id: string)
 	local stand = stands[id]
 	if stand and set.acts[id] == stand then -- else the throw has taken its place
-		set.drop(stand)
-		if not stand.acted then
-			HazardFx.silence(stand)
-		end
+		quit(stand)
 	end
 	stands[id] = nil
 end
@@ -242,6 +249,10 @@ function KitchenFx.detach(instance: Instance)
 		return
 	end
 	endStand(instance.Name) -- or its next frame heats the rods again
+	local act = set.acts[instance.Name]
+	if act and piece.art.Lamp then -- or a fridge that streams back in takes its lit lamp for the map's own colour
+		quit(act)
+	end
 	pieces[instance] = nil
 	for _, connection in piece.connections do
 		connection:Disconnect()
@@ -299,13 +310,7 @@ function KitchenFx.onStand(instance: Instance, popsAt: any, now: number)
 	local piece = pieces[instance]
 	local rods = piece and piece.art.Rods
 	local half = TRAY / 2
-	-- Your own screen, if it is you who gets thrown: the server throws whoever stood here first, so you if you stand here
-	-- now, as it says so. Someone who steps on later waits for a `PopsAt` of their own.
-	local me = KitchenFx.me()
-	local mine = if me then bodies()[me] else nil
-	if mine and not standsOn(plate.WorldCFrame, mine) then
-		mine = nil
-	end
+	local framed = false -- your own screen
 	local act: HazardFx.Act = {
 		id = id,
 		at = popsAt,
@@ -324,14 +329,18 @@ function KitchenFx.onStand(instance: Instance, popsAt: any, now: number)
 			square(rig, "Rim", 1, INK, true, half, HazardFx.RIM)
 			square(rig, "Line", 2, WHITE, true, left, HazardFx.LINE)
 			HazardFx.wall(rig, "Hoop", 0.1 + KitchenFxModel.CHARGE * k, half, 0.2, 0.7, KitchenFx.THROW, WHITE)
-			if mine then
-				local charge = if k < 1 and standsOn(plate.WorldCFrame, mine) then k else 0
+			-- Only if it is you whom the server names, and you still stand there as far as you can see.
+			local me = KitchenFx.me()
+			local body = if me and instance:GetAttribute("PopsFor") == me then Fighters.find(me) else nil
+			local charge = if k < 1 and body and standsOn(plate.WorldCFrame, body) then k else 0
+			if framed or charge > 0 then
 				ScreenEdge.charge(KitchenFx.screen(), charge, KitchenFx.THROW)
+				framed = charge > 0
 			end
 		end,
 		burst = nothing,
 		finish = function()
-			if mine then
+			if framed then
 				ScreenEdge.charge(nil, 0, KitchenFx.THROW)
 			end
 			if piece and pieces[instance] == piece then -- else the toaster is gone, and its art has its colours back
@@ -589,7 +598,7 @@ end
 -- Whether you stand in the cold zone, as the server asks it at the blast.
 local function inCold(zone: BasePart): boolean
 	local id = KitchenFx.me()
-	local body = if id then bodies()[id] else nil
+	local body = if id then Fighters.find(id) else nil
 	local root = body and body:FindFirstChild("HumanoidRootPart")
 	if not body or not root or not root:IsA("BasePart") or knockedOut(body) then
 		return false
@@ -637,19 +646,27 @@ function KitchenFx.onFridge(payload: Types.FridgeBlastPayload, now: number)
 				local aside = (i - 0.5) * strip - width / 2
 				local far = length * KitchenFxModel.frost(i, k)
 				local near = length * melted
-				local turn = math.max(far * KitchenFxModel.deep(i), near) -- from old ice to new
-				bar(rig, `Deep{i}`, 1, if flash then WHITE else OLD, false, strip + 0.04, 0, near, turn, aside)
-				bar(rig, `Frost{i}`, 1, if flash then WHITE else NEW, false, strip + 0.04, 0, turn, far, aside)
+				local deep, mid = KitchenFxModel.bands(i)
+				-- One over the other: the strips overlap a little, and two blues at one height flicker.
+				local function band(name: string, layer: number, color: Color3, share: number)
+					if far * share > near then
+						color = if flash then WHITE else color
+						bar(rig, `{name}{i}`, layer, color, false, strip + 0.04, 0, near, far * share, aside)
+					end
+				end
+				band("Frost", 0, NEW, 1)
+				band("Mid", 1, MID, mid)
+				band("Deep", 2, OLD, deep)
 				if since < 0 then
 					bar(
 						rig,
 						`Line{i}`,
-						3,
+						4,
 						WHITE,
 						true,
 						strip + 0.04,
 						0,
-						math.max(far - 1.5 * HazardFx.LINE, 0),
+						math.max(far - 2.5 * HazardFx.LINE, 0),
 						far,
 						aside
 					)
@@ -657,9 +674,9 @@ function KitchenFx.onFridge(payload: Types.FridgeBlastPayload, now: number)
 			end
 			if since < HazardFxModel.FLASH_SECONDS then
 				local rim = HazardFx.RIM
-				bar(rig, "RimFront", 2, INK, true, width, 0, length - rim, length, 0)
-				bar(rig, "RimLeft", 2, INK, true, rim, 0, 0, length, (rim - width) / 2)
-				bar(rig, "RimRight", 2, INK, true, rim, 0, 0, length, (width - rim) / 2)
+				bar(rig, "RimFront", 3, INK, true, width, 0, length - rim, length, 0)
+				bar(rig, "RimLeft", 3, INK, true, rim, 0, 0, length, (rim - width) / 2)
+				bar(rig, "RimRight", 3, INK, true, rim, 0, 0, length, (width - rim) / 2)
 			end
 			for i = 1, math.max(teeth, shards) do
 				local foot, tall, wide = CFrame.identity, 0, 0
@@ -670,7 +687,12 @@ function KitchenFx.onFridge(payload: Types.FridgeBlastPayload, now: number)
 				end
 				local lean = CFrame.Angles(-math.rad(LEAN), math.pi / 4, 0) -- the tip leans out
 				local size = Vector3.new(wide, tall, wide)
-				local color = if flash then WHITE elseif i % 3 == 0 then PALE else KitchenFx.ICE
+				local color = SHARDS[i % 3 + 1]
+				if flash then
+					color = WHITE
+				elseif since < 0 then
+					color = if i % 2 == 0 then KitchenFx.DEEP else KitchenFx.ICE -- the tall teeth stand out most
+				end
 				HazardFx.shard(rig, i, color, zone * foot * lean * CFrame.new(0, tall / 2, 0), size)
 			end
 			if since < 0 then

@@ -1,9 +1,9 @@
 --!strict
 -- What a map piece does to you, on the edge of your own screen (#102), because in first person you see neither your feet
--- nor the floor under them: ice in the corners, a little while the Kitchen's fridge is about to freeze you and all of it
--- while it holds you, a frame that closes in while the
--- toaster's tray is about to throw you. The middle stays clear to aim. Flat shapes with an ink or white edge like the rest,
--- under the HUD, no taps taken. Spec: tests/unit/client/vfx/ScreenEdge.spec.luau
+-- nor the floor under them: ice in the corners, some of it while the Kitchen's fridge is about to freeze you and all of it
+-- while it holds you; a frame that closes in while the toaster's tray is about to throw you. The middle stays clear to aim.
+-- Flat shapes with an ink or white edge like the rest, under the HUD, no taps taken.
+-- Spec: tests/unit/client/vfx/ScreenEdge.spec.luau
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -11,19 +11,20 @@ local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 
 local ScreenEdge = {}
 
+ScreenEdge.CORNER = 0.5 -- side of a corner's box when all of its ice is there, as a share of the screen's height
+
 local WHITE = Color3.new(1, 1, 1)
-local ICE = { Color3.fromRGB(150, 218, 250), Color3.fromRGB(225, 246, 255) }
-local CORNER = 0.5 -- side of a corner's box, as a share of the screen's height
+local PALE, DEEP = Color3.fromRGB(225, 246, 255), Color3.fromRGB(104, 188, 240) -- deep under pale: shows on any wall
 local FRAME = 0.055 -- how far the frame closes in, as a share of the screen's height
 local LINE = 0.009 -- its white line
 
 -- One corner's ice, as shares of its box from the corner: the middle of each square, its side and its turn.
 local SHARDS = table.freeze({
-	{ x = 0.5, y = -0.02, side = 0.16, turn = 38 },
-	{ x = 0.32, y = 0, side = 0.27, turn = 57 },
-	{ x = -0.02, y = 0.56, side = 0.15, turn = 50 },
-	{ x = 0, y = 0.35, side = 0.25, turn = 33 },
-	{ x = 0.05, y = 0.06, side = 0.38, turn = 47 },
+	{ x = 0.5, y = -0.02, side = 0.16, turn = 38, color = PALE },
+	{ x = 0.32, y = 0, side = 0.27, turn = 57, color = DEEP },
+	{ x = -0.02, y = 0.56, side = 0.15, turn = 50, color = PALE },
+	{ x = 0, y = 0.35, side = 0.25, turn = 33, color = DEEP },
+	{ x = 0.05, y = 0.06, side = 0.38, turn = 47, color = PALE },
 })
 
 local guis: { [string]: ScreenGui } = {}
@@ -70,10 +71,8 @@ local function buildFrost(parent: Instance): ScreenGui
 		holder.AnchorPoint = Vector2.new(right, low)
 		holder.Position = UDim2.fromScale(right, low)
 		holder.SizeConstraint = Enum.SizeConstraint.RelativeYY
-		holder.Size = UDim2.fromScale(CORNER, CORNER)
-		Instance.new("UIScale").Parent = holder
 		for i, shard in SHARDS do
-			local ice = box(ICE[(i + corner) % 2 + 1], i, holder)
+			local ice = box(shard.color, i, holder)
 			ice.Name = `Shard{i}`
 			ice.AnchorPoint = Vector2.new(0.5, 0.5)
 			ice.Position = UDim2.fromScale(right + (1 - 2 * right) * shard.x, low + (1 - 2 * low) * shard.y)
@@ -97,10 +96,10 @@ function ScreenEdge.frost(parent: Instance?, level: number)
 	if not gui or gui.Parent ~= parent then
 		gui = buildFrost(parent)
 	end
+	local side = ScreenEdge.CORNER * math.min(level, 1) -- not a UIScale: that thins the ink too
 	for _, corner in gui:GetChildren() do
-		local scale = corner:FindFirstChildOfClass("UIScale")
-		if scale then
-			scale.Scale = math.min(level, 1)
+		if corner:IsA("Frame") then
+			corner.Size = UDim2.fromScale(side, side)
 		end
 	end
 end

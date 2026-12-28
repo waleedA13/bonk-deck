@@ -27,6 +27,7 @@ export type Tray = {
 	readyAt: number, -- armed, or done cooling down
 	since: { [number]: number }, -- when each body on the tray started its stand
 	popsAt: number?, -- the next pop, while someone stands on it
+	popsFor: number?, -- and who it throws then
 }
 export type Throw = { id: number, target: Vector3 }
 export type Fridge = { blasts: { number }, next: number, warned: boolean }
@@ -40,7 +41,7 @@ end
 -- Toaster ----------------------------------------------------------------------------------------------------------
 
 function KitchenRules.newTray(roundStart: number): Tray
-	return { state = "Wait", readyAt = roundStart + T.ArmDelaySeconds, since = {}, popsAt = nil }
+	return { state = "Wait", readyAt = roundStart + T.ArmDelaySeconds, since = {}, popsAt = nil, popsFor = nil }
 end
 
 -- How long a throw is in the air, tray to plate.
@@ -67,7 +68,7 @@ end
 
 local function wait(tray: Tray, state: TrayState)
 	tray.state = state
-	tray.popsAt = nil
+	tray.popsAt, tray.popsFor = nil, nil
 	table.clear(tray.since)
 end
 
@@ -102,35 +103,36 @@ function KitchenRules.stepTray(
 	tray.state = "Ready"
 
 	local since: { [number]: number } = {}
-	local due: { Body } = {}
+	local standing: { Body } = {}
 	for _, body in throwable do
 		if PushRules.standsOn(plate, T.TraySize, body.position) then
-			local from = tray.since[body.id] or t
-			since[body.id] = from
-			if t >= from + T.StandSeconds then
-				table.insert(due, body)
-			end
+			since[body.id] = tray.since[body.id] or t
+			table.insert(standing, body)
 		end
 	end
 	tray.since = since
-	table.sort(due, function(a, b)
+	table.sort(standing, function(a, b)
 		local da, db = flatDistance(a.position, plate.Position), flatDistance(b.position, plate.Position)
 		return if da == db then a.id < b.id else da < db
 	end)
-	for _, body in due do
-		if mayThrow(body.id) then
-			tray.readyAt = t + T.CooldownSeconds
-			wait(tray, "Wait")
-			return { id = body.id, target = target }
+	for _, body in standing do
+		if t >= since[body.id] + T.StandSeconds then
+			if mayThrow(body.id) then
+				tray.readyAt = t + T.CooldownSeconds
+				wait(tray, "Wait")
+				return { id = body.id, target = target }
+			end
+			since[body.id] = t
 		end
-		since[body.id] = t
 	end
 
-	local popsAt: number? = nil
-	for _, from in since do
-		popsAt = math.min(popsAt or math.huge, from + T.StandSeconds)
+	tray.popsAt, tray.popsFor = nil, nil
+	for _, body in standing do -- the longest on it, and of two as long the nearest
+		local popsAt = since[body.id] + T.StandSeconds
+		if popsAt < (tray.popsAt or math.huge) then
+			tray.popsAt, tray.popsFor = popsAt, body.id
+		end
 	end
-	tray.popsAt = popsAt
 	return nil
 end
 

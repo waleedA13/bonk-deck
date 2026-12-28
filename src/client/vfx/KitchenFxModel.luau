@@ -97,24 +97,24 @@ function KitchenFxModel.tooth(i: number, n: number, width: number, k: number, fr
 	local wide = width / n * 1.05
 	local half = wide * math.sqrt(0.5) -- they stand corner to corner
 	local across = ((i - 0.5) / n - 0.5) * 2 * (width / 2 - half) * n / (n - 1)
-	local high = (if i % 2 == 0 then 0.88 else 0.58) + 0.15 * vary(i, 2)
-	local tall = (1.4 + 1.85 * k) * high * (1 + 0.07 * math.sin(k * 40 + i * 2.4)) -- it grinds along
-	local out = math.max(front - half - 0.6, half)
+	local high = (if i % 2 == 0 then 0.9 else 0.6) + 0.1 * vary(i, 2)
+	local tall = (1.5 + 2.1 * k) * high * (1 + 0.07 * math.sin(k * 40 + i * 2.4)) -- it grinds along
+	local out = math.max(front - half - 1.2, half) -- clear of the white line
 	return CFrame.lookAlong(Vector3.new(across, 0, -out), -Vector3.zAxis), tall, wide
 end
 
--- How far the deeper blue of strip `i` of the frost reaches, as a share of the strip: old ice at the fridge, new ice at the
--- front.
-function KitchenFxModel.deep(i: number): number
-	return 0.38 + 0.26 * vary(i, 5)
+-- Where the deep blue and the middle blue of strip `i` of the frost end, as shares of the strip: old ice at the fridge,
+-- new ice at the front.
+function KitchenFxModel.bands(i: number): (number, number)
+	return 0.25 + 0.13 * vary(i, 5), 0.62 + 0.17 * vary(i, 6)
 end
 
 -- How much ice creeps into the corners of your own screen while you stand in the cold zone, at `k` of the warning and
 -- `since` seconds after the blast (below 0: before it): you may be looking the other way. It waits a moment for the server
 -- to say that you are frozen, and melts if you aren't.
 function KitchenFxModel.chill(k: number, since: number): number
-	local level = 0.12 + 0.33 * k
-	return if since < 0 then level else level * math.clamp(1 - (since - 0.1) / 0.25, 0, 1)
+	local level = 0.35 + 0.35 * k
+	return if since < 0 then level else level * math.clamp(1 - (since - 0.2) / 0.25, 0, 1)
 end
 
 -- Hoop `i` of the toaster's throw: where it is over the tray and how it is turned, its radius as a share of the tray's and
