@@ -746,7 +746,7 @@ function Viewmodel.start(dodged: RemoteEvent)
 	--   Camera + 1   BonkAim (AimController: scales a touch or gamepad turn), BananaPeelSpin (SpinController: the
 	--                banana spin's turn; BonkAim skips the frames a spin holds), SpawnFacing's hold (a few frames
 	--                at a spawn), Spectate (Scriptable camera only; the others act on Custom), HudController
-	--                (reads the camera for the storm arrow only)
+	--                (draws the HUD and eases the storm wall, no camera)
 	--   Camera + 2   DodgeLean's camera roll (BonkDodgeRoll)
 	--   Camera + 3   HitFeedback's shake roll (BonkHitShake)
 	--   Camera + 4   this viewmodel (reads the camera, moves only the gun)
