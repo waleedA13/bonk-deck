@@ -76,7 +76,8 @@ describe("VfxWarm.start", function()
 		local camera = Workspace.CurrentCamera :: Camera
 		local usual = camera.FieldOfView
 		camera.FieldOfView = 110
-		local stop = VfxWarm.start(Instance.new("Folder"), {}, {}, { Instance.new("Part") })
+		local given: { Instance } = { Instance.new("Part") }
+		local stop = VfxWarm.start(Instance.new("Folder"), {}, {}, given)
 		local folder: Instance? = nil
 		local ends = os.clock() + 5
 		while folder == nil and os.clock() < ends do
