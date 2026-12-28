@@ -1055,7 +1055,8 @@ local function drawGoal(
 		local tall, row = spot.goal.Height, 17 * u
 		local free = edge - AwardsLayout.em(xpText) * paidSize - 7 * u
 		local fit = AwardsLayout.bonus(tall - row, free, cellsText, WORDS.streak)
-		top, bottom = (fit.cells.Min.Y + fit.cells.Max.Y - tall) / 2, (tall - row) / 2
+		top = math.floor((fit.cells.Min.Y + fit.cells.Max.Y - tall) / 2) -- UDim cuts -16.8 to -16: down onto the badge
+		bottom = (tall - row) / 2
 		brainTall, cellsX = fit.brain.Width, fit.cells.Min.X
 		paidSize = math.min(paidSize, fit.cells.Height)
 		farSize = math.min(farSize, math.max(UiStyle.MinText, math.floor(14 * u)))
