@@ -336,4 +336,12 @@ describe("Knockouts.animate", function()
 		local scale = (frame:FindFirstChildOfClass("UIScale") :: UIScale).Scale
 		expect(frame.Position.X.Offset - size.X / 2 * scale).toBeGreaterThan(width)
 	end)
+
+	it("throws even the smallest one past the strip beside a phone's camera, not into thin air (#315)", function()
+		local width, notch = 568, 59
+		local frame = Knockouts.draw(holder, { kind = "Streak", who = { -3 }, streak = 5 }, PLACE)
+		Knockouts.animate(frame, PLACE, Vector2.new(470, 80), width, 1)(HOLD + 0.22, HOLD)
+		local scale = (frame:FindFirstChildOfClass("UIScale") :: UIScale).Scale
+		expect(frame.Position.X.Offset - PLACE.X / 2 * scale).toBeGreaterThan(width + notch)
+	end)
 end)

@@ -457,7 +457,7 @@ function Knockouts.animate(
 	scale.Parent = frame
 	local lean = frame.Rotation
 	local side = if right then -1 else 1
-	local gone = if right then right + 0.6 * size.X else -0.6 * size.X
+	local gone = if right then right + size.X else -size.X -- past the strip beside a phone's camera too
 
 	return function(t: number, hold: number, counted: number?)
 		for _, piece in pieces do
@@ -561,6 +561,7 @@ function Knockouts.start()
 	screen.Name = Knockouts.GUI_NAME
 	screen.ResetOnSpawn = false
 	screen.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+	screen.ClipToDeviceSafeArea = false -- one that leaves runs to the screen's edge, or it is cut off in mid-air
 	screen.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	screen.DisplayOrder = 11 -- over the HUD (10), under the pop-up words (12)
 	screen.Parent = player:WaitForChild("PlayerGui")
