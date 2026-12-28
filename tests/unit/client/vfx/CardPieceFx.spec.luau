@@ -81,6 +81,7 @@ describe("CardPieceFx", function()
 	end)
 
 	afterEach(function()
+		Sfx.stop() -- a hit is heard for real, and another spec would find this mixer
 		CardPieceFx.stop()
 		for _, instance in made do
 			instance:Destroy()
