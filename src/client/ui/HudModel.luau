@@ -294,6 +294,32 @@ function HudModel.scale(safeArea: Vector2): number
 	return math.clamp(short / HudModel.DESIGN_SHORT_SIDE, HudModel.MIN_SCALE, HudModel.MAX_SCALE)
 end
 
+-- Where the pieces round the timer sticker sit, in design px from the pill's top middle: the storm tag's middle, the
+-- win stars' left middle and the middle of the faces row. `face`: one headshot's size.
+export type PillLayout = { storm: Vector2, wins: Vector2, faces: Vector2, face: number }
+
+local PILL: PillLayout = {
+	storm = Vector2.new(64, 76),
+	wins = Vector2.new(-78, 76),
+	faces = Vector2.new(0, 108),
+	face = HudModel.Sizes.Face,
+}
+-- A 568 x 320 phone: the storm tag beside the round ribbon, the stars and the faces on one line.
+local PILL_SHORT: PillLayout = {
+	storm = Vector2.new(64, 8),
+	wins = Vector2.new(-129, 86),
+	faces = Vector2.new(43, 86),
+	face = 24,
+}
+
+HudModel.CROSSHAIR_ROOM = 21 -- px free above the screen's middle: half the phone crosshair (12.5) and 8 of air
+
+-- `middle`: the screen's middle, where the crosshair is, in px from the safe area's top.
+function HudModel.pillLayout(middle: number, scale: number): PillLayout
+	local bottom = (HudModel.Sizes.Margin + HudModel.Sizes.Pill.Y) * scale
+	return if bottom > middle - HudModel.CROSSHAIR_ROOM then PILL_SHORT else PILL
+end
+
 local POP_MIN = 141 -- px: the card pop's shortest, so its text boxes (a tenth of it, UiKit.card) hold MinText
 
 -- Where the card pop draws, in px of the safe area: beside the crosshair, level with it. A phone has no room there
