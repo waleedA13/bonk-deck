@@ -328,6 +328,7 @@ function HudController.start()
 	table.insert(s.connections, player:GetAttributeChangedSignal("Spectating"):Connect(showVitals))
 	for _, gui in { hud.gui, hud.edgeGui } do
 		table.insert(s.connections, gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit))
+		table.insert(s.connections, gui:GetPropertyChangedSignal("AbsolutePosition"):Connect(fit)) -- `fit` measures from it
 	end
 	table.insert(s.connections, UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(fit))
 
