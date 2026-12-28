@@ -210,11 +210,12 @@ function HazardFx.chunk(rig: Rig, name: string, color: Color3, cframe: CFrame, s
 		created.Name = "Lines"
 		created.Adornee = block
 		created.Color3 = INK
-		created.LineThickness = 0.07
 		created.Parent = block
 		lines = created
 	end
-	(lines :: SelectionBox).Visible = block.Transparency < 1
+	local box = lines :: SelectionBox
+	box.LineThickness = 0.07 * math.min(size.X, size.Y, size.Z, 1) -- thinner with the block, or a small one is all ink
+	box.Visible = block.Transparency < 1
 end
 
 -- Solid lump `i` of a rig (cloud, water, foam) with its ink edge, the dark egg behind it. A size near 0 hides both.

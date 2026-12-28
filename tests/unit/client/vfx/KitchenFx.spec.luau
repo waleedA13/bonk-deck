@@ -450,7 +450,10 @@ describe("KitchenFx toaster, the throw", function()
 		local bits = solids("Toaster", "Chunk")
 		expect(#bits).toBeGreaterThan(3)
 		for _, bit in bits do
-			expect((bit:FindFirstChildOfClass("SelectionBox") :: SelectionBox).Visible).toBe(true)
+			local lines = bit:FindFirstChildOfClass("SelectionBox") :: SelectionBox
+			expect(lines.Visible).toBe(true)
+			-- As thin as the bit is small: with one thickness for all, a shrinking bit ends as a black cage.
+			expect(lines.LineThickness).toBeLessThan(0.1 * math.min(bit.Size.X, bit.Size.Y, bit.Size.Z))
 		end
 		KitchenFx.step(100.8)
 		for _, d in (rig("Toaster") :: Instance):GetDescendants() do
