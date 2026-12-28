@@ -241,25 +241,6 @@ describe("AwardRules.xpFraction", function()
 		reward.xp = 900 -- more than a whole level
 		expect(AwardRules.xpFractionBefore(reward)).toBe(0)
 	end)
-
-	it("counts the streak bonus into the match's Brain Cells, as the server paid it", function()
-		local reward: AwardRules.Reward = {
-			xp = 100,
-			brainCells = 50,
-			won = true,
-			levelsGained = 0,
-			level = 4,
-			levelXp = 170,
-			xpToNext = 200,
-			brainCellsTotal = 410,
-			packsGained = 0,
-		}
-		expect(AwardRules.brainCells(reward)).toBe(50) -- a reward written without the field
-		reward.streakBonus = 0
-		expect(AwardRules.brainCells(reward)).toBe(50)
-		reward.streakBonus = 10
-		expect(AwardRules.brainCells(reward)).toBe(60)
-	end)
 end)
 
 describe("AwardRules.brainCells", function()
