@@ -317,48 +317,39 @@ SoundManifest.Sounds = table.freeze({
 		gains = { 1, 1.05, 1.2, 1 },
 		layers = {
 			{
-				ids = {
-					"rbxassetid://9126101846",
-					"rbxassetid://9126102076",
-					"rbxassetid://9126102242",
-				},
-				source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Timer Bell Small Cooking Timer With Ring Off (SFX), 7.3 to 9.1 s; picked by shakoifish-dotcom 2026-12-26 (#181)",
+				ids = { "rbxassetid://9126102242" }, -- one take: Roblox keeps all 7.3 s of it in memory
+				source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Timer Bell Small Cooking Timer With Ring Off (SFX), 7.3 s; picked by shakoifish-dotcom 2026-12-26 (#181)",
 				volume = 0.6,
 				pitch = { 1, 1 },
 				maxLength = 1.2,
-				starts = { 0.243, 0.329, 0.405 },
-				gains = { 1, 0.9, 1.1 },
+				starts = { 0.405 },
+				gains = { 1.1 },
 				delay = 0.1,
 			},
 		} :: { Sound },
 	},
 	-- Fridge (#244), the warning: fans wind up while the frost crackles, loudest as the cold bursts out 2.5 s later. If the
-	-- warning gets shorter, move `starts` later and cut `maxLength` by as much, so the end still meets the blast.
+	-- warning gets shorter, move `starts` later and cut `maxLength` by as much, so the end still meets the blast. Four
+	-- blasts a round, 14 s apart, so two takes and one crackle are enough: Roblox keeps each whole recording in memory.
 	FridgeFans = {
 		ids = {
 			"rbxassetid://9116993085",
 			"rbxassetid://9116993235",
-			"rbxassetid://9116993445",
-			"rbxassetid://9116993437",
 		},
-		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Motor Wind Up 2, 3, 6, 7 (SFX), 3.7 to 4.3 s; picked by shakoifish-dotcom 2026-12-26 (#181)",
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Motor Wind Up 2, 3 (SFX), 3.7 to 4.3 s; picked by shakoifish-dotcom 2026-12-26 (#181)",
 		volume = 0.95,
 		pitch = { 1, 1 },
 		maxLength = 2.5,
-		starts = { 0, 0.4, 0, 0.3 },
+		starts = { 0, 0.4 },
+		rare = true,
 		layers = {
 			{
-				ids = {
-					"rbxassetid://9114858761",
-					"rbxassetid://9114858775",
-					"rbxassetid://9114858767",
-				},
-				source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Ice Cracks 2, 3, 1 (SFX), 6.0 to 7.9 s; picked by shakoifish-dotcom 2026-12-26 (#181)",
+				ids = { "rbxassetid://9114858761" },
+				source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Ice Cracks 2 (SFX), 6.0 s; picked by shakoifish-dotcom 2026-12-26 (#181)",
 				volume = 0.27,
 				pitch = { 1, 1 },
 				maxLength = 2.5,
-				starts = { 0.1, 0, 1.5 },
-				gains = { 1, 1.05, 2.2 },
+				starts = { 0.1 },
 			},
 		} :: { Sound },
 	},
@@ -367,28 +358,23 @@ SoundManifest.Sounds = table.freeze({
 	FridgeBlast = {
 		ids = {
 			"rbxassetid://9113865022",
-			"rbxassetid://9113865387",
 			"rbxassetid://9113865463",
 			"rbxassetid://9113865125",
 		},
-		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Compressed Air Bursts Short Blasts 3, 5 (SFX), 2.0 to 3.8 s; picked by shakoifish-dotcom 2026-12-26 (#181)",
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Compressed Air Bursts Short Blasts 3, 5 (SFX), about 2 s; picked by shakoifish-dotcom 2026-12-26 (#181)",
 		volume = 1,
 		pitch = { 0.97, 1.03 },
 		maxLength = 0.5,
-		starts = { 0.209, 0.2, 0.26, 0.169 },
-		gains = { 1.1, 1.1, 1.15, 0.95 },
+		starts = { 0.209, 0.26, 0.169 },
+		gains = { 1.1, 1.15, 0.95 },
 		layers = {
 			{
-				ids = {
-					"rbxassetid://9125611419",
-					"rbxassetid://9125611312",
-					"rbxassetid://9125611291",
-				},
-				source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Ice Freeze Large Piece Crackles Liquid Nitro (SFX), 2.5 to 6.3 s; picked by shakoifish-dotcom 2026-12-26 (#181)",
+				ids = { "rbxassetid://9125611419" },
+				source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Ice Freeze Large Piece Crackles Liquid Nitro (SFX), 2.5 s; picked by shakoifish-dotcom 2026-12-26 (#181)",
 				volume = 0.3,
 				pitch = { 1, 1 },
 				maxLength = 0.75,
-				starts = { 0.3, 0.3, 0.8 },
+				starts = { 0.3 },
 			},
 		} :: { Sound },
 	},
