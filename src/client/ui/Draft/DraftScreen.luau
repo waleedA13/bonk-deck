@@ -390,7 +390,7 @@ function DraftScreen.layout(screen: Screen)
 		DraftScreen.arrange(slot.card, slot.name, size, fits[i])
 	end
 	-- Just over the row; on a short screen the chains run off the top, but the plate stays inside the safe area.
-	-- A phone centres it over the row, clear of the first card's badge; a narrow one has it smaller and further left,
+	-- A phone centres it over the row, clear of the first card's badge; a narrow one has it smaller, so it fits
 	-- between the cards you own and the clock.
 	local signLeft, signWidth = left, SIGN.X
 	if DraftModel.face("", size).tall then

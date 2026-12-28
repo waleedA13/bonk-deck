@@ -202,6 +202,8 @@ describe("DraftScreen", function()
 		local signMiddle = s.sign.Position.X.Offset + s.sign.Size.X.Offset / 2
 		expect(math.abs(rowMiddle - signMiddle)).toBeLessThanOrEqual(1)
 		expect(s.sign.Size).toEqual(UDim2.fromOffset(170, 77)) -- at full size again
+		-- narrower than any phone we support: it stops shrinking, so it can still be read
+		expect(DraftModel.signWidth(Vector2.new(500, 262), 170)).toBeCloseTo(119)
 	end)
 
 	it("leaves a new draft alone when the last one's card is still flying", function()
