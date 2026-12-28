@@ -165,24 +165,20 @@ describe("PacksScreen.layout", function()
 end)
 
 describe("PacksScreen's room", function()
-	it("is the lunch menu's kitchen under a dark sheet", function()
+	it("is the lunch menu's kitchen, darkened without one more see-through layer over the whole screen", function()
 		local room = build().backdrop
 		for _, name in { "Sunburst", "Set1", "Set2", "Set3", "Set4", "Set5", "Set6" } do
 			local image = room:FindFirstChild(name) :: ImageLabel
 			expect(`{name}: {image.Image}, {image.Visible}`).toBe(`{name}: {LunchScene.SHEETS[name]}, true`)
+			expect(image.ImageColor3).toEqual(Color3.fromRGB(153, 149, 157))
 		end
-		local shade = room:FindFirstChild("Shade") :: Frame
-		expect(shade.BackgroundColor3).toBe(UiStyle.Colors.Ink)
-		expect(shade.BackgroundTransparency).toBeCloseTo(0.55)
+		expect(#room:GetChildren()).toBe(7)
 		for i = 0, 5 do -- three across, two down, each a hair over its share so no line shows between them
 			local tile = room:FindFirstChild(`Set{i + 1}`) :: ImageLabel
 			expect(tile.Position).toEqual(UDim2.fromScale((i % 3 + 0.5) / 3, (if i < 3 then 0.5 else 1.5) / 2))
 			expect(tile.Size).toEqual(UDim2.new(1 / 3, 3, 1 / 2, 3))
 		end
 		expect((room:FindFirstChild("Sunburst") :: ImageLabel).Position).toEqual(UDim2.fromScale(0.5, 0.46)) -- the hatch
-		for _, image in room:GetChildren() do
-			expect(image == shade or (image :: ImageLabel).ZIndex < shade.ZIndex).toBe(true)
-		end
 	end)
 
 	it("covers the whole display, past a notch too, and keeps its shape", function()
@@ -220,6 +216,25 @@ describe("PacksScreen's room", function()
 			end
 		end
 		expect(seen[true] and seen[false]).toBe(true)
+	end)
+
+	it("goes dark once for the cards and comes back once: a bright kitchen would blink between them", function()
+		for _, reducedMotion in { false, true } do
+			local screen = at(0, "Vend", reducedMotion)
+			local clock = assert(screen.clock, "a pack is open")
+			local last = 1
+			for t = 0, clock.summary + 0.1, 0.02 do
+				screen.startedAt = os.clock() - t
+				PacksScreen.step(screen)
+				local clear = if screen.flood.Visible then screen.flood.BackgroundTransparency else 1
+				if t > 1.26 and t < clock.summary - 0.2 then -- from the machine's exit to the last card's end
+					expect(`{t}: {clear <= 0.41}`).toBe(`{t}: true`)
+				end
+				expect(`{t}: {math.abs(clear - last) < 0.25}`).toBe(`{t}: true`) -- it fades, it never jumps
+				last = clear
+			end
+			expect(last).toBe(1)
+		end
 	end)
 
 	it("never lets a tap through to the menu, and takes none itself", function()

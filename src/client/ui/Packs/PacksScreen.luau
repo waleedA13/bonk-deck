@@ -34,7 +34,8 @@ local WHITE = Color3.new(1, 1, 1)
 
 local STAGE = Vector2.new(1920, 1080)
 local KITCHEN = Vector2.new(3072, 1490) -- the shape of the menu's kitchen, cut into 3 x 2 pictures (LunchScene)
-local KITCHEN_SHADE = 0.55 -- how much of it shows through the ink over it, so the pack stays the brightest thing
+local DIM = { vend = 1.26, flip = 0.3, clear = 0.4 } -- the room's dark while cards are shown; see draw
+local KITCHEN_TINT = Color3.fromRGB(153, 149, 157) -- looks like 45 % ink over it, so the pack stays the brightest thing
 local CENTER = Vector2.new(960, 549) -- where a card is revealed
 local CARD = Vector2.new(512, 720)
 local FLOOR = 934 -- where the room's floor meets a card standing on it
@@ -526,6 +527,7 @@ local function kitchen(stage: Instance): Frame
 		local image = picture(name, room, LunchScene.SHEETS[name], z)
 		image.Position = UDim2.fromScale(x, y)
 		image.Size = size
+		image.ImageColor3 = KITCHEN_TINT
 		image.Visible = true
 	end
 	local sun = 12.002 / 26 -- of the width, as in the menu
@@ -534,10 +536,6 @@ local function kitchen(stage: Instance): Frame
 		-- a hair bigger than its share, so no gap shows between two pictures: 3 px is about one on a phone
 		add(`Set{i + 1}`, 2, (i % 3 + 0.5) / 3, (i // 3 + 0.5) / 2, UDim2.new(1 / 3, 3, 1 / 2, 3))
 	end
-	local shade = box("Shade", room, 3, Colors.Ink)
-	shade.BackgroundTransparency = KITCHEN_SHADE
-	shade.Position = UDim2.fromScale(0.5, 0.5)
-	shade.Size = UDim2.new(1, 6, 1, 6)
 	return room
 end
 
@@ -816,7 +814,7 @@ local function allowed(name: string, flipping: boolean, reducedMotion: boolean):
 	return name == (if flipping then "CalmGlow" else "FocusGlow")
 end
 
-local function drawLayers(screen: Screen, poses: Poses, accent: Color3, flipping: boolean)
+local function drawLayers(screen: Screen, poses: Poses, accent: Color3, flipping: boolean, dim: boolean)
 	for name, image in screen.layers do
 		local pose: Pose?, def = poses[name], LAYERS[name]
 		image.Visible = pose ~= nil and allowed(name, flipping, screen.reducedMotion)
@@ -840,9 +838,10 @@ local function drawLayers(screen: Screen, poses: Poses, accent: Color3, flipping
 		setCell(screen.layers.Ring, PacksArt.RingCell, 4, math.min(15, math.floor(ring.u * 16)))
 	end
 	local flood: Pose? = poses.Flood
-	screen.flood.Visible = flood ~= nil
+	local clear = math.min(if flood then flood.transparency else 1, if dim then DIM.clear else 1)
+	screen.flood.Visible = clear < 1
+	screen.flood.BackgroundTransparency = clear
 	if flood then
-		screen.flood.BackgroundTransparency = flood.transparency
 		screen.flood.BackgroundColor3 = tint(flood.tint, accent)
 	end
 	local flash: Pose? = poses.WhiteFlash
@@ -1195,7 +1194,11 @@ local function draw(screen: Screen, elapsed: number)
 	if phase == "Summary" and bestFace and bestHalo and standsOut(screen.slots) then
 		drawBest(screen, bestFace, bestHalo, t)
 	end
-	drawLayers(screen, poses, accent, phase == "Flip")
+	-- PacksTiming clears the dark after every card, which would blink the bright kitchen. So the dark stays, from the
+	-- machine's exit until the last card's own dark is in: both times are when PacksTiming's dark is deeper than DIM's.
+	local dim = clock ~= nil
+		and (phase == "Vend" and t >= DIM.vend or phase == "Flip" and (flip < #clock.flips or t < DIM.flip))
+	drawLayers(screen, poses, accent, phase == "Flip", dim)
 	PacksMachine.draw(screen.machine, poses, accent, os.clock() % 600, screen.reducedMotion)
 	local view = screen.machine.view
 	for _, image in screen.shadows do
