@@ -22,6 +22,7 @@ local UiKit = require(script.Parent.Parent.UiKit)
 local PacksArt = require(script.Parent.PacksArt)
 local PacksMachine = require(script.Parent.PacksMachine)
 local PacksModel = require(script.Parent.PacksModel)
+local PacksPhoneCard = require(script.Parent.PacksPhoneCard)
 local PacksTimeline = require(script.Parent.PacksTimeline)
 local PacksTiming = require(script.Parent.PacksTiming)
 local SettingsController = require(script.Parent.Parent.Settings.SettingsController)
@@ -65,11 +66,28 @@ local TAG = { top = 835, w = 330, h = 100, words = 0.5 } -- `words` is the share
 local CLOSE = { x = 0, y = 0, w = 132, h = 126, margin = 12 } -- in the screen's corner, clear of a card at its biggest
 local AIR = 40 -- the whole summary stands this much higher where there is room, or its buttons touch the screen's edge
 local RISE = 0.2 -- seconds the cards take to make room, as long as they swell
--- The pack's one best card stands bigger and higher than the others. It grows away from X: its right edge stays put.
--- `raise` is the most that fits under the top of a 568 x 320 phone at the peak of the swell.
-local BEST = { grow = 0.05, raise = 18, left = 13 }
--- The gold sheet behind it comes out as it settles, cut a little crooked: the corner by X leans away from X.
-local SHEET = { hidden = -12, past = 6, tilt = -2, line = 5, seconds = 0.16 }
+-- The pack's one best card stands bigger and higher than the others, in a stronger glow. It grows away from X: its right
+-- edge stays put, but for a phone, whose cards are clear of X. `raise` is the most that fits under the top of a phone at
+-- the peak of the swell.
+local BEST = { grow = 0.05, raise = 18, left = 13, glow = 1.5 }
+
+-- A small phone held sideways, in real px: its cards are PacksPhoneCard's and fill the height, with room over them for
+-- their stickers, and the summary's buttons stand in a column under X.
+local PHONE = {
+	scale = 0.34, -- a stage drawn smaller than this has a usual card's effect under MinText
+	shape = 1.9, -- and only a screen this much wider than high has room for the column
+	edge = 8,
+	right = 10,
+	gap = 8,
+	over = 21,
+	column = NumberRange.new(96, 124),
+	thin = 0.58, -- a card's width over its height: between these two
+	broad = 0.638,
+	done = 48,
+	again = 66,
+	new = 72, -- how wide a sticker is: NEW!, or any other
+	level = 99,
+}
 
 -- Cells of the Plates picture, and of Emblems and Stickers.
 local GOLD, NAVY = 0, 2 -- each is followed by its pressed cell
@@ -154,7 +172,6 @@ export type Screen = {
 	pools: { [string]: { ImageLabel } },
 	cracks: Frame,
 	slots: { Slot },
-	sheet: Frame, -- behind the summary's best card
 	sticker: ImageLabel,
 	stickerWord: TextLabel,
 	track: Frame,
@@ -164,7 +181,10 @@ export type Screen = {
 	vend: Plate,
 	skipButton: TextButton,
 	closeButton: ImageButton,
-	lift: number, -- how far the summary's cards rise, so bigger buttons and stickers fit under them
+	phone: boolean, -- see PHONE
+	top: number, -- of the safe area, in stage px
+	card: Vector2, -- a card's size at scale 1, in stage px
+	shift: { Vector2 }, -- how far the summary's cards move from the timeline's places, so everything fits around them
 	done: Plate,
 	again: Plate,
 	from: GuiButton?, -- what opened it: a gamepad goes back there
@@ -615,12 +635,6 @@ function PacksScreen.new(
 	for i = 1, SLOTS do
 		table.insert(slots, buildSlot(stage, i))
 	end
-	local sheet = box("Sheet", stage, 6, Colors.Action)
-	corner(sheet, UDim.new(0, 10))
-	local ink = Instance.new("UIStroke")
-	ink.Color = Colors.Ink
-	ink.Thickness = SHEET.line
-	ink.Parent = sheet
 
 	local cracks = buildCracks(stage)
 	local sticker = picture("Sticker", stage, PacksArt.Stickers, 17)
@@ -691,7 +705,6 @@ function PacksScreen.new(
 		pools = pools,
 		cracks = cracks,
 		slots = slots,
-		sheet = sheet,
 		sticker = sticker,
 		stickerWord = stickerWord,
 		track = track,
@@ -701,7 +714,10 @@ function PacksScreen.new(
 		vend = vendPlate,
 		skipButton = skipButton,
 		closeButton = closeButton,
-		lift = 0,
+		phone = false,
+		top = 0,
+		card = CARD,
+		shift = {},
 		done = done,
 		again = again,
 		from = nil,
@@ -743,6 +759,30 @@ function PacksScreen.new(
 	return screen
 end
 
+-- The summary on a small phone (PHONE): the cards as big as they can be, beside a column with its two buttons.
+local function layoutPhone(screen: Screen, size: Vector2, scale: number)
+	local held, below = PacksTimeline.sample(PacksTiming.Summary, SUMMARY_HOLD - 0.01, 0).Face2, CENTER.Y - STAGE.Y / 2
+	local column = math.clamp(size.X * 0.17, PHONE.column.Min, PHONE.column.Max)
+	local room = size.X - PHONE.edge - PHONE.gap - column - PHONE.right
+	local wide = (room - (SLOTS - 1) * PHONE.gap) / SLOTS
+	local high = math.min(size.Y - PHONE.over - PHONE.edge, wide / PHONE.thin)
+	wide = math.min(wide, high * PHONE.broad)
+	screen.card = Vector2.new(wide, high) / held.sx / scale
+
+	local middle = (Vector2.new(PHONE.edge + room / 2, size.Y - PHONE.edge - high / 2) - size / 2) / scale
+	for i, slot in screen.slots do
+		local x = middle.X + (i - (SLOTS + 1) / 2) * (wide + PHONE.gap) / scale
+		screen.shift[i] = Vector2.new(x - slotX(i), middle.Y - below - held.y)
+		slot.tag.Rotation = -4
+	end
+	local low = (STAGE + size / scale) / 2 - Vector2.new(PHONE.right, PHONE.edge) / scale -- of the column, stage px
+	local done, again = screen.done.button, screen.again.button
+	done.Size = UDim2.fromOffset(math.ceil(column / scale), math.ceil(PHONE.done / scale))
+	again.Size = UDim2.fromOffset(math.ceil(column / scale), math.ceil(PHONE.again / scale))
+	again.Position = UDim2.fromOffset(low.X - column / scale, low.Y)
+	done.Position = UDim2.fromOffset(low.X, low.Y - (PHONE.again + PHONE.gap + 1) / scale)
+end
+
 -- `size` is the safe area's, `top` the height of Roblox's bar over it.
 function PacksScreen.layout(screen: Screen, size: Vector2, top: number)
 	if size.X > 0 and size.Y > 0 then
@@ -762,15 +802,24 @@ function PacksScreen.layout(screen: Screen, size: Vector2, top: number)
 		local tags = math.max(1, (UiStyle.MinText + 1) / (TAG.words * TAG.h * scale))
 		local grown = AGAIN.h * (buttons - 1) + TAG.h * (tags - 1)
 		local air = if buttons > 1 then 0 else math.max(0, AIR - grown) -- in a tiny window the last card would reach X
-		screen.lift = grown + air
 		screen.done.button.Position = UDim2.fromOffset(DONE.x, DONE.y - air)
 		screen.again.button.Position = UDim2.fromOffset(AGAIN.x, AGAIN.y - air)
 		-- rounded up: Roblox cuts an offset to a whole number, which would leave them just short
 		screen.done.button.Size = UDim2.fromOffset(DONE.w * buttons, math.ceil(DONE.h * buttons))
 		screen.again.button.Size = UDim2.fromOffset(AGAIN.w * buttons, math.ceil(AGAIN.h * buttons))
 		for i, slot in screen.slots do
-			slot.tag.Position = UDim2.fromOffset(CENTER.X + slotX(i), TAG.top - screen.lift)
+			slot.tag.Position = UDim2.fromOffset(CENTER.X + slotX(i), TAG.top - grown - air)
 			slot.tag.Size = UDim2.fromOffset(TAG.w * tags, TAG.h * tags)
+			slot.tag.Rotation = 0
+			screen.shift[i] = Vector2.new(0, -grown - air)
+		end
+		screen.phone = scale < PHONE.scale and size.X >= PHONE.shape * size.Y
+		screen.top = (STAGE.Y - size.Y / scale) / 2
+		screen.card = CARD
+		screen.again.word.TextWrapped = screen.phone -- VEND over AGAIN
+		screen.again.word.Size = UDim2.fromScale(0.72, if screen.phone then 0.7 else 0.5)
+		if screen.phone then
+			layoutPhone(screen, size, scale)
 		end
 		screen.closeButton.Size = UDim2.fromOffset(CLOSE.w * buttons, math.ceil(CLOSE.h * buttons))
 		local topRight = (STAGE + Vector2.new(size.X, -size.Y) / scale) / 2 -- the screen's, in stage px
@@ -803,6 +852,9 @@ local function drawLayers(screen: Screen, poses: Poses, accent: Color3, flipping
 		image.Visible = pose ~= nil and allowed(name, flipping, screen.reducedMotion)
 		if pose then
 			local lift = ((def.pivotY or 0.5) - 0.5) * def.h * (1 - pose.sy)
+			if name == "FloorGlow" then
+				lift += (screen.card.Y - CARD.Y) / 2 -- under a phone's taller card
+			end
 			image.Position = UDim2.fromOffset(def.x + pose.x, def.y + pose.y + lift)
 			local reach = if name == "Streaks" then screen.reach else 1
 			image.Size = UDim2.fromOffset(def.w * pose.sx * reach, def.h * pose.sy * reach)
@@ -887,7 +939,7 @@ local function drawMotes(screen: Screen, poses: Poses, accent: Color3)
 				local travel = 1 - (1 - pose.u) ^ 3
 				speck.Position = UDim2.fromOffset(
 					CENTER.X + side * (150 + 110 * a + (120 + 150 * b) * travel),
-					FLOOR - 10 - 55 * b * travel
+					FLOOR + (screen.card.Y - CARD.Y) / 2 - 10 - 55 * b * travel
 				)
 				speck.Size = UDim2.fromOffset(130 + 190 * travel, 70 + 90 * travel)
 				speck.ImageTransparency = pose.transparency
@@ -904,7 +956,7 @@ local function drawMotes(screen: Screen, poses: Poses, accent: Color3)
 end
 
 -- The slab a card is cut from: its lit lip under the card, and its whole depth once the card turns.
-local function drawEdge(edge: Frame, place: Place, yaw: number, color: Color3)
+local function drawEdge(edge: Frame, size: Vector2, place: Place, yaw: number, color: Color3)
 	local depth = THICK * math.sin(math.rad(yaw))
 	local tilt = math.rad(place.rotation)
 	local x, y = depth / 2 * place.sy, LIP / 2 * place.sy
@@ -912,7 +964,7 @@ local function drawEdge(edge: Frame, place: Place, yaw: number, color: Color3)
 		CENTER.X + place.x + x * math.cos(tilt) - y * math.sin(tilt),
 		CENTER.Y + place.y + x * math.sin(tilt) + y * math.cos(tilt)
 	)
-	edge.Size = UDim2.fromOffset(CARD.X * place.sx + math.abs(depth) * place.sy + 20, (CARD.Y + LIP) * place.sy + 20)
+	edge.Size = UDim2.fromOffset(size.X * place.sx + math.abs(depth) * place.sy + 20, (size.Y + LIP) * place.sy + 20)
 	edge.Rotation = place.rotation
 	edge.BackgroundColor3 = color:Lerp(WHITE, 0.25 + 0.6 * math.abs(depth) / THICK)
 end
@@ -923,7 +975,7 @@ local function drawCracks(screen: Screen, poses: Poses, card: PacksTimeline.Card
 	screen.cracks.Visible = cracks ~= nil and card ~= nil and not card.face and not screen.reducedMotion
 	if cracks and card and screen.cracks.Visible then
 		screen.cracks.Position = UDim2.fromOffset(CENTER.X + card.x, CENTER.Y + card.y)
-		screen.cracks.Size = UDim2.fromOffset(CARD.X * card.sx * wide, CARD.Y * card.sy)
+		screen.cracks.Size = UDim2.fromOffset(screen.card.X * card.sx * wide, screen.card.Y * card.sy)
 		screen.cracks.Rotation = card.rotation
 		local bolts = screen.cracks:GetChildren() :: { any }
 		for i, bolt in bolts do
@@ -939,6 +991,7 @@ local function drawCards(screen: Screen, phase: string, poses: Poses, flip: numb
 	local turning = if phase == "Flip" then PacksTimeline.card(poses, screen.reducedMotion) else nil
 	local wide = if turning then math.max(0.015, math.abs(math.cos(math.rad(turning.yaw)))) else 1
 	drawCracks(screen, poses, turning, wide, accent)
+	local size = screen.card
 	local others: Pose? = poses.RestOfRow
 	local restShows = phase == "Flip" and (others == nil or others.transparency < 0.5)
 	for i, slot in screen.slots do
@@ -976,7 +1029,7 @@ local function drawCards(screen: Screen, phase: string, poses: Poses, flip: numb
 		slot.back.Visible = back ~= nil and slot.shown ~= nil
 		if back then
 			slot.back.Position = UDim2.fromOffset(CENTER.X + back.x, CENTER.Y + back.y)
-			slot.back.Size = UDim2.fromOffset(CARD.X * back.sx, CARD.Y * back.sy)
+			slot.back.Size = UDim2.fromOffset(size.X * back.sx, size.Y * back.sy)
 			slot.back.Rotation = back.rotation
 			slot.back.ImageTransparency = back.transparency
 			slot.back.ZIndex = if active then 17 elseif phase == "Vend" then 13 else 7 -- out of the pack, behind its front
@@ -986,7 +1039,7 @@ local function drawCards(screen: Screen, phase: string, poses: Poses, flip: numb
 			card.Visible = face ~= nil and face.transparency < 0.5
 			if face then
 				card.Position = UDim2.fromOffset(CENTER.X + face.x, CENTER.Y + face.y)
-				card.Size = UDim2.fromOffset(CARD.X * face.sx / CARD_SCALE, CARD.Y * face.sy / CARD_SCALE)
+				card.Size = UDim2.fromOffset(size.X * face.sx / CARD_SCALE, size.Y * face.sy / CARD_SCALE)
 				card.Rotation = face.rotation
 				card.ZIndex = if active then 16 else 7
 			end
@@ -996,7 +1049,7 @@ local function drawCards(screen: Screen, phase: string, poses: Poses, flip: numb
 		if seen and slot.shown then
 			-- a card's own colour only once its face shows
 			local color = if face or active then UiStyle.rarity(slot.shown.tier).color else World.ButterWall
-			drawEdge(slot.edge, seen, if active and turning then turning.yaw else 0, color)
+			drawEdge(slot.edge, size, seen, if active and turning then turning.yaw else 0, color)
 			slot.edge.ZIndex = if active then 15 elseif phase == "Vend" then 12 else 6
 			-- a designed background has its own shaped outline, so the straight slab behind it only shows near edge-on
 			local designed = if face and card then card:FindFirstChild("Picture") :: ImageLabel? else nil
@@ -1033,12 +1086,21 @@ local function drawCards(screen: Screen, phase: string, poses: Poses, flip: numb
 		slot.halo.Visible = halo ~= nil and slot.shown ~= nil
 		if halo then
 			slot.halo.Position = UDim2.fromOffset(CENTER.X + halo.x, CENTER.Y + halo.y)
-			slot.halo.Size = UDim2.fromOffset(HALO.X * halo.sx, HALO.Y * halo.sy)
+			slot.halo.Size = UDim2.fromOffset(HALO.X * halo.sx * size.X / CARD.X, HALO.Y * halo.sy * size.Y / CARD.Y)
 			slot.halo.ImageTransparency = halo.transparency
 		end
 		slot.tag.Visible = phase == "Summary" and card ~= nil and card.Visible
-		if slot.tag.Visible and face and screen.phase == "Open" then
-			slot.tag.Position = UDim2.fromOffset(CENTER.X + face.x, slot.tag.Position.Y.Offset)
+		if slot.tag.Visible and face and slot.shown and screen.phase == "Open" then
+			local high = slot.tag.Size.Y.Offset
+			if screen.phone then -- on the card's top left corner: under it there is no room
+				local broad = (if slot.shown.sticker == "New" then PHONE.new else PHONE.level) / screen.scale.Scale
+				local left, top = face.x - size.X * face.sx / 2, face.y - size.Y * face.sy / 2
+				slot.tag.Size = UDim2.fromOffset(broad, high)
+				slot.tag.Position =
+					UDim2.fromOffset(CENTER.X + left + broad / 2, math.max(CENTER.Y + top - high / 2, screen.top))
+			else
+				slot.tag.Position = UDim2.fromOffset(CENTER.X + face.x, slot.tag.Position.Y.Offset)
+			end
 		end
 	end
 end
@@ -1049,22 +1111,15 @@ local function standsOut(slots: { Slot }): boolean
 	return last ~= nil and before ~= nil and last.tier ~= before.tier
 end
 
--- `t` seconds into the summary the pack's best card is bigger and higher, with the sheet behind it.
-local function drawBest(screen: Screen, face: Pose, halo: Pose, t: number)
-	local grown = math.sin(math.min(t / RISE, 1) * math.pi / 2)
+-- `grown`: how far the pack's best card is on its way to standing out, 0 to 1.
+local function drawBest(screen: Screen, face: Pose, halo: Pose, grown: number)
 	for _, pose in { face, halo } do
 		pose.sx *= 1 + BEST.grow * grown
 		pose.sy *= 1 + BEST.grow * grown
-		pose.x -= BEST.left * grown
+		pose.x -= if screen.phone then 0 else BEST.left * grown
 		pose.y -= BEST.raise * grown
 	end
-	local sheet = screen.sheet
-	local out = math.clamp((t - RISE) / SHEET.seconds, 0, 1)
-	sheet.Visible = out > 0 and face.transparency < 0.5
-	local past = 2 * (SHEET.hidden + (SHEET.past - SHEET.hidden) * out)
-	sheet.Position = UDim2.fromOffset(CENTER.X + face.x, CENTER.Y + face.y)
-	sheet.Size = UDim2.fromOffset(CARD.X * face.sx + past, CARD.Y * face.sy + past)
-	sheet.Rotation = face.rotation + SHEET.tilt * out
+	halo.transparency = math.max(0, 1 - (1 - halo.transparency) * (1 + (BEST.glow - 1) * grown))
 end
 
 -- The sticker slams on every card (NEW, LEVEL 3, or the Brain Cells of a maxed copy); the bar only on a level up.
@@ -1073,9 +1128,10 @@ local function drawSticker(screen: Screen, poses: Poses, shown: PacksModel.Shown
 	screen.sticker.Visible = pose ~= nil and shown ~= nil
 	local card = PacksTimeline.card(poses, screen.reducedMotion)
 	local x = CENTER.X + (if card then card.x else 0) -- over its card
+	local top = CENTER.Y - screen.card.Y / 2
 	if pose and shown then
 		setCell(screen.sticker, PacksArt.PlateCell, 2, EMBLEM[shown.tier] or 0)
-		screen.sticker.Position = UDim2.fromOffset(x, 90)
+		screen.sticker.Position = UDim2.fromOffset(x, top - (if screen.phone then 40 else 99))
 		screen.sticker.Size = UDim2.fromOffset(480 * pose.sx, 169 * pose.sy)
 		screen.sticker.Rotation = pose.rotation
 		screen.sticker.ImageTransparency = pose.transparency
@@ -1085,7 +1141,7 @@ local function drawSticker(screen: Screen, poses: Poses, shown: PacksModel.Shown
 	local bar: Pose? = if shown and shown.sticker == "LevelUp" then poses.LevelTrack else nil
 	screen.track.Visible = bar ~= nil
 	if bar and shown then
-		screen.track.Position = UDim2.fromOffset(x, 161)
+		screen.track.Position = UDim2.fromOffset(x, top + (if screen.phone then 38 else -28))
 		screen.track.BackgroundTransparency = bar.transparency
 		local filling: Pose? = poses.NewCell
 		for i, cell in screen.cells do
@@ -1154,20 +1210,20 @@ local function draw(screen: Screen, elapsed: number)
 	if phase == "Vend" and poses.Rays then
 		poses.Burst = burst(poses.Rays)
 	elseif phase == "Summary" then
-		local rise = screen.lift * math.sin(math.min(t / RISE, 1) * math.pi / 2)
-		for i = 1, SLOTS do
+		local moved = math.sin(math.min(t / RISE, 1) * math.pi / 2)
+		for i, shift in screen.shift do
 			for _, name in { `Face{i}`, `Halo{i}` } do
 				local pose: Pose? = poses[name]
 				if pose then
-					pose.y -= rise
+					pose.x += shift.X * moved
+					pose.y += shift.Y * moved
 				end
 			end
 		end
-	end
-	screen.sheet.Visible = false
-	local bestFace: Pose?, bestHalo: Pose? = poses[`Face{SLOTS}`], poses[`Halo{SLOTS}`]
-	if phase == "Summary" and bestFace and bestHalo and standsOut(screen.slots) then
-		drawBest(screen, bestFace, bestHalo, t)
+		local bestFace: Pose?, bestHalo: Pose? = poses[`Face{SLOTS}`], poses[`Halo{SLOTS}`]
+		if bestFace and bestHalo and standsOut(screen.slots) then
+			drawBest(screen, bestFace, bestHalo, moved)
+		end
 	end
 	-- PacksTiming clears the dark after every card, which would blink the bright kitchen. So the dark stays, from the
 	-- machine's exit until the last card's own dark is in: both times are when PacksTiming's dark is deeper than DIM's.
@@ -1336,6 +1392,28 @@ function PacksScreen.refuse(screen: Screen, text: string)
 	screen.note.Text = text
 end
 
+-- UiKit's card, its words let as big as this stage allows.
+local function usualCard(name: string, parent: Instance, info: UiKit.CardInfo): Frame
+	local face = UiKit.card(name, parent, info, { memeMode = memeMode() })
+	local window = assert(face:FindFirstChild("ArtWindow"), "UiKit.card builds ArtWindow") :: GuiObject
+	window.Size = UDim2.fromScale(0.8, 0.4) -- a little shorter than UiKit's, so the effect gets three lines
+	local effect = assert(face:FindFirstChild("Effect"), "UiKit.card builds Effect") :: TextLabel
+	effect.Position = UDim2.fromScale(0.5, 0.6)
+	effect.Size = UDim2.fromScale(effect.Size.X.Scale, 0.18) -- ends where the tier name starts
+	effect.TextWrapped = true
+	-- shortcut: below MinText in a small upright window (a phone gets PacksPhoneCard); a small line beats an empty panel
+	fillBox(face:FindFirstChild("Banner"), 8)
+	fillBox(effect, 8)
+	fillBox(face:FindFirstChild("Tier"))
+	-- An effect with no room even then is left out, never cut. The big reveal showed it.
+	local function fit()
+		fadeWord(effect, if effect.TextFits then 0 else 1)
+	end
+	effect:GetPropertyChangedSignal("TextFits"):Connect(fit)
+	fit()
+	return face
+end
+
 -- Plays one opened pack. `cards` is the server's list; PacksModel picks the order (best card last).
 function PacksScreen.reveal(screen: Screen, cards: { Types.PackCard })
 	local ordered: { Types.PackCard } = {}
@@ -1350,40 +1428,25 @@ function PacksScreen.reveal(screen: Screen, cards: { Types.PackCard })
 		local card = ordered[i]
 		if card then
 			local shown = PacksModel.reveal(card)
-			local face = UiKit.card(`Face{i}`, screen.stage, {
-				name = shown.name,
-				tier = shown.tier,
-				effect = shown.effect,
-			}, { memeMode = memeMode() })
+			local info = { name = shown.name, tier = shown.tier, effect = shown.effect }
+			local face = if screen.phone
+				then PacksPhoneCard.new(`Face{i}`, screen.stage, info, memeMode())
+				else usualCard(`Face{i}`, screen.stage, info)
 			face.AnchorPoint = Vector2.new(0.5, 0.5)
 			face.Visible = false
 			grow(face, CARD_SCALE)
-			local window = assert(face:FindFirstChild("ArtWindow"), "UiKit.card builds ArtWindow") :: GuiObject
+			local window = assert(face:FindFirstChild("ArtWindow"), "a card has an ArtWindow") :: GuiObject
 			CardArt.apply(window, shown.cardId)
-			local art = window:FindFirstChild("Art")
-			if art and art:IsA("ImageLabel") then
-				warm(screen.under, art, `Card{i}`)
+			local pieces: { [string]: Instance? } = {
+				Card = window:FindFirstChild("Art"),
+				Back = face:FindFirstChild("Picture"),
+				Band = face:FindFirstChild("Band"), -- PacksPhoneCard's
+			}
+			for name, piece in pieces do
+				if piece and piece:IsA("ImageLabel") then
+					warm(screen.under, piece, `{name}{i}`)
+				end
 			end
-			local back = face:FindFirstChild("Picture") -- the tier's designed background, once there is one
-			if back and back:IsA("ImageLabel") then
-				warm(screen.under, back, `Back{i}`)
-			end
-			window.Size = UDim2.fromScale(0.8, 0.4) -- a little shorter than UiKit's, so the effect gets three lines
-			local effect = assert(face:FindFirstChild("Effect"), "UiKit.card builds Effect") :: TextLabel
-			effect.Position = UDim2.fromScale(0.5, 0.6)
-			effect.Size = UDim2.fromScale(effect.Size.X.Scale, 0.18) -- ends where the tier name starts
-			effect.TextWrapped = true
-			-- shortcut: below MinText on a small phone, as the draft cards (owner's call 2026-12-15); the effect goes
-			-- lower still, since a small line beats an empty panel
-			fillBox(face:FindFirstChild("Banner"), 8)
-			fillBox(effect, 8)
-			fillBox(face:FindFirstChild("Tier"))
-			-- An effect with no room even then is left out, never cut. The big reveal showed it.
-			local function fit()
-				fadeWord(effect, if effect.TextFits then 0 else 1)
-			end
-			effect:GetPropertyChangedSignal("TextFits"):Connect(fit)
-			fit()
 			local shine = picture("Shine", face, PacksArt.Shine, 5)
 			slot.face, slot.shine, slot.shown = face, shine, shown
 			slot.halo.ImageColor3 = UiStyle.rarity(shown.tier).color

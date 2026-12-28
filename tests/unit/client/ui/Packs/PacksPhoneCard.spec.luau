@@ -1,0 +1,105 @@
+--!strict
+-- The pack screen's card on a small phone (#111): every word has room at MinText on the smallest one, and the tier's
+-- frame only shows once it has loaded.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
+
+local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local ui = StarterPlayer.StarterPlayerScripts.Client.ui
+local UiKit = require(ui.UiKit)
+local PacksArt = require(ui.Packs.PacksArt)
+local PacksPhoneCard = require(ui.Packs.PacksPhoneCard)
+
+local describe = JestGlobals.describe
+local it = JestGlobals.it
+local expect = JestGlobals.expect
+
+local SMALLEST = Vector2.new(139, 232) -- px, a summary card on a 568 x 320 phone (PacksScreen.spec)
+
+local function build(tier: string, loads: boolean): Frame
+	local fetch = UiKit.fetch
+	UiKit.fetch = function(): boolean
+		return loads
+	end
+	local card = PacksPhoneCard.new("Face", Instance.new("Folder"), {
+		name = "Bubble Wrap Armor",
+		tier = tier,
+		effect = "+30 shield HP at round start",
+	}, true)
+	UiKit.fetch = fetch
+	return card
+end
+
+local function label(card: Frame, name: string): TextLabel
+	return card:FindFirstChild(name, true) :: TextLabel
+end
+
+describe("PacksPhoneCard.new", function()
+	it("says the card's name, what it does and its rank", function()
+		local card = build("Epic", true)
+		expect(label(card, "Name").Text).toBe("Bubble Wrap Armor")
+		expect(label(card, "Effect").Text).toBe("+30 shield HP at round start")
+		expect(label(card, "Tier").Text).toBe("Goated")
+		local badge = card:FindFirstChild("Badge") :: ImageLabel
+		expect(badge.Image).toBe(PacksArt.Emblems)
+		expect(badge.ImageRectOffset).toEqual(Vector2.new(2 * 340, 0))
+	end)
+
+	it("has room for two lines of name, four of effect and the rank at MinText on the smallest phone", function()
+		local card = build("Rare", true)
+		local band = card:FindFirstChild("Band") :: ImageLabel
+		local rooms: { [string]: number } = {
+			Name = band.Size.Y.Scale * label(card, "Name").Size.Y.Scale / 2,
+			Effect = label(card, "Effect").Size.Y.Scale / 4,
+			Tier = label(card, "Tier").Size.Y.Scale,
+		}
+		for name, share in rooms do
+			expect(`{name}: {share * SMALLEST.Y >= UiStyle.MinText}`).toBe(`{name}: true`)
+			expect(label(card, name).TextScaled).toBe(true)
+		end
+		expect(label(card, "Name").TextWrapped and label(card, "Effect").TextWrapped).toBe(true)
+	end)
+
+	it("lights one dot per rank step, so a tier never relies on colour alone", function()
+		local steps: { [string]: number } = { Common = 1, Rare = 2, Epic = 3, Legendary = 4, Mythic = 5 }
+		for tier, lit in steps do
+			local white, all = 0, 0
+			for _, piece in build(tier, true):GetChildren() do
+				if piece.Name:match("^Pip%d$") then
+					all += 1
+					white += if (piece :: Frame).BackgroundColor3 == UiStyle.Colors.Text then 1 else 0
+				end
+			end
+			expect(`{tier}: {white} of {all}`).toBe(`{tier}: {lit} of {math.max(3, lit)}`)
+		end
+	end)
+
+	it("shows the tier's frame once it has loaded, its big badge covered with its own paint", function()
+		for _, tier in { "Common", "Rare", "Epic" } do
+			local card = build(tier, true)
+			local picture = card:FindFirstChild("Picture") :: ImageLabel
+			expect(picture.Image).toBe(UiKit.CARD_PICTURES[tier])
+			expect(picture.ImageTransparency).toBe(0)
+			expect(card.BackgroundTransparency).toBe(1)
+			local left, right = 1, 0
+			for _, name in { "PaintLeft", "PaintRight" } do
+				local paint = picture:FindFirstChild(name) :: ImageLabel
+				expect(paint.Visible and paint.Image == picture.Image).toBe(true)
+				left = math.min(left, paint.Position.X.Scale)
+				right = math.max(right, paint.Position.X.Scale + paint.Size.X.Scale)
+			end
+			expect(left <= 165 / 512 and right >= 349 / 512).toBe(true) -- the widest badge, in the 512 px picture
+		end
+	end)
+
+	it("stays a flat card in its tier's colour while the frame is missing, or for a tier without one", function()
+		for _, card in { build("Epic", false), build("Mythic", true) } do
+			local picture = card:FindFirstChild("Picture") :: ImageLabel?
+			expect(card.BackgroundTransparency).toBe(0)
+			expect(picture == nil or picture.ImageTransparency == 1).toBe(true)
+			expect(label(card, "Effect").Text).toBe("+30 shield HP at round start")
+		end
+		expect(build("Epic", false).BackgroundColor3).toBe(UiStyle.rarity("Epic").color)
+	end)
+end)
