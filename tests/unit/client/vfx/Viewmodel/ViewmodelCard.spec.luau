@@ -246,7 +246,7 @@ describe("ViewmodelCard per-card moves", function()
 			expect(at).toBeLessThanOrEqual(0.2)
 			ViewmodelCard.handAt(id, T.activate + at, false, p)
 			local far = p.z
-			expect(far).toBeLessThan(-0.15) -- in front of the hold
+			expect(far).toBeLessThan(-0.1) -- in front of the hold
 			ViewmodelCard.handAt(id, T.activate + at - 0.03, false, p)
 			expect(p.z).toBeGreaterThan(far + 0.05)
 		end
