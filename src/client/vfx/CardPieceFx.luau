@@ -334,8 +334,11 @@ local function drawLooks(now: number, camera: Camera, calm: boolean, phone: bool
 		local distance = away.Magnitude
 		local behind = distance > BEHIND and away:Dot(eye.LookVector) < 0
 		local places: Places = {}
-		local padded = held.ThiccSkin ~= nil and held.ThiccSkin.from <= now
-		local wrapped = held.BubbleWrapArmor ~= nil and held.BubbleWrapArmor.from <= now
+		local function on(cardId: string): number?
+			local look = held[cardId]
+			return if look and look.from <= now then now - look.from else nil
+		end
+		local padded, wrapped = on("ThiccSkin"), on("BubbleWrapArmor")
 		for cardId, look in held do
 			if look.again and now >= look.again then
 				look.from, look.again = look.again, nil

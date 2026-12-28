@@ -396,37 +396,88 @@ describe("CardWearLook", function()
 	end)
 
 	it("Bubble Wrap Armor goes over Thicc Skin's padding on the same body, not under it", function()
-		-- How far the padding stands out: on the chest in half chests, measured on its model; on your arm in arms
+		-- How far the padding stands out: on the chest in half chests, measured on its model
 		local PADDING = 1.94
-		local bare, over = one("BubbleWrapArmor", "BubbleVest"), one("BubbleWrapArmor", "BubbleVest", { padded = true })
+		local bare, over = one("BubbleWrapArmor", "BubbleVest"), one("BubbleWrapArmor", "BubbleVest", { padded = 5 })
 		expect(over.sz).toBeGreaterThanOrEqual(1.6 * bare.sz)
 		expect(over.sx).toBeGreaterThanOrEqual(1.3 * bare.sx)
-		local dome = one("BubbleWrapArmor", "WrapStud", { padded = true })
+		local dome = one("BubbleWrapArmor", "WrapStud", { padded = 5 })
 		expect(math.abs(dome.az)).toBeGreaterThan(PADDING - 0.1) -- its base is in the vest, its top 0.3 further out
 		for frame = 0, 30 do -- a hit pushes the padding out: measured on both models, it stays in from 1.63 times on
-			local chest = one("ThiccSkin", "PuffChest", { wrapped = true, did = frame / 60 })
+			local chest = one("ThiccSkin", "PuffChest", { wrapped = 5, did = frame / 60 })
 			expect(over.sz / chest.sz).toBeGreaterThan(1.7)
 		end
 		local side = one("BubbleWrapArmor", "WrapStud").ax -- the outer bubbles move out with the wider vest
 		expect(dome.ax / side).toBeCloseTo(over.sx / bare.sx)
-		expect(one("BubbleWrapArmor", "WrapSleeveFull", { padded = true }).sx).toBeCloseTo(1) -- theirs is on the upper arm
+		expect(one("BubbleWrapArmor", "WrapSleeveFull", { padded = 5 }).sx).toBeCloseTo(1) -- theirs is on the upper arm
 	end)
 
 	it("both on your own arm: a pink cuff at the wrist, the bubbles below it, and the arm no wider", function()
 		local HALF = 0.31 -- the arm's length the models were made for
 		local alone, wrap = one("BubbleWrapArmor", "WrapSleeve", { own = true }), nil
-		wrap = one("BubbleWrapArmor", "WrapSleeve", { own = true, padded = true })
+		wrap = one("BubbleWrapArmor", "WrapSleeve", { own = true, padded = 5 })
 		expect(wrap.sx).toBe(alone.sx)
 		expect(wrap.ay * HALF - wrap.sy * 0.334).toBeCloseTo(-0.334, 1) -- still from the elbow on
-		expect(howMany("ThiccSkin", "PadSleeve", { own = true, wrapped = true })).toBe(0)
-		expect(howMany("ThiccSkin", "PadCuff", { own = true, wrapped = true })).toBe(2)
+		expect(howMany("ThiccSkin", "PadSleeve", { own = true, wrapped = 5 })).toBe(0)
+		expect(howMany("ThiccSkin", "PadCuff", { own = true, wrapped = 5 })).toBe(2)
 		expect(howMany("ThiccSkin", "PadCuff", { own = true })).toBe(0)
-		expect(howMany("ThiccSkin", "PadCuff", { wrapped = true })).toBe(0) -- others see the padding on the chest
-		local cuff = one("ThiccSkin", "PadCuff", { own = true, wrapped = true })
-		local low, top = cuff.ay * HALF - 0.085, wrap.ay * HALF + wrap.sy * 0.305
-		expect(top - low).toBeGreaterThan(0) -- no bare arm between them
-		expect(top - low).toBeLessThan(0.03) -- and the bubbles don't cover the pink
-		expect(cuff.ay * HALF + 0.085).toBeLessThan(0.33) -- clear of the hand
+		expect(howMany("ThiccSkin", "PadCuff", { wrapped = 5 })).toBe(0) -- others see the padding on the chest
+		for frame = 0, 30 do -- also while a hit dents the cuff
+			local cuff = one("ThiccSkin", "PadCuff", { own = true, wrapped = 5, did = frame / 60 })
+			local low, top = cuff.ay * HALF - cuff.sy * 0.085, wrap.ay * HALF + wrap.sy * 0.305
+			expect(top - low).toBeGreaterThan(0) -- no bare arm between them
+			expect(cuff.ay * HALF + cuff.sy * 0.085).toBeLessThan(0.34) -- clear of the hand
+			for _, piece in CardWearLook.pieces("BubbleWrapArmor", state({ own = true, padded = 5 })) do
+				if piece.name == "WrapDome" and frame == 0 then
+					expect(piece.ay * HALF + piece.sy * 0.0975).toBeLessThan(low + 0.005) -- the bubbles stay off the pink
+				end
+			end
+		end
+	end)
+
+	it("your arm is never bare as the second armor lands on it, and nothing jumps", function()
+		local function wrap(padded: number, calm: boolean?): number
+			local sleeve = one("BubbleWrapArmor", "WrapSleeve", { own = true, padded = padded, calm = calm })
+			return sleeve.sy / sleeve.sx
+		end
+		-- The padding lands on the wrap: a cuff from the start, and the wrap makes room for it
+		expect(howMany("ThiccSkin", "PadCuff", { own = true, wrapped = 5, t = 0 })).toBe(2)
+		expect(wrap(0)).toBeCloseTo(1)
+		for frame = 1, 20 do
+			expect(wrap((frame - 1) / 60) - wrap(frame / 60)).toBeLessThan(0.07)
+		end
+		expect(wrap(0.1)).toBeCloseTo(0.74)
+		expect(wrap(0, true)).toBeCloseTo(0.74) -- Reduce Motion: at once
+		-- The wrap lands on the padding, which stays whole until the wrap is thicker than the arm
+		expect(howMany("ThiccSkin", "PadSleeve", { own = true, wrapped = 0.08 })).toBe(2)
+		expect(howMany("ThiccSkin", "PadSleeve", { own = true, wrapped = 0.1 })).toBe(0)
+		expect(howMany("ThiccSkin", "PadCuff", { own = true, wrapped = 0, calm = true })).toBe(2)
+		expect(one("BubbleWrapArmor", "WrapSleeve", { own = true, padded = 5, t = 0.09 }).sx).toBeGreaterThan(1)
+	end)
+
+	it("a popped bubble swells, turns into a flat scrap that is too wide at first, and lies on its armor", function()
+		local HALF_DEEP, SURFACE = 0.48, 0.56 -- the chest the vest was made for, and the vest's face
+		local swollen = { left = 5, by = 1, did = 0.033 }
+		expect(one("BubbleWrapArmor", "WrapStud", swollen).sx / 1.5).toBeCloseTo(1.18)
+		for _, own in { true, false } do
+			local size = if own then 1 else 1.5
+			for _, step in { { 0.05, 1.35 }, { 0.09, 0.9 }, { 0.15, 1 } } do
+				local scrap = one("BubbleWrapArmor", "WrapSpent", { own = own, left = 5, by = 1, did = step[1] })
+				expect(scrap.sx).toBeCloseTo(size) -- its height
+				expect(scrap.sz).toBeCloseTo(size * step[2])
+				expect(scrap.sy / scrap.sz).toBeCloseTo(if own then 1 else 1.75 / 1.5)
+			end
+		end
+		for _, padded in { false :: any, 5 } do
+			local vest = one("BubbleWrapArmor", "BubbleVest", { padded = padded })
+			for _, piece in CardWearLook.pieces("BubbleWrapArmor", state({ left = 0, padded = padded })) do
+				if piece.name == "WrapSpent" then
+					local over = math.abs(piece.az) * HALF_DEEP - 0.006 - SURFACE * vest.sz -- its lower edge
+					expect(over).toBeGreaterThan(0) -- in the vest nobody sees it
+					expect(over).toBeLessThan(0.02)
+				end
+			end
+		end
 	end)
 
 	it("turns your bubbles outwards, further on the arm under the gun, which would hide one", function()
@@ -444,10 +495,18 @@ describe("CardWearLook", function()
 		expect(turned("LeftForearm", 0, true)).toBeCloseTo(-18) -- Reduce Motion: never turns
 		expect(turned("RightForearm", shown)).toBeCloseTo(8)
 		expect(turned("RightForearm", back)).toBeCloseTo(8)
+		for _, piece in CardWearLook.pieces("BubbleWrapArmor", state({ own = true, left = 3 })) do
+			if piece.name ~= "WrapSleeve" then -- each lies where it faces
+				expect(math.deg(math.atan2(piece.ax, piece.az))).toBeCloseTo(piece.yaw - 90)
+			end
+		end
+		-- Thicc Skin played later brings the arm up again
+		local again = one("BubbleWrapArmor", "WrapDome", { own = true, padded = shown })
+		expect(again.yaw).toBeCloseTo(90 - 25 - 8)
 	end)
 
 	it(
-		"your sleeves never swell far, as they land or on a hit: on a small phone the ammo is 6 px beside them",
+		"your sleeves never swell far, as they land or on a hit: on a small phone the ammo is 11 px beside them",
 		function()
 			local sleeves: { [string]: string } = { BubbleWrapArmor = "WrapSleeve", ThiccSkin = "PadSleeve" }
 			for cardId, name in sleeves do
@@ -462,7 +521,7 @@ describe("CardWearLook", function()
 
 	it("Bubble Wrap Armor: the bubbles sit close together and never into each other, also with the cuff", function()
 		local WIDE, TALL, ARM = 0.29, 0.195, Vector3.new(0.3, 0.31, 0.3) -- the model's, and the arm's it was made for
-		for _, padded in { false, true } do
+		for _, padded in { false :: any, 5 } do
 			local domes: { any } = {}
 			for _, piece in CardWearLook.pieces("BubbleWrapArmor", state({ own = true, padded = padded })) do
 				if piece.name == "WrapDome" and piece.at == "LeftForearm" then

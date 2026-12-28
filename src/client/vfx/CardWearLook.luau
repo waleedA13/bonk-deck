@@ -35,8 +35,8 @@ export type State = {
 	gun: string?, -- the weapon id of the gun it sits on; nil counts as the starter pistol
 	left: number?, -- Bubble Wrap Armor: bubbles still full (nil: all), and how many the last hit popped
 	by: number?,
-	padded: boolean?, -- Thicc Skin's padding is on the same body: the vest goes over it, your own wrap leaves it the wrist
-	wrapped: boolean?, -- and Bubble Wrap Armor is, so your own padding is one cuff there
+	padded: number?, -- seconds Thicc Skin's padding is on the same body: the vest goes over it, your own wrap leaves it the wrist
+	wrapped: number?, -- and Bubble Wrap Armor, so your own padding is one cuff there
 }
 
 -- Measured on the models, in the gun's own studs: the body's top and side near the grip, the highest place something can
@@ -54,7 +54,7 @@ end
 
 local GROW: Curve = { { 0, 0.65 }, { 0.07, 1.15 }, { 0.15, 0.97 }, { 0.25, 1.03 }, { 0.4, 1 } }
 local INFLATE: Curve = { { 0, 0.4 }, { 0.09, 1.22 }, { 0.18, 0.93 }, { 0.29, 1.04 }, { 0.4, 1 } }
--- On your own arms, which come up 6 px beside a small phone's ammo
+-- On your own arms, which come up 11 px beside a small phone's ammo
 local SLIP: Curve = { { 0, 0.4 }, { 0.09, 1.08 }, { 0.18, 0.96 }, { 0.29, 1.02 }, { 0.4, 1 } }
 
 local function put(list: { Piece }, name: string, id: string, from: string, size: number): Piece
@@ -258,6 +258,7 @@ local UNDER_VEST = 0.8
 -- Both armors on your own arm: the wrap keeps this much of it, from the elbow on. The padding is one roll with the plaster
 -- above that, here in half forearms, so you see both cards.
 local WRAP_KEEPS, CUFF = 0.74, 0.716
+local COVERS = 0.09 -- seconds until a landing wrap is thicker than your arm (SLIP); the padding stays whole that long
 local ARMS = { "LeftForearm", "RightForearm" }
 
 local function thiccSkin(list: { Piece }, s: State)
@@ -265,10 +266,12 @@ local function thiccSkin(list: { Piece }, s: State)
 	if s.own then
 		local size = grown(s, SLIP)
 		local across = size * (1 + (1 - deep) * 0.16) -- less than on a body, see SLIP
+		local cuff = s.wrapped ~= nil and (s.calm or s.wrapped >= COVERS)
 		for _, arm in ARMS do
-			local pad = put(list, if s.wrapped then "PadCuff" else "PadSleeve", arm, arm, size)
+			local pad = put(list, if cuff then "PadCuff" else "PadSleeve", arm, arm, size)
 			pad.fit = true
-			pad.ay = if s.wrapped then CUFF else 0
+			-- A dent pulls the cuff down onto the bubbles, or bare arm would show between them
+			pad.ay = if cuff then CUFF + 0.27 * math.min(deep - 1, 0) else 0
 			pad.sx, pad.sy, pad.sz = across, size * deep, across
 		end
 		return
@@ -307,6 +310,7 @@ local OVER_WIDE, OVER_DEEP = 1.35, 1.65
 -- rings. Two rows of three would be cut by its edge: the arm is as wide as it is long.
 local ROUND = { { -25, 0.645 }, { 25, 0.645 }, { -25, 0 }, { 25, 0 }, { -25, -0.645 }, { 25, -0.645 } }
 local OUT = 1.15 -- its outside, in half forearms
+local ROOM: Curve = { { 0, 1 }, { 0.1, WRAP_KEEPS } } -- makes room as Thicc Skin lands on it
 -- And all of them this far outwards, since the edge of the view stretches the outer ones. The left arm turns further as
 -- it goes back under the gun (ViewmodelCard.ONTO), which would hide its sixth bubble.
 local OUTWARDS = 8
@@ -329,8 +333,9 @@ end
 
 -- Your own arms: the camera is close, so every bubble is a piece of its own.
 local function wrapSleeve(list: { Piece }, s: State, arm: string)
-	local size, tall = grown(s, SLIP), if s.padded then WRAP_KEEPS else 1
-	local outwards = if arm == "LeftForearm" then -since(UNDER_GUN, s) else OUTWARDS
+	local later = s.t - (s.padded or s.t) -- how long after the wrap Thicc Skin landed, and brought the arm up again
+	local size, tall = grown(s, SLIP), if s.padded then since(ROOM, s, later) else 1
+	local outwards = if arm == "LeftForearm" then -since(UNDER_GUN, s, math.max(later, 0)) else OUTWARDS
 	local sleeve = put(list, "WrapSleeve", arm, arm, size)
 	sleeve.fit = true
 	sleeve.sy, sleeve.ay = size * tall, tall - 1
@@ -372,7 +377,8 @@ local function bubbleWrap(list: { Piece }, s: State)
 			for side = -1, 1, 2 do
 				local stud = put(list, if popped then "WrapSpent" else "WrapStud", `stud{i * side}`, "Chest", 1.5)
 				stud.ax, stud.ay = spot[1] * (if s.padded then OVER_WIDE else 1), spot[2]
-				stud.az = 1.13 * side * (if s.padded then OVER_DEEP else 1)
+				-- A full one stands in the vest, a scrap lies on it
+				stud.az = (if popped then 1.185 else 1.13) * side * (if s.padded then OVER_DEEP else 1)
 				stud.yaw = 90 * side
 				stud.sx, stud.sy, stud.fit = 1.5 * high, 1.75, true
 				if popped then
