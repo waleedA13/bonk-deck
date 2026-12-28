@@ -1,12 +1,12 @@
 --!strict
 -- The main menu and mode picker (#52). Home is the lunch counter (LunchScene): four trays (DECK, CHARACTERS, STORE,
--- PLAY) and a hanging sign per mode, with the logo, the player badge and SETTINGS in the top corners. A sign only
--- plays its show under a pointer; PLAY slides to the mode picker: one card per MenuModel mode, each open one with
--- PLAY, the focused one bigger.
+-- PLAY) and a hanging sign per open mode, with the logo, the player badge and SETTINGS in the top corners. A sign only
+-- plays its show under a pointer. PLAY starts the only open mode; with more it slides to the mode picker: a card for
+-- each, with its own PLAY, the focused one bigger.
 -- Sizes are design px from MenuModel.layout; one UIScale fits them to the screen (HudModel.scale, the HUD's).
 -- Two guis: "MainMenu" (safe area, DisplayOrder 21) holds everything tappable; "MainMenuEdge" (full screen,
 -- DisplayOrder 20) holds the counter and the dim. Only the counter runs per frame, and only while the menu shows; the
--- rest is tweens (MenuMotion). Anything locked carries a "SOON" tag, so colour is never the only cue.
+-- rest is tweens (MenuMotion). A mode that isn't open shows nowhere; a character that isn't in yet carries a "SOON" tag.
 -- Specs: tests/unit/client/ui/MainMenu/
 
 local ContentProvider = game:GetService("ContentProvider")
@@ -40,8 +40,8 @@ export type Callbacks = {
 	sound: ((cue: Cue) -> ())?, -- the sound hook: silent until #23 adds licensed ids
 }
 
-type Slab = { holder: Frame, button: TextButton, scale: UIScale, soon: Frame? }
-type ModeCard = { holder: Frame, button: TextButton, scale: UIScale, play: Slab?, mode: MenuModel.Mode }
+type Slab = { holder: Frame, button: TextButton, scale: UIScale }
+type ModeCard = { holder: Frame, button: TextButton, scale: UIScale, play: Slab, mode: MenuModel.Mode }
 
 export type Menu = {
 	gui: ScreenGui,
@@ -243,7 +243,7 @@ local function slab(
 			menu.callbacks.sound("Hover")
 		end
 	end, hover)
-	return { holder = holder, button = button, scale = scale, soon = nil }
+	return { holder = holder, button = button, scale = scale }
 end
 
 local function buildModeCard(menu: Menu, index: number, mode: MenuModel.Mode): ModeCard
@@ -263,9 +263,8 @@ local function buildModeCard(menu: Menu, index: number, mode: MenuModel.Mode): M
 	card.Name = "Card"
 	card.Text = ""
 	card.AutoButtonColor = false
-	card.BackgroundColor3 = if mode.enabled then (UiStyle.World :: any)[mode.color] else Colors.Disabled
+	card.BackgroundColor3 = (UiStyle.World :: any)[mode.color]
 	card.Size = UDim2.fromScale(1, 1)
-	card.Interactable = mode.enabled
 	corner(card, UiKit.CARD_RADIUS)
 	inkStroke(card, UiStyle.Outline.CardFrame)
 	card.Parent = holder
@@ -302,35 +301,27 @@ local function buildModeCard(menu: Menu, index: number, mode: MenuModel.Mode): M
 	end
 
 	local scale = popScale(holder)
-	local entry: ModeCard = { holder = holder, button = card, scale = scale, play = nil, mode = mode }
-	if mode.enabled then
-		local play = slab(menu, "Play", card, "PLAY", "Primary", function()
-			menu.callbacks.play(mode.id)
-		end)
-		play.holder.Position = UDim2.fromScale(0.5, 0.84)
-		play.holder.Size = UDim2.fromScale(0.84, 0.27) -- 44 px on the shortest phone, unfocused
-		entry.play = play
-		if mode.newUntil then
-			soonTag(card, "NEW").Visible = false -- the controller shows it from the Player attribute
-		end
-		MenuMotion.bind(card, scale, nil, MenuModel.CARD_HOVER)
-		card.Activated:Connect(function()
-			if menu.focus == index then
-				pressed(menu, card)
-				menu.callbacks.play(mode.id)
-			else
-				MainMenu.focusMode(menu, index)
-			end
-		end)
-	else
-		-- Where PLAY would be, so it never covers the mode's name.
-		local tag = soonTag(card)
-		tag.AnchorPoint = Vector2.new(0.5, 0.5)
-		tag.Position = UDim2.fromScale(0.5, 0.84)
+	local play = slab(menu, "Play", card, "PLAY", "Primary", function()
+		menu.callbacks.play(mode.id)
+	end)
+	play.holder.Position = UDim2.fromScale(0.5, 0.84)
+	play.holder.Size = UDim2.fromScale(0.84, 0.27) -- 44 px on the shortest phone, unfocused
+	if mode.newUntil then
+		soonTag(card, "NEW").Visible = false -- the controller shows it from the Player attribute
 	end
-	return entry
+	MenuMotion.bind(card, scale, nil, MenuModel.CARD_HOVER)
+	card.Activated:Connect(function()
+		if menu.focus == index then
+			pressed(menu, card)
+			menu.callbacks.play(mode.id)
+		else
+			MainMenu.focusMode(menu, index)
+		end
+	end)
+	return { holder = holder, button = card, scale = scale, play = play, mode = mode }
 end
 
+-- `modes` are the open ones (MenuModel.openModes).
 function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Callbacks): Menu
 	local edgeGui = Instance.new("ScreenGui")
 	edgeGui.Name = "MainMenuEdge"
@@ -510,7 +501,7 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 		cardInfo = nil,
 		back = nil :: any,
 		cards = {},
-		focus = MenuModel.defaultMode(modes),
+		focus = 1,
 		dots = dots,
 		page = "Home",
 		pages = { Home = home, Modes = modesPage },
@@ -543,24 +534,16 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 			pressed(menu, entry.button)
 			onPress()
 		end)
-		menu.slabs[name] = { holder = entry.holder, button = entry.button, scale = pop, soon = nil }
+		menu.slabs[name] = { holder = entry.holder, button = entry.button, scale = pop }
 	end
+	local signs = MenuModel.signs(modes)
 	for _, mode in modes do
-		local board = LunchScene.board(scene, stage, mode.id, mode.name, mode.enabled)
-		local tag: Frame? = nil
-		if not mode.enabled then
-			local soon = soonTag(board.body)
-			soon.AnchorPoint = Vector2.new(0.5, 0.5)
-			-- On the board's bottom edge and as wide as it allows, so it never reaches the next board.
-			soon.Position = UDim2.fromScale(0.66, 1.005)
-			soon.Size = UDim2.fromScale(0.58, 0.13)
-			tag = soon
-		end
-		menu.slabs[mode.id] = { holder = board.holder, button = board.button, scale = popScale(board.body), soon = tag }
+		local board = LunchScene.board(scene, stage, mode.id, mode.name, signs[mode.id])
+		menu.slabs[mode.id] = { holder = board.holder, button = board.button, scale = popScale(board.body) }
 	end
 	-- PLAY first, so its starburst stays behind the other trays.
 	onStage("Play", LunchScene.tray(scene, stage, "Play", "PLAY"), function()
-		MainMenu.showModes(menu)
+		MainMenu.play(menu)
 	end)
 	onStage("Deck", LunchScene.tray(scene, stage, "Deck", "DECK"), function()
 		MainMenu.showPage(menu, "Deck")
@@ -702,6 +685,9 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 			if entry.page == "Settings" then
 				callbacks.settings()
 				return
+			elseif entry.page == "Modes" then
+				MainMenu.play(menu)
+				return
 			end
 			MainMenu.showPage(menu, entry.page :: PageName)
 			if entry.page == "Skins" then
@@ -781,7 +767,7 @@ function MainMenu.layoutCards(menu: Menu)
 	for i, card in menu.cards do
 		limitWord(card.button:FindFirstChild("Name"), 48, resting, 0.14)
 		limitWord(card.button:FindFirstChild("Detail"), 24, resting, 0.09)
-		limitWord(card.play and card.play.button, 40, resting, 0.15)
+		limitWord(card.play.button, 40, resting, 0.15)
 		local size = row.size * if i == menu.focus then MenuModel.FOCUS_SCALE else MenuModel.REST_SCALE
 		local goal = {
 			Size = UDim2.fromOffset(size.X, size.Y),
@@ -1077,6 +1063,15 @@ function MainMenu.showModes(menu: Menu)
 	MainMenu.showPage(menu, "Modes")
 end
 
+-- PLAY, on the counter and among the page icons: with one mode open there is nothing to pick, so it starts.
+function MainMenu.play(menu: Menu)
+	if #menu.cards == 1 then
+		menu.callbacks.play(menu.cards[1].mode.id)
+	else
+		MainMenu.showModes(menu)
+	end
+end
+
 function MainMenu.showHome(menu: Menu)
 	MainMenu.showPage(menu, "Home")
 end
@@ -1085,7 +1080,7 @@ end
 function MainMenu.firstButton(menu: Menu): GuiObject
 	if menu.page == "Modes" then
 		local card = menu.cards[menu.focus]
-		return if card and card.play then card.play.button else menu.back.button
+		return if card then card.play.button else menu.back.button
 	elseif menu.page == "Skins" then
 		for _, tile in menu.skinTiles do
 			if tile.picked.Visible then

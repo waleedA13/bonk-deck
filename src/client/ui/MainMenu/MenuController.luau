@@ -207,7 +207,7 @@ end
 -- The Practice Range (#24) opens through that tab's Range.RangeEntry module. It ships in its own PR, so it is
 -- looked up, not required. #135: a player has no body until PLAY, so until the module and the server's
 -- `OpenPracticeRange` remote (`event`) are in the game, and the server says this experience has a range place
--- (`PracticeRangeOpen`), the card stays locked (SOON) rather than closing the menu onto nothing.
+-- (`PracticeRangeOpen`), the menu leaves the mode out rather than closing onto nothing.
 function MenuController.rangeEntry(event: unknown): ModuleScript?
 	local client = script.Parent.Parent.Parent
 	local range = client:FindFirstChild("Range")
@@ -400,11 +400,11 @@ function MenuController.start()
 	local player = Players.LocalPlayer
 	MenuMotion.reduced = GuiService.ReducedMotionEnabled
 	local event = (Remotes :: any).OpenPracticeRange
-	local modes = MenuModel.withLocked(MenuModel.MODES, { PracticeRange = MenuController.rangeEntry(event) == nil })
+	local modes = MenuModel.openModes(MenuModel.MODES, { PracticeRange = MenuController.rangeEntry(event) == nil })
 	local m = MainMenu.new(player:WaitForChild("PlayerGui"), modes, {
 		play = function(modeId: string)
 			if modeId == "PracticeRange" then
-				if MenuController.rangeEntry(event) then -- a locked card can't be pressed; this keeps the menu open if it ever is
+				if MenuController.rangeEntry(event) then -- a shut mode has no card; this keeps the menu open if it ever does
 					MenuController.close()
 					openRange()
 				end

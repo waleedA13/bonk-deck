@@ -63,7 +63,6 @@ local SPRITES: { [string]: { any } } = {
 local WALL = Color3.fromRGB(117, 215, 213) -- the set's own tile and counter colours, behind it while it loads
 local COUNTER = Color3.fromRGB(66, 163, 253)
 local STAGE = Vector2.new(16, 9)
-local SHUT = Color3.fromRGB(135, 135, 160) -- over a SOON board, so the lit ones are the modes open now
 local COUNTER_BACK = 0.714 -- y of the counter's far edge: Capy and friends stand behind it
 
 -- Capy's poses: nine per sheet, three a row. The first nine are the throw, the rest a look at each button.
@@ -82,10 +81,8 @@ local LOOK = {
 	Skins = 11,
 	Store = 12,
 	Play = 13,
-	WarmUp = 14,
-	CafeteriaClash = 15,
-	PracticeRange = 16,
 }
+local LOOK_UP = 15 -- at a sign over him; the pose before it looks up to our left, the one after to our right
 
 -- Each tray's tilt in degrees, and its icon and word, in stage units from its middle: x, y, width, height. The icon
 -- stands over the word on the small trays, where CHARACTERS already takes the whole width, and before it on PLAY.
@@ -115,6 +112,7 @@ export type Button = {
 	halo: Sprite?,
 	extras: { Sprite },
 	label: TextLabel,
+	look: number, -- Capy's pose while it is hovered
 }
 
 export type Scene = {
@@ -403,7 +401,8 @@ local function newButton(scene: Scene, name: string, parent: Instance, rect: Men
 	if limit then
 		limit.MinTextSize = MenuModel.SMALL_TEXT
 	end
-	local entry: Button = { holder = holder, button = button, body = body, halo = nil, extras = {}, label = label }
+	local entry: Button =
+		{ holder = holder, button = button, body = body, halo = nil, extras = {}, label = label, look = LOOK[name] }
 	scene.buttons[name] = entry
 	scene.hovers[name] = table.clone(NO_HOVER)
 	watch(scene, name, button)
@@ -483,21 +482,24 @@ function LunchScene.tray(scene: Scene, parent: Instance, name: string, text: str
 	return entry
 end
 
--- One hanging board, a game mode: lit when it is `open`, dark when not. A sign, not a button: a pointer or a tap sets
--- off its show, but only PLAY starts a mode. It swings from its chains, so its holder's middle is where they hang from.
-function LunchScene.board(scene: Scene, parent: Instance, id: string, text: string, open: boolean): Button
+-- One hanging board, an open game mode; `sign` is where it hangs and how big (MenuModel.signs). A sign, not a button: a
+-- pointer or a tap sets off its show, but only PLAY starts a mode. It swings from its chains, so its holder's middle is
+-- where they hang from.
+function LunchScene.board(
+	scene: Scene,
+	parent: Instance,
+	id: string,
+	text: string,
+	sign: { x: number, grow: number }
+): Button
 	local rect = MenuModel.BOARDS[id]
 	local space = Vector2.new(2.59, 4.2)
 	local entry = newButton(scene, id, parent, rect, space)
-	local art = sprite("board", entry.body, space)
-	draw(art, 0, 0.04, 1)
-	if open then
-		for i = 1, 2 do
-			entry.extras[i] = sprite(`bulbs{i}`, entry.body, space)
-		end
-	else
-		art.image.ImageColor3 = SHUT
-		entry.label.TextColor3 = UiStyle.Colors.Text:Lerp(SHUT, 0.6)
+	put(entry.holder, STAGE, sign.x, rect.y, space.X * sign.grow, space.Y * sign.grow)
+	entry.look = LOOK_UP + math.sign(sign.x)
+	draw(sprite("board", entry.body, space), 0, 0.04, 1)
+	for i = 1, 2 do
+		entry.extras[i] = sprite(`bulbs{i}`, entry.body, space)
 	end
 	entry.label.Text = text
 	entry.label.TextWrapped = true
@@ -525,7 +527,7 @@ local function stepButtons(scene: Scene, now: number, t: number)
 			entry.body.Rotation = TRAY_FACE[name].tilt + math.deg(0.025 * math.sin(u * 6)) * k
 			draw(halo, 0, 0, if k > 0.3 then 0.98 + 0.02 * k else 0)
 		else
-			-- boards: always a slow swing; an open one's bulbs take turns, and chase while it is hovered
+			-- boards: always a slow swing; the bulbs take turns, and chase while one is hovered
 			local swing = 0.02 * math.sin(math.pi * t / 2 + entry.holder.Position.X.Scale * 20)
 				+ 0.12 * k * math.exp(-1.6 * u) * math.sin(11 * u)
 			entry.body.Rotation = math.deg(swing)
@@ -578,7 +580,7 @@ local function stepCapy(scene: Scene, t: number)
 	local p = t % THROW_EVERY
 	local pose = 1
 	if scene.hovered then
-		pose = LOOK[scene.hovered] or 1
+		pose = scene.buttons[scene.hovered].look
 	elseif p < THROW_END then
 		for i, from in THROW_AT do
 			if p >= from then
@@ -603,7 +605,7 @@ local function stepCapy(scene: Scene, t: number)
 	if p > HOLD_FROM and p < RELEASE and not scene.hovered then
 		scene.throwing = true
 		local hand = HANDS[math.min(pose, #HANDS)]
-		draw(item, hand.X, hand.Y - 0.12, 0.66 * smooth((p - HOLD_FROM) * 6), 10) -- under the SOON tags
+		draw(item, hand.X, hand.Y - 0.12, 0.66 * smooth((p - HOLD_FROM) * 6), 10) -- under a big sign
 	elseif p >= RELEASE and p < RELEASE + FLIGHT and scene.throwing then
 		local q = (p - RELEASE) / FLIGHT
 		local side = if turn == 1 then -1 else 1

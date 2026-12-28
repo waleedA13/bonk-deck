@@ -16,7 +16,7 @@ export type Mode = {
 	name: string,
 	detail: string, -- one exact line: what the mode is (Vee)
 	color: string, -- a UiStyle.World colour name: not a rarity colour, so a mode never reads as a card tier
-	enabled: boolean, -- false shows the card locked ("SOON")
+	enabled: boolean, -- false: the menu shows no trace of it
 	newUntil: string?, -- a Player attribute: the card wears a NEW tag while the server has it false
 }
 
@@ -46,30 +46,17 @@ MenuModel.MODES = table.freeze({
 	}),
 }) :: { Mode }
 
--- #135: the modes as the picker shows them, with the ones in `locked` shown locked (SOON): a mode whose way in isn't
--- in the game yet (the Practice Range until #24's remote exists) would close the menu onto a player with no body.
-function MenuModel.withLocked(modes: { Mode }, locked: { [string]: boolean }): { Mode }
-	local shown = {}
+-- The modes a player can start now, in their order: the menu hangs a sign and lays a card for each. `shut` closes one
+-- whose way in isn't in the game yet (#135: the Practice Range until its place exists), which would close the menu onto
+-- a player with no body.
+function MenuModel.openModes(modes: { Mode }, shut: { [string]: boolean }): { Mode }
+	local open = {}
 	for _, mode in modes do
-		if locked[mode.id] and mode.enabled then
-			local copy = table.clone(mode)
-			copy.enabled = false
-			table.insert(shown, table.freeze(copy))
-		else
-			table.insert(shown, mode)
+		if mode.enabled and not shut[mode.id] then
+			table.insert(open, mode)
 		end
 	end
-	return shown
-end
-
--- The card the picker opens on: the first one that can be played.
-function MenuModel.defaultMode(modes: { Mode }): number
-	for i, mode in modes do
-		if mode.enabled then
-			return i
-		end
-	end
-	return 1
+	return open
 end
 
 export type StoreItem = { id: string, name: string } -- `id` names its icon in MenuIcons' item sheet
@@ -247,11 +234,31 @@ MenuModel.PHONE_TRAYS = {
 	Play = { x = 5.492, y = 2.943, hitY = 0, hitW = 4.86, hitH = 2.75 },
 } :: { [string]: Units }
 
+MenuModel.SIGN_STEP = 2.654 -- between the middles of three signs
 MenuModel.BOARDS = {
-	WarmUp = { x = -2.654, y = -4.964, hitY = 1.36, hitW = 2.38, hitH = 1.5 },
+	WarmUp = { x = -MenuModel.SIGN_STEP, y = -4.964, hitY = 1.36, hitW = 2.38, hitH = 1.5 },
 	CafeteriaClash = { x = 0, y = -4.964, hitY = 1.36, hitW = 2.38, hitH = 1.5 },
-	PracticeRange = { x = 2.654, y = -4.964, hitY = 1.36, hitW = 2.38, hitH = 1.5 },
+	PracticeRange = { x = MenuModel.SIGN_STEP, y = -4.964, hitY = 1.36, hitW = 2.38, hitH = 1.5 },
 } :: { [string]: Units }
+
+MenuModel.SIGN_GROW = 1.22 -- one or two signs hang this much bigger, in the room three need
+
+-- Where each mode's sign hangs and how big it is: in the order of BOARDS from left to right, round the middle.
+function MenuModel.signs(modes: { Mode }): { [string]: { x: number, grow: number } }
+	local ids = {}
+	for i, mode in modes do
+		ids[i] = mode.id
+	end
+	table.sort(ids, function(a, b)
+		return MenuModel.BOARDS[a].x < MenuModel.BOARDS[b].x
+	end)
+	local grow = if #ids < 3 then MenuModel.SIGN_GROW else 1
+	local signs = {}
+	for i, id in ids do
+		signs[id] = { x = (i - (#ids + 1) / 2) * MenuModel.SIGN_STEP * grow, grow = grow }
+	end
+	return signs
+end
 
 local CONTENT = Vector2.new(15, 8.85) -- everything that must stay in the safe area: boards' tops to PLAY's bottom
 
