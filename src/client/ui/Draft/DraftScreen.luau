@@ -390,11 +390,14 @@ function DraftScreen.layout(screen: Screen)
 		DraftScreen.arrange(slot.card, slot.name, size, fits[i])
 	end
 	-- Just over the row; on a short screen the chains run off the top, but the plate stays inside the safe area.
-	-- A phone centres it over the row, clear of the first card's badge; a narrow one further left, clear of the clock.
-	local signLeft = left
+	-- A phone centres it over the row, clear of the first card's badge; a narrow one has it smaller and further left,
+	-- between the cards you own and the clock.
+	local signLeft, signWidth = left, SIGN.X
 	if DraftModel.face("", size).tall then
-		signLeft = math.max(left, math.min(left + (rowWidth - SIGN.X) / 2, DraftModel.clockLeft(area) - SIGN.X))
+		signWidth = DraftModel.signWidth(area, SIGN.X)
+		signLeft = math.max(left, math.min(left + (rowWidth - signWidth) / 2, DraftModel.clockLeft(area) - signWidth))
 	end
+	screen.sign.Size = UDim2.fromOffset(signWidth, SIGN.Y * signWidth / SIGN.X)
 	screen.sign.Position = UDim2.fromOffset(signLeft, math.max(top - 8, SIGN_PLATE))
 end
 
