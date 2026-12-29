@@ -278,8 +278,9 @@ describe("CardBarModel.stripValue", function()
 	end)
 
 	it("fits every card's value on a full hand's strip, on PC and a phone", function()
-		for _, screen in { PC, PHONE } do
-			local count = CardBarModel.MAX_SHOWN + 1
+		-- on the smallest phone a full hand without the character card
+		for _, screen in { PC, PHONE, Vector2.new(568, 262), Vector2.new(705, 280) } do
+			local count = CardBarModel.MAX_SHOWN + (if screen.X < 600 then 0 else 1)
 			local _, places, lifted = CardBarModel.layout(count, count, screen)
 			local strip = (lifted.position.X - places[1].position.X) / (count - 1)
 			for _, card in Cards.all() do
@@ -571,14 +572,19 @@ describe("CardBarModel.layout", function()
 		end
 	)
 
-	it("ends above the thumbstick at rest on a phone", function()
+	it("ends above the thumbstick at rest on a phone, or stands beside it", function()
 		for _, screen in { PHONE, Vector2.new(705, 280), Vector2.new(667, 317), Vector2.new(748, 332) } do
-			local size, places, lifted = CardBarModel.layout(5, 1, screen)
-			local ring = screen.Y - 92 -- measured on the Galaxy A06: Roblox's ring is 18 to 92 px above the safe edge
-			for _, place in places do
-				expect(place.position.Y + size.Y).toBeLessThanOrEqual(ring)
+			-- measured on the Galaxy A06: Roblox's ring is 18 to 92 px above the safe edge and ends 103 px from the left
+			local ring = screen.Y - 92
+			for count = 1, CardBarModel.MAX_SHOWN + 1 do
+				local size, places, lifted = CardBarModel.layout(count, 1, screen)
+				for _, place in places do
+					expect(place.position.Y + size.Y).toBeLessThanOrEqual(ring)
+				end
+				local above = lifted.position.Y + lifted.size.Y <= ring
+				local beside = CardBarModel.MARGIN + lifted.position.X > 103
+				expect(`{screen.X} {count} {above or beside}`).toBe(`{screen.X} {count} true`)
 			end
-			expect(lifted.position.Y + lifted.size.Y).toBeLessThanOrEqual(ring)
 		end
 	end)
 end)
@@ -609,6 +615,7 @@ describe("the raised card's text (#109)", function()
 		for _, card in Cards.all() do
 			local info = DraftModel.cardInfo(card.id, {})
 			local effect = string.gsub(DraftModel.cardText(info), "the Leader", "the target")
+			effect = CardBarModel.line(effect, screen)
 			local face = CardBarModel.face(info.name, effect, lifted.size, screen)
 			if not fits(change(info.name), face.name * lifted.size) then
 				table.insert(cut, `{card.id} name`)
@@ -635,6 +642,29 @@ describe("the raised card's text (#109)", function()
 			end
 		end)
 	end
+
+	it("leaves out only the word before a weapon's numbers, and only on a phone", function()
+		local line = "Weapon: 20 damage, 4 shots/s, 12 ammo"
+		expect(CardBarModel.line(line, SCREENS[1])).toBe("20 damage, 4 shots/s, 12 ammo")
+		expect(CardBarModel.line("10 s: the target leaves a sauce trail", SCREENS[1])).toBe(
+			"10 s: the target leaves a sauce trail"
+		)
+		expect(CardBarModel.line(line, PC)).toBe(line)
+	end)
+
+	it("still shows a picture on a phone, half the card at most", function()
+		for _, screen in SCREENS do
+			local _, _, lifted = CardBarModel.layout(6, 1, screen)
+			for _, card in Cards.all() do
+				local info = DraftModel.cardInfo(card.id, {})
+				local effect = CardBarModel.line(DraftModel.cardText(info), screen)
+				local art = CardBarModel.face(info.name, effect, lifted.size, screen).artHeight * lifted.size.Y
+				local name = `{screen.X} {card.id} {art}`
+				expect(`{name} {art >= (if screen.X < 600 then 6 else 16)}`).toBe(`{name} true`)
+				expect(art).toBeLessThanOrEqual(lifted.size.Y / 2)
+			end
+		end
+	end)
 end)
 
 describe("CardBarModel.layout, a readied Curse", function()
