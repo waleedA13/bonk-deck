@@ -230,8 +230,8 @@ describe("ScopeRing.draw", function()
 
 	it("puts the lid's edge where the look says, with ink under it and nothing below", function()
 		for _, name in { "Lid", "LidInk" } do
-			expect(value(gradient(name).Transparency, 0.4)).toBe(0)
-			expect(value(gradient(name).Transparency, 0.6)).toBe(1)
+			expect(value(gradient(name).Transparency, 0.498)).toBe(0)
+			expect(value(gradient(name).Transparency, 0.502)).toBe(1)
 			expect(gradient(name).Rotation).toBe(90) -- from the top down
 			expect(part(name).Rotation).toBeCloseTo(-math.deg(math.atan(0.16)), 3) -- the edge climbs to the right
 		end
@@ -290,9 +290,25 @@ describe("ScopeRing.draw", function()
 		end
 	end)
 
+	it("puts the blue over its ink, and the line on top", function()
+		local below = 0
+		for _, name in { "LidInk", "Lid", "Rim", "Ring", "Track", "Line" } do
+			expect(part(name).ZIndex).toBeGreaterThan(below)
+			below = part(name).ZIndex
+		end
+		expect(part("Lid").BackgroundColor3).never.toEqual(part("LidInk").BackgroundColor3)
+		local function color(name: string): Color3
+			return (part(name):FindFirstChildOfClass("UIStroke") :: UIStroke).Color
+		end
+		expect(color("Ring")).never.toEqual(color("Rim"))
+		expect(color("Line")).never.toEqual(color("Track"))
+	end)
+
 	it("shows its cross only where nothing else marks the middle", function()
+		local cross = ScopeRing.crosses(game:GetService("UserInputService").PreferredInput)
+		view.cross.Visible = not cross
 		draw(aimed(1))
-		expect(view.cross.Visible).toBe(ScopeRing.crosses(game:GetService("UserInputService").PreferredInput))
+		expect(view.cross.Visible).toBe(cross)
 	end)
 
 	it("draws the reload line from the top, clockwise", function()
