@@ -12,6 +12,7 @@
 --   CurseState  -> CurseFx (Sauce Trail splats, Butter Fingers icons) and the "Leader cursed" callout
 --   LauncherFired -> LauncherFx (#157: wind-up, landing ring, jelly arc, splat and their four sounds)
 --   TrampolineBounced, SprinklerBurst, GnomeFired -> BackyardFx (#102: each piece's warning, effect and sounds)
+--   ToasterFired, FridgeBlast -> KitchenFx (#102: the same for the Kitchen's pieces, with whose feet are frozen)
 --   CardPicked  -> CardFx (#138): the card is played, in your hand or over the other player's, once that player has
 --                  respawned after the draft; and CardActiveFx, a held card at work (also fed by hits and shots)
 --   shotFired(FirePayload, weapon) -> Viewmodel.shot + CombatFx.playShot (PistolFx.muzzle for the pistol) + the gun's
@@ -39,6 +40,7 @@ local HitPitch = require(script.Parent.HitPitch)
 local HitSheet = require(script.Parent.HitSheet)
 local HitSide = require(script.Parent.HitSide)
 local HurtFlash = require(script.Parent.HurtFlash)
+local KitchenFx = require(script.Parent.KitchenFx)
 local LauncherFx = require(script.Parent.LauncherFx)
 local MelonHead = require(script.Parent.MelonHead)
 local PistolFx = require(script.Parent.PistolFx)
@@ -387,6 +389,7 @@ function FxController.start()
 	Callouts.start()
 	LauncherFx.start()
 	BackyardFx.start()
+	KitchenFx.start()
 	Sfx.preload()
 	MelonHead.start()
 	task.spawn(prepare)
@@ -403,6 +406,7 @@ function FxController.stop()
 		stopWarm = nil
 	end
 	BackyardFx.stop()
+	KitchenFx.stop()
 	CombatFx.reset()
 	PistolFx.reset()
 	HitFeedback.stop()
