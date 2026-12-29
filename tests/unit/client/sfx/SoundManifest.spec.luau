@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local Config = require(ReplicatedStorage.Shared.Config)
 local SoundManifest = require(StarterPlayer.StarterPlayerScripts.Client.sfx.SoundManifest)
 
 local describe = JestGlobals.describe
@@ -130,6 +131,35 @@ describe("SoundManifest", function()
 	it("whistles for the jelly's whole 1.5 s flight and stops as it lands (#157)", function()
 		local whistle = SoundManifest.Sounds.LauncherWhistle
 		expect((whistle.maxLength or 0) / fixedPitch(whistle)).toBeCloseTo(1.5, 3)
+	end)
+
+	it("has shakoifish-dotcom's Backyard picks, take by take, with the pick on each source line (#181)", function()
+		local twist = { 9120225040, 9120224646, 9120224811 }
+		expectPicks({
+			TrampolineBoing = { { 9113864447, 9113864676, 9113864832 }, { 9118736013, 9118736782, 9118736997 } },
+			SprinklerHiss = { { 9114828285 } },
+			SprinklerBurst = { { 9120502958, 9120502978 } },
+			GnomeLock = { twist, twist, { 9118745995, 9118745348, 9118746214 } },
+			GnomeSpray = { { 9119063324, 9119063139, 9119063322 } },
+		}, "2026-12-26")
+	end)
+
+	it("hisses for the sprinkler's whole warning, from where the take builds up (#102)", function()
+		local hiss = SoundManifest.Sounds.SprinklerHiss
+		expect(hiss.starts).toEqual({ 1.8 })
+		expect((hiss.maxLength or 0) / fixedPitch(hiss)).toBeCloseTo(Config.Sprinkler.WarnSeconds, 3)
+	end)
+
+	it("winds the gnome up twice, right up to its spray, while the rubber stretches (#102)", function()
+		local parts = SoundManifest.parts(SoundManifest.Sounds.GnomeLock)
+		local function longest(part: SoundManifest.Sound): number
+			return (part.maxLength or math.huge) / (if part.pitch then part.pitch[1] else 1)
+		end
+		local second = parts[2].delay or 0
+		expect(longest(parts[1])).toBeLessThanOrEqual(second)
+		local quiet = Config.GnomeTurret.WarnSeconds - (second + longest(parts[2])) -- s of silence before the spray
+		expect(quiet >= 0 and quiet < 0.05).toBe(true)
+		expect(longest(parts[3])).toBeCloseTo(Config.GnomeTurret.WarnSeconds, 3)
 	end)
 
 	it("plays Vampire Fangs' two notes and Bigger Mag's three clicks rising, one after the other", function()
