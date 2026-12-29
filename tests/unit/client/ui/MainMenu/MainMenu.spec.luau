@@ -6,6 +6,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local Client = StarterPlayer.StarterPlayerScripts.Client
+local LunchScene = require(Client.ui.MainMenu.LunchScene)
 local MainMenu = require(Client.ui.MainMenu.MainMenu)
 local MenuModel = require(Client.ui.MainMenu.MenuModel)
 local SkinPickerModel = require(Client.ui.SkinPicker.SkinPickerModel)
@@ -61,21 +62,24 @@ describe("MainMenu", function()
 		MenuMotion.reduced = false
 	end)
 
-	it("keeps tappable things in the safe-area gui and the dim in the full-screen one", function()
+	it("keeps tappable things in the safe-area gui and the counter in the full-screen one", function()
 		expect(menu.gui.ScreenInsets).toBe(Enum.ScreenInsets.CoreUISafeInsets)
 		expect(menu.edgeGui.ScreenInsets).toBe(Enum.ScreenInsets.None)
 		expect(menu.edgeGui:FindFirstChildWhichIsA("GuiButton", true)).toBeNil()
 		expect(menu.gui.ResetOnSpawn).toBe(false)
 	end)
 
-	it("draws the lunch counter whatever map is in the world, clear on home and dimmed on the inner pages", function()
+	it("draws the lunch counter in any map, washed in wall colour behind the deck and characters only", function()
 		expect(menu.edgeGui:FindFirstChild("Stage")).never.toBeNil()
-		local dim = menu.edgeGui:FindFirstChild("Dim") :: Frame
-		expect(dim.BackgroundTransparency).toBe(1)
-		MainMenu.showPage(menu, "Skins")
-		expect(dim.BackgroundTransparency).toBeCloseTo(MenuModel.DIM_PAGE)
-		MainMenu.showHome(menu)
-		expect(dim.BackgroundTransparency).toBe(1)
+		local catch = menu.edgeGui:FindFirstChild("TapCatcher") :: Frame
+		expect(catch.Active).toBe(true) -- taps on empty space still never reach the world behind the menu
+		expect(catch.BackgroundColor3).toEqual(LunchScene.WALL)
+		for page, see in { Modes = 1, Skins = 0.25, Deck = 0.25 } do
+			MainMenu.showPage(menu, page :: any)
+			expect(catch.BackgroundTransparency).toBe(see)
+			MainMenu.showHome(menu)
+			expect(catch.BackgroundTransparency).toBe(1)
+		end
 	end)
 
 	it("writes every page in the game's one font", function()
@@ -220,17 +224,28 @@ describe("MainMenu", function()
 		expect(menu.hint.Visible).toBe(true)
 	end)
 
-	it("shows each mode's own icon in its art window, not placeholder text", function()
-		local seen = {}
+	it("shows each open mode's own place in its art window, or its icon while there is no picture", function()
+		expect(#menu.cards).toBe(2)
 		for _, card in menu.cards do
-			local window = card.button:FindFirstChild("ArtWindow") :: Frame
-			local icon = window:FindFirstChild("Icon") :: ImageLabel
-			expect(icon:IsA("ImageLabel")).toBe(true)
-			expect(icon.Image).never.toBe("")
-			expect(window:FindFirstChild("Art")).toBeNil()
-			local key = tostring(icon.ImageRectOffset)
-			expect(seen[key]).toBeNil()
-			seen[key] = true
+			local window = card.button:FindFirstChild("ArtWindow", true) :: Frame
+			local picture = window:FindFirstChild("Picture") :: ImageLabel?
+			if picture then
+				expect(picture.Image).toBe(card.mode.picture)
+				expect(picture.ScaleType).toBe(Enum.ScaleType.Crop)
+			else
+				expect(card.mode.picture).toBeNil()
+				expect((window:FindFirstChild("Icon") :: ImageLabel).Image).never.toBe("")
+			end
+		end
+		expect(menu.cards[1].mode.picture).never.toBeNil()
+	end)
+
+	it("starts a mode from its card and from the PLAY on it, with one tap", function()
+		-- One place decides it: the card and its PLAY are both buttons a gamepad and a thumb can reach.
+		for _, card in menu.cards do
+			expect(card.button:IsA("TextButton")).toBe(true)
+			expect(card.play.button:IsDescendantOf(card.button)).toBe(true)
+			expect(card.play.button.BackgroundColor3).toEqual(UiStyle.Menu.Paint.Green.face)
 		end
 	end)
 
@@ -339,10 +354,10 @@ describe("MainMenu", function()
 	end)
 
 	it("keeps PLAY big enough to tap on every open card, on the shortest phone too", function()
-		for _, size in { Vector2.new(568, 320), Vector2.new(705, 280), Vector2.new(705, 338) } do
+		for _, size in { Vector2.new(568, 262), Vector2.new(705, 280), Vector2.new(705, 338) } do
 			MainMenu.applyScale(menu, size)
 			for _, card in menu.cards do
-				local height = card.holder.Size.Y.Offset * card.play.holder.Size.Y.Scale * menu.scale.Scale
+				local height = card.play.holder.Size.Y.Offset * menu.scale.Scale
 				expect(height).toBeGreaterThanOrEqual(UiStyle.MinTouch)
 			end
 		end
@@ -372,12 +387,11 @@ describe("MainMenu", function()
 		local function words(size: Vector2): { [string]: number }
 			MainMenu.applyScale(menu, size)
 			local card = menu.cards[1]
-			local detail = card.button:FindFirstChild("Detail") :: TextLabel
-			local resting = menu.cards[3].holder.Size.X.Offset * menu.scale.Scale
+			local detail = card.button:FindFirstChild("Detail", true) :: TextLabel
 			return {
 				detail = most(detail),
-				play = most(card.play.button),
-				room = resting * detail.Size.X.Scale,
+				play = most(card.play.button:FindFirstChild("Word") :: TextLabel),
+				room = detail.Size.X.Offset * menu.scale.Scale,
 			}
 		end
 		local ipad = words(Vector2.new(1080, 810))
@@ -388,9 +402,6 @@ describe("MainMenu", function()
 		local pc = words(Vector2.new(1920, 1080))
 		expect(pc.detail).toBeGreaterThan(ipad.detail * 1.4)
 		expect(pc.play).toBeGreaterThan(ipad.play * 1.4)
-		local phone = words(Vector2.new(705, 338))
-		expect(phone.detail).toBe(24)
-		expect(phone.play).toBe(40)
 	end)
 
 	-- Text that can't shrink enough breaks inside a word or loses its second row. Widths are in text sizes, measured with
@@ -407,14 +418,16 @@ describe("MainMenu", function()
 			local sign = least(menu.scene.buttons.CafeteriaClash.label)
 			expect(sign * 5.22).toBeLessThanOrEqual(2.12 * unit) -- "CAFETERIA"
 			expect(sign * 2).toBeLessThanOrEqual(0.95 * unit)
+			-- The cards' words keep the phone minimum, each on one line.
 			local longest = { CafeteriaClash = 8.56, WarmUp = 4.67, PracticeRange = 8 } :: { [string]: number }
 			for _, card in menu.cards do
 				local name = card.button:FindFirstChild("Name") :: TextLabel
-				local detail = card.button:FindFirstChild("Detail") :: TextLabel
-				local px = card.holder.Size
-				local wide, tall = px.X.Offset * menu.scale.Scale, px.Y.Offset * menu.scale.Scale
-				expect(least(name) * longest[card.mode.id]).toBeLessThanOrEqual(name.Size.X.Scale * wide)
-				expect(least(detail) * 2).toBeLessThanOrEqual(detail.Size.Y.Scale * tall)
+				local detail = card.button:FindFirstChild("Detail", true) :: TextLabel
+				for word, sizes in { [name] = longest[card.mode.id], [detail] = 9.6 } :: { [TextLabel]: number } do
+					expect(least(word)).toBe(UiStyle.MinText)
+					expect(UiStyle.MinText * sizes).toBeLessThanOrEqual(word.Size.X.Offset * menu.scale.Scale)
+					expect(UiStyle.MinText * 1.2).toBeLessThanOrEqual(word.Size.Y.Offset * menu.scale.Scale)
+				end
 			end
 		end
 	end)
@@ -458,13 +471,23 @@ describe("MainMenu", function()
 		end
 	end)
 
-	it("puts pictures and page tabs on the kit's cream, never on bare white", function()
+	it("paints every page's buttons and picture wells in the menu's own clear colours, never cream", function()
 		local wells: { GuiObject } = {}
+		local world = UiStyle.World
+		local old = {}
+		for _, object in menu.gui:GetDescendants() do
+			if object:IsA("GuiObject") and object.BackgroundTransparency < 1 then
+				local color = object.BackgroundColor3
+				if color == world.CreamFloor or color == world.RubberYellow or color == world.ButterWall then
+					table.insert(old, object:GetFullName())
+				end
+			end
+		end
+		expect(old).toEqual({})
 		MainMenu.showPage(menu, "Skins")
 		for page, face in menu.tabFaces do
-			if page ~= "Skins" then -- the open page's tab is gold
-				table.insert(wells, face)
-			end
+			local paint = if page == "Skins" then UiStyle.Menu.Paint.Yellow else UiStyle.Menu.Paint.White
+			expect(face.BackgroundColor3).toEqual(paint.face)
 		end
 		for _, page in { menu.modes, menu.pages.Skins } do
 			for _, object in page:GetDescendants() do
@@ -473,9 +496,9 @@ describe("MainMenu", function()
 				end
 			end
 		end
-		expect(#wells).toBe(5 + #menu.cards + #menu.skinTiles)
+		expect(#wells).toBe(#menu.cards + #menu.skinTiles)
 		for _, well in wells do
-			expect(well.BackgroundColor3).toEqual(UiStyle.World.CreamFloor)
+			expect(well.BackgroundColor3).toEqual(UiStyle.Menu.Panel)
 		end
 	end)
 

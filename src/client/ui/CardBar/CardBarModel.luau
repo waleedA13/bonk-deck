@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local DraftModel = require(script.Parent.Parent.Draft.DraftModel)
 local HudModel = require(script.Parent.Parent.HudModel)
+local WeaponBarModel = require(script.Parent.Parent.WeaponBarModel)
 
 local CardBarModel = {}
 
@@ -20,6 +21,7 @@ CardBarModel.MAX_LEAN = 12 -- degrees, the most a card at the back of the pile l
 CardBarModel.PEEK = 0.2 -- share of its width each card behind shows, so a full hand reads without switching through it
 CardBarModel.MARGIN = DraftModel.MARGIN / 2 -- px CardBar draws the whole hand in from the screen's left edge
 CardBarModel.CROSSHAIR_GAP = 24 -- px a phone's full hand keeps free left of the screen's centre
+CardBarModel.RELOAD_GAP = 4 -- px between that hand and the reload box (#347)
 CardBarModel.TOUCH_GAP = 24 -- px kept between the stack and the fire, jump and dodge buttons
 CardBarModel.PHONE_GAP = 8 -- px between a phone's raised card and the HUD's played cards above it
 CardBarModel.BAR_GAP = 12 -- px between the health bar and the hand beside it on a computer
@@ -196,8 +198,9 @@ function CardBarModel.layout(
 	if count > 1 then
 		step = places[2].position.X
 		if phone then
-			-- a full hand spreads up to the crosshair so each strip has room for its value
-			local right = screen.X / 2 - CardBarModel.CROSSHAIR_GAP - CardBarModel.MARGIN
+			-- a full hand spreads up to the crosshair so each strip has room for its value, but not into the reload box
+			local box = WeaponBarModel.reloadLeft(screen.X, HudModel.scale(screen)) - CardBarModel.RELOAD_GAP
+			local right = math.min(screen.X / 2 - CardBarModel.CROSSHAIR_GAP, box) - CardBarModel.MARGIN
 			step = math.max(step, math.min(CardBarModel.MIN_STRIP, (right - big.X) / behind))
 		elseif not edge then
 			local right = screen.X * CardBarModel.PC_RIGHT - CardBarModel.MARGIN

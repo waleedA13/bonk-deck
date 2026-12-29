@@ -96,17 +96,17 @@ describe("KillFeed.show", function()
 		expect(#holder:GetChildren()).toBe(1)
 	end)
 
-	it("hides the older lines while a phone's pop-up covers them, and gives the same ones back (#315)", function()
+	it("hides the older lines while a phone's corner is needed, and gives the same ones back (#315, #347)", function()
 		local feed = KillFeedModel.new()
 		for victim = 1, 3 do
 			KillFeedModel.push(feed, { victim = victim, attacker = 4, weaponId = "StarterPistol" }, 4, 0)
 		end
 		local drawn: { [KillFeedModel.Line]: Frame } = {}
-		local function seen(covered: boolean): number
+		local function seen(most: number?): number
 			local before, count = drawn, 0
 			drawn = KillFeed.show(holder, feed.lines, KillFeedModel.layout(Vector2.new(1920, 1080)), function()
 				return "Al"
-			end, before, covered)
+			end, before, most)
 			for shown, pill in drawn do
 				if before[shown] then
 					expect(pill).toBe(before[shown])
@@ -115,10 +115,11 @@ describe("KillFeed.show", function()
 			end
 			return count
 		end
-		expect(seen(false)).toBe(3)
-		expect(seen(true)).toBe(1)
+		expect(seen(nil)).toBe(3)
+		expect(seen(1)).toBe(1) -- the pop-up
 		expect(drawn[feed.lines[1]].Visible).toBe(true)
-		expect(seen(false)).toBe(3)
+		expect(seen(2)).toBe(2) -- its words
+		expect(seen(nil)).toBe(3)
 	end)
 
 	it("draws the newest lines that fit, and clears them all for a new size", function()
