@@ -90,13 +90,51 @@ describe("CardBarModel.use", function()
 	end)
 end)
 
-describe("CardBarModel.tap", function()
-	it("switches to another card on the first tap and uses it on the second", function()
-		local hand = CardBarModel.new({ "A", "B" })
-		expect(CardBarModel.tap(hand, 2)).toBeNil()
-		expect(hand.selected).toBe(2)
-		expect(CardBarModel.tap(hand, 2)).toBe("B")
-		expect(hand.ids).toEqual({ "A" })
+describe("CardBarModel.arm", function()
+	local function armed(): CardBarModel.Hand
+		local hand = CardBarModel.new({ "A", "B", "C" })
+		CardBarModel.arm(hand)
+		return hand
+	end
+
+	it("readies the raised card, and nothing in an empty hand", function()
+		expect(CardBarModel.new({ "A" }).armed).toBe(false)
+		expect(armed().armed).toBe(true)
+		local none = CardBarModel.new({})
+		CardBarModel.arm(none)
+		expect(none.armed).toBe(false)
+	end)
+
+	it("ends as you switch or use it; a wheel or D-pad step also puts your only card down", function()
+		local ends: { (CardBarModel.Hand) -> () } = {
+			function(hand)
+				CardBarModel.select(hand, 2)
+			end,
+			function(hand)
+				CardBarModel.scroll(hand, 1)
+			end,
+			function(hand)
+				CardBarModel.use(hand)
+			end,
+		}
+		for _, change in ends do
+			local hand = armed()
+			change(hand)
+			expect(hand.armed).toBe(false)
+		end
+		local one = CardBarModel.new({ "A" })
+		CardBarModel.arm(one)
+		CardBarModel.scroll(one, 1)
+		expect(one.armed).toBe(false)
+	end)
+
+	it("lasts through the server's word on the hand while the same card is up", function()
+		local hand = armed()
+		CardBarModel.setHand(hand, { "0", "A", "B" })
+		expect(hand.ids[hand.selected]).toBe("A")
+		expect(hand.armed).toBe(true)
+		CardBarModel.setHand(hand, { "B" })
+		expect(hand.armed).toBe(false)
 	end)
 end)
 
@@ -279,16 +317,13 @@ describe("CardBarModel.giveBack", function()
 		expect(hand.selected).toBe(1)
 	end)
 
-	it("stays when you switched since, by wheel, key or tap", function()
+	it("stays when you switched since, by wheel or by picking a card", function()
 		local switches: { (CardBarModel.Hand) -> () } = {
 			function(hand)
 				CardBarModel.scroll(hand, 1)
 			end,
 			function(hand)
 				CardBarModel.select(hand, 2)
-			end,
-			function(hand)
-				CardBarModel.tap(hand, 2)
 			end,
 		}
 		for _, switch in switches do
@@ -521,6 +556,25 @@ describe("CardBarModel.layout", function()
 				expect(place.position.Y + size.Y).toBeLessThanOrEqual(ring)
 			end
 			expect(lifted.position.Y + lifted.size.Y).toBeLessThanOrEqual(ring)
+		end
+	end)
+end)
+
+describe("CardBarModel.layout, a readied Curse", function()
+	it("goes up a little, on screen, and never into the round timer", function()
+		for _, screen in SCREENS do
+			for _, count in { 1, 6, CardBarModel.MAX_SHOWN + 1 } do
+				local _, _, lifted = CardBarModel.layout(count, 1, screen)
+				local top = lifted.position.Y - lifted.rise
+				local name = `{screen.X} {count}`
+				local under = screen.Y < HudModel.PHONE_HEIGHT
+					and CardBarModel.MARGIN + lifted.position.X + lifted.size.X
+						> (screen.X - HudModel.Sizes.Pill.X * HudModel.scale(screen)) / 2
+				expect(`{name} {top >= 0} {lifted.rise == 0}`).toBe(`{name} true {under}`)
+				-- the line that says why stays off it
+				local reason = CardBarModel.reasonPlace(count, 1, screen)
+				expect(`{name} {reason.position.Y + reason.size.Y <= top}`).toBe(`{name} true`)
+			end
 		end
 	end)
 end)

@@ -35,8 +35,8 @@ function HandClient.start(enabled: boolean)
 		CardBarController.setHand(HandSync.shown(sync))
 	end
 	CardBarController.start()
-	CardBarController.setSender(function(cardId: string)
-		local payload = HandSync.play(sync, cardId)
+	CardBarController.setSender(function(cardId: string, target: number?)
+		local payload = HandSync.play(sync, cardId, target)
 		Remotes.PlayCard:FireServer(payload)
 		task.delay(HandSync.WAIT_SECONDS, function()
 			if HandSync.giveUp(sync, payload.request) then

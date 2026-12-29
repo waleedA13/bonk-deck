@@ -11,6 +11,8 @@ print(`[Client] {Config.GameName} loaded`)
 -- other players' cards, which only the icons over their heads draw (#17), so they listen before the HUD.
 local CardIcons = require(script.ui.CardIcons.CardIcons)
 CardIcons.start()
+-- Who a thrown Curse is on, with hands on (#109): the only listener of that event, so everything else asks it.
+require(script.Curses).start()
 -- HUD, storm wall and placeholder fire and hit effects (#7). HudPreview only runs in Studio when asked to.
 require(script.ui.HudController).start()
 require(script.vfx.FxController).start()

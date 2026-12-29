@@ -24,6 +24,7 @@ CardBarModel.CROSSHAIR_GAP = 24 -- px a phone's full hand keeps free left of the
 CardBarModel.RELOAD_GAP = 4 -- px between that hand and the reload box (#347)
 CardBarModel.TOUCH_GAP = 24 -- px kept between the stack and the fire, jump and dodge buttons
 CardBarModel.PHONE_GAP = 8 -- px between a phone's raised card and the HUD's played cards above it
+CardBarModel.RISE, CardBarModel.PHONE_RISE = 12, 6 -- px a Curse goes up when you ready it to throw
 CardBarModel.BAR_GAP = 12 -- px between the health bar and the hand beside it on a computer
 -- Share of the width where a computer's full hand ends, so it stays off the gun: on 16:9. On a narrower window PEEK
 -- wins, and it ends further right.
@@ -32,15 +33,18 @@ CardBarModel.PC_RIGHT = 0.54
 -- selected: a place in ids, 0 with no cards. character: ids[1] is your character card (#105 deals one a round); it
 -- always sits first, so it is found without looking.
 -- switches: how often you moved to another card. used: that count when you used each card (giveBack).
+-- armed: the selected card is a Curse you readied, and the next use throws it (CurseAim).
 export type Hand = {
 	ids: { string },
 	selected: number,
 	character: boolean,
 	switches: number,
 	used: { [string]: number },
+	armed: boolean,
 }
 export type Place = { position: Vector2, rotation: number } -- position: top-left, from the screen's top-left
-export type Lifted = { position: Vector2, size: Vector2 }
+export type Box = { position: Vector2, size: Vector2 }
+export type Lifted = { position: Vector2, size: Vector2, rise: number } -- rise: px it goes up while it is readied
 
 -- At most MAX_SHOWN cards: the bar draws no more, so the hand holds no more.
 local function capped(ids: { string }, character: string?): { string }
@@ -59,6 +63,7 @@ function CardBarModel.new(ids: { string }, character: string?): Hand
 		character = character ~= nil,
 		switches = 0,
 		used = {},
+		armed = false,
 	}
 	clamp(hand)
 	return hand
@@ -78,17 +83,20 @@ function CardBarModel.setHand(hand: Hand, ids: { string }, character: string?)
 			or table.find(hand.ids, id)
 			or hand.selected
 	end
+	hand.armed = hand.armed and hand.ids[hand.selected] == id
 end
 
 local function switchTo(hand: Hand, place: number)
 	if place ~= hand.selected then
 		hand.selected = place
 		hand.switches += 1
+		hand.armed = false
 	end
 end
 
--- Step to the next (+) or previous (-) card, wrapping round.
+-- Step to the next (+) or previous (-) card, wrapping round. With one card it only puts a readied Curse down.
 function CardBarModel.scroll(hand: Hand, steps: number)
+	hand.armed = false
 	if #hand.ids > 0 then
 		switchTo(hand, (hand.selected - 1 + steps) % #hand.ids + 1)
 	end
@@ -145,17 +153,14 @@ function CardBarModel.use(hand: Hand): string?
 	end
 	local id = table.remove(hand.ids, hand.selected) :: string
 	hand.used[id] = hand.switches
+	hand.armed = false
 	clamp(hand)
 	return id
 end
 
--- A tap or click on a card: the first switches to it, the second uses it.
-function CardBarModel.tap(hand: Hand, place: number): string?
-	if place == hand.selected then
-		return CardBarModel.use(hand)
-	end
-	CardBarModel.select(hand, place)
-	return nil
+-- Readies the selected card to be thrown.
+function CardBarModel.arm(hand: Hand)
+	hand.armed = hand.selected > 0
 end
 
 -- After the server refused `id`: back to that card, unless you switched since you used it.
@@ -218,22 +223,27 @@ function CardBarModel.layout(
 			slot += 1
 		end
 	end
-	local lifted = { position = Vector2.new(left + behind * step, math.max(0, bottom - big.Y)), size = big }
+	local lifted: Lifted = {
+		position = Vector2.new(left + behind * step, math.max(0, bottom - big.Y)),
+		size = big,
+		rise = if phone then CardBarModel.PHONE_RISE else CardBarModel.RISE,
+	}
 	local s = HudModel.scale(screen)
 	if phone and CardBarModel.MARGIN + lifted.position.X + big.X > (screen.X - HudModel.Sizes.Pill.X * s) / 2 then
 		-- it reaches under the round timer and its faces row, so it starts below them
 		lifted.position = Vector2.new(lifted.position.X, (HudModel.Sizes.Margin + HudModel.Sizes.Pill.Y) * s)
+		lifted.rise = 0
 	end
 	return size, places, lifted
 end
 
 -- px, the line that says why a card can't be played: two lines of the smallest text, for a longer language
 CardBarModel.REASON = Vector2.new(224, 34)
-CardBarModel.REASON_GAP = 6 -- px between it and the raised card
+CardBarModel.REASON_GAP = 6 -- px between it and the raised card, a readied one too
 
 -- Where that line goes: above the raised card. On a phone that is over the played cards, for the moment it shows, and
 -- left of the HUD's round timer, which hangs at the same height.
-function CardBarModel.reasonPlace(count: number, selected: number, screen: Vector2, edge: boolean?): Lifted
+function CardBarModel.reasonPlace(count: number, selected: number, screen: Vector2, edge: boolean?): Box
 	local _, _, lifted = CardBarModel.layout(count, selected, screen, edge)
 	local right = screen.X
 	if screen.Y < DraftModel.HAND_MIN_HEIGHT then
@@ -244,7 +254,7 @@ function CardBarModel.reasonPlace(count: number, selected: number, screen: Vecto
 	return {
 		position = Vector2.new(
 			math.max(CardBarModel.MARGIN, math.min(left, right - size.X)),
-			math.max(0, lifted.position.Y - CardBarModel.REASON_GAP - size.Y)
+			math.max(0, lifted.position.Y - lifted.rise - CardBarModel.REASON_GAP - size.Y)
 		),
 		size = size,
 	}

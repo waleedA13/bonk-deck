@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local CurseArt = require(script.Parent.Parent.CurseArt)
 local UiKit = require(script.Parent.Parent.UiKit)
 local DraftArt = require(script.Parent.Parent.Draft.DraftArt)
 local DraftModel = require(script.Parent.Parent.Draft.DraftModel)
@@ -19,6 +20,9 @@ local CardBar = {}
 local Colors = UiStyle.Colors
 local MARGIN = CardBarModel.MARGIN
 local RISE = TweenInfo.new(0.14, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+local READY = TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out) -- a Curse you ready goes up
+local RIM = 4 -- px, the green rim round it
+local BACK, BACK_PHONE = 26, 20 -- px, the arrow on the line of a card that came back
 local BURST = TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local KEY = 30 -- px, the use key's cap
 local SHAKE = TweenInfo.new(0.2, Enum.EasingStyle.Elastic, Enum.EasingDirection.Out)
@@ -33,6 +37,7 @@ export type Bar = {
 	stack: Frame,
 	lifted: TextButton,
 	liftScale: UIScale,
+	rim: Frame, -- round the lifted card while it is a Curse ready to throw
 	key: Frame,
 	keyText: TextLabel,
 	count: TextLabel,
@@ -40,6 +45,7 @@ export type Bar = {
 	liftedId: string?,
 	reason: Frame,
 	reasonText: TextLabel,
+	reasonBack: ImageLabel, -- the server gave the card back
 	reasonId: number, -- counts the lines, so an old one's timer can't hide a newer one
 	blocked: boolean, -- no card can be played now: they are dimmed
 	reducedMotion: boolean,
@@ -114,6 +120,21 @@ function CardBar.new(parent: Instance, onTap: (place: number) -> (), reducedMoti
 	local liftScale = Instance.new("UIScale")
 	liftScale.Parent = lifted
 
+	local rim = Instance.new("Frame")
+	rim.Name = "Rim"
+	rim.BackgroundTransparency = 1
+	rim.Size = UDim2.fromScale(1, 1)
+	rim.ZIndex = 8 -- over the card and its shade
+	rim.Visible = false
+	rim.Parent = lifted
+	local rimRound = Instance.new("UICorner")
+	rimRound.CornerRadius = UDim.new(0.09, 0) -- follows the card's cut corners
+	rimRound.Parent = rim
+	local rimEdge = Instance.new("UIStroke")
+	rimEdge.Color = Colors.Curse
+	rimEdge.Thickness = RIM
+	rimEdge.Parent = rim
+
 	-- The use key, as a key cap: a letter, not a word, so it needs no translation.
 	local key = Instance.new("Frame")
 	key.Name = "UseKey"
@@ -162,6 +183,10 @@ function CardBar.new(parent: Instance, onTap: (place: number) -> (), reducedMoti
 	reasonText.AnchorPoint = Vector2.new(0.5, 0.5)
 	reasonText.Position = UDim2.fromScale(0.5, 0.5)
 	reasonText.Size = UDim2.new(1, -12, 1, -4)
+	local reasonBack = CurseArt.label("Back", reason, "back")
+	reasonBack.AnchorPoint = Vector2.new(0, 0.5)
+	reasonBack.Position = UDim2.new(0, 6, 0.5, 0)
+	reasonBack.Visible = false
 
 	gui.Parent = parent
 	reasonGui.Parent = parent
@@ -171,6 +196,7 @@ function CardBar.new(parent: Instance, onTap: (place: number) -> (), reducedMoti
 		stack = stack,
 		lifted = lifted,
 		liftScale = liftScale,
+		rim = rim,
 		key = key,
 		keyText = keyText,
 		count = count,
@@ -178,6 +204,7 @@ function CardBar.new(parent: Instance, onTap: (place: number) -> (), reducedMoti
 		liftedId = nil,
 		reason = reason,
 		reasonText = reasonText,
+		reasonBack = reasonBack,
 		reasonId = 0,
 		blocked = false,
 		reducedMotion = reducedMotion,
@@ -254,9 +281,18 @@ function CardBar.render(bar: Bar, hand: CardBarModel.Hand, edge: boolean?)
 	local reason = CardBarModel.reasonPlace(count, selected, bar.gui.AbsoluteSize, edge)
 	bar.reason.Position = UDim2.fromOffset(reason.position.X, reason.position.Y)
 	bar.reason.Size = UDim2.fromOffset(reason.size.X, reason.size.Y)
+	local back = if bar.gui.AbsoluteSize.Y < DraftModel.HAND_MIN_HEIGHT then BACK_PHONE else BACK
+	bar.reasonBack.Size = UDim2.fromOffset(back, back)
 	local id = hand.ids[selected]
 	local stamp = `{id}#{selected}#{hand.character}`
-	bar.lifted.Position = UDim2.fromOffset(MARGIN + lifted.position.X, lifted.position.Y)
+	local up = if hand.armed then lifted.rise else 0
+	local position = UDim2.fromOffset(MARGIN + lifted.position.X, lifted.position.Y - up)
+	if bar.rim.Visible ~= hand.armed and stamp == bar.liftedId and not bar.reducedMotion then
+		TweenService:Create(bar.lifted, READY, { Position = position }):Play()
+	else
+		bar.lifted.Position = position
+	end
+	bar.rim.Visible = hand.armed
 	bar.lifted.Size = UDim2.fromOffset(lifted.size.X, lifted.size.Y)
 	-- beside the lifted card's top corner, clear of the stack
 	bar.key.Position =
@@ -282,11 +318,14 @@ function CardBar.render(bar: Bar, hand: CardBarModel.Hand, edge: boolean?)
 	end
 end
 
--- Say why the raised card can't be played, and shake it.
-function CardBar.say(bar: Bar, text: string)
+-- Say why the raised card can't be played, and shake it. `back`: it was played and came back.
+function CardBar.say(bar: Bar, text: string, back: boolean?)
 	bar.reasonId += 1
 	local id = bar.reasonId
 	bar.reasonText.Text = text
+	bar.reasonBack.Visible = back == true
+	-- the arrow takes its width off both sides, so the words stay in the middle
+	bar.reasonText.Size = UDim2.new(1, if back then -2 * (bar.reasonBack.Size.X.Offset + 8) else -12, 1, -4)
 	bar.reason.Visible = true
 	task.delay(REASON_SECONDS, function()
 		if bar.reasonId == id then

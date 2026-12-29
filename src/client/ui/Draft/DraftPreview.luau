@@ -145,8 +145,8 @@ local function run()
 	end)
 
 	CardBarController.start()
-	CardBarController.setSender(function(cardId: string)
-		print(`[DraftPreview] PlayCard {cardId} (not sent)`)
+	CardBarController.setSender(function(cardId: string, target: number?)
+		print(`[DraftPreview] PlayCard {cardId} {target or ""} (not sent)`)
 		-- shortcut: the first play of this id counts as the character card, enough for a preview
 		if cardId == CHARACTER_CARD and hasCharacter then
 			hasCharacter = false

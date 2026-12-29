@@ -4,6 +4,7 @@
 --   PC       mouse wheel switches, keys 3 to 7 jump to a card, F uses it (1 and 2 are the weapons, Q and E taken)
 --   Gamepad  D-pad left and right switch, D-pad up uses
 --   Touch    tap a card to switch to it, tap the lifted card to use it
+-- A Curse takes two uses: the first readies it, the second throws it at whoever the crosshair is on (CurseAim, CurseMark).
 -- It knows no remotes: HandClient (#105) deals it the server's hand and sends the plays, and the Studio preview
 -- (DraftPreview) stands in for both. The bar hides behind the main menu and the draft.
 
@@ -13,6 +14,8 @@ local UserInputService = game:GetService("UserInputService")
 
 local CardBar = require(script.Parent.CardBar)
 local CardBarModel = require(script.Parent.CardBarModel)
+local CurseAim = require(script.Parent.CurseAim)
+local CurseMark = require(script.Parent.CurseMark)
 local Refusals = require(script.Parent.Refusals)
 
 local CardBarController = {}
@@ -28,8 +31,9 @@ local SETTINGS, SETTINGS_PANEL = "Settings", "Backdrop" -- its gui is always on;
 
 type State = {
 	bar: CardBar.Bar,
+	mark: CurseMark.Mark,
 	hand: CardBarModel.Hand,
-	send: (cardId: string) -> (),
+	send: (cardId: string, target: number?) -> (),
 	blocked: string?, -- why no card can be played now (Refusals); you can still switch and read them
 	context: InputContext,
 	connections: { RBXScriptConnection },
@@ -58,10 +62,12 @@ local function redraw(s: State)
 			else nil
 	)
 	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+	local open = #s.hand.ids > 0 and not (playerGui and covered(playerGui))
+	s.hand.armed = s.hand.armed and open and not s.blocked
 	CardBar.render(s.bar, s.hand, touch or Players.LocalPlayer:GetAttribute("Spectating") == true)
-	local open = s.bar.gui.Enabled and not (playerGui and covered(playerGui))
 	s.bar.gui.Enabled = open
 	s.context.Enabled = open
+	CurseMark.show(s.mark, s.hand.armed, s.bar.lifted)
 end
 
 local function use(s: State)
@@ -72,12 +78,16 @@ local function use(s: State)
 		CardBar.say(s.bar, Refusals.text(s.blocked))
 		return
 	end
-	local id = CardBarModel.use(s.hand)
-	if id then
+	local press = CurseAim.press(s.hand, function()
+		return (CurseMark.aimed())
+	end)
+	if press.refused then
+		CardBar.say(s.bar, Refusals.text(press.refused))
+	elseif press.id then
 		CardBar.playBurst(s.bar)
-		s.send(id)
-		redraw(s)
+		s.send(press.id, press.target)
 	end
+	redraw(s)
 end
 
 local function action(context: InputContext, name: string, keys: { Enum.KeyCode }, onPress: () -> ())
@@ -118,14 +128,17 @@ function CardBarController.giveBack(id: string, reason: string?)
 	local s = state
 	if s then
 		if CardBarModel.giveBack(s.hand, id) then
+			if CurseAim.aims(id) then
+				CardBarModel.arm(s.hand) -- one more press throws it again
+			end
 			redraw(s)
-			CardBar.say(s.bar, Refusals.text(reason))
+			CardBar.say(s.bar, Refusals.text(reason), true)
 		end
 	end
 end
 
--- Where a played card's id goes (#105's PlayCard; the preview prints it).
-function CardBarController.setSender(send: (cardId: string) -> ())
+-- Where a played card's id goes, with who a Curse is thrown at (#105's PlayCard; the preview prints it).
+function CardBarController.setSender(send: (cardId: string, target: number?) -> ())
 	if state then
 		state.send = send
 	end
@@ -142,13 +155,10 @@ function CardBarController.start()
 	local s: State
 	s = {
 		bar = CardBar.new(playerGui, function(place: number)
-			local id = CardBarModel.tap(s.hand, place)
-			if id then
-				CardBar.playBurst(s.bar)
-				s.send(id)
-			end
+			CardBarModel.select(s.hand, place) -- the raised card is a button of its own (lifted)
 			redraw(s)
 		end, GuiService.ReducedMotionEnabled),
+		mark = CurseMark.new(playerGui),
 		hand = CardBarModel.new({}),
 		send = function() end,
 		blocked = nil,
@@ -234,6 +244,7 @@ function CardBarController.stop()
 		connection:Disconnect()
 	end
 	s.context:Destroy()
+	CurseMark.destroy(s.mark)
 	CardBar.destroy(s.bar)
 	state = nil
 end
