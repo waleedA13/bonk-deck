@@ -492,6 +492,7 @@ describe("MainMenu", function()
 			local grey = UiStyle.Colors.Disabled
 			expect(m.tabFaces.Deck.BackgroundColor3).toEqual(if soon then grey else UiStyle.Menu.Paint.White.face)
 			expect(m.scene.buttons.Deck.label.TextColor3 == UiStyle.Colors.DisabledText).toBe(soon)
+			expect(m.scene.buttons.Deck.body:FindFirstChild("Grey") ~= nil).toBe(soon)
 			expect(#m.scene.buttons.Deck.extras).toBe(if soon then 0 else 5) -- no cards fan out of a shut tray
 		end
 		-- A press makes both tags jump, so it says why nothing opens.

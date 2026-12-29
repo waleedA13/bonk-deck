@@ -209,7 +209,7 @@ describe("LunchScene", function()
 		end
 	end)
 
-	it("hides the turning sunburst above the wall's pictures, for a screen that shows more wall than they cover", function()
+	it("hides the turning sunburst above the wall's pictures, on a screen that shows more wall", function()
 		-- top and bottom edge in stage units
 		local function edges(object: GuiObject): (number, number)
 			local middle, half = (object.Position.Y.Scale - 0.5) * 9, object.Size.Y.Scale * 9 / 2
