@@ -14,7 +14,7 @@ KnockoutRules.CARD_SECONDS = 2.5 -- how long the card stays up
 KnockoutRules.POP_UP_SECONDS = 0.97 -- a pop-up's slam and hold, before it leaves
 KnockoutRules.BELL_VOLUME = 0.7 -- x its level in SoundManifest: under every sting, so a streak is the bigger sound
 KnockoutRules.BELL_GAP = 0.3 -- s without a second bell: one launcher shot can bonk two, that would only be louder
-KnockoutRules.STING_DELAY = 0.21 -- s from the bell to a streak's sting: as the pop-up's number lands
+KnockoutRules.STING_DELAY = 0.4 -- s from the bell to a streak's sting: its second, louder ring (0.2 to 0.3 s) is over
 
 local WORDS = table.freeze({
 	Bonk = "BONKED!",
