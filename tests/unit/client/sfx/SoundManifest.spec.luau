@@ -94,6 +94,34 @@ describe("SoundManifest", function()
 		end
 	end)
 
+	it("has shakoifish-dotcom's batch 4 picks for the deck page and the menu (#181)", function()
+		local flick, tap = 9114035590, 9117558895
+		expectPicks({
+			DeckAdd = { { flick, 9114035348, 9114035710 }, { tap, 9117577553, 9117556699 } },
+			DeckRemove = { { 9118104432, 9118108368, 9118107443 } },
+			DeckBlocked = { { 9113895904, 9113895969 } },
+			DeckAutoBuild = { { flick }, { flick }, { flick }, { flick }, { flick }, { flick }, { flick }, { tap } },
+			DeckSaved = { { 9125482360 }, { 9117042092 }, { 9117042092 } },
+			DeckRefused = { { 9126267420, 9126267607, 9120885468 }, { 9126267420 } },
+			MenuPress = { { 9117848037, 9117848338, 9117848644 } },
+			MenuHover = { { 9113563366, 9113563538 } },
+		}, "2026-12-24")
+	end)
+
+	it("riffles Auto Build faster and faster, and ends on DeckAdd's tap (#181)", function()
+		local times = delays("DeckAutoBuild")
+		for i = 3, #times do
+			expect(times[i] - times[i - 1]).toBeGreaterThan(0)
+			expect(times[i] - times[i - 1] <= times[i - 1] - (times[i - 2] or 0)).toBe(true)
+		end
+	end)
+
+	it("stamps a saved deck, then dings twice, the second note higher (#181)", function()
+		local _, first, second = table.unpack(SoundManifest.parts(SoundManifest.Sounds.DeckSaved))
+		expect(second.delay or 0).toBeGreaterThan(first.delay or 0)
+		expect(fixedPitch(second)).toBeGreaterThan(fixedPitch(first))
+	end)
+
 	it("skips the silence before each late hit, take by take (#181)", function()
 		expect(SoundManifest.Sounds.ThiccSkinHurt.starts).toEqual({ 0.013, 0.366, 0.426, 0.361 })
 		expect(SoundManifest.Sounds.ExtraCrispyHit.starts).toEqual({ 0.503, 0.473, 0.443 })
@@ -103,6 +131,35 @@ describe("SoundManifest", function()
 	it("whistles for the jelly's whole 1.5 s flight and stops as it lands (#157)", function()
 		local whistle = SoundManifest.Sounds.LauncherWhistle
 		expect((whistle.maxLength or 0) / fixedPitch(whistle)).toBeCloseTo(1.5, 3)
+	end)
+
+	it("has shakoifish-dotcom's Backyard picks, take by take, with the pick on each source line (#181)", function()
+		local twist = { 9120225040, 9120224646, 9120224811 }
+		expectPicks({
+			TrampolineBoing = { { 9113864447, 9113864676, 9113864832 }, { 9118736013, 9118736782, 9118736997 } },
+			SprinklerHiss = { { 9114828285 } },
+			SprinklerBurst = { { 9120502958, 9120502978 } },
+			GnomeLock = { twist, twist, { 9118745995, 9118745348, 9118746214 } },
+			GnomeSpray = { { 9119063324, 9119063139, 9119063322 } },
+		}, "2026-12-26")
+	end)
+
+	it("hisses for the sprinkler's whole warning, from where the take builds up (#102)", function()
+		local hiss = SoundManifest.Sounds.SprinklerHiss
+		expect(hiss.starts).toEqual({ 1.8 })
+		expect((hiss.maxLength or 0) / fixedPitch(hiss)).toBeCloseTo(Config.Sprinkler.WarnSeconds, 3)
+	end)
+
+	it("winds the gnome up twice, right up to its spray, while the rubber stretches (#102)", function()
+		local parts = SoundManifest.parts(SoundManifest.Sounds.GnomeLock)
+		local function longest(part: SoundManifest.Sound): number
+			return (part.maxLength or math.huge) / (if part.pitch then part.pitch[1] else 1)
+		end
+		local second = parts[2].delay or 0
+		expect(longest(parts[1])).toBeLessThanOrEqual(second)
+		local quiet = Config.GnomeTurret.WarnSeconds - (second + longest(parts[2])) -- s of silence before the spray
+		expect(quiet >= 0 and quiet < 0.05).toBe(true)
+		expect(longest(parts[3])).toBeCloseTo(Config.GnomeTurret.WarnSeconds, 3)
 	end)
 
 	it("plays Vampire Fangs' two notes and Bigger Mag's three clicks rising, one after the other", function()

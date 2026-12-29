@@ -576,4 +576,49 @@ describe("ProfileSchema first match paid (#330)", function()
 	end)
 end)
 
+-- The counts of a visit that is between two servers (#24). Not in the template: a save has it only then. Nothing in play
+-- reads it, so a bad one is dropped and never keeps a player out.
+describe("ProfileSchema.takeVisit (#24)", function()
+	local function load(visit: any): ProfileSchema.PlayerData
+		local ok, result = ProfileSchema.prepare({ schema = 5, level = 2, xp = 10, visit = visit })
+		expect(ok).toBe(true)
+		return result :: ProfileSchema.PlayerData
+	end
+
+	it("takes the visit out of the save", function()
+		local data = load({ at = 100, matches = 1, steps = { "Joined" }, events = {} })
+		local visit = ProfileSchema.takeVisit(data, 130, 60)
+		expect(visit).toEqual({ at = 100, matches = 1, steps = { "Joined" }, events = {} })
+		expect(data.visit).toBe(nil)
+		expect(ProfileSchema.takeVisit(data, 130, 60)).toBe(nil)
+	end)
+
+	it("gives nothing for a save without one, and for one that is too old", function()
+		expect(ProfileSchema.takeVisit(load(nil), 130, 60)).toBe(nil)
+		local old = load({ at = 69, matches = 1, steps = { "Joined" }, events = {} })
+		expect(ProfileSchema.takeVisit(old, 130, 60)).toBe(nil)
+		expect(old.visit).toBe(nil)
+	end)
+
+	it("drops a visit of the wrong shape and still loads the save", function()
+		local bad: { any } = {
+			"Joined",
+			{},
+			{ at = 100, matches = 1, steps = { "Joined" } },
+			{ at = "100", matches = 1, steps = {}, events = {} },
+			{ at = 100, matches = -1, steps = {}, events = {} },
+			{ at = 100, matches = 0 / 0, steps = {}, events = {} },
+			{ at = 100, matches = 1, steps = "Joined", events = {} },
+			{ at = 100, matches = 1, steps = { Joined = true }, events = {} },
+			{ at = 100, matches = 1, steps = {}, events = { 5 } },
+		}
+		for i, visit in bad do
+			local data = load(visit)
+			expect(`{i} {ProfileSchema.takeVisit(data, 100, 60)}`).toBe(`{i} nil`)
+			expect(data.visit).toBe(nil)
+			expect(data.level).toBe(2)
+		end
+	end)
+end)
+
 return nil
