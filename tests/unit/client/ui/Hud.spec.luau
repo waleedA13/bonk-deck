@@ -9,6 +9,7 @@ local Cards = require(ReplicatedStorage.Shared.Cards)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local CardArt = require(StarterPlayer.StarterPlayerScripts.Client.ui.CardIcons.CardArt)
 local Crosshair = require(StarterPlayer.StarterPlayerScripts.Client.ui.Crosshair)
+local DraftModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.Draft.DraftModel)
 local Hud = require(StarterPlayer.StarterPlayerScripts.Client.ui.Hud)
 local HudModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.HudModel)
 
@@ -240,12 +241,22 @@ describe("Hud round timer on a very short phone", function()
 		local half = (#hud.faces * face + (#hud.faces - 1) * list.Padding.Offset) / 2 + RING
 		local edge = HudModel.Sizes.Pill.X / 2 -- the health bar and the kill feed start past it
 		expect(row.Y).toBe(stars.Y)
-		expect(row.X - half).toBeGreaterThanOrEqual(stars.X + starsSize.X / 2)
-		expect(row.X + half).toBeLessThanOrEqual(edge)
-		expect(stars.X - starsSize.X / 2).toBeGreaterThanOrEqual(-edge)
+		expect(row.X - half).toBeGreaterThanOrEqual(-edge)
+		expect(row.X + half).toBeLessThanOrEqual(stars.X - starsSize.X / 2)
+		expect(stars.X + starsSize.X / 2).toBeLessThanOrEqual(edge)
 	end)
 
-	it("puts the storm tag beside the round ribbon, off the faces and the clock", function()
+	it("keeps the win stars out from under the draft's cards, which end left of the middle", function()
+		Hud.applyScale(hud, SHORT, 102)
+		local stars, starsSize = at(part("Wins"))
+		local starsLeft = SHORT.X / 2 + (stars.X - starsSize.X / 2) * hud.scale.Scale
+		for count = 3, 4 do
+			local card, gap, _, _, left = DraftModel.place(count, SHORT)
+			expect(starsLeft).toBeGreaterThanOrEqual(left + count * card.X + (count - 1) * gap)
+		end
+	end)
+
+	it("puts the storm tag beside the round ribbon, inside the pill", function()
 		Hud.applyScale(hud, SHORT, 102)
 		local storm, stormSize = at(part("Storm"))
 		local ribbon, ribbonSize = at(part("RoundTag"))
