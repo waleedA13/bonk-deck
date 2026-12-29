@@ -23,6 +23,8 @@ local RISE = TweenInfo.new(0.14, Enum.EasingStyle.Back, Enum.EasingDirection.Out
 local READY = TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out) -- a Curse you ready goes up
 local RIM = 4 -- px, the green rim round it
 local BACK, BACK_PHONE = 26, 20 -- px, the arrow on the line of a card that came back
+local UNDER = 60 -- px under the screen's safe edge, where dealt cards come from
+local DEALT = 60 -- px to the right of their places too, so they fly in from the middle
 local BURST = TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local KEY = 30 -- px, the use key's cap
 local SHAKE = TweenInfo.new(0.2, Enum.EasingStyle.Elastic, Enum.EasingDirection.Out)
@@ -49,8 +51,11 @@ export type Bar = {
 	reasonId: number, -- counts the lines, so an old one's timer can't hide a newer one
 	blocked: boolean, -- no card can be played now: they are dimmed
 	reducedMotion: boolean,
+	deal: Deal?, -- while new cards fly in
+	tweens: { Tween }, -- their flights
 	onTap: (place: number) -> (),
 }
+type Deal = { at: number, places: { number }, hand: string } -- os.clock(), and the hand (`handKey`) those places are in
 
 local function button(name: string, parent: Instance): TextButton
 	local b = Instance.new("TextButton")
@@ -208,6 +213,8 @@ function CardBar.new(parent: Instance, onTap: (place: number) -> (), reducedMoti
 		reasonId = 0,
 		blocked = false,
 		reducedMotion = reducedMotion,
+		deal = nil,
+		tweens = {},
 		onTap = onTap,
 	}
 end
@@ -218,11 +225,62 @@ function CardBar.setKey(bar: Bar, text: string?)
 	bar.keyText.Text = text or ""
 end
 
+local function handKey(hand: CardBarModel.Hand): string
+	return `{hand.character}:{table.concat(hand.ids, ",")}`
+end
+
+-- The cards at `places` were just dealt: from the next `render` on they fly in, one after the other.
+function CardBar.deal(bar: Bar, hand: CardBarModel.Hand, places: { number })
+	if #places > 0 and not bar.reducedMotion then
+		bar.deal = { at = os.clock(), places = places, hand = handKey(hand) }
+	end
+end
+
+-- Puts the dealt cards back on their way after a redraw, which happens as the round starts and as you switch cards.
+local function fly(bar: Bar, hand: CardBarModel.Hand)
+	local deal = bar.deal
+	if deal == nil then
+		return
+	end
+	local flying = false
+	local seconds = CardBarModel.DEAL_SECONDS
+	for n, place in deal.places do
+		local left = deal.at + CardBarModel.dealStart(n, #deal.places) + seconds - os.clock()
+		local card = if place == hand.selected then bar.lifted else bar.stack:FindFirstChild(`Card{place}`)
+		if left <= 0 or deal.hand ~= handKey(hand) or not (card and card:IsA("TextButton")) then
+			continue
+		end
+		flying = true
+		local home = card.Position
+		local under = UDim2.fromOffset(home.X.Offset + DEALT, bar.gui.AbsoluteSize.Y + UNDER)
+		local done = math.max(1 - left / seconds, 0) -- 0: not started yet
+		card.Position = under:Lerp(home, TweenService:GetValue(done, Enum.EasingStyle.Quad, Enum.EasingDirection.Out))
+		local info = TweenInfo.new(
+			math.min(left, seconds),
+			Enum.EasingStyle.Back,
+			Enum.EasingDirection.Out,
+			0,
+			false,
+			math.max(left - seconds, 0)
+		)
+		local tween = TweenService:Create(card, info, { Position = home })
+		tween:Play()
+		table.insert(bar.tweens, tween)
+	end
+	if not flying then
+		bar.deal = nil
+	end
+end
+
 -- Draw `hand`: the stack when its cards changed, then the lifted copy of the selected card. `edge`: see
 -- CardBarModel.layout.
 function CardBar.render(bar: Bar, hand: CardBarModel.Hand, edge: boolean?)
+	for _, tween in bar.tweens do
+		tween:Cancel()
+	end
+	table.clear(bar.tweens)
 	local count = #hand.ids -- the model caps it
-	local key = `{bar.blocked}:{hand.character}:{table.concat(hand.ids, ",")}`
+	local key = `{bar.blocked}:{handKey(hand)}`
 	if key ~= bar.shown then
 		bar.shown = key
 		bar.stack:ClearAllChildren()
@@ -287,7 +345,7 @@ function CardBar.render(bar: Bar, hand: CardBarModel.Hand, edge: boolean?)
 	local stamp = `{id}#{selected}#{hand.character}`
 	local up = if hand.armed then lifted.rise else 0
 	local position = UDim2.fromOffset(MARGIN + lifted.position.X, lifted.position.Y - up)
-	if bar.rim.Visible ~= hand.armed and stamp == bar.liftedId and not bar.reducedMotion then
+	if bar.rim.Visible ~= hand.armed and stamp == bar.liftedId and not (bar.reducedMotion or bar.deal) then
 		TweenService:Create(bar.lifted, READY, { Position = position }):Play()
 	else
 		bar.lifted.Position = position
@@ -316,6 +374,7 @@ function CardBar.render(bar: Bar, hand: CardBarModel.Hand, edge: boolean?)
 			TweenService:Create(bar.liftScale, RISE, { Scale = 1 }):Play()
 		end
 	end
+	fly(bar, hand)
 end
 
 -- Say why the raised card can't be played, and shake it. `back`: it was played and came back.

@@ -578,3 +578,24 @@ describe("CardBarModel.layout, a readied Curse", function()
 		end
 	end)
 end)
+
+describe("CardBarModel.dealt", function()
+	it("finds the places of the cards that are new in the hand, copies too", function()
+		expect(CardBarModel.dealt({}, { "A", "B" })).toEqual({ 1, 2 })
+		expect(CardBarModel.dealt({ "A", "C" }, { "A", "A", "B", "C" })).toEqual({ 2, 3 })
+		expect(CardBarModel.dealt({ "A", "C" }, { "A" })).toEqual({})
+	end)
+
+	it("deals any hand in half a second, one card after the other", function()
+		for count = 1, CardBarModel.MAX_SHOWN + 1 do
+			local last = -1
+			for n = 1, count do
+				local starts = CardBarModel.dealStart(n, count)
+				expect(starts).toBeGreaterThan(last)
+				last = starts
+			end
+			expect(last + CardBarModel.DEAL_SECONDS).toBeLessThanOrEqual(0.5)
+		end
+		expect(CardBarModel.dealStart(1, 6)).toBe(0)
+	end)
+end)

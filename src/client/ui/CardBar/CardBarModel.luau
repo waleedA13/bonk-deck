@@ -25,6 +25,7 @@ CardBarModel.RELOAD_GAP = 4 -- px between that hand and the reload box (#347)
 CardBarModel.TOUCH_GAP = 24 -- px kept between the stack and the fire, jump and dodge buttons
 CardBarModel.PHONE_GAP = 8 -- px between a phone's raised card and the HUD's played cards above it
 CardBarModel.RISE, CardBarModel.PHONE_RISE = 12, 6 -- px a Curse goes up when you ready it to throw
+CardBarModel.DEAL_SECONDS = 0.22 -- one dealt card's way into the hand
 CardBarModel.BAR_GAP = 12 -- px between the health bar and the hand beside it on a computer
 -- Share of the width where a computer's full hand ends, so it stays off the gun: on 16:9. On a narrower window PEEK
 -- wins, and it ends further right.
@@ -84,6 +85,29 @@ function CardBarModel.setHand(hand: Hand, ids: { string }, character: string?)
 			or hand.selected
 	end
 	hand.armed = hand.armed and hand.ids[hand.selected] == id
+end
+
+-- The places in `after` of the cards that `before` didn't have, left to right: the ones just dealt.
+function CardBarModel.dealt(before: { string }, after: { string }): { number }
+	local had: { [string]: number } = {}
+	for _, id in before do
+		had[id] = (had[id] or 0) + 1
+	end
+	local places = {}
+	for place, id in after do
+		local left = had[id] or 0
+		if left > 0 then
+			had[id] = left - 1
+		else
+			table.insert(places, place)
+		end
+	end
+	return places
+end
+
+-- When the `n`th of `count` dealt cards starts, s: closer together in a big deal, so all are in within half a second.
+function CardBarModel.dealStart(n: number, count: number): number
+	return (n - 1) * math.min(0.06, 0.27 / math.max(count - 1, 1))
 end
 
 local function switchTo(hand: Hand, place: number)

@@ -63,3 +63,56 @@ describe("CardBar with a Curse ready to throw", function()
 		holder:Destroy()
 	end)
 end)
+
+describe("CardBar.deal (#109)", function()
+	-- Where the raised card and the first one behind it are now
+	local function heights(bar: CardBar.Bar): (number, number)
+		return bar.lifted.Position.Y.Offset, (bar.stack:FindFirstChild("Card2") :: TextButton).Position.Y.Offset
+	end
+	local function dealt(still: boolean): (Folder, CardBar.Bar, CardBarModel.Hand, number, number)
+		local holder = Instance.new("Folder")
+		local bar = CardBar.new(holder, function() end, still)
+		local hand = CardBarModel.new({ "ButterFingers", "MoonShoes", "Zoomies" })
+		CardBar.render(bar, hand)
+		local raised, second = heights(bar)
+		CardBar.deal(bar, hand, { 1, 2, 3 })
+		CardBar.render(bar, hand)
+		return holder, bar, hand, raised, second
+	end
+
+	it("brings the new cards up from under the edge, also when the bar is drawn again meanwhile", function()
+		local holder, bar, hand, raised, second = dealt(false)
+		local from, from2 = heights(bar)
+		expect(from).toBeGreaterThan(raised)
+		expect(from2).toBeGreaterThan(second)
+		bar.blocked = true -- the round goes on: every card is drawn anew
+		CardBar.render(bar, hand)
+		expect(select(2, heights(bar))).toBeGreaterThan(second)
+		bar.deal = { at = os.clock() - 1, places = { 1, 2, 3 }, hand = (bar.deal :: any).hand } -- a second later
+		CardBar.render(bar, hand)
+		local to, to2 = heights(bar)
+		expect(to).toBe(raised)
+		expect(to2).toBe(second)
+		expect(bar.deal).toBeNil()
+		CardBar.destroy(bar)
+		holder:Destroy()
+	end)
+
+	it("ends as you play a card, whose place the others take", function()
+		local holder, bar, hand = dealt(false)
+		CardBarModel.use(hand)
+		CardBar.render(bar, hand)
+		expect(bar.deal).toBeNil()
+		CardBar.destroy(bar)
+		holder:Destroy()
+	end)
+
+	it("puts them straight in their places with Reduced Motion", function()
+		local holder, bar, _, raised, second = dealt(true)
+		local to, to2 = heights(bar)
+		expect(to).toBe(raised)
+		expect(to2).toBe(second)
+		CardBar.destroy(bar)
+		holder:Destroy()
+	end)
+end)

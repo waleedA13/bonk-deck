@@ -12,6 +12,7 @@ local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 
+local Sfx = require(script.Parent.Parent.Parent.sfx.Sfx)
 local CardBar = require(script.Parent.CardBar)
 local CardBarModel = require(script.Parent.CardBarModel)
 local CurseAim = require(script.Parent.CurseAim)
@@ -103,12 +104,21 @@ local function action(context: InputContext, name: string, keys: { Enum.KeyCode 
 	a.Parent = context
 end
 
--- What you hold now: the server's deal (#105), or the preview's stand-in.
-function CardBarController.setHand(ids: { string }, character: string?)
+-- What you hold now: the server's word (#105), or the preview's stand-in. `dealt`: the cards new in it were just dealt,
+-- so they fly in.
+function CardBarController.setHand(ids: { string }, character: string?, dealt: boolean?)
 	local s = state
 	if s then
+		local before = s.hand.ids
 		CardBarModel.setHand(s.hand, ids, character)
+		local places: { number } = if dealt then CardBarModel.dealt(before, s.hand.ids) else {}
+		CardBar.deal(s.bar, s.hand, places)
 		redraw(s)
+		if s.bar.gui.Enabled then
+			for n in places do
+				task.delay(CardBarModel.dealStart(n, #places), Sfx.play, "AwardsDeal")
+			end
+		end
 	end
 end
 
