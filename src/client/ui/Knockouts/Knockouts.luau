@@ -12,6 +12,7 @@ local RunService = game:GetService("RunService")
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 local Fighters = require(script.Parent.Parent.Parent.Fighters)
+local Sfx = require(script.Parent.Parent.Parent.sfx.Sfx)
 local VfxWarm = require(script.Parent.Parent.Parent.vfx.VfxWarm)
 local UiKit = require(script.Parent.Parent.UiKit)
 local WeaponPicture = require(script.Parent.Parent.WeaponPicture)
@@ -462,6 +463,13 @@ function Knockouts.animate(
 	local rest = if grown then grown.Scale else 1
 	local scale = Instance.new("UIScale")
 	scale.Parent = frame
+	-- A text limit is in real px, whatever a UIScale does: it has to shrink with the slam, or a word loses its end.
+	local limits: { UITextSizeConstraint } = {}
+	for _, item in frame:GetDescendants() do
+		if item:IsA("UITextSizeConstraint") then
+			table.insert(limits, item)
+		end
+	end
 	local lean = frame.Rotation
 	local side = if right then -1 else 1
 	local gone = if right then right + size.X else -size.X -- past the strip beside a phone's camera too
@@ -481,6 +489,9 @@ function Knockouts.animate(
 		frame.Position = UDim2.fromOffset(x + side * unit * whole.x, centre.Y + unit * whole.y)
 		frame.Rotation = lean + whole.turn
 		scale.Scale = whole.scale
+		for _, limit in limits do
+			limit.MinTextSize = math.floor(UiStyle.MinText * math.min(whole.scale, 1))
+		end
 	end
 end
 
@@ -509,6 +520,22 @@ local function leave()
 		showing.hold = math.min(showing.hold, os.clock() - showing.started)
 	else
 		Knockouts.hide()
+	end
+end
+
+-- The bell of your own knockout's pop-up, then its streak's sting: not when another pop-up, the card or the menu took
+-- its place in between.
+local function ring(state: KnockoutRules.State, streak: number?)
+	if KnockoutRules.bell(state, os.clock()) then
+		Sfx.play("KnockoutConfirm", KnockoutRules.BELL_VOLUME)
+	end
+	local mine, sting = showing, KnockoutRules.sting(streak)
+	if sting then
+		task.delay(KnockoutRules.STING_DELAY, function()
+			if showing == mine then
+				Sfx.play(sting)
+			end
+		end)
 	end
 end
 
@@ -605,6 +632,9 @@ function Knockouts.start()
 			-- Rules first, so a knockout behind the menu still counts for a double.
 			if show and not behindMenu() then
 				slam(screen, show)
+				if show.kind ~= "Card" then
+					ring(state, show.streak)
+				end
 			end
 		end)
 	end)
