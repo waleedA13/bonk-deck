@@ -343,7 +343,7 @@ local function stepFlight(held: Face, flight: Flight, let: CFrame, now: number):
 		size *= math.clamp((1 - u) / FADES, 0.05, 1)
 	end
 	if not held.own then
-		size *= math.min(1, (at - eye).Magnitude / LOOMS)
+		size *= 1 - u + u * math.min(1, (at - eye).Magnitude / LOOMS) -- as big as in their hand when it leaves it
 	end
 	local turn = CFrame.Angles(math.rad(spot.tip), 0, 0) * CFrame.Angles(0, 0, math.rad(spot.turn))
 	drawCard(held, CFrame.new(at) * start.Rotation * turn, size, if calm then 0 else 1)

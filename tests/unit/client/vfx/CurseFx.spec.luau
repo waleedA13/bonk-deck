@@ -9,8 +9,10 @@ local describe, it, expect, afterEach = JestGlobals.describe, JestGlobals.it, Je
 local beforeEach = JestGlobals.beforeEach
 
 local CardPieceFx = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CardPieceFx)
+local CardPlayLook = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CardPlayLook)
 local CurseFx = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CurseFx)
 local CurseModel = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CurseModel)
+local ViewmodelCard = require(StarterPlayer.StarterPlayerScripts.Client.vfx.Viewmodel.ViewmodelCard)
 local WeaponBarModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.WeaponBarModel)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 
@@ -152,10 +154,10 @@ describe("CurseFx on the body a Curse is on (#138)", function()
 		return part
 	end
 
-	local function curse(cardId: string?, target: number?)
+	local function curse(cardId: string?, target: number?, uses: number?)
 		local curses = {}
 		if cardId then
-			table.insert(curses, { cardId = cardId, endsAt = Workspace:GetServerTimeNow() + 60, usesLeft = 2 })
+			table.insert(curses, { cardId = cardId, endsAt = Workspace:GetServerTimeNow() + 60, usesLeft = uses or 2 })
 		end
 		CurseFx.onCurseState({ target = target or BOT, curses = curses })
 	end
@@ -200,6 +202,44 @@ describe("CurseFx on the body a Curse is on (#138)", function()
 		expect(CardPieceFx.wearing(BOT - 1, "SauceTrail")).toBe(true)
 		CurseFx.stop()
 		expect(CardPieceFx.wearing(BOT - 1, "SauceTrail")).toBe(false)
+	end)
+
+	it(
+		"keeps the last hand in butter while its reload runs, also when the server's word on the use comes first",
+		function()
+			curse("ButterFingers", BOT, 1)
+			curse(nil) -- the last use is spent, and ReloadEndsAt is not here yet
+			expect(CardPieceFx.wearing(BOT, "ButterFingers")).toBe(true)
+			task.wait(CurseModel.SPENT + 0.15) -- a bot's never comes
+			expect(CardPieceFx.wearing(BOT, "ButterFingers")).toBe(false)
+		end
+	)
+
+	it("a new Curse's look comes on as its card hits, not before", function()
+		local throw = ViewmodelCard.TIMES.activate + CardPlayLook.FLIGHT
+		for _, cardId in { "ButterFingers", "SauceTrail" } do
+			expect(CurseFx.HIT).toBeCloseTo(throw + ViewmodelCard.LETS_GO[cardId], 1)
+		end
+		block(Vector3.new(2, 1.6, 1), AT, CurseFx.characterOf(BOT) :: Model).Name = "UpperTorso"
+		curse("SauceTrail")
+		local now = os.clock()
+		local function splats(): number
+			local count = 0
+			for _, part in (Workspace:FindFirstChild("CardPieceFx") :: Instance):GetChildren() do
+				count += if part.Name == "Splat" and (part :: BasePart).Transparency == 0 then 1 else 0
+			end
+			return count
+		end
+		local camera = Workspace.CurrentCamera :: Camera
+		local was = camera.CFrame
+		camera.CFrame = CFrame.lookAt(AT + Vector3.zAxis * 20, AT)
+		CardPieceFx.step(now + CurseFx.HIT - 0.1)
+		local early = splats()
+		CardPieceFx.step(now + CurseFx.HIT + 0.3)
+		local late = splats()
+		camera.CFrame = was
+		expect(early).toBe(0)
+		expect(late).toBeGreaterThan(0)
 	end)
 
 	it("leaves a body that was knocked out alone: nothing on it, and no card hits it", function()

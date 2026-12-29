@@ -36,6 +36,7 @@ CurseFx.Images = {
 }
 CurseFx.SPLAT_SIZE = NumberRange.new(1.8, 2.8) -- studs across
 CurseFx.DRIP_RATE = 6 -- per second (about 3 alive)
+CurseFx.HIT = 1 -- s from a pick to its card's hit (ViewmodelCard's activate and LETS_GO, CardPlayLook.FLIGHT)
 -- Your own icon, design px, in the ammo count's row: as high as the count, so what stays clear of that is clear of it.
 local SELF_CARD, SELF_BAR = WeaponBarModel.CURSE_ICON, 38 -- wide; a longer bar would run into the raised card's frame on an iPad (#109)
 local SELF_GAP = 8 -- between the icon and the bar
@@ -159,14 +160,14 @@ function CurseFx.inReach(cardId: string, from: Vector3, thrower: Model?): BasePa
 end
 
 -- Puts a Curse's look on its target, or takes it off.
-local function wear(cardId: string, on: boolean)
+local function wear(cardId: string, on: boolean, delay: number?)
 	local id, me = state.target, Players.LocalPlayer
 	if id == nil then
 		return
 	elseif not on then
 		CardPieceFx.unwear(id, cardId)
 	elseif not CardPieceFx.wearing(id, cardId) then
-		CardPieceFx.wear(id, cardId, me ~= nil and id == me.UserId, 0)
+		CardPieceFx.wear(id, cardId, me ~= nil and id == me.UserId, delay or 0)
 	end
 end
 
@@ -455,10 +456,10 @@ local function reloading(t: number): boolean
 	if typeof(endsAt) == "number" then
 		slowUntil = CurseModel.slowUntil(slowUntil, t - spentAt, endsAt)
 	end
-	return t < slowUntil
+	return t < slowUntil or t - spentAt < CurseModel.SPENT -- the use can get here before its ReloadEndsAt
 end
 
--- What a Curse leaves on its target's body: there from the moment the server says so, until they are knocked out.
+-- What a Curse leaves on its target's body: from its card's hit (`onCurseState`) until they are knocked out.
 -- shortcut: a bot's reloads never reach the client, so a hand of a bot comes clean as its slow reload starts, not after
 -- it. Sending ReloadEndsAt for bots too (BotBody) would fix it.
 local function stepLooks(t: number)
@@ -539,10 +540,13 @@ function CurseFx.onCurseState(payload: any): { string }
 		wear(CurseModel.BUTTER, false)
 		lastDrop = nil
 		slowUntil = 0
-	elseif CurseModel.uses(nextState) < CurseModel.uses(state) then
+	elseif CurseModel.uses(nextState) == CurseModel.uses(state) - 1 then -- more at once: the server took the Curse off
 		spentAt = now()
 	end
 	state = nextState
+	for _, cardId in added do
+		wear(cardId, true, CurseFx.HIT) -- a card played now and what it does land together
+	end
 	if stepConnection == nil and (nextState.sauce or nextState.butter) then
 		stepConnection = RunService.Heartbeat:Connect(step)
 	end

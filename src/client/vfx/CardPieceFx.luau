@@ -317,8 +317,9 @@ local function draw(key: string, piece: CardPieces.Piece, base: CFrame, scale: n
 			local eye = camera.CFrame.Position
 			at = CFrame.lookAt(at.Position, at.Position * 2 - eye)
 			if piece.near then
-				scale *= math.min(1, (at.Position - eye).Magnitude / 10)
-				at *= CFrame.new(0, 0, piece.near * scale)
+				local far = (at.Position - eye).Magnitude
+				at *= CFrame.new(0, 0, math.min(piece.near * scale, 0.6 * far))
+				scale *= math.min(1, (at.Position - eye).Magnitude / 10) -- up close it stays as big as from 10 studs
 			end
 		end
 		place(key, piece, at, Vector3.one * scale, faded)
@@ -537,7 +538,12 @@ function CardPieceFx.wear(id: number, cardId: string, own: boolean, delay: numbe
 		worn[id] = held
 		local look = held[cardId]
 		if look then
-			look.again = os.clock() + delay -- another copy: the look stays on, and lands again then
+			local lands = os.clock() + delay
+			if look.from > os.clock() then
+				look.from = lands -- not on yet
+			else
+				look.again = lands -- another copy: the look stays on, and lands again then
+			end
 		else
 			held[cardId] = { from = os.clock() + delay, again = nil, did = -math.huge, run = 0, own = own }
 		end

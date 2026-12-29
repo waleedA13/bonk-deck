@@ -246,6 +246,45 @@ describe("CardPieceFx", function()
 		expect(shown().Banana[1].LocalTransparencyModifier).toBe(1)
 	end)
 
+	it("a thrown Curse's star stands out in front of the body at any distance, and grows no bigger up close", function()
+		models({ "Pop", "Dab" })
+		local _, root = body(Vector3.zero)
+		local before, camera = Workspace.CurrentCamera, Instance.new("Camera")
+		camera.Parent = Workspace
+		Workspace.CurrentCamera = camera
+		local wide = {}
+		for i, far in { 3, 5, 10, 40 } do
+			CardPieceFx.stop()
+			camera.CFrame = CFrame.lookAt(Vector3.new(0, 2.65, far), Vector3.new(0, 2.65, 0))
+			local now = os.clock()
+			CardPieceFx.moment("SauceTrail", root, false, 0)
+			CardPieceFx.step(now + 0.03)
+			local ink
+			for _, part in shown().Pop do
+				ink = if ink == nil or part.Size.X > ink.Size.X then part else ink
+				expect(part.Position.Z).toBeGreaterThan(0.95) -- a padded chest's front, 1.85 with the vest, is the look's own
+				expect(part.Position.Z).toBeLessThan(far - 0.5)
+			end
+			wide[i] = ink.Size.X / (far - ink.Position.Z) -- how wide it is on the screen
+		end
+		Workspace.CurrentCamera = before
+		camera:Destroy()
+		expect(wide[1]).toBeCloseTo(wide[3], 1)
+		expect(wide[2]).toBeCloseTo(wide[3], 1)
+		expect(wide[4]).toBeLessThan(wide[3])
+	end)
+
+	it("puts off a look that is not on yet when its card is still in the air", function()
+		body(Vector3.zero)
+		local now = os.clock()
+		CardPieceFx.wear(BOT, "MoonShoes", false, 1)
+		CardPieceFx.wear(BOT, "MoonShoes", false, 1.5)
+		CardPieceFx.step(now + 1.2)
+		expect(shown().MoonBoot).toBeNil()
+		CardPieceFx.step(now + 1.7)
+		expect(shown().MoonBoot).never.toBeNil()
+	end)
+
 	it("knows which cards have a solid look whose models are here", function()
 		expect(CardPieceFx.hasWorn("MoonShoes")).toBe(true)
 		expect(CardPieceFx.hasWorn("VampireFangs")).toBe(false) -- no FangTop in this test's models

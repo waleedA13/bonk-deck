@@ -169,14 +169,15 @@ end
 -- A thrown Curse hits the body it is on: a wide comic star across their belly, nearer to you than they are, so their head
 -- and legs stay in sight, and drops of what the card is full of flying off to every side, lower than their face. With
 -- Reduce Motion there is only the look it leaves (CardWearLook).
-local STAR = { y = 2.65, wide = 1.9, tall = 0.85, near = 1, long = 0.14, layers = { 1, 0.84, 0.54 } }
+local STAR = { y = 2.65, wide = 1.9, tall = 0.85, near = 1, long = 0.14, layers = { 1, 0.76, 0.42 } }
 local DROP: Curve = { { 0, 0.55 }, { 0.05, 1 }, { 0.12, 0.95 }, { 0.21, 0.74 }, { 0.32, 0.1 } }
 local RISES, FALLS = 3.4, 19 -- studs/s, and half of studs/s/s
-local function hit(list: { Piece }, t: number, s: State, tint: string, lean: number, dye: string?)
+-- `tint` and `middle` are darker than they show: the star glows, and in full colour the bloom makes it one white ball.
+local function hit(list: { Piece }, t: number, s: State, tint: string, middle: string, lean: number, dye: string?)
 	if s.calm or s.own then
 		return
 	end
-	for layer, color in { INK, tint, "FFFFFF" } do
+	for layer, color in { INK, tint, middle } do
 		local star = flash(list, "Pop", `star{layer}`, "body", 0, STAR.y, 0, STAR.layers[layer], t, STAR.long)
 		if star then
 			star.color, star.roll, star.near = color, lean, STAR.near + 0.1 * layer
@@ -200,11 +201,11 @@ local function hit(list: { Piece }, t: number, s: State, tint: string, lean: num
 end
 
 local function butter(list: { Piece }, t: number, s: State)
-	hit(list, t, s, "FFCB3D", -8)
+	hit(list, t, s, "C79E30", "A69D86", -8)
 end
 
 local function sauce(list: { Piece }, t: number, s: State)
-	hit(list, t, s, "8BE33B", 8, CardPieces.SAUCE)
+	hit(list, t, s, "6CB12E", "93A186", 8, CardPieces.SAUCE)
 end
 
 -- A wheel of gloves spins up round your hands, faster and faster, and claps shut.

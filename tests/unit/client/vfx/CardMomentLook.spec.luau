@@ -183,6 +183,11 @@ describe("CardMomentLook", function()
 					expect(piece.y - piece.sy).toBeGreaterThan(1.5)
 					expect(piece.sx / piece.sy).toBeGreaterThan(1.8)
 				end
+				-- They glow, and the game's bloom turns bright ones into one white ball: ink, the card's colour, a pale middle
+				local middle = Color3.fromHex(star[3].color :: string)
+				expect(math.max(middle.R, middle.G, middle.B)).toBeLessThan(0.7)
+				expect(math.min(middle.R, middle.G, middle.B)).toBeGreaterThan(0.45)
+				expect(star[3].sx / star[1].sx).toBeLessThan(0.45)
 				expect(#named(shown(cardId, 0.2), "Pop")).toBe(0)
 				expect(#shown(cardId, 0.1, { calm = true })).toBe(0) -- only the look they are left with
 			end

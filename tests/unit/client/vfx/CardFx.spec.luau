@@ -21,8 +21,13 @@ local AT = Vector3.new(700, 300, 700) -- away from any map
 
 describe("CardFx.letGo", function()
 	local made: { Instance } = {}
+	local restore: (() -> ())? = nil
 
 	afterEach(function()
+		if restore then
+			restore()
+			restore = nil
+		end
 		CardFx.stop()
 		CurseFx.stop()
 		CardPieceFx.stop()
@@ -32,30 +37,37 @@ describe("CardFx.letGo", function()
 		table.clear(made)
 	end)
 
-	it("your own throw at nobody stays where it is on your screen while you turn", function()
-		local before = Workspace.CurrentCamera
-		local camera = Instance.new("Camera")
-		camera.CFrame = CFrame.new(AT)
+	local function look(from: Vector3): Camera
+		local before, camera = Workspace.CurrentCamera, Instance.new("Camera")
+		camera.CFrame = CFrame.lookAt(from, AT - Vector3.zAxis)
 		camera.Parent = Workspace
 		Workspace.CurrentCamera = camera
+		restore = function()
+			Workspace.CurrentCamera = before
+			camera:Destroy()
+		end
+		return camera
+	end
+
+	it("your own throw at nobody stays where it is on your screen while you turn", function()
+		local camera = look(AT)
 		local to, hits =
 			CardFx.letGo("SauceTrail", true, nil, CFrame.new(AT + Vector3.new(-0.35, -0.1, -0.7)), os.clock())
 		local first = camera.CFrame:PointToObjectSpace(to())
 		camera.CFrame *= CFrame.Angles(0, math.rad(40), 0)
 		local turned = camera.CFrame:PointToObjectSpace(to())
-		Workspace.CurrentCamera = before
-		camera:Destroy()
 		expect(hits).toBe(false)
 		expect(first.X).toBeLessThan(0)
 		expect((turned - first).Magnitude).toBeLessThan(0.01)
 	end)
 
 	it("splashes as the card arrives, also when a slow frame let it go late", function()
+		look(AT + Vector3.zAxis * 20) -- an effect is drawn only near the camera
 		local models = Instance.new("Folder")
 		models.Name = "CardModels"
 		local pack = Instance.new("Model")
 		pack.Name = "PackCards"
-		for _, name in { "Pop", "Blob", "Dab", "Splat" } do
+		for _, name in { "Pop", "Dab", "Splat" } do
 			local part = Instance.new("Part")
 			part.Name = name
 			part.Parent = pack

@@ -690,7 +690,7 @@ describe("CardWearLook", function()
 	end)
 
 	it("the Curses' looks: within the budget, still with Reduce Motion, and no room taken on your gun", function()
-		local cost: { [string]: number } = { Butter = 448, Dab = 120, Splat = 432, Blob = 112 } -- CardPieces.glb
+		local cost: { [string]: number } = { Butter = 448, Dab = 120, Splat = 432 } -- CardPieces.glb
 		for cardId in CardWearLook.CURSES do
 			for _, own in { true, false } do
 				local total, thin = 0, 0
