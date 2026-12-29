@@ -136,7 +136,7 @@ end
 -- The round timer, comic sticker style (vault Design/Bonk Deck Spectate and Knockout Confetti (I-19).md): the
 -- countdown on a tilted HUD-yellow sticker, a berry ROUND x/7 ribbon on its corner, win stars and the storm tag
 -- hanging off its bottom edge, and under it one face per player in the round (greyed once knocked out). placePill puts
--- the stars, the storm tag and the faces in their places.
+-- the pieces in their places.
 -- Everything sits inside RoundPill, so CardIcons' fade (it looks the pill up by that name) covers all of it.
 local function buildPill(root: Frame): (Frame, TextLabel, TextLabel, TextLabel, { TextLabel }, { ImageLabel })
 	local pill = empty("RoundPill", root)
@@ -147,8 +147,6 @@ local function buildPill(root: Frame): (Frame, TextLabel, TextLabel, TextLabel, 
 	local face, sticker = UiKit.sticker("Timer", pill, Colors.Action, UDim.new(0, 12))
 	sticker.AnchorPoint = Vector2.new(0.5, 0)
 	sticker.Position = UDim2.new(0.5, 0, 0, 14)
-	sticker.Size = UDim2.fromOffset(150, 58)
-	sticker.Rotation = -3
 	local clock = UiKit.number("Clock", face, Text.Clock)
 	clock.TextColor3 = Colors.Ink -- ink on HUD yellow, like a printed sticker
 	local clockStroke = clock:FindFirstChildOfClass("UIStroke")
@@ -250,6 +248,10 @@ local function placePill(hud: Hud, layout: HudModel.PillLayout)
 	local function put(piece: GuiObject, at: Vector2)
 		piece.Position = UDim2.new(0.5, at.X, 0, at.Y)
 	end
+	local timer = hud.pill:FindFirstChild("Timer") :: Frame
+	timer.Size = UDim2.fromOffset(150, layout.timer.height)
+	timer.Rotation = layout.timer.tilt
+	hud.clock.Position = UDim2.fromOffset(0, layout.timer.digits)
 	put(hud.storm, layout.storm)
 	put(hud.pill:FindFirstChild("Wins") :: Frame, layout.wins)
 	put(hud.pill:FindFirstChild("Players") :: Frame, layout.faces)
