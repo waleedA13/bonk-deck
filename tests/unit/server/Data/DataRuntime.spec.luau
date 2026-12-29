@@ -2,6 +2,7 @@
 -- DataRuntime (#21): the hooks other server systems call (the match loop #13, combat #4, the warm-up #24). `start`
 -- wires the real ProfileStore, Players and AnalyticsService and is checked by hand in Studio; these specs wire a
 -- DataService on a fake store, an Analytics with fake loggers and a MatchActivity through `use`.
+local HttpService = game:GetService("HttpService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
@@ -58,9 +59,13 @@ end
 
 type Logged = { player: Player, kind: string, a: any, b: any }
 
--- `data`: what every profile loads with (a fresh save when nil).
-local function setup(data: any?)
-	local logged: { Logged } = {}
+-- What the servers of one visit share (#24): the store with the player's save, and the dashboard. `trip`: whether the
+-- player leaves for the Practice Range or back, so not for good.
+type World = { store: any, logged: { Logged }, trip: boolean }
+
+-- `data`: what every profile loads with (a fresh save when nil). `world`: this server is one of several (then no `data`).
+local function setup(data: any?, world: World?)
+	local logged: { Logged } = if world then world.logged else {}
 	local analytics = Analytics.new({
 		logStep = function(player: Player, step: number)
 			table.insert(logged, { player = player, kind = "step", a = step })
@@ -75,11 +80,13 @@ local function setup(data: any?)
 	})
 	local activity = MatchActivity.new()
 	local service = DataService.new({
-		store = {
-			StartSessionAsync = function()
-				return fakeProfile(if data then ProfileSchema.copy(data) else nil)
-			end,
-		},
+		store = if world
+			then world.store
+			else {
+				StartSessionAsync = function()
+					return fakeProfile(if data then ProfileSchema.copy(data) else nil)
+				end,
+			},
 		rules = {
 			MinHumanFinishers = 2,
 			LoserShare = 0.7,
@@ -100,8 +107,11 @@ local function setup(data: any?)
 		activityOf = function(player: Player)
 			return activity:get(player)
 		end,
-		onLoaded = function(player: Player, isNew: boolean)
-			analytics:playerAdded(player, isNew)
+		onLoaded = function(player: Player, isNew: boolean, visit: Analytics.Visit?)
+			analytics:playerAdded(player, isNew, visit)
+		end,
+		visitToCarry = function(player: Player)
+			return if world and world.trip then analytics:carryVisit(player) else nil
 		end,
 	})
 	DataRuntime.use(service, analytics, activity)
@@ -140,6 +150,7 @@ describe("DataRuntime", function()
 			DataRuntime.knockout(player)
 			DataRuntime.streakKnockout(player)
 			DataRuntime.roundFinished({ player })
+			DataRuntime.playerRemoving(player)
 		end).never.toThrow()
 		expect((next(DataRuntime.matchFinished({ matchId = "m1", finishers = { player }, winner = player })))).toBe(nil)
 		expect(DataRuntime.markWarmupSeen(player)).toBe(false)
@@ -501,6 +512,78 @@ describe("DataRuntime packs (#107)", function()
 			end
 		end
 		expect(opened).toBe(1)
+	end)
+end)
+
+-- Three servers one after the other, each with its own DataService and Analytics (#24). The save is all they share, and
+-- it goes through JSON here as it does in a DataStore.
+describe("DataRuntime over a Practice Range trip (#24)", function()
+	afterEach(function()
+		DataRuntime.reset()
+	end)
+
+	local function newWorld(): World
+		local save: string? = nil
+		local sessions = 0
+		return {
+			logged = {},
+			trip = false,
+			store = {
+				StartSessionAsync = function()
+					sessions += 1
+					local profile = fakeProfile(if save then HttpService:JSONDecode(save) else nil)
+					profile.SessionLoadCount = sessions
+					local lastSave: ((reason: string) -> ())? = nil
+					profile.OnLastSave = {
+						Connect = function(_self: any, listener: (reason: string) -> ())
+							lastSave = listener
+							return {}
+						end,
+					}
+					profile.EndSession = function()
+						if lastSave then
+							lastSave("Manual")
+						end
+						save = HttpService:JSONEncode(profile.Data)
+					end
+					return profile
+				end,
+			},
+		}
+	end
+
+	it("counts a new player who goes to the range first like anyone else, their practice shots left out", function()
+		local world = newWorld()
+		local player = fakePlayer(1)
+		setup(nil, world):playerAdded(player) -- the main place
+		world.trip = true
+		DataRuntime.playerRemoving(player)
+
+		setup(nil, world):playerAdded(player) -- the range
+		DataRuntime.setPractice()
+		shoot(player, 5)
+		DataRuntime.playerRemoving(player)
+		DataRuntime.reset()
+
+		setup(nil, world):playerAdded(player) -- back in the main place
+		DataRuntime.playPressed(player)
+		DataRuntime.matchStarted({ player })
+		expect(stepsOf(world.logged, player)).toEqual({ 1, 2, 3 })
+		shoot(player, 3)
+		DataRuntime.roundFinished({ player })
+		DataRuntime.matchFinished({ matchId = "m1", finishers = { player } })
+		DataRuntime.matchStarted({ player })
+		world.trip = false
+		DataRuntime.playerRemoving(player)
+
+		expect(stepsOf(world.logged, player)).toEqual({ 1, 2, 3, 4, 5, 6, 7 })
+		local matches = {}
+		for _, entry in world.logged do
+			if entry.kind == "custom" then
+				table.insert(matches, `{entry.a} {entry.b}`)
+			end
+		end
+		expect(matches).toEqual({ "MatchesPerSession 1" })
 	end)
 end)
 

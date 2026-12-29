@@ -77,6 +77,41 @@ describe("KitchenRules.stepTray", function()
 		expect(step(tray, 0.9 + T.StandSeconds, { at(1, 0, 0) })).never.toBeNil()
 	end)
 
+	it("names the one it throws next: the longest on it, and of two as long the nearest", function()
+		local tray = armed()
+		expect(tray.popsFor).toBeNil()
+		step(tray, 0, { at(1, 3, 0) })
+		expect(tray.popsFor).toBe(1)
+		step(tray, 0.1, { at(1, 3, 0), at(2, 1, 0) }) -- steps on later, but nearer the middle
+		expect(tray.popsFor).toBe(1)
+		expect(tray.popsAt).toBe(T.StandSeconds)
+		step(tray, 0.2, { at(2, 1, 0), at(3, 0, 0) }) -- the first one is off
+		expect(tray.popsFor).toBe(2)
+		expect(tray.popsAt).toBe(0.1 + T.StandSeconds)
+		step(tray, 0.3, { at(1, 3, 0), at(2, 1, 0), at(3, 0, 0) }) -- and back: their stand starts again
+		expect(tray.popsFor).toBe(2)
+		expect((step(tray, 0.1 + T.StandSeconds, { at(1, 3, 0), at(2, 1, 0), at(3, 0, 0) }) :: any).id).toBe(2)
+		expect(tray.popsFor).toBeNil()
+
+		local tied = armed()
+		step(tied, 0, { at(1, 3, 0), at(2, 1, 0) })
+		expect(tied.popsFor).toBe(2)
+		expect((step(tied, T.StandSeconds, { at(1, 3, 0), at(2, 1, 0) }) :: any).id).toBe(2)
+	end)
+
+	it("names nobody once the tray is empty, and the next one when it may not push the first", function()
+		local tray = armed()
+		step(tray, 0, { at(1, 0, 0) })
+		step(tray, 0.1, { at(1, 0, 0), at(2, 1, 0) })
+		local function dodging(): boolean
+			return false
+		end
+		expect(step(tray, T.StandSeconds, { at(1, 0, 0), at(2, 1, 0) }, nil, nil, dodging)).toBeNil()
+		expect(tray.popsFor).toBe(2)
+		step(tray, T.StandSeconds + 0.01, {})
+		expect(tray.popsFor).toBeNil()
+	end)
+
 	it("is off until it is armed, then still gives the whole warning", function()
 		local tray = KitchenRules.newTray(0)
 		expect(step(tray, 1, { at(1, 0, 0) })).toBeNil()

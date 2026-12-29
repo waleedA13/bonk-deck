@@ -30,7 +30,7 @@ export type Tier = {
 
 local Tiers: { [string]: Tier } = {
 	-- Starter pistol (#178): the smallest hit, under the Chicken Blaster in every number.
-	Pop = { name = "Pop", stop = 0.03, marker = 1.15, burst = 0.6, ring = false, shake = 0, sound = "ChickenHit" },
+	Pop = { name = "Pop", stop = 0.03, marker = 1.15, burst = 0.6, ring = false, shake = 0, sound = "PopperHit" },
 	-- Chicken Blaster: strength 0.3 to 0.45, seasoning only.
 	Light = { name = "Light", stop = 0.04, marker = 1.3, burst = 1, ring = false, shake = 0, sound = "ChickenHit" },
 	-- Noodle Sniper: strength 0.8 to 1.
@@ -56,6 +56,20 @@ HitFeel.WEAPON_TIER = table.freeze({
 	ChickenBlaster = "Light",
 	NoodleSniper = "Heavy",
 } :: { [string]: string })
+
+-- The sound your own shot makes.
+HitFeel.FIRE_SOUND = table.freeze({
+	ChickenBlaster = "ChickenFire",
+	NoodleSniper = "NoodleFire",
+	StarterPistol = "PistolFire",
+} :: { [string]: string })
+
+-- The gun a shot came from: the one the caller names, else the `Weapon` attribute the server sets on you, else the
+-- starter pistol (#177).
+function HitFeel.shotWeapon(weaponId: string?, player: Instance?): string
+	local held = player and player:GetAttribute("Weapon")
+	return weaponId or (if typeof(held) == "string" then held else "StarterPistol")
+end
 
 HitFeel.HEADSHOT_STING = "BonkHeadshot" -- SoundManifest name (#181), played over the tier's hit sound
 

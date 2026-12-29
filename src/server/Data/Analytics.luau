@@ -1,15 +1,18 @@
 --!strict
 -- Server-side analytics for the launch gates (#21), all from server state; nothing a client sends is read.
 --   Onboarding funnel (new players only): the steps in FunnelSteps, shown in Creator Hub under Analytics > Funnels.
---   MatchesPerSession custom event: on leave, how many matches the player finished this session (0 is a bounce).
+--   MatchesPerSession custom event: on leave, how many matches the player finished this visit (0 is a bounce).
 --   Brain Cells economy source: each match reward ("MatchReward"), its bonus for knockouts in a row ("StreakBonus",
 --   #314) and each pack whose duplicates past the top card
 --   level turned into Brain Cells ("PackDuplicate", #107), with the new balance.
 --   PackOpened custom event (#107): 1 for each pack the server opened.
 --   FirstKnockout, FirstCardPicked and FirstPackOpened custom events (#331): 1 each, once per new player in their first
---   session. Not funnel steps: FunnelSteps says why.
+--   visit. Not funnel steps: FunnelSteps says why.
+-- A visit is one play of the game, from joining to leaving. A Practice Range trip (#24) is part of it, but the range is a
+-- place of its own, so each way is a new server and a new session of the save. carryVisit hands the counts to the next
+-- server (DataService keeps them in the save on the way) and playerAdded goes on from them.
 -- D1/D7 retention and first-play bounce come from Creator Hub's own retention and engagement dashboards; the
--- funnel shows where in the first session players leave.
+-- funnel shows where in the first visit players leave.
 -- Who calls what: DataRuntime calls playerAdded once a profile loads (new = first session of that profile) and
 -- playerRemoving on leave; the match loop (#13) calls matchStarted, roundFinished and matchFinished through
 -- DataRuntime; combat (#4) calls shotAccepted for a shot the server accepted and knockout for whoever landed one;
@@ -36,12 +39,20 @@ type Kind = "funnel" | "custom" | "economy"
 
 type FirstEvent = "FirstKnockout" | "FirstCardPicked" | "FirstPackOpened"
 
+-- What a visit has counted so far, in plain values for the save. `steps` and `events` stay empty for a returning player.
+export type Visit = {
+	matches: number, -- matches finished
+	steps: { string }, -- funnel steps reached (FunnelSteps ids)
+	events: { string }, -- once-only custom events logged (FirstEvent)
+}
+
 type PlayerState = {
 	isNew: boolean, -- only new players walk the onboarding funnel
 	progress: FunnelSteps.Progress,
 	matchesStarted: number,
 	matchesFinished: number,
 	counted: { [FirstEvent]: boolean }, -- the once-only custom events already logged
+	carried: boolean, -- the visit goes on in another server (carryVisit), so it doesn't end here
 }
 
 local Analytics = {}
@@ -104,23 +115,70 @@ local function countFirst(self: Analytics, player: Player, event: FirstEvent)
 	end)
 end
 
--- A player's profile loaded. `isNew`: this is the profile's first session. A player already added is ignored.
-function Analytics.playerAdded(self: Analytics, player: Player, isNew: boolean)
+-- A player's profile loaded. `isNew`: this is the profile's first session. `visit`: what the last server of this visit
+-- handed on, nil when the visit starts here. A player already added is ignored.
+function Analytics.playerAdded(self: Analytics, player: Player, isNew: boolean, visit: Visit?)
 	if self._states[player] then
 		return
 	end
-	self._states[player] =
-		{ isNew = isNew, progress = FunnelSteps.new(), matchesStarted = 0, matchesFinished = 0, counted = {} }
+	local progress = FunnelSteps.new()
+	local counted: { [FirstEvent]: boolean } = {}
+	if visit then
+		for _, id in visit.steps do
+			FunnelSteps.reach(progress, id :: FunnelSteps.StepId) -- the last server logged what this returns
+		end
+		for _, event in visit.events do
+			counted[event :: FirstEvent] = true
+		end
+	end
+	local matchesStarted = 0
+	if FunnelSteps.hasReached(progress, "SecondMatchStarted") then
+		matchesStarted = 2
+	elseif FunnelSteps.hasReached(progress, "FirstMatchStarted") then
+		matchesStarted = 1
+	end
+	self._states[player] = {
+		isNew = isNew or FunnelSteps.hasReached(progress, "Joined"),
+		progress = progress,
+		matchesStarted = matchesStarted,
+		matchesFinished = if visit then visit.matches else 0,
+		counted = counted,
+		carried = false,
+	}
 	reach(self, player, "Joined")
 end
 
--- Players.PlayerRemoving: logs MatchesPerSession and forgets the player.
+-- What `player`'s visit has counted so far, for the next server to go on from; nil for a player it isn't tracking. Only
+-- for a player on their way to or from the Practice Range: the visit no longer ends here, so playerRemoving logs nothing.
+function Analytics.carryVisit(self: Analytics, player: Player): Visit?
+	local state = self._states[player]
+	if not state then
+		return nil
+	end
+	state.carried = true
+	local steps: { string } = {}
+	for _, step in FunnelSteps.Steps do
+		if FunnelSteps.hasReached(state.progress, step.id) then
+			table.insert(steps, step.id)
+		end
+	end
+	local events: { string } = {}
+	for event in state.counted do
+		table.insert(events, event)
+	end
+	return { matches = state.matchesFinished, steps = steps, events = events }
+end
+
+-- Players.PlayerRemoving: forgets the player, and logs MatchesPerSession unless the visit goes on in another server.
 function Analytics.playerRemoving(self: Analytics, player: Player)
 	local state = self._states[player]
 	if not state then
 		return
 	end
 	self._states[player] = nil
+	if state.carried then
+		return
+	end
 	safely(self, "custom", function()
 		self._deps.logCustom(player, "MatchesPerSession", state.matchesFinished)
 	end)

@@ -8,11 +8,10 @@
 --   `ReadyAt`         -> the gnome's `Plate` pulses while it works and is dark while it cools
 -- Pink hurts, blue pushes. The floor's colour lies under whoever stands on it. The Ink rims (the sprinkler's with a blue
 -- band) and the white lines that show the time draw over everything, like the food launcher's (#157). Solid shapes have
--- an ink edge.
+-- an ink edge. HazardFx draws them and plays the acts; what each piece looks like is here.
 -- Optional children the art model may have (HANDOFF §6): `Mat` on a trampoline (moves only if its CanCollide is off),
 -- `Body` on the gnome (turns to its target).
--- Idle costs next to nothing: shapes and lumps are made once per piece, and the one Heartbeat connection lives only while
--- a piece acts. A ready plate's pulse is one tween.
+-- Idle costs next to nothing: a ready plate's pulse is one tween.
 -- Specs: tests/unit/client/vfx/BackyardFx.spec.luau, BackyardFxModel.spec.luau
 
 local CollectionService = game:GetService("CollectionService")
@@ -21,15 +20,18 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
-local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Types = require(ReplicatedStorage.Shared.Types)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
-local Sfx = require(script.Parent.Parent.sfx.Sfx)
 local BackyardFxModel = require(script.Parent.BackyardFxModel)
-local VfxBudget = require(script.Parent.VfxBudget)
+local HazardFx = require(script.Parent.HazardFx)
+local HazardFxModel = require(script.Parent.HazardFxModel)
+
+local bar, clearFloor, flat, lump, tint, wall =
+	HazardFx.bar, HazardFx.clearFloor, HazardFx.flat, HazardFx.lump, HazardFx.tint, HazardFx.wall
+local distanceTo, find, sound, touch = HazardFx.distanceTo, HazardFx.find, HazardFx.sound, HazardFx.touch
 
 local BackyardFx = {}
 
@@ -37,316 +39,32 @@ local WHITE = Color3.new(1, 1, 1)
 local INK = UiStyle.Colors.Ink
 local UP = Vector3.yAxis
 local SIDES: { [string]: number } = table.freeze({ Left = -1, Right = 1 }) -- of the wedge
-local FLOOR_STUDS = 0.2 -- over the floor: a map's flat marks (paving, stones) are up to 0.16 high (HANDOFF §6)
-local LAYER_STUDS = 0.02 -- one flat shape over the next: closer together, they flicker
 
 BackyardFx.FOLDER_NAME = "BackyardFx"
 BackyardFx.HURT = UiStyle.World.BerryMilk
 BackyardFx.PUSH = UiStyle.World.SkyTable
-BackyardFx.ON_TOP = true -- rims, band and lines: a bench or a bush must not hide a warning
-BackyardFx.RIM = 0.4 -- studs, inside the server's edge
 BackyardFx.BAND = 0.7 -- blue inside the sprinkler's rim, over everything: a bench or a bush hides the fill's own edge
-BackyardFx.LINE = 0.3
 BackyardFx.SEAM = 0.2 -- degrees one slice of the wedge lies over the next: edge to edge, a bright line shows between them
 BackyardFx.POP_STUDS = 3.2 -- the gnome's bubble as it bursts
 BackyardFx.TURN_SECONDS = 0.3 -- the gnome's Body, to its target and back
 BackyardFx.GNOME_SECONDS = 1.2 -- after the spray, until the Body is back
-BackyardFx.LATE_SECONDS = 0.4 -- an act handled later than this gets no burst
-BackyardFx.PULSE_SECONDS = 0.6
+BackyardFx.LATE_SECONDS = HazardFx.LATE_SECONDS
 BackyardFx.NOZZLE = Vector3.new(0, 2.2, -1.6) -- from the gnome's base, -Z towards the target
 
-type Rig = { anchor: Part, shapes: { [string]: HandleAdornment }, lumps: { [string]: Part } }
-type Act = {
-	id: string,
-	at: number, -- when the server acts
-	ends: number,
-	acted: boolean,
-	committed: boolean, -- happens even if the round ends first
-	warning: string?, -- the sound that plays until it acts. Cut by name: the map has one sprinkler and one gnome
-	draw: (now: number) -> (),
-	burst: () -> (),
-	finish: () -> (), -- puts the art model's own parts back
-}
-
-local folder: Folder? = nil
-local rigs: { [string]: Rig } = {}
-local acts: { [string]: Act } = {}
 local plates: { [Instance]: { refresh: () -> (), undo: () -> () } } = {}
-local stepping: RBXScriptConnection? = nil
 local connections: { RBXScriptConnection } = {}
-
-local function root(): Folder
-	local current = folder
-	if current and current.Parent then
-		return current
-	end
-	local created = Instance.new("Folder")
-	created.Name = BackyardFx.FOLDER_NAME
-	created.Parent = Workspace
-	folder = created
-	return created
-end
-
-local function touch(): boolean
-	return UserInputService.PreferredInput == Enum.PreferredInput.Touch
-end
 
 -- Reduced Motion. A field, so the spec can switch it on.
 function BackyardFx.still(): boolean
 	return GuiService.ReducedMotionEnabled
 end
 
-local function distanceTo(position: Vector3): number
-	local camera = Workspace.CurrentCamera
-	return if camera then (camera.CFrame.Position - position).Magnitude else 0
-end
-
--- Shapes ------------------------------------------------------------------------------------------------------------
-
-local function rigOf(id: string, cframe: CFrame): Rig
-	local rig = rigs[id]
-	if rig == nil then
-		local anchor = Instance.new("Part")
-		anchor.Name = id
-		anchor.Anchored = true
-		anchor.CanCollide, anchor.CanQuery, anchor.CanTouch, anchor.CastShadow = false, false, false, false
-		anchor.Transparency = 1
-		anchor.Size = Vector3.one * 0.2
-		anchor.Parent = root()
-		rig = { anchor = anchor, shapes = {}, lumps = {} }
-		rigs[id] = rig
-	end
-	rig.anchor.CFrame = cframe
-	return rig
-end
-
--- Every other lump and hoop is nearly white.
-local function tint(i: number, color: Color3): Color3
-	return if i % 2 == 0 then color:Lerp(WHITE, 0.7) else color
-end
-
--- Shape `name` of a rig, made once. `onTop` draws it through everything, so only narrow shapes are: a filled one would
--- hide the player behind it.
-local function adorn(rig: Rig, class: string, name: string, layer: number, color: Color3, onTop: boolean): any
-	local shape = rig.shapes[name] :: any
-	if not shape then
-		shape = Instance.new(class)
-		shape.Name = name
-		shape.Adornee = rig.anchor
-		shape.ZIndex = layer
-		shape.AlwaysOnTop = onTop and BackyardFx.ON_TOP
-		shape.Parent = rig.anchor
-		rig.shapes[name] = shape
-	end
-	shape.Color3 = color
-	shape.Visible = true
-	return shape
-end
-
--- How tall a flat shape of `layer` is, and its middle. Each stands on the floor, so the ink's side hides the paint under it.
-local function slab(layer: number): (number, number)
-	return (layer + 1) * LAYER_STUDS, FLOOR_STUDS + layer * LAYER_STUDS / 2
-end
-
--- A flat disc, ring or sector on the rig's floor, `inner` to `outer` studs out: a solid line `onTop`, or floor colour.
--- `from` and `to` are degrees to the right of the rig's front.
-local function flat(
-	rig: Rig,
-	name: string,
-	layer: number,
-	color: Color3,
-	onTop: boolean,
-	outer: number,
-	inner: number,
-	from: number?,
-	to: number?
-)
-	local s = adorn(rig, "CylinderHandleAdornment", name, layer, color, onTop)
-	local tall, middle = slab(layer)
-	s.Height = tall
-	s.Radius = math.max(outer, 0.05)
-	s.InnerRadius = math.clamp(inner, 0, s.Radius)
-	s.Angle = if from and to then to - from else 360
-	s.CFrame = CFrame.new(0, middle, 0)
-		* CFrame.Angles(0, if to then -math.rad(to) else 0, 0)
-		* CFrame.Angles(-math.pi / 2, 0, 0)
-		* CFrame.Angles(0, 0, math.pi / 2)
-end
-
--- A straight line on the floor, `near` to `far` studs out, `degrees` to the right of the rig's front.
-local function bar(
-	rig: Rig,
-	name: string,
-	layer: number,
-	color: Color3,
-	width: number,
-	degrees: number,
-	near: number,
-	far: number,
-	aside: number -- studs to the right
-)
-	local s = adorn(rig, "BoxHandleAdornment", name, layer, color, true)
-	local tall, middle = slab(layer)
-	s.Size = Vector3.new(width, tall, math.max(far - near, 0.05))
-	s.CFrame = CFrame.Angles(0, -math.rad(degrees), 0) * CFrame.new(aside, middle, -(near + far) / 2)
-end
-
--- A standing ring whose foot is `up` studs over the floor: a flat-coloured wall between an ink foot and a `cap`. It ends
--- inside them: two faces at one height flicker.
-local function wall(
-	rig: Rig,
-	name: string,
-	up: number,
-	radius: number,
-	width: number,
-	height: number,
-	color: Color3,
-	cap: Color3
-)
-	if height < 0.05 then
-		return
-	end
-	local edge = math.min(0.16 + 0.1 * width, height / 2)
-	local function part(partName: string, partColor: Color3, from: number, tall: number, lip: number)
-		local s = adorn(rig, "CylinderHandleAdornment", partName, 0, partColor, false)
-		s.Height = tall
-		s.Radius = radius + lip
-		s.InnerRadius = math.max(radius - width - lip, 0)
-		s.CFrame = CFrame.new(0, up + from + tall / 2, 0) * CFrame.Angles(math.pi / 2, 0, 0)
-	end
-	part(name, color, edge / 2, height - edge, 0)
-	part(`{name}Cap`, cap, height - edge, edge, edge / 2)
-	part(`{name}Foot`, INK, 0, edge, edge / 2)
-end
-
-local function clearFloor(rig: Rig)
-	for _, s in rig.shapes do
-		s.Visible = false
-	end
-end
-
-local function hide(id: string)
-	local rig = rigs[id]
-	if rig then
-		clearFloor(rig)
-		for _, part in rig.lumps do
-			part.Transparency = 1
-		end
-	end
-end
-
-local function egg(rig: Rig, name: string, color: Color3, cframe: CFrame, size: Vector3)
-	local part = rig.lumps[name]
-	if not part then
-		local created = Instance.new("Part") -- a block with a sphere mesh: a Ball part can't be stretched
-		created.Name = name
-		created.Material = Enum.Material.SmoothPlastic
-		created.Anchored = true
-		created.CanCollide, created.CanQuery, created.CanTouch, created.CastShadow = false, false, false, false
-		local mesh = Instance.new("SpecialMesh")
-		mesh.MeshType = Enum.MeshType.Sphere
-		mesh.Parent = created
-		created.Parent = rig.anchor
-		rig.lumps[name] = created
-		part = created
-	end
-	if math.min(size.X, size.Y, size.Z) < 0.05 then
-		part.Transparency = 1
-		return
-	end
-	part.Transparency = 0
-	part.Color, part.Size, part.CFrame = color, size, cframe
-end
-
--- Solid lump `i` of a rig (cloud, water, foam) with its ink edge, the dark egg behind it. A size near 0 hides both.
-local function lump(rig: Rig, i: number, color: Color3, cframe: CFrame, size: Vector3)
-	local camera = Workspace.CurrentCamera
-	local eye = if camera then camera.CFrame.Position else cframe.Position
-	egg(rig, `Lump{i}`, color, cframe, size)
-	egg(rig, `Edge{i}`, INK, BackyardFxModel.outline(cframe, size, eye))
-end
-
--- Bursts ------------------------------------------------------------------------------------------------------------
-
--- Whether a burst at `position` is drawn. Reduced Motion keeps the flash and drops everything that flies.
-local function flies(position: Vector3, important: boolean): boolean
-	if BackyardFx.still() then
-		return false
-	end
-	return (VfxBudget.decide(distanceTo(position), important, VfxBudget.quality(touch())))
-end
-
-local function sound(name: string, position: Vector3)
-	local volume = BackyardFxModel.loudness(distanceTo(position))
-	if volume > 0 then
-		Sfx.play(name, volume)
-	end
-end
-
--- Acts --------------------------------------------------------------------------------------------------------------
-
-local function silence(act: Act)
-	if act.warning then
-		Sfx.cut(act.warning)
-	end
-end
-
-local function drop(act: Act)
-	act.finish()
-	hide(act.id)
-	if acts[act.id] == act then
-		acts[act.id] = nil
-	end
-end
-
+local set = HazardFx.new(BackyardFx.FOLDER_NAME, function()
+	return BackyardFx.still()
+end)
 -- Draws every piece at server time `now`. Public for the spec.
-function BackyardFx.step(now: number)
-	for _, act in acts do
-		if not act.acted and now >= act.at then
-			act.acted = true
-			silence(act) -- it began as late as its event came, so it can still be playing
-			if now - act.at <= BackyardFx.LATE_SECONDS then
-				act.burst()
-			end
-		end
-		if now >= act.ends then
-			drop(act)
-		else
-			act.draw(now)
-		end
-	end
-	if next(acts) == nil and stepping then
-		stepping:Disconnect()
-		stepping = nil
-	end
-end
-
-local function begin(act: Act, now: number)
-	local before = acts[act.id]
-	if before then
-		if before.committed and not before.acted and now - before.at <= BackyardFx.LATE_SECONDS then
-			before.burst() -- a second player on the mat: the first still flies, so their boing comes a moment early
-		end
-		before.finish()
-		hide(act.id) -- a client that froze in the splash still has its water in the air
-	end
-	acts[act.id] = act
-	act.draw(now)
-	if stepping == nil and RunService:IsClient() then
-		stepping = RunService.Heartbeat:Connect(function()
-			BackyardFx.step(Workspace:GetServerTimeNow())
-		end)
-	end
-end
-
-local function find(kind: string, id: string): Instance?
-	for _, instance in CollectionService:GetTagged("Interactive") do
-		if instance.Name == id and instance:GetAttribute("Kind") == kind and instance:IsDescendantOf(Workspace) then
-			return instance
-		end
-	end
-	return nil
-end
+BackyardFx.step = set.step
+BackyardFx.onRoundState = set.onRoundState
 
 -- The middle of a piece's highest point, as the server measures it (BackyardService).
 local function topOf(instance: Instance): Vector3?
@@ -372,7 +90,7 @@ function BackyardFx.onTrampoline(payload: Types.TrampolineBouncedPayload, now: n
 	local mat = instance and instance:FindFirstChild("Mat")
 	local moving = if mat and mat:IsA("BasePart") and not mat.CanCollide then mat else nil
 	local height = if moving then moving.Position.Y else 0
-	local before = acts[payload.pieceId]
+	local before = set.acts[payload.pieceId]
 	if before then
 		before.finish() -- the mat back at rest before it is measured
 	end
@@ -382,17 +100,17 @@ function BackyardFx.onTrampoline(payload: Types.TrampolineBouncedPayload, now: n
 	end
 	local id, from, at = payload.pieceId, payload.steppedAt, payload.launchesAt
 	local rest = if moving then moving.CFrame else CFrame.identity
-	local rig = rigOf(id, CFrame.new(top))
+	local rig = set.rigOf(id, CFrame.new(top))
 	local radius = Config.Trampoline.PadRadius
 	local calm = if BackyardFx.still() then 0.25 else 1
 	-- An earlier player's dip or swing has left the mat somewhere else than this one has it by now: go over in 0.1 s.
 	local apart = if moving then height - rest.Y - BackyardFxModel.matOffset(from, at, now) * calm else 0
 	local mine = RunService:IsClient() and payload.combatantId == Players.LocalPlayer.UserId
-	local rises = flies(top, mine)
-	local hoops = if rises then BackyardFxModel.HOOPS else 0
+	local rises = set.flies(top, mine)
+	local hoops = if rises then HazardFxModel.HOOPS else 0
 	local clouds = if rises then BackyardFxModel.counts(touch()).Puff else 0
 	local thrown = if before then before.at else -math.huge -- the throw before this one may still be drawn
-	begin({
+	set.begin({
 		id = id,
 		at = at,
 		ends = at + BackyardFxModel.SPRING_SECONDS,
@@ -400,29 +118,29 @@ function BackyardFx.onTrampoline(payload: Types.TrampolineBouncedPayload, now: n
 		committed = true, -- the server throws a dip that has begun, whatever the round does
 		draw = function(t)
 			if moving then
-				local kept = apart * (1 - BackyardFxModel.progress(now, now + 0.1, t)) ^ 2
+				local kept = apart * (1 - HazardFxModel.progress(now, now + 0.1, t)) ^ 2
 				moving.CFrame = rest + UP * (BackyardFxModel.matOffset(from, at, t) * calm + kept)
 			end
 			clearFloor(rig)
 			if t < at then
-				local left = radius * (1 - BackyardFxModel.progress(from, at, t))
-				flat(rig, "Line", 2, WHITE, true, left, left - BackyardFx.LINE)
+				local left = radius * (1 - HazardFxModel.progress(from, at, t))
+				flat(rig, "Line", 2, WHITE, true, left, left - HazardFx.LINE)
 			end
 			local since = t - (if t < at then thrown else at)
-			local flash = since >= 0 and since < BackyardFxModel.FLASH_SECONDS
+			local flash = since >= 0 and since < HazardFxModel.FLASH_SECONDS
 			if flash then
 				flat(rig, "Flash", 0, WHITE, false, radius, 0)
 			end
 			if flash or t < at then
-				flat(rig, "Rim", 1, INK, true, radius, radius - BackyardFx.RIM)
+				flat(rig, "Rim", 1, INK, true, radius, radius - HazardFx.RIM)
 			end
 			for i = 1, hoops do
-				local up, share, tall = BackyardFxModel.hoop(i, Config.Trampoline.Rise, since)
+				local up, share, tall = HazardFxModel.hoop(i, Config.Trampoline.Rise, since)
 				local color = if flash then WHITE else tint(i, BackyardFx.PUSH)
 				wall(rig, `Hoop{i}`, up, radius * share, 0.2, tall, color, INK)
 			end
 			for i = 1, clouds do
-				local offset, size = BackyardFxModel.puff(i, clouds, radius, since)
+				local offset, size = HazardFxModel.puff(i, clouds, radius, since)
 				local color = if i % 2 == 0 then WHITE else BackyardFx.PUSH:Lerp(WHITE, 0.5)
 				lump(rig, i, color, CFrame.new(top + offset), Vector3.new(1.15, 0.85, 1.15) * size)
 			end
@@ -441,12 +159,12 @@ end
 function BackyardFx.onSprinkler(payload: Types.SprinklerBurstPayload, now: number)
 	local centre, radius, at = payload.centre, payload.radius, payload.burstsAt
 	local from = at - Config.Sprinkler.WarnSeconds
-	local rig = rigOf(payload.pieceId, CFrame.new(centre))
+	local rig = set.rigOf(payload.pieceId, CFrame.new(centre))
 	local drops = 0 -- solid lumps in the air, from the burst on
 	local function near(): boolean
 		return distanceTo(centre) <= Config.Sprinkler.EffectRange
 	end
-	begin({
+	set.begin({
 		id = payload.pieceId,
 		at = at,
 		ends = at + BackyardFxModel.SPLASH_SECONDS,
@@ -455,17 +173,17 @@ function BackyardFx.onSprinkler(payload: Types.SprinklerBurstPayload, now: numbe
 		warning = "SprinklerHiss",
 		draw = function(t)
 			if not near() then
-				hide(payload.pieceId)
+				set.hide(payload.pieceId)
 				return
 			end
 			clearFloor(rig)
 			local since = t - at
 			local wiped = radius * BackyardFxModel.sweep(since)
 			if wiped < radius then
-				local reach = radius * BackyardFxModel.progress(from, at, t)
-				local flash = since >= 0 and since < BackyardFxModel.FLASH_SECONDS
+				local reach = radius * HazardFxModel.progress(from, at, t)
+				local flash = since >= 0 and since < HazardFxModel.FLASH_SECONDS
 				local color = if flash then WHITE else BackyardFx.PUSH
-				local inside = radius - BackyardFx.RIM
+				local inside = radius - HazardFx.RIM
 				flat(rig, "Base", 0, BackyardFx.PUSH:Lerp(WHITE, 0.6), false, radius, wiped)
 				flat(rig, "Fill", 1, color, false, reach, wiped)
 				if wiped < inside then
@@ -473,16 +191,16 @@ function BackyardFx.onSprinkler(payload: Types.SprinklerBurstPayload, now: numbe
 				end
 				flat(rig, "Rim", 3, INK, true, radius, math.max(inside, wiped))
 				if since < 0 then
-					flat(rig, "Line", 4, WHITE, true, reach, reach - BackyardFx.LINE)
+					flat(rig, "Line", 4, WHITE, true, reach, reach - HazardFx.LINE)
 				end
 			end
 			if drops > 0 then
 				wall(rig, "Wave", 0, math.max(wiped, 1.2), 0.8, BackyardFxModel.wave(since), BackyardFx.PUSH, WHITE)
 			end
 			for i = 1, drops do
-				local k = BackyardFxModel.progress(at, at + BackyardFxModel.SPLASH_SECONDS, t)
-				local offset, size = BackyardFxModel.drop(i, drops, radius, k)
-				local ahead = BackyardFxModel.drop(i, drops, radius, k + 0.02) - offset
+				local k = HazardFxModel.progress(at, at + BackyardFxModel.SPLASH_SECONDS, t)
+				local offset, size = HazardFxModel.drop(i, drops, radius, k)
+				local ahead = HazardFxModel.drop(i, drops, radius, k + 0.02) - offset
 				-- Stretched along its flight. One that has landed (size 0) flies nowhere.
 				local heading = if ahead.Magnitude > 0.001 then ahead.Unit else UP
 				local side = if math.abs(heading.Y) > 0.99 then Vector3.xAxis else UP
@@ -495,7 +213,7 @@ function BackyardFx.onSprinkler(payload: Types.SprinklerBurstPayload, now: numbe
 				return
 			end
 			sound("SprinklerBurst", centre)
-			if flies(centre, false) then
+			if set.flies(centre, false) then
 				drops = BackyardFxModel.counts(touch()).Drops
 			end
 		end,
@@ -508,21 +226,7 @@ end
 
 -- How far the spray gets at `degrees` right of `aim`: the server's own check (level, at SightHeight, past bodies).
 local function reachOf(aim: CFrame, range: number): (number) -> number
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.RespectCanCollide = true
-	params.IgnoreWater = true
-	local ignore: { Instance } = { root() }
-	for _, player in Players:GetPlayers() do
-		if player.Character then
-			table.insert(ignore, player.Character)
-		end
-	end
-	local bots = Workspace:FindFirstChild("Bots")
-	if bots then
-		table.insert(ignore, bots)
-	end
-	params.FilterDescendantsInstances = ignore
+	local params = set.solidOnly()
 	local from = aim.Position + UP * Config.GnomeTurret.SightHeight
 	return function(degrees)
 		local direction = (aim * CFrame.Angles(0, -math.rad(degrees), 0)).LookVector
@@ -554,20 +258,20 @@ local function turner(instance: Instance?, direction: Vector3): ((number) -> (),
 end
 
 function BackyardFx.onGnome(payload: Types.GnomeFiredPayload, now: number)
-	local before = acts[payload.pieceId]
+	local before = set.acts[payload.pieceId]
 	if before then
 		before.finish()
 	end
 	local origin, from, at = payload.origin, payload.steppedAt, payload.spraysAt
 	local aim = CFrame.lookAlong(origin, payload.direction)
-	local rig = rigOf(payload.pieceId, aim)
+	local rig = set.rigOf(payload.pieceId, aim)
 	local slices = BackyardFxModel.slices(payload.range, payload.degrees, reachOf(aim, payload.range))
 	local turn, undo = turner(find("GnomeTurret", payload.pieceId), payload.direction)
 	local ends = at + BackyardFx.GNOME_SECONDS
 	local half = payload.degrees / 2
 	local nozzle = aim * CFrame.new(BackyardFx.NOZZLE)
 	local foam: { { side: number, length: number, free: number } } = {} -- solid lumps, from the spray on
-	begin({
+	set.begin({
 		id = payload.pieceId,
 		at = at,
 		ends = ends,
@@ -575,12 +279,12 @@ function BackyardFx.onGnome(payload: Types.GnomeFiredPayload, now: number)
 		committed = false,
 		warning = "GnomeLock",
 		draw = function(t)
-			local out = BackyardFxModel.progress(from, from + BackyardFx.TURN_SECONDS, t)
-			local back = BackyardFxModel.progress(ends - BackyardFx.TURN_SECONDS, ends, t)
+			local out = HazardFxModel.progress(from, from + BackyardFx.TURN_SECONDS, t)
+			local back = HazardFxModel.progress(ends - BackyardFx.TURN_SECONDS, ends, t)
 			turn(math.min(out, 1 - back))
-			local progress = BackyardFxModel.progress(from, at, t)
+			local progress = HazardFxModel.progress(from, at, t)
 			local since = t - at
-			local flash = since >= 0 and since < BackyardFxModel.FLASH_SECONDS
+			local flash = since >= 0 and since < HazardFxModel.FLASH_SECONDS
 			local color = if flash then WHITE else BackyardFx.HURT
 			local bubble = if since < 0
 				then BackyardFxModel.bubble(progress)
@@ -601,7 +305,7 @@ function BackyardFx.onGnome(payload: Types.GnomeFiredPayload, now: number)
 				return
 			end
 			local open = half * progress
-			local warns = since < BackyardFxModel.FLASH_SECONDS -- after its flash only the pale sheet stays, as foam
+			local warns = since < HazardFxModel.FLASH_SECONDS -- after its flash only the pale sheet stays, as foam
 			for i, slice in slices do
 				local length = slice.length
 				local pale = BackyardFx.HURT:Lerp(WHITE, 0.6)
@@ -611,21 +315,21 @@ function BackyardFx.onGnome(payload: Types.GnomeFiredPayload, now: number)
 				if warns and left < right then
 					flat(rig, `Fill{i}`, 1, color, false, length, 0, left, right)
 				end
-				flat(rig, `Rim{i}`, 2, INK, true, length, length - BackyardFx.RIM, slice.from, to)
+				flat(rig, `Rim{i}`, 2, INK, true, length, length - HazardFx.RIM, slice.from, to)
 			end
 			for name, side in SIDES do
 				local length = BackyardFxModel.sliceAt(slices, side * half).length
-				local aside = -side * BackyardFx.RIM / 2 -- inside the server's edge
-				bar(rig, name, 2, INK, BackyardFx.RIM, side * half, length * wiped, length, aside)
+				local aside = -side * HazardFx.RIM / 2 -- inside the server's edge
+				bar(rig, name, 2, INK, true, HazardFx.RIM, side * half, length * wiped, length, aside)
 				if since < 0 then
 					local reach = BackyardFxModel.sliceAt(slices, side * open).length
-					bar(rig, `Line{name}`, 3, WHITE, BackyardFx.LINE, side * open, 0, reach, 0)
+					bar(rig, `Line{name}`, 3, WHITE, true, HazardFx.LINE, side * open, 0, reach, 0)
 				end
 			end
 		end,
 		burst = function()
 			sound("GnomeSpray", origin)
-			if flies(origin, false) then
+			if set.flies(origin, false) then
 				local n = BackyardFxModel.counts(touch()).Foam
 				for i = 1, n do
 					local side, length, free = BackyardFxModel.lane(i, n, slices)
@@ -637,20 +341,6 @@ function BackyardFx.onGnome(payload: Types.GnomeFiredPayload, now: number)
 	}, now)
 	if now < at then
 		sound("GnomeLock", origin)
-	end
-end
-
--- The round is over: the server drops a warning that hasn't acted yet, so show no act. One that was due by `now` stays:
--- it is on screen already, and it may be what ended the round.
-function BackyardFx.onRoundState(payload: { phase: string }, now: number)
-	if payload.phase == "Round" then
-		return
-	end
-	for _, act in table.clone(acts) do
-		if not act.committed and now < act.at then
-			drop(act)
-			silence(act)
-		end
 	end
 end
 
@@ -692,7 +382,7 @@ function BackyardFx.attachPlate(instance: Instance)
 			local calm = if BackyardFx.still() then 0.25 else 1
 			-- Between its own colour and a deeper one: anything paler is white in the garden's sun.
 			local info =
-				TweenInfo.new(BackyardFx.PULSE_SECONDS, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
+				TweenInfo.new(HazardFx.PULSE_SECONDS, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
 			local pulse = TweenService:Create(target, info, { Color = color:Lerp(INK, 0.3 * calm) })
 			tween = pulse
 			pulse:Play()
@@ -775,21 +465,10 @@ function BackyardFx.stop()
 		connection:Disconnect()
 	end
 	table.clear(connections)
-	if stepping then
-		stepping:Disconnect()
-		stepping = nil
-	end
-	for _, act in table.clone(acts) do
-		drop(act)
-	end
 	for instance in table.clone(plates) do
 		detachPlate(instance)
 	end
-	table.clear(rigs)
-	if folder then
-		folder:Destroy()
-		folder = nil
-	end
+	set.stop()
 end
 
 return BackyardFx
