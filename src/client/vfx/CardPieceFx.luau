@@ -447,7 +447,11 @@ local function drawMoments(now: number, camera: Camera, calm: boolean, phone: bo
 			continue
 		end
 		local state = { own = moment.own, calm = calm, phone = phone, aspect = aspect }
-		local pieces = if moment.root.Parent then CardMomentLook.pieces(moment.cardId, t, state) else nil
+		local body = moment.root.Parent
+		local humanoid = body and body:FindFirstChildOfClass("Humanoid")
+		-- Knocked out while the card was in the air
+		local out = humanoid ~= nil and humanoid.Health <= 0 and CardMomentLook.ON_TARGET[moment.cardId]
+		local pieces = if body and not out then CardMomentLook.pieces(moment.cardId, t, state) else nil
 		if pieces == nil then
 			table.remove(moments, i)
 			continue
@@ -462,7 +466,7 @@ local function drawMoments(now: number, camera: Camera, calm: boolean, phone: bo
 			-- shortcut: one Highlight, so of two bodies hit in the same tenth of a second one takes the colour; only the
 			-- Leader is ever cursed, so that needs a change of Leader in between
 			if much > there and not moment.own and faded < 1 then
-				struck, color, there = moment.root.Parent, hex, much
+				struck, color, there = body, hex, much
 			end
 		end
 	end
@@ -634,12 +638,13 @@ function CardPieceFx.worked(id: number, cardId: string, now: number?)
 	end
 end
 
--- Takes every look off player `id` (they left), or off everyone (the match is over).
+-- Takes every look off player `id` (they left), or off everyone (the match is over), with what was about to land.
 function CardPieceFx.clearWorn(id: number?)
 	if id then
 		worn[id] = nil
 	else
 		table.clear(worn)
+		table.clear(moments)
 	end
 end
 
