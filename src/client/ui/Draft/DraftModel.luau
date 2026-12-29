@@ -397,7 +397,7 @@ function DraftModel.face(name: string, size: Vector2, fit: Fit?): Face
 	}
 end
 
-local HAND_NAME = 0.94 -- a hand card's name, a share of its width
+local HAND_NAME = 0.97 -- a hand card's name, a share of its width
 local HAND_BANNER = 0.17 -- least, so a short name is drawn bigger
 local HAND_PICTURE = 0.42 -- most, so a short effect is drawn bigger
 local LONGER = 1 / 3 -- how much longer another language's words are
@@ -422,7 +422,7 @@ function DraftModel.handFace(name: string, effect: string, size: Vector2): Face
 		artTop = 0.02,
 		artWidth = 0.9,
 		artHeight = math.max(split, 0), -- tucks as far under the banner as it starts under the rim
-		bannerWidth = 1,
+		bannerWidth = 1.06, -- sticks out as on the PC card
 		bannerMiddle = split + banner / 2,
 		bannerHeight = banner,
 		name = Vector2.new(HAND_NAME, banner),

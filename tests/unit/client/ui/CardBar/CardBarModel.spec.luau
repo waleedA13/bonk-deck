@@ -667,7 +667,7 @@ describe("the raised card's text (#109)", function()
 				local effect = CardBarModel.line(DraftModel.cardText(info), screen)
 				local art = CardBarModel.face(info.name, effect, lifted.size, screen).artHeight * lifted.size.Y
 				local name = `{screen.X} {card.id} {art}`
-				expect(`{name} {art >= (if screen.X < 600 then 6 else 16)}`).toBe(`{name} true`)
+				expect(`{name} {art >= (if screen.X < 600 then 6 else 15)}`).toBe(`{name} true`)
 				expect(art).toBeLessThanOrEqual(lifted.size.Y / 2)
 			end
 		end

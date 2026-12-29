@@ -158,7 +158,7 @@ end
 
 CardBarModel.VALUE_CHAR = 9 -- px one character of a value needs at the smallest text size (UiStyle.MinText)
 CardBarModel.NUMBER_CHAR = 7.6 -- the same for a bare number: Studio fitted "100" and "-50" in 23 px
-CardBarModel.VALUE_PAD = 3 -- px kept free on a strip beside its value
+CardBarModel.VALUE_PAD = 2 -- px kept free on a strip beside its value
 CardBarModel.MIN_STRIP = 4 * CardBarModel.VALUE_CHAR + CardBarModel.VALUE_PAD -- px, room for "+15%"
 
 -- What a card behind the selected one shows on the `strip` px of it that peek out: its value, or with less room
@@ -234,7 +234,7 @@ function CardBarModel.layout(
 		big = big:Max(CardBarModel.PHONE_CARD)
 		-- on the smallest phone it is lower, to end above the weapon slots
 		local slots = screen.Y - (HudModel.Sizes.Margin + WeaponBarModel.TOUCH_TAPS) * s
-		big = Vector2.new(big.X, math.max(size.Y, math.min(big.Y, slots - CardBarModel.PHONE_GAP - pill)))
+		big = Vector2.new(big.X, math.max(size.Y, math.min(big.Y, math.floor(slots - CardBarModel.PHONE_GAP - pill))))
 	end
 	local bottom = if phone then HudModel.playedBottom(screen) + CardBarModel.PHONE_GAP + big.Y else screen.Y
 	local left = 0
