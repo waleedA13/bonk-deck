@@ -5,7 +5,7 @@
 
 local CurseArt = {}
 
-CurseArt.SHEET = "" -- set once the sheet is uploaded
+CurseArt.SHEET = "rbxassetid://104168319814926" -- BonkDeck_CurseMarks (third_party/LICENSES.md)
 CurseArt.SHEET_SIZE = Vector2.new(512, 256)
 CurseArt.CELL = 128
 

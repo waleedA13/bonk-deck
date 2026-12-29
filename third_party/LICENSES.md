@@ -190,6 +190,14 @@ The streaks' four pieces (#315), drawn by a script of our own in the same look. 
 | 85739958000209 | 128098120587909 | BonkDeck_Knockout_Speed | speed lines behind three in a row |
 | 76339092956771 | 71844336954264 | BonkDeck_Knockout_Five | the kill feed's burst from five in a row |
 
+## Marks of a thrown Curse (#109, original, not from the pack)
+
+Our own art for `src/client/ui/CurseArt.luau`, drawn by a script of our own (`tools/art/hud/curse_marks.py`). References were study only (HANDOFF rule 8). Uploaded on 2026-12-28, private, owned by the group 237084865.
+
+| Decal id | Image id | Image | Use |
+|---|---|---|---|
+| 109015527261977 | 104168319814926 | BonkDeck_CurseMarks | the marks beside the crosshair, the return arrow, and the skulls over heads |
+
 ## Practice Range room pictures (#24, original, not from the pack)
 
 Drawn for this game with our own script (`tools/art/range/room_maps.py`: noise and the room's measurements), not from the pack or any other source. Uploaded 2026-12-28 as private Image assets, 512 px or less, owned by the group 237084865. Used in the Practice Range place.
