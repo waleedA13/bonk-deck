@@ -5,6 +5,7 @@ local SoundService = game:GetService("SoundService")
 local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local SoundManifest = require(StarterPlayer.StarterPlayerScripts.Client.sfx.SoundManifest)
 local MenuSounds = require(StarterPlayer.StarterPlayerScripts.Client.ui.MainMenu.MenuSounds)
 
 local describe = JestGlobals.describe
@@ -19,7 +20,7 @@ describe("MenuSounds theme", function()
 	local fader: AudioFader
 
 	beforeEach(function()
-		MenuSounds.THEME.id = MenuSounds.CUES.Press.id -- any sound does: the spec never listens
+		MenuSounds.THEME.id = SoundManifest.Sounds.MenuPress.ids[1] -- any sound does: the spec never listens
 		MenuSounds.start()
 		theme = (SoundService :: any).MenuSounds.Theme
 		fader = (SoundService :: any).MenuSounds.Music
@@ -62,7 +63,7 @@ describe("MenuSounds theme", function()
 
 	it("follows the Music volume at once, down to nothing", function()
 		MenuSounds.setMusicVolume(0.5)
-		expect(fader.Volume).toBeCloseTo(0.25, 5) -- squared, like the button sounds
+		expect(fader.Volume).toBeCloseTo(0.25, 5) -- squared, so the slider feels even
 		MenuSounds.setMusicVolume(0)
 		expect(fader.Volume).toBe(0)
 		MenuSounds.setMusicVolume(1)
