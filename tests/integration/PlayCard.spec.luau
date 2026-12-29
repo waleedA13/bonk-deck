@@ -318,8 +318,8 @@ describe("HandService.defaults", function()
 		expect(sent[2].to).toBe(owner)
 	end)
 
-	it("is off with the config's switch", function()
-		expect(defaults().enabled()).toBe(false)
+	it("is on with the config's switch", function()
+		expect(defaults().enabled()).toBe(true)
 	end)
 
 	it("tells the analytics about a player's played card, never a bot's (#331)", function()
