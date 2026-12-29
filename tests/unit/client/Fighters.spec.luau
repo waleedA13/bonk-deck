@@ -47,6 +47,17 @@ describe("Fighters", function()
 		expect(Fighters.name(-5)).toBe("SoggyFries")
 	end)
 
+	it("knows whose body a part belongs to, a hat's part too", function()
+		local body = bot(-5, "SoggyFries", true)
+		local hat = Instance.new("Accessory")
+		local handle = Instance.new("Part")
+		handle.Parent = hat
+		hat.Parent = body
+		folder.Parent = Workspace
+		expect(Fighters.of(handle)).toBe(-5)
+		expect(Fighters.of(folder)).toBeNil()
+	end)
+
 	it("has no body or name for an unknown id, or before the server made any bot", function()
 		expect(Fighters.find(-5)).toBeNil()
 		expect(Fighters.name(-5)).toBeNil()

@@ -27,10 +27,11 @@ function HandSync.new(): Sync
 	return { cards = {}, character = nil, requests = 0, waiting = {} }
 end
 
--- Counts a play and returns what to send for it. Its card stays hidden until the answer.
-function HandSync.play(sync: Sync, cardId: string): Types.PlayCardPayload
+-- Counts a play and returns what to send for it. Its card stays hidden until the answer. `target`: who a Curse is
+-- thrown at; the server refuses an Upgrade that has one.
+function HandSync.play(sync: Sync, cardId: string, target: number?): Types.PlayCardPayload
 	sync.requests += 1
-	local payload = { cardId = cardId, request = sync.requests }
+	local payload: Types.PlayCardPayload = { cardId = cardId, request = sync.requests, target = target }
 	table.insert(sync.waiting, payload)
 	return payload
 end

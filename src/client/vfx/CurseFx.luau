@@ -1,11 +1,13 @@
 --!strict
--- Leader Curse visuals (#23), driven by the server's CurseState (rules in CurseModel):
+-- Curse visuals (#23), driven by the server's CurseState for the draft's Curses on the Leader, and by its AimedCurse for
+-- those thrown from the hand (#109), which can be on several players at once (rules in CurseModel):
 --   Sauce Trail:    flat curse-green splats with an Ink ring (#145: they read by brightness on any floor) every few
---                   steps behind the Leader (pooled, fading over 3 s) plus a drip off their body, so everyone can
+--                   steps behind them (pooled, fading over 3 s) plus a drip off their body, so everyone can
 --                   follow them while it lasts
 --   Butter Fingers: a curse-green card icon with one pip per slowed reload, beside the Leader's icons for everyone,
 --                   and on the Leader's own screen beside the ammo, with a butter-yellow bar while a slowed reload
---                   runs. The card icon says which card caused it (Vee) and reads without words (Lucas).
+--                   runs. The card icon says which card caused it (Vee) and reads without words (Lucas). With hands
+--                   on the skull over their head says it for everyone (CardIcons), so only your own icon is left
 --   Both:           the sauce or the butter on their body itself (CardWearLook.CURSES), where a thrown card hits (CardFx)
 -- Splats and drips are cosmetic: anchored, no collision, no queries, no shadows. Nothing changes gameplay here.
 
@@ -19,6 +21,7 @@ local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local Curses = require(script.Parent.Parent.Curses)
 local Fighters = require(script.Parent.Parent.Fighters)
 local CardIconsModel = require(script.Parent.Parent.ui.CardIcons.CardIconsModel)
 local CardPieceFx = require(script.Parent.CardPieceFx)
@@ -38,19 +41,29 @@ CurseFx.Images = {
 }
 CurseFx.SPLAT_SIZE = NumberRange.new(1.8, 2.8) -- studs across
 CurseFx.DRIP_RATE = 6 -- per second (about 3 alive)
-CurseFx.HIT = 1 -- s from a pick to its card's hit (ViewmodelCard's activate and LETS_GO, CardPlayLook.FLIGHT)
+CurseFx.HIT = Curses.HIT -- s, also from a pick
 -- Your own icon, design px, in the ammo count's row: as high as the count, so what stays clear of that is clear of it.
 local SELF_CARD, SELF_BAR = WeaponBarModel.CURSE_ICON, 38 -- wide; a longer bar would run into the raised card's frame on an iPad (#109)
 local SELF_GAP = 8 -- between the icon and the bar
 
-local state: CurseModel.State = {}
+-- What one player has on them
+type Victim = {
+	id: number,
+	state: CurseModel.State,
+	thrown: boolean, -- from a hand, not the draft
+	lastDrop: CurseModel.Drop?,
+	drip: ParticleEmitter?,
+	headIcon: BillboardGui?,
+	spentAt: number, -- a Butter Fingers use, and the end of the slow reload it went on
+	slowUntil: number,
+}
+local victims: { [number]: Victim } = {}
+local drafted: number? = nil -- the one the draft's Curses are on
+-- shortcut: one pool of puddles for everybody, so with three sauced players running the oldest go before their 3 s
 local folder: Folder? = nil
 local splats: { BasePart } = {}
 local nextSplat = 1
-local lastDrop: CurseModel.Drop? = nil
-local drip: ParticleEmitter? = nil
 local HEAD_CARD = 44 -- px, the width of the card over the cursed Leader
-local headIcon: BillboardGui? = nil
 local selfIcon: GuiObject? = nil
 local selfGui: ScreenGui? = nil
 local reloadBar: Frame? = nil
@@ -59,7 +72,6 @@ local rng = Random.new()
 -- A puddle spreads as it lands, a little past its size and back
 local LANDS_FROM = 0.25
 local LANDS = TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
-local spentAt, slowUntil = -math.huge, 0 -- a Butter Fingers use, and the end of the slow reload it went on
 
 local function now(): number
 	return Workspace:GetServerTimeNow()
@@ -136,8 +148,9 @@ function CurseFx.characterOf(id: number?): Model?
 	return Fighters.find(id)
 end
 
-local function targetCharacter(): Model?
-	return CurseFx.characterOf(state.target)
+local function isMe(id: number): boolean
+	local me = Players.LocalPlayer
+	return me ~= nil and id == me.UserId
 end
 
 local function knockedOut(body: Model?): boolean
@@ -145,15 +158,23 @@ local function knockedOut(body: Model?): boolean
 	return humanoid ~= nil and humanoid.Health <= 0
 end
 
--- The root of the body `cardId`'s Curse is on, if a card thrown from `from` can reach it: in range, and nothing solid but
+-- The root of the body of `id`, for a card to hit: nil when they have none here or are out.
+function CurseFx.body(id: number): BasePart?
+	local body = CurseFx.characterOf(id)
+	local found = body and body:FindFirstChild("HumanoidRootPart")
+	return if found and found:IsA("BasePart") and not knockedOut(body) then found else nil
+end
+
+-- The root of the body the draft's `cardId` is on, if a card thrown from `from` can reach it: in range, and nothing solid but
 -- `thrower`'s own body in the way. Nil otherwise, so a throw never seems to hit when it can't (nobody sees through walls).
 function CurseFx.inReach(cardId: string, from: Vector3, thrower: Model?): BasePart?
-	local running = if cardId == CurseModel.SAUCE then state.sauce else state.butter
-	local body = if CurseModel.active(running, now()) then targetCharacter() else nil
-	local found = body and body:FindFirstChild("HumanoidRootPart")
-	if body == nil or knockedOut(body) or not (found and found:IsA("BasePart")) then
+	local v = if drafted then victims[drafted] else nil
+	local running = if v == nil then nil elseif cardId == CurseModel.SAUCE then v.state.sauce else v.state.butter
+	local found = if v and CurseModel.active(running, now()) then CurseFx.body(v.id) else nil
+	if found == nil then
 		return nil
 	end
+	local body = found.Parent :: Instance
 	local way = found.Position - from
 	if way.Magnitude > Config.Hands.CurseRange then
 		return nil
@@ -165,15 +186,12 @@ function CurseFx.inReach(cardId: string, from: Vector3, thrower: Model?): BasePa
 	return if Workspace:Raycast(from, way, params) then nil else found
 end
 
--- Puts a Curse's look on its target, or takes it off.
-local function wear(cardId: string, on: boolean, delay: number?)
-	local id, me = state.target, Players.LocalPlayer
-	if id == nil then
-		return
-	elseif not on then
+-- Puts a Curse's look on `id`, or takes it off.
+local function wear(id: number, cardId: string, on: boolean, delay: number?)
+	if not on then
 		CardPieceFx.unwear(id, cardId)
 	elseif not CardPieceFx.wearing(id, cardId) then
-		CardPieceFx.wear(id, cardId, me ~= nil and id == me.UserId, delay or 0)
+		CardPieceFx.wear(id, cardId, isMe(id), delay or 0)
 	end
 end
 
@@ -228,14 +246,14 @@ function CurseFx.dropSplat(position: Vector3, character: Model)
 	end
 end
 
-local function setDrip(character: Model?)
-	local current = drip
+local function setDrip(v: Victim, character: Model?)
+	local current = v.drip
 	local rootPart = character and character:FindFirstChild("HumanoidRootPart")
 	if current and (rootPart == nil or current.Parent ~= rootPart) then
 		current:Destroy()
-		drip = nil
+		v.drip = nil
 	end
-	if rootPart and drip == nil then
+	if rootPart and v.drip == nil then
 		local emitter = Instance.new("ParticleEmitter")
 		emitter.Name = "SauceDrip"
 		emitter.Rate = CurseFx.DRIP_RATE
@@ -248,7 +266,7 @@ local function setDrip(character: Model?)
 		emitter.EmissionDirection = Enum.NormalId.Bottom
 		emitter.Acceleration = Vector3.new(0, -40, 0)
 		emitter.Parent = rootPart
-		drip = emitter
+		v.drip = emitter
 	end
 end
 
@@ -325,13 +343,19 @@ local function setPips(frame: Instance, count: number)
 	end
 end
 
-local function clearButter()
-	for _, instance in { headIcon :: Instance?, selfIcon :: Instance?, selfGui :: Instance? } do
-		if instance then
-			instance:Destroy()
-		end
+local function clearButter(v: Victim)
+	if v.headIcon then
+		v.headIcon:Destroy()
+		v.headIcon = nil
 	end
-	headIcon, selfIcon, selfGui, reloadBar = nil, nil, nil, nil
+	if isMe(v.id) then
+		for _, instance in { selfIcon :: Instance?, selfGui :: Instance? } do
+			if instance then
+				instance:Destroy()
+			end
+		end
+		selfIcon, selfGui, reloadBar = nil, nil, nil
+	end
 end
 
 -- Your own icon and the slowed reload's bar left of it, ending in the bottom right corner of `parent`. Returns the
@@ -397,12 +421,12 @@ function CurseFx.hangBeside(icon: BillboardGui, screens: Instance?, target: numb
 	icon.SizeOffset = Vector2.new(CurseModel.beside(width, HEAD_CARD), 0)
 end
 
-local function showButter(character: Model?, usesLeft: number)
+local function showButter(v: Victim, character: Model?, usesLeft: number)
 	local pips = CurseModel.pips(usesLeft)
 	local head = character and character:FindFirstChild("Head")
-	local isMe = state.target == Players.LocalPlayer.UserId
-	if head and not isMe then
-		local billboard = headIcon
+	local mine = isMe(v.id)
+	if head and not mine and not v.thrown then
+		local billboard = v.headIcon
 		if billboard == nil or billboard.Adornee ~= head then
 			if billboard then
 				billboard:Destroy()
@@ -417,17 +441,17 @@ local function showButter(character: Model?, usesLeft: number)
 			card(made, HEAD_CARD)
 			made.Adornee = head
 			made.Parent = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
-			headIcon = made
+			v.headIcon = made
 			billboard = made
 		end
 		local icon = billboard :: BillboardGui
-		CurseFx.hangBeside(icon, icon.Parent, state.target)
+		CurseFx.hangBeside(icon, icon.Parent, v.id)
 		setPips(icon, pips)
-	elseif headIcon then
-		headIcon:Destroy()
-		headIcon = nil
+	elseif v.headIcon then
+		v.headIcon:Destroy()
+		v.headIcon = nil
 	end
-	if isMe then
+	if mine then
 		local icon = selfIcon
 		if icon == nil or icon.Parent == nil then
 			local holder, track =
@@ -469,34 +493,38 @@ local function stepReloadBar()
 end
 
 -- A slowed reload runs, in their hands or put away.
-local function reloading(t: number): boolean
-	local id = state.target
-	local player = if id then Players:GetPlayerByUserId(id) else nil
+local function reloading(v: Victim, t: number): boolean
+	local player = Players:GetPlayerByUserId(v.id)
 	local endsAt = player and player:GetAttribute("ReloadEndsAt")
 	if typeof(endsAt) == "number" then
-		slowUntil = CurseModel.slowUntil(slowUntil, t - spentAt, endsAt)
+		v.slowUntil = CurseModel.slowUntil(v.slowUntil, t - v.spentAt, endsAt)
 	end
-	return t < slowUntil or t - spentAt < CurseModel.SPENT -- the use can get here before its ReloadEndsAt
+	return t < v.slowUntil or t - v.spentAt < CurseModel.SPENT -- the use can get here before its ReloadEndsAt
 end
 
--- What a Curse leaves on its target's body: from its card's hit (`onCurseState`) until they are knocked out.
+-- What a Curse leaves on its target's body: from its card's hit (`set`) until they are knocked out.
 -- shortcut: a bot's reloads never reach the client, so a hand of a bot comes clean as its slow reload starts, not after
 -- it. Sending ReloadEndsAt for bots too (BotBody) would fix it.
-local function stepLooks(t: number)
-	local id, up = state.target, not knockedOut(targetCharacter())
-	wear(CurseModel.SAUCE, up and CurseModel.active(state.sauce, t))
-	local slow = reloading(t) and id ~= nil and CardPieceFx.wearing(id, CurseModel.BUTTER)
-	local hands = CurseModel.buttered(state.butter, t, slow)
-	wear(CurseModel.BUTTER, up and hands > 0)
-	if id then
-		CardPieceFx.setLeft(id, CurseModel.BUTTER, hands)
+local function stepLooks(v: Victim, t: number, body: Model?)
+	local id, up = v.id, not knockedOut(body)
+	wear(id, CurseModel.SAUCE, up and CurseModel.active(v.state.sauce, t))
+	local slow = reloading(v, t) and CardPieceFx.wearing(id, CurseModel.BUTTER)
+	local hands = CurseModel.buttered(v.state.butter, t, slow)
+	wear(id, CurseModel.BUTTER, up and hands > 0)
+	CardPieceFx.setLeft(id, CurseModel.BUTTER, hands)
+end
+
+-- The card of the Curse just put on `id` has to wait its turn in the thrower's hand: it hits in `delay` seconds.
+function CurseFx.arrives(id: number, cardId: string, delay: number)
+	if CardPieceFx.waiting(id, cardId) then
+		CardPieceFx.wear(id, cardId, isMe(id), delay)
 	end
 end
 
--- A thrown card hits the body its Curse is on in `delay` seconds: the splash, and what is on them lands again.
+-- A thrown card hits this body in `delay` seconds: the splash, and what is on them lands again.
 function CurseFx.land(cardId: string, body: BasePart, delay: number)
-	local id, me = state.target, Players.LocalPlayer
-	local onYou = me ~= nil and id == me.UserId
+	local id = Fighters.of(body)
+	local onYou = id ~= nil and isMe(id)
 	CardPieceFx.moment(cardId, body, onYou, delay)
 	if id and CardPieceFx.wearing(id, cardId) then
 		CardPieceFx.wear(id, cardId, onYou, delay)
@@ -504,80 +532,117 @@ function CurseFx.land(cardId: string, body: BasePart, delay: number)
 end
 
 -- Whether a Curse's puddles or its icon show: from its card's hit on.
-local function shows(cardId: string, curse: CurseModel.Timed?, t: number): boolean
-	return CurseModel.active(curse, t) and not (state.target and CardPieceFx.waiting(state.target, cardId))
+local function shows(v: Victim, cardId: string, curse: CurseModel.Timed?, t: number): boolean
+	return CurseModel.active(curse, t) and not CardPieceFx.waiting(v.id, cardId)
 end
 
-local function step()
-	local t = now()
-	local character = targetCharacter()
-	if knockedOut(character) then
-		character = nil
-	end
-	local sauceOn = shows(CurseModel.SAUCE, state.sauce, t)
-	setDrip(if sauceOn then character else nil)
-	stepLooks(t)
+-- False once nothing of it is left to show.
+local function stepVictim(v: Victim, t: number): boolean
+	local state = v.state
+	local body = CurseFx.characterOf(v.id)
+	local character = if knockedOut(body) then nil else body
+	local sauceOn = shows(v, CurseModel.SAUCE, state.sauce, t)
+	setDrip(v, if sauceOn then character else nil)
+	stepLooks(v, t, body)
 	if sauceOn and character then
 		local rootPart = character:FindFirstChild("HumanoidRootPart")
 		if rootPart and rootPart:IsA("BasePart") then
 			local position = rootPart.Position
-			if CurseModel.shouldDrop(lastDrop, position, os.clock()) then
-				lastDrop = { position = position, at = os.clock() }
+			if CurseModel.shouldDrop(v.lastDrop, position, os.clock()) then
+				v.lastDrop = { position = position, at = os.clock() }
 				CurseFx.dropSplat(position, character)
 			end
 		end
 	else
-		lastDrop = nil
+		v.lastDrop = nil
 	end
 	local butter = state.butter
-	if butter and shows(CurseModel.BUTTER, butter, t) then
-		showButter(character, butter.usesLeft)
+	local icon = v.headIcon or (if isMe(v.id) then selfIcon else nil)
+	if butter and shows(v, CurseModel.BUTTER, butter, t) then
+		showButter(v, character, butter.usesLeft)
 		stepReloadBar()
-	elseif (headIcon or selfIcon) and reloading(t) then
+	elseif icon and reloading(v, t) then
 		-- the server drops the curse as the last slowed reload starts: show it until that reload ends
-		showButter(character, 0)
+		showButter(v, character, 0)
 		stepReloadBar()
-	elseif headIcon or selfIcon then
-		clearButter()
+	elseif icon then
+		clearButter(v)
 	end
-	if
-		not CurseModel.active(state.sauce, t)
-		and not CurseModel.active(butter, t)
-		and drip == nil
-		and headIcon == nil
-		and selfIcon == nil
-		and not (state.target and CardPieceFx.wearing(state.target, CurseModel.BUTTER)) -- the last slow reload still runs
-	then
-		local c = stepConnection
-		if c then
-			c:Disconnect()
-			stepConnection = nil
+	return CurseModel.active(state.sauce, t)
+		or CurseModel.active(butter, t)
+		or icon ~= nil -- cleared in this step or not: the next one looks again
+		or CardPieceFx.wearing(v.id, CurseModel.BUTTER) -- the last slow reload still runs
+end
+
+local function drop(v: Victim)
+	clearButter(v)
+	wear(v.id, CurseModel.SAUCE, false)
+	wear(v.id, CurseModel.BUTTER, false)
+	setDrip(v, nil)
+	victims[v.id] = nil
+end
+
+local function step()
+	local t = now()
+	for _, v in table.clone(victims) do
+		if not stepVictim(v, t) then
+			drop(v)
 		end
+	end
+	if next(victims) == nil and stepConnection then
+		stepConnection:Disconnect()
+		stepConnection = nil
 	end
 end
 
--- Applies a CurseState payload. Returns the curses that are new (FxController shows the "LeaderCursed" callout for them).
-function CurseFx.onCurseState(payload: any): { string }
-	local nextState = CurseModel.read(payload)
-	local added = CurseModel.added(state, nextState)
-	if nextState.target ~= state.target then
-		clearButter()
-		wear(CurseModel.SAUCE, false)
-		wear(CurseModel.BUTTER, false)
-		lastDrop = nil
-		slowUntil = 0
-	elseif CurseModel.uses(nextState) == CurseModel.uses(state) - 1 then -- more at once: the server took the Curse off
-		spentAt = now()
+-- What is on `id` now. `fresh`: a throw that landed just now. Returns the Curses that are new on them.
+local function set(id: number, state: CurseModel.State, thrown: boolean, fresh: boolean): { string }
+	local v = victims[id]
+	if v == nil then
+		if not (state.sauce or state.butter) then
+			return {}
+		end
+		v = { id = id, state = {}, thrown = thrown, spentAt = -math.huge, slowUntil = 0 } :: Victim
+		victims[id] = v
 	end
-	state = nextState
+	local added = CurseModel.added(v.state, state)
+	if fresh then -- a throw that takes a Curse's place spends no use of it
+		v.spentAt, v.slowUntil = -math.huge, 0
+	elseif CurseModel.uses(state) == CurseModel.uses(v.state) - 1 then -- more at once: the server took the Curse off
+		v.spentAt = now()
+	end
+	v.state, v.thrown = state, thrown
 	for _, cardId in added do
-		wear(cardId, true, CurseFx.HIT) -- a card played now and what it does land together
+		wear(id, cardId, true, CurseFx.HIT) -- a card played now and what it does land together
 	end
-	if stepConnection == nil and (nextState.sauce or nextState.butter) then
+	if stepConnection == nil then
 		stepConnection = RunService.Heartbeat:Connect(step)
 	end
-	stepLooks(now())
+	stepLooks(v, now(), CurseFx.characterOf(id))
 	return added
+end
+
+-- Applies a CurseState payload, the draft's Curses on the Leader. Returns the curses that are new (FxController shows the
+-- "LeaderCursed" callout for them). With none it leaves whoever it had none on alone: a thrown one may be on them.
+function CurseFx.onCurseState(payload: any): { string }
+	local state = CurseModel.read(payload)
+	local before = if drafted then victims[drafted] else nil
+	if before and drafted ~= state.target then
+		drop(before)
+		before = nil
+	end
+	if state.target == nil or (before == nil and not (state.sauce or state.butter)) then
+		drafted = nil
+		return {}
+	end
+	drafted = state.target
+	return set(state.target, state, false, false)
+end
+
+-- Applies an AimedCurse payload, the Curse a card from somebody's hand put on one player (#109).
+function CurseFx.onAimed(payload: any): { string }
+	local state = CurseModel.readAimed(payload)
+	return if state.target then set(state.target, state, true, payload.by ~= nil) else {}
 end
 
 function CurseFx.stop()
@@ -586,20 +651,17 @@ function CurseFx.stop()
 		c:Disconnect()
 		stepConnection = nil
 	end
-	clearButter()
-	wear(CurseModel.SAUCE, false)
-	wear(CurseModel.BUTTER, false)
-	setDrip(nil)
+	for _, v in table.clone(victims) do
+		drop(v)
+	end
+	drafted = nil
 	local f = folder
 	if f then
 		f:Destroy()
 		folder = nil
 	end
 	table.clear(splats)
-	state = {}
-	lastDrop = nil
 	reloadStart = nil
-	spentAt, slowUntil = -math.huge, 0
 end
 
 return CurseFx

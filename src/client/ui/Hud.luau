@@ -18,7 +18,10 @@ local TweenService = game:GetService("TweenService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local Fighters = require(script.Parent.Parent.Fighters)
+local Cards = require(ReplicatedStorage.Shared.Cards)
 local CardArt = require(script.Parent.CardIcons.CardArt)
+local DraftModel = require(script.Parent.Draft.DraftModel)
+local DraftScreen = require(script.Parent.Draft.DraftScreen)
 local HudModel = require(script.Parent.HudModel)
 local UiKit = require(script.Parent.UiKit)
 
@@ -715,10 +718,15 @@ end
 function Hud.popCard(hud: Hud, info: UiKit.CardInfo, cardId: string?)
 	Hud.hidePop(hud)
 	local token = hud.popToken
-	local card = UiKit.card("Card", hud.pop, info, { memeMode = hud.options.memeMode })
-	card.Size = UDim2.fromScale(1, 1)
-	drawArt(card, cardId)
-	spin(hud, card)
+	local own = if cardId then Cards.get(cardId) else nil
+	if cardId and own and own.type == "Curse" then -- the green card it was thrown as
+		DraftScreen.card(hud.pop, cardId, DraftModel.cardInfo(cardId, {}), true)
+	else
+		local card = UiKit.card("Card", hud.pop, info, { memeMode = hud.options.memeMode })
+		card.Size = UDim2.fromScale(1, 1)
+		drawArt(card, cardId)
+		spin(hud, card)
+	end
 	hud.pop.Visible = true
 	if hud.options.reducedMotion then
 		hud.popScale.Scale = 1

@@ -1,6 +1,6 @@
 --!strict
--- Curse visuals' rules (#23), pure. Reads the server's CurseState (Remotes.CurseState, #16) into the two curses we
--- draw, spaces the Sauce Trail splats, and counts Butter Fingers pips. The server already decides who is cursed and
+-- Curse visuals' rules (#23), pure. Reads the server's CurseState (Remotes.CurseState, #16), or its AimedCurse for one
+-- thrown from the hand (#109), into the two curses we draw, spaces the Sauce Trail splats, and counts Butter Fingers pips. The server already decides who is cursed and
 -- for how long: nothing here changes gameplay, and a client never names a target.
 -- Spec: tests/unit/client/vfx/CurseModel.spec.luau
 
@@ -52,6 +52,11 @@ function CurseModel.read(payload: any): State
 		end
 	end
 	return state
+end
+
+-- The same from an AimedCurse, one player's thrown Curse: one at the most.
+function CurseModel.readAimed(payload: any): State
+	return if typeof(payload) == "table" then CurseModel.read({ target = payload.target, curses = { payload } }) else {}
 end
 
 function CurseModel.active(entry: Timed?, now: number): boolean

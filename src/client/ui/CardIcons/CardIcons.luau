@@ -7,6 +7,8 @@
 -- that player's build or the Leader changes; the per-frame work is fading the round timer.
 --   CardPicked    -> that player's build (a Curse is skipped: it lands on the Leader, not the picker)
 --   CardPlayed    -> the same, for a card played from the hand (#109)
+--   Curses        -> after the icons: a slime skull while a thrown Curse is on them, and it crossed out once no more land
+--                    on them this round
 --   LeaderChanged -> move the crown and the gold name
 --   RoundState    -> a new match clears every build; with hands on, the end of the round does
 --   RoundWins     -> player attribute: the Leader's win pips
@@ -21,7 +23,9 @@ local Cards = require(ReplicatedStorage.Shared.Cards)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Types = require(ReplicatedStorage.Shared.Types)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local Curses = require(script.Parent.Parent.Parent.Curses)
 local Fighters = require(script.Parent.Parent.Parent.Fighters)
+local CurseArt = require(script.Parent.Parent.CurseArt)
 local UiKit = require(script.Parent.Parent.UiKit)
 local HudModel = require(script.Parent.Parent.HudModel)
 local CardIconsModel = require(script.Parent.CardIconsModel)
@@ -39,7 +43,7 @@ local TAG_MIN = 60 -- px, so the corners of the crown's foot never stick out
 local HEAD_OFFSET = CardIconsModel.HEAD_OFFSET
 
 -- crown and name built only while this player leads
-export type Entry = { gui: BillboardGui, row: Frame, crown: Frame?, name: TextLabel? }
+export type Entry = { gui: BillboardGui, row: Frame, crown: Frame?, name: TextLabel?, marks: number? }
 export type Resolver = (userId: number) -> Model?
 
 type State = {
@@ -54,7 +58,7 @@ type State = {
 	playerGui: Instance,
 	pill: GuiObject?, -- the HUD's round timer, faded while icons are behind it
 	pillLooks: { [Instance]: { [string]: number } }, -- its parts' own transparencies, to fade from
-	pillFade: number, -- 0 shown to 1 faded, eased each frame
+	pillFade: number, -- 0 shown to 1 gone, eased each frame
 	pillSearch: number, -- os.clock() of the last search for a missing timer
 	watchers: { [number]: { RBXScriptConnection } }, -- per player, dropped on PlayerRemoving
 	connections: { RBXScriptConnection },
@@ -275,15 +279,16 @@ local function entryFor(s: State, userId: number): Entry?
 	return entry
 end
 
--- Clears `row` and draws a player's cards in it; returns the icons drawn and the cards behind the "+n" chip.
-local function drawRow(s: State, userId: number, row: Frame): (number, number)
+-- Clears `row` and draws a player's cards in it, and first what `drawMarks` adds; returns its width in px.
+local function drawRow(s: State, userId: number, row: Frame, drawMarks: (() -> number)?): number
 	for _, child in row:GetChildren() do
 		if child:IsA("GuiObject") then
 			child:Destroy()
 		end
 	end
 	local build = s.builds[userId] or CardIconsModel.newBuild()
-	local icons, overflow = CardIconsModel.icons(build)
+	local marks = if drawMarks then drawMarks() else 0
+	local icons, overflow = CardIconsModel.icons(build, marks)
 	for i, icon in icons do
 		local holder = Instance.new("Frame")
 		holder.Name = `Icon{i}`
@@ -308,7 +313,28 @@ local function drawRow(s: State, userId: number, row: Frame): (number, number)
 			badge(row, `+{overflow}`, Colors.Panel, Vector2.new(CardIconsModel.ICON.X, 22), UDim2.new(), Vector2.zero)
 		chip.LayoutOrder = #icons + 1
 	end
-	return #icons, overflow
+	return CardIconsModel.width(#icons, overflow, marks)
+end
+
+-- The Curse's marks in `row`, after the icons. Returns how many: none for someone who is out.
+function CardIcons.drawMarks(row: Frame, userId: number, humanoid: Humanoid?): number
+	if humanoid and humanoid.Health <= 0 then
+		return 0
+	end
+	local marks = 0
+	local function add(part: string)
+		marks += 1
+		local mark = CurseArt.label(part, row, part)
+		mark.LayoutOrder = CardIconsModel.MAX_ICONS + 1 + marks
+		mark.Size = UDim2.fromOffset(CardIconsModel.MARK, CardIconsModel.MARK)
+	end
+	if Curses.running(userId, Workspace:GetServerTimeNow()) then
+		add("cursed")
+	end
+	if Curses.immune(userId) then
+		add("immune")
+	end
+	return marks
 end
 
 local function redraw(s: State, userId: number)
@@ -319,10 +345,31 @@ local function redraw(s: State, userId: number)
 	if entry == nil then
 		return
 	end
-	local icons, overflow = drawRow(s, userId, entry.row)
 	local model = s.resolve(userId)
 	local humanoid = if model then model:FindFirstChildOfClass("Humanoid") else nil
-	CardIcons.markLeader(entry, humanoid, s.leader == userId, s.wins[userId], CardIconsModel.width(icons, overflow))
+	local width = drawRow(s, userId, entry.row, function()
+		entry.marks = CardIcons.drawMarks(entry.row, userId, humanoid)
+		return entry.marks :: number
+	end)
+	CardIcons.markLeader(entry, humanoid, s.leader == userId, s.wins[userId], width)
+end
+
+-- The thrown Curse on one player changed: their marks do as its card hits, and as it runs out, which nobody sends.
+local function onAimedCurse(on: Curses.On)
+	local s = current()
+	local function draw()
+		if state == s then
+			redraw(s, on.target)
+		end
+	end
+	if on.by then
+		Curses.whenHit(on.target, draw)
+	else
+		draw()
+	end
+	if on.cardId and on.endsAt then
+		task.delay(on.endsAt - Workspace:GetServerTimeNow() + 0.05, draw)
+	end
 end
 
 -- The same row in another frame (the spectator bar, #19); nil clears it. The frame brings its own layout.
@@ -441,7 +488,7 @@ local function updatePill(s: State, camera: Camera, dt: number)
 		return
 	end
 	local rect = { position = pill.AbsolutePosition, size = pill.AbsoluteSize } -- already includes its gui's safe inset
-	local hidden = false
+	local target = 0
 	for _, entry in s.entries do
 		local head = entry.gui.Adornee
 		if entry.gui.Enabled and head and head:IsA("BasePart") and head.Parent then
@@ -451,18 +498,16 @@ local function updatePill(s: State, camera: Camera, dt: number)
 				local size = entry.gui.AbsoluteSize
 				local topLeft = Vector2.new(point.X, point.Y) - size * (Vector2.new(0.5, 0.5) + entry.gui.SizeOffset)
 				if CardIconsModel.overlaps(rect, topLeft, size) then
-					hidden = true
-					break
+					target = math.max(target, CardIconsModel.fade(entry.marks or 0))
 				end
 			end
 		end
 	end
-	local target = if hidden then 1 else 0
 	if s.pillFade == target then
 		return
 	end
 	local step = dt * FADE_SPEED
-	s.pillFade = if hidden then math.min(1, s.pillFade + step) else math.max(0, s.pillFade - step)
+	s.pillFade += math.clamp(target - s.pillFade, -step, step)
 	for part, looks in s.pillLooks do
 		for prop, original in looks do
 			(part :: any)[prop] = CardIconsModel.faded(original, s.pillFade)
@@ -583,6 +628,15 @@ function CardIcons.start()
 	table.insert(s.connections, Remotes.CardPicked.OnClientEvent:Connect(CardIcons.onCardPicked))
 	table.insert(s.connections, Remotes.CardPlayed.OnClientEvent:Connect(CardIcons.onCardPicked)) -- the same payload
 	table.insert(s.connections, Remotes.LeaderChanged.OnClientEvent:Connect(CardIcons.onLeaderChanged))
+	if Config.Hands.Enabled then -- a mark goes with a knockout
+		table.insert(
+			s.connections,
+			Remotes.Knockout.OnClientEvent:Connect(function(payload: Types.KnockoutPayload)
+				task.delay(0.2, redraw, s, payload.victim) -- their health can get here just after
+			end)
+		)
+	end
+	Curses.listen(onAimedCurse)
 	-- Someone who joins while there is a Leader gets the name before the game's font: it measures too narrow in the
 	-- stand-in one and is cut ("Play..."). GetTextBoundsAsync returns once the font is in (PreloadAsync on a label
 	-- returned at once in Studio).

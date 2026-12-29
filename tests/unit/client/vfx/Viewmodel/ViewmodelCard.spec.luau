@@ -19,7 +19,7 @@ local expect = JestGlobals.expect
 
 local SLAM = ViewmodelCard.SLAM
 -- Thrown at the floor or the Leader, so they never go into the gun
-local THROWN = { "BananaDrop", "ButterFingers", "SauceTrail" }
+local THROWN = { "BananaDrop", "ButterFingers", "MelonHead", "SauceTrail" }
 -- For your own body: slapped on below the screen, then the arm comes up with it
 local ON_BODY = { "BubbleWrapArmor", "ThiccSkin" }
 local ONTO = ViewmodelCard.ONTO
@@ -150,7 +150,7 @@ local function where(t: number): (number, number)
 end
 
 describe("ViewmodelCard per-card moves", function()
-	it("throws three cards, each its own way, puts two on yourself, and slams every other one", function()
+	it("throws four cards, each its own way, puts two on yourself, and slams every other one", function()
 		local seen: { [string]: string } = {}
 		for _, id in THROWN do
 			expect(table.find(CARD_IDS, id)).toBeTruthy()
@@ -241,7 +241,7 @@ describe("ViewmodelCard per-card moves", function()
 
 	it("lets go of a thrown Curse while the hand still swings forward, two tenths in at the most", function()
 		local p = ViewmodelMath.newPose()
-		for _, id in { "ButterFingers", "SauceTrail" } do
+		for _, id in { "ButterFingers", "SauceTrail", "MelonHead" } do
 			local at = ViewmodelCard.LETS_GO[id]
 			expect(at).toBeLessThanOrEqual(0.2)
 			ViewmodelCard.handAt(id, T.activate + at, false, p)
