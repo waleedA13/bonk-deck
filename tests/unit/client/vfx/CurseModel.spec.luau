@@ -110,6 +110,35 @@ describe("CurseModel.pips", function()
 	end)
 end)
 
+describe("CurseModel.buttered (#138)", function()
+	it(
+		"keeps a hand in butter until its slow reload is over: the server spends the use as the reload starts",
+		function()
+			local two, one = { endsAt = 100, usesLeft = 2 }, { endsAt = 100, usesLeft = 1 }
+			expect(CurseModel.buttered(two, 10, false)).toBe(2)
+			expect(CurseModel.buttered(one, 10, true)).toBe(2) -- the first slow reload runs
+			expect(CurseModel.buttered(one, 10, false)).toBe(1) -- and is over
+			expect(CurseModel.buttered(nil, 10, true)).toBe(1) -- the last one runs: the server dropped the Curse already
+			expect(CurseModel.buttered(nil, 10, false)).toBe(0)
+		end
+	)
+
+	it("follows the slow reload through a weapon swap: the attribute only tells the held weapon's", function()
+		local slow = CurseModel.slowUntil(0, 0.02, 103) -- a use was spent 0.02 s ago, that reload ends at 103
+		expect(slow).toBe(103)
+		expect(CurseModel.slowUntil(slow, 0.3, 0)).toBe(103) -- swapped away
+		expect(CurseModel.slowUntil(slow, 1.5, 104)).toBe(103) -- the other weapon's own reload is not slow
+		expect(CurseModel.slowUntil(slow, 2.5, 103)).toBe(103) -- back in the hand
+		expect(CurseModel.slowUntil(slow, 0, 109)).toBe(109) -- the next slow one
+		expect(CurseModel.slowUntil(0, math.huge, 103)).toBe(0) -- no use spent: a reload like any other
+	end)
+
+	it("counts no more than two hands, and none once the Curse ran out", function()
+		expect(CurseModel.buttered({ endsAt = 100, usesLeft = 2 }, 10, true)).toBe(2) -- a reload from before the Curse
+		expect(CurseModel.buttered({ endsAt = 100, usesLeft = 2 }, 101, false)).toBe(0)
+	end)
+end)
+
 describe("CurseModel.contrast (#145)", function()
 	local hex = Color3.fromHex
 	local ink = UiStyle.Colors.Ink

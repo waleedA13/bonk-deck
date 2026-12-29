@@ -617,4 +617,149 @@ describe("CardWearLook", function()
 			end
 		end
 	end)
+
+	it(
+		"Butter Fingers: both hands stuck in butter, one after the first slow reload, and that one to the end",
+		function()
+			for _, own in { true, false } do
+				expect(howMany("ButterFingers", "Butter", { own = own })).toBe(2)
+				expect(howMany("ButterFingers", "Butter", { own = own, left = 2 })).toBe(2)
+				for left = 0, 1 do -- 0: the last slow reload still runs
+					expect(howMany("ButterFingers", "Butter", { own = own, left = left })).toBe(1)
+					expect(one("ButterFingers", "Butter", { own = own, left = left }).at).toBe("LeftHand") -- the sniper hides your right hand
+				end
+			end
+			expect(one("ButterFingers", "Dab", { own = true })).toBeNil() -- nothing falls through your own view
+			local high, low = one("ButterFingers", "Dab", { clock = 0 }), one("ButterFingers", "Dab", { clock = 0.3 })
+			expect(low.y).toBeLessThan(high.y)
+			expect(low.sx).toBeLessThan(high.sx)
+			-- the cut end is the model's front, a hand's fingers are at its bottom: bare butter where others look,
+			-- and at the wrist, which faces you, on your own hands
+			expect(one("ButterFingers", "Butter").pitch).toBe(-90)
+			expect(one("ButterFingers", "Butter", { own = true }).pitch).toBe(90)
+		end
+	)
+
+	it("Butter Fingers slaps on: squashed flat first, one hand just after the other, and it drips only then", function()
+		for _, own in { true, false } do
+			local function hands(t: number, calm: boolean?): { any }
+				local found = {}
+				for _, piece in CardWearLook.pieces("ButterFingers", state({ own = own, t = t, calm = calm })) do
+					if piece.name == "Butter" then
+						table.insert(found, piece)
+					end
+				end
+				return found
+			end
+			local slap, rest = hands(0.05), hands(1)
+			expect(slap[1].sx).toBeGreaterThan(rest[1].sx * 1.05)
+			expect(slap[1].sz).toBeLessThan(rest[1].sz * 0.85)
+			expect(slap[1].sx).toBeLessThan(rest[1].sx * 1.15) -- never much bigger than the hand it stays on
+			expect(slap[2].sz).toBeLessThan(slap[1].sz - 0.01)
+			expect(math.abs(slap[1].pitch - rest[1].pitch)).toBeGreaterThan(5)
+			expect(hands(0, true)).toEqual(rest)
+		end
+		expect(one("ButterFingers", "Dab", { t = 0.05 })).toBeNil()
+		expect(howMany("ButterFingers", "Dab", { t = 0.15 })).toBe(4)
+	end)
+
+	it("Sauce Trail lands wide and flat, then its long run goes before the short one", function()
+		local function piece(id: string, t: number): any
+			for _, found in CardWearLook.pieces("SauceTrail", state({ t = t })) do
+				if found.id == id then
+					return found
+				end
+			end
+			return nil
+		end
+		local lands, rest = piece("splat1", 0.033), piece("splat1", 1)
+		expect(lands.sx / rest.sx).toBeGreaterThan(1.12)
+		expect(lands.sz / rest.sz).toBeLessThan(0.85)
+		expect(piece("run11", 0.1).sy / piece("run11", 1).sy).toBeGreaterThan(
+			piece("run12", 0.1).sy / piece("run12", 1).sy
+		)
+		expect(piece("run12", 0.27).sy).toBeCloseTo(piece("run12", 1).sy, 5)
+		expect(piece("run11", 0.27).sy).toBeLessThan(piece("run11", 1).sy)
+	end)
+
+	it("Sauce Trail runs down their front and back, longer and longer, then hangs still", function()
+		for _, phone in { true, false } do
+			local function runs(t: number, calm: boolean?): { any }
+				local found = {}
+				for _, piece in CardWearLook.pieces("SauceTrail", state({ t = t, phone = phone, calm = calm })) do
+					if string.sub(piece.id, 1, 3) == "run" then
+						table.insert(found, piece)
+					end
+				end
+				return found
+			end
+			local early, late = runs(0.1), runs(1)
+			local sides = 0
+			for i, run in late do
+				expect(run.sy).toBeGreaterThan(early[i].sy)
+				expect(run.sy / run.sx).toBeGreaterThan(1.2)
+				expect(run.y).toBeLessThan(0)
+				sides += math.sign(run.az)
+			end
+			expect(sides).toBe(0) -- you follow their back
+			expect(#late).toBe(if phone then 2 else 4)
+			expect(runs(0, true)[1].sy).toBeCloseTo(late[1].sy, 5)
+		end
+	end)
+
+	it("Sauce Trail: splats on the chest and the back, on top of any armor there, and on your own forearms", function()
+		local function deep(more: { [string]: any }?): number
+			local front, back = 0, 0
+			for _, piece in CardWearLook.pieces("SauceTrail", state(more)) do
+				-- never on a shoulder, where it cuts through a hood; "Torso" is their own chest and back, cape and all
+				expect(piece.at).toBe(if more then "Chest" else "Torso")
+				if piece.name == "Splat" then
+					front, back = math.min(front, piece.az), math.max(back, piece.az)
+				end
+			end
+			expect(front).toBeCloseTo(-back)
+			return back
+		end
+		expect(deep()).toBeGreaterThan(1)
+		expect(deep({ wrapped = 9 })).toBeGreaterThan(1.185) -- the vest's bubbles
+		expect(deep({ padded = 9 })).toBeGreaterThan(deep())
+		expect(deep({ wrapped = 9, padded = 9 })).toBeGreaterThan(1.185 * 1.65)
+		local arms: { [string]: number } = {}
+		for _, piece in CardWearLook.pieces("SauceTrail", state({ own = true })) do
+			arms[piece.at] = (arms[piece.at] or 0) + 1
+			expect(piece.az).toBeGreaterThan(1) -- the side that faces you
+			expect(piece.fit).toBe(true)
+		end
+		expect(arms).toEqual({ LeftForearm = 1, RightForearm = 1 })
+	end)
+
+	it("the Curses' looks: within the budget, still with Reduce Motion, and no room taken on your gun", function()
+		local cost: { [string]: number } = { Butter = 448, Dab = 120, Splat = 432 } -- CardPieces.glb
+		for cardId in CardWearLook.CURSES do
+			for _, own in { true, false } do
+				local total, thin = 0, 0
+				for _, piece in CardWearLook.pieces(cardId, state({ own = own })) do
+					total += cost[piece.name]
+				end
+				for _, piece in CardWearLook.pieces(cardId, state({ own = own, phone = true })) do
+					thin += cost[piece.name]
+				end
+				expect(total).toBeLessThanOrEqual(1900)
+				expect(thin).toBeLessThanOrEqual(math.min(total, 1200))
+				local first = CardWearLook.pieces(cardId, state({ own = own, calm = true, clock = 1, t = 0 }))
+				expect(CardWearLook.pieces(cardId, state({ own = own, calm = true, clock = 1.4, t = 9 }))).toEqual(
+					first
+				)
+			end
+		end
+		local held: any = {
+			MoonShoes = { from = 1, did = 0, run = 0, own = true },
+			Zoomies = { from = 2, did = 0, run = 0, own = true },
+			ButterFingers = { from = 3, did = 0, run = 0, own = true },
+			SauceTrail = { from = 4, did = 0, run = 0, own = true },
+		}
+		for cardId in held do
+			expect(CardWearLook.shows(held, cardId, 5)).toBe(true)
+		end
+	end)
 end)

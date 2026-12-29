@@ -5,7 +5,7 @@
 -- as you run, Thicc Skin's padding dents, Bubble Wrap Armor's bubbles pop with the shield. On everyone else it sits on
 -- the body, each card in a place of its own, since one player can hold several. In your own view the two for the body
 -- (ON_BODY) are on both your forearms; the others sit on your gun, where each lands big, then settles to a small charm,
--- so the gun stays in sight. CardPieceFx draws the list.
+-- so the gun stays in sight. Two Curses (CURSES) are on whoever they hit, while they run. CardPieceFx draws the list.
 -- Pure. Spec: tests/unit/client/vfx/CardWearLook.spec.luau
 
 local CardPieces = require(script.Parent.CardPieces)
@@ -16,7 +16,8 @@ type Curve = CardPieces.Curve
 
 local CardWearLook = {}
 
--- As in CardPieces, but `at` is "gun", the name of a body part, "Chest" (between waist, neck and shoulders),
+-- As in CardPieces, but `at` is "gun", the name of a body part, "Chest" (between waist, neck and shoulders), "Torso" (the
+-- same, but its front and back are the skin's own chest and back, or the cape on it),
 -- "LeftShoulder" / "RightShoulder" (that joint, turning with its arm) or "LeftForearm" / "RightForearm" (that lower arm,
 -- +Y to the wrist; on your own arms its +Z always faces you, so the bubbles are never on the far side).
 --   ax, ay, az  the spot on the part that x, y and z (studs) count from: -1 to 1, so 0, 0, 1 is the middle of its back
@@ -33,7 +34,7 @@ export type State = {
 	calm: boolean, -- Reduce Motion: everything stands still, only the fangs still nip a little
 	phone: boolean,
 	gun: string?, -- the weapon id of the gun it sits on; nil counts as the starter pistol
-	left: number?, -- Bubble Wrap Armor: bubbles still full (nil: all), and how many the last hit popped
+	left: number?, -- Bubble Wrap Armor: bubbles still full (nil: all), and how many the last hit popped; see butterFingers too
 	by: number?,
 	padded: number?, -- seconds Thicc Skin's padding is on the same body: the vest goes over it, your own wrap leaves it the wrist
 	wrapped: number?, -- and Bubble Wrap Armor, so your own padding is one cuff there
@@ -397,6 +398,95 @@ local function bubbleWrap(list: { Piece }, s: State)
 	end
 end
 
+-- Butter Fingers, a Curse: whoever it is on has both hands stuck in a stick of butter that melts off them. The first
+-- comes off once their first slow reload is over, the other after the last. `left`: hands still in it.
+local HANDS = { "LeftHand", "RightHand" }
+local SLIPS: Curve = { { 0, 1 }, { 0.05, 0.6 }, { 0.14, 1.3 }, { 0.24, 0.9 }, { 0.34, 1 } }
+
+-- How far down a drop has fallen (0 to 1), number `i` of `count`; each is as far behind the one before it.
+local function falling(s: State, i: number, count: number): number
+	return if s.calm then i / (count + 1) else (s.clock * 0.9 + i / count) % 1
+end
+
+-- It slaps on: squashed flat along the arm, then it settles, the second hand a moment after the first
+local SLAP_WIDE: Curve = { { 0, 0.55 }, { 0.05, 1.08 }, { 0.1, 0.94 }, { 0.18, 1 } }
+local SLAP_LONG: Curve = { { 0, 0.55 }, { 0.05, 0.76 }, { 0.1, 1.06 }, { 0.18, 1 } }
+local SLAP_TURN: Curve = { { 0, -16 }, { 0.05, 8 }, { 0.1, -4 }, { 0.18, 0 } } -- degrees
+local SLAP_UP: Curve = { { 0, 0.22 }, { 0.05, 0 }, { 0.1, 0.04 }, { 0.18, 0 } } -- studs towards the elbow
+local SECOND, DRIPS = 0.025, 0.1 -- s after the hit
+
+local function butterFingers(list: { Piece }, s: State)
+	local tall = work(SLIPS, s)
+	local size = if s.own then 0.6 else 0.95
+	local hands = math.clamp(s.left or #HANDS, 1, #HANDS)
+	local drops = hands * (if s.phone then 1 else 2)
+	for i = 1, hands do
+		local stick = put(list, "Butter", HANDS[i], HANDS[i], size)
+		-- Along the arm, the bare end where it shows: over the fingers, and on your own hands the wrist, which faces you
+		local t = if s.calm then 1 else s.t - SECOND * (i - 1)
+		stick.pitch = (if s.own then 90 else -90) + at(SLAP_TURN, t)
+		stick.y = at(SLAP_UP, t)
+		stick.color = "FFE59A" -- the paper too, so from afar it is a yellow hand and not a white glove
+		local across = size * wide(tall) * at(SLAP_WIDE, t)
+		stick.sx, stick.sy, stick.sz = across, across, size * tall * at(SLAP_LONG, t)
+		if s.own then
+			stick.ax = if HANDS[i] == "LeftHand" then -0.6 else 0.6 -- on the back of the hand, off the gun
+		end
+	end
+	for i = 1, if s.own or (s.t < DRIPS and not s.calm) then 0 else drops do
+		local fallen = falling(s, i, drops)
+		local drop = put(list, "Dab", "drop" .. i, HANDS[1 + i % hands], 1.7 * (1 - 0.7 * fallen))
+		drop.level = true
+		drop.x, drop.y = if i > hands then 0.2 else -0.2, -0.35 - 1.4 * fallen * fallen
+	end
+end
+
+-- Sauce Trail, a Curse: splats on the front and the back of whoever it is on, dripping; CurseFx draws the
+-- puddles they leave. On your own arms one each, on the side that faces you.
+local TORSO_OUT, CHEST_OUT, VEST_OUT, PADDING = 1.03, 1.05, 1.24, 1.75 -- half chests, and times that with Thicc Skin under it
+-- Splats land wide and settle, then the sauce runs down out of them, the long run first
+local WIDE: Curve = { { 0, 0.45 }, { 0.033, 1.18 }, { 0.067, 1.1 }, { 0.1, 0.96 }, { 0.15, 1 } }
+local TALL: Curve = { { 0, 0.45 }, { 0.033, 0.78 }, { 0.067, 0.92 }, { 0.1, 1.05 }, { 0.15, 1 } }
+local RUNS: { Curve } = {
+	{ { 0.075, 0.05 }, { 0.16, 0.62 }, { 0.25, 0.9 }, { 0.34, 1 } },
+	{ { 0.11, 0.05 }, { 0.16, 0.62 }, { 0.21, 0.9 }, { 0.26, 1 } },
+}
+
+local function sauceTrail(list: { Piece }, s: State)
+	local across, down = grown(s, WIDE), grown(s, TALL)
+	if s.own then
+		for i, arm in ARMS do
+			local splat = put(list, "Splat", arm, arm, 0.27)
+			splat.sx, splat.sz = 0.27 * across, 0.27 * down
+			splat.fit = true
+			splat.pitch = 90
+			splat.az = if s.wrapped or s.padded then 1.35 else 1.03
+			splat.ay = 0.25 - 0.5 * (i - 1) -- not a pair
+		end
+		return
+	end
+	local bare = not (s.wrapped or s.padded)
+	local place = if bare then "Torso" else "Chest" -- the armor sits on that
+	local out = if bare
+		then TORSO_OUT
+		else (if s.wrapped then VEST_OUT else CHEST_OUT) * (if s.padded then PADDING else 1)
+	for side = -1, 1, 2 do
+		local splat = put(list, "Splat", "splat" .. side, place, 0.6)
+		splat.pitch = 90 * side
+		splat.ax, splat.ay, splat.az = 0.12 * side, 0.12, out * side
+		splat.sx, splat.sz = 0.6 * across, 0.5 * down
+		for i = 1, if s.phone then 1 else 2 do
+			-- A drop's thin end is on top: stretched, it is a run with a bead at its foot
+			local run = put(list, "Dab", `run{side}{i}`, place, if i == 1 then 1.35 else 0.95)
+			run.color = CardPieces.SAUCE
+			run.ax, run.ay, run.az = (if i == 1 then -0.12 else 0.45) * side, 0, out * side
+			run.sy = (if i == 1 then 2.7 else 2) * grown(s, RUNS[i])
+			run.sz = 0.6
+			run.y = -0.16 - 0.14 * run.sy -- it grows down out of the splat
+		end
+	end
+end
+
 local DRAW: { [string]: (list: { Piece }, s: State) -> () } = {
 	VampireFangs = vampireFangs,
 	MoonShoes = moonShoes,
@@ -406,6 +496,8 @@ local DRAW: { [string]: (list: { Piece }, s: State) -> () } = {
 	Zoomies = zoomies,
 	ThiccSkin = thiccSkin,
 	BubbleWrapArmor = bubbleWrap,
+	ButterFingers = butterFingers,
+	SauceTrail = sauceTrail,
 }
 
 -- The cards with a look here, and the piece each one is about: without its model the card just burns away
@@ -419,6 +511,9 @@ CardWearLook.CARDS = table.freeze({
 	ThiccSkin = "PadSleeve",
 	BubbleWrapArmor = "WrapSleeve",
 }) :: { [string]: string }
+
+-- The Curses with a look here: on whoever they are on, only while they run (CurseFx), and never on a gun
+CardWearLook.CURSES = table.freeze({ ButterFingers = "Butter", SauceTrail = "Splat" }) :: { [string]: string }
 
 -- The cards that go on your body, never on your gun (ViewmodelCard.ON_BODY plays them)
 CardWearLook.ON_BODY = table.freeze({ ThiccSkin = true, BubbleWrapArmor = true }) :: { [string]: boolean }
@@ -489,15 +584,19 @@ end
 -- Your own gun has room for this many cards' looks before they pile up; a body has room for all of them.
 local OWN_ROOM = 2
 
+local function onGun(cardId: string): boolean
+	return CardWearLook.CARDS[cardId] ~= nil and not CardWearLook.ON_BODY[cardId]
+end
+
 -- Whether a card shows now: on your own gun only the newest few that have landed.
 function CardWearLook.shows(held: { [string]: Worn }, cardId: string, now: number): boolean
 	local look = held[cardId]
-	if not look.own or CardWearLook.ON_BODY[cardId] then
+	if not look.own or not onGun(cardId) then
 		return true
 	end
 	local newer = 0
 	for id, other in held do
-		if other.from > look.from and other.from <= now and not CardWearLook.ON_BODY[id] then
+		if other.from > look.from and other.from <= now and onGun(id) then
 			newer += 1
 		end
 	end
