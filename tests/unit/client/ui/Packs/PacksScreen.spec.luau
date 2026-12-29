@@ -79,6 +79,17 @@ local function at(
 	return screen
 end
 
+-- A summary that was just told to close, and the moment it closes from. Step it to fixed times after that: a test
+-- machine's stall between two clock readings once counted as 23 ms of animation.
+local function closing(): (PacksScreen.Screen, number)
+	local screen = at(1, "Summary")
+	local before = os.clock()
+	PacksScreen.finish(screen)
+	local from = screen.startedAt + assert(screen.clock, "a pack is open").summary + 0.6
+	expect(from > before - 0.001 and from < os.clock() + 0.001).toBe(true) -- at its start, not in the middle
+	return screen, from
+end
+
 -- A summary card's size in stage px: a real card brings its own UIScale of 2.4.
 local function cardSize(screen: PacksScreen.Screen, i: number): Vector2
 	local face = assert(screen.slots[i].face, "every card has a face")
@@ -463,12 +474,10 @@ describe("PacksScreen.step", function()
 	end)
 
 	it("lets the best card's glow go out with it, without a jump", function()
-		local screen = at(1, "Summary")
-		PacksScreen.finish(screen)
-		local summary, last = assert(screen.clock, "a pack is open").summary, 0
+		local screen, from = closing()
+		local last = 0
 		for t = 0, 0.17, 0.01 do
-			screen.startedAt = os.clock() - summary - 0.6 - t -- it closes from 0.6 s on
-			PacksScreen.step(screen)
+			PacksScreen.step(screen, from + t)
 			local clear = screen.slots[3].halo.ImageTransparency
 			expect(`{t}: {clear >= last}`).toBe(`{t}: true`)
 			last = clear
@@ -516,11 +525,10 @@ describe("PacksScreen.step", function()
 	end)
 
 	it("fades the machine and its big shadow back in behind the leaving cards", function()
-		local screen = at(1, "Summary")
-		PacksScreen.finish(screen)
-		local from, last = screen.startedAt + assert(screen.clock, "a pack is open").summary + 0.6, 1
+		local screen, from = closing()
+		local last = 1
 		for t = 0, 0.19, 0.01 do
-			PacksScreen.step(screen, from + t) -- fixed times: a stall of 23 ms in here failed it at 0.04
+			PacksScreen.step(screen, from + t)
 			local shadow = screen.stage:FindFirstChild("WallShadow") :: ImageLabel
 			local clear = if shadow.Visible then shadow.ImageTransparency else 1
 			expect(`{t}: {last - clear < 0.25}`).toBe(`{t}: true`)

@@ -266,6 +266,17 @@ describe("Hud round timer on a very short phone", function()
 		expect((top - bottom) * hud.scale.Scale).toBeGreaterThanOrEqual(3)
 	end)
 
+	it("keeps the clock's digits as far down as on a bigger screen, clear of the round ribbon", function()
+		local function middle(): number
+			local timer = part("Timer")
+			return timer.Position.Y.Offset + timer.Size.Y.Offset / 2 + hud.clock.Position.Y.Offset
+		end
+		Hud.applyScale(hud, Vector2.new(705, 280), 122)
+		local bigger = middle()
+		Hud.applyScale(hud, SHORT, 102)
+		expect(math.abs(middle() - bigger)).toBeLessThan(1)
+	end)
+
 	it("puts the storm tag beside the round ribbon, 3 px off its shadow, inside the pill", function()
 		Hud.applyScale(hud, SHORT, 102)
 		local storm, stormSize = at(part("Storm"))
