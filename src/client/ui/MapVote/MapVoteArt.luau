@@ -12,5 +12,6 @@ return table.freeze({
 	Maps = table.freeze({
 		CafeteriaClash = "rbxassetid://83064329579089",
 		GrandmasBackyard = "rbxassetid://118580105444242",
+		MicrowaveKitchen = "rbxassetid://136471189789046",
 	} :: { [string]: string }),
 })
