@@ -250,9 +250,9 @@ describe("Hud round timer on a very short phone", function()
 		Hud.applyScale(hud, SHORT, 102)
 		local stars, starsSize = at(part("Wins"))
 		local starsLeft = SHORT.X / 2 + (stars.X - starsSize.X / 2) * hud.scale.Scale
-		for count = 3, 4 do
-			local card, gap, _, _, left = DraftModel.place(count, SHORT)
-			expect(starsLeft).toBeGreaterThanOrEqual(left + count * card.X + (count - 1) * gap)
+		for cards = 3, 4 do
+			local card, gap, _, _, left = DraftModel.place(cards, SHORT)
+			expect(starsLeft).toBeGreaterThanOrEqual(left + cards * card.X + (cards - 1) * gap)
 		end
 	end)
 
