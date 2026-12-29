@@ -3,6 +3,7 @@
 -- a removed body). Open Cloud CI doesn't simulate, so the speed reached, landing, walls and Humanoid.Died were checked
 -- in Studio.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -13,6 +14,7 @@ local describe = JestGlobals.describe
 local it = JestGlobals.it
 local expect = JestGlobals.expect
 local afterEach = JestGlobals.afterEach
+local jest = JestGlobals.jest
 
 local made: { Model } = {}
 
@@ -35,6 +37,7 @@ local function hold(root: BasePart): LinearVelocity?
 end
 
 afterEach(function()
+	jest.useRealTimers()
 	for _, model in made do
 		model:Destroy()
 	end
@@ -165,11 +168,20 @@ describe("PushBody.throw", function()
 	end)
 
 	it("ends on its own when its landing never comes, so air jumps aren't refused for good", function()
-		local model = body()
+		expect(Config.Push.MaxSeconds).toBeLessThan(4.8) -- the fake clock takes any length, Jest's 5 s limit didn't
+		jest.useFakeTimers()
+		local model, _, root = body()
 		PushBody.throw(model, SPOT, 17)
-		task.wait(Config.Push.MaxSeconds / 2)
+		jest.advanceTimersByTime(Config.Push.MaxSeconds * 500)
+		root.AssemblyLinearVelocity = Vector3.zero -- half way, and something is in its way
+		for _ = 1, 2 do -- two real frames: in the first, this can wake up before PushBody's own Heartbeat check
+			RunService.Heartbeat:Wait()
+		end
+		expect(hold(root)).toBeNil()
+		expect(PushBody.thrown(model)).toBe(true) -- let go, but still a throw
+		jest.advanceTimersByTime(Config.Push.MaxSeconds * 500 - 1)
 		expect(PushBody.thrown(model)).toBe(true)
-		task.wait(Config.Push.MaxSeconds / 2 + 0.2)
+		jest.advanceTimersByTime(2)
 		expect(PushBody.thrown(model)).toBe(false)
 	end)
 

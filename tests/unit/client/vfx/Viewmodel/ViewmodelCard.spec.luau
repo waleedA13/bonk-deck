@@ -364,10 +364,24 @@ local function inBox(pose: ViewmodelMath.Pose, weight: number, gun: string, move
 	for _, screen in SCREENS do
 		local card, size = drawn(pose, weight, screen, gun, moved), ViewmodelCard.CARD * screen.size
 		local tan = math.tan(math.rad(screen.fov) / 2)
+		local function seen(i: number, j: number): (number, number, boolean)
+			local p = card * Vector3.new((i / 10 - 0.5) * size.X, (j / 10 - 0.5) * size.Y, 0)
+			return p.X / (-p.Z * tan * screen.aspect), p.Y / (-p.Z * tan), p.Z < 0
+		end
+		-- All four corners in front of the camera and past the same side of the box: so is every point between them.
+		-- (Behind the camera x and y change sign, so such a card is checked point by point.)
+		local left, right, under, over = true, true, true, true
+		for corner = 0, 3 do
+			local x, y, ahead = seen(corner % 2 * 10, corner // 2 * 10)
+			left, right = left and ahead and x <= -BOX_X, right and ahead and x >= BOX_X
+			under, over = under and ahead and y <= -BOX_Y, over and ahead and y >= BOX_Y
+		end
+		if left or right or under or over then
+			continue
+		end
 		for i = 0, 10 do
 			for j = 0, 10 do
-				local p = card * Vector3.new((i / 10 - 0.5) * size.X, (j / 10 - 0.5) * size.Y, 0)
-				local x, y = p.X / (-p.Z * tan * screen.aspect), p.Y / (-p.Z * tan)
+				local x, y = seen(i, j)
 				if math.abs(x) < BOX_X and math.abs(y) < BOX_Y then
 					return `({x}, {y}) at field of view {screen.fov}, aspect {screen.aspect}`
 				end

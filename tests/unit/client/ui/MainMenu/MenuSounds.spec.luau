@@ -15,12 +15,20 @@ local beforeEach = JestGlobals.beforeEach
 local afterEach = JestGlobals.afterEach
 
 describe("MenuSounds theme", function()
-	local id = MenuSounds.THEME.id
+	local id, fade = MenuSounds.THEME.id, MenuSounds.FADE
 	local theme: AudioPlayer
 	local fader: AudioFader
 
 	beforeEach(function()
 		MenuSounds.THEME.id = SoundManifest.Sounds.MenuPress.ids[1] -- any sound does: the spec never listens
+		MenuSounds.FADE = TweenInfo.new( -- half its time: two tests wait for four whole fades
+			fade.Time / 2,
+			fade.EasingStyle,
+			fade.EasingDirection,
+			fade.RepeatCount,
+			fade.Reverses,
+			fade.DelayTime / 2
+		)
 		MenuSounds.start()
 		theme = (SoundService :: any).MenuSounds.Theme
 		fader = (SoundService :: any).MenuSounds.Music
@@ -28,8 +36,14 @@ describe("MenuSounds theme", function()
 
 	afterEach(function()
 		MenuSounds.stop()
-		MenuSounds.THEME.id = id
+		MenuSounds.THEME.id, MenuSounds.FADE = id, fade
 	end)
+
+	local function waitForFade(waited: number?)
+		expect(fade.Time).toBeLessThan(1.8) -- at half the time, one far too long would still fit into Jest's 5 s
+		task.wait(MenuSounds.FADE.Time * 1.25 - (waited or 0))
+		task.wait() -- a slow server's last frame can be longer than that quarter: let the fade see it too
+	end
 
 	it("loops and is silent until the menu shows", function()
 		expect(theme.Looping).toBe(true)
@@ -39,12 +53,13 @@ describe("MenuSounds theme", function()
 	it("fades in with the menu and out to nothing when it closes", function()
 		MenuSounds.setTheme(true)
 		expect(theme.IsPlaying).toBe(true) -- playing, or about to once the track is loaded
-		task.wait(MenuSounds.FADE.Time + 0.2)
+		waitForFade()
 		expect(theme.Volume).toBeCloseTo(MenuSounds.THEME.volume, 3)
+		MenuSounds.FADE = fade -- its full time: one long frame must not skip the look into its middle
 		MenuSounds.setTheme(false)
 		task.wait(0.1) -- early in the fade, so a slow test server doesn't miss it
 		expect(theme.Volume).toBeGreaterThan(0) -- a fade, not a cut
-		task.wait(MenuSounds.FADE.Time + 0.2)
+		waitForFade(0.1)
 		expect(theme.Volume).toBeCloseTo(0, 3)
 		expect(theme.IsPlaying).toBe(false)
 	end)
@@ -52,11 +67,11 @@ describe("MenuSounds theme", function()
 	it("comes back when the menu opens again in the middle of a fade out", function()
 		MenuSounds.setTheme(true)
 		local playing = theme.IsPlaying -- a test server may play nothing, so only a change counts
-		task.wait(MenuSounds.FADE.Time + 0.2)
+		waitForFade()
 		MenuSounds.setTheme(false)
 		task.wait(MenuSounds.FADE.Time / 2)
 		MenuSounds.setTheme(true)
-		task.wait(MenuSounds.FADE.Time + 0.2)
+		waitForFade()
 		expect(theme.Volume).toBeCloseTo(MenuSounds.THEME.volume, 3)
 		expect(theme.IsPlaying).toBe(playing) -- the fade out it cut short must not stop it
 	end)

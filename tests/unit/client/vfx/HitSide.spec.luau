@@ -181,10 +181,12 @@ end)
 
 describe("HitSide on screen", function()
 	local folder: Folder
+	local hold, fade = HitSide.HOLD, HitSide.FADE
 	beforeEach(function()
 		folder = Instance.new("Folder")
 	end)
 	afterEach(function()
+		HitSide.HOLD, HitSide.FADE = hold, fade
 		HitSide.clear()
 		folder:Destroy()
 	end)
@@ -215,9 +217,12 @@ describe("HitSide on screen", function()
 	end)
 
 	it("is gone after its time, and at once when told to", function()
+		expect(hold + fade).toBeLessThan(4.8) -- at half the wait, one far too long would still fit into Jest's 5 s
+		HitSide.HOLD, HitSide.FADE = hold / 2, fade / 2
 		HitSide.show(folder, 2, FROM, HitSheet.Hurt, false)
 		expect(HitSide.count()).toBe(1)
-		task.wait(HitSide.HOLD + HitSide.FADE + 0.2)
+		task.wait((HitSide.HOLD + HitSide.FADE) * 1.2)
+		task.wait() -- on a slow server the last frame can be longer than that
 		expect(HitSide.count()).toBe(0)
 		HitSide.show(folder, 2, FROM, HitSheet.Hurt, false)
 		HitSide.clear()
