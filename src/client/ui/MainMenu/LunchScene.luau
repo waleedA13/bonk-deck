@@ -223,11 +223,15 @@ function LunchScene.new(gui: ScreenGui): Scene
 	end
 	local sunburst = picture("Sunburst", "Sunburst")
 	put(sunburst, STAGE, 0, -1.096, 12.002, 12.002)
-	-- Its corners turn higher than the wall's pictures reach: on a screen that shows more wall, this covers them.
-	local wallTop = frame("WallTop", stage)
-	wallTop.BackgroundColor3 = WALL
-	wallTop.BackgroundTransparency = 0
-	put(wallTop, STAGE, 0, -8.35, 26, 3)
+	-- Its corners turn further than the wall's pictures reach: on a screen that shows more, these cover them.
+	local function cover(name: string, color: Color3, y: number)
+		local strip = frame(name, stage)
+		strip.BackgroundColor3 = color
+		strip.BackgroundTransparency = 0
+		put(strip, STAGE, 0, y, 26, 3)
+	end
+	cover("WallTop", WALL, -8.35)
+	cover("CounterEnd", COUNTER, 7.1)
 	local tileW, tileH = 26 / 3, 745 / (3072 / 26)
 	for i = 0, 5 do
 		-- a hair bigger than its share, so no gap shows between two pictures
