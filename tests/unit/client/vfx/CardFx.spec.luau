@@ -1,0 +1,105 @@
+--!strict
+-- A thrown Curse as it leaves the hand (#138): where it flies, and that its hit keeps to the hand's clock.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
+local Workspace = game:GetService("Workspace")
+
+local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local vfx = StarterPlayer.StarterPlayerScripts.Client.vfx
+local CardFx = require(vfx.CardFx)
+local CardPieceFx = require(vfx.CardPieceFx)
+local CardPlayLook = require(vfx.CardPlayLook)
+local CurseFx = require(vfx.CurseFx)
+
+local describe = JestGlobals.describe
+local it = JestGlobals.it
+local expect = JestGlobals.expect
+local afterEach = JestGlobals.afterEach
+
+local BOT = -6
+local AT = Vector3.new(700, 300, 700) -- away from any map
+
+describe("CardFx.letGo", function()
+	local made: { Instance } = {}
+
+	afterEach(function()
+		CardFx.stop()
+		CurseFx.stop()
+		CardPieceFx.stop()
+		for _, instance in made do
+			instance:Destroy()
+		end
+		table.clear(made)
+	end)
+
+	it("your own throw at nobody stays where it is on your screen while you turn", function()
+		local before = Workspace.CurrentCamera
+		local camera = Instance.new("Camera")
+		camera.CFrame = CFrame.new(AT)
+		camera.Parent = Workspace
+		Workspace.CurrentCamera = camera
+		local to, hits =
+			CardFx.letGo("SauceTrail", true, nil, CFrame.new(AT + Vector3.new(-0.35, -0.1, -0.7)), os.clock())
+		local first = camera.CFrame:PointToObjectSpace(to())
+		camera.CFrame *= CFrame.Angles(0, math.rad(40), 0)
+		local turned = camera.CFrame:PointToObjectSpace(to())
+		Workspace.CurrentCamera = before
+		camera:Destroy()
+		expect(hits).toBe(false)
+		expect(first.X).toBeLessThan(0)
+		expect((turned - first).Magnitude).toBeLessThan(0.01)
+	end)
+
+	it("splashes as the card arrives, also when a slow frame let it go late", function()
+		local models = Instance.new("Folder")
+		models.Name = "CardModels"
+		local pack = Instance.new("Model")
+		pack.Name = "PackCards"
+		for _, name in { "Pop", "Blob", "Dab", "Splat" } do
+			local part = Instance.new("Part")
+			part.Name = name
+			part.Parent = pack
+		end
+		pack.Parent = models
+		models.Parent = ReplicatedStorage
+		local bots = Instance.new("Folder")
+		bots.Name = "Bots"
+		local model = Instance.new("Model")
+		model:SetAttribute("BotId", BOT)
+		local root = Instance.new("Part")
+		root.Name = "HumanoidRootPart"
+		root.Anchored = true
+		root.Position = AT
+		root.Parent = model
+		model.Parent = bots
+		bots.Parent = Workspace
+		made = { models, bots } :: { Instance }
+		CurseFx.onCurseState({
+			target = BOT,
+			curses = { { cardId = "SauceTrail", endsAt = Workspace:GetServerTimeNow() + 60 } },
+		})
+		local function pops(): number
+			local count = 0
+			local folder = Workspace:FindFirstChild("CardPieceFx")
+			for _, part in if folder then folder:GetChildren() else {} do
+				count += if part:IsA("BasePart") and part.Name == "Pop" and part.Transparency == 0 then 1 else 0
+			end
+			return count
+		end
+		local now = os.clock()
+		local left = 0.1 -- of its flight, when the slow frame is over
+		local to, hits = CardFx.letGo(
+			"SauceTrail",
+			false,
+			nil,
+			CFrame.new(AT + Vector3.zAxis * 20),
+			now - CardPlayLook.FLIGHT + left
+		)
+		expect(hits).toBe(true)
+		expect((to() - AT).Magnitude).toBeLessThan(0.01)
+		CardPieceFx.step(now + left - 0.03)
+		expect(pops()).toBe(0)
+		CardPieceFx.step(now + left + 0.03)
+		expect(pops()).toBeGreaterThan(0)
+	end)
+end)

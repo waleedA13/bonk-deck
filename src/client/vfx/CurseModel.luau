@@ -21,6 +21,7 @@ CurseModel.SPLAT_EDGE = 0.15
 CurseModel.MIN_CONTRAST = 3
 
 CurseModel.MAX_PIPS = 2 -- Butter Fingers slows the next 2 reloads
+CurseModel.SPENT = 0.25 -- s
 
 export type Timed = { endsAt: number }
 export type Butter = { endsAt: number, usesLeft: number }
@@ -62,6 +63,17 @@ end
 function CurseModel.buttered(butter: Butter?, now: number, reloading: boolean): number
 	local left = if butter and CurseModel.active(butter, now) then butter.usesLeft else 0
 	return math.min(left + (if reloading then 1 else 0), CurseModel.MAX_PIPS)
+end
+
+-- Slow reloads to go
+function CurseModel.uses(state: State): number
+	return if state.butter then state.butter.usesLeft else 0
+end
+
+-- Until when the reload a use was spent on runs. `endsAt` (ReloadEndsAt) is the held weapon's, and the slow reload of one
+-- you put away runs on: so it only counts in the first moment after the use, `since` s ago, too short for a weapon swap.
+function CurseModel.slowUntil(was: number, since: number, endsAt: number): number
+	return if since < CurseModel.SPENT then math.max(was, endsAt) else was
 end
 
 -- Curses in `after` that `before` didn't have (a new target counts every curse as new). Card ids, sorted.

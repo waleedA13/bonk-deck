@@ -304,8 +304,12 @@ function HudModel.popBox(safeArea: Vector2): Rect
 	local s, sizes = HudModel.scale(safeArea), HudModel.Sizes
 	local margin, width, height = sizes.Margin * s, sizes.Pop.X * s, sizes.Pop.Y * s
 	local x, y = safeArea.X * (0.5 + sizes.PopSide), (safeArea.Y - height) / 2
+	local buttons = TouchLayout.compute(safeArea, { left = 0, top = 0, right = 0, bottom = 0 })
+	local aim = buttons.Aim
+	if x + width > aim.center.X - aim.size / 2 then
+		y = math.min(y, aim.center.Y - aim.size / 2 - height) -- a small tablet: higher, off the aim button
+	end
 	if y < sizes.Pill.Y * s + 2 * margin then
-		local buttons = TouchLayout.compute(safeArea, { left = 0, top = 0, right = 0, bottom = 0 })
 		local floor = buttons.Dodge.center.Y - buttons.Dodge.size / 2
 		local highest = TouchLayout.highest(buttons)
 		local wall = highest.center.X - highest.size / 2

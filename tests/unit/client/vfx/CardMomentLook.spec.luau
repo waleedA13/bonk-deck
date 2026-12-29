@@ -171,30 +171,54 @@ describe("CardMomentLook", function()
 	end)
 
 	it(
-		"a thrown Curse: a comic star behind the body it hits, and bits of what it is full of flying off all round",
+		"a thrown Curse: a wide comic star in front of the body it hits, that leaves their head and legs in sight",
 		function()
-			for cardId, bit in { ButterFingers = "Dab", SauceTrail = "Blob" } :: { [string]: string } do
+			for _, cardId in { "ButterFingers", "SauceTrail" } do
 				local star = named(shown(cardId, 0.03), "Pop")
 				expect(#star).toBe(3) -- ink, the card's colour, white
-				for _, piece in star do
-					expect(piece.z).toBe(0) -- through the middle of the body, so it never hides them
+				for i, piece in star do
 					expect(piece.face).toBe(true)
+					expect(piece.near).toBeGreaterThan(if i == 1 then 0.9 else star[i - 1].near) -- a chest is half as deep
+					expect(piece.y + piece.sy).toBeLessThan(3.8) -- the model reaches 1 from its middle; a head starts there
+					expect(piece.y - piece.sy).toBeGreaterThan(1.5)
+					expect(piece.sx / piece.sy).toBeGreaterThan(1.8)
 				end
 				expect(#named(shown(cardId, 0.2), "Pop")).toBe(0)
-				local early, late = named(shown(cardId, 0.05), bit), named(shown(cardId, 0.3), bit)
-				expect(#late).toBe(8)
-				expect(#named(shown(cardId, 0.3, { phone = true }), bit)).toBe(4)
-				local x, z = 0, 0
-				for i, piece in late do
-					local was, is = Vector2.new(early[i].x, early[i].z), Vector2.new(piece.x, piece.z)
-					expect(is.Magnitude).toBeGreaterThan(was.Magnitude + 0.5)
-					x, z = x + piece.x, z + piece.z
-				end
-				expect(math.abs(x) + math.abs(z)).toBeLessThan(0.5) -- as many to every side
 				expect(#shown(cardId, 0.1, { calm = true })).toBe(0) -- only the look they are left with
 			end
 		end
 	)
+
+	it("a thrown Curse: drops fly off to every side, thick end first, never as high as the face", function()
+		for _, cardId in { "ButterFingers", "SauceTrail" } do
+			local early, late = named(shown(cardId, 0.05), "Dab"), named(shown(cardId, 0.25), "Dab")
+			expect(#late).toBe(8)
+			expect(#named(shown(cardId, 0.25, { phone = true }), "Dab")).toBe(4)
+			local x, z = 0, 0
+			for i, piece in late do
+				local was, is = Vector2.new(early[i].x, early[i].z), Vector2.new(piece.x, piece.z)
+				expect(is.Magnitude).toBeGreaterThan(was.Magnitude + 0.5)
+				x, z = x + piece.x, z + piece.z
+			end
+			expect(math.abs(x) + math.abs(z)).toBeLessThan(1) -- as many to every side
+			for frame = 0, math.floor(CardMomentLook.LONG[cardId] * 60) do
+				local t = frame / 60
+				local after = named(shown(cardId, t + 1e-3), "Dab")
+				for i, piece in named(shown(cardId, t), "Dab") do
+					expect(piece.y).toBeLessThan(3.2)
+					if after[i] then
+						local thin = CFrame.fromEulerAnglesYXZ(
+							math.rad(piece.pitch),
+							math.rad(piece.yaw),
+							math.rad(piece.roll)
+						).UpVector
+						local way = Vector3.new(after[i].x - piece.x, after[i].y - piece.y, after[i].z - piece.z).Unit
+						expect(thin:Dot(way)).toBeLessThan(-0.98)
+					end
+				end
+			end
+		end
+	end)
 
 	it("Fast Hands: a wheel of gloves that claps together at the end", function()
 		expect(#named(shown("FastHands", 0.3), "Glove")).toBe(4)

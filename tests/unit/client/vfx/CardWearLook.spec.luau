@@ -633,8 +633,37 @@ describe("CardWearLook", function()
 			local high, low = one("ButterFingers", "Dab", { clock = 0 }), one("ButterFingers", "Dab", { clock = 0.3 })
 			expect(low.y).toBeLessThan(high.y)
 			expect(low.sx).toBeLessThan(high.sx)
+			-- the cut end is the model's front, a hand's fingers are at its bottom: bare butter where others look,
+			-- and at the wrist, which faces you, on your own hands
+			expect(one("ButterFingers", "Butter").pitch).toBe(-90)
+			expect(one("ButterFingers", "Butter", { own = true }).pitch).toBe(90)
 		end
 	)
+
+	it("Sauce Trail runs down their front and back, longer and longer, then hangs still", function()
+		for _, phone in { true, false } do
+			local function runs(t: number, calm: boolean?): { any }
+				local found = {}
+				for _, piece in CardWearLook.pieces("SauceTrail", state({ t = t, phone = phone, calm = calm })) do
+					if string.sub(piece.id, 1, 3) == "run" then
+						table.insert(found, piece)
+					end
+				end
+				return found
+			end
+			local early, late = runs(0.1), runs(1)
+			local sides = 0
+			for i, run in late do
+				expect(run.sy).toBeGreaterThan(early[i].sy)
+				expect(run.sy / run.sx).toBeGreaterThan(1.2)
+				expect(run.y).toBeLessThan(0)
+				sides += math.sign(run.az)
+			end
+			expect(sides).toBe(0) -- you follow their back
+			expect(#late).toBe(if phone then 2 else 4)
+			expect(runs(0, true)[1].sy).toBeCloseTo(late[1].sy, 5)
+		end
+	end)
 
 	it("Sauce Trail: splats on the chest and the back, on top of any armor there, and on your own forearms", function()
 		local function deep(more: { [string]: any }?): number

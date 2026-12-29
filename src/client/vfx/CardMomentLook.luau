@@ -29,8 +29,8 @@ local CardMomentLook = {}
 CardMomentLook.LONG = table.freeze({
 	BananaDrop = 0.72,
 	BubbleWrapArmor = 0.7,
-	ButterFingers = 0.45,
-	SauceTrail = 0.45,
+	ButterFingers = 0.32,
+	SauceTrail = 0.32,
 	FastHands = 0.6,
 	MewingStreak = 0.7,
 }) :: { [string]: number }
@@ -40,7 +40,7 @@ CardMomentLook.FIRST = table.freeze({
 	BananaDrop = "Banana",
 	BubbleWrapArmor = "Bubble",
 	ButterFingers = "Dab",
-	SauceTrail = "Blob",
+	SauceTrail = "Dab",
 	FastHands = "Glove",
 	MewingStreak = "ChinLeft",
 }) :: { [string]: string }
@@ -166,34 +166,45 @@ local function bubbles(list: { Piece }, t: number, s: State)
 	end
 end
 
--- A thrown Curse hits the body it is on: a comic star through the middle of them, so they stay in sight, and bits of what
--- the card is full of flying off to every side. With Reduce Motion there is only the look it leaves (CardWearLook).
-local STAR = { size = 1.9, long = 0.14, layers = { 1, 0.84, 0.5 } }
-local function hit(list: { Piece }, t: number, s: State, bit: string, tint: string)
+-- A thrown Curse hits the body it is on: a wide comic star across their belly, nearer to you than they are, so their head
+-- and legs stay in sight, and drops of what the card is full of flying off to every side, lower than their face. With
+-- Reduce Motion there is only the look it leaves (CardWearLook).
+local STAR = { y = 2.65, wide = 1.9, tall = 0.85, near = 1, long = 0.14, layers = { 1, 0.84, 0.54 } }
+local DROP: Curve = { { 0, 0.55 }, { 0.05, 1 }, { 0.12, 0.95 }, { 0.21, 0.74 }, { 0.32, 0.1 } }
+local RISES, FALLS = 3.4, 19 -- studs/s, and half of studs/s/s
+local function hit(list: { Piece }, t: number, s: State, tint: string, lean: number, dye: string?)
 	if s.calm or s.own then
 		return
 	end
 	for layer, color in { INK, tint, "FFFFFF" } do
-		local size = STAR.size * STAR.layers[layer]
-		local star = flash(list, "Pop", `star{layer}`, "body", 0, 3, 0, size, t, STAR.long)
+		local star = flash(list, "Pop", `star{layer}`, "body", 0, STAR.y, 0, STAR.layers[layer], t, STAR.long)
 		if star then
-			star.color = color
-			star.sz *= 0.3 + 0.5 * layer -- each stands out in front of the one round it
+			star.color, star.roll, star.near = color, lean, STAR.near + 0.1 * layer
+			star.sx *= STAR.wide
+			star.sy *= STAR.tall
 		end
 	end
-	local count = if s.phone then 4 else 8
+	local count, long = if s.phone then 4 else 8, CardMomentLook.LONG.SauceTrail
 	for i = 1, count do
-		local flying = add(list, bit, "bit" .. i, "body", 0, 3, 0, 1.8 * leave(t, CardMomentLook.LONG.SauceTrail, 0.2))
-		throw(flying, (i + 0.5) / count * 2 * math.pi, 6, 3 + i % 3, t + 0.1) -- already out of the body as they show
+		local angle, u, far = (i + 0.5) / count * 2 * math.pi, t / long, 1.3 + 0.25 * (i % 3)
+		local out = 0.55 + far * (1 - (1 - u) ^ 2)
+		local size = (if i % 2 == 0 then 1.9 else 1.35) * at(DROP, t)
+		local drop = add(list, "Dab", "drop" .. i, "body", math.cos(angle) * out, 0, math.sin(angle) * out, size)
+		drop.y = STAR.y + RISES * t - FALLS * t * t
+		drop.sx, drop.sy, drop.sz = 0.65 * size, 1.2 * size, 0.65 * size
+		drop.color = dye
+		-- Its thin end trails behind it
+		drop.yaw = math.deg(math.atan2(-math.cos(angle), -math.sin(angle)))
+		drop.pitch = math.deg(math.atan2(2 * far * (1 - u) / long, 2 * FALLS * t - RISES))
 	end
 end
 
 local function butter(list: { Piece }, t: number, s: State)
-	hit(list, t, s, "Dab", "F9DC83")
+	hit(list, t, s, "FFCB3D", -8)
 end
 
 local function sauce(list: { Piece }, t: number, s: State)
-	hit(list, t, s, "Blob", "8BE33B")
+	hit(list, t, s, "8BE33B", 8, CardPieces.SAUCE)
 end
 
 -- A wheel of gloves spins up round your hands, faster and faster, and claps shut.

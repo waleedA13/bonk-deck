@@ -52,6 +52,7 @@ local selfGui: ScreenGui? = nil
 local reloadBar: Frame? = nil
 local stepConnection: RBXScriptConnection? = nil
 local rng = Random.new()
+local spentAt, slowUntil = -math.huge, 0 -- a Butter Fingers use, and the end of the slow reload it went on
 
 local function now(): number
 	return Workspace:GetServerTimeNow()
@@ -401,6 +402,9 @@ local function showButter(character: Model?, usesLeft: number)
 			billboard = made
 		end
 		setPips(billboard :: BillboardGui, pips)
+	elseif headIcon then
+		headIcon:Destroy()
+		headIcon = nil
 	end
 	if isMe then
 		local icon = selfIcon
@@ -443,11 +447,15 @@ local function stepReloadBar()
 	end
 end
 
+-- A slowed reload runs, in their hands or put away.
 local function reloading(t: number): boolean
 	local id = state.target
 	local player = if id then Players:GetPlayerByUserId(id) else nil
 	local endsAt = player and player:GetAttribute("ReloadEndsAt")
-	return typeof(endsAt) == "number" and endsAt > t
+	if typeof(endsAt) == "number" then
+		slowUntil = CurseModel.slowUntil(slowUntil, t - spentAt, endsAt)
+	end
+	return t < slowUntil
 end
 
 -- What a Curse leaves on its target's body: there from the moment the server says so, until they are knocked out.
@@ -456,7 +464,7 @@ end
 local function stepLooks(t: number)
 	local id, up = state.target, not knockedOut(targetCharacter())
 	wear(CurseModel.SAUCE, up and CurseModel.active(state.sauce, t))
-	local slow = id ~= nil and CardPieceFx.wearing(id, CurseModel.BUTTER) and reloading(t)
+	local slow = reloading(t) and id ~= nil and CardPieceFx.wearing(id, CurseModel.BUTTER)
 	local hands = CurseModel.buttered(state.butter, t, slow)
 	wear(CurseModel.BUTTER, up and hands > 0)
 	if id then
@@ -476,6 +484,9 @@ end
 local function step()
 	local t = now()
 	local character = targetCharacter()
+	if knockedOut(character) then
+		character = nil
+	end
 	local sauceOn = CurseModel.active(state.sauce, t)
 	setDrip(if sauceOn then character else nil)
 	stepLooks(t)
@@ -527,6 +538,9 @@ function CurseFx.onCurseState(payload: any): { string }
 		wear(CurseModel.SAUCE, false)
 		wear(CurseModel.BUTTER, false)
 		lastDrop = nil
+		slowUntil = 0
+	elseif CurseModel.uses(nextState) < CurseModel.uses(state) then
+		spentAt = now()
 	end
 	state = nextState
 	if stepConnection == nil and (nextState.sauce or nextState.butter) then
@@ -555,6 +569,7 @@ function CurseFx.stop()
 	state = {}
 	lastDrop = nil
 	reloadStart = nil
+	spentAt, slowUntil = -math.huge, 0
 end
 
 return CurseFx

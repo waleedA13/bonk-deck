@@ -23,10 +23,14 @@ export type Piece = {
 	sy: number,
 	sz: number,
 	face: boolean, -- turned to the camera first
+	near: number?, -- with `face`: studs nearer to the camera, and no bigger there than it looks from 10 studs away
 	color: string?, -- paints the whole model this colour (hex)
 }
 
 export type Curve = { { number } }
+
+-- Dyes a butter drop (Dab) into one of sauce: over its own yellow this gives Curse green, and its ink stays ink.
+CardPieces.SAUCE = "8BFF8C"
 
 -- Every flash: there at once, past full, then in to nothing. The time runs from 0 to 1.
 local FLASH: Curve = { { 0, 0.55 }, { 0.2, 1 }, { 0.45, 0.8 }, { 1, 0.04 } }

@@ -123,6 +123,16 @@ describe("CurseModel.buttered (#138)", function()
 		end
 	)
 
+	it("follows the slow reload through a weapon swap: the attribute only tells the held weapon's", function()
+		local slow = CurseModel.slowUntil(0, 0.02, 103) -- a use was spent 0.02 s ago, that reload ends at 103
+		expect(slow).toBe(103)
+		expect(CurseModel.slowUntil(slow, 0.3, 0)).toBe(103) -- swapped away
+		expect(CurseModel.slowUntil(slow, 1.5, 104)).toBe(103) -- the other weapon's own reload is not slow
+		expect(CurseModel.slowUntil(slow, 2.5, 103)).toBe(103) -- back in the hand
+		expect(CurseModel.slowUntil(slow, 0, 109)).toBe(109) -- the next slow one
+		expect(CurseModel.slowUntil(0, math.huge, 103)).toBe(0) -- no use spent: a reload like any other
+	end)
+
 	it("counts no more than two hands, and none once the Curse ran out", function()
 		expect(CurseModel.buttered({ endsAt = 100, usesLeft = 2 }, 10, true)).toBe(2) -- a reload from before the Curse
 		expect(CurseModel.buttered({ endsAt = 100, usesLeft = 2 }, 101, false)).toBe(0)

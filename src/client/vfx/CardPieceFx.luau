@@ -314,7 +314,12 @@ local function draw(key: string, piece: CardPieces.Piece, base: CFrame, scale: n
 	else
 		local at = base * CFrame.new(offset * scale)
 		if piece.face then
-			at = CFrame.lookAt(at.Position, at.Position * 2 - camera.CFrame.Position)
+			local eye = camera.CFrame.Position
+			at = CFrame.lookAt(at.Position, at.Position * 2 - eye)
+			if piece.near then
+				scale *= math.min(1, (at.Position - eye).Magnitude / 10)
+				at *= CFrame.new(0, 0, piece.near * scale)
+			end
 		end
 		place(key, piece, at, Vector3.one * scale, faded)
 	end

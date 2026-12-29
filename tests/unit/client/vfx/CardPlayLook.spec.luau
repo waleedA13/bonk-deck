@@ -223,7 +223,11 @@ describe("CardPlayLook", function()
 
 	it("a thrown card spins, flies straight when it comes closer, and keeps still with Reduce Motion", function()
 		expect(CardPlayLook.thrown(0.5, 40, 10, 1, false).part).toBeCloseTo(0.5, 5)
-		expect(CardPlayLook.thrown(1, 1, 40, 1, false).turn).toBeGreaterThan(720)
+		expect(CardPlayLook.thrown(1, 1, 40, 1, false).turn).toBe(360)
+		for step = 1, 9 do -- 30 frames a second: slow enough to see what the card is
+			local was = CardPlayLook.thrown((step - 1) / 9, 1, 40, 1, false).turn
+			expect(CardPlayLook.thrown(step / 9, 1, 40, 1, false).turn - was).toBeLessThan(62)
+		end
 		for step = 0, 10 do
 			local at = CardPlayLook.thrown(step / 10, 1, 40, 1, true)
 			expect(at.turn).toBe(0)
@@ -243,11 +247,21 @@ describe("CardPlayLook", function()
 		end
 	end)
 
+	it("another player's thrown card keeps its size, wherever you stand", function()
+		for _, ends in { { 30, 33 }, { 33, 30 }, { 5, 60 }, { 60, 5 } } do
+			expect(CardPlayLook.thrown(1, ends[1], ends[2], 1, false).size).toBeCloseTo(1, 6)
+		end
+	end)
+
 	it("your thrown card flies beside the crosshair and turns in at the end, so who it hits stays in sight", function()
 		local from, wide, tall = Vector3.new(-0.35, -0.09, -0.74), 0.15, 0.21 -- half the card in your hand
 		for _, screen in { { tan = TAN, aspect = 16 / 9 }, { tan = 0.5774, aspect = 4 / 3 } } do -- the widest and the narrowest view
-			for _, studs in { 5, 10, 20, 40, 80 } do
+			for _, studs in { 5, 10, 20, 40, 80, -5, -20, -80 } do
+				local far = math.abs(studs)
 				local to = Vector3.new(0, -1, -studs) -- the middle of somebody you aim at
+				if studs < 0 then -- or of somebody at the top right of your screen: the card has to go past the box
+					to = Vector3.new(0.9 * screen.tan * screen.aspect, 0.8 * screen.tan, -1) * far
+				end
 				local over = 0 -- frames at 120 a second with more than a tenth of the box covered
 				for frame = 0, 36 do
 					local u = frame / 36
@@ -259,10 +273,10 @@ describe("CardPlayLook", function()
 					local across = math.max(0, math.min(BOX_X, x + w) - math.max(-BOX_X, x - w))
 					local up = math.max(0, math.min(BOX_Y, y + h) - math.max(-BOX_Y, y - h))
 					local covers = across * up / (4 * BOX_X * BOX_Y)
-					expect(covers).toBeLessThan(0.2)
+					expect(covers).toBeLessThan(if studs < 0 then 0.3 else 0.2)
 					over += if covers > 0.1 then 1 else 0
 				end
-				expect(over / 120).toBeLessThan(0.05)
+				expect(over / 120).toBeLessThan(if studs < 0 then 0.07 else 0.05)
 				expect((CardPlayLook.way(Vector3.zero, from, to, 0, 0) - from).Magnitude).toBeLessThan(1e-3)
 				expect((CardPlayLook.way(Vector3.zero, from, to, 1, 1) - to).Magnitude).toBeLessThan(1e-3)
 			end

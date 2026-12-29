@@ -249,6 +249,8 @@ describe("HudModel.popBox", function()
 		Vector2.new(705, 280),
 		Vector2.new(667, 317),
 		Vector2.new(748, 332),
+		Vector2.new(800, 422), -- a small tablet, a short window: room beside the crosshair, but the aim button is near
+		Vector2.new(960, 542),
 		Vector2.new(1024, 710),
 		Vector2.new(1280, 662),
 		Vector2.new(1920, 1022),

@@ -215,6 +215,19 @@ describe("CurseFx on the body a Curse is on (#138)", function()
 		expect(CurseFx.inReach("ButterFingers", AT + Vector3.new(0, 0, 40))).toBeNil()
 	end)
 
+	it("drips sauce off whoever runs, and stops as they are knocked out", function()
+		local model = CurseFx.characterOf(BOT) :: Model
+		local humanoid = Instance.new("Humanoid")
+		humanoid.Parent = model
+		local root = model:FindFirstChild("HumanoidRootPart") :: BasePart
+		curse("SauceTrail")
+		task.wait(0.1)
+		expect(root:FindFirstChild("SauceDrip")).never.toBeNil()
+		humanoid.Health = 0
+		task.wait(0.1)
+		expect(root:FindFirstChild("SauceDrip")).toBeNil()
+	end)
+
 	it("lets a thrown card reach only the body its Curse is on, in sight and in range", function()
 		local from = AT + Vector3.new(0, 0, 40)
 		expect(CurseFx.inReach("ButterFingers", from)).toBeNil() -- nobody is cursed

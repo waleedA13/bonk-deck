@@ -328,7 +328,7 @@ local function stepFlight(held: Face, flight: Flight, let: CFrame, now: number):
 	local calm = GuiService.ReducedMotionEnabled
 	local start, to, eye = held.space() * let, flight.to(), camera.CFrame.Position
 	local near, far = (start.Position - eye).Magnitude, (to - eye).Magnitude
-	local grows = FACE.X * WORLD_FACE / held.size.X -- yours ends as big as another player's
+	local grows = if held.own then FACE.X * WORLD_FACE / held.size.X else 1 -- yours ends as big as another player's
 	local spot = CardPlayLook.thrown(u, near, far, grows, calm)
 	local since = math.max(0, u - STREAK_PART)
 	local before = CardPlayLook.thrown(since, near, far, grows, calm)
@@ -342,14 +342,14 @@ local function stepFlight(held: Face, flight: Flight, let: CFrame, now: number):
 	if not flight.hits then
 		size *= math.clamp((1 - u) / FADES, 0.05, 1)
 	end
-	if grows == 1 then
+	if not held.own then
 		size *= math.min(1, (at - eye).Magnitude / LOOMS)
 	end
 	local turn = CFrame.Angles(math.rad(spot.tip), 0, 0) * CFrame.Angles(0, 0, math.rad(spot.turn))
 	drawCard(held, CFrame.new(at) * start.Rotation * turn, size, if calm then 0 else 1)
 	flight.streak.CFrame = CFrame.new(at);
 	(flight.beam.Attachment0 :: Attachment).WorldPosition = along(since, before.part)
-	flight.beam.Width1 = 0.5 * size.X
+	flight.beam.Width1 = 0.3 * size.X
 	flight.streak.Parent = if calm then nil else Workspace
 	return true
 end
@@ -568,7 +568,7 @@ end
 
 -- The hand of the player with this root lets a Curse go at `from`: it flies to the body the Curse is on, if it can reach
 -- it (and you can see that, in your own view), and hits it. If not it flies off, and you only hear it go.
-local function letGo(cardId: string, own: boolean, root: BasePart?, from: CFrame, at: number): (() -> Vector3, boolean)
+function CardFx.letGo(cardId: string, own: boolean, root: BasePart?, from: CFrame, at: number): (() -> Vector3, boolean)
 	local camera = Workspace.CurrentCamera
 	local body = CurseFx.inReach(cardId, from.Position, if root then root.Parent :: Model else nil)
 	if own and body and camera then
@@ -634,7 +634,7 @@ function CardFx.play(cardId: string, playerId: number)
 	local breaks, zero = hits - CardPlayLook.BREAK, hits - CardGunLook.CONTACT -- `zero`: the gun look's clock
 	local throw = if lets
 		then function(from: CFrame)
-			return letGo(cardId, own, root, from, began + breaks)
+			return CardFx.letGo(cardId, own, root, from, began + breaks)
 		end
 		else nil
 	if own then
