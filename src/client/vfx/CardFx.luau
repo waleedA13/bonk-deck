@@ -1,7 +1,7 @@
 --!strict
 -- The card play moment (#138): `CardFx.play(cardId, playerId)`. Viewmodel.playCard's hand pulls the card up and holds it
--- (its real face, UiKit.card + CardArt, is a part on the "card" socket): a glint runs over it and its picture stands off
--- it, then its edges charge up in the card's colour and it breaks into chunks (CardPlayLook) that go
+-- (its real face, UiKit.card + CardArt, or the draft's green card for a Curse, is a part on the "card" socket): a glint
+-- runs over it and its picture stands off it, then its edges charge up in the card's colour and it breaks into chunks (CardPlayLook) that go
 --   * into the gun, with a burst there, and the gun kicks (CardGunFx). Eight cards leave a look on it for the match
 --     (CardGunFx, CardPieceFx.wear);
 --   * onto yourself, for the two that protect your body (ViewmodelCard.ON_BODY): slapped on below the screen, then your
@@ -36,6 +36,9 @@ local CurseFx = require(script.Parent.CurseFx)
 local Cards = require(ReplicatedStorage.Shared.Cards)
 local HudModel = require(script.Parent.Parent.ui.HudModel)
 local Sfx = require(script.Parent.Parent.sfx.Sfx)
+local DraftArt = require(script.Parent.Parent.ui.Draft.DraftArt)
+local DraftModel = require(script.Parent.Parent.ui.Draft.DraftModel)
+local DraftScreen = require(script.Parent.Parent.ui.Draft.DraftScreen)
 local UiKit = require(script.Parent.Parent.ui.UiKit)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local VfxBudget = require(script.Parent.VfxBudget)
@@ -132,8 +135,19 @@ local function dropFace(key: any)
 	end
 end
 
--- Draws the card's face in `parent`. Returns its rarity.
-local function cardFace(cardId: string, parent: Instance): UiStyle.Rarity
+local function isCurse(cardId: string): boolean
+	local card = Cards.get(cardId)
+	return card ~= nil and card.type == "Curse"
+end
+
+-- Draws the card's face in `parent`. Returns its rarity and its colour. A Curse is the green card of the draft and the
+-- hand, so you see it is the one you threw.
+function CardFx.face(cardId: string, parent: Instance): (UiStyle.Rarity, Color3)
+	if isCurse(cardId) then
+		local drawn = DraftModel.cardInfo(cardId, {})
+		DraftScreen.card(parent, cardId, drawn, true)
+		return UiStyle.rarity(drawn.tier), UiStyle.Colors.Curse
+	end
 	-- shortcut: always the first copy's line; count copies in CardFxModel if a 3rd copy's half value must show here
 	local info = HudModel.cardInfo(cardId, Cards.get(cardId), 1)
 	local memeMode = Players.LocalPlayer:GetAttribute("SettingMemeMode") ~= 0
@@ -143,7 +157,9 @@ local function cardFace(cardId: string, parent: Instance): UiStyle.Rarity
 	if art and art:IsA("GuiObject") then
 		CardArt.apply(art, cardId)
 	end
-	return UiStyle.rarity(info.tier)
+	local rarity = UiStyle.rarity(info.tier)
+	local hex = CardGunLook.TINT[cardId]
+	return rarity, if hex then Color3.fromHex(hex) else rarity.color
 end
 
 local function touch(): boolean
@@ -185,6 +201,7 @@ local function screenOn(part: Part, size: Vector2): SurfaceGui
 	surface.Face = Enum.NormalId.Back -- the "card" socket's -Z points away from you
 	surface.CanvasSize = size
 	surface.LightInfluence = 0
+	surface.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	surface.Parent = part
 	return surface
 end
@@ -462,8 +479,7 @@ local function holdFace(
 	art.BackgroundTransparency = 1
 	art.Size = UDim2.fromOffset(FACE_PIXELS.X, FACE_PIXELS.Y)
 	art.Parent = surface
-	local rarity, hex = cardFace(cardId, art), CardGunLook.TINT[cardId]
-	local tint = if hex then Color3.fromHex(hex) else rarity.color
+	local rarity, tint = CardFx.face(cardId, art)
 
 	local shine = Instance.new("Frame")
 	shine.Size = UDim2.fromScale(1, 1)
@@ -506,7 +522,11 @@ local function holdFace(
 			local shade = Instance.new("ImageLabel") -- its frame alone, in its colour: a whole card would read as another one
 			shade.BackgroundTransparency = 1
 			shade.Size = UDim2.fromScale(1, 1)
-			shade.Image = UiKit.CARD_PICTURES[rarity.tier] or ""
+			if isCurse(cardId) then
+				DraftArt.set(shade, "frame")
+			else
+				shade.Image = UiKit.CARD_PICTURES[rarity.tier] or ""
+			end
 			shade.ImageColor3 = tint
 			shade.ImageTransparency = 0.74 + 0.08 * i -- faint: the real card is the one to look at
 			shade.Parent = back

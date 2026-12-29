@@ -37,6 +37,7 @@ CardBarModel.PC_RIGHT = 0.54
 -- always sits first, so it is found without looking.
 -- switches: how often you moved to another card. used: that count when you used each card (giveBack).
 -- armed: the selected card is a Curse you readied, and the next use throws it (CurseAim).
+-- usedAt: when you last used a card, s (CurseAim.press).
 export type Hand = {
 	ids: { string },
 	selected: number,
@@ -44,6 +45,7 @@ export type Hand = {
 	switches: number,
 	used: { [string]: number },
 	armed: boolean,
+	usedAt: number?,
 }
 export type Place = { position: Vector2, rotation: number } -- position: top-left, from the screen's top-left
 export type Box = { position: Vector2, size: Vector2 }

@@ -5,6 +5,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local vfx = StarterPlayer.StarterPlayerScripts.Client.vfx
 local CardFx = require(vfx.CardFx)
 local CardPieceFx = require(vfx.CardPieceFx)
@@ -18,6 +19,19 @@ local afterEach = JestGlobals.afterEach
 
 local BOT = -6
 local AT = Vector3.new(700, 300, 700) -- away from any map
+
+describe("CardFx.face", function()
+	it("draws a Curse as the green card you hold, not in its rarity's colour", function()
+		for _, cardId in { "ButterFingers", "SauceTrail", "MelonHead" } do
+			local holder = Instance.new("Frame")
+			local _, color = CardFx.face(cardId, holder)
+			expect(color).toBe(UiStyle.Colors.Curse)
+			local rim = holder:FindFirstChild("Rim", true)
+			expect(rim and (rim :: ImageLabel).ImageColor3).toBe(UiStyle.Colors.Curse)
+			holder:Destroy()
+		end
+	end)
+end)
 
 describe("CardFx.letGo", function()
 	local made: { Instance } = {}

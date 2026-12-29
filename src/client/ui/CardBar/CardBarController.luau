@@ -81,7 +81,7 @@ local function use(s: State)
 	end
 	local press = CurseAim.press(s.hand, function()
 		return (CurseMark.aimed())
-	end)
+	end, os.clock())
 	if press.refused then
 		CardBar.say(s.bar, Refusals.text(press.refused))
 	elseif press.id then

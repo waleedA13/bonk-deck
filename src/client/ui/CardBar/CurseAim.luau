@@ -31,6 +31,7 @@ local PC = table.freeze({ size = 44, ready = 83, clear = 13, near = 40, far = 18
 local PC_HEIGHT, PC_MOST = 600, 1.6 -- they grow with the window, up to this many times
 local BODY = 3 -- studs across, arms too
 
+CurseAim.AGAIN = 0.3 -- s after you use a card before the next one listens: a double press uses one card
 CurseAim.SLIDE = 0.06 -- s the green arrows take from their ready place to the body
 
 -- Whether `cardId` is thrown at somebody.
@@ -57,12 +58,13 @@ function CurseAim.look(aimed: Aimed?): Look
 end
 
 -- A press on the raised card. `id` comes back when it is played, with a Curse's `target`; `refused` when a throw can't
--- land, and the card stays ready. Neither: a Curse was readied, or there is no card.
-function CurseAim.press(hand: CardBarModel.Hand, aimedAt: () -> Aimed?): Press
+-- land, and the card stays ready. Neither: a Curse was readied, there is no card, or it is too soon after the last one.
+function CurseAim.press(hand: CardBarModel.Hand, aimedAt: () -> Aimed?, now: number): Press
 	local id = hand.ids[hand.selected]
-	if id == nil then
+	if id == nil or (hand.usedAt and now - hand.usedAt < CurseAim.AGAIN) then
 		return {}
 	elseif not CurseAim.aims(id) then
+		hand.usedAt = now
 		return { id = CardBarModel.use(hand) }
 	elseif not hand.armed then
 		CardBarModel.arm(hand)
@@ -73,6 +75,7 @@ function CurseAim.press(hand: CardBarModel.Hand, aimedAt: () -> Aimed?): Press
 	if aimed == nil or refused then
 		return { refused = refused }
 	end
+	hand.usedAt = now
 	return { id = CardBarModel.use(hand), target = aimed.id }
 end
 

@@ -43,7 +43,7 @@ local TAG_MIN = 60 -- px, so the corners of the crown's foot never stick out
 local HEAD_OFFSET = CardIconsModel.HEAD_OFFSET
 
 -- crown and name built only while this player leads
-export type Entry = { gui: BillboardGui, row: Frame, crown: Frame?, name: TextLabel? }
+export type Entry = { gui: BillboardGui, row: Frame, crown: Frame?, name: TextLabel?, marks: number? }
 export type Resolver = (userId: number) -> Model?
 
 type State = {
@@ -58,7 +58,7 @@ type State = {
 	playerGui: Instance,
 	pill: GuiObject?, -- the HUD's round timer, faded while icons are behind it
 	pillLooks: { [Instance]: { [string]: number } }, -- its parts' own transparencies, to fade from
-	pillFade: number, -- 0 shown to 1 faded, eased each frame
+	pillFade: number, -- 0 shown to 1 gone, eased each frame
 	pillSearch: number, -- os.clock() of the last search for a missing timer
 	watchers: { [number]: { RBXScriptConnection } }, -- per player, dropped on PlayerRemoving
 	connections: { RBXScriptConnection },
@@ -348,7 +348,8 @@ local function redraw(s: State, userId: number)
 	local model = s.resolve(userId)
 	local humanoid = if model then model:FindFirstChildOfClass("Humanoid") else nil
 	local width = drawRow(s, userId, entry.row, function()
-		return CardIcons.drawMarks(entry.row, userId, humanoid)
+		entry.marks = CardIcons.drawMarks(entry.row, userId, humanoid)
+		return entry.marks :: number
 	end)
 	CardIcons.markLeader(entry, humanoid, s.leader == userId, s.wins[userId], width)
 end
@@ -487,7 +488,7 @@ local function updatePill(s: State, camera: Camera, dt: number)
 		return
 	end
 	local rect = { position = pill.AbsolutePosition, size = pill.AbsoluteSize } -- already includes its gui's safe inset
-	local hidden = false
+	local target = 0
 	for _, entry in s.entries do
 		local head = entry.gui.Adornee
 		if entry.gui.Enabled and head and head:IsA("BasePart") and head.Parent then
@@ -497,18 +498,16 @@ local function updatePill(s: State, camera: Camera, dt: number)
 				local size = entry.gui.AbsoluteSize
 				local topLeft = Vector2.new(point.X, point.Y) - size * (Vector2.new(0.5, 0.5) + entry.gui.SizeOffset)
 				if CardIconsModel.overlaps(rect, topLeft, size) then
-					hidden = true
-					break
+					target = math.max(target, CardIconsModel.fade(entry.marks or 0))
 				end
 			end
 		end
 	end
-	local target = if hidden then 1 else 0
 	if s.pillFade == target then
 		return
 	end
 	local step = dt * FADE_SPEED
-	s.pillFade = if hidden then math.min(1, s.pillFade + step) else math.max(0, s.pillFade - step)
+	s.pillFade += math.clamp(target - s.pillFade, -step, step)
 	for part, looks in s.pillLooks do
 		for prop, original in looks do
 			(part :: any)[prop] = CardIconsModel.faded(original, s.pillFade)

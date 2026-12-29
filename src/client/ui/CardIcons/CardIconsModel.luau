@@ -13,6 +13,7 @@ CardIconsModel.ICON = Vector2.new(30, 42) -- px, fixed so icons read the same at
 CardIconsModel.GAP = 3 -- px between icons
 CardIconsModel.MARK = 40 -- px, a mark after the icons: the Curse on them, or that no more land (#109). 28 got lost beside the cards
 CardIconsModel.FADE = 0.75 -- how far the round timer fades while icons are behind it
+CardIconsModel.MARK_FADE = 0.92 -- and while a Curse's mark is: the timer is drawn over it, and made it pale
 CardIconsModel.MAX_DISTANCE = 120 -- studs; past this the billboard hides (clutter and cost)
 CardIconsModel.HEAD_OFFSET = Vector3.new(0, 2.6, 0) -- studs over the head; the curse card hangs from here too
 
@@ -125,9 +126,14 @@ function CardIconsModel.overlaps(rect: Rect, position: Vector2, size: Vector2): 
 	return c.X < b.X and d.X > a.X and c.Y < b.Y and d.Y > a.Y
 end
 
--- A transparency faded by `amount` (0 to 1) of FADE toward invisible.
+-- How far the round timer fades over a row with `marks` marks.
+function CardIconsModel.fade(marks: number): number
+	return if marks > 0 then CardIconsModel.MARK_FADE else CardIconsModel.FADE
+end
+
+-- A transparency faded by `amount` (0 to 1) toward invisible.
 function CardIconsModel.faded(original: number, amount: number): number
-	return original + (1 - original) * CardIconsModel.FADE * amount
+	return original + (1 - original) * amount
 end
 
 return table.freeze(CardIconsModel)
