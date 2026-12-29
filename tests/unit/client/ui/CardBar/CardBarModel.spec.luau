@@ -196,12 +196,13 @@ describe("CardBarModel.value", function()
 		expect(CardBarModel.value("8 s: the Leader glows")).toBe("8 s")
 	end)
 
-	it("shows each pack card's number on a stacked card (#205)", function()
+	it("shows each pack card's number on a stacked card (#205, #206)", function()
 		local values: { [string]: string } = {
 			SnackBreak = "+3",
 			MainCharacterEnergy = "+35%",
 			UnderdogArc = "+15%",
 			GravityIsOptional = "-75%",
+			BouncyBullets = "+1",
 		}
 		for id, value in values do
 			local card = Cards.get(id)

@@ -146,7 +146,7 @@ describe("PackRoller.roll", function()
 		end
 	end)
 
-	it("can give each pack card (#205), and the first pity pack a Goated one the player doesn't own", function()
+	it("can give each pack card (#205, #206), and the first pity pack a Goated one the player doesn't own", function()
 		local starters = {}
 		for _, id in Config.Deck.StarterCards do
 			starters[id] = { level = 1, dupes = 0 }
@@ -158,7 +158,7 @@ describe("PackRoller.roll", function()
 				seen[id] = true
 			end
 		end
-		for _, id in { "SnackBreak", "MainCharacterEnergy", "UnderdogArc", "GravityIsOptional" } do
+		for _, id in { "SnackBreak", "MainCharacterEnergy", "UnderdogArc", "GravityIsOptional", "BouncyBullets" } do
 			expect(`{id} {seen[id]}`).toBe(`{id} true`)
 		end
 		local first: { [string]: boolean } = {}
