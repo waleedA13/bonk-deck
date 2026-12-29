@@ -4,7 +4,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
-local KnockoutMotion = require(StarterPlayer.StarterPlayerScripts.Client.ui.Knockouts.KnockoutMotion)
 local KnockoutRules = require(StarterPlayer.StarterPlayerScripts.Client.ui.Knockouts.KnockoutRules)
 
 local describe = JestGlobals.describe
@@ -218,9 +217,9 @@ describe("KnockoutRules.bell", function()
 		expect(KnockoutRules.bell(state, 10.35)).toBe(true) -- counted from the last ring, not from the last knockout
 	end)
 
-	it("has the sting come as the pop-up's number lands, not before", function()
-		expect(KnockoutMotion.piece("Number", KnockoutRules.STING_DELAY).scale).toBe(1)
-		expect(KnockoutMotion.piece("Number", KnockoutRules.STING_DELAY - 0.05).scale).never.toBe(1)
+	it("has the sting wait for the bell's second, louder ring, and come while the pop-up is up", function()
+		expect(KnockoutRules.STING_DELAY).toBeGreaterThan(0.36) -- the bell is that quiet by then, measured in Studio
+		expect(KnockoutRules.STING_DELAY).toBeLessThan(KnockoutRules.POP_UP_SECONDS / 2)
 	end)
 end)
 
