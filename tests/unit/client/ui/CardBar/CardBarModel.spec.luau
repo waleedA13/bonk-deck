@@ -300,6 +300,15 @@ describe("CardBarModel.giveBack", function()
 		expect(hand.ids[hand.selected]).toBe("A")
 	end)
 
+	it("comes back lowered, also when the card after it was readied meanwhile", function()
+		local hand = CardBarModel.new({ "Zoomies", "ButterFingers" })
+		CardBarModel.use(hand)
+		CardBarModel.arm(hand) -- the Curse behind it, before the server answered
+		CardBarModel.setHand(hand, { "Zoomies", "ButterFingers" })
+		expect(CardBarModel.giveBack(hand, "Zoomies")).toBe(true)
+		expect(hand.armed).toBe(false)
+	end)
+
 	it("goes back after a second card was used without switching", function()
 		local hand = CardBarModel.new({ "A", "B", "C" })
 		CardBarModel.use(hand)

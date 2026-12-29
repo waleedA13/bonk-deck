@@ -193,6 +193,7 @@ function CardBarModel.giveBack(hand: Hand, id: string): boolean
 	local place = table.find(hand.ids, id)
 	if place and hand.used[id] == hand.switches then
 		hand.selected = place
+		hand.armed = false -- a Curse readied since is put down
 		return true
 	end
 	return false

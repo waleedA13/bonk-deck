@@ -346,7 +346,9 @@ function CardBar.render(bar: Bar, hand: CardBarModel.Hand, edge: boolean?)
 	local up = if hand.armed then lifted.rise else 0
 	local position = UDim2.fromOffset(MARGIN + lifted.position.X, lifted.position.Y - up)
 	if bar.rim.Visible ~= hand.armed and stamp == bar.liftedId and not (bar.reducedMotion or bar.deal) then
-		TweenService:Create(bar.lifted, READY, { Position = position }):Play()
+		local tween = TweenService:Create(bar.lifted, READY, { Position = position })
+		tween:Play()
+		table.insert(bar.tweens, tween)
 	else
 		bar.lifted.Position = position
 	end
