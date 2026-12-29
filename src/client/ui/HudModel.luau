@@ -314,13 +314,13 @@ local PILL: PillLayout = {
 }
 -- A 568 x 320 phone: the storm tag beside the round ribbon, the faces and the stars on one line. The stars go right:
 -- the draft's cards, which hide the left end, come when the faces are gone and the stars still count. The sticker is
--- lower and straighter, so its shadow stays off the faces; its digits keep their size and place.
+-- shorter and straighter, so its shadow stays off the faces; its digits keep their size and place.
 local PILL_SHORT: PillLayout = {
 	storm = Vector2.new(68, 8),
 	wins = Vector2.new(50, 83), -- the font draws a star 3 px low in its line
 	faces = Vector2.new(-43, 86),
 	face = 24,
-	timer = { height = 47, tilt = -1, digits = 5 },
+	timer = { height = 47, tilt = -1, digits = 6 },
 }
 
 HudModel.CROSSHAIR_ROOM = 21 -- px free above the screen's middle: half the phone crosshair (12.5) and 8 of air
