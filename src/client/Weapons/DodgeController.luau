@@ -8,8 +8,9 @@
 -- the keys reach UserInputService as game-processed and no action fires), so no extra guard is needed.
 -- First person (#60): the dash goes where the player is moving, or straight ahead (the camera's facing) when
 -- standing still, so nothing here assumes a camera mode.
--- Your own gun (Viewmodel), view (DodgeLean) and the sound react with the push, on the press (#296, #181). The body's lean plays on
--- Remotes.Dodged for everyone, including this player, and the HUD's charge pips read the two attributes (#18).
+-- Your own gun (Viewmodel), view (DodgeLean) and the sound react with the push, on the press (#296, #181). The body's
+-- lean plays on Remotes.Dodged for everyone, including this player, and the HUD's charge pips read the two attributes
+-- (#18).
 -- A knocked-out body is never pushed: no dash starts on it, and a knockout mid-dash ends the push (#164).
 -- Spec: tests/unit/client/Weapons/DodgeController.spec.luau
 
