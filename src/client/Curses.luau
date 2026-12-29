@@ -18,6 +18,7 @@ type Listener = (on: On) -> ()
 
 local states: { [number]: On } = {} -- only players with something on them
 local throws: { [number]: { cardId: string, target: number } } = {} -- each thrower's last throw that landed
+local hits: { [number]: number } = {} -- when the card last thrown at each player hits them (os.clock)
 local listeners: { Listener } = {}
 local connection: RBXScriptConnection? = nil
 
@@ -34,6 +35,7 @@ function Curses.receive(payload: any)
 	local cardId = on.cardId
 	if cardId and finite(on.by) then
 		throws[on.by :: number] = { cardId = cardId, target = on.target }
+		hits[on.target] = os.clock() + Curses.HIT
 	end
 	local last = table.clone(on)
 	last.by, last.replaced = nil, nil -- only the message of a throw is a throw
@@ -60,6 +62,21 @@ function Curses.thrownAt(by: number, cardId: string): number?
 	return if throw and throw.cardId == cardId then throw.target else nil
 end
 
+-- The card just thrown at `target` first waits its turn in the thrower's hand: it hits in `delay` seconds.
+function Curses.arrives(target: number, delay: number)
+	hits[target] = os.clock() + delay
+end
+
+-- Calls `act` as the card last thrown at `target` hits them: at once if it has.
+function Curses.whenHit(target: number, act: () -> ())
+	local left = (hits[target] or 0) - os.clock()
+	if left > 0 then
+		task.delay(left, Curses.whenHit, target, act)
+	else
+		act()
+	end
+end
+
 -- Calls `listener` with every message, and first with what is on everyone now (`by` nil: those aren't new throws).
 function Curses.listen(listener: Listener)
 	for _, on in states do
@@ -80,6 +97,7 @@ end
 function Curses.reset()
 	table.clear(states)
 	table.clear(throws)
+	table.clear(hits)
 	table.clear(listeners)
 end
 

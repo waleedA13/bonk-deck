@@ -207,7 +207,7 @@ function FxController.onAimedCurse(on: Curses.On)
 	if cardId == nil or on.by == nil then
 		return
 	elseif on.target == Players.LocalPlayer.UserId then
-		task.delay(CurseFx.HIT, function() -- as its card hits you, on the spot the callout would take on a phone
+		Curses.whenHit(on.target, function() -- as its card hits you, on the spot the callout would take on a phone
 			if Curses.running(on.target, Workspace:GetServerTimeNow()) == cardId then
 				HudController.popCard(HudModel.cardInfo(cardId, Cards.get(cardId), 1), cardId)
 			end
@@ -394,7 +394,8 @@ function FxController.onCardPlayed(payload: Types.CardPlayedPayload)
 		return
 	end
 	if target then
-		CurseFx.arrives(target, cardId, at - now + CurseFx.HIT)
+		Curses.arrives(target, at - now + Curses.HIT)
+		CurseFx.arrives(target, cardId, at - now + Curses.HIT)
 	end
 	task.delay(at - now, play)
 end

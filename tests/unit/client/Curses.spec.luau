@@ -63,6 +63,28 @@ describe("Curses", function()
 		expect(late[1].by).toBeNil()
 	end)
 
+	it("waits for the thrown card to hit, also when it first waits its turn in the thrower's hand", function()
+		local done = {}
+		local function hit(target: number)
+			Curses.whenHit(target, function()
+				done[target] = true
+			end)
+		end
+		Curses.receive(butter(-4, { by = 7 }))
+		Curses.receive(butter(-5, {})) -- a use, not a throw
+		hit(-4)
+		hit(-5)
+		expect(done).toEqual({ [-5] = true })
+		Curses.receive(butter(-6, { by = 7 }))
+		Curses.arrives(-6, 0.1)
+		hit(-6)
+		Curses.arrives(-6, 0.4) -- the server's CardPlayed comes just after, and says it has to wait
+		task.wait(0.25)
+		expect(done[-6]).toBeNil()
+		task.wait(0.35)
+		expect(done[-6]).toBe(true)
+	end)
+
 	it("ignores anything that isn't one", function()
 		local heard = 0
 		Curses.listen(function()

@@ -354,20 +354,18 @@ end
 -- The thrown Curse on one player changed: their marks do as its card hits, and as it runs out, which nobody sends.
 local function onAimedCurse(on: Curses.On)
 	local s = current()
-	local function drawIn(seconds: number)
-		task.delay(seconds, function()
-			if state == s then
-				redraw(s, on.target)
-			end
-		end)
+	local function draw()
+		if state == s then
+			redraw(s, on.target)
+		end
 	end
 	if on.by then
-		drawIn(Curses.HIT)
+		Curses.whenHit(on.target, draw)
 	else
-		redraw(s, on.target)
+		draw()
 	end
 	if on.cardId and on.endsAt then
-		drawIn(on.endsAt - Workspace:GetServerTimeNow() + 0.05)
+		task.delay(on.endsAt - Workspace:GetServerTimeNow() + 0.05, draw)
 	end
 end
 
@@ -629,12 +627,14 @@ function CardIcons.start()
 	table.insert(s.connections, Remotes.CardPicked.OnClientEvent:Connect(CardIcons.onCardPicked))
 	table.insert(s.connections, Remotes.CardPlayed.OnClientEvent:Connect(CardIcons.onCardPicked)) -- the same payload
 	table.insert(s.connections, Remotes.LeaderChanged.OnClientEvent:Connect(CardIcons.onLeaderChanged))
-	table.insert(
-		s.connections,
-		Remotes.Knockout.OnClientEvent:Connect(function(payload: Types.KnockoutPayload)
-			task.delay(0.2, redraw, s, payload.victim) -- their health can get here just after
-		end)
-	)
+	if Config.Hands.Enabled then -- a mark goes with a knockout
+		table.insert(
+			s.connections,
+			Remotes.Knockout.OnClientEvent:Connect(function(payload: Types.KnockoutPayload)
+				task.delay(0.2, redraw, s, payload.victim) -- their health can get here just after
+			end)
+		)
+	end
 	Curses.listen(onAimedCurse)
 	-- Someone who joins while there is a Leader gets the name before the game's font: it measures too narrow in the
 	-- stand-in one and is cut ("Play..."). GetTextBoundsAsync returns once the font is in (PreloadAsync on a label

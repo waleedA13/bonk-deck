@@ -505,8 +505,8 @@ end
 -- What a Curse leaves on its target's body: from its card's hit (`set`) until they are knocked out.
 -- shortcut: a bot's reloads never reach the client, so a hand of a bot comes clean as its slow reload starts, not after
 -- it. Sending ReloadEndsAt for bots too (BotBody) would fix it.
-local function stepLooks(v: Victim, t: number)
-	local id, up = v.id, not knockedOut(CurseFx.characterOf(v.id))
+local function stepLooks(v: Victim, t: number, body: Model?)
+	local id, up = v.id, not knockedOut(body)
 	wear(id, CurseModel.SAUCE, up and CurseModel.active(v.state.sauce, t))
 	local slow = reloading(v, t) and CardPieceFx.wearing(id, CurseModel.BUTTER)
 	local hands = CurseModel.buttered(v.state.butter, t, slow)
@@ -539,13 +539,11 @@ end
 -- False once nothing of it is left to show.
 local function stepVictim(v: Victim, t: number): boolean
 	local state = v.state
-	local character = CurseFx.characterOf(v.id)
-	if knockedOut(character) then
-		character = nil
-	end
+	local body = CurseFx.characterOf(v.id)
+	local character = if knockedOut(body) then nil else body
 	local sauceOn = shows(v, CurseModel.SAUCE, state.sauce, t)
 	setDrip(v, if sauceOn then character else nil)
-	stepLooks(v, t)
+	stepLooks(v, t, body)
 	if sauceOn and character then
 		local rootPart = character:FindFirstChild("HumanoidRootPart")
 		if rootPart and rootPart:IsA("BasePart") then
@@ -620,7 +618,7 @@ local function set(id: number, state: CurseModel.State, thrown: boolean, fresh: 
 	if stepConnection == nil then
 		stepConnection = RunService.Heartbeat:Connect(step)
 	end
-	stepLooks(v, now())
+	stepLooks(v, now(), CurseFx.characterOf(id))
 	return added
 end
 
