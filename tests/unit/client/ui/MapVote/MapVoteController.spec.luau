@@ -149,7 +149,10 @@ describe("MapVoteController", function()
 			end
 		end
 		table.sort(drawn)
-		local wanted = { MapVoteArt.CardFrame, MapVoteArt.Maps.CafeteriaClash, MapVoteArt.Maps.GrandmasBackyard }
+		local wanted = { MapVoteArt.CardFrame }
+		for _, id in MapVoteArt.Maps do
+			table.insert(wanted, id)
+		end
 		table.sort(wanted)
 		expect(drawn).toEqual(wanted)
 		result("SomeOtherMap") -- closes at once

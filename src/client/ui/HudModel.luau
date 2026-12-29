@@ -294,6 +294,43 @@ function HudModel.scale(safeArea: Vector2): number
 	return math.clamp(short / HudModel.DESIGN_SHORT_SIDE, HudModel.MIN_SCALE, HudModel.MAX_SCALE)
 end
 
+-- Where the pieces round the timer sticker sit, in design px from the pill's top middle: the storm tag's middle, the
+-- win stars' left middle and the middle of the faces row. `face`: one headshot's size. `timer`: the sticker's height,
+-- its tilt, and how far down its digits sit from the middle.
+export type PillLayout = {
+	storm: Vector2,
+	wins: Vector2,
+	faces: Vector2,
+	face: number,
+	timer: { height: number, tilt: number, digits: number },
+}
+
+local PILL: PillLayout = {
+	storm = Vector2.new(64, 76),
+	wins = Vector2.new(-78, 76),
+	faces = Vector2.new(0, 108),
+	face = HudModel.Sizes.Face,
+	timer = { height = 58, tilt = -3, digits = 0 },
+}
+-- A 568 x 320 phone: the storm tag beside the round ribbon, the faces and the stars on one line. The stars go right:
+-- the draft's cards, which hide the left end, come when the faces are gone and the stars still count. The sticker is
+-- shorter and straighter, so its shadow stays off the faces; its digits keep their size and place.
+local PILL_SHORT: PillLayout = {
+	storm = Vector2.new(68, 8),
+	wins = Vector2.new(50, 83), -- the font draws a star 3 px low in its line
+	faces = Vector2.new(-43, 86),
+	face = 24,
+	timer = { height = 47, tilt = -1, digits = 6 },
+}
+
+HudModel.CROSSHAIR_ROOM = 21 -- px free above the screen's middle: half the phone crosshair (12.5) and 8 of air
+
+-- `middle`: the screen's middle, where the crosshair is, in px from the safe area's top.
+function HudModel.pillLayout(middle: number, scale: number): PillLayout
+	local bottom = (HudModel.Sizes.Margin + HudModel.Sizes.Pill.Y) * scale
+	return if bottom > middle - HudModel.CROSSHAIR_ROOM then PILL_SHORT else PILL
+end
+
 local POP_MIN = 141 -- px: the card pop's shortest, so its text boxes (a tenth of it, UiKit.card) hold MinText
 
 -- Where the card pop draws, in px of the safe area: beside the crosshair, level with it. A phone has no room there
