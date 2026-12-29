@@ -626,7 +626,7 @@ describe("CardWearLook", function()
 				expect(howMany("ButterFingers", "Butter", { own = own, left = 2 })).toBe(2)
 				for left = 0, 1 do -- 0: the last slow reload still runs
 					expect(howMany("ButterFingers", "Butter", { own = own, left = left })).toBe(1)
-					expect(one("ButterFingers", "Butter", { own = own, left = left }).at).toBe("RightHand")
+					expect(one("ButterFingers", "Butter", { own = own, left = left }).at).toBe("LeftHand") -- the sniper hides your right hand
 				end
 			end
 			expect(one("ButterFingers", "Dab", { own = true })).toBeNil() -- nothing falls through your own view

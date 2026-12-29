@@ -482,13 +482,18 @@ function CurseFx.land(cardId: string, body: BasePart, delay: number)
 	end
 end
 
+-- Whether a Curse's puddles or its icon show: from its card's hit on.
+local function shows(cardId: string, curse: CurseModel.Timed?, t: number): boolean
+	return CurseModel.active(curse, t) and not (state.target and CardPieceFx.waiting(state.target, cardId))
+end
+
 local function step()
 	local t = now()
 	local character = targetCharacter()
 	if knockedOut(character) then
 		character = nil
 	end
-	local sauceOn = CurseModel.active(state.sauce, t)
+	local sauceOn = shows(CurseModel.SAUCE, state.sauce, t)
 	setDrip(if sauceOn then character else nil)
 	stepLooks(t)
 	if sauceOn and character then
@@ -504,7 +509,7 @@ local function step()
 		lastDrop = nil
 	end
 	local butter = state.butter
-	if butter and CurseModel.active(butter, t) then
+	if butter and shows(CurseModel.BUTTER, butter, t) then
 		showButter(character, butter.usesLeft)
 		stepReloadBar()
 	elseif (headIcon or selfIcon) and reloading(t) then
@@ -515,8 +520,8 @@ local function step()
 		clearButter()
 	end
 	if
-		not sauceOn
-		and not (butter and CurseModel.active(butter, t))
+		not CurseModel.active(state.sauce, t)
+		and not CurseModel.active(butter, t)
 		and drip == nil
 		and headIcon == nil
 		and selfIcon == nil

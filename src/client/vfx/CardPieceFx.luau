@@ -564,6 +564,12 @@ function CardPieceFx.wearing(id: number, cardId: string): boolean
 	return worn[id] ~= nil and worn[id][cardId] ~= nil
 end
 
+-- Whether the card of a look on `id` has yet to hit them.
+function CardPieceFx.waiting(id: number, cardId: string): boolean
+	local look = worn[id] and worn[id][cardId]
+	return look ~= nil and look.from > os.clock()
+end
+
 -- A Curse on `id` is over: its look comes off.
 function CardPieceFx.unwear(id: number, cardId: string)
 	local held = worn[id]

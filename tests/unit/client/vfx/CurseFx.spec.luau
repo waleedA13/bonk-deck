@@ -144,6 +144,7 @@ describe("CurseFx on the body a Curse is on (#138)", function()
 	local BOT = -5
 	local AT = Vector3.new(900, 300, 900) -- away from any map
 	local made: { Instance } = {}
+	local view: CFrame? = nil -- the camera's place, when a test moved it
 
 	local function block(size: Vector3, at: Vector3, parent: Instance): Part
 		local part = Instance.new("Part")
@@ -188,6 +189,10 @@ describe("CurseFx on the body a Curse is on (#138)", function()
 		for _, instance in made do
 			instance:Destroy()
 		end
+		if view then
+			(Workspace.CurrentCamera :: Camera).CFrame = view
+			view = nil
+		end
 	end)
 
 	it("puts the butter or the sauce on them while the Curse runs, and takes it off with it", function()
@@ -225,19 +230,18 @@ describe("CurseFx on the body a Curse is on (#138)", function()
 		local now = os.clock()
 		local function splats(): number
 			local count = 0
-			for _, part in (Workspace:FindFirstChild("CardPieceFx") :: Instance):GetChildren() do
+			local drawn = Workspace:FindFirstChild("CardPieceFx") -- made with the first piece
+			for _, part in if drawn then drawn:GetChildren() else {} do
 				count += if part.Name == "Splat" and (part :: BasePart).Transparency == 0 then 1 else 0
 			end
 			return count
 		end
-		local camera = Workspace.CurrentCamera :: Camera
-		local was = camera.CFrame
-		camera.CFrame = CFrame.lookAt(AT + Vector3.zAxis * 20, AT)
+		view = (Workspace.CurrentCamera :: Camera).CFrame;
+		(Workspace.CurrentCamera :: Camera).CFrame = CFrame.lookAt(AT + Vector3.zAxis * 20, AT)
 		CardPieceFx.step(now + CurseFx.HIT - 0.1)
 		local early = splats()
 		CardPieceFx.step(now + CurseFx.HIT + 0.3)
 		local late = splats()
-		camera.CFrame = was
 		expect(early).toBe(0)
 		expect(late).toBeGreaterThan(0)
 	end)
@@ -255,12 +259,15 @@ describe("CurseFx on the body a Curse is on (#138)", function()
 		expect(CurseFx.inReach("ButterFingers", AT + Vector3.new(0, 0, 40))).toBeNil()
 	end)
 
-	it("drips sauce off whoever runs, and stops as they are knocked out", function()
+	it("drips sauce off whoever runs once the card has hit, and stops as they are knocked out", function()
 		local model = CurseFx.characterOf(BOT) :: Model
 		local humanoid = Instance.new("Humanoid")
 		humanoid.Parent = model
 		local root = model:FindFirstChild("HumanoidRootPart") :: BasePart
 		curse("SauceTrail")
+		task.wait(0.1)
+		expect(root:FindFirstChild("SauceDrip")).toBeNil() -- the card is still on its way
+		CardPieceFx.wear(BOT, "SauceTrail", false, 0) -- it hits
 		task.wait(0.1)
 		expect(root:FindFirstChild("SauceDrip")).never.toBeNil()
 		humanoid.Health = 0

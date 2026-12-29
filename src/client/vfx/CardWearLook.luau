@@ -400,7 +400,7 @@ end
 
 -- Butter Fingers, a Curse: whoever it is on has both hands stuck in a stick of butter that melts off them. The first
 -- comes off once their first slow reload is over, the other after the last. `left`: hands still in it.
-local HANDS = { "RightHand", "LeftHand" }
+local HANDS = { "LeftHand", "RightHand" }
 local SLIPS: Curve = { { 0, 1 }, { 0.05, 0.6 }, { 0.14, 1.3 }, { 0.24, 0.9 }, { 0.34, 1 } }
 
 -- How far down a drop has fallen (0 to 1), number `i` of `count`; each is as far behind the one before it.
