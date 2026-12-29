@@ -9,13 +9,16 @@
 --   Shield      -> ShieldPopFx: your own shield's number by the health bar (a player attribute, not an event)
 --   Knockout    -> Callouts (Leader down)
 --   RoundState  -> Callouts (round start, round winner or nobody, match win)
---   CurseState  -> CurseFx (Sauce Trail splats, Butter Fingers icons) and the "Leader cursed" callout
+--   CurseState  -> CurseFx (Sauce Trail splats, Butter Fingers icons) and the "Leader cursed" callout; on you, each
+--                  Curse's card pops up on your HUD too, once your new body is up
 --   LauncherFired -> LauncherFx (#157: wind-up, landing ring, jelly arc, splat and their four sounds)
 --   TrampolineBounced, SprinklerBurst, GnomeFired -> BackyardFx (#102: each piece's warning, effect and sounds)
+--   ToasterFired, FridgeBlast -> KitchenFx (#102: the same for the Kitchen's pieces, with whose feet are frozen)
 --   CardPicked  -> CardFx (#138): the card is played, in your hand or over the other player's, once that player has
 --                  respawned after the draft; and CardActiveFx, a held card at work (also fed by hits and shots)
---   shotFired(FirePayload) -> Viewmodel.shot + CombatFx.playShot: #4's client calls this next to
---                             Remotes.Fire:FireServer, so your gun kicks and puffs at once
+--   shotFired(FirePayload, weapon) -> Viewmodel.shot + CombatFx.playShot (PistolFx.muzzle for the pistol) + the gun's
+--                             sound: #4's client calls this next to Remotes.Fire:FireServer, so your gun kicks, puffs
+--                             and is heard at once
 -- Every sound has a visual twin (marker, burst, icon, pop-up), so the game reads with sound off.
 
 local GuiService = game:GetService("GuiService")
@@ -23,20 +26,24 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
+local Cards = require(ReplicatedStorage.Shared.Cards)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Fighters = require(script.Parent.Parent.Fighters)
 local PlayerAnimations = require(script.Parent.Parent.Animation.PlayerAnimations)
 local Callouts = require(script.Parent.Parent.ui.Callouts.Callouts)
 local Sfx = require(script.Parent.Parent.sfx.Sfx)
+local HudController = require(script.Parent.Parent.ui.HudController)
 local HudModel = require(script.Parent.Parent.ui.HudModel)
 local BackyardFx = require(script.Parent.BackyardFx)
 local CombatFx = require(script.Parent.CombatFx)
 local CurseFx = require(script.Parent.CurseFx)
 local HitFeedback = require(script.Parent.HitFeedback)
+local HitFeel = require(script.Parent.HitFeel)
 local HitPitch = require(script.Parent.HitPitch)
 local HitSheet = require(script.Parent.HitSheet)
 local HitSide = require(script.Parent.HitSide)
 local HurtFlash = require(script.Parent.HurtFlash)
+local KitchenFx = require(script.Parent.KitchenFx)
 local LauncherFx = require(script.Parent.LauncherFx)
 local MelonHead = require(script.Parent.MelonHead)
 local PistolFx = require(script.Parent.PistolFx)
@@ -46,6 +53,7 @@ local Viewmodel = require(script.Parent.Viewmodel.Viewmodel)
 local ViewmodelCard = require(script.Parent.Viewmodel.ViewmodelCard)
 local CardActiveFx = require(script.Parent.CardActiveFx)
 local CardArt = require(script.Parent.Parent.ui.CardIcons.CardArt)
+local CardIcons = require(script.Parent.Parent.ui.CardIcons.CardIcons)
 local CardFx = require(script.Parent.CardFx)
 local CardFxModel = require(script.Parent.CardFxModel)
 local CardGunFx = require(script.Parent.CardGunFx)
@@ -137,25 +145,70 @@ function FxController.onKnockout(payload: Types.KnockoutPayload)
 	Callouts.onKnockout(payload, if typeof(leader) == "number" and leader ~= 0 then leader else nil)
 end
 
+local function roundPhase(): string?
+	local phase = Workspace:GetAttribute("RoundPhase")
+	return if typeof(phase) == "string" then phase else nil
+end
+
+-- Curses put on you whose cards you have not been shown yet. The draft's come before your new body does.
+local onMe: { string } = {}
+local ON_ME_WAIT = 3 -- s: a Curse with no respawn after it shows its card then, as the callout about it has gone (on a phone they share a spot)
+local ON_ME_EACH = 1.3 -- s from one card to the next
+
+-- shortcut: the cards alone, not who played them: a draft's Curses reach the client without a name
+local function showOnMe()
+	for i, cardId in onMe do
+		task.delay((i - 1) * ON_ME_EACH, function()
+			if #connections > 0 then
+				HudController.popCard(HudModel.cardInfo(cardId, Cards.get(cardId), 1), cardId)
+			end
+		end)
+	end
+	onMe = {}
+end
+
+-- Cards last one match, and so does all they left on a body. The server's own Curses run on until the Intermission.
+function FxController.matchOver()
+	onMe = {}
+	CurseFx.stop()
+	CardFx.stop()
+	CardFxModel.clear(cards)
+	CardActiveFx.refresh(cards)
+end
+
 function FxController.onCurseState(payload: Types.CurseStatePayload)
-	if #CurseFx.onCurseState(payload) > 0 then
+	if roundPhase() == "MatchEnd" then -- a reload in the awards still spends a use; the server ends the Curse after them
+		return
+	end
+	local added = CurseFx.onCurseState(payload)
+	if #added > 0 then
 		Callouts.call("LeaderCursed")
+		if payload.target == Players.LocalPlayer.UserId then
+			table.move(added, 1, #added, #onMe + 1, onMe)
+			task.delay(ON_ME_WAIT, showOnMe)
+		end
 	end
 end
 
 -- The local player fired (#4 calls this with the same payload it sends to the server). The held weapon (#82) kicks,
--- and the puff comes out of its muzzle.
-function FxController.shotFired(payload: Types.FirePayload)
+-- the puff (the pistol's own small pop, #178) comes out of its muzzle, and its shot is heard (#181).
+function FxController.shotFired(payload: Types.FirePayload, weaponId: string?)
 	local boosted = Viewmodel.boostedNow(Players.LocalPlayer)
 	local muzzle = Viewmodel.shot(boosted)
-	local weapon = Players.LocalPlayer:GetAttribute("Weapon")
-	if weapon == nil or PistolFx.isPistol(weapon) then -- the pistol until the server says (#177)
+	local weapon = HitFeel.shotWeapon(weaponId, Players.LocalPlayer)
+	if PistolFx.isPistol(weapon) then
 		PistolFx.muzzle(Viewmodel.muzzle())
-		Sfx.play("PistolFire")
 	else
 		CombatFx.playShot(payload, true, cameraPosition(), muzzle, boosted, fieldOfView())
 	end
-	CardActiveFx.onShot(Players.LocalPlayer.UserId)
+	local sound = HitFeel.FIRE_SOUND[weapon]
+	if sound then
+		Sfx.play(sound)
+	end
+	local me = Players.LocalPlayer
+	if me then -- always there in the game, not in the specs
+		CardActiveFx.onShot(me.UserId)
+	end
 	local onShot = FxController.onShot
 	if onShot then
 		onShot(payload)
@@ -183,11 +236,6 @@ local function playDue(playerId: number)
 			end
 		end)
 	end
-end
-
-local function roundPhase(): string?
-	local phase = Workspace:GetAttribute("RoundPhase")
-	return if typeof(phase) == "string" then phase else nil
 end
 
 local function syncShield(late: boolean?)
@@ -233,6 +281,9 @@ local function onBody(id: number, character: Model)
 	if #connections > 0 and Fighters.find(id) == character then
 		bodies[id] = { character = character, spawnedAt = spawnedAt, freeAt = 0 }
 		playDue(id)
+		if id == Players.LocalPlayer.UserId then
+			showOnMe()
+		end
 	end
 end
 
@@ -311,13 +362,14 @@ local function prepare()
 	end
 	local images = CombatFx.Images
 	local jelly = LauncherFx.Images
+	local labels = { HitFeedback.BADGE_IMAGE, CardIcons.CROWN_PICTURE } -- the crown: or the first Leader has a gap there
 	local card = CardGunFx.Images
 	local sprites =
 		{ images.Burst, images.Spark, images.HeadStar, images.Popcorn, images.Splat, jelly.Spark, jelly.Flash }
 	for _, picture in { card.puff, card.crumb, card.spark } do
 		table.insert(sprites, picture)
 	end
-	stopWarm = VfxWarm.start(playerGui, { HitFeedback.BADGE_IMAGE }, sprites, FxController.shapes())
+	stopWarm = VfxWarm.start(playerGui, labels, sprites, FxController.shapes())
 end
 
 local function clearHurt()
@@ -338,10 +390,8 @@ function FxController.start()
 		Remotes.Knockout.OnClientEvent:Connect(FxController.onKnockout),
 		Remotes.RoundState.OnClientEvent:Connect(function(payload: Types.RoundStatePayload)
 			Callouts.onRoundState(payload)
-			if payload.phase == "MatchEnd" then -- cards last one match
-				CardFxModel.clear(cards)
-				CardActiveFx.refresh(cards)
-				CardFx.stop() -- and so do their lasting looks
+			if payload.phase == "MatchEnd" then
+				FxController.matchOver()
 			end
 		end),
 		Remotes.ShotFired.OnClientEvent:Connect(function(shot: Types.ShotFiredPayload)
@@ -379,6 +429,7 @@ function FxController.start()
 	Callouts.start()
 	LauncherFx.start()
 	BackyardFx.start()
+	KitchenFx.start()
 	Sfx.preload()
 	MelonHead.start()
 	task.spawn(prepare)
@@ -395,6 +446,7 @@ function FxController.stop()
 		stopWarm = nil
 	end
 	BackyardFx.stop()
+	KitchenFx.stop()
 	CombatFx.reset()
 	PistolFx.reset()
 	HitFeedback.stop()

@@ -5,6 +5,8 @@ local SoundService = game:GetService("SoundService")
 local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local Sfx = require(StarterPlayer.StarterPlayerScripts.Client.sfx.Sfx)
+local SoundManifest = require(StarterPlayer.StarterPlayerScripts.Client.sfx.SoundManifest)
 local Callouts = require(StarterPlayer.StarterPlayerScripts.Client.ui.Callouts.Callouts)
 local MainMenu = require(StarterPlayer.StarterPlayerScripts.Client.ui.MainMenu.MainMenu)
 local MenuController = require(StarterPlayer.StarterPlayerScripts.Client.ui.MainMenu.MenuController)
@@ -34,6 +36,24 @@ describe("MenuController.start", function()
 		expect(function()
 			MenuController.start() -- throws at the missing LocalPlayer: it went on to build
 		end).toThrow()
+	end)
+end)
+
+describe("MenuController.cue", function()
+	it("plays the menu's own press and hover sounds through Sfx, so both sliders reach them (#181)", function()
+		local played: { string } = {}
+		local play = Sfx.play;
+		(Sfx :: any).play = function(name: string)
+			table.insert(played, name)
+			return SoundManifest.Sounds[name] ~= nil
+		end
+		MenuController.cue("Press")
+		MenuController.cue("Hover");
+		(Sfx :: any).play = play
+		expect(played).toEqual({ "MenuPress", "MenuHover" })
+		for _, name in played do
+			expect(SoundManifest.Sounds[name]).toBeDefined()
+		end
 	end)
 end)
 
@@ -87,26 +107,23 @@ describe("MenuController.followNewModes", function()
 end)
 
 describe("MenuController.showMatch", function()
-	it(
-		"hides everything the match draws while the menu is up, the kill feed, Leader arrow and pop-up words too",
-		function()
-			local playerGui = Instance.new("Folder")
-			for _, name in { "Hud", "HudEdge", "TouchControls", "KillFeed", "LeaderArrow", Callouts.GUI_NAME } do
-				local gui = Instance.new("ScreenGui")
-				gui.Name = name
-				gui.Parent = playerGui
-			end
-			MenuController.showMatch(playerGui, false)
-			for _, gui in playerGui:GetChildren() do
-				expect(`{gui.Name} {(gui :: ScreenGui).Enabled}`).toBe(`{gui.Name} false`)
-			end
-			MenuController.showMatch(playerGui, true)
-			for _, gui in playerGui:GetChildren() do
-				expect(`{gui.Name} {(gui :: ScreenGui).Enabled}`).toBe(`{gui.Name} true`)
-			end
-			playerGui:Destroy()
+	it("hides everything the match draws while the menu is up, the kill feed and pop-up words too", function()
+		local playerGui = Instance.new("Folder")
+		for _, name in { "Hud", "HudEdge", "TouchControls", "KillFeed", Callouts.GUI_NAME } do
+			local gui = Instance.new("ScreenGui")
+			gui.Name = name
+			gui.Parent = playerGui
 		end
-	)
+		MenuController.showMatch(playerGui, false)
+		for _, gui in playerGui:GetChildren() do
+			expect(`{gui.Name} {(gui :: ScreenGui).Enabled}`).toBe(`{gui.Name} false`)
+		end
+		MenuController.showMatch(playerGui, true)
+		for _, gui in playerGui:GetChildren() do
+			expect(`{gui.Name} {(gui :: ScreenGui).Enabled}`).toBe(`{gui.Name} true`)
+		end
+		playerGui:Destroy()
+	end)
 end)
 
 describe("MenuController.followTheme", function()
@@ -119,7 +136,7 @@ describe("MenuController.followTheme", function()
 	end)
 
 	it("plays the theme only while the menu shows, whatever switches it", function()
-		MenuSounds.THEME.id = MenuSounds.CUES.Press.id -- any sound does: the spec never listens
+		MenuSounds.THEME.id = SoundManifest.Sounds.MenuPress.ids[1] -- any sound does: the spec never listens
 		MenuSounds.FADE = TweenInfo.new(0.1) -- the suite has 60 s on the test server
 		MenuSounds.start()
 		local theme = (SoundService :: any).MenuSounds.Theme :: AudioPlayer

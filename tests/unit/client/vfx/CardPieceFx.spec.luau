@@ -73,7 +73,7 @@ end
 
 describe("CardPieceFx", function()
 	beforeEach(function()
-		models({ "Butter", "Glove", "MoonBoot", "SpeedFin", "SpeedSmear" })
+		models({ "Banana", "Butter", "Glove", "MoonBoot", "SpeedFin", "SpeedSmear" })
 		local bots = Instance.new("Folder")
 		bots.Name = "Bots"
 		bots.Parent = Workspace
@@ -91,31 +91,31 @@ describe("CardPieceFx", function()
 
 	it("starts a card's moment after its delay, and only what is worn follows the player", function()
 		local _, root = body(Vector3.zero)
-		CardPieceFx.moment("ButterFingers", root, false, 0.2)
+		CardPieceFx.moment("BananaDrop", root, false, 0.2)
 		CardPieceFx.moment("FastHands", root, false, 0.2)
 		local now = os.clock()
 		CardPieceFx.step(now + 0.1)
-		expect(shown().Butter).toBeNil()
+		expect(shown().Banana).toBeNil()
 		CardPieceFx.step(now + 0.22)
-		local butter, glove = shown().Butter[1].Position, shown().Glove[1].Position
+		local banana, glove = shown().Banana[1].Position, shown().Glove[1].Position
 		root.CFrame += Vector3.new(20, 0, 0)
 		CardPieceFx.step(now + 0.23)
-		expect((shown().Butter[1].Position - butter).Magnitude).toBeLessThan(2)
+		expect((shown().Banana[1].Position - banana).Magnitude).toBeLessThan(2)
 		expect((shown().Glove[1].Position - glove).Magnitude).toBeGreaterThan(15)
 	end)
 
 	it("ends a moment on time, and uses its pieces again instead of making new ones", function()
 		local _, root = body(Vector3.zero)
 		for _ = 1, 5 do
-			CardPieceFx.moment("ButterFingers", root, false, 0)
+			CardPieceFx.moment("BananaDrop", root, false, 0)
 			CardPieceFx.step(os.clock() + 0.05)
-			expect(#shown().Butter).toBe(1)
+			expect(#shown().Banana).toBe(1)
 			CardPieceFx.step(os.clock() + 1)
 			expect(next(shown()) == nil).toBe(true)
 		end
 		local count = 0
 		for _, part in (Workspace:FindFirstChild("CardPieceFx") :: Instance):GetChildren() do
-			count += if part.Name == "Butter" then 1 else 0
+			count += if part.Name == "Banana" then 1 else 0
 		end
 		expect(count).toBe(1)
 	end)
@@ -190,6 +190,34 @@ describe("CardPieceFx", function()
 		expect(next(shown()) == nil).toBe(true)
 	end)
 
+	it("butters the hands of the body a Curse is on, scrapes one off as a use is spent, and cleans up after", function()
+		local model = body(Vector3.zero)
+		for name, x in { LeftHand = -1, RightHand = 1 } :: { [string]: number } do
+			local hand = Instance.new("Part")
+			hand.Name = name
+			hand.Size = Vector3.one * 0.58 -- a skin's
+			hand.Anchored = true
+			hand.CFrame = CFrame.new(x, 3, 0)
+			hand.Parent = model
+		end
+		CardPieceFx.wear(BOT, "ButterFingers", false, 0)
+		CardPieceFx.setLeft(BOT, "ButterFingers", 2)
+		local now = os.clock()
+		CardPieceFx.step(now + 1)
+		expect(#shown().Butter).toBe(2)
+		local wide = shown().Butter[1].Size
+		expect(math.max(wide.X, wide.Y, wide.Z)).toBeGreaterThan(0.58) -- the hand is in it
+		CardPieceFx.setLeft(BOT, "ButterFingers", 1)
+		CardPieceFx.step(now + 1.1)
+		expect(#shown().Butter).toBe(1)
+		expect(shown().Butter[1].Position.X).toBeCloseTo(-1, 1) -- the left one
+		CardPieceFx.unwear(BOT, "ButterFingers")
+		expect(CardPieceFx.wearing(BOT, "ButterFingers")).toBe(false)
+		CardPieceFx.step(now + 1.2)
+		expect(shown().Butter).toBeNil()
+		CardPieceFx.unwear(BOT + 1, "ButterFingers") -- nobody we ever saw
+	end)
+
 	it("keeps the look on through a second copy, which lands again when its time comes", function()
 		body(Vector3.zero)
 		CardPieceFx.wear(BOT, "MoonShoes", false, 0)
@@ -208,22 +236,126 @@ describe("CardPieceFx", function()
 	it("hides a watched player's pieces with their body, so a spectator sees the room", function()
 		local _, root = body(Vector3.zero)
 		CardPieceFx.wear(BOT, "MoonShoes", false, 0)
-		CardPieceFx.moment("ButterFingers", root, false, 0)
+		CardPieceFx.moment("BananaDrop", root, false, 0)
 		local now = os.clock()
-		CardPieceFx.step(now + 0.3)
+		CardPieceFx.step(now + 0.2)
 		expect(shown().MoonBoot[1].LocalTransparencyModifier).toBe(0)
 		root.LocalTransparencyModifier = 1 -- what Spectate does to every part of the body it watches
-		CardPieceFx.step(now + 0.31)
+		CardPieceFx.step(now + 0.21)
 		expect(shown().MoonBoot[1].LocalTransparencyModifier).toBe(1)
-		expect(shown().Butter[1].LocalTransparencyModifier).toBe(1)
+		expect(shown().Banana[1].LocalTransparencyModifier).toBe(1)
+	end)
+
+	it("a thrown Curse's star stands out in front of the body at any distance, and grows no bigger up close", function()
+		models({ "Pop", "Dab" })
+		local _, root = body(Vector3.zero)
+		local before, camera = Workspace.CurrentCamera, Instance.new("Camera")
+		camera.Parent = Workspace
+		Workspace.CurrentCamera = camera
+		local wide = {}
+		for i, far in { 3, 5, 10, 40 } do
+			CardPieceFx.stop()
+			camera.CFrame = CFrame.lookAt(Vector3.new(0, 2.65, far), Vector3.new(0, 2.65, 0))
+			local now = os.clock()
+			CardPieceFx.moment("SauceTrail", root, false, 0)
+			CardPieceFx.step(now + 0.03)
+			local ink
+			for _, part in shown().Pop do
+				ink = if ink == nil or part.Size.X > ink.Size.X then part else ink
+				expect(part.Position.Z).toBeGreaterThan(0.95) -- a padded chest's front, 1.85 with the vest, is the look's own
+				expect(part.Position.Z).toBeLessThan(far - 0.5)
+			end
+			wide[i] = ink.Size.X / (far - ink.Position.Z) -- how wide it is on the screen
+		end
+		Workspace.CurrentCamera = before
+		camera:Destroy()
+		expect(wide[1]).toBeCloseTo(wide[3], 1)
+		expect(wide[2]).toBeCloseTo(wide[3], 1)
+		expect(wide[4]).toBeLessThan(wide[3])
+	end)
+
+	it("a thrown Curse colours the whole body it hits for a moment, but not your own", function()
+		models({ "Pop", "Dab" })
+		local character, root = body(Vector3.zero)
+		local before, camera = Workspace.CurrentCamera, Instance.new("Camera")
+		camera.Parent = Workspace
+		camera.CFrame = CFrame.lookAt(Vector3.new(0, 3, 10), Vector3.new(0, 3, 0))
+		Workspace.CurrentCamera = camera
+		local function colour(): Highlight?
+			local folder = Workspace:FindFirstChild("CardPieceFx")
+			local found = folder and folder:FindFirstChild("CurseHit")
+			return if found and found:IsA("Highlight") and found.Enabled then found else nil
+		end
+		local now = os.clock()
+		CardPieceFx.moment("ButterFingers", root, false, 0)
+		CardPieceFx.step(now + 0.02)
+		local hit = colour() :: Highlight
+		local adornee, clear, outline, depth = hit.Adornee, hit.FillTransparency, hit.OutlineTransparency, hit.DepthMode
+		CardPieceFx.step(now + 0.2)
+		local after = colour()
+		CardPieceFx.stop()
+		now = os.clock()
+		CardPieceFx.moment("ButterFingers", root, true, 0)
+		CardPieceFx.step(now + 0.02)
+		local own, drops, star = colour(), #(shown().Dab or {}), shown().Pop
+		Workspace.CurrentCamera = before
+		camera:Destroy()
+		expect(adornee).toBe(character)
+		expect(clear).toBeCloseTo(0.52, 2)
+		expect(outline).toBe(1)
+		expect(depth).toBe(Enum.HighlightDepthMode.Occluded) -- nobody is seen through a wall
+		expect(after).toBeNil()
+		expect(own).toBeNil()
+		expect(drops).toBeGreaterThan(3)
+		expect(star).toBeNil()
+	end)
+
+	it("a thrown Curse still in the air hits nobody who is out by then, and nobody once the match is over", function()
+		models({ "Pop", "Dab" })
+		local character, root = body(Vector3.zero)
+		local humanoid = Instance.new("Humanoid")
+		humanoid.Parent = character
+		local before, camera = Workspace.CurrentCamera, Instance.new("Camera")
+		camera.Parent = Workspace
+		camera.CFrame = CFrame.lookAt(Vector3.new(0, 3, 10), Vector3.new(0, 3, 0))
+		Workspace.CurrentCamera = camera
+		local function stars(meanwhile: () -> ()): number
+			CardPieceFx.stop()
+			local now = os.clock()
+			CardPieceFx.moment("SauceTrail", root, false, 0.1)
+			meanwhile()
+			CardPieceFx.step(now + 0.13)
+			return #(shown().Pop or {})
+		end
+		local hit = stars(function() end)
+		local over = stars(CardPieceFx.clearWorn)
+		local out = stars(function()
+			humanoid.Health = 0
+		end)
+		Workspace.CurrentCamera = before
+		camera:Destroy()
+		expect(hit).toBeGreaterThan(0)
+		expect(over).toBe(0)
+		expect(out).toBe(0)
+	end)
+
+	it("puts off a look that is not on yet when its card is still in the air", function()
+		body(Vector3.zero)
+		local now = os.clock()
+		CardPieceFx.wear(BOT, "MoonShoes", false, 1)
+		CardPieceFx.wear(BOT, "MoonShoes", false, 1.5)
+		CardPieceFx.step(now + 1.2)
+		expect(shown().MoonBoot).toBeNil()
+		CardPieceFx.step(now + 1.7)
+		expect(shown().MoonBoot).never.toBeNil()
 	end)
 
 	it("knows which cards have a solid look whose models are here", function()
 		expect(CardPieceFx.hasWorn("MoonShoes")).toBe(true)
 		expect(CardPieceFx.hasWorn("VampireFangs")).toBe(false) -- no FangTop in this test's models
-		expect(CardPieceFx.hasWorn("ButterFingers")).toBe(false)
-		expect(CardPieceFx.hasMoment("ButterFingers")).toBe(true)
-		expect(CardPieceFx.hasMoment("BananaDrop")).toBe(false)
+		expect(CardPieceFx.hasWorn("ButterFingers")).toBe(false) -- a Curse is never on the one who plays it
+		expect(CardPieceFx.hasMoment("BananaDrop")).toBe(true)
+		expect(CardPieceFx.hasMoment("MewingStreak")).toBe(false)
 		expect(CardPieceFx.hasMoment("MoonShoes")).toBe(false)
 	end)
 
@@ -337,6 +469,58 @@ describe("CardPieceFx", function()
 		CardPieceFx.step(now + 0.4)
 		expect(#shown().WrapStud).toBe(6)
 		expect(#shown().WrapSpent).toBe(6) -- three in front, three on the back
+	end)
+
+	it("puts the sauce on a skin's own chest and back, and on its cape when it has one", function()
+		models({ "Splat", "Dab" })
+		local model = body(Vector3.zero)
+		local torso = Instance.new("Part")
+		torso.Name = "UpperTorso"
+		torso.Anchored = true
+		for _, name in { "Waist", "Neck", "RightShoulder" } do
+			local joint = Instance.new("Attachment")
+			joint.Name = name .. "RigAttachment"
+			joint.Parent = torso
+		end
+		torso.Parent = model
+		-- The skins' own numbers: a cape makes the part deeper to the back, so its joints are no longer in its middle
+		for _, skin in
+			{
+				{
+					size = Vector3.new(1.56, 2.27, 1.36),
+					joint = -0.32,
+					waist = -0.04,
+					neck = 1.04,
+					front = -0.7,
+					back = 0.51,
+				},
+				{
+					size = Vector3.new(1.24, 1.24, 0.94),
+					joint = 0.01,
+					waist = -0.55,
+					neck = 0.52,
+					front = -0.48,
+					back = 0.49,
+				},
+			}
+		do
+			torso.Size = skin.size
+			torso.CFrame = CFrame.new(0, 3, 0);
+			(torso:FindFirstChild("WaistRigAttachment") :: Attachment).Position = Vector3.new(0, skin.waist, skin.joint);
+			(torso:FindFirstChild("NeckRigAttachment") :: Attachment).Position = Vector3.new(0, skin.neck, skin.joint);
+			(torso:FindFirstChild("RightShoulderRigAttachment") :: Attachment).Position =
+				Vector3.new(0.5, skin.neck - 0.2, skin.joint)
+			CardPieceFx.stop()
+			CardPieceFx.wear(BOT, "SauceTrail", false, 0)
+			CardPieceFx.step(os.clock() + 2)
+			local front, back = math.huge, -math.huge
+			for _, splat in shown().Splat do
+				front, back = math.min(front, splat.Position.Z), math.max(back, splat.Position.Z)
+				expect(splat.Position.Y - 3).toBeGreaterThan((skin.waist + skin.neck) / 2 - 0.1)
+			end
+			expect(math.abs(front - skin.front)).toBeLessThan(0.05)
+			expect(math.abs(back - skin.back)).toBeLessThan(0.05)
+		end
 	end)
 
 	it("keeps the vest's bubbles as wide as the chest asks, however deep the skin is", function()

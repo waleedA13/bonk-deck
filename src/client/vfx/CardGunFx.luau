@@ -25,11 +25,11 @@ local VfxBudget = require(script.Parent.VfxBudget)
 
 local CardGunFx = {}
 
--- Empty until uploaded: a card with an empty picture stays off.
+-- Our own drawings, in the Risotto Games group. A card with an empty picture stays off.
 CardGunFx.Images = {
-	puff = "",
-	crumb = "",
-	spark = "",
+	puff = "rbxassetid://85425761781391", -- puff_256.png
+	crumb = "rbxassetid://137660735709972", -- crumb_128.png
+	spark = "rbxassetid://80960142772525", -- spark_128.png
 }
 
 local STEP = "CardGunFx"

@@ -34,6 +34,10 @@ local describe = JestGlobals.describe
 local it = JestGlobals.it
 local expect = JestGlobals.expect
 
+afterAll(function()
+	Sfx.stop() -- the pack sounds are heard for real, and another spec would find this mixer
+end)
+
 describe("the menu's PACKS button", function()
 	it("gets the pack count: what is known at once, then every change", function()
 		local seen: { number | string } = {}
@@ -59,10 +63,6 @@ describe("the menu's PACKS button", function()
 end)
 
 describe("the machine's hum", function()
-	afterAll(function()
-		Sfx.stop()
-	end)
-
 	local function hums(): { AudioPlayer }
 		local found = {}
 		for _, child in (SoundService:FindFirstChild(Sfx.FOLDER_NAME) :: Instance):GetChildren() do

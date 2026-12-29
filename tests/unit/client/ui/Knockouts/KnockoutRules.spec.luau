@@ -187,6 +187,42 @@ describe("KnockoutRules.knockout with a payload that isn't one", function()
 	end)
 end)
 
+describe("KnockoutRules.sting", function()
+	it("is one sound for a knockout from 2 in a row, a bigger one at 3 and at 5 (#315)", function()
+		local heard = {}
+		for streak = 2, 7 do
+			table.insert(heard, KnockoutRules.sting(streak) or "none")
+		end
+		expect(heard).toEqual({
+			"StreakSting",
+			"StreakSting3",
+			"StreakSting3",
+			"StreakSting5",
+			"StreakSting5",
+			"StreakSting5",
+		})
+	end)
+
+	it("is none for a knockout that isn't in a row", function()
+		expect(KnockoutRules.sting(nil)).toBeNil()
+	end)
+end)
+
+describe("KnockoutRules.bell", function()
+	it("rings once for knockouts on top of each other, and again for the next one", function()
+		local state = KnockoutRules.new()
+		expect(KnockoutRules.bell(state, 10)).toBe(true)
+		expect(KnockoutRules.bell(state, 10)).toBe(false)
+		expect(KnockoutRules.bell(state, 10.2)).toBe(false)
+		expect(KnockoutRules.bell(state, 10.35)).toBe(true) -- counted from the last ring, not from the last knockout
+	end)
+
+	it("has the sting wait for the bell's second, louder ring, and come while the pop-up is up", function()
+		expect(KnockoutRules.STING_DELAY).toBeGreaterThan(0.36) -- the bell is that quiet by then, measured in Studio
+		expect(KnockoutRules.STING_DELAY).toBeLessThan(KnockoutRules.POP_UP_SECONDS / 2)
+	end)
+end)
+
 describe("KnockoutRules.words", function()
 	it("names each pop-up", function()
 		expect((KnockoutRules.words({ kind = "Bonk", who = { 1 } }))).toBe("BONKED!")

@@ -92,6 +92,44 @@ function CardPlayLook.flight(
 	}
 end
 
+CardPlayLook.FLIGHT = 0.3 -- s a thrown card is in the air, however far it goes
+local AWAY, RISES = 60, 6 -- studs
+local BEND = 2.5 -- how late it turns in: 1 is straight across the crosshair
+local TURN, TIP = 360, -25 -- degrees it spins on the way, and how flat it lies halfway: you can see which card it is
+
+export type Thrown = { part: number, turn: number, tip: number, size: number }
+
+-- A thrown card `u` (0 to 1) into its flight: the part of its way behind it, degrees, and its size, `grows` at the end.
+-- `near` and `far` are studs from your eyes to both ends: going away it starts slow and speeds up, so on screen it
+-- shrinks evenly. At one speed a card out of your hand would be a dot within two frames. One that grows (your own) never
+-- ends more than a fifth as big on screen as it began, so thrown at somebody close it does not hide them.
+function CardPlayLook.thrown(u: number, near: number, far: number, grows: number, calm: boolean): Thrown
+	local times = far / math.max(near, 0.1)
+	if grows > 1 and times > 1.01 then
+		grows = math.min(grows, times / 5)
+	end
+	return {
+		part = if times > 1.01 then (times ^ u - 1) / (times - 1) else u,
+		turn = if calm then 0 else TURN * u * u * (3 - 2 * u),
+		tip = if calm then 0 else TIP * math.sin(math.pi * u),
+		size = 1 + (grows - 1) * u,
+	}
+end
+
+-- Where your own thrown card is, `u` of its time and `part` of its way (`thrown`) into it: beside the crosshair at first, as
+-- it left your hand, and turning in at the end. Straight at who you aim at it would cover two thirds of the crosshair box.
+function CardPlayLook.way(eye: Vector3, start: Vector3, to: Vector3, u: number, part: number): Vector3
+	local out, there = start - eye, to - eye
+	local toward = out.Unit:Lerp(there.Unit, u ^ BEND).Unit
+	return eye + toward * (out.Magnitude + (there.Magnitude - out.Magnitude) * part)
+end
+
+-- Where a card with nobody to hit flies, from `p` in your camera's space: straight away from your eyes and a little up, so
+-- it shrinks where your hand let it go and never crosses the crosshair.
+function CardPlayLook.past(p: Vector3): Vector3
+	return p * (AWAY / -p.Z) + Vector3.yAxis * RISES
+end
+
 -- How big the ink star gets for a card of `pips`
 local function starSize(pips: number): number
 	return 0.72 + 0.07 * pips

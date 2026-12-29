@@ -10,8 +10,8 @@
 --                    (CombatService.freeze).
 -- None does damage. Everything is the server's: there is no client remote. The toaster and the fridge only work
 -- during a Round. Round end: a stand and a warned blast are dropped, and everyone frozen thaws.
--- Clients draw them from ToasterFired, FridgeBlast, the toaster's `Tray` and `PopsAt` attributes and a character's
--- `FrozenUntil` (#102).
+-- Clients draw them from ToasterFired, FridgeBlast, the toaster's `Tray`, `PopsAt` and `PopsFor` attributes and a
+-- character's `FrozenUntil` (#102).
 -- Rules: KitchenRules (pure). Spec: tests/integration/KitchenPieces.spec.luau
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -95,6 +95,7 @@ end
 
 local function publishTray(toaster: Toaster)
 	toaster.instance:SetAttribute("Tray", toaster.tray.state)
+	toaster.instance:SetAttribute("PopsFor", toaster.tray.popsFor or 0) -- first, so `PopsAt` never comes without it
 	toaster.instance:SetAttribute("PopsAt", toaster.tray.popsAt or 0)
 end
 
@@ -229,7 +230,7 @@ function KitchenService.endRound()
 	end
 	for _, toaster in toasters do
 		toaster.tray.state = "Off"
-		toaster.tray.popsAt = nil
+		toaster.tray.popsAt, toaster.tray.popsFor = nil, nil
 		publishTray(toaster)
 	end
 	if #fridges > 0 then
