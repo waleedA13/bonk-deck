@@ -190,6 +190,7 @@ describe("KitchenService toaster", function()
 		KitchenService.step(ready)
 		expect(toaster:GetAttribute("Tray")).toBe("Ready")
 		expect(toaster:GetAttribute("PopsAt")).toBe(ready + T.StandSeconds)
+		expect(toaster:GetAttribute("PopsFor")).toBe(id)
 		local popsAt = ready + T.StandSeconds
 		KitchenService.step(popsAt)
 
@@ -209,6 +210,7 @@ describe("KitchenService toaster", function()
 		expect(math.abs(pushed[1].payload.apexY - (TRAY.Y + STAND.Y + T.Rise)) < 1e-2).toBe(true)
 		expect(toaster:GetAttribute("Tray")).toBe("Wait")
 		expect(toaster:GetAttribute("PopsAt")).toBe(0)
+		expect(toaster:GetAttribute("PopsFor")).toBe(0)
 		expect(humanoid.Health).toBe(100)
 	end)
 
@@ -346,6 +348,7 @@ describe("KitchenService round end", function()
 		local toaster = map:FindFirstChild("Toaster") :: Instance
 		expect(toaster:GetAttribute("Tray")).toBe("Off")
 		expect(toaster:GetAttribute("PopsAt")).toBe(0)
+		expect(toaster:GetAttribute("PopsFor")).toBe(0)
 		table.clear(events)
 		KitchenService.step(blastsAt + 1)
 		KitchenService.step(t + ROUND - F.BlastsBeforeEnd[2])

@@ -4,10 +4,14 @@
 -- Each sound has several takes, played round robin with small pitch jitter so 4 hits a second never grate.
 -- A sound can stack extra `layers` (#181: the BONK's pan ring, hollow bonk and thump), each its own round robin,
 -- started together (or `delay` s later). A `rare` sound (a weapon swap, a card play) may ship with one take.
+-- Sounds built from many layers have their own files: PackSounds, in the short form of SoundRecipe (#181),
+-- CardHitSounds (#138) and AwardSounds (#25).
 -- Spec: tests/unit/client/sfx/SoundManifest.spec.luau
 
 local CardHitSounds = require(script.Parent.CardHitSounds)
 local AwardSounds = require(script.Parent.AwardSounds)
+local PackSounds = require(script.Parent.PackSounds)
+local SoundRecipe = require(script.Parent.SoundRecipe)
 
 local SoundManifest = {}
 
@@ -15,20 +19,9 @@ SoundManifest.MIN_TAKES = 3
 SoundManifest.MAX_GAIN = 10 -- AudioPlayer.Volume stops at 10
 SoundManifest.WHOLE_TAKE = 60000 -- s, the end of a new AudioPlayer's PlaybackRegion: plays to the end of the file
 
-export type Sound = {
-	ids: { string },
-	source: string,
-	volume: number, -- 0..1 before the player's Sfx and Master sliders
-	pitch: { number }?, -- { min, max } PlaybackSpeed jitter
-	maxLength: number?, -- s of the file from the take's start; a longer take stops here (heard for maxLength / pitch)
-	starts: { number }?, -- s of silence to skip, one per id, so the hit lands on the play call
-	gains: { number }?, -- times `volume`, one per id, so a quiet recording matches its family
-	rare: boolean?, -- plays seconds apart at most, so one take is enough
-	delay: number?, -- s after the play call; extra layers only
-	layers: { Sound }?, -- played with this one; one take each is enough, variety comes from the first layer
-}
+export type Sound = SoundRecipe.Sound
 
-SoundManifest.Sounds = table.freeze({
+local Sounds: { [string]: Sound } = {
 	-- Rubber Chicken Blaster: a squeaky rubber toy hit, light and fast.
 	ChickenHit = {
 		ids = {
@@ -64,6 +57,112 @@ SoundManifest.Sounds = table.freeze({
 		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Cake Wet Splats 2, 3, 4 (SFX), 0.9 to 1.5 s, the NoodleHit takes played lower and in full; picked by shakoifish-dotcom 2026-12-20 (#157)",
 		volume = 0.8,
 		pitch = { 0.8, 0.88 },
+	},
+	-- Trampoline (#101), the mat throws you: a rubber raft slapped for the mat, and a hollow cartoon tube answers.
+	TrampolineBoing = {
+		ids = {
+			"rbxassetid://9113864447",
+			"rbxassetid://9113864676",
+			"rbxassetid://9113864832",
+		},
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Comic Tube Doink 7, 9, 11 (SFX), 1.3 to 1.6 s; picked by shakoifish-dotcom 2026-12-26 (#181)",
+		volume = 1,
+		pitch = { 0.97, 1.03 },
+		maxLength = 0.45,
+		starts = { 0.283, 0.275, 0.289 },
+		layers = {
+			{
+				ids = {
+					"rbxassetid://9118736013",
+					"rbxassetid://9118736782",
+					"rbxassetid://9118736997",
+				},
+				source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Rubber Raft Slapping Punching 1, 8, 9 (SFX), 0.4 to 2.4 s; picked by shakoifish-dotcom 2026-12-26 (#181)",
+				volume = 0.5,
+				pitch = { 0.97, 1.03 },
+				maxLength = 0.25,
+				starts = { 0.005, 0.423, 0.004 },
+				gains = { 3.4, 1.3, 1 },
+			},
+		} :: { Sound },
+	},
+	-- Sprinkler (#101), the warning: a hose under pressure. Skips the squeal and starts where the hiss builds up, so it is
+	-- loudest as the water bursts. One take is enough: a sprinkler bursts every 10 s.
+	SprinklerHiss = {
+		ids = { "rbxassetid://9114828285" },
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Hose Stress Faucet Under Pressure Thin 2 (SFX), 4.0 s; picked by shakoifish-dotcom 2026-12-26 (#181)",
+		volume = 0.5,
+		pitch = { 1, 1 },
+		maxLength = 1.5,
+		starts = { 1.8 },
+		rare = true,
+	},
+	-- Sprinkler, the water throws you: a wet blast with spray that dies away. Every 10 s, so two takes are enough.
+	SprinklerBurst = {
+		ids = {
+			"rbxassetid://9120502958",
+			"rbxassetid://9120502978",
+		},
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Water Burst Boom Blast Hissing Spray 1, 2 (SFX), 3.4 to 3.6 s; picked by shakoifish-dotcom 2026-12-26 (#181)",
+		volume = 0.6,
+		pitch = { 0.97, 1.03 },
+		starts = { 0.38, 0.68 },
+		rare = true,
+	},
+	-- Garden gnome (#101), it takes aim: a plastic toy wound up twice while rubber stretches with its foam bubble.
+	GnomeLock = {
+		ids = {
+			"rbxassetid://9120225040",
+			"rbxassetid://9120224646",
+			"rbxassetid://9120224811",
+		},
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Toy Wind Up 9, 2, 5 (SFX), 0.9 to 1.1 s; picked by shakoifish-dotcom 2026-12-26 (#181)",
+		volume = 0.7,
+		pitch = { 0.98, 1.04 },
+		maxLength = 0.48,
+		starts = { 0.233, 0.18, 0.107 },
+		layers = {
+			{
+				ids = {
+					"rbxassetid://9120225040",
+					"rbxassetid://9120224646",
+					"rbxassetid://9120224811",
+				},
+				source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Toy Wind Up 9, 2, 5 (SFX), 0.9 to 1.1 s; picked by shakoifish-dotcom 2026-12-26 (#181)",
+				volume = 0.7,
+				pitch = { 0.98, 1.04 },
+				maxLength = 0.48,
+				starts = { 0.233, 0.18, 0.107 },
+				delay = 0.5,
+			},
+			{
+				ids = {
+					"rbxassetid://9118745995",
+					"rbxassetid://9118745348",
+					"rbxassetid://9118746214",
+				},
+				source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Rubber Stretch 16, 10, 19 (SFX), 0.9 to 2.2 s; picked by shakoifish-dotcom 2026-12-26 (#181)",
+				volume = 0.85,
+				pitch = { 1, 1 },
+				maxLength = 1,
+				starts = { 0.5, 0.28, 0.11 },
+				gains = { 1, 1.2, 0.9 },
+			},
+		} :: { Sound },
+	},
+	-- Garden gnome, the foam hits: shaving cream, thick and sputtery.
+	GnomeSpray = {
+		ids = {
+			"rbxassetid://9119063324",
+			"rbxassetid://9119063139",
+			"rbxassetid://9119063322",
+		},
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Shaving Cream 5, 3, 4 (SFX), 1.6 to 2.5 s; picked by shakoifish-dotcom 2026-12-26 (#181)",
+		volume = 0.75,
+		pitch = { 0.97, 1.03 },
+		maxLength = 0.6,
+		starts = { 0.722, 0.375, 0.78 },
+		gains = { 1, 1.15, 0.82 },
 	},
 	-- Map vote (#129), a tap on a card: a small wet cartoon pop.
 	VoteTap = {
@@ -476,7 +575,226 @@ SoundManifest.Sounds = table.freeze({
 			},
 		} :: { Sound },
 	},
-} :: { [string]: Sound })
+	-- Deck page (#110), a card goes in: a playing card flicked, with a quiet hollow plastic tap under it.
+	DeckAdd = {
+		ids = {
+			"rbxassetid://9114035590",
+			"rbxassetid://9114035348",
+			"rbxassetid://9114035710",
+		},
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Deck Of Cards 6, 2, 9 (SFX), 1.2 to 2.4 s; picked by shakoifish-dotcom 2026-12-24 (#181)",
+		volume = 0.5,
+		pitch = { 0.97, 1.03 },
+		maxLength = 0.15,
+		starts = { 0.455, 0.595, 0.165 },
+		gains = { 4, 8.4, 9 },
+		layers = {
+			{
+				ids = {
+					"rbxassetid://9117558895",
+					"rbxassetid://9117577553",
+					"rbxassetid://9117556699",
+				},
+				source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Plastic Impacts Dish Shaped Planter 1, 7, 3 (SFX), 0.4 to 0.7 s; picked by shakoifish-dotcom 2026-12-24 (#181)",
+				volume = 0.2,
+				pitch = { 0.97, 1.03 },
+				maxLength = 0.15,
+				starts = { 0, 0, 0.03 },
+				gains = { 1.4, 2.85, 1.25 },
+			},
+		} :: { Sound },
+	},
+	-- Deck page, a card comes out: a cardboard record sleeve, softer and duller than the flick.
+	DeckRemove = {
+		ids = {
+			"rbxassetid://9118104432",
+			"rbxassetid://9118108368",
+			"rbxassetid://9118107443",
+		},
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Record Sleeve Pulled Out Back In 22, 29, 16 (SFX), 0.5 to 0.7 s; picked by shakoifish-dotcom 2026-12-24 (#181)",
+		volume = 0.5,
+		pitch = { 0.97, 1.03 },
+		maxLength = 0.2,
+		starts = { 0.14, 0.21, 0.15 },
+		gains = { 4.3, 9.6, 9.3 },
+	},
+	-- Deck page, the card can't go in: a rubber traffic cone bumped. Two takes, as picked.
+	DeckBlocked = {
+		ids = {
+			"rbxassetid://9113895904",
+			"rbxassetid://9113895969",
+		},
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Construction Cone Impact 16, 17 (SFX), 0.3 to 0.4 s; picked by shakoifish-dotcom 2026-12-24 (#181)",
+		volume = 0.8,
+		pitch = { 0.97, 1.03 },
+		maxLength = 0.18,
+		gains = { 1.45, 1.85 },
+		rare = true,
+	},
+	-- Deck page, AUTO BUILD: DeckAdd's card flick seven times, faster and faster, ending on DeckAdd's hollow tap.
+	DeckAutoBuild = {
+		ids = { "rbxassetid://9114035590" },
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Deck Of Cards 6 (SFX), 1.3 s; picked by shakoifish-dotcom 2026-12-24 (#181)",
+		volume = 0.25,
+		pitch = { 1, 1 },
+		maxLength = 0.12,
+		starts = { 0.455 },
+		gains = { 4 },
+		rare = true,
+		layers = {
+			{
+				ids = { "rbxassetid://9114035590" },
+				source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Deck Of Cards 6 (SFX), 1.3 s; picked by shakoifish-dotcom 2026-12-24 (#181)",
+				volume = 0.28,
+				pitch = { 1, 1 },
+				maxLength = 0.12,
+				starts = { 0.455 },
+				gains = { 4 },
+				delay = 0.14,
+			},
+			{
+				ids = { "rbxassetid://9114035590" },
+				source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Deck Of Cards 6 (SFX), 1.3 s; picked by shakoifish-dotcom 2026-12-24 (#181)",
+				volume = 0.31,
+				pitch = { 1, 1 },
+				maxLength = 0.12,
+				starts = { 0.455 },
+				gains = { 4 },
+				delay = 0.26,
+			},
+			{
+				ids = { "rbxassetid://9114035590" },
+				source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Deck Of Cards 6 (SFX), 1.3 s; picked by shakoifish-dotcom 2026-12-24 (#181)",
+				volume = 0.35,
+				pitch = { 1, 1 },
+				maxLength = 0.12,
+				starts = { 0.455 },
+				gains = { 4 },
+				delay = 0.36,
+			},
+			{
+				ids = { "rbxassetid://9114035590" },
+				source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Deck Of Cards 6 (SFX), 1.3 s; picked by shakoifish-dotcom 2026-12-24 (#181)",
+				volume = 0.4,
+				pitch = { 1, 1 },
+				maxLength = 0.12,
+				starts = { 0.455 },
+				gains = { 4 },
+				delay = 0.44,
+			},
+			{
+				ids = { "rbxassetid://9114035590" },
+				source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Deck Of Cards 6 (SFX), 1.3 s; picked by shakoifish-dotcom 2026-12-24 (#181)",
+				volume = 0.45,
+				pitch = { 1, 1 },
+				maxLength = 0.12,
+				starts = { 0.455 },
+				gains = { 4 },
+				delay = 0.51,
+			},
+			{
+				ids = { "rbxassetid://9114035590" },
+				source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Deck Of Cards 6 (SFX), 1.3 s; picked by shakoifish-dotcom 2026-12-24 (#181)",
+				volume = 0.5,
+				pitch = { 1, 1 },
+				maxLength = 0.12,
+				starts = { 0.455 },
+				gains = { 4 },
+				delay = 0.57,
+			},
+			{
+				ids = { "rbxassetid://9117558895" },
+				source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Plastic Impacts Dish Shaped Planter 1 (SFX), 0.4 s; picked by shakoifish-dotcom 2026-12-24 (#181)",
+				volume = 0.4,
+				pitch = { 1, 1 },
+				maxLength = 0.15,
+				delay = 0.62,
+			},
+		} :: { Sound },
+	},
+	-- Deck page, the server saved the deck: a deep office stamp, cut before it lifts off the paper, then one music box note
+	-- twice, the second a major third higher.
+	DeckSaved = {
+		ids = { "rbxassetid://9125482360" },
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Date Stamp Big Office Impact Squeak Reverber (SFX), 2.1 s; picked by shakoifish-dotcom 2026-12-24 (#181)",
+		volume = 0.6,
+		pitch = { 1, 1 },
+		maxLength = 0.25,
+		starts = { 0.385 },
+		rare = true,
+		layers = {
+			{
+				ids = { "rbxassetid://9117042092" },
+				source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Music Box Swan Lake Single Notes 3 (SFX), 2.4 s; picked by shakoifish-dotcom 2026-12-24 (#181)",
+				volume = 0.7,
+				pitch = { 1, 1 },
+				maxLength = 0.4,
+				starts = { 0.185 },
+				delay = 0.16,
+			},
+			{
+				ids = { "rbxassetid://9117042092" },
+				source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Music Box Swan Lake Single Notes 3 (SFX), 2.4 s; picked by shakoifish-dotcom 2026-12-24 (#181)",
+				volume = 0.7,
+				pitch = { 1.26, 1.26 },
+				maxLength = 0.45,
+				starts = { 0.185 },
+				delay = 0.3,
+			},
+		} :: { Sound },
+	},
+	-- Deck page, the server turned the deck down: two low, friendly knocks on a big wooden beam, the second a little lower.
+	DeckRefused = {
+		ids = {
+			"rbxassetid://9126267420",
+			"rbxassetid://9126267607",
+			"rbxassetid://9120885468",
+		},
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Wood Hit Giant Wood Beam Dull Thuds Knocks 1 (two takes) and Knocks 7 (SFX), 0.7 to 0.9 s; picked by shakoifish-dotcom 2026-12-24 (#181)",
+		volume = 0.75,
+		pitch = { 1, 1 },
+		maxLength = 0.17,
+		rare = true,
+		layers = {
+			{
+				ids = { "rbxassetid://9126267420" },
+				source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Wood Hit Giant Wood Beam Dull Thuds Knocks 1 (SFX), 0.8 s; picked by shakoifish-dotcom 2026-12-24 (#181)",
+				volume = 0.75,
+				pitch = { 0.9, 0.9 },
+				maxLength = 0.2,
+				delay = 0.17,
+			},
+		} :: { Sound },
+	},
+	-- Any menu button (#52): a soft, low mouth pop.
+	MenuPress = {
+		ids = {
+			"rbxassetid://9117848037",
+			"rbxassetid://9117848338",
+			"rbxassetid://9117848644",
+		},
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Pops Mouth Popping Multiple Versions 5, 4, 7 (SFX), 0.6 to 0.8 s; picked by shakoifish-dotcom 2026-12-24 (#181)",
+		volume = 0.5,
+		pitch = { 0.97, 1.03 },
+		maxLength = 0.12,
+		starts = { 0.185, 0.16, 0.14 },
+	},
+	-- Pointing at a menu button: a tiny cardboard tick, very quiet because it plays all the time. Two takes, as picked.
+	MenuHover = {
+		ids = {
+			"rbxassetid://9113563366",
+			"rbxassetid://9113563538",
+		},
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Box Grab Department Store Type 18, 19 (SFX), 0.2 s; picked by shakoifish-dotcom 2026-12-24 (#181)",
+		volume = 0.1,
+		pitch = { 0.97, 1.03 },
+		maxLength = 0.06,
+		gains = { 1.1, 0.75 },
+		rare = true,
+	},
+}
+
+SoundManifest.Sounds = table.freeze(SoundRecipe.join(Sounds, PackSounds))
 
 local function checkPart(problems: { string }, label: string, sound: Sound, minTakes: number)
 	for i, id in sound.ids do
