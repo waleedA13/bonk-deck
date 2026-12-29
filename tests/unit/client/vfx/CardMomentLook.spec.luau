@@ -5,6 +5,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local CardMomentLook = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CardMomentLook)
+local TouchLayout = require(StarterPlayer.StarterPlayerScripts.Client.Input.TouchLayout)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -295,37 +296,41 @@ describe("CardMomentLook", function()
 		end
 	)
 
-	it("the one a thrown Curse hits: on a phone the drops keep off the thumb buttons and the weapons", function()
-		-- Pixels from the middle of the picture, a picture `h` high; buttons as { x, y, radius }, from TouchLayout with the top
-		-- bar's 58 px over it. The weapon slots' right end and top as measured on the A06 emulator, which has a notch
-		type Screen = { aspect: number, h: number, jump: { number }, dodge: { number }, slots: { number }? }
+	it("the one a thrown Curse hits: on a phone the drops keep off FIRE, JUMP, DODGE and the weapons", function()
+		-- `size`: what the camera calls the view, in px; the buttons lie in it under a top bar of 58 px. A phone with a
+		-- notch has a bigger picture than that: `middle` and `h` are the picture's, measured on the A06 emulator like
+		-- `slots`, the right end and the top of the weapon slots
+		type Screen = { size: Vector2, middle: Vector2, h: number, slots: Vector2? }
 		local screens: { Screen } = {
 			{
-				aspect = 705 / 338,
+				size = Vector2.new(705, 338),
+				middle = Vector2.new(352.5, 179.5),
 				h = 359,
-				jump = { 226.5, 108.5, 24 },
-				dodge = { 248.7, 54.8, 24 },
-				slots = { 92.3, 82 },
+				slots = Vector2.new(444.75, 261.5),
 			},
-			{ aspect = 568 / 320, h = 320, jump = { 159, 111, 24 }, dodge = { 181.3, 57.3, 24 } },
-			{ aspect = 844 / 390, h = 390, jump = { 292, 141.5, 24 }, dodge = { 314.4, 87.4, 24 } },
+			{ size = Vector2.new(568, 320), middle = Vector2.new(284, 160), h = 320 },
+			{ size = Vector2.new(844, 390), middle = Vector2.new(422, 195), h = 390 },
+			{ size = Vector2.new(1024, 768), middle = Vector2.new(512, 384), h = 768 },
 		}
-		for cardId in CardMomentLook.ON_TARGET do
-			for _, screen in screens do
+		for _, screen in screens do
+			local none = { left = 0, top = 0, right = 0, bottom = 0 }
+			local buttons = TouchLayout.compute(Vector2.new(screen.size.X, screen.size.Y - 58), none)
+			local aspect = screen.size.X / screen.size.Y
+			for cardId in CardMomentLook.ON_TARGET do
 				for frame = 0, 14 do
-					for _, drop in shown(cardId, frame / 60, { own = true, phone = true, aspect = screen.aspect }) do
-						local middle = Vector2.new((drop.x - 0.5) * screen.aspect, drop.y - 0.5) * screen.h
+					for _, drop in shown(cardId, frame / 60, { own = true, phone = true, aspect = aspect }) do
+						local middle = screen.middle + Vector2.new((drop.x - 0.5) * aspect, drop.y - 0.5) * screen.h
 						local turn = math.rad(drop.roll)
 						local long = Vector2.new(-math.sin(turn), -math.cos(turn)) * 0.14 * drop.sy * screen.h
 						local across = Vector2.new(math.cos(turn), -math.sin(turn)) * 0.109 * drop.sx * screen.h
 						for _, tip in { middle + long, middle - long, middle + across, middle - across } do
-							for _, button in { screen.jump, screen.dodge } do
-								expect((tip - Vector2.new(button[1], button[2])).Magnitude).toBeGreaterThan(
-									button[3] + 6
-								)
+							for _, name in { "Fire", "Jump", "Dodge" } do
+								local at = buttons[name].center + Vector2.new(0, 58)
+								expect((tip - at).Magnitude).toBeGreaterThan(buttons[name].size / 2 + 6)
 							end
-							if screen.slots then
-								expect(tip.X > screen.slots[1] + 6 or tip.Y < screen.slots[2] - 6).toBe(true)
+							local slots = screen.slots
+							if slots then
+								expect(tip.X > slots.X + 6 or tip.Y < slots.Y - 6).toBe(true)
 							end
 						end
 					end

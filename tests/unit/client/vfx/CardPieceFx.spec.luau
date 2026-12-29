@@ -310,6 +310,35 @@ describe("CardPieceFx", function()
 		expect(star).toBeNil()
 	end)
 
+	it("a thrown Curse still in the air hits nobody who is out by then, and nobody once the match is over", function()
+		models({ "Pop", "Dab" })
+		local character, root = body(Vector3.zero)
+		local humanoid = Instance.new("Humanoid")
+		humanoid.Parent = character
+		local before, camera = Workspace.CurrentCamera, Instance.new("Camera")
+		camera.Parent = Workspace
+		camera.CFrame = CFrame.lookAt(Vector3.new(0, 3, 10), Vector3.new(0, 3, 0))
+		Workspace.CurrentCamera = camera
+		local function stars(meanwhile: () -> ()): number
+			CardPieceFx.stop()
+			local now = os.clock()
+			CardPieceFx.moment("SauceTrail", root, false, 0.1)
+			meanwhile()
+			CardPieceFx.step(now + 0.13)
+			return #(shown().Pop or {})
+		end
+		local hit = stars(function() end)
+		local over = stars(CardPieceFx.clearWorn)
+		local out = stars(function()
+			humanoid.Health = 0
+		end)
+		Workspace.CurrentCamera = before
+		camera:Destroy()
+		expect(hit).toBeGreaterThan(0)
+		expect(over).toBe(0)
+		expect(out).toBe(0)
+	end)
+
 	it("puts off a look that is not on yet when its card is still in the air", function()
 		body(Vector3.zero)
 		local now = os.clock()

@@ -51,12 +51,12 @@ describe("CardFx.letGo", function()
 
 	it("your own throw at nobody stays where it is on your screen while you turn", function()
 		local camera = look(AT)
-		local to, hits =
+		local to, whole =
 			CardFx.letGo("SauceTrail", true, nil, CFrame.new(AT + Vector3.new(-0.35, -0.1, -0.7)), os.clock())
 		local first = camera.CFrame:PointToObjectSpace(to())
 		camera.CFrame *= CFrame.Angles(0, math.rad(40), 0)
 		local turned = camera.CFrame:PointToObjectSpace(to())
-		expect(hits).toBe(false)
+		expect(whole).toBe(false)
 		expect(first.X).toBeLessThan(0)
 		expect((turned - first).Magnitude).toBeLessThan(0.01)
 	end)
@@ -100,14 +100,14 @@ describe("CardFx.letGo", function()
 		end
 		local now = os.clock()
 		local left = 0.1 -- of its flight, when the slow frame is over
-		local to, hits = CardFx.letGo(
+		local to, whole = CardFx.letGo(
 			"SauceTrail",
 			false,
 			nil,
 			CFrame.new(AT + Vector3.zAxis * 20),
 			now - CardPlayLook.FLIGHT + left
 		)
-		expect(hits).toBe(true)
+		expect(whole).toBe(true)
 		expect((to() - AT).Magnitude).toBeLessThan(0.01)
 		CardPieceFx.step(now + left - 0.03)
 		expect(pops()).toBe(0)
