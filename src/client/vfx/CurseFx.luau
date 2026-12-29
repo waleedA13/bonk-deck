@@ -9,6 +9,7 @@
 --   Both:           the sauce or the butter on their body itself (CardWearLook.CURSES), where a thrown card hits (CardFx)
 -- Splats and drips are cosmetic: anchored, no collision, no queries, no shadows. Nothing changes gameplay here.
 
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -53,6 +54,9 @@ local selfGui: ScreenGui? = nil
 local reloadBar: Frame? = nil
 local stepConnection: RBXScriptConnection? = nil
 local rng = Random.new()
+-- A puddle spreads as it lands, a little past its size and back
+local LANDS_FROM = 0.25
+local LANDS = TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 local spentAt, slowUntil = -math.huge, 0 -- a Butter Fingers use, and the end of the slow reload it went on
 
 local function now(): number
@@ -184,7 +188,12 @@ function CurseFx.dropSplat(position: Vector3, character: Model)
 	local part = splats[nextSplat]
 	nextSplat = nextSplat % #splats + 1
 	local size = rng:NextNumber(CurseFx.SPLAT_SIZE.Min, CurseFx.SPLAT_SIZE.Max)
-	part.Size = Vector3.new(0.08, size, size * rng:NextNumber(0.75, 1))
+	local full = Vector3.new(0.08, size, size * rng:NextNumber(0.75, 1))
+	part.Size = full
+	if not GuiService.ReducedMotionEnabled then
+		part.Size = full * Vector3.new(1, LANDS_FROM, LANDS_FROM)
+		TweenService:Create(part, LANDS, { Size = full }):Play()
+	end
 	-- The part's X axis carries the picture: lay it along the floor normal, spun at random so the blobs don't line up.
 	local up = hit.Normal
 	part.CFrame = CFrame.lookAt(hit.Position + up * 0.05, hit.Position + up * 1.05)
@@ -475,10 +484,11 @@ end
 
 -- A thrown card hits the body its Curse is on in `delay` seconds: the splash, and what is on them lands again.
 function CurseFx.land(cardId: string, body: BasePart, delay: number)
-	CardPieceFx.moment(cardId, body, false, delay)
 	local id, me = state.target, Players.LocalPlayer
+	local onYou = me ~= nil and id == me.UserId
+	CardPieceFx.moment(cardId, body, onYou, delay)
 	if id and CardPieceFx.wearing(id, cardId) then
-		CardPieceFx.wear(id, cardId, me ~= nil and id == me.UserId, delay)
+		CardPieceFx.wear(id, cardId, onYou, delay)
 	end
 end
 

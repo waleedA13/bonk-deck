@@ -640,6 +640,48 @@ describe("CardWearLook", function()
 		end
 	)
 
+	it("Butter Fingers slaps on: squashed flat first, one hand just after the other, and it drips only then", function()
+		for _, own in { true, false } do
+			local function hands(t: number, calm: boolean?): { any }
+				local found = {}
+				for _, piece in CardWearLook.pieces("ButterFingers", state({ own = own, t = t, calm = calm })) do
+					if piece.name == "Butter" then
+						table.insert(found, piece)
+					end
+				end
+				return found
+			end
+			local slap, rest = hands(0.05), hands(1)
+			expect(slap[1].sx).toBeGreaterThan(rest[1].sx * 1.05)
+			expect(slap[1].sz).toBeLessThan(rest[1].sz * 0.85)
+			expect(slap[1].sx).toBeLessThan(rest[1].sx * 1.15) -- never much bigger than the hand it stays on
+			expect(slap[2].sz).toBeLessThan(slap[1].sz - 0.01)
+			expect(math.abs(slap[1].pitch - rest[1].pitch)).toBeGreaterThan(5)
+			expect(hands(0, true)).toEqual(rest)
+		end
+		expect(one("ButterFingers", "Dab", { t = 0.05 })).toBeNil()
+		expect(howMany("ButterFingers", "Dab", { t = 0.15 })).toBe(4)
+	end)
+
+	it("Sauce Trail lands wide and flat, then its long run goes before the short one", function()
+		local function piece(id: string, t: number): any
+			for _, found in CardWearLook.pieces("SauceTrail", state({ t = t })) do
+				if found.id == id then
+					return found
+				end
+			end
+			return nil
+		end
+		local lands, rest = piece("splat1", 0.033), piece("splat1", 1)
+		expect(lands.sx / rest.sx).toBeGreaterThan(1.12)
+		expect(lands.sz / rest.sz).toBeLessThan(0.85)
+		expect(piece("run11", 0.1).sy / piece("run11", 1).sy).toBeGreaterThan(
+			piece("run12", 0.1).sy / piece("run12", 1).sy
+		)
+		expect(piece("run12", 0.27).sy).toBeCloseTo(piece("run12", 1).sy, 5)
+		expect(piece("run11", 0.27).sy).toBeLessThan(piece("run11", 1).sy)
+	end)
+
 	it("Sauce Trail runs down their front and back, longer and longer, then hangs still", function()
 		for _, phone in { true, false } do
 			local function runs(t: number, calm: boolean?): { any }

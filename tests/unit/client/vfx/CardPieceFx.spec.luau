@@ -274,6 +274,42 @@ describe("CardPieceFx", function()
 		expect(wide[4]).toBeLessThan(wide[3])
 	end)
 
+	it("a thrown Curse colours the whole body it hits for a moment, but not your own", function()
+		models({ "Pop", "Dab" })
+		local character, root = body(Vector3.zero)
+		local before, camera = Workspace.CurrentCamera, Instance.new("Camera")
+		camera.Parent = Workspace
+		camera.CFrame = CFrame.lookAt(Vector3.new(0, 3, 10), Vector3.new(0, 3, 0))
+		Workspace.CurrentCamera = camera
+		local function colour(): Highlight?
+			local folder = Workspace:FindFirstChild("CardPieceFx")
+			local found = folder and folder:FindFirstChild("CurseHit")
+			return if found and found:IsA("Highlight") and found.Enabled then found else nil
+		end
+		local now = os.clock()
+		CardPieceFx.moment("ButterFingers", root, false, 0)
+		CardPieceFx.step(now + 0.02)
+		local hit = colour() :: Highlight
+		local adornee, clear, outline, depth = hit.Adornee, hit.FillTransparency, hit.OutlineTransparency, hit.DepthMode
+		CardPieceFx.step(now + 0.2)
+		local after = colour()
+		CardPieceFx.stop()
+		now = os.clock()
+		CardPieceFx.moment("ButterFingers", root, true, 0)
+		CardPieceFx.step(now + 0.02)
+		local own, drops, star = colour(), #(shown().Dab or {}), shown().Pop
+		Workspace.CurrentCamera = before
+		camera:Destroy()
+		expect(adornee).toBe(character)
+		expect(clear).toBeCloseTo(0.52, 2)
+		expect(outline).toBe(1)
+		expect(depth).toBe(Enum.HighlightDepthMode.Occluded) -- nobody is seen through a wall
+		expect(after).toBeNil()
+		expect(own).toBeNil()
+		expect(drops).toBeGreaterThan(3)
+		expect(star).toBeNil()
+	end)
+
 	it("puts off a look that is not on yet when its card is still in the air", function()
 		body(Vector3.zero)
 		local now = os.clock()

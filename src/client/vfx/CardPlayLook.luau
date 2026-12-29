@@ -94,7 +94,7 @@ end
 
 CardPlayLook.FLIGHT = 0.3 -- s a thrown card is in the air, however far it goes
 local AWAY, RISES = 60, 6 -- studs
-local BEND = 3 -- how late it turns in: 1 is straight across the crosshair
+local BEND = 2.5 -- how late it turns in: 1 is straight across the crosshair
 local TURN, TIP = 360, -25 -- degrees it spins on the way, and how flat it lies halfway: you can see which card it is
 
 export type Thrown = { part: number, turn: number, tip: number, size: number }

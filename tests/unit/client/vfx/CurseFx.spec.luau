@@ -66,6 +66,13 @@ describe("CurseFx.dropSplat (#145)", function()
 		floor = ground
 
 		CurseFx.dropSplat(Vector3.new(900, 203, 900), Instance.new("Model"))
+		local lands = math.huge
+		for _, item in (Workspace:FindFirstChild(CurseFx.FOLDER_NAME) :: Folder):GetDescendants() do
+			if item:IsA("BasePart") then
+				lands = math.min(lands, item.Size.Y)
+			end
+		end
+		expect(lands).toBeLessThan(CurseFx.SPLAT_SIZE.Min / 2) -- it spreads from there
 
 		local folder = Workspace:FindFirstChild(CurseFx.FOLDER_NAME) :: Folder
 		expect(folder).never.toBeNil()

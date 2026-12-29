@@ -29,7 +29,7 @@ local function named(pieces: { any }, name: string): { any }
 	return found
 end
 
--- The Curses' are on the body they hit, never in your own view
+-- The Curses' are on the body they hit; the one who is hit sees only drops, checked on their own
 local function everyFrame(check: (cardId: string, t: number, own: boolean) -> ())
 	for cardId, long in CardMomentLook.LONG do
 		if CardMomentLook.ON_TARGET[cardId] then
@@ -185,10 +185,15 @@ describe("CardMomentLook", function()
 				end
 				-- They glow, and the game's bloom turns bright ones into one white ball: ink, the card's colour, a pale middle
 				local middle = Color3.fromHex(star[3].color :: string)
-				expect(math.max(middle.R, middle.G, middle.B)).toBeLessThan(0.7)
-				expect(math.min(middle.R, middle.G, middle.B)).toBeGreaterThan(0.45)
-				expect(star[3].sx / star[1].sx).toBeLessThan(0.45)
-				expect(#named(shown(cardId, 0.2), "Pop")).toBe(0)
+				expect(math.max(middle.R, middle.G, middle.B)).toBeLessThan(0.6)
+				expect(math.min(middle.R, middle.G, middle.B)).toBeGreaterThan(0.4)
+				expect(star[2].sx / star[1].sx).toBeGreaterThan(0.85) -- a comic shape, not a spark: colour with a thin ink edge
+				expect(star[3].sx / star[1].sx).toBeLessThan(0.5)
+				-- Nearly all of it is there in the first frame, and nothing is over the crosshair for longer than 0.1 s
+				expect(named(shown(cardId, 0), "Pop")[1].sx / named(shown(cardId, 0.017), "Pop")[1].sx).toBeGreaterThan(
+					0.8
+				)
+				expect(#named(shown(cardId, 0.1), "Pop")).toBe(0)
 				expect(#shown(cardId, 0.1, { calm = true })).toBe(0) -- only the look they are left with
 			end
 		end
@@ -205,7 +210,7 @@ describe("CardMomentLook", function()
 				expect(is.Magnitude).toBeGreaterThan(was.Magnitude + 0.5)
 				x, z = x + piece.x, z + piece.z
 			end
-			expect(math.abs(x) + math.abs(z)).toBeLessThan(1) -- as many to every side
+			expect(math.abs(x) + math.abs(z)).toBeLessThan(1.2) -- as many to every side
 			for frame = 0, math.floor(CardMomentLook.LONG[cardId] * 60) do
 				local t = frame / 60
 				local after = named(shown(cardId, t + 1e-3), "Dab")
@@ -224,6 +229,71 @@ describe("CardMomentLook", function()
 			end
 		end
 	end)
+
+	it("a thrown Curse: sauce flies further than butter, which is heavy", function()
+		local function out(cardId: string): (number, number)
+			local far, low = 0, math.huge
+			for _, piece in named(shown(cardId, 0.25), "Dab") do
+				far, low = math.max(far, Vector2.new(piece.x, piece.z).Magnitude), math.min(low, piece.y)
+			end
+			return far, low
+		end
+		local butter, butterLow = out("ButterFingers")
+		local sauce, sauceLow = out("SauceTrail")
+		expect(sauce).toBeGreaterThan(butter * 1.15)
+		expect(butterLow).toBeLessThan(sauceLow)
+	end)
+
+	it("a thrown Curse colours the whole body it hits for a tenth of a second, for everybody but them", function()
+		for cardId in CardMomentLook.ON_TARGET do
+			local color, there = CardMomentLook.tint(cardId, 0, false)
+			local tint = Color3.fromHex(color)
+			expect(math.min(tint.R, tint.G)).toBeGreaterThan(0.6) -- nothing like the white of a shot, nothing red
+			expect(tint.B).toBeLessThan(0.6)
+			expect(there).toBeGreaterThan(0.4)
+			expect(there).toBeLessThan(0.5) -- you still see who it is
+			local before = there
+			for frame = 1, 5 do
+				local _, now = CardMomentLook.tint(cardId, frame / 60, false)
+				expect(now).toBeLessThanOrEqual(before) -- one flash, no pulse
+				before = now
+			end
+			for _, t in { -0.01, 0.1, 1 } do
+				local _, gone = CardMomentLook.tint(cardId, t, false)
+				expect(gone).toBe(0)
+			end
+			local _, still = CardMomentLook.tint(cardId, 0, true)
+			expect(still).toBe(0)
+		end
+		local _, other = CardMomentLook.tint("BananaDrop", 0, false)
+		expect(other).toBe(0)
+	end)
+
+	it(
+		"the one a thrown Curse hits: drops burst off their gun hand, low on the right, clear of the crosshair",
+		function()
+			for _, cardId in { "ButterFingers", "SauceTrail" } do
+				for _, view in { { aspect = 1.78 }, { aspect = 2.1, phone = true } } do
+					expect(#shown(cardId, 0.05, { own = true, phone = view.phone, aspect = view.aspect })).toBe(
+						if view.phone then 4 else 6
+					)
+					for frame = 0, 14 do
+						for _, piece in
+							shown(cardId, frame / 60, { own = true, phone = view.phone, aspect = view.aspect })
+						do
+							expect(piece.name).toBe("Dab")
+							expect(piece.at).toBe("screen")
+							expect(piece.x).toBeGreaterThan(0.6)
+							expect(piece.y).toBeGreaterThan(0.62)
+							expect(piece.sx).toBeLessThan(0.5)
+						end
+					end
+				end
+				expect(#shown(cardId, 0.05, { own = true, calm = true })).toBe(0)
+				expect(#shown(cardId, 0.24, { own = true })).toBe(0)
+			end
+		end
+	)
 
 	it("Fast Hands: a wheel of gloves that claps together at the end", function()
 		expect(#named(shown("FastHands", 0.3), "Glove")).toBe(4)

@@ -253,6 +253,16 @@ describe("CardPlayLook", function()
 		end
 	end)
 
+	it("your thrown card is well on its way to them before the last frames, so you see where it goes", function()
+		local from, to = Vector3.new(-0.35, -0.09, -0.74), Vector3.new(0, -1, -15)
+		local function side(u: number): number
+			local spot = CardPlayLook.thrown(u, from.Magnitude, to.Magnitude, 4.5, false)
+			local at = CardPlayLook.way(Vector3.zero, from, to, u, spot.part)
+			return at.X / at.Z
+		end
+		expect(side(0.8) / side(0)).toBeLessThan(0.45)
+	end)
+
 	it("your thrown card flies beside the crosshair and turns in at the end, so who it hits stays in sight", function()
 		local from, wide, tall = Vector3.new(-0.35, -0.09, -0.74), 0.15, 0.21 -- half the card in your hand
 		for _, screen in { { tan = TAN, aspect = 16 / 9 }, { tan = 0.5774, aspect = 4 / 3 } } do -- the widest and the narrowest view

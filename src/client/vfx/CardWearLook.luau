@@ -408,22 +408,32 @@ local function falling(s: State, i: number, count: number): number
 	return if s.calm then i / (count + 1) else (s.clock * 0.9 + i / count) % 1
 end
 
+-- It slaps on: squashed flat along the arm, then it settles, the second hand a moment after the first
+local SLAP_WIDE: Curve = { { 0, 0.55 }, { 0.05, 1.08 }, { 0.1, 0.94 }, { 0.18, 1 } }
+local SLAP_LONG: Curve = { { 0, 0.55 }, { 0.05, 0.76 }, { 0.1, 1.06 }, { 0.18, 1 } }
+local SLAP_TURN: Curve = { { 0, -16 }, { 0.05, 8 }, { 0.1, -4 }, { 0.18, 0 } } -- degrees
+local SLAP_UP: Curve = { { 0, 0.22 }, { 0.05, 0 }, { 0.1, 0.04 }, { 0.18, 0 } } -- studs towards the elbow
+local SECOND, DRIPS = 0.025, 0.1 -- s after the hit
+
 local function butterFingers(list: { Piece }, s: State)
 	local tall = work(SLIPS, s)
-	local size = (if s.own then 0.6 else 0.95) * grown(s)
+	local size = if s.own then 0.6 else 0.95
 	local hands = math.clamp(s.left or #HANDS, 1, #HANDS)
 	local drops = hands * (if s.phone then 1 else 2)
 	for i = 1, hands do
 		local stick = put(list, "Butter", HANDS[i], HANDS[i], size)
 		-- Along the arm, the bare end where it shows: over the fingers, and on your own hands the wrist, which faces you
-		stick.pitch = if s.own then 90 else -90
+		local t = if s.calm then 1 else s.t - SECOND * (i - 1)
+		stick.pitch = (if s.own then 90 else -90) + at(SLAP_TURN, t)
+		stick.y = at(SLAP_UP, t)
 		stick.color = "FFE59A" -- the paper too, so from afar it is a yellow hand and not a white glove
-		stick.sx, stick.sy, stick.sz = size * wide(tall), size * wide(tall), size * tall
+		local across = size * wide(tall) * at(SLAP_WIDE, t)
+		stick.sx, stick.sy, stick.sz = across, across, size * tall * at(SLAP_LONG, t)
 		if s.own then
 			stick.ax = if HANDS[i] == "LeftHand" then -0.6 else 0.6 -- on the back of the hand, off the gun
 		end
 	end
-	for i = 1, if s.own then 0 else drops do
+	for i = 1, if s.own or (s.t < DRIPS and not s.calm) then 0 else drops do
 		local fallen = falling(s, i, drops)
 		local drop = put(list, "Dab", "drop" .. i, HANDS[1 + i % hands], 1.7 * (1 - 0.7 * fallen))
 		drop.level = true
@@ -434,13 +444,16 @@ end
 -- Sauce Trail, a Curse: splats on the front and the back of whoever it is on, dripping; CurseFx draws the
 -- puddles they leave. On your own arms one each, on the side that faces you.
 local TORSO_OUT, CHEST_OUT, VEST_OUT, PADDING = 1.03, 1.05, 1.24, 1.75 -- half chests, and times that with Thicc Skin under it
--- Splats land wide and settle, then the sauce runs down out of them
-local WIDE: Curve = { { 0, 0.4 }, { 0.04, 1.08 }, { 0.09, 0.96 }, { 0.15, 1 } }
-local TALL: Curve = { { 0, 0.4 }, { 0.04, 0.86 }, { 0.09, 1.06 }, { 0.15, 1 } }
-local RUNS: Curve = { { 0, 0.05 }, { 0.09, 0.25 }, { 0.23, 0.85 }, { 0.34, 1 } }
+-- Splats land wide and settle, then the sauce runs down out of them, the long run first
+local WIDE: Curve = { { 0, 0.45 }, { 0.033, 1.18 }, { 0.067, 1.1 }, { 0.1, 0.96 }, { 0.15, 1 } }
+local TALL: Curve = { { 0, 0.45 }, { 0.033, 0.78 }, { 0.067, 0.92 }, { 0.1, 1.05 }, { 0.15, 1 } }
+local RUNS: { Curve } = {
+	{ { 0.075, 0.05 }, { 0.16, 0.62 }, { 0.25, 0.9 }, { 0.34, 1 } },
+	{ { 0.11, 0.05 }, { 0.16, 0.62 }, { 0.21, 0.9 }, { 0.26, 1 } },
+}
 
 local function sauceTrail(list: { Piece }, s: State)
-	local across, down, long = grown(s, WIDE), grown(s, TALL), grown(s, RUNS)
+	local across, down = grown(s, WIDE), grown(s, TALL)
 	if s.own then
 		for i, arm in ARMS do
 			local splat = put(list, "Splat", arm, arm, 0.27)
@@ -467,7 +480,7 @@ local function sauceTrail(list: { Piece }, s: State)
 			local run = put(list, "Dab", `run{side}{i}`, place, if i == 1 then 1.35 else 0.95)
 			run.color = CardPieces.SAUCE
 			run.ax, run.ay, run.az = (if i == 1 then -0.12 else 0.45) * side, 0, out * side
-			run.sy = (if i == 1 then 2.7 else 2) * long
+			run.sy = (if i == 1 then 2.7 else 2) * grown(s, RUNS[i])
 			run.sz = 0.6
 			run.y = -0.16 - 0.14 * run.sy -- it grows down out of the splat
 		end

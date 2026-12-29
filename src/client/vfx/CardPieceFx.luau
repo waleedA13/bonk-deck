@@ -53,6 +53,7 @@ local lastStep = 0
 local live: { [string]: Made } = {} -- by the piece's place and id
 local spare: { [string]: { Made } } = {}
 local folder: Folder? = nil
+local tinted: Highlight? = nil -- one, used again: the last body a thrown Curse hit
 local running = false
 
 -- The gun up in your hands this frame (nil: none). The viewmodel parents only the shown weapon to the camera.
@@ -410,9 +411,32 @@ local function drawLooks(now: number, camera: Camera, calm: boolean, phone: bool
 	end
 end
 
+-- Colours the whole body a thrown Curse hits, `there` 0 to 1. `body` nil: nobody.
+local function colourBody(body: Instance?, color: string, there: number)
+	local highlight = tinted
+	if body and folder and (highlight == nil or highlight.Parent == nil) then
+		local made = Instance.new("Highlight")
+		made.Name = "CurseHit"
+		made.DepthMode = Enum.HighlightDepthMode.Occluded
+		made.OutlineTransparency = 1
+		made.Parent = folder
+		tinted = made
+		highlight = made
+	end
+	if highlight then
+		highlight.Enabled = body ~= nil
+		if body then
+			highlight.Adornee = body
+			highlight.FillColor = Color3.fromHex(color)
+			highlight.FillTransparency = 1 - there
+		end
+	end
+end
+
 local function drawMoments(now: number, camera: Camera, calm: boolean, phone: boolean)
 	local view = camera.ViewportSize
 	local aspect = view.X / math.max(view.Y, 1)
+	local struck: Instance?, color, there = nil, "", 0
 	for i = #moments, 1, -1 do
 		local moment = moments[i]
 		local t = now - moment.from
@@ -431,8 +455,15 @@ local function drawMoments(now: number, camera: Camera, calm: boolean, phone: bo
 			for _, piece in pieces do
 				draw(`{moment.from}{moment.cardId}{piece.id}`, piece, moment.spot, moment.scale, camera, faded)
 			end
+			local hex, much = CardMomentLook.tint(moment.cardId, t, calm)
+			-- shortcut: one Highlight, so of two bodies hit in the same tenth of a second one takes the colour; only the
+			-- Leader is ever cursed, so that needs a change of Leader in between
+			if much > there and not moment.own and faded < 1 then
+				struck, color, there = moment.root.Parent, hex, much
+			end
 		end
 	end
+	colourBody(struck, color, there)
 end
 
 local function drawHits(now: number, camera: Camera, calm: boolean)
@@ -615,6 +646,7 @@ function CardPieceFx.stop()
 	table.clear(hits)
 	table.clear(live)
 	table.clear(spare)
+	tinted = nil
 	if folder then
 		folder:Destroy()
 		folder = nil

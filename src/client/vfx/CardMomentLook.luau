@@ -29,8 +29,8 @@ local CardMomentLook = {}
 CardMomentLook.LONG = table.freeze({
 	BananaDrop = 0.72,
 	BubbleWrapArmor = 0.7,
-	ButterFingers = 0.32,
-	SauceTrail = 0.32,
+	ButterFingers = 0.28,
+	SauceTrail = 0.3,
 	FastHands = 0.6,
 	MewingStreak = 0.7,
 }) :: { [string]: number }
@@ -167,45 +167,105 @@ local function bubbles(list: { Piece }, t: number, s: State)
 end
 
 -- A thrown Curse hits the body it is on: a wide comic star across their belly, nearer to you than they are, so their head
--- and legs stay in sight, and drops of what the card is full of flying off to every side, lower than their face. With
--- Reduce Motion there is only the look it leaves (CardWearLook).
-local STAR = { y = 2.65, wide = 1.9, tall = 0.85, near = 1, long = 0.14, layers = { 1, 0.76, 0.42 } }
-local DROP: Curve = { { 0, 0.55 }, { 0.05, 1 }, { 0.12, 0.95 }, { 0.21, 0.74 }, { 0.32, 0.1 } }
-local RISES, FALLS = 3.4, 19 -- studs/s, and half of studs/s/s
--- `tint` and `middle` are darker than they show: the star glows, and in full colour the bloom makes it one white ball.
-local function hit(list: { Piece }, t: number, s: State, tint: string, middle: string, lean: number, dye: string?)
-	if s.calm or s.own then
+-- and legs stay in sight, and drops of what the card is full of flying off to every side, lower than their face. The one
+-- who is hit sees drops burst off their gun hand. With Reduce Motion there is only the look it leaves (CardWearLook).
+local STAR = { y = 2.6, wide = 1.9, tall = 0.93, near = 1, layers = { 1, 0.9, 0.46 } }
+local SMACK: Curve = { { 0, 0.84 }, { 0.017, 1 }, { 0.05, 0.96 }, { 0.067, 0.7 }, { 0.083, 0.34 }, { 0.1, 0.04 } }
+local DROP: Curve = { { 0, 0.55 }, { 0.05, 1 }, { 0.12, 0.95 }, { 0.22, 0.85 }, { 0.3, 0.1 } }
+local RISES = 3.4 -- studs/s
+local SPLASH: Curve = { { 0, 0.75 }, { 0.033, 1.2 }, { 0.1, 1 }, { 0.18, 0.6 }, { 0.24, 0.05 } }
+-- Where your own drops go: degrees round from the screen's right, how far in screen heights, and their size
+local OFF_HAND = {
+	{ 38, 0.21, 0.3 },
+	{ 78, 0.18, 0.24 },
+	{ 8, 0.2, 0.24 },
+	{ 112, 0.15, 0.19 },
+	{ 58, 0.24, 0.15 },
+	{ 22, 0.26, 0.15 },
+}
+type Filling = {
+	tint: string, -- this and `middle` are darker than they show: the star glows, and the bloom makes bright ones a white ball
+	middle: string,
+	lean: number, -- degrees
+	dye: string?, -- of the drops, over butter
+	far: number, -- studs its drops fly, at least
+	falls: number, -- half of studs/s/s: butter is heavy
+	body: string, -- the colour the whole body takes as it is hit
+	there: number, -- and how much of it, 0 to 1
+}
+local FILLING: { [string]: Filling } = {
+	ButterFingers = {
+		tint = "C79E30",
+		middle = "8F8874",
+		lean = -9,
+		far = 0.85,
+		falls = 24,
+		body = "FFE58A",
+		there = 0.48,
+	},
+	SauceTrail = {
+		tint = "6CB12E",
+		middle = "809072",
+		lean = 12,
+		dye = CardPieces.SAUCE,
+		far = 1.3,
+		falls = 17,
+		body = "ACFF57",
+		there = 0.44,
+	},
+}
+
+local function hit(list: { Piece }, t: number, s: State, filling: Filling)
+	if s.calm then
+		return
+	elseif s.own then
+		if t >= 0.24 then
+			return
+		end
+		for i = 1, if s.phone then 4 else 6 do
+			local angle, part = math.rad(OFF_HAND[i][1]), 1 - (1 - t / 0.24) ^ 2.4
+			local size = OFF_HAND[i][3] * at(SPLASH, t)
+			local out = 0.03 + OFF_HAND[i][2] * part
+			local drop = add(list, "Dab", "drop" .. i, "screen", 0.7, 0.88, 0, size)
+			drop.x += math.cos(angle) * out / s.aspect
+			drop.y += 1.6 * t * t - math.sin(angle) * out
+			drop.sx, drop.sy = 0.7 * size, 1.2 * size
+			drop.roll = math.deg(angle) + 90 -- its thin end trails behind it
+			drop.color = filling.dye
+		end
 		return
 	end
-	for layer, color in { INK, tint, middle } do
-		local star = flash(list, "Pop", `star{layer}`, "body", 0, STAR.y, 0, STAR.layers[layer], t, STAR.long)
-		if star then
-			star.color, star.roll, star.near = color, lean, STAR.near + 0.1 * layer
+	if t < 0.1 then
+		for layer, color in { INK, filling.tint, filling.middle } do
+			local star = add(list, "Pop", `star{layer}`, "body", 0, STAR.y, 0, STAR.layers[layer] * at(SMACK, t))
+			star.face, star.color, star.roll, star.near = true, color, filling.lean, STAR.near + 0.1 * layer
 			star.sx *= STAR.wide
 			star.sy *= STAR.tall
 		end
 	end
 	local count, long = if s.phone then 4 else 8, CardMomentLook.LONG.SauceTrail
 	for i = 1, count do
-		local angle, u, far = (i + 0.5) / count * 2 * math.pi, t / long, 1.3 + 0.25 * (i % 3)
+		local angle, u, far = (i + 0.5) / count * 2 * math.pi, t / long, filling.far + 0.25 * (i % 3)
 		local out = 0.55 + far * (1 - (1 - u) ^ 2)
 		local size = (if i % 2 == 0 then 1.9 else 1.35) * at(DROP, t)
 		local drop = add(list, "Dab", "drop" .. i, "body", math.cos(angle) * out, 0, math.sin(angle) * out, size)
-		drop.y = STAR.y + RISES * t - FALLS * t * t
+		drop.y = STAR.y + RISES * t - filling.falls * t * t
 		drop.sx, drop.sy, drop.sz = 0.65 * size, 1.2 * size, 0.65 * size
-		drop.color = dye
+		drop.color = filling.dye
 		-- Its thin end trails behind it
 		drop.yaw = math.deg(math.atan2(-math.cos(angle), -math.sin(angle)))
-		drop.pitch = math.deg(math.atan2(2 * far * (1 - u) / long, 2 * FALLS * t - RISES))
+		drop.pitch = math.deg(math.atan2(2 * far * (1 - u) / long, 2 * filling.falls * t - RISES))
 	end
 end
 
-local function butter(list: { Piece }, t: number, s: State)
-	hit(list, t, s, "C79E30", "A69D86", -8)
-end
-
-local function sauce(list: { Piece }, t: number, s: State)
-	hit(list, t, s, "6CB12E", "93A186", 8, CardPieces.SAUCE)
+-- The colour the body a thrown Curse hits takes for a moment, and how much of it (0: none).
+local TINT: Curve = { { 0, 1 }, { 0.033, 1 }, { 0.067, 0.46 }, { 0.1, 0 } }
+function CardMomentLook.tint(cardId: string, t: number, calm: boolean): (string, number)
+	local filling = FILLING[cardId]
+	if filling == nil or calm or t < 0 then
+		return INK, 0
+	end
+	return filling.body, filling.there * at(TINT, t)
 end
 
 -- A wheel of gloves spins up round your hands, faster and faster, and claps shut.
@@ -288,8 +348,12 @@ end
 local MOMENTS: { [string]: (list: { Piece }, t: number, s: State) -> () } = {
 	BananaDrop = banana,
 	BubbleWrapArmor = bubbles,
-	ButterFingers = butter,
-	SauceTrail = sauce,
+	ButterFingers = function(list, t, s)
+		hit(list, t, s, FILLING.ButterFingers)
+	end,
+	SauceTrail = function(list, t, s)
+		hit(list, t, s, FILLING.SauceTrail)
+	end,
 	FastHands = gloves,
 	MewingStreak = jaw,
 }

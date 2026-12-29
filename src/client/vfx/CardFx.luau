@@ -68,7 +68,8 @@ local UNDRAWN = 3 -- frames until a card's picture is surely drawn: before that 
 local WAITS = 0.03 -- studs behind the card that its after-images and chunks wait: their pictures take a frame or two to draw
 
 local LOOMS = 8 -- studs: another player's thrown card looks no bigger than it does from here, however close it comes
-local STREAK_PART = 0.17 -- of its flight a thrown card's streak covers
+local STREAK_PART = 0.28 -- of its flight a thrown card's streak covers
+local THROWN_GLOW = 0.5 -- a thrown card stays whole: its edges burn in its colour, not white-hot like one that breaks
 local FADES = 0.2 -- of its flight a card that hits nobody shrinks away in
 
 local plays = 0 -- counts plays and stops, so a late sound knows it is stale
@@ -346,7 +347,7 @@ local function stepFlight(held: Face, flight: Flight, let: CFrame, now: number):
 		size *= 1 - u + u * math.min(1, (at - eye).Magnitude / LOOMS) -- as big as in their hand when it leaves it
 	end
 	local turn = CFrame.Angles(math.rad(spot.tip), 0, 0) * CFrame.Angles(0, 0, math.rad(spot.turn))
-	drawCard(held, CFrame.new(at) * start.Rotation * turn, size, if calm then 0 else 1)
+	drawCard(held, CFrame.new(at) * start.Rotation * turn, size, if calm then 0 else THROWN_GLOW)
 	flight.streak.CFrame = CFrame.new(at);
 	(flight.beam.Attachment0 :: Attachment).WorldPosition = along(since, before.part)
 	flight.beam.Width1 = 0.3 * size.X
@@ -401,7 +402,7 @@ local function stepFaces()
 			end
 			continue
 		end
-		local glow = if calm then 0 else charge
+		local glow = if calm then 0 else charge * (if held.throw then THROWN_GLOW else 1)
 		-- Yours comes up with the hand
 		local grow = if key == OWN then 1 else math.clamp((now - held.from) / WORLD_FACE_GROWS, 0.1, 1)
 		local size = held.size * grow
