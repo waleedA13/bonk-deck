@@ -1,5 +1,5 @@
 --!strict
--- Storm wall and off-screen warning math (#7): pure, so the wall and the arrow only draw what these return.
+-- Storm wall and storm warning math (#7): pure, so the wall and the warning only draw what these return.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
@@ -83,44 +83,5 @@ describe("StormMath.approach", function()
 
 	it("never overshoots, even after a long frame", function()
 		expect(StormMath.approach(100, 50, 10)).toBe(50)
-	end)
-end)
-
-describe("StormMath.edgeArrow", function()
-	local viewport = Vector2.new(1000, 600)
-
-	it("hides the arrow when the point is on screen and in front", function()
-		local _, _, onScreen = StormMath.edgeArrow(Vector3.new(500, 300, 10), viewport, 40)
-		expect(onScreen).toBe(true)
-	end)
-
-	it("pins an off-screen point to the screen edge, pointing toward it", function()
-		local pos, angle, onScreen = StormMath.edgeArrow(Vector3.new(2000, 300, 10), viewport, 40)
-		expect(onScreen).toBe(false)
-		expect(math.abs(pos.X - (1000 - 40)) < 0.01).toBe(true)
-		expect(math.abs(pos.Y - 300) < 0.01).toBe(true)
-		expect(math.abs(angle) < 0.01).toBe(true) -- 0 degrees = pointing right
-	end)
-
-	it("mirrors a point behind the camera, so the arrow points the right way", function()
-		-- Behind the camera and projected to the right: the real point is to the left.
-		local pos, angle, onScreen = StormMath.edgeArrow(Vector3.new(700, 300, -10), viewport, 40)
-		expect(onScreen).toBe(false)
-		expect(math.abs(pos.X - 40) < 0.01).toBe(true)
-		expect(math.abs(math.abs(angle) - 180) < 0.01).toBe(true)
-	end)
-
-	it("turns around the pixel the camera looks at when given one (phones with a notch)", function()
-		local pos, angle = StormMath.edgeArrow(Vector3.new(2000, 200, 10), viewport, 40, Vector2.new(400, 200))
-		expect((pos - Vector2.new(960, 200)).Magnitude).toBeLessThan(0.01)
-		expect(math.abs(angle)).toBeLessThan(0.01)
-	end)
-
-	it("keeps the arrow inside the margin on every edge", function()
-		for _, point in { Vector3.new(500, -900, 5), Vector3.new(-50, 2000, 5), Vector3.new(500, 300, -1) } do
-			local pos = StormMath.edgeArrow(point, viewport, 40)
-			expect(pos.X >= 40 - 0.01 and pos.X <= 960 + 0.01).toBe(true)
-			expect(pos.Y >= 40 - 0.01 and pos.Y <= 560 + 0.01).toBe(true)
-		end
 	end)
 end)
