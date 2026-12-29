@@ -70,13 +70,13 @@ local WAITS = 0.03 -- studs behind the card that its after-images and chunks wai
 local LOOMS = 8 -- studs: another player's thrown card looks no bigger than it does from here, however close it comes
 local STREAK_PART = 0.28 -- of its flight a thrown card's streak covers
 local THROWN_GLOW = 0.5 -- a thrown card stays whole: its edges burn in its colour, not white-hot like one that breaks
-local FADES = 0.2 -- of its flight a card that hits nobody shrinks away in
+local FADES = 0.2 -- of its flight a card that hits nobody, or you, shrinks away in
 
 local plays = 0 -- counts plays and stops, so a late sound knows it is stale
 -- The cards' faces now up: yours under OWN, another player's under their root part
 type Chunk = { part: Part, streak: Part, beam: Beam, size: Vector3, offset: Vector3, spin: Vector3 }
 -- A thrown card in the air
-type Flight = { to: () -> Vector3, hits: boolean, streak: Part, beam: Beam }
+type Flight = { to: () -> Vector3, whole: boolean, streak: Part, beam: Beam }
 type Face = {
 	part: Part, -- see-through: the card's face is on its near side
 	slab: Part, -- the card's body behind it, whose edges charge up
@@ -95,7 +95,7 @@ type Face = {
 	place: () -> CFrame?,
 	target: () -> Vector3?, -- where its chunks go
 	own: boolean, -- yours
-	throw: ((from: CFrame) -> (() -> Vector3, boolean))?, -- a thrown card's: where it flies, and whether it hits there
+	throw: ((from: CFrame) -> (() -> Vector3, boolean))?, -- a thrown card's: where it flies, and whether it keeps its size to the end
 	flight: Flight?,
 	space: () -> CFrame, -- what its way is measured in: your camera, so running does not leave it behind
 }
@@ -340,7 +340,7 @@ local function stepFlight(held: Face, flight: Flight, let: CFrame, now: number):
 	end
 	local at = along(u, spot.part)
 	local size = held.size * spot.size
-	if not flight.hits then
+	if not flight.whole then
 		size *= math.clamp((1 - u) / FADES, 0.05, 1)
 	end
 	if not held.own then
@@ -391,9 +391,9 @@ local function stepFaces()
 				ghost.Parent = nil
 			end
 			if held.throw then
-				local to, hits = held.throw(cf)
+				local to, whole = held.throw(cf)
 				local streak, beam = streakIn(held.tint)
-				held.flight = { to = to, hits = hits, streak = streak, beam = beam }
+				held.flight = { to = to, whole = whole, streak = streak, beam = beam }
 				held.part.Parent, held.slab.Parent = Workspace, Workspace
 				stepFlight(held, held.flight :: Flight, held.broke :: CFrame, now)
 			else
@@ -587,9 +587,10 @@ function CardFx.letGo(cardId: string, own: boolean, root: BasePart?, from: CFram
 	end
 	if body then
 		CurseFx.land(cardId, body, wait)
+		local me = Players.LocalPlayer
 		return function()
 			return body.Position
-		end, true
+		end, me == nil or body.Parent ~= me.Character -- at its full size it would seem to miss you and fall through the floor
 	end
 	if own and camera then
 		local off = CardPlayLook.past(camera.CFrame:PointToObjectSpace(from.Position))

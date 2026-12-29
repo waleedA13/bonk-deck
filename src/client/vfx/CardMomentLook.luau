@@ -183,6 +183,8 @@ local OFF_HAND = {
 	{ 58, 0.24, 0.15 },
 	{ 22, 0.26, 0.15 },
 }
+local OFF_HAND_PHONE = { { 66, 0.16, 0.25 }, { 84, 0.21, 0.3 }, { 103, 0.18, 0.25 }, { 121, 0.13, 0.2 } } -- JUMP is on their right
+local DISTANT = { from = 25, there = 0.62 } -- studs from your eyes: only the body's own colour reads there
 type Filling = {
 	tint: string, -- this and `middle` are darker than they show: the star glows, and the bloom makes bright ones a white ball
 	middle: string,
@@ -192,6 +194,7 @@ type Filling = {
 	falls: number, -- half of studs/s/s: butter is heavy
 	body: string, -- the colour the whole body takes as it is hit
 	there: number, -- and how much of it, 0 to 1
+	distant: string, -- the purer one from far off
 }
 local FILLING: { [string]: Filling } = {
 	ButterFingers = {
@@ -202,6 +205,7 @@ local FILLING: { [string]: Filling } = {
 		falls = 24,
 		body = "FFE58A",
 		there = 0.48,
+		distant = "F5BE3C",
 	},
 	SauceTrail = {
 		tint = "6CB12E",
@@ -212,6 +216,7 @@ local FILLING: { [string]: Filling } = {
 		falls = 17,
 		body = "ACFF57",
 		there = 0.44,
+		distant = "75F53B",
 	},
 }
 
@@ -222,11 +227,11 @@ local function hit(list: { Piece }, t: number, s: State, filling: Filling)
 		if t >= 0.24 then
 			return
 		end
-		for i = 1, if s.phone then 4 else 6 do
-			local angle, part = math.rad(OFF_HAND[i][1]), 1 - (1 - t / 0.24) ^ 2.4
-			local size = OFF_HAND[i][3] * at(SPLASH, t)
-			local out = 0.03 + OFF_HAND[i][2] * part
-			local drop = add(list, "Dab", "drop" .. i, "screen", 0.7, 0.88, 0, size)
+		for i, way in if s.phone then OFF_HAND_PHONE else OFF_HAND do
+			local angle, part = math.rad(way[1]), 1 - (1 - t / 0.24) ^ 2.4
+			local size = way[3] * at(SPLASH, t)
+			local out = 0.03 + way[2] * part
+			local drop = add(list, "Dab", "drop" .. i, "screen", if s.phone then 0.68 else 0.7, 0.88, 0, size)
 			drop.x += math.cos(angle) * out / s.aspect
 			drop.y += 1.6 * t * t - math.sin(angle) * out
 			drop.sx, drop.sy = 0.7 * size, 1.2 * size
@@ -244,12 +249,14 @@ local function hit(list: { Piece }, t: number, s: State, filling: Filling)
 		end
 	end
 	local count, long = if s.phone then 4 else 8, CardMomentLook.LONG.SauceTrail
+	-- A phone's ammo box and weapons are over the belly of somebody close: there they start wider and higher
+	local from, reach, up = if s.phone then 1.35 else 0.55, if s.phone then 0.6 else 1, if s.phone then 0.3 else 0
 	for i = 1, count do
-		local angle, u, far = (i + 0.5) / count * 2 * math.pi, t / long, filling.far + 0.25 * (i % 3)
-		local out = 0.55 + far * (1 - (1 - u) ^ 2)
-		local size = (if i % 2 == 0 then 1.9 else 1.35) * at(DROP, t)
+		local angle, u, far = (i + 0.5) / count * 2 * math.pi, t / long, reach * (filling.far + 0.25 * (i % 3))
+		local out = from + far * (1 - (1 - u) ^ 2)
+		local size = (if s.phone or i % 2 == 0 then 1.9 else 1.35) * at(DROP, t)
 		local drop = add(list, "Dab", "drop" .. i, "body", math.cos(angle) * out, 0, math.sin(angle) * out, size)
-		drop.y = STAR.y + RISES * t - filling.falls * t * t
+		drop.y = STAR.y + up + RISES * t - filling.falls * t * t
 		drop.sx, drop.sy, drop.sz = 0.65 * size, 1.2 * size, 0.65 * size
 		drop.color = filling.dye
 		-- Its thin end trails behind it
@@ -258,14 +265,16 @@ local function hit(list: { Piece }, t: number, s: State, filling: Filling)
 	end
 end
 
--- The colour the body a thrown Curse hits takes for a moment, and how much of it (0: none).
+-- The colour the body a thrown Curse hits takes for a moment, and how much of it (0: none). `away`: studs from your eyes.
 local TINT: Curve = { { 0, 1 }, { 0.033, 1 }, { 0.067, 0.46 }, { 0.1, 0 } }
-function CardMomentLook.tint(cardId: string, t: number, calm: boolean): (string, number)
+function CardMomentLook.tint(cardId: string, t: number, calm: boolean, away: number): (string, number)
 	local filling = FILLING[cardId]
 	if filling == nil or calm or t < 0 then
 		return INK, 0
 	end
-	return filling.body, filling.there * at(TINT, t)
+	local distant = away > DISTANT.from
+	return if distant then filling.distant else filling.body,
+		(if distant then DISTANT.there else filling.there) * at(TINT, t)
 end
 
 -- A wheel of gloves spins up round your hands, faster and faster, and claps shut.

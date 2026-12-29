@@ -450,12 +450,15 @@ local function drawMoments(now: number, camera: Camera, calm: boolean, phone: bo
 		local pieces = if moment.root.Parent then CardMomentLook.pieces(moment.cardId, t, state) else nil
 		if pieces == nil then
 			table.remove(moments, i)
-		elseif VfxBudget.decide((camera.CFrame.Position - moment.spot.Position).Magnitude, moment.own, 1) then
+			continue
+		end
+		local away = (camera.CFrame.Position - moment.spot.Position).Magnitude
+		if VfxBudget.decide(away, moment.own, 1) then
 			local faded = if moment.own then 0 else moment.root.LocalTransparencyModifier
 			for _, piece in pieces do
 				draw(`{moment.from}{moment.cardId}{piece.id}`, piece, moment.spot, moment.scale, camera, faded)
 			end
-			local hex, much = CardMomentLook.tint(moment.cardId, t, calm)
+			local hex, much = CardMomentLook.tint(moment.cardId, t, calm, away)
 			-- shortcut: one Highlight, so of two bodies hit in the same tenth of a second one takes the colour; only the
 			-- Leader is ever cursed, so that needs a change of Leader in between
 			if much > there and not moment.own and faded < 1 then

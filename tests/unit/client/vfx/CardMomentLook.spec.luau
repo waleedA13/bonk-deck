@@ -246,7 +246,7 @@ describe("CardMomentLook", function()
 
 	it("a thrown Curse colours the whole body it hits for a tenth of a second, for everybody but them", function()
 		for cardId in CardMomentLook.ON_TARGET do
-			local color, there = CardMomentLook.tint(cardId, 0, false)
+			local color, there = CardMomentLook.tint(cardId, 0, false, 10)
 			local tint = Color3.fromHex(color)
 			expect(math.min(tint.R, tint.G)).toBeGreaterThan(0.6) -- nothing like the white of a shot, nothing red
 			expect(tint.B).toBeLessThan(0.6)
@@ -254,18 +254,18 @@ describe("CardMomentLook", function()
 			expect(there).toBeLessThan(0.5) -- you still see who it is
 			local before = there
 			for frame = 1, 5 do
-				local _, now = CardMomentLook.tint(cardId, frame / 60, false)
+				local _, now = CardMomentLook.tint(cardId, frame / 60, false, 10)
 				expect(now).toBeLessThanOrEqual(before) -- one flash, no pulse
 				before = now
 			end
 			for _, t in { -0.01, 0.1, 1 } do
-				local _, gone = CardMomentLook.tint(cardId, t, false)
+				local _, gone = CardMomentLook.tint(cardId, t, false, 10)
 				expect(gone).toBe(0)
 			end
-			local _, still = CardMomentLook.tint(cardId, 0, true)
+			local _, still = CardMomentLook.tint(cardId, 0, true, 10)
 			expect(still).toBe(0)
 		end
-		local _, other = CardMomentLook.tint("BananaDrop", 0, false)
+		local _, other = CardMomentLook.tint("BananaDrop", 0, false, 10)
 		expect(other).toBe(0)
 	end)
 
@@ -291,6 +291,91 @@ describe("CardMomentLook", function()
 				end
 				expect(#shown(cardId, 0.05, { own = true, calm = true })).toBe(0)
 				expect(#shown(cardId, 0.24, { own = true })).toBe(0)
+			end
+		end
+	)
+
+	it("the one a thrown Curse hits: on a phone the drops keep off the thumb buttons and the weapons", function()
+		-- Pixels from the middle of the picture, a picture `h` high; buttons as { x, y, radius }, from TouchLayout with the top
+		-- bar's 58 px over it. The weapon slots' right end and top as measured on the A06 emulator, which has a notch
+		local screens = {
+			{
+				aspect = 705 / 338,
+				h = 359,
+				jump = { 226.5, 108.5, 24 },
+				dodge = { 248.7, 54.8, 24 },
+				slots = { 92.3, 82 },
+			},
+			{ aspect = 568 / 320, h = 320, jump = { 159, 111, 24 }, dodge = { 181.3, 57.3, 24 } },
+			{ aspect = 844 / 390, h = 390, jump = { 292, 146, 24 }, dodge = { 314.4, 92, 24 } },
+		}
+		for cardId in CardMomentLook.ON_TARGET do
+			for _, screen in screens do
+				for frame = 0, 14 do
+					for _, drop in shown(cardId, frame / 60, { own = true, phone = true, aspect = screen.aspect }) do
+						local middle = Vector2.new((drop.x - 0.5) * screen.aspect, drop.y - 0.5) * screen.h
+						local turn = math.rad(drop.roll)
+						local long = Vector2.new(-math.sin(turn), -math.cos(turn)) * 0.14 * drop.sy * screen.h
+						local across = Vector2.new(math.cos(turn), -math.sin(turn)) * 0.109 * drop.sx * screen.h
+						for _, tip in { middle + long, middle - long, middle + across, middle - across } do
+							for _, button in { screen.jump, screen.dodge } do
+								expect((tip - Vector2.new(button[1], button[2])).Magnitude).toBeGreaterThan(
+									button[3] + 6
+								)
+							end
+							if screen.slots then
+								expect(tip.X > screen.slots[1] + 6 or tip.Y < screen.slots[2] - 6).toBe(true)
+							end
+						end
+					end
+				end
+			end
+		end
+	end)
+
+	it(
+		"a thrown Curse on somebody 5 studs away: on a phone its drops show beside the ammo box and the weapons",
+		function()
+			-- Both on the A06, in shares of the picture's height from its middle: { left, right, top, bottom }
+			local boxes = { { -0.088, 0.205, 0.107, 0.241 }, { -0.196, 0.257, 0.228, 0.42 } }
+			for cardId in CardMomentLook.ON_TARGET do
+				for frame = 3, 9 do
+					local seen = 0
+					for _, drop in named(shown(cardId, frame / 60, { phone = true }), "Dab") do
+						local far = 1.4 * (5 + drop.z) -- they face you, eyes 4.5 studs up
+						local x, y, hidden = drop.x / far, (4.5 - drop.y) / far, false
+						for _, box in boxes do
+							hidden = hidden or (x > box[1] and x < box[2] and y > box[3] and y < box[4])
+						end
+						seen += if hidden then 0 else 1
+						expect(drop.y).toBeLessThan(3.2) -- lower than their face
+					end
+					expect(seen).toBeGreaterThanOrEqual(2)
+				end
+			end
+		end
+	)
+
+	it(
+		"a thrown Curse from far off: the body takes a stronger colour, as the butter and the sauce are too small",
+		function()
+			for cardId in CardMomentLook.ON_TARGET do
+				local near, there = CardMomentLook.tint(cardId, 0, false, 15)
+				local far, more = CardMomentLook.tint(cardId, 0, false, 35)
+				local close, distant = Color3.fromHex(near), Color3.fromHex(far)
+				expect(distant.B).toBeLessThan(close.B - 0.1) -- purer, so it is not the pale flash of a shot
+				if cardId == "SauceTrail" then
+					expect(distant.G).toBeGreaterThan(distant.R + 0.3)
+				else
+					expect(distant.R).toBeGreaterThan(distant.G + 0.1)
+					expect(distant.G).toBeGreaterThan(0.7) -- butter, not orange
+				end
+				expect(more).toBeGreaterThan(there + 0.1)
+				expect(more).toBeLessThan(0.65)
+				for _, never in { { t = 0.1, calm = false }, { t = 0, calm = true } } do
+					local _, left = CardMomentLook.tint(cardId, never.t, never.calm, 35)
+					expect(left).toBe(0)
+				end
 			end
 		end
 	)
