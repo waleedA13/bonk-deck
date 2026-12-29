@@ -117,6 +117,15 @@ describe("CardBar.deal (#109)", function()
 		holder:Destroy()
 	end)
 
+	it("still brings the raised card home when you press it on the way: a line shows and it shakes", function()
+		local holder, bar, _, raised = dealt(false)
+		CardBar.say(bar, "Wait for the round")
+		task.wait(CardBarModel.DEAL_SECONDS + 0.15) -- real tweens, which fake timers don't move
+		expect((heights(bar))).toBe(raised)
+		CardBar.destroy(bar)
+		holder:Destroy()
+	end)
+
 	it("ends as you play a card, whose place the others take", function()
 		local holder, bar, hand = dealt(false)
 		CardBarModel.use(hand)
