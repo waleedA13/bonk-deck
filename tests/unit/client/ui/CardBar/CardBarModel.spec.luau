@@ -3,6 +3,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
+local TextService = game:GetService("TextService")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local Cards = require(ReplicatedStorage.Shared.Cards)
@@ -580,6 +581,60 @@ describe("CardBarModel.layout", function()
 			expect(lifted.position.Y + lifted.size.Y).toBeLessThanOrEqual(ring)
 		end
 	end)
+end)
+
+-- Whether every word of `text` is drawn whole in `box` at the smallest text size.
+local function fits(text: string, box: Vector2): boolean
+	local font, small = Enum.Font.FredokaOne, DraftModel.SMALL_TEXT
+	for word in string.gmatch(text, "%S+") do
+		if TextService:GetTextSize(word, small, font, Vector2.new(1e4, 1e4)).X > box.X then
+			return false
+		end
+	end
+	return TextService:GetTextSize(text, small, font, Vector2.new(box.X, 1e4)).Y <= box.Y
+end
+
+-- Lucas plays in Portuguese: words run about a third longer.
+local function translated(text: string): string
+	return (string.gsub(text, "%a+", function(word)
+		return word .. string.rep("e", math.round(#word / 3))
+	end))
+end
+
+describe("the raised card's text (#109)", function()
+	-- What is cut off the raised card, by card id: its name, or its effect with hands on.
+	local function cutOff(count: number, screen: Vector2, change: (string) -> string): { string }
+		local cut = {}
+		local _, _, lifted = CardBarModel.layout(count, 1, screen)
+		for _, card in Cards.all() do
+			local info = DraftModel.cardInfo(card.id, {})
+			local effect = string.gsub(DraftModel.cardText(info), "the Leader", "the target")
+			local face = CardBarModel.face(info.name, effect, lifted.size, screen)
+			if not fits(change(info.name), face.name * lifted.size) then
+				table.insert(cut, `{card.id} name`)
+			end
+			if not fits(change(effect), face.effect * lifted.size) then
+				table.insert(cut, `{card.id} effect`)
+			end
+		end
+		return cut
+	end
+
+	for _, screen in SCREENS do
+		it(`shows every card's whole name and effect at {screen.X} x {screen.Y}`, function()
+			for _, count in { 1, 6, CardBarModel.MAX_SHOWN + 1 } do
+				expect(cutOff(count, screen, function(text)
+					return text
+				end)).toEqual({})
+			end
+		end)
+
+		it(`still does when translated, at {screen.X} x {screen.Y}`, function()
+			for _, count in { 1, 6, CardBarModel.MAX_SHOWN + 1 } do
+				expect(cutOff(count, screen, translated)).toEqual({})
+			end
+		end)
+	end
 end)
 
 describe("CardBarModel.layout, a readied Curse", function()

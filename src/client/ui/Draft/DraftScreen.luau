@@ -208,7 +208,10 @@ end
 
 -- Put a full card's parts where DraftModel.face wants them for a card of `size` px.
 function DraftScreen.arrange(card: Frame, name: string, size: Vector2, fit: DraftModel.Fit?)
-	local face = DraftModel.face(name, size, fit)
+	DraftScreen.setFace(card, DraftModel.face(name, size, fit), size)
+end
+
+function DraftScreen.setFace(card: Frame, face: DraftModel.Face, size: Vector2)
 	local aspect = size.X / size.Y
 	local function find(child: string): any
 		return card:FindFirstChild(child)

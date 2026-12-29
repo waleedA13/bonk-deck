@@ -276,6 +276,11 @@ function CardBarModel.layout(
 	return size, places, lifted
 end
 
+-- Where the raised card's parts sit, `size` being Lifted's.
+function CardBarModel.face(name: string, _effect: string, size: Vector2, _screen: Vector2): DraftModel.Face
+	return DraftModel.face(name, size)
+end
+
 -- px, the line that says why a card can't be played: two lines of the smallest text, for a longer language
 CardBarModel.REASON = Vector2.new(224, 34)
 CardBarModel.REASON_GAP = 6 -- px between it and the raised card, a readied one too

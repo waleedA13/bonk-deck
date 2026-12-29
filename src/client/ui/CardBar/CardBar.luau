@@ -394,6 +394,12 @@ function CardBar.render(bar: Bar, hand: CardBarModel.Hand, edge: boolean?)
 			end
 		end
 	end
+	local raised = bar.lifted:FindFirstChild("Card")
+	if raised and raised:IsA("Frame") then -- again on every redraw: the window may have changed size
+		local info = DraftModel.cardInfo(id, {})
+		local face = CardBarModel.face(info.name, DraftModel.cardText(info), lifted.size, bar.gui.AbsoluteSize)
+		DraftScreen.setFace(raised, face, lifted.size)
+	end
 	fly(bar, hand)
 end
 
