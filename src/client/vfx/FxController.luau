@@ -132,6 +132,9 @@ function FxController.onHitLanded(payload: Types.HitLandedPayload)
 		if sting then
 			Sfx.play(sting, plan.volume)
 		end
+		if plan.hurt then -- also when your shield takes it: the view shakes then too
+			Sfx.play(HitFeel.HURT_SOUND)
+		end
 	end
 	CardActiveFx.onHit(cards, payload)
 end

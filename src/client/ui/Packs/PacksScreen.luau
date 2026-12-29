@@ -59,7 +59,7 @@ local ROWS = { top = 222, bottom = 590 } -- however many tiers can drop share th
 local VEND = { x = 1300, y = 962, w = 700, h = 246 }
 
 -- The summary in stage px. Its buttons stand on one line, either side of the middle, and a sticker's top edge lies on
--- its card. PacksScreen.layout makes them bigger on a phone.
+-- its card. PacksScreen.layout makes them bigger on a phone. Without AGAIN, DONE stands in the middle of their place.
 local DONE = { x = 890, y = 1067, w = 400, h = 126 } -- its right end
 local AGAIN = { x = 960, y = 1067, w = 500, h = 130 } -- its left end
 local TAG = { top = 835, w = 330, h = 100, words = 0.5 } -- `words` is the share of its height its line gets
@@ -194,6 +194,8 @@ export type Screen = {
 	shift: { Vector2 }, -- how far the summary's cards move from the timeline's places, so everything fits around them
 	vote: Plate, -- the map vote's seconds, while a vote runs behind this screen
 	done: Plate,
+	beside: UDim2, -- where DONE stands with AGAIN
+	alone: UDim2, -- and without
 	again: Plate,
 	from: GuiButton?, -- what opened it: a gamepad goes back there
 	rename: () -> (),
@@ -742,6 +744,8 @@ function PacksScreen.new(
 		shift = {},
 		vote = vote,
 		done = done,
+		beside = done.button.Position,
+		alone = done.button.Position,
 		again = again,
 		from = nil,
 		packs = nil,
@@ -806,7 +810,12 @@ local function layoutPhone(screen: Screen, size: Vector2, scale: number)
 	done.Size = UDim2.fromOffset(math.ceil(column / scale), math.ceil(PHONE.done / scale))
 	again.Size = UDim2.fromOffset(math.ceil(column / scale), math.ceil(PHONE.again / scale))
 	again.Position = UDim2.fromOffset(low.X - column / scale, low.Y)
-	done.Position = UDim2.fromOffset(low.X, low.Y - (PHONE.again + PHONE.edge + 1) / scale)
+	local up = (PHONE.again + PHONE.edge + 1) / scale
+	screen.beside, screen.alone = UDim2.fromOffset(low.X, low.Y - up), UDim2.fromOffset(low.X, low.Y - up / 2)
+end
+
+local function placeDone(screen: Screen)
+	screen.done.button.Position = if screen.again.button.Visible then screen.beside else screen.alone
 end
 
 -- `size` is the safe area's, `top` the height of Roblox's bar over it.
@@ -828,7 +837,8 @@ function PacksScreen.layout(screen: Screen, size: Vector2, top: number)
 		local tags = math.max(1, (UiStyle.MinText + 1) / (TAG.words * TAG.h * scale))
 		local grown = AGAIN.h * (buttons - 1) + TAG.h * (tags - 1)
 		local air = if buttons > 1 then 0 else math.max(0, AIR - grown) -- in a tiny window the last card would reach X
-		screen.done.button.Position = UDim2.fromOffset(DONE.x, DONE.y - air)
+		screen.beside = UDim2.fromOffset(DONE.x, DONE.y - air)
+		screen.alone = UDim2.fromOffset(CENTER.X + DONE.w * buttons / 2, DONE.y - air)
 		screen.again.button.Position = UDim2.fromOffset(AGAIN.x, AGAIN.y - air)
 		-- rounded up: Roblox cuts an offset to a whole number, which would leave them just short
 		screen.done.button.Size = UDim2.fromOffset(DONE.w * buttons, math.ceil(DONE.h * buttons))
@@ -846,6 +856,7 @@ function PacksScreen.layout(screen: Screen, size: Vector2, top: number)
 		if screen.phone then
 			layoutPhone(screen, size, scale)
 		end
+		placeDone(screen)
 		local corners = { [screen.closeButton] = 1, [screen.vote.button] = -1 }
 		for button, side in corners do
 			button.Size = UDim2.fromOffset(CLOSE.w * buttons, math.ceil(CLOSE.h * buttons))
@@ -1286,6 +1297,7 @@ local function draw(screen: Screen, elapsed: number)
 	local held = phase == "Summary" and screen.phase == "Open"
 	screen.done.button.Visible = held
 	screen.again.button.Visible = held and (screen.packs or 0) > 0 and not screen.late
+	placeDone(screen)
 	screen.skipButton.Visible = screen.phase == "Open" and not held
 	local machine = if screen.phase == "Idle" then not screen.late else phase ~= "Summary" or screen.phase == "Closing"
 	local offered = machine and poses.Odds ~= nil

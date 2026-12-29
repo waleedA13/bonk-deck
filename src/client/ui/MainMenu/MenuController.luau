@@ -14,6 +14,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
+local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local UiKit = require(script.Parent.Parent.UiKit)
@@ -444,7 +445,7 @@ function MenuController.start()
 				MenuController.cue(cue)
 			end
 		end,
-	})
+	}, not Config.Hands.Enabled) -- the draft doesn't use the deck: DECK opens by itself with hands
 	menu = m
 	DeckBuilderController.start(m.deckBody, m.parts)
 	m.deckFirst = DeckBuilderController.firstButton

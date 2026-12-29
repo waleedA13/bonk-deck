@@ -186,6 +186,11 @@ describe("HitFeel.plan", function()
 		local others = HitFeel.plan(hit(THEM, 3, "ChickenBlaster"), ME, HitFeel.newBudget(), 0, false)
 		expect(mine.volume > others.volume).toBe(true)
 	end)
+
+	it("turns the gun's hit sound down when you are the one it hits, under the thump of being bonked (#181)", function()
+		local taken = HitFeel.plan(hit(THEM, ME, "ChickenBlaster"), ME, HitFeel.newBudget(), 0, false)
+		expect(taken.volume).toBe(HitFeel.OTHER_VOLUME)
+	end)
 end)
 
 -- #115: a headshot (`headshot = true` from the server, #114) gets its own X colour, sparks, number and sound.

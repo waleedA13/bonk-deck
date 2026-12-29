@@ -223,6 +223,15 @@ function LunchScene.new(gui: ScreenGui): Scene
 	end
 	local sunburst = picture("Sunburst", "Sunburst")
 	put(sunburst, STAGE, 0, -1.096, 12.002, 12.002)
+	-- Its corners turn further than the wall's pictures reach: on a screen that shows more, these cover them.
+	local function cover(name: string, color: Color3, y: number)
+		local strip = frame(name, stage)
+		strip.BackgroundColor3 = color
+		strip.BackgroundTransparency = 0
+		put(strip, STAGE, 0, y, 26, 3)
+	end
+	cover("WallTop", WALL, -8.35)
+	cover("CounterEnd", COUNTER, 7.1)
 	local tileW, tileH = 26 / 3, 745 / (3072 / 26)
 	for i = 0, 5 do
 		-- a hair bigger than its share, so no gap shows between two pictures
@@ -420,8 +429,20 @@ function LunchScene.placeTrays(scene: Scene, rects: { [string]: MenuModel.Units 
 	end
 end
 
--- One lunch tray button. `parent` is a frame fitted to the stage.
-function LunchScene.tray(scene: Scene, parent: Instance, name: string, text: string): Button
+-- A grey tray over `body`'s own. A picture's colour can only be darkened, so the grey is the tray's white halo, painted:
+-- the rim, and the well inside it. Only the handle still shows from the tray under it.
+local function greyOut(name: string, body: Frame, space: Vector2)
+	local Colors = UiStyle.Colors
+	for i, color in { Colors.Disabled:Lerp(Colors.DisabledText, 0.65), Colors.Disabled } do
+		local grey = sprite(`halo{name}`, body, space)
+		grey.image.Name = "Grey"
+		grey.image.ImageColor3 = color
+		draw(grey, 0, -0.07, if i == 1 then 0.93 else 0.76)
+	end
+end
+
+-- One lunch tray button. `parent` is a frame fitted to the stage. A `soon` tray is grey, with a padlock and no show.
+function LunchScene.tray(scene: Scene, parent: Instance, name: string, text: string, soon: boolean?): Button
 	local rect = MenuModel.TRAYS[name]
 	local art = SPRITES[`tray{name}`]
 	local space = Vector2.new(art[6], art[7])
@@ -431,7 +452,9 @@ function LunchScene.tray(scene: Scene, parent: Instance, name: string, text: str
 		table.insert(entry.extras, sprite(sprite_, body, space))
 	end
 	-- Behind the tray, in drawing order: what pops out of it.
-	if name == "Deck" then
+	if soon then
+		entry.label.TextColor3 = UiStyle.Colors.DisabledText
+	elseif name == "Deck" then
 		for _ = 1, 5 do
 			extra("card")
 		end
@@ -450,11 +473,16 @@ function LunchScene.tray(scene: Scene, parent: Instance, name: string, text: str
 	draw(shadow, 0.05, 0.14, 1)
 	local halo = sprite(`halo{name}`, body, space)
 	entry.halo = halo
-	draw(sprite(`tray{name}`, body, space), 0, 0, 1)
+	local tray = sprite(`tray{name}`, body, space)
+	draw(tray, 0, 0, 1)
+	if soon then
+		tray.image.ImageColor3 = Color3.fromRGB(100, 235, 150) -- takes the pink out of the handle
+		greyOut(name, body, space)
+	end
 	table.insert(scene.images, 1, shadow.image) -- the buttons load before the set
 	table.insert(scene.images, halo.image)
 	local face = TRAY_FACE[name]
-	local icon = MenuIcons.add(body, face.icon)
+	local icon = MenuIcons.add(body, if soon then "Locked" else face.icon)
 	icon.AnchorPoint = Vector2.new(0.5, 0.5)
 	icon.SizeConstraint = Enum.SizeConstraint.RelativeXY -- stage units are square already
 	if name == "Play" then -- the green arrow gets lost on the green tray, so it lies on a white plate
