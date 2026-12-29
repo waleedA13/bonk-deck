@@ -12,10 +12,12 @@
 --   CurseState  -> CurseFx (Sauce Trail splats, Butter Fingers icons) and the "Leader cursed" callout
 --   LauncherFired -> LauncherFx (#157: wind-up, landing ring, jelly arc, splat and their four sounds)
 --   TrampolineBounced, SprinklerBurst, GnomeFired -> BackyardFx (#102: each piece's warning, effect and sounds)
+--   ToasterFired, FridgeBlast -> KitchenFx (#102: the same for the Kitchen's pieces, with whose feet are frozen)
 --   CardPicked  -> CardFx (#138): the card is played, in your hand or over the other player's, once that player has
 --                  respawned after the draft; and CardActiveFx, a held card at work (also fed by hits and shots)
---   shotFired(FirePayload) -> Viewmodel.shot + CombatFx.playShot: #4's client calls this next to
---                             Remotes.Fire:FireServer, so your gun kicks and puffs at once
+--   shotFired(FirePayload, weapon) -> Viewmodel.shot + CombatFx.playShot (PistolFx.muzzle for the pistol) + the gun's
+--                             sound: #4's client calls this next to Remotes.Fire:FireServer, so your gun kicks, puffs
+--                             and is heard at once
 -- Every sound has a visual twin (marker, burst, icon, pop-up), so the game reads with sound off.
 
 local GuiService = game:GetService("GuiService")
@@ -33,10 +35,12 @@ local BackyardFx = require(script.Parent.BackyardFx)
 local CombatFx = require(script.Parent.CombatFx)
 local CurseFx = require(script.Parent.CurseFx)
 local HitFeedback = require(script.Parent.HitFeedback)
+local HitFeel = require(script.Parent.HitFeel)
 local HitPitch = require(script.Parent.HitPitch)
 local HitSheet = require(script.Parent.HitSheet)
 local HitSide = require(script.Parent.HitSide)
 local HurtFlash = require(script.Parent.HurtFlash)
+local KitchenFx = require(script.Parent.KitchenFx)
 local LauncherFx = require(script.Parent.LauncherFx)
 local MelonHead = require(script.Parent.MelonHead)
 local PistolFx = require(script.Parent.PistolFx)
@@ -144,18 +148,24 @@ function FxController.onCurseState(payload: Types.CurseStatePayload)
 end
 
 -- The local player fired (#4 calls this with the same payload it sends to the server). The held weapon (#82) kicks,
--- and the puff comes out of its muzzle.
-function FxController.shotFired(payload: Types.FirePayload)
+-- the puff (the pistol's own small pop, #178) comes out of its muzzle, and its shot is heard (#181).
+function FxController.shotFired(payload: Types.FirePayload, weaponId: string?)
 	local boosted = Viewmodel.boostedNow(Players.LocalPlayer)
 	local muzzle = Viewmodel.shot(boosted)
-	local weapon = Players.LocalPlayer:GetAttribute("Weapon")
-	if weapon == nil or PistolFx.isPistol(weapon) then -- the pistol until the server says (#177)
+	local weapon = HitFeel.shotWeapon(weaponId, Players.LocalPlayer)
+	if PistolFx.isPistol(weapon) then
 		PistolFx.muzzle(Viewmodel.muzzle())
-		Sfx.play("PistolFire")
 	else
 		CombatFx.playShot(payload, true, cameraPosition(), muzzle, boosted, fieldOfView())
 	end
-	CardActiveFx.onShot(Players.LocalPlayer.UserId)
+	local sound = HitFeel.FIRE_SOUND[weapon]
+	if sound then
+		Sfx.play(sound)
+	end
+	local me = Players.LocalPlayer
+	if me then -- always there in the game, not in the specs
+		CardActiveFx.onShot(me.UserId)
+	end
 	local onShot = FxController.onShot
 	if onShot then
 		onShot(payload)
@@ -379,6 +389,7 @@ function FxController.start()
 	Callouts.start()
 	LauncherFx.start()
 	BackyardFx.start()
+	KitchenFx.start()
 	Sfx.preload()
 	MelonHead.start()
 	task.spawn(prepare)
@@ -395,6 +406,7 @@ function FxController.stop()
 		stopWarm = nil
 	end
 	BackyardFx.stop()
+	KitchenFx.stop()
 	CombatFx.reset()
 	PistolFx.reset()
 	HitFeedback.stop()
