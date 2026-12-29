@@ -16,7 +16,8 @@ type Curve = CardPieces.Curve
 
 local CardWearLook = {}
 
--- As in CardPieces, but `at` is "gun", the name of a body part, "Chest" (between waist, neck and shoulders),
+-- As in CardPieces, but `at` is "gun", the name of a body part, "Chest" (between waist, neck and shoulders), "Torso" (the
+-- same, but its front and back are the skin's own chest and back, or the cape on it),
 -- "LeftShoulder" / "RightShoulder" (that joint, turning with its arm) or "LeftForearm" / "RightForearm" (that lower arm,
 -- +Y to the wrist; on your own arms its +Z always faces you, so the bubbles are never on the far side).
 --   ax, ay, az  the spot on the part that x, y and z (studs) count from: -1 to 1, so 0, 0, 1 is the middle of its back
@@ -430,9 +431,9 @@ local function butterFingers(list: { Piece }, s: State)
 	end
 end
 
--- Sauce Trail, a Curse: splats on the front, the back and a shoulder of whoever it is on, dripping; CurseFx draws the
+-- Sauce Trail, a Curse: splats on the front and the back of whoever it is on, dripping; CurseFx draws the
 -- puddles they leave. On your own arms one each, on the side that faces you.
-local CHEST_OUT, VEST_OUT, PADDING = 1.05, 1.24, 1.75 -- half chests, and times that with Thicc Skin under it
+local TORSO_OUT, CHEST_OUT, VEST_OUT, PADDING = 1.03, 1.05, 1.24, 1.75 -- half chests, and times that with Thicc Skin under it
 -- Splats land wide and settle, then the sauce runs down out of them
 local WIDE: Curve = { { 0, 0.4 }, { 0.04, 1.08 }, { 0.09, 0.96 }, { 0.15, 1 } }
 local TALL: Curve = { { 0, 0.4 }, { 0.04, 0.86 }, { 0.09, 1.06 }, { 0.15, 1 } }
@@ -451,25 +452,25 @@ local function sauceTrail(list: { Piece }, s: State)
 		end
 		return
 	end
-	local out = (if s.wrapped then VEST_OUT else CHEST_OUT) * (if s.padded then PADDING else 1)
+	local bare = not (s.wrapped or s.padded)
+	local place = if bare then "Torso" else "Chest" -- the armor sits on that
+	local out = if bare
+		then TORSO_OUT
+		else (if s.wrapped then VEST_OUT else CHEST_OUT) * (if s.padded then PADDING else 1)
 	for side = -1, 1, 2 do
-		local splat = put(list, "Splat", "splat" .. side, "Chest", 0.6)
+		local splat = put(list, "Splat", "splat" .. side, place, 0.6)
 		splat.pitch = 90 * side
 		splat.ax, splat.ay, splat.az = 0.12 * side, 0.12, out * side
 		splat.sx, splat.sz = 0.6 * across, 0.5 * down
 		for i = 1, if s.phone then 1 else 2 do
 			-- A drop's thin end is on top: stretched, it is a run with a bead at its foot
-			local run = put(list, "Dab", `run{side}{i}`, "Chest", if i == 1 then 1.35 else 0.95)
+			local run = put(list, "Dab", `run{side}{i}`, place, if i == 1 then 1.35 else 0.95)
 			run.color = CardPieces.SAUCE
 			run.ax, run.ay, run.az = (if i == 1 then -0.12 else 0.45) * side, 0, out * side
 			run.sy = (if i == 1 then 2.7 else 2) * long
 			run.sz = 0.6
 			run.y = -0.16 - 0.14 * run.sy -- it grows down out of the splat
 		end
-	end
-	if not s.phone then
-		local splat = put(list, "Splat", "shoulder", "RightShoulder", 0.42)
-		splat.y, splat.sx, splat.sz, splat.roll = 0.3, 0.42 * across, 0.42 * down, -20
 	end
 end
 

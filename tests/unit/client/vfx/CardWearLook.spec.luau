@@ -669,7 +669,9 @@ describe("CardWearLook", function()
 		local function deep(more: { [string]: any }?): number
 			local front, back = 0, 0
 			for _, piece in CardWearLook.pieces("SauceTrail", state(more)) do
-				if piece.name == "Splat" and piece.at == "Chest" then
+				-- never on a shoulder, where it cuts through a hood; "Torso" is their own chest and back, cape and all
+				expect(piece.at).toBe(if more then "Chest" else "Torso")
+				if piece.name == "Splat" then
 					front, back = math.min(front, piece.az), math.max(back, piece.az)
 				end
 			end

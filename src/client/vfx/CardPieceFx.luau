@@ -183,6 +183,7 @@ end
 -- Roblox's own body, which every bot wears (BotBody): its arms are square, so what fits round a skin's arm must be this
 -- much wider there or the corners come through (the sleeve also with all its air out, 0.92). Only its hands have a grip attachment (ViewmodelArms).
 local SQUARE_ARM, SQUARE_SHOULDER = 1.33, 1.27
+local CAPE = 0.72 -- of the way out to a cape's hem: where it hangs behind the middle of the back
 local HAND = 0.5 -- half a skin's hand from corner to corner: what holds it is sized from there, on your own small arms too
 local function square(arm: BasePart, side: string): boolean
 	local hand = arm.Parent and arm.Parent:FindFirstChild(side .. "Hand")
@@ -219,7 +220,7 @@ end
 local function bodyPlace(character: Model, name: string, eye: Vector3?): (CFrame?, Vector3, number?)
 	local side, lower = string.match(name, "^(%a+)Shoulder$"), string.match(name, "^(%a+)Forearm$")
 	local part = character:FindFirstChild(
-		if name == "Chest"
+		if name == "Chest" or name == "Torso"
 			then "UpperTorso"
 			elseif side then side .. "UpperArm"
 			elseif lower then lower .. "LowerArm"
@@ -237,7 +238,7 @@ local function bodyPlace(character: Model, name: string, eye: Vector3?): (CFrame
 		return part.CFrame * CFrame.new(math.clamp(joint.X, -0.3, 0.3), joint.Y, joint.Z),
 			Vector3.zero,
 			if square(part, side) then SQUARE_SHOULDER else 1
-	elseif name == "Chest" then
+	elseif name == "Chest" or name == "Torso" then
 		local waist, neck = attachment(part, "WaistRigAttachment"), attachment(part, "NeckRigAttachment")
 		local shoulder = attachment(part, "RightShoulderRigAttachment")
 		if waist and neck and shoulder then
@@ -246,6 +247,14 @@ local function bodyPlace(character: Model, name: string, eye: Vector3?): (CFrame
 				1.15 * (neck.Y - waist.Y) / 2,
 				math.clamp(part.Size.Z / 2, 0.45, 0.95)
 			)
+			if name == "Torso" then
+				-- The joints are in the middle of the body, and a cape hangs out from its back to the part's
+				local deep = part.Size.Z / 2
+				local back = 2 * waist.Z + deep
+				back += CAPE * (deep - back)
+				local middle = (waist + neck) / 2 * Vector3.new(1, 1, 0) + Vector3.zAxis * (back - deep) / 2
+				return part.CFrame * CFrame.new(middle), Vector3.new(half.X, half.Y, (back + deep) / 2)
+			end
 			return part.CFrame * CFrame.new((waist + neck) / 2), half
 		end
 	end

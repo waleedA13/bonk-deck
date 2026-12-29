@@ -406,6 +406,58 @@ describe("CardPieceFx", function()
 		expect(#shown().WrapSpent).toBe(6) -- three in front, three on the back
 	end)
 
+	it("puts the sauce on a skin's own chest and back, and on its cape when it has one", function()
+		models({ "Splat", "Dab" })
+		local model = body(Vector3.zero)
+		local torso = Instance.new("Part")
+		torso.Name = "UpperTorso"
+		torso.Anchored = true
+		for _, name in { "Waist", "Neck", "RightShoulder" } do
+			local joint = Instance.new("Attachment")
+			joint.Name = name .. "RigAttachment"
+			joint.Parent = torso
+		end
+		torso.Parent = model
+		-- The skins' own numbers: a cape makes the part deeper to the back, so its joints are no longer in its middle
+		for _, skin in
+			{
+				{
+					size = Vector3.new(1.56, 2.27, 1.36),
+					joint = -0.32,
+					waist = -0.04,
+					neck = 1.04,
+					front = -0.7,
+					back = 0.51,
+				},
+				{
+					size = Vector3.new(1.24, 1.24, 0.94),
+					joint = 0.01,
+					waist = -0.55,
+					neck = 0.52,
+					front = -0.48,
+					back = 0.49,
+				},
+			}
+		do
+			torso.Size = skin.size
+			torso.CFrame = CFrame.new(0, 3, 0);
+			(torso:FindFirstChild("WaistRigAttachment") :: Attachment).Position = Vector3.new(0, skin.waist, skin.joint);
+			(torso:FindFirstChild("NeckRigAttachment") :: Attachment).Position = Vector3.new(0, skin.neck, skin.joint);
+			(torso:FindFirstChild("RightShoulderRigAttachment") :: Attachment).Position =
+				Vector3.new(0.5, skin.neck - 0.2, skin.joint)
+			CardPieceFx.stop()
+			CardPieceFx.wear(BOT, "SauceTrail", false, 0)
+			CardPieceFx.step(os.clock() + 2)
+			local front, back = math.huge, -math.huge
+			for _, splat in shown().Splat do
+				front, back = math.min(front, splat.Position.Z), math.max(back, splat.Position.Z)
+				expect(splat.Position.Y - 3).toBeGreaterThan((skin.waist + skin.neck) / 2 - 0.1)
+			end
+			expect(math.abs(front - skin.front)).toBeLessThan(0.05)
+			expect(math.abs(back - skin.back)).toBeLessThan(0.05)
+		end
+	end)
+
 	it("keeps the vest's bubbles as wide as the chest asks, however deep the skin is", function()
 		models({ "WrapSleeve", "BubbleVest", "WrapStud" })
 		local model = body(Vector3.zero)
