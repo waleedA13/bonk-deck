@@ -42,7 +42,7 @@ HudModel.Sizes = table.freeze({
 	FanCard = Vector2.new(46, 64),
 	Pop = Vector2.new(150, 210),
 	Margin = 8,
-	PopSide = 0.025, -- of the screen's width, from the crosshair to the card pop's left edge: past the crosshair box (0.08)
+	PopSide = 0.09, -- of the screen's width, from the crosshair to the card pop's left edge: past the crosshair box (0.08)
 })
 
 HudModel.PHONE_HEIGHT = 480 -- px; a shorter safe area is a phone (DraftModel.HAND_MIN_HEIGHT, which requires this file)

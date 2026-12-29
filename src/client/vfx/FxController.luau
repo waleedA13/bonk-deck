@@ -165,12 +165,16 @@ end
 -- Cards last one match, and so does all they left on a body. The server's own Curses run on until the Intermission.
 function FxController.matchOver()
 	onMe = {}
+	CurseFx.stop()
 	CardFx.stop()
 	CardFxModel.clear(cards)
 	CardActiveFx.refresh(cards)
 end
 
 function FxController.onCurseState(payload: Types.CurseStatePayload)
+	if roundPhase() == "MatchEnd" then -- a reload in the awards still spends a use; the server ends the Curse after them
+		return
+	end
 	local added = CurseFx.onCurseState(payload)
 	if #added > 0 then
 		Callouts.call("LeaderCursed")

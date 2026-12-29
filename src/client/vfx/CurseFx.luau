@@ -134,7 +134,7 @@ end
 
 local function knockedOut(body: Model?): boolean
 	local humanoid = body and body:FindFirstChildOfClass("Humanoid")
-	return humanoid ~= nil and humanoid.Health < 0
+	return humanoid ~= nil and humanoid.Health <= 0
 end
 
 -- The root of the body `cardId`'s Curse is on, if a card thrown from `from` can reach it: in range, and nothing solid but
