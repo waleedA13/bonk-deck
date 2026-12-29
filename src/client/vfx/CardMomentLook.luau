@@ -175,7 +175,7 @@ local DROP: Curve = { { 0, 0.55 }, { 0.05, 1 }, { 0.12, 0.95 }, { 0.22, 0.85 }, 
 local RISES = 3.4 -- studs/s
 local SPLASH: Curve = { { 0, 0.75 }, { 0.033, 1.2 }, { 0.1, 1 }, { 0.18, 0.6 }, { 0.24, 0.05 } }
 -- Where your own drops go: degrees round from the screen's right, how far in screen heights, and their size
-local OFF_HAND = {
+local OFF_HAND: { { number } } = {
 	{ 38, 0.21, 0.3 },
 	{ 78, 0.18, 0.24 },
 	{ 8, 0.2, 0.24 },
@@ -183,7 +183,8 @@ local OFF_HAND = {
 	{ 58, 0.24, 0.15 },
 	{ 22, 0.26, 0.15 },
 }
-local OFF_HAND_PHONE = { { 66, 0.16, 0.25 }, { 84, 0.21, 0.3 }, { 103, 0.18, 0.25 }, { 121, 0.13, 0.2 } } -- JUMP is on their right
+local OFF_HAND_PHONE: { { number } } =
+	{ { 66, 0.16, 0.25 }, { 84, 0.21, 0.3 }, { 103, 0.18, 0.25 }, { 121, 0.13, 0.2 } } -- JUMP is on their right
 local DISTANT = { from = 25, there = 0.62 } -- studs from your eyes: only the body's own colour reads there
 type Filling = {
 	tint: string, -- this and `middle` are darker than they show: the star glows, and the bloom makes bright ones a white ball
@@ -227,7 +228,8 @@ local function hit(list: { Piece }, t: number, s: State, filling: Filling)
 		if t >= 0.24 then
 			return
 		end
-		for i, way in if s.phone then OFF_HAND_PHONE else OFF_HAND do
+		local ways = if s.phone then OFF_HAND_PHONE else OFF_HAND
+		for i, way in ways do
 			local angle, part = math.rad(way[1]), 1 - (1 - t / 0.24) ^ 2.4
 			local size = way[3] * at(SPLASH, t)
 			local out = 0.03 + way[2] * part
