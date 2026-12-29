@@ -388,22 +388,6 @@ function CurseFx.selfParent(playerGui: Instance?): Instance
 	return anchor
 end
 
--- The sign over a cursed player's head. Only the Leader is cursed by a draft, and their crown and cards stand there too
--- (CardIcons, 95 px round the same point): this goes right of the crown and above the cards.
-function CurseFx.headSign(head: BasePart): BillboardGui
-	local made = Instance.new("BillboardGui")
-	made.Name = CurseFx.ICON_NAME
-	made.Size = UDim2.fromOffset(44, 58)
-	made.StudsOffsetWorldSpace = Vector3.new(0, 2.6, 0)
-	made.SizeOffset = Vector2.new(1.32, 0.5)
-	made.MaxDistance = 140
-	made.AlwaysOnTop = false -- no wallhack: the icon shows only where the Leader can be seen
-	made.ResetOnSpawn = false
-	card(made, 44)
-	made.Adornee = head
-	return made
-end
-
 local function showButter(character: Model?, usesLeft: number)
 	local pips = CurseModel.pips(usesLeft)
 	local head = character and character:FindFirstChild("Head")
@@ -414,7 +398,15 @@ local function showButter(character: Model?, usesLeft: number)
 			if billboard then
 				billboard:Destroy()
 			end
-			local made = CurseFx.headSign(head :: BasePart)
+			local made = Instance.new("BillboardGui")
+			made.Name = CurseFx.ICON_NAME
+			made.Size = UDim2.fromOffset(44, 58)
+			made.StudsOffset = Vector3.new(0, 2.6, 0)
+			made.MaxDistance = 140
+			made.AlwaysOnTop = false -- no wallhack: the icon shows only where the Leader can be seen
+			made.ResetOnSpawn = false
+			card(made, 44)
+			made.Adornee = head
 			made.Parent = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
 			headIcon = made
 			billboard = made
