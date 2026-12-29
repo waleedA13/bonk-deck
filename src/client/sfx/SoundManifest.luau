@@ -4,12 +4,13 @@
 -- Each sound has several takes, played round robin with small pitch jitter so 4 hits a second never grate.
 -- A sound can stack extra `layers` (#181: the BONK's pan ring, hollow bonk and thump), each its own round robin,
 -- started together (or `delay` s later). A `rare` sound (a weapon swap, a card play) may ship with one take.
--- Sounds built from many layers have their own files: PackSounds, in the short form of SoundRecipe (#181),
--- CardHitSounds (#138) and AwardSounds (#25).
+-- Sounds built from many layers have their own files: PackSounds and CardPlaySounds, in the short form of SoundRecipe
+-- (#181), CardHitSounds (#138) and AwardSounds (#25).
 -- Spec: tests/unit/client/sfx/SoundManifest.spec.luau
 
 local CardHitSounds = require(script.Parent.CardHitSounds)
 local AwardSounds = require(script.Parent.AwardSounds)
+local CardPlaySounds = require(script.Parent.CardPlaySounds)
 local PackSounds = require(script.Parent.PackSounds)
 local SoundRecipe = require(script.Parent.SoundRecipe)
 
@@ -1033,7 +1034,7 @@ local Sounds: { [string]: Sound } = {
 	},
 }
 
-SoundManifest.Sounds = table.freeze(SoundRecipe.join(Sounds, PackSounds))
+SoundManifest.Sounds = table.freeze(SoundRecipe.join(Sounds, PackSounds, CardPlaySounds))
 
 local function checkPart(problems: { string }, label: string, sound: Sound, minTakes: number)
 	for i, id in sound.ids do
