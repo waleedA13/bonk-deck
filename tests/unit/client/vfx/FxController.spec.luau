@@ -24,6 +24,7 @@ local it = JestGlobals.it
 local expect = JestGlobals.expect
 local beforeEach = JestGlobals.beforeEach
 local afterEach = JestGlobals.afterEach
+local jest = JestGlobals.jest
 
 local BOT = -715 -- no other spec's bot
 
@@ -293,6 +294,7 @@ describe("FxController.onCardPlayed, a card from somebody's hand (#109)", functi
 	end
 
 	beforeEach(function()
+		jest.useFakeTimers()
 		table.clear(seen)
 		stub(CardActiveFx, "refresh", function() end) -- reads the local player
 		stub(CardFx, "play", function(cardId: string, id: number, target: number?)
@@ -310,6 +312,7 @@ describe("FxController.onCardPlayed, a card from somebody's hand (#109)", functi
 		bots.Parent = workspace
 	end)
 	afterEach(function()
+		jest.useRealTimers()
 		FxController.matchOver()
 		for module, functions in real do
 			for name, before in functions do
@@ -325,11 +328,16 @@ describe("FxController.onCardPlayed, a card from somebody's hand (#109)", functi
 		FxController.onCardPlayed({ playerId = id or BOT, cardId = cardId })
 	end
 
+	local function wait(seconds: number)
+		jest.advanceTimersByTime(seconds * 1000)
+	end
+
 	it("plays it at once, and a second one as the first has hit", function()
 		plays("ThiccSkin")
 		plays("BubbleWrapArmor")
+		wait(CardFxModel.TURN - 0.05)
 		expect(seen).toEqual({ `play ThiccSkin {BOT}` })
-		task.wait(CardFxModel.TURN + 0.2)
+		wait(0.1)
 		expect(seen).toEqual({ `play ThiccSkin {BOT}`, `play BubbleWrapArmor {BOT}` })
 	end)
 
@@ -339,7 +347,7 @@ describe("FxController.onCardPlayed, a card from somebody's hand (#109)", functi
 		Curses.receive(thrown)
 		plays("SauceTrail")
 		Curses.receive({ target = 8, cardId = "MelonHead", endsAt = 1e9, by = BOT, immune = true } :: any)
-		task.wait(CardFxModel.TURN + 0.2)
+		wait(CardFxModel.TURN + 0.2)
 		expect(seen[2]).toBe(`play SauceTrail {BOT} at 7`)
 	end)
 
@@ -349,7 +357,7 @@ describe("FxController.onCardPlayed, a card from somebody's hand (#109)", functi
 		plays("ThiccSkin")
 		plays("BubbleWrapArmor");
 		((bots:GetChildren()[1] :: Instance):FindFirstChildOfClass("Humanoid") :: Humanoid).Health = 0
-		task.wait(CardFxModel.TURN + 0.2)
+		wait(CardFxModel.TURN + 0.2)
 		expect(seen[3]).toBe(`keep BubbleWrapArmor {BOT}`)
 	end)
 
@@ -357,7 +365,7 @@ describe("FxController.onCardPlayed, a card from somebody's hand (#109)", functi
 		plays("ThiccSkin")
 		plays("BubbleWrapArmor")
 		FxController.matchOver()
-		task.wait(CardFxModel.TURN + 0.2)
+		wait(CardFxModel.TURN + 0.2)
 		expect(seen).toEqual({ `play ThiccSkin {BOT}` })
 	end)
 
