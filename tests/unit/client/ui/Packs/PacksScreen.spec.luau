@@ -357,8 +357,7 @@ describe("PacksScreen's room", function()
 			local clock = assert(screen.clock, "a pack is open")
 			local last = 1
 			for t = 0, clock.summary + 0.1, 0.02 do
-				screen.startedAt = os.clock() - t
-				PacksScreen.step(screen)
+				PacksScreen.step(screen, screen.startedAt + t)
 				local clear = if screen.flood.Visible then screen.flood.BackgroundTransparency else 1
 				if t > 1.26 and t < clock.summary - 0.2 then -- from the machine's exit to the last card's end
 					expect(`{t}: {clear <= 0.41}`).toBe(`{t}: true`)
