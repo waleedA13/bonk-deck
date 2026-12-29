@@ -525,8 +525,10 @@ end
 
 -- The bell of your own knockout's pop-up, then its streak's sting: not when another pop-up, the card or the menu took
 -- its place in between.
-local function ring(streak: number?)
-	Sfx.play("KnockoutConfirm")
+local function ring(state: KnockoutRules.State, streak: number?)
+	if KnockoutRules.bell(state, os.clock()) then
+		Sfx.play("KnockoutConfirm", KnockoutRules.BELL_VOLUME)
+	end
 	local mine, sting = showing, KnockoutRules.sting(streak)
 	if sting then
 		task.delay(KnockoutRules.STING_DELAY, function()
@@ -631,7 +633,7 @@ function Knockouts.start()
 			if show and not behindMenu() then
 				slam(screen, show)
 				if show.kind ~= "Card" then
-					ring(show.streak)
+					ring(state, show.streak)
 				end
 			end
 		end)
