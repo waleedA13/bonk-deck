@@ -77,7 +77,8 @@ local function portrait(card: Instance, inStack: boolean)
 	image.AnchorPoint = Vector2.new(0.5, 0.5)
 	-- in the stack only a card's left strip shows, so the portrait sits there, under the tier badge
 	image.Position = if inStack then UDim2.fromScale(0.16, 0.3) else UDim2.fromScale(0.9, 0.08)
-	image.Size = UDim2.fromScale(PORTRAIT, PORTRAIT * DraftModel.CARD_ASPECT)
+	image.Size = UDim2.fromScale(PORTRAIT, 1)
+	Instance.new("UIAspectRatioConstraint").Parent = image -- round on a card of any shape
 	image.BackgroundColor3 = UiStyle.World.CreamFloor
 	image.Image = `rbxthumb://type=AvatarHeadShot&id={Players.LocalPlayer.UserId}&w=150&h=150`
 	image.ZIndex = 6

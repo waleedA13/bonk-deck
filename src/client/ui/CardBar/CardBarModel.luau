@@ -234,7 +234,7 @@ function CardBarModel.layout(
 		big = big:Max(CardBarModel.PHONE_CARD)
 		-- on the smallest phone it is lower, to end above the weapon slots
 		local slots = screen.Y - (HudModel.Sizes.Margin + WeaponBarModel.TOUCH_TAPS) * s
-		big = Vector2.new(big.X, math.min(big.Y, slots - CardBarModel.PHONE_GAP - pill))
+		big = Vector2.new(big.X, math.max(size.Y, math.min(big.Y, slots - CardBarModel.PHONE_GAP - pill)))
 	end
 	local bottom = if phone then HudModel.playedBottom(screen) + CardBarModel.PHONE_GAP + big.Y else screen.Y
 	local left = 0

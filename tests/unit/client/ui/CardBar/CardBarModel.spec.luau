@@ -643,6 +643,13 @@ describe("the raised card's text (#109)", function()
 		end)
 	end
 
+	it("never gets lower than a stacked card, also before the window has a size", function()
+		for _, screen in { Vector2.zero, Vector2.new(400, 200) } do
+			local size, _, lifted = CardBarModel.layout(6, 1, screen)
+			expect(lifted.size.Y).toBeGreaterThanOrEqual(size.Y)
+		end
+	end)
+
 	it("leaves out only the word before a weapon's numbers, and only on a phone", function()
 		local line = "Weapon: 20 damage, 4 shots/s, 12 ammo"
 		expect(CardBarModel.line(line, SCREENS[1])).toBe("20 damage, 4 shots/s, 12 ammo")
