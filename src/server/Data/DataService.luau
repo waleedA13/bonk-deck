@@ -12,6 +12,8 @@
 -- Sessions end on leave (EndSession saves and releases the lock). On shutdown, ProfileStore's own BindToClose waits
 -- for those saves and saves every profile that is still active, in parallel. If another server
 -- takes the session, the player is kicked here so two servers never both change their progress.
+-- A Practice Range trip (#24) is one visit over two servers that share only the save: a session's last save takes in what
+-- the visit counted so far (visitToCarry), and the next load takes it out again and hands it to onLoaded.
 -- Decks (#104): saveDeck checks a deck with DeckRules before it replaces the saved one; deckFor gives the deck a match
 -- plays with, checked again, because the rules or the catalog may have changed since it was saved.
 -- Grants (awardMatch) are paid once per match id, only to a profile whose session is still active, and saved right
@@ -65,7 +67,12 @@ export type Deps = {
 	activityOf: (player: Player) -> Activity, -- this match's counts, from server state
 	clock: (() -> number)?, -- seconds, for the load deadline; defaults to os.clock
 	rng: Random?, -- the server's Random for pack rolls (#107); defaults to a new unseeded one
-	onLoaded: ((player: Player, isNew: boolean) -> ())?, -- after a profile loads; `isNew`: its first session
+	-- After a profile loads. `isNew`: its first session. `visit`: the visit it goes on with after a range trip (#24).
+	onLoaded: ((player: Player, isNew: boolean, visit: Analytics.Visit?) -> ())?,
+	-- Asked right before a session's last save, whoever ends it: the visit to hand to the next server, or nil when the
+	-- player isn't on a range trip (#24).
+	visitToCarry: ((player: Player) -> Analytics.Visit?)?,
+	now: (() -> number)?, -- seconds since 1970, the same on every server; defaults to os.time
 	onBrainCellsEarned: ((player: Player, amount: number, balance: number, source: Analytics.BrainCellSource) -> ())?,
 	delay: ((seconds: number, callback: () -> ()) -> ())?, -- runs a held pack save later; defaults to task.delay
 }
@@ -92,6 +99,10 @@ DataService.__index = DataService
 -- forever while a Cancel function is passed, so without this an outage leaves a player who never saves. Longer than
 -- ProfileStore's 40 s session steal, so a session moving between servers still loads.
 DataService.LOAD_TIMEOUT_SECONDS = 90
+
+-- How long a visit may be on its way between two servers (#24): a slow phone's teleport and LOAD_TIMEOUT_SECONDS fit in
+-- it. One that takes longer is over: the player quit on the way.
+DataService.VISIT_GAP_SECONDS = 300
 
 -- How many paid match ids each server remembers. A match loop repeats a match id within seconds, not 100 matches
 -- later.
@@ -221,9 +232,14 @@ function DataService.playerAdded(self: DataService, player: Player)
 		warnLoad(player, `saved deck 1 is not legal now ({why or "missing"}): matches use Auto Build until it's fixed`)
 	end
 	profile:AddUserId(player.UserId)
+	local now: () -> number = deps.now or os.time
 	local lastSaveReason: string? = nil
 	profile.OnLastSave:Connect(function(reason: string)
 		lastSaveReason = reason
+		local carried = if deps.visitToCarry then deps.visitToCarry(player) else nil
+		if carried then
+			data.visit = { at = now(), matches = carried.matches, steps = carried.steps, events = carried.events }
+		end
 	end)
 	profile.OnSessionEnd:Connect(function()
 		if self._profiles[player] ~= profile then
@@ -241,8 +257,9 @@ function DataService.playerAdded(self: DataService, player: Player)
 	end)
 	self._profiles[player] = profile
 
+	local visit = ProfileSchema.takeVisit(data, now(), DataService.VISIT_GAP_SECONDS)
 	if deps.onLoaded then
-		deps.onLoaded(player, profile.SessionLoadCount == 1)
+		deps.onLoaded(player, profile.SessionLoadCount == 1, visit)
 	end
 	settle(self, player, true)
 end
