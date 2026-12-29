@@ -210,7 +210,7 @@ describe("CardPieceFx", function()
 		CardPieceFx.setLeft(BOT, "ButterFingers", 1)
 		CardPieceFx.step(now + 1.1)
 		expect(#shown().Butter).toBe(1)
-		expect(shown().Butter[1].Position.X).toBeCloseTo(1, 1)
+		expect(shown().Butter[1].Position.X).toBeCloseTo(-1, 1) -- the left one
 		CardPieceFx.unwear(BOT, "ButterFingers")
 		expect(CardPieceFx.wearing(BOT, "ButterFingers")).toBe(false)
 		CardPieceFx.step(now + 1.2)

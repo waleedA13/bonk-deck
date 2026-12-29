@@ -151,7 +151,7 @@ end
 
 -- Curses put on you whose cards you have not been shown yet. The draft's come before your new body does.
 local onMe: { string } = {}
-local ON_ME_WAIT = 2 -- s: a Curse with no respawn after it shows its card then
+local ON_ME_WAIT = 3 -- s: a Curse with no respawn after it shows its card then, as the callout about it has gone (on a phone they share a spot)
 local ON_ME_EACH = 1.3 -- s from one card to the next
 
 -- shortcut: the cards alone, not who played them: a draft's Curses reach the client without a name
