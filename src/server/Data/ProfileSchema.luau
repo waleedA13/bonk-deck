@@ -20,6 +20,9 @@ export type Settings = {
 	memeMode: boolean, -- Meme Mode (#18): on by default (plan)
 }
 
+-- What a visit has counted so far (Analytics.Visit), and `at`, when its last server let go of the player (os.time).
+export type Visit = { at: number, matches: number, steps: { string }, events: { string } }
+
 export type PlayerData = {
 	schema: number,
 	level: number, -- 1 or more
@@ -43,6 +46,10 @@ export type PlayerData = {
 	-- against bots only, and adds RewardConfig.FirstMatchPacks. DataService.awardMatch sets it in the same step as the
 	-- grant, so one save holds both.
 	firstMatchPaid: boolean,
+	-- In the save only while the player travels between the main place and the Practice Range (#24), so it has no default
+	-- in newTemplate. takeVisit checks it instead of validate: nothing in play reads it, so a bad one is dropped and never
+	-- keeps a player out.
+	visit: Visit?,
 }
 
 -- One migration step: changes `data` in place from schema N to N + 1. Must not yield.
@@ -200,6 +207,18 @@ local function isArray(t: { [any]: any }): boolean
 	return n == #t
 end
 
+local function isStringList(value: any): boolean
+	if type(value) ~= "table" or not isArray(value) then
+		return false
+	end
+	for _, item in value do
+		if type(item) ~= "string" then
+			return false
+		end
+	end
+	return true
+end
+
 -- nil when `decks` is a list of { cards = list of card ids }, else why not. Rules are not checked: see deckFor.
 local function deckProblem(decks: any): string?
 	if type(decks) ~= "table" or not isArray(decks) then
@@ -326,6 +345,24 @@ function ProfileSchema.prepare(raw: unknown): (boolean, PlayerData | string, Ref
 		end
 	end
 	return true, (data :: any) :: PlayerData
+end
+
+-- Takes `data.visit` out of the save and returns it (#24): nil when there is none, when its shape is wrong, or when it is
+-- more than `maxAge` seconds old at `now` (the player quit on the way).
+function ProfileSchema.takeVisit(data: PlayerData, now: number, maxAge: number): Visit?
+	local visit = data.visit :: any
+	data.visit = nil
+	if
+		type(visit) ~= "table"
+		or not isWholeNumber(visit.at, 0)
+		or not isWholeNumber(visit.matches, 0)
+		or not isStringList(visit.steps)
+		or not isStringList(visit.events)
+		or now - visit.at > maxAge
+	then
+		return nil
+	end
+	return visit
 end
 
 return ProfileSchema

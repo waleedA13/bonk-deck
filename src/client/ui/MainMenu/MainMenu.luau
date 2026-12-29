@@ -40,7 +40,7 @@ export type Callbacks = {
 	packs: ((from: GuiButton) -> ())?, -- PACKS pressed: the controller opens the pack screen (#111)
 	settings: () -> (), -- SETTINGS pressed: the controller opens the shared Settings window (#18)
 	skinPicked: ((id: string) -> ())?,
-	sound: ((cue: Cue) -> ())?, -- the sound hook: silent until #23 adds licensed ids
+	sound: ((cue: Cue) -> ())?, -- the sound hook: the controller plays MenuPress and MenuHover (#181)
 }
 
 type Slab = { holder: Frame, button: TextButton, scale: UIScale }
@@ -150,12 +150,12 @@ local function soonTag(parent: Instance, text: string?): Frame
 	return tag
 end
 
--- The press effect and sound hook, from the button's centre in root px.
-local function pressed(menu: Menu, button: GuiObject)
+-- The press effect and sound hook, from the button's centre in root px. A `quiet` button's page plays its own sound.
+local function pressed(menu: Menu, button: GuiObject, quiet: boolean?)
 	local s = menu.scale.Scale
 	local centre = button.AbsolutePosition + button.AbsoluteSize / 2 - menu.root.AbsolutePosition
 	MenuMotion.splat(menu.dots, centre / s)
-	if menu.callbacks.sound then
+	if menu.callbacks.sound and not quiet then
 		menu.callbacks.sound("Press")
 	end
 end
@@ -186,7 +186,8 @@ local function slab(
 	text: string,
 	kind: UiKit.ButtonKind,
 	onPress: () -> (),
-	hover: number?
+	hover: number?,
+	quiet: boolean?
 ): Slab
 	local holder = empty(name, parent)
 	holder.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -200,7 +201,7 @@ local function slab(
 	shadow.Parent = holder
 	local button: TextButton
 	button = UiKit.button("Button", holder, text, kind, function()
-		pressed(menu, button)
+		pressed(menu, button, quiet)
 		onPress()
 	end)
 	button.Size = UDim2.fromScale(1, 1)
@@ -650,17 +651,18 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 			text: string,
 			kind: UiKit.ButtonKind,
 			onPress: () -> (),
-			hover: number?
+			hover: number?,
+			quiet: boolean?
 		): any
-			return slab(menu, name, holderParent, text, kind, onPress, hover)
+			return slab(menu, name, holderParent, text, kind, onPress, hover, quiet)
 		end,
 		corner = corner,
 		inkStroke = inkStroke,
 		soonTag = soonTag,
-		bind = function(button: GuiButton, holder: Instance)
+		bind = function(button: GuiButton, holder: Instance, quiet: boolean?)
 			MenuMotion.bind(button, popScale(holder))
 			button.Activated:Connect(function()
-				pressed(menu, button)
+				pressed(menu, button, quiet)
 			end)
 		end,
 	}
