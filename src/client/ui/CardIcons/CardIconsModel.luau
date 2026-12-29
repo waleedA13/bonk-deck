@@ -52,10 +52,14 @@ function CardIconsModel.clears(hands: boolean, phase: string?, lastRound: number
 	return HudModel.clearsHand(lastRound, round)
 end
 
--- The icons to draw, in pick order, and how many more cards hide behind the "+n" chip.
-function CardIconsModel.icons(build: Build): ({ Icon }, number)
+-- The icons to draw, in pick order, and how many more cards hide behind the "+n" chip. `marks` (a Curse's) take cards'
+-- room, so a row never gets wider and in a crowd you still see whose it is.
+function CardIconsModel.icons(build: Build, marks: number?): ({ Icon }, number)
 	local all = build.order
-	local shown = if #all > CardIconsModel.MAX_ICONS then CardIconsModel.MAX_ICONS - 1 else #all
+	local room = CardIconsModel.MAX_ICONS * (CardIconsModel.ICON.X + CardIconsModel.GAP)
+		- (marks or 0) * (CardIconsModel.MARK + CardIconsModel.GAP)
+	local slots = math.floor(room / (CardIconsModel.ICON.X + CardIconsModel.GAP))
+	local shown = if #all > slots then slots - 1 else #all
 	local icons: { Icon } = {}
 	local hidden = 0
 	for i, id in all do

@@ -25,6 +25,8 @@ local RIM = 4 -- px, the green rim round it
 local BACK, BACK_PHONE = 26, 20 -- px, the arrow on the line of a card that came back
 local UNDER = 60 -- px under the screen's safe edge, where dealt cards come from
 local DEALT = 60 -- px to the right of their places too, so they fly in from the middle
+local TILT = 12 -- degrees they lean on the way
+local LEAVE = 0.16 -- s a used card gets to leave before the next one stands up
 local BURST = TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local KEY = 30 -- px, the use key's cap
 local SHAKE = TweenInfo.new(0.2, Enum.EasingStyle.Elastic, Enum.EasingDirection.Out)
@@ -254,7 +256,10 @@ local function fly(bar: Bar, hand: CardBarModel.Hand)
 		local home = card.Position
 		local under = UDim2.fromOffset(home.X.Offset + DEALT, bar.gui.AbsoluteSize.Y + UNDER)
 		local done = math.max(1 - left / seconds, 0) -- 0: not started yet
-		card.Position = under:Lerp(home, TweenService:GetValue(done, Enum.EasingStyle.Quad, Enum.EasingDirection.Out))
+		local way = TweenService:GetValue(done, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+		local angle = card.Rotation
+		card.Position = under:Lerp(home, way)
+		card.Rotation = angle + TILT * (1 - way)
 		local info = TweenInfo.new(
 			math.min(left, seconds),
 			Enum.EasingStyle.Back,
@@ -263,7 +268,7 @@ local function fly(bar: Bar, hand: CardBarModel.Hand)
 			false,
 			math.max(left - seconds, 0)
 		)
-		local tween = TweenService:Create(card, info, { Position = home })
+		local tween = TweenService:Create(card, info, { Position = home, Rotation = angle })
 		tween:Play()
 		table.insert(bar.tweens, tween)
 	end
@@ -279,7 +284,9 @@ function CardBar.render(bar: Bar, hand: CardBarModel.Hand, edge: boolean?)
 		tween:Cancel()
 	end
 	table.clear(bar.tweens)
+	bar.lifted.Rotation = 0 -- a deal cut short leaves it leaning
 	local count = #hand.ids -- the model caps it
+	local used = #bar.stack:GetChildren() > count
 	local key = `{bar.blocked}:{handKey(hand)}`
 	if key ~= bar.shown then
 		bar.shown = key
@@ -335,7 +342,7 @@ function CardBar.render(bar: Bar, hand: CardBarModel.Hand, edge: boolean?)
 	bar.count.Text = tostring(count)
 	bar.count.Visible = count > 1 -- one card needs no count, and it would sit on the card
 	-- just above the pile's back corner
-	bar.count.Position = UDim2.fromOffset(MARGIN + left, places[1].position.Y - 34)
+	bar.count.Position = UDim2.fromOffset(MARGIN + left, places[1].position.Y - CardBarModel.COUNT_UP)
 	local reason = CardBarModel.reasonPlace(count, selected, bar.gui.AbsoluteSize, edge)
 	bar.reason.Position = UDim2.fromOffset(reason.position.X, reason.position.Y)
 	bar.reason.Size = UDim2.fromOffset(reason.size.X, reason.size.Y)
@@ -343,8 +350,8 @@ function CardBar.render(bar: Bar, hand: CardBarModel.Hand, edge: boolean?)
 	bar.reasonBack.Size = UDim2.fromOffset(back, back)
 	local id = hand.ids[selected]
 	local stamp = `{id}#{selected}#{hand.character}`
-	local up = if hand.armed then lifted.rise else 0
-	local position = UDim2.fromOffset(MARGIN + lifted.position.X, lifted.position.Y - up)
+	local up, aside = if hand.armed then lifted.rise else 0, if hand.armed then lifted.aside else 0
+	local position = UDim2.fromOffset(MARGIN + lifted.position.X - aside, lifted.position.Y - up)
 	if bar.rim.Visible ~= hand.armed and stamp == bar.liftedId and not (bar.reducedMotion or bar.deal) then
 		local tween = TweenService:Create(bar.lifted, READY, { Position = position })
 		tween:Play()
@@ -372,8 +379,19 @@ function CardBar.render(bar: Bar, hand: CardBarModel.Hand, edge: boolean?)
 			shade(card)
 		end
 		if not bar.reducedMotion then
-			bar.liftScale.Scale = 0.8
-			TweenService:Create(bar.liftScale, RISE, { Scale = 1 }):Play()
+			local function stand()
+				if card.Parent then
+					card.Visible = true
+					bar.liftScale.Scale = 0.8
+					TweenService:Create(bar.liftScale, RISE, { Scale = 1 }):Play()
+				end
+			end
+			if used then
+				card.Visible = false -- the button under it takes taps meanwhile
+				task.delay(LEAVE, stand)
+			else
+				stand()
+			end
 		end
 	end
 	fly(bar, hand)

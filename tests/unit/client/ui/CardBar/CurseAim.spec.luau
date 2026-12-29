@@ -129,6 +129,35 @@ describe("CurseAim.places", function()
 		expect((near.right :: Vector2).X - 400).toBeLessThanOrEqual(110)
 	end)
 
+	it("moves a mark in beside the raised card while there is room before the crosshair", function()
+		local hand = { min = Vector2.new(280, 120), max = Vector2.new(348, 240) }
+		local marks = CurseAim.places("CanHit", MIDDLE, 360, { x = 400, half = 40 }, hand)
+		expect(marks.left).toEqual(Vector2.new(348 + 17, 180))
+		expect((marks.right :: Vector2).X).toBe(400 + 40 + 8 + 17) -- the other one stays where it was
+	end)
+
+	it("shows both marks on small phones beside a readied card, whatever you hold", function()
+		for _, screen in SCREENS do
+			local safe = screen.size
+				- Vector2.new(screen.insets.left + screen.insets.right, screen.insets.top + screen.insets.bottom)
+			for count = 1, CardBarModel.MAX_SHOWN + 1 do
+				local _, _, lifted = CardBarModel.layout(count, 1, safe)
+				local corner = Vector2.new(
+					screen.insets.left + CardBarModel.MARGIN + lifted.position.X - lifted.aside,
+					screen.insets.top + lifted.position.Y - lifted.rise
+				)
+				local card = { min = corner, max = corner + lifted.size }
+				for _, half in { 0, 20, 60, 900 } do
+					local body = { x = screen.size.X / 2, half = half }
+					local marks = CurseAim.places("CanHit", screen.size / 2, screen.size.Y, body, card)
+					local name = `{screen.name} {count} {half}`
+					expect(`{name} {marks.left ~= nil} {marks.right ~= nil}`).toBe(`{name} true true`)
+				end
+				expect(corner.X).toBeGreaterThanOrEqual(0)
+			end
+		end
+	end)
+
 	it("leaves out a mark that would touch the raised card", function()
 		local hand = { min = Vector2.new(290, 120), max = Vector2.new(376, 240) }
 		local marks = CurseAim.places("Ready", MIDDLE, 360, nil, hand)

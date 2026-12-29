@@ -25,6 +25,8 @@ CardBarModel.RELOAD_GAP = 4 -- px between that hand and the reload box (#347)
 CardBarModel.TOUCH_GAP = 24 -- px kept between the stack and the fire, jump and dodge buttons
 CardBarModel.PHONE_GAP = 8 -- px between a phone's raised card and the HUD's played cards above it
 CardBarModel.RISE, CardBarModel.PHONE_RISE = 12, 6 -- px a Curse goes up when you ready it to throw
+CardBarModel.AIM_ROOM = 51 -- px a phone keeps free left of its middle then, for the mark there (CurseAim.places)
+CardBarModel.COUNT_UP = 34 -- px from the pile's top to the top of the number that says how many you hold
 CardBarModel.DEAL_SECONDS = 0.22 -- one dealt card's way into the hand
 CardBarModel.BAR_GAP = 12 -- px between the health bar and the hand beside it on a computer
 -- Share of the width where a computer's full hand ends, so it stays off the gun: on 16:9. On a narrower window PEEK
@@ -45,7 +47,9 @@ export type Hand = {
 }
 export type Place = { position: Vector2, rotation: number } -- position: top-left, from the screen's top-left
 export type Box = { position: Vector2, size: Vector2 }
-export type Lifted = { position: Vector2, size: Vector2, rise: number } -- rise: px it goes up while it is readied
+-- While it is readied it goes `rise` px up and, on a phone where it would cover a mark beside the crosshair, `aside` px
+-- to the left.
+export type Lifted = { position: Vector2, size: Vector2, rise: number, aside: number }
 
 -- At most MAX_SHOWN cards: the bar draws no more, so the hand holds no more.
 local function capped(ids: { string }, character: string?): { string }
@@ -252,6 +256,12 @@ function CardBarModel.layout(
 		position = Vector2.new(left + behind * step, math.max(0, bottom - big.Y)),
 		size = big,
 		rise = if phone then CardBarModel.PHONE_RISE else CardBarModel.RISE,
+		aside = if phone
+			then math.max(
+				CardBarModel.MARGIN + left + behind * step + big.X - (screen.X / 2 - CardBarModel.AIM_ROOM),
+				0
+			)
+			else 0,
 	}
 	local s = HudModel.scale(screen)
 	if phone and CardBarModel.MARGIN + lifted.position.X + big.X > (screen.X - HudModel.Sizes.Pill.X * s) / 2 then
@@ -269,17 +279,18 @@ CardBarModel.REASON_GAP = 6 -- px between it and the raised card, a readied one 
 -- Where that line goes: above the raised card. On a phone that is over the played cards, for the moment it shows, and
 -- left of the HUD's round timer, which hangs at the same height.
 function CardBarModel.reasonPlace(count: number, selected: number, screen: Vector2, edge: boolean?): Box
-	local _, _, lifted = CardBarModel.layout(count, selected, screen, edge)
+	local _, places, lifted = CardBarModel.layout(count, selected, screen, edge)
 	local right = screen.X
 	if screen.Y < DraftModel.HAND_MIN_HEIGHT then
 		right = math.floor(screen.X / 2 - HudModel.Sizes.Pill.X * HudModel.scale(screen) / 2)
 	end
 	local size = Vector2.new(math.min(CardBarModel.REASON.X, right - CardBarModel.MARGIN), CardBarModel.REASON.Y)
 	local left = CardBarModel.MARGIN + lifted.position.X + (lifted.size.X - size.X) / 2 -- centred on the card
+	local over = lifted.position.Y - lifted.rise - CardBarModel.REASON_GAP
 	return {
 		position = Vector2.new(
 			math.max(CardBarModel.MARGIN, math.min(left, right - size.X)),
-			math.max(0, lifted.position.Y - lifted.rise - CardBarModel.REASON_GAP - size.Y)
+			math.max(0, math.min(over, places[1].position.Y - CardBarModel.COUNT_UP) - size.Y) -- clear of the count too
 		),
 		size = size,
 	}

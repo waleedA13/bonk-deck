@@ -77,6 +77,24 @@ describe("CardIconsModel.icons", function()
 	end)
 end)
 
+describe("CardIconsModel.icons beside a Curse's marks", function()
+	it("gives cards' room to the marks, so the row never gets wider and its owner stays clear", function()
+		local full = CardIconsModel.width(CardIconsModel.MAX_ICONS, 0)
+		for marks = 0, 2 do
+			for cards = 0, CardIconsModel.MAX_ICONS + 2 do
+				local build = CardIconsModel.newBuild()
+				for i = 1, cards do
+					CardIconsModel.add(build, `Card{i}`)
+				end
+				local icons, overflow = CardIconsModel.icons(build, marks)
+				expect(#icons + overflow).toBe(cards)
+				expect(CardIconsModel.width(#icons, overflow, marks)).toBeLessThanOrEqual(full)
+				expect(#icons >= math.min(cards, 1)).toBe(true) -- a card still shows
+			end
+		end
+	end)
+end)
+
 describe("CardIconsModel.countText", function()
 	it("labels repeats and hides the count for a single copy", function()
 		expect(CardIconsModel.countText(1)).toBeNil()

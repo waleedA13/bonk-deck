@@ -383,7 +383,9 @@ describe("CardBarModel.reasonPlace", function()
 			Vector2.new(1366, 768),
 			PHONE,
 			Vector2.new(720, 336),
+			Vector2.new(705, 280),
 			Vector2.new(667, 317),
+			Vector2.new(568, 262),
 		}
 		for _, screen in screens do
 			for _, count in { 1, 6, CardBarModel.MAX_SHOWN + 1 } do
@@ -400,8 +402,19 @@ describe("CardBarModel.reasonPlace", function()
 					local middle = CardBarModel.MARGIN + lifted.position.X + lifted.size.X / 2
 					expect(`{name} {math.abs(box.position.X + box.size.X / 2 - middle) < 1}`).toBe(`{name} true`)
 				end
+				-- how many cards you hold stays readable meanwhile, and the health bar above
+				if count > 1 then
+					local _, places = CardBarModel.layout(count, 1, screen)
+					expect(`{name} {corner.Y <= places[1].position.Y - CardBarModel.COUNT_UP}`).toBe(`{name} true`)
+				end
+				if screen.Y < HudModel.PHONE_HEIGHT then
+					local health = (HudModel.Sizes.Margin + HudModel.Sizes.Vitals.Y) * HudModel.scale(screen)
+					expect(`{name} {box.position.Y >= health}`).toBe(`{name} true`)
+				end
 				-- two lines at the smallest text size: room for a longer language
-				expect(`{name} {box.size.X >= 220 and box.size.Y >= 2 * UiStyle.MinText + 4}`).toBe(`{name} true`)
+				expect(
+					`{name} {box.size.X >= (if screen.X < 600 then 170 else 220) and box.size.Y >= 2 * UiStyle.MinText + 4}`
+				).toBe(`{name} true`)
 			end
 		end
 	end)

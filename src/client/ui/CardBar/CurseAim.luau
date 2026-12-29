@@ -84,7 +84,7 @@ function CurseAim.body(offset: Vector3, middle: number, height: number, fieldOfV
 end
 
 -- The middles of the two marks on a screen `height` px high, `centre` being the crosshair. One that would touch `hand`
--- (the raised card) is left out. All in the same px space.
+-- (the raised card) moves in beside it, or is left out where that is too near the crosshair. All in the same px space.
 function CurseAim.places(look: Look, centre: Vector2, height: number, body: Body?, hand: Box?): Places
 	local phone = height < DraftModel.HAND_MIN_HEIGHT
 	local set = if phone then PHONE else PC
@@ -104,7 +104,11 @@ function CurseAim.places(look: Look, centre: Vector2, height: number, body: Body
 			and x - half < hand.max.X
 			and centre.Y + half > hand.min.Y
 			and centre.Y - half < hand.max.Y
-		return if touches then nil else Vector2.new(x, centre.Y)
+		if touches and hand then
+			x = hand.max.X + half
+			return if x <= centre.X - set.near * scale then Vector2.new(x, centre.Y) else nil
+		end
+		return Vector2.new(x, centre.Y)
 	end
 	return { size = size, left = free(left), right = free(right) }
 end

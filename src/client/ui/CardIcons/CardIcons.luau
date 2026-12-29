@@ -279,15 +279,16 @@ local function entryFor(s: State, userId: number): Entry?
 	return entry
 end
 
--- Clears `row` and draws a player's cards in it; returns the icons drawn and the cards behind the "+n" chip.
-local function drawRow(s: State, userId: number, row: Frame): (number, number)
+-- Clears `row` and draws a player's cards in it, and first what `drawMarks` adds; returns its width in px.
+local function drawRow(s: State, userId: number, row: Frame, drawMarks: (() -> number)?): number
 	for _, child in row:GetChildren() do
 		if child:IsA("GuiObject") then
 			child:Destroy()
 		end
 	end
 	local build = s.builds[userId] or CardIconsModel.newBuild()
-	local icons, overflow = CardIconsModel.icons(build)
+	local marks = if drawMarks then drawMarks() else 0
+	local icons, overflow = CardIconsModel.icons(build, marks)
 	for i, icon in icons do
 		local holder = Instance.new("Frame")
 		holder.Name = `Icon{i}`
@@ -312,7 +313,7 @@ local function drawRow(s: State, userId: number, row: Frame): (number, number)
 			badge(row, `+{overflow}`, Colors.Panel, Vector2.new(CardIconsModel.ICON.X, 22), UDim2.new(), Vector2.zero)
 		chip.LayoutOrder = #icons + 1
 	end
-	return #icons, overflow
+	return CardIconsModel.width(#icons, overflow, marks)
 end
 
 -- The Curse's marks in `row`, after the icons. Returns how many: none for someone who is out.
@@ -344,10 +345,11 @@ local function redraw(s: State, userId: number)
 	if entry == nil then
 		return
 	end
-	local icons, overflow = drawRow(s, userId, entry.row)
 	local model = s.resolve(userId)
 	local humanoid = if model then model:FindFirstChildOfClass("Humanoid") else nil
-	local width = CardIconsModel.width(icons, overflow, CardIcons.drawMarks(entry.row, userId, humanoid))
+	local width = drawRow(s, userId, entry.row, function()
+		return CardIcons.drawMarks(entry.row, userId, humanoid)
+	end)
 	CardIcons.markLeader(entry, humanoid, s.leader == userId, s.wins[userId], width)
 end
 
