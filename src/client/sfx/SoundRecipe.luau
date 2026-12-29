@@ -14,7 +14,7 @@ export type Sound = {
 	maxLength: number?, -- s of the file from the take's start; a longer take stops here (heard for maxLength / pitch)
 	starts: { number }?, -- s of silence to skip, one per id, so the hit lands on the play call
 	gains: { number }?, -- times `volume`, one per id, so a quiet recording matches its family
-	rare: boolean?, -- plays seconds apart at most, so one take is enough
+	rare: boolean?, -- plays seconds apart at most, or feel picked fewer takes than MIN_TAKES: one take is enough
 	delay: number?, -- s after the play call; extra layers only
 	layers: { Sound }?, -- played with this one; one take each is enough, variety comes from the first layer
 }
