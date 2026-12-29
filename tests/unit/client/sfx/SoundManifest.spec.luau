@@ -128,6 +128,28 @@ describe("SoundManifest", function()
 		expect(SoundManifest.Sounds.MoonShoesJump.starts).toEqual({ 0.055, 0.067, 0.354 })
 	end)
 
+	it("has shakoifish-dotcom's popper, knockout and streak picks, with the pick on each source line (#181)", function()
+		expectPicks({
+			PopperHit = {
+				{ 9117183621, 9117183624, 9117183939 },
+				{ 9117374240, 9117374405, 9117374562, 9117374754 },
+			},
+			KnockoutConfirm = { { 9125390321, 9125390321 } }, -- twice: a double bonk's second bell keeps the first ringing
+			StreakSting = { { 9120223923 } },
+			StreakSting3 = { { 9120224341 } },
+			StreakSting5 = { { 9120224034 } },
+		}, "2026-12-26")
+	end)
+
+	it("never changes the pitch of the popper's hit or of a signal by itself (#315)", function()
+		-- Hits in a row climb one semitone each. Random pitch would hide that, and players learn the other two by ear.
+		for _, name in { "PopperHit", "KnockoutConfirm", "StreakSting", "StreakSting3", "StreakSting5" } do
+			for _, part in SoundManifest.parts(SoundManifest.Sounds[name]) do
+				expect(fixedPitch(part)).toBe(1)
+			end
+		end
+	end)
+
 	it("whistles for the jelly's whole 1.5 s flight and stops as it lands (#157)", function()
 		local whistle = SoundManifest.Sounds.LauncherWhistle
 		expect((whistle.maxLength or 0) / fixedPitch(whistle)).toBeCloseTo(1.5, 3)
