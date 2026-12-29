@@ -209,6 +209,24 @@ describe("LunchScene", function()
 		end
 	end)
 
+	it("hides the turning sunburst above the wall's pictures, for a screen that shows more wall than they cover", function()
+		-- top and bottom edge in stage units
+		local function edges(object: GuiObject): (number, number)
+			local middle, half = (object.Position.Y.Scale - 0.5) * 9, object.Size.Y.Scale * 9 / 2
+			return middle - half, middle + half
+		end
+		local cover = scene.stage:FindFirstChild("WallTop") :: Frame
+		local top, bottom = edges(cover)
+		local burst = scene.sunburst
+		local corner = (burst.Position.Y.Scale - 0.5) * 9 - burst.Size.Y.Scale * 9 / math.sqrt(2) -- however far it has turned
+		expect(top).toBeLessThan(corner)
+		expect(bottom).toBeGreaterThan((edges(scene.stage:FindFirstChild("Set1") :: ImageLabel)))
+		expect(cover.Size.X.Scale).toBeGreaterThan(burst.Size.X.Scale * math.sqrt(2))
+		expect(cover.BackgroundTransparency).toBe(0)
+		local order = scene.stage:GetChildren()
+		expect(table.find(order, cover) :: number).toBeGreaterThan(table.find(order, burst) :: number) -- drawn in front of it
+	end)
+
 	it("never moves a tray's tap area, only its picture", function()
 		local deck = scene.buttons.Deck
 		local before = { deck.holder.Position, deck.button.Position, deck.button.Size }
