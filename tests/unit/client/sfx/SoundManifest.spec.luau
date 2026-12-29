@@ -113,6 +113,12 @@ describe("SoundManifest", function()
 		expect(SoundManifest.Sounds.SnackBite.starts).toEqual({ 0.03, 0.063, 0.93 })
 	end)
 
+	it("keeps the one loud heal and the one loud bounce down with their other takes (#207)", function()
+		-- Peaks in Studio at full sliders, gains at 1: heal 0.11, 0.11, 0.32; bounce 0.14, 0.37, 0.10.
+		expect(SoundManifest.Sounds.SnackBreakHeal.gains).toEqual({ 1, 1, 0.4 })
+		expect(SoundManifest.Sounds.BulletBounce.gains).toEqual({ 1, 0.4, 1 })
+	end)
+
 	it("rings the second dodge charge twice, each higher than the ring before it (#207)", function()
 		local ring = SoundManifest.Sounds.PerfectDodgeCharge.pitch or { 1, 1 }
 		local full = SoundManifest.parts(SoundManifest.Sounds.PerfectDodgeFull)
