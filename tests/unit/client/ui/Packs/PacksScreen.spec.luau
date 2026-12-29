@@ -136,6 +136,8 @@ describe("PacksScreen.layout", function()
 
 	it("keeps the summary's buttons, stickers and cards clear of each other on a phone", function()
 		local screen = at(0, "Summary")
+		PacksScreen.setPacks(screen, 2)
+		PacksScreen.step(screen)
 		for _, size in PHONES do
 			PacksScreen.layout(screen, size, 58)
 			local done, again = drawn(screen, screen.done.button, size), drawn(screen, screen.again.button, size)
@@ -282,6 +284,33 @@ describe("PacksScreen.layout", function()
 			PacksScreen.layout(screen, size, 58)
 			local tall = 874 * pity.Size.Y.Scale * screen.scale.Scale -- the panel is 874 of the stage's px tall
 			expect(tall >= 2 * UiStyle.MinText + 0.5).toBe(true)
+		end
+	end)
+
+	it("puts DONE in the middle of the buttons' place while there is no other pack to open", function()
+		local screen = at(1, "Summary")
+		for _, sizes in { PHONES, OTHERS } do
+			for _, size in sizes do
+				PacksScreen.layout(screen, size, 58)
+				PacksScreen.setPacks(screen, 2)
+				PacksScreen.step(screen)
+				local beside = drawn(screen, screen.done.button, size)
+				local again = drawn(screen, screen.again.button, size)
+				PacksScreen.setPacks(screen, 0)
+				PacksScreen.step(screen)
+				expect(screen.again.button.Visible).toBe(false)
+				local alone = drawn(screen, screen.done.button, size)
+				local middle = (alone.left + alone.right) / 2
+				if screen.phone then -- one over the other
+					expect(math.abs((alone.top + alone.bottom) / 2 - (beside.top + again.bottom) / 2) < 1).toBe(true)
+					expect(math.abs(middle - (beside.left + beside.right) / 2) < 1).toBe(true)
+				else -- side by side, under the middle card
+					expect(math.abs(middle - size.X / 2) < 1).toBe(true)
+					expect(math.abs(alone.bottom - beside.bottom) < 1).toBe(true)
+				end
+				PacksScreen.layout(screen, size, 58) -- a turned phone lays it out again
+				expect(drawn(screen, screen.done.button, size)).toEqual(alone)
+			end
 		end
 	end)
 

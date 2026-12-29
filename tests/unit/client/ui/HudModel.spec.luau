@@ -354,6 +354,20 @@ describe("HudModel.stormCountdown", function()
 	end)
 end)
 
+describe("HudModel.stormBreaks", function()
+	it("is the moment the countdown you saw reaches 0, once", function()
+		expect(HudModel.stormBreaks(1, 0)).toBe(true)
+		expect(HudModel.stormBreaks(0, 0)).toBe(false)
+		expect(HudModel.stormBreaks(2, 1)).toBe(false)
+	end)
+
+	it("is not a storm that already ran when you came in, nor a round that ends", function()
+		expect(HudModel.stormBreaks(-1, 0)).toBe(false) -- nothing shown yet
+		expect(HudModel.stormBreaks(nil, 0)).toBe(false)
+		expect(HudModel.stormBreaks(5, nil)).toBe(false)
+	end)
+end)
+
 describe("HudModel.cardStandIn", function()
 	it("shows a picked card by its id at Mid until the card config (#5) gives names and tiers", function()
 		local info = HudModel.cardStandIn("MoonShoes")
