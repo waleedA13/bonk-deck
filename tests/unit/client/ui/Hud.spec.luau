@@ -12,6 +12,7 @@ local Crosshair = require(StarterPlayer.StarterPlayerScripts.Client.ui.Crosshair
 local DraftModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.Draft.DraftModel)
 local Hud = require(StarterPlayer.StarterPlayerScripts.Client.ui.Hud)
 local HudModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.HudModel)
+local UiKit = require(StarterPlayer.StarterPlayerScripts.Client.ui.UiKit)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -240,7 +241,7 @@ describe("Hud round timer on a very short phone", function()
 		local face = hud.faces[1].Size.X.Offset
 		local half = (#hud.faces * face + (#hud.faces - 1) * list.Padding.Offset) / 2 + RING
 		local edge = HudModel.Sizes.Pill.X / 2 -- the health bar and the kill feed start past it
-		expect(row.Y).toBe(stars.Y)
+		expect(row.Y - stars.Y).toBe(3) -- the font draws a star 3 px low in its line
 		expect(row.X - half).toBeGreaterThanOrEqual(-edge)
 		expect(row.X + half).toBeLessThanOrEqual(stars.X - starsSize.X / 2)
 		expect(stars.X + starsSize.X / 2).toBeLessThanOrEqual(edge)
@@ -256,12 +257,22 @@ describe("Hud round timer on a very short phone", function()
 		end
 	end)
 
-	it("puts the storm tag beside the round ribbon, inside the pill", function()
+	it("leaves 3 px of air between the faces and the clock's shadow", function()
+		Hud.applyScale(hud, SHORT, 102)
+		local timer = part("Timer")
+		local tilted = timer.Size.X.Offset / 2 * math.sin(math.rad(math.abs(timer.Rotation)))
+		local bottom = timer.Position.Y.Offset + timer.Size.Y.Offset + UiKit.SHADOW.Y + tilted
+		local top = at(part("Players")).Y - hud.faces[1].Size.Y.Offset / 2 - RING
+		expect((top - bottom) * hud.scale.Scale).toBeGreaterThanOrEqual(3)
+	end)
+
+	it("puts the storm tag beside the round ribbon, 3 px off its shadow, inside the pill", function()
 		Hud.applyScale(hud, SHORT, 102)
 		local storm, stormSize = at(part("Storm"))
 		local ribbon, ribbonSize = at(part("RoundTag"))
 		expect(storm.Y).toBe(ribbon.Y)
-		expect(storm.X - stormSize.X / 2).toBeGreaterThanOrEqual(ribbon.X + ribbonSize.X / 2)
+		local gap = storm.X - stormSize.X / 2 - (ribbon.X + ribbonSize.X / 2 + UiKit.SHADOW.X)
+		expect(gap * hud.scale.Scale).toBeGreaterThanOrEqual(3)
 		expect(storm.X + stormSize.X / 2).toBeLessThanOrEqual(HudModel.Sizes.Pill.X / 2)
 	end)
 
@@ -275,6 +286,9 @@ describe("Hud round timer on a very short phone", function()
 		do
 			Hud.applyScale(hud, SHORT, 102)
 			Hud.applyScale(hud, screen.safe, screen.middle)
+			expect(part("Timer").Size).toEqual(UDim2.fromOffset(150, 58))
+			expect(part("Timer").Rotation).toBe(-3)
+			expect(hud.clock.Position).toEqual(UDim2.new())
 			expect((at(part("Players")))).toEqual(Vector2.new(0, 108))
 			expect((at(part("Wins")))).toEqual(Vector2.new(-38, 76))
 			expect((at(part("Storm")))).toEqual(Vector2.new(64, 76))
