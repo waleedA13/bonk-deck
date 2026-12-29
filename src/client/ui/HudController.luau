@@ -219,7 +219,7 @@ local function render(dt: number)
 	local storm = HudModel.stormCountdown(s.phase, s.endsAt, now)
 	local stormText = if storm == nil then nil elseif storm > 0 then math.ceil(storm) else 0
 	if s.stormShown ~= stormText then
-		if HudModel.stormBreaks(s.stormShown, stormText) and s.hud.gui.Enabled then -- not behind the menu
+		if HudModel.stormBreaks(s.stormShown, stormText, Players.LocalPlayer:GetAttribute("InRound") == true) then
 			Sfx.play("StormStart")
 		end
 		s.stormShown = stormText

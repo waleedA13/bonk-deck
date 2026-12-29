@@ -356,15 +356,20 @@ end)
 
 describe("HudModel.stormBreaks", function()
 	it("is the moment the countdown you saw reaches 0, once", function()
-		expect(HudModel.stormBreaks(1, 0)).toBe(true)
-		expect(HudModel.stormBreaks(0, 0)).toBe(false)
-		expect(HudModel.stormBreaks(2, 1)).toBe(false)
+		expect(HudModel.stormBreaks(1, 0, true)).toBe(true)
+		expect(HudModel.stormBreaks(0, 0, true)).toBe(false)
+		expect(HudModel.stormBreaks(2, 1, true)).toBe(false)
 	end)
 
 	it("is not a storm that already ran when you came in, nor a round that ends", function()
-		expect(HudModel.stormBreaks(-1, 0)).toBe(false) -- nothing shown yet
-		expect(HudModel.stormBreaks(nil, 0)).toBe(false)
-		expect(HudModel.stormBreaks(5, nil)).toBe(false)
+		expect(HudModel.stormBreaks(-1, 0, true)).toBe(false) -- nothing shown yet
+		expect(HudModel.stormBreaks(nil, 0, true)).toBe(false)
+		expect(HudModel.stormBreaks(5, nil, true)).toBe(false)
+	end)
+
+	it("stays quiet once you are out: the skip to the round's end starts the storm right after a knockout", function()
+		expect(HudModel.stormBreaks(22, 0, false)).toBe(false)
+		expect(HudModel.stormBreaks(22, 0, true)).toBe(true)
 	end)
 end)
 

@@ -59,6 +59,7 @@ describe("DodgeController.dash", function()
 			character:Destroy()
 			character = nil
 		end
+		Sfx.stop() -- the dodge is heard for real, and another spec would find this mixer
 	end)
 
 	it("pushes along the direction at dash speed with the capped force in Plane mode", function()

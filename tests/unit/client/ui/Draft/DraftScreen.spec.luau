@@ -53,6 +53,7 @@ afterEach(function()
 		DraftScreen.destroy(screen)
 		screen = nil
 	end
+	Sfx.stop() -- a pick is heard for real, and another spec would find this mixer
 end)
 
 describe("DraftScreen", function()
