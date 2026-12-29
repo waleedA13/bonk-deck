@@ -13,6 +13,7 @@ local DraftModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.Draft.Dr
 local Hud = require(StarterPlayer.StarterPlayerScripts.Client.ui.Hud)
 local HudModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.HudModel)
 local UiKit = require(StarterPlayer.StarterPlayerScripts.Client.ui.UiKit)
+local sideBySide = require(ReplicatedStorage.Tests.support.sideBySide)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -594,20 +595,25 @@ describe("Hud setters", function()
 end)
 
 describe("Hud motion (Reduced Motion off)", function()
-	local moving: Hud.Hud
-	local movingHolder: Folder
+	local test = sideBySide()
+	local huds: { Hud.Hud } = {}
 
-	beforeEach(function()
-		movingHolder = Instance.new("Folder")
-		moving = Hud.new(movingHolder, { memeMode = true, reducedMotion = false })
-	end)
+	local function movingHud(): Hud.Hud
+		local moving = Hud.new(Instance.new("Folder"), { memeMode = true, reducedMotion = false })
+		table.insert(huds, moving)
+		return moving
+	end
 
 	afterEach(function()
-		Hud.destroy(moving)
-		movingHolder:Destroy()
+		local built = huds
+		huds = {} -- first, so a HUD that can't be destroyed fails one test (the group's first), not all that follow
+		for _, moving in built do
+			Hud.destroy(moving)
+		end
 	end)
 
-	it("pops the card in from smaller, spins a Brainrot rainbow, then hides it after about a second", function()
+	test("pops the card in from smaller, spins a Brainrot rainbow, then hides it after about a second", function()
+		local moving = movingHud()
 		Hud.popCard(moving, { name = "Brainrot", tier = "Mythic" })
 		expect(moving.pop.Visible).toBe(true)
 		expect(moving.popScale.Scale < 1).toBe(true) -- starts small and tweens up
@@ -617,7 +623,8 @@ describe("Hud motion (Reduced Motion off)", function()
 		expect(moving.popSpin).toBeNil()
 	end)
 
-	it("keeps a newer pop when an older one times out", function()
+	test("keeps a newer pop when an older one times out", function()
+		local moving = movingHud()
 		Hud.popCard(moving, { name = "First", tier = "Common" })
 		task.wait(HudModel.POP_SECONDS * 0.6)
 		Hud.popCard(moving, { name = "Second", tier = "Common" })
@@ -625,7 +632,8 @@ describe("Hud motion (Reduced Motion off)", function()
 		expect(moving.pop.Visible).toBe(true) -- the first pop's timer must not hide the second
 	end)
 
-	it("leaves a white damage chunk behind a hit that catches up, and snaps it on a heal", function()
+	test("leaves a white damage chunk behind a hit that catches up, and snaps it on a heal", function()
+		local moving = movingHud()
 		Hud.setHealth(moving, 100, 100)
 		Hud.setHealth(moving, 40, 100)
 		expect(moving.hpFill.Size.X.Scale).toBeCloseTo(0.4, 4)
@@ -636,7 +644,8 @@ describe("Hud motion (Reduced Motion off)", function()
 		expect(moving.hpChip.Size.X.Scale).toBeCloseTo(0.8, 4)
 	end)
 
-	it("bursts and jolts on a hit, but only once while hits keep coming", function()
+	test("bursts and jolts on a hit, but only once while hits keep coming", function()
+		local moving = movingHud()
 		Hud.setHealth(moving, 100, 100)
 		expect(moving.hpBurst.Visible).toBe(false)
 		Hud.setHealth(moving, 80, 100)
@@ -652,7 +661,8 @@ describe("Hud motion (Reduced Motion off)", function()
 		expect(moving.hpBurst.Visible).toBe(false)
 	end)
 
-	it("doesn't burst when only the maximum went up, or when too little was lost to fit the star", function()
+	test("doesn't burst when only the maximum went up, or when too little was lost to fit the star", function()
+		local moving = movingHud()
 		Hud.setHealth(moving, 80, 100)
 		task.wait(0.8) -- the chunk has caught up
 		moving.hpBurst.Visible = false
@@ -665,7 +675,8 @@ describe("Hud motion (Reduced Motion off)", function()
 		expect(moving.hpJolt.Scale > 1).toBe(true) -- the number still pops
 	end)
 
-	it("bursts past the end of the fill, and past the heart and number when they sit there", function()
+	test("bursts past the end of the fill, and past the heart and number when they sit there", function()
+		local moving = movingHud()
 		Hud.setHealth(moving, 100, 100)
 		Hud.setHealth(moving, 60, 100)
 		expect(moving.hpBurst.Position.X.Offset > 0.6 * moving.hpTrack).toBe(true)
@@ -674,7 +685,8 @@ describe("Hud motion (Reduced Motion off)", function()
 		expect(moving.hpBurst.Position.X.Offset > HudModel.hpRight(0.2, moving.hpTrack)).toBe(true)
 	end)
 
-	it("lets a new burst finish when it takes over from an old one", function()
+	test("lets a new burst finish when it takes over from an old one", function()
+		local moving = movingHud()
 		Hud.setHealth(moving, 100, 100)
 		Hud.setHealth(moving, 80, 100)
 		Hud.setHealth(moving, 100, 100) -- healed at once: the chunk is back, the first star still shrinking
@@ -683,7 +695,8 @@ describe("Hud motion (Reduced Motion off)", function()
 		expect(moving.hpBurst.Visible).toBe(true)
 	end)
 
-	it("beats the heart while health is low, and stops on a heal, at 0 and with Reduced Motion", function()
+	test("beats the heart while health is low, and stops on a heal, at 0 and with Reduced Motion", function()
+		local moving = movingHud()
 		Hud.setHealth(moving, 100, 100)
 		expect(moving.heartBeat).toBeNil()
 		Hud.setHealth(moving, 25, 100)
@@ -698,7 +711,8 @@ describe("Hud motion (Reduced Motion off)", function()
 		expect(moving.heartBeat).toBeNil()
 	end)
 
-	it("keeps the damage chunk sliding under steady fire instead of holding on every hit", function()
+	test("keeps the damage chunk sliding under steady fire instead of holding on every hit", function()
+		local moving = movingHud()
 		Hud.setHealth(moving, 100, 100)
 		Hud.setHealth(moving, 60, 100)
 		task.wait(0.2) -- still in the first hit's hold
@@ -711,7 +725,8 @@ describe("Hud motion (Reduced Motion off)", function()
 		expect(moving.hpChip.Size.X.Scale).toBeCloseTo(0.3, 2)
 	end)
 
-	it("stops the rainbow and the pop scaling when Reduced Motion is switched on mid-match", function()
+	test("stops the rainbow and the pop scaling when Reduced Motion is switched on mid-match", function()
+		local moving = movingHud()
 		Hud.popCard(moving, { name = "Brainrot", tier = "Mythic" })
 		Hud.setHealth(moving, 100, 100)
 		Hud.setHealth(moving, 50, 100) -- the damage chunk is mid-slide
