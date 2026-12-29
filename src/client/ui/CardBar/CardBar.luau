@@ -436,6 +436,9 @@ function CardBar.playBurst(bar: Bar)
 	burst.Size = UDim2.fromOffset(size.X, size.X)
 	burst.ImageColor3 = Colors.Action
 	burst.ZIndex = 4
+	local round = Instance.new("UICorner") -- the picture is a square, and for a moment no card covers it
+	round.CornerRadius = UDim.new(0.5, 0)
+	round.Parent = burst
 	local scale = Instance.new("UIScale")
 	scale.Scale = 0.6
 	scale.Parent = burst
