@@ -1,7 +1,7 @@
 --!strict
--- The onboarding funnel (#21): the steps of a new player's first session, in order, and the rule for when each is
--- logged. Pure: Analytics.luau does the counting and the logging. Ported from ragdoll-meme-party's
--- src/shared/Onboarding/OnboardingSteps.luau (#86), with BONK DECK's steps:
+-- The onboarding funnel (#21): the steps of a new player's first visit (a Practice Range trip doesn't end it, #24), in
+-- order, and the rule for when each is logged. Pure: Analytics.luau does the counting and the logging. Ported from
+-- ragdoll-meme-party's src/shared/Onboarding/OnboardingSteps.luau (#86), with BONK DECK's steps:
 --   1 Joined                profile loaded
 --   2 Pressed PLAY          the server accepted their PLAY in the main menu, seated or waiting for a seat (#331)
 --   3 First match started   the first match the player is in

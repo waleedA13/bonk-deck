@@ -2,10 +2,11 @@
 -- The Practice Range's teleports on a live server (#24), used by both sides: RangeEntryService (main place, to the
 -- range) and RangeService (range place, back). Wiring only; the retry rules are RangeTeleport's (spec).
 --   go      teleports one player, marks them busy so a repeat request is dropped, and tries again on a late
---           TeleportInitFailed (capped). Busy ends when the player leaves, when the teleport gives up, or after
---           BUSY_SECONDS, so a teleport Roblox never reports on can't lock the player out. `wanted` (optional) is
---           checked before every try and before telling the client "Failed": once it says no (the player pressed
---           PLAY while a retry waited), the trip is dropped without a word, so it never pulls them out of a match.
+--           TeleportInitFailed (capped). Busy ends when the player leaves, when the teleport gives up, or
+--           BUSY_SECONDS after Roblox accepted it, so one it never reports on can't lock the player out. `wanted`
+--           (optional) is checked before every try and before telling the client "Failed": once it says no (the player
+--           pressed PLAY while a retry waited), the trip is dropped without a word, so it never pulls them out of a
+--           match.
 --   tell    RangeTeleportFailed to that player (a refusal, or "Failed" after the retries).
 -- Checked by hand: Studio can't teleport an unpublished file.
 
@@ -74,6 +75,8 @@ local function send(player: Player, placeId: number, options: TeleportOptions?)
 		giveUp(player)
 	elseif result == "Cancelled" then
 		forget(player)
+	elseif busyUntil[player] then
+		busyUntil[player] = os.clock() + BUSY_SECONDS -- the tries before this one may have used up seconds of it
 	end
 end
 
@@ -117,7 +120,10 @@ function RangeTravel.start()
 			end)
 		end
 	)
-	Players.PlayerRemoving:Connect(forget)
+	-- Deferred, so every other PlayerRemoving handler still sees `busy`: it tells DataRuntime a trip from a quit.
+	Players.PlayerRemoving:Connect(function(player: Player)
+		task.defer(forget, player)
+	end)
 end
 
 return RangeTravel
