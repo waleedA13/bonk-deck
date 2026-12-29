@@ -11,6 +11,7 @@ local CardIconsModel = {}
 CardIconsModel.MAX_ICONS = 5 -- past this, the last slot becomes a "+n" chip
 CardIconsModel.ICON = Vector2.new(30, 42) -- px, fixed so icons read the same at any distance (phone check)
 CardIconsModel.GAP = 3 -- px between icons
+CardIconsModel.MARK = 28 -- px, a mark after the icons: the Curse on them, or that no more land (#109)
 CardIconsModel.FADE = 0.75 -- how far the round timer fades while icons are behind it
 CardIconsModel.MAX_DISTANCE = 120 -- studs; past this the billboard hides (clutter and cost)
 CardIconsModel.HEAD_OFFSET = Vector3.new(0, 2.6, 0) -- studs over the head; the curse card hangs from here too
@@ -71,10 +72,11 @@ function CardIconsModel.countText(count: number): string?
 	return if count > 1 then `x{count}` else nil
 end
 
--- The billboard's width in px for `icons` icons plus the overflow chip when `overflow` > 0.
-function CardIconsModel.width(icons: number, overflow: number): number
-	local slots = icons + (if overflow > 0 then 1 else 0)
-	return if slots == 0 then 0 else slots * CardIconsModel.ICON.X + (slots - 1) * CardIconsModel.GAP
+-- The billboard's width in px for `icons` icons plus the overflow chip when `overflow` > 0, and the `marks` after them.
+function CardIconsModel.width(icons: number, overflow: number, marks: number?): number
+	local slots, after = icons + (if overflow > 0 then 1 else 0), marks or 0
+	local gaps = math.max(slots + after - 1, 0)
+	return slots * CardIconsModel.ICON.X + after * CardIconsModel.MARK + gaps * CardIconsModel.GAP
 end
 
 -- The Leader's id from a LeaderChanged payload; nil for nobody or a payload that isn't one.

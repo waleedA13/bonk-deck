@@ -11,6 +11,8 @@ local Types = require(ReplicatedStorage.Shared.Types)
 
 local Curses = {}
 
+Curses.HIT = 1 -- s from the server's word on a throw to its card's hit (ViewmodelCard's activate and LETS_GO, CardPlayLook.FLIGHT)
+
 export type On = Types.AimedCursePayload
 type Listener = (on: On) -> ()
 

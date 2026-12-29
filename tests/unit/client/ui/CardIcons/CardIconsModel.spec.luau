@@ -91,6 +91,8 @@ describe("CardIconsModel.width", function()
 		expect(w).toBe(3 * CardIconsModel.ICON.X + 2 * CardIconsModel.GAP)
 		expect(CardIconsModel.width(4, 2)).toBe(5 * CardIconsModel.ICON.X + 4 * CardIconsModel.GAP)
 		expect(CardIconsModel.width(0, 0)).toBe(0)
+		expect(CardIconsModel.width(0, 0, 1)).toBe(CardIconsModel.MARK) -- cursed before their first card
+		expect(CardIconsModel.width(3, 0, 2)).toBe(w + 2 * (CardIconsModel.MARK + CardIconsModel.GAP))
 	end)
 end)
 

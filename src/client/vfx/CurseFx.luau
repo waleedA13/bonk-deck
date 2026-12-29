@@ -21,6 +21,7 @@ local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local Curses = require(script.Parent.Parent.Curses)
 local Fighters = require(script.Parent.Parent.Fighters)
 local CardIconsModel = require(script.Parent.Parent.ui.CardIcons.CardIconsModel)
 local CardPieceFx = require(script.Parent.CardPieceFx)
@@ -40,7 +41,7 @@ CurseFx.Images = {
 }
 CurseFx.SPLAT_SIZE = NumberRange.new(1.8, 2.8) -- studs across
 CurseFx.DRIP_RATE = 6 -- per second (about 3 alive)
-CurseFx.HIT = 1 -- s from a pick to its card's hit (ViewmodelCard's activate and LETS_GO, CardPlayLook.FLIGHT)
+CurseFx.HIT = Curses.HIT -- s, also from a pick
 -- Your own icon, design px, in the ammo count's row: as high as the count, so what stays clear of that is clear of it.
 local SELF_CARD, SELF_BAR = WeaponBarModel.CURSE_ICON, 38 -- wide; a longer bar would run into the raised card's frame on an iPad (#109)
 local SELF_GAP = 8 -- between the icon and the bar

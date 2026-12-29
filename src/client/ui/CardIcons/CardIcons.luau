@@ -7,6 +7,8 @@
 -- that player's build or the Leader changes; the per-frame work is fading the round timer.
 --   CardPicked    -> that player's build (a Curse is skipped: it lands on the Leader, not the picker)
 --   CardPlayed    -> the same, for a card played from the hand (#109)
+--   Curses        -> after the icons: a slime skull while a thrown Curse is on them, and it crossed out once no more land
+--                    on them this round
 --   LeaderChanged -> move the crown and the gold name
 --   RoundState    -> a new match clears every build; with hands on, the end of the round does
 --   RoundWins     -> player attribute: the Leader's win pips
@@ -21,7 +23,9 @@ local Cards = require(ReplicatedStorage.Shared.Cards)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Types = require(ReplicatedStorage.Shared.Types)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local Curses = require(script.Parent.Parent.Parent.Curses)
 local Fighters = require(script.Parent.Parent.Parent.Fighters)
+local CurseArt = require(script.Parent.Parent.CurseArt)
 local UiKit = require(script.Parent.Parent.UiKit)
 local HudModel = require(script.Parent.Parent.HudModel)
 local CardIconsModel = require(script.Parent.CardIconsModel)
@@ -311,6 +315,27 @@ local function drawRow(s: State, userId: number, row: Frame): (number, number)
 	return #icons, overflow
 end
 
+-- The Curse's marks in `row`, after the icons. Returns how many: none for someone who is out.
+function CardIcons.drawMarks(row: Frame, userId: number, humanoid: Humanoid?): number
+	if humanoid and humanoid.Health <= 0 then
+		return 0
+	end
+	local marks = 0
+	local function add(part: string)
+		marks += 1
+		local mark = CurseArt.label(part, row, part)
+		mark.LayoutOrder = CardIconsModel.MAX_ICONS + 1 + marks
+		mark.Size = UDim2.fromOffset(CardIconsModel.MARK, CardIconsModel.MARK)
+	end
+	if Curses.running(userId, Workspace:GetServerTimeNow()) then
+		add("cursed")
+	end
+	if Curses.immune(userId) then
+		add("immune")
+	end
+	return marks
+end
+
 local function redraw(s: State, userId: number)
 	if s.watchedRow and s.watched == userId then
 		drawRow(s, userId, s.watchedRow)
@@ -322,7 +347,28 @@ local function redraw(s: State, userId: number)
 	local icons, overflow = drawRow(s, userId, entry.row)
 	local model = s.resolve(userId)
 	local humanoid = if model then model:FindFirstChildOfClass("Humanoid") else nil
-	CardIcons.markLeader(entry, humanoid, s.leader == userId, s.wins[userId], CardIconsModel.width(icons, overflow))
+	local width = CardIconsModel.width(icons, overflow, CardIcons.drawMarks(entry.row, userId, humanoid))
+	CardIcons.markLeader(entry, humanoid, s.leader == userId, s.wins[userId], width)
+end
+
+-- The thrown Curse on one player changed: their marks do as its card hits, and as it runs out, which nobody sends.
+local function onAimedCurse(on: Curses.On)
+	local s = current()
+	local function drawIn(seconds: number)
+		task.delay(seconds, function()
+			if state == s then
+				redraw(s, on.target)
+			end
+		end)
+	end
+	if on.by then
+		drawIn(Curses.HIT)
+	else
+		redraw(s, on.target)
+	end
+	if on.cardId and on.endsAt then
+		drawIn(on.endsAt - Workspace:GetServerTimeNow() + 0.05)
+	end
 end
 
 -- The same row in another frame (the spectator bar, #19); nil clears it. The frame brings its own layout.
@@ -583,6 +629,13 @@ function CardIcons.start()
 	table.insert(s.connections, Remotes.CardPicked.OnClientEvent:Connect(CardIcons.onCardPicked))
 	table.insert(s.connections, Remotes.CardPlayed.OnClientEvent:Connect(CardIcons.onCardPicked)) -- the same payload
 	table.insert(s.connections, Remotes.LeaderChanged.OnClientEvent:Connect(CardIcons.onLeaderChanged))
+	table.insert(
+		s.connections,
+		Remotes.Knockout.OnClientEvent:Connect(function(payload: Types.KnockoutPayload)
+			task.delay(0.2, redraw, s, payload.victim) -- their health can get here just after
+		end)
+	)
+	Curses.listen(onAimedCurse)
 	-- Someone who joins while there is a Leader gets the name before the game's font: it measures too narrow in the
 	-- stand-in one and is cut ("Play..."). GetTextBoundsAsync returns once the font is in (PreloadAsync on a label
 	-- returned at once in Studio).
