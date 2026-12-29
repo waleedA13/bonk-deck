@@ -111,8 +111,15 @@ type Showing = {
 	step: RBXScriptConnection?,
 }
 
--- The kill feed's: true while a phone's pop-up is up, which sits under the feed's newest line, over the older ones.
-Knockouts.onCover = nil :: ((covered: boolean) -> ())?
+-- Who shares a phone's top right corner with the pop-up (the kill feed, the pop-up words): told true while it is up,
+-- under the feed's newest line and over the older ones.
+Knockouts.onCover = {} :: { [string]: (covered: boolean) -> () }
+
+local function cover(covered: boolean)
+	for _, tell in Knockouts.onCover do
+		tell(covered)
+	end
+end
 
 local gui: ScreenGui? = nil
 local showing: Showing? = nil
@@ -488,17 +495,22 @@ function Knockouts.animate(
 	end
 end
 
-function Knockouts.hide()
+local function remove(): boolean
 	local old = showing
 	showing = nil
-	if old then
-		if old.step then
-			old.step:Disconnect()
-		end
-		old.frame:Destroy()
-		if Knockouts.onCover then
-			Knockouts.onCover(false)
-		end
+	if old == nil then
+		return false
+	end
+	if old.step then
+		old.step:Disconnect()
+	end
+	old.frame:Destroy()
+	return true
+end
+
+function Knockouts.hide()
+	if remove() then
+		cover(false)
 	end
 end
 
@@ -543,10 +555,10 @@ local function slam(screen: ScreenGui, show: KnockoutRules.Show)
 			return
 		end
 	end
-	Knockouts.hide()
 	local safe = screen.AbsoluteSize
 	local box = if show.kind == "Card" then KnockoutLayout.card(safe) else KnockoutLayout.popUp(safe)
 	local frame = Knockouts.draw(screen, show, box.size)
+	remove() -- after the drawing: if that fails, the old one still ends and frees the corner
 	local centre = box.position + box.size / 2
 	frame.Position = UDim2.fromOffset(centre.X, centre.Y)
 	local new: Showing = {
@@ -556,9 +568,7 @@ local function slam(screen: ScreenGui, show: KnockoutRules.Show)
 	}
 	showing = new
 	local right = if centre.X > safe.X / 2 then safe.X else nil
-	if right and Knockouts.onCover then
-		Knockouts.onCover(true)
-	end
+	cover(right ~= nil) -- told once: a "free" between two pop-ups would start the waiting words behind the second
 	local most = KnockoutLayout.most(show.kind, box.size, show.streak)
 	local move = if GuiService.ReducedMotionEnabled
 		then nil
@@ -588,7 +598,7 @@ function Knockouts.start()
 	screen.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
 	screen.ClipToDeviceSafeArea = false -- one that leaves runs to the screen's edge, or it is cut off in mid-air
 	screen.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-	screen.DisplayOrder = 11 -- over the HUD (10), under the pop-up words (12)
+	screen.DisplayOrder = 11 -- over the HUD (10), under a PC's pop-up words (12)
 	screen.Parent = player:WaitForChild("PlayerGui")
 	gui = screen
 	local pictures = {}

@@ -367,30 +367,6 @@ describe("AwardsLayout.fit", function()
 		expect(l.cards[5].rect.Width).toBeGreaterThan(l.cards[6].rect.Width)
 	end)
 
-	-- The goal beside OPEN PACK and PLAY AGAIN in #367's bar, as its AwardsLayout.bar gives it (PR #379, 0cf7dde8): its
-	-- unit, its height, and its width with a waiting pack and without one.
-	local GOALS = {
-		{ unit = 1, height = 48, widths = { 271, 390 } }, -- the smallest phone, 568 x 320
-		{ unit = 1, height = 48, widths = { 308, 441 } }, -- 640 x 360
-		{ unit = 1, height = 48, widths = { 345, 489 } }, -- the Galaxy A06
-		{ unit = 1.5, height = 74, widths = { 500, 712 } }, -- a tablet
-		{ unit = 1.9, height = 108, widths = { 1243, 1516 } }, -- a PC
-	}
-
-	it("fits the streak bonus next to PLAY AGAIN, on the smallest phone too (#315)", function()
-		for _, goal in GOALS do
-			local row = 16 * goal.unit -- what the level's row under it keeps
-			local left = AwardsLayout.em("+70 XP") * row + 7 * goal.unit -- the XP stand before the brain
-			for _, width in goal.widths do
-				local edge = width - 36 * goal.unit -- the next pack's picture is behind it
-				local fit = AwardsLayout.bonus(goal.height - row, edge - left, "+60", "Streak bonus")
-				expect(left + fit.width).toBeLessThanOrEqual(edge)
-				local far = AwardsLayout.em("3333 XP to go") * math.max(UiStyle.MinText, 14 * goal.unit)
-				expect(left + fit.cells.Max.X).toBeLessThanOrEqual(edge - far)
-			end
-		end
-	end)
-
 	it("puts the streak bonus under the Brain Cells, readable, no piece over another", function()
 		for _, height in { 32, 50, 52, 78, 112 } do
 			for _, room in { 126, 400 } do
@@ -415,16 +391,42 @@ describe("AwardsLayout.fit", function()
 		end
 	end)
 
-	it("keeps CONTINUE big enough for a thumb, on the bar and clear of the rewards", function()
+	it("keeps every button of the bar big enough for a thumb, on the bar and clear of the rest", function()
+		local screens = table.clone(SCREENS)
+		table.insert(screens, Vector2.new(568, 262)) -- the smallest phone
+		for _, safe in screens do
+			local floor = AwardsLayout.fit(safe, LONG, nil).floor
+			for _, waits in { true, false } do
+				local bar = AwardsLayout.bar(safe, floor, waits)
+				local buttons = { bar.play }
+				if waits then
+					table.insert(buttons, bar.pack :: Rect)
+					expect(overlap(buttons[1], buttons[2])).toBe(false)
+				else
+					expect(bar.pack).toBeNil()
+				end
+				for _, button in buttons do
+					expect(math.min(button.Width, button.Height)).toBeGreaterThanOrEqual(UiStyle.MinTouch)
+					expect(button.Min.Y).toBeGreaterThanOrEqual(floor)
+					expect(inside(button, safe)).toBe(true)
+					expect(overlap(button, bar.goal)).toBe(false)
+				end
+				expect(bar.goal.Min.Y).toBeGreaterThanOrEqual(floor)
+				expect(inside(bar.goal, safe)).toBe(true)
+				expect(bar.goal.Width).toBeGreaterThanOrEqual(260) -- what "+70 XP", "+35" and "130 XP to go" need
+			end
+		end
+	end)
+
+	it("makes PLAY AGAIN the bigger of the two buttons, and gives the goal the pack's room when none waits", function()
 		for _, safe in SCREENS do
-			local l = AwardsLayout.fit(safe, LONG, nil)
-			expect(l.continue.Height).toBeGreaterThanOrEqual(UiStyle.MinTouch)
-			expect(l.continue.Width).toBeGreaterThanOrEqual(UiStyle.MinTouch)
-			expect(l.continue.Min.Y).toBeGreaterThanOrEqual(l.floor)
-			expect(l.rewards.Min.Y).toBeGreaterThanOrEqual(l.floor)
-			expect(inside(l.continue, safe)).toBe(true)
-			expect(inside(l.rewards, safe)).toBe(true)
-			expect(overlap(l.continue, l.rewards)).toBe(false)
+			local floor = AwardsLayout.fit(safe, LONG, nil).floor
+			local full, free = AwardsLayout.bar(safe, floor, true), AwardsLayout.bar(safe, floor, false)
+			local pack = assert(full.pack, "a pack waits")
+			expect(full.play.Width).toBeGreaterThan(1.3 * pack.Width)
+			expect(free.goal.Width).toBeGreaterThanOrEqual(full.goal.Width + pack.Width)
+			expect(free.play.Min).toEqual(full.play.Min) -- it stands still when a pack comes or goes
+			expect(free.play.Max).toEqual(full.play.Max)
 		end
 	end)
 end)

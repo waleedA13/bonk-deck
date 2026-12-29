@@ -9,11 +9,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local CardBarModel = require(script.Parent.Parent.ui.CardBar.CardBarModel)
 local HudModel = require(script.Parent.Parent.ui.HudModel)
+local WeaponBarModel = require(script.Parent.Parent.ui.WeaponBarModel)
 
 local BuffRow = {}
 
 local STICK_RIGHT = 111 -- px: Roblox's thumbstick ring at rest ends at 103
-local SLOTS_LEFT = 0.4 -- share of the screen: the weapon slots start there on touch (WeaponBarModel.TOUCH_LEFT, #304)
 
 BuffRow.GAP = 6 -- between the bar and the row
 BuffRow.SPACING = 10 -- between two icons
@@ -32,7 +32,8 @@ function BuffRow.spot(screen: Vector2, barPosition: Vector2?, barSize: Vector2?,
 	elseif hands and screen.Y < HudModel.PHONE_HEIGHT then
 		local _, _, hand = CardBarModel.layout(CardBarModel.MAX_SHOWN + 1, 1, screen) -- a full one hangs lowest
 		local under = hand.position.Y + hand.size.Y + BuffRow.GAP
-		return { position = Vector2.new(STICK_RIGHT, under), anchor = Vector2.zero, right = screen.X * SLOTS_LEFT }
+		local slots = screen.X * WeaponBarModel.TOUCH_LEFT
+		return { position = Vector2.new(STICK_RIGHT, under), anchor = Vector2.zero, right = slots }
 	elseif hands then
 		local under = HudModel.playedBottom(screen) + BuffRow.GAP
 		return { position = Vector2.new(barPosition.X, under), anchor = Vector2.zero }

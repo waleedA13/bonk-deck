@@ -186,6 +186,33 @@ local SLAB = ColorSequence.new({
 })
 local PRESSED = Vector2.new(0, UiKit.LIP * 0.7) -- the face sinks into the lip while held
 
+-- Gives a button its own face and lip colours: the slab's grey shade turns white to mud. Also for a piece that is no
+-- kit button (the menu's page tabs, a slider's knob), which gets a slab.
+function UiKit.paint(button: GuiObject, paint: UiStyle.Paint)
+	button.BackgroundColor3 = paint.face
+	local slab = button:FindFirstChild("Slab") :: UIGradient?
+	if not slab then
+		local new = Instance.new("UIGradient")
+		new.Name = "Slab"
+		new.Rotation = 90
+		new.Parent = button
+		slab = new
+	end
+	-- A gradient multiplies the face, so the lip goes in as the share of the face that gives its colour.
+	local function share(face: number, lip: number): number
+		return if face > 0 then math.min(lip / face, 1) else 1
+	end
+	local lip =
+		Color3.new(share(paint.face.R, paint.lip.R), share(paint.face.G, paint.lip.G), share(paint.face.B, paint.lip.B))
+	local top = Color3.new(1, 1, 1);
+	(slab :: UIGradient).Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, top),
+		ColorSequenceKeypoint.new(1 - UiKit.LIP - 0.001, top:Lerp(lip, 0.1)),
+		ColorSequenceKeypoint.new(1 - UiKit.LIP, lip),
+		ColorSequenceKeypoint.new(1, lip),
+	})
+end
+
 -- Primary: HUD yellow with ink text (one per screen, the main action). Secondary: light panel, white text.
 function UiKit.button(name: string, parent: Instance, label: string, kind: ButtonKind, onPress: () -> ()): TextButton
 	local button = Instance.new("TextButton")

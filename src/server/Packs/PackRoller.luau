@@ -4,8 +4,8 @@
 -- A pack holds Config.Packs.CardsPerPack different cards (fewer only if fewer can drop). Each slot picks a rarity
 -- tier with PackOdds' chances, then one of that tier's cards evenly, leaving out cards already in the pack.
 -- Pity: `pity` counts the packs opened since the last pity pack. Every Config.Packs.PityEvery-th pack is a pity pack:
--- its first card is a PityMinRarity-or-better card the player doesn't own. When they own every such card (today
--- every player owns the whole catalog), it is a PityMinRarity-or-better duplicate instead, which levels that card.
+-- its first card is a PityMinRarity-or-better card the player doesn't own. When they own every such card, it is a
+-- PityMinRarity-or-better duplicate instead, which levels that card.
 -- With no such card in the pool at all, it is a normal pack. The count starts again after every pity pack.
 -- Spec: tests/unit/server/Packs/PackRoller.spec.luau
 
