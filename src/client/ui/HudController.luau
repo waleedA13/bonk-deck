@@ -315,7 +315,9 @@ function HudController.start()
 	state = s
 
 	local function fit()
-		Hud.applyScale(hud, hud.gui.AbsoluteSize)
+		local glass = hud.edgeGui -- the whole screen, like the crosshair's gui
+		local middle = glass.AbsolutePosition.Y + glass.AbsoluteSize.Y / 2 - hud.gui.AbsolutePosition.Y
+		Hud.applyScale(hud, hud.gui.AbsoluteSize, middle)
 		Hud.setTouch(hud, UserInputService.PreferredInput == Enum.PreferredInput.Touch)
 	end
 	fit()
@@ -324,7 +326,10 @@ function HudController.start()
 	end
 	showVitals()
 	table.insert(s.connections, player:GetAttributeChangedSignal("Spectating"):Connect(showVitals))
-	table.insert(s.connections, hud.gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit))
+	for _, gui in { hud.gui, hud.edgeGui } do
+		table.insert(s.connections, gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit))
+		table.insert(s.connections, gui:GetPropertyChangedSignal("AbsolutePosition"):Connect(fit)) -- `fit` measures from it
+	end
 	table.insert(s.connections, UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(fit))
 
 	if player.Character then

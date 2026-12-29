@@ -86,6 +86,51 @@ describe("SoundManifest", function()
 		}, "2026-12-23")
 	end)
 
+	it("has shakoifish-dotcom's sounds for the six pack cards, take by take (#207)", function()
+		local flaps = { 9113819357, 9113819190, 9113819586, 9113819700, 9113819353 }
+		local poofs = { 9116406610, 9116406643, 9116407225 }
+		local rings = { 9116223893, 9116224467, 9116223567 }
+		local ice = { 9114865628, 9114865174, 9114865191, 9114864974 }
+		expectPicks({
+			SnackBite = { { 9113660664, 9113660777, 9113138343 } },
+			SnackBreakHeal = { { 9119834248, 9119834424, 9119833793 } },
+			MainCharacterFlash = { { 9116384799, 9116385056, 9116385087 } },
+			MainCharacterCape = { flaps },
+			MainCharacterEnd = { poofs },
+			GlideOpen = { flaps, poofs },
+			GlideClose = { poofs },
+			UnderdogFin = { { 9125702697, 9125702803, 9125702439 } },
+			UnderdogBite = { { 9119055727, 9119055501, 9119057428 } },
+			PerfectDodgeCharge = { rings },
+			PerfectDodgeFull = { rings, rings },
+			PerfectDodge = { { 9116904355, 9116904685, 9116904242 }, ice },
+			PerfectDodgeHit = { ice },
+			BulletBounce = { { 9113863445, 9113863640, 9113863766 } },
+		}, "2026-12-22")
+	end)
+
+	it("starts Snack Break's apple take at its bite, not at the 0.93 s of quiet before it (#207)", function()
+		expect(SoundManifest.Sounds.SnackBite.starts).toEqual({ 0.03, 0.063, 0.93 })
+	end)
+
+	it("keeps the one loud heal and the one loud bounce down with their other takes (#207)", function()
+		-- Peaks in Studio at full sliders, gains at 1: heal 0.11, 0.11, 0.32; bounce 0.14, 0.37, 0.10.
+		expect(SoundManifest.Sounds.SnackBreakHeal.gains).toEqual({ 1, 1, 0.4 })
+		expect(SoundManifest.Sounds.BulletBounce.gains).toEqual({ 1, 0.4, 1 })
+	end)
+
+	it("rings the second dodge charge twice, each higher than the ring before it (#207)", function()
+		local ring = SoundManifest.Sounds.PerfectDodgeCharge.pitch or { 1, 1 }
+		local full = SoundManifest.parts(SoundManifest.Sounds.PerfectDodgeFull)
+		expect(#full).toBe(2)
+		for _, part in full do
+			local pitch = part.pitch or { 1, 1 }
+			expect(pitch[1]).toBeGreaterThan(ring[2])
+			ring = pitch
+		end
+		expect(full[2].delay or 0).toBeGreaterThan(0)
+	end)
+
 	it("cranks once per pull of the food launcher's wind-up (#157), each turn over before the next", function()
 		expect(delays("LauncherCrank")).toEqual({ 0, 0.29, 0.59 })
 		for _, part in SoundManifest.parts(SoundManifest.Sounds.LauncherCrank) do
@@ -198,6 +243,44 @@ describe("SoundManifest", function()
 		local parts = SoundManifest.parts(SoundManifest.Sounds.CardPlay)
 		expect(parts[2].delay).toBe(0.13)
 		expect(parts[3].delay).toBe(0.18)
+	end)
+
+	it("has shakoifish-dotcom's Kitchen picks, take by take, with the pick on each source line (#181)", function()
+		expectPicks({
+			ToasterCoils = { { 9116259834, 9116260150, 9116260154 }, { 9116993621 } },
+			ToasterPop = {
+				{ 9114497488, 9114497821, 9114497592, 9114497683 },
+				{ 9126102242 },
+			},
+			FridgeFans = {
+				{ 9116993085, 9116993235 },
+				{ 9114858761 },
+			},
+			FridgeBlast = {
+				{ 9113865022, 9113865463, 9113865125 },
+				{ 9125611419 },
+			},
+			IceBreak = { { 9125610930, 9125611268, 9125610927 } },
+		}, "2026-12-26")
+	end)
+
+	it("heats the toaster's coils until the toast pops, and hardly longer (#244)", function()
+		local hum = SoundManifest.parts(SoundManifest.Sounds.ToasterCoils)[2]
+		local pitch, length = hum.pitch or { 1, 1 }, hum.maxLength or math.huge
+		expect(length / pitch[2]).toBeGreaterThanOrEqual(Config.Toaster.StandSeconds)
+		expect(length / pitch[1]).toBeLessThan(Config.Toaster.StandSeconds + 0.1) -- its loudest part has to meet the pop
+	end)
+
+	it("dings a tenth of a second after the toaster's spring", function()
+		expect(delays("ToasterPop")).toEqual({ 0, 0.1 })
+	end)
+
+	it("runs the fridge's fans for the whole warning, its crackle while feet are frozen (#244)", function()
+		for _, part in SoundManifest.parts(SoundManifest.Sounds.FridgeFans) do
+			expect((part.maxLength or 0) / fixedPitch(part)).toBeCloseTo(Config.Fridge.WarnSeconds, 3)
+		end
+		local crackle = SoundManifest.parts(SoundManifest.Sounds.FridgeBlast)[2]
+		expect((crackle.maxLength or 0) / fixedPitch(crackle)).toBeCloseTo(Config.Fridge.FreezeSeconds, 3)
 	end)
 
 	it("flags a delay on the sound itself, only extra layers can wait", function()

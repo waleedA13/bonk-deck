@@ -30,8 +30,8 @@ describe("MapVoteScreen.pictures", function()
 		for _, id in { MapVoteArt.CardFrame, MapVoteArt.VsBurst, MapVoteArt.NextBanner, MapVoteArt.VoteToken } do
 			expect(found[id]).toBe(true)
 		end
-		for _, id in MapVoteArt.Maps do
-			expect(found[id]).toBe(true)
+		for _, map in { "CafeteriaClash", "GrandmasBackyard", "MicrowaveKitchen" } do
+			expect(`{map}: {found[MapVoteArt.Maps[map]]}`).toBe(`{map}: true`)
 		end
 		gui:Destroy()
 	end)

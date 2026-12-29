@@ -1337,9 +1337,9 @@ function PacksScreen.reset(screen: Screen)
 	screen.callbacks.idle()
 end
 
--- One frame of the show.
-function PacksScreen.step(screen: Screen)
-	local elapsed = os.clock() - screen.startedAt
+-- One frame of the show, at `now` on os.clock (specs set it).
+function PacksScreen.step(screen: Screen, now: number?)
+	local elapsed = (now or os.clock()) - screen.startedAt
 	local clock = screen.clock
 	if screen.phase == "Closing" and clock and elapsed >= clock.summary + PacksTimeline.length(PacksTiming.Summary) then
 		PacksScreen.reset(screen)
