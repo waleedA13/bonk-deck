@@ -304,6 +304,48 @@ describe("CurseFx on the body a Curse is on (#138)", function()
 		expect(root:FindFirstChild("SauceDrip")).toBeNil()
 	end)
 
+	-- A Curse from somebody's hand (#109), as the server's AimedCurse tells it
+	local function thrown(target: number, cardId: string?, more: { [string]: any }?): { string }
+		local on: { [string]: any } = { target = target, cardId = cardId, immune = false }
+		if cardId then
+			on.endsAt = Workspace:GetServerTimeNow() + 60
+			on.usesLeft = if cardId == "ButterFingers" then 2 else nil
+		end
+		for key, value in (more or {}) :: { [string]: any } do
+			on[key] = value
+		end
+		return CurseFx.onAimed(on :: any)
+	end
+
+	it("keeps each player's thrown Curse apart, and the draft's word on the Leader leaves them alone", function()
+		expect(thrown(BOT, "ButterFingers", { by = 7 })).toEqual({ "ButterFingers" })
+		expect(thrown(BOT - 1, "SauceTrail", { by = BOT })).toEqual({ "SauceTrail" })
+		expect(CardPieceFx.wearing(BOT, "ButterFingers")).toBe(true)
+		expect(CardPieceFx.wearing(BOT - 1, "SauceTrail")).toBe(true)
+		curse(nil, 0)
+		expect(CardPieceFx.wearing(BOT, "ButterFingers")).toBe(true)
+		thrown(BOT - 1, nil) -- the round is over for them
+		expect(CardPieceFx.wearing(BOT - 1, "SauceTrail")).toBe(false)
+		expect(CardPieceFx.wearing(BOT, "ButterFingers")).toBe(true)
+	end)
+
+	it("takes a Curse that another replaced off at once, also with one slow reload to go", function()
+		thrown(BOT, "ButterFingers", { by = 7, usesLeft = 1 })
+		thrown(BOT, "SauceTrail", { by = 8, replaced = "ButterFingers" })
+		expect(CardPieceFx.wearing(BOT, "ButterFingers")).toBe(false)
+		expect(CardPieceFx.wearing(BOT, "SauceTrail")).toBe(true)
+	end)
+
+	it("puts a thrown Curse's look on later when its card has to wait its turn in the hand", function()
+		thrown(BOT, "SauceTrail", { by = 7 })
+		CurseFx.arrives(BOT, "SauceTrail", 0)
+		task.wait()
+		expect(CardPieceFx.waiting(BOT, "SauceTrail")).toBe(false)
+		thrown(BOT - 1, "SauceTrail", { by = 7 })
+		CurseFx.arrives(BOT - 1, "SauceTrail", 3)
+		expect(CardPieceFx.waiting(BOT - 1, "SauceTrail")).toBe(true)
+	end)
+
 	it("lets a thrown card reach only the body its Curse is on, in sight and in range", function()
 		local from = AT + Vector3.new(0, 0, 40)
 		expect(CurseFx.inReach("ButterFingers", from)).toBeNil() -- nobody is cursed

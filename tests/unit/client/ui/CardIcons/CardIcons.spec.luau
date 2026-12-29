@@ -11,7 +11,10 @@ local afterEach = JestGlobals.afterEach
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
-local ui = StarterPlayer.StarterPlayerScripts.Client.ui
+local Client = StarterPlayer.StarterPlayerScripts.Client
+local Curses = require(Client.Curses)
+local ui = Client.ui
+local CurseArt = require(ui.CurseArt)
 local CardIcons = require(ui.CardIcons.CardIcons)
 local CardIconsModel = require(ui.CardIcons.CardIconsModel)
 
@@ -239,5 +242,52 @@ describe("CardIcons.markLeader", function()
 		expect(bot.entry.gui.Enabled).toBe(true)
 		CardIcons.markLeader(bot.entry, bot.humanoid, false, 2, 0)
 		expect(bot.entry.gui.Enabled).toBe(false)
+	end)
+end)
+
+describe("CardIcons.drawMarks (#109)", function()
+	local BOT = -8
+
+	afterEach(Curses.reset)
+
+	-- What shows over BOT's head after the server's word, left to right, by the picture itself.
+	local function marks(on: { [string]: any }, humanoid: Humanoid?): { string }
+		on.target = BOT
+		Curses.receive(on)
+		local row = Instance.new("Frame")
+		local count = CardIcons.drawMarks(row, BOT, humanoid)
+		local labels = row:GetChildren() :: { any }
+		table.sort(labels, function(a, b)
+			return a.LayoutOrder < b.LayoutOrder
+		end)
+		local names = {}
+		for _, label in labels do
+			expect(label.LayoutOrder).toBeGreaterThan(CardIconsModel.MAX_ICONS) -- after the cards and their "+n"
+			expect(label.Size).toEqual(UDim2.fromOffset(CardIconsModel.MARK, CardIconsModel.MARK))
+			for name, corner in CurseArt.PARTS do
+				if label.ImageRectOffset == corner then
+					table.insert(names, name)
+				end
+			end
+		end
+		expect(count).toBe(#names)
+		return names
+	end
+	local function later(): number
+		return Workspace:GetServerTimeNow() + 10
+	end
+
+	it("shows a Curse while it runs, and that nobody can curse them again", function()
+		expect(marks({ cardId = "SauceTrail", endsAt = later(), immune = false })).toEqual({ "cursed" })
+		expect(marks({ cardId = "MelonHead", endsAt = later(), immune = true })).toEqual({ "cursed", "immune" })
+		expect(marks({ cardId = "MelonHead", endsAt = later() - 20, immune = true })).toEqual({ "immune" }) -- it ran out
+		expect(marks({ immune = false })).toEqual({})
+	end)
+
+	it("shows nothing over someone who is out", function()
+		local bot = fighter("Bot3", "Sir Clucks")
+		bot.humanoid.Health = 0
+		expect(marks({ cardId = "SauceTrail", endsAt = later(), immune = true }, bot.humanoid)).toEqual({})
+		bot.entry.gui:Destroy()
 	end)
 end)

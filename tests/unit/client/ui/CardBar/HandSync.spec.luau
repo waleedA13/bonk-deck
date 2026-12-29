@@ -49,6 +49,12 @@ describe("HandSync, a play on its way", function()
 		expect(HandSync.play(sync, "C")).toEqual({ cardId = "C", request = 3 })
 	end)
 
+	it("names who a Curse is thrown at, and nobody for an Upgrade", function()
+		local sync = dealt({ "A", "B" })
+		expect(HandSync.play(sync, "A", -4)).toEqual({ cardId = "A", request = 1, target = -4 })
+		expect(HandSync.play(sync, "B").target).toBeNil() -- the server refuses an Upgrade with a target
+	end)
+
 	it("hides one copy of the card", function()
 		local sync = dealt({ "A", "A", "B" })
 		HandSync.play(sync, "A")

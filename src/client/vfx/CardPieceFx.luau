@@ -463,8 +463,8 @@ local function drawMoments(now: number, camera: Camera, calm: boolean, phone: bo
 				draw(`{moment.from}{moment.cardId}{piece.id}`, piece, moment.spot, moment.scale, camera, faded)
 			end
 			local hex, much = CardMomentLook.tint(moment.cardId, t, calm, away)
-			-- shortcut: one Highlight, so of two bodies hit in the same tenth of a second one takes the colour; only the
-			-- Leader is ever cursed, so that needs a change of Leader in between
+			-- shortcut: one Highlight, so of two bodies hit in the same tenth of a second one takes the colour; both still
+			-- get their splash
 			if much > there and not moment.own and faded < 1 then
 				struck, color, there = body, hex, much
 			end

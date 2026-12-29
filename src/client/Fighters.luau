@@ -60,6 +60,20 @@ function Fighters.find(id: number): Model?
 	return if player then player.Character else Fighters.bots()[id]
 end
 
+-- Whose body `part` belongs to, by combatant id.
+function Fighters.of(part: Instance): number?
+	local model = part:FindFirstAncestorWhichIsA("Model")
+	while model do
+		local player = Players:GetPlayerFromCharacter(model)
+		local id = if player then player.UserId else botId(model)
+		if id then
+			return id
+		end
+		model = model:FindFirstAncestorWhichIsA("Model")
+	end
+	return nil
+end
+
 function Fighters.name(id: number): string?
 	local player = Players:GetPlayerByUserId(id)
 	if player then

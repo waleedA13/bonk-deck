@@ -592,6 +592,20 @@ describe("Hud setters", function()
 		end
 		expect(checked >= 3).toBe(true)
 	end)
+
+	it("pops a Curse as the green card it was thrown as, with room for its words on the smallest phone", function()
+		local height = HudModel.popBox(Vector2.new(568, 262)).Height
+		for _, cardId in { "ButterFingers", "SauceTrail", "MelonHead" } do
+			Hud.popCard(hud, HudModel.cardInfo(cardId, Cards.get(cardId), 1), cardId)
+			local card = hud.pop:FindFirstChildOfClass("Frame") :: Frame
+			expect((card:FindFirstChild("Rim") :: ImageLabel).ImageColor3).toBe(UiStyle.Colors.Curse)
+			local banner = card:FindFirstChild("Banner") :: ImageLabel
+			local name = banner:FindFirstChild("Name") :: TextLabel
+			local effect = card:FindFirstChild("Effect") :: TextLabel
+			expect(banner.Size.Y.Scale * name.Size.Y.Scale * height).toBeGreaterThanOrEqual(UiStyle.MinText)
+			expect(effect.Size.Y.Scale * height).toBeGreaterThanOrEqual(2 * UiStyle.MinText)
+		end
+	end)
 end)
 
 describe("Hud motion (Reduced Motion off)", function()
