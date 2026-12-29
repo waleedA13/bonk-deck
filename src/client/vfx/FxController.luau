@@ -131,6 +131,9 @@ function FxController.onHitLanded(payload: Types.HitLandedPayload)
 		if sting then
 			Sfx.play(sting, plan.volume)
 		end
+		if plan.hurt then
+			Sfx.play(HitFeel.HURT_SOUND)
+		end
 	end
 	CardActiveFx.onHit(cards, payload)
 end
