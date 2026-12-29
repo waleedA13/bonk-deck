@@ -119,6 +119,13 @@ function HudModel.stormCountdown(phase: string, endsAt: number, now: number): nu
 	return HudModel.stormIn(endsAt, now)
 end
 
+-- Whether the storm starts closing in now: the seconds on its chip went from `before` to `after`. Not when you come in
+-- while it already runs (`before` is -1 until the chip has shown something), and not once you are out: with only bots
+-- left the round skips ahead (Config.Round.BotsOnlySeconds), so the storm starts a second after every knockout.
+function HudModel.stormBreaks(before: number?, after: number?, inRound: boolean): boolean
+	return inRound and after == 0 and before ~= nil and before > 0
+end
+
 HudModel.CARD_NAME_MAX = 24
 
 -- A picked card the card config does not know, shown by its id at the lowest tier (never an empty or huge name).

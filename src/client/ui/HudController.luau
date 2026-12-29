@@ -28,6 +28,7 @@ local Fighters = require(script.Parent.Parent.Fighters)
 local Hud = require(script.Parent.Hud)
 local HudModel = require(script.Parent.HudModel)
 local UiKit = require(script.Parent.UiKit)
+local Sfx = require(script.Parent.Parent.sfx.Sfx)
 local HurtFlash = require(script.Parent.Parent.vfx.HurtFlash)
 local StormMath = require(script.Parent.Parent.vfx.StormMath)
 local StormWall = require(script.Parent.Parent.vfx.StormWall)
@@ -218,6 +219,9 @@ local function render(dt: number)
 	local storm = HudModel.stormCountdown(s.phase, s.endsAt, now)
 	local stormText = if storm == nil then nil elseif storm > 0 then math.ceil(storm) else 0
 	if s.stormShown ~= stormText then
+		if HudModel.stormBreaks(s.stormShown, stormText, Players.LocalPlayer:GetAttribute("InRound") == true) then
+			Sfx.play("StormStart")
+		end
 		s.stormShown = stormText
 		Hud.setStorm(s.hud, stormText)
 	end

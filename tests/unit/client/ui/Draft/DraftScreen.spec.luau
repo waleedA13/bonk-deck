@@ -9,6 +9,7 @@ local Draft = StarterPlayer.StarterPlayerScripts.Client.ui.Draft
 local DraftModel = require(Draft.DraftModel)
 local DraftScreen = require(Draft.DraftScreen)
 local Hud = require(StarterPlayer.StarterPlayerScripts.Client.ui.Hud)
+local Sfx = require(StarterPlayer.StarterPlayerScripts.Client.sfx.Sfx)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -17,6 +18,7 @@ local afterEach = JestGlobals.afterEach
 
 local NOW = 1000
 local screen: DraftScreen.Screen? = nil
+local realPlay = Sfx.play
 
 local function open(
 	picks: number,
@@ -52,6 +54,8 @@ afterEach(function()
 		DraftScreen.destroy(screen)
 		screen = nil
 	end
+	Sfx.play = realPlay
+	Sfx.stop() -- a pick is heard for real, and another spec would find this mixer
 end)
 
 describe("DraftScreen", function()
@@ -101,6 +105,20 @@ describe("DraftScreen", function()
 		task.wait(0.6)
 		expect(s.gui.Enabled).toBe(false)
 		expect(s.draft).toBeNil()
+	end)
+
+	it("is heard for each card taken, with and without Reduced Motion (#181)", function()
+		local played = {}
+		Sfx.play = function(name: string)
+			table.insert(played, name)
+			return true
+		end
+		for _, reducedMotion in { false, true } do
+			local s, draft = open(2, reducedMotion)
+			take(s, draft, 1)
+			take(s, draft, 2)
+		end
+		expect(played).toEqual({ "CardPick", "CardPick", "CardPick", "CardPick" })
 	end)
 
 	it("closes in the same moment with Reduced Motion", function()

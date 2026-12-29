@@ -74,7 +74,8 @@ end
 HitFeel.HEADSHOT_STING = "BonkHeadshot" -- SoundManifest name (#181), played over the tier's hit sound
 
 HitFeel.MY_VOLUME = 1
-HitFeel.OTHER_VOLUME = 0.55 -- other players' hits sit under your own (lihfolk-sfx mix: onlookers about 0.5 to 0.7)
+HitFeel.OTHER_VOLUME = 0.55 -- everyone else's hits sit under your own (lihfolk-sfx mix: onlookers about 0.5 to 0.7)
+HitFeel.HURT_SOUND = "BonkedYou" -- SoundManifest name (#181), over the hit sound of a hit you take
 
 function HitFeel.tier(weaponId: string?, boosted: boolean?): Tier
 	if boosted then
@@ -165,7 +166,7 @@ function HitFeel.plan(payload: any, localUserId: number, budget: Budget, now: nu
 		stop = stop,
 		flash = mine and not hurt and not reducedMotion and HitFeel.allowFlash(budget, now),
 		shake = if hurt and not reducedMotion then tier.shake else 0,
-		volume = if mine or hurt then HitFeel.MY_VOLUME else HitFeel.OTHER_VOLUME,
+		volume = if mine then HitFeel.MY_VOLUME else HitFeel.OTHER_VOLUME,
 		headshot = headshot,
 		sparks = headshot and not hurt,
 		badge = headshot and hurt,

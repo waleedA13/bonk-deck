@@ -88,6 +88,7 @@ export type Menu = {
 	skin: string,
 	parts: MenuPages.Parts, -- the page builders, for pages drawn outside this module (the deck builder, #110)
 	deckBody: Frame, -- the DECK page's body: DeckBuilder draws into it (#110)
+	deckSoon: { UIScale }, -- the pop of each SOON tag on DECK; empty once the page can be opened
 	deckFirst: (() -> GuiObject?)?, -- where a gamepad starts on the DECK page, set by whoever draws it
 	memeMode: boolean, -- the SettingMemeMode attribute, which names the tier on the hero card
 	tabs: Frame, -- the icon tabs across the top of every page but Home
@@ -161,6 +162,7 @@ local function pressed(menu: Menu, button: GuiObject, quiet: boolean?)
 end
 
 local BLOCK_RADIUS = UDim.new(0, 10)
+local GREY: UiStyle.Paint = { face = Colors.Disabled, lip = Colors.Ink } -- a page icon that can't be used yet
 
 -- Settings and Packs are no pages: their tabs open a screen over the menu.
 local TABS: { { icon: MenuIcons.Name, page: PageName | "Settings" | "Packs" } } = {
@@ -370,8 +372,8 @@ local function buildModeCard(menu: Menu, index: number, mode: MenuModel.Mode): M
 	return { holder = holder, button = card, scale = scale, play = play, mode = mode }
 end
 
--- `modes` are the open ones (MenuModel.openModes).
-function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Callbacks): Menu
+-- `modes` are the open ones (MenuModel.openModes). `deckSoon`: matches don't use the deck yet, so DECK is shut.
+function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Callbacks, deckSoon: boolean?): Menu
 	local edgeGui = Instance.new("ScreenGui")
 	edgeGui.Name = "MainMenuEdge"
 	edgeGui.ResetOnSpawn = false
@@ -559,6 +561,7 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 		skin = "",
 		parts = nil :: any,
 		deckBody = nil :: any,
+		deckSoon = {},
 		deckFirst = nil,
 		memeMode = true,
 		tabs = nil :: any, -- set below, once the pages are built
@@ -592,9 +595,17 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 	onStage("Play", LunchScene.tray(scene, stage, "Play", "PLAY"), function()
 		MainMenu.play(menu)
 	end)
-	onStage("Deck", LunchScene.tray(scene, stage, "Deck", "DECK"), function()
+	local deck = LunchScene.tray(scene, stage, "Deck", "DECK", deckSoon)
+	onStage("Deck", deck, function()
 		MainMenu.showPage(menu, "Deck")
 	end)
+	if deckSoon then
+		local tag = soonTag(deck.body)
+		tag.AnchorPoint = Vector2.new(0.5, 0.5)
+		tag.Position = UDim2.fromScale(0.8, 0.12) -- the tray's top right corner, like the count on PACKS
+		tag.Size = UDim2.fromScale(0.39, 0.25) -- it grows with the tray; the word still fits at 568 x 240
+		table.insert(menu.deckSoon, popScale(tag))
+	end
 	onStage("Skins", LunchScene.tray(scene, stage, "Skins", "CHARACTERS"), function()
 		MainMenu.showPage(menu, "Skins")
 		callbacks.skins()
@@ -759,6 +770,15 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 			end
 		end)
 		menu.tabFaces[entry.page] = tabFace
+		if deckSoon and entry.page == "Deck" then
+			icon.ImageColor3 = Colors.DisabledText
+			local tag = soonTag(holder)
+			tag.AnchorPoint = Vector2.new(0.5, 1)
+			tag.Position = UDim2.fromScale(0.5, 1.06) -- on the bottom edge, as on a character that is SOON
+			tag.Rotation = -4
+			tag.Size = UDim2.fromOffset(62, 26) -- clear of the open page's bigger icon beside it
+			table.insert(menu.deckSoon, popScale(tag))
+		end
 	end
 	return menu
 end
@@ -1077,6 +1097,12 @@ end
 function MainMenu.showPage(menu: Menu, name: PageName)
 	if menu.page == name then
 		return
+	elseif name == "Deck" and #menu.deckSoon > 0 then
+		for _, pop in menu.deckSoon do -- the press lands on SOON: that is why nothing opens
+			pop.Scale = 1.35
+			MenuMotion.to(pop, "Pop", { Scale = 1 })
+		end
+		return
 	end
 	local oldName = menu.page
 	local old, new = menu.pages[oldName], menu.pages[name]
@@ -1089,7 +1115,8 @@ function MainMenu.showPage(menu: Menu, name: PageName)
 	menu.tabs.Visible = name ~= "Home"
 	menu.badge.Visible = name == "Home" -- it sits where the tabs appear
 	for page, face in menu.tabFaces do
-		UiKit.paint(face, if page == name then Paint.Yellow else Paint.White)
+		local soon = page == "Deck" and #menu.deckSoon > 0
+		UiKit.paint(face, if soon then GREY elseif page == name then Paint.Yellow else Paint.White)
 		face.Size = if page == name then UDim2.fromScale(1.12, 1.12) else UDim2.fromScale(1, 1)
 		face.Position = if page == name then UDim2.fromScale(-0.06, -0.06) else UDim2.fromScale(0, 0)
 	end

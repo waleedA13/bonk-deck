@@ -16,6 +16,7 @@ local TweenService = game:GetService("TweenService")
 
 local Cards = require(ReplicatedStorage.Shared.Cards)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
+local Sfx = require(script.Parent.Parent.Parent.sfx.Sfx)
 local UiKit = require(script.Parent.Parent.UiKit)
 local DraftArt = require(script.Parent.DraftArt)
 local DraftModel = require(script.Parent.DraftModel)
@@ -602,6 +603,7 @@ function DraftScreen.markPicked(screen: Screen, index: number)
 	if slot == nil or draft == nil then
 		return
 	end
+	Sfx.play("CardPick")
 	local done = DraftModel.done(draft)
 	setSign(screen)
 	if screen.reducedMotion and done then
