@@ -24,7 +24,7 @@ describe("MainMenu", function()
 	local played: { string }
 	local opened: { GuiButton } -- what PACKS was opened from
 
-	local function build(modes: { MenuModel.Mode }): MainMenu.Menu
+	local function build(modes: { MenuModel.Mode }, deckSoon: boolean?): MainMenu.Menu
 		return MainMenu.new(parent, modes, {
 			play = function(modeId)
 				table.insert(played, modeId)
@@ -35,7 +35,7 @@ describe("MainMenu", function()
 			end,
 			settings = function() end,
 			sound = nil,
-		})
+		}, deckSoon)
 	end
 
 	-- The menu on the day all three modes are open: the most signs and the smallest cards.
@@ -469,6 +469,41 @@ describe("MainMenu", function()
 			MainMenu.showHome(menu)
 			expect(menu.pages[name].Visible).toBe(false)
 		end
+	end)
+
+	it("keeps DECK grey, marked SOON and shut until matches use the deck, and as it was from then on", function()
+		local shut = build(MenuModel.openModes(MenuModel.MODES, {}), true)
+		MainMenu.applyScale(shut, Vector2.new(568, 320))
+		for _, from in { "Home", "Modes", "Skins" } do
+			MainMenu.showPage(shut, from :: any)
+			MainMenu.showPage(shut, "Deck") -- the tray, the page icon and a gamepad on either all end here
+			expect(shut.page).toBe(from)
+			expect(shut.pages.Deck.Visible).toBe(false)
+			expect(shut.pages[from].Visible).toBe(true)
+		end
+		for m, soon in { [menu] = false, [shut] = true } :: { [MainMenu.Menu]: boolean } do
+			MainMenu.showPage(m, "Skins")
+			local ways: { [string]: boolean } = { Deck = soon, Skins = false, Packs = false }
+			for name, tagged in ways do
+				expect(m.slabs[name].holder:FindFirstChild("Soon", true) ~= nil).toBe(tagged)
+				expect((m.tabFaces[name].Parent :: Instance):FindFirstChild("Soon", true) ~= nil).toBe(tagged)
+				expect(m.slabs[name].button.Interactable and m.tabFaces[name].Interactable).toBe(true) -- never a dead press
+			end
+			local grey = UiStyle.Colors.Disabled
+			expect(m.tabFaces.Deck.BackgroundColor3).toEqual(if soon then grey else UiStyle.Menu.Paint.White.face)
+			expect(m.scene.buttons.Deck.label.TextColor3 == UiStyle.Colors.DisabledText).toBe(soon)
+			expect(#m.scene.buttons.Deck.extras).toBe(if soon then 0 else 5) -- no cards fan out of a shut tray
+		end
+		-- A press makes both tags jump, so it says why nothing opens.
+		MenuMotion.reduced = false
+		MainMenu.showPage(shut, "Deck")
+		for _, pop in shut.deckSoon do
+			expect(pop.Scale).toBeGreaterThan(1)
+		end
+		expect(#shut.deckSoon).toBe(2)
+		expect(#menu.deckSoon).toBe(0)
+		MenuMotion.reduced = true
+		MainMenu.destroy(shut)
 	end)
 
 	it("paints every page's buttons and picture wells in the menu's own clear colours, never cream", function()
