@@ -37,7 +37,7 @@ CardBarModel.PC_RIGHT = 0.54
 -- always sits first, so it is found without looking.
 -- switches: how often you moved to another card. used: that count when you used each card (giveBack).
 -- armed: the selected card is a Curse you readied, and the next use throws it (CurseAim).
--- usedAt: when you last used a card, s (CurseAim.press).
+-- usedAt: when you last used a card, s, or nil once you switched or it came back (CurseAim.press).
 export type Hand = {
 	ids: { string },
 	selected: number,
@@ -121,6 +121,7 @@ local function switchTo(hand: Hand, place: number)
 		hand.selected = place
 		hand.switches += 1
 		hand.armed = false
+		hand.usedAt = nil
 	end
 end
 
@@ -200,6 +201,7 @@ function CardBarModel.giveBack(hand: Hand, id: string): boolean
 	if place and hand.used[id] == hand.switches then
 		hand.selected = place
 		hand.armed = false -- a Curse readied since is put down
+		hand.usedAt = nil
 		return true
 	end
 	return false

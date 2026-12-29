@@ -84,6 +84,7 @@ local function use(s: State)
 	end, os.clock())
 	if press.refused then
 		CardBar.say(s.bar, Refusals.text(press.refused))
+		return -- nothing changed, and a redraw would end the shake
 	elseif press.id then
 		CardBar.playBurst(s.bar)
 		s.send(press.id, press.target)
