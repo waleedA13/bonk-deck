@@ -147,10 +147,9 @@ describe("CardFxModel.sounds", function()
 	end)
 
 	it("only names sounds the manifest has", function()
-		for moment, byCard in CardFxModel.SOUNDS do
+		for _, byCard in CardFxModel.SOUNDS do
 			for _, name in byCard do
-				-- shortcut: the play sounds come with #181's PR 242 and are silent until then; check them here once it is in
-				expect(SoundManifest.Sounds[name] ~= nil or moment == "play").toBe(true)
+				expect(SoundManifest.Sounds[name]).never.toBeNil()
 			end
 		end
 	end)
