@@ -125,13 +125,4 @@ function CardPieces.ripple(
 	return ring
 end
 
--- A bit thrown from (x, y, z) at `angle` round the up axis: `out` and `up` studs a second, falling.
-function CardPieces.throw(piece: Piece, angle: number, out: number, up: number, t: number)
-	piece.x += math.cos(angle) * out * t
-	piece.z += math.sin(angle) * out * t
-	piece.y += up * t - 7 * t * t
-	piece.pitch = 500 * t
-	piece.yaw = angle * 57
-end
-
 return table.freeze(CardPieces)

@@ -11,7 +11,7 @@ local CardPlayLook = require(script.Parent.CardPlayLook)
 
 local INK = CardPlayLook.INK
 local at, add, flash = CardPieces.at, CardPieces.add, CardPieces.flash
-local ripple, throw = CardPieces.ripple, CardPieces.throw
+local ripple = CardPieces.ripple
 
 type Piece = CardPieces.Piece
 type Curve = CardPieces.Curve
