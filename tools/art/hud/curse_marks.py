@@ -3,9 +3,9 @@
     python tools/art/hud/curse_marks.py <out folder>
 
 Top row: ready (hollow arrow), hit (green arrow), cant (dark X), back (the card came back).
-Second row: cursed (slime skull on ink), immune (the same skull, dull and crossed out in a white ring).
+Second row: cursed (dripping slime skull), immune (the skull behind a white ring and slash).
 The arrows point right; the game turns them round. Each reads by its shape alone, at 28 to 44 px, on a light and on a
-dark wall: every one has an ink line inside a white edge. Style sheet colours. Original art, drawn from shapes here.
+dark wall: every one has both an ink and a white edge. Style sheet colours. Original art, drawn from shapes here.
 Needs Pillow.
 """
 
@@ -20,7 +20,6 @@ SMOOTH = 4  # drawn this much larger, then shrunk
 INK = (0x1A, 0x1A, 0x2E)
 GREEN = (0x8B, 0xE3, 0x3B)  # UiStyle.Colors.Curse
 LIGHT = (0xC4, 0xF5, 0x7A)
-DEEP = (0x4F, 0x9E, 0x22)
 WHITE = (0xFF, 0xFF, 0xFF)
 FULL = CELL * SMOOTH
 
@@ -67,7 +66,12 @@ def shrunk(image):
     return image.resize((CELL, CELL), Image.LANCZOS)
 
 
-ARROW = [(108, 64), (24, 22), (46, 64), (24, 106)]
+def outlined(shape, *face):
+    """The family's edge: a white rim outside a thick ink line, round `shape`."""
+    return stack((grow(shape, 13), WHITE), (grow(shape, 8), INK), *face)
+
+
+ARROW = [(106, 64), (22, 22), (42, 64), (22, 106)]
 
 
 def arrow(pen, at):
@@ -77,82 +81,80 @@ def arrow(pen, at):
 def ready():
     # The hole keeps a veil of ink, so the white line also shows in front of a white wall.
     whole = mask(arrow)
-    hole = mask(lambda pen, at: pen.polygon(at([(86, 64), (42, 42), (56, 64), (42, 86)]), fill=255))
+    hole = ImageChops.invert(grow(ImageChops.invert(whole), 10))
     line = ImageChops.subtract(whole, hole)
-    image = stack((grow(line, 8), INK), (line, WHITE))
+    image = stack((grow(line, 7), INK), (line, WHITE))
     # as far in as the ink line reaches
-    veil = ImageChops.subtract(hole, grow(line, 5))
+    veil = ImageChops.subtract(hole, grow(line, 4))
     return Image.composite(Image.new("RGBA", image.size, INK + (110,)), image, veil)
 
 
 def hit():
     whole = mask(arrow)
-    lit = mask(lambda pen, at: pen.polygon(at([(108, 64), (24, 22), (46, 64)]), fill=255))
+    lit = mask(lambda pen, at: pen.polygon(at([(106, 64), (22, 22), (42, 64)]), fill=255))
     return stack((grow(whole, 12), WHITE), (grow(whole, 7), INK), (whole, GREEN), (lit, LIGHT))
 
 
-def cross(pen, at):
-    for a, b in (((36, 36), (92, 92)), ((92, 36), (36, 92))):
-        pen.line(at([a, b]), fill=255, width=20 * SMOOTH)
-        for x, y in at([a, b]):
-            r = 10 * SMOOTH
-            pen.ellipse((x - r, y - r, x + r, y + r), fill=255)
-
-
 def cant():
-    whole = mask(cross)
-    return stack((grow(whole, 15), WHITE), (grow(whole, 9), GREEN), (whole, INK))
+    # The dark core leads, so it reads as blocked beside the green arrows.
+    bar = mask(lambda pen, at: pen.rounded_rectangle([v for p in at([(20, 54), (108, 74)]) for v in p], 5 * SMOOTH, fill=255))
+    whole = ImageChops.lighter(bar.rotate(45, Image.BICUBIC), bar.rotate(-45, Image.BICUBIC))
+    return stack((grow(whole, 18), INK), (grow(whole, 13), WHITE), (grow(whole, 8), GREEN), (whole, INK))
 
 
 def back():
-    # A turn to the left: the head of an arrow on a bent tail.
+    # A turn to the left: the head of an arrow on a tail bent down.
     def paint(pen, at):
-        pen.polygon(at([(14, 56), (60, 18), (60, 94)]), fill=255)
-        box = at([(16, 40), (112, 136)])
-        pen.arc((*box[0], *box[1]), 268, 350, fill=255, width=32 * SMOOTH)
-        pen.rectangle((*at([(56, 40)])[0], *at([(68, 72)])[0]), fill=255)
+        pen.polygon(at([(20, 58), (68, 27), (68, 89)]), fill=255)
+        pen.rectangle([v for p in at([(66, 46), (72, 70)]) for v in p], fill=255)
+        pen.arc([v for p in at([(34, 46), (106, 118)]) for v in p], 268, 361, fill=255, width=24 * SMOOTH)
+        pen.rectangle([v for p in at([(82, 81), (106, 100)]) for v in p], fill=255)
 
     whole = mask(paint)
-    return stack((grow(whole, 9), INK), (whole, GREEN))
+    return outlined(whole, (whole, GREEN))
 
 
 def disc(radius):
     return mask(lambda pen, at: pen.ellipse([v for p in at([(64 - radius, 64 - radius), (64 + radius, 64 + radius)]) for v in p], fill=255))
 
 
-def skull():
-    """The whole skull and its holes: a round head, a jaw of three drips, two eyes and a nose."""
+def oval(pen, at, x, y, rx, ry):
+    pen.ellipse([v for p in at([(x - rx, y - ry), (x + rx, y + ry)]) for v in p], fill=255)
+
+
+def skull(drips, eye):
+    """A round head on a jaw that drips: `drips` px long from left to right, eyes `eye` px wide and high."""
 
     def paint(pen, at):
-        def oval(x, y, rx, ry):
-            pen.ellipse([v for p in at([(x - rx, y - ry), (x + rx, y + ry)]) for v in p], fill=255)
-
-        oval(64, 54, 35, 31)
-        pen.rectangle([v for p in at([(43, 66), (85, 88)]) for v in p], fill=255)
-        for x, y in ((49, 90), (64, 96), (79, 88)):
-            oval(x, y, 7, 9)
+        oval(pen, at, 64, 51, 40, 31)
+        pen.rectangle([v for p in at([(38, 62), (90, 80)]) for v in p], fill=255)
+        for x, long in zip((45, 64, 83), drips):
+            pen.rounded_rectangle([v for p in at([(x - 7, 70), (x + 7, 84 + long)]) for v in p], 7 * SMOOTH, fill=255)
 
     def holes(pen, at):
-        for x in (50, 78):
-            pen.ellipse([v for p in at([(x - 11, 47), (x + 11, 71)]) for v in p], fill=255)
-        pen.polygon(at([(64, 70), (57, 81), (71, 81)]), fill=255)
+        for x in (46, 82):
+            oval(pen, at, x, 57, eye[0] / 2, eye[1] / 2)
+        pen.polygon(at([(64, 68), (58, 78), (70, 78)]), fill=255)
 
     return mask(paint), mask(holes)
 
 
 def cursed():
-    head, holes = skull()
-    shine = ImageChops.multiply(head, mask(lambda pen, at: pen.ellipse([v for p in at([(38, 26), (66, 44)]) for v in p], fill=255)))
-    return stack((disc(62), WHITE), (disc(55), INK), (head, GREEN), (shine, LIGHT), (holes, INK))
+    # no disc: the bare skull has another outline than the ring of `immune`, also far away
+    head, holes = skull((12, 23, 8), (23, 26))
+    shine = mask(lambda pen, at: oval(pen, at, 46, 33, 12, 6)).rotate(18, Image.BICUBIC, center=(46 * SMOOTH, 33 * SMOOTH))
+    return outlined(head, (head, GREEN), (ImageChops.multiply(head, shine), LIGHT), (holes, INK))
 
 
 def immune():
-    head, holes = skull()
-    bar = mask(lambda pen, at: pen.line(at([(24, 104), (104, 24)]), fill=255, width=13 * SMOOTH))
-    bar = ImageChops.multiply(bar, disc(55))
-    line = ImageChops.multiply(grow(bar, 6), disc(55))
+    head, holes = (m.transform(m.size, Image.AFFINE, (1 / 0.95, 0, 0, 0, 1 / 0.95, -10 * SMOOTH), Image.BICUBIC) for m in skull((4, 9, 4), (19, 20)))
+    head = ImageChops.multiply(ImageChops.offset(head, 13, 0), disc(45))
+    holes = ImageChops.offset(holes, 13, 0)
+    bar = mask(lambda pen, at: pen.rectangle([v for p in at([(0, 59), (128, 69)]) for v in p], fill=255)).rotate(50, Image.BICUBIC)
+    bar = ImageChops.multiply(bar, disc(52))
+    line = ImageChops.multiply(grow(bar, 3), disc(52))
     return stack(
-        (disc(62), INK), (disc(56), WHITE), (disc(46), INK), (head, DEEP), (holes, INK), (line, INK), (bar, WHITE)
+        (disc(59), INK), (disc(54), WHITE), (disc(46), INK), (head, GREEN), (holes, INK), (line, INK), (bar, WHITE)
     )
 
 
