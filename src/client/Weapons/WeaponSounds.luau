@@ -83,9 +83,9 @@ function WeaponSounds.watch(
 			-- Swapping away and back during it sends the same end again: only what is still to come is played.
 			local start = ViewmodelMath.reloadStart(starts, endsAt :: number, now)
 			for _, each in parts do
-				local wait = start + each.at * (endsAt :: number - start) - now
-				if wait > 0 then
-					task.delay(wait, part, run, each.name)
+				local left = start + each.at * (endsAt :: number - start) - now
+				if left > 0 then
+					task.delay(left, part, run, each.name)
 				elseif start == now then
 					part(run, each.name)
 				end

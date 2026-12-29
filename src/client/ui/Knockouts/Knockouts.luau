@@ -621,7 +621,11 @@ function Knockouts.start()
 	player.CharacterAdded:Connect(leave)
 	task.spawn(function()
 		local Remotes = require(ReplicatedStorage.Shared.Remotes)
-		Remotes.DraftOffers.OnClientEvent:Connect(Knockouts.hide) -- the cards have the screen now
+		Remotes.DraftOffers.OnClientEvent:Connect(function()
+			if showing and showing.frame.Name == "Card" then -- the draft's cards lie over it; your own pop-up stays
+				Knockouts.hide()
+			end
+		end)
 		Remotes.HitLanded.OnClientEvent:Connect(function(payload: unknown)
 			local show = KnockoutRules.hit(state, payload, player.UserId, os.clock())
 			if show and not behindMenu() then

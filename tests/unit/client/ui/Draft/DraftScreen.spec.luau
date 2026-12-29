@@ -18,6 +18,7 @@ local afterEach = JestGlobals.afterEach
 
 local NOW = 1000
 local screen: DraftScreen.Screen? = nil
+local realPlay = Sfx.play
 
 local function open(
 	picks: number,
@@ -53,6 +54,7 @@ afterEach(function()
 		DraftScreen.destroy(screen)
 		screen = nil
 	end
+	Sfx.play = realPlay
 	Sfx.stop() -- a pick is heard for real, and another spec would find this mixer
 end)
 
@@ -106,7 +108,7 @@ describe("DraftScreen", function()
 	end)
 
 	it("is heard for each card taken, with and without Reduced Motion (#181)", function()
-		local real, played = Sfx.play, {}
+		local played = {}
 		Sfx.play = function(name: string)
 			table.insert(played, name)
 			return true
@@ -116,7 +118,6 @@ describe("DraftScreen", function()
 			take(s, draft, 1)
 			take(s, draft, 2)
 		end
-		Sfx.play = real
 		expect(played).toEqual({ "CardPick", "CardPick", "CardPick", "CardPick" })
 	end)
 
