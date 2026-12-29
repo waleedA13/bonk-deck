@@ -202,6 +202,19 @@ describe("CurseFx on the body a Curse is on (#138)", function()
 		expect(CardPieceFx.wearing(BOT - 1, "SauceTrail")).toBe(false)
 	end)
 
+	it("leaves a body that was knocked out alone: nothing on it, and no card hits it", function()
+		local model = CurseFx.characterOf(BOT) :: Model
+		local humanoid = Instance.new("Humanoid")
+		humanoid.Parent = model
+		curse("ButterFingers")
+		expect(CardPieceFx.wearing(BOT, "ButterFingers")).toBe(true)
+		expect(CurseFx.inReach("ButterFingers", AT + Vector3.new(0, 0, 40))).never.toBeNil()
+		humanoid.Health = 0
+		curse("ButterFingers")
+		expect(CardPieceFx.wearing(BOT, "ButterFingers")).toBe(false)
+		expect(CurseFx.inReach("ButterFingers", AT + Vector3.new(0, 0, 40))).toBeNil()
+	end)
+
 	it("lets a thrown card reach only the body its Curse is on, in sight and in range", function()
 		local from = AT + Vector3.new(0, 0, 40)
 		expect(CurseFx.inReach("ButterFingers", from)).toBeNil() -- nobody is cursed

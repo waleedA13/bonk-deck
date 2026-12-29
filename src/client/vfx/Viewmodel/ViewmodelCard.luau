@@ -394,7 +394,7 @@ ViewmodelCard.MOVES = table.freeze({
 }) :: { [string]: Move }
 
 -- The thrown Curses leave the hand whole, this many seconds after TIMES.activate, and CardFx flies them on.
-ViewmodelCard.LETS_GO = table.freeze({ ButterFingers = 0.2, SauceTrail = 0.17 }) :: { [string]: number }
+ViewmodelCard.LETS_GO = table.freeze({ ButterFingers = 0.2, SauceTrail = 0.19 }) :: { [string]: number }
 
 local NO_MOVE: Move = { hand = {}, gun = {} }
 

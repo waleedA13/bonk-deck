@@ -110,6 +110,25 @@ describe("CurseModel.pips", function()
 	end)
 end)
 
+describe("CurseModel.buttered (#138)", function()
+	it(
+		"keeps a hand in butter until its slow reload is over: the server spends the use as the reload starts",
+		function()
+			local two, one = { endsAt = 100, usesLeft = 2 }, { endsAt = 100, usesLeft = 1 }
+			expect(CurseModel.buttered(two, 10, false)).toBe(2)
+			expect(CurseModel.buttered(one, 10, true)).toBe(2) -- the first slow reload runs
+			expect(CurseModel.buttered(one, 10, false)).toBe(1) -- and is over
+			expect(CurseModel.buttered(nil, 10, true)).toBe(1) -- the last one runs: the server dropped the Curse already
+			expect(CurseModel.buttered(nil, 10, false)).toBe(0)
+		end
+	)
+
+	it("counts no more than two hands, and none once the Curse ran out", function()
+		expect(CurseModel.buttered({ endsAt = 100, usesLeft = 2 }, 10, true)).toBe(2) -- a reload from before the Curse
+		expect(CurseModel.buttered({ endsAt = 100, usesLeft = 2 }, 101, false)).toBe(0)
+	end)
+end)
+
 describe("CurseModel.contrast (#145)", function()
 	local hex = Color3.fromHex
 	local ink = UiStyle.Colors.Ink

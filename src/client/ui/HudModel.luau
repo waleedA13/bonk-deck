@@ -42,7 +42,7 @@ HudModel.Sizes = table.freeze({
 	FanCard = Vector2.new(46, 64),
 	Pop = Vector2.new(150, 210),
 	Margin = 8,
-	PopGap = 48, -- from the screen centre (the crosshair) to the card pop's left edge
+	PopSide = 0.025, -- of the screen's width, from the crosshair to the card pop's left edge: past the crosshair box (0.08)
 })
 
 HudModel.PHONE_HEIGHT = 480 -- px; a shorter safe area is a phone (DraftModel.HAND_MIN_HEIGHT, which requires this file)
@@ -303,7 +303,7 @@ local POP_MIN = 141 -- px: the card pop's shortest, so its text boxes (a tenth o
 function HudModel.popBox(safeArea: Vector2): Rect
 	local s, sizes = HudModel.scale(safeArea), HudModel.Sizes
 	local margin, width, height = sizes.Margin * s, sizes.Pop.X * s, sizes.Pop.Y * s
-	local x, y = safeArea.X / 2 + sizes.PopGap * s, (safeArea.Y - height) / 2
+	local x, y = safeArea.X * (0.5 + sizes.PopSide), (safeArea.Y - height) / 2
 	if y < sizes.Pill.Y * s + 2 * margin then
 		local buttons = TouchLayout.compute(safeArea, { left = 0, top = 0, right = 0, bottom = 0 })
 		local floor = buttons.Dodge.center.Y - buttons.Dodge.size / 2

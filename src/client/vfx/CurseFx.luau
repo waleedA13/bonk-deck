@@ -132,13 +132,18 @@ local function targetCharacter(): Model?
 	return CurseFx.characterOf(state.target)
 end
 
+local function knockedOut(body: Model?): boolean
+	local humanoid = body and body:FindFirstChildOfClass("Humanoid")
+	return humanoid ~= nil and humanoid.Health < 0
+end
+
 -- The root of the body `cardId`'s Curse is on, if a card thrown from `from` can reach it: in range, and nothing solid but
 -- `thrower`'s own body in the way. Nil otherwise, so a throw never seems to hit when it can't (nobody sees through walls).
 function CurseFx.inReach(cardId: string, from: Vector3, thrower: Model?): BasePart?
 	local running = if cardId == CurseModel.SAUCE then state.sauce else state.butter
 	local body = if CurseModel.active(running, now()) then targetCharacter() else nil
 	local found = body and body:FindFirstChild("HumanoidRootPart")
-	if body == nil or not (found and found:IsA("BasePart")) then
+	if body == nil or knockedOut(body) or not (found and found:IsA("BasePart")) then
 		return nil
 	end
 	local way = found.Position - from
@@ -438,22 +443,24 @@ local function stepReloadBar()
 	end
 end
 
-local function lastReloadRunning(t: number): boolean
+local function reloading(t: number): boolean
 	local id = state.target
 	local player = if id then Players:GetPlayerByUserId(id) else nil
 	local endsAt = player and player:GetAttribute("ReloadEndsAt")
 	return typeof(endsAt) == "number" and endsAt > t
 end
 
--- What a Curse leaves on its target's body: there from the moment the server says so.
+-- What a Curse leaves on its target's body: there from the moment the server says so, until they are knocked out.
+-- shortcut: a bot's reloads never reach the client, so a hand of a bot comes clean as its slow reload starts, not after
+-- it. Sending ReloadEndsAt for bots too (BotBody) would fix it.
 local function stepLooks(t: number)
-	local id, butter = state.target, state.butter
-	wear(CurseModel.SAUCE, CurseModel.active(state.sauce, t))
-	local slowed = butter ~= nil and CurseModel.active(butter, t)
-	local last = not slowed and id ~= nil and CardPieceFx.wearing(id, CurseModel.BUTTER) and lastReloadRunning(t)
-	wear(CurseModel.BUTTER, slowed or last)
+	local id, up = state.target, not knockedOut(targetCharacter())
+	wear(CurseModel.SAUCE, up and CurseModel.active(state.sauce, t))
+	local slow = id ~= nil and CardPieceFx.wearing(id, CurseModel.BUTTER) and reloading(t)
+	local hands = CurseModel.buttered(state.butter, t, slow)
+	wear(CurseModel.BUTTER, up and hands > 0)
 	if id then
-		CardPieceFx.setLeft(id, CurseModel.BUTTER, if slowed and butter then butter.usesLeft or 0 else 0)
+		CardPieceFx.setLeft(id, CurseModel.BUTTER, hands)
 	end
 end
 
@@ -488,7 +495,7 @@ local function step()
 	if butter and CurseModel.active(butter, t) then
 		showButter(character, butter.usesLeft)
 		stepReloadBar()
-	elseif (headIcon or selfIcon) and lastReloadRunning(t) then
+	elseif (headIcon or selfIcon) and reloading(t) then
 		-- the server drops the curse as the last slowed reload starts: show it until that reload ends
 		showButter(character, 0)
 		stepReloadBar()

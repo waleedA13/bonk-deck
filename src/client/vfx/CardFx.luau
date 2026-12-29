@@ -93,6 +93,7 @@ type Face = {
 	size: Vector3,
 	place: () -> CFrame?,
 	target: () -> Vector3?, -- where its chunks go
+	own: boolean, -- yours
 	throw: ((from: CFrame) -> (() -> Vector3, boolean))?, -- a thrown card's: where it flies, and whether it hits there
 	flight: Flight?,
 	space: () -> CFrame, -- what its way is measured in: your camera, so running does not leave it behind
@@ -329,8 +330,14 @@ local function stepFlight(held: Face, flight: Flight, let: CFrame, now: number):
 	local near, far = (start.Position - eye).Magnitude, (to - eye).Magnitude
 	local grows = FACE.X * WORLD_FACE / held.size.X -- yours ends as big as another player's
 	local spot = CardPlayLook.thrown(u, near, far, grows, calm)
-	local before = CardPlayLook.thrown(math.max(0, u - STREAK_PART), near, far, grows, calm)
-	local at = start.Position:Lerp(to, spot.part)
+	local since = math.max(0, u - STREAK_PART)
+	local before = CardPlayLook.thrown(since, near, far, grows, calm)
+	local function along(share: number, part: number): Vector3
+		return if held.own
+			then CardPlayLook.way(eye, start.Position, to, share, part)
+			else start.Position:Lerp(to, part)
+	end
+	local at = along(u, spot.part)
 	local size = held.size * spot.size
 	if not flight.hits then
 		size *= math.clamp((1 - u) / FADES, 0.05, 1)
@@ -341,7 +348,7 @@ local function stepFlight(held: Face, flight: Flight, let: CFrame, now: number):
 	local turn = CFrame.Angles(math.rad(spot.tip), 0, 0) * CFrame.Angles(0, 0, math.rad(spot.turn))
 	drawCard(held, CFrame.new(at) * start.Rotation * turn, size, if calm then 0 else 1)
 	flight.streak.CFrame = CFrame.new(at);
-	(flight.beam.Attachment0 :: Attachment).WorldPosition = start.Position:Lerp(to, before.part)
+	(flight.beam.Attachment0 :: Attachment).WorldPosition = along(since, before.part)
 	flight.beam.Width1 = 0.5 * size.X
 	flight.streak.Parent = if calm then nil else Workspace
 	return true
@@ -525,6 +532,7 @@ local function holdFace(
 		size = size,
 		place = place,
 		target = target,
+		own = own,
 		throw = throw,
 		flight = nil,
 		space = function()
@@ -560,14 +568,14 @@ end
 
 -- The hand of the player with this root lets a Curse go at `from`: it flies to the body the Curse is on, if it can reach
 -- it (and you can see that, in your own view), and hits it. If not it flies off, and you only hear it go.
-local function letGo(cardId: string, own: boolean, root: BasePart?, from: CFrame): (() -> Vector3, boolean)
+local function letGo(cardId: string, own: boolean, root: BasePart?, from: CFrame, at: number): (() -> Vector3, boolean)
 	local camera = Workspace.CurrentCamera
 	local body = CurseFx.inReach(cardId, from.Position, if root then root.Parent :: Model else nil)
 	if own and body and camera then
 		local _, seen = camera:WorldToViewportPoint(body.Position)
 		body = if seen then body else nil
 	end
-	local wait = if body then CardPlayLook.FLIGHT else 0
+	local wait = if body then math.max(at + CardPlayLook.FLIGHT - os.clock(), 0) else 0
 	local name, played = CardFxModel.SOUNDS.play[cardId], plays
 	if own and name then
 		task.delay(wait, function()
@@ -582,10 +590,14 @@ local function letGo(cardId: string, own: boolean, root: BasePart?, from: CFrame
 			return body.Position
 		end, true
 	end
-	local off = if own and camera
-		then camera.CFrame * CardPlayLook.past(camera.CFrame:PointToObjectSpace(from.Position))
-		elseif root then root.CFrame * CardPlayLook.past(-Vector3.zAxis)
-		else from.Position
+	if own and camera then
+		local off = CardPlayLook.past(camera.CFrame:PointToObjectSpace(from.Position))
+		return function()
+			return (Workspace.CurrentCamera or camera).CFrame * off -- turning mid-throw never sweeps it over the crosshair
+		end,
+			false
+	end
+	local off = if root then root.CFrame * CardPlayLook.past(-Vector3.zAxis) else from.Position
 	return function()
 		return off
 	end, false
@@ -612,11 +624,6 @@ function CardFx.play(cardId: string, playerId: number)
 	-- A card breaks just before it hits the gun or you, or as a thing comes out of it. A thrown one stays whole.
 	local onGun, onYou = ViewmodelCard.slams(cardId), ViewmodelCard.ON_BODY[cardId] == true
 	local lets = ViewmodelCard.LETS_GO[cardId]
-	local throw = if lets
-		then function(from: CFrame)
-			return letGo(cardId, own, root, from)
-		end
-		else nil
 	local hits = activate
 		+ (
 			if onGun
@@ -625,6 +632,11 @@ function CardFx.play(cardId: string, playerId: number)
 				else CardPlayLook.BREAK + (lets or 0)
 		)
 	local breaks, zero = hits - CardPlayLook.BREAK, hits - CardGunLook.CONTACT -- `zero`: the gun look's clock
+	local throw = if lets
+		then function(from: CFrame)
+			return letGo(cardId, own, root, from, began + breaks)
+		end
+		else nil
 	if own then
 		local size = if touch() then FACE * TOUCH_FACE else FACE
 		local target = if onGun then intoGun elseif onYou then CardPieceFx.onto else ahead

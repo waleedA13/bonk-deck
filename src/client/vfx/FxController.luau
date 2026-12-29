@@ -140,6 +140,11 @@ function FxController.onKnockout(payload: Types.KnockoutPayload)
 	Callouts.onKnockout(payload, if typeof(leader) == "number" and leader ~= 0 then leader else nil)
 end
 
+local function roundPhase(): string?
+	local phase = Workspace:GetAttribute("RoundPhase")
+	return if typeof(phase) == "string" then phase else nil
+end
+
 -- Curses put on you whose cards you have not been shown yet. The draft's come before your new body does.
 local onMe: { string } = {}
 local ON_ME_WAIT = 2 -- s: a Curse with no respawn after it shows its card then
@@ -155,6 +160,14 @@ local function showOnMe()
 		end)
 	end
 	onMe = {}
+end
+
+-- Cards last one match, and so does all they left on a body. The server's own Curses run on until the Intermission.
+function FxController.matchOver()
+	onMe = {}
+	CardFx.stop()
+	CardFxModel.clear(cards)
+	CardActiveFx.refresh(cards)
 end
 
 function FxController.onCurseState(payload: Types.CurseStatePayload)
@@ -208,11 +221,6 @@ local function playDue(playerId: number)
 			end
 		end)
 	end
-end
-
-local function roundPhase(): string?
-	local phase = Workspace:GetAttribute("RoundPhase")
-	return if typeof(phase) == "string" then phase else nil
 end
 
 local function syncShield(late: boolean?)
@@ -366,10 +374,8 @@ function FxController.start()
 		Remotes.Knockout.OnClientEvent:Connect(FxController.onKnockout),
 		Remotes.RoundState.OnClientEvent:Connect(function(payload: Types.RoundStatePayload)
 			Callouts.onRoundState(payload)
-			if payload.phase == "MatchEnd" then -- cards last one match
-				CardFxModel.clear(cards)
-				CardActiveFx.refresh(cards)
-				CardFx.stop() -- and so do their lasting looks
+			if payload.phase == "MatchEnd" then
+				FxController.matchOver()
 			end
 		end),
 		Remotes.ShotFired.OnClientEvent:Connect(function(shot: Types.ShotFiredPayload)

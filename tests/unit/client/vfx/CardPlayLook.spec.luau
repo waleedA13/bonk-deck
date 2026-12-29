@@ -233,13 +233,39 @@ describe("CardPlayLook", function()
 
 	it("a thrown card never hides somebody close, and with nobody to hit stays where your hand let it go", function()
 		local close = CardPlayLook.thrown(1, 0.74, 3, 4.5, false)
-		expect(close.size / 3).toBeLessThanOrEqual(0.5 / 0.74 + 1e-6)
+		expect(close.size / 3).toBeLessThanOrEqual(0.2 / 0.74 + 1e-6)
 		local from = Vector3.new(-0.3, -0.1, -0.7)
 		local to = CardPlayLook.past(from)
 		expect(to.Z).toBeLessThan(-40)
 		for step = 0, 10 do
 			local at = from:Lerp(to, CardPlayLook.thrown(step / 10, from.Magnitude, to.Magnitude, 4.5, false).part)
 			expect(at.X / -at.Z).toBeCloseTo(from.X / -from.Z, 4) -- no nearer to the crosshair, on any screen
+		end
+	end)
+
+	it("your thrown card flies beside the crosshair and turns in at the end, so who it hits stays in sight", function()
+		local from, wide, tall = Vector3.new(-0.35, -0.09, -0.74), 0.15, 0.21 -- half the card in your hand
+		for _, screen in { { tan = TAN, aspect = 16 / 9 }, { tan = 0.5774, aspect = 4 / 3 } } do -- the widest and the narrowest view
+			for _, studs in { 5, 10, 20, 40, 80 } do
+				local to = Vector3.new(0, -1, -studs) -- the middle of somebody you aim at
+				local over = 0 -- frames at 120 a second with more than a tenth of the box covered
+				for frame = 0, 36 do
+					local u = frame / 36
+					local spot = CardPlayLook.thrown(u, from.Magnitude, to.Magnitude, 4.5, false)
+					local at = CardPlayLook.way(Vector3.zero, from, to, u, spot.part)
+					local x, y = at.X / (-at.Z * screen.tan * screen.aspect), at.Y / (-at.Z * screen.tan)
+					local w, h =
+						wide * spot.size / (-at.Z * screen.tan * screen.aspect), tall * spot.size / (-at.Z * screen.tan)
+					local across = math.max(0, math.min(BOX_X, x + w) - math.max(-BOX_X, x - w))
+					local up = math.max(0, math.min(BOX_Y, y + h) - math.max(-BOX_Y, y - h))
+					local covers = across * up / (4 * BOX_X * BOX_Y)
+					expect(covers).toBeLessThan(0.2)
+					over += if covers > 0.1 then 1 else 0
+				end
+				expect(over / 120).toBeLessThan(0.05)
+				expect((CardPlayLook.way(Vector3.zero, from, to, 0, 0) - from).Magnitude).toBeLessThan(1e-3)
+				expect((CardPlayLook.way(Vector3.zero, from, to, 1, 1) - to).Magnitude).toBeLessThan(1e-3)
+			end
 		end
 	end)
 end)

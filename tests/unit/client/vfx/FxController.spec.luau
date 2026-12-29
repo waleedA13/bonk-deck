@@ -5,6 +5,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local CardPieceFx = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CardPieceFx)
+local CurseFx = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CurseFx)
 local FxController = require(StarterPlayer.StarterPlayerScripts.Client.vfx.FxController)
 local ShieldPopFx = require(StarterPlayer.StarterPlayerScripts.Client.vfx.ShieldPopFx)
 
@@ -150,5 +152,52 @@ describe("FxController.showShield", function()
 		FxController.showShield(body, 0, true, gui)
 		FxController.showShield(body, nil, true, gui)
 		expect(ShieldPopFx.isActive(body)).toBe(false)
+	end)
+end)
+
+describe("FxController at the end of a match", function()
+	local phase: any
+	local models: Folder
+
+	local function curse()
+		pcall(
+			FxController.onCurseState,
+			{
+				target = BOT,
+				curses = { { cardId = "ButterFingers", endsAt = workspace:GetServerTimeNow() + 60, usesLeft = 1 } },
+			} :: any
+		)
+	end
+
+	beforeEach(function()
+		phase = workspace:GetAttribute("RoundPhase")
+		workspace:SetAttribute("RoundPhase", "Round")
+		models = Instance.new("Folder")
+		models.Name = "CardModels"
+		local pack = Instance.new("Model")
+		pack.Name = "PackCards"
+		local butter = Instance.new("Part")
+		butter.Name = "Butter"
+		butter.Parent = pack
+		pack.Parent = models
+		models.Parent = ReplicatedStorage
+	end)
+	afterEach(function()
+		workspace:SetAttribute("RoundPhase", phase)
+		CurseFx.stop()
+		CardPieceFx.stop()
+		models:Destroy()
+	end)
+
+	it("takes a Curse's look off with the match, and no reload during the awards puts it back", function()
+		curse()
+		expect(CardPieceFx.wearing(BOT, "ButterFingers")).toBe(true)
+		pcall(FxController.matchOver)
+		expect(CardPieceFx.wearing(BOT, "ButterFingers")).toBe(false)
+		task.wait(0.1) -- the Curse's own step would put it back: the server lets a Curse run past the match
+		expect(CardPieceFx.wearing(BOT, "ButterFingers")).toBe(false)
+		workspace:SetAttribute("RoundPhase", "MatchEnd")
+		curse()
+		expect(CardPieceFx.wearing(BOT, "ButterFingers")).toBe(false)
 	end)
 end)

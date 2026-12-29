@@ -57,6 +57,13 @@ function CurseModel.active(entry: Timed?, now: number): boolean
 	return entry ~= nil and now < entry.endsAt
 end
 
+-- Hands still in butter: one for each slow reload to go. The server spends a use as that reload starts, and drops the
+-- Curse with the last one, so the reload that runs (`reloading`) still counts.
+function CurseModel.buttered(butter: Butter?, now: number, _reloading: boolean): number
+	local left = if butter and CurseModel.active(butter, now) then butter.usesLeft else 0
+	return left
+end
+
 -- Curses in `after` that `before` didn't have (a new target counts every curse as new). Card ids, sorted.
 function CurseModel.added(before: State, after: State): { string }
 	local list = {}

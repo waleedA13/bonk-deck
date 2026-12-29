@@ -377,7 +377,7 @@ function Hud.new(parent: Instance, options: Options): Hud
 
 	local pop = empty("CardPop", root)
 	pop.AnchorPoint = Vector2.new(0, 0.5)
-	pop.Position = UDim2.new(0.5, Sizes.PopGap, 0.5, 0)
+	pop.Position = UDim2.fromScale(0.5 + Sizes.PopSide, 0.5)
 	pop.Size = UDim2.fromOffset(Sizes.Pop.X, Sizes.Pop.Y)
 	pop.Visible = false
 	local popScale = Instance.new("UIScale")
