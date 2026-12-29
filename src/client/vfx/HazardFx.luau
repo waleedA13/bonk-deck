@@ -219,11 +219,12 @@ function HazardFx.chunk(rig: Rig, name: string, color: Color3, cframe: CFrame, s
 end
 
 -- Solid lump `i` of a rig (cloud, water, foam) with its ink edge, the dark egg behind it. A size near 0 hides both.
-function HazardFx.lump(rig: Rig, i: number, color: Color3, cframe: CFrame, size: Vector3)
+-- `point`: how much longer (along Z) the ink is than the lump, so a thin one ends in a point.
+function HazardFx.lump(rig: Rig, i: number, color: Color3, cframe: CFrame, size: Vector3, point: number?)
 	local camera = Workspace.CurrentCamera
 	local eye = if camera then camera.CFrame.Position else cframe.Position
 	HazardFx.solid(rig, `Lump{i}`, "Egg", color, cframe, size)
-	HazardFx.solid(rig, `Edge{i}`, "Egg", INK, HazardFxModel.outline(cframe, size, eye))
+	HazardFx.solid(rig, `Edge{i}`, "Egg", INK, HazardFxModel.outline(cframe, size * Vector3.new(1, 1, point or 1), eye))
 end
 
 -- Shard `i` of a rig (ice) with its ink edge. A size near 0 hides both.

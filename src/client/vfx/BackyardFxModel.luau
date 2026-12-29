@@ -18,14 +18,18 @@ BackyardFxModel.SLICES = 5 -- the gnome's wedge, so tall cover can shorten part 
 
 export type Slice = { from: number, to: number, length: number } -- degrees from the middle; studs
 export type Plate = "Off" | "Cooling" | "Ready"
--- Solid lumps, each with a second part for its ink edge.
+-- Solid lumps, each with a second part for its ink edge: at most 30 parts for an effect on a phone. The gnome's foam gets
+-- 42 with its bubble (#409): a map has one gnome, and it sprays for half a second, 12 seconds apart.
 export type Counts = { Puff: number, Drops: number, Foam: number }
 
 local FOAM_LIES = 0.28 -- seconds from the spray until the foam starts to shrink
 local LONG = 0.61 -- half a lump's length at its longest, as a share of its size
+-- How white the foam's lumps are, in turn. In this order, two lumps that touch always differ: where one goes into the
+-- other no ink can show. The spec checks it for both counts.
+local WHITES = table.freeze({ 0, 0.8, 0.8, 0.4, 0 })
 
-local PHONE: Counts = table.freeze({ Puff = 10, Drops = 14, Foam = 14 })
-local FULL: Counts = table.freeze({ Puff = 16, Drops = 16, Foam = 20 })
+local PHONE: Counts = table.freeze({ Puff = 10, Drops = 14, Foam = 20 })
+local FULL: Counts = table.freeze({ Puff = 16, Drops = 16, Foam = 28 })
 
 -- How far the burst has wiped the floor clean, `since` seconds after the act: 0 the piece, 1 the edge.
 function BackyardFxModel.sweep(since: number): number
@@ -81,18 +85,23 @@ function BackyardFxModel.sliceAt(slices: { Slice }, degrees: number): Slice
 	return slices[#slices]
 end
 
--- How far out lump `i` of `n` of the foam lies in `length` studs, and how big it is with room beside it.
+-- How far out lump `i` of `n` of the foam lies in `length` studs, and how big it is with room beside it. More of them lie
+-- far out, where the wedge is wide. The more there are, the smaller: together they cover as much.
 local function mound(i: number, n: number, length: number): (number, number)
-	local share = (i - 0.5) / n
-	return length * (0.1 + 0.84 * share), (1.1 + 4.4 * share) * (0.8 + 0.4 * vary(i, 3))
+	local out = ((i - 0.5) / n) ^ 0.6
+	return length * (0.06 + 0.89 * out), (1.6 + 1.7 * out) * math.sqrt(20 / n) * (0.8 + 0.4 * vary(i, 3))
+end
+
+function BackyardFxModel.foamWhite(i: number): number
+	return WHITES[(i - 1) % #WHITES + 1]
 end
 
 -- The lane of lump `i` of `n`: degrees from the middle of the wedge, how far it can fly, and the degrees free on both
--- sides of it. Beside a slice that cover ends before the lump does, it moves over and gets narrower. A slice less than a
--- stud shorter doesn't count: that much of the lump is inside the cover.
+-- sides of it. It moves in from the wedge's sides until it fits. Beside a slice that cover ends before the lump does, it
+-- moves over and gets narrower. A slice less than a stud shorter doesn't count: that much of the lump is inside the cover.
 function BackyardFxModel.lane(i: number, n: number, slices: { Slice }): (number, number, number)
 	local left, right = slices[1].from, slices[#slices].to
-	local side = (right - left) * 0.56 * (vary(i, 2) - 0.5)
+	local side = (right - left) * 0.84 * (vary(i, 2) - 0.5)
 	local own = BackyardFxModel.sliceAt(slices, side)
 	local far, big = mound(i, n, own.length)
 	local reach = math.min(own.length - 1, far + LONG * big)
@@ -105,7 +114,8 @@ function BackyardFxModel.lane(i: number, n: number, slices: { Slice }): (number,
 			end
 		end
 	end
-	local least = math.min((slices[1].to - slices[1].from) / 2, (right - left) / 2)
+	local half = math.deg(math.asin(math.min(1, big / 2 / far)))
+	local least = math.min(math.max(half, (slices[1].to - slices[1].from) / 2), (right - left) / 2)
 	side = math.clamp(side, left + least, right - least)
 	return side, own.length, math.min(side - left, right - side)
 end
@@ -113,7 +123,7 @@ end
 -- Lump `i` of `n` of the foam, `since` seconds after the spray, where it can fly `length` studs with `free` degrees on
 -- both sides: studs from the gnome, its middle's height over the floor, its size. They leave together and cover the whole
 -- wedge in about 0.1 s, because the server hits everyone in it at the spray. The near ones land first, squash and lie in
--- the floor's pale sheet as mounds, bigger where the wedge is wider; then they shrink away in the same order.
+-- the floor's pale sheet as mounds, a little bigger where the wedge is wider; then they shrink away in the same order.
 function BackyardFxModel.foam(
 	i: number,
 	n: number,
@@ -134,7 +144,7 @@ function BackyardFxModel.foam(
 	local wide = math.min(big, math.max(0.97 * room, 1.1), length / 2)
 	local size = Vector3.new(0.8 + 0.2 * flat, 0.62 - 0.12 * flat, 1.1 + 0.1 * flat)
 		* wide
-		* math.min(1, 0.35 + 0.65 * since / lands)
+		* math.min(1, 0.3 + 0.7 * since / lands)
 		* (1 - gone ^ 2)
 	local distance = math.min(far, length - LONG * wide) * out
 	local height = 2.2 * (1 - out) + 0.2 * size.Y * out + out * (1 - out) * (1 + vary(i, 4))

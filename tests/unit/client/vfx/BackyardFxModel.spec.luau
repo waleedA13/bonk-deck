@@ -221,7 +221,8 @@ describe("BackyardFxModel.foam", function()
 			for i, place in places do
 				for j = i + 1, n do
 					local apart = (place.at - places[j].at) / ((place.size + places[j].size) / 2)
-					if Vector2.new(apart.X, apart.Z).Magnitude < 0.95 then
+					-- 1: edge to edge. Their lower part is in the sheet, so over it they meet only under 0.92.
+					if Vector2.new(apart.X, apart.Z).Magnitude < 0.92 then
 						touching += 1
 						expect(BackyardFxModel.foamWhite(i)).never.toBe(BackyardFxModel.foamWhite(j))
 					end

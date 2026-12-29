@@ -10,7 +10,7 @@ HazardFxModel.HOOPS = 3 -- rings a throw shoots up
 HazardFxModel.HOOP_SECONDS = 0.3
 HazardFxModel.HOOP_GAP = 0.045 -- seconds between two hoops
 HazardFxModel.PUFF_SECONDS = 0.42 -- the clouds a throw rolls out from under it
-HazardFxModel.EDGE = 0.13 -- studs of ink round a solid lump
+HazardFxModel.EDGE = 0.13 -- studs of ink round a solid lump; a thin one gets less
 HazardFxModel.SHARD_BEHIND = 1 -- studs a shard's dark copy stands behind it
 
 -- Fast, then slow: 0 at 0, 1 at 1.
@@ -83,14 +83,15 @@ function HazardFxModel.outline(cframe: CFrame, size: Vector3, eye: Vector3): (CF
 	-- Worked out where the lump is a ball of radius 1: the eye is `1 / near` away, the dark ball `grow` as big (squared).
 	local perStud = (cframe:VectorToObjectSpace(away / distance) / half).Magnitude
 	local near = 1 / (distance * perStud)
-	local grow = (1 + HazardFxModel.EDGE / thinnest) ^ 2
+	local edge = HazardFxModel.EDGE * math.min(1, thinnest / 0.3)
+	local grow = (1 + edge / thinnest) ^ 2
 	local room = 1 - grow * near ^ 2
 	if room < 0.4 then
 		return cframe, Vector3.zero
 	end
 	local more = grow - 1
 	local behind = (near * more + math.sqrt((near * more) ^ 2 + room * more)) / room / perStud
-	local bigger = (size + Vector3.one * 2 * HazardFxModel.EDGE) * (1 + behind / distance)
+	local bigger = (size + Vector3.one * 2 * edge) * (1 + behind / distance)
 	return cframe + away / distance * behind, bigger
 end
 
