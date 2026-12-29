@@ -27,6 +27,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local DeckBuilderController = require(Client.ui.DeckBuilder.DeckBuilderController)
 local DeckBuilderModel = require(Client.ui.DeckBuilder.DeckBuilderModel)
 local DeckBuilderScreen: any = require(Client.ui.DeckBuilder.DeckBuilderScreen)
+local Sfx = require(Client.sfx.Sfx)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -61,6 +62,7 @@ describe("DeckBuilderController.keep", function()
 
 	afterEach(function()
 		DeckBuilderController.stop()
+		Sfx.stop() -- the edits play real sounds (#181), and other specs look for their own mixer by name
 		for name, original in real do
 			DeckBuilderScreen[name] = original
 		end
