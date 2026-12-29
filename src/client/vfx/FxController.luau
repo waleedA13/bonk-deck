@@ -36,6 +36,7 @@ local Fighters = require(script.Parent.Parent.Fighters)
 local PlayerAnimations = require(script.Parent.Parent.Animation.PlayerAnimations)
 local Callouts = require(script.Parent.Parent.ui.Callouts.Callouts)
 local Sfx = require(script.Parent.Parent.sfx.Sfx)
+local CurseArt = require(script.Parent.Parent.ui.CurseArt)
 local HudController = require(script.Parent.Parent.ui.HudController)
 local HudModel = require(script.Parent.Parent.ui.HudModel)
 local BackyardFx = require(script.Parent.BackyardFx)
@@ -424,7 +425,8 @@ local function prepare()
 	end
 	local images = CombatFx.Images
 	local jelly = LauncherFx.Images
-	local labels = { HitFeedback.BADGE_IMAGE, CardIcons.CROWN_PICTURE } -- the crown: or the first Leader has a gap there
+	-- the crown: or the first Leader has a gap there; the Curse's marks: or the first aim shows none
+	local labels = { HitFeedback.BADGE_IMAGE, CardIcons.CROWN_PICTURE, CurseArt.SHEET }
 	local card = CardGunFx.Images
 	local sprites =
 		{ images.Burst, images.Spark, images.HeadStar, images.Popcorn, images.Splat, jelly.Spark, jelly.Flash }
