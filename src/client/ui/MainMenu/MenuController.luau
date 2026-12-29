@@ -29,6 +29,7 @@ local SettingsController = require(script.Parent.Parent.Settings.SettingsControl
 local SkinPickerController = require(script.Parent.Parent.SkinPicker.SkinPickerController)
 local SettingsModel = require(script.Parent.Parent.Settings.SettingsModel)
 local CombatInput = require(script.Parent.Parent.Parent.Weapons.CombatInput)
+local Sfx = require(script.Parent.Parent.Parent.sfx.Sfx)
 
 local MenuController = {}
 
@@ -300,20 +301,25 @@ function MenuController.setHooks(new: Hooks)
 	hooks = new
 end
 
--- The menu follows the settings SettingsController (#18) keeps as Player attributes: its sounds the
--- sound-effects and master volumes, its theme the music and master ones, the hero card Meme Mode.
+-- The menu's button sounds: MenuPress and MenuHover in SoundManifest (#181), on the Sfx and Master sliders. Sound only
+-- doubles what the pop and the ink splat already show, so nothing depends on it.
+function MenuController.cue(cue: MainMenu.Cue)
+	Sfx.play(`Menu{cue}`)
+end
+
+-- The menu follows the settings SettingsController (#18) keeps as Player attributes: its theme the music and master
+-- volumes, the hero card Meme Mode.
 local function followSettings(m: MainMenu.Menu)
 	local player = Players.LocalPlayer
 	local function get(id: string): number
 		return SettingsController.get(id)
 	end
 	local function update()
-		MenuSounds.setVolume(SettingsModel.volume(get("Sfx"), get("Master")))
 		MenuSounds.setMusicVolume(SettingsModel.volume(get("Music"), get("Master")))
 		MainMenu.setMemeMode(m, get("MemeMode") ~= 0)
 	end
 	update()
-	for _, id in { "Sfx", "Music", "Master", "MemeMode" } do
+	for _, id in { "Music", "Master", "MemeMode" } do
 		table.insert(connections, player:GetAttributeChangedSignal(SettingsModel.attribute(id)):Connect(update))
 	end
 end
@@ -435,7 +441,7 @@ function MenuController.start()
 			if hooks.sound then
 				hooks.sound(cue)
 			else
-				MenuSounds.play(cue)
+				MenuController.cue(cue)
 			end
 		end,
 	})
