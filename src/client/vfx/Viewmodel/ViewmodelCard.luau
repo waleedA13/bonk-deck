@@ -391,10 +391,27 @@ ViewmodelCard.MOVES = table.freeze({
 			k(0.42, Q),
 		},
 	},
+	-- A Curse: as heavy as a melon. The hand sinks under it and heaves it up and away. The gun sinks along.
+	MelonHead = {
+		hand = {
+			k(0),
+			k(0.11, Q, 0.02, -0.17, 0.1, -14, 0, 5),
+			k(0.2, I, 0, 0.08, -0.4, 20, 0, -3),
+			k(0.27, Q, 0, 0.11, -0.46, 26, 0, -4),
+			k(0.46, S),
+		},
+		gun = {
+			k(0),
+			k(0.11, Q, 0, -0.04, 0, -3, 0, -4),
+			k(0.21, I, 0, 0.012, 0.02, 1.5, 0, 3),
+			k(0.38, Q),
+		},
+	},
 }) :: { [string]: Move }
 
 -- The thrown Curses leave the hand whole, this many seconds after TIMES.activate, and CardFx flies them on.
-ViewmodelCard.LETS_GO = table.freeze({ ButterFingers = 0.2, SauceTrail = 0.19 }) :: { [string]: number }
+ViewmodelCard.LETS_GO =
+	table.freeze({ ButterFingers = 0.2, SauceTrail = 0.19, MelonHead = 0.2 }) :: { [string]: number }
 
 local NO_MOVE: Move = { hand = {}, gun = {} }
 

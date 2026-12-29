@@ -7,14 +7,15 @@
 --   * onto yourself, for the two that protect your body (ViewmodelCard.ON_BODY): slapped on below the screen, then your
 --     arm comes up with it, and both arms wear it for the match. The gun does nothing;
 --   * or out in front of you, for Banana Drop, which throws something.
--- The two Curses stay whole: the hand throws the card itself, spinning (ViewmodelCard.LETS_GO), and it hits the body its
--- Curse is on (CurseFx.inReach). With that body out of sight it flies off, and nothing is hit.
+-- The Curses stay whole: the hand throws the card itself, spinning (ViewmodelCard.LETS_GO), and it hits the body its
+-- Curse is on: the one the server names for a card from the hand (#109), or the draft's Leader if it can reach them
+-- (CurseFx.inReach). With that body out of sight it flies off, and nothing is hit.
 -- In six cards one solid thing does what the card does (CardPieceFx.moment).
 -- A card with no look of its own yet, or whose models are not in ReplicatedStorage.CardModels, only breaks. With no
 -- weapon on screen the card shows at the same place without the hand. Another player's stands over their left hand and
 -- goes into them.
--- FxController calls it for each pick once its player has respawned; a play-card event can call it directly. Nothing
--- here locks the gun. Only your own card is heard.
+-- FxController calls it for each pick once its player has respawned, and for each card played from the hand. Nothing here
+-- locks the gun. Only your own card is heard.
 
 local ContentProvider = game:GetService("ContentProvider")
 local GuiService = game:GetService("GuiService")
@@ -568,10 +569,20 @@ local function worldPlace(root: BasePart): () -> CFrame?
 end
 
 -- The hand of the player with this root lets a Curse go at `from`: it flies to the body the Curse is on, if it can reach
--- it (and you can see that, in your own view), and hits it. If not it flies off, and you only hear it go.
-function CardFx.letGo(cardId: string, own: boolean, root: BasePart?, from: CFrame, at: number): (() -> Vector3, boolean)
+-- it (and you can see that, in your own view), and hits it. If not it flies off, and you only hear it go. `target`: who
+-- the server says it hit, with a card from the hand (#109), so nothing is in its way.
+function CardFx.letGo(
+	cardId: string,
+	own: boolean,
+	root: BasePart?,
+	from: CFrame,
+	at: number,
+	target: number?
+): (() -> Vector3, boolean)
 	local camera = Workspace.CurrentCamera
-	local body = CurseFx.inReach(cardId, from.Position, if root then root.Parent :: Model else nil)
+	local body = if target
+		then CurseFx.body(target)
+		else CurseFx.inReach(cardId, from.Position, if root then root.Parent :: Model else nil)
 	if own and body and camera then
 		local _, seen = camera:WorldToViewportPoint(body.Position)
 		body = if seen then body else nil
@@ -605,8 +616,8 @@ function CardFx.letGo(cardId: string, own: boolean, root: BasePart?, from: CFram
 	end, false
 end
 
--- Plays the card for `playerId` (a Player.UserId, or a bot's id).
-function CardFx.play(cardId: string, playerId: number)
+-- Plays the card for `playerId` (a Player.UserId, or a bot's id). `target`: who a Curse from the hand hit.
+function CardFx.play(cardId: string, playerId: number, target: number?)
 	local own = playerId == Players.LocalPlayer.UserId
 	local model = Fighters.find(playerId)
 	local found = model and model:FindFirstChild("HumanoidRootPart")
@@ -636,13 +647,13 @@ function CardFx.play(cardId: string, playerId: number)
 	local breaks, zero = hits - CardPlayLook.BREAK, hits - CardGunLook.CONTACT -- `zero`: the gun look's clock
 	local throw = if lets
 		then function(from: CFrame)
-			return CardFx.letGo(cardId, own, root, from, began + breaks)
+			return CardFx.letGo(cardId, own, root, from, began + breaks, target)
 		end
 		else nil
 	if own then
 		local size = if touch() then FACE * TOUCH_FACE else FACE
-		local target = if onGun then intoGun elseif onYou then CardPieceFx.onto else ahead
-		local rarity = holdFace(OWN, cardId, began + breaks, size, cardPlace, target, throw)
+		local goal = if onGun then intoGun elseif onYou then CardPieceFx.onto else ahead
+		local rarity = holdFace(OWN, cardId, began + breaks, size, cardPlace, goal, throw)
 		if onGun or onYou then
 			local tint = CardGunLook.TINT[cardId] or rarity.color:ToHex()
 			CardPieceFx.hit(tint, rarity.pips, left(hits), onYou)

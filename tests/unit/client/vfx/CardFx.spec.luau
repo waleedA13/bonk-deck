@@ -61,6 +61,37 @@ describe("CardFx.letGo", function()
 		expect((turned - first).Magnitude).toBeLessThan(0.01)
 	end)
 
+	it("flies to the player the server says it hit, whatever stands between now, unless they are out", function()
+		look(AT + Vector3.zAxis * 20)
+		local bots = Instance.new("Folder")
+		bots.Name = "Bots"
+		local model = Instance.new("Model")
+		model:SetAttribute("BotId", BOT)
+		local humanoid = Instance.new("Humanoid")
+		humanoid.Parent = model
+		local root = Instance.new("Part")
+		root.Name = "HumanoidRootPart"
+		root.Anchored = true
+		root.Position = AT
+		root.Parent = model
+		model.Parent = bots
+		local wall = Instance.new("Part")
+		wall.Anchored = true
+		wall.Size = Vector3.new(20, 20, 1)
+		wall.Position = AT + Vector3.zAxis * 10
+		wall.Parent = bots
+		bots.Parent = Workspace
+		made = { bots } :: { Instance }
+		local from = CFrame.new(AT + Vector3.zAxis * 20)
+		for _, cardId in { "ButterFingers", "SauceTrail", "MelonHead" } do
+			local to, whole = CardFx.letGo(cardId, false, nil, from, os.clock(), BOT)
+			expect(`{cardId} {whole} {(to() - AT).Magnitude < 0.01}`).toBe(`{cardId} true true`)
+		end
+		humanoid.Health = 0
+		local _, whole = CardFx.letGo("SauceTrail", false, nil, from, os.clock(), BOT)
+		expect(whole).toBe(false)
+	end)
+
 	it("splashes as the card arrives, also when a slow frame let it go late", function()
 		look(AT + Vector3.zAxis * 20) -- an effect is drawn only near the camera
 		local models = Instance.new("Folder")

@@ -6,9 +6,13 @@ local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local Client = StarterPlayer.StarterPlayerScripts.Client
+local CardActiveFx = require(Client.vfx.CardActiveFx)
+local CardFx = require(Client.vfx.CardFx)
+local CardFxModel = require(Client.vfx.CardFxModel)
 local CardPieceFx = require(Client.vfx.CardPieceFx)
 local CombatFx = require(Client.vfx.CombatFx)
 local CurseFx = require(Client.vfx.CurseFx)
+local Curses = require(Client.Curses)
 local FxController = require(Client.vfx.FxController)
 local PistolFx = require(Client.vfx.PistolFx)
 local Sfx = require(Client.sfx.Sfx)
@@ -274,5 +278,92 @@ describe("FxController.shotFired", function()
 	it("stays silent for a gun with no shot sound", function()
 		FxController.shotFired(SHOT, "Banana")
 		expect(played).toEqual({})
+	end)
+end)
+
+describe("FxController.onCardPlayed, a card from somebody's hand (#109)", function()
+	local bots: Folder
+	local seen: { string } = {}
+	local real: { [any]: { [string]: any } } = {}
+
+	local function stub(module: any, name: string, with: any)
+		real[module] = real[module] or {}
+		real[module][name] = module[name]
+		module[name] = with
+	end
+
+	beforeEach(function()
+		table.clear(seen)
+		stub(CardActiveFx, "refresh", function() end) -- reads the local player
+		stub(CardFx, "play", function(cardId: string, id: number, target: number?)
+			table.insert(seen, if target then `play {cardId} {id} at {target}` else `play {cardId} {id}`)
+		end)
+		stub(CardFx, "keep", function(cardId: string, id: number)
+			table.insert(seen, `keep {cardId} {id}`)
+		end)
+		bots = Instance.new("Folder")
+		bots.Name = "Bots"
+		local body = Instance.new("Model")
+		body:SetAttribute("BotId", BOT)
+		Instance.new("Humanoid").Parent = body
+		body.Parent = bots
+		bots.Parent = workspace
+	end)
+	afterEach(function()
+		FxController.matchOver()
+		for module, functions in real do
+			for name, before in functions do
+				module[name] = before
+			end
+		end
+		table.clear(real)
+		Curses.reset()
+		bots:Destroy()
+	end)
+
+	local function plays(cardId: string, id: number?)
+		FxController.onCardPlayed({ playerId = id or BOT, cardId = cardId })
+	end
+
+	it("plays it at once, and a second one as the first has hit", function()
+		plays("ThiccSkin")
+		plays("BubbleWrapArmor")
+		expect(seen).toEqual({ `play ThiccSkin {BOT}` })
+		task.wait(CardFxModel.TURN + 0.2)
+		expect(seen).toEqual({ `play ThiccSkin {BOT}`, `play BubbleWrapArmor {BOT}` })
+	end)
+
+	it("sends a Curse to the one the server says it landed on, also when it waits its turn", function()
+		plays("ThiccSkin")
+		local thrown: any = { target = 7, cardId = "SauceTrail", endsAt = math.huge, by = BOT, immune = false }
+		Curses.receive(thrown)
+		plays("SauceTrail")
+		Curses.receive({ target = 8, cardId = "MelonHead", endsAt = 1e9, by = BOT, immune = true } :: any)
+		task.wait(CardFxModel.TURN + 0.2)
+		expect(seen[2]).toBe(`play SauceTrail {BOT} at 7`)
+	end)
+
+	it("leaves the card's look alone for someone with no body here, or out by the card's turn", function()
+		plays("ThiccSkin", BOT - 1) -- a bot that takes a leaver's slot: their cards come before its body
+		expect(seen).toEqual({ `keep ThiccSkin {BOT - 1}` })
+		plays("ThiccSkin")
+		plays("BubbleWrapArmor");
+		((bots:GetChildren()[1] :: Instance):FindFirstChildOfClass("Humanoid") :: Humanoid).Health = 0
+		task.wait(CardFxModel.TURN + 0.2)
+		expect(seen[3]).toBe(`keep BubbleWrapArmor {BOT}`)
+	end)
+
+	it("drops what still waits its turn when the round ends", function()
+		plays("ThiccSkin")
+		plays("BubbleWrapArmor")
+		FxController.matchOver()
+		task.wait(CardFxModel.TURN + 0.2)
+		expect(seen).toEqual({ `play ThiccSkin {BOT}` })
+	end)
+
+	it("plays nothing for a payload that isn't one", function()
+		FxController.onCardPlayed("SauceTrail" :: any)
+		plays("NoSuchCard")
+		expect(seen).toEqual({})
 	end)
 end)
