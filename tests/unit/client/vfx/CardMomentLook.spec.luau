@@ -298,7 +298,8 @@ describe("CardMomentLook", function()
 	it("the one a thrown Curse hits: on a phone the drops keep off the thumb buttons and the weapons", function()
 		-- Pixels from the middle of the picture, a picture `h` high; buttons as { x, y, radius }, from TouchLayout with the top
 		-- bar's 58 px over it. The weapon slots' right end and top as measured on the A06 emulator, which has a notch
-		local screens = {
+		type Screen = { aspect: number, h: number, jump: { number }, dodge: { number }, slots: { number }? }
+		local screens: { Screen } = {
 			{
 				aspect = 705 / 338,
 				h = 359,
@@ -307,7 +308,7 @@ describe("CardMomentLook", function()
 				slots = { 92.3, 82 },
 			},
 			{ aspect = 568 / 320, h = 320, jump = { 159, 111, 24 }, dodge = { 181.3, 57.3, 24 } },
-			{ aspect = 844 / 390, h = 390, jump = { 292, 146, 24 }, dodge = { 314.4, 92, 24 } },
+			{ aspect = 844 / 390, h = 390, jump = { 292, 141.5, 24 }, dodge = { 314.4, 87.4, 24 } },
 		}
 		for cardId in CardMomentLook.ON_TARGET do
 			for _, screen in screens do
