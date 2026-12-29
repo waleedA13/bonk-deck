@@ -18,19 +18,6 @@ local describe = JestGlobals.describe
 local it = JestGlobals.it
 local expect = JestGlobals.expect
 
--- shortcut: these nine come with #181's PR 242 and are silent until then; empty the list once it is in
-local IN_242 = {
-	ZoomiesPlay = true,
-	RocketNoodlesPlay = true,
-	SpamClickerPlay = true,
-	BananaDropPlay = true,
-	BubbleWrapArmorPlay = true,
-	ButterFingersPlay = true,
-	SauceTrailPlay = true,
-	FastHandsPlay = true,
-	MewingStreakPlay = true,
-}
-
 local function starts(name: string, part: number): number
 	return SoundManifest.parts(CardHitSounds[name])[part].delay or 0
 end
@@ -51,7 +38,7 @@ describe("CardHitSounds", function()
 		local silent: { string }, seen: { [string]: boolean } = {}, {}
 		for _, card in Cards.all() do
 			local name = CardFxModel.SOUNDS.play[card.id]
-			if name == nil or seen[name] or not (SoundManifest.Sounds[name] or IN_242[name]) then
+			if name == nil or seen[name] or not SoundManifest.Sounds[name] then
 				table.insert(silent, card.id)
 			else
 				seen[name] = true
