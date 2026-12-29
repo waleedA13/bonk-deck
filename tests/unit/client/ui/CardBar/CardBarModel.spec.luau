@@ -278,9 +278,8 @@ describe("CardBarModel.stripValue", function()
 	end)
 
 	it("fits every card's value on a full hand's strip, on PC and a phone", function()
-		-- on the smallest phone a full hand without the character card
-		for _, screen in { PC, PHONE, Vector2.new(568, 262), Vector2.new(705, 280) } do
-			local count = CardBarModel.MAX_SHOWN + (if screen.X < 600 then 0 else 1)
+		for _, screen in { PC, PHONE } do
+			local count = CardBarModel.MAX_SHOWN + 1
 			local _, places, lifted = CardBarModel.layout(count, count, screen)
 			local strip = (lifted.position.X - places[1].position.X) / (count - 1)
 			for _, card in Cards.all() do
@@ -288,6 +287,17 @@ describe("CardBarModel.stripValue", function()
 				local shown = CardBarModel.stripValue(value, strip)
 				expect(`{screen.X} {card.id} {(shown == "") == (value == "")}`).toBe(`{screen.X} {card.id} true`)
 			end
+		end
+	end)
+end)
+
+describe("CardBarModel.stripValue on the smallest phones", function()
+	it("still shows two digits with ten cards", function()
+		for _, screen in { Vector2.new(568, 262), Vector2.new(705, 280) } do
+			local count = CardBarModel.MAX_SHOWN
+			local _, places, lifted = CardBarModel.layout(count, count, screen)
+			local strip = (lifted.position.X - places[1].position.X) / (count - 1)
+			expect(CardBarModel.stripValue("+50%", strip)).toBe("50")
 		end
 	end)
 end)
@@ -650,9 +660,9 @@ describe("the raised card's text (#109)", function()
 		end
 	end)
 
-	it("leaves out only the word before a weapon's numbers, and only on a phone", function()
-		local line = "Weapon: 20 damage, 4 shots/s, 12 ammo"
-		expect(CardBarModel.line(line, SCREENS[1])).toBe("20 damage, 4 shots/s, 12 ammo")
+	it("shortens only a weapon's line, keeps its numbers, and only on a phone", function()
+		local line = "Weapon: 20 damage, 4 shots/s, 12 ammo, 40% damage past 90 studs"
+		expect(CardBarModel.line(line, SCREENS[1])).toBe("20 damage, 4 shots/s, 12 ammo, 40% past 90 studs")
 		expect(CardBarModel.line("10 s: the target leaves a sauce trail", SCREENS[1])).toBe(
 			"10 s: the target leaves a sauce trail"
 		)

@@ -230,8 +230,8 @@ function DraftScreen.setFace(card: Frame, face: DraftModel.Face, size: Vector2)
 	find("Effect").Position = UDim2.fromScale(0.5, face.effectTop)
 	find("Effect").Size = UDim2.fromScale(face.effect.X, face.effect.Y)
 	find("Effect"):FindFirstChildOfClass("UITextSizeConstraint").MaxTextSize = face.effectMost
-	find("Badge").Position = UDim2.fromScale(0.12, 0.08 * aspect / DraftModel.CARD_ASPECT)
-	find("Badge").Size = UDim2.fromScale(0.36, 0.36 * aspect)
+	find("Badge").Position = UDim2.fromScale(face.badge / 3, face.badge * 2 / 9 * aspect / DraftModel.CARD_ASPECT)
+	find("Badge").Size = UDim2.fromScale(face.badge, face.badge * aspect)
 	local stamp = find("Picked")
 	if stamp then
 		stamp.Position = UDim2.fromScale(0.5, face.artTop + face.artHeight / 2 - 0.01)

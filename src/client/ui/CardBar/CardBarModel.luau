@@ -285,10 +285,12 @@ function CardBarModel.layout(
 	return size, places, lifted
 end
 
--- The raised card's effect line. A phone's leaves out the word in front of a weapon's numbers: its picture is the gun,
--- and Chicken Blaster's line is the longest there is.
+-- The raised card's effect line. A phone's says a weapon's numbers in fewer words: they are the longest lines there are.
 function CardBarModel.line(effect: string, screen: Vector2): string
-	return if screen.Y < DraftModel.HAND_MIN_HEIGHT then (string.gsub(effect, "^Weapon: ", "")) else effect
+	if screen.Y >= DraftModel.HAND_MIN_HEIGHT then
+		return effect
+	end
+	return (string.gsub(string.gsub(effect, "^Weapon: ", ""), " damage past ", " past "))
 end
 
 -- Where the raised card's parts sit, `size` being Lifted's.

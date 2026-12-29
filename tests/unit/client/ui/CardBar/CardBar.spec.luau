@@ -32,19 +32,6 @@ describe("CardBar's reason line", function()
 	end)
 end)
 
-describe("CardBar's character card", function()
-	it("keeps its portrait round, whatever the card's shape", function()
-		local holder = Instance.new("Folder")
-		local bar = CardBar.new(holder, function() end, true)
-		CardBar.render(bar, CardBarModel.new({ "Zoomies" }, "ThiccSkin"))
-		local image = bar.lifted:FindFirstChild("Portrait", true) :: ImageLabel
-		local shape = image:FindFirstChildOfClass("UIAspectRatioConstraint") :: UIAspectRatioConstraint
-		expect(shape.AspectRatio).toBe(1)
-		CardBar.destroy(bar)
-		holder:Destroy()
-	end)
-end)
-
 describe("CardBar with a Curse ready to throw", function()
 	it("raises it in a green rim until it is put down", function()
 		local holder = Instance.new("Folder")

@@ -265,7 +265,10 @@ export type Face = {
 	effectTop: number,
 	effect: Vector2, -- the effect's box, inside the drawn rim
 	effectMost: number, -- px, the effect's biggest text
+	badge: number, -- the tier badge in the corner, a share of the card's width
 }
+
+local BADGE = 0.36
 
 local LONG_NAME = 16 -- characters a name may have on one line of the PC card
 local NAME_WIDTH = 1.06 * 0.86
@@ -376,6 +379,7 @@ function DraftModel.face(name: string, size: Vector2, fit: Fit?): Face
 			effect = Vector2.new(if fit then fit.width else EFFECT_WIDTH, effectRoom(split, aspect)),
 			-- a short effect isn't drawn much bigger than a long one beside it
 			effectMost = if fit then fit.most else math.max(DraftModel.SMALL_TEXT, math.floor(0.07 * size.Y)),
+			badge = BADGE,
 		}
 	end
 	local long = #name > LONG_NAME -- two lines in a taller band
@@ -394,6 +398,7 @@ function DraftModel.face(name: string, size: Vector2, fit: Fit?): Face
 		-- room for up to five lines at 14 px, so long and translated lines still fit
 		effect = Vector2.new(0.79, 0.3),
 		effectMost = 24,
+		badge = BADGE,
 	}
 end
 
@@ -429,6 +434,7 @@ function DraftModel.handFace(name: string, effect: string, size: Vector2): Face
 		effectTop = split + banner,
 		effect = Vector2.new(EFFECT_WIDTH, under),
 		effectMost = UiStyle.MinText,
+		badge = 0.25, -- off the name also under a low picture
 	}
 end
 
