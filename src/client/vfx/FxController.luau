@@ -53,6 +53,7 @@ local Viewmodel = require(script.Parent.Viewmodel.Viewmodel)
 local ViewmodelCard = require(script.Parent.Viewmodel.ViewmodelCard)
 local CardActiveFx = require(script.Parent.CardActiveFx)
 local CardArt = require(script.Parent.Parent.ui.CardIcons.CardArt)
+local CardIcons = require(script.Parent.Parent.ui.CardIcons.CardIcons)
 local CardFx = require(script.Parent.CardFx)
 local CardFxModel = require(script.Parent.CardFxModel)
 local CardGunFx = require(script.Parent.CardGunFx)
@@ -361,13 +362,14 @@ local function prepare()
 	end
 	local images = CombatFx.Images
 	local jelly = LauncherFx.Images
+	local labels = { HitFeedback.BADGE_IMAGE, CardIcons.CROWN_PICTURE } -- the crown: or the first Leader has a gap there
 	local card = CardGunFx.Images
 	local sprites =
 		{ images.Burst, images.Spark, images.HeadStar, images.Popcorn, images.Splat, jelly.Spark, jelly.Flash }
 	for _, picture in { card.puff, card.crumb, card.spark } do
 		table.insert(sprites, picture)
 	end
-	stopWarm = VfxWarm.start(playerGui, { HitFeedback.BADGE_IMAGE }, sprites, FxController.shapes())
+	stopWarm = VfxWarm.start(playerGui, labels, sprites, FxController.shapes())
 end
 
 local function clearHurt()
