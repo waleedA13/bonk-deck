@@ -119,15 +119,14 @@ describe("HazardFxModel.outline", function()
 		end
 	end)
 
-	it("is thinner round a thin lump, or a drop would be more ink than water", function()
-		local function rim(thick: number): number
-			local size = Vector3.new(thick, thick, 1.3)
-			local _, bigger = HazardFxModel.outline(CFrame.identity, size, Vector3.new(20, 0, 0))
-			return (bigger.X - thick) / 2
+	it("is as wide as asked for, and EDGE when nothing is asked", function()
+		local size = Vector3.new(0.4, 0.4, 1.3)
+		local function rim(ink: number?): number
+			local _, bigger = HazardFxModel.outline(CFrame.identity, size, Vector3.new(0, 40, 0), ink)
+			return (bigger.X - size.X) / 2
 		end
-		expect(rim(1.2)).toBeGreaterThan(0.12)
-		expect(rim(0.3)).toBeLessThan(0.08)
-		expect(rim(0.3)).toBeGreaterThan(0.04) -- but still there
+		expect(math.abs(rim() - HazardFxModel.EDGE)).toBeLessThan(0.02)
+		expect(math.abs(rim(0.05) - 0.05)).toBeLessThan(0.01)
 	end)
 
 	it("is left out when the camera is almost on the lump, where it would fill the screen", function()

@@ -248,6 +248,7 @@ describe("BackyardFx sprinkler", function()
 			expect(size.Z).toBeGreaterThan(3.5 * size.X)
 			local ink = ((drop.Parent :: Instance):FindFirstChild((drop.Name:gsub("Lump", "Edge"))) :: BasePart).Size
 			expect(ink.Z - size.Z).toBeGreaterThan(2 * (ink.X - size.X))
+			expect((ink.X - size.X) / 2).toBeLessThan(0.17 * size.X) -- a thin line: more water than ink
 		end
 	end)
 

@@ -44,8 +44,9 @@ BackyardFx.FOLDER_NAME = "BackyardFx"
 BackyardFx.HURT = UiStyle.World.BerryMilk
 BackyardFx.PUSH = UiStyle.World.SkyTable
 BackyardFx.BAND = 0.7 -- blue inside the sprinkler's rim, over everything: a bench or a bush hides the fill's own edge
-BackyardFx.DROP = Vector3.new(0.32, 0.32, 1.3) -- the sprinkler's water, by its size; Z is the way it flies
-BackyardFx.DROP_POINT = 1.35 -- how much longer the drop's ink is, so it ends in a point
+BackyardFx.DROP = Vector3.new(0.34, 0.34, 1.5) -- the sprinkler's water, by its size; Z is the way it flies
+BackyardFx.DROP_INK = 0.037 -- studs, by its size: with a lump's edge a drop would be more ink than water
+BackyardFx.DROP_POINT = 1.1 -- how much longer the drop's ink is, so it ends in a point
 BackyardFx.SEAM = 0.2 -- degrees one slice of the wedge lies over the next: edge to edge, a bright line shows between them
 BackyardFx.POP_STUDS = 3.2 -- the gnome's bubble as it bursts
 BackyardFx.TURN_SECONDS = 0.3 -- the gnome's Body, to its target and back
@@ -207,7 +208,15 @@ function BackyardFx.onSprinkler(payload: Types.SprinklerBurstPayload, now: numbe
 				local heading = if ahead.Magnitude > 0.001 then ahead.Unit else UP
 				local side = if math.abs(heading.Y) > 0.99 then Vector3.xAxis else UP
 				local place = CFrame.lookAlong(centre + offset, heading, side)
-				lump(rig, i, tint(i, BackyardFx.PUSH), place, BackyardFx.DROP * size, BackyardFx.DROP_POINT)
+				lump(
+					rig,
+					i,
+					tint(i, BackyardFx.PUSH),
+					place,
+					BackyardFx.DROP * size,
+					BackyardFx.DROP_INK * size,
+					BackyardFx.DROP_POINT
+				)
 			end
 		end,
 		burst = function()
