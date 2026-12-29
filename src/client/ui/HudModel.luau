@@ -304,11 +304,12 @@ local PILL: PillLayout = {
 	faces = Vector2.new(0, 108),
 	face = HudModel.Sizes.Face,
 }
--- A 568 x 320 phone: the storm tag beside the round ribbon, the stars and the faces on one line.
+-- A 568 x 320 phone: the storm tag beside the round ribbon, the faces and the stars on one line. The stars go right:
+-- the draft's cards, which hide the left end, come when the faces are gone and the stars still count.
 local PILL_SHORT: PillLayout = {
 	storm = Vector2.new(64, 8),
-	wins = Vector2.new(-129, 86),
-	faces = Vector2.new(43, 86),
+	wins = Vector2.new(50, 86),
+	faces = Vector2.new(-43, 86),
 	face = 24,
 }
 
