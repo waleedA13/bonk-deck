@@ -57,7 +57,7 @@ describe("HazardFxModel.drop", function()
 				for step = 0, 20 do
 					local offset, size = HazardFxModel.drop(i, n, 8, step / 20)
 					local out = Vector3.new(offset.X, 0, offset.Z).Magnitude
-					expect(out + size * 0.75).toBeLessThanOrEqual(8) -- 0.75: half a lump, stretched
+					expect(out + size * 0.9).toBeLessThanOrEqual(8) -- 0.9: half a drop, with the point of its ink
 					expect(offset.Y).toBeGreaterThanOrEqual(0)
 				end
 				local start = HazardFxModel.drop(i, n, 8, 0)
@@ -96,7 +96,7 @@ describe("HazardFxModel.outline", function()
 
 	it("stays behind its lump and shows as a rim all round it, from near and far", function()
 		local cframe = CFrame.new(3, 2, 1) * CFrame.Angles(0.4, 0.9, 0.2)
-		for _, size in { Vector3.new(0.8, 0.8, 1.5), Vector3.new(3.6, 1.35, 3.6), Vector3.one * 1.8 } do
+		for _, size in { Vector3.new(0.32, 0.32, 1.3), Vector3.new(3.6, 1.35, 3.6), Vector3.one * 1.8 } do
 			for _, away in { 5, 12, 40 } do
 				local eye = cframe.Position + Vector3.new(0.5, 0.6, 0.62).Unit * away
 				local behind, bigger = HazardFxModel.outline(cframe, size, eye)
@@ -117,6 +117,17 @@ describe("HazardFxModel.outline", function()
 				end
 			end
 		end
+	end)
+
+	it("is thinner round a thin lump, or a drop would be more ink than water", function()
+		local function rim(thick: number): number
+			local size = Vector3.new(thick, thick, 1.3)
+			local _, bigger = HazardFxModel.outline(CFrame.identity, size, Vector3.new(20, 0, 0))
+			return (bigger.X - thick) / 2
+		end
+		expect(rim(1.2)).toBeGreaterThan(0.12)
+		expect(rim(0.3)).toBeLessThan(0.08)
+		expect(rim(0.3)).toBeGreaterThan(0.04) -- but still there
 	end)
 
 	it("is left out when the camera is almost on the lump, where it would fill the screen", function()

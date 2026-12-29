@@ -197,6 +197,40 @@ describe("BackyardFxModel.foam", function()
 		end
 	end)
 
+	it("is many small lumps, none as big as a balloon", function()
+		expect(BackyardFxModel.counts(true).Foam).toBeGreaterThanOrEqual(20)
+		for _, n in COUNTS do
+			for i = 1, n do
+				for step = 0, 50 do
+					local _, _, size = foam(i, n, step / 100)
+					expect(math.max(size.X, size.Y, size.Z)).toBeLessThan(4.8)
+				end
+			end
+		end
+	end)
+
+	it("gives two lumps that touch different tints: no ink can show where one goes into the other", function()
+		for _, n in COUNTS do
+			local places = {}
+			for i = 1, n do
+				local side, free = lane(i, n)
+				local out, _, size = BackyardFxModel.foam(i, n, 36, free, 0.2)
+				places[i] = { at = CFrame.Angles(0, -math.rad(side), 0) * Vector3.new(0, 0, -out), size = size }
+			end
+			local touching = 0
+			for i, place in places do
+				for j = i + 1, n do
+					local apart = (place.at - places[j].at) / ((place.size + places[j].size) / 2)
+					if Vector2.new(apart.X, apart.Z).Magnitude < 0.95 then
+						touching += 1
+						expect(BackyardFxModel.foamWhite(i)).never.toBe(BackyardFxModel.foamWhite(j))
+					end
+				end
+			end
+			expect(touching).toBeGreaterThan(10) -- one mass, not pebbles
+		end
+	end)
+
 	it("fans out over the wedge, and no lump hangs over its sides: foam there would claim a hit", function()
 		for _, n in COUNTS do
 			local left, right = 0, 0
@@ -349,11 +383,12 @@ describe("BackyardFxModel.foamWiped", function()
 end)
 
 describe("BackyardFxModel.counts", function()
-	it("keeps every piece inside the 30 pieces a phone gets for one effect", function()
+	it("keeps an effect inside 30 pieces on a phone, and the gnome's foam inside 42", function()
 		local phone = BackyardFxModel.counts(true)
-		-- 2: a lump and its ink edge. 1: the gnome's bubble.
-		for _, lumps in { phone.Puff, phone.Drops, phone.Foam + 1 } do
-			expect(2 * lumps).toBeLessThanOrEqual(30)
-		end
+		-- 2: a lump and its ink edge.
+		expect(2 * phone.Puff).toBeLessThanOrEqual(30)
+		expect(2 * phone.Drops).toBeLessThanOrEqual(30)
+		-- A map has one gnome and it sprays for half a second, 12 seconds apart (#409). 1: its bubble.
+		expect(2 * (phone.Foam + 1)).toBeLessThanOrEqual(42)
 	end)
 end)

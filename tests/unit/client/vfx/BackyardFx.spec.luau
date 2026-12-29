@@ -237,6 +237,20 @@ describe("BackyardFx sprinkler", function()
 		expect(#lumps("Sprinkler")).toBeGreaterThan(5)
 	end)
 
+	it("throws small, thin drops whose ink runs to a point, not eggs", function()
+		sprinkler(100)
+		BackyardFx.step(100.01)
+		BackyardFx.step(100.2)
+		expect(#lumps("Sprinkler", "Edge")).toBe(#lumps("Sprinkler"))
+		for _, drop in lumps("Sprinkler") do
+			local size = drop.Size
+			expect(size.X).toBeLessThan(0.6)
+			expect(size.Z).toBeGreaterThan(3.5 * size.X)
+			local ink = ((drop.Parent :: Instance):FindFirstChild((drop.Name:gsub("Lump", "Edge"))) :: BasePart).Size
+			expect(ink.Z - size.Z).toBeGreaterThan(2 * (ink.X - size.X))
+		end
+	end)
+
 	it("shows no late splash when the warning reaches the client long after the burst", function()
 		sprinkler(100)
 		BackyardFx.step(100 + BackyardFx.LATE_SECONDS + 0.01)
@@ -366,6 +380,21 @@ describe("BackyardFx gnome", function()
 		end
 		expect(nearest).toBeLessThan(10)
 		expect(farthest).toBeGreaterThan(28)
+	end)
+
+	it("mixes three tints of its pink in the foam", function()
+		gnome(100)
+		BackyardFx.step(101)
+		BackyardFx.step(101.1)
+		local tints, count = {}, 0
+		for _, lump in lumps("GnomeTurret") do
+			local tint = lump.Color:ToHex()
+			if not tints[tint] then
+				tints[tint] = true
+				count += 1
+			end
+		end
+		expect(count).toBe(3)
 	end)
 
 	it("keeps the wedge as a pale sheet with its ink edge under the foam, then wipes it with the foam", function()
