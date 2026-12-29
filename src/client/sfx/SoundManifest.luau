@@ -4,12 +4,13 @@
 -- Each sound has several takes, played round robin with small pitch jitter so 4 hits a second never grate.
 -- A sound can stack extra `layers` (#181: the BONK's pan ring, hollow bonk and thump), each its own round robin,
 -- started together (or `delay` s later). A `rare` sound (a weapon swap, a card play) may ship with one take.
--- Sounds built from many layers have their own files: PackSounds, in the short form of SoundRecipe (#181),
--- CardHitSounds (#138) and AwardSounds (#25).
+-- Sounds built from many layers have their own files: PackSounds and CardPlaySounds, in the short form of SoundRecipe
+-- (#181), CardHitSounds (#138) and AwardSounds (#25).
 -- Spec: tests/unit/client/sfx/SoundManifest.spec.luau
 
 local CardHitSounds = require(script.Parent.CardHitSounds)
 local AwardSounds = require(script.Parent.AwardSounds)
+local CardPlaySounds = require(script.Parent.CardPlaySounds)
 local PackSounds = require(script.Parent.PackSounds)
 local SoundRecipe = require(script.Parent.SoundRecipe)
 
@@ -767,6 +768,181 @@ local Sounds: { [string]: Sound } = {
 			},
 		} :: { Sound },
 	},
+	-- Snack Break (#207): each bite of the biscuit.
+	SnackBite = {
+		ids = { "rbxassetid://9113660664", "rbxassetid://9113660777", "rbxassetid://9113138343" },
+		starts = { 0.03, 0.063, 0.93 },
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Cactus Crunches 1, 3; Apple Chew 1 (SFX); picked by shakoifish-dotcom 2026-12-22 (#207)",
+		volume = 0.54,
+		pitch = { 1.018, 1.082 },
+		maxLength = 0.315,
+	},
+	-- Snack Break (#207): the heart pops up.
+	SnackBreakHeal = {
+		ids = { "rbxassetid://9119834248", "rbxassetid://9119834424", "rbxassetid://9119833793" },
+		starts = { 0, 0, 0.046 },
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Synth Sparkle Tone High Pitch Tone Burst 4, 5, 4 (SFX); picked by shakoifish-dotcom 2026-12-22 (#207)",
+		volume = 0.66,
+		pitch = { 0.97, 1.03 },
+		maxLength = 0.7,
+	},
+	-- Main Character Energy (#207): the white flash.
+	MainCharacterFlash = {
+		ids = { "rbxassetid://9116384799", "rbxassetid://9116385056", "rbxassetid://9116385087" },
+		starts = { 0.047, 0.045, 0.043 },
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Magic Burst 2, 3, 5 (SFX); picked by shakoifish-dotcom 2026-12-22 (#207)",
+		volume = 0.71,
+		pitch = { 0.97, 1.03 },
+		maxLength = 1.1,
+	},
+	-- Main Character Energy (#207): the cape snaps open.
+	MainCharacterCape = {
+		ids = {
+			"rbxassetid://9113819357",
+			"rbxassetid://9113819190",
+			"rbxassetid://9113819586",
+			"rbxassetid://9113819700",
+			"rbxassetid://9113819353",
+		},
+		starts = { 0.065, 0.056, 0.039, 0.064, 0.044 },
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Cloth Flap 5, 1, 11, 14, 3 (SFX); picked by shakoifish-dotcom 2026-12-22 (#207)",
+		volume = 0.86,
+		pitch = { 0.825, 0.875 },
+		maxLength = 0.34,
+	},
+	-- Main Character Energy (#207): the cape is gone.
+	MainCharacterEnd = {
+		ids = { "rbxassetid://9116406610", "rbxassetid://9116406643", "rbxassetid://9116407225" },
+		starts = { 0, 0.055, 0.067 },
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Magic Poofs Thumpy Wheezy Exhale 1, 2, 2 (SFX); picked by shakoifish-dotcom 2026-12-22 (#207)",
+		volume = 0.65,
+		pitch = { 1.067, 1.133 },
+		maxLength = 0.44,
+	},
+	-- Gravity Is Optional (#207): the parachute opens.
+	GlideOpen = {
+		ids = {
+			"rbxassetid://9113819357",
+			"rbxassetid://9113819190",
+			"rbxassetid://9113819586",
+			"rbxassetid://9113819700",
+			"rbxassetid://9113819353",
+		},
+		starts = { 0.065, 0.056, 0.039, 0.064, 0.044 },
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Cloth Flap 5, 1, 11, 14, 3 (SFX); picked by shakoifish-dotcom 2026-12-22 (#207)",
+		volume = 0.91,
+		pitch = { 0.776, 0.824 },
+		maxLength = 0.32,
+		layers = {
+			{
+				ids = { "rbxassetid://9116406610", "rbxassetid://9116406643", "rbxassetid://9116407225" },
+				starts = { 0, 0.055, 0.067 },
+				source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Magic Poofs Thumpy Wheezy Exhale 1, 2, 2 (SFX); picked by shakoifish-dotcom 2026-12-22 (#207)",
+				volume = 0.45,
+				pitch = { 0.873, 0.927 },
+				maxLength = 0.45,
+				delay = 0.02,
+			},
+		} :: { Sound },
+	},
+	-- Gravity Is Optional (#207): the parachute folds.
+	GlideClose = {
+		ids = { "rbxassetid://9116406610", "rbxassetid://9116406643", "rbxassetid://9116407225" },
+		starts = { 0, 0.055, 0.067 },
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Magic Poofs Thumpy Wheezy Exhale 1, 2, 2 (SFX); picked by shakoifish-dotcom 2026-12-22 (#207)",
+		volume = 0.65,
+		pitch = { 1.115, 1.184 },
+		maxLength = 0.46,
+	},
+	-- Underdog Arc (#207): the fin comes up, and dives at the end.
+	UnderdogFin = {
+		ids = { "rbxassetid://9125702697", "rbxassetid://9125702803", "rbxassetid://9125702439" },
+		starts = { 0.051, 0, 0 },
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Mud Puddle Splash Shallow Water Impacts Hits (SFX); picked by shakoifish-dotcom 2026-12-22 (#207)",
+		volume = 1,
+		pitch = { 0.97, 1.03 },
+		maxLength = 0.7,
+	},
+	-- Underdog Arc (#207): the jaws bite.
+	UnderdogBite = {
+		ids = { "rbxassetid://9119055727", "rbxassetid://9119055501", "rbxassetid://9119057428" },
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Shark Bite Smaller Teeth Snaps 2, 1, 20 (SFX); picked by shakoifish-dotcom 2026-12-22 (#207)",
+		volume = 0.52,
+		pitch = { 0.97, 1.03 },
+		maxLength = 0.3,
+	},
+	-- Perfect Dodge (#207): the first ice charge.
+	PerfectDodgeCharge = {
+		ids = { "rbxassetid://9116223893", "rbxassetid://9116224467", "rbxassetid://9116223567" },
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Large Metal Triangle Single Ringing Hits 6, 12, 3 (SFX); picked by shakoifish-dotcom 2026-12-22 (#207)",
+		volume = 0.56,
+		pitch = { 0.97, 1.03 },
+		maxLength = 0.6,
+	},
+	-- Perfect Dodge (#207): the second ice charge.
+	PerfectDodgeFull = {
+		ids = { "rbxassetid://9116223893", "rbxassetid://9116224467", "rbxassetid://9116223567" },
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Large Metal Triangle Single Ringing Hits 6, 12, 3 (SFX); picked by shakoifish-dotcom 2026-12-22 (#207)",
+		volume = 0.64,
+		pitch = { 1.222, 1.298 },
+		maxLength = 0.756,
+		layers = {
+			{
+				ids = { "rbxassetid://9116223893", "rbxassetid://9116224467", "rbxassetid://9116223567" },
+				source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Large Metal Triangle Single Ringing Hits 6, 12, 3 (SFX); picked by shakoifish-dotcom 2026-12-22 (#207)",
+				volume = 0.64,
+				pitch = { 1.455, 1.545 },
+				maxLength = 1.2,
+				delay = 0.08,
+			},
+		} :: { Sound },
+	},
+	-- Perfect Dodge (#207): the dodge itself.
+	PerfectDodge = {
+		ids = { "rbxassetid://9116904355", "rbxassetid://9116904685", "rbxassetid://9116904242" },
+		starts = { 0.02, 0.032, 0.024 },
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Metal Tube Swishes Single And Multiple 10, 13, 8 (SFX); picked by shakoifish-dotcom 2026-12-22 (#207)",
+		volume = 1,
+		pitch = { 0.97, 1.03 },
+		maxLength = 0.3,
+		layers = {
+			{
+				ids = {
+					"rbxassetid://9114865628",
+					"rbxassetid://9114865174",
+					"rbxassetid://9114865191",
+					"rbxassetid://9114864974",
+				},
+				source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Ice Hammer Hitting Large Chunks 10, 4, 5, 3 (SFX); picked by shakoifish-dotcom 2026-12-22 (#207)",
+				volume = 0.41,
+				pitch = { 1.261, 1.339 },
+				maxLength = 0.52,
+				delay = 0.03,
+			},
+		} :: { Sound },
+	},
+	-- Perfect Dodge (#207): a charged hit.
+	PerfectDodgeHit = {
+		ids = {
+			"rbxassetid://9114865628",
+			"rbxassetid://9114865174",
+			"rbxassetid://9114865191",
+			"rbxassetid://9114864974",
+		},
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Ice Hammer Hitting Large Chunks 10, 4, 5, 3 (SFX); picked by shakoifish-dotcom 2026-12-22 (#207)",
+		volume = 0.95,
+		pitch = { 0.97, 1.03 },
+		maxLength = 0.6,
+	},
+	-- Bouncy Bullets (#207): a bullet springs off a wall.
+	BulletBounce = {
+		ids = { "rbxassetid://9113863445", "rbxassetid://9113863640", "rbxassetid://9113863766" },
+		starts = { 0.022, 0, 0 },
+		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects): Comic Tube Bounce 4, 6, 7 (SFX); picked by shakoifish-dotcom 2026-12-22 (#207)",
+		volume = 1,
+		pitch = { 1.018, 1.082 },
+		maxLength = 0.315,
+	},
 	-- Deck page (#110), a card goes in: a playing card flicked, with a quiet hollow plastic tap under it.
 	DeckAdd = {
 		ids = {
@@ -986,7 +1162,7 @@ local Sounds: { [string]: Sound } = {
 	},
 }
 
-SoundManifest.Sounds = table.freeze(SoundRecipe.join(Sounds, PackSounds))
+SoundManifest.Sounds = table.freeze(SoundRecipe.join(Sounds, PackSounds, CardPlaySounds))
 
 local function checkPart(problems: { string }, label: string, sound: Sound, minTakes: number)
 	for i, id in sound.ids do
