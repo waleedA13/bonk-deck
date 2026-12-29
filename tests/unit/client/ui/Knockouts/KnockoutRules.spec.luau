@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local KnockoutMotion = require(StarterPlayer.StarterPlayerScripts.Client.ui.Knockouts.KnockoutMotion)
 local KnockoutRules = require(StarterPlayer.StarterPlayerScripts.Client.ui.Knockouts.KnockoutRules)
 
 local describe = JestGlobals.describe
@@ -205,6 +206,21 @@ describe("KnockoutRules.sting", function()
 
 	it("is none for a knockout that isn't in a row", function()
 		expect(KnockoutRules.sting(nil)).toBeNil()
+	end)
+end)
+
+describe("KnockoutRules.bell", function()
+	it("rings once for knockouts on top of each other, and again for the next one", function()
+		local state = KnockoutRules.new()
+		expect(KnockoutRules.bell(state, 10)).toBe(true)
+		expect(KnockoutRules.bell(state, 10)).toBe(false)
+		expect(KnockoutRules.bell(state, 10.2)).toBe(false)
+		expect(KnockoutRules.bell(state, 10.35)).toBe(true) -- counted from the last ring, not from the last knockout
+	end)
+
+	it("has the sting come as the pop-up's number lands, not before", function()
+		expect(KnockoutMotion.piece("Number", KnockoutRules.STING_DELAY).scale).toBe(1)
+		expect(KnockoutMotion.piece("Number", KnockoutRules.STING_DELAY - 0.05).scale).never.toBe(1)
 	end)
 end)
 
