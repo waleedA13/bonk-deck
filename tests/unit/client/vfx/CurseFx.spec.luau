@@ -13,6 +13,7 @@ local CardPlayLook = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CardP
 local CurseFx = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CurseFx)
 local CurseModel = require(StarterPlayer.StarterPlayerScripts.Client.vfx.CurseModel)
 local ViewmodelCard = require(StarterPlayer.StarterPlayerScripts.Client.vfx.Viewmodel.ViewmodelCard)
+local CardIconsModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.CardIcons.CardIconsModel)
 local WeaponBarModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.WeaponBarModel)
 local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 
@@ -144,6 +145,21 @@ describe("CurseFx.selfIcon", function()
 			expect(box.Max.Y).toBeLessThanOrEqual(count.Y)
 			expect(count.X - box.Min.X).toBeLessThanOrEqual(141) -- further left is your raised card's frame on an iPad (#109)
 		end
+	end)
+end)
+
+describe("CurseFx.headSign", function()
+	it("stands right of the Leader's crown and above their cards, never on either", function()
+		local head = Instance.new("Part")
+		local sign = CurseFx.headSign(head)
+		local size = Vector2.new(sign.Size.X.Offset, sign.Size.Y.Offset)
+		local left, low = (sign.SizeOffset.X - 0.5) * size.X, (sign.SizeOffset.Y - 0.5) * size.Y -- px from the point over the head
+		expect(sign.Adornee).toBe(head)
+		expect(sign.AlwaysOnTop).toBe(false)
+		expect(sign.StudsOffsetWorldSpace).toEqual(Vector3.new(0, 2.6, 0)) -- CardIcons' own
+		expect(left).toBeGreaterThan(32) -- half the crown's win pips
+		-- the row's top: 95 px of crown and cards round that point, the cards at the bottom
+		expect(low).toBeGreaterThan(CardIconsModel.ICON.Y - 95 / 2)
 	end)
 end)
 
