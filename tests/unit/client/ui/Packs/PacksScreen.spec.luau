@@ -518,10 +518,9 @@ describe("PacksScreen.step", function()
 	it("fades the machine and its big shadow back in behind the leaving cards", function()
 		local screen = at(1, "Summary")
 		PacksScreen.finish(screen)
-		local from, last = os.clock() - screen.startedAt, 1
+		local from, last = screen.startedAt + assert(screen.clock, "a pack is open").summary + 0.6, 1
 		for t = 0, 0.19, 0.01 do
-			screen.startedAt = os.clock() - from - t -- set each time, so a slow machine adds nothing
-			PacksScreen.step(screen)
+			PacksScreen.step(screen, from + t) -- fixed times: a stall of 23 ms in here failed it at 0.04
 			local shadow = screen.stage:FindFirstChild("WallShadow") :: ImageLabel
 			local clear = if shadow.Visible then shadow.ImageTransparency else 1
 			expect(`{t}: {last - clear < 0.25}`).toBe(`{t}: true`)
