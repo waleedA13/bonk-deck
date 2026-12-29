@@ -13,10 +13,12 @@ local PistolFx = require(script.Parent.PistolFx)
 
 local ShotLook = {}
 
-ShotLook.FLIGHT = 0.08 -- s from the gun to the end, however far: the shot has landed already (#309)
+-- Seconds from the gun to the end, however far: the shot has landed already (#309). After a turn off a wall (#206) it
+-- takes them again.
+ShotLook.FLIGHT = 0.08
 ShotLook.FADE = 0.08 -- s a shot that hit nothing takes to shrink away after that
 ShotLook.FLAT = 0.05 -- s the food sticks flat to what it hit; the streak shrinks into it in the same time
-ShotLook.TUMBLE = 0.46 -- s the food bounces or drops after it landed: all over 0.6 s after the shot at 30 frames a second
+ShotLook.TUMBLE = 0.46 -- s the food bounces or drops after it landed: all over 0.6 s after a straight shot at 30 frames a second
 ShotLook.MOST = 0.14 -- of the view's height: the thickest a shot is drawn, however near it is
 ShotLook.LONGEST = 0.4 -- of the view's height: the longest it is drawn, so its near end never comes up to your eyes
 ShotLook.OWN_LEAST = 1 -- stud: your own far shot is never fattened past this, half a body, so the target shows

@@ -1,8 +1,8 @@
 --!strict
 -- The kill feed (#17), look approved by shakoifish-dotcom on 2026-12-13 (feed A): navy pills top-right, newest on
 -- top, "attacker [weapon] victim"; lines with the local player get a yellow outline. Rules in KillFeedModel (spec).
--- Touched only when a line comes or goes (a Knockout, or prune once a second) or the screen changes size, never per
--- frame.
+-- Touched only when a line comes or goes (a Knockout, or prune once a second), a phone's pop-up or its words come or go
+-- in the same corner, or the screen changes size, never per frame.
 -- A gun is its real model (WeaponPicture), the launcher a picture (KillFeed.Images), anything else a badge of frames.
 
 local Players = game:GetService("Players")
@@ -43,6 +43,7 @@ type State = {
 	feed: KillFeedModel.Feed,
 	list: Frame,
 	layout: KillFeedModel.Layout,
+	keep: number?, -- fewer lines than fit, while the pop-up words share the corner
 	name: Namer,
 	drawn: Drawn,
 	covered: boolean, -- a phone's pop-up is where the older lines are
@@ -208,15 +209,15 @@ function KillFeed.line(parent: Instance, line: KillFeedModel.Line, layout: KillF
 end
 
 -- Draws `lines` into `list`; `before` is what the last call gave back. A line that is still there keeps its frame: a
--- new gun picture takes two frames to show, so all of them blinked whenever a line came or went. `covered`: only the
--- newest shows.
+-- new gun picture takes two frames to show, so all of them blinked whenever a line came or went. `most`: only that many
+-- of the newest show.
 function KillFeed.show(
 	list: Instance,
 	lines: { KillFeedModel.Line },
 	layout: KillFeedModel.Layout,
 	name: Namer,
 	before: Drawn,
-	covered: boolean?
+	most: number?
 ): Drawn
 	local drawn: Drawn = {}
 	for i, line in lines do
@@ -225,7 +226,7 @@ function KillFeed.show(
 		end
 		local pill = before[line] or KillFeed.line(list, line, layout, name)
 		pill.LayoutOrder = i
-		pill.Visible = i == 1 or not covered
+		pill.Visible = most == nil or i <= most
 		drawn[line] = pill
 	end
 	for line, pill in before do
@@ -237,12 +238,21 @@ function KillFeed.show(
 end
 
 local function redraw(s: State)
-	s.drawn = KillFeed.show(s.list, s.feed.lines, s.layout, s.name, s.drawn, s.covered)
+	s.drawn = KillFeed.show(s.list, s.feed.lines, s.layout, s.name, s.drawn, if s.covered then 1 else s.keep)
 end
 
 function KillFeed.onKnockout(payload: Types.KnockoutPayload)
 	local s = current()
 	if KillFeedModel.push(s.feed, payload, Players.LocalPlayer.UserId, Workspace:GetServerTimeNow()) then
+		redraw(s)
+	end
+end
+
+-- Only the newest `lines` while the pop-up words are under them on a phone (ui/Callouts), nil: as many as fit.
+function KillFeed.keep(lines: number?)
+	local s = state
+	if s and s.keep ~= lines then
+		s.keep = lines
 		redraw(s)
 	end
 end
@@ -283,7 +293,7 @@ function KillFeed.start()
 		connections = {},
 	}
 	state = s
-	Knockouts.onCover = function(covered)
+	Knockouts.onCover.KillFeed = function(covered)
 		s.covered = covered
 		redraw(s)
 	end

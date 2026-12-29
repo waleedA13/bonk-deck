@@ -1,0 +1,122 @@
+--!strict
+-- The pop-up words on a phone and what they share a corner with (#347): the kill feed gets its lines back whenever the
+-- words go, and your knockout's pop-up goes first. How it looks is checked by eye in Studio.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
+
+local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local Ui = StarterPlayer.StarterPlayerScripts.Client.ui
+local CalloutRules = require(Ui.Callouts.CalloutRules) :: any
+local Callouts = require(Ui.Callouts.Callouts)
+local KillFeed = require(Ui.KillFeed.KillFeed) :: any
+local Knockouts = require(Ui.Knockouts.Knockouts)
+
+local describe = JestGlobals.describe
+local it = JestGlobals.it
+local expect = JestGlobals.expect
+local afterEach = JestGlobals.afterEach
+local beforeEach = JestGlobals.beforeEach
+
+describe("Callouts on a phone (#347)", function()
+	local UP = 0.2 -- s a line stays up here
+	local real = { place = CalloutRules.place, seconds = CalloutRules.seconds, crosshair = CalloutRules.crosshair }
+	local realKeep = KillFeed.keep
+	local player: Folder -- stands in for the Player: a test server has none
+	local kept: number?
+
+	beforeEach(function()
+		player = Instance.new("Folder")
+		local playerGui = Instance.new("Folder")
+		playerGui.Name = "PlayerGui"
+		playerGui.Parent = player
+		CalloutRules.crosshair = function()
+			return 102
+		end
+		CalloutRules.place = function()
+			return 46, Rect.new(390, 46, 558, 79), 1
+		end
+		CalloutRules.seconds = function()
+			return UP
+		end
+		kept = nil
+		KillFeed.keep = function(lines: number?)
+			kept = lines
+		end
+		Callouts.start(player)
+	end)
+	afterEach(function()
+		Callouts.stop()
+		CalloutRules.place, CalloutRules.seconds, CalloutRules.crosshair = real.place, real.seconds, real.crosshair
+		KillFeed.keep = realKeep
+		player:Destroy()
+	end)
+
+	it("has the feed make room while the words are up, and gives it back after", function()
+		Callouts.call("LeaderDown")
+		expect(kept).toBe(1)
+		task.wait(2 * UP)
+		expect(kept).toBeNil()
+	end)
+
+	it("keeps the room for the words that come next, then gives it back", function()
+		Callouts.call("LeaderDown")
+		Callouts.call("RoundStart")
+		task.wait(1.5 * UP)
+		expect(kept).toBe(1)
+		task.wait(1.5 * UP)
+		expect(kept).toBeNil()
+	end)
+
+	local function seen(): string?
+		local screen = (player :: any).PlayerGui:FindFirstChild(Callouts.GUI_NAME)
+		return if screen.Sticker.Visible then screen.Sticker.Caption.Text else nil
+	end
+	-- What the pop-up tells whoever shares its corner.
+	local function cover(on: boolean)
+		Knockouts.onCover.Callouts(on)
+	end
+	local function said(event: string): string
+		return CalloutRules.LINES[event][1].text
+	end
+
+	it("waits for your knockout's pop-up, which is where the words go", function()
+		cover(true)
+		Callouts.call("LeaderDown")
+		expect(seen()).toBeNil()
+		cover(false)
+		expect(seen()).toBe(said("LeaderDown"))
+	end)
+
+	it("makes way for a pop-up that comes later, and is back after it", function()
+		Callouts.call("LeaderDown")
+		cover(true)
+		expect(seen()).toBeNil()
+		cover(false)
+		expect(seen()).toBe(said("LeaderDown"))
+	end)
+
+	it("doesn't come up behind the pop-up when the words before it are over", function()
+		Callouts.call("LeaderDown")
+		Callouts.call("RoundNoWinner")
+		cover(true)
+		task.wait(1.5 * UP)
+		expect(seen()).toBeNil()
+		cover(false)
+		expect(seen()).toBe(said("RoundNoWinner"))
+	end)
+
+	it("says the match win right after the pop-up, not the older words it hid", function()
+		Callouts.call("LeaderDown")
+		cover(true)
+		Callouts.call("MatchWin")
+		expect(seen()).toBeNil()
+		cover(false)
+		expect(seen()).toBe(said("MatchWin"))
+	end)
+
+	it("gives it back when the words are cut short", function()
+		Callouts.call("LeaderDown")
+		Callouts.stop()
+		expect(kept).toBeNil()
+	end)
+end)
