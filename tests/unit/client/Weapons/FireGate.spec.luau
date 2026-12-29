@@ -97,6 +97,62 @@ describe("FireGate", function()
 	end)
 end)
 
+describe("FireGate: a reload you start yourself (#351)", function()
+	it("asks only with shots missing, no reload running and no answer on its way", function()
+		local gate = FireGate.new()
+		expect(FireGate.canReload(gate, 10, STATS)).toBe(false) -- full
+		FireGate.take(gate, 10, STATS)
+		expect(FireGate.canReload(gate, 10, STATS)).toBe(true)
+		FireGate.reloadSent(gate, 10)
+		expect(FireGate.canReload(gate, 10.1, STATS)).toBe(false) -- pressed twice
+		FireGate.syncReload(gate, 12)
+		expect(FireGate.canReload(gate, 11.9, STATS)).toBe(false)
+		expect(FireGate.canReload(gate, 12, STATS)).toBe(false) -- full again
+	end)
+
+	it("doesn't ask while an empty magazine reloads by itself, or while a weapon pick waits for the server", function()
+		local empty = FireGate.new()
+		for i = 1, STATS.magSize do
+			FireGate.take(empty, 10 + i, STATS)
+		end
+		expect(FireGate.canReload(empty, 10 + STATS.magSize, STATS)).toBe(false)
+
+		local swapping = FireGate.new()
+		FireGate.take(swapping, 10, STATS)
+		FireGate.pickSent(swapping, 10)
+		expect(FireGate.canReload(swapping, 10.1, STATS)).toBe(false)
+	end)
+
+	it("holds fire from the press until the server's reload ends, though shots are left", function()
+		local gate = FireGate.new()
+		FireGate.take(gate, 10, STATS)
+		FireGate.reloadSent(gate, 10.3)
+		expect(FireGate.canFire(gate, 10.4, STATS)).toBe(false) -- the answer is on its way
+		FireGate.syncReload(gate, 10.6) -- a short reload: over before the press would have been given up
+		expect(FireGate.canFire(gate, 10.59, STATS)).toBe(false)
+		expect(FireGate.canFire(gate, 10.6, STATS)).toBe(true)
+		expect(FireGate.ammo(gate, 10.6, STATS)).toBe(STATS.magSize)
+	end)
+
+	it("keeps holding fire when the server's shots left arrive during the reload", function()
+		local gate = FireGate.new()
+		FireGate.take(gate, 10, STATS)
+		FireGate.syncReload(gate, 12)
+		expect(FireGate.ammo(gate, 10.1, STATS)).toBe(STATS.magSize - 1)
+		FireGate.syncAmmo(gate, STATS.magSize - 1, 12, 10 + QUIET)
+		expect(FireGate.canFire(gate, 11.9, STATS)).toBe(false)
+		expect(FireGate.ammo(gate, 11.9, STATS)).toBe(STATS.magSize - 1)
+		expect(FireGate.ammo(gate, 12, STATS)).toBe(STATS.magSize)
+	end)
+
+	it("fires on when the server doesn't start one", function()
+		local gate = FireGate.new()
+		FireGate.take(gate, 10, STATS)
+		FireGate.reloadSent(gate, 11)
+		expect(FireGate.canFire(gate, 11 + QUIET, STATS)).toBe(true)
+	end)
+end)
+
 describe("FireGate semi-automatic fire (#177)", function()
 	it("repeats while held for an automatic weapon on every input", function()
 		local gate = FireGate.new()

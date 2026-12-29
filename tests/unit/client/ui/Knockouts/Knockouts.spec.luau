@@ -5,7 +5,9 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local UiStyle = require(ReplicatedStorage.Shared.UiStyle)
 local Client = StarterPlayer.StarterPlayerScripts.Client
+local KnockoutLayout = require(Client.ui.Knockouts.KnockoutLayout)
 local Knockouts = require(Client.ui.Knockouts.Knockouts)
 
 local describe = JestGlobals.describe
@@ -16,6 +18,7 @@ local afterEach = JestGlobals.afterEach
 
 local PC = Vector2.new(640, 220)
 local PHONE = Vector2.new(381, 37)
+local PLACE = Vector2.new(174, 59) -- a pop-up's, on the smallest phone
 
 local holder: Folder
 local bots: Folder
@@ -66,6 +69,71 @@ describe("Knockouts.draw", function()
 		expect((frame:FindFirstChild("Face1", true) :: Instance).ClassName).toBe("ViewportFrame")
 		expect((frame:FindFirstChild("Face2", true) :: Instance).ClassName).toBe("ImageLabel")
 		expect(text(frame, "Name")).toBeNil()
+	end)
+
+	it("puts the number of a streak on the burst, with no face and no name (#315)", function()
+		local frame = Knockouts.draw(holder, { kind = "Streak", who = { -3 }, streak = 3 }, PLACE)
+		expect(text(frame, "Digits")).toBe("3")
+		expect(text(frame, "Words")).toBe("IN A ROW!")
+		expect(frame:FindFirstChild("Face1", true)).toBeNil()
+		expect(text(frame, "Name")).toBeNil()
+		expect((frame:FindFirstChild("Burst") :: ImageLabel).Image).never.toBe("")
+		local heads = Knockouts.draw(holder, { kind = "Heads", who = { -3 }, streak = 2 }, PLACE)
+		expect(text(heads, "Digits")).toBe("2")
+		expect(text(heads, "Words")).toBe("HEAD BONKS")
+		expect(text(heads, "Name")).toBe("IN A ROW!")
+	end)
+
+	it("lets a streak's words shrink for a longer translation, never below the smallest text", function()
+		local frame = Knockouts.draw(holder, { kind = "Heads", who = { -3 }, streak = 2 }, PLACE)
+		for _, name in { "Words", "Name" } do
+			local label = frame:FindFirstChild(name, true) :: TextLabel
+			local limit = label:FindFirstChildOfClass("UITextSizeConstraint") :: UITextSizeConstraint
+			expect(label.TextScaled).toBe(true)
+			expect(limit.MaxTextSize).toBeLessThanOrEqual(label.Size.Y.Offset)
+			expect(limit.MinTextSize).toBe(UiStyle.MinText)
+		end
+	end)
+
+	it("keeps both faces of a double and puts the streak under it", function()
+		local show = { kind = "Double" :: "Double", who = { -3, -3 }, streak = 3 }
+		local frame = Knockouts.draw(holder, show, PLACE)
+		expect(text(frame, "Words")).toBe("DOUBLE BONK!")
+		expect(text(frame, "Name")).toBe("3 IN A ROW!")
+		expect(frame:FindFirstChild("Face1", true)).never.toBeNil()
+		expect(frame:FindFirstChild("Face2", true)).never.toBeNil()
+		expect(frame:FindFirstChild("Digits", true)).toBeNil()
+	end)
+
+	it("draws each streak's own piece, and no empty picture", function()
+		for _, show in
+			{
+				{ kind = "Streak", streak = 3, piece = "Speed" },
+				{ kind = "Streak", streak = 5, piece = "Points" },
+				{ kind = "Heads", streak = 2, piece = "Cross" },
+			}
+		do
+			local frame = Knockouts.draw(holder, { kind = show.kind :: any, who = { -3 }, streak = show.streak }, PLACE)
+			local piece = frame:FindFirstChild(show.piece, true) :: ImageLabel
+			expect(piece.Image).toBe(Knockouts.Images[show.piece])
+			for _, item in frame:GetDescendants() do
+				if item:IsA("ImageLabel") then
+					expect(`{item.Name} {item.Image ~= ""}`).toBe(`{item.Name} true`)
+				end
+			end
+		end
+	end)
+
+	it("changes only the number when one more headshot lands", function()
+		local frame = Knockouts.draw(holder, { kind = "Heads", who = { -3 }, streak = 2 }, PLACE)
+		local before = #frame:GetDescendants()
+		Knockouts.count(frame, 3)
+		for _, label in (frame:FindFirstChild("Number") :: Instance):GetChildren() do -- the digits and their outlines
+			if label:IsA("TextLabel") then
+				expect(`{label.Name} {label.Text}`).toBe(`{label.Name} 3`)
+			end
+		end
+		expect(#frame:GetDescendants()).toBe(before)
 	end)
 
 	it("puts who and which gun on the card, the gun's name only where it fits", function()
@@ -218,6 +286,50 @@ describe("Knockouts.animate", function()
 		end
 	end)
 
+	it("bumps a streak's number by itself when it changes, with the rest standing still (#315)", function()
+		local frame = Knockouts.draw(holder, { kind = "Heads", who = { -3 }, streak = 2 }, PLACE)
+		local move = Knockouts.animate(frame, PLACE, centre, nil, 1.06)
+		local number = frame:FindFirstChild("Number") :: Frame
+		local grown = number:FindFirstChildOfClass("UIScale") :: UIScale
+		local size, slab = number.Size, frame:FindFirstChild("Slab") :: GuiObject
+		move(0.5, HOLD)
+		expect(grown.Scale).toBeCloseTo(1, 4)
+		local rest, at = frame.Position, slab.Position
+		move(0.52, HOLD, 0.5) -- one more headshot, half a second in
+		expect(grown.Scale).toBeGreaterThan(1.1)
+		expect(frame.Position).toEqual(rest)
+		expect(slab.Position).toEqual(at)
+		expect(number.Size).toEqual(size) -- text follows a scale, not a size
+	end)
+
+	it("draws the number bigger than the engine's largest text on a PC, moving or not (#315)", function()
+		local place = KnockoutLayout.popUp(Vector2.new(1920, 1022)).size
+		local tall = KnockoutLayout.popUpParts("Streak", place, 5).Number.size.Y
+		expect(tall).toBeGreaterThan(100)
+		local frame = Knockouts.draw(holder, { kind = "Streak", who = { -3 }, streak = 5 }, place)
+		local digits = frame:FindFirstChild("Digits", true) :: TextLabel
+		local grown = (digits.Parent :: Instance):FindFirstChildOfClass("UIScale") :: UIScale
+		expect(digits.TextSize).toBeLessThanOrEqual(100)
+		expect(digits.TextSize * grown.Scale).toBeCloseTo(tall, 0)
+		Knockouts.animate(frame, place, centre)(0.5, HOLD)
+		expect(digits.TextSize * grown.Scale).toBeCloseTo(tall, 0)
+	end)
+
+	it("lets a shrinking word's smallest size shrink with the slam, or the word loses its end (#315)", function()
+		local frame = Knockouts.draw(holder, { kind = "Streak", who = { -3 }, streak = 2 }, PLACE)
+		local words = frame:FindFirstChild("Words") :: Instance
+		local limit = words:FindFirstChildOfClass("UITextSizeConstraint") :: UITextSizeConstraint
+		local move = Knockouts.animate(frame, PLACE, centre, nil, 1.06)
+		local whole = frame:FindFirstChildOfClass("UIScale") :: UIScale
+		for _, t in { 0, 0.03, 0.15 } do
+			move(t, HOLD)
+			expect(whole.Scale).toBeLessThan(1)
+			expect(limit.MinTextSize).toBeLessThanOrEqual(UiStyle.MinText * whole.Scale)
+		end
+		move(0.5, HOLD)
+		expect(limit.MinTextSize).toBe(UiStyle.MinText) -- readable once it stands
+	end)
+
 	it("throws it off the left edge at the end", function()
 		local frame = Knockouts.draw(holder, { kind = "Card", who = { -3 }, weaponId = "StarterPistol" }, PC)
 		Knockouts.animate(frame, PC, centre)(HOLD + 0.22, HOLD)
@@ -238,5 +350,13 @@ describe("Knockouts.animate", function()
 		move(HOLD + 0.22, HOLD)
 		local scale = (frame:FindFirstChildOfClass("UIScale") :: UIScale).Scale
 		expect(frame.Position.X.Offset - size.X / 2 * scale).toBeGreaterThan(width)
+	end)
+
+	it("throws even the smallest one past the strip beside a phone's camera, not into thin air (#315)", function()
+		local width, notch = 568, 59
+		local frame = Knockouts.draw(holder, { kind = "Streak", who = { -3 }, streak = 5 }, PLACE)
+		Knockouts.animate(frame, PLACE, Vector2.new(470, 80), width, 1)(HOLD + 0.22, HOLD)
+		local scale = (frame:FindFirstChildOfClass("UIScale") :: UIScale).Scale
+		expect(frame.Position.X.Offset - PLACE.X / 2 * scale).toBeGreaterThan(width + notch)
 	end)
 end)

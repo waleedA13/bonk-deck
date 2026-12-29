@@ -6,7 +6,7 @@
 -- In first person the shooter's own view never freezes: the stop holds the VICTIM's pose (HitStop), the shooter
 -- gets the hitmarker pop, and only the player who got hit feels a shake.
 -- Headshots (#115, `headshot = true` from #114's server): the shooter's marker turns orange-red, the shooter and onlookers
--- see hot sparks shoot up off the head (HeadshotFx), the shooter sees the damage number, the victim gets a small sparks
+-- see hot sparks shoot up off the head (HeadshotFx), the shooter sees a bigger, yellow damage number, the victim gets a small sparks
 -- badge on their own screen (never more shake), and everyone who hears the hit hears the headshot sting on top of the
 -- weapon's sound.
 -- Spec: tests/unit/client/vfx/HitFeel.spec.luau
@@ -30,7 +30,7 @@ export type Tier = {
 
 local Tiers: { [string]: Tier } = {
 	-- Starter pistol (#178): the smallest hit, under the Chicken Blaster in every number.
-	Pop = { name = "Pop", stop = 0.03, marker = 1.15, burst = 0.6, ring = false, shake = 0, sound = "ChickenHit" },
+	Pop = { name = "Pop", stop = 0.03, marker = 1.15, burst = 0.6, ring = false, shake = 0, sound = "PopperHit" },
 	-- Chicken Blaster: strength 0.3 to 0.45, seasoning only.
 	Light = { name = "Light", stop = 0.04, marker = 1.3, burst = 1, ring = false, shake = 0, sound = "ChickenHit" },
 	-- Noodle Sniper: strength 0.8 to 1.
@@ -56,6 +56,20 @@ HitFeel.WEAPON_TIER = table.freeze({
 	ChickenBlaster = "Light",
 	NoodleSniper = "Heavy",
 } :: { [string]: string })
+
+-- The sound your own shot makes.
+HitFeel.FIRE_SOUND = table.freeze({
+	ChickenBlaster = "ChickenFire",
+	NoodleSniper = "NoodleFire",
+	StarterPistol = "PistolFire",
+} :: { [string]: string })
+
+-- The gun a shot came from: the one the caller names, else the `Weapon` attribute the server sets on you, else the
+-- starter pistol (#177).
+function HitFeel.shotWeapon(weaponId: string?, player: Instance?): string
+	local held = player and player:GetAttribute("Weapon")
+	return weaponId or (if typeof(held) == "string" then held else "StarterPistol")
+end
 
 HitFeel.HEADSHOT_STING = "BonkHeadshot" -- SoundManifest name (#181), played over the tier's hit sound
 
@@ -122,7 +136,7 @@ export type Plan = {
 	headshot: boolean, -- the server judged it a headshot (#115)
 	sparks: boolean, -- off the victim's head: a headshot you landed or watched, never one you took
 	badge: boolean, -- the small sparks picture on your own screen: a headshot you took
-	number: string?, -- the damage text on the victim's head: your own headshots, when the server sent the damage
+	number: string?, -- the damage text beside the victim's head: your own hits, when the server sent the damage (#311)
 	sting: string?, -- SoundManifest name played over the hit sound on a headshot
 }
 
@@ -155,7 +169,7 @@ function HitFeel.plan(payload: any, localUserId: number, budget: Budget, now: nu
 		headshot = headshot,
 		sparks = headshot and not hurt,
 		badge = headshot and hurt,
-		number = if headshot and mine and not hurt then HitFeel.damageText(payload.damage) else nil,
+		number = if mine and not hurt then HitFeel.damageText(payload.damage) else nil,
 		sting = if headshot then HitFeel.HEADSHOT_STING else nil,
 	}
 end

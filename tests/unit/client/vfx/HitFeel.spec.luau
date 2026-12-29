@@ -4,8 +4,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
-local HitFeel = require(StarterPlayer.StarterPlayerScripts.Client.vfx.HitFeel)
 local SoundManifest = require(StarterPlayer.StarterPlayerScripts.Client.sfx.SoundManifest)
+local HitFeel = require(StarterPlayer.StarterPlayerScripts.Client.vfx.HitFeel)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -24,6 +24,32 @@ local function hit(attacker: number, victim: number, weaponId: string, boosted: 
 		boosted = boosted,
 	}
 end
+
+describe("HitFeel.FIRE_SOUND", function()
+	it("gives every gun its own shot sound (#181)", function()
+		expect(HitFeel.FIRE_SOUND).toEqual({
+			ChickenBlaster = "ChickenFire",
+			NoodleSniper = "NoodleFire",
+			StarterPistol = "PistolFire",
+		})
+		for _, name in HitFeel.FIRE_SOUND do
+			expect(SoundManifest.Sounds[name]).toBeDefined()
+		end
+	end)
+end)
+
+describe("HitFeel.shotWeapon", function()
+	it("takes the gun the shot names, then the one the server says you hold, then the starter pistol (#177)", function()
+		local player = Instance.new("Folder")
+		expect(HitFeel.shotWeapon("NoodleSniper", player)).toBe("NoodleSniper")
+		expect(HitFeel.shotWeapon(nil, player)).toBe("StarterPistol")
+		player:SetAttribute("Weapon", "ChickenBlaster")
+		expect(HitFeel.shotWeapon(nil, player)).toBe("ChickenBlaster")
+		expect(HitFeel.shotWeapon("NoodleSniper", player)).toBe("NoodleSniper")
+		expect(HitFeel.shotWeapon(nil, nil)).toBe("StarterPistol")
+		player:Destroy()
+	end)
+end)
 
 describe("HitFeel.tier", function()
 	it("keeps the Chicken Blaster light: a short stop, no shake, no ring", function()
@@ -60,6 +86,13 @@ describe("HitFeel.tier", function()
 		expect(pistol.burst < chicken.burst).toBe(true)
 		expect(pistol.shake).toBe(0)
 		expect(pistol.ring).toBe(false)
+	end)
+
+	it("gives each gun's hit a sound that is in the list, the starter pistol its own (#181)", function()
+		expect(HitFeel.tier("StarterPistol", nil).sound).toBe("PopperHit")
+		for _, tier in HitFeel.Tiers do
+			expect((SoundManifest.Sounds :: any)[tier.sound]).toBeDefined()
+		end
 	end)
 
 	it("treats an unknown weapon as light", function()
@@ -193,7 +226,17 @@ describe("HitFeel.plan headshots", function()
 		expect(mine.number).toBe("30")
 		expect(watched.number).toBe(nil)
 		expect(missing.number).toBe(nil)
-		expect(body.number).toBe(nil)
+		expect(body.number).toBe(nil) -- a map piece's hit has no damage
+	end)
+
+	-- #311
+	it("shows a body hit's damage too, to the shooter only", function()
+		local payload = hit(ME, THEM, "ChickenBlaster")
+		payload.damage = 20
+		expect(HitFeel.plan(payload, ME, HitFeel.newBudget(), 0, false).number).toBe("20")
+		expect(HitFeel.plan(payload, ME, HitFeel.newBudget(), 0, true).number).toBe("20") -- Reduced Motion keeps it
+		expect(HitFeel.plan(payload, THEM, HitFeel.newBudget(), 0, false).number).toBeNil()
+		expect(HitFeel.plan(payload, 3, HitFeel.newBudget(), 0, false).number).toBeNil()
 	end)
 
 	it("adds the headshot sting for everyone who hears the hit, even under Reduced Motion", function()

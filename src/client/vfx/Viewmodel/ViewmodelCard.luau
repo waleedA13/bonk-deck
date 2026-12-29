@@ -5,7 +5,8 @@
 --   * Timeline: the left hand lets go of the gun and drops into the pocket below the screen (TIMES.pocket), comes up
 --     with the card already in its fingers, past the hold and back with a twist of the wrist (TIMES.up), and shows it,
 --     drifting a little, long enough to read the picture (Zoey, Lucas). From TIMES.activate the card is slammed onto the
---     gun (SLAM): the hand winds up and lands back on its own place on the gun, which kicks. A card that is thrown at
+--     gun (SLAM): the hand winds up and lands back on its own place on the gun, which kicks. A card for your own body
+--     (ON_BODY) is slapped on below the screen, the arm comes up with it, and the gun stays still. A card that is thrown at
 --     something does its own move (MOVES) until TIMES.release, and the hand drops below the edge (TIMES.sunk) and slides back onto
 --     the gun by TIMES.done. A second card mid-play carries on from where the hand is (replayFrom); a swap or the scope
 --     cuts the play short (cutTo).
@@ -129,15 +130,23 @@ function ViewmodelCard.pull(t: number, calm: boolean, out: Pose): number
 	return weight
 end
 
--- How far right (NDC) a jump may still be pulling the hand, or leaning the card (degrees), when the new card shows.
-local CARRIED_RIGHT, CARRIED_LEAN = 0.05, 15
+-- How far right or up (NDC) or nearer (studs) a jump may still be pulling the hand, or leaning the card (degrees), when
+-- the new card shows. More than DRIFT, so a card that is just being shown gives way at once.
+local CARRIED_RIGHT, CARRIED_UP, CARRIED_NEAR, CARRIED_LEAN = 0.05, 0.04, 0.12, 15
 
 -- Whether a card sits in the hand: from the pocket until the hand lets go. `carried` is what a jump carries and `left`
--- how much of it still shows: a card played while the hand is over at the gun, or leans right, shows once the hand is
--- back, or it would sweep through the crosshair box.
+-- how much of it still shows: a card played while the hand is over at the gun, shows your arm, or leans right, shows
+-- once the hand is back, or it would sweep through the crosshair box.
 function ViewmodelCard.socketUp(t: number, carried: Pose?, left: number?): boolean
-	if carried and left and (carried.x * left > CARRIED_RIGHT or carried.roll * left < -CARRIED_LEAN) then
-		return false
+	if carried and left then
+		if
+			carried.x * left > CARRIED_RIGHT
+			or carried.y * left > CARRIED_UP
+			or carried.z * left > CARRIED_NEAR
+			or carried.roll * left < -CARRIED_LEAN
+		then
+			return false
+		end
 	end
 	return t >= POCKET and t < T.release
 end
@@ -165,11 +174,29 @@ ViewmodelCard.SLAM = table.freeze({ wind = 0.12, hit = 0.25 })
 local SLAM = ViewmodelCard.SLAM
 
 function ViewmodelCard.slams(cardId: string?): boolean
-	return cardId ~= nil and ViewmodelCard.MOVES[cardId] == nil
+	return cardId ~= nil and ViewmodelCard.MOVES[cardId] == nil and not ViewmodelCard.ON_BODY[cardId]
 end
 
--- How far the slamming hand is off the gun, `at` seconds after TIMES.activate: 1 at the hold, 0 once it has landed.
-local function slamWeight(at: number): number
+-- The cards that go on yourself. The hand slaps the card on below the bottom edge (`slap`), the arm comes up with what
+-- it left there (`grows`, up by `shown`), and goes back to the gun from `leaves`, a tenth of a second after its last
+-- bubbles are full, to `back`: seconds after TIMES.activate.
+ViewmodelCard.ON_BODY = table.freeze({ BubbleWrapArmor = true, ThiccSkin = true }) :: { [string]: boolean }
+ViewmodelCard.ONTO = table.freeze({ slap = 0.12, grows = 0.18, shown = 0.25, leaves = 0.55, back = 0.67 })
+local ONTO = ViewmodelCard.ONTO
+
+-- When `cardId`'s move leaves the hold, in seconds after TIMES.activate. A thrown card's never does.
+local function leaves(cardId: string?): number
+	return if cardId and ViewmodelCard.ON_BODY[cardId]
+		then ONTO.leaves
+		elseif ViewmodelCard.slams(cardId) then SLAM.wind
+		else math.huge
+end
+
+-- How far that hand is off the gun, `at` seconds after TIMES.activate: 1 at the hold, 0 once it is back.
+local function offGun(cardId: string?, at: number): number
+	if cardId and ViewmodelCard.ON_BODY[cardId] then
+		return 1 - ViewmodelMath.ease("inOutQuad", (at - ONTO.leaves) / (ONTO.back - ONTO.leaves))
+	end
 	return 1 - ViewmodelMath.ease("inQuad", (at - SLAM.wind) / (SLAM.hit - SLAM.wind))
 end
 
@@ -189,8 +216,8 @@ function ViewmodelCard.replayFrom(t: number?, cardId: string?): number
 		return 0
 	elseif t < T.up then
 		return t
-	elseif t > T.activate + SLAM.wind and ViewmodelCard.slams(cardId) then
-		local weight = slamWeight(t - T.activate)
+	elseif t > T.activate + leaves(cardId) then
+		local weight = offGun(cardId, t - T.activate)
 		return if weight > 0.95 then T.up else leavingAt(weight) -- hardly off the hold: that card is still up
 	elseif t <= T.release then
 		return T.up
@@ -206,8 +233,8 @@ end
 function ViewmodelCard.cutTo(t: number, cardId: string?): number
 	if t < 0 or t >= T.release then
 		return t
-	elseif t > T.activate + SLAM.wind and ViewmodelCard.slams(cardId) then
-		local weight = slamWeight(t - T.activate)
+	elseif t > T.activate + leaves(cardId) then
+		local weight = offGun(cardId, t - T.activate)
 		return if weight > 0 then slidingAt(weight) else t
 	elseif t >= T.up then
 		return T.release
@@ -226,9 +253,9 @@ function ViewmodelCard.isCut(cardId: string?, weapon: string, swapping: boolean,
 end
 
 -- The card whose move a cut at `t` carries on with: none (no move at all) when the card's own hadn't
--- started or is a slam, so the hand drops straight down instead of heading for where that move would have ended.
+-- started or ends on the gun, so the hand drops straight down instead of heading for where that move would have ended.
 function ViewmodelCard.cutId(cardId: string?, t: number): string?
-	return if t < T.activate or ViewmodelCard.slams(cardId) then nil else cardId
+	return if t < T.activate or leaves(cardId) < math.huge then nil else cardId
 end
 
 -- A point at screen position (ndcX, ndcY), `depth` studs in front of a camera with vertical field of view `fovDeg`
@@ -288,6 +315,21 @@ local SLAM_MOVE: Move = {
 	},
 }
 
+-- A card for yourself: a short lift, down out of sight onto your body, then the fist comes up nearer to you, so the
+-- forearm is big enough to read on a phone. Its keys are the whole pose too.
+local ONTO_MOVE: Move = {
+	hand = {
+		k(0, nil, 0, 0, 0, 0, 0, ROLL),
+		k(0.05, Q, 0, 0.05, 0.06, 4, 0, 10),
+		k(ONTO.slap, I, 0, -1.2, 0.12, -20, 0, 2),
+		k(0.15, L, 0, -1, 0.2, -14, 0, 0),
+		k(0.215, Q, 0, 0.41, 0.36, 0, 0, 4),
+		k(ONTO.shown, S, 0, 0.33, 0.35, 0, 0, 0),
+		k(ONTO.back, S, 0, 0.33, 0.35, 0, 0, -3),
+	},
+	gun = { k(0) },
+}
+
 -- The thrown cards' own moves from TIMES.activate. `hand` is added to the held card's pose (NDC, studs with -z away from
 -- the camera, degrees); `gun` to the weapon's ordinary motion (studs before VIEW_SCALE, degrees; inside ViewmodelMath's
 -- phone-safe box). They play under CardFx's art for that card (vault: Design/Bonk Deck Card Effects, "Pass 3 plan,
@@ -311,28 +353,23 @@ ViewmodelCard.MOVES = table.freeze({
 			k(0.36, Q),
 		},
 	},
-	-- A Curse: the card slips, is caught, slips again, then the hand draws back and flicks it at the Leader. The gun
-	-- wobbles as if it slips too.
+	-- A Curse: the card slips, is caught, then the hand draws back and flicks it at whoever is cursed. The gun wobbles
+	-- as if it slips too.
 	ButterFingers = {
 		hand = {
 			k(0),
-			k(0.065, I, -0.13, -0.22, 0, 0, 0, -20),
-			k(0.12, Q, -0.07, 0.04, 0, 0, 0, 7),
-			k(0.15, L, -0.07, 0.04, 0, 0, 0, 7),
-			k(0.21, I, -0.11, -0.18, 0, 0, 0, -16),
-			k(0.275, Q, -0.05, 0.03, 0.16, -10, 0, 4),
-			k(0.345, I, 0, 0.02, -0.45, 14, -10, 0),
-			k(0.4, Q, 0, 0, -0.5, 18, -12, 0),
-			k(0.54, S),
+			k(0.06, I, -0.13, -0.22, 0, 0, 0, -20),
+			k(0.13, Q, -0.13, 0.03, 0.12, -10, 0, 4),
+			k(0.2, I, -0.05, 0.02, -0.45, 14, -10, 0),
+			k(0.26, Q, -0.04, 0, -0.5, 18, -12, 0),
+			k(0.42, S),
 		},
 		gun = {
 			k(0),
 			k(0.07, I, 0.01, -0.02, 0, -1, 2, 9),
 			k(0.14, S, -0.01, 0, 0, 0.5, -2, -9),
-			k(0.2, S, 0.005, -0.01, 0, 0, 1, 5),
-			k(0.31, Q),
-			k(0.35, Q, 0, 0.01, 0.02, 1.5, 0, -3),
-			k(0.45, Q),
+			k(0.21, Q, 0, 0.01, 0.02, 1.5, 0, -3),
+			k(0.32, Q),
 		},
 	},
 	-- A Curse: a wind-up out to the left, then a sideways sauce throw across the front that sags at its end. The gun
@@ -356,10 +393,16 @@ ViewmodelCard.MOVES = table.freeze({
 	},
 }) :: { [string]: Move }
 
+-- The thrown Curses leave the hand whole, this many seconds after TIMES.activate, and CardFx flies them on.
+ViewmodelCard.LETS_GO = table.freeze({ ButterFingers = 0.2, SauceTrail = 0.19 }) :: { [string]: number }
+
 local NO_MOVE: Move = { hand = {}, gun = {} }
 
 function ViewmodelCard.move(cardId: string?): Move
-	return if cardId == nil then NO_MOVE else ViewmodelCard.MOVES[cardId] or SLAM_MOVE
+	return if cardId == nil
+		then NO_MOVE
+		elseif ViewmodelCard.ON_BODY[cardId] then ONTO_MOVE
+		else ViewmodelCard.MOVES[cardId] or SLAM_MOVE
 end
 
 local moveScratch, turnScratch = ViewmodelMath.newPose(), ViewmodelMath.newPose()
@@ -372,9 +415,9 @@ local WRIST_LAG = 1 / 40
 -- and 22, release and retract). Returns how far the hand is off the gun (as `pull`).
 function ViewmodelCard.handAt(cardId: string?, t: number, calm: boolean, out: Pose): number
 	local weight = ViewmodelCard.pull(t, calm, out)
-	if t >= T.activate and t < T.done and ViewmodelCard.slams(cardId) then
-		ViewmodelMath.sample(SLAM_MOVE.hand, t - T.activate, out)
-		return slamWeight(t - T.activate)
+	if t >= T.activate and t < T.done and leaves(cardId) < math.huge then
+		ViewmodelMath.sample(ViewmodelCard.move(cardId).hand, t - T.activate, out)
+		return offGun(cardId, t - T.activate)
 	end
 	if t >= T.activate and t < T.sunk then
 		local keys = ViewmodelCard.move(cardId).hand

@@ -8,8 +8,8 @@
 --   local Humanoid -> HP
 --   the local player's RoundWins attribute -> the win stars (#13)
 --   each Player's and bot's InRound attribute -> the players-left faces under the timer (#19)
--- Not fed by any server event yet: a Curse hitting you (popCard, for #17). The handlers are public so HudPreview and
--- that issue can call them.
+--   a Curse on you (popCard) comes from FxController
+-- The handlers are public so HudPreview can call them.
 -- One render-step function runs while the HUD lives: it rewrites text only when it changes, and moves the wall only
 -- while it eases. No world scans.
 
@@ -198,9 +198,9 @@ function HudController.setWins(wins: number)
 	Hud.setWins(current().hud, wins)
 end
 
--- For #17's Curse hit (style sheet).
-function HudController.popCard(info: { name: string, tier: string, effect: string? })
-	Hud.popCard(current().hud, info)
+-- A Curse is on you (FxController): its card, with its drawing if `cardId` is given.
+function HudController.popCard(info: { name: string, tier: string, effect: string? }, cardId: string?)
+	Hud.popCard(current().hud, info, cardId)
 end
 
 local function render(dt: number)
@@ -315,7 +315,9 @@ function HudController.start()
 	state = s
 
 	local function fit()
-		Hud.applyScale(hud, hud.gui.AbsoluteSize)
+		local glass = hud.edgeGui -- the whole screen, like the crosshair's gui
+		local middle = glass.AbsolutePosition.Y + glass.AbsoluteSize.Y / 2 - hud.gui.AbsolutePosition.Y
+		Hud.applyScale(hud, hud.gui.AbsoluteSize, middle)
 		Hud.setTouch(hud, UserInputService.PreferredInput == Enum.PreferredInput.Touch)
 	end
 	fit()
@@ -324,7 +326,10 @@ function HudController.start()
 	end
 	showVitals()
 	table.insert(s.connections, player:GetAttributeChangedSignal("Spectating"):Connect(showVitals))
-	table.insert(s.connections, hud.gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit))
+	for _, gui in { hud.gui, hud.edgeGui } do
+		table.insert(s.connections, gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit))
+		table.insert(s.connections, gui:GetPropertyChangedSignal("AbsolutePosition"):Connect(fit)) -- `fit` measures from it
+	end
 	table.insert(s.connections, UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(fit))
 
 	if player.Character then

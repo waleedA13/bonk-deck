@@ -1,4 +1,4 @@
-"""Builds Lil Rizzler's source model (issue #121) on Forge's body, so he matches the other skins 1:1.
+"""Builds Lil Rizzler's source model (issue #121) on Forge's body and skeleton, lightened to 5,000 triangles.
 
 Run headless (Blender 5.x), from the repo root:
     blender -b --factory-startup --python-exit-code 1 --python tools/art/skins/lil_rizzler.py -- <out dir>
@@ -13,7 +13,9 @@ What it does to tools/art/skins/source/Forge.glb:
 - recolours every face by body region and old palette cell (each face sits in one cell of an 8 x 8 palette),
   onto a new 8 x 8 palette of the colours from the approved concept;
 - adds a hood-up head (soft peaked cloth hood with a back seam, turquoise lining, face, wraparound shades, smile, hair
-  swoop), a collar with drawstrings, a belt and a sparkle emblem, each rigid on one bone.
+  swoop), a collar with drawstrings, a belt and a sparkle emblem, each rigid on one bone;
+- welds the body and collapses its edges per region (lighten), so the whole model fits the 5,000 triangle target.
+  Hands and the folded boot cuffs keep every triangle.
 1 Blender unit = 1 stud, Z up, the character faces -Y (as Forge does).
 """
 import collections
@@ -29,7 +31,7 @@ from mathutils.bvhtree import BVHTree
 OUT = os.path.abspath(sys.argv[sys.argv.index("--") + 1])
 SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "source", "Forge.glb")
 NAME = "LilRizzler"
-TRI_TARGET = 10742  # the converter's ceiling; the issue's 5,000 target is checked and reported, not enforced here
+TRI_TARGET = 5000  # the issue's target (#121); the build fails over it
 
 # Concept palette (vault Design/Bonk Deck Lil Rizzler Skin). Shades are the base colour about 10 % darker.
 PALETTE = {
@@ -66,7 +68,7 @@ RECOLOUR = {
     ("Foot", (3, 5)): "lace",
 }
 BELT_Z = 2.29  # height of the belt over the tee
-TAIL_COLS, TAIL_DROP = 14, 0.24  # the shirt tail over the back: columns, and how far its middle hangs under the belt
+TAIL_COLS, TAIL_DROP = 10, 0.24  # the shirt tail over the back: columns, and how far its middle hangs under the belt
 CUFF_Z = 0.85 # boot shells wholly above this are the folded cuff
 CELLS = {name: (i % 8, i // 8) for i, name in enumerate(PALETTE)}  # new palette cell of each colour
 assert len(CELLS) <= 64
@@ -99,9 +101,9 @@ def load_body():
     return body, rig
 
 
-def cuff_faces(bm):
-    """Faces of the folded boot cuffs: separate shells that sit wholly above CUFF_Z and below the knee."""
-    seen, cuff = set(), set()
+def shells(bm):
+    """Yields each connected shell as a list of faces."""
+    seen = set()
     # glTF splits vertices at hard edges and UV seams, so shells are walked by position, not by shared vertex.
     at = collections.defaultdict(list)
     for f in bm.faces:
@@ -120,6 +122,13 @@ def cuff_faces(bm):
                     if g not in seen:
                         seen.add(g)
                         todo.append(g)
+        yield shell
+
+
+def cuff_faces(bm):
+    """Faces of the folded boot cuffs: separate shells that sit wholly above CUFF_Z and below the knee."""
+    cuff = set()
+    for shell in shells(bm):
         zs = [v.co.z for f in shell for v in f.verts]
         if min(zs) > CUFF_Z and max(zs) < 1.3:
             cuff.update(shell)
@@ -180,6 +189,71 @@ def drop_bones(rig):
     rig.name = rig.data.name = NAME
 
 
+# Collapse ratio per body region. Edges on a border with a neighbour collapse too, so each region ends a little
+# under its ratio and the thighs lose a few triangles. Hands are not listed and share no vertex with the forearms:
+# they stay whole, and so do the folded boot cuffs (see lighten). Foot under 0.45 lifts the soles off the floor.
+LITE = {"Foot": 0.45, "Shin": 0.4, "Forearm": 0.55, "UpperArm": 0.55, "Chest": 0.58, "Hips": 0.58}
+
+
+def keep_whole(bm, region):
+    # The folded cuffs are thin rings: collapsing them leaves a toothed rim that shows from above (knee up in a run).
+    return cuff_faces(bm) if region == "Shin" else set()
+
+
+def lighten(body, lite=LITE, keep_whole=keep_whole):
+    """Welds the body (the file splits it at every colour edge), keeps its hard edges, and collapses edges per region."""
+    me = body.data
+    gname = {g.index: g.name for g in body.vertex_groups}
+    normals = [Vector(n.vector) for n in me.corner_normals]
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    n0 = bm.loops.layers.float_vector.new("n0")
+    i = 0
+    for f in bm.faces:
+        f.smooth = True
+        for lp in f.loops:
+            lp[n0] = normals[i]
+            i += 1
+    before = len(bm.verts)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
+    for e in bm.edges:  # an edge is hard where the file's normals differed across it
+        if len(e.link_faces) == 2:
+            e.smooth = all(a[n0].dot(b[n0]) > 0.98 for v in e.verts
+                           for a, b in [[lp for lp in v.link_loops if lp.face in e.link_faces]])
+    hard = sum(1 for e in bm.edges if not e.smooth)
+    print("LR_WELD", before, "->", len(bm.verts), "verts,", hard, "hard edges of", len(bm.edges))
+    bm.loops.layers.float_vector.remove(n0)
+    bm.to_mesh(me)
+    bm.free()
+    if "custom_normal" in me.attributes:
+        me.attributes.remove(me.attributes["custom_normal"])  # stale after the weld; the hard edges carry the shading now
+    bpy.ops.object.select_all(action="DESELECT")
+    body.select_set(True)
+    bpy.context.view_layer.objects.active = body
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_mode(type="FACE")
+    for region, keep in lite.items():
+        bm = bmesh.from_edit_mesh(me)
+        dl = bm.verts.layers.deform.active
+        for f in bm.faces:
+            f.select_set(False)
+        n = 0
+        whole = keep_whole(bm, region)
+        for f in bm.faces:
+            score = collections.Counter()
+            for v in f.verts:
+                for gi, w in v[dl].items():
+                    score[gname[gi]] += w
+            if f not in whole and region_of(score.most_common(1)[0][0]) == region:
+                f.select_set(True)
+                n += 1
+        bmesh.update_edit_mesh(me)
+        bpy.ops.mesh.decimate(ratio=keep, use_symmetry=True, symmetry_axis="X")
+        print("LR_LITE", region, n, "->", sum(1 for f in bmesh.from_edit_mesh(me).faces if f.select))
+    bpy.ops.object.mode_set(mode="OBJECT")
+    print("LR_BODY", sum(len(p.vertices) - 2 for p in me.polygons), "hard edges left", sum(1 for e in me.edges if e.use_edge_sharp))
+
+
 # ---------------------------------------------------------------- head pieces
 PIECES = []  # (object, bone)
 
@@ -219,7 +293,7 @@ def rounded_box(name, centre, size, bevel=0.03):
     bm = bmesh.new()
     bmesh.ops.create_cube(bm, size=1.0)
     bmesh.ops.scale(bm, vec=size, verts=bm.verts)
-    bmesh.ops.bevel(bm, geom=list(bm.edges), offset=bevel, segments=2, affect="EDGES", profile=0.5)
+    bmesh.ops.bevel(bm, geom=list(bm.edges), offset=bevel, segments=1, affect="EDGES", profile=0.5)
     bmesh.ops.translate(bm, vec=centre, verts=bm.verts)
     return mesh_from_bm(name, bm)
 
@@ -284,7 +358,7 @@ def tube(name, points, radii, sides=6, closed=False):
 
 # Head measurements, read off the approved concept (hood 1.45 studs tall). x is sideways, -y is forward.
 OPEN_Z, OPEN_RX, OPEN_RZ = 3.84, 0.50, 0.51  # face opening
-HALF = 18  # hood columns on each side, from the peak round to the chin
+HALF = 14  # hood columns on each side, from the peak round to the chin
 OUTLINE = ((0, 4.64), (0.12, 4.605), (0.29, 4.46), (0.44, 4.23), (0.55, 3.97), (0.615, 3.74), (0.59, 3.54),
            (0.51, 3.38), (0.36, 3.27), (0, 3.22))  # right half of the hood from the front, peak to hem
 POLE = Vector((0, 0.56, 3.98))  # where the hood's columns meet, at the back
@@ -311,11 +385,11 @@ def hood_rows():
         outline = Vector((x, 0.08 + 0.17 * (1 - s) ** 2, z))
         back = Vector((x * 0.66, 0.47 - 0.1 * s ** 4, POLE.z + (z - POLE.z) * 0.68))
         col = spline((rim(a), rim(a).lerp(outline, 0.55) + Vector((x * 0.06, -0.02, (z - OPEN_Z) * 0.07)), outline, back,
-                      POLE), 11)
+                      POLE), 8)
         # Three big folds a side, gathered at the neck and fading out up the back.
         low = max(0.0, min(1.0, (s - 0.35) / 0.25)) * (1 - max(0.0, (s - 0.93) / 0.07))
         for j, p in enumerate(col):
-            t = j / 11
+            t = j / 8
             depth = 0.11 * low * math.sin(math.pi * min(1.0, max(0.0, (t - 0.2) / 0.72))) * math.cos(s * 2 * math.pi * 3.2)
             p += (p - Vector((0, 0.1, 3.9))).normalized() * depth
         cols.append(col)
@@ -331,25 +405,28 @@ def on_face(theta, z, lift=0.0):
 def build_head():
     cols = hood_rows()
     piece(grid("Hood", cols, close_u=True), "hood")
-    # The seam: a thin raised line over the peak and down the back to the hem.
-    line = [p + Vector((0, 0.1, 0.1)) * 0.02 for p in cols[0]] + [p + Vector((0, 0.004, 0)) for p in cols[HALF][-2:4:-1]]
-    piece(tube("Seam", line, 0.011, sides=4), "seam")
+    # The seam: a thin raised line over the peak and down the back into the collar.
+    line = [p + Vector((0, 0.1, 0.1)) * 0.02 for p in cols[0]] + [p + Vector((0, 0.004, 0)) for p in cols[HALF][-2:2:-1]]
+    piece(tube("Seam", line, 0.011, sides=3), "seam")
 
-    turn = [2 * math.pi * i / 28 for i in range(28)]
-    piece(tube("Lip", [rim(a, 1.0, 0.01) for a in turn], 0.045, closed=True), "hood")
-    piece(tube("Trim", [rim(a, 0.93, 0.02) for a in turn], 0.034, closed=True), "rim")
+    turn = [2 * math.pi * i / 20 for i in range(20)]
+    piece(tube("Lip", [rim(a, 1.0, 0.01) for a in turn], 0.045, sides=4, closed=True), "hood")
+    piece(tube("Trim", [rim(a, 0.93, 0.02) for a in turn], 0.034, sides=4, closed=True), "rim")
     piece(grid("Lining", [[rim(a, 0.95, 0.03), rim(a, 0.86, 0.22)] for a in turn], close_u=True), "rim")
 
-    piece(mesh_from_bm("Face", ellipsoid("Face", FACE_C, FACE_R, segs=20, rings=12)), "face")
+    bm = ellipsoid("Face", FACE_C, FACE_R, segs=16, rings=10)
+    # The back of the face is sealed inside the hood by the lining, so it is never seen.
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if min(v.co.y for v in f.verts) > 0.1], context="FACES")
+    piece(mesh_from_bm("Face", bm), "face")
 
     # Hair: a cap under the hood, and one swoop that curls back above the shades.
-    bm = ellipsoid("Cap", FACE_C + Vector((0, 0.0, 0.015)), FACE_R * 1.05, segs=16, rings=12)
+    bm = ellipsoid("Cap", FACE_C + Vector((0, 0.0, 0.015)), FACE_R * 1.05, segs=12, rings=8)
     bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.calc_center_median().z < 4.2], context="FACES")
     piece(mesh_from_bm("Cap", bm), "hair")
     swoop = spline([(*on_face(th, z, 0.03), r) for th, z, r in (
         (0.8, 4.12, 0.015), (0.62, 4.15, 0.06), (0.42, 4.17, 0.085), (0.05, 4.18, 0.1), (-0.3, 4.13, 0.085), (-0.36, 4.07, 0.06),
-        (-0.15, 4.045, 0.035), (0.02, 4.06, 0.01))], 14)
-    piece(tube("Swoop", [p.xyz for p in swoop], [p.w for p in swoop], sides=8), "hair")
+        (-0.15, 4.045, 0.035), (0.02, 4.06, 0.01))], 9)
+    piece(tube("Swoop", [p.xyz for p in swoop], [p.w for p in swoop], sides=5), "hair")
 
     # Shades: one wraparound bar, deep over each eye and shallow at the bridge.
     top, rows = 4.005, []
@@ -373,15 +450,15 @@ def build_head():
         piece(grid("Shine", strip), "shine", smooth=False)
 
     smile = spline([(*on_face(th, z, 0.006), r) for th, z, r in (
-        (-0.42, 3.655, 0.008), (-0.25, 3.61, 0.016), (0.02, 3.59, 0.019), (0.27, 3.62, 0.017), (0.42, 3.69, 0.01))], 10)
-    piece(tube("Smile", [p.xyz for p in smile], [p.w for p in smile], sides=6), "ink")
+        (-0.42, 3.655, 0.008), (-0.25, 3.61, 0.016), (0.02, 3.59, 0.019), (0.27, 3.62, 0.017), (0.42, 3.69, 0.01))], 7)
+    piece(tube("Smile", [p.xyz for p in smile], [p.w for p in smile], sides=4), "ink")
 
 
 def build_collar():
     """The hood's gathered base on the shoulders, with the drawstrings. It rides the chest, so the head turns in it."""
     rows = []
-    for i in range(28):
-        a = 2 * math.pi * i / 28
+    for i in range(20):
+        a = 2 * math.pi * i / 20
         c, s = math.cos(a), math.sin(a)
         dip = 0.07 * max(0.0, -s) ** 8  # lower at the front, where the strings come out
         wave = 0.012 * math.cos(5 * a)
@@ -391,9 +468,9 @@ def build_collar():
     for s in (-1, 1):
         x = s * 0.16
         string = [(x, -0.39, 3.26), (x * 1.04, -0.455, 3.2), (x * 1.05, -0.44, 3.12), (x * 1.05, -0.42, 3.07)]
-        piece(tube("String", spline(string, 5), 0.027), "string", bone="Chest")
+        piece(tube("String", spline(string, 3), 0.027, sides=4), "string", bone="Chest")
         tip = Vector(string[-1])
-        piece(tube("Tip", [tip + Vector((0, 0, 0.02)), tip - Vector((0, 0, 0.09))], 0.042), "string", bone="Chest")
+        piece(tube("Tip", [tip + Vector((0, 0, 0.02)), tip - Vector((0, 0, 0.09))], 0.042, sides=4), "string", bone="Chest")
 
 
 def build_belt(body):
@@ -408,15 +485,15 @@ def build_belt(body):
     bm.free()
     inv = body.matrix_world.inverted()
     rows = []
-    for i in range(24):
-        a = 2 * math.pi * i / 24
+    for i in range(18):
+        a = 2 * math.pi * i / 18
         d = Vector((math.cos(a), math.sin(a), 0))
         reach = []
         for z in (BELT_Z - 0.06, BELT_Z, BELT_Z + 0.06):
             hit = tree.ray_cast(inv @ (d * 0.8 + Vector((0, 0, z))), (inv.to_3x3() @ -d).normalized(), 0.8)[0]
             reach.append((body.matrix_world @ hit).xy.length if hit else 0.0)
         assert max(reach) > 0, f"belt ray {i} missed the torso"
-        r = max(reach) + 0.012
+        r = max(reach) + 0.03  # room for the lightened torso, which bulges between the rays when he leans
         rows.append([d * rr + Vector((0, 0, z)) for rr, z in (
             (r - 0.05, BELT_Z - 0.07), (r + 0.025, BELT_Z - 0.065), (r + 0.025, BELT_Z + 0.065), (r - 0.05, BELT_Z + 0.07))])
     # Shirt tail: one clean curtain over the back, because the body's own hem there is ragged and shows the
@@ -566,6 +643,7 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     body, rig = load_body()
     sparkle_at = strip_and_recolour(body)
+    lighten(body)
     drop_bones(rig)
     build_head()
     build_collar()
@@ -595,4 +673,5 @@ def main():
     print("LR_DONE", report["tris"])
 
 
-main()
+if __name__ == "__main__":
+    main()

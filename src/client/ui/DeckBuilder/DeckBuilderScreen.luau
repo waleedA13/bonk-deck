@@ -98,7 +98,9 @@ local HOLD_WAIT = 0.35 -- s a finger stays down before a tap is a hold
 -- Real px at the smallest text: "(PLASTIC)", the longest word in most card names, and the three that are longer.
 local LONGEST_WORD = 59
 local WIDER_WORDS: { [string]: number } = { OPTIONAL = 61, UNDERDOG = 66, CHARACTER = 73 }
-local PHONE_TEXT = 11 -- a name's smallest text on a phone: a whole word this small beats one broken in two at 14
+-- The smallest text of a name, an effect and the status on a phone: a whole word this small beats one broken or cut
+-- off at 14.
+local PHONE_TEXT = 11
 
 -- Rows of cards on a page.
 local function rowsOf(compact: boolean): number
@@ -115,7 +117,7 @@ local function frameOf(
 		height = layout.back.size.Y,
 		top = layout.title.position.Y + layout.title.size.Y + (if compact then 10 else 16),
 		save = if compact then 180 else 250,
-		auto = if compact then 200 else 260,
+		auto = if compact then 184 else 260, -- narrower on a phone, for the status beside it
 		back = layout.back.size.X,
 	}
 end
@@ -329,6 +331,10 @@ function DeckBuilderScreen.showInfo(screen: Screen, cardId: string?)
 	effect.Text = card.effect or ""
 	effect.Position = UDim2.fromScale(0.025, 0.04)
 	effect.Size = UDim2.fromScale(0.95, 0.92)
+	local limit = effect:FindFirstChildOfClass("UITextSizeConstraint")
+	if limit and screen.compact then
+		limit.MinTextSize = PHONE_TEXT
+	end
 	screen.info = face
 end
 
@@ -443,7 +449,7 @@ local function buildTile(screen: Screen, cardId: string, order: number): Tile
 	strip.BackgroundTransparency = 0
 	strip.BackgroundColor3 = Colors.Ink
 	round(strip, UDim.new(0.3, 0))
-	screen.parts.bind(button, button)
+	screen.parts.bind(button, button, true) -- the controller plays the add, remove and Auto Build sounds
 	bindInfo(screen, button, cardId)
 	return { -- fitGrid places the picture, name and strip
 		cell = cell,
@@ -465,7 +471,6 @@ local function buildCounter(parent: Instance, kind: string, x: number): Counter
 	box.BackgroundTransparency = 0
 	box.BackgroundColor3 = Colors.Ink
 	round(box, UDim.new(0.2, 0))
-	edge(box, 2, Colors.Action)
 	local value = UiKit.label("Value", box, 34)
 	value.Position = UDim2.fromScale(0.06, 0.12)
 	value.Size = UDim2.fromScale(0.88, 0.76)
@@ -476,12 +481,13 @@ local function buildCounter(parent: Instance, kind: string, x: number): Counter
 	return { value = value, box = box, title = title }
 end
 
--- The navy pill the list and counters sit on.
-local function pill(name: string, parent: Instance, outline: Color3): Frame
+-- The blue tray the list and counters sit on.
+local function tray(name: string, parent: Instance): Frame
 	local p = UiKit.panel(name, parent)
-	p.BackgroundTransparency = 0.06
+	p.BackgroundColor3 = UiStyle.Menu.Paint.Blue.face
+	p.BackgroundTransparency = 0
 	p.Size = UDim2.fromScale(1, 1)
-	edge(p, UiStyle.Outline.Ui, outline)
+	edge(p, UiStyle.Outline.CardFrame)
 	round(p, UDim.new(0, 14))
 	return p
 end
@@ -596,7 +602,7 @@ function DeckBuilderScreen.new(body: Frame, parts: MenuPages.Parts, actions: Act
 		local button = plainButton(name, sheet)
 		button.AnchorPoint = Vector2.new(0.5, 0.5)
 		button.BackgroundTransparency = 0
-		button.BackgroundColor3 = UiStyle.World.CreamFloor
+		UiKit.paint(button, UiStyle.Menu.Paint.White)
 		round(button, UDim.new(0, 10))
 		edge(button, 3)
 		local icon = MenuIcons.add(button, "Play") -- the menu's own triangle; turned round for "back a page"
@@ -628,32 +634,24 @@ function DeckBuilderScreen.new(body: Frame, parts: MenuPages.Parts, actions: Act
 
 	-- Right: MY DECK as a list of bars, the counters under it.
 	local listArea = region("DeckList", content, 0.655, 0, 1, 0.77)
-	pill("Panel", listArea, Colors.Action)
+	tray("Panel", listArea)
 	screen.deckPanel = listArea
 	listArea.MouseEnter:Connect(function() -- a mouse here has left the cards, even if MouseLeave never fired
 		DeckBuilderScreen.showInfo(screen, nil)
 	end)
 	local heading = region("Heading", listArea, 0.03, 0.025, 0.97, 0.115)
-	heading.BackgroundTransparency = 0
-	heading.BackgroundColor3 = Colors.Action
-	round(heading, UDim.new(0, 8))
-	local headingText = UiKit.label("Text", heading, 28)
-	headingText.TextXAlignment = Enum.TextXAlignment.Left
-	headingText.TextColor3 = Colors.Ink
-	local headingStroke = headingText:FindFirstChildOfClass("UIStroke")
-	if headingStroke then
-		headingStroke:Destroy() -- ink words on yellow need no ink stroke
-	end
-	headingText.Position = UDim2.fromScale(0.04, 0.12)
-	headingText.Size = UDim2.fromScale(0.92, 0.76)
+	local headingText = UiKit.label("Text", heading, 34) -- on the tray's rim
+	headingText.Size = UDim2.fromScale(1, 1)
 	headingText.Text = "MY DECK"
 	screen.deckHeading = heading
 	local rows = Instance.new("ScrollingFrame")
 	rows.Name = "Rows"
-	rows.BackgroundTransparency = 1
+	rows.BackgroundColor3 = UiStyle.Menu.Panel
 	rows.BorderSizePixel = 0
+	round(rows, UDim.new(0, 8))
+	edge(rows, UiStyle.Outline.ArtWindow)
 	rows.ScrollBarThickness = 6
-	rows.ScrollBarImageColor3 = Colors.Action
+	rows.ScrollBarImageColor3 = UiStyle.Menu.Paint.Blue.lip
 	rows.CanvasSize = UDim2.new()
 	rows.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	rows.ScrollingDirection = Enum.ScrollingDirection.Y
@@ -668,7 +666,7 @@ function DeckBuilderScreen.new(body: Frame, parts: MenuPages.Parts, actions: Act
 	rows.Parent = listArea
 	screen.deck = rows
 	local countersArea = region("Counters", content, 0.655, 0.8, 1, 1)
-	pill("Panel", countersArea, Colors.Action)
+	tray("Panel", countersArea)
 	screen.countersArea = countersArea
 	local inner = region("Inner", countersArea, 0.03, 0.08, 0.97, 0.94)
 	screen.counters = {
@@ -682,17 +680,14 @@ function DeckBuilderScreen.new(body: Frame, parts: MenuPages.Parts, actions: Act
 	tick.Size = UDim2.fromScale(0.66, 0.66)
 	tick.Visible = false
 
-	-- The footer, right of the menu's BACK: the status, AUTO BUILD in navy and SAVE DECK in the action yellow.
+	-- The footer, right of the menu's BACK: the status, AUTO BUILD in white and SAVE DECK in green.
 	-- The status is flat, with no outline or shadow: a message, beside the buttons you press.
 	local face = UiKit.panel("Status", body)
 	face.BackgroundTransparency = 0
 	face.AnchorPoint = Vector2.new(0, 1)
 	screen.statusFace = face
-	local status = UiKit.label("Text", face, 26)
-	status.Position = UDim2.fromScale(0.04, 0.1)
-	status.Size = UDim2.fromScale(0.92, 0.8) -- two lines on the narrowest phone
-	screen.status = status
-	screen.autoBuild = parts.slab("AutoBuild", body, "AUTO BUILD", "Secondary", actions.autoBuild)
+	screen.status = UiKit.label("Text", face, 26)
+	screen.autoBuild = parts.slab("AutoBuild", body, "AUTO BUILD", "Secondary", actions.autoBuild, nil, true)
 	screen.save = parts.slab("Save", body, "SAVE DECK", "Primary", actions.save)
 	for _, slab in { screen.autoBuild, screen.save } do
 		slab.holder.AnchorPoint = Vector2.new(1, 1)
@@ -709,9 +704,7 @@ function DeckBuilderScreen.new(body: Frame, parts: MenuPages.Parts, actions: Act
 			shine.Size = UDim2.new(1 / (1 - 2 * 0.07), -14, 0, 5)
 		end
 	end
-	screen.autoBuild.button.BackgroundColor3 = Colors.PanelLight
-	screen.autoBuild.button.TextColor3 = Colors.Text
-	screen.save.button.BackgroundColor3 = Colors.Action
+	UiKit.paint(screen.save.button, UiStyle.Menu.Paint.Green)
 	screen.resized = body:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
 		DeckBuilderScreen.fit(screen)
 	end)
@@ -737,6 +730,14 @@ function DeckBuilderScreen.fit(screen: Screen)
 	local left = f.margin.X + f.back + 20
 	screen.statusFace.Position = UDim2.new(0, left, 1, y - 6)
 	screen.statusFace.Size = UDim2.new(1, -(left + right), 0, f.height - 12)
+	-- A phone's status is narrow: "NOT OWNED: VAMPIRE FANGS (PLASTIC)" needs nearly all its width: Roblox
+	-- draws 11 px letters about a tenth wider than the font file says.
+	screen.status.Position = if compact then UDim2.fromScale(0.02, 0.06) else UDim2.fromScale(0.04, 0.1)
+	screen.status.Size = if compact then UDim2.fromScale(0.96, 0.88) else UDim2.fromScale(0.92, 0.8)
+	local limit = screen.status:FindFirstChildOfClass("UITextSizeConstraint")
+	if limit then
+		limit.MinTextSize = if compact then PHONE_TEXT else UiStyle.MinText
+	end
 	-- On a phone the chip row and the counters take more of the short screen, so they stay big enough to tap
 	-- and read; the MY DECK heading goes, so more of the list shows.
 	local scale = HudModel.scale(screen.body.AbsoluteSize) -- the menu's own
@@ -829,7 +830,12 @@ function DeckBuilderScreen.showPage(screen: Screen)
 	screen.pageLabel.Visible = pages > 1
 	screen.pageLabel.Text = `{screen.page}/{pages}`
 	for _, chip in screen.chips do
-		chip.edge.Color = if chip.tier == screen.tier then Colors.Text else Colors.Ink
+		local chosen = chip.tier == screen.tier
+		chip.edge.Color = if chosen then Colors.Text else Colors.Ink
+		chip.button.Size = if chosen then UDim2.fromScale(1.1, 1.1) else UDim2.fromScale(1, 1) -- like the page icons
+		if not chip.tier then
+			chip.button.BackgroundColor3 = if chosen then Colors.Action else UiStyle.Menu.Paint.White.face
+		end
 	end
 end
 
@@ -859,7 +865,7 @@ local function deckRow(screen: Screen, cardId: string, order: number): Row
 	count.Position = UDim2.fromScale(0.985, 0.5)
 	count.SizeConstraint = Enum.SizeConstraint.RelativeYY
 	round(count, UDim.new(0.25, 0))
-	screen.parts.bind(button, count) -- only the count box pops: the list would clip a bar that grows
+	screen.parts.bind(button, count, true) -- only the count box pops: the list would clip a bar that grows
 	local row: Row = { button = button, window = window, name = name, count = count }
 	fitRow(row, screen.compact, screen.barHeight)
 	return row

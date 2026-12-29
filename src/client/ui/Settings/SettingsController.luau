@@ -78,7 +78,7 @@ function SettingsController.start()
 	gui.Name = "Settings"
 	gui.ResetOnSpawn = false
 	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
-	gui.ClipToDeviceSafeArea = false -- the dim reaches the screen's real edges
+	gui.ClipToDeviceSafeArea = false -- the tap catcher reaches the screen's real edges
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.DisplayOrder = 20 -- over the HUD and touch buttons
 
@@ -94,7 +94,7 @@ function SettingsController.start()
 	end
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeGear)
 
-	-- The window's place in the safe area, over a see-through dim that takes the clicks meant for the game behind it.
+	-- The window's place in the safe area, over a clear frame that takes the clicks meant for the game behind it.
 	local backdrop = Instance.new("Frame")
 	backdrop.Name = "Backdrop"
 	backdrop.BackgroundTransparency = 1
@@ -102,18 +102,16 @@ function SettingsController.start()
 	backdrop.Visible = false
 	backdrop.Parent = gui
 	-- Twice the safe area, so it also covers the strip under Roblox's top bar and beside a notch. Not a second gui:
-	-- the main menu raises this one over itself, and the dim has to come along.
-	local dim = Instance.new("Frame")
-	dim.Name = "Dim"
-	dim.Active = true
-	dim.BackgroundColor3 = Color3.new(0, 0, 0)
-	dim.BackgroundTransparency = 0.45
-	dim.BorderSizePixel = 0
-	dim.AnchorPoint = Vector2.new(0.5, 0.5)
-	dim.Position = UDim2.fromScale(0.5, 0.5)
-	dim.Size = UDim2.fromScale(2, 2)
-	dim.ZIndex = 0
-	dim.Parent = backdrop
+	-- the main menu raises this one over itself, and the catcher has to come along. No film: the scene stays clear.
+	local catcher = Instance.new("Frame")
+	catcher.Name = "TapCatcher"
+	catcher.Active = true
+	catcher.BackgroundTransparency = 1
+	catcher.AnchorPoint = Vector2.new(0.5, 0.5)
+	catcher.Position = UDim2.fromScale(0.5, 0.5)
+	catcher.Size = UDim2.fromScale(2, 2)
+	catcher.ZIndex = 0
+	catcher.Parent = backdrop
 
 	local panel = SettingsPanel.new(backdrop, apply, function()
 		SettingsController.close()

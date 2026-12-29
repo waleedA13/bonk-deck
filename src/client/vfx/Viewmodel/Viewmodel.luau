@@ -8,6 +8,7 @@
 --   * Hidden when knocked out, ragdolled, spectating (#19), in the draft or at match end, or out of first person.
 --   * Roblox's reduced motion setting turns off the idle, sway, bob, landing and dodge motion; kick, reload, swap and
 --     scope stay.
+-- Dodges (#296): DodgeController calls `dodge` on the press, so ping never delays the gun.
 -- Shots: FxController.shotFired calls `shot`, which starts the kick and says where the muzzle is for the puff.
 -- Cards (#138): `playCard` pulls the card out of the pocket with the off hand, shows its face, slams it onto the gun or
 -- plays that card's own hand and gun move, and puts the hand back (ViewmodelCard). Only the off hand moves, so firing never waits. `socket` and
@@ -74,15 +75,15 @@ local hiddenFade = -1 -- the LocalTransparencyModifier last written to the shown
 -- Motion state (all reused; nothing is allocated per frame but CFrames).
 local state = {
 	weapon = nil :: string?,
-	swapFrom = nil :: string?,
-	swapAt = -math.huge,
 	kickAt = -math.huge,
 	kickBoosted = false,
 	boostSpent = false, -- the 2x shot left; the glow waits for the server's Ammo to catch up
 	reloadStart = 0,
 	reloadEnd = 0,
 	dodgeAt = -math.huge,
-	dodgeSide = 0,
+	dodgeSide = 0, -- how far the dash goes to the right and ahead (ViewmodelMath.dashParts)
+	dodgeAhead = 0,
+	dodgeKeep = 1, -- how much of the dodge shows (ViewmodelMath.dodgeKeep), blended
 	landAt = -math.huge,
 	landScale = 0,
 	fallSpeed = 0,
@@ -104,7 +105,8 @@ local follow = ViewmodelMath.newPose() -- the gun's idle, sway, bob and landing 
 local cardSocket: CFrame? = nil -- where the card sits this frame, while one is in the hand
 local layer: { [string]: number } = { idle = 1, sway = 1, bob = 1, landing = 1 }
 local swayPos, swayVel, swayTarget = ViewmodelMath.newPose(), ViewmodelMath.newPose(), ViewmodelMath.newPose()
-local ordinary, extra, scratch = ViewmodelMath.newPose(), ViewmodelMath.newPose(), ViewmodelMath.newPose()
+local ordinary, scratch = ViewmodelMath.newPose(), ViewmodelMath.newPose()
+local swap = ViewmodelMath.newSwap()
 local FIELDS = { "x", "y", "z", "pitch", "yaw", "roll" }
 
 local function build(id: string): Held?
@@ -301,10 +303,30 @@ function Viewmodel.shot(boosted: boolean): Vector3?
 	return if muzzle then muzzle.WorldPosition else nil
 end
 
+-- The local player dodged along `direction` (level, length 1): starts the gun's motion for that way.
+function Viewmodel.dodge(direction: Vector3)
+	local camera = Workspace.CurrentCamera
+	if camera then
+		state.dodgeSide, state.dodgeAhead = ViewmodelMath.dashParts(camera.CFrame.RightVector, direction)
+		state.dodgeAt = os.clock()
+		state.dodgeKeep = 1
+	end
+end
+
+-- How far the scope is up, 0 to 1 (the dodge's view tilt gives way to it).
+function Viewmodel.scopeAmount(): number
+	return state.scope
+end
+
 local function boostedNow(player: Player): boolean
 	local id = state.weapon
 	local config = id and WeaponConfig.Weapons[id]
-	return config ~= nil and ViewmodelMath.boosted(player:GetAttribute("Ammo"), config.lastShotMultiplier)
+	return config ~= nil
+		and ViewmodelMath.boosted(
+			player:GetAttribute("Ammo"),
+			config.lastShotMultiplier,
+			player:GetAttribute("ReloadEndsAt")
+		)
 end
 Viewmodel.boostedNow = boostedNow
 
@@ -427,13 +449,11 @@ local function step(dt: number)
 	end
 	local clock = os.clock()
 	local serverNow = now()
-	local tune = ViewmodelMath.tuning(id)
 	local calm = GuiService.ReducedMotionEnabled
 
-	-- Which weapon shows: the old one for the first half of a swap, then the new one.
-	local swapT = clock - state.swapAt
-	local swapping = swapT < WeaponConfig.SwapSeconds
-	local drawId = if swapping and swapT < ViewmodelMath.SWAP_CHANGE and state.swapFrom then state.swapFrom else id
+	-- Which weapon shows: for the first half of a swap the one that was on screen, then the held one.
+	local swapping = clock - swap.at < WeaponConfig.SwapSeconds
+	local drawId = ViewmodelMath.swapGun(swap, clock, id, shown and shown.id)
 	local h = get(drawId)
 	local source = if h then armsSource(player) else nil
 	if h and h.armsOf ~= source then
@@ -462,7 +482,7 @@ local function step(dt: number)
 	local mode = if state.scope > 0
 		then "scoped"
 		elseif swapping then "swapping"
-		elseif dodgeT < tune.dodge[#tune.dodge].t then "dodging"
+		elseif dodgeT < ViewmodelMath.DODGE_SECONDS then "dodging"
 		elseif reloadAlpha then "reloading"
 		elseif kickT < kickKeys[#kickKeys].t then "firing"
 		else "normal"
@@ -512,7 +532,7 @@ local function step(dt: number)
 		local velocity = root.AssemblyLinearVelocity
 		local grounded = humanoid.FloorMaterial ~= Enum.Material.Air
 		local speed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
-		local want = if grounded then math.clamp(speed / ViewmodelMath.FULL_WALK_SPEED, 0, 1) else 0
+		local want = ViewmodelMath.walk(grounded, humanoid.MoveDirection.Magnitude > 0, speed)
 		local blend = if want > state.bobWeight then drawTune.bob.blendIn else drawTune.bob.blendOut
 		state.bobWeight = approach(state.bobWeight, want, dt / blend)
 		if state.bobWeight > 0 then
@@ -534,12 +554,15 @@ local function step(dt: number)
 	)
 	ViewmodelMath.add(ViewmodelMath.clear(follow), ordinary)
 
-	-- One-shot motions.
-	if drawId == id then
-		ViewmodelMath.add(ordinary, ViewmodelMath.sample(kickKeys, kickT, scratch))
-	end
+	-- One-shot motions. A swap doesn't cut the kick short: it plays on while the gun goes down.
+	ViewmodelMath.add(ordinary, ViewmodelMath.sample(kickKeys, kickT, scratch))
 	if not calm then
-		ViewmodelMath.add(ordinary, ViewmodelMath.dodge(drawTune, dodgeT, state.dodgeSide, scratch))
+		if dodgeT < ViewmodelMath.DODGE_SECONDS then
+			local keep = ViewmodelMath.dodgeKeep(state.kickAt > state.dodgeAt, reloadAlpha ~= nil)
+			state.dodgeKeep = approach(state.dodgeKeep, keep, rate)
+			ViewmodelMath.dodge(drawTune, dodgeT, state.dodgeSide, state.dodgeAhead, scratch)
+			ViewmodelMath.add(ordinary, scratch, state.dodgeKeep)
+		end
 		-- A card's gun move (#138): from its play's activation, or on its own (gunMotion). Inside the limit box.
 		ViewmodelMath.add(ordinary, ViewmodelCard.gunAt(state.cardId, clock - state.cardAt, scratch))
 		ViewmodelMath.add(ordinary, carryGun, ViewmodelCard.carry(clock - carryAt))
@@ -551,17 +574,9 @@ local function step(dt: number)
 	ViewmodelMath.limit(drawTune, ordinary)
 
 	-- State motions that lower the gun on purpose (not limited).
-	ViewmodelMath.clear(extra)
-	if reloadAlpha and drawId == id then
-		ViewmodelMath.add(extra, ViewmodelMath.sample(drawTune.reload, reloadAlpha, scratch))
-	end
-	if swapping then
-		local keys = if drawId == id then drawTune.swapIn else drawTune.swapOut
-		ViewmodelMath.add(extra, ViewmodelMath.sample(keys, swapT, scratch))
-	end
+	ViewmodelMath.add(ordinary, ViewmodelMath.swapPose(swap, drawTune, clock, reloadAlpha, scratch))
 	local fade = ViewmodelMath.scope(state.scope, scratch)
-	ViewmodelMath.add(extra, scratch)
-	ViewmodelMath.add(ordinary, extra)
+	ViewmodelMath.add(ordinary, scratch)
 
 	local rest = Viewmodel.REST[drawId] or Viewmodel.REST[WeaponConfig.DefaultWeaponId]
 	local offset = (rest + Vector3.new(ordinary.x, ordinary.y, ordinary.z)) * Viewmodel.VIEW_SCALE
@@ -576,8 +591,9 @@ local function step(dt: number)
 		end
 	end
 
-	-- The 2x last-noodle glow: pulses twice a second (steady under reduced motion), fades with the scope tuck.
-	local glowing = drawId == id and not state.boostSpent and boostedNow(player)
+	-- The 2x last-noodle glow: pulses twice a second (steady under reduced motion), fades with the scope tuck. Off while
+	-- a gun is put away, also when it is the one picked again.
+	local glowing = not swap.awayAt and not state.boostSpent and boostedNow(player)
 	state.glow = approach(state.glow, if glowing then 1 else 0, dt / (if glowing then 0.12 else 0.08))
 	if state.glow > 0 and fade < 1 then
 		local brightness = (if calm then 1 else ViewmodelMath.glow(clock)) * state.glow * (1 - fade)
@@ -676,8 +692,8 @@ end
 
 local started = false
 
--- `dodged` is Remotes.Dodged. Call once from the client entry point.
-function Viewmodel.start(dodged: RemoteEvent)
+-- Call once from the client entry point.
+function Viewmodel.start()
 	if started then
 		return
 	end
@@ -690,8 +706,7 @@ function Viewmodel.start(dodged: RemoteEvent)
 			return
 		end
 		if state.weapon ~= nil then
-			state.swapFrom = state.weapon
-			state.swapAt = os.clock()
+			ViewmodelMath.swapStart(swap, os.clock())
 		end
 		state.weapon = id
 		task.defer(get, id) -- clone ahead of the first frame that needs it
@@ -720,20 +735,6 @@ function Viewmodel.start(dodged: RemoteEvent)
 		end
 	end)
 
-	dodged.OnClientEvent:Connect(function(payload: any)
-		if typeof(payload) ~= "table" or payload.combatantId ~= player.UserId then
-			return
-		end
-		local camera = Workspace.CurrentCamera
-		local direction = payload.direction
-		if not camera or typeof(direction) ~= "Vector3" or direction.Magnitude < 1e-3 then
-			return
-		end
-		local side = camera.CFrame.RightVector:Dot(direction.Unit)
-		state.dodgeSide = if math.abs(side) < 0.3 then 0 else math.sign(side)
-		state.dodgeAt = os.clock()
-	end)
-
 	-- Last of the camera binds, so the gun is placed from the final view and rolls with it (#165). Binds at the same
 	-- priority have no promised order (at Camera + 3 the hit shake, bound later, ran after this and the gun wobbled
 	-- against the screen), so every bind that moves the camera sits below this one. Render binds in src/client:
@@ -741,7 +742,7 @@ function Viewmodel.start(dodged: RemoteEvent)
 	--   Camera + 1   BonkAim (AimController: scales a touch or gamepad turn), BananaPeelSpin (SpinController: the
 	--                banana spin's turn; BonkAim skips the frames a spin holds), SpawnFacing's hold (a few frames
 	--                at a spawn), Spectate (Scriptable camera only; the others act on Custom), HudController
-	--                (reads the camera for the storm arrow only)
+	--                (draws the HUD and eases the storm wall, no camera)
 	--   Camera + 2   DodgeLean's camera roll (BonkDodgeRoll)
 	--   Camera + 3   HitFeedback's shake roll (BonkHitShake)
 	--   Camera + 4   this viewmodel (reads the camera, moves only the gun)

@@ -9,6 +9,7 @@
 --                                  air (the server's Dodged echo) counts
 --   RangeTestPad                   step on it for a timed test: knock down RangeRules.TEST_TARGETS as fast as you can
 --   RangeExit                      step on it to go back to the main menu (RangeEntry.leave)
+--   RangeShine                     a lamp or window the glossy floor mirrors (RangeLook)
 -- Shots are the real ones (FxController.onShot, called next to Remotes.Fire), so accuracy counts only shots the
 -- weapon really fired. Stats board: RangeView. Rules: RangeRules (spec).
 -- Models come from ReplicatedStorage.Range (TargetBoard, MiniTarget, CafeteriaBuddy, FoamBall: an Animator and an
@@ -29,6 +30,7 @@ local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 local CombatFx = require(script.Parent.Parent.vfx.CombatFx)
 local FxController = require(script.Parent.Parent.vfx.FxController)
 local RangeEntry = require(script.Parent.RangeEntry)
+local RangeLook = require(script.Parent.RangeLook)
 local RangeRules = require(script.Parent.RangeRules)
 local RangeView = require(script.Parent.RangeView)
 
@@ -68,6 +70,7 @@ local bestTime: number? = nil
 local targets: { Target } = {}
 local strafer: Target? = nil
 local track: { BasePart } = {}
+local mirrors: { RangeLook.Mirror } = {}
 local lobber: Target? = nil
 local lob: Lob? = nil -- the ball in the air, kept after it lands for a late Dodged echo
 local pads: { BasePart } = {}
@@ -112,7 +115,7 @@ local function block(model: Model, size: Vector3, offset: Vector3, color: Color3
 	return part
 end
 
--- shortcut: plain parts in the targets' colours until Astra's models are uploaded to the group and placed in
+-- shortcut: plain parts in the targets' colours until the finished models are uploaded to the group and placed in
 -- ReplicatedStorage.Range (pivot at the feet or base, facing -Z).
 local function placeholder(kind: Kind): Model
 	local model = Instance.new("Model")
@@ -285,7 +288,11 @@ local function landHit(target: Target, at: Vector3, weaponId: any)
 	CombatFx.playHit(
 		{ attacker = player.UserId, victim = 0, weaponId = weaponId, position = at } :: any,
 		player.UserId,
-		if camera then camera.CFrame.Position else nil
+		if camera then camera.CFrame.Position else nil,
+		nil,
+		nil,
+		nil,
+		if camera then camera.FieldOfView else nil
 	)
 	if target.kind == "Dummy" then
 		play(target, "Flinch")
@@ -405,6 +412,10 @@ local function update(dt: number)
 			standUp(target)
 		end
 	end
+	local camera = Workspace.CurrentCamera
+	if camera then
+		RangeLook.moveMirrors(mirrors, camera.CFrame.Position)
+	end
 	local root = rootPart()
 	local s = strafer
 	if s and #track == 2 then
@@ -519,9 +530,21 @@ local function begin()
 	eachSpot("RangeDummyTrack", function(spot)
 		table.insert(track, spot)
 		if #track == 2 and strafer == nil then
-			strafer = spawnTarget("Dummy", footing(spot))
+			local buddy = spawnTarget("Dummy", footing(spot))
+			strafer = buddy
+			local lines = RangeLook.addSpeedLines(buddy.model)
+			local function showLines()
+				for _, line in lines do
+					line.Enabled = not GuiService.ReducedMotionEnabled
+				end
+			end
+			GuiService:GetPropertyChangedSignal("ReducedMotionEnabled"):Connect(showLines)
+			showLines()
 		end
 	end, true)
+	eachSpot("RangeShine", function(spot)
+		table.insert(mirrors, RangeLook.addMirror(spot, Workspace))
+	end)
 	eachSpot("RangeTestPad", function(spot)
 		table.insert(pads, spot)
 	end)

@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local Analytics = require(ServerScriptService.Server.Data.Analytics)
 local CardBuild = require(ServerScriptService.Server.Cards.CardBuild)
 local Cards = require(ReplicatedStorage.Shared.Cards)
 local DataService = require(ServerScriptService.Server.Data.DataService)
@@ -123,7 +124,9 @@ type Setup = {
 	requests: { { key: string, cancel: () -> boolean } },
 	kicked: { [Player]: string },
 	left: { [Player]: boolean },
-	loaded: { { player: Player, isNew: boolean } },
+	loaded: { { player: Player, isNew: boolean, visit: Analytics.Visit? } },
+	travelling: { [Player]: Analytics.Visit }, -- players on their way to or from the Practice Range (#24)
+	epoch: { now: number }, -- os.time
 	earned: { { player: Player, amount: number, balance: number, source: string } },
 	activity: { [Player]: { shots: number, damage: number, streakKnockouts: number? } },
 	onStart: { fn: ((key: string) -> ())? },
@@ -139,6 +142,8 @@ local function setup(): Setup
 		kicked = {},
 		left = {},
 		loaded = {},
+		travelling = {},
+		epoch = { now = 1_800_000_000 },
 		earned = {},
 		activity = {},
 		onStart = {},
@@ -194,8 +199,14 @@ local function setup(): Setup
 			return s.clock.now
 		end,
 		rng = Random.new(SEED),
-		onLoaded = function(player: Player, isNew: boolean)
-			table.insert(s.loaded, { player = player, isNew = isNew })
+		onLoaded = function(player: Player, isNew: boolean, visit: Analytics.Visit?)
+			table.insert(s.loaded, { player = player, isNew = isNew, visit = visit })
+		end,
+		visitToCarry = function(player: Player)
+			return s.travelling[player]
+		end,
+		now = function()
+			return s.epoch.now
 		end,
 		onBrainCellsEarned = function(player: Player, amount: number, balance: number, source: string)
 			table.insert(s.earned, { player = player, amount = amount, balance = balance, source = source })
@@ -467,6 +478,89 @@ describe("DataService sessions", function()
 		s.profiles.Player_12:finish("Shutdown")
 		expect(s.kicked[player]).toBe(DataService.Messages.Shutdown)
 		expect(s.service:isLoaded(player)).toBe(false)
+	end)
+end)
+
+-- A Practice Range trip (#24) goes on in another server, and the save is all the two share: the last save of the old
+-- server holds what the visit counted so far, and the next server takes it out.
+describe("DataService visits over a Practice Range trip (#24)", function()
+	local VISIT: Analytics.Visit = { matches = 2, steps = { "Joined", "PressedPlay" }, events = { "FirstKnockout" } }
+
+	local function savedAt(at: number): any
+		return { at = at, matches = 2, steps = { "Joined", "PressedPlay" }, events = { "FirstKnockout" } }
+	end
+
+	it("puts the visit and the time into the last save of a player who leaves on a trip", function()
+		local s = setup()
+		local player = fakePlayer(1)
+		s.service:playerAdded(player)
+		s.travelling[player] = VISIT
+		s.service:playerRemoving(player)
+		expect(s.profiles.Player_1.ended).toBe(1)
+		expect(s.profiles.Player_1.Data.visit).toEqual(savedAt(s.epoch.now))
+	end)
+
+	-- "External" was seen in the local trip checks: the next server can ask for the save before this one notices that the
+	-- player went.
+	for _, reason in { "External", "Shutdown" } do
+		it(`puts it in too when the session ends before the player is seen leaving ({reason})`, function()
+			local s = setup()
+			local player = fakePlayer(1)
+			s.service:playerAdded(player)
+			s.travelling[player] = VISIT
+			s.profiles.Player_1:finish(reason)
+			expect(s.profiles.Player_1.Data.visit).toEqual(savedAt(s.epoch.now))
+		end)
+	end
+
+	it("saves no visit for a player who quits", function()
+		local s = setup()
+		local player = fakePlayer(1)
+		s.service:playerAdded(player)
+		s.service:playerRemoving(player)
+		expect(s.profiles.Player_1.Data.visit).toBe(nil)
+	end)
+
+	it("hands the visit to the next server once, and takes it out of the save", function()
+		local s = setup()
+		local player = fakePlayer(1)
+		local saved = ProfileSchema.template() :: any
+		saved.visit = savedAt(s.epoch.now - DataService.VISIT_GAP_SECONDS)
+		s.saved.Player_1 = saved
+		s.service:playerAdded(player)
+		local visit = s.loaded[1].visit :: Analytics.Visit
+		expect(visit.matches).toBe(2)
+		expect(visit.steps).toEqual(VISIT.steps)
+		expect(visit.events).toEqual(VISIT.events)
+		expect(s.loaded[1].isNew).toBe(false)
+		expect(s.profiles.Player_1.Data.visit).toBe(nil)
+		s.service:playerRemoving(player) -- quits here: nothing to go on with next time
+		expect(s.profiles.Player_1.Data.visit).toBe(nil)
+	end)
+
+	it("leaves the visit in the save for a player who goes before it has loaded", function()
+		local s = setup()
+		local player = fakePlayer(1)
+		local saved = ProfileSchema.template() :: any
+		saved.visit = savedAt(s.epoch.now)
+		s.saved.Player_1 = saved
+		s.onStart.fn = function()
+			s.left[player] = true
+		end
+		s.service:playerAdded(player)
+		expect(#s.loaded).toBe(0)
+		expect(s.profiles.Player_1.Data.visit).toEqual(savedAt(s.epoch.now))
+	end)
+
+	it("drops a visit older than any trip: that player quit on the way", function()
+		local s = setup()
+		local player = fakePlayer(1)
+		local saved = ProfileSchema.template() :: any
+		saved.visit = savedAt(s.epoch.now - DataService.VISIT_GAP_SECONDS - 1)
+		s.saved.Player_1 = saved
+		s.service:playerAdded(player)
+		expect(s.loaded[1].visit).toBe(nil)
+		expect(s.profiles.Player_1.Data.visit).toBe(nil)
 	end)
 end)
 
@@ -1046,11 +1140,17 @@ end)
 
 -- Packs and card levels (#107) -------------------------------------------------------------------------------------
 
--- A schema 3 save with `packs` unopened packs and the pity count at `pity`, every starter card at `level`.
-local function packSave(packs: number, pity: number, level: number?): { [string]: any }
+-- A schema 3 save with `packs` unopened packs and the pity count at `pity`, every card in the game at `level`, so a pack
+-- holds only duplicates. `startersOnly`: just the starter cards, like a new player.
+local function packSave(packs: number, pity: number, level: number?, startersOnly: boolean?): { [string]: any }
 	local data = ProfileSchema.template() :: any
 	data.packs = packs
 	data.packPity = pity
+	if not startersOnly then
+		for _, card in Cards.all() do
+			data.ownedCards[card.id] = {}
+		end
+	end
 	for _, card in data.ownedCards do
 		card.level = level or 1
 		card.dupes = (level or 1) - 1
@@ -1076,7 +1176,7 @@ describe("DataService packs (#107)", function()
 	end)
 
 	it(
-		"opens one pack: rolls on the server, adds or levels the cards, counts toward the pity pack and saves",
+		"opens one pack: rolls on the server, levels the cards you own, counts toward the pity pack and saves",
 		function()
 			local s = setup()
 			local player = fakePlayer(1)
@@ -1094,7 +1194,7 @@ describe("DataService packs (#107)", function()
 			local after = dataOf(s, player)
 			for i, card in opened do
 				expect(card.cardId).toBe(expectedIds[i])
-				expect(card.new).toBe(false) -- every catalog card is a starter card today
+				expect(card.new).toBe(false)
 				expect(card.level).toBe(2)
 				expect(card.brainCells).toBe(0)
 				expect(after.ownedCards[card.cardId]).toEqual({ level = 2, dupes = 1 })
@@ -1130,6 +1230,31 @@ describe("DataService packs (#107)", function()
 		expect(dataOf(s, player).brainCells).toBe(total)
 		-- one analytics source for the pack, apart from match rewards
 		expect(s.earned).toEqual({ { player = player, amount = total, balance = total, source = "PackDuplicate" } })
+	end)
+
+	-- The pity pack always holds a card you don't own, so this never depends on the roll.
+	it("adds a card you don't own yet at level 1, with no Brain Cells for it", function()
+		local s = setup()
+		local player = fakePlayer(1)
+		s.saved.Player_1 = packSave(1, Config.Packs.PityEvery - 1, Config.Packs.MaxCardLevel, true)
+		s.service:playerAdded(player)
+		local owned = dataOf(s, player).ownedCards
+		local _, _, cards = s.service:openPack(player)
+		local opened = cards :: { Types.PackCard }
+		expect(owned[opened[1].cardId]).toBeNil()
+		local total = 0
+		for _, card in opened do
+			local new = owned[card.cardId] == nil
+			local cells = if new then 0 else Config.Packs.MaxLevelDupeBrainCells
+			expect(card.new).toBe(new)
+			expect(card.level).toBe(if new then 1 else Config.Packs.MaxCardLevel)
+			expect(card.brainCells).toBe(cells)
+			total += cells
+			if new then
+				expect(dataOf(s, player).ownedCards[card.cardId]).toEqual({ level = 1, dupes = 0 })
+			end
+		end
+		expect(dataOf(s, player).brainCells).toBe(total)
 	end)
 
 	it("refuses with NoPacks and changes and saves nothing when the player has no pack", function()

@@ -249,6 +249,8 @@ describe("HudModel.popBox", function()
 		Vector2.new(705, 280),
 		Vector2.new(667, 317),
 		Vector2.new(748, 332),
+		Vector2.new(800, 422), -- a small tablet, a short window: room beside the crosshair, but the aim button is near
+		Vector2.new(960, 542),
 		Vector2.new(1024, 710),
 		Vector2.new(1280, 662),
 		Vector2.new(1920, 1022),
@@ -258,7 +260,7 @@ describe("HudModel.popBox", function()
 		local safe = Vector2.new(1280, 662)
 		local s = HudModel.scale(safe)
 		local box = HudModel.popBox(safe)
-		expect(box.Min.X).toBeCloseTo(safe.X / 2 + HudModel.Sizes.PopGap * s, 3)
+		expect(box.Min.X).toBeCloseTo(safe.X * (0.5 + HudModel.Sizes.PopSide), 3)
 		expect((box.Min.Y + box.Max.Y) / 2).toBeCloseTo(safe.Y / 2, 3)
 		expect(box.Width).toBeCloseTo(HudModel.Sizes.Pop.X * s, 3)
 	end)
@@ -272,9 +274,15 @@ describe("HudModel.popBox", function()
 			expect(box.Min.X >= timerRight or box.Min.Y >= timerBottom).toBe(true)
 			expect(box.Min.X).toBeGreaterThan(safe.X / 2)
 			expect(box.Min.Y).toBeGreaterThanOrEqual(0)
-			expect(box.Max.Y).toBeLessThan(safe.Y - (HudModel.Sizes.Margin + 92) * s) -- 92: WeaponBar.SIZE.Y
+			expect(box.Max.Y).toBeLessThan(safe.Y - (HudModel.Sizes.Margin + 92) * s) -- 92: the weapon slots, room above them
 			local gear = TouchLayout.compute(safe, { left = 0, top = 0, right = 0, bottom = 0 }).Settings
 			expect(box.Max.X).toBeLessThan(gear.center.X - gear.size / 2)
+		end
+	end)
+
+	it("leaves the crosshair box free, 16 % of half the screen to each side", function()
+		for _, safe in SAFE do
+			expect(HudModel.popBox(safe).Min.X).toBeGreaterThan(safe.X / 2 * 1.16)
 		end
 	end)
 

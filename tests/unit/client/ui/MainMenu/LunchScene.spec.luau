@@ -25,11 +25,11 @@ describe("LunchScene", function()
 	beforeEach(function()
 		gui = Instance.new("ScreenGui")
 		scene = LunchScene.new(gui)
-		for _, name in { "Deck", "Skins", "Store", "Play" } do
+		for _, name in { "Deck", "Skins", "Packs", "Play" } do
 			LunchScene.tray(scene, gui, name, name)
 		end
 		for _, id in { "WarmUp", "CafeteriaClash", "PracticeRange" } do
-			LunchScene.board(scene, gui, id, id, id == "CafeteriaClash")
+			LunchScene.board(scene, gui, id, id, { x = 0, grow = 1 })
 		end
 	end)
 
@@ -76,13 +76,51 @@ describe("LunchScene", function()
 		end
 	end)
 
-	it("lights the boards that are open and leaves a SOON one dark, hovered or not", function()
-		for _, on in { false, true } do
-			scene.hovers.WarmUp, scene.hovers.CafeteriaClash = hover(on, -1e3), hover(on, -1e3)
+	it("shows one pack on PACKS: the tray's own makes way for the one that pops up", function()
+		for _, on in { true, false } do
+			scene.hovers.Packs = hover(on, -1e3)
 			LunchScene.step(scene, scene.started)
-			expect(shown(scene.buttons.CafeteriaClash.extras)).toBe(1)
-			expect(#scene.buttons.WarmUp.extras).toBe(0)
+			local own = scene.buttons.Packs.body:FindFirstChild("Icon") :: ImageLabel
+			expect(own.ImageTransparency).toBe(if on then 1 else 0)
 		end
+	end)
+
+	it("lights every sign, hovered or not", function()
+		for _, on in { false, true } do
+			for _, id in { "WarmUp", "CafeteriaClash", "PracticeRange" } do
+				scene.hovers[id] = hover(on, -1e3)
+				LunchScene.step(scene, scene.started)
+				expect(shown(scene.buttons[id].extras)).toBe(1) -- its two rings of bulbs take turns
+			end
+		end
+	end)
+
+	it("makes a sign's picture, word and hover area bigger together, where it is told to hang", function()
+		local small = scene.buttons.CafeteriaClash.holder
+		local big = LunchScene.board(scene, gui, "CafeteriaClash", "CAFETERIA CLASH", { x = 1, grow = 1.22 }).holder
+		expect(big.Size.X.Scale / small.Size.X.Scale).toBeCloseTo(1.22)
+		expect(big.Size.Y.Scale / small.Size.Y.Scale).toBeCloseTo(1.22)
+		expect(big.Position.X.Scale).toBeCloseTo(0.5 + 1 / 16)
+		expect(big.Position.Y).toEqual(small.Position.Y)
+		for _, piece in big:GetDescendants() do
+			if piece:IsA("GuiObject") then
+				expect({ piece.Size.X.Offset, piece.Size.Y.Offset }).toEqual({ 0, 0 }) -- all of it follows the holder
+			end
+		end
+	end)
+
+	it("turns Capy to the side a sign hangs on, wherever that is", function()
+		local function look(x: number): Vector2
+			LunchScene.board(scene, gui, "CafeteriaClash", "CAFETERIA CLASH", { x = x, grow = 1 })
+			scene.hovered = "CafeteriaClash"
+			LunchScene.step(scene, scene.started)
+			return scene.capy[2].ImageRectOffset
+		end
+		local function cell(column: number, row: number): Vector2
+			return Vector2.new(column, row) * 341 + Vector2.one
+		end
+		-- the three looks up on his second sheet: to our left, straight up and to our right
+		expect({ look(-1.6), look(0), look(1.6) }).toEqual({ cell(1, 1), cell(2, 1), cell(0, 2) })
 	end)
 
 	it("springs a hover in to full and out to nothing", function()
@@ -129,14 +167,14 @@ describe("LunchScene", function()
 		expect(flying(1)).toBe(0)
 	end)
 
-	it("throws food under the logo, the badge, SETTINGS and the SOON tags", function()
+	it("throws food under the logo, the badge, SETTINGS and a big sign", function()
 		for throw = 0, 1 do
 			for i = 0, 40 do
 				LunchScene.step(scene, scene.started + throw * 4 + 0.6 + i * 0.05)
 				local image = scene.held[throw + 1].image
 				local top = (image.Position.Y.Scale - image.Size.Y.Scale / 2 - 0.5) * 9
 				if image.Visible then
-					expect(top).toBeGreaterThan(-2.46) -- a SOON tag's lowest corner
+					expect(top).toBeGreaterThan(-2.46) -- a big sign's bottom edge, as it swings
 				end
 				if image.Visible and math.abs(image.Position.X.Scale - 0.5) > 4 / 16 then
 					-- on the smallest phone: the logo's bottom edge on the left, SETTINGS' on the right
@@ -153,11 +191,11 @@ describe("LunchScene", function()
 			local w, h = object.Size.X.Scale / 2, object.Size.Y.Scale / 2
 			return x - w, y - h, x + w, y + h
 		end
-		for _, name in { "Deck", "Skins", "Store", "Play" } do
+		for _, name in { "Deck", "Skins", "Packs", "Play" } do
 			local tray = scene.buttons[name]
 			local icon = (tray.body:FindFirstChild("Plate") or tray.body:FindFirstChild("Icon")) :: GuiObject
 			local left, top, right, bottom = edges(icon)
-			expect(top).toBeGreaterThan(0.05) -- inside the tray's rim
+			expect(top).toBeGreaterThan(if name == "Packs" then -0.05 else 0.05) -- the foil pack stands over the rim
 			local wordLeft, wordTop, wordRight = edges(tray.label)
 			expect(right <= wordLeft or bottom <= wordTop + 0.1).toBe(true) -- a word never fills its box to the top
 			expect(math.min(left, wordLeft)).toBeGreaterThan(0)
@@ -183,7 +221,7 @@ describe("LunchScene", function()
 	it("rests every tray at its own small tilt, hovered too, with its tap area level", function()
 		LunchScene.step(scene, scene.started)
 		local reach = -math.huge -- the right edge of the tray before, in stage units
-		for _, name in { "Deck", "Skins", "Store", "Play" } do
+		for _, name in { "Deck", "Skins", "Packs", "Play" } do
 			local tray, rect = scene.buttons[name], MenuModel.TRAYS[name]
 			local lean = math.rad(math.abs(tray.body.Rotation))
 			expect(math.deg(lean)).toBeGreaterThan(0.5)

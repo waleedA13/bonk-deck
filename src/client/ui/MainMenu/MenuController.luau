@@ -29,6 +29,7 @@ local SettingsController = require(script.Parent.Parent.Settings.SettingsControl
 local SkinPickerController = require(script.Parent.Parent.SkinPicker.SkinPickerController)
 local SettingsModel = require(script.Parent.Parent.Settings.SettingsModel)
 local CombatInput = require(script.Parent.Parent.Parent.Weapons.CombatInput)
+local Sfx = require(script.Parent.Parent.Parent.sfx.Sfx)
 
 local MenuController = {}
 
@@ -51,6 +52,11 @@ local SNAP_BACK_SECONDS = 2 -- how long a pick waits for the server before the p
 -- Fire, scope, dodge and jump stay off behind the menu, as they do behind Settings (#18).
 local function setCombat(on: boolean)
 	(CombatInput.get().Fire.Parent :: InputContext).Enabled = on
+end
+
+-- Settings or the pack screen (#111) is open over the menu.
+local function covered(): boolean
+	return SettingsController.isOpen() or PacksController.isOpen()
 end
 
 local function selectForGamepad(m: MainMenu.Menu)
@@ -207,7 +213,7 @@ end
 -- The Practice Range (#24) opens through that tab's Range.RangeEntry module. It ships in its own PR, so it is
 -- looked up, not required. #135: a player has no body until PLAY, so until the module and the server's
 -- `OpenPracticeRange` remote (`event`) are in the game, and the server says this experience has a range place
--- (`PracticeRangeOpen`), the card stays locked (SOON) rather than closing the menu onto nothing.
+-- (`PracticeRangeOpen`), the menu leaves the mode out rather than closing onto nothing.
 function MenuController.rangeEntry(event: unknown): ModuleScript?
 	local client = script.Parent.Parent.Parent
 	local range = client:FindFirstChild("Range")
@@ -295,20 +301,25 @@ function MenuController.setHooks(new: Hooks)
 	hooks = new
 end
 
--- The menu follows the settings SettingsController (#18) keeps as Player attributes: its sounds the
--- sound-effects and master volumes, its theme the music and master ones, the hero card Meme Mode.
+-- The menu's button sounds: MenuPress and MenuHover in SoundManifest (#181), on the Sfx and Master sliders. Sound only
+-- doubles what the pop and the ink splat already show, so nothing depends on it.
+function MenuController.cue(cue: MainMenu.Cue)
+	Sfx.play(`Menu{cue}`)
+end
+
+-- The menu follows the settings SettingsController (#18) keeps as Player attributes: its theme the music and master
+-- volumes, the hero card Meme Mode.
 local function followSettings(m: MainMenu.Menu)
 	local player = Players.LocalPlayer
 	local function get(id: string): number
 		return SettingsController.get(id)
 	end
 	local function update()
-		MenuSounds.setVolume(SettingsModel.volume(get("Sfx"), get("Master")))
 		MenuSounds.setMusicVolume(SettingsModel.volume(get("Music"), get("Master")))
 		MainMenu.setMemeMode(m, get("MemeMode") ~= 0)
 	end
 	update()
-	for _, id in { "Sfx", "Music", "Master", "MemeMode" } do
+	for _, id in { "Music", "Master", "MemeMode" } do
 		table.insert(connections, player:GetAttributeChangedSignal(SettingsModel.attribute(id)):Connect(update))
 	end
 end
@@ -371,28 +382,6 @@ function MenuController.setCard(info: UiKit.CardInfo?)
 	end
 end
 
--- PACKS (#111) is on the Store page (owner's call 2026-12-20), as tall as the page icons and left of them, since
--- BACK has the top left corner (#52). Packs are earned, never sold: the screen it opens says so.
-function MenuController.placePacks(m: MainMenu.Menu, packs: GuiObject)
-	local tabs, page = m.tabs, m.pages.Store
-	local title = page:FindFirstChild("Title") :: TextLabel
-	local function place()
-		local back = MenuModel.layout(m.compact == true).back
-		local right = tabs.Position.X.Offset - tabs.Size.X.Offset - 28 -- the count badge sticks out on the right
-		local left = back.position.X + back.size.X + 45 -- and the pack picture 35 on the left
-		local width = math.min(170, m.design.X + right - left)
-		packs.AnchorPoint = Vector2.new(1, 0)
-		packs.Position = UDim2.new(1, right, 0, tabs.Position.Y.Offset)
-		packs.Size = UDim2.fromOffset(width, tabs.Size.Y.Offset)
-		-- No room for the word on a phone or a square window: the lit Store icon names the page.
-		title.Visible = not m.compact and m.design.X + right - width - 45 >= title.Position.X.Offset + 180
-	end
-	tabs:GetPropertyChangedSignal("Size"):Connect(place)
-	title:GetPropertyChangedSignal("Size"):Connect(place) -- its width follows the window
-	page:GetPropertyChangedSignal("AbsoluteSize"):Connect(place)
-	place()
-end
-
 function MenuController.start()
 	if menu or Workspace:GetAttribute("PracticeRange") == true then
 		return -- #24: the Practice Range is its own place, and its exit pad leads back to the main place's menu
@@ -400,11 +389,12 @@ function MenuController.start()
 	local player = Players.LocalPlayer
 	MenuMotion.reduced = GuiService.ReducedMotionEnabled
 	local event = (Remotes :: any).OpenPracticeRange
-	local modes = MenuModel.withLocked(MenuModel.MODES, { PracticeRange = MenuController.rangeEntry(event) == nil })
+	local modes = MenuModel.openModes(MenuModel.MODES, { PracticeRange = MenuController.rangeEntry(event) == nil })
 	local m = MainMenu.new(player:WaitForChild("PlayerGui"), modes, {
 		play = function(modeId: string)
+			DeckBuilderController.keep() -- before SetReady and the range trip: the server takes them in this order
 			if modeId == "PracticeRange" then
-				if MenuController.rangeEntry(event) then -- a locked card can't be pressed; this keeps the menu open if it ever is
+				if MenuController.rangeEntry(event) then -- a shut mode has no card; this keeps the menu open if it ever does
 					MenuController.close()
 					openRange()
 				end
@@ -421,6 +411,7 @@ function MenuController.start()
 				hooks.skins()
 			end
 		end,
+		packs = PacksController.open,
 		settings = function()
 			if hooks.settings then
 				hooks.settings()
@@ -444,10 +435,13 @@ function MenuController.start()
 			end
 		end,
 		sound = function(cue: MainMenu.Cue)
+			if cue == "Hover" and covered() then
+				return -- MouseEnter also fires on a button that something covers
+			end
 			if hooks.sound then
 				hooks.sound(cue)
 			else
-				MenuSounds.play(cue)
+				MenuController.cue(cue)
 			end
 		end,
 	})
@@ -627,8 +621,7 @@ function MenuController.start()
 			then
 				skipIntro() -- does nothing while the pictures load, or once the opening is over
 			end
-			local covered = SettingsController.isOpen() or PacksController.isOpen()
-			if input.KeyCode == Enum.KeyCode.ButtonB and m.page ~= "Home" and not covered then
+			if input.KeyCode == Enum.KeyCode.ButtonB and m.page ~= "Home" and not covered() then
 				MainMenu.showHome(m)
 				selectForGamepad(m)
 			end
@@ -663,10 +656,9 @@ function MenuController.start()
 		MainMenu.setBrainCells(m, 1250)
 	end
 
-	local packs = PacksController.menuButton(m.pages.Store)
-	if packs then
-		MenuController.placePacks(m, packs)
-	end
+	PacksController.followCount(function(packs)
+		MainMenu.setPacks(m, packs)
+	end)
 
 	MainMenu.setPlayer(m, player.DisplayName, nil)
 	task.spawn(function()

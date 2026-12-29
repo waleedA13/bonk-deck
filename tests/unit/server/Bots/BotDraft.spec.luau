@@ -50,6 +50,10 @@ describe("BotDraft.themeOf", function()
 		expect(BotDraft.themeOf(card("GravityIsOptional"))).toBe("Mover")
 	end)
 
+	it("counts a bounce card (#206) as a Hitter card", function()
+		expect(BotDraft.themeOf(card("BouncyBullets"))).toBe("Hitter")
+	end)
+
 	it("gives a Curse no theme", function()
 		expect(BotDraft.themeOf(card("ButterFingers"))).toBeNil()
 	end)

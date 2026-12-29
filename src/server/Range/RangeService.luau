@@ -18,6 +18,9 @@
 --   SeenWarmup every visit writes the flag to the loaded profile (DataRuntime.markWarmupSeen; true after the first;
 --             durable at the next autosave or the session end) and logs one PracticeRangeVisit custom event, so the
 --             event counts visits.
+--   Counts    a trip here doesn't end the player's play of the game (Analytics): a new player's funnel goes on in the
+--             main place, practice shots left out (DataRuntime.setPractice), and MatchesPerSession is logged here only
+--             for a player who quits here.
 --   Way home  LeavePracticeRange (the exit pad): RangeRules.leave, then a teleport to the experience's start place.
 -- Rules spec: tests/unit/server/Range/RangeRules.spec.luau. The wiring is checked in Studio with the flag set.
 
@@ -214,6 +217,7 @@ local function watchRack(instance: Instance)
 	prompt.ActionText = "" -- wordless: the rack and the weapon bar show what happens
 	prompt.ObjectText = ""
 	prompt.HoldDuration = 0
+	prompt.GamepadKeyCode = Enum.KeyCode.DPadDown -- not the default X, which reloads (#351)
 	prompt.MaxActivationDistance = PROMPT_DISTANCE
 	prompt.RequiresLineOfSight = false
 	prompt.Triggered:Connect(function(player: Player)
@@ -254,6 +258,7 @@ function RangeService.start()
 	end
 	Players.CharacterAutoLoads = false
 	CombatService.setAllHeld(true) -- the range place only (see the note at the function)
+	DataRuntime.setPractice()
 	RangeTravel.start()
 
 	Remotes.LeavePracticeRange.OnServerEvent:Connect(function(player: Player, payload: unknown)
