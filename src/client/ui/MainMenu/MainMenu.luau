@@ -603,7 +603,7 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 		local tag = soonTag(deck.body)
 		tag.AnchorPoint = Vector2.new(0.5, 0.5)
 		tag.Position = UDim2.fromScale(0.8, 0.12) -- the tray's top right corner, like the count on PACKS
-		tag.Size = UDim2.fromScale(0.39, 0.215) -- it grows with the tray
+		tag.Size = UDim2.fromScale(0.39, 0.25) -- it grows with the tray; the word still fits at 568 x 240
 		table.insert(menu.deckSoon, popScale(tag))
 	end
 	onStage("Skins", LunchScene.tray(scene, stage, "Skins", "CHARACTERS"), function()
@@ -776,6 +776,7 @@ function MainMenu.new(parent: Instance, modes: { MenuModel.Mode }, callbacks: Ca
 			tag.AnchorPoint = Vector2.new(0.5, 1)
 			tag.Position = UDim2.fromScale(0.5, 1.06) -- on the bottom edge, as on a character that is SOON
 			tag.Rotation = -4
+			tag.Size = UDim2.fromOffset(62, 26) -- clear of the open page's bigger icon beside it
 			table.insert(menu.deckSoon, popScale(tag))
 		end
 	end

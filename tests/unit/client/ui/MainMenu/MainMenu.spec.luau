@@ -476,7 +476,7 @@ describe("MainMenu", function()
 		MainMenu.applyScale(shut, Vector2.new(568, 320))
 		for _, from in { "Home", "Modes", "Skins" } do
 			MainMenu.showPage(shut, from :: any)
-			MainMenu.showPage(shut, "Deck") -- the tray, the page icon and a gamepad on either all end here
+			MainMenu.showPage(shut, "Deck") -- what the tray and the page icon call, by tap, click or gamepad
 			expect(shut.page).toBe(from)
 			expect(shut.pages.Deck.Visible).toBe(false)
 			expect(shut.pages[from].Visible).toBe(true)
