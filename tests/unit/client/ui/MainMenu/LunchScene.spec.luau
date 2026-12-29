@@ -209,22 +209,33 @@ describe("LunchScene", function()
 		end
 	end)
 
-	it("hides the turning sunburst above the wall's pictures, on a screen that shows more wall", function()
+	it("hides the turning sunburst above and below the wall's pictures, on a screen that shows more", function()
 		-- top and bottom edge in stage units
 		local function edges(object: GuiObject): (number, number)
 			local middle, half = (object.Position.Y.Scale - 0.5) * 9, object.Size.Y.Scale * 9 / 2
 			return middle - half, middle + half
 		end
-		local cover = scene.stage:FindFirstChild("WallTop") :: Frame
-		local top, bottom = edges(cover)
 		local burst = scene.sunburst
-		local corner = (burst.Position.Y.Scale - 0.5) * 9 - burst.Size.Y.Scale * 9 / math.sqrt(2) -- however far it has turned
-		expect(top).toBeLessThan(corner)
-		expect(bottom).toBeGreaterThan((edges(scene.stage:FindFirstChild("Set1") :: ImageLabel)))
-		expect(cover.Size.X.Scale).toBeGreaterThan(burst.Size.X.Scale * math.sqrt(2))
-		expect(cover.BackgroundTransparency).toBe(0)
+		local middle = (burst.Position.Y.Scale - 0.5) * 9
+		local reach = burst.Size.Y.Scale * 9 / math.sqrt(2) -- its corners, however far it has turned
+		local above = scene.stage:FindFirstChild("WallTop") :: Frame
+		local below = scene.stage:FindFirstChild("CounterEnd") :: Frame
+		local aboveTop, aboveBottom = edges(above)
+		local belowTop, belowBottom = edges(below)
+		local wallTop = edges(scene.stage:FindFirstChild("Set1") :: ImageLabel)
+		local _, wallBottom = edges(scene.stage:FindFirstChild("Set6") :: ImageLabel)
+		expect(aboveTop).toBeLessThan(middle - reach)
+		expect(aboveBottom).toBeGreaterThan(wallTop)
+		expect(belowTop).toBeLessThan(wallBottom)
+		expect(belowBottom).toBeGreaterThan(middle + reach)
+		expect(above.BackgroundColor3).toEqual(scene.wall.BackgroundColor3)
+		expect(below.BackgroundColor3).toEqual(scene.counter.BackgroundColor3)
 		local order = scene.stage:GetChildren()
-		expect(table.find(order, cover) :: number).toBeGreaterThan(table.find(order, burst) :: number) -- drawn in front of it
+		for _, cover in { above, below } do
+			expect(cover.Size.X.Scale).toBeGreaterThan(burst.Size.X.Scale * math.sqrt(2))
+			expect(cover.BackgroundTransparency).toBe(0)
+			expect(table.find(order, cover) :: number).toBeGreaterThan(table.find(order, burst) :: number) -- drawn in front
+		end
 	end)
 
 	it("never moves a tray's tap area, only its picture", function()
