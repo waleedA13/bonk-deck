@@ -297,8 +297,8 @@ local function load(makeModel: (Art) -> BasePart)
 	end
 end
 
--- `makeModel`: only for the spec.
-function BananaPeelFx.start(makeModel: ((Art) -> BasePart)?)
+-- `makeModel` and `drawOnce`: only for the spec.
+function BananaPeelFx.start(makeModel: ((Art) -> BasePart)?, _drawOnce: (({ BasePart }) -> ())?)
 	if folder then
 		return
 	end

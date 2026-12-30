@@ -11,6 +11,7 @@ local BananaPeelLook = require(StarterPlayer.StarterPlayerScripts.Client.vfx.Ban
 local describe = JestGlobals.describe
 local it = JestGlobals.it
 local expect = JestGlobals.expect
+local beforeEach = JestGlobals.beforeEach
 local afterEach = JestGlobals.afterEach
 
 local FLOOR = Vector3.new(10, 5, -20)
@@ -21,8 +22,8 @@ local function keep<T>(thing: T & Instance): T
 	return thing
 end
 
--- What the server drops (server/Movement/BananaPeels): a flat block lying on the floor point.
-local function block(at: Vector3): Part
+-- What the server drops (server/Movement/BananaPeels): a flat block lying on the floor point, `owner` dropped it.
+local function block(at: Vector3, owner: number?): Part
 	local folder = Workspace:FindFirstChild("BananaPeels")
 	if folder == nil then
 		local new = keep(Instance.new("Folder"))
@@ -35,6 +36,7 @@ local function block(at: Vector3): Part
 	part.Anchored = true
 	part.Size = Vector3.new(1.6, 0.3, 1.6)
 	part.CFrame = CFrame.new(at + Vector3.yAxis * 0.15)
+	part:SetAttribute("Owner", owner)
 	part.Parent = folder
 	return part
 end
@@ -77,6 +79,13 @@ local function bot(at: Vector3, id: number): Model
 	model.Parent = bots
 	return model
 end
+
+beforeEach(function()
+	local folder = Workspace:FindFirstChild("BananaPeels")
+	if folder then
+		folder:ClearAllChildren() -- another spec's peels would be drawn too
+	end
+end)
 
 afterEach(function()
 	BananaPeelFx.stop()
@@ -125,6 +134,42 @@ describe("BananaPeelFx", function()
 		task.wait()
 		expect(server.LocalTransparencyModifier).toBe(1)
 		expect(#drawn("Peel")).toBe(1)
+	end)
+
+	it("keeps the block in sight until the peel has been drawn once, or the first trap comes late", function()
+		local drawnOnce = false
+		BananaPeelFx.start(mesh, function()
+			while not drawnOnce do
+				task.wait()
+			end
+		end)
+		local server = block(FLOOR)
+		task.wait(0.1)
+		expect(server.LocalTransparencyModifier).toBe(0)
+		drawnOnce = true
+		task.wait(0.1)
+		expect(server.LocalTransparencyModifier).toBe(1)
+		expect(#drawn("Peel")).toBe(1)
+	end)
+
+	it("drops a peel off whoever let it go, and one that lay there before just lies there", function()
+		bot(FLOOR + Vector3.new(5, 0, 0), -5)
+		bot(FLOOR + Vector3.new(40, 0, 0), -6)
+		BananaPeelFx.start(mesh)
+		local function height(owner: number): number
+			local server = block(FLOOR, owner)
+			task.wait()
+			BananaPeelFx.step(os.clock() - 1) -- as it was when it came
+			local peel = drawn("Peel")[1]
+			local up = peel.Position.Y - peel.Size.Y / 2 - FLOOR.Y
+			server:Destroy()
+			task.wait()
+			BananaPeelFx.step(os.clock() + 2) -- gone again
+			return up
+		end
+		expect(height(-5)).toBeGreaterThan(1)
+		expect(height(-6)).toBeCloseTo(0, 1) -- its owner is long gone from there
+		expect(height(-7)).toBeCloseTo(0, 1) -- and this one's isn't in the game any more
 	end)
 
 	it("lets a peel whose time is up shrink away, and uses its part again", function()
@@ -179,6 +224,56 @@ describe("BananaPeelFx", function()
 		expect(#drawn("Star")).toBe(0)
 	end)
 
+	-- Your view is inside the head of whoever you watch, so the stars would fly across it (Spectate hides that body)
+	it("leaves the stars out over a head you look out of, and over somebody knocked out", function()
+		BananaPeelFx.start(mesh)
+		local function starsOver(change: (Model) -> ()): number
+			local server = block(FLOOR)
+			local victim = bot(FLOOR, -3)
+			task.wait()
+			server:Destroy()
+			victim:SetAttribute("SpinEndsAt", Workspace:GetServerTimeNow() + 1)
+			task.wait()
+			BananaPeelFx.step(os.clock())
+			change(victim)
+			BananaPeelFx.step(os.clock())
+			local count = #drawn("Star")
+			victim:Destroy()
+			BananaPeelFx.step(os.clock() + 2)
+			return count
+		end
+		expect(starsOver(function() end)).toBe(BananaPeelLook.STARS)
+		expect(starsOver(function(victim)
+			(victim :: any).Head.LocalTransparencyModifier = 1
+		end)).toBe(0)
+		expect(starsOver(function(victim)
+			victim:SetAttribute("Ragdolled", true) -- the knockout has stars of its own
+		end)).toBe(0)
+	end)
+
+	it("shoots out the peel that was stepped on, not one beside it whose time was up just then", function()
+		BananaPeelFx.start(mesh)
+		local old, stepped = block(FLOOR), block(FLOOR + Vector3.new(6, 0, 0))
+		local victim = bot(FLOOR + Vector3.new(6, 0, 0), -3)
+		task.wait()
+		-- as the server does it in one step: the newest first
+		stepped:Destroy()
+		old:Destroy()
+		victim:SetAttribute("SpinEndsAt", Workspace:GetServerTimeNow() + 1)
+		task.wait()
+		local now = os.clock()
+		BananaPeelFx.step(now)
+		BananaPeelFx.step(now + 0.2)
+		local flying = 0
+		for _, peel in drawn("Peel") do
+			if peel.Position.Y > FLOOR.Y + 2 then
+				flying += 1
+				expect(peel.Position.X).toBeGreaterThan(FLOOR.X + 5)
+			end
+		end
+		expect(flying).toBe(1)
+	end)
+
 	it("only shrinks a peel that runs out beside somebody still spinning from another one", function()
 		BananaPeelFx.start(mesh)
 		local first, second = block(FLOOR), block(FLOOR + Vector3.new(3, 0, 0))
@@ -195,6 +290,18 @@ describe("BananaPeelFx", function()
 		BananaPeelFx.step(now)
 		BananaPeelFx.step(now + 0.4) -- one that is slipped on is still in the air then
 		expect(#drawn("Peel")).toBe(0)
+	end)
+
+	it("draws nothing when it is stopped while its model loads", function()
+		BananaPeelFx.start(function(art): BasePart
+			task.wait(0.1)
+			return mesh(art)
+		end)
+		local server = block(FLOOR)
+		BananaPeelFx.stop()
+		task.wait(0.4)
+		expect(server.LocalTransparencyModifier).toBe(0)
+		expect(Workspace:FindFirstChild("BananaPeelFx")).toBeNil()
 	end)
 
 	it("leaves nothing behind", function()
