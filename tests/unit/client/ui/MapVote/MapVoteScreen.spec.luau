@@ -254,8 +254,30 @@ describe("MapVoteScreen.setPack", function()
 		MapVoteScreen.setPack(screen, "Open", 1)
 		expect(card.NextSelectionRight).toBe(button)
 		expect(button.NextSelectionLeft).toBe(card)
+		expect(button.Selectable).toBe(true)
 		MapVoteScreen.setPack(screen, "Saved", 1)
 		expect(card.NextSelectionRight).toBeNil()
+		expect(button.Selectable).toBe(false)
+	end)
+
+	it("sways the pack while it can be opened, and holds it still with Reduce Motion", function()
+		for _, reduced in { false, true } do
+			local screen = on(Vector2.new(705, 280))
+			local swaying = false
+			screen.reducedMotion = reduced
+			screen.pack.sway = {
+				Play = function()
+					swaying = true
+				end,
+				Cancel = function()
+					swaying = false
+				end,
+			}
+			MapVoteScreen.setPack(screen, "Open", 1)
+			expect(swaying).toBe(not reduced)
+			MapVoteScreen.setPack(screen, "Saved", 1)
+			expect(swaying).toBe(false)
+		end
 	end)
 end)
 

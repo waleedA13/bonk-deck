@@ -208,7 +208,7 @@ describe("MapVoteController", function()
 			end
 		end
 		table.sort(drawn)
-		local wanted = { MapVoteArt.CardFrame }
+		local wanted = { MapVoteArt.CardFrame, MapVoteArt.PackSheet }
 		for _, id in MapVoteArt.Maps do
 			table.insert(wanted, id)
 		end

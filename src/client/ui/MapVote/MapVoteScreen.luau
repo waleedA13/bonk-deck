@@ -358,7 +358,11 @@ end
 function MapVoteScreen.pictures(screen: Screen): { string }
 	local pictures: { string } = {}
 	for _, object in screen.gui:GetDescendants() do
-		if object:IsA("ImageLabel") and object.Image ~= "" and not table.find(pictures, object.Image) then
+		if
+			(object:IsA("ImageLabel") or object:IsA("ImageButton"))
+			and object.Image ~= ""
+			and not table.find(pictures, object.Image)
+		then
 			table.insert(pictures, object.Image)
 		end
 	end
@@ -444,8 +448,9 @@ function MapVoteScreen.setPack(screen: Screen, state: MapVoteModel.Pack?, count:
 	local card = screen.cards[2].button
 	button.NextSelectionLeft = card
 	card.NextSelectionRight = (if open then button else nil) :: any -- nil is fine, its type says otherwise
+	button.Selectable = open
 	if not open and GuiService.SelectedObject == button then
-		GuiService.SelectedObject = card
+		GuiService.SelectedObject = nil -- not a card: the A meant for the pack would vote for it
 	end
 	if open and not screen.reducedMotion then
 		pack.sway:Play()
