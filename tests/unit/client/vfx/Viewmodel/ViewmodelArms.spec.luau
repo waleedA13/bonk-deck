@@ -5,8 +5,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
+local SkinPickerModel = require(StarterPlayer.StarterPlayerScripts.Client.ui.SkinPicker.SkinPickerModel)
 local Viewmodel = require(StarterPlayer.StarterPlayerScripts.Client.vfx.Viewmodel.Viewmodel)
 local ViewmodelArms = require(StarterPlayer.StarterPlayerScripts.Client.vfx.Viewmodel.ViewmodelArms)
+local ViewmodelMath = require(StarterPlayer.StarterPlayerScripts.Client.vfx.Viewmodel.ViewmodelMath)
 
 local describe = JestGlobals.describe
 local it = JestGlobals.it
@@ -60,6 +62,39 @@ local function child(parent: Instance, name: string): Instance
 	local found = parent:FindFirstChild(name)
 	assert(found, name)
 	return found
+end
+
+-- Arms as our skins have them (Rook's numbers): no grips, and the arm lies slanted in its parts.
+local function skin(): Model
+	local model = Instance.new("Model")
+	for side, x in { Left = 1, Right = -1 } do
+		local hand = limb(model, side .. "Hand", Vector3.new(0.599, 0.594, 0.544))
+		attach(hand, side .. "WristRigAttachment", Vector3.new(0.012 * x, 0.252, 0.083))
+		local lower = limb(model, side .. "LowerArm", Vector3.new(0.609, 0.712, 0.538))
+		attach(lower, side .. "WristRigAttachment", Vector3.new(-0.074 * x, -0.26, -0.034))
+		attach(lower, side .. "ElbowRigAttachment", Vector3.new(0.028 * x, 0.066, 0.05))
+		local upper = limb(model, side .. "UpperArm", Vector3.new(0.663, 0.87, 0.508))
+		attach(upper, side .. "ElbowRigAttachment", Vector3.new(-0.112 * x, -0.262, -0.037))
+		attach(upper, side .. "ShoulderRigAttachment", Vector3.new(0.203 * x, 0.242, 0.007))
+	end
+	return model
+end
+
+-- Points round the end of an arm: of its sleeve (a cylinder along X), or of the upper arm without one.
+local function openEnd(arms: Model, side: string): { Vector3 }
+	local upper = child(arms, side .. "UpperArm") :: BasePart
+	local sleeve = arms:FindFirstChild(side .. "Sleeve") :: BasePart?
+	local points = {}
+	for step = 0, 15 do
+		local a = step / 16 * 2 * math.pi
+		local round = Vector3.new(0, math.cos(a), math.sin(a))
+		if sleeve then
+			table.insert(points, sleeve.CFrame * (sleeve.Size / 2 * (Vector3.xAxis + round)))
+		else
+			table.insert(points, upper.CFrame * (upper.Size / 2 * Vector3.new(round.Y, 1, round.Z)))
+		end
+	end
+	return points
 end
 
 local POSE: ViewmodelArms.Pose = ViewmodelArms.POSES.ChickenBlaster
@@ -209,41 +244,87 @@ describe("ViewmodelArms.build", function()
 		end
 	end)
 
-	it("keeps the open shoulder ends off the screen at every field of view (#443)", function()
-		-- The stock R15 grip, as our skins have it.
-		local rig = character()
-		for _, side in { "Right", "Left" } do
-			child(child(rig, side .. "Hand"), side .. "GripAttachment"):Destroy()
-		end
+	it("runs the arms off the screen at every field of view, at rest and while swapping (#443)", function()
+		local rig = skin()
 		local scale = Viewmodel.MODEL_SCALE * Viewmodel.VIEW_SCALE
 		local shown = {}
 		for id, pose in ViewmodelArms.POSES do
 			local arms = ViewmodelArms.build(rig, pose, Viewmodel.ARMS_SIZE)
 			assert(arms, "built")
-			local view = CFrame.new(Viewmodel.REST[id] * Viewmodel.VIEW_SCALE) * Viewmodel.REST_ROTATION
-			for _, side in { "Right", "Left" } do
-				local upper = child(arms, side .. "UpperArm") :: BasePart
-				local half = upper.Size / 2
-				for _, fov in { 60, 70, 90, 110 } do
-					local tan = math.tan(math.rad(fov) / 2)
-					local top = -math.huge -- the end's highest point on the screen: -1 is the bottom edge
-					for step = 0, 15 do
-						local a = step / 16 * 2 * math.pi
-						local rim = upper.CFrame * Vector3.new(math.cos(a) * half.X, half.Y, math.sin(a) * half.Z)
+			local tune = ViewmodelMath.tuning(id)
+			for step = 0, 50 do
+				local t = step / 100 -- 0: at rest; from there through the whole swap
+				local swap = ViewmodelMath.newPose()
+				ViewmodelMath.sample(if t < ViewmodelMath.SWAP_CHANGE then tune.swapOut else tune.swapIn, t, swap)
+				local view = CFrame.new(
+					(Viewmodel.REST[id] + Vector3.new(swap.x, swap.y, swap.z)) * Viewmodel.VIEW_SCALE
+				) * CFrame.Angles(math.rad(swap.pitch), math.rad(swap.yaw), math.rad(swap.roll)) * Viewmodel.REST_ROTATION
+				for _, side in { "Right", "Left" } do
+					for _, rim in openEnd(arms, side) do
 						local at = view * (rim * scale)
-						local depth = -at.Z
-						if depth > 0.1 and math.abs(at.X) < depth * tan * 2.17 then -- the Galaxy A06's shape
-							top = math.max(top, at.Y / (depth * tan))
+						for _, fov in { 60, 70, 90, 110 } do
+							local edge = -at.Z * math.tan(math.rad(fov) / 2)
+							-- In the picture: ahead of the camera, above its bottom edge, and as wide as the Galaxy A06's
+							if at.Z < -0.05 and at.Y > -edge and math.abs(at.X) < edge * 2.17 then
+								shown[`{id} {side} at {fov}{if t > 0 then ", swapping" else ""}`] = true
+							end
 						end
-					end
-					if top > -1 then
-						table.insert(shown, `{id} {side} at {fov}`)
 					end
 				end
 			end
 		end
-		table.sort(shown)
 		expect(shown).toEqual({})
+	end)
+
+	it("starts each sleeve in the elbow, along the arm and inside the skin's own sleeve (#443)", function()
+		local arms = ViewmodelArms.build(skin(), POSE, Viewmodel.ARMS_SIZE)
+		assert(arms, "built")
+		for _, side in { "Right", "Left" } do
+			local upper = child(arms, side .. "UpperArm") :: BasePart
+			local sleeve = child(arms, side .. "Sleeve") :: BasePart
+			local elbow = (child(upper, side .. "ElbowRigAttachment") :: Attachment).WorldPosition
+			local shoulder = (child(upper, side .. "ShoulderRigAttachment") :: Attachment).WorldPosition
+			expect((sleeve.CFrame * Vector3.new(-sleeve.Size.X / 2, 0, 0) - elbow).Magnitude).toBeLessThan(1e-3)
+			expect(sleeve.CFrame.RightVector:Dot((shoulder - elbow).Unit)).toBeGreaterThan(1 - 1e-4)
+			expect(sleeve.Size.Y).toBeLessThan(upper.Size.Z)
+			expect(sleeve.Anchored).toBe(true)
+			expect(sleeve.CanCollide or sleeve.CanTouch or sleeve.CanQuery or sleeve.CastShadow).toBe(false)
+		end
+	end)
+
+	it("gives the sleeve the skin's sleeve colour, or the arm's own where there is no texture (#443)", function()
+		local function colour(rig: Model): Color3
+			local arms = ViewmodelArms.build(rig, POSE, 1)
+			assert(arms, "built")
+			return (child(arms, "LeftSleeve") :: BasePart).Color
+		end
+		local rig = skin()
+		expect(colour(rig)).toEqual(Color3.fromRGB(200, 120, 60))
+		for _, side in { "Right", "Left" } do
+			Instance.new("SurfaceAppearance").Parent = child(rig, side .. "UpperArm") -- a skin: its Color says nothing
+		end
+		rig.Name = "CapyBaraBa"
+		expect(colour(rig)).toEqual(ViewmodelArms.SLEEVES.CapyBaraBa)
+		rig.Name = "A skin of next season"
+		expect(colour(rig)).toEqual(ViewmodelArms.SLEEVES.Rook)
+	end)
+
+	it("knows the sleeve colour of every skin (#443)", function()
+		for _, listed in SkinPickerModel.SKINS do
+			expect(ViewmodelArms.SLEEVES[listed.id]).never.toBeNil()
+		end
+	end)
+
+	it("keeps the sleeve on the arm wherever the off hand goes (#443)", function()
+		local arms = ViewmodelArms.build(skin(), POSE, Viewmodel.ARMS_SIZE)
+		assert(arms, "built")
+		arms:ScaleTo(arms:GetScale() * 0.17) -- as Viewmodel.dress does
+		local upper, sleeve = child(arms, "LeftUpperArm") :: BasePart, child(arms, "LeftSleeve") :: BasePart
+		local before = upper.CFrame:ToObjectSpace(sleeve.CFrame)
+		upper.CFrame = CFrame.new(3, -2, -4) * CFrame.Angles(0.3, 1.1, -0.4)
+		local after = upper.CFrame:ToObjectSpace(ViewmodelArms.sleeveAt(upper, sleeve, "Left"))
+		expect((after.Position - before.Position).Magnitude).toBeLessThan(1e-4)
+		expect(after.RightVector:Dot(before.RightVector)).toBeGreaterThan(1 - 1e-5)
 	end)
 
 	it("has a pose for every weapon", function()
