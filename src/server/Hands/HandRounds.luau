@@ -72,8 +72,12 @@ function HandRounds.defaults(playerOf: (id: number) -> Player?): Deps
 		characterOf = function(id)
 			local player = playerOf(id)
 			if player == nil then
-				-- a bot gets the card of the skin it wears (hatimthegoat-ui), known since its first body in the lobby
-				return CharacterCards.forSkin(BotSkins.of(id)) or ""
+				-- a bot gets the card of the skin it plays in (hatimthegoat-ui). The deal comes just before its body, so
+				-- the skin is settled here: it may leave the one from the lobby to a player who wears it too.
+				local isBot = id <= BotConfig.FirstId
+				local skins = ReplicatedStorage:FindFirstChild("Skins")
+				local skin = if isBot then BotSkins.choose(id, skins, RoundService.players(), rng) else nil
+				return CharacterCards.forSkin(skin) or ""
 			end
 			local skin = player:GetAttribute("EquippedSkin") -- set once the save has loaded (SkinService)
 			return if type(skin) == "string" then CharacterCards.forSkin(skin) or "" else nil

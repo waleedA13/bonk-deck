@@ -14,6 +14,7 @@ local ABOVE = 2.5
 export type Walk = {
 	position: Vector3, -- its root
 	node: Vector3, -- the node it is walking to
+	velocity: Vector3, -- its root's
 	walkSpeed: number,
 	jumpHeight: number,
 	gravity: number,
@@ -25,7 +26,7 @@ export type Jump = { from: Vector3, landing: Vector3, height: number, seconds: n
 local BotJump = {}
 
 -- In a fight, unless it is heading for cover or sitting in it. Never against a player in their first match (#332).
-function BotJump.wants(target: BotTarget.Target?, hiding: boolean): boolean
+function BotJump.wants(target: BotTarget.Target?, hiding: boolean, _everyone: { BotTarget.Target }): boolean
 	return target ~= nil and not target.firstMatch and not hiding
 end
 

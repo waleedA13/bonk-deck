@@ -21,6 +21,7 @@ local function walk(distance: number, changes: { [string]: any }?): BotJump.Walk
 	local w: any = {
 		position = Vector3.new(0, 3, 0),
 		node = Vector3.new(distance, 2.5, 0), -- nodes sit lower than a bot's root
+		velocity = Vector3.new(16, 0, 0),
 		walkSpeed = 16,
 		jumpHeight = 7.2,
 		gravity = 196.2,
@@ -36,13 +37,16 @@ describe("BotJump.wants", function()
 	local someone = { id = 42, position = Vector3.zero }
 
 	it("jumps in a fight only, and not on the way to cover or while in it", function()
-		expect(BotJump.wants(someone, false)).toBe(true)
-		expect(BotJump.wants(someone, true)).toBe(false)
-		expect(BotJump.wants(nil, false)).toBe(false)
+		expect(BotJump.wants(someone, false, { someone })).toBe(true)
+		expect(BotJump.wants(someone, true, { someone })).toBe(false)
+		expect(BotJump.wants(nil, false, { someone })).toBe(false)
 	end)
 
-	it("stays on the ground against a player in their first match (#332)", function()
-		expect(BotJump.wants({ id = 42, position = Vector3.zero, firstMatch = true }, false)).toBe(false)
+	it("stays on the ground while a player in their first match stands, whoever it fights itself (#332)", function()
+		local new = { id = 43, position = Vector3.zero, firstMatch = true }
+		expect(BotJump.wants(new, false, { someone, new })).toBe(false)
+		expect(BotJump.wants(someone, false, { someone, new })).toBe(false)
+		expect(BotJump.wants(someone, false, { someone })).toBe(true) -- the new player is out
 	end)
 end)
 
@@ -75,6 +79,13 @@ describe("BotJump.plan", function()
 		expect(BotJump.plan(within)).never.toBeNil()
 		local back = walk(20, { centre = Vector3.new(45, 0, 0), radius = 48 })
 		expect(BotJump.plan(back)).never.toBeNil()
+	end)
+
+	it("waits until the bot walks straight at the node: from a turn it would come down beside the line", function()
+		for _, velocity in { Vector3.zero, Vector3.new(-16, 0, 0), Vector3.new(0, 0, 16), Vector3.new(11.3, 0, 11.3) } do
+			expect(BotJump.plan(walk(20, { velocity = velocity }))).toBeNil()
+		end
+		expect(BotJump.plan(walk(20, { velocity = Vector3.new(15.5, 0, 4) }))).never.toBeNil() -- some 14 degrees off
 	end)
 
 	it("doesn't jump while something holds the bot in place", function()

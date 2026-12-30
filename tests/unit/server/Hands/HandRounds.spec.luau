@@ -755,11 +755,23 @@ describe("HandRounds.defaults", function()
 		expect(defaults(wearing(nil)).characterOf(ME)).toBeNil()
 	end)
 
-	it("gives a bot the character card of the skin it wears (#430), and none in the plain body", function()
-		expect(defaults(nil).characterOf(BOT)).toBe("")
-		BotSkins.give(BOT, "CapyBaraBa")
-		expect(defaults(nil).characterOf(BOT)).toBe("HotSpring")
-		BotSkins.forget(BOT)
+	it("gives a bot the character card of the skin its next body gets (#430), and none without skins", function()
+		local bot = BotConfig.FirstId
+		expect(defaults(nil).characterOf(bot)).toBe("")
+		local skins, skin = Instance.new("Folder"), Instance.new("Model")
+		skins.Name, skin.Name = "Skins", "CapyBaraBa"
+		skin:SetAttribute("HeadOffset", 1.6) -- a usable skin (SkinService)
+		skin.Parent = skins
+		skins.Parent = ReplicatedStorage
+		local card, worn = defaults(nil).characterOf(bot), BotSkins.of(bot)
+		local gone = defaults(nil).characterOf(ME) -- a player who left the server: no bot, so no skin to settle
+		local kept = BotSkins.of(ME)
+		skins:Destroy()
+		BotSkins.forget(bot)
+		expect(card).toBe("HotSpring")
+		expect(worn).toBe("CapyBaraBa")
+		expect(gone).toBe("")
+		expect(kept).toBeNil()
 	end)
 
 	it("sees a card weapon already in slot 2, so a bot keeps its own weapon card", function()

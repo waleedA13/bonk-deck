@@ -13,6 +13,9 @@ local BotBody = require(ServerScriptService.Server.Bots.BotBody)
 local describe = JestGlobals.describe
 local it = JestGlobals.it
 local expect = JestGlobals.expect
+local afterAll = JestGlobals.afterAll
+
+afterAll(BotBody.reset)
 
 local function near(actual: number?, expected: number)
 	assert(actual, "expected a speed")
@@ -86,9 +89,20 @@ describe("BotBody.new", function()
 			expect(wanted:FindFirstChildWhichIsA("Animator", true)).never.toBeNil()
 			expect((wanted.PrimaryPart :: BasePart):FindFirstChild("BotFacing")).never.toBeNil()
 			wanted:Destroy()
-			BotBody.reset()
 		end
 	)
+
+	it("needs no default avatar for a skin: its body is there at once, also when that avatar can't load", function()
+		BotBody.reset()
+		local wanted = skin()
+		local model: Model? = nil
+		task.spawn(function()
+			model = BotBody.new(-12352, "Quick Bot", 1, CFrame.new(0, 500, 0), wanted)
+		end)
+		local atOnce = model == wanted
+		wanted:Destroy()
+		expect(atOnce).toBe(true)
+	end)
 
 	it("gives a bot without a skin the plain body in its slot's colour", function()
 		local one = BotBody.new(-12348, "Plain Bot", 1, CFrame.new(0, 500, 0)) :: Model
@@ -99,7 +113,6 @@ describe("BotBody.new", function()
 		expect(colour(one) == colour(two)).toBe(false)
 		one:Destroy()
 		two:Destroy()
-		BotBody.reset()
 	end)
 end)
 
@@ -127,7 +140,6 @@ describe("BotBody.attributeChanged", function()
 			model:GetAttribute("ReloadEndsAt"),
 		} :: { any }).toEqual({ "NoodleSniper", 1.4, endsAt } :: { any })
 		model:Destroy()
-		BotBody.reset()
 	end)
 
 	it("plays the gun's fire clip on a shot, then its reload clip", function()
@@ -137,11 +149,10 @@ describe("BotBody.attributeChanged", function()
 		expect(plays(model, AnimationRules.fireSlot("ChickenBlaster"))).toBe(false)
 		BotBody.attributeChanged(-12351, "Ammo", 4)
 		expect(plays(model, AnimationRules.fireSlot("ChickenBlaster"))).toBe(true)
-		BotBody.attributeChanged(-12351, "ReloadEndsAt", workspace:GetServerTimeNow() + 1.4)
+		BotBody.attributeChanged(-12351, "ReloadEndsAt", workspace:GetServerTimeNow() + 5)
 		task.wait(0.6) -- the reload clip waits for the fire clip
 		expect(plays(model, AnimationRules.reloadSlot("ChickenBlaster"))).toBe(true)
 		model:Destroy()
-		BotBody.reset()
 	end)
 
 	it("puts the card signals for effects on the bot's model (#138, #205), and nothing else it is passed", function()
@@ -159,7 +170,6 @@ describe("BotBody.attributeChanged", function()
 		BotBody.attributeChanged(-12346, "FallSpeedCut", 0.75)
 		expect(model:GetAttribute("FallSpeedCut")).toBeNil()
 		model:Destroy()
-		BotBody.reset()
 	end)
 end)
 

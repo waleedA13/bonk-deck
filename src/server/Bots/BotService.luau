@@ -258,23 +258,11 @@ local function resetMind(bot: Bot)
 	bot.here = nil
 end
 
--- What the players in the match wear, for BotSkins.
-local function playerSkins(): { string }
-	local skins = {}
-	for _, player in RoundService.players() do
-		local skin = player:GetAttribute("EquippedSkin") -- SkinService sets it once the save has loaded
-		if typeof(skin) == "string" then
-			table.insert(skins, skin)
-		end
-	end
-	return skins
-end
-
 -- The respawn RoundService calls for this bot: a fresh body at `at`, tracked by combat. May yield (the first rig).
 local function respawnFor(bot: Bot): RoundService.Respawn
 	return function(at: CFrame): Model?
 		-- first, before anything yields: two bots spawning at once never pick the same skin
-		local skin = BotSkins.body(bot.id, ReplicatedStorage:FindFirstChild("Skins"), playerSkins(), rng)
+		local skin = BotSkins.body(bot.id, ReplicatedStorage:FindFirstChild("Skins"), RoundService.players(), rng)
 		local model = BotBody.new(bot.id, bot.name, bot.slot, at, skin)
 		if not model then
 			return nil
@@ -785,10 +773,11 @@ local function move(bot: Bot, humanoid: Humanoid, root: BasePart, target: Target
 	if t < bot.jumpAt then
 		return
 	end
-	if BotJump.wants(target, t < bot.coverUntil) then
+	if BotJump.wants(target, t < bot.coverUntil, targets) then
 		local jump = BotJump.plan({
 			position = position,
 			node = node.position,
+			velocity = root.AssemblyLinearVelocity,
 			walkSpeed = humanoid.WalkSpeed,
 			jumpHeight = humanoid.JumpHeight,
 			gravity = workspace.Gravity,

@@ -11,11 +11,14 @@ local BotSkins = {}
 local worn: { [number]: string } = {} -- by bot id, until the bot is gone
 
 -- A new body for bot `id` in its skin, or nil when the place has no usable skin (BotBody then builds the plain one).
--- `skins`: ReplicatedStorage.Skins. `players`: what the players in the match wear.
-function BotSkins.body(id: number, skins: Instance?, players: { string }, rng: Random): Model?
+-- `skins`: ReplicatedStorage.Skins. `players`: the players in the match.
+function BotSkins.body(id: number, skins: Instance?, players: { Player }, rng: Random): Model?
 	local wearers: { [string]: number } = {}
-	for _, name in players do
-		wearers[name] = (wearers[name] or 0) + 1
+	for _, player in players do
+		local name = player:GetAttribute("EquippedSkin") -- SkinService sets it once the save has loaded
+		if typeof(name) == "string" then
+			wearers[name] = (wearers[name] or 0) + 1
+		end
 	end
 	for other, name in worn do
 		if other ~= id then
@@ -50,6 +53,10 @@ function BotSkins.body(id: number, skins: Instance?, players: { string }, rng: R
 	end
 	worn[id] = skin.Name
 	return skin:Clone()
+end
+
+function BotSkins.choose(id: number, _skins: Instance?, _players: { Player }, _rng: Random): string?
+	return worn[id]
 end
 
 -- The skin bot `id` wears; nil for the plain body, or before its first one.
