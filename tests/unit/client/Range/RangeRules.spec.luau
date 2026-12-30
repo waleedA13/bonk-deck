@@ -69,7 +69,7 @@ describe("RangeRules.TARGETS", function()
 		expect(RangeRules.hitPoint(origin, forward, 20, "Mini")).toEqual(Vector3.new(0, 0, -20))
 	end)
 
-	it("lets auto-fire shoot anywhere on a board's bull, 3 studs across, and never where a shot would miss", function()
+	it("lets auto-fire shoot anywhere on a board's bull, and at nothing wider than a shot can hit", function()
 		expect(RangeRules.TARGETS.Board.width >= 3).toBe(true)
 		local thinnest = math.huge
 		for _, weapon in WeaponConfig.Weapons do
