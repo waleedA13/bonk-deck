@@ -3,12 +3,14 @@
 -- (server/Movement/BananaPeels); each client hides that block and draws the banana of the card's picture in its place,
 -- as wide as the area that trips you, with its face to this player's camera.
 --   * The block goes: a body near it that has just begun to spin (`SpinEndsAt`) stepped on it, so the peel shoots out
---     from under them and stars circle their head. Not over your own: your view turns already. Otherwise its time was up.
+--     from under them and stars circle their head. Not over one you look out of: that view turns already. Otherwise its
+--     time was up.
 --   * No model yet, or it can't load: the block stays in sight. A trap is never invisible.
 --   * Parts are used again, touch nothing, and nothing runs while every peel lies still.
 -- Spec: tests/unit/client/vfx/BananaPeelFx.spec.luau. The model and its picture: tools/art/cards/banana_peel.py
 
 local AssetService = game:GetService("AssetService")
+local ContentProvider = game:GetService("ContentProvider")
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -108,6 +110,16 @@ local function flat(direction: Vector3): Vector3
 	return if level.Magnitude > 0.01 then level.Unit else -Vector3.zAxis
 end
 
+-- Whether another peel that just went lies nearer to `at` than `away`.
+local function nearerPeel(at: Vector3, away: number): boolean
+	for _, other in leaving do
+		if other.slipped == nil and (at - other.stand.Position).Magnitude < away then
+			return true
+		end
+	end
+	return false
+end
+
 -- Whoever just began to spin nearest to `point`, and until when.
 local function slipper(point: Vector3): (Model?, BasePart?, number)
 	local bodies: { Model } = {}
@@ -126,7 +138,7 @@ local function slipper(point: Vector3): (Model?, BasePart?, number)
 		local root = body:FindFirstChild("HumanoidRootPart")
 		if SpinRules.isSpinning(endsAt, now) and spun[body] ~= endsAt and root and root:IsA("BasePart") then
 			local away = (root.Position - point).Magnitude
-			if away < nearest then
+			if away < nearest and not nearerPeel(root.Position, away) then
 				found, foundRoot, ends, nearest = body, root, endsAt :: number, away
 			end
 		end
@@ -169,8 +181,10 @@ local function stepDizzy(one: Dizzy, now: number, calm: boolean): boolean
 	if
 		left <= 0
 		or one.body:GetAttribute("SpinEndsAt") ~= one.endsAt
+		or one.body:GetAttribute("Ragdolled") == true -- a knockout has stars of its own
 		or not one.body:IsDescendantOf(Workspace)
 		or not (head and head:IsA("BasePart"))
+		or head.LocalTransparencyModifier >= 1 -- Spectate hides whoever you look out of
 	then
 		return false
 	end
@@ -230,6 +244,17 @@ local function run()
 	end
 end
 
+-- Whether whoever dropped `block` is still beside it. If not, it lay there before: it came into view, or the model did.
+local function justDropped(block: BasePart): boolean
+	local owner = block:GetAttribute("Owner")
+	local body = if type(owner) == "number" then Fighters.find(owner) else nil
+	local root = body and body:FindFirstChild("HumanoidRootPart")
+	if not (root and root:IsA("BasePart")) then
+		return false
+	end
+	return ((root.Position - block.Position) * Vector3.new(1, 0, 1)).Magnitude < REACH -- a jump may be high above it
+end
+
 -- Draws a peel in place of the server's block.
 local function adopt(block: Instance)
 	if not block:IsA("BasePart") or lying[block] then
@@ -243,10 +268,14 @@ local function adopt(block: Instance)
 	local foot = block.Position - Vector3.yAxis * block.Size.Y / 2
 	local camera = Workspace.CurrentCamera
 	local toCamera = flat(if camera then camera.CFrame.Position - foot else -Vector3.zAxis)
-	local peel: Peel = { part = part, stand = CFrame.lookAlong(foot, toCamera), from = os.clock() }
+	local falls = justDropped(block)
+	local from = if falls then os.clock() else -math.huge
+	local peel: Peel = { part = part, stand = CFrame.lookAlong(foot, toCamera), from = from }
 	lying[block] = peel
-	placePeel(peel, BananaPeelLook.land(0, GuiService.ReducedMotionEnabled))
-	run()
+	placePeel(peel, BananaPeelLook.land(if falls then 0 else BananaPeelLook.LAND, GuiService.ReducedMotionEnabled))
+	if falls then
+		run()
+	end
 end
 
 local function leave(block: Instance)
@@ -269,7 +298,17 @@ local function watch(blocks: Instance)
 	end
 end
 
-local function load(makeModel: (Art) -> BasePart)
+-- A mesh drawn for the first time comes late (VfxWarm): draws them low in view, too small to see, until that is over.
+local function drawFirst(parts: { BasePart })
+	local playerGui = Players.LocalPlayer and Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
+	if playerGui then
+		stopWarm = VfxWarm.start(playerGui, {}, {}, parts :: { any })
+		ContentProvider:PreloadAsync(parts :: { any })
+		task.wait(VfxWarm.SECONDS)
+	end
+end
+
+local function load(makeModel: (Art) -> BasePart, drawOnce: ({ BasePart }) -> ())
 	local mine = connections
 	for _ = 1, TRIES do
 		local ok, peel, star = pcall(function()
@@ -278,12 +317,11 @@ local function load(makeModel: (Art) -> BasePart)
 		if connections ~= mine then
 			return -- stopped meanwhile
 		elseif ok then
-			models = { Peel = peel, Star = star }
-			local playerGui = Players.LocalPlayer and Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
-			if playerGui then
-				-- A mesh drawn for the first time comes late
-				stopWarm = VfxWarm.start(playerGui, {}, {}, { peel, star } :: { Instance })
+			drawOnce({ peel, star })
+			if connections ~= mine then
+				return
 			end
+			models = { Peel = peel, Star = star }
 			local blocks = Workspace:FindFirstChild(BLOCKS)
 			for _, block in (if blocks then blocks:GetChildren() else {}) :: { Instance } do
 				adopt(block)
@@ -295,10 +333,11 @@ local function load(makeModel: (Art) -> BasePart)
 			return
 		end
 	end
+	warn("[BananaPeelFx] no peel model, the server's yellow blocks stay in sight")
 end
 
 -- `makeModel` and `drawOnce`: only for the spec.
-function BananaPeelFx.start(makeModel: ((Art) -> BasePart)?, _drawOnce: (({ BasePart }) -> ())?)
+function BananaPeelFx.start(makeModel: ((Art) -> BasePart)?, drawOnce: (({ BasePart }) -> ())?)
 	if folder then
 		return
 	end
@@ -311,7 +350,7 @@ function BananaPeelFx.start(makeModel: ((Art) -> BasePart)?, _drawOnce: (({ Base
 	if blocks then
 		watch(blocks)
 	end
-	task.spawn(load, makeModel or make)
+	task.spawn(load, makeModel or make, drawOnce or drawFirst)
 end
 
 function BananaPeelFx.stop()
