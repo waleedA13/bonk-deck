@@ -579,8 +579,8 @@ function CardPieceFx.hasWorn(cardId: string): boolean
 end
 
 -- A card lands on player or bot `id` in `delay` seconds and stays on them, through every respawn, until `clearWorn`.
--- Only the last one's look shows, so a card without one belongs here too.
-function CardPieceFx.wear(id: number, cardId: string, own: boolean, delay: number)
+-- Only the last one's look shows, so a card without one belongs here too. `over`: it shows over those that land later.
+function CardPieceFx.wear(id: number, cardId: string, own: boolean, delay: number, over: boolean?)
 	local curse = CardWearLook.CURSES[cardId]
 	if curse == nil or model(curse) then
 		local held = worn[id] or {}
@@ -594,7 +594,7 @@ function CardPieceFx.wear(id: number, cardId: string, own: boolean, delay: numbe
 				look.again = lands -- another copy: the look stays on, and lands again then
 			end
 		else
-			held[cardId] = { from = os.clock() + delay, again = nil, did = -math.huge, run = 0, own = own }
+			held[cardId] = { from = os.clock() + delay, again = nil, did = -math.huge, run = 0, own = own, over = over }
 		end
 		run()
 	end

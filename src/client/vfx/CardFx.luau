@@ -716,8 +716,8 @@ function CardFx.play(cardId: string, playerId: number, target: number?)
 	end
 end
 
--- Gives `playerId` the card's lasting look with no play: they were knocked out before its turn came.
-function CardFx.keep(cardId: string, playerId: number)
+-- Gives `playerId` the card's lasting look with no play, in `delay` seconds: they were knocked out before its turn came.
+function CardFx.keep(cardId: string, playerId: number, delay: number?)
 	if isCurse(cardId) then
 		return
 	end
@@ -725,7 +725,7 @@ function CardFx.keep(cardId: string, playerId: number)
 	if own and CardGunFx.ready(cardId) and not ViewmodelCard.ON_BODY[cardId] then
 		CardGunFx.play(cardId, playerId, true, -CardGunLook.DONE, CardPieceFx.gun)
 	end
-	CardPieceFx.wear(playerId, cardId, own, 0)
+	CardPieceFx.wear(playerId, cardId, own, delay or 0)
 end
 
 -- Loads the cards' models and pictures ahead of the first play: a moment is over in 0.7 s.

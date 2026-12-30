@@ -241,6 +241,13 @@ describe("CardFxModel.turn", function()
 		expect(played).toBeLessThan(5)
 	end)
 
+	it("lands what isn't played after the cards in line, and before one that is played next", function()
+		expect(CardFxModel.behind(nil, 100)).toBe(0)
+		expect(CardFxModel.behind(99, 100)).toBe(0)
+		expect(CardFxModel.behind(102, 100)).toBeGreaterThan(2)
+		expect(CardFxModel.behind(102, 100)).toBeLessThan(2 + ViewmodelCard.TIMES.activate)
+	end)
+
 	it("leaves time for the slowest card to hit before the next one comes up", function()
 		local slowest = 0
 		for _, card in Cards.all() do

@@ -535,6 +535,7 @@ export type Worn = {
 	did: number,
 	run: number,
 	own: boolean,
+	over: boolean?, -- shows over looks that land later
 	left: number?,
 	by: number?,
 	full: number?,
@@ -555,13 +556,15 @@ function CardWearLook.shield(look: Worn, shield: number, now: number): boolean
 end
 
 -- The one card whose look shows on a player: the last that landed on them. Looks never pile up (shakoifish-dotcom,
--- 2026-12-29), so a card takes the last one's off, also one with no look itself. A Curse does while it runs.
+-- 2026-12-29), so a card takes the last one's off, also one with no look itself. A Curse does while it runs. The draft's
+-- Curse stays over the Leader's own pick (`over`): both land as the round starts.
 function CardWearLook.newest(held: { [string]: Worn }, now: number): string?
 	local newest: string?, last = nil, -math.huge
 	for cardId, look in held do
 		local from = if look.again and now >= look.again then look.again else look.from
-		if from <= now and (from > last or (from == last and cardId > (newest or ""))) then
-			newest, last = cardId, from
+		local rank = if look.over then math.huge else from
+		if from <= now and (rank > last or (rank == last and cardId > (newest or ""))) then
+			newest, last = cardId, rank
 		end
 	end
 	return newest

@@ -195,7 +195,7 @@ local function wear(id: number, cardId: string, on: boolean, delay: number?)
 	if not on then
 		CardPieceFx.unwear(id, cardId)
 	elseif not CardPieceFx.wearing(id, cardId) then
-		CardPieceFx.wear(id, cardId, isMe(id), delay or 0)
+		CardPieceFx.wear(id, cardId, isMe(id), delay or 0, id == drafted)
 	end
 end
 
