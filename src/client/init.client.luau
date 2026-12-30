@@ -78,6 +78,8 @@ require(script.ui.Packs.PacksController).start()
 
 -- Main menu and mode picker (#52), on top of the HUD until PLAY is pressed. After Settings, so its defaults are set.
 require(script.ui.MainMenu.MenuController).start()
+-- The menu's theme, the match's music and the lunch crowd (#11). After the menu, so a player who joins hears its theme.
+require(script.sfx.Music).start()
 
 -- The match-end awards (#25), after the menu: a player who joins during match end is in it and must not see them.
 require(script.ui.Awards.AwardsController).start()

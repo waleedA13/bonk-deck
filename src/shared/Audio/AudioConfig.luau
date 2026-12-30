@@ -1,5 +1,6 @@
 --!strict
--- Audio config (#11): the music loop and the cafeteria ambience. Pure data plus a check; nothing plays them yet.
+-- Audio config (#11, #52): the loops client/sfx/Music plays: the match's music, the lunch crowd and the menu's theme.
+-- Pure data plus a check.
 -- Vault: Design/Bonk Deck Audio.
 --
 -- Ids: a track is PLACEHOLDER until it holds an id that came back from a Creator Store search (Roblox-licensed
@@ -15,7 +16,7 @@ export type Track = {
 	id: string,
 	search: string, -- what to search for in the Creator Store (documentation)
 	source: string?, -- required once the id is real
-	bus: string, -- "Music" or "Ambience"
+	bus: string, -- "Music" or "Ambience"; both follow the Music slider
 	volume: number,
 	looped: boolean,
 }
@@ -35,6 +36,14 @@ AudioConfig.Tracks = {
 		source = "Creator Store, Roblox-licensed (Pro Sound Effects, uploaded by ProSoundEffects), Spago Bar Area 1 (SFX), Ambience - Walla category, 36.0 s loop; picked by shakoifish-dotcom, 2026-12-12",
 		bus = "Ambience",
 		volume = 0.4,
+		looped = true,
+	},
+	MenuTheme = {
+		id = "rbxassetid://130220769509715",
+		search = "none: our own track, Kitchen Band",
+		source = "Original track, made from scratch without samples (vault: Assets/refs/bonk-deck/bonk-deck-menu-theme-full.mp3), uploaded privately by Risotto Games 2026-12-22",
+		bus = "Music",
+		volume = 0.5,
 		looped = true,
 	},
 } :: { [string]: Track }
