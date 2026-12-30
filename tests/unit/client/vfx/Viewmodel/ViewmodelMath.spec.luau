@@ -1,6 +1,6 @@
 --!strict
 -- The first-person weapon's motion curves (#82): every curve starts and ends at rest, the Sniper kicks harder and
--- slower than the Blaster, the 2x last noodle kicks hardest, a reload stretches with its duration, a swap changes
+-- slower than the Blaster, the 2x last noodle kicks hardest, a reload takes as long as the server's, a swap changes
 -- model at its middle, a dodge moves the gun its own way in each direction, and the gun only shows when it should.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -8,6 +8,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local DodgeRules = require(ReplicatedStorage.Shared.Weapons.DodgeRules)
 local ViewmodelMath = require(StarterPlayer.StarterPlayerScripts.Client.vfx.Viewmodel.ViewmodelMath)
+local ViewmodelReload = require(StarterPlayer.StarterPlayerScripts.Client.vfx.Viewmodel.ViewmodelReload)
 local WeaponConfig = require(ReplicatedStorage.Shared.Weapons.WeaponConfig)
 
 local describe = JestGlobals.describe
@@ -20,6 +21,11 @@ local function atRest(p: ViewmodelMath.Pose)
 	for _, f in FIELDS do
 		expect(math.abs((p :: any)[f])).toBeLessThan(1e-6)
 	end
+end
+
+-- What its reload does to a gun, `alpha` through it.
+local function reloadPose(id: string, alpha: number): ViewmodelMath.Pose
+	return ViewmodelReload.gun(ViewmodelReload.of(id), alpha, false, ViewmodelMath.newPose())
 end
 
 local function peak(keys: { ViewmodelMath.Key }, field: string): number
@@ -71,7 +77,7 @@ describe("ViewmodelMath tuning", function()
 		for _, id in WeaponConfig.Order do
 			local tune = ViewmodelMath.tuning(id)
 			local p = ViewmodelMath.newPose()
-			for _, keys in { tune.kick, tune.kickBoosted, tune.reload, tune.landing } do
+			for _, keys in { tune.kick, tune.kickBoosted, tune.landing } do
 				atRest(ViewmodelMath.sample(keys, 0, p))
 				atRest(ViewmodelMath.sample(keys, lastT(keys), p))
 			end
@@ -140,12 +146,15 @@ describe("ViewmodelMath motions", function()
 		end
 	end)
 
-	it("bobs only while walking", function()
-		local tune = ViewmodelMath.tuning("NoodleSniper")
-		atRest(ViewmodelMath.bob(tune, 1.3, 0, ViewmodelMath.newPose()))
-		local p = ViewmodelMath.bob(tune, math.pi / 2, 1, ViewmodelMath.newPose())
-		expect(p.x).toBeCloseTo(tune.bob.amp.x)
-		expect(p.y).toBeCloseTo(tune.bob.amp.y) -- the bounce peaks at the stride's middle
+	it("shows no run while something else has the gun, and little of it in a reload", function()
+		local layers = ViewmodelMath.LAYERS
+		expect(layers.normal.run).toBe(1)
+		expect(layers.firing.run).toBe(1)
+		expect(layers.firing.stride).toBeLessThan(0.5) -- the bounce is small while you shoot
+		expect(layers.reloading.run).toBeLessThan(0.5)
+		for _, mode in { "dodging", "swapping", "scoped" } do
+			expect(layers[mode].run).toBe(0)
+		end
 	end)
 
 	it("sways against a turn and caps it", function()
@@ -200,7 +209,7 @@ describe("ViewmodelMath motions", function()
 			local froms: { ViewmodelMath.Pose } = {}
 			for i = 0, 1, 0.05 do -- through a reload, 0 at rest
 				for j = 0, 1, 0.1 do -- while the gun comes up, 1 once it is up
-					local from = ViewmodelMath.sample(tune.reload, i, ViewmodelMath.newPose())
+					local from = reloadPose(id, i)
 					local t = math.lerp(ViewmodelMath.SWAP_CHANGE, WeaponConfig.SwapSeconds, j)
 					table.insert(
 						froms,
@@ -283,23 +292,6 @@ describe("ViewmodelMath motions", function()
 		expect(cf.Position.Z).toBeCloseTo(3)
 		local tipped = ViewmodelMath.toCFrame({ x = 0, y = 0, z = 0, pitch = 10, yaw = 0, roll = 0 })
 		expect(tipped.LookVector.Y).toBeGreaterThan(0) -- positive pitch tips the barrel up
-	end)
-end)
-
-describe("ViewmodelMath.walk", function()
-	it("is how fast you walk, up to the full bob at a full walk", function()
-		expect(ViewmodelMath.walk(true, true, 0)).toBe(0)
-		expect(ViewmodelMath.walk(true, true, 8)).toBeCloseTo(0.5)
-		expect(ViewmodelMath.walk(true, true, 16)).toBe(1)
-		expect(ViewmodelMath.walk(true, true, 60)).toBe(1)
-	end)
-
-	it("is nothing in the air", function()
-		expect(ViewmodelMath.walk(false, true, 16)).toBe(0)
-	end)
-
-	it("is nothing while you slide without walking, so a dodge ends still (#296)", function()
-		expect(ViewmodelMath.walk(true, false, 40)).toBe(0)
 	end)
 end)
 
@@ -536,7 +528,8 @@ describe("ViewmodelMath swap", function()
 		function view.frame(now: number, reloadAlpha: number?): (string, ViewmodelMath.Pose)
 			local id = ViewmodelMath.swapGun(swap, now, held, shown)
 			shown = id
-			local p = ViewmodelMath.swapPose(swap, ViewmodelMath.tuning(id), now, reloadAlpha, scratch)
+			local reload = if reloadAlpha then reloadPose(id, reloadAlpha) else ViewmodelMath.ZERO
+			local p = ViewmodelMath.swapPose(swap, ViewmodelMath.tuning(id), now, reload, scratch)
 			return id, ViewmodelMath.add(ViewmodelMath.newPose(), p)
 		end
 		return view
@@ -552,9 +545,8 @@ describe("ViewmodelMath swap", function()
 
 	-- What a gun that wasn't on screen does, `t` after it was picked: swapIn, with its whole reload on top.
 	local function comingUp(id: string, t: number, reloadAlpha: number): ViewmodelMath.Pose
-		local tune = ViewmodelMath.tuning(id)
-		local pose = ViewmodelMath.sample(tune.swapIn, t, ViewmodelMath.newPose())
-		return ViewmodelMath.add(pose, ViewmodelMath.sample(tune.reload, reloadAlpha, ViewmodelMath.newPose()))
+		local pose = ViewmodelMath.sample(ViewmodelMath.tuning(id).swapIn, t, ViewmodelMath.newPose())
+		return ViewmodelMath.add(pose, reloadPose(id, reloadAlpha))
 	end
 
 	it("plays a plain swap exactly as swapOut, then swapIn with the new gun's reload on top", function()

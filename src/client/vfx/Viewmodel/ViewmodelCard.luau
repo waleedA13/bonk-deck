@@ -284,9 +284,16 @@ end
 -- The hand between its place on the gun and the card pose, `weight` off the gun. The two can be almost half a turn
 -- apart, and a dodge that rolls the gun takes them past it, where one Lerp would suddenly turn the other way round. So
 -- it goes through a middle taken from the gun at rest, which no gun motion moves.
-function ViewmodelCard.blend(onGun: CFrame, onRestingGun: CFrame, onCard: CFrame, weight: number): CFrame
+-- `lean`: a hold with the fingers round the front of the grip (the pistol's) rolls the hand to the right on its way, and
+-- the top of the card with it, through the crosshair box. So the hand leans back this many degrees, then snaps over.
+function ViewmodelCard.blend(onGun: CFrame, onRestingGun: CFrame, onCard: CFrame, weight: number, lean: number?): CFrame
 	local middle = onRestingGun:Lerp(onCard, 0.5)
-	return onGun:Lerp(middle, weight):Lerp(middle:Lerp(onCard, weight), weight)
+	local hand = onGun:Lerp(middle, weight):Lerp(middle:Lerp(onCard, weight), weight)
+	if lean == nil then
+		return hand
+	end
+	local share = 1 - (2 * weight - 1) ^ 6 -- none at either end, nearly all of it in between
+	return hand * ViewmodelCard.HAND:Inverse() * CFrame.Angles(0, 0, math.rad(lean * share)) * ViewmodelCard.HAND
 end
 
 export type Move = { hand: { Key }, gun: { Key } }
