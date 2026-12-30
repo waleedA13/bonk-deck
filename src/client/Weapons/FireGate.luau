@@ -94,16 +94,11 @@ function FireGate.take(gate: Gate, now: number, pace: Pace): number
 end
 
 -- #416: the weapon the next pick counts from: the one asked for last while its answer is on its way, else `held` (the
--- server's). Counting from `held` lost a pick made before the answer to the one before it.
+-- server's). Counting from `held` lost a pick made before the answer to the one before it, and a double tap used up two
+-- of the server's picks per second.
 function FireGate.wanted(gate: Gate, now: number, held: string): string
 	local last = gate.picks[#gate.picks]
 	return if last and now < gate.picksUntil then last.weaponId else held
-end
-
--- Whether a pick of `weaponId` has to be sent. A weapon you don't hold always is, also when it was asked for already: the
--- server may have refused that pick, and it doesn't say so.
-function FireGate.shouldPick(gate: Gate, now: number, weaponId: string, held: string): boolean
-	return weaponId ~= held or weaponId ~= FireGate.wanted(gate, now, held)
 end
 
 -- A pick of `weaponId` was sent at `now`: hold fire until the server's `Weapon` attribute answers or the timeout
@@ -120,7 +115,7 @@ end
 
 -- The server's `Weapon` attribute changed to `weaponId` (seen at `now`). That answers the first pick of it and settles
 -- the ones before (refused, or overtaken before they showed). A weapon nobody asked for is the server's own change and
--- settles them all. Fire is held unless the weapon is the one asked for last.
+-- settles them all. Fire stays held only while a pick of another weapon is still on its way.
 function FireGate.pickAnswered(gate: Gate, now: number, weaponId: string)
 	local picks = gate.picks
 	local last = picks[#picks]

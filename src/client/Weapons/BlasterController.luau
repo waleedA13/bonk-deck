@@ -185,12 +185,14 @@ function BlasterController.start()
 	local function slots(): { string }
 		return WeaponSlots.list(player:GetAttribute("CardWeapon"), workspace:GetAttribute("AllWeaponsHeld") == true)
 	end
+	local function wantedId(): string
+		return FireGate.wanted(gate, workspace:GetServerTimeNow(), heldId())
+	end
 	local function pick(weaponId: string?)
-		local now = workspace:GetServerTimeNow()
-		if weaponId and FireGate.shouldPick(gate, now, weaponId, heldId()) then
+		if weaponId and weaponId ~= wantedId() then
 			local payload: Types.PickWeaponPayload = { weaponId = weaponId }
 			Remotes.PickWeapon:FireServer(payload)
-			FireGate.pickSent(gate, now, weaponId)
+			FireGate.pickSent(gate, workspace:GetServerTimeNow(), weaponId)
 		end
 	end
 	for key, action in { input.Weapon1, input.Weapon2, input.Weapon3 } do
@@ -199,7 +201,7 @@ function BlasterController.start()
 		end)
 	end
 	input.NextWeapon.Pressed:Connect(function()
-		pick(WeaponSlots.nextOf(slots(), FireGate.wanted(gate, workspace:GetServerTimeNow(), heldId())))
+		pick(WeaponSlots.nextOf(slots(), wantedId()))
 	end)
 	local shownWeapon: string? = player:GetAttribute("Weapon") :: string?
 	player:GetAttributeChangedSignal("Weapon"):Connect(function()
