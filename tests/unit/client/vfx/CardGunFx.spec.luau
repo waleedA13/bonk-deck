@@ -157,6 +157,20 @@ describe("CardGunFx", function()
 		expect((Workspace:FindFirstChild("CardGunFx") :: BasePart):FindFirstChild("Flame")).never.toBeNil()
 	end)
 
+	it("marks the gun while a card's look is on it, so its reload leaves out the toss", function()
+		local gun = newGun()
+		local function current(): Model?
+			return gun
+		end
+		CardGunFx.play("BiggerMag", WHO, false, 0, current)
+		CardGunFx.stepAt(WHO, 0)
+		expect(gun:GetAttribute("CardChanged")).toBeNil()
+		settle(1)
+		expect(gun:GetAttribute("CardChanged")).toBe("BiggerMag")
+		CardGunFx.cancel(WHO)
+		expect(gun:GetAttribute("CardChanged")).toBeNil()
+	end)
+
 	it("hangs the magazine on the plain gun, which stays visible", function()
 		local gun = newGun()
 		CardGunFx.play("BiggerMag", WHO, false, 0, function()

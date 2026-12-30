@@ -292,6 +292,9 @@ local function takeOff(change: Change)
 	table.clear(change.hidden)
 	if change.on then
 		squash(change, change.on, 0)
+		if change.on:GetAttribute("CardChanged") == change.cardId then
+			change.on:SetAttribute("CardChanged", nil)
+		end
 	end
 	for _, made in { change.model :: Instance?, change.rig :: Instance?, change.highlight :: Instance? } do
 		if made then
@@ -543,6 +546,7 @@ local function stepChange(change: Change, elapsed: number, newest: string?)
 	if change.rig == nil then
 		putOn(change, gun)
 		makeRig(change, gun)
+		gun:SetAttribute("CardChanged", change.cardId) -- the Viewmodel's reload leaves out the toss then
 		change.drawn = 0
 	end
 	change.drawn += 1
