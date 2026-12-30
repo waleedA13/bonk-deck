@@ -243,6 +243,8 @@ function FxController.shotFired(payload: Types.FirePayload, weaponId: string?)
 	end
 end
 
+function FxController.otherShot(_shot: Types.ShotFiredPayload) end
+
 -- Plays the cards this player's new body owes, one after the other.
 local function playDue(playerId: number)
 	local body = bodies[playerId]
