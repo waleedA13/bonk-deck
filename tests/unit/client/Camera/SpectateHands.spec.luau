@@ -250,6 +250,19 @@ describe("SpectateHands.shot", function()
 		expect(gun()).toBe("Hands_ChickenBlaster") -- it has fired already: no swap first
 	end)
 
+	it("takes the server's word for a bot's gun over its shots, once there is one (#430)", function()
+		local bot = fighter()
+		SpectateHands.shot(shot(-1001, "NoodleSniper"), bot, 1)
+		bot:SetAttribute("Weapon", "NoodleSniper")
+		SpectateHands.draw(camera, 1.02, bot, bot)
+		bot:SetAttribute("Weapon", "ChickenBlaster")
+		SpectateHands.draw(camera, 1.04, bot, bot)
+		expect(gun()).toBe("Hands_NoodleSniper") -- on its way down, as with a player
+		SpectateHands.shot(shot(-1001, "NoodleSniper"), bot, 1.05) -- fired before the change, here after it
+		SpectateHands.draw(camera, 1.04 + WeaponConfig.SwapSeconds, bot, bot)
+		expect(gun()).toBe("Hands_ChickenBlaster")
+	end)
+
 	it("ignores a gun it doesn't know and a shooter with no body", function()
 		local bot = fighter()
 		SpectateHands.shot(shot(-1001, "Nope"), bot, 1)
