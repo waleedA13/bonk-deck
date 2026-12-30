@@ -302,7 +302,15 @@ describe("ViewmodelArms.build", function()
 		local rig = skinned()
 		expect(colour(rig)).toEqual(Color3.fromRGB(200, 120, 60))
 		for _, side in { "Right", "Left" } do
-			Instance.new("SurfaceAppearance").Parent = child(rig, side .. "UpperArm") -- a skin: its Color says nothing
+			local block = child(rig, side .. "UpperArm") :: BasePart
+			local mesh = Instance.new("MeshPart") -- a skin: textured, so its Color says nothing
+			mesh.Name, mesh.Size = block.Name, block.Size
+			for _, joint in block:GetChildren() do
+				joint.Parent = mesh
+			end
+			Instance.new("SurfaceAppearance").Parent = mesh
+			block:Destroy()
+			mesh.Parent = rig
 		end
 		rig.Name = "CapyBaraBa"
 		expect(colour(rig)).toEqual(ViewmodelArms.SLEEVES.CapyBaraBa)
